@@ -117,6 +117,7 @@ mod tests {
             crossing: None,
             along: None,
             leg: None,
+            tangent: None,
         }
     }
 

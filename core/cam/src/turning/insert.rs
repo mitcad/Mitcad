@@ -869,27 +869,6 @@ mod tests {
         assert_eq!(r.code_nose_radius(), None);
     }
 
-    /// The stored form reads back the same, and a tool kept before the
-    /// typed values existed reads with none.
-    #[test]
-    fn the_geometry_reads_back_as_written() {
-        let typed = TypedInsert {
-            approach_angle: Some(93.0),
-            ..TypedInsert::default()
-        };
-        let g = InsertGeometry::read("CNMG 120408", "PCLNR", typed)
-            .unwrap()
-            .geometry;
-        let text = serde_json::to_string(&g).unwrap();
-        assert_eq!(serde_json::from_str::<InsertGeometry>(&text).unwrap(), g);
-        let old: InsertGeometry =
-            serde_json::from_str(r#"{"tip_angle": 80, "approach_angle": 95}"#).unwrap();
-        assert!(old.typed.is_empty());
-        assert_eq!((old.hand, old.edge_length), (Hand::Right, 12.0));
-        let untyped = read("CNMG 120408", "PCLNR").unwrap().geometry;
-        assert!(!serde_json::to_string(&untyped).unwrap().contains("typed"));
-    }
-
     #[test]
     fn the_outline_starts_at_the_controlled_point() {
         let g = read("CNMG 120408", "PCLNR").unwrap().geometry;

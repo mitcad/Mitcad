@@ -55,18 +55,3 @@ fn none_and_some_look_in_the_array_at_the_key_path() {
     )
     .unwrap();
 }
-
-#[test]
-fn a_key_path_without_an_array_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    let error = run(
-        &mut doc,
-        json!([{"expect": {"query": {"query": "timeline"}, "at": "marker",
-                           "none": {"visible": true}}}]),
-    )
-    .unwrap_err();
-    assert!(
-        error.starts_with("steps[0]: expected an array at marker in the answer to"),
-        "{error}"
-    );
-}

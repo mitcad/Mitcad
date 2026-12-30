@@ -15,7 +15,8 @@
 #   3. The read let go: it ends cancelled, the dimension is added once, in
 #      one undo step. The wrapper checks that no item of the cancelled read
 #      was taken.
-# The Linux and macOS wrappers supply the fixture and enable frame logging.
+# The wrapper supplies the fixture and frame logging, and goes on in the
+# same window with sketch-read-gives-way-rectangle.mitcad-ui.
 expect-ever 'View area'
 wait-idle
 capture-model-text readSketch '{"query":"timeline"}' 'features.name=Sketch2.uid'
@@ -56,4 +57,5 @@ wait-idle 30
 expect-undo-depth ${baseline} 1
 mark
 key Escape
+wait-log '^Sketch tool ended: Sketch Dimension'
 wait-idle

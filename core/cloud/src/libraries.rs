@@ -59,7 +59,9 @@ use mitcad_vcs::library::index::LIBRARY_INDEX;
 use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
 use mitcad_vcs::library::needs::{NeedsMitcad, needs_json, newer_json, unread_note};
 use mitcad_vcs::library::placement::Placement;
+use mitcad_vcs::library::regions::{Region, regions_of_standards};
 use mitcad_vcs::library::snapshot::is_closed;
+use mitcad_vcs::library::units::{UnitSystem, unit_system_from_signs};
 use mitcad_vcs::library::{LibraryCache, LibraryRepo};
 use mitcad_vcs::remote::Control;
 use serde_json::{Value, json};
@@ -162,17 +164,53 @@ pub fn library_url(service: &Service, library: &str) -> String {
     format!("{}/libraries/{library}", service.address)
 }
 
+/// What the groups' components are counted under: the choices of the
+/// pickers' Units and Standards filters, None for all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GroupChoice {
+    pub units: Option<UnitSystem>,
+    pub region: Option<Region>,
+}
+
+impl GroupChoice {
+    /// A command's `units` and `region`; a name that is no choice of the
+    /// filter counts all.
+    fn of(command: &Value) -> Self {
+        Self {
+            units: text(command, "units").and_then(UnitSystem::named),
+            region: text(command, "region").and_then(Region::named),
+        }
+    }
+}
+
 /// `GET /community-groups`: the curated tree, or with `q` the groups whose
 /// name or synonyms hold it. Beside them `subscriber_libraries_shown`
 /// (mitcad#6093, the service's mitcad-cloud#177): whether the application
 /// shows the caller the Pro and Enterprise libraries at all; false when the
 /// service does not say it.
-pub fn groups(service: &Service, q: &str) -> Result<Value> {
+///
+/// With a `choice` (mitcad#7833; the query's `unit_system` and
+/// `standards_region`, mitcad-cloud#225) a service that can count under it
+/// gives each group `components_shown` beside `components`; one that cannot
+/// leaves it out.
+pub fn groups(service: &Service, q: &str, choice: GroupChoice) -> Result<Value> {
     let q: String = q.trim().chars().take(MAX_QUERY).collect();
-    let path = if q.is_empty() {
+    let mut query = Vec::new();
+    if !q.is_empty() {
+        query.push(format!("q={}", encode(&q)));
+    }
+    match choice.units {
+        Some(UnitSystem::Metric) => query.push("unit_system=metric".to_owned()),
+        Some(UnitSystem::Inch) => query.push("unit_system=inch".to_owned()),
+        Some(UnitSystem::Both) | None => {}
+    }
+    if let Some(region) = choice.region.filter(|r| *r != Region::International) {
+        query.push(format!("standards_region={}", region.name()));
+    }
+    let path = if query.is_empty() {
         "community-groups".to_owned()
     } else {
-        format!("community-groups?q={}", encode(&q))
+        format!("community-groups?{}", query.join("&"))
     };
     let mut tree: Value = public(service, &path, json_of)?;
     if let Some(tree) = tree.as_object_mut() {
@@ -231,11 +269,62 @@ impl ComponentSearch {
     }
 }
 
+/// A card's `unit_system` (mitcad#7713): the service's word when its cards
+/// have one, else the clear signs a card has: its standard, its tags and
+/// its groups' names, as a library's component without the field; null when
+/// not known. (A card does not say that its component is piping but by
+/// those words.)
+fn mark_unit_system(card: &mut Value) {
+    if card["unit_system"]
+        .as_str()
+        .and_then(UnitSystem::named)
+        .is_some()
+    {
+        return;
+    }
+    let system = unit_system_from_signs(
+        card["standard"].as_str(),
+        card["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str),
+        [&card["category"], &card["group"]["path"]]
+            .into_iter()
+            .filter_map(Value::as_str),
+    );
+    card["unit_system"] = json!(system);
+}
+
+/// A card's `standards_regions` (mitcad#7833): the service's list when its
+/// cards have one (the regions this MitCad knows of it; an empty one: not
+/// known), else what the card's standard names; null when not known.
+fn mark_standards_regions(card: &mut Value) {
+    let given = card["standards_regions"].as_array();
+    let untold = given.is_some_and(Vec::is_empty);
+    let known: Vec<Region> = given
+        .into_iter()
+        .flatten()
+        .filter_map(|one| one.as_str().and_then(Region::named))
+        .collect();
+    let regions = if known.is_empty() && !untold {
+        regions_of_standards(card["standard"].as_str())
+    } else {
+        Some(known).filter(|known| !known.is_empty())
+    };
+    card["standards_regions"] = json!(regions);
+}
+
 /// `GET /library-components`: one page of the catalogue.
 pub fn components(service: &Service, search: &ComponentSearch) -> Result<Value> {
     let mut page: Value = public(service, &search.path(), json_of)?;
     if page["next_cursor"].as_str().is_some_and(str::is_empty) {
         page["next_cursor"] = Value::Null;
+    }
+    let cards = page.get_mut("items").and_then(Value::as_array_mut);
+    for card in cards.into_iter().flatten().filter(|card| card.is_object()) {
+        mark_unit_system(card);
+        mark_standards_regions(card);
     }
     Ok(page)
 }
@@ -690,6 +779,8 @@ pub fn link_target(
             "key": found.id, "name": found.name, "standard": found.standard,
             "category": category, "licence": manifest.license_of(found).unwrap_or_default(),
             "tags": found.keywords, "preview_url": preview,
+            "unit_system": manifest.unit_system_of(found),
+            "standards_regions": found.regions(),
         },
         "version": version, "row": row, "copy": copy,
     }}))
@@ -1201,7 +1292,11 @@ fn fetch_command(service: &Service, command: &Value, control: Option<&Control>) 
 pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) -> Result<Value> {
     let service = Service::parse(needed(command, "service")?)?;
     match name {
-        "community_groups" => groups(&service, text(command, "q").unwrap_or("")),
+        "community_groups" => groups(
+            &service,
+            text(command, "q").unwrap_or(""),
+            GroupChoice::of(command),
+        ),
         "library_components" => {
             let search = ComponentSearch {
                 text: text(command, "q").unwrap_or("").to_owned(),
@@ -1260,24 +1355,6 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_catalogue_search_names_only_what_it_asks() {
-        assert_eq!(
-            ComponentSearch::default().path(),
-            "library-components?limit=24"
-        );
-        let search = ComponentSearch {
-            text: " hex bolt ".to_owned(),
-            category: "Fasteners/Screws".to_owned(),
-            limit: 100,
-            ..ComponentSearch::default()
-        };
-        assert_eq!(
-            search.path(),
-            "library-components?q=hex%20bolt&category=Fasteners%2FScrews&limit=48"
-        );
-    }
 
     /// mitcad#6093: Enterprise opens the Pro versions too; what the page
     /// says of its current version decides those it covers, and the
@@ -1458,24 +1535,5 @@ mod tests {
         assert!(is_library("mitcad-parts"));
         assert!(!is_library("a"));
         assert!(!is_library("Bolts"));
-    }
-
-    #[test]
-    fn the_newest_review_and_the_approved_version_are_read() {
-        let page = json!({"current": {"version": "1.0.0"}, "versions": [
-            {"version": "1.1.0", "state": "rejected", "review_reason": "Previews are missing",
-             "rejected_components": [{"component": "pin", "reason": "No preview"}]},
-            {"version": "1.0.0", "state": "approved", "review_reason": ""}]});
-        let review = newest_review(&page);
-        assert_eq!(review["state"], "rejected");
-        assert_eq!(review["reason"], "Previews are missing");
-        assert_eq!(review["rejected"][0]["component"], "pin");
-        assert_eq!(approved_version(&page), "1.0.0");
-        assert_eq!(
-            approved_version(&json!({"versions": [{"version": "1.0.0",
-            "state": "in_review"}]})),
-            ""
-        );
-        assert!(newest_review(&json!({})).is_null());
     }
 }

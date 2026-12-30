@@ -17,9 +17,7 @@
 #      and Shift+F8 turns the view to the home view's iso direction.
 #      The own preset comes in as Drawing (own), and the import's message
 #      in the message band says so, as information.
-# Run by tools/ui-preferences-transfer-test.sh (Linux),
-# tools/ui-windows-preferences-transfer-test.ps1 (Windows) and
-# tools/ui-macos-preferences-transfer-test.sh (macOS).
+# Run by tools/ui-preferences-transfer-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

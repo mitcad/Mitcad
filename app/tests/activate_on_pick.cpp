@@ -95,7 +95,8 @@ void tableTests() {
   // The rest of the features that change a body.
   for (const char* id : {"solid.draft", "solid.offset_face", "solid.replace_face", "solid.split_face",
                          "solid.delete_face", "solid.move_face", "solid.thread", "solid.split_body",
-                         "solid.press_pull", "solid.hole", "solid.dogbone", "solid.combine"}) {
+                         "solid.press_pull", "solid.hole", "solid.dogbone", "solid.combine",
+                         "solid.linear_dimension", "solid.radial_dimension"}) {
     CHECK(!activatingInputs(QString::fromLatin1(id)).isEmpty());
   }
   // Only the inputs of the changed bodies: a Replace Face's new surface,
@@ -236,7 +237,8 @@ void partTests() {
 
   // Every part placed by a pick, by its Place On; the shafts linked.
   for (const char* id : {"solid.gear", "solid.pulley", "solid.bearing", "solid.coil", "solid.box", "solid.cylinder",
-                         "solid.sphere", "solid.torus", "solid.cone", "solid.tube", "solid.wing"}) {
+                         "solid.sphere", "solid.torus", "solid.cone", "solid.tube", "solid.wing",
+                         "solid.propeller"}) {
     CHECK(activatingInputs(QString::fromLatin1(id)) == QStringList{QStringLiteral("at")});
     CHECK(linksShafts(QString::fromLatin1(id)));
   }

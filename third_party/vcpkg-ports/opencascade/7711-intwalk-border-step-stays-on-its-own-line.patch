@@ -1,0 +1,179 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking::Perform: the last step of a walk, to a border, stays on its own
+line, also where another line meets the border close by (mitcad#7711).
+
+The case: two bent tubes of radius 1 that touch exactly on top and below, one turned
+by 45 degrees, the seam of the other 0.01 mm beside the point on top. Both section
+lines through the point meet the seam, 0.03 mm apart. The walk along the one ended on
+the other: the section had one piece twice and another not at all. Common of two tori
+was empty, and Fuse and Cut were not valid, with vertices more than 3 mm wide.
+
+The cause: a step starts from a guess, the last point moved by the step's four
+lengths along the line's direction. Where one length is large that guess runs far
+ahead of the point found from it (45 times as far here), and off the line's
+direction, as each parameter has a length of its own. When the guess is past a
+border, the walk goes there at once: the guess's parameter is put on the border and
+the others are solved for. That solution was refused only when it turns back. Near a
+point where two lines cross it can be on the other line.
+
+Now the point on the border is solved for once more, from where the way from the
+last point through the one just found meets the border. Both points are on the
+walk's own line. That solution is taken when all of this holds:
+- The way first meets the border that the walk went to.
+- It is another point than the first solution, and nearer to that place. The two are
+  farther apart than twice the walk's tolerance times the number of steps to the
+  border: the place is known to that tolerance, stretched by that number.
+- Halfway between the two along the border the surfaces part by more than the walk's
+  tolerance: two lines meet the border there. Where a line runs along the border
+  there is no such gap, and the first solution stays, farther along.
+
+In every other case the first solution stays, digit for digit. No new tolerance is
+added.
+
+It goes after the port patch 7122 of this file, which walks the other half of a line
+that turns back there.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7711.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index 87d7da95..e99c655a 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -749,6 +749,108 @@ static double SQDistPointSurface(const gp_Pnt&            thePnt,
+   return aExtPS.SquareDistance();
+ }
+ 
++//=================================================================================================
++
++//! (mitcad#7711) theSolver holds the point on a border that a walk went to
++//! from theLast, solved from theParam. Solves it once more from where the way
++//! from theLast through theNext, the point found after it, meets that border.
++//! When that gives another point, nearer to that place, and the surfaces part
++//! along the border between the two by more than theTolTang, two lines meet
++//! the border there and the nearer point is on the walk's own: it is taken,
++//! with its start and choice. Otherwise all stays as it was.
++static void SolveWhereLineMeetsBorder(const IntSurf_PntOn2S&      theLast,
++                                      const IntSurf_PntOn2S&      theNext,
++                                      const double                theMin[4],
++                                      const double                theMax[4],
++                                      const double                theReso[4],
++                                      const double                theTolTang,
++                                      math_FunctionSetRoot&       theRoot,
++                                      IntWalk_TheInt2S&           theSolver,
++                                      NCollection_Array1<double>& theParam,
++                                      IntImp_ConstIsoparametric&  theChoice)
++{
++  if (theSolver.IsEmpty())
++  {
++    return;
++  }
++  double aFrom[4], aTo[4], aSolved[4];
++  theLast.Parameters(aFrom[0], aFrom[1], aFrom[2], aFrom[3]);
++  theNext.Parameters(aTo[0], aTo[1], aTo[2], aTo[3]);
++  theSolver.Point().Parameters(aSolved[0], aSolved[1], aSolved[2], aSolved[3]);
++  double aSteps  = 0.; // how many times the step goes to the border
++  double aBound  = 0.;
++  int    aBorder = -1;
++  for (int i = 0; i < 4; ++i)
++  {
++    if (aTo[i] == aFrom[i])
++    {
++      continue;
++    }
++    const bool   isDown = aTo[i] < aFrom[i];
++    const double aLimit = isDown ? theMin[i] : theMax[i];
++    if (isDown ? aFrom[i] <= aLimit + theReso[i] : aFrom[i] >= aLimit - theReso[i])
++    {
++      if (std::abs(aTo[i] - aLimit) > theReso[i])
++      {
++        return; // the step does not start inside
++      }
++      continue; // the walk goes along this border
++    }
++    const double aStepsTo = (aLimit - aFrom[i]) / (aTo[i] - aFrom[i]);
++    if (aBorder < 0 || aStepsTo < aSteps)
++    {
++      aSteps  = aStepsTo;
++      aBound  = aLimit;
++      aBorder = i;
++    }
++  }
++  if (aBorder < 0 || std::abs(theParam(aBorder + 1) - aBound) > theReso[aBorder]
++      || std::abs(aSolved[aBorder] - aBound) > theReso[aBorder])
++  {
++    return;
++  }
++
++  NCollection_Array1<double> aParam(1, 4);
++  for (int i = 0; i < 4; ++i)
++  {
++    const double aValue = aFrom[i] + aSteps * (aTo[i] - aFrom[i]);
++    aParam(i + 1) = i == aBorder ? aBound : std::max(theMin[i], std::min(theMax[i], aValue));
++  }
++  const IntWalk_TheInt2S          aFirst  = theSolver;
++  const IntImp_ConstIsoparametric aChoice = theSolver.Perform(aParam, theRoot, ChoixRef(aBorder));
++  if (!theSolver.IsEmpty())
++  {
++    // Both ends of the step are on the line within the tolerance, so the place
++    // is known to that many times it.
++    const gp_XYZ aStep = theNext.Value().XYZ() - theLast.Value().XYZ();
++    const gp_Pnt aPlace(theLast.Value().XYZ() + aStep * aSteps);
++    const gp_Pnt aPoint = theSolver.Point().Value();
++    const gp_Pnt aOther = aFirst.Point().Value();
++    if (aPoint.Distance(aOther) > 2. * std::max(1., aSteps) * theTolTang
++        && aPoint.Distance(aPlace) < aOther.Distance(aPlace))
++    {
++      double aMiddle[4];
++      theSolver.Point().Parameters(aMiddle[0], aMiddle[1], aMiddle[2], aMiddle[3]);
++      for (int i = 0; i < 4; ++i)
++      {
++        aMiddle[i] = 0.5 * (aMiddle[i] + aSolved[i]);
++      }
++      const int                             aOn = aBorder < 2 ? 0 : 2; // the border's surface
++      const occ::handle<Adaptor3d_Surface>& aS1 = theSolver.Function().AuxillarSurface1();
++      const occ::handle<Adaptor3d_Surface>& aS2 = theSolver.Function().AuxillarSurface2();
++      const gp_Pnt aBetween = (aOn == 0 ? aS1 : aS2)->Value(aMiddle[aOn], aMiddle[aOn + 1]);
++      if (SQDistPointSurface(aBetween, aOn == 0 ? *aS2 : *aS1, aMiddle[2 - aOn], aMiddle[3 - aOn])
++          > theTolTang * theTolTang)
++      {
++        theParam  = aParam;
++        theChoice = aChoice;
++        return;
++      }
++    }
++  }
++  theSolver = aFirst;
++}
++
+ //==================================================================================
+ // function : IsTangentExtCheck
+ // purpose  : Additional check if the surfaces are tangent.
+@@ -1549,7 +1651,25 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+                 bool bPrevNotTangent = !previoustg || !myIntersectionOn2S.IsTangent();
+ 
+                 IntImp_ConstIsoparametric SauvChoixIso = ChoixIso;
++                const IntSurf_PntOn2S     aNext        = myIntersectionOn2S.Point();
+                 ChoixIso = myIntersectionOn2S.Perform(Param, Rsnld, ChoixIso);
++                // mitcad#7711: That solution starts from the first guess of the
++                // next point, which can lie a long way past the border, and can
++                // be on another line that meets the border close by. The one
++                // from where the walked line comes to the border is its own.
++                const double aBorderMin[4] = {Um1, Vm1, Um2, Vm2};
++                const double aBorderMax[4] = {UM1, VM1, UM2, VM2};
++                const double aReso[4]      = {ResoU1, ResoV1, ResoU2, ResoV2};
++                SolveWhereLineMeetsBorder(previousPoint,
++                                          aNext,
++                                          aBorderMin,
++                                          aBorderMax,
++                                          aReso,
++                                          myTolTang,
++                                          Rsnld,
++                                          myIntersectionOn2S,
++                                          Param,
++                                          ChoixIso);
+                 //
+                 if (!myIntersectionOn2S.IsEmpty()) // 002
+                 {

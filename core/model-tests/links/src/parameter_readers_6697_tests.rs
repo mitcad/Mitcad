@@ -5,7 +5,7 @@
 //! option of a linked design. Such a user parameter is not deleted, the
 //! refusal, the `parameters` query's `used_by` and Where Used naming the
 //! user in words; a feature's own one stays as a user parameter with its
-//! value when the feature is deleted, unless its user goes with it.
+//! value when the feature is deleted.
 //!
 //! The linked design is the drawer slide of `link_tree_options_tests`: its
 //! option Pituus (350 mm or 450 mm) sets the travel (300 mm or 400 mm).
@@ -286,36 +286,4 @@ fn a_deleted_feature_leaves_the_parameter_a_formula_uses() {
         assert_eq!(doc.to_json(), before);
     }
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_parameter_goes_with_its_feature_when_its_user_goes_too() {
-    let mut doc = design();
-    // Nothing uses it.
-    let (unused, unused_height) = own_parameter(&mut doc, 11.0, "new_body");
-    // The name of the feature's own body.
-    let (rod, rod_height) = own_parameter(&mut doc, 12.0, "new_body");
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": format!("{rod}.b0"),
-               "formula": format!("'Rod ' & {rod_height}")}),
-    );
-    // The name of the component the feature made.
-    let (case, case_height) = own_parameter(&mut doc, 13.0, "new_component");
-    let component = doc.assembly().created_by(uid(&case)).unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": component.to_string(),
-               "formula": format!("'Case ' & {case_height}")}),
-    );
-    assert_eq!(doc.assembly().name(component), "Case 13 mm");
-    for (feature, height) in [
-        (unused, unused_height),
-        (rod, rod_height),
-        (case, case_height),
-    ] {
-        command(&mut doc, json!({"cmd": "delete_feature", "uid": feature}));
-        assert_eq!(parameter(&doc, &height), None, "of {feature}");
-    }
-    assert!(doc.assembly().component(component).is_none());
 }

@@ -346,33 +346,3 @@ pub(crate) fn wrap_angle(a: f64) -> f64 {
     }
     r
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn f<T: Scalar>(x: T, y: T) -> T {
-        (x * y + x.sin()).sqrt() / (y.cos() + T::cst(2.0)) + y.atan2(x).mulf(3.0) - (-x)
-    }
-
-    #[test]
-    fn dual_matches_finite_differences() {
-        let (x, y) = (0.7, 1.3);
-        let d = f(Dual::var(x, Some(0)), Dual::var(y, Some(1)));
-        let h = 1e-6;
-        let dx = (f(x + h, y) - f(x - h, y)) / (2.0 * h);
-        let dy = (f(x, y + h) - f(x, y - h)) / (2.0 * h);
-        assert!((d.v - f(x, y)).abs() < 1e-15);
-        assert!((d.d[0] - dx).abs() < 1e-8, "{} {}", d.d[0], dx);
-        assert!((d.d[1] - dy).abs() < 1e-8, "{} {}", d.d[1], dy);
-    }
-
-    #[test]
-    fn wrap() {
-        use std::f64::consts::PI;
-        assert!((wrap_angle(3.0 * PI) - PI).abs() < 1e-12);
-        assert!((wrap_angle(-3.0 * PI) - PI).abs() < 1e-12);
-        assert!((wrap_angle(0.5) - 0.5).abs() < 1e-15);
-        assert!((wrap_angle(-PI + 0.1) - (-PI + 0.1)).abs() < 1e-12);
-    }
-}

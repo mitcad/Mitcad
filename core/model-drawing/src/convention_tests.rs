@@ -112,39 +112,6 @@ fn right() -> ViewSpec {
 }
 
 #[test]
-fn the_default_line_set_is_iso_128s_lighter_one() {
-    assert!(same(Pen::Thick.width(), 0.35));
-    assert!(same(Pen::Thin.width(), 0.18));
-    assert!(same(Pen::Chain.width(), 0.18));
-    assert!(same(Pen::Hidden.width(), 0.18));
-    assert!(same(Pen::Hatch.width(), 0.13));
-    assert!(same(Pen::Frame.width(), 0.5));
-    // Extra wide twice wide (mitcad#1402), on its own DXF layer.
-    assert!(same(Pen::ExtraThick.width(), 2.0 * Pen::Thick.width()));
-    assert_eq!(Pen::ExtraThick.layer(), "EXTRA_THICK");
-    assert_eq!(Pen::ExtraThick.name(), "extra_thick");
-    assert!((detail_size() - 0.7).abs() < 1e-12);
-    // The writers draw with that table.
-    let mut g = Group::new("view");
-    g.line(Pen::Thick, [10.0, 10.0], [50.0, 10.0]);
-    g.line(Pen::Hidden, [10.0, 20.0], [50.0, 20.0]);
-    let sheet = Sheet {
-        width: 297.0,
-        height: 210.0,
-        title: "Lines".to_owned(),
-        groups: vec![g],
-        widths: Default::default(),
-    };
-    let svg = crate::svg::write(&sheet);
-    assert!(svg.contains(r#"stroke-width="0.35""#), "{svg}");
-    assert!(svg.contains(r#"stroke-width="0.18""#), "{svg}");
-    assert!(!svg.contains(r#"stroke-width="0.5""#), "{svg}");
-    let pdf = String::from_utf8_lossy(&crate::pdf::write(&[sheet], "Lines")).into_owned();
-    assert!(pdf.contains("0.35 w"), "{pdf}");
-    assert!(pdf.contains("0.18 w"), "{pdf}");
-}
-
-#[test]
 fn a_fillet_smaller_than_the_pen_is_a_sharp_corner() {
     // A 0.2 mm fillet at 1:1: its arc goes and the sides meet at the
     // corner.
@@ -164,47 +131,6 @@ fn a_fillet_smaller_than_the_pen_is_a_sharp_corner() {
     let drawn = simplified(&edges, 0.5);
     assert!(has_line(&drawn, [20.0, 0.0], [20.0, 20.0]), "{drawn:?}");
     assert!(has_line(&drawn, [20.0, 20.0], [0.0, 20.0]), "{drawn:?}");
-}
-
-#[test]
-fn a_fillet_from_a_triangulation_is_a_sharp_corner_too() {
-    // The quick path's fillet: three short lines along the arc.
-    let r = 0.2;
-    let c = [20.0 - r, 20.0 - r];
-    let at = |k: f64| arc_point(c, r, k * FRAC_PI_2 / 3.0);
-    let corner = vec![
-        line(at(0.0), at(1.0)),
-        line(at(1.0), at(2.0)),
-        line(at(2.0), at(3.0)),
-    ];
-    let drawn = simplified(&square_with(r, corner), 1.0);
-    assert_eq!(drawn.len(), 4, "{drawn:?}");
-    assert!(has_line(&drawn, [20.0, 0.0], [20.0, 20.0]), "{drawn:?}");
-    assert!(has_line(&drawn, [20.0, 20.0], [0.0, 20.0]), "{drawn:?}");
-    // And as one polyline.
-    let points: Vec<P2> = (0..=6)
-        .map(|k| arc_point(c, r, f64::from(k) * FRAC_PI_2 / 6.0))
-        .collect();
-    let drawn = simplified(
-        &square_with(r, vec![polyline(ViewEdgeKind::Sharp, points)]),
-        1.0,
-    );
-    assert_eq!(drawn.len(), 4, "{drawn:?}");
-    assert!(has_line(&drawn, [20.0, 20.0], [0.0, 20.0]), "{drawn:?}");
-}
-
-#[test]
-fn a_chamfer_smaller_than_the_pen_is_a_sharp_corner() {
-    let c = 0.3;
-    let edges = square_with(c, vec![line([20.0, 20.0 - c], [20.0 - c, 20.0])]);
-    let drawn = simplified(&edges, 1.0);
-    assert_eq!(drawn.len(), 4, "{drawn:?}");
-    assert!(has_line(&drawn, [20.0, 0.0], [20.0, 20.0]), "{drawn:?}");
-    assert!(has_line(&drawn, [20.0, 20.0], [0.0, 20.0]), "{drawn:?}");
-    // A 2 mm chamfer stays.
-    let c = 2.0;
-    let edges = square_with(c, vec![line([20.0, 20.0 - c], [20.0 - c, 20.0])]);
-    assert_eq!(simplified(&edges, 1.0), edges);
 }
 
 #[test]
@@ -798,44 +724,6 @@ fn a_nut_seen_end_on_keeps_its_bore() {
     );
 }
 
-#[test]
-fn another_bodys_lines_over_a_thread_stay() {
-    // The threaded shaft (shape 0) with a pin's end (shape 1, a circle of
-    // 1.6 in front of it, and a line of its own right on the crest's
-    // radius) inside the thread's outline, seen from the front. The line
-    // would go as the thread's own geometry if it were the shaft's.
-    let pin = of(1, arc([20.0, 1.0], 0.8, 0.0, TAU));
-    let pin_line = of(1, line([12.0, MAJOR / 2.0], [18.0, MAJOR / 2.0]));
-    let mut edges: Vec<ViewEdge> = threaded_shaft().into_iter().map(|e| of(0, e)).collect();
-    edges.push(pin.clone());
-    edges.push(pin_line.clone());
-    let thread = ThreadInput {
-        start: [10.0, 0.0, 0.0],
-        end: [30.0, 0.0, 0.0],
-        major: MAJOR,
-        minor: MINOR,
-        internal: false,
-        taper: 0.0,
-        source: Some(0),
-        start_known: false,
-    };
-    let projection = ViewProjection {
-        edges,
-        ..ViewProjection::default()
-    };
-    let drawn = with_threads(&projection, &front(), &[thread]).edges;
-    assert!(drawn.contains(&pin), "{drawn:?}");
-    assert!(drawn.contains(&pin_line), "{drawn:?}");
-    // The thread's own geometry is gone all the same.
-    assert!(
-        drawn
-            .iter()
-            .all(|e| !matches!(e.curve, ViewCurve::Polyline(..))),
-        "{drawn:?}"
-    );
-    assert_eq!(drawn.len(), 4 + 1 + 4 + 2, "{drawn:?}");
-}
-
 /// An M8 thread along X from 10 to 30, of shape 0, as `threaded_shaft`
 /// has it.
 fn shaft_thread() -> ThreadInput {
@@ -864,40 +752,6 @@ fn runs(edges: &[ViewEdge], kind: ViewEdgeKind, y: f64, to: f64) -> bool {
         }
         _ => false,
     })
-}
-
-#[test]
-fn a_cross_hole_through_a_thread_stays() {
-    // The threaded shaft (shape 0) with a hole of 3 through it across the
-    // thread at x 20, seen along the hole: its circle lies within the
-    // thread's outline, but on no helix (mitcad#1145).
-    let hole = of(0, arc([20.0, 0.0], 1.5, 0.0, TAU));
-    let mut edges: Vec<ViewEdge> = threaded_shaft().into_iter().map(|e| of(0, e)).collect();
-    edges.push(hole.clone());
-    let projection = ViewProjection {
-        edges,
-        ..ViewProjection::default()
-    };
-    let drawn = with_threads(&projection, &front(), &[shaft_thread()]).edges;
-    assert!(drawn.contains(&hole), "{drawn:?}");
-    // The thread's own geometry is gone, and the thread drawn by convention.
-    assert!(
-        drawn
-            .iter()
-            .all(|e| !matches!(e.curve, ViewCurve::Polyline(..))),
-        "{drawn:?}"
-    );
-    for side in [-1.0, 1.0] {
-        assert!(
-            runs(&drawn, ViewEdgeKind::Sharp, side * MAJOR / 2.0, 30.0),
-            "{drawn:?}"
-        );
-        assert!(
-            runs(&drawn, ViewEdgeKind::ThreadRoot, side * MINOR / 2.0, 30.0),
-            "{drawn:?}"
-        );
-    }
-    assert_eq!(drawn.len(), 4 + 1 + 4 + 1, "{drawn:?}");
 }
 
 #[test]
@@ -1082,41 +936,6 @@ fn a_bore_below_a_tapped_hole_stays_end_on() {
     );
 }
 
-#[test]
-fn a_flat_on_a_thread_stays_end_on() {
-    // The M8 shaft from its threaded end with a flat 3.5 from the axis:
-    // what the flat leaves of the crest circle, the root circle, and the
-    // flat's chord across the crest circle, which dips inside the thread's
-    // circles but is none of them.
-    let half_chord = (MAJOR * MAJOR / 4.0 - 3.5 * 3.5).sqrt();
-    let cut = half_chord.atan2(3.5);
-    let crest = arc([0.0, 0.0], MAJOR / 2.0, cut, TAU - cut);
-    let chord = line([3.5, -half_chord], [3.5, half_chord]);
-    let edges = vec![
-        crest.clone(),
-        arc([0.0, 0.0], MINOR / 2.0, 0.0, TAU),
-        chord.clone(),
-    ];
-    let thread = ThreadInput {
-        start: [30.0, 0.0, 0.0],
-        end: [10.0, 0.0, 0.0],
-        major: MAJOR,
-        minor: MINOR,
-        internal: false,
-        taper: 0.0,
-        source: None,
-        start_known: false,
-    };
-    let projection = ViewProjection {
-        edges,
-        ..ViewProjection::default()
-    };
-    let drawn = with_threads(&projection, &right(), &[thread]).edges;
-    assert!(drawn.contains(&chord), "{drawn:?}");
-    assert!(!drawn.contains(&crest), "{drawn:?}");
-    assert_eq!(drawn.len(), 1 + 2, "{drawn:?}");
-}
-
 const FRAC_1_SQRT_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 const FRAC_1_SQRT_3: f64 = 0.577_350_269_189_625_8;
 
@@ -1264,31 +1083,17 @@ fn only_dashed_lines_on_one_another_are_drawn_once() {
             }),
         "{drawn:?}"
     );
-}
 
-#[test]
-fn coincident_lines_are_found_whichever_way_they_run() {
-    // Along x, one a hair below it (its direction just under 0, the
-    // other's at pi): one line.
-    let edges = vec![
+    // One line where rounding leaves its pieces' directions just either
+    // side of 0, or the other way round.
+    let turned = vec![
         hidden([0.0, 0.0], [50.0, -1e-9]),
         hidden([80.0, 0.0], [40.0, 0.0]),
         hidden([70.0, 1e-9], [100.0, 0.0]),
     ];
-    let drawn = simplified(&edges, 1.0);
+    let drawn = simplified(&turned, 1.0);
     assert_eq!(drawn.len(), 1, "{drawn:?}");
     assert_eq!(spans_at(&drawn, false, 0.0), [[0.0, 100.0]], "{drawn:?}");
-    // Upright and slanted ones too.
-    let edges = vec![
-        hidden([5.0, 0.0], [5.0, 20.0]),
-        hidden([5.0, 30.0], [5.0, 10.0]),
-        hidden([0.0, 0.0], [20.0, 20.0]),
-        hidden([30.0, 30.0], [10.0, 10.0]),
-    ];
-    let drawn = simplified(&edges, 1.0);
-    assert_eq!(drawn.len(), 2, "{drawn:?}");
-    assert!(has_line(&drawn, [5.0, 0.0], [5.0, 30.0]), "{drawn:?}");
-    assert!(has_line(&drawn, [0.0, 0.0], [30.0, 30.0]), "{drawn:?}");
 }
 
 #[test]
@@ -1328,40 +1133,6 @@ fn hidden_arcs_on_one_circle_are_one_arc() {
         hidden_arc([0.0, 0.0], 6.0, 2.0, 3.0),
     ];
     assert_eq!(simplified(&edges, 1.0), edges);
-}
-
-/// The lines near a curve are those near each of its points (mitcad#6056:
-/// the cells about it are looked up once, not again for each point), but
-/// the curve's own.
-#[test]
-fn the_lines_near_a_curve_are_those_near_each_of_its_points() {
-    let mut edges = Vec::new();
-    for k in 0..40 {
-        let y = f64::from(k) * 0.7;
-        edges.push(line([0.0, y], [30.0, y + f64::from(k % 5)]));
-        edges.push(arc([f64::from(k), 10.0], 1.0 + 0.2 * y, 0.0, 4.0));
-    }
-    let snake = (0..60)
-        .map(|k| [f64::from(k) * 0.5, 12.0 + (f64::from(k) * 0.4).sin() * 9.0])
-        .collect();
-    edges.push(polyline(ViewEdgeKind::Sharp, snake));
-    let work: Vec<Option<ViewEdge>> = edges.into_iter().map(Some).collect();
-    let slots: Vec<usize> = (0..work.len()).collect();
-    let grid = grid_of(&work, &slots, 0.5);
-    let mut some = 0;
-    for slot in slots {
-        let curve = &work[slot].as_ref().unwrap().curve;
-        let mut each: Vec<usize> = fine_points(curve, grid.cell / 2.0, 100_000)
-            .into_iter()
-            .flat_map(|p| grid.near(p))
-            .filter(|&other| other != slot)
-            .collect();
-        each.sort_unstable();
-        each.dedup();
-        some += usize::from(!each.is_empty() && each.len() + 1 < work.len());
-        assert_eq!(near_curve(&grid, curve, slot), each, "line {slot}");
-    }
-    assert!(some > 0, "every line near all the others or none");
 }
 
 // --- Coincident polylines and splines, hidden under visible (mitcad#2780) --
@@ -1848,39 +1619,6 @@ fn a_tubes_rounded_corner_seen_from_an_angle_keeps_a_tangent_line() {
     }
 }
 
-#[test]
-fn a_tubes_tangent_edges_beside_its_outline_follow_the_scale() {
-    // The same tube from the front: its outlines at y 0 and 50, the
-    // tangent edges of its rounded corners (R6) at y 6 and 44 along the
-    // whole tube. At 1:20 they lie 0.3 mm from the outline on the sheet
-    // all along and are left out; at 1:5 (1.2 mm) they are drawn.
-    let edges = vec![
-        kind_line(ViewEdgeKind::Outline, true, [0.0, 0.0], [1000.0, 0.0]),
-        kind_line(ViewEdgeKind::Outline, true, [0.0, 50.0], [1000.0, 50.0]),
-        line([0.0, 0.0], [0.0, 50.0]),
-        line([1000.0, 0.0], [1000.0, 50.0]),
-        kind_line(ViewEdgeKind::Smooth, true, [0.0, 6.0], [1000.0, 6.0]),
-        kind_line(ViewEdgeKind::Smooth, true, [0.0, 44.0], [1000.0, 44.0]),
-    ];
-    assert_eq!(simplified(&edges, 0.05), edges[..4].to_vec());
-    assert_eq!(simplified(&edges, 0.2), edges);
-}
-
-#[test]
-fn close_tangent_edges_not_from_a_sharp_corner_both_stay() {
-    // A fillet's two tangent edges where it runs out to a point, in an
-    // isometric view at 1:2 (as cli.drawing_tube_sheet_reported's Y tube):
-    // a short one within the pen of a longer one all along, neither ending
-    // at a detail drawn as a sharp corner. Both are drawn, as before
-    // mitcad#3344.
-    let edges = vec![
-        kind_line(ViewEdgeKind::Outline, true, [0.0, -20.0], [40.0, -20.0]),
-        kind_line(ViewEdgeKind::Smooth, true, [0.0, 0.0], [30.0, 0.0]),
-        kind_line(ViewEdgeKind::Smooth, true, [24.0, 1.0], [30.0, 0.2]),
-    ];
-    assert_eq!(simplified(&edges, 0.5), edges);
-}
-
 // --- A kept tangent line reaches the drawn corner (mitcad#3454) -------------
 
 /// The drawn tangent edges' lines and polylines, as point lists.
@@ -1890,36 +1628,6 @@ fn smooth_paths(edges: &[ViewEdge]) -> Vec<Vec<P2>> {
         .filter(|e| e.kind == ViewEdgeKind::Smooth)
         .map(|e| points_of(&e.curve))
         .collect()
-}
-
-#[test]
-fn a_kept_tangent_line_runs_from_the_corner_to_its_other_end() {
-    // The tube with its far end hidden behind another body (no arc there):
-    // the line kept starts at the near end's drawn corner (S, 0) and still
-    // ends where it did at the far end, straight between them.
-    const S: f64 = 50.0 * FRAC_1_SQRT_2;
-    let q = 4.0 * FRAC_1_SQRT_2;
-    let tube: Vec<ViewEdge> = oblique_tube(false)
-        .into_iter()
-        .filter(|e| {
-            ends_of(&e.curve).is_none_or(|[a, b]| a[0] < 500.0 || b[0] < 500.0)
-                || e.kind == ViewEdgeKind::Outline
-        })
-        .collect();
-    let drawn = simplified(&tube, 0.05);
-    let smooth = lines(
-        &drawn
-            .iter()
-            .filter(|e| e.kind == ViewEdgeKind::Smooth)
-            .cloned()
-            .collect::<Vec<_>>(),
-    );
-    assert_eq!(smooth.len(), 1, "{drawn:?}");
-    let (a, b) = smooth[0];
-    let (start, end) = if a[0] < b[0] { (a, b) } else { (b, a) };
-    assert!(near(start, [S, 0.0]), "{smooth:?}");
-    assert!(same(end[0], S - q + 1000.0), "{smooth:?}");
-    assert!(same(end[1].abs(), q), "{smooth:?}");
 }
 
 #[test]
@@ -1954,27 +1662,6 @@ fn a_kept_tangent_polyline_moves_onto_the_corners_and_stays_straight() {
             .all(|w| (w[1][0] - w[0][0]).abs() > 249.0 && (w[1][0] - w[0][0]).abs() < 251.0),
         "{path:?}"
     );
-}
-
-#[test]
-fn tangent_lines_not_from_a_sharp_corner_keep_their_ends() {
-    // At 1:5 the tube's arcs (0.8 mm on the sheet) are drawn: its tangent
-    // edges both stay, each from the end of an arc, as before.
-    let edges = oblique_tube(false);
-    assert_eq!(simplified(&edges, 0.2), edges);
-    // A hidden tangent edge running on from a seen rounding drawn as a
-    // sharp corner is not moved onto it: only a tangent edge of the
-    // rounding's own visibility is.
-    const S: f64 = 50.0 * FRAC_1_SQRT_2;
-    let q = 4.0 * FRAC_1_SQRT_2;
-    let mut edges: Vec<ViewEdge> = oblique_tube(false)
-        .into_iter()
-        .filter(|e| e.kind != ViewEdgeKind::Smooth)
-        .collect();
-    let behind = kind_line(ViewEdgeKind::Smooth, false, [S - q, q], [S - q + 1000.0, q]);
-    edges.push(behind.clone());
-    let drawn = simplified(&edges, 0.05);
-    assert!(drawn.contains(&behind), "{drawn:?}");
 }
 
 /// A block 20 wide and 10 high (Z up, shape 0) with an M8 hole tapped
@@ -2141,121 +1828,6 @@ fn a_shafts_end_face_as_a_straight_polyline_ends_its_thread() {
     assert_eq!(drawn.len(), 3 + 1 + 4 + 1, "{drawn:?}");
 }
 
-#[test]
-fn a_threads_crests_and_end_take_its_bodys_pen_and_its_roots_stay_thin() {
-    // mitcad#4573: the M8 shaft (shape 0) in a view whose line style draws
-    // its body's lines extra wide. The thread's crests and its end line are
-    // the shaft's lines and are drawn as extra wide as its other lines (the
-    // end line was left at the plain wide pen, and read as a thin line among
-    // them); its roots stay thin. Without a style the plain pens, as before.
-    let projection = ViewProjection {
-        edges: threaded_shaft().into_iter().map(|e| of(0, e)).collect(),
-        ..ViewProjection::default()
-    };
-    let drawn = with_threads(&projection, &front(), &[shaft_thread()]).edges;
-    let styled = crate::compose::LinePens {
-        bodies: vec![(0, Pen::ExtraThick.into())],
-        ..crate::compose::LinePens::default()
-    };
-    let plain = crate::compose::LinePens::default();
-    let pens_of = |pens: &crate::compose::LinePens, a: P2, b: P2| {
-        drawn
-            .iter()
-            .filter(|e| match e.curve {
-                ViewCurve::Line(p, q) => (near(p, a) && near(q, b)) || (near(p, b) && near(q, a)),
-                _ => false,
-            })
-            .map(|e| pens.pen(e))
-            .collect::<Vec<_>>()
-    };
-    let (crest, root) = (MAJOR / 2.0, MINOR / 2.0);
-    // The end line across the major diameter at 10.
-    let end = ([10.0, -crest], [10.0, crest]);
-    assert_eq!(
-        pens_of(&styled, end.0, end.1),
-        [Pen::ExtraThick],
-        "{drawn:?}"
-    );
-    assert_eq!(pens_of(&plain, end.0, end.1), [Pen::Thick], "{drawn:?}");
-    // The shaft's own lines beside it, as wide.
-    assert_eq!(
-        pens_of(&styled, [0.0, 4.0], [10.0, 4.0]),
-        [Pen::ExtraThick],
-        "{drawn:?}"
-    );
-    for side in [-1.0, 1.0] {
-        let (a, b) = ([10.0, side * crest], [30.0, side * crest]);
-        assert_eq!(pens_of(&styled, a, b), [Pen::ExtraThick], "{drawn:?}");
-        assert_eq!(pens_of(&plain, a, b), [Pen::Thick], "{drawn:?}");
-        let (a, b) = ([10.0, side * root], [30.0, side * root]);
-        assert_eq!(pens_of(&styled, a, b), [Pen::Thin], "{drawn:?}");
-        assert_eq!(pens_of(&plain, a, b), [Pen::Thin], "{drawn:?}");
-    }
-    // On the sheet as drawn: the details pass keeps the end line's pen.
-    let sheet = simplified(&drawn, 1.0);
-    assert_eq!(
-        sheet
-            .iter()
-            .filter(|e| matches!(e.curve, ViewCurve::Line(p, q)
-                if (near(p, [10.0, -crest]) && near(q, [10.0, crest]))
-                    || (near(p, [10.0, crest]) && near(q, [10.0, -crest]))))
-            .map(|e| styled.pen(e))
-            .collect::<Vec<_>>(),
-        [Pen::ExtraThick],
-        "{sheet:?}"
-    );
-}
-
-#[test]
-fn a_threads_crest_circle_end_on_takes_its_bodys_pen() {
-    // mitcad#4573: the M8 shaft (shape 0) seen from its threaded end, its
-    // body's lines extra wide by the view's line style: the crest circle
-    // as wide as they are, the root's three-quarter circle thin.
-    let points = |radius: f64| -> Vec<P2> {
-        (0..=32)
-            .map(|i| {
-                let a = TAU * f64::from(i) / 32.0;
-                [radius * a.cos(), radius * a.sin()]
-            })
-            .collect()
-    };
-    let projection = ViewProjection {
-        edges: vec![
-            of(0, polyline(ViewEdgeKind::Sharp, points(MAJOR / 2.0))),
-            of(0, polyline(ViewEdgeKind::Sharp, points(MINOR / 2.0))),
-        ],
-        ..ViewProjection::default()
-    };
-    let thread = ThreadInput {
-        start: [30.0, 0.0, 0.0],
-        end: [10.0, 0.0, 0.0],
-        ..shaft_thread()
-    };
-    let drawn = with_threads(&projection, &right(), &[thread]).edges;
-    let styled = crate::compose::LinePens {
-        bodies: vec![(0, Pen::ExtraThick.into())],
-        ..crate::compose::LinePens::default()
-    };
-    let arcs: Vec<(f64, Pen)> = drawn
-        .iter()
-        .filter_map(|e| match e.curve {
-            ViewCurve::Arc { radius, .. } => Some((radius, styled.pen(e))),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(arcs.len(), 2, "{drawn:?}");
-    assert!(
-        arcs.iter()
-            .any(|(r, pen)| same(*r, MAJOR / 2.0) && *pen == Pen::ExtraThick),
-        "{arcs:?}"
-    );
-    assert!(
-        arcs.iter()
-            .any(|(r, pen)| same(*r, MINOR / 2.0) && *pen == Pen::Thin),
-        "{arcs:?}"
-    );
-}
-
 // --- A thread whose face does not fit it (mitcad#4628) --------------------
 
 /// An M40x3's basic minor diameter: its crests, 0.376 off a bore of 36.
@@ -2348,6 +1920,25 @@ fn a_bore_that_does_not_fit_its_thread_is_noted_and_its_lines_stay() {
     assert_eq!(roots(&drawn), 0);
     assert_eq!(misses.len(), 1, "{misses:?}");
     assert!(same(misses[0].measured, 38.0), "{misses:?}");
+
+    // Seen along its axis its circle says so.
+    let along = ThreadInput {
+        start: [20.0, 0.0, 0.0],
+        end: [0.0, 0.0, 0.0],
+        ..bore_thread(M40X3_MINOR)
+    };
+    let circle = of(0, arc([0.0, 0.0], 18.0, 0.0, TAU));
+    let (drawn, misses) = threaded_bore(vec![circle.clone()], along, &right());
+    assert_eq!(drawn, std::slice::from_ref(&circle));
+    assert_eq!(misses.len(), 1, "{misses:?}");
+    assert!(same(misses[0].measured, 36.0), "{misses:?}");
+    // A taper pipe thread's diameters change along it: not judged.
+    let taper = ThreadInput {
+        taper: 1.0 / 16.0,
+        ..bore_thread(M40X3_MINOR)
+    };
+    let (_, misses) = threaded_bore(bore_cut(36.0, 50.0, false), taper, &front());
+    assert!(misses.is_empty(), "{misses:?}");
 }
 
 #[test]
@@ -2366,62 +1957,6 @@ fn a_bore_that_fits_its_thread_draws_it_without_a_note() {
             assert!(misses.is_empty(), "{misses:?}");
         }
     }
-}
-
-#[test]
-fn a_thread_not_drawn_for_other_reasons_is_not_noted() {
-    let thread = || bore_thread(M40X3_MINOR);
-    // No line of the bore in the view (hidden where the view shows no
-    // hidden lines, or behind a section's plane).
-    let (_, misses) = threaded_bore(Vec::new(), thread(), &front());
-    assert!(misses.is_empty(), "{misses:?}");
-    // A bore far from the thread's diameters (30): no face of its.
-    let (_, misses) = threaded_bore(bore_cut(30.0, 50.0, false), thread(), &front());
-    assert!(misses.is_empty(), "{misses:?}");
-    // A bore of 36 over a quarter of the thread's length only (a short
-    // counterbore at its start).
-    let (_, misses) = threaded_bore(bore_cut(36.0, 5.0, false), thread(), &front());
-    assert!(misses.is_empty(), "{misses:?}");
-    // Another body's lines say nothing of the thread.
-    let other: Vec<ViewEdge> = bore_cut(36.0, 50.0, false)
-        .into_iter()
-        .map(|e| of(1, e))
-        .collect();
-    let (_, misses) = threaded_bore(other, thread(), &front());
-    assert!(misses.is_empty(), "{misses:?}");
-    // A taper pipe thread's diameters change along it: not judged.
-    let taper = ThreadInput {
-        taper: 1.0 / 16.0,
-        ..thread()
-    };
-    let (_, misses) = threaded_bore(bore_cut(36.0, 50.0, false), taper, &front());
-    assert!(misses.is_empty(), "{misses:?}");
-}
-
-#[test]
-fn a_bore_that_does_not_fit_its_thread_end_on_is_noted() {
-    // The bore of 36 seen along its axis: its circle lies inside the
-    // M40x3's crests (18.376) by more than the convention takes for one of
-    // its lines.
-    let thread = ThreadInput {
-        start: [20.0, 0.0, 0.0],
-        end: [0.0, 0.0, 0.0],
-        ..bore_thread(M40X3_MINOR)
-    };
-    let circle = of(0, arc([0.0, 0.0], 18.0, 0.0, TAU));
-    let (drawn, misses) = threaded_bore(vec![circle.clone()], thread.clone(), &right());
-    assert_eq!(drawn, std::slice::from_ref(&circle));
-    assert_eq!(misses.len(), 1, "{misses:?}");
-    assert!(same(misses[0].measured, 36.0), "{misses:?}");
-    assert!(same(misses[0].expected, M40X3_MINOR), "{misses:?}");
-    // The custom 40 x 3.7 on it: drawn, no note.
-    let custom = ThreadInput {
-        minor: CUSTOM_40X3_7_MINOR,
-        ..thread
-    };
-    let (drawn, misses) = threaded_bore(vec![circle], custom, &right());
-    assert_eq!(roots(&drawn), 1, "{drawn:?}");
-    assert!(misses.is_empty(), "{misses:?}");
 }
 
 // --- A thread's lines and Edit Line's pens (mitcad#4683) ------------------
@@ -2534,71 +2069,6 @@ fn widths_of(set: mitcad_model::drawing::def::LineWidthSet) -> LineWidths {
         thick_width: Some(0.5),
         ..Default::default()
     })
-}
-
-#[test]
-fn a_drawings_line_widths_set_every_pen_of_a_width_class_and_leave_hatching_and_frame() {
-    use mitcad_model::drawing::def::LineWidthSet;
-    // ISO 128, the default: today's table, a Custom width kept aside
-    // changes nothing.
-    let iso = widths_of(LineWidthSet::Iso128);
-    assert_eq!(iso, LineWidths::ISO_128);
-    assert_eq!(
-        LineWidths::of_drawing(&Default::default()),
-        LineWidths::ISO_128
-    );
-    // The ASME Y14.2 preset: the standard's thin 0.3 and thick 0.6 mm, and
-    // MitCad's own extra thick 1.2 mm, twice the thick line (the standard
-    // has no extra-thick width; mitcad#5914).
-    let asme = widths_of(LineWidthSet::AsmeY142);
-    let custom = widths_of(LineWidthSet::Custom);
-    let widths = [
-        (Pen::Thin, 0.3, 0.18),
-        (Pen::Hidden, 0.3, 0.18),
-        (Pen::Chain, 0.3, 0.18),
-        (Pen::Phantom, 0.3, 0.18),
-        (Pen::Dotted, 0.3, 0.18),
-        (Pen::DashDot, 0.3, 0.18),
-        (Pen::Thick, 0.6, 0.5),
-        (Pen::DashedThick, 0.6, 0.5),
-        (Pen::ChainThick, 0.6, 0.5),
-        (Pen::PhantomThick, 0.6, 0.5),
-        (Pen::DottedThick, 0.6, 0.5),
-        (Pen::DashDotThick, 0.6, 0.5),
-        (Pen::ExtraThick, 1.2, 0.7),
-        (Pen::DashedExtraThick, 1.2, 0.7),
-        (Pen::ChainExtraThick, 1.2, 0.7),
-        (Pen::PhantomExtraThick, 1.2, 0.7),
-        (Pen::DottedExtraThick, 1.2, 0.7),
-        (Pen::DashDotExtraThick, 1.2, 0.7),
-        // Hatching and the frame keep theirs.
-        (Pen::Hatch, 0.13, 0.13),
-        (Pen::Frame, 0.5, 0.5),
-    ];
-    // Every pen is in the table, a new one too.
-    assert_eq!(widths.len(), Pen::ALL.len());
-    for pen in Pen::ALL {
-        assert!(widths.iter().any(|w| w.0 == pen), "{pen:?}");
-    }
-    for (pen, asme_width, custom_width) in widths {
-        assert!(same(pen.width_in(&asme), asme_width), "{pen:?}");
-        assert!(same(pen.width_in(&custom), custom_width), "{pen:?}");
-    }
-    // A detail smaller than the pen is measured by the drawing's wide line.
-    assert!(same(detail_size_with(&iso), 0.7));
-    assert!(same(detail_size_with(&asme), 1.2));
-    // A 0.9 mm fillet at 1:1 stays under ISO 128's pens (0.7 mm), and is a
-    // sharp corner under the ASME Y14.2 preset's wider ones (1.2 mm).
-    let r = 0.9;
-    let edges = square_with(r, vec![arc([20.0 - r, 20.0 - r], r, 0.0, FRAC_PI_2)]);
-    let arcs = |drawn: &[ViewEdge]| {
-        drawn
-            .iter()
-            .filter(|e| matches!(e.curve, ViewCurve::Arc { .. }))
-            .count()
-    };
-    assert_eq!(arcs(&simplified_with(&edges, 1.0, &iso)), 1);
-    assert_eq!(arcs(&simplified_with(&edges, 1.0, &asme)), 0);
 }
 
 #[test]

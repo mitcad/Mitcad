@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# The target Lightest in the Docked layout (mitcad#6645, mitcad#7197): what the
+# layout places, on a copy of the design of simulate-lightest.mitcad-ui, which
+# runs in the Floating layout before it and has the whole scenario: the rows
+# Target Lightest shows and hides in Topology Settings and in Optimize Infill,
+# each card opened again with its values, Solve, the message band and Results.
+# The settings are the Floating pass's, so that Solve finds its results in the
+# cache, as a user's does who opens a solved design again. Not again here, as
+# the layout has no hand in it: the refused factor, the rounds in the status
+# line, Optimization History and the pictures.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
+command view.fit
+wait-idle
+workspace SIMULATE
+wait-idle
+
+# 1. Topology Settings.
+mark
+ribbon-tab SIMULATE_TOPOLOGY
+wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
+wait-idle
+mark
+command simulate.topology_settings
+wait-log '^Simulation topology settings panel: Shape$'
+wait-log '^Panel Topology Settings input volume_fraction at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input min_safety_factor at [-0-9]+,[-0-9]+$'
+mark
+qt-choice input_target 'Lightest'
+wait-log '^Panel Topology Settings input volume_fraction at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input mass at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input max_displacement at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input min_safety_factor at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input verify disabled$'
+mark
+type-in '^Panel Topology Settings input lightest_safety_factor at ' '2'
+type-in '^Panel Topology Settings input max_displacement at ' '0.5'
+wait-idle
+mark
+key Return
+wait-log '^Simulation topology settings of Shape: .*"max_displacement":0[.]5,"max_iterations":40,"min_safety_factor":2,.*"target":"lightest"'
+wait-idle
+# Opened again and accepted as it is: the same settings.
+mark
+command simulate.topology_settings
+wait-log '^Simulation lightest rows: safety factor 2, displacement 0[.]5$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-idle
+key Return
+wait-log '^Simulation topology settings of Shape: .*"max_displacement":0[.]5,"max_iterations":40,"min_safety_factor":2,.*"target":"lightest"'
+wait-idle
+
+# 2. Solve: the Floating pass's shape from the cache.
+mark
+command simulate.solve
+wait-log '^Simulation solve Shape started$' 60
+wait-log '^Simulation solved Shape: 1 load case[(]s[)], from the cache$' 60
+wait-log '^Simulation lightest of Shape: holds yes, end (found|rounds), mass [0-9.]+, safety [2-9][0-9.]* of 2, displacement [0-9.]+ of 0[.]5, buckling [0-9.a-z]+, rounds [1-5]$'
+wait-log '^Status (success|info|warning): Shape: The shape holds.* Mass [0-9.]+${nbsp}kg, [0-9.]+${nbsp}% of the design space; Lowest safety factor [2-9][0-9.]*, at least 2 wanted; '
+wait-idle
+
+# 3. Results.
+mark
+command simulate.topology_shape
+wait-log '^Simulation topology shape of Shape: [0-9]+ triangles$'
+mark
+command simulate.results
+wait-log '^Simulation results panel: Shape, solved$'
+wait-log '^Panel Results note lightest: Mass [0-9.]+${nbsp}kg, [0-9.]+${nbsp}% of the design space'
+wait-log 'Lowest safety factor [2-9][0-9.]*, at least 2 wanted'
+wait-log 'Largest displacement of the loaded faces [0-9.]+${nbsp}mm, at most 0[.]50*${nbsp}mm allowed'
+wait-idle
+hover-logged '^Panel Results input lightest at '
+key Escape
+wait-idle
+
+# 4. Optimize Infill.
+mark
+ribbon-tab SIMULATE_PRINT_STRENGTH
+wait-log '^Ribbon tab shown: SIMULATE_PRINT_STRENGTH$'
+wait-idle
+mark
+command simulate.optimize_infill
+wait-log '^Simulation infill panel: Print: off, infill 60 %, wall loops 2, line width 0[.]45$'
+wait-log '^Panel Optimize Infill input target at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Optimize Infill input lightest_safety_factor at .*[(]hidden[)]$'
+mark
+qt-choice input_goal 'Lightest'
+wait-log '^Panel Optimize Infill input target at .*[(]hidden[)]$'
+wait-log '^Panel Optimize Infill input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Optimize Infill input max_displacement at [-0-9]+,[-0-9]+$'
+type-in '^Panel Optimize Infill input wall_loops_from at ' '2'
+type-in '^Panel Optimize Infill input wall_loops_to at ' '3'
+type-in '^Panel Optimize Infill input voxel_size at ' '4'
+type-in '^Panel Optimize Infill input max_iterations at ' '15'
+wait-idle
+mark
+key Return
+wait-log '^Simulation infill settings of Print: [{]"max_iterations":15,"min_safety_factor":2,"target":"lightest","voxel_size":4,"wall_loops":[[]2,3[]][}]$'
+wait-idle
+mark
+command simulate.optimize_infill
+wait-log '^Simulation lightest rows: safety factor 2, displacement none$'
+wait-log '^Panel Optimize Infill input target at .*[(]hidden[)]$'
+wait-idle
+key Return
+wait-log '^Simulation infill settings of Print: [{]"max_iterations":15,"min_safety_factor":2,"target":"lightest","voxel_size":4,"wall_loops":[[]2,3[]][}]$'
+wait-idle
+
+# 5. The lightest print, from the cache too.
+mark
+command simulate.solve
+wait-log '^Simulation solve Print started$' 60
+wait-log '^Simulation solved Print: 1 load case[(]s[)], from the cache$' 60
+wait-log '^Simulation infill of Print: [23] wall loops, zones [0-9. ]+ %, stiffness gain [-0-9.]+, tried 2 3, '
+wait-log '^Simulation lightest of Print: holds yes, end (found|rounds|least), mass [0-9.]+, safety [2-9][0-9.]* of 2, displacement [0-9.]+ of none, buckling none, rounds [1-6]$'
+wait-log '^Status (success|info): Print: .* Mass [0-9.]+${nbsp}g, mean infill [0-9.]+${nbsp}%; Material safety factor [2-9][0-9.]*, at least 2 wanted; Layer adhesion safety factor [2-9][0-9.]*, at least 2 wanted; '
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Print, solved$'
+wait-log '^Panel Results note lightest: Mass [0-9.]+${nbsp}g, mean infill [0-9.]+${nbsp}%'
+wait-log 'Material safety factor [2-9][0-9.]*, at least 2 wanted'
+wait-log 'The infill.s strength is an estimate from published tests'
+wait-log '^Panel Results note infill: Lightest print: [23] wall loops'
+wait-log '[0-9.]+${nbsp}% (less|more) plastic than the study.s own print settings'
+wait-log '[0-9.]+${nbsp}% less plastic than the lightest uniform infill that holds'
+wait-idle
+hover-logged '^Panel Results input infill at '
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation topology settings refused|Simulation infill settings refused|Simulation solve [^ ]+ (refused|stopped)'

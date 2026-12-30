@@ -5,9 +5,8 @@
 # Input-driven Windows UI test of the Envelope command and of an occurrence
 # shown by its envelope on its own (mitcad#1276) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted; the context menu
-# stays open in session 0 and takes the keys, as in
-# tools/ui-windows-envelope-test.ps1), on designs that mitcad-cli makes:
-# a cell with a component Machine:1 (O1) of two boxes (F1.b0, a 200 mm
+# stays open in session 0 and takes the keys), on designs that mitcad-cli
+# makes: a cell with a component Machine:1 (O1) of two boxes (F1.b0, a 200 mm
 # cube, and F2.b0 beside it), and a layout with a machine of three bodies
 # linked twice (Machine:1, O1, and Machine:2, O2, 400 mm apart; the base
 # feature F1 holds F1.b0-F1.b2).
@@ -18,6 +17,10 @@
 #      field's default, 20 mm): " + 5 mm" typed after it, OK. Undo takes the
 #      edit back, a second undo the envelope.
 #   3. Floating: Envelope on Machine:1 with the automatic detail size, OK.
+#      Undone, then Envelope with Shape Box (mitcad#7911): the top face of the
+#      200 mm cube picked in the view is flat, which the panel says; Offset
+#      5 mm gives it its box. Wrap refuses the face in words, Box takes it
+#      again, OK.
 #   4. Show as Envelope... on Machine:2's row (its menu also offers Show
 #      All as Envelope...) at 20 mm: Machine:2 alone shows one body (a
 #      component of its own, Machine Envelope:2), Machine:1 keeps its
@@ -45,8 +48,7 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 
 # Run-Cli script design: mitcad-cli saves the script's design; a failure
-# ends the test at once with its output (as in
-# tools/ui-windows-component-combine-test.ps1).
+# ends the test at once with its output (as).
 function Run-Cli([string]$Script, [string]$Design) {
   $ErrorActionPreference = 'Continue'
   $output = Ui-Run $Cli run $Script --save $Design
@@ -250,6 +252,39 @@ Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added envelope of 1 component in O1, detail size automatic' 'the envelope added' 60
 Expect-Shown ($boxes + 'F3.b0') 'the envelope shown beside the boxes'
+if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+
+Write-Host '--- 3b. The Box shape round a picked face'
+Ui-FocusMain
+Ui-Mark
+Ui-Step 'undo the envelope'              { Ui-Key 'ctrl+z' }
+Ui-ExpectNew 'Undo: ' 'the envelope undone'
+Expect-Shown $boxes 'only the boxes shown'
+Ui-Mark
+Ui-Step 'envelope (F8)'                  { Ui-Key 'F8' }
+Ui-ExpectNew 'Command Envelope started' 'the panel opened' 30
+Ui-Mark
+Ui-Step 'Shape Box (the wheel)'          { Ui-WheelLogged 'Panel Envelope input shape' -1 }
+Ui-ExpectNew 'Envelope Source takes now: ' 'Box takes other kinds'
+Ui-ExpectPick 'face F1.b0/F1:top' 'the cube''s top face can be picked'
+Ui-Mark
+Ui-Step 'pick the cube''s top face'      { Ui-ClickPick 'face F1.b0/F1:top' }
+Ui-ExpectNew 'Envelope Source: 1 face' 'the face picked as the source'
+Ui-ExpectNew 'the source is flat across Z' 'a flat face asks for an offset' 60
+Ui-Mark
+Ui-Step 'offset 5'                       { Ui-TypeIn 'Panel Envelope input offset' '5' }
+$size = "210 $([char]0xD7) 210 $([char]0xD7) 10 mm"
+Ui-ExpectNew "Preview Envelope: ok, info: box $size" 'the box 5 mm round the face' 60
+Ui-Mark
+Ui-Step 'Shape Wrap (the wheel)'         { Ui-WheelLogged 'Panel Envelope input shape' 1 }
+Ui-ExpectNew 'Panel Envelope error: Faces, edges and points are for the Box shape' 'Wrap refuses the face in words'
+Ui-Mark
+Ui-Step 'Shape Box again'                { Ui-WheelLogged 'Panel Envelope input shape' -1 }
+Ui-ExpectNew "Preview Envelope: ok, info: box $size" 'the box again' 60
+Ui-Mark
+Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
+Ui-ExpectNew 'Added box envelope of 1 face in O1' 'the box envelope added' 60
+Expect-Shown ($boxes + 'F3.b0') 'the box shown beside the cubes'
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- 4. Machine:2 alone by its envelope, then in full'

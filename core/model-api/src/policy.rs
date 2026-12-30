@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::policy::{Movement, Policy, Setting};
 use mitcad_model::project_policy::{
@@ -158,6 +158,18 @@ pub(crate) trait PolicyCrateOps<K: Kernel> {
         what: &str,
     );
 
+    /// [`PolicyCrateOps::note_placed_beside`] of the components the feature
+    /// `uid`, named `name`, made besides those of `before`: one note for all
+    /// of them (New Components, mitcad#7513).
+    fn note_made_beside(
+        &self,
+        reply: &mut Value,
+        requested: ComponentUid,
+        uid: FeatureUid,
+        name: &str,
+        before: &[ComponentUid],
+    );
+
     /// The `sketch_supports` query: whose faces and planes a component's
     /// new sketches may be attached to. `denied` lists the other owners
     /// they may not, with the reason, and `denied_paths` every occurrence
@@ -244,6 +256,29 @@ impl<K: Kernel> PolicyCrateOps<K> for Document<K> {
             a.name(requested),
             a.name(placed_in)
         ));
+    }
+
+    fn note_made_beside(
+        &self,
+        reply: &mut Value,
+        requested: ComponentUid,
+        uid: FeatureUid,
+        name: &str,
+        before: &[ComponentUid],
+    ) {
+        let made: Vec<ComponentUid> = self
+            .assembly()
+            .all_created_by(uid)
+            .filter(|made| !before.contains(made))
+            .collect();
+        if let Some(first) = made.first() {
+            let what = if made.len() == 1 {
+                format!("{name}'s new component")
+            } else {
+                format!("{name}'s new components")
+            };
+            self.note_placed_beside(reply, requested, *first, &what);
+        }
     }
 
     fn sketch_supports_json(&self, query: &SketchSupportsQuery) -> Result<Value, ApiError> {

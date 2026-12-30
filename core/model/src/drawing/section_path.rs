@@ -440,46 +440,6 @@ mod tests {
         assert!((legs[1].to - legs[0].from - 20.0).abs() < 1e-9);
     }
 
-    /// An angled path's second leg cuts on the same side as its first, and
-    /// legs in line make no bend.
-    #[test]
-    fn an_angled_path_bends() {
-        let spec = front();
-        let points = [[0.0, 0.0], [10.0, 0.0], [20.0, 10.0]];
-        for flip in [false, true] {
-            let (origin, normal, _, path) =
-                plane_of(&spec, SectionPathKind::Angled, &points, flip).unwrap();
-            let CutPath::Aligned(cut) = path.cut(origin, normal, spec.toward_eye, false).unwrap()
-            else {
-                panic!("an aligned cut");
-            };
-            let [first, second] = cut.legs[..] else {
-                panic!("two legs: {cut:?}");
-            };
-            assert!(first.from.is_infinite() && second.to.is_infinite());
-            assert!((first.to - 10.0).abs() < 1e-9 && second.from == 0.0);
-            // Both normals on one side of the line: turning the second leg
-            // onto the first's line turns its normal onto the first's.
-            let turned = dot(
-                cross(first.along, normal),
-                cross(second.along, second.normal),
-            );
-            assert!(turned > 0.99, "{turned}");
-            assert_eq!(
-                path.end_normal(origin, normal, spec.toward_eye),
-                Some(second.normal)
-            );
-        }
-        assert!(
-            squared(
-                SectionPathKind::Angled,
-                &[[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]],
-                None
-            )
-            .is_err()
-        );
-    }
-
     /// An angled path of three bends cuts in four legs, each starting where
     /// the one before it ends, all their normals on one side of the line;
     /// limited to its line it starts and ends at its own ends

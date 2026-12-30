@@ -27,10 +27,12 @@
 //!   listed in the report with its density.
 
 use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
 
 use mitcad_dump::{AppearanceData, AssetDef, AssetRef, BodyLook};
 use mitcad_model::appearance::{self, AppearanceChange, Color};
-use mitcad_model::{BodyUid, ComponentUid, Kernel};
+use mitcad_model::monitor::since;
+use mitcad_model::{BodyLooks, BodyUid, ComponentUid, Kernel};
 use serde_json::Value;
 
 use mitcad_import_base::body_scope;
@@ -456,8 +458,19 @@ impl<K: Kernel> Appearances<K> for Importer<'_, K> {
             .iter()
             .map(|b| (b.source.clone(), b.uid))
             .collect();
-        self.report.appearances =
-            apply_with_meshes(self.doc, data, &stored, &self.components, &self.mesh_bodies);
+        // Once the import's time limit is over the faces are looked up for a
+        // short time only (mitcad#6827).
+        let started = mitcad_model::monitor::now();
+        let late = self.past_time_limit();
+        let over = move || late && since(started) >= FACES_AFTER_TIME_LIMIT;
+        self.report.appearances = apply_with_meshes(
+            self.doc,
+            data,
+            &stored,
+            &self.components,
+            &self.mesh_bodies,
+            &over,
+        );
     }
 }
 
@@ -477,18 +490,43 @@ pub fn apply<K: Kernel>(
     stored: &[(String, Option<BodyUid>)],
     components: &Components,
 ) -> AppearanceReport {
-    apply_with_meshes(doc, data, stored, components, &[])
+    apply_with_meshes(doc, data, stored, components, &[], &|| false)
+}
+
+/// How long after the import's time limit the faces with an appearance of
+/// their own are still looked up on the replay's bodies (mitcad#6827).
+pub const FACES_AFTER_TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// Which of the stored solids `stored` (their sources) each body record's
+/// source names ([`names_stored`]), in their order: looked up in one map, as
+/// a large assembly has thousands of records and of solids (mitcad#6827).
+fn stored_by_record(stored: &[(String, Option<BodyUid>)]) -> HashMap<&str, Vec<usize>> {
+    let mut out: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, (source, _)) in stored.iter().enumerate() {
+        out.entry(source.as_str()).or_default().push(i);
+        if let Some((named, _)) = source.rsplit_once('#')
+            && names_stored(named, source)
+        {
+            out.entry(named).or_default().push(i);
+        }
+    }
+    out
 }
 
 /// [`apply`], and the file's materials and appearances on the mesh bodies
 /// brought in (`meshes`: each mesh body record with the document's body,
-/// mitcad#1376), after the overrides.
+/// mitcad#1376), after the overrides. The bodies' looks are made in one
+/// command, the overrides' in another and the mesh bodies' in a third,
+/// however many bodies there are (mitcad#6827: a command or more a body took
+/// minutes on an assembly of 3000, and looked hung). Once `over` tells so,
+/// no more faces are looked up: those left are gaps.
 pub fn apply_with_meshes<K: Kernel>(
     doc: &mut mitcad_model::Document<K>,
     data: &AppearanceData,
     stored: &[(String, Option<BodyUid>)],
     components: &Components,
     meshes: &[(u64, BodyUid)],
+    over: &dyn Fn() -> bool,
 ) -> AppearanceReport {
     let assets: Vec<AssetDef> = data.assets.clone().unwrap_or_default();
     let mut report = AppearanceReport::default();
@@ -583,30 +621,49 @@ pub fn apply_with_meshes<K: Kernel>(
     let records_named = bodies
         .iter()
         .any(|b| b.blob.is_some() && b.record.is_some());
-    for (s, uid) in stored {
-        if !bodies
-            .iter()
-            .any(|b| source(b).is_some_and(|n| names_stored(&n, s)))
-        {
+    let named_by = stored_by_record(stored);
+    let mut named = vec![false; stored.len()];
+    for i in bodies
+        .iter()
+        .filter_map(source)
+        .filter_map(|n| named_by.get(n.as_str()))
+        .flatten()
+    {
+        named[*i] = true;
+    }
+    // The bodies' looks, made in one command below.
+    let mut looks = BodyLooks::default();
+    for ((s, uid), named) in stored.iter().zip(named) {
+        if !named {
             report.bodies += 1;
             report
                 .gaps
                 .push(format!("stored body {s}: no body record names it"));
             if records_named
                 && let Some(uid) = *uid
-                && doc.body_attributes(uid).visible
-                && doc.set_body_visible(uid, false).is_ok()
+                && looks.attributes(doc, uid).visible
+                && looks.set_visible(doc, uid, false).is_ok()
             {
                 report.unnamed_hidden += 1;
             }
         }
     }
     for b in bodies {
+        // (For the import's watchdog: a try it gave up does no more.)
+        mitcad_import_replay::tick();
+        if mitcad_import_replay::abandoned() {
+            break;
+        }
         let entity = b.entity.unwrap_or(0);
         // The stored solids the record names: its stored body, or each
         // lump of a stored body of several solids (mitcad#1375).
         let lumps: Vec<&(String, Option<BodyUid>)> = match source(b) {
-            Some(s) => stored.iter().filter(|(t, _)| names_stored(&s, t)).collect(),
+            Some(s) => named_by
+                .get(s.as_str())
+                .into_iter()
+                .flatten()
+                .map(|&i| &stored[i])
+                .collect(),
             None => Vec::new(),
         };
         // A body record of a body the stored design does not hold (a
@@ -672,8 +729,8 @@ pub fn apply_with_meshes<K: Kernel>(
                 "body {entity}: the file took it out of the design; its removal did not come in, so it is hidden"
             ));
             for &uid in &uids {
-                if doc.body_attributes(uid).visible
-                    && let Err(e) = doc.set_body_visible(uid, false)
+                if looks.attributes(doc, uid).visible
+                    && let Err(e) = looks.set_visible(doc, uid, false)
                 {
                     report.gaps.push(format!("body {entity}: hidden: {e}"));
                 }
@@ -691,7 +748,7 @@ pub fn apply_with_meshes<K: Kernel>(
             }
             let mut all = whole;
             for &uid in &uids {
-                if let Err(e) = doc.set_body_visible(uid, false) {
+                if let Err(e) = looks.set_visible(doc, uid, false) {
                     report.gaps.push(format!("body {entity}: hidden: {e}"));
                     all = false;
                 }
@@ -712,7 +769,7 @@ pub fn apply_with_meshes<K: Kernel>(
                 (false, Some(id)) => {
                     let mut all = whole;
                     for &uid in &uids {
-                        if let Err(e) = doc.set_body_appearance(uid, Some(&id)) {
+                        if let Err(e) = looks.set_appearance(doc, uid, &id) {
                             report.gaps.push(format!("body {entity}: {e}"));
                             all = false;
                         }
@@ -750,7 +807,7 @@ pub fn apply_with_meshes<K: Kernel>(
                     {
                         let mut all = whole;
                         for &uid in &uids {
-                            if let Err(e) = doc.set_body_material(uid, Some(&id)) {
+                            if let Err(e) = looks.set_material(doc, uid, &id) {
                                 report.gaps.push(format!("body {entity}: {e}"));
                                 all = false;
                             }
@@ -788,6 +845,13 @@ pub fn apply_with_meshes<K: Kernel>(
                 ));
                 continue;
             };
+            if over() {
+                report.gaps.push(format!(
+                    "face {guid} of body {entity}: not looked up, as the import's time limit \
+                     was over"
+                ));
+                continue;
+            }
             // The faces found, by the body (of the record's lumps) they
             // are on.
             let mut found: Vec<(BodyUid, Vec<String>)> =
@@ -870,7 +934,7 @@ pub fn apply_with_meshes<K: Kernel>(
             }
             let mut all = true;
             for (uid, names) in found.iter().filter(|(_, names)| !names.is_empty()) {
-                if let Err(e) = doc.set_face_appearance(*uid, names, Some(&id)) {
+                if let Err(e) = looks.set_face_appearance(doc, *uid, names, &id) {
                     report
                         .gaps
                         .push(format!("face {guid} of body {entity}: {e}"));
@@ -881,6 +945,9 @@ pub fn apply_with_meshes<K: Kernel>(
                 report.faces_set += 1;
             }
         }
+    }
+    if let Err(e) = doc.set_body_looks("Set Appearances", looks) {
+        report.gaps.push(format!("the bodies' appearances: {e}"));
     }
     // The names and folders, in one change (mitcad#1802).
     if !organized.is_empty() {
@@ -905,7 +972,9 @@ pub fn apply_with_meshes<K: Kernel>(
     // components placed inside it.
     let mut overrides: Vec<_> = data.occurrences.iter().flatten().collect();
     overrides.sort_by_key(|o| o.object_id.is_some());
+    let mut looks = BodyLooks::default();
     for o in overrides {
+        mitcad_import_replay::tick();
         report.overrides += 1;
         let what = match o.object_id {
             Some(object) => format!("override of occurrence {object}"),
@@ -948,7 +1017,7 @@ pub fn apply_with_meshes<K: Kernel>(
         let mut all = true;
         for &(c, _) in &below {
             for uid in doc.component_bodies(c) {
-                if let Err(e) = doc.set_body_appearance(uid, Some(&id)) {
+                if let Err(e) = looks.set_appearance(doc, uid, &id) {
                     report.gaps.push(format!("{what}: {e}"));
                     all = false;
                 }
@@ -957,6 +1026,9 @@ pub fn apply_with_meshes<K: Kernel>(
         if all {
             report.overrides_set += 1;
         }
+    }
+    if let Err(e) = doc.set_body_looks("Set Appearances", looks) {
+        report.gaps.push(format!("the overrides' appearances: {e}"));
     }
     for w in data.warnings.iter().flatten() {
         report.gaps.push(format!("decoding: {w}"));

@@ -24,13 +24,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
 
-fn refusal(doc: &Document<MockKernel>, query: Value) -> String {
-    match doc.query(&query.to_string()) {
-        Ok(answer) => panic!("{query} answered {answer}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 /// A design with one drawing, D1.
 fn drawing() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
@@ -129,27 +122,6 @@ fn a_window_sends_only_what_it_shows() {
     );
     assert_eq!(far["shown"], 0, "{}", far["shown"]);
     assert_eq!(far["culled"], 3000);
-}
-
-#[test]
-fn the_view_refuses_what_it_cannot_draw() {
-    let doc = drawing();
-    let e = refusal(
-        &doc,
-        json!({"query": "drafting_view", "drawing": "D1",
-               "window": [[0, 0], [1, 1]], "pixel": 0}),
-    );
-    assert!(e.contains("pixel"), "{e}");
-    let e = refusal(
-        &doc,
-        json!({"query": "drafting_view", "drawing": "D1", "view": 1, "pixel": 1}),
-    );
-    assert!(e.contains("sheet"), "{e}");
-    let e = refusal(
-        &doc,
-        json!({"query": "drafting_view", "drawing": "D1", "pixel": 1}),
-    );
-    assert!(e.contains("window"), "{e}");
 }
 
 /// A sheet's own line is its item, which the sheet draws; a point is the

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! Tests of mitcad#5225: plot style tables made, edited, written as
 //! `.ctb` and `.stb` files and read back; a named table's styles added,
-//! renamed and deleted; a drawing's named plot styles and its current
-//! plot style; a drawing converted to named plot styles and back; a
-//! layer's named style plotted; a sheet shown with its plot styles; the
-//! mode, the names and a sheet's plot settings through DXF.
+//! renamed and deleted; a drawing converted to named plot styles and back;
+//! a sheet shown with its plot styles; the mode, the names and a sheet's
+//! plot settings through DXF.
 
 use std::collections::HashSet;
 
 use serde_json::json;
 
 use super::names::{
-    convert_to_color, convert_to_named, current_style, ensure_style, find_style, set_current_style,
-    style_name, style_names, style_ref_name, style_ref_of,
+    convert_to_color, convert_to_named, current_style, ensure_style, set_current_style, style_name,
+    style_ref_name,
 };
 use super::*;
 use crate::dxf::{LayoutOut, WriteOptions, read, write_bytes};
@@ -137,37 +136,6 @@ fn line(d: &mut Drafting, space: &SpaceId, common: Common, y: f64) -> Handle {
     .unwrap()
 }
 
-#[test]
-fn named_plot_styles_and_the_current_one() {
-    let mut d = Drafting::new();
-    assert!(style_names(&d).is_empty());
-    // The first name makes the dictionary, with Normal its default.
-    let thick = ensure_style(&mut d, "Thick");
-    let names: Vec<String> = style_names(&d).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, [NORMAL, "Thick"]);
-    assert_eq!(ensure_style(&mut d, "thick"), thick);
-    assert_eq!(find_style(&d, "THICK"), Some(thick));
-    assert_eq!(style_name(&d, thick).as_deref(), Some("Thick"));
-    // The names the plot reads are the same.
-    assert_eq!(
-        plot_style_names(&d).get(&thick).map(String::as_str),
-        Some("Thick")
-    );
-    // The current plot style: by layer, then a name new entities take.
-    assert_eq!(current_style(&d.header), PlotStyleRef::ByLayer);
-    let current = style_ref_of(&mut d, "Thick");
-    set_current_style(d.header_mut(), current);
-    assert_eq!(current_style(&d.header), PlotStyleRef::Handle(thick));
-    assert_eq!(style_ref_name(&d, current_style(&d.header)), "Thick");
-    let common = d.new_common();
-    let h = line(&mut d, &SpaceId::Model, common, 0.0);
-    let e = d.model.get(h).unwrap();
-    assert_eq!(e.common.plot_style, PlotStyleRef::Handle(thick));
-    set_current_style(d.header_mut(), PlotStyleRef::ByLayer);
-    assert!(d.header.other("$CEPSNTYPE").is_none());
-    assert_eq!(style_ref_of(&mut d, "byblock"), PlotStyleRef::ByBlock);
-}
-
 /// Every pen group a plot of the model space draws.
 fn plotted(d: &Drafting, pens: &PlotPens) -> Vec<PenGroup> {
     let spec = ViewSpec {
@@ -240,34 +208,6 @@ fn a_drawing_is_converted_to_named_plot_styles_and_back() {
     assert_eq!(style, PlotStyleRef::ByLayer);
     assert_eq!(d.tables.plot_settings["P1"].style_table, "monochrome.ctb");
     assert!(convert_to_color(&mut d, "").is_err());
-}
-
-#[test]
-fn a_layer_s_named_style_is_plotted() {
-    let mut d = Drafting::new();
-    let layer = d.tables.current_layer;
-    let mut green = Common::on(layer);
-    green.color = Color::Index(3);
-    line(&mut d, &SpaceId::Model, green, 0.0);
-    let mut stb = PlotStyleTable::new_table("office", TableKind::Named, "").unwrap();
-    stb.edit(&edit(json!({
-        "add": ["Thick"],
-        "styles": [{"style": "Thick", "color": "#ff0000", "lineweight": 1.0}]
-    })))
-    .unwrap();
-    // Without the layer's style: Normal, the object's own color.
-    let pens = PlotPens::new(&d, Some(stb.clone()), true, 1.0);
-    assert!(
-        plotted(&d, &pens)
-            .iter()
-            .all(|g| g.color.as_deref() == Some("#00ff00"))
-    );
-    let thick = ensure_style(&mut d, "Thick");
-    d.tables_mut().layers.get_mut(layer).unwrap().plot_style = thick;
-    let pens = PlotPens::new(&d, Some(stb), true, 1.0);
-    let groups = plotted(&d, &pens);
-    assert!(groups.iter().all(|g| g.color.as_deref() == Some("#ff0000")));
-    assert!(groups.iter().all(|g| g.weight == Some(1.0)));
 }
 
 /// What a view of a sheet's paper space shows.

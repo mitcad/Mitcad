@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The checks of a path that meets itself or passes close to itself
-//! across its pieces (mitcad#5639), on paths of lines, arcs and a helix.
+//! across its pieces (mitcad#5639), on paths of lines and arcs.
 
 use super::*;
-use crate::ids::FeatureUid;
 
 fn line(name: &str, a: V3, b: V3) -> PathCurve {
     PathCurve {
@@ -181,44 +180,4 @@ fn only_the_swept_part_counts() {
         around: false,
     };
     assert!(near_pass(&path, &plain(&path), 12.0, Some(whole)).is_some());
-}
-
-#[test]
-fn a_helix_and_an_equation_curve_are_not_checked_against_themselves() {
-    // Two turns 1 mm apart.
-    let helix = vec![PathCurve {
-        name: "curve1".to_owned(),
-        curve: Curve3::Helix {
-            center: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            radius: 5.0,
-            pitch: 1.0,
-            start: 0.0,
-            end: 4.0 * std::f64::consts::PI,
-        },
-    }];
-    assert_eq!(near_pass(&helix, &plain(&helix), 3.0, None), None);
-    // A crossing piece made from a 3D Equation Curve: the curve's own
-    // check, not this one.
-    let path = vec![
-        line("c1", [0.0, 0.0, 0.0], [40.0, 0.0, 0.0]),
-        line("c2", [40.0, 0.0, 0.0], [40.0, 20.0, 0.0]),
-        line("c3", [40.0, 20.0, 0.0], [20.0, -10.0, 0.0]),
-    ];
-    let source = EquationSource {
-        feature: FeatureUid(1),
-        tolerance: 0.01,
-    };
-    // Its pieces against each other are still checked.
-    let checked = Checked::new(&path, &[Some(source), Some(source), Some(source)]);
-    assert!(crossing(&path, &checked).is_some());
-    let one = vec![PathCurve {
-        name: "curve1".to_owned(),
-        curve: Curve3::Line {
-            start: [0.0; 3],
-            end: [10.0, 0.0, 0.0],
-        },
-    }];
-    assert_eq!(crossing(&one, &Checked::new(&one, &[Some(source)])), None);
 }

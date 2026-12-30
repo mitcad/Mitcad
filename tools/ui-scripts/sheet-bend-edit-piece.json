@@ -1,0 +1,23 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A double bend on the shorter of a side's two pieces (mitcad#7820; tools/ui-sheet-bend-edit-piece-test.sh): sheet rules F1 (t = 1, r = 2, K = 0.4); the sheet Face F3 (F3.b0, x = 10 ... 70, y = 0 ... 40), the Extrude F5 that cuts off everything past x = 50 and the Extrude F7 that joins x = 40 ... 50, y = 40 ... 50 by the thickness, so that the body has one edge x = 50, 50 long, along the cut's curve (y = 0 ... 40) and the joined one (y = 40 ... 50). A second sheet F9.b0 (x = 50 ... 80, y = 40 ... 50) moved up 5, and the double bend F11 of 45 degrees from the joined piece to it: half as wide as the one of tools/ui-sheet-double-bend-test.sh."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":1,"bend_radius":2,"allowance":{"type":"k_factor","k":0.4},"reference_side":"front","bend_relief":{"type":"rectangular","width":1,"depth":1},"corner_relief":{"type":"round","width":2,"depth":2}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[10,0],"width":60,"height":40},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[50,-1],"width":22,"height":42},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F4","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"symmetric","distance":20},"operation":"cut","participants":["F3.b0"],"sheet_walls":"square"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F6","corner":[40,40],"width":10,"height":10},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F6","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":1},"flip":false,"operation":"join","participants":["F3.b0"]}},
+  {"expect":{"feature":"F7","status":"ok","body":"F3.b0","volume":1700}},
+  {"comment":"One edge along both pieces: without it the edit below would show nothing."},
+  {"expect":{"query":{"query":"edges","body":"F3.b0"},"some":{"length":50}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F8","corner":[50,40],"width":30,"height":10},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F8","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"move","bodies":["F9.b0"],"copy":false,"transform":{"type":"free","matrix":[[1,0,0,0],[0,1,0,0],[0,0,1,5]]}}},
+  {"cmd":"add_feature","def":{"type":"sheet_bend","body":"F3.b0","moving_body":"F9.b0","stationary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F6","segment":"c2[c1,c3]"}},"moving":{"panel":{"feature":"F9","slot":0},"curve":{"type":"sketch","sketch":"F8","segment":"c4[c3,c1]"}},"angle":"45 deg","port_mode":"double","fixed":"stationary"}},
+  {"expect":{"feature":"F11","status":"ok","bodies":1,"body":"F3.b0","volume":2018.5592300512177}}
+]

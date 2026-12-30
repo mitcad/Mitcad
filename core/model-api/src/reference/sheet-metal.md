@@ -903,7 +903,7 @@ The optional fields are left out of a saved definition when not used
 | `body`, `boundary` | The sheet body and the straight free edge the flange is on. |
 | `angle` | The signed bend angle, nonzero, less than a full turn either way. |
 | `length` | `{"mode", "value"}`: `tangent`, `inner`, `outer`, `outer_tangent`; `to` for a picked end. |
-| `position` | `bend_line` (the default), `inside`, `outside`, `side_tangent`, `edge`. |
+| `position` | `bend_line` (the default), `inside`, `outside`, `side_tangent`, `edge`. A Fold's `bend_end` is refused. |
 | `radius` | The inside radius in place of the rules'. |
 | `offsets`, `width` | `{"start", "end"}`, or `{"type": "middle", "before", "after", "root"?}` / `{"type": "between", …}`. |
 | `relief` | The bend relief in place of the rules' `bend_relief`. |
@@ -1052,8 +1052,7 @@ advice of their corners ([several edges](#flange-several-edges)).
 
 Code: `wall_clears`, `other_wall`, `advised` in
 `core/model/src/sheet/folded/flange_edges.rs` (called by the one-edge
-flanges there and in `bends.rs`). Tests: `wall_clears_names_the_slot_route`
-(model unit test); CLI `sheet_flange_tab_slot` (a lip whose 10 mm tab goes
+flanges there and in `bends.rs`). Tests: CLI `sheet_flange_tab_slot` (a lip whose 10 mm tab goes
 through a slot in the facing wall: refused with the advice while the slot
 is cut after it, built and unfolded once the cut is moved before it).
 
@@ -1245,7 +1244,7 @@ Code: `beside_ends`, `relief_meets_seam`, `segment_meets_box`,
 `cli.sheet_relief_beside_tear_bend` (a Flange with `relieve_ends` beside an
 At Edge flange's Tear, with the rules' Rectangular relief and a Tear of its
 own; each sheet valid with both bends and a valid Flat Pattern);
-`a_seam_meets_a_relief_box_only_through_its_inside` (`bends.rs`),
+`reliefs_beside_a_tear_relieved_bend_meet_its_seam` (`bends.rs`),
 `a_pick_beside_tear_reliefs_names_its_stretch`
 (`core/model/src/sheet/pick_tests.rs`), `sides_tests.rs` (no kernel: the
 relief's side and the notch's side one edge, references to either
@@ -1724,9 +1723,7 @@ fixture `cli.sheet_flange_beside_partial_flange`
 (`tools/cli/ctests/sheet-flange-beside-partial-flange.cmake`: a Flange on
 each stretch beside a contour flange with offsets, the refusals, the Flat
 Pattern and an offsets edit, with the real kernel). The picks in the view and the edits through the Flange panel: the UI test
-`tools/ui-sheet-flange-beside-partial-test.sh` and its twins
-`app.ui-windows-sheet-flange-beside-partial` and
-`app.ui-macos-sheet-flange-beside-partial` (app/COMMANDS.md "Flange beside
+`tools/ui-sheet-flange-beside-partial-test.sh` (app/COMMANDS.md "Flange beside
 a partial flange, picked in the view").
 
 #### Flange: sizes in the view
@@ -1784,8 +1781,7 @@ the CLI test `cli.sheet_flange_sizes_edges` (real kernel; the mock kernel
 does no sheet trimming, so no mock preview of a flange lists its sizes: two
 edges meeting at a corner, `angle` and `length` on the first as for the
 flange on that edge alone, no offsets or relief, following a changed Length
-and Angle) and the UI test `tools/ui-sheet-flange-sizes-edges-test.sh`
-(Floating and Docked).
+and Angle).
 
 #### Flange: on a Lofted Flange's sheet
 
@@ -2022,7 +2018,7 @@ strip and moving material. Board also folds along arcs:
 | `chain` | The further curves of a line of several, ids of the same sketch ([along a curved line](#sheet_fold-along-a-curved-line)). |
 | `stationary_side` | `left` or `right` of the directed line, always given. |
 | `angle` | The signed angle, nonzero and at most 180 degrees. |
-| `position` | Where the bend lies against the line: `inside`, `outside`, `bend_line` (default), as a flange's position ([sheet_flange](#sheet_flange)). |
+| `position` | Where the bend lies against the line: `inside`, `outside`, `bend_line` (default), `edge` (the bend starts at the line), `side_tangent`, as a flange's position ([sheet_flange](#sheet_flange)); `bend_end`: the bend ends at the line and starts its whole allowance before it, so the moving side beyond the line keeps its length. |
 | `radius` | Overrides the rules' inside radius. |
 | `relief` | The bend relief at an end of the line inside material, as a flange takes it (`slit` for Tear included); omitted: the rules' `bend_relief`. |
 | `allowance` | The fold's own allowance in place of the rules': any of the [allowance methods](#allowance-methods), its slots under `allowance.`; a `crease_table` without rows picks the rules' rows in its own `direction` (and `flute`) ([A fold's own allowance](#a-folds-own-allowance)). With `kerf_bend` the fold is a living hinge ([Kerf bends](#kerf-bends-living-hinges)): K 0.5, a least radius from the slit lattice, refused below it. |
@@ -2819,8 +2815,8 @@ on to `flange_edges.rs`), `core/model/src/sheet/folded/flange_edges.rs`
 (`flange_edges_section`, `section_chain`, each step's corner rules and spans
 in `edge_flange`, the wall's far end in `wall_polygon`; the groups of edges
 that meet none of each other in `apart`), `folded/flange_sizes.rs` (the sizes
-in the view). Tests: `flange_sizes_tests.rs` (no kernel), the UI test
-`tools/ui-sheet-contour-sizes-reported-test.sh`, `contour_flange_tests.rs`
+in the view). Tests: `flange_sizes_tests.rs` (no kernel),
+`contour_flange_tests.rs`
 beside it (the chain's order and refusals, the
 setbacks on either surface); `flange_edges_tests.rs` (a wall's far end split
 around the next bend and refused where a corner leaves it short; a later
@@ -3255,8 +3251,7 @@ reliefs), `cli.sheet_lofted_flange_sheet_features` (a press brake rectangle
 to a circle: a developed Sheet Cut, a notch at the rectangle's edge and a
 straight Sheet Cut against the facets less the cut-outs; a Flange on a
 facet's edge against that plus its wall and bend's arc; an open Hem; a cut on
-no facet refused), the UI test `tools/ui-sheet-lofted-flange-test.sh`
-(Windows and macOS twins).
+no facet refused), the UI test `tools/ui-sheet-lofted-flange-test.sh`.
 
 ### sheet_cut
 
@@ -3524,8 +3519,8 @@ them. Holes and cuts of ordinary features through the roll's thickness
   wrapped onto it ("Sheet Cut: on a contour roll's curved regions" below);
   a sketch on neither is refused.
 - `open_bends` names arcs of the roll's profile the cut crosses
-  ([Across Bends on a lofted flange or a contour
-  roll](#across-bends-on-a-lofted-flange-or-a-contour-roll)); a second face
+  ([Across Bends on flanges and
+  rolls](#across-bends-on-flanges-and-rolls)); a second face
   and a `stationary` of another feature are refused (`… cuts the roll:
   pick a face of the roll`).
 - The cut's walls run through the thickness at right angles to the sheet
@@ -3563,8 +3558,8 @@ map).
 - A profile that reaches past its region (onto an arc of the profile)
   without that arc in `open_bends` is refused: `the cut reaches past the
   curved region of the contour roll its sketch lies on: …`; with it, the
-  cut is carried across ([Across Bends on a lofted flange or a contour
-  roll](#across-bends-on-a-lofted-flange-or-a-contour-roll)).
+  cut is carried across ([Across Bends on flanges and
+  rolls](#across-bends-on-flanges-and-rolls)).
 - A sketch on neither a flat nor a curved region: `the cut's sketch does
   not lie on the front or the back of the contour roll: draw it on a flat
   region (…), on a plane touching a curved region (…) along one of its
@@ -3572,8 +3567,8 @@ map).
 - A straight cut through a curved region is slanted to the sheet and
   refused as on the flat regions.
 - `open_bends` on a lofted flange's sheet names folds the cut crosses
-  ([Across Bends on a lofted flange or a contour
-  roll](#across-bends-on-a-lofted-flange-or-a-contour-roll)). A roll joined
+  ([Across Bends on flanges and
+  rolls](#across-bends-on-flanges-and-rolls)). A roll joined
   to a sheet's edge takes cuts on the roll and on the sheet's flat faces
   together ([A contour roll joined to a sheet: its
   cuts](#a-contour-roll-joined-to-a-sheet-its-cuts)).
@@ -4673,8 +4668,7 @@ a fan from one point and two fans meeting midway, made by a surface loft
 between sections that meet at a point or at an inner joint of each,
 thickened 2 mm, -2 mm and 2 mm symmetric, converted by triangulation,
 `edges` under 0.5 mm; the square-to-round above, its Flat Pattern without
-diagnostics and its DXF with the folds), the UI test
-`sheet-convert-triangulated`.
+diagnostics and its DXF with the folds).
 
 ### sheet_unfold
 
@@ -4693,7 +4687,7 @@ named material. With no bends it lays a curved panel flat.
 |---|---|
 | `body` | the sheet-metal body |
 | `stationary` | the panel that stays fixed: a planar panel, or with `bends` empty a curved panel |
-| `stationary_at` | optional; with `bends` arcs of a contour roll, the point `[x, y]` of the roll's blank (mm along it and across it) whose region of the roll stays fixed, as [`sheet_reference`](#sheet_reference) answers a pick (`blank_at`); left out, the roll's start stays ([chosen arcs of a Contour Roll](#unfold-and-refold-of-chosen-arcs-of-a-contour-roll)). Of no effect otherwise |
+| `stationary_at` | optional; with `bends` arcs of a contour roll, the point `[x, y]` of the roll's blank (mm along it and across it) whose region of the roll stays fixed, as [`sheet_reference`](#sheet_reference) answers a pick (`blank_at`); left out, the roll's start stays ([chosen arcs of a Contour Roll](#unfold-of-a-contour-rolls-chosen-arcs)). Of no effect otherwise |
 | `bends` | the distinct bends to open; empty: the curved `stationary` panel is laid flat |
 
 **Opening bends.** Unselected bends keep their folded shape and move rigidly
@@ -4747,8 +4741,7 @@ flat touching the face, openings wrapped at their developed places, a moved
 body, the refusals); `tools/cli/tests/sheet_unfold_curved.json` and its
 `_reopen` (the real kernel: a quarter tube laid flat, a ring of eight circles
 and a Hole cut, refolded, its Flat Pattern; undo, redo, an earlier edit,
-reopening; an ordinary sheet's Unfold of a bend);
-`tools/ui-sheet-unfold-curved-test.sh` (Floating and Docked).
+reopening; an ordinary sheet's Unfold of a bend).
 
 ### sheet_refold
 
@@ -5335,8 +5328,8 @@ version numbers, `body`, `owner`, `status`, hex
 `version` and `shape_generation`, `rules`, `rules_version`, the reference-frame
 `panels` projection, the authoritative `charts`, `bends`, `joins`, `opened`
 and curve `lineage`, `invalidated`, `blockers`, textual `diagnostics` and
-`notices`, and when present `opened_panels`, `overlays`, `gaps` and
-`approximation`. Omitting `body` returns an array of every current sheet entry.
+`notices`, and when present `opened_panels`, `overlays`, `gaps`,
+`cut_walls`, `copiers` and `approximation`. Omitting `body` returns an array of every current sheet entry.
 A missing or unavailable body returns `{body, status: "unavailable"}`; a state
 that does not match the body's geometry or owner adds the diagnostic `sheet
 state does not match current geometry`.
@@ -5372,6 +5365,23 @@ state does not match current geometry`.
   develops the face with the gap. A state without `gaps` (saved by an older
   version) reads as one with none; such a design records them when it is
   recomputed, its geometry the same.
+- `cut_walls`: the walls ordinary features cut into the flat panels and, square
+  to the sheet, across its bends, each `{"domain", "curve", "face"}`: the panel
+  or bend, the curve the cut gave it and the wall by the cut's own name
+  (`"F5:side(c1)"`; a wall through a bend has an entry in each panel and bend). References find a wall by them
+  under its other name ([Names after a sketch
+  change](core.md#names-after-a-sketch-change)). A wall
+  of a sheet's copy (a mirror's or a pattern's) has `"copy"` too, its name
+  as the copier named it (`"F6:inst1(F5:side(c1))"`): on the copy, and in a
+  sheet the copy was joined into, that name finds it, and the name in `face`
+  means it on the copy alone. A wall that a Combine brought from another sheet
+  has `"of"`, the body it was on. A state
+  saved by an older version has none until it is recomputed.
+- `copiers`: on a copy of a sheet, the mirrors and patterns it was copied by,
+  each `[feature, role]` (`["F6", "inst1"]`), the last one first. The copy has
+  the copier's names (`F6:inst1(F3:sheet_back(0))`) until a sheet feature
+  builds it again, then the sheet's (`F3:sheet_back(0)`); references find its
+  faces, walls and rims by either.
 - `overlays`: the material changes the domains cannot hold, by `type`: a
   `change` (an ordinary fillet or chamfer, `{"feature", "type": "change",
   "placement", "removed"}`, [Ordinary features on a sheet
@@ -5446,7 +5456,7 @@ contour roll `blank_at` (`[x, y]`, a point of its blank) instead of `face` and
 - The answer has `body` and `domain` (`{kind, id}`). Only the walls along a
   contour roll with a section of arcs alone have no `domain`: they answer
   `wall` and the arc the roll runs along as `bend` ([picking an
-  arc](#unfold-and-refold-of-chosen-arcs-of-a-contour-roll)).
+  arc](#unfold-of-a-contour-rolls-chosen-arcs)).
 - A front or back face of a lofted flange on one of its folds (picked with
   `at` within the bend's lines, or beside a sharp fold), or of a contour
   roll on an arc of its profile, adds `fold` (`{feature, slot}`): the bend
@@ -5508,6 +5518,26 @@ contour roll `blank_at` (`[x, y]`, a point of its blank) instead of `face` and
   (`front`, `back`), when exactly one straight boundary piece of the panels'
   charts holds both its ends. A planar face such a feature named, with `at`, is
   the panel whose surface holds that point on its material (`domain`).
+- **Walls an ordinary feature named** (what an Extrude, a Hole or
+  a Combine cut, or the sides of what an Extrude joined, `F5:side(c1)` until a
+  sheet feature builds the body again) answer as a wall with the sheet's own
+  name, straight or curved: the side face, and its edges on the panel's front
+  and back. They add `flat_face: true`, which says the pick is a wall of a
+  flat face. A wall is told by where it runs, or where a rounding took its rim
+  by the sheet's record of the cut's walls. A side face that runs on through a
+  bend is the panel's or the bend's that `at` lies on; without `at` it answers
+  `flat_face` alone. An edge where a bend or another panel joins on is no such
+  wall.
+- **One edge along several pieces.** Where the body has one edge or side face
+  along several pieces of the panel's outline (a Join whose side goes on from
+  the panel's in one line), `boundaries` lists them all in the outline's order,
+  and `boundary` is the piece at the point picked. A
+  [`sheet_flange`](#sheet_flange) on the whole edge takes one with `run`, or
+  all of them.
+- **A wall's name on the body.** With a stored `boundary` and the wall's name
+  by the sheet, the answer adds `face`, the name the body at the marker has
+  for that wall, where it is another (`F5:side(c1)` for
+  `F3:sheet_side0(F5:sheet_curve(0))`).
 - A [sheet_lofted_flange](#sheet_lofted_flange)'s front and back faces
   (`<F>:lofted_front(<i>)`, `<F>:lofted_back(<i>)`, one for each region of
   the transition) are its one panel, `{"kind": "panel", "id": {"feature":
@@ -5525,7 +5555,9 @@ It is an MCP read-only query. Code: `core/model/src/document/flat_patterns.rs`
 (`sheet_reference_json`), `core/model/src/sheet/pick.rs` (`boundary`,
 `picked_reference`, `reference_kept`, `coplanar_panels`,
 `between_panel_walls`, `along`, `line`, `parse_face`, `rolled_face`,
-`developed_fold`, `fold_on_body`). Tests:
+`developed_fold`, `fold_on_body`), `core/model/src/sheet/pick_walls.rs` and
+`core/model/src/document/sheet_walls.rs` (walls an ordinary feature named).
+Tests: `cli.sheet_ordinary_walls`, `core/model/src/sheet/pick_walls_tests.rs`,
 `core/model/src/sheet/pick_tests.rs` (a bend's name of a roll's arc and of a
 lofted flange's fold: `a_developed_folds_name_says_where_it_lies_on_the_body`)
 and the unit tests of `pick.rs` (`along`;
@@ -5558,7 +5590,12 @@ It is the body's edge between a wall along one of the corner's curves and
 another wall, of the same panel for a corner between two walls, or the side of
 a bend for a corner beside a bend (whose tangent line to the bend has no wall),
 that `sheet_reference` names as that corner (the edge's middle choosing among
-pieces). A corner the body has no edge for is `null`: one the feature's own
+pieces). A wall that an Extrude, a Hole, a Combine or another ordinary feature
+left in the sheet carries that feature's name (`F5:side(c1)`) until a sheet
+feature builds the body again: a corner at such a wall is the edge that runs
+through the thickness there, named as the body names it
+(`E{F5:side(c1)|F5:side(c4)}`), the edge `sheet_reference` answers with that
+corner. A corner the body has no edge for is `null`: one the feature's own
 round or bevel took away (asked after it), or curves that do not meet. Where
 the kernel lists no edge between two walls of the body, a corner between two
 walls is the edge named after the walls of its curves. A body that is no sheet
@@ -5903,7 +5940,7 @@ a Revolve Join refused, a hole's unknown walls, the choice of holes and
 Revolve cuts through saving and opening again) and the UI design
 `tools/ui-scripts/sheet-walls.json`.
 
-### Rounded and beveled corners of a lofted flange or a contour roll
+### Corners of lofted flanges and rolls
 
 A `fillet` or a `chamfer` on an edge through the thickness of a lofted
 flange's flat facet or of a contour roll's flat region (a roll of its
@@ -5914,8 +5951,8 @@ the sheet's tolerance (0.1 nm) of the chart's edge, the cut is closed
 along the boundary without a line or a piece of no length.
 
 `sheet_corner_round` and `sheet_corner_chamfer` take these corners too
-([Corner Round and Corner Chamfer on a lofted flange or a contour
-roll](#corner-round-and-corner-chamfer-on-a-lofted-flange-or-a-contour-roll)).
+([Corner Round on lofted flanges and
+rolls](#corner-round-on-lofted-flanges-and-rolls)).
 
 Code: `core/model/src/sheet/folded/lofted_cut.rs` (`cut_tools`,
 `closing`), `core/model/src/sheet/rederive.rs` (`regions`). Tests:
@@ -6432,7 +6469,7 @@ chain listed either way, refusals) and `cli.sheet_contour_arc` (OCCT
 volumes, boxes, bends and Flat Pattern areas with the material on either
 side, centred, and with a corner of two lines after the arc).
 
-### Unfold and Refold of a Contour Roll, and the faces of its blank
+### Unfold and Refold of a Contour Roll
 
 A Contour Roll's Flat Pattern has a face for each straight and each bent
 region, as a flange's has, and Unfold lays the roll flat whole.
@@ -6456,8 +6493,8 @@ region, as a flange's has, and Unfold lays the roll flat whole.
   The flat sheet then takes the other sheet metal features as any flat
   sheet does.
 - **Bends.** An Unfold with bends on a roll opens chosen arcs of it and
-  keeps the others rolled ([Unfold and Refold of chosen arcs of a Contour
-  Roll](#unfold-and-refold-of-chosen-arcs-of-a-contour-roll)). A roll
+  keeps the others rolled ([Unfold of a Contour Roll's chosen
+  arcs](#unfold-of-a-contour-rolls-chosen-arcs)). A roll
   joined to a sheet's edge is refused, as by every sheet metal feature.
 - **Refold** (`sheet_refold` of that Unfold, `bends` empty) gives the
   rolled body back exactly as it was just before the Unfold and the rolled
@@ -6526,11 +6563,9 @@ Code: `core/model/src/sheet/flat.rs` (`FlatPatternDef::face`,
 `cli.sheet_lofted_flange_across_bends` (a press brake lofted flange's Flat
 Pattern by its second facet: the blank's normal and area worked out apart
 from the model), `cli.sheet_contour_roll_across_bends` (a U section rolled
-about an axis, picked on a flat region) and the UI design
-`tools/ui-scripts/sheet-lofted-flange-cut.mitcad-ui` (the pick kept in
-`face`).
+about an axis, picked on a flat region).
 
-### Across Bends on a lofted flange or a contour roll
+### Across Bends on flanges and rolls
 
 A developed [sheet_cut](#sheet_cut) on a lofted flange's sheet or on a
 contour roll's sheet (a roll of its own about an axis) takes
@@ -6582,7 +6617,7 @@ worked out apart from the model; a slot that is no fold refused) and
 circle across an arc of the profile; an arc not listed and a slot that is
 no arc refused).
 
-### Corner Round and Corner Chamfer on a lofted flange or a contour roll
+### Corner Round on lofted flanges and rolls
 
 [sheet_corner_round](dress-ups.md#sheet_corner_round) and
 [sheet_corner_chamfer](#sheet_corner_chamfer) take the free corners of a
@@ -6934,7 +6969,7 @@ also with the source sketch in Component1 of a new design and in a turned
 component placed twice, the holes Drill finds, a steel blank folded along
 two bend lines whose Flat Pattern is the blank).
 
-### Unfold and Refold of chosen arcs of a Contour Roll
+### Unfold of a Contour Roll's chosen arcs
 
 Unfold opens chosen arcs of a Contour Roll of its own and keeps the others
 rolled; Refold rolls them back.
@@ -7056,9 +7091,7 @@ cut while the path arc lay open, by volume). The fixed region:
 `roll_open.rs` (`held`), `sheet_rolled.rs`
 (`region_start`), `pick.rs` (`arc_on_body`, `blank_point`, `blank_place`);
 tests in `roll_tests.rs`
-(`the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens`,
-`a_fixed_region_past_two_opened_arcs_stays_and_rolls_back`,
-`holes_ride_with_their_regions_past_a_fixed_one`), the CLI test
+(`the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens`), the CLI test
 `cli.sheet_contour_roll_arcs_fixed` (the bodies' boxes) and the UI test
 `tools/ui-sheet-contour-roll-arcs-edit-test.sh`. The cuts built on bent
 cells: `core/model/src/sheet/folded/roll_bent.rs`; tests in `roll_tests.rs`
@@ -7067,8 +7100,7 @@ cells: `core/model/src/sheet/folded/roll_bent.rs`; tests in `roll_tests.rs`
 `cli.sheet_contour_roll_arcs_bent` and `cli.sheet_contour_roll_arcs_cone`.
 A section of arcs alone: `pick.rs` (`rolled_wall`, `other_arc`,
 `wall_place`); tests in `roll_tests.rs`
-(`the_walls_of_a_half_circle_section_pick_the_paths_arc`,
-`the_walls_of_a_half_circle_section_pick_the_turn`) and `pick_tests.rs`
+(`the_walls_of_a_half_circle_section_pick_the_paths_arc`) and `pick_tests.rs`
 (`a_turn_lies_on_a_wall_the_blank_still_has`), and the UI test
 `tools/ui-sheet-contour-roll-half-circle-test.sh`.
 
@@ -7682,7 +7714,7 @@ sheet's own panels and bends. Both bends are the
 | `offset` | how far the moved part steps, more than 0, measured as `measure` says |
 | `measure` | `outside` (the default), `inside` or `overall`, see below |
 | `angle` | both bends' angle, more than 0 and at most 90 degrees; 90 when left out |
-| `position` | where the first bend lies against the line, as a Fold's (`bend_line`, `inside`, `outside`, `edge`) |
+| `position` | where the first bend lies against the line, as a Fold's (`bend_line`, `inside`, `outside`, `edge`, `bend_end`) |
 | `flip` | true: the step rises towards the sheet's front instead of its back |
 | `radius`, `relief`, `allowance` | of both bends, in place of the rules', as a Fold's |
 | `keep_length` | true (the default): the sheet keeps its length along the fixed face; false: it is folded from the blank as it is |
@@ -7832,3 +7864,103 @@ the [library](#the-sheet-rules-library) have them as well.
 Code: `core/model/src/features/sheet_limits.rs`. Tests:
 `core/model-tests/sheet/src/manufacturing_method_7292_tests.rs`,
 `core/model/src/sheet_rules_library_tests.rs`.
+
+## Solids that are plates: detect_sheet_parts and convert_sheet_parts
+
+The query `detect_sheet_parts` lists every solid of the design and says which
+are plates; it changes nothing. The command `convert_sheet_parts` makes sheet
+parts of the given ones, one [Convert to Sheet Metal](#sheet-metal) step for
+each in its own component, all in one undo step.
+
+```json
+{"query": "detect_sheet_parts", "limits": {"min_thickness": 1, "max_thickness": 50, "min_width_ratio": 3}}
+{"cmd": "convert_sheet_parts", "bodies": ["F3.b0", "F4.b0"]}
+```
+
+A solid is a plate when its largest flat face has flat parallel faces
+opposite, all at one distance, that together are as large, when the face's
+area times that distance is its volume with the center of mass halfway, when
+that distance is within `min_thickness` (1 mm) and `max_thickness` (50 mm),
+and when its shorter side is at least `min_width_ratio` (3) thicknesses.
+Holes and openings straight through are allowed; a groove, a pocket, a step
+or a bevel makes it no plate.
+
+Each row has `body`, `name`, `component`, `component_name`, `quantity` (how
+many the design places), `material`, `state` (`plate`, `uncertain`,
+`not_plate` with a `reason`, or `sheet_part` for one that is a sheet part
+already), `convertible`, `proposed` (a certain plate, not imported),
+`imported`, `thickness`, `width` and `height` (the plate's sides) and
+`locked`, why a plate cannot be converted here (it is a linked design's).
+`to_convert` counts the proposed ones.
+
+A converted body keeps its uid, name and place. It gets its component's Sheet
+Rules of the same thickness, or new ones; a thickness made with a parameter
+gives rules that follow the parameter. A repeated component is converted
+once. The answer lists `converted` (`body`, `name`, `feature`, `rules`),
+`failed` (`body`, `name`, `reason`; the others are converted all the same),
+`already` (`body`, `name`) and the new `rules`.
+
+Code: `core/model/src/document/sheet_parts.rs`, `core/model-api/src/plates.rs`.
+Tests: `core/model-tests/sheet/src/sheet_parts_detected_tests.rs`,
+`cli.saw_plan`.
+
+## Saw plans: plan_saw_cuts, saw_plan and search_saw_savings
+
+A saw plan is a cut sheet of another kind: rectangular sheet parts cut from
+sheets with straight cuts from edge to edge, as a table or panel saw cuts
+them. It lies among the drawings (`kind` `cut_sheet`, `saw_plan` true) with a
+page for each different sheet. Cut sheets of outlines are laid out as before.
+
+```json
+{"cmd": "plan_saw_cuts", "name": "Plywood", "kerf": 4, "trim": 0,
+ "stocks": [{"width": 1220, "height": 2215, "count": 10}],
+ "parts": [{"body": "F3.b0", "grain": "length"}, {"body": "F4.b0", "count": 14},
+           {"body": "F5.b0", "left_out": true}]}
+{"cmd": "plan_saw_cuts", "drawing": "D1"}
+{"cmd": "search_saw_savings", "drawing": "D1", "parameter": "depth", "from": 600, "to": 610, "step": 1}
+{"cmd": "export_saw_plan", "drawing": "D1", "path": "plan.pdf"}
+```
+
+`plan_saw_cuts` without `drawing` makes a plan, of every visible sheet part
+when `parts` is left out; with it, the fields given are changed and the plan
+is computed again, with `drawing` alone from the design as it is now.
+
+| Field | Meaning | A new plan's |
+|---|---|---|
+| `stocks` | The sheets there are: `width`, `height`, `count` (for each thickness and material; as many as needed when left out), `thickness` (only for parts of it) | one of 1220 × 2440 |
+| `kerf` | What the saw takes away | 4 mm |
+| `trim` | What is sawn off each edge of a sheet first | 0 |
+| `narrow` | A strip over narrower than this is warned about | 10 mm |
+| `parts` | `body`, `count` (the design's when left out), `grain`, `left_out`, `around` | every visible sheet part |
+
+`grain` is the side of the part that runs along the sheet's longer side:
+`length`, `width` or `free`. A part `left_out` is listed, not sawn. A part
+that is not a rectangle is refused unless `around` saws the rectangle around
+it. Lengths may be expressions with parameters. Parts of each thickness and
+material get sheets of their own.
+
+The layout takes the fewest sheets (of several sizes then the least area),
+then leaves the largest piece over in one when it is at least a quarter of its
+sheet, then has the least sawing: few cuts and fence settings, a sheet ripped
+into strips rather than cut across whole. The same plan always gives the same layout. `bound` is a number of
+sheets no plan can go below: `optimal` says that `count` reaches it. A part
+larger than every sheet is refused by name.
+
+The answer, and the query `{"query": "saw_plan", "drawing": "D1"}`: `count`,
+`groups` (`thickness`, `material`, `count`, `bound`, `optimal`, `used`,
+`largest_left_over`, `sheets` with `title`, `copies`, `parts`, `left_over`,
+`steps` and `notes`), `warnings`; the query also has the plan's fields,
+`not_in_plan` (visible sheet parts the plan does not know), `out_of_date`
+(what has changed since it was computed) and `plates_to_convert`. The query
+`saw_plan_parts` answers what a new plan would start with.
+
+`search_saw_savings` tries a parameter's values and answers `values` (`value`,
+`sheets`, `bound`, or a `problem`) and `changes`, where the number of sheets
+changes (`last`, `sheets`, `next`, `next_sheets`). The design is as it was
+afterwards. `export_saw_plan` writes the pages as a PDF; `export_drawing`
+writes them as PDF or SVG.
+
+Code: `core/model-drawing/src/straight_cuts.rs` (the layout),
+`core/model-drawing/src/saw_pages.rs` (the pages),
+`core/model-api/src/cut_sheets/saw.rs`. Tests: `straight_cuts_tests.rs`,
+`saw_pages_tests.rs`, `sheet_parts_detected_tests.rs`, `cli.saw_plan`.

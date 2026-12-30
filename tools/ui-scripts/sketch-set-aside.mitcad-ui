@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# What a feature's edit shows of its hidden sketch is set aside as the edit
+# ends and shown again by the next one (mitcad#6402,
+# app/command-notes/dense-sketch-picks.md), on sketch-set-aside.json:
+# Sketch1 (F1) with two rectangles, the first of curves c1 to c4 and the
+# second of c9 to c12 (their corners are p5 to p8 and p13 to p16), Extrude1
+# (F2) raising the first as a new body and Extrude2 (F3) raising it higher,
+# joined to that body. The view does so for a dense sketch;
+# MITCAD_TEST_DENSE_LEAST=1 has it do so here.
+#   1. Extrude1 double-clicked on the timeline: the highlight of its faces
+#      under the pointer waits for the double-click and is never drawn. Esc:
+#      the curves are set aside.
+#   2. The same again: the curves, both regions and the picked one's
+#      highlight are shown again, none made. The other region is picked and
+#      taken out again: they are picked as new ones are.
+#   3. Esc, then all sketches shown by command: the curves set aside are
+#      drawn in a command's lighter look, so they are let go and made in
+#      their own. A region is selected there.
+#   4. Extrude2 double-clicked: it made no body of its own, so the first
+#      click selects its faces, and they are never drawn highlighted either.
+#   5. A single click on Extrude2 draws them, once a second click can no
+#      longer come.
+# Run by tools/ui-sketch-set-aside-test.sh. The pauses keep a click apart
+# from the one before it.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The first edit.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude$' 30
+expect-log '^View highlights that waited let go: [1-9]'
+wait-idle
+expect-no-log '^View sketch entities shown again as set aside: '
+expect-no-log '^View hover faces in sight: on '
+mark
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-log '^View sketch entities set aside: [1-9][0-9]*$'
+wait-idle
+
+# 2. The second: everything as it was, and picked.
+sleep 800
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude$' 30
+wait-log '^View sketch entities shown again as set aside: [1-9][0-9]*$'
+wait-log '^Timing display profiles: .* 2 profiles, 0 new, 2 shown again'
+wait-log '^View region highlights shown again as set aside: 1$'
+wait-idle
+mark
+click-pick 'profile F1/r[{]c9[[]'
+wait-log '^Extrude Profiles: 2 profiles ' 20
+wait-idle
+sleep 800
+mark
+click-pick 'profile F1/r[{]c9[[]'
+wait-log '^Extrude Profiles: 1 profile ' 20
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-log '^View sketch entities set aside: [1-9][0-9]*$'
+wait-idle
+
+# 3. Shown by itself.
+mark
+command view.show_all_sketches
+wait-log '^Sketches shown: F1$'
+wait-log '^View sketch entities set aside dropped: [1-9][0-9]* [(]other entities[)]$'
+wait-idle
+idle-pick-places
+mark
+click-pick 'profile F1/r[{]c9[[]'
+wait-log '^Selected: 1 profile '
+wait-idle
+expect-selection 1 1
+command view.hide_all_sketches
+wait-idle
+
+# 4. A feature on a body that was there before, double-clicked.
+sleep 800
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F3 with Extrude$' 30
+expect-log '^Selected: 1 feature [[]feature F3[]]$'
+expect-log '^View highlights that waited let go: [1-9]'
+wait-idle
+expect-no-log '^View highlight fill: feature '
+mark
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+
+# 5. The same feature, clicked once.
+sleep 800
+mark
+click-logged '^Timeline Extrude2 at '
+wait-log '^Selected: 1 feature [[]feature F3[]]$'
+wait-log '^View highlight fill: feature ' 20
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

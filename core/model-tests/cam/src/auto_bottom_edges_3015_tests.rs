@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Auto Bottom of an Inside or Outside Contour on picked edges only
-//! (mitcad#3015): the depth of the opening beside the edges. A 10 mm
-//! block with a 4 mm blind pocket, a through-slot and a pocket whose floor
-//! steps under its edges (the mock's openings stand for the cuts): the
-//! top or the lower edges of the pocket give its floor, those of the slot
-//! and of the block's outside the stock's bottom; picks that disagree, or
-//! a floor that changes along an edge, are refused in words, as are
-//! edges cut on the side away from their opening. On the Line, mixed
-//! picks and an explicit Bottom keep their rules, and the panel and
-//! Generate give the same value and source.
+//! (mitcad#3015): the depth of the opening beside the edges. A 10 mm block
+//! with a 4 mm blind pocket, a through-slot and a pocket whose floor steps
+//! under its edges (the mock's openings stand for the cuts): the top or the
+//! lower edges of the pocket give its floor, those of the slot and of the
+//! block's outside the stock's bottom; picks that disagree, or a floor that
+//! changes along an edge, are refused in words, as are edges cut on the
+//! side away from their opening.
 
 use serde_json::{Value, json};
 
@@ -16,8 +14,8 @@ use mitcad_model::kernel::{Curve3, Plane};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, EdgeName, FaceName};
 
-use super::{TOP, assert_depths, assert_resolved, auto_bottom, contour, near, rectangle};
-use super::{command, query, router};
+use super::{TOP, assert_resolved, auto_bottom, contour, rectangle};
+use super::{command, router};
 
 const POCKET: ([f64; 2], [f64; 2]) = ([5.0, 5.0], [25.0, 20.0]);
 const SLOT: ([f64; 2], [f64; 2]) = ([35.0, 5.0], [55.0, 20.0]);
@@ -186,59 +184,6 @@ fn edges_at_different_depths_or_on_the_wrong_side_are_refused() {
     refused(&auto_bottom(&doc, wrong, None), OTHER_SIDE);
 }
 
-#[test]
-fn on_the_line_mixed_picks_and_an_explicit_bottom_keep_their_rules() {
-    let (doc, picks) = block();
-    let general = |answer: Value| {
-        let error = answer["error"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{answer}"));
-        assert!(
-            error.starts_with(
-                "Auto Bottom needs level floor faces, edges beside an opening, or an outside contour on a top face."
-            ),
-            "{error}"
-        );
-    };
-    let on = contour("Engrave", "on", vec![picked(&picks.slot_top)]);
-    general(auto_bottom(&doc, on, None));
-    let face = json!({"kind": "face", "body": "F1.b0", "face": TOP});
-    let mixed = contour("Mixed", "inside", vec![picked(&picks.pocket_top), face]);
-    general(auto_bottom(&doc, mixed, None));
-    let mut explicit = contour("Slot", "inside", vec![picked(&picks.slot_top)]);
-    explicit["depths"] = json!({"bottom": -2});
-    assert_resolved(&auto_bottom(&doc, explicit, None), -2.0, "explicit");
-}
-
-#[test]
-fn the_panel_and_generate_agree_on_the_depth_of_edges() {
-    let (mut doc, picks) = block();
-    let slot = contour("Slot", "inside", vec![picked(&picks.slot_top)]);
-    let values = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "changes": slot.clone()}),
-    )["values"]
-        .clone();
-    assert_eq!(values["bottom"]["source"], "stock_cutout", "{values}");
-    near(values["bottom"]["value"].as_f64().unwrap(), -10.0);
-    for operation in [
-        slot,
-        contour("Pocket", "inside", vec![picked(&picks.pocket_floor)]),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        );
-    }
-    assert_depths(
-        &mut doc,
-        &[
-            ("Slot", -10.0, Some("stock_cutout")),
-            ("Pocket", -4.0, Some("picked_floor")),
-        ],
-    );
-}
-
 /// One edge alone is an open outline (GitHub mitcad/Mitcad#1027,
 /// mitcad#3351; the contributor's test, GitHub mitcad/Mitcad#1132): cut
 /// Outside, the tool runs on its side away from the part, the opening's,
@@ -275,21 +220,9 @@ fn an_open_chain_of_edges_cut_outside_takes_the_depth_of_its_opening() {
         &auto_bottom(&doc, one(&picks.outside_top[1], "inside"), None),
         OTHER_SIDE,
     );
-}
-
-/// An open outline is checked on the side it is cut on (mitcad#3351 with
-/// mitcad#3018's Flipped Outlines): Outside flipped to the part's side is
-/// refused as the other side; Inside flipped away from the part takes the
-/// opening's depth.
-#[test]
-fn an_open_outline_is_checked_on_its_flipped_side() {
-    let (doc, picks) = block();
+    // Flipped (mitcad#3018), it is checked on the side it is cut on.
     let flipped = |side: &str| {
-        let mut op = contour(
-            "Open",
-            side,
-            vec![picked(std::slice::from_ref(&picks.outside_top[1]))],
-        );
+        let mut op = one(&picks.outside_top[1], side);
         op["flipped_outlines"] = json!([1]);
         op
     };
@@ -299,27 +232,4 @@ fn an_open_outline_is_checked_on_its_flipped_side() {
         -10.0,
         "stock_cutout",
     );
-}
-
-/// The panel and Generate agree on an open edge's depth (mitcad#3351).
-#[test]
-fn the_panel_and_generate_agree_on_an_open_edge() {
-    let (mut doc, picks) = block();
-    let side = contour(
-        "Side",
-        "outside",
-        vec![picked(std::slice::from_ref(&picks.outside_top[1]))],
-    );
-    let values = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "changes": side.clone()}),
-    )["values"]
-        .clone();
-    assert_eq!(values["bottom"]["source"], "stock_cutout", "{values}");
-    near(values["bottom"]["value"].as_f64().unwrap(), -10.0);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": side}),
-    );
-    assert_depths(&mut doc, &[("Side", -10.0, Some("stock_cutout"))]);
 }

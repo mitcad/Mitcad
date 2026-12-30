@@ -23,9 +23,7 @@
 #      released past the other side, and at the nearer edge when released
 #      inside; each undone.
 # Run by tools/ui-annotation-selection-test.sh (Linux),
-# tools/ui-windows-annotation-selection-test.ps1 (Windows) and
-# tools/ui-macos-annotation-selection-test.sh (macOS), each in the Floating
-# and the Docked layout.
+# each in the Floating and the Docked layout.
 expect-ever 'View area'
 wait-idle
 expect-ever '^Annotations in view: Height, Rim, Bore, Pin$'

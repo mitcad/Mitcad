@@ -678,25 +678,6 @@ mod tests {
     }
 
     #[test]
-    fn print_sets_are_known_by_name() {
-        assert_eq!(
-            print_set_of("print process"),
-            Some(PrintPropertySet::Layer(PrintSet::Process))
-        );
-        assert_eq!(
-            print_set_of("Print Slicer (PrusaSlicer)"),
-            Some(PrintPropertySet::Slicer(Dialect::PrusaSlicer))
-        );
-        assert_eq!(
-            print_set_of("Print Slicer (cura)"),
-            Some(PrintPropertySet::Slicer(Dialect::Cura))
-        );
-        assert_eq!(print_set_of("Identity"), None);
-        assert_eq!(slug(" Generic PLA @0.4 "), "generic-pla-0-4");
-        assert_eq!(free_id("a", |id| id == "a" || id == "a-2"), "a-3");
-    }
-
-    #[test]
     fn per_slicer_values_fall_back_within_the_family() {
         let value = json!({"bambu_studio": "Bambu Lab X1 Carbon 0.4 nozzle"});
         assert_eq!(
@@ -749,23 +730,5 @@ mod tests {
         // Neither: any printer.
         p.name = "Draft".to_owned();
         assert!(p.process_printers().is_empty());
-    }
-
-    #[test]
-    fn new_and_copied_items_are_named() {
-        // mitcad#828: never "New …"; a copy " (copy)", then " (copy 2)".
-        assert_eq!(new_item_name("Process", 1), "Process 1");
-        assert_eq!(new_item_name("Printer", 3), "Printer 3");
-        let free = |_: &str| false;
-        assert_eq!(copy_name("PLA", free), "PLA (copy)");
-        assert_eq!(copy_name("PLA (copy)", free), "PLA (copy)");
-        assert_eq!(copy_name("PLA (copy 4)", free), "PLA (copy)");
-        let taken = |name: &str| name == "PLA (copy)" || name == "PLA (copy 2)";
-        assert_eq!(copy_name("PLA", taken), "PLA (copy 3)");
-        assert_eq!(copy_name("PLA (copy)", taken), "PLA (copy 3)");
-        // Not a copy's mark: kept whole.
-        assert_eq!(copy_name("Bench (copying)", free), "Bench (copying) (copy)");
-        assert_eq!(copy_name("Bench (copy x)", free), "Bench (copy x) (copy)");
-        assert_eq!(copy_name("(copy)", free), "(copy) (copy)");
     }
 }

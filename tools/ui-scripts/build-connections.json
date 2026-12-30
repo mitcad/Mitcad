@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the connections UI test (mitcad#7472, tools/ui-build-connections-test.sh): the test library's 20 x 20 profile (LIBRARY_URL, replaced by the test) placed by BUILD twice, 500 long, standing: Left at x = 0 and Right at x = 220, so that a profile 200 long between them meets both. All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-cored-test"},
+   "at": {"point": [0, 0, 0]}, "length": 500, "name": "Left"},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-cored-test"},
+   "at": {"point": [220, 0, 0]}, "length": 500, "name": "Right"},
+  {"expect": {"bodies": 2}}
+]

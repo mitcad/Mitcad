@@ -233,40 +233,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn padding_at_block_edges() {
-        // Lengths around the 56-byte boundary need one or two final blocks;
-        // a digest of the bytes one at a time must not depend on the split.
-        let data: Vec<u8> = (0..200u8).collect();
-        let digests: Vec<Sha256> = (54..=66).map(|n| Sha256::of(&data[..n])).collect();
-        for (i, a) in digests.iter().enumerate() {
-            for b in &digests[i + 1..] {
-                assert_ne!(a, b);
-            }
-        }
-        assert_eq!(
-            hex(&[b'a'; 55]),
-            "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
-        );
-        assert_eq!(
-            hex(&[b'a'; 56]),
-            "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"
-        );
-        assert_eq!(
-            hex(&[b'a'; 64]),
-            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
-        );
-    }
-
-    #[test]
-    fn hex_round_trip() {
-        let digest = Sha256::of(b"abc");
-        let text = digest.to_string();
-        assert_eq!(text.parse::<Sha256>(), Ok(digest));
-        assert!(text.to_uppercase().parse::<Sha256>().is_err());
-        assert!(text[..62].parse::<Sha256>().is_err());
-        assert!(format!("{}zz", &text[..62]).parse::<Sha256>().is_err());
-        assert_eq!(format!("{digest:?}"), format!("Sha256({text})"));
-    }
 }

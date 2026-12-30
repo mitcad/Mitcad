@@ -8,15 +8,13 @@
 # check-all sources: tools/ui-scripts/joint-placement-edit-profile.json tools/ui-scripts/joint-placement-edit-library.json
 # A BUILD part's joint and placement edited (mitcad#1885, GitHub
 # mitcad/Mitcad#354) through the real UI, the shared input script
-# tools/ui-scripts/joint-placement-edit.mitcad-ui (also run by
-# tools/ui-windows-joint-placement-edit-test.ps1 and
-# tools/ui-macos-joint-placement-edit-test.sh), with a library of one
+# tools/ui-scripts/joint-placement-edit.mitcad-ui, with a library of one
 # synthetic BUILD profile with a slot on one side made here (mitcad-cli; no
 # supplier's files), fetched from a local git repository, and a design that
-# places it: a joint onto a profile's mount frame with a frame override
-# opens in Joint, its Offset changed keeps the override; Placement turns a
-# side placement's From from Middle to End A keeping the part where it is,
-# then places it by a new Offset, each in one undo step.
+# places it: a joint onto a profile's mount frame with a frame override opens
+# in Joint, its Offset changed keeps the override; Placement turns a side
+# placement's From from Middle to End A keeping the part where it is, then
+# places it by a new Offset, each in one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-placement-edit-test.sh

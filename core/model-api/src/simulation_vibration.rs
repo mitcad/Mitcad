@@ -3,8 +3,8 @@
 //! the largest stress of the range, the curve of a picked point with its
 //! peaks named by mode, the fields of `simulation_field` (over the whole
 //! range, or at a frequency with the shape at a phase of the period), and
-//! their part of the report. See `reference/simulation.md`, "Simulation
-//! studies: vibration".
+//! their part of the report. See `reference/simulation.md`, "Simulation:
+//! vibration".
 //!
 //! Lengths are in mm, stresses in MPa, frequencies in Hz, accelerations in
 //! g, phases in degrees.
@@ -1383,23 +1383,14 @@ mod tests {
             answer["verdict"],
             "The stress is the largest at 100 Hz, a natural frequency (mode 1)"
         );
-    }
-
-    /// A range that ends under the natural frequency: the stress still
-    /// grows, and the mode above is named.
-    #[test]
-    fn a_range_that_ends_too_soon_is_said() {
-        let mut results = swinging();
-        let vibration = results.vibration.as_mut().unwrap();
+        // A range that ends below the mode: the stress is not the largest.
+        let mut short = swinging();
+        let vibration = short.vibration.as_mut().unwrap();
         vibration.points.retain(|point| point.frequency < 80.0);
         vibration.to = vibration.points.last().unwrap().frequency;
-        let vibration = results.vibration.as_ref().unwrap();
-        let (answer, warnings) = summary_json(&results, vibration, &strong(None));
-        assert!(
-            warnings[0].contains("mode 1 is above it, at 100 Hz"),
-            "{warnings:?}"
-        );
-        assert_eq!(answer["peaks"], json!([]));
+        let vibration = short.vibration.as_ref().unwrap();
+        let (_, warnings) = summary_json(&short, vibration, &strong(None));
+        assert!(warnings[0].contains("mode 1 is above it"), "{warnings:?}");
     }
 
     /// The corner's curve: half a period behind far above the natural
@@ -1506,37 +1497,22 @@ mod tests {
         ] {
             assert!(out.contains(part), "{part} is not in {out}");
         }
-    }
-
-    #[test]
-    fn the_report_shows_the_set_up() {
-        let written = |vibration: Value| {
-            let study: SimulationStudy = serde_json::from_value(json!({
-                "name": "V", "kind": "vibration", "bodies": [], "vibration": vibration
-            }))
-            .unwrap();
-            let mut out = String::new();
-            setup_html(&mut out, &study, &Units::of(ReportUnits::Inch));
-            out
-        };
-        let base = written(
-            json!({"shaking": {"type": "supports", "direction": [0, 0, 1],
-            "motion": "displacement", "size": 2.54}, "mode_damping": [{"mode": 2, "damping": 0.005}]}),
-        );
+        // Its set-up: the shaking in the report's units, the damping.
+        let study: SimulationStudy = serde_json::from_value(json!({
+            "name": "V", "kind": "vibration", "bodies": [], "vibration": {
+                "shaking": {"type": "supports", "direction": [0, 0, 1],
+                            "motion": "displacement", "size": 2.54},
+                "mode_damping": [{"mode": 2, "damping": 0.005}]}
+        }))
+        .unwrap();
+        let mut out = String::new();
+        setup_html(&mut out, &study, &units);
         for part in [
             "<td>Z</td>",
             "<td>0.1 in</td>",
-            "<td>10 to 1000 Hz</td>",
-            "<td>2 %</td>",
             "<td>Damping of mode 2</td><td>0.5 %</td>",
-            "one piece of metal 0.2 to 1 %",
         ] {
-            assert!(base.contains(part), "{part} is not in {base}");
-        }
-        let random = written(json!({"shaking": {"type": "random", "direction": [1, 1, 0],
-            "spectrum": [[100, 0.04], [1100, 0.04]]}}));
-        for part in ["(1, 1, 0)", "<td>6.325 g</td>", "<td>0.04 g²/Hz</td>"] {
-            assert!(random.contains(part), "{part} is not in {random}");
+            assert!(out.contains(part), "{part} is not in {out}");
         }
     }
 

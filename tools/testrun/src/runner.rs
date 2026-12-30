@@ -1953,22 +1953,11 @@ impl<'o> Runner<'o> {
             s.budget_time += dt;
             s.budget_sum += budget as f64 * dt;
         }
-        // Each test's load is its host's: a node's from its agent.
-        let loads: Vec<(f64, f64)> = match &self.cluster {
-            Some(cluster) => cluster
-                .nodes
-                .iter()
-                .map(|n| n.reading().map_or((0.0, 0.0), |(_, r)| node_loads(&r)))
-                .collect(),
-            None => Vec::new(),
-        };
+        let nodes = self.loads_of_nodes();
         let load = self.load;
         for t in &mut self.tests {
             if let State::Running(active) = &mut t.state {
-                let (host_load, share) = match active.host.checked_sub(1) {
-                    Some(n) => loads.get(n).copied().unwrap_or((0.0, 0.0)),
-                    None => (load, load),
-                };
+                let (host_load, share) = host_loads(active.host, load, &nodes);
                 active.load_sum += host_load;
                 active.share_sum += share;
                 active.samples += 1;
@@ -1979,6 +1968,18 @@ impl<'o> Runner<'o> {
         self.watch_crates();
         self.watch_gate();
         self.watch_beside();
+    }
+
+    /// The loads of the cluster's nodes now (`node_loads`), from their
+    /// agents.
+    fn loads_of_nodes(&self) -> Vec<(f64, f64)> {
+        self.cluster.as_ref().map_or_else(Vec::new, |cluster| {
+            cluster
+                .nodes
+                .iter()
+                .map(|n| n.reading().map_or((0.0, 0.0), |(_, r)| node_loads(&r)))
+                .collect()
+        })
     }
 
     /// Reads the state of the caller's crates' test build beside the run
@@ -2723,22 +2724,23 @@ impl<'o> Runner<'o> {
     /// cluster nodes), else here.
     fn start_by_own_rules(&mut self) {
         loop {
-            let harnesses = self
-                .tests
-                .iter()
-                .filter(|t| {
-                    t.running()
-                        && crate::macos_policy::labelled(&t.def, crate::macos_policy::HARNESS_LABEL)
-                })
-                .count();
+            let mut harnesses = 0;
+            let mut desktop_running = false;
+            for test in self.tests.iter().filter(|test| test.running()) {
+                harnesses += usize::from(crate::macos_policy::labelled(
+                    &test.def,
+                    crate::macos_policy::HARNESS_LABEL,
+                ));
+                desktop_running |= crate::macos_policy::uses_desktop(&test.def);
+            }
             let ready: Vec<usize> = (0..self.tests.len())
                 .filter(|&i| {
                     self.ready(i)
-                        && (harnesses < crate::macos_policy::HARNESS_MAX
-                            || !crate::macos_policy::labelled(
-                                &self.tests[i].def,
-                                crate::macos_policy::HARNESS_LABEL,
-                            ))
+                        && crate::macos_policy::admits_aqua(
+                            &self.tests[i].def,
+                            harnesses,
+                            desktop_running,
+                        )
                 })
                 .collect();
             if ready.is_empty() {
@@ -3185,12 +3187,9 @@ impl<'o> Runner<'o> {
         let child_seconds = self.take_file_runs(i, kind, wall);
         // Its host's mean load as the profile keeps it, and as the admission
         // counts it, by which it ran under load or not (mitcad#7480).
-        let (load, share) = if active.samples > 0 {
-            let samples = f64::from(active.samples);
-            (active.load_sum / samples, active.share_sum / samples)
-        } else {
-            (self.load, self.load)
-        };
+        let sums = (active.load_sum, active.share_sum);
+        let now = host_loads(active.host, self.load, &self.loads_of_nodes());
+        let (load, share) = mean_loads(sums, active.samples, now);
         let beside = active.beside;
         let ui = self.tests[i].ui;
         let run = profile::Run {
@@ -3290,7 +3289,7 @@ impl<'o> Runner<'o> {
             };
         }
         let mut quotes = if kind.ok() {
-            Vec::new()
+            ctest::finding_lines(&output, ctest::QUOTED_FAILURE_LINES)
         } else {
             ctest::failure_lines(&output, ctest::QUOTED_FAILURE_LINES)
         };
@@ -3389,7 +3388,8 @@ impl<'o> Runner<'o> {
         (facts.at_once > 0).then(|| concurrency::summary(&facts, self.ui_cap))
     }
 
-    /// One line per finished test; failures also to the status file.
+    /// One line per finished test, the findings of one that did not fail
+    /// under it; failures also to the status file.
     fn report_finished(&self, i: usize) {
         let t = &self.tests[i];
         let Some(o) = &t.outcome else {
@@ -3406,6 +3406,9 @@ impl<'o> Runner<'o> {
             o.name
         );
         if o.kind.ok() {
+            for quote in &o.quotes {
+                println!("       | {quote}");
+            }
             return;
         }
         let lane = if t.lane { "priority lane" } else { "" };
@@ -3687,6 +3690,28 @@ fn last_left_due(since: &mut Option<f64>, found: Option<usize>, now: f64) -> Opt
 /// threads busy, and a test that failed there failed under load (mitcad#7480).
 fn node_loads(reading: &cluster::Reading) -> (f64, f64) {
     (reading.load, reading.cpu_share())
+}
+
+/// The loads (`node_loads`) of the host a test runs on: of node `host - 1`,
+/// or of this machine (`here`, both the same) for host 0.
+fn host_loads(host: usize, here: f64, nodes: &[(f64, f64)]) -> (f64, f64) {
+    match host.checked_sub(1) {
+        Some(n) => nodes.get(n).copied().unwrap_or((0.0, 0.0)),
+        None => (here, here),
+    }
+}
+
+/// The mean loads of a test's host over its run, from the `sums` of its
+/// `samples`; of a test that ended before the first one (within a `TICK`)
+/// its host's loads `now`. Those were this machine's also for a test on a
+/// node, so a short rerun on a calm node told nothing while this machine was
+/// loaded (mitcad#7664).
+fn mean_loads(sums: (f64, f64), samples: u32, now: (f64, f64)) -> (f64, f64) {
+    if samples == 0 {
+        return now;
+    }
+    let samples = f64::from(samples);
+    (sums.0 / samples, sums.1 / samples)
 }
 
 /// Whether a test that ended so runs again on a calm host (mitcad#7480):
@@ -4067,6 +4092,18 @@ mod tests {
         assert!(calm_rerun_told(ResultKind::Timeout, true, true).is_err());
         assert!(calm_rerun_told(failed, false, false).is_err());
         assert!(calm_rerun_told(failed, false, true).is_ok());
+    }
+
+    #[test]
+    fn a_test_that_ends_before_a_sample_has_the_load_of_its_own_host() {
+        // mitcad#7664: a rerun of a few milliseconds on a calm node, while
+        // this machine is at 78 %.
+        let nodes = [(0.8, 0.9), (0.05, 0.06)];
+        let short = |host| mean_loads((0.0, 0.0), 0, host_loads(host, 0.78, &nodes));
+        assert_eq!(short(2), (0.05, 0.06));
+        assert_eq!(short(0), (0.78, 0.78));
+        // A sampled one has its samples' mean, whatever its host's load now.
+        assert_eq!(mean_loads((1.0, 1.5), 2, (0.05, 0.06)), (0.5, 0.75));
     }
 
     #[test]

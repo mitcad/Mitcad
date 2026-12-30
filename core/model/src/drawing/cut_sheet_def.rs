@@ -105,6 +105,10 @@ pub struct CutSheet {
     /// nested before this was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nested: Option<NestedWith>,
+    /// A saw plan (`saw_plan_def.rs`): rectangular parts cut with straight
+    /// cuts, on as many sheets as they take. Its `parts` are then none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saw: Option<super::saw_plan_def::SawPlan>,
 }
 
 impl Default for CutSheet {
@@ -121,6 +125,7 @@ impl Default for CutSheet {
             grain: StockGrain::default(),
             offcut: None,
             nested: None,
+            saw: None,
         }
     }
 }
@@ -194,6 +199,11 @@ pub struct CutPart {
     /// own when left out, else free to turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grain: Option<PartGrain>,
+    /// The body's coped end (mitcad#7286): its outside unrolled, a template
+    /// to wrap round the tube, instead of a face's silhouette (`face` is
+    /// then unused).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coped: Option<crate::features::end_cap::CapEnd>,
 }
 
 /// What a mark does to the part's surface (mitcad#1939).
@@ -239,6 +249,12 @@ impl CutSheet {
         }
         if self.kerf_from_rules && self.kerf.is_some() {
             return Err("a cut sheet's kerf is its own or its parts' rules', not both".to_owned());
+        }
+        if let Some(saw) = &self.saw {
+            if !self.parts.is_empty() {
+                return Err("a saw plan lays its components out itself".to_owned());
+            }
+            saw.check()?;
         }
         let mut ids: Vec<u32> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {

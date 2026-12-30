@@ -24,7 +24,9 @@
 //! Z; between a pick and a second one the Δx, Δy or Δz from the first to
 //! the second of the points their distance is measured between (the
 //! Distance's, or as Measure's Main Distance chose them, the Axis
-//! distance's or the Maximum distance's).
+//! distance's or the Maximum distance's). Instead of picks, a Wing or a Wing
+//! Structure gives its span, areas, counts, mass and center of gravity
+//! (mitcad#7785, `wing_values.rs`).
 //!
 //! A pick that is gone, or a value its picks do not give, fails the
 //! feature, and the parameter keeps its last value (as a bound length's,
@@ -38,8 +40,8 @@ use super::bound_length::path_placement;
 use super::geom_ref::{GeomRef, Want};
 use super::joint::OccurrencePath;
 use super::{
-    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
-    RecomputeRole, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef, FeatureInfo,
+    FeatureOutput, RecomputeRole, References, wing_values,
 };
 use crate::analysis::{Measurement, Selection};
 use crate::constraints::ANGULAR;
@@ -142,6 +144,28 @@ pub enum MeasuredValue {
     Dy,
     /// The same along Z, as Measure's Δz.
     Dz,
+    // Of `wing`, a Wing or a Wing Structure (mitcad#7785); the conventions
+    // are in `wing_values.rs`.
+    /// The projected span with the wingtips, of the halves the wing has.
+    Wingspan,
+    /// The panels' area seen from above, of the halves the wing has.
+    PlanformArea,
+    /// Of the whole symmetric wing's panels: no unit.
+    AspectRatio,
+    /// Of the panels.
+    MeanAerodynamicChord,
+    // Of a Wing Structure alone.
+    /// A plain number.
+    RibCount,
+    /// The spars' axes added together.
+    SparLength,
+    /// The structure's bodies' volume, each once.
+    StructureVolume,
+    /// Kilograms as a plain number.
+    StructureMass,
+    CenterOfGravityX,
+    CenterOfGravityY,
+    CenterOfGravityZ,
 }
 
 /// Which of a pair's distances Δx, Δy and Δz are the components of
@@ -218,7 +242,52 @@ impl MeasuredValue {
             Self::Dx => "dx",
             Self::Dy => "dy",
             Self::Dz => "dz",
+            Self::Wingspan => "wingspan",
+            Self::PlanformArea => "planform_area",
+            Self::AspectRatio => "aspect_ratio",
+            Self::MeanAerodynamicChord => "mean_aerodynamic_chord",
+            Self::RibCount => "rib_count",
+            Self::SparLength => "spar_length",
+            Self::StructureVolume => "structure_volume",
+            Self::StructureMass => "structure_mass",
+            Self::CenterOfGravityX => "center_of_gravity_x",
+            Self::CenterOfGravityY => "center_of_gravity_y",
+            Self::CenterOfGravityZ => "center_of_gravity_z",
         }
+    }
+
+    /// The values of a Wing or a Wing Structure (mitcad#7785), those that
+    /// only a structure has last.
+    pub const OF_WING: [Self; 11] = [
+        Self::Wingspan,
+        Self::PlanformArea,
+        Self::AspectRatio,
+        Self::MeanAerodynamicChord,
+        Self::RibCount,
+        Self::SparLength,
+        Self::StructureVolume,
+        Self::StructureMass,
+        Self::CenterOfGravityX,
+        Self::CenterOfGravityY,
+        Self::CenterOfGravityZ,
+    ];
+
+    /// Whether it is a wing's instead of picked geometry's.
+    pub fn of_wing(self) -> bool {
+        Self::OF_WING.contains(&self)
+    }
+
+    /// Whether only a Wing Structure has it.
+    pub fn of_structure(self) -> bool {
+        Self::OF_WING[4..].contains(&self)
+    }
+
+    /// Why a Wing alone does not have it.
+    pub(super) fn needs_structure(self) -> String {
+        format!(
+            "a wing alone has no {}: choose a Wing Structure",
+            self.noun()
+        )
     }
 
     /// The axis of a point's coordinate (mitcad#6005): 0, 1 or 2 for X, Y
@@ -265,11 +334,13 @@ impl MeasuredValue {
         }
     }
 
-    /// What it is: a length, an area, a volume or an angle.
+    /// What it is: a length, an area, a volume or an angle; a ratio, a
+    /// count and a mass are plain numbers.
     pub fn dims(self) -> Dims {
         match self {
-            Self::Area | Self::TotalArea => Dims::AREA,
-            Self::Volume => Dims::VOLUME,
+            Self::Area | Self::TotalArea | Self::PlanformArea => Dims::AREA,
+            Self::Volume | Self::StructureVolume => Dims::VOLUME,
+            Self::AspectRatio | Self::RibCount | Self::StructureMass => Dims::NONE,
             Self::Angle => Dims::ANGLE,
             _ => Dims::LENGTH,
         }
@@ -323,6 +394,17 @@ impl MeasuredValue {
             Self::Dx => "Δx",
             Self::Dy => "Δy",
             Self::Dz => "Δz",
+            Self::Wingspan => "span",
+            Self::PlanformArea => "planform area",
+            Self::AspectRatio => "aspect ratio",
+            Self::MeanAerodynamicChord => "mean aerodynamic chord",
+            Self::RibCount => "rib count",
+            Self::SparLength => "spar length",
+            Self::StructureVolume => "structure volume",
+            Self::StructureMass => "structure mass",
+            Self::CenterOfGravityX | Self::CenterOfGravityY | Self::CenterOfGravityZ => {
+                "center of gravity"
+            }
         }
     }
 
@@ -353,6 +435,17 @@ impl MeasuredValue {
             Self::Dx => "a Δx",
             Self::Dy => "a Δy",
             Self::Dz => "a Δz",
+            Self::Wingspan => "a span",
+            Self::PlanformArea => "a planform area",
+            Self::AspectRatio => "an aspect ratio",
+            Self::MeanAerodynamicChord => "a mean aerodynamic chord",
+            Self::RibCount => "a rib count",
+            Self::SparLength => "a spar length",
+            Self::StructureVolume => "a structure volume",
+            Self::StructureMass => "a structure mass",
+            Self::CenterOfGravityX | Self::CenterOfGravityY | Self::CenterOfGravityZ => {
+                "a center of gravity"
+            }
         }
     }
 }
@@ -364,7 +457,8 @@ pub struct MeasuredParameterDef<P = ParamId> {
     pub parameter: P,
     pub value: MeasuredValue,
     /// Measure's Selection 1: one pick, or several edges or faces for a
-    /// total.
+    /// total. None for a value of a wing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picks: Vec<MeasuredPick>,
     /// Measure's Selection 2, for a distance or an angle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -373,6 +467,10 @@ pub struct MeasuredParameterDef<P = ParamId> {
     /// the components of, as Measure's Main Distance chose it.
     #[serde(default, skip_serializing_if = "DeltaAlong::is_distance")]
     pub along: DeltaAlong,
+    /// The Wing or the Wing Structure a value of a wing is measured of
+    /// (mitcad#7785), a feature of the same component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wing: Option<FeatureUid>,
 }
 
 impl<P> MeasuredParameterDef<P> {
@@ -389,6 +487,7 @@ impl<P> MeasuredParameterDef<P> {
             picks: self.picks.clone(),
             second: self.second.clone(),
             along: self.along,
+            wing: self.wing,
         })
     }
 
@@ -451,10 +550,20 @@ impl FeatureInfo for MeasuredParameterDef {
         for pick in self.all_picks() {
             pick.geometry.add_to(&mut references);
         }
+        references.features.extend(self.wing);
         references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.value.of_wing() {
+            return self.check_wing(ctx);
+        }
+        if self.wing.is_some() {
+            return Err(format!(
+                "wing: {} is measured on picks, not on a wing",
+                self.value.words()
+            ));
+        }
         if self.picks.is_empty() {
             return Err("picks: pick what to measure".to_owned());
         }
@@ -543,6 +652,27 @@ impl FeatureInfo for MeasuredParameterDef {
 
     fn role(&self) -> RecomputeRole {
         RecomputeRole::Barrier
+    }
+}
+
+impl MeasuredParameterDef {
+    /// A value of a wing (mitcad#7785) names the wing and picks nothing.
+    fn check_wing(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if !self.picks.is_empty() || !self.second.is_empty() || !self.along.is_distance() {
+            return Err(format!(
+                "{} is a wing's: it takes no picks",
+                self.value.words()
+            ));
+        }
+        let uid = self
+            .wing
+            .ok_or_else(|| format!("wing: {}", wing_values::NO_WING))?;
+        match &ctx.feature(uid)?.def {
+            FeatureDef::WingStructure(_) => Ok(()),
+            FeatureDef::Wing(_) if self.value.of_structure() => Err(self.value.needs_structure()),
+            FeatureDef::Wing(_) => Ok(()),
+            _ => Err(format!("wing: {}", wing_values::NO_WING)),
+        }
     }
 }
 
@@ -706,13 +836,14 @@ fn pick<K: Kernel>(
             let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
             // A face a sketch change renamed is found by its likeness, as
             // the other features find theirs (`renamed.rs`).
-            let face = match super::renamed::find_face(kernel, &shape, face) {
-                Ok(Some(found)) => found,
-                Ok(None) => face.clone(),
-                Err(lost) => {
-                    return Err(lost.message(|| gone(geometry, "no face is like it")));
-                }
-            };
+            let face =
+                match super::renamed::find_face_in(kernel, &shape, ctx.cut_walls_on(*body), face) {
+                    Ok(Some(found)) => found,
+                    Ok(None) => face.clone(),
+                    Err(lost) => {
+                        return Err(lost.message(|| gone(geometry, "no face is like it")));
+                    }
+                };
             let element = match kernel.face_geometry(&shape, &face) {
                 Ok(SurfaceGeometry::Plane { origin, normal }) => Some(Element::Plane {
                     origin: placement.apply_point(origin),
@@ -735,13 +866,14 @@ fn pick<K: Kernel>(
         }
         GeomRef::Edge { body, edge } => {
             let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
-            let edge = match super::renamed::find_edge(kernel, &shape, edge) {
-                Ok(Some(found)) => found,
-                Ok(None) => edge.clone(),
-                Err(lost) => {
-                    return Err(lost.message(|| gone(geometry, "no edge is like it")));
-                }
-            };
+            let edge =
+                match super::renamed::find_edge_in(kernel, &shape, ctx.cut_walls_on(*body), edge) {
+                    Ok(Some(found)) => found,
+                    Ok(None) => edge.clone(),
+                    Err(lost) => {
+                        return Err(lost.message(|| gone(geometry, "no edge is like it")));
+                    }
+                };
             let element = match kernel.edge_geometry(&shape, &edge) {
                 Ok(CurveGeometry::Line { start, end }) => Some(Element::Line {
                     direction: placement.apply_vector(mitcad_vec3::sub(end, start)),
@@ -925,6 +1057,10 @@ fn one_face_length<K: Kernel>(
 impl MeasuredParameterDef {
     /// The value its picks give at this point of the timeline.
     fn measure<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<f64, String> {
+        if self.value.of_wing() {
+            let wing = self.wing.ok_or(wing_values::NO_WING)?;
+            return wing_values::measure(ctx, wing, self.value);
+        }
         let kernel = ctx.kernel;
         let mut picked = Vec::with_capacity(self.picks.len());
         for p in &self.picks {
@@ -1112,7 +1248,19 @@ impl MeasuredParameterDef {
                 | MeasuredValue::Z
                 | MeasuredValue::Dx
                 | MeasuredValue::Dy
-                | MeasuredValue::Dz => None,
+                | MeasuredValue::Dz
+                // (Measured above.)
+                | MeasuredValue::Wingspan
+                | MeasuredValue::PlanformArea
+                | MeasuredValue::AspectRatio
+                | MeasuredValue::MeanAerodynamicChord
+                | MeasuredValue::RibCount
+                | MeasuredValue::SparLength
+                | MeasuredValue::StructureVolume
+                | MeasuredValue::StructureMass
+                | MeasuredValue::CenterOfGravityX
+                | MeasuredValue::CenterOfGravityY
+                | MeasuredValue::CenterOfGravityZ => None,
             };
             match value {
                 Some(value) if value.is_finite() => total += value,

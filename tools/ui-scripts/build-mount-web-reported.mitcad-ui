@@ -11,7 +11,7 @@
 #      the design comes back.
 #   2. The view shows the underside, its largest flat face, at 45 degrees
 #      (mitcad#7326). A click on it: its slots are picked with it, the tubes
-#      are shown again and Profile Side takes the next click.
+#      are shown again and Place On takes the next click.
 # Run by tools/ui-build-mount-web-test.sh.
 expect-ever 'View area' 60
 wait-idle
@@ -32,9 +32,9 @@ mark
 click-logged '^Panel Mount Component input source=web at '
 wait-log '^Component from Web: inserted .* as component ${MITCAD_TEST_PART:re} [(]2[)] [(]C[0-9]+, occurrence O[0-9]+, 7 body[(]ies[)][)], part number ' 60
 wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
-wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band: hint Mount Component: Click the component.s own flat face to mount it by, or a round face for a shaft' 30
 wait-log '^Message band full: hint Only ${MITCAD_TEST_PART:re} [(]2[)]:1 is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
-wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s own flat face to mount it by, or a round face for a shaft$' 30
 wait-idle
 expect-no-log '^Message band: error'
 expect-model-text '{"query": "instances", "shown": true}' 'component=C2.body' '^null$'
@@ -48,7 +48,7 @@ mark
 click-logged '^Mount Component: the view for the mount face: .* the face at '
 wait-log '^Mount Component: mount face picked, [1-9][0-9]* hole[(]s[)] of its most common size' 30
 wait-log '^Mount Component: the isolation for the mount setup ended$' 30
-wait-log '^Message band full: hint Mount Component: Click a side of a profile to mount it on[.]' 30
+wait-log '^Message band full: hint Mount Component: Click a flat face or a side of a profile to mount it on[.]' 30
 wait-idle
 expect-model-text '{"query": "instances", "shown": true}' 'component=C2.body' '^F1[.]b0$'
 expect-never 'TestDriver: FAIL'

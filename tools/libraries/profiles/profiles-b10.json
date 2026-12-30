@@ -51,8 +51,14 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm","500 mm"]
       },
       "section": {"width":"40 mm","height":"40 mm"},
-      "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm"},
+      "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm","lip":"4.5 mm"},
       "mass_per_metre": "1.51 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]},
+        {"code":"D17","name":"Hole for a quick connector","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}]},
+        {"code":"SSV 0° (B-Type) mounted","name":"Hole for a quick connector 0°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}],"mounted":true,"connection":"quick-b10-0"},
+        {"code":"SSV 90° (B-Type) mounted","name":"Hole for a quick connector 90°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}],"mounted":true,"connection":"quick-b10-90"}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -83,9 +89,14 @@
       "section": {"width":"40 mm","height":"80 mm"},
       "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "2.66 kg",
+      "machining_codes": [
+        {"code":"2xM12","name":"Thread M12 in 2 cores","holes":[{"at":"end","thread":"M12"},{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_2","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
@@ -119,6 +130,9 @@
       "section": {"width":"45 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "1.69 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -151,6 +165,9 @@
       "section": {"width":"45 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "1.64 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -184,9 +201,13 @@
       "section": {"width":"45 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "1.64 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"}
       ]
@@ -216,6 +237,9 @@
       "section": {"width":"45 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "1.57 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -250,9 +274,13 @@
       "section": {"width":"45 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "1.27 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_y-_1","kind":"slot"}
       ]
@@ -280,8 +308,17 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm","700 mm","500 mm"]
       },
       "section": {"width":"45 mm","height":"45 mm"},
-      "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
+      "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm","lip":"4.5 mm"},
       "mass_per_metre": "1.55 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]},
+        {"code":"D17","name":"Hole for a quick connector","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}]},
+        {"code":"SSV 0° (B-Type) mounted","name":"Hole for a quick connector 0°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}],"mounted":true,"connection":"quick-b10-0"},
+        {"code":"SSV 90° (B-Type) mounted","name":"Hole for a quick connector 90°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm"}],"mounted":true,"connection":"quick-b10-90"},
+        {"code":"D9,5","name":"Access hole 9.5 mm across","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"x"}]},
+        {"code":"D9,5V","name":"Access hole 9.5 mm, vertical","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"y"}]},
+        {"code":"D9,5+D9,5V","name":"Access holes 9.5 mm, across and vertical","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"x"},{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -315,8 +352,16 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm"]
       },
       "section": {"width":"45 mm","height":"45 mm"},
-      "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm"},
+      "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm","lip":"4 mm"},
       "mass_per_metre": "2.03 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]},
+        {"code":"D17","name":"Hole for a quick connector","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm"}]},
+        {"code":"SSV 0° (B-Type) mounted","name":"Hole for a quick connector 0°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm"}],"mounted":true,"connection":"quick-b10-0"},
+        {"code":"SSV 90° (B-Type) mounted","name":"Hole for a quick connector 90°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm"}],"mounted":true,"connection":"quick-b10-90"},
+        {"code":"D9,5","name":"Access hole 9.5 mm across","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"x"}]},
+        {"code":"D9,5V","name":"Access hole 9.5 mm, vertical","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -352,9 +397,13 @@
       "section": {"width":"45 mm","height":"60 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "2.96 kg",
+      "machining_codes": [
+        {"code":"M12","name":"Thread M12 in the core","holes":[{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -386,9 +435,18 @@
       "section": {"width":"90 mm","height":"45 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "3.05 kg",
+      "machining_codes": [
+        {"code":"2xM12","name":"Thread M12 in 2 cores","holes":[{"at":"end","thread":"M12"},{"at":"end","thread":"M12"}]},
+        {"code":"2xD17","name":"Holes for quick connectors","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"}]},
+        {"code":"2x SSV0° (B-Type) mounted","name":"Holes for quick connectors 0°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"}],"mounted":true,"connection":"quick-b10-0"},
+        {"code":"2x SSV90° (B-Type) mounted","name":"Holes for quick connectors 90°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22 mm","axis":"y"}],"mounted":true,"connection":"quick-b10-90"},
+        {"code":"2xD9,5","name":"Access hole 9.5 mm at each of 2 cores","holes":[{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"y"},{"at":"side","diameter":"9.5 mm","through":true,"from_end":"22.5 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_2","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -422,9 +480,17 @@
       "section": {"width":"90 mm","height":"45 mm"},
       "slot": {"depth":"12 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "4.11 kg",
+      "machining_codes": [
+        {"code":"2xM12","name":"Thread M12 in 2 cores","holes":[{"at":"end","thread":"M12"},{"at":"end","thread":"M12"}]},
+        {"code":"2xD17","name":"Holes for quick connectors","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"}]},
+        {"code":"2x SSV0° (B-Type) mounted","name":"Holes for quick connectors 0°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"}],"mounted":true,"connection":"quick-b10-0"},
+        {"code":"2x SSV90° (B-Type) mounted","name":"Holes for quick connectors 90°, delivered mounted","holes":[{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"},{"at":"side","diameter":"17 mm","through":false,"from_end":"22.5 mm","axis":"y"}],"mounted":true,"connection":"quick-b10-90"}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_2","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -453,9 +519,14 @@
       "section": {"width":"45 mm","height":"180 mm"},
       "slot": {"depth":"13 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "6.4 kg",
+      "machining_codes": [
+        {"code":"2xM12","name":"Thread M12 in 2 cores","holes":[{"at":"end","thread":"M12"},{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_2","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x+_3","kind":"slot"},
@@ -493,10 +564,16 @@
       "section": {"width":"90 mm","height":"90 mm"},
       "slot": {"depth":"14 mm","opening":"10 mm","inner_width":"23.5 mm"},
       "mass_per_metre": "6.33 kg",
+      "machining_codes": [
+        {"code":"4xM12","name":"Thread M12 in 4 cores","holes":[{"at":"end","thread":"M12"},{"at":"end","thread":"M12"},{"at":"end","thread":"M12"},{"at":"end","thread":"M12"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
-        {"name":"core","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_1","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_2","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_3","kind":"bore","diameter":"10.2 mm"},
+        {"name":"core_4","kind":"bore","diameter":"10.2 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},

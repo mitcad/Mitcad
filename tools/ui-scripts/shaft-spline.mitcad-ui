@@ -12,9 +12,7 @@
 #   4. The same for a hub in another component than its shaft, linked where
 #      the hub is seen on the shaft, its second occurrence: the mate and
 #      both ends of its link stay.
-# Run by tools/ui-shaft-spline-test.sh (Linux),
-# tools/ui-windows-shaft-spline-test.ps1 (Windows) and
-# tools/ui-macos-shaft-spline-test.sh (macOS).
+# Run by tools/ui-shaft-spline-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

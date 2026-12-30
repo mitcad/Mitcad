@@ -372,6 +372,8 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         undo_floor: 0,
         file_ends: Vec::new(),
         items_low: 0,
+        item_short: false,
+        definition_cut: false,
         low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
@@ -422,6 +424,7 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         linker: None,
         focus_paths: HashMap::new(),
         link_paths: Default::default(),
+        preserve: Default::default(),
     };
     importer.run();
     assert_eq!(
@@ -520,6 +523,8 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             undo_floor: 0,
             file_ends: Vec::new(),
             items_low: 0,
+            item_short: false,
+            definition_cut: false,
             low_from: None,
             unchanged: Default::default(),
             defined: Default::default(),
@@ -570,6 +575,7 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             linker: None,
             focus_paths: HashMap::new(),
             link_paths: Default::default(),
+            preserve: Default::default(),
         };
         importer.run();
         let first = importer.report.items[1].features[0].clone();

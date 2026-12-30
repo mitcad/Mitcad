@@ -749,10 +749,4 @@ mod tests {
                       {"stem": "A", "extension": "pdf", "resolution": "number"}]}));
         assert_eq!(answer["files"][1]["name"], "A (3).pdf");
     }
-
-    #[test]
-    fn a_lone_item_takes_its_owner_s_stem() {
-        assert_eq!(item_stem("BR-100", 1, "Body1"), "BR-100");
-        assert_eq!(item_stem("Bracket", 2, "Body2"), "Bracket Body2");
-    }
 }

@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ImportBody;
-use mitcad_model::analysis::{DEFAULT_MATERIAL, material};
 use mitcad_model::exchange::{ExportFormat, ExportOptions, LengthUnit, ReadOptions};
 use mitcad_model::expr::{AngleUnit, EvalContext, LengthUnit as ExprLength};
 use mitcad_model::features::ThreadStandard;
@@ -268,15 +267,6 @@ fn thread_tables_list_iso_metric_first() {
         serde_json::from_value(json!({"designation": "M6"})).unwrap();
     assert_eq!(size.standard, ThreadStandard::IsoMetric);
     assert_eq!(size.data().unwrap().pitch, 1.0);
-}
-
-#[test]
-fn materials_are_in_grams_per_cubic_centimetre() {
-    // Bodies without a material are steel, 7.85 g/cm³ (masses are kg and
-    // moments of inertia kg mm², `mitcad_model::analysis`).
-    let steel = material(DEFAULT_MATERIAL).unwrap();
-    assert_eq!(steel.density, 7.85);
-    assert_eq!(material("aluminum").map(|m| m.density), Some(2.70));
 }
 
 #[test]

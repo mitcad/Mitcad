@@ -5,14 +5,12 @@
 # check-all sources: tools/ui-scripts/selection-through-bodies.mitcad-ui tools/ui-scripts/selection-through-bodies.json
 # The selection through the bodies (mitcad#1956, GitHub mitcad/Mitcad#395)
 # through the real UI, the shared input script
-# tools/ui-scripts/selection-through-bodies.mitcad-ui (also run by
-# app.ui-windows-selection-through-bodies and
-# app.ui-macos-selection-through-bodies) on a design that mitcad-cli makes
-# (tools/ui-scripts/selection-through-bodies.json): a block and a finished
-# sketch on a plane through it; the profile the block hides, selected with
-# no command active, and a face of the block turned away are drawn through
-# it (the log names them, nothing meshed); with View > Selection Through
-# Bodies off, neither.
+# tools/ui-scripts/selection-through-bodies.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/selection-through-bodies.json): a block
+# and a finished sketch on a plane through it; the profile the block hides,
+# selected with no command active, and a face of the block turned away are
+# drawn through it (the log names them, nothing meshed); with View > Selection
+# Through Bodies off, neither.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selection-through-bodies-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-selection-through-bodies.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-selection-through-bodies.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/selection-through-bodies.mitcad-ui

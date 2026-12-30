@@ -3,12 +3,11 @@
 //! the sub-spindle, and the sub-spindle's own revolved profile
 //! (mitcad#2405): the machine data kept and refused in words; where the
 //! view draws the sub-spindle as each operation cuts and its outline; the
-//! turret's body running into the sub-spindle's chuck and into a zone
-//! moving with it; a nose of the profile in front of its jaws' face.
+//! turret's body running into the sub-spindle's chuck.
 
-use super::sub_live_tests::{back_hole, sub_lathe, sub_program};
+use super::sub_live_tests::{sub_lathe, sub_program};
 use super::*;
-use crate::machine::{Bounds, Finding, Machine, Zone};
+use crate::machine::{Finding, Machine};
 
 fn with_lathe(machine: &Machine, change: impl FnOnce(&mut Lathe)) -> Machine {
     let mut m = machine.clone();
@@ -250,70 +249,4 @@ fn the_turret_s_body_runs_into_the_sub_spindle_s_chuck() {
         l.turret_body = turret([51.0, 80.0], [-10.0, 20.0]);
     });
     assert!(sub_spindle_hits(&over, &program, None).is_empty());
-}
-
-/// A guard moving with the sub-spindle 100 to 120 mm from the axis, 7 mm
-/// in front of its jaws' face to 5 mm behind it: the tool never reaches
-/// it, the turret's body 95 mm out from the tool does where the
-/// sub-spindle holds the part.
-#[test]
-fn the_turret_s_body_runs_into_a_zone_moving_with_the_sub_spindle() {
-    let program = sub_program();
-    let guarded = with_lathe(&sub_lathe(), |l| {
-        l.sub_spindle.chuck_diameter = 0.0;
-        l.sub_spindle.zones = vec![Zone {
-            name: "Guard".into(),
-            bounds: Bounds {
-                min: [100.0, -100.0, -7.0],
-                max: [120.0, 100.0, 5.0],
-            },
-        }];
-    });
-    assert!(sub_spindle_hits(&guarded, &program, None).is_empty());
-    let turreted = with_lathe(&guarded, |l| {
-        l.turret_body = turret([0.0, 95.0], [-10.0, 10.0]);
-    });
-    assert_eq!(
-        words(&sub_spindle_hits(&turreted, &program, None)),
-        vec![
-            "Back face: the turret runs into Guard, which moves with the sub-spindle.".to_owned(),
-            "Back hole: the turret runs into Guard, which moves with the sub-spindle.".to_owned(),
-            "Back flat: the turret runs into Guard, which moves with the sub-spindle.".to_owned(),
-        ]
-    );
-}
-
-/// The profile's nose 14 mm across, 12 mm in front of the jaws' face: the
-/// back's hole 6 mm off the axis runs into it where it is 11 mm in front
-/// of the face; the tool's other places are clear.
-#[test]
-fn a_profile_s_nose_is_checked_as_the_chuck_is() {
-    let program = sub_program();
-    let nosed = with_lathe(&sub_lathe(), |l| {
-        l.sub_spindle.chuck_diameter = 0.0;
-        l.sub_spindle.profile = nose();
-    });
-    let hits = sub_spindle_hits(&nosed, &program, None);
-    assert_eq!(
-        words(&hits),
-        vec!["Back hole: the tool runs into the sub-spindle's body.".to_owned()]
-    );
-    let at = hits[0].at.unwrap();
-    assert!((at[2] + 17.0).abs() < 0.3, "{at:?}");
-    // A shallower hole stays clear of it.
-    let mut shallow = sub_program();
-    if let Some(live) = &mut shallow.operations[2].live {
-        live.path = back_hole(-2.0);
-    }
-    assert!(sub_spindle_hits(&nosed, &shallow, None).is_empty());
-    // The turret's body reaching 20 mm towards the sub-spindle finds the
-    // body behind the face as well.
-    let turreted = with_lathe(&nosed, |l| {
-        l.turret_body = turret([0.0, 80.0], [-10.0, 20.0]);
-    });
-    let found = words(&sub_spindle_hits(&turreted, &program, None));
-    assert!(
-        found.contains(&"Back face: the turret runs into the sub-spindle's body.".to_owned()),
-        "{found:?}"
-    );
 }

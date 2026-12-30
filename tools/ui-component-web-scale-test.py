@@ -49,6 +49,8 @@ import tempfile
 import threading
 import time
 
+from ui_own_folders import keep_session_logs
+
 SCALE = 1.65  # --scale
 
 
@@ -369,6 +371,7 @@ def run(app, directory, component, qt_bin=None, device_scale=False):
             for name in kept:
                 if (work / name).exists():
                     shutil.copyfile(work / name, directory / name)
+            keep_session_logs(work, directory)
     print("PASS: Component from Web at scale %s: the page fills the view%s and a click at the button's place on "
           "the screen clicks it, also after the screen is announced again; while the window is resized, every "
           "frame is drawn at the scale it was painted with"

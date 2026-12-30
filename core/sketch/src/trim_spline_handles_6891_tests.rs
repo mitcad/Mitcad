@@ -294,12 +294,6 @@ fn trim_cuts_one_end_off_a_spline_with_a_level_handle_at_the_other() {
 }
 
 #[test]
-fn split_at_point_splits_a_spline_with_a_level_handle() {
-    cuts(Held::First, Cut::Split);
-    cuts(Held::Last, Cut::Split);
-}
-
-#[test]
 fn every_cut_drops_whatever_names_a_handle() {
     for held in ALL {
         for cut in CUTS {

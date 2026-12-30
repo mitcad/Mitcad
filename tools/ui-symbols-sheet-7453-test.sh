@@ -8,10 +8,8 @@
 # check-all sources: core/drafting/src/snap core/drafting/src/snap.rs core/drafting/src/command/symbol_cmd.rs
 # check-all sources: core/model-api/src/drafting_snap.rs core/model-api/src/drafting.rs core/model-api/src/drafting_line.rs
 # check-all sources: tools/ui-scripts/symbols-sheet-7453.mitcad-ui tools/ui-scripts/symbols-sheet-7453.json
-# Symbols on a drawing's sheet (mitcad#7453) through the real UI, the shared
-# input script tools/ui-scripts/symbols-sheet-7453.mitcad-ui (also run by
-# tools/ui-windows-symbols-sheet-7453-test.ps1 and
-# tools/ui-macos-symbols-sheet-7453-test.sh) on the design that mitcad-cli
+# Symbols on a drawing's sheet (mitcad#7453) through the real UI, the
+# input script tools/ui-scripts/symbols-sheet-7453.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/symbols-sheet-7453.json): Add Symbol's points on
 # the sheet's grid and on a view's edges, ended by Esc, a right click and
 # Enter on the sheet; a placed symbol hovered, selected, dragged onto the

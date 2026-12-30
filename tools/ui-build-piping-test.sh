@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildPipingCommand.cpp app/commands/BuildCommands.cpp app/cloud/PipingLibraries.cpp
-# check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp app/framework/NamedIconTile.cpp
+# check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/ValueStep.cpp app/framework/CommandLayout.cpp
 # check-all sources: app/MainWindow.cpp app/MainWindowFlexEdit.cpp app/files/Libraries.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/pipe_fit.rs core/model/src/piping_parts.rs core/model/src/document/pipe_ends.rs
 # check-all sources: core/model-build core/model-api/src/piping.rs core/vcs/src/library tools/cli
 # check-all sources: tools/ui-scripts/build-piping.mitcad-ui tools/ui-scripts/build-piping.json tools/ui-scripts/piping
-# check-all sources: tools/ui-piping-lib.sh
-# Piping (mitcad#7161) through the real UI, the shared input script
-# tools/ui-scripts/build-piping.mitcad-ui (also run by
-# tools/ui-windows-build-piping-test.ps1 and
-# tools/ui-macos-build-piping-test.sh), with the test library of
+# check-all sources: tools/ui-piping-lib.sh app/framework/KeyboardStop.cpp app/framework/PreferenceLinks.cpp
+# Piping (mitcad#7161) through the real UI, the input script
+# tools/ui-scripts/build-piping.mitcad-ui, with the test library of
 # tools/ui-scripts/piping made here: the group shown once a subscribers'
 # library is on the computer, the choices narrowing, a line by clicked ends,
 # a pipe to an end, a flange set with a weld seam, an edit and Undo.

@@ -5,14 +5,18 @@
 //! definition".
 
 use mitcad_vec3::{add, scale};
-use mitcad_wing::{ChordLaw, PanelSpec, Station, TipSpec, WingSpec};
+use mitcad_wing::{
+    ChordLaw, EndProfile, GuidedSpec, PanelSpec, Station, TipSpec, Transition, WingSpec,
+    WingletSpec,
+};
 
 use super::panel::{MIN_SPAN, NO_SPAN, QUARTER};
 use super::{
-    ChordDistribution, SectionId, SectionProfile, TipAlignment, WingBodies, WingDef, WingSection,
-    WingSymmetry, Wingtip,
+    ChordDistribution, PanelTransition, SectionId, SectionProfile, TipAlignment, TipGeometry,
+    TipProfile, WingBodies, WingDef, WingSection, WingSymmetry, Wingtip,
 };
 use crate::profile::SketchFrame;
+use crate::sketch::airfoil::AirfoilProfile;
 
 /// What the root's station is called when the definition names it nothing.
 pub const ROOT_NAME: &str = "Root";
@@ -97,6 +101,23 @@ impl<P> WingDef<P> {
                         .to_owned(),
                 );
             }
+        }
+        let elliptical = |section: &WingSection<P>| {
+            matches!(
+                section.chord_distribution,
+                ChordDistribution::Elliptical { .. }
+            )
+        };
+        if self
+            .sections
+            .windows(2)
+            .any(|w| !w[0].transition.is_break() && w.iter().any(elliptical))
+        {
+            return Err(
+                "a panel with an elliptical chord distribution has its own course: choose a break \
+                 between it and its neighbor, or a linear chord distribution"
+                    .to_owned(),
+            );
         }
         if let Some((Some(_), true)) = self.wingtip.as_deref().map(Wingtip::alignment) {
             return Err(
@@ -202,10 +223,18 @@ impl WingDef<f64> {
     }
 
     /// The wing the values give, in the root plane's coordinates, every
-    /// value that is left out filled in.
+    /// value that is left out filled in. A wingtip that is made of curves or
+    /// a profile of the design is not in it: the wing ends with its last
+    /// station.
     pub fn spec(&self) -> Result<WingSpec, String> {
+        self.spec_with(None)
+    }
+
+    /// The same with the curves and the profile of the wingtip.
+    pub fn spec_with(&self, geometry: Option<&TipGeometry>) -> Result<WingSpec, String> {
         self.check_form()?;
         let sections = self.all_sections().ok_or(NO_SPAN)?;
+        let last = sections.len() - 1;
         let against = sections
             .iter()
             .map(|section| section.span)
@@ -225,7 +254,12 @@ impl WingDef<f64> {
         };
         let mut before = root.clone();
         let mut panels = Vec::with_capacity(sections.len());
-        for section in sections {
+        for (i, section) in sections.into_iter().enumerate() {
+            let chord_law = match section.transition {
+                PanelTransition::Tangent if i < last => ChordLaw::Joined(Transition::Tangent),
+                PanelTransition::Smooth if i < last => ChordLaw::Joined(Transition::Smooth),
+                _ => section.chord_distribution.law(),
+            };
             let span = section.span;
             // One too short has no side: the evaluated wing refuses it and
             // names its panel.
@@ -261,21 +295,74 @@ impl WingDef<f64> {
                 sweep: section.sweep_angle.unwrap_or(0.0),
                 sweep_reference_ratio: section.sweep_reference_ratio.unwrap_or(QUARTER),
                 dihedral: section.dihedral_angle.unwrap_or(0.0),
-                chord_law: section.chord_distribution.law(),
+                chord_law,
                 outer: outer.clone(),
             });
             before = outer;
         }
-        let tip = self.tip_spec(before.chord);
+        let tip = self.tip_spec(before.chord, geometry);
         Ok(WingSpec { root, panels, tip })
+    }
+
+    /// The airfoil at a wingtip's end; the inner None: the last station's.
+    /// None: it is drawn in a sketch, and `geometry` does not have it.
+    fn end_profile(
+        &self,
+        profile: &TipProfile<f64>,
+        geometry: Option<&TipGeometry>,
+    ) -> Option<Option<EndProfile>> {
+        let own: &AirfoilProfile<f64> = match profile {
+            TipProfile::Previous => return Some(None),
+            TipProfile::Root => &self.root_profile,
+            TipProfile::Own(profile) => profile,
+            TipProfile::Sketch(_) => geometry?.profile.as_ref()?,
+        };
+        Some(Some(EndProfile {
+            profile: own.clone(),
+            trailing_edge: self.trailing_edge.clone(),
+        }))
     }
 
     /// The wingtip on a last station of the chord `chord`, with the
     /// defaults of docs/wings.md.
-    fn tip_spec(&self, chord: f64) -> TipSpec {
+    fn tip_spec(&self, chord: f64, geometry: Option<&TipGeometry>) -> TipSpec {
         let angle = |value: Option<f64>, degrees: f64| value.unwrap_or(degrees.to_radians());
         match self.wingtip.as_deref() {
             None | Some(Wingtip::Flat) => TipSpec::Flat,
+            Some(Wingtip::Guided { profile, .. }) => {
+                let guides = geometry.and_then(|geometry| geometry.guides.clone());
+                match guides.zip(self.end_profile(profile, geometry)) {
+                    Some(([leading, trailing], end)) => TipSpec::Guided(Box::new(GuidedSpec {
+                        leading,
+                        trailing,
+                        end,
+                    })),
+                    None => TipSpec::Flat,
+                }
+            }
+            Some(Wingtip::Winglet {
+                height,
+                cant_angle,
+                sweep_angle,
+                toe_angle,
+                chord: own,
+                profile,
+                twist_angle,
+                junction_radius,
+                ..
+            }) => match self.end_profile(profile, geometry) {
+                Some(end) => TipSpec::Winglet(Box::new(WingletSpec {
+                    height: height.unwrap_or(chord),
+                    cant: angle(*cant_angle, 90.0),
+                    sweep: angle(*sweep_angle, 30.0),
+                    toe: angle(*toe_angle, 0.0),
+                    chord: own.unwrap_or(0.5 * chord),
+                    twist: angle(*twist_angle, 0.0),
+                    junction_radius: junction_radius.unwrap_or(0.15 * chord),
+                    end,
+                })),
+                None => TipSpec::Flat,
+            },
             Some(Wingtip::Beveled {
                 extension,
                 rotation_angle,

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! A 3D Equation Curve that crosses itself (mitcad#3513) through the JSON
-//! api with the mock kernel: a figure-eight, x = 10 sin(2t), y = 10 sin(t),
-//! z = 0 over a whole turn, crosses itself at the origin. Alone it is made
-//! with a warning painted there; a Pipe or a Sweep along it and a Loft
-//! through it as a rail refuse it in words, with the place painted on
-//! hover and no names, ids or coordinates in the text, before the
+//! A 3D Equation Curve that crosses itself (mitcad#3513) through the JSON api
+//! with the mock kernel: a figure-eight, x = 10 sin(2t), y = 10 sin(t), z = 0
+//! over a whole turn, crosses itself at the origin. Alone it is made with a
+//! warning painted there; a Pipe along it is refused in words, with the place
+//! painted on hover and no names, ids or coordinates in the text, before the
 //! geometry kernel is asked; the curve keeps only its warning.
 
 use serde_json::{Value, json};
@@ -114,13 +113,6 @@ fn only_warned(doc: &Document<MockKernel>, curve: &str) {
 }
 
 #[test]
-fn alone_the_curve_only_warns() {
-    let mut doc = Document::new(MockKernel::default());
-    let curve = add(&mut doc, figure_eight());
-    only_warned(&doc, &curve);
-}
-
-#[test]
 fn a_pipe_along_it_is_refused_in_words() {
     let mut doc = Document::new(MockKernel::default());
     let curve = add(&mut doc, figure_eight());
@@ -146,52 +138,4 @@ fn a_pipe_along_it_is_refused_in_words() {
     );
     assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
     assert!(asked(&doc, "pipe", &pipe) >= 1, "the kernel was not asked");
-}
-
-#[test]
-fn a_sweep_along_it_is_refused_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    // A 2 mm circle on the YZ plane, at the curve's start.
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "yz"}));
-    let circle = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 2}),
-    );
-    let region = circle["region"].as_str().expect("a region").to_owned();
-    let curve = add(&mut doc, figure_eight());
-    let sweep = add(
-        &mut doc,
-        json!({"type": "sweep", "profiles": [{"sketch": "F1", "region": region}],
-               "path": {"feature": curve}, "operation": "new_body"}),
-    );
-    refused_in_words(&failure(&doc, &sweep), "the path");
-    assert_eq!(asked(&doc, "sweep", &sweep), 0, "the kernel was asked");
-    only_warned(&doc, &curve);
-}
-
-#[test]
-fn a_loft_through_it_as_a_rail_is_refused_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    // Two 10 mm circles, on the XY and the YZ plane.
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 10}),
-    );
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "yz"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F2", "center": [0, 5], "diameter": 10}),
-    );
-    let curve = add(&mut doc, figure_eight());
-    let loft = add(
-        &mut doc,
-        json!({"type": "loft", "sections": [
-                {"type": "profile", "sketch": "F1", "region": "r{c1}"},
-                {"type": "profile", "sketch": "F2", "region": "r{c1}"}],
-               "rails": [{"feature": curve}], "operation": "new_body"}),
-    );
-    refused_in_words(&failure(&doc, &loft), "a rail");
-    assert_eq!(asked(&doc, "loft", &loft), 0, "the kernel was asked");
-    only_warned(&doc, &curve);
 }

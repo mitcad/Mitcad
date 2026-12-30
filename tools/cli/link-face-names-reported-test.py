@@ -282,7 +282,7 @@ def board_faces(opened, body, feature):
     prefix = f"{feature}:import("
     faces = {}
     holes = []
-    for face in opened.query({"query": "faces", "body": body, "geometry": True}):
+    for face in opened.query({"query": "faces", "body": body, "geometry": True, "most": 100000}):
         name = next((n for n in face["names"] if n.startswith(prefix)), None)
         if name is None:
             continue

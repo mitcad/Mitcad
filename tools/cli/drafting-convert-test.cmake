@@ -3,8 +3,8 @@ cmake_minimum_required(VERSION 3.24)
 # mitcad-cli convert of a DXF file (mitcad#4751): a synthetic plate written
 # here (two lines and a circle, in millimeters) converted to a design named
 # Plate, its answer and its summary checked, the design opened by run with
-# drafting_convert_read_back.json, whose expectations read the entities back
-# by a window and draw a line on the command line; an output that is no
+# opened-design/drafting_convert_read_back.json, whose expectations read the
+# entities back by a window and draw a line on the command line; an output that is no
 # design refused as a wrong argument. When MITCAD_DXF2D_CORPUS names the 2D
 # DXF corpus (the test files' dxf-2d/), its sample-bracket.dxf is converted
 # with the counts its journal gives (CIRCLE 7, LINE 34) and a sheet for each
@@ -67,7 +67,8 @@ foreach(text "drawing Plate" "unit millimeters" "3 entities read (CIRCLE 1, LINE
     message(FATAL_ERROR "convert's summary does not say '${text}':\n${summary}")
   endif()
 endforeach()
-execute_process(COMMAND "${CLI}" run "${SCRIPTS}/drafting_convert_read_back.json" --open "${WORK}/plate.mitcad"
+execute_process(COMMAND "${CLI}" run "${SCRIPTS}/opened-design/drafting_convert_read_back.json"
+                        --open "${WORK}/plate.mitcad"
                 RESULT_VARIABLE status OUTPUT_VARIABLE report ERROR_VARIABLE errors)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "run drafting_convert_read_back.json: exit status '${status}':\n${report}\n${errors}")

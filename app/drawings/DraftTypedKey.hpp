@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// Whether a key pressed over the model space's drawing area is typed text
-// for the drafting command line (mitcad#5739): a printable character
+// Whether a key pressed over the model space's drawing area, or over a sheet
+// while a drafting command runs (mitcad#7747), is typed text for the
+// drafting command line (mitcad#5739): a printable character
 // (letters, digits, the comma of a coordinate, Space) with no modifier but
 // Shift or the keypad's. Such a key is the command line's before any of the
 // window's shortcuts, as a text field takes it: "rec" typed there starts

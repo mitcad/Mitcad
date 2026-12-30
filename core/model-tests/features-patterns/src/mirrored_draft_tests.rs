@@ -118,16 +118,18 @@ fn drafted_boss_with(
 }
 
 /// A draft with a pull direction of its own (mitcad#4619): its image pulls
-/// along the image of that direction, about the image of the plane.
+/// along the image of that direction, about the image of the plane, and
+/// moves the parting line as the original does (mitcad#5972).
 #[test]
 fn a_mirrored_draft_pulls_along_the_image_of_its_own_pull_direction() {
     let pull = json!({"type": "fixed", "origin": [0, 0, 0], "direction": [0.6, 0, 0.8]});
-    let (mut doc, boss, side, draft) = drafted_boss_pulled(Value::Null, false, pull);
+    let (mut doc, boss, side, draft) =
+        drafted_boss_with(Value::Null, false, pull, json!({"move_parting_line": true}));
     let own = drafts(&doc, draft);
     assert_eq!(own.len(), 1, "{own:?}");
     assert!(
         own[0].starts_with(&format!("{draft}: {side} about face F2:end("))
-            && own[0].ends_with(", pull (0.6, 0, 0.8)"),
+            && own[0].ends_with(", pull (0.6, 0, 0.8), move parting line"),
         "{own:?}"
     );
     let uid = add(&mut doc, mirror(&[boss, draft]));
@@ -135,7 +137,7 @@ fn a_mirrored_draft_pulls_along_the_image_of_its_own_pull_direction() {
     assert_eq!(
         drafts(&doc, uid),
         [format!(
-            "{uid}: {uid}:inst1({side}) about (60, 0, 20) (0, 0, -1), pull (-0.6, 0, 0.8)"
+            "{uid}: {uid}:inst1({side}) about (60, 0, 20) (0, 0, -1), pull (-0.6, 0, 0.8), move parting line"
         )]
     );
 }
@@ -200,41 +202,5 @@ fn copies_of_a_draft_turn_about_the_moved_plane_and_pull_direction() {
             format!("{pattern}: {pattern}:inst1({side}) about (30, 0, 20) (0.6, 0, 0.8)"),
             format!("{pattern}: {pattern}:inst2({side}) about (50, 0, 20) (0.6, 0, 0.8)"),
         ]
-    );
-}
-
-#[test]
-fn a_draft_mirrored_without_its_boss_finds_no_faces_to_draft() {
-    let (mut doc, _, _, draft) = drafted_boss(Value::Null, false);
-    let uid = add(&mut doc, mirror(&[draft]));
-    assert!(
-        matches!(status(&doc, uid), FeatureStatus::Failed(m)
-            if m.contains("no copy of the faces Draft1 drafts is on a body")),
-        "{:?}",
-        status(&doc, uid)
-    );
-}
-
-/// Move Parting Line (mitcad#5972): the mirror's image of the draft is
-/// asked of the kernel with the option too, so that its faces turn about
-/// their own far end as the original's do.
-#[test]
-fn a_mirrored_draft_moves_the_parting_line_as_the_original() {
-    let (mut doc, boss, side, draft) = drafted_boss_with(
-        Value::Null,
-        false,
-        Value::Null,
-        json!({"move_parting_line": true}),
-    );
-    let own = drafts(&doc, draft);
-    assert_eq!(own.len(), 1, "{own:?}");
-    assert!(own[0].ends_with(", move parting line"), "{own:?}");
-    let uid = add(&mut doc, mirror(&[boss, draft]));
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        drafts(&doc, uid),
-        [format!(
-            "{uid}: {uid}:inst1({side}) about (60, 0, 20) (0, 0, -1), move parting line"
-        )]
     );
 }

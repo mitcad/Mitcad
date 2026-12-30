@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Tolerance Stack (mitcad#7237), the shared input script of
-# tools/ui-tolerance-stack-test.sh (Linux),
-# tools/ui-windows-tolerance-stack-test.ps1 (Windows) and
-# tools/ui-macos-tolerance-stack-test.sh (macOS), on tolerance-stack.json
+# Tolerance Stack (mitcad#7237), the input script of
+# tools/ui-tolerance-stack-test.sh, on tolerance-stack.json
 # saved as tolerance-stack.mitcad in the work folder: the user guide's
 # shaft and housing, whose retaining ring (F6.b0) ends 0.3 mm below the
-# housing's rim (F1.b0). ASCII only: the Windows runner copies it as ASCII.
+# housing's rim (F1.b0).
 #   1. Inspect > Tolerance Stack: the two faces of the gap, then the five
 #      dimensions as the user guide has them: the housing's depth by its
 #      parameter, the spacer between two edges, the bought parts typed.

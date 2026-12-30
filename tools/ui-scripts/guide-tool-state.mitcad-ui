@@ -190,6 +190,19 @@ expect-log '^Guide: step fit started: ' 20
 command view.fit
 expect-log '^Guide: step fit done: command view.fit finished$' 20
 wait-idle
+# An orbit step: a zoom leaves it open, an orbit completes it (mitcad#2369).
+view-navigation middle-pan
+mark
+guide-step '{"id": "orbit", "text": "Orbit the view.", "target": {"view": true}, "done": {"navigate": "orbit"}}'
+expect-log '^Guide: step orbit started: target the view, navigation free$' 20
+mark
+wheel 50 50 2
+expect-log '^Guide: step orbit view zoomed, not its orbit$' 20
+expect-no-log '^Guide: step orbit done'
+mark
+drag 40 50 60 55 middle shift
+expect-log '^Guide: step orbit done: the view orbited$' 20
+wait-idle
 mark
 mcp-tool ui_guide '{"action": "state"}'
 expect-log '^MCP tool run by the test: ui_guide: .*"tool":"selection"' 10

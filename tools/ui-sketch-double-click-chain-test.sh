@@ -4,10 +4,9 @@
 # check-all sources: core/sketch core/model-api/src/sketch_loop.rs core/model-api/src/lib.rs tools/cli
 # A double-click on a sketch curve selects its closed loop, else its open
 # chain (mitcad#1541, GitHub mitcad/Mitcad#204), the shared input script
-# tools/ui-scripts/sketch-double-click-chain.mitcad-ui (also run by
-# tools/ui-windows-sketch-double-click-chain-test.ps1): a rectangle side
-# selects the rectangle's four lines and not the line leaving its corner,
-# that line only itself, an open polyline's line the whole polyline, and
+# tools/ui-scripts/sketch-double-click-chain.mitcad-ui: a rectangle side
+# selects the rectangle's four lines and not the line leaving its corner, that
+# line only itself, an open polyline's line the whole polyline, and
 # Ctrl+double-click adds the rectangle to the selection.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -18,7 +17,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-double-click-chain.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-double-click-chain.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

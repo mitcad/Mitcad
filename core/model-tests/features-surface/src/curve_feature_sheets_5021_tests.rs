@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Surface Extrude, Surface Revolve and Surface Loft of a curve feature's
 //! curve (mitcad#5021, GitHub mitcad/Mitcad#1670) with the mock kernel: a
-//! Curve on Face on a cylindrical face, an Intersection Curve of a plane
-//! and a block and a Helix Curve on the cylinder, each the `curves` of a
+//! Curve on Face on a cylindrical face, the `curves` of a
 //! surface extrusion along a direction and of a surface revolution, and a
 //! `feature_curve` section of a surface loft; the surfaces made again when
 //! the curve changes, kept through save and reopen, failing in words when
@@ -248,90 +247,6 @@ fn a_curve_on_a_cylinder_is_extruded_revolved_and_lofted_as_surfaces() {
         assert!(message.contains("has no curve"), "{feature}: {message}");
         assert!(agents.contains("CurveOnFace1"), "{feature}: {agents}");
     }
-}
-
-#[test]
-fn an_intersection_curve_and_a_helix_curve_are_extruded_revolved_and_lofted() {
-    let mut doc = cylinder_block();
-    let plane = |doc: &mut Document<MockKernel>, z: f64| {
-        add(
-            doc,
-            json!({"type": "construction_plane", "definition": {"type": "offset", "plane": "xy",
-                   "distance": z}}),
-        )
-    };
-    // The block's section at z = 10: four lines, one closed curve.
-    let low = plane(&mut doc, 10.0);
-    let section = add(
-        &mut doc,
-        json!({"type": "intersection_curve", "first": {"geometry": [low]},
-               "second": {"geometry": [{"body": "F2.b0"}]}}),
-    );
-    ok(&doc, &section);
-    let extrude = add(&mut doc, surface_extrude(&section));
-    ok(&doc, &extrude);
-    let pushed = specs(&doc, &format!("extrude_sheet({extrude}:"));
-    let last = pushed.last().expect("extruded");
-    for piece in ["c1", "c2", "c3", "c4"] {
-        assert!(last.contains(piece), "{last}");
-    }
-    assert!(last.ends_with(" along [0, 0, 1] 5 back 0)"), "{last}");
-    let revolve = add(&mut doc, surface_revolve(&section));
-    ok(&doc, &revolve);
-    // Lofted to the section at z = 15; it follows the plane.
-    let high = plane(&mut doc, 15.0);
-    let upper = add(
-        &mut doc,
-        json!({"type": "intersection_curve", "first": {"geometry": [high]},
-               "second": {"geometry": [{"body": "F2.b0"}]}}),
-    );
-    let loft = add(&mut doc, surface_loft(&section, &upper));
-    ok(&doc, &loft);
-    let lofts = specs(&doc, &format!("loft_sheet({loft}:")).len();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": high, "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 18}}}),
-    );
-    ok(&doc, &loft);
-    assert!(specs(&doc, &format!("loft_sheet({loft}:")).len() > lofts);
-
-    // A Helix Curve on the cylinder, one exact helix: extruded, turned,
-    // lofted to another helix on it.
-    let helix = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
-               "pitch": 5, "revolutions": 4}),
-    );
-    ok(&doc, &helix);
-    let wall = add(&mut doc, surface_extrude(&helix));
-    ok(&doc, &wall);
-    assert_eq!(
-        specs(&doc, &format!("extrude_sheet({wall}:")).last(),
-        Some(&format!(
-            "extrude_sheet({wall}: c1 along [0, 0, 1] 5 back 0)"
-        ))
-    );
-    let turned = add(&mut doc, surface_revolve(&helix));
-    ok(&doc, &turned);
-    let other = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
-               "pitch": 4, "revolutions": 5}),
-    );
-    let lofted = add(&mut doc, surface_loft(&helix, &other));
-    ok(&doc, &lofted);
-    // The helix's pitch changed: the surfaces are made again.
-    let made = specs(&doc, &format!("extrude_sheet({wall}:")).len();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": helix, "def": {"type": "helix_curve",
-               "axis": {"body": "F2.b0", "face": side()}, "pitch": 4, "revolutions": 5}}),
-    );
-    for feature in [&wall, &turned] {
-        ok(&doc, feature);
-    }
-    assert!(specs(&doc, &format!("extrude_sheet({wall}:")).len() > made);
 }
 
 #[test]

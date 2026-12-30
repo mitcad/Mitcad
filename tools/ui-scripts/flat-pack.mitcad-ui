@@ -8,9 +8,7 @@
 #      200 120 80 - 192 112 72 less 88 gaps of 0.1 4 4 (the fingers stay 13,
 #      7 and 5 an edge) = 371571.2 mm3.
 #   3. Two undos take both back: the box again.
-# Run by tools/ui-flat-pack-test.sh (Linux),
-# tools/ui-windows-flat-pack-test.ps1 (Windows) and
-# tools/ui-macos-flat-pack-test.sh (macOS).
+# Run by tools/ui-flat-pack-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

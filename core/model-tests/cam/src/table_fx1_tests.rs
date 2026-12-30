@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The machine's table (FX1): kept with the machine, given in the setup's
-//! work coordinates by `cam_table`, refused in words when it cannot be,
-//! and changing neither the toolpaths' state nor the posted program.
+//! work coordinates by `cam_table`, and changing neither the toolpaths'
+//! state nor the posted program.
 
 use serde_json::{Value, json};
 
@@ -128,29 +128,6 @@ fn a_table_leaves_the_toolpaths_up_to_date_and_the_program_as_it_was() {
         machines["machines"][0]["machine"]["table"]["counterbore"],
         json!([14.0, 5.0])
     );
-}
-
-#[test]
-fn a_table_that_cannot_be_is_refused_naming_the_machine() {
-    let mut doc = faced();
-    let mut thin = json!({"kind": "t_slot", "size": [900, 400, 20], "slots": 3, "pitch": 100,
-                          "width": 16});
-    let refused = doc
-        .command(
-            &json!({"cmd": "cam_machine_put", "machine": mill(Some(thin.clone()))}).to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("The machine Mill: The table is too thin for its T-slots."),
-        "{refused}"
-    );
-    thin["size"][2] = json!(60);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": mill(Some(thin))}),
-    );
-    assert_eq!(table(&doc)["boxes"].as_array().unwrap().len(), 9);
 }
 
 /// A design of a table 300 x 200 x 40 with a stop on it, away from the

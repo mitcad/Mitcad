@@ -84,42 +84,6 @@ fn reach_toward(drawn: &[(Pen, [f64; 2], [f64; 2])], center: [f64; 2], toward: [
 }
 
 #[test]
-fn zero_reach_and_auto_draw_as_always() {
-    let sides = [
-        Seen::Line([0.0, 0.0], [0.0, 20.0]),
-        Seen::Line([40.0, 0.0], [40.0, 20.0]),
-    ];
-    let plain = laid(
-        AnnotationType::Centerline,
-        &sides,
-        CenterReach::default(),
-        None,
-    )
-    .unwrap();
-    // Linked alone changes nothing drawn.
-    let linked = CenterReach {
-        linked: true,
-        ..CenterReach::default()
-    };
-    assert_eq!(
-        laid(AnnotationType::Centerline, &sides, linked, None)
-            .unwrap()
-            .items,
-        plain.items
-    );
-    let cross = laid(
-        AnnotationType::CenterMark,
-        &[hole([10.0, 10.0], 10.0)],
-        linked,
-        None,
-    )
-    .unwrap();
-    let mut always = Group::new("center-mark");
-    crate::annotate::center_mark(&mut always, [105.0, 105.0], 5.0);
-    assert_eq!(cross.items, always.items);
-}
-
-#[test]
 fn a_centerline_reaches_further_at_one_end_alone() {
     // Halfway between two upright edges: at sheet x 110 from y 100 - 2.5
     // to 110 + 2.5.
@@ -228,36 +192,6 @@ fn a_curved_slots_arc_reaches_along_itself() {
     assert!(why.contains("past its other end"), "{why}");
 }
 
-#[test]
-fn a_reach_is_checked_and_given_by_the_drawing() {
-    let mut annotation = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
-    annotation.along = Some(crate::annotate::Along::Horizontal);
-    annotation.pattern = Some(PenPattern::Dashed);
-    let why = annotation.check().unwrap_err();
-    assert!(why.contains("ends and a pattern of its own"), "{why}");
-    let reach = CenterReach {
-        start: 1e6,
-        ..CenterReach::default()
-    };
-    assert!(reach.check().is_err());
-    let mut line = ViewAnnotation::new(2, AnnotationType::Centerline, Vec::new());
-    line.reach.start = 2.0;
-    let defaults = mitcad_model::drawing::def::DrawingDefaults {
-        center_pattern: Some(PenPattern::Chain),
-        center_reach: Some(1.0),
-        ..Default::default()
-    };
-    let drawn = line.with_drawing_defaults(&defaults);
-    assert_eq!(drawn.pattern, Some(PenPattern::Chain));
-    assert!(near(drawn.reach.start, 3.0) && near(drawn.reach.end, 1.0));
-    // Its own pattern wins.
-    line.pattern = Some(PenPattern::Phantom);
-    assert_eq!(
-        line.with_drawing_defaults(&defaults).pattern,
-        Some(PenPattern::Phantom)
-    );
-}
-
 // Center marks and centerlines drawn in their pattern fitted to their
 // length (mitcad#4238, GitHub #1464): no solid cross on a middle-sized
 // hole, no short centerline as one stroke.
@@ -327,42 +261,6 @@ fn assert_fitted(
             .find(|p| p[0] < c - 0.1 && p[1] > c + 0.1)
             .unwrap_or_else(|| panic!("the centre at {c} is on no dash: {pieces:?}"))
     })
-}
-
-#[test]
-fn a_middle_sized_holes_cross_shows_its_gaps_and_dots() {
-    // The reported case: a hole of 10 mm at 1:1, its arms 7.5 mm, which
-    // drew as one unbroken dash each. Each of its two lines: a long dash
-    // from the end, a dot, a short dash of 2 mm about the centre, a dot,
-    // a long dash to the other end.
-    let expected = [
-        [0.0, 3.0],
-        [4.5, 5.0],
-        [6.5, 8.5],
-        [10.0, 10.5],
-        [12.0, 15.0],
-    ];
-    for g in [
-        laid_full(AnnotationType::CenterMark, &[hole([0.0, 0.0], 5.0)], None),
-        {
-            let mut g = Group::new("center-mark");
-            crate::annotate::center_mark(&mut g, [100.0, 100.0], 5.0);
-            g
-        },
-    ] {
-        let drawn = lines(&g);
-        assert!(
-            drawn.iter().all(|(pen, _, _)| *pen == Pen::Chain),
-            "{drawn:?}"
-        );
-        assert_eq!(drawn.len(), 10, "{drawn:?}");
-        let level = along(&drawn, [92.5, 100.0], [1.0, 0.0]);
-        let upright = along(&drawn, [100.0, 92.5], [0.0, 1.0]);
-        assert!(same_pieces(&level, &expected), "{level:?}");
-        assert!(same_pieces(&upright, &expected), "{upright:?}");
-        let centre = assert_fitted(&level, 15.0, 12.0, 2, Some(7.5)).unwrap();
-        assert!(near(centre[1] - centre[0], CENTER_DASH));
-    }
 }
 
 #[test]

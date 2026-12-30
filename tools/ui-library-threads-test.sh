@@ -7,14 +7,21 @@
 # check-all sources: core/model/src/document/linked_thread_list.rs core/model/src/document/cosmetic_threads.rs
 # check-all sources: core/vcs/src/library tools/cli tools/libraries/make-fastener-library.py
 # check-all sources: tools/libraries/library_previews.py tools/ui-scripts/library-threads.mitcad-ui
+# check-all sources: app/library/ModeledThreadsPreview.cpp app/library/KeptThreads.hpp app/library/KeptThreadsNote.cpp
+# check-all sources: app/browser/ReplaceComponentDialog.cpp app/browser/BrowserController.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp core/model-api/src/mounts.rs
+# check-all sources: tools/ui-scripts/library-threads-library.sh
 # Modeled Threads of library components (mitcad#6716) through the real UI,
 # the input script tools/ui-scripts/library-threads.mitcad-ui, with a library
 # of a socket head cap screw and a plain washer made here by the fastener
 # generator: the choice in Insert from Library for the screw and not for the
 # washer, the linked screw's thread drawn as rings in a design without a
 # thread feature of its own, and none after Edit Options turned the choice
-# on; and the rings of a linked rod and of a pattern's copy of it
-# (mitcad#6615).
+# on; the grooves in Place Component's preview, and a stud whose thread
+# cannot be modeled in one of its sizes, told in words before and after it is
+# placed, in Edit Options and in Replace Component (mitcad#7715; its pictures
+# are tools/ui-library-threads-look.sh's); and the rings of a linked rod and
+# of a pattern's copy of it (mitcad#6615).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-threads-test.sh
@@ -28,13 +35,7 @@ work=$UI_DATA/library-threads
 mkdir -p "$work"
 export MITCAD_LIBRARIES_DIR=$work/cache
 
-python3 "$here/libraries/make-fastener-library.py" --cli "$cli" --out "$work/fasteners" --sizes M5 \
-  --standards iso4762,iso7089 --version 1.0.0 --no-render --commit > "$work/generator.log" 2>&1 ||
-  { cat "$work/generator.log"; ui_fail 'the fastener generator'; exit 1; }
-"$cli" library fetch "$work/fasteners" --libraries "$MITCAD_LIBRARIES_DIR" > /dev/null ||
-  { ui_fail 'library fetch'; exit 1; }
-echo '[]' > "$work/empty.json"
-"$cli" run "$work/empty.json" --save "$work/library-threads.mitcad" > /dev/null || { ui_fail 'the design'; exit 1; }
+bash "$here/ui-scripts/library-threads-library.sh" "$cli" "$work" || { ui_fail 'the libraries'; exit 1; }
 
 # A linked rod with a thread, taken into the root and patterned.
 cat > "$work/rod.json" << 'JSON'
@@ -65,6 +66,11 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the library threads driver fa
 ui_expect_log 'Panel Place Component input modeled_threads at ' "the choice on the screw's card"
 ui_expect_log 'Cosmetic threads shown: 1' "the linked screw's thread drawn as rings"
 ui_expect_log 'modeled threads on' 'turned on in Edit Options'
+ui_expect_log '; modeled threads shown, 0 stay cosmetic' "the grooves in Place Component's preview"
+ui_expect_log 'Place Component threads: A thread of this component cannot be modeled in this size' \
+  'a thread that stays cosmetic told before placing'
+ui_expect_log 'Placed component Stud M8: 1 threads stay cosmetic' 'and once placed'
+ui_expect_log 'Replace Component preview threads: A thread of this component' "and in Replace Component's window"
 ui_expect_log 'Cosmetic threads shown: 2' "the rings of a linked rod and of a pattern's copy of it"
 ui_expect_log 'TestDriver: done' 'no rings with the threads modeled'
 ui_finish 'UI Modeled threads of library components'

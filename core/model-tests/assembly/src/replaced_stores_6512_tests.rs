@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Isolate, the light bulbs of Display States, analyses, explode views and
-//! contact sets follow Save Component as Design with Replace, and an
-//! annotation on a part placed outside the replaced component stays on it
-//! (mitcad#6512), with the mock kernel. A sub-assembly of a post and a rail
-//! is placed twice, the second time turned a quarter; what goes with it is
-//! about the link's bodies afterwards, at the same placement, and geometry
-//! of its parts that directions were taken from is fixed where it was.
-//! (Simulation studies: `studies_follow_6512_tests.rs`; image references,
-//! gravity and masses: `placed_stores_6507_tests.rs`.)
+//! Isolate, analyses and explode views follow Save Component as Design with
+//! Replace, and Isolate Discard History with Flatten (mitcad#6512), with the
+//! mock kernel. A sub-assembly of a post and a rail is placed twice, the
+//! second time turned a quarter; what goes with it is about the link's bodies
+//! afterwards, at the same placement, and geometry of its parts that
+//! directions were taken from is fixed where it was. (Simulation studies:
+//! `studies_follow_6512_tests.rs`; image references, gravity and masses:
+//! `placed_stores_6507_tests.rs`.)
 
 use std::path::PathBuf;
 
@@ -230,48 +229,6 @@ fn isolate_shows_the_same_parts_of_the_link() {
     }
 }
 
-/// States that hide the rail by its body's light bulb, by its occurrence's
-/// and by its Bodies folder hide the link's body of it, and only that.
-#[test]
-fn display_states_hide_the_same_parts_of_the_link() {
-    let mut rig = Rig::new("6512-bulbs");
-    let rail = rig.rail;
-    let folder = rig.component(rail.0);
-    let bulb = |visible: bool| {
-        [
-            json!({"cmd": "set_body_visible", "uid": body(rail.1), "visible": visible}),
-            json!({"cmd": "set_occurrence_visible", "occurrence": rail.0, "visible": visible}),
-            json!({"cmd": "set_folder_visible", "component": folder, "folder": "bodies",
-                   "visible": visible}),
-        ]
-    };
-    let names = ["Body", "Occurrence", "Folder"];
-    for (name, (off, on)) in names.iter().zip(bulb(false).into_iter().zip(bulb(true))) {
-        run(&mut rig.doc, off);
-        run(
-            &mut rig.doc,
-            json!({"cmd": "add_display_state", "name": name}),
-        );
-        run(&mut rig.doc, on);
-    }
-    let states = rig.file()["display_states"].clone();
-    let (_, link) = rig.replace();
-    for name in names {
-        let shown: Vec<(BodyUid, OccurrenceUid)> = rig
-            .doc
-            .display_state_instances(name)
-            .unwrap()
-            .into_iter()
-            .filter(|i| i.visible)
-            .map(|i| (i.body, i.path[0]))
-            .collect();
-        let wanted = rig.places.map(|at| (link.post, at));
-        assert_eq!(shown, wanted, "the state {name}");
-    }
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.file()["display_states"], states);
-}
-
 /// Analyses of faces, bodies and whole occurrences name the link's; a
 /// section on an origin plane or on construction geometry of a part that
 /// goes is where it was.
@@ -408,82 +365,6 @@ fn explode_views_move_the_link_and_its_bodies() {
     assert_eq!(rig.file()["explode_views"], was);
 }
 
-/// A contact set of the post at one placement and the rail at the other is
-/// of the link's two placements.
-#[test]
-fn contact_sets_name_the_link_s_placements() {
-    let mut rig = Rig::new("6512-contacts");
-    let [on_post, _] = rig.seen(1);
-    let [_, on_rail] = rig.seen(0);
-    run(
-        &mut rig.doc,
-        json!({"cmd": "add_contact_set", "occurrences": [on_post, on_rail]}),
-    );
-    let was = rig.file()["contact_sets"].clone();
-    rig.replace();
-    let [first, second] = rig.places;
-    assert_eq!(
-        rig.file()["contact_sets"][0]["occurrences"],
-        json!([second, first])
-    );
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.file()["contact_sets"], was);
-}
-
-/// The post is also placed beside the sub-assembly: a dimension on it there
-/// stays as it is, and one on the post in the sub-assembly is on the link.
-#[test]
-fn an_annotation_on_a_part_placed_outside_stays_on_it() {
-    let mut rig = Rig::new("6512-annotation");
-    let beside = Transform::translation([0.0, -500.0, 0.0]);
-    let alone = rig.doc.copy_occurrence(rig.post.0, Some(beside)).unwrap();
-    let post = rig.post.1;
-    let [on_post, _] = rig.seen(0);
-    for at in [alone.to_string(), on_post] {
-        let on = |role: &str| {
-            let mut pick = face(post, role);
-            pick["occurrence"] = json!(at);
-            pick
-        };
-        run(
-            &mut rig.doc,
-            json!({"cmd": "add_annotation", "kind": "distance", "a": on("bottom"),
-                   "b": on("top")}),
-        );
-    }
-    let kept = |rig: &Rig| {
-        let mut file = rig.file();
-        // (Annotations of the oldest form are kept under their old name.)
-        match file["annotations"].take() {
-            Value::Null => file["measurements"].take(),
-            found => found,
-        }
-    };
-    let shown = |rig: &Rig| query(&rig.doc, json!({"query": "annotations"}))[0].clone();
-    let (was, before) = (kept(&rig), shown(&rig));
-    assert_eq!(before["value"], 500.0, "{before}");
-
-    let (_, link) = rig.replace();
-    let now = kept(&rig);
-    assert_eq!(now[0], was[0], "the one outside");
-    let after = shown(&rig);
-    assert_eq!(after["value"], before["value"], "{after}");
-    assert_eq!(after["error"], Value::Null, "{after}");
-    for end in ["a", "b"] {
-        let pick = &now[1][end];
-        assert_eq!(pick["body"], json!(link.post), "{pick}");
-        assert_eq!(pick["occurrence"], json!(rig.places[0]), "{pick}");
-        let name = pick["face"].as_str().unwrap();
-        assert!(
-            name.starts_with(&format!("{}:import(", link.base)),
-            "{pick}"
-        );
-    }
-
-    rig.doc.undo().unwrap();
-    assert_eq!(kept(&rig), was);
-}
-
 /// Discard History with Flatten: Isolate and a Display State are about the
 /// component's new bodies at the placement they were about.
 #[test]
@@ -498,6 +379,15 @@ fn flattened_parts_stay_isolated_and_hidden() {
         json!({"cmd": "add_display_state", "name": "Bare"}),
     );
     run(&mut rig.doc, on);
+    // And a state that hides the rail by its body's light bulb.
+    let rail = body(rig.rail.1);
+    for command in [
+        json!({"cmd": "set_body_visible", "uid": rail, "visible": false}),
+        json!({"cmd": "add_display_state", "name": "Dark"}),
+        json!({"cmd": "set_body_visible", "uid": rail, "visible": true}),
+    ] {
+        run(&mut rig.doc, command);
+    }
     // Only now: a state keeps what the view is isolated to.
     run(
         &mut rig.doc,
@@ -511,8 +401,10 @@ fn flattened_parts_stay_isolated_and_hidden() {
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(shown[0].path, [rig.places[1]]);
     let rail = shown[0].body;
-    let bare = rig.doc.display_state_instances("Bare").unwrap();
-    let bare: Vec<_> = bare.into_iter().filter(|i| i.visible).collect();
-    assert_eq!(bare.len(), 2, "{bare:?}");
-    assert!(bare.iter().all(|i| i.body != rail), "{bare:?}");
+    for name in ["Bare", "Dark"] {
+        let state = rig.doc.display_state_instances(name).unwrap();
+        let state: Vec<_> = state.into_iter().filter(|i| i.visible).collect();
+        assert_eq!(state.len(), 2, "{name}: {state:?}");
+        assert!(state.iter().all(|i| i.body != rail), "{name}: {state:?}");
+    }
 }

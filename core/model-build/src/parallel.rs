@@ -346,7 +346,7 @@ pub(crate) fn plan_parallel<K: Kernel>(
     let from = at.from.unwrap_or_default();
     if from == SideFrom::Gap {
         return Err(refuse(
-            "a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap",
+            "a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap",
         ));
     }
     let offset_value = at.offset.clone().unwrap_or(ValueInput::Number(0.0));
@@ -508,7 +508,7 @@ impl<K: Kernel> ParallelCrateOps<K> for Document<K> {
         ];
         if let Some((field, _)) = refused.iter().find(|(_, given)| *given) {
             return Err(refuse(format!(
-                "a profile placed in parallel lies along its target from its end A: it takes no `{field}`"
+                "a profile placed in parallel lies along its target from its End A: it takes no `{field}`"
             )));
         }
         let handled = input.at.is_some()

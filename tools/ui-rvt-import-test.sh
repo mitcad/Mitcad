@@ -10,9 +10,6 @@
 #   - its test family (--write-rfa): the metadata only;
 #   - the building test project (--write-rvt-building, mitcad#275): its
 #     walls and floor as features, its link found next to it.
-# The corpus's MIT-licensed project is a test of its own
-# (tools/ui-rvt-import-corpus-test.sh, mitcad#4802), with its own time
-# limit.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that paths can be typed.
@@ -79,5 +76,18 @@ ui_expect_new "Import report: building.rvt: 0 saved meshes, 0 boxes at a family 
   "its walls and floor as features, its link found next to it (no dialog)" 120
 close_report
 ui_expect_new "Imported building.rvt: " "the elements' bodies"
+
+echo "--- the building test project without its link: asked for, skipped"
+mkdir -p "$WORK/alone"
+cp "$WORK/building/building.rvt" "$WORK/alone/building.rvt" || ui_fail "cannot copy the building project"
+ui_mark
+ui_step "open the project alone (Ctrl+O)"  open_unsaved "$WORK/alone/building.rvt"
+ui_expect_new "Links dialog: " "the missing link is asked for" 120
+ui_focus_dialog '^Find the Linked Model'
+ui_step "skip the link (Escape)"           ui_key Escape
+ui_expect_new "Links dialog: skipped" "the link is skipped"
+ui_expect_new "Import report: building.rvt: " "the project imported without it" 120
+close_report
+ui_expect_new "Imported building.rvt: " "its elements' bodies"
 
 ui_finish "UI rvt import test"

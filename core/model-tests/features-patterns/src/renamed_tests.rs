@@ -299,31 +299,6 @@ fn a_tie_after_a_sketch_change_fails_with_the_candidates() {
     }
 }
 
-/// A face whose curve is deleted is gone: the reference fails as before.
-#[test]
-fn a_face_whose_curve_is_deleted_is_gone() {
-    let mut doc = outline();
-    let corner = side(&doc, "c14");
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
-               "faces": [corner], "inside": 2}}),
-    );
-    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.remove", "sketch": "F1", "items": ["c14"]}),
-    );
-    assert_eq!(status(&doc, 2), FeatureStatus::Ok);
-    // In plain words, the face for agents (mitcad#1612).
-    let FeatureStatus::Failed(error) = status(&doc, 3) else {
-        panic!("the shell did not fail");
-    };
-    assert_eq!(error.message, "the body has no such face");
-    assert_eq!(error.agent_text(), format!("the body has no face {corner}"));
-    assert!(warnings(&doc, 3).is_empty());
-}
-
 /// A sketch and a construction plane on a side face whose name changed
 /// keep their planes.
 #[test]

@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 . "$here/ui-joint-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-jointed-component-sketch-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-jointed-component-sketch-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 reported_by_id cloud-2345 1f9e1fe4 fa1d4dd4 "$work"
 

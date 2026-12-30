@@ -87,7 +87,8 @@ fn the_preview_lists_each_finished_straight_under_tangent_length() {
 }
 
 /// A definition as saved before has no new field, one that names the
-/// defaults keeps none either, and what differs is kept.
+/// defaults keeps none either, and what differs is kept, saved and opened
+/// again too.
 #[test]
 fn the_defaults_are_left_out_of_the_definition() {
     let (mut doc, rules, sketch) = chain();
@@ -104,7 +105,8 @@ fn the_defaults_are_left_out_of_the_definition() {
     let own = json!({"length":"tangent","lines":[{"curve":"c1","length":"virtual_sharp"}]});
     doc.edit_feature(uid, &def(with(named, own.clone())))
         .unwrap();
-    let written = kept(&doc, uid);
+    let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let written = kept(&opened, uid);
     assert_eq!(written["length"], own["length"], "{written}");
     assert_eq!(written["lines"], own["lines"], "{written}");
 }
@@ -191,6 +193,10 @@ fn every_position_is_taken_and_survives_save_and_reopen() {
             assert_eq!(written[field], more[field], "{written}");
         }
     }
+    // A bend that ends at the line is a Fold's and a Jog's (mitcad#7179).
+    let end = def(with(flange, json!({"position":"bend_end"})));
+    let e = doc.edit_feature(uid, &end).unwrap_err();
+    assert!(format!("{e:?}").contains("Only a Fold or a Jog"), "{e:?}");
 }
 
 #[test]

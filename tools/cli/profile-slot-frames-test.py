@@ -13,6 +13,10 @@ end), a 40 x 80 B-type slot 10 (a 1 mm deep groove between the two slots
 of each long side) and a section whose two pieces stand apart (its
 openings run through it: no depth to test, the neck alone decides).
 
+The core bores (mitcad#7472): of cores drawn as four arcs with grooves
+between them the bores are found, a corner's two arcs are none; beside a
+centred bore its equals are cores and smaller chambers are not.
+
 With --library-only the sections are the generated parts library's own, in
 the folder MITCAD_PROFILES_LIBRARY: the reported profiles get the slot
 frames listed in EXPECTED, every other profile the ones its manifest
@@ -25,6 +29,7 @@ of its own, so that the drawn sections' result is not taken for it.
 import argparse
 import importlib.util
 import json
+import math
 import os
 import sys
 
@@ -149,6 +154,31 @@ def pieces_apart(g):
           f"pieces apart: {slot_names(frames)}, {grooves}")
 
 
+def core_bores(g):
+    """Two cores of four arcs each, 5.5 mm wide, with the floors of their
+    grooves round them; and three equal bores in a row with a chamber."""
+    def arcs(x, y, radius, count):
+        turn = 2 * math.pi / count
+        return [{"type": "arc", "center": (x, y), "radius": radius,
+                 "start": (x + radius * math.cos(i * turn), y + radius * math.sin(i * turn)),
+                 "end": (x + radius * math.cos((i + 0.6) * turn), y + radius * math.sin((i + 0.6) * turn))}
+                for i in range(count)]
+
+    def bores(curves):
+        return [(f[0], f[2][:2], f[5]["diameter"]) for f in g.profile_frames(curves)[0] if f[1] == "bore"]
+
+    pieces = outline(-20, -10, 20, 10, {}) + arcs(17, 7, 1.5, 2)
+    for x in (10, -10):
+        pieces += arcs(x, 0, 3.55, 4) + arcs(x, 0, 2.75, 4)
+    found = bores(pieces)
+    check(found == [("core_1", [-10, 0], "5.5 mm"), ("core_2", [10, 0], "5.5 mm")], f"cores in pieces: {found}")
+    row = outline(-30, -10, 30, 10, {}) + [{"type": "circle", "center": (x, 0), "radius": r}
+                                           for x, r in ((20, 2.15), (0, 2.15), (-20, 2.15), (10, 1.0))]
+    found = bores(row)
+    check(found == [("core", [0.0, 0.0], "4.3 mm"), ("core_1", [-20, 0], "4.3 mm"), ("core_2", [20, 0], "4.3 mm")],
+          f"three cores in a row: {found}")
+
+
 def slot_size(g):
     """build.slot's opening and depth, else the system's slot width."""
     check(g.slot_size({"slot": {"opening": "8.2 mm", "depth": "12.25 mm"}}) == (8.2, 12.25),
@@ -232,6 +262,7 @@ def main():
         plate_160x16(g)
         profile_40x80(g)
         pieces_apart(g)
+        core_bores(g)
         slot_size(g)
     if FAILURES:
         print("\n".join(FAILURES))

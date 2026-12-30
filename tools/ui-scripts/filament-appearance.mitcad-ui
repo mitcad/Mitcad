@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # A filament's colour is its appearance (mitcad#1055), through the real Qt
-# controls; shared by tools/ui-filament-appearance-test.sh (Linux, Xvfb),
-# tools/ui-windows-filament-appearance-test.ps1 and
-# tools/ui-macos-filament-appearance-test.sh. The design is
+# controls; run by tools/ui-filament-appearance-test.sh (Linux, Xvfb). The design is
 # filament-appearance.json: two boxes of the default material and PLA
 # Basic, which offers Bright Green (its default), Plastic - Black and
 # Translucent Blue.
+# Kept in the tests' cleanup: no other test tells what the appearances of a
+# filament do in the UI.
 #   1. Material ▸ PLA Basic ▸ Plastic - Black on Body1 and ▸ Translucent
 #      Blue on Body2 assign the material and the appearance, one undo step
 #      each; Body1's menu checks PLA Basic's submenu entry and Plastic -
@@ -112,7 +112,7 @@ expect-log '^Materials add appearance picker opened: [0-9]+ appearances$'
 # others and the library's by class (mitcad#1102, mitcad#1133): Bright
 # Green is an FDM plastic's look beside the library's 15 filament colours,
 # Translucent Blue the design's other.
-expect-log '^Materials add appearance picker sections: FDM Plastic 16 \| General Plastic 6 \| This design 1 \| Metal 8 \| Resin 3 \| Wood 17 \| Other 11$'
+expect-log '^Materials add appearance picker sections: FDM Plastic 16 \| General Plastic 6 \| This design 1 \| Metal 8 \| Resin 3 \| Wood 18 \| Other 11$'
 focus-widget appearancePickerSearch
 # Plastic - Orange, not Filament - Orange, which comes first.
 type 'Plastic - Orange'
@@ -164,7 +164,7 @@ wait-idle
 mark
 command solid.appearances
 focus-dialog '^Appearances$'
-expect-log '^Appearances groups: This design [0-9]+ \| Metal 8 \| General Plastic 6 \| FDM Plastic 15 \| Resin 3 \| Wood 17 \| Other 11$'
+expect-log '^Appearances groups: This design [0-9]+ \| Metal 8 \| General Plastic 6 \| FDM Plastic 15 \| Resin 3 \| Wood 18 \| Other 11$'
 expect-log '^Appearances group FDM Plastic: filament_white, filament_black, filament_grey, filament_silver, filament_red, filament_orange, filament_yellow, filament_green, filament_blue, filament_light_blue, filament_purple, filament_pink, filament_brown, filament_beige, filament_translucent$'
 expect-log '^Appearances group design at '
 expect-log '^Appearances group metal at '
@@ -208,7 +208,7 @@ expect-log '^Panel Appearance input value at '
 wait-idle
 mark
 click-logged '^Panel Appearance input value at '
-expect-log '^Appearance picker sections: FDM Plastic 16 \| General Plastic 6 \| This design [0-9]+ \| Metal 8 \| Resin 3 \| Wood 17 \| Other 11$'
+expect-log '^Appearance picker sections: FDM Plastic 16 \| General Plastic 6 \| This design [0-9]+ \| Metal 8 \| Resin 3 \| Wood 18 \| Other 11$'
 expect-log '^Appearance picker opened: '
 focus-dialog '^Appearance Picker$'
 wait-idle

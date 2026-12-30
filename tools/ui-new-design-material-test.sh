@@ -3,6 +3,7 @@
 # check-all sources: app/files/NewDesignMaterial.cpp app/view/NewDesignMaterialBox.cpp app/view/ViewController.cpp
 # check-all sources: app/view/PreferencesRestore.cpp app/view/PreferencePages.cpp app/print/MaterialsDialog.cpp
 # check-all sources: app/print/PrintLibrary.cpp app/MainWindowStart.cpp app/files/MainWindowAutosave.cpp app/main.cpp
+# check-all sources: app/framework/CommandPanel.cpp
 # check-all sources: app/framework/DocumentSession.cpp app/framework/AppSettings.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document/start_material.rs core/model/src/document/materials.rs
 # check-all sources: tools/ui-scripts/new-design-material.mitcad-ui tools/ui-scripts/new-design-material-lost.mitcad-ui
@@ -24,7 +25,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-new-design-material.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-new-design-material.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=60
 # What takes the focus, should the picker close by itself.

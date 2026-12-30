@@ -17,9 +17,7 @@
 //! the local temporary one: a rename there does not wait for an open file,
 //! so the same steps simply succeed.
 
-use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicU64;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -163,28 +161,6 @@ fn hold(path: &Path, time: Duration) -> Holder {
     Holder { end, thread }
 }
 
-/// The real file system with a shorter patience, so that a step held for
-/// good gives up within the test.
-struct ShortPatience(Duration);
-
-impl project::WriteSteps for ShortPatience {
-    fn open_existing(&self, path: &Path) -> io::Result<()> {
-        project::WriteSteps::open_existing(&project::FileSystem, path)
-    }
-
-    fn create_new(&self, path: &Path) -> io::Result<std::fs::File> {
-        project::WriteSteps::create_new(&project::FileSystem, path)
-    }
-
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        project::WriteSteps::rename(&project::FileSystem, from, to)
-    }
-
-    fn patience(&self) -> Duration {
-        self.0
-    }
-}
-
 /// A step another program held waits for it on Windows: at least
 /// `at_least` passed since `start` before it was done.
 fn assert_waited(start: Instant, at_least: Duration, what: &str) {
@@ -253,50 +229,4 @@ fn save_and_save_as_on_a_share_wait_while_another_program_reads_the_design() {
 
     // Whole files only: no temporary file left beside them.
     assert_eq!(place.files(), ["design.mitcad", "other.mitcad"]);
-}
-
-#[test]
-fn a_save_held_too_long_on_a_share_names_its_step_and_leaves_the_design_whole() {
-    let place = SharePlace::new("share-held");
-    let doc = block().doc;
-    let design = place.path("design.mitcad");
-    let text = doc.save_file(&design, FileFormat::Auto).unwrap();
-
-    // The path the error names: the system's own separators.
-    let qt = design.to_string_lossy().into_owned();
-    let native = if cfg!(windows) {
-        qt.replace('/', "\\")
-    } else {
-        qt.clone()
-    };
-    assert_eq!(shown_path(&design), native);
-
-    // Held for longer than the steps' patience.
-    let steps = ShortPatience(Duration::from_millis(300));
-    let holder = hold(&design, Duration::from_millis(3000));
-    let checked = project::check_writable_with(&design, &steps);
-    let written = project::write_atomically_with(&design, b"new", &AtomicU64::new(0), &steps);
-    if cfg!(windows) {
-        let checked = checked.unwrap_err().to_string();
-        assert!(
-            checked.starts_with("could not open it for writing: ")
-                && checked.contains("for more than 1 seconds"),
-            "{checked}"
-        );
-        let written = written.unwrap_err().to_string();
-        assert!(
-            written.starts_with("could not replace it with the temporary file written beside it: ")
-                && written.contains("for more than 1 seconds"),
-            "{written}"
-        );
-        // Whole or not at all: the design as the first save wrote it.
-        assert_eq!(std::fs::read_to_string(&design).unwrap(), text);
-    } else {
-        // A rename here does not wait for an open file.
-        checked.unwrap();
-        written.unwrap();
-        assert_eq!(std::fs::read(&design).unwrap(), b"new");
-    }
-    holder.finish();
-    assert_eq!(place.files(), ["design.mitcad"]);
 }

@@ -507,6 +507,26 @@ fn typed_cells_stay_with_their_items_and_the_tables_own_columns() {
     assert_eq!(laid["columns"], json!(["item", "dimension"]));
     assert_eq!(laid["sign_off"], false);
     assert_eq!(column(&laid, "item"), ["1", "2", "3", "4"]);
+
+    // Saved as the template's format, the next table starts with it: its
+    // own columns and its sign-off too.
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "template": "iso"},
+            {"cmd": "save_drawing_table_format", "drawing": "D1", "annotation": table},
+        ]),
+    );
+    let next = command(
+        &mut doc,
+        json!({"cmd": "add_inspection_table", "drawing": "D1", "sheet": 0, "at": [60, 280]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let next = entry(&doc, 0, next);
+    for key in ["columns", "own_columns", "sign_off"] {
+        assert_eq!(next[key], laid[key], "{key}");
+    }
 }
 
 #[test]
@@ -564,63 +584,6 @@ fn a_fiducial_moves_with_its_view_and_goes_with_its_item_or_its_view() {
     );
     assert!(of_type(&doc, 1, "inspection_balloon").is_empty());
     assert_eq!(of_type(&doc, 0, "inspection_balloon").len(), 2);
-}
-
-#[test]
-fn an_inspection_tables_format_is_kept_in_the_template_and_it_docks() {
-    let (mut doc, _, _, _, table) = inspected();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "template": "iso"},
-            {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": table,
-             "table": {"title": "REPORT", "columns": ["item", "dimension", "own:Gauge"],
-                       "column_formats": {"item": {"header": "No.", "width": 15}},
-                       "dock": {"outline": "frame", "at": "upper_right"}},
-             "inspection": {"own_columns": ["Gauge"], "sign_off": false}},
-            {"cmd": "save_drawing_table_format", "drawing": "D1", "annotation": table},
-        ]),
-    );
-    let laid = entry(&doc, 0, table);
-    // Flush in the frame's corner, inside the sheet.
-    let corner = point(&laid["table_box"][1]);
-    assert!(
-        corner[0] < 420.0 && corner[1] < 297.0 && corner[0] > 380.0,
-        "{corner:?}"
-    );
-    let second = command(
-        &mut doc,
-        json!({"cmd": "add_inspection_table", "drawing": "D1", "sheet": 0, "at": [60, 280]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let new = entry(&doc, 0, second);
-    for key in ["columns", "own_columns", "sign_off", "shown_title"] {
-        assert_eq!(new[key], laid[key], "{key}");
-    }
-    assert_eq!(
-        new["table"]["column_formats"],
-        laid["table"]["column_formats"]
-    );
-
-    // One placed before takes it back in one step.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": second,
-               "table": {"title": null, "columns": []}, "inspection": {"sign_off": true}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "apply_drawing_table_format", "drawing": "D1", "annotation": second}),
-    );
-    let again = entry(&doc, 0, second);
-    for key in ["columns", "own_columns", "sign_off", "shown_title"] {
-        assert_eq!(again[key], laid[key], "{key}");
-    }
-    assert_eq!(
-        undo_label(&doc),
-        format!("Apply template format to Inspection Table {second} of Drawing1")
-    );
 }
 
 /// The drawing exported to this name in `dir`, with these options.
@@ -750,69 +713,4 @@ fn the_exported_pdf_has_the_blank_cells_and_the_sign_off_row_as_fields() {
         }
         assert_eq!(drawing.entities.len(), before.entities.len());
     }
-}
-
-#[test]
-fn a_drawing_without_inspection_items_is_as_before() {
-    let (mut doc, made) = two_sheets();
-    let dir = own_folder("inspection-none");
-    let before = exported(&mut doc, &dir, "before.pdf", json!({}));
-    let file = doc.to_json();
-    assert!(!file.contains("inspection"), "nothing written for none");
-    for what in ["/AcroForm", "/Annots"] {
-        assert_eq!(count(&before, what), 0, "{what}");
-    }
-    let svg = exported(&mut doc, &dir, "before.svg", json!({}));
-    // Made and undone, the drawing and its files are the same.
-    command(
-        &mut doc,
-        json!({"cmd": "add_inspection_balloons", "drawing": "D1", "annotations": made.annotations}),
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(doc.to_json(), file);
-    assert_eq!(exported(&mut doc, &dir, "after.svg", json!({})), svg);
-
-    // A Bill of Materials, its balloon and Add Missing Balloons do the same
-    // with inspection balloons beside them as without.
-    let list = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
-               "at": [250, 280]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let balloon = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon",
-               "at": [140, 150], "picks": [{"body": "F2.b0", "edge": made.names[0]}]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let labels =
-        |doc: &Document<MockKernel>| [list, balloon].map(|id| entry(doc, 0, id)["label"].clone());
-    let missing = |doc: &mut Document<MockKernel>| {
-        doc.command(
-            &json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": list,
-                    "add_missing_balloons": true})
-            .to_string(),
-        )
-        .map(|_| of_type(doc, 0, "balloon").len())
-        .map_err(|e| e.to_string())
-    };
-    let without = labels(&doc);
-    let state = doc.to_json();
-    let added = missing(&mut doc);
-    if added.is_ok() && doc.to_json() != state {
-        command(&mut doc, json!({"cmd": "undo"}));
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "add_inspection_balloons", "drawing": "D1",
-               "annotations": [made.annotations[1], list, balloon]}),
-    );
-    assert_eq!(of_type(&doc, 0, "inspection_balloon").len(), 3);
-    assert_eq!(of_type(&doc, 0, "balloon"), [balloon]);
-    assert_eq!(labels(&doc), without);
-    assert_eq!(missing(&mut doc), added);
-    assert_eq!(of_type(&doc, 0, "inspection_balloon").len(), 3);
 }

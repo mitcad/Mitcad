@@ -55,7 +55,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lclib  # noqa: E402
 
 CHECK = "log-names"
-LOG = re.compile(r"\bq(?:Debug|Info|Warning|Critical)\s*\(")
+# The expressions that go through whole files begin with their letters, and look back for the word's beginning after
+# them: one that begins with `\b` or a look back is tried at every character of the application (mitcad#7625).
+LOG = re.compile(r"q(?<!\wq)(?:Debug|Info|Warning|Critical)\s*\(")
 # loggedRowKey (app/projects/ProjectRowText.hpp) marks a project list's row key.
 MARK = re.compile(r"\b(?:logname::(?:file|design|project|component|text)|loggedRowKey|statusLogLine)\s*\(")
 # What gives a name, up to its opening parenthesis.
@@ -63,7 +65,8 @@ CALL = re.compile(r"\b(?:documentName|documentTitleName|designCueName|communityT
                   r"publishedName|designName|projectName|placeName|completeBaseName|fileName|keyOf|keyOfPlace)\s*\("
                   r"|\b(?:m_project|project|state)(?:\.|->)name\s*\(")
 # What gives an error's or a refusal's words; asked only whether it has any, or how many, it gives none.
-WORDS = re.compile(r"\b(?:errorText|errorMessageOf|modelText|modelMessage|agentErrorText|agentText|errorDetailOf)\s*\(")
+WORDS = re.compile(r"(?:error(?<!\werror)(?:Text|MessageOf|DetailOf)|model(?<!\wmodel)(?:Text|Message)"
+                   r"|agent(?<!\wagent)(?:ErrorText|Text))\s*\(")
 # An error's words that a function, a member or a parameter gave back, by its name.
 BACK = re.compile(
     r"(?<![\w.>:])(?!qWarning\b)(?:\w+(?:\(\))?(?:\.|->|::))*(?:m_)?"
@@ -90,13 +93,13 @@ CLASS = re.compile(r"\b(?:cloudErrorClass|errorClassOf|errorClass)\s*\(")
 ASKED = re.compile(r"\s*\.\s*(?:isEmpty|isNull|size|length|contains|startsWith|endsWith)\s*\(")
 NAME_ADVICE = "logname::design, project or file"
 WORDS_ADVICE = "logname::text"
-ASSIGNED = re.compile(r"\b(?:const\s+)?(?:QString|auto)\s*&?\s+(\w+)\s*=\s*([^;]*);")
+ASSIGNED = re.compile(r"(?:QString(?<!\wQString)|auto(?<!\wauto))\s*&?\s+(\w+)\s*=\s*([^;]*);")
 # A value given later, to a variable or a member: `why = ...;`, `run->error = ...;`.
 GIVEN = re.compile(r"(?<![\w.>:])(\w+(?:(?:\.|->)\w+)*)\s*=(?!=)\s*([^;]*);")
 # A command's line for the log, which the panel writes (CommandSession, "Inspect %1: %2").
-RESULT_LOG = re.compile(r"\bresult\.log\s*\+?=(?!=)")
+RESULT_LOG = re.compile(r"result(?<!\wresult)\.log\s*\+?=(?!=)")
 # The text left out before a match counts: strings, characters, comments.
-TOKEN = re.compile(r'R"\((?:.|\n)*?\)"|"(?:[^"\\\n]|\\.)*"|(?<![\w])\'(?:[^\'\\\n]|\\.)+\'|//[^\n]*|/\*(?:.|\n)*?\*/')
+TOKEN = re.compile(r'R"\((?:.|\n)*?\)"|"(?:[^"\\\n]|\\.)*"|\'(?<!\w\')(?:[^\'\\\n]|\\.)+\'|//[^\n]*|/\*(?:.|\n)*?\*/')
 # (the file, a text of the statement): why the name is no user's.
 SAFE = {
     ("app/cloud/MainWindowCloudLinks.cpp", "Cloud link: opened version"): "the file's id",
@@ -204,7 +207,7 @@ FIXED = {
 
 def blanked(text):
     """The text with its strings, characters and comments as spaces, so that every place stays."""
-    return TOKEN.sub(lambda found: re.sub(r"[^\n]", " ", found.group()), text)
+    return TOKEN.sub(lambda found: "\n".join(" " * len(line) for line in found.group().split("\n")), text)
 
 
 def closing(text, at):
@@ -252,6 +255,21 @@ def function_start(text, at):
     return max(text.rfind("\n}", 0, at), 0)
 
 
+def given_later(text):
+    """The matches of GIVEN whose value has an error's words. None goes over a `;`, so only the statements with such a
+    call are looked at, each once, instead of every word of the application."""
+    out, last = [], None
+    for call in WORDS.finditer(text):
+        start, end = text.rfind(";", 0, call.start()) + 1, text.find(";", call.start())
+        if start == last or end < 0:
+            continue
+        last = start
+        found = GIVEN.search(text, start, end + 1)
+        if found and words_in(unmarked(found.group(2))):
+            out.append(found)
+    return out
+
+
 def findings_of(name, source):
     """(first line, last line, what, the mark to use) for each unmarked name in the file's log statements."""
     if not LOG.search(source) and not RESULT_LOG.search(source):
@@ -260,7 +278,7 @@ def findings_of(name, source):
     ends = [found.start() for found in re.finditer("\n", text)]
     assigned = list(ASSIGNED.finditer(text))
     starts = [found.start() for found in assigned]
-    given_words = [found for found in GIVEN.finditer(text) if words_in(unmarked(found.group(2)))]
+    given_words = given_later(text)
     out = []
     for found in RESULT_LOG.finditer(text):
         end = statement_end(text, found.start())

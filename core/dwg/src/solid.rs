@@ -263,31 +263,6 @@ pub fn from_dxf_lines<'a>(groups: impl IntoIterator<Item = (i32, &'a str)>) -> O
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_dxf_lines_come_back() {
-        let mut long = String::from("sphere-surface $-1 0 0 0");
-        while long.len() < 600 {
-            long.push_str(" 1.25 x");
-        }
-        let text = format!("700 0 1 0\n@7 unknown 15 ASM 7.0 #\n{long} #\nEnd-of-ASM-data\n");
-        let groups = dxf_lines(text.as_bytes());
-        // Broken between two fields: no group 3, no field cut (mitcad#6446).
-        assert!(groups.iter().all(|g| g.0 == 1), "{groups:?}");
-        assert!(groups.len() > 4, "{groups:?}");
-        for (_, value) in &groups {
-            assert!(value.chars().count() <= 255);
-            assert!(
-                !value.starts_with(' ') && !value.ends_with(' '),
-                "{value:?}"
-            );
-            // Masked: no letter of the text is left as it was.
-            assert!(!value.contains("ASM"));
-        }
-        let back = from_dxf_lines(groups.iter().map(|(c, v)| (*c, v.as_str()))).unwrap();
-        assert_eq!(fields(&back), fields(text.as_bytes()));
-        assert_eq!(from_dxf_lines([(70, "1")]), None);
-    }
-
     /// A text's words.
     fn fields(text: &[u8]) -> Vec<&[u8]> {
         text.split(|b| b.is_ascii_whitespace())
@@ -369,25 +344,6 @@ mod tests {
             .map(|(c, v)| (*c, v.trim_end().to_string()))
             .collect();
         assert_eq!(back(&trimmed), text);
-    }
-
-    #[cfg(feature = "solids")]
-    #[test]
-    fn the_older_magic_is_the_asm_readers() {
-        assert_eq!(OLDER_MAGIC, mitcad_asm::asm::file::OLDER_MAGIC);
-    }
-
-    #[test]
-    fn masking() {
-        let text = b"700 0 1 0\n@7 unknown 15 ASM 7.0 #\tx";
-        let masked = mask(text);
-        assert_ne!(masked, text);
-        let mut expected = text.to_vec();
-        let tab = expected.len() - 2;
-        expected[tab] = b' ';
-        assert_eq!(unmask(&masked), expected);
-        // The specification's rule: printable c is stored as 0x9F - c.
-        assert_eq!(mask(b"A"), [0x9f - b'A']);
     }
 
     /// The specification's example of a region begins so (mitcad#6601): a

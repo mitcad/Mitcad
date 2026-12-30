@@ -39,7 +39,7 @@ source "$(dirname "$0")/ui-move-rings-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-move-free-rings.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-move-free-rings.XXXXXX") || exit 2
 # UI_KEEP_WORK=1 keeps the design and the application's log.
 trap 'ui_cleanup; [ -n "${UI_KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 FILE=$WORK/design.mitcad

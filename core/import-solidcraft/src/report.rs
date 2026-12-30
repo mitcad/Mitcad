@@ -22,6 +22,10 @@ pub enum Outcome {
     /// Translated, but the MitCad feature failed: a suppressed placeholder
     /// holds its place.
     Failed,
+    /// Translated, but the MitCad feature does not build: it stays active
+    /// with its definition to be repaired
+    /// (`SolidcraftOptions::preserve_history`).
+    Kept,
     /// Nothing to bring in (folders of the file's own, a body transfer
     /// that the components already make).
     Skipped,
@@ -34,6 +38,7 @@ impl Outcome {
             Outcome::Partial => "partial",
             Outcome::Unmapped => "unmapped",
             Outcome::Failed => "failed",
+            Outcome::Kept => "kept",
             Outcome::Skipped => "skipped",
         }
     }
@@ -46,7 +51,7 @@ impl Outcome {
         match self {
             Outcome::Parametric | Outcome::Skipped => NoticeLevel::Info,
             Outcome::Partial | Outcome::Unmapped => NoticeLevel::Warning,
-            Outcome::Failed => NoticeLevel::Error,
+            Outcome::Failed | Outcome::Kept => NoticeLevel::Error,
         }
     }
 }
@@ -213,6 +218,9 @@ pub struct SolidcraftReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub newer: Option<NewerReport>,
     pub container: bool,
+    /// Imported with Preserve Parametric History.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub history_preserved: bool,
     pub units: String,
     pub features: Vec<FeatureReport>,
     pub parameters: Vec<ParameterReport>,
@@ -243,15 +251,19 @@ impl SolidcraftReport {
             .count()
     }
 
+    /// Features per outcome; those kept to be repaired only where the
+    /// parametric history was preserved.
     pub fn counts(&self) -> Vec<(Outcome, usize)> {
         [
             Outcome::Parametric,
             Outcome::Partial,
             Outcome::Unmapped,
             Outcome::Failed,
+            Outcome::Kept,
             Outcome::Skipped,
         ]
         .into_iter()
+        .filter(|o| *o != Outcome::Kept || self.history_preserved)
         .map(|o| (o, self.count(o)))
         .collect()
     }
@@ -440,6 +452,7 @@ impl SolidcraftReport {
                 features(n)
             ),
             Outcome::Failed => format!("{} failed, kept as placeholders", features(n)),
+            Outcome::Kept => format!("{} not built, kept to be repaired", features(n)),
             Outcome::Parametric | Outcome::Skipped => format!("{} imported", features(n)),
         });
         // A newer SolidCraft's design (mitcad#1994): the first warning.

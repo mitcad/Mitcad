@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-panel-first-field-keys.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-panel-first-field-keys.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/panel-first-field-keys.json" --save "$work/panel-first-field-keys.mitcad" || exit 1
@@ -51,7 +51,10 @@ first_field_keys() {
   ui_expect_log 'TestDriver: done' 'the typed digits went to the field, not to the view, and the view keys work after OK'
 }
 
-first_field_keys "Floating" panel-first-field-keys.mitcad-ui --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  first_field_keys "Floating" panel-first-field-keys.mitcad-ui --chrome=floating
+fi
 if ui_layout_part docked; then
   first_field_keys "Docked" panel-first-field-keys.mitcad-ui --chrome=docked
 fi

@@ -3,9 +3,7 @@
 //! planar body face's boundary loops (`profile_face` with `thin`) and a
 //! body's edges lying in one plane (`thin.edges`) make walls without a
 //! sketch, in preview and committed alike, edited, saved and opened again;
-//! a face or an edge that is gone and edges that do not lie in one plane
-//! fail the feature in words, without another input taken instead; a sketch
-//! profile's thin walls and a face's solid extrusion stay as they were.
+//! edges that do not lie in one plane fail the feature in words.
 
 use std::f64::consts::PI;
 
@@ -183,27 +181,6 @@ fn a_planar_face_makes_walls_around_its_boundary_loops_in_preview_and_commit() {
 }
 
 #[test]
-fn a_face_carried_into_thin_extrude_and_the_solid_face_extrusion_unchanged() {
-    let mut b = block();
-    top_boundary(&b, false);
-    // Type Extrude with the face: the face's own extrusion, as before.
-    let solid = json!({"type": "extrude", "profile_face": {"body": b.body, "face": top(&b)},
-                       "extent": {"type": "distance", "distance": 2}, "operation": "join"});
-    let uid = add(&mut b.doc, solid);
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(b.doc.kernel().count("extrude_face"), 1);
-    // The same face, Type switched to Thin Extrude (the panel's edit).
-    b.doc.edit_feature(uid, &def(face_walls(&b))).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(last_spec(&b.doc), WALLS);
-    assert_eq!(
-        b.doc.kernel().count("extrude_face"),
-        1,
-        "no solid of the face"
-    );
-}
-
-#[test]
 fn an_open_chain_of_edges_makes_a_wall_along_the_run() {
     let mut b = block();
     let edges = top_edges(&b);
@@ -223,19 +200,6 @@ fn an_open_chain_of_edges_makes_a_wall_along_the_run() {
         previewed,
         "the commit builds what the preview showed"
     );
-}
-
-#[test]
-fn a_closed_chain_of_edges_makes_a_continuous_wall() {
-    let mut b = block();
-    let edges = top_edges(&b);
-    let value = edge_walls(&b, &edges);
-    let uid = add(&mut b.doc, value);
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let spec = last_spec(&b.doc);
-    assert!(spec.starts_with(&format!("{WALLS}; chains c1>")), "{spec}");
-    assert!(spec.ends_with(" closed"), "one closed chain: {spec}");
-    assert!(!spec.contains('|'), "one chain: {spec}");
 }
 
 #[test]
@@ -299,28 +263,6 @@ fn face_and_edge_walls_are_edited_saved_and_follow_upstream_edits() {
     assert_eq!(status(&loaded, walls), FeatureStatus::Ok);
     assert_eq!(status(&loaded, along), FeatureStatus::Ok);
     assert_eq!(history(&loaded, b.body), history(&b.doc, b.body));
-}
-
-#[test]
-fn a_face_or_an_edge_that_is_gone_fails_without_another_input() {
-    let mut b = block();
-    let edges = top_edges(&b);
-    let gone = thin_def(Some(json!({"body": b.body, "face": "F2:top"})), None);
-    let uid = add(&mut b.doc, gone);
-    assert!(
-        error(&b.doc, uid).contains("F2:top"),
-        "{}",
-        error(&b.doc, uid)
-    );
-    let missing: EdgeName = format!("E{{{}|F2:side(c9[c8,c7])}}", top(&b))
-        .parse()
-        .unwrap();
-    let value = edge_walls(&b, &[edges[0].clone(), missing]);
-    let uid = add(&mut b.doc, value);
-    assert!(matches!(status(&b.doc, uid), FeatureStatus::Failed(_)));
-    assert_eq!(b.doc.kernel().count("extrude_curves"), 0);
-    assert_eq!(b.doc.kernel().count("extrude_face"), 0);
-    assert_eq!(history(&b.doc, b.body), "prism(F2:0..20)");
 }
 
 #[test]

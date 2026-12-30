@@ -11,6 +11,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 #include <QStringList>
 
 namespace {
@@ -237,11 +238,15 @@ void progressTests() {
 
 int lightestResultsTests() {
   failures = 0;
+  // These expectations use a decimal point regardless of the host locale.
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   shapeTests();
   roundTextTests();
   messageTests();
   printTests();
   progressTests();
+  QLocale::setDefault(before);
   return failures;
 }
 MITCAD_UNIT_TEST(lightestResultsTests);

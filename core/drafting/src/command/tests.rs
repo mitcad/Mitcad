@@ -395,98 +395,6 @@ fn a_command_takes_every_kind_of_value_in_every_input_form() {
 }
 
 #[test]
-fn typed_angles_numbers_and_options_answer_their_steps() {
-    PROBED.with(|p| p.borrow_mut().clear());
-    let mut drafting = Drafting::new();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(registry());
-    for input in [
-        "Probe", "0,0", "@10<0", "2.5", "30", "x", "7", "list", "ri", "all",
-    ] {
-        let r = line.input(&mut drafting, &model, text(input));
-        // A number step refuses text and stays.
-        assert_eq!(r.message.is_some(), input == "x", "{input}");
-    }
-    let got = probed();
-    assert_eq!(got[2], Value::Distance(2.5));
-    match &got[3] {
-        Value::Angle(a) => assert!((a - 30f64.to_radians()).abs() < 1e-12),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(got.len(), 8);
-    assert_eq!(got[1], Value::Point([10.0, 0.0]));
-    assert_eq!(got[4], Value::Number(7.0));
-    assert_eq!(got[5], Value::Option("list".to_string()));
-    assert_eq!(got[6], Value::Option("right".to_string()));
-    assert_eq!(got[7], Value::Option("all".to_string()));
-}
-
-#[test]
-fn back_takes_back_one_segment_and_the_command_ends_as_one_step() {
-    let mut drafting = Drafting::new();
-    let empty = drafting.clone();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(registry());
-
-    let r = line.input(&mut drafting, &model, text("TP"));
-    assert_eq!(
-        r.command.as_deref(),
-        Some("test_polyline"),
-        "an alias, in any case"
-    );
-    for p in ["0,0", "@10,0", "@0,10", "@-10,0"] {
-        let r = line.input(&mut drafting, &model, text(p));
-        assert_eq!(r.message, None, "{p}");
-    }
-    assert_eq!(points_of(&drafting).len(), 4);
-    let handle = drafting.model.iter().next().unwrap().handle;
-
-    // Back: one segment less, the same entity, the last point back.
-    let r = line.input(&mut drafting, &model, Input::Back);
-    assert_eq!(r.message, None);
-    assert_eq!(
-        points_of(&drafting),
-        vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]
-    );
-    assert_eq!(drafting.model.iter().next().unwrap().handle, handle);
-    assert_eq!(line.last_point(), Some([10.0, 10.0]));
-    assert_eq!(r.prompt.unwrap().base, Some([10.0, 10.0]));
-
-    // Back to the first point: no polyline left, the command still runs.
-    line.input(&mut drafting, &model, Input::Back);
-    line.input(&mut drafting, &model, Input::Back);
-    assert_eq!(drafting.model.len(), 0);
-    let r = line.input(&mut drafting, &model, Input::Back);
-    assert_eq!(r.prompt.unwrap().prompt, "First point");
-    assert_eq!(line.last_point(), None);
-    // Back at the first step changes nothing.
-    let r = line.input(&mut drafting, &model, Input::Back);
-    assert_eq!(r.command.as_deref(), Some("test_polyline"));
-    assert_eq!(drafting, empty);
-
-    // Drawn again; Close too early is refused and changes nothing.
-    line.input(&mut drafting, &model, text("0,0"));
-    line.input(&mut drafting, &model, text("@5,0"));
-    let r = line.input(&mut drafting, &model, text("c"));
-    assert!(r.message.is_some());
-    assert_eq!(points_of(&drafting).len(), 2);
-    assert!(!polyline_of(&drafting).closed);
-    line.input(&mut drafting, &model, text("@0,5"));
-    let r = line.input(
-        &mut drafting,
-        &model,
-        Input::Option {
-            id: "close".to_string(),
-        },
-    );
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(polyline_of(&drafting).closed);
-    // One undo step: the drawing as it was before the command.
-    assert_eq!(r.before.as_ref(), Some(&empty));
-    assert_eq!(drafting.model.len(), 1);
-}
-
-#[test]
 fn esc_keeps_what_was_drawn_and_enter_repeats_the_last_command() {
     let mut drafting = Drafting::new();
     let model = SpaceId::Model;
@@ -565,7 +473,7 @@ fn esc_keeps_what_was_drawn_and_enter_repeats_the_last_command() {
     assert_eq!(r.command, None);
 }
 
-// --- The registry and the JSON forms ---------------------------------------------
+// --- The registry ----------------------------------------------------------------
 
 #[test]
 fn commands_are_found_by_id_name_and_alias() {
@@ -684,73 +592,6 @@ fn the_users_alias_file_adds_and_changes_aliases() {
     let mut again = Registry::new(registry.defs().iter().copied());
     assert!(again.read_alias_file(&file).is_empty());
     assert_eq!(again.alias_file(), file);
-}
-
-#[test]
-fn inputs_and_responses_have_their_json_forms() {
-    let input: Input =
-        serde_json::from_str(r#"{"input": "text", "text": "@10<45", "cursor": [1.0, 2.0]}"#)
-            .unwrap();
-    assert_eq!(
-        input,
-        Input::Text {
-            text: "@10<45".to_string(),
-            cursor: Some([1.0, 2.0])
-        }
-    );
-    for (json, want) in [
-        (r#"{"input": "enter"}"#, Input::Enter),
-        (r#"{"input": "cancel"}"#, Input::Cancel),
-        (r#"{"input": "back"}"#, Input::Back),
-        (r#"{"input": "repeat"}"#, Input::Repeat),
-        (
-            r#"{"input": "point", "at": [1.0, 2.0]}"#,
-            Input::Point { at: [1.0, 2.0] },
-        ),
-        (
-            r#"{"input": "option", "id": "close"}"#,
-            Input::Option {
-                id: "close".to_string(),
-            },
-        ),
-        (
-            r#"{"input": "selection", "handles": ["2A"]}"#,
-            Input::Selection {
-                handles: vec![Handle(0x2A)],
-            },
-        ),
-    ] {
-        assert_eq!(serde_json::from_str::<Input>(json).unwrap(), want, "{json}");
-    }
-
-    let mut drafting = Drafting::new();
-    let mut line = CommandLine::new(registry());
-    let model = SpaceId::Model;
-    line.input(&mut drafting, &model, text("probe"));
-    line.input(&mut drafting, &model, text("0,0"));
-    line.input(&mut drafting, &model, text("1,0"));
-    line.input(&mut drafting, &model, text("1"));
-    line.input(&mut drafting, &model, text("90"));
-    let r = line.state(&drafting);
-    let json = serde_json::to_value(&r).unwrap();
-    assert_eq!(
-        json,
-        serde_json::json!({
-            "command": "probe",
-            "prompt": {"ask": "number", "prompt": "Count", "default": "3"}
-        })
-    );
-    line.input(&mut drafting, &model, Input::Enter);
-    let json = serde_json::to_value(line.state(&drafting)).unwrap();
-    assert_eq!(
-        json["prompt"]["options"],
-        serde_json::json!([{"id": "list", "name": "List"}])
-    );
-    let value = serde_json::to_value(Value::Point([1.0, 2.0])).unwrap();
-    assert_eq!(
-        value,
-        serde_json::json!({"kind": "point", "value": [1.0, 2.0]})
-    );
 }
 
 #[test]

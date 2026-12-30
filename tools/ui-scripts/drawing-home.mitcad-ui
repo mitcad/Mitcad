@@ -8,8 +8,7 @@
 #      the 3D view with the model's tabs.
 #   2. The same with the cut sheet, whose tab is CUT SHEET.
 #   3. Home without a drawing: the page, no drawing closed.
-# Run by tools/ui-drawing-home-test.sh (Linux) and
-# tools/ui-windows-drawing-home-test.ps1 (Windows), Floating and Docked.
+# Run by tools/ui-drawing-home-test.sh (Linux), Floating and Docked.
 expect-ever '^View home at ' 30
 expect-ever '^Ribbon tab START at ' 30
 expect-ever '^Document tab shown at ' 30

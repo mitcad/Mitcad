@@ -9,9 +9,7 @@
 # tools/ui-scripts/suppress-when.mitcad-ui (an option, Cancel, a refused
 # text, the Formula Editor, the condition kept at 0, the option switched, a
 # plain 1 from the Bindings tab, Undo and Redo, saved) and
-# suppress-when-reopened.mitcad-ui (opened again, Remove Condition), also run
-# by tools/ui-windows-suppress-when-test.ps1 and
-# tools/ui-macos-suppress-when-test.sh, on two designs that mitcad-cli makes;
+# suppress-when-reopened.mitcad-ui (opened again, Remove Condition), on two designs that mitcad-cli makes;
 # in the Floating layout, and in the Docked one as ui-suppress-when-docked.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-suppress-when.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-suppress-when.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/suppress-when-part.json" --save "$work/armour.mitcad" > "$work/cli.log" 2>&1 || {

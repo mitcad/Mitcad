@@ -63,7 +63,7 @@ components", "Mount frames").
 
 ## Using a configurable design
 
-- Find it with the `installed_libraries` query (each library's `id` and
+- Find it with the `installed_libraries` query and `search` (each library's `id` and
   newest `rev`, its components, which are configurable, their rows).
 - Insert it with `insert_component`, its `library`
   (`{"id", "rev", "component"}` of a library installed in MitCad; `rev`

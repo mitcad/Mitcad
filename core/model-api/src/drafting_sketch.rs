@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Sketch interop of 2D drafting as JSON (mitcad#4754; `reference/drafting.md` "2D
-//! drafting: sketch interop"): the command `drafting_from_sketch` copies a
+//! Sketch interop of 2D drafting as JSON (mitcad#4754; `reference/drafting.md` "Sketch
+//! interop"): the command `drafting_from_sketch` copies a
 //! sketch's curves into a drawing's space, `drafting_to_sketch` pastes a
 //! drafting clip into a sketch through the sketch's own DXF import, each
 //! one undo step, and the query `drafting_clip_outline` gives a clip's

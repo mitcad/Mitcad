@@ -15,7 +15,8 @@
 #   3. The search finds start-a alone; cleared, the three again.
 #   4. No Show start page at launch on the page (mitcad#2344); a kept
 #      "off" written for start-page-off.
-#   5. The projects: Shop, its folder parts and its sub-folder, back up by
+#   5. The projects: Shop in Cards (Tree, the first view, is
+#      start-page-tree's), its folder parts and its sub-folder, back up by
 #      the breadcrumb; the search finds Team's hex-bolt with its project
 #      and folder, cleared it returns to Shop; gear's card opens it, and
 #      on the Start tab again Shop/parts is shown and gear is first in
@@ -112,6 +113,11 @@ click-logged '^Start page project Shop at '
 expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
 wait-log '^Start page cards: Shop/plate\.mitcad \(no preview\)$' 10
 expect-setting start/browseRow project
+# Cards, whose folders are buttons and whose path is the breadcrumb.
+expect-ever '^Start page browse Cards at ' 10
+wait-idle
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
 wait-idle
 wait-log '^Start page folder Shop/parts/ at ' 10
 mark

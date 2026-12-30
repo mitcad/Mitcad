@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "mitcad-appinfo"
-description = "Which MitCad is running: its version and, for a trial package, the identity read from the file beside the program"
+description = "Which MitCad is running: its version and, for a trial package, the identity read from the file beside the program; and the features it hides while they are unfinished"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,8 +12,9 @@ publish.workspace = true
 name = "mitcad_appinfo"
 
 [features]
-# `testing::as_trial`: a piece of a test run as a trial, for other crates'
-# tests.
+# `testing::as_trial`: a piece of a test run as a trial, and
+# `unfinished::testing::started`: one run with or without --experimental, for
+# other crates' tests.
 testing = []
 
 # Below every crate that writes MitCad's version into a file or a request.

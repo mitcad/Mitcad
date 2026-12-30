@@ -3,14 +3,14 @@
 # check-all sources: app/framework/CommandSession.cpp core/sketch/src/svg.rs core/model-api/src/sketch.rs
 # check-all sources: core/model/data/svg/logo.svg tools/ui-scripts/svg-place.mitcad-ui
 # Insert SVG's placement panel by its handles (mitcad#5709, mitcad#5901,
-# mitcad#5904) on Windows, as tools/ui-macos-svg-place-test.sh on macOS (on
-# Linux tools/ui-svg-test.sh and tools/ui-svg-place-*-test.sh): the shared
-# steps tools/ui-scripts/svg-place.mitcad-ui with the test drawing
+# mitcad#5904) on Windows (on Linux tools/ui-svg-test.sh and
+# tools/ui-svg-place-*-test.sh): the shared steps
+# tools/ui-scripts/svg-place.mitcad-ui with the test drawing
 # core/model/data/svg/logo.svg (100 x 60 mm) in a new design. At Scale 0.5 a
 # corner dragged keeps the opposite one; the middle's square dragged moves
 # Lower left at X and Y by the dragged distance, every corner's knob at its
-# corner; OK inserts the drawing there in one undo step. In the Docked and
-# the Floating layout.
+# corner; OK inserts the drawing there in one undo step. In the Docked and the
+# Floating layout.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-svg-place-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(

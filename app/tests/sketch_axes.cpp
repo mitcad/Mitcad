@@ -319,6 +319,37 @@ void lineDirectionTests() {
   CHECK(runs(model.lineDirection(QStringLiteral("c4")), V2{0.0, 1.0}));
 }
 
+// Among the thousands of body edges a dimension can take (mitcad#7744): the
+// axes and the origin found behind them, also after more were added, and
+// none of the edges and fixed points taken for one.
+void amongBodyEdgesTests() {
+  SketchModel model;
+  const auto addEdges = [&model](int from, int to) {
+    for (int i = from; i < to; ++i) {
+      CurveData edge;
+      edge.id = QStringLiteral("body:%1").arg(i);
+      edge.type = QStringLiteral("line");
+      edge.curve = Curve2::line(V2{0.0, 1.0 + i}, V2{1.0 + i, 0.0});
+      model.curves.push_back(edge);
+      PointData end;
+      end.id = edge.id + QStringLiteral(":end");
+      end.at = edge.curve.b; // on the x axis, not at the origin
+      end.fixed = true;
+      model.points.push_back(end);
+    }
+  };
+  addEdges(0, 200);
+  CHECK(model.originPoint().isEmpty());
+  CHECK(model.axisOf(QStringLiteral("x_axis")) == QStringLiteral("x"));
+  model.addAxisPicks();
+  CHECK(model.originPoint() == QStringLiteral("origin"));
+  CHECK(model.axisOf(QStringLiteral("y_axis")) == QStringLiteral("y"));
+  CHECK(!model.isAxisOrOrigin(QStringLiteral("body:150")) && !model.isAxisOrOrigin(QStringLiteral("body:150:end")));
+  addEdges(200, 400);
+  CHECK(model.isAxisOrOrigin(QStringLiteral("x_axis")) && model.isAxisOrOrigin(QStringLiteral("origin")));
+  CHECK(!model.isAxisOrOrigin(QStringLiteral("body:399")) && !model.isAxisOrOrigin(QStringLiteral("body:399:end")));
+}
+
 } // namespace
 
 int sketchAxesTests() {
@@ -329,6 +360,7 @@ int sketchAxesTests() {
   clickTests();
   preselectionTests();
   lineDirectionTests();
+  amongBodyEdgesTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchAxesTests);

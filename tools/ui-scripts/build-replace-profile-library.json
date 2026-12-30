@@ -1,0 +1,34 @@
+{
+ "format": "mitcad-library",
+ "version": 1,
+ "id": "test-slot-profiles",
+ "name": "Test slot profiles",
+ "license": "MIT",
+ "suppliers": [{"id": "test", "name": "Test supplier", "url": "https://example.org"}],
+ "categories": [{"id": "profiles", "name": "Profiles"}],
+ "components": [
+  {
+   "id": "slot40",
+   "path": "slot40.mitcad",
+   "name": "Slot profile 40",
+   "category": "profiles",
+   "designation": "Slot profile 40 L={L}",
+   "build": {
+    "role": "profile",
+    "system": {"type": "B", "slot": 8, "grid": 40},
+    "length": {"parameter": "L", "min": "10 mm", "max": "6000 mm", "stock": ["6000 mm"]},
+    "section": {"width": "40 mm", "height": "40 mm"},
+    "slot": {"depth": "9 mm", "opening": "8 mm"},
+    "mass_per_metre": "1.6 kg",
+    "frames": [
+     {"name": "end_a", "kind": "end"},
+     {"name": "end_b", "kind": "end"},
+     {"name": "slot_x+_1", "kind": "slot"},
+     {"name": "slot_x-_1", "kind": "slot"},
+     {"name": "slot_y+_1", "kind": "slot"},
+     {"name": "slot_y-_1", "kind": "slot"}
+    ]
+   }
+  }
+ ]
+}

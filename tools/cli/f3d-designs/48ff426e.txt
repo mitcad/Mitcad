@@ -36,5 +36,5 @@ face difference: 31
 # Check time (mitcad#4837): the median of its three runs in the bundle
 # checks of 16.12.2026 (46 to 105 s); without it the row counted the
 # default 30 s and its part's limit was too short for it.
-check time: 93
+check time: 34
 file size: 1301105

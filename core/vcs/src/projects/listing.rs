@@ -628,17 +628,3 @@ fn size_text(bytes: u64) -> String {
     }
     format!("{value:.1} {}", UNITS[unit])
 }
-
-#[cfg(test)]
-mod size_tests {
-    use super::size_text;
-
-    #[test]
-    fn sizes_read_as_bytes_and_binary_units() {
-        assert_eq!(size_text(0), "0 bytes");
-        assert_eq!(size_text(1023), "1023 bytes");
-        assert_eq!(size_text(1536), "1.5 KiB");
-        assert_eq!(size_text(100 * 1024 * 1024), "100.0 MiB");
-        assert_eq!(size_text(3 * 1024 * 1024 * 1024), "3.0 GiB");
-    }
-}

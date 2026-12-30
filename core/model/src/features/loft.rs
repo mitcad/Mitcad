@@ -1254,6 +1254,7 @@ impl LoftDef {
                         sketch: *sketch,
                         region: region.clone(),
                         link: link.clone().or_else(as_path),
+                        area: None,
                     };
                     let (output, mut regions) =
                         profile_regions(ctx, std::slice::from_ref(&profile)).map_err(at)?;
@@ -1281,7 +1282,7 @@ impl LoftDef {
                 LoftSectionDef::Face { body, face } => {
                     let shape = ctx.surface_body(*body).map_err(at)?;
                     let face = ctx
-                        .face_or(&shape, face, || {
+                        .face_or((*body, &shape), face, || {
                             crate::notice::placed(
                                 "the body has no such face",
                                 crate::notice::NoticePlace::face(face.to_string())
@@ -1359,7 +1360,7 @@ fn loft_face<S>(found: &FoundFace<S>) -> Option<LoftFace<'_, S>> {
 /// Tangent end there continues (`tangent`, mitcad#4438).
 fn bounded_face<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    shape: &K::Shape,
+    (body, shape): (BodyUid, &K::Shape),
     edges: &[EdgeName],
     free: &[PathCurve],
     which: &str,
@@ -1373,7 +1374,7 @@ fn bounded_face<K: Kernel>(
         });
     };
     for edge in edges {
-        let found = super::renamed::edge_for(ctx, shape, edge)?;
+        let found = super::renamed::edge_for(ctx, (body, shape), edge)?;
         // A seam lies between a face and itself.
         let mut faces = found.faces().to_vec();
         faces.dedup();
@@ -1709,7 +1710,7 @@ impl LoftDef {
             if let Some(face) = condition.face() {
                 let shape = ctx.surface_body(face.body).map_err(at)?;
                 let name = ctx
-                    .face_or(&shape, &face.face, || {
+                    .face_or((face.body, &shape), &face.face, || {
                         crate::notice::placed(
                             "the body has no such face",
                             crate::notice::NoticePlace::face(face.face.to_string())
@@ -1751,7 +1752,8 @@ impl LoftDef {
                         (None, None) => ctx.surface_bodies(),
                     };
                     let (_, mut shape, renamed) =
-                        super::sketch::face_body(ctx.kernel, &face, shapes).map_err(at)?;
+                        super::sketch::face_body(ctx.kernel, ctx.cut_walls(), &face, shapes)
+                            .map_err(at)?;
                     if let Some((transform, _)) = linked {
                         shape = ctx
                             .kernel
@@ -1771,7 +1773,7 @@ impl LoftDef {
                 let shape = ctx.surface_body(*body).map_err(at)?;
                 let free = free_edge_pieces(ctx, *body, &shape, openings).map_err(at)?;
                 // A Tangent end's refusals name its own purpose (mitcad#4438).
-                let face = bounded_face(ctx, &shape, edges, &free, which, tangent)?;
+                let face = bounded_face(ctx, (*body, &shape), edges, &free, which, tangent)?;
                 *slot = Some((shape, face));
             }
         }

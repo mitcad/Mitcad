@@ -5,13 +5,11 @@
 # check-all sources: core/model-api/src/drafting_dxf.rs core/model-api/src/drafting_dwg.rs
 # check-all sources: tools/ui-scripts/drafting-recover.mitcad-ui
 # Recover of a damaged DXF file (mitcad#5229) through the real UI, the
-# shared input script tools/ui-scripts/drafting-recover.mitcad-ui (also run
-# by tools/ui-windows-drafting-recover-test.ps1 and
-# tools/ui-macos-drafting-recover-test.sh) on a synthetic plate written
-# here cut inside its circle: File › Open refuses it and offers Recover,
-# which is taken; the file opens as a new design whose drawing holds the
-# two lines, the status line saying what was mended, and its Model tab
-# draws them.
+# shared input script tools/ui-scripts/drafting-recover.mitcad-ui on a
+# synthetic plate written here cut inside its circle: File › Open refuses it
+# and offers Recover, which is taken; the file opens as a new design whose
+# drawing holds the two lines, the status line saying what was mended, and its
+# Model tab draws them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-recover-test.sh
@@ -20,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-recover.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-recover.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The plate cut inside its circle: a group code and its value a line each,
 # the last code without its value or line break (with the break, the

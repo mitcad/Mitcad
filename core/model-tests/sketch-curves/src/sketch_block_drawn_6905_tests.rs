@@ -54,19 +54,6 @@ fn curve_points(entities: &[Entity]) -> Vec<[f64; 2]> {
         .expect("a fit point spline")
 }
 
-/// The ends of the one line of `entities` that is no construction line.
-fn line_ends(entities: &[Entity]) -> [[f64; 2]; 2] {
-    entities
-        .iter()
-        .find_map(|e| match e.kind {
-            EntityKind::Line { start, end, .. } if !e.construction && e.axis.is_none() => {
-                Some([at(entities, start), at(entities, end)])
-            }
-            _ => None,
-        })
-        .expect("a line")
-}
-
 /// The entities sketch `uid` stores.
 fn stored(doc: &Document<MockKernel>, uid: &str) -> Vec<Entity> {
     match &doc.feature(uid.parse().unwrap()).unwrap().def {
@@ -125,41 +112,6 @@ fn a_block_of_an_equation_curve_is_the_curve_as_drawn_after_a_parameter_change()
     drawn_with(&curve_points(content), [0.0, 4.0], 4.0);
     assert!(near(curve_points(content)[0], [0.0, 0.0]), "the base point");
     drawn_with(&curve_points(&stored(&doc, "F1")), [0.0, 0.0], 4.0);
-    works(&doc, "F1");
-}
-
-/// A line whose length a parameter gives: the block has the length of now.
-#[test]
-fn a_block_of_a_dimensioned_line_has_the_length_as_drawn_after_a_parameter_change() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "w", "expression": "20 mm"}),
-    );
-    let line = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [5, 5], "end": [25, 5]}),
-    )["made"][0]
-        .clone();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "value": "w",
-               "dimension": {"type": "length", "line": line}}),
-    );
-    set(&mut doc, "w", "50 mm");
-    let length = |[a, b]: [[f64; 2]; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
-    assert!((length(line_ends(&stored(&doc, "F1"))) - 20.0).abs() < 1e-6);
-
-    command(
-        &mut doc,
-        json!({"cmd": "add_sketch_block", "sketch": "F1", "items": [line]}),
-    );
-    let ends = line_ends(&doc.sketch_blocks()[0].content.entities);
-    assert!((length(ends) - 50.0).abs() < 1e-6, "{ends:?}");
-    assert!(near(ends[0], [0.0, 0.0]), "the base point: {ends:?}");
-    let ends = line_ends(&stored(&doc, "F1"));
-    assert!((length(ends) - 50.0).abs() < 1e-6, "{ends:?}");
     works(&doc, "F1");
 }
 

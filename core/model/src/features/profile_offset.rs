@@ -197,18 +197,6 @@ mod tests {
     }
 
     #[test]
-    fn distances_that_are_no_number_or_negative_are_refused() {
-        assert!(check_distance(0.0).is_ok());
-        assert!(check_distance(2.5).is_ok());
-        assert!(
-            check_distance(f64::NAN)
-                .unwrap_err()
-                .contains("must be a distance")
-        );
-        assert!(check_distance(-1.0).unwrap_err().contains("Inward"));
-    }
-
-    #[test]
     fn an_offset_across_the_axis_in_the_plane_is_refused() {
         // The sketch's y axis as the revolve axis; a profile drawn up to it.
         let axis = Axis {

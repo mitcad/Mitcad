@@ -39,7 +39,9 @@ and its bodies, components and placed bodies, each compared with the import's
 own document report (names, volumes, areas, centers and boxes; mitcad#6684).
 
 The exit status is 1 when a run was killed, did not end within --timeout,
-or, capped, its peak reached the cap, and when the saved design does not
+or, capped, its peak reached the cap, when the opened design came in as its
+stored bodies without its timeline (its components and their places are lost
+then, mitcad#6827), and when the saved design does not
 open again or opens with other bodies, components or placed bodies than the
 import left; a run that ends with an error the import gives (a controlled
 failure) is reported, not failed.
@@ -83,6 +85,9 @@ KEPT = re.compile(
     r"kept for the copies of it: the results of [0-9]+ features; "
     r"([0-9]+) other evaluated results \(([0-9]+) MiB\) released"
 )
+# The import's warning when it gave the design's timeline up
+# (core/ffi-imports/src/f3d_import.rs).
+WITHOUT_TIMELINE = "the stored bodies come in without the timeline"
 CONVERTED = re.compile(r"^import: ([0-9]+) converted bodies of the history states before state")
 # The document report's sections, as mitcad-cli prints them after the import
 # report and for a design it opens (core/model-api/src/report.rs).
@@ -383,6 +388,8 @@ def run_import(cli, package, config, work, timeout):
                   f"({', '.join(f'{n} {k}' for k, n in sorted(outcomes.items(), key=str))})")
             for warning in design.get("warnings") or []:
                 print(f"note {config}:   warning: {warning}")
+                if WITHOUT_TIMELINE in warning:
+                    failures.append(f"{config}: design {i} came in without its timeline: {warning}")
             for item in fallen:
                 print(f"note {config}:   fell back: #{item.get('index')} {item.get('type')}: "
                       f"{item.get('note')}")

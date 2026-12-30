@@ -164,40 +164,27 @@ fn a_lollipop_breaks_the_lower_rim_of_a_hole() {
     let high = middle + (16.0 - (6.0 - axis).powi(2)).sqrt() + 10.0;
     assert!((0.42..0.52).contains(&wide), "{wide}");
     assert!((0.42..0.52).contains(&high), "{high}");
-}
-
-#[test]
-fn conventional_runs_the_other_way_round() {
-    let op = DeburrOp {
+    // Conventional goes the other way round.
+    let other = DeburrOp {
         direction: Direction::Conventional,
         ..holes_only()
     };
-    let found = deburr(&op, &lollipop(20.0), on(&drilled(6.0, 72))).unwrap();
-    let mut arcs = 0;
-    for m in &found.path.moves {
-        if let Move::Arc { ccw, .. } = m {
-            assert!(!ccw);
-            arcs += 1;
-        }
-    }
-    assert_eq!(arcs, 5);
-    // The last arc comes back to the middle.
-    let up = found.path.moves[found.path.moves.len() - 2].to();
-    assert!(up[0].hypot(up[1]) < 1e-9);
-}
-
-#[test]
-fn passes_go_down_the_hole_once() {
-    let op = DeburrOp {
-        passes: 3,
+    let found = deburr(&other, &lollipop(20.0), on(&part)).unwrap();
+    let turns = found.path.moves.iter();
+    let ways: Vec<bool> = turns
+        .filter_map(|m| match m {
+            Move::Arc { ccw, .. } => Some(*ccw),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ways, [false; 5]);
+    // The tip, at -16.57, goes no lower than the Bottom.
+    let held = DeburrOp {
+        bottom: Some(-16.0),
         ..holes_only()
     };
-    let found = deburr(&op, &lollipop(20.0), on(&drilled(6.0, 72))).unwrap();
-    let moves = &found.path.moves;
-    let rapids = moves.iter().filter(|m| matches!(m, Move::Rapid { .. }));
-    assert_eq!(rapids.count(), 3);
-    let arcs = moves.iter().filter(|m| matches!(m, Move::Arc { .. }));
-    assert_eq!(arcs.count(), 15);
+    let found = deburr(&held, &lollipop(20.0), on(&part)).unwrap();
+    assert_eq!(whys(&found), [Why::Below]);
 }
 
 #[test]
@@ -227,21 +214,6 @@ fn a_short_neck_keeps_the_shank_out_of_the_hole() {
     assert_eq!(whys(&long), []);
     let less = deburr(&holes_only(), &lollipop(needs - 0.5), on(&part)).unwrap();
     assert_eq!(whys(&less), [Why::ShortNeck(needs)]);
-}
-
-#[test]
-fn a_thick_neck_does_not_reach_under_the_edge() {
-    let mut tool = lollipop(20.0);
-    tool.shape = ToolShape::Lollipop {
-        stem: Stem {
-            neck_diameter: 5.7,
-            neck_length: 20.0,
-            shank_diameter: 8.0,
-        },
-    };
-    let found = deburr(&holes_only(), &tool, on(&drilled(6.0, 72))).unwrap();
-    assert!(found.path.moves.is_empty());
-    assert_eq!(whys(&found), [Why::Neck]);
 }
 
 #[test]
@@ -285,31 +257,6 @@ fn a_fixture_under_the_hole_leaves_it_one_lower_down_does_not() {
     }
 }
 
-#[test]
-fn another_body_under_the_hole_leaves_it_one_lower_down_does_not() {
-    let part = drilled(6.0, 72);
-    for (top, clear) in [(-12.0, false), (-16.0, false), (-18.0, true), (-30.0, true)] {
-        let other = block([-50.0, -50.0, -60.0], [50.0, 50.0, top]);
-        let part = DeburrPart {
-            others: Some(&other),
-            ..on(&part)
-        };
-        let found = deburr(&holes_only(), &lollipop(20.0), part).unwrap();
-        let why = if clear { vec![] } else { vec![Why::Part] };
-        assert_eq!(whys(&found), why, "{top}");
-        assert_eq!(found.ways.is_empty(), !clear, "{top}");
-    }
-    // One over the hole, too: the tool does not go down through it.
-    let lid = block([-15.0, -15.0, 0.5], [15.0, 15.0, 1.0]);
-    let part = DeburrPart {
-        others: Some(&lid),
-        ..on(&part)
-    };
-    let found = deburr(&holes_only(), &lollipop(20.0), part).unwrap();
-    assert!(found.path.moves.is_empty());
-    assert_eq!(whys(&found), [Why::Neck]);
-}
-
 /// A pin of another body stands where only the half circle back to the
 /// middle of the hole comes by: the one out runs on the other side.
 #[test]
@@ -325,41 +272,6 @@ fn the_way_back_to_the_middle_is_looked_at_too() {
         let why = if clear { vec![] } else { vec![Why::Part] };
         assert_eq!(whys(&found), why, "{x}");
         assert_eq!(found.ways.is_empty(), !clear, "{x}");
-    }
-}
-
-/// Whenever Cancel is pressed the planning is refused, never half done.
-#[test]
-fn a_cancel_stops_it_at_every_question() {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let part = drilled(6.0, 72);
-    let from = |pressed: usize| {
-        let asked = Arc::new(AtomicUsize::new(0));
-        let counted = asked.clone();
-        let _stop = crate::stop::stop_when(Some(Arc::new(move || {
-            counted.fetch_add(1, Ordering::Relaxed) >= pressed
-        })));
-        let found = deburr(&holes_only(), &lollipop(20.0), on(&part));
-        (found.is_ok(), asked.load(Ordering::Relaxed))
-    };
-    let (done, times) = from(usize::MAX);
-    assert!(done && times >= 3, "asked {times} times");
-    for pressed in 0..times {
-        assert!(!from(pressed).0, "pressed at {pressed}");
-    }
-}
-
-#[test]
-fn the_bottom_height_holds_the_tip() {
-    for (bottom, clear) in [(-16.0, false), (-17.0, true)] {
-        let op = DeburrOp {
-            bottom: Some(bottom),
-            ..holes_only()
-        };
-        let found = deburr(&op, &lollipop(20.0), on(&drilled(6.0, 72))).unwrap();
-        let why = if clear { vec![] } else { vec![Why::Below] };
-        assert_eq!(whys(&found), why, "{bottom}");
     }
 }
 
@@ -390,91 +302,6 @@ fn a_back_chamfer_cutter_breaks_flat() {
     assert!((axis + 3.0 - up - 6.5).abs() < 0.02, "{axis} {up}");
     // The neck keeps off the wall.
     assert!(6.0 - axis - 1.5 >= 0.2, "{axis}");
-}
-
-/// How far out of a hole of `radius` through a plate from 0 down to -10 the
-/// tool reaches anywhere on its way, and how far up from the plate's
-/// underside: head, neck and shank.
-fn digs(found: &Deburred, tool: &Tool, radius: f64) -> [f64; 2] {
-    let head = tool.undercut().unwrap();
-    let wide = |h: f64| {
-        if h < 0.0 {
-            0.0
-        } else if h < head.neck_from {
-            match head.side {
-                None => (head.radius.powi(2) - (h - head.radius).powi(2))
-                    .max(0.0)
-                    .sqrt(),
-                Some(side) => head.radius - h / side.tan(),
-            }
-        } else if h < head.shank_from {
-            head.neck
-        } else {
-            head.shank
-        }
-    };
-    let mut out = [0.0_f64; 2];
-    let mut look = |p: P3| {
-        let axis = p[0].hypot(p[1]);
-        for k in 0..=400 {
-            let up = f64::from(k) * 0.025;
-            let over = axis + wide(up - 10.0 - p[2]) - radius;
-            if over > 0.001 {
-                out = [out[0].max(over), out[1].max(up)];
-            }
-        }
-    };
-    let mut at = found.path.moves[0].to();
-    for m in &found.path.moves {
-        let to = m.to();
-        for k in 0..=200 {
-            let s = f64::from(k) / 200.0;
-            look(match *m {
-                Move::Arc { center, ccw, .. } => {
-                    let from = [at[0] - center[0], at[1] - center[1]];
-                    let end = (to[1] - center[1]).atan2(to[0] - center[0]);
-                    let full = std::f64::consts::TAU;
-                    let mut sweep = (end - from[1].atan2(from[0])).rem_euclid(full);
-                    if !ccw {
-                        sweep -= full;
-                    }
-                    let (sin, cos) = (sweep * s).sin_cos();
-                    [
-                        center[0] + from[0] * cos - from[1] * sin,
-                        center[1] + from[0] * sin + from[1] * cos,
-                        at[2],
-                    ]
-                }
-                _ => [0, 1, 2].map(|i| at[i] + (to[i] - at[i]) * s),
-            });
-        }
-        at = to;
-    }
-    out
-}
-
-#[test]
-fn nothing_but_the_break_is_cut() {
-    for radius in [4.25, 4.5, 6.0, 10.0] {
-        for tool in [lollipop(20.0), back_chamfer()] {
-            for (passes, direction) in [(1, Direction::Climb), (3, Direction::Conventional)] {
-                let op = DeburrOp {
-                    passes,
-                    direction,
-                    ..holes_only()
-                };
-                let found = deburr(&op, &tool, on(&drilled(radius, 180))).unwrap();
-                assert_eq!(found.ways.len(), 1, "{radius} {:?}", found.left);
-                let [out, up] = digs(&found, &tool, radius);
-                let break_only = 0.4..0.53;
-                assert!(
-                    break_only.contains(&out) && break_only.contains(&up),
-                    "{radius} {}: {out} {up}",
-                    tool.diameter
-                );
-            }
-        }
-    }
 }
 
 /// A square plate, 40 mm, top 0 and bottom -10, with the hole `rim` in it

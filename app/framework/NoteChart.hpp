@@ -8,8 +8,10 @@
 // Core, so that a unit test reads them.
 #pragma once
 
+#include <utility>
 #include <vector>
 
+#include <QColor>
 #include <QPointF>
 #include <QRectF>
 #include <QSizeF>
@@ -36,6 +38,38 @@ struct NoteChartSeries {
   }
 };
 
+// Colored cells under a chart's curves (mitcad#7998: a loudspeaker's level by
+// frequency and angle): a value at every x and y, its color from `low` to
+// `high`, with the color bar under the chart.
+struct NoteChartMap {
+  std::vector<double> x;
+  std::vector<double> y;
+  // By y, then x; not a number: no cell.
+  std::vector<double> values;
+  double low = 0.0;
+  double high = 1.0;
+  // What the bar's ends say ("-30 dB", "0 dB").
+  QString lowText;
+  QString highText;
+  // Evenly apart from low to high, for a light and for a dark window.
+  std::vector<QColor> colors;
+  std::vector<QColor> darkColors;
+
+  bool isEmpty() const { return x.size() < 2 || y.size() < 2 || values.size() != x.size() * y.size(); }
+  bool operator==(const NoteChartMap& other) const {
+    return x == other.x && y == other.y && sameValues(other) && low == other.low && high == other.high &&
+           lowText == other.lowText && highText == other.highText && colors == other.colors &&
+           darkColors == other.darkColors;
+  }
+  // The color of a value, clamped to the range; an invalid one without a
+  // value or colors.
+  QColor color(double value, bool dark) const;
+
+private:
+  // A missing value is the same as a missing value.
+  bool sameValues(const NoteChartMap& other) const;
+};
+
 struct NoteChart {
   // The axes' titles with their units: "Displacement (mm)", "Load (%)".
   QString xTitle;
@@ -48,11 +82,22 @@ struct NoteChart {
   // Both axes in powers of ten (mitcad#6150: an S-N curve); every value is
   // then above zero.
   bool logarithmic = false;
+  // A response over frequencies (mitcad#7998): x in powers of ten from 20 Hz
+  // to 20 kHz (further where the curves go further), marked "20", "100",
+  // "1k", and y as it is, over the curves' own range or `yRange`
+  // and not from zero (a level in dB). A value that is not a number breaks
+  // its curve.
+  bool frequencies = false;
+  // The y axis' range instead of the values': its low and high end, what
+  // lies outside cut off; equal: the values'.
+  std::pair<double, double> yRange{0.0, 0.0};
+  NoteChartMap map{};
 
-  bool isEmpty() const { return points.empty() && series.empty(); }
+  bool isEmpty() const { return points.empty() && series.empty() && map.isEmpty(); }
   bool operator==(const NoteChart& other) const {
     return xTitle == other.xTitle && yTitle == other.yTitle && points == other.points && series == other.series &&
-           logarithmic == other.logarithmic;
+           logarithmic == other.logarithmic && frequencies == other.frequencies && yRange == other.yRange &&
+           map == other.map;
   }
   bool operator!=(const NoteChart& other) const { return !(*this == other); }
 };
@@ -76,13 +121,22 @@ std::vector<double> chartLogTicks(double low, double high, int most);
 // "10³", "2·10⁴".
 QString chartLogTickText(double value);
 
+// The ticks of an axis of frequencies: 1, 2 and 5 times powers of ten from the
+// one at or below `low` to the one at or above `high`, all of them; the names
+// that have no room are left out as they are drawn. And a tick's name: "50",
+// "1k", "20k".
+std::vector<double> chartFrequencyTicks(double low, double high);
+QString chartFrequencyText(double value);
+
 // The axes' ranges of a chart: from the lower of 0 and the lowest value
 // to the higher of 0 and the highest, as ticks of at most `most` each; in
-// a logarithmic chart from the lowest to the highest value.
+// a logarithmic chart from the lowest to the highest value; frequencies from
+// 20 Hz to 20 kHz at the least.
 struct ChartAxes {
   std::vector<double> x;
   std::vector<double> y;
   bool logarithmic = false;
+  bool frequencies = false; // x alone in powers of ten
 };
 ChartAxes chartAxes(const NoteChart& chart, int most);
 

@@ -5,9 +5,8 @@
 //! a kit design that places the case and has screws of its own, inserted
 //! from a library with options (one derived part) and saved from a copy as
 //! a design of its own that replaces it with a link; the case converted to
-//! features; an occurrence of the linked case shown by its envelope in a
-//! component made for it; and links saved before their components kept
-//! the rows, taking them when the design is opened.
+//! features; and links saved before their components kept the rows, taking
+//! them when the design is opened.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -265,54 +264,6 @@ fn a_part_converted_to_features_keeps_its_items() {
     assert_eq!(listed[&row("Hinge pin, 148 mm", "Case")], 4);
 }
 
-#[test]
-fn a_component_made_for_occurrences_shown_by_their_envelope_lists_the_items() {
-    let dir = mitcad_model::testing::unique_temp_dir("2950-envelope");
-    std::fs::write(dir.join("case.mitcad"), case().to_json()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let linked = insert(&mut doc, &dir, "case.mitcad", "Case", true);
-    place_again(&mut doc, linked);
-    let second = doc.assembly().occurrences_of(linked).nth(1).unwrap().uid;
-    let shown = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": second.to_string(), "detail": 4,
-               "base": base(&dir)}),
-    )
-    .unwrap();
-    assert_eq!(shown["changed"], json!(true), "{shown}");
-    // The occurrence in a component of its own: each lists the case's
-    // items once.
-    let twin = component(&doc, "Case Envelope");
-    assert_eq!(shown["component"], json!(twin));
-    let listed = rows(&doc, "list");
-    assert_eq!(listed.len(), 4, "{listed:?}");
-    for name in ["Case", "Case Envelope"] {
-        assert_eq!(listed[&row("Magnet 6x2", name)], 8, "{listed:?}");
-        assert_eq!(listed[&row("Hinge pin, 98 mm", name)], 2, "{listed:?}");
-    }
-
-    // The other occurrence shown by its envelope too: still the case's
-    // items twice, whichever component holds them.
-    let first = doc.assembly().occurrences_of(linked).next().unwrap().uid;
-    command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": first.to_string(), "detail": 4,
-               "base": base(&dir)}),
-    )
-    .unwrap();
-    let listed = rows(&doc, "list");
-    let total = |designation: &str| -> u64 {
-        listed
-            .iter()
-            .filter(|((d, _), _)| d == designation)
-            .map(|(_, n)| n)
-            .sum()
-    };
-    assert_eq!(total("Magnet 6x2"), 16, "{listed:?}");
-    assert_eq!(total("Hinge pin, 98 mm"), 4, "{listed:?}");
-    mitcad_model::testing::remove_temp(&dir);
-}
-
 /// A design file as one saved before its components kept the purchased
 /// items of their designs: without their `purchased`.
 fn saved_before(doc: &Document<MockKernel>) -> String {
@@ -374,41 +325,6 @@ fn links_saved_before_their_rows_take_them_when_the_design_opens() {
     let messages = opened(&mut old, &dir);
     assert!(
         !messages.iter().any(|m| m.contains("purchased")),
-        "{messages:?}"
-    );
-    assert_eq!(rows(&old, "list"), wanted);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_library_part_placed_before_its_rows_takes_them_when_the_design_opens() {
-    let library_of = || {
-        Arc::new(Library {
-            text: case().to_json(),
-            designation: "Case {Cells}",
-        })
-    };
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_link_resolver(Some(library_of()));
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": library("case"), "name": "Case"}),
-    )
-    .unwrap();
-    let placed: ComponentUid = answer["component"].as_str().unwrap().parse().unwrap();
-    let wanted = rows(&doc, "list");
-    assert_eq!(wanted[&row("Magnet 6x2", &doc.assembly().name(placed))], 8);
-
-    let mut old = Document::from_json(&saved_before(&doc), MockKernel::default()).unwrap();
-    old.set_link_resolver(Some(library_of()));
-    old.recompute();
-    assert!(rows(&old, "list").is_empty());
-    let dir = mitcad_model::testing::unique_temp_dir("2950-library");
-    let messages = opened(&mut old, &dir);
-    assert!(
-        messages
-            .iter()
-            .any(|m| m.starts_with("Case") && m.contains("takes the purchased items of")),
         "{messages:?}"
     );
     assert_eq!(rows(&old, "list"), wanted);

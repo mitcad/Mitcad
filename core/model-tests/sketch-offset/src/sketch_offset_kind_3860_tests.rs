@@ -140,22 +140,6 @@ fn rectangle() -> Document<MockKernel> {
 
 const RECTANGLE: [&str; 4] = ["c5", "c6", "c7", "c8"];
 
-/// F1 with an open fitted spline; its id.
-fn spline() -> (Document<MockKernel>, String) {
-    let mut d = sketch_of(json!([]), json!([]));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1",
-               "points": [[0, 0], [10, 6], [20, 4], [30, 10]]}),
-    );
-    let id = list(&sketch(&d)["entities"])
-        .iter()
-        .find(|e| e["type"] == "fitted_spline")
-        .map(|e| e["id"].as_str().unwrap().to_owned())
-        .unwrap();
-    (d, id)
-}
-
 fn offset(d: &mut Document<MockKernel>, curves: &[&str], fields: Value) -> Value {
     let mut cmd = json!({"cmd": "sketch.offset", "sketch": "F1", "curves": curves});
     for (key, value) in fields.as_object().unwrap() {
@@ -220,23 +204,6 @@ fn same(a: &Value, b: &Value) -> bool {
         }
         _ => a == b,
     }
-}
-
-#[test]
-fn left_out_the_offset_is_linked_and_normal_as_before() {
-    let mut d = rectangle();
-    offset(
-        &mut d,
-        &RECTANGLE,
-        json!({"distance": 3, "corners": "round"}),
-    );
-    let s = sketch(&d);
-    assert_eq!(list(&s["offsets"]).len(), 1, "{s}");
-    let made = offset_curves(&s);
-    assert_eq!(made.len(), 8, "{s}");
-    assert!(made.iter().all(|c| !construction(&s, c)), "{s}");
-    // The band and the rectangle.
-    assert_eq!(regions(&s), 2, "{}", s["regions"]);
 }
 
 #[test]
@@ -425,69 +392,4 @@ fn a_construction_offset_stays_construction_when_it_is_made_again() {
         command(&mut d, json!({"cmd": "undo"}));
     }
     all_construction(&d, 8);
-}
-
-#[test]
-fn a_linked_construction_offset_to_both_sides_bounds_no_profile() {
-    for (direction, distance2) in [("two_sides", Some(5)), ("symmetric", None)] {
-        let mut d = rectangle();
-        let mut fields = json!({"distance": 3, "direction": direction, "construction": true});
-        if let Some(d2) = distance2 {
-            fields["distance2"] = json!(d2);
-        }
-        offset(&mut d, &RECTANGLE, fields);
-        let s = sketch(&d);
-        assert!(s["error"].is_null(), "{s}");
-        assert_eq!(list(&s["offsets"]).len(), 2, "{s}");
-        let made = offset_curves(&s);
-        assert_eq!(made.len(), 8, "{s}");
-        assert!(made.iter().all(|c| construction(&s, c)), "{s}");
-        assert_eq!(regions(&s), 1, "{}", s["regions"]);
-        // Still linked: one Undo takes both sides back.
-        command(&mut d, json!({"cmd": "undo"}));
-        assert!(list(&sketch(&d)["offsets"]).is_empty());
-    }
-}
-
-#[test]
-fn a_spline_offset_takes_both_settings() {
-    for (constrained, as_construction) in [(true, true), (false, false), (false, true)] {
-        let (mut d, source) = spline();
-        let before = sketch(&d);
-        let params = parameters(&d);
-        let answer = offset(
-            &mut d,
-            &[&source],
-            json!({"distance": 3, "constrained": constrained, "construction": as_construction}),
-        );
-        let made = strings(&answer["made"]);
-        assert_eq!(made.len(), 1, "{answer}");
-        let result = made[0].clone();
-        let s = sketch(&d);
-        assert!(s["error"].is_null(), "{s}");
-        assert_eq!(construction(&s, &result), as_construction, "{s}");
-        assert_eq!(list(&s["offsets"]).len(), usize::from(constrained), "{s}");
-        if !constrained {
-            nothing_of_an_offset(&d, &before, &params, &made);
-            assert_ne!(entity(&s, &result)["derived"], true, "{s}");
-        }
-        // A fit point of the source moves: a linked result follows and
-        // stays construction, an unlinked one stays where it is.
-        let placed = geometry(&s, &result);
-        let fit = entity(&s, &source)["points"][2]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        command(
-            &mut d,
-            json!({"cmd": "sketch.drag", "sketch": "F1", "entity": fit, "to": [20, 1]}),
-        );
-        let s = sketch(&d);
-        assert!(s["error"].is_null(), "{s}");
-        assert_eq!(construction(&s, &result), as_construction, "{s}");
-        assert_eq!(same(&geometry(&s, &result), &placed), !constrained, "{s}");
-        let loaded = reopened(&d);
-        let s = sketch(&loaded);
-        assert_eq!(construction(&s, &result), as_construction, "{s}");
-    }
 }

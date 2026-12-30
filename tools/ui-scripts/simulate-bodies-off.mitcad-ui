@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # A body taken off a study in Edit Study (mitcad#7014,
 # app/command-notes/bodies-off-a-study.md), the input script of
-# tools/ui-simulate-bodies-off-test.sh, app.ui-windows-simulate-bodies-off and
-# app.ui-macos-simulate-bodies-off, run in the Floating and the Docked layout
-# on tools/ui-scripts/simulate-bodies-off.json (Base and Lid, the static study
-# Static1 of both with a study material and a mesh size for Lid):
+# tools/ui-simulate-bodies-off-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-bodies-off.json (Base and Lid, the static
+# study Static1 of both with a study material and a mesh size for Lid):
 #
 #   0. Collapse All, then only Bodies and Simulation Studies opened: the rows
 #      in sight on a small screen;

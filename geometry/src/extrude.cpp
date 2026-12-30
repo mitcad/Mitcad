@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -19,6 +21,8 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
@@ -27,6 +31,7 @@
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <Standard_OutOfMemory.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -34,10 +39,12 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
@@ -45,8 +52,11 @@
 #include "face_join.hpp"
 #include "history.hpp"
 #include "mirrored_side.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "profile_fill.hpp"
 #include "sweep.hpp"
+#include "touching_profiles.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
 
@@ -801,6 +811,158 @@ ExtrudeFeatureSpec with_mirrored_side(const ExtrudeFeatureSpec& spec) {
   return resolved;
 }
 
+// Whether the parts of `whole` together are as large as those of `parts`,
+// to 1e-5 of it: parts swept from the same area, the ends of both up to the
+// same object, are then one solid.
+bool as_large(const std::vector<ShapePtr>& whole, const std::vector<ShapePtr>& parts) {
+  const auto sum = [](const std::vector<ShapePtr>& shapes) {
+    double all = 0.0;
+    for (const ShapePtr& shape : shapes) {
+      all += volume(*shape);
+    }
+    return all;
+  };
+  const double wanted = sum(parts);
+  return std::abs(sum(whole) - wanted) <= 1.0e-5 * wanted;
+}
+
+// A cap of a side's solid: a face named start, mid or end of a region.
+struct SideCap {
+  std::size_t solid = 0; // the solid's place among those given
+  int face = -1;         // on that solid
+  TopoDS_Face shape;
+  Bnd_Box box;
+};
+
+bool is_cap_name(const std::string& feature, const std::string& name) {
+  for (const char* role : {"start(", "mid(", "end("}) {
+    const std::string prefix = feature + ":" + role;
+    if (name.compare(0, prefix.size(), prefix) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<SideCap> caps_of(const std::string& feature, const std::vector<ShapePtr>& solids) {
+  std::vector<SideCap> caps;
+  for (std::size_t s = 0; s < solids.size(); ++s) {
+    for (int f = 0; f < solids[s]->face_count(); ++f) {
+      const NameList& names = solids[s]->face_names(f);
+      if (std::none_of(names.begin(), names.end(),
+                       [&feature](const std::string& name) { return is_cap_name(feature, name); })) {
+        continue;
+      }
+      SideCap cap;
+      cap.solid = s;
+      cap.face = f;
+      cap.shape = solids[s]->face(f);
+      cap.box = detail::bounds_of(cap.shape);
+      caps.push_back(std::move(cap));
+    }
+  }
+  return caps;
+}
+
+double caps_area(const std::vector<SideCap>& caps) {
+  std::vector<TopoDS_Face> faces;
+  faces.reserve(caps.size());
+  for (const SideCap& cap : caps) {
+    faces.push_back(cap.shape);
+  }
+  return faces_area(faces);
+}
+
+// Which of the caps a point inside `cap` lies on; -1 for none.
+int cap_under(const SideCap& cap, const std::vector<SideCap>& caps) {
+  constexpr double kOnCap = 1.0e-3; // (as far as a split takes faces for one)
+  const gp_Pnt point = detail::point_inside_face(cap.shape);
+  Bnd_Box around;
+  around.Add(point);
+  around.Enlarge(kOnCap);
+  const TopoDS_Shape vertex = BRepBuilderAPI_MakeVertex(point).Vertex();
+  int nearest = -1;
+  double least = kOnCap;
+  for (std::size_t i = 0; i < caps.size(); ++i) {
+    if (caps[i].box.IsOut(around)) {
+      continue;
+    }
+    const BRepExtrema_DistShapeShape distance(vertex, caps[i].shape);
+    if (distance.IsDone() && distance.Value() <= least) {
+      least = distance.Value();
+      nearest = static_cast<int>(i);
+    }
+  }
+  return nearest;
+}
+
+// The solids `whole` swept from the outline of touching regions with their
+// caps named as the regions' own solids `parts` name them: the outline's
+// sweep gives each face it ends at the names of all its regions, also where
+// an object ends one region's solid at one face and the next region's at
+// another (a step of the object). Each cap gets the names of the parts' caps
+// that lie on it: the regions that end there, and the side of the curve
+// between two regions where a step of the object lies along it. Empty where
+// the caps are not the same places, as large together: a side between the
+// regions is then left open that the outline's solid has no name for.
+std::vector<ShapePtr> named_by_region(const std::string& feature, const std::vector<ShapePtr>& whole,
+                                      const std::vector<ShapePtr>& parts) {
+  const std::vector<SideCap> caps = caps_of(feature, whole);
+  const std::vector<SideCap> own = caps_of(feature, parts);
+  const double wanted = caps_area(own);
+  if (std::abs(caps_area(caps) - wanted) > 1.0e-6 * wanted) {
+    return {};
+  }
+  std::vector<NameList> names(caps.size());
+  const auto take = [&names, &parts](std::size_t cap, const SideCap& from) {
+    const NameList& given = parts[from.solid]->face_names(from.face);
+    for (const std::string& name : given) {
+      if (std::find(names[cap].begin(), names[cap].end(), name) == names[cap].end()) {
+        names[cap].push_back(name);
+      }
+    }
+  };
+  for (const SideCap& cap : own) {
+    const int on = cap_under(cap, caps);
+    if (on < 0) {
+      return {};
+    }
+    take(static_cast<std::size_t>(on), cap);
+  }
+  // (And from the outline's caps: one the regions' larger caps pass over.)
+  for (std::size_t i = 0; i < caps.size(); ++i) {
+    const int on = cap_under(caps[i], own);
+    if (on < 0) {
+      return {};
+    }
+    take(i, own[static_cast<std::size_t>(on)]);
+  }
+  std::vector<std::vector<Shape::NamedFace>> faces(whole.size());
+  for (std::size_t s = 0; s < whole.size(); ++s) {
+    for (int f = 0; f < whole[s]->face_count(); ++f) {
+      faces[s].push_back({whole[s]->face(f), whole[s]->face_names(f)});
+    }
+  }
+  for (std::size_t i = 0; i < caps.size(); ++i) {
+    NameList& held = faces[caps[i].solid][static_cast<std::size_t>(caps[i].face)].names;
+    held.erase(std::remove_if(held.begin(), held.end(),
+                              [&](const std::string& name) {
+                                return is_cap_name(feature, name) ||
+                                       std::find(names[i].begin(), names[i].end(), name) != names[i].end();
+                              }),
+               held.end());
+    held.insert(held.end(), names[i].begin(), names[i].end());
+  }
+  std::vector<ShapePtr> named;
+  named.reserve(whole.size());
+  for (std::size_t s = 0; s < whole.size(); ++s) {
+    auto solid = std::make_shared<Shape>(whole[s]->occt(), faces[s]);
+    solid->copy_notes(*whole[s]);
+    named.push_back(std::move(solid));
+  }
+  return named;
+}
+
 // extrude_feature, a mirrored side two resolved.
 ShapePtr extrude_sides(const ExtrudeFeatureSpec& spec) {
   if (spec.regions.empty() && spec.chains.empty()) {
@@ -936,52 +1098,106 @@ ShapePtr extrude_sides(const ExtrudeFeatureSpec& spec) {
       // The plane the sides start from.
       const gp_Pln start_plane =
           oblique ? *oblique : gp_Pln(spec.frame.origin.Translated(gp_Vec(normal) * offset), normal);
-      // The names of each part's far cap on side one and at the same place
-      // on a mirrored side two (mitcad#6958).
-      std::vector<std::pair<NameList, NameList>> far_caps;
-      for (int k = 0; k < (two ? 2 : 1); ++k) {
-        // A side ending on the other side's side has no solid of its own:
-        // it cuts the other side's off where it ends (mitcad#765).
-        if (k == short_side) {
-          continue;
-        }
-        const ExtrudeSide& side = k == 0 ? spec.side1 : *spec.side2;
-        const gp_Dir along = k == 0 ? direction : direction.Reversed();
-        if (k == 1 && mirrored) {
-          for (std::size_t i = 0; i < far_caps.size(); ++i) {
-            parts.push_back(detail::mirrored_side(*parts[i], start_plane, direction, far_caps[i].first,
-                                                  far_caps[i].second));
-          }
-          continue;
-        }
-        // Touching profiles taper as one.
-        for (const detail::SweepFace& face : profile_faces(spec, side, taper)) {
-          const NameList near = detail::cap_names(spec.feature, two ? "mid" : "start", face);
-          const NameList far = detail::cap_names(spec.feature, k == 0 && two ? "start" : "end", face);
-          if (mirrored) {
-            far_caps.emplace_back(far, detail::cap_names(spec.feature, "end", face));
-          }
-          if (curved) {
-            // From the face, or from where the short side ends, its cap
-            // there named as that side's far cap (mitcad#765).
-            const bool after_short = short_side >= 0;
-            const double from = after_short ? -(short_side == 0 ? spec.side1 : *spec.side2).distance : 0.0;
-            const NameList begin =
-                after_short ? detail::cap_names(spec.feature, short_side == 0 ? "start" : "end", face) : near;
-            parts.push_back(detail::curved_start_side(spec.feature, face, *spec.start, normal, scan, side, along,
-                                                      from, begin, far));
+      // The sides' solids, one for each profile on each side; `given`: the
+      // profiles' faces, where they are not the regions' own.
+      const auto swept = [&](const std::vector<detail::SweepFace>* given) {
+        std::vector<ShapePtr> made;
+        // The names of each part's far cap on side one and at the same place
+        // on a mirrored side two (mitcad#6958).
+        std::vector<std::pair<NameList, NameList>> far_caps;
+        for (int k = 0; k < (two ? 2 : 1); ++k) {
+          // A side ending on the other side's side has no solid of its own:
+          // it cuts the other side's off where it ends (mitcad#765).
+          if (k == short_side) {
             continue;
           }
-          ShapePtr part = oblique ? oblique_side(spec.feature, face, *oblique, side, along, near, far)
-                                  : parallel_side(spec.feature, detail::transformed(face, to_start),
-                                                  side, along, near, far);
-          if (short_side >= 0) {
-            // The short side's end, named as its far cap.
-            const double cut_at = -(short_side == 0 ? spec.side1 : *spec.side2).distance;
-            const NameList short_end = detail::cap_names(spec.feature, short_side == 0 ? "start" : "end", face);
-            part = detail::past_other_end(*part, start_plane, along, cut_at, near.front(), short_end);
+          const ExtrudeSide& side = k == 0 ? spec.side1 : *spec.side2;
+          const gp_Dir along = k == 0 ? direction : direction.Reversed();
+          if (k == 1 && mirrored) {
+            for (std::size_t i = 0; i < far_caps.size(); ++i) {
+              made.push_back(detail::mirrored_side(*made[i], start_plane, direction, far_caps[i].first,
+                                                   far_caps[i].second));
+            }
+            continue;
           }
-          parts.push_back(part);
+          // Touching profiles taper as one.
+          const std::vector<detail::SweepFace> faces = given ? *given : profile_faces(spec, side, taper);
+          for (const detail::SweepFace& face : faces) {
+            const NameList near = detail::cap_names(spec.feature, two ? "mid" : "start", face);
+            const NameList far = detail::cap_names(spec.feature, k == 0 && two ? "start" : "end", face);
+            if (mirrored) {
+              far_caps.emplace_back(far, detail::cap_names(spec.feature, "end", face));
+            }
+            if (curved) {
+              // From the face, or from where the short side ends, its cap
+              // there named as that side's far cap (mitcad#765).
+              const bool after_short = short_side >= 0;
+              const double from = after_short ? -(short_side == 0 ? spec.side1 : *spec.side2).distance : 0.0;
+              const NameList begin =
+                  after_short ? detail::cap_names(spec.feature, short_side == 0 ? "start" : "end", face) : near;
+              made.push_back(detail::curved_start_side(spec.feature, face, *spec.start, normal, scan, side, along,
+                                                       from, begin, far));
+              continue;
+            }
+            ShapePtr part = oblique ? oblique_side(spec.feature, face, *oblique, side, along, near, far)
+                                    : parallel_side(spec.feature, detail::transformed(face, to_start),
+                                                    side, along, near, far);
+            if (short_side >= 0) {
+              // The short side's end, named as its far cap.
+              const double cut_at = -(short_side == 0 ? spec.side1 : *spec.side2).distance;
+              const NameList short_end = detail::cap_names(spec.feature, short_side == 0 ? "start" : "end", face);
+              part = detail::past_other_end(*part, start_plane, along, cut_at, near.front(), short_end);
+            }
+            made.push_back(part);
+          }
+        }
+        return made;
+      };
+      parts = swept(nullptr);
+      // Regions that touch, swept as the one region of their outline
+      // (mitcad#7819): the solid is then the one that region gives, with no
+      // face between the parts for a fuse to take away and no caps or sides
+      // in pieces for its merge to put together. Up to an object that merge
+      // had to join pieces of the object's surface (two pieces of a sphere
+      // over its pole, their edges along the sphere's seam), and a later
+      // draft failed on the body, where the body of the one region drafts.
+      // Only where the solid is as large as the regions' own: a region alone
+      // may end at a face of the object that the whole outline passes round
+      // (an arm of a clamp over that region only), and one that cannot be
+      // swept as a whole (an outline that touches itself at a point) is
+      // joined from its parts. The caps are named as the regions' own solids
+      // name them (named_by_region), so that a reference to one region's end
+      // finds the faces that region ends at.
+      if (!taper && !spec.side1.thin && spec.regions.size() > 1) {
+        try {
+          const std::vector<detail::SweepFace> regions = profile_faces(spec, spec.side1, false);
+          const std::vector<detail::SweepFace> outlines = detail::touching_joined(spec.feature, regions);
+          if (outlines.size() < regions.size()) {
+            std::vector<ShapePtr> whole = swept(&outlines);
+            if (as_large(whole, parts)) {
+              whole = named_by_region(spec.feature, whole, parts);
+            } else {
+              whole.clear();
+            }
+            const bool same = !whole.empty();
+            if (trace) {
+              trace->note("outlines=" + std::to_string(outlines.size()) + (same ? "" : " (not the parts' solid)"));
+              trace->mark("outlines");
+            }
+            if (same) {
+              return joined(whole, true, trace ? &*trace : nullptr);
+            }
+          }
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::bad_alloc&) {
+          throw;
+        } catch (const Standard_OutOfMemory&) {
+          throw;
+        } catch (const std::exception& error) {
+          if (trace) {
+            trace->note(std::string("outlines: ") + error.what());
+          }
         }
       }
     }

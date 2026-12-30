@@ -11,8 +11,7 @@
 #      Sides brings Taper Angle 2, side two 6 mm at -5 degrees: two faces.
 #   4. Opened again both tapers are shown; Symmetric takes Taper Angle for
 #      both sides; Cancel. Saved.
-# Run by tools/ui-surface-extrude-taper-test.sh (Linux) and
-# tools/ui-windows-surface-extrude-taper-test.ps1 (Windows).
+# Run by tools/ui-surface-extrude-taper-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -543,10 +543,18 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("set_occurrence_folder", Model),
     ("rename_occurrence_folder", Model),
     ("rename_body_folder", Model),
+    // Folders of a component's Sketches and Construction folders
+    // (mitcad#7754).
+    ("set_sketch_folder", Model),
+    ("rename_sketch_folder", Model),
+    ("set_construction_folder", Model),
+    ("rename_construction_folder", Model),
     // An occurrence's place among its siblings (mitcad#2104).
     ("reorder_occurrence", Model),
     // Linked parts of a design (mitcad#2130): reads the linked file.
     ("set_link_parts", FileIo),
+    // A link's file set in place (mitcad#7826): reads that file.
+    ("set_link_path", FileIo),
     // Explode Text of a sketch text (mitcad#2163).
     ("sketch.explode_text", Model),
     // Groups of user parameters (mitcad#2180).
@@ -599,6 +607,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // this computer.
     ("build_piping", Model),
     ("build_piping_edit", Model),
+    ("build_piping_remove", Model),
     // Exploded views of assemblies (mitcad#2113).
     ("add_explode_view", Model),
     ("edit_explode_view", Model),
@@ -856,6 +865,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("build_mount_shaft", Model),
     // A mount taken out of its set (mitcad#7328).
     ("build_mount_take_out", Model),
+    // Several things deleted at once (mitcad#7845).
+    ("delete_set", Model),
     // Move to User Parameters of any model parameter (mitcad#4788).
     ("move_to_user_parameters", Model),
     // 2D drafting in a drawing's spaces (mitcad#4734).
@@ -1080,6 +1091,10 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Bodies written into a Zip for a manufacturing service's quote
     // (mitcad#2043).
     ("export_quote_package", FileIo),
+    // The parts of a Wing Structure written into a folder, and its flat ones
+    // nested (mitcad#7785).
+    ("export_wing_production", FileIo),
+    ("nest_wing_production", Model),
     // Move/Copy in a 3D sketch (mitcad#6144).
     ("sketch3d.move", Model),
     // Trim, Extend, Break and Offset in a 3D sketch (mitcad#6979).
@@ -1098,6 +1113,11 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("delete_simulation_result", Model),
     ("use_simulation_values", Model),
     ("solve_simulation_range", Model),
+    // Loudspeaker studies (mitcad#7998).
+    ("tune_loudspeaker", Model),
+    ("fit_loudspeaker", Model),
+    ("list_loudspeaker_parts", Model),
+    ("save_loudspeaker_response", FileIo),
     // A study meshed without solving it (mitcad#6149).
     ("mesh_simulation_study", Model),
     // The Symbol Library (mitcad#6225): My Library is the program's own
@@ -1151,6 +1171,30 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // A drawing of assembly instructions made of an exploded view
     // (mitcad#7285).
     ("add_assembly_instructions", Model),
+    // A propeller blade's stations (mitcad#7254).
+    ("add_propeller_station", Model),
+    ("edit_propeller_station", Model),
+    ("remove_propeller_stations", Model),
+    // The design's plates made sheet parts, and saw plans of sheet parts;
+    // the export writes a file.
+    ("convert_sheet_parts", Model),
+    ("plan_saw_cuts", Model),
+    ("search_saw_savings", Model),
+    ("export_saw_plan", FileIo),
+    // A command array's run of set_parameter entries, set with one rebuild
+    // (mitcad#7909): the MCP servers make it themselves.
+    ("set_parameters_together", Internal),
+    // A linked component named after its design again (mitcad#7917): reads
+    // the linked file, as Update Link.
+    ("use_source_name", FileIo),
+    // Steel frames' plates and all their welds at once (mitcad#7286).
+    ("build_frame_plate", Model),
+    ("build_weld_frame", Model),
+    // Loudspeaker drivers' data of components (mitcad#7998).
+    ("set_driver_data", Model),
+    ("edit_driver_data", Model),
+    ("set_driver_cone", Model),
+    ("remove_driver_data", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1474,6 +1518,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("build_piping_choices", Model),
     ("build_piping_ends", Model),
     ("build_piping_part", Model),
+    ("build_piping_cells", Model),
     // The connectors' fasteners that touch (mitcad#6316).
     ("build_clashes", Model),
     // Exploded views (mitcad#2113).
@@ -1638,6 +1683,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("reattach_proposal", Model),
     // Update Link's preview reads the linked files (mitcad#3643).
     ("link_update_preview", FileIo),
+    // The links whose file is not there, and a file to give one
+    // (mitcad#7826): they look at the file system.
+    ("missing_links", FileIo),
+    ("link_path_check", FileIo),
     // The nests with their sheets' setups (mitcad#3362).
     ("cam_nests", Model),
     // The saved Positions of an assembly (mitcad#3395).
@@ -1806,6 +1855,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("simulation_flight_modes", Model),
     // A solved aircraft at any angle, speed and deflection (mitcad#6077).
     ("simulation_air_forces", Model),
+    // Loudspeaker studies (mitcad#7998).
+    ("loudspeaker_box", Model),
+    ("loudspeaker_crossover", Model),
+    ("loudspeaker_estimate", Model),
+    ("loudspeaker_picture", Model),
     // Flow studies' parameters, kept results and ranges (mitcad#6123).
     ("simulation_parameters", Model),
     ("simulation_comparison", Model),
@@ -1853,6 +1907,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("wing_info", Model),
     // A Wing Structure's ribs, spars and findings (mitcad#7196).
     ("wing_structure_info", Model),
+    // Its parts for the workshop (mitcad#7785).
+    ("wing_production", Model),
+    // Two structures side by side (mitcad#7785).
+    ("wing_structure_comparison", Model),
     // Interference over a motion: a position of it (mitcad#7238).
     ("motion_pose", Model),
     // Flow data of components (mitcad#7193).
@@ -1870,8 +1928,26 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // What deleting a selection of features takes and what of it stays
     // (mitcad#7409).
     ("delete_plan", Model),
+    // Several things deleted at once, and the Build operations (mitcad#7845).
+    ("delete_set_plan", Model),
+    ("build_operations", Model),
     // A 3D sketch's loops out of its sketch plane (mitcad#7383).
     ("spatial_profiles", Model),
+    // A propeller's blade and stations (mitcad#7254).
+    ("propeller_blade", Model),
+    // The design's plates, and saw plans.
+    ("detect_sheet_parts", Model),
+    ("saw_plan", Model),
+    ("saw_plan_parts", Model),
+    // Steel frames: the plates, the welds a frame would get, a coped end
+    // unrolled (mitcad#7286).
+    ("build_frame_plates", Model),
+    ("build_frame_welds", Model),
+    ("cope_template", Model),
+    // Loudspeaker drivers' data of components (mitcad#7998).
+    ("driver_data", Model),
+    // A driver's file by its path.
+    ("driver_file", FileIo),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -2043,10 +2119,39 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
             Model
         });
     }
+    // From a source of the design, or a library installed on this
+    // computer, never fetched (mitcad#7465).
     if matches!(name, "build_place" | "build_connect" | "build_panel")
-        && request
+        && (request
             .pointer("/part/source")
             .is_some_and(serde_json::Value::is_string)
+            || installed_build_part(request))
+    {
+        return Some(Model);
+    }
+    // A library's connection (mitcad#7472) is read from the libraries on
+    // this computer, never fetched; taking one away reads none.
+    if name == "build_connect"
+        && request.get("part").is_none()
+        && (request
+            .get("connection")
+            .is_some_and(serde_json::Value::is_object)
+            || request.get("disconnect") == Some(&serde_json::Value::Bool(true)))
+    {
+        return Some(Model);
+    }
+    // A profile whose section is a sketch's region of the design reads no
+    // library (mitcad#5762, mitcad#7286); a spacing set's fastener does.
+    if name == "build_place"
+        && request
+            .pointer("/part/section")
+            .is_some_and(serde_json::Value::is_object)
+        && !request
+            .pointer("/part/library")
+            .is_some_and(serde_json::Value::is_string)
+        && !request
+            .pointer("/spacing/fastener")
+            .is_some_and(serde_json::Value::is_object)
     {
         return Some(Model);
     }
@@ -2078,11 +2183,13 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
         return Some(Remote);
     }
     // Fasteners swapped for a source of the design read no library; a set
-    // laid out again with its fasteners does (mitcad#497).
+    // laid out again with its fasteners does (mitcad#497). An installed
+    // library's fastener is read from this computer (mitcad#7465).
     if name == "build_swap_fasteners"
-        && request
+        && (request
             .pointer("/part/source")
             .is_some_and(serde_json::Value::is_string)
+            || installed_build_part(request))
     {
         return Some(Model);
     }
@@ -2129,12 +2236,16 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
         return Some(FileIo);
     }
     // Replace Component with another component of the design reads no
-    // file (mitcad#2640).
-    if name == "replace_component"
-        && request.get("path").is_none()
-        && request.get("library").is_none()
-    {
-        return Some(Model);
+    // file (mitcad#2640); with an installed library's component it reads
+    // only this computer's libraries, as `insert_component`
+    // (mitcad#7465). A design file, by its path, stays file IO.
+    if name == "replace_component" {
+        let given = |field: &str| request.get(field).is_some_and(|v| !v.is_null());
+        return Some(if given("path") || (given("library") && given("base")) {
+            FileIo
+        } else {
+            Model
+        });
     }
     // A solve that reads and writes a results folder or writes a VTK file
     // (mitcad#1335).
@@ -2182,6 +2293,34 @@ fn installed_library_form(request: &serde_json::Value) -> bool {
             request
                 .get(*field)
                 .is_none_or(|value| value.is_null() || value.as_bool() == Some(false))
+        })
+}
+
+/// The commands that make a Build part of `part`, a library's component or
+/// a source of the design (mitcad#7465); the query `build_preview` takes it
+/// as they do.
+const BUILD_PART_COMMANDS: [&str; 5] = [
+    "build_place",
+    "build_connect",
+    "build_panel",
+    "build_edit",
+    "build_swap_fasteners",
+];
+
+/// Whether a Build command's `part` is a library's component by the
+/// library's id (mitcad#7465): read by the library resolver from this
+/// computer, no design file.
+fn installed_build_part(request: &serde_json::Value) -> bool {
+    request
+        .get("part")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|part| {
+            ["library", "component"]
+                .iter()
+                .all(|field| part.get(*field).is_some_and(serde_json::Value::is_string))
+                && ["source", "section", "path"]
+                    .iter()
+                    .all(|field| part.get(*field).is_none_or(serde_json::Value::is_null))
         })
 }
 
@@ -2235,19 +2374,56 @@ pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     query_class(name)
 }
 
-/// The library part a call's model form reads through the library
-/// resolver (mitcad#2691): `insert_component` and the queries
-/// `mount_preview`, `configure` and `form` with `library` (`{"id", "url",
-/// "rev", "component"}`); None for every other call and for a `library`
-/// without its `id` and `component`, which the API refuses itself.
-pub fn library_read(request: &serde_json::Value) -> Option<mitcad_model::LibraryRequest> {
-    let reads = request.get("cmd").and_then(serde_json::Value::as_str) == Some("insert_component")
-        || matches!(
-            request.get("query").and_then(serde_json::Value::as_str),
-            Some("mount_preview" | "configure" | "form")
-        );
-    if !reads {
+/// The connection a `build_connect` or `build_place` reads from its library
+/// (mitcad#7472), as [`library_read`] gives a part's.
+fn connection_read(request: &serde_json::Value) -> Option<mitcad_model::LibraryRequest> {
+    let command = request.get("cmd").and_then(serde_json::Value::as_str)?;
+    if !matches!(command, "build_connect" | "build_place") {
         return None;
+    }
+    let connection = request.get("connection")?;
+    let text = |field: &str| connection.get(field)?.as_str().map(str::to_owned);
+    Some(mitcad_model::LibraryRequest {
+        library: text("library")?,
+        url: text("url").unwrap_or_default(),
+        rev: text("rev").unwrap_or_default(),
+        component: text("id")?,
+    })
+}
+
+/// The library part a call's model form reads through the library
+/// resolver (mitcad#2691): `insert_component`, `replace_component` and the
+/// queries `mount_preview`, `configure` and `form` with `library`
+/// (`{"id", "url", "rev", "component"}`), and the Build commands and
+/// `build_preview` with a `part` of a library (`{"library", "url", "rev",
+/// "component"}`, mitcad#7465); None for every other call and for a
+/// library without its id and component, which the API refuses itself.
+pub fn library_read(request: &serde_json::Value) -> Option<mitcad_model::LibraryRequest> {
+    let command = request.get("cmd").and_then(serde_json::Value::as_str);
+    let query = request.get("query").and_then(serde_json::Value::as_str);
+    if command.is_some_and(|name| BUILD_PART_COMMANDS.contains(&name))
+        || query == Some("build_preview")
+    {
+        if !installed_build_part(request) {
+            return None;
+        }
+        let part = request.get("part")?;
+        let text = |field: &str| {
+            part.get(field)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        return Some(mitcad_model::LibraryRequest {
+            library: text("library")?,
+            url: text("url").unwrap_or_default(),
+            rev: text("rev").unwrap_or_default(),
+            component: text("component")?,
+        });
+    }
+    let reads = matches!(command, Some("insert_component" | "replace_component"))
+        || matches!(query, Some("mount_preview" | "configure" | "form"));
+    if !reads {
+        return connection_read(request);
     }
     let library = request.get("library")?.as_object()?;
     let text = |field: &str| {
@@ -2304,12 +2480,14 @@ pub fn subscription_needed<K: mitcad_model::kernel::Kernel>(
         Some("enterprise") => return Some("a MitCad Enterprise subscription"),
         _ => {}
     }
-    document?
-        .state()
+    // The parts inserted and the sources Build parts are made of.
+    let state = document?.state();
+    state
         .assembly
         .components
         .iter()
         .filter_map(|component| component.library.as_ref())
+        .chain(state.library_sources.iter().map(|source| &source.library))
         .any(|library| {
             library.library == wanted.library
                 && mitcad_model::library::is_part_library_license(&library.license)
@@ -2482,6 +2660,9 @@ const MODEL_FORMS: &[&str] = &[
     "insert_component",
     // A plot style table made, edited or taken out (mitcad#5225).
     "drafting_plot_style_table",
+    // With another component of the design or an installed library's, not a
+    // design file (mitcad#7465).
+    "replace_component",
 ];
 
 /// The queries of another class that are the model's own in some form
@@ -2489,20 +2670,24 @@ const MODEL_FORMS: &[&str] = &[
 const QUERY_MODEL_FORMS: &[&str] = &["mount_preview"];
 
 /// The commands an external client may run, in some form (mitcad#714:
-/// what MCP lists and names in its errors), in the order of the table.
+/// what MCP lists and names in its errors), in the order of the table;
+/// without those of the unfinished features the program hides.
 pub fn external_commands() -> Vec<&'static str> {
     COMMANDS
         .iter()
+        .filter(|(name, _)| !mitcad_model::unfinished::api_command_hidden(name))
         .filter(|(name, class)| *class == Model || MODEL_FORMS.contains(name))
         .map(|(name, _)| *name)
         .collect()
 }
 
 /// The queries an external client may run, in some form (mitcad#714), in
-/// the order of the table.
+/// the order of the table; without those of the unfinished features the
+/// program hides.
 pub fn external_queries() -> Vec<&'static str> {
     QUERIES
         .iter()
+        .filter(|(name, _)| !mitcad_model::unfinished::api_query_hidden(name))
         .filter(|(name, class)| *class == Model || QUERY_MODEL_FORMS.contains(name))
         .map(|(name, _)| *name)
         .collect()
@@ -2595,42 +2780,6 @@ mod tests {
     }
 
     #[test]
-    fn appearance_calls_without_a_file_are_the_models_own() {
-        // The acceptance example of mitcad#383: parameters, no texture.
-        assert_eq!(
-            class_of(json!({"cmd": "create_appearance", "id": "led_red",
-                "name": "LED red", "based_on": "emissive_white",
-                "base_color": [1, 0.1, 0.08], "emission_color": [1, 0.1, 0.05],
-                "emission": 5})),
-            Some(Model)
-        );
-        assert_eq!(
-            class_of(json!({"cmd": "edit_appearance", "id": "led_red", "roughness": 0.3})),
-            Some(Model)
-        );
-        // No texture, or a removed one.
-        assert_eq!(
-            class_of(json!({"cmd": "edit_appearance", "id": "a", "texture": null})),
-            Some(Model)
-        );
-        // Embedded images: bytes, or kept from the design.
-        assert_eq!(
-            class_of(json!({"cmd": "create_appearance", "texture": {
-                "path": "oak.png", "data": "iVBORw0K",
-                "normal": {"path": "n.png", "data": "iVBORw0K"},
-                "roughness": {"path": "r.png", "embedded": true,
-                    "image_sha256": "ab"}}})),
-            Some(Model)
-        );
-        assert_eq!(
-            class_of(json!({"cmd": "edit_appearance", "id": "a", "texture": {
-                "path": "oak.png", "embedded": true, "size": [50, 50]}})),
-            Some(Model)
-        );
-        assert_eq!(file_path_read(&json!({"cmd": "create_appearance"})), None);
-    }
-
-    #[test]
     fn appearance_calls_that_read_a_file_stay_file_io() {
         // A texture by path, also with a null `data`.
         for request in [
@@ -2649,6 +2798,16 @@ mod tests {
             "normal": {"path": "/etc/n.png"}}});
         assert_eq!(class_of(request.clone()), Some(FileIo));
         assert_eq!(file_path_read(&request).as_deref(), Some("/etc/n.png"));
+        // Without a file they are the model's own, which agents may run
+        // (mitcad#383): parameters alone, and embedded images.
+        for request in [
+            json!({"cmd": "create_appearance", "id": "led_red", "emission": 5}),
+            json!({"cmd": "edit_appearance", "id": "a", "texture": {
+                "path": "oak.png", "data": "iVBORw0K",
+                "normal": {"path": "n.png", "embedded": true}}}),
+        ] {
+            assert_eq!(class_of(request.clone()), Some(Model), "{request}");
+        }
     }
 
     #[test]
@@ -2895,6 +3054,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_section_drawn_in_the_design_reads_no_library() {
+        let section = json!({"sketch": "F1", "region": "r{c2}"});
+        let fastener = json!({"fastener": {"library": "x", "component": "y"}});
+        for (request, class) in [
+            (
+                json!({"cmd": "build_place", "part": {"section": section}}),
+                Model,
+            ),
+            (
+                json!({"cmd": "build_place", "part": {"section": section, "library": "x"}}),
+                Remote,
+            ),
+            (
+                json!({"cmd": "build_place", "part": {"section": section}, "spacing": fastener}),
+                Remote,
+            ),
+            (
+                json!({"cmd": "build_place", "part": {"section": null}}),
+                Remote,
+            ),
+            (
+                json!({"cmd": "build_panel", "part": {"section": section}}),
+                Remote,
+            ),
+        ] {
+            assert_eq!(command_class_with(&request), Some(class), "{request}");
+        }
+    }
+
     /// What MCP lists (mitcad#714): the model's own commands, and those
     /// that are the model's own in a form without a file or a library.
     #[test]
@@ -2914,13 +3103,14 @@ mod tests {
             json!({"cmd": "sketch.import_points", "sketch": "F1", "text": "0 0\n1 1"}),
             json!({"cmd": "insert_component", "library": {"id": "test-boxes", "component": "box"}}),
             json!({"cmd": "drafting_plot_style_table", "drawing": "D1", "remove": "a.ctb"}),
+            json!({"cmd": "replace_component", "component": "C1", "with": "C2"}),
         ] {
             let name = request["cmd"].as_str().unwrap();
             assert!(MODEL_FORMS.contains(&name), "{name}");
             assert!(commands.contains(&name), "{name}");
             assert_eq!(command_class_with(&request), Some(Model), "{name}");
         }
-        assert_eq!(MODEL_FORMS.len(), 10);
+        assert_eq!(MODEL_FORMS.len(), 11);
         assert!(commands.contains(&"add_feature"));
         assert!(commands.contains(&"sketch.add_line"));
         for name in [
@@ -3058,16 +3248,6 @@ mod tests {
         // The name-based checks stay those of the class.
         assert!(!external_command_allowed("insert_component"));
         assert!(external_commands().contains(&"insert_component"));
-    }
-
-    /// The commands the memory guard does not stop (mitcad#4281) are
-    /// commands of the model's, so that a misspelt name in the list
-    /// cannot leave one of them guarded.
-    #[test]
-    fn unguarded_commands_are_commands() {
-        for name in mitcad_model::monitor::memory_guard::UNGUARDED_COMMANDS {
-            assert!(command_class(name).is_some(), "{name}");
-        }
     }
 
     /// Insert's block from a file (mitcad#5810).

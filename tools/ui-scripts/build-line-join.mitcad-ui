@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+# Profiles along sketch lines joined to one placed earlier (mitcad#7751, Cloud
+# report #2682: "the corner doesn't adjust according to the option selected"),
+# on build-joints.json (Sketch1: a rectangle 600 x 400 of four lines from the
+# origin and a line from the middle of the bottom one to the middle of the top
+# one) with the profile library the runner makes (a 20 mm square profile,
+# centered on its axis). The bottom line is the rail, the lines that go up
+# from it the uprights:
+#   1. Profile, Along sketch lines, Corners Butt: the rail placed alone, 600.
+#      The sketch hides, for a feature uses it now; its eye in the Browser
+#      shows it again with the panel open, for the next lines. The view has
+#      fitted itself to the first body, the rail alone, so it is fitted to
+#      the sketch again: in the Docked layout the uprights are outside it.
+#   2. One upright picked: 400 as drawn, for the rail is no line picked with
+#      it. Include Existing Profiles: 390, the rail running through to 610,
+#      drawn so in the preview and left out where it is now; off, the rail is
+#      shown again and the upright is 400. On again, the upright aligned on top
+#      of the sketch plane passes beside the rail: the panel says why it is not
+#      joined, and the pointer over the reason highlights the rail
+#      (mitcad#7888). Centered again and Close: the rail stays 600 and nothing
+#      is placed.
+#   3. The three uprights at once: previewed 390 each with the rail 620, Place
+#      makes just that in one undo step, undone and redone.
+# Run by the ui-build-line-join test, in the Floating and the Docked layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+
+# 1. The rail alone.
+mark
+command build.profile
+wait-log '^BUILD profile starts with ' 60
+wait-idle
+mark
+qt-choice input_profile_how 'Along sketch lines: a profile on each line'
+wait-log '^Message band: hint Profile: select Lines[.]' 30
+wait-idle
+mark
+click-logged '^Panel Profile input lines_corners=butt at '
+wait-idle
+mark
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+mark
+click-view-point 150,0,0
+wait-log '^BUILD profile along sketch lines: .* picked$' 30
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 600[.]0 mm .*corners butt; .*joints: none$' 60
+wait-idle
+mark
+key Return
+wait-log '^Placed .*; 1 profile[(]s[)] along sketch lines' 60
+wait-log '^Sketches shown: none$' 30
+wait-idle 30
+mark
+click-logged '^Browser eye Root/Sketches/Sketch1 at '
+wait-log '^Visibility Root/Sketches/Sketch1: shown [(]during Profile[)]$' 10
+wait-log '^Sketches shown: F1$' 30
+wait-idle
+mark
+command view.fit
+wait-log '^View: fitted, scale ' 30
+wait-idle
+capture-undo-depth start
+
+# 2. One upright, without and with the existing profiles.
+mark
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+mark
+click-view-point 600,200,0
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 400[.]0 mm .*corners butt; .*joints: none$' 60
+expect-no-log '^Occurrences left out for the preview'
+wait-idle
+mark
+click-logged '^Panel Profile input lines_existing at '
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 390[.]0 mm .*joints: L butt through an existing one; existing: 1 changed [(]600[.]0 to 610[.]0 mm[)], 0 as they are, 0 line[(]s[)] left out$' 60
+wait-log '^Occurrences left out for the preview: O1/O2$' 30
+wait-idle
+mark
+click-logged '^Panel Profile input lines_existing at '
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 400[.]0 mm .*joints: none$' 60
+wait-log '^Occurrences shown again after the preview$' 30
+wait-idle
+mark
+click-logged '^Panel Profile input lines_existing at '
+wait-log '^Occurrences left out for the preview: O1/O2$' 30
+wait-log '^Preview marker Profile Existing: 610[.]0 mm world ' 30
+wait-idle
+expect-widget-property label_lines_existing text 'Include Existing Profiles'
+# The rail's sizes have a nonbreaking space before the unit, not in the log.
+expect-texts-without commandResult '[0-9][.][0-9] mm'
+mark
+qt-choice input_lines_align 'On top of the sketch plane'
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 400[.]0 mm .*align above, .*joints: none; existing: 0 changed, 0 as they are, 0 line[(]s[)] left out; not joined: An existing profile.s center line passes beside a new one.s: they are not joined$' 60
+wait-log '^Occurrences shown again after the preview$' 30
+wait-log '^Panel Profile message box: warning: An existing profile.s center line passes beside a new one.s: they are not joined$' 30
+wait-log '^Panel Profile message at ' 10
+wait-idle
+mark
+hover-logged '^Panel Profile message at '
+wait-log '^Notice hover highlighted: panel: occurrence O1/O2 [(]1 drawn[)]$' 10
+mark
+leave-widget commandMessage
+wait-log '^Notice hover highlighted: none$' 10
+mark
+qt-choice input_lines_align 'Centered on the line'
+wait-log '^Occurrences left out for the preview: O1/O2$' 30
+wait-idle
+mark
+button '^Close$'
+wait-log '^Closed Profile after 1$' 10
+wait-log '^Occurrences shown again after the preview$' 30
+wait-idle
+expect-undo-depth ${start} 0
+capture-model-number rail '{"query": "build_parts"}' parts.0.length
+expect-near ${rail} 600
+
+# 3. The three uprights at once.
+mark
+command build.profile
+wait-log '^BUILD profile starts with ' 60
+wait-idle
+mark
+qt-choice input_profile_how 'Along sketch lines: a profile on each line'
+wait-log '^Message band: hint Profile: select Lines[.]' 30
+wait-idle
+mark
+click-logged '^Panel Profile input lines_corners=butt at '
+wait-idle
+mark
+click-logged '^Panel Profile input lines_existing at '
+wait-idle
+mark
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+mark
+click-view-point 0,200,0
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 390[.]0 mm ' 60
+wait-idle
+mark
+click-view-point 300,200,0
+wait-log '^Inspect Profile: along sketch lines: 2 profile[(]s[)], lengths 390[.]0, 390[.]0 mm ' 60
+wait-idle
+mark
+click-view-point 600,200,0
+wait-log '^Inspect Profile: along sketch lines: 3 profile[(]s[)], lengths 390[.]0, 390[.]0, 390[.]0 mm .*; existing: 1 changed [(]600[.]0 to 620[.]0 mm[)], 0 as they are, 0 line[(]s[)] left out$' 60
+wait-idle
+mark
+key Return
+wait-log '^Placed .*; 3 profile[(]s[)] along sketch lines, joined to 1 existing' 60
+wait-log '^Occurrences shown again after the preview$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number rail '{"query": "build_parts"}' parts.0.length
+expect-near ${rail} 620
+capture-model-number left '{"query": "build_parts"}' parts.1.length
+expect-near ${left} 390
+capture-model-number middle '{"query": "build_parts"}' parts.2.length
+expect-near ${middle} 390
+capture-model-number right '{"query": "build_parts"}' parts.3.length
+expect-near ${right} 390
+mark
+button '^Close$'
+wait-log '^Closed Profile after 1$' 10
+wait-idle
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+capture-model-number rail '{"query": "build_parts"}' parts.0.length
+expect-near ${rail} 600
+command edit.redo
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number rail '{"query": "build_parts"}' parts.0.length
+expect-near ${rail} 620
+expect-never 'TestDriver: FAIL'

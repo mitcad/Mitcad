@@ -10,8 +10,7 @@
 #      flipped: a slanted cap, its hatch in the plane too.
 # Both hatched at the section's one spacing, a 150th of the body's
 # diagonal (mitcad#5023), the same for both planes.
-# Run by tools/ui-section-caps-test.sh (Linux) and
-# tools/ui-windows-section-caps-test.ps1 (Windows).
+# Run by tools/ui-section-caps-test.sh (Linux).
 wait-idle 120
 
 # 1. Across: 1000 x 500 mm at x = 1300.

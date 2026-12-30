@@ -8,6 +8,15 @@
 //! that were joined, has a way of its own for each ([`BodyHistory::ways`],
 //! mitcad#7251).
 //!
+//! The wall of a hole cut into a sheet has two names, the cut's own and the
+//! one a later sheet feature gives it (`features/cut_walls.rs`). Walls are
+//! compared here by the cut's own, as the sheets' records tell it, those of a
+//! sheet that a join used up too (mitcad#7782). A sheet and its copy have
+//! walls of one name; where a join made one sheet of the two, the sheet's
+//! records tell which wall was whose ([`BodyHistory::brought_to`],
+//! mitcad#7790). On a copy a wall is known by the copy's name too, which the
+//! names on that body tell ([`BodyHistory::own_on`], mitcad#7797).
+//!
 //! **The size a thread has in a body scaled after it.** A scale by at most
 //! [`SIZE_KEPT`] either way leaves the thread the size it was given: a body
 //! made larger for a material that shrinks or a printer that prints small is
@@ -19,7 +28,7 @@
 //! along it. A wall that a scale left not round has no thread of any size.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use mitcad_vec3::unit;
 
@@ -27,14 +36,17 @@ use crate::copied_faces::copied_objects;
 use crate::datum::Vec3;
 use crate::document::{CopiedHole, wall_under_thread};
 use crate::features::combine::{CombineOperation, face_names};
+use crate::features::cut_walls::{CutWalls, OwnNames, record};
 use crate::features::hole::HolePlacement;
 use crate::features::pattern_steps::CopySteps;
+use crate::features::renamed::find_face_in;
 use crate::features::thread::ThreadScale;
 use crate::features::{FeatureDef, FeatureEntry, PatternObjects, ScaleSpec};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::Parameters;
 use crate::recompute::{Change, ChangeHead, FeatureResult, Output};
+use crate::sheet::{CutWall, SheetChange, SheetState};
 use crate::topo::{FaceName, RoleKey};
 use crate::transform::Transform;
 
@@ -132,6 +144,9 @@ pub(crate) struct BodySteps {
     scales: bool,
     /// The place of the first that moved or scaled a body.
     first: Option<usize>,
+    /// The cuts' own names of the walls of sheets, once they are asked for
+    /// ([`BodyHistory::own`]).
+    own: OnceLock<OwnNames>,
 }
 
 /// What became of a wall between two places on the timeline.
@@ -356,6 +371,33 @@ impl BodySteps {
         of.split_off(1)
     }
 
+    /// The bodies that `told` is true of whose material is in `body`, each the
+    /// last one on its way there; not `body` itself.
+    fn nearest(&self, body: BodyUid, told: &dyn Fn(BodyUid) -> bool) -> Vec<BodyUid> {
+        let mut of = vec![body];
+        let mut found = Vec::new();
+        for step in self.steps.iter().rev() {
+            let Did::Of(sources) = &step.did else {
+                continue;
+            };
+            if !step.bodies.iter().any(|body| of.contains(body)) {
+                continue;
+            }
+            for source in sources.iter().filter(|source| !source.cut) {
+                if of.contains(&source.body) || found.contains(&source.body) {
+                    continue;
+                }
+                let bodies = if told(source.body) {
+                    &mut found
+                } else {
+                    &mut of
+                };
+                bodies.push(source.body);
+            }
+        }
+        found
+    }
+
     /// Whether a feature joined or split bodies: not one that only cut them,
     /// nor those at the places `copiers` tells (mitcad#7425).
     pub fn joins(&self, copiers: &dyn Fn(usize) -> bool) -> bool {
@@ -451,14 +493,20 @@ pub(crate) fn copy_scale(element: &Transform, steps: Option<&CopySteps>) -> Opti
 }
 
 /// The name of the copy `copies`, outermost first, of `face`.
-fn copy_of(face: &FaceName, copies: &[Copier]) -> FaceName {
+pub(crate) fn copy_of(face: &FaceName, copies: &[Copier]) -> FaceName {
     copies.iter().rev().fold(face.clone(), |face, (by, role)| {
         FaceName::new(*by, role, Some(RoleKey::Face(Box::new(face))))
     })
 }
 
-/// The walls of a body, by their names without pieces.
+/// The walls of a body, by their names without pieces, a cut's wall in a
+/// sheet by the cut's own ([`BodyHistory::wall`]).
 type Walls = Arc<HashSet<FaceName>>;
+
+/// The walls of cuts that joins brought to a body from other sheets
+/// ([`BodyHistory::brought_to`]), by the body each was on and the cut's name
+/// of it: the names they have there, without pieces.
+pub(crate) type Brought = HashMap<(BodyUid, FaceName), Vec<FaceName>>;
 
 /// The walls that bodies had before the features at places on the timeline
 /// ([`BodyHistory::ways`]), each read once: a body of many threaded holes is
@@ -497,6 +545,58 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
         Some(&self.features.get(self.position(uid)?)?.def)
     }
 
+    /// The cuts' own names of the walls of all sheets there were.
+    pub fn own(&self) -> &'a OwnNames {
+        let results = self.results;
+        self.steps.own.get_or_init(|| OwnNames::of_results(results))
+    }
+
+    /// The records of cuts' walls of all sheets there were, for finding a
+    /// wall on `body`, also on one that a sheet was joined into.
+    pub fn cut_walls_on(&self, body: BodyUid) -> CutWalls<'a> {
+        CutWalls::read(self.own()).on(self.told_by(body))
+    }
+
+    /// [`Self::own`] for the names on `body` (mitcad#7797).
+    pub fn own_on(&self, body: BodyUid) -> OwnNames {
+        self.own().on(self.told_by(body))
+    }
+
+    /// The body whose sheet tells what the names on `body` mean: `body`
+    /// itself, or for one that is no sheet the only one that it was made of.
+    fn told_by(&self, body: BodyUid) -> BodyUid {
+        let is_sheet = |body: BodyUid| self.last_sheet(body).is_some();
+        if !self.own().any_copies() || is_sheet(body) {
+            return body;
+        }
+        match self.steps.nearest(body, &is_sheet).as_slice() {
+            [sheet] => *sheet,
+            _ => body,
+        }
+    }
+
+    /// Whether a sheet tells what the names on `body` mean: its own, or that of
+    /// the only one it was made of. Not of a body that is no sheet and has a
+    /// sheet and its copy in it, whose walls have the same names there.
+    pub fn told_by_sheet(&self, body: BodyUid) -> bool {
+        self.last_sheet(self.told_by(body)).is_some()
+    }
+
+    /// `face` by the cuts' own names.
+    fn by_cut(&self, face: &FaceName) -> FaceName {
+        let own = self.own();
+        if own.is_empty() {
+            face.clone()
+        } else {
+            own.own(face)
+        }
+    }
+
+    /// [`wall_under_thread`] of `face`, by the cuts' own names.
+    fn wall(&self, face: &FaceName) -> FaceName {
+        wall_under_thread(&self.by_cut(face))
+    }
+
     /// A body as it was before the feature at a place.
     fn body_before(&self, at: usize, body: BodyUid) -> Option<&'a K::Shape> {
         let outputs = self.results.iter().take(at).rev();
@@ -520,25 +620,164 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
             .flatten()
     }
 
+    /// `from` as the last feature that took it to the body `on`, or to one
+    /// that `on` was made of, found it, and the feature before that one: its
+    /// ways since are those of the join. None where no feature after `by` did.
+    pub fn taken_from(
+        &self,
+        by: FeatureUid,
+        from: BodyUid,
+        on: BodyUid,
+    ) -> Option<(FeatureUid, &'a K::Shape)> {
+        let after = self.position(by)?;
+        let mut of = vec![on];
+        for step in self.steps.steps.iter().rev() {
+            if step.at <= after {
+                break;
+            }
+            let Did::Of(sources) = &step.did else {
+                continue;
+            };
+            if !step.bodies.iter().any(|body| of.contains(body)) {
+                continue;
+            }
+            let sources = sources.iter().filter(|source| !source.cut);
+            if sources.clone().any(|source| source.body == from) {
+                let last = self.features.get(step.at.checked_sub(1)?)?.uid;
+                return Some((last, self.body_before(step.at, from)?));
+            }
+            of.extend(sources.map(|source| source.body));
+        }
+        None
+    }
+
+    /// The sheet a body was last built as; what moved it since changed no
+    /// name of it.
+    fn last_sheet(&self, body: BodyUid) -> Option<&'a SheetState> {
+        let outputs = self.results.iter().rev();
+        outputs
+            .filter_map(|result| result.output.as_deref())
+            .find_map(|output| match output.sheets.get(&body) {
+                Some(SheetChange::Set(state)) => Some(state),
+                _ => None,
+            })
+    }
+
+    /// The walls of cuts that joins brought to `body`, whose shape is `shape`,
+    /// from other sheets, as the records of the joined sheet tell them, or
+    /// those of a sheet that a join used up since. Each by the name it had on
+    /// its own ([`CutWall::name`]).
+    pub fn brought_to(&self, body: BodyUid, shape: &K::Shape) -> Brought {
+        let mut brought = Brought::new();
+        let mut names: Option<Vec<FaceName>> = None;
+        let mut told: HashSet<BodyUid> = HashSet::new();
+        let made_of = self.steps.made_of(body, usize::MAX, &|_| false);
+        for on in std::iter::once(body).chain(made_of) {
+            let Some(sheet) = self.last_sheet(on) else {
+                continue;
+            };
+            // (A copy of a joined sheet names its own walls as that did: what
+            // the body's own sheet tells goes first.)
+            let walls = sheet.cut_walls.iter();
+            let walls: Vec<&CutWall> = walls
+                .filter(|wall| wall.of.is_some_and(|of| !told.contains(&of)))
+                .collect();
+            if walls.is_empty() {
+                continue;
+            }
+            let names = names.get_or_insert_with(|| self.names_on(shape));
+            for name in names.iter() {
+                let Some(wall) = record(walls.iter().copied(), name) else {
+                    continue;
+                };
+                let Some(of) = wall.of else {
+                    continue;
+                };
+                let known = brought.entry((of, wall.name().clone())).or_default();
+                if !known.contains(name) {
+                    known.push(name.clone());
+                }
+            }
+            told.extend(walls.iter().filter_map(|wall| wall.of));
+        }
+        brought
+    }
+
+    /// The names of a shape's faces, without pieces.
+    fn names_on(&self, shape: &K::Shape) -> Vec<FaceName> {
+        face_names(self.kernel, shape)
+            .iter()
+            .flatten()
+            .filter_map(|name| name.parse::<FaceName>().ok())
+            .map(|mut name| {
+                name.split.clear();
+                name
+            })
+            .collect()
+    }
+
+    /// The names that the wall `face` of `from` has where joins `brought` it;
+    /// none where no sheet tells.
+    pub fn names_brought<'b>(
+        &self,
+        brought: &'b Brought,
+        from: BodyUid,
+        face: &FaceName,
+    ) -> &'b [FaceName] {
+        if brought.is_empty() {
+            return &[];
+        }
+        let wall = self.wall_of(from, face);
+        brought.get(&wall).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The wall `face` of `body` as [`CutWall`] tells it: the body it was on
+    /// and the name it had there, a copy's wall the copy's.
+    fn wall_of(&self, body: BodyUid, face: &FaceName) -> (BodyUid, FaceName) {
+        let sheet = self.last_sheet(body);
+        if let Some(wall) = sheet.and_then(|sheet| record(sheet.cut_walls.iter(), face)) {
+            return (wall.of.unwrap_or(body), wall.name().clone());
+        }
+        (body, self.own_on(body).meant(face))
+    }
+
+    /// The cut's own name of the wall `face` of `body`, where the sheet names
+    /// it by its curve, also of one that a join brought from another sheet; a
+    /// copy's wall by the copy's (mitcad#7797). `face` itself else.
+    pub fn as_cut(&self, body: BodyUid, face: &FaceName) -> FaceName {
+        let sheet = self.last_sheet(body);
+        sheet
+            .and_then(|sheet| record(sheet.cut_walls.iter(), face))
+            .map_or_else(|| self.own_on(body).own(face), |wall| wall.name().clone())
+    }
+
     /// Whether `body` had `wall`, a piece of it or what a thread made of it
-    /// before the feature at a place.
+    /// before the feature at a place; `wall` as [`Self::wall`] gives it.
     fn has_wall(&self, at: usize, body: BodyUid, wall: &FaceName) -> bool {
         let Some(shape) = self.body_before(at, body) else {
             return false;
         };
         let whole = self.kernel.count_faces(shape, wall);
-        whole.is_ok_and(|n| n > 0) || self.walls_on(shape).contains(wall)
+        whole.is_ok_and(|n| n > 0) || self.walls_on(body, shape).contains(wall)
     }
 
-    /// The walls of a shape, each known by what is left of it or by what a
-    /// thread made of it ([`wall_under_thread`]).
-    fn walls_on(&self, shape: &K::Shape) -> HashSet<FaceName> {
-        face_names(self.kernel, shape)
-            .iter()
-            .flatten()
-            .filter_map(|name| name.parse::<FaceName>().ok())
-            .map(|name| wall_under_thread(&name))
-            .collect()
+    /// The walls of `shape`, which `body` has or had, each known by what is
+    /// left of it or by what a thread made of it ([`wall_under_thread`]). Those
+    /// of a sheet's copy by the copy's names as well as the original's
+    /// (mitcad#7797): the thread on one may be known by either.
+    fn walls_on(&self, body: BodyUid, shape: &K::Shape) -> HashSet<FaceName> {
+        let copy = Some(self.own_on(body)).filter(OwnNames::is_of_copy);
+        let mut walls = HashSet::new();
+        for name in face_names(self.kernel, shape).iter().flatten() {
+            let Ok(name) = name.parse::<FaceName>() else {
+                continue;
+            };
+            walls.insert(self.wall(&name));
+            if let Some(own) = &copy {
+                walls.insert(wall_under_thread(&own.own(&name)));
+            }
+        }
+        walls
     }
 
     /// The walls that `body` had before the feature at a place.
@@ -548,7 +787,8 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
             return walls;
         }
         let shape = self.body_before(at, body);
-        let walls = Arc::new(shape.map(|shape| self.walls_on(shape)).unwrap_or_default());
+        let walls = shape.map(|shape| self.walls_on(body, shape));
+        let walls = Arc::new(walls.unwrap_or_default());
         if let Ok(mut known) = read.0.lock() {
             known.insert((at, body), walls.clone());
         }
@@ -608,6 +848,8 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
         original: &FaceName,
         read: &WallsBefore,
     ) -> Vec<Way> {
+        // (The names of its copies hold it, so they are by the cut's too.)
+        let original = &self.by_cut(original);
         let had = |at: usize, body: BodyUid, wall: &FaceName| {
             self.walls_before(at, body, read).contains(wall)
         };
@@ -737,24 +979,38 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
         if joined.is_empty() {
             return joined;
         }
-        // (A hole makes its wall itself.)
-        let renamed = || {
-            matches!(self.def(by)?, FeatureDef::Thread(_)).then_some(())?;
-            let shape = self.body_before(self.position(by)?, body)?;
-            crate::features::renamed::find_face(self.kernel, shape, face).ok()?
+        let found = self.found_by(by, body, face);
+        let wall = self.wall(&found);
+        // (A copy's wall has the copy's name until it is joined.)
+        let brought = |on: BodyUid| {
+            self.body_before(usize::MAX, on).is_some_and(|shape| {
+                let brought = self.brought_to(on, shape);
+                !self.names_brought(&brought, body, &found).is_empty()
+            })
         };
-        let wall = wall_under_thread(&renamed().unwrap_or_else(|| face.clone()));
         joined.retain(|on| {
             let ways = || self.ways(by, *on, &[], &wall, read);
-            self.walls_before(usize::MAX, *on, read).contains(&wall)
+            (self.walls_before(usize::MAX, *on, read).contains(&wall) || brought(*on))
                 && ways().iter().any(|way| way.body == body)
         });
         joined
     }
 
+    /// The name by which the feature `by` found `face` of `body` to thread
+    /// it: a sketch change may have given it another. A hole makes its wall
+    /// itself.
+    pub fn found_by(&self, by: FeatureUid, body: BodyUid, face: &FaceName) -> FaceName {
+        let renamed = || {
+            matches!(self.def(by)?, FeatureDef::Thread(_)).then_some(())?;
+            let shape = self.body_before(self.position(by)?, body)?;
+            find_face_in(self.kernel, shape, self.cut_walls_on(body), face).ok()?
+        };
+        renamed().unwrap_or_else(|| face.clone())
+    }
+
     /// [`BodySteps::since`] of `face`, known by what is left of it.
     fn since(&self, between: (usize, usize), body: BodyUid, face: &FaceName) -> Way {
-        let wall = wall_under_thread(face);
+        let wall = self.wall(face);
         let there = |at: usize, body: BodyUid| self.has_wall(at, body, &wall);
         self.steps.since(between, body, &there)
     }
@@ -771,7 +1027,7 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
     pub fn made_axis(&self, by: FeatureUid, face: &FaceName) -> Option<Vec3> {
         let at = self.position(by)?;
         let output = self.output(by)?;
-        let wall = wall_under_thread(face);
+        let wall = self.wall(face);
         let kept = output
             .threaded_walls
             .iter()
@@ -782,7 +1038,7 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
                     .iter()
                     .map(|placed| (&placed.face, &placed.cylinder)),
             )
-            .find(|(name, _)| wall_under_thread(name) == wall);
+            .find(|(name, _)| self.wall(name) == wall);
         if let Some((_, cylinder)) = kept {
             return Some(cylinder.axis.direction);
         }
@@ -804,7 +1060,7 @@ impl<'a, K: Kernel> BodyHistory<'a, K> {
                 let found = if there {
                     face.clone()
                 } else {
-                    crate::features::renamed::find_face(self.kernel, shape, face).ok()??
+                    find_face_in(self.kernel, shape, self.cut_walls_on(body), face).ok()??
                 };
                 let cylinder = self.kernel.face_cylinder(shape, &found).ok()?;
                 Some(cylinder.axis.direction)
@@ -1047,6 +1303,7 @@ mod tests {
                 .any(|step| matches!(step.did, Did::Moved { scale: true, .. })),
             first: steps.iter().find(moves).map(|step| step.at),
             steps,
+            own: OnceLock::new(),
         }
     }
 
@@ -1192,17 +1449,5 @@ mod tests {
         let made = |before: usize| timeline.made_of(body(1), before, &|at| at == 7);
         assert_eq!(made(usize::MAX), [body(2), body(3)]);
         assert!(made(5).is_empty());
-    }
-
-    /// A scale for shrinkage leaves a thread its size; any other gives it
-    /// that of a scaled copy.
-    #[test]
-    fn a_scale_near_its_own_size_leaves_a_thread_its_size() {
-        for near in [1.0, 0.998, 1.02, 0.95, 1.05] {
-            assert_eq!(size_factor(near), 1.0, "{near}");
-        }
-        for other in [0.94, 1.06, 1.5, 0.5] {
-            assert_eq!(size_factor(other), other);
-        }
     }
 }

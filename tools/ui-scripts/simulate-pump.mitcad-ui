@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Pump studies in the Simulate workspace (mitcad#6075, app/COMMANDS.md "The
 # Simulate workspace: pump studies"), the input script of
-# tools/ui-simulate-pump-test.sh, tools/ui-windows-simulate-pump-test.ps1
-# and tools/ui-macos-simulate-pump-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-pump.json (a five-bladed
-# impeller of seven bodies), in a 1280 x 800 window:
+# tools/ui-simulate-pump-test.sh, run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-pump.json (a five-bladed impeller of seven bodies),
+# in a 1280 x 800 window:
 #
 #   1. the Pump tab and New Study: Pump1 of the type pump;
 #   2. Pump Operating Point: the impeller as read, 2950 rpm in water, the

@@ -3,8 +3,7 @@
 # check-all sources: app/drawings app/browser app/framework/FloatingLayout.cpp app/MainWindow.cpp tools/cli
 # The drawing workspace's panel can be widened (mitcad#1692, GitHub #266)
 # through the real UI, on Plate (a 40 x 30 x 5 body) placed twice, with a
-# drawing whose base view draws both, that mitcad-cli makes (as
-# tools/ui-windows-drawing-panel-width-test.ps1 does on Windows):
+# drawing whose base view draws both, that mitcad-cli makes:
 #   - Floating, a fresh configuration: the panel is 280 px wide (its first width,
 #      mitcad#5543); the base
 #     view's Shows spans it under its heading, and Update from Model's whole
@@ -148,6 +147,8 @@ open_drawing() {
 
 ui_start_display
 
+# In the Docked twin too: its pass checks that the panel has the width this one
+# remembered, against the widths measured here (mitcad#7779).
 echo "--- Floating: the panel at its first width"
 ui_start_app --chrome=floating --open "$FILE" --no-native-dialogs
 ui_expect_log "plates.mitcad" "the design opened"

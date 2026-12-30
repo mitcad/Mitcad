@@ -15,8 +15,7 @@
 # "Preview bodies:" is read before, during and after each hold, and the
 # block's shape the view draws (its volume: 4000 mm3 whole, less
 # 20 (4 - pi) mm3 for each rounding of 2 mm along a 20 mm edge).
-# Run by tools/ui-ctrl-hides-preview-test.sh (Linux) and
-# tools/ui-windows-ctrl-hides-preview-test.ps1 (Windows).
+# Run by tools/ui-ctrl-hides-preview-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

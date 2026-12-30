@@ -44,6 +44,7 @@
 #include "../files/NewDesignMaterial.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
+#include "../framework/ChoiceDropDowns.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/ToolVariants.hpp" // mitcad#5804
 #include "../framework/CompactView.hpp"
@@ -187,6 +188,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     reset("lockDesigns", general.lockDesigns, defaults.lockDesigns);
     reset("idleMinutes", general.idleMinutes, defaults.idleMinutes);
     reset("newDesignSave", general.newDesignSave, defaults.newDesignSave);
+    // Follow the initial folder (mitcad#7912): off.
+    reset("followInitialFolder", general.followInitialFolder, defaults.followInitialFolder);
     reset("newDesignPreset", general.newDesignPreset, defaults.newDesignPreset);
     // Ground first component (mitcad#6033), beside the preset (mitcad#6108).
     reset("groundFirstComponent", general.groundFirstComponent, defaults.groundFirstComponent);
@@ -371,6 +374,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveTextSize(kDefaultUiSize);
     saveIconSize(kDefaultUiSize);
   }
+  if (resetsRow("preferencesPanelIconSame", "preferencesPanelIconSize")) {
+    savePanelIconSize(kPanelIconSizeUnset); // Icon size's again (mitcad#7665)
+  }
   if (resetsRow("preferencesSystemFont", "preferencesFontFamily")) {
     saveFontFamily(QString());
   }
@@ -467,7 +473,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     drawings::saveViewPreviewsWhilePlacing(true); // every open drawing follows
   }
   if (resetsRow("extrudeDropDowns")) {
-    // Extrude's options as buttons again (off by default).
+    // The command panels' options as icon buttons again (off by default),
+    // the open panels' at once (mitcad#7660).
     saveChoiceDropDownsPreferred(false);
   }
   if (resetsRow("warningsAtCursor", "warningsAtCursorTime", "warningsAtCursorPosition")) {

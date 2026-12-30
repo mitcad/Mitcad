@@ -18,8 +18,6 @@
 #      Distance 13 mm, Δy 3 mm.
 #   4. Close (Esc) ends it; the faces are highlighted under the pointer
 #      again.
-# Run by tools/ui-measure-face-points-test.sh (Floating and Docked) and
-# tools/ui-windows-measure-face-points-test.ps1.
 wait-idle
 command view.top
 command view.fit

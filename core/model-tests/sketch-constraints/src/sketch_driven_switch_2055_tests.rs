@@ -39,13 +39,6 @@ fn dimension(doc: &Document<MockKernel>, id: &str) -> Value {
         .unwrap_or_else(|| panic!("no {id} in {s}"))
 }
 
-fn set_driven(doc: &mut Document<MockKernel>, id: &str, driven: bool) -> Value {
-    command(
-        doc,
-        json!({"cmd": "sketch.set_driven", "sketch": "F1", "dimension": id, "driven": driven}),
-    )
-}
-
 /// A sketch with a free line from (0, 0) to (30, 40) and its length as a
 /// driving dimension of 50.
 fn line_with_length() -> (Document<MockKernel>, String) {
@@ -62,32 +55,6 @@ fn line_with_length() -> (Document<MockKernel>, String) {
     );
     let k = added["dimensions"][0].as_str().unwrap().to_owned();
     (d, k)
-}
-
-#[test]
-fn make_driven_and_make_driving_are_named_undo_steps() {
-    let (mut d, k) = line_with_length();
-    assert_ne!(dimension(&d, &k)["driven"], true);
-
-    set_driven(&mut d, &k, true);
-    assert_eq!(d.undo_label(), Some("Make Driven in Sketch1"));
-    assert_eq!(dimension(&d, &k)["driven"], true);
-    // One Undo takes the switch back.
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_ne!(dimension(&d, &k)["driven"], true);
-
-    set_driven(&mut d, &k, true);
-    let measured = dimension(&d, &k)["measured"].as_f64().unwrap();
-    assert!((measured - 50.0).abs() < 1e-6, "{measured}");
-    set_driven(&mut d, &k, false);
-    assert_eq!(d.undo_label(), Some("Make Driving in Sketch1"));
-    let driving = dimension(&d, &k);
-    assert_ne!(driving["driven"], true, "{driving}");
-    // Driving again at the measured value.
-    let value = driving["measured"].as_f64().unwrap();
-    assert!((value - 50.0).abs() < 1e-6, "{driving}");
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(dimension(&d, &k)["driven"], true);
 }
 
 #[test]

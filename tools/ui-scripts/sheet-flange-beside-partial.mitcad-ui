@@ -30,9 +30,7 @@
 #      Features leaves a flange that ran to a part's mount frames
 #      (mitcad#6945): the flange as before. Edited, Length 12 mm, OK: the
 #      panel does not show how they are read, and the edit keeps it.
-# Run by tools/ui-sheet-flange-beside-partial-test.sh (Linux),
-# tools/ui-windows-sheet-flange-beside-partial-test.ps1 (Windows) and
-# tools/ui-macos-sheet-flange-beside-partial-test.sh (macOS).
+# Run by tools/ui-sheet-flange-beside-partial-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 # Face the edge at x = 5 directly: its 3 mm side strips are face picks, and

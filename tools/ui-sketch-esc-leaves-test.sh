@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/sketch-esc-leaves.mitcad-ui tools/ui-scripts/sketch-esc-leaves.json
 # Esc leaves a sketch nothing was changed in (mitcad#1623) through the real
 # UI, the shared input script tools/ui-scripts/sketch-esc-leaves.mitcad-ui
-# (also run by tools/ui-windows-sketch-esc-leaves-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/sketch-esc-leaves.json): with the
-# preference "Esc leaves an unchanged sketch" off (the default), Esc in a
-# new sketch leaves nothing; with it on, Create Sketch
-# and Esc leaves no sketch and no undo step; Edit Sketch and Esc leaves the
-# sketch as it was; a line drawn keeps the sketch open on Esc, with a hint
-# once; Ctrl+Z on the line, and Esc leaves it.
+# on a design that mitcad-cli makes (tools/ui-scripts/sketch-esc-leaves.json):
+# with the preference "Esc leaves an unchanged sketch" off (the default), Esc
+# in a new sketch leaves nothing; with it on, Create Sketch and Esc leaves no
+# sketch and no undo step; Edit Sketch and Esc leaves the sketch as it was; a
+# line drawn keeps the sketch open on Esc, with a hint once; Ctrl+Z on the
+# line, and Esc leaves it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-esc-leaves-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-esc-leaves.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-esc-leaves.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-esc-leaves.mitcad-ui

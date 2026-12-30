@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: MIT
 # mitcad#1895: a Cloud project whose server is slow never holds the window
-# up. The runner (tools/ui-slow-remote-test.sh, the Windows
-# tools/ui-windows-slow-remote-test.ps1, the macOS
-# tools/ui-macos-slow-remote-test.sh) made the Cloud project Shop
-# (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad recorded,
-# its server a local bare repository behind an ssh that waits a few seconds
-# per connection (tools/ui-scripts/slow-ssh.sh), edit locks on, and opened
-# the loose design gear.mitcad; the UI thread's stalls are logged
-# (MITCAD_TEST_UI_STALL_MS), which the runner reads. The Projects panel
-# lists the open projects only (mitcad#2469): none until gear is saved in
-# Shop. All designs are synthetic.
+# up. The runner (tools/ui-slow-remote-test.sh) made the Cloud project Shop
+# (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad recorded, its
+# server a local bare repository behind an ssh that waits a few seconds per
+# connection (tools/ui-scripts/slow-ssh.sh), edit locks on, and opened the
+# loose design gear.mitcad; the UI thread's stalls are logged
+# (MITCAD_TEST_UI_STALL_MS), which the runner reads. The Projects panel lists
+# the open projects only (mitcad#2469): none until gear is saved in Shop. All
+# designs are synthetic.
 wait-idle
 expect-ever '^UI stall watch: gaps over ' 30
 expect-ever '^Projects panel: no project open: ' 60

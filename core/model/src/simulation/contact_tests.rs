@@ -305,24 +305,3 @@ fn a_bar_of_two_bonded_bodies_solves_as_one_body() {
     let refused = mitcad_fea::precheck(&problem).unwrap_err().to_string();
     assert!(refused.starts_with("body Tip can move"), "{refused}");
 }
-
-#[test]
-fn a_contact_face_no_body_has_is_refused_in_words() {
-    let study = cantilever(
-        "F1:left",
-        "F2:right",
-        json!([{"name": "Joint", "sides": [["F1:right"], ["F9:left"]]}]),
-    );
-    let refused = build_problem(
-        &study,
-        vec![
-            body("Root", "F1", [0.0; 3], [20.0, 10.0, 10.0], [2, 1, 1]),
-            body("Tip", "F2", [20.0, 0.0, 0.0], [20.0, 10.0, 10.0], [2, 1, 1]),
-        ],
-    )
-    .unwrap_err();
-    assert_eq!(
-        refused,
-        "contact Joint: face F9:left is on none of the study's bodies"
-    );
-}

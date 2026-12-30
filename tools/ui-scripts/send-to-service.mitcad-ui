@@ -11,8 +11,7 @@
 #   3. A surface is refused in words: no Zip, no page.
 # The wrappers read the Zips (names, STEP, PDF, DXF). No browser and no file
 # manager open: MITCAD_TEST_LOG_URLS=1 logs the address and the file.
-# Run by tools/ui-send-to-service-test.sh (Linux), tools/ui-windows-send-to-
-# service-test.ps1 and tools/ui-macos-send-to-service-test.sh.
+# Run by tools/ui-send-to-service-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

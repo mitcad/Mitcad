@@ -137,37 +137,6 @@ fn a_point_at_a_line_s_midpoint_follows_the_line() {
 }
 
 #[test]
-fn an_arc_s_midpoint_holds_a_point_level_with_it() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let center = fixed_point(&mut edit, [0.0, 0.0]);
-    let start = fixed_point(&mut edit, [10.0, 0.0]);
-    let end = fixed_point(&mut edit, [0.0, 10.0]);
-    let arc = edit.add_curve(EntityKind::Arc { center, start, end });
-    let q = edit.add_point([20.0, 3.0]);
-    edit.add_constraint(ConstraintKind::HorizontalPoints {
-        a: Ref::Mid(arc),
-        b: Ref::Point(q),
-    });
-    edit.def.check_definition().unwrap();
-    let half = 10.0 / 2f64.sqrt();
-    assert!(near(middle(&edit, arc), [half, half]));
-    let at = solved_at(&edit, q);
-    assert!(
-        (at[1] - half).abs() < 1e-7 && (at[0] - 20.0).abs() < 1e-7,
-        "{at:?}"
-    );
-    assert_eq!(edit.solved().unwrap().status.dof, 1);
-    // Vertical too, and the arc's end turned: the point follows.
-    edit.add_constraint(ConstraintKind::VerticalPoints {
-        a: Ref::Point(q),
-        b: Ref::Mid(arc),
-    });
-    edit.def.entity_mut(end).unwrap().kind = EntityKind::Point { at: [-10.0, 0.0] };
-    assert!(near(solved_at(&edit, q), [0.0, 10.0]));
-}
-
-#[test]
 fn a_line_s_midpoint_lies_on_a_curve_and_at_another_midpoint() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");

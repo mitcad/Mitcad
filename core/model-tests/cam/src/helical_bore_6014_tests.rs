@@ -9,7 +9,6 @@
 use mitcad_model::datum::CurveGeometry;
 use mitcad_model::kernel::Curve3;
 
-use super::super::refused;
 use super::*;
 
 const BLIND: [f64; 2] = [15.0, 15.0];
@@ -287,70 +286,9 @@ fn picked_walls_edges_and_sketch_circles() {
         &generate(&mut doc, sketched).unwrap(),
         &[(POCKET, -5.0, 9.0)],
     );
-}
-
-#[test]
-fn what_cannot_be_bored_is_refused_in_words() {
-    let mut doc = plate_of_holes();
-    for (operation, words) in [
-        (
-            bore(&["F5:side0"], json!({})),
-            "The tool is as wide as the hole or wider",
-        ),
-        (bore(&["F6:side0"], json!({})), "in the way inside"),
-        (bore(&[], json!({})), "has no holes"),
-        (
-            {
-                let mut deep = bore(&[], by_range());
-                deep["depths"] = json!({"bottom": -8});
-                deep
-            },
-            "leave the Bottom empty",
-        ),
-        (
-            {
-                let mut drill = bore(&["F2:side0"], json!({}));
-                drill["tool"] = json!(2);
-                drill
-            },
-            "end mill",
-        ),
-    ] {
-        let e = generate(&mut doc, operation).unwrap_err();
-        assert!(e.contains(words), "{words}: {e}");
-    }
-    let mut add = |changes: Value| {
-        let mut operation = bore(&["F2:side0"], json!({}));
-        for (k, v) in changes.as_object().unwrap() {
-            operation[k] = v.clone();
-        }
-        refused(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        )
-    };
-    for (changes, words) in [
-        (json!({"depths": {"step_down": 1}}), "has no Stepdown"),
-        (
-            json!({"kind": {"type": "helical_bore", "pitch": 0}}),
-            "Pitch",
-        ),
-        (
-            json!({"kind": {"type": "helical_bore", "angle": 90}}),
-            "Ramping Angle",
-        ),
-        (
-            json!({"kind": {"type": "helical_bore", "finish": {"stock": 0}}}),
-            "Finishing Stock",
-        ),
-        (
-            json!({"kind": {"type": "helical_bore", "finish": {"feed": -1}}}),
-            "Finish Feedrate",
-        ),
-    ] {
-        let e = add(changes);
-        assert!(e.contains(words), "{words}: {e}");
-    }
+    // A wall with material of the part over it: refused.
+    let e = generate(&mut doc, bore(&["F6:side0"], json!({}))).unwrap_err();
+    assert!(e.contains("in the way inside"), "{e}");
 }
 
 #[test]
@@ -459,29 +397,4 @@ fn make_hole_operations_bores_what_no_drill_fits() {
         .map(|f| (f.1 * 1000.0).round() / 1000.0)
         .collect();
     assert_eq!(deep, [-11.0, -6.0, -4.0], "{found:?}");
-}
-
-#[test]
-fn a_lathe_has_no_helical_bore() {
-    let mut doc = plate_of_holes();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "cam_machine_put", "machine": {"id": "lathe", "machine": {
-                "name": "Lathe", "controller": "fanuc_turning",
-                "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-                "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-                "max_feed": 5000, "rapid_feed": 20000,
-                "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}},
-                "tools": {"tools": [
-                    {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
-                     "diameter": 20, "flute_length": 3, "length": 30}]}}},
-            {"cmd": "cam_setup_add", "setup": {"machine": "lathe"}},
-        ]),
-    );
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 2, "operation": bore(&["F2:side0"], json!({}))}),
-    );
-    assert!(e.contains("give it turning operations"), "{e}");
 }

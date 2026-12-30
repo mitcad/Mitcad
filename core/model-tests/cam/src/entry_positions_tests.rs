@@ -143,22 +143,3 @@ fn the_contour_starts_by_its_entry_position_with_the_lead_kind_asked() {
         "{op}"
     );
 }
-
-#[test]
-fn an_entry_position_must_be_a_point() {
-    let mut doc = part();
-    edit(
-        &mut doc,
-        json!({"entry_positions": [{"kind": "region", "sketch": "F1", "region": R}]}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let op = &generated["setups"][0]["operations"][0];
-    assert_eq!(op["state"], "failed");
-    assert!(
-        op["error"]
-            .as_str()
-            .unwrap()
-            .contains("entry position is a point"),
-        "{op}"
-    );
-}

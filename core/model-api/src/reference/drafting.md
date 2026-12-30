@@ -85,7 +85,7 @@ manifest, the entities are in chunk files of the project's store.
   version is refused in words (`FileError`: `message` for a person,
   `detail` with the path or handle).
 
-### A drawing's model space and its sheets' paper spaces
+### Model space and paper spaces
 
 Each drawing has one drafting (`Drawing.drafting`, saved as the drawing's
 `drafting` in the form above): a **model space**, and a **paper space**
@@ -133,7 +133,7 @@ annotation number, so a sheet item's number is its entity's handle.
   version brings its chunk files back. MitCad Cloud gets them with the
   design ([MitCad Cloud](documents.md#mitcad-cloud)).
 
-### `drafting_add`
+#### `drafting_add`
 
 ```json
 {"cmd": "drafting_add", "drawing": "D1",
@@ -149,7 +149,7 @@ annotation number, so a sheet item's number is its entity's handle.
 - One undo step, `Add 2 entities to the model space of Drawing1`.
 - Answer: `drawing`, `handles` (in the order given).
 
-### `drafting_modify`
+#### `drafting_modify`
 
 ```json
 {"cmd": "drafting_modify", "drawing": "D1",
@@ -161,7 +161,7 @@ annotation number, so a sheet item's number is its entity's handle.
   with nothing changed, for a handle the space lacks.
 - Answer: `drawing`, `handles`.
 
-### `drafting_erase`
+#### `drafting_erase`
 
 ```json
 {"cmd": "drafting_erase", "drawing": "D1", "sheet": 0, "handles": ["2A", "2B"]}
@@ -170,7 +170,7 @@ annotation number, so a sheet item's number is its entity's handle.
 - One undo step; refused, with nothing erased, for a handle the space
   lacks. Answer: `drawing`, `erased`.
 
-### `drafting_pick`
+#### `drafting_pick`
 
 ```json
 {"query": "drafting_pick", "drawing": "D1", "at": [10, 0.2], "tolerance": 0.5}
@@ -194,7 +194,7 @@ annotation number, so a sheet item's number is its entity's handle.
   `drafting_selection`: the answer's `highlight` then draws the entity
   found.
 
-### `drafting_query`
+#### `drafting_query`
 
 ```json
 {"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [100, 50]]}
@@ -207,8 +207,7 @@ annotation number, so a sheet item's number is its entity's handle.
   for a layer the drawing lacks) keep only those; `offset` (from 0) and
   `limit` give a page of what matches. With any of them the answer also
   has `total` (how many match) and `offset`. MCP's `model_query` gives
-  at most 500 entities unless `limit` is given (2D drafting: agents and
-  mitcad-cli, below).
+  at most 500 entities unless `limit` is given ([Drafting by agents and mitcad-cli](#drafting-by-agents-and-mitcad-cli)).
 
 Code: `core/model/src/drawing/drafting_def.rs` (`DrawingDrafting`, the
 sheet items' bridge, `viewport_projection`),
@@ -433,7 +432,7 @@ the angle format, from `angle_base` in its direction, or with their unit
 (`45d30'15"`, `50g`, `0.5r`, a bearing `N45dE`). A prompt's `default` is
 shown in the drawing's formats.
 
-### `drafting_units`
+#### `drafting_units`
 
 ```json
 {"cmd": "drafting_units", "drawing": "D1", "unit": "inches",
@@ -481,8 +480,6 @@ Code: `core/drafting/src/units.rs`, `header.rs`, `tables.rs`
 (`STANDARD_LINEWEIGHTS`), `dxf/read.rs`, `save.rs`,
 `core/model-api/src/drafting.rs` (`drafting_units`). Tests:
 `core/drafting/src/units/tests.rs`, `header/tests.rs`,
-`dxf/tests.rs` (`lengths_keep_the_file_unit`: an inch, a meter and a
-unitless file read, saved and read again unchanged),
 `save_tests.rs`, `entity_tests.rs`,
 `core/model-tests/api/src/drafting_units_4900_tests.rs` and
 `core/model/src/drawing/drafting_def.rs` (an inch viewport).
@@ -542,7 +539,7 @@ runs are those of `command::COMMANDS` (`line` so far: a first point, then
 next points, each segment a `LINE`; `Close` after two segments draws the
 last one back to the first point and ends it; Enter or Esc ends it).
 
-### `drafting_command_line`
+#### `drafting_command_line`
 
 ```json
 {"cmd": "drafting_command_line", "drawing": "D1", "sheet": 0,
@@ -567,7 +564,7 @@ last one back to the first point and ends it; Enter or Esc ends it).
   `prompt`, `message`, `ended`) with `drawing` and, when a command ended
   having changed the drawing, `undo`, the label of its step.
 
-### `drafting_aliases`
+#### `drafting_aliases`
 
 ```json
 {"cmd": "drafting_aliases", "text": "ln, line\n"}
@@ -580,7 +577,7 @@ last one back to the first point and ends it; Enter or Esc ends it).
 - Answer: `problems` (a line each the file could not give, in words) and
   `commands` as `drafting_commands` gives them.
 
-### `drafting_commands`
+#### `drafting_commands`
 
 ```json
 {"query": "drafting_commands"}
@@ -601,7 +598,7 @@ macOS.
 
 ### A DXF file opened as a drawing
 
-### `drafting_import_dxf`
+#### `drafting_import_dxf`
 
 ```json
 {"cmd": "drafting_import_dxf", "path": "C:/plans/plate.dxf"}
@@ -670,7 +667,7 @@ nearest first), whatever the size of the drawing.
 - The UCS is the world's for now (`Ucs::WORLD` of the command line): the
   guides and the grid follow it when one is set.
 
-### `drafting_snap_settings`
+#### `drafting_snap_settings`
 
 ```json
 {"cmd": "drafting_snap_settings", "drawing": "D1",
@@ -696,7 +693,7 @@ nearest first), whatever the size of the drawing.
   gives them too, as `drafting_snaps` (the defaults for a drawing without
   drafting).
 
-### `drafting_snap`
+#### `drafting_snap`
 
 ```json
 {"query": "drafting_snap", "drawing": "D1", "sheet": 0, "at": [70.4, 100.4],
@@ -728,6 +725,14 @@ nearest first), whatever the size of the drawing.
 - `free` (default false): placed freely, as with Shift or Alt held: no
   running snap, no tracking and no grid; ortho and a typed override hold.
 - `except`: handles of the space not snapped to (those a drag moves).
+- `running_changes` (default none): object snaps turned on or off over the
+  drawing's running ones for this query alone, by name
+  (`{"midpoint": true, "center": false}`): the application's Object snap
+  menu, whose choices are not saved. A kind left out runs as the drawing
+  has it. With `sheet_snaps` a kind turned off is not taken from a view
+  either: the nearest view point of another kind holds. While
+  `object_snaps` is off none of them runs, and an override still holds
+  alone.
 - Answer: `point` (where a click lands), `snap` (the object snap that
   holds) or `guide` (`polar`, `ortho`, `tracking`, `grid`; neither for a
   free point), `entities` (the handles it is on), `lines` (the guide,
@@ -749,12 +754,13 @@ Tests: `core/drafting/src/snap/tests.rs` (each snap kind, the guides, the
 UCS, the tracker, and a pointer moving over the 100 000-entity drawing
 within its per-move budget), `core/model-tests/api/src/drafting_snap_4738_tests.rs`,
 `core/model-tests/drawing-views/src/drafting_sheet_snaps_7453_tests.rs`
-(`sheet_snaps`, `free`, `except`, and `drafting_pick`'s `beside_items`)
-and the UI tests of
-`tools/ui-scripts/drafting-snaps.mitcad-ui` (`tools/ui-drafting-snaps-test.sh`,
-`app.ui-windows-drafting-snaps`, `app.ui-macos-drafting-snaps`).
+(`sheet_snaps`, `free`, `except`, `running_changes` on a view, and
+`drafting_pick`'s `beside_items`) and the UI tests of
+`tools/ui-scripts/drafting-snaps.mitcad-ui` (`tools/ui-drafting-snaps-test.sh`)
+and `tools/ui-scripts/drafting-snap-menu-7755.mitcad-ui`
+(`tools/ui-drafting-snap-menu-7755-test.sh`).
 
-### Layers, line types, line weights, colors and the Properties palette
+### Layers, line types and the Properties palette
 
 An entity's color, line type, line weight and transparency are its own,
 **by layer** (its layer's) or **by block** (those of the block reference
@@ -783,7 +789,7 @@ of states in this session (32 at most; not saved); an isolation's states
 to give back are saved with the drawing (`tables.isolation`, optional:
 drawings saved before load unchanged, no new form version).
 
-### `drafting_add_layer`
+#### `drafting_add_layer`
 
 ```json
 {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls", "current": true}
@@ -793,7 +799,7 @@ drawings saved before load unchanged, no new form version).
 - One undo step, `Add layer Walls to Drawing1`. Answer: `drawing`,
   `layer` (its handle), `name`.
 
-### `drafting_edit_layer`
+#### `drafting_edit_layer`
 
 ```json
 {"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "Walls", "color": 1,
@@ -809,7 +815,7 @@ drawings saved before load unchanged, no new form version).
 - One undo step, `Edit layer Walls of Drawing1`. Answer: `drawing`,
   `layer`.
 
-### `drafting_current_layer`
+#### `drafting_current_layer`
 
 ```json
 {"cmd": "drafting_current_layer", "drawing": "D1", "layer": "Walls"}
@@ -820,7 +826,7 @@ drawings saved before load unchanged, no new form version).
   Selection Current; of `sheet`'s paper space, else the model space).
   Refused for a frozen layer. Answer: `drawing`, `layer`.
 
-### `drafting_isolate_layers`
+#### `drafting_isolate_layers`
 
 ```json
 {"cmd": "drafting_isolate_layers", "drawing": "D1", "layers": ["Walls"], "handles": ["2A"]}
@@ -831,7 +837,7 @@ drawings saved before load unchanged, no new form version).
   them unless it is one. A second isolation keeps the first one's states.
   Answer: `drawing`, `layers` (handles).
 
-### `drafting_unisolate_layers`
+#### `drafting_unisolate_layers`
 
 ```json
 {"cmd": "drafting_unisolate_layers", "drawing": "D1"}
@@ -840,7 +846,7 @@ drawings saved before load unchanged, no new form version).
 - Gives the layers the states they had before the first isolation and the
   current layer back; refused when none are isolated.
 
-### `drafting_layer_previous`
+#### `drafting_layer_previous`
 
 ```json
 {"cmd": "drafting_layer_previous", "drawing": "D1"}
@@ -851,7 +857,7 @@ drawings saved before load unchanged, no new form version).
   last change of states; names and new layers stay. Answer: `drawing`,
   `previous` (how many more steps back there are).
 
-### `drafting_match_layer`
+#### `drafting_match_layer`
 
 ```json
 {"cmd": "drafting_match_layer", "drawing": "D1", "handles": ["2B", "2C"], "entity": "2A"}
@@ -861,7 +867,7 @@ drawings saved before load unchanged, no new form version).
   another `entity`'s layer, of `sheet`'s paper space or the model space.
   Answer: `drawing`, `layer`, `handles`.
 
-### `drafting_load_linetype`
+#### `drafting_load_linetype`
 
 ```json
 {"cmd": "drafting_load_linetype", "drawing": "D1", "names": ["HIDDEN"]}
@@ -872,7 +878,7 @@ drawings saved before load unchanged, no new form version).
   lists those not loaded); one already loaded stays. Answer: `drawing`,
   `linetypes` (handles).
 
-### `drafting_line_display`
+#### `drafting_line_display`
 
 ```json
 {"cmd": "drafting_line_display", "drawing": "D1", "ltscale": 2, "celtscale": 1,
@@ -884,7 +890,7 @@ drawings saved before load unchanged, no new form version).
   (`$LWDISPLAY`: line weights on the screen; they always plot). Answer:
   the three.
 
-### `drafting_viewport_layers`
+#### `drafting_viewport_layers`
 
 ```json
 {"cmd": "drafting_viewport_layers", "drawing": "D1", "view": 3,
@@ -895,7 +901,7 @@ drawings saved before load unchanged, no new form version).
   viewport only: its view's `frozen_layers`. Answer: `drawing`, `view`,
   `frozen_layers`.
 
-### `drafting_set_properties`
+#### `drafting_set_properties`
 
 ```json
 {"cmd": "drafting_set_properties", "drawing": "D1", "handles": ["2A", "2B"],
@@ -915,13 +921,13 @@ drawings saved before load unchanged, no new form version).
   typed as the command line reads it (lengths in the drawing's unit,
   angles in its format, points `x,y`); the keys are those
   `drafting_properties` marks `editable` (every type's rows, the
-  selection instead of `handles` and `plot_style`: "2D drafting: the
-  Properties palette of every entity kind" below).
+  selection instead of `handles` and `plot_style`: "The Properties palette
+  by entity kind" below).
 - Refused for an entity on a locked layer. One undo step, `Change the
   properties of 2 entities of the model space of Drawing1`. Answer:
   `drawing`, `handles`.
 
-### `drafting_match_properties`
+#### `drafting_match_properties`
 
 ```json
 {"cmd": "drafting_match_properties", "drawing": "D1", "source": "2A",
@@ -945,7 +951,7 @@ drawings saved before load unchanged, no new form version).
   (when there are any) lists the named special properties no entity took,
   because the source or every entity is of a kind without them.
 
-### `drafting_layers`
+#### `drafting_layers`
 
 ```json
 {"query": "drafting_layers", "drawing": "D1", "view": 3}
@@ -963,7 +969,7 @@ drawings saved before load unchanged, no new form version).
   (the library's names not loaded), `lineweights` (-3 and the 24
   standard weights), `ltscale`, `celtscale`, `lineweights_shown`.
 
-### `drafting_properties`
+#### `drafting_properties`
 
 ```json
 {"query": "drafting_properties", "drawing": "D1", "sheet": 0, "handles": ["2A"]}
@@ -990,8 +996,8 @@ drawings saved before load unchanged, no new form version).
   `at`, `height`, `rotation` (a multiline text also `width`); a block
   reference `at`, `rotation`, `scale_x`, `scale_y`.
 - `selected`, `types`, `rows` (every type's own rows),
-  `transparency_name` and plot styles: "2D drafting: the Properties
-  palette of every entity kind" below.
+  `transparency_name` and plot styles: "The Properties palette by
+  entity kind" below.
 
 Code: `core/drafting/src/layers.rs`, `core/drafting/src/properties.rs`,
 `core/model-api/src/drafting_layers.rs`, `app/drawings/DraftLayerList.cpp`,
@@ -999,7 +1005,7 @@ Code: `core/drafting/src/layers.rs`, `core/drafting/src/properties.rs`,
 `core/drafting/src/layers/tests.rs` (by layer and by block resolution),
 `core/drafting/src/properties/tests.rs`,
 `core/model-tests/api/src/drafting_layers_4743_tests.rs`,
-the UI test `tools/ui-scripts/drafting-layers.mitcad-ui` on Linux, Windows and macOS.
+the UI test `tools/ui-scripts/drafting-layers.mitcad-ui`.
 
 ### The drafting view
 
@@ -1008,7 +1014,7 @@ tiles, one for each chunk of the space's store, by the chunk's token: a
 view keeps the tiles it holds and sends their tokens, so that after an
 edit only the tiles of the chunks it touched come again.
 
-### `drafting_view`
+#### `drafting_view`
 
 ```json
 {"query": "drafting_view", "drawing": "D1", "window": [[0, 0], [400, 300]],
@@ -1087,7 +1093,7 @@ and `known`, an edit's one tile, dashes by `$LTSCALE` and in a viewport
 with `$PSLTSCALE` on and off, `drafting_drawn`),
 `core/model-tests/api/src/drafting_view_locked_5826_tests.rs` (a
 viewport's `locked` set, cleared, undone and redone), the UI test
-`tools/ui-scripts/drafting-viewport-locked-5826.mitcad-ui` on Linux,
+`tools/ui-scripts/drafting-viewport-model-tab-5814.mitcad-ui` on Linux,
 Windows and macOS (the view's panel's Display Locked note).
 
 ### Selection and grips
@@ -1154,7 +1160,7 @@ to). Selecting changes no drawing and makes no undo step.
   region, an entity MitCad does not read, a sheet's viewport turned or
   mirrored).
 
-### `drafting_select`
+#### `drafting_select`
 
 ```json
 {"cmd": "drafting_select", "drawing": "D1", "how": "window",
@@ -1177,7 +1183,7 @@ to). Selecting changes no drawing and makes no undo step.
   now); a click's `picked` (or null) and `under` (how many entities are
   under it); a window's `kind` and `found`.
 
-### `drafting_selection`
+#### `drafting_selection`
 
 ```json
 {"query": "drafting_selection", "drawing": "D1",
@@ -1211,8 +1217,7 @@ layers, the highlight), `core/drafting/src/grips/tests.rs`,
 `core/model-tests/api/src/drafting_select_4739_tests.rs`, the unit test
 `draft_selection`, and the UI tests of
 `tools/ui-scripts/drafting-selection.mitcad-ui`
-(`tools/ui-drafting-selection-test.sh`, `app.ui-windows-drafting-selection`,
-`app.ui-macos-drafting-selection`).
+(`tools/ui-drafting-selection-test.sh`).
 
 ### Draw commands
 
@@ -1275,9 +1280,7 @@ aliases. Lengths are in the drawing's unit, angles in degrees as typed.
 
 Code: `core/drafting/src/command/draw*.rs`. Tests: the modules' own
 (`cargo test -p mitcad-drafting draw`),
-`core/model-tests/api/src/drafting_draw_4740_tests.rs`, and the UI test
-`tools/ui-scripts/drafting-draw.mitcad-ui` (`app.ui-windows-drafting-draw`,
-`tools/ui-drafting-draw-test.sh`, `app.ui-macos-drafting-draw`).
+`core/model-tests/api/src/drafting_draw_4740_tests.rs`.
 
 ### The modify commands: transforms
 
@@ -1377,10 +1380,7 @@ Code: `core/drafting/src/command/modify/`, `core/drafting/src/command/pick.rs`
 `core/geom2d/src/bulge.rs`. Tests: `core/drafting/src/command/modify/tests.rs`
 (each command, also on polylines with arcs and widths),
 `core/geom2d/src/bulge.rs`,
-`core/model-tests/api/src/drafting_modify_4742_tests.rs`, and the UI test
-`tools/ui-scripts/drafting-modify-geometry.mitcad-ui`
-(`tools/ui-drafting-modify-geometry-test.sh`, `app.ui-windows-drafting-modify-geometry`,
-`app.ui-macos-drafting-modify-geometry`).
+`core/model-tests/api/src/drafting_modify_4742_tests.rs`.
 
 ### Texts, multileaders, tables and text styles
 
@@ -1427,7 +1427,7 @@ command one undo step named after it:
 A text typed for a multiline text, a multileader or a table cell keeps
 its formatting codes; its line breaks become paragraphs (`\P`).
 
-### `drafting_add_text_style`
+#### `drafting_add_text_style`
 
 ```json
 {"cmd": "drafting_add_text_style", "drawing": "D1", "name": "Notes", "current": true}
@@ -1439,7 +1439,7 @@ its formatting codes; its line breaks become paragraphs (`\P`).
 - One undo step, `Add text style Notes to Drawing1`. Answer: `drawing`,
   `style` (its handle), `name`.
 
-### `drafting_edit_text_style`
+#### `drafting_edit_text_style`
 
 ```json
 {"cmd": "drafting_edit_text_style", "drawing": "D1", "style": "Notes",
@@ -1453,7 +1453,7 @@ its formatting codes; its line breaks become paragraphs (`\P`).
 - One undo step, `Edit text style Notes of Drawing1`. Answer: `drawing`,
   `style`.
 
-### `drafting_text_styles`
+#### `drafting_text_styles`
 
 ```json
 {"query": "drafting_text_styles", "drawing": "D1"}
@@ -1593,7 +1593,7 @@ into its lines and arcs, each reference as `drafting_explode` does), **Edit Bloc
 (`BE`; a point on a reference, or the option Name and a block's name)
 and **Close Block** (`BC`; Save or Discard).
 
-### `drafting_define_block`
+#### `drafting_define_block`
 
 ```json
 {"cmd": "drafting_define_block", "drawing": "D1", "name": "Door",
@@ -1612,7 +1612,7 @@ and **Close Block** (`BC`; Save or Discard).
 - One undo step, `Define the block Door in Drawing1`. Answer: `drawing`,
   `block` (its handle), `reference` (`convert`'s; else null).
 
-### `drafting_insert_block`
+#### `drafting_insert_block`
 
 ```json
 {"cmd": "drafting_insert_block", "drawing": "D1", "block": "Door",
@@ -1630,7 +1630,7 @@ and **Close Block** (`BC`; Save or Discard).
 - `file`, `base` and `file_drawing` take the block from a `.dxf`, `.dwg`
   or `.mitcad` file: "2D drafting: a block from a list or a file" below.
 
-### `drafting_set_attributes`
+#### `drafting_set_attributes`
 
 ```json
 {"cmd": "drafting_set_attributes", "drawing": "D1", "handle": "2C",
@@ -1641,7 +1641,7 @@ and **Close Block** (`BC`; Save or Discard).
   tag it does not have or a reference on a locked layer. One undo step.
   Answer: `drawing`, `handle`.
 
-### `drafting_explode`
+#### `drafting_explode`
 
 ```json
 {"cmd": "drafting_explode", "drawing": "D1", "handles": ["2C"]}
@@ -1659,7 +1659,7 @@ and **Close Block** (`BC`; Save or Discard).
   cannot keep. One undo step. Answer: `drawing`, `handles` (the new
   entities).
 
-### `drafting_edit_block`
+#### `drafting_edit_block`
 
 ```json
 {"cmd": "drafting_edit_block", "drawing": "D1", "reference": "2C"}
@@ -1674,7 +1674,7 @@ and **Close Block** (`BC`; Save or Discard).
   copies' handles, `first_new`: entities from this handle on drawn since
   belong to the block).
 
-### `drafting_close_block`
+#### `drafting_close_block`
 
 ```json
 {"cmd": "drafting_close_block", "drawing": "D1", "save": true}
@@ -1686,7 +1686,7 @@ and **Close Block** (`BC`; Save or Discard).
   another block). `"save": false` discards them.
 - One undo step. Answer: `drawing`, `block`, `saved`.
 
-### `drafting_blocks`
+#### `drafting_blocks`
 
 ```json
 {"query": "drafting_blocks", "drawing": "D1"}
@@ -1712,8 +1712,7 @@ cycles, the edit in place through a scaled and turned reference saved
 and read back, the renderer, the snaps, the command line),
 `core/model-tests/api/src/drafting_blocks_4747_tests.rs`, and the UI
 tests of `tools/ui-scripts/drafting-blocks.mitcad-ui`
-(`tools/ui-drafting-blocks-test.sh`, `app.ui-windows-drafting-blocks`,
-`app.ui-macos-drafting-blocks`).
+(`tools/ui-drafting-blocks-test.sh`).
 
 ### Measure, inquiry and the clipboard
 
@@ -1775,7 +1774,7 @@ the design's command line's: a copy in one drawing pastes in another of
 the same design; another design's command line is given a clip with
 `drafting_command_line`'s `clipboard`. A clip's `source` is `drafting`,
 or `sketch` for a sketch's curves made into entities, which paste alike
-("2D drafting: sketch interop").
+("Sketch interop").
 
 ### The command line's clipboard
 
@@ -1790,7 +1789,7 @@ or `sketch` for a sketch's curves made into entities, which paste alike
   input (a clip `drafting_copy` or a copy in another design gave);
   refused in words when it is no clip or comes from a newer MitCad.
 
-### `drafting_copy`
+#### `drafting_copy`
 
 ```json
 {"query": "drafting_copy", "drawing": "D1", "sheet": 0,
@@ -1803,7 +1802,7 @@ or `sketch` for a sketch's curves made into entities, which paste alike
   extents.
 - Answer: `drawing`, `clip` (as above) and `left_out`.
 
-### `drafting_paste`
+#### `drafting_paste`
 
 ```json
 {"cmd": "drafting_paste", "drawing": "D2", "at": [100, 50],
@@ -1873,7 +1872,7 @@ the selection, until Enter), **Add Current Scale** (`aiobjectscaleadd`),
 Positions** (`annoreset`) and **Scale List** (`scalelistedit`: Add,
 Delete, Reset) do the same as the commands below.
 
-### `drafting_annotation_scale`
+#### `drafting_annotation_scale`
 
 ```json
 {"cmd": "drafting_annotation_scale", "drawing": "D1", "scale": "1:50"}
@@ -1883,7 +1882,7 @@ Delete, Reset) do the same as the commands below.
   for one the list lacks. One undo step. Answer: `drawing`, `scales`,
   `current`, `own_list` (as `drafting_scales`).
 
-### `drafting_scale_list`
+#### `drafting_scale_list`
 
 ```json
 {"cmd": "drafting_scale_list", "drawing": "D1", "add": ["1:25"], "remove": ["1:20"]}
@@ -1896,7 +1895,7 @@ Delete, Reset) do the same as the commands below.
   and the last one. Objects keep their representations of a scale
   taken out. One undo step. Answer as `drafting_annotation_scale`.
 
-### `drafting_object_scales`
+#### `drafting_object_scales`
 
 ```json
 {"cmd": "drafting_object_scales", "drawing": "D1", "handles": ["2A"],
@@ -1914,7 +1913,7 @@ Delete, Reset) do the same as the commands below.
   entity not in the space. One undo step. Answer: `drawing`, `changed`,
   `skipped`, `entities` (`handle`, `annotative`, `scales` by name).
 
-### `drafting_scales`
+#### `drafting_scales`
 
 ```json
 {"query": "drafting_scales", "drawing": "D1"}
@@ -1931,9 +1930,7 @@ implements), `core/drafting/src/annotation/dxf.rs` (reading),
 `core/model-api/src/drafting_annotation.rs`. Tests:
 `core/drafting/src/annotation/tests.rs`,
 `core/model-tests/api/src/drafting_annotation_4901_tests.rs` (viewports
-at 1:50 and 1:5 showing a DXF file's text at the same paper size), the
-UI test `tools/ui-scripts/drafting-annotation-scaling.mitcad-ui` on
-Linux, Windows and macOS.
+at 1:50 and 1:5 showing a DXF file's text at the same paper size).
 
 ### User coordinate systems
 
@@ -2038,7 +2035,7 @@ height is the font's `above` units, each character advances where its
 shape's pen ends, times the width factor; a fitted text's width factor
 is the box's width over the measured one.
 
-### `drafting_font_setup`
+#### `drafting_font_setup`
 
 ```json
 {"cmd": "drafting_font_setup", "folders": ["C:/fonts"],
@@ -2053,7 +2050,7 @@ is the box's width over the measured one.
 - Answer: `folders`, `mapped` (the map's entries) and `problems` (each
   line of the map it could not read, in words).
 
-### `drafting_fonts`
+#### `drafting_fonts`
 
 ```json
 {"query": "drafting_fonts", "drawing": "D1"}
@@ -2145,7 +2142,7 @@ pattern file"). Its patterns are found before MitCad's own of the same
 name, by **Hatch**'s **Pattern** and by `drafting_add`'s hatches; a hatch
 with one of them is a custom pattern (`pattern_type` 2) in a DXF file.
 
-### `drafting_hatch_patterns`
+#### `drafting_hatch_patterns`
 
 ```json
 {"cmd": "drafting_hatch_patterns", "text": "*BRICKS, my bricks\n0, 0,0, 0,6\n90, 0,0, 6,6, 6,-6\n"}
@@ -2277,8 +2274,8 @@ style, one undo step when it ends:
 - **Dimension Style** (`dim_style`, `D` or `DST`): `Dimension style to
   make current` by its name (the current one by default), or **Save**:
   `Name of the new dimension style`, a copy of the current one made
-  current, or **Variable**: a variable of the current style ("2D
-  drafting: a dimension style's own variables").
+  current, or **Variable**: a variable of the current style ("A
+  dimension style's own variables").
 - **Dimension Override** (`dim_override`, `DOV`): `Dimension variable to
   override` by its DXF name (`DIMTXT`, `DIMDEC`, `DIMSCALE`, …), `Its
   value`, then `Select dimensions`; **Clear** takes every override off
@@ -2304,7 +2301,7 @@ read, the 2D DXF corpus's dimensions), `core/model-drawing/src/annotate_drafting
 (a dimension at 1:1 drawn as a sheet's, at DIMSCALE 50 fifty times the
 size, every kind), `core/model-tests/api/src/drafting_dimensions_4745_tests.rs`.
 
-### 2D drafting: DXF read and write of a drawing's spaces
+### DXF read and write of the spaces
 
 A drawing is written back as a DXF file with what was read from one;
 the reader now reads the paper spaces too (this replaces what "Reading a DXF file into a drawing" and "A file's
@@ -2337,7 +2334,7 @@ space viewport and an empty paper space gets one in its middle showing
 the whole model space, fitted to 85 % of the sheet (what mitcad-cli
 plots of a file drawn only in its model space).
 
-### `drafting_export_dxf`
+#### `drafting_export_dxf`
 
 ```json
 {"cmd": "drafting_export_dxf", "drawing": "D1", "path": "/tmp/plan.dxf"}
@@ -2351,14 +2348,14 @@ plots of a file drawn only in its model space).
   51; a 3D one, or one the file has turned by another angle than quarter
   turns, stays as the file had it). The file's version is the drawing's `$ACADVER`,
   `AC1027` for a drawing without one, or the `version` chosen (see
-  "2D drafting: the DXF version written"); R2007 (`AC1021`)
+  "The DXF version written"); R2007 (`AC1021`)
   and newer are UTF-8, older ones Windows-1252 with `\U+XXXX`.
 - `block`: one of the drawing's blocks by name, written as a drawing of
   its own (write block): its entities in the model space, moved so that
   its base point is the origin, with only the table entries and blocks
   they use. `handles` (with `sheet` and `base`) and
   `space` write objects of a space or the model space alone the same
-  way: see "2D drafting: Write Block".
+  way: see "Write Block".
 - What a drawing read from a file keeps is written back as it was:
   handles and `$HANDSEED` (new handles after it), the header's
   variables, every table entry with its other applications' data,
@@ -2387,7 +2384,7 @@ plots of a file drawn only in its model space).
 - Answer: `path`, `bytes`, `version`, `layouts` (0 for a block),
   `constraints_not_written` and `notes` (the drawing's
   constraints its records cannot carry, and the file's own constraint
-  objects, written back as read; 0 and none for a block; "2D drafting:
+  objects, written back as read; 0 and none for a block; "Drafting
   constraints", Saved).
 - Refused in words: a drawing whose drafting files are missing, a block
   the drawing has not.
@@ -2449,7 +2446,7 @@ space:
   `$PSTYLEMODE` (0 named, else color-dependent) and the plot style
   names of the `ACAD_PLOTSTYLENAME` dictionary are read with the file.
 
-### `drafting_page_setup`
+#### `drafting_page_setup`
 
 ```json
 {"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0, "style_table": "monochrome.ctb",
@@ -2471,7 +2468,7 @@ space:
   `height` or null, `fit`, `quarter_turns`, `page_setup`: the page setup
   it was taken from), `warnings`.
 
-### `drafting_plot_style_table`
+#### `drafting_plot_style_table`
 
 ```json
 {"cmd": "drafting_plot_style_table", "drawing": "D1", "path": "/plot styles/pens.ctb"}
@@ -2485,7 +2482,7 @@ space:
   `color` or `named`, `description`, `styles`, `builtin`), `removed`,
   `tables` (as `drafting_plot_setup`).
 
-### `drafting_plot_setup`
+#### `drafting_plot_setup`
 
 ```json
 {"query": "drafting_plot_setup", "drawing": "D1", "sheet": 0}
@@ -2512,7 +2509,7 @@ pictures, dashes with `$PSLTSCALE` on and off, points, annotative text,
 dimension and hatch at one paper size in 1:50 and 1:5 viewports, plot
 styles and paper), `core/model-tests/api/src/drafting_plot_4749_tests.rs`.
 
-### 2D drafting: agents and mitcad-cli
+### Drafting by agents and mitcad-cli
 
 Agents draw and read 2D drafting through MCP's `model_command` and
 `model_query` with the commands and queries above; the `drafting-2d`
@@ -2584,10 +2581,9 @@ filters and pages), `core/mcp/src/lib.rs` (`mcp_defaults`,
 `core/model-tests/api/src/drafting_agents_4751_tests.rs`,
 `core/mcp/src/tests.rs` (the page MCP gives), `core/mcp/src/guide_tests.rs`
 (the guide's examples), `tools/cli/ctests/drafting-agents-4751.cmake`
-(`cli.drafting_line_read_back`, `cli.mcp_drafting`,
-`cli.drafting_convert`, `cli.drafting_plot`: `tools/cli/drafting-plot-test.cmake`).
+(`cli.mcp_drafting`, `cli.drafting_convert`, `cli.drafting_plot`: `tools/cli/drafting-plot-test.cmake`).
 
-### 2D drafting: a DXF layout's paper size
+### A DXF layout's paper size
 
 A sheet opened from a DXF layout has the layout's paper size, and a
 sheet's size is written as its layout's paper (before, every layout's
@@ -2634,11 +2630,10 @@ drawing; a file's layouts written back unchanged, and one changed),
 `core/model-tests/api/src/drafting_layout_paper_5032_tests.rs` (the
 sheets' sizes of a millimeter and an inch file; a new A2 sheet written
 and read back as A2; a file's layouts written back unchanged, and with
-its A1 sheet made A2), the UI tests `app.ui-windows-drafting-layout-paper`,
-`app.ui-macos-drafting-layout-paper` and `tools/ui-drafting-layout-paper-test.sh`
+its A1 sheet made A2) and `tools/ui-drafting-layout-paper-test.sh`
 (`tools/ui-scripts/drafting-layout-paper.mitcad-ui`).
 
-### 2D drafting: gradients plotted
+### Gradients plotted
 
 A gradient hatch (a hatch's `gradient`) is plotted as the
 drafting view paints it: its colors laid out over the box of its area
@@ -2665,11 +2660,9 @@ plotted to PDF and SVG, read back as pictures and compared with it
 through a viewport's window; monochrome black),
 `core/drafting/src/plot/tests.rs` (a gradient's colors through the
 monochrome and grayscale tables),
-`core/model-tests/api/src/drafting_gradient_plot_5034_tests.rs`,
-`tools/cli/ctests/drafting-gradient-plot-5034.cmake`
-(`cli.drafting_gradient_plot`).
+`core/model-tests/api/src/drafting_gradient_plot_5034_tests.rs`.
 
-### 2D drafting: a dimension style's own variables
+### A dimension style's own variables
 
 A dimension style's variables are set by their DXF names, as Dimension
 Override sets them on single dimensions ("Dimensions and dimension
@@ -2711,7 +2704,7 @@ DIMLFAC not 0; a value refused is said in words and nothing changes.
   to `Its value` as Variable does (a style of that name is made current
   instead).
 
-### `drafting_edit_dim_style`
+#### `drafting_edit_dim_style`
 
 ```json
 {"cmd": "drafting_edit_dim_style", "drawing": "D1", "style": "Standard",
@@ -2727,7 +2720,7 @@ DIMLFAC not 0; a value refused is said in words and nothing changes.
   `drafting_dim_styles` gives them), `redrawn` (how many dimensions lost
   their file's block).
 
-### `drafting_dim_styles`
+#### `drafting_dim_styles`
 
 ```json
 {"query": "drafting_dim_styles", "drawing": "D1"}
@@ -2748,13 +2741,11 @@ Code: `core/drafting/src/dimension/style_edit.rs`,
 `core/drafting/src/dimension/style_edit_tests.rs` (a style's variable
 redrawing its dimensions but one with an override, a file's block
 dropped, refusals, the tolerance and limit texts, the style through
-DXF), `core/drafting/src/command/dim_cmds_tests.rs`
-(`dimension_style_sets_a_variable_of_the_current_style`),
-`core/model-drawing/src/annotate_drafting_tests.rs` (a toleranced linear
-dimension laid out with its stacked parts),
+DXF), `core/model-drawing/src/annotate_drafting_tests.rs` (a toleranced
+linear dimension laid out with its stacked parts),
 `core/model-tests/api/src/drafting_dim_style_5031_tests.rs`.
 
-### 2D drafting: text boxes, annotative context data, line type elements and the grid
+### Text boxes, context data and the grid
 
 A text, multiline text, attribute definition and multileader text are
 picked, windowed and indexed by the box they are drawn in: the layout in
@@ -2808,12 +2799,10 @@ Code: `core/drafting/src/outline.rs` (`text_box`, `mtext_box`,
 `app/drawings/DraftingCanvas.cpp` (`paintGrid`). Tests:
 `core/drafting/src/text/face_tests.rs`,
 `core/drafting/src/annotation/context_tests.rs`,
-`core/model-tests/api/src/drafting_linetype_elements_5015_tests.rs`,
-`app.ui-windows-drafting-hatch` (a pattern of the user's own `.pat`
-file) and `app.ui-windows-drafting-ucs` (the grid turned with the UCS),
-with their Linux and macOS wrappers.
+`core/model-tests/api/src/drafting_linetype_elements_5015_tests.rs` (a pattern
+of the user's own `.pat` file).
 
-### 2D drafting: an erased entity's objects in DXF
+### An erased entity's objects in DXF
 
 `drafting_export_dxf` leaves out the objects of an entity that is no
 longer in the drawing: an erased entity's extension dictionary and
@@ -2835,7 +2824,7 @@ erased, a line's extension dictionary with its record, an undone erase),
 `core/model-tests/api/src/drafting_orphans_5065_tests.rs` (erased on the
 command line, exported, undone and exported again).
 
-### 2D drafting: the DXF writer's files in a strict reader
+### The DXF writer's files in a strict reader
 
 `drafting_export_dxf` writes what a strict DXF reader (one that discards
 a drawing at its first unexpected group) needs; each was found by
@@ -2875,10 +2864,9 @@ Code: `core/drafting/src/dxf/write.rs`, `write/objects.rs`
 `write/hatch.rs`, `write/annotative.rs`, `core/drafting/src/dxf/read.rs`
 (`dictionary_var`), `core/model-api/src/script.rs`. Tests:
 `core/drafting/src/dxf/strict_tests.rs`,
-`core/drafting/src/dxf/write_tests.rs`
-(`a_block_is_written_as_a_drawing_of_its_own`).
+`core/drafting/src/dxf/write_tests.rs`.
 
-### 2D drafting: a script's dimension blocks tested
+### A script's dimension blocks tested
 
 `run_script_steps` installs the dimension layout once per process,
 so a Rust test among others that send commands passes with
@@ -2893,7 +2881,7 @@ Tests: `tools/cli/ctests/drafting-dimension-blocks-5086.cmake`,
 `tools/cli/tests/drafting_dimension_blocks.json`,
 `tools/cli/drafting-dimension-blocks-test.cmake`.
 
-### 2D drafting: made context data at its own scale
+### Made context data at its own scale
 
 `drafting_export_dxf` writes a context data object it makes for an
 annotative object's representation (one added in MitCad) from the
@@ -2912,7 +2900,7 @@ Code: `core/drafting/src/dxf/write/annotative.rs`. Test:
 `core/drafting/src/dxf/strict_tests.rs`
 (`made_context_data_is_written_at_its_representation_s_scale`).
 
-### 2D drafting: a DXF layout with an empty paper space
+### A DXF layout with an empty paper space
 
 A DXF layout is a sheet also when nothing is drawn on its paper space
 (before, such a layout was no sheet, and a file whose layouts were all
@@ -2940,7 +2928,7 @@ Code: `core/drafting/src/dxf/read/layouts.rs` (`layouts`, `layout_tab`),
 Layout2), `core/model-tests/api/src/drafting_empty_layouts_5084_tests.rs`,
 the ctest `cli.drafting_convert` (the corpus file's two sheets).
 
-### 2D drafting: a file's layouts written as the drawing's sheets are
+### A file's layouts written as the sheets
 
 **`drafting_export_dxf`** writes the layouts of the drawing's sheets and
 no other, in the sheets' order (before, every layout of the file it was
@@ -2979,7 +2967,7 @@ Code: `core/drafting/src/dxf/write/gone_layouts.rs`,
 `AC1015`),
 `core/model-tests/api/src/drafting_sheet_layouts_5105_tests.rs`.
 
-### 2D drafting: a DWG file opened as a drawing
+### A DWG file opened as a drawing
 
 A `.dwg` drawing of R13 to R2018 (`AC1012` to `AC1032`) opens as a
 drawing the way a DXF file does ("A DXF file opened as a drawing"): its
@@ -3038,7 +3026,7 @@ What the 2D read leaves or draws otherwise, counted in the answer:
   than above becomes a base view of the design's bodies seen that way
   (its direction and twist), at the viewport's place and scale.
 
-### `drafting_import_dwg`
+#### `drafting_import_dwg`
 
 ```json
 {"cmd": "drafting_import_dwg", "path": "C:/plans/plan.dwg"}
@@ -3081,7 +3069,7 @@ folder's `known.txt`),
 `core/model-tests/api/src/drafting_dwg_4752_tests.rs` (also a layout
 viewport looking at the model in 3D as a base view).
 
-### 2D drafting: constraints
+### Drafting constraints
 
 A drawing's 2D drafting may have constraints on picked entities, optional
 as in a sketch. They are their own objects (a store of their own beside
@@ -3197,7 +3185,7 @@ each an annotational constraint of its value, style and text place.
 on the entities selected go. A constraint added says how its group
 stands (`Fully constrained.`, `3 degrees of freedom.`).
 
-### `drafting_add_constraint`
+#### `drafting_add_constraint`
 
 ```json
 {"cmd": "drafting_add_constraint", "drawing": "D1", "kind": "aligned",
@@ -3217,7 +3205,7 @@ stands (`Fully constrained.`, `3 degrees of freedom.`).
   `expression`, `value`: drawing unit or radians, `form`), `groups` (as
   `drafting_constraints`).
 
-### `drafting_edit_constraint`
+#### `drafting_edit_constraint`
 
 ```json
 {"cmd": "drafting_edit_constraint", "drawing": "D1", "constraint": "d1",
@@ -3228,7 +3216,7 @@ stands (`Fully constrained.`, `3 degrees of freedom.`).
   refused when the geometry cannot reach it), `name` (the expressions
   that use it follow), `form`, `style`, `text_at`: at least one.
 
-### `drafting_delete_constraints`
+#### `drafting_delete_constraints`
 
 ```json
 {"cmd": "drafting_delete_constraints", "drawing": "D1", "entities": ["2A"]}
@@ -3237,7 +3225,7 @@ stands (`Fully constrained.`, `3 degrees of freedom.`).
 - `constraints` by handle or name, and every constraint on the
   `entities`; the entities stay. Answer: `removed` (how many).
 
-### `drafting_convert_dimensions`
+#### `drafting_convert_dimensions`
 
 ```json
 {"cmd": "drafting_convert_dimensions", "drawing": "D1", "dimensions": ["3C"]}
@@ -3249,7 +3237,7 @@ stands (`Fully constrained.`, `3 degrees of freedom.`).
   its value, style and text place; the dimension goes. Answer:
   `constraints`.
 
-### `drafting_constraints`
+#### `drafting_constraints`
 
 ```json
 {"query": "drafting_constraints", "drawing": "D1", "entities": ["2A"]}
@@ -3274,7 +3262,7 @@ following edits and parameters), `core/drafting/src/constraint/build.rs`
 `core/model-tests/api/src/drafting_table_constraints_6715_tests.rs`, the UI test
 `tools/ui-scripts/drafting-constraints.mitcad-ui`.
 
-### 2D drafting: constraints drawn and plotted
+### Constraints drawn and plotted
 
 What a view draws of a space's constraints, and how a drawing shows them:
 
@@ -3327,7 +3315,7 @@ annotational constraints' dimensions), `core/drafting/src/render/constraints.rs`
 the UI test
 `tools/ui-scripts/drafting-constraints.mitcad-ui`.
 
-### 2D drafting: constraint marks kept between views
+### Constraint marks kept between views
 
 A `drafting_view` answer no longer solves the visible constraint groups
 again, nor walks the space's constraints:
@@ -3362,7 +3350,7 @@ view solves no group, an edit solves only its own groups, a window away
 looks into none, 10 000 constraints in 1 000 groups solve once, the tile
 keeps its token until they change).
 
-### 2D drafting: the DXF version written
+### The DXF version written
 
 ```json
 {"cmd": "drafting_export_dxf", "drawing": "D1", "path": "/tmp/plan.dxf", "version": "r2000"}
@@ -3430,7 +3418,7 @@ back; with `MITCAD_DXF2D_CORPUS` or `MITCAD_DWG2D_CORPUS` the corpora),
 `core/mcp/src/export_plan_tests.rs`, `cli.drafting_dxf_version`, the UI
 test `tools/ui-scripts/drafting-dxf-version.mitcad-ui`.
 
-### 2D drafting: sketch interop
+### Sketch interop
 
 A sketch's curves go into a drawing, and drafting entities into a
 sketch, by Copy and Paste in either and by two commands. The geometry is
@@ -3489,7 +3477,7 @@ shows it at the pointer and places it with `drafting_to_sketch`. Where
 the system clipboard cannot be written (Windows' session 0 of the UI
 tests) the application keeps the latest copy of either kind.
 
-### `drafting_from_sketch`
+#### `drafting_from_sketch`
 
 A sketch's curves, points and texts into a drawing's space.
 
@@ -3514,7 +3502,7 @@ A sketch's curves, points and texts into a drawing's space.
   Answer: `drawing`, `handles` (the new entities in draw order) and
   `left_out` (curves no entity holds, as a spline whose knots do not fit).
 
-### `drafting_to_sketch`
+#### `drafting_to_sketch`
 
 A drafting clip into a 2D sketch.
 
@@ -3537,7 +3525,7 @@ A drafting clip into a 2D sketch.
   when it skipped any, a warning that counts them in words
   (`warnings`, with `warning_messages` as a sketch command's).
 
-### `drafting_clip_outline`
+#### `drafting_clip_outline`
 
 What a sketch takes of a clip, in millimeters, for the sketch's Paste
 preview.
@@ -3564,11 +3552,10 @@ Code: `core/drafting/src/sketch_interop.rs` (`kind_of_curve`,
 `core/drafting/src/sketch_interop/tests.rs`,
 `core/model-tests/api/src/drafting_sketch_4754_tests.rs`,
 `core/sketch/src/dxf_roles_5190_tests.rs`, the app unit test
-`app/tests/sketch_drafting_clip.cpp`, the UI tests
-`tools/ui-scripts/drafting-sketch-interop.mitcad-ui` and
-`tools/ui-scripts/drafting-sketch-construction.mitcad-ui`.
+`app/tests/sketch_drafting_clip.cpp`, the UI test
+`tools/ui-scripts/drafting-sketch-interop.mitcad-ui`.
 
-### 2D drafting: dynamic blocks and external references
+### Dynamic blocks and external references
 
 **External references.** Another drawing's model space shown in this one
 as a block whose content is loaded from that drawing's file (DXF's block
@@ -3576,7 +3563,7 @@ with flag 4 and its path in group 1). Each command is one undo step;
 attach, reload and an insert bind read the file (file IO: not offered to
 external clients), detach does not.
 
-### `drafting_attach_xref`
+#### `drafting_attach_xref`
 
 ```json
 {"cmd": "drafting_attach_xref", "drawing": "D1", "path": "plans/site.dxf",
@@ -3607,7 +3594,7 @@ external clients), detach does not.
 - Refused in words: a file that cannot be read, a name a block has or
   cannot have, a block edited in place.
 
-### `drafting_reload_xref`
+#### `drafting_reload_xref`
 
 ```json
 {"cmd": "drafting_reload_xref", "drawing": "D1", "xref": "site",
@@ -3621,7 +3608,7 @@ styles stay), and the file's content comes in; the references follow.
 Answer: `drawing`, `xref`, `entities`, `left_out`, `notes`. A block that
 is no external reference is refused.
 
-### `drafting_bind_xref`
+#### `drafting_bind_xref`
 
 ```json
 {"cmd": "drafting_bind_xref", "drawing": "D1", "xref": "site", "mode": "bind"}
@@ -3635,7 +3622,7 @@ it under the entries' own names, the drawing's entry of a name used
 where it has one. Answer: `drawing`, `xref`, `block` (its name),
 `entities`.
 
-### `drafting_detach_xref`
+#### `drafting_detach_xref`
 
 ```json
 {"cmd": "drafting_detach_xref", "drawing": "D1", "xref": "site"}
@@ -3645,7 +3632,7 @@ Takes the reference out: its block, every reference of it in the spaces
 and the blocks, and the entries it brought that nothing else uses.
 Answer: `drawing`, `xref`, `references` (how many went).
 
-### `drafting_xrefs`
+#### `drafting_xrefs`
 
 ```json
 {"query": "drafting_xrefs", "drawing": "D1", "base": "C:/projects/house"}
@@ -3666,7 +3653,7 @@ dynamic blocks' objects as the file has them; MitCad reads what the
 sample drawings of R2010 (`mitcad_testfiles/dwg/samples`) show the
 layout of, and nothing is changed or written differently.
 
-### `drafting_dynamic_blocks`
+#### `drafting_dynamic_blocks`
 
 ```json
 {"query": "drafting_dynamic_blocks", "drawing": "D1", "references": ["2A0"]}
@@ -3683,7 +3670,7 @@ layout of, and nothing is changed or written differently.
   names), `visibility` (its visibility parameter: `node`, `name`,
   `label`, `description`, the `entities` it governs and its `states`,
   each with its `name`, `entities` and `nodes`), `parameters` and
-  `actions` (those decoded: "2D drafting: dynamic block
+  `actions` (those decoded: "Dynamic block
   values"), `kept` (the classes whose own data stays as stored, with
   counts).
 - `references` (in the model space, or `sheet`'s paper space): for each
@@ -3696,7 +3683,7 @@ layout of, and nothing is changed or written differently.
 What is read is listed in `core/drafting/README.md` ("Dynamic blocks").
 The query looks at the drawing's objects, never at every entity.
 
-### `drafting_set_visibility_state`
+#### `drafting_set_visibility_state`
 
 ```json
 {"cmd": "drafting_set_visibility_state", "drawing": "D1", "reference": "2A0",
@@ -3736,9 +3723,10 @@ an external reference, the dependent flags), `core/drafting/src/dxf/read.rs`
 `core/drafting/src/xref/tests.rs`, `core/drafting/src/dynamic/tests.rs`
 (with `MITCAD_DWG_SAMPLES` the sample drawings' visibility parameters),
 `core/model-tests/api/src/drafting_xref_4755_tests.rs`, the UI test
-`tools/ui-scripts/drafting-xref.mitcad-ui`.
+`tools/ui-scripts/drafting-xref-clip-edit.mitcad-ui` (a drawing attached
+in the app).
 
-### 2D drafting: plot to the system's printer
+### Plot to the system's printer
 
 `plot` (alias `print`) on the drafting command line asks which sheets
 to plot: `Sheets to plot [Current/All] <Current>` on a sheet's paper
@@ -3769,10 +3757,9 @@ undo step); when it finishes, `drafting_command_line`'s answer has
 Code: `core/drafting/src/command/plot_cmd.rs` (`PlotCommand`,
 `PlotRequest`), `core/drafting/src/command/line.rs` (`Response::plot`),
 `core/model-api/src/drafting_line.rs` (`plot_request`). Tests:
-`core/drafting/src/command/plot_cmd_tests.rs`,
 `core/model-tests/api/src/drafting_print_4756_tests.rs`.
 
-### 2D drafting: purge, audit and overkill
+### Purge, audit and overkill
 
 Three cleanup commands of a drawing's 2D drafting, each one undo step
 when it changed the drawing and none when it did not; on the command
@@ -3780,7 +3767,7 @@ line **Purge** (`purge`, `PU`), **Audit** (`audit`) and **Overkill**
 (`overkill`) do the same by steps and report as the inquiry commands do
 (`report`), their line's message saying it in words.
 
-### `drafting_purge`
+#### `drafting_purge`
 
 ```json
 {"cmd": "drafting_purge", "drawing": "D1", "kinds": ["layers", "blocks"], "names": ["Old*"]}
@@ -3814,7 +3801,7 @@ line **Purge** (`purge`, `PU`), **Audit** (`audit`) and **Overkill**
   `count`, `removed` (by kind, each entry's `handle` and `name`; an
   entity's name is empty). Undo label `Purge Drawing1`.
 
-### `drafting_purgeable`
+#### `drafting_purgeable`
 
 ```json
 {"query": "drafting_purgeable", "drawing": "D1"}
@@ -3824,7 +3811,7 @@ line **Purge** (`purge`, `PU`), **Audit** (`audit`) and **Overkill**
   texts too) would remove, the drawing left as it is: `drawing`,
   `count`, `removed` as above.
 
-### `drafting_audit`
+#### `drafting_audit`
 
 ```json
 {"cmd": "drafting_audit", "drawing": "D1", "fix": false}
@@ -3861,7 +3848,7 @@ line **Purge** (`purge`, `PU`), **Audit** (`audit`) and **Overkill**
   what has it, at most 100, `left` unfixed), `message` (`Audit found 2
   defects and fixed them.`). Undo label `Audit Drawing1`.
 
-### `drafting_overkill`
+#### `drafting_overkill`
 
 ```json
 {"cmd": "drafting_overkill", "drawing": "D1", "sheet": 0, "handles": ["2A", "2B"],
@@ -3910,18 +3897,17 @@ Code: `core/drafting/src/purge.rs`, `core/drafting/src/audit.rs`,
 `core/drafting/src/purge/tests.rs`, `core/drafting/src/audit/tests.rs`,
 `core/drafting/src/overkill/tests.rs`,
 `core/drafting/src/command/cleanup_cmds/tests.rs`,
-`core/model-tests/api/src/drafting_purge_4757_tests.rs`, the UI test
-`tools/ui-scripts/drafting-purge.mitcad-ui`.
+`core/model-tests/api/src/drafting_purge_4757_tests.rs`.
 
-### 2D drafting: dynamic block values
+### Dynamic block values
 
 A dynamic block's parameters and actions are decoded from their stored
 bytes (R2010, the layouts of `core/drafting/README.md`, "Dynamic
 blocks"), and a reference's value of a parameter is set as one undo
 step, keeping its other values.
 
-**`drafting_dynamic_blocks`** (the query of "2D drafting: dynamic blocks
-and external references") gives besides the nodes:
+**`drafting_dynamic_blocks`** (the query of "Dynamic blocks and external
+references") gives besides the nodes:
 
 - `parameters`: each decoded parameter with `node`, `id` (its number in
   the graph), `class`, `kind` (`linear`, `xy`, `flip`, `alignment`,
@@ -3951,7 +3937,7 @@ and external references") gives besides the nodes:
   from its last 70 group), else MitCad's extended data
   `MITCAD_DYNAMIC_VALUES`, else the block's own.
 
-### `drafting_set_dynamic_value`
+#### `drafting_set_dynamic_value`
 
 ```json
 {"cmd": "drafting_set_dynamic_value", "drawing": "D1", "reference": "2A0",
@@ -3994,7 +3980,7 @@ first offered), then the value: a distance's listed values as options
 (the one it holds offered), or a distance typed or measured; an XY
 parameter's horizontal, then its vertical distance; a flip's states, the
 visibility states or the lookup rows as options. Steps in
-`app/COMMANDS.md` ("2D drafting: dynamic block values").
+`app/COMMANDS.md` ("Dynamic block values").
 
 Code: `core/drafting/src/dynamic/layout.rs`,
 `core/drafting/src/dynamic/values.rs`,
@@ -4002,12 +3988,12 @@ Code: `core/drafting/src/dynamic/layout.rs`,
 `core/model-api/src/drafting_dynamic.rs`,
 `core/mcp/src/schemas/drafting_dynamic.rs`. Tests:
 `core/drafting/src/dynamic/values_tests.rs`,
-`core/model-tests/api/src/drafting_dynamic_5191_tests.rs`, the UI test
-`tools/ui-scripts/drafting-dynamic.mitcad-ui` on
+`core/model-tests/api/src/drafting_dynamic_5191_tests.rs` on
 `tools/ui-scripts/drafting-dynamic-door.dxf` (written by
-`drafting-dynamic-door.py`).
+`drafting-dynamic-door.py`), the UI test
+`tools/ui-scripts/drafting-dynamic-grips.mitcad-ui` on the same door.
 
-### 2D drafting: external references on opening, base points and nested references
+### Nested references, base points and opening
 
 **Opening a file.** `drafting_import_dxf` and `drafting_import_dwg` load
 each external reference of the file from its own file (the file names a
@@ -4016,7 +4002,7 @@ relative path against the opened file's folder, as the reference stores
 it. A reference whose file is not found, or cannot be read, stays empty;
 one that refers back to a drawing holding it (a loop) stays empty too.
 The answer adds `xrefs`: `loaded` (nested ones among them), `missing`,
-`loops`, `overlays` (an attached drawing's overlays, not nested); and a
+`missing_files` (the absolute paths looked for of those missing), `loops`, `overlays` (an attached drawing's overlays, not nested); and a
 warning in words (`warnings` of a DXF file, `notes` of a DWG file) says
 how many were not found, `1 external reference of the drawing was not
 found: it shows nothing until its file is there and it is reloaded.`,
@@ -4070,7 +4056,7 @@ clip's entities), `core/drafting/src/command/xref_cmds.rs`,
 `core/dwg/src/to_dxf/tests.rs`, `core/drafting/src/dwg/write_tests.rs`,
 the UI test `tools/ui-scripts/drafting-xref-open.mitcad-ui`.
 
-### 2D drafting: the command line's history, Undo and Redo typed, Line Type, Match Properties, Units and variables
+### Command line history, Undo and variables
 
 No new JSON command: these are the command line's own, run through
 `drafting_command_line` ("The command line as a JSON command").
@@ -4175,13 +4161,13 @@ Code: `core/drafting/src/command/settings_cmds.rs`,
 unit test `app/tests/draft_command_line.cpp`, the UI test
 `tools/ui-scripts/drafting-command-history.mitcad-ui`.
 
-### 2D drafting: Quick Select and Select Similar
+### Quick Select and Select Similar
 
 `drafting_select` (above, "Selection and grips") selects by the
 entities' properties too, in a drawing's model space or a sheet's paper
 space, with the command line's Quick Select (`qselect`) and Select
-Similar (`selectsimilar`, app/COMMANDS.md "2D drafting: Quick Select and
-Select Similar"). As a click and a window, they never select an entity
+Similar (`selectsimilar`, app/COMMANDS.md "Quick Select and Select
+Similar"). As a click and a window, they never select an entity
 that is not drawn (invisible, its layer off or frozen) or is on a locked
 layer, and make no undo step. What they find is the selection and the
 previous selection (Esc clears it, `previous` gives it back); `append`
@@ -4265,13 +4251,12 @@ Code: `core/drafting/src/quick_select.rs` (`quick_select`, `Filter`,
 `core/model-api/src/drafting_select.rs`. Tests:
 `core/drafting/src/quick_select/tests.rs`,
 `core/drafting/src/command/select_cmds_tests.rs`,
-`core/model-tests/api/src/drafting_quick_select_5216_tests.rs`, the UI
-test `tools/ui-scripts/drafting-quick-select.mitcad-ui`.
+`core/model-tests/api/src/drafting_quick_select_5216_tests.rs`.
 
-### 2D drafting: the Properties palette of every entity kind
+### The Properties palette by entity kind
 
 `drafting_properties` and `drafting_set_properties` (above, "Layers,
-line types, line weights, colors and the Properties palette") serve the
+line types and the Properties palette") serve the
 Model tab's selection and every entity kind:
 
 ```json
@@ -4390,19 +4375,17 @@ Code: `core/drafting/src/properties/palette.rs` (`rows`,
 plot style forms), `core/drafting/src/layers.rs` (`PropertyChange`'s
 `plot_style`), `core/model-api/src/drafting_layers.rs`. Tests:
 `core/drafting/src/properties/palette_tests.rs`,
-`core/drafting/src/dynamic/values_tests.rs`
-(`the_palette_shows_and_sets_a_reference_s_dynamic_properties`),
 `core/model-tests/api/src/drafting_properties_5217_tests.rs`.
 
-### 2D drafting: layer delete and merge, layer states and the layer tools
+### Layer delete, merge and states
 
 Layers are deleted and merged, their states saved and restored by name,
 and every layer thawed, turned on or unlocked, one undo step each; the
 same through the command line's **Layer** command and the layer tools.
 Layers are named by name (any case) or handle.
 
-**`drafting_layers`** (of "Layers, line types, line weights, colors and
-the Properties palette") also gives each layer's `transparency` (in
+**`drafting_layers`** (of "Layers, line types and the Properties
+palette") also gives each layer's `transparency` (in
 percent, 0 to 90) and `entities` (how many entities of every space and
 block are on it), and `states`: each saved layer state's `name`,
 `description`, `current` (the current layer's name when it was saved),
@@ -4411,7 +4394,7 @@ block are on it), and `states`: each saved layer state's `name`,
 
 **`drafting_edit_layer`** takes `transparency`, in percent: 0 to 90.
 
-### `drafting_delete_layers`
+#### `drafting_delete_layers`
 
 ```json
 {"cmd": "drafting_delete_layers", "drawing": "D1", "layers": ["Old"],
@@ -4431,7 +4414,7 @@ deleted), `entities` (how many moved or erased), `message` (in words:
 `Deleted layer “Old” and moved 2 entities to layer “Walls”.`). Undo
 label `Delete layer Old of Drawing1`.
 
-### `drafting_merge_layers`
+#### `drafting_merge_layers`
 
 ```json
 {"cmd": "drafting_merge_layers", "drawing": "D1",
@@ -4446,7 +4429,7 @@ Refused: layer `0`, `Defpoints`, a reference's layer, `into` among
 (`into` became current), `message`. Undo label `Merge layers into Walls
 of Drawing1`.
 
-### `drafting_layer_state`
+#### `drafting_layer_state`
 
 ```json
 {"cmd": "drafting_layer_state", "drawing": "D1", "operation": "restore",
@@ -4499,7 +4482,7 @@ written to. Undo labels `Save layer state Plan of
 Drawing1`, `Restore layer state …`, `Rename …`, `Describe …`, `Delete
 …`, `Import layer states into Drawing1`.
 
-### `drafting_all_layers`
+#### `drafting_all_layers`
 
 ```json
 {"cmd": "drafting_all_layers", "drawing": "D1", "operation": "thaw"}
@@ -4542,7 +4525,7 @@ probe opens, written with `MITCAD_DXF_PROBE_DIR` set under `5224/`),
 `core/model-tests/api/src/drafting_layers_5224_tests.rs`, the UI test
 `tools/ui-scripts/drafting-layer-states.mitcad-ui`.
 
-### 2D drafting: regions
+### Drafting regions
 
 A region (`REGION`) is an area bounded by closed loops of lines, arcs,
 elliptical arcs and splines, each loop with the area on its left (an
@@ -4583,7 +4566,7 @@ region that could not be read left out: a DXF file of R2013 keeps a
 region's shape in another form*); in the versions that keep it in the
 same place it is written back as stored.
 
-### `drafting_boundary`
+#### `drafting_boundary`
 
 ```json
 {"cmd": "drafting_boundary", "drawing": "D1", "points": [[50, 30]],
@@ -4601,7 +4584,7 @@ layer with the current properties. One undo step (`Boundary in
 Drawing1`). Refused, nothing changed: no point, a point outside every
 closed area (Hatch's words). Answer: `drawing`, `handles`.
 
-### `drafting_region`
+#### `drafting_region`
 
 ```json
 {"cmd": "drafting_region", "drawing": "D1", "handles": ["2A", "2B"]}
@@ -4616,7 +4599,7 @@ closes (`The selected objects form no closed loop.`). Answer: `drawing`,
 `handles` (the regions), `erased`, `not_closed` (the objects that form
 no closed loop).
 
-### `drafting_region_boolean`
+#### `drafting_region_boolean`
 
 ```json
 {"cmd": "drafting_region_boolean", "drawing": "D1", "operation": "subtract",
@@ -4650,7 +4633,7 @@ objects`, the note `2 regions made. 1 object forms no closed loop.`;
 `Select regions`; **Subtract** (`subtract`, `SU`) asks `Select regions
 to subtract from`, then `Select regions to subtract`. Explode takes
 regions; Area's Object asks `Select a circle, an ellipse, a polyline, a
-spline, a hatch or a region`. Steps in `app/COMMANDS.md` ("2D drafting:
+spline, a hatch or a region`. Steps in `app/COMMANDS.md` ("Drafting
 regions").
 
 Code: `core/drafting/src/region.rs` (loops, Region, Boundary, the
@@ -4665,10 +4648,9 @@ written), `core/drafting/src/dxf/write/versions.rs`,
 `core/model-api/src/drafting_region.rs`,
 `core/mcp/src/schemas/drafting_region.rs`. Tests:
 `core/drafting/src/region/tests.rs`,
-`core/model-tests/api/src/drafting_region_5218_tests.rs`, the UI test
-`tools/ui-scripts/drafting-region.mitcad-ui`.
+`core/model-tests/api/src/drafting_region_5218_tests.rs`.
 
-### 2D drafting: images and PDF underlays
+### Images and PDF underlays
 
 A drawing's 2D drafting holds raster images (DXF `IMAGE` with its
 `IMAGEDEF`) and pages of PDF files as underlays (`PDFUNDERLAY` with its
@@ -4689,7 +4671,7 @@ are said in words (*The scale must be a number greater than 0.*, *A
 clip boundary needs two corners or three points or more.*, *The drawing
 has no such image file attached.*).
 
-### `drafting_attach_image`, `drafting_attach_pdf`
+#### `drafting_attach_image`, `drafting_attach_pdf`
 
 ```json
 {"cmd": "drafting_attach_image", "drawing": "D1", "path": "site.png", "base": "/home/me/designs", "at": [10, 60], "scale": 1, "rotation": 0}
@@ -4708,7 +4690,7 @@ has no such image file attached.*).
 - They read a file: file IO, which the app gives and MCP refuses in
   words, as it refuses attaching an external reference.
 
-### `drafting_clip_image`
+#### `drafting_clip_image`
 
 ```json
 {"cmd": "drafting_clip_image", "drawing": "D1", "handle": "2A", "op": "new", "points": [[10, 60], [35, 85]]}
@@ -4719,7 +4701,7 @@ has no such image file attached.*).
   outside it), `on`, `off` (the boundary kept, not applied), `delete`,
   `invert`. An image or a PDF underlay; `sheet` as above.
 
-### `drafting_adjust_image`
+#### `drafting_adjust_image`
 
 ```json
 {"cmd": "drafting_adjust_image", "drawing": "D1", "handles": ["2A"], "brightness": 60, "contrast": 50, "fade": 30, "transparent": true}
@@ -4732,7 +4714,7 @@ has no such image file attached.*).
   kept; other entities among `handles` are left as they are. Result:
   `adjusted` (how many).
 
-### `drafting_underlay_layer`, `drafting_detach_image`, `drafting_image_settings`
+#### `drafting_underlay_layer`, `drafting_detach_image`, `drafting_image_settings`
 
 ```json
 {"cmd": "drafting_underlay_layer", "drawing": "D1", "handle": "2B", "layer": "Notes", "on": false}
@@ -4750,7 +4732,7 @@ has no such image file attached.*).
   (`PDFOSNAP`: the object snaps find the underlays' end points, mid
   points, centers and nearest points).
 
-### Query `drafting_images`
+#### Query `drafting_images`
 
 ```json
 {"query": "drafting_images", "drawing": "D1", "base": "/home/me/designs"}
@@ -4798,7 +4780,7 @@ Adjust** (`imageadjust`), **Image Frame** (`imageframe`, transparent),
 **Transparency** (`transparency`), **Attach PDF** (`pdfattach`), **PDF
 Clip** (`pdfclip`), **PDF Adjust** (`pdfadjust`), **Underlay Layers**
 (`ulayers`) and **PDF Object Snap** (`pdfosnap`, transparent); steps in
-`app/COMMANDS.md` ("2D drafting: images and PDF underlays"). The attach
+`app/COMMANDS.md` ("Images and PDF underlays"). The attach
 commands read files only when the input carries `base`, as External
 References do. External References' Detach takes an image file's or a
 PDF page's name too.
@@ -4818,7 +4800,7 @@ files for the strict reader probe), the unit test
 `app/tests/draft_images.cpp`, the UI test
 `tools/ui-scripts/drafting-images.mitcad-ui`.
 
-### 2D drafting: Edit Spline
+### Edit Spline
 
 A spline's fit data and control data are changed one edit at a time,
 each one undo step. A `SPLINE` keeps besides its control data (`degree`,
@@ -4846,7 +4828,7 @@ longer gives it.
 points' (`control`; a periodic spline's wrapped points once). Dragging a
 fit point's grip fits the spline through the new place.
 
-### `drafting_edit_spline`
+#### `drafting_edit_spline`
 
 ```json
 {"cmd": "drafting_edit_spline", "drawing": "D1", "spline": "2A",
@@ -4901,7 +4883,7 @@ Exit (Enter). Fit data's options: Add, Close or Open, Delete, Kink,
 Move, Purge, Tangents, Tolerance, Exit; Edit vertex's: Add, Delete,
 Elevate order, Move, Weight, Exit. The whole command is one undo step
 (`Edit Spline in the model space of Drawing1`). Steps in
-`app/COMMANDS.md` ("2D drafting: Edit Spline").
+`app/COMMANDS.md` ("Edit Spline").
 
 Code: `core/drafting/src/spline_edit.rs` (`apply`, `edit_spline`,
 `refit`, `kinks_of`), `core/drafting/src/spline_edit/fit.rs`,
@@ -4912,10 +4894,9 @@ Code: `core/drafting/src/spline_edit.rs` (`apply`, `edit_spline`,
 `core/mcp/src/schemas/drafting_spline.rs`. Tests:
 `core/drafting/src/spline_edit/tests.rs`,
 `core/drafting/src/command/spline_edit_cmd_tests.rs`,
-`core/model-tests/api/src/drafting_spline_5220_tests.rs`, the UI test
-`tools/ui-scripts/drafting-spline-edit.mitcad-ui`.
+`core/model-tests/api/src/drafting_spline_5220_tests.rs`.
 
-### 2D drafting: Edit Polyline
+### Edit Polyline
 
 A polyline (`LWPOLYLINE`) is closed or opened, joined with lines, arcs
 and polylines, given a width, its vertices and segments edited, fitted
@@ -4954,7 +4935,7 @@ frame comes first (70 = 16) and its points after it (70 = 8). Such a
 file's polylines are read back so, with their frame and tangents;
 another `LWPOLYLINE` is written with 70 bit 128 for `linetype_gen`.
 
-### `drafting_edit_polyline`
+#### `drafting_edit_polyline`
 
 ```json
 {"cmd": "drafting_edit_polyline", "drawing": "D1", "handles": ["2A"],
@@ -5049,7 +5030,7 @@ Code: `core/drafting/src/pedit.rs`,
 `core/model-tests/api/src/drafting_pedit_5221_tests.rs`, the UI test
 `tools/ui-scripts/drafting-pedit.mitcad-ui`.
 
-### 2D drafting: rich multiline texts
+### Rich multiline texts
 
 A multiline text (`MTEXT`) is laid out with its paragraph codes, its
 columns, its background mask and its line spacing style, read from and
@@ -5158,7 +5139,7 @@ with a mask), `columns` (`None`, `Static`, `Dynamic`), and with columns
 `column_count` (a static text's, 2 to 100), `column_width`, `gutter` and
 `column_height` (its `defined_height`).
 
-### `drafting_mtext_format`
+#### `drafting_mtext_format`
 
 ```json
 {"query": "drafting_mtext_format", "text": "{\\pxi-3,l3,t3;1.^IOne\n2.^ITwo}\n\\S1#2;"}
@@ -5177,7 +5158,7 @@ text's), `absolute_height`, `width_factor`, `oblique` (radians),
 `overline`, `strike`, `valign` and `stack` (`top`, `bottom`, `kind`:
 `bar`, `diagonal`, `tolerance`). It reads no drawing.
 
-### `drafting_mtext_codes`
+#### `drafting_mtext_codes`
 
 ```json
 {"query": "drafting_mtext_codes", "paragraphs": [
@@ -5206,7 +5187,7 @@ Code: `core/drafting/src/text/codes.rs`, `text/paragraphs.rs`,
 `core/drafting/src/properties/tests.rs`,
 `core/model-tests/api/src/drafting_mtext_5222_tests.rs`.
 
-### 2D drafting: Write Block
+### Write Block
 
 A block, objects of a space or the model space alone written as a DXF
 drawing of its own, with only what its entities use.
@@ -5304,7 +5285,7 @@ and the entire drawing read back and compared with the source),
 `core/mcp/src/export_plan_tests.rs`, the UI test
 `tools/ui-scripts/drafting-wblock.mitcad-ui`.
 
-### 2D drafting: plot style tables, the plot style mode and named plot styles
+### Plot style tables and named plot styles
 
 Plot style tables are made, edited and written, a drawing is converted
 between color-dependent and named plot styles, layers and new entities
@@ -5346,7 +5327,7 @@ above for the tables and a sheet's settings).
   dictionary and its placeholders (`ACDBPLACEHOLDER`) are written with
   their classes. Each is read back.
 
-### `drafting_plot_style_table`: tables made, edited and saved
+#### `drafting_plot_style_table`: tables made, edited and saved
 
 ```json
 {"cmd": "drafting_plot_style_table", "drawing": "D1",
@@ -5380,7 +5361,7 @@ undo step:
   answers them) and `warnings`; with `save`, `saved`.
 - MCP refuses `path` and `save` (files are the user's).
 
-### `drafting_plot_style_mode`
+#### `drafting_plot_style_mode`
 
 ```json
 {"cmd": "drafting_plot_style_mode", "drawing": "D1", "mode": "named", "table": "monochrome.ctb"}
@@ -5400,7 +5381,7 @@ undo step:
   Answer: `drawing`, `color_dependent`, `table` (the named table made),
   `layers`, `entities`, `sheets` (how many changed), `tables`.
 
-### `drafting_current_plot_style`
+#### `drafting_current_plot_style`
 
 ```json
 {"cmd": "drafting_current_plot_style", "drawing": "D1", "style": "Thick"}
@@ -5445,7 +5426,7 @@ settings through DXF), `core/drafting/src/command/plot_style_cmds_tests.rs`,
 `MITCAD_DXF_PROBE_DIR`, the named drawing's DXF files in every version
 for the strict reader's probe).
 
-### 2D drafting: Recover of a damaged DXF or DWG file
+### Recover of a damaged DXF or DWG file
 
 `drafting_import_dxf` and `drafting_import_dwg` take `recover: true`
 (default false): a damaged file is read as far as it can be read, then
@@ -5543,9 +5524,9 @@ MCP's refusal, the command line, the autosave's form of a drawing of
 5 000 entities with an edit after the last save),
 `cli.drafting_recover`.
 
-### 2D drafting: dynamic block grips, versions and constraint values
+### Dynamic block grips, versions and constraints
 
-Adds to "2D drafting: dynamic block values":
+Adds to "Dynamic block values":
 
 - **Every version.** A dynamic block's nodes are read in the frame of
   the version the drawing keeps them in (its `$ACADVER`, R2010 for a
@@ -5615,7 +5596,7 @@ Code: `core/drafting/src/dynamic/versions.rs`,
 `core/model-tests/api/src/drafting_dynamic_5230_tests.rs`, the UI test
 `tools/ui-scripts/drafting-dynamic-grips.mitcad-ui`.
 
-### 2D drafting: references clipped, opened and edited in place
+### References clipped, opened and edited
 
 **Clipping.** A block reference or an external reference has a clip
 boundary of its own: a rectangle (two corners) or a polygon (three or
@@ -5649,7 +5630,7 @@ every DXF version the writer writes and by the DWG writer
 (`mitcad-dwg` decodes and writes `SPATIAL_FILTER`). A file's front and
 back clip planes are kept as read, not applied.
 
-### `drafting_clip_xref`
+#### `drafting_clip_xref`
 
 ```json
 {"cmd": "drafting_clip_xref", "drawing": "D1", "reference": "2A0", "boundary": [[0, 0], [40, 30]]}
@@ -5673,7 +5654,7 @@ that is no block reference. One undo step. Result: `drawing`,
 `reference`, `clip` (`boundary` in the block's coordinates, `inverted`,
 `on`, the kept `front` and `back`; null without one), `polyline`.
 
-### `drafting_set_clip_frame`
+#### `drafting_set_clip_frame`
 
 ```json
 {"cmd": "drafting_set_clip_frame", "drawing": "D1", "frame": "plotted"}
@@ -5690,7 +5671,7 @@ Open opens a `.dxf` or `.dwg` file (a tab opened from it already comes
 forward). Refused in words when the file is not found (`The drawing
 file of site, plans/site.dxf, is not found.`) or is no drawing file.
 
-### `drafting_xref_file`
+#### `drafting_xref_file`
 
 ```json
 {"query": "drafting_xref_file", "drawing": "D1", "reference": "2A0", "base": "C:/projects/house"}
@@ -5749,7 +5730,7 @@ the file: the `.bak` keeps its previous content. The edit's state is kept
 with the drawing (`BlockEdit`'s `xref`), so a design saved during an
 edit opens with it.
 
-### `drafting_edit_xref`
+#### `drafting_edit_xref`
 
 ```json
 {"cmd": "drafting_edit_xref", "drawing": "D1", "reference": "2A0", "base": "C:/projects/house"}
@@ -5765,7 +5746,7 @@ with changes not saved. Result: `drawing`, `editing` (`block`, `name`,
 `path`, `reference`, `working`). `drafting_xrefs` and `drafting_blocks`
 (`editing.xref`, the path) give a running reference edit.
 
-### `drafting_close_xref_edit`
+#### `drafting_close_xref_edit`
 
 ```json
 {"cmd": "drafting_close_xref_edit", "drawing": "D1", "base": "C:/projects/house"}
@@ -5810,7 +5791,7 @@ Code: `core/drafting/src/xref/clip.rs` (with `clip/dxf.rs`,
 `core/model-tests/api/src/drafting_xref_edit_5215_tests.rs`, the UI test
 `tools/ui-scripts/drafting-xref-clip-edit.mitcad-ui`.
 
-### 2D drafting: named views
+### Drafting named views
 
 A drawing's **named views** are saved windows of its model space or of a
 sheet's paper space: a name, the space, the window's middle, height and
@@ -5907,7 +5888,7 @@ view and a layout's view are kept under `5226/`, named in
 `5226/manifest.tsv`, for a strict reader's probe), the UI test
 `tools/ui-scripts/drafting-named-views.mitcad-ui`.
 
-### 2D drafting: a DWG reference saved back loses nothing
+### A DWG reference saved back
 
 `drafting_edit_xref` (and Edit Reference on the command line) also refuses
 a `.dwg` reference whose drawing holds 2D content the DWG writer leaves
@@ -5957,7 +5938,7 @@ a mixed drawing's 3D bodies unchanged; Save asking),
 `core/model-tests/api/src/drafting_xref_edit_5215_tests.rs`,
 `core/dwg/src/from_dxf/bodies_tests.rs`.
 
-### 2D drafting: picks and selection of a clipped reference by what it shows
+### Picks on a clipped reference
 
 A block reference is found by the area its block takes: a click within
 it (or within the pick aperture of its side) picks it, a window takes it
@@ -5978,10 +5959,10 @@ Code: `core/drafting/src/xref/clip/area.rs`, `outline.rs`
 `insert_extent_clipped`), `space.rs` (`Drafting::place`). Tests:
 `core/drafting/src/xref/clip/area/tests.rs`.
 
-### 2D drafting: regions that cannot be read in the import's notes
+### Unreadable regions in the import's notes
 
 A region whose body MitCad cannot read (a damaged body, or one in a form
-the reader does not take; "2D drafting: regions" above) is kept as the
+the reader does not take; "Drafting regions" above) is kept as the
 file has it, drawn as nothing and written back as stored in the versions
 that keep a region's body in the same place (R2000 to R2010, or R2013 and
 later; else it is left out and noted). `drafting_import_dxf`
@@ -6008,7 +5989,7 @@ stored and counted again when read back),
 `core/model-tests/api/src/drafting_unread_regions_5317_tests.rs` (the
 import's answer: the note among the warnings, `unread_regions`).
 
-### 2D drafting: the spline fit's type and segments set at the command line
+### Spline fit type and segments typed
 
 **Variable** (`SET`) and the name typed alone set Edit Polyline's spline
 fit variables, each with its value as the default:
@@ -6066,13 +6047,11 @@ Code: `core/drafting/src/text/cache.rs`,
 `core/drafting/src/render/text_pan_tests.rs` (a text of 1 000 paragraphs,
 a numbered list with a right and a decimal tab stop and a stacked
 fraction in each: laid out once for a view and eight pans down it, once
-more after an edit; a view of its first lines holding their runs only),
-the UI test `tools/ui-scripts/drafting-mtext-pan.mitcad-ui` (app/COMMANDS.md
-"2D drafting: a long multiline text panned").
+more after an edit; a view of its first lines holding their runs only).
 
-### 2D drafting: a dynamic block's parameters held but not read
+### 2D drafting: a dynamic block's unread parameters
 
-Adds to "2D drafting: dynamic block values":
+Adds to "Dynamic block values":
 `drafting_set_dynamic_value` (and **Dynamic Value**, Grip Edit) naming a
 parameter node the block holds but MitCad does not decode (by its name,
 any case) refuses it by that name instead of as a parameter the block
@@ -6094,7 +6073,7 @@ Code: `core/drafting/src/dynamic/values.rs` (`not_named`). Test:
 `core/drafting/src/dynamic/constraint_tests.rs`
 (`a_parameter_held_but_not_read_is_refused_by_its_name`).
 
-### 2D drafting: Radius, Diameter and Arc Length on a polyline's arc segment
+### 2D drafting: dimensions on a polyline's arc
 
 Adds to "Dimensions and dimension styles" and to a
 polyline's segments: **Radius** (`dim_radius`),
@@ -6133,10 +6112,7 @@ Code: `core/drafting/src/command/dim_cmds.rs` (`Round`, `round_of`),
 `LinkAt::SegmentOnCurve`), `core/drafting/src/constraint/build.rs`
 (`dimension_refs`). Tests: `core/drafting/src/command/dim_cmds_tests.rs`
 (`a_polylines_arc_segment_takes_radius_diameter_and_arc_length`,
-`a_clockwise_arc_segment_is_measured_and_converted`); the UI test
-`tools/ui-scripts/drafting-model-box.mitcad-ui` step 5 (app/COMMANDS.md
-"2D drafting: Radius, Diameter and Arc Length on a polyline's arc
-segment").
+`a_clockwise_arc_segment_is_measured_and_converted`).
 
 ## 2D drafting: a dimension's pick area
 
@@ -6179,8 +6155,6 @@ Code: `core/drafting/src/select.rs` (`near`, `under_of`, `of_types`),
 (`PromptView::types`), `core/drafting/src/command/dim_cmds.rs`,
 `core/drafting/src/dimension/layout.rs` (`Drawn::distance`),
 `core/model-api/src/drafting.rs` (`pick`). Tests:
-`core/drafting/src/command/dim_cmds_tests.rs`
-(`a_dimensioned_side_is_picked_again_for_an_angular_dimension`),
 `core/model-tests/api/src/drafting_pick_types_5351_tests.rs`, the UI
 test `tools/ui-scripts/drafting-model-box.mitcad-ui` (Angular on the
 rectangle's dimensioned sides).
@@ -6266,7 +6240,7 @@ Code: `core/drafting/src/command/line/preview.rs` (`CommandLine::preview`,
 Tests: `core/drafting/src/command/preview_tests.rs`,
 `core/model-tests/api/src/drafting_preview_5542_tests.rs`.
 
-## 2D drafting: what new entities take, the drawing panel's defaults
+## 2D drafting: defaults of new entities
 
 The drawing panel's Model tab shows, with nothing selected, the
 properties new entities take, each editable. They are the drawing's
@@ -6543,8 +6517,7 @@ Code: `core/model-api/src/drafting_viewports.rs`,
 `core/model/src/drawing/model_space_look.rs` (the map between the model
 space and the sheet), `core/mcp/src/schemas/drafting_viewports.rs`. Tests:
 `core/model-tests/api/src/drafting_viewport_5584_tests.rs`,
-`core/model-tests/drawing/src/turned_model_space_view_6837_tests.rs`,
-`tools/cli/tests/drafting_viewport_5584.json`.
+`core/model-tests/drawing/src/turned_model_space_view_6837_tests.rs`.
 
 ## 2D drafting: a block from a list or a file
 
@@ -6625,7 +6598,7 @@ Code: `core/drafting/src/blocks/import.rs`,
 `core/model-tests/api/src/drafting_blocks_5810_tests.rs`, the UI test
 `tools/ui-drafting-blocks-test.sh`.
 
-## 2D drafting: Sketch Mode's Dimension on the Model tab
+## 2D drafting: Dimension on the Model tab
 
 The Model tab's **Sketch Mode** (app/COMMANDS.md "2D
 drafting: Sketch Mode on the Model tab") offers the Design sketch's tools
@@ -6685,11 +6658,11 @@ Code: `core/drafting/src/command/sketch_dim_cmd.rs`. Tests:
 `core/drafting/src/command/sketch_dim_cmd_tests.rs`,
 `core/model-tests/api/src/drafting_sketch_mode_5926_tests.rs`.
 
-## 2D drafting: the Quick Select and Image Adjust dialogs
+## 2D drafting: Quick Select and Image Adjust
 
 The Drawing workspace offers Quick Select and Image Adjust as dialogs
-too (app/COMMANDS.md "2D drafting: the Quick Select and Image Adjust
-dialogs"); they run the same commands as the command line's `qselect`,
+too (app/COMMANDS.md "2D drafting: Quick Select and Image
+Adjust"); they run the same commands as the command line's `qselect`,
 `imageadjust` and `pdfadjust`:
 
 - **Quick Select** asks `drafting_quick_select_choices` (below) for what

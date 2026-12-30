@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <functional>
 #include <limits>
 #include <map>
@@ -24,6 +25,7 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <Extrema_ExtPC.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <gp.hxx>
 #include <BRepTools.hxx>
@@ -1058,12 +1060,53 @@ std::shared_ptr<geometry::Shape> AnalysisSection::faces() const {
   return std::make_shared<geometry::Shape>(m_section.faces);
 }
 
+namespace {
+
+// What stops this thread's operations, as the analysis asks it (from the
+// threads it works on too); empty when nothing does.
+analysis::StopAsked thread_stop() {
+  const geometry::CancelSource* source = geometry::cancel_source();
+  if (source == nullptr) {
+    return {};
+  }
+  return [source] { return source->cancel_requested(); };
+}
+
+// A body's properties without its bounds, from the integrals kept with the
+// shape (analysis::BodyIntegrals, mitcad#7910): stopped, the next call goes
+// on with the faces left. This thread has them alone meanwhile; another one
+// that measures the body at the same time makes its own.
+analysis::PhysicalProperties body_properties(const geometry::Shape& shape, double density) {
+  auto integrals = std::static_pointer_cast<analysis::BodyIntegrals>(shape.take_integrals());
+  if (!integrals || !integrals->of(shape.occt())) {
+    integrals = std::make_shared<analysis::BodyIntegrals>(shape.occt());
+  }
+  try {
+    const analysis::PhysicalProperties found = integrals->properties(density, thread_stop());
+    shape.keep_integrals(integrals);
+    return found;
+  } catch (const analysis::Stopped&) {
+    shape.keep_integrals(integrals);
+    throw geometry::Cancelled();
+  }
+}
+
+double picked_area(const TopoDS_Shape& faces) {
+  try {
+    return analysis::area(faces, thread_stop());
+  } catch (const analysis::Stopped&) {
+    throw geometry::Cancelled();
+  }
+}
+
+} // namespace
+
 AnalysisProperties analysis_properties(const geometry::Shape& shape, double density) {
   if (!(density > 0.0)) {
     throw std::invalid_argument("the density must be greater than zero");
   }
   const analysis::PhysicalProperties p = guarded(
-      "physical properties", [&] { return analysis::physical_properties(shape.occt(), density); });
+      "physical properties", [&] { return body_properties(shape, density); });
   AnalysisProperties result{};
   result.volume = p.volume;
   result.area = p.area;
@@ -1089,14 +1132,14 @@ AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name) {
     AnalysisMeasure result{};
     result.kind = rust::String(selected.kind);
     if (selected.kind == "body") {
-      const analysis::PhysicalProperties p = analysis::physical_properties(selected.shape, 1.0);
+      const analysis::PhysicalProperties p = body_properties(shape, 1.0);
       result.has_volume = true;
       result.volume = p.volume;
       result.has_area = true;
       result.area = p.area;
     } else if (selected.kind == "face") {
       result.has_area = true;
-      result.area = analysis::area(selected.shape);
+      result.area = picked_area(selected.shape);
       // One face's outer boundary and holes (mitcad#3551).
       if (selected.count == 1 && selected.shape.ShapeType() == TopAbs_FACE) {
         result.has_boundary_length = true;
@@ -2436,6 +2479,83 @@ bool meets_plane(const gp_Pln& plane, const gp_Lin& line, double length, double&
   return true;
 }
 
+// A segment whose crossings are looked for: its line, its length and its box.
+struct Segment {
+  gp_Lin line;
+  double length = 0.0;
+  Bnd_Box reach;
+};
+
+// Where a segment (by its index) crosses a face: the fraction along it, and
+// -1 where it enters the material, +1 where it leaves.
+struct Crossing {
+  std::size_t segment = 0;
+  double at = 0.0;
+  double side = 0.0;
+};
+
+// The crossings of the segments with one face, in the segments' order; the
+// face is set up when a segment first reaches its box. Changes `face` and
+// `out` alone, so that each face can have its own thread.
+void cross_face(KeptFace& face, const std::vector<Segment>& segments, std::vector<Crossing>& out) {
+  for (std::size_t s = 0; s < segments.size(); ++s) {
+    const Segment& segment = segments[s];
+    // The segment's own box, then its line through the face's box: a
+    // segment oblique to the axes has a box as large as the body's,
+    // which every face's box meets, and each face was intersected
+    // with it (mitcad#4970: a region check over a body of large spline
+    // faces took a minute and a half).
+    if (face.box.IsOut(segment.reach) || face.box.IsOut(segment.line)) {
+      continue;
+    }
+    if (!face.set_up) {
+      face.set_up = true;
+      face.oriented = std::make_unique<BRepGProp_Face>(face.face);
+      face.boundary = PlaneBoundary::make(face.face, face.plane);
+    }
+    // A line through a plane face away from its boundary: a crossing
+    // where the face's boundary has the point inside, none where outside,
+    // without OCCT's classifier of the face's wires (PlaneBoundary,
+    // mitcad#5048). Near the boundary the intersector settles it.
+    double w = 0.0;
+    double u = 0.0;
+    double v = 0.0;
+    if (face.boundary && meets_plane(face.plane, segment.line, segment.length, w, u, v)) {
+      const TopAbs_State state = face.boundary->classify(u, v);
+      if (state == TopAbs_OUT) {
+        continue;
+      }
+      if (state == TopAbs_IN) {
+        gp_Pnt point;
+        gp_Vec normal;
+        face.oriented->Normal(u, v, point, normal);
+        const double along = normal.Dot(gp_Vec(segment.line.Direction()));
+        if (std::abs(along) > 1e-9 * normal.Magnitude()) {
+          out.push_back({s, w / segment.length, along < 0.0 ? -1.0 : 1.0});
+        }
+        continue;
+      }
+    }
+    if (!face.intersector) {
+      face.intersector = std::make_unique<IntCurvesFace_Intersector>(face.face, kCrossingTolerance);
+    }
+    face.intersector->Perform(segment.line, -1e-9, segment.length + 1e-9);
+    if (!face.intersector->IsDone()) {
+      continue;
+    }
+    for (int i = 1; i <= face.intersector->NbPnt(); ++i) {
+      gp_Pnt point;
+      gp_Vec normal;
+      face.oriented->Normal(face.intersector->UParameter(i), face.intersector->VParameter(i), point, normal);
+      const double along = normal.Dot(gp_Vec(segment.line.Direction()));
+      if (std::abs(along) <= 1e-9 * normal.Magnitude()) {
+        continue;
+      }
+      out.push_back({s, face.intersector->WParameter(i) / segment.length, along < 0.0 ? -1.0 : 1.0});
+    }
+  }
+}
+
 }  // namespace
 
 rust::Vec<bool> analysis_points_inside(const geometry::Shape& shape, rust::Slice<const double> points) {
@@ -2581,11 +2701,6 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
       throw std::invalid_argument("segments come as two x, y, z triples each");
     }
     const std::size_t count = segments.size() / 6;
-    struct Segment {
-      gp_Lin line;
-      double length = 0.0;
-      Bnd_Box reach;
-    };
     std::vector<Segment> lines(count);
     for (std::size_t s = 0; s < count; ++s) {
       const gp_Pnt from(segments[6 * s], segments[6 * s + 1], segments[6 * s + 2]);
@@ -2608,62 +2723,37 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
     std::vector<std::vector<std::pair<double, double>>> found(count);
     KeptFaces& kept = kept_faces(shape.occt());
     kept.busy = true;
-    for (KeptFace& face : kept.faces) {
-      for (std::size_t s = 0; s < count; ++s) {
-        const Segment& segment = lines[s];
-        // The segment's own box, then its line through the face's box: a
-        // segment oblique to the axes has a box as large as the body's,
-        // which every face's box meets, and each face was intersected
-        // with it (mitcad#4970: a region check over a body of large spline
-        // faces took a minute and a half).
-        if (face.box.IsOut(segment.reach) || face.box.IsOut(segment.line)) {
-          continue;
-        }
-        if (!face.set_up) {
-          face.set_up = true;
-          face.oriented = std::make_unique<BRepGProp_Face>(face.face);
-          face.boundary = PlaneBoundary::make(face.face, face.plane);
-        }
-        // A line through a plane face away from its boundary: a crossing
-        // where the face's boundary has the point inside, none where outside,
-        // without OCCT's classifier of the face's wires (PlaneBoundary,
-        // mitcad#5048). Near the boundary the intersector settles it.
-        double w = 0.0;
-        double u = 0.0;
-        double v = 0.0;
-        if (face.boundary && meets_plane(face.plane, segment.line, segment.length, w, u, v)) {
-          const TopAbs_State state = face.boundary->classify(u, v);
-          if (state == TopAbs_OUT) {
-            continue;
+    // Each face on its own, on all cores (mitcad#7336): a face's set-up and
+    // its lines are asked of its own intersector and boundary by one thread
+    // only (OCCT's classifier of a face's wires is not safe to ask from two
+    // at once, not even its const calls). On a body of 300 faces, large
+    // splines among them, one face after another took 0.4 to 0.8 s for each
+    // new body. A few lines through a few faces stay on the calling thread.
+    constexpr std::size_t few = 1024;
+    std::vector<std::vector<Crossing>> through(kept.faces.size());
+    std::vector<std::exception_ptr> errors(kept.faces.size());
+    OSD_Parallel::For(
+        0, static_cast<int>(kept.faces.size()),
+        [&](int i) {
+          const auto k = static_cast<std::size_t>(i);
+          try {
+            // (A crash inside OCCT on this thread is this face's error too.)
+            OCC_CATCH_SIGNALS
+            cross_face(kept.faces[k], lines, through[k]);
+          } catch (...) {
+            errors[k] = std::current_exception();
           }
-          if (state == TopAbs_IN) {
-            gp_Pnt point;
-            gp_Vec normal;
-            face.oriented->Normal(u, v, point, normal);
-            const double along = normal.Dot(gp_Vec(segment.line.Direction()));
-            if (std::abs(along) > 1e-9 * normal.Magnitude()) {
-              found[s].emplace_back(w / segment.length, along < 0.0 ? -1.0 : 1.0);
-            }
-            continue;
-          }
-        }
-        if (!face.intersector) {
-          face.intersector = std::make_unique<IntCurvesFace_Intersector>(face.face, kCrossingTolerance);
-        }
-        face.intersector->Perform(segment.line, -1e-9, segment.length + 1e-9);
-        if (!face.intersector->IsDone()) {
-          continue;
-        }
-        for (int i = 1; i <= face.intersector->NbPnt(); ++i) {
-          gp_Pnt point;
-          gp_Vec normal;
-          face.oriented->Normal(face.intersector->UParameter(i), face.intersector->VParameter(i), point, normal);
-          const double along = normal.Dot(gp_Vec(segment.line.Direction()));
-          if (std::abs(along) <= 1e-9 * normal.Magnitude()) {
-            continue;
-          }
-          found[s].emplace_back(face.intersector->WParameter(i) / segment.length, along < 0.0 ? -1.0 : 1.0);
-        }
+        },
+        kept.faces.size() < 2 || kept.faces.size() * count < few);
+    for (const std::exception_ptr& error : errors) {
+      if (error) {
+        std::rethrow_exception(error);
+      }
+    }
+    // (In the faces' order, as one face after another found them.)
+    for (const std::vector<Crossing>& crossings : through) {
+      for (const Crossing& crossing : crossings) {
+        found[crossing.segment].emplace_back(crossing.at, crossing.side);
       }
     }
     kept.busy = false;

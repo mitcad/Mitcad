@@ -268,3 +268,10 @@ pub use kept_steps::{KeptStep, SolvedSoFar, StepKeeper};
 
 // A large sparse factorisation on the machine's cores (mitcad#7082).
 mod supernodes;
+
+// The solvers' large arrays, asked for before they are made, and what a
+// solve tells of its system for the log (mitcad#7364).
+mod memory;
+mod system_note;
+
+pub use system_note::SystemNote;

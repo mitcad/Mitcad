@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/sketch-text-wrap-check.json
 # A sketch text drawn in a frame wraps to the frame's width (mitcad#2029,
 # GitHub mitcad/Mitcad#453), the shared input script
-# tools/ui-scripts/sketch-text-wrap.mitcad-ui (also run by
-# app.ui-windows-sketch-text-wrap and app.ui-macos-sketch-text-wrap): a
-# frame dragged with the Text tool and a long text typed, its lines within
-# the frame; Edit Text's Height, a frame corner dragged, Wrap in Frame off
-# and on, and a line break typed in Edit Text's Text box; the saved sketch
-# has the text in two lines, wrapped; then Edit Text's Line Spacing, Width
-# Scale (%), Frame Margin and Fit to Frame are kept with it (mitcad#5708).
+# tools/ui-scripts/sketch-text-wrap.mitcad-ui: a frame dragged with the Text
+# tool and a long text typed, its lines within the frame; Edit Text's Height, a
+# frame corner dragged, Wrap in Frame off and on, and a line break typed in
+# Edit Text's Text box; the saved sketch has the text in two lines, wrapped;
+# then Edit Text's Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+# are kept with it (mitcad#5708).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-text-wrap-test.sh
@@ -22,7 +21,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-text-wrap.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-text-wrap.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

@@ -486,6 +486,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     self.report.suppressed.suppressed_as_features += 1;
                     return;
                 }
+                // Any other the same way where the parametric history is
+                // preserved (mitcad#7372).
+                if self.suppressed_kept(at, index, item, &reason) {
+                    self.report.suppressed.suppressed_as_features += 1;
+                    return;
+                }
                 let through = if indirect { THROUGH_ANOTHER } else { "" };
                 let retried = retried.map(|why| format!("; {why}")).unwrap_or_default();
                 self.note(
@@ -948,6 +954,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 // came in without the rounding on its copies).
                 self.record_dressups(index, &uids);
                 self.report.suppressed.rolled_back_as_features += 1;
+            }
+            // Behind the marker with its definition where the parametric
+            // history is preserved (mitcad#7372).
+            Err(reason) if self.options.preserve_history => {
+                self.keep_failed(
+                    at,
+                    format!("{ROLLED_BACK}; its definition did not come in: {reason}"),
+                );
+                if self.report.items[at].outcome == Outcome::Skipped {
+                    self.report.suppressed.rolled_back_as_placeholders += 1;
+                } else {
+                    self.report.suppressed.rolled_back_as_features += 1;
+                }
             }
             Err(reason) => {
                 self.note(

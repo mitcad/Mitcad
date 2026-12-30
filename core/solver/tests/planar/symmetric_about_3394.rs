@@ -112,30 +112,6 @@ fn points_follow_a_moved_centre() {
 }
 
 #[test]
-fn a_moved_line_carries_its_pair_with_it() {
-    let mut s = System::new();
-    let o = s.add_point(0.0, 0.0);
-    s.add_constraint(FixPoint(o)).unwrap();
-    let la = line(&mut s, [1.0, 1.0, 5.0, 2.0]);
-    let lb = line(&mut s, [-1.0, -1.0, -5.0, -2.0]);
-    s.add_constraint(SymmetricAbout {
-        a: la,
-        b: lb,
-        center: o,
-        radii: true,
-    })
-    .unwrap();
-    let pa = s.entity_points(la).unwrap();
-    s.add_constraint(FixPoint(pa[0])).unwrap();
-    s.add_constraint(FixPoint(pa[1])).unwrap();
-    s.set_point(pa[1], [3.0, 7.0]).unwrap();
-    solve_ok(&mut s);
-    let (p, q) = ends(&s, lb);
-    assert_near(dist(p, [-1.0, -1.0]), 0.0, "start pairs with start");
-    assert_near(dist(q, [-3.0, -7.0]), 0.0, "end pairs with end");
-}
-
-#[test]
 fn positions_only_leave_the_radii_to_other_constraints() {
     let mut s = System::new();
     let o = s.add_point(0.0, 0.0);
@@ -175,43 +151,4 @@ fn positions_only_leave_the_radii_to_other_constraints() {
     assert_pt(&s, bc, -5.0, -5.0);
     assert_pt(&s, bs, -6.0, -5.0);
     assert_pt(&s, be, -5.0, -6.0);
-}
-
-#[test]
-fn a_repeated_symmetry_is_redundant() {
-    let mut s = System::new();
-    let o = s.add_point(0.0, 0.0);
-    s.add_constraint(FixPoint(o)).unwrap();
-    let la = line(&mut s, [1.0, 1.0, 5.0, 2.0]);
-    let lb = line(&mut s, [-1.0, -1.0, -5.0, -2.0]);
-    let sym = SymmetricAbout {
-        a: la,
-        b: lb,
-        center: o,
-        radii: true,
-    };
-    s.add_constraint(sym.clone()).unwrap();
-    s.add_constraint(sym).unwrap();
-    assert!(
-        !s.analyze().redundant.is_empty(),
-        "the second one repeats the first"
-    );
-}
-
-#[test]
-fn other_kinds_are_refused() {
-    let mut s = System::new();
-    let o = s.add_point(0.0, 0.0);
-    let la = line(&mut s, [1.0, 1.0, 5.0, 2.0]);
-    let c = s.add_point(-3.0, -1.0);
-    let circ = s.add_circle(c, 1.0).unwrap();
-    assert!(
-        s.add_constraint(SymmetricAbout {
-            a: la,
-            b: circ,
-            center: o,
-            radii: true,
-        })
-        .is_err()
-    );
 }

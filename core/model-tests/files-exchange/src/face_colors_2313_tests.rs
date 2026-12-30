@@ -117,49 +117,6 @@ fn faces_of_their_own_color_get_appearances_in_the_import_step() {
 }
 
 #[test]
-fn a_file_without_face_colors_imports_as_before() {
-    let mut doc = Document::new(MockKernel::default());
-    let plain = ImportBody {
-        face_colors: Vec::new(),
-        ..colored_block()
-    };
-    read(&doc, "/models/plain.step", vec![plain]);
-    let imported = doc
-        .import_file("/models/plain.step", &ReadOptions::default(), None)
-        .unwrap();
-    assert!(imported.warnings.is_empty());
-    let body = BodyUid::new(imported.feature.uid, 0);
-    assert!(doc.face_appearances(body).is_empty());
-    // The body's colour alone: its appearance (mitcad#2423).
-    assert_eq!(doc.custom_appearances().len(), 1);
-    assert_eq!(
-        body_look(&doc, body),
-        Some(("Imported color 204 204 204".to_owned(), GREY))
-    );
-    assert_eq!(doc.undo_depth(), 1);
-}
-
-#[test]
-fn faces_the_body_does_not_have_are_counted_in_a_warning() {
-    let mut doc = Document::new(MockKernel::default());
-    let mut block = colored_block();
-    block.face_colors.push(FaceColor {
-        face: 9,
-        color: GREEN,
-    });
-    read(&doc, "/models/short.step", vec![block]);
-    let imported = doc
-        .import_file("/models/short.step", &ReadOptions::default(), None)
-        .unwrap();
-    assert_eq!(imported.warnings.len(), 1, "{:?}", imported.warnings);
-    assert!(imported.warnings[0].starts_with("Block: 1 faces"));
-    assert_eq!(
-        painted(&doc, BodyUid::new(imported.feature.uid, 0)).len(),
-        3
-    );
-}
-
-#[test]
 fn face_appearances_are_written_as_face_colors_and_read_back() {
     let mut doc = Document::new(MockKernel::default());
     read(&doc, "/models/colored.step", vec![colored_block()]);

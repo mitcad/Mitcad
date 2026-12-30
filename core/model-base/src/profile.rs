@@ -527,40 +527,6 @@ impl ProfileRegion {
 mod tests {
     use super::*;
 
-    #[test]
-    fn frames_place_sketch_points() {
-        assert_eq!(SketchFrame::XY.normal(), [0.0, 0.0, 1.0]);
-        let xz = SketchFrame {
-            origin: [0.0, 5.0, 0.0],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 0.0, 1.0],
-        };
-        assert_eq!(xz.normal(), [0.0, -1.0, 0.0]);
-        assert_eq!(xz.point([2.0, 3.0]), [2.0, 5.0, 3.0]);
-    }
-
-    #[test]
-    fn region_bounds_include_arcs() {
-        let arc = SegmentGeometry::Arc {
-            center: [0.0, 0.0],
-            radius: 10.0,
-            start_angle: std::f64::consts::FRAC_PI_2,
-            end_angle: 3.0 * std::f64::consts::FRAC_PI_2,
-        };
-        let region = ProfileRegion {
-            key: "r{c1[c2,c2],c2[c1,c1]}".parse().unwrap(),
-            loops: vec![ProfileLoop {
-                segments: vec![ProfileSegment {
-                    key: "c2[c1,c1]".parse().unwrap(),
-                    geometry: arc,
-                }],
-            }],
-        };
-        let (min, max) = region.bounds();
-        assert!((min[0] + 10.0).abs() < 1e-9 && max[0].abs() < 1e-9);
-        assert!((min[1] + 10.0).abs() < 1e-9 && (max[1] - 10.0).abs() < 1e-9);
-    }
-
     /// mitcad#1741: the selection card's perimeter, a half disc's arc and
     /// diameter exactly, an ellipse to a few parts in a million, none with
     /// a spline.

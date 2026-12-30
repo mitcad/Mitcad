@@ -8,8 +8,12 @@
 // given. Shape Box (mitcad#5019) makes the smallest box holding the
 // source instead: square to the component's axes or to a picked plane,
 // planar face or coordinate system (Orientation), grown by Offset or by
-// six per-side offsets, its sizes rounded up to a multiple of Round To.
+// six per-side offsets, its sizes rounded up to a multiple of Round To. A
+// box's source may also be faces, edges, vertices, sketch curves and points
+// and construction points of one occurrence, with or without its bodies
+// (mitcad#7911, the definition's geometry).
 
+#include <algorithm>
 #include <array>
 #include <exception>
 #include <optional>
@@ -37,11 +41,18 @@ const QString kOrientation = QStringLiteral("orientation");
 const QString kOffset = QStringLiteral("offset");
 const QString kPerSide = QStringLiteral("per_side");
 const QString kRound = QStringLiteral("round");
+const QString kGeometry = QStringLiteral("geometry");
 
 // The per-side offsets: the definition's field (also the input's id).
 const std::array<QString, 6> kSides = {QStringLiteral("offset_x_min"), QStringLiteral("offset_x_max"),
                                        QStringLiteral("offset_y_min"), QStringLiteral("offset_y_max"),
                                        QStringLiteral("offset_z_min"), QStringLiteral("offset_z_max")};
+
+// What Source takes for each shape: a skin wraps whole bodies, a box also
+// holds geometry of them, of sketches and construction points.
+constexpr SelectFilter kWholeKinds = SelectKind::Component | SelectKind::Body;
+constexpr SelectFilter kBoxKinds = kWholeKinds | SelectKind::Face | SelectKind::Edge | SelectKind::Vertex |
+                                   SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Point;
 
 bool boxShape(const CommandState& state) { return state.choice(kShape) == kBox; }
 bool perSide(const CommandState& state) { return boxShape(state) && state.checked(kPerSide); }
@@ -74,6 +85,42 @@ std::optional<QString> fromActive(const QString& path, const CommandContext& con
   return std::nullopt;
 }
 
+// The occurrence a pick is in: the active component's own origin point is
+// picked without one.
+QString placeOf(const SelectionItem& item, const CommandContext& context) {
+  const bool origin = item.kind == SelectKind::Point && item.owner == QStringLiteral("origin");
+  return origin && item.occurrence.isEmpty() ? activePath(context) : item.occurrence;
+}
+
+// The picks of a definition's geometry; each curve of a sketch is a pick.
+Selection geometryItems(const QJsonArray& geometry, const QString& occurrence, const CommandContext& context) {
+  Selection items;
+  const auto add = [&items, &occurrence](SelectionItem item) {
+    item.occurrence = occurrence;
+    items.append(item);
+  };
+  for (const QJsonValue& ref : geometry) {
+    const QJsonObject object = ref.toObject();
+    const QJsonArray curves = object.value(QStringLiteral("curves")).toArray();
+    const QJsonArray point = object.value(QStringLiteral("point")).toArray();
+    if (!curves.isEmpty()) {
+      const QString sketch = str(object, "sketch");
+      for (const QJsonValue& curve : curves) {
+        add(itemOf(QJsonObject{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curve"), curve}}, context));
+      }
+    } else if (point.size() == 3) {
+      // Fixed coordinates (a script's).
+      add(fixedPointItem({point.at(0).toDouble(), point.at(1).toDouble(), point.at(2).toDouble()}));
+    } else if (ref.isString()) {
+      // Of the datums only points are held: also one without a result now.
+      add({SelectKind::Point, ref.toString(), QString(), QStringLiteral("point")});
+    } else {
+      add(itemOf(ref, context));
+    }
+  }
+  return items;
+}
+
 bool automatic(const CommandState& state) { return state.checked(kAutomatic); }
 
 } // namespace
@@ -87,10 +134,17 @@ CommandDef envelopeCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("wrap"), QStringLiteral("skin"), QStringLiteral("placeholder"),
                   QStringLiteral("simplify"), QStringLiteral("layout"), QStringLiteral("hull")};
   def.featureType = QStringLiteral("envelope");
+  // Offered for what its first shape takes: Wrap is the default, and Box
+  // takes geometry only once it is chosen.
+  def.offeredFor = [](const Selection& selection) {
+    return std::all_of(selection.cbegin(), selection.cend(),
+                       [](const SelectionItem& item) { return kWholeKinds.testFlag(item.kind); });
+  };
   def.inputs = {
-      selectionInput(kSource, QObject::tr("Source"), SelectKind::Component | SelectKind::Body, 0, 0)
-          .withTooltip(QObject::tr("A component or bodies of one occurrence; none: the active component and "
-                                   "the components placed in it")),
+      selectionInput(kSource, QObject::tr("Source"), kBoxKinds, 0, 0)
+          .withPickRule([](const CommandState& state) { return boxShape(state) ? kBoxKinds : kWholeKinds; }, nullptr)
+          .withTooltip(QObject::tr("Wrap: a component or bodies. Box: also faces, edges, points. "
+                                   "None: the active component")),
       choiceInput(kShape, QObject::tr("Shape"), {{kWrap, QStringLiteral("Wrap")}, {kBox, QStringLiteral("Box")}},
                   kWrap)
           .withTooltip(QObject::tr("A skin of flat faces around the source, or the smallest box holding it")),
@@ -137,27 +191,40 @@ CommandDef envelopeCommand(const CommandContext& context) {
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     const Selection& items = state.items(kSource);
+    const bool box = boxShape(state);
+    if (!box && std::any_of(items.cbegin(), items.cend(),
+                            [](const SelectionItem& item) { return !kWholeKinds.testFlag(item.kind); })) {
+      return Built::failure(QObject::tr("Faces, edges and points are for the Box shape: choose Box, or remove them."),
+                            kSource);
+    }
     QString path;
     bool component = false;
     QJsonArray bodies;
+    QJsonArray geometry;
     for (const SelectionItem& item : items) {
-      const bool other = (component || !bodies.isEmpty()) && item.occurrence != path;
-      if (item.kind == SelectKind::Component) {
-        if (component || !bodies.isEmpty()) {
-          return Built::failure(QObject::tr("Pick one component, or bodies of one occurrence."), kSource);
-        }
-        component = true;
-      } else {
-        if (component || other) {
-          return Built::failure(QObject::tr("Pick one component, or bodies of one occurrence."), kSource);
-        }
-        bodies.append(item.owner);
+      const bool listed = !bodies.isEmpty() || !geometry.isEmpty();
+      const QString at = placeOf(item, context);
+      const bool whole = item.kind == SelectKind::Component;
+      if (component || (listed && (whole || at != path))) {
+        return Built::failure(box ? QObject::tr("Pick one component, or bodies, faces, edges and points of one "
+                                                "occurrence.")
+                                  : QObject::tr("Pick one component, or bodies of one occurrence."),
+                              kSource);
       }
-      path = item.occurrence;
+      if (whole) {
+        component = true;
+      } else if (item.kind == SelectKind::Body) {
+        bodies.append(item.owner);
+      } else {
+        geometry.append(item.reference());
+      }
+      path = at;
     }
     const std::optional<QString> relative = fromActive(path, context);
     if (!relative) {
-      return Built::failure(QObject::tr("Pick a component or bodies placed in the active component."), kSource);
+      return Built::failure(box ? QObject::tr("Pick a source placed in the active component.")
+                                : QObject::tr("Pick a component or bodies placed in the active component."),
+                            kSource);
     }
     QJsonObject feature{{QStringLiteral("type"), QStringLiteral("envelope")}};
     if (!relative->isEmpty()) {
@@ -166,8 +233,11 @@ CommandDef envelopeCommand(const CommandContext& context) {
     if (!bodies.isEmpty()) {
       feature.insert(QStringLiteral("bodies"), bodies);
     }
-    if (boxShape(state)) {
+    if (box) {
       feature.insert(kShape, kBox);
+      if (!geometry.isEmpty()) {
+        feature.insert(kGeometry, geometry);
+      }
       const Selection& orientation = state.items(kOrientation);
       if (!orientation.isEmpty()) {
         feature.insert(kOrientation, orientation.first().reference());
@@ -198,6 +268,7 @@ CommandDef envelopeCommand(const CommandContext& context) {
       item.occurrence = path;
       items.append(item);
     }
+    items += geometryItems(feature.value(kGeometry).toArray(), path, context);
     if (items.isEmpty() && !own.isEmpty()) {
       SelectionItem item{SelectKind::Component, occurrenceComponent(path, context), QString(), QString()};
       item.occurrence = path;

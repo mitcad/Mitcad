@@ -116,17 +116,17 @@ void discardHistory(DocumentHost& host, QWidget* parent, const QString& componen
   const QString target = component == QStringLiteral("C0") ? QString() : component;
   const QString logged = target.isEmpty() ? QStringLiteral("the root") : target;
   // The model's check first, which changes nothing: a component it refuses
-  // is not asked about.
+  // with Flatten too is not asked about.
   const QJsonObject plain = planOf(host, target, false, false);
+  const QJsonObject flattened = planOf(host, target, true, false);
   const QString blocked = plain.value(QStringLiteral("blocked")).toString();
-  if (!blocked.isEmpty()) {
+  const QString flattenBlocked = flattened.value(QStringLiteral("blocked")).toString();
+  if (!blocked.isEmpty() && !flattenBlocked.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Discard History of %1 blocked: %2").arg(logged, logname::text(blocked));
     host.showStatus(modelMessage(blocked), NoticeLevel::Warning);
     return;
   }
-  const QString name = plain.value(QStringLiteral("name")).toString();
-  const QString flattenBlocked =
-      planOf(host, target, true, false).value(QStringLiteral("blocked")).toString();
+  const QString name = (blocked.isEmpty() ? plain : flattened).value(QStringLiteral("name")).toString();
 
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("discard history"));
@@ -161,16 +161,28 @@ void discardHistory(DocumentHost& host, QWidget* parent, const QString& componen
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  // Flatten's plan says what it takes once it is chosen.
-  const auto update = [&host, target, plain, details, flatten, oneBody] {
+  // Flatten's plan says what it takes once it is chosen, or why it cannot
+  // run so (mitcad#7759).
+  const auto update = [&host, target, plain, details, flatten, oneBody, discard] {
     oneBody->setEnabled(flatten->isChecked());
     const QJsonObject plan = flatten->isChecked() ? planOf(host, target, true, oneBody->isChecked()) : plain;
-    details->setText(discardHistoryLostText(plan));
+    const QString refused = plan.value(QStringLiteral("blocked")).toString();
+    details->setText(refused.isEmpty() ? discardHistoryLostText(plan) : modelMessage(refused));
+    discard->setEnabled(refused.isEmpty());
   };
   QObject::connect(flatten, &QCheckBox::toggled, &dialog, update);
   QObject::connect(oneBody, &QCheckBox::toggled, &dialog, update);
-  qDebug().noquote() << QStringLiteral("Discard History of %1? %2")
-                            .arg(name, plain.value(QStringLiteral("lost")).toString());
+  if (blocked.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Discard History of %1? %2")
+                              .arg(name, plain.value(QStringLiteral("lost")).toString());
+  } else {
+    // Only Flatten can run (mitcad#7786): the reason stands in place of what
+    // is lost until it is chosen.
+    update();
+    flatten->setFocus();
+    qDebug().noquote() << QStringLiteral("Discard History of %1 only with Flatten: %2")
+                              .arg(name, logname::text(blocked));
+  }
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
     qDebug().noquote() << QStringLiteral("Discard History of %1 cancelled").arg(name);

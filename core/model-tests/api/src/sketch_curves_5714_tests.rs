@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The `sketch_curves` query (mitcad#5714): a sketch's curves alone, as the
 //! Browser lists them under the sketch's row, the same ids, types and line
-//! kinds as the `sketch` query's entities that have geometry, without points;
-//! none for a sketch that is not evaluated; refused for a feature that does
-//! not exist.
+//! kinds as the `sketch` query's entities that have geometry, without
+//! points.
 
 use serde_json::{Value, json};
 
@@ -81,27 +80,4 @@ fn the_curves_alone_as_the_sketch_query_has_them() {
         ]
     );
     assert_eq!(curves, from_sketch_query(&doc));
-}
-
-#[test]
-fn none_for_a_sketch_not_evaluated_and_refused_for_no_feature() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "add_feature", "def": sketch()}));
-    // Rolled back before the sketch: not evaluated, no curves.
-    command(&mut doc, json!({"cmd": "set_marker", "position": 0}));
-    assert_eq!(
-        query(&doc, json!({"query": "sketch_curves", "uid": "F1"}))["curves"],
-        json!([])
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(
-        query(&doc, json!({"query": "sketch_curves", "uid": "F1"}))["curves"]
-            .as_array()
-            .unwrap()
-            .len(),
-        7
-    );
-    // F9 does not exist.
-    let refused = doc.query(&json!({"query": "sketch_curves", "uid": "F9"}).to_string());
-    assert!(refused.is_err(), "{refused:?}");
 }

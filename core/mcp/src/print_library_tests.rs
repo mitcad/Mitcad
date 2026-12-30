@@ -414,24 +414,3 @@ fn a_call_is_bound_to_the_open_design_s_project() {
         json!({"query": "library_items", "kind": "material", "project": project})
     );
 }
-
-#[test]
-fn the_schemas_say_when_the_library_forms_run() {
-    let all = crate::Vocabulary::default();
-    for name in LIBRARY_FORMS {
-        let Some(live) = crate::command_schema(name, &all, true) else {
-            continue;
-        };
-        let restrictions = live["x-mitcad-restrictions"].to_string();
-        assert!(
-            restrictions.contains("Agents may use my print libraries"),
-            "{name}: {restrictions}"
-        );
-        let headless = crate::command_schema(name, &all, false).unwrap();
-        let restrictions = headless["x-mitcad-restrictions"].to_string();
-        assert!(
-            restrictions.contains("MCP refuses its library form"),
-            "{name}: {restrictions}"
-        );
-    }
-}

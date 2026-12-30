@@ -2329,10 +2329,11 @@ void test_web_curves() {
 
 } // namespace
 
-// A helix swept in pieces on a body's cylinder has the sides its straight
-// sides along the axis sweep as cylinders (the sweep makes them B-splines
-// within its tolerance; mitcad#235: a cut across a thread beside its
-// root's cylinder removed almost nothing): the same solid, valid.
+// A helix has the sides its straight sides along the axis sweep as
+// cylinders (the sweep makes them B-splines within its tolerance;
+// mitcad#235: a cut across a thread beside its root's cylinder removed
+// almost nothing): in pieces on a body's cylinder, whole without one
+// (mitcad#7894), the same solid, valid.
 void test_helix_sides_on_cylinders_exact() {
   Frame xz;
   xz.x_axis = gp_Dir(1, 0, 0);
@@ -2357,10 +2358,25 @@ void test_helix_sides_on_cylinders_exact() {
   const ShapePtr one = helix_sweep(spec);
   spec.bodies = {nut};
   const ShapePtr pieces = helix_sweep(spec);
-  CHECK(cylinders(*one) == 0);
+  CHECK(cylinders(*one) == 1);
   CHECK_NEAR_TOL(cylinders(*pieces), 18, 0.0);
   CHECK(BRepCheck_Analyzer(pieces->occt()).IsValid());
   CHECK_NEAR_TOL(precise_volume(*pieces), precise_volume(*one), 1e-6);
+  // Two rectangles side by side out from the axis, turned as one profile: the
+  // faces across the axis have the names of both rectangles' lines, so that a
+  // reference saved to either finds its face.
+  spec.bodies.clear();
+  spec.pitch = 5;
+  spec.revolutions = 2;
+  spec.regions = {rectangle(1, 5, 0, 1, 2), rectangle(5, 6, 0, 2, 2)};
+  const ShapePtr wide = helix_sweep(spec);
+  CHECK(wide->face_count() == 6 && cylinders(*wide) == 2);
+  CHECK_NEAR_TOL(precise_volume(*wide), 3 * 2 * 2 * kPi * 6.5 * 2, 1e-6);
+  for (const int i : {0, 2}) {
+    CHECK(wide->find_faces(side("F1", 1, i)).size() == 1);
+    CHECK(wide->find_faces(side("F1", 1, i)) == wide->find_faces(side("F1", 5, i)));
+  }
+  CHECK(wide->find_faces(side("F1", 1, 3)).size() == 1 && wide->find_faces(side("F1", 5, 1)).size() == 1);
 }
 
 // A thread with touching turns cut into a blind bore and running out past
@@ -3214,7 +3230,66 @@ void sweeps_tests_3() {
   guarded("ribs", test_ribs);
 }
 
+// (mitcad#7561) A sweep or pipe whose profile stays clear of the center of
+// every bend of its path cannot be turned inside out, and is not measured for
+// that: the measuring took 12 of the 32 s of a long cable's solid. The shape
+// keeps the measures when it was (Shape::measured). One that reaches near a
+// center is measured as before; test_sweep_varied_folds.cpp has those refused.
+void test_measured_only_near_a_bends_center() {
+  // An S of a spline in no plane, its bends far wider than the profiles.
+  const std::vector<gp_Pnt> places = {gp_Pnt(0, 0, 0),    gp_Pnt(30, 4, 0),    gp_Pnt(60, 20, 8),  gp_Pnt(90, 36, 16),
+                                      gp_Pnt(120, 40, 30), gp_Pnt(150, 30, 40), gp_Pnt(180, 24, 44)};
+  const occ::handle<NCollection_HArray1<gp_Pnt>> points =
+      new NCollection_HArray1<gp_Pnt>(1, static_cast<int>(places.size()));
+  for (std::size_t i = 0; i < places.size(); ++i) {
+    points->SetValue(static_cast<int>(i) + 1, places[i]);
+  }
+  // (Its parameter runs with the chords' length, so unit tangents fit it as
+  // they are. Scaled by OCCT, the last one is sized by the first three points:
+  // 3.5 times too long, and the end turns back in a bend of radius 2.3.)
+  GeomAPI_Interpolate through(points, false, 1.0e-7);
+  through.Load(gp_Vec(1, 0, 0), gp_Vec(1, 0, 0), false);
+  through.Perform();
+  CHECK(through.IsDone());
+  const Path spline = {{"c1", bspline3(through.Curve())}};
+  const double length = length_of(through.Curve(), through.Curve()->FirstParameter(), through.Curve()->LastParameter());
+
+  SweepSpec twisted = circle_sweep(bent_path(), 3);
+  twisted.twist = kPi / 2;
+  SweepSpec parallel = circle_sweep(spline, 3);
+  parallel.orientation = SweepOrientation::Parallel;
+  PipeSpec rod;
+  rod.feature = "F2";
+  rod.path = spline;
+  rod.size = 4;
+  const std::vector<std::pair<const char*, ShapePtr>> clear = {
+      {"along a spline", sweep(circle_sweep(spline, 2))},
+      {"along lines and an arc", sweep(circle_sweep(bent_path(), 5))},
+      {"twisted", sweep(twisted)},
+      {"parallel", sweep(parallel)},
+      {"pipe", pipe(rod)}};
+  for (const auto& [what, solid] : clear) {
+    std::printf("%s: measured %d\n", what, solid->measured() ? 1 : 0);
+    CHECK(!solid->measured());
+  }
+  CHECK_NEAR_TOL(precise_volume(*clear.front().second), kPi * 4 * length, 1e-4);
+
+  // 15 of the arc's 20 to its center: measured, but not for a caller that
+  // does it itself (a Flex item).
+  SweepSpec thick = circle_sweep(bent_path(), 15);
+  const ShapePtr near_center = sweep(thick);
+  CHECK(near_center->measured() && (*near_center->measured())[0] > 0.0);
+  thick.caller_measures = true;
+  CHECK(!sweep(thick)->measured());
+  rod.path = bent_path();
+  rod.size = 30;
+  CHECK(pipe(rod)->measured().has_value());
+  rod.caller_measures = true;
+  CHECK(!pipe(rod)->measured());
+}
+
 void sweeps_tests_4() {
+  guarded("measured only near a bend's center", test_measured_only_near_a_bends_center);
   guarded("two rails and end scale", test_two_rails_and_end_scale);
   guarded("pipes", test_pipes);
   guarded("helix sides on cylinders exact", test_helix_sides_on_cylinders_exact);

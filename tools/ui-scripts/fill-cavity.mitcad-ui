@@ -9,9 +9,7 @@
 #   2. Fill Cavity again with the groove's floor as the seed: the groove
 #      opens out of the body below the cap, the preview fails and the panel
 #      says so in words; Escape cancels and the body stays.
-# Run by tools/ui-fill-cavity-test.sh (Linux),
-# tools/ui-windows-fill-cavity-test.ps1 (Windows) and
-# tools/ui-macos-fill-cavity-test.sh (macOS).
+# Run by tools/ui-fill-cavity-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

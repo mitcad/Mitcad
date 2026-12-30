@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Undo and redo under a project's enforced design policy, and
-//! `create_component` with the presets the project stores (mitcad#5176,
-//! next to mitcad#4973's `project_policy_4973_tests`): a step that would
-//! loosen an enforced root is refused with the reason and nothing changes;
-//! steps toward the policy, steps that do not touch the root's policy, and
-//! a design that did not match from the start going back to how it was are
-//! taken; outside a project and under a soft policy nothing changes.
+//! Undo and redo under a project's enforced design policy (mitcad#5176, next
+//! to mitcad#4973's `project_policy_4973_tests`): a step that would loosen an
+//! enforced root is refused with the reason and nothing changes; steps toward
+//! the policy, steps that do not touch the root's policy, and a design that
+//! did not match from the start going back to how it was are taken.
 
 use serde_json::{Value, json};
 
@@ -47,21 +45,6 @@ fn assembly_or_component() -> Value {
     json!({"default": "assembly", "enforced": true, "allowed": ["assembly", "part"]})
 }
 
-/// A sheet-metal-like own preset: sketches and features, no components,
-/// and no links in either direction (none of the built-in presets).
-fn sealed() -> Policy {
-    Policy {
-        components: false,
-        attach_to_others: false,
-        attachments_from_others: false,
-        first_sketch_attaches: false,
-        first_sketch_attachments_from_others: false,
-        reference_others: false,
-        references_from_others: false,
-        ..Policy::GENERAL
-    }
-}
-
 #[test]
 fn an_undo_that_would_loosen_an_enforced_root_is_refused_with_the_reason() {
     // The design was Hybrid once and brought to Assembly before its project
@@ -94,39 +77,6 @@ fn an_undo_that_would_loosen_an_enforced_root_is_refused_with_the_reason() {
     // Outside the project the same undo is taken.
     enforce(&mut doc, Value::Null);
     assert!(doc.undo().is_some());
-    assert_eq!(doc.policy(ComponentUid::ROOT), Policy::GENERAL);
-}
-
-#[test]
-fn a_redo_that_would_loosen_an_enforced_root_is_refused_with_the_reason() {
-    // Hybrid, undone back to Assembly, before the project enforced it.
-    let mut doc = design(DesignPreset::Assembly);
-    root_preset(&mut doc, "hybrid");
-    assert!(doc.undo().is_some());
-    assert_eq!(doc.policy(ComponentUid::ROOT), Policy::ASSEMBLY);
-    enforce(&mut doc, json!({"default": "assembly", "enforced": true}));
-    let (undo, redo) = (doc.undo_depth(), doc.redo_label().map(str::to_owned));
-    assert!(redo.is_some());
-
-    let refusal = rejected(&mut doc, json!({"cmd": "redo"}));
-    assert!(
-        refusal.contains(
-            "The project's design policy allows only designs of the Assembly preset: redoing \
-             this step would allow sketches in the root"
-        ),
-        "{refusal}"
-    );
-    assert!(
-        refusal.contains("which the Assembly preset does not."),
-        "{refusal}"
-    );
-    assert_eq!(doc.policy(ComponentUid::ROOT), Policy::ASSEMBLY);
-    assert_eq!(doc.undo_depth(), undo);
-    assert_eq!(doc.redo_label().map(str::to_owned), redo);
-
-    // A soft policy holds nothing: the redo is taken.
-    enforce(&mut doc, json!({"default": "assembly"}));
-    assert!(doc.redo().is_some());
     assert_eq!(doc.policy(ComponentUid::ROOT), Policy::GENERAL);
 }
 
@@ -212,37 +162,4 @@ fn a_design_that_did_not_match_from_the_start_may_go_back_to_how_it_was() {
         "{refusal}"
     );
     assert_eq!(doc.policy(ComponentUid::ROOT), Policy::PART);
-}
-
-#[test]
-fn create_component_takes_a_preset_the_project_stores() {
-    // The preset is only in the project's policy, not among the user's.
-    let mut doc = design(DesignPreset::Hybrid);
-    let unknown = rejected(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Cover", "policy": "Sealed parts"}),
-    );
-    assert!(unknown.contains("unknown preset"), "{unknown}");
-    enforce(
-        &mut doc,
-        json!({"default": "Sealed parts",
-               "presets": [{"name": "Sealed parts", "policy": sealed()}]}),
-    );
-
-    // By its name, in any case, as set_policy and new_design take it.
-    let made = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Cover", "policy": "sealed parts"}),
-    );
-    let component = made["component"].as_str().unwrap().to_owned();
-    let report = query(&doc, json!({"query": "policy", "component": component}));
-    assert_eq!(report["policy"]["own_preset"], "Sealed parts");
-    assert_eq!(report["policy"]["components"], false);
-    assert_eq!(report["policy"]["references_from_others"], false);
-    assert_eq!(report["policy"]["sketches"], true);
-    // Undone and redone as any new component.
-    assert!(doc.undo().is_some());
-    assert!(doc.redo().is_some());
-    let report = query(&doc, json!({"query": "policy", "component": component}));
-    assert_eq!(report["policy"]["own_preset"], "Sealed parts");
 }

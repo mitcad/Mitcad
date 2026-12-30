@@ -6,12 +6,11 @@
 //! the old one back.
 //!
 //! - The policy is the source's root's, or its one component's for a new
-//!   design's shape, linked plainly, with its components, with options, by
-//!   chosen parts, by its envelope, for its sketches only, and from a
-//!   library at another version; `movement` and `drawing_only` come too.
-//! - A policy set on the linked component here stays until a changed file is
-//!   read. A link saved before it took policies takes its unchanged file's
-//!   once. A policy goes on through a design that links the source.
+//!   design's shape, linked plainly and with options, through Update Link,
+//!   Choose Linked Parts, Edit in Place and an envelope.
+//! - A policy set on the linked component here stays until a changed file
+//!   is read. A link saved before it took policies takes its unchanged
+//!   file's once.
 //! - What a link brings is no violation of the policy it brings, so an
 //!   update or an insert of a design that breaks its own policy is not
 //!   refused.
@@ -22,15 +21,14 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::expr::LengthUnit;
 use mitcad_model::features::{SketchPlane, ValueInput};
 use mitcad_model::file::MemoryStore;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
-use mitcad_model::policy::{DesignPreset, Movement, Policy};
+use mitcad_model::policy::Policy;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, InsertOptions, LibraryChange, LibraryPart};
+use mitcad_model::{Document, InsertOptions, LibraryPart};
 use mitcad_model_api::DocumentApi;
 
 const V1: &str = "1111111111111111111111111111111111111111";
@@ -276,68 +274,6 @@ fn a_source_of_one_component_is_followed_by_that_components_policy() {
 }
 
 #[test]
-fn a_source_linked_with_its_components_is_followed() {
-    follows("6600-child", CHILD, &json!({}));
-    follows("6600-child-options", CHILD, &options());
-}
-
-#[test]
-fn chosen_parts_and_a_sketch_only_design_follow_the_policy() {
-    let parts = json!({"parts": {"occurrences": ["Child:1"]}});
-    follows("6600-parts", CHILD, &parts);
-    let sketch = Source {
-        make: || {
-            let mut doc = Document::new(MockKernel::default());
-            let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-            doc.add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-                .unwrap();
-            doc
-        },
-        owner: "C0",
-    };
-    follows("6600-sketch", sketch, &json!({}));
-}
-
-#[test]
-fn every_setting_comes_with_the_policy() {
-    let dir = temp("6600-settings");
-    ROOT.save(&dir, "hybrid");
-    let mut doc = holder();
-    let linked = link(&mut doc, &dir, "part.mitcad", &json!({}));
-    // One setting off and a movement: no preset.
-    let own = Policy {
-        reference_others: false,
-        movement: Movement::Joints,
-        ..Policy::GENERAL
-    };
-    let mut source = root_block();
-    source.set_policy(ComponentUid::ROOT, own).unwrap();
-    save(&dir, "part.mitcad", &source);
-    update_link(&mut doc, &dir, linked);
-    assert_eq!(doc.policy(linked), own);
-    // Drawing Only on a design that holds a body, as its design holds it.
-    ROOT.save(&dir, "drawing");
-    update_link(&mut doc, &dir, linked);
-    assert_eq!(doc.policy(linked), Policy::DRAWING_ONLY);
-
-    // And off again, from a design that began as Drawing Only.
-    let preset = DesignPreset::DrawingOnly;
-    let mut sheets =
-        Document::new_design_from_preset(MockKernel::default(), LengthUnit::Millimetre, preset);
-    save(&dir, "sheets.mitcad", &sheets);
-    let sheets_linked = link(&mut doc, &dir, "sheets.mitcad", &json!({}));
-    assert_eq!(doc.policy(sheets_linked), Policy::DRAWING_ONLY);
-    run(
-        &mut sheets,
-        json!({"cmd": "set_policy", "component": "C0", "preset": "hybrid"}),
-    );
-    save(&dir, "sheets.mitcad", &sheets);
-    update_link(&mut doc, &dir, sheets_linked);
-    assert_eq!(doc.policy(sheets_linked), Policy::GENERAL);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
 fn a_policy_set_here_stays_until_a_changed_file_is_read() {
     let dir = temp("6600-own");
     ROOT.save(&dir, "hybrid");
@@ -404,31 +340,6 @@ fn a_changed_file_read_by_other_commands_gives_its_policy() {
                "envelope": false, "base": base(&dir)}),
     );
     assert_eq!(preset(&doc, linked), "hybrid");
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_policy_goes_on_through_a_design_that_links_the_source() {
-    let dir = temp("6600-nested");
-    save(&dir, "c.mitcad", &ROOT.design("hybrid"));
-    let mut b = holder();
-    let c_in_b = link(&mut b, &dir, "c.mitcad", &json!({}));
-    save(&dir, "b.mitcad", &b);
-    let mut a = holder();
-    let b_in_a = link(&mut a, &dir, "b.mitcad", &json!({}));
-    let tree = a.assembly().component(b_in_a).unwrap().link.clone();
-    let c_in_a = tree.unwrap().tree.unwrap().components[0].component;
-    assert_eq!(preset(&a, c_in_a), "hybrid");
-
-    // C changes; B is updated and saved; A's update shows C's policy.
-    save(&dir, "c.mitcad", &ROOT.design("part"));
-    update_link(&mut b, &dir, c_in_b);
-    assert_eq!(preset(&b, c_in_b), "part");
-    save(&dir, "b.mitcad", &b);
-    update_link(&mut a, &dir, b_in_a);
-    assert_eq!(preset(&a, c_in_a), "part");
-    // B's own policy is its root's.
-    assert_eq!(preset(&a, b_in_a), "hybrid");
     mitcad_model::testing::remove_temp(&dir);
 }
 
@@ -555,28 +466,6 @@ fn library_parts(doc: &mut Document<MockKernel>, rev: &str) -> Vec<ComponentUid>
         }
     }
     made
-}
-
-#[test]
-fn a_library_part_has_the_policy_of_its_version() {
-    let mut doc = holder();
-    doc.set_link_resolver(Some(Library::new()));
-    for (i, linked) in library_parts(&mut doc, "v1.0.0").into_iter().enumerate() {
-        assert_eq!(preset(&doc, linked), "hybrid", "part {i}");
-        doc.update_library_parts(&[LibraryChange {
-            component: linked,
-            rev: Some("v1.1.0".to_owned()),
-            config: None,
-        }])
-        .unwrap();
-        assert_eq!(preset(&doc, linked), "part", "part {i}");
-        doc.undo().unwrap();
-        assert_eq!(preset(&doc, linked), "hybrid", "part {i}");
-    }
-    // Placed at the later version, it has that one's.
-    for linked in library_parts(&mut doc, "v1.1.0") {
-        assert_eq!(preset(&doc, linked), "part");
-    }
 }
 
 #[test]

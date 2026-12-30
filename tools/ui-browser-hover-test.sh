@@ -40,10 +40,15 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-browser-hover.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-browser-hover.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 export MITCAD_MESH_TRACE=1
+# No pick places searched: nothing is clicked in the view here, and Offset
+# Plane's input tries every face of the 600 bodies in the view, again each
+# time a Floating card over the view moves (mitcad#7727), work of the tests'
+# logs alone, which no user waits for.
+export MITCAD_LOG_PICKS_ONLY='^$'
 LIMIT_MS=50
 ROWS=50
 
@@ -181,11 +186,10 @@ fi
 ui_step "open the root's Origin folder" ui_click_logged "Browser arrow Root/Origin"
 ui_expect_log "Construction shown: none" "View Show hides construction geometry"
 
-# Where a command's cards lie over the view, they make the app log
-# its pick places again, seconds of work at a time, and a card that goes
-# (the message band's hint) lays the Browser out again (mitcad#5991): a
-# hover not seen by then is made again from the row's place as logged
-# then, a few times, before the last one waits as long as it takes.
+# Where a command's cards lie over the view, a card that goes (the message
+# band's hint) lays the Browser out again (mitcad#5991): a hover not seen by
+# then is made again from the row's place as logged then, a few times,
+# before the last one waits as long as it takes.
 hover_datum() {
   local at try
   for try in 1 2 3; do

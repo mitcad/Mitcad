@@ -25,6 +25,10 @@ constexpr double kViewMargin = 4.0;
 // callout, a control or out of the view (20): off the bodies first, but
 // over a body rather than over another callout (mitcad#5664).
 constexpr double kBodyWeight = 1.0;
+// What touching a body costs besides that area: as much as going two rings
+// farther out. By the area alone a callout cut a body's corner by a pixel
+// where the next ring was free (mitcad#7613).
+constexpr double kBodyTouch = 120.0;
 // Boxes this close count as touching.
 constexpr double kBoxGap = 4.0;
 
@@ -267,13 +271,14 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
                                   QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged,
                                   const std::vector<QRectF>& keepClear, const std::vector<QPolygonF>& bodies) {
   const QRectF inside = view.adjusted(kViewMargin, kViewMargin, -kViewMargin, -kViewMargin);
-  // Over the shown bodies (mitcad#5664): the area it hides of them.
+  // Over the shown bodies (mitcad#5664): what the area it hides of them costs,
+  // and that it touches one at all (mitcad#7613).
   const auto overBodies = [&bodies](const QRectF& box) {
     double sum = 0.0;
     for (const QPolygonF& body : bodies) {
       sum += areaOver(box, body);
     }
-    return sum;
+    return sum > 0.0 ? kBodyTouch + kBodyWeight * sum : 0.0;
   };
   std::vector<QRectF> placed;
   placed.reserve(boxes.size());
@@ -346,7 +351,7 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
         const QRectF box = centredAt(callout.anchor + way * (kRings[ring] + half), callout.size);
         const double turn = 1.0 - (way.x() * out.x() + way.y() * out.y()); // 0 away, 2 towards
         const double score = 20.0 * collides(box, index) + 20.0 * outside(box, inside) + 40.0 * turn +
-                             60.0 * static_cast<double>(ring) + kBodyWeight * overBodies(box);
+                             60.0 * static_cast<double>(ring) + overBodies(box);
         if (score < bestScore) {
           bestScore = score;
           best = box;

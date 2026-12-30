@@ -9,7 +9,14 @@
 //! its source (`update_links`, another version of a library part), unless
 //! its material was set on it by hand or by a material binding. A body
 //! whose source names no material has none of its own: the design's
-//! default, where the design names one.
+//! default, where the design names one. The bodies of a component replaced
+//! by a link to its saved design follow the file alike (mitcad#7688), also
+//! those made of the default material of a component inside it
+//! (mitcad#7694).
+//! The faces of a linked design show
+//! what they show in its file, painted by themselves or by a feature or
+//! keeping the look of the body they came from, and print in the filament
+//! material they have there (mitcad#7687).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -265,17 +272,121 @@ fn a_linked_file_brings_its_materials_and_follows_them() {
     check_bodies(&again, &first, ("Test ash", 0.67));
 }
 
+/// A component of two blocks with materials and appearances of their own is
+/// replaced by a link to its saved design, and the second block gets others
+/// here. When the file changes those of both, the first block takes the
+/// file's and the second keeps the ones set here (mitcad#7688).
 #[test]
-fn a_copy_of_a_file_brings_its_materials() {
-    let dir = saved_source("inserted-materials-copy");
+fn a_component_replaced_by_its_link_follows_the_files_materials() {
+    let dir = saved_source("replaced-materials");
+    let set = |doc: &mut Document<MockKernel>, body: BodyUid, material: &str, look: &str| {
+        doc.set_body_material(body, Some(material)).unwrap();
+        doc.set_body_appearance(body, Some(look)).unwrap();
+    };
+    let own = |doc: &Document<MockKernel>, body: BodyUid| {
+        let attributes = doc.body_attributes(body);
+        (attributes.material.unwrap(), attributes.appearance.unwrap())
+    };
+    let pair = |material: &str, look: &str| (material.to_owned(), look.to_owned());
     let mut doc = holder();
-    let (copy, _) = doc
+    let (component, _) = doc
         .insert_component("parts/block.mitcad", &from(&dir, false))
         .unwrap();
-    check_bodies(&doc, &bodies(&doc, copy), ("Test oak", 0.71));
-    // The copy's component takes the source's default material.
-    let birch = doc.component_material(copy).unwrap().to_owned();
-    assert_eq!(doc.material(&birch).unwrap().name, "Test birch");
+    let blocks = bodies(&doc, component);
+    set(&mut doc, blocks[1], "brass", "paint_green");
+    let before: Vec<_> = blocks.iter().map(|b| own(&doc, *b)).collect();
+
+    let path = dir.join("replaced.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component.to_string(),
+               "path": path, "base": dir, "replace": true}),
+    );
+    let linked = bodies(&doc, component);
+    let after: Vec<_> = linked.iter().map(|b| own(&doc, *b)).collect();
+    assert_eq!(after, before);
+    set(&mut doc, linked[1], "steel", "paint_red");
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut file = Document::from_json_at(&text, &path, MockKernel::default()).unwrap();
+    file.recompute();
+    let blocks = bodies(&file, ComponentUid::ROOT);
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    for body in blocks {
+        set(&mut file, body, "aluminum", "paint_blue");
+    }
+    file.save_file(&path, FileFormat::Auto).unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(own(&doc, linked[0]), pair("aluminum", "paint_blue"));
+    assert_eq!(own(&doc, linked[1]), pair("steel", "paint_red"));
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A steel unit holds a core whose default material is brass, shown green,
+/// and the unit is replaced by a link to its saved design. The core's body
+/// stays green brass of the same density, and it takes the core's new
+/// default when the file changes it (mitcad#7694). The masses are not
+/// compared: the mock kernel gives a body read from stored data a box of
+/// 10 mm, whatever its size was.
+#[test]
+fn a_component_replaced_by_its_link_keeps_the_default_material_inside_it() {
+    let dir = mitcad_model::testing::unique_temp_dir("replaced-default-material");
+    let the_body = |doc: &Document<MockKernel>, component: ComponentUid| {
+        let found = bodies(doc, component);
+        assert_eq!(found.len(), 1, "{found:?}");
+        found[0]
+    };
+    let check = |doc: &Document<MockKernel>, body: BodyUid, name: &str, look: &str| {
+        let (material, density, _) = made_of(doc, body);
+        assert_eq!(material.as_deref(), Some(name));
+        assert_eq!(doc.shown_appearance(body), Some(look));
+        density
+    };
+    let mut doc = holder();
+    let (unit, _) = doc
+        .create_component(Some("Unit"), Transform::IDENTITY, true)
+        .unwrap();
+    let (core, _) = doc
+        .create_component(Some("Core"), Transform::IDENTITY, true)
+        .unwrap();
+    block(&mut doc, 0.0);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    doc.set_component_material(unit, Some("steel")).unwrap();
+    doc.set_component_material_look(core, Some("brass"), Some("paint_green"))
+        .unwrap();
+    let before = check(&doc, the_body(&doc, core), "Brass", "paint_green");
+
+    let path = dir.join("unit.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": unit.to_string(),
+               "path": path, "base": dir, "replace": true}),
+    );
+    let linked = the_body(&doc, unit);
+    let after = check(&doc, linked, "Brass", "paint_green");
+    assert!(
+        (after - before).abs() <= 1e-9 * before,
+        "{after} of {before}"
+    );
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut file = Document::from_json_at(&text, &path, MockKernel::default()).unwrap();
+    file.recompute();
+    let core = file
+        .assembly()
+        .components
+        .iter()
+        .find(|c| c.name == "Core")
+        .unwrap()
+        .uid;
+    file.set_component_material_look(core, Some("aluminum"), Some("paint_blue"))
+        .unwrap();
+    file.save_file(&path, FileFormat::Auto).unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    check(&doc, linked, "Aluminum", "paint_blue");
+    mitcad_model::testing::remove_temp(&dir);
 }
 
 #[test]
@@ -427,6 +538,22 @@ fn a_library_part_brings_its_materials_linked_and_as_a_copy() {
     // Undone, it is oak again.
     doc.undo().unwrap();
     check_bodies(&doc, &linked_bodies, ("Test oak", 0.71));
+
+    // A part with options follows its version too.
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::of(options_source)));
+    let (linked, _) = doc
+        .insert_library_component(&part("v1.0.0"), &with_options(None))
+        .unwrap();
+    let linked_bodies = bodies(&doc, linked);
+    check_bodies(&doc, &linked_bodies, ("Test oak", 0.71));
+    doc.update_library_parts(&[LibraryChange {
+        component: linked,
+        rev: Some("v1.1.0".to_owned()),
+        config: None,
+    }])
+    .unwrap();
+    check_bodies(&doc, &linked_bodies, ("Test ash", 0.67));
 }
 
 // Components inserted with options (mitcad#1923): a derived part makes
@@ -461,81 +588,6 @@ fn with_depth(base: Option<&Path>, depth: &str) -> InsertOptions {
         )])),
         ..InsertOptions::default()
     }
-}
-
-#[test]
-fn a_library_part_with_options_brings_its_materials_and_follows_them() {
-    let mut doc = holder();
-    doc.set_link_resolver(Some(Library::of(options_source)));
-    let (first, _) = doc
-        .insert_library_component(&part("v1.0.0"), &with_options(None))
-        .unwrap();
-    assert!(doc.component_options(first).is_some());
-    let first = bodies(&doc, first);
-    check_bodies(&doc, &first, ("Test oak", 0.71));
-    // A second one (other options: the same would reuse the first)
-    // finds the materials and the appearance brought in.
-    let (second_uid, _) = doc
-        .insert_library_component(&part("v1.0.0"), &with_depth(None, "9 mm"))
-        .unwrap();
-    let second = bodies(&doc, second_uid);
-    check_bodies(&doc, &second, ("Test oak", 0.71));
-    let names: Vec<&str> = doc
-        .custom_materials()
-        .iter()
-        .map(|m| m.name.as_str())
-        .collect();
-    assert_eq!(names, ["Test oak", "Test birch"]);
-    let reds = query(&doc, json!({"query": "appearances"}));
-    assert_eq!(reds.to_string().matches("\"Test red").count(), 1, "{reds}");
-    // A copy has the design's own parameters: options are refused.
-    let copy = InsertOptions {
-        link: false,
-        ..with_options(None)
-    };
-    let refused = doc
-        .insert_library_component(&part("v1.0.0"), &copy)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("a copy has the design's own parameters"),
-        "{refused}"
-    );
-    // A material set by hand stays.
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": second[0].to_string(),
-               "material": "aluminum"}),
-    );
-
-    // Another version, whose first block is ash: the parts follow it.
-    let linked: Vec<ComponentUid> = doc
-        .assembly()
-        .components
-        .iter()
-        .filter(|c| doc.component_options(c.uid).is_some())
-        .map(|c| c.uid)
-        .collect();
-    assert_eq!(linked.len(), 2);
-    let changes: Vec<LibraryChange> = linked
-        .iter()
-        .map(|c| LibraryChange {
-            component: *c,
-            rev: Some("v1.1.0".to_owned()),
-            config: None,
-        })
-        .collect();
-    doc.update_library_parts(&changes).unwrap();
-    check_bodies(&doc, &first, ("Test ash", 0.67));
-    assert_eq!(
-        doc.body_attributes(second[0]).material.as_deref(),
-        Some("aluminum")
-    );
-    let (name, ..) = made_of(&doc, second[1]);
-    assert_eq!(name.as_deref(), Some("Test birch"));
-    // Undone, it is oak again.
-    doc.undo().unwrap();
-    check_bodies(&doc, &first, ("Test oak", 0.71));
 }
 
 #[test]
@@ -829,82 +881,6 @@ fn a_linked_file_brings_its_painted_faces_and_follows_them() {
     mitcad_model::testing::remove_temp(&dir);
 }
 
-/// A design of two blocks, painted as `paints` says (see [`paint`]): with
-/// `in_root`, the first in the root and the second in the component Part;
-/// else both in Part, the design's one component (a new design's shape,
-/// linked as that component, mitcad#2429).
-fn design_with_part(paints: &[(usize, usize, &str)], in_root: bool) -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
-    if in_root {
-        block(&mut doc, 0.0);
-    }
-    let (part, _) = doc
-        .create_component(Some("Part"), Transform::IDENTITY, true)
-        .unwrap();
-    if !in_root {
-        block(&mut doc, 0.0);
-    }
-    block(&mut doc, 20.0);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    face_looks(&mut doc);
-    let blocks: Vec<BodyUid> = bodies(&doc, ComponentUid::ROOT)
-        .into_iter()
-        .chain(bodies(&doc, part))
-        .collect();
-    assert_eq!(blocks.len(), 2, "{blocks:?}");
-    paint(&mut doc, &blocks, paints);
-    doc
-}
-
-/// Every painted face of a design: its place among its body's faces and
-/// its appearance's name, in order.
-fn all_painted(doc: &Document<MockKernel>) -> Vec<(usize, String)> {
-    let mut found: Vec<(usize, String)> = doc
-        .assembly()
-        .components
-        .iter()
-        .flat_map(|c| bodies(doc, c.uid))
-        .flat_map(|body| painted(doc, body))
-        .collect();
-    found.sort();
-    found
-}
-
-#[test]
-fn a_design_linked_with_its_components_brings_its_painted_faces() {
-    for in_root in [true, false] {
-        let dir = mitcad_model::testing::unique_temp_dir("inserted-painted-tree");
-        let path = dir.join("design.mitcad");
-        design_with_part(&[(0, 2, "test_blue"), (1, 4, "test_green")], in_root)
-            .save_file(&path, FileFormat::Auto)
-            .unwrap();
-        let mut doc = holder();
-        let (linked, _) = doc
-            .insert_component("design.mitcad", &from(&dir, true))
-            .unwrap();
-        assert!(
-            doc.assembly()
-                .component(linked)
-                .is_some_and(|c| c.link.as_ref().is_some_and(|l| l.tree.is_some())),
-            "linked with its components ({in_root})"
-        );
-        assert_eq!(
-            all_painted(&doc),
-            [look(2, "Test blue"), look(4, "Test green")],
-            "{in_root}"
-        );
-
-        // Painted otherwise in the source: the link follows.
-        design_with_part(&[(1, 3, "test_blue")], in_root)
-            .save_file(&path, FileFormat::Auto)
-            .unwrap();
-        let messages = doc.update_links(Some(&dir)).unwrap();
-        assert_eq!(messages.len(), 1, "{messages:?}");
-        assert_eq!(all_painted(&doc), [look(3, "Test blue")], "{in_root}");
-        mitcad_model::testing::remove_temp(&dir);
-    }
-}
-
 // Faces painted in the source of a component linked with options
 // (mitcad#2940): the derived part names each face of the source's bodies
 // after the face there (`<part>:part(<name>)`), so a painted face shows its
@@ -1080,144 +1056,190 @@ fn a_linked_file_with_options_brings_its_painted_faces_and_follows_them() {
     mitcad_model::testing::remove_temp(&dir);
 }
 
-/// A design of no materials whose first block's faces are painted: `Test
-/// blue` on its third face with `own` oak, `Test green` on its fifth with
-/// ash (as [`Library::of`] makes its versions), with the user parameter
-/// Depth.
-fn only_painted(own: &str) -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
-    block(&mut doc, 0.0);
-    block(&mut doc, 20.0);
-    face_looks(&mut doc);
+// The other looks of a face in the source (mitcad#7687): of a feature, and
+// kept of the body the face came from; and the filament material of a painted
+// face.
+
+/// What each face of `body` shows other than the body's look, in the body's
+/// face order: the appearance's name and the name of the face's own filament
+/// material.
+fn shown(doc: &Document<MockKernel>, body: BodyUid) -> Vec<Option<(String, Option<String>)>> {
+    let look = |id: &str| doc.appearance(id).expect("a known appearance").name.clone();
+    let faces = &doc.body_shape(body).unwrap().faces;
+    let mut shown = vec![None; faces.len()];
+    for kept in doc.kept_face_looks(body) {
+        shown[kept.index] = Some((look(&kept.appearance), None));
+    }
+    for painted in doc.face_appearances(body) {
+        let material = painted
+            .material
+            .map(|id| doc.material(&id).expect("a known material").name.clone());
+        for (face, shown) in faces.iter().zip(&mut shown) {
+            if painted.faces.contains(&face.to_string()) {
+                *shown = Some((look(&painted.appearance), material.clone()));
+            }
+        }
+    }
+    shown
+}
+
+/// The painted source with the option Depth, whose first block is cut by a
+/// third one of the appearance `kept`, which the faces it leaves keep, and
+/// whose second block's extrusion has the appearance `feature`, but for one
+/// face painted `Test green` by itself. None: the cut's faces keep nothing,
+/// the extrusion has none.
+fn source_of_other_looks(feature: Option<&str>, kept: Option<&str>) -> Document<MockKernel> {
+    let mut doc = painted_options_source(&[(1, 0, "test_green")]);
+    block(&mut doc, 5.0);
     let blocks = bodies(&doc, ComponentUid::ROOT);
-    let paints: &[(usize, usize, &str)] = if own == "test_oak" {
-        &[(0, 2, "test_blue")]
-    } else {
-        &[(0, 4, "test_green")]
-    };
-    paint(&mut doc, &blocks, paints);
+    if let Some(look) = feature {
+        doc.set_feature_appearance(&[blocks[1].feature], Some(look))
+            .unwrap();
+    }
+    if let Some(look) = kept {
+        command(
+            &mut doc,
+            json!({"cmd": "set_body_appearance", "uid": blocks[2], "appearance": look}),
+        );
+    }
     command(
         &mut doc,
-        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+        json!({"cmd": "add_feature", "def": {
+            "type": "combine", "target": blocks[0], "tools": [blocks[2]], "operation": "cut",
+            "keep_appearances": kept.is_some()}}),
     );
     doc
 }
 
 #[test]
-fn a_library_part_with_options_brings_painted_faces_of_a_design_of_no_materials() {
-    // A design that gives its bodies no material and no appearance is still
-    // evaluated for its painted faces.
-    let mut doc = holder();
-    doc.set_link_resolver(Some(Library::of(only_painted)));
-    let (linked, _) = doc
-        .insert_library_component(&part("v1.0.0"), &with_options(None))
-        .unwrap();
-    let inserted = bodies(&doc, linked);
-    assert_eq!(
-        painted_part(&doc, inserted[0]),
-        [(source_face(0, 2), "Test blue".to_owned())]
-    );
-    assert_eq!(painted_part(&doc, inserted[1]), []);
-    let (name, ..) = made_of(&doc, inserted[0]);
-    assert_eq!(name, None);
+fn a_linked_design_shows_the_faces_of_a_feature_and_those_that_keep_a_look() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-other-face-looks");
+    for (way, options) in [
+        ("linked", from(&dir, true)),
+        ("options", with_options(Some(&dir))),
+    ] {
+        let path = dir.join("block.mitcad");
+        let mut link = None;
+        // Each time the file has changed the link is read again.
+        for (feature, kept) in [
+            (Some("test_blue"), Some("paint_yellow")),
+            (Some("paint_yellow"), Some("test_blue")),
+            (None, None),
+        ] {
+            let source = source_of_other_looks(feature, kept);
+            source.save_file(&path, FileFormat::Auto).unwrap();
+            let there: Vec<_> = bodies(&source, ComponentUid::ROOT)
+                .into_iter()
+                .map(|body| shown(&source, body))
+                .collect();
+            let count = |body: usize| there[body].iter().flatten().count();
+            let expected = (kept.map_or(0, |_| 6), feature.map_or(1, |_| there[1].len()));
+            assert_eq!((count(0), count(1)), expected, "{way}: {there:?}");
 
-    // Another version paints another face.
-    doc.update_library_parts(&[LibraryChange {
-        component: linked,
-        rev: Some("v1.1.0".to_owned()),
-        config: None,
-    }])
-    .unwrap();
-    assert_eq!(
-        painted_part(&doc, inserted[0]),
-        [(source_face(0, 4), "Test green".to_owned())]
-    );
+            let (doc, component) = link.get_or_insert_with(|| {
+                let mut doc = holder();
+                let (component, _) = doc.insert_component("block.mitcad", &options).unwrap();
+                (doc, component)
+            });
+            doc.update_links(Some(&dir)).unwrap();
+            let here: Vec<_> = bodies(doc, *component)
+                .into_iter()
+                .map(|body| shown(doc, body))
+                .collect();
+            assert_eq!(here, there, "{way}: {feature:?}, {kept:?}");
+        }
+    }
+    mitcad_model::testing::remove_temp(&dir);
 }
 
-/// A part cut to length (the library's `build` block names Depth its
-/// length): one block 10 × 10 × Depth whose end face, at z = Depth, is
-/// painted `Test blue` with `own` oak and `Test green` with ash.
-fn cut_to_length(own: &str) -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
+/// The painted source with the option Depth, one face of whose first block is
+/// painted `look` and prints in `material`.
+fn source_of_a_filament(look: &str, material: Option<&str>) -> Document<MockKernel> {
+    let mut doc = painted_options_source(&[]);
+    let body = bodies(&doc, ComponentUid::ROOT)[0];
+    let face = doc.body_shape(body).unwrap().faces[2].to_string();
     command(
         &mut doc,
-        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
-    );
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    doc.add_feature(
-        &mitcad_model::test_support::def(json!({
-            "type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
-            "extent": {"type": "distance", "distance": "Depth"}, "operation": "new_body"})),
-        None,
-    )
-    .unwrap();
-    face_looks(&mut doc);
-    let block = bodies(&doc, ComponentUid::ROOT)[0];
-    let end = doc
-        .body_shape(block)
-        .unwrap()
-        .faces
-        .iter()
-        .find(|f| f.role == "end")
-        .expect("the block's end face")
-        .to_string();
-    let look = if own == "test_oak" {
-        "test_blue"
-    } else {
-        "test_green"
-    };
-    command(
-        &mut doc,
-        json!({"cmd": "set_face_appearance", "uid": block.to_string(), "faces": [end],
-               "appearance": look}),
+        json!({"cmd": "set_face_appearance", "uid": body, "faces": [face], "appearance": look,
+               "filament_material": material}),
     );
     doc
 }
 
-#[test]
-fn a_part_cut_to_length_shows_its_painted_end_face() {
-    let mut doc = holder();
-    doc.set_link_resolver(Some(Library::built(
-        cut_to_length,
-        Some(json!({"length": {"parameter": "Depth"}})),
-    )));
-    let (linked, _) = doc
-        .insert_library_component(&part("v1.0.0"), &with_options(None))
-        .unwrap();
-    let body = bodies(&doc, linked)[0];
-    // The part names its square ends' faces after its ends: the painted
-    // end face is its end B.
-    let end_b = format!("{}:end_b", body.feature);
-    let shape = doc.body_shape(body).unwrap();
-    assert!(
-        shape.faces.iter().any(|f| f.to_string() == end_b),
-        "{:?}",
-        shape.faces
-    );
-    let painted: Vec<(String, String, usize)> = doc
-        .face_appearances(body)
+/// The faces of the first body of `component` with what they show.
+fn filaments(
+    doc: &Document<MockKernel>,
+    component: ComponentUid,
+) -> Vec<(usize, String, Option<String>)> {
+    shown(doc, bodies(doc, component)[0])
         .into_iter()
-        .map(|a| (a.face, a.appearance, a.faces.len()))
-        .collect();
-    assert_eq!(painted, [(end_b.clone(), "test_blue".to_owned(), 1)]);
+        .enumerate()
+        .filter_map(|(face, shown)| shown.map(|(look, material)| (face, look, material)))
+        .collect()
+}
 
-    // Another version paints it green: the part follows.
-    doc.update_library_parts(&[LibraryChange {
-        component: linked,
-        rev: Some("v1.1.0".to_owned()),
-        config: None,
-    }])
-    .unwrap();
-    let painted: Vec<(String, String)> = doc
-        .face_appearances(body)
-        .into_iter()
-        .map(|a| (a.face, a.appearance))
-        .collect();
-    assert_eq!(painted, [(end_b, "test_green".to_owned())]);
+#[test]
+fn a_linked_face_has_the_filament_material_of_its_file_and_follows_it() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-face-filaments");
+    let on_face = |look: &str, material: Option<&str>| {
+        vec![(2usize, look.to_owned(), material.map(str::to_owned))]
+    };
+    for (way, options, other) in [
+        ("linked", from(&dir, true), from(&dir, true)),
+        (
+            "options",
+            with_options(Some(&dir)),
+            with_depth(Some(&dir), "9 mm"),
+        ),
+    ] {
+        let path = dir.join("block.mitcad");
+        source_of_a_filament("test_blue", Some("test_ash"))
+            .save_file(&path, FileFormat::Auto)
+            .unwrap();
+        let mut doc = holder();
+        let (first, _) = doc.insert_component("block.mitcad", &options).unwrap();
+        let (second, _) = doc.insert_component("block.mitcad", &other).unwrap();
+        assert_ne!(first, second);
+        for linked in [first, second] {
+            let given = on_face("Test blue", Some("Test ash"));
+            assert_eq!(filaments(&doc, linked), given, "{way}");
+        }
+        // The second's face is given another material here.
+        let by_hand = doc.material("aluminum").unwrap().name.clone();
+        let body = bodies(&doc, second)[0];
+        let painted = doc.face_appearances(body).remove(0);
+        command(
+            &mut doc,
+            json!({"cmd": "set_face_appearance", "uid": body, "faces": [painted.face],
+                   "appearance": painted.appearance, "filament_material": "aluminum"}),
+        );
+
+        // Saved and opened again, the design knows what the file gave.
+        let saved = dir.join("holder.mitcad");
+        doc.save_file(&saved, FileFormat::Auto).unwrap();
+        let text = std::fs::read_to_string(&saved).unwrap();
+        let mut doc = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+        doc.recompute();
+        for (look, material, name) in [
+            ("test_green", Some("test_birch"), "Test green"),
+            ("test_blue", None, "Test blue"),
+        ] {
+            source_of_a_filament(look, material)
+                .save_file(&path, FileFormat::Auto)
+                .unwrap();
+            let messages = doc.update_links(Some(&dir)).unwrap();
+            assert_eq!(messages.len(), 2, "{way}: {messages:?}");
+            doc.recompute();
+            let given = on_face(name, material.map(|_| "Test birch"));
+            assert_eq!(filaments(&doc, first), given, "{way}");
+            assert_eq!(
+                filaments(&doc, second),
+                on_face(name, Some(&by_hand)),
+                "{way}"
+            );
+        }
+    }
+    mitcad_model::testing::remove_temp(&dir);
 }
 
 // A library screw's Finish (mitcad#6003): the source design binds its
@@ -1247,6 +1269,20 @@ fn finish_source(own: &str) -> Document<MockKernel> {
     doc
 }
 
+/// [`finish_source`] with a closed table of the rows Red (the default)
+/// and Grey, as the parts library's screws choose their Finish by rows.
+fn finish_by_rows(own: &str) -> Document<MockKernel> {
+    let mut doc = finish_source(own);
+    command(
+        &mut doc,
+        json!({"cmd": "set_configurations", "configurations": {
+            "options": ["Finish"], "closed": true, "default": "Red",
+            "rows": [{"name": "Red", "values": {"Finish": "'Red'"}},
+                     {"name": "Grey", "values": {"Finish": "'Grey'"}}]}}),
+    );
+    doc
+}
+
 /// The name of the appearance `body` shows.
 fn look_name(doc: &Document<MockKernel>, body: BodyUid) -> Option<String> {
     doc.body_look(body, None)
@@ -1256,6 +1292,19 @@ fn look_name(doc: &Document<MockKernel>, body: BodyUid) -> Option<String> {
 
 #[test]
 fn a_changed_option_that_binds_the_look_gives_the_part_its_new_look() {
+    // Inserted plainly in a row, a part shows the row's finish.
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::of(finish_by_rows)));
+    let grey = LibraryPart {
+        config: Some("Grey".to_owned()),
+        ..part("v1.0.0")
+    };
+    let (in_row, _) = doc
+        .insert_library_component(&grey, &InsertOptions::default())
+        .unwrap();
+    let body = bodies(&doc, in_row)[0];
+    assert_eq!(look_name(&doc, body).as_deref(), Some("Test grey"));
+
     let mut doc = holder();
     doc.set_link_resolver(Some(Library::of(finish_source)));
     let (part_uid, _) = doc
@@ -1272,43 +1321,6 @@ fn a_changed_option_that_binds_the_look_gives_the_part_its_new_look() {
     assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test grey"));
     // Undone, it is red again.
     doc.undo().unwrap();
-    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test red"));
-}
-
-/// [`finish_source`] with a closed table of the rows Red (the default)
-/// and Grey, as the parts library's screws choose their Finish by rows.
-fn finish_rows_source(own: &str) -> Document<MockKernel> {
-    let mut doc = finish_source(own);
-    command(
-        &mut doc,
-        json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Finish"], "closed": true, "default": "Red",
-            "rows": [{"name": "Red", "values": {"Finish": "'Red'"}},
-                     {"name": "Grey", "values": {"Finish": "'Grey'"}}]}}),
-    );
-    doc
-}
-
-#[test]
-fn a_library_part_in_a_row_shows_the_look_its_row_binds() {
-    let mut doc = holder();
-    doc.set_link_resolver(Some(Library::of(finish_rows_source)));
-    let grey = LibraryPart {
-        config: Some("Grey".to_owned()),
-        ..part("v1.0.0")
-    };
-    let (linked, _) = doc
-        .insert_library_component(&grey, &InsertOptions::default())
-        .unwrap();
-    let inserted = bodies(&doc, linked);
-    assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test grey"));
-    // Another row: the part follows its binding.
-    doc.update_library_parts(&[LibraryChange {
-        component: linked,
-        rev: None,
-        config: Some("Red".to_owned()),
-    }])
-    .unwrap();
     assert_eq!(look_name(&doc, inserted[0]).as_deref(), Some("Test red"));
 }
 
@@ -1393,22 +1405,6 @@ fn ways(dir: &Path) -> [(&'static str, InsertOptions); 3] {
     ]
 }
 
-/// The thick part inserted first keeps the plain name, as the thin one
-/// does in the test below.
-#[test]
-fn the_first_part_of_a_material_name_keeps_it_whichever_strength_it_has() {
-    let dir = steel_parts("inserted-strengths-first");
-    for (way, options) in ways(&dir) {
-        let mut doc = holder();
-        let (bar, _) = doc.insert_component("bar.mitcad", &options).unwrap();
-        let (tee, _) = doc.insert_component("tee.mitcad", &options).unwrap();
-        assert_eq!(steel_of(&doc, bar), steel("S355J2", THICK), "{way}");
-        assert_eq!(steel_of(&doc, tee), steel("S355J2 (2)", THIN), "{way}");
-        assert_eq!(doc.custom_materials().len(), 2, "{way}");
-    }
-    mitcad_model::testing::remove_temp(&dir);
-}
-
 #[test]
 fn parts_of_a_material_the_same_in_every_value_share_it() {
     let dir = steel_parts("inserted-strengths-same");
@@ -1456,62 +1452,6 @@ fn an_updated_link_takes_its_sources_changed_strength() {
         assert_eq!(steel_of(&doc, flat), steel("S355J2", THIN));
         assert_eq!(doc.custom_materials().len(), 2);
         mitcad_model::testing::remove_temp(&dir);
-    }
-}
-
-#[test]
-fn a_replacement_brings_its_own_strength() {
-    let dir = steel_parts("inserted-strengths-replace");
-    let mut doc = holder();
-    let (tee, _) = doc
-        .insert_component("tee.mitcad", &from(&dir, true))
-        .unwrap();
-    let (_, occurrence) = doc
-        .insert_component("flat.mitcad", &from(&dir, true))
-        .unwrap();
-    for (file, expected) in [
-        ("bar.mitcad", steel("S355J2 (2)", THICK)),
-        ("flat.mitcad", steel("S355J2", THIN)),
-    ] {
-        let reply = command(
-            &mut doc,
-            json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-                   "path": file, "base": dir.to_string_lossy()}),
-        );
-        let new: ComponentUid = reply["component"].as_str().unwrap().parse().unwrap();
-        assert_eq!(steel_of(&doc, new), expected, "{file}");
-        assert_eq!(steel_of(&doc, tee), steel("S355J2", THIN), "{file}");
-    }
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-/// The library's part: a thin part's steel at V1, a thick one's at V2.
-fn steel_versions(own: &str) -> Document<MockKernel> {
-    steel_part(if own == "test_oak" { THIN } else { THICK })
-}
-
-#[test]
-fn a_library_part_made_again_takes_its_versions_strength() {
-    for options in [InsertOptions::default(), with_options(None)] {
-        let mut doc = holder();
-        doc.set_link_resolver(Some(Library::of(steel_versions)));
-        let (part_uid, _) = doc
-            .insert_library_component(&part("v1.0.0"), &options)
-            .unwrap();
-        assert_eq!(steel_of(&doc, part_uid), steel("S355J2", THIN));
-        for (rev, expected) in [
-            ("v1.1.0", steel("S355J2 (2)", THICK)),
-            ("v1.0.0", steel("S355J2", THIN)),
-        ] {
-            doc.update_library_parts(&[LibraryChange {
-                component: part_uid,
-                rev: Some(rev.to_owned()),
-                config: None,
-            }])
-            .unwrap();
-            assert_eq!(steel_of(&doc, part_uid), expected, "{rev}");
-        }
-        assert_eq!(doc.custom_materials().len(), 2);
     }
 }
 

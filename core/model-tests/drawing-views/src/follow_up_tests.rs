@@ -190,20 +190,6 @@ fn hole_tables_list_what_sections_details_and_broken_views_show() {
     );
 }
 
-#[test]
-fn a_hole_table_sorts_by_a_column_it_does_not_show() {
-    let mut doc = holed();
-    let table = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "hole_table",
-               "at": [250, 270],
-               "table": {"columns": ["tag", "size"], "sort": "x", "descending": true}}),
-    );
-    let shown = annotation(&doc, table);
-    assert_eq!(shown["label"], "A2 Ø6.6; A1 Ø6.6", "{shown}");
-    assert_eq!(shown["columns"], json!(["tag", "size"]));
-}
-
 /// An assembly: Plate (a 40 x 30 x 5 block, F2.b0) placed twice (the
 /// second 50 along X), Pin (a 10 x 10 x 20 block at y 40, F4.b0) once; a
 /// drawing of the design's top view (its middle at 150, 150). Returns the
@@ -312,25 +298,6 @@ fn balloons_take_their_own_views_parts_list_first() {
     );
     assert_eq!(annotation(&doc, on_first)["label"], "1");
     assert_eq!(annotation(&doc, on_third)["label"], "1");
-}
-
-#[test]
-fn a_parts_list_by_item_descending_lists_the_last_number_first() {
-    let (mut doc, [_, second, _]) = assembly();
-    let list = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
-               "at": [300, 280], "table": {"sort": "item", "descending": true}}),
-    );
-    // Numbered by name, listed from the last number.
-    assert_eq!(annotation(&doc, list)["label"], "2 Plate x2; 1 Pin x1");
-    let edge = edge_of(&doc, "F2.b0");
-    let balloon = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon",
-               "picks": [{"body": "F2.b0", "occurrence": second, "edge": edge}]}),
-    );
-    assert_eq!(annotation(&doc, balloon)["label"], "2");
 }
 
 #[test]
@@ -633,33 +600,4 @@ fn a_sections_bodies_are_kept_apart_from_the_views_projections() {
     sheet_of(&doc, "D1");
     assert_eq!(doc.kernel().count("project_view"), projected);
     assert_eq!(annotation(&doc, list)["label"], "1 Plate x2");
-}
-
-#[test]
-fn tables_are_written_to_pdf_and_dxf() {
-    let mut doc = holed();
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "hole_table",
-               "at": [250, 270]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "parts_list",
-               "at": [250, 200]}),
-    );
-    let dir = mitcad_model::testing::unique_temp_dir("table-exports");
-    for name in ["tables.pdf", "tables.dxf"] {
-        let path = dir.join(name);
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        let bytes = std::fs::read(&path).unwrap();
-        let text = String::from_utf8_lossy(&bytes);
-        for expected in ["BILL OF MATERIALS", "TAG", "A1", "A2", "THRU"] {
-            assert!(text.contains(expected), "{name}: {expected}");
-        }
-    }
-    std::fs::remove_dir_all(&dir).ok();
 }

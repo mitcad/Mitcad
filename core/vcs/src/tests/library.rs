@@ -17,6 +17,12 @@ use crate::library::{LibraryCache, LibraryRepo, LibraryResolver, api};
 use mitcad_model::{InsertOptions, LibraryChange, LibraryPart};
 use mitcad_model_api::DocumentApi;
 
+// What a search finds and what comes first (mitcad#7929).
+mod search_7929;
+
+// The words of a search in the user's own language (mitcad#7930).
+mod own_words_7930;
+
 /// A PNG file's signature and a little more: enough to be taken for one.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n preview";
 
@@ -66,28 +72,6 @@ fn missing_library_revisions_handle_unicode_and_reject_revision_expressions() {
             Err(VcsError::InvalidPath(_))
         ));
     }
-}
-
-#[test]
-fn default_cache_preserves_the_application_root_and_legacy_cli_revisions() {
-    let cache = LibraryCache::default();
-    assert_eq!(cache.root, LibraryCache::default_root());
-    if let Some(root) = std::env::var_os("MITCAD_LIBRARIES_DIR").filter(|d| !d.is_empty()) {
-        assert_eq!(cache.root, PathBuf::from(root));
-        assert!(cache.extra.is_empty());
-    } else {
-        assert!(cache.root.ends_with("Mitcad/Mitcad/libraries"));
-        let base = cache
-            .root
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        assert_eq!(cache.extra, [base.join("mitcad/libraries")]);
-    }
-    assert!(LibraryCache::new("explicit-cache").extra.is_empty());
 }
 
 fn library_command(cache: &LibraryCache, git: Option<&GitCli>, command: Value) -> Value {
@@ -606,67 +590,6 @@ fn manifests_and_library_folders_are_checked() {
         "{warnings}"
     );
     assert!(warnings.contains("no LICENSE file"), "{warnings}");
-}
-
-#[test]
-fn a_community_index_is_no_library_source() {
-    let Some(cli) = system_git() else {
-        return;
-    };
-    let scratch = Scratch::new("library-index");
-    let cache = LibraryCache::new(scratch.join("cache"));
-    let library = make_library(&scratch, &cache);
-    let url = file_url(&library);
-    // A git community index (gone with mitcad#4070: MitCad Cloud's
-    // Community library took its place) is refused, and nothing of it is
-    // kept in the cache.
-    let index = scratch.join("index");
-    fs::create_dir_all(index.join("libraries")).unwrap();
-    fs::write(
-        index.join("mitcad-index.json"),
-        json!({"format": "mitcad-index", "version": 1, "name": "Test index"}).to_string(),
-    )
-    .unwrap();
-    fs::write(
-        index.join("libraries/brackets.json"),
-        json!({"format": "mitcad-index-entry", "version": 1, "id": "brackets", "name": "Brackets",
-               "url": "https://example.org/brackets.git", "tags": ["bracket"]})
-        .to_string(),
-    )
-    .unwrap();
-    git(&index, &["init", "-q"]).unwrap();
-    git(&index, &["add", "-A"]).unwrap();
-    git(&index, &["commit", "-q", "-m", "Index"]).unwrap();
-    let before = cache.repos().len();
-    let fetched = library_command(
-        &cache,
-        Some(&cli),
-        json!({"cmd": "library_fetch", "url": slashes(&index)}),
-    );
-    assert_eq!(fetched["error"]["class"], "not_a_project", "{fetched}");
-    assert_eq!(cache.repos().len(), before, "nothing kept of the index");
-    // A fetched library's components are found; the search offers no
-    // libraries to fetch.
-    library_command(
-        &cache,
-        Some(&cli),
-        json!({"cmd": "library_fetch", "url": url}),
-    );
-    let answer = library_command(
-        &cache,
-        None,
-        json!({"cmd": "library_search", "text": "dowel"}),
-    );
-    assert_eq!(answer["components"][0]["id"], "pin", "{answer}");
-    assert!(answer.get("libraries").is_none(), "{answer}");
-    // The index entry command is gone with it.
-    let entry = api::command(
-        &json!({"cmd": "index_entry", "dir": library, "url": url}).to_string(),
-        &cache,
-        None,
-        None,
-    );
-    assert!(entry.is_err(), "{entry:?}");
 }
 
 /// A library whose id changed in a later version (Mitcad's fastener

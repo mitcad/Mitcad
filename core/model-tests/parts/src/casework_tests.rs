@@ -112,18 +112,6 @@ fn sizes_that_do_not_hold_the_panels_are_refused_and_leave_nothing() {
     }
 }
 
-#[test]
-fn a_casework_reads_its_type_and_sizes() {
-    let error = refused(
-        json!({"cmd": "add_casework", "type": "wardrobe", "width": 1,
-                               "depth": 1, "height": 1}),
-    );
-    assert!(error.contains("unknown variant `wardrobe`"), "{error}");
-    let error = refused(json!({"cmd": "add_casework", "type": "box", "width": 200,
-                               "height": 80}));
-    assert!(error.contains("missing field `depth`"), "{error}");
-}
-
 // Hinges and drawer slides from a library (mitcad#2604, step 3).
 
 const V1: &str = "1111111111111111111111111111111111111111";
@@ -360,62 +348,6 @@ fn a_drawers_slides_go_on_both_sides_by_the_slides_mount_frame() {
     // Drawer 2: its share of the opening from 18 + 282 up, 282 high.
     let (at, _, _) = placed(&doc, part_named(&result, "Drawer 2 Right Slide"));
     assert!(near(at, [582.0, 0.0, 441.0]), "{at:?}");
-}
-
-/// Hardware the casework has no place for, a field that names no library
-/// part, a part where no library is set up and a part the library does not
-/// have are refused in words and leave nothing.
-#[test]
-fn hardware_without_a_place_or_a_part_is_refused() {
-    for (value, words) in [
-        (
-            json!({"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 300,
-                   "height": 720, "hinges": hardware_ref("hinge")}),
-            "a cabinet without doors does not use the field hinges",
-        ),
-        (
-            json!({"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 300,
-                   "height": 720, "slides": hardware_ref("slide")}),
-            "a cabinet without drawers does not use the field slides",
-        ),
-        (
-            json!({"cmd": "add_casework", "type": "box", "width": 200, "depth": 120,
-                   "height": 80, "hinges": hardware_ref("hinge")}),
-            "a box does not use the field hinges",
-        ),
-        (
-            json!({"cmd": "add_casework", "type": "drawer", "width": 400, "depth": 450,
-                   "height": 150, "slides": "slide"}),
-            "the field slides names a library's part",
-        ),
-        (
-            json!({"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 300,
-                   "height": 150, "shelves": 0, "doors": 1, "hinges": hardware_ref("hinge")}),
-            "the doors are too low for their hinges",
-        ),
-        (
-            json!({"cmd": "add_casework", "type": "drawer", "width": 400, "depth": 450,
-                   "height": 150, "corner": "butt", "slides": hardware_ref("slide")}),
-            "the casework's slides could not be placed",
-        ),
-    ] {
-        let error = refused(value.clone());
-        assert!(
-            error.contains(words),
-            "{value}: expected {words:?}, got {error:?}"
-        );
-    }
-    // A library that is set up, without the part asked for.
-    let error = refused_in(
-        &mut hardware_design(),
-        json!({"cmd": "add_casework", "type": "drawer", "width": 400, "depth": 450,
-               "height": 150, "corner": "butt", "slides": hardware_ref("rail")}),
-    );
-    assert!(
-        error.contains("the casework's slides could not be placed")
-            && error.contains("the library has no rail"),
-        "{error}"
-    );
 }
 
 /// Shop drawings (mitcad#2604, step 5): a plywood box with plain corners

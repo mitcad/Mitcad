@@ -27,8 +27,7 @@
 # "Orientation cube at rest: <place>, <size> %", logged after the cube's
 # places at that place and size (mitcad#7184): a line of the places alone can
 # be the last ones before the step.
-# Run by tools/ui-cube-navigate-test.sh (Linux),
-# tools/ui-windows-cube-navigate-test.ps1 and tools/ui-macos-cube-navigate-test.sh.
+# Run by tools/ui-cube-navigate-test.sh (Linux).
 wait-idle 30
 window-resize 1560 900
 command view.iso

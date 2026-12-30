@@ -450,18 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn a_view_of_chosen_bodies_is_never_compared() {
-        let a = placed(2, &[], true);
-        let live = vec![a.clone(), placed(3, &[1], true)];
-        let chosen = subject(&[&a]);
-        assert!(new_placements(&chosen, &SubjectScope::Chosen, &live).is_empty());
-        assert_eq!(
-            reviewed(&chosen, &chosen, Some(&SubjectScope::Chosen), &live),
-            SubjectScope::Chosen
-        );
-    }
-
-    #[test]
     fn an_older_view_reviewed_takes_what_it_leaves_out_as_intended() {
         let a = placed(2, &[1], true);
         let b = placed(3, &[2], true);

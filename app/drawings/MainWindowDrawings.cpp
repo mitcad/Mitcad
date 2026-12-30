@@ -608,7 +608,8 @@ void MainWindow::updateDrawingChrome() {
   // card stays (mitcad#1008), the design's drawings and their sheets in
   // place of the whole model's Browser, from which another drawing or sheet
   // is opened (mitcad#1990); the Browser's card comes back with the 3D view.
-  // The Chat card stays as Chat has it (mitcad#3645, drawingCards).
+  // The Chat card stays as Chat has it (mitcad#3645), an open tutorial's
+  // card with its lesson (mitcad#7743, drawingCards).
   if (m_floating != nullptr) {
     if (m_drawingsCard != nullptr) {
       m_drawingsCard->setVisible(open);
@@ -635,6 +636,7 @@ void MainWindow::addDrawingRibbonExtras() {
   QAction* closeAction = m_registry->action(QStringLiteral("drawing.close"));
   QAction* dxfAction = m_registry->action(QStringLiteral("drawing.export_dxf"));
   QAction* svgAction = m_registry->action(QStringLiteral("drawing.export_svg"));
+  QAction* pdfAction = m_registry->action(QStringLiteral("drawing.export_pdf"));
   m_cutLabelsAction = new QAction(tr("Component Names on the LABEL Layer"), this);
   m_cutLabelsAction->setCheckable(true);
   connect(m_cutLabelsAction, &QAction::toggled, this, [this](bool on) {
@@ -647,9 +649,10 @@ void MainWindow::addDrawingRibbonExtras() {
   if (closeAction != nullptr) {
     m_ribbon->addGroupExtras(QStringLiteral("cut_sheet.close"), {closeAction}, {closeAction});
   }
-  if (dxfAction != nullptr && svgAction != nullptr) {
+  if (dxfAction != nullptr && svgAction != nullptr && pdfAction != nullptr) {
+    // PDF… is a saw plan's, DXF… a cut sheet's of outlines.
     m_ribbon->addGroupExtras(QStringLiteral("cut_sheet.export"),
-                             {dxfAction, svgAction, separator, m_cutLabelsAction});
+                             {pdfAction, dxfAction, svgAction, separator, m_cutLabelsAction});
   }
   // The Model tab's DRAFTING tab (mitcad#5348).
   addDraftingRibbonExtras();
@@ -736,7 +739,9 @@ void MainWindow::registerDrawingCommands() {
   // while a drawing is open. On the ribbon's DRAWING tab (mitcad#1008),
   // shown only while a drawing is open; a command of the drawing's tabs
   // does not lead back to the 3D view (trigger, isDrawingCommand).
-  // `when`: for a drawing ("drawing"), a cut sheet ("cut") or either ("").
+  // `when`: for a drawing ("drawing"), a cut sheet ("cut"), a saw plan
+  // ("saw", also a cut sheet to the rest), a drawing or a saw plan
+  // ("printed"), all but a saw plan ("outline") or any ("").
   const auto make = [this](const QString& id, const QString& name, const QString& icon, const QString& tooltip,
                            const QString& when, std::function<void()> run) {
     CommandDef def;
@@ -754,8 +759,24 @@ void MainWindow::registerDrawingCommands() {
       if (!drawingOpen()) {
         return false;
       }
-      return when.isEmpty() || m_drawingWorkspace->isCutSheet() == (when == QStringLiteral("cut"));
+      const bool saw = m_drawingWorkspace->isSawPlan();
+      const bool cut = m_drawingWorkspace->isCutSheet();
+      return when.isEmpty()                          ? true
+             : when == QStringLiteral("saw")     ? saw
+             : when == QStringLiteral("printed") ? saw || !cut
+             : when == QStringLiteral("outline") ? !saw
+             : when == QStringLiteral("cut")     ? cut && !saw
+                                                 : !cut;
     };
+    if (when == QStringLiteral("saw") || when == QStringLiteral("cut") || when == QStringLiteral("outline")) {
+      def.disabledReason = [this, when] {
+        if (!drawingOpen() || !m_drawingWorkspace->isCutSheet()) {
+          return QString();
+        }
+        return when == QStringLiteral("saw") ? tr("the cut sheet is not a saw plan: Make › Saw makes one")
+                                             : tr("it does not work on a saw plan");
+      };
+    }
     return def;
   };
   const auto add = [this, &make](const QString& id, const QString& name, const QString& icon, const QString& tooltip,
@@ -781,18 +802,18 @@ void MainWindow::registerDrawingCommands() {
     if (id == QStringLiteral("drawing.dimension")) {
       def.shortcut = QKeySequence(Qt::Key_D);
     }
-    // Flat Pattern View (mitcad#2446): only with a sheet-metal body of the
+    // Flat Pattern View (mitcad#2446): only with a sheet-metal body in the
     // drawing's component; its tooltip says so while it is disabled.
     if (id == QStringLiteral("drawing.flat_pattern_view")) {
       const std::function<bool()> open = def.enabled;
-      def.enabled = [this, open] { return open() && !drawingFlatPatterns().isEmpty(); };
+      def.enabled = [this, open] { return open() && drawingHasFlatPattern(); };
       def.disabledReason = [this] {
         if (!drawingOpen() || m_drawingWorkspace->isCutSheet()) {
           return QString();
         }
         return m_drawingWorkspace->component() == QStringLiteral("C0")
                    ? tr("the design has no sheet-metal body")
-                   : tr("the drawing's component has no sheet-metal body of its own");
+                   : tr("the drawing's component has no sheet-metal body");
       };
     }
     // Line Type, Hide, Hatch Fill, Delete Sketch Item, Finish Sketch and
@@ -828,9 +849,9 @@ void MainWindow::registerDrawingCommands() {
     const char* kind;
   };
   static const ExportFormat formats[] = {
-      {"pdf", QT_TRANSLATE_NOOP("mitcad::MainWindow", "PDF…"), "drawing"},
+      {"pdf", QT_TRANSLATE_NOOP("mitcad::MainWindow", "PDF…"), "printed"},
       {"svg", QT_TRANSLATE_NOOP("mitcad::MainWindow", "SVG…"), ""},
-      {"dxf", QT_TRANSLATE_NOOP("mitcad::MainWindow", "DXF…"), ""},
+      {"dxf", QT_TRANSLATE_NOOP("mitcad::MainWindow", "DXF…"), "outline"},
       {"dwg", QT_TRANSLATE_NOOP("mitcad::MainWindow", "DWG…"), "drawing"}};
   for (const ExportFormat& exported : formats) {
     const QString suffix = QString::fromLatin1(exported.format);
@@ -917,7 +938,8 @@ void MainWindow::registerDrawingCommands() {
       });
   // A cut sheet's Add Parts… (mitcad#853), on its CUT SHEET tab.
   add(QStringLiteral("drawing.add_parts"), tr("Add Components…"), QStringLiteral("add"),
-      tr("Adds bodies as flat components, each seen along its largest planar face"), QStringLiteral("cut"), [this] {
+      tr("Adds bodies as flat components, each seen along its largest planar face"),
+      QStringLiteral("cut"), [this] {
         if (drawingOpen()) {
           m_drawingWorkspace->addParts();
         }
@@ -979,6 +1001,25 @@ void MainWindow::registerDrawingCommands() {
           m_drawingWorkspace->postCuttingProgram();
         }
       });
+  // A saw plan's (app/command-notes/saw-plan.md), on the same tab.
+  add(QStringLiteral("cut_sheet.saw_edit"), tr("Edit Saw Plan…"), QStringLiteral("saw-plan"),
+      tr("Changes the plan's parts, the sheets they are cut from and the saw"), QStringLiteral("saw"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->editSawPlan();
+        }
+      });
+  add(QStringLiteral("cut_sheet.saw_compute"), tr("Compute Again"), QStringLiteral("recompute-all"),
+      tr("Lays the saw plan out again from the design as it is now"), QStringLiteral("saw"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->computeSawPlan();
+        }
+      });
+  add(QStringLiteral("cut_sheet.saw_savings"), tr("Find Savings…"), QStringLiteral("parameters"),
+      tr("Tries a parameter's values and lists how many sheets each takes"), QStringLiteral("saw"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->findSawSavings();
+        }
+      });
   // The 2D drafting commands of the Model tab's DRAFTING tab (mitcad#5348).
   registerDraftingCommands();
 }
@@ -1006,21 +1047,27 @@ void MainWindow::openDrawing(const QString& uid) {
 
 void MainWindow::createDrawing(const QString& component) { createDrawingOf(component, false); }
 
-QList<QPair<QString, QString>> MainWindow::drawingFlatPatterns() const {
+bool MainWindow::drawingHasFlatPattern() const {
   if (!drawingOpen()) {
-    return {};
+    return false;
   }
   try {
     // While the actions are updated these are read once (updateActions).
     const QJsonArray sheets = queryArray(QStringLiteral("sheet_bodies"));
     if (sheets.isEmpty()) {
-      return {};
+      return false;
     }
-    return drawings::flatPatternChoices(m_drawingWorkspace->component(), queryArray(QStringLiteral("bodies")),
-                                        sheets);
+    const QString component = m_drawingWorkspace->component();
+    const QJsonArray bodies = queryArray(QStringLiteral("bodies"));
+    // The occurrences (mitcad#7661) only without one of the component's own.
+    return !drawings::flatPatternChoices(component, {}, bodies, sheets).isEmpty() ||
+           !drawings::flatPatternChoices(component,
+                                         queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
+                                         bodies, sheets)
+                .isEmpty();
   } catch (const std::exception&) {
   }
-  return {};
+  return false;
 }
 
 void MainWindow::createFlatPatternDrawing(const QString& body) {
@@ -1298,9 +1345,11 @@ QStringList MainWindow::drawingCards() const {
   // The Chat card stays shown or hidden as Chat has it (mitcad#3645, GitHub
   // mitcad/Mitcad#1239): Chat's button shows and hides it over the drawing
   // as over the model, the drawing's column standing left of it (the
-  // view's overlay insets, DrawingWorkspace::place).
+  // view's overlay insets, DrawingWorkspace::place). A tutorial's card stays
+  // too while its tutorial is open (mitcad#7743): a lesson on drawings goes
+  // on in its place, under the Drawings card at the left (tutorialCardWidth).
   return {m_drawingsCard != nullptr ? QStringLiteral("drawingsDock") : QStringLiteral("browserDock"),
-          QStringLiteral("chatCard")};
+          QStringLiteral("chatCard"), QStringLiteral("tutorialDock")};
 }
 
 void MainWindow::addDrawingsCard() {

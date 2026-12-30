@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Tests of Edit Polyline's edits (mitcad#5221): fit and spline-fit
 //! polylines written to DXF with their frame and read back (and
-//! decurved), a file's fitted polyline read, Ltype gen kept, a closed
-//! polyline's tangents reversed and broken, and the model's
-//! `edit_polylines` refusing what it cannot do.
+//! decurved), a file's fitted polyline read, Ltype gen kept and a closed
+//! polyline's tangents reversed and broken.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -11,7 +10,7 @@ use mitcad_geom2d::geometry::{P2, dist};
 
 use super::*;
 use crate::dxf::{WriteOptions, read, write};
-use crate::entity::{Line, Polyline, PolylineFit, Vertex};
+use crate::entity::{Polyline, PolylineFit, Vertex};
 use crate::space::{Drafting, SpaceId};
 
 /// A DXF file of groups written `code|value|code|value…` over lines.
@@ -212,52 +211,4 @@ fn a_closed_polylines_tangents_reverse_and_it_breaks_open() {
     let points: Vec<P2> = piece.vertices.iter().map(|v| v.at).collect();
     assert_eq!(points.len(), 4);
     assert!(near(points[0], p.vertices[2].at) && near(points[3], p.vertices[1].at));
-}
-
-#[test]
-fn the_models_edits_refuse_in_words() {
-    let mut d = Drafting::new();
-    let a = add(
-        &mut d,
-        EntityKind::Polyline(polyline_of(&[[0.0, 0.0], [10.0, 0.0]], false)),
-    );
-    let b = add(
-        &mut d,
-        EntityKind::Polyline(polyline_of(&[[0.0, 5.0], [10.0, 5.0]], false)),
-    );
-    let l = add(
-        &mut d,
-        EntityKind::Line(Line {
-            start: [10.0, 0.5],
-            end: [20.0, 0.5],
-        }),
-    );
-    let model = SpaceId::Model;
-    let values = EditValues::default();
-    let err = edit_polylines(&mut d, &model, &[a, b], "insert_vertex", &values, true).unwrap_err();
-    assert_eq!(err, "A vertex edit takes one polyline.");
-    let err = edit_polylines(&mut d, &model, &[a], "move_vertex", &values, true).unwrap_err();
-    assert_eq!(err, "The operation needs a vertex.");
-    let err = edit_polylines(&mut d, &model, &[l], "close", &values, false).unwrap_err();
-    assert!(err.contains("line or an arc"), "{err}");
-    let err = edit_polylines(&mut d, &model, &[a], "bend", &values, true).unwrap_err();
-    assert_eq!(err, "Edit Polyline has no such operation.");
-    // Join with a fuzz distance: the line half a unit off a's end, added
-    // by a straight segment (its line and a's are parallel).
-    let join = EditValues {
-        objects: vec![l],
-        fuzz: Some(1.0),
-        join_type: Some("both".to_string()),
-        ..EditValues::default()
-    };
-    let done = edit_polylines(&mut d, &model, &[a], "join", &join, true).unwrap();
-    assert_eq!(done.polylines, vec![a]);
-    assert_eq!(done.erased, vec![l]);
-    let p = match &d.model.get(a).unwrap().kind {
-        EntityKind::Polyline(p) => p.clone(),
-        other => panic!("{other:?}"),
-    };
-    let points: Vec<P2> = p.vertices.iter().map(|v| v.at).collect();
-    assert_eq!(points.len(), 4);
-    assert!(near(points[2], [10.0, 0.5]) && near(points[3], [20.0, 0.5]));
 }

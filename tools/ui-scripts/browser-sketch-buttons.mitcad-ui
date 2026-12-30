@@ -25,8 +25,7 @@
 #      row still folded, nothing opened or selected; every eye follows,
 #      also a change from the sketch row's own eye and Show All Sketches.
 #   8. Off again: no buttons and no eyes.
-# Run by tools/ui-browser-sketch-buttons-test.sh (Linux) and
-# tools/ui-windows-browser-sketch-buttons-test.ps1 (Windows).
+# Run by tools/ui-browser-sketch-buttons-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

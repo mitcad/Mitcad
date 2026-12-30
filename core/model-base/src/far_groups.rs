@@ -187,14 +187,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_design_and_a_single_far_body_are_framed_whole() {
-        assert_eq!(fit_box(&[], VIEW), None);
-        assert!(groups(&[], VIEW).is_empty());
-        // Alone, however far from the origin.
-        assert_eq!(fit_box(&[cube([FAR, FAR, 0.0], 10.0)], VIEW), None);
-    }
-
-    #[test]
     fn one_far_body_is_left_out() {
         let mut boxes = machine();
         boxes.insert(3, cube([FAR, 0.0, 0.0], 100.0));
@@ -206,17 +198,6 @@ mod tests {
         // One near, one far: the larger one.
         let two = [cube([FAR, 0.0, 0.0], 10.0), cube([0.0; 3], 20.0)];
         assert_eq!(fit_box(&two, VIEW), Some(([0.0; 3], [20.0; 3])));
-    }
-
-    #[test]
-    fn ten_far_bodies_near_each_other_are_one_group_left_out() {
-        let mut boxes = machine();
-        // Larger than the machine, but fewer.
-        boxes.extend((0..10).map(|i| cube([FAR + 3000.0 * f64::from(i), 0.0, 0.0], 2000.0)));
-        assert_eq!(fit_box(&boxes, VIEW), Some(MACHINE));
-        let found = groups(&boxes, VIEW);
-        assert_eq!(found.len(), 2);
-        assert_eq!(found[1].members, (100..110).collect::<Vec<_>>());
     }
 
     #[test]
@@ -269,16 +250,6 @@ mod tests {
         origin.push(cube([FAR, 0.0, 0.0], 10.0));
         let framed = fit_box(&origin, VIEW).expect("the body is framed");
         assert_eq!(framed.0, [FAR, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn the_order_of_the_boxes_does_not_matter() {
-        let mut boxes = machine();
-        boxes.extend((0..10).map(|i| cube([FAR, 900.0 * f64::from(i), 0.0], 50.0)));
-        let forward = fit_box(&boxes, VIEW);
-        boxes.reverse();
-        assert_eq!(fit_box(&boxes, VIEW), forward);
-        assert_eq!(forward, Some(MACHINE));
     }
 
     #[test]

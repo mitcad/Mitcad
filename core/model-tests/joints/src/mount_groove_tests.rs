@@ -3,8 +3,7 @@
 //! and a library in memory: a retaining ring whose frame names its groove
 //! (`groove`: DIN 471, its size the option `Size`) takes the size the
 //! groove found, sits against the groove's far wall and follows the shaft
-//! to another size; a key takes its keyway's size and length; a part made
-//! for another standard is refused, and an option given with the insert
+//! to another size; a key takes its keyway's size and length, and an option given with the insert
 //! stays.
 //!
 //! The mock's parts are boxes: only their options and places are checked.
@@ -257,6 +256,16 @@ fn a_ring_takes_its_grooves_size_and_follows_the_shaft() {
                "length": null}),
         "{preview}"
     );
+    // A clip for the grooves of another standard does not fit it.
+    let clip = with(&on("clip", &shaft, cut), "query", "mount_preview");
+    let clip = query(&doc, clip);
+    assert!(
+        clip["problems"][0]
+            .as_str()
+            .unwrap_or_default()
+            .contains("is made for a groove of DIN 6799"),
+        "{clip}"
+    );
     // By Diameter (mitcad#6398) has nothing to choose: the groove gives the
     // size, not its bottom's diameter.
     let mut by_diameter = with(&request, "query", "mount_preview");
@@ -320,28 +329,4 @@ fn a_key_takes_its_keyways_size_and_length() {
     let top = place(&doc, &made, [10.0, 2.5, 5.0]);
     assert_near(bottom, [8.5, 0.0, 21.0]);
     assert_near(top, [13.5, 0.0, 21.0]);
-}
-
-#[test]
-fn a_part_for_another_standard_is_refused() {
-    let (mut doc, shaft, side) = bench();
-    let cut = ring_groove(&mut doc, &shaft, &side);
-    let request = on("clip", &shaft, cut);
-    let expected = "is made for a groove of DIN 6799, and this groove is of DIN 471: select a \
-                    groove of its standard";
-    let preview = query(&doc, with(&request, "query", "mount_preview"));
-    assert!(
-        preview["problems"][0]
-            .as_str()
-            .unwrap_or_default()
-            .contains(expected),
-        "{preview}"
-    );
-    let before = doc.to_json();
-    let refused = doc
-        .command(&with(&request, "cmd", "insert_component").to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains(expected), "{refused}");
-    assert_eq!(doc.to_json(), before);
 }

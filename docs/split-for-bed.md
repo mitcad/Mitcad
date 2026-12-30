@@ -33,11 +33,12 @@ pieces and pins are then turned back into the body's place in the design
 piece and pin without a print orientation of its own takes the body's as
 a direction down (the face's normal for a face), so print plates and the
 3D print export lay them as the split did; the `bodies` query lists it as
-its `print_orientation`, and one set on a piece replaces it. A print bed
-face not found as a planar face before the split warns (`the body's print
-bed face is not found as a planar face before the split: the body is
-split as it lies in the design`). Changing the body's orientation splits
-again.
+its `print_orientation`, and one set on a piece replaces it. A linked
+design's pieces and pins, and those of a component replaced by a link,
+bring it too (mitcad#7674). A print bed face not found as a planar face
+before the split warns (`the body's print bed face is not found as a
+planar face before the split: the body is split as it lies in the
+design`). Changing the body's orientation splits again.
 
 Automatic cuts split the box of the body as it lies into equal pieces, as
 few as fit the bed less the margin; each piece may lie turned 90°, and

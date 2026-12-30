@@ -43,13 +43,10 @@ fn a_refusal_of_two_walls_names_their_lines_and_straights() {
         said,
         format!("{refused} Line 2 of the section has a straight of 3.5 mm. Change them.")
     );
-}
-
-#[test]
-fn other_refusals_and_other_features_stay_as_they_are() {
+    // Another refusal, and a feature whose name goes on after this one's, are
+    // told as they are.
     for refused in [
         "contour line 1 has no length",
-        // A feature whose name goes on after this one's.
         "sheet walls SheetContour10 and SheetFlange1 (wall 2) pass through each other",
     ] {
         let said = meeting(

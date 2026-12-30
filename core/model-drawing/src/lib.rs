@@ -167,6 +167,10 @@ mod pdf_form;
 // A hole callout's pitch circle and the placeholders of its Replace Value
 // (mitcad#6706).
 pub mod hole_words;
+// Parts on sheets cut from edge to edge, for a table or panel saw.
+pub mod straight_cuts;
+// A saw plan's sheets as pages with their cuts in words.
+pub mod saw_pages;
 
 use std::sync::Arc;
 

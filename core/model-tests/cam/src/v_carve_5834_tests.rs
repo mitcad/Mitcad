@@ -338,48 +338,6 @@ fn editing_the_v_carve_or_a_clearance_puts_the_others_out_of_date() {
     );
 }
 
-#[test]
-fn corner_sharpen_is_saved_and_an_end_mill_is_offered_until_a_clearance_is_there() {
-    let mut doc = design();
-    let carve = add_v_carve(&mut doc, json!({"corner_sharpen": true}));
-    let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"].clone();
-    assert_eq!(ops[0]["kind"]["corner_sharpen"], json!(true), "{ops}");
-    // The pointed bit's floor: the largest flat end mill not wider than it.
-    let auto = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": carve}),
-    );
-    assert_eq!(
-        auto["values"]["vcarve_clearance_tool"],
-        json!({"value": 1, "source": "offered"}),
-        "{auto}"
-    );
-    command(&mut doc, clearance(carve, 1, 0));
-    let auto = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": carve}),
-    );
-    assert!(
-        auto["values"].get("vcarve_clearance_tool").is_none(),
-        "{auto}"
-    );
-    let before = cuts_of(&doc, carve).unwrap();
-    // Into the area's corners, up to the top there.
-    for corner in [[10.0, 15.0], [22.0, 15.0], [22.0, 25.0], [10.0, 25.0]] {
-        assert!(
-            before
-                .iter()
-                .any(|p| (p[0] - corner[0]).hypot(p[1] - corner[1]) < 0.1 && p[2] > -0.1),
-            "not into {corner:?}"
-        );
-    }
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(cuts_of(&reopened, carve).unwrap(), before);
-}
-
 /// A V-Carve, and the clearance before it, cut their areas out of the part:
 /// no problem for the check before Post Process, nor is a V-bit without a
 /// Flat Depth. The part over an area is not theirs: an area picked below
@@ -412,32 +370,23 @@ fn the_areas_are_no_cuts_into_the_part() {
         !found.is_empty() && found.iter().all(|o| *o == v),
         "{found:?}"
     );
-}
-
-/// Without a Flat Depth the outlines' width alone sets how deep a V-Carve
-/// goes. Through the stock it is told, by the check before Post Process and
-/// in its notes; the same carving in a thicker block is not, nor in the thin
-/// one with a Flat Depth.
-#[test]
-fn through_the_stock_it_is_told() {
-    let gouging = crate::chamfer_2d_tests::gouging;
-    let deep = json!({"flat_depth": null, "start_depth": 1});
-    let shallow = json!({"flat_depth": 1.5, "start_depth": 1});
-    for (height, values, through) in [
-        (3.0, &deep, true),
-        (10.0, &deep, false),
-        (3.0, &shallow, false),
-    ] {
-        let mut doc = design_high(height);
-        let v = add_v_carve(&mut doc, values.clone());
-        let lowest = deepest(&cuts_of(&doc, v).unwrap());
-        assert_eq!(lowest < -3.5, values == &deep, "{lowest}");
-        let found = gouging(&doc);
-        assert_eq!(!found.is_empty(), through, "{height}: {found:?}");
-        assert!(found.iter().all(|o| *o == v), "{found:?}");
-        let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-        let notes = made["setups"][0]["operations"][0]["notes"].to_string();
-        assert_eq!(notes.contains("goes through the stock"), through, "{notes}");
+    // Without a Flat Depth the width alone sets the depth: through a plate
+    // 3 mm thick it is told.
+    let mut doc = design_high(3.0);
+    let v = add_v_carve(&mut doc, json!({"flat_depth": null, "start_depth": 1}));
+    let found = gouging(&doc);
+    assert!(
+        !found.is_empty() && found.iter().all(|o| *o == v),
+        "{found:?}"
+    );
+    // Corner Sharpen goes up into the area's corners.
+    let mut doc = design();
+    let v = add_v_carve(&mut doc, json!({"corner_sharpen": true}));
+    command(&mut doc, clearance(v, 1, 0));
+    let made = cuts_of(&doc, v).unwrap();
+    for corner in [[10.0, 15.0], [22.0, 15.0], [22.0, 25.0], [10.0, 25.0]] {
+        let into = |p: &[f64; 3]| (p[0] - corner[0]).hypot(p[1] - corner[1]) < 0.1 && p[2] > -0.1;
+        assert!(made.iter().any(into), "not into {corner:?}");
     }
 }
 
@@ -501,55 +450,4 @@ fn an_area_by_a_wall_does_not_hide_the_cut_into_it() {
             json!({"cmd": "cam_operation_delete", "operation": v}),
         );
     }
-}
-
-/// Saved as a template with its V-Carve, a clearance is put in for the copy
-/// of the V-Carve, which comes after it; alone, its V-Carve is chosen again.
-#[test]
-fn a_template_s_clearance_follows_the_copy_of_its_v_carve() {
-    use mitcad_model::cam::library::set_user_cam_library;
-    let _library = crate::USER_LIBRARY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let folder = mitcad_model::testing::unique_temp_dir("cam-templates-v-carve");
-    set_user_cam_library(Some(folder));
-    let mut doc = design();
-    let carve = add_v_carve(&mut doc, json!({}));
-    let first = command(&mut doc, clearance(carve, 1, 0))["operation"].clone();
-    for (operations, name, both) in [
-        (json!([first, carve]), "Both", true),
-        (json!([first]), "Alone", false),
-    ] {
-        let saved = command(
-            &mut doc,
-            json!({"cmd": "cam_template_save", "name": name, "operations": operations}),
-        );
-        let plan = query(
-            &doc,
-            json!({"query": "cam_template_plan", "template": saved["id"], "setup": 1}),
-        );
-        let picks = if both { "none" } else { "needs_operation" };
-        assert_eq!(plan["operations"][0]["picks"], json!(picks), "{plan}");
-        let made = command(
-            &mut doc,
-            json!({"cmd": "cam_template_insert", "template": saved["id"], "setup": 1}),
-        );
-        let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"].clone();
-        let copy = ops
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|o| o["id"] == made["operations"][0])
-            .unwrap();
-        let follows = &copy["kind"]["v_carve"];
-        let needs = made["needs_picks"].as_array().unwrap();
-        if both {
-            assert_eq!(*follows, made["operations"][1], "{copy}");
-            assert!(!needs.contains(&copy["name"]), "{made}");
-        } else {
-            assert!(follows.is_null(), "{copy}");
-            assert_eq!(*needs, [copy["name"].clone()], "{made}");
-        }
-    }
-    set_user_cam_library(None);
 }

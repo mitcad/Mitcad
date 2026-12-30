@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# Profiles joined as they are placed, and joined another way afterwards
+# (mitcad#7472), on build-connections.json with the library the runner makes
+# (a 20 x 20 profile with a core bore, a screw, a plate, and the connections
+# Direct, the screw alone, and Standard, the plate with its screw): Left (F1)
+# and Right (F2) standing 500 long at x = 0 and x = 220.
+#   1. Profile, 200 long, clicked on Left's side facing Right and put flush
+#      with its foot, so that both its ends meet a post in a corner.
+#      Connection, None at first, opens the component picker with the
+#      library's connections; Direct is previewed at both ends with its two
+#      screws and four holes (Both Ends on). Place: the profile, the screws
+#      and the holes in one undo step.
+#   2. Connector: the junction shows what joins it. Standard from the
+#      picker, All Similar Junctions on: two plates and two screws in place
+#      of the two screws, at both junctions in one undo step.
+#   3. Cut List: the crossbar's ends ordered with the thread's code, the two
+#      posts' feet with the access hole's.
+# Run by tools/ui-build-connections-test.sh (Linux),
+# tools/ui-windows-build-connections-test.ps1 (Windows) and
+# tools/ui-macos-build-connections-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+expect-shown-bodies 2 0
+
+# 1. Placed with a connection at both ends.
+capture-undo-depth start
+mark
+command build.profile
+wait-log '^Command Profile started' 30
+wait-idle
+type-in '^Panel Profile input length at ' '200'
+wait-idle
+mark
+click-view-point 10,0,150
+wait-log '^Inspect Profile: place side, length 200[.]00 mm ' 30
+wait-idle
+type-in '^Panel Profile input offset at ' '0'
+wait-idle
+mark
+click-logged '^Panel Profile input connection at '
+wait-log '^Part picker opened: ' 30
+wait-log '^Part picker tile test-profiles/direct.* at ' 30
+focus-dialog '^Component Picker - Connection$'
+mark
+dialog-click-logged '^Part picker tile test-profiles/direct.* at '
+wait-log '^Part picker chose test-profiles/direct' 30
+wait-log '^Inspect Profile: .*; connection direct: 2 made, 2 part[(]s[)], 4 hole[(]s[)]; other end yes' 30
+focus-main
+wait-idle
+expect-widget-property input_both_ends checked true
+expect-undo-depth ${start} 0
+mark
+key Return
+wait-log '^Placed with 2 connection[(]s[)]' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-shown-bodies 5 0
+key Escape
+wait-idle
+
+# 2. Joined another way, both junctions at once.
+mark
+command build.connector
+wait-log '^Command Connector started' 30
+# What joins them now, and the panel asks for another way.
+wait-log '^Panel Connector choices: .*, part=connection:test-profiles[|]direct,' 30
+wait-log '^Inspect Connector: asks: The profiles are joined this way already' 30
+wait-idle
+mark
+click-logged '^Panel Connector input part at '
+wait-log '^Part picker opened: ' 30
+wait-log '^Part picker tile test-profiles/standard.* at ' 30
+focus-dialog '^Component Picker - Connector$'
+mark
+dialog-click-logged '^Part picker tile test-profiles/standard.* at '
+wait-log '^Part picker chose test-profiles/standard' 30
+wait-log '^Inspect Connector: junction .*, preview Standard at 1 junction[(]s[)]: 2 part[(]s[)], 2 hole[(]s[)]' 30
+focus-main
+wait-idle
+expect-widget-property label_all_similar text 'All Similar Junctions (2)'
+mark
+click-logged '^Panel Connector input all_similar at '
+wait-log '^Inspect Connector: junction .*, preview Standard at 2 junction[(]s[)]: 4 part[(]s[)], 4 hole[(]s[)]' 30
+wait-idle
+mark
+key Return
+wait-log '^Connected Standard at junction .*, at 2 junctions, in place of the one there' 60
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-shown-bodies 7 0
+expect-model-text '{"query": "build_junctions"}' junctions.0.connection.id '^standard$'
+expect-model-text '{"query": "build_junctions"}' junctions.1.connection.id '^standard$'
+key Escape
+wait-idle
+
+# 3. The ends' codes in the cut list.
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log '^Cut list row: 1 x .*, codes A M5, B M5$' 30
+wait-log '^Cut list row: 2 x .*, codes A D4,5, B none$' 30
+expect-never 'TestDriver: FAIL'

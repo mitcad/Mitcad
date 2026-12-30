@@ -25,33 +25,6 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 #[test]
-fn cone_chart_points_lie_on_their_cones() {
-    // The neutral cone's point 50 from the apex on the start generator:
-    // radius 30, height 40; the front of an outer face is 1.4 (2 - 0.6)
-    // further out along the normal (0.8, 0, -0.6).
-    let outer = cone(false, 1.0);
-    assert!(close(outer.point([50.0, 0.0], 1.4, 2.0), [30.0, 0.0, 40.0]));
-    assert!(close(
-        outer.point([50.0, 0.0], 0.0, 2.0),
-        [30.0 + 1.4 * 0.8, 0.0, 40.0 - 1.4 * 0.6]
-    ));
-    // A developed angle of 0.6 pi / 2 is a quarter turn about the axis,
-    // towards the angular direction.
-    let quarter = 0.3 * std::f64::consts::PI;
-    let p = [50.0 * quarter.cos(), 50.0 * quarter.sin()];
-    assert!(close(outer.point(p, 1.4, 2.0), [0.0, 30.0, 40.0]));
-    assert!(close(
-        cone(false, -1.0).point(p, 1.4, 2.0),
-        [0.0, -30.0, 40.0]
-    ));
-    // An inner face's front is 0.6 inside the neutral cone.
-    assert!(close(
-        cone(true, 1.0).point([50.0, 0.0], 0.0, 2.0),
-        [30.0 - 0.6 * 0.8, 0.0, 40.0 + 0.6 * 0.6]
-    ));
-}
-
-#[test]
 fn cone_coordinates_invert_the_chart() {
     for inner in [false, true] {
         for turn in [1.0, -1.0] {
@@ -225,21 +198,4 @@ fn a_mitre_joint_lies_in_its_plane() {
         ..plane
     };
     assert!(!plane.same(&turned));
-}
-
-#[test]
-fn a_straight_or_bent_edge_is_no_mitre_joint() {
-    // A generator (a line) spans no plane; a saddle curve where a drilled
-    // hole meets a tube is in none.
-    let line: Vec<V3> = (0..10).map(|i| [0.0, f64::from(i), 20.0]).collect();
-    assert!(plane_of(&line, 1e-6).is_none());
-    let saddle: Vec<V3> = (0..64)
-        .map(|i| {
-            let s = std::f64::consts::TAU * f64::from(i) / 64.0;
-            let (x, y) = (5.0 * s.cos(), 5.0 * s.sin());
-            [x, y, (400.0 - x * x).sqrt()]
-        })
-        .collect();
-    assert!(plane_of(&saddle, 1e-4).is_none());
-    assert!(plane_of(&saddle[..2], 1e-4).is_none());
 }

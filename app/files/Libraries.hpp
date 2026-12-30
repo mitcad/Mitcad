@@ -123,6 +123,9 @@ QJsonObject libraryCommand(const QJsonObject& command);
 QJsonObject componentQuestion(const QString& url, const QString& library, const QString& rev,
                               const QString& component);
 
+// Whether an enabled source has been fetched to this computer.
+bool anyLibraryFetched();
+
 // Logs an answer's `notes` ("Library note: …"), each once per run: a
 // library whose min_mitcad is no version of MitCad (mitcad#7272).
 void logLibraryNotes(const QJsonObject& answer);
@@ -152,9 +155,5 @@ bool isPartLibraryLicense(const QString& license);
 
 // The licences offered for a library or a component of one's own.
 QStringList offeredLicenses();
-
-// The licences the browsers show without asking (Accepted licenses): the
-// offered ones and the Part Library Licence.
-QStringList acceptedLicenses();
 
 } // namespace mitcad

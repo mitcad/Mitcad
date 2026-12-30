@@ -62,6 +62,29 @@ QString listLengthText(double millimetres, const LengthFormat& units, const QStr
 // `1/8"`.
 QString listLengthWithUnit(double millimetres, const LengthFormat& units);
 
+// The words of Build's panels and lists for holes, joinery and an end's cut
+// (mitcad#7783, mitcad#7789; docs/ui/words.md, "Values and keys"): sizes in
+// the design's unit, kept on one line by nonbreaking spaces (a log line
+// takes withPlainSpaces).
+
+// A hole's size: "Ø4.5 mm", with a depth (not NaN) "Ø9.0 × 14.0 mm", in
+// fractional inches `Ø3/8" × 1/2"`.
+QString holeSizeText(double diameter, double depth, const LengthFormat& units);
+// A hole of a reply, {diameter, depth, thread}, no depth: "M8 Ø6.8 × 15.0
+// mm", "Ø4.5 mm through".
+QString holeText(const QJsonObject& hole, const LengthFormat& units);
+// A joinery cut of a reply, {kind, size}, by its visible name: "Half-lap
+// 148.0 × 24.0 × 148.0 mm", in fractional inches `Dado 1/2" × 3/16"`.
+QString joineryText(const QJsonObject& cut, const LengthFormat& units);
+// A reply's `machining`, each entry a hole with its place or a joinery cut:
+// "M8 Ø6.8 × 15.0 mm at End A; Half-lap 148.0 × 24.0 × 148.0 mm". Of
+// build_cut_list, build_parts and build_preview.
+QString machiningText(const QJsonValue& machining, const LengthFormat& units,
+                      const QString& separator = QStringLiteral("; "));
+// An end's cut, a reply's {angle, tilt}: "45° about +X"; empty for a square
+// end.
+QString endCutText(const QJsonValue& cut);
+
 // A mass in kg as the lists show it: kg, or lb in an imperial list; three
 // decimals. Empty for a value that is no number.
 QString listMassText(const QJsonValue& kilograms, const LengthFormat& units);
@@ -88,7 +111,8 @@ std::optional<double> kerfMillimetres(const QString& text, const QString& unit);
 // mitcad#478) adds the timber columns after the others (material, grade,
 // finish, nominal and actual section, running length, volume), a totals
 // row, and the stock's size and stock lengths; without timber the tables
-// are as before. End cap plates (mitcad#2243) and panels (mitcad#2604)
+// are as before. End cap plates (mitcad#2243), with a frame's plates and
+// their holes among them "Plates" (mitcad#7286), and panels (mitcad#2604)
 // add a table each when the design has them.
 QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& units = LengthFormat());
 // The Sheet Metal list's table from `sheet_metal_list`'s rows

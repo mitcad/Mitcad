@@ -11,9 +11,7 @@
 #      feature_curves query).
 #   4. Reopened from the timeline: face, direction, angle and flip loaded;
 #      Draft Angle 0, OK: the lines at z 0.
-# Run by tools/ui-silhouette-curve-test.sh (Linux),
-# tools/ui-windows-silhouette-curve-test.ps1 (Windows) and
-# tools/ui-macos-silhouette-curve-test.sh (macOS).
+# Run by tools/ui-silhouette-curve-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

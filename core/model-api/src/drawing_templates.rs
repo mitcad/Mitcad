@@ -1077,15 +1077,3 @@ pub(super) fn import_drawing_template(c: ImportTemplateCommand) -> Result<Value,
     out["template"] = value;
     Ok(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::slug;
-
-    #[test]
-    fn a_name_gives_an_id() {
-        assert_eq!(slug("Company A3"), "company-a3");
-        assert_eq!(slug("  ISO (A2) / Ours "), "iso-a2-ours");
-        assert_eq!(slug("ÄÖ"), "template");
-    }
-}

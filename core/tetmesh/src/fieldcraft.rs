@@ -259,7 +259,7 @@ pub(crate) fn error(e: fieldcraft_mesh::Error) -> MeshError {
         other => MeshError::Failed(
             match other.kind() {
                 Some(Kind::Limit) => {
-                    "its mesh would need more elements than the mesher makes: a larger element size meshes it"
+                    "its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer"
                 }
                 Some(Kind::Surface) => {
                     "its surface cannot be meshed: it is not closed or crosses itself"
@@ -271,6 +271,24 @@ pub(crate) fn error(e: fieldcraft_mesh::Error) -> MeshError {
             .to_owned(),
         ),
     }
+}
+
+/// A refusal of the constrained tetrahedralisation in words
+/// (mitcad#7364). A limit reached there counts no elements: most often it is
+/// that of the points added on the surface's edges, which are long beside a
+/// wall much thinner than they are, and a larger element makes them longer.
+pub(crate) fn constrained_error(e: fieldcraft_mesh::Error) -> MeshError {
+    if !e.is_limit() {
+        return error(e);
+    }
+    MeshError::Failed(
+        if matches!(e, fieldcraft_mesh::Error::Measured(..)) {
+            "its walls are too thin for the elements these mesh sizes give"
+        } else {
+            "the mesher could not fill its surface with elements"
+        }
+        .to_owned(),
+    )
 }
 
 /// The largest element of a surface's mesh (mm), refused in words when the
@@ -391,7 +409,7 @@ pub(crate) fn prepare(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<Prepar
 fn sizing_error(e: fieldcraft_mesh::Error) -> MeshError {
     if e.is_limit() {
         MeshError::Failed(
-            "its surface, divided to the element sizes, is too large to check: a larger element size meshes it"
+            "its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less"
                 .to_owned(),
         )
     } else {
@@ -918,7 +936,7 @@ pub(crate) fn mesh_observed(
         progress::stage(STAGE_CONSTRAINED, None, "");
         let cdt = constrained_of(&prepared.boundary, control)?.map_err(|e| {
             observe(Step::Refused(&e));
-            error(e)
+            constrained_error(e)
         })?;
         control.check()?;
         stages::mark("constrained-tetrahedra");
@@ -1077,6 +1095,27 @@ impl VolumeMesher for FieldCraftMesher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The points a tetrahedralisation may add are no count of elements, and
+    /// no refusal names the Element Size, which may not be what drives the
+    /// mesh (mitcad#7364: 500 mm was set).
+    #[test]
+    fn a_refusal_names_what_was_too_much() {
+        use fieldcraft_mesh::{Error, message::Message};
+        let points = || Error::limit(Message(Vec::new()));
+        let count = || Error::Limit("more than 10 tetrahedra".to_owned());
+        let said = |e: MeshError| e.to_string();
+        assert!(said(constrained_error(points())).starts_with("its walls are too thin"));
+        assert!(said(constrained_error(count())).starts_with("the mesher could not fill"));
+        assert!(said(error(count())).contains("more elements than the mesher makes"));
+        for e in [
+            constrained_error(points()),
+            error(count()),
+            sizing_error(count()),
+        ] {
+            assert!(!said(e.clone()).contains("element size meshes"), "{e}");
+        }
+    }
 
     /// A box from the origin to `size`, two triangles a side, faces 0 to 5.
     fn box_triangulation(size: [f64; 3]) -> Triangulation {

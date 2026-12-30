@@ -13,6 +13,8 @@
 #   3. Nothing takes the links: the question, Register: the installer's keys
 #      in the scratch Classes (link-scheme-register.mitcad-ui).
 #   4. MitCad Cloud off: nothing asked (link-scheme-cloud-off.mitcad-ui).
+#   5. A later start with a link hands it to the running MitCad through the
+#      named pipe and ends (mitcad#2403, link-handover.mitcad-ui).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-link-scheme-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -119,6 +121,30 @@ try {
   Ui-ExpectLog 'TestDriver: done' 'the fourth start'
   Ui-StopApp
   if (-not "$(Get-DefaultValue "$classes\mitcad\shell\open\command")".Contains($other)) { Ui-Fail 'MitCad Cloud off registered' }
+
+  # 5. A later start hands its link to the running MitCad and ends.
+  $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/link-handover.mitcad-ui'
+  Ui-StartApp 'link-handover' @('--ui=qt', '--no-mcp')
+  Ui-ExpectLog 'Links: listening for the links of later starts' 'the running MitCad listens' 60
+  # The later start is no test script's.
+  Remove-Item Env:MITCAD_TEST_INPUT
+  $link = 'mitcad://cloud/open?project=0f8fad5b-d9cb-469f-a165-70867728950e'
+  $secondLog = Join-Path $script:UiOut 'link-handover-second.log'
+  $second = Start-Process -FilePath $script:UiApp -ArgumentList @('--', "`"$link`"") -PassThru `
+    -RedirectStandardError $secondLog -RedirectStandardOutput (Join-Path $script:UiOut 'link-handover-second.out')
+  # The handle kept from the start: without it PowerShell 5.1 gives no
+  # exit code once the process has ended (mitcad#2455).
+  $null = $second.Handle
+  if (-not $second.WaitForExit(60000)) { Stop-Process -Id $second.Id -Force; Ui-Fail 'the later start did not end' }
+  if ($second.ExitCode -ne 0) { Ui-Fail "the later start ended with $($second.ExitCode)" }
+  if (-not "$(Get-Content -Raw $secondLog)".Contains('Links: forwarded to the running MitCad')) {
+    Ui-Fail 'the later start did not hand its link over'
+  }
+  Write-Host 'ok   the later start handed its link over and ended'
+  Wait-App 'the link of a later start'
+  Ui-ExpectLog 'Cloud link from another start: ' 'the running MitCad took the link'
+  Ui-ExpectLog 'TestDriver: done' 'the fifth start'
+  Ui-StopApp
 } finally {
   Remove-Item -Recurse -Force $testKey -ErrorAction SilentlyContinue
 }

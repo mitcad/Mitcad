@@ -4,18 +4,21 @@
 // query's layout (or the keys' own without one); values read and typed in
 // the key's own unit; Advanced off hides an advanced key unless it is set,
 // a tab with nothing to show is hidden, the search finds the plain names
-// only; a field commits what is typed, in its range.
+// only; a field commits what is typed, in its range; 100 % sparse infill
+// keeps to the patterns that work at it (mitcad#7719).
 #include "UnitTests.hpp"
 #include <cmath>
 #include <cstdio>
 #include <limits>
 
+#include <QAbstractItemModel>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QModelIndex>
 #include <QObject>
 #include <QSettings>
 #include <QString>
@@ -456,6 +459,72 @@ int printSettingsFormTests() {
   withoutSlicers.setKeys(presetTable, QStringLiteral("process"));
   withoutSlicers.setValues(QJsonObject{{QStringLiteral("filament_settings_id"), named}});
   CHECK(!withoutSlicers.keyShown(QStringLiteral("filament_settings_id")));
+
+  // 100 % sparse infill (mitcad#7719), as the Processes window edits it: it
+  // brings the pattern that works at 100 % when the one in effect does not,
+  // also one inherited or not known; the pattern's list then grays the
+  // others and warns of one that is set. Nothing of it for Cura.
+  QJsonObject pattern = key("fill_pattern", "Sparse infill pattern", "choice", "", "strength", "sparse_infill", false);
+  QJsonArray patterns;
+  for (const QString& id : {QStringLiteral("rectilinear"), QStringLiteral("concentric"), QStringLiteral("gyroid")}) {
+    patterns.append(QJsonObject{{QStringLiteral("value"), id}, {QStringLiteral("name"), id}});
+  }
+  pattern.insert(QStringLiteral("choices"), patterns);
+  pattern.insert(QStringLiteral("full_infill"),
+                 QJsonObject{{QStringLiteral("density"), QStringLiteral("fill_density")},
+                             {QStringLiteral("choices"), QJsonArray{QStringLiteral("rectilinear"), QStringLiteral("concentric")}},
+                             {QStringLiteral("stand_in"), QStringLiteral("rectilinear")},
+                             {QStringLiteral("dialects"), QJsonArray{QStringLiteral("bambu_studio")}}});
+  QJsonArray infillKeys;
+  infillKeys.append(
+      limited(key("fill_density", "Sparse infill density", "percent", "", "strength", "sparse_infill", false), 0.0, 100.0));
+  infillKeys.append(pattern);
+  const PrintKeyTable infillTable(QJsonObject{{QStringLiteral("keys"), infillKeys}});
+  const QString densityKey = QStringLiteral("fill_density");
+  const QString patternKey = QStringLiteral("fill_pattern");
+  const QJsonObject both{{densityKey, 100}, {patternKey, QStringLiteral("rectilinear")}};
+  const QJsonObject alone{{densityKey, 100}};
+  SettingsForm full;
+  full.setKeys(infillTable, QStringLiteral("process"), QStringLiteral("bambu_studio"));
+  QString note;
+  full.setValues(QJsonObject{{patternKey, QStringLiteral("gyroid")}});
+  CHECK(full.valuesWith(densityKey, 100, &note) == both && !note.isEmpty());
+  CHECK(full.valuesWith(densityKey, 99, &note) == (QJsonObject{{densityKey, 99}}));
+  full.setValues(QJsonObject{{patternKey, QStringLiteral("concentric")}});
+  CHECK(full.valuesWith(densityKey, 100, &note) == alone);
+  full.setValues(QJsonObject());
+  CHECK(full.valuesWith(densityKey, 100, &note) == both); // the slicer's default
+  full.setPlaceholderValues(QJsonObject{{patternKey, QStringLiteral("concentric")}});
+  CHECK(full.valuesWith(densityKey, 100, &note) == alone); // inherited
+  const auto grayed = [&patternKey](const SettingsForm& form) {
+    QStringList names;
+    for (const SettingField* shown : form.findChildren<SettingField*>()) {
+      const QComboBox* list = shown->key().key == patternKey ? shown->findChild<QComboBox*>() : nullptr;
+      for (int i = 0; list != nullptr && i < list->count(); ++i) {
+        if (!list->model()->index(i, 0).flags().testFlag(Qt::ItemIsEnabled)) {
+          names << list->itemData(i).toString();
+        }
+      }
+    }
+    return names;
+  };
+  const auto warned = [](const SettingsForm& form) {
+    bool found = false;
+    for (const QLabel* label : form.findChildren<QLabel*>()) {
+      found = found || label->text().startsWith(QStringLiteral("gyroid does not work at 100 % infill"));
+    }
+    return found;
+  };
+  const QJsonObject bad{{densityKey, 100}, {patternKey, QStringLiteral("gyroid")}};
+  full.setValues(bad);
+  CHECK(grayed(full) == QStringList({QStringLiteral("gyroid")}) && warned(full));
+  full.setValues(QJsonObject{{densityKey, 15}, {patternKey, QStringLiteral("gyroid")}});
+  CHECK(grayed(full).isEmpty() && !warned(full));
+  SettingsForm cura;
+  cura.setKeys(infillTable, QStringLiteral("process"), QStringLiteral("cura"));
+  cura.setValues(bad);
+  CHECK(grayed(cura).isEmpty() && !warned(cura));
+  CHECK(cura.valuesWith(densityKey, 100, &note) == alone);
   return failures;
 }
 MITCAD_UNIT_TEST(printSettingsFormTests);

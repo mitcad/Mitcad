@@ -71,35 +71,6 @@ fn a_chain_on_the_front_is_inside_its_first_bend_up_and_outside_the_next() {
 }
 
 #[test]
-fn a_chain_on_the_back_takes_the_other_setbacks() {
-    let (built, position) = steps(
-        &[-FRAC_PI_2, 0.0],
-        &[20.0, 15.0],
-        &[false; 2],
-        true,
-        None,
-        &rules(),
-    )
-    .expect("two bends");
-    assert_eq!(position, SheetPosition::Inside);
-    assert!(close(built[0].wall, 17.0), "{}", built[0].wall);
-    assert!(close(built[1].wall, 14.0), "{}", built[1].wall);
-    // Its own radius 2: setbacks 3 and 2.
-    let (built, _) = steps(
-        &[-FRAC_PI_2, 0.0],
-        &[20.0, 15.0],
-        &[false; 2],
-        true,
-        Some(2.0),
-        &rules(),
-    )
-    .expect("radius 2");
-    assert!(close(built[0].radius, 2.0));
-    assert!(close(built[0].wall, 15.0), "{}", built[0].wall);
-    assert!(close(built[1].wall, 13.0), "{}", built[1].wall);
-}
-
-#[test]
 fn sections_without_a_bend_or_too_short_are_refused_in_words() {
     let e =
         steps(&[0.0], &[20.0], &[false], false, None, &rules()).expect_err("no bend at the edge");

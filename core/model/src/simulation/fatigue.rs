@@ -30,7 +30,7 @@ use super::load_history::check_factors;
 use super::vibration::swinging_case;
 use super::{SimulationStudy, StudyKind};
 use crate::fingerprint::Fingerprint;
-use crate::material::{Material, MaterialClass, material_class};
+use crate::material::{Material, MaterialClass, MaterialProperties, material_class};
 
 /// The most load cycles a study lists.
 pub const MAX_EVENTS: usize = 50;
@@ -561,8 +561,13 @@ pub fn fatigue_key(source: &str, values: &StudyFatigue, materials: &[&Material])
         fingerprint.str(&material.name);
         fingerprint.str(material_class(material).id());
         fingerprint.bytes(&material.density.to_bits().to_le_bytes());
-        fingerprint
-            .str(&serde_json::to_string(&material.properties).expect("the properties serialize"));
+        // The loss factor (mitcad#7998) changes no life: results from
+        // before the materials had one stay current.
+        let read = MaterialProperties {
+            loss_factor: None,
+            ..material.properties.clone()
+        };
+        fingerprint.str(&serde_json::to_string(&read).expect("the properties serialize"));
     }
     format!("{:032x}", fingerprint.finish())
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Contacts that open and slide and bolt preload in the Simulate workspace
 // (mitcad#3278; app/COMMANDS.md "The Simulate workspace: contacts that open and
-// slide, bolt preload"; core/model-api/src/reference/simulation.md "Simulation studies:
-// contacts that open and slide, bolt preload"): the Contact panel (a
+// slide, bolt preload"; core/model-api/src/reference/simulation.md "Simulation: sliding
+// contacts, bolt preload"): the Contact panel (a
 // contact's two sides, its type, its coefficient of friction and tolerance,
 // the study's load steps) and the Bolt Preload panel (a bolt body, or a
 // bolt connector between the faces under a head and a nut, preloaded by a

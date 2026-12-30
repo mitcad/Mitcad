@@ -1,0 +1,151 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepClass: in a narrow face a ray meets the end of an edge as far as the
+face's 2D curves part there, not within the vertex's tolerance (mitcad#7122).
+
+The case: a segment of woven tubes with a band 0.0001 mm thick, and a copy moved
+along by a little less than its length. Joined one way round, pieces of the
+copy between its end and the first tubes, 0.003 mm3 each and 0.03 mm3 together,
+were missing. The body was valid.
+
+The cause: whether a point is inside a face is told by a ray to a point 0.123 of
+an edge from its end (BRepClass_FaceExplorer). The strips there are 8.0e-6 wide
+in their parameters and their vertices' tolerance is 5.7e-6, so such a ray passes
+one corner 1e-6 away and meets that vertex, and not the one across the strip. It
+runs all but parallel to the strip's long side there, and the point was told
+outside. Port patch 7327 had made that reach smaller, from a fixed 1e-5 to the
+vertex's tolerance: at 1e-5 both corners were met and the errors cancelled.
+
+The reach is there for the gap that two edges' 2D curves may have at their
+vertex: a ray must not slip through it. EndGap (new) measures the gap, and in a
+narrow face EndTolerance takes it, at least 1e-9 and at most 1e-5 as before. The
+vertex's tolerance counts only where no other edge of the face ends in the
+vertex. Narrow is a face up to 1e-5 / 0.123 = 8.1e-5 in its parameters, where
+the ray can pass a side's end within the 1e-5; port patch 7327 stopped at 4e-5,
+and points of a strip 4.1e-5 wide were still told wrongly. Wider faces stay as
+they were. As before, a face is looked at only when a ray passes an end within
+1e-5.
+
+It needs the port patches 2979 and 7327 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+index db87778b..5b8c95b9 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+@@ -36,6 +36,10 @@
+ #include <IntRes2d_Transition.hxx>
+ #include <Precision.hxx>
+ #include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
+ 
+ static void GetTangentAsChord(const occ::handle<Geom2d_Curve>& thePCurve,
+@@ -81,6 +85,11 @@ static double EndTolerance(const gp_Lin2d&      theL,
+                            const TopoDS_Edge&   theE,
+                            const TopoDS_Face&   theF);
+ 
++static double EndGap(const gp_Pnt2d&      theEnd,
++                     const TopoDS_Vertex& theV,
++                     const TopoDS_Edge&   theE,
++                     const TopoDS_Face&   theF);
++
+ static bool IsInter(Bnd_Box2d& theBox, const gp_Lin2d& theL, const double theP);
+ 
+ //=================================================================================================
+@@ -126,15 +135,53 @@ double MaxTol2DCurEdge(const TopoDS_Vertex& theV1,
+ 
+ //=================================================================================================
+ 
++// (mitcad#7122) How far the 2D curves of the face's edges part at the vertex:
++// from the end theEnd of the edge theE to the nearest end there of another
++// edge. Negative where no other edge of the face ends in the vertex.
++double EndGap(const gp_Pnt2d&      theEnd,
++              const TopoDS_Vertex& theV,
++              const TopoDS_Edge&   theE,
++              const TopoDS_Face&   theF)
++{
++  double aGap = -1.;
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(anExp.Current());
++    if (anEdge.IsSame(theE))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV[2];
++    TopExp::Vertices(anEdge, aV[0], aV[1]);
++    double                          aPar[2] = {0., 0.};
++    const occ::handle<Geom2d_Curve> aC2D =
++      BRep_Tool::CurveOnSurface(anEdge, theF, aPar[0], aPar[1]);
++    for (int i = 0; i < 2 && !aC2D.IsNull(); ++i)
++    {
++      if (!aV[i].IsNull() && aV[i].IsSame(theV))
++      {
++        const double aDist = theEnd.Distance(aC2D->Value(aPar[i]));
++        aGap               = aGap < 0. ? aDist : std::min(aGap, aDist);
++      }
++    }
++  }
++  return aGap;
++}
++
++//=================================================================================================
++
+ // (mitcad#7327) How far from the end of an edge that has two vertices the
+ // line still meets that end, in the face's parameters: 1e-5, which also closes
+ // the gaps a face's curves may have at a vertex. In a face no wider than a few
+ // times that (a strip 0.00016 mm wide on a surface whose parameter runs from 0
+ // to 1 over 10 mm: 1.6e-5) a line along the strip's middle met an end of each
+ // of its long edges, 9e-6 aside, and which of these counted was chance: the
+-// middle was taken for outside the face. Where these ends' surroundings take up
+-// half the face's width or more, an end is met within its vertex's tolerance
+-// (or the edge's), if that is smaller.
++// middle was taken for outside the face.
++// (mitcad#7122) In a face so narrow an end is met as far as the 2D curves part
++// at the vertex, which is all there is to close. The vertex's tolerance can be
++// most of the width: in a strip 1.6e-5 mm wide between vertices of 1.2e-5 mm
++// the line met one end of a short side and not the other, and told points
++// inside the strip outside.
+ double EndTolerance(const gp_Lin2d&      theL,
+                     const gp_Pnt2d&      theEnd,
+                     const TopoDS_Vertex& theV,
+@@ -147,20 +194,23 @@ double EndTolerance(const gp_Lin2d&      theL,
+     // no vertex to tell, or the line passes the end in any case
+     return aTolMax;
+   }
+-  const BRepAdaptor_Surface aSurf(theF, false);
+-  const double aTol3D = std::max(BRep_Tool::Tolerance(theV), BRep_Tool::Tolerance(theE));
+-  const double aTol2D = std::max(aSurf.UResolution(aTol3D), aSurf.VResolution(aTol3D));
+-  if (aTol2D >= aTolMax)
+-  {
+-    return aTolMax;
+-  }
++  // The line goes to a point 0.123 of an edge from its end
++  // (BRepClass_FaceExplorer), so in a face wider than 1e-5 over that it passes
++  // the ends of a side farther away.
+   double aUMin = 0., aUMax = 0., aVMin = 0., aVMax = 0.;
+   BRepTools::UVBounds(theF, aUMin, aUMax, aVMin, aVMax);
+-  if (std::min(aUMax - aUMin, aVMax - aVMin) > 4. * aTolMax)
++  if (std::min(aUMax - aUMin, aVMax - aVMin) > aTolMax / 0.123)
+   {
+     return aTolMax;
+   }
+-  return std::max(aTol2D, Precision::PConfusion());
++  double aTol = EndGap(theEnd, theV, theE, theF);
++  if (aTol < 0.)
++  {
++    const BRepAdaptor_Surface aSurf(theF, false);
++    const double aTol3D = std::max(BRep_Tool::Tolerance(theV), BRep_Tool::Tolerance(theE));
++    aTol                = std::max(aSurf.UResolution(aTol3D), aSurf.VResolution(aTol3D));
++  }
++  return std::min(std::max(aTol, Precision::PConfusion()), aTolMax);
+ }
+ 
+ //=================================================================================================

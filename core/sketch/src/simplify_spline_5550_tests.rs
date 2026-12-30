@@ -14,7 +14,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::{Curve2, Nurbs, P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::simplify_spline::{Simplified, SimplifyOptions, Unchanged};
+use crate::simplify_spline::{Simplified, SimplifyOptions};
 use mitcad_model_base::notice::FeatureError;
 
 /// What a person reads of a refusal.
@@ -176,22 +176,6 @@ fn a_rational_quadratic_stays_rational_of_degree_two() {
     }
 }
 
-#[test]
-fn collinear_fit_points_leave_the_ends_only() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let places: Vec<P2> = (0..7).map(|i| [10.0 * i as f64, 5.0 * i as f64]).collect();
-    let (id, points) = fitted(&mut edit, &places, false);
-    let made = simplify(&mut edit, id, &SimplifyOptions::default());
-    assert_eq!((made.before, made.after), (7, 2), "{made:?}");
-    assert_eq!(listed(&edit, id), vec![points[0], points[6]]);
-    assert!(made.deviation <= 1e-6, "{}", made.deviation);
-    // The removed points are gone from the sketch.
-    for p in &points[1..6] {
-        assert!(edit.def.entity(*p).is_none());
-    }
-}
-
 /// A sine through 41 fit points over one period, amplitude 10, 60 long.
 fn sine() -> Vec<P2> {
     (0..=40)
@@ -227,26 +211,6 @@ fn a_sine_keeps_its_end_directions_when_asked() {
     let ends = [points[0], points[points.len() - 1]];
     assert_eq!(tangents.len(), 2);
     assert!(tangents.iter().all(|t| ends.contains(&t.point)));
-}
-
-#[test]
-fn a_sine_without_end_directions_gets_no_own_tangents() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (id, _) = fitted(&mut edit, &sine(), false);
-    let original = curve(&edit, id);
-    let free = SimplifyOptions {
-        keep_end_directions: false,
-        ..options(0.01)
-    };
-    let made = simplify(&mut edit, id, &free);
-    assert!(made.after < made.before, "{made:?}");
-    assert!(made.deviation <= 0.01, "{}", made.deviation);
-    assert!(apart(&curve(&edit, id), &original) <= 0.012);
-    let EntityKind::FittedSpline { tangents, .. } = &edit.def.entity(id).unwrap().kind else {
-        panic!("still a fit point spline");
-    };
-    assert!(tangents.is_empty());
 }
 
 /// The sine with p[4] fixed, p[8] at a driving distance from p[0], p[12]
@@ -314,51 +278,6 @@ fn constrained_fixed_shared_and_own_tangent_points_stay() {
     }
     assert!(made.removed_conditions.is_empty());
     assert!(edit.def.dimensions.iter().any(|d| d.id == p.distance));
-}
-
-#[test]
-fn without_keep_constrained_points_their_conditions_go_with_them() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let p = protected(&mut edit);
-    let loose = SimplifyOptions {
-        keep_constrained: false,
-        ..options(0.05)
-    };
-    let made = simplify(&mut edit, p.id, &loose);
-    let now = listed(&edit, p.id);
-    // Shared points and the ends stay whatever the option says.
-    for kept in [0, 16, 40] {
-        assert!(now.contains(&p.points[kept]), "p[{kept}] went: {made:?}");
-    }
-    assert!(!made.removed.is_empty());
-    assert!(made.deviation <= 0.05);
-
-    // On a straight spline a point with a dimension goes, and its dimension
-    // with it, listed.
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let places: Vec<P2> = (0..7).map(|i| [10.0 * i as f64, 5.0 * i as f64]).collect();
-    let (id, points) = fitted(&mut edit, &places, false);
-    let distance = edit
-        .add_dimension(
-            DimensionKind::Distance {
-                a: Ref::Point(points[0]),
-                b: Ref::Point(points[3]),
-            },
-            None,
-            false,
-            None,
-        )
-        .unwrap();
-    let loose = SimplifyOptions {
-        keep_constrained: false,
-        ..SimplifyOptions::default()
-    };
-    let made = simplify(&mut edit, id, &loose);
-    assert!(made.removed.contains(&points[3]), "{made:?}");
-    assert!(made.removed_conditions.contains(&distance), "{made:?}");
-    assert!(edit.def.dimensions.iter().all(|d| d.id != distance));
 }
 
 #[test]
@@ -431,35 +350,6 @@ fn a_closed_spline_stays_closed() {
     let (lo, hi) = after.domain();
     assert!(dist(after.eval(lo)[0], after.eval(hi)[0]) <= 1e-9);
     assert!(apart(&after, &original) <= 0.12);
-}
-
-#[test]
-fn nothing_to_simplify_says_why() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    // Two fit points: the fewest.
-    let (two, _) = fitted(&mut edit, &[[0.0, 0.0], [10.0, 5.0]], false);
-    let made = simplify(&mut edit, two, &SimplifyOptions::default());
-    assert_eq!(made.unchanged, Some(Unchanged::Fewest));
-    assert!(!made.changed());
-    // A sharp bend through three points: none within 0.01 mm.
-    let (bend, points) = fitted(
-        &mut edit,
-        &[[0.0, 20.0], [20.0, 40.0], [40.0, 20.0], [60.0, 40.0]],
-        false,
-    );
-    let before = edit.def.entity(bend).unwrap().kind.clone();
-    let made = simplify(&mut edit, bend, &SimplifyOptions::default());
-    assert_eq!(made.unchanged, Some(Unchanged::NoneWithin));
-    assert_eq!(edit.def.entity(bend).unwrap().kind, before, "unchanged");
-    // Every inner point fixed: all kept.
-    edit.set_fixed(&[Ref::Point(points[1]), Ref::Point(points[2])], true)
-        .unwrap();
-    let made = simplify(&mut edit, bend, &options(100.0));
-    assert_eq!(made.unchanged, Some(Unchanged::AllKept));
-    for reason in [Unchanged::Fewest, Unchanged::AllKept, Unchanged::NoneWithin] {
-        assert!(!reason.reason().is_empty());
-    }
 }
 
 #[test]

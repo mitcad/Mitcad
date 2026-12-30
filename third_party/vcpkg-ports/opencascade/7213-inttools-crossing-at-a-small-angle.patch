@@ -1,0 +1,301 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntTools_BeanFaceIntersector: an edge that passes through a B-spline face at a
+small angle is found also where the surface bulges past its sampled points
+(mitcad#7213).
+
+The case: a segment of woven tubes, later bent round a ring, and a copy of it
+moved along by a little less than its length. A pipe's end outline crosses the
+copy's pipe on the pipe's crest at 0.003 rad. The end face was
+not cut there; Common held next to nothing and Cut left the overlap in, not
+valid, where Fuse was right. Two plain pipes a little aside of each other do
+the same.
+
+The cause: for a surface of degree over 2 with several spans both ways the edge
+is searched in pieces, those that come near a box round some points of the
+surface (LocalizeSolutions, BuildBox).
+- The box was widened by twice the tolerance only (ComputeGridPoints measures no
+  deflection for a grid of 30 points or more). A round surface bulges
+  between its points, so the box did not hold the crest and the piece with the
+  crossing was left out.
+- Where the piece was kept, the search for the least distance stopped short of
+  the crossing: at so small an angle the distance falls too slowly towards it.
+
+Now BuildBox widens the box by the surface's bend between the points
+(GridBend): a step h along a parameter leaves the chord by at most h * h / 8
+times the second derivative, which comes from the grid's own second
+differences span by span, carried to the span's ends; twice that is taken for
+what lies between the rows. Boxes only grow, so pieces are only added to the
+search.
+
+ComputeCrossing: where the search found no point of a piece within the
+tolerance, and the piece's two ends lie on opposite sides of the surface,
+both farther off than the tolerance, the crossing between them is found by the
+chord and the middle on the signed distance, to 1e-9 mm. The surface's points
+are looked for from the middle of the piece's own part of the surface: a
+projection onto the whole face at each piece took a second on two waved
+faces of 57 by 57 spans (patch 6337's case). It is taken only when
+it lies on the surface within 1e-7 mm and inside the face's range; the range
+about it that is within the tolerance is found as for any other point.
+
+When it applies: the localized search alone. A curve whose ends are on one
+side, or that comes within the tolerance without crossing, goes as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7213.
+
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.cxx
+index 3c1e57f3..bd008340 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.cxx
+@@ -1374,6 +1374,99 @@ static bool SetEmptyResultRange(const double theParameter, IntTools_MarkedRangeS
+   return add;
+ }
+ 
++//=======================================================================
++// function : SignedDistance
++// purpose  : (mitcad#7213) The distance of the point from the surface's point
++//            next to it, looked for from (theU, theV), with the sign of the
++//            side of the surface it is on.
++//=======================================================================
++static bool SignedDistance(const BRepAdaptor_Surface& theSurf,
++                           const gp_Pnt&              thePoint,
++                           double&                    theU,
++                           double&                    theV,
++                           double&                    theDist)
++{
++  Extrema_GenLocateExtPS anExtrema(theSurf, 1.e-10, 1.e-10);
++  anExtrema.Perform(thePoint, theU, theV);
++  if (!anExtrema.IsDone())
++  {
++    return false;
++  }
++  anExtrema.Point().Parameter(theU, theV);
++  gp_Pnt aPS;
++  gp_Vec aDU, aDV;
++  theSurf.D1(theU, theV, aPS, aDU, aDV);
++  const gp_Vec aNorm = aDU.Crossed(aDV);
++  const double aMagn = aNorm.Magnitude();
++  if (aMagn <= gp::Resolution())
++  {
++    return false;
++  }
++  theDist = gp_Vec(aPS, thePoint).Dot(aNorm) / aMagn;
++  return true;
++}
++
++//=================================================================================================
++
++bool IntTools_BeanFaceIntersector::ComputeCrossing(const double theT1,
++                                                   const double theT2,
++                                                   const double theU,
++                                                   const double theV)
++{
++  // The search for the least distance stops short of a crossing at a small
++  // angle: the distance falls too slowly towards it. The side of the surface
++  // the curve is on tells that there is one, and where.
++  double aT[2] = {theT1, theT2};
++  double aD[2] = {0., 0.};
++  double U = theU, V = theV;
++  for (int i = 0; i < 2; ++i)
++  {
++    if (!SignedDistance(mySurface, myCurve.Value(aT[i]), U, V, aD[i])
++        || std::abs(aD[i]) < myCriteria)
++    {
++      return false; // within the tolerances at an end: found from there
++    }
++  }
++  if (aD[0] * aD[1] > 0.)
++  {
++    return false;
++  }
++  double aTx = aT[0], aDx = aD[0];
++  for (int i = 0; i < 60 && aT[1] - aT[0] > Precision::PConfusion(); ++i)
++  {
++    // The chord's root, and the middle in every third step: the chord alone
++    // may keep one end for good
++    aTx = (i % 3 == 2) ? 0.5 * (aT[0] + aT[1])
++                       : aT[0] + (aT[1] - aT[0]) * aD[0] / (aD[0] - aD[1]);
++    if (!SignedDistance(mySurface, myCurve.Value(aTx), U, V, aDx))
++    {
++      return false;
++    }
++    if (std::abs(aDx) < 0.01 * Precision::Confusion())
++    {
++      break;
++    }
++    const int k = (aDx * aD[0] > 0.) ? 0 : 1;
++    aT[k]       = aTx;
++    aD[k]       = aDx;
++  }
++  // A jump from one part of the surface to another changes the side too
++  if (std::abs(aDx) >= Precision::Confusion() || U < myUMinParameter || U > myUMaxParameter
++      || V < myVMinParameter || V > myVMaxParameter)
++  {
++    return false;
++  }
++  const int aNbRanges = myRangeManager.Length();
++  ComputeRangeFromStartPoint(false, aTx, U, V);
++  ComputeRangeFromStartPoint(true, aTx, U, V);
++  if (aNbRanges == myRangeManager.Length())
++  {
++    SetEmptyResultRange(aTx, myRangeManager);
++  }
++  myMinSqDistance = 0.;
++  return true;
++}
++
+ //=================================================================================================
+ 
+ bool IntTools_BeanFaceIntersector::LocalizeSolutions(
+@@ -2044,6 +2137,7 @@ bool IntTools_BeanFaceIntersector::ComputeLocalized()
+         anExtremaGen.Perform(myCurve, 10, anarg1, anarg2, Tol);
+       }
+ 
++      bool isFound = false;
+       if (anExtremaGen.IsDone() && (anExtremaGen.NbExt() > 0))
+       {
+ 
+@@ -2052,6 +2146,7 @@ bool IntTools_BeanFaceIntersector::ComputeLocalized()
+ 
+           if (anExtremaGen.SquareDistance(j) < myCriteria * myCriteria)
+           {
++            isFound = true;
+ 
+             Extrema_POnCurv p1;
+             Extrema_POnSurf p2;
+@@ -2108,6 +2203,10 @@ bool IntTools_BeanFaceIntersector::ComputeLocalized()
+       {
+         myRangeManager.InsertRange(anarg1, anarg2, 0);
+       }
++      if (!isFound)
++      {
++        ComputeCrossing(anarg1, anarg2, 0.5 * (parUF + parUL), 0.5 * (parVF + parVL));
++      }
+ 
+       aRangeSPrev = anItS.Value();
+     }
+@@ -2490,6 +2589,88 @@ void ComputeGridPoints(const BRepAdaptor_Surface&         theSurf,
+   theSurfaceData.SetGridDeflection(aDef);
+ }
+ 
++//=======================================================================
++// function : GridBend
++// purpose  : (mitcad#7213) How far the surface may leave, along U (theIsU) or
++//            along V, the box of its points at the grid's parameters and at
++//            the bounds of the given range: between two points a step h apart
++//            it lies no farther than h * h / 8 times its second derivative
++//            from their chord. The derivative comes from the grid's own
++//            points: the steps are even inside a span of the surface, and its
++//            values at the span's ends are extrapolated. The result is twice
++//            that, for what lies between the grid's rows.
++//=======================================================================
++static double GridBend(const BRepAdaptor_Surface&               theSurf,
++                       const bool                               theIsU,
++                       const double                             theFirst,
++                       const double                             theLast,
++                       const double                             theFirstOther,
++                       const double                             theLastOther,
++                       const IntTools_SurfaceRangeLocalizeData& theData)
++{
++  const int aDegree = theIsU ? theSurf.UDegree() : theSurf.VDegree();
++  const int aNb     = theIsU ? theData.GetRangeUGrid() : theData.GetRangeVGrid();
++  const int aNbOth  = theIsU ? theData.GetRangeVGrid() : theData.GetRangeUGrid();
++  if (aDegree < 2 || aNb <= aDegree || aNbOth < 2)
++  {
++    return 0.;
++  }
++  auto aParam = [&](const int i) { return theIsU ? theData.GetUParam(i) : theData.GetVParam(i); };
++  auto anOther = [&](const int i) { return theIsU ? theData.GetVParam(i) : theData.GetUParam(i); };
++  auto aPoint = [&](const int i, const int j) -> const gp_XYZ& {
++    return (theIsU ? theData.GetGridPoint(i, j) : theData.GetGridPoint(j, i)).XYZ();
++  };
++  // The grid's rows next to the range on both sides, and those inside it
++  int aJ1 = 1, aJ2 = aNbOth;
++  while (aJ1 < aNbOth && anOther(aJ1 + 1) <= theFirstOther)
++  {
++    ++aJ1;
++  }
++  while (aJ2 > aJ1 && anOther(aJ2 - 1) >= theLastOther)
++  {
++    --aJ2;
++  }
++  double aBend = 0.;
++  for (int iSpan = 1; iSpan + aDegree <= aNb; iSpan += aDegree)
++  {
++    const double aSpan1 = aParam(iSpan), aSpan2 = aParam(iSpan + aDegree);
++    if (aSpan2 <= theFirst || aSpan1 >= theLast)
++    {
++      continue;
++    }
++    const double aStep = (aSpan2 - aSpan1) / aDegree;
++    double       aD2   = 0.; // the greatest second difference
++    for (int j = aJ1; j <= aJ2; ++j)
++    {
++      gp_XYZ aFirstD, aSecondD, aPrevD, aLastD;
++      for (int i = 1; i < aDegree; ++i)
++      {
++        const gp_XYZ aD =
++          aPoint(iSpan + i - 1, j) - 2. * aPoint(iSpan + i, j) + aPoint(iSpan + i + 1, j);
++        aD2 = std::max(aD2, aD.SquareModulus());
++        if (i == 1)
++        {
++          aFirstD = aD;
++        }
++        if (i == 2)
++        {
++          aSecondD = aD;
++        }
++        aPrevD = (i == 1) ? aD : aLastD;
++        aLastD = aD;
++      }
++      if (aDegree > 2)
++      {
++        aD2 = std::max(aD2, (2. * aFirstD - aSecondD).SquareModulus());
++        aD2 = std::max(aD2, (2. * aLastD - aPrevD).SquareModulus());
++      }
++    }
++    const double aRatio = std::min(1., (theLast - theFirst) / aStep);
++    aBend               = std::max(aBend, 0.25 * std::sqrt(aD2) * aRatio * aRatio);
++  }
++  return aBend;
++}
++
+ //=================================================================================================
+ 
+ void BuildBox(const BRepAdaptor_Surface&         theSurf,
+@@ -2549,7 +2730,11 @@ void BuildBox(const BRepAdaptor_Surface&         theSurf,
+     theBox.Add(aPnt);
+   }
+ 
+-  theBox.Enlarge(theSurfaceData.GetGridDeflection());
++  // (mitcad#7213) The surface bulges between the points
++  const double aBend =
++    GridBend(theSurf, true, theFirstU, theLastU, theFirstV, theLastV, theSurfaceData)
++    + GridBend(theSurf, false, theFirstV, theLastV, theFirstU, theLastU, theSurfaceData);
++  theBox.Enlarge(std::max(theSurfaceData.GetGridDeflection(), aBend));
+ }
+ 
+ //  Modified by skv - Wed Nov  2 15:21:11 2005 Optimization End
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.hxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.hxx
+index de3c5ef0..4903dfe8 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.hxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_BeanFaceIntersector.hxx
+@@ -160,6 +160,16 @@ private:
+ 
+   Standard_EXPORT void ComputeNearRangeBoundaries();
+ 
++  //! (mitcad#7213) Finds the point between the parameters <theT1> and <theT2>
++  //! where the curve passes from one side of the surface to the other, and
++  //! the range about it that is within the tolerances. (<theU>, <theV>) is a
++  //! point of the surface near them. Returns false when the two points are not
++  //! on opposite sides or no such point is found.
++  Standard_EXPORT bool ComputeCrossing(const double theT1,
++                                       const double theT2,
++                                       const double theU,
++                                       const double theV);
++
+   Standard_EXPORT bool ComputeLocalized();
+ 
+   Standard_EXPORT void ComputeRangeFromStartPoint(const bool   ToIncreaseParameter,

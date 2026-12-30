@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
-# What the UI tests of the wheel zoom's glide on a dense design share
-# (mitcad#3487): tools/ui-wheel-zoom-glide-test.sh (a made design) and
-# tools/ui-wheel-zoom-glide-reported-test.sh (the reported one); each
-# declares this file in its "check-all sources" lines. Sourced after
+# The functions of the UI test of the wheel zoom's glide on a dense design
+# (mitcad#3487), tools/ui-wheel-zoom-glide-test.sh, which declares this
+# file in its "check-all sources" lines. Sourced after
 # ui-test-lib.sh, called with the display started; `here` is the tools
 # folder.
 

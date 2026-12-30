@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-draft-parting-faces.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-draft-parting-faces.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 # The post (F1.b0): a cylinder whose seam (along its x axis, -X here) the
@@ -135,5 +135,8 @@ ui_start_display
 if ui_layout_part docked; then
   scenario "Docked"
 fi
-scenario "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  scenario "Floating" --chrome=floating
+fi
 ui_finish "UI Draft Faces in Parting Line"

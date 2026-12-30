@@ -1,0 +1,293 @@
+{
+ "format": "mitcad",
+ "version": 2,
+ "units": {"length": "mm", "angle": "deg"},
+ "parameters": [],
+ "features": [],
+ "library_sources": [
+  {
+   "id": "S1",
+   "library": {
+    "library": "example-profiles",
+    "url": "https://example.org/example-profiles.git",
+    "rev": "1111111111111111111111111111111111111111",
+    "label": "v1.0.0",
+    "component": "slot30",
+    "path": "profiles/slot30.mitcad",
+    "license": "MIT",
+    "designation": "Slot profile 30 L={L}"
+   },
+   "name": "Slot profile 30",
+   "design": {
+    "text": {
+     "format": "mitcad",
+     "version": 2,
+     "units": {"length": "mm", "angle": "deg"},
+     "parameters": [
+      {"name": "w", "expression": "30 mm", "unit": "mm"},
+      {"name": "deep", "expression": "9 mm", "unit": "mm"},
+      {"name": "wide", "expression": "8 mm", "unit": "mm"},
+      {"name": "L", "expression": "1000 mm", "unit": "mm"}
+     ],
+     "features": [
+      {
+       "uid": "F1",
+       "name": "Section",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-15, -15],
+       "length": "w",
+       "width": "w",
+       "height": "L",
+       "operation": "new_body"
+      },
+      {
+       "uid": "F2",
+       "name": "Slot 1",
+       "type": "box",
+       "plane": "xy",
+       "corner": [6, -4],
+       "length": "deep",
+       "width": "wide",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F3",
+       "name": "Slot 2",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-15, -4],
+       "length": "deep",
+       "width": "wide",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F4",
+       "name": "Slot 3",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-4, 6],
+       "length": "wide",
+       "width": "deep",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F5",
+       "name": "Slot 4",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-4, -15],
+       "length": "wide",
+       "width": "deep",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F6",
+       "name": "mount:end_a",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}
+      },
+      {
+       "uid": "F7",
+       "name": "mount:end_b",
+       "type": "joint_origin",
+       "geometry": {"body": "F1.b0", "face": "F1:top"}
+      },
+      {
+       "uid": "F8",
+       "name": "mount:slot_x+_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [15, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F9",
+       "name": "mount:slot_x-_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [-15, 0, 0], "normal": [-1, 0, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F10",
+       "name": "mount:slot_y+_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, 15, 0], "normal": [0, 1, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F11",
+       "name": "mount:slot_y-_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, -15, 0], "normal": [0, -1, 0], "x_axis": [0, 0, 1]}
+      }
+     ]
+    }
+   },
+   "build": {
+    "role": "profile",
+    "system": {"type": "B", "slot": 8, "grid": 30},
+    "length": {"parameter": "L", "min": "10 mm", "max": "6000 mm", "stock": ["6000 mm"]},
+    "section": {"width": "30 mm", "height": "30 mm"},
+    "slot": {"depth": "9 mm", "opening": "8 mm"},
+    "mass_per_metre": "0.9 kg",
+    "frames": [
+     {"name": "end_a", "kind": "end"},
+     {"name": "end_b", "kind": "end"},
+     {"name": "slot_x+_1", "kind": "slot"},
+     {"name": "slot_x-_1", "kind": "slot"},
+     {"name": "slot_y+_1", "kind": "slot"},
+     {"name": "slot_y-_1", "kind": "slot"}
+    ]
+   },
+   "supplier": "Example supplier",
+   "part_number": "SP30"
+  },
+  {
+   "id": "S2",
+   "library": {
+    "library": "example-profiles",
+    "url": "https://example.org/example-profiles.git",
+    "rev": "1111111111111111111111111111111111111111",
+    "label": "v1.0.0",
+    "component": "slot40",
+    "path": "profiles/slot40.mitcad",
+    "license": "MIT",
+    "designation": "Slot profile 40 L={L}"
+   },
+   "name": "Slot profile 40",
+   "design": {
+    "text": {
+     "format": "mitcad",
+     "version": 2,
+     "units": {"length": "mm", "angle": "deg"},
+     "parameters": [
+      {"name": "w", "expression": "40 mm", "unit": "mm"},
+      {"name": "deep", "expression": "9 mm", "unit": "mm"},
+      {"name": "wide", "expression": "8 mm", "unit": "mm"},
+      {"name": "L", "expression": "1000 mm", "unit": "mm"}
+     ],
+     "features": [
+      {
+       "uid": "F1",
+       "name": "Section",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-20, -20],
+       "length": "w",
+       "width": "w",
+       "height": "L",
+       "operation": "new_body"
+      },
+      {
+       "uid": "F2",
+       "name": "Slot 1",
+       "type": "box",
+       "plane": "xy",
+       "corner": [11, -4],
+       "length": "deep",
+       "width": "wide",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F3",
+       "name": "Slot 2",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-20, -4],
+       "length": "deep",
+       "width": "wide",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F4",
+       "name": "Slot 3",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-4, 11],
+       "length": "wide",
+       "width": "deep",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F5",
+       "name": "Slot 4",
+       "type": "box",
+       "plane": "xy",
+       "corner": [-4, -20],
+       "length": "wide",
+       "width": "deep",
+       "height": "L",
+       "operation": "cut",
+       "participants": ["F1.b0"]
+      },
+      {
+       "uid": "F6",
+       "name": "mount:end_a",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}
+      },
+      {
+       "uid": "F7",
+       "name": "mount:end_b",
+       "type": "joint_origin",
+       "geometry": {"body": "F1.b0", "face": "F1:top"}
+      },
+      {
+       "uid": "F8",
+       "name": "mount:slot_x+_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [20, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F9",
+       "name": "mount:slot_x-_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [-20, 0, 0], "normal": [-1, 0, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F10",
+       "name": "mount:slot_y+_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, 20, 0], "normal": [0, 1, 0], "x_axis": [0, 0, 1]}
+      },
+      {
+       "uid": "F11",
+       "name": "mount:slot_y-_1",
+       "type": "joint_origin",
+       "geometry": {"origin": [0, -20, 0], "normal": [0, -1, 0], "x_axis": [0, 0, 1]}
+      }
+     ]
+    }
+   },
+   "build": {
+    "role": "profile",
+    "system": {"type": "B", "slot": 8, "grid": 40},
+    "length": {"parameter": "L", "min": "10 mm", "max": "6000 mm", "stock": ["6000 mm"]},
+    "section": {"width": "40 mm", "height": "40 mm"},
+    "slot": {"depth": "9 mm", "opening": "8 mm"},
+    "mass_per_metre": "1.6 kg",
+    "frames": [
+     {"name": "end_a", "kind": "end"},
+     {"name": "end_b", "kind": "end"},
+     {"name": "slot_x+_1", "kind": "slot"},
+     {"name": "slot_x-_1", "kind": "slot"},
+     {"name": "slot_y+_1", "kind": "slot"},
+     {"name": "slot_y-_1", "kind": "slot"}
+    ]
+   },
+   "supplier": "Example supplier",
+   "part_number": "SP40"
+  }
+ ]
+}

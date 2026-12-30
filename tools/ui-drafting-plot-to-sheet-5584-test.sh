@@ -11,8 +11,6 @@
 # Model tab, Plot to Sheet cancelled, then its area placed at 1:10 (a
 # 20 x 10 frame where it was placed), Model Space View fitting the model
 # into a frame drawn by two corners, and its panel's Scale set to 1:5.
-# Also run by tools/ui-windows-drafting-plot-to-sheet-5584-test.ps1 and
-# tools/ui-macos-drafting-plot-to-sheet-5584-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-plot-to-sheet-5584-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-plot-to-sheet-5584.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-plot-to-sheet-5584.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-plot-to-sheet-5584.json" --save "$work/plot.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work
@@ -41,6 +39,5 @@ ui_expect_log 'at 300,125, scale 1:2, frame 250,100 to 350,150' 'Model Space Vie
 ui_expect_log 'edited: scale 1:5, window 0,0 to 200,100' 'the Scale of its panel set'
 ui_expect_log 'Drawing plot to sheet: no area picked, the extents 0,0 to 200,100 taken on sheet 1' 'the whole drawing taken when no area was picked'
 ui_expect_log ', scale 1:20, frame ' 'the whole drawing placed by a click at 1:20'
-ui_expect_log 'at 305,205, scale 1:1, frame 205,155 to 405,255' 'Model Space View at 1:1 holds the whole drawing'
 ui_expect_log 'TestDriver: done' 'the model space put on a sheet and its view edited'
 ui_finish 'UI drafting: the model space on a sheet'

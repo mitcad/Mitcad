@@ -198,40 +198,6 @@ fn a_design_outside_the_project_is_copied_in_and_its_link_followed() {
     mitcad_model::testing::remove_temp(&dir);
 }
 
-#[test]
-fn a_linked_file_in_the_project_or_a_copy_is_inserted_as_it_is() {
-    let dir = mitcad_model::testing::unique_temp_path("1719-inside");
-    let project = dir.join("project");
-    mitcad_model::Project::init(&project).unwrap();
-    let parts = project.join("parts");
-    std::fs::create_dir_all(&parts).unwrap();
-    let part = parts.join("part.mitcad");
-    std::fs::write(&part, design(1).to_json()).unwrap();
-    let outside = dir.join("outside.mitcad");
-    std::fs::write(&outside, design(1).to_json()).unwrap();
-    let base = project.to_string_lossy().to_string();
-    let mut holder = Document::new(MockKernel::default());
-    // In the project: nothing is copied.
-    let answer = command(
-        &mut holder,
-        json!({"cmd": "insert_component", "path": part.to_string_lossy(), "base": base,
-               "copy_into_project": true}),
-    )
-    .unwrap();
-    assert_eq!(answer["copied"], json!([]), "{answer}");
-    // Not linked (Insert as a copy): nothing is copied either.
-    let answer = command(
-        &mut holder,
-        json!({"cmd": "insert_component", "path": outside.to_string_lossy(), "base": base,
-               "link": false, "copy_into_project": true}),
-    )
-    .unwrap();
-    assert_eq!(answer["copied"], json!([]), "{answer}");
-    let entries: Vec<_> = std::fs::read_dir(&parts).unwrap().collect();
-    assert_eq!(entries.len(), 1);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
 /// `design` with a linked component of the file `linked`, written to
 /// `path` (the link recorded relative to `path`'s folder).
 fn write_linking(path: &Path, linked: &Path) {

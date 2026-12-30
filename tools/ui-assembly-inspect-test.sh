@@ -4,15 +4,12 @@
 # check-all sources: app/resources/layout/default.json app/MainWindowMotion.cpp app/commands/InspectCommands.cpp
 # check-all sources: tools/ui-scripts/assembly-inspect.mitcad-ui tools/ui-scripts/assembly-inspect.json
 # The Assembly tab's Inspect group (mitcad#7585) through the real UI, the
-# shared input script tools/ui-scripts/assembly-inspect.mitcad-ui (also run
-# by tools/ui-windows-assembly-inspect-test.ps1 and
-# tools/ui-macos-assembly-inspect-test.sh) in the Floating and the Docked
-# layout, on a block that slides on a plate, made by mitcad-cli of
+# input script tools/ui-scripts/assembly-inspect.mitcad-ui in the Floating and
+# the Docked layout, on a block that slides on a plate, made by mitcad-cli of
 # tools/ui-scripts/assembly-inspect.json: in a 1024 px wide window every
 # group of the tab is in sight with its buttons; Motion Study and Measure
 # start from their buttons, Interference from the group's menu; the group
 # moved, hidden and brought back by Reset Toolbar.
-# tools/ui-assembly-inspect-look-test.sh takes the tab's pictures.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-assembly-inspect-test.sh
@@ -21,10 +18,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-assembly-inspect
-mkdir -p "$work"
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-assembly-inspect.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/ui-assembly-inspect.mitcad
 "$cli" run "$here/ui-scripts/assembly-inspect.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the block on the plate"; exit 1; }

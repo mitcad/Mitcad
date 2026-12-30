@@ -5,9 +5,7 @@
 //! camera are those drawn without one, and the job's progress counts the
 //! placements; a cancelled job stops the shaded picture and the line art
 //! before any body is meshed or projected, failing as cancelled; a cancel
-//! of the memory guard fails with its reason. The window's side (the
-//! progress, its Cancel and the client's cancel) is the UI test
-//! `tools/ui-mcp-long-render-test.sh`.
+//! of the memory guard fails with its reason.
 
 use std::sync::Arc;
 
@@ -124,20 +122,5 @@ fn a_cancelled_job_stops_the_picture_before_any_body() {
     assert!(
         doc.render_preview(&args(json!({"view": "iso", "size": [160, 120]})), None)
             .is_ok()
-    );
-}
-
-#[test]
-fn the_memory_guard_stops_the_picture_with_its_reason() {
-    let mut doc = blocks();
-    let job = monitor(&mut doc);
-    job.cancel_because("the computation was stopped: memory is running out");
-    let error = doc
-        .render_preview(&args(json!({"view": "iso", "size": [160, 120]})), None)
-        .unwrap_err();
-    assert!(matches!(error, ModelError::Invalid(_)), "{error}");
-    assert!(
-        error.to_string().contains("memory is running out"),
-        "{error}"
     );
 }

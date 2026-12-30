@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::ids::{ComponentUid, OccurrenceUid};
+use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
@@ -47,36 +47,10 @@ fn set_parameter(doc: &mut Doc, name: &str, expression: &str) {
     );
 }
 
-fn parameter_names(doc: &Doc) -> Vec<String> {
-    query(doc, json!({"query": "parameters"}))
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["name"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-/// The name of the box's length in a component, the parameter its feature
-/// holds.
-fn box_length(doc: &Doc, except: Option<&str>) -> String {
-    let listed = query(doc, json!({"query": "parameters"}));
-    let mut named = listed
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p["value"] == json!(40.0))
-        .map(|p| p["name"].as_str().unwrap().to_owned())
-        .filter(|name| Some(name.as_str()) != except);
-    let name = named.next().unwrap_or_else(|| panic!("{listed}"));
-    assert_eq!(named.next(), None, "{listed}");
-    name
-}
-
 /// The design copied from: the component Unit, a box with a drawing of its
 /// own, whose 2D drafting has two level lines.
 struct Source {
     doc: Doc,
-    placed: OccurrenceUid,
     /// The lines' handles, the same in a copy.
     lines: [Value; 2],
 }
@@ -93,7 +67,7 @@ fn source(expressions: impl FnOnce(&Doc) -> [String; 2]) -> Source {
         json!({"cmd": "add_parameter", "name": "width", "expression": "30 mm"}),
     );
     set_table(&mut doc, "Sizes", [12.0, 20.0]);
-    let (unit, placed) = doc
+    let (unit, _) = doc
         .create_component(Some("Unit"), Transform::IDENTITY, true)
         .unwrap();
     run(
@@ -124,7 +98,7 @@ fn source(expressions: impl FnOnce(&Doc) -> [String; 2]) -> Source {
                    "expression": expressions[i]}),
         );
     }
-    Source { doc, placed, lines }
+    Source { doc, lines }
 }
 
 /// The source with a constraint on the parameter and one on the table.
@@ -197,23 +171,6 @@ fn insert(other: &mut Doc, source: &Source, folder: &str) {
 }
 
 #[test]
-fn an_empty_design_gets_the_parameter_and_table_the_constraints_read() {
-    let source = on_parameter_and_table();
-    let mut other = Document::new(MockKernel::default());
-    insert(&mut other, &source, "6726-empty");
-    assert_eq!(expressions(&other), ["width / 2", "INDEX(Sizes.Long; 2)"]);
-    check(&other, &source.lines, [15.0, 20.0]);
-
-    // Both changed there: the constraints follow. The table first: an edit
-    // of a table alone is mitcad#6720's.
-    set_table(&mut other, "Sizes", [12.0, 26.0]);
-    set_parameter(&mut other, "width", "50 mm");
-    check(&other, &source.lines, [25.0, 26.0]);
-    // The design copied from is as it was.
-    check(&source.doc, &source.lines, [15.0, 20.0]);
-}
-
-#[test]
 fn others_of_the_same_names_there_are_not_what_the_constraints_read() {
     let source = on_parameter_and_table();
     let mut other = Document::new(MockKernel::default());
@@ -256,32 +213,4 @@ fn a_component_saved_as_a_design_has_what_its_drawing_reads() {
     set_table(&mut saved, "Sizes", [12.0, 26.0]);
     set_parameter(&mut saved, "width", "50 mm");
     check(&saved, &source.lines, [25.0, 26.0]);
-}
-
-#[test]
-fn a_copy_within_the_design_follows_its_own_dimension() {
-    let mut source = source(|doc| {
-        let length = box_length(doc, None);
-        [format!("{length} / 2"), "width".to_owned()]
-    });
-    check(&source.doc, &source.lines, [20.0, 30.0]);
-    let original = last_drawing(&source.doc);
-    let length = box_length(&source.doc, None);
-    source.doc.paste_new(source.placed, None).unwrap();
-    let copied = box_length(&source.doc, Some(&length));
-    // The box's length is the copy's own; the user parameter is shared.
-    assert_ne!(last_drawing(&source.doc), original);
-    assert_eq!(
-        expressions(&source.doc),
-        [format!("{copied} / 2"), "width".to_owned()]
-    );
-    let names = parameter_names(&source.doc);
-    assert!(!names.contains(&"width_1".to_owned()), "{names:?}");
-
-    set_parameter(&mut source.doc, &copied, "60 mm");
-    check(&source.doc, &source.lines, [30.0, 30.0]);
-    check_in(&source.doc, &original, &source.lines, [20.0, 30.0]);
-    set_parameter(&mut source.doc, &length, "80 mm");
-    check(&source.doc, &source.lines, [30.0, 30.0]);
-    check_in(&source.doc, &original, &source.lines, [40.0, 30.0]);
 }

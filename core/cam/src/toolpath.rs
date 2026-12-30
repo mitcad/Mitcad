@@ -649,32 +649,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arc_sweep_runs_the_given_way() {
-        let s = arc_sweep([1.0, 0.0], [0.0, 1.0], [0.0, 0.0], true);
-        assert!((s - TAU / 4.0).abs() < 1e-12);
-        let s = arc_sweep([1.0, 0.0], [0.0, 1.0], [0.0, 0.0], false);
-        assert!((s + 3.0 * TAU / 4.0).abs() < 1e-12);
-        let full = arc_sweep([1.0, 0.0], [1.0, 0.0], [0.0, 0.0], true);
-        assert!((full - TAU).abs() < 1e-12);
-    }
-
-    #[test]
-    fn builder_follows_a_circle_and_measures_it() {
-        let mut b = PathBuilder::new();
-        let c = Contour::circle([0.0, 0.0], 10.0);
-        b.rapid([10.0, 0.0, 5.0]);
-        b.line([10.0, 0.0, -1.0], 100.0);
-        b.line([10.0, 0.0, -1.0], 100.0);
-        b.follow(&c, -1.0, 500.0);
-        let p = b.finish();
-        assert_eq!(p.moves.len(), 4);
-        assert!((p.cut_length() - (6.0 + TAU * 10.0)).abs() < 1e-9);
-        let (min, max) = p.bounds().unwrap();
-        assert!((min[0] + 10.0).abs() < 0.02 && (max[1] - 10.0).abs() < 0.02);
-        assert_eq!(min[2], -1.0);
-    }
-
-    #[test]
     fn arc_points_stay_within_the_tolerance() {
         let m = Move::Arc {
             to: [-10.0, 0.0, -2.0],

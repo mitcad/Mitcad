@@ -5,13 +5,11 @@
 # check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/view-orthographic-faces.mitcad-ui
 # Perspective with Orthographic Faces (mitcad#2473) through the real UI,
 # the shared input script tools/ui-scripts/view-orthographic-faces.mitcad-ui
-# (also run by app.ui-windows-view-orthographic-faces and
-# app.ui-macos-view-orthographic-faces) on a new design: chosen in View ›
-# Camera and saved; a click on the orientation cube's front face logs an
-# orthographic camera, an orbit a perspective one with the same height at
-# the target; View › Front is orthographic and the arrow keys turn it off
-# the face and back; the cube's edge and corner stay perspective;
-# Perspective ends the mode.
+# on a new design: chosen in View › Camera and saved; a click on the
+# orientation cube's front face logs an orthographic camera, an orbit a
+# perspective one with the same height at the target; View › Front is
+# orthographic and the arrow keys turn it off the face and back; the cube's
+# edge and corner stay perspective; Perspective ends the mode.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-orthographic-faces-test.sh

@@ -1,0 +1,436 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, Rounded (arc join): where the walk of the offsets of two faces gives
+nothing between two points where they touch, the section is found along the
+faces' common edge also where that is cut between the touches by a seam
+(mitcad#7352; the search along the edge is port patch 6146's
+SectionFromTouchToTouch, mitcad#7260).
+
+The case: a tube of radius 45 or 50, a loft from its end to a stadium of two
+half circles of radius 15 with their centres 90 apart, and the stadium extruded
+on, its edges split where they turn from concave to convex, shelled inside with
+both ends open, 1 and 2 mm. Round each end of the stadium the insides of the
+loft and of the round side meet in a section between two points where they
+touch, and part so slowly there that the walk gives no section. Round the one
+end the edge runs from touch to touch, and the section was found along it. The
+other end is cut by the loft's seam: each of its two edges has a touch at one
+end only, SectionFromTouchToTouch took neither, and the pair had no section.
+The inside of that round end was the first face without a closed wire; the wall
+was left without its tubes at the rim and the insides of the stadium.
+
+SectionFromTouchToTouch now follows the edge at an end where the faces do not
+touch into the one other edge of both that goes on from there, until both ends
+are touches, and computes the section along all of them. StretchOfCrease splits
+it at the seam, as the walk's own section is. None where more than one edge goes
+on, none does, or the edges are not all of one kind. An edge with a touch at
+both ends is its own chain, computed as before.
+
+Nor where the two offsets have a common edge along that stretch already, within
+three times the offset of its middle (as far as StretchOfCrease takes a
+section). The intersection join (Sharp) cuts the offsets to each other, and then
+each pair is intersected once more. Where a tube of radius 46.849 or 46.86 and
+centres 180 apart put the turn within a micron of the stadium's corner, the walk
+gives nothing then, and a second section, microns beside the one the offsets
+share, left the thick solid not done.
+
+The same search now also takes the place of pieces of the walk that do not
+lead from the one touch to the other (RunFromTouchToTouch). With port patches
+that change the walk, the section along the tube's end of one of these walls
+stopped 0.037 mm short of the touch, and the pave filler had given that end a
+vertex of tolerance 0.074. PieceOnToTouches (7284) took it for reached, the
+tube beside it did not close, and the wall was not valid. An end counts as
+reached within its vertex's tolerance, but no farther than ten times the
+piece's own tolerance or a ten-thousandth of its length, as in
+SectionBetweenTouches. Pieces that lead from touch to touch stay as walked.
+
+Test: see docs/opencascade-patch-tests.md, 7352.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index cdb732c7..dba64e25 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4388,6 +4388,79 @@ static void SectionOfFadingCrease(const TopoDS_Edge&              theCrease,
+   }
+ }
+ 
++//=======================================================================
++// function : RunFromTouchToTouch
++// purpose  : (mitcad#7352) Whether pieces of the section of two offsets, end
++//            to end, lead from the one point where the offsets touch to the
++//            other, one of them by theMiddle, a point of the crease (within
++//            theFar). An end is at a touch within its vertex's tolerance,
++//            but no farther than ten times the piece's own tolerance or a
++//            ten-thousandth of its length (as SectionBetweenTouches): the
++//            pave filler had widened a vertex to 0.074 over a gap of 0.037
++//            that the walk left.
++//=======================================================================
++static bool RunFromTouchToTouch(const NCollection_List<TopoDS_Shape>& thePieces,
++                                const gp_Pnt                          theTouch[2],
++                                const TopoDS_Vertex&                  theMiddle,
++                                const double                          theFar)
++{
++  NCollection_Sequence<TopoDS_Shape> aLeft;
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(thePieces); aIt.More(); aIt.Next())
++  {
++    aLeft.Append(aIt.Value());
++  }
++  // The points reached from the first touch, each with its tolerance.
++  NCollection_Sequence<gp_Pnt> aReached;
++  NCollection_Sequence<double> aTol;
++  aReached.Append(theTouch[0]);
++  aTol.Append(Precision::Confusion());
++  bool isByMiddle = false;
++  bool isAtOther  = false;
++  for (int n = 1; n <= aReached.Length(); n++)
++  {
++    for (int i = aLeft.Length(); i >= 1; i--)
++    {
++      TopoDS_Vertex aV[2];
++      TopExp::Vertices(TopoDS::Edge(aLeft(i)), aV[0], aV[1]);
++      if (aV[0].IsNull() || aV[1].IsNull())
++      {
++        continue;
++      }
++      const double aReach = std::max(10. * std::max(BRep_Tool::Tolerance(TopoDS::Edge(aLeft(i))), Precision::Confusion()),
++                                     1.e-4 * BRep_Tool::Pnt(aV[0]).Distance(BRep_Tool::Pnt(aV[1])));
++      const auto isAt = [&](const TopoDS_Vertex& theV, const gp_Pnt& theP, const double theTol) {
++        return BRep_Tool::Pnt(theV).Distance(theP) <= std::min(aReach, BRep_Tool::Tolerance(theV) + theTol);
++      };
++      if (n == 1 && TracingCrease())
++      {
++        for (int k = 0; k < 2; k++)
++        {
++          const gp_Pnt aP = BRep_Tool::Pnt(aV[k]);
++          std::fprintf(stderr, "offset crease: a piece's end %.3g and %.3g from the touches, its vertex's tolerance %.3g, the piece's %.3g\n",
++                       aP.Distance(theTouch[0]), aP.Distance(theTouch[1]), BRep_Tool::Tolerance(aV[k]),
++                       BRep_Tool::Tolerance(TopoDS::Edge(aLeft(i))));
++        }
++      }
++      const int aFrom = isAt(aV[0], aReached(n), aTol(n)) ? 0 : (isAt(aV[1], aReached(n), aTol(n)) ? 1 : -1);
++      if (aFrom < 0)
++      {
++        continue;
++      }
++      const TopoDS_Vertex& aTo = aV[1 - aFrom];
++      aReached.Append(BRep_Tool::Pnt(aTo));
++      aTol.Append(BRep_Tool::Tolerance(aTo));
++      isAtOther = isAtOther || isAt(aTo, theTouch[1], Precision::Confusion());
++      if (!isByMiddle)
++      {
++        const BRepExtrema_DistShapeShape aDist(theMiddle, aLeft(i));
++        isByMiddle = aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() <= theFar;
++      }
++      aLeft.Remove(i);
++    }
++  }
++  return isAtOther && isByMiddle;
++}
++
+ //=======================================================================
+ // function : SectionFromTouchToTouch
+ // purpose  : (mitcad#7260) The section of the offsets of the faces of an edge
+@@ -4397,15 +4470,29 @@ static void SectionOfFadingCrease(const TopoDS_Edge&              theCrease,
+ //            other (StretchOfCrease). For where the walk of the two offsets,
+ //            which part slowly at both, gave nothing along the edge: with a
+ //            wall of 1.1 mm the rim's section came, with one of 1 mm none.
+-//            None where the faces are tangent in the middle too, or a point
+-//            is not found.
++//            Where only one end is a touch (mitcad#7352: a stadium's round
++//            end cut by the seam of the loft under it), or none, the edge
++//            with the faces' common edges it goes on in, up to the touches;
++//            the section is split at the seam, as the walk's is.
++//            Also where the walk's pieces (theWalked) do not go from the one
++//            touch to the other (RunFromTouchToTouch): it gave a part of the
++//            section, or stopped short of a touch where PieceOnToTouches
++//            took the end for reached, by its vertex's wide tolerance. Which
++//            walls have that changes with the walk's steps.
++//            None where the faces are tangent in the middle too, the edges
++//            do not lead to two touches, or a point is not found; nor where
++//            the offsets have a common edge along them already: the
++//            intersection join cuts them to each other, and then the pair is
++//            intersected again. A second section there, microns beside the
++//            first, left the thick solid not done.
+ //=======================================================================
+-static void SectionFromTouchToTouch(const TopoDS_Edge&              theEdge,
+-                                    const TopoDS_Face&              theF1,
+-                                    const TopoDS_Face&              theF2,
+-                                    const TopoDS_Face&              theOffset1,
+-                                    const TopoDS_Face&              theOffset2,
+-                                    NCollection_List<TopoDS_Shape>& theSection)
++static void SectionFromTouchToTouch(const TopoDS_Edge&                    theEdge,
++                                    const TopoDS_Face&                    theF1,
++                                    const TopoDS_Face&                    theF2,
++                                    const TopoDS_Face&                    theOffset1,
++                                    const TopoDS_Face&                    theOffset2,
++                                    const NCollection_List<TopoDS_Shape>& theWalked,
++                                    NCollection_List<TopoDS_Shape>&       theSection)
+ {
+   theSection.Clear();
+   if (theEdge.IsNull() || theF1.IsNull() || theF2.IsNull() || BRep_Tool::Degenerated(theEdge)
+@@ -4413,32 +4500,111 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&              theEdge,
+   {
+     return;
+   }
+-  TopoDS_Vertex aV[2];
+-  TopExp::Vertices(theEdge, aV[0], aV[1]);
+-  if (aV[0].IsNull() || aV[1].IsNull() || aV[0].IsSame(aV[1]))
++  const auto anEnd = [](const TopoDS_Edge& theE, const bool theIsLast) {
++    return theIsLast ? TopExp::LastVertex(theE, false) : TopExp::FirstVertex(theE, false);
++  };
++  const auto aTurnAt = [&](const TopoDS_Edge& theE, const double theRatio, double& theDot) {
++    double aF, aL;
++    gp_Vec aDir;
++    BRep_Tool::Range(theE, aF, aL);
++    return TurnOfFaces(theE, theF1, theF2, aF + (aL - aF) * theRatio, aDir, theDot);
++  };
++  // The edge, and at an end where the faces do not touch the one other edge
++  // of both that goes on from it, to a touch at either end; each with the way
++  // it runs in the chain.
++  NCollection_Sequence<TopoDS_Edge>                      aChain;
++  NCollection_Sequence<bool>                             aIsUp;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aEdges2, aSeen;
++  for (TopExp_Explorer aEx(theF2, TopAbs_EDGE); aEx.More(); aEx.Next())
+   {
+-    return;
++    aEdges2.Add(aEx.Current());
++  }
++  aChain.Append(theEdge);
++  aIsUp.Append(true);
++  aSeen.Add(theEdge);
++  for (int aSide = 0; aSide < 2; aSide++)
++  {
++    for (;;)
++    {
++      const TopoDS_Edge aE     = aSide == 0 ? aChain.First() : aChain.Last();
++      const bool        isLast = (aSide == 1) == (aSide == 0 ? aIsUp.First() : aIsUp.Last());
++      double            aDot;
++      const double      aSine = std::abs(aTurnAt(aE, isLast ? 1. : 0., aDot));
++      if (aDot <= 0.)
++      {
++        return;
++      }
++      if (aSine <= 1.e-4)
++      {
++        break;
++      }
++      const TopoDS_Vertex aV = anEnd(aE, isLast);
++      TopoDS_Edge         aNext;
++      for (TopExp_Explorer aEx(theF1, TopAbs_EDGE); aEx.More() && !aV.IsNull(); aEx.Next())
++      {
++        const TopoDS_Edge& aOther = TopoDS::Edge(aEx.Current());
++        if (!aEdges2.Contains(aOther) || aSeen.Contains(aOther) || BRep_Tool::Degenerated(aOther)
++            || BRep_Tool::IsClosed(aOther, theF1) || BRep_Tool::IsClosed(aOther, theF2)
++            || (!aV.IsSame(anEnd(aOther, false)) && !aV.IsSame(anEnd(aOther, true))))
++        {
++          continue;
++        }
++        if (!aNext.IsNull())
++        {
++          return;
++        }
++        aNext = aOther;
++      }
++      if (aNext.IsNull())
++      {
++        return;
++      }
++      aSeen.Add(aNext);
++      const bool isFromFirst = aV.IsSame(anEnd(aNext, false));
++      if (aSide == 0)
++      {
++        aChain.Prepend(aNext);
++        aIsUp.Prepend(!isFromFirst);
++      }
++      else
++      {
++        aChain.Append(aNext);
++        aIsUp.Append(isFromFirst);
++      }
++    }
+   }
+-  double aT[2];
+-  BRep_Tool::Range(theEdge, aT[0], aT[1]);
+-  gp_Vec aDir;
+-  double aDot;
+-  if (std::abs(TurnOfFaces(theEdge, theF1, theF2, 0.5 * (aT[0] + aT[1]), aDir, aDot)) <= 1.e-4)
++  const TopoDS_Vertex aV[2] = {anEnd(aChain.First(), !aIsUp.First()), anEnd(aChain.Last(), aIsUp.Last())};
++  if (aV[0].IsNull() || aV[1].IsNull() || aV[0].IsSame(aV[1]))
+   {
+     return;
+   }
+-  const BRepAdaptor_Curve aCurve(theEdge);
+-  gp_Pnt                  aTouch[2];
+-  gp_XY                   aOn[2][2];
+-  TopoDS_Vertex           aVTouch[2];
+-  double                  anOffset = RealLast();
+-  for (int aEnd = 0; aEnd < 2; aEnd++)
++  // (of one kind all along)
++  NCollection_Sequence<BRepAdaptor_Curve> aCurves;
++  double                                  aKind = 0.;
++  for (int n = 1; n <= aChain.Length(); n++)
+   {
+-    if (std::abs(TurnOfFaces(theEdge, theF1, theF2, aT[aEnd], aDir, aDot)) > 1.e-4 || aDot <= 0.)
++    double       aDot;
++    const double aSine = aTurnAt(aChain(n), 0.5, aDot) * (aIsUp(n) ? 1. : -1.);
++    if (std::abs(aSine) <= 1.e-4 || aSine * aKind < 0.)
+     {
+       return;
+     }
+-    const gp_Pnt aP = aCurve.Value(aT[aEnd]);
++    aKind = aSine;
++    aCurves.Append(BRepAdaptor_Curve(aChain(n)));
++  }
++  const auto aPath = [&](const double theT) {
++    const int                n  = std::min(std::max(int(theT), 0), aChain.Length() - 1) + 1;
++    const BRepAdaptor_Curve& aC = aCurves(n);
++    const double             aS = aIsUp(n) ? theT - (n - 1) : n - theT;
++    return aC.Value(aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * aS);
++  };
++  gp_Pnt        aTouch[2];
++  gp_XY         aOn[2][2];
++  TopoDS_Vertex aVTouch[2];
++  double        anOffset = RealLast();
++  for (int aEnd = 0; aEnd < 2; aEnd++)
++  {
++    const gp_Pnt aP = aPath(aEnd == 0 ? 0. : aChain.Length());
+     gp_Pnt       aNearest[2];
+     for (int aSide = 0; aSide < 2; aSide++)
+     {
+@@ -4463,11 +4629,40 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&              theEdge,
+     aVTouch[aEnd] = BRepLib_MakeVertex(aTouch[aEnd]).Vertex();
+     BRep_Builder().UpdateVertex(aVTouch[aEnd], std::max(aApart, Precision::Confusion()));
+   }
+-  const auto aPath = [&](const double theT) { return aCurve.Value(aT[0] + (aT[1] - aT[0]) * theT); };
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOfOffset2;
++  for (TopExp_Explorer aEx(theOffset2, TopAbs_EDGE); aEx.More(); aEx.Next())
++  {
++    aOfOffset2.Add(aEx.Current());
++  }
++  const TopoDS_Vertex aVMiddle = BRepLib_MakeVertex(aPath(0.5 * aChain.Length())).Vertex();
++  if (!theWalked.IsEmpty() && RunFromTouchToTouch(theWalked, aTouch, aVMiddle, 3. * anOffset))
++  {
++    return;
++  }
++  for (TopExp_Explorer aEx(theOffset1, TopAbs_EDGE); aEx.More(); aEx.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aEx.Current());
++    if (!aOfOffset2.Contains(aE) || BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    // (as far from the faces' edge as StretchOfCrease takes a section)
++    const BRepExtrema_DistShapeShape aDist(aVMiddle, aE);
++    if (aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() <= 3. * anOffset)
++    {
++      if (TracingCrease())
++      {
++        const gp_Pnt aP = BRep_Tool::Pnt(aVMiddle);
++        std::fprintf(stderr, "offset crease: the offsets have their section by (%.6f %.6f %.6f) already\n", aP.X(),
++                     aP.Y(), aP.Z());
++      }
++      return;
++    }
++  }
+   const bool aToBounds[2] = {false, false};
+   NCollection_Sequence<TopoDS_Edge> aEdges;
+-  if (!StretchOfCrease(aPath, 1, aToBounds, theOffset1, theOffset2, aTouch, aOn, aVTouch[0], aVTouch[1], anOffset,
+-                       std::min(0.1, 0.1 * anOffset), aEdges))
++  if (!StretchOfCrease(aPath, aChain.Length(), aToBounds, theOffset1, theOffset2, aTouch, aOn, aVTouch[0],
++                       aVTouch[1], anOffset, std::min(0.1, 0.1 * anOffset), aEdges))
+   {
+     return;
+   }
+@@ -4479,6 +4674,15 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&              theEdge,
+   }
+   if (TracingCrease())
+   {
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aWalked;
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(theWalked); aIt.More(); aIt.Next())
++    {
++      aWalked.Add(aIt.Value());
++    }
++    if (!aWalked.IsEmpty())
++    {
++      TraceEdges("the walk's pieces do not lead from touch to touch", aWalked);
++    }
+     TraceEdges("found from touch to touch along the edge", aShown);
+   }
+ }
+@@ -7106,6 +7310,33 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   aPF.Perform();
+ 
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> TrueEdges;
++  // The section of a stretch of the crease between two touches, found along
++  // it, for the result; false where the pieces of the walk are that, or it is
++  // none (SectionFromTouchToTouch).
++  const auto isFoundAlongEdge = [&](const NCollection_List<TopoDS_Shape>& theWalked) {
++    NCollection_List<TopoDS_Shape> aFromTouch;
++    SectionFromTouchToTouch(RefEdge, theRefFace1, theRefFace2, F1, F2, theWalked, aFromTouch);
++    if (aFromTouch.IsEmpty())
++    {
++      return false;
++    }
++    L1.Clear();
++    L2.Clear();
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(aFromTouch); aIt.More(); aIt.Next())
++    {
++      const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
++      TopAbs_Orientation aO1, aO2;
++      OrientSection(aPiece, F1, F2, aO1, aO2);
++      if (Side == TopAbs_OUT)
++      {
++        aO1 = TopAbs::Reverse(aO1);
++        aO2 = TopAbs::Reverse(aO2);
++      }
++      L1.Append(aPiece.Oriented(aO1));
++      L2.Append(aPiece.Oriented(aO2));
++    }
++    return true;
++  };
+   // (mitcad#6339) the pieces of the section dropped where the offsets touch
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFromTouches;
+   if (!RefEdge.IsNull())
+@@ -7268,28 +7499,8 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+       return;
+     }
+     // (mitcad#7260) Nor did the walk give one: found along the edge.
+-    NCollection_List<TopoDS_Shape> aFromTouch;
+-    if (TrueEdges.IsEmpty())
+-    {
+-      SectionFromTouchToTouch(RefEdge, theRefFace1, theRefFace2, F1, F2, aFromTouch);
+-    }
+-    if (!aFromTouch.IsEmpty())
++    if (TrueEdges.IsEmpty() && isFoundAlongEdge(NCollection_List<TopoDS_Shape>()))
+     {
+-      L1.Clear();
+-      L2.Clear();
+-      for (NCollection_List<TopoDS_Shape>::Iterator aIt(aFromTouch); aIt.More(); aIt.Next())
+-      {
+-        const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
+-        TopAbs_Orientation aO1, aO2;
+-        OrientSection(aPiece, F1, F2, aO1, aO2);
+-        if (Side == TopAbs_OUT)
+-        {
+-          aO1 = TopAbs::Reverse(aO1);
+-          aO2 = TopAbs::Reverse(aO2);
+-        }
+-        L1.Append(aPiece.Oriented(aO1));
+-        L2.Append(aPiece.Oriented(aO2));
+-      }
+       return;
+     }
+   }
+@@ -7469,6 +7680,12 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   if (!RefEdge.IsNull())
+   {
+     PiecesOnToTouches(F1, F2, L1, L2);
++    // (mitcad#7352) Pieces that still do not lead from touch to touch: the
++    // section along the edge in their place.
++    if (!L1.IsEmpty() && isFoundAlongEdge(L1))
++    {
++      return;
++    }
+   }
+ 
+   constexpr double aSameParTol = Precision::Confusion();

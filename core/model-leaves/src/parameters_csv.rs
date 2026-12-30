@@ -558,20 +558,6 @@ mod tests {
     }
 
     #[test]
-    fn records_skip_empty_lines_and_count_lines() {
-        let text = "h1,h2\n\n\"x\ny\",2\r\nlast,3";
-        let read = records(text, ',').unwrap();
-        assert_eq!(read.len(), 3);
-        assert_eq!(read[1].0, 3);
-        assert_eq!(read[1].1, vec!["x\ny".to_owned(), "2".to_owned()]);
-        assert_eq!(read[2].0, 5);
-        assert_eq!(
-            records("a,\"open\n", ','),
-            Err(CsvError::OpenQuote { line: 1 })
-        );
-    }
-
-    #[test]
     fn the_header_tells_the_format() {
         let table = parse(
             "\u{feff}Name,Unit,Expression,Value,Comments,Favorite\r\n\

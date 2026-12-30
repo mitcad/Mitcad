@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: pt_PT [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Início Sólido Superfície Malha 'Peças de chapa' Montagem Construção Estático Modal Encurvadura Térmico 'Tensões térmicas' 'Não linear' Fadiga 'Ensaio de queda' Vibração Topologia 'Resistência da impressão' tr:Aircraft Hélice Bomba 'Escoamento externo' 'Impressão 3D' Laser CNC Gerir
+expect-ribbon-labels Início Sólido Superfície Malha 'Peças de chapa' Montagem Construção Estático Modal Encurvadura Térmico 'Tensões térmicas' 'Não linear' Fadiga 'Ensaio de queda' Vibração Topologia 'Resistência da impressão' tr:Aircraft Hélice Bomba 'Escoamento externo' 'Impressão 3D' Laser tr:Saw CNC Gerir
 
 command tools.search
 focus-widget commandSearchInput

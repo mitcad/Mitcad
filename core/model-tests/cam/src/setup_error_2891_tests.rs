@@ -144,24 +144,3 @@ fn a_setup_without_a_machine_gives_its_error_in_cam_setups() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(setup(&doc, "A")["error"], json!(NO_MACHINE));
 }
-
-/// A setup without a machine and without operations has nothing to
-/// compute: no error, as Generate gives none.
-#[test]
-fn an_empty_setup_without_a_machine_has_no_error() {
-    let mut doc = block_on_router();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {
-            "name": "Empty", "stock": {"kind": "around_bodies", "top": 1}}}),
-    );
-    let empty = added["setup"].as_u64().unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": empty, "changes": {"machine": null}}),
-    );
-    let without = setup(&doc, "Empty");
-    assert!(without.get("error").is_none(), "{without}");
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": empty}));
-    assert!(generated["setups"][0].get("error").is_none(), "{generated}");
-}

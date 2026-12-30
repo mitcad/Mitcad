@@ -126,10 +126,12 @@ ui_step "hover over the timeline"        xdotool mousemove $(ui_logged_at "Timel
 ui_crashed && ui_fail "crashed"
 ui_stop_app
 
-echo "--- A hidden body's row (mitcad#1104) and a panel's error box (mitcad#1152) when the theme switches"
-LIGHT_BOX='QTextEdit { color: #b00020; background: #fbe3e3; border-radius: 6px; padding: 5px 6px; }'
-DARK_BOX='QTextEdit { color: #ff9c9c; background: #4a2025; border-radius: 6px; padding: 5px 6px; }'
-cat > "$WORK/theme-switch.mitcad-ui" << EOF
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  echo "--- A hidden body's row (mitcad#1104) and a panel's error box (mitcad#1152) when the theme switches"
+  LIGHT_BOX='QTextEdit { color: #b00020; background: #fbe3e3; border-radius: 6px; padding: 5px 6px; }'
+  DARK_BOX='QTextEdit { color: #ff9c9c; background: #4a2025; border-radius: 6px; padding: 5px 6px; }'
+  cat > "$WORK/theme-switch.mitcad-ui" << EOF
 # Body1 hidden by its light bulb in the light theme; the scheme switched to
 # dark and back after its row was styled.
 expect-ever 'Browser eye Root/Bodies/Body1 at' 30
@@ -174,17 +176,18 @@ expect-log 'Timeline colours: light, ' 10
 expect-widget-theme commandMessage light
 expect-widget-property commandMessage styleSheet '$LIGHT_BOX'
 EOF
-MITCAD_TEST_INPUT="$WORK/theme-switch.mitcad-ui" ui_start_app --chrome=floating --demo
-for _ in $(seq 1 600); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the script of the theme's switches timed out"
-wait "$UI_RUNNER" ||
-  ui_fail "the script of the theme's switches failed: $(grep -E 'TestDriver|Browser row colours|Panel Box|Timeline colours' "$UI_LOG" | tail -6)"
-ui_expect_log "TestDriver: done" "the script of the theme's switches ran"
-echo "ok   the hidden row's name in the dark theme's TextHidden after the switch"
-echo "ok   the error box's fill and text in the dark theme's colours after the switch, the light ones after it"
+  MITCAD_TEST_INPUT="$WORK/theme-switch.mitcad-ui" ui_start_app --chrome=floating --demo
+  for _ in $(seq 1 600); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the script of the theme's switches timed out"
+  wait "$UI_RUNNER" ||
+    ui_fail "the script of the theme's switches failed: $(grep -E 'TestDriver|Browser row colours|Panel Box|Timeline colours' "$UI_LOG" | tail -6)"
+  ui_expect_log "TestDriver: done" "the script of the theme's switches ran"
+  echo "ok   the hidden row's name in the dark theme's TextHidden after the switch"
+  echo "ok   the error box's fill and text in the dark theme's colours after the switch, the light ones after it"
+fi
 
 echo "--- The test's dark scheme where the platform keeps its light palette (mitcad#2404)"
 # Qt's generic platform theme has no dark scheme, as the GTK one under Xvfb

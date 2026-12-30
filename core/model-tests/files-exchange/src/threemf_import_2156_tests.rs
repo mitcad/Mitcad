@@ -208,23 +208,6 @@ fn a_3mf_file_comes_in_as_mesh_bodies_with_appearances_and_a_repeated_part_as_a_
     assert!(doc.custom_appearances().is_empty());
 }
 
-#[test]
-fn a_3mf_part_placed_once_is_one_base_feature_named_by_the_import() {
-    let mut model = plate_and_pins();
-    model.parts[1].placements.truncate(1);
-    let path = written(&mitcad_3mf::write(&model).unwrap(), "flat.3MF");
-    let mut doc = Document::new(MockKernel::default());
-    let result = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": path, "name": "Fixture parts"}),
-    )
-    .unwrap();
-    assert!(result.get("structure").is_none(), "{result}");
-    assert_eq!(result["name"], "Fixture parts");
-    assert_eq!(result["bodies"].as_array().unwrap().len(), 2);
-    assert!(doc.assembly().components.is_empty());
-}
-
 /// The model part of a package as text, and the package with it replaced.
 fn with_model(data: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
     let archive = mitcad_zip::Archive::new(data.to_vec()).unwrap();

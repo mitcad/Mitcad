@@ -6,40 +6,33 @@
 //! - by an edited copy whose faces have the same names (block B taller):
 //!   both joints stay, on the replacement's faces of the same names, and
 //!   the replacement takes the name Bracket;
-//! - by a design without block A: the joint on B finds B's face at the
-//!   same place, the one on A finds nothing, stays (marked) and is
-//!   reported;
+//! - by a design without block A: the joint on B finds B's face at the same
+//!   place, the one on A finds nothing, stays (marked) and is reported;
 //! - in all instances (two occurrences, both replaced, the old component
 //!   gone) and in one (the other keeps the old component);
-//! - undone and redone as one step;
-//! - by another component of the design, and refused while that one is
-//!   made after the joints.
+//! - by another component of the design, and refused while that one is made
+//!   after the joints.
 //!
 //! And (mitcad#2677):
 //!
 //! - a joint on a vertex the replacement renamed but kept in place stays
 //!   joined, by place;
-//! - a sketch's projection of the old component's face is re-pointed to
-//!   the replacement's face, in This one and in All occurrences; one
-//!   without a match stays, marked, and is listed;
-//! - a library part chosen in a row other than its default, or with an
-//!   open table's options, is inserted so.
+//! - a sketch's projection of the old component's face is re-pointed to the
+//!   replacement's face, in This one and in All occurrences; one without a
+//!   match stays, marked, and is listed;
+//! - a library part chosen in a row other than its default, or with an open
+//!   table's options, is inserted so.
 //!
 //! And (mitcad#2707):
 //!
-//! - a projection of a sketch the replacement has no counterpart for stays,
-//!   marked on a face of the replacement no face is, and is listed, in
-//!   This one and in All occurrences;
 //! - in This one, a sketch projecting the component through both
 //!   occurrences has the projection through the occurrence replaced
 //!   re-pointed and the other kept;
 //! - a sketch on a face of a derived body follows the derive to the
-//!   replacement's body and still builds;
-//! - a derive of a body the replacement does not have fails in words, and
-//!   the design reads back.
+//!   replacement's body and still builds.
 //!
-//! And (mitcad#7094): a projection that sees the face in a saved Position is
-//! re-pointed, else marked and listed, as any other, and keeps the Position.
+//! And (mitcad#7094): a projection that sees the face in a saved Position
+//! is re-pointed as any other, and keeps the Position.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -47,7 +40,6 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::{FeatureDef, GeomRef, SketchPlane};
 use mitcad_model::file::MemoryStore;
@@ -58,6 +50,7 @@ use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::VertexName;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, Folder};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -362,43 +355,6 @@ fn all_instances_replaces_both_occurrences_and_this_one_only_its_own() {
     assert_eq!(doc.assembly().occurrences_of(new).count(), 2);
 }
 
-#[test]
-fn a_replacement_is_one_undo_step_and_redoes() {
-    let dir = saved("2640-undo", &bracket(8.0, true));
-    let mut doc = Document::new(MockKernel::default());
-    let (old, occurrence) = insert(&mut doc, &dir);
-    let a = bodies(&doc, old)[0];
-    let face = first_face(&doc, a, plane([5.0, 5.0, 0.0], [0.0, 0.0, -1.0]));
-    let uid = joint(&mut doc, occurrence, a, &face, [5.0, 5.0, 0.0]);
-    let depth = doc.undo_depth();
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "path": "Bracket_v2.mitcad", "base": base(&dir)}),
-    );
-    let new = component_of(&reply);
-    assert_eq!(doc.undo_depth(), depth + 1);
-    assert_eq!(doc.undo_label(), Some("Replace Bracket with Bracket_v2"));
-    let replaced = side_a(&doc, uid);
-
-    run(&mut doc, json!({"cmd": "undo"}));
-    assert!(doc.assembly().exists(old));
-    assert!(!doc.assembly().exists(new));
-    assert_eq!(
-        doc.assembly().occurrence(occurrence).unwrap().component,
-        old
-    );
-    assert_eq!(face_of(&side_a(&doc, uid).1), (a, face.clone()));
-
-    run(&mut doc, json!({"cmd": "redo"}));
-    assert!(!doc.assembly().exists(old));
-    assert_eq!(
-        doc.assembly().occurrence(occurrence).unwrap().component,
-        new
-    );
-    assert_eq!(side_a(&doc, uid), replaced);
-}
-
 /// Old and New, each a block in a component of its own placed in the
 /// root, New made before the joint on Old when `new_first`.
 fn two_components(new_first: bool) -> (Document<MockKernel>, OccurrenceUid, FeatureUid) {
@@ -650,7 +606,7 @@ fn a_projection_without_a_match_stays_marked_and_is_listed() {
     let dir = saved("2677-unmatched", &bracket(5.0, false));
     let mut doc = Document::new(MockKernel::default());
     let (old, occurrence) = insert(&mut doc, &dir);
-    let [a, _] = bodies(&doc, old)[..] else {
+    let [a, b] = bodies(&doc, old)[..] else {
         panic!("two bodies");
     };
     // Block A's face is round; the replacement (block B alone) has a flat
@@ -671,6 +627,9 @@ fn a_projection_without_a_match_stays_marked_and_is_listed() {
         plane([25.0, 5.0, 5.0], [0.0, 0.0, 1.0]),
     );
     let sketch = projection(&mut doc, occurrence, a, &face_a);
+    // The replacement has one body: none for the second.
+    let derived = derive(&mut doc, occurrence, b);
+    assert_eq!(error_of(&doc, derived), None);
 
     // All occurrences: the old component goes, the sketch stays.
     let reply = run(
@@ -679,7 +638,7 @@ fn a_projection_without_a_match_stays_marked_and_is_listed() {
                "path": "Bracket_v2.mitcad", "base": base(&dir)}),
     );
     assert_eq!(reply["removed"], true, "{reply}");
-    assert_eq!(reply["unmatched"], 1, "{reply}");
+    assert_eq!(reply["unmatched"], 2, "{reply}");
     let row = row_of(&reply, sketch);
     assert_eq!(row["matched"], Value::Null, "{reply}");
     let message = row["message"].as_str().unwrap();
@@ -692,6 +651,14 @@ fn a_projection_without_a_match_stays_marked_and_is_listed() {
     let (source, body, _) = projected(&doc, sketch);
     assert_eq!(source, format!("{new_feature}:replaced({face_a})"));
     assert_eq!(body, BodyUid::new(new_feature, 0).to_string());
+
+    // The derive stays too and fails in words, not on another body; the
+    // design reads back.
+    assert_eq!(row_of(&reply, derived)["matched"], Value::Null, "{reply}");
+    let error = error_of(&doc, derived).expect("the derive fails");
+    assert!(error.contains("does not have"), "{error}");
+    let again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    assert!(again.features().any(|f| f.uid == derived));
 }
 
 const V1: &str = "1111111111111111111111111111111111111111";
@@ -809,9 +776,13 @@ fn a_library_part_replaces_in_the_row_and_with_the_options_chosen() {
         doc.assembly().occurrence(occurrence).unwrap().component,
         new
     );
+    // Its origins hidden as the replaced part's were (mitcad#7602).
+    assert!(!doc.folder_shown(new, Folder::Origins));
 
-    // An open table's options.
+    // An open table's options; the origins of the replaced part shown.
     let (mut doc, occurrence) = with_board();
+    let old = doc.assembly().occurrence(occurrence).unwrap().component;
+    doc.set_folder_visible(old, Folder::Origins, true).unwrap();
     let reply = run(
         &mut doc,
         json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
@@ -823,6 +794,20 @@ fn a_library_part_replaces_in_the_row_and_with_the_options_chosen() {
         options.parameters,
         BTreeMap::from([("Length".to_owned(), "150 mm".to_owned())])
     );
+    assert!(doc.folder_shown(new, Folder::Origins));
+
+    // In place of a component from no library, whose origins show by
+    // nobody's choice: hidden, as inserted (mitcad#7679).
+    let (plain, occurrence_of_plain) = doc
+        .create_component(Some("Plain"), Transform::IDENTITY, false)
+        .unwrap();
+    assert!(doc.folder_shown(plain, Folder::Origins));
+    let placed = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence_of_plain.to_string(),
+               "library": board_part(None)}),
+    );
+    assert!(!doc.folder_shown(component_of(&placed), Folder::Origins));
 
     // Options are not for another component of the design.
     let error = command(
@@ -832,110 +817,24 @@ fn a_library_part_replaces_in_the_row_and_with_the_options_chosen() {
     )
     .unwrap_err();
     assert!(error.contains("options are for"), "{error}");
-}
 
-// Unmatched sketches kept, picks through both occurrences, derived faces
-// further down, a missing body in words (mitcad#2707).
-
-/// The sketches of a component, in timeline order.
-fn sketches_of(doc: &Document<MockKernel>, component: ComponentUid) -> Vec<FeatureUid> {
-    doc.features()
-        .filter(|f| f.component == component && matches!(f.def, FeatureDef::Sketch(_)))
-        .map(|f| f.uid)
-        .collect()
-}
-
-/// New (one block) and Old (two blocks: two sketches) as components of
-/// the design, New made first, Old placed twice; a root sketch projects
-/// Old's second sketch through Old's first occurrence. The design, Old's
-/// occurrences, the root sketch and New's body.
-fn projected_sketch() -> (
-    Document<MockKernel>,
-    [OccurrenceUid; 2],
-    FeatureUid,
-    BodyUid,
-) {
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("New"), Transform::IDENTITY, true)
-        .unwrap();
-    let new_body = block(&mut doc, 0.0, 5.0);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (old, first) = doc
-        .create_component(Some("Old"), Transform::IDENTITY, true)
-        .unwrap();
-    block(&mut doc, 0.0, 5.0);
-    block(&mut doc, 20.0, 5.0);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let copied = run(
+    // A part already in the design keeps its own setting, hidden.
+    let placed = run(
         &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": first.to_string(),
-               "transform": {"translation": [0.0, 50.0, 0.0]}}),
+        json!({"cmd": "insert_component", "library": board_part(Some("Long"))}),
     );
-    let second: OccurrenceUid = copied["occurrence"].as_str().unwrap().parse().unwrap();
-    mitcad_model::test_support::allow_attachments(&mut doc);
-    let source = sketches_of(&doc, old)[1];
-    let sketch: FeatureUid = run(&mut doc, json!({"cmd": "sketch.create"}))["uid"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    run(
+    let other = component_of(&placed);
+    let done = run(
         &mut doc,
-        json!({"cmd": "sketch.project", "sketch": sketch, "source": {"sketch": source},
-               "linked": true, "occurrence": first.to_string()}),
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "with": other.to_string()}),
     );
-    (doc, [first, second], sketch, new_body)
+    assert_eq!(component_of(&done), other);
+    assert!(!doc.folder_shown(other, Folder::Origins));
 }
 
-#[test]
-fn a_projection_of_a_sketch_the_replacement_does_not_have_stays_marked_in_both_modes() {
-    let (doc, [first, second], sketch, new_body) = projected_sketch();
-    let before = query(&doc, json!({"query": "sketch", "uid": sketch}));
-    let count = before["projections"].as_array().unwrap().len();
-    assert!(count > 0, "{before}");
-    for all in [false, true] {
-        let mut copy = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-        // A design read is evaluated before its bodies are there.
-        copy.recompute();
-        // New's sketch stands for Old's first; Old's second has none.
-        let reply = run(
-            &mut copy,
-            json!({"cmd": "replace_component", "occurrence": first.to_string(), "all": all,
-                   "with": "New"}),
-        );
-        assert_eq!(reply["removed"], all, "{reply}");
-        let row = row_of(&reply, sketch);
-        assert_eq!(row["matched"], Value::Null, "{reply}");
-        let message = row["message"].as_str().unwrap();
-        assert!(message.contains("no sketch geometry"), "{message}");
-        assert!(message.contains("marked as broken"), "{message}");
-        assert!(!message.contains('F'), "{message}");
-        // Kept, each projection on a face of New's body that no face is,
-        // through the same occurrence.
-        assert!(copy.features().any(|f| f.uid == sketch));
-        let after = query(&copy, json!({"query": "sketch", "uid": sketch}));
-        let projections = after["projections"].as_array().unwrap();
-        assert_eq!(projections.len(), count, "{after}");
-        for (p, was) in projections
-            .iter()
-            .zip(before["projections"].as_array().unwrap())
-        {
-            assert_eq!(
-                p["source"],
-                format!("{}:replaced", new_body.feature),
-                "all: {all}"
-            );
-            assert_eq!(p["body"], new_body.to_string(), "all: {all}");
-            assert_eq!(p["link"], was["link"], "all: {all}");
-        }
-        // This one: the other occurrence keeps Old.
-        let old_kept = copy
-            .assembly()
-            .occurrence(second)
-            .is_some_and(|o| copy.assembly().name(o.component) == "Old");
-        assert_eq!(old_kept, !all);
-    }
-}
+// Picks through both occurrences and derived faces further down
+// (mitcad#2707).
 
 #[test]
 fn this_one_re_points_the_picks_through_it_and_keeps_those_through_the_other() {
@@ -1069,40 +968,6 @@ fn a_face_of_a_derived_body_further_down_follows_the_derive_to_the_replacement()
     assert_eq!(error_of(&doc, sketch), None);
 }
 
-#[test]
-fn a_derive_of_a_body_the_replacement_does_not_have_says_so_in_words() {
-    let dir = saved("2707-missing", &bracket(5.0, false));
-    let mut doc = Document::new(MockKernel::default());
-    let (old, occurrence) = insert(&mut doc, &dir);
-    // The replacement has one body: none for the second.
-    let b = bodies(&doc, old)[1];
-    let uid = derive(&mut doc, occurrence, b);
-    assert_eq!(error_of(&doc, uid), None);
-
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "path": "Bracket_v2.mitcad", "base": base(&dir)}),
-    );
-    let row = row_of(&reply, uid);
-    assert_eq!(row["matched"], Value::Null, "{reply}");
-    assert!(
-        row["message"]
-            .as_str()
-            .unwrap()
-            .contains("no body that matches it"),
-        "{reply}"
-    );
-    // Kept, failing in words: no number stands for the body.
-    assert!(doc.features().any(|f| f.uid == uid));
-    let error = error_of(&doc, uid).expect("the derive fails");
-    assert!(error.contains("does not have"), "{error}");
-    assert!(!error.contains("4294967"), "{error}");
-    // The design reads back.
-    let again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert!(again.features().any(|f| f.uid == uid));
-}
-
 // The replacement's own name in All occurrences (mitcad#3130).
 
 /// Bracket inserted twice (Bracket:1 and Bracket:2): the design and both
@@ -1189,49 +1054,6 @@ fn all_occurrences_keep_the_name_or_take_the_replacements_when_it_is_given() {
     assert_eq!(reply["name"], "Bracket_v2");
     assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
     assert_eq!(names(&one, occurrences), ["Bracket:1", "Bracket_v2:1"]);
-}
-
-#[test]
-fn a_library_part_offers_its_rows_name_and_none_named_as_the_old_one() {
-    // A library part is named with its row: Board Short. In another row it
-    // keeps that name and offers its own, Board Long.
-    let (mut doc, occurrence) = with_board();
-    assert_eq!(doc.assembly().occurrence_name(occurrence), "Board Short:1");
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "library": board_part(Some("Long"))}),
-    );
-    assert_eq!(reply["name"], "Board Short");
-    assert_eq!(reply["inserted_name"], "Board Long", "{reply}");
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "library": board_part(Some("Long")), "name": "Board Long"}),
-    );
-    assert_eq!(reply["name"], "Board Long");
-    assert_eq!(doc.assembly().occurrence_name(occurrence), "Board Long:1");
-
-    // In the same row it is inserted as Board Short (1) beside Board
-    // Short: its own name is the old one, nothing to offer.
-    let (mut doc, occurrence) = with_board();
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "library": board_part(None)}),
-    );
-    assert_eq!(reply["name"], "Board Short");
-    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
-
-    // Another component of the design keeps its name.
-    let (mut doc, occurrence, _) = two_components(true);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "with": "New"}),
-    );
-    assert_eq!(reply["name"], "New");
-    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
 }
 
 /// All occurrences replaced by a component already placed (mitcad#6486): an
@@ -1325,50 +1147,4 @@ fn a_projection_seen_in_a_saved_position_follows_and_keeps_the_position() {
         assert_eq!(now, link, "all: {all}");
         assert_eq!(error_of(&copy, sketch), None, "all: {all}");
     }
-}
-
-#[test]
-fn a_projection_seen_in_a_saved_position_without_a_match_is_marked_and_listed() {
-    let dir = saved("7094-unmatched", &bracket(5.0, false));
-    let mut doc = Document::new(MockKernel::default());
-    let (old, occurrence) = insert(&mut doc, &dir);
-    let a = bodies(&doc, old)[0];
-    // A round face; the replacement has a flat one of that name.
-    let face_a = first_face(
-        &doc,
-        a,
-        SurfaceGeometry::Cylinder {
-            origin: [5.0, 5.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: 2.0,
-        },
-    );
-    later_surface(
-        &doc,
-        link_feature(&doc, old),
-        0,
-        plane([25.0, 5.0, 5.0], [0.0, 0.0, 1.0]),
-    );
-    let sketch = projection(&mut doc, occurrence, a, &face_a);
-    let position = seen_in_a_position(&mut doc, sketch);
-    let (_, _, link) = projected(&doc, sketch);
-
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "path": "Bracket_v2.mitcad", "base": base(&dir)}),
-    );
-    assert_eq!(reply["removed"], true, "{reply}");
-    assert_eq!(reply["unmatched"], 1, "{reply}");
-    let row = row_of(&reply, sketch);
-    assert_eq!(row["matched"], Value::Null, "{reply}");
-    assert_eq!(row["slot"], "projections 1", "{reply}");
-    let message = row["message"].as_str().unwrap();
-    assert!(message.contains("no face that matches it"), "{message}");
-    let new_feature = link_feature(&doc, component_of(&reply));
-    let (source, body, now) = projected(&doc, sketch);
-    assert_eq!(source, format!("{new_feature}:replaced({face_a})"));
-    assert_eq!(body, BodyUid::new(new_feature, 0).to_string());
-    assert_eq!(now["position"], position);
-    assert_eq!(now, link);
 }

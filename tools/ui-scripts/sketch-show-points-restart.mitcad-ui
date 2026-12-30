@@ -21,9 +21,7 @@
 #      Sketch1's centre gets its marker at once.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
-# Run by tools/ui-sketch-show-points-test.sh (Linux),
-# tools/ui-windows-sketch-show-points-test.ps1 (Windows) and
-# tools/ui-macos-sketch-show-points-test.sh (macOS) after
+# Run by tools/ui-sketch-show-points-test.sh (Linux) after
 # sketch-show-points.mitcad-ui, with the same settings.
 expect-ever 'View area'
 wait-idle
@@ -81,8 +79,11 @@ wait-log '^Sketch overlay: point markers over highlights; 1 curve, 0 points high
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/sketch-show-points-centre-selected.png'
 mark
-# Off the axes, which a click selects (mitcad#899).
-sketch-click 25 5
+# Off the axes, which a click selects (mitcad#899), and away from the
+# circle: the symbol of its centre's Fix constraint stands a fixed number of
+# pixels above it, at (25, 5) in the Windows desktop's small view, and took
+# the click there (mitcad#7667), as in sketch-show-points.mitcad-ui.
+sketch-click 10 7
 wait-log '^Selected: nothing'
 wait-idle
 mark

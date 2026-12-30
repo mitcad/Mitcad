@@ -9,9 +9,6 @@
 #   3. In Drawing2, opened from its sheet row on the Drawings card,
 #      PasteClip at 50,50: the line pasted there, one undo
 #      step; Drawing2 had no line before.
-# Run by tools/ui-windows-drafting-clipboard-test.ps1 (Windows),
-# tools/ui-drafting-clipboard-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-clipboard-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

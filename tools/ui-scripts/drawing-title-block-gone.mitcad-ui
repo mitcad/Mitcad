@@ -18,8 +18,7 @@
 #      drawing back with it; an unchanged one writes nothing.
 #   5. Redo of that Delete while the block is edited: the question, about the
 #      drawing.
-# Run by tools/ui-drawing-title-block-gone-test.sh (Linux) and
-# tools/ui-windows-drawing-title-block-gone-test.ps1 (Windows), Floating and
+# Run by tools/ui-drawing-title-block-gone-test.sh (Linux), Floating and
 # Docked.
 expect-ever '^View home at ' 30
 window-resize 1280 800

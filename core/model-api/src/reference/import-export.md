@@ -284,11 +284,10 @@ would cross a slot of its face found, a loop left with two edges found, a
 stepped top's plane midway between its corners; a sliver turned over by
 rounding split away, a face folded over a turned triangle unfolded into
 faces whose loops neither cross nor nest the wrong way, the folded
-triangles found from a face's loops, a straight edge that would turn a
-narrow face's loop round found whichever way its run goes, a square's
-straight edges against their runs kept;
+triangles split, a straight edge that would turn a
+narrow face's loop round found whichever way its run goes;
 `faces_that_do_not_close_are_refused_in_words`,
-`builder_notes_are_said_in_words`, the mock kernel's `boundary_left_out`
+the mock kernel's `boundary_left_out`
 giving the builder's report).
 `cli.mesh_convert_faceted` (`tools/cli/tests/mesh_convert_faceted.json`:
 an STL file's plate and a torus's mesh through the OCCT kernel; a box
@@ -1032,6 +1031,14 @@ Every format has the bodies where the design shows them:
   facing outwards; a mesh body as it is) and places the mesh. An STL file
   is one solid (named after the file) of every placed copy; binary, or
   text with `ascii`.
+  A mesh with a point that is no number, or a placement that is none, is
+  refused by the body's name (`Pin cannot be written: its mesh has points
+  without a position; hide the body to export the others`).
+  An STL file longer than 2,147,483,647 bytes (a binary one of more than
+  42.9 million triangles) is written, and `warnings` says its size: many
+  readers keep a file's length in a signed 32-bit number, slicers on Windows
+  among them, and say that such a file has no geometry (`the STL file is
+  2159 MB: …; choose a coarser refinement or export fewer bodies`).
 - The kernel's formats: `Kernel::write_file` gets each body with
   `ExportBody::placements` (each occurrence's transform, named by its
   path; none with `coordinates: component`, and a root body's one
@@ -1071,7 +1078,13 @@ places the body), `tools/ui-import-assembly-test.sh` (the Export dialog's
 Coordinates row), `tools/ui-print-test.sh`; `core.model.files-exchange`
 (`export_picked_occurrences_4107_tests.rs`: `occurrences` in STEP, its
 tree, IGES, OBJ, BRep, STL and 3MF, per body, a hidden one, the
-refusals).
+refusals), `cli.export_linked_assembly` (a design linking another that
+links a third, each more than once, one turned and one hidden: its 3MF and
+STL files read by readers of the test's own, every body at every place
+shown, every reference resolved, the STL file's length its facets';
+`tools/cli/export-linked-assembly-reported.py`, run by hand, reads those of
+a reported assembly of thousands of bodies), `mitcad-model-leaves`' `stl.rs`
+(the warning of a file too long).
 
 ### Export of the visible bodies
 
@@ -1116,8 +1129,8 @@ kinds, folder eyes, isolation and light bulbs decide, the design's own
 display stays as it is and no undo step is made. It stands for
 `"visible": true` (giving both is the same), with the same refusals; a
 state the design does not have is refused (`there is no display state
-Review`). See [Display States in renders, drawing views and
-exports](app-and-agents.md#display-states-in-renders-drawing-views-and-exports).
+Review`). See [Display States in renders and
+exports](app-and-agents.md#display-states-in-renders-and-exports).
 
 In a STEP file, AP214 or AP242, `visible` leaves the rest out of the
 component tree too ([STEP files of the component
@@ -1230,8 +1243,6 @@ placements; trees that are refused), `core.exchange`
 `cli.step_tree_import` (a design with a sub-assembly placed twice written
 and read back into a new design: the same occurrence paths, one component
 each, every placed copy where it was). The design's own bodies only:
-`core.model.files`
-(`step_export_of_the_designs_own_bodies_is_the_design_alone`) and
 `geometry.io` (`test_step_tree_design_bodies`: one product without an
 assembly usage in AP214 and AP242, in a frame and not, two solids and
 one, read back with their names, colours, a face colour and places; a
@@ -1333,8 +1344,8 @@ colours shows the faces as the design does.
   `Kernel::triangle_mesh`.
 - A slicer's project (`dialect`) carries them alike. A print project of
   the Bambu Studio family and of PrusaSlicer also paints them in
-  filaments of their own ([Faces coloured on their own as a slicer's
-  filament painting](app-and-agents.md#faces-coloured-on-their-own-as-a-slicers-filament-painting));
+  filaments of their own ([Face colours as filament
+  painting](app-and-agents.md#face-colours-as-filament-painting));
   Cura's and a geometry-only file print each body with its one filament
   slot.
 - `mitcad_3mf::read` and the 3MF import's reader read the triangles'
@@ -1747,8 +1758,7 @@ package) is a preset or the tolerances themselves:
   face, however large: the explicit absolute tolerance. One of the two
   may be left out and is then `medium`'s (`{"deviation": 0.01}` has the
   angle 15°, `{"angle": 0.1}` the deviation 0.03 mm); an object with
-  neither is refused with an error that names both fields (test
-  `a_refinement_object_takes_the_missing_tolerance_from_medium`).
+  neither is refused with an error that names both fields.
   `face_triangles` added to it bounds the faces as the presets do (`0`,
   the default when numbers are given: no bound). `max_edge` (mm; `0`, the
   default and the presets': none) is the longest edge a triangle of an
@@ -1886,7 +1896,7 @@ unit of the values).
 Only the numbers and the header change with the unit: a sketch's file in
 millimetres and in inches holds the same entities on the same layers with
 the same line types (test
-`a_sketch_s_dxf_holds_the_same_entities_in_millimetres_and_in_inches`). A
+`an_inch_design_s_sketch_comes_back_at_its_size_through_the_dxf_reader`). A
 program that does not read `$INSUNITS` and asks for the unit instead reads
 the numbers in the unit chosen there: a millimetre file opened as inches
 comes in 25.4 times larger than the design, an inch file opened as
@@ -1998,7 +2008,9 @@ body, uids or names; wherever it is shown when left out), `path`,
 [DXF exports](#dxf-exports)), `outline` (`body`, the default: the body's
 outline seen along the face; `face`: the face alone, [A face's own
 outline](#a-faces-own-outline); another value is refused; for a
-cylindrical or conical face both mean the face laid flat). Nothing is
+cylindrical or conical face both mean the face laid flat), `label` (a
+text written in the middle of the outline on the layer `LABEL`; left out:
+none). Nothing is
 added to the design and nothing is an undo step (class file IO). The
 answer: `path`, `body`, `name` (the body's), `face`, `outer` and `inner`
 (the loops written), `width` and `height` (the outline's box, mm),
@@ -2133,17 +2145,14 @@ without fold lines. Test: `cli.flatten_net`.
   unit: `core/model-tests/drawing/src/dxf_units_tests.rs`.
 - A ring's top (its outer circle on `CUT_OUTER`, its hole on
   `CUT_INNER`):
-  `a_ring_is_one_outer_loop_and_one_inner_written_on_both_layers`
-  (`core/model-drawing/src/cut_sheet_tests.rs`, the outline of the rims
-  as the projection gives them); ctest `cli.face_dxf_ring`
+  ctest `cli.face_dxf_ring`
   (`tools/cli/face-dxf-ring-test.py`, OCCT: the circles of 100 and 90 mm
   on one centre and the ring between them extruded, written in a live
   document after the disc was extruded first, with and without `units`,
   in a moved occurrence with and without `occurrence`, read again and by
   `mitcad-cli pack`, and a cut sheet of the rings); the window's case,
   the ring's top exported after the window has shown it:
-  `tools/ui-export-face-panel-test.sh` and
-  `tools/ui-windows-export-face-panel-test.ps1`.
+  `tools/ui-export-face-panel-test.sh`.
 - Faces laid flat: `core/model-commands/src/sheet/developed_face_tests.rs` (a
   cylinder strip, a full wrap 2πR wide with a hole across its seam, a
   cone frustum's sector with its arcs 60π and 120π long, curves turned
@@ -2155,8 +2164,7 @@ without fold lines. Test: `cli.flatten_net`.
   (`geometry/tests/test_face_development.cpp`: the kernel's development
   of real cylinders and cones: a half strip across the seam, a full
   wrap, a hole across the seam, a frustum, cones to their apex, a sphere
-  refused) and `tools/ui-face-dxf-curved-test.sh` (a cylinder's face
-  exported through its right-click menu).
+  refused).
 - A face's own outline: `core/model-drawing/src/face_outline_tests.rs`
   (edges in any order and direction joined, exteriors and holes, an
   island in a hole, a tilted face, a rotated and a mirrored placement, an
@@ -2196,7 +2204,7 @@ A row has `row` (`design`, `component`, `body`), `name`, `stem`,
 
 | Field | Items |
 |---|---|
-| `step`, `3mf` | an item (`{"kind": "step", "bodies": [...], "stem"}`), or null: the design's has no `bodies` (all of them, as File › Export…'s All bodies), a component's the bodies it places (its own and those of the components placed in it, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing), which the item's `left_out` lists), a body's itself |
+| `step`, `3mf` | an item (`{"kind": "step", "bodies": [...], "stem"}`), or null: the design's has no `bodies` (all of them, as File › Export…'s All bodies), a component's the bodies it places (its own and those of the components placed in it, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars), which the item's `left_out` lists), a body's itself |
 | `drawings` | the drawings of the design (all) or of the component (its own), each `{"kind": "drawing", "drawing", "name", "stem"}`; cut sheets are not offered; a body row has none |
 | `flat_patterns` | the sheet-metal bodies of the row with a Flat Pattern that is valid (or none yet, which its export makes with a new item's settings), each `{"kind": "flat_dxf", "body", "name", "stem"}` |
 | `face_stem` | a body row's: the stem of its faces' DXF files (`<stem> face`) |
@@ -2302,7 +2310,7 @@ whose root holds one body. This design does not change.
 - **What goes in.** Every visible solid body of the occurrence and of the
   components inside it (`Document::instances`: its light bulb, its
   occurrences' and its component's Bodies folder shown), but a
-  [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing)
+  [reference wing](solid-features.md#wing-structure-ribs-and-spars)
   where anything else is shown, placed as it is shown: the evaluated placements at the timeline marker, which hold the
   joints' pose (a step of a motion study kept by `play_study`, a
   `drive_joint`) and flexible occurrences as they flex. A component
@@ -2321,7 +2329,7 @@ whose root holds one body. This design does not change.
   `meshes`) and the reference wing. `left_out` lists each body once with
   `body`, `name` and `reason` (`only solid bodies go into the single
   body`, or the wing's), a wing's row as an
-  [export's](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing);
+  [export's](solid-features.md#wing-structure-ribs-and-spars);
   null when nothing is. Nothing else of
   the source goes with the body: no components or occurrences, joints,
   motion studies, contact sets, features, sketches, parameters or links
@@ -2467,7 +2475,7 @@ per outcome: `parametric`, `partial`, `fallback`, `skipped`), the
   below), `stopped` when the import was stopped, `low_memory` when it ran
   low on memory;
 - `replay_result`, `replay_message` and `replaced` ([The replay's
-  result](#the-replays-result-matching-replaced-differing-or-not-replayed)),
+  result](#the-replays-result)),
   the rows' `row_status` and the design's `verdict` ([Import
   reports](#import-reports)).
 
@@ -2798,7 +2806,7 @@ their time went.
   "Came in with 2 warnings.", "1 feature could not be imported; 1
   warning." A design whose replay the stored bodies replace has a verdict
   that says so first ([The replay's
-  result](#the-replays-result-matching-replaced-differing-or-not-replayed)).
+  result](#the-replays-result)).
 
 | Status | Rows |
 |---|---|
@@ -2816,9 +2824,8 @@ report's warnings.
 Tests: `core.import-base` (`report_status.rs`: the statuses, the
 tolerances, the verdicts, the plain notes), `core.import-replay`
 (`final_bodies_that_differ_are_a_warning`) and the UI tests
-`tools/ui-import-report-status-test.sh`,
-`app.ui-windows-import-report-status`, `app.ui-macos-import-report-status`
-(app/COMMANDS.md, "A status on every row, and a verdict").
+`tools/ui-import-report-status-test.sh` (app/COMMANDS.md, "A status on every
+row, and a verdict").
 
 #### Notes in plain words
 
@@ -2848,7 +2855,7 @@ partial item or a fallback ("Partly imported: …", "Stands in for …"):
 The report of a package with linked documents lists every partial item
 of its linked documents with its cause in these words ([the items of
 linked documents in the import
-report](linked-designs.md#the-items-of-linked-documents-in-the-import-report)).
+report](linked-designs.md#linked-items-in-the-import-report)).
 
 Code: `core/import-base/src/report_status.rs` (`plain_words`). Tests:
 `core.import-base` (`the_causes_of_partial_items_are_said_in_plain_words`)
@@ -2949,7 +2956,7 @@ once, boxed; without the box and without healing) and
 `core/tests/test_exchange.cpp` (`import_ipt`'s bodies have `steps`,
 checked once, not boxed).
 
-### The replay's result: matching, replaced, differing or not replayed
+### The replay's result
 
 The final comparison of a history replay (`.f3d`, `.ipt` with its
 history, an `.iam`'s parts) runs after its last fallback, which brings
@@ -3093,8 +3100,7 @@ on)`.
 
 Tests: `core.model` (`document::import_notes`: status, message, save and
 reopen, an edit clearing the note), `core.import` (`timeline_note_tests`:
-fallbacks, partial sketches and placeholders of an `.f3d` design), and
-[tools/ui-import-status-test.sh](../../../../tools/ui-import-status-test.sh).
+fallbacks, partial sketches and placeholders of an `.f3d` design).
 
 ### FreeCAD import (.FCStd)
 
@@ -4279,10 +4285,9 @@ keeps no history.
 Tests: `core.dwg` (the reader on drawings its tests write in every
 version: header variables, classes, objects, data storage, both forms of
 the B-rep record, the plan of components), `cli.import_dwg_<version>`
-(the test drawing through OCCT), `cli.import_dwg_layers_6291` (a body on a
-layer that is off comes in hidden), `cli.import_dwg_hidden_6300` (the
-hidden bodies and occurrences of frozen layers, invisible entities and
-layer `0` in blocks) and `dwg.corpus` (`MITCAD_DWG_CORPUS`).
+(the test drawing through OCCT), `cli.import_dwg_hidden_6300` (the
+hidden bodies and occurrences of layers that are off or frozen, invisible
+entities and layer `0` in blocks) and `dwg.corpus` (`MITCAD_DWG_CORPUS`).
 
 ### .3dm import
 
@@ -4495,8 +4500,7 @@ wrapping, refusals, the sample) and the plan's unit tests
 (`gltf_import.rs`: the triangles in millimetres with Z up, mirrored
 nodes, seams of texture coordinates), `cli.import_gltf` (the sample
 through OCCT: volumes, placements, appearances;
-`tools/cli/tests/gltf_sample.json`), `tools/ui-gltf-test.sh` (MitCad's
-export read back), `gltf.corpus` (openly licensed sample files under
+`tools/cli/tests/gltf_sample.json`), `gltf.corpus` (openly licensed sample files under
 `MITCAD_GLTF_CORPUS`, each checked by its script of facts read from the
 file; [development.md](../../../../docs/development.md#gltf-corpus)).
 
@@ -4643,8 +4647,7 @@ mesh bodies, appearances and a component of two occurrences at their
 positions, one undo step; an open mesh with its warning; refusals),
 `3mf.corpus` (each slicer project under `MITCAD_3MF_CORPUS` imports its
 meshes, named as its settings file names them),
-`tools/ui-3mf-import-test.sh` and `app.ui-windows-3mf-import` (MitCad's
-3MF export opened and imported with File › Import).
+(MitCad's 3MF export opened and imported with File › Import).
 
 ### .sldprt and .sldasm import
 
@@ -4996,8 +4999,7 @@ crossings counted with their places); `cli.mesh_tools`
 and `cli.mesh_shape_tools` (`tools/cli/tests/mesh_shape_tools.json`, its
 cases under each tool below); the UI tests of every panel,
 `tools/ui-mesh-tools-test.sh` (the shared
-`tools/ui-scripts/mesh-tools.mitcad-ui`, also `app.ui-windows-mesh-tools`
-and `app.ui-macos-mesh-tools`) and `tools/ui-mesh-shape-tools-test.sh`
+`tools/ui-scripts/mesh-tools.mitcad-ui`) and `tools/ui-mesh-shape-tools-test.sh`
 (the shared `tools/ui-scripts/mesh-shape-tools.mitcad-ui`, also
 `app.ui-windows-mesh-shape-tools` and `app.ui-macos-mesh-shape-tools`).
 The algorithms' tests of the first five tools, the section and the
@@ -5135,8 +5137,7 @@ weld finding it open only;
 `repair_mesh_removes_a_triangle_standing_alone_rather_than_fill_its_rim`:
 a lone triangle beside a box removed, the box converting;
 `repair_mesh_keeps_a_closed_mesh_closed_where_its_weld_would_tear_it`;
-`repair_mesh_removes_flat_pieces_without_volume_and_convert_mesh_counts_them`;
-`repair_mesh_removes_a_flat_open_piece_its_fill_would_close_without_volume`);
+`repair_mesh_removes_flat_pieces_without_volume_and_convert_mesh_counts_them`);
 `cli.mesh_repair_weld_reported` (a reported
 design's repairs converted at their welds).
 
@@ -5743,9 +5744,7 @@ of points moved out and in from a block's faces, sampling, an open
 surface refusing a sign, the analysis following a rename), the kernel's
 (`core/tests/test_bridge.cpp`, `test_point_cloud_deviation_of_a_block`:
 the means within 1e-6 mm), and the UI tests
-`tools/ui-point-cloud-deviation-test.sh`,
-`app.ui-windows-point-cloud-deviation` and
-`app.ui-macos-point-cloud-deviation`.
+`tools/ui-point-cloud-deviation-test.sh`.
 
 ### Align a point cloud
 
@@ -6027,7 +6026,7 @@ read back), `core/vcs`
 `point_data_folders_stay_out_of_the_project`, and
 `tools/ui-survey-point-clouds-test.sh`.
 
-## A part's import of its stored bodies stage by stage; each offset checked once
+## A part's import stage by stage
 
 The report of a part's import of its stored bodies gives the time of
 each stage, not only of the builds (each body's `steps`), and the
@@ -6149,7 +6148,7 @@ on foreign geometry an issue), `cli.import_xt_text` and
 version-13 schema: an assembly of one part, one solid of 305 faces),
 `app.unit` `file_formats` (the filters).
 
-## A quote package for a manufacturing service
+## A quote package for a service
 
 `export_quote_package` writes one Zip of what a manufacturing service's
 online quote needs of the bodies:
@@ -6304,6 +6303,62 @@ Tests: `core.par` and `core.xt` (the readers), `cli.import_par_*`
 files, against volumes, boxes and a distance worked out apart from
 MitCad; skipped without them), `app.unit` `file_formats`, and the UI test
 `par-import`.
+
+## Preserve parametric history
+
+The imports of designs with a history take the option `"preserve_history":
+true` (`mitcad-cli … --preserve-history`; File › Open and Import ask,
+*Import Design*). Left out or false is *Preserve geometry*, each import as
+its section says.
+
+```json
+{"cmd": "import_f3d", "path": "part.f3d", "preserve_history": true}
+```
+
+A feature that does not build here, or not to the file's result, stays at
+its place in its component with its definition, its parameters and their
+expressions, and so do the features after it. No body stored in the file
+takes the place of a result: not for an item, not when an item is tried
+again, not after a stop, a time limit or a geometry kernel that did not
+return, and not at the end. The stored bodies are only compared with, and
+tell what a feature's picks are. Those a file has without a history (its
+base features, pasted or derived bodies of a design that is not at hand,
+plain shapes) come in as always.
+
+| Outcome of an item | What is in the timeline |
+|---|---|
+| `parametric` with the note *kept with its definition …* | the feature, built; its result is not the file's, or was not compared because an item before it is not the file's |
+| `failed` (`kept` in a `.solidcraft` report) | the feature with its error, `row_status` `error`; `counts` has them |
+| `skipped` | a suppressed `placeholder` with the item's name and the reason: no definition could be read, or the item was not tried |
+
+- **A pick that is not in the design** is written as the face or edge it
+  will be once the failed feature builds, where that can be told (the face
+  a rounding or bevel makes, or a face the feature made on the stored
+  bodies). Else it is a name that no geometry has: the feature fails, says
+  that the input is missing, and takes no face or edge near it. `edit_feature`
+  gives it another.
+- **Repair** with `edit_feature` or `set_parameter`: the features that
+  depend on the repaired one are evaluated with it. The import is one undo
+  step as always.
+- **The report** has `history_preserved` true.
+- **Not with** `no_fallback` (one leaves the failing items out, the other
+  keeps them): refused. `bodies_only` and `no_history` import no history,
+  and it has no effect with them; the command line refuses the pair.
+
+| Import | |
+|---|---|
+| `import_f3d` | passed on to the documents the design refers to |
+| `import_ipt` | as `import_f3d` |
+| `import_iam` | implies `history`; a part whose replay fails as a whole stays an empty component, its file `failed` with the reason |
+| `import_sldprt` | a part: the history is kept whatever it gives, a feature that is not translated a placeholder; without a feature tree that can be read, and for an assembly's parts, the stored bodies come in and a warning says so |
+| `import_fcstd` | an object whose definition fails or differs keeps the reading closest to the stored shape |
+| `import_solidcraft` | the file stores no bodies: a feature that fails stays active in place of a suppressed placeholder |
+
+Code: `core/import-replay/src/preserve.rs` (`.f3d`, `.ipt`, `.sldprt`),
+`core/import-fcstd/src/preserve.rs`, `core/import-solidcraft/src/preserve.rs`.
+Tests: `core.import` (`preserve_history_7372_tests`), `core.import-fcstd`,
+`core.import-solidcraft`, `cli.preserve_history`,
+`cli.import_iam_preserve_history` and the UI test `preserve-history`.
 
 ## Annotations in STEP AP242 files
 

@@ -11,9 +11,8 @@
 #      after it are not reached: the runner checks that the run ended
 #      ("Document windows closed: empty process registry", the session
 #      log's end line) without the driver's end.
-# Run by tools/ui-last-design-close-test.sh (Linux) and
-# tools/ui-windows-last-design-close-test.ps1 (Windows) in the Docked and
-# Floating layouts.
+# Run by tools/ui-last-design-close-test.sh (Linux) in the Docked and Floating
+# layouts.
 expect-ever 'View area'
 wait-idle
 set-setting documents/quitOnLastClose false

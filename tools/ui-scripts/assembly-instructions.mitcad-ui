@@ -15,9 +15,7 @@
 #      own Step, back to All Steps and to another step.
 #   5. Saved (the wrapper checks the file with
 #      assembly-instructions-check.json).
-# Run by tools/ui-assembly-instructions-test.sh (Linux),
-# tools/ui-windows-assembly-instructions-test.ps1 (Windows) and
-# tools/ui-macos-assembly-instructions-test.sh (macOS).
+# Run by tools/ui-assembly-instructions-test.sh (Linux).
 wait-idle
 # The same rows of the Browser on every platform (as explode-view.mitcad-ui):
 # folded by Collapse All, then the Drawings folder opened for Drawing1.

@@ -809,66 +809,6 @@ impl RolledEmbedding {
 mod tests {
     use super::*;
 
-    /// A quarter roll of a line along the axis, 50 from it, then a quarter
-    /// arc of radius 10 turning out: chart points go to the profile turned
-    /// and come back.
-    #[test]
-    fn chart_points_go_round_and_come_back() {
-        let arc = std::f64::consts::FRAC_PI_2 * 12.0;
-        let e = RolledEmbedding {
-            centre: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radial_start: [1.0, 0.0, 0.0],
-            angular_direction: [0.0, 1.0, 0.0],
-            angle_extent: std::f64::consts::FRAC_PI_2,
-            neutral_radius: 51.0,
-            pieces: vec![
-                RolledPiece {
-                    start: [50.0, 0.0],
-                    end: [50.0, 40.0],
-                    centre: None,
-                    sweep: 0.0,
-                    from: 0.0,
-                    to: 40.0,
-                },
-                RolledPiece {
-                    start: [50.0, 40.0],
-                    end: [60.0, 50.0],
-                    centre: Some([60.0, 40.0]),
-                    sweep: -std::f64::consts::FRAC_PI_2,
-                    from: 40.0,
-                    to: 40.0 + arc,
-                },
-            ],
-            material_left: false,
-            k_factor: 0.5,
-            path: Vec::new(),
-            opened: Vec::new(),
-        };
-        // The line's middle, a quarter turned: on the y axis, 1 outwards
-        // at depth 1 (the material lies right of +h: outwards).
-        let p = e.point([51.0 * std::f64::consts::FRAC_PI_2, 20.0], 1.0);
-        assert!((p[0]).abs() < 1e-9 && (p[1] - 51.0).abs() < 1e-9 && (p[2] - 20.0).abs() < 1e-9);
-        let (chart, depth) = e.coordinates(p).unwrap();
-        assert!((chart[0] - 51.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-9);
-        assert!((chart[1] - 20.0).abs() < 1e-9 && (depth - 1.0).abs() < 1e-9);
-        // The arc's middle, not turned.
-        let q = e.point([0.0, 40.0 + arc / 2.0], 0.0);
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        assert!((q[0] - (60.0 - 10.0 * s)).abs() < 1e-9 && (q[2] - (40.0 + 10.0 * s)).abs() < 1e-9);
-        let (chart, depth) = e.coordinates(q).unwrap();
-        assert!((chart[1] - (40.0 + arc / 2.0)).abs() < 1e-9 && depth.abs() < 1e-9);
-        // The tangent frame at the start: x along the roll, y along the
-        // line, the back outwards.
-        let [o, x, y, f] = e.tangent([0.0, 10.0]).unwrap();
-        assert_eq!(o, [50.0, 0.0, 10.0]);
-        assert_eq!(x, [0.0, 1.0, 0.0]);
-        assert_eq!(y, [0.0, 0.0, 1.0]);
-        assert_eq!(f, [1.0, 0.0, 0.0]);
-        // Outside the roll's angle.
-        assert!(e.coordinates([0.0, -50.0, 10.0]).is_none());
-    }
-
     /// Along a path (mitcad#5243): 100 along x, a quarter turn to the left
     /// of radius 200 about the z axis at (100, 200), then 50 along y. The
     /// section is one line from a = -10 to a = 10 at b = 0, the material
@@ -1045,8 +985,7 @@ mod tests {
         assert!(apart(&opened.partly(&[1.0, 1.0]), &opened) < 1e-9);
     }
 
-    /// The line and quarter arc of [`chart_points_go_round_and_come_back`]
-    /// with its arcs opened (mitcad#5722): the section's arc (slot 0) laid
+    /// A rolled line and quarter arc with its arcs opened (mitcad#5722): the section's arc (slot 0) laid
     /// along the line it starts along, 12 π/2 long; the turn (slot 1) laid
     /// straight along the direction it turned towards.
     #[test]

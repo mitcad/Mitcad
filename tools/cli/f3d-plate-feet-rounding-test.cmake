@@ -18,9 +18,9 @@
 # edge found no curve of an edge on a face round them, and at OCCT's tight
 # tolerances (kTight) they build, to the file's volume.
 #
-# Imported with mitcad-cli import-f3d: Fillet3 and Fillet1 parametric and
-# verified against the file's history, without a retry on the file's state,
-# and no item but OffsetFaces1 (item 69) falls back or comes in partly. The
+# Imported with mitcad-cli import-f3d: Fillet3, Fillet1 and OffsetFaces1
+# (item 69) parametric and verified against the file's history, without a
+# retry on the file's state, and no item falls back or comes in partly. The
 # file's offset moves the faces joined smoothly to the chosen ones and keeps
 # the roundings beside them at their radius; Offset Face's carry_tangent does
 # that (mitcad#4531) by the kernel's face removal of the roundings beside the
@@ -94,19 +94,25 @@
 # patch 5411 keeps its orientation now). In bundle dev-1335 every layer
 # was made again, and the result came within the tolerance of the file's
 # state, but the volume the item takes is not the file's (-316.57 mm3
-# against -226.00, 28.3 % off), so the item fell back; where the result
-# and the file's state differ is not yet known, and the test now traces it.
-# OffsetFaces1 is wanted parametric and verified; until then it may fall
-# back only where its roundings are made again (a rounding whose sides no
-# longer meet, a layer refused) or, with every layer made, by its volume
-# alone, and on such a fallback the layers made and the faces where its
-# result and the file's state differ are printed. On
-# a failure the layers made, a layer with an edge short of its vertex, a
-# refused layer (its faces and runs, its files), the regions route's trace
-# (each cell with its overlap), each edge left to a later layer or carried
-# into by an earlier layer's run, and each rounding whose sides no longer
-# meet (where each side lies, the faces without a name beside it, its
-# layer's files) are printed.
+# against -226.00, 28.3 % off), so the item fell back. Bundle dev-1337's
+# bodies and "differs" lines showed where: the offset's chain grew past
+# corner roundings taken away and made again into the pocket's far wall
+# and the walls of the recess below, which the file leaves in place. The
+# chain is now grown again without those roundings (mitcad#5411), and since
+# bundle dev-1351 OffsetFaces1 comes in parametric and verified, which is
+# all this test accepts (mitcad#7740). The faces the chain leaves where they
+# are, and the roundings of the chain taken away and made again, are printed
+# on every run.
+# On a failure OffsetFaces1's row, the layers made, a layer with an edge
+# short of its vertex, a refused layer (its faces and runs, its files), the
+# regions route's trace (each cell with its overlap), each edge left to a
+# later layer or carried into by an earlier layer's run, each rounding whose
+# sides no longer meet (where each side lies, the faces without a name
+# beside it, its layer's files) and the faces where the offset's result and
+# the file's state differ are printed. The two designs have the same items
+# and their layers had the same inputs, so when 98a29231 fails, 24523ade is
+# imported too and the first row and the first traced step where the two
+# differ are printed (mitcad#7740).
 # Thread1 (item 37), suppressed in the
 # file through the cut that made its three tapped holes (suppressed too),
 # comes in suppressed with its definition: no state of the file holds the
@@ -150,13 +156,10 @@ foreach(folder IN LISTS folders)
 endforeach()
 list(SORT files)
 
-set(checked 0)
-set(failed "")
-foreach(entry IN LISTS designs)
-  string(REPLACE ":" ";" entry "${entry}")
-  list(GET entry 0 design_id)
-  list(GET entry 1 bytes)
-  set(design "")
+# The design of `bytes` bytes with the content id `id`, "" when it is not
+# there.
+function(find_design id bytes out_var)
+  set(${out_var} "" PARENT_SCOPE)
   foreach(f IN LISTS files)
     # (A name with a ';' is split by the list and a broken link has no
     # file: such entries are passed over, not sized.)
@@ -169,35 +172,32 @@ foreach(entry IN LISTS designs)
       continue()
     endif()
     file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    if(id STREQUAL design_id)
-      set(design "${f}")
-      break()
+    string(SUBSTRING "${sum}" 0 8 found_id)
+    if(found_id STREQUAL id)
+      set(${out_var} "${f}" PARENT_SCOPE)
+      return()
     endif()
   endforeach()
-  if(design STREQUAL "")
-    message("${label}: ${design_id} not found in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS")
-    continue()
-  endif()
-  math(EXPR checked "${checked} + 1")
-  set(failed_before "${failed}")
-  # With the offset's trace on (mitcad#5018): the report's rows on standard
-  # output, the trace on standard error, read apart. The shell trace gives
-  # the regions the moved faces enclose and the draft trace a rounding not
-  # made again (mitcad#5411), printed on a failure only.
-  # A layer of roundings made again that fails is written as BREP (its body
-  # and its edges) into a folder of the build tree, over the last run's, so
-  # that the kernel's runs can be run alone in DRAW (mitcad#5411; bundle
-  # dev-1239 refused the fourth layer at one corner).
-  set(layers "${CMAKE_CURRENT_BINARY_DIR}/plate-feet-layers/${design_id}")
+endfunction()
+
+# The import of `design`, its files written into `layers`: `code`, `out` and
+# `err` in the caller.
+# With the offset's trace on (mitcad#5018): the report's rows on standard
+# output, the trace on standard error, read apart. The shell trace gives
+# the regions the moved faces enclose and the draft trace a rounding not
+# made again (mitcad#5411), printed on a failure only.
+# A layer of roundings made again that fails is written as BREP (its body
+# and its edges) into a folder of the build tree, over the last run's, so
+# that the kernel's runs can be run alone in DRAW (mitcad#5411; bundle
+# dev-1239 refused the fourth layer at one corner).
+# OffsetFaces1's result is set beside the file's state after it
+# (mitcad#5411): the faces only in the replay and only in the file's state,
+# each with its area and box, are traced (MITCAD_IMPORT_TRACE_DIFF), and
+# the bodies it was checked with are written into `offset-item` beside the
+# layers' files (MITCAD_IMPORT_DUMP, `<number>-OffsetFaces1.<which>.0.bin`,
+# read by DRAW's `binrestore`), so that the two can be cut from each other.
+function(import_traced design layers)
   file(MAKE_DIRECTORY "${layers}")
-  # OffsetFaces1's result is set beside the file's state after it
-  # (mitcad#5411, bundle dev-1335: every layer made, its volume off the
-  # file's): the faces only in the replay and only in the file's state,
-  # each with its area and box, are traced (MITCAD_IMPORT_TRACE_DIFF), and
-  # the bodies it was checked with are written into `offset-item` beside the
-  # layers' files (MITCAD_IMPORT_DUMP, `<number>-OffsetFaces1.<which>.0.bin`,
-  # read by DRAW's `binrestore`), so that the two can be cut from each other.
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
                           MITCAD_SHELL_TRACE=1 MITCAD_DRAFT_TRACE=1
                           "MITCAD_LAYER_DUMP=${layers}"
@@ -205,59 +205,179 @@ foreach(entry IN LISTS designs)
                           "MITCAD_IMPORT_DUMP=${layers}/offset-item"
                           MITCAD_IMPORT_DUMP_ITEMS=OffsetFaces1
                           "${CLI}" import-f3d "${design}"
-    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    RESULT_VARIABLE run_code OUTPUT_VARIABLE run_out ERROR_VARIABLE run_err)
+  set(code "${run_code}" PARENT_SCOPE)
+  set(out "${run_out}" PARENT_SCOPE)
+  set(err "${run_err}" PARENT_SCOPE)
+endfunction()
+
+# What an import did, as two lists of lines to set beside another design's:
+# its report's items' rows and its trace's steps (where an item departs from
+# its state, the offset's chain, removals, regions and layers, and the faces
+# where OffsetFaces1 and the file's state differ). Left out is what differs
+# from run to run or by the file alone: times, the folder written to and the
+# numbers of the file's states. (A ';' or a bracket would join or split the
+# lists' lines.)
+function(run_lines run_out run_err layers rows_var steps_var)
+  set(text "\n${run_out}\n")
+  set(trace "\n${run_err}\n")
+  string(REPLACE "${layers}" "(folder)" trace "${trace}")
+  # (The steps of a removal are traced by the time they take.)
+  string(REGEX REPLACE "offset faces trace: carrying the tangent chain: a step of the removal from [^\n]*\n" ""
+    trace "${trace}")
+  string(REGEX REPLACE "[0-9]+\\.[0-9]+ s" "(time) s" trace "${trace}")
+  foreach(which IN ITEMS text trace)
+    string(REPLACE ";" "," ${which} "${${which}}")
+    string(REPLACE "[" "(" ${which} "${${which}}")
+    string(REPLACE "]" ")" ${which} "${${which}}")
+    string(REGEX REPLACE " state [0-9]+" " state" ${which} "${${which}}")
+    # (A number of 0.00999 or less written with an exponent is 0 here.)
+    string(REGEX REPLACE "-?[0-9]+(\\.[0-9]+)?e-([1-9][0-9]+|0?[3-9])" "0.0" ${which} "${${which}}")
+  endforeach()
+  string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(\n +retry on state[^\n]*)?" rows "${text}")
+  string(REGEX MATCHALL
+    "(offset faces trace: |draft features: |shell trace: region of moved faces: |import: [^\n]*: departing |OffsetFaces1: faces only in the replay: )[^\n]*"
+    steps "${trace}")
+  set(${rows_var} "${rows}" PARENT_SCOPE)
+  set(${steps_var} "${steps}" PARENT_SCOPE)
+endfunction()
+
+# Whether two lines say the same: the same words, each decimal number within
+# 0.01 of the other's (the import's geometric tolerance in mm).
+function(same_line mine other out_var)
+  set(${out_var} FALSE PARENT_SCOPE)
+  if(mine STREQUAL other)
+    set(${out_var} TRUE PARENT_SCOPE)
+    return()
+  endif()
+  set(number "-?[0-9]+\\.[0-9]+")
+  foreach(which IN ITEMS mine other)
+    string(REGEX REPLACE "${number}" "#" ${which}_words "${${which}}")
+    string(REGEX MATCHALL "${number}" ${which}_numbers "${${which}}")
+  endforeach()
+  if(NOT mine_words STREQUAL other_words)
+    return()
+  endif()
+  foreach(a b IN ZIP_LISTS mine_numbers other_numbers)
+    if(a STREQUAL b)
+      continue()
+    endif()
+    # Each in whole ten-thousandths, as CMake counts in whole numbers.
+    foreach(which IN ITEMS a b)
+      string(REGEX MATCH "^(-?)([0-9]+)\\.([0-9]+)$" matched "${${which}}")
+      set(sign "${CMAKE_MATCH_1}")
+      set(whole "${CMAKE_MATCH_2}")
+      string(SUBSTRING "${CMAKE_MATCH_3}0000" 0 4 part)
+      string(LENGTH "${whole}" digits)
+      if(digits GREATER 12)
+        return()
+      endif()
+      math(EXPR ${which}_value "${whole} * 10000 + 1${part} - 10000")
+      if(sign STREQUAL "-")
+        math(EXPR ${which}_value "0 - ${${which}_value}")
+      endif()
+    endforeach()
+    math(EXPR apart "(${a_value}) - (${b_value})")
+    if(apart GREATER 100 OR apart LESS -100)
+      return()
+    endif()
+  endforeach()
+  set(${out_var} TRUE PARENT_SCOPE)
+endfunction()
+
+# The first line where the lists named `mine_var` and `other_var` differ,
+# with the last one they share, or that they are the same.
+function(first_difference mine_var other_var what design_id reference_id out_var)
+  set(shared "(none)")
+  foreach(mine other IN ZIP_LISTS ${mine_var} ${other_var})
+    if(NOT DEFINED mine)
+      set(mine "(no more)")
+    endif()
+    if(NOT DEFINED other)
+      set(other "(no more)")
+    endif()
+    same_line("${mine}" "${other}" same)
+    if(NOT same)
+      foreach(which IN ITEMS mine other shared)
+        string(STRIP "${${which}}" ${which})
+        string(SUBSTRING "${${which}}" 0 3000 ${which})
+      endforeach()
+      set(said "\n  ${design_id} beside ${reference_id}, the first ${what} that differs:")
+      string(APPEND said "\n    ${design_id}: ${mine}\n    ${reference_id}: ${other}")
+      string(APPEND said "\n    the last alike before it: ${shared}")
+      set(${out_var} "${said}" PARENT_SCOPE)
+      return()
+    endif()
+    set(shared "${mine}")
+  endforeach()
+  set(${out_var} "\n  ${design_id} beside ${reference_id}: every ${what} the same" PARENT_SCOPE)
+endfunction()
+
+# Where the failed import of 98a29231 first differs from 24523ade's, "" for
+# another design (mitcad#7740): 24523ade is imported here for it, on a
+# failure only, its files into a folder of its own, as its own test may run
+# beside this one.
+function(beside_reference design_id run_out run_err layers out_var)
+  set(${out_var} "" PARENT_SCOPE)
+  if(NOT design_id STREQUAL "98a29231")
+    return()
+  endif()
+  find_design(24523ade 1907940 reference)
+  if(reference STREQUAL "")
+    set(${out_var} "\n  ${design_id}: 24523ade not found, not set beside it" PARENT_SCOPE)
+    return()
+  endif()
+  set(reference_layers "${layers}-beside-24523ade")
+  import_traced("${reference}" "${reference_layers}")
+  set(said "")
   if(NOT code EQUAL 0)
-    string(APPEND failed "\n  ${design_id}: mitcad-cli import-f3d exited with ${code}")
+    set(said "\n  24523ade beside it: mitcad-cli import-f3d exited with ${code}")
+  endif()
+  run_lines("${run_out}" "${run_err}" "${layers}" my_rows my_steps)
+  run_lines("${out}" "${err}" "${reference_layers}" its_rows its_steps)
+  first_difference(my_rows its_rows "row" ${design_id} 24523ade rows_said)
+  first_difference(my_steps its_steps "traced step" ${design_id} 24523ade steps_said)
+  set(${out_var} "${said}${rows_said}${steps_said}" PARENT_SCOPE)
+endfunction()
+
+set(checked 0)
+set(failed "")
+foreach(entry IN LISTS designs)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 design_id)
+  list(GET entry 1 bytes)
+  find_design(${design_id} ${bytes} design)
+  if(design STREQUAL "")
+    message("${label}: ${design_id} not found in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS")
+    continue()
+  endif()
+  math(EXPR checked "${checked} + 1")
+  set(failed_before "${failed}")
+  set(layers "${CMAKE_CURRENT_BINARY_DIR}/plate-feet-layers/${design_id}")
+  import_traced("${design}" "${layers}")
+  if(NOT code EQUAL 0)
+    beside_reference(${design_id} "${out}" "${err}" "${layers}" beside)
+    string(APPEND failed "\n  ${design_id}: mitcad-cli import-f3d exited with ${code}${beside}")
     continue()
   endif()
   # A ';' in a row (a reason's text) would split it as a list below.
   string(REPLACE ";" "," out "${out}")
-  foreach(item IN ITEMS "33:Fillet3" "54:Fillet1")
+  # OffsetFaces1's row is printed on a pass too.
+  foreach(item IN ITEMS "33:Fillet3" "54:Fillet1" "69:OffsetFaces1")
     string(REPLACE ":" ";" item "${item}")
     list(GET item 0 index)
     list(GET item 1 name)
     string(REGEX MATCH "\n +${index} [^\n]*" row "${out}")
     string(STRIP "${row}" row)
+    if(name STREQUAL "OffsetFaces1")
+      string(SUBSTRING "${row}" 0 400 said)
+      message("${label}: ${design_id} ${said}")
+    endif()
     if(NOT row MATCHES "${name}" OR NOT row MATCHES " parametric +-> F[0-9]+[^\n]*\\(verified\\)")
       string(SUBSTRING "${row}" 0 400 row)
       string(APPEND failed "\n  ${design_id} ${name}: ${row}")
     endif()
   endforeach()
-  # OffsetFaces1 (item 69): parametric and verified, or falling back only
-  # where its roundings are made again after every removal passed: a
-  # rounding whose sides no longer meet, or a layer of roundings the
-  # checker refuses (bundles dev-1222 to dev-1330), or, with every layer
-  # made, a result within the tolerance of the file's whose own volume is
-  # not the file's (bundle dev-1335: -316.57 mm3 against -226.00, 28.3 %
-  # off; mitcad#5411 keeps making it parametric). A refused removal or any
-  # other reason fails. Its row is printed on a pass too, and the trace of
-  # the roundings made again (each layer, a refused layer's faces and runs,
-  # the written layer's files) and the faces where its result and the
-  # file's state differ on every fallback, below.
-  set(offset_remade_fallback
-    " fallback +-> F[0-9, F]+: offset faces failed, (the moved faces no longer meet the faces a rounding joined|a rounding made again along the moved faces' edge would cross itself)")
-  set(offset_volume_fallback
-    " fallback +-> F[0-9, F]+: its result comes close to the file's, but the volume it adds or removes is [0-9.]+ % off the file's")
-  string(REGEX MATCH "\n +69 [^\n]*" row "${out}")
-  string(STRIP "${row}" row)
-  string(SUBSTRING "${row}" 0 400 row)
-  message("${label}: ${design_id} ${row}")
-  set(offset_fell_back FALSE)
-  if(row MATCHES "${offset_remade_fallback}")
-    set(offset_fell_back TRUE)
-  elseif(row MATCHES "${offset_volume_fallback}")
-    # (Only with every layer made: none refused or not made, checked with
-    # the trace below.)
-    set(offset_fell_back TRUE)
-    if(err MATCHES "draft features: the layer's roundings (not made: |made but not valid)"
-       OR err MATCHES "draft features: no edge between ")
-      string(APPEND failed "\n  ${design_id} OffsetFaces1, its volume off with a layer not made: ${row}")
-    endif()
-  endif()
-  if(NOT row MATCHES "^69 OffsetFaces1 "
-     OR NOT (row MATCHES " parametric +-> F[0-9]+[^\n]*\\(verified\\)" OR offset_fell_back))
-    string(APPEND failed "\n  ${design_id} OffsetFaces1: ${row}")
-  endif()
   # Thread1 (item 37), suppressed in the file through the cut that made its
   # holes, with its definition: its faces found by their names (mitcad#4532).
   # (Its note's ';' is a ',' here, replaced above.)
@@ -272,10 +392,6 @@ foreach(entry IN LISTS designs)
   string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(fallback|partial) [^\n]*" odd "${out}")
   foreach(r IN LISTS odd)
     string(STRIP "${r}" r)
-    # (OffsetFaces1's row is checked above.)
-    if(r MATCHES "^69 OffsetFaces1 ")
-      continue()
-    endif()
     string(SUBSTRING "${r}" 0 400 r)
     string(APPEND failed "\n  ${design_id} not parametric: ${r}")
   endforeach()
@@ -362,35 +478,34 @@ foreach(entry IN LISTS designs)
       endif()
       string(APPEND failed "\n  ${design_id} trace: ${t}")
     endforeach()
-  elseif(offset_fell_back)
-    # A pass with OffsetFaces1 falling back where its roundings are made
-    # again: the layers made, the rounding or layer that stopped them, and
-    # the layer's files written (mitcad#5411), so each bundle's log shows
-    # how far the roundings came.
-    string(REGEX MATCHALL
-      "offset faces trace: carrying the tangent chain: (layer [0-9]+ \\([0-9]+ roundings[^\n]*\\) made again|wrote |could not write )[^\n]*|draft features: no edge between [^\n]*|draft features: the layer's roundings (not made|made but not valid|made with an edge short of its vertex)[^\n]*"
-      traced "${err}")
-    list(REMOVE_DUPLICATES traced)
-    foreach(t IN LISTS traced)
-      string(SUBSTRING "${t}" 0 8000 t)
-      message("${label}: ${design_id} trace: ${t}")
-    endforeach()
-  endif()
-  # On every fallback of OffsetFaces1, where its result and the file's state
-  # differ (MITCAD_IMPORT_TRACE_DIFF above, each definition checked): the
-  # faces only in the replay, only in the file's state and the same within
-  # the geometric tolerance (surface, area, box), the file's faces about
-  # each of the replay's own, and where its bodies were written.
-  if(offset_fell_back)
+    # Where OffsetFaces1's result and the file's state differ
+    # (MITCAD_IMPORT_TRACE_DIFF above, each definition checked): the faces
+    # only in the replay, only in the file's state and the same within the
+    # geometric tolerance (surface, area, box), the file's faces about each
+    # of the replay's own, and where its bodies were written.
     string(REGEX MATCHALL
       "OffsetFaces1: (faces only in the replay: |  the file's faces about the replay's |its bodies written to )[^\n]*"
       differ "${err}")
     list(REMOVE_DUPLICATES differ)
     foreach(t IN LISTS differ)
       string(SUBSTRING "${t}" 0 12000 t)
-      message("${label}: ${design_id} differs: ${t}")
+      string(APPEND failed "\n  ${design_id} differs: ${t}")
     endforeach()
+    beside_reference(${design_id} "${out}" "${err}" "${layers}" beside)
+    string(APPEND failed "${beside}")
   endif()
+  # On every run, the chain the offset moves (mitcad#5411): its size, each
+  # rounding of the chain taken away and made again, each face the chain
+  # leaves where it is (reached only over such roundings) and each such
+  # rounding left in place (beside none of the moved faces).
+  string(REGEX MATCHALL
+    "offset faces trace: carrying the tangent chain: (along \\([^\n]*chosen|a rounding of the chain made with roundings beside it|a face of the chain reached only over roundings taken away|a rounding of the chain beside none of the moved faces)[^\n]*"
+    chain_lines "${err}")
+  list(REMOVE_DUPLICATES chain_lines)
+  foreach(t IN LISTS chain_lines)
+    string(SUBSTRING "${t}" 0 600 t)
+    message("${label}: ${design_id} chain: ${t}")
+  endforeach()
 endforeach()
 if(checked EQUAL 0)
   message("${label}: skipped (no design in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")

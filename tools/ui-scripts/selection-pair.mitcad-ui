@@ -6,8 +6,7 @@
 # Sketch F4 with the line c3 and the line c6 at 45 degrees to it, 20 mm
 # away. Every pair is a click and a Ctrl + click with no command open. Run
 # in the Floating and the Docked layout by tools/ui-selection-pair-test.sh
-# (Linux), tools/ui-windows-selection-pair-test.ps1 (Windows) and
-# tools/ui-macos-selection-pair-test.sh (macOS). From the top:
+# (Linux). From the top:
 #   1. two edges: Minimum distance and Angle; Measure started on the two
 #      shows the same values;
 #   2. an edge and a vertex: Minimum distance, no Angle;

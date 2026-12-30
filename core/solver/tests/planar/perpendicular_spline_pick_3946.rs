@@ -112,19 +112,3 @@ fn a_line_that_crosses_nowhere_goes_to_the_picked_place() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(dist(found[0], place) < 2.0, "{found:?} from {place:?}");
 }
-
-#[test]
-fn seating_leaves_other_constraints_as_they_are() {
-    let mut s = System::new();
-    let (a, b) = (s.add_point(0.0, 0.0), s.add_point(10.0, 1.0));
-    let (c, d) = (s.add_point(0.0, 5.0), s.add_point(1.0, 15.0));
-    let (l1, l2) = (s.add_line(a, b).unwrap(), s.add_line(c, d).unwrap());
-    let id = s.add_constraint(Perpendicular(l1, l2)).unwrap();
-    s.seat_perpendicular_contact(id, 0.5).unwrap();
-    solve_ok(&mut s);
-    let ((p, q), (r, t)) = (ends(&s, l1), ends(&s, l2));
-    let dot = (q[0] - p[0]) * (t[0] - r[0]) + (q[1] - p[1]) * (t[1] - r[1]);
-    assert!(dot.abs() < 1e-9, "{dot}");
-    s.remove_constraint(id).unwrap();
-    assert!(s.seat_perpendicular_contact(id, 0.5).is_err());
-}

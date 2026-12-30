@@ -19,8 +19,7 @@
 #      dragged along Bracket's top to (135, 28, 20) (mitcad#4559); OK
 #      keeps it, at Bracket's (35, 28, 20).
 #   6. Reopened again: point 2 loaded and marked at (135, 28, 20); Cancel.
-# Run by tools/ui-curve-on-face-linked-test.sh (Linux) and
-# tools/ui-windows-curve-on-face-linked-test.ps1 (Windows).
+# Run by tools/ui-curve-on-face-linked-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -220,6 +220,24 @@ fn model_items_draw_each_annotation_once_in_the_view_that_faces_it() {
     }
     // The sketch's width and height too, once each, in the top view.
     assert_eq!(groups_of(&doc, "retrieved-dimension"), 2);
+    // A back view sees the height's plane square on too: still drawn once.
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "back",
+               "at": [320, 120], "scale": "1:1"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "drawing_model_items", "drawing": "D1"}),
+    );
+    let heights: Vec<u64> = drawn(&doc)
+        .into_iter()
+        .filter(|(name, _)| name == "Offset1")
+        .map(|(_, view)| view)
+        .collect();
+    assert_eq!(heights, [1]);
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
 
     // The model changed: the drawn values follow it.
     command(
@@ -317,54 +335,6 @@ fn an_annotation_hidden_in_the_model_is_not_brought_in() {
         json!({"cmd": "edit_annotation", "name": "Offset1", "visible": true}),
     );
     assert!(drawn(&doc).contains(&("Offset1".to_owned(), 1)));
-}
-
-#[test]
-fn an_item_drawn_in_one_view_is_not_drawn_again_in_another() {
-    let mut doc = annotated_part();
-    // A back view and a bottom view: the back sees the height's plane
-    // square on as the front does, the bottom the sketch and the datum's
-    // plane as the top does.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "back",
-               "at": [320, 120], "scale": "1:1"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "bottom",
-               "at": [320, 220], "scale": "1:1"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "drawing_model_items", "drawing": "D1"}),
-    );
-    let items = drawn(&doc);
-    for name in ["Offset1", "DatumA", "HoleCallout1"] {
-        let views: Vec<u64> = items
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, v)| *v)
-            .collect();
-        assert_eq!(views.len(), 1, "{name} in views {views:?}");
-    }
-    // In the first view on the sheet that sees each.
-    assert!(items.contains(&("Offset1".to_owned(), 1)), "{items:?}");
-    assert!(items.contains(&("DatumA".to_owned(), 2)), "{items:?}");
-    // The sketch's width and height once each, though the bottom view sees
-    // them too.
-    assert_eq!(groups_of(&doc, "retrieved-dimension"), 2);
-    // Without the front view's, the back view draws the height.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "model_annotations": false}),
-    );
-    assert!(
-        drawn(&doc).contains(&("Offset1".to_owned(), 4)),
-        "{:?}",
-        drawn(&doc)
-    );
 }
 
 #[test]

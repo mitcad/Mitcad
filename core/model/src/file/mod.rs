@@ -96,7 +96,8 @@
 //!
 //! Components and occurrences (F6, `crate::assembly`), when the design has
 //! any: `components` (`uid`, `name`, the feature that made it as
-//! `created_by`, a linked file as `link` {`path`, `digest`, `feature`, and
+//! `created_by` and, for New Components (mitcad#7513), the number of the
+//! area it is of as `created_for`, a linked file as `link` {`path`, `digest`, `feature`, and
 //! `envelope`, the detail size, while it is shown by its envelope, with
 //! `frames`, the joints' frames on the design's geometry (mitcad#1276);
 //! a build before these fields refuses a design that has them}),
@@ -255,6 +256,11 @@
 //! older version opens the design. A component inserted without options has
 //! the block its design gave it: numbers only, points in place of tables,
 //! its own `sources` in it.
+//!
+//! The components' loudspeaker driver data (mitcad#7998), when there are any:
+//! `loudspeakers` (`version`, `components`: a block for each component by its
+//! uid, the root's `C0`), at the top level and written as read likewise; the
+//! format is in `docs/libraries.md` (*Driver data*).
 //!
 //! The decimals masses, areas and volumes are shown with in Physical
 //! Properties and drawings' title blocks (mitcad#3189), 0 to 6, are
@@ -589,11 +595,18 @@
 //! folder with `.mitcad/project.json` above them) are written so, others as
 //! version 2 (a single-file design) with the data inside ([`FileFormat`]). Opening resolves the references
 //! from the store; data the store lacks leaves the base feature failing
-//! with a message, and opening says so in a warning. In a project the
-//! display state (`display`: the Origin folder, Isolate) is per user and
-//! not versioned: it is kept apart in `.mitcad/local/display/<path in the
+//! with a message, and opening says so in a warning.
+//!
+//! The display (`display`: the Origin folder, View › Show, the folders'
+//! eyes and the rest of what is hidden or shown) is the design's in both
+//! versions (mitcad#7679). In a project only Isolate is per user and not
+//! versioned: it is kept apart in `.mitcad/local/display/<path in the
 //! project>.json` (`{"format": "mitcad-local", "version": 1, "display":
-//! {...}}`), which opening reads.
+//! {"isolated": [...]}}`), which opening reads. Builds before that kept the
+//! whole display there: a design without `display` takes that one when it
+//! is opened, and its next save writes it into the design. A design that
+//! had a display and hides nothing any more has an empty one (`{}`), which
+//! no old file takes the place of.
 //!
 //! The design's statistics (mitcad#1088), once a stamped save (the
 //! application's Save, [`Document::save_file_stamped`]) wrote them:
@@ -651,11 +664,49 @@
 //! design without them, or saved by a build before them, takes its linked
 //! designs' names when it next reads them.
 //!
+//! What failed in the linked designs when they were last read while the
+//! rest of them came in (mitcad#7658): `linked_failures`, by the uid of the
+//! feature that holds a design's bodies (`{"F7": [{"feature": "Right",
+//! "message": "…"}]}`, with a `detail` for agents where it says more), at
+//! the top level for the same reason. That feature warns of them without the
+//! design being read again. A design saved by a build before them has none
+//! until it next reads the linked design.
+//!
+//! Which components of linked designs those have from libraries
+//! (mitcad#7679): `linked_library_parts`, by the uid of the component made
+//! for each (`{"C5": true}`), at the top level for the same reason. Their
+//! origins are hidden until the user shows them
+//! (`document/library_origins.rs`). A link without them takes them when it
+//! next reads its design.
+//!
+//! How components linked from design files were named (mitcad#7917):
+//! `linked_component_names`, by the component's uid, at the top level for
+//! the same reason. `"own"`: in this design. `{"source": {"source":
+//! "Bracket", "base": "Bracket", "given": "Bracket (Long)"}}`: after the
+//! linked design, with its Component name (left out where it has none), what
+//! the component is named by, and the name given before it was made unique
+//! (`document/linked_component_names.rs`). A linked component without one
+//! keeps the name it has.
+//!
 //! Extrusions up to an object that go by their offset, as before MitCad
 //! 0.97 (mitcad#7491, `extrude_directions.rs`): `directions_by_offset`,
 //! their uids (`["F7"]`), at the top level for the same reason. A file with
 //! it, an empty one too, lists them all; without it the program that saved
 //! the file last tells which extrusions are such.
+//!
+//! Sweeps round closed paths with each of their sides in two faces, as before
+//! MitCad 0.97 (mitcad#7741, `sweep_starts.rs`): `sweeps_with_older_start`,
+//! their uids (`["F5"]`), at the top level for the same reason and read the
+//! same way.
+//!
+//! The bodies' grain directions and directions down onto the print bed that
+//! follow what moves the bodies (mitcad#7673, `document/body_directions.rs`):
+//! `directions_before_moves`, the bodies' fields that are kept as the body
+//! lay before a Move/Copy, an Align or a body transfer
+//! (`{"F2.b0": ["grain", "print_down"]}`), at the top level for the same
+//! reason; only of bodies that such a feature moves. A direction of such a
+//! body that is not listed was saved by a build before this: it is on the
+//! body as that lies.
 //!
 //! A `cam` section this build cannot read (mitcad#2581: a value of another
 //! build or of a newer one, two operations with one id) does not keep the
@@ -734,12 +785,18 @@ pub mod parameter_numbers;
 // update of a MitCad Cloud project).
 mod exchange;
 pub use self::exchange::FileExchange;
+// Whether two design files differ at most in what is hidden or shown
+// (mitcad#7679, a sync's question).
+pub use crate::document::same_but_display;
 // What the names of a coil's faces mean in a design saved before the coil
 // said it (mitcad#7056).
 mod coil_names;
 // Which way the extrusions up to an object of an older design go
 // (mitcad#7491).
 mod extrude_directions;
+// How many faces the sides of an older design's sweep round a closed path
+// have (mitcad#7741).
+mod sweep_starts;
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -1106,10 +1163,9 @@ impl<K: Kernel> Document<K> {
 
     /// The design file of this document as a project versions it (version
     /// 3): base features' B-rep data goes into `store` (what it has already
-    /// is not written again) and the file refers to it; the display state
-    /// (the Origin folder, Isolate) is left out, being per user
-    /// ([`Document::save_file`] keeps it apart). Without base features and
-    /// display state it is the same as [`Document::to_json`].
+    /// is not written again) and the file refers to it; Isolate is left
+    /// out, being per user ([`Document::save_file`] keeps it apart). Without
+    /// base features and Isolate it is the same as [`Document::to_json`].
     pub fn to_project_json(&self, store: &dyn BlobStore) -> std::io::Result<String> {
         // Without the assembly shown while it is edited in place
         // (mitcad#2321).
@@ -1134,7 +1190,8 @@ impl<K: Kernel> Document<K> {
         // (mitcad#4734), where the store has them.
         let chunks = store.drafting_chunks();
         let drafted = chunks.is_some() && state.drawings.iter().any(|d| d.drafting.get().is_some());
-        if state.display.is_default()
+        let own_display = self.has_own_display();
+        if state.display.isolated.is_empty()
             && !state
                 .features
                 .iter()
@@ -1142,11 +1199,15 @@ impl<K: Kernel> Document<K> {
             && state.library_sources.is_empty()
             && !drafted
         {
-            return Ok(v2::definition_text(state, looks_shown.as_ref()));
+            return Ok(v2::definition_text(
+                state,
+                looks_shown.as_ref(),
+                own_display,
+            ));
         }
         let mut written = HashSet::new();
         let mut referring = state.clone();
-        referring.display = DisplayState::default();
+        referring.display = state.display.without_isolation();
         referring.library_sources = state.library_sources.to_references(store)?;
         for entry in &mut referring.features {
             let FeatureDef::Base(base) = &entry.def else {
@@ -1183,7 +1244,11 @@ impl<K: Kernel> Document<K> {
                 SharedDrawing::make_mut(drawing).drafting = saved;
             }
         }
-        Ok(v2::definition_text(&referring, looks_shown.as_ref()))
+        Ok(v2::definition_text(
+            &referring,
+            looks_shown.as_ref(),
+            own_display,
+        ))
     }
 
     /// Writes the design file to `path`, whole or not at all (a temporary
@@ -1191,10 +1256,9 @@ impl<K: Kernel> Document<K> {
     /// project the B-rep files are written once the process's guard lets
     /// the save through (a refused save leaves none, mitcad#5718) and
     /// before the design file, so an interruption leaves at most files
-    /// nothing refers to, and the display
-    /// state goes to the project's per-user state
-    /// ([`Project::local_state_path`]; as far as it can be written: it is
-    /// no part of the design). Over a design file, new parameters, features,
+    /// nothing refers to, and what is isolated goes to the project's
+    /// per-user state ([`Project::local_state_path`]; as far as it can be
+    /// written: it is no part of the design). Over a design file, new parameters, features,
     /// occurrences and components take no number that its own have had
     /// (mitcad#6878, mitcad#6880), unless this design was never in a file.
     pub fn save_file(&self, path: &Path, format: FileFormat) -> Result<String, DesignError> {
@@ -1305,12 +1369,17 @@ impl<K: Kernel> Document<K> {
             }
         }
         if let Some(local) = project.and_then(|p| p.local_state_path(path)) {
-            let display = &self.state().display;
-            let _ = if display.is_default() {
+            // The rest of the display is in the design now (mitcad#7679),
+            // that of an older MitCad's local file too.
+            if !state.display.without_isolation().is_default() {
+                self.keep_own_display();
+            }
+            let isolated = &self.state().display.isolated;
+            let _ = if isolated.is_empty() {
                 std::fs::remove_file(&local)
             } else {
                 let text = serde_json::json!({
-                    "format": LOCAL_FORMAT, "version": 1, "display": display,
+                    "format": LOCAL_FORMAT, "version": 1, "display": {"isolated": isolated},
                 });
                 write_atomically(&local, format!("{text:#}\n").as_bytes())
             };
@@ -1410,7 +1479,7 @@ impl<K: Kernel> Document<K> {
                 (definition, Some(held))
             }
             None => (
-                v2::definition_text(state, self.looks_shown(state).as_ref()),
+                v2::definition_text(state, self.looks_shown(state).as_ref(), false),
                 None,
             ),
         };
@@ -1440,10 +1509,11 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#1088): the design's statistics stamped with `stamp` (the
     /// time, the user, MitCad's version; `created` too for a new design)
     /// when the file changes. A save that would write what the file
-    /// already holds (nothing changed, or only the display state of a
+    /// already holds (nothing changed, or only what is isolated of a
     /// design in a project) leaves the statistics and the file's bytes as
     /// they were, so that it records no new version. A save that fails
-    /// keeps the statistics before it.
+    /// keeps the statistics before it. The folder must exist: unlike
+    /// [`Document::save_file`], this makes none (mitcad#7821).
     pub fn save_file_stamped(
         &self,
         path: &Path,
@@ -1542,6 +1612,17 @@ impl<K: Kernel> Document<K> {
         let unchanged = existing.is_some_and(|bytes| {
             bytes.strip_prefix(text.definition.as_bytes()) == Some(self.file_end(&text).as_bytes())
         });
+        // A folder renamed or removed while the design was open is not made
+        // again (mitcad#7821): the design would be saved apart from the
+        // folder the user has, and count as saved.
+        if std::fs::metadata(project::folder_of(path))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Err(DesignError::Io(format!(
+                "cannot write {}: its folder does not exist",
+                shown_path(path)
+            )));
+        }
         if !unchanged {
             self.set_kept_statistics(before.stamped(stamp));
             if let Some(preview) = preview {
@@ -1631,7 +1712,8 @@ impl<K: Kernel> Document<K> {
             .with_statistics(KeptStatistics::read(loaded.statistics, new))
             .with_design_preview(loaded.preview)
             .with_conversation(loaded.conversation)
-            .with_unknown_fields(unknown);
+            .with_unknown_fields(unknown)
+            .with_own_display(loaded.own_display);
         if let Some(directory) = absolute.parent() {
             document.set_source_directory(directory);
         }
@@ -1653,12 +1735,14 @@ impl<K: Kernel> Document<K> {
             unknown_fields,
             unreadable_cam,
             conversation,
+            own_display,
         } = load_parts(json)?;
         resolve(&mut state, store, &mut warnings);
         Ok(Document::from_state(kernel, state)
             .with_warnings(warnings)
             .with_statistics(KeptStatistics::read(statistics, false))
             .with_design_preview(preview)
+            .with_own_display(own_display)
             .with_conversation(conversation)
             .with_unknown_fields(UnknownFields {
                 file: None,
@@ -1700,6 +1784,7 @@ impl<K: Kernel> Document<K> {
             .with_warnings(loaded.warnings)
             .with_statistics(KeptStatistics::read(loaded.statistics, true))
             .with_design_preview(loaded.preview)
+            .with_own_display(loaded.own_display)
             .with_conversation(loaded.conversation)
             .with_unknown_fields(UnknownFields {
                 file: None,
@@ -1773,6 +1858,8 @@ struct Loaded {
     pub unreadable_cam: Option<String>,
     /// The conversation saved with it (mitcad#3289), checked.
     conversation: Option<serde_json::Value>,
+    /// It says what is hidden (mitcad#7679), if only that nothing is.
+    own_display: bool,
 }
 
 /// Takes out of a design file's object (of `version`, its header
@@ -1844,6 +1931,7 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     // many bodies cannot ask for many times one body's limit (mitcad#928).
     let _budget = crate::features::base::FileBudget::start();
     let version = check_header(&value)?;
+    let own_display = value.get("display").is_some_and(|d| !d.is_null());
     // The statistics are no part of the definition (mitcad#1088): taken
     // out before the definition is read.
     let statistics = match value
@@ -1879,6 +1967,8 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     // Which way its extrusions up to an object go, by the same program
     // (mitcad#7491).
     let directions = extrude_directions::saved(&value, statistics.as_ref());
+    // And whether its sweeps are of that time (mitcad#7741).
+    let older_sweeps = sweep_starts::saved_before(&value, statistics.as_ref());
     let (unknown_fields, cam) = take_not_read(&mut value, version);
     let (mut state, mut warnings) = match version {
         1 => v1::load(json),
@@ -1935,9 +2025,17 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     // A part placed from a library before its library gave its material
     // gets it now (mitcad#1817): never a silent default.
     state.settle_library_materials();
+    // A Build part whose derived part was given another source names that
+    // one from now on (mitcad#7465): the cut list lists it.
+    state.settle_build_sources();
     // The extrusions up to an object of a design saved before MitCad 0.97
     // go the way they went then (mitcad#7491).
     extrude_directions::settle(&mut state, directions);
+    // Its sweeps round closed paths have the faces they had then, which its
+    // later features name (mitcad#7741).
+    if older_sweeps {
+        sweep_starts::settle(&mut state);
+    }
     // Splines a sketch saved in a form the geometry kernel cannot build
     // (Insert DXF before mitcad#4682) are made in the form it builds, the
     // same curves, and the warnings say so (mitcad#4817).
@@ -1950,6 +2048,7 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
         unknown_fields,
         unreadable_cam,
         conversation,
+        own_display,
     })
 }
 
@@ -2050,8 +2149,16 @@ fn load_parts_at(json: &str, path: &Path) -> Result<Loaded, FileError> {
             if needs_store(state) {
                 resolve(state, &project.store(), warnings);
             }
-            if let Some(display) = local_display(&project, path, warnings) {
-                state.display = display;
+            if let Some(local) = local_display(&project, path, warnings) {
+                if loaded.own_display {
+                    state.display.isolated = local.isolated;
+                } else {
+                    // Saved before the design kept its display
+                    // (mitcad#7679): this computer's, until a save writes
+                    // it into the design.
+                    state.display = local;
+                    loaded.own_display = !state.display.without_isolation().is_default();
+                }
             }
         }
         None => {
@@ -2098,8 +2205,9 @@ pub(crate) fn load_state_in(
 /// The `"format"` of a project's per-user state files.
 const LOCAL_FORMAT: &str = "mitcad-local";
 
-/// The display state kept for the design file at `path` in the project's
-/// per-user state, if there is one; one that cannot be read is left out
+/// The display kept for the design file at `path` in the project's per-user
+/// state, if there is one: what is isolated, and in a file of a MitCad
+/// before mitcad#7679 the rest too. One that cannot be read is left out
 /// with a warning.
 fn local_display(
     project: &Project,

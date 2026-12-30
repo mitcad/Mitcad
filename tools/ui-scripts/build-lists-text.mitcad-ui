@@ -11,8 +11,7 @@
 #      in CRLF; Save as Text… writes exactly the clipboard's text.
 #   3. Bill of Materials: Copy as Text has its one table without a heading;
 #      Save as Text… writes the same.
-# Run by tools/ui-build-lists-text-test.sh (Linux) and
-# tools/ui-windows-build-lists-text-test.ps1 (Windows), which give the
+# Run by tools/ui-windows-build-lists-text-test.ps1 (Windows), which give the
 # folder for the files in MITCAD_TEST_WORK.
 expect-ever 'View area'
 wait-idle

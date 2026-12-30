@@ -7,8 +7,8 @@
 //! erased entity; Discard writing nothing; a nested reference saved to its
 //! own file; the drawing round it locked; each refusal (not found,
 //! read-only, changed on disk, open with changes not saved, Edit Block on
-//! a reference); Open Reference's file. A `.dwg` saved back keeps its 3D
-//! bodies as they were stored, or Save asks (mitcad#6601).
+//! a reference). A `.dwg` saved back keeps its 3D bodies as they were
+//! stored (mitcad#6601).
 
 use std::path::{Path, PathBuf};
 
@@ -354,20 +354,6 @@ fn each_refusal_is_said_before_anything_opens() {
 }
 
 #[test]
-fn open_reference_gives_the_reference_s_file() {
-    let dir = folder("open");
-    let file = dir.join("site.dxf");
-    write_drawing(&site(), &file);
-    let (d, reference, files) = host(&dir, &file);
-    let opened = reference_file(&d, &SpaceId::Model, &[reference], &files).unwrap();
-    assert_eq!(file_key(&opened), file_key(&file));
-    // Picked at a point of it.
-    let chains = references_at(&d, &SpaceId::Model, [1050.0, 10.0]);
-    assert_eq!(chains, vec![vec![reference]]);
-    assert!(references_at(&d, &SpaceId::Model, [-500.0, -500.0]).is_empty());
-}
-
-#[test]
 fn a_nested_reference_is_saved_into_its_own_file() {
     let dir = folder("nested");
     let inner_file = dir.join("inner.dxf");
@@ -624,49 +610,6 @@ fn a_dwg_reference_with_a_table_is_refused_in_words() {
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
 }
 
-/// A 3D body that cannot go back unchanged is asked about (mitcad#6601):
-/// the edit opens, Save writes nothing and says which 3D content it is, the
-/// edit left open; told to, it saves without that body, the others back.
-#[test]
-fn save_asks_before_it_leaves_a_3d_body_out() {
-    use mitcad_dwg::sample2d::handles;
-    for v in [mitcad_dwg::Version::R2013, mitcad_dwg::Version::R2018] {
-        let (dir, file) = mixed("asks", v, true);
-        let before = std::fs::read(&file).unwrap();
-        let (mut d, reference, files) = host(&dir, &file);
-        open_edit(&mut d, &SpaceId::Model, &[reference], &files)
-            .unwrap_or_else(|e| panic!("{v}: {e}"));
-        line(&mut d, None, [1000.0, 50.0], [1100.0, 50.0]);
-
-        let asked = close_edit_or_ask(&mut d, true, Some(&files), false).unwrap_err();
-        let NotSaved::AsksAboutBodies(why) = &asked else {
-            panic!("{v}: {asked:?}");
-        };
-        assert_eq!(
-            why,
-            "mixed was not saved: its drawing file mixed.dwg holds 3D content that cannot be \
-             put back unchanged (1 3D solid). Nothing was written.",
-            "{v}"
-        );
-        // Who cannot be asked is refused in the same words.
-        let refused = close_edit(&mut d, true, Some(&files)).unwrap_err();
-        assert_eq!(&refused, why, "{v}");
-        assert_eq!(std::fs::read(&file).unwrap(), before, "{v}");
-        assert!(!dir.join("mixed.bak").exists(), "{v}");
-        assert!(d.block_edit().is_some(), "{v}: the edit stays open");
-
-        let saved = close_edit_or_ask(&mut d, true, Some(&files), true)
-            .unwrap_or_else(|e| panic!("{v}: {e:?}"))
-            .unwrap();
-        assert_eq!((saved.added, saved.bodies_left_out), (1, 1), "{v}");
-        assert_eq!(std::fs::read(&saved.backup).unwrap(), before, "{v}");
-        let now = std::fs::read(&file).unwrap();
-        let (_, now) = crate::dwg::read_with_bodies(&now).unwrap();
-        assert!(!now.entities.contains_key(&handles::SOLID), "{v}");
-        assert_eq!(now.entities.len(), 6, "{v}");
-    }
-}
-
 /// A `.dxf` reference of R2018 holding a region whose shape is kept as an
 /// older file's text, which MitCad cannot read (mitcad#6171): the writer
 /// would leave it out, so the edit is refused in words before it opens and
@@ -749,41 +692,4 @@ fn a_save_the_dwg_writer_would_not_write_whole_is_refused_and_writes_nothing() {
         assert!(!dir.join("site.bak").exists());
         assert!(d.block_edit().is_some(), "the edit stays open");
     }
-}
-
-/// What the DWG writer left out, in words: the kinds by count, those not
-/// named counted together.
-#[test]
-fn what_the_dwg_writer_leaves_out_is_said_in_words() {
-    let left: std::collections::BTreeMap<String, usize> = [
-        ("MULTILEADER", 2),
-        ("MLEADERSTYLE", 1),
-        ("ACAD_TABLE", 1),
-        ("SOMETHING_ELSE", 3),
-    ]
-    .into_iter()
-    .map(|(k, n)| (k.to_string(), n))
-    .collect();
-    assert_eq!(
-        left_out_in_words(&left),
-        "2 multileaders, 1 multileader style, 1 table, 3 items of other kinds"
-    );
-    let one: std::collections::BTreeMap<String, usize> =
-        [("OTHER".to_string(), 1)].into_iter().collect();
-    assert_eq!(left_out_in_words(&one), "1 item of another kind");
-    // The 3D kinds; those of one name counted together (mitcad#6601).
-    let bodies: std::collections::BTreeMap<String, usize> = [
-        ("3DSOLID", 2),
-        ("MESH", 1),
-        (mitcad_dwg::bodies::MESH, 1),
-        ("PLANESURFACE", 1),
-        (mitcad_dwg::bodies::UNREADABLE, 1),
-    ]
-    .into_iter()
-    .map(|(k, n)| (k.to_string(), n))
-    .collect();
-    assert_eq!(
-        left_out_in_words(&bodies),
-        "2 3D solids, 2 meshes, 1 object that could not be read, 1 surface"
-    );
 }

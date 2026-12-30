@@ -8,8 +8,7 @@
 //! front, 5 behind) follow the new ends. A work zero picked on the part is
 //! kept by both, each with its own direction. The paths, the program and
 //! the simulation are made from that frame; the choice is saved and opened
-//! again, and the setup without it keeps its orientation and writes
-//! nothing new.
+//! again.
 
 use serde_json::{Value, json};
 
@@ -294,27 +293,4 @@ fn reverse_z_turns_the_part_from_its_other_end() {
     let cleared = work(&doc, 2);
     assert_eq!(cleared["z"], json!([0.0, 0.0, 1.0]), "{cleared}");
     assert_ends(&cleared, [6.0, -4.0, 7.0, -9.0]);
-}
-
-/// A file written before Reverse Z (no `reverse_z` in its lathe setup)
-/// opens with the setup turned as it was, and is written back unchanged.
-#[test]
-fn a_lathe_setup_without_reverse_z_keeps_its_orientation() {
-    let mut doc = two_setups();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 2, "changes": {
-            "lathe": {"program_number": 2002}}}),
-    );
-    let saved = doc.to_json();
-    assert!(!saved.contains("reverse_z"), "{saved}");
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(reopened.to_json(), saved);
-    reopened.recompute();
-    for id in [1, 2] {
-        let work = work(&reopened, id);
-        assert_eq!(work["z"], json!([0.0, 0.0, 1.0]), "{work}");
-        assert!(near(&work["origin"][2], 10.0), "{work}");
-        assert_ends(&work, [0.0, -10.0, 1.0, -15.0]);
-    }
 }

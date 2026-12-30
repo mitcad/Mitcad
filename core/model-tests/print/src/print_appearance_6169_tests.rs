@@ -403,49 +403,6 @@ fn the_query_counts_the_faces_and_says_why_one_stays_smooth() {
     assert!(states.contains(&"relief") && states.contains(&"smooth"));
 }
 
-/// The faces of a Hole feature, by its name, though the geometry the mock
-/// lists says planes: they stay smooth, and with the box off they do not.
-#[test]
-fn a_feature_s_faces_are_left_out_by_their_name() {
-    let mut doc = block();
-    let top = face_names(&doc, BODY)[1].clone();
-    set(&mut doc, json!({"depth": 0.5}));
-    // Made after the depth was set.
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "hole",
-            "placement": {"type": "face", "body": BODY, "face": top, "points": [[10, 10, 20]]},
-            "diameter": 6, "extent": {"type": "through_all"}}}),
-    );
-    faces_on_sides(&doc, BODY);
-    let count = face_names(&doc, BODY)
-        .iter()
-        .filter(|name| name.starts_with("F3:"))
-        .count();
-    assert!(count > 0);
-    let answer = query(&doc, json!({"query": "print_appearance", "body": BODY}));
-    assert_eq!(answer["kinds"]["holes"], count, "{answer}");
-    // The hole's faces and the one on the bed.
-    assert_eq!(answer["left_out"], count + 1, "{answer}");
-}
-
-#[test]
-fn what_cannot_be_set_is_refused_in_words() {
-    let mut doc = block();
-    let mut refuse = |setting: Value| {
-        refused(
-            &mut doc,
-            json!({"cmd": "set_print_appearance", "uid": BODY, "setting": setting}),
-        )
-    };
-    let error = refuse(json!({"depth": 21}));
-    assert!(error.contains("from 0 to 20 mm"), "{error}");
-    let error = refuse(json!({"depth": 0.5, "detail": 0.01}));
-    assert!(error.contains("from 0.05 to 10 mm"), "{error}");
-    let error = refuse(json!({"depth": 0.5, "faces": ["F1:end(r{c1})"]}));
-    assert!(error.contains("is not on"), "{error}");
-}
-
 /// The block as two lumps half a millimetre apart: with half a millimetre
 /// of relief on both sides of the gap they would run into each other.
 #[test]

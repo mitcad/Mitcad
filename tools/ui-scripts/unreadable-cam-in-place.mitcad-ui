@@ -8,11 +8,9 @@
 # Save asks before it writes over the part's file, without Save As, and the
 # runner's answer is clicked: MITCAD_TEST_ANSWER is the button (Cancel, or
 # Save and Drop Them) and MITCAD_TEST_ANSWERED the word the answer logs
-# (cancelled, save). The runners (tools/ui-unreadable-cam-in-place-test.sh,
-# tools/ui-macos-unreadable-cam-in-place-test.sh,
-# tools/ui-windows-unreadable-cam-in-place-test.ps1) check the file after
-# the run: as it was byte for byte after Cancel, without its CAM after Save
-# and Drop Them. All geometry is synthetic.
+# (cancelled, save). The runners (tools/ui-unreadable-cam-in-place-test.sh)
+# check the file after the run: as it was byte for byte after Cancel, without
+# its CAM after Save and Drop Them. All geometry is synthetic.
 wait-idle
 expect-model-bodies 2 9000
 

@@ -95,6 +95,13 @@ pub struct CutScope {
     /// when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub frames: Vec<MachinedFrame>,
+    /// The cut goes with its own references instead of keeping where it
+    /// lies on the part (mitcad#6892: a mount's holes, which stay under the
+    /// mounted component): it is made again where the occurrences are at
+    /// its place in the timeline, and keeps no frames. An explicit scope's
+    /// only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows: bool,
 }
 
 /// Where an assembly cut lies against an occurrence it machines
@@ -315,9 +322,11 @@ impl CutScope {
     }
 
     /// The kept frame of an occurrence the cut machines (mitcad#2131).
-    pub(crate) fn frame_of(&self, target: &ComponentTarget) -> Option<Transform> {
+    #[doc(hidden)]
+    pub fn frame_of(&self, target: &ComponentTarget) -> Option<Transform> {
         self.frames
             .iter()
+            .filter(|_| !self.follows)
             .find(|f| f.component == target.component && f.occurrence == target.occurrence)
             .map(|f| f.transform)
     }
@@ -325,23 +334,46 @@ impl CutScope {
     /// Whether the cut machines `target` when it includes it: another
     /// component's occurrence that is linked, inside a linked component, or
     /// of a component placed more than once (mitcad#2131).
-    pub(crate) fn machines(&self, assembly: &Assembly, target: &ComponentTarget) -> bool {
-        if target.component == self.context.component {
-            return false;
-        }
-        let linked = |component: ComponentUid| {
-            assembly
-                .component(component)
-                .is_some_and(|c| c.link.is_some())
-        };
-        linked(target.component)
-            || target
-                .occurrence
-                .0
-                .iter()
-                .filter_map(|uid| assembly.occurrence(*uid))
-                .any(|o| linked(o.component))
-            || assembly.paths_to(target.component).len() > 1
+    #[doc(hidden)]
+    pub fn machines(&self, assembly: &Assembly, target: &ComponentTarget) -> bool {
+        target.component != self.context.component
+            && (self.machines_placed_once(assembly, target)
+                || assembly.paths_to(target.component).len() > 1)
+    }
+
+    /// Whether the cut would machine `target` as the only placement of its
+    /// component too (mitcad#7774): another component's occurrence that is
+    /// linked or inside a linked component.
+    #[doc(hidden)]
+    pub fn machines_placed_once(&self, assembly: &Assembly, target: &ComponentTarget) -> bool {
+        target.component != self.context.component
+            && read_only(assembly, target.component, &target.occurrence.0)
+    }
+
+    /// Which of `targets` an automatic scope leaves alone wherever the cut
+    /// reaches, as [`CutScope::discover`] does: an occurrence of another
+    /// component that is linked or placed more than once (mitcad#2131), one
+    /// that moves against the cut's own through joints (mitcad#1667) and the
+    /// assembly around a design edited in place (mitcad#6250).
+    #[doc(hidden)]
+    pub fn passes_over(
+        &self,
+        features: &[Arc<FeatureEntry>],
+        assembly: &Assembly,
+        targets: &[ComponentTarget],
+    ) -> Vec<bool> {
+        let motion = JointMotion::of(features, assembly);
+        targets
+            .iter()
+            .map(|target| {
+                target.component != self.context.component
+                    && (self.machines(assembly, target)
+                        || assembly
+                            .component(target.component)
+                            .is_some_and(|c| c.in_place)
+                        || motion.between(&target.occurrence.0, &self.context.occurrence.0))
+            })
+            .collect()
     }
 
     /// Whether what the cut does depends on where the occurrence `uid` is
@@ -412,6 +444,12 @@ impl CutScope {
         assembly: &Assembly,
         placement: &dyn Fn(OccurrenceUid) -> Transform,
     ) -> bool {
+        // A cut that goes with its references keeps none (mitcad#6892).
+        if self.follows {
+            let kept = !self.frames.is_empty();
+            self.frames.clear();
+            return kept;
+        }
         let world = |path: &OccurrencePath| {
             path.0
                 .iter()
@@ -697,6 +735,9 @@ impl CutScope {
     pub(crate) fn check(&self) -> Result<(), String> {
         if self.initialize_on_cut {
             return Err("cut_scope.initialize_on_cut must be resolved before Cut".to_owned());
+        }
+        if self.follows && matches!(self.targets, TargetScope::Automatic { .. }) {
+            return Err("cut_scope.follows is for an explicit scope".to_owned());
         }
         let targets = self.stored_targets();
         for (i, target) in targets.iter().enumerate() {
@@ -1033,6 +1074,10 @@ pub(crate) fn assembly_key<S>(env: &Env<'_, S>) -> u128 {
             .option(c.created_by, |k, uid| {
                 k.u64(uid.0);
             });
+        // One of New Components' (mitcad#7513): its area.
+        if let Some(area) = c.created_for {
+            key.str("created_for").u32(area);
+        }
         // The assembly around a design edited in place is left out
         // (mitcad#6250); every other design's key is as it was.
         if c.in_place {
@@ -1355,6 +1400,19 @@ impl<S> Discovery<S> {
 }
 
 impl<S: Clone> Discovery<S> {
+    /// The bodies of [`Self::in_source_frame`] where their components have
+    /// them, not placed in the cut's coordinates: for a hole that needs to
+    /// know which bodies there are, not where they lie (mitcad#7526).
+    /// Placing one copies it whole.
+    pub(crate) fn unplaced(&self) -> Vec<(BodyUid, S)> {
+        let any = self.candidates.iter().any(|c| c.bounds);
+        self.candidates
+            .iter()
+            .filter(|c| c.bounds || !any)
+            .flat_map(|c| c.shapes.iter().cloned())
+            .collect()
+    }
+
     /// The bodies that bound a side through all or To Next, in the cut's
     /// coordinates. An automatic scope's are all available candidates,
     /// unchecked and disabled rows included: Through All does not shrink

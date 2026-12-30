@@ -51,14 +51,23 @@ struct CommandDef;
 // General for the commands on no tab (shortcutSections); the list beside the
 // contexts shows all commands, those with or those without a shortcut
 // (hasShortcut). The three are kept in the settings (keyboardShortcuts/…)
-// and hold at the next opening.
+// and hold at the next opening. With Remember expanded rows (mitcad#7916) so
+// does the folding of the headings and of the commands' rows, as the user
+// left it: never what a search, a command shown or a conflict opened.
 //
 // The rows are those of the shortcut set chosen above them (mitcad#7316,
 // ShortcutSets): MitCad Default, which has the built-in keys and is never
 // changed, or one of the user's. What is changed in a set stays with it
-// while another is looked at; OK saves the changed sets and uses the one
-// shown, Cancel nothing. Save As… makes a set of the keys shown, and so does
-// a change of MitCad Default, which asks for the name first.
+// while another is looked at; Apply saves the changed sets and uses the one
+// shown, OK the same and closes, Cancel discards what was changed since the
+// last save. Save As… makes a set of the keys shown, and so does a change of
+// MitCad Default, which asks for the name first.
+//
+// The window is modeless (mitcad#7828, app/command-notes/
+// keyboard-shortcuts-open.md; MainWindow::shortcutEditor has one of each
+// design window): the toolbar and the design can be used beside it, and
+// nothing there changes what it shows but showCommand() and showConflicts().
+// Keys saved meanwhile in another window come into it (takeSavedChanges).
 class ShortcutDialog : public QDialog {
   Q_OBJECT
 
@@ -75,11 +84,13 @@ public:
   // `tab` (its key) open and in sight.
   void openAt(unsigned context, const QString& tab);
 
-  // Opens at a command (a group menu row's Change Keyboard Shortcut…,
-  // mitcad#1001): its row selected and in sight, the search cleared, the
-  // keyboard on the rows (Enter records its key); logged as "Keyboard
-  // Shortcuts at Sweep". With or without a shortcut: a saved With or
-  // Without Shortcuts gives way for this opening.
+  // Goes to a command (a group menu row's Change Keyboard Shortcut…,
+  // mitcad#1001; Ctrl-click, mitcad#7828), at the opening or later: its row
+  // selected and in sight, the search and Only conflicting shortcuts
+  // cleared, the headings over it open, the keyboard on the rows (Enter
+  // records its key); logged as "Keyboard Shortcuts at Sweep". With or
+  // without a shortcut: a saved With or Without Shortcuts gives way for this
+  // opening. The edits stay.
   void showCommand(const QString& id);
 
   // Opens on the conflicts of a key (mitcad#3804: a disabled shortcut
@@ -91,11 +102,24 @@ public:
   // Sketch: Hide/Show Constraints and Dimensions, Origins".
   void showConflicts(const QKeySequence& key, unsigned context);
 
+  // Whether something here is not saved: a key changed, a set made by Save
+  // As…, or another set chosen than the one in use.
+  bool hasPendingEdits() const;
+  // Saves and stays open (Apply); false when a conflict or the user's answer
+  // kept it from it, with nothing saved.
+  bool apply();
+  // Saves and closes (OK), or stays as apply() does.
   void accept() override;
 
+signals:
+  // Saved, by Apply or OK: the registry has the keys.
+  void keysSaved();
+
 protected:
+  bool event(QEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
+  void changeEvent(QEvent* event) override;
 
 private:
   // A set as edited here.
@@ -105,10 +129,25 @@ private:
     QHash<QString, ContextShortcuts> saved; // each command's, from `from`
     QHash<QString, ContextShortcuts> keys;  // as edited
     QStringList edited;                     // commands changed here, the latest last
+    QSet<QString> elsewhere;                // of those, the ones another window saved another key for
     bool read = false;                      // `saved` and `keys` made: once it is shown
-    bool added = false;                     // made here by Save As…
+    bool added = false;                     // made here by Save As…, not saved yet
     bool changed() const { return added || (read && keys != saved); }
   };
+  // Apply and OK: checks the changed sets, saves them and uses the one shown.
+  // The rows then show what was saved, where they are. False: nothing saved.
+  bool save();
+  // The keys were read from the settings again (CommandRegistry::
+  // shortcutsRefreshed), saved by another window: what is not changed here
+  // follows, what is changed here stays and is asked about when it is saved
+  // over another key. With nothing changed here the set in use follows too.
+  // Logged "Keyboard Shortcuts changed in another window: 2 shown".
+  void takeSavedChanges();
+  // The set's saved keys read again; the commands whose keys changed.
+  QSet<QString> takeSavedKeys(EditedSet& set) const;
+  // The rows of these commands with their keys, conflicts and filters, not
+  // made anew: the selection, the folds and the place in the list stay.
+  void refreshRows(const QSet<QString>& ids);
   // The set's keys in the rows; the edits of the one shown before stay with
   // it. Logged "Keyboard Shortcuts set: Travel".
   void showSet(int index);
@@ -154,7 +193,18 @@ private:
   // headings with one are open, the user's folding kept for after.
   bool searching() const;
   void foldHeadings();
+  // How a heading is until the user folds or opens it here: as remembered,
+  // else open in the toolbar's tab of the opening.
   bool openAtFirst(const QString& heading) const;
+  // Whether a command's row with rows under it is open: by the user here, as
+  // remembered, else `byDefault`.
+  bool commandOpen(const QTreeWidgetItem* command, bool byDefault) const;
+  // The user opened or folded a row: held here and, with Remember expanded
+  // rows, saved.
+  void foldedByUser(const QString& key, bool open);
+  // Saves the folding of every row listed, as it is without a search.
+  void rememberFoldsNow();
+  void rememberFoldsChanged(bool on);
   // The headings and the command over a row opened.
   void reveal(QTreeWidgetItem* item);
   void showTab();
@@ -216,12 +266,15 @@ private:
 
   CommandRegistry& m_registry;
   std::function<QString(const QString& key)> m_toolbarName;
-  ShortcutSets m_savedSets;    // as the window opened
+  ShortcutSets m_savedSets;    // as last read from the settings
   QList<EditedSet> m_sets;     // MitCad Default, then the user's
   int m_shownSet = -1;         // of m_sets: its keys are m_keys and m_edited
   QSet<QString> m_locked;      // the commands the organization locks
   QComboBox* m_setChooser = nullptr;
   QPushButton* m_restoreDefaults = nullptr;
+  QPushButton* m_apply = nullptr;     // on while hasPendingEdits()
+  bool m_saving = false;              // save() writes the settings itself
+  bool m_recolouring = false;         // the rows made anew for a changed theme soon
   QLineEdit* m_search = nullptr;
   QComboBox* m_contextFilter = nullptr;
   QTreeWidget* m_tree = nullptr;
@@ -242,10 +295,14 @@ private:
   QString m_loggedConflicts;
   QComboBox* m_showFilter = nullptr;    // All Commands, With, Without Shortcuts (mitcad#7315)
   QCheckBox* m_groupFilter = nullptr;   // Group by toolbar
+  QCheckBox* m_rememberFolds = nullptr; // Remember expanded rows (mitcad#7916)
   ShortcutSort m_sort = ShortcutSort::None;
   QString m_tab;                              // the toolbar's tab at the opening: its headings open
   QHash<QString, QTreeWidgetItem*> m_headings; // by ShortcutSection::key
   QHash<QString, bool> m_folds;       // what the user opened (true) or folded, by foldKey
+  // The folding remembered (Remember expanded rows), by foldKey: how the rows
+  // start. Unlike m_folds it gives way to the selected row.
+  QHash<QString, bool> m_remembered;
   bool m_folding = false;             // the dialog opens and folds rows itself
   QString m_selectedHeading;          // the row selected last when it is a heading
 };

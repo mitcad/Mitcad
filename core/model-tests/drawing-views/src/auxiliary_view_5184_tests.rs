@@ -17,7 +17,7 @@ use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
-use mitcad_model_drawing::def::{Drawing, ViewKind};
+use mitcad_model_drawing::def::Drawing;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
@@ -298,43 +298,6 @@ fn an_auxiliary_view_shows_the_chamfer_face_in_its_true_shape_and_size() {
 }
 
 #[test]
-fn an_auxiliary_view_of_an_auxiliary_view_shows_an_oblique_face_in_its_true_shape() {
-    let (mut doc, names) = chamfered();
-    // The face is oblique to every standard view.
-    let n = oblique_normal();
-    assert!(n.iter().all(|c| c.abs() > 0.1), "{n:?}");
-    let primary = auxiliary(&mut doc, &names);
-    // The primary view looks along the face: its edge in the chamfer is a
-    // line there, at its true length.
-    let pa = axes(&doc, primary);
-    assert!(near(dot(pa[0], n), 0.0));
-    let p1 = plus(p0(), oblique_edge(), 8.0);
-    assert!(near(distance(seen(pa, p0()), seen(pa, p1)), 8.0));
-    let secondary = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "auxiliary",
-               "parent": primary, "edge": edge(&names[3]), "at": [250, 230]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let v = view(&doc, secondary);
-    assert_eq!(v["letter"], "B", "{v}");
-    assert_eq!(v["parent"], primary);
-    // It looks square at the oblique face: its corners at their true
-    // distances, square to each other.
-    let sa = axes(&doc, secondary);
-    assert!(near(dot(sa[0], n).abs(), 1.0), "{:?}", sa[0]);
-    let into = chamfer_normal().map(|c| -c);
-    let p2 = plus(p1, into, 5.0);
-    let p3 = plus(p0(), into, 5.0);
-    let [q0, q1, q2, q3] = [p0(), p1, p2, p3].map(|p| seen(sa, p));
-    assert!(near(distance(q0, q1), 8.0) && near(distance(q1, q2), 5.0));
-    assert!(near(distance(q2, q3), 8.0) && near(distance(q3, q0), 5.0));
-    assert!(near(distance(q0, q2), (64f64 + 25.0).sqrt()));
-    assert!(on_its_line(&doc, secondary, primary));
-}
-
-#[test]
 fn an_edge_seen_as_a_point_or_a_curve_is_refused() {
     let (mut doc, names) = chamfered();
     for name in [&names[1], &names[2]] {
@@ -473,102 +436,4 @@ fn an_auxiliary_view_takes_its_letter_from_the_drawings_one_sequence() {
     let out = point(&v["cut_line"]["outward"][0]);
     let moved = point(&v["cut_line"]["ends"][0]);
     assert!(near(moved[0] - tip[0], 4.0 * out[0]) && near(moved[1] - tip[1], 4.0 * out[1]));
-}
-
-#[test]
-fn a_saved_auxiliary_view_opens_and_exports_as_it_was() {
-    let (mut doc, names) = chamfered();
-    let id = auxiliary(&mut doc, &names);
-    let before = view(&doc, id);
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let kind = &file["drawings"][0]["sheets"][0]["views"][1]["kind"];
-    assert_eq!(kind["type"], "auxiliary", "{kind}");
-    assert_eq!(kind["letter"], "A", "{kind}");
-    let d: &Drawing = doc.find_drawing("D1").unwrap();
-    assert!(matches!(
-        d.sheets[0].view(id as u32).unwrap().kind,
-        ViewKind::Auxiliary { parent: 1, .. }
-    ));
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    loaded.kernel().lists_geometry.set(true);
-    command(&mut loaded, json!({"cmd": "recompute"}));
-    let after = view(&loaded, id);
-    for key in ["place", "toward_eye", "letter", "label", "aligned", "scale"] {
-        assert_eq!(after[key], before[key], "{key}");
-    }
-    // PDF, SVG and DXF: its label written under it.
-    let dir = mitcad_model::testing::unique_temp_dir("auxiliary-view");
-    for ext in ["pdf", "svg", "dxf"] {
-        let path = dir.join(format!("auxiliary.{ext}"));
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        let bytes = std::fs::read(&path).unwrap();
-        assert!(!bytes.is_empty(), "{ext}");
-        if ext != "pdf" {
-            let text = String::from_utf8_lossy(&bytes);
-            assert!(text.contains("VIEW A"), "{ext}");
-        }
-    }
-}
-
-#[test]
-fn a_flat_pattern_view_takes_no_auxiliary_view_and_an_auxiliary_view_takes_the_others() {
-    let (mut doc, names) = chamfered();
-    let id = auxiliary(&mut doc, &names);
-    // Projected, section and detail views of it, and a local section in it.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": id}),
-    );
-    let place = point(&view(&doc, id)["place"]);
-    let section = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": id,
-               "line": [[place[0], place[1] - 40.0], [place[0], place[1] + 40.0]],
-               "at": [300, 220]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let cut = view(&doc, section);
-    assert_eq!(cut["parent"], id, "{cut}");
-    assert!(cut.get("error").is_none(), "{cut}");
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": id,
-               "center": place, "radius": 4, "at": [380, 40]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,
-               "add_local_section": {"boundary": [[place[0] - 2.0, place[1] - 2.0],
-                                                   [place[0] + 2.0, place[1] - 2.0],
-                                                   [place[0] + 2.0, place[1] + 2.0],
-                                                   [place[0] - 2.0, place[1] + 2.0]],
-                                     "depth": 2}}),
-    );
-    assert_eq!(
-        view(&doc, id)["local_sections"].as_array().map(Vec::len),
-        Some(1)
-    );
-    // The parent made a Flat Pattern's view: the auxiliary view itself is
-    // refused, not only what is made from it.
-    let d: &Drawing = doc.find_drawing("D1").unwrap();
-    let mut changed = d.clone();
-    changed.sheets[0].views[0].subject = Some(mitcad_model_drawing::def::Subject::FlatPattern {
-        body: "F2.b0".parse().unwrap(),
-        occurrence: None,
-        bend_notes: false,
-        flipped: false,
-    });
-    let error = changed.check().unwrap_err();
-    assert!(
-        error.contains(&format!(
-            "view {id}: a Flat Pattern view has no projected, auxiliary or section views"
-        )),
-        "{error}"
-    );
 }

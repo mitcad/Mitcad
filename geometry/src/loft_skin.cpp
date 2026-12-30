@@ -2338,12 +2338,13 @@ Curve spanned(const Curve& curve, double from, double span) {
 // same derivative (by that parameter) across every such line: the chain's
 // curves, and the ruled surface between them, are continuous in their
 // first derivative there, the faces tangent. (Faces on surfaces of their
-// own, only tangent, were not enough: the geometry kernel's offset extends
-// each face's surface by the length of its own first ruling, the shared
-// edge's curves on the two extended offsets then cover different ranges,
-// and the curve it projects again for one of them came out short of the
-// edge's range, an edge of an invalid range on an unorientable face, at
-// every thickness. On one surface the faces' extensions are the same.)
+// own, only tangent, were not enough before port patch 7330 (mitcad#7330):
+// the geometry kernel's offset extended each face's surface by the length
+// of its own first ruling, the shared edge's curves on the two extended
+// offsets then covered different ranges, and the curve it projected again
+// for one of them came out short of the edge's range, an edge of an invalid
+// range on an unorientable face, at every thickness. On one surface the
+// faces' extensions are the same.)
 // The faces of a chain are made on copies of its surface, so that their
 // common edges are not taken for seams of one face. A chain runs round
 // the whole section where every line is joined so; a corner of a section

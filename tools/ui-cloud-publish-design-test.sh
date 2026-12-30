@@ -8,14 +8,12 @@
 # Publish Design to MitCad Cloud… (mitcad#2470, mitcad#2480, mitcad#2487)
 # against the stand-in for the service that mitcad-cli serves (cloud
 # test-server, its groups scenario for the gallery's categories), on
-# Xvfb, by the shared steps tools/ui-scripts/cloud-publish-design.mitcad-ui
-# (the Windows counterpart is tools/ui-windows-cloud-publish-design-test.ps1,
-# the macOS one tools/ui-macos-cloud-publish-design-test.sh): a project with
-# two designs and a note; the design Bench published as a project of its own
-# through the Start page's add card, with tags, and published in the
+# Xvfb, by the shared steps tools/ui-scripts/cloud-publish-design.mitcad-ui: a
+# project with two designs and a note; the design Bench published as a project
+# of its own through the Start page's add card, with tags, and published in the
 # gallery at once; the stand-in received one project, Bench, with the one
-# design and the tags, and its publication with the card's words, a
-# picture and a 3D view; the local project is unchanged.
+# design and the tags, and its publication with the card's words, a picture and
+# a 3D view; the local project is unchanged.
 #
 # git's configuration and HOME are the test's own; the project is outside
 # the checkout (a folder inside a git repository is a project "inside" it,

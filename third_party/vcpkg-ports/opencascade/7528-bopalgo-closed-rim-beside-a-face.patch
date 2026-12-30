@@ -1,0 +1,548 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::PutPaveOnCurve, IsExistingPaveBlock, ForceInterfEF,
+MakeKeptCommonBlocksEF new; BOPAlgo_WireSplitter's RefineTangentAngles: an edge
+that dips through a face within its vertices' reach is not the section on
+either side of it, a closed section has one vertex at its two ends, and
+sections side by side are told apart on a closed face too (mitcad#7528).
+
+The case: a ring whose sharp rim, a circle of radius 3 mm closed on one vertex,
+dips 1e-6 mm into a plate's flat top. Its edges are 1e-7 mm wide, its vertices
+6.4e-6, and its side rises at 1 / run, so the circle that side cuts from the top
+lies 1e-6 * run outside the rim, and the seam crosses the top there. At 1/10 and
+1/12 the boolean ended with "The intersection of the arguments has failed". At
+1/3 to 1/8 the two joined were two solids that shared the rim, where a straight
+wedge of the same outline joins to one.
+
+The origins:
+- 1/10 and 1/12. The crossing is a vertex of its own, on the circle; the rim's
+  vertex, 1.0e-5 to 1.2e-5 mm off, is within twice its tolerance of the circle
+  and is put on it as well (IntTools_Context::IsVertexOnLine). Both belong where
+  the circle closes, at the parameter 0 or 2 pi, and rounding chose 0 for one
+  and 2 pi for the other. PutPaveOnCurve looks for a vertex already there by the
+  parameter, found none, and MakeBlocks was to make an edge of a closed curve
+  between two vertices: BRepLib_MakeEdge refuses, StdFail_NotDone is raised, the
+  filler fails. The ends of a closed curve are now one point for that look, as
+  for BRepLib_MakeEdge (Precision::Confusion()), and the two vertices are made
+  one as any two at one parameter are.
+- 1/3 to 1/8. IsExistingPaveBlock takes an edge between the same vertices for
+  the section when it is within twice their tolerance (at most ten times the
+  section's), unless both are lines, and ForceInterfEE in the post treatment
+  then takes the other section for it too. So the rim, 1e-6 mm below the top
+  and in it by no tolerance of its own, was both sections: the top ended on it.
+- Where the face's box holds the edge (a tilted plate, a cone) ForceInterfEF
+  put the rim on the face before that, by the vertices' reach too, straight
+  edges also: a tilted wedge and band joined to two solids.
+
+Whether an edge dips through a face is seen when the faces are intersected
+(IsBetweenSections): two of the edge's faces each have a section with that face
+that runs between the edge's vertices, by the measure that puts them on it. The
+sections are the two sides of what the edge cuts out of the face, and the edge
+is neither. IsExistingPaveBlock does not give such an edge the vertices' reach;
+its own tolerances count as before. ForceInterfEF keeps the pairs that coincide
+by the vertices' reach alone (the edge's middle is off the face by more than
+the two tolerances and the fuzzy value) for MakeKeptCommonBlocksEF, after
+PerformFF, which makes them as before unless the edge dips through. PerformFF
+reads nothing of such pairs. No tolerance is added.
+
+With the sections apart, a face with a seam through that vertex (the cone) has
+two edges leaving it in one direction at each end of the turn.
+RefineTangentAngles, which orders such edges, gave up when a vertex's edges did
+not all start at one point of the face's parameters. It now measures the edges
+at each point among themselves.
+
+There it goes by another limit than patch 0360's, ten times the vertex's
+tolerance. A plate with a notch that ends 1.8e-5 mm beside the seam of its side
+has a strip between the two, whose edges leave it in one direction at both ends.
+In a box round the notch the vertex on the box's bottom had grown to 5e-3 mm:
+with that limit the strip's edges were told apart at one end and not at the
+other, its loop did not close, and the common of the two was empty (the ctest
+geometry.port.4923). A grown vertex makes no edge less exact. What blurs the
+directions is how far apart the edges start and their own tolerances, 1e-5 in
+all here: the distance they are measured at is ten times that and out of the
+vertex, up to the middle of the shortest edge. Without any of this, as before
+the patch, the plain notched plate has no common with any such box. Vertices
+off a seam keep patch 0360's limit.
+
+The patch raises and catches nothing.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7528.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+index 22b6cbf7..d34430df 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -145,6 +145,7 @@ void BOPAlgo_PaveFiller::Clear()
+   // distance for an edge and face of the same indices.
+   myDistances.Clear();
+   myTolsBeforeCover.Clear();
++  myKeptEFs.Clear();
+ }
+ 
+ //=================================================================================================
+@@ -321,6 +322,8 @@ void BOPAlgo_PaveFiller::PerformInternal(const Message_ProgressRange& theRange)
+     return;
+   }
+   //
++  MakeKeptCommonBlocksEF();
++  //
+   UpdateBlocksWithSharedVertices();
+   //
+   myDS->RefineFaceInfoIn();
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index c9377c9a..d2ff0bc4 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -41,6 +41,7 @@
+ #include <BOPDS_Curve.hxx>
+ #include <BOPTools_BoxTree.hxx>
+ #include <IntSurf_PntOn2S.hxx>
++#include <IntTools_CommonPrt.hxx>
+ #include <IntTools_ShrunkRange.hxx>
+ #include <NCollection_BaseAllocator.hxx>
+ #include <Standard_Real.hxx>
+@@ -314,6 +315,8 @@ protected:
+     BOPTools_BoxTree&                                           thePBTree,
+     const NCollection_Map<occ::handle<BOPDS_PaveBlock>>&        theMPBCommon,
+     const NCollection_DataMap<int, double>&                     theMVTol,
++    const int                                                   theF1,
++    const int                                                   theF2,
+     occ::handle<BOPDS_PaveBlock>&                               thePBOut,
+     double&                                                     theTolNew);
+ 
+@@ -622,6 +625,12 @@ protected:
+   //! among pairs of edge/face having the same vertices.
+   Standard_EXPORT void ForceInterfEF(const Message_ProgressRange& theRange);
+ 
++  //! (mitcad#7528) Makes the edge/face common blocks that ForceInterfEF kept
++  //! for after the intersection of the faces: of the edges that lie on a face
++  //! by the reach of their vertices only. An edge between two sections of the
++  //! face dips through it and is none.
++  Standard_EXPORT void MakeKeptCommonBlocksEF();
++
+   //! Performs intersection of given pave blocks
+   //! with all faces from arguments.
+   Standard_EXPORT void ForceInterfEF(
+@@ -666,6 +675,16 @@ protected:
+     }
+   };
+ 
++  //! (mitcad#7528) A pave block that coincides with a face by the reach of its
++  //! vertices, not by the tolerances of the edge and the face
++  struct KeptEdgeFace
++  {
++    occ::handle<BOPDS_PaveBlock> PaveBlock;
++    int                          Edge;
++    int                          Face;
++    IntTools_CommonPrt           CommonPart;
++  };
++
+ protected: //! Analyzing Progress steps
+   //! Filling steps for constant operations
+   Standard_EXPORT void fillPIConstants(const double     theWhole,
+@@ -701,6 +720,8 @@ protected: //! Fields
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     myEdgesApart; //!< Edges among the arguments, each with those that are not taken for one with
+                   //!  it only because the vertices both have reach over the two (mitcad#7446)
++  NCollection_List<KeptEdgeFace> myKeptEFs; //!< Edges on faces by the reach of their vertices only,
++                                            //!  until the sections of the faces are known (mitcad#7528)
+   // clang-format on
+ };
+ 
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 971bce30..29880f6f 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -103,6 +103,12 @@ public:
+   //
+   void SetPaveBlock(const occ::handle<BOPDS_PaveBlock>& aPB) { myPB = aPB; }
+ 
++  //! (mitcad#7528) Whether the edge is off the face by more than the
++  //! tolerances of the two, and the vertices' reach brings it there
++  void SetByVertices(const bool theFlag) { myByVertices = theFlag; }
++
++  bool IsByVertices() const { return myByVertices; }
++
+   //
+   occ::handle<BOPDS_PaveBlock>& PaveBlock() { return myPB; }
+ 
+@@ -167,6 +173,7 @@ protected:
+   int                          myIF;
+   IntTools_Range               myNewSR;
+   occ::handle<BOPDS_PaveBlock> myPB;
++  bool                         myByVertices = false;
+   Bnd_Box                      myBox1;
+   Bnd_Box                      myBox2;
+ };
+@@ -1259,6 +1266,9 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+       {
+         continue;
+       }
++      const bool isByVertices =
++        aProjPS.LowerDistance()
++        > BRep_Tool::Tolerance(aE) + BRep_Tool::Tolerance(aF) + myFuzzyValue;
+ 
+       double U, V;
+       aProjPS.LowerDistanceParameters(U, V);
+@@ -1350,6 +1360,7 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+         aEdgeFace.SetEdge(aE);
+         aEdgeFace.SetFace(aF);
+         aEdgeFace.SetBoxes(myDS->ShapeInfo(nE).Box(), myDS->ShapeInfo(nF).Box());
++        aEdgeFace.SetByVertices(isByVertices);
+         aEdgeFace.SetFuzzyValue(myFuzzyValue + aTolAdd);
+         aEdgeFace.UseQuickCoincidenceCheck(true);
+         // On the edge taken: the piece may be built on another one than the
+@@ -1426,6 +1437,13 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+ 
+     int nE, nF;
+     anEdgeFace.Indices(nE, nF);
++    if (theAddInterf && anEdgeFace.IsByVertices())
++    {
++      // (mitcad#7528) Whether the edge dips through the face there is known
++      // when the faces are intersected: MakeKeptCommonBlocksEF
++      myKeptEFs.Append(KeptEdgeFace{anEdgeFace.PaveBlock(), nE, nF, aCP});
++      continue;
++    }
+     if (theAddInterf)
+     {
+       // Add interference
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index ab3f6076..cd6e2a58 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1652,6 +1652,8 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+                                      aPBTree,
+                                      aMPBCommon,
+                                      aMVTol,
++                                     nF1,
++                                     nF2,
+                                      aPBOut,
+                                      aTolNew);
+         // mitcad#3638: a pave block of one face that the edge/face step found
+@@ -3016,6 +3018,120 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&
+   return false;
+ }
+ 
++//=======================================================================
++// function : IsBetweenSections
++// purpose  : (mitcad#7528) Whether thePB is an edge of theNb faces or more
++//           (theFE not among them) whose sections with the face theFT, that
++//           it is not on, run between its vertices as well, as PutPaveOnCurve
++//           puts them on a section. An edge with such a section on both its
++//           sides dips through the face, and the sections are two edges,
++//           neither of them this one.
++//=======================================================================
++static bool IsBetweenSections(BOPDS_DS*                            theDS,
++                              const occ::handle<IntTools_Context>& theContext,
++                              const occ::handle<BOPDS_PaveBlock>&  thePB,
++                              const int                            theFT,
++                              const int                            theFE,
++                              const int                            theNb,
++                              const double                         theFuzz)
++{
++  const TopoDS_Edge& aE = TopoDS::Edge(
++    theDS->Shape(thePB->HasEdge() ? thePB->Edge() : thePB->OriginalEdge()));
++  double             aT1, aT2;
++  BOPAlgo_Tools::ParametersOnPiece(thePB, theDS, aT1, aT2);
++  const gp_Pnt aPm = BRepAdaptor_Curve(aE).Value(IntTools_Tools::IntermediatePoint(aT1, aT2));
++  int          nV1, nV2;
++  thePB->Indices(nV1, nV2);
++  const TopoDS_Vertex& aV1   = TopoDS::Vertex(theDS->Shape(nV1));
++  const TopoDS_Vertex& aV2   = TopoDS::Vertex(theDS->Shape(nV2));
++  const double         aTolV = std::max(BRep_Tool::Tolerance(aV1), BRep_Tool::Tolerance(aV2));
++  //
++  int                                             aNbFound = 0;
++  const NCollection_DynamicArray<BOPDS_InterfFF>& aFFs     = theDS->InterfFF();
++  for (int i = 0; i < aFFs.Length(); ++i)
++  {
++    const BOPDS_InterfFF& aFF = aFFs(i);
++    int                   nFA, nFB;
++    aFF.Indices(nFA, nFB);
++    if (nFA != theFT && nFB != theFT)
++    {
++      continue;
++    }
++    const int nF = nFA == theFT ? nFB : nFA;
++    if (nF == theFE || !theDS->HasFaceInfo(nF) || !theDS->FaceInfo(nF).PaveBlocksOn().Contains(thePB))
++    {
++      continue;
++    }
++    const NCollection_DynamicArray<BOPDS_Curve>& aVC = aFF.Curves();
++    for (int j = 0; j < aVC.Length(); ++j)
++    {
++      const IntTools_Curve& aIC = aVC(j).Curve();
++      if (aIC.Curve().IsNull())
++      {
++        continue;
++      }
++      const double aTolC = std::max(aVC(j).Tolerance(), aVC(j).TangentialTolerance()) + theFuzz;
++      double       aT;
++      if (!theContext->IsVertexOnLine(aV1, aIC, aTolC, aT)
++          || !theContext->IsVertexOnLine(aV2, aIC, aTolC, aT))
++      {
++        continue;
++      }
++      // (the reach of IsVertexOnLine, at the middle of the edge)
++      GeomAPI_ProjectPointOnCurve& aProj = theContext->ProjPT(aIC.Curve());
++      aProj.Perform(aPm);
++      if (aProj.NbPoints() && aProj.LowerDistance() < 2. * (aTolV + aTolC))
++      {
++        if (++aNbFound >= theNb)
++        {
++          return true;
++        }
++        break; // the next face
++      }
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
++void BOPAlgo_PaveFiller::MakeKeptCommonBlocksEF()
++{
++  if (myKeptEFs.IsEmpty())
++  {
++    return;
++  }
++  NCollection_DynamicArray<BOPDS_InterfEF>& aEFs = myDS->InterfEF();
++  if (aEFs.IsEmpty())
++  {
++    aEFs.SetIncrement(10);
++  }
++  occ::handle<NCollection_IncAllocator> anAlloc = new NCollection_IncAllocator;
++  NCollection_IndexedDataMap<occ::handle<BOPDS_PaveBlock>, NCollection_List<int>> aMPBLI(1,
++                                                                                         anAlloc);
++  for (NCollection_List<KeptEdgeFace>::Iterator it(myKeptEFs); it.More(); it.Next())
++  {
++    const KeptEdgeFace&                aKept = it.Value();
++    const occ::handle<BOPDS_PaveBlock> aPB   = myDS->RealPaveBlock(aKept.PaveBlock);
++    if (IsBetweenSections(myDS, myContext, aPB, aKept.Face, -1, 2, myFuzzyValue))
++    {
++      continue;
++    }
++    BOPDS_InterfEF& aEF = aEFs.Appended();
++    aEF.SetIndices(aKept.Edge, aKept.Face);
++    aEF.SetCommonPart(aKept.CommonPart);
++    myDS->AddInterf(aKept.Edge, aKept.Face);
++    //
++    myDS->ChangeFaceInfo(aKept.Face).ChangePaveBlocksIn().Add(aPB);
++    BOPAlgo_Tools::FillMap(aPB, aKept.Face, aMPBLI, anAlloc);
++  }
++  myKeptEFs.Clear();
++  if (!aMPBLI.IsEmpty())
++  {
++    BOPAlgo_Tools::PerformCommonBlocks(aMPBLI, anAlloc, myDS);
++  }
++}
++
+ //=================================================================================================
+ 
+ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+@@ -3026,6 +3142,8 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+   BOPTools_BoxTree&                                           thePBTree,
+   const NCollection_Map<occ::handle<BOPDS_PaveBlock>>&        theMPBCommon,
+   const NCollection_DataMap<int, double>&                     theMVTol,
++  const int                                                   theF1,
++  const int                                                   theF2,
+   occ::handle<BOPDS_PaveBlock>&                               aPBOut,
+   double&                                                     theTolNew)
+ {
+@@ -3163,6 +3281,28 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+               2. * std::min(aMaxTolAdd, std::max(aRealTol, std::max(aTolV1, aTolV2)));
+             aPEStatus = myContext->ComputePE(aPm, aTolAdd, aSp, aTldp, aDistm1m2);
+ 
++            // (mitcad#7528) The vertices' reach does not make an edge that
++            // dips through the other face the section on one side of it
++            if (aPEStatus == 0 && aDistm1m2 > aRealTol)
++            {
++              const BOPDS_FaceInfo& aFI1 = myDS->FaceInfo(theF1);
++              const BOPDS_FaceInfo& aFI2 = myDS->FaceInfo(theF2);
++              const bool            bOn1 = aFI1.PaveBlocksOn().Contains(aPB);
++              const int             nFT  = bOn1 ? theF2 : theF1;
++              if (bOn1 != aFI2.PaveBlocksOn().Contains(aPB)
++                  && !myDS->FaceInfo(nFT).PaveBlocksIn().Contains(aPB)
++                  && IsBetweenSections(myDS,
++                                       myContext,
++                                       aPB,
++                                       nFT,
++                                       bOn1 ? theF1 : theF2,
++                                       1,
++                                       myFuzzyValue))
++              {
++                continue;
++              }
++            }
++
+             if (aPEStatus == 0)
+             {
+               gp_Pnt aPm2;
+@@ -4137,6 +4277,20 @@ void BOPAlgo_PaveFiller::PutPaveOnCurve(const int
+     aPTol = aGAC.Resolution(std::max(aTolR3D, aTolV));
+     //
+     bExist = aPB->ContainsParameter(aT, aPTol, nVUsed);
++    // (mitcad#7528) The two ends of a closed curve are one point: a vertex
++    // put at one of them is there for the other as well
++    if (!bExist && aIC.HasBounds())
++    {
++      double aTEnd[2];
++      gp_Pnt aPEnd[2];
++      aIC.Bounds(aTEnd[0], aTEnd[1], aPEnd[0], aPEnd[1]);
++      if (aPEnd[0].Distance(aPEnd[1]) <= Precision::Confusion())
++      {
++        const double aRound = aTEnd[1] - aTEnd[0];
++        bExist              = aPB->ContainsParameter(aT + aRound, aPTol, nVUsed)
++                 || aPB->ContainsParameter(aT - aRound, aPTol, nVUsed);
++      }
++    }
+     if (bExist)
+     {
+       // use existing pave
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+index 2ed29f91..a747341d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+@@ -102,6 +102,7 @@ static void PutBackEdgesWithinVertices(const NCollection_List<TopoDS_Shape>& the
+                                        BOPTools_ConnexityBlock&              theCB);
+ 
+ static double Tolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
++static double Tolerance2D(const double aTolV3D, const BRepAdaptor_Surface& aGAS);
+ 
+ static double UTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+ static double VTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+@@ -1287,12 +1288,19 @@ bool IsSameCopy(const gp_Pnt2d& theP1,
+ 
+ double Tolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS)
+ {
+-  double              aTol2D, anUr, aVr, aTolV3D;
++  return Tolerance2D(BRep_Tool::Tolerance(aV), aGAS);
++}
++
++//=================================================================================================
++
++// (mitcad#7528) The tolerance aTolV3D, of a vertex or of an edge, in the
++// surface's parameters
++double Tolerance2D(const double aTolV3D, const BRepAdaptor_Surface& aGAS)
++{
++  double              aTol2D, anUr, aVr;
+   GeomAbs_SurfaceType aType;
+   //
+-  aType   = aGAS.GetType();
+-  aTolV3D = BRep_Tool::Tolerance(aV);
+-
++  aType  = aGAS.GetType();
+   anUr   = aGAS.UResolution(aTolV3D);
+   aVr    = aGAS.VResolution(aTolV3D);
+   aTol2D = (aVr > anUr) ? aVr : anUr;
+@@ -1598,6 +1606,8 @@ bool RefineAngle2D(const TopoDS_Vertex&                 aV,
+ // that do not cross each other keep their order there, at any distance:
+ // their pieces up to there are arcs from the vertex to the circle of that
+ // radius that do not cross.
++// (mitcad#7528) A vertex on the seam of a closed face is at two points of the
++// face's parameters: the edges at each of them are measured among themselves.
+ static void RefineTangentAngles(
+   const TopoDS_Face&                                   myFace,
+   NCollection_IndexedDataMap<TopoDS_Shape,
+@@ -1660,14 +1670,13 @@ static void RefineTangentAngles(
+       continue;
+     }
+     // The curves of those edges, the parameter at the vertex and in the
+-    // middle, and the common distance.
++    // middle, and the points of the vertex they start at.
+     const double                           aTol2D = 2. * Tolerance2D(aV, aGAS);
+     NCollection_Sequence<occ::handle<Geom2d_Curve>> aCurves;
+     NCollection_Sequence<double>           aTVs, aTMs;
+-    gp_Pnt2d                               aPV;
+-    double                                 aDist = Precision::Infinite();
+-    bool                                   bOk   = true;
+-    for (int j = 1; j <= aNbI && bOk; ++j)
++    NCollection_Sequence<gp_Pnt2d>         aPVs;
++    NCollection_Sequence<int>              aPointOf; // the edge's point in aPVs, 0: none
++    for (int j = 1; j <= aNbI; ++j)
+     {
+       double                    aT1 = 0., aT2 = 0., aTol = 0.;
+       occ::handle<Geom2d_Curve> aC2D;
+@@ -1680,6 +1689,7 @@ static void RefineTangentAngles(
+         aCurves.Append(aC2D);
+         aTVs.Append(0.);
+         aTMs.Append(0.);
++        aPointOf.Append(0);
+         continue;
+       }
+       // The vertex as the edge has it at this end (a closed edge has it at
+@@ -1687,32 +1697,60 @@ static void RefineTangentAngles(
+       TopoDS_Vertex aVV = aV;
+       aVV.Orientation(aInfos(j)->IsIn() ? TopAbs_REVERSED : TopAbs_FORWARD);
+       const double aTV = BRep_Tool::Parameter(aVV, aInfos(j)->Edge(), myFace);
+-      const double aTM = 0.5 * (aT1 + aT2);
+-      const gp_Pnt2d aP = aC2D->Value(aTV);
+-      if (aDist == Precision::Infinite())
++      const gp_Pnt2d aP  = aC2D->Value(aTV);
++      int            iPV = 1;
++      while (iPV <= aPVs.Length() && aP.Distance(aPVs(iPV)) > aTol2D)
+       {
+-        aPV = aP;
++        ++iPV;
+       }
+-      else if (aP.Distance(aPV) > aTol2D)
++      if (iPV > aPVs.Length())
+       {
+-        bOk = false; // the edges do not start at one point
++        aPVs.Append(aP);
+       }
+-      aDist = std::min(aDist, 0.5 * aC2D->Value(aTM).Distance(aPV));
+       aCurves.Append(aC2D);
+       aTVs.Append(aTV);
+-      aTMs.Append(aTM);
++      aTMs.Append(0.5 * (aT1 + aT2));
++      aPointOf.Append(iPV);
+     }
+-    // Too short to tell apart within the tolerance: left as they were.
+-    if (!bOk || aDist == Precision::Infinite() || aDist < 10. * aTol2D)
++    // The common distance of the edges at each point. One edge alone, or too
++    // short to tell them apart within the tolerance: left as they were.
++    // (mitcad#7528) At a seam's vertex the edges of a strip beside the seam
++    // have one direction at both its ends, and are to be told apart at both or
++    // at neither, however wide one of the vertices has grown. A grown vertex
++    // makes no edge less exact: what blurs their directions is how far apart
++    // they start and their own tolerances. The distance is out of the vertex
++    // there, up to the middle of the shortest edge.
++    const bool                   isSeam = aPVs.Length() > 1;
++    const double                 aTolV  = 0.5 * aTol2D;
++    NCollection_Sequence<double> aDists;
++    for (int iPV = 1; iPV <= aPVs.Length(); ++iPV)
+     {
+-      continue;
++      double aDistM = Precision::Infinite(), aBlur = 0.;
++      int    aNbP = 0;
++      for (int j = 1; j <= aNbI; ++j)
++      {
++        if (aPointOf(j) == iPV)
++        {
++          const double aTolE = BRep_Tool::Tolerance(aInfos(j)->Edge());
++          ++aNbP;
++          aDistM = std::min(aDistM, aCurves(j)->Value(aTMs(j)).Distance(aPVs(iPV)));
++          aBlur  = std::max(aBlur, aCurves(j)->Value(aTVs(j)).Distance(aPVs(iPV)));
++          aBlur  = std::max(aBlur, 2. * Tolerance2D(aTolE, aGAS));
++        }
++      }
++      const double aDistP = isSeam ? std::max(0.5 * aDistM, aTolV) : 0.5 * aDistM;
++      const bool   isShort =
++        isSeam ? aDistM <= aTolV || aDistP < 10. * aBlur : aDistP < 10. * aTol2D;
++      aDists.Append(aNbP < 2 || isShort ? 0. : aDistP);
+     }
+     for (int j = 1; j <= aNbI; ++j)
+     {
+-      if (!aClose(j))
++      if (aPointOf(j) == 0 || aDists(aPointOf(j)) <= 0.)
+       {
+         continue;
+       }
++      const gp_Pnt2d& aPV   = aPVs(aPointOf(j));
++      const double    aDist = aDists(aPointOf(j));
+       const occ::handle<Geom2d_Curve>& aC2D = aCurves(j);
+       // The parameter where the edge first reaches the distance from the
+       // vertex (it is past it at the middle): the first of 32 steps towards

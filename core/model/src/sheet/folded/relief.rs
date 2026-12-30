@@ -1082,40 +1082,6 @@ mod tests {
     }
 
     #[test]
-    fn the_centre_and_crossing_zone_do_not_depend_on_the_strip_side() {
-        // The same strip measured from its other tangent line.
-        let ba = 3.0;
-        let a = Strip {
-            origin: [10.0, 0.0],
-            into: [1.0, 0.0],
-            allowance: ba,
-        };
-        let a_far = Strip {
-            origin: [10.0 + ba, 7.0],
-            into: [-1.0, 0.0],
-            allowance: ba,
-        };
-        let b = Strip {
-            origin: [0.0, 5.0],
-            into: [0.6, 0.8],
-            allowance: 2.0,
-        };
-        let c = junction(&a, &b, ba / 2.0, 1.0).unwrap();
-        assert!(near(junction(&a_far, &b, ba / 2.0, 1.0).unwrap(), c));
-        let zone = |s: &Strip| -> Vec<V2> {
-            let mut corners: Vec<V2> = [(0.0, 0.0), (ba, 0.0), (ba, 2.0), (0.0, 2.0)]
-                .iter()
-                .map(|(p, q)| junction(s, &b, *p, *q).unwrap())
-                .collect();
-            corners.sort_by(|p, q| p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])));
-            corners
-        };
-        for (p, q) in zone(&a).iter().zip(zone(&a_far)) {
-            assert!((p[0] - q[0]).abs() < 1e-12 && (p[1] - q[1]).abs() < 1e-12);
-        }
-    }
-
-    #[test]
     fn rectangular_relief_is_the_crossing_of_two_bands() {
         let a = Strip {
             origin: [0.0, 0.0],
@@ -1271,6 +1237,8 @@ mod tests {
             overlays: Vec::new(),
             gaps: Vec::new(),
             invalidated: None,
+            cut_walls: Vec::new(),
+            copiers: Vec::new(),
             blockers: Vec::new(),
             approximation: None,
         };

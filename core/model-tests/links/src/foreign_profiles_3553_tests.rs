@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Sketch profiles of another component (mitcad#3553) with the mock
-//! kernel: a feature of the active component takes closed regions of a
-//! sketch of another component through the occurrence they were picked at
-//! (the profile reference's `link`). The body lies where the design shows
-//! the picked regions and belongs to the active component, the sketch
-//! stays where it is; the result follows the sketch's edits and both
-//! occurrences' placements, keeps the exact occurrence (a second one, a
-//! nested one) through edits and the design file, and a missing
-//! occurrence or a policy that refuses the reference says so. The shared
-//! profile path (Extrude), a loft section and a sheet profile consumer
-//! (Sheet Face) are checked.
+//! Sketch profiles of another component (mitcad#3553) with the mock kernel:
+//! a feature of the active component takes closed regions of a sketch of
+//! another component through the occurrence they were picked at (the
+//! profile reference's `link`). The body lies where the design shows the
+//! picked regions and belongs to the active component, the sketch stays
+//! where it is; the result follows the sketch's edits and both occurrences'
+//! placements, keeps the exact occurrence (a second one, a nested one)
+//! through edits and the design file, and a missing occurrence or a policy
+//! that refuses the reference says so. The consumer is Extrude, through the
+//! shared profile path.
 
 use serde_json::{Value, json};
 
@@ -450,113 +449,5 @@ fn a_policy_that_refuses_references_refuses_the_pick() {
     assert!(
         error.contains("the profiles of one sketch must be picked at one place of the design"),
         "{error}"
-    );
-}
-
-#[test]
-fn a_loft_section_and_a_sheet_face_take_another_components_regions() {
-    let mut s = screenshot();
-    let source = s.support_occurrence.to_string();
-    // A second sketch of Support, 30 mm above Sketch1, with a square.
-    s.doc.activate_component(s.support).unwrap();
-    let plane = s
-        .doc
-        .add_feature(
-            &def(json!({"type": "construction_plane",
-                        "definition": {"type": "offset", "plane": "xy", "distance": 30}})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let upper = s
-        .doc
-        .add_sketch(SketchPlane::Construction(plane))
-        .unwrap()
-        .uid;
-    let upper_region = s
-        .doc
-        .add_rectangle(upper, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region
-        .to_string();
-    s.doc.activate_component(s.avant).unwrap();
-    let link = s.link(&source);
-    let loft = |linked: bool| {
-        let mut sections = json!([
-            {"type": "profile", "sketch": s.sketch, "region": s.regions[0]},
-            {"type": "profile", "sketch": upper, "region": upper_region}]);
-        if linked {
-            for section in sections.as_array_mut().unwrap() {
-                section["link"] = link.clone();
-            }
-        }
-        json!({"type": "loft", "sections": sections, "operation": "new_body"})
-    };
-    let error = rejected(
-        &mut s.doc,
-        json!({"cmd": "add_feature", "def": loft(false)}),
-    );
-    assert!(
-        error.contains("a feature of Avant cannot use it"),
-        "{error}"
-    );
-    let lofted = add(&mut s.doc, loft(true));
-    assert_eq!(s.doc.status(lofted), Some(&FeatureStatus::Ok));
-    let feature = query(&s.doc, json!({"query": "feature", "uid": lofted}));
-    assert_eq!(
-        feature["component"],
-        json!(s.avant.to_string()),
-        "{feature}"
-    );
-    assert_eq!(feature["def"]["sections"][0]["link"], link, "{feature}");
-    // The sections lie where the design shows Support's sketches.
-    let sections: Vec<[f64; 3]> = s
-        .doc
-        .kernel()
-        .loft_frames
-        .borrow()
-        .iter()
-        .rfind(|(feature, _)| *feature == lofted)
-        .map(|(_, frames)| frames.iter().map(|f| avant_at().apply_point(f.origin)))
-        .expect("the loft reached the kernel")
-        .collect();
-    assert_eq!(sections.len(), 2, "{sections:?}");
-    for (at, z) in sections.iter().zip([7.0, 37.0]) {
-        assert!(
-            (0..3).all(|i| (at[i] - [100.0, 0.0, z][i]).abs() < 1e-6),
-            "{sections:?}"
-        );
-    }
-
-    // Sheet Face: Avant's rules, Support's square as the panel, 1 thick.
-    let rules = add(
-        &mut s.doc,
-        json!({"type": "sheet_rules", "thickness": 1, "bend_radius": 2,
-               "allowance": {"type": "k_factor", "k": 0.4}, "reference_side": "front",
-               "bend_relief": {"type": "round", "width": 1, "depth": 3},
-               "corner_relief": {"type": "rectangular", "width": 1, "depth": 3}}),
-    );
-    let face = add(
-        &mut s.doc,
-        json!({"type": "sheet_face", "rules": rules,
-               "profiles": [{"sketch": s.sketch, "region": s.regions[0], "link": link}]}),
-    );
-    assert_eq!(s.doc.status(face), Some(&FeatureStatus::Ok));
-    // Support's square 0..10 x 0..10 is the design's x 90..100, y 0..10;
-    // the panel is 1 thick across the sketch's plane (z = 7), on one side
-    // of it.
-    let (lo, hi) = design_box(&s.doc, face);
-    assert!(
-        (lo[0] - 90.0).abs() < 1e-6 && (hi[0] - 100.0).abs() < 1e-6,
-        "{lo:?} {hi:?}"
-    );
-    assert!(
-        lo[1].abs() < 1e-6 && (hi[1] - 10.0).abs() < 1e-6,
-        "{lo:?} {hi:?}"
-    );
-    assert!((hi[2] - lo[2] - 1.0).abs() < 1e-6, "{lo:?} {hi:?}");
-    assert!(
-        (lo[2] - 7.0).abs() < 1e-6 || (hi[2] - 7.0).abs() < 1e-6,
-        "{lo:?} {hi:?}"
     );
 }

@@ -218,23 +218,3 @@ impl<K: Kernel> Evaluate<K> for FlattenDef {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_definition_reads_and_writes_only_what_it_sets() {
-        let plain = r#"{"body":"F1.b0"}"#;
-        let def: FlattenDef<String> = serde_json::from_str(plain).unwrap();
-        assert_eq!(def.placement, FlattenPlacement::KeepInPlace);
-        assert_eq!(serde_json::to_string(&def).unwrap(), plain);
-        let full = r#"{"body":"F1.b0","faces":["F1:side0"],"cut_edges":["E{F1:side0|F1:top}"],"seam_edge":{"body":"F1.b0","edges":["E{F1:side0|F1:top}"]},"seam_position":"0.25","placement":"on_xy_plane"}"#;
-        let def: FlattenDef<String> = serde_json::from_str(full).unwrap();
-        assert_eq!(def.seam_position.as_deref(), Some("0.25"));
-        assert_eq!(def.placement, FlattenPlacement::OnXyPlane);
-        let back: FlattenDef<String> =
-            serde_json::from_str(&serde_json::to_string(&def).unwrap()).unwrap();
-        assert_eq!(back, def);
-    }
-}

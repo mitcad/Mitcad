@@ -118,6 +118,64 @@ pub fn found_of(checked: &Checked, model: &VoxelModel, volume: f64) -> (Found, V
     (found, factors)
 }
 
+/// The node of a body that is the weakest, for a log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weakest {
+    pub place: v3::Vec3,
+    /// The share of the nodes that have at least four fifths of its stress: few of
+    /// them, and one place decides; many, and the whole body is as weak.
+    pub share: f64,
+    /// How far it lies from the nearest node of the surface, mm: 0 on it.
+    pub deep: f64,
+    /// The least and the largest von Mises stress its elements have there, MPa, whose
+    /// mean the node's is: far apart, and the mesh is at fault and not the shape.
+    pub stresses: [f64; 2],
+}
+
+/// Where a checked body is the weakest outside the kept regions, by the lowest
+/// safety factors of its nodes ([`found_of`]).
+pub fn weakest_of(checked: &Checked, model: &VoxelModel, factors: &[f64]) -> Option<Weakest> {
+    let grid = &model.plan.grid;
+    let near_kept = beside_kept(grid, &model.roles);
+    let mesh = &checked.problem.mesh;
+    let judged: Vec<(usize, f64)> = factors
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(node, _)| !near_kept[grid.cell_index(grid.cell_of(mesh.nodes[*node]))])
+        .collect();
+    let (weakest, lowest) = judged
+        .iter()
+        .copied()
+        .filter(|(_, factor)| factor.is_finite())
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let as_weak = judged.iter().filter(|(_, f)| 0.8 * f <= lowest).count();
+    let place = mesh.nodes[weakest];
+    let deep = mesh
+        .faces
+        .iter()
+        .flat_map(|face| mesh.face_nodes(face))
+        .map(|node| v3::distance(place, mesh.nodes[node]))
+        .fold(f64::INFINITY, f64::min);
+    let (mut low, mut high) = (f64::INFINITY, 0.0f64);
+    for case in &checked.solution.cases {
+        for (element, stresses) in mesh.elements.iter().zip(&case.stress) {
+            for (node, stress) in element.nodes.iter().zip(stresses) {
+                if *node == weakest {
+                    low = low.min(stress.von_mises());
+                    high = high.max(stress.von_mises());
+                }
+            }
+        }
+    }
+    Some(Weakest {
+        place,
+        share: as_weak as f64 / judged.len() as f64,
+        deep,
+        stresses: [low, high],
+    })
+}
+
 /// Each voxel that is kept or touches a kept one.
 fn beside_kept(grid: &VoxelGrid, roles: &[Role]) -> Vec<bool> {
     let mut out = vec![false; roles.len()];

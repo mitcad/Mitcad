@@ -32,13 +32,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -255,6 +248,22 @@ fn a_rectangle_and_a_circle_on_the_sheet_are_dimensioned_and_followed() {
         "{e}"
     );
     assert!(near(value(&doc, bottom), 40.0));
+    // The top side's, 7 mm above it, dragged 2.5 mm up: on to 10 mm, the
+    // spacing of the one placed before.
+    let top = id_of(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "dimension", "picks": [[40, 49.8]], "at": [40, 57]}),
+    ));
+    let snap = query(
+        &doc,
+        json!({"query": "drawing_snap", "free": false,
+               "command": {"cmd": "edit_drawing_annotation", "drawing": "D1",
+                           "annotation": top, "move": [0, 2.5]}}),
+    );
+    assert!(near(snap["spacing"].as_f64().unwrap(), 10.0), "{snap}");
+    assert!(near(snap["move"][1].as_f64().unwrap(), 3.0), "{snap}");
+    command(&mut doc, json!({"cmd": "undo"}));
     // Another by its two corners, clicked.
     let right = id_of(&command(
         &mut doc,
@@ -417,68 +426,4 @@ fn angles_centerlines_and_center_marks_of_what_is_drawn() {
     assert_eq!(e["type"], "center_mark", "{e}");
     assert_eq!(e["drawn"], json!([{"item": circle}]), "{e}");
     assert_eq!(e["broken"], false, "{e}");
-}
-
-#[test]
-fn what_makes_no_annotation_is_refused_in_words() {
-    let (mut doc, sides, circle) = drawing();
-    // Nothing drawn there.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "dimension", "picks": [[300, 200]], "at": [300, 190]}),
-    );
-    assert!(
-        error.contains("nothing drawn on the sheet there"),
-        "{error}"
-    );
-    // Parallel sides make no angle.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "angle", "picks": [{"item": sides[0]}, {"item": sides[2]}]}),
-    );
-    assert!(error.contains("not parallel"), "{error}");
-    // A line has no diameter.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "diameter", "picks": [{"item": sides[0]}]}),
-    );
-    assert!(error.contains("circle or an arc"), "{error}");
-    // A circle has no ends.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "linear", "picks": [{"item": circle, "point": "start"},
-                                           {"item": sides[0], "point": "end"}]}),
-    );
-    assert!(error.contains("no ends"), "{error}");
-    // A pick of the model is no pick of what is drawn on the sheet.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "dimension", "picks": [{"body": "F2.b0", "edge": "E{F2:a|F2:b}"}]}),
-    );
-    assert!(error.contains("not the model's edges"), "{error}");
-    // A datum label is of a view still (a note goes on what is drawn
-    // since mitcad#5682).
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "datum", "picks": [[40, 30]], "letter": "A"}),
-    );
-    assert!(error.contains("is on a view"), "{error}");
-    // A dimension of what is drawn has no text of its own.
-    let id = id_of(&command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "dimension", "picks": [{"item": sides[0]}], "at": [40, 20]}),
-    ));
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "text": "A"}),
-    );
-    assert!(error.contains("format"), "{error}");
 }

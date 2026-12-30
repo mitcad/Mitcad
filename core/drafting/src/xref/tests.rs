@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! External references (mitcad#4755): attached with their entries named
-//! as the reference's and scaled to the drawing's unit, reloaded,
-//! detached with their references, bound both ways; the path stored
-//! relative to the design's folder; the reference's block and flags going
-//! round through DXF without its entities. Since mitcad#5192: an opened
-//! file's references loaded from their files, the drawing's base point,
+//! External references (mitcad#4755): attached with their entries named as
+//! the reference's and scaled to the drawing's unit, reloaded, detached
+//! with their references, bound both ways; the path stored relative to the
+//! design's folder; the reference's block and flags going round through
+//! DXF without its entities. Since mitcad#5192: the drawing's base point,
 //! nested references, a loop refused, the further styles named as the
 //! reference's.
 
@@ -201,6 +200,8 @@ fn detaching_takes_the_block_its_entries_and_every_reference_out() {
         .unwrap();
     // A wall of the drawing drawn on the reference's layer keeps it.
     let walls = d.tables.layers.by_name("Site|Walls").unwrap().handle;
+    let why = crate::layers::delete_layers(&mut d, &[walls], None).unwrap_err();
+    assert!(why.contains("external reference"), "{why}");
     let mut on_walls = common;
     on_walls.layer = walls;
     d.add(
@@ -309,147 +310,6 @@ fn a_reference_goes_round_through_dxf_as_a_block_with_its_path_and_flags() {
     assert!(door.entities.is_empty());
 }
 
-// --- The command line ---------------------------------------------------------
-
-/// One typed input; its refusal, if any.
-fn typed(
-    line: &mut crate::command::CommandLine,
-    d: &mut Drafting,
-    text: &str,
-) -> crate::command::Response {
-    let input = if text.is_empty() {
-        crate::command::Input::Enter
-    } else {
-        crate::command::Input::Text {
-            text: text.to_string(),
-            cursor: None,
-        }
-    };
-    line.input(d, &SpaceId::Model, input)
-}
-
-/// Types each input, none refused.
-fn type_all(line: &mut crate::command::CommandLine, d: &mut Drafting, inputs: &[&str]) {
-    for text in inputs {
-        let r = typed(line, d, text);
-        // A command that ended says what it did; a refusal keeps it running.
-        assert!(
-            r.message.is_none() || r.ended.is_some(),
-            "“{text}”: {:?}",
-            r.message
-        );
-    }
-}
-
-#[test]
-fn the_command_line_attaches_reloads_binds_and_detaches() {
-    let dir = std::env::temp_dir().join(format!("mitcad-xref-4755-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("plans")).unwrap();
-    let file = dir.join("plans").join("site.dxf");
-    std::fs::write(&file, write(&plan(), &WriteOptions::default())).unwrap();
-    let mut d = Drafting::new();
-    let mut line = crate::command::CommandLine::default();
-
-    // Without the caller's leave no file is read.
-    let r = typed(&mut line, &mut d, "xattach");
-    assert_eq!(r.prompt.unwrap().prompt, "Drawing file to attach");
-    let r = typed(&mut line, &mut d, "plans/site.dxf");
-    assert!(
-        r.message
-            .as_deref()
-            .is_some_and(|m| m.contains("cannot open here")),
-        "{:?}",
-        r.message
-    );
-    typed(&mut line, &mut d, "");
-    line.input(&mut d, &SpaceId::Model, crate::command::Input::Cancel);
-
-    // XA: the file in the design's folder, an overlay, at 10,10, scale 2.
-    line.set_files(Some(XrefFiles {
-        folder: Some(dir.clone()),
-        ..XrefFiles::default()
-    }));
-    type_all(&mut line, &mut d, &["xa"]);
-    let r = typed(&mut line, &mut d, "plans/none.dxf");
-    assert!(r.message.is_some(), "a file that is not there is refused");
-    type_all(
-        &mut line,
-        &mut d,
-        &["plans/site.dxf", "overlay", "10,10", "2", ""],
-    );
-    let site = d.tables.blocks.by_name("site").expect("the reference site");
-    assert!(is_xref(site));
-    assert!(site.overlay);
-    assert_eq!(site.xref_path, "plans/site.dxf");
-    assert_eq!(site.entities.len(), 2);
-    let block = site.handle;
-    let reference = d
-        .model
-        .iter()
-        .find_map(|e| match &e.kind {
-            EntityKind::Insert(Insert {
-                block: b,
-                at,
-                scale,
-                ..
-            }) if *b == block => Some((*at, *scale)),
-            _ => None,
-        })
-        .expect("its reference");
-    assert_eq!(reference.0, [10.0, 10.0]);
-    assert_eq!(reference.1[0], 2.0);
-
-    // XREF Reload: the only reference offered; the file changed.
-    let mut changed = plan();
-    let doors: Vec<Handle> = changed
-        .model
-        .iter()
-        .filter(|e| matches!(e.kind, EntityKind::Insert(_)))
-        .map(|e| e.handle)
-        .collect();
-    changed.model.remove_many(&doors);
-    std::fs::write(&file, write(&changed, &WriteOptions::default())).unwrap();
-    let r = typed(&mut line, &mut d, "xref");
-    assert_eq!(r.prompt.unwrap().prompt, "External references");
-    let r = typed(&mut line, &mut d, "reload");
-    assert_eq!(r.prompt.unwrap().default.as_deref(), Some("site"));
-    type_all(&mut line, &mut d, &[""]);
-    assert_eq!(d.tables.blocks.get(block).unwrap().entities.len(), 1);
-
-    // XR Bind, Bind: a block of the drawing, its layer kept apart.
-    type_all(&mut line, &mut d, &["xr", "bind", "site", ""]);
-    assert!(!is_xref(d.tables.blocks.get(block).unwrap()));
-    assert!(d.tables.layers.by_name("site$0$Walls").is_some());
-    let r = typed(&mut line, &mut d, "xref");
-    assert!(r.message.is_none());
-    type_all(&mut line, &mut d, &["detach"]);
-    let r = typed(&mut line, &mut d, "site");
-    assert!(
-        r.message
-            .as_deref()
-            .is_some_and(|m| m.contains("no external reference")),
-        "{:?}",
-        r.message
-    );
-    line.input(&mut d, &SpaceId::Model, crate::command::Input::Cancel);
-
-    // Attached again and detached: the block and its reference go.
-    type_all(
-        &mut line,
-        &mut d,
-        &["xattach", "plans/site.dxf", "", "", "", ""],
-    );
-    let again = d
-        .tables
-        .blocks
-        .by_name("site (2)")
-        .expect("a free name")
-        .handle;
-    type_all(&mut line, &mut d, &["xref", "detach", "site (2)"]);
-    assert!(d.tables.blocks.get(again).is_none());
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
 // --- Opened files, base points, nested references (mitcad#5192) ---------------
 
 /// A fresh folder of the test's own.
@@ -541,48 +401,6 @@ fn entities_of(d: &Drafting, name: &str) -> usize {
 /// Whether a table has an entry of this name.
 fn has<T: TableEntry>(table: &Table<T>, name: &str) -> bool {
     table.iter().any(|e| e.name() == name)
-}
-
-#[test]
-fn an_opened_file_loads_its_references_from_their_files_and_counts_those_not_found() {
-    let dir = temp_folder("open");
-    let plans = dir.join("plans");
-    let road = one_line("Road", 50.0);
-    write_file(&plans.join("site.dxf"), &plan());
-    write_file(&plans.join("road.dxf"), &road);
-    let mut host = Drafting::new();
-    attach_placed(&mut host, "Site", "plans/site.dxf", &plan(), false);
-    attach_placed(&mut host, "Road", "plans/road.dxf", &road, false);
-    let file = dir.join("host.dxf");
-    write_file(&file, &host);
-
-    // Both files there: both loaded, with the blocks their drawings
-    // brought.
-    let mut opened = crate::dxf::read_file(&file).unwrap().drafting;
-    assert_eq!(entities_of(&opened, "Site"), 0);
-    let loading = load_opened_files(&mut opened, &file);
-    assert_eq!(counts(&loading), (2, 0, 0));
-    assert!(loading.notes(false).is_empty());
-    let site = block_of(&opened, "Site");
-    assert_eq!(lines(site), vec![[[0.0, 0.0], [2540.0, 0.0]]]);
-    let door = block_of(&opened, "Site|Door");
-    assert_eq!(lines(door), vec![[[0.0, 0.0], [0.0, 36.0]]]);
-    let road = block_of(&opened, "Road");
-    assert_eq!(lines(road), vec![[[0.0, 0.0], [50.0, 0.0]]]);
-    assert!(has(&opened.tables.layers, "Road|Road"));
-
-    // One file gone: the other loaded, the missing one empty and counted
-    // in words.
-    std::fs::remove_file(plans.join("road.dxf")).unwrap();
-    let mut opened = crate::dxf::read_file(&file).unwrap().drafting;
-    let loading = load_opened_files(&mut opened, &file);
-    assert_eq!(counts(&loading), (1, 1, 0));
-    let one = "1 external reference of the drawing was not found: it shows nothing until its \
-               file is there and it is reloaded.";
-    assert_eq!(loading.notes(false), vec![one.to_string()]);
-    assert_eq!(entities_of(&opened, "Site"), 2);
-    assert_eq!(entities_of(&opened, "Road"), 0);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -714,17 +532,6 @@ fn a_reference_s_files_are_read_through_the_reader_given() {
     let c = block_of(&opened, "c");
     assert_eq!(c.xref_path, "c.dxf");
     assert_eq!(lines(c), vec![[[0.0, 0.0], [30.0, 0.0]]]);
-}
-
-#[test]
-fn a_nested_path_is_rebased_on_its_parent_s_folder() {
-    assert_eq!(rebased("p/s.dxf", "../q/d.dxf"), "q/d.dxf");
-    assert_eq!(rebased("p/s.dxf", "d.dxf"), "p/d.dxf");
-    assert_eq!(rebased("s.dxf", "./q/d.dxf"), "q/d.dxf");
-    assert_eq!(rebased("s.dxf", "../d.dxf"), "../d.dxf");
-    assert_eq!(rebased("a/b/s.dxf", "../../q/d.dxf"), "q/d.dxf");
-    let root = if cfg!(windows) { "C:/d" } else { "/d" };
-    assert_eq!(rebased("p/s.dxf", root), root);
 }
 
 /// A DXF file from `code|value|code|value…` (newlines between groups

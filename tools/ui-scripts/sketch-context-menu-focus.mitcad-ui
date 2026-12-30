@@ -75,6 +75,26 @@ mark
 command edit.undo
 wait-log '^Undo: '
 wait-idle
+# Add Annotation… keeps a note on the line, the sketch still open
+# (mitcad#5919); undone.
+mark
+sketch-click-curve c1 right
+wait-log '^Context menu for line c1 alone$'
+popup 'Add Annotation…'
+wait-log '^Add Annotation in sketch F3 on sketch curve c1 of F3$'
+wait-log '^Command Add Annotation… started'
+type-in '^Panel Add Annotation… input text at ' 'Clearance line'
+wait-log '^Annotation preview drawn: Note1 = Clearance line'
+mark
+key ctrl+Return
+wait-log '^Annotation kept: Note1'
+wait-log '^Done Add Annotation…'
+expect-no-log '^Sketch finished'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
 
 # 2. The construction line, the pattern's original and the projected line.
 mark

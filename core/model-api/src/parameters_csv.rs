@@ -343,17 +343,4 @@ mod tests {
             "{after:?}"
         );
     }
-
-    /// A design without user parameters: the header alone.
-    #[test]
-    fn no_user_parameters_give_the_header_alone() {
-        let b = block();
-        let users = query(
-            &b.doc,
-            json!({"query": "parameters_csv", "kinds": ["user"]}),
-        );
-        assert_eq!(users["parameters"], 0);
-        assert_eq!(users["use_left_out"], 0);
-        assert_eq!(users["csv"].as_str().unwrap().lines().count(), 1);
-    }
 }

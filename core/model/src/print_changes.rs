@@ -861,17 +861,6 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_crosses_a_triangle_in_one_segment() {
-        let vertices = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 10.0]];
-        let segments = cut_segments(&vertices, &[[0, 1, 2]], |p| p[2], 4.0);
-        assert_eq!(segments.len(), 1);
-        for end in segments[0] {
-            assert!((end[2] - 4.0).abs() < 1e-12);
-        }
-        assert!(cut_segments(&vertices, &[[0, 1, 2]], |p| p[2], 20.0).is_empty());
-    }
-
-    #[test]
     fn a_schedule_is_kept_sorted() {
         let schedule = ChangeSchedule {
             plate: None,

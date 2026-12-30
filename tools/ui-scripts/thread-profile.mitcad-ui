@@ -22,10 +22,8 @@
 #   5. Saved, closed and opened again: all of it is there, and Thread1's
 #      preview and an unchanged OK, now at a Major Diameter of 20 mm, still
 #      give the first solid.
-# Run by tools/ui-thread-profile-test.sh (Linux),
-# tools/ui-windows-thread-profile-test.ps1 (Windows) and
-# tools/ui-macos-thread-profile-test.sh (macOS), in the Floating and the
-# Docked layout.
+# Run by tools/ui-thread-profile-test.sh, in the Floating and the Docked
+# layout.
 expect-ever 'View area'
 wait-idle
 command view.fit

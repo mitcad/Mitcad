@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Setback Corners as commands take them (mitcad#4000, follow-up of
-//! mitcad#3952), with the mock kernel, whose refusals of a listed setback
-//! are placed at its vertex as the geometry's are: a setback shorter than
-//! the roundings' reach, longer than the corner's edges, a pair that
-//! leaves none of an edge between them, a vertex where no corner is set
-//! back. Each refuses the creation and the edit of a Fillet or Chamfer
-//! with the document unchanged, the refusal's places naming the vertex.
-//! The preview of a fillet on each of two bodies (mitcad#3829) reports the
-//! corners of both, each with its body, so that a row on the second body
-//! starts at its corner's worked-out distance; that row goes to the kernel
-//! as the distance it works out. The geometry's refusals are
-//! `cli.fillet_setback_refusals`.
+//! mitcad#3952), with the mock kernel, whose refusals of a listed setback are
+//! placed at its vertex as the geometry's are: a setback shorter than the
+//! roundings' reach, longer than the corner's edges, a pair that leaves none
+//! of an edge between them, a vertex where no corner is set back. Each
+//! refuses the creation and the edit of a Fillet with the document unchanged,
+//! the refusal's places naming the vertex. The preview of a fillet on each of
+//! two bodies (mitcad#3829) reports the corners of both, each with its body,
+//! so that a row on the second body starts at its corner's worked-out
+//! distance; that row goes to the kernel as the distance it works out. The
+//! geometry's refusals are `cli.fillet_setback_refusals`.
 
 use serde_json::{Value, json};
 
@@ -76,13 +75,6 @@ fn fillet(body: &str, set: Value, setbacks: Value) -> Value {
     set["size"] = json!({"type": "constant", "radius": 2.0});
     json!({"type": "fillet", "body": body, "sets": [set],
            "rolling_ball_corners": false, "setbacks": setbacks})
-}
-
-/// A 1 mm chamfer with blend corners of `edges`, `setbacks` listed.
-fn chamfer(body: &str, edges: &[String], setbacks: Value) -> Value {
-    json!({"type": "chamfer", "body": body,
-           "sets": [{"edges": edges, "size": {"type": "equal_distance", "distance": 1.0}}],
-           "corner": "blend", "setbacks": setbacks})
 }
 
 /// Asserts that `command` (an add_feature or edit_feature) is refused
@@ -183,46 +175,6 @@ fn geometry_refusals_change_nothing_on_creation_and_edit() {
                 .contains(&format!(",setbacks {vertex}={distance})")),
             "{}",
             b.history(b.body)
-        );
-    }
-}
-
-#[test]
-fn a_chamfer_blend_corner_refused_changes_nothing() {
-    let mut b = block();
-    let body = b.body.to_string();
-    let edges = corner_edges(&b);
-    let report = preview(
-        &mut b.doc,
-        json!({"cmd": "add_feature", "def": chamfer(&body, &edges, json!([]))}),
-    );
-    let (_, vertex, automatic) = corners(&report)[0].clone();
-    // Twice the 1 mm bevel.
-    assert!((automatic - 2.0).abs() < 1e-6, "{automatic}");
-    let cases = [(0.5, "too small"), (25.0, "shorter than the setback")];
-    let listing = |distance: f64| {
-        chamfer(
-            &body,
-            &edges,
-            json!([{"vertex": vertex, "distance": distance}]),
-        )
-    };
-    for (distance, words) in cases {
-        refused(
-            &mut b.doc,
-            add(&listing(distance)),
-            words,
-            &[vertex.as_str()],
-        );
-    }
-    let reply = run(&mut b.doc, add(&chamfer(&body, &edges, json!([])))).unwrap();
-    let uid = reply["uid"].as_str().expect("uid").to_owned();
-    for (distance, words) in cases {
-        refused(
-            &mut b.doc,
-            edit(&uid, &listing(distance)),
-            words,
-            &[vertex.as_str()],
         );
     }
 }

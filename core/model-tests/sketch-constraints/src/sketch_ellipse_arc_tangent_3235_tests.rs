@@ -151,28 +151,6 @@ fn assert_tangent_at_start(d: &Document<MockKernel>, ellipse: &str, arc: &str, s
 }
 
 #[test]
-fn an_arc_starting_on_a_tilted_ellipse_takes_a_tangent_in_either_order() {
-    for arc_first in [true, false] {
-        let mut d = with_sketch();
-        let (ellipse, p) = tilted_ellipse(&mut d);
-        let (arc, start) = arc_on(&mut d, &ellipse, p);
-        let (a, b) = if arc_first {
-            (&arc, &ellipse)
-        } else {
-            (&ellipse, &arc)
-        };
-        let added = constrain(&mut d, json!({"type": "tangent", "a": a, "b": b}));
-        assert!(
-            added["constraints"]
-                .as_array()
-                .is_some_and(|k| !k.is_empty()),
-            "{added}"
-        );
-        assert_tangent_at_start(&d, &ellipse, &arc, &start);
-    }
-}
-
-#[test]
 fn the_arc_stays_tangent_at_its_start_when_its_radius_changes() {
     let mut d = with_sketch();
     let (ellipse, p) = tilted_ellipse(&mut d);

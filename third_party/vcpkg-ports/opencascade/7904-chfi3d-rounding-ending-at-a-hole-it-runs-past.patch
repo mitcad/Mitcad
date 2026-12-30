@@ -1,0 +1,573 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding of an edge that a hole breaks, wider than the hole reaches into the
+face (mitcad#7904).
+
+A block's straight edge is broken by a hole of 1.6 that reaches 1.8 into the
+top. Rounded with 3.2, one side of the edge or both, the solid was open and
+reported as built, wherever the hole's seam lay inside the block. The
+rounding's contact with the top passes beside the hole, so no face at the
+hole ends it.
+
+Two things may happen there. A maker that carries its contours across notches
+(0260, as MitCad does) goes on over a hole narrower than the ball onto the
+edge beyond: one side given rounds both, and the two ends are joined over the
+hole (ChFi3d_JoinAcrossNotches, 0241). Without that, or at a broader hole, one
+side ends beside the hole (ChFi3d_CapAtNarrowestFoot, 7758).
+
+Both failed on the same thing: a boolean leaves the wall of a hole that the
+body's border cuts open as two faces, split along the hole's seam. (Where the
+wall closes round below, as a cone's may, it is one face with that seam.)
+
+The join, ChFi3d_JoinAcrossNotches. The wall bulges past the sections where the
+two ends lie (0.013 here). Port patch 7893 keeps such a cut as it runs, over the
+ends' own pieces, and cuts a wall that is one face at its own seam there. Left
+for a wall in two faces:
+
+- The edge between them may lie past the sections. Where the join finds no
+  faces to cut by within the sections, it now looks a rounding's width past them
+  too. The other contact ends where the given end has it
+  (ChFi3d_KPartChainPieces).
+- The cut on the second face was found a period off that face's own curves, so
+  the face went round the hole's far side. It is taken into the face's period.
+
+And JoinOverNarrowFaces, asked before it, leaves a wall that is one face with
+its own seam under two roundings to it: the walk there left the seam whole.
+
+The end beside the hole, ChFi3d_CapAtNarrowestFoot, was made for a wall that
+stands on the face, a boss's, and did not ask for it. The place is right at a
+hole too, but the wall is kept on the other side of the cut and of the flat
+face. It now asks whether the wall's edge with the face is convex. Where it is:
+
+- The cut and the plane's line on the wall take the wall's other side.
+- The rim is followed on over the edge between the wall's two faces, and the
+  cut goes over from the one to the other there. (BRep_Tool::IsClosed calls that
+  edge closed on either half, as it is the seam of their surface. The question
+  is whether it bounds the face twice, BRepTools::IsReallyClosed.)
+- That edge, or the wall's own seam, is cut off where the cut meets it
+  (ChFi3d_SeamCutUnderFoot, new), or at the flat face's lower corner where it
+  comes up at the very place the rounding ends.
+- The blend's surface is cut within its strip and a hundredth of it more on
+  each side, not a quarter of the rest of its turn: a hole narrow beside the
+  blend cuts that wider part along a closed line, whose other way round, under
+  the blend, is no end of it.
+
+The second side rounded after the first with the same radius ends on the first
+one's section (7813). The ends of two sizes (7901) are only for a wall that
+stands on the face, and such a wall is treated as before. A chamfer of one side
+is still refused (3972).
+
+It needs 7813, 7814, 7893 and 7901 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7904.
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4d46199a..99263edb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -14198,6 +14198,16 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+         {
+           t = Next->Interference(opp).FirstParameter();
+         }
++        // (Or as the end given in its place holds it, in a cut that runs past
++        // the gap's ends, mitcad#7904.)
++        else if (ChFi3d_CutPastBothEnds && Prev.IsNull() && GivenStart != nullptr && std::abs(W - Wa) <= 10. * Precision::Confusion())
++        {
++          t = GivenStart->tO;
++        }
++        else if (ChFi3d_CutPastBothEnds && Next.IsNull() && GivenEnd != nullptr && std::abs(W - Wb) <= 10. * Precision::Confusion())
++        {
++          t = GivenEnd->tO;
++        }
+       };
+       if (k > 1)
+       {
+@@ -39088,6 +39098,43 @@ void ChFi3d_JoinAcrossNotches(
+                     aPieces.Clear();
+                   }
+                 }
++                // (A round notch's wall in two or more faces, as a hole's
++                // split along its seam: it bulges past both ends' sections,
++                // and the edge between two of its faces may lie there. The
++                // chain looked for past the ends too, mitcad#7904.)
++                if (aPieces.IsEmpty() && aOneFace)
++                {
++                  const double aReach = CPa.Point().Distance(FdA->Vertex(aFirst, opp).Point());
++                  if (!ChFi3d_KPartCutChain(DStr, spA, FdA, ons, Na, B0, Bn, W1 - aReach, W2 + aReach, EFMap, aFaces,
++                                            aCrossings)
++                      || !ChFi3d_KPartChainPieces(DStr,
++                                                  spA,
++                                                  FdA,
++                                                  ons,
++                                                  Na,
++                                                  aFaces,
++                                                  aCrossings,
++                                                  aPrev,
++                                                  aNext,
++                                                  W1,
++                                                  W2,
++                                                  tol3d,
++                                                  aPieces,
++                                                  aFirst ? &anEndB : nullptr,
++                                                  aFirst ? nullptr : &anEndB))
++                  {
++                    aPieces.Clear();
++                  }
++                }
++                // (A cut found on a wall's unbounded surface may lie a period
++                // off its face's own curves: taken into the face's period, as
++                // across a face's own seam, mitcad#7904.)
++                for (int i = 1; i <= aPieces.Length() && SA != SB; i++)
++                {
++                  const occ::handle<ChFiDS_SurfData>& aPiece = aPieces.Value(i);
++                  ChFi3d_PCurveInFacePeriod(aPiece->ChangeInterference(ons),
++                                            TopoDS::Face(DStr.Shape(aPiece->Index(ons))));
++                }
+                 ChFi3d_CutPastBothEnds = false;
+               }
+             }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 2aaf1dc6..bcc7c0c6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -15004,6 +15004,93 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+   return corner;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SeamCutUnderFoot
++// purpose  : (mitcad#7904) A hole's wall C, forward, whose seam Seam comes up
++//            to the hole's rim at Vs, an end of the rim's edge Eb, where a
++//            blend cuts the wall under the rim (Ccut, PcutC its curve on C, in
++//            the periods of Eb's): the seam is cut off there. Gives the place
++//            on the cut (theT, theP) and on the seam (theW), and the step from
++//            the seam's use on Eb's side to the other one (theTurn). isAtEnd:
++//            the cut ends on the seam, at thePEnd. C2: the face beyond the
++//            seam where the wall is two faces split along it (as a boolean
++//            leaves a hole's wall that the body's border cuts open), else
++//            null. False where the seam is no line of C's parameters or the
++//            cut does not cross it within Tol, off its ends.
++//=======================================================================
++static bool ChFi3d_SeamCutUnderFoot(const TopoDS_Face&               C,
++                                    const TopoDS_Face&               C2,
++                                    const TopoDS_Edge&               Seam,
++                                    const TopoDS_Vertex&             Vs,
++                                    const TopoDS_Edge&               Eb,
++                                    const occ::handle<Geom_Curve>&   Ccut,
++                                    const occ::handle<Geom2d_Curve>& PcutC,
++                                    const bool                       isAtEnd,
++                                    const gp_Pnt&                    thePEnd,
++                                    const double                     Tol,
++                                    gp_Vec2d&                        theTurn,
++                                    double&                          theT,
++                                    gp_Pnt&                          theP,
++                                    double&                          theW)
++{
++  double                          f = 0., l = 0., sf = 0., sl = 0.;
++  const occ::handle<Geom2d_Curve> aB =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(Eb.Oriented(ChFi3d_OrientationInFace(Eb, C))), C, f, l);
++  const TopoDS_Edge aSide[2] = {
++    C2.IsNull() ? Seam : TopoDS::Edge(Seam.Oriented(ChFi3d_OrientationInFace(Seam, C))),
++    TopoDS::Edge(C2.IsNull() ? Seam.Reversed() : Seam.Oriented(ChFi3d_OrientationInFace(Seam, C2)))};
++  const occ::handle<Geom2d_Curve> aUse[2] = {BRep_Tool::CurveOnSurface(aSide[0], C, sf, sl),
++                                             BRep_Tool::CurveOnSurface(aSide[1], C2.IsNull() ? C : C2, sf, sl)};
++  const occ::handle<Geom_Curve> aSeam3d = BRep_Tool::Curve(Seam, f, l);
++  if (aB.IsNull() || aUse[0].IsNull() || aUse[1].IsNull() || aSeam3d.IsNull())
++  {
++    return false;
++  }
++  const double   wS  = BRep_Tool::Parameter(Vs, Seam);
++  const gp_Pnt2d uvB = aB->Value(BRep_Tool::Parameter(Vs, Eb));
++  const int      iu  = aUse[0]->Value(wS).Distance(uvB) <= aUse[1]->Value(wS).Distance(uvB) ? 0 : 1;
++  const gp_Vec2d aRun(aUse[iu]->Value(sf), aUse[iu]->Value(sl));
++  const bool     isU = std::abs(aRun.X()) <= std::abs(aRun.Y());
++  if (std::abs(isU ? aRun.X() : aRun.Y()) > 10. * Precision::PConfusion()
++      || aUse[iu]->Value(wS).Distance(uvB) > 1.e-6)
++  {
++    return false;
++  }
++  theTurn = gp_Vec2d(aUse[iu]->Value(wS), aUse[1 - iu]->Value(wS));
++  if (isAtEnd)
++  {
++    theT = PcutC->LastParameter();
++    theP = thePEnd;
++  }
++  else
++  {
++    const auto off = [&](const double t) {
++      const gp_Pnt2d p = PcutC->Value(t);
++      return isU ? p.X() - uvB.X() : p.Y() - uvB.Y();
++    };
++    double       ta = PcutC->FirstParameter(), tb = PcutC->LastParameter();
++    const double oa = off(ta);
++    if (oa * off(tb) >= 0.)
++    {
++      return false;
++    }
++    while (tb - ta > Precision::PConfusion())
++    {
++      const double tm = 0.5 * (ta + tb);
++      (oa * off(tm) > 0. ? ta : tb) = tm;
++    }
++    theT = 0.5 * (ta + tb);
++    theP = Ccut->Value(theT);
++  }
++  GeomAPI_ProjectPointOnCurve aPr(theP, aSeam3d, f, l);
++  if (aPr.NbPoints() == 0 || aPr.LowerDistance() > Tol)
++  {
++    return false;
++  }
++  theW = aPr.LowerDistanceParameter();
++  return aSeam3d->Value(f).Distance(theP) > Tol && aSeam3d->Value(l).Distance(theP) > Tol;
++}
++
+ //=======================================================================
+ // function : ChFi3d_CapAtNarrowestFoot
+ // purpose  : The end of a blend along a convex edge at a wall that stands on
+@@ -15030,6 +15117,10 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+ //           cut. Returns the corner, or null with nothing changed: also where
+ //           the foot is nearest at one of its ends, and where C closes on
+ //           itself at an edge of V.
++//           A wall that goes down from Fo, a hole that breaks the edge, ends the
++//           blend at the same place (mitcad#7904): there C is kept under the
++//           cut, not over it, and from the plane on, not up to it, and its seam,
++//           where it starts on the foot up to M, is cut off at the cut.
+ //           Where a blend of the rim's next piece ended so before (mitcad#7813),
+ //           the foot leads to M, the corner of its plane's face: a face of
+ //           three edges, on C, on Fo and across that blend. The last one lies on
+@@ -15121,7 +15212,11 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   }
+   // The wall's foot on Fo from V, edge after edge up to a vertex V2 of a third
+   // face; aFootV(i) and aFootV(i + 1) are the vertices of aFoot(i). A seam of
+-  // C may start on the way, not at V.
++  // C may start on the way, not at V. (Or a hole's wall may be split there in
++  // two faces of one surface, C2 the one beyond: their common edge is taken as
++  // the seam, mitcad#7904. It is a seam of their surface, so BRep_Tool::IsClosed
++  // tells it on either face: a face's own seam bounds that face twice.)
++  TopoDS_Face C2;
+   NCollection_Sequence<TopoDS_Shape> aFoot, aFootV;
+   int                                iSeam = 0; // the seam's vertex in aFootV
+   TopoDS_Edge                        aSeam;
+@@ -15131,6 +15226,28 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     const TopoDS_Shape aV = aFootV.Last();
+     TopoDS_Edge        aNext, aSeamHere;
+     bool               isEnd = false;
++    if (!aFoot.IsEmpty() && iSeam == 0
++        && ChFi3d::DefineConnectType(TopoDS::Edge(aFoot(1)), C, Fo, 1.e-4, false) == ChFiDS_Convex)
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(aV)); it.More() && C2.IsNull(); it.Next())
++      {
++        const TopoDS_Edge E = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
++        if (E.IsSame(aFoot.Last()) || BRep_Tool::Degenerated(E) || !holds(C, E) || BRepTools::IsReallyClosed(E, C))
++        {
++          continue;
++        }
++        const TopoDS_Face aSecond = beyond(E, C);
++        TopLoc_Location   aL1, aL2;
++
++        if (!aSecond.IsNull() && !aSecond.IsSame(Fo) && !aSecond.IsSame(Fs)
++            && BRep_Tool::Surface(C, aL1) == BRep_Tool::Surface(aSecond, aL2) && aL1.IsEqual(aL2))
++        {
++          C2        = aSecond;
++          aSeamHere = E;
++        }
++      }
++    }
++    const TopoDS_Face aWall = C2.IsNull() ? C : C2;
+     for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(aV)); it.More(); it.Next())
+     {
+       const TopoDS_Edge E = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
+@@ -15142,11 +15259,15 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+       {
+         return aNone;
+       }
+-      if (BRep_Tool::IsClosed(E, C))
++      if (E.IsSame(aSeamHere))
++      {
++        continue;
++      }
++      if (BRepTools::IsReallyClosed(E, aWall))
+       {
+         aSeamHere = E;
+       }
+-      else if (holds(C, E) && holds(Fo, E))
++      else if (holds(aWall, E) && holds(Fo, E))
+       {
+         if (!aNext.IsNull() && !aNext.IsSame(E))
+         {
+@@ -15168,7 +15289,7 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     {
+       TopExp::Vertices(aNext, a, b);
+     }
+-    if (aNext.IsNull() || a.IsSame(b) || !beyond(aNext, C).IsSame(Fo)
++    if (aNext.IsNull() || a.IsSame(b) || !beyond(aNext, aWall).IsSame(Fo)
+         || (!aSeamHere.IsNull() && (aFoot.IsEmpty() || iSeam > 0)))
+     {
+       return aNone;
+@@ -15190,8 +15311,11 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   {
+     return aNone;
+   }
++  // (C goes down from Fo, the wall of a hole, not of a boss that stands on it.)
++  const bool goesDown = ChFi3d::DefineConnectType(TopoDS::Edge(aFoot(1)), C, Fo, 1.e-4, false) == ChFiDS_Convex;
+   const TopoDS_Vertex V2   = TopoDS::Vertex(aFootV.Last());
+   const double        tolP = 10. * tolapp3d;
++  const TopoDS_Face   Cend = C2.IsNull() ? C : C2; // (the wall at V2)
+ 
+   // The face an earlier blend from beyond left at V2 (mitcad#7813): its three
+   // edges, on C to VQ, on Fo to VO, and between those two with the face aPrev.
+@@ -15206,11 +15330,11 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More() && !isJoin && !isStop && !isOver; it.Next())
+   {
+     const TopoDS_Edge& E = TopoDS::Edge(it.Value());
+-    if (E.IsSame(aFoot.Last()) || BRep_Tool::Degenerated(E) || !holds(C, E) || BRep_Tool::IsClosed(E, C))
++    if (E.IsSame(aFoot.Last()) || BRep_Tool::Degenerated(E) || !holds(Cend, E) || BRepTools::IsReallyClosed(E, Cend))
+     {
+       continue;
+     }
+-    aLeft = beyond(E, C);
++    aLeft = beyond(E, Cend);
+     if (aLeft.IsNull() || aLeft.IsSame(Fo) || aLeft.IsSame(Fs))
+     {
+       continue;
+@@ -15283,11 +15407,11 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More() && !goesOn; it.Next())
+     {
+       const TopoDS_Edge& E = TopoDS::Edge(it.Value());
+-      if (E.IsSame(aFoot.Last()) || BRep_Tool::Degenerated(E) || !holds(C, E))
++      if (E.IsSame(aFoot.Last()) || BRep_Tool::Degenerated(E) || !holds(Cend, E))
+       {
+         continue;
+       }
+-      const TopoDS_Face aNext = beyond(E, C);
++      const TopoDS_Face aNext = beyond(E, Cend);
+       if (aNext.IsNull() || aNext.IsSame(Fo) || !onFs(E))
+       {
+         continue;
+@@ -15624,13 +15748,17 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     }
+     double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
+     S->Bounds(u1, u2, v1, v2);
+-    // (A quarter of what the strip leaves of the period, on each side.)
+-    const auto about = [](const double (&theB)[2], const double theT, double& w1, double& w2) {
++    // (A quarter of what the strip leaves of the period, on each side. A hole
++    // narrow beside the blend cuts even that along a closed line, and the way
++    // round under the blend is no end of it: a hundredth of the strip there,
++    // for the cut's own end on its border.)
++    const auto about = [goesDown](const double (&theB)[2], const double theT, double& w1, double& w2) {
+       const double aRest = theT - (theB[1] - theB[0]);
+       if (aRest > Precision::PConfusion())
+       {
+-        w1 = theB[0] - 0.25 * aRest;
+-        w2 = theB[1] + 0.25 * aRest;
++        const double aMore = goesDown ? std::min(0.25 * aRest, 0.01 * (theB[1] - theB[0])) : 0.25 * aRest;
++        w1                 = theB[0] - aMore;
++        w2                 = theB[1] + aMore;
+       }
+     };
+     if (S->IsUPeriodic())
+@@ -15837,8 +15965,10 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   // The foot's curve on each of its faces at M (its period there).
+   double                          pf = 0., pl = 0.;
+   const TopoDS_Face               FoF = TopoDS::Face(Fo.Oriented(TopAbs_FORWARD));
++  const TopoDS_Face               CMF =
++      C2.IsNull() || iSeam > iM ? CF : TopoDS::Face(C2.Oriented(TopAbs_FORWARD)); // (the wall's face at M)
+   const occ::handle<Geom2d_Curve> aEfOnC =
+-      BRep_Tool::CurveOnSurface(TopoDS::Edge(Ef.Oriented(ChFi3d_OrientationInFace(Ef, CF))), CF, pf, pl);
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(Ef.Oriented(ChFi3d_OrientationInFace(Ef, CMF))), CMF, pf, pl);
+   const occ::handle<Geom2d_Curve> aEfOnO =
+       BRep_Tool::CurveOnSurface(TopoDS::Edge(Ef.Oriented(ChFi3d_OrientationInFace(Ef, FoF))), FoF, pf, pl);
+   if (aEfOnC.IsNull() || aEfOnO.IsNull())
+@@ -15866,7 +15996,7 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More(); it.Next())
+     {
+       const TopoDS_Edge E = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
+-      if (BRep_Tool::Degenerated(E) || !BRep_Tool::IsClosed(E, C))
++      if (BRep_Tool::Degenerated(E) || !BRepTools::IsReallyClosed(E, C))
+       {
+         continue;
+       }
+@@ -15882,7 +16012,34 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+       iSeam = nf + 1;
+     }
+   }
+-  if (hasSeam || isSeamAtEnd)
++  // (A hole's seam before M or at it comes up to the rim, not down from it, and
++  // is cut off where the cut or its end meets it, at wCut. From M the plane's
++  // line on C then runs along the seam to Q, on its far side, aTurnM on.)
++  const bool isSeamAtM = goesDown && !isSeamAtEnd && !VM.IsNull() && iSeam == iM + 1;
++  gp_Vec2d   aTurnM(0., 0.);
++  double     wCut = 0.;
++  if (goesDown && (hasSeam || isSeamAtM || isSeamAtEnd))
++  {
++    if (isSeamAtEnd
++        || !ChFi3d_SeamCutUnderFoot(CF,
++                                    C2.IsNull() ? C2 : TopoDS::Face(C2.Oriented(TopAbs_FORWARD)),
++                                    aSeam,
++                                    TopoDS::Vertex(aFootV(iSeam)),
++                                    TopoDS::Edge(aFoot(iSeam - 1)),
++                                    Ccut,
++                                    PcutC,
++                                    isSeamAtM,
++                                    PQ,
++                                    tolP,
++                                    isSeamAtM ? aTurnM : aTurn,
++                                    tX,
++                                    PX,
++                                    wCut))
++    {
++      return aNone;
++    }
++  }
++  else if (hasSeam || isSeamAtEnd)
+   {
+     const TopoDS_Vertex&            aVs = TopoDS::Vertex(aFootV(iSeam));
+     const TopoDS_Edge&              aEb = TopoDS::Edge(aFoot(iSeam - 1));
+@@ -16010,7 +16167,12 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     gp_Pnt p;
+     gp_Vec T;
+     Cs[k]->D1(0.5 * (Cs[k]->FirstParameter() + Cs[k]->LastParameter()), p, T);
+-    Et[k] = orientedOn(F, p, T, s == is ? aFwd.Reversed() : aFwd);
++    // (A hole's wall is left from the plane on, as Fo is.)
++    Et[k] = orientedOn(F, p, T, s == is && !goesDown ? aFwd.Reversed() : aFwd);
++    if (s == is && isSeamAtM)
++    {
++      PcF[k] = occ::down_cast<Geom2d_Curve>(PcF[k]->Translated(aTurnM));
++    }
+   }
+   // (Fo is kept away from the edge: the contact's own transition.)
+   {
+@@ -16022,14 +16184,14 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+       return aNone;
+     }
+   }
+-  // The cut on C, kept above it; and on the blend, on its sides' way round
+-  // (ChFi3d_FilDS).
++  // The cut on C, kept above it, a hole's wall under it; and on the blend, on
++  // its sides' way round (ChFi3d_FilDS).
+   TopAbs_Orientation aCutOnC = TopAbs_FORWARD;
+   {
+     gp_Pnt p;
+     gp_Vec T;
+     Ccut->D1(0.5 * (Ccut->FirstParameter() + Ccut->LastParameter()), p, T);
+-    aCutOnC = orientedOn(CF, p, T, gp_Vec(nO));
++    aCutOnC = orientedOn(CF, p, T, goesDown ? gp_Vec(nO).Reversed() : gp_Vec(nO));
+   }
+   TopAbs_Orientation anEndOnS = TopAbs::Compose(
+     TopAbs::Reverse(Fd->InterferenceOnS1().Transition()),
+@@ -16101,6 +16263,10 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   stripe->Spine()->SetStatus(ChFiDS_FreeBoundary, isfirst);
+ 
+   const int IC = DStr.AddShape(C);
++  // (The wall's face past its seam, and at M: beyond a seam at M too, where the
++  // plane's line runs along it.)
++  const int ICon = C2.IsNull() ? IC : DStr.AddShape(C2);
++  const int ICM  = hasSeam || isSeamAtM ? ICon : IC;
+   const int IX = hasSeam ? DStr.AddPoint(TopOpeBRepDS_Point(PX, CPQ.Tolerance())) : (isSeamAtEnd ? (isOver ? DStr.AddShape(VQ) : IQ) : 0);
+   for (int k = 0; k < (hasSeam ? 2 : 1); k++)
+   {
+@@ -16120,7 +16286,8 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+                           k == 0 && hasSeam ? IX : IQ,
+                           b,
+                           isJoin && !(k == 0 && hasSeam)));
+-    DStr.ChangeShapeInterferences(IC).Append(ChFi3d_FilCurveInDS(Icut, IC, aOnC, aCutOnC));
++    DStr.ChangeShapeInterferences(k == 0 ? IC : ICon)
++      .Append(ChFi3d_FilCurveInDS(Icut, k == 0 ? IC : ICon, aOnC, aCutOnC));
+     // (From side `is` to Q: side 1 to side 2 where that is side 1.)
+     DStr.ChangeSurfaceInterferences(Fd->Surf())
+       .Append(ChFi3d_FilCurveInDS(Icut,
+@@ -16128,7 +16295,16 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+                                   new Geom2d_TrimmedCurve(PcutS, a, b),
+                                   is == 1 ? anEndOnS : TopAbs::Reverse(anEndOnS)));
+   }
+-  if (hasSeam || isSeamAtEnd)
++  if (goesDown && (hasSeam || isSeamAtM))
++  {
++    // (The seam's part up to the rim goes.)
++    const TopoDS_Edge E  = TopoDS::Edge(aSeam.Oriented(TopAbs_FORWARD));
++    const double      wS = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(iSeam)), E);
++    const int         IS = DStr.AddShape(E);
++    DStr.ChangeShapeInterferences(IS).Append(
++      ChFi3d_FilPointInDS(wS > wCut ? TopAbs_REVERSED : TopAbs_FORWARD, IS, isSeamAtM ? IQ : IX, wCut));
++  }
++  else if (hasSeam || isSeamAtEnd)
+   {
+     const int IS  = DStr.AddCurve(TopOpeBRepDS_Curve(aSeamOn, std::max(BRep_Tool::Tolerance(aSeam), CPQ.Tolerance())));
+     const int IVs = DStr.AddShape(aFootV(iSeam));
+@@ -16199,8 +16375,8 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+   occ::handle<ChFiDS_SurfData> cap  = new ChFiDS_SurfData();
+   corner->ChangeSetOfSurfData()->Append(cap);
+   cap->ChangeSurf(DStr.AddSurface(TopOpeBRepDS_Surface(Scap, tolapp3d)));
+-  cap->ChangeIndexOfS1(is == 1 ? IC : Fd->Index(io));
+-  cap->ChangeIndexOfS2(is == 1 ? Fd->Index(io) : IC);
++  cap->ChangeIndexOfS1(is == 1 ? ICM : Fd->Index(io));
++  cap->ChangeIndexOfS2(is == 1 ? Fd->Index(io) : ICM);
+   cap->ChangeOrientation() = Fd->Orientation();
+   for (int s = 1; s <= 2; s++)
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index e8e8a587..746ed2dc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -61,6 +61,7 @@
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_HArray1.hxx>
++#include <NCollection_IndexedMap.hxx>
+ #include <NCollection_List.hxx>
+ #include <NCollection_Map.hxx>
+ #include <NCollection_Sequence.hxx>
+@@ -70,6 +71,7 @@
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_Failure.hxx>
+ #include <TopAbs.hxx>
++#include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <TopOpeBRepDS_Curve.hxx>
+@@ -1622,6 +1624,43 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+             {
+               continue;
+             }
++            // (mitcad#7904) The ends of two roundings on analytic pieces, C
++            // closed round its surface with its own seam ending on Fo between
++            // the two ends, under the ball (the wall of a hole that breaks the
++            // edge, no rounding on its rim): left to ChFi3d_JoinAcrossNotches,
++            // which cuts that seam where the blend crosses it. The walk's cut
++            // by C leaves the seam whole, and the solid came out open.
++            if (SA != SB && aUnder.IsEmpty() && !occ::down_cast<ChFiDS_FilSpine>(SA->Spine()).IsNull())
++            {
++              const auto isAnalytic = [&DStr](const occ::handle<ChFiDS_SurfData>& Fd) {
++                if (Fd->Surf() <= 0 || DStr.Surface(Fd->Surf()).Surface().IsNull())
++                {
++                  return false;
++                }
++                const GeomAbs_SurfaceType aType = GeomAdaptor_Surface(DStr.Surface(Fd->Surf()).Surface()).GetType();
++                return aType == GeomAbs_Plane || aType == GeomAbs_Cylinder || aType == GeomAbs_Cone
++                       || aType == GeomAbs_Sphere || aType == GeomAbs_Torus;
++              };
++              NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFoVertices;
++              TopExp::MapShapes(Fo, TopAbs_VERTEX, aFoVertices);
++              bool aSeamUnder = false;
++              for (TopExp_Explorer exE(C, TopAbs_EDGE); exE.More() && !aSeamUnder; exE.Next())
++              {
++                const TopoDS_Edge& aE = TopoDS::Edge(exE.Current());
++                if (BRep_Tool::Degenerated(aE) || !BRep_Tool::IsClosed(aE, C))
++                {
++                  continue;
++                }
++                for (TopExp_Explorer exV(aE, TopAbs_VERTEX); exV.More() && !aSeamUnder; exV.Next())
++                {
++                  aSeamUnder = aFoVertices.Contains(exV.Current());
++                }
++              }
++              if (aSeamUnder && isAnalytic(FdA) && isAnalytic(FdB))
++              {
++                continue;
++              }
++            }
+             // (mitcad#5283) The two ends of one chamfer's stripe, both on
+             // analytic pieces: ChFi3d_JoinAcrossNotches joins them exactly,
+             // the piece over the notch on their surface. This walk's guide is

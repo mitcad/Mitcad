@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: cs [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Úvod Tělesa Plochy Síť 'Plošné díly' Sestava Výroba Statická Modální Vzpěr Tepelná 'Teplotní napětí' Nelineární Únava 'Pádová zkouška' Kmitání Topologie 'Pevnost výtisku' tr:Aircraft Vrtule Čerpadlo 'Vnější proudění' '3D tisk' Laser CNC Správa
+expect-ribbon-labels Úvod Tělesa Plochy Síť 'Plošné díly' Sestava Výroba Statická Modální Vzpěr Tepelná 'Teplotní napětí' Nelineární Únava 'Pádová zkouška' Kmitání Topologie 'Pevnost výtisku' tr:Aircraft Vrtule Čerpadlo 'Vnější proudění' '3D tisk' Laser tr:Saw CNC Správa
 
 command tools.search
 focus-widget commandSearchInput

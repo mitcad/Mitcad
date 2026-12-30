@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build/BuildLists.cpp app/build/ListTables.cpp app/framework/TestDriver.cpp tools/cli
-# The BUILD lists as text (mitcad#1641) in the build VM, as
-# tools/ui-build-lists-text-test.sh on Linux: the shared steps
+# The BUILD lists as text (mitcad#1641) in the build VM: the shared steps
 # tools/ui-scripts/build-lists-text.mitcad-ui on the design that mitcad-cli
-# makes (tools/ui-scripts/build-lists-text.json: three components, one with
-# a long name): the Cut List's Copy as CSV puts rows ending in CRLF on the
+# makes (tools/ui-scripts/build-lists-text.json: three components, one with a
+# long name): the Cut List's Copy as CSV puts rows ending in CRLF on the
 # clipboard and Save as CSV... writes the same; Copy as Text puts the tab's
-# tables there as aligned plain text with CRLF line ends, and Save as
-# Text... writes exactly that text; the Bill of Materials likewise.
+# tables there as aligned plain text with CRLF line ends, and Save as Text...
+# writes exactly that text; the Bill of Materials likewise.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-lists-text-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

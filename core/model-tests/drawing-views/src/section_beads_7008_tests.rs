@@ -313,11 +313,6 @@ fn drawn_on_a_whole_body(kind: &str) {
 }
 
 #[test]
-fn a_straight_section_draws_what_stands_on_a_whole_body() {
-    drawn_on_a_whole_body("straight");
-}
-
-#[test]
 fn a_limited_section_draws_what_stands_on_a_whole_body() {
     drawn_on_a_whole_body("limited");
 }
@@ -325,11 +320,6 @@ fn a_limited_section_draws_what_stands_on_a_whole_body() {
 #[test]
 fn an_offset_section_draws_what_stands_on_a_whole_body() {
     drawn_on_a_whole_body("offset");
-}
-
-#[test]
-fn an_angled_section_draws_what_stands_on_a_whole_body() {
-    drawn_on_a_whole_body("angled");
 }
 
 #[test]

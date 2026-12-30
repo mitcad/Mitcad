@@ -75,9 +75,10 @@ public:
   // kind and the item ("<place>/<id>").
   std::function<void(const QString& kind, const QString& key)> openProfile;
   // Own settings' pencil below the root (mitcad#655): the level's own
-  // process settings in the settings form, `owner` its uid and `name` as
-  // the design shows it. Process's pencil opens the process (openProfile).
-  std::function<void(const QString& owner, const QString& name)> openOwnSettings;
+  // process settings in the settings form, `owner` its uid, `name` as the
+  // design shows it and `occurrence` the path of the occurrence shown (empty:
+  // none). Process's pencil opens the process (openProfile).
+  std::function<void(const QString& owner, const QString& name, const QString& occurrence)> openOwnSettings;
 
 private:
   enum Column { kKey, kValue, kType, kSource };
@@ -143,18 +144,18 @@ private:
   // the choosable items, Edit opens Printers and Processes) and Material
   // (a click or Edit opens Materials), each value under a category ›
   // sub-group heading in the key table's order with the icon of the owner
-  // that gives it; a click on a value opens the settings form's field
-  // (SettingField) and sets that level's own value, shown bold with ↺ after
-  // it. Add a setting… under Printer and Process adds a key of that set.
+  // that gives it, the level's own bold. The values are a summary, set in
+  // the windows Edit opens. At 100 % infill in a pattern that does not work
+  // at it the pattern's row warns, with what to do under it (mitcad#7761).
   // Edit and ↺ follow the value as shown, elided to leave them room inside
   // the Value column; a click on one does its action only, never also the
   // value's (mitcad#827). The profile drop-down is opaque and ends when its
   // list closes, with a choice or without one.
   void addPrintSettings(const QJsonArray& levels, const QSet<QString>& folded, const QString& current,
                         QStringList& rows);
-  // Opens a print value's field (the delegate's editor).
+  // Opens a print profile's drop-down (the delegate's editor).
   void editPrint(QTreeWidgetItem* item);
-  // The native table mounts real shared setting fields and glyph actions;
+  // The native table mounts real profile drop-downs and glyph actions;
   // its cells do not run Qt delegate painting or mouse hit tests.
   void createNativePrintCells();
   // Materials for the body or the component shown (Material's row).
@@ -163,6 +164,8 @@ private:
   void openLevelOwnSettings(const QString& owner);
   // Sets (null: removes) a print value or profile of the shown level, later.
   void setPrint(const QString& set, const QString& key, const QJsonObject& value, const QString& shown);
+  // The message line: a refusal, or (`error` false) what was done.
+  void say(const QString& message, bool error = true);
   void updateButtons();
   // The row's id in logs and refusals: "<level> <set>/<key>".
   static QString rowName(const QTreeWidgetItem* item);
@@ -194,7 +197,6 @@ private:
   // refresh: its levels from the top, not the last one's current row.
   bool m_newTarget = false;
   PrintKeyTable m_keys;     // print_keys (mitcad#655)
-  QString m_addedKey;       // a key Add a setting… added, shown until it is set
   // The print block's widgets by the name their place is logged under.
   QList<QPair<QString, QPointer<QWidget>>> m_printWidgets;
 };

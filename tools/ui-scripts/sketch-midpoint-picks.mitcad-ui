@@ -40,9 +40,7 @@
 #      constraint back.
 # The model's sketch has the constraints with the midpoint ids and no new
 # point.
-# Run by tools/ui-sketch-midpoint-picks-test.sh (Linux),
-# app.ui-macos-sketch-midpoint-picks and
-# tools/ui-windows-sketch-midpoint-picks-test.ps1.
+# Run by tools/ui-sketch-midpoint-picks-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '

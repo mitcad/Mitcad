@@ -13,8 +13,8 @@ use crate::support;
 use std::f64::consts::PI;
 
 use mitcad_tetmesh::diagnosis::{
-    MADE_PER_REGULAR, NAMED_FACES, PER_CUBE, PER_WALL_TRIANGLE, SOURCE_EXACT, WORST_ELEMENTS,
-    elements_of_size, run_report, size_report,
+    MADE_PER_REGULAR, NAMED_FACES, PER_CUBE, PER_TRIANGLE, PER_WALL_TRIANGLE, REGULAR_PER_SQUARE,
+    SOURCE_EXACT, WORST_ELEMENTS, elements_of_size, run_report, size_report,
 };
 use mitcad_tetmesh::{MeshControl, MeshSizes, mesh_body};
 use support::{box_surface, quarter_tube, stepped_frame};
@@ -50,10 +50,14 @@ fn a_box_asks_for_nothing_below_the_largest_size() {
     );
     assert!(report.driving.is_empty(), "{:?}", report.driving);
     assert!(report.constrained_tets > 0);
-    // Five elements thick: no wall's count over the volume's (mitcad#7092).
-    let by_volume = MADE_PER_REGULAR * report.field.elements;
+    // Five elements thick: no wall's count over the volume's (mitcad#7092),
+    // only the triangles its 600 mm² have over the regular ones of 2 mm
+    // (mitcad#7760).
+    let over = report.triangles as f64 - REGULAR_PER_SQUARE * 600.0 / 4.0;
+    assert!(over > 0.0, "{} triangles", report.triangles);
+    let counted = MADE_PER_REGULAR * report.field.elements + PER_TRIANGLE * over;
     assert!(
-        (report.expected.elements - by_volume).abs() < 0.01 * by_volume,
+        (report.expected.elements - counted).abs() < 0.01 * counted,
         "{:?}",
         report.expected
     );

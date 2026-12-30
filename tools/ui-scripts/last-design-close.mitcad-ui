@@ -14,8 +14,7 @@
 #      and saved (the restart is last-design-close-restart.mitcad-ui).
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes). Run by
-# tools/ui-last-design-close-test.sh (Linux),
-# tools/ui-windows-last-design-close-test.ps1 (Windows) and
+# tools/ui-last-design-close-test.sh (Linux) and
 # tools/ui-macos-last-design-close-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

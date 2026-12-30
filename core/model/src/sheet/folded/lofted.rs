@@ -409,6 +409,7 @@ pub(crate) fn lofted_flange<K: Kernel>(
             patches: &patches,
             closed: true,
             tolerance: SEWING,
+            flat_as_planes: false,
         })
         .map_err(|e| {
             placed_at(
@@ -457,6 +458,8 @@ pub(crate) fn lofted_flange<K: Kernel>(
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     };
@@ -590,6 +593,7 @@ fn triangulated_die_formed<K: Kernel>(
             patches: &patches,
             closed: true,
             tolerance: SEWING,
+            flat_as_planes: false,
         })
         .map_err(|e| {
             placed_at(
@@ -655,6 +659,8 @@ fn triangulated_die_formed<K: Kernel>(
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: Some(SheetApproximation {
             triangles: layout.triangles,

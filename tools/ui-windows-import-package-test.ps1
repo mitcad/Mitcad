@@ -47,6 +47,11 @@ Ui-Step 'type the path'                  {
   Ui-TypePath $package
   Ui-FocusMain
 }
+Ui-Step 'Preserve geometry (Enter)'      {
+  Ui-FocusDialog '^Import Design$'
+  Ui-Key 'Return'
+  Ui-FocusMain
+}
 Ui-ExpectNew 'Import of Package.f3z started' 'the import runs in its own process' 60
 Ui-ExpectNew 'Import of Package.f3z asks: ' 'the import asks about the imported bodies' 120
 Ui-Step 'keep the imported bodies (Enter)' {

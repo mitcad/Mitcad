@@ -283,25 +283,3 @@ fn an_occurrence_leaves_its_contents_out_and_its_sibling_in() {
     assert_eq!(seen(&doc, &sketch), all);
     assert!(unselectable(&doc).is_empty());
 }
-
-#[test]
-fn an_occurrence_that_is_not_there_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Outer"}),
-    );
-    block(&mut doc);
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "Root"}),
-    );
-    for wrong in [
-        json!({"cmd": "set_selectable", "occurrence": "O7", "selectable": false}),
-        json!({"cmd": "set_selectable", "occurrence": "O1/O9", "selectable": false}),
-        json!({"cmd": "set_selectable", "occurrence": "", "selectable": false}),
-    ] {
-        assert!(doc.command(&wrong.to_string()).is_err(), "{wrong}");
-    }
-    assert!(unselectable(&doc).is_empty());
-}

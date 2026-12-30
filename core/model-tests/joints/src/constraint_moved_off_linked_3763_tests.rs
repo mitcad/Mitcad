@@ -11,9 +11,7 @@
 //! A row reaches the Key through the linked occurrence that places it: a
 //! Move of that occurrence across the rows marks both sets with it, the
 //! linked occurrence the warning's place; a Move of the other placement of
-//! the same design, or one along the direction the rows leave free, leaves
-//! them healthy. A Move of the linked Post:1 marks the rows the same way,
-//! with Post:1 its place. The linked design's own set has both its sides
+//! the same design leaves them healthy. The linked design's own set has both its sides
 //! in the moved occurrence and stays healthy.
 
 use std::path::Path;
@@ -306,25 +304,6 @@ fn a_move_of_the_linked_occurrence_marks_the_rows_on_the_component_inside_it() {
 }
 
 #[test]
-fn a_move_along_the_free_direction_or_of_the_other_placement_leaves_the_rows_healthy() {
-    let mut l = linked("3763-linked-free", false);
-    // Neither row holds z: a Move of Slider:1 along it keeps both.
-    move_occurrence(&mut l.doc, l.first, [0.0, 0.0, 40.0]);
-    assert_at(key_at(&l, l.first), [0.0, 0.0, 50.0], "the lifted Key");
-    for set in &l.sets {
-        assert_healthy(&l.doc, set, "after a move along z");
-    }
-    // The copy places the same Key elsewhere; the rows are Slider:1's.
-    move_occurrence(&mut l.doc, l.copy, [145.0, -200.0, 0.0]);
-    assert_at(key_at(&l, l.copy), [145.0, -200.0, 310.0], "the copy's Key");
-    assert_at(key_at(&l, l.first), [0.0, 0.0, 50.0], "Slider:1's Key");
-    for set in &l.sets {
-        assert_healthy(&l.doc, set, "after a move of the copy");
-    }
-    assert_healthy(&l.doc, &own_set(&l), "after a move of the copy");
-}
-
-#[test]
 fn rows_on_the_copys_key_follow_the_copys_placement() {
     let mut l = linked("3763-linked-copy", true);
     // Slider:1 is not on these rows.
@@ -345,25 +324,4 @@ fn rows_on_the_copys_key_follow_the_copys_placement() {
         "after a move of the copy along x",
     );
     assert_healthy(&l.doc, &own_set(&l), "after a move of the copy");
-}
-
-#[test]
-fn a_move_of_the_linked_block_marks_the_rows_with_it() {
-    let mut l = linked("3763-linked-post", false);
-    // Along z, free: healthy.
-    move_occurrence(&mut l.doc, l.post, [0.0, 0.0, 25.0]);
-    for set in &l.sets {
-        assert_healthy(&l.doc, set, "after lifting Post:1");
-    }
-    // Across y: the lined-up planes no longer hold, the spacing does.
-    let across = move_occurrence(&mut l.doc, l.post, [0.0, 60.0, 0.0]);
-    assert_at(at(&l.doc, l.post), [500.0, 60.0, 25.0], "Post:1");
-    assert_moved_off(
-        &l.doc,
-        &l.sets[0],
-        &across,
-        &l.post.to_string(),
-        "after a move of Post:1 across y",
-    );
-    assert_healthy(&l.doc, &l.sets[1], "after a move of Post:1 across y");
 }

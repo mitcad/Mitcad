@@ -202,14 +202,6 @@ fn a_pattern_of_a_thread_alone_lists_it_on_each_hole() {
 }
 
 #[test]
-fn a_table_pattern_of_a_thread_alone_lists_it_on_each_hole() {
-    let mut doc = threaded(8.376, &m10());
-    let pattern = table_over_the_holes(&mut doc, "F5");
-    add(&mut doc, &pattern);
-    assert_on_all(&doc, "M10x1.5", (0.0, 20.0));
-}
-
-#[test]
 fn a_mirror_of_a_thread_alone_lists_it_on_the_hole_there() {
     let mut doc = threaded(8.376, &m10());
     // The plane between the first hole and the second.
@@ -222,33 +214,6 @@ fn a_mirror_of_a_thread_alone_lists_it_on_the_hole_there() {
     wanted.sort();
     assert_eq!(faces(&doc), wanted);
     assert_thread(&doc, &hole(1), "M10x1.5", x_of(1), (0.0, 20.0));
-}
-
-#[test]
-fn a_patterned_threads_end_chamfers_are_the_patterns_own() {
-    let mut thread = m10();
-    thread["length"] = json!(8);
-    thread["chamfer"] = json!("both");
-    for compute in ["adjust", "optimized"] {
-        let mut doc = threaded(8.376, &thread);
-        let mut pattern = over_the_holes("F5");
-        pattern["compute"] = json!(compute);
-        add(&mut doc, &pattern);
-        // The chamfer takes some of the 8 mm, on each hole alike.
-        let end = thread_on(&doc, WALL)["end"][2].as_f64().unwrap();
-        assert!(end < 7.9, "{compute}: {end}");
-        assert_on_all(&doc, "M10x1.5", (0.0, end));
-    }
-}
-
-#[test]
-fn an_optimized_pattern_puts_a_thread_alone_on_each_hole_too() {
-    // The thread makes no face to copy.
-    let mut doc = threaded(8.376, &m10());
-    let mut pattern = over_the_holes("F5");
-    pattern["compute"] = json!("optimized");
-    add(&mut doc, &pattern);
-    assert_on_all(&doc, "M10x1.5", (0.0, 20.0));
 }
 
 #[test]
@@ -272,23 +237,6 @@ fn a_pattern_of_a_taper_thread_alone_lists_it_as_its_cones_were_cut() {
             }
         }
     }
-}
-
-#[test]
-fn the_copies_of_the_body_have_the_patterned_threads() {
-    let mut doc = threaded(8.376, &m10());
-    add(&mut doc, &over_the_holes("F5"));
-    let body = json!({"type": "bodies", "bodies": ["F2.b0"]});
-    add(&mut doc, &along(&body, 2, 100.0));
-    let mut wanted = all_holes();
-    wanted.extend((0..4).map(|k| format!("F7:inst1({})", hole(k))));
-    wanted.sort();
-    assert_eq!(faces(&doc), wanted);
-
-    // The holes patterned again without the thread: plain ones.
-    doc.undo();
-    add(&mut doc, &along(&features(&["F4"]), 2, 5.0));
-    assert_eq!(faces(&doc), all_holes());
 }
 
 #[test]

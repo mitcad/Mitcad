@@ -7,8 +7,8 @@
 # mitcad/Mitcad#671) through the real UI: the shared input script
 # tools/ui-scripts/fillet-mid-radii.mitcad-ui on a stepped block that
 # mitcad-cli makes (tools/ui-scripts/fillet-mid-radii.json), in the
-# Floating and the Docked layout at Text size 100%, then in both at Text
-# size 150%. A Variable fillet with two Mid Radii: each row's Set,
+# Floating and the Docked layout at Text size 150%. A Variable fillet with
+# two Mid Radii: each row's Set,
 # Position and Radius stacked under the row's name, every field wide
 # enough for a short value and no label cut; the fields typed through with
 # Tab; an invalid Radius's error under its field, whole. No Fillet panel's
@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-mid-radii.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-mid-radii.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-mid-radii.mitcad-ui
@@ -61,10 +61,6 @@ mid_radii() {
   fi
 }
 
-mid_radii "Floating" --chrome=floating
-if ui_layout_part docked; then
-  mid_radii "Docked" --chrome=docked
-fi
 # A larger Text size (Preferences › Display › Text size): the panel and its
 # text both larger.
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"

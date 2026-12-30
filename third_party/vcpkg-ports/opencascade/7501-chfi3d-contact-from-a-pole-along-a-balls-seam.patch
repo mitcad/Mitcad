@@ -1,0 +1,359 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs over one pole of a ball, or one tip of
+another closed surface of revolution, where the seam leaves it in the contact's
+direction (mitcad#7501): a body with a whole ball too much volume, which passed
+as valid. A second cause of roundings missing beside it.
+
+1. A ball cut by a leaning plane and rounded so that the contact runs over a pole
+keeps a cap whose outline is the contact and a part of the pole's side of the
+face. With the seam in the contact's direction the seam, the contact and that
+side end in one corner of the face's parameters. FUN_NeighboursAtTip of
+TopOpeBRepBuild_WireEdgeSet (patch 6246) joins the edges that meet there, so the
+seam, which bounds the cap nowhere, came into its outline and the other pole's
+side with it: the seam once, at the one of its two places, which adds the whole
+ball to the cap. A degree to either side the seam ends beside the corner and was
+left out, and so it was wherever the seam lies in the part kept.
+
+Where three and more edges end in one point beside a tip, an edge is now joined to
+the first one round that point on its left alone (FUN_NextRoundCorner new). The
+edges are gathered on the face taken forward, so F's region lies on their left:
+the two bound one corner of it. Two edges that come to the point both, or leave
+it both, bound none, and the seam meets no edge there. The ways are the curves'
+own derivatives at their ends, which patch 6826 made right at a tip that is the
+surface's last side. Not told apart, and joined as before, are edges that leave
+in one direction within Precision::Angular (a contact along the seam, patch
+6270), and those about an edge with both its ends in the point: a tip's side
+shorter than the vertex's tolerance, as on the rounding's own surface where a
+ball turns over a sliver. That limit is the one the edges are taken to meet
+within (patch 6826).
+
+2. The walk's start is looked for in the plane square to the edge
+(ChFi3d_Builder::StartSol). Round an edge that turns about an axis that plane
+holds two balls that touch both faces: the one beside the edge and, where the
+radius is nearly the ball's own, one on the axis's other side. The solver found
+either, by where it began: of a ball of 30 cut 29.7 from its centre and leaning by
+8.2 degrees the right one, by 8.3 and 8.5 the other. The walk from that one goes
+round against the edge, its contacts twisted on both faces, and there was no
+rounding ("adjustment by reprocessing the non-written points: no neighbor"). A
+section whose contacts both run back along the guide where neither of them folds
+(ChFi3d_IsSectionTurnedOver new) is put off now, as a narrow one is: the next
+place on the edge is tried, and it is the start only where no other has a section,
+as before. Where the edge bends too tightly for the ball, its own contacts run
+back; ChFi3d_FoldRatio (mitcad#2228) tells that from the edge's bend, above 1. No
+limit is added: the signs and that 1 decide. A slanted end's rim that folds on
+both faces near its tips starts where it did, and the place where such a rounding
+stops is told as before (patch 7055).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7501.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+index 7892b3f5..607acdb3 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+@@ -23,6 +23,7 @@
+ #include <Geom_Surface.hxx>
+ #include <GeomAbs_CurveType.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <gp.hxx>
+ #include <gp_Dir2d.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
+@@ -204,6 +205,160 @@ static bool FUN_EndsAtVertex(const TopoDS_Edge&              E,
+   return true;
+ }
+ 
++//=======================================================================
++// function : FUN_NextRoundCorner
++// purpose  : Where edge E ends in vertex V at a point of F's parameters that
++//            two edges of L and more end in too, theMet keeps of them the one
++//            that bounds F's region on E's left with it (mitcad#7501): the
++//            first one round the point on that side. (Edges are gathered on
++//            F taken forward.) A seam and the contact of a rounding that
++//            leaves the tip in the seam's direction end in one corner there,
++//            and the region kept need not be the seam's. Edges that leave
++//            the point in one direction are not told apart and stay, as do
++//            those about an edge that is no longer than the point is wide.
++//=======================================================================
++
++static void FUN_NextRoundCorner(const TopoDS_Edge&                    E,
++                                const TopoDS_Vertex&                  V,
++                                const TopoDS_Face&                    F,
++                                const NCollection_List<TopoDS_Shape>& L,
++                                const double                          TolU,
++                                const double                          TolV,
++                                NCollection_List<TopoDS_Shape>&       theMet)
++{
++  // An edge's end in V: the way from it along the edge, and whether the edge comes in there.
++  struct EdgeEnd
++  {
++    TopoDS_Shape Edge;
++    gp_Pnt2d     Point;
++    gp_Vec2d     Way;
++    bool         IsIn = false;
++  };
++
++  const auto addEnds = [&](const TopoDS_Shape& theE, NCollection_Sequence<EdgeEnd>& theEnds) {
++    const TopoDS_Edge& anE = TopoDS::Edge(theE);
++    if (anE.Orientation() != TopAbs_FORWARD && anE.Orientation() != TopAbs_REVERSED)
++    {
++      return false;
++    }
++    double                          f = 0., l = 0., tolpc = 0.;
++    const occ::handle<Geom2d_Curve> PC = FC2D_CurveOnSurface(anE, F, f, l, tolpc, true);
++    if (PC.IsNull())
++    {
++      return false;
++    }
++    TopoDS_Vertex Vf, Vl;
++    TopExp::Vertices(anE, Vf, Vl);
++    for (const bool isFirst : {true, false})
++    {
++      const TopoDS_Vertex& aV = isFirst ? Vf : Vl;
++      if (aV.IsNull() || !aV.IsSame(V))
++      {
++        continue;
++      }
++      EdgeEnd anEnd;
++      anEnd.Edge = theE;
++      PC->D1(isFirst ? f : l, anEnd.Point, anEnd.Way);
++      if (anEnd.Way.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      if (!isFirst)
++      {
++        anEnd.Way.Reverse();
++      }
++      anEnd.IsIn = isFirst == (anE.Orientation() == TopAbs_REVERSED);
++      // (An edge that is the tip has both its vertices there, and stands in the vertex's list for each.)
++      bool isNew = true;
++      for (int i = 1; i <= theEnds.Length() && isNew; i++)
++      {
++        isNew = !theEnds(i).Edge.IsEqual(theE) || theEnds(i).IsIn != anEnd.IsIn;
++      }
++      if (isNew)
++      {
++        theEnds.Append(anEnd);
++      }
++    }
++    return true;
++  };
++
++  if (F.Orientation() != TopAbs_FORWARD)
++  {
++    return;
++  }
++  NCollection_Sequence<EdgeEnd> anOwn, anAll;
++  if (!addEnds(E, anOwn))
++  {
++    return;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(L); it.More(); it.Next())
++  {
++    if (!addEnds(it.Value(), anAll))
++    {
++      return;
++    }
++  }
++
++  NCollection_List<TopoDS_Shape> aNext;
++  for (int i = 1; i <= anOwn.Length(); i++)
++  {
++    const EdgeEnd&                anO = anOwn(i);
++    NCollection_Sequence<EdgeEnd> aHere;
++    NCollection_Sequence<double>  aTurns;
++    double                        aLeast = RealLast();
++    bool                          isTold = true;
++    for (int k = 1; k <= anAll.Length(); k++)
++    {
++      const EdgeEnd& anA = anAll(k);
++      if (std::abs(anO.Point.X() - anA.Point.X()) >= TolU || std::abs(anO.Point.Y() - anA.Point.Y()) >= TolV
++          || (anA.Edge.IsEqual(E) && anA.IsIn == anO.IsIn))
++      {
++        continue;
++      }
++      // (On the left of an edge that goes out from the point lies what comes next against the clock.)
++      double aTurn = anO.Way.Angle(anA.Way) * (anO.IsIn ? -1. : 1.);
++      isTold       = isTold && std::abs(aTurn) > Precision::Angular();
++      aTurn += aTurn < 0. ? 2. * M_PI : 0.;
++      // (Nor where an edge has both its ends here, a tip's side shorter than its vertex: the ways out of
++      // the two points it joins are not those out of one.)
++      isTold = isTold && !anA.Edge.IsEqual(E);
++      for (int m = 1; m <= aHere.Length(); m++)
++      {
++        isTold = isTold && !anA.Edge.IsEqual(aHere(m).Edge);
++      }
++      aHere.Append(anA);
++      aTurns.Append(aTurn);
++      aLeast = std::min(aLeast, aTurn);
++    }
++    for (int k = 1; k <= aHere.Length(); k++)
++    {
++      const bool isNext = aTurns(k) <= aLeast + Precision::Angular() && aHere(k).IsIn != anO.IsIn;
++      if (aHere.Length() < 2 || !isTold || isNext)
++      {
++        aNext.Append(aHere(k).Edge);
++      }
++    }
++  }
++
++  // (In their order, each once.)
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theMet); it.More();)
++  {
++    bool isKept = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itN(aNext); itN.More() && !isKept; itN.Next())
++    {
++      isKept = itN.Value().IsEqual(it.Value());
++    }
++    if (isKept)
++    {
++      it.Next();
++    }
++    else
++    {
++      theMet.Remove(it);
++    }
++  }
++}
++
+ //=======================================================================
+ // function : FUN_NeighboursAtTip
+ // purpose  : The edges of L that meet edge E at vertex V in the parameters
+@@ -281,6 +436,7 @@ static bool FUN_NeighboursAtTip(const TopoDS_Edge&                    E,
+       return false;
+     }
+   }
++  FUN_NextRoundCorner(E, V, F, L, TolU, TolV, aMet);
+   theNeighbours.Clear();
+   theNeighbours.Append(aMet);
+   return true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 61ab3f81..410505e4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -31,6 +31,7 @@
+ #include <Geom_BSplineCurve.hxx>
+ #include <NCollection_Array2.hxx>
+ #include <Blend_FuncInv.hxx>
++#include <BRepBlend_ConstRad.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <BRep_Builder.hxx>
+ #include <BRepClass3d_SolidClassifier.hxx>
+@@ -1762,6 +1763,77 @@ static bool ChFi3d_OnSeam(const BRepAdaptor_Surface& S, const double U, const do
+   return false;
+ }
+ 
++static bool ChFi3d_FoldRatio(const TopoDS_Edge&       E,
++                             const BRepAdaptor_Curve& C,
++                             const TopoDS_Face&       F,
++                             const TopAbs_Orientation OnF,
++                             const TopoDS_Face&       G,
++                             const double             R,
++                             const double             T,
++                             double&                  Ratio);
++
++//=======================================================================
++// function : ChFi3d_IsSectionTurnedOver
++// purpose  : Whether the section theSol of a ball of theRadius at theW, the
++//            place theT of edge theE, runs back along the guide with its
++//            contacts on both faces where neither of them folds
++//            (ChFi3d_FoldRatio): the ball on the other side of a round
++//            edge's axis (mitcad#7501). The plane square to such an edge
++//            meets the faces there too, and a ball nearly as large as
++//            theirs fits: its contacts go round against the edge, and the
++//            walk from it is twisted all along. (Where the edge bends too
++//            tightly for the ball its own contacts run back as well.)
++//=======================================================================
++
++static bool ChFi3d_IsSectionTurnedOver(const occ::handle<BRepAdaptor_Surface>& HS1,
++                                       const occ::handle<BRepAdaptor_Surface>& HS2,
++                                       const occ::handle<ChFiDS_ElSpine>&      HGuide,
++                                       const double                            theW,
++                                       const TopoDS_Edge&                      theE,
++                                       const double                            theT,
++                                       const double                            theRadius,
++                                       const int                               theChoix,
++                                       const double                            theTol,
++                                       const math_Vector&                      theSol)
++{
++  BRepBlend_ConstRad aFunc(HS1, HS2, HGuide);
++  aFunc.Set(theRadius, theChoix);
++  aFunc.Set(theW);
++  if (!aFunc.IsSolution(theSol, theTol) || aFunc.IsTangencyPoint())
++  {
++    return false;
++  }
++  gp_Pnt aP;
++  gp_Vec aT;
++  HGuide->D1(theW, aP, aT);
++  if (aFunc.TangentOnS1().Dot(aT) >= 0. || aFunc.TangentOnS2().Dot(aT) >= 0.)
++  {
++    return false;
++  }
++  const BRepAdaptor_Curve aCurve(theE);
++  for (const bool isFirst : {true, false})
++  {
++    const TopoDS_Face& aF     = isFirst ? HS1->Face() : HS2->Face();
++    const TopoDS_Face& aG     = isFirst ? HS2->Face() : HS1->Face();
++    double             aRatio = 0.;
++    int                aSeen  = 0;
++    TopAbs_Orientation anOn   = TopAbs_FORWARD;
++    for (TopExp_Explorer anExp(aF, TopAbs_EDGE); anExp.More(); anExp.Next())
++    {
++      if (anExp.Current().IsSame(theE))
++      {
++        anOn = anExp.Current().Orientation();
++        aSeen++;
++      }
++    }
++    if (aSeen != 1 || !ChFi3d_FoldRatio(theE, aCurve, aF, anOn, aG, theRadius, theT, aRatio) || aRatio > 1.)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : StartSol
+ // purpose  : Calculates a starting solution :
+@@ -2114,6 +2186,34 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+         }
+         continue;
+       }
++      // (Nor is the ball on the axis's other side, mitcad#7501: put off as a
++      // narrow one is.)
++      if (!aKnifeSpine.IsNull() && aKnifeSpine->IsConstant(iedge)
++          && ChFi3d_IsSectionTurnedOver(HS1,
++                                        HS2,
++                                        HGuide,
++                                        w,
++                                        Spine->Edges(iedge),
++                                        woned,
++                                        aKnifeSpine->Radius(iedge),
++                                        Choix,
++                                        tolapp3d,
++                                        SolDep))
++      {
++        if (!aNarrowFound)
++        {
++          aNarrowFound = true;
++          aNarrowP1    = P1;
++          aNarrowP2    = P2;
++          aNarrowW     = w;
++          aNarrowEdge  = iedge;
++        }
++        if (ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr, "fillet walk: the section at w %.9g is turned over: put off\n", w);
++        }
++        continue;
++      }
+       // (Nor is a section with a contact within the walk's tolerance of its
+       // face's seam: each step from it counts as leaving the face, and the
+       // walk makes no path where the contact runs into the corner of the

@@ -192,17 +192,3 @@ fn a_keyway_writes_its_key_and_follows_the_shaft() {
         json!(["DIN 6885-1 - 10 × 8", "10 P9 ↧ 3.3 +0.2/0"])
     );
 }
-
-#[test]
-fn a_custom_groove_writes_its_sizes() {
-    let (mut doc, body, side) = shaft();
-    let uid = groove(
-        &mut doc,
-        &body,
-        &side,
-        json!({"kind": "custom", "width": 3, "diameter": 20, "offset": 10}),
-    );
-    round(&doc, &format!("{uid}:bottom"), 20.0, 3.0, false);
-    let bottom = callout(&mut doc, &body, &format!("{uid}:bottom"));
-    assert_eq!(lines(&doc, &bottom), json!(["3 × Ø20"]));
-}

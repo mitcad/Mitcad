@@ -162,21 +162,68 @@ fn the_summary_is_kept_on_the_root_saved_and_read_back() {
     assert!(error.contains("revision"), "{error}");
 }
 
+/// The Component name (mitcad#7917) is the root component's: set with the
+/// summary in one step or not at all, and read as Rename leaves it.
 #[test]
-fn an_imported_summary_shows_and_keeps_its_source_value() {
-    // The `.ipt` import's Summary set on the root is the same set.
+fn the_component_name_is_the_roots_and_set_with_the_summary() {
     let mut doc = Document::new(MockKernel::default());
+    let named = |doc: &Document<MockKernel>| {
+        (
+            properties(doc)["component_name"].clone(),
+            properties(doc)["summary"]["title"].clone(),
+        )
+    };
+    let is = |name: &str, formula: Value, title: &str| {
+        (
+            json!({"name": name, "formula": formula, "file_name": null}),
+            json!(title),
+        )
+    };
+    // The default root name is none.
+    assert_eq!(named(&doc), is("", Value::Null, ""));
+    let set = command(
+        &mut doc,
+        json!({"cmd": "set_design_summary", "component_name": " Gearbox ", "title": "Housing"}),
+    );
+    assert_eq!(set["changed"], 2, "{set}");
+    assert_eq!(set["component_name"]["name"], "Gearbox");
+    assert_eq!(named(&doc), is("Gearbox", Value::Null, "Housing"));
+    assert_eq!(doc.undo_depth(), 1);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(named(&doc), is("", Value::Null, ""));
+    command(&mut doc, json!({"cmd": "redo"}));
+
+    // A name another component has refuses the title with it.
     command(
         &mut doc,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Summary", "key": "Title",
-               "value": "Bracket", "source": "ipt"}),
+        json!({"cmd": "create_component", "name": "Shaft"}),
     );
-    assert_eq!(properties(&doc)["summary"]["title"], "Bracket");
+    let depth = doc.undo_depth();
+    doc.command(
+        &json!({"cmd": "set_design_summary", "component_name": "Shaft", "title": "Other"})
+            .to_string(),
+    )
+    .unwrap_err();
+    assert_eq!(named(&doc), is("Gearbox", Value::Null, "Housing"));
+    assert_eq!(doc.undo_depth(), depth);
+
+    // Rename and its formula show here; a name typed takes the formula's
+    // place, an empty one gives the default back.
     command(
         &mut doc,
-        json!({"cmd": "set_design_summary", "title": "Bracket, left"}),
+        json!({"cmd": "rename_component", "component": "C0", "formula": "'Gear' & 'box 2'"}),
     );
-    assert_eq!(summary_rows(&doc), ["Title = Bracket, left (ipt, edited)"]);
+    assert_eq!(
+        named(&doc),
+        is("Gearbox 2", json!("'Gear' & 'box 2'"), "Housing")
+    );
+    let set = command(
+        &mut doc,
+        json!({"cmd": "set_design_summary", "component_name": ""}),
+    );
+    assert_eq!(set["changed"], 1, "{set}");
+    assert_eq!(named(&doc), is("", Value::Null, "Housing"));
+    assert_eq!(doc.assembly().root_name, "Root");
 }
 
 #[test]

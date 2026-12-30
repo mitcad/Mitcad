@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Asking before keeping a change that moves components off assembly
 //! constraints (mitcad#5818; `reference/assemblies.md`, "Asking before
-//! moving components off assembly constraints"): the application's
+//! moves off constraints"): the application's
 //! commands `set_constraint_questions` (the window asks) and
 //! `break_constraints` (the user's Continue: the same change kept), and the
 //! `constraint_question` query (the rows a refused change would move off).

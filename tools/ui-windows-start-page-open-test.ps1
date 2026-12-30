@@ -6,8 +6,7 @@
 # check-all sources: tools/ui-scripts/start-page-menu.mitcad-ui app/framework/KeptCallback.hpp app/framework/Dialogs.cpp
 # New Design and a recent design's card on the Start page show their design
 # (mitcad#3565, GitHub mitcad/Mitcad#1205: on Windows 11 in German the page
-# stayed and took no more clicks) in the build VM, as
-# tools/ui-start-page-open-test.sh on Linux: two designs that mitcad-cli
+# stayed and took no more clicks) in the build VM: two designs that mitcad-cli
 # makes, put in the recent list by start-page-open-fixture.mitcad-ui, then
 # MitCad on the Start tab with a new user's settings:
 #   1. Floating, German: New Design at launch, a card after Home, New

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -18,6 +19,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
 #include "../library/PartOptions.hpp"
+#include "../library/PartRegions.hpp"
 #include "../mcp/LogNames.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -140,9 +142,35 @@ QString keyOf(const Part& part) {
   return QStringLiteral("%1|%2|%3").arg(part.library, part.component, part.config);
 }
 
+// What a junction's candidates are asked once for: where it is, what the
+// profiles are and (mitcad#7472, `meets` has no id) how they meet.
 QString junctionKey(const QJsonObject& junction) {
+  QJsonArray fits{junction.value(QStringLiteral("kind")), junction.value(QStringLiteral("systems"))};
+  for (const char* side : {"a", "b"}) {
+    const QJsonObject profile = junction.value(QLatin1String(side)).toObject();
+    fits.append(profile.value(QStringLiteral("part")));
+    fits.append(profile.value(QStringLiteral("bores")));
+  }
   return text(junction, "id") + QLatin1Char('|') +
-         QString::fromUtf8(QJsonDocument(junction.value(QStringLiteral("systems")).toArray()).toJson(QJsonDocument::Compact));
+         QString::fromUtf8(QJsonDocument(fits).toJson(QJsonDocument::Compact));
+}
+
+// A connection of `library_build_candidates` (mitcad#7472).
+Part connectionPart(const QJsonObject& entry) {
+  Part part;
+  part.connection = true;
+  part.library = text(entry, "library");
+  part.url = text(entry, "url");
+  part.rev = text(entry, "rev");
+  part.version = text(entry, "version");
+  part.component = text(entry, "id");
+  part.name = text(entry, "name");
+  part.description = text(entry, "description");
+  part.supplier = text(entry, "supplier");
+  part.mountable = entry.value(QStringLiteral("mountable")).toBool();
+  part.flips = entry.value(QStringLiteral("flips")).toBool();
+  part.key = connectionKey(part.library, part.component);
+  return part;
 }
 
 // The part's ids by which a source of the design is found.
@@ -342,7 +370,29 @@ QString Part::label() const {
   return shown;
 }
 
+void nameByRegion(QJsonObject& fields) {
+  const QString region = placedStandardsRegion();
+  if (!region.isEmpty()) {
+    fields.insert(QStringLiteral("standards_region"), region);
+  }
+}
+
+QJsonObject Part::connectionRef() const {
+  QJsonObject way{{QStringLiteral("library"), library}, {QStringLiteral("id"), component}};
+  if (!url.isEmpty()) {
+    way.insert(QStringLiteral("url"), url);
+  }
+  if (!rev.isEmpty()) {
+    way.insert(QStringLiteral("rev"), rev);
+  }
+  nameByRegion(way);
+  return way;
+}
+
 QJsonObject Part::ref() const {
+  if (connection) {
+    return connectionRef();
+  }
   QJsonObject part;
   // A sketch's region (mitcad#5762): the section alone.
   if (!section.isEmpty()) {
@@ -364,6 +414,7 @@ QJsonObject Part::ref() const {
   if (!parameters.isEmpty()) {
     part.insert(QStringLiteral("parameters"), parameters);
   }
+  nameByRegion(part);
   return part;
 }
 
@@ -537,6 +588,7 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
   m_sources = sources;
   m_byJunction.clear();
   m_refused.clear();
+  m_refusals.clear();
 }
 
 void Catalog::refreshScrews(const CommandContext& context) {
@@ -697,7 +749,19 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
                                  .value(QStringLiteral("a"))
                                  .toArray();
   const bool wood = junction.value(QStringLiteral("wood")).isObject();
+  // The libraries' connections (mitcad#7472), and the connectors they place.
+  QSet<QString> placedBy;
+  for (const QJsonValue& value : answer.value(QStringLiteral("connections")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    parts.append(connectionPart(entry));
+    const QJsonObject body = entry.value(QStringLiteral("part")).toObject();
+    placedBy.insert(text(body, "library") + QLatin1Char('|') + text(body, "component"));
+  }
   for (const QJsonValue& value : answer.value(QStringLiteral("components")).toArray()) {
+    const QJsonObject listed = value.toObject();
+    if (placedBy.contains(text(listed, "library") + QLatin1Char('|') + text(listed, "id"))) {
+      continue;
+    }
     QSet<QString> sized;
     for (Part part : partsOf(value.toObject())) {
       if (wood && part.isWoodFastener()) {
@@ -719,7 +783,16 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
       parts.append(part);
     }
   }
+  QHash<QString, QString> refusals;
+  for (const QJsonValue& value : answer.value(QStringLiteral("refused_connections")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    refusals.insert(connectionPart(entry).key, QStringLiteral("%1: %2").arg(text(entry, "name"), mitcad::modelMessage(text(entry, "reason"))));
+  }
+  QJsonArray unfitting = answer.value(QStringLiteral("refused_connections")).toArray();
   for (const QJsonValue& value : answer.value(QStringLiteral("refused")).toArray()) {
+    unfitting.append(value);
+  }
+  for (const QJsonValue& value : std::as_const(unfitting)) {
     const QJsonObject entry = value.toObject();
     // {id, name, library, reason}
     const QString name = text(entry, "name").isEmpty() ? text(entry, "id") : text(entry, "name");
@@ -732,6 +805,7 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
   const std::lock_guard<std::mutex> lock(m_mutex);
   m_byJunction.insert(key, parts);
   m_refused.insert(key, nearly);
+  m_refusals.insert(key, refusals);
   for (auto it = rows.cbegin(); it != rows.cend(); ++it) {
     m_rows.insert(it.key(), it.value());
   }
@@ -739,6 +813,16 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
     *refused = nearly;
   }
   return parts;
+}
+
+QString Catalog::refusal(const QJsonObject& junction, const QString& key) {
+  forJunction(junction); // asked once
+  const std::lock_guard<std::mutex> lock(m_mutex);
+  return m_refusals.value(junctionKey(junction)).value(key);
+}
+
+QString connectionKey(const QString& library, const QString& id) {
+  return QStringLiteral("connection:%1|%2").arg(library, id);
 }
 
 QStringList Catalog::rowsOf(const QString& key) const {

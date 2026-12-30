@@ -34,7 +34,14 @@ To make only the texts or only the icons smaller or larger, move the
 **Text size** and **Icon size** sliders under it: 80% to 200% in steps of
 5%, on top of the Interface size. Icon size covers the toolbar, the
 Browser and the panels, and also the icons in menus, drop-down lists and
-text fields (on macOS the menu bar's menus keep the system's size). The
+text fields (on macOS the menu bar's menus keep the system's size). To make
+only the icons in the command panel larger, for example Extrude's and
+Joint's choices, and leave the toolbar as it is, clear **Same as Icon
+size** under them and move the **Command panel icon size** slider: 80% to
+200%. It then replaces the Icon size in the panels of all commands; the
+color swatches and the pictures of materials there keep the Icon size. A
+row of icons that no longer fits goes under its label and on to more
+lines. Check **Same as Icon size** to go back. The
 toolbar's and the timeline's icons fill most of their buttons and cells
 and are drawn with a finer outline than elsewhere; at 100% on a screen
 without display scaling the fine lines look lighter, at a higher
@@ -132,9 +139,9 @@ covers the view:
   page a right click shows no menu; the 3D view's menu is there again
   once a design is shown.
 - Click a project to browse it: the path at the top (the project, then
-  each folder; click a part to go back up), its folders as buttons (click
-  one to go in), and its designs as cards with their preview, name, folder
-  and when they last changed. Click a card to open the design; it then
+  each folder; click a part to go back up), its folders as a tree, and
+  beside it the designs of the folder you choose as cards with their
+  preview, name, folder and when they last changed. Click a card to open the design; it then
   shows under Recent too. In a project on this computer or in a Git
   repository, right-click a design's card for **Open**, **Pin**, **Show
   in Folder**, **Rename…**, **Move to Project…** and **Delete**. Rename… asks the new name; a name that
@@ -147,13 +154,27 @@ covers the view:
   and a window with the design open follows the new name or closes. A
   pinned design keeps its pin when it is renamed. A design that has no preview on this computer
   shows the icon of its type: MitCad downloads nothing to make one.
-- The two buttons at the right end of the path switch how a project is
-  shown. **Cards** walks it one folder at a time, as above. **Tree** shows
-  the project's folders as a tree beside the chosen folder's designs:
-  click a folder in the tree to show its designs. With the keyboard, the
-  arrow keys move in the tree and fold or unfold a folder, Enter goes to
-  the folder's designs and Enter on a design opens it. MitCad remembers
-  your choice for every project.
+- The two buttons at the right end of the path, **Tree** and **Cards**,
+  switch how a project is shown; when there is little room they show their
+  icons only. **Tree** is the first view: click a folder in the tree to
+  show what is in it. With the keyboard, the arrow keys move in the tree
+  and fold or unfold a folder, Enter goes to the folder's designs and
+  Enter on a design opens it. **Cards** walks the project one folder at a
+  time, without the tree: its folders are buttons, click one to go in.
+  MitCad remembers your choice for every project.
+- In Tree, the project's other files (a PDF, a picture, a text file) come
+  after the folder's designs, each with the icon of its type and its whole
+  name. Click one to open it with the app your system uses for it. In a
+  project on this computer or in a Git repository, right-click it for
+  **Open**, **Show in Folder**, **Rename…** and **Delete**, and right-click
+  a folder in the tree, or the project's top row, for **Add Files…**, which
+  copies files you choose into it. As in the Projects panel, each change is
+  a new version of the project.
+- To move a file to another folder of its project in Tree, drag its card
+  or row onto the folder, as a design below. Drag a folder of the tree onto
+  another folder, or onto the project's top row, to move it with everything
+  in it; it cannot go into itself or a folder inside it. A window with a
+  design of the folder open follows it.
 - To move a design to another folder of its project, drag its card or row
   onto the folder: a folder in the tree or the project's top row there, a
   folder button, or a part of the path at the top (the project's name takes
@@ -435,7 +456,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   Propeller · Pump · External Flow**, each with everything its type needs from a new study to the
   report ([Simulation](simulation.md#simulation)); it opens on Static, or on the study
   type you used last. **Make** has a
-  tab for each manufacturing method, **3D Print · Laser · CNC**, each
+  tab for each manufacturing method, **3D Print · Laser · Saw · CNC**, each
   with materials, annotations and inspection; it opens on 3D Print, or on
   the Make tab you used last.
   **Render** has the Render tab: its stages **1 Look**, **2 Light**,
@@ -453,7 +474,9 @@ of Windows and Linux has the same title bar row and toolbar panel):
   closes it.
   Every workspace works on the same design; only the toolbar's tabs
   change. The selector is locked while
-  you edit a sketch. Home shows the Start page from any workspace.
+  you edit a sketch. Home shows the Start page from any workspace. Each
+  workspace also has a command that you can give a key, such as Switch to
+  Simulate ([Commands and shortcuts](commands-and-shortcuts.md#commands-and-shortcuts)).
 - **Title bar row (macOS):** Undo and Redo, the workspace tabs as a
   segmented control, the quick-access group, the design's name in the
   middle and the command search. Under it the toolbar's groups are
@@ -497,7 +520,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
   view's width, by default a third). A longer name is cut short. With
   **Card**, drag the card's right edge to make it wider or narrower;
   MitCad keeps the width for the next start. A name that is cut short
-  shows in full in its tooltip.
+  shows in full in its tooltip. A collapsed Browser keeps its width, also
+  after a restart, and so does the History list under it.
 - **The Browser's height** follows its rows. The Browser grows as
   folders open, down to the Timeline, and only then scrolls. It shrinks
   as folders close.
@@ -653,6 +677,24 @@ A message's tooltip in the history ends with its log entry number
 `Message log entry 12:` with the message as you read it, in the
 interface language, among the log's own lines of what led to it, which
 stay in English.
+
+**Read and copy a whole message.** A message may be longer than the band,
+the status bar or a line of the history. In the history, click such a
+message to show all of it, and click it again to show it on one line. For
+a message whose click does something else, right-click it and choose
+**Show Whole Message**. The arrow keys move from message to message, and
+Enter does what a click does. What you copy is always the whole message
+with its level:
+
+- **Copy Message**: right-click the message in the band, in the status bar
+  or in the history. In the history, Ctrl+C copies the message you are at.
+- **Copy All Messages**: right-click in the history. You get every message
+  that it lists, one per line, with its time.
+- **Copy File Path**: right-click a message about a file, such as the
+  warning about a linked design that MitCad could not read or about a part
+  that an import did not find. You get the full path of the file that
+  MitCad looked for. When the message is about several files, **Copy File
+  Paths** copies them one per line.
 
 In the Docked layout the messages show in the status bar until the
 next message, with the level's icon, or until another design is new or
@@ -1346,7 +1388,8 @@ change **Turn View Left**, **Turn View Right**, **Turn View Up** and
 **Turntable** (View › Turntable, and its button on the navigation bar)
 turns the view on and on about the design's vertical Z axis, through the
 middle of the shown bodies, as on a turntable: for example to show the
-whole design while you record a tutorial. The turn starts from the
+whole design while you record a tutorial. Components placed so far away
+that Fit leaves them out do not move that middle. The turn starts from the
 current view and keeps its zoom and projection. Click Turntable again to
 stop it where it is; the button shows checked while the view turns. Any
 navigation stops it too: an orbit, a pan or a zoom with the mouse, the
@@ -1549,7 +1592,8 @@ Cloud Preferences…**. The project indicator shows a project's state: up to
 date, newer versions on the remote, or saves that wait. Its menu offers
 **Retry Uploads Now** only while a MitCad Cloud project's uploads fail.
 
-The **View menu** has the standard views, Look At, Fit, the camera, the
+The **View menu** has the standard views, **Multiple Viewports** for a 3D
+sketch (see [3D sketches](sketches.md#3d-sketches)), Look At, Fit, the camera, the
 display styles, the background, Grid and Snaps, and the named views. Its
 **Panels** submenu shows and hides the panels: Projects, Browser,
 Timeline, Command (Docked), Chat and Comments…. A snapshot of the view and
@@ -2105,6 +2149,16 @@ faint copies show through it, on purpose: the selection's with
 x-ray with their outline in the hover color, so that you find a step
 whose faces are hidden, as the pointer over a body's row in the Browser
 finds a hidden body.
+
+Your own geometry wins over an axis under it. Where a sketch curve or
+point, or an edge or corner of a body, lies on an axis of the origin or on
+a construction axis, the pointer highlights your own item and a click picks
+it, also a construction line and also in a command's input that takes both,
+such as Revolve's Axis. The same holds where you see such an item through
+an origin or construction plane in front of it; beside the item a click
+picks the plane. To pick the axis, click it where your own item does not
+cover it, hold the button still for the list described below, or click the
+axis's row in the Browser.
 
 **Click adds to the selection in the 3D view** (Preferences › Design,
 off by default) selects several items without Ctrl. While it is on, a

@@ -70,8 +70,7 @@ pixel falls in the frame, scaled to the image. Prints the same JSON as
 height.
 
 --png-changed compares a region of two PNG images of the same size (the
-app's --screenshot of the view, tools/ui-version-watermark-test.sh) and
-prints JSON: pixels, the region's, and changed, those that differ by more
+app's --screenshot of the view) and prints JSON: pixels, the region's, and changed, those that differ by more
 than 24 in a channel.
 
 --vertical-lines finds the lines down the region at least `length`
@@ -132,9 +131,15 @@ def region_rows(path, rx, ry, rw, rh):
     rx, ry = max(0, rx), max(0, ry)
     rw, rh = min(rw, width - rx), min(rh, height - ry)
     rows = []
+    # What X servers write nearly always: a byte a channel, blue first. Whole
+    # rows are taken apart then, not pixel after pixel (mitcad#7669).
+    whole_bytes = step == 4 and order == "little" and masks == (0xff0000, 0xff00, 0xff)
     for y in range(ry, ry + rh):
         start = y * bytes_per_line + rx * step
         line = pixels[start:start + rw * step]
+        if whole_bytes:
+            rows.append(list(zip(line[2::4], line[1::4], line[::4])))
+            continue
         row = []
         for x in range(0, len(line), step):
             value = int.from_bytes(line[x:x + step], order)
@@ -304,7 +309,10 @@ def object_mask(rows):
     mask = set()
     for y, row in enumerate(rows):
         background = Counter(row[:8]).most_common(1)[0][0]
-        for x, (r, g, b) in enumerate(row):
+        for x, colour in enumerate(row):
+            if colour == background:
+                continue
+            r, g, b = colour
             if max(abs(r - background[0]), abs(g - background[1]), abs(b - background[2])) > 24:
                 mask.add((x, y))
     return mask

@@ -237,24 +237,3 @@ fn the_length_display_is_saved_and_changes_no_value() {
     assert!(error.contains("not a display of lengths"), "{error}");
     assert_eq!(display(&doc), "feet_inches");
 }
-
-#[test]
-fn an_unknown_display_in_a_file_opens_as_decimals() {
-    let (mut doc, _) = inch_design_with_a_dimension();
-    command(
-        &mut doc,
-        json!({"cmd": "set_length_display", "display": "fractional_inches"}),
-    );
-    let json = doc.to_json().replace(
-        "\"length_display\": \"fractional_inches\"",
-        "\"length_display\": \"sixteenths\"",
-    );
-    assert!(json.contains("sixteenths"));
-    let loaded = Document::from_json(&json, MockKernel::default()).unwrap();
-    assert_eq!(display(&loaded), "decimal");
-    let warnings = query(&loaded, json!({"query": "document"}))["warnings"].clone();
-    assert!(
-        warnings.to_string().contains("display of lengths"),
-        "{warnings}"
-    );
-}

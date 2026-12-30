@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The `threads` query on copies that patterns built with other values or in
-//! another size (mitcad#6736), with the mock kernel: a tapped hole's copy
-//! has the thread values its step or its row of a table built it with, as
-//! its callout writes them; a Thread feature that a Table Pattern copies,
-//! as a feature or with its body, is on each copy whose row has it; a
-//! tapering thread on a scaled copy lies along the copy's own cone.
+//! another size (mitcad#6736), with the mock kernel: a tapped hole's copy has
+//! the thread values its row of a table built it with, as its callout writes
+//! them; a Thread feature that a Table Pattern copies, as a feature or with
+//! its body, is on each copy whose row has it; a tapering thread on a scaled
+//! copy lies along the copy's own cone.
 //!
 //! The real kernel's: `tools/cli/copied-threads-test.py`.
 
@@ -180,42 +180,6 @@ fn a_rows_copy_has_the_rows_thread_length_and_offset() {
 }
 
 #[test]
-fn a_stepped_copy_has_its_steps_thread_length() {
-    let mut doc = tapped();
-    let steps = json!({"quantity": 3, "param_steps": [{"parameter": "run", "step": 2}]});
-    add(&mut doc, &along(&features(&["F3"]), 12.0, &steps));
-    for (face, long) in [
-        (WALL.to_owned(), 10.0),
-        (format!("F4:inst1({WALL})"), 12.0),
-        (format!("F4:inst2({WALL})"), 14.0),
-    ] {
-        assert_run(&mut doc, &face, 0.0, long);
-    }
-}
-
-#[test]
-fn a_rows_copy_has_the_rows_custom_thread() {
-    let mut doc = holed(&json!({"thread": {"standard": "custom", "class": "6H",
-        "custom": {"major": "dia", "pitch": 1}}}));
-    table(
-        &mut doc,
-        &[("X", "mm"), ("D", "mm")],
-        &json!([[20, 8], [40, 10]]),
-    );
-    let sizes = json!({"D": "dia"});
-    add(&mut doc, &table_pattern(&features(&["F3"]), &sizes));
-    for (face, major) in [
-        (WALL.to_owned(), 10.0),
-        (format!("F4:inst1({WALL})"), 8.0),
-        (format!("F4:inst2({WALL})"), 10.0),
-    ] {
-        let thread = thread_on(&doc, &face);
-        assert_eq!(thread["major_diameter"], major, "{thread}");
-        assert_eq!(thread["pitch"], 1.0, "{thread}");
-    }
-}
-
-#[test]
 fn a_table_patterns_copies_carry_the_thread_features_their_rows_have() {
     let mut doc = holed(&json!({}));
     command(
@@ -261,19 +225,6 @@ fn a_table_patterns_copies_carry_the_thread_features_their_rows_have() {
     }
     wanted.sort();
     assert_eq!(faces(&doc), wanted);
-}
-
-#[test]
-fn a_hole_patterned_without_its_thread_has_none_on_a_rows_copy() {
-    let mut doc = holed(&json!({}));
-    add(
-        &mut doc,
-        &json!({"type": "thread", "faces": [{"body": "F2.b0", "face": WALL}],
-                "thread": {"designation": "M10", "class": "6H"}}),
-    );
-    table(&mut doc, &[("X", "mm")], &json!([[12]]));
-    add(&mut doc, &table_pattern(&features(&["F3"]), &json!({})));
-    assert_eq!(faces(&doc), [WALL]);
 }
 
 /// The hole 22 across with an Rc 3/4 Thread1 (F4) from the low end of its

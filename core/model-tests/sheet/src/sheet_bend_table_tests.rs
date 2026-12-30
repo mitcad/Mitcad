@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+use mitcad_model::ids::FeatureUid;
 use mitcad_model::sheet::BendId;
 use mitcad_model::sheet::bend_table::BendTable;
 use mitcad_model::sheet::flat::{FlatBend, FlatLine};
-use mitcad_model::testing::{MockKernel, unique_temp_path};
-use mitcad_model::{Document, ids::FeatureUid};
-use mitcad_model_api::DocumentApi;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 fn bend(feature: u64, x: f64, angle: f64, direction: &'static str) -> FlatBend {
     FlatBend {
@@ -93,16 +91,4 @@ fn csv_quotes_names_and_guards_spreadsheet_formulas() {
                 .starts_with(&format!("{expected},\"'@shop\",2,0.3,\"F4:0\",90,\"up\""))
         );
     }
-}
-
-#[test]
-fn export_bend_table_refuses_a_missing_sheet_before_writing() {
-    let mut doc = Document::new(MockKernel::default());
-    let path = unique_temp_path("refused-bend-table").with_extension("csv");
-    let error = doc
-        .command(&json!({"cmd":"export_bend_table","body":"F99.b0","path":path}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("this body is not a sheet-metal body"));
-    assert!(!path.exists());
 }

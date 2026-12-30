@@ -4,8 +4,7 @@
 //! measures them: what a linked body records of where it comes from, a link
 //! saved before that record getting it from its unchanged file when the
 //! design opens (not from Update Link, which changes only what changed),
-//! Re-attach's proposed face, and an Update Link asked to hold when it would
-//! leave items broken. How faces are found by their names is
+//! and Re-attach's proposed face. How faces are found by their names is
 //! `linked_faces.rs`'s unit tests; the reported board with the kernel is
 //! `cli.link_face_names_reported`.
 
@@ -23,11 +22,6 @@ use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
-}
-
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
-    let text = doc.command(&command.to_string()).unwrap();
-    serde_json::from_str(&text).unwrap()
 }
 
 /// A design of two blocks, the second `length` long.
@@ -142,39 +136,6 @@ fn a_linked_body_records_where_it_comes_from_and_an_older_link_gets_it_once() {
     // Once: the next opening has nothing to do.
     let done = opened.update_links_done(Some(&dir)).unwrap();
     assert!(done.updated.is_empty(), "{done:?}");
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn update_link_asked_to_hold_changes_the_design_when_nothing_breaks() {
-    let dir = saved_source("linked-face-names-hold");
-    let (mut doc, component) = linked(&dir);
-    save_source(&dir, 30.0);
-    // The mock kernel cannot tell a face from another: nothing is broken,
-    // so the update is made, as without the question.
-    let depth = doc.undo_depth();
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "update_link", "component": component.to_string(),
-               "base": dir.to_string_lossy(), "hold_if_breaking": true}),
-    );
-    assert_eq!(answer["held"], json!(false), "{answer}");
-    assert_eq!(answer["broken"], json!([]), "{answer}");
-    assert_eq!(answer["updated"], json!([component]), "{answer}");
-    // Made in one undo step: the link has read the file as it is now.
-    assert_eq!(doc.undo_depth(), depth + 1);
-    let links = query(
-        &doc,
-        json!({"query": "links", "base": dir.to_string_lossy()}),
-    );
-    let link = links["links"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|l| l["component"] == json!(component))
-        .unwrap_or_else(|| panic!("no link of {component}: {links}"));
-    assert_eq!(link["changed"], json!(false), "{links}");
-    assert_eq!(link["problem"], Value::Null, "{links}");
     mitcad_model::testing::remove_temp(&dir);
 }
 

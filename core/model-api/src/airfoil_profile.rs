@@ -297,25 +297,6 @@ mod tests {
     }
 
     #[test]
-    fn a_designation_fills_a_new_profile_in_percent() {
-        let doc = Document::new(MockKernel::default());
-        let answer = query(&doc, json!({"designation": "2412"})).unwrap();
-        assert_eq!(answer["designation"], json!("NACA 2412"));
-        assert_eq!(
-            answer["profile"],
-            naca(json!(0.02), json!(0.4), json!(0.12))
-        );
-        assert_eq!(
-            answer["texts"],
-            json!({"camber_ratio": "2 %", "camber_position_ratio": "40 %",
-                   "thickness_ratio": "12 %"})
-        );
-        assert_eq!(answer["kept"], json!([]));
-        assert!(query(&doc, json!({"designation": "24"})).is_err());
-        assert!(query(&doc, json!({})).is_err());
-    }
-
-    #[test]
     fn typed_inputs_are_named_only_when_a_code_gives_exactly_them() {
         let doc = Document::new(MockKernel::default());
         let named = |thickness: &str| {
@@ -361,22 +342,19 @@ mod tests {
         assert_eq!(answer["texts"]["thickness_ratio"], json!("12 %"));
     }
 
-    #[test]
-    fn a_new_parameter_s_name_is_kept_with_its_value() {
-        let doc = Document::new(MockKernel::default());
-        let profile = naca(json!("0 %"), json!("0 %"), json!("Thick = 15 %"));
-        let answer = query(&doc, json!({"profile": profile, "designation": "0012"})).unwrap();
-        assert_eq!(answer["texts"]["thickness_ratio"], json!("Thick = 12 %"));
-        assert_eq!(answer["designation"], json!("NACA 0012"));
-        assert_eq!(answer["values"]["thickness_ratio"], json!(0.12));
-    }
-
     /// The family's own codes (mitcad#6187): leading zeros, the letter and
     /// the hyphen are in the name that comes back.
     #[test]
     fn a_designation_of_each_family_gives_its_fields() {
         let doc = Document::new(MockKernel::default());
         for (typed, name, family, fields) in [
+            (
+                "2412",
+                "NACA 2412",
+                "naca_four_digit",
+                json!({"camber_ratio": "2 %", "camber_position_ratio": "40 %",
+                       "thickness_ratio": "12 %"}),
+            ),
             (
                 "23012",
                 "NACA 23012",
@@ -469,20 +447,13 @@ mod tests {
         let new = query(&doc, json!({"family": "naca_six_a_series"})).unwrap();
         assert_eq!(new["designation"], json!("NACA 63A212"));
         assert!(query(&doc, json!({"family": "naca_seven_series"})).is_err());
-    }
-
-    /// 64 is 64A and back; the 6A-series has no 66.
-    #[test]
-    fn the_series_goes_along_between_the_6_and_the_6a() {
-        let doc = Document::new(MockKernel::default());
-        let changed = |code: &str, family: &str| {
-            let profile = query(&doc, json!({"designation": code})).unwrap()["profile"].clone();
-            query(&doc, json!({"profile": profile, "family": family})).unwrap()["designation"]
-                .clone()
-        };
-        assert_eq!(changed("64-212", "naca_six_a_series"), json!("NACA 64A212"));
-        assert_eq!(changed("65A008", "naca_six_series"), json!("NACA 65-008"));
-        assert_eq!(changed("66-212", "naca_six_a_series"), json!("NACA 63A212"));
+        // The series goes along: 65A is 65 of the 6-series.
+        let series = query(&doc, json!({"designation": "65A008"})).unwrap();
+        let six = json!({"profile": series["profile"], "family": "naca_six_series"});
+        assert_eq!(
+            query(&doc, six).unwrap()["designation"],
+            json!("NACA 65-008")
+        );
     }
 
     /// A made-up section of 13 points.

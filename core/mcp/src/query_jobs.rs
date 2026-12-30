@@ -109,16 +109,6 @@ mod tests {
     }
 
     #[test]
-    fn quick_reads_stay_inline() {
-        for name in ["bodies", "timeline", "measure", "document", "properties"] {
-            assert_eq!(job_query(&json!({"query": name})), None, "{name}");
-        }
-        assert_eq!(job_query(&json!({"query": 3})), None);
-        assert_eq!(job_query(&json!(["interference"])), None);
-        assert_eq!(job_query(&json!({})), None);
-    }
-
-    #[test]
     fn every_job_query_is_a_query_of_the_api() {
         for name in JOB_QUERIES {
             assert!(

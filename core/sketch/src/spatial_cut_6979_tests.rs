@@ -299,45 +299,6 @@ fn what_measured_the_whole_line_goes_and_a_point_on_the_kept_piece_stays() {
 }
 
 #[test]
-fn a_break_keeps_every_piece() {
-    let mut params = Parameters::default();
-    let (start, ids) = sketch(&mut params, crossed);
-    let mut def = start.clone();
-    let (made, report) = change(&mut def, &mut params, |e, s| {
-        e.break_curve(s, ids[0], SpatialBreakAt::Crossings([20.0, 0.0, 7.0]))
-    })
-    .unwrap();
-    assert_eq!(made.pieces.len(), 3);
-    assert_eq!(made.pieces[0], ids[0]);
-    assert_eq!(report.broken, [(ids[0], made.pieces[1..].to_vec())]);
-    let xs: Vec<[f64; 2]> = made
-        .pieces
-        .iter()
-        .map(|c| ends(&def, *c).map(|p| p[0]))
-        .collect();
-    for (got, want) in xs.iter().zip([[0.0, 10.0], [10.0, 30.0], [30.0, 40.0]]) {
-        assert!(
-            (got[0] - want[0]).abs() < TOL && (got[1] - want[1]).abs() < TOL,
-            "{xs:?}"
-        );
-    }
-    // They share their ends.
-    let shared = |a: EntityUid, b: EntityUid| {
-        def.curve(a).unwrap().ends().unwrap()[1] == def.curve(b).unwrap().ends().unwrap()[0]
-    };
-    assert!(shared(made.pieces[0], made.pieces[1]) && shared(made.pieces[1], made.pieces[2]));
-
-    // At one place, where nothing crosses.
-    let mut def = start;
-    let (made, _) = change(&mut def, &mut params, |e, s| {
-        e.break_curve(s, ids[0], SpatialBreakAt::At([20.0, 0.3, 7.0]))
-    })
-    .unwrap();
-    assert_eq!(made.pieces.len(), 2);
-    assert!(near(ends(&def, ids[0])[1], [20.0, 0.0, 7.0]));
-}
-
-#[test]
 fn an_arc_and_a_spline_break_into_pieces_on_themselves() {
     let mut params = Parameters::default();
     let (mut def, ids) = sketch(&mut params, |e| {

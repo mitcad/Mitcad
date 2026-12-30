@@ -137,7 +137,7 @@ enum Playing {
     },
     Turn {
         playback: Box<TurnPlayback>,
-        shown: Option<TurnStock>,
+        shown: Option<Box<TurnStock>>,
     },
 }
 
@@ -197,7 +197,7 @@ impl Playing {
                         });
                     }
                 }
-                *shown = Some(stock);
+                *shown = Some(Box::new(stock));
                 tip
             }
         }
@@ -361,6 +361,12 @@ fn computed_ids(operations: impl Iterator<Item = (u32, bool)>) -> Vec<u32> {
 /// (0.5 mm held 32 more of the 289 test designs, all Adaptive
 /// benches); the user decides.
 pub const SHANK_CLEARANCE: f64 = 0.0;
+/// How far it may go into the side of a wall of the stock (mm): it follows
+/// the cutter down one deeper than the flutes, and arcs, each within 0.01 mm
+/// of its pass, leave one level that much wider than another at the most.
+/// The fixtures are looked at apart, and this is not for them
+/// ([`crate::cam::engine::collision::fixtures`]).
+pub const SHANK_RUB: f64 = 0.02;
 /// How close its holder (or the spindle nose) may come (mm, idea HA1).
 pub const HOLDER_CLEARANCE: f64 = 1.0;
 
@@ -1028,10 +1034,19 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         let options = CollisionOptions {
             shank_clearance: SHANK_CLEARANCE,
             holder_clearance: HOLDER_CLEARANCE,
+            shank_rub: SHANK_RUB,
             ..CollisionOptions::default()
         };
+        // Cancel stops it: a check left half done finds nothing wrong.
+        let _stop =
+            stop::stop_when(self.monitor().cloned().map(|monitor| {
+                std::sync::Arc::new(move || monitor.is_cancelled()) as stop::Asking
+            }));
         let report =
             check_collisions_per_operation(program, &models, &[stock], &options, Some(start));
+        if stop::asked() {
+            return Err(ModelError::Cancelled);
+        }
         Ok(report
             .collisions
             .into_iter()

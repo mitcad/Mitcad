@@ -31,7 +31,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-simulate-bar.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-simulate-bar.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 ui_start_display
@@ -124,9 +124,14 @@ run_finnish() {
   solve_kept "$name"
 }
 
-run_layout floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run_layout floating
+fi
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_widest
+if ui_layout_pass floating; then
+  run_widest
+fi
 ui_finish "UI Simulate bar: the Simulate bar and card per study type in both layouts, Solve in sight in the widest language, the tabs in Finnish"

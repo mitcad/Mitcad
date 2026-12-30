@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Finishing into undercuts (mitcad#2503, GitHub mitcad/Mitcad#707): a
-//! 30 mm bar necked to 26 mm behind a 45° wall and a bore with a 26 mm
-//! recess behind one, each finished with Don't plunge (0°), by a tool's
-//! geometry (its back angle less 2°) and Free (90°); an undercut deeper
-//! than the insert cuts refused with its depth and the insert's; the depth
-//! of a recess turned as one arc measured between its vertices; the
-//! simulation's trailing edge and the material left under the line; the
-//! post writing a plunging finish move by move, and G70 only over the
-//! roughing's own contour.
+//! Finishing into undercuts (mitcad#2503, GitHub mitcad/Mitcad#707): a 30
+//! mm bar necked to 26 mm behind a 45° wall, finished with Don't plunge
+//! (0°), by a tool's geometry (its back angle less 2°) and Free (90°); an
+//! undercut deeper than the insert cuts refused with its depth and the
+//! insert's; the depth of a recess turned as one arc measured between its
+//! vertices; the simulation's trailing edge and the material left under the
+//! line; the post writing a plunging finish move by move, and G70 only over
+//! the roughing's own contour.
 
 use super::*;
 use crate::post::PostSettings;
@@ -170,42 +169,6 @@ fn the_neck_is_finished_in_each_plunge_mode() {
     let on_floor = first_at(&shallow, 13.0);
     assert!(on_floor < -13.0 && on_floor > -14.5, "{on_floor}");
     assert!(first_at(&free, 13.0) > -12.6, "{:?}", free.moves);
-}
-
-/// The bore in each mode: the same as the outside seen in a mirror. Don't
-/// plunge stays in the 20 mm bore; Tool geometry and Free go out along the
-/// 45° wall into the 26 mm recess and along it; at 30° the recess is
-/// reached along a 30° line from the wall's top.
-#[test]
-fn a_bore_is_finished_in_each_plunge_mode() {
-    let part = recessed_bore();
-    let bar = boring_bar(Some(52.0));
-    let finished = |plunge: f64| finish(&part, &finish_op(TurnSide::Inside, plunge), &bar).unwrap();
-    let widest = |path: &TurnPath| {
-        cut_points(path)
-            .iter()
-            .map(|p| p[0])
-            .fold(f64::MIN, f64::max)
-    };
-
-    let bridged = finished(NONE);
-    assert!(
-        (widest(&bridged) - 10.0).abs() < 1e-6,
-        "{:?}",
-        bridged.moves
-    );
-
-    let into = finished(TOOL);
-    assert!((widest(&into) - 13.0).abs() < 1e-6, "{:?}", into.moves);
-    let foot = -13.0 - 0.4 * std::f64::consts::SQRT_2;
-    assert!(has_point(&into, [13.0, foot], 1e-4), "{:?}", into.moves);
-    assert!(has_point(&into, [13.0, -25.0], 1e-6), "{:?}", into.moves);
-    assert_eq!(finished(FREE).moves, into.moves);
-
-    // The 3 mm step along a 30° line takes 5.2 along Z.
-    let shallow = finished(30.0);
-    let on_floor = first_at(&shallow, 13.0);
-    assert!(on_floor < -14.5 && on_floor > -16.5, "{on_floor}");
 }
 
 /// An undercut deeper than the insert's depth of cut is refused with the

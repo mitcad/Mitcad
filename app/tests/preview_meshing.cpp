@@ -629,8 +629,10 @@ void testCommitUndoEdit() {
   }
 }
 
-// A preview job cancelled while meshing: no stand-ins, the bodies left as
-// they were (the preview itself is dropped); a face OCCT's mesher fails
+// A preview job cancelled before its meshing: its bodies left as they were,
+// but drawn through stand-ins, never meshed by the view (mitcad#7825: a
+// preview dropped for a typed value is still shown until the next one), and
+// meshed whole by the next job; a face OCCT's mesher fails
 // on leaves the stand-in incomplete, never meshed by the view, and its
 // body's refinement leaves that face out as well (mitcad#589); stand-ins
 // outlive their document safely, with nothing left to refine.
@@ -650,12 +652,16 @@ void testCancelFailureDestruction() {
     const mitcad::DisplayMeshing meshing =
         mitcad::meshForDisplay(shapes, job, mitcad::DisplayTier::Interactive, mitcad::previewDonors(*document, report));
     CHECK(meshing.bodies == 0);
-    CHECK(meshing.standIns.empty());
+    CHECK(!shapes.empty() && meshing.standIns.size() == shapes.size());
+    CHECK(meshing.unfinished == shapes.size() && meshing.incomplete == 0);
     for (const ShapePtr& shape : shapes) {
-      CHECK(!shape->display_stand_in());
+      CHECK(shape->display_stand_in() && !mitcad::viewMeshes(*mitcad::displayShape(shape)));
       CHECK(!anyTriangulation(shape->occt()));
-      CHECK(!shape->display_meshed());
+      CHECK(!shape->display_meshed() && !mitcad::viewMeshes(*shape));
     }
+    mitcad::ModelJob next;
+    mitcad::meshForDisplay(shapes, next, mitcad::DisplayTier::Final);
+    CHECK(std::all_of(shapes.begin(), shapes.end(), [](const ShapePtr& shape) { return finalTier(shape); }));
   }
 
   // A plane bounded by a wire that crosses itself, in a body of its own.
@@ -824,6 +830,135 @@ void testCancelEndlessFace() {
   const mitcad::DisplayMeshing meshed = mitcad::meshForDisplay({next}, again, mitcad::DisplayTier::Final);
   CHECK(meshed.bodies == 1 && meshed.incomplete == 0 && meshed.report.abandoned == 0);
   CHECK(mitcad::io::has_triangulation(next->occt()));
+}
+
+// A cylinder whose side is slow (EndlessCylinders) while this lives, the
+// limits for a face's time short: a preview's and the final tier's, in
+// seconds (MITCAD_TEST_DISPLAY_FACE_SECONDS). `slow` false: the side is
+// triangulated as any face.
+class SlowSide {
+public:
+  explicit SlowSide(const char* limits) {
+    qputenv("MITCAD_TEST_DISPLAY_FACE_SECONDS", limits);
+    slow(true);
+  }
+  ~SlowSide() {
+    slow(false);
+    qunsetenv("MITCAD_TEST_DISPLAY_FACE_SECONDS");
+    // The faces given up end, discarded, before the state goes.
+    m_state.release = true;
+    for (int i = 0; i < 2000 && mitcad::io::abandoned_faces() > 0; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(mitcad::io::abandoned_faces() == 0);
+  }
+  SlowSide(const SlowSide&) = delete;
+  SlowSide& operator=(const SlowSide&) = delete;
+
+  void slow(bool on) {
+    mitcad::io::use_face_algorithms_for_tests(on ? new EndlessCylinders(m_state, new BRepMesh_MeshAlgoFactory())
+                                                 : occ::handle<IMeshTools_MeshAlgoFactory>());
+    mitcad::io::use_fast_plane_algorithms_for_tests(
+        on ? new EndlessCylinders(m_state, new BRepMesh_DelabellaMeshAlgoFactory())
+           : occ::handle<IMeshTools_MeshAlgoFactory>());
+  }
+  Endless& state() { return m_state; }
+
+private:
+  Endless m_state;
+};
+
+ShapePtr cylinderBody() {
+  return std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape());
+}
+
+// A face a preview gave up for its time (mitcad#7825: a solid Helix of three
+// turns stayed without its side after OK): the preview is drawn without it,
+// its body not taken for meshed to the end, nor meshed by the view. The
+// refinement, or OK before it, meshes the face; OK after a refinement finds
+// the body ready. Both tiers of a preview (DisplayUse::DensePreview: many
+// faces, no stand-ins at first).
+void testSlowFaceRecovered() {
+  for (const bool dense : {false, true}) {
+    for (const bool refined : {true, false}) {
+      SlowSide side("0.2,60");
+      const ShapePtr body = cylinderBody();
+      mitcad::ModelJob job;
+      const mitcad::DisplayMeshing shown =
+          mitcad::meshForDisplay({body}, job, dense ? mitcad::DisplayTier::Final : mitcad::DisplayTier::Interactive, {},
+                                 dense ? mitcad::DisplayUse::DensePreview : mitcad::DisplayUse::Preview);
+      CHECK(shown.report.overdue == 1 && shown.incomplete == 1);
+      CHECK(!body->display_meshed() && !mitcad::viewMeshes(*body));
+      const ShapePtr standIn = mitcad::displayShape(body);
+      CHECK(standIn != body && !mitcad::viewMeshes(*standIn) && anyTriangulation(standIn->occt()));
+      const mitcad::DisplayShapes refinable = mitcad::refinableShapes({standIn});
+      CHECK(refinable.size() == 1);
+      // The panel's warning stays while the face is not drawn.
+      QJsonObject report{{"status", "ok"}};
+      mitcad::noteFacesLeftOut(report, shown);
+      CHECK(report.value("notices").toArray().size() == 1);
+      CHECK(!mitcad::dropFacesLeftOut(report, {standIn}));
+
+      side.slow(false);
+      if (refined) {
+        const mitcad::DisplayMeshing refinement = mitcad::meshForDisplay(refinable, job, mitcad::DisplayTier::Final, {},
+                                                                         mitcad::DisplayUse::Refinement);
+        CHECK(refinement.bodies == 1 && refinement.incomplete == 0);
+        CHECK(finalTier(body));
+        CHECK(mitcad::dropFacesLeftOut(report, {body}) && report.value("notices").toArray().isEmpty());
+      }
+      const mitcad::DisplayMeshing commit = mitcad::meshForDisplay({body}, job, mitcad::DisplayTier::Final);
+      CHECK(commit.bodies == (refined ? 0u : 1u) && commit.ready == (refined ? 1u : 0u));
+      CHECK(finalTier(body));
+    }
+  }
+}
+
+// A refinement cancelled in the slow face (a value typed, mitcad#7825) takes
+// nothing for finished: the body keeps its stand-in and the next job meshes
+// it. A face the final tier gives up too is left for good: no later
+// refinement, preview or command enters it again, and the view never does.
+void testSlowFaceCancelledAndGivenUp() {
+  SlowSide side("0.2,60");
+  const ShapePtr body = cylinderBody();
+  mitcad::ModelJob job;
+  const auto previewed = [&body, &job] {
+    return mitcad::meshForDisplay({body}, job, mitcad::DisplayTier::Interactive);
+  };
+  // Kept: the body holds its stand-in only weakly.
+  const mitcad::DisplayMeshing shown = previewed();
+  CHECK(shown.report.overdue == 1);
+  const ShapePtr standIn = mitcad::displayShape(body);
+  CHECK(standIn != body && standIn->display_interactive());
+  side.state().entered = false;
+  mitcad::ModelJob refining;
+  std::thread cancel([&side, &refining] {
+    for (int i = 0; i < 6000 && !side.state().entered; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    refining.control().cancel();
+  });
+  const mitcad::DisplayMeshing cancelled = mitcad::meshForDisplay(
+      mitcad::refinableShapes({standIn}), refining, mitcad::DisplayTier::Final, {}, mitcad::DisplayUse::Refinement);
+  cancel.join();
+  CHECK(cancelled.report.abandoned == 1);
+  CHECK(!body->display_meshed() && !mitcad::viewMeshes(*body));
+  CHECK(mitcad::displayShape(body) == standIn);
+  // The same preview again is drawn as it was, without a new try.
+  side.state().entered = false;
+  CHECK(previewed().ready == 1 && !side.state().entered);
+
+  qputenv("MITCAD_TEST_DISPLAY_FACE_SECONDS", "0.2,0.2");
+  const mitcad::DisplayMeshing givenUp = mitcad::meshForDisplay(
+      mitcad::refinableShapes({standIn}), job, mitcad::DisplayTier::Final, {}, mitcad::DisplayUse::Refinement);
+  CHECK(givenUp.report.overdue == 1 && givenUp.incomplete == 1);
+  CHECK(side.state().entered);
+  CHECK(body->display_meshed() && !mitcad::viewMeshes(*body));
+  side.state().entered = false;
+  CHECK(mitcad::refinableShapes({standIn}).empty());
+  CHECK(previewed().ready == 1);
+  CHECK(mitcad::meshForDisplay({body}, job, mitcad::DisplayTier::Final).ready == 1);
+  CHECK(!side.state().entered);
 }
 
 // The endless face's state in abandonFaceAtExit: static, as OCCT's own
@@ -1612,6 +1747,8 @@ MITCAD_BUNDLED_TEST_ARGS(preview_meshing) {
   testCommitUndoEdit();
   testCancelFailureDestruction();
   testCancelEndlessFace();
+  testSlowFaceRecovered();
+  testSlowFaceCancelledAndGivenUp();
   testAbandonedFaceAtExit();
   testWarmOpen();
   testDeferredWrite();

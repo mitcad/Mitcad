@@ -9,9 +9,7 @@
 # its Profile Type and its designation, the formulas left out and kept named
 # and replaced, Undo and Redo; a wing whose ends are of two families, opened
 # again, refused and changed. The shared steps are
-# tools/ui-scripts/airfoil-families.mitcad-ui; the Windows twin is
-# tools/ui-windows-airfoil-families-test.ps1, the macOS one
-# tools/ui-macos-airfoil-families-test.sh.
+# tools/ui-scripts/airfoil-families.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-airfoil-families-test.sh
@@ -39,7 +37,10 @@ families() {
     "$name: an airfoil and a wing of other families, changed, refused and undone"
 }
 
-families "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  families "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   families "Docked" --chrome=docked
 fi

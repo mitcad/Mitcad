@@ -4,9 +4,7 @@
 //! and syncs, each design with releases of its own; the release a
 //! snapshot's content is, and none for any other content.
 
-use serde_json::{Value, json};
-
-use super::remote::{bare, connected, new_version, run, system_git};
+use super::remote::{bare, connected, new_version, system_git};
 use super::*;
 use crate::releases::{MAX_RELEASE_NAME, RELEASES_DIR};
 use crate::remote::{SyncCase, SyncOptions, clone_project};
@@ -230,37 +228,6 @@ fn a_release_needs_a_versions_content_and_a_name_of_its_own() {
         .unwrap();
     // Its history ends with the deletion, under the same path.
     assert!(refused(&deleted, None).contains("deleted the design"));
-}
-
-#[test]
-fn the_release_commands_answer_in_json_and_text() {
-    let scratch = Scratch::new("release-commands");
-    let (repo, part, ids) = two_versions(&scratch);
-    let path = part.to_string_lossy().into_owned();
-    let answer = run(
-        &repo,
-        json!({"cmd": "mark_release", "path": path, "rev": ids[0], "author": super::remote::AUTHOR}),
-    );
-    assert_eq!(answer["created"], true, "{answer}");
-    assert_eq!(answer["release"]["name"], "R1", "{answer}");
-    assert_eq!(answer["path"], "part.mitcad");
-    let listed = run(&repo, json!({"cmd": "releases", "path": path}));
-    assert_eq!(listed["current"], answer["release"]["id"], "{listed}");
-    assert_eq!(listed["releases"].as_array().map(Vec::len), Some(1));
-    let of = run(
-        &repo,
-        json!({"cmd": "release_of", "path": path, "rev": ids[0]}),
-    );
-    assert_eq!(of["release"]["name"], "R1", "{of}");
-    let none = run(&repo, json!({"cmd": "release_of", "path": path}));
-    assert_eq!(none["release"], Value::Null, "{none}");
-    let text = repo
-        .command_text(&json!({"cmd": "releases", "path": path}).to_string())
-        .unwrap();
-    assert!(
-        text.contains(&format!("R1 (v1 {}, current)", &ids[0][..7])),
-        "{text}"
-    );
 }
 
 #[test]

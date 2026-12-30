@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! H2b tapping and the H3 "drilled first?" check in the model: a tap taps
-//! (Auto and no cycle alike), at the speed times the pitch, the spindle
-//! the tap's way; rigid on LinuxCNC as `G33.1`, a floating holder as
-//! `G84` / `G74`; refused where the earlier operations drilled no hole for
-//! it, or where the controller can't tap.
+//! H2b tapping and the H3 "drilled first?" check in the model: Auto picks
+//! tapping for a tap; refused where the earlier operations drilled no hole
+//! for it; what a rigid tap on LinuxCNC is told. The codes are the posts'
+//! tests (`core/cam/src/post/tap_tests.rs`).
 
 use super::*;
 use mitcad_model::notice::{FeatureError, NoticePlace};
@@ -62,24 +61,6 @@ fn op_id(doc: &Document<MockKernel>, tool: u64) -> Value {
 }
 
 #[test]
-fn a_drilled_hole_is_tapped_rigid_with_g33_1_on_linuxcnc() {
-    let doc = tapped("linuxcnc", json!({"type": "drill"}));
-    let text = post_text(&doc).unwrap();
-    // Above the hole at the retract height, then the synchronised move.
-    let at = text
-        .find("G33.1 Z-8 K1")
-        .unwrap_or_else(|| panic!("{text}"));
-    let before: Vec<&str> = text[..at].lines().rev().take(3).collect();
-    assert!(before[0].starts_with("G0 X20 Y15 Z"), "{text}");
-    assert!(text[..at].rfind("S300 M3").is_some(), "{text}");
-    // Never fed out as plain moves.
-    assert!(
-        !text.contains("G1 X20 Y15 Z-8") && !text.contains("G1 Z-8"),
-        "{text}"
-    );
-}
-
-#[test]
 fn auto_picks_tapping_for_a_tap() {
     let doc = tapped("linuxcnc", json!({"type": "drill", "cycle": "auto"}));
     assert!(post_text(&doc).unwrap().contains("G33.1 Z-8 K1"));
@@ -94,33 +75,6 @@ fn auto_picks_tapping_for_a_tap() {
         auto["values"]["drill_cycle"]["value"],
         json!("tapping"),
         "{auto}"
-    );
-}
-
-#[test]
-fn a_floating_holder_taps_with_g84_its_dwell_and_the_feed() {
-    let doc = tapped(
-        "linuxcnc",
-        json!({"type": "drill", "cycle": "tapping", "rigid_tapping": false, "dwell": 0.2}),
-    );
-    let text = post_text(&doc).unwrap();
-    // 300 rpm x 1 mm.
-    assert!(
-        text.contains("G84 X20 Y15 Z-8 R") && text.contains(" P0.2 F300"),
-        "{text}"
-    );
-}
-
-#[test]
-fn a_left_hand_tap_turns_the_spindle_counter_clockwise() {
-    let mut m = tapping_machine("linuxcnc");
-    m["tools"]["tools"][2]["shape"]["left_hand"] = json!(true);
-    let mut doc = tapped("linuxcnc", json!({"type": "drill"}));
-    command(&mut doc, json!({"cmd": "cam_machine_put", "machine": m}));
-    let text = post_text(&doc).unwrap();
-    assert!(
-        text.contains("S300 M4") && text.contains("G33.1 Z-8 K1"),
-        "{text}"
     );
 }
 
@@ -228,6 +182,18 @@ fn already_drilled_overrides_the_drilled_first_check() {
     );
     let text = post_text(&doc).unwrap();
     assert!(text.contains("G33.1 Z-8 K1"), "{text}");
+    // A left-hand tap turns counterclockwise.
+    let mut machine = tapping_machine("linuxcnc");
+    machine["tools"]["tools"][2]["shape"]["left_hand"] = json!(true);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    let text = post_text(&doc).unwrap();
+    assert!(
+        text.contains("S300 M4") && text.contains("G33.1 Z-8 K1"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -243,31 +209,6 @@ fn a_hole_drilled_too_shallow_is_refused_once_the_drill_changes() {
     );
     let e = post_text(&doc).unwrap_err();
     assert!(e.contains("undrilled material"), "{e}");
-}
-
-#[test]
-fn a_tap_only_taps_and_tapping_needs_a_tap() {
-    let doc = tapped("linuxcnc", json!({"type": "drill", "cycle": "peck"}));
-    assert!(post_text(&doc).unwrap_err().contains("A tap only taps"));
-    let mut doc = tapped("linuxcnc", json!({"type": "drill"}));
-    let drill = op_id(&doc, 2);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": drill,
-               "changes": {"kind": {"type": "drill", "cycle": "tapping"}}}),
-    );
-    assert!(
-        post_text(&doc)
-            .unwrap_err()
-            .contains("Tapping cuts with a tap")
-    );
-}
-
-#[test]
-fn controllers_without_tapping_refuse_rather_than_write_moves() {
-    let doc = tapped("grbl", json!({"type": "drill"}));
-    let e = post_text(&doc).unwrap_err();
-    assert!(e.contains("never written as plain"), "{e}");
 }
 
 /// Generate's notes of the tapping.
@@ -361,4 +302,12 @@ fn a_rigid_tap_starts_three_pitches_above_the_hole() {
 
     let floating = json!({"type": "drill", "rigid_tapping": false});
     assert_eq!(auto(&edited(floating, top)), 2.0);
+    // The floating holder's cycle, its dwell and 300 rpm x 1 mm.
+    let floating =
+        json!({"type": "drill", "cycle": "tapping", "rigid_tapping": false, "dwell": 0.2});
+    let text = post_text(&tapped("linuxcnc", floating)).unwrap();
+    assert!(
+        text.contains("G84 X20 Y15 Z-8 R") && text.contains(" P0.2 F300"),
+        "{text}"
+    );
 }

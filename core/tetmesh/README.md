@@ -134,13 +134,23 @@ thin walls, local sizes) with its smallest size, the faces whose samples add
 the most elements, and the element count of each field: the integral of
 6√2 / h³ over the body's constrained Delaunay tetrahedra, each bisected
 until it is no longer than twice the size there. `expected` is about how many
-elements the mesh will have, which a study's estimate shows: 0.8 for each of
-the whole field's regular ones (mitcad#7085), and for each triangle of the
-sized surface what the volume behind it, half of the wall there, holds short of
-1.5 elements (mitcad#7092). In a wall thinner than its elements each of them is
-as flat as the wall, so their number follows its area: a prism between two
-facing triangles is three tetrahedra. A wall's other side is looked for within
-twice the size there (`walls.rs`), so a thick body's count stays the volume's.
+elements the mesh will have, which a study's estimate shows: 0.84 for each of
+the whole field's regular ones (mitcad#7085), and 1.95 for each triangle of the
+sized surface less what the volume's count holds for it (`PER_TRIANGLE`). In a
+wall thinner than its elements each of them is as flat as the wall, so their
+number follows its area (mitcad#7092), and what the volume holds for a triangle
+is what lies behind it, half of the wall there. In a wall of 1.26 sizes and more
+(`walls.rs` looks no farther) it holds the regular triangles' share, 2.31 for
+each square of the size. Halving a body's edges can leave more triangles than
+that, and the elements behind them are smaller too: a cube of 10 mm at 0.87 mm
+has 3.9 for each square and was 28 % low while its volume alone was counted
+(mitcad#7760; `tools/mesher-reference/README.md`, "What the estimate counts").
+The 1.95 is for elements the refinement divides. In a thin wall it may leave
+them as they are: a prism between two facing triangles is three tetrahedra, 1.5
+for each triangle (`PER_WALL_TRIANGLE`). `divided_corners` judges the constrained
+Delaunay tetrahedra by the refinement's own rules, and a corner of a thin wall
+that touches none it would divide counts 1.5. A plain plate of 60 x 40 x 3 mm at
+5 mm has 927 elements and was counted 36 % high without that.
 A face narrower than its elements, as a ledge round a frame, gets smaller ones
 than the field asks (mitcad#7232): an element there has corners on both of the
 face's long edges, and the refinement divides one whose circumscribed sphere's
@@ -190,7 +200,16 @@ mesh needed too many elements (the diagnosis of the reference bodies).
 The surface is now made of triangles of the field's size first: an edge
 longer than 4/3 of the field's size at its middle is split there, the
 longest against its size first, and the edges inside a face are flipped to
-the Delaunay criterion, round after round until no edge is too long. The
+the Delaunay criterion, round after round until no edge is too long. An edge
+inside a face whose middle lies nearer to a corner facing it than 4/5 of the
+size waits for the flips and is split only when nothing else changes
+(mitcad#7364): with both long edges of a needle split at once, each round
+made three of it where its half length asks for two. Along the roundings of a
+reported tube of 26 x 51 mm with walls of 1.5 mm that was nearly twenty times
+the triangles its size asked for (358 958 of the 558 given, 344 831 of them
+needles), and its tetrahedralisation reached the points it may add. That
+refusal now says that the walls are too thin for the elements and no longer
+asks for a larger element size (`fieldcraft::constrained_error`). The
 field (`field.rs`, below) is made with the mesh's own settings and read at
 the surface's points; the kernel's few points on a long face miss a
 curvature or a local size in its middle, so the sizing runs in passes (at most
@@ -200,8 +219,17 @@ surface keeps its shape within the triangulation's tolerance
 the edge between two faces for an edge there), and an edge is flipped only
 between two triangles of one face, always when they lie in one plane and
 on a curved face when the new pair lies within half the tolerance's
-deviation of the old one (the distance between the two diagonals) and its
-triangles turn from the old pair by less than the tolerance's angle. Edges
+deviation of the old one (the distance between the two diagonals), its
+triangles turn from the old pair by less than the tolerance's angle and they
+cross no other triangle. Such a flip, and a collapse of the remeshing below,
+is measured against the facets it replaces, so many of them could take a facet
+any way from its surface: along the reported tube's roundings (4.5 mm outside,
+1.5 mm inside) each side came to one facet over the quarter turn, those two lie
+in one plane, and both the remeshed surface and the one sized without the
+remeshing crossed themselves (mitcad#7364). So neither may take a facet of an
+exact curved surface deeper under it than the facets it replaces where another
+triangle lies within twice that depth (`Work::no_room`): a wall keeps at least
+as much as the facet went into it. Edges
 between faces and sharp edges are never flipped. Without the flips on
 curved faces, the kernel's needles there (strips along fillets, three
 corners nearly in line at a trim) were only split into more needles; with
@@ -742,16 +770,15 @@ would get a worse angle, the others because a point may not leave its edge, a
 triangle would turn too far or a new edge would be too long. Up to 24 rounds
 made each of these tries again, one after another.
 
-- **Collapses** (`Work::may_collapse`, `collapse_each`): whether an edge may
+- **Collapses** (`Work::find_collapses`, `collapse_each`): whether an edge may
   be collapsed depends on the triangles and edges of its two points alone,
   the crossing test aside. That is found for every short edge in parallel at
   the start of a round. The collapses are then made in the same order as
   before, and an edge refused beforehand is asked again only when a collapse
   has changed a triangle of one of its points since.
-- **Smoothing** (`Work::smooth_by`, `smoothed`): where a point goes depends
-  on its own place and its neighbours'. That is found for 2 048 points at a
-  time in parallel; they then move in their order, and one whose neighbour
-  has moved in between is found again.
+- **Smoothing** (`Work::sweep`, `smoothed`): where a point goes depends on its
+  own place and its neighbours', so points that wait for no neighbour are
+  found in parallel ("The sizing and the finishing of a lattice").
 - The points' roles are found in parallel, and the smallest angle a ring had
   is only worked out when the new one is under 30°.
 
@@ -792,8 +819,7 @@ number of threads:
   found all at once and made where their elements are still there; the maps
   of the elements round each face and edge are made once and not twice.
 - **The surface's sizing** (`Work::sweep`): the test that a move crosses no
-  other triangle is made in parallel too, and in the point's turn only
-  against the triangles changed since.
+  other triangle is made in parallel too.
 
 These files repeat private parts of `third_party/fieldcraft`, whose own files
 stay as published; when the vendored copy is updated, the tests that compare
@@ -809,6 +835,66 @@ Tests: `smoothing/tests.rs`, `removals/tests.rs` and `improving/tests.rs`
 `optimize/multi_face.rs`
 (`removals_found_at_once_are_those_found_in_their_turn`), `surface_sizing.rs`
 (`moves_that_cross_are_refused_as_one_after_another`).
+
+### The sizing and the finishing of a lattice (mitcad#7201)
+
+The first round took the lattice's test from 331 s to 217 s. Of the 202 s of
+meshing left, the surface's sizing had 49 s, the finished mesh's own moves
+45 s, the smoothing while the mesh is refined and improved 32 s and FieldCraft's
+volume mesh 20 s. What each of them did more often than it had to, read from
+the code:
+
+- **The certified test of an element** (`certified.rs`). FieldCraft's test that
+  a curved element is nowhere turned over builds a polynomial on the heap, many
+  allocations an element, and was asked of every element and of some twenty for
+  each node moved. Its first bound can be worked out from the element's ten
+  nodes in one go: where all twenty coefficients are clear of zero by far more
+  than the rounding, the element is valid. Every other one is still given to
+  FieldCraft's test, whose answer counts.
+- **The surface's grid** (`Work::take_grid`). The triangles by the cells they
+  lie in were listed anew for each of the five steps of each of up to 24
+  rounds, on one core. One grid is now kept: each change lists its triangles,
+  and it is made again when the surface has twice the triangles or it lists
+  twice as many. What is found does not depend on it.
+- **The surface's collapses** (`Work::find_collapses`, `collapse_each`). What
+  stands in the way of a collapse is found beforehand with whether it may be.
+  In its turn it is asked of the triangles changed since alone, and one that
+  was blocked only once the triangle in its way has changed.
+- **The surface's moves** (`surface_sizing/sweep.rs`). They were found for 2 048
+  points at a time and again in order for each with a neighbour moved in
+  between, on one core; neighbours often have numbers near each other. Now each waits for its neighbours of a
+  lower number only, as in the smoothing of the volume. What they cross is
+  asked of the surface as it is at each one's turn, all at once; only after
+  the first refusal are the rest gone through in order.
+- **The surface's flips and look-ups**. The edges not worth a flip by their own
+  two triangles are found in parallel; after the collapses, only edges that
+  were too long or have changed are looked up again.
+- **The smoothing** (`smoothing.rs`, `smoothing/skin.rs`). The moves of points on
+  the boundary, the snapping to the surfaces among them, are checked against
+  the skin all at once, as it is at each one's turn, and made without asking
+  again.
+- **The quadratic elements** (`quadratic.rs`). The mid-edge nodes, their
+  backing off and the elements' measures are FieldCraft's, on several cores,
+  and the linear mesh is measured beside them.
+- **The finished mesh's moves** (`optimize.rs`, `optimize/moves.rs`). The steps
+  of a descent work out the radius ratio alone, and the angles only of a place
+  that is better. The elements round a node are in one list, and the passes
+  over every element run in parallel.
+
+`MITCAD_MESH_STAGES=1` prints `volume-mesh/snapping` and `volume-mesh/checks`
+too. FieldCraft's constrained tetrahedra (16.7 s), its refinement's points
+(9.1 s) and its insertions (6.8 s) are as they were, on one core.
+
+Tests, each against the vendored function or a plain loop in order:
+`certified.rs` (`what_is_proven_is_valid_by_the_certified_test`), `boxes.rs`
+(`the_boxes_told_are_those_that_overlap`), `quadratic.rs`
+(`the_elements_are_fieldcrafts`), `smoothing/tests.rs`
+(`points_go_onto_their_surfaces_as_one_after_another`), `surface_sizing.rs`
+(`collapses_refused_beforehand_are_those_refused_in_their_turn`,
+`the_flips_and_the_grid_are_those_made_anew`,
+`moves_that_cross_are_refused_as_one_after_another`).
+`ui-simulate-meshing-reported-whole` meshes the lattice to its end and prints
+the stages.
 
 ## The nodes beside a narrow tip's corner are level (mitcad#5949)
 

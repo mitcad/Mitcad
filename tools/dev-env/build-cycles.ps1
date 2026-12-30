@@ -288,7 +288,7 @@ if ($Cuda) { $Devices = "$Devices cuda($CudaArch)" }
 if ($Hip) {
   $Devices = "$Devices hip($HipArch)"
   $hipTool = if ($env:MITCAD_HIP_TOOLKIT) { $HipToolkit } else { $Pins.ROCM_WINDOWS_VERSION }
-  $tools = "$tools rocm=$hipTool $((Get-FileHash -Algorithm SHA256 $cyclesHipPatch).Hash)"
+  $tools = "$tools rocm=$hipTool code-object=$($Pins.HIP_CODE_OBJECT_VERSION) $((Get-FileHash -Algorithm SHA256 $cyclesHipPatch).Hash)"
 }
 if ($OneApi) {
   $Devices = "$Devices oneapi"
@@ -386,7 +386,8 @@ if ($Cuda) {
 if ($Hip) {
   $cyclesGpuArgs += @('-DWITH_CYCLES_DEVICE_HIP=ON', '-DWITH_CYCLES_HIP_BINARIES=ON', '-DWITH_HIP_DYNLOAD=ON',
     "-DCYCLES_HIP_BINARIES_ARCH=$HipArch", "-DHIP_ROOT_DIR=$env:HIP_PATH",
-    "-DHIP_HIPCC_EXECUTABLE=$env:HIP_PATH/bin/hipcc.exe")
+    "-DHIP_HIPCC_EXECUTABLE=$env:HIP_PATH/bin/hipcc.exe",
+    "-DHIP_HIPCC_FLAGS=-mcode-object-version=$($Pins.HIP_CODE_OBJECT_VERSION)")
 }
 if ($OneApi) {
   # Without binaries for single GPUs, which need Intel's offline compiler:

@@ -4012,6 +4012,71 @@ pub trait Kernel: Send + 'static {
             .map(<[f64; 2]>::from)
             .collect())
     }
+
+    // Projected edges as the lines and circles they run on (mitcad#7442;
+    // `features/sketch.rs`, `document/plane_geometry.rs`).
+
+    /// What a sketch takes of the curves [`Kernel::curves_of`],
+    /// [`Kernel::face_outline`] and [`Kernel::opening_curves`] give, each in
+    /// order: a B-spline or an ellipse that runs on a line or a circle
+    /// within 1e-6 mm is that line, circle or arc, as
+    /// [`Kernel::edge_geometry`] reads an edge stored so (a sheet feature
+    /// stores the rims and straight sides of the sheet it rebuilds as
+    /// B-splines); an arc has the curve's ends. Every other curve comes back
+    /// as it is.
+    fn recognised_curves(&self, _curves: &[Curve3]) -> Result<Vec<Curve3>, KernelError> {
+        Err(KernelError::Unsupported("recognized curves"))
+    }
+
+    // A body to cut with whose surfaces nothing else shares (mitcad#7449).
+
+    /// The shape on surfaces and curves of its own: exact copies, the same
+    /// geometry and names. What a body cuts to fit it has the body's own
+    /// surfaces on the faces the cut made, and a boolean of two shapes that
+    /// share a surface may take the curves of one's edges on it for the
+    /// other's: a piece that is joined with the body or cut by it afterwards
+    /// is cut by such a copy. The shape is left as it is.
+    fn own_surfaces(&self, _shape: &Self::Shape) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("transforms"))
+    }
+
+    // A face set to a size (mitcad#7919; `features/face_dimension.rs`).
+
+    /// Offsets the faces as [`Kernel::offset_faces`] does without the
+    /// tangent chain, a cylinder's together with the faces on the same
+    /// cylinder it is joined to (a bore's wall in two halves). The roundings
+    /// they run smoothly into (round a flat face, along a bore's rim, at a
+    /// boss's foot) stay roundings of their own radius: they are made again
+    /// beside the moved faces. The faces keep their names. An error for a
+    /// round face joined smoothly to faces that run along its axis (an
+    /// edge's rounding, a slot's end), which keeps its axis only if those
+    /// move too.
+    fn offset_faces_keeping_rounds(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _faces: &[FaceName],
+        _distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "offset faces keeping the roundings beside them",
+        ))
+    }
+
+    // Edges a fillet rounds as one (mitcad#7909; the MCP servers' tries of a
+    // failed fillet's edges one at a time).
+
+    /// Whether a constant fillet with a tangent chain of any one of `edges`
+    /// is the fillet of them all: one chain ([`Kernel::tangent_chains`])
+    /// holds them, and the geometry kernel's own contour runs through all of
+    /// them from each. No rounding is built.
+    fn one_fillet_contour(
+        &self,
+        _shape: &Self::Shape,
+        _edges: &[EdgeName],
+    ) -> Result<bool, KernelError> {
+        Err(KernelError::Unsupported("tangent chains"))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,
@@ -5778,6 +5843,11 @@ pub struct FaceExtrudeSpec<'a, S> {
     /// area. Only a planar face; an offset that leaves nothing of it or
     /// splits it is an error.
     pub profile_offset: f64,
+    /// One side alone never turns round towards its target, as in designs
+    /// saved before MitCad 0.97 (mitcad#7495): with an offset longer than
+    /// the way to a target behind the face it ends the rest of the offset
+    /// in front of it. False: it turns (mitcad#6987).
+    pub direction_by_offset: bool,
 }
 
 // Revolutions of a planar body face (mitcad#539).
@@ -6009,6 +6079,9 @@ pub struct PatchBodySpec<'a> {
     pub closed: bool,
     /// How far apart the patches' shared boundaries may lie, mm.
     pub tolerance: f64,
+    /// A patch whose poles lie in one plane becomes a face of that plane
+    /// (mitcad#7254: a propeller blade's flat tip); false keeps its surface.
+    pub flat_as_planes: bool,
 }
 
 // Fill Cavity (mitcad#1818).

@@ -1099,6 +1099,7 @@ void CommandSearch::fill(const QString& rawText) {
     // (mitcad#2951).
     candidate.ofOpenMode = m_registry.shortcutContext() == SketchShortcutContext &&
                            def->mode == CommandDef::Mode::Sketch;
+    candidate.startsSketchTool = !def->startsSketchTool.isEmpty(); // mitcad#7918
     // Asked only for the matches of a text typed (an empty search ranks
     // every command alike, so no hint) and for Recent Commands' own (its
     // top row may wait for the mode): it may look at the model.

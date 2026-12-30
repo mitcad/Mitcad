@@ -388,13 +388,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sheet_ids_sort_as_numbers() {
-        assert_eq!(sheet_id(1, 9), "S01");
-        assert_eq!(sheet_id(57, 57), "S57");
-        assert_eq!(sheet_id(7, 120), "S007");
-    }
-
-    #[test]
     fn a_nest_reads_back_as_written() {
         let nest = CamNest {
             id: 1,

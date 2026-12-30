@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# The side of a solid Helix of more than one turn (mitcad#7825, MitCad Cloud
+# report #2714), on the reported design with its Helix1 at one turn, in
+# French (fr_CA) as the reporter had it:
+#   1. Helix1 edited: its rise per turn is labelled Pas, also in the message
+#      of a value that is none.
+#   2. Three turns with a preview that gives a face up after 0.05 s, as the
+#      reporter's did after 5 s: the panel warns, the refinement draws the
+#      side and the warning goes. OK keeps that mesh.
+#   3. The side is picked in the view (a pick place needs the face's mesh)
+#      and its highlight filled.
+#   4. OK pressed while the preview of 2.5 turns computes: the side is there
+#      all the same. Then three turns again, saved for the next start
+#      (helix-side-reopened.mitcad-ui).
+# Run by tools/ui-helix-side-reported-test.sh.
+expect-ever 'View area' 120
+wait-idle 120
+expect-viewport
+command view.fit
+wait-idle 60
+expect-ever '^Timeline Helix1 at ' 60
+
+# 1. Pas, and the field's own message.
+mark
+dblclick-logged '^Timeline Helix1 at '
+wait-log '^Editing F2 with Hélice$' 30
+wait-log '^Hélice Révolutions: 1 = 1$' 30
+wait-log '^Hélice Pas: [.]625 in = 0[.]625 in$' 30
+wait-log '^Preview Hélice: ok' 120
+wait-idle 60
+mark
+type-in '^Panel Hélice input pitch at ' 'xyz'
+wait-log '^Panel Hélice message box: error: Pas.: vérifiez la valeur[.]$' 30
+wait-idle 30
+type-in '^Panel Hélice input pitch at ' '.625 in'
+wait-log '^Panel Hélice message: error gone: Pas' 30
+wait-idle 60
+expect-never '^Hélice Pente: '
+
+# 2. Three turns, the preview without the side, then refined.
+mark
+set-env MITCAD_TEST_DISPLAY_FACE_SECONDS 0.05
+type-in '^Panel Hélice input revolutions at ' '3'
+wait-log '^Hélice Révolutions: 3 = 3$' 30
+wait-log '^Display meshes of preview: [0-9]+ faces given up after 0[.]05 s each [(]interactive tier[)]' 120
+wait-log '^Panel Hélice message box: warning: Une face du résultat' 30
+wait-log '^Preview Hélice: refining the display meshes of [0-9]+ bodies$' 30
+wait-log '^Preview Hélice: display meshes refined$' 120
+wait-log '^Preview Hélice: the faces left out are drawn$' 30
+wait-idle 60
+mark
+key Return
+wait-log '^Edited F2$' 120
+wait-idle 120
+expect-no-log '^Display meshes of edit_feature: [0-9]+ bodies in '
+
+# 3. The side picked, its highlight filled.
+mark
+command inspect.measure
+wait-log '^Pick places:' 30
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log ': 1 face [[]face F2:side[(]c1[)] of F2[.]b0' 30
+wait-idle 30
+expect-no-log '^View highlight faces without a mesh left unfilled: '
+key Escape
+wait-idle 30
+
+# 4. OK at once, while the preview still computes.
+mark
+dblclick-logged '^Timeline Helix1 at '
+wait-log '^Editing F2 with Hélice$' 30
+wait-log '^Preview Hélice: ok' 120
+wait-idle 60
+mark
+hold-model-preview true
+qt-type-now input_revolutions '2.5'
+wait-log '^Computing preview started' 30
+key-now Return
+hold-model-preview false
+wait-log '^Edited F2$' 120
+wait-idle 120
+mark
+command inspect.measure
+wait-log '^Pick places:' 30
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log ': 1 face [[]face F2:side[(]c1[)] of F2[.]b0' 30
+wait-idle 30
+expect-no-log '^View highlight faces without a mesh left unfilled: '
+key Escape
+wait-idle 30
+command edit.undo
+wait-idle 120
+command file.save
+wait-idle 60
+expect-document-modified no
+expect-never 'given up after [0-9.]+ s each [(]final tier[)]|\[hang watchdog\]|Recompute failed|TestDriver: FAIL'

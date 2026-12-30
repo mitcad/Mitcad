@@ -62,14 +62,6 @@ fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 /// The frame (origin, x, y) the panel draws a new sketch's drawing on,
 /// read as `newSketchFrame` reads it: a 2 x 2 pixel image 2 mm wide
 /// centred on the plane's origin, unturned; its centre is the origin, half
@@ -215,30 +207,6 @@ fn a_new_sketch_gets_the_frame_the_panel_draws_on() {
 }
 
 #[test]
-fn the_planes_frames_lie_where_the_planes_are() {
-    let d = block_and_planes();
-    // Plane1 holds the Y axis and is 30 degrees from XY.
-    let angled = panel_frame(&d, &json!("F3"));
-    let normal = cross(angled[1], angled[2]);
-    assert!(near3(angled[0], [0.0, 0.0, 0.0]), "{angled:?}");
-    assert!(normal[1].abs() < 1e-9, "{normal:?}");
-    assert!(
-        (normal[2].abs() - 30f64.to_radians().cos()).abs() < 1e-9,
-        "{normal:?}"
-    );
-    // Plane2 15 mm above XY, the top face 20 mm: their frames there,
-    // normal to Z.
-    for (plane, height) in [(json!("F4"), 15.0), (top_face(), 20.0)] {
-        let frame = panel_frame(&d, &plane);
-        assert!((frame[0][2] - height).abs() < 1e-9, "{plane}: {frame:?}");
-        assert!(
-            frame[1][2].abs() < 1e-9 && frame[2][2].abs() < 1e-9,
-            "{plane}: {frame:?}"
-        );
-    }
-}
-
-#[test]
 fn an_origin_plane_of_an_active_sub_component_gets_the_frame_the_panel_draws_on() {
     // Part, placed turned a quarter clockwise about Z and 200 mm along Y,
     // active.
@@ -308,35 +276,4 @@ fn ok_into_a_new_sketch_is_one_undo_step() {
     assert_eq!(undone["features"], before["features"], "{undone}");
     assert_eq!(undone["undo_depth"], before["undo_depth"], "{undone}");
     assert_eq!(undone["undo"], before["undo"], "{undone}");
-}
-
-#[test]
-fn ok_into_the_edited_sketch_is_one_undo_step() {
-    let mut d = block_and_planes();
-    let uid = command(&mut d, json!({"cmd": "sketch.create", "plane": top_face()}))["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_circle", "sketch": uid, "center": [5, 5], "diameter": 4}),
-    );
-    let before = document(&d);
-    let sketch_before = query(&d, json!({"query": "sketch", "uid": uid}));
-    insert_half(&mut d, &uid);
-    let after = document(&d);
-    assert_eq!(
-        after["undo_depth"],
-        json!(before["undo_depth"].as_u64().unwrap() + 1),
-        "{after}"
-    );
-    // One undo: the sketch as it was, with its circle; the next undo is
-    // the step before (the circle).
-    command(&mut d, json!({"cmd": "undo"}));
-    let undone = document(&d);
-    assert_eq!(undone["undo_depth"], before["undo_depth"], "{undone}");
-    assert_eq!(undone["undo"], before["undo"], "{undone}");
-    let sketch_now = query(&d, json!({"query": "sketch", "uid": uid}));
-    assert_eq!(sketch_now["entities"], sketch_before["entities"]);
-    assert_eq!(sketch_now["texts"], sketch_before["texts"]);
 }

@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# Repeat Move/Copy from the view's menu on a selected face (mitcad#7824,
+# GitHub mitcad/Mitcad#2086), on repeat-move-face.json: the root's box
+# (F1.b0) and Nut placed twice, Nut:1 (O1) and Nut:2 (O2), each a 10 x 14 x 8
+# box (F2.b0). Run by tools/ui-repeat-move-face-test.sh in both layouts.
+#   1. The start: a face of Nut:1 selected, Move/Copy started directly takes
+#      Nut:1 (Components); Point to Point moves it to the box. Saved, then
+#      Nut:1 hidden and shown again.
+#   2. The report: a face of Nut:1 selected, the pointer on its highlight,
+#      Repeat Move/Copy chosen in the view's menu. The panel starts with
+#      Point to Point and marks the point under the pointer, which was still
+#      the highlight's, gone as the panel started: MitCad crashed. Now
+#      Nut:1 is the target, the face's highlight is gone, and Esc changes
+#      nothing.
+#   3. The same after faces picked one right after the other; OK moves Nut:1
+#      alone, one Undo puts it back.
+#   4. The selection cleared with Esc and the command repeated with Enter
+#      right after it: it starts with nothing.
+#   5. Nut active: Repeat on its own face takes no component.
+# "Pick ray: ... (overlay)" says that the pointer is on the highlight: without
+# it the steps would not meet the fault. The highlight lies in its body's own
+# face, at the same depth and in the same picking group, so that the pick takes
+# whichever OCCT's search tree reaches first: along the longer side of the two,
+# the one whose middle is lower. Nut is longest along y and its front face (the
+# lowest y) is the one selected, so that its highlight comes first; on the top
+# face, with the body's own middle in x and y, the body did.
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+expect-shown-body F2.b0 O1 1120 60 0 0 70 14 8
+expect-shown-body F2.b0 O2 1120 90 0 0 100 14 8
+capture-undo-depth start
+
+# --- 1. Move/Copy started directly on the face, Point to Point.
+mark
+click-view-point 65,5,8
+wait-log '^Selected: 1 face \[face \S+ of F2[.]b0 in O1\]$'
+wait-idle
+mark
+command solid.move
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy: the selection is of another component than the active one: moving O1 '
+wait-idle
+expect-choice-text move_type '^Components$'
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-idle
+click-view-point 60,14,8
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex \S+ of F2[.]b0 in O1\]$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-idle
+click-view-point 40,0,10
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex \S+ of F1[.]b0\]$'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Moved 1 components [(]' 30
+wait-idle
+expect-undo-depth ${start} 1
+expect-shown-body F2.b0 O1 1120 40 -14 2 50 0 10
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+mark
+click-logged '^Browser eye Root/Nut:1 at '
+wait-log '^Bodies shown: (?!.* in O1)'
+wait-idle
+mark
+click-logged '^Browser eye Root/Nut:1 at '
+wait-log '^Bodies shown: .* in O1'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth moved
+
+# --- 2. The face selected, the pointer on its highlight, Repeat in the menu.
+mark
+click-view-point 45,-14,6
+wait-log '^Selected: 1 face \[face \S+ of F2[.]b0 in O1\]$'
+wait-log '^View highlight places: face F2[.]b0/\S+ in O1 at '
+wait-idle
+mark
+move-view-point 46,-14,5
+wait-log '^Pick ray: face F2[.]b0/\S+ in O1 [(]overlay[)] '
+wait-idle
+mark
+click-view-point 46,-14,5 right
+wait-log '^Context menu: Repeat Move/Copy( [|]|$)'
+popup 'Repeat Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy: the selection is of another component than the active one: moving O1 '
+wait-log '^View highlight places: none$'
+wait-idle
+expect-choice-text move_type '^Components$'
+expect-choice-text type '^Point to Point$'
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+expect-undo-depth ${moved} 0
+expect-shown-body F2.b0 O1 1120 40 -14 2 50 0 10
+
+# --- 3. Faces picked one right after the other, the menu; OK, then Undo.
+mark
+click-view-point 20,20,10
+click-view-point-now 95,5,8
+click-view-point-now 45,-14,6
+click-view-point-now 20,20,10
+click-view-point-now 46,-14,5
+click-view-point 46,-14,5 right
+popup 'Repeat Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy: the selection is of another component than the active one: moving O1 '
+wait-idle
+expect-choice-text move_type '^Components$'
+expect-choice-text type '^Point to Point$'
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-idle
+click-view-point 50,0,10
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex \S+ of F2[.]b0 in O1\]$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-idle
+click-view-point 90,0,8
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex \S+ of F2[.]b0 in O2\]$'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Moved 1 components [(]' 30
+wait-idle
+expect-undo-depth ${moved} 1
+expect-shown-body F1.b0 - 16000 0 0 0 40 40 10
+expect-shown-body F2.b0 O1 1120 80 -14 0 90 0 8
+expect-shown-body F2.b0 O2 1120 90 0 0 100 14 8
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${moved} 0
+expect-shown-body F2.b0 O1 1120 40 -14 2 50 0 10
+expect-shown-body F2.b0 O2 1120 90 0 0 100 14 8
+
+# --- 4. Cleared with Esc, repeated with Enter: nothing is taken.
+mark
+click-view-point 45,-14,6
+wait-log '^Selected: 1 face \[face \S+ of F2[.]b0 in O1\]$'
+wait-idle
+mark
+move-view-point 46,-14,5
+wait-log '^Pick ray: face F2[.]b0/\S+ in O1 [(]overlay[)] '
+wait-idle
+mark
+key Escape
+key-now Return
+wait-log '^Selected: nothing$'
+wait-log '^Repeat Move/Copy [(]Enter[)]$'
+wait-log '^Command Move/Copy started$'
+wait-idle
+expect-no-log 'is of another component than the active one'
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+expect-undo-depth ${moved} 0
+
+# --- 5. Nut active: its own face selects no component.
+mark
+model-command '{"cmd":"activate_component","component":"Nut"}'
+wait-idle
+capture-undo-depth active
+mark
+click-view-point 45,-14,6
+wait-log '^Selected: 1 face \[face \S+ of F2[.]b0 in O1\]$'
+wait-idle
+mark
+move-view-point 46,-14,5
+wait-log '^Pick ray: face F2[.]b0/\S+ in O1 [(]overlay[)] '
+wait-idle
+mark
+click-view-point 46,-14,5 right
+wait-log '^Context menu: Repeat Move/Copy( [|]|$)'
+popup 'Repeat Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^View highlight places: none$'
+wait-idle
+expect-no-log 'is of another component than the active one'
+expect-no-log '^Move/Copy Objects: 1 '
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+expect-undo-depth ${active} 0
+expect-shown-body F2.b0 O1 1120 40 -14 2 50 0 10
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

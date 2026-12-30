@@ -565,6 +565,10 @@ void MainWindow::createNativeWindow() {
   // (mitcad#1356).
   m_controller->browser()->setPresentationRenamer(
       [this](const QString& key) { return m_nativeWindow != nullptr && m_nativeWindow->editModelRow(key); });
+  // New Component's row, for F2 (mitcad#7598).
+  m_controller->browser()->setPresentationFocuser([this](const QString& key) {
+    if (m_nativeWindow != nullptr) m_nativeWindow->focusModelRow(key);
+  });
   m_controller->timeline()->setPresentationRenamer(renameFeature);
   if (!m_nativeWindow->isEmbedded()) {
     throw std::runtime_error(m_nativeWindow->embeddingError().toStdString());
@@ -993,7 +997,7 @@ void MainWindow::refreshNativeActions() {
        {QStringLiteral("SOLID"), QStringLiteral("SURFACE"), QStringLiteral("MESH"), QStringLiteral("SHEET PARTS"),
         QStringLiteral("ASSEMBLY"),
         QStringLiteral("BUILD"),
-        QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC"), QStringLiteral("MANAGE"), QStringLiteral("SKETCH"),
+        QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_SAW"), QStringLiteral("MAKE_CNC"), QStringLiteral("MANAGE"), QStringLiteral("SKETCH"),
         QStringLiteral("DRAWING"), QStringLiteral("CUT SHEET")}) {
     for (const QString& name : Ribbon::groups(workspace)) {
       auto* caption = m_ribbon->findChild<QToolButton*>(QStringLiteral("ribbonMenu_") + workspace + QLatin1Char('/') + name);

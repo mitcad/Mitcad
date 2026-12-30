@@ -4,8 +4,8 @@
 //! in the Thicken's own undo step and the solid is shown; undo shows the
 //! surface again; a surface shown again by its eye stays shown through an
 //! edit that keeps the Thicken's surfaces, a recompute and a reopen, and is
-//! hidden again by another Thicken of it. The bodies a Thicken joins to
-//! stay as they are, and so does a body whose eye follows a condition.
+//! hidden again by another Thicken of it. A body whose eye was set by hand
+//! stays as it is, and so does a body whose eye follows a condition.
 
 use serde_json::{Value, json};
 
@@ -82,6 +82,14 @@ fn block_and_strip() -> (Document<MockKernel>, BodyUid, BodyUid) {
 #[test]
 fn a_thickened_ruled_surface_hides_and_its_solid_shows() {
     let (mut doc, solid, strip) = block_and_strip();
+    // Joined to the solid: only the surface hides.
+    add(
+        &mut doc,
+        json!({"type": "thicken", "bodies": [strip], "thickness": 2,
+               "operation": "join", "participants": [solid]}),
+    );
+    assert_eq!(drawn(&doc), [solid]);
+    doc.undo().expect("the joined Thicken's undo step");
     let thickened = add(&mut doc, thicken(strip, 2.0));
     let plate = BodyUid::new(thickened, 0);
     // The surface is hidden, the solid made of it shown; the surface is
@@ -117,20 +125,6 @@ fn a_thickened_ruled_surface_hides_and_its_solid_shows() {
     let again = add(&mut doc, thicken(strip, -2.0));
     assert!(!shown(&doc, strip));
     assert_eq!(drawn(&doc), [solid, plate, BodyUid::new(again, 0)]);
-}
-
-#[test]
-fn a_thicken_joined_to_a_body_hides_only_its_surface() {
-    let (mut doc, solid, strip) = block_and_strip();
-    add(
-        &mut doc,
-        json!({"type": "thicken", "bodies": [strip], "thickness": 2,
-               "operation": "join", "participants": [solid]}),
-    );
-    // The body joined to stays shown; the surface hides.
-    assert!(shown(&doc, solid));
-    assert!(!shown(&doc, strip));
-    assert_eq!(drawn(&doc), [solid]);
 }
 
 #[test]

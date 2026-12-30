@@ -18,12 +18,9 @@
 #      planes keep their colour.
 # Both pages, with their row in sight, are within 1366 x 690: what the
 # smallest supported screen shows (docs/ui-conventions.md, Spacing).
-# Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating),
-# tools/ui-windows-plane-construction-colors-test.ps1 (Windows, Floating)
-# and tools/ui-macos-plane-construction-colors-test.sh (macOS, Floating), where
-# Preferences is the Settings window (no OK, a change saved as it is made);
-# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
-# the changes (Return for OK, ctrl+w for the Settings window).
+# Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating);
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping the
+# changes (Return for OK, ctrl+w for the Settings window).
 wait-idle
 expect-ever '^View plane color: default, [1-9][0-9]* planes in #[0-9a-f]{6}$'
 expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'

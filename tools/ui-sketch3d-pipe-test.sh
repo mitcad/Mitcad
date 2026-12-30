@@ -40,7 +40,6 @@
 #     `Not one path`, the preview fails saying where it branches) and the
 #     same line alone once Chain Selection is off.
 #   - Saved and opened again (W8): Pipe1's edit lists its route from D.
-# The Windows step is in tools/ui-windows-sketch3d-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-pipe-test.sh [screenshot.png]
@@ -51,7 +50,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch3d-pipe.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch3d-pipe.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/route.mitcad
 PI=3.14159265358979

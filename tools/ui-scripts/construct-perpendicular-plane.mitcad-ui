@@ -17,9 +17,7 @@
 #   5. A sketch on Plane1 (picked in the browser) lies in it: origin
 #      (10, 0, 10), normal +Y; Create Sketch's upright frame (mitcad#692)
 #      has +Z up, so its x is -X.
-# Run by tools/ui-construct-perpendicular-plane-test.sh (Linux),
-# tools/ui-windows-construct-perpendicular-plane-test.ps1 (Windows) and
-# tools/ui-macos-construct-perpendicular-plane-test.sh (macOS).
+# Run by tools/ui-construct-perpendicular-plane-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-model-bodies 1 9424.77796

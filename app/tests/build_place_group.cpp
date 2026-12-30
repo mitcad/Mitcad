@@ -88,7 +88,8 @@ void defaultTests() {
   CHECK(defaults.hasButton(kPlace, kMount));
   CHECK(idsOf(defaults.entries(kConnect)) ==
         (QStringList{QStringLiteral("build.connector"), QStringLiteral("build.fasteners"), QStringLiteral("build.joint"),
-                     QStringLiteral("build.weld"), QStringLiteral("build.swap_fastener")}));
+                     QStringLiteral("build.weld"), QStringLiteral("build.frame_plate"),
+                     QStringLiteral("build.swap_fastener")}));
   CHECK(defaults.home(kMount).group == QStringLiteral("PLACE"));
   CHECK(defaults.entries(kOldPlace) == nullptr);
 }

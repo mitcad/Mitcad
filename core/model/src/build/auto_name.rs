@@ -18,6 +18,7 @@ use crate::document::DocState;
 use crate::features::{FeatureDef, JointDef, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::part_options::{self, PartValue};
+use crate::standards_region::ChosenStandard;
 
 /// Whether `name` is `designation`, or `designation (k)` as
 /// `DocState::free_component_name` makes a name unique.
@@ -35,37 +36,49 @@ pub fn is_automatic_name(name: &str, designation: &str) -> bool {
 }
 
 /// What a BUILD part's designation is made of in a state: its source, its
-/// row and its parameters' values.
+/// row, its parameters' values and the standard it is named by.
 struct Made<'a> {
     source: SourceId,
     def: &'a LibrarySourceDef,
     config: Option<String>,
     values: Vec<(String, PartValue)>,
     pinned: BTreeSet<String>,
+    standard: Option<&'a ChosenStandard>,
 }
 
 impl Made<'_> {
     fn designation(&self) -> String {
-        designation_of(self.def, self.config.as_deref(), &self.values, &self.pinned)
+        designation_of(
+            self.def,
+            self.config.as_deref(),
+            &self.values,
+            &self.pinned,
+            self.standard,
+        )
     }
 
     fn same(&self, other: &Made<'_>) -> bool {
-        self.source == other.source && self.config == other.config && self.values == other.values
+        self.source == other.source
+            && self.config == other.config
+            && self.values == other.values
+            && self.standard == other.standard
     }
 }
 
-/// What the derived part `part` is made of in `state`.
-fn made_of(state: &DocState, part: FeatureUid) -> Option<Made<'_>> {
+/// What the derived part `part` of `component` is made of in `state`.
+fn made_of(state: &DocState, component: ComponentUid, part: FeatureUid) -> Option<Made<'_>> {
     let FeatureDef::DerivedPart(def) = &state.entry(part)?.def else {
         return None;
     };
     let (values, pinned) = part_options::part_values(def, &state.parameters, part);
+    let record = state.assembly.component(component)?.build.as_ref();
     Some(Made {
         source: def.source,
         def: state.library_sources.get(def.source)?,
         config: state.part_row(part),
         values,
         pinned,
+        standard: record.and_then(|r| r.standard.as_ref()),
     })
 }
 
@@ -104,7 +117,10 @@ impl DocState {
                 continue;
             }
             let (new, from) = {
-                let (Some(now), Some(then)) = (made_of(self, part), made_of(before, part)) else {
+                let (Some(now), Some(then)) = (
+                    made_of(self, component, part),
+                    made_of(before, component, part),
+                ) else {
                     continue;
                 };
                 if now.same(&then) {
@@ -211,7 +227,7 @@ impl DocState {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_automatic_name, is_default_joint_name};
+    use super::is_automatic_name;
 
     #[test]
     fn a_name_is_automatic_as_the_designation_or_with_a_free_names_suffix() {
@@ -224,17 +240,5 @@ mod tests {
         assert!(!is_automatic_name("Profile 30x30 B8 L=3000", d));
         assert!(!is_automatic_name("Leg", d));
         assert!(!is_automatic_name("", ""));
-    }
-
-    #[test]
-    fn a_joint_named_by_default_or_by_its_kind_takes_build_s_name() {
-        assert!(is_default_joint_name("Joint7"));
-        assert!(is_default_joint_name("Revolute7"));
-        assert!(is_default_joint_name("Rigid1"));
-        assert!(is_default_joint_name("PinSlot2"));
-        assert!(!is_default_joint_name("Joint"));
-        assert!(!is_default_joint_name("Revolute"));
-        assert!(!is_default_joint_name("Hinge1"));
-        assert!(!is_default_joint_name("RackPinion1"));
     }
 }

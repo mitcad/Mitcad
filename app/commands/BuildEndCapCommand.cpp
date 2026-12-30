@@ -312,8 +312,8 @@ CommandDef buildEndCapCommand(DocumentHost& host, const CommandContext& context)
                                     : QObject::tr("a plate of %1 × %2 mm")
                                           .arg(cmd::number(std::round(width * 100.0) / 100.0),
                                                cmd::number(std::round(height * 100.0) / 100.0));
-      QString line = QObject::tr("%1, end %2: %3")
-                         .arg(cmd::componentName(component, model).toHtmlEscaped(), end.toUpper(), plateText);
+      QString line = QObject::tr("%1, %2: %3")
+                         .arg(cmd::componentName(component, model).toHtmlEscaped(), build::endLabel(end), plateText);
       if (!plate.value(QStringLiteral("cap")).isNull()) {
         line += QObject::tr(" (changes its end cap)");
       }

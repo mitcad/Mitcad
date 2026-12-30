@@ -466,12 +466,12 @@ MaterialData materialOf(const QJsonObject& json) {
   return m;
 }
 
-QJsonObject sceneCommand(const SceneUpdate& update, const QString& meshFile) {
+QJsonObject sceneCommand(const SceneUpdate& update, const QString& meshFile, const Origin& origin) {
   QJsonArray bodies;
   for (const BodyData& body : update.bodies) {
     QJsonArray transform;
-    for (const float value : body.transform) {
-      transform.append(double(value));
+    for (std::size_t i = 0; i < body.transform.size(); ++i) {
+      transform.append(i % 4 == 3 ? body.transform[i] - origin[i / 4] : body.transform[i]);
     }
     QJsonObject json{{QStringLiteral("id"), QString::fromStdString(body.id)},
                      {QStringLiteral("mesh"), QString::fromStdString(body.mesh)},
@@ -523,7 +523,8 @@ bool bodiesOf(const QJsonObject& command, SceneUpdate& update, std::string& erro
     const QJsonArray transform = json.value(QStringLiteral("transform")).toArray();
     if (transform.size() == 12) {
       for (int i = 0; i < 12; ++i) {
-        body.transform[static_cast<std::size_t>(i)] = static_cast<float>(transform.at(i).toDouble());
+        // As the renderer takes them: a body is moved when its floats change.
+        body.transform[static_cast<std::size_t>(i)] = static_cast<double>(static_cast<float>(transform.at(i).toDouble()));
       }
     }
     const QJsonObject material = json.value(QStringLiteral("material")).toObject();
@@ -583,12 +584,12 @@ bool sceneUpdateOf(const QJsonObject& command, SceneUpdate& update, std::string&
   return bodiesOf(command, update, error);
 }
 
-bool writeSceneFile(const SceneUpdate& scene, const std::string& path, std::string& error) {
+bool writeSceneFile(const SceneUpdate& scene, const std::string& path, std::string& error, const Origin& origin) {
   std::vector<const MeshData*> meshes;
   for (const auto& [key, mesh] : scene.meshes) {
     meshes.push_back(&mesh);
   }
-  QJsonObject bodies = sceneCommand(scene, QString());
+  QJsonObject bodies = sceneCommand(scene, QString(), origin);
   bodies.remove(QStringLiteral("cmd"));
   return writeGlb(meshes, QJsonObject{{QStringLiteral("mitcad_scene"), bodies}}, path, error);
 }

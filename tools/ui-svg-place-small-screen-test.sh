@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 UI_SCREEN_WIDTH=1024
 UI_SCREEN_HEIGHT=768
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-svg-place-small-screen.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-svg-place-small-screen.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/svg-place.mitcad-ui
 ui_start_display

@@ -1,0 +1,1278 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepCheck, BOPAlgo, BOPDS, IntCurve, IntPatch, Extrema, BRepExtrema: the check
+of a shape, the check of its sub-shapes for crossing each other and the
+distance of two curves, stopped by a user break (mitcad#7907, a follow-up of mitcad#7139).
+
+BRepCheck_Analyzer had no progress range: a check nobody waited for any
+longer went on to its end on all its threads. BOPAlgo_ArgumentAnalyzer
+(BOPAlgo_CheckerSI) asked its range before each pair, but not while it
+prepared the pairs (the bounding boxes of all edges, faces and solids, and
+the sorting of the pairs whose boxes meet) nor while it intersected one face
+with itself.
+
+- BRepCheck_Analyzer takes a progress range (the last argument of its
+  constructor and of Init). Each of its tasks names its part of the range as
+  the scope of the thread it runs on (Message_ThreadUserBreak::Sentry, port
+  patch 5237), and asks before each shape and each vertex, edge and wire of
+  a face. Inside, the checks whose time grows with the square of their input
+  ask that scope: a wire with itself (each pair of its edges that is
+  intersected), the wires of a face with each other and one in another
+  (BRepCheck_Face), the shells of a solid (BRepCheck_Solid), and the
+  intersection of two 2d curves of many intervals
+  (IntCurve_IntCurveCurveGen). A stopped check says so: IsDone() is false,
+  and IsValid() with it.
+- BOPDS_DS::Init takes a range too and asks before each edge, face and
+  solid; BOPDS_IteratorSI asks before each pair; the intersection of a face
+  with itself names its scope as that of a pair of faces does (port patch
+  6337). BOPAlgo_CheckerSI fails with the user break where one of them was
+  left early, so that nothing unfinished is read. The second search for
+  common edges of BOPAlgo_PaveFiller (port patch 3382) runs in a range that
+  asks the scope named for the thread, instead of an empty one.
+- The pairs of boxes that meet (BOPDS_IteratorSI) are searched for with a
+  question at every 1024th step, and sorted in pieces that are then merged,
+  with a question before each; the order is the same. Six thousand edges made
+  some millions of pairs, sorted in 0.4 s without a question.
+- A step of the intersection got a share of the progress by the number of its
+  pairs, and the range of a share of 0 has no progress indicator: whatever such
+  a step asked was never a user break. BOPAlgo_PaveFiller::ForceInterfEF went
+  through 8192 spline edges for 1.1 s so, where no edge met a face.
+  BOPAlgo_Algo::analyzeProgress gives each step a small share at least, which
+  the booleans have too; in ForceInterfEF the question comes before the work.
+  BOPAlgo_PaveFiller::FillShrunkData, which has no range, asks the scope named
+  for the thread before each edge, on all its threads.
+- The search for where one surface crosses itself (IntPatch_PrmPrmIntersection
+  over one surface, which only that intersection uses) asks the thread's scope
+  before each start of a walk, as the search over two surfaces does, and is not
+  done where it was left early; before, only its walks asked, and it said it was
+  done. IntPatch_InterferencePolyhedron asks before each pair of triangles.
+- The distance of two curves (Extrema_GGenExtCC) asks the thread's scope after
+  each pair of their intervals, millions for two curves of many corners, and is
+  not done where it was left early. The loops of BRepExtrema_DistanceSS over
+  the corners of an edge, each measured against the other shape, ask before
+  each corner.
+- DRAW: mitcadcheckbreak seconds shape|crossings s runs either check, and
+  mitcadcheckbreak seconds distance s1 s2 the distance of two shapes, in a
+  progress range whose user break is asked for once the seconds have passed
+  (never when negative) and prints its time, the longest time between two
+  questions and what it found.
+
+With no progress range nothing asks and nothing changes: UserBreak is false.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7907.
+diff --git a/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx b/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
+index e10b53b2..7a691641 100644
+--- a/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
++++ b/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
+@@ -14,6 +14,7 @@
+ // commercial license or contractual agreement.
+ 
+ #include <BOPAlgo_Alerts.hxx>
++#include <BOPAlgo_ArgumentAnalyzer.hxx>
+ #include <BOPAlgo_BOP.hxx>
+ #include <BOPAlgo_MakerVolume.hxx>
+ #include <BOPAlgo_Operation.hxx>
+@@ -37,8 +38,12 @@
+ #include <TopoDS_Iterator.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <NCollection_List.hxx>
++#include <BRepCheck_Analyzer.hxx>
++#include <BRepExtrema_DistShapeShape.hxx>
+ #include <Draw_ProgressIndicator.hxx>
+ #include <Message_ProgressIndicator.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ #include <chrono>
+ #include <cstdio>
+@@ -68,6 +73,7 @@ static int bcommon(Draw_Interpretor&, int, const char**);
+ static int bopcurves(Draw_Interpretor&, int, const char**);
+ static int mkvolume(Draw_Interpretor&, int, const char**);
+ static int mitcadbopbreak(Draw_Interpretor&, int, const char**);
++static int mitcadcheckbreak(Draw_Interpretor&, int, const char**);
+ 
+ //=================================================================================================
+ 
+@@ -121,6 +127,15 @@ void BOPTest::BOPCommands(Draw_Interpretor& theCommands)
+                   __FILE__,
+                   mitcadbopbreak,
+                   g);
++  theCommands.Add("mitcadcheckbreak",
++                  "mitcadcheckbreak seconds shape|crossings s | distance s1 s2: the check of a shape "
++                  "(BRepCheck_Analyzer), or of its sub-shapes crossing each other, or the distance "
++                  "of two shapes, in a progress "
++                  "range whose user break is asked for once the seconds have passed (never when "
++                  "negative; mitcad#7907)",
++                  __FILE__,
++                  mitcadcheckbreak,
++                  g);
+ }
+ 
+ namespace
+@@ -224,6 +239,71 @@ int mitcadbopbreak(Draw_Interpretor& di, int n, const char** a)
+   return 0;
+ }
+ 
++//=======================================================================
++// mitcadcheckbreak seconds shape|crossings s | distance s1 s2 (mitcad#7907):
++// the check of a shape, or of its sub-shapes crossing each other, with the
++// parallel mode of the DRAW session, or the distance of two shapes, in a
++// progress range whose user break is asked for once the seconds have passed
++// since it started. Printed: its time, the longest time between two
++// questions for the break, and "stopped" where it stopped so or what it
++// found.
++//=======================================================================
++int mitcadcheckbreak(Draw_Interpretor& di, int n, const char** a)
++{
++  const TCollection_AsciiString aKind(n > 2 ? a[2] : "");
++  const bool                    isDistance = aKind == "distance";
++  if (n != (isDistance ? 5 : 4) || (!isDistance && aKind != "shape" && aKind != "crossings"))
++  {
++    di << "usage: mitcadcheckbreak seconds shape|crossings s | distance s1 s2\n";
++    return 1;
++  }
++  const TopoDS_Shape aS     = DBRep::Get(a[3]);
++  const TopoDS_Shape aOther = isDistance ? DBRep::Get(a[4]) : aS;
++  if (aS.IsNull() || aOther.IsNull())
++  {
++    di << "no such shape\n";
++    return 1;
++  }
++  const occ::handle<BOPTest_BreakAfter> aProgress = new BOPTest_BreakAfter(Draw::Atof(a[1]));
++  TCollection_AsciiString               anOutcome;
++  if (isDistance)
++  {
++    // The distance is not given the range: its curves ask the thread's scope.
++    const Message_ProgressScope           aScope(aProgress->Start(), nullptr, 1);
++    const Message_ThreadUserBreak::Sentry aBreakSentry(aScope);
++    const BRepExtrema_DistShapeShape      aDistance(aS, aOther);
++    anOutcome = aProgress->UserBreak() ? TCollection_AsciiString("stopped")
++                : aDistance.IsDone()
++                  ? TCollection_AsciiString("distance ") + aDistance.Value()
++                  : TCollection_AsciiString("not done");
++  }
++  else if (aKind == "shape")
++  {
++    const BRepCheck_Analyzer aCheck(aS,
++                                    true,
++                                    BOPTest_Objects::RunParallel(),
++                                    false,
++                                    aProgress->Start());
++    anOutcome = !aCheck.IsDone() ? "stopped" : aCheck.IsValid() ? "valid" : "invalid";
++  }
++  else
++  {
++    BOPAlgo_ArgumentAnalyzer aCheck;
++    aCheck.SetShape1(aS);
++    aCheck.SelfInterMode() = true;
++    aCheck.SetRunParallel(BOPTest_Objects::RunParallel());
++    aCheck.Perform(aProgress->Start());
++    const bool isStopped =
++      aCheck.GetReport()->HasAlert(STANDARD_TYPE(BOPAlgo_AlertUserBreak), Message_Fail);
++    anOutcome = isStopped ? TCollection_AsciiString("stopped")
++                          : TCollection_AsciiString("faults ") + aCheck.GetCheckResult().Extent();
++  }
++  di << "check " << aProgress->Seconds() << " s, the longest time between two questions "
++     << aProgress->LongestGap() << " s from " << aProgress->GapStart() << " s\n"
++     << anOutcome << "\n";
++  return 0;
++}
++
+ //=================================================================================================
+ 
+ int bop(Draw_Interpretor& di, int n, const char** a)
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Algo.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Algo.cxx
+index 9de8a807..cf3a8c7c 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Algo.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Algo.cxx
+@@ -20,6 +20,8 @@
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Map.hxx>
+ 
++#include <algorithm>
++
+ //=================================================================================================
+ 
+ BOPAlgo_Algo::BOPAlgo_Algo()
+@@ -80,6 +82,12 @@ void BOPAlgo_Algo::analyzeProgress(const double theWhole, BOPAlgo_PISteps& theSt
+   {
+     if (!aMIConst.Contains(i))
+     {
++      // A step that expects nothing to do (its size is the number of pairs
++      // found) still goes through all edges, for instance. It takes a small
++      // share too: the range of a share of 0 has no progress indicator, and
++      // what the step asked of it was never a user break (mitcad#7907).
++      constexpr double aSmallShare = 1.e-3;
++      aSteps(i)                    = std::max(aSteps(i), aSmallShare);
+       aSum += aSteps(i);
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_CheckerSI.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_CheckerSI.cxx
+index 10aaf74e..9fae41b0 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_CheckerSI.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_CheckerSI.cxx
+@@ -32,6 +32,7 @@
+ #include <BRepBuilderAPI_Copy.hxx>
+ #include <IntTools_Context.hxx>
+ #include <IntTools_FaceFace.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_Failure.hxx>
+ #include <TopoDS_Shape.hxx>
+@@ -81,6 +82,9 @@ public:
+     {
+       return;
+     }
++    // The intersection asks this face's scope for the user break on this
++    // worker thread (mitcad#7907), as a pair of faces does (mitcad#6337).
++    const Message_ThreadUserBreak::Sentry aBreakSentry(aPS);
+     IntTools_FaceFace::Perform(myF, myF, myRunParallel);
+   }
+ 
+@@ -126,14 +130,19 @@ void BOPAlgo_CheckerSI::SetLevelOfCheck(const int theLevel)
+ 
+ //=================================================================================================
+ 
+-void BOPAlgo_CheckerSI::Init(const Message_ProgressRange& /*theRange*/)
++void BOPAlgo_CheckerSI::Init(const Message_ProgressRange& theRange)
+ {
+   Clear();
++  Message_ProgressScope aPS(theRange, nullptr, 1);
+   //
+   // 1. myDS
+   myDS = new BOPDS_DS(myAllocator);
+   myDS->SetArguments(myArguments);
+-  myDS->Init(myFuzzyValue);
++  myDS->Init(myFuzzyValue, aPS.Next());
++  if (UserBreak(aPS))
++  {
++    return;
++  }
+   //
+   // 2 myContext
+   myContext = new IntTools_Context;
+@@ -142,6 +151,13 @@ void BOPAlgo_CheckerSI::Init(const Message_ProgressRange& /*theRange*/)
+   BOPDS_PIteratorSI theIterSI = new BOPDS_IteratorSI(myAllocator);
+   theIterSI->SetDS(myDS);
+   theIterSI->Prepare(myContext, myUseOBB, myFuzzyValue);
++  // Its pairs may be left early for a user break (Perform names the scope).
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    myIterator = theIterSI; // freed with this checker
++    AddError(new BOPAlgo_AlertUserBreak);
++    return;
++  }
+   theIterSI->UpdateByLevelOfCheck(myLevelOfCheck);
+   //
+   myIterator = theIterSI;
+@@ -162,6 +178,9 @@ void BOPAlgo_CheckerSI::Perform(const Message_ProgressRange& theRange)
+     }
+     //
+     Message_ProgressScope aPS(theRange, "Checking shape on self-intersection", 10);
++    // The steps on this thread that have no range of their own ask this scope
++    // for the user break (mitcad#7907).
++    const Message_ThreadUserBreak::Sentry aBreakSentry(aPS);
+     // Perform intersection of sub shapes
+     BOPAlgo_PaveFiller::Perform(aPS.Next(8));
+     if (UserBreak(aPS))
+@@ -200,6 +219,7 @@ void BOPAlgo_CheckerSI::Perform(const Message_ProgressRange& theRange)
+ 
+     // Treat the intersection results
+     PostTreat();
++    UserBreak(aPS);
+   }
+   //
+   catch (Standard_Failure const&)
+@@ -304,6 +324,10 @@ void BOPAlgo_CheckerSI::PostTreat()
+     bool bTangentFaces, bFlag;
+     int  aNbC, aNbP, j, iFound;
+     //
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     const BOPDS_InterfFF& aFF = aFFs(i);
+     aFF.Indices(n1, n2);
+     //
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+index d34430df..0a3f09c0 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -21,6 +21,8 @@
+ #include <BOPDS_DS.hxx>
+ #include <BOPDS_Iterator.hxx>
+ #include <IntTools_Context.hxx>
++#include <Message_ProgressIndicator.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_BaseAllocator.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_Failure.hxx>
+@@ -359,7 +361,14 @@ void BOPAlgo_PaveFiller::PerformInternal(const Message_ProgressRange& theRange)
+     }
+     if (!aNewVertices.IsEmpty())
+     {
+-      ForceInterfEE(Message_ProgressRange(), &aNewVertices);
++      // In a range that asks for the user break of the computation this one
++      // runs in, where one is named (mitcad#7907).
++      const occ::handle<Message_ProgressIndicator> aBreak = Message_ThreadUserBreak::Indicator();
++      ForceInterfEE(Message_ProgressIndicator::Start(aBreak), &aNewVertices);
++      if (HasErrors())
++      {
++        return;
++      }
+     }
+   }
+   //
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 29880f6f..200d1307 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -1063,6 +1063,12 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+   int aNbPB = theMPB.Extent();
+   for (int iPB = 1; iPB <= aNbPB; ++iPB)
+   {
++    // Asked first: a block without shrunk data is left out below, after the
++    // work of looking for it (mitcad#7907).
++    if (UserBreak(aPSOuter))
++    {
++      return;
++    }
+     occ::handle<BOPDS_PaveBlock> aPB = theMPB(iPB);
+     if (!aPB->HasShrunkData() || !myDS->IsValidShrunkData(aPB))
+     {
+@@ -1072,11 +1078,6 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+         continue;
+       }
+     }
+-    if (UserBreak(aPSOuter))
+-    {
+-      return;
+-    }
+-
+     double  f, l;
+     Bnd_Box aPBBox;
+     bool    isSplit;
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_9.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_9.cxx
+index 3f8615c1..7f42f6fe 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_9.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_9.cxx
+@@ -22,6 +22,8 @@
+ #include <BOPTools_Parallel.hxx>
+ #include <IntTools_Context.hxx>
+ #include <IntTools_ShrunkRange.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Map.hxx>
+@@ -49,11 +51,24 @@ public:
+   occ::handle<BOPDS_PaveBlock>& PaveBlock() { return myPB; }
+ 
+   //
+-  virtual void Perform() { IntTools_ShrunkRange::Perform(); }
++  //! What asks for the user break of the work this is a part of, if anything
++  //! does; it is asked on whichever thread this one runs (mitcad#7907).
++  void SetBreak(const Message_ProgressScope* theScope) { myBreak = theScope; }
++
++  //
++  virtual void Perform()
++  {
++    if (myBreak != nullptr && myBreak->UserBreak())
++    {
++      return;
++    }
++    IntTools_ShrunkRange::Perform();
++  }
+ 
+   //
+ protected:
+   occ::handle<BOPDS_PaveBlock> myPB;
++  const Message_ProgressScope* myBreak = nullptr;
+ };
+ 
+ //
+@@ -78,6 +93,9 @@ void BOPAlgo_PaveFiller::FillShrunkData(const TopAbs_ShapeEnum aType1,
+   NCollection_Map<int>                                     aMI;
+   BOPAlgo_VectorOfShrunkRange                              aVSD;
+   TopAbs_ShapeEnum                                         aType[2] = {aType1, aType2};
++  // This step has no progress range of its own: it asks the thread's scope,
++  // where one is named (BOPAlgo_CheckerSI::Perform; mitcad#7907).
++  const Message_ProgressScope* const aBreak = Message_ThreadUserBreak::Scope();
+   //
+   for (; myIterator->More(); myIterator->Next())
+   {
+@@ -120,6 +138,7 @@ void BOPAlgo_PaveFiller::FillShrunkData(const TopAbs_ShapeEnum aType1,
+         BOPAlgo_ShrunkRange& aSD = aVSD.Appended();
+         //
+         aSD.SetPaveBlock(aPB);
++        aSD.SetBreak(aBreak);
+         aSD.SetData(aE, aT1, aT2, aV1, aV2);
+       }
+     }
+@@ -129,6 +148,12 @@ void BOPAlgo_PaveFiller::FillShrunkData(const TopAbs_ShapeEnum aType1,
+   //=============================================================
+   BOPTools_Parallel::Perform(myRunParallel, aVSD, myContext);
+   //=============================================================
++  // The ranges left out for a break are not failures to warn of; the step
++  // that wanted them asks for the break itself before it takes any.
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   //
+   for (k = 0; k < aNbVSD; ++k)
+   {
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+index e544bcb4..042e3b7f 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+@@ -32,6 +32,7 @@
+ #include <gp_Pnt.hxx>
+ #include <IntTools_Tools.hxx>
+ #include <NCollection_BaseAllocator.hxx>
++#include <Message_ProgressScope.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Assert.hxx>
+ #include <TopoDS.hxx>
+@@ -292,7 +293,7 @@ int BOPDS_DS::Index(const TopoDS_Shape& theShape) const
+ 
+ //=================================================================================================
+ 
+-void BOPDS_DS::Init(const double theFuzz)
++void BOPDS_DS::Init(const double theFuzz, const Message_ProgressRange& theRange)
+ {
+   // 1. Append Source Shapes
+   if (myArguments.IsEmpty())
+@@ -319,11 +320,16 @@ void BOPDS_DS::Init(const double theFuzz)
+   myNbSourceShapes = NbShapes();
+ 
+   // 2. Prepare data for shapes. Includes updating bound boxes, updating sub-shapes.
++  const Message_ProgressScope aScope(theRange, nullptr, 1);
+   const double anAdditionalTolerance = std::max(theFuzz, Precision::Confusion()) * 0.5;
+   prepareVertices(anAdditionalTolerance);                      // Vertex.
+-  const int anEdgeCount = prepareEdges(anAdditionalTolerance); // Edge.
+-  const int aFaceCount  = prepareFaces(anAdditionalTolerance); // Face.
+-  prepareSolids();                                             // Solid.
++  const int anEdgeCount = prepareEdges(anAdditionalTolerance, aScope); // Edge.
++  const int aFaceCount  = prepareFaces(anAdditionalTolerance, aScope); // Face.
++  prepareSolids(aScope);                                               // Solid.
++  if (aScope.UserBreak())
++  {
++    return;
++  }
+ 
+   // 3. Prepare Vertex-Edge connection map.
+   buildVertexEdgeMap();
+@@ -1628,7 +1634,8 @@ int BOPDS_DS::prepareVertices(const double theAdditionalTolerance)
+ 
+ //=================================================================================================
+ 
+-int BOPDS_DS::prepareEdges(const double theAdditionalTolerance)
++int BOPDS_DS::prepareEdges(const double                 theAdditionalTolerance,
++                           const Message_ProgressScope& theScope)
+ {
+   int anEdgeCount = 0;
+ 
+@@ -1640,6 +1647,10 @@ int BOPDS_DS::prepareEdges(const double theAdditionalTolerance)
+       continue;
+     }
+     ++anEdgeCount;
++    if (theScope.UserBreak())
++    {
++      return anEdgeCount;
++    }
+ 
+     const TopoDS_Edge& anEdge          = TopoDS::Edge(anEdgeInfo.Shape());
+     const double       anEdgeTolerance = BRep_Tool::Tolerance(anEdge);
+@@ -1710,7 +1721,8 @@ int BOPDS_DS::prepareEdges(const double theAdditionalTolerance)
+ 
+ //=================================================================================================
+ 
+-int BOPDS_DS::prepareFaces(const double theAdditionalTolerance)
++int BOPDS_DS::prepareFaces(const double                 theAdditionalTolerance,
++                           const Message_ProgressScope& theScope)
+ {
+   int aFaceCount = 0;
+ 
+@@ -1723,6 +1735,10 @@ int BOPDS_DS::prepareFaces(const double theAdditionalTolerance)
+       continue;
+     }
+     ++aFaceCount;
++    if (theScope.UserBreak())
++    {
++      return aFaceCount;
++    }
+ 
+     // Map of sub-shape indices for the face that will replace the current list of wire indices.
+     NCollection_Map<int> aNewSubShapeIndices(100, NCollection_BaseAllocator::CommonBaseAllocator());
+@@ -1797,7 +1813,7 @@ int BOPDS_DS::prepareFaces(const double theAdditionalTolerance)
+ 
+ //=================================================================================================
+ 
+-int BOPDS_DS::prepareSolids()
++int BOPDS_DS::prepareSolids(const Message_ProgressScope& theScope)
+ {
+   int aSolidCount = 0;
+ 
+@@ -1816,6 +1832,10 @@ int BOPDS_DS::prepareSolids()
+       continue;
+     }
+     ++aSolidCount;
++    if (theScope.UserBreak())
++    {
++      return aSolidCount;
++    }
+ 
+     // Map of sub-shape indices for the face that will replace the current list of wire indices.
+     NCollection_Map<int> aNewSubShapeIndices(100, NCollection_BaseAllocator::CommonBaseAllocator());
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+index 88dabf62..a73cf0dd 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+@@ -30,6 +30,7 @@
+ #include <BOPDS_Interf.hxx>
+ #include <BOPDS_ShapeInfo.hxx>
+ #include <NCollection_BaseAllocator.hxx>
++#include <Message_ProgressRange.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Integer.hxx>
+ #include <Standard_Real.hxx>
+@@ -44,6 +45,7 @@ class BOPDS_PaveBlock;
+ class BOPDS_CommonBlock;
+ class BOPDS_FaceInfo;
+ class Bnd_Box;
++class Message_ProgressScope;
+ 
+ //! The class BOPDS_DS provides the control
+ //! of data structure for the algorithms in the
+@@ -91,7 +93,10 @@ public:
+ 
+   //! Initializes the data structure for
+   //! the arguments
+-  Standard_EXPORT void Init(const double theFuzz = Precision::Confusion());
++  //! @param theRange the progress range whose user break leaves the
++  //! initialization before its end; the data structure is then not to be used
++  Standard_EXPORT void Init(const double                 theFuzz  = Precision::Confusion(),
++                            const Message_ProgressRange& theRange = Message_ProgressRange());
+ 
+   //! Selector
+   //! Returns the total number of shapes stored
+@@ -456,7 +461,8 @@ private:
+   //! @param theAdditionalTolerance The additional tolerance to be added to the
+   //! gaps of the bounding boxes.
+   //! @return The number of edges processed.
+-  int prepareEdges(const double theAdditionalTolerance);
++  //! It ends early at a user break of the scope.
++  int prepareEdges(const double theAdditionalTolerance, const Message_ProgressScope& theScope);
+ 
+   //! Prepares faces, updates their bounding boxes and sub-shapes.
+   //! Initially, subshapes of the faces are wires. They will be updated to
+@@ -464,7 +470,8 @@ private:
+   //! @param theAdditionalTolerance The additional tolerance to be added to the
+   //! gaps of the bounding boxes.
+   //! @return The number of faces processed.
+-  int prepareFaces(const double theAdditionalTolerance);
++  //! It ends early at a user break of the scope.
++  int prepareFaces(const double theAdditionalTolerance, const Message_ProgressScope& theScope);
+ 
+   //! Prepares solids, updates their bounding boxes and sub-shapes.
+   //! Initially, subshapes of the solids are shells. They will be updated to
+@@ -472,7 +479,8 @@ private:
+   //! @param theAdditionalTolerance The additional tolerance to be added to the
+   //! gaps of the bounding boxes.
+   //! @return The number of solids processed.
+-  int prepareSolids();
++  //! It ends early at a user break of the scope.
++  int prepareSolids(const Message_ProgressScope& theScope);
+ 
+   //! Prepares the Vertex-Edge connection map.
+   //! For the index of each vertex in the data structure,
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_IteratorSI.cxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_IteratorSI.cxx
+index fccc4b10..d82ae89c 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_IteratorSI.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_IteratorSI.cxx
+@@ -22,9 +22,88 @@
+ #include <BOPTools_BoxTree.hxx>
+ #include <BRep_Tool.hxx>
+ #include <IntTools_Context.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <TopAbs_ShapeEnum.hxx>
+ 
++#include <algorithm>
++
+ //
++namespace
++{
++//! The pairs of a shape's own boxes that meet. A user break of the check this
++//! runs in ends the search early, asked for at every 1024th step of it: what
++//! is found by then is not all, and the caller asks for the break itself
++//! (mitcad#7907).
++class BOPDS_SelfPairSelector : public BOPTools_BoxPairSelector
++{
++public:
++  bool RejectNode(const BVH_VecNd& theCMin1,
++                  const BVH_VecNd& theCMax1,
++                  const BVH_VecNd& theCMin2,
++                  const BVH_VecNd& theCMax2,
++                  double&          theMetric) const override
++  {
++    return IsBroken()
++           || BOPTools_BoxPairSelector::RejectNode(theCMin1,
++                                                   theCMax1,
++                                                   theCMin2,
++                                                   theCMax2,
++                                                   theMetric);
++  }
++
++  bool Stop() const override { return IsBroken(); }
++
++  //! The pairs in the order Sort of the base gives them, by pieces that are
++  //! sorted and then merged; the break is asked for before each. Sorting
++  //! millions of pairs in one go took half a second.
++  void SortAsking()
++  {
++    const size_t aNb = myPairs.Size();
++    for (size_t aFrom = 0; aFrom < aNb; aFrom += THE_PIECE)
++    {
++      if (IsScopeBroken())
++      {
++        return;
++      }
++      std::sort(myPairs.begin() + aFrom, myPairs.begin() + std::min(aNb, aFrom + THE_PIECE));
++    }
++    for (size_t aWidth = THE_PIECE; aWidth < aNb; aWidth *= 2)
++    {
++      for (size_t aFrom = 0; aFrom + aWidth < aNb; aFrom += 2 * aWidth)
++      {
++        if (IsScopeBroken())
++        {
++          return;
++        }
++        std::inplace_merge(myPairs.begin() + aFrom,
++                           myPairs.begin() + aFrom + aWidth,
++                           myPairs.begin() + std::min(aNb, aFrom + 2 * aWidth));
++      }
++    }
++  }
++
++private:
++  static constexpr size_t THE_PIECE = 65536;
++
++  bool IsScopeBroken() const { return myScope != nullptr && myScope->UserBreak(); }
++
++  bool IsBroken() const
++  {
++    if (!myIsBroken && (++mySteps & 1023u) == 0u)
++    {
++      myIsBroken = IsScopeBroken();
++    }
++    return myIsBroken;
++  }
++
++private:
++  const Message_ProgressScope* myScope    = Message_ThreadUserBreak::Scope();
++  mutable unsigned int         mySteps    = 0;
++  mutable bool                 myIsBroken = false;
++};
++} // namespace
++
+ //=================================================================================================
+ 
+ BOPDS_IteratorSI::BOPDS_IteratorSI()
+@@ -81,11 +160,11 @@ void BOPDS_IteratorSI::Intersect(const occ::handle<IntTools_Context>& theCtx,
+   aBBTree.Build();
+ 
+   // Select pairs of shapes with interfering bounding boxes
+-  BOPTools_BoxPairSelector aPairSelector;
++  BOPDS_SelfPairSelector aPairSelector;
+   aPairSelector.SetBVHSets(&aBBTree, &aBBTree);
+   aPairSelector.SetSame(true);
+   aPairSelector.Select();
+-  aPairSelector.Sort();
++  aPairSelector.SortAsking();
+ 
+   // Treat the selected pairs
+   const NCollection_LinearVector<BOPTools_BoxPairSelector::PairIDs>& aPairs = aPairSelector.Pairs();
+@@ -93,6 +172,12 @@ void BOPDS_IteratorSI::Intersect(const occ::handle<IntTools_Context>& theCtx,
+ 
+   for (int iPair = 0; iPair < aNbPairs; ++iPair)
+   {
++    // A user break of the check this runs in: the rest of the pairs left out;
++    // BOPAlgo_CheckerSI::Init then fails with the break (mitcad#7907).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     const BOPTools_BoxPairSelector::PairIDs& aPair = aPairs[iPair];
+ 
+     const BOPDS_ShapeInfo& aSI1 = myDS->ShapeInfo(aPair.ID1);
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntCurveCurveGen.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntCurveCurveGen.gxx
+index b7d7d828..773f2092 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntCurveCurveGen.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntCurveCurveGen.gxx
+@@ -22,6 +22,7 @@
+ #include <gp_Elips2d.hxx>
+ #include <gp_Parab2d.hxx>
+ #include <gp_Hypr2d.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ 
+ #include <NCollection_Array1.hxx>
+@@ -976,6 +977,13 @@ void IntCurve_IntCurveCurveGen::InternalCompositePerform(const TheCurve&
+ 
+   for (int i = NumInterC1; i <= NbInterC1; i++)
+   {
++    // A user break of the computation this one runs in: not done
++    // (mitcad#7907).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      done = false;
++      return;
++    }
+     NumInterC1 = i;
+     /*
+       InternalCompositePerform(C2,D2,NumInterC2,NbInterC2,Tab2,
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_InterferencePolyhedron.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_InterferencePolyhedron.cxx
+index 5ca3c14e..f0078d7a 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_InterferencePolyhedron.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_InterferencePolyhedron.cxx
+@@ -29,6 +29,7 @@
+ #include <NCollection_LocalArray.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_List.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ static const int Pourcent3[9] = {0, 1, 2, 0, 1, 2, 0, 1, 2};
+ 
+@@ -141,6 +142,13 @@ void IntPatch_InterferencePolyhedron::Interference(const IntPatch_Polyhedron& th
+   const NCollection_DynamicArray<IntPatch_BVHTraversal::TrianglePair>& aPairs = aTraversal.Pairs();
+   for (const auto& aPair : aPairs)
+   {
++    // A user break of the computation this one runs in: the rest of the pairs
++    // left out; the intersection that asked for them is then not done
++    // (mitcad#7907).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     Intersect(aPair.First, theFirstPol, aPair.Second, theSecondPol);
+   }
+ }
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+index ea2d1357..58679480 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -984,6 +984,13 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       int                     IndicePointdeDepart1 = 0, IndicePointdeDepart2 = 0;
+       do
+       {
++        // A user break of the computation this one runs in, asked before each
++        // start of a walk: not done (mitcad#7907).
++        if (Message_ThreadUserBreak::UserBreak())
++        {
++          done = false;
++          return;
++        }
+         NombreDePointsDeDepartDuCheminement++;
+         if (NombreDePointsDeDepartDuCheminement == 1)
+         {
+@@ -1259,6 +1266,11 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+     const Intf_TangentZone& TangentZone = Interference.ZoneValue(z);
+     for (int pz = 1; pz <= TangentZone.NumberOfPoints(); pz++)
+     {
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        done = false;
++        return;
++      }
+       SectionPointToParameters(TangentZone.GetPoint(pz), Poly1, Poly1, U1, V1, U2, V2);
+ 
+       StartParams(1) = U1;
+@@ -1469,6 +1481,12 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       } // HasStartPoint
+     } // for ( pz ...
+   } // for( z ...
++
++  // The last walk, or the search for its starts, was left early (mitcad#7907).
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    done = false;
++  }
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
+index 928d992c..f2575d01 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.cxx
+@@ -26,6 +26,8 @@
+ #include <BRepCheck_Solid.hxx>
+ #include <BRepCheck_Vertex.hxx>
+ #include <BRepCheck_Wire.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <OSD_Parallel.hxx>
+ #include <Standard_ErrorHandler.hxx>
+@@ -46,20 +48,31 @@ class BRepCheck_ParallelAnalyzer
+ public:
+   BRepCheck_ParallelAnalyzer(
+     NCollection_Array1<NCollection_Array1<TopoDS_Shape>>&                          theArray,
+-    const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& theMap)
++    const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& theMap,
++    const NCollection_Array1<Message_ProgressRange>&                               theRanges)
+       : myArray(theArray),
+-        myMap(theMap)
++        myMap(theMap),
++        myRanges(theRanges)
+   {
+     //
+   }
+ 
+   void operator()(const int theVectorIndex) const
+   {
++    // The checks of these shapes ask this scope for the user break, on
++    // whichever thread runs them (mitcad#7907).
++    const Message_ProgressScope           aScope(myRanges[theVectorIndex], nullptr, 1);
++    const Message_ThreadUserBreak::Sentry aBreakSentry(aScope);
++
+     TopExp_Explorer exp;
+     for (int aShapeIter = myArray[theVectorIndex].Lower();
+          aShapeIter <= myArray[theVectorIndex].Upper();
+          ++aShapeIter)
+     {
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return;
++      }
+       const TopoDS_Shape&                  aShape  = myArray[theVectorIndex][aShapeIter];
+       const TopAbs_ShapeEnum               aType   = aShape.ShapeType();
+       const occ::handle<BRepCheck_Result>& aResult = myMap.FindFromKey(aShape);
+@@ -131,6 +144,10 @@ public:
+           NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> MapS;
+           for (exp.Init(aShape, TopAbs_VERTEX); exp.More(); exp.Next())
+           {
++            if (Message_ThreadUserBreak::UserBreak())
++            {
++              return;
++            }
+             occ::handle<BRepCheck_Result> aFaceVertexRes = myMap.FindFromKey(exp.Current());
+             try
+             {
+@@ -170,6 +187,10 @@ public:
+           MapS.Clear();
+           for (exp.Init(aShape, TopAbs_EDGE); exp.More(); exp.Next())
+           {
++            if (Message_ThreadUserBreak::UserBreak())
++            {
++              return;
++            }
+             const occ::handle<BRepCheck_Result>& aFaceEdgeRes = myMap.FindFromKey(exp.Current());
+             try
+             {
+@@ -239,6 +260,10 @@ public:
+           bool orientofwires = performwire;
+           for (exp.Init(aShape, TopAbs_WIRE); exp.More(); exp.Next())
+           {
++            if (Message_ThreadUserBreak::UserBreak())
++            {
++              return;
++            }
+             const occ::handle<BRepCheck_Result>& aFaceWireRes = myMap.FindFromKey(exp.Current());
+             try
+             {
+@@ -388,28 +413,42 @@ private:
+ private:
+   NCollection_Array1<NCollection_Array1<TopoDS_Shape>>&                          myArray;
+   const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& myMap;
++  const NCollection_Array1<Message_ProgressRange>&                               myRanges;
+ };
+ 
+ //=================================================================================================
+ 
+-void BRepCheck_Analyzer::Init(const TopoDS_Shape& theShape, const bool B)
++void BRepCheck_Analyzer::Init(const TopoDS_Shape&          theShape,
++                              const bool                   B,
++                              const Message_ProgressRange& theRange)
+ {
+   if (theShape.IsNull())
+   {
+     throw Standard_NullObject("BRepCheck_Analyzer::Init() - NULL shape");
+   }
+ 
+-  myShape = theShape;
++  myShape  = theShape;
++  myIsDone = false;
+   myMap.Clear();
++  // The checks run here ask the scope named for the thread (mitcad#7907):
++  // this one, or without a range that of the computation the check runs in.
++  Message_ProgressScope                 aScope(theRange, "Checking shape", 10);
++  const Message_ThreadUserBreak::Sentry aBreakSentry(aScope);
+   Put(theShape, B);
+-  Perform();
++  const Message_ProgressRange aRange = aScope.Next(10);
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
++  Perform(aRange);
++  myIsDone = !Message_ThreadUserBreak::UserBreak();
+ }
+ 
+ //=================================================================================================
+ 
+ void BRepCheck_Analyzer::Put(const TopoDS_Shape& theShape, const bool B)
+ {
+-  if (myMap.Contains(theShape))
++  if (myMap.Contains(theShape) || Message_ThreadUserBreak::UserBreak())
+   {
+     return;
+   }
+@@ -460,7 +499,7 @@ void BRepCheck_Analyzer::Put(const TopoDS_Shape& theShape, const bool B)
+ 
+ //=================================================================================================
+ 
+-void BRepCheck_Analyzer::Perform()
++void BRepCheck_Analyzer::Perform(const Message_ProgressRange& theRange)
+ {
+   const int                          aMapSize     = myMap.Length();
+   const int                          aMinTaskSize = 10;
+@@ -492,7 +531,14 @@ void BRepCheck_Analyzer::Perform()
+     aArrayOfArray[aVectIndex][aShapeIndex] = myMap.FindKey(anI);
+   }
+ 
+-  BRepCheck_ParallelAnalyzer aParallelAnalyzer(aArrayOfArray, myMap);
++  Message_ProgressScope                     aScope(theRange, "Checking sub-shapes", aNbTasks);
++  NCollection_Array1<Message_ProgressRange> aRanges(0, aNbTasks - 1);
++  for (int aTask = 0; aTask < aNbTasks; ++aTask)
++  {
++    aRanges.SetValue(aTask, aScope.Next());
++  }
++
++  BRepCheck_ParallelAnalyzer aParallelAnalyzer(aArrayOfArray, myMap, aRanges);
+   OSD_Parallel::For(0, aArrayOfArray.Length(), aParallelAnalyzer, !myIsParallel);
+ }
+ 
+@@ -500,6 +546,12 @@ void BRepCheck_Analyzer::Perform()
+ 
+ bool BRepCheck_Analyzer::IsValid(const TopoDS_Shape& S) const
+ {
++  // Stopped by a user break: not checked through, not said to be valid.
++  if (!myIsDone)
++  {
++    return false;
++  }
++
+   if (!myMap.FindFromKey(S).IsNull())
+   {
+     NCollection_List<BRepCheck_Status>::Iterator itl;
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.hxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.hxx
+index ad2641bc..d4944e44 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.hxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Analyzer.hxx
+@@ -23,6 +23,7 @@
+ 
+ #include <TopoDS_Shape.hxx>
+ #include <BRepCheck_Result.hxx>
++#include <Message_ProgressRange.hxx>
+ #include <NCollection_IndexedDataMap.hxx>
+ #include <TopAbs_ShapeEnum.hxx>
+ class BRepCheck_Result;
+@@ -56,14 +57,17 @@ public:
+   //! BRepCheck_InvalidToleranceValue NYI
+   //! For a wire:
+   //! BRepCheck_SelfIntersectingWire
+-  BRepCheck_Analyzer(const TopoDS_Shape& S,
+-                     const bool          GeomControls  = true,
+-                     const bool          theIsParallel = false,
+-                     const bool          theIsExact    = false)
++  //! @param[in] theRange the progress range of the check: a user break stops
++  //!            it, on all its threads (IsDone() is then false)
++  BRepCheck_Analyzer(const TopoDS_Shape&          S,
++                     const bool                   GeomControls  = true,
++                     const bool                   theIsParallel = false,
++                     const bool                   theIsExact    = false,
++                     const Message_ProgressRange& theRange      = Message_ProgressRange())
+       : myIsParallel(theIsParallel),
+         myIsExact(theIsExact)
+   {
+-    Init(S, GeomControls);
++    Init(S, GeomControls, theRange);
+   }
+ 
+   //! <S> is the shape to control. <GeomControls> If
+@@ -82,7 +86,16 @@ public:
+   //! BRepCheck_InvalidTolerance NYI
+   //! For a wire:
+   //! BRepCheck_SelfIntersectingWire
+-  Standard_EXPORT void Init(const TopoDS_Shape& S, const bool GeomControls = true);
++  //! @param[in] theRange the progress range of the check: a user break stops
++  //!            it, on all its threads (IsDone() is then false)
++  Standard_EXPORT void Init(const TopoDS_Shape&          S,
++                            const bool                   GeomControls = true,
++                            const Message_ProgressRange& theRange     = Message_ProgressRange());
++
++  //! False when a user break stopped the check before its end: IsValid() is
++  //! then false for every shape, and the results of the sub-shapes are not to
++  //! be read (some were not made).
++  bool IsDone() const { return myIsDone; }
+ 
+   //! Sets method to calculate distance: Calculating in finite number of points (if theIsExact
+   //! is false, faster, but possible not correct result) or exact calculating by using
+@@ -154,7 +167,7 @@ public:
+ private:
+   Standard_EXPORT void Put(const TopoDS_Shape& S, const bool Gctrl);
+ 
+-  Standard_EXPORT void Perform();
++  Standard_EXPORT void Perform(const Message_ProgressRange& theRange);
+ 
+   Standard_EXPORT bool ValidSub(const TopoDS_Shape& S, const TopAbs_ShapeEnum SubType) const;
+ 
+@@ -163,6 +176,7 @@ private:
+   NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>> myMap;
+   bool                                                                    myIsParallel;
+   bool                                                                    myIsExact;
++  bool                                                                    myIsDone = false;
+ };
+ 
+ #endif // _BRepCheck_Analyzer_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+index c1a98bf0..1eff9498 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+@@ -37,6 +37,7 @@
+ #include <IntRes2d_IntersectionPoint.hxx>
+ #include <IntRes2d_IntersectionSegment.hxx>
+ #include <NCollection_DataMap.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Type.hxx>
+ #include <gp_Pnt.hxx>
+@@ -233,6 +234,12 @@ BRepCheck_Status BRepCheck_Face::IntersectWires(const bool Update)
+     Bnd_Box2d aBoxW;
+     for (exp2.Init(aWire, TopAbs_EDGE); exp2.More(); exp2.Next())
+     {
++      // A user break of the check this runs in: left early, its result is
++      // never read (mitcad#7907).
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return myIntres;
++      }
+       const TopoDS_Edge& anEdge = TopoDS::Edge(exp2.Current());
+       aC.Load(BRep_Tool::CurveOnSurface(anEdge, TopoDS::Face(myShape), aFirst, aLast));
+       // To avoid exception in Segment if C1 is BSpline
+@@ -285,6 +292,10 @@ BRepCheck_Status BRepCheck_Face::IntersectWires(const bool Update)
+       {
+         continue;
+       }
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return myIntres;
++      }
+       if (Intersect(wir1, wir2, TopoDS::Face(myShape), aMapShapeBox2d))
+       {
+         myIntres = BRepCheck_IntersectingWires;
+@@ -360,6 +371,10 @@ BRepCheck_Status BRepCheck_Face::ClassifyWires(const bool Update)
+   // Precompute reliable UV bounds for cheap rejection of disjoint wire pairs.
+   for (exp1.Init(aForwardFace, TopAbs_WIRE); exp1.More(); exp1.Next())
+   {
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return myImbres;
++    }
+     const TopoDS_Wire& aWire = TopoDS::Wire(exp1.Current());
+     Bnd_Box2d          aBox;
+     if (ComputeWireUVBounds(aForwardFace, aWire, aBox))
+@@ -370,6 +385,10 @@ BRepCheck_Status BRepCheck_Face::ClassifyWires(const bool Update)
+ 
+   for (exp1.Init(aForwardFace, TopAbs_WIRE); exp1.More(); exp1.Next())
+   {
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return myImbres;
++    }
+ 
+     const TopoDS_Wire& wir1        = TopoDS::Wire(exp1.Current());
+     TopoDS_Shape       aLocalShape = myShape.EmptyCopied();
+@@ -404,6 +423,10 @@ BRepCheck_Status BRepCheck_Face::ClassifyWires(const bool Update)
+       {
+         continue;
+       }
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return myImbres;
++      }
+       if (IsInside(wir2, WireBienOriente, FClass2d, newFace))
+       {
+         myMapImb(wir1).Append(wir2);
+@@ -489,6 +512,10 @@ BRepCheck_Status BRepCheck_Face::OrientationOfWires(const bool Update)
+ 
+   myOridone = true;
+   myOrires  = ClassifyWires();
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return myOrires;
++  }
+   if (myOrires != BRepCheck_NoError)
+   {
+     if (Update)
+@@ -792,6 +819,10 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+         }
+         if (!Box1.IsOut(Box2))
+         {
++          if (Message_ThreadUserBreak::UserBreak())
++          {
++            return false;
++          }
+           BRep_Tool::UVPoints(edg1, F, pfirst1, plast1);
+           myDomain1.SetValues(pfirst1, first1, Inter2dTol, plast1, last1, Inter2dTol);
+           BRep_Tool::UVPoints(edg2, F, pfirst2, plast2);
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
+index 9162a49a..40a2ba5c 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
+@@ -23,6 +23,7 @@
+ #include <gp_Pnt.hxx>
+ #include <Standard_Transient.hxx>
+ #include <NCollection_DynamicArray.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Type.hxx>
+ #include <TopExp_Explorer.hxx>
+@@ -296,6 +297,12 @@ void BRepCheck_Solid::Minimum()
+   aNbVTS1 = 0;
+   for (i = 0; i < aNbVTS; ++i)
+   {
++    // A user break of the check this runs in: left early, its result is
++    // never read (mitcad#7907).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     BRepCheck_ToolSolid& aTS = aVTS(i);
+     //
+     aTS.Init();
+@@ -319,6 +326,10 @@ void BRepCheck_Solid::Minimum()
+     //
+     for (j = i + 1; !bFound && j < aNbVTS; ++j)
+     {
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return;
++      }
+       BRepCheck_ToolSolid& aTSj = aVTS(j);
+       //
+       bFlag = aTSi.IsOut(aTSj);
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
+index db7a4408..1f5dc771 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
+@@ -47,6 +47,7 @@
+ #include <IntRes2d_IntersectionPoint.hxx>
+ #include <IntRes2d_IntersectionSegment.hxx>
+ #include <IntRes2d_Transition.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Type.hxx>
+ #include <TopExp.hxx>
+@@ -254,7 +255,7 @@ void BRepCheck_Wire::inContext(const TopoDS_Shape&                   S,
+       {
+         st = SelfIntersect(TopoDS::Face(S), ed1, ed2, true);
+       }
+-      if (st != BRepCheck_NoError)
++      if (st != BRepCheck_NoError || Message_ThreadUserBreak::UserBreak())
+       {
+         break;
+       }
+@@ -1183,6 +1184,13 @@ BRepCheck_Status BRepCheck_Wire::SelfIntersect(const TopoDS_Face& F,
+   //
+   for (i = 1; i <= Nbedges; i++)
+   {
++    // A user break of the check this runs in: left early, its result is
++    // never read (mitcad#7907).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      delete[] tabDom;
++      return BRepCheck_NoError;
++    }
+     const TopoDS_Edge& E1 = TopoDS::Edge(EMap.FindKey(i));
+     if (i == 1)
+     {
+@@ -1354,6 +1362,11 @@ BRepCheck_Status BRepCheck_Wire::SelfIntersect(const TopoDS_Face& F,
+       //-- ************************************************************
+       //-- ******* I n t e r s e c t i o n   C 1   and   C 2   ********
+       //-- ************************************************************
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        delete[] tabDom;
++        return BRepCheck_NoError;
++      }
+       Inter.Perform(C1, myDomain1, C2, tabDom[j - 1], tolint, tolint);
+       //
+       if (Inter.IsDone())
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistanceSS.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistanceSS.cxx
+index f6cedf30..7cd1dbea 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistanceSS.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistanceSS.cxx
+@@ -51,6 +51,7 @@
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <BRepBndLib.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <BRepTools.hxx>
+ 
+ /*********************************************************************************/
+@@ -545,6 +546,12 @@ static void PERFORM_C0(const TopoDS_Edge&                              S1,
+       BRepClass_FaceClassifier classifier;
+       for (i = 1; i <= arrInter.Length(); i++)
+       {
++        // A user break of the computation this one runs in (mitcad#7907):
++        // the distance is then not to be read.
++        if (Message_ThreadUserBreak::UserBreak())
++        {
++          return;
++        }
+         const double        aParameter = arrInter(i);
+         const gp_Pnt        aPnt       = aAdaptorCurve.Value(aParameter);
+         const TopoDS_Vertex V1         = BRepBuilderAPI_MakeVertex(aPnt);
+@@ -1124,6 +1131,11 @@ void BRepExtrema_DistanceSS::Perform(
+     int i;
+     for (i = 1; i <= arrInter.Length(); i++)
+     {
++      // As in PERFORM_C0 (mitcad#7907).
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        break;
++      }
+       const double  aParameter = arrInter(i);
+       gp_Pnt        aPnt       = aAdaptorCurve.Value(aParameter);
+       TopoDS_Vertex V1         = BRepBuilderAPI_MakeVertex(aPnt);
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+index 99ef39cc..ee558238 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+@@ -23,6 +23,7 @@
+ #include <GCPnts_AbscissaPoint.hxx>
+ #include <math_GlobOptMin.hxx>
+ #include <math_Vector.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_CellFilter.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ #include <Precision.hxx>
+@@ -652,6 +653,13 @@ void Extrema_GGenExtCC<TheCurve1,
+       aFinder.SetLocalParams(aFirstBorderInterval, aSecondBorderInterval);
+       aFinder.Perform(GetSingleSolutionFlag());
+ 
++      // A user break of the computation this one runs in, which leaves the
++      // finder early too: not done (mitcad#7907).
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return;
++      }
++
+       aCurrF = aFinder.GetF();
+       if (aCurrF >= aF + aSameTol * aValueTol)
+       {

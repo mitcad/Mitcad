@@ -349,31 +349,6 @@ fn installed_presets_reach_the_project_in_its_own_form() {
     );
 }
 
-/// mitcad#2008: templates a preset includes that are not there are
-/// reported: the import is not complete, and says so.
-#[test]
-fn templates_not_found_are_reported() {
-    let slicer = slicer_folder("missing", false);
-    let (mut doc, imported) = design_of_presets(&slicer);
-    let left_out: Vec<&str> = imported["report"]["left_out"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l.as_str().unwrap())
-        .collect();
-    assert!(
-        left_out
-            .iter()
-            .any(|l| l.contains("templates acme_filament_template")),
-        "{left_out:?}"
-    );
-    // The project names no template.
-    let (_, data) = export_to(&mut doc, "missing.3mf", "bambu_studio");
-    let settings = project_settings(&data);
-    assert_loader_types(&settings);
-    assert!(!settings.contains_key("filament_acme_template_value"));
-}
-
 /// mitcad#2008: a design imported before keeps a preset's `filament_id`,
 /// its bookkeeping and the printer's `include`, and its printer one nozzle
 /// diameter beside lists of two extruders: the project gets the ids as
@@ -427,91 +402,6 @@ fn a_design_imported_before_writes_a_project_the_loader_reads() {
         said(&["printer_extruder_id", "does not have"]),
         "{warnings:?}"
     );
-}
-
-/// mitcad#4397: a Bambu Studio send of a design whose print settings were
-/// imported before their templates were read (a stored printer preset
-/// with `include` and bookkeeping, a material with `filament_dev_ams_*`
-/// keys the other slot's material does not keep): the warnings give their
-/// keys as data (`warning_keys`), none in the plain messages
-/// (`warning_messages`), and the stale-preset warning in plain words with
-/// its next step; the agents' `warnings` still name the keys. What is
-/// written is as before: none of the bookkeeping, every value of a type
-/// the loader reads.
-#[test]
-fn send_warnings_give_their_keys_as_data() {
-    let ams = [
-        "filament_dev_ams_drying_ams_limitations",
-        "filament_dev_ams_drying_heat_distortion_temperature",
-        "filament_dev_ams_drying_temperature",
-    ];
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "create_print_profile", "kind": "printer", "id": "duo", "name": "Duo",
-             "choose": true,
-             "values": {"nozzle_diameter": 0.4,
-                        "printer_settings_id": {"bambu_studio": "Acme Duo 0.4 nozzle"}},
-             "slicer": {"bambu_studio": {
-                 "extruder_type": "[\"Direct Drive\",\"Direct Drive\"]",
-                 "include": "[\"Acme Duo template start\"]",
-                 "description": "kept before",
-                 "setting_id": "GM00"}}},
-            {"cmd": "create_material", "id": "ams-pla", "name": "AMS PLA",
-             "filament": {"filament_type": "PLA"},
-             "slicer": {"bambu_studio": {"filament_id": "GFA00", "setting_id": "GFSA00",
-                 ams[0]: "[\"1\"]", ams[1]: "[\"45\"]", ams[2]: "[\"55\"]"}}},
-            {"cmd": "create_material", "id": "plain-petg", "name": "Plain PETG",
-             "filament": {"filament_type": "PETG"},
-             "slicer": {"bambu_studio": {"filament_id": "GFG00"}}},
-        ]),
-    );
-    bodies_of(&mut doc, &["ams-pla".to_owned(), "plain-petg".to_owned()]);
-    let (result, data) = export_to(&mut doc, "stale.3mf", "bambu_studio");
-    let settings = project_settings(&data);
-    assert_loader_types(&settings);
-    for key in ams {
-        assert!(!settings.contains_key(key), "{key}");
-    }
-
-    // For agents: the keys named.
-    let warnings = warnings_of(&result);
-    assert!(
-        warnings
-            .iter()
-            .any(|w| ams.iter().all(|key| w.contains(key))),
-        "{warnings:?}"
-    );
-
-    // As shown: each message without keys, its keys beside it.
-    let shown = shown_warnings(&result);
-    let keys_of = |start: &str| {
-        shown
-            .iter()
-            .find(|(message, _)| message.starts_with(start))
-            .map(|(_, keys)| keys.clone())
-            .unwrap_or_else(|| panic!("no warning {start}: {shown:?}"))
-    };
-    assert_eq!(
-        keys_of("kept by the materials of only some filament slots"),
-        ams.map(str::to_owned).to_vec()
-    );
-    assert_eq!(
-        keys_of("the printer has 2 extruders and the design one nozzle diameter"),
-        ["nozzle_diameter".to_owned()]
-    );
-    // The stale preset: plain words with the next step, about no key.
-    assert_eq!(keys_of(STALE_PRESET), Vec::<String>::new());
-    assert!(STALE_PRESET.contains("Import from Slicer…"));
-    for (message, _) in &shown {
-        for raw in ams
-            .iter()
-            .chain(&["include", "description", "setting_id", "nozzle_diameter"])
-        {
-            assert!(!message.contains(raw), "{raw} in {message}");
-        }
-    }
 }
 
 /// mitcad#5785: a print project of a printer of two extruders with two

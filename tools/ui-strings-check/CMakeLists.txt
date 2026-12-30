@@ -13,7 +13,9 @@
 # section, mitcad#6632) is read for the British spellings only (mitcad#1478).
 add_executable(mitcad-check-ui-strings check-ui-strings.cpp)
 mitcad_utf8_code_page(mitcad-check-ui-strings)
-target_link_libraries(mitcad-check-ui-strings PRIVATE mitcad_warnings)
+# It reads a dozen files at a time (mitcad#7684).
+find_package(Threads REQUIRED)
+target_link_libraries(mitcad-check-ui-strings PRIVATE mitcad_warnings Threads::Threads)
 # Optimized in a Debug build too: it reads every source of the app, and the light checks run the
 # same program (unoptimized the four text checkers took up to 107 s each).
 target_compile_options(mitcad-check-ui-strings PRIVATE
@@ -22,7 +24,8 @@ target_compile_options(mitcad-check-ui-strings PRIVATE
 # The user guide is its start and one file per chapter (mitcad#5699),
 # each named, so that check-all's fingerprint reruns the test when one
 # changes.
-file(GLOB mitcad_ui_strings_guide CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md")
+file(GLOB mitcad_ui_strings_guide CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md"
+     "${PROJECT_SOURCE_DIR}/docs/user-guide/experimental/*.md")
 list(SORT mitcad_ui_strings_guide)
 # The folder of the developer notes is read whole; its files are named as
 # what the test reads, for the same fingerprint.

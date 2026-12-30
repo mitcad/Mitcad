@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: MIT
+# A line of one's own on an origin axis is picked before the axis
+# (mitcad#7716), on line-on-origin-axis.json with the origin shown in its
+# default look (planes of 80 pixels, axes of 100), outside the sketch.
+#   1. The default view at 0.4 mm a pixel, where the axes reach past all
+#      four lines: the pointer over the held solid, the held construction,
+#      the free solid and the free construction line highlights that line,
+#      and a click selects it; the lines on Y are seen through the origin's
+#      XZ plane. Beside the lines a click takes the axis, or that plane. The
+#      list of a held press on a line has the axis too and selects it; a
+#      click on the line then takes the line, the axis selected under it.
+#      A body's edge on the Z axis is picked before that axis.
+#   2. The same four lines at 0.2 mm a pixel.
+#   3. The same from the top, where an origin plane stands edge-on over each
+#      axis, nearer the eye; and where Body2's edge runs 25 mm behind the
+#      Y axis, a click still takes the axis.
+#   4. Revolve's Axis takes the held construction line, and the Y axis
+#      beside the lines.
+#   5. Revolve started while the sketch is edited: Axis takes the free
+#      construction line.
+# The hover is read from "View hover: ..." (MITCAD_LOG_HOVER) and, in a
+# command, "Command hover: ...".
+# Run by tools/ui-line-on-origin-axis-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle 30
+expect-model-bodies 2 26000
+mark
+click-logged '^Browser eye Root/Origin at '
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$' 20
+wait-idle
+
+# 1. The default view, the axes past all four lines.
+command view.iso
+wait-idle
+view-scale 0.4 0,0,0
+wait-idle
+# The held solid line.
+mark
+move-view-point 12,0,0
+wait-log '^View hover: sketch curve c8 of F3$' 20
+click-view-point 12,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c8 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The held construction line.
+mark
+move-view-point 30,0,0
+wait-log '^View hover: sketch curve c11 of F3$' 20
+click-view-point 30,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c11 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free solid line.
+mark
+move-view-point 0,10,0
+wait-log '^View hover: sketch curve c14 of F3$' 20
+click-view-point 0,10,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c14 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free construction line.
+mark
+move-view-point 0,25,0
+wait-log '^View hover: sketch curve c17 of F3$' 20
+click-view-point 0,25,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c17 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The axis beside the lines.
+mark
+move-view-point 0,37,0
+wait-log '^View hover: axis y$' 20
+click-view-point 0,37,0
+wait-log '^Selected: 1 axis \[axis y\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The origin plane in front of the lines on Y, beside them.
+mark
+move-view-point 16,0,24
+wait-log '^View hover: plane xz$' 20
+click-view-point 16,0,24
+wait-log '^Selected: 1 plane \[plane xz\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The axis under a line, from the list; then the line over the selected axis.
+mark
+hold-view-point 0,25,0
+wait-log '^Pick list at .*sketch curve c17 of F3 ' 20
+wait-log '^Pick list row [0-9]+ axis y \[Origin: Y\] at '
+click-logged '^Pick list row [0-9]+ axis y '
+wait-log '^Selected: 1 axis \[axis y\]$' 20
+wait-idle
+mark
+click-view-point 0,25,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c17 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# Body1's edge on the Z axis.
+mark
+move-view-point 0,0,10
+wait-log '^View hover: edge .* of F1\.b0$' 20
+click-view-point 0,0,10
+wait-log '^Selected: 1 edge \[edge .* of F1\.b0\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 2. Closer.
+view-scale 0.2 0,0,0
+wait-idle
+# The held solid line.
+mark
+move-view-point 12,0,0
+wait-log '^View hover: sketch curve c8 of F3$' 20
+click-view-point 12,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c8 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The held construction line.
+mark
+move-view-point 30,0,0
+wait-log '^View hover: sketch curve c11 of F3$' 20
+click-view-point 30,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c11 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free solid line.
+mark
+move-view-point 0,10,0
+wait-log '^View hover: sketch curve c14 of F3$' 20
+click-view-point 0,10,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c14 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free construction line.
+mark
+move-view-point 0,25,0
+wait-log '^View hover: sketch curve c17 of F3$' 20
+click-view-point 0,25,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c17 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 3. From the top.
+command view.top
+wait-idle
+view-scale 0.4 0,0,0
+wait-idle
+# The held solid line.
+mark
+move-view-point 12,0,0
+wait-log '^View hover: sketch curve c8 of F3$' 20
+click-view-point 12,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c8 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The held construction line.
+mark
+move-view-point 30,0,0
+wait-log '^View hover: sketch curve c11 of F3$' 20
+click-view-point 30,0,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c11 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free solid line.
+mark
+move-view-point 0,10,0
+wait-log '^View hover: sketch curve c14 of F3$' 20
+click-view-point 0,10,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c14 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The free construction line.
+mark
+move-view-point 0,25,0
+wait-log '^View hover: sketch curve c17 of F3$' 20
+click-view-point 0,25,0
+wait-log '^Selected: 1 sketch curve \[sketch curve c17 of F3\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# The Y axis over Body2's edge, 25 mm behind it.
+mark
+move-view-point 0,37,0
+wait-log '^View hover: axis y$' 20
+click-view-point 0,37,0
+wait-log '^Selected: 1 axis \[axis y\]$' 20
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 4. Revolve's Axis, outside the sketch.
+command view.iso
+wait-idle
+mark
+command solid.revolve
+wait-log '^Command Revolve started' 30
+wait-log '^Revolve Profiles: 1 profile' 30
+wait-idle 30
+click-logged '^Panel Revolve input axis at '
+wait-idle 30
+view-scale 0.4 0,0,0
+wait-idle
+mark
+move-view-point 30,0,0
+wait-log '^Command hover: sketch curve c11 of F3 in ' 20
+click-view-point 30,0,0
+wait-log '^Revolve Axis: 1 sketch curve \[sketch curve c11 of F3\]' 20
+wait-idle 30
+mark
+click-view-point 0,37,0
+wait-log '^Revolve Axis: 1 axis \[axis y\]' 20
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Revolve cancelled' 30
+wait-idle 30
+
+# 5. Revolve started from the edited sketch.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)' 30
+wait-idle 30
+mark
+command solid.revolve
+wait-log '^Sketch finished$' 30
+wait-log '^Command Revolve started' 30
+wait-log '^Revolve Profiles: 1 profile' 30
+wait-idle 30
+click-logged '^Panel Revolve input axis at '
+wait-idle 30
+view-scale 0.4 0,0,0
+wait-idle
+mark
+move-view-point 0,25,0
+wait-log '^Command hover: sketch curve c17 of F3 in ' 20
+click-view-point 0,25,0
+wait-log '^Revolve Axis: 1 sketch curve \[sketch curve c17 of F3\]' 20
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Revolve cancelled' 30
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

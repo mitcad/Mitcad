@@ -55,7 +55,9 @@ MainWindow::PrintTarget MainWindow::printTarget() const {
     return PrintTarget::Lists;
   }
   if (drawingOpen()) {
-    return m_drawingWorkspace->isCutSheet() ? PrintTarget::CutSheet : PrintTarget::Drawing;
+    // A saw plan's pages print as a drawing's sheets, each at its scale.
+    return m_drawingWorkspace->isCutSheet() && !m_drawingWorkspace->isSawPlan() ? PrintTarget::CutSheet
+                                                                                 : PrintTarget::Drawing;
   }
   // A sketch with something to draw: a fresh one would print a blank page
   // (mitcad#1156).

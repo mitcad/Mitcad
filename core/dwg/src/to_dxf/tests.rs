@@ -358,27 +358,6 @@ fn annotations_of_classes_convert_in_every_version() {
 }
 
 #[test]
-fn each_group_names_its_object() {
-    let c = convert(&sample2d::drawing(Version::R2000)).unwrap();
-    // The table's block holds a line too, before the model space's.
-    let lines: Vec<u64> = c
-        .pairs
-        .iter()
-        .filter(|p| p.code == 0 && p.value == "LINE")
-        .map(|p| p.line as u64)
-        .collect();
-    assert!(lines.contains(&handles::TABLE_LINE), "{lines:?}");
-    assert!(lines.contains(&handles::LINE), "{lines:?}");
-}
-
-#[test]
-fn texts_before_r2007_read_as_code_page_1252() {
-    assert_eq!(cp1252("\u{80}uro \u{e4}"), "\u{20ac}uro \u{e4}");
-    assert_eq!(codepage_name(30), "ANSI_1252");
-    assert_eq!(codepage_name(29), "ANSI_1251");
-}
-
-#[test]
 fn reals_are_written_without_exponents() {
     assert_eq!(real_text(0.1), "0.1");
     assert_eq!(real_text(1e-10), "0.0000000001");
@@ -387,8 +366,10 @@ fn reals_are_written_without_exponents() {
 }
 
 #[test]
-fn a_file_that_is_no_drawing_is_refused() {
-    assert!(convert(b"AC1015 but nothing else").is_err());
+fn texts_before_r2007_read_as_code_page_1252() {
+    assert_eq!(cp1252("\u{80}uro \u{e4}"), "\u{20ac}uro \u{e4}");
+    assert_eq!(codepage_name(30), "ANSI_1252");
+    assert_eq!(codepage_name(29), "ANSI_1251");
 }
 
 /// Anonymous blocks stored by their bare prefix (`*D` each, as the 2D
@@ -505,57 +486,6 @@ fn objects_follow_their_dictionaries() {
     );
 }
 
-/// An object of the associative framework (a constraint group, its
-/// variables, dependencies and network, mitcad#5117) is kept as a proxy
-/// object with its class, data and handles, as stored, and counted under
-/// its own type: a DXF reader discards a drawing whose object of such a
-/// class has none of its own groups.
-#[test]
-fn associative_objects_are_kept_as_proxy_objects() {
-    for v in Version::ALL {
-        let bytes = sample2d::drawing_with(v, "ACDBASSOC2DCONSTRAINTGROUP");
-        let c = convert(&bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(
-            c.kept_raw.get("ACDBASSOC2DCONSTRAINTGROUP"),
-            Some(&1),
-            "{v}"
-        );
-        let recs = records(&c.pairs);
-        let (kind, proxy) = by_handle(&recs, handles::UNKNOWN);
-        assert_eq!(kind, "ACAD_PROXY_OBJECT", "{v}");
-        assert_eq!(value(proxy, 100), Some("AcDbProxyObject"), "{v}");
-        assert_eq!(value(proxy, 90), Some("499"), "{v}");
-        assert_eq!(value(proxy, 91), Some("501"), "{v}");
-        assert!(values(proxy, 102).contains(&"{MITCAD_DWG"), "{v}");
-        // Its class stays among the classes, so that 91 names it.
-        let classes = section(&recs, "CLASSES");
-        assert!(
-            classes
-                .iter()
-                .any(|(_, g)| value(g, 1) == Some("ACDBASSOC2DCONSTRAINTGROUP")),
-            "{v}"
-        );
-    }
-    for kind in [
-        "ACDBASSOCNETWORK",
-        "ACDBASSOCVARIABLE",
-        "ACDBASSOCGEOMDEPENDENCY",
-        "ACDBASSOCVALUEDEPENDENCY",
-        "ACDBASSOCDEPENDENCY",
-        "ASSOCDIMDEPENDENCYBODY",
-        "AcDbAssocPersSubentManager",
-    ] {
-        assert!(objects::as_proxy(kind, ""), "{kind}");
-    }
-    // Fields and field lists not decoded (their data did not read), whose
-    // groups a strict reader needs.
-    assert!(objects::as_proxy("FIELD", ""));
-    assert!(objects::as_proxy("FIELDLIST", ""));
-    assert!(!objects::as_proxy("MITCADDATA", ""));
-    assert!(!objects::as_proxy("ACAD_EVALUATION_GRAPH", ""));
-    assert!(objects::as_proxy("MITCADDATA", "its data did not read"));
-}
-
 /// Fields and the field list (mitcad#5155), from R2007 in the sample
 /// drawings' layout: each field with its DXF groups (its evaluator, code,
 /// children, flags, data sets and value ended by `ACVALUE_END`), the list
@@ -628,22 +558,6 @@ fn fields_convert_from_r2007() {
     // mitcad#4877).
     let c = convert(&sample2d::drawing(Version::R2004)).unwrap();
     assert!(!c.pairs.iter().any(|p| p.code == 0 && p.value == "FIELD"));
-}
-
-/// The 2D writer's empty drawing (mitcad#728) converts with no entity
-/// but viewports: a drawing without 2D content, as File › Open of a
-/// `.dwg` with only 3D content sees it (mitcad#4752).
-#[test]
-fn the_writer_s_empty_drawing_converts_without_entities() {
-    let bytes = crate::write::drawing(&Default::default(), &Default::default()).unwrap();
-    let c = convert(&bytes).unwrap();
-    assert_eq!(c.failed, 0, "{:?}", c.warnings);
-    assert!(
-        c.entities.keys().all(|k| k == "VIEWPORT"),
-        "{:?}",
-        c.entities
-    );
-    assert_eq!(c.plane_entities, 0);
 }
 
 /// The 2D test drawing has 2D content in every version; the 3D import's

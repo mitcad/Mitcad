@@ -40,6 +40,10 @@ public:
   // Offers a command in the UI or withholds it (CommandDef::withheld,
   // mitcad#7161); the toolbar and the menus follow the layout's setWithheld.
   void setOffered(const QString& id, bool on);
+  // Withholds the unfinished features' commands (Unfinished.hpp,
+  // mitcad#7998), after they are added and before createActions(): offered
+  // nowhere, without a key, and never available, by their ids either.
+  void withholdUnfinished();
   // A command by its id, or by an id it replaced (alias()).
   const CommandDef* find(const QString& id) const;
   // `oldId` is a former id of the command `id` (mitcad#503: Move to a
@@ -59,6 +63,12 @@ public:
   // Makes an action per command, with window-wide shortcuts on `owner`;
   // triggering one calls `trigger` with the command's id.
   void createActions(QWidget* owner, const std::function<void(const QString&)>& trigger);
+  // The same with what triggered it (mitcad#7828): Key for its shortcut, from
+  // Qt's shortcut map or by triggerByKey(), else Other.
+  void createActions(QWidget* owner, const std::function<void(const QString&, CommandOrigin)>& trigger);
+  // Triggers an action as its key press does, for a shortcut that Qt's
+  // shortcut map does not run (ShortcutSequenceWait).
+  void triggerByKey(QAction* action);
   QAction* action(const QString& id) const { return m_actions.value(m_aliases.value(id, id)); }
 
   // The contexts a command's keys live in (ShortcutContext bits): Model,
@@ -197,6 +207,14 @@ signals:
   // sequence started before is given up (ShortcutSequenceWait,
   // mitcad#2900).
   void shortcutContextChanged();
+  // The keys were read from the settings again: saved here
+  // (setShortcutSets), or changed elsewhere (reloadShortcuts; Keyboard
+  // Shortcuts while it is open, mitcad#7828).
+  void shortcutsRefreshed();
+
+protected:
+  // An action's shortcut from Qt's shortcut map (triggerByKey).
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
   unsigned contextsOf(const CommandDef& def) const;
@@ -241,6 +259,7 @@ private:
 
   std::vector<std::unique_ptr<CommandDef>> m_commands;
   QHash<QString, QAction*> m_actions;
+  const QAction* m_keyAction = nullptr; // the one its key triggers now (triggerByKey)
   QHash<QString, QString> m_aliases; // former id -> id
   QSet<QString> m_disabledShortcuts;
   QList<ShortcutConflict> m_savedConflicts; // the saved keys' conflicts (refreshShortcuts)

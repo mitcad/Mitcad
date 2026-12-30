@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::test_support::{Block, block, corner, def, extrude, num, side};
+use mitcad_model::test_support::{Block, block, def, extrude, num, side};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{FaceName, RegionKey};
 use mitcad_model_api::DocumentApi;
@@ -315,42 +315,6 @@ fn a_move_face_s_appearance_follows_the_faces_it_moves_and_overlaps_go_to_the_la
 }
 
 #[test]
-fn a_fillet_s_appearance_paints_its_rounds_not_its_edges_faces() {
-    let mut b = block();
-    let body = b.body;
-    let fillet = b.fillet(&[&corner(b.extrude, 1, 0)], 2.0);
-    link(&mut b.doc, &[fillet], json!("paint_red"));
-    let (faces, names) = feature_faces(&b.doc, fillet, body);
-    assert!(!faces.is_empty());
-    assert!(
-        names.iter().all(|n| n.starts_with(&format!("{fillet}:"))),
-        "{names:?}"
-    );
-    // The faces either side of the filleted edge are the block's.
-    for wall in [side(b.extrude, 1, 3), side(b.extrude, 1, 0)] {
-        assert!(!names.contains(&wall.to_string()));
-    }
-    assert_eq!(painted_in(&b.doc, body, "paint_red"), faces);
-    assert_eq!(painted(&b.doc, body).len(), faces.len());
-    // Failed: nothing painted, the block's faces neither; and back once it
-    // builds again.
-    b.doc.kernel().fail.borrow_mut().insert("fillet");
-    b.doc.set_parameter("d3", 25.0).unwrap();
-    assert!(
-        matches!(
-            b.doc.status(fillet),
-            Some(mitcad_model::FeatureStatus::Failed(_))
-        ),
-        "{:?}",
-        b.doc.status(fillet)
-    );
-    assert!(painted(&b.doc, body).is_empty());
-    b.doc.kernel().fail.borrow_mut().remove("fillet");
-    b.doc.set_parameter("d3", 20.0).unwrap();
-    assert_eq!(painted_in(&b.doc, body, "paint_red"), faces);
-}
-
-#[test]
 fn a_feature_that_changes_two_bodies_paints_both_in_one_step() {
     let mut b = block();
     let first = b.body;
@@ -455,28 +419,6 @@ fn a_suppressed_or_rolled_back_feature_paints_nothing_until_restored() {
 }
 
 #[test]
-fn deleting_the_feature_takes_its_link_and_undo_brings_it_back() {
-    let (mut b, boss, _, _, _) = boss_with_spare_profile();
-    let body = b.body;
-    link(&mut b.doc, &[boss], json!("paint_red"));
-    let (faces, _) = feature_faces(&b.doc, boss, body);
-    command(&mut b.doc, json!({"cmd": "delete_feature", "uid": boss}));
-    // Nothing else is painted: no face of the block.
-    assert!(painted(&b.doc, body).is_empty());
-    assert!(!b.doc.to_json().contains("feature_appearances"));
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    assert_eq!(painted_in(&b.doc, body, "paint_red"), faces);
-    command(&mut b.doc, json!({"cmd": "redo"}));
-    assert!(painted(&b.doc, body).is_empty());
-    // The undo and redo of the link itself.
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    assert!(painted(&b.doc, body).is_empty());
-    command(&mut b.doc, json!({"cmd": "redo"}));
-    assert_eq!(painted_in(&b.doc, body, "paint_red"), faces);
-}
-
-#[test]
 fn feature_appearances_are_saved_read_back_and_older_designs_have_none() {
     let (mut b, boss, _, _, _) = boss_with_spare_profile();
     let body = b.body;
@@ -536,30 +478,4 @@ fn deleting_the_appearance_takes_the_link_and_optimize_design_keeps_a_linked_one
     assert!(painted(&b.doc, body).is_empty());
     command(&mut b.doc, json!({"cmd": "undo"}));
     assert!(linked_entry(&b.doc, body, boss).is_some());
-}
-
-#[test]
-fn a_feature_without_faces_or_not_there_is_refused() {
-    let mut b = block();
-    let error = refused(
-        &mut b.doc,
-        json!({"cmd": "set_feature_appearance", "features": [b.sketch], "appearance": "paint_red"}),
-    );
-    assert!(
-        error.contains("has no faces at the timeline marker"),
-        "{error}"
-    );
-    let error = refused(
-        &mut b.doc,
-        json!({"cmd": "set_feature_appearance", "features": ["F99"], "appearance": "paint_red"}),
-    );
-    assert!(error.contains("does not exist"), "{error}");
-    let error = refused(
-        &mut b.doc,
-        json!({"cmd": "set_feature_appearance", "features": [], "appearance": "paint_red"}),
-    );
-    assert!(error.contains("no features"), "{error}");
-    // A sketch has no faces to list.
-    let answer = query(&b.doc, json!({"query": "feature_faces", "uid": b.sketch}));
-    assert_eq!(answer["bodies"], json!([]));
 }

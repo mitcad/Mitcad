@@ -19,6 +19,10 @@
 #      does one at the right card.
 #   4. A small window: the field and the editor at the left again, each
 #      growing past a third of the narrow Docked view to show its text.
+#   5. There, a line whose end is plumb with an acquired point 14 px from
+#      the left card: the length field, whose value lies over the point's
+#      mark and its guide, is clear of them and of the card (mitcad#7600,
+#      GitHub mitcad/Mitcad#2055).
 # Run by tools/ui-sketch-field-cards-test.sh (Linux, the Docked and the
 # Floating layout).
 expect-ever 'View area'
@@ -147,8 +151,39 @@ key Escape
 wait-log '^Sketch value editor closed$'
 key Escape
 wait-idle
+
+# 5. An acquired point beside the left card; the palette's box is set in
+#    the large window, where it shows.
+window-resize 1560 950
+wait-idle
+button '^Point Alignment$' paletteAlignment
+expect-widget-property paletteAlignment checked true
+window-resize 1000 700
+wait-idle
+mark
+command sketch.point
+wait-log '^Sketch tool Point'
+sketch-beside click left 14 60
+wait-log '^Added point '
+key Escape
+wait-log '^Sketch tool ended: Point'
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-beside click left 122 60
+sketch-beside move left 14 60
+wait-log '^Sketch point p[0-9]+ acquired: its alignment guides snap$'
+sketch-beside move left 16 -26
+wait-idle
+expect-sketch-field-cues length moved 1 1
+expect-sketch-value-clear length kept-off
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Line'
 # The next layout shares this test's settings.
 window-resize 1560 950
 wait-idle
+button '^Point Alignment$' paletteAlignment
+expect-widget-property paletteAlignment checked false
 button '^Grid$' paletteGrid
 expect-widget-property paletteGrid checked true

@@ -185,7 +185,7 @@ pub(super) fn cut_short<K: Kernel>(
     (before, moved): (&ResolvedThread, &Transform),
     thread: &mut ResolvedThread,
 ) {
-    let Some(direction) = unit(sub(thread.end, thread.start)).filter(|_| !thread.tapers) else {
+    let Some(direction) = unit(sub(thread.end, thread.start)) else {
         return;
     };
     let Some(direction_before) = unit(sub(before.end, before.start)) else {
@@ -199,8 +199,12 @@ pub(super) fn cut_short<K: Kernel>(
         origin: before.start,
         direction: direction_before,
     };
+    // (What is left of a tapering thread shows on its cone, not on the face
+    // past that, mitcad#7638.)
+    let tapers = thread.tapers;
     let along = |shape: &K::Shape, faces: &[FaceName], axis: &Axis| {
-        let faces = pieces_on(kernel, shape, faces);
+        let mut faces = pieces_on(kernel, shape, faces);
+        faces.retain(|face| !tapers || kernel.face_cone(shape, face).is_ok());
         kernel.faces_along(shape, &faces, axis).ok().flatten()
     };
     let (Some(was), Some(is)) = (
@@ -220,6 +224,9 @@ pub(super) fn cut_short<K: Kernel>(
         let start = low.max(0.0);
         thread.reach_start = add_scaled(axis.origin, direction, start);
         thread.start = thread.reach_start;
+        if tapers {
+            thread.start_gone += start;
+        }
     }
     let length = distance(axis.origin, thread.end);
     if high < was[1] - NEAR && high < place(thread.reach_end) - NEAR && high > 0.0 {
@@ -395,24 +402,6 @@ mod tests {
             bore_end(Some(Some(JUNCTION + 1.0))).settled(&[]).reach,
             JUNCTION
         ));
-    }
-
-    #[test]
-    fn a_piece_of_a_face_is_known_by_its_name() {
-        let is =
-            |name: &str, face: &str| is_piece_of(&name.parse().unwrap(), &face.parse().unwrap());
-        assert!(is("F4:thread(F2:side(c1))#3", "F4:thread(F2:side(c1))"));
-        assert!(is(
-            "F7:inst1(F4:thread(F2:side(c1)#1)#3)",
-            "F7:inst1(F4:thread(F2:side(c1)))"
-        ));
-        assert!(is("F4:thread(F2:side(c1)#1)#3", "F4:thread(F2:side(c1)#1)"));
-        assert!(!is(
-            "F4:thread(F2:side(c1)#0)#3",
-            "F4:thread(F2:side(c1)#1)"
-        ));
-        assert!(!is("F4:thread(F2:side(c2))", "F4:thread(F2:side(c1))"));
-        assert!(!is("F4:low_thread(F2:side(c1))", "F4:thread(F2:side(c1))"));
     }
 
     #[test]

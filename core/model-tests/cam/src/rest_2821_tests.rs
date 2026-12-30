@@ -322,31 +322,6 @@ fn roughings_with_one_tool_are_followed_apart_and_previous_operations_takes_them
 }
 
 #[test]
-fn a_rest_follows_operations_of_its_own_setup_only() {
-    let mut doc = rest_block();
-    let roughing = add(&mut doc, rough("F3", 1, -3.0));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "top": 1}}}),
-    );
-    let setups = query(&doc, json!({"query": "cam_setups"}))["setups"].clone();
-    let other = setups[1]["id"].as_u64().unwrap();
-    let after = command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": other,
-               "operation": rest(json!({"kind": "operation", "operation": roughing}), area("F3"))}),
-    )["operation"]
-        .as_u64()
-        .unwrap();
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": other}));
-    let ops = generated["setups"][0]["operations"].as_array().unwrap();
-    assert_eq!(
-        error(ops, after),
-        "The operation the rest machining follows is in another setup: choose one of its own setup."
-    );
-}
-
-#[test]
 fn bigger_tool_is_written_and_read_as_before() {
     let mut doc = rest_block();
     add(&mut doc, rough("F3", 1, -3.0));

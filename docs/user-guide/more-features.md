@@ -1712,7 +1712,19 @@ to give each of the six sides its own offset, along the box's own axes.
 **Round To** rounds each size of the box up to a multiple of it, for
 example 10 mm, growing it equally on both sides; 0 mm leaves the sizes
 as they are. The box's sizes are shown in the feature's information,
-and the box follows the bodies when they change. Scripts make it with
+and the box follows the bodies when they change.
+
+With **Box**, **Source** also takes faces, edges and vertices of bodies,
+sketch curves, sketch points and construction points, alone or together
+with bodies. All of them must be in one occurrence. The box then holds
+exactly what you picked: for example only the faces of a pocket, to make
+a block as large as the pocket. In the view a click picks the face, edge or
+vertex under the pointer; to add a whole body, pick it in the browser. A
+flat face, a straight edge or a single point has no size in one direction
+or more. MitCad then asks you to give that side an offset: one point with
+an **Offset** of 5 mm gives a cube of 10 mm. If you change **Shape** to
+**Wrap**, remove the faces, edges and points first, because Wrap takes
+only a component or bodies. Scripts make the box with
 `"shape": "box"` ([Box shape](../../core/model-api/src/reference/solid-features.md#envelopes-box-shape)).
 
 If you copy a component that has an Envelope of an occurrence in it, the
@@ -2596,6 +2608,12 @@ fold before SheetFold1 in the timeline, or make SheetFold1 with a separate
 line on each arm. A Bend whose moving face an earlier bend also joins to
 the stationary face is refused the same way.
 
+**Position** says where the bend lies against the line. **Bend Line** puts
+the middle of the bend on it. **At Edge** starts the bend at the line, and
+**Bend End** ends it there, so that the part beyond the line stays flat at
+its whole length. With **Inside** and **Outside** the line is where the outer
+or the inner faces of the two sides would meet in a sharp corner.
+
 To fold a flat blank from a DXF, **Insert Sheet Parts…** does it in one go
 (see [Insert Sheet Parts](#insert-sheet-parts) below). By hand, insert the drawing's outline and holes
 into one sketch and its bend lines into another (Insert DXF with only those
@@ -2846,6 +2864,11 @@ sheet tools after it and the Flat Pattern row in the Browser say which
 feature did so and what you can do: after a cut, use Sheet Cut instead;
 after added material, add it with Face, Flange or Extend instead.
 
+The walls such a cut leaves in a flat face are edges of the sheet like any
+other: Flange, Hem, Contour Flange and the other sheet metal commands take
+them right after the cut, and what you add there stays on its edge when the
+sheet changes later.
+
 A cut that leaves the body in several pieces (Extrude, Revolve, Hole,
 Combine or Split Body) keeps every piece a sheet, whichever pieces you
 keep: you can add a Flange to any of them, and each unfolds. When a piece
@@ -2970,7 +2993,9 @@ thick as the sheet, and touching the face. Three ways keep it so:
 - **Extrude** with Join, from a sketch on a flat face of the sheet, by
   the sheet's thickness into the sheet (Flip it when the sketch is on the
   top face). The profile must touch the face, for example share part of
-  one of its edges. A Flange can then go on the new material's edges.
+  one of its edges. A Flange can then go on the new material's edges;
+  where such an edge goes on from the sheet's own in one line, the Flange
+  goes along both.
 
 An Extrude that adds material any other way (away from the sheet, thinner
 or thicker than the sheet, tapered) makes the body an ordinary solid, which

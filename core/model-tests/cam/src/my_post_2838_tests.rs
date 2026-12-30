@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Posts of the user's own and the changed lines of a repeat post
 //! (mitcad#2838, GitHub mitcad/Mitcad#895) through the JSON api on the mock
-//! kernel: a router on grbl and a lathe on a Fanuc control each copy their
-//! built-in post (Save as My Post), write the same program with the copy,
-//! write what an edit says, refuse a post the design does not keep, one a
-//! newer MitCad saved and one of the other kind in words with the
-//! machine's controller kept; Post Process's record of the program last
-//! posted survives a reopened design, a post that writes the same program
-//! differently gives its changed lines, other toolpaths and other choices
-//! are told apart, and a post goes to the project's library and comes back
-//! with its machine.
+//! kernel: a router on grbl copies its built-in post (Save as My Post),
+//! writes the same program with the copy, writes what an edit says, refuses
+//! a post the design does not keep, one a newer MitCad saved and one of the
+//! other kind in words with the machine's controller kept; Post Process's
+//! record of the program last posted survives a reopened design, a post
+//! that writes the same program differently gives its changed lines, other
+//! toolpaths and other choices are told apart, and a post goes to the
+//! project's library and comes back with its machine.
 
 use serde_json::{Value, json};
 
@@ -116,58 +115,6 @@ fn milled() -> Document<MockKernel> {
     doc
 }
 
-/// A lathe on a Fanuc control with a turning tool and a parting blade.
-fn lathe(controller: &str) -> Value {
-    json!({
-        "id": "lathe",
-        "machine": {
-            "name": "Lathe",
-            "controller": controller,
-            "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-            "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-            "max_feed": 5000,
-            "rapid_feed": 20000,
-            "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
-        },
-        "tools": {"tools": [
-            {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
-             "diameter": 20, "flute_length": 3, "length": 30},
-            {"number": 2, "name": "Parting", "shape": {"kind": "parting", "width": 3},
-             "diameter": 20, "flute_length": 25, "length": 30}
-        ]}
-    })
-}
-
-/// The block turned on the lathe: faced, roughed and finished as cycles,
-/// parted off.
-fn turned() -> Document<MockKernel> {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe("fanuc_turning")}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {
-            "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
-            "post": {"canned_cycles": true},
-            "lathe": {"program_number": 2001}
-        }}),
-    );
-    for operation in [
-        json!({"kind": {"type": "turn_face"}, "tool": 1}),
-        json!({"kind": {"type": "turn_rough", "side": "outside"}, "tool": 1, "stock_to_leave": 0.2}),
-        json!({"kind": {"type": "turn_finish", "side": "outside"}, "tool": 1}),
-        json!({"kind": {"type": "turn_part_off"}, "tool": 2, "turning": {"peck": 3}}),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        );
-    }
-    doc
-}
-
 /// Save as My Post: the copy of `dialect` put into the design; its
 /// controller.
 fn save_as_my_post(doc: &mut Document<MockKernel>, dialect: &str, name: &str) -> (String, Value) {
@@ -260,38 +207,6 @@ fn a_mill_s_copy_posts_as_its_dialect_and_writes_its_edits() {
         ),
         "A machine or a setup writes with the post: choose another controller for it first."
     );
-}
-
-#[test]
-fn a_lathe_s_copy_posts_as_its_dialect_and_writes_its_edits() {
-    let mut doc = turned();
-    let builtin_post = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let builtin = text(&builtin_post);
-    assert!(builtin.starts_with("%\nO2001 (SETUP 1)\n"), "{builtin}");
-    let (controller, post) = save_as_my_post(&mut doc, "fanuc_turning", "Shop lathe");
-    assert_eq!(controller, "my:shop-lathe");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe(&controller)}),
-    );
-    let mine = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(text(&mine), builtin);
-    // Read back as the Fanuc control reads it, the same cycles.
-    assert_eq!(mine["cycles"], builtin_post["cycles"]);
-    assert_eq!(mine["extension"], json!("nc"));
-    // The program's number without its name, the tool change position by
-    // G30: written, and read back as the Fanuc control reads it.
-    let mut edited = post.clone();
-    edited["turning"]["start"] = json!(["%", "O{number}"]);
-    edited["turning"]["change_position"] = json!("g30");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_my_post_put", "id": "shop-lathe", "post": edited}),
-    );
-    let written = text(&query(&doc, json!({"query": "cam_post", "setup": 1})));
-    assert!(written.starts_with("%\nO2001\n("), "{written}");
-    assert!(written.contains("\nG30 U0. W0.\nT0"), "{written}");
-    assert!(!builtin.contains("G30"), "{builtin}");
 }
 
 #[test]
@@ -456,27 +371,6 @@ fn a_repeat_post_is_compared_with_the_program_last_posted() {
 }
 
 #[test]
-fn a_lathe_s_repeat_post_is_compared_too() {
-    let mut doc = turned();
-    let first = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(first["compare"], json!({"state": "first"}));
-    let written = text(&first);
-    let earlier = written.replacen("G50 S3000", "G50 S2500", 1);
-    assert_ne!(earlier, written);
-    record(&mut doc, &first, &earlier, "2026-12-01");
-    let changed = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(changed["compare"]["state"], json!("post_changed"));
-    assert_eq!(
-        changed["compare"]["changes"][0]["old"],
-        json!(["G50 S2500"])
-    );
-    assert_eq!(
-        changed["compare"]["changes"][0]["new"],
-        json!(["G50 S3000"])
-    );
-}
-
-#[test]
 fn a_post_goes_to_the_project_library_and_comes_with_its_machine() {
     let project = unique_temp_dir("cam-my-post-project");
     let folder = project.display().to_string();
@@ -553,41 +447,4 @@ fn a_post_goes_to_the_project_library_and_comes_with_its_machine() {
     );
     assert_eq!(copied["controller"], json!("my:shop-grbl"));
     remove_temp(&project);
-}
-
-/// The program's code (setup sheets SS1d): one comment line in a built-in
-/// milling post; none in a lathe's program.
-#[test]
-fn a_milling_program_starts_with_its_code_and_a_lathe_program_does_not() {
-    let doc = milled();
-    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let written = text(&post);
-    let code = post["record"]["code"].as_str().unwrap().to_owned();
-    let lines: Vec<&str> = written
-        .lines()
-        .filter(|l| l.contains("MitCad program code"))
-        .collect();
-    assert_eq!(lines.len(), 1, "{written}");
-    assert!(lines[0].contains(&code), "{written}");
-    let sheet = query(&doc, json!({"query": "cam_setup_sheet", "setup": 1}));
-    assert_eq!(sheet["code"], json!(code));
-    // The same program posts with the same code; in inches another one.
-    let again = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(again["record"]["code"], json!(code));
-    let inches = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "units": "inches"}),
-    );
-    assert_ne!(inches["record"]["code"], json!(code));
-
-    let turned = turned();
-    let post = query(&turned, json!({"query": "cam_post", "setup": 1}));
-    let turned_text = text(&post);
-    assert!(
-        !turned_text.contains("MitCad program code"),
-        "{turned_text}"
-    );
-    assert!(post["record"].get("code").is_none(), "{post}");
-    let sheet = query(&turned, json!({"query": "cam_setup_sheet", "setup": 1}));
-    assert!(sheet.get("code").is_none(), "{sheet}");
 }

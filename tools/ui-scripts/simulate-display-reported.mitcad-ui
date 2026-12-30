@@ -35,7 +35,7 @@ wait-log '^Simulation solve Static1 started$' 30
 wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 60
 wait-idle
 
-# 2. The colors: the scale's as before, then Green to Red.
+# 2. The colors: the scale's as before, then Traffic Palette.
 mark
 command simulate.results
 wait-log '^Simulation results panel: Static1, solved$'
@@ -51,7 +51,7 @@ expect-view-point-pixel 3,10,25 nearer SimulationLow SimulationHigh
 expect-view-point-pixel 87,10,65 nearer SimulationHigh SimulationLow
 look-picture simulate-display-blue-to-violet
 mark
-qt-choice input_colors 'Green to Red'
+qt-choice input_colors 'Traffic Palette'
 wait-log '^Simulation view options: Static1 colors green_to_red$'
 wait-log '^Simulation legend colors: #2f9e44 #f2cc2e #f08a24 #d42a2a$'
 wait-idle

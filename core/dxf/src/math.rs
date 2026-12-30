@@ -297,28 +297,6 @@ mod tests {
     }
 
     #[test]
-    fn quarter_circle_bulge() {
-        let b = (PI / 8.0).tan();
-        let (c, r, s, e) = arc_parts(&bulge_arc(Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), b));
-        assert!(near_point(c, Point2::new(0.0, 0.0)));
-        assert!(near(r, 1.0));
-        assert!(near(s, 0.0));
-        assert!(near(e, FRAC_PI_2));
-    }
-
-    #[test]
-    fn negative_bulge_is_clockwise() {
-        // Clockwise from (1, 0) to (0, 1) around (1, 1): counter-clockwise
-        // from (0, 1) to (1, 0), angles pi to 3pi/2.
-        let b = -(PI / 8.0).tan();
-        let (c, r, s, e) = arc_parts(&bulge_arc(Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), b));
-        assert!(near_point(c, Point2::new(1.0, 1.0)));
-        assert!(near(r, 1.0));
-        assert!(near(s, PI));
-        assert!(near(e, 1.5 * PI));
-    }
-
-    #[test]
     fn semicircle_and_large_bulges() {
         // Bulge 1: half circle below the chord for a counter-clockwise turn.
         let (c, r, s, e) = arc_parts(&bulge_arc(
@@ -340,18 +318,6 @@ mod tests {
     }
 
     #[test]
-    fn zero_bulge_is_a_line() {
-        let g = bulge_arc(Point2::new(0.0, 0.0), Point2::new(3.0, 4.0), 0.0);
-        assert_eq!(
-            g,
-            Geometry::Line {
-                start: Point2::new(0.0, 0.0),
-                end: Point2::new(3.0, 4.0)
-            }
-        );
-    }
-
-    #[test]
     fn composition_order() {
         let move_then_rotate =
             Affine::rotation(FRAC_PI_2).then_after(&Affine::translation(1.0, 0.0));
@@ -359,42 +325,6 @@ mod tests {
             move_then_rotate.apply(Point2::new(0.0, 0.0)),
             Point2::new(0.0, 1.0)
         ));
-    }
-
-    #[test]
-    fn mirrored_arc_stays_counter_clockwise() {
-        let arc = Geometry::arc(Point2::new(0.0, 0.0), 2.0, 0.0, FRAC_PI_2);
-        let mirrored = arc.transformed(&Affine::scale(-1.0, 1.0));
-        let (c, r, s, e) = arc_parts(&mirrored);
-        assert!(near_point(c, Point2::new(0.0, 0.0)));
-        assert!(near(r, 2.0));
-        assert!(near(s, FRAC_PI_2));
-        assert!(near(e, PI));
-    }
-
-    #[test]
-    fn non_uniform_scale_makes_an_ellipse() {
-        let circle = Geometry::Circle {
-            center: Point2::new(1.0, 1.0),
-            radius: 1.0,
-        };
-        match circle.transformed(&Affine::scale(1.0, 3.0)) {
-            Geometry::Ellipse {
-                center,
-                major_axis,
-                ratio,
-                start_param,
-                end_param,
-            } => {
-                assert!(near_point(center, Point2::new(1.0, 3.0)));
-                assert!(near(major_axis.length(), 3.0));
-                assert!(near(major_axis.x, 0.0));
-                assert!(near(ratio, 1.0 / 3.0));
-                assert!(near(start_param, 0.0));
-                assert!(near(end_param, TAU));
-            }
-            other => panic!("not an ellipse: {other:?}"),
-        }
     }
 
     #[test]

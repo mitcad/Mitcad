@@ -6,18 +6,16 @@
 # check-all sources: tools/ui-scripts/extrude-cut-unreached.mitcad-ui tools/ui-scripts/extrude-cut-unreached.json tools/cli
 # An Extrude Cut whose preview fails before its cut's targets are found
 # (mitcad#2118, GitHub mitcad/Mitcad#492) through the real UI, the shared
-# input script tools/ui-scripts/extrude-cut-unreached.mitcad-ui (also run by
-# tools/ui-windows-extrude-cut-unreached-test.ps1 and
-# tools/ui-macos-extrude-cut-unreached-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/extrude-cut-unreached.json: a circle cut up to a
-# face in its own plane), in a 1280 x 600 window, Docked and then Floating:
-# Extrude2 edited, Operation New Body and Cut again. The Affected
-# components line last says "Affected components could not be found: …"
-# in words, never "Updating affected components…" once the preview has
-# ended, and the panel's error box lies within the page's view ("Panel
-# Extrude view y A to B") without the test scrolling to it. Docked, the
-# panel is higher than its page (it scrolls). (0.67.0 said "Updating
-# affected components…" for good, its error below the page's view.)
+# input script tools/ui-scripts/extrude-cut-unreached.mitcad-ui on a design
+# that mitcad-cli makes (tools/ui-scripts/extrude-cut-unreached.json: a circle
+# cut up to a face in its own plane), in a 1280 x 600 window, Docked and then
+# Floating: Extrude2 edited, Operation New Body and Cut again. The Affected
+# components line last says "Affected components could not be found: …" in
+# words, never "Updating affected components…" once the preview has ended, and
+# the panel's error box lies within the page's view ("Panel Extrude view y A to
+# B") without the test scrolling to it. Docked, the panel is higher than its
+# page (it scrolls). (0.67.0 said "Updating affected components…" for good, its
+# error below the page's view.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-cut-unreached-test.sh
@@ -27,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-cut-unreached.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-cut-unreached.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-cut-unreached.mitcad-ui

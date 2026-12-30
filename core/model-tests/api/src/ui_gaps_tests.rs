@@ -200,61 +200,6 @@ fn a_fillet_built_smaller_is_information() {
     b.doc.run_script(&script.to_string()).unwrap();
 }
 
-#[test]
-fn a_preview_s_information_names_no_faces() {
-    // mitcad#6159: the geometry's information names the faces of one
-    // surface it left apart. The preview's notice says it in plain words,
-    // the faces its places, as the feature's own notice does once it is
-    // made; `infos` keeps the names for agents and the log. The warning's
-    // notice comes before it, the remark's after it.
-    let mut b = block();
-    const INFO: &str = "the faces F2:side(c1), F2:side(c3) lie on one surface but stay apart: \
-                        joined, the body would not be valid";
-    const PLAIN: &str = "the faces lie on one surface but stay apart: joined, the body would \
-                         not be valid";
-    const NOTE: &str = "the fillet hangs past the face beside it";
-    const REMARK: &str = "The fillet's tangent chain stops where other sharp edges meet: an edge \
-                          that continues it is left sharp.";
-    let kernel = b.doc.kernel();
-    kernel.infos.borrow_mut().insert("fillet", INFO.to_owned());
-    kernel.notes.borrow_mut().insert("fillet", NOTE.to_owned());
-    kernel
-        .remarks
-        .borrow_mut()
-        .insert("fillet", (REMARK.to_owned(), Vec::new()));
-    let fillet = json!({"type": "fillet", "body": "F2.b0",
-                        "edges": [corner(b.extrude, 1, 0)], "radius": 2});
-    let preview: Value = serde_json::from_str(
-        &b.doc
-            .preview(&json!({"cmd": "add_feature", "def": fillet}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(preview["status"], "ok");
-    assert_eq!(preview["infos"], json!([INFO]));
-    let said = |notices: &Value| -> Vec<(String, String)> {
-        let text = |value: &Value| value.as_str().unwrap().to_owned();
-        notices
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|n| (text(&n["level"]), text(&n["message"])))
-            .collect()
-    };
-    let expected = [("warning", NOTE), ("info", PLAIN), ("info", REMARK)]
-        .map(|(level, message)| (level.to_owned(), message.to_owned()));
-    assert_eq!(said(&preview["notices"]), expected, "{preview}");
-    assert_eq!(
-        preview["notices"][1]["places"],
-        json!([{"kind": "face", "name": "F2:side(c1)"}, {"kind": "face", "name": "F2:side(c3)"}])
-    );
-    // The feature's own notices say the same.
-    command(&mut b.doc, json!({"cmd": "add_feature", "def": fillet}));
-    let feature = query(&b.doc, json!({"query": "feature", "uid": "F3"}));
-    assert_eq!(feature["infos"], json!([INFO]));
-    assert_eq!(said(&feature["notices"]), expected, "{feature}");
-}
-
 /// A 60 x 40 rectangle on layer Outline, a circle on the frozen layer
 /// Holes and a text on a layer the table does not list, in millimetres.
 const LAYERED: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\

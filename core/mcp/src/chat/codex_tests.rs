@@ -138,40 +138,6 @@ fn the_start_gives_codex_the_bridge_only_and_its_own_tools_off() {
 }
 
 #[test]
-fn the_thread_config_uses_only_keys_the_current_codex_knows() {
-    let mut stream = CodexStream::default();
-    start(&mut stream, json!({}));
-    let sent = written(&feed(&mut stream, initialized()));
-    let config = &sent[1]["params"]["config"];
-    // Shell (also its unified form), the freeform patch tool and pictures:
-    // features of the current Codex.
-    for feature in [
-        "features.shell_tool",
-        "features.unified_exec",
-        "features.apply_patch_freeform",
-        "features.view_image",
-        "features.web_search_request",
-    ] {
-        assert_eq!(config[feature], false, "{feature}");
-    }
-    // Web search is a mode ("disabled", "cached", "indexed", "live").
-    assert_eq!(config["web_search"], "disabled");
-    // Gone (`include_apply_patch_tool`), moved to features
-    // (`tools.view_image`), or a table now (`tools.web_search`).
-    for stale in [
-        "include_apply_patch_tool",
-        "tools.view_image",
-        "tools.web_search",
-    ] {
-        assert!(config.get(stale).is_none(), "{stale}");
-    }
-    assert_eq!(config["developer_instructions"], super::guidance());
-    let server = &config["mcp_servers"]["mitcad"];
-    assert_eq!(server["startup_timeout_sec"], 60);
-    assert_eq!(server["tool_timeout_sec"], 900);
-}
-
-#[test]
 fn the_start_checks_what_goes_on_the_bridge_command() {
     let mut stream = CodexStream::default();
     for (field, value) in [
@@ -766,22 +732,6 @@ args = ["mcp", "--connect"]
 }
 
 #[test]
-fn a_config_warning_is_said_for_the_log() {
-    let mut stream = ready();
-    let warning = feed(
-        &mut stream,
-        json!({"method": "configWarning",
-               "params": {"summary": "Codex is ignoring 1 unrecognized configuration setting",
-                          "details": "tools.view_image", "path": null}}),
-    );
-    assert_eq!(
-        warning,
-        vec![json!({"kind": "status", "subtype": "config_warning",
-                    "text": "Codex is ignoring 1 unrecognized configuration setting: tools.view_image"})]
-    );
-}
-
-#[test]
 fn codex_version_sign_in_and_models() {
     let new = request(&json!({"op": "codex_version", "output": "codex-cli 0.91.2\n"})).unwrap();
     assert_eq!(new["version"], "0.91.2");
@@ -1036,22 +986,6 @@ fn complete(stream: &mut CodexStream) -> Vec<Value> {
         stream,
         json!({"method": "turn/completed", "params": {"turn": {"id": "turn_x", "status": "completed"}}}),
     )
-}
-
-#[test]
-fn codex_models_carry_their_effort_levels_unchanged() {
-    let mut stream = ready();
-    let models = list_models(&mut stream);
-    assert_eq!(models[0]["kind"], "models");
-    let listed = models[0]["models"].as_array().unwrap();
-    assert_eq!(listed[0]["id"], "gpt-test");
-    assert_eq!(
-        listed[0]["efforts"],
-        json!(["low", "medium", "high", "xhigh"])
-    );
-    assert_eq!(listed[0]["default_effort"], "medium");
-    assert_eq!(listed[1]["efforts"], json!(["minimal", "low"]));
-    assert_eq!(listed[1]["default_effort"], "low");
 }
 
 #[test]

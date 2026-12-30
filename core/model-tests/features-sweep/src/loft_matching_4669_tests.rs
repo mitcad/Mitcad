@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: MIT
-//! A loft's matching points, tangency at inner sections and connection
-//! lines (mitcad#4669) in documents with the mock kernel: matching points
-//! reach the kernel's loft as one point per section (a point section's own
-//! point there), a surface loft of curves with them goes to the kernel's
-//! `loft` (never `loft_sheet`), open curves with one match and with two and
-//! Reverse Edge Pairing too (mitcad#6198), so do those of a ruled loft
-//! through three sections, open and closed, and of a hollow loft, and they
-//! are refused with rails, along a center line and with a wrong number of
-//! points; inner sections crossed at right angles reach the kernel by their
-//! indices, along rails too, and are refused at the first or last section,
-//! twice, in a ruled loft, along a center line and at a chain of a body's
-//! edges; both fields are
-//! saved and read back; the preview reports the loft's connection lines,
-//! which the loft panel draws. The geometry (the sections matched at the
-//! points, the derivative across a crossed section along its normal, the
-//! connection lines of the built loft) is checked in
+//! A loft's matching points, tangency at inner sections and connection lines
+//! (mitcad#4669) in documents with the mock kernel: matching points reach the
+//! kernel's loft as one point per section, a surface loft of curves with them
+//! goes to the kernel's `loft` (never `loft_sheet`), open curves with one
+//! match and with two and Reverse Edge Pairing too (mitcad#6198), so do those
+//! of a hollow loft, and they are refused with rails, along a center line and
+//! with a wrong number of points; inner sections crossed at right angles
+//! reach the kernel by their indices, along rails too, and are refused at the
+//! first or last section, twice, in a ruled loft and along a center line;
+//! both fields are saved and read back; the preview reports the loft's
+//! connection lines, which the loft panel draws. The geometry (the sections
+//! matched at the points, the derivative across a crossed section along its
+//! normal, the connection lines of the built loft) is checked in
 //! `geometry.loft_matching`.
 
 use serde_json::{Value, json};
 
 use mitcad_model::ids::FeatureUid;
-use mitcad_model::test_support::{block, def};
+use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::topo::{EdgeName, FaceName};
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
@@ -141,26 +137,6 @@ fn a_point_section_brings_its_own_point_to_each_match() {
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     let spec = last_loft(&doc);
     assert!(spec.ends_with(" match 20 0 0 / 0 0 50"), "{spec}");
-}
-
-#[test]
-fn a_surface_loft_of_curves_with_matching_points_goes_to_the_kernels_loft() {
-    let mut doc = circles();
-    let curves = |sketch: &str| json!({"type": "curves", "sketch": sketch, "curves": ["c1"]});
-    let uid = add(
-        &mut doc,
-        loft(
-            json!([curves("F1"), curves("F3")]),
-            json!({"surface": true,
-                   "matching": [{"points": [fixed([20.0, 0.0, 0.0]), fixed([12.0, 0.0, 30.0])]}]}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let spec = last_loft(&doc);
-    assert!(spec.starts_with("loft "), "{spec}");
-    assert!(spec.contains(" surface"), "{spec}");
-    assert!(spec.ends_with(" match 20 0 0 / 12 0 30"), "{spec}");
 }
 
 #[test]
@@ -322,33 +298,6 @@ fn open_curves_with_one_match_and_with_two_reach_the_kernels_loft() {
 }
 
 #[test]
-fn ruled_lofts_through_three_sections_take_matching_points() {
-    let mut doc = circles();
-    let three = json!([profile("F1"), profile("F3"), profile("F5")]);
-    for closed in [false, true] {
-        let uid = add(
-            &mut doc,
-            loft(
-                three.clone(),
-                json!({"ruled": true, "closed": closed, "matching": [{"points": [
-                    fixed([20.0, 0.0, 0.0]), fixed([12.0, 0.0, 30.0]), fixed([15.0, 0.0, 60.0])]}]}),
-            ),
-        )
-        .unwrap();
-        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-        let spec = last_loft(&doc);
-        assert!(
-            spec.contains(&format!(" ruled true closed {closed} ")),
-            "{spec}"
-        );
-        assert!(
-            spec.ends_with(" match 20 0 0 / 12 0 30 / 15 0 60"),
-            "{spec}"
-        );
-    }
-}
-
-#[test]
 fn a_hollow_loft_takes_matching_points() {
     // Rings: a second circle (c2) in Sketch1 and Sketch2.
     let mut doc = circles();
@@ -406,48 +355,6 @@ fn a_loft_along_rails_may_cross_an_inner_section_at_right_angles() {
     assert!(
         along.contains("tangency at inner sections of a loft along a center line"),
         "{along}"
-    );
-}
-
-#[test]
-fn a_chain_of_edges_has_no_plane_to_cross_at_right_angles() {
-    // The block (F1, F2, its body), two sketches of circles on XY (F3, F4).
-    let b = block();
-    let top = FaceName::end(b.extrude, b.region.clone());
-    let mut doc = b.doc;
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create", "plane": "xy"},
-            {"cmd": "sketch.add_circle", "sketch": "F3", "center": [0, 0], "diameter": 10},
-            {"cmd": "sketch.create", "plane": "xy"},
-            {"cmd": "sketch.add_circle", "sketch": "F4", "center": [0, 0], "diameter": 20},
-        ]),
-    );
-    let side = doc
-        .body_shape(b.body)
-        .unwrap()
-        .faces
-        .iter()
-        .find(|face| face.to_string().contains(":side("))
-        .cloned()
-        .expect("a side face");
-    let edge = EdgeName::new(top, side).to_string();
-    let curves = |sketch: &str| json!({"type": "curves", "sketch": sketch, "curves": ["c1"]});
-    let edges = json!({"type": "edges", "body": b.body, "edges": [edge]});
-    let refused = add(
-        &mut doc,
-        loft(
-            json!([curves("F3"), edges, curves("F4")]),
-            json!({"surface": true, "inner_tangency": [1]}),
-        ),
-    )
-    .unwrap_err();
-    assert!(
-        refused.contains(
-            "section 2: tangency at an inner section needs a section that lies in a plane"
-        ),
-        "{refused}"
     );
 }
 

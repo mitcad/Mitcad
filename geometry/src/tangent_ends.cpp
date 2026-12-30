@@ -19,10 +19,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepLProp_CLProps.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools_History.hxx>
@@ -57,6 +55,7 @@
 #include "face_join.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "util.hpp"
 
@@ -90,9 +89,11 @@ std::array<gp_Pnt, 2> ends_of(const TopoDS_Edge& edge) {
   return {curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())};
 }
 
+double distance_to(const gp_Pnt& p, DistanceTo& shape) { return shape.distance(p).value_or(Precision::Infinite()); }
+
 double distance_to(const gp_Pnt& p, const TopoDS_Shape& shape) {
-  BRepExtrema_DistShapeShape measured(BRepBuilderAPI_MakeVertex(p).Vertex(), shape);
-  return measured.IsDone() ? measured.Value() : Precision::Infinite();
+  DistanceTo to_shape(shape);
+  return distance_to(p, to_shape);
 }
 
 int solid_count(const TopoDS_Shape& shape) {
@@ -734,6 +735,7 @@ std::optional<TangentEnds> filled(const Shape& body, const std::vector<int>& own
     }
   }
   const EdgeContinuations continuations(on);
+  DistanceTo to_body(body.occt());
   for (std::size_t k = 0; k < ends.size(); ++k) {
     const End& end = ends[k];
     const int set = owner[static_cast<std::size_t>(end.from)];
@@ -756,7 +758,7 @@ std::optional<TangentEnds> filled(const Shape& body, const std::vector<int>& own
       through = through || std::min(tail[0].Distance(tips[k]), tail[1].Distance(tips[k])) <= 10.0 * near;
       for (const int next : continuations.next(run[i])) {
         if (sets[static_cast<std::size_t>(next)] >= 0 ||
-            distance_to(middle_of(TopoDS::Edge(on.edge(next))), body.occt()) <= tolerance) {
+            distance_to(middle_of(TopoDS::Edge(on.edge(next))), to_body) <= tolerance) {
           continue;
         }
         sets[static_cast<std::size_t>(next)] = set;

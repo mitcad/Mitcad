@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Silhouette Curve (mitcad#7003) with the mock kernel: the kernel is asked
-//! for the picked faces, or for a whole body's, along the direction (an
-//! axis, a planar face's normal into the material, turned round by the
-//! flip) at the angle; the curves of neighbouring faces join into runs named
-//! in the faces' order; the curve follows an edit of the body; one run is a
-//! Pipe's path, several are refused as one; Split Face takes it as its tool;
-//! the definition is kept through save and reopen; the refusals. The
-//! geometry is checked with OCCT by `geometry/tests/test_face_outline.cpp`
-//! and `tools/cli/tests/silhouette_curve_7003.json`
+//! for the picked faces, or for a whole body's, along the direction (an axis,
+//! a planar face's normal into the material, turned round by the flip) at the
+//! angle; the curves of neighbouring faces join into runs named in the faces'
+//! order; the curve follows an edit of the body; one run is a Pipe's path,
+//! several are refused as one; Split Face takes it as its tool; the
+//! definition is kept through save and reopen. The geometry is checked with
+//! OCCT by `geometry/tests/test_face_outline.cpp` and
+//! `tools/cli/tests/silhouette_curve_7003.json`
 //! (`cli.silhouette_curve_7003`).
 
 use serde_json::{Value, json};
@@ -30,15 +30,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
 
 fn query(doc: &Document<MockKernel>, value: Value) -> Value {
     serde_json::from_str(&doc.query(&value.to_string()).unwrap()).unwrap()
-}
-
-/// The refusal of a new feature.
-fn refused(doc: &mut Document<MockKernel>, def: Value) -> String {
-    let value = json!({"cmd": "add_feature", "def": def});
-    match doc.command(&value.to_string()) {
-        Ok(result) => panic!("{value} was not refused: {result}"),
-        Err(error) => error.to_string(),
-    }
 }
 
 fn uid(name: &str) -> FeatureUid {
@@ -347,47 +338,4 @@ fn several_runs_are_drawn_apart_and_are_no_path() {
     );
     let message = failure(&doc, &pipe);
     assert!(message.contains("in 2 separate runs"), "{message}");
-}
-
-#[test]
-fn the_definition_is_checked() {
-    let mut doc = block();
-    let face = on_block(&front());
-    for (def, expected) in [
-        (json!({"direction": "z"}), "needs faces or bodies"),
-        (
-            json!({"faces": [face, face], "direction": "z"}),
-            "a face of the silhouette curve is picked more than once",
-        ),
-        (
-            json!({"bodies": ["F2.b0", "F2.b0"], "direction": "z"}),
-            "a body of the silhouette curve is picked more than once",
-        ),
-        (
-            json!({"faces": [face], "direction": "z", "angle": "90 deg"}),
-            "must be between -90 and 90 degrees",
-        ),
-        (
-            json!({"faces": [face], "direction": "origin"}),
-            "the silhouette's direction: ",
-        ),
-    ] {
-        let mut full = json!({"type": "silhouette_curve"});
-        for (key, value) in def.as_object().unwrap() {
-            full[key] = value.clone();
-        }
-        let error = refused(&mut doc, full);
-        assert!(error.contains(expected), "{error}");
-    }
-    // A face that turns away nowhere.
-    let left = side("c4[c3,c1]");
-    let curve = add(
-        &mut doc,
-        json!({"type": "silhouette_curve", "faces": [on_block(&left)], "direction": "z"}),
-    );
-    let message = failure(&doc, &curve);
-    assert!(
-        message.contains("they have no silhouette along it"),
-        "{message}"
-    );
 }

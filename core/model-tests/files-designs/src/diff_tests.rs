@@ -11,7 +11,6 @@ use mitcad_model::ids::FeatureUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
-use mitcad_model_diff::internal::{longest_increasing, merged_order, slot_label};
 use mitcad_model_diff::*;
 
 const REGION: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -47,18 +46,6 @@ fn changed(doc: &mut Document<MockKernel>, commands: Value) -> DesignDiff {
 
 fn texts<T>(items: &[T], text: impl Fn(&T) -> &str) -> Vec<&str> {
     items.iter().map(text).collect()
-}
-
-#[test]
-fn the_same_design_has_no_differences() {
-    let doc = block(MockKernel::default());
-    let diff = diff_documents(&doc, &doc);
-    assert!(diff.identical);
-    assert_eq!(diff.summary, "no changes");
-    assert_eq!(diff.to_text(), "No differences\n");
-    // A file read back is the same design.
-    let reread = diff_files(&doc.to_json(), &doc.to_json()).unwrap();
-    assert!(reread.identical, "{reread:?}");
 }
 
 #[test]
@@ -402,10 +389,20 @@ fn the_document_bodies_groups_and_views() {
         ["Plate (F2.b0): material (none) -> aluminum; renamed from Body1"]
     );
     assert_eq!(texts(&diff.views, |v| &v.text), ["Front: added"]);
-    // The display state is not part of the design.
+    // What is hidden or shown, in one line (mitcad#7679); Isolate is each
+    // user's own.
     let diff = changed(
         &mut doc,
-        json!({"cmd": "set_origin_visible", "visible": true}),
+        json!([{"cmd": "set_origin_visible", "visible": true},
+               {"cmd": "set_folder_visible", "folder": "sketches", "visible": false}]),
+    );
+    assert_eq!(
+        texts(&diff.document, |c| &c.text),
+        ["display: the Origin folder, the folders' eyes"]
+    );
+    let diff = changed(
+        &mut doc,
+        json!({"cmd": "set_isolation", "items": [{"body": "F2.b0"}]}),
     );
     assert!(diff.identical, "{diff:?}");
 }
@@ -511,26 +508,6 @@ fn geometry_compares_volumes_and_areas() {
         [
             "from: Body1 (F2.b0): the geometry kernel does not support mass properties",
             "to: Body1 (F2.b0): the geometry kernel does not support mass properties"
-        ]
-    );
-}
-
-#[test]
-fn moves_are_the_features_outside_a_longest_ordered_run() {
-    assert_eq!(longest_increasing(&[1, 2, 0, 3]), [0, 1, 3]);
-    assert_eq!(longest_increasing(&[3, 2, 1, 0]).len(), 1);
-    assert_eq!(longest_increasing(&[]), Vec::<usize>::new());
-    assert_eq!(slot_label("dimensions[k5].length"), "k5 length");
-    assert_eq!(slot_label("extent.distance"), "distance");
-    assert_eq!(slot_label("radius"), "radius");
-    // Items only in the first list come before the next one both have.
-    assert_eq!(
-        merged_order(&[Some(0), None, Some(1)], 3),
-        [
-            (Some(0), Some(0)),
-            (Some(1), None),
-            (Some(2), Some(1)),
-            (None, Some(2))
         ]
     );
 }

@@ -15,9 +15,7 @@
 #      message paints its two places (the nearest points on the rail and
 #      the square).
 #   3. Esc cancels the edit.
-# Run by tools/ui-loft-rail-intersect-test.sh (Linux),
-# tools/ui-windows-loft-rail-intersect-test.ps1 (Windows) and
-# tools/ui-macos-loft-rail-intersect-test.sh (macOS).
+# Run by tools/ui-loft-rail-intersect-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 # Seen from the side and above: the square 40 mm up does not hide the

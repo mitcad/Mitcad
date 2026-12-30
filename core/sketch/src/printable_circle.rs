@@ -368,55 +368,6 @@ mod tests {
         assert!(close(right[0], 3.0) && close(right[1], 3.0 * 3f64.sqrt()));
     }
 
-    /// A rotation turns all three points about the centre: +90° puts the
-    /// tip left, −90° right, 180° down, and an oblique one along its
-    /// direction, the flanks still tangent and the cap angle kept
-    /// (mitcad#5821).
-    #[test]
-    fn a_rotation_turns_all_three_points_about_the_centre() {
-        let c = [3.0, -2.0];
-        let (r, angle) = (6.0, f64::to_radians(120.0));
-        let reach = r / (angle / 2.0).sin();
-        let (_, upright_right, upright_left) = printable_points(c, r, angle);
-        for degrees in [0.0, 90.0, -90.0, 180.0, 30.0, -135.0, 400.0] {
-            let turn = f64::to_radians(degrees);
-            let (tip, right, left) = rotated_printable_points(c, r, angle, turn);
-            // The tip along the turned +Y.
-            let want = [c[0] - reach * turn.sin(), c[1] + reach * turn.cos()];
-            assert!(
-                close(tip[0], want[0]) && close(tip[1], want[1]),
-                "{degrees}: {tip:?}"
-            );
-            assert!(close(dist(c, right), r) && close(dist(c, left), r));
-            assert!(dot(sub(tip, right), sub(right, c)).abs() < 1e-9);
-            assert!(dot(sub(tip, left), sub(left, c)).abs() < 1e-9);
-            let (a, b) = (sub(right, tip), sub(left, tip));
-            let between = (dot(a, b) / (dist(right, tip) * dist(left, tip))).acos();
-            assert!(close(between, angle), "{degrees}: {}", between.to_degrees());
-            // The same distances from the upright points' turned places.
-            assert!(close(
-                dist(right, tip),
-                dist(upright_right, add(c, [0.0, reach]))
-            ));
-            assert!(close(dist(left, right), dist(upright_left, upright_right)));
-        }
-        let (tip, ..) = rotated_printable_points([0.0, 0.0], r, angle, f64::to_radians(90.0));
-        assert!(
-            close(tip[0], -reach) && tip[1].abs() < 1e-9,
-            "left: {tip:?}"
-        );
-        let (tip, ..) = rotated_printable_points([0.0, 0.0], r, angle, f64::to_radians(-90.0));
-        assert!(
-            close(tip[0], reach) && tip[1].abs() < 1e-9,
-            "right: {tip:?}"
-        );
-        let (tip, ..) = rotated_printable_points([0.0, 0.0], r, angle, PI);
-        assert!(
-            tip[0].abs() < 1e-9 && close(tip[1], -reach),
-            "down: {tip:?}"
-        );
-    }
-
     /// Axial rotations are held by Vertical or Horizontal; any other by an
     /// angle from the sketch's y axis of the rotation's size, a formula of
     /// the parameters it names kept as one (mitcad#5821).

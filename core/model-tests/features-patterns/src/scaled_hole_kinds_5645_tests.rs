@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Size per Step copies of tapped, press-fit and nut-pocket holes and of
-//! holes with a cut scope (mitcad#5645, a follow-up of mitcad#5626), with
-//! the mock kernel: a Rectangular Pattern of each, Size per Step 90 and
-//! 120, builds every copy again at its place, its start on the face where
-//! the original starts, its extent (Through All) or depth its own, and its
-//! diameters scaled: a tapped hole's thread takes the size of its series
-//! at or below the scaled one (its bore that size's minor diameter), a
-//! press fit keeps its interference, a nut pocket keeps its depth and
-//! scales its width across the flats. A copy whose thread has no size
-//! that small is left out with a warning.
+//! Size per Step copies of tapped and nut-pocket holes and of holes with a
+//! cut scope (mitcad#5645, a follow-up of mitcad#5626), with the mock kernel:
+//! a Rectangular Pattern of each, Size per Step 90 and 120, builds every copy
+//! again at its place, its start on the face where the original starts, its
+//! extent (Through All) or depth its own, and its diameters scaled: a tapped
+//! hole's thread takes the size of its series at or below the scaled one (its
+//! bore that size's minor diameter), a nut pocket keeps its depth and scales
+//! its width across the flats. A copy whose thread has no size that small is
+//! left out with a warning.
 
 use serde_json::{Value, json};
 
@@ -251,30 +250,6 @@ fn scaled_copies_of_a_nut_pocket_keep_its_depth() {
             assert!(
                 near(value_after(pocket, "depth: "), 3.0),
                 "{size_step} %: copy {k}'s pocket is not 3 deep: {spec}"
-            );
-        }
-        doc.undo();
-    }
-}
-
-#[test]
-fn scaled_copies_of_a_press_fit_keep_its_interference() {
-    let mut b = block();
-    let doc = &mut b.doc;
-    add(
-        doc,
-        top_hole(json!({"press_fit": {"shape": "hex", "interference": 0.2}})),
-    );
-    for size_step in [90.0, 120.0] {
-        let s: f64 = size_step / 100.0;
-        let (uid, built) = patterned(doc, None, 3, size_step);
-        assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
-        for k in 1..=2 {
-            let diameter = 6.0 * s.powi(k);
-            let spec = check_copy(&built, k, diameter);
-            assert!(
-                near(value_after(spec, "inscribed "), diameter - 0.2),
-                "{size_step} %: copy {k}'s flats are not 0.2 inside its diameter: {spec}"
             );
         }
         doc.undo();

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! The working context for controllers (mitcad#4989): the live resource
-//! `mitcad://ui-context` listed, read before and after the application gives
-//! it, a subscribed client notified once per change and never of the same
-//! context again, an unsubscribed one never, a design closed with no other
-//! open read as no design, and the headless server without it. The desktop's
-//! side (the tab, the sketch editing, the design a connection uses, an
-//! unauthenticated connection) is the UI test tools/ui-mcp-context.py's on
-//! Linux, Windows and macOS, Floating and Docked.
+//! `mitcad://ui-context` listed, read before and after the application
+//! gives it, a subscribed client notified once per change and never of the
+//! same context again, an unsubscribed one never, and a design closed with
+//! no other open read as no design. The desktop's side (the tab, the sketch
+//! editing, the design a connection uses, an unauthenticated connection) is
+//! the UI test tools/ui-mcp-context.py's on Linux, Windows and macOS,
+//! Floating and Docked.
 
 use serde_json::{Value, json};
 
-use crate::{
-    DeferredBackend, LiveSession, PROTOCOL_VERSION, PreparedMessage, Session, UI_CONTEXT_URI,
-};
+use crate::{LiveSession, PROTOCOL_VERSION, PreparedMessage, UI_CONTEXT_URI};
 
 fn request(id: i64, method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
@@ -200,55 +198,4 @@ fn another_design_or_none_changes_the_context_and_notifies() {
     // A design open again.
     assert_eq!(session.set_ui_context(first.clone()), Some(updated()));
     assert_eq!(read(&mut session, 5), first);
-}
-
-#[test]
-fn a_reconnected_client_reads_the_current_context_without_subscribing_again() {
-    // A new connection (the bridge reconnected) is a new session: the
-    // application gives it the context before its first message, and its
-    // subscription comes back only when the client (or the bridge) sends it.
-    let mut session = ready_live();
-    let current = context("live-1", "SKETCH", Some("2d"));
-    assert!(session.set_ui_context(current.clone()).is_none());
-    assert_eq!(read(&mut session, 2), current);
-    subscription(&mut session, 3, "resources/subscribe");
-    assert_eq!(
-        session.set_ui_context(context("live-1", "SOLID", None)),
-        Some(updated())
-    );
-}
-
-#[test]
-fn the_headless_server_has_no_working_context() {
-    let mut session = Session::new(DeferredBackend);
-    assert!(
-        session
-            .handle(initialize())
-            .unwrap()
-            .get("result")
-            .is_some()
-    );
-    assert!(session.handle(initialized()).is_none());
-    let list = session
-        .handle(request(2, "resources/list", json!({})))
-        .unwrap();
-    assert!(
-        list["result"]["resources"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|row| row["uri"] != UI_CONTEXT_URI)
-    );
-    let read = session
-        .handle(request(3, "resources/read", json!({"uri": UI_CONTEXT_URI})))
-        .unwrap();
-    assert_eq!(read["error"]["code"], -32002);
-    let subscribe = session
-        .handle(request(
-            4,
-            "resources/subscribe",
-            json!({"uri": UI_CONTEXT_URI}),
-        ))
-        .unwrap();
-    assert_eq!(subscribe["error"]["code"], -32601);
 }

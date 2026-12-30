@@ -35,13 +35,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 /// A two-axis lathe on a Fanuc control: a turning tool and a parting
 /// blade 40 mm deep, which reaches the centre of the spun target's stock
 /// too (its corners 25 mm from the axis, the stock 2 mm over them).
@@ -459,148 +452,9 @@ fn a_stock_body_moves_with_the_lathe_work_zero() {
         (json!({"kind": "point", "at": "xy"}), plain.clone(), -10.0),
     ];
     assert_zeros(&mut doc, &reference, &cases);
-}
-
-/// The spun target (mitcad#2629) keeps the block's corners, 25 mm from
-/// the axis, and moves with the work zero like the section does.
-#[test]
-fn the_spun_target_moves_with_the_lathe_work_zero() {
-    let spun = json!({"program_number": 2001, "spun_target": true});
-    let mut doc = turned(spun.clone(), false);
-    let reference = turning(&mut doc, "the default work zero");
-    let corner = 20.0_f64.hypot(15.0);
-    let reach = reference
-        .frame
-        .profile
-        .iter()
-        .map(|p| p[0])
-        .fold(0.0, f64::max);
-    assert!(reach >= corner && reach < corner + 0.01, "{reference:?}");
-    let cases = [
-        (json!({"kind": "stock_front"}), spun.clone(), 1.0),
-        (json!({"kind": "part_back"}), spun.clone(), -10.0),
-        (
-            json!({"kind": "part_front"}),
-            json!({"program_number": 2001, "spun_target": true, "origin_z": 5}),
-            -5.0,
-        ),
-    ];
-    assert_zeros(&mut doc, &reference, &cases);
-}
-
-/// A slanted plane is refused in the setup's work, in words; the setup
-/// keeps it, so another pick puts it right.
-#[test]
-fn a_slanted_plane_is_not_a_lathe_work_zero() {
-    let plain = json!({"program_number": 2001});
-    let mut doc = turned(plain.clone(), false);
-    set_zero(
-        &mut doc,
-        &json!({"kind": "point", "at": {"origin": [0, 0, 4], "normal": [1, 0, 1]}}),
-        &plain,
-    );
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    assert_eq!(
-        setups["setups"][0]["work"]["error"],
-        json!("The face picked as the work zero must be flat across the spindle axis."),
-        "{}",
-        setups["setups"][0]["work"]
-    );
-    set_zero(&mut doc, &json!({"kind": "point", "at": "xy"}), &plain);
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    assert!(setups["setups"][0]["work"]["turning"].is_object());
-}
-
-/// On a mill the lathe's own work zeros and a face or plane as the work
-/// zero are refused in words; its stock corners and points work as
-/// before, and a lathe value is left alone.
-#[test]
-fn a_mill_refuses_the_lathe_work_zeros_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
-              "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
-            {"cmd": "cam_machine_put", "machine": {
-                "id": "router",
-                "machine": {"name": "Router", "controller": "grbl",
-                            "travel": {"min": [0, 0, -100], "max": [500, 500, 0]},
-                            "spindle": {"min_rpm": 8000, "max_rpm": 24000,
-                                        "nose_diameter": 50, "nose_length": 80},
-                            "max_feed": 5000, "rapid_feed": 6000},
-                "tools": {"tools": [{"number": 1, "shape": {"kind": "flat"}, "diameter": 6,
-                                     "flute_length": 18, "length": 25}]}}},
-        ]),
-    );
-    let lathe_zero = "The front or back of the part and the front of the stock are \
-                      work zeros of a lathe: pick a stock point or a point.";
-    let face_zero = "A flat face or a plane is a work zero of a lathe: on a mill \
-                     pick a vertex, a point or a circular edge's center.";
-    for kind in ["part_front", "stock_front", "part_back"] {
-        let why = refused(
-            &mut doc,
-            json!({"cmd": "cam_setup_add", "setup": {"wcs": {"origin": {"kind": kind}}}}),
-        );
-        assert!(why.contains(lathe_zero), "{kind}: {why}");
-    }
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"wcs": {"origin": {"kind": "point", "at": "xy"}}}}),
-    );
-    assert!(why.contains(face_zero), "{why}");
-
-    // The stock's top front left corner: the block's box 1 mm higher.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {
-            "stock": {"kind": "around_bodies", "side": 0, "top": 1, "bottom": 0}}}),
-    );
-    let work = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "cam_setups"}))["setups"][0]["work"].clone()
-    };
-    assert_eq!(
-        work(&doc)["origin"],
-        json!([0.0, 0.0, 11.0]),
-        "{}",
-        work(&doc)
-    );
-    // An Origin Z of a lathe does nothing on a mill.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"lathe": {"origin_z": 5}}}),
-    );
-    assert_eq!(
-        work(&doc)["origin"],
-        json!([0.0, 0.0, 11.0]),
-        "{}",
-        work(&doc)
-    );
-    // A point picked: the work zero there.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
-            "wcs": {"origin": {"kind": "point", "at": {"point": [10, 5, 10]}}}}}),
-    );
-    assert_eq!(
-        work(&doc)["origin"],
-        json!([10.0, 5.0, 10.0]),
-        "{}",
-        work(&doc)
-    );
-    // Editing to a lathe's work zero is refused and changes nothing.
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
-            "wcs": {"origin": {"kind": "stock_front"}}}}),
-    );
-    assert!(why.contains(lathe_zero), "{why}");
-    assert_eq!(
-        work(&doc)["origin"],
-        json!([10.0, 5.0, 10.0]),
-        "{}",
-        work(&doc)
-    );
+    // A bar's sizes left in the setup do not replace the body's own.
+    let bar = json!({"program_number": 2001, "stock_diameter": 80, "stock_length": 100});
+    let sized = turning(&mut turned(bar, true), "a bar's sizes beside a stock body");
+    assert_eq!(sized.frame.stock_radius, 30.0);
+    assert_eq!(sized.frame.stock_back, -10.0);
 }

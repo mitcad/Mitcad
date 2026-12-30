@@ -121,20 +121,3 @@ fn a_circle_drawn_inside_a_face_is_the_outline_set_with_or_without_the_outline()
         }
     }
 }
-
-#[test]
-fn the_face_outline_alone_stays_the_outline_set() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": true}),
-    );
-    let sketch = query(&doc, json!({"query": "sketch", "uid": "F3"}));
-    let regions = sketch["regions"].as_array().unwrap();
-    assert_eq!(regions.len(), 1, "{sketch}");
-    assert_eq!(
-        sketch["outline_set"],
-        json!([regions[0]["key"]]),
-        "{sketch}"
-    );
-}

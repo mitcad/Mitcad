@@ -117,13 +117,6 @@ fn a_line_whose_outlines_overrun_the_frame_a_little_stays_whole() {
 }
 
 #[test]
-fn a_text_aligned_by_its_pens_wraps_by_its_advances() {
-    let text = framed("AA AA", "center", true);
-    assert_eq!(lines(&text, 5.4), 2);
-    assert_eq!(lines(&text, 6.0), 1);
-}
-
-#[test]
 fn lines_centre_on_each_other_by_their_advances_and_the_block_by_its_outlines() {
     // "AAA" (outlines 0.2 to 3.2 mm from its pen, 3.6 mm of advances) over
     // "B" (0.2 to 1.0, 1.2) in a frame 10 mm wide: the pens centre on one

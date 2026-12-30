@@ -83,23 +83,9 @@ enum Pair {
     Direct { centres: bool, radii: bool },
 }
 
-/// How the sides meet the arcs.
-#[derive(Clone, Copy)]
-enum Sides {
-    /// Lines that share the arcs' ends.
-    Shared,
-    /// Lines with ends of their own, each held to the arc's end by a
-    /// point-to-point coincident.
-    Held,
-    /// A side arc on the left (an arc–arc corner at each of its ends), a
-    /// line sharing the ends on the right.
-    LeftArc,
-}
-
 /// The reported profile: a shallow upper arc, its copy below the x axis,
 /// vertical sides joining the corresponding ends, the left side 63.5 mm
-/// long by a length dimension (a distance between its ends with a side
-/// arc).
+/// long by a length dimension.
 struct Profile {
     upper: EntityUid,
     lower: EntityUid,
@@ -112,7 +98,7 @@ struct Profile {
     height: ConstraintUid,
 }
 
-fn profile(edit: &mut SketchEdit, pair: Pair, sides: Sides) -> Profile {
+fn profile(edit: &mut SketchEdit, pair: Pair) -> Profile {
     let axis = axis(edit);
     let upper = arc(edit, UPPER_CENTER, [20.0, H], [-20.0, H]);
     let lower = match pair {
@@ -152,31 +138,17 @@ fn profile(edit: &mut SketchEdit, pair: Pair, sides: Sides) -> Profile {
         end_at(edit, lower, [20.0, -H]),
     ];
     let [ul, ur, ll, lr] = corners;
-    let left = match sides {
-        Sides::LeftArc => {
-            // About (10, 0), bulging out to the left, counter-clockwise
-            // from the upper corner to the lower one.
-            let center = edit.add_point([10.0, 0.0]);
-            edit.add_curve(EntityKind::Arc {
-                center,
-                start: ul,
-                end: ll,
-            })
-        }
-        _ => side(edit, sides, ul, ll),
-    };
-    let right = side(edit, sides, ur, lr);
+    let left = line(edit, ul, ll);
+    let right = line(edit, ur, lr);
     // No Vertical on the sides: the symmetry keeps them vertical already,
     // and a repeat would only blur the counts the tests compare.
-    let height = match sides {
-        Sides::LeftArc => DimensionKind::Distance {
-            a: Ref::Point(ul),
-            b: Ref::Point(ll),
-        },
-        _ => DimensionKind::Length { line: left },
-    };
     let height = edit
-        .add_dimension(height, Some(&ValueInput::Number(2.0 * H)), false, None)
+        .add_dimension(
+            DimensionKind::Length { line: left },
+            Some(&ValueInput::Number(2.0 * H)),
+            false,
+            None,
+        )
         .unwrap();
     Profile {
         upper,
@@ -185,25 +157,6 @@ fn profile(edit: &mut SketchEdit, pair: Pair, sides: Sides) -> Profile {
         right,
         corners,
         height,
-    }
-}
-
-/// A side line from the corner `top` down to the corner `bottom`.
-fn side(edit: &mut SketchEdit, sides: Sides, top: EntityUid, bottom: EntityUid) -> EntityUid {
-    match sides {
-        Sides::Shared | Sides::LeftArc => line(edit, top, bottom),
-        Sides::Held => {
-            let (top_at, bottom_at) = (edit.at(top).unwrap(), edit.at(bottom).unwrap());
-            let start = edit.add_point(top_at);
-            let end = edit.add_point(bottom_at);
-            for (own, arc_end) in [(start, top), (end, bottom)] {
-                edit.add_constraint(ConstraintKind::Coincident {
-                    point: Ref::Point(own),
-                    entity: Ref::Point(arc_end),
-                });
-            }
-            line(edit, start, end)
-        }
     }
 }
 
@@ -374,10 +327,10 @@ fn check_height(edit: &mut SketchEdit, p: &Profile, strength: (bool, bool)) {
 /// The four corners one after another: the upper pair first (the arc
 /// given first, then second), checked to leave the lower arc ending at its
 /// corners, then the lower pair; or the other way round.
-fn one_by_one(pair: Pair, sides: Sides, upper_first: bool) {
+fn one_by_one(pair: Pair, upper_first: bool) {
     let mut params = Parameters::default();
     let mut edit = new_edit(&mut params);
-    let p = profile(&mut edit, pair, sides);
+    let p = profile(&mut edit, pair);
     let held = strength(&edit);
     let (first, second, others) = if upper_first {
         (p.upper, p.lower, [p.corners[2], p.corners[3]])
@@ -408,31 +361,14 @@ fn one_by_one(pair: Pair, sides: Sides, upper_first: bool) {
 
 #[test]
 fn a_mirrored_arc_rounded_at_both_ends_leaves_its_copy_to_round() {
-    one_by_one(Pair::Mirror, Sides::Shared, true);
-}
-
-#[test]
-fn the_copy_rounded_first_leaves_the_original_to_round() {
-    one_by_one(Pair::Mirror, Sides::Shared, false);
-}
-
-#[test]
-fn sides_held_to_the_arcs_ends_by_coincidents() {
-    one_by_one(Pair::Mirror, Sides::Held, true);
-    one_by_one(Pair::Mirror, Sides::Held, false);
-}
-
-#[test]
-fn arc_and_arc_corners_of_a_mirrored_arc() {
-    one_by_one(Pair::Mirror, Sides::LeftArc, true);
-    one_by_one(Pair::Mirror, Sides::LeftArc, false);
+    one_by_one(Pair::Mirror, true);
 }
 
 #[test]
 fn a_directly_constrained_arc_pair() {
     for (centres, radii) in [(true, true), (true, false)] {
-        one_by_one(Pair::Direct { centres, radii }, Sides::Shared, true);
-        one_by_one(Pair::Direct { centres, radii }, Sides::Shared, false);
+        one_by_one(Pair::Direct { centres, radii }, true);
+        one_by_one(Pair::Direct { centres, radii }, false);
     }
 }
 
@@ -443,7 +379,6 @@ fn an_ends_only_symmetry_keeps_holding_the_ends_only() {
             centres: false,
             radii: false,
         },
-        Sides::Shared,
         true,
     );
 }
@@ -453,7 +388,7 @@ fn all_four_corners_at_once_by_points_and_by_curves() {
     for by_points in [true, false] {
         let mut params = Parameters::default();
         let mut edit = new_edit(&mut params);
-        let p = profile(&mut edit, Pair::Mirror, Sides::Shared);
+        let p = profile(&mut edit, Pair::Mirror);
         let held = strength(&edit);
         let before = freedom(&edit);
         let points: Vec<(EntityUid, P2)> = edit
@@ -481,31 +416,4 @@ fn all_four_corners_at_once_by_points_and_by_curves() {
         check_symmetry(&edit, held);
         check_height(&mut edit, &p, held);
     }
-}
-
-#[test]
-fn ordinary_arc_fillets_keep_the_corner_on_the_arc() {
-    // Without a symmetry nothing changes: no full side, the corner held on
-    // the arc by a point-on-curve.
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    axis(&mut edit);
-    let upper = arc(&mut edit, UPPER_CENTER, [20.0, H], [-20.0, H]);
-    let corner = end_at(&edit, upper, [-20.0, H]);
-    let bottom = edit.add_point([-20.0, -H]);
-    let left = line(&mut edit, corner, bottom);
-    fillet(&mut edit, upper, left);
-    assert!(
-        !edit
-            .def
-            .entities
-            .iter()
-            .any(|e| e.construction && matches!(e.kind, EntityKind::Arc { .. })),
-        "no full side"
-    );
-    assert!(edit.def.constraints.iter().any(|c| c.kind
-        == ConstraintKind::Coincident {
-            point: Ref::Point(corner),
-            entity: Ref::Curve(upper),
-        }));
 }

@@ -3,9 +3,11 @@
 # check-all sources: app/commands/CellGridCommands.cpp app/commands/CreateCommands.cpp core/model/src/features/cell_grid.rs core/model-leaves/src/features/cell_grid app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/cell-grid.mitcad-ui tools/ui-scripts/cell-grid.json
 # Cell Grid (mitcad#2238) through the real UI: the shared input script
-# tools/ui-scripts/cell-grid.mitcad-ui (also run by
-# tools/ui-windows-cell-grid-test.ps1 and tools/ui-macos-cell-grid-test.sh) on a
-# design that mitcad-cli makes (tools/ui-scripts/cell-grid.json). A rectangle with a circle inside sketched on a plate's top face, Cell Grid of hexagons on the rectangle's region (the circle a keep-out), then edited to circles, with the cell counts and the volumes the script works out.
+# tools/ui-scripts/cell-grid.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/cell-grid.json). A rectangle with a circle inside sketched
+# on a plate's top face, Cell Grid of hexagons on the rectangle's region (the
+# circle a keep-out), then edited to circles, with the cell counts and the
+# volumes the script works out.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cell-grid-test.sh
@@ -15,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-cell-grid.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-cell-grid.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/cell-grid.mitcad-ui

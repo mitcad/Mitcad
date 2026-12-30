@@ -3,12 +3,11 @@
 # check-all sources: app/files/MainWindowSendToService.cpp app/files/ManufacturingServices.cpp app/framework/ShowFile.cpp core/model-api/src/quote_package.rs core/zip tools/cli
 # check-all sources: tools/ui-scripts/send-to-service.mitcad-ui tools/ui-scripts/send-to-service.json
 # Send to a manufacturing service (mitcad#2043) through the real UI: the
-# shared input script tools/ui-scripts/send-to-service.mitcad-ui (also run
-# by tools/ui-windows-send-to-service-test.ps1 and
-# tools/ui-macos-send-to-service-test.sh) on a design that mitcad-cli makes.
-# Then the Zips as the service gets them: the sheet-metal body's STEP and
-# Flat Pattern DXF, two solids' STEP files with the drawing of one, in
-# millimetres, and nothing else; the refused surface left no file.
+# shared input script tools/ui-scripts/send-to-service.mitcad-ui on a design
+# that mitcad-cli makes. Then the Zips as the service gets them: the
+# sheet-metal body's STEP and Flat Pattern DXF, two solids' STEP files with the
+# drawing of one, in millimetres, and nothing else; the refused surface left no
+# file.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-send-to-service-test.sh
@@ -18,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-send-to-service.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-send-to-service.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/send-to-service.mitcad-ui

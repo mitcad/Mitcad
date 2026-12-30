@@ -897,6 +897,57 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>CamPanelTabs</name>
+    <message>
+        <source>Geometry</source>
+        <translation>ジオメトリ</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>Heights</source>
+        <translation>高さ</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>パス</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>移動</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>部品</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>ストック</translation>
+    </message>
+    <message>
+        <source>Zero</source>
+        <translation>ワーク原点</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>機械</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>プログラム</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>順序</translation>
+    </message>
+</context>
+<context>
     <name>CamPlayer</name>
     <message numerus="yes">
         <source>+ %n tool change(s)</source>
@@ -1106,8 +1157,48 @@ m/min</translation>
         <translation>穴</translation>
     </message>
     <message>
+        <source>On a plane</source>
+        <translation>平面上</translation>
+    </message>
+    <message>
+        <source>Face normal</source>
+        <translation>面の法線</translation>
+    </message>
+    <message>
+        <source>Auto: to a picked face</source>
+        <translation>自動: 指定した面まで</translation>
+    </message>
+    <message>
+        <source>Match target</source>
+        <translation>対象に合わせる</translation>
+    </message>
+    <message>
+        <source>On a member or plane</source>
+        <translation>部材または平面上</translation>
+    </message>
+    <message>
+        <source>Two points</source>
+        <translation>2点</translation>
+    </message>
+    <message>
+        <source>Along an edge</source>
+        <translation>エッジに沿う</translation>
+    </message>
+    <message>
+        <source>Floor or ceiling</source>
+        <translation>床または天井</translation>
+    </message>
+    <message>
+        <source>Roof</source>
+        <translation>屋根</translation>
+    </message>
+    <message>
         <source>Each Slot</source>
         <translation>すべての溝</translation>
+    </message>
+    <message>
+        <source>Cope</source>
+        <translation>相貫切断</translation>
     </message>
     <message>
         <source>A point picked</source>
@@ -1662,6 +1753,50 @@ m/min</translation>
         <translation>Δz</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>スパン</translation>
+    </message>
+    <message>
+        <source>Planform area</source>
+        <translation>平面形面積</translation>
+    </message>
+    <message>
+        <source>Aspect ratio</source>
+        <translation>アスペクト比</translation>
+    </message>
+    <message>
+        <source>Mean aerodynamic chord</source>
+        <translation>平均空力翼弦</translation>
+    </message>
+    <message>
+        <source>Number of ribs</source>
+        <translation>リブの数</translation>
+    </message>
+    <message>
+        <source>Total spar length</source>
+        <translation>桁の合計長さ</translation>
+    </message>
+    <message>
+        <source>Structure volume</source>
+        <translation>構造の体積</translation>
+    </message>
+    <message>
+        <source>Structure mass</source>
+        <translation>構造の質量</translation>
+    </message>
+    <message>
+        <source>Center of gravity X</source>
+        <translation>重心X</translation>
+    </message>
+    <message>
+        <source>Center of gravity Y</source>
+        <translation>重心Y</translation>
+    </message>
+    <message>
+        <source>Center of gravity Z</source>
+        <translation>重心Z</translation>
+    </message>
+    <message>
         <source>Low</source>
         <translation>低</translation>
     </message>
@@ -2026,6 +2161,14 @@ m/min</translation>
         <translation>面の法線: 指定面の外向き</translation>
     </message>
     <message>
+        <source>New Bodies</source>
+        <translation>複数の新規ボディ</translation>
+    </message>
+    <message>
+        <source>New Components</source>
+        <translation>複数の新規コンポーネント</translation>
+    </message>
+    <message>
         <source>Along -X</source>
         <translation>-X方向</translation>
     </message>
@@ -2048,6 +2191,10 @@ m/min</translation>
     <message>
         <source>Through the Wall</source>
         <translation>壁を貫通</translation>
+    </message>
+    <message>
+        <source>Bend End</source>
+        <translation>曲げの終わり</translation>
     </message>
     <message>
         <source>Along Face</source>
@@ -2236,6 +2383,10 @@ m/min</translation>
     <message>
         <source>Corrugated polypropylene 5 mm</source>
         <translation>ポリプロピレン中空板5 mm</translation>
+    </message>
+    <message>
+        <source>Cope: cut to the outer surface of the component it meets</source>
+        <translation>相貫切断: 接するコンポーネントの外面に合わせて切断</translation>
     </message>
     <message>
         <source>As Edge Cells</source>
@@ -2550,8 +2701,72 @@ m/min</translation>
         <translation>ギンナン面</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>ベースプレート</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>エンドプレート</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>スプライスプレート</translation>
+    </message>
+    <message>
+        <source>Gusset</source>
+        <translation>ガセット</translation>
+    </message>
+    <message>
+        <source>Overhang</source>
+        <translation>張り出し</translation>
+    </message>
+    <message>
+        <source>Width and Depth</source>
+        <translation>幅と奥行き</translation>
+    </message>
+    <message>
         <source>Chamfer</source>
         <translation>面取り</translation>
+    </message>
+    <message>
+        <source>Square to the design&apos;s up direction</source>
+        <translation>デザインの上方向に直角</translation>
+    </message>
+    <message>
+        <source>Parallel to a plane</source>
+        <translation>平面に平行</translation>
+    </message>
+    <message>
+        <source>Along the Depth</source>
+        <translation>奥行きに沿う</translation>
+    </message>
+    <message>
+        <source>Tips Cut Off</source>
+        <translation>先端を切り落とし</translation>
+    </message>
+    <message>
+        <source>Flush with One Side</source>
+        <translation>片側と面一</translation>
+    </message>
+    <message>
+        <source>Flush with the Other Side</source>
+        <translation>反対側と面一</translation>
+    </message>
+    <message>
+        <source>2</source>
+        <translation>2</translation>
+    </message>
+    <message>
+        <source>4</source>
+        <translation>4</translation>
+    </message>
+    <message>
+        <source>6</source>
+        <translation>6</translation>
+    </message>
+    <message>
+        <source>8</source>
+        <translation>8</translation>
     </message>
     <message>
         <source>Through</source>
@@ -2656,22 +2871,6 @@ m/min</translation>
     <message>
         <source>90°</source>
         <translation>90°</translation>
-    </message>
-    <message>
-        <source>About x</source>
-        <translation>x軸回り</translation>
-    </message>
-    <message>
-        <source>About x, the other way</source>
-        <translation>x軸回りの逆方向</translation>
-    </message>
-    <message>
-        <source>About y</source>
-        <translation>y軸回り</translation>
-    </message>
-    <message>
-        <source>About y, the other way</source>
-        <translation>y軸回りの逆方向</translation>
     </message>
     <message>
         <source>Along −X</source>
@@ -2812,10 +3011,6 @@ m/min</translation>
     <message>
         <source>First wall</source>
         <translation>最初の壁</translation>
-    </message>
-    <message>
-        <source>Through profile</source>
-        <translation>プロファイルを貫通</translation>
     </message>
     <message>
         <source>Auto: from the hole</source>
@@ -3484,6 +3679,10 @@ m/min</translation>
     <message>
         <source>Bodies</source>
         <translation>ボディ</translation>
+    </message>
+    <message>
+        <source>Build Operations</source>
+        <translation>「建築」の操作</translation>
     </message>
     <message>
         <source>One Body</source>
@@ -5110,6 +5309,18 @@ m/min</translation>
         <translation>平面で</translation>
     </message>
     <message>
+        <source>Off the Holes</source>
+        <translation>穴に合わせない</translation>
+    </message>
+    <message>
+        <source>This Occurrence Only</source>
+        <translation>このオカレンスのみ</translation>
+    </message>
+    <message>
+        <source>All Occurrences</source>
+        <translation>すべてのオカレンス</translation>
+    </message>
+    <message>
         <source>M3</source>
         <translation>M3</translation>
     </message>
@@ -5232,10 +5443,6 @@ m/min</translation>
     <message>
         <source>Blue to Violet</source>
         <translation>青～紫</translation>
-    </message>
-    <message>
-        <source>Green to Red</source>
-        <translation>緑～赤</translation>
     </message>
     <message>
         <source>Von Mises stress</source>
@@ -5442,6 +5649,18 @@ m/min</translation>
         <translation>熱</translation>
     </message>
     <message>
+        <source>Traffic Palette</source>
+        <translation>信号機パレット</translation>
+    </message>
+    <message>
+        <source>Rainbow Palette</source>
+        <translation>レインボーパレット</translation>
+    </message>
+    <message>
+        <source>Purple to Yellow Palette</source>
+        <translation>紫～黄パレット</translation>
+    </message>
+    <message>
         <source>Thermal Stress</source>
         <translation>熱応力</translation>
     </message>
@@ -5476,6 +5695,10 @@ m/min</translation>
     <message>
         <source>Drop Test</source>
         <translation>落下試験</translation>
+    </message>
+    <message>
+        <source>Loudspeaker</source>
+        <translation>スピーカー</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5556,6 +5779,10 @@ m/min</translation>
     <message>
         <source>Found from the bodies</source>
         <translation>ボディから検出</translation>
+    </message>
+    <message>
+        <source>A wing that is gone</source>
+        <translation>なくなった翼</translation>
     </message>
     <message>
         <source>Lift left before the stall</source>
@@ -6023,6 +6250,50 @@ m/min</translation>
         <translation>斜め切り</translation>
     </message>
     <message>
+        <source>Guided</source>
+        <translation>ガイド曲線</translation>
+    </message>
+    <message>
+        <source>Winglet</source>
+        <translation>ウィングレット</translation>
+    </message>
+    <message>
+        <source>Same as Last Station</source>
+        <translation>最後のステーションと同じ</translation>
+    </message>
+    <message>
+        <source>Sketch Profile</source>
+        <translation>スケッチプロファイル</translation>
+    </message>
+    <message>
+        <source>Break</source>
+        <translation>折れ</translation>
+    </message>
+    <message>
+        <source>Constant Pitch</source>
+        <translation>一定ピッチ</translation>
+    </message>
+    <message>
+        <source>Blade Angles</source>
+        <translation>ブレード角</translation>
+    </message>
+    <message>
+        <source>Ellipse</source>
+        <translation>楕円</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>翼型</translation>
+    </message>
+    <message>
+        <source>Share of Radius</source>
+        <translation>半径に対する割合</translation>
+    </message>
+    <message>
+        <source>Same as Propeller</source>
+        <translation>プロペラと同じ</translation>
+    </message>
+    <message>
         <source>Elliptical</source>
         <translation>楕円形</translation>
     </message>
@@ -6033,6 +6304,22 @@ m/min</translation>
     <message>
         <source>Pointed</source>
         <translation>尖った先端</translation>
+    </message>
+    <message>
+        <source>Custom Position</source>
+        <translation>カスタム位置</translation>
+    </message>
+    <message>
+        <source>Joined Solid</source>
+        <translation>一体のソリッド</translation>
+    </message>
+    <message>
+        <source>Hub and Blades</source>
+        <translation>ハブとブレード</translation>
+    </message>
+    <message>
+        <source>Single Blade</source>
+        <translation>単一ブレード</translation>
     </message>
     <message>
         <source>Half Wing</source>
@@ -6443,6 +6730,10 @@ m/min</translation>
         <translation>桁のみ</translation>
     </message>
     <message>
+        <source>Without Skins</source>
+        <translation>外板なし</translation>
+    </message>
+    <message>
         <source>Selected Panel</source>
         <translation>選択したパネル</translation>
     </message>
@@ -6565,6 +6856,278 @@ m/min</translation>
     <message>
         <source>Times the Thickness</source>
         <translation>板厚の倍数</translation>
+    </message>
+    <message>
+        <source>Fitted to the Wing</source>
+        <translation>翼に合わせる</translation>
+    </message>
+    <message>
+        <source>Along the Span</source>
+        <translation>翼幅方向</translation>
+    </message>
+    <message>
+        <source>Along the Chord</source>
+        <translation>翼弦方向</translation>
+    </message>
+    <message>
+        <source>Sheeting</source>
+        <translation>板張り</translation>
+    </message>
+    <message>
+        <source>Hollow Shell</source>
+        <translation>中空シェル</translation>
+    </message>
+    <message>
+        <source>Both Surfaces</source>
+        <translation>上下両面</translation>
+    </message>
+    <message>
+        <source>At a Spar</source>
+        <translation>桁の位置</translation>
+    </message>
+    <message>
+        <source>Rounded Rectangle</source>
+        <translation>角丸長方形</translation>
+    </message>
+    <message>
+        <source>Along the Rib</source>
+        <translation>リブに沿う</translation>
+    </message>
+    <message>
+        <source>All Groups</source>
+        <translation>すべてのグループ</translation>
+    </message>
+    <message>
+        <source>Chosen Groups</source>
+        <translation>選択したグループ</translation>
+    </message>
+    <message>
+        <source>Angled</source>
+        <translation>折れ曲がり</translation>
+    </message>
+    <message>
+        <source>Aileron</source>
+        <translation>エルロン</translation>
+    </message>
+    <message>
+        <source>Flap</source>
+        <translation>フラップ</translation>
+    </message>
+    <message>
+        <source>One Joint</source>
+        <translation>接合部1か所</translation>
+    </message>
+    <message>
+        <source>Whole Frame</source>
+        <translation>フレーム全体</translation>
+    </message>
+    <message>
+        <source>From the Wall</source>
+        <translation>肉厚に基づく</translation>
+    </message>
+    <message>
+        <source>Wool</source>
+        <translation>ウール</translation>
+    </message>
+    <message>
+        <source>Foam</source>
+        <translation>フォーム</translation>
+    </message>
+    <message>
+        <source>Felt</source>
+        <translation>フェルト</translation>
+    </message>
+    <message>
+        <source>Other Material</source>
+        <translation>その他の材料</translation>
+    </message>
+    <message>
+        <source>In the Open</source>
+        <translation>開けた場所</translation>
+    </message>
+    <message>
+        <source>On a Large Floor</source>
+        <translation>広い床の上</translation>
+    </message>
+    <message>
+        <source>Against a Large Wall</source>
+        <translation>大きな壁際</translation>
+    </message>
+    <message>
+        <source>On a Floor and Against a Wall</source>
+        <translation>床の上で壁際</translation>
+    </message>
+    <message>
+        <source>Its Whole Bottom</source>
+        <translation>底面全体</translation>
+    </message>
+    <message>
+        <source>By the Free Memory</source>
+        <translation>空きメモリーに応じて</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>直接法</translation>
+    </message>
+    <message>
+        <source>Iterative</source>
+        <translation>反復法</translation>
+    </message>
+    <message>
+        <source>Where the Driver Looks</source>
+        <translation>ドライバーの正面方向</translation>
+    </message>
+    <message>
+        <source>As Set Before</source>
+        <translation>前の設定のまま</translation>
+    </message>
+    <message>
+        <source>Low-Pass</source>
+        <translation>ローパス</translation>
+    </message>
+    <message>
+        <source>High-Pass</source>
+        <translation>ハイパス</translation>
+    </message>
+    <message>
+        <source>Band-Pass</source>
+        <translation>バンドパス</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>レベル低減</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>インピーダンス補正</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>共振補正</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>ノッチ</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>逆極性</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>アクティブローパス</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>アクティブハイパス</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>アクティブゲイン</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>アクティブディレイ</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>アクティブイコライザー</translation>
+    </message>
+    <message>
+        <source>Butterworth</source>
+        <translation>Butterworth</translation>
+    </message>
+    <message>
+        <source>Linkwitz–Riley</source>
+        <translation>Linkwitz–Riley</translation>
+    </message>
+    <message>
+        <source>Bessel</source>
+        <translation>Bessel</translation>
+    </message>
+    <message>
+        <source>Peak</source>
+        <translation>ピーク</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>ローシェルフ</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>ハイシェルフ</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>ボックスの応答</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>空気と壁</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>放射</translation>
+    </message>
+    <message>
+        <source>Choose a driver group</source>
+        <translation>ドライバーグループを選択</translation>
+    </message>
+    <message>
+        <source>Sold: E12</source>
+        <translation>市販値: E12</translation>
+    </message>
+    <message>
+        <source>Sold: E24</source>
+        <translation>市販値: E24</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>ドライバー</translation>
+    </message>
+    <message>
+        <source>Passive Radiator</source>
+        <translation>パッシブラジエーター</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>クロスオーバー</translation>
+    </message>
+    <message>
+        <source>Air in the Box</source>
+        <translation>ボックス内の空気</translation>
+    </message>
+    <message>
+        <source>Sound in a Section</source>
+        <translation>断面の音</translation>
+    </message>
+    <message>
+        <source>Sound at the Walls</source>
+        <translation>壁面の音</translation>
+    </message>
+    <message>
+        <source>Walls&apos; Movement</source>
+        <translation>壁の動き</translation>
+    </message>
+    <message>
+        <source>Sound Around the Box</source>
+        <translation>ボックス周囲の音</translation>
+    </message>
+    <message>
+        <source>Sound on the Box</source>
+        <translation>ボックス表面の音</translation>
+    </message>
+    <message>
+        <source>To the Sides</source>
+        <translation>左右方向</translation>
+    </message>
+    <message>
+        <source>Up and Down</source>
+        <translation>上下方向</translation>
+    </message>
+    <message>
+        <source>Upright, Through the Driver</source>
+        <translation>鉛直 (ドライバーを通る)</translation>
     </message>
 </context>
 <context>
@@ -7793,6 +8356,46 @@ m/min</translation>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Apparent Intersection</source>
+        <translation>仮想交点</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>Places the next point without an object snap</source>
+        <translation>オブジェクトスナップを使わずに次の点を配置します</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point</source>
+        <translation>一時トラッキング点</translation>
+    </message>
+    <message>
+        <source>Tracks the next point from a point you pick first</source>
+        <translation>最初に指定した点から次の点をトラッキングします</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>基点設定</translation>
+    </message>
+    <message>
+        <source>Places the next point at an offset from a base point you pick first</source>
+        <translation>最初に指定した基点からオフセットした位置に次の点を配置します</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points</source>
+        <translation>2点間の中点</translation>
+    </message>
+    <message>
+        <source>Places the next point halfway between two points you pick</source>
+        <translation>指定した2点の中間に次の点を配置します</translation>
+    </message>
+    <message>
+        <source>Only for a drafting command&apos;s step that asks for a point</source>
+        <translation>製図コマンドの点を求めるステップでのみ使用できます</translation>
     </message>
 </context>
 <context>
@@ -10303,6 +10906,98 @@ m/min</translation>
         <translation>目標の安定余裕</translation>
     </message>
     <message>
+        <source>3 dB down at</source>
+        <translation>3 dB低下する周波数</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>チューニング</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>容積</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>最低インピーダンス</translation>
+    </message>
+    <message>
+        <source>Largest excursion</source>
+        <translation>最大振幅</translation>
+    </message>
+    <message>
+        <source>Air speed in the port</source>
+        <translation>ポート内の風速</translation>
+    </message>
+    <message>
+        <source>A panel moves the most at</source>
+        <translation>パネルの動きが最大になる周波数</translation>
+    </message>
+    <message>
+        <source>Its speed</source>
+        <translation>その速度</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers</source>
+        <translation>ドライバーに対する壁の音</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>レベル</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>インピーダンス</translation>
+    </message>
+    <message>
+        <source>Excursion</source>
+        <translation>振幅</translation>
+    </message>
+    <message>
+        <source>Level with air and walls</source>
+        <translation>空気と壁を含むレベル</translation>
+    </message>
+    <message>
+        <source>Level by the radiation</source>
+        <translation>放射によるレベル</translation>
+    </message>
+    <message>
+        <source>Directivity index</source>
+        <translation>指向性指数</translation>
+    </message>
+    <message>
+        <source>Frequency</source>
+        <translation>周波数</translation>
+    </message>
+    <message>
+        <source>Voltage</source>
+        <translation>電圧</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>距離</translation>
+    </message>
+    <message>
+        <source>In a large wall</source>
+        <translation>大きな壁に埋め込み</translation>
+    </message>
+    <message>
+        <source>Surroundings</source>
+        <translation>周囲の環境</translation>
+    </message>
+    <message>
+        <source>Q by absorption</source>
+        <translation>吸収によるQ</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>漏れによるQ</translation>
+    </message>
+    <message>
+        <source>Q by the port</source>
+        <translation>ポートによるQ</translation>
+    </message>
+    <message>
         <source>%1 to %2</source>
         <translation>%1～%2</translation>
     </message>
@@ -10434,6 +11129,45 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>FrameMember</name>
+    <message>
+        <source>stud</source>
+        <extracomment>A timber frame&apos;s member, after its count: an upright of a wall.</extracomment>
+        <translation>間柱</translation>
+    </message>
+    <message>
+        <source>joist</source>
+        <extracomment>A timber frame&apos;s member, after its count: a floor&apos;s beam.</extracomment>
+        <translation>根太</translation>
+    </message>
+    <message>
+        <source>rafter</source>
+        <extracomment>A timber frame&apos;s member, after its count: a roof&apos;s sloping beam.</extracomment>
+        <translation>垂木</translation>
+    </message>
+    <message>
+        <source>header</source>
+        <extracomment>A timber frame&apos;s member, after its count: the beam over an opening, no title.</extracomment>
+        <translation>まぐさ</translation>
+    </message>
+    <message>
+        <source>sill</source>
+        <extracomment>A timber frame&apos;s member, after its count: the timber under a window&apos;s opening.</extracomment>
+        <translation>窓台</translation>
+    </message>
+    <message>
+        <source>blocking</source>
+        <extracomment>A timber frame&apos;s member, after its count: a short piece between two joists.</extracomment>
+        <translation>根太つなぎ</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>count and member</comment>
+        <extracomment>%1 a count, %2 a timber frame&apos;s member in the singular: &quot;5 stud&quot;. Where the name would need another form after a count, &quot;%2: %1&quot;.</extracomment>
+        <translation>%2: %1</translation>
+    </message>
+</context>
+<context>
     <name>GroundedWarning</name>
     <message>
         <source>This design has no grounded component, so a drag can move every component. To keep one in place, right-click it in the Browser and choose Ground.</source>
@@ -10474,6 +11208,10 @@ m/min</translation>
         <translation>スキップ%1</translation>
     </message>
     <message>
+        <source>%1 failed</source>
+        <translation>失敗%1件</translation>
+    </message>
+    <message>
         <source>replayed, %1 items (%2), %3 verified, %4 parameters</source>
         <translation>再生済み、%1項目 (%2)、検証済み%3、パラメーター%4個</translation>
     </message>
@@ -10491,6 +11229,47 @@ m/min</translation>
     <message>
         <source>Images (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif);;All files (*)</source>
         <translation>画像 (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif);;すべてのファイル (*)</translation>
+    </message>
+</context>
+<context>
+    <name>ImportHistoryChoice</name>
+    <message>
+        <source>A feature that does not rebuild as in the file is replaced by the body stored in the file. The shape is kept, but that feature can no longer be edited.</source>
+        <translation>ファイルのとおりに再構築できないフィーチャーを、ファイルに保存されたボディで置き換えます。形状は保たれますが、そのフィーチャーは編集できなくなります。</translation>
+    </message>
+    <message>
+        <source>Preserve &amp;geometry</source>
+        <translation>ジオメトリを保持(&amp;G)</translation>
+    </message>
+    <message>
+        <source>Preserve &amp;parametric history</source>
+        <translation>パラメトリック履歴を保持(&amp;P)</translation>
+    </message>
+    <message>
+        <source>A feature that does not rebuild stays in the timeline with its error, and the features after it stay linked to it. The geometry may be incomplete until you repair them.</source>
+        <translation>再構築できないフィーチャーはエラー付きでタイムラインに残り、その後のフィーチャーもそれとのつながりを保ちます。修復するまで、ジオメトリが不完全な場合があります。</translation>
+    </message>
+    <message>
+        <source>Import Design</source>
+        <translation>デザインをインポート</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %n files with their features.</source>
+        <translation>
+            <numerusform>%n個のファイルをフィーチャーと一緒にインポートします。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import %1 with its features.</source>
+        <translation>%1をフィーチャーと一緒にインポートします。</translation>
+    </message>
+    <message>
+        <source>&amp;Import</source>
+        <translation>インポート(&amp;I)</translation>
+    </message>
+    <message>
+        <source>Import with this choice</source>
+        <translation>この選択でインポート</translation>
     </message>
 </context>
 <context>
@@ -10537,6 +11316,48 @@ m/min</translation>
         <translation>
             <numerusform>%n個が見つかりません</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>Joinery</name>
+    <message>
+        <source>Housing</source>
+        <translation>大入れ</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>切り欠き</translation>
+    </message>
+    <message>
+        <source>Half-lap</source>
+        <translation>相欠き継ぎ</translation>
+    </message>
+    <message>
+        <source>Rip</source>
+        <extracomment>A board sawn along its length to a smaller width</extracomment>
+        <translation>縦挽き</translation>
+    </message>
+    <message>
+        <source>Birdsmouth</source>
+        <extracomment>The notch in a rafter where it rests on a wall</extracomment>
+        <translation>垂木欠き</translation>
+    </message>
+    <message>
+        <source>Dado</source>
+        <translation>溝継ぎ</translation>
+    </message>
+    <message>
+        <source>Rabbet</source>
+        <translation>相欠き溝</translation>
+    </message>
+    <message>
+        <source>Groove</source>
+        <translation>溝</translation>
+    </message>
+    <message>
+        <source>Tongue</source>
+        <extracomment>The cut beside a tongue that leaves it standing on a panel&apos;s edge</extracomment>
+        <translation>さね</translation>
     </message>
 </context>
 <context>
@@ -10912,6 +11733,516 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>Loudspeaker</name>
+    <message>
+        <source>Frequency</source>
+        <translation>周波数</translation>
+    </message>
+    <message>
+        <source>Amplifier %1</source>
+        <translation>アンプ%1</translation>
+    </message>
+    <message>
+        <source>%1, measured</source>
+        <translation>%1、実測</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>レベル</translation>
+    </message>
+    <message>
+        <source>Together</source>
+        <translation>合計</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>位相</translation>
+    </message>
+    <message>
+        <source>Group delay</source>
+        <translation>群遅延</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>インピーダンス</translation>
+    </message>
+    <message>
+        <source>Calculated</source>
+        <translation>計算値</translation>
+    </message>
+    <message>
+        <source>Impedance phase</source>
+        <translation>インピーダンス位相</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s excursion</source>
+        <translation>コーンの振幅</translation>
+    </message>
+    <message>
+        <source>%1, largest allowed</source>
+        <translation>%1、許容最大値</translation>
+    </message>
+    <message>
+        <source>Air speed in the port</source>
+        <translation>ポート内の風速</translation>
+    </message>
+    <message>
+        <source>Heard from here on</source>
+        <translation>これ以上で聞こえる</translation>
+    </message>
+    <message>
+        <source>At the study&apos;s voltage</source>
+        <translation>スタディの電圧で</translation>
+    </message>
+    <message>
+        <source>Largest by excursion and power</source>
+        <translation>振幅と電力による最大値</translation>
+    </message>
+    <message>
+        <source>Panel&apos;s speed</source>
+        <translation>パネルの速度</translation>
+    </message>
+    <message>
+        <source>Beside Box Response</source>
+        <translation>ボックスの応答との差</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>ボックスの応答</translation>
+    </message>
+    <message>
+        <source>With air and walls</source>
+        <translation>空気と壁を含む</translation>
+    </message>
+    <message>
+        <source>Straight ahead</source>
+        <translation>正面</translation>
+    </message>
+    <message>
+        <source>%1° up</source>
+        <translation>上%1°</translation>
+    </message>
+    <message>
+        <source>%1° down</source>
+        <translation>下%1°</translation>
+    </message>
+    <message>
+        <source>%1° to the right</source>
+        <translation>右%1°</translation>
+    </message>
+    <message>
+        <source>%1° to the left</source>
+        <translation>左%1°</translation>
+    </message>
+    <message>
+        <source>Up from the axis</source>
+        <translation>軸から上への角度</translation>
+    </message>
+    <message>
+        <source>Right from the axis</source>
+        <translation>軸から右への角度</translation>
+    </message>
+    <message>
+        <source>Sound power</source>
+        <translation>音響パワー</translation>
+    </message>
+    <message>
+        <source>Directivity index</source>
+        <translation>指向性指数</translation>
+    </message>
+    <message>
+        <source>Beside an endless wall</source>
+        <translation>無限の壁との差</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers</source>
+        <translation>ドライバーに対する壁の音</translation>
+    </message>
+    <message>
+        <source>All walls</source>
+        <translation>すべての壁</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>目標</translation>
+    </message>
+    <message>
+        <source>Vented box</source>
+        <translation>バスレフ型ボックス</translation>
+    </message>
+    <message>
+        <source>Box with a passive radiator</source>
+        <translation>パッシブラジエーター付きボックス</translation>
+    </message>
+    <message>
+        <source>Band-pass box</source>
+        <translation>バンドパス型ボックス</translation>
+    </message>
+    <message>
+        <source>Closed box</source>
+        <translation>密閉型ボックス</translation>
+    </message>
+    <message>
+        <source>Lowest impedance of amplifier %1</source>
+        <translation>アンプ%1の最低インピーダンス</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>最低インピーダンス</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Lower than the amplifier may see: %1</source>
+        <translation>アンプの許容値を下回っています: %1</translation>
+    </message>
+    <message>
+        <source>Chamber %1</source>
+        <translation>チャンバー%1</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>密閉</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>外側</translation>
+    </message>
+    <message>
+        <source>The box is not ready: the Box panel says why.</source>
+        <translation>ボックスの準備ができていません。理由は「ボックス」パネルに表示されます。</translation>
+    </message>
+    <message>
+        <source>Air and Walls is off in Loudspeaker Settings.</source>
+        <translation>「スピーカー設定」で「空気と壁」がオフになっています。</translation>
+    </message>
+    <message>
+        <source>Radiation is off in Loudspeaker Settings.</source>
+        <translation>「スピーカー設定」で「放射」がオフになっています。</translation>
+    </message>
+    <message>
+        <source>The design changed since Air and Walls was solved. Solve it again.</source>
+        <translation>「空気と壁」の解析後にデザインが変更されました。もう一度解析してください。</translation>
+    </message>
+    <message>
+        <source>The design changed since the radiation was solved. Solve it again.</source>
+        <translation>放射の解析後にデザインが変更されました。もう一度解析してください。</translation>
+    </message>
+    <message>
+        <source>Air and Walls is not solved yet. Solve works out the air inside and how the walls move.</source>
+        <translation>「空気と壁」はまだ解析されていません。「解析」で内部の空気と壁の動きを計算します。</translation>
+    </message>
+    <message>
+        <source>The radiation is not solved yet. Solve works out the sound around the box.</source>
+        <translation>放射はまだ解析されていません。「解析」でボックス周囲の音を計算します。</translation>
+    </message>
+    <message>
+        <source>Difference from Box Response</source>
+        <translation>ボックスの応答との差</translation>
+    </message>
+    <message>
+        <source>Panels&apos; Speed</source>
+        <translation>パネルの速度</translation>
+    </message>
+    <message>
+        <source>Level at the Listener</source>
+        <translation>リスナー位置のレベル</translation>
+    </message>
+    <message>
+        <source>Level at an Angle</source>
+        <translation>角度ごとのレベル</translation>
+    </message>
+    <message>
+        <source>Directivity to the Side</source>
+        <translation>横方向の指向性</translation>
+    </message>
+    <message>
+        <source>Directivity Map to the Sides</source>
+        <translation>左右方向の指向性マップ</translation>
+    </message>
+    <message>
+        <source>Directivity Upwards</source>
+        <translation>上方向の指向性</translation>
+    </message>
+    <message>
+        <source>Directivity Map Up and Down</source>
+        <translation>上下方向の指向性マップ</translation>
+    </message>
+    <message>
+        <source>Sound Power</source>
+        <translation>音響パワー</translation>
+    </message>
+    <message>
+        <source>Directivity Index</source>
+        <translation>指向性指数</translation>
+    </message>
+    <message>
+        <source>Edges&apos; Effect</source>
+        <translation>エッジの影響</translation>
+    </message>
+    <message>
+        <source>Walls&apos; Sound</source>
+        <translation>壁の音</translation>
+    </message>
+    <message>
+        <source>Level and Target</source>
+        <translation>レベルと目標</translation>
+    </message>
+    <message>
+        <source>Level by Driver Group</source>
+        <translation>ドライバーグループ別レベル</translation>
+    </message>
+    <message>
+        <source>Largest Level</source>
+        <translation>最大レベル</translation>
+    </message>
+    <message>
+        <source>Group Delay</source>
+        <translation>群遅延</translation>
+    </message>
+    <message>
+        <source>Impedance Phase</source>
+        <translation>インピーダンス位相</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s Excursion</source>
+        <translation>コーンの振幅</translation>
+    </message>
+    <message>
+        <source>Air Speed in the Port</source>
+        <translation>ポート内の風速</translation>
+    </message>
+    <message>
+        <source>Moves the most</source>
+        <translation>最もよく動く箇所</translation>
+    </message>
+    <message>
+        <source>Its speed</source>
+        <translation>その速度</translation>
+    </message>
+    <message>
+        <source>Tuning of %1</source>
+        <translation>%1のチューニング</translation>
+    </message>
+    <message>
+        <source>Standing wave %1</source>
+        <translation>定在波%1</translation>
+    </message>
+    <message>
+        <source>%1, met %2 by %3 and %4 by %5</source>
+        <translation>%1、結合: %3が%2、%5が%4</translation>
+    </message>
+    <message>
+        <source>%1, met %2 by %3</source>
+        <translation>%1、結合: %3が%2</translation>
+    </message>
+    <message>
+        <source>Wall mode %1</source>
+        <translation>壁のモード%1</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1、%2</translation>
+    </message>
+    <message>
+        <source>Solved frequencies</source>
+        <translation>解析済みの周波数</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2中%1</translation>
+    </message>
+    <message>
+        <source>all the way</source>
+        <translation>全範囲</translation>
+    </message>
+    <message>
+        <source>Within 6 dB at %1</source>
+        <translation>%1で6 dB以内</translation>
+    </message>
+    <message>
+        <source>%1 left, %2 right, %3 down, %4 up</source>
+        <translation>左%1、右%2、下%3、上%4</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, at the most</source>
+        <translation>ドライバーに対する壁の音、最大</translation>
+    </message>
+    <message>
+        <source>Largest difference from the target</source>
+        <translation>目標との最大差</translation>
+    </message>
+    <message>
+        <source>Parts of %1</source>
+        <translation>%1の部品</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>ボックス</translation>
+    </message>
+    <message>
+        <source>Volume of chamber %1</source>
+        <translation>チャンバー%1の容積</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>容積</translation>
+    </message>
+    <message>
+        <source>Resonance with the driver</source>
+        <translation>ドライバーとの共振</translation>
+    </message>
+    <message>
+        <source>3 dB down at</source>
+        <translation>3 dB低下する周波数</translation>
+    </message>
+    <message>
+        <source>Largest excursion of %1</source>
+        <translation>%1の最大振幅</translation>
+    </message>
+    <message>
+        <source>More than the driver allows</source>
+        <translation>ドライバーの許容値を超えています</translation>
+    </message>
+    <message>
+        <source>Air speed in %1</source>
+        <translation>%1の風速</translation>
+    </message>
+    <message>
+        <source>Air this fast is heard</source>
+        <translation>この速さの空気は音として聞こえます</translation>
+    </message>
+    <message>
+        <source>The solve was stopped: Solve goes on from what is solved.</source>
+        <translation>解析は停止されました。「解析」で解析済みのところから続行します。</translation>
+    </message>
+    <message>
+        <source>The cone of %1 counts as rigid, which holds up to %2. Give its measured level in Driver Data for what is above.</source>
+        <extracomment>%1 a driver, %2 a frequency with its unit.</extracomment>
+        <translation>%1のコーンは剛体とみなします。これは%2まで有効です。それより上については「ドライバー情報」で実測レベルを指定してください。</translation>
+    </message>
+    <message>
+        <source>Is</source>
+        <translation>種類</translation>
+    </message>
+    <message>
+        <source>Front</source>
+        <translation>前面</translation>
+    </message>
+    <message>
+        <source>Rear</source>
+        <translation>背面</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>実測</translation>
+    </message>
+    <message>
+        <source>Radiator</source>
+        <translation>ラジエーター</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>ドライバー</translation>
+    </message>
+    <message>
+        <source>Its cone&apos;s faces are not picked: Driver Data</source>
+        <translation>コーンの面が指定されていません: 「ドライバー情報」</translation>
+    </message>
+    <message>
+        <source>Air in the box</source>
+        <translation>ボックス内の空気</translation>
+    </message>
+    <message>
+        <source>Port %1</source>
+        <translation>ポート%1</translation>
+    </message>
+    <message>
+        <source>%1 long, %2</source>
+        <translation>長さ%1、%2</translation>
+    </message>
+    <message>
+        <source>Resonance</source>
+        <translation>共振</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>3 dB低下</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>このデザイン</translation>
+    </message>
+    <message>
+        <source>The radiation is not solved for the design as it is now, so these curves are by Box Response: the box&apos;s edges and the drivers&apos; places on it do not count.</source>
+        <translation>現在のデザインの放射は解析されていないため、これらの曲線は「ボックスの応答」によるものです。ボックスのエッジとドライバーの取り付け位置は考慮されません。</translation>
+    </message>
+    <message>
+        <source>The drivers have no driver groups yet: open Crossover and choose OK before Solve, as groups made later need another solve.</source>
+        <translation>ドライバーにはまだドライバーグループがありません。後で作成したグループには再解析が必要になるため、「解析」の前に「クロスオーバー」を開いてOKを選択してください。</translation>
+    </message>
+    <message>
+        <source>The radiation takes about %1 on %2: up to %3 elements and %4 of memory.</source>
+        <extracomment>%1 a time (&quot;12 min&quot;), %2 a device (&quot;CPU&quot;), %3 a count, %4 a size (&quot;0.3 GB&quot;).</extracomment>
+        <translation>放射の解析には%2で約%1かかります: 最大%3要素、メモリー%4。</translation>
+    </message>
+    <message>
+        <source>Solving %1: radiation, %2 of %3 frequencies, about %4 left</source>
+        <extracomment>%1 the study, %2 of %3 frequencies are solved, %4 a time (&quot;12 min&quot;).</extracomment>
+        <translation>%1を解析中: 放射、周波数%3個中%2個、残り約%4</translation>
+    </message>
+    <message>
+        <source>Solving %1: radiation, %2 of %3 frequencies</source>
+        <translation>%1を解析中: 放射、周波数%3個中%2個</translation>
+    </message>
+    <message>
+        <source>Solving %1: reading the bodies, %2&#xa0;%</source>
+        <translation>%1を解析中: ボディを読み込み中、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the air inside, %2&#xa0;%</source>
+        <translation>%1を解析中: 内部の空気のメッシュを生成中、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the walls, %2&#xa0;%</source>
+        <translation>%1を解析中: 壁のメッシュを生成中、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: how the walls move, %2&#xa0;%</source>
+        <translation>%1を解析中: 壁の動き、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the outside, %2&#xa0;%</source>
+        <translation>%1を解析中: 外側のメッシュを生成中、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: the air inside, %2&#xa0;%</source>
+        <translation>%1を解析中: 内部の空気、%2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>%1 was stopped with %2 of %3 frequencies solved: Solve goes on from there.</source>
+        <translation>%1は周波数%3個中%2個を解析したところで停止しました。「解析」でそこから続行します。</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows the air, the walls and the radiation.</source>
+        <translation>%1を解析しました。「結果」に空気、壁、放射が表示されます。</translation>
+    </message>
+    <message>
+        <source>Walls&apos; movement at %1</source>
+        <translation>%1での壁の動き</translation>
+    </message>
+    <message>
+        <source>Sound pressure at %1</source>
+        <translation>%1での音圧</translation>
+    </message>
+    <message>
+        <source>Sound level at %1</source>
+        <translation>%1での音圧レベル</translation>
+    </message>
+</context>
+<context>
     <name>MacDialogs</name>
     <message>
         <source>Search</source>
@@ -11188,6 +12519,18 @@ m/min</translation>
         <translation>その他</translation>
     </message>
     <message>
+        <source>Component %1</source>
+        <translation>コンポーネント%1</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%2の%1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
         <source>1 body: %1</source>
         <translation>1個のボディ: %1</translation>
     </message>
@@ -11218,6 +12561,29 @@ m/min</translation>
     <message>
         <source>No appearance of its own: %1&apos;s, which it was made from</source>
         <translation>独自の外観なし: 作成元の %1 の外観</translation>
+    </message>
+</context>
+<context>
+    <name>MessageMenu</name>
+    <message>
+        <source>Copy Message</source>
+        <translation>メッセージをコピー</translation>
+    </message>
+    <message>
+        <source>Copy All Messages</source>
+        <translation>すべてのメッセージをコピー</translation>
+    </message>
+    <message>
+        <source>Copy File Path</source>
+        <translation>ファイルパスをコピー</translation>
+    </message>
+    <message>
+        <source>Copy File Paths</source>
+        <translation>すべてのファイルパスをコピー</translation>
+    </message>
+    <message>
+        <source>Show Whole Message</source>
+        <translation>メッセージ全体を表示</translation>
     </message>
 </context>
 <context>
@@ -11325,6 +12691,129 @@ m/min</translation>
     <message>
         <source>Found in %1: %2.</source>
         <translation>%1で見つかりました: %2。</translation>
+    </message>
+</context>
+<context>
+    <name>MissingLinks</name>
+    <message>
+        <source>Not found</source>
+        <translation>見つかりません</translation>
+    </message>
+    <message>
+        <source>Found: %1</source>
+        <translation>検出: %1</translation>
+    </message>
+    <message>
+        <source>Found, but it cannot be used: %1</source>
+        <translation>見つかりましたが、使用できません: %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>見つからないリンクを解決</translation>
+    </message>
+    <message>
+        <source>These linked components keep the bodies saved with the design, because their files were not found. Locate each file, or search a folder for all of them. The components, their joints and everything else that uses them stay.</source>
+        <translation>これらのリンクされたコンポーネントは、ファイルが見つからなかったため、デザインと一緒に保存されたボディを保持しています。各ファイルの場所を指定するか、フォルダーを検索してまとめて探してください。コンポーネントとそのジョイント、それらを使用するほかのすべてのものはそのまま残ります。</translation>
+    </message>
+    <message>
+        <source>Missing links</source>
+        <translation>見つからないリンク</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>Expected Location</source>
+        <translation>想定される場所</translation>
+    </message>
+    <message>
+        <source>Used By</source>
+        <translation>使用元</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状態</translation>
+    </message>
+    <message>
+        <source>Also repair the project&apos;s other designs that link these files</source>
+        <translation>これらのファイルにリンクしているプロジェクトのほかのデザインも修復</translation>
+    </message>
+    <message>
+        <source>Repairs closed designs too, recorded as one version of the project</source>
+        <translation>閉じているデザインも修復し、プロジェクトの1つのバージョンとして記録します</translation>
+    </message>
+    <message>
+        <source>&amp;Repair</source>
+        <translation>修復(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Gives the links the files found; the others stay as they are</source>
+        <translation>見つかったファイルをリンクに設定します。ほかのリンクはそのままです</translation>
+    </message>
+    <message>
+        <source>Locate…</source>
+        <translation>場所を指定…</translation>
+    </message>
+    <message>
+        <source>Locate the file of %1</source>
+        <translation>%1のファイルの場所を指定</translation>
+    </message>
+    <message>
+        <source>Chooses the file of this component; it may have another name</source>
+        <translation>このコンポーネントのファイルを選択します。名前が異なっていてもかまいません</translation>
+    </message>
+    <message>
+        <source>Locate %1</source>
+        <translation>%1の場所を指定</translation>
+    </message>
+    <message>
+        <source>Linked files (%1)</source>
+        <translation>リンクされたファイル (%1)</translation>
+    </message>
+    <message>
+        <source>&amp;Use</source>
+        <translation>使用(&amp;U)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>%1 cannot be used: %2.</source>
+        <translation>%1は使用できません: %2。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other component(s) linked to the same file got it too.</source>
+        <translation>
+            <numerusform>同じファイルにリンクされたほかの%n個のコンポーネントにも設定されました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Search a Folder…</source>
+        <translation>フォルダーを検索…</translation>
+    </message>
+    <message>
+        <source>Looks for every file still not found by name in a folder and its subfolders</source>
+        <translation>まだ見つからないすべてのファイルを、フォルダーとそのサブフォルダーで名前から探します</translation>
+    </message>
+    <message>
+        <source>Search a Folder</source>
+        <translation>フォルダーを検索</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n link(s) found in %1.</source>
+        <translation>
+            <numerusform>%1で%n件のリンクが見つかりました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No file still missing was found in %1.</source>
+        <translation>まだ見つからないファイルは%1にありませんでした。</translation>
     </message>
 </context>
 <context>
@@ -11807,6 +13296,38 @@ m/min</translation>
     <message>
         <source>My Part Numbers</source>
         <translation>自分の部品番号</translation>
+    </message>
+</context>
+<context>
+    <name>PartRegions</name>
+    <message>
+        <source>Europe</source>
+        <translation>ヨーロッパ</translation>
+    </message>
+    <message>
+        <source>North America</source>
+        <translation>北米</translation>
+    </message>
+    <message>
+        <source>Korea</source>
+        <translation>韓国</translation>
+    </message>
+    <message>
+        <source>Japan</source>
+        <translation>日本</translation>
+    </message>
+    <message>
+        <source>China</source>
+        <translation>中国</translation>
+    </message>
+    <message>
+        <source>India</source>
+        <translation>インド</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <extracomment>The standards of every region, in the component picker&apos;s Standards filter.</extracomment>
+        <translation>すべて</translation>
     </message>
 </context>
 <context>
@@ -13331,14 +14852,6 @@ m/min</translation>
         <translation>正方形</translation>
     </message>
     <message>
-        <source> at end %1</source>
-        <translation> 終端%1で</translation>
-    </message>
-    <message>
-        <source> at %1</source>
-        <translation> %1で</translation>
-    </message>
-    <message>
         <source>Cut List</source>
         <translation>カットリスト</translation>
     </message>
@@ -13439,6 +14952,34 @@ m/min</translation>
         <translation>定尺 (mm)</translation>
     </message>
     <message>
+        <source>%1 through</source>
+        <extracomment>%1 is a hole&apos;s size: &quot;Ø4.5 mm through&quot;</extracomment>
+        <translation>%1貫通</translation>
+    </message>
+    <message>
+        <source>%1, countersink %2</source>
+        <translation>%1、皿穴%2</translation>
+    </message>
+    <message>
+        <source>%1, counterbore %2</source>
+        <translation>%1、座ぐり%2</translation>
+    </message>
+    <message>
+        <source>%1 from its %2 side</source>
+        <extracomment>%1 is a hole (&quot;Ø4.5 mm through&quot;), %2 the axis of the profile that the side faces along (&quot;+X&quot;)</extracomment>
+        <translation>%2側から%1</translation>
+    </message>
+    <message>
+        <source>%1, %2 from %3</source>
+        <extracomment>%1 is a hole and its side, %2 a length, %3 &quot;End A&quot; or &quot;End B&quot;</extracomment>
+        <translation>%1、%3から%2</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <extracomment>%1 is a hole&apos;s size, %2 &quot;End A&quot; or &quot;End B&quot;</extracomment>
+        <translation>%2に%1</translation>
+    </message>
+    <message>
         <source>Pieces (mm, in cutting order; | between stock pieces)</source>
         <translation>切断片 (mm、切断順、素材ごとに | で区切る)</translation>
     </message>
@@ -13507,6 +15048,23 @@ m/min</translation>
         <translation>エッジバンド前のサイズ (mm)</translation>
     </message>
     <message>
+        <source>Coped, %1</source>
+        <translation>相貫切断、%1</translation>
+    </message>
+    <message>
+        <source>Level plate, %1</source>
+        <translation>水平プレート、%1</translation>
+    </message>
+    <message>
+        <source>own work: %1</source>
+        <translation>自分で加工: %1</translation>
+    </message>
+    <message>
+        <source>%1 about %2</source>
+        <extracomment>An end&apos;s cut: %1 is its angle (&quot;45°&quot;), %2 the axis of the profile it turns about (&quot;+X&quot;)</extracomment>
+        <translation>%2まわりに%1</translation>
+    </message>
+    <message>
         <source>Length (%1)</source>
         <translation>長さ (%1)</translation>
     </message>
@@ -13533,6 +15091,10 @@ m/min</translation>
     <message>
         <source>Area Covered (ft²)</source>
         <translation>被覆面積 (ft²)</translation>
+    </message>
+    <message>
+        <source>Code at End B</source>
+        <translation>B端のコード</translation>
     </message>
     <message>
         <source>Maximum Stock Length (mm)</source>
@@ -13649,6 +15211,10 @@ m/min</translation>
     <message>
         <source>Ref</source>
         <translation>参照</translation>
+    </message>
+    <message>
+        <source>Code at End A</source>
+        <translation>A端のコード</translation>
     </message>
     <message>
         <source>Welds</source>
@@ -14232,24 +15798,12 @@ m/min</translation>
         <translation>直角の端面</translation>
     </message>
     <message>
-        <source>ends %1</source>
-        <translation>端部%1</translation>
-    </message>
-    <message>
-        <source>end B</source>
-        <translation>B端</translation>
-    </message>
-    <message>
         <source>the middle</source>
         <translation>中央</translation>
     </message>
     <message>
         <source>the middle of the gap</source>
         <translation>隙間の中央</translation>
-    </message>
-    <message>
-        <source>end A</source>
-        <translation>A端</translation>
     </message>
     <message>
         <source>&gt; straight</source>
@@ -14304,10 +15858,6 @@ m/min</translation>
         <translation>横方向: クリックに最も近い長穴上</translation>
     </message>
     <message>
-        <source>Tilted %1° towards end %2, its foot cut to lie on the side</source>
-        <translation>端面%2に向けて%1°傾け、足が側面に合うように切断</translation>
-    </message>
-    <message>
         <source>Straight on (%1), miter %2</source>
         <translation>正面 (%1)、留め継ぎ%2</translation>
     </message>
@@ -14326,14 +15876,6 @@ m/min</translation>
     <message>
         <source>, to %1 (Tab: face, center, through; typing a length detaches it)</source>
         <translation>、%1まで (Tab: 面、中心、貫通。長さを入力すると拘束を解除)</translation>
-    </message>
-    <message>
-        <source>Closes the corner at end %1 of %2: a shared miter</source>
-        <translation>%2の%1端に共通の留め継ぎでコーナーを作る</translation>
-    </message>
-    <message>
-        <source>Closes the corner at end %1 of %2: a square butt</source>
-        <translation>%2の%1端に直角の突き合わせでコーナーを作る</translation>
     </message>
     <message>
         <source>Place On</source>
@@ -14542,18 +16084,6 @@ m/min</translation>
         </translation>
     </message>
     <message>
-        <source>Changes the component, size and corners of every profile of a frame</source>
-        <translation>フレームのすべてのプロファイルのコンポーネント、サイズ、コーナーを変更します</translation>
-    </message>
-    <message>
-        <source>How the frame&apos;s profiles meet at its joints; none pressed while they differ</source>
-        <translation>フレームのプロファイルがジョイントで接する方法。プロファイルごとに異なる場合はどれも押されていません</translation>
-    </message>
-    <message>
-        <source>The frame&apos;s profiles are of this component, size and corners: choose another.</source>
-        <translation>フレームのプロファイルは既にこのコンポーネント、サイズ、コーナーです。別のものを選択してください。</translation>
-    </message>
-    <message>
         <source>Off: the joint&apos;s default depth, half and half for a half-lap, a third for a housing</source>
         <translation>オフ: 接合部の既定の深さ。相欠き継ぎは半分ずつ、大入れ継ぎは3分の1</translation>
     </message>
@@ -14746,14 +16276,6 @@ m/min</translation>
         <translation>カスタムスケッチプロファイル</translation>
     </message>
     <message>
-        <source>Flush with end B</source>
-        <translation>B端と面一</translation>
-    </message>
-    <message>
-        <source>Flush with end A</source>
-        <translation>A端と面一</translation>
-    </message>
-    <message>
         <source>in line</source>
         <translation>一直線</translation>
     </message>
@@ -14826,16 +16348,8 @@ m/min</translation>
         <translation>最小</translation>
     </message>
     <message>
-        <source>How near the rail&apos;s end A the component may slide, from end A; empty: flush with end A</source>
-        <translation>レールのA端を基準に、コンポーネントがA端に近づける限界。空欄はA端と面一</translation>
-    </message>
-    <message>
         <source>Max</source>
         <translation>最大</translation>
-    </message>
-    <message>
-        <source>How far from the rail&apos;s end A the component may slide; empty: flush with end B</source>
-        <translation>コンポーネントがレールのA端から離れられる最大距離。空欄はB端と面一</translation>
     </message>
     <message>
         <source>What a click in Place On places the component on; Automatic: by where the click is</source>
@@ -14858,10 +16372,6 @@ m/min</translation>
         <translation>端点同士でつながる線分を指定済みの線分に追加</translation>
     </message>
     <message>
-        <source>How each profile&apos;s section sits on its line</source>
-        <translation>各プロファイルの断面を線分上に配置する方法</translation>
-    </message>
-    <message>
         <source>Custom Sketch Profile</source>
         <translation>カスタムスケッチプロファイル</translation>
     </message>
@@ -14874,8 +16384,68 @@ m/min</translation>
         <translation>プロファイルの断面となる、穴を含む閉じたスケッチ領域</translation>
     </message>
     <message>
+        <source>Flush with End B</source>
+        <translation>B端と面一</translation>
+    </message>
+    <message>
+        <source>Flush with End A</source>
+        <translation>A端と面一</translation>
+    </message>
+    <message>
         <source>The profile system: type, slot width and grid, so B8 30 is B-type slot 8 on a 30 mm grid</source>
         <translation>プロファイルの方式。タイプ、溝幅、グリッドを指定します。B8 30は、30 mmグリッドのBタイプ、溝8です</translation>
+    </message>
+    <message>
+        <source>Different connections</source>
+        <translation>異なる接続</translation>
+    </message>
+    <message>
+        <source>The joints are not all joined the same way</source>
+        <translation>すべてのジョイントが同じ方法で接合されているわけではありません</translation>
+    </message>
+    <message>
+        <source>The profiles are not joined</source>
+        <translation>プロファイルは接合されていません</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>接続</translation>
+    </message>
+    <message>
+        <source>The profiles are placed without a connection</source>
+        <translation>プロファイルを接続なしで配置します</translation>
+    </message>
+    <message>
+        <source>How the profiles are joined, with parts and holes; a click (or Enter) opens the picker</source>
+        <translation>プロファイルの接合方法(部品と穴を含む)。クリックまたはEnterで選択画面を開く</translation>
+    </message>
+    <message>
+        <source>Flip Connection</source>
+        <translation>接続を反転</translation>
+    </message>
+    <message>
+        <source>Puts the hole across the profile on its other side</source>
+        <translation>プロファイルを横断する穴を反対側に移します</translation>
+    </message>
+    <message>
+        <source>Delivered Mounted</source>
+        <translation>取り付け済みで納品</translation>
+    </message>
+    <message>
+        <source>On: the supplier mounts the connector in the profile, and the cut list gives the code for it</source>
+        <translation>オン: サプライヤーがコネクターをプロファイルに取り付け、カットリストにそのコードを表示します</translation>
+    </message>
+    <message>
+        <source>%1 The profile is placed without it.</source>
+        <translation>%1プロファイルは接続なしで配置されます。</translation>
+    </message>
+    <message>
+        <source>The connection chosen does not go here.</source>
+        <translation>選択した接続はここには使用できません。</translation>
+    </message>
+    <message>
+        <source>Connection: %1</source>
+        <translation>接続: %1</translation>
     </message>
     <message>
         <source>Click a plane or a face for the next one; %1+click places at once</source>
@@ -14891,6 +16461,43 @@ m/min</translation>
         <source>Click a %1&apos;s side or end; %2+click places at once</source>
         <extracomment>%1 a component&apos;s kind, %2 a modifier&apos;s name: &quot;Click a profile&apos;s side or end; Shift+click places at once&quot;.</extracomment>
         <translation>%1の側面または端面をクリック。%2+クリックで直ちに配置</translation>
+    </message>
+    <message>
+        <source>Tilted %1° towards %2, its foot cut to lie on the side</source>
+        <translation>%2に向けて%1°傾け、足が側面に合うように切断</translation>
+    </message>
+    <message>
+        <source>Closes the corner at %1 of %2: a shared miter</source>
+        <extracomment>%1 is &quot;End A&quot; or &quot;End B&quot;, %2 a component&apos;s name</extracomment>
+        <translation>%2の%1に共通の留め継ぎでコーナーを作る</translation>
+    </message>
+    <message>
+        <source>Closes the corner at %1 of %2: a square butt</source>
+        <translation>%2の%1に直角の突き合わせでコーナーを作る</translation>
+    </message>
+    <message>
+        <source>How near the rail&apos;s End A the component may slide, from End A; empty: flush with End A</source>
+        <translation>レールのA端を基準に、コンポーネントがA端に近づける限界。空欄はA端と面一</translation>
+    </message>
+    <message>
+        <source>How far from the rail&apos;s End A the component may slide; empty: flush with End B</source>
+        <translation>コンポーネントがレールのA端から離れられる最大距離。空欄はB端と面一</translation>
+    </message>
+    <message>
+        <source>Both Ends</source>
+        <translation>両端</translation>
+    </message>
+    <message>
+        <source>Joins the profile&apos;s other end too, to the profile it meets there</source>
+        <translation>プロファイルのもう一方の端も、そこで接するプロファイルに接合します</translation>
+    </message>
+    <message>
+        <source>How each profile&apos;s section sits on its line: choose here or click a point in the view</source>
+        <translation>各プロファイルの断面を線に対してどう配置するか。ここで選択するか、ビュー内の点をクリックします</translation>
+    </message>
+    <message>
+        <source>Corners also joins profiles placed earlier on the same sketch; it can cut them</source>
+        <translation>「コーナー」で、同じスケッチに先に配置したプロファイルも接合します。既存のプロファイルが切断されることがあります</translation>
     </message>
     <message>
         <source>Where the profiles go: by clicks, or one along each sketch line</source>
@@ -14914,6 +16521,46 @@ m/min</translation>
         <translation>同じコンポーネント内のスケッチ線分を指定してください。</translation>
     </message>
     <message>
+        <source>%1: %2 mm, now %3 mm</source>
+        <comment>an existing profile: its name, its new length, its length now</comment>
+        <translation>%1: %2 mm、現在%3 mm</translation>
+    </message>
+    <message>
+        <source>%1: %2 mm, its end cut</source>
+        <comment>an existing profile: its name, its length</comment>
+        <translation>%1: %2 mm、端を切断</translation>
+    </message>
+    <message>
+        <source>Existing: %1 mm</source>
+        <translation>既存: %1 mm</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changes %n existing profile(s):</source>
+        <translation>
+            <numerusform>既存のプロファイル%n本を変更:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meets %n existing profile(s) that stay as they are</source>
+        <translation>
+            <numerusform>既存のプロファイル%n本と接します(変更なし)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Existing profiles stay as they are</source>
+        <translation>既存のプロファイルはそのままです</translation>
+    </message>
+    <message>
+        <source>No existing profile on the same sketch meets the new ones: no joint with one is possible</source>
+        <translation>同じスケッチ上に、新しいプロファイルと接する既存のプロファイルがありません: 既存のプロファイルとは接合できません</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s) left out: each has a profile already</source>
+        <translation>
+            <numerusform>線%n本を除外: すでにプロファイルがあります</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Click the sketch lines, or select a sketch in the Browser</source>
         <translation>スケッチ線分をクリックするか、ブラウザーでスケッチを選択</translation>
     </message>
@@ -14926,6 +16573,14 @@ m/min</translation>
     <message>
         <source>Each follows its line when the sketch changes</source>
         <translation>スケッチを変更すると、各プロファイルは対応する線分に追従</translation>
+    </message>
+    <message>
+        <source>Corners: butts where two lines meet at their ends, an existing profile running through, else the line picked first (marked in the view); a line ending on another one&apos;s side stops at that side</source>
+        <translation>コーナー: 2本の線が端で接する場合は突き合わせ。既存のプロファイルを通し、なければ最初に指定した線を通す (ビュー上に表示)。線の端が別の線の側面に当たる場合は、その側面で止まる</translation>
+    </message>
+    <message>
+        <source>Three or more ends at a point: an existing profile, else the line picked first, runs through, the others stop at its side</source>
+        <translation>3本以上が同じ点で接する場合、既存のプロファイル、なければ最初に指定した線を通し、ほかはその側面で止める</translation>
     </message>
     <message>
         <source>Openings: %1</source>
@@ -15044,14 +16699,6 @@ m/min</translation>
         <translation>中央から%1 mm</translation>
     </message>
     <message>
-        <source>flush with end %1</source>
-        <translation>%1端と面一</translation>
-    </message>
-    <message>
-        <source>%1 mm from end %2</source>
-        <translation>%2端から%1 mm</translation>
-    </message>
-    <message>
         <source>, to a face of %1</source>
         <translation>、%1の面まで</translation>
     </message>
@@ -15088,20 +16735,8 @@ m/min</translation>
         <translation>%1: %2の端面を越えて一直線 (直線)%3%4%5</translation>
     </message>
     <message>
-        <source>%1: in line beyond %2&apos;s end %3 (straight)%4%5</source>
-        <translation>%1: %2の%3端を越えて一直線 (直線)%4%5</translation>
-    </message>
-    <message>
         <source>%1: from %2&apos;s side, %3%4 (butt)%5</source>
         <translation>%1: %2の側面から、%3%4 (突き合わせ)%5</translation>
-    </message>
-    <message>
-        <source>%1: from %2&apos;s end %3%4 (butt corner)%5</source>
-        <translation>%1: %2の%3端から、%4 (突き合わせコーナー)%5</translation>
-    </message>
-    <message>
-        <source>%1: an L corner at %2&apos;s end %3%4 (lapped plates)%5</source>
-        <translation>%1: %2の%3端のL字コーナー%4 (重ね板)%5</translation>
     </message>
     <message>
         <source>%1: a T on %2, %3%4%5</source>
@@ -15436,6 +17071,21 @@ m/min</translation>
         <translation>ピッチ</translation>
     </message>
     <message>
+        <source>Pitch</source>
+        <comment>a roof&apos;s slope</comment>
+        <translation>勾配</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <comment>a view&apos;s turn up or down</comment>
+        <translation>ピッチ</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <comment>the spacing of a row</comment>
+        <translation>ピッチ</translation>
+    </message>
+    <message>
         <source>The roof&apos;s slope</source>
         <translation>屋根の勾配</translation>
     </message>
@@ -15604,6 +17254,10 @@ m/min</translation>
         <translation>プロファイルフレーム</translation>
     </message>
     <message>
+        <source>Changes the component, size, corners and connection of every profile of a frame</source>
+        <translation>フレームのすべてのプロファイルのコンポーネント、サイズ、コーナー、接続を変更します</translation>
+    </message>
+    <message>
         <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
         <translation>フレームの全プロファイルの元になるコンポーネント。クリック（または Enter）でコンポーネント選択を開きます</translation>
     </message>
@@ -15616,12 +17270,20 @@ m/min</translation>
         <translation>プロファイルのサイズ：フレームの全プロファイルがこのサイズで作られます</translation>
     </message>
     <message>
+        <source>How the frame&apos;s profiles meet at its joints; none chosen while they differ</source>
+        <translation>フレームのプロファイルがジョイントで接する方法。プロファイルごとに異なる間は何も選択されません</translation>
+    </message>
+    <message>
         <source>Pick a profile of a frame along sketch lines.</source>
         <translation>スケッチ線に沿ったフレームのプロファイルを選択します。</translation>
     </message>
     <message>
         <source>Choose the component the frame&apos;s profiles are made of.</source>
         <translation>フレームのプロファイルの元になるコンポーネントを選択します。</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component, size, corners and connection: choose another.</source>
+        <translation>フレームのプロファイルはすでにこのコンポーネント、サイズ、コーナー、接続です。別のものを選択してください。</translation>
     </message>
     <message>
         <source>Fills a frame with a sheet, in its slots or on its face</source>
@@ -15732,10 +17394,6 @@ m/min</translation>
         <translation>溝 %1</translation>
     </message>
     <message>
-        <source>Connects two profiles where they meet with a connector that fits</source>
-        <translation>接する2つのプロファイルを、接合部に合う接続具でつなぐ</translation>
-    </message>
-    <message>
         <source>Connect</source>
         <translation>接続</translation>
     </message>
@@ -15796,12 +17454,20 @@ m/min</translation>
         <translation>コネクターに必要な加工をプロファイルに切り込む(例: 端部のボア)</translation>
     </message>
     <message>
-        <source>Puts the connector&apos;s legs the other way round between the profiles (F over the view)</source>
-        <translation>プロファイルの間で接続具の脚を逆向きにします (ビュー上でF)</translation>
-    </message>
-    <message>
         <source>Which slot of the side the connector goes on, or each (Tab steps it); Default: the first</source>
         <translation>接続具を側面のどの溝に取り付けるか、または各溝 (Tabで切り替え)。既定値: 最初の溝</translation>
+    </message>
+    <message>
+        <source>All Similar Junctions</source>
+        <translation>同様の接合部すべて</translation>
+    </message>
+    <message>
+        <source>All Similar Junctions (%1)</source>
+        <translation>同様の接合部すべて(%1)</translation>
+    </message>
+    <message>
+        <source>On: the same at every junction of this kind and these systems that is joined as this one</source>
+        <translation>オン: 種類とシステムが同じで、この接合部と同じ方法で接合されているすべての接合部に同じ変更を行います</translation>
     </message>
     <message>
         <source>Show All Junctions</source>
@@ -15836,8 +17502,24 @@ m/min</translation>
         <translation>切断なし</translation>
     </message>
     <message>
+        <source>The profiles are joined this way already: choose another connection, or None to take it away.</source>
+        <translation>プロファイルはすでにこの方法で接合されています。別の接続を選択するか、「なし」を選択して接続を取り除いてください。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Takes away what joins the profiles at %n junction(s), with its holes</source>
+        <translation>
+            <numerusform>%nか所の接合部で、プロファイルを接合しているものを穴ごと取り除きます</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>No connector of the fetched libraries fits this junction.</source>
         <translation>取得したライブラリに、この接合部に合う接続具がありません。</translation>
+    </message>
+    <message numerus="yes">
+        <source>At %n junction(s)</source>
+        <translation>
+            <numerusform>接合部%nか所</numerusform>
+        </translation>
     </message>
     <message>
         <source>fastener</source>
@@ -15846,14 +17528,6 @@ m/min</translation>
     <message>
         <source>fastener %1</source>
         <translation>締結具%1</translation>
-    </message>
-    <message>
-        <source>Size %1 (D%2 × %3 mm)</source>
-        <translation>サイズ%1 (D%2 × %3 mm)</translation>
-    </message>
-    <message>
-        <source>bore D%1</source>
-        <translation>穴径D%1</translation>
     </message>
     <message>
         <source>, machining %1</source>
@@ -15874,6 +17548,10 @@ m/min</translation>
     <message>
         <source>Choose a junction and a connector.</source>
         <translation>接合部と接続具を選択してください。</translation>
+    </message>
+    <message>
+        <source>The profiles are joined this way already.</source>
+        <translation>プロファイルはすでにこの方法で接合されています。</translation>
     </message>
     <message>
         <source>The nuts and screws of a connector: another size, taken off, or added again</source>
@@ -15984,10 +17662,6 @@ m/min</translation>
         <translation>値</translation>
     </message>
     <message>
-        <source>The detached component&apos;s length, from end A to end B</source>
-        <translation>デタッチされたコンポーネントの長さ(端Aから端B)</translation>
-    </message>
-    <message>
         <source>Bound To</source>
         <translation>拘束先</translation>
     </message>
@@ -16028,6 +17702,10 @@ m/min</translation>
         <translation>奥側</translation>
     </message>
     <message>
+        <source>Cope</source>
+        <translation>相貫切断</translation>
+    </message>
+    <message>
         <source>Square</source>
         <translation>正方形</translation>
     </message>
@@ -16052,12 +17730,33 @@ m/min</translation>
         <translation>端部</translation>
     </message>
     <message>
-        <source>A component&apos;s end cut: a miter&apos;s angle and the axis it turns about</source>
-        <translation>コンポーネントの端部切断。留め継ぎの角度と回転軸を指定</translation>
-    </message>
-    <message>
         <source>None</source>
         <translation>なし</translation>
+    </message>
+    <message>
+        <source>Takes away what joins the profiles, with its holes</source>
+        <translation>プロファイルを接合しているものを穴ごと取り除きます</translation>
+    </message>
+    <message>
+        <source>Connects two profiles where they meet, or changes how they are connected</source>
+        <translation>2本のプロファイルを接する位置で接続するか、接続方法を変更します</translation>
+    </message>
+    <message>
+        <source>A click on a profile near a junction chooses it, connected or not; %1+click connects it at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects it at once&quot;.</extracomment>
+        <translation>接合部付近のプロファイルをクリックすると、接続の有無にかかわらずその接合部を選択。%1+クリックで直ちに接続</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>接続済み</translation>
+    </message>
+    <message>
+        <source>What joins the profiles now</source>
+        <translation>現在プロファイルを接合しているもの</translation>
+    </message>
+    <message>
+        <source>Puts the connector&apos;s legs, or a connection&apos;s cross hole, the other way round (F over the view)</source>
+        <translation>コネクターの脚、または接続の横穴の向きを反対にします(ビュー上でF)</translation>
     </message>
     <message>
         <source>The component&apos;s end the cut and the machining are for; the click chooses it</source>
@@ -16092,10 +17791,6 @@ m/min</translation>
         <translation>端面からのボアの深さ</translation>
     </message>
     <message>
-        <source>Joint: an L with end %1 of %2: %3</source>
-        <translation>接合部: %2の%1端とのL字、%3</translation>
-    </message>
-    <message>
         <source>Joint: a T with the side of %1: %2</source>
         <translation>接合部: %1の側面とのT字、%2</translation>
     </message>
@@ -16120,14 +17815,6 @@ m/min</translation>
         <translation>接するコンポーネントにも適用: %1</translation>
     </message>
     <message>
-        <source>Meets end %1 of %2; Also the Component It Meets: %3</source>
-        <translation>%2の%1端に接触。接するコンポーネントにも適用: %3</translation>
-    </message>
-    <message>
-        <source>Shared miter with end %1 of %2: both cut at %3°, to the outer corner</source>
-        <translation>%2の%1端と共通の留め継ぎ。外側のコーナーまで両方を%3°で切断</translation>
-    </message>
-    <message>
         <source>%1: %2 mm longer</source>
         <translation>%1: %2 mm長い</translation>
     </message>
@@ -16136,12 +17823,16 @@ m/min</translation>
         <translation>%1: %2 mm短い</translation>
     </message>
     <message>
-        <source>Meets end %1 of %2</source>
-        <translation>%2の%1端に接する</translation>
-    </message>
-    <message>
         <source>Leans: %1</source>
         <translation>傾斜: %1</translation>
+    </message>
+    <message>
+        <source>flush with End A</source>
+        <translation>A端と面一</translation>
+    </message>
+    <message>
+        <source>flush with End B</source>
+        <translation>B端と面一</translation>
     </message>
     <message>
         <source>The design&apos;s welds with their lengths and masses, as CSV or PDF</source>
@@ -16150,6 +17841,22 @@ m/min</translation>
     <message>
         <source>Angle</source>
         <translation>角度</translation>
+    </message>
+    <message>
+        <source>Include Existing Profiles</source>
+        <translation>既存のプロファイルを含める</translation>
+    </message>
+    <message>
+        <source>%1: in line beyond %2&apos;s %3 (straight)%4%5</source>
+        <translation>%1: %2の%3を越えて一直線 (直線)%4%5</translation>
+    </message>
+    <message>
+        <source>%1: from %2&apos;s %3%4 (butt corner)%5</source>
+        <translation>%1: %2の%3から%4 (突き合わせコーナー)%5</translation>
+    </message>
+    <message>
+        <source>%1: an L corner at %2&apos;s %3%4 (lapped plates)%5</source>
+        <translation>%1: %2の%3のL字コーナー%4 (重ね板)%5</translation>
     </message>
     <message>
         <source>Where the wall&apos;s center line ends, level with its start (%1+click places)</source>
@@ -16167,14 +17874,22 @@ m/min</translation>
         <translation>部材の終点。始点の平面に移動して配置 (%1+クリックで確定)</translation>
     </message>
     <message>
-        <source>A click on a profile near a junction chooses that junction; %1+click connects it at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects it at once&quot;.</extracomment>
-        <translation>接合部付近のプロファイルをクリックして接合部を選ぶ。%1+クリックで直ちに接続</translation>
-    </message>
-    <message>
         <source>Click a profile near a junction; %1+click connects at once</source>
         <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects at once&quot;.</extracomment>
         <translation>接合部付近のプロファイルをクリック。%1+クリックで直ちに接続</translation>
+    </message>
+    <message>
+        <source>Size %1 (%2)</source>
+        <translation>サイズ%1 (%2)</translation>
+    </message>
+    <message>
+        <source>bore %1</source>
+        <extracomment>%1 is a hole&apos;s size: &quot;Ø6.8 mm&quot;</extracomment>
+        <translation>穴%1</translation>
+    </message>
+    <message>
+        <source>The detached component&apos;s length, from End A to End B</source>
+        <translation>デタッチされたコンポーネントの長さ(A端からB端)</translation>
     </message>
     <message>
         <source>Matches the profile it lies along</source>
@@ -16185,9 +17900,17 @@ m/min</translation>
         <translation>数値 (入力)</translation>
     </message>
     <message>
+        <source>A component&apos;s end cut: a miter&apos;s angle and the axis it turns about, or a cope</source>
+        <translation>コンポーネントの端部の切断。留め継ぎの角度と回転の軸、または相貫切断</translation>
+    </message>
+    <message>
         <source>Near the end to cut: the ends show A and B; %1+click applies at once</source>
         <extracomment>%1 a modifier&apos;s name: &quot;Shift+click applies at once&quot;.</extracomment>
         <translation>切断する端の近く。両端にAとBを表示。%1+クリックで直ちに適用</translation>
+    </message>
+    <message>
+        <source>The room left for the weld, the same all round the coped end</source>
+        <translation>溶接のために残すすきま。相貫切断した端部の全周で一定</translation>
     </message>
     <message>
         <source>From square, 0 up to 90 degrees</source>
@@ -16237,6 +17960,35 @@ m/min</translation>
     <message>
         <source>Machining: %1</source>
         <translation>加工: %1</translation>
+    </message>
+    <message>
+        <source>Joint: an L with %1 of %2: %3</source>
+        <extracomment>%1 is &quot;End A&quot; or &quot;End B&quot;, %2 a component&apos;s name, %3 a condition (&quot;Miter&quot;)</extracomment>
+        <translation>接合部: %2の%1とのL字、%3</translation>
+    </message>
+    <message>
+        <source>Coped to %1 at %2°, gap %3 mm</source>
+        <translation>%1に%2°で相貫切断、すきま%3 mm</translation>
+    </message>
+    <message>
+        <source>OK cuts it to the outer surface of %1</source>
+        <translation>OKで%1の外面に合わせて切断</translation>
+    </message>
+    <message>
+        <source>Meets %1 of %2; Also the Component It Meets: %3</source>
+        <translation>%2の%1に接触。接するコンポーネントにも適用: %3</translation>
+    </message>
+    <message>
+        <source>Shared miter with %1 of %2: both cut at %3°, to the outer corner</source>
+        <translation>%2の%1と共通の留め継ぎ。外側のコーナーまで両方を%3°で切断</translation>
+    </message>
+    <message>
+        <source>Meets %1 of %2</source>
+        <translation>%2の%1に接する</translation>
+    </message>
+    <message>
+        <source>The cut turns about %1</source>
+        <translation>切断は%1まわりに回転します</translation>
     </message>
     <message>
         <source>Ends of %1</source>
@@ -16331,14 +18083,6 @@ m/min</translation>
         <translation>%1から%2までの移動</translation>
     </message>
     <message>
-        <source>flush with end A</source>
-        <translation>A端と面一</translation>
-    </message>
-    <message>
-        <source>flush with end B</source>
-        <translation>B端と面一</translation>
-    </message>
-    <message>
         <source>The components to cut, with their lengths, end angles and stock</source>
         <translation>切断するコンポーネントと長さ、端部角度、素材を一覧表示</translation>
     </message>
@@ -16369,6 +18113,10 @@ m/min</translation>
     <message>
         <source>The bodies the shape joins, cuts or intersects; none picked: all eligible bodies</source>
         <translation>形状が接合、切り取り、交差するボディ。未選択: 対象となるすべてのボディ</translation>
+    </message>
+    <message>
+        <source>New Body joins areas that touch; New Bodies and New Components make one of each area</source>
+        <translation>「新規ボディ」は接する領域を1つにまとめ、「複数の新規ボディ」と「複数の新規コンポーネント」は領域ごとに1つずつ作成します</translation>
     </message>
     <message>
         <source>A plane, face, body, sketch or construction point, vertex or straight line the extent ends at</source>
@@ -16906,8 +18654,195 @@ m/min</translation>
         <translation>軸を描画する長さ。空欄の場合は作成元に合わせます。</translation>
     </message>
     <message>
+        <source>Build operation</source>
+        <translation>「建築」の操作</translation>
+    </message>
+    <message>
         <source>%1 × %2</source>
         <translation>%1 × %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 × %n</source>
+        <extracomment>%1 what a row&apos;s things are, such as Fastener; %n how many.</extracomment>
+        <translation>
+            <numerusform>%1 × %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>And %n more.</source>
+        <translation>
+            <numerusform>他%n件。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Feature</source>
+        <translation>フィーチャー</translation>
+    </message>
+    <message>
+        <source>Uses %1.</source>
+        <translation>%1を使用しています。</translation>
+    </message>
+    <message>
+        <source>Goes with %1.</source>
+        <translation>%1と一緒に削除されます。</translation>
+    </message>
+    <message>
+        <source>Cannot Be Deleted</source>
+        <translation>削除できません</translation>
+    </message>
+    <message>
+        <source>Stays where it is, placed on nothing.</source>
+        <translation>何にも配置されない状態で、今の位置に残ります。</translation>
+    </message>
+    <message>
+        <source>Stays where it is, no longer placed on %1.</source>
+        <translation>今の位置に残りますが、%1への配置は解除されます。</translation>
+    </message>
+    <message>
+        <source>Its length follows nothing any more.</source>
+        <translation>長さは何にも追従しなくなります。</translation>
+    </message>
+    <message>
+        <source>Its length no longer follows %1.</source>
+        <translation>長さは%1に追従しなくなります。</translation>
+    </message>
+    <message>
+        <source>%1 becomes square.</source>
+        <extracomment>%1 is End A or End B.</extracomment>
+        <translation>%1は直角になります。</translation>
+    </message>
+    <message>
+        <source>Stays where it is, without its mount.</source>
+        <translation>取り付けが解除され、今の位置に残ります。</translation>
+    </message>
+    <message>
+        <source>Its hole stays: another connection needs it.</source>
+        <translation>穴は残ります。別の接続に必要です。</translation>
+    </message>
+    <message>
+        <source>CAM</source>
+        <translation>CAM</translation>
+    </message>
+    <message>
+        <source>Stays, without what it picked.</source>
+        <translation>指定していた対象がなくなった状態で残ります。</translation>
+    </message>
+    <message>
+        <source>Click what to delete; click it again to leave it out</source>
+        <translation>削除するものをクリック。もう一度クリックすると対象から外れます</translation>
+    </message>
+    <message>
+        <source>Click what to delete in the view, the Browser or the timeline.</source>
+        <translation>ビュー、ブラウザー、タイムラインのいずれかで、削除するものをクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Also Deleted</source>
+        <translation>一緒に削除</translation>
+    </message>
+    <message>
+        <source>Stays</source>
+        <translation>残るもの</translation>
+    </message>
+    <message>
+        <source>Nothing picked can be deleted here.</source>
+        <translation>指定したものはどれもここでは削除できません。</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>%1を削除</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Items</source>
+        <translation>
+            <numerusform>%n個の項目を削除</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Frame Plate</source>
+        <translation>フレームプレート</translation>
+    </message>
+    <message>
+        <source>Coped End</source>
+        <translation>相貫切断した端部</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %2 × %n</source>
+        <extracomment>%1 is Mount, %2 the component&apos;s name, %n how many are mounted.</extracomment>
+        <translation>
+            <numerusform>%1: %2 × %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>End Holes</source>
+        <translation>端部の穴</translation>
+    </message>
+    <message>
+        <source>Piping Line</source>
+        <translation>配管ライン</translation>
+    </message>
+    <message>
+        <source>Butt End</source>
+        <translation>突き合わせ端部</translation>
+    </message>
+    <message>
+        <source>End on Near Side</source>
+        <translation>手前側の端部</translation>
+    </message>
+    <message>
+        <source>End on Far Side</source>
+        <translation>奥側の端部</translation>
+    </message>
+    <message>
+        <source>Cut End</source>
+        <translation>切断端部</translation>
+    </message>
+    <message>
+        <source>%1: %2 (%3)</source>
+        <translation>%1: %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Deletes the components, bodies and Build operations you click, all at once</source>
+        <translation>クリックしたコンポーネント、ボディ、「建築」の操作をまとめて削除します</translation>
+    </message>
+    <message>
+        <source>Pick</source>
+        <translation>指定</translation>
+    </message>
+    <message>
+        <source>What the next click takes; what is picked stays picked</source>
+        <translation>次のクリックで指定する対象。指定済みのものはそのまま残ります</translation>
+    </message>
+    <message>
+        <source>Click components: each goes with its bodies, a component of a Build tool with its fasteners and caps</source>
+        <translation>コンポーネントをクリック。ボディも一緒に削除され、「建築」ツールのコンポーネントは締結具とキャップも削除されます</translation>
+    </message>
+    <message>
+        <source>This is in no component. Choose Bodies to pick it.</source>
+        <translation>これはどのコンポーネントにも属していません。指定するには「ボディ」を選択してください。</translation>
+    </message>
+    <message>
+        <source>Click bodies: their component stays</source>
+        <translation>ボディをクリック。コンポーネントは残ります</translation>
+    </message>
+    <message>
+        <source>Click a body.</source>
+        <translation>ボディをクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Build Operations</source>
+        <translation>「建築」の操作</translation>
+    </message>
+    <message>
+        <source>Click a connection, a mount, a cut end or a frame: what it was made on stays</source>
+        <translation>接続、取り付け、切断端部、フレームのいずれかをクリック。操作の対象になった部材は残ります</translation>
+    </message>
+    <message>
+        <source>No Build operation made this. Choose Bodies or Components to delete it.</source>
+        <translation>これは「建築」の操作で作成されたものではありません。削除するには「ボディ」または「コンポーネント」を選択してください。</translation>
+    </message>
+    <message>
+        <source>No Build operation is here. Choose Components to delete %1.</source>
+        <translation>ここに「建築」の操作はありません。%1を削除するには「コンポーネント」を選択してください。</translation>
     </message>
     <message>
         <source>The distance along the path from its start</source>
@@ -17947,12 +19882,16 @@ m/min</translation>
         <translation>空いているパイプ端、丸い端部、穴、または平らな面。指定しない場合は原点に配置</translation>
     </message>
     <message>
-        <source>To</source>
-        <translation>終了位置</translation>
+        <source>The next face on the pipe&apos;s axis is not flat. Type the length instead.</source>
+        <translation>パイプの軸上にある次の面は平らではありません。代わりに長さを入力してください。</translation>
     </message>
     <message>
-        <source>The free end or flat face on its axis that the pipe runs to and follows</source>
-        <translation>パイプの軸上にある空いている端部または平らな面。パイプはそこまで延び、その動きに追従します</translation>
+        <source>There is no pipe end or face ahead on the pipe&apos;s axis.</source>
+        <translation>パイプの軸の先に、パイプ端も面もありません。</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>終了位置</translation>
     </message>
     <message>
         <source>Insertion Depth</source>
@@ -17987,16 +19926,8 @@ m/min</translation>
         <translation>ライブラリにある配管コンポーネントの材料</translation>
     </message>
     <message>
-        <source>The libraries have no component of %1 that is joined this way.</source>
-        <translation>この方法で接合する%1のコンポーネントはライブラリにありません。</translation>
-    </message>
-    <message>
         <source>How the connected end is joined</source>
         <translation>接続する端部の接合方法</translation>
-    </message>
-    <message>
-        <source>The libraries have no component of %1 with this joint in this shape.</source>
-        <translation>この接合と形状の%1のコンポーネントはライブラリにありません。</translation>
     </message>
     <message>
         <source>The next component of the line</source>
@@ -18015,8 +19946,8 @@ m/min</translation>
         <translation>ここで選択するまでは、接続先の端部に合わせます</translation>
     </message>
     <message>
-        <source>The components that fit all the choices</source>
-        <translation>すべての選択に合うコンポーネント</translation>
+        <source>The components that fit all the choices; one that you choose stays until you choose another</source>
+        <translation>すべての選択に合うコンポーネント。自分で選択したものは、別のものを選択するまで維持されます</translation>
     </message>
     <message>
         <source>All</source>
@@ -18031,6 +19962,14 @@ m/min</translation>
         <translation>この規格のコンポーネントのみ</translation>
     </message>
     <message>
+        <source>To Next</source>
+        <translation>次の面まで</translation>
+    </message>
+    <message>
+        <source>To Next: runs to the next free pipe end or flat face on its axis</source>
+        <translation>次の面まで: 軸上にある次の空いているパイプ端または平らな面まで延ばします</translation>
+    </message>
+    <message>
         <source>Connected End</source>
         <translation>接続する端部</translation>
     </message>
@@ -18039,12 +19978,28 @@ m/min</translation>
         <translation>コンポーネントの接合する端部。ビュー上でFを押すと次の端部に切り替わります</translation>
     </message>
     <message>
+        <source>Turns the component round: its other end is joined; F over the view does the same</source>
+        <translation>コンポーネントの向きを反転し、もう一方の端部を接合します。ビュー上でFを押しても同じです</translation>
+    </message>
+    <message>
         <source>The turn about the line; 0 is up, or along X on an upright line</source>
         <translation>配管まわりの回転。0は上向き、垂直な配管ではX方向</translation>
     </message>
     <message>
         <source>From end to end; empty with To: up to there</source>
         <translation>端から端まで。「終点」を指定した場合の空欄: そこまで</translation>
+    </message>
+    <message>
+        <source>%1 aside, %2° in the joints</source>
+        <translation>横に%1、接合部で%2°</translation>
+    </message>
+    <message>
+        <source>%1 aside, %2° and %3° in the joints</source>
+        <translation>横に%1、接合部で%2°と%3°</translation>
+    </message>
+    <message>
+        <source>The end or flat face that the pipe runs to, an end also aside within Allowed Angle</source>
+        <translation>パイプの到達先の端部または平らな面。「許容角度」の範囲内であれば、横にずれた端部も選択できます</translation>
     </message>
     <message>
         <source>Option</source>
@@ -18069,6 +20024,14 @@ m/min</translation>
     <message>
         <source>Makes the weld at the joint: round a butt weld&apos;s gap or a socket&apos;s rim</source>
         <translation>接合部に溶接を作成します。突合せ溶接のすきま、または受口の縁の全周が対象です</translation>
+    </message>
+    <message>
+        <source>Allowed Angle</source>
+        <translation>許容角度</translation>
+    </message>
+    <message>
+        <source>How much the pipe may tilt in each joint to meet an end off its axis; 0: not at all</source>
+        <translation>軸から外れた端部に届くように、各接合部でパイプを傾けられる角度。0: 傾けない</translation>
     </message>
     <message>
         <source>Edit Piping</source>
@@ -18392,8 +20355,8 @@ m/min</translation>
         <translation>参照元</translation>
     </message>
     <message>
-        <source>A component or bodies of one occurrence; none: the active component and the components placed in it</source>
-        <translation>1つのコンポーネント、または同じオカレンス内のボディ。未指定ならアクティブなコンポーネントとその中に配置されたコンポーネント</translation>
+        <source>Wrap: a component or bodies. Box: also faces, edges, points. None: the active component</source>
+        <translation>ラップ: コンポーネントまたはボディ。直方体: 面、エッジ、点も可。指定なし: アクティブなコンポーネント</translation>
     </message>
     <message>
         <source>A skin of flat faces around the source, or the smallest box holding it</source>
@@ -18488,8 +20451,20 @@ m/min</translation>
         <translation>各サイズをこの値の倍数に切り上げ、両側に均等に振り分けます。0 mm: そのまま</translation>
     </message>
     <message>
+        <source>Faces, edges and points are for the Box shape: choose Box, or remove them.</source>
+        <translation>面、エッジ、点は直方体形状用です。直方体を選ぶか、それらを外してください。</translation>
+    </message>
+    <message>
+        <source>Pick one component, or bodies, faces, edges and points of one occurrence.</source>
+        <translation>1つのコンポーネント、または1つのオカレンスのボディ、面、エッジ、点を指定してください。</translation>
+    </message>
+    <message>
         <source>Pick one component, or bodies of one occurrence.</source>
         <translation>コンポーネントを1つ、または同じオカレンス内のボディを指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick a source placed in the active component.</source>
+        <translation>アクティブなコンポーネント内に配置されたソースを指定してください。</translation>
     </message>
     <message>
         <source>Pick a component or bodies placed in the active component.</source>
@@ -19168,8 +21143,308 @@ m/min</translation>
         <translation>抜き勾配</translation>
     </message>
     <message>
+        <source>Click near the ends that stand against another member; several at once</source>
+        <translation>別の部材に突き当たる端部の近くをクリック。複数の端部を指定できます</translation>
+    </message>
+    <message>
+        <source>Click near the joint of two members in line, on the side the plate goes on</source>
+        <translation>一直線に並ぶ2つの部材の接合部の近くを、プレートを付ける側でクリック</translation>
+    </message>
+    <message>
+        <source>Click a member near the corner the gusset goes in; several at once</source>
+        <translation>ガセットを入れるコーナーの近くで部材をクリック。複数のコーナーを指定できます</translation>
+    </message>
+    <message>
+        <source>Click near the ends the base plates go on; several at once</source>
+        <translation>ベースプレートを付ける端部の近くをクリック。複数の端部を指定できます</translation>
+    </message>
+    <message>
+        <source>Pick where the plates go.</source>
+        <translation>プレートを付ける位置を指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick profiles or tubes of the Build tab.</source>
+        <translation>「建築」タブのプロファイルまたはパイプを指定してください。</translation>
+    </message>
+    <message>
+        <source>Click the plane or the flat face the plates are parallel to</source>
+        <translation>プレートと平行にする平面または平らな面をクリック</translation>
+    </message>
+    <message>
+        <source>Pick the plane the plates are parallel to.</source>
+        <translation>プレートと平行にする平面を指定してください。</translation>
+    </message>
+    <message>
+        <source>%1, end %2: %3</source>
+        <translation>%1、%2端: %3</translation>
+    </message>
+    <message>
+        <source>%1 and %2: %3</source>
+        <translation>%1と%2: %3</translation>
+    </message>
+    <message>
+        <source>, two plates</source>
+        <translation>、プレート2枚</translation>
+    </message>
+    <message>
+        <source>, bolts %1 × %2 mm</source>
+        <translation>、ボルト%1 × %2 mm</translation>
+    </message>
+    <message>
+        <source> (changes its plate)</source>
+        <translation> (既存のプレートを変更)</translation>
+    </message>
+    <message>
+        <source>On a free end, against another member, over a joint in line, or in a corner</source>
+        <translation>自由端、別の部材に突き当たる端部、一直線の接合部、またはコーナーに配置</translation>
+    </message>
+    <message>
+        <source>Click a member near its end or corner; a plate, or its place, to change it</source>
+        <translation>部材の端部またはコーナーの近くをクリック。変更するにはプレートまたはその位置をクリック</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s thickness</source>
+        <translation>プレートの厚さ</translation>
+    </message>
+    <message>
+        <source>Size By</source>
+        <translation>サイズの指定方法</translation>
+    </message>
+    <message>
+        <source>How far the plate reaches past the member, or its own size</source>
+        <translation>プレートが部材からはみ出す長さ、またはプレート自体のサイズ</translation>
+    </message>
+    <message>
+        <source>How far the plate reaches past the member on every side</source>
+        <translation>プレートが部材の各側からはみ出す長さ</translation>
+    </message>
+    <message>
+        <source>Each Side on Its Own</source>
+        <translation>各側を個別に指定</translation>
+    </message>
+    <message>
+        <source>An overhang for each side: a plate taller to one side or to both</source>
+        <translation>側ごとの張り出し。プレートを片側または両側に長くできます</translation>
+    </message>
+    <message>
+        <source>Overhang -X</source>
+        <translation>張り出し -X</translation>
+    </message>
+    <message>
+        <source>Past the member on its -X side; the view shows which side it is</source>
+        <translation>部材の-X側からはみ出す長さ。どちら側かはビューに表示されます</translation>
+    </message>
+    <message>
+        <source>Overhang +X</source>
+        <translation>張り出し +X</translation>
+    </message>
+    <message>
+        <source>Past the member on its +X side; the view shows which side it is</source>
+        <translation>部材の+X側からはみ出す長さ。どちら側かはビューに表示されます</translation>
+    </message>
+    <message>
+        <source>Overhang -Y</source>
+        <translation>張り出し -Y</translation>
+    </message>
+    <message>
+        <source>Past the member on its -Y side; the view shows which side it is</source>
+        <translation>部材の-Y側からはみ出す長さ。どちら側かはビューに表示されます</translation>
+    </message>
+    <message>
+        <source>Overhang +Y</source>
+        <translation>張り出し +Y</translation>
+    </message>
+    <message>
+        <source>Past the member on its +Y side; the view shows which side it is</source>
+        <translation>部材の+Y側からはみ出す長さ。どちら側かはビューに表示されます</translation>
+    </message>
+    <message>
+        <source>Across the member; 0: as wide as the member</source>
+        <translation>部材を横切る方向。0: 部材と同じ幅</translation>
+    </message>
+    <message>
+        <source>The other way; 0: as deep as the member, a splice plate twice its width</source>
+        <translation>もう一方の方向。0: 部材と同じ奥行き、スプライスプレートでは幅の2倍</translation>
+    </message>
+    <message>
+        <source>A plate on the opposite side too, the bolts through everything between</source>
+        <translation>反対側にもプレートを付け、ボルトは間にあるものをすべて貫通</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s four corners</source>
+        <translation>プレートの4つのコーナー</translation>
+    </message>
+    <message>
+        <source>Corner Size</source>
+        <translation>コーナーのサイズ</translation>
+    </message>
+    <message>
+        <source>The corners&apos; chamfer or radius</source>
+        <translation>コーナーの面取りまたは半径</translation>
+    </message>
+    <message>
+        <source>Outward: the plate past the end; Inward: the member cut back for it</source>
+        <translation>外向き: 端部の外側にプレートを配置。内向き: プレートの分だけ部材を切り戻す</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>水平</translation>
+    </message>
+    <message>
+        <source>The plate level though the member leans; the member&apos;s end is cut to it</source>
+        <translation>部材が傾いていてもプレートを水平に保ち、部材の端部をそれに合わせて切断</translation>
+    </message>
+    <message>
         <source>Plane</source>
         <translation>平面</translation>
+    </message>
+    <message>
+        <source>A plane or a flat face the plate is parallel to</source>
+        <translation>プレートと平行にする平面または平らな面</translation>
+    </message>
+    <message>
+        <source>Leg 1</source>
+        <translation>辺1</translation>
+    </message>
+    <message>
+        <source>Along the member picked, from the corner</source>
+        <translation>指定した部材に沿う、コーナーからの長さ</translation>
+    </message>
+    <message>
+        <source>Leg 2</source>
+        <translation>辺2</translation>
+    </message>
+    <message>
+        <source>Along the member it meets; 0: as Leg 1</source>
+        <translation>接する部材に沿う長さ。0: 辺1と同じ</translation>
+    </message>
+    <message>
+        <source>A triangle, or one with its tips cut off square to the members</source>
+        <translation>三角形、または先端を部材に直角に切り落とした三角形</translation>
+    </message>
+    <message>
+        <source>Tip Height</source>
+        <translation>先端の高さ</translation>
+    </message>
+    <message>
+        <source>How high the tips are where they are cut off; 0: the thickness</source>
+        <translation>切り落とした位置での先端の高さ。0: 厚さと同じ</translation>
+    </message>
+    <message>
+        <source>Inner Corner Cut</source>
+        <translation>内側コーナーの切り落とし</translation>
+    </message>
+    <message>
+        <source>The inner corner cut off, room for the members&apos; own weld; 0: none</source>
+        <translation>内側のコーナーを切り落とし、部材同士の溶接のための空間を確保。0: なし</translation>
+    </message>
+    <message>
+        <source>Where the gusset stands across the members</source>
+        <translation>部材を横切る方向でのガセットの位置</translation>
+    </message>
+    <message>
+        <source>Across the members from that position</source>
+        <translation>その位置から部材を横切る方向の距離</translation>
+    </message>
+    <message>
+        <source>Two Gussets</source>
+        <translation>ガセット2枚</translation>
+    </message>
+    <message>
+        <source>Two gussets with room between them</source>
+        <translation>間隔をあけた2枚のガセット</translation>
+    </message>
+    <message>
+        <source>From the middle of one gusset to the middle of the other</source>
+        <translation>一方のガセットの中央からもう一方の中央まで</translation>
+    </message>
+    <message>
+        <source>In even rows along two sides</source>
+        <translation>2辺に沿って等間隔に配置</translation>
+    </message>
+    <message>
+        <source>Bolt Size</source>
+        <translation>ボルトのサイズ</translation>
+    </message>
+    <message>
+        <source>The holes are the bolt&apos;s clearance holes; Custom: a diameter of your own</source>
+        <translation>穴はボルトのキリ穴です。カスタム: 任意の直径</translation>
+    </message>
+    <message>
+        <source>The clearance holes&apos; fit</source>
+        <translation>キリ穴のはめあい</translation>
+    </message>
+    <message>
+        <source>The holes&apos; diameter</source>
+        <translation>穴の直径</translation>
+    </message>
+    <message>
+        <source>Edge Distance</source>
+        <translation>端からの距離</translation>
+    </message>
+    <message>
+        <source>From the plate&apos;s edges to the middles of the holes; 0: twice the diameter</source>
+        <translation>プレートの端から穴の中心まで。0: 直径の2倍</translation>
+    </message>
+    <message>
+        <source>Slots</source>
+        <translation>長穴</translation>
+    </message>
+    <message>
+        <source>Slots instead of round holes, room to line the plate up</source>
+        <translation>丸穴の代わりに長穴を使用。プレートの位置を調整できます</translation>
+    </message>
+    <message>
+        <source>From end to end</source>
+        <translation>端から端まで</translation>
+    </message>
+    <message>
+        <source>The way the slots run</source>
+        <translation>長穴の向き</translation>
+    </message>
+    <message>
+        <source>Through the Member</source>
+        <translation>部材を貫通</translation>
+    </message>
+    <message>
+        <source>The holes through the whole member, not only through its first wall</source>
+        <translation>最初の壁だけでなく、部材全体を貫通する穴</translation>
+    </message>
+    <message>
+        <source>Bolts</source>
+        <translation>ボルト</translation>
+    </message>
+    <message>
+        <source>Library bolts in the holes, long enough for what they hold together</source>
+        <translation>穴に入れるライブラリのボルト。締結に十分な長さ</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>ボルト</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s kind</source>
+        <translation>ボルトの種類</translation>
+    </message>
+    <message>
+        <source>A washer under each head and each nut</source>
+        <translation>各頭部と各ナットの下のワッシャー</translation>
+    </message>
+    <message>
+        <source>A nut on each bolt</source>
+        <translation>各ボルトのナット</translation>
+    </message>
+    <message>
+        <source>Bolt Length</source>
+        <translation>ボルトの長さ</translation>
+    </message>
+    <message>
+        <source>0: the next standard length up from what the bolt needs</source>
+        <translation>0: ボルトに必要な長さの次に長い標準長さ</translation>
+    </message>
+    <message>
+        <source>Base plates, end plates, splice plates and gussets on the members of a frame</source>
+        <translation>フレームの部材に付けるベースプレート、エンドプレート、スプライスプレート、ガセット</translation>
     </message>
     <message>
         <source>Faces</source>
@@ -19442,6 +21717,10 @@ m/min</translation>
         <translation>
             <numerusform>購入部品 %n 個を除外しました: %1には注文しません。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1: ordered cut to length with %2.</source>
+        <translation>%1: %2で定寸切断して注文します。</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -20952,14 +23231,6 @@ m/min</translation>
         <translation>取り付けるコンポーネントをクリックします。</translation>
     </message>
     <message>
-        <source>Click a side of a profile to mount it on.</source>
-        <translation>取り付け先にするプロファイルの側面をクリックします。</translation>
-    </message>
-    <message>
-        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
-        <translation>プロファイルに接するコンポーネントの平らな面をクリック。軸の場合は円形の面をクリック</translation>
-    </message>
-    <message>
         <source>drilled Ø%1 mm</source>
         <translation>ドリル穴 Ø%1 mm</translation>
     </message>
@@ -21008,11 +23279,6 @@ m/min</translation>
         <translation>取り付け穴</translation>
     </message>
     <message>
-        <source>Click a side of a profile; %1+click mounts at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click mounts at once&quot;.</extracomment>
-        <translation>プロファイルの側面をクリックします。%1+クリックですぐに取り付けます</translation>
-    </message>
-    <message>
         <source>Mount (%1; %2-click: leave it as it is and mount a copy on another side)</source>
         <extracomment>%1 a key&apos;s name, such as Enter, %2 a modifier&apos;s name, such as Shift.</extracomment>
         <translation>取り付け(%1; %2+クリック: そのまま残し、コピーを別の側面に取り付け)</translation>
@@ -21020,10 +23286,6 @@ m/min</translation>
     <message>
         <source>Its holes on that face: a rim or a hole&apos;s wall; the holes of its size are marked</source>
         <translation>その面にある穴: 縁または穴の壁面。同じサイズの穴にマークが付きます</translation>
-    </message>
-    <message>
-        <source>Profile Side</source>
-        <translation>プロファイルの側面</translation>
     </message>
     <message>
         <source>Click its mount holes</source>
@@ -21066,14 +23328,6 @@ m/min</translation>
         <translation>軸を入れる穴をクリックしてください。</translation>
     </message>
     <message>
-        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
-        <translation>コンポーネントをプロファイルに取り付けて穴を開ける、または軸を穴に取り付けます</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
-        <translation>プロファイルに接する平らな面、または円形の面 (軸を穴へ取り付ける場合)</translation>
-    </message>
-    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>その面にある穴: 縁または穴の壁面、長穴はいずれかのエッジ。同じサイズの穴にマークが付きます</translation>
     </message>
@@ -21106,10 +23360,6 @@ m/min</translation>
         <translation>警告なしで、軸が穴よりどれだけ小さくてよいか</translation>
     </message>
     <message>
-        <source>Click a side of the profile, not its end.</source>
-        <translation>プロファイルの端ではなく側面をクリックしてください。</translation>
-    </message>
-    <message>
         <source>The end the Offset is measured from; a click on the side takes the nearest</source>
         <translation>オフセットを測る基準の端。側面をクリックすると最も近い端になります</translation>
     </message>
@@ -21130,22 +23380,6 @@ m/min</translation>
         <translation>プロファイルに沿って端と端を入れ替え</translation>
     </message>
     <message>
-        <source>How many to mount along the side, this one first; each copy has its own holes</source>
-        <translation>辺に沿って取り付ける数(これが最初)。各コピーに独自の穴があります</translation>
-    </message>
-    <message>
-        <source>From one to the next along the profile, away from the end From names</source>
-        <translation>プロファイルに沿って次のものまで、開始位置が示す端から離れる向き</translation>
-    </message>
-    <message>
-        <source>Profile Hole</source>
-        <translation>プロファイルの穴</translation>
-    </message>
-    <message>
-        <source>Auto: a slot nut where the hole is over a slot, else a drilled hole; Rivet nut: in a tube&apos;s wall</source>
-        <translation>自動: 穴がスロット上にあればスロットナット、なければドリル穴。リベットナット: チューブの壁に取り付けます</translation>
-    </message>
-    <message>
         <source>Head</source>
         <translation>頭部</translation>
     </message>
@@ -21156,14 +23390,6 @@ m/min</translation>
     <message>
         <source>What the rivet nuts set in the tube&apos;s wall are made of</source>
         <translation>チューブの壁に取り付けるリベットナットの材質</translation>
-    </message>
-    <message>
-        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
-        <translation>プロファイルの穴の深さ: 最初の壁を貫通、プロファイル全体を貫通、または距離</translation>
-    </message>
-    <message>
-        <source>How deep the profile&apos;s holes go into it from the side&apos;s face</source>
-        <translation>側面からのプロファイルの穴の深さ</translation>
     </message>
     <message>
         <source>Screws</source>
@@ -21188,10 +23414,6 @@ m/min</translation>
     <message>
         <source>An ISO screw, or a screw from your component libraries</source>
         <translation>ISOねじ、またはコンポーネントライブラリのねじ</translation>
-    </message>
-    <message>
-        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
-        <translation>自動: コンポーネントの穴がすきま穴となるサイズ。またはプロファイルの穴とねじのサイズ</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -21225,12 +23447,6 @@ m/min</translation>
         <source>Pick the component&apos;s mount face.</source>
         <translation>コンポーネントの取り付け面を指定してください。</translation>
     </message>
-    <message numerus="yes">
-        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
-        <translation>
-            <numerusform>この後に辺に沿って %n 個のコピー、間隔 %1、各コピーに独自の穴。</numerusform>
-        </translation>
-    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>コンポーネントを取り付けました。ねじは省略されました: %1</translation>
@@ -21244,13 +23460,132 @@ m/min</translation>
         <translation>その面にある穴を1つクリックします。同じサイズの穴すべてにマークが付きます</translation>
     </message>
     <message>
+        <source>Replaced the component with %1.</source>
+        <translation>コンポーネントを%1に置き換えました。</translation>
+    </message>
+    <message>
         <source>Pick the component&apos;s mount holes.</source>
         <translation>コンポーネントの取り付け穴を指定してください。</translation>
+    </message>
+    <message>
+        <source>Click a flat face or a side of a profile to mount it on.</source>
+        <translation>取り付け先の平らな面またはプロファイルの側面をクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Click a straight edge of the face that is not parallel to the other reference.</source>
+        <translation>もう一方の参照と平行でない、面の直線エッジをクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Position %1, at %2</source>
+        <translation>位置%1、%2</translation>
+    </message>
+    <message>
+        <source>Click the component&apos;s own flat face to mount it by, or a round face for a shaft</source>
+        <translation>取り付けに使うコンポーネント自身の平らな面をクリックします。軸の場合は丸い面をクリックします</translation>
+    </message>
+    <message>
+        <source>The edge Distance 1 is measured from; the nearest straight edge until you pick one</source>
+        <translation>距離1の測定元のエッジ。指定するまでは最も近い直線エッジ</translation>
+    </message>
+    <message>
+        <source>The edge Distance 2 is measured from; the nearest straight edge until you pick one</source>
+        <translation>距離2の測定元のエッジ。指定するまでは最も近い直線エッジ</translation>
+    </message>
+    <message>
+        <source>Existing hole</source>
+        <translation>既存の穴</translation>
+    </message>
+    <message>
+        <source>Middle</source>
+        <translation>中央</translation>
+    </message>
+    <message>
+        <source>existing hole, Ø%1 mm</source>
+        <translation>既存の穴、Ø%1 mm</translation>
+    </message>
+    <message>
+        <source>existing hole, %1 thread</source>
+        <translation>既存の穴、ねじ%1</translation>
+    </message>
+    <message>
+        <source>past the edge of the face or over an opening</source>
+        <translation>面のエッジの外側または開口部の上</translation>
+    </message>
+    <message>
+        <source>Puts a component on a face or a profile with its holes, or a shaft in a hole</source>
+        <translation>コンポーネントを、その穴とともに面またはプロファイルに取り付けます。軸は穴に取り付けます</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the other component, or a round face: a shaft into a hole</source>
+        <translation>相手のコンポーネントに接する平らな面。丸い面の場合は軸を穴に入れます</translation>
+    </message>
+    <message>
+        <source>Click a flat face.</source>
+        <translation>平らな面をクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Click a flat face or a side of a profile; %1+click mounts at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click mounts at once&quot;.</extracomment>
+        <translation>平らな面またはプロファイルの側面をクリック。%1+クリックで直ちに取り付け</translation>
+    </message>
+    <message>
+        <source>Where its mount holes lie over holes that are there: the screws go into those</source>
+        <translation>取り付け穴が既存の穴に重なる位置。ねじは既存の穴に入ります</translation>
+    </message>
+    <message>
+        <source>From Reference 1 to the middle of the mount holes</source>
+        <translation>参照1から取り付け穴の中央まで</translation>
+    </message>
+    <message>
+        <source>From Reference 2 to the middle of the mount holes</source>
+        <translation>参照2から取り付け穴の中央まで</translation>
+    </message>
+    <message>
+        <source>Turns it on the face; 0 is along the face&apos;s longest straight edge</source>
+        <translation>面上で回転します。0は面の最も長い直線エッジに沿う向きです</translation>
+    </message>
+    <message>
+        <source>How many to mount in a row, this one first; each copy has its own holes</source>
+        <translation>これを先頭に一列に取り付ける数。各コピーに専用の穴があきます</translation>
+    </message>
+    <message>
+        <source>From one to the next: along the profile, or along Reference 1 on a face</source>
+        <translation>隣同士の間隔: プロファイルに沿った距離、または面上の参照1に沿った距離</translation>
+    </message>
+    <message>
+        <source>Auto: uses a hole that is there, a slot nut over a slot, else drills; Rivet nut: in a wall</source>
+        <translation>自動: 既存の穴があれば使用し、溝の上ではスロットナット、それ以外は穴あけ。リベットナット: 壁に取り付け</translation>
+    </message>
+    <message>
+        <source>Holes In</source>
+        <translation>穴の対象</translation>
+    </message>
+    <message>
+        <source>Which occurrences of the component it is mounted on get the holes</source>
+        <translation>取り付け先コンポーネントのどのオカレンスに穴をあけるか</translation>
+    </message>
+    <message>
+        <source>How deep the holes go: through the first wall, through the whole body, or the Distance</source>
+        <translation>穴の深さ: 最初の壁を貫通、ボディ全体を貫通、または距離の値</translation>
+    </message>
+    <message>
+        <source>How deep the holes go from the face</source>
+        <translation>面からの穴の深さ</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the holes and screws</source>
+        <translation>自動: コンポーネントの穴を通るサイズ。または穴とねじのサイズを指定</translation>
     </message>
     <message numerus="yes">
         <source>%n mount hole(s) picked: Mount sets the component up and mounts it.</source>
         <translation>
             <numerusform>取り付け穴を%n個指定しました: 「取り付け」でコンポーネントを設定して取り付けます。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>この後にコピー%n個、間隔%1。それぞれに専用の穴があります。</numerusform>
         </translation>
     </message>
     <message>
@@ -21964,6 +24299,11 @@ m/min</translation>
     <message>
         <source>Section area: %1&lt;br&gt;Outline length: %2</source>
         <translation>断面積: %1&lt;br&gt;輪郭長: %2</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <comment>press fit</comment>
+        <translation>締め代</translation>
     </message>
     <message>
         <source>Interference</source>
@@ -23036,34 +25376,84 @@ m/min</translation>
         <translation>参照切れ: ボディがありません</translation>
     </message>
     <message>
+        <source>may grow by %1 % and %2 in depth · every placement of both</source>
+        <comment>an accepted overlap: percent of the volume, a length</comment>
+        <translation>%1 %、深さは%2まで増加可 · 両方のすべての配置</translation>
+    </message>
+    <message>
+        <source>may grow by %1 % and %2 in depth · every placement of both · accepted in the design of %3</source>
+        <comment>an accepted overlap: percent of the volume, a length, a linked component</comment>
+        <translation>%1 %、深さは%2まで増加可 · 両方のすべての配置 · %3のデザインで許容済み</translation>
+    </message>
+    <message>
         <source>may grow by %1 % and %2 in depth</source>
         <comment>an accepted overlap: percent of the volume, a length</comment>
         <translation>%1 %、深さは%2まで増加可</translation>
     </message>
     <message>
-        <source>every placement of both</source>
-        <comment>an accepted overlap</comment>
-        <translation>両方のすべての配置</translation>
+        <source>may grow by %1 % and %2 in depth · accepted in the design of %3</source>
+        <comment>an accepted overlap: percent of the volume, a length, a linked component</comment>
+        <translation>%1 %、深さは%2まで増加可 · %3のデザインで許容済み</translation>
     </message>
     <message>
-        <source>accepted in the design of %1</source>
-        <comment>a linked component</comment>
-        <translation>%1のデザインで許容済み</translation>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place</source>
+        <comment>an overlap&apos;s volumes and depths</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4。別の場所</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4</source>
+        <comment>an overlap&apos;s volumes and depths</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at step %5</source>
+        <comment>an overlap&apos;s volumes and depths, a step of a motion study</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4。別の場所。ステップ%5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at %5</source>
+        <comment>an overlap&apos;s volumes and depths, a position of a motion</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4。別の場所。位置%5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at step %5</source>
+        <comment>an overlap&apos;s volumes and depths, a step of a motion study</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4。ステップ%5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at %5</source>
+        <comment>an overlap&apos;s volumes and depths, a position of a motion</comment>
+        <translation>増加: 許容時%1、現在%2。深さは許容時%3、現在%4。位置%5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place</source>
+        <comment>an overlap&apos;s volumes</comment>
+        <translation>増加: 許容時%1、現在%2。別の場所</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place; at step %3</source>
+        <comment>an overlap&apos;s volumes, a step of a motion study</comment>
+        <translation>増加: 許容時%1、現在%2。別の場所。ステップ%3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place; at %3</source>
+        <comment>an overlap&apos;s volumes, a position of a motion</comment>
+        <translation>増加: 許容時%1、現在%2。別の場所。位置%3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at step %3</source>
+        <comment>an overlap&apos;s volumes, a step of a motion study</comment>
+        <translation>増加: 許容時%1、現在%2。ステップ%3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at %3</source>
+        <comment>an overlap&apos;s volumes, a position of a motion</comment>
+        <translation>増加: 許容時%1、現在%2。位置%3</translation>
     </message>
     <message>
         <source>Grown: accepted %1, now %2</source>
         <comment>an overlap&apos;s volumes</comment>
         <translation>増加: 許容時%1、現在%2</translation>
-    </message>
-    <message>
-        <source>accepted %1 deep, now %2</source>
-        <comment>an overlap&apos;s depths</comment>
-        <translation>許容時の深さ%1、現在%2</translation>
-    </message>
-    <message>
-        <source>at another place</source>
-        <comment>an overlap that grew</comment>
-        <translation>別の場所</translation>
     </message>
     <message>
         <source>Thread Mismatches</source>
@@ -26131,6 +28521,10 @@ m/min</translation>
         <translation>%1、直径に合わせる</translation>
     </message>
     <message>
+        <source>Modeling the threads…</source>
+        <translation>ねじをモデル化しています…</translation>
+    </message>
+    <message>
         <source>Size %1, length %2, from %3</source>
         <translation>サイズ%1、長さ%2、取得元%3</translation>
     </message>
@@ -26183,6 +28577,10 @@ m/min</translation>
         <translation>このセルにはコンポーネントを配置できません。</translation>
     </message>
     <message>
+        <source>The component can be placed as it is; another size may have its threads modeled</source>
+        <translation>コンポーネントはこのまま配置できます。別のサイズでは、ねじをモデル化できる場合があります</translation>
+    </message>
+    <message>
         <source>On %1</source>
         <translation>%1上</translation>
     </message>
@@ -26231,12 +28629,7 @@ m/min</translation>
         <translation>クリックしてこのセルに配置</translation>
     </message>
     <message>
-        <source>Click to choose this place; Shift + click places it at once</source>
-        <translation>クリックしてこの場所を選択。Shift + クリックですぐに配置</translation>
-    </message>
-    <message>
         <source>Click to choose these cells; %1+click places it at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places it at once&quot;.</extracomment>
         <translation>クリックしてこれらのセルを選択。%1+クリックですぐに配置</translation>
     </message>
     <message>
@@ -27014,10 +29407,6 @@ m/min</translation>
         <translation>結果を保持するボディ</translation>
     </message>
     <message>
-        <source>Join: adds the tools; Cut: removes them; Intersect: keeps only what they share</source>
-        <translation>接合: ツールを追加。切り取り: ツールを除去。交差: 共有部分のみを残す</translation>
-    </message>
-    <message>
         <source>Targets</source>
         <translation>対象</translation>
     </message>
@@ -27136,6 +29525,10 @@ m/min</translation>
     <message>
         <source>Target Body</source>
         <translation>対象ボディ</translation>
+    </message>
+    <message>
+        <source>Join: adds the tools; Cut: removes them; Intersect: keeps the volume solid bodies share</source>
+        <translation>接合: ツールを追加; 切り取り: ツールを削除; 交差: ソリッドボディに共通する体積を残す</translation>
     </message>
     <message>
         <source>One body, bodies picked one by one, or the components the tools reach, each cut where it is</source>
@@ -27740,6 +30133,11 @@ m/min</translation>
     <message>
         <source>Root Fillet</source>
         <translation>根元のフィレット</translation>
+    </message>
+    <message>
+        <source>Ribs</source>
+        <comment>crush ribs</comment>
+        <translation>リブ</translation>
     </message>
     <message>
         <source>Ribs</source>
@@ -29458,10 +31856,6 @@ m/min</translation>
         <translation>線の方向に見て残る側。反対側は折り曲げられます</translation>
     </message>
     <message>
-        <source>Where the bend lies against the line; At Edge: the bend starts at the line</source>
-        <translation>線に対する曲げの位置。端部: 曲げが線から始まる</translation>
-    </message>
-    <message>
         <source>Use %1</source>
         <translation>%1を使用</translation>
     </message>
@@ -29520,10 +31914,6 @@ m/min</translation>
     <message>
         <source>Bend Position</source>
         <translation>曲げの位置</translation>
-    </message>
-    <message>
-        <source>Where the first bend lies against the line; At Edge: the bend starts at the line</source>
-        <translation>線に対する最初の曲げの位置。端部: 曲げが線から始まる</translation>
     </message>
     <message>
         <source>The rounding&apos;s radius at each corner, seen on the face</source>
@@ -30946,6 +33336,14 @@ m/min</translation>
         <translation>曲げ線</translation>
     </message>
     <message>
+        <source>Where the bend lies against the line; At Edge: it starts there; Bend End: it ends there</source>
+        <translation>線に対する曲げの位置。端部: 線から曲げが始まる。曲げの終わり: 線で曲げが終わる</translation>
+    </message>
+    <message>
+        <source>Where the first bend lies against the line; At Edge: it starts there; Bend End: it ends there</source>
+        <translation>線に対する最初の曲げの位置。端部: 線から曲げが始まる。曲げの終わり: 線で曲げが終わる</translation>
+    </message>
+    <message>
         <source>Where the roll&apos;s neutral line lies across the section, from 0 inside to 1 outside</source>
         <translation>ロールの中立線が断面のどこにあるか。内側の0から外側の1まで</translation>
     </message>
@@ -31094,8 +33492,64 @@ m/min</translation>
         <translation>選択した曲げを、指定した面を固定したまま平らに展開します</translation>
     </message>
     <message>
+        <source>Before: %1</source>
+        <translation>変更前: %1</translation>
+    </message>
+    <message>
+        <source>Linear Dimension</source>
+        <translation>長さ寸法</translation>
+    </message>
+    <message>
+        <source>Sets the distance between two parallel flat faces of a body</source>
+        <translation>ボディの平行な2つの平らな面の間の距離を設定</translation>
+    </message>
+    <message>
+        <source>Linear Dimension works on flat faces; this one is curved.</source>
+        <translation>長さ寸法は平らな面に使います。この面は曲面です。</translation>
+    </message>
+    <message>
         <source>Fixed Face</source>
         <translation>固定面</translation>
+    </message>
+    <message>
+        <source>The flat face to measure from; it stays where it is</source>
+        <translation>測定の基準となる平らな面(位置は変わりません)</translation>
+    </message>
+    <message>
+        <source>Face to Move</source>
+        <translation>移動する面</translation>
+    </message>
+    <message>
+        <source>A parallel flat face of the same body; it moves to the distance</source>
+        <translation>同じボディの平行な平らな面(指定した距離まで移動します)</translation>
+    </message>
+    <message>
+        <source>The distance between the faces; starts at the one they have</source>
+        <translation>面の間の距離(初期値は現在の距離)</translation>
+    </message>
+    <message>
+        <source>Radial Dimension</source>
+        <translation>半径寸法</translation>
+    </message>
+    <message>
+        <source>Sets the radius of a round bore or boss of a body</source>
+        <translation>ボディの丸い穴またはボスの半径を設定</translation>
+    </message>
+    <message>
+        <source>Round Face</source>
+        <translation>丸い面</translation>
+    </message>
+    <message>
+        <source>The wall of a bore or a boss; its axis stays</source>
+        <translation>穴またはボスの壁(軸の位置は変わりません)</translation>
+    </message>
+    <message>
+        <source>Radial Dimension works on the round wall of a bore or a boss.</source>
+        <translation>半径寸法は穴またはボスの丸い壁に使います。</translation>
+    </message>
+    <message>
+        <source>The face&apos;s radius; starts at the one it has</source>
+        <translation>面の半径(初期値は現在の半径)</translation>
     </message>
     <message>
         <source>Select bends of the same sheet.</source>
@@ -31170,8 +33624,8 @@ m/min</translation>
         <translation>チェーン選択</translation>
     </message>
     <message>
-        <source>Offset Position</source>
-        <translation>オフセット位置</translation>
+        <source>Offset Distance</source>
+        <translation>オフセット距離</translation>
     </message>
     <message>
         <source>Mirrored copies about a line or a sketch axis, kept symmetric</source>
@@ -31402,16 +33856,16 @@ m/min</translation>
         <translation>両側: 各側に個別の距離。対称: 両側に同じ距離</translation>
     </message>
     <message>
-        <source>Offset Position 2</source>
-        <translation>オフセット位置 2</translation>
+        <source>Offset Distance 2</source>
+        <translation>オフセット距離 2</translation>
     </message>
     <message>
         <source>The distance on the other side</source>
         <translation>反対側の距離</translation>
     </message>
     <message>
-        <source>Offset Position 2 must be above zero.</source>
-        <translation>オフセット位置 2 は0より大きくしてください。</translation>
+        <source>Offset Distance 2 must be above zero.</source>
+        <translation>オフセット距離 2 は0より大きくしてください。</translation>
     </message>
     <message>
         <source>Maintain Source Construction Mode</source>
@@ -36360,8 +38814,252 @@ m/min</translation>
         <translation>内側の端から翼幅方向に</translation>
     </message>
     <message>
+        <source>Propeller</source>
+        <translation>プロペラ</translation>
+    </message>
+    <message>
+        <source>%1 from the axis, %2&#xa0;% of the radius.</source>
+        <translation>軸から%1、半径の%2&#xa0;%。</translation>
+    </message>
+    <message>
+        <source>Chord %1, thickness %2, blade angle %3°.</source>
+        <translation>翼弦%1、厚さ%2、ブレード角%3°。</translation>
+    </message>
+    <message>
+        <source>Insert After</source>
+        <translation>後に挿入</translation>
+    </message>
+    <message>
+        <source>Swept diameter</source>
+        <translation>回転円直径</translation>
+    </message>
+    <message>
+        <source>Pulls</source>
+        <translation>推進方向</translation>
+    </message>
+    <message>
+        <source>Leading edge</source>
+        <translation>前縁</translation>
+    </message>
+    <message>
+        <source>Choose the profile of %1.</source>
+        <translation>%1の翼型を選択してください。</translation>
+    </message>
+    <message>
+        <source>Circles come first, at the hub; the last station is an airfoil</source>
+        <translation>円はハブ側の先頭に置きます。最後のステーションは翼型です</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis; a share moves the station with the diameter</source>
+        <translation>シャフトの軸からの位置。割合で指定すると、ステーションは直径に合わせて動きます</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis along the blade</source>
+        <translation>シャフトの軸からブレードに沿って</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis, in percent of the propeller&apos;s radius</source>
+        <translation>シャフトの軸からの位置。プロペラの半径に対する割合(%)</translation>
+    </message>
+    <message>
+        <source>The section&apos;s width, from the leading to the trailing edge</source>
+        <translation>断面の幅。前縁から後縁まで</translation>
+    </message>
+    <message>
+        <source>The ellipse&apos;s size square to its chord</source>
+        <translation>翼弦に直角な方向の楕円の大きさ</translation>
+    </message>
+    <message>
+        <source>Blade Angle</source>
+        <translation>ブレード角</translation>
+    </message>
+    <message>
+        <source>From the plane of rotation to the chord, the leading edge ahead</source>
+        <translation>回転面から翼弦までの角度。前縁が前方</translation>
+    </message>
+    <message>
+        <source>Same as Propeller follows the blade profile; Own Profile has values of its own</source>
+        <translation>「プロペラと同じ」はブレードの翼型に従います。「固有の翼型」は独自の値を持ちます</translation>
+    </message>
+    <message>
+        <source>Station</source>
+        <translation>ステーション</translation>
+    </message>
+    <message>
+        <source>What the station is called here and in messages</source>
+        <translation>ここやメッセージで表示するステーションの名前</translation>
+    </message>
+    <message>
         <source>Tip</source>
         <translation>先端</translation>
+    </message>
+    <message>
+        <source>How the blade ends outside its last station, within the diameter</source>
+        <translation>最後のステーションより外側でのブレードの終わり方。直径の範囲内です</translation>
+    </message>
+    <message>
+        <source>Along the blade; a longer tip starts farther in, the diameter stays</source>
+        <translation>ブレードに沿った長さ。先端を長くすると、より内側から始まり、直径は変わりません</translation>
+    </message>
+    <message>
+        <source>Rake Angle</source>
+        <translation>後傾角</translation>
+    </message>
+    <message>
+        <source>How far the end turns back towards the trailing edge</source>
+        <translation>先の部分が後縁側へどれだけ後退するか</translation>
+    </message>
+    <message>
+        <source>The chord at the very end, in percent of the chord the tip starts with</source>
+        <translation>最先端の翼弦。先端の始まりの翼弦に対する割合(%)</translation>
+    </message>
+    <message>
+        <source>Chord Reference</source>
+        <translation>翼弦の基準点</translation>
+    </message>
+    <message>
+        <source>The point of the chord that keeps its place while the chord shortens</source>
+        <translation>翼弦が短くなる間も位置が変わらない翼弦上の点</translation>
+    </message>
+    <message>
+        <source>0&#xa0;% is the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>0&#xa0;%が前縁、100&#xa0;%が後縁</translation>
+    </message>
+    <message>
+        <source>Hub and blades</source>
+        <translation>ハブとブレード</translation>
+    </message>
+    <message>
+        <source>One solid, the hub and each blade as bodies of their own, or one blade alone</source>
+        <translation>1つのソリッド、ハブと各ブレードを別々のボディ、またはブレード1枚だけ</translation>
+    </message>
+    <message>
+        <source>Hub Transition</source>
+        <translation>ハブへの移行部</translation>
+    </message>
+    <message>
+        <source>The blade grows towards the hub</source>
+        <translation>ブレードがハブに向かって大きくなります</translation>
+    </message>
+    <message>
+        <source>Transition Length</source>
+        <translation>移行部の長さ</translation>
+    </message>
+    <message>
+        <source>From the hub&apos;s surface along the blade</source>
+        <translation>ハブの表面からブレードに沿って</translation>
+    </message>
+    <message>
+        <source>Size at Hub</source>
+        <translation>ハブでの大きさ</translation>
+    </message>
+    <message>
+        <source>The section at the hub&apos;s surface, in percent of its size without the transition</source>
+        <translation>ハブの表面での断面。移行部がない場合の大きさに対する割合(%)</translation>
+    </message>
+    <message>
+        <source>Hub Blend</source>
+        <translation>ハブのフィレット</translation>
+    </message>
+    <message>
+        <source>Rounds the edges between the hub and the blades</source>
+        <translation>ハブとブレードの間のエッジを丸めます</translation>
+    </message>
+    <message>
+        <source>Blend Radius</source>
+        <translation>フィレット半径</translation>
+    </message>
+    <message>
+        <source>Of the rounds between the hub and the blades</source>
+        <translation>ハブとブレードの間のフィレット半径</translation>
+    </message>
+    <message>
+        <source>The circle the blades sweep, their tips included</source>
+        <translation>先端を含めてブレードが描く円</translation>
+    </message>
+    <message>
+        <source>Blades</source>
+        <translation>ブレード</translation>
+    </message>
+    <message>
+        <source>How many, equally spaced</source>
+        <translation>枚数。等間隔に配置します</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls; the other one mirrors the blades</source>
+        <translation>後ろから推進方向に見た向き。逆向きにするとブレードが鏡像になります</translation>
+    </message>
+    <message>
+        <source>Turns the first blade about the shaft&apos;s axis</source>
+        <translation>最初のブレードをシャフトの軸まわりに回します</translation>
+    </message>
+    <message>
+        <source>The blades start at the hub&apos;s surface</source>
+        <translation>ブレードはハブの表面から始まります</translation>
+    </message>
+    <message>
+        <source>Along the shaft, half of it on either side of the plane of rotation</source>
+        <translation>シャフトに沿った長さ。回転面の両側に半分ずつ</translation>
+    </message>
+    <message>
+        <source>Shaft Bore</source>
+        <translation>シャフト穴</translation>
+    </message>
+    <message>
+        <source>A round hole through the hub along the shaft&apos;s axis</source>
+        <translation>シャフトの軸に沿ってハブを貫通する丸穴</translation>
+    </message>
+    <message>
+        <source>Smaller than the hub</source>
+        <translation>ハブより小さい値</translation>
+    </message>
+    <message>
+        <source>One pitch for the whole blade, or an angle at each station</source>
+        <translation>ブレード全体で1つのピッチ、またはステーションごとの角度</translation>
+    </message>
+    <message>
+        <source>The way ahead in one turn without slip; the blade angles follow from it</source>
+        <translation>滑りなしで1回転したときに進む距離。ブレード角はこれから決まります</translation>
+    </message>
+    <message>
+        <source>The point of each airfoil&apos;s chord on the blade&apos;s axis, from the leading edge</source>
+        <translation>各翼型の翼弦上でブレードの軸に重なる点。前縁からの位置</translation>
+    </message>
+    <message>
+        <source>A hub and equal blades from sections along the radius</source>
+        <translation>ハブと、半径に沿った断面から作る同じ形のブレード</translation>
+    </message>
+    <message>
+        <source>Blade profile</source>
+        <translation>ブレードの翼型</translation>
+    </message>
+    <message>
+        <source>Stations</source>
+        <translation>ステーション</translation>
+    </message>
+    <message>
+        <source>The blade&apos;s sections at distances from the shaft&apos;s axis, from the hub outward</source>
+        <translation>シャフトの軸からの距離ごとのブレードの断面。ハブから外側の順</translation>
+    </message>
+    <message>
+        <source>Selected station</source>
+        <translation>選択したステーション</translation>
+    </message>
+    <message>
+        <source>The view highlights it, and its row shows all of its settings</source>
+        <translation>ビューで強調表示され、その行にすべての設定が表示されます</translation>
+    </message>
+    <message>
+        <source>Station profile</source>
+        <translation>ステーションの翼型</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls, it turns counterclockwise.</source>
+        <translation>後ろから推進方向に見て、反時計回りに回転します。</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls, it turns clockwise.</source>
+        <translation>後ろから推進方向に見て、時計回りに回転します。</translation>
     </message>
     <message>
         <source>%1, gone</source>
@@ -37091,6 +39789,10 @@ m/min</translation>
         <translation>下面より上の余裕。空欄: 外板と同じ</translation>
     </message>
     <message>
+        <source>The way the wood&apos;s grain runs in the ribs</source>
+        <translation>リブの木目の方向</translation>
+    </message>
+    <message>
         <source>Extra Ribs</source>
         <translation>追加のリブ</translation>
     </message>
@@ -37313,20 +40015,20 @@ m/min</translation>
         <translation>1本のリブに独自の厚さ、材料、または形状を設定します</translation>
     </message>
     <message>
-        <source>This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>これはリブと桁の収まりの確認で、翼の強度の確認ではありません。</translation>
+        <source>This checks how the structure fits, not how strong the wing is.</source>
+        <translation>これは構造の収まりの確認で、翼の強度の確認ではありません。</translation>
+    </message>
+    <message>
+        <source>Everything fits. This checks how the structure fits, not how strong the wing is.</source>
+        <translation>すべて収まっています。これは構造の収まりの確認で、翼の強度の確認ではありません。</translation>
+    </message>
+    <message>
+        <source>Point at a line to see its place. This checks how the structure fits, not how strong the wing is.</source>
+        <translation>行にポインターを合わせると、その位置を表示します。これは構造の収まりの確認で、翼の強度の確認ではありません。</translation>
     </message>
     <message>
         <source>The fit was not checked: %1</source>
         <translation>収まりは確認されませんでした: %1</translation>
-    </message>
-    <message>
-        <source>Everything fits. This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>すべて収まっています。これはリブと桁の収まりの確認で、翼の強度の確認ではありません。</translation>
-    </message>
-    <message>
-        <source>Point at a line to see its place. This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>行にポインターを合わせると位置が表示されます。これはリブと桁の収まりの確認で、翼の強度の確認ではありません。</translation>
     </message>
     <message>
         <source>%1 has values of its own, but the ribs are divided otherwise now and it is not there any more. Choose a rib for the values, or remove them.</source>
@@ -38445,10 +41147,6 @@ m/min</translation>
         <translation>インポート(&amp;I)</translation>
     </message>
     <message>
-        <source>Import the assembly with this choice, which is remembered</source>
-        <translation>この設定でアセンブリをインポートし、次回もこの設定を使用します</translation>
-    </message>
-    <message>
         <source>text form</source>
         <translation>テキスト形式</translation>
     </message>
@@ -38481,6 +41179,10 @@ m/min</translation>
         <translation>%1 %3個中%2個</translation>
     </message>
     <message>
+        <source>%1&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>%1&lt;br&gt;読み込んだフィーチャー (変換済み/読み込み済み): %2。</translation>
+    </message>
+    <message>
         <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
         <translation>部品のフィーチャー履歴を取り込み、再生により保存済みのボディが得られました。&lt;br&gt;読み込んだフィーチャー (変換済み/読み込み済み): %1。</translation>
     </message>
@@ -38503,6 +41205,10 @@ m/min</translation>
     <message>
         <source>%1 bodies, the shapes FreeCAD stored: the document has no feature history to replay.</source>
         <translation>FreeCADに保存された形状から%1個のボディをインポートしました。ドキュメントには再現できるフィーチャー履歴がありません。</translation>
+    </message>
+    <message>
+        <source>%1 bodies; of the history&apos;s %2 features, %3 were replayed as MitCad features, %4 do not build yet and wait in the timeline to be repaired and %5 were skipped.</source>
+        <translation>ボディ%1個。履歴のフィーチャー%2個のうち、%3個をMitCadのフィーチャーとして再現しました。%4個はまだ構築できず、修復待ちとしてタイムラインに残っています。%5個はスキップしました。</translation>
     </message>
     <message>
         <source>%1 bodies; of the history&apos;s %2 features, %3 were replayed as MitCad features (checked against the shapes FreeCAD stored), %4 came in as their stored shapes (fallback) and %5 were skipped.</source>
@@ -38713,6 +41419,10 @@ m/min</translation>
         <translation>取り込む内容:</translation>
     </message>
     <message>
+        <source>Import the assembly with these choices</source>
+        <translation>これらの設定でアセンブリをインポートします</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;(部品、%2、コンフィギュレーション%3)&lt;br&gt;ファイルに保存されたボディ%4個: %5。&lt;br&gt;%6</translation>
     </message>
@@ -38743,6 +41453,10 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;(%2)&lt;br&gt;タイムライン項目%3件: %4。&lt;br&gt;ボディ%5個。%6</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&lt;b&gt;The import was stopped&lt;/b&gt; at %1 (timeline item %2): it and the features after it kept their places in the timeline, without a result.</source>
+        <translation>&lt;br&gt;%1(タイムライン項目%2)で&lt;b&gt;インポートを中止しました&lt;/b&gt;。この項目とその後のフィーチャーは、結果のないままタイムラインでの位置を保っています。</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -40115,6 +42829,14 @@ Sign in now?</source>
         <translation>%1で指定した一部の要素が見つかりません。指定し直してください</translation>
     </message>
     <message>
+        <source>The body picked for %1 is not here now: pick it again</source>
+        <translation>%1に選択したボディは今ここにありません。選択し直してください</translation>
+    </message>
+    <message>
+        <source>Bodies picked for %1 are not here now: pick them again</source>
+        <translation>%1に選択したボディの一部が今ここにありません。選択し直してください</translation>
+    </message>
+    <message>
         <source>millimeters</source>
         <translation>ミリメートル</translation>
     </message>
@@ -40447,6 +43169,10 @@ Kept together, the components get: %2</source>
         <translation>
             <numerusform>ライブラリに、%1の商品が%n件あります。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>接続</translation>
     </message>
     <message>
         <source>does not fit</source>
@@ -40883,6 +43609,34 @@ Kept together, the components get: %2</source>
     <message>
         <source>Use at least three points</source>
         <translation>点を3つ以上指定してください</translation>
+    </message>
+    <message>
+        <source>Does not work at 100 % infill</source>
+        <translation>100 %のインフィルでは使用できません</translation>
+    </message>
+    <message>
+        <source>%1 is now the sparse infill pattern: the slicer&apos;s own may not work at 100 % infill.</source>
+        <translation>疎なインフィルのパターンを%1に変更しました。スライサー側のパターンは100 %のインフィルで機能しない場合があります。</translation>
+    </message>
+    <message>
+        <source>%1 is now the sparse infill pattern: %2 does not work at 100 % infill.</source>
+        <translation>疎なインフィルのパターンを%1に変更しました。%2は100 %のインフィルでは機能しません。</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s own pattern may not work in an infill zone of 100 %. Choose one that is not grayed, such as %1, or give the zone a lower density.</source>
+        <translation>スライサー側のパターンは100 %のインフィルゾーンで機能しない場合があります。%1など、グレー表示されていないパターンを選択するか、ゾーンの密度を下げてください。</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s own pattern may not work at 100 % infill. Choose one that is not grayed, such as %1, or a lower density.</source>
+        <translation>スライサー側のパターンは100 %のインフィルで機能しない場合があります。%1など、グレー表示されていないパターンを選択するか、密度を下げてください。</translation>
+    </message>
+    <message>
+        <source>%1 does not work in an infill zone of 100 %. Choose a pattern that is not grayed, such as %2, or give the zone a lower density.</source>
+        <translation>%1は100 %のインフィルゾーンでは機能しません。%2など、グレー表示されていないパターンを選択するか、ゾーンの密度を下げてください。</translation>
+    </message>
+    <message>
+        <source>%1 does not work at 100 % infill. Choose a pattern that is not grayed, such as %2, or a lower density.</source>
+        <translation>%1は100 %のインフィルでは機能しません。%2など、グレー表示されていないパターンを選択するか、密度を下げてください。</translation>
     </message>
     <message>
         <source>Built-in</source>
@@ -43871,8 +46625,8 @@ Kept together, the components get: %2</source>
         <translation>%1 × %2 mmの板</translation>
     </message>
     <message>
-        <source>%1, end %2: %3</source>
-        <translation>%1、端部%2: %3</translation>
+        <source>%1, %2: %3</source>
+        <translation>%1、%2: %3</translation>
     </message>
     <message>
         <source> (changes its end cap)</source>
@@ -45282,8 +48036,32 @@ Kept together, the components get: %2</source>
         <translation>表面で開先が相手部材側に開く幅。g2とBeta2による開きの合計</translation>
     </message>
     <message>
+        <source>Welds: %1</source>
+        <translation>溶接: %1</translation>
+    </message>
+    <message>
+        <source>welded already: %1</source>
+        <translation>溶接済み: %1</translation>
+    </message>
+    <message>
+        <source>bolted: %1</source>
+        <translation>ボルト締め: %1</translation>
+    </message>
+    <message>
+        <source>left out: %1</source>
+        <translation>除外: %1</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are left out: %3</source>
+        <translation>%1と%2を除外しました: %3</translation>
+    </message>
+    <message>
         <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
         <translation>2つの部材の間、または1つの部材自身の継ぎ目に沿ったすみ肉、開先、スポット、ステーク溶接</translation>
+    </message>
+    <message>
+        <source>One Joint: two parts. Whole Frame: every place the members and their plates meet</source>
+        <translation>接合部1か所: 2つの部品。フレーム全体: 部材とそのプレートが接するすべての箇所</translation>
     </message>
     <message>
         <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
@@ -45292,6 +48070,26 @@ Kept together, the components get: %2</source>
     <message>
         <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
         <translation>相手部材上または継ぎ目に沿った部材のエッジ。なし: 接合部自身のエッジ</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>部材</translation>
+    </message>
+    <message>
+        <source>One member, or the frame: all of the frame. Several members: the places they meet</source>
+        <translation>部材1つ、またはフレーム: フレーム全体。複数の部材: それらが接する箇所</translation>
+    </message>
+    <message>
+        <source>From the Wall: 0.7 times the thinner wall of each joint, 2 mm at least</source>
+        <translation>肉厚に基づく: 各接合部の薄い方の肉厚の0.7倍、最小2 mm</translation>
+    </message>
+    <message>
+        <source>Weld Size</source>
+        <translation>溶接サイズ</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s legs, a groove&apos;s depth</source>
+        <translation>すみ肉溶接の脚長、開先溶接の深さ</translation>
     </message>
     <message>
         <source>Depth s</source>
@@ -45396,6 +48194,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>A solid body, or the weld&apos;s runs drawn as curves</source>
         <translation>ソリッドボディ、または曲線で表した溶接線</translation>
+    </message>
+    <message>
+        <source>Pick a frame, or members of one placed by the Build tab.</source>
+        <translation>フレーム、または「建築」タブで配置したフレームの部材を指定してください。</translation>
     </message>
     <message>
         <source>Weld the part to another part.</source>
@@ -45918,6 +48720,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>The occurrence now uses %1, which has these options already.</source>
         <translation>オカレンスは、これらのオプションを持つ%1を使用するようになりました。</translation>
+    </message>
+    <message>
+        <source>Changed the options of %1.</source>
+        <translation>%1のオプションを変更しました。</translation>
     </message>
     <message numerus="yes">
         <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs closed</source>
@@ -47195,6 +50001,34 @@ Kept together, the components get: %2</source>
         <translation>測定の値から測定パラメーターを作成します</translation>
     </message>
     <message>
+        <source>Wing Parameter</source>
+        <translation>翼パラメーター</translation>
+    </message>
+    <message>
+        <source>Keeps a wing&apos;s span, area or mass in a read-only parameter for formulas</source>
+        <translation>翼のスパン、面積、または質量を、数式で使える読み取り専用パラメーターに保持します</translation>
+    </message>
+    <message>
+        <source>A Wing, or a Wing Structure, which has the wing&apos;s values and its own</source>
+        <translation>翼、または翼構造。翼構造には翼の値と独自の値があります</translation>
+    </message>
+    <message>
+        <source>Which value of the wing the parameter keeps</source>
+        <translation>パラメーターに保持する翼の値</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s name, as later features&apos; formulas use it</source>
+        <translation>パラメーターの名前。以降のフィーチャーの数式で使います</translation>
+    </message>
+    <message>
+        <source>This component has no wing. Make one with Wing first.</source>
+        <translation>このコンポーネントには翼がありません。先に「翼」で作成してください。</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter</source>
+        <translation>パラメーターの名前を入力してください</translation>
+    </message>
+    <message>
         <source>Parameter %1, read-only</source>
         <translation>パラメーター%1、読み取り専用</translation>
     </message>
@@ -47661,6 +50495,14 @@ Kept together, the components get: %2</source>
         <translation>全幅: %1</translation>
     </message>
     <message>
+        <source>Wingspan along the wing: %1</source>
+        <translation>翼に沿った翼幅: %1</translation>
+    </message>
+    <message>
+        <source>Winglet&apos;s rise: %1</source>
+        <translation>ウィングレットの高さ: %1</translation>
+    </message>
+    <message>
         <source>Panel %1</source>
         <translation>パネル%1</translation>
     </message>
@@ -47729,6 +50571,70 @@ Kept together, the components get: %2</source>
         <translation>上から見て、後縁側の端のコーナーを丸めます</translation>
     </message>
     <message>
+        <source>Along the winglet from the last station to its tip, the bend with it</source>
+        <translation>最後のステーションから先端まで、曲がりを含めてウィングレットに沿った長さ</translation>
+    </message>
+    <message>
+        <source>Cant Angle</source>
+        <translation>カント角</translation>
+    </message>
+    <message>
+        <source>0° goes straight on outwards, 90° up; negative: down</source>
+        <translation>0°はそのまま外側へ、90°は上へ。負の値: 下へ</translation>
+    </message>
+    <message>
+        <source>Winglet Sweep</source>
+        <translation>ウィングレットの後退角</translation>
+    </message>
+    <message>
+        <source>Of the winglet&apos;s quarter chord line; positive goes towards the trailing edge</source>
+        <translation>ウィングレットの1/4翼弦線の角度。正の値で後縁側へ向きます</translation>
+    </message>
+    <message>
+        <source>Toe Angle</source>
+        <translation>トー角</translation>
+    </message>
+    <message>
+        <source>The winglet&apos;s incidence above its bend; positive turns its leading edge to the wing&apos;s upper side</source>
+        <translation>曲がりより上のウィングレットの取付角。正の値で前縁が翼の上面側に向きます</translation>
+    </message>
+    <message>
+        <source>Winglet Tip Chord</source>
+        <translation>ウィングレットの翼端翼弦長</translation>
+    </message>
+    <message>
+        <source>The length of the winglet&apos;s end from the leading to the trailing edge</source>
+        <translation>ウィングレットの先端の、前縁から後縁までの長さ</translation>
+    </message>
+    <message>
+        <source>Winglet Twist</source>
+        <translation>ウィングレットのねじれ</translation>
+    </message>
+    <message>
+        <source>The incidence of the winglet&apos;s end less Toe Angle</source>
+        <translation>ウィングレットの先端の取付角からトー角を引いた値</translation>
+    </message>
+    <message>
+        <source>Junction Radius</source>
+        <translation>接合部の半径</translation>
+    </message>
+    <message>
+        <source>The smallest radius of the bend between the wing and the winglet</source>
+        <translation>翼とウィングレットの間の曲がりの最小半径</translation>
+    </message>
+    <message>
+        <source>Pick the curve that the wingtip&apos;s leading edge follows.</source>
+        <translation>翼端の前縁が沿う曲線を指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick the curve that the wingtip&apos;s trailing edge follows.</source>
+        <translation>翼端の後縁が沿う曲線を指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick the sketch profile that the wingtip ends with.</source>
+        <translation>翼端の先のスケッチプロファイルを指定してください。</translation>
+    </message>
+    <message>
         <source>%1, %2 of %3</source>
         <comment>a row&apos;s name, its place in the list and how many rows there are</comment>
         <translation>%1、%3件中%2件目</translation>
@@ -47792,6 +50698,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Where Split parts the selected section, in percent of its span from the root</source>
         <translation>「分割」で選択した区間を分ける位置。区間のスパンに対する翼根側からのパーセント</translation>
+    </message>
+    <message>
+        <source>To Next Section</source>
+        <translation>次の区間へ</translation>
+    </message>
+    <message>
+        <source>An edge at the station between, one direction there, or also one curvature</source>
+        <translation>間のステーションで、角を付けるか、方向をそろえるか、曲率もそろえるか</translation>
     </message>
     <message>
         <source>Selected section</source>
@@ -47946,6 +50860,10 @@ Kept together, the components get: %2</source>
         <translation>翼根の平面に対する外側の端の角度。正の値で前縁が上がります</translation>
     </message>
     <message>
+        <source>How the wing ends outside its last station; Guided runs between two curves</source>
+        <translation>最後のステーションより外側の翼の終わり方。「ガイド曲線」は2本の曲線の間に作成します</translation>
+    </message>
+    <message>
         <source>Twist Axis</source>
         <translation>ねじれ軸</translation>
     </message>
@@ -47994,16 +50912,40 @@ Kept together, the components get: %2</source>
         <translation>他のステーションの翼型の値を取り込みます。その後は個別に変更できます</translation>
     </message>
     <message>
+        <source>Leading Guide</source>
+        <translation>前縁側のガイド</translation>
+    </message>
+    <message>
+        <source>Trailing Guide</source>
+        <translation>後縁側のガイド</translation>
+    </message>
+    <message>
+        <source>Curves of a sketch, a 3D sketch or edges, from the leading edge of the last station outwards</source>
+        <translation>スケッチや3Dスケッチの曲線、またはエッジ。最後のステーションの前縁から外側へ延びるもの</translation>
+    </message>
+    <message>
+        <source>Sketch curves or edges from the last station&apos;s trailing edge, as far out as the leading guide</source>
+        <translation>最後のステーションの後縁から、前縁側のガイドと同じ所まで外側へ延びるスケッチ曲線またはエッジ</translation>
+    </message>
+    <message>
+        <source>End Profile</source>
+        <translation>端のプロファイル</translation>
+    </message>
+    <message>
+        <source>The airfoil at the wingtip&apos;s end; guide curves that meet in a point leave none</source>
+        <translation>翼端の先の翼型。ガイド曲線が1点で合わさる場合はありません</translation>
+    </message>
+    <message>
+        <source>A closed airfoil in a sketch parallel to the root, its trailing edge aft; it is scaled to fit</source>
+        <translation>翼根に平行なスケッチ内の閉じた翼型で、後縁が後ろ側のもの。合うように拡大縮小されます</translation>
+    </message>
+    <message>
         <source>Another panel outside this one, with a span, chord and angles of its own</source>
         <translation>このパネルの外側に、独自のスパン、翼弦、角度を持つ別のパネルを追加します</translation>
     </message>
     <message>
         <source>Wingtip</source>
         <translation>翼端</translation>
-    </message>
-    <message>
-        <source>How the wing ends outside its last station</source>
-        <translation>最後のステーションより外側での翼の終わり方</translation>
     </message>
     <message>
         <source>From the line of Tip Alignment, seen from above; positive goes towards the trailing edge</source>
@@ -48310,8 +51252,12 @@ Kept together, the components get: %2</source>
         <translation>翼構造</translation>
     </message>
     <message>
-        <source>Ribs and spars that fit inside a wing</source>
-        <translation>翼の内側に収まるリブと桁</translation>
+        <source>Pick a profile of a sketch in the wing&apos;s own component.</source>
+        <translation>翼と同じコンポーネントのスケッチのプロファイルを指定してください。</translation>
+    </message>
+    <message>
+        <source>Ribs, spars, skins, joints and control surfaces that fit a wing</source>
+        <translation>翼に合わせたリブ、桁、外板、ジョイント、操縦翼面</translation>
     </message>
     <message>
         <source>Source Wing</source>
@@ -48350,8 +51296,8 @@ Kept together, the components get: %2</source>
         <translation>翼のパネルを1つ以上選択してください。</translation>
     </message>
     <message>
-        <source>Add a rib group or a spar.</source>
-        <translation>リブグループまたは桁を追加してください。</translation>
+        <source>Add a rib group, a spar or another part of the structure.</source>
+        <translation>リブグループ、桁、または構造の他の部材を追加してください。</translation>
     </message>
     <message>
         <source>Pick the path of %1.</source>
@@ -48482,6 +51428,911 @@ Kept together, the components get: %2</source>
     <message>
         <source>The longest bend the press makes; empty: not checked</source>
         <translation>プレスで曲げられる最大の長さ。空欄: チェックしない</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hole(s) in the profiles: %1</source>
+        <translation>
+            <numerusform>プロファイルの穴%n個: %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The section of the wing it starts in</source>
+        <translation>始まる翼の区間</translation>
+    </message>
+    <message>
+        <source>The section of the wing it ends in</source>
+        <translation>終わる翼の区間</translation>
+    </message>
+    <message>
+        <source>Rib Group</source>
+        <translation>リブグループ</translation>
+    </message>
+    <message>
+        <source>Removed rib group</source>
+        <translation>削除されたリブグループ</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>前縁</translation>
+    </message>
+    <message>
+        <source>Skin</source>
+        <translation>外板</translation>
+    </message>
+    <message>
+        <source>Joiner</source>
+        <translation>ジョイナー</translation>
+    </message>
+    <message>
+        <source>Flap</source>
+        <translation>フラップ</translation>
+    </message>
+    <message>
+        <source>Aileron</source>
+        <translation>エルロン</translation>
+    </message>
+    <message>
+        <source>Edge stock</source>
+        <translation>縁材</translation>
+    </message>
+    <message>
+        <source>Lightening</source>
+        <translation>肉抜き</translation>
+    </message>
+    <message>
+        <source>Control surface</source>
+        <translation>操縦翼面</translation>
+    </message>
+    <message>
+        <source>The stock along the leading and the trailing edge; a click on a mark in the view selects it too</source>
+        <translation>前縁と後縁に沿う縁材。ビューのマークをクリックしても選択できます</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>スケッチ</translation>
+    </message>
+    <message>
+        <source>Triangle</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>三角形</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>フィット済み</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>外板</translation>
+    </message>
+    <message>
+        <source>Sheeting on the ribs or a hollow shell; a click on a mark in the view selects it too</source>
+        <translation>リブに張る板、または中空シェル。ビューのマークをクリックしても選択できます</translation>
+    </message>
+    <message>
+        <source>Upper</source>
+        <comment>a skin&apos;s side, short</comment>
+        <translation>上面</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <comment>a skin&apos;s side, short</comment>
+        <translation>下面</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <comment>a skin&apos;s sides, short</comment>
+        <translation>両方</translation>
+    </message>
+    <message>
+        <source>Lightening openings</source>
+        <translation>肉抜き穴</translation>
+    </message>
+    <message>
+        <source>Openings that make the ribs lighter; a click on a mark in the view selects them too</source>
+        <translation>リブを軽くする穴。ビューのマークをクリックしても選択できます</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <comment>an opening, short</comment>
+        <translation>長方形</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <comment>an opening, short</comment>
+        <translation>スケッチ</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>ジョイント</translation>
+    </message>
+    <message>
+        <source>Where the wing comes apart; a click on a mark in the view selects the joint too</source>
+        <translation>翼を分割する位置。ビューのマークをクリックしてもジョイントを選択できます</translation>
+    </message>
+    <message>
+        <source>Control surfaces</source>
+        <translation>操縦翼面</translation>
+    </message>
+    <message>
+        <source>Hinge</source>
+        <translation>ヒンジ</translation>
+    </message>
+    <message>
+        <source>Ailerons and flaps cut from the wing; a click on a mark in the view selects one too</source>
+        <translation>翼から切り出すエルロンとフラップ。ビューのマークをクリックしても選択できます</translation>
+    </message>
+    <message>
+        <source>No edge stock</source>
+        <translation>縁材なし</translation>
+    </message>
+    <message>
+        <source>Add Edge Stock</source>
+        <translation>縁材を追加</translation>
+    </message>
+    <message>
+        <source>Duplicate Edge Stock</source>
+        <translation>縁材を複製</translation>
+    </message>
+    <message>
+        <source>Remove Edge Stock</source>
+        <translation>縁材を削除</translation>
+    </message>
+    <message>
+        <source>No skins</source>
+        <translation>外板なし</translation>
+    </message>
+    <message>
+        <source>Add Skin</source>
+        <translation>外板を追加</translation>
+    </message>
+    <message>
+        <source>Duplicate Skin</source>
+        <translation>外板を複製</translation>
+    </message>
+    <message>
+        <source>Remove Skin</source>
+        <translation>外板を削除</translation>
+    </message>
+    <message>
+        <source>Add Openings</source>
+        <translation>肉抜き穴を追加</translation>
+    </message>
+    <message>
+        <source>Duplicate Openings</source>
+        <translation>肉抜き穴を複製</translation>
+    </message>
+    <message>
+        <source>Remove Openings</source>
+        <translation>肉抜き穴を削除</translation>
+    </message>
+    <message>
+        <source>No joints</source>
+        <translation>ジョイントなし</translation>
+    </message>
+    <message>
+        <source>Add Joint</source>
+        <translation>ジョイントを追加</translation>
+    </message>
+    <message>
+        <source>Duplicate Joint</source>
+        <translation>ジョイントを複製</translation>
+    </message>
+    <message>
+        <source>Remove Joint</source>
+        <translation>ジョイントを削除</translation>
+    </message>
+    <message>
+        <source>No control surfaces</source>
+        <translation>操縦翼面なし</translation>
+    </message>
+    <message>
+        <source>Add Control Surface</source>
+        <translation>操縦翼面を追加</translation>
+    </message>
+    <message>
+        <source>Duplicate Control Surface</source>
+        <translation>操縦翼面を複製</translation>
+    </message>
+    <message>
+        <source>Remove Control Surface</source>
+        <translation>操縦翼面を削除</translation>
+    </message>
+    <message>
+        <source>New stock goes along the leading edge, the next along the trailing edge</source>
+        <translation>新しい縁材は前縁に沿い、その次は後縁に沿います</translation>
+    </message>
+    <message>
+        <source>A new skin covers both surfaces of every panel</source>
+        <translation>新しい外板は、すべてのパネルの上下両面を覆います</translation>
+    </message>
+    <message>
+        <source>New openings are in every rib, between its spars</source>
+        <translation>新しい肉抜き穴は、すべてのリブの桁の間に設けます</translation>
+    </message>
+    <message>
+        <source>A new joint is where two panels meet, or at the root of a wing with one panel</source>
+        <translation>新しいジョイントは2つのパネルの境目、またはパネルが1つの翼では翼根に設けます</translation>
+    </message>
+    <message>
+        <source>A new control surface is an aileron in the outer panel</source>
+        <translation>新しい操縦翼面は、外側のパネルのエルロンになります</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>表とボディ名に使う縁材の名前</translation>
+    </message>
+    <message>
+        <source>By its edge</source>
+        <translation>縁に応じた名前</translation>
+    </message>
+    <message>
+        <source>Which edge of the wing the stock makes</source>
+        <translation>縁材が翼のどちらの縁になるか</translation>
+    </message>
+    <message>
+        <source>Fitted to the Wing: its front or rear part; the others: a bar set into it</source>
+        <translation>「翼に合わせる」: 翼の前部または後部になります。その他: 翼に差し込む棒になります</translation>
+    </message>
+    <message>
+        <source>Along the chord</source>
+        <translation>翼弦方向</translation>
+    </message>
+    <message>
+        <source>End Width</source>
+        <translation>端の幅</translation>
+    </message>
+    <message>
+        <source>Along the chord at its outer end; empty: the same width</source>
+        <translation>外側の端での翼弦方向の幅。空欄: 同じ幅</translation>
+    </message>
+    <message>
+        <source>Across the chord</source>
+        <translation>翼弦に直交する方向</translation>
+    </message>
+    <message>
+        <source>Of the round bar</source>
+        <translation>丸棒の直径</translation>
+    </message>
+    <message>
+        <source>A closed profile: the sketch&apos;s origin is on the edge, its x axis goes into the wing</source>
+        <translation>閉じたプロファイル: スケッチの原点が縁の上にあり、x軸が翼の内側へ向くもの</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s; None: the one any new body has</source>
+        <translation>縁材の材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>The way the wood&apos;s grain runs in the stock</source>
+        <translation>縁材の木目の方向</translation>
+    </message>
+    <message>
+        <source>Edge stock place and allowances</source>
+        <translation>縁材の位置と余裕</translation>
+    </message>
+    <message>
+        <source>Room between the stock and the ribs</source>
+        <translation>縁材とリブの間のすきま</translation>
+    </message>
+    <message>
+        <source>Machining Allowance</source>
+        <translation>加工代</translation>
+    </message>
+    <message>
+        <source>Left on every side of the blank that the stock is cut from</source>
+        <translation>縁材を切り出すブランクの各面に残す量</translation>
+    </message>
+    <message>
+        <source>Skin panels</source>
+        <translation>外板のパネル</translation>
+    </message>
+    <message>
+        <source>The panels the skin is in</source>
+        <translation>外板を設けるパネル</translation>
+    </message>
+    <message>
+        <source>The skin&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>表とボディ名に使う外板の名前</translation>
+    </message>
+    <message>
+        <source>By its form</source>
+        <translation>形式に応じた名前</translation>
+    </message>
+    <message>
+        <source>Sheeting: a sheet on each surface; Hollow Shell: one closed body all round</source>
+        <translation>板張り: 各面に1枚の板。中空シェル: 全周を囲む1つの閉じたボディ</translation>
+    </message>
+    <message>
+        <source>The surfaces of the wing that the sheeting covers</source>
+        <translation>板張りで覆う翼の面</translation>
+    </message>
+    <message>
+        <source>Of the skin, square to the wing&apos;s surface</source>
+        <translation>外板の厚さ。翼の表面に垂直に測ります</translation>
+    </message>
+    <message>
+        <source>Lower Thickness</source>
+        <translation>下面の厚さ</translation>
+    </message>
+    <message>
+        <source>Of the skin on the lower surface; empty: the same thickness</source>
+        <translation>下面の外板の厚さ。空欄: 同じ厚さ</translation>
+    </message>
+    <message>
+        <source>Root Wall</source>
+        <translation>翼根の壁</translation>
+    </message>
+    <message>
+        <source>The wall that closes the shell at its inner end; empty: the skin&apos;s thickness</source>
+        <translation>シェルの内側の端を閉じる壁。空欄: 外板の厚さ</translation>
+    </message>
+    <message>
+        <source>Tip Wall</source>
+        <translation>翼端の壁</translation>
+    </message>
+    <message>
+        <source>The wall that closes the shell at its outer end; empty: the skin&apos;s thickness</source>
+        <translation>シェルの外側の端を閉じる壁。空欄: 外板の厚さ</translation>
+    </message>
+    <message>
+        <source>Front Limit</source>
+        <translation>前の境界</translation>
+    </message>
+    <message>
+        <source>Rear Limit</source>
+        <translation>後ろの境界</translation>
+    </message>
+    <message>
+        <source>Where on the chord the sheeting starts</source>
+        <translation>板張りが始まる翼弦上の位置</translation>
+    </message>
+    <message>
+        <source>Where on the chord the sheeting ends</source>
+        <translation>板張りが終わる翼弦上の位置</translation>
+    </message>
+    <message>
+        <source>Front Share</source>
+        <translation>前の割合</translation>
+    </message>
+    <message>
+        <source>Rear Share</source>
+        <translation>後ろの割合</translation>
+    </message>
+    <message>
+        <source>Front Distance</source>
+        <translation>前の距離</translation>
+    </message>
+    <message>
+        <source>Rear Distance</source>
+        <translation>後ろの距離</translation>
+    </message>
+    <message>
+        <source>Front Spar</source>
+        <translation>前の桁</translation>
+    </message>
+    <message>
+        <source>Rear Spar</source>
+        <translation>後ろの桁</translation>
+    </message>
+    <message>
+        <source>The spar in whose middle the sheeting ends</source>
+        <translation>板張りの端が中央に来る桁</translation>
+    </message>
+    <message>
+        <source>Skin Panels</source>
+        <translation>外板のパネル</translation>
+    </message>
+    <message>
+        <source>The panels the skin is in; All Panels: all of the structure&apos;s</source>
+        <translation>外板を設けるパネル。すべてのパネル: 構造のすべてのパネル</translation>
+    </message>
+    <message>
+        <source>The skin&apos;s; None: the one any new body has</source>
+        <translation>外板の材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>The way the wood&apos;s grain runs in the skin</source>
+        <translation>外板の木目の方向</translation>
+    </message>
+    <message>
+        <source>A rib group that gets the openings</source>
+        <translation>肉抜き穴を設けるリブグループ</translation>
+    </message>
+    <message>
+        <source>Add Group</source>
+        <translation>グループを追加</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>グループ%1</translation>
+    </message>
+    <message>
+        <source>Lightened rib groups</source>
+        <translation>肉抜きするリブグループ</translation>
+    </message>
+    <message>
+        <source>The rib groups that get the openings</source>
+        <translation>肉抜き穴を設けるリブグループ</translation>
+    </message>
+    <message>
+        <source>The openings&apos; name in the table</source>
+        <translation>表に使う肉抜き穴の名前</translation>
+    </message>
+    <message>
+        <source>One opening between two spars; Along the Rib: it follows the rib&apos;s edge</source>
+        <translation>2本の桁の間に1つの穴。リブに沿う: 穴がリブの縁に沿います</translation>
+    </message>
+    <message>
+        <source>Of the openings&apos; corners</source>
+        <translation>穴の角の半径</translation>
+    </message>
+    <message>
+        <source>A closed profile put into the middle of each space between spars</source>
+        <translation>桁の間の各空間の中央に配置する閉じたプロファイル</translation>
+    </message>
+    <message>
+        <source>Edge Width</source>
+        <translation>縁の幅</translation>
+    </message>
+    <message>
+        <source>The least material between an opening and the rib&apos;s edge</source>
+        <translation>穴とリブの縁の間に残す最小の材料幅</translation>
+    </message>
+    <message>
+        <source>Web Width</source>
+        <translation>穴の間の幅</translation>
+    </message>
+    <message>
+        <source>The least material between an opening and a spar&apos;s cutout or another opening</source>
+        <translation>穴と、桁の切り抜きまたは別の穴との間に残す最小の材料幅</translation>
+    </message>
+    <message>
+        <source>In Ribs Of</source>
+        <translation>対象のリブ</translation>
+    </message>
+    <message>
+        <source>Where on the chord the openings start, 0&#xa0;% the leading edge</source>
+        <translation>穴が始まる翼弦上の位置。0&#xa0;%が前縁</translation>
+    </message>
+    <message>
+        <source>Limits of the openings</source>
+        <translation>穴の範囲</translation>
+    </message>
+    <message>
+        <source>%1 to %2 of the chord</source>
+        <comment>shares of the chord</comment>
+        <translation>翼弦の%1～%2</translation>
+    </message>
+    <message>
+        <source>Where on the chord the openings end, 100&#xa0;% the trailing edge</source>
+        <translation>穴が終わる翼弦上の位置。100&#xa0;%が後縁</translation>
+    </message>
+    <message>
+        <source>Maximum Width</source>
+        <translation>最大幅</translation>
+    </message>
+    <message>
+        <source>The widest an opening gets along the chord; empty: no limit</source>
+        <translation>翼弦方向の穴の最大幅。空欄: 制限なし</translation>
+    </message>
+    <message>
+        <source>Maximum Height</source>
+        <translation>最大高さ</translation>
+    </message>
+    <message>
+        <source>The highest an opening gets; empty: no limit</source>
+        <translation>穴の最大高さ。空欄: 制限なし</translation>
+    </message>
+    <message>
+        <source>Minimum Size</source>
+        <translation>最小サイズ</translation>
+    </message>
+    <message>
+        <source>An opening that would be smaller is left out</source>
+        <translation>これより小さくなる穴は省略します</translation>
+    </message>
+    <message>
+        <source>Kept Parts</source>
+        <translation>残す部分</translation>
+    </message>
+    <message>
+        <source>Add Kept Part</source>
+        <translation>残す部分を追加</translation>
+    </message>
+    <message>
+        <source>Kept part %1</source>
+        <translation>残す部分%1</translation>
+    </message>
+    <message>
+        <source>Parts of the chord that stay whole</source>
+        <translation>穴をあけずに残す翼弦の部分</translation>
+    </message>
+    <message>
+        <source>Parts of the chord without openings</source>
+        <translation>穴のない翼弦の部分</translation>
+    </message>
+    <message>
+        <source>Whole Ribs</source>
+        <translation>穴なしのリブ</translation>
+    </message>
+    <message>
+        <source>A rib that gets no openings</source>
+        <translation>穴を設けないリブ</translation>
+    </message>
+    <message>
+        <source>Add Whole Rib</source>
+        <translation>穴なしのリブを追加</translation>
+    </message>
+    <message>
+        <source>Whole rib %1</source>
+        <translation>穴なしのリブ%1</translation>
+    </message>
+    <message>
+        <source>Ribs without openings</source>
+        <translation>穴のないリブ</translation>
+    </message>
+    <message>
+        <source>Ribs that get no openings</source>
+        <translation>穴を設けないリブ</translation>
+    </message>
+    <message>
+        <source>The joiner&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>表とボディ名に使うジョイナーの名前</translation>
+    </message>
+    <message>
+        <source>Where the wing comes apart</source>
+        <translation>翼を分割する位置</translation>
+    </message>
+    <message>
+        <source>Angled: bent at the joint, along the panel on each side</source>
+        <translation>折れ曲がり: ジョイントで曲がり、両側ともパネルに沿います</translation>
+    </message>
+    <message>
+        <source>The shape the joiner has across its length</source>
+        <translation>ジョイナーの長さ方向に直交する断面形状</translation>
+    </message>
+    <message>
+        <source>On Chord By</source>
+        <translation>翼弦位置の指定</translation>
+    </message>
+    <message>
+        <source>On Chord</source>
+        <translation>翼弦位置</translation>
+    </message>
+    <message>
+        <source>Inner Depth</source>
+        <translation>内側の深さ</translation>
+    </message>
+    <message>
+        <source>How far the joiner goes into the side nearer the root</source>
+        <translation>翼根に近い側にジョイナーが入る長さ</translation>
+    </message>
+    <message>
+        <source>Outer Depth</source>
+        <translation>外側の深さ</translation>
+    </message>
+    <message>
+        <source>How far the joiner goes into the outer side</source>
+        <translation>外側にジョイナーが入る長さ</translation>
+    </message>
+    <message>
+        <source>The joiner&apos;s; None: the one any new body has</source>
+        <translation>ジョイナーの材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>Joint height, fit and sleeves</source>
+        <translation>ジョイントの高さ、はめあい、スリーブ</translation>
+    </message>
+    <message>
+        <source>with sleeves</source>
+        <translation>スリーブあり</translation>
+    </message>
+    <message>
+        <source>without sleeves</source>
+        <translation>スリーブなし</translation>
+    </message>
+    <message>
+        <source>What the joiner&apos;s height is measured from; Middle: halfway between the surfaces</source>
+        <translation>ジョイナーの高さを測る基準。中央: 上面と下面の中間</translation>
+    </message>
+    <message>
+        <source>Minimum Depth</source>
+        <translation>最小の深さ</translation>
+    </message>
+    <message>
+        <source>The check tells of a joiner that goes in less than this; empty: 1.5 times its height</source>
+        <translation>ジョイナーの入る長さがこれより短いと、確認で知らせます。空欄: 高さの1.5倍</translation>
+    </message>
+    <message>
+        <source>1.5 × height</source>
+        <comment>how far a joiner goes in at least</comment>
+        <translation>高さ × 1.5</translation>
+    </message>
+    <message>
+        <source>Room all round the joiner in its sleeves or in the ribs; the joiner keeps its size</source>
+        <translation>スリーブ内またはリブ内でジョイナーの全周に設けるすきま。ジョイナーの大きさは変わりません</translation>
+    </message>
+    <message>
+        <source>Sleeves</source>
+        <translation>スリーブ</translation>
+    </message>
+    <message>
+        <source>A tube in each side that the joiner slides into</source>
+        <translation>ジョイナーを差し込む、両側のパイプ</translation>
+    </message>
+    <message>
+        <source>Sleeve Wall</source>
+        <translation>スリーブの肉厚</translation>
+    </message>
+    <message>
+        <source>The thickness of the sleeves&apos; walls</source>
+        <translation>スリーブの壁の厚さ</translation>
+    </message>
+    <message>
+        <source>Sleeve Material</source>
+        <translation>スリーブの材料</translation>
+    </message>
+    <message>
+        <source>The sleeves&apos;; None: the one any new body has</source>
+        <translation>スリーブの材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>Pin Material</source>
+        <translation>ピンの材料</translation>
+    </message>
+    <message>
+        <source>The pins&apos;; None: the one any new body has</source>
+        <translation>ピンの材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>Of the pin</source>
+        <translation>ピンの直径</translation>
+    </message>
+    <message>
+        <source>How far the pin goes into each side</source>
+        <translation>両側にピンが入る長さ</translation>
+    </message>
+    <message>
+        <source>Room all round the pin</source>
+        <translation>ピンの全周に設けるすきま</translation>
+    </message>
+    <message>
+        <source>Add Pin</source>
+        <translation>ピンを追加</translation>
+    </message>
+    <message>
+        <source>Pin %1</source>
+        <translation>ピン%1</translation>
+    </message>
+    <message>
+        <source>Joint pins</source>
+        <translation>ジョイントのピン</translation>
+    </message>
+    <message>
+        <source>Pins beside the joiner that keep the two sides from turning</source>
+        <translation>両側が回転しないよう、ジョイナーの横に設けるピン</translation>
+    </message>
+    <message>
+        <source>The control surface&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>表とボディ名に使う操縦翼面の名前</translation>
+    </message>
+    <message>
+        <source>By its kind</source>
+        <translation>種類に応じた名前</translation>
+    </message>
+    <message>
+        <source>Ailerons move against each other on the two halves, flaps together</source>
+        <translation>エルロンは左右で逆向きに、フラップは一緒に動きます</translation>
+    </message>
+    <message>
+        <source>Hinge Line</source>
+        <translation>ヒンジライン</translation>
+    </message>
+    <message>
+        <source>Where on the chord the surface turns, 100&#xa0;% the trailing edge</source>
+        <translation>操縦翼面が回転する翼弦上の位置。100&#xa0;%が後縁</translation>
+    </message>
+    <message>
+        <source>Hinge Line at End</source>
+        <translation>終端のヒンジライン</translation>
+    </message>
+    <message>
+        <source>The same at its outer end; empty: as at the start</source>
+        <translation>外側の端での同じ値。空欄: 始端と同じ</translation>
+    </message>
+    <message>
+        <source>Hinge Height</source>
+        <translation>ヒンジの高さ</translation>
+    </message>
+    <message>
+        <source>How high in the wing the surface turns</source>
+        <translation>操縦翼面が回転する、翼内の高さ</translation>
+    </message>
+    <message>
+        <source>From the wing to the hinge line</source>
+        <translation>翼からヒンジラインまで</translation>
+    </message>
+    <message>
+        <source>The control surface&apos;s; None: the one any new body has</source>
+        <translation>操縦翼面の材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>Bevel Angle</source>
+        <translation>ベベル角</translation>
+    </message>
+    <message>
+        <source>Of the surface&apos;s front, from the hinge line to both surfaces, so that it can turn</source>
+        <translation>操縦翼面の前側で、回転できるようにヒンジラインから上下の面へ付ける角度</translation>
+    </message>
+    <message>
+        <source>Control surface travel</source>
+        <translation>操縦翼面の舵角</translation>
+    </message>
+    <message>
+        <source>%1 up, %2 down</source>
+        <comment>how far a control surface turns</comment>
+        <translation>上%1、下%2</translation>
+    </message>
+    <message>
+        <source>End Clearance</source>
+        <translation>端のすきま</translation>
+    </message>
+    <message>
+        <source>Room between each end of the surface and the wing</source>
+        <translation>操縦翼面の両端と翼との間のすきま</translation>
+    </message>
+    <message>
+        <source>Neutral Angle</source>
+        <translation>中立角</translation>
+    </message>
+    <message>
+        <source>The surface at rest; positive: its trailing edge down</source>
+        <translation>静止時の操縦翼面の角度。正の値: 後縁が下がります</translation>
+    </message>
+    <message>
+        <source>Travel Up</source>
+        <translation>上げ舵角</translation>
+    </message>
+    <message>
+        <source>How far the trailing edge goes up from neutral</source>
+        <translation>後縁が中立から上がる角度</translation>
+    </message>
+    <message>
+        <source>Travel Down</source>
+        <translation>下げ舵角</translation>
+    </message>
+    <message>
+        <source>How far the trailing edge goes down from neutral</source>
+        <translation>後縁が中立から下がる角度</translation>
+    </message>
+    <message>
+        <source>Flat Hinges</source>
+        <translation>平ヒンジ</translation>
+    </message>
+    <message>
+        <source>Control surface hinges</source>
+        <translation>操縦翼面のヒンジ</translation>
+    </message>
+    <message>
+        <source>Hinges of two leaves and a pin with their recesses, evenly spaced</source>
+        <translation>2枚の羽根と1本のピンからなるヒンジとその彫り込み。等間隔に配置します</translation>
+    </message>
+    <message>
+        <source>How many, 24 at most</source>
+        <translation>ヒンジの数。最大24</translation>
+    </message>
+    <message>
+        <source>Hinge Width</source>
+        <translation>ヒンジの幅</translation>
+    </message>
+    <message>
+        <source>Along the hinge line</source>
+        <translation>ヒンジラインに沿った長さ</translation>
+    </message>
+    <message>
+        <source>Leaf Length</source>
+        <translation>羽根の長さ</translation>
+    </message>
+    <message>
+        <source>From the hinge line into the wing and into the surface</source>
+        <translation>ヒンジラインから翼側と操縦翼面側へそれぞれ入る長さ</translation>
+    </message>
+    <message>
+        <source>Leaf Thickness</source>
+        <translation>羽根の厚さ</translation>
+    </message>
+    <message>
+        <source>Of each leaf</source>
+        <translation>羽根1枚の厚さ</translation>
+    </message>
+    <message>
+        <source>Of the hinge pin</source>
+        <translation>ヒンジピンの直径</translation>
+    </message>
+    <message>
+        <source>Hinge Clearance</source>
+        <translation>ヒンジのすきま</translation>
+    </message>
+    <message>
+        <source>Room round the hinge in its recesses</source>
+        <translation>彫り込みの中でヒンジの周囲に設けるすきま</translation>
+    </message>
+    <message>
+        <source>Hinge Material</source>
+        <translation>ヒンジの材料</translation>
+    </message>
+    <message>
+        <source>The hinges&apos;; None: the one any new body has</source>
+        <translation>ヒンジの材料。なし: 新規ボディの既定の材料</translation>
+    </message>
+    <message>
+        <source>As the openings</source>
+        <translation>肉抜き穴の設定どおり</translation>
+    </message>
+    <message>
+        <source>Own Openings</source>
+        <translation>独自の肉抜き穴</translation>
+    </message>
+    <message>
+        <source>Removed openings</source>
+        <translation>削除された肉抜き穴</translation>
+    </message>
+    <message>
+        <source>The openings that are others in this rib</source>
+        <translation>このリブで変える肉抜き穴</translation>
+    </message>
+    <message>
+        <source>The least material to the rib&apos;s edge in this rib</source>
+        <translation>このリブで、リブの縁までに残す最小の材料幅</translation>
+    </message>
+    <message>
+        <source>The least material between openings in this rib</source>
+        <translation>このリブで、穴の間に残す最小の材料幅</translation>
+    </message>
+    <message>
+        <source>The widest an opening gets in this rib</source>
+        <translation>このリブでの穴の最大幅</translation>
+    </message>
+    <message>
+        <source>The highest an opening gets in this rib</source>
+        <translation>このリブでの穴の最大高さ</translation>
+    </message>
+    <message>
+        <source>Add Own Openings</source>
+        <translation>独自の肉抜き穴を追加</translation>
+    </message>
+    <message>
+        <source>Openings %1</source>
+        <translation>肉抜き穴%1</translation>
+    </message>
+    <message>
+        <source>Own openings</source>
+        <translation>独自の肉抜き穴</translation>
+    </message>
+    <message>
+        <source>Lightening openings of this rib that are not as the others&apos;</source>
+        <translation>このリブの肉抜き穴のうち、他のリブと異なるもの</translation>
+    </message>
+    <message>
+        <source>Pick the sketch profile of %1.</source>
+        <translation>%1のスケッチプロファイルを指定してください。</translation>
+    </message>
+    <message>
+        <source>Choose the spar that %1 ends at.</source>
+        <translation>%1が終わる桁を選択してください。</translation>
+    </message>
+    <message>
+        <source>Choose at least one rib group for %1.</source>
+        <translation>%1のリブグループを1つ以上選択してください。</translation>
+    </message>
+    <message>
+        <source>Choose the openings that are others in the single rib.</source>
+        <translation>個別リブで変える肉抜き穴を選択してください。</translation>
+    </message>
+    <message>
+        <source>The single rib has two entries for the same openings. Remove one of them.</source>
+        <translation>個別リブに同じ肉抜き穴の項目が2つあります。どちらかを削除してください。</translation>
     </message>
 </context>
 <context>
@@ -49325,6 +53176,11 @@ Kept together, the components get: %2</source>
         <source>Table</source>
         <extracomment>The caption of Inspection Table under its toolbar icon, beside Hole Table, Bend Table and Custom Table.</extracomment>
         <translation>テーブル</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <extracomment>The caption of Wing Parameter under its toolbar icon, on the same tab as Wing: one parameter, in the singular.</extracomment>
+        <translation>パラメーター</translation>
     </message>
     <message>
         <source>Round</source>
@@ -50332,6 +54188,26 @@ Kept together, the components get: %2</source>
         <translation>ゼブラ</translation>
     </message>
     <message>
+        <source>To Sheet Parts</source>
+        <translation>板材部品に</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>切断計画</translation>
+    </message>
+    <message>
+        <source>Edit Plan</source>
+        <translation>計画を編集</translation>
+    </message>
+    <message>
+        <source>Compute</source>
+        <translation>計算</translation>
+    </message>
+    <message>
+        <source>Savings</source>
+        <translation>節約案</translation>
+    </message>
+    <message>
         <source>CNC Libraries</source>
         <translation>CNCライブラリ</translation>
     </message>
@@ -50372,6 +54248,14 @@ Kept together, the components get: %2</source>
         <translation>結果</translation>
     </message>
     <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
         <source>Controls</source>
         <translation>操縦翼面</translation>
     </message>
@@ -50406,6 +54290,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Silhouette</source>
         <translation>シルエット</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>プレート</translation>
     </message>
     <message>
         <source>On Save</source>
@@ -50484,8 +54372,16 @@ Kept together, the components get: %2</source>
         <translation>板の平坦化</translation>
     </message>
     <message>
+        <source>Face Distance</source>
+        <translation>面間距離</translation>
+    </message>
+    <message>
         <source>Living Hinge</source>
         <translation>ヒンジ</translation>
+    </message>
+    <message>
+        <source>Face Radius</source>
+        <translation>面の半径</translation>
     </message>
     <message>
         <source>Shaft Groove</source>
@@ -50676,8 +54572,28 @@ Kept together, the components get: %2</source>
         <translation>リンクを開く</translation>
     </message>
     <message>
+        <source>Missing Links</source>
+        <translation>リンク切れ</translation>
+    </message>
+    <message>
         <source>Transparent</source>
         <translation>透明</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>Simulate</source>
+        <translation>シミュレート</translation>
+    </message>
+    <message>
+        <source>Make</source>
+        <translation>製造</translation>
+    </message>
+    <message>
+        <source>Drawing</source>
+        <translation>図面</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -51055,6 +54971,10 @@ Kept together, the components get: %2</source>
         <translation>配管</translation>
     </message>
     <message>
+        <source>Delete</source>
+        <translation>削除</translation>
+    </message>
+    <message>
         <source>Close Drawing</source>
         <translation>図面を閉じる</translation>
     </message>
@@ -51159,6 +55079,22 @@ Kept together, the components get: %2</source>
         <translation>パターン</translation>
     </message>
     <message>
+        <source>3D Curves</source>
+        <translation>3D曲線</translation>
+    </message>
+    <message>
+        <source>Synchronous Modeling</source>
+        <translation>シンクロナスモデリング</translation>
+    </message>
+    <message>
+        <source>Saw</source>
+        <translation>のこ切断</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>のこ切断計画</translation>
+    </message>
+    <message>
         <source>Simulate</source>
         <translation>シミュレーション</translation>
     </message>
@@ -51251,6 +55187,16 @@ Kept together, the components get: %2</source>
     <message>
         <source>Vibration</source>
         <translation>振動</translation>
+    </message>
+    <message>
+        <source>Loudspeaker</source>
+        <extracomment>The Simulate workspace&apos;s tab: a loudspeaker&apos;s box, its drivers and their crossover.</extracomment>
+        <translation>スピーカー</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <extracomment>The Loudspeaker tab&apos;s group: the filters that share the sound among the drivers.</extracomment>
+        <translation>クロスオーバー</translation>
     </message>
     <message>
         <source>Drafting</source>
@@ -51427,6 +55373,371 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 is saved, but the window could not mark it as saved: %2</source>
         <translation>%1 が保存されましたが、ウィンドウは保存されたとマークできませんでした:%2</translation>
+    </message>
+</context>
+<context>
+    <name>SawTools</name>
+    <message>
+        <source>Plate of an imported body</source>
+        <translation>インポートしたボディの平板</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>平板</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>ソリッドを板材部品に変換</translation>
+    </message>
+    <message>
+        <source>A plate is a solid between two flat parallel faces, with straight edges and holes only straight through. A repeated component is converted once.</source>
+        <translation>平板とは、2つの平行な平らな面に挟まれ、エッジがまっすぐで、穴がまっすぐ貫通するものだけのソリッドです。繰り返し使われているコンポーネントは1回だけ変換されます。</translation>
+    </message>
+    <message>
+        <source>Thinnest plate</source>
+        <translation>最も薄い平板</translation>
+    </message>
+    <message>
+        <source>Solids thinner than this are no plates</source>
+        <translation>これより薄いソリッドは平板とみなしません</translation>
+    </message>
+    <message>
+        <source>Thickest plate</source>
+        <translation>最も厚い平板</translation>
+    </message>
+    <message>
+        <source>Solids thicker than this are no plates</source>
+        <translation>これより厚いソリッドは平板とみなしません</translation>
+    </message>
+    <message>
+        <source>A plate&apos;s shorter side is at least this many times its thickness: a bar is no plate</source>
+        <translation>平板の短辺は、少なくとも板厚のこの倍数です。棒材は平板ではありません</translation>
+    </message>
+    <message>
+        <source>Least width in thicknesses</source>
+        <translation>最小幅(板厚の倍数)</translation>
+    </message>
+    <message>
+        <source>Solid</source>
+        <translation>ソリッド</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>サイズ</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>板厚</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状態</translation>
+    </message>
+    <message>
+        <source>The design has no solids. Model or insert the plates first.</source>
+        <translation>デザインにソリッドがありません。先に平板をモデリングするか、挿入してください。</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>変換</translation>
+    </message>
+    <message>
+        <source>Converts the checked solids, one undo step</source>
+        <translation>チェックしたソリッドを変換します。元に戻す操作1回分になります</translation>
+    </message>
+    <message>
+        <source>Check the plates to convert</source>
+        <translation>変換する平板をチェックしてください</translation>
+    </message>
+    <message>
+        <source>Sheet part</source>
+        <translation>板材部品</translation>
+    </message>
+    <message>
+        <source>Uncertain</source>
+        <translation>不確実</translation>
+    </message>
+    <message>
+        <source>Sheet parts already</source>
+        <translation>すでに板材部品</translation>
+    </message>
+    <message>
+        <source>Not plates</source>
+        <translation>平板以外</translation>
+    </message>
+    <message>
+        <source>Solids converted to sheet parts: %1.</source>
+        <translation>板材部品に変換したソリッド: %1。</translation>
+    </message>
+    <message>
+        <source>%1 was not converted: %2.</source>
+        <translation>%1は変換されませんでした: %2。</translation>
+    </message>
+    <message>
+        <source>Which side of the part runs along the sheet&apos;s length, where the grain runs</source>
+        <translation>部品のどちらの辺をシートの長さ方向(木目の方向)に沿わせるか</translation>
+    </message>
+    <message>
+        <source>Free to turn</source>
+        <translation>自由に回転</translation>
+    </message>
+    <message>
+        <source>Along its length</source>
+        <translation>長さ方向</translation>
+    </message>
+    <message>
+        <source>Along its width</source>
+        <translation>幅方向</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>のこ切断計画</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan</source>
+        <translation>のこ切断計画を編集</translation>
+    </message>
+    <message>
+        <source>The sheet parts are laid out for straight cuts from edge to edge, on the fewest sheets. Each thickness and material gets sheets of its own. Uncheck a part made of other material: it is listed, not cut.</source>
+        <translation>板材部品は、端から端までの直線切断で、最も少ないシートに配置されます。板厚と材料ごとに別のシートを使います。別の材料で作る部品はチェックを外してください。一覧には載りますが、切断されません。</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts…</source>
+        <translation>ソリッドを板材部品に変換…</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>部材</translation>
+    </message>
+    <message>
+        <source>In Design</source>
+        <translation>デザイン内</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>数</translation>
+    </message>
+    <message>
+        <source>The design has no visible sheet parts to saw. Convert its plates to sheet parts, or make parts on the Sheet Parts tab.</source>
+        <translation>デザインに、のこで切断する表示中の板材部品がありません。平板を板材部品に変換するか、「板材」タブで部品を作成してください。</translation>
+    </message>
+    <message>
+        <source>Sheets to cut from:</source>
+        <translation>切断に使うシート:</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>幅</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>長さ</translation>
+    </message>
+    <message>
+        <source>&amp;Add Sheet Size</source>
+        <translation>シートサイズを追加(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Adds another sheet size to cut from</source>
+        <translation>切断に使う別のシートサイズを追加します</translation>
+    </message>
+    <message>
+        <source>The width the saw blade takes away</source>
+        <translation>のこ刃で失われる幅</translation>
+    </message>
+    <message>
+        <source>Edge trim</source>
+        <translation>端の切り落とし</translation>
+    </message>
+    <message>
+        <source>What is sawn off each edge of a sheet first</source>
+        <translation>最初にシートの各端から切り落とす量</translation>
+    </message>
+    <message>
+        <source>Warn below</source>
+        <translation>警告する幅</translation>
+    </message>
+    <message>
+        <source>A strip left over narrower than this is warned about: the sheets must then be exactly their size</source>
+        <translation>これより細い残りがあると警告します。その場合、シートは寸法どおりでなければなりません</translation>
+    </message>
+    <message>
+        <source>Check at least one part to saw</source>
+        <translation>切断する部材を1つ以上チェックしてください</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s width, across the grain</source>
+        <translation>シートの幅(木目に直交する方向)</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s length: the grain runs along the longer side</source>
+        <translation>シートの長さ。木目は長い辺に沿います</translation>
+    </message>
+    <message>
+        <source>Only for parts of this thickness</source>
+        <translation>この板厚の部材のみに使用</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>指定なし</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Takes this sheet size off the list</source>
+        <translation>このシートサイズを一覧から削除します</translation>
+    </message>
+    <message>
+        <source>Not a rectangle: checked, the rectangle around it is sawn</source>
+        <translation>長方形ではありません。チェックすると、それを囲む長方形を切断します</translation>
+    </message>
+    <message>
+        <source>Bent: checked, its Flat Pattern is sawn</source>
+        <translation>曲げがあります。チェックすると、その展開図を切断します</translation>
+    </message>
+    <message>
+        <source>New in the design</source>
+        <translation>デザインに新しく追加</translation>
+    </message>
+    <message>
+        <source>As in the design</source>
+        <translation>デザインのとおり</translation>
+    </message>
+    <message>
+        <source>How many are sawn</source>
+        <translation>切断する個数</translation>
+    </message>
+    <message>
+        <source>Cannot be sawn</source>
+        <translation>切断できません</translation>
+    </message>
+    <message>
+        <source>Solids that are plates but not sheet parts, not in the plan: %1.</source>
+        <translation>平板でありながら板材部品ではなく、計画に入っていないソリッド: %1。</translation>
+    </message>
+    <message>
+        <source>The design has no length parameter of its own to try. Add one in Edit Parameters and use it in the parts&apos; sizes.</source>
+        <translation>デザインに、試すことのできる独自の長さパラメーターがありません。「パラメーターを編集」で追加し、部品の寸法に使ってください。</translation>
+    </message>
+    <message>
+        <source>Find Savings</source>
+        <translation>節約案を検索</translation>
+    </message>
+    <message>
+        <source>Each value of the parameter is tried and the plan laid out with it. The design changes only when you use a value.</source>
+        <translation>パラメーターの各値を試し、その値で計画を配置します。値を使用するまでデザインは変わりません。</translation>
+    </message>
+    <message>
+        <source>The parameter whose values are tried</source>
+        <translation>値を試すパラメーター</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>開始</translation>
+    </message>
+    <message>
+        <source>The first value tried</source>
+        <translation>最初に試す値</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>終了</translation>
+    </message>
+    <message>
+        <source>The last value tried</source>
+        <translation>最後に試す値</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>増分</translation>
+    </message>
+    <message>
+        <source>The step from a value to the next</source>
+        <translation>ある値から次の値までの増分</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>パラメーター</translation>
+    </message>
+    <message>
+        <source>&amp;Search</source>
+        <translation>検索(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Tries the values, the design unchanged</source>
+        <translation>デザインを変更せずに値を試します</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>値</translation>
+    </message>
+    <message>
+        <source>Sheets</source>
+        <translation>シート</translation>
+    </message>
+    <message>
+        <source>Search lists how many sheets each value takes.</source>
+        <translation>「検索」で、各値に必要なシートの枚数を一覧にします。</translation>
+    </message>
+    <message>
+        <source>Use Value</source>
+        <translation>値を使用</translation>
+    </message>
+    <message>
+        <source>Sets the parameter and lays the plan out again, one undo step</source>
+        <translation>パラメーターを設定し、計画を配置し直します。元に戻す操作1回分になります</translation>
+    </message>
+    <message>
+        <source>Choose another value than the design has</source>
+        <translation>デザインの現在の値とは別の値を選択してください</translation>
+    </message>
+    <message>
+        <source>The design&apos;s value now</source>
+        <translation>デザインの現在の値</translation>
+    </message>
+    <message>
+        <source>%1 takes %2, %3 takes %4.</source>
+        <translation>%1では%2、%3では%4が必要です。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sheet(s)</source>
+        <translation>
+            <numerusform>シート%n枚</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Values without a plan: %1. The list says why.</source>
+        <translation>計画を作成できない値: %1。理由は一覧にあります。</translation>
+    </message>
+    <message>
+        <source>The number of sheets is the same at every value.</source>
+        <translation>シートの枚数はどの値でも同じです。</translation>
+    </message>
+    <message>
+        <source>Use Value of Find Savings</source>
+        <translation>「節約案を検索」の値を使用</translation>
+    </message>
+    <message>
+        <source>%1, the fewest possible</source>
+        <translation>%1、これが最少です</translation>
+    </message>
+    <message>
+        <source>%1, at least %2 needed</source>
+        <translation>%1、少なくとも%2枚必要</translation>
+    </message>
+    <message>
+        <source>%1: %2.</source>
+        <translation>%1: %2。</translation>
     </message>
 </context>
 <context>
@@ -52062,6 +56373,10 @@ Kept together, the components get: %2</source>
         <translation>アイコンのサイズ</translation>
     </message>
     <message>
+        <source>Command panel icon size</source>
+        <translation>コマンドパネルのアイコンのサイズ</translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation>フォント</translation>
     </message>
@@ -52630,8 +56945,8 @@ Kept together, the components get: %2</source>
         <translation>Ctrlでプレビューを非表示</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>押し出しのドロップダウンリスト</translation>
+        <source>Use drop-down lists for command options</source>
+        <translation>コマンドのオプションにドロップダウンリストを使用</translation>
     </message>
     <message>
         <source>Suppliers&apos; region</source>
@@ -53970,8 +58285,9 @@ Kept together, the components get: %2</source>
         <translation>%1サイクル</translation>
     </message>
     <message>
-        <source>Red to Green</source>
-        <translation>赤から緑</translation>
+        <source>%1 (reversed)</source>
+        <extracomment>%1 a palette (&quot;Traffic Palette&quot;) that runs the other way: red at the lowest value.</extracomment>
+        <translation>%1 (反転)</translation>
     </message>
     <message>
         <source>%1 (magnitude)</source>
@@ -53998,6 +58314,16 @@ Kept together, the components get: %2</source>
         <translation>最小%1(暗)～最大%2(明)</translation>
     </message>
     <message>
+        <source>Lowest %1 (blue) to highest %2 (red)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>最小%1(青)～最大%2(赤)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (purple) to highest %2 (yellow)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>最小%1(紫)～最大%2(黄)</translation>
+    </message>
+    <message>
         <source>Lowest %1 (blue) to highest %2 (violet)</source>
         <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
         <translation>最小%1(青)～最大%2(紫)</translation>
@@ -54016,6 +58342,16 @@ Kept together, the components get: %2</source>
         <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3</source>
         <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
         <translation>最小%1(暗)～最大%2(明)、変形 ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (red); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>最小%1(青)～最大%2(赤)、変形 ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (purple) to highest %2 (yellow); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>最小%1(紫)～最大%2(黄)、変形 ×%3</translation>
     </message>
     <message>
         <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3</source>
@@ -54077,10 +58413,6 @@ Kept together, the components get: %2</source>
         <translation>最新ではありません: デザインが変更されました</translation>
     </message>
     <message>
-        <source>Colors: %1</source>
-        <translation>色: %1</translation>
-    </message>
-    <message>
         <source>Deformation ×%1</source>
         <translation>変形×%1</translation>
     </message>
@@ -54095,10 +58427,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>; %1 bands</source>
         <translation>; %1段階</translation>
-    </message>
-    <message>
-        <source>; colors: %1</source>
-        <translation>; 色: %1</translation>
     </message>
     <message>
         <source>; gray: not known</source>
@@ -54116,6 +58444,11 @@ Kept together, the components get: %2</source>
     <message>
         <source>; %1 out of date: the design changed</source>
         <translation>; %1は最新ではありません: デザインが変更されました</translation>
+    </message>
+    <message>
+        <source>palette: %1</source>
+        <extracomment>%1 the name of the colors the values are drawn in (&quot;Traffic Palette&quot;).</extracomment>
+        <translation>パレット: %1</translation>
     </message>
     <message>
         <source>%1 to %2</source>
@@ -55085,6 +59418,10 @@ Kept together, the components get: %2</source>
         <source>outside the bodies</source>
         <translation>ボディの外側</translation>
     </message>
+    <message>
+        <source>the PDF could not be written</source>
+        <translation>PDFを書き込めませんでした</translation>
+    </message>
 </context>
 <context>
     <name>SimulationSolve</name>
@@ -55367,6 +59704,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Printed or molded plastic</source>
         <translation>3Dプリントまたは成形した樹脂</translation>
+    </message>
+    <message>
+        <source>%1, the bare material</source>
+        <translation>%1、材料のみ</translation>
     </message>
 </context>
 <context>
@@ -56374,6 +60715,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Drop a CAD file here to open it</source>
         <translation>CADファイルをここにドロップして開く</translation>
+    </message>
+    <message>
+        <source>Opens with the system&apos;s app</source>
+        <translation>システムのアプリで開く</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -57727,10 +62072,6 @@ Kept together, the components get: %2</source>
         <translation>言語、MitCadの起動時の動作、デザインの開き方</translation>
     </message>
     <message>
-        <source>Units, import tolerance, the distance new features start with, and picking</source>
-        <translation>単位、インポート時の許容差、新しいフィーチャーの初期距離、クリックでの選択</translation>
-    </message>
-    <message>
         <source>How sketches open and finish, draw, dimension and look</source>
         <translation>スケッチの開始と終了、作図、寸法、外観</translation>
     </message>
@@ -57749,10 +62090,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>The program 3D prints are sent to</source>
         <translation>3Dプリントの送信先プログラム</translation>
-    </message>
-    <message>
-        <source>The Extrude card&apos;s settings: the operation it starts with and how options show</source>
-        <translation>押し出しカードの設定: 初期操作とオプションの表示方法</translation>
     </message>
     <message>
         <source>Selection card</source>
@@ -58003,8 +62340,12 @@ Kept together, the components get: %2</source>
         <translation>作業時間</translation>
     </message>
     <message>
-        <source>Default distance, which Extrude, Chamfer and Offset start with, is on the Design page.</source>
-        <translation>押し出し、面取り、オフセットの初期値になる既定の距離は、「デザイン」ページにあります。</translation>
+        <source>Default distance, which Extrude, Chamfer and Offset start with, and Use drop-down lists for command options are on the Design page.</source>
+        <translation>押し出し、面取り、オフセットの初期値になる「既定の距離」と「コマンドのオプションにドロップダウンリストを使用」は、「デザイン」ページにあります。</translation>
+    </message>
+    <message>
+        <source>Command panel icon size, which every command&apos;s panel uses, is on the Appearance page.</source>
+        <translation>すべてのコマンドのパネルに使われる「コマンドパネルのアイコンのサイズ」は、「外観」ページにあります。</translation>
     </message>
     <message>
         <source>3D Print</source>
@@ -58013,6 +62354,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>This computer&apos;s graphics: the device for the Rendered view and Render Image, and the smoothing of edges</source>
         <translation>このコンピューターのグラフィックス: レンダリング表示と「画像をレンダリング」に使うデバイスと、エッジのスムージング</translation>
+    </message>
+    <message>
+        <source>Units, import tolerance, what command panels start with and show, and picking</source>
+        <translation>単位、インポート時の許容差、コマンドパネルの初期値と表示内容、クリックでの選択</translation>
+    </message>
+    <message>
+        <source>The Extrude card&apos;s settings: the operation a new extrusion starts with</source>
+        <translation>押し出しカードの設定: 新しい押し出しの初期操作</translation>
     </message>
     <message>
         <source>How MitCad looks for new versions</source>
@@ -58530,7 +62879,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Interference</source>
-        <translation>干渉</translation>
+        <translation>締め代</translation>
     </message>
     <message>
         <source>K-Factor</source>
@@ -59105,6 +63454,22 @@ Kept together, the components get: %2</source>
         <translation>先端の翼弦</translation>
     </message>
     <message>
+        <source>Cant Angle</source>
+        <translation>カント角</translation>
+    </message>
+    <message>
+        <source>Toe Angle</source>
+        <translation>トー角</translation>
+    </message>
+    <message>
+        <source>Winglet Tip Chord</source>
+        <translation>ウィングレットの翼端翼弦長</translation>
+    </message>
+    <message>
+        <source>Junction Radius</source>
+        <translation>接合部の半径</translation>
+    </message>
+    <message>
         <source>Pivot</source>
         <translation>ピボット</translation>
     </message>
@@ -59173,12 +63538,95 @@ Kept together, the components get: %2</source>
         <translation>一様荷重範囲</translation>
     </message>
     <message>
+        <source>Station Blade Angle</source>
+        <translation>ステーションのブレード角</translation>
+    </message>
+    <message>
+        <source>Station Chord</source>
+        <translation>ステーションの翼弦</translation>
+    </message>
+    <message>
+        <source>Station Diameter</source>
+        <translation>ステーションの直径</translation>
+    </message>
+    <message>
+        <source>Station Distance</source>
+        <translation>ステーションの距離</translation>
+    </message>
+    <message>
+        <source>Station Thickness</source>
+        <translation>ステーションの厚さ</translation>
+    </message>
+    <message>
+        <source>Tip Chord Reference</source>
+        <translation>先端の翼弦の基準点</translation>
+    </message>
+    <message>
+        <source>Tip End Chord</source>
+        <translation>最先端の翼弦</translation>
+    </message>
+    <message>
+        <source>Tip Length</source>
+        <translation>先端の長さ</translation>
+    </message>
+    <message>
+        <source>Rake Angle</source>
+        <translation>後傾角</translation>
+    </message>
+    <message>
+        <source>Size at Hub</source>
+        <translation>ハブでの大きさ</translation>
+    </message>
+    <message>
+        <source>Transition Length</source>
+        <translation>移行部の長さ</translation>
+    </message>
+    <message>
         <source>Z Offset</source>
         <translation>Zオフセット</translation>
     </message>
     <message>
         <source>%1 of Side 2</source>
         <translation>%1(側2)</translation>
+    </message>
+</context>
+<context>
+    <name>WingParameter</name>
+    <message>
+        <source>Seen from the front, with the wingtips; of the halves the wing has</source>
+        <translation>正面から見た長さ。翼端を含みます。作成済みの片翼分のみ</translation>
+    </message>
+    <message>
+        <source>Seen from above, without the wingtips; of the halves the wing has</source>
+        <translation>上から見た面積。翼端を除きます。作成済みの片翼分のみ</translation>
+    </message>
+    <message>
+        <source>Of the whole wing, both halves, without the wingtips; no unit</source>
+        <translation>両翼を合わせた翼全体の値。翼端を除きます。単位なし</translation>
+    </message>
+    <message>
+        <source>Without the wingtips</source>
+        <translation>翼端を除きます</translation>
+    </message>
+    <message>
+        <source>Of the halves that have the structure; no unit</source>
+        <translation>構造のある片翼分の数。単位なし</translation>
+    </message>
+    <message>
+        <source>Along the axes of all spars, of the halves that have the structure</source>
+        <translation>構造のある片翼分の、すべての桁の軸に沿った長さ</translation>
+    </message>
+    <message>
+        <source>Of the structure&apos;s bodies, each once, without the wing they are made in</source>
+        <translation>構造のボディを1回ずつ数えた値。元の翼は除きます</translation>
+    </message>
+    <message>
+        <source>In kilograms, as a plain number: the bodies&apos; volumes by their materials</source>
+        <translation>キログラム単位の単なる数値: 材料に基づくボディの体積から計算します</translation>
+    </message>
+    <message>
+        <source>Of the structure, in the coordinates of its component</source>
+        <translation>構造の重心。そのコンポーネントの座標で表します</translation>
     </message>
 </context>
 <context>
@@ -61727,6 +66175,30 @@ Kept together, the components get: %2</source>
         <source>Pick the geometry of: %1.</source>
         <translation>次の加工操作のジオメトリを指定してください: %1。</translation>
     </message>
+    <message numerus="yes">
+        <source>Take %n Sketch(es) out of their Folder</source>
+        <translation>
+            <numerusform>スケッチ%n個をフォルダーから取り出す</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Sketch(es) to %1</source>
+        <translation>
+            <numerusform>スケッチ%n個を%1に移動</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Take %n Construction Item(s) out of their Folder</source>
+        <translation>
+            <numerusform>補助形状%n個をフォルダーから取り出す</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Construction Item(s) to %1</source>
+        <translation>
+            <numerusform>補助形状%n個を%1に移動</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Dissolve Folder %1</source>
         <translation>フォルダー%1を解除</translation>
@@ -61822,8 +66294,21 @@ Kept together, the components get: %2</source>
         <translation>スケッチ</translation>
     </message>
     <message>
+        <source>Driver Data…</source>
+        <translation>ドライバー情報…</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <comment>a component&apos;s context menu: what is known of it</comment>
+        <translation>プロパティ</translation>
+    </message>
+    <message>
         <source>Edit Piping…</source>
         <translation>配管を編集…</translation>
+    </message>
+    <message>
+        <source>Use Source Name</source>
+        <translation>ソースの名前を使用</translation>
     </message>
     <message>
         <source>Board Options…</source>
@@ -61845,6 +66330,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Finish Edit in Place</source>
         <translation>その場での編集を終了</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links…</source>
+        <translation>見つからないリンクを解決…</translation>
     </message>
     <message>
         <source>Assembly Pose</source>
@@ -62381,6 +66870,10 @@ Kept together, the components get: %2</source>
         <translation>%1、ほか%2件</translation>
     </message>
     <message>
+        <source>%1 is a copy that %2 makes: edit or delete the pattern</source>
+        <translation>%1は%2が作成したコピーです。パターンを編集または削除してください</translation>
+    </message>
+    <message>
         <source>%1 belongs to %2, the assembly around the design edited in place</source>
         <translation>%1は、その場で編集中のデザインを含むアセンブリ%2に属しています</translation>
     </message>
@@ -62453,10 +66946,6 @@ Kept together, the components get: %2</source>
         <translation>削除(&amp;D)</translation>
     </message>
     <message>
-        <source>%1 could not be deleted:</source>
-        <translation>%1を削除できませんでした:</translation>
-    </message>
-    <message>
         <source>Show Each Mount</source>
         <translation>各取り付けを表示</translation>
     </message>
@@ -62521,6 +67010,10 @@ Kept together, the components get: %2</source>
         <translation>コンポーネントを非表示</translation>
     </message>
     <message>
+        <source>Hide Joint Origins</source>
+        <translation>ジョイント原点を非表示</translation>
+    </message>
+    <message>
         <source>Show Components</source>
         <translation>コンポーネントを表示</translation>
     </message>
@@ -62583,6 +67076,14 @@ Kept together, the components get: %2</source>
         </translation>
     </message>
     <message>
+        <source>%1 is no Build part: it is not in the cut list any more.</source>
+        <translation>%1は「建築」の部品ではありません。カットリストから外れました。</translation>
+    </message>
+    <message>
+        <source>Replaced %1 with %2.</source>
+        <translation>%1を%2に置き換えました。</translation>
+    </message>
+    <message>
         <source>%1 is suppressed while the condition holds (gives a number that is not 0), as Color == &apos;Black&apos; or Length &gt; 1 m. The features after it recompute when it changes.</source>
         <translation>Color == &apos;Black&apos;やLength &gt; 1 mのように、条件が成立して0以外の値を返す間は%1を抑制します。判定が変わると後続のフィーチャーを再計算します。</translation>
     </message>
@@ -62627,6 +67128,14 @@ Kept together, the components get: %2</source>
         <translation>セット: %3 の %2 個中 %1 番目のコピー、間隔 %4</translation>
     </message>
     <message>
+        <source>Plane: %1</source>
+        <translation>平面: %1</translation>
+    </message>
+    <message>
+        <source>Feature: %1</source>
+        <translation>フィーチャー: %1</translation>
+    </message>
+    <message>
         <source>Mount setup: %1</source>
         <translation>取り付け設定: %1</translation>
     </message>
@@ -62637,10 +67146,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Fastener: %1</source>
         <translation>締結具: %1</translation>
-    </message>
-    <message>
-        <source>Mount %1</source>
-        <translation>取り付け %1</translation>
     </message>
     <message>
         <source>Edit on Its Own</source>
@@ -63434,6 +67939,28 @@ Undo takes back the edit and the separation together.</source>
         <translation>クリックするとアセンブリポーズをオフにし、コンポーネントを組み立て位置に表示します</translation>
     </message>
     <message>
+        <source>These features in %1 could not be built:</source>
+        <translation>%1の次のフィーチャーを生成できませんでした:</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more, listed in the warning of its feature in the timeline</source>
+        <translation>
+            <numerusform>ほか%n件。タイムラインの該当フィーチャーの警告に一覧があります</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The linked file was not found: %1</source>
+        <translation>リンクされたファイルが見つかりませんでした: %1</translation>
+    </message>
+    <message>
+        <source>The bodies shown are those saved with this design, not the file&apos;s current ones.</source>
+        <translation>表示されているボディはこのデザインと一緒に保存されたもので、ファイルの現在のものではありません。</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Locate Missing File…</source>
+        <translation>右クリックして「見つからないファイルの場所を指定…」を選択してください</translation>
+    </message>
+    <message>
         <source>Board: %1</source>
         <translation>板: %1</translation>
     </message>
@@ -63686,6 +68213,12 @@ Undo takes back the edit and the separation together.</source>
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1: loudspeaker of %n body(s)</source>
+        <translation>
+            <numerusform>%1: %n個のボディのスピーカー</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
         <translation>
             <numerusform>%1: %n個のボディの静解析</numerusform>
@@ -63714,6 +68247,14 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source> (not checked at this speed and size)</source>
         <translation> (この速度と寸法では未検証)</translation>
+    </message>
+    <message>
+        <source>; 3 dB down at %1</source>
+        <translation>; %1で3 dB低下</translation>
+    </message>
+    <message>
+        <source>; the design changed since it was solved</source>
+        <translation>; 解析後にデザインが変更されました</translation>
     </message>
     <message>
         <source>%1 %2 (study&apos;s own)</source>
@@ -63900,6 +68441,11 @@ Undo takes back the edit and the separation together.</source>
         <translation>%1: %2の保持した結果と、解析時のパラメーター</translation>
     </message>
     <message>
+        <source>%1 (cannot be opened here)</source>
+        <extracomment>A simulation study&apos;s row in the Browser; %1 its name.</extracomment>
+        <translation>%1 (ここでは開けません)</translation>
+    </message>
+    <message>
         <source>Motion Studies</source>
         <translation>モーションスタディ</translation>
     </message>
@@ -64036,6 +68582,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Used by %1 in %2</source>
         <translation>%2内の%1によって使用</translation>
+    </message>
+    <message>
+        <source>%1 cannot be opened in this version of MitCad. It stays in the design as it is.</source>
+        <translation>%1はこのバージョンのMitCadでは開けません。デザインにはそのまま残ります。</translation>
     </message>
     <message>
         <source>Hide the set&apos;s items</source>
@@ -68624,6 +73174,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>%1の保存には選択が必要です。そのMitCad Cloudプロジェクトを開き、「今すぐアップロードを再試行」を使用してください。</translation>
     </message>
     <message>
+        <source>Someone else saved a newer version of %1 first. It was taken: you had changed only what is hidden or shown.</source>
+        <translation>他のユーザーが先に%1の新しいバージョンを保存しました。変更されていたのは表示と非表示の状態だけだったため、新しいバージョンを採用しました。</translation>
+    </message>
+    <message>
         <source>Saved to MitCad Cloud.</source>
         <translation>MitCad Cloudに保存しました。</translation>
     </message>
@@ -71406,6 +75960,10 @@ Sign in now?</source>
         <translation>依存関係を表示</translation>
     </message>
     <message>
+        <source>Dependencies of %1</source>
+        <translation>%1の依存関係</translation>
+    </message>
+    <message>
         <source>no object is chosen</source>
         <translation>オブジェクトが選択されていません</translation>
     </message>
@@ -71591,6 +76149,26 @@ Sign in now?</source>
         <translation>デザインのプロパティ</translation>
     </message>
     <message>
+        <source>The file&apos;s name</source>
+        <translation>ファイルの名前</translation>
+    </message>
+    <message>
+        <source>%1 (the file&apos;s name)</source>
+        <translation>%1(ファイルの名前)</translation>
+    </message>
+    <message>
+        <source>What the assemblies that link this design call it. Leave it empty to use the file&apos;s name. The title is separate.</source>
+        <translation>このデザインをリンクするアセンブリでの呼び名です。空欄にするとファイルの名前を使います。タイトルとは別のものです。</translation>
+    </message>
+    <message>
+        <source>What the assemblies that link this design call it. It follows a formula: change it with Rename on the design&apos;s row in the Browser.</source>
+        <translation>このデザインをリンクするアセンブリでの呼び名です。数式に従っているため、ブラウザーのデザインの行にある「名前を変更」で変更してください。</translation>
+    </message>
+    <message>
+        <source>Component &amp;name:</source>
+        <translation>コンポーネント名(&amp;N):</translation>
+    </message>
+    <message>
         <source>&amp;Title:</source>
         <translation>タイトル(&amp;T):</translation>
     </message>
@@ -71611,8 +76189,8 @@ Sign in now?</source>
         <translation>コメント(&amp;C):</translation>
     </message>
     <message>
-        <source>Kept with the design as the root component&apos;s property set Summary; drawing title blocks show its title, author and comments.</source>
-        <translation>ルートコンポーネントのプロパティセット「概要」としてデザインに保存します。タイトル、作成者、コメントは図面の表題欄に表示されます。</translation>
+        <source>The fields from the title on are kept with the design as the root component&apos;s property set Summary; drawing title blocks show its title, author and comments.</source>
+        <translation>タイトル以降の項目は、ルートコンポーネントのプロパティセット「概要」としてデザインとともに保存されます。図面の表題欄には、そのタイトル、作成者、コメントが表示されます。</translation>
     </message>
     <message>
         <source>Summary</source>
@@ -71657,6 +76235,10 @@ Sign in now?</source>
     <message>
         <source>Statistics</source>
         <translation>統計</translation>
+    </message>
+    <message>
+        <source>Another component of this design already has this name. Enter another one.</source>
+        <translation>このデザインの別のコンポーネントがすでにこの名前を使っています。別の名前を入力してください。</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -72544,6 +77126,79 @@ Sign in now?</source>
     </message>
 </context>
 <context>
+    <name>mitcad::EmptyListNote</name>
+    <message>
+        <source>Looking for a component with this part number…</source>
+        <translation>この部品番号のコンポーネントを検索中…</translation>
+    </message>
+    <message>
+        <source>Reading the components from MitCad Cloud…</source>
+        <translation>MitCad Cloudからコンポーネントを読み込み中…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not be reached.</source>
+        <translation>MitCad Cloudに接続できませんでした。</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>再試行</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden by the filters</source>
+        <extracomment>%n components.</extracomment>
+        <translation>
+            <numerusform>フィルターで%n件が非表示</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>すべて表示</translation>
+    </message>
+    <message>
+        <source>No favorites yet. Star a component (the star on its tile, or %1) to list it here.</source>
+        <extracomment>%1 a shortcut: &quot;Star a component (the star on its tile, or Ctrl+D)&quot;.</extracomment>
+        <translation>お気に入りはまだありません。コンポーネントに星を付けると(タイルの星または%1)、ここに表示されます。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components</source>
+        <extracomment>%1 a group: &quot;Nothing in Wood. 12 in all components&quot;.</extracomment>
+        <translation>
+            <numerusform>%1には何もありません。すべてのコンポーネントでは%n件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show in All Components</source>
+        <translation>すべてのコンポーネントで表示</translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components, hidden by the filters</source>
+        <translation>
+            <numerusform>%1には何もありません。すべてのコンポーネントでは%n件がフィルターで非表示</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No component library is on this computer yet.</source>
+        <translation>このコンピューターにはまだコンポーネントライブラリがありません。</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Nothing found for &quot;%1&quot;. Try fewer words, or a standard or a size alone.</source>
+        <extracomment>%1 the words searched for.</extracomment>
+        <translation>「%1」に一致するものは見つかりませんでした。語句を減らすか、規格またはサイズだけでお試しください。</translation>
+    </message>
+    <message>
+        <source>No components.</source>
+        <translation>コンポーネントがありません。</translation>
+    </message>
+    <message>
+        <source>No components in %1.</source>
+        <translation>%1にコンポーネントがありません。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ExplodeViewDialog</name>
     <message>
         <source>geometry</source>
@@ -72908,6 +77563,10 @@ Sign in now?</source>
     <message>
         <source>The file&apos;s stored bodies replace them, so that the item can build on those</source>
         <translation>ファイルに保存されたボディで置き換えます。項目がそれらのボディを使って生成されるようになります</translation>
+    </message>
+    <message>
+        <source>Stopping: the remaining items keep their places in the timeline without a result (%1 s)</source>
+        <translation>停止中。残りの項目は結果のないままタイムラインでの位置を保ちます(%1 s)</translation>
     </message>
     <message>
         <source>Stopping: the remaining items come in as the file&apos;s bodies (%1 s)</source>
@@ -74253,40 +78912,16 @@ Sign in now?</source>
         <translation>コミュニティ</translation>
     </message>
     <message>
-        <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
-        <translation>名前、規格、サイズ、タグで検索(例: 4762、M5)</translation>
-    </message>
-    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Reading the component…&lt;/p&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;コンポーネントを読み込み中…&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>Accepted licenses</source>
-        <translation>許可するライセンス</translation>
-    </message>
-    <message>
-        <source>Any license</source>
-        <translation>すべてのライセンス</translation>
-    </message>
-    <message>
-        <source>The licenses a component may have to be shown</source>
-        <translation>これらのライセンスに該当するコンポーネントを表示します</translation>
-    </message>
-    <message>
-        <source>Show items &amp;without a license</source>
-        <translation>ライセンスがない項目を表示(&amp;W)</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>ソース</translation>
+        <source>Piping Component</source>
+        <translation>配管コンポーネント</translation>
     </message>
     <message>
         <source>Where the components shown come from</source>
         <translation>表示されるコンポーネントの提供元</translation>
-    </message>
-    <message>
-        <source>All sources</source>
-        <translation>すべてのソース</translation>
     </message>
     <message>
         <source>My own</source>
@@ -74295,6 +78930,14 @@ Sign in now?</source>
     <message>
         <source>Show Pro and &amp;Enterprise libraries</source>
         <translation>ProおよびEnterpriseのライブラリを表示(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Only components for &amp;pipes</source>
+        <translation>配管用コンポーネントのみ(&amp;P)</translation>
+    </message>
+    <message>
+        <source>List only pipes, fittings, valves and other components with a pipe end</source>
+        <translation>パイプ、継手、バルブなど、パイプ端のあるコンポーネントだけを一覧に表示します</translation>
     </message>
     <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
@@ -74343,15 +78986,6 @@ Sign in now?</source>
     <message>
         <source>&amp;Update</source>
         <translation>更新(&amp;U)</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;Looking for a component with this part number…&lt;/p&gt;</source>
-        <translation>&lt;p&gt;この部品番号のコンポーネントを検索中…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or %1) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
-        <extracomment>%1 a shortcut: &quot;(the star on its tile, or Ctrl+D)&quot;.</extracomment>
-        <translation>&lt;p&gt;お気に入りはまだありません。コンポーネントのカードの星をクリックするか%1を押すと、&lt;b&gt;お気に入り&lt;/b&gt;に表示されます。&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;This component could not be read from its library. Press &lt;b&gt;Update&lt;/b&gt; to download the library again.&lt;/p&gt;</source>
@@ -74422,26 +79056,6 @@ Sign in now?</source>
         <translation>ライブラリ%1 %2をMitCad Cloudからダウンロード</translation>
     </message>
     <message>
-        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;p&gt;MitCad Cloudからコンポーネントを読み込み中…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;MitCad Cloudからコンポーネントを読み込めませんでした。&lt;b&gt;更新&lt;/b&gt;を押すと再試行します。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;%1 別のグループを選ぶか、検索語や絞り込み条件を変更してください。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;No library is fetched yet. Press &lt;b&gt;Update&lt;/b&gt; to fetch the enabled libraries; add sources in &lt;b&gt;Library Sources…&lt;/b&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;まだライブラリを取得していません。&lt;b&gt;更新&lt;/b&gt;で有効なライブラリを取得できます。&lt;b&gt;ライブラリの取得元…&lt;/b&gt;で取得元を追加できます。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;見つかりませんでした。&lt;b&gt;更新&lt;/b&gt;で新しいバージョンを取得するか、&lt;b&gt;ライブラリの取得元…&lt;/b&gt;で取得元を追加してください。許可するライセンスに該当しない項目は、指定がない限り非表示です。&lt;/p&gt;</translation>
-    </message>
-    <message>
         <source>Verified</source>
         <translation>検証済み</translation>
     </message>
@@ -74508,6 +79122,22 @@ Sign in now?</source>
         <translation>ライブラリから挿入</translation>
     </message>
     <message>
+        <source>All</source>
+        <translation>すべて</translation>
+    </message>
+    <message>
+        <source>S&amp;ource:</source>
+        <translation>取得元(&amp;O):</translation>
+    </message>
+    <message>
+        <source>Only the components with this license</source>
+        <translation>このライセンスのコンポーネントのみ</translation>
+    </message>
+    <message>
+        <source>&amp;License:</source>
+        <translation>ライセンス(&amp;L):</translation>
+    </message>
+    <message>
         <source>List MitCad&apos;s libraries that need a subscription, also those on this computer</source>
         <translation>サブスクリプションが必要なMitCadのライブラリを、このコンピューターにあるものも含めて一覧表示します</translation>
     </message>
@@ -74522,6 +79152,10 @@ Sign in now?</source>
     <message>
         <source>Download the newer versions of the enabled library sources</source>
         <translation>有効なライブラリソースの新しいバージョンをダウンロード</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>ライセンスなし</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
@@ -74550,6 +79184,10 @@ Sign in now?</source>
     <message>
         <source>&lt;b&gt;License:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;ライセンス:&lt;/b&gt; %1</translation>
+    </message>
+    <message>
+        <source>Its author has not said how it may be used. Ask before you share a design that contains it.</source>
+        <translation>作成者が利用条件を示していません。これを含むデザインを共有する前に確認してください。</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Not for print services&lt;/b&gt;&lt;br&gt;Its library does not allow printing this part as a service. Your own export and Send to Slicer are not affected.&lt;/p&gt;</source>
@@ -75989,6 +80627,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>デザイン内の全スケッチの電球アイコンをオンにします</translation>
     </message>
     <message>
+        <source>%1: pick a plane or a planar face for its 3D sketch. Esc cancels.</source>
+        <translation>%1: 3Dスケッチの平面または平らな面を指定してください。Escキーでキャンセルします。</translation>
+    </message>
+    <message>
         <source>Shows or hides the construction planes, axes, points and curves everywhere</source>
         <translation>すべての場所で構築平面、構築軸、点、曲線を表示または非表示にします</translation>
     </message>
@@ -76077,6 +80719,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>デザイン内の全スケッチの電球アイコンをオフにします</translation>
     </message>
     <message>
+        <source>Hides or shows the selected bodies, components, sketches and joint origins</source>
+        <translation>選択したボディ、コンポーネント、スケッチ、ジョイント原点の表示と非表示を切り替えます</translation>
+    </message>
+    <message>
+        <source>Select a body, component, sketch, construction geometry or joint origin to hide or show it</source>
+        <translation>表示または非表示にするボディ、コンポーネント、スケッチ、補助形状、ジョイント原点を選択してください</translation>
+    </message>
+    <message>
         <source>Its panel cannot edit this feature: %1 Its values can be changed in Edit Parameters.</source>
         <translation>このパネルではフィーチャーを編集できません: %1 値は「パラメーターを編集」で変更できます。</translation>
     </message>
@@ -76133,6 +80783,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>LABELレイヤー上のコンポーネント名</translation>
     </message>
     <message>
+        <source>the cut sheet is not a saw plan: Make › Saw makes one</source>
+        <translation>このカットシートはのこ切断計画ではありません: 「製造 › のこ切断」で作成できます</translation>
+    </message>
+    <message>
+        <source>it does not work on a saw plan</source>
+        <translation>のこ切断計画では使用できません</translation>
+    </message>
+    <message>
         <source>Close Drawing</source>
         <translation>図面を閉じる</translation>
     </message>
@@ -76145,8 +80803,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>部品表(図面)</translation>
     </message>
     <message>
-        <source>the drawing&apos;s component has no sheet-metal body of its own</source>
-        <translation>図面のコンポーネント自体に板金ボディがありません</translation>
+        <source>the drawing&apos;s component has no sheet-metal body</source>
+        <translation>図面のコンポーネントに板金ボディがありません</translation>
     </message>
     <message>
         <source>open a drawing sketch first</source>
@@ -76287,6 +80945,30 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Writes the sheet&apos;s plasma cutting program as G-code for grbl</source>
         <translation>シートのプラズマ切断プログラムをgrbl用のGコードとして書き出します</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan…</source>
+        <translation>のこ切断計画を編集…</translation>
+    </message>
+    <message>
+        <source>Changes the plan&apos;s parts, the sheets they are cut from and the saw</source>
+        <translation>計画の部材、切断に使うシート、のこを変更します</translation>
+    </message>
+    <message>
+        <source>Compute Again</source>
+        <translation>再計算</translation>
+    </message>
+    <message>
+        <source>Lays the saw plan out again from the design as it is now</source>
+        <translation>デザインの現在の状態から、のこ切断計画を配置し直します</translation>
+    </message>
+    <message>
+        <source>Find Savings…</source>
+        <translation>節約案を検索…</translation>
+    </message>
+    <message>
+        <source>Tries a parameter&apos;s values and lists how many sheets each takes</source>
+        <translation>パラメーターの値を試し、それぞれに必要なシートの枚数を一覧にします</translation>
     </message>
     <message>
         <source>There is no drawing %1.</source>
@@ -76567,6 +81249,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
         <translation>コンポーネントの挿入を中止しました。キャンセルされたデザイン以降は挿入されていません。</translation>
+    </message>
+    <message>
+        <source>stopped early, the rest kept its places in the timeline without a result</source>
+        <translation>途中で停止しました。残りの項目は結果のないままタイムラインでの位置を保っています</translation>
     </message>
     <message>
         <source>Opened %1 as a drawing.</source>
@@ -77245,6 +81931,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ライブラリのコンポーネントをリンクまたはコピーとして配置します</translation>
     </message>
     <message>
+        <source>Piping Component</source>
+        <translation>配管コンポーネント</translation>
+    </message>
+    <message>
+        <source>Places a valve or another library component that has a pipe end</source>
+        <translation>バルブなど、パイプ端のあるライブラリコンポーネントを配置します</translation>
+    </message>
+    <message>
         <source>Components in This Design…</source>
         <translation>このデザイン内のコンポーネント…</translation>
     </message>
@@ -77687,12 +82381,24 @@ Choose its file to repair the projections?</source>
         <translation>選択したコンポーネントのリンクされたデザインを専用のタブで開きます</translation>
     </message>
     <message>
+        <source>Resolve Missing Links…</source>
+        <translation>見つからないリンクを解決…</translation>
+    </message>
+    <message>
+        <source>Lists the linked designs whose files were not found, to locate them</source>
+        <translation>ファイルが見つからなかったリンクされたデザインを一覧表示し、場所を指定できるようにします</translation>
+    </message>
+    <message>
         <source>Select a linked component or a body of it to open its linked design.</source>
         <translation>リンクされたデザインを開くには、リンクされたコンポーネントまたはそのボディを選択してください。</translation>
     </message>
     <message>
         <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
         <translation>共有ソース%1を編集中です。保存すると、これをリンクしている他のアセンブリに影響します。</translation>
+    </message>
+    <message>
+        <source>%1 is named after its linked design.</source>
+        <translation>%1にはリンクされたデザインの名前が付いています。</translation>
     </message>
     <message>
         <source>Dimension %1</source>
@@ -77706,10 +82412,20 @@ Choose its file to repair the projections?</source>
         <source>%1, %2: %3</source>
         <translation>%1、%2: %3</translation>
     </message>
+    <message>
+        <source>%1 (its geometry may be on another body now)</source>
+        <translation>%1(ジオメトリが今は別のボディにある可能性があります)</translation>
+    </message>
     <message numerus="yes">
         <source>and %n more</source>
         <translation>
             <numerusform>ほか%n件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updating leaves %n item(s) broken: the geometry they use was not found for certain in the linked design.</source>
+        <translation>
+            <numerusform>更新すると %n 個の項目が破損します: 使用しているジオメトリがリンクされたデザインで確実には見つかりませんでした。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -77731,8 +82447,8 @@ Choose its file to repair the projections?</source>
         <translation>%1 を再アタッチ</translation>
     </message>
     <message>
-        <source>%1 uses geometry that is no longer in the linked design. The geometry at the same place among the linked part&apos;s faces is highlighted.</source>
-        <translation>%1 はリンクされたデザインにもうないジオメトリを使用しています。リンク部品の面のうち同じ位置にあるジオメトリを強調表示しています。</translation>
+        <source>%1 uses geometry that was not found when the linked design was read again. The geometry at the same place among the linked part&apos;s faces is highlighted.</source>
+        <translation>%1が使用しているジオメトリは、リンクされたデザインの再読み込み時に見つかりませんでした。リンク部品の面のうち同じ位置にあるジオメトリを強調表示しています。</translation>
     </message>
     <message>
         <source>Use Proposed re-attaches it there; Pick Again… opens it to pick the geometry. Its other settings stay.</source>
@@ -79660,6 +84376,30 @@ Inserts the saved design.</source>
     <message>
         <source>Surfaces to Cut</source>
         <translation>加工する面</translation>
+    </message>
+    <message>
+        <source>Load %1</source>
+        <translation>負荷 %1</translation>
+    </message>
+    <message>
+        <source>Stepover %1</source>
+        <translation>横送り %1</translation>
+    </message>
+    <message>
+        <source>Cusp %1</source>
+        <translation>カスプ %1</translation>
+    </message>
+    <message>
+        <source>Step %1</source>
+        <translation>切込み %1</translation>
+    </message>
+    <message>
+        <source>Leave %1</source>
+        <translation>仕上げ代 %1</translation>
+    </message>
+    <message>
+        <source>Z %1 to %2</source>
+        <translation>Z %1～%2</translation>
     </message>
     <message>
         <source>The setup whose toolpaths are played back</source>
@@ -83340,56 +88080,84 @@ Name:</source>
         <translation>部材を削除</translation>
     </message>
     <message>
-        <source>Delete %1 Members</source>
-        <translation>部材を%1個削除</translation>
-    </message>
-    <message>
         <source>Delete Spacing Set</source>
         <translation>間隔セットを削除</translation>
-    </message>
-    <message>
-        <source>Delete %1 Spacing Sets</source>
-        <translation>間隔セットを%1個削除</translation>
     </message>
     <message>
         <source>Delete Body</source>
         <translation>ボディを削除</translation>
     </message>
     <message>
-        <source>Delete %1 Bodies</source>
-        <translation>ボディを%1個削除</translation>
-    </message>
-    <message>
         <source>Delete Component</source>
         <translation>コンポーネントを削除</translation>
-    </message>
-    <message>
-        <source>Delete %1 Components</source>
-        <translation>コンポーネントを%1個削除</translation>
     </message>
     <message>
         <source>Delete Feature</source>
         <translation>フィーチャーを削除</translation>
     </message>
     <message>
-        <source>Delete %1 Features</source>
-        <translation>フィーチャーを%1個削除</translation>
-    </message>
-    <message>
         <source>Hide Body</source>
         <translation>ボディを非表示</translation>
-    </message>
-    <message>
-        <source>Hide %1 Bodies</source>
-        <translation>%1個のボディを非表示</translation>
     </message>
     <message>
         <source>Hide Component</source>
         <translation>コンポーネントを非表示</translation>
     </message>
     <message>
-        <source>Hide %1 Components</source>
-        <translation>コンポーネントを%1個非表示</translation>
+        <source>Hide Joint Origin</source>
+        <translation>ジョイント原点を非表示</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Members</source>
+        <translation>
+            <numerusform>%n本の部材を削除</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Spacing Sets</source>
+        <translation>
+            <numerusform>%n個の間隔セットを削除</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Bodies</source>
+        <translation>
+            <numerusform>%n個のボディを削除</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Components</source>
+        <translation>
+            <numerusform>%n個のコンポーネントを削除</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Features</source>
+        <translation>
+            <numerusform>%n個のフィーチャーを削除</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Bodies</source>
+        <translation>
+            <numerusform>%n個のボディを非表示</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Components</source>
+        <translation>
+            <numerusform>%n個のコンポーネントを非表示</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Joint Origins</source>
+        <translation>
+            <numerusform>%n個のジョイント原点を非表示</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>%1の原点を非表示</translation>
     </message>
     <message>
         <source>Transparent</source>
@@ -83446,6 +88214,10 @@ Name:</source>
     <message>
         <source>Locate Missing File…</source>
         <translation>見つからないファイルの場所を指定…</translation>
+    </message>
+    <message>
+        <source>Driver Data…</source>
+        <translation>ドライバー情報…</translation>
     </message>
     <message>
         <source>Save as Holder…</source>
@@ -83957,6 +88729,10 @@ Name:</source>
         <translation>スケッチの作成をキャンセルしました。</translation>
     </message>
     <message>
+        <source>%1 canceled.</source>
+        <translation>%1をキャンセルしました。</translation>
+    </message>
+    <message>
         <source>Computation canceled.</source>
         <translation>計算をキャンセルしました。</translation>
     </message>
@@ -84013,6 +88789,10 @@ Name:</source>
     <message>
         <source>Create Sketch is waiting for a plane: pick one or press Esc.</source>
         <translation>「スケッチを作成」で使う平面を選択するか、Escキーでキャンセルしてください。</translation>
+    </message>
+    <message>
+        <source>%1 is waiting for a plane: pick one or press Esc.</source>
+        <translation>%1は平面の指定を待っています。平面を指定するか、Escキーを押してください。</translation>
     </message>
     <message>
         <source>Finish the command or the sketch first.</source>
@@ -84305,6 +89085,10 @@ Name:</source>
 %2</source>
         <translation>%1を保存できませんでした:
 %2</translation>
+    </message>
+    <message>
+        <source>Your changes are not saved: use Save As to keep them elsewhere.</source>
+        <translation>変更は保存されていません。別の場所に残すには「名前を付けて保存」を使ってください。</translation>
     </message>
     <message>
         <source>Could not restore %1 after its version was refused. %2</source>
@@ -85030,6 +89814,22 @@ Name:</source>
         <translation>ボディの面を指定してください。平らな面では、「輪郭」の設定に従って、面方向から見たボディの輪郭または面のみを書き出します。円筒面または円すい面は、元の大きさのまま平らに展開します。</translation>
     </message>
     <message>
+        <source>Convert Solids to Sheet Parts…</source>
+        <translation>ソリッドを板材部品に変換…</translation>
+    </message>
+    <message>
+        <source>Finds the design&apos;s solids that are plates and makes them sheet parts</source>
+        <translation>デザイン内の平板のソリッドを見つけて板材部品にします</translation>
+    </message>
+    <message>
+        <source>Saw Plan…</source>
+        <translation>のこ切断計画…</translation>
+    </message>
+    <message>
+        <source>Lays sheet parts out for straight cuts on the fewest sheets, with the steps</source>
+        <translation>板材部品を直線切断で最も少ないシートに配置し、手順を示します</translation>
+    </message>
+    <message>
         <source>%1 nested on %2: %3.</source>
         <translation>%1を%2に配置しました: %3。</translation>
     </message>
@@ -85052,6 +89852,10 @@ Name:</source>
     <message>
         <source>Exported the outline of %1 seen along the face to %2 (in %3).</source>
         <translation>%1の面方向から見た輪郭を%2にエクスポートしました(%3)。</translation>
+    </message>
+    <message>
+        <source>Set %1</source>
+        <translation>%1を設定</translation>
     </message>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -85120,10 +89924,6 @@ Name:</source>
     <message>
         <source>Material: %1</source>
         <translation>材料: %1</translation>
-    </message>
-    <message>
-        <source>type a value</source>
-        <translation>値を入力</translation>
     </message>
     <message>
         <source>Own material: %1</source>
@@ -85586,14 +90386,6 @@ Name:</source>
     <message>
         <source>Hide/Show</source>
         <translation>表示/非表示</translation>
-    </message>
-    <message>
-        <source>Hides the selected items, or shows them when the first is hidden</source>
-        <translation>選択した項目を非表示にします。先頭の項目が非表示の場合は、選択した項目を表示します</translation>
-    </message>
-    <message>
-        <source>Select a body, component, sketch or construction geometry to hide or show it</source>
-        <translation>表示または非表示にするボディ、コンポーネント、スケッチ、補助形状を選択してください</translation>
     </message>
     <message>
         <source>Makes the selected bodies and components transparent, or opaque again</source>
@@ -90130,6 +94922,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>結果への影響を確認したいパラメーターを追加してください。</translation>
     </message>
     <message>
+        <source>A change edits the design, and Box Response follows at once. Solve then shows its effect on the rest.</source>
+        <translation>変更はデザインを編集し、「ボックスの応答」にすぐ反映されます。その後「解析」を行うと、ほかの結果への影響が表示されます。</translation>
+    </message>
+    <message>
         <source>A change edits the design and solves the study again.</source>
         <translation>変更するとデザインが編集され、スタディがもう一度解析されます。</translation>
     </message>
@@ -90676,8 +95472,20 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>面はすべりますが、離れたり食い込んだりしません: 対称面</translation>
     </message>
     <message>
+        <source>%1&apos;s tab cannot be shown now. Open the study in the Simulate workspace first.</source>
+        <translation>%1のタブは今は表示できません。先にシミュレーションワークスペースでスタディを開いてください。</translation>
+    </message>
+    <message>
         <source>the solve is being stopped</source>
         <translation>解析を停止しています</translation>
+    </message>
+    <message>
+        <source>the box is not ready: Box says why</source>
+        <translation>ボックスの準備ができていません。理由は「ボックス」に表示されます</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study is driven by its drivers and takes no supports or loads</source>
+        <translation>スピーカースタディはドライバーで駆動されるため、支持や荷重を設定できません</translation>
     </message>
     <message>
         <source>a fatigue study takes its supports and loads from the study it repeats</source>
@@ -90690,6 +95498,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>make a topology optimization first with New Study</source>
         <translation>先に「スタディを作成」でトポロジー最適化を作成してください</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study meshes its air and walls by itself</source>
+        <translation>スピーカースタディは空気と壁のメッシュを自動で生成します</translation>
     </message>
     <message>
         <source>a fatigue study has the bodies, materials and mesh of the study it repeats</source>
@@ -90716,6 +95528,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>先に「スタディを作成」で航空機、プロペラ、ポンプ、または外部流れのスタディを作成してください</translation>
     </message>
     <message>
+        <source>make an aircraft, propeller, pump, external flow or loudspeaker study first with New Study</source>
+        <translation>先に「スタディを作成」で航空機、プロペラ、ポンプ、外部流れ、またはスピーカーのスタディを作成してください</translation>
+    </message>
+    <message>
         <source>make an aircraft study first with New Study</source>
         <translation>先に「スタディを作成」で航空機スタディを作成してください</translation>
     </message>
@@ -90738,6 +95554,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>make a vibration study first with New Study</source>
         <translation>先に「スタディを作成」で振動スタディを作成してください</translation>
+    </message>
+    <message>
+        <source>make a loudspeaker study first with New Study</source>
+        <translation>先に「スタディを作成」でスピーカースタディを作成してください</translation>
     </message>
     <message>
         <source>study material</source>
@@ -90768,6 +95588,21 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <source>kept whole</source>
         <extracomment>A topology optimization keeps the body as it is.</extracomment>
         <translation>全体を残す</translation>
+    </message>
+    <message>
+        <source>heat</source>
+        <extracomment>What heats a body in a cooling study, or the temperature it is held at.</extracomment>
+        <translation>熱</translation>
+    </message>
+    <message>
+        <source>emissivity</source>
+        <extracomment>How well a body radiates heat, in a cooling study.</extracomment>
+        <translation>放射率</translation>
+    </message>
+    <message>
+        <source>damping material</source>
+        <extracomment>A body that damps the sound in a loudspeaker&apos;s box.</extracomment>
+        <translation>吸音材</translation>
     </message>
     <message>
         <source>fuselage</source>
@@ -91117,8 +95952,16 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>スタディの支持と荷重を、変形した形状上の結果に重ねて描きます</translation>
     </message>
     <message>
-        <source>The colors of the values; Green to Red shows a signed displacement or stress by its magnitude</source>
-        <translation>値の色。「緑～赤」では、符号付きの変位や応力を絶対値で表示します</translation>
+        <source>Palette</source>
+        <translation>パレット</translation>
+    </message>
+    <message>
+        <source>Traffic Palette colors signed values by magnitude; Purple to Yellow Palette is Viridis</source>
+        <translation>信号機パレットは符号付きの値を絶対値で色分けします。紫～黄パレットはViridisです</translation>
+    </message>
+    <message>
+        <source>How the color bar stands; Vertical has the highest value at the top and room for more values</source>
+        <translation>カラーバーの向き。「垂直」では最大値が上になり、より多くの値を表示できます</translation>
     </message>
     <message>
         <source>%1 is being meshed: Cancel Solve stops it.</source>
@@ -91255,10 +96098,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>グリッドのサイズを0より大きい値で指定してください。</translation>
     </message>
     <message>
-        <source>Color Scale</source>
-        <translation>カラースケール</translation>
-    </message>
-    <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
         <translation>%1は途中でキャンセルされました。エクスポートするには解析してください。</translation>
     </message>
@@ -91319,12 +96158,32 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>%1: 翼幅%2、平均翼弦%3、後退角%4°、上反角%5°</translation>
     </message>
     <message>
+        <source>%1: the shape of %2</source>
+        <translation>%1: %2の形状</translation>
+    </message>
+    <message>
         <source>Fuselage: length %1</source>
         <translation>胴体: 長さ%1</translation>
     </message>
     <message>
         <source>Tells which bodies are the wing, tail and fuselage, and shows their sections</source>
         <translation>主翼、尾翼、胴体のボディを指定し、その断面を表示します</translation>
+    </message>
+    <message>
+        <source>Linked Wing</source>
+        <translation>リンクされた翼</translation>
+    </message>
+    <message>
+        <source>Takes the shape from a Wing, and the mass from its bodies or a Wing Structure&apos;s parts</source>
+        <translation>形状を翼から、質量をそのボディまたは翼構造の部材から取得します</translation>
+    </message>
+    <message>
+        <source>Use Its Control Surfaces</source>
+        <translation>翼の操縦翼面を使用</translation>
+    </message>
+    <message>
+        <source>The control surfaces of the Wing Structure are the aircraft&apos;s too</source>
+        <translation>翼構造の操縦翼面を機体でも使います</translation>
     </message>
     <message>
         <source>Half Is Modeled</source>
@@ -91383,12 +96242,20 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>胴体のボディ: 抗力を増やし、安定性を下げます</translation>
     </message>
     <message>
+        <source>OK reads the wings linked and the bodies picked.</source>
+        <translation>「OK」でリンクした翼と指定したボディを読み取ります。</translation>
+    </message>
+    <message>
         <source>OK reads the bodies picked.</source>
         <translation>「OK」で指定したボディを読み取ります。</translation>
     </message>
     <message>
         <source>Read from the bodies</source>
         <translation>ボディから読み取った値</translation>
+    </message>
+    <message>
+        <source>Read from the design</source>
+        <translation>デザインから読み取った値</translation>
     </message>
     <message>
         <source>Sections Of</source>
@@ -91409,6 +96276,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The study&apos;s own value</source>
         <translation>スタディ固有の値</translation>
+    </message>
+    <message>
+        <source>Read from the linked wing</source>
+        <translation>リンクした翼から読み取った値</translation>
     </message>
     <message>
         <source>Chord</source>
@@ -91433,10 +96304,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Control Surfaces</source>
         <translation>操縦翼面</translation>
-    </message>
-    <message>
-        <source>Tells where the elevator, the ailerons and the rudder are</source>
-        <translation>エレベーター、エルロン、ラダーの位置を指定します</translation>
     </message>
     <message>
         <source>Elevator</source>
@@ -91479,28 +96346,52 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>始点 (%)</translation>
     </message>
     <message>
-        <source>Where it begins, from the root to the tip; empty: read from its bodies</source>
-        <translation>翼根から翼端に向かって始まる位置。空欄: ボディから読み取ります</translation>
-    </message>
-    <message>
         <source>To (%)</source>
         <translation>終点 (%)</translation>
-    </message>
-    <message>
-        <source>Where it ends, from the root to the tip; empty: read from its bodies</source>
-        <translation>翼根から翼端に向かって終わる位置。空欄: ボディから読み取ります</translation>
     </message>
     <message>
         <source>Hinge (%)</source>
         <translation>ヒンジ (%)</translation>
     </message>
     <message>
-        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: read from its bodies</source>
-        <translation>翼弦に沿ったヒンジの位置。0: 全体が動きます。空欄: ボディから読み取ります</translation>
+        <source>Tells where the elevator, the ailerons, the rudder and the flaps are</source>
+        <translation>エレベーター、エルロン、ラダー、フラップの位置を指定します</translation>
+    </message>
+    <message>
+        <source>Flaps</source>
+        <translation>フラップ</translation>
+    </message>
+    <message>
+        <source>The aircraft has flaps: both go down together, and you set how far</source>
+        <translation>機体にフラップがあります。両方が一緒に下がり、その角度を設定します</translation>
+    </message>
+    <message>
+        <source>%1: %2 to %3&#xa0;% of %4, hinge at %5&#xa0;%</source>
+        <translation>%1: %4の%2～%3&#xa0;%、ヒンジは%5&#xa0;%</translation>
+    </message>
+    <message>
+        <source>From the linked wing</source>
+        <translation>リンクした翼から</translation>
+    </message>
+    <message>
+        <source>Where it begins, from the root to the tip; empty: as read</source>
+        <translation>翼根から翼端に向かって始まる位置。空欄: 読み取った値</translation>
+    </message>
+    <message>
+        <source>Where it ends, from the root to the tip; empty: as read</source>
+        <translation>翼根から翼端に向かって終わる位置。空欄: 読み取った値</translation>
+    </message>
+    <message>
+        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: as read</source>
+        <translation>翼弦方向のヒンジの位置。0: 全体が回転します。空欄: 読み取った値</translation>
     </message>
     <message>
         <source>Tell the surfaces first: Surfaces.</source>
         <translation>先に「サーフェス」で翼面を指定してください。</translation>
+    </message>
+    <message>
+        <source>The linked wing has no such control surface: type From, To and Hinge.</source>
+        <translation>リンクした翼にその操縦翼面がありません。始点、終点、ヒンジを入力してください。</translation>
     </message>
     <message>
         <source>Pick its bodies, or type From, To and Hinge.</source>
@@ -94296,6 +99187,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>画像内のカラーバーのサイズ。100でビューと同じ</translation>
     </message>
     <message>
+        <source>Separate Color Bar</source>
+        <translation>カラーバーを分離</translation>
+    </message>
+    <message>
+        <source>Saves the model and the color bar as files of their own when each view is saved as PDF and SVG</source>
+        <translation>各ビューをPDFとSVGで保存するときに、モデルとカラーバーを別々のファイルとして保存します</translation>
+    </message>
+    <message>
         <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
         <translation>最小値と最大値の位置、または「メッシュを表示」の最も悪い要素に印を付けます</translation>
     </message>
@@ -94388,10 +99287,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>レポートを%1として保存できませんでした: %2</translation>
     </message>
     <message>
-        <source>the PDF could not be written</source>
-        <translation>PDFを書き込めませんでした</translation>
-    </message>
-    <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>%1のレポートを%2として保存しました。</translation>
     </message>
@@ -94408,6 +99303,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Could not save the view as %1: %2</source>
         <translation>ビューを%1として保存できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Could not print the report of %1.</source>
+        <translation>%1のレポートを印刷できませんでした。</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -94442,8 +99341,392 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>ボディの内部で発生する単位体積当たりの熱</translation>
     </message>
     <message>
+        <source>A solve that is stopped goes on from there.</source>
+        <translation>停止した解析はそこから続行されます。</translation>
+    </message>
+    <message>
+        <source>Drivers</source>
+        <translation>ドライバー</translation>
+    </message>
+    <message>
+        <source>Shows the study&apos;s drivers and opens the data of any of them</source>
+        <translation>スタディのドライバーを表示し、それぞれのデータを開きます</translation>
+    </message>
+    <message>
+        <source>No driver is among the study&apos;s bodies. A driver is a component with driver data: pick it below.</source>
+        <translation>スタディのボディにドライバーがありません。ドライバーとは、ドライバー情報を持つコンポーネントです。下で指定してください。</translation>
+    </message>
+    <message>
+        <source>Driver Data of %1…</source>
+        <translation>%1のドライバー情報…</translation>
+    </message>
+    <message>
+        <source>Another Component</source>
+        <translation>別のコンポーネント</translation>
+    </message>
+    <message>
+        <source>Click a component to make it a driver or a passive radiator, or a driver to change it</source>
+        <translation>コンポーネントをクリックしてドライバーまたはパッシブラジエーターにするか、ドライバーをクリックして変更します</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>ボックス</translation>
+    </message>
+    <message>
+        <source>Sets the box&apos;s ports, damping material and losses, and shows its air</source>
+        <translation>ボックスのポート、吸音材、損失を設定し、内部の空気を表示します</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>ポート</translation>
+    </message>
+    <message>
+        <source>What the results call the port</source>
+        <translation>結果に表示されるポートの名前</translation>
+    </message>
+    <message>
+        <source>Mouth</source>
+        <translation>開口</translation>
+    </message>
+    <message>
+        <source>The edges around the port&apos;s outer opening, which the study closes</source>
+        <translation>ポートの外側の開口を囲むエッジ。スタディがここを閉じます</translation>
+    </message>
+    <message>
+        <source>Inner End</source>
+        <translation>内側の端</translation>
+    </message>
+    <message>
+        <source>The edges around its inner end, for a port that bends; empty: found straight in</source>
+        <translation>曲がったポートの場合の、内側の端を囲むエッジ。空欄: まっすぐ内側で検出</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>長さ</translation>
+    </message>
+    <message>
+        <source>as found</source>
+        <translation>検出値</translation>
+    </message>
+    <message>
+        <source>The port&apos;s length along its middle; empty: the one found</source>
+        <translation>中心に沿ったポートの長さ。空欄: 検出値</translation>
+    </message>
+    <message>
+        <source>Length Parameter</source>
+        <translation>長さのパラメーター</translation>
+    </message>
+    <message>
+        <source>The design&apos;s parameter that is the port&apos;s length: Tune To changes it</source>
+        <translation>ポートの長さとなるデザインのパラメーター。「チューニング先」で変更されます</translation>
+    </message>
+    <message>
+        <source>Add Port</source>
+        <translation>ポートを追加</translation>
+    </message>
+    <message>
+        <source>Port %1</source>
+        <translation>ポート%1</translation>
+    </message>
+    <message>
+        <source>The box&apos;s openings: pick each one&apos;s outer rim</source>
+        <translation>ボックスの開口。それぞれの外側の縁を指定します</translation>
+    </message>
+    <message>
+        <source>Damping Material</source>
+        <translation>吸音材</translation>
+    </message>
+    <message>
+        <source>A body of the study that the sound goes through</source>
+        <translation>音が通り抜けるスタディのボディ</translation>
+    </message>
+    <message>
+        <source>What it is made of: loose wool, open-celled foam or felt</source>
+        <translation>材質: ほぐしたウール、連続気泡フォーム、またはフェルト</translation>
+    </message>
+    <message>
+        <source>Flow Resistivity (N·s/m⁴)</source>
+        <translation>流れ抵抗率 (N·s/m⁴)</translation>
+    </message>
+    <message>
+        <source>How strongly the material resists air that flows through it</source>
+        <translation>通り抜ける空気に対する材料の抵抗の強さ</translation>
+    </message>
+    <message>
+        <source>Add Damping Material</source>
+        <translation>吸音材を追加</translation>
+    </message>
+    <message>
+        <source>Damping Material %1</source>
+        <translation>吸音材%1</translation>
+    </message>
+    <message>
+        <source>The bodies that fill or line the box</source>
+        <translation>ボックスを満たす、または内張りするボディ</translation>
+    </message>
+    <message>
+        <source>Q by Absorption</source>
+        <translation>吸収によるQ</translation>
+    </message>
+    <message>
+        <source>The Q of what the walls and the air take; a smaller one loses more, 0: nothing</source>
+        <translation>壁と空気が吸収する分のQ。小さいほど損失が大きくなります。0: なし</translation>
+    </message>
+    <message>
+        <source>Losses</source>
+        <translation>損失</translation>
+    </message>
+    <message>
+        <source>Q by Leaks</source>
+        <translation>漏れによるQ</translation>
+    </message>
+    <message>
+        <source>The Q of small leaks; a smaller one loses more, 0: nothing</source>
+        <translation>小さな漏れのQ。小さいほど損失が大きくなります。0: なし</translation>
+    </message>
+    <message>
+        <source>Q by the Port</source>
+        <translation>ポートによるQ</translation>
+    </message>
+    <message>
+        <source>The Q of the friction in the port; a smaller one loses more, 0: nothing</source>
+        <translation>ポート内の摩擦のQ。小さいほど損失が大きくなります。0: なし</translation>
+    </message>
+    <message>
+        <source>The losses are usual starting values, not this box&apos;s. Once the box is built, change them until its impedance is as measured.</source>
+        <translation>損失は一般的な初期値で、このボックスの値ではありません。ボックスを製作したら、インピーダンスが実測値と一致するまで変更してください。</translation>
+    </message>
+    <message>
+        <source>The box as found</source>
+        <translation>検出されたボックス</translation>
+    </message>
+    <message>
+        <source>No usual box suits the driver&apos;s values, or they are not known yet.</source>
+        <translation>ドライバーの値に合う一般的なボックスがないか、値がまだわかっていません。</translation>
+    </message>
+    <message>
+        <source>Usual boxes for the driver</source>
+        <translation>ドライバーに合う一般的なボックス</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>ドライバー</translation>
+    </message>
+    <message>
+        <source>The driver whose usual boxes are shown beside this design</source>
+        <translation>このデザインの横に一般的なボックスを表示するドライバー</translation>
+    </message>
+    <message>
+        <source>Pick the edges around the mouth of Port %1.</source>
+        <translation>「ポート%1」の開口を囲むエッジを指定してください。</translation>
+    </message>
+    <message>
+        <source>Port %1: the edges of a rim are of one body.</source>
+        <translation>ポート%1: 1つの縁のエッジは同じボディのものにしてください。</translation>
+    </message>
+    <message>
+        <source>Pick the body of Damping Material %1.</source>
+        <translation>「吸音材%1」のボディを指定してください。</translation>
+    </message>
+    <message>
+        <source>A loss is 0 or more.</source>
+        <translation>損失は0以上です。</translation>
+    </message>
+    <message>
+        <source>The box is not closed</source>
+        <translation>ボックスが閉じていません</translation>
+    </message>
+    <message>
+        <source>Opening of %1</source>
+        <translation>%1の開口</translation>
+    </message>
+    <message>
+        <source>Opening</source>
+        <translation>開口</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Settings</source>
+        <translation>スピーカー設定</translation>
+    </message>
+    <message>
+        <source>Sets the voltage, where the loudspeaker plays, and what Solve works out</source>
+        <translation>電圧、スピーカーを鳴らす場所、「解析」で計算する内容を設定します</translation>
+    </message>
+    <message>
+        <source>Voltage (V)</source>
+        <translation>電圧 (V)</translation>
+    </message>
+    <message>
+        <source>The amplifier&apos;s voltage; 2.83&#xa0;V is 1&#xa0;W into 8&#xa0;Ω, as data sheets use</source>
+        <translation>アンプの電圧。2.83 Vは8 Ωで1 Wに相当し、データシートで使われる値です</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>距離</translation>
+    </message>
+    <message>
+        <source>Where the level is given, from the first driver; 1&#xa0;m is usual</source>
+        <translation>レベルを示す位置。最初のドライバーからの距離で、1 mが一般的です</translation>
+    </message>
+    <message>
+        <source>Box Response in a Large Wall</source>
+        <translation>大きな壁でのボックスの応答</translation>
+    </message>
+    <message>
+        <source>As data sheets give it; off: in the open, where the bass is up to 6 dB weaker</source>
+        <translation>データシートと同じ条件です。オフ: 開けた場所で、低音は最大6 dB弱くなります</translation>
+    </message>
+    <message>
+        <source>Air Temperature (°C)</source>
+        <translation>気温 (°C)</translation>
+    </message>
+    <message>
+        <source>Air Temperature (%1)</source>
+        <translation>気温 (%1)</translation>
+    </message>
+    <message>
+        <source>It sets the speed of sound</source>
+        <translation>音速を決めます</translation>
+    </message>
+    <message>
+        <source>Listener</source>
+        <translation>リスナー</translation>
+    </message>
+    <message>
+        <source>The way from the box to the listener; choose it when all drivers go up or down</source>
+        <translation>ボックスからリスナーへの方向。すべてのドライバーが上または下を向いている場合に選択します</translation>
+    </message>
+    <message>
+        <source>Solve Air and Walls</source>
+        <translation>空気と壁を解析</translation>
+    </message>
+    <message>
+        <source>Air and walls</source>
+        <translation>空気と壁</translation>
+    </message>
+    <message>
+        <source>Works out the standing waves inside and how the panels move</source>
+        <translation>内部の定在波とパネルの動きを計算します</translation>
+    </message>
+    <message>
+        <source>The Walls Move</source>
+        <translation>壁が動く</translation>
+    </message>
+    <message>
+        <source>Off: the walls are as if of stone, and only the air is solved</source>
+        <translation>オフ: 壁を石のように動かないものとし、空気だけを解析します</translation>
+    </message>
+    <message>
+        <source>Up To (Hz)</source>
+        <translation>上限 (Hz)</translation>
+    </message>
+    <message>
+        <source>From 50 to 5000&#xa0;Hz; a higher one needs a finer mesh</source>
+        <translation>50～5000&#xa0;Hz。高くするほど細かいメッシュが必要です</translation>
+    </message>
+    <message>
+        <source>What holds the box: feet at its corners, its bottom, or nothing (hung softly)</source>
+        <translation>ボックスの支え方: 角の足、底面、またはなし (柔らかく吊るす)</translation>
+    </message>
+    <message>
+        <source>Upwards</source>
+        <translation>上方向</translation>
+    </message>
+    <message>
+        <source>The way up in the design: where the box stands, and the vertical directivity</source>
+        <translation>デザインの上方向。ボックスが置かれる側と鉛直方向の指向性を決めます</translation>
+    </message>
+    <message>
+        <source>Solve Radiation</source>
+        <translation>放射を解析</translation>
+    </message>
+    <message>
         <source>Radiation</source>
         <translation>放射</translation>
+    </message>
+    <message>
+        <source>Works out the sound around the box, with its edges and its directivity</source>
+        <translation>エッジと指向性を含めて、ボックス周囲の音を計算します</translation>
+    </message>
+    <message>
+        <source>Plays</source>
+        <translation>設置場所</translation>
+    </message>
+    <message>
+        <source>What reflects the sound around the box</source>
+        <translation>ボックスの周囲で音を反射するもの</translation>
+    </message>
+    <message>
+        <source>From (Hz)</source>
+        <translation>開始 (Hz)</translation>
+    </message>
+    <message>
+        <source>The lowest frequency solved</source>
+        <translation>解析する最低周波数</translation>
+    </message>
+    <message>
+        <source>To (Hz)</source>
+        <translation>終了 (Hz)</translation>
+    </message>
+    <message>
+        <source>Up to 20&#xa0;000&#xa0;Hz; the time grows fast: Check tells it before Solve</source>
+        <translation>最大20&#xa0;000&#xa0;Hz。時間は急激に増えます。「解析」の前に「確認」でわかります</translation>
+    </message>
+    <message>
+        <source>Per Octave</source>
+        <translation>1オクターブあたり</translation>
+    </message>
+    <message>
+        <source>How many frequencies between one and its double; solved ones stay when it grows</source>
+        <translation>ある周波数とその2倍の間の周波数の数。増やしても解析済みの周波数は残ります</translation>
+    </message>
+    <message>
+        <source>Angle Step (°)</source>
+        <translation>角度ステップ (°)</translation>
+    </message>
+    <message>
+        <source>Between the directions of the directivity, from 2 to 45°</source>
+        <translation>指向性の方向の間隔、2～45°</translation>
+    </message>
+    <message>
+        <source>Directivity At</source>
+        <translation>指向性の距離</translation>
+    </message>
+    <message>
+        <source>How far from the box the directivity is worked out</source>
+        <translation>指向性を計算する、ボックスからの距離</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation>方法</translation>
+    </message>
+    <message>
+        <source>Direct keeps the whole matrix in memory; Iterative needs little memory and more time</source>
+        <translation>直接法は行列全体をメモリーに保持します。反復法は少ないメモリーで済みますが、時間がかかります</translation>
+    </message>
+    <message>
+        <source>What the results do not know</source>
+        <translation>結果に含まれないもの</translation>
+    </message>
+    <message>
+        <source>The voltage must be above 0.</source>
+        <translation>電圧は0より大きくしてください。</translation>
+    </message>
+    <message>
+        <source>The distance must be above 0.</source>
+        <translation>距離は0より大きくしてください。</translation>
+    </message>
+    <message>
+        <source>Air and Walls is solved up to a frequency from 50 to 5000&#xa0;Hz.</source>
+        <translation>「空気と壁」の解析の上限周波数は50～5000 Hzの範囲で指定してください。</translation>
+    </message>
+    <message>
+        <source>The radiation goes up from its lowest frequency to at most 20&#xa0;000&#xa0;Hz.</source>
+        <translation>放射は最低周波数から最大20&#xa0;000 Hzまでです。</translation>
+    </message>
+    <message>
+        <source>The angle step must be from 2 to 45°.</source>
+        <translation>角度ステップは2～45°の範囲で指定してください。</translation>
     </message>
     <message>
         <source>Heat radiated from faces to their surroundings</source>
@@ -95093,8 +100376,36 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>衝突を探しています</translation>
     </message>
     <message>
+        <source>Draws lines end to end in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに端と端をつないだ線分を描きます</translation>
+    </message>
+    <message>
+        <source>Draws arcs through three points in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに3点を通る円弧を描きます</translation>
+    </message>
+    <message>
+        <source>Draws arcs around a center in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに中心のまわりの円弧を描きます</translation>
+    </message>
+    <message>
+        <source>Draws a line and arcs that leave it smoothly in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに線分と、それに滑らかにつながる円弧を描きます</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve through points in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに点を通る滑らかな曲線を描きます</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve shaped by control points in a new 3D sketch</source>
+        <translation>新しい3Dスケッチに制御点で形を決める滑らかな曲線を描きます</translation>
+    </message>
+    <message>
         <source>3D Sketch</source>
         <translation>3Dスケッチ</translation>
+    </message>
+    <message>
+        <source>%1 canceled; nothing was drawn.</source>
+        <translation>%1をキャンセルしました。何も描かれていません。</translation>
     </message>
     <message>
         <source>%1 is being solved</source>
@@ -95545,6 +100856,1085 @@ Skip leaves the files of the save before this one.</source>
         <source>&amp;Keep</source>
         <translation>保持(&amp;K)</translation>
     </message>
+    <message>
+        <source>Multiple Viewports</source>
+        <translation>複数ビューポート</translation>
+    </message>
+    <message>
+        <source>Shows the 3D sketch from the top, front, right and an isometric corner at once</source>
+        <translation>3Dスケッチを上、正面、右、等角の方向から同時に表示します</translation>
+    </message>
+    <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>3Dスケッチの編集中のみ</translation>
+    </message>
+    <message>
+        <source>Next Viewport</source>
+        <translation>次のビュー</translation>
+    </message>
+    <message>
+        <source>Makes the next of the multiple viewports the active one</source>
+        <translation>複数ビューポートのうち次のものをアクティブにします</translation>
+    </message>
+    <message>
+        <source>only while Multiple Viewports is on</source>
+        <translation>「複数ビューポート」がオンの間のみ</translation>
+    </message>
+    <message>
+        <source>The links of the project&apos;s other designs were not repaired: %1</source>
+        <translation>プロジェクトのほかのデザインのリンクは修復されませんでした: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>The links of %n other design(s) of the project were repaired too: %1</source>
+        <translation>
+            <numerusform>プロジェクトのほかの%n件のデザインのリンクも修復されました: %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The file of this component is not missing.</source>
+        <translation>このコンポーネントのファイルは見つかっています。</translation>
+    </message>
+    <message>
+        <source>Locate Missing File</source>
+        <translation>見つからないファイルの場所を指定</translation>
+    </message>
+    <message>
+        <source>Locate %1, expected in %2</source>
+        <translation>%1の場所を指定(想定される場所: %2)</translation>
+    </message>
+    <message>
+        <source>Linked files (%1)</source>
+        <translation>リンクされたファイル (%1)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be used: %2.</source>
+        <translation>%1は使用できません: %2。</translation>
+    </message>
+    <message>
+        <source>Other designs of the project may link %1 too, but their links cannot be repaired now.</source>
+        <translation>プロジェクトのほかのデザインも%1にリンクしている可能性がありますが、それらのリンクは今は修復できません。</translation>
+    </message>
+    <message>
+        <source>Other links name %1 too. Repair them with the same file?</source>
+        <translation>ほかのリンクも%1を参照しています。同じファイルで修復しますか?</translation>
+    </message>
+    <message>
+        <source>Components of this design: %1</source>
+        <translation>このデザインのコンポーネント: %1</translation>
+    </message>
+    <message>
+        <source>Other designs of the project: %1</source>
+        <translation>プロジェクトのほかのデザイン: %1</translation>
+    </message>
+    <message>
+        <source>The project&apos;s other designs stay as they are: %1</source>
+        <translation>プロジェクトのほかのデザインはそのままです: %1</translation>
+    </message>
+    <message>
+        <source>Repair &amp;All</source>
+        <translation>すべて修復(&amp;A)</translation>
+    </message>
+    <message>
+        <source>&amp;Only This One</source>
+        <translation>これのみ(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>見つからないリンクを解決</translation>
+    </message>
+    <message>
+        <source>Reading the linked designs</source>
+        <translation>リンクされたデザインを読み込み</translation>
+    </message>
+    <message>
+        <source>The files of all linked designs were found.</source>
+        <translation>リンクされたすべてのデザインのファイルが見つかりました。</translation>
+    </message>
+    <message>
+        <source>Unsaved Keyboard Shortcuts</source>
+        <translation>未保存のキーボードショートカット</translation>
+    </message>
+    <message>
+        <source>Keyboard Shortcuts has changes that are not saved. Do you want to save them before this window closes?</source>
+        <translation>キーボードショートカットに保存されていない変更があります。このウィンドウを閉じる前に保存しますか?</translation>
+    </message>
+    <message>
+        <source>Switch to Design</source>
+        <translation>デザインに切り替え</translation>
+    </message>
+    <message>
+        <source>Shows the Design workspace&apos;s toolbar tabs</source>
+        <translation>デザインワークスペースのツールバータブを表示します</translation>
+    </message>
+    <message>
+        <source>Switch to Simulate</source>
+        <translation>シミュレーションに切り替え</translation>
+    </message>
+    <message>
+        <source>Shows the Simulate workspace&apos;s toolbar tabs</source>
+        <translation>シミュレーションワークスペースのツールバータブを表示します</translation>
+    </message>
+    <message>
+        <source>Switch to Make</source>
+        <translation>製造に切り替え</translation>
+    </message>
+    <message>
+        <source>Shows the Make workspace&apos;s toolbar tabs</source>
+        <translation>製造ワークスペースのツールバータブを表示します</translation>
+    </message>
+    <message>
+        <source>Switch to Render</source>
+        <translation>レンダリングに切り替え</translation>
+    </message>
+    <message>
+        <source>Shows the Render workspace with the rendered view</source>
+        <translation>レンダリングワークスペースにレンダリングされたビューを表示します</translation>
+    </message>
+    <message>
+        <source>Switch to Drawing</source>
+        <translation>図面に切り替え</translation>
+    </message>
+    <message>
+        <source>Opens the design&apos;s drawing, or creates its first one</source>
+        <translation>デザインの図面を開くか、最初の図面を作成します</translation>
+    </message>
+    <message>
+        <source>the Start page is shown</source>
+        <translation>スタートページが表示されています</translation>
+    </message>
+    <message>
+        <source>all of its toolbar tabs are hidden</source>
+        <translation>ツールバータブがすべて非表示になっています</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>翼の部材をネスティング</translation>
+    </message>
+    <message>
+        <source>The grain of the sheets runs along their width.</source>
+        <translation>板の木目は幅方向です。</translation>
+    </message>
+    <message>
+        <source>&amp;Nest</source>
+        <translation>ネスティング(&amp;N)</translation>
+    </message>
+    <message>
+        <source>Wing Parts…</source>
+        <translation>翼の部材…</translation>
+    </message>
+    <message>
+        <source>Lists what a Wing Structure is cut from and writes the files to make it</source>
+        <translation>翼構造を切り出す材料を一覧にし、製作用のファイルを書き出します</translation>
+    </message>
+    <message>
+        <source>Make the ribs and spars with Wing Structure first.</source>
+        <translation>先に「翼構造」でリブと桁を作成してください。</translation>
+    </message>
+    <message>
+        <source>Listing the wing&apos;s parts</source>
+        <translation>翼の部材を一覧にしています</translation>
+    </message>
+    <message>
+        <source>Replace Files</source>
+        <translation>ファイルを置き換え</translation>
+    </message>
+    <message>
+        <source>Replace the files that are already in the folder: %1?</source>
+        <translation>フォルダーにすでにあるファイルを置き換えますか: %1?</translation>
+    </message>
+    <message>
+        <source>What is in them now will be lost. Undo does not bring it back.</source>
+        <translation>現在の内容は失われます。「元に戻す」では復元できません。</translation>
+    </message>
+    <message>
+        <source>Wing Parts Folder</source>
+        <translation>翼の部材のフォルダー</translation>
+    </message>
+    <message>
+        <source>%1 on %2, each sheet with a setup of its own in the Browser.</source>
+        <translation>%2に%1。各シートのセットアップはブラウザーにあります。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n nest(s)</source>
+        <translation>
+            <numerusform>ネスティング%n件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pick the drivers of Driver Group %1.</source>
+        <translation>「ドライバーグループ%1」のドライバーを指定してください。</translation>
+    </message>
+    <message>
+        <source>Driver Group %1: the coils&apos; wire is 0.1 to 5&#xa0;mm thick.</source>
+        <translation>ドライバーグループ%1: コイルの線の太さは0.1～5 mmです。</translation>
+    </message>
+    <message>
+        <source>Driver Group %1: the amplifiers are counted 1, 2, 3.</source>
+        <translation>ドライバーグループ%1: アンプは1、2、3と数えます。</translation>
+    </message>
+    <message>
+        <source>Choose which drivers Filter %1 is for.</source>
+        <translation>「フィルター%1」をどのドライバーに使うか選択してください。</translation>
+    </message>
+    <message>
+        <source>Filter %1: each value is a number above 0.</source>
+        <translation>フィルター%1: 各値は0より大きい数値です。</translation>
+    </message>
+    <message>
+        <source>Filter %1: give its parts&apos; values apart by semicolons.</source>
+        <translation>フィルター%1: 部品の値をセミコロンで区切って指定してください。</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>クロスオーバー</translation>
+    </message>
+    <message>
+        <source>Shares the frequencies among the drivers by filters, and draws the sum</source>
+        <translation>フィルターで周波数を各ドライバーに分担させ、合計を描画します</translation>
+    </message>
+    <message>
+        <source>Driver Groups</source>
+        <translation>ドライバーグループ</translation>
+    </message>
+    <message>
+        <source>What the curves call these drivers</source>
+        <translation>曲線に表示されるこれらのドライバーの名前</translation>
+    </message>
+    <message>
+        <source>The drivers that hang on the same filters; a body picks the driver it belongs to</source>
+        <translation>同じフィルターにつながるドライバー。ボディを指定すると、それが属するドライバーが選ばれます</translation>
+    </message>
+    <message>
+        <source>In Series</source>
+        <translation>直列</translation>
+    </message>
+    <message>
+        <source>Joined one after another; off: side by side</source>
+        <translation>順につなぎます。オフ: 並列</translation>
+    </message>
+    <message>
+        <source>Amplifier</source>
+        <translation>アンプ</translation>
+    </message>
+    <message>
+        <source>The amplifier they hang on: an active crossover has one for each group</source>
+        <translation>接続先のアンプ。アクティブクロスオーバーではグループごとに1台あります</translation>
+    </message>
+    <message>
+        <source>Coil Wire</source>
+        <translation>コイルの線</translation>
+    </message>
+    <message>
+        <source>How thick the coils&apos; wire is: it gives them their resistance</source>
+        <translation>コイルの線の太さ。これでコイルの抵抗が決まります</translation>
+    </message>
+    <message>
+        <source>Add Driver Group</source>
+        <translation>ドライバーグループを追加</translation>
+    </message>
+    <message>
+        <source>Driver Group %1</source>
+        <translation>ドライバーグループ%1</translation>
+    </message>
+    <message>
+        <source>The drivers by what filters they share; none: all of them on one amplifier</source>
+        <translation>共有するフィルターごとのドライバー。なし: すべて1台のアンプに接続</translation>
+    </message>
+    <message>
+        <source>These driver groups are new to the study: after OK, Air and Walls and Radiation have to be solved again. Filters changed later need no new solve.</source>
+        <translation>これらのドライバーグループはスタディにとって新しいものです。OKの後、「空気と壁」と「放射」をもう一度解析する必要があります。後でフィルターを変更しても再解析は不要です。</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>フィルター</translation>
+    </message>
+    <message>
+        <source>For</source>
+        <translation>対象</translation>
+    </message>
+    <message>
+        <source>The driver group whose sound goes through the filter</source>
+        <translation>フィルターを音が通るドライバーグループ</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>フィルター</translation>
+    </message>
+    <message>
+        <source>Passive ones are parts between the amplifier and the driver; active ones come before it</source>
+        <translation>パッシブはアンプとドライバーの間の部品、アクティブはアンプの前に入ります</translation>
+    </message>
+    <message>
+        <source>Family</source>
+        <translation>特性</translation>
+    </message>
+    <message>
+        <source>Linkwitz–Riley sums flat and has only even orders; Bessel keeps the time together</source>
+        <translation>Linkwitz–Rileyは合計が平坦で偶数次のみ、Besselは時間のずれを抑えます</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>次数</translation>
+    </message>
+    <message>
+        <source>How steep it is: each order takes 6&#xa0;dB more in an octave</source>
+        <translation>傾きの急さ: 1次ごとに1オクターブあたり6 dB多く減衰します</translation>
+    </message>
+    <message>
+        <source>Where the filter works, or starts to</source>
+        <translation>フィルターが効く、または効き始める周波数</translation>
+    </message>
+    <message>
+        <source>The upper end of the band that passes</source>
+        <translation>通過する帯域の上端</translation>
+    </message>
+    <message>
+        <source>Reduction (dB)</source>
+        <translation>低減量 (dB)</translation>
+    </message>
+    <message>
+        <source>How much weaker the drivers play</source>
+        <translation>ドライバーの音を弱める量</translation>
+    </message>
+    <message>
+        <source>Depth (dB)</source>
+        <translation>深さ (dB)</translation>
+    </message>
+    <message>
+        <source>How much it takes at its frequency</source>
+        <translation>その周波数で減衰させる量</translation>
+    </message>
+    <message>
+        <source>Gain (dB)</source>
+        <translation>ゲイン (dB)</translation>
+    </message>
+    <message>
+        <source>Above 0 louder, below 0 weaker</source>
+        <translation>0より大きいと強く、小さいと弱くなります</translation>
+    </message>
+    <message>
+        <source>Q</source>
+        <translation>Q</translation>
+    </message>
+    <message>
+        <source>How narrow it is: a larger one is narrower</source>
+        <translation>幅の狭さ: 大きいほど狭くなります</translation>
+    </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>遅延 (ms)</translation>
+    </message>
+    <message>
+        <source>In a tenth of a millisecond sound goes 34&#xa0;mm</source>
+        <translation>音は0.1ミリ秒で34 mm進みます</translation>
+    </message>
+    <message>
+        <source>Shape</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>A peak around its frequency, or all that is below or above it</source>
+        <translation>その周波数の周りのピーク、またはそれより下または上の全体</translation>
+    </message>
+    <message>
+        <source>Made For (Ω)</source>
+        <translation>想定負荷 (Ω)</translation>
+    </message>
+    <message>
+        <source>the drivers</source>
+        <translation>ドライバーの値</translation>
+    </message>
+    <message>
+        <source>The impedance its parts are worked out for; empty: the drivers&apos; rated one</source>
+        <translation>部品の計算に使うインピーダンス。空欄: ドライバーの定格値</translation>
+    </message>
+    <message>
+        <source>Parts</source>
+        <translation>部品</translation>
+    </message>
+    <message>
+        <source>Own values (Ω, mH, µF) in the order shown, apart by semicolons; empty: as worked out</source>
+        <translation>表示順の独自の値 (Ω、mH、µF)、セミコロン区切り。空欄: 計算値</translation>
+    </message>
+    <message>
+        <source>Fit to Target leaves the filter as it is</source>
+        <translation>「目標にフィット」でこのフィルターを変更しません</translation>
+    </message>
+    <message>
+        <source>The sound does not go through it now, but it is kept</source>
+        <translation>今は音が通りませんが、フィルターは残ります</translation>
+    </message>
+    <message>
+        <source>Add Filter</source>
+        <translation>フィルターを追加</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>フィルター%1</translation>
+    </message>
+    <message>
+        <source>From the amplifier to the drivers, in this order</source>
+        <translation>アンプからドライバーへ、この順に</translation>
+    </message>
+    <message>
+        <source>Drawn By</source>
+        <translation>描画の基準</translation>
+    </message>
+    <message>
+        <source>Through the filters</source>
+        <translation>フィルターを通した音</translation>
+    </message>
+    <message>
+        <source>The drivers&apos; sound: by Box Response, or by the solved radiation with the box&apos;s edges</source>
+        <translation>ドライバーの音: 「ボックスの応答」によるもの、またはボックスのエッジを含む解析済みの放射によるもの</translation>
+    </message>
+    <message>
+        <source>What is drawn over the frequencies</source>
+        <translation>周波数に対して描画するもの</translation>
+    </message>
+    <message>
+        <source>OK first: then the parts can go into the bill of materials.</source>
+        <translation>先にOKを選択してください。その後、部品を部品表に追加できます。</translation>
+    </message>
+    <message>
+        <source>Put Parts in Bill of Materials</source>
+        <translation>部品を部品表に追加</translation>
+    </message>
+    <message>
+        <source>Adds the resistors, coils and capacitors to the design&apos;s purchased items</source>
+        <translation>抵抗器、コイル、コンデンサーをデザインの購入品に追加します</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) of the crossover are in the bill of materials.</source>
+        <translation>
+            <numerusform>クロスオーバーの部品%n個が部品表にあります。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Fit to Target</source>
+        <translation>目標にフィット</translation>
+    </message>
+    <message>
+        <source>Changes the filters&apos; values until the level follows a target</source>
+        <translation>レベルが目標に沿うようにフィルターの値を変更します</translation>
+    </message>
+    <message>
+        <source>Rounded to values that are sold: 12 or 24 of them in each decade</source>
+        <translation>市販の値に丸めます: 1ディケードあたり12個または24個</translation>
+    </message>
+    <message>
+        <source>Where the target starts; below it the box decides</source>
+        <translation>目標の開始位置。それより下はボックスで決まります</translation>
+    </message>
+    <message>
+        <source>Where the target ends</source>
+        <translation>目標の終了位置</translation>
+    </message>
+    <message>
+        <source>Slope (dB per Octave)</source>
+        <translation>傾き (dB/オクターブ)</translation>
+    </message>
+    <message>
+        <source>0 is flat; -1 falls by 1&#xa0;dB each time the frequency doubles</source>
+        <translation>0は平坦、-1は周波数が2倍になるごとに1 dB下がります</translation>
+    </message>
+    <message>
+        <source>Level (dB)</source>
+        <translation>レベル (dB)</translation>
+    </message>
+    <message>
+        <source>as loud as it goes</source>
+        <translation>出せる最大</translation>
+    </message>
+    <message>
+        <source>In the middle of the range; empty: as loud as the drivers can follow the target</source>
+        <translation>範囲の中央の値。空欄: ドライバーが目標に追従できる最大のレベル</translation>
+    </message>
+    <message>
+        <source>Lowest Impedance (Ω)</source>
+        <translation>最低インピーダンス (Ω)</translation>
+    </message>
+    <message>
+        <source>any</source>
+        <translation>指定なし</translation>
+    </message>
+    <message>
+        <source>What the amplifier stands at the least: 4&#xa0;Ω for most</source>
+        <translation>アンプが耐えられる最小値: 多くは4&#xa0;Ω</translation>
+    </message>
+    <message>
+        <source>Resistors</source>
+        <translation>抵抗器</translation>
+    </message>
+    <message>
+        <source>Coils</source>
+        <translation>コイル</translation>
+    </message>
+    <message>
+        <source>Capacitors</source>
+        <translation>コンデンサー</translation>
+    </message>
+    <message>
+        <source>Fitted By</source>
+        <translation>フィットの基準</translation>
+    </message>
+    <message>
+        <source>By Box Response, or by the solved radiation with the box&apos;s edges</source>
+        <translation>「ボックスの応答」、またはボックスのエッジを含む解析済みの放射による</translation>
+    </message>
+    <message>
+        <source>Filters that are Held in Crossover stay as they are. The others start from their present values.</source>
+        <translation>「クロスオーバー」で「支持する対象」がオンのフィルターはそのままです。ほかは現在の値から始めます。</translation>
+    </message>
+    <message>
+        <source>Off the target before</source>
+        <translation>フィット前の目標とのずれ</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <translation>フィット後</translation>
+    </message>
+    <message>
+        <source>With the values that are sold</source>
+        <translation>市販の値で</translation>
+    </message>
+    <message>
+        <source>At the most then</source>
+        <translation>そのときの最大</translation>
+    </message>
+    <message>
+        <source>The target&apos;s range must rise from a frequency above 0.</source>
+        <translation>目標の範囲は0より大きい周波数から始まり、高いほうへ向かう必要があります。</translation>
+    </message>
+    <message>
+        <source>Save Response</source>
+        <translation>応答を保存</translation>
+    </message>
+    <message>
+        <source>Saves the level, phase and impedance as .frd and .zma files</source>
+        <translation>レベル、位相、インピーダンスを.frdファイルと.zmaファイルとして保存します</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the solved angles: they are %2° apart.</source>
+        <translation>%1は解析済みの角度ではありません。角度は%2°間隔です。</translation>
+    </message>
+    <message>
+        <source>Response</source>
+        <translation>応答</translation>
+    </message>
+    <message>
+        <source>Which result is saved, the solved ones to choose from</source>
+        <translation>保存する結果。解析済みのものから選択します</translation>
+    </message>
+    <message>
+        <source>To the Sides (°)</source>
+        <translation>左右方向 (°)</translation>
+    </message>
+    <message>
+        <source>Angles saved beside straight ahead: right above 0, left below</source>
+        <translation>正面のほかに保存する角度: 0より大きいと右、小さいと左</translation>
+    </message>
+    <message>
+        <source>Upwards (°)</source>
+        <translation>上方向 (°)</translation>
+    </message>
+    <message>
+        <source>Angles saved beside straight ahead: up above 0, down below</source>
+        <translation>正面のほかに保存する角度: 0より大きいと上、小さいと下</translation>
+    </message>
+    <message>
+        <source>The whole loudspeaker and each driver group get a .frd file of their own, each amplifier&apos;s impedance a .zma file, and active filters a text file.</source>
+        <translation>スピーカー全体と各ドライバーグループはそれぞれの.frdファイル、各アンプのインピーダンスは.zmaファイル、アクティブフィルターはテキストファイルになります。</translation>
+    </message>
+    <message>
+        <source>The box is not ready: the Box panel says why.</source>
+        <translation>ボックスの準備ができていません。理由は「ボックス」パネルに表示されます。</translation>
+    </message>
+    <message>
+        <source>Frequency response (*.frd)</source>
+        <translation>周波数応答 (*.frd)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more file(s) of this response are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>この応答のファイルがフォルダーにすでにあと%n個あります。置き換えますか?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) saved.</source>
+        <translation>
+            <numerusform>%n個のファイルを保存しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Voice Coil Resistance Re (Ω)</source>
+        <translation>ボイスコイル抵抗 Re (Ω)</translation>
+    </message>
+    <message>
+        <source>The voice coil&apos;s resistance to direct current</source>
+        <translation>直流に対するボイスコイルの抵抗</translation>
+    </message>
+    <message>
+        <source>Voice Coil Inductance Le (mH)</source>
+        <translation>ボイスコイルインダクタンス Le (mH)</translation>
+    </message>
+    <message>
+        <source>It raises the impedance and lowers the level at high frequencies</source>
+        <translation>高い周波数でインピーダンスを上げ、レベルを下げます</translation>
+    </message>
+    <message>
+        <source>Force Factor Bl (N/A)</source>
+        <translation>力係数 Bl (N/A)</translation>
+    </message>
+    <message>
+        <source>The motor&apos;s force for each ampere, the same as T·m</source>
+        <translation>1アンペアあたりのモーターの力。T·mと同じ</translation>
+    </message>
+    <message>
+        <source>Moving Mass Mms (g)</source>
+        <translation>可動部質量 Mms (g)</translation>
+    </message>
+    <message>
+        <source>The cone, the coil and the air that moves with them</source>
+        <translation>コーン、コイル、それらと一緒に動く空気</translation>
+    </message>
+    <message>
+        <source>Suspension Compliance Cms (mm/N)</source>
+        <translation>サスペンションコンプライアンス Cms (mm/N)</translation>
+    </message>
+    <message>
+        <source>How far a force of one newton moves the cone</source>
+        <translation>1ニュートンの力でコーンが動く距離</translation>
+    </message>
+    <message>
+        <source>Equivalent Volume Vas (L)</source>
+        <translation>等価容積 Vas (L)</translation>
+    </message>
+    <message>
+        <source>The box of air as soft as the driver&apos;s suspension</source>
+        <translation>ドライバーのサスペンションと同じ柔らかさを持つ空気の容積</translation>
+    </message>
+    <message>
+        <source>Mechanical Resistance Rms (kg/s)</source>
+        <translation>機械抵抗 Rms (kg/s)</translation>
+    </message>
+    <message>
+        <source>The friction of the suspension</source>
+        <translation>サスペンションの摩擦</translation>
+    </message>
+    <message>
+        <source>Resonance Frequency Fs (Hz)</source>
+        <translation>共振周波数 Fs (Hz)</translation>
+    </message>
+    <message>
+        <source>The frequency at which the driver swings by itself, without a box</source>
+        <translation>ボックスなしでドライバーが自ら振動する周波数</translation>
+    </message>
+    <message>
+        <source>Mechanical Q Qms</source>
+        <translation>機械的Q Qms</translation>
+    </message>
+    <message>
+        <source>How freely it swings with its terminals open</source>
+        <translation>端子を開放したときの振動のしやすさ</translation>
+    </message>
+    <message>
+        <source>Electrical Q Qes</source>
+        <translation>電気的Q Qes</translation>
+    </message>
+    <message>
+        <source>How weakly the motor brakes the swing</source>
+        <translation>モーターが振動を止める力の弱さ</translation>
+    </message>
+    <message>
+        <source>Total Q Qts</source>
+        <translation>総合Q Qts</translation>
+    </message>
+    <message>
+        <source>Of Qms and Qes together: about 0.4 suits a ported box</source>
+        <translation>QmsとQesを合わせた値: バスレフ型ボックスには約0.4が適します</translation>
+    </message>
+    <message>
+        <source>Cone Area Sd (cm²)</source>
+        <translation>コーン面積 Sd (cm²)</translation>
+    </message>
+    <message>
+        <source>The area that moves the air, to the middle of the surround</source>
+        <translation>空気を動かす面積。サラウンドの中央まで</translation>
+    </message>
+    <message>
+        <source>Largest Excursion Xmax (mm)</source>
+        <translation>最大振幅 Xmax (mm)</translation>
+    </message>
+    <message>
+        <source>How far the cone may move one way from its rest</source>
+        <translation>コーンが静止位置から片側に動ける距離</translation>
+    </message>
+    <message>
+        <source>Rated Impedance (Ω)</source>
+        <translation>定格インピーダンス (Ω)</translation>
+    </message>
+    <message>
+        <source>What the driver is sold as: 4 or 8, for the filters</source>
+        <translation>ドライバーの公称値: 4または8、フィルター用</translation>
+    </message>
+    <message>
+        <source>Rated Power (W)</source>
+        <translation>定格電力 (W)</translation>
+    </message>
+    <message>
+        <source>What the voice coil stands for long, for the largest level</source>
+        <translation>ボイスコイルが長時間耐えられる値。最大レベルに使います</translation>
+    </message>
+    <message>
+        <source>Sensitivity (dB)</source>
+        <translation>感度 (dB)</translation>
+    </message>
+    <message>
+        <source>The level at 1&#xa0;m for 2.83&#xa0;V in a large wall</source>
+        <translation>大きな壁で2.83 Vのときの1 mでのレベル</translation>
+    </message>
+    <message>
+        <source>Voice Coil Diameter (mm)</source>
+        <translation>ボイスコイル直径 (mm)</translation>
+    </message>
+    <message>
+        <source>Kept with the driver; no result needs it</source>
+        <translation>ドライバーと一緒に保持します。結果には使いません</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s) from %1 to %2</source>
+        <translation>
+            <numerusform>%1から%2まで%n点</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, from %2</source>
+        <translation>%1、%2から</translation>
+    </message>
+    <message>
+        <source>Driver Data</source>
+        <translation>ドライバー情報</translation>
+    </message>
+    <message>
+        <source>Makes a component a loudspeaker driver by its data sheet&apos;s values</source>
+        <translation>データシートの値でコンポーネントをスピーカードライバーにします</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>The component that is the driver: all of its copies get the same data</source>
+        <translation>ドライバーとなるコンポーネント。すべてのコピーが同じデータになります</translation>
+    </message>
+    <message>
+        <source>Is a</source>
+        <translation>種類</translation>
+    </message>
+    <message>
+        <source>A passive radiator is a cone without a motor, moved by the air of the box</source>
+        <translation>パッシブラジエーターはモーターのないコーンで、ボックスの空気で動きます</translation>
+    </message>
+    <message>
+        <source>The values of a data sheet, typed below or read from a file.</source>
+        <translation>データシートの値。下に入力するか、ファイルから読み込みます。</translation>
+    </message>
+    <message>
+        <source>Load File…</source>
+        <translation>ファイルを読み込む…</translation>
+    </message>
+    <message>
+        <source>%1 has these values. Nothing is taken yet.</source>
+        <translation>%1には次の値があります。まだ何も取り込まれていません。</translation>
+    </message>
+    <message>
+        <source>In the File</source>
+        <translation>ファイルの値</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>現在</translation>
+    </message>
+    <message>
+        <source>MitCad has no use for its %1.</source>
+        <translation>MitCadはファイルの%1を使用しません。</translation>
+    </message>
+    <message>
+        <source>A sensitivity is taken as given for 2.83&#xa0;V, also where the file means 1&#xa0;W.</source>
+        <translation>感度は、ファイルが1 Wを意味する場合も2.83 Vでの値とみなします。</translation>
+    </message>
+    <message>
+        <source>%1 has a measured level: %2.</source>
+        <translation>%1には実測レベルがあります: %2。</translation>
+    </message>
+    <message>
+        <source>%1 has a measured impedance: %2.</source>
+        <translation>%1には実測インピーダンスがあります: %2。</translation>
+    </message>
+    <message>
+        <source>Take It</source>
+        <translation>取り込む</translation>
+    </message>
+    <message>
+        <source>Leave It</source>
+        <translation>取り込まない</translation>
+    </message>
+    <message>
+        <source>Load Driver File</source>
+        <translation>ドライバーファイルを読み込む</translation>
+    </message>
+    <message>
+        <source>Driver files (*.wdr *.frd *.zma);;Driver values (*.wdr);;Measured level (*.frd);;Measured impedance (*.zma);;All files (*)</source>
+        <translation>ドライバーファイル (*.wdr *.frd *.zma);;ドライバーの値 (*.wdr);;実測レベル (*.frd);;実測インピーダンス (*.zma);;すべてのファイル (*)</translation>
+    </message>
+    <message>
+        <source>Closed at the Back</source>
+        <translation>背面が密閉</translation>
+    </message>
+    <message>
+        <source>A dome tweeter or a midrange with its own chamber: the box&apos;s air does not meet it</source>
+        <translation>専用のチャンバーを持つドームツイーターやミッドレンジ: ボックスの空気は届きません</translation>
+    </message>
+    <message>
+        <source>Worked out from the other values</source>
+        <translation>ほかの値から計算</translation>
+    </message>
+    <message>
+        <source>The values agree with each other. An empty field shows what follows from the others.</source>
+        <translation>値は互いに一致しています。空欄にはほかの値から求めた値が表示されます。</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s Faces</source>
+        <translation>コーンの面</translation>
+    </message>
+    <message>
+        <source>Cone</source>
+        <translation>コーン</translation>
+    </message>
+    <message>
+        <source>The faces in front that move: the cone, the dust cap and the surround</source>
+        <translation>前面の動く面: コーン、ダストキャップ、サラウンド</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s) are kept. Picked ones take their place.</source>
+        <translation>
+            <numerusform>%n面が保持されています。面を指定すると置き換わります。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The study needs the cone&apos;s faces: they tell where the sound starts and which side is the front.</source>
+        <translation>スタディにはコーンの面が必要です。音の出る位置と前面がどちらかを示します。</translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid up to the frequency where its circumference is two wavelengths. Above it use a measured level.</source>
+        <translation>コーンは、円周が波長の2倍になる周波数まで剛体とみなします。それより上では実測レベルを使用してください。</translation>
+    </message>
+    <message>
+        <source>Clear Cone&apos;s Faces</source>
+        <translation>コーンの面をクリア</translation>
+    </message>
+    <message>
+        <source>Takes the kept faces off the driver</source>
+        <translation>保持されている面をドライバーから外します</translation>
+    </message>
+    <message>
+        <source>Used Above (Hz)</source>
+        <translation>使用する下限 (Hz)</translation>
+    </message>
+    <message>
+        <source>only compared</source>
+        <translation>比較のみ</translation>
+    </message>
+    <message>
+        <source>From here on it takes the calculated one&apos;s place; empty: drawn beside the results</source>
+        <translation>これより上では計算値の代わりに使います。空欄: 結果と並べて描画</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>レベル</translation>
+    </message>
+    <message>
+        <source>Measured curves</source>
+        <translation>実測曲線</translation>
+    </message>
+    <message>
+        <source>The level and phase in a large wall at 1&#xa0;m for 2.83&#xa0;V, from a .frd file</source>
+        <translation>大きな壁で2.83 Vのときの1 mでのレベルと位相、.frdファイルから</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>インピーダンス</translation>
+    </message>
+    <message>
+        <source>The impedance and its phase without a box, from a .zma file</source>
+        <translation>ボックスなしのインピーダンスと位相、.zmaファイルから</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>出典</translation>
+    </message>
+    <message>
+        <source>Where the values are from: a data sheet and its date, or a measurement</source>
+        <translation>値の出典: データシートとその日付、または測定</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data</source>
+        <translation>ドライバー情報を削除</translation>
+    </message>
+    <message>
+        <source>%1 is no driver any more.</source>
+        <translation>%1はもうドライバーではありません。</translation>
+    </message>
+    <message>
+        <source>Pick the component that is the driver.</source>
+        <translation>ドライバーとなるコンポーネントを指定してください。</translation>
+    </message>
+    <message>
+        <source>Driver Data of %1</source>
+        <translation>%1のドライバー情報</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Results</source>
+        <translation>スピーカーの結果</translation>
+    </message>
+    <message>
+        <source>Shows the response, the air and the walls, the radiation and the crossover</source>
+        <translation>応答、空気と壁、放射、クロスオーバーを表示します</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>The bass of the box, its air and walls, the sound around it, or the drivers&apos; sum</source>
+        <translation>ボックスの低音、空気と壁、周囲の音、またはドライバーの合計</translation>
+    </message>
+    <message>
+        <source>Being solved now.</source>
+        <translation>現在解析中です。</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Settings…</source>
+        <translation>スピーカー設定…</translation>
+    </message>
+    <message>
+        <source>Drivers…</source>
+        <translation>ドライバー…</translation>
+    </message>
+    <message>
+        <source>Crossover…</source>
+        <translation>クロスオーバー…</translation>
+    </message>
+    <message>
+        <source>Box…</source>
+        <translation>ボックス…</translation>
+    </message>
+    <message>
+        <source>Angle Goes</source>
+        <translation>角度の方向</translation>
+    </message>
+    <message>
+        <source>Beside the axis of the loudspeaker, or above and below it</source>
+        <translation>スピーカーの軸の左右、または上下</translation>
+    </message>
+    <message>
+        <source>Angle (°)</source>
+        <translation>角度 (°)</translation>
+    </message>
+    <message>
+        <source>Right or up above 0; the nearest solved angle is drawn</source>
+        <translation>0より大きいと右または上。最も近い解析済みの角度を描画します</translation>
+    </message>
+    <message>
+        <source>Measured Curves</source>
+        <translation>実測曲線</translation>
+    </message>
+    <message>
+        <source>Draws the drivers&apos; own measured curves beside the calculated ones</source>
+        <translation>ドライバー自体の実測曲線を計算値と並べて描画します</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>ポート</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>チューニング</translation>
+    </message>
+    <message>
+        <source>The port whose length is changed</source>
+        <translation>長さを変更するポート</translation>
+    </message>
+    <message>
+        <source>Tune To (Hz)</source>
+        <translation>チューニング先 (Hz)</translation>
+    </message>
+    <message>
+        <source>The frequency at which the box shall resonate through the port</source>
+        <translation>ポートを通じてボックスを共振させる周波数</translation>
+    </message>
+    <message>
+        <source>Choose the port&apos;s Length Parameter in Box: tuning changes that parameter.</source>
+        <translation>「ボックス」でポートの「長さのパラメーター」を選択してください。チューニングではそのパラメーターが変更されます。</translation>
+    </message>
+    <message>
+        <source>Changes the design&apos;s parameter of the port&apos;s length until the box is tuned there.</source>
+        <translation>ボックスがその周波数にチューニングされるまで、ポートの長さを表すデザインのパラメーターを変更します。</translation>
+    </message>
+    <message>
+        <source>Tune</source>
+        <translation>チューニング</translation>
+    </message>
+    <message>
+        <source>%1 is %2 now: the box is tuned to %3.</source>
+        <extracomment>%1 a parameter&apos;s name, %2 its value, %3 a frequency.</extracomment>
+        <translation>%1は%2になりました。ボックスは%3にチューニングされています。</translation>
+    </message>
+    <message>
+        <source>In the View</source>
+        <translation>ビューでの表示</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>What the view shows: the sound as colors, or how the walls move</source>
+        <translation>ビューに表示するもの: 色で表した音、または壁の動き</translation>
+    </message>
+    <message>
+        <source>The picture&apos;s frequency, the nearest solved one; empty: where the most happens</source>
+        <translation>画像の周波数。最も近い解析済みの周波数を使います。空欄: 最も変化の大きい周波数</translation>
+    </message>
+    <message>
+        <source>Plays the swing at the frequency, slowed down</source>
+        <translation>この周波数での振動をスロー再生します</translation>
+    </message>
+    <message>
+        <source>Section Across</source>
+        <translation>断面の向き</translation>
+    </message>
+    <message>
+        <source>The plane that is colored, or the axis it stands square to</source>
+        <translation>色を付ける平面、またはその平面に垂直な軸</translation>
+    </message>
+    <message>
+        <source>Where the plane lies across the box along the axis</source>
+        <translation>軸に沿った、ボックスを横切る平面の位置</translation>
+    </message>
+    <message>
+        <source>The values the colors span: the picture&apos;s lowest to highest, or fixed</source>
+        <translation>色が表す値の範囲: 画像の最小から最大まで、または固定</translation>
+    </message>
+    <message>
+        <source>Click the box where the picture&apos;s value is to be read: each click adds a probe</source>
+        <translation>画像の値を読み取る位置でボックスをクリックします。クリックするたびにプローブが追加されます</translation>
+    </message>
+    <message>
+        <source>Choose a frequency from %1 to %2: the pictures reach that far.</source>
+        <translation>%1から%2までの周波数を選択してください。画像はこの範囲にあります。</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -95555,6 +101945,22 @@ Skip leaves the files of the save before this one.</source>
     <message>
         <source>Make</source>
         <translation>製造</translation>
+    </message>
+    <message>
+        <source>Not set yet: a value typed or chosen here is set on the body</source>
+        <translation>未設定です。ここで入力または選択した値は、このボディに設定します</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s default; a value chosen here is set on the body</source>
+        <translation>スライサーの既定値です。ここで選択した値は、このボディに設定します</translation>
+    </message>
+    <message>
+        <source>Set by the process %1; a value chosen here is set on the body</source>
+        <translation>プロセス%1で設定されています。ここで選択した値は、このボディに設定します</translation>
+    </message>
+    <message>
+        <source>Set on %1; a value typed or chosen here is set on the body</source>
+        <translation>%1で設定されています。ここで入力または選択した値は、このボディに設定します</translation>
     </message>
     <message>
         <source>Set by default</source>
@@ -95661,16 +102067,8 @@ Skip leaves the files of the save before this one.</source>
         <translation>ボディの造形に使うプロセスプロファイルです。別のプロファイルを選ぶと、このボディに設定します</translation>
     </message>
     <message>
-        <source>Slicer default</source>
-        <translation>スライサーの既定値</translation>
-    </message>
-    <message>
-        <source>Not set yet: a value typed here is set on the body</source>
-        <translation>未設定です。ここに入力した値をこのボディに設定します</translation>
-    </message>
-    <message>
-        <source>Set on %1; a value typed here is set on the body</source>
-        <translation>%1で設定されています。ここに値を入力すると、このボディに設定します</translation>
+        <source>Set by the process %1</source>
+        <translation>プロセス%1で設定</translation>
     </message>
     <message>
         <source>Remove %1</source>
@@ -95738,6 +102136,10 @@ Skip leaves the files of the save before this one.</source>
     <message>
         <source>%1: click to type a value</source>
         <translation>%1: クリックして値を入力</translation>
+    </message>
+    <message>
+        <source>%1. Press and hold to list the points here</source>
+        <translation>%1。長押しすると、ここにある点の一覧を表示します</translation>
     </message>
     <message>
         <source>%1: click to type a value; Enter keeps it, Esc cancels</source>
@@ -96205,6 +102607,10 @@ Skip leaves the files of the save before this one.</source>
         <translation>S-N曲線</translation>
     </message>
     <message>
+        <source>Loss factor</source>
+        <translation>損失係数</translation>
+    </message>
+    <message>
         <source>Coefficient of thermal expansion</source>
         <translation>熱膨張係数</translation>
     </message>
@@ -96529,6 +102935,22 @@ Click for this session&apos;s messages.</source>
         <translation>ドラッグして一覧を移動</translation>
     </message>
     <message>
+        <source>Click to see the details</source>
+        <translation>クリックして詳細を表示</translation>
+    </message>
+    <message>
+        <source>Click to select the feature</source>
+        <translation>クリックしてフィーチャーを選択</translation>
+    </message>
+    <message>
+        <source>Click to show it on one line</source>
+        <translation>クリックして1行で表示</translation>
+    </message>
+    <message>
+        <source>Click to show the whole message</source>
+        <translation>クリックしてメッセージ全体を表示</translation>
+    </message>
+    <message>
         <source>No warnings yet in this session.</source>
         <translation>このセッションにはまだ警告がありません。</translation>
     </message>
@@ -96543,14 +102965,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Details…</source>
         <translation>詳細…</translation>
-    </message>
-    <message>
-        <source>Click to see the details.</source>
-        <translation>クリックして詳細を表示します。</translation>
-    </message>
-    <message>
-        <source>Click to select the feature.</source>
-        <translation>クリックしてフィーチャーを選択します。</translation>
     </message>
     <message>
         <source>Log entry %1</source>
@@ -98185,6 +104599,44 @@ Click for this session&apos;s messages.</source>
         <source>%1 · Plate settings</source>
         <translation>%1 · プレートの設定</translation>
     </message>
+    <message>
+        <source>Set %1</source>
+        <translation>%1を設定</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PanelTabRail</name>
+    <message>
+        <source>Shows the panel&apos;s other tabs</source>
+        <translation>パネルの他のタブを表示します</translation>
+    </message>
+    <message>
+        <source>A value on one of the tabs needs a look</source>
+        <translation>いずれかのタブに確認が必要な値があります</translation>
+    </message>
+    <message>
+        <source>A value on this tab needs a look</source>
+        <translation>このタブに確認が必要な値があります</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>タブ</translation>
+    </message>
+    <message>
+        <source>%1: check the values</source>
+        <translation>%1: 値を確認してください</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PanelTabsButton</name>
+    <message>
+        <source>Tabs</source>
+        <translation>タブ</translation>
+    </message>
+    <message>
+        <source>Shows the settings on tabs, or all of them in one list</source>
+        <translation>設定をタブに分けて、またはすべてを1つのリストに表示します</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PanelTitleBar</name>
@@ -99128,6 +105580,62 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::PartFilters</name>
+    <message>
+        <source>&amp;Filters</source>
+        <translation>フィルター(&amp;F)</translation>
+    </message>
+    <message>
+        <source>Choose which components are listed: units, standards, supplier and more</source>
+        <translation>表示するコンポーネントを単位、規格、供給元などで絞り込みます</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>フィルター</translation>
+    </message>
+    <message>
+        <source>Rese&amp;t</source>
+        <translation>リセット(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Set every filter to All</source>
+        <translation>すべてのフィルターを「すべて」に設定します</translation>
+    </message>
+    <message>
+        <source>S&amp;how All</source>
+        <translation>すべて表示(&amp;H)</translation>
+    </message>
+    <message>
+        <source>Show the components that the filters hide</source>
+        <translation>フィルターで非表示になっているコンポーネントを表示します</translation>
+    </message>
+    <message>
+        <source>Change this filter</source>
+        <translation>このフィルターを変更</translation>
+    </message>
+    <message>
+        <source>Remove the filter %1</source>
+        <translation>フィルター「%1」を解除</translation>
+    </message>
+    <message>
+        <source>Remove this filter</source>
+        <translation>このフィルターを解除</translation>
+    </message>
+    <message numerus="yes">
+        <source>Filters, %n in use</source>
+        <translation>
+            <numerusform>フィルター、%n件使用中</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden</source>
+        <comment>components</comment>
+        <translation>
+            <numerusform>%n件が非表示</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PartGrid</name>
     <message>
         <source>Supplier:</source>
@@ -99174,12 +105682,8 @@ Click for this session&apos;s messages.</source>
         <translation>グループ(&amp;O):</translation>
     </message>
     <message>
-        <source>Search: name, standard, size, supplier, part number</source>
-        <translation>名前、規格、寸法、供給元、部品番号で検索</translation>
-    </message>
-    <message>
-        <source>&amp;Search:</source>
-        <translation>検索(&amp;S):</translation>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>「%1」の検索結果を表示しています</translation>
     </message>
     <message>
         <source>The system the components are made for: a profile slot system or a grid system</source>
@@ -99194,6 +105698,35 @@ Click for this session&apos;s messages.</source>
         <translation>この供給元が販売している寸法を1つ以上持つコンポーネントだけを表示します</translation>
     </message>
     <message>
+        <source>Search: name, standard, size (M5x20, DIN 912, hinge)</source>
+        <extracomment>Keep M5x20, DIN 912 and hinge as they are: the search reads the components&apos; own names, which are English.</extracomment>
+        <translation>検索: 名前、規格、サイズ(M5x20、DIN 912、hinge)</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>検索</translation>
+    </message>
+    <message>
+        <source>Tile size</source>
+        <translation>タイルの大きさ</translation>
+    </message>
+    <message>
+        <source>Search the components</source>
+        <translation>コンポーネントを検索</translation>
+    </message>
+    <message>
+        <source>&amp;Search</source>
+        <translation>検索(&amp;S)</translation>
+    </message>
+    <message>
+        <source>&amp;Tiles</source>
+        <translation>タイル(&amp;T)</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>すべて</translation>
+    </message>
+    <message>
         <source>Supplie&amp;r:</source>
         <translation>供給元(&amp;R):</translation>
     </message>
@@ -99202,28 +105735,36 @@ Click for this session&apos;s messages.</source>
         <translation>お気に入り</translation>
     </message>
     <message>
-        <source>Star the chosen component or turn its star off (%1): favorites come first</source>
-        <translation>選択したコンポーネントのお気に入りを切り替えます(%1)。お気に入りは先頭に表示します</translation>
-    </message>
-    <message>
         <source>The size of the pictures</source>
         <translation>画像の大きさ</translation>
     </message>
     <message>
-        <source>&amp;Tiles:</source>
-        <translation>タイル(&amp;T):</translation>
+        <source>Metric only</source>
+        <translation>メートル法のみ</translation>
+    </message>
+    <message>
+        <source>Inch only</source>
+        <translation>インチのみ</translation>
+    </message>
+    <message>
+        <source>Metric or inch components; until you choose, as Default units for new designs in Preferences</source>
+        <translation>メートル法またはインチのコンポーネント。選択するまでは、基本設定の「新しいデザインの既定単位」に従います</translation>
+    </message>
+    <message>
+        <source>U&amp;nits:</source>
+        <translation>単位(&amp;N):</translation>
+    </message>
+    <message>
+        <source>Components to this region&apos;s standards and ISO; until you choose, your country&apos;s</source>
+        <translation>この地域の規格とISOに準拠するコンポーネント。選択するまでは、お使いの国の規格に従います</translation>
+    </message>
+    <message>
+        <source>St&amp;andards:</source>
+        <translation>規格(&amp;A):</translation>
     </message>
     <message>
         <source>Star Group</source>
         <translation>グループをお気に入りに追加</translation>
-    </message>
-    <message>
-        <source>No components in %1 with this search and these filters.</source>
-        <translation>%1には、この検索語とフィルターに一致するコンポーネントがありません。</translation>
-    </message>
-    <message>
-        <source>No components in %1.</source>
-        <translation>%1にコンポーネントがありません。</translation>
     </message>
     <message>
         <source>Favorites</source>
@@ -99240,14 +105781,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Other</source>
         <translation>その他</translation>
-    </message>
-    <message>
-        <source>All systems</source>
-        <translation>すべての方式</translation>
-    </message>
-    <message>
-        <source>All suppliers</source>
-        <translation>すべての供給元</translation>
     </message>
 </context>
 <context>
@@ -99793,8 +106326,16 @@ Click for this session&apos;s messages.</source>
         <translation>平らな面上の次のスケッチは面の輪郭から始まります。ここのチェックボックスでも設定できます。</translation>
     </message>
     <message>
+        <source>Every command panel follows it, the open ones at once.</source>
+        <translation>すべてのコマンドパネルに適用され、開いているパネルにはすぐに反映されます。</translation>
+    </message>
+    <message>
         <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box sets it.</source>
         <translation>平らな面上の次のスケッチを面の輪郭から始めるかどうか。カードのチェックボックスで設定します。</translation>
+    </message>
+    <message>
+        <source>Lists of names instead of icon buttons; the open card changes at once and keeps its values.</source>
+        <translation>アイコンボタンの代わりに名前のリストを表示します。開いているカードはすぐに切り替わり、値は保持されます。</translation>
     </message>
     <message>
         <source>Which lines the card shows of the selected items, and their totals; a change shows at once.</source>
@@ -100874,6 +107415,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Component %1</source>
         <translation>コンポーネント%1</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%2の%1</translation>
+    </message>
+    <message>
+        <source>Property Sets of %1</source>
+        <translation>%1のプロパティセット</translation>
     </message>
     <message>
         <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
@@ -103476,10 +110025,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::ReplaceComponentDialog</name>
     <message>
-        <source>Replace Component</source>
-        <translation>コンポーネントを置換</translation>
-    </message>
-    <message>
         <source>%1, %2</source>
         <translation>%1, %2</translation>
     </message>
@@ -103494,6 +110039,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Replaces %1 with another design, a STEP, IGES or circuit board file, a library part or another component. Joints, constraints, sketches and the other features that use its geometry stay on the replacement&apos;s geometry wherever it has a match.</source>
         <translation>%1を別のデザイン、STEP・IGES・基板ファイル、ライブラリ部品、または別のコンポーネントに置き換えます。そのジオメトリを使うジョイント、拘束、スケッチ、その他のフィーチャーは、対応がある場所では置換側のジオメトリに残ります。</translation>
+    </message>
+    <message>
+        <source>Replace %1</source>
+        <translation>%1を置換</translation>
     </message>
     <message>
         <source>The design, STEP, IGES or board file to put in its place</source>
@@ -104022,6 +110571,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::ResultRows</name>
     <message>
+        <source>Smallest first</source>
+        <translation>小さい順</translation>
+    </message>
+    <message>
+        <source>Largest first</source>
+        <translation>大きい順</translation>
+    </message>
+    <message>
         <source>Smallest first; click for the largest first</source>
         <translation>小さい順。クリックすると大きい順</translation>
     </message>
@@ -104030,8 +110587,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>大きい順。クリックすると小さい順</translation>
     </message>
     <message>
-        <source>Choose the rows first; Ctrl-click chooses several.</source>
-        <translation>先に行を選択してください。Ctrl+クリックで複数選択できます。</translation>
+        <source>Choose the rows first; %1+click chooses several.</source>
+        <translation>先に行を選択してください。%1+クリックで複数選択できます。</translation>
     </message>
     <message>
         <source>Choose one row first.</source>
@@ -104091,6 +110648,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Current</source>
         <translation>現在</translation>
+    </message>
+    <message>
+        <source>Saw: plates and profiles cut with straight cuts, their saw plans and cut lists</source>
+        <translation>のこ切断：直線で切断する平板と形材、そののこ切断計画とカットリスト</translation>
     </message>
     <message>
         <source>Surface: surfaces made, trimmed, stitched and thickened</source>
@@ -104155,6 +110716,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Pump: a centrifugal pump impeller&apos;s best flow, head, power and suction head</source>
         <translation>ポンプ: 遠心ポンプの羽根車の最適流量、揚程、動力、必要吸込揚程</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: how a box with its drivers sounds, how its walls move, and its crossover</source>
+        <translation>スピーカー: ドライバー付きボックスの音、壁の動き、クロスオーバー</translation>
     </message>
     <message>
         <source>&amp;Reset</source>
@@ -105397,6 +111962,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>キーボードショートカット</translation>
     </message>
     <message>
+        <source>The keyboard shortcuts that Apply and OK put to use</source>
+        <translation>「適用」と「OK」で有効になるキーボードショートカット</translation>
+    </message>
+    <message>
         <source>Sorts by command: A to Z, then Z to A, then not sorted (%1)</source>
         <translation>コマンド順にソート: A→Z、Z→A、ソートなしの順に切り替わります (%1)</translation>
     </message>
@@ -105417,10 +111986,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Shortcut set</source>
         <translation>ショートカットセット</translation>
-    </message>
-    <message>
-        <source>The keyboard shortcuts that OK puts to use</source>
-        <translation>OKで使用を開始するキーボードショートカット</translation>
     </message>
     <message>
         <source>Save As…</source>
@@ -105475,6 +112040,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>コマンドをツールバーのタブとグループの下に一覧表示します</translation>
     </message>
     <message>
+        <source>Remember expanded rows</source>
+        <translation>展開した行を記憶</translation>
+    </message>
+    <message>
+        <source>Opens this window with the same tabs, groups and commands expanded, also in other designs</source>
+        <translation>他のデザインでも、同じタブ、グループ、コマンドを展開した状態でこのウィンドウを開きます</translation>
+    </message>
+    <message>
         <source>Sort by Command</source>
         <translation>コマンド順にソート</translation>
     </message>
@@ -105497,6 +112070,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Reset to Default</source>
         <translation>既定値に戻す</translation>
+    </message>
+    <message>
+        <source>Saves the shortcuts and keeps this window open</source>
+        <translation>ショートカットを保存し、このウィンドウは開いたままにします</translation>
     </message>
     <message>
         <source>General</source>
@@ -105539,10 +112116,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>組織のプロファイルによる設定</translation>
     </message>
     <message>
-        <source>These shortcuts conflict. Change one shortcut of each conflict before you click OK:
+        <source>These shortcuts conflict. Change one shortcut of each conflict before you click Apply or OK:
 %1</source>
-        <translation>これらのショートカットは競合しています。OK をクリックする前に、各競合のショートカットを 1 つ変更してください:
+        <translation>これらのショートカットは競合しています。「適用」または「OK」をクリックする前に、競合ごとに1つのショートカットを変更してください:
 %1</translation>
+    </message>
+    <message>
+        <source>Another window has also changed the shortcuts of these commands: %1.
+
+Do you want to replace those changes with yours?</source>
+        <translation>別のウィンドウでも、次のコマンドのショートカットが変更されています: %1。
+
+それらの変更を自分の変更で置き換えますか?</translation>
     </message>
     <message>
         <source>The shortcut set “%1” has a conflict. %2</source>
@@ -106613,6 +113198,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>星で固定したデザインのみを表示</translation>
     </message>
     <message>
+        <source>Tree</source>
+        <translation>ツリー</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>カード</translation>
+    </message>
+    <message>
         <source>A new folder in this folder</source>
         <translation>このフォルダー内に新しいフォルダーを作成</translation>
     </message>
@@ -106701,6 +113294,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>タグ…</translation>
     </message>
     <message>
+        <source>Rename File</source>
+        <translation>ファイル名を変更</translation>
+    </message>
+    <message>
         <source>Rename Design</source>
         <translation>デザイン名を変更</translation>
     </message>
@@ -106713,12 +113310,24 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>“%1”は名前にできません: 空にすることも、ドットで始めたり終えたりすることも、/ \ &lt; &gt; : &quot; | ? * を含めることもできません。</translation>
     </message>
     <message>
+        <source>Nothing was moved: the folder is no longer in the project.</source>
+        <translation>何も移動されていません。フォルダーがプロジェクト内にもうありません。</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: the file or the folder is no longer in the project.</source>
+        <translation>何も移動されていません。ファイルまたはフォルダーがプロジェクト内にもうありません。</translation>
+    </message>
+    <message>
         <source>Nothing was moved: the design or the folder is no longer in the project.</source>
         <translation>何も移動されていません。デザインまたはフォルダーがプロジェクト内にもうありません。</translation>
     </message>
     <message>
         <source>New Folder…</source>
         <translation>新しいフォルダー…</translation>
+    </message>
+    <message>
+        <source>Add Files…</source>
+        <translation>ファイルを追加…</translation>
     </message>
     <message>
         <source>Rename Folder</source>
@@ -106909,6 +113518,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>No designs in this folder.</source>
         <translation>このフォルダーにデザインがありません。</translation>
+    </message>
+    <message>
+        <source>No designs or other files in this folder.</source>
+        <translation>このフォルダーにデザインやその他のファイルがありません。</translation>
     </message>
     <message>
         <source>Pinned designs</source>
@@ -108513,6 +115126,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>Mount %1</source>
         <translation>取り付け %1</translation>
     </message>
+    <message>
+        <source>Piping %1</source>
+        <translation>配管 %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -108567,6 +115184,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         </translation>
     </message>
     <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit it in Piping</source>
+        <translation>
+            <numerusform>&lt;br&gt;フィーチャー%n個。クリックで「配管」で編集</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
         <translation>
             <numerusform>&lt;br&gt;フィーチャー%n個。クリックで取り付けを編集</numerusform>
@@ -108579,6 +115202,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
         <translation>&lt;br&gt;タイムラインマーカーより後です。コンポーネントはデザインに残ります</translation>
+    </message>
+    <message>
+        <source>A Piping cell does not move: its features stay where they are.</source>
+        <translation>配管のセルは移動しません: フィーチャーは現在の位置に保たれます。</translation>
     </message>
     <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
@@ -109937,6 +116564,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>スケッチを開いたときプロファイルを表示(&amp;P)</translation>
     </message>
     <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>コマンドのオプションにドロップダウンリストを使用</translation>
+    </message>
+    <message>
         <source>Sketches open with their closed regions shaded, as the palette&apos;s Show profiles does</source>
         <translation>スケッチを開くと、パレットで「プロファイルを表示」を選んだときと同様に、閉じた領域が塗りつぶされます</translation>
     </message>
@@ -110745,6 +117376,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>アイドルになるまでの時間:</translation>
     </message>
     <message>
+        <source>Follow the initial folder</source>
+        <translation>最初のフォルダーを使用</translation>
+    </message>
+    <message>
+        <source>Save As and Export start in the folder where the design was first saved, not in the folder used last</source>
+        <translation>「名前を付けて保存」と「エクスポート」は、最後に使用したフォルダーではなく、デザインを最初に保存したフォルダーから始まります</translation>
+    </message>
+    <message>
         <source>Ground first component</source>
         <translation>最初のコンポーネントを固定</translation>
     </message>
@@ -110784,6 +117423,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Outside sketches, a click adds to the selection or removes from it; %1 or empty space clears it</source>
         <extracomment>%1 a key&apos;s name: &quot;Esc or empty space clears it&quot;.</extracomment>
         <translation>スケッチ以外では、クリックで選択に追加し、選択済みなら解除します。%1キーを押すか、何もない場所をクリックすると選択がクリアされます</translation>
+    </message>
+    <message>
+        <source>Lists toolbar, context, navigation bar and ☰ menus A to Z</source>
+        <translation>ツールバー、コンテキスト、ナビゲーションバー、☰の各メニューの項目を、AからZの順に並べます</translation>
     </message>
     <message>
         <source>&amp;Hold Ctrl to hide the preview</source>
@@ -111356,6 +117999,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>ダークでの明るさ:</translation>
     </message>
     <message>
+        <source>Same as Icon size</source>
+        <translation>「アイコンのサイズ」と同じ</translation>
+    </message>
+    <message>
+        <source>Off: the icons in the command panel get a size of their own</source>
+        <translation>オフ: コマンドパネルのアイコンを独自のサイズにします</translation>
+    </message>
+    <message>
+        <source>Makes the icons in the command panel smaller or larger, not those of the toolbar</source>
+        <translation>コマンドパネルのアイコンの大きさを調整します。ツールバーのアイコンは変わりません</translation>
+    </message>
+    <message>
+        <source>Command panel icon size:</source>
+        <translation>コマンドパネルのアイコンのサイズ:</translation>
+    </message>
+    <message>
         <source>Strip</source>
         <translation>帯</translation>
     </message>
@@ -111685,10 +118344,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>2D製図では、クリックで選択に追加、%1+クリックで除外、%2で解除します</translation>
     </message>
     <message>
-        <source>Extrude&apos;s Type, Start, Direction and Extent show their options in lists instead of icon buttons</source>
-        <translation>押し出しのタイプ、開始、方向、範囲のオプションを、アイコンボタンではなくリストに表示します</translation>
-    </message>
-    <message>
         <source>Adaptive</source>
         <translation>適応</translation>
     </message>
@@ -111909,6 +118564,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>アクティブなコンポーネントを優先して指定(&amp;K)</translation>
     </message>
     <message>
+        <source>Command panels show choices as lists of their names instead of icon buttons</source>
+        <translation>コマンドパネルの選択肢を、アイコンボタンではなく名前のリストで表示します</translation>
+    </message>
+    <message>
         <source>Warnings at cursor</source>
         <translation>カーソル位置の警告</translation>
     </message>
@@ -111996,10 +118655,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Around the Sheet</source>
         <translation>シートの周囲</translation>
-    </message>
-    <message>
-        <source>Use drop-down lists for Extrude options</source>
-        <translation>押し出しのオプションにドロップダウンリストを使用</translation>
     </message>
     <message>
         <source>Grounds a new design&apos;s Component1 and a first component you make; an inserted one always is</source>
@@ -112108,6 +118763,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Settings sync is still off. To start it, click Turn on Sync… in Preferences › Sync.</source>
         <translation>設定の同期はまだオフです。開始するには、「基本設定 › 同期」で「同期をオンにする…」をクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>適用</translation>
+    </message>
+    <message>
+        <source>Saves the changes on all pages and keeps Preferences open</source>
+        <translation>すべてのページの変更を保存し、基本設定は開いたままにします</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>コマンドパネルのアイコンのサイズ</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -112616,6 +119283,53 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::ViewPanes</name>
+    <message>
+        <source>Top View (XY Plane)</source>
+        <translation>平面 (XY平面)</translation>
+    </message>
+    <message>
+        <source>Bottom View (XY Plane)</source>
+        <translation>底面 (XY平面)</translation>
+    </message>
+    <message>
+        <source>Front View (XZ Plane)</source>
+        <translation>正面 (XZ平面)</translation>
+    </message>
+    <message>
+        <source>Back View (XZ Plane)</source>
+        <translation>背面 (XZ平面)</translation>
+    </message>
+    <message>
+        <source>Right View (YZ Plane)</source>
+        <translation>右側面 (YZ平面)</translation>
+    </message>
+    <message>
+        <source>Left View (YZ Plane)</source>
+        <translation>左側面 (YZ平面)</translation>
+    </message>
+    <message>
+        <source>Isometric View (3D Perspective)</source>
+        <translation>等角図 (3D透視投影)</translation>
+    </message>
+    <message>
+        <source>Isometric View (3D Orthographic)</source>
+        <translation>等角図 (3D平行投影)</translation>
+    </message>
+    <message>
+        <source>Turned View (3D Perspective)</source>
+        <translation>回転ビュー (3D透視投影)</translation>
+    </message>
+    <message>
+        <source>Turned View (3D Orthographic)</source>
+        <translation>回転ビュー (3D平行投影)</translation>
+    </message>
+    <message>
+        <source>%1, active viewport</source>
+        <translation>%1、アクティブなビューポート</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::WhereUsedDialog</name>
     <message>
         <source>User Parameters</source>
@@ -112727,6 +119441,237 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Minimize</source>
         <translation>最小化</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::WingPartsDialog</name>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>両方</translation>
+    </message>
+    <message>
+        <source>Sheet</source>
+        <translation>板</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>角棒</translation>
+    </message>
+    <message>
+        <source>Rod</source>
+        <translation>丸棒</translation>
+    </message>
+    <message>
+        <source>Tube</source>
+        <translation>パイプ</translation>
+    </message>
+    <message>
+        <source>Rectangular Tube</source>
+        <translation>長方形パイプ</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>ブロック</translation>
+    </message>
+    <message>
+        <source>Hollow Shell</source>
+        <translation>中空シェル</translation>
+    </message>
+    <message>
+        <source>Hardware</source>
+        <translation>金具</translation>
+    </message>
+    <message>
+        <source>No material</source>
+        <translation>材料なし</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <comment>names of files</comment>
+        <translation>
+            <numerusform>%1、ほか%n件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Wing Parts</source>
+        <translation>翼の部材</translation>
+    </message>
+    <message>
+        <source>The Wing Structure whose parts are listed</source>
+        <translation>部材を一覧にする翼構造</translation>
+    </message>
+    <message>
+        <source>Wing &amp;structure:</source>
+        <translation>翼構造(&amp;S):</translation>
+    </message>
+    <message>
+        <source>Wing parts</source>
+        <translation>翼の部材</translation>
+    </message>
+    <message>
+        <source>Mark</source>
+        <translation>マーク</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>側</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>素材</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>長さ</translation>
+    </message>
+    <message>
+        <source>End Angles</source>
+        <translation>端部の角度</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>木目</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>質量</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>Sheets and stock</source>
+        <translation>板と素材</translation>
+    </message>
+    <message>
+        <source>Total Length</source>
+        <translation>合計長さ</translation>
+    </message>
+    <message>
+        <source>Marks</source>
+        <translation>マーク</translation>
+    </message>
+    <message>
+        <source>The folder that Export writes a file for each part and their list into</source>
+        <translation>「エクスポート」で部材ごとのファイルとその一覧を書き出すフォルダー</translation>
+    </message>
+    <message>
+        <source>&amp;Folder:</source>
+        <translation>フォルダー(&amp;F):</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>選択(&amp;H)…</translation>
+    </message>
+    <message>
+        <source>Chooses the folder</source>
+        <translation>フォルダーを選択します</translation>
+    </message>
+    <message>
+        <source>&amp;Nest…</source>
+        <translation>ネスティング(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>&amp;Export</source>
+        <translation>エクスポート(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Choose the folder for the files first</source>
+        <translation>先にファイルのフォルダーを選択してください</translation>
+    </message>
+    <message>
+        <source>Writes a DXF of each flat part, a STEP file of the others and the list as CSV</source>
+        <translation>平らな部材はそれぞれDXF、その他はSTEPファイル、一覧はCSVとして書き出します</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>a stock&apos;s form and size, Bar 3 x 6 mm</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 is not among the parts: %2</source>
+        <translation>%1は部材に含まれません: %2</translation>
+    </message>
+    <message>
+        <source>None of the parts is flat</source>
+        <translation>平らな部材がありません</translation>
+    </message>
+    <message>
+        <source>Lays the flat parts out on sheets, a nest for each material, thickness and grain</source>
+        <translation>平らな部材を板に割り付けます。材料、厚さ、木目ごとに1つのネスティングになります</translation>
+    </message>
+    <message>
+        <source>Seen from the seat, the leading edge ahead</source>
+        <translation>座席から見た側。前縁が前方</translation>
+    </message>
+    <message>
+        <source>How far the inner and the outer end are from square</source>
+        <translation>内側と外側の端の、直角からのずれ</translation>
+    </message>
+    <message>
+        <source>Of one of them</source>
+        <translation>1個当たりの質量</translation>
+    </message>
+    <message>
+        <source>Known when it has a material</source>
+        <translation>材料を設定すると表示されます</translation>
+    </message>
+    <message>
+        <source>Its outline, to cut from a sheet</source>
+        <translation>板から切り出す輪郭</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s), %1 in all.</source>
+        <comment>a wing&apos;s parts and their mass</comment>
+        <translation>
+            <numerusform>部材%n個、合計%1。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n without a material, not weighed.</source>
+        <comment>parts of a wing</comment>
+        <translation>
+            <numerusform>材料のない%n個は質量に含みません。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How many parts are cut from it</source>
+        <translation>ここから切り出す部材の数</translation>
+    </message>
+    <message>
+        <source>Cut to %1</source>
+        <translation>切断長さ: %1</translation>
+    </message>
+    <message>
+        <source>Choose the folder for the files.</source>
+        <translation>ファイルのフォルダーを選択してください。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) written to %1.</source>
+        <translation>
+            <numerusform>%n個のファイルを%1に書き出しました。</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -114760,6 +121705,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The design has no welds.</source>
         <translation>デザインに溶接がありません。</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>プレート</translation>
     </message>
     <message>
         <source>Not read: %1.</source>
@@ -116959,8 +123908,8 @@ Name:</source>
         <translation>コンポーネントを追加…</translation>
     </message>
     <message>
-        <source>Adds bodies as flat components, each seen along its largest planar face</source>
-        <translation>各ボディを最大の平らな面に正対して見た輪郭から、平らなコンポーネントとして追加します</translation>
+        <source>Adds bodies as flat components, along their largest planar faces, and coped ends&apos; templates</source>
+        <translation>各ボディを最大の平らな面に正対して見た輪郭から、平らなコンポーネントとして追加します。欠き取った端部の型紙も追加します</translation>
     </message>
     <message>
         <source>The components&apos; outlines at 1:1 as DXF or SVG</source>
@@ -118005,14 +124954,6 @@ Name:</source>
     <message>
         <source>Tangent far point of Arc in View</source>
         <translation>ビュー内の円弧の遠い側の接点</translation>
-    </message>
-    <message>
-        <source>Tangent point of Circle in View</source>
-        <translation>ビュー内の円の接点</translation>
-    </message>
-    <message>
-        <source>Tangent point of Arc in View</source>
-        <translation>ビュー内の円弧の接点</translation>
     </message>
     <message>
         <source>DXF with Model and Layouts…</source>
@@ -119545,6 +126486,14 @@ Name:</source>
         <translation>続行すると変更は破棄され、「元に戻す」でも復元できません。変更を保持するには、「編集を続ける」、「完了」の順に選択してください。</translation>
     </message>
     <message>
+        <source>Rim point of Circle in View</source>
+        <translation>ビュー内の円の縁の点</translation>
+    </message>
+    <message>
+        <source>Extreme point of Arc in View</source>
+        <translation>ビュー内の円弧の最外点</translation>
+    </message>
+    <message>
         <source>Point of %1, not shown</source>
         <translation>%1の点、非表示</translation>
     </message>
@@ -119567,6 +126516,34 @@ Name:</source>
     <message>
         <source>Writes the inspection table&apos;s blank cells as fields to fill in the PDF file</source>
         <translation>検査表の空のセルを、PDFファイルで記入できるフィールドとして書き出します</translation>
+    </message>
+    <message>
+        <source>The saw plan&apos;s pages as PDF or SVG</source>
+        <translation>のこ切断計画のページをPDFまたはSVGで書き出します</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan…</source>
+        <translation>のこ切断計画を編集…</translation>
+    </message>
+    <message>
+        <source>The parts, the sheets they are cut from and the saw</source>
+        <translation>部材、切断に使うシート、のこ</translation>
+    </message>
+    <message>
+        <source>The saw plan is out of date: compute it again</source>
+        <translation>のこ切断計画が最新ではありません: 再計算してください</translation>
+    </message>
+    <message>
+        <source>A saw plan has no drawing tools: Edit Saw Plan… changes it.</source>
+        <translation>のこ切断計画には製図ツールがありません。「のこ切断計画を編集…」で変更してください。</translation>
+    </message>
+    <message>
+        <source>Flat Pattern View: the drawing&apos;s component has no sheet-metal body.</source>
+        <translation>展開図：図面のコンポーネントに板金ボディがありません。</translation>
+    </message>
+    <message>
+        <source>One page for each sheet layout; Edit Saw Plan… changes the parts, sheets and saw</source>
+        <translation>シートの配置ごとに1ページです。「のこ切断計画を編集…」で部材、シート、のこを変更できます</translation>
     </message>
     <message>
         <source>Click the view it is to be projected from (Esc: cancel)</source>
@@ -119635,6 +126612,14 @@ Name:</source>
     <message>
         <source>This sheet&apos;s template keeps no format for an Inspection Table: use Save Format to Template on one first.</source>
         <translation>このシートのテンプレートには検査表の形式がありません。先に検査表で「形式をテンプレートに保存」を使ってください。</translation>
+    </message>
+    <message>
+        <source>Inspection outline</source>
+        <translation>検査枠</translation>
+    </message>
+    <message>
+        <source>Draws a rounded outline around the value, its tolerance and its own texts</source>
+        <translation>値、公差、および寸法固有のテキストを囲む角丸の枠を描きます</translation>
     </message>
     <message>
         <source>Pitch Circle</source>
@@ -119709,6 +126694,18 @@ Name:</source>
     <message>
         <source>Their texts are already in the middle</source>
         <translation>文字はすべてすでに中央にあります</translation>
+    </message>
+    <message>
+        <source>Compute Again</source>
+        <translation>再計算</translation>
+    </message>
+    <message>
+        <source>Find Savings…</source>
+        <translation>節約案を検索…</translation>
+    </message>
+    <message>
+        <source>Export PDF…</source>
+        <translation>PDFをエクスポート…</translation>
     </message>
     <message numerus="yes">
         <source>Hide Edges (%n)</source>
@@ -120055,6 +127052,10 @@ Name:</source>
         <translation>このシートのテンプレートは改訂表を描きません。表題欄の編集で追加してください。</translation>
     </message>
     <message>
+        <source>Export Saw Plan</source>
+        <translation>のこ切断計画をエクスポート</translation>
+    </message>
+    <message>
         <source>Export Cut Sheet</source>
         <translation>カットシートをエクスポート</translation>
     </message>
@@ -120095,6 +127096,10 @@ Name:</source>
         <translation>
             <numerusform>%n個のオブジェクトを除外しました: DXF %1にはそれらの種類がありません。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1: template of coped end %2</source>
+        <translation>%1: 相貫切断した%2端の型紙</translation>
     </message>
     <message>
         <source>Add Components</source>
@@ -120147,6 +127152,10 @@ Name:</source>
     <message>
         <source>The planar face the component is seen along</source>
         <translation>コンポーネントを見る向きを指定する平らな面</translation>
+    </message>
+    <message>
+        <source>The coped end unrolled at 1:1, to wrap round the tube</source>
+        <translation>相貫切断した端部を1:1で展開した型紙。パイプに巻き付けて使用</translation>
     </message>
     <message>
         <source>Face</source>
@@ -121470,6 +128479,42 @@ Escでキャンセルします。</translation>
         <source>The view to convert is gone from the sheet.</source>
         <translation>変換するビューはシートからなくなりました。</translation>
     </message>
+    <message>
+        <source>Object snap</source>
+        <translation>オブジェクトスナップ</translation>
+    </message>
+    <message>
+        <source>The object snaps are off. Press %1 to use the checked ones.</source>
+        <translation>オブジェクトスナップはオフです。チェックした項目を使うには %1 を押してください。</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>のこ切断計画</translation>
+    </message>
+    <message>
+        <source>The design has changed since the plan was computed:</source>
+        <translation>計画の計算後にデザインが変更されました:</translation>
+    </message>
+    <message>
+        <source>Lays the saw plan out again from the design as it is now</source>
+        <translation>デザインの現在の状態から、のこ切断計画を配置し直します</translation>
+    </message>
+    <message>
+        <source>Sheets</source>
+        <translation>シート</translation>
+    </message>
+    <message>
+        <source>Largest left over</source>
+        <translation>最大の端材</translation>
+    </message>
+    <message>
+        <source>Tries a parameter&apos;s values and lists how many sheets each takes</source>
+        <translation>パラメーターの値を試し、それぞれに必要なシートの枚数を一覧にします</translation>
+    </message>
+    <message>
+        <source>Writes the pages, a sheet layout on each, to print</source>
+        <translation>シートの配置を1つずつ載せた印刷用のページを書き出します</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -121520,6 +128565,10 @@ Escでキャンセルします。</translation>
     <message>
         <source>%1 (%2-%2)</source>
         <translation>%1 (%2-%2)</translation>
+    </message>
+    <message>
+        <source>%1: a saw plan</source>
+        <translation>%1: のこ切断計画</translation>
     </message>
     <message>
         <source>%1: a cut sheet</source>
@@ -124566,6 +131615,14 @@ Escでキャンセルします。</translation>
         <translation>線分: 終点をクリックするか、値を入力してEnterキーを押してください。ダブルクリックでチェーンを終了します。</translation>
     </message>
     <message>
+        <source>Tangent Arc: click the start of the line that the arc continues.</source>
+        <translation>接線円弧: 円弧をつなぐ線分の始点をクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Tangent Arc: click the end of the line that the arc continues, or type the values and press Enter.</source>
+        <translation>接線円弧: 円弧をつなぐ線分の終点をクリックするか、値を入力してEnterキーを押してください。</translation>
+    </message>
+    <message>
         <source>Control Point Spline: click its control points; Enter or a double-click ends it. Degree sets its degree.</source>
         <translation>制御点スプライン: 制御点をクリックします。Enterまたはダブルクリックで終了します。「次数」で次数を設定します。</translation>
     </message>
@@ -125467,6 +132524,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>承認</translation>
     </message>
     <message>
+        <source>Reading the body edges</source>
+        <translation>ボディのエッジを読み込み中</translation>
+    </message>
+    <message>
+        <source>Reading the body edges in the sketch plane</source>
+        <translation>スケッチ平面上のボディのエッジを読み込み中</translation>
+    </message>
+    <message>
         <source>Esc ends the tool; Enter accepts typed values.</source>
         <extracomment>The tail of every sketch tool&apos;s prompt on the hint line (mitcad#5804).</extracomment>
         <translation>Escキーでツールを終了し、Enterキーで入力値を確定します。</translation>
@@ -126250,10 +133315,6 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>プロファイル</translation>
     </message>
     <message>
-        <source>Mark curve ends that meet no other curve and joins where a closed outline breaks</source>
-        <translation>ほかの曲線とつながっていない曲線の端と、閉じた輪郭が途切れている接合部を示します</translation>
-    </message>
-    <message>
         <source>Show open ends</source>
         <translation>開いた端を表示</translation>
     </message>
@@ -126344,6 +133405,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Open Ends</source>
         <translation>開いた端</translation>
+    </message>
+    <message>
+        <source>Mark curve ends that meet no other curve or only touch one, and joins where a closed outline breaks</source>
+        <translation>ほかの曲線とつながっていない、または接しているだけの曲線の端と、閉じた輪郭が途切れている接合部を示します</translation>
     </message>
     <message>
         <source>Above Sketch</source>

@@ -8,7 +8,7 @@
 # Export on Save (mitcad#7241), on a private Xvfb display, on a design
 # mitcad-cli makes from tools/ui-scripts/export-on-save.json:
 #   1. Light: tools/ui-scripts/export-on-save.mitcad-ui (shared with the
-#      Windows and macOS tests; it says what it does): turned on, saved,
+#      Windows test; it says what it does): turned on, saved,
 #      changed, saved, the folder changed, a folder that is write-protected
 #      and its message.
 #   2. Dark: tools/ui-scripts/export-on-save-closing.mitcad-ui with exports
@@ -23,7 +23,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-export-on-save.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-export-on-save.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-export-on-save-pictures}
 mkdir -p "$PICTURES" "$WORK/light/exports" "$WORK/light/locked" "$WORK/dark"
 trap 'ui_cleanup; chmod u+w "$WORK/light/locked"; rm -rf -- "${WORK:?}"' EXIT

@@ -9,14 +9,12 @@
 # Project Sketch Again from the Timeline's and the Browser's menus
 # (mitcad#4799, follow-up of mitcad#4678) through the real UI, in the
 # Floating and the Docked layout: the shared input script
-# tools/ui-scripts/project-sketch-again.mitcad-ui (also run by
-# tools/ui-windows-project-sketch-again-test.ps1 and
-# tools/ui-macos-project-sketch-again-test.sh) on the design mitcad-cli makes
-# from tools/ui-scripts/project-sketch-again.json. Each menu opens sketch
+# tools/ui-scripts/project-sketch-again.mitcad-ui on the design mitcad-cli
+# makes from tools/ui-scripts/project-sketch-again.json. Each menu opens sketch
 # mode on the child component's sketch and starts the panel in it, which
-# previews the four curves added to the parent's sketch; OK adds them, one
-# Undo takes them back, Cancel changes nothing, and a sketch of another
-# component picked as the replacement is refused in words.
+# previews the four curves added to the parent's sketch; OK adds them, one Undo
+# takes them back, Cancel changes nothing, and a sketch of another component
+# picked as the replacement is refused in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-project-sketch-again-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-project-sketch-again.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-project-sketch-again.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-sketch-again.mitcad-ui
 ui_start_display

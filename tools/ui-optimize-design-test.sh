@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-optimize-design.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-optimize-design.XXXXXX") || exit 2
 FILE=$WORK/box.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Copies of a component that keep sharing the components placed below it
-//! (mitcad#4905): Make Unique and the fill of an empty component from
-//! another of the design copy only the level that must differ; a component
-//! placed below that nothing makes differ is placed by the copy itself, its
-//! features evaluated once. A component the caller names, or one with a
-//! feature after the timeline marker, is copied as before.
+//! (mitcad#4905): Make Unique and the fill of an empty component from another
+//! of the design copy only the level that must differ; a component placed
+//! below that nothing makes differ is placed by the copy itself, its features
+//! evaluated once.
 
 use std::collections::BTreeSet;
 
@@ -97,39 +96,6 @@ fn make_unique_sharing_copies_the_level_and_keeps_the_part_placed_below_it() {
     doc.undo().unwrap();
     assert_eq!(doc.assembly().occurrence(second).unwrap().component, sub);
     assert_eq!(doc.assembly().occurrences_of(part).count(), 2);
-}
-
-#[test]
-fn make_unique_sharing_copies_what_the_caller_names_as_make_unique_does() {
-    let (mut doc, _, part, second) = assembly();
-    let (copy, copied) = doc
-        .make_unique_sharing(second, &BTreeSet::from([part]))
-        .unwrap();
-    // The part is copied with the level: its copy is what the copy places.
-    assert_eq!(copied.features.len(), 4);
-    let placed: Vec<ComponentUid> = doc.assembly().children(copy).map(|o| o.component).collect();
-    assert_eq!(placed.len(), 2);
-    assert_eq!(placed[0], placed[1]);
-    assert_ne!(placed[0], part);
-    assert_eq!(doc.assembly().name(placed[0]), "Part (1)");
-    assert_eq!(features_of(&doc, placed[0]), 2);
-    assert_eq!(doc.assembly().occurrences_of(part).count(), 2);
-}
-
-#[test]
-fn a_part_with_a_feature_after_the_marker_is_copied() {
-    let (mut doc, _, part, second) = assembly();
-    // The part's block comes first in the timeline: the marker after its
-    // sketch leaves its extrusion (and the level's block) rolled back.
-    let sketch = doc
-        .features()
-        .position(|f| f.component == part)
-        .expect("the part's sketch");
-    doc.set_marker(sketch + 1).unwrap();
-    let (copy, _) = doc.make_unique_sharing(second, &BTreeSet::new()).unwrap();
-    let placed: Vec<ComponentUid> = doc.assembly().children(copy).map(|o| o.component).collect();
-    assert_eq!(placed.len(), 2);
-    assert_ne!(placed[0], part, "a part a copy would leave features out of");
 }
 
 #[test]

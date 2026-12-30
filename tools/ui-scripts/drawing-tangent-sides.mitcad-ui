@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: MIT
+# Tangent Near and Tangent Far chosen apart for two circles of the drawing's
+# Dimension (mitcad#7829, GitHub mitcad/Mitcad#2085) on
+# drawing-tangent-sides.json: in Drawing1's top view at 1:1 a hole of
+# radius 8 about (225, 135) on the sheet and one of radius 5 above it about
+# (225, 165); a boss of radius 10 and its bore of radius 6 about (180, 150).
+#   1. From the top of the big hole to the top of the small one by the
+#      right-click menu: Tangent Near on the first, before there is another
+#      pick, then Tangent Far on the second. Both contact points and 27 show
+#      before the pointer moves; placed, 27. The other order gives the same.
+#      The big hole again after its own side: Near and Far are disabled,
+#      Cancel drops the pick.
+#   2. The boss and the bore, clicked at their upper right: Near and Near, 4
+#      at the right. The direction menu offers Horizontal and Vertical;
+#      with Horizontal it stays so where the placing click, beside the
+#      circles, would make it vertical. Near and Far, 16, dropped by the
+#      direction menu's Cancel.
+#   3. A press held still on the big hole's top lists its rim point; that
+#      pick stays at the top with Near on the small hole: 17.
+#   4. Cancel with nothing picked ends the tool.
+#   5. The panel's Direction, Horizontal: both sides along it, 13. Re-attach
+#      with Far and Near, from bottom to bottom: 33.
+# Run by tools/ui-drawing-tangent-sides-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+
+# 1. Top to top, the big hole first.
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]1[)]'
+expect-no-log '^Drawing tool menu refused'
+expect-no-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 225 170 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Far'
+wait-log '^Drawing tool menu chose far: '
+wait-log '^Drawing picked circle [(]2[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-log '^Drawing placing view'
+wait-log '^Drawing contact points at 225.0,143.0 and 225.0,170.0$'
+wait-log '^Drawing preview value: 27$'
+wait-idle
+mark
+drawing-sheet-click 280 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"tangent":\{"side":"near")(?=.*"tangent":\{"side":"far")'
+wait-log '^Drawing annotations drawn: (.* [|] )?1 = 27( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# The small hole first.
+mark
+drawing-sheet-click 225 170 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Far'
+wait-log '^Drawing tool menu chose far: '
+wait-log '^Drawing picked circle [(]1[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-idle
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]2[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-log '^Drawing placing view'
+wait-log '^Drawing contact points at 225.0,170.0 and 225.0,143.0$'
+wait-log '^Drawing preview value: 27$'
+wait-idle
+mark
+drawing-sheet-click 265 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"tangent":\{"side":"near")(?=.*"tangent":\{"side":"far")'
+wait-log '^Drawing annotations drawn: (.* [|] )?2 = 27( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# The same hole again: no side against itself; Cancel drops the pick.
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]1[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-idle
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [(]disabled[)] [|] Tangent Far [(]disabled[)] [|] Cancel$'
+popup 'Cancel'
+wait-log '^Drawing picks dropped: Dimension$'
+expect-no-log '^Drawing command: |^Drawing tool: selection'
+wait-idle
+
+# 2. Concentric: the boss and its bore.
+mark
+drawing-sheet-click 185 158.66 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]1[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-idle
+mark
+drawing-sheet-click 183 155.2 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]2[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-log '^Drawing placing view'
+wait-log '^Drawing contact points at 190.0,150.0 and 186.0,150.0$'
+wait-log '^Drawing preview value: 4$'
+wait-idle
+mark
+drawing-sheet-click 300 100 right
+wait-log '^Drawing tool menu: Horizontal [|] Vertical [|] Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Horizontal'
+wait-log '^Drawing tool menu chose horizontal$'
+expect-no-log '^Drawing picks dropped|^Drawing tool: selection'
+wait-idle
+mark
+drawing-sheet-click 120 180
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"along":"horizontal")'
+wait-log '^Drawing annotations drawn: (.* [|] )?3 = 4( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+drawing-sheet-click 185 158.66 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]1[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-idle
+mark
+drawing-sheet-click 183 155.2 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Far'
+wait-log '^Drawing tool menu chose far: '
+wait-log '^Drawing picked circle [(]2[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-log '^Drawing placing view'
+wait-log '^Drawing contact points at 190.0,150.0 and 174.0,150.0$'
+wait-log '^Drawing preview value: 16$'
+wait-idle
+mark
+drawing-sheet-click 300 100 right
+wait-log '^Drawing tool menu: Horizontal [|] Vertical [|] Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Cancel'
+wait-log '^Drawing picks dropped: Dimension$'
+expect-no-log '^Drawing command: |^Drawing tool: selection'
+wait-idle
+
+# 3. A held press's rim point keeps its place.
+mark
+drawing-sheet-hold 225 143
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Rim point of '
+click-logged '^Drawing pick list row [0-9]+ Rim point of .* at '
+wait-log '^Drawing pick list chose [0-9]+ Rim point of .*"extreme"'
+wait-log '^Drawing picked point [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 225 170 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing tool menu chose near: '
+wait-log '^Drawing picked circle [(]2[)]'
+expect-no-log '^Drawing tool menu refused'
+wait-log '^Drawing placing view'
+wait-log '^Drawing contact points at 225.0,143.0 and 225.0,160.0$'
+wait-log '^Drawing preview value: 17$'
+wait-idle
+mark
+drawing-sheet-click 295 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")'
+wait-log '^Drawing annotations drawn: (.* [|] )?4 = 17( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Cancel with nothing picked: the tool's Esc.
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Cancel'
+wait-log '^Drawing tool: selection$'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 5. Direction in the panel, then Re-attach, each undone.
+capture-undo-depth start
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-idle
+mark
+qt-choice drawingAnnotationAlong 'Horizontal'
+wait-log '^Drawing annotations drawn: 1 = 13 [|]'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 27 [|]'
+wait-idle
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 225 143 right
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Far'
+wait-log '^Drawing Re-attach tool menu chose far: '
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 225 170 right
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing Re-attach tool menu chose near: '
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 33$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+expect-no-log '^Drawing command refused|^Drawing Re-attach tool menu refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 27 [|]'
+wait-idle
+expect-undo-depth ${start} 0

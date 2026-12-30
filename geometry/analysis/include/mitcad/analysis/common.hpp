@@ -9,6 +9,7 @@
 // mitcad::analysis::Error for input they cannot analyse (for example a
 // curved face where a planar one is needed) or when OCCT fails.
 
+#include <functional>
 #include <stdexcept>
 #include <vector>
 
@@ -22,6 +23,17 @@ namespace mitcad::analysis {
 class Error : public std::runtime_error {
 public:
   using std::runtime_error::runtime_error;
+};
+
+// Whether a long analysis is to stop: asked between its steps and inside
+// them, from the threads it works on too. Once it has said yes it must keep
+// saying so. An empty one stops nothing.
+using StopAsked = std::function<bool()>;
+
+// An analysis its StopAsked stopped.
+class Stopped : public std::runtime_error {
+public:
+  Stopped() : std::runtime_error("the analysis was stopped") {}
 };
 
 struct Vec3 {
@@ -44,7 +56,9 @@ struct Bounds {
 Bounds bounds(const TopoDS_Shape& shape);
 
 // The solids of a shape, each oriented so that its volume is positive
-// (imported or reversed shapes may be inside out).
+// (imported or reversed shapes may be inside out): the volume of
+// volume_properties below, as OCCT's fixed rule gets a thin solid's sign
+// wrong (mitcad#7449).
 TopoDS_Shape oriented_solids(const TopoDS_Shape& shape);
 
 // Volume and surface integrals of a shape (mass, centre, inertia), for
@@ -108,7 +122,8 @@ TopoDS_Shape oriented_solids(const TopoDS_Shape& shape);
 // along, the boundary points and the surface points evaluated (mitcad#4882).
 GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed = false,
                                bool skip_shared = false);
-GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared = false);
+// (surface_properties throws Stopped when `stop` asks, also inside a face.)
+GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared = false, const StopAsked& stop = {});
 
 // Each face's area for sharing out points over a shape (mm²), on all cores:
 // a free-form face of many spans by few points in each, near

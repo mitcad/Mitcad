@@ -19,8 +19,16 @@ chain applied, kept in <build>/root-compile:
 
   occt-<hash>/src   the archive's sources, unpacked once, with
                     includes.json, what each of them includes
-  port/src          the files the patches touch, patched, written each run
-  port/include      a link to every header, the patched ones first
+  port/src          the patched tree, whole: the files the patches touch,
+                    written each run, and a link to every other one
+  port/include      for every header a file that includes it at its place in
+                    port/src, as OCCT's own build has them
+
+Every source is compiled at its place in port/src. GCC looks for a quoted
+include beside the file that names it first, so that a source no patch
+touches gets the patched header beside it, and a patched one the untouched
+files it names by a relative path (mitcad#7617, mitcad#7682). A file that only another
+chain's run had is renamed to <name>.last-run, which nothing includes.
 
 The definitions and flags are those the installed OCCT was built with.
 Warnings do not count: OCCT's own code has them, and no build of the port
@@ -38,6 +46,8 @@ import subprocess
 PORT = "third_party/vcpkg-ports/opencascade"
 SOURCES = (".cxx", ".cpp", ".c")
 HEADERS = (".hxx", ".h", ".hpp", ".lxx", ".gxx", ".pxx")
+# What a file of an earlier run is renamed to when it has no place in this one.
+LAST_RUN = ".last-run"
 # Headers that are a part of another one: a change of theirs is a change of it.
 PARTS = (".lxx", ".gxx", ".pxx")
 INCLUDE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*[<"](?:[^>"\n]*/)?([^>"/\n]+)[>"]', re.M)
@@ -78,6 +88,22 @@ def number(patch):
     return patch.split("-", 1)[0]
 
 
+def tree(top):
+    """The files under src/ of a folder, by their paths in it, without OCCT's
+    own tests and what earlier runs left."""
+    found = set()
+    for folder, folders, names in os.walk(os.path.join(top, "src")):
+        if "GTests" in folders:
+            folders.remove("GTests")
+        place = os.path.relpath(folder, top)
+        found.update(os.path.join(place, name) for name in names if not name.endswith(LAST_RUN))
+    return found
+
+
+def put_away(path):
+    os.replace(path, path + LAST_RUN)
+
+
 class Port:
     """The port of a checkout. `git` runs git there and returns its output,
     or None when it fails."""
@@ -91,6 +117,7 @@ class Port:
         self.include = os.path.join(self.work, "port", "include")
         self.order = patch_list(self.read("portfile.cmake") or "")
         self.files = {}
+        self.touched = set()
         self.base = None
         self.all_patches = None
 
@@ -182,25 +209,33 @@ class Port:
         return folder
 
     def lay_out(self):
-        """The patched sources and the headers' folder; self.files is then
+        """The patched tree and the headers' folder; self.files is then
         {path in OCCT: real path} of every file under src/ of OCCT's
         packages."""
         base = self.base = self.unpack()
-        touched = set()
-        for files in self.every().values():
-            touched |= files
+        touched = self.touched = set().union(*self.every().values())
         root = os.path.dirname(self.src)
         os.makedirs(self.src, exist_ok=True)
         os.makedirs(self.include, exist_ok=True)
+        archived = tree(base)
+        for name in tree(root) - archived - touched:
+            put_away(os.path.join(root, name))  # another chain's
+        for folder in {os.path.dirname(name) for name in archived | touched}:
+            os.makedirs(os.path.join(root, folder), exist_ok=True)
+        for name in archived - touched:
+            self.link(os.path.join(root, name), os.path.join(base, name))
         for name in touched:
             target = os.path.join(root, name)
             if os.path.isfile(os.path.join(base, name)):
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                shutil.copyfile(os.path.join(base, name), target)
-            elif os.path.exists(target):
+                # Never written in place: it may be a link into the archive's
+                # sources, from a chain that did not touch it.
+                new = f"{target}.{os.getpid()}"
+                shutil.copyfile(os.path.join(base, name), new)
+                os.replace(new, target)
+            elif os.path.lexists(target):
                 # A file a patch adds, from the last run: git apply refuses
                 # to write over it.
-                os.replace(target, target + ".last-run")
+                put_away(target)
         if touched:
             # As vcpkg applies them, but in one call. The folder is in a git
             # checkout, where git apply would take the paths from its top.
@@ -211,21 +246,13 @@ class Port:
                                    "--include=src/*", *patches], cwd=root, env=env, capture_output=True, text=True)
             if done.returncode != 0:
                 raise PortError(f"the port's patches do not apply to OCCT's sources:\n{done.stderr.strip()}")
-        self.files = {}
-        for top in (base, root):
-            for folder, folders, names in os.walk(os.path.join(top, "src")):
-                if "GTests" in folders:
-                    folders.remove("GTests")
-                for name in names:
-                    path = os.path.relpath(os.path.join(folder, name), top)
-                    if top == base and path in touched:
-                        continue  # patched, or taken away by a patch
-                    if top == root and path not in touched:
-                        continue  # left from another chain's run
-                    self.files[path] = os.path.join(folder, name)
-        for path, real in self.files.items():
-            if path.endswith(HEADERS):
-                self.link(os.path.join(self.include, os.path.basename(path)), real)
+        self.files = {path: os.path.join(root, path) for path in tree(root)}
+        headers = {os.path.basename(path): real for path, real in self.files.items() if path.endswith(HEADERS)}
+        for name in os.listdir(self.include):
+            if name not in headers and not name.endswith(LAST_RUN):
+                put_away(os.path.join(self.include, name))
+        for name, real in headers.items():
+            self.forward(os.path.join(self.include, name), real)
 
     def link(self, link, real):
         target = os.path.relpath(real, os.path.dirname(link))
@@ -234,6 +261,19 @@ class Port:
         new = f"{link}.{os.getpid()}"
         os.symlink(target, new)
         os.replace(new, link)
+
+    def forward(self, header, real):
+        """A header that includes the real one, whose own includes are then
+        looked for beside the real one."""
+        text = f'#include "{real}"\n'
+        if os.path.isfile(header) and not os.path.islink(header):
+            with open(header, encoding="utf-8") as handle:
+                if handle.read() == text:
+                    return
+        new = f"{header}.{os.getpid()}"
+        with open(new, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(new, header)
 
     # ------------------------------------------------------------ what is compiled
 
@@ -283,7 +323,7 @@ class Port:
         for path, real in self.files.items():
             if not path.endswith(SOURCES + HEADERS):
                 continue
-            ours = real.startswith(self.base + os.sep)
+            ours = path not in self.touched
             if ours and path in known:
                 found[path] = known[path]
                 continue
@@ -359,7 +399,6 @@ class Port:
             real = self.files[path]
             entries.append({
                 "directory": self.work, "file": real, "occt": path,
-                "arguments": [*compiler, *common, f"-D{sources[path]}_EXPORTS",
-                              "-I", os.path.dirname(real), *folders, "-c", real],
+                "arguments": [*compiler, *common, f"-D{sources[path]}_EXPORTS", *folders, "-c", real],
             })
         return entries

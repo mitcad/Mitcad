@@ -263,6 +263,20 @@ fn update_link_refuses_what_is_no_linked_design_and_keeps_an_unreadable_one() {
         message.contains("cannot read") && message.contains("keeps the bodies"),
         "{done}"
     );
+    // The file looked for, whole, with its line (mitcad#7827); none for a
+    // link that is read.
+    let looked_for = pair.linked.to_string_lossy();
+    assert_eq!(
+        done["unread_files"],
+        json!([{"message": message, "path": looked_for}]),
+        "{done}"
+    );
+    let cover = command(
+        &mut doc,
+        json!({"cmd": "update_link", "component": pair.cover_component, "base": base}),
+    )
+    .unwrap();
+    assert_eq!(cover["unread_files"], json!([]), "{cover}");
     assert_eq!(doc.component_bodies(pair.electronics).len(), 1);
     assert_eq!(doc.undo_depth(), 0);
     let _ = std::fs::remove_dir_all(&pair.dir);

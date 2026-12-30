@@ -2,7 +2,8 @@
 // What a library says of a size (library/RowDetails.hpp): the designation
 // and articles of the row on Place Component's card, and the size that comes
 // with a choice in Insert from Library (mitcad#6923): a search that names
-// one row by its size or an article's number, or the one row with a star.
+// one row by its size or an article's number, one of those a size searched
+// for found (mitcad#7929), or the one row with a star.
 #include "UnitTests.hpp"
 #include "library/RowDetails.hpp"
 
@@ -67,6 +68,19 @@ int rowDetailsTests() {
   // Nothing to choose from: no table, or one size.
   CHECK(rowOfSearch(QJsonObject(), QStringLiteral("M5")).isEmpty());
   CHECK(rowOfSearch(object(R"({"rows": [{"name": "M5"}]})"), QStringLiteral("M5")).isEmpty());
+
+  // The size a search starts with (mitcad#7929): the one it names, or of the
+  // several found by "M5" the one most like the default, of which only the
+  // thread was chosen. None when the search found no size.
+  const FoundRow named = startRowOfSearch(screwTable(), QStringLiteral("M5x20"), {QStringLiteral("M5x20")});
+  CHECK(named.row == QLatin1String("M5x20") && named.option.isEmpty());
+  QJsonObject longScrew = screwTable();
+  longScrew.insert(QStringLiteral("default"), QStringLiteral("M6x20"));
+  longScrew.insert(QStringLiteral("selectors"), QJsonArray{QStringLiteral("Size"), QStringLiteral("Length")});
+  const FoundRow thread =
+      startRowOfSearch(longScrew, QStringLiteral("M5"), {QStringLiteral("M5x16"), QStringLiteral("M5x20")});
+  CHECK(thread.row == QLatin1String("M5x20") && thread.option == QLatin1String("Size"));
+  CHECK(startRowOfSearch(screwTable(), QStringLiteral("screw"), {}).row.isEmpty());
 
   // The one size with a star that this version has.
   const QString library = QStringLiteral("parts");

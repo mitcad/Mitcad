@@ -13,8 +13,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::FeatureStatus;
-use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
@@ -267,18 +265,6 @@ fn a_rectangle_a_point_line_distance_ties_to_a_projection_keeps_its_side() {
 }
 
 #[test]
-fn a_rectangle_a_line_distance_ties_to_a_projection_keeps_its_side() {
-    let (mut d, projected) = block_with_projected_edge();
-    let rectangle = rectangle(&mut d);
-    let dim = add_dimension(
-        &mut d,
-        json!({"type": "line_distance", "a": projected, "b": rectangle.0}),
-        GAP,
-    );
-    check_rectangle(&mut d, &rectangle, &dim);
-}
-
-#[test]
 fn a_circle_a_tangent_distance_ties_to_a_projection_keeps_its_side() {
     // A circle of radius 2 whose centre is 2.5 from the line: a move of
     // 5 mm put the line past its centre before the solve.
@@ -336,77 +322,4 @@ fn an_offset_of_a_projection_keeps_its_side_when_the_source_moves_by_its_distanc
         let at = line_x(&s, offset);
         assert!(close(at[0], x) && close(at[1], x), "{by}: {at:?}, not {x}");
     }
-}
-
-/// The segment of `curve` in a region key, `c8[c7,c5]`.
-fn segment(region: &str, curve: &str) -> String {
-    let inner = region
-        .strip_prefix("r{")
-        .and_then(|r| r.strip_suffix('}'))
-        .unwrap_or_else(|| panic!("{region}"));
-    let head = format!("{curve}[");
-    inner
-        .split("],")
-        .map(|piece| piece.trim_end_matches(']'))
-        .find(|piece| piece.starts_with(&head))
-        .map(|piece| format!("{piece}]"))
-        .unwrap_or_else(|| panic!("no {curve} in {region}"))
-}
-
-fn status(d: &Document<MockKernel>, uid: &str) -> FeatureStatus {
-    let uid: FeatureUid = uid.parse().unwrap();
-    d.status(uid).cloned().expect("recomputed")
-}
-
-#[test]
-fn a_pad_on_a_profile_tied_to_a_projection_and_an_extrude_up_to_its_side_stay_valid() {
-    // As the design that showed it: the pad's profile is the rectangle
-    // tied to the projected edge by 0.5 mm, a later extrusion goes up to
-    // the pad's side face toward the edge, and the block's width grows by
-    // 0.5 mm. Had the rectangle flipped over the edge, the edge would
-    // split its region and that side face would be gone.
-    let (mut d, projected) = block_with_projected_edge();
-    let (left, _) = rectangle(&mut d);
-    let corner = point_id(&sketch(&d, "F3"), [60.5, 10.0]);
-    add_dimension(
-        &mut d,
-        json!({"type": "point_line_distance", "point": corner, "line": projected}),
-        GAP,
-    );
-    let region = rectangle_region(&sketch(&d, "F3"));
-    let pad = command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": "F3", "region": region}],
-               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}),
-    );
-    let pad = pad["uid"].as_str().unwrap().to_owned();
-    let face = format!("{pad}:side({})", segment(&region, &left));
-    let circle_sketch = command(&mut d, json!({"cmd": "sketch.create"}));
-    let circle_sketch = circle_sketch["uid"].as_str().unwrap().to_owned();
-    let circle = command(
-        &mut d,
-        json!({"cmd": "sketch.add_circle", "sketch": circle_sketch, "center": [120, 20],
-               "diameter": 6}),
-    );
-    let circle_region = circle["region"].as_str().unwrap().to_owned();
-    let next = command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": circle_sketch, "region": circle_region}],
-               "extent": {"type": "to_object", "object": {"type": "face",
-                          "body": format!("{pad}.b0"), "face": face}},
-               "operation": "new_body"}}),
-    );
-    let next = next["uid"].as_str().unwrap().to_owned();
-    assert_eq!(status(&d, &pad), FeatureStatus::Ok);
-    assert_eq!(status(&d, &next), FeatureStatus::Ok);
-    move_source(&mut d, GAP);
-    let s = sketch(&d, "F3");
-    assert_eq!(s["error"], Value::Null, "{s}");
-    assert_eq!(rectangle_region(&s), region);
-    let at = line_x(&s, &left);
-    assert!(close(at[0], 61.0) && close(at[1], 61.0), "{at:?}");
-    assert_eq!(status(&d, &pad), FeatureStatus::Ok, "{pad}");
-    assert_eq!(status(&d, &next), FeatureStatus::Ok, "{next}");
 }

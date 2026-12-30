@@ -116,49 +116,52 @@ printf '[projects]\npanel=true\npanelTopBar=true\n' >> "$UI_CONFIG/Mitcad/Mitcad
 
 ui_start_display
 
-echo "--- 1. Floating: the long name elided in the middle, a lock as its mark"
-ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
-expand_shop
-wait_text "v1 (lock); tooltip: " "its marks: the version and a lock"
-wait_text "; tooltip: $LONG / $SHOP/$LONG.mitcad / v1 · Editing elsewhere / " \
-  "the tooltip has the full name, the path and Editing elsewhere"
-expect_elided "the name is elided in the narrow card"
-# Open, it may show its edit lock as Editing here: the name and version.
-ui_expect_log "Projects text Shop/plate.mitcad: \"plate\" v1" "the short name shows whole"
-for _ in $(seq 1 100); do
-  grep -F "Projects text Shop: " "$UI_LOG" | tail -1 | grep -qF "(cloud-synced); tooltip: " && break
-  sleep 0.2
-done
-grep -F "Projects text Shop: " "$UI_LOG" | tail -1 | grep -qF "(cloud-synced); tooltip: " ||
-  ui_fail "the project's mark: $(grep -F "Projects text Shop: " "$UI_LOG" | tail -1)"
-echo "ok   the project's mark is a cloud with a check"
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  echo "--- 1. Floating: the long name elided in the middle, a lock as its mark"
+  ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
+  expand_shop
+  wait_text "v1 (lock); tooltip: " "its marks: the version and a lock"
+  wait_text "; tooltip: $LONG / $SHOP/$LONG.mitcad / v1 · Editing elsewhere / " \
+    "the tooltip has the full name, the path and Editing elsewhere"
+  expect_elided "the name is elided in the narrow card"
+  # Open, it may show its edit lock as Editing here: the name and version.
+  ui_expect_log "Projects text Shop/plate.mitcad: \"plate\" v1" "the short name shows whole"
+  for _ in $(seq 1 100); do
+    grep -F "Projects text Shop: " "$UI_LOG" | tail -1 | grep -qF "(cloud-synced); tooltip: " && break
+    sleep 0.2
+  done
+  grep -F "Projects text Shop: " "$UI_LOG" | tail -1 | grep -qF "(cloud-synced); tooltip: " ||
+    ui_fail "the project's mark: $(grep -F "Projects text Shop: " "$UI_LOG" | tail -1)"
+  echo "ok   the project's mark is a cloud with a check"
 
-echo "--- 2. The card's edge dragged wider: the whole name, remembered"
-ui_expect_log "Projects edge at " "the card's edge is logged"
-ui_mark
-ui_step "drag the card's edge to the right" ui_drag_from "Projects edge" 380 0
-ui_expect_new "Projects panel: card width " "the width is remembered"
-width=$(grep -o "Projects panel: card width [0-9]* remembered" "$UI_LOG" | tail -1 | cut -d" " -f5)
-[ -n "$width" ] && [ "$width" -ge 500 ] || ui_fail "the card is ${width:-?} px wide after the drag"
-echo "ok   the card is $width px wide"
-wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" v1 (lock)" "the whole name shows"
-ui_key ctrl+q
-expect_exit "exited"
+  echo "--- 2. The card's edge dragged wider: the whole name, remembered"
+  ui_expect_log "Projects edge at " "the card's edge is logged"
+  ui_mark
+  ui_step "drag the card's edge to the right" ui_drag_from "Projects edge" 380 0
+  ui_expect_new "Projects panel: card width " "the width is remembered"
+  width=$(grep -o "Projects panel: card width [0-9]* remembered" "$UI_LOG" | tail -1 | cut -d" " -f5)
+  [ -n "$width" ] && [ "$width" -ge 500 ] || ui_fail "the card is ${width:-?} px wide after the drag"
+  echo "ok   the card is $width px wide"
+  wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" v1 (lock)" "the whole name shows"
+  ui_key ctrl+q
+  expect_exit "exited"
 
-ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
-UI_MARK=0 # a new log
-ui_expect_log "Projects panel: card width $width (remembered)" "the width at the next start" 20
-expand_shop
-for _ in $(seq 1 100); do
-  grep -qE "Floating cards: .*projectsDock [0-9]+,[0-9]+ ${width}x" "$UI_LOG" && break
-  sleep 0.2
-done
-grep -qE "Floating cards: .*projectsDock [0-9]+,[0-9]+ ${width}x" "$UI_LOG" ||
-  ui_fail "the card is not $width px wide: $(grep -o "projectsDock [0-9,x ]*" "$UI_LOG" | tail -1)"
-echo "ok   the card has its width again"
-wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" " "the whole name shows after the restart"
-ui_key ctrl+q
-expect_exit "exited"
+  ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
+  UI_MARK=0 # a new log
+  ui_expect_log "Projects panel: card width $width (remembered)" "the width at the next start" 20
+  expand_shop
+  for _ in $(seq 1 100); do
+    grep -qE "Floating cards: .*projectsDock [0-9]+,[0-9]+ ${width}x" "$UI_LOG" && break
+    sleep 0.2
+  done
+  grep -qE "Floating cards: .*projectsDock [0-9]+,[0-9]+ ${width}x" "$UI_LOG" ||
+    ui_fail "the card is not $width px wide: $(grep -o "projectsDock [0-9,x ]*" "$UI_LOG" | tail -1)"
+  echo "ok   the card has its width again"
+  wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" " "the whole name shows after the restart"
+  ui_key ctrl+q
+  expect_exit "exited"
+fi
 
 # The window's default layout is Floating (mitcad#5991): the Docked part
 # chooses its layout and runs in the test's Docked run.

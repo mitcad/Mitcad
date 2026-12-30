@@ -29,6 +29,10 @@ struct Options {
     /// the report measures the bodies: `{"name": "expression"}`.
     #[serde(default)]
     set_parameters: std::collections::BTreeMap<String, String>,
+    /// Preserve parametric history (`SolidcraftOptions::preserve_history`,
+    /// mitcad#7372).
+    #[serde(default)]
+    preserve_history: bool,
 }
 
 fn file_name(path: &str) -> &str {
@@ -61,6 +65,7 @@ impl Document {
                 .map(|(n, e)| (n.clone(), e.clone()))
                 .collect(),
             expected,
+            preserve_history: options.preserve_history,
         };
         let report = import_solidcraft(&mut self.0, std::path::Path::new(path), &import_options)
             .map_err(|e| ApiError(format!("{}: {e}", file_name(path))))?;

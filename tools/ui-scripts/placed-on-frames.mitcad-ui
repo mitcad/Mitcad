@@ -21,8 +21,7 @@
 # At each step expect-drawn-looks compares the object that draws each body,
 # the instanced copies' too, with the look the body asks for, and the pixels
 # on the parts are compared with those colors.
-# Run by tools/ui-placed-on-frames-looks-test.sh (Linux) and
-# tools/ui-windows-placed-on-frames-looks-test.ps1 (Windows).
+# Run by tools/ui-placed-on-frames-looks-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.style.visible_edges

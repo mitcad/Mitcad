@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Point Cloud Deviation (mitcad#2240), the shared input script of
 # tools/ui-point-cloud-deviation-test.sh (Linux),
-# tools/ui-windows-point-cloud-deviation-test.ps1 (Windows) and
-# tools/ui-macos-point-cloud-deviation-test.sh (macOS), on
-# point-cloud-deviation.json saved as deviation-part.mitcad in the work
+# on point-cloud-deviation.json saved as deviation-part.mitcad in the work
 # folder: a block 20 x 20 x 10 mm from the origin (Body1), and scan.xyz the
 # runner writes there: 16 points 0.5 mm above the top face (outside the
-# material) and 16 points 0.3 mm above the bottom face (inside it). ASCII
-# only: the Windows runner copies it as ASCII.
+# material) and 16 points 0.3 mm above the bottom face (inside it). ASCII only:
+# the Windows runner copies it as ASCII.
 #   1. Insert > Point Cloud reads scan.xyz, chosen with Choose File... in
 #      the file dialog (mitcad#2474): the File field shows it at once, the
 #      panel's "Choose a point cloud file." goes and OK becomes available;

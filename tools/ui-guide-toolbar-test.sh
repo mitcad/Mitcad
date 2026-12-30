@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-guide-checks.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-guide-toolbar.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-guide-toolbar.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/guide-toolbar.mitcad-ui
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$work/guide.mitcad" || exit 1

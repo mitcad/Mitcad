@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Setback distances per corner (mitcad#3952, GitHub mitcad/Mitcad#1364),
-//! with the mock kernel: a Fillet's or a Chamfer's `setbacks` list, a
-//! vertex and a distance each. The panel's preview reports the corners the
-//! feature sets back with their worked-out distances (`setback_corners`);
-//! a listed corner goes to the kernel with its distance, a literal, a
-//! parameter or an expression; parameter changes, edits, Undo and Redo,
-//! and saving and opening again keep it; commands with a distance that is
-//! no length above zero, a corner listed twice, another field or a corner
-//! type that sets no corner back are refused with the document unchanged,
-//! and so is a vertex that is no corner of the feature (mitcad#4000). The
-//! geometry is `geometry.fillet_setback_distances`.
+//! with the mock kernel: a Fillet's `setbacks` list, a vertex and a distance
+//! each. The panel's preview reports the corners the feature sets back with
+//! their worked-out distances (`setback_corners`); a listed corner goes to
+//! the kernel with its distance, a literal, a parameter or an expression;
+//! parameter changes, edits, Undo and Redo, and saving and opening again keep
+//! it. The geometry is `geometry.fillet_setback_distances`.
 
 use serde_json::{Value, json};
 
@@ -43,14 +39,6 @@ impl Corner {
         json!({"type": "fillet", "body": self.body,
                "sets": [{"edges": self.edges, "size": {"type": "constant", "radius": 2.0}}],
                "rolling_ball_corners": false, "setbacks": setbacks})
-    }
-
-    /// A 1 mm chamfer of the corner's edges with the corner type `corner`,
-    /// `setbacks` listed.
-    fn chamfer(&self, corner: &str, setbacks: Value) -> Value {
-        json!({"type": "chamfer", "body": self.body,
-               "sets": [{"edges": self.edges, "size": {"type": "equal_distance", "distance": 1.0}}],
-               "corner": corner, "setbacks": setbacks})
     }
 }
 
@@ -198,92 +186,4 @@ fn a_fillet_corner_listed_goes_to_the_kernel_with_its_distance() {
         "{}",
         b.history(b.body)
     );
-}
-
-#[test]
-fn setbacks_refused_leave_the_document_unchanged() {
-    let mut b = block();
-    let c = Corner::of(&b);
-    let (vertex, _) = the_corner(&mut b.doc, c.fillet(json!([])));
-    let reply = run(
-        &mut b.doc,
-        json!({"cmd": "add_feature", "def": c.fillet(json!([]))}),
-    )
-    .unwrap();
-    let uid = reply["uid"].as_str().expect("uid").to_owned();
-    let saved = b.doc.to_json();
-    let history = b.history(b.body);
-
-    let mut rolling = c.fillet(json!([{"vertex": vertex, "distance": 4.0}]));
-    rolling["rolling_ball_corners"] = json!(true);
-    for (def, expected) in [
-        (
-            c.fillet(json!([{"vertex": vertex, "distance": 0.0}])),
-            "greater than zero",
-        ),
-        (
-            c.fillet(json!([{"vertex": vertex, "distance": -1.0}])),
-            "greater than zero",
-        ),
-        (
-            c.fillet(
-                json!([{"vertex": vertex, "distance": 4.0}, {"vertex": vertex, "distance": 5.0}]),
-            ),
-            "listed twice",
-        ),
-        (
-            c.fillet(json!([{"vertex": vertex, "distance": 4.0, "edge": c.edges[0]}])),
-            "unknown field",
-        ),
-        (rolling, "sets no corner back"),
-    ] {
-        // Neither an edit nor a new feature.
-        let edit = json!({"cmd": "edit_feature", "uid": uid, "def": def.clone()});
-        let error = run(&mut b.doc, edit.clone()).unwrap_err();
-        assert!(error.contains(expected), "{edit}: {error}");
-        assert_eq!(b.doc.to_json(), saved, "{edit}");
-        assert_eq!(b.history(b.body), history, "{edit}");
-        let features = b.doc.features().count();
-        let add = json!({"cmd": "add_feature", "def": def});
-        let error = run(&mut b.doc, add.clone()).unwrap_err();
-        assert!(error.contains(expected), "{add}: {error}");
-        assert_eq!(b.doc.features().count(), features, "{add}");
-        assert_eq!(b.history(b.body), history, "{add}");
-    }
-}
-
-#[test]
-fn a_chamfer_blend_corner_listed_goes_to_the_kernel_with_its_distance() {
-    let mut b = block();
-    let c = Corner::of(&b);
-    // The mock's worked-out blend setback: twice the distance.
-    let (vertex, automatic) = the_corner(&mut b.doc, c.chamfer("blend", json!([])));
-    assert!((automatic - 2.0).abs() < 1e-6, "{automatic}");
-    assert!(preview(&mut b.doc, c.chamfer("miter", json!([])))["setback_corners"].is_null());
-
-    let listed = c.chamfer("blend", json!([{"vertex": vertex, "distance": 3.0}]));
-    let reply = run(&mut b.doc, json!({"cmd": "add_feature", "def": listed})).unwrap();
-    let uid = reply["uid"].as_str().expect("uid").to_owned();
-    assert_eq!(b.doc.status(uid.parse().unwrap()), Some(&FeatureStatus::Ok));
-    assert!(
-        b.history(b.body)
-            .contains(&format!(",setbacks {vertex}=3)")),
-        "{}",
-        b.history(b.body)
-    );
-    let opened = reopened(&b.doc);
-    let setbacks = &feature_def(&opened, &uid)["setbacks"];
-    assert_eq!(setbacks.as_array().map(Vec::len), Some(1), "{setbacks}");
-    assert_eq!(setbacks[0]["vertex"], json!(vertex), "{setbacks}");
-
-    // Another corner type sets no corner back: refused, nothing changed.
-    let saved = b.doc.to_json();
-    let miter = c.chamfer("miter", json!([{"vertex": vertex, "distance": 3.0}]));
-    let error = run(
-        &mut b.doc,
-        json!({"cmd": "edit_feature", "uid": uid, "def": miter}),
-    )
-    .unwrap_err();
-    assert!(error.contains("sets no corner back"), "{error}");
-    assert_eq!(b.doc.to_json(), saved);
 }

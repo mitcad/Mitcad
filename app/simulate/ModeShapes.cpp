@@ -101,12 +101,42 @@ ModeAnimation ModeAnimation::phased(const QJsonObject& motion, const ResultsMesh
   return animation;
 }
 
+ModeAnimation ModeAnimation::pulsed(const std::vector<float>& re, const std::vector<float>& im, double size,
+                                    const ResultsMesh& shown) {
+  ModeAnimation animation;
+  if (shown.empty() || re.size() != static_cast<std::size_t>(shown.vertices()) || im.size() != re.size()) {
+    return animation;
+  }
+  const auto scaled = [size](const std::vector<float>& values) {
+    std::vector<float> out;
+    out.reserve(values.size());
+    for (const float value : values) {
+      out.push_back(static_cast<float>(size * static_cast<double>(value)));
+    }
+    return out;
+  };
+  animation.m_valueRe = scaled(re);
+  animation.m_valueIm = scaled(im);
+  animation.m_deformed = shown;
+  animation.m_deformed.showMarkers = false;
+  return animation;
+}
+
 ResultsMesh ModeAnimation::frame(double phase) const {
   ResultsMesh mesh = m_deformed;
   if (empty()) {
     return mesh;
   }
   const double angle = 2.0 * 3.14159265358979323846 * phase;
+  if (!m_valueRe.empty()) {
+    const auto along = static_cast<float>(std::cos(angle));
+    const auto across = static_cast<float>(std::sin(angle));
+    mesh.values.resize(m_valueRe.size());
+    for (std::size_t i = 0; i < m_valueRe.size(); ++i) {
+      mesh.values[i] = along * m_valueRe[i] - across * m_valueIm[i];
+    }
+    return mesh;
+  }
   if (!m_re.empty()) {
     const double along = m_deformed.scale * std::cos(angle);
     const double across = m_deformed.scale * std::sin(angle);

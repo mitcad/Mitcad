@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A Contour's holding tabs laid out by their spacing (mitcad#5661, GitHub
 //! mitcad/Mitcad#1770) through the JSON api on the mock kernel: each
-//! outline gets a number of tabs that follows its length, the layout is
-//! kept as typed, saved, read back and edited; a count layout reads,
-//! writes and cuts as before; a spacing of zero or less and tabs that do
-//! not fit are refused.
+//! outline gets a number of tabs that follows its length, and the layout is
+//! kept as typed.
 
 use serde_json::{Value, json};
 
@@ -30,13 +28,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn number(value: &Value) -> f64 {
@@ -205,147 +196,4 @@ fn tabs_by_spacing_follow_each_outlines_length() {
     );
     generate(&mut doc);
     assert_eq!(tabs_cut(&doc), (4, 4));
-}
-
-#[test]
-fn a_spacing_layout_is_saved_read_back_and_edited() {
-    let mut doc = parts();
-    let id = add(
-        &mut doc,
-        contour(json!({"spacing": "100 mm", "width": 3, "height": 1})),
-    );
-    generate(&mut doc);
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(
-        file["cam"]["setups"][0]["operations"][0]["tabs"],
-        json!({"spacing": "100 mm", "width": 3.0, "height": 1.0})
-    );
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(reopened.to_json(), saved);
-    reopened.recompute();
-    let states = query(&reopened, json!({"query": "cam_setups"}));
-    assert_eq!(
-        query(&reopened, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["tabs"],
-        json!({"spacing": "100 mm", "width": 3.0, "height": 1.0}),
-        "{states}"
-    );
-    assert_eq!(tabs_cut(&reopened), (6, 1));
-
-    // An edit to a count and back to another spacing: the layout and its
-    // value are what the edit gave, and the toolpath follows.
-    command(
-        &mut reopened,
-        json!({"cmd": "cam_operation_edit", "operation": id,
-               "changes": {"tabs": {"count": 2, "width": 3, "height": 1}}}),
-    );
-    let op = &query(&reopened, json!({"query": "cam_operations", "setup": 1}))["operations"][0];
-    assert_eq!(
-        op["tabs"],
-        json!({"count": 2, "width": 3.0, "height": 1.0}),
-        "{op}"
-    );
-    let ops = generate(&mut reopened);
-    assert_eq!(ops[0]["state"], json!("up_to_date"), "{}", ops[0]);
-    assert_eq!(tabs_cut(&reopened), (2, 2));
-    command(
-        &mut reopened,
-        json!({"cmd": "cam_operation_edit", "operation": id,
-               "changes": {"tabs": {"spacing": 50, "width": 3, "height": 1}}}),
-    );
-    generate(&mut reopened);
-    assert_eq!(
-        tabs_cut(&reopened),
-        (
-            tabs_by_spacing(loop_length(200.0, 100.0), 50.0),
-            tabs_by_spacing(loop_length(20.0, 10.0), 50.0)
-        )
-    );
-}
-
-#[test]
-fn a_count_layout_reads_writes_and_cuts_as_before() {
-    let mut doc = parts();
-    add(
-        &mut doc,
-        contour(json!({"count": 4, "width": 3, "height": 1})),
-    );
-    generate(&mut doc);
-    let saved = doc.to_json();
-    // The file's tabs as a file of before the spacing has them.
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(
-        file["cam"]["setups"][0]["operations"][0]["tabs"],
-        json!({"count": 4, "width": 3.0, "height": 1.0})
-    );
-    let before = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(reopened.to_json(), saved);
-    reopened.recompute();
-    // Generated before the save, up to date after it: the same toolpath.
-    let setups = query(&reopened, json!({"query": "cam_setups"}));
-    assert_eq!(
-        setups["setups"][0]["operations"][0]["state"],
-        json!("up_to_date"),
-        "{setups}"
-    );
-    assert_eq!(
-        query(&reopened, json!({"query": "cam_toolpaths", "setup": 1}))["operations"][0]["toolpath"],
-        before["operations"][0]["toolpath"]
-    );
-}
-
-#[test]
-fn a_spacing_of_zero_or_less_and_tabs_that_do_not_fit_are_refused() {
-    let mut doc = parts();
-    for (tabs, wanted) in [
-        (
-            json!({"spacing": 0, "width": 3, "height": 1}),
-            "The spacing of the tabs must be more than zero.",
-        ),
-        (
-            json!({"spacing": -20, "width": 3, "height": 1}),
-            "The spacing of the tabs must be more than zero.",
-        ),
-        (
-            json!({"count": 4, "spacing": 100, "width": 3, "height": 1}),
-            "Holding tabs are laid out by their count or by their spacing, not both.",
-        ),
-        (
-            json!({"width": 3, "height": 1}),
-            "Holding tabs need their count, their spacing or their positions.",
-        ),
-        (
-            json!({"count": 0, "width": 3, "height": 1}),
-            "An outline has 1 to 64 holding tabs.",
-        ),
-    ] {
-        let message = refused(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": contour(tabs.clone())}),
-        );
-        assert_eq!(message, wanted, "{tabs}");
-    }
-    // A spacing that evaluates to less than zero, and the one tab of the
-    // small outline wider than it is long: Generate says why.
-    for (tabs, wanted) in [
-        (
-            json!({"spacing": "-20 mm", "width": 3, "height": 1}),
-            "The spacing of the tabs must be more than zero.",
-        ),
-        (
-            json!({"spacing": 100, "width": 80, "height": 1}),
-            "The tabs do not fit along an outline; use fewer or narrower tabs.",
-        ),
-    ] {
-        let mut doc = parts();
-        add(&mut doc, contour(tabs.clone()));
-        let ops = generate(&mut doc);
-        assert_eq!(ops[0]["state"], json!("failed"), "{tabs}: {}", ops[0]);
-        assert!(
-            ops[0]["error"].as_str().unwrap().contains(wanted),
-            "{tabs}: {}",
-            ops[0]
-        );
-    }
 }

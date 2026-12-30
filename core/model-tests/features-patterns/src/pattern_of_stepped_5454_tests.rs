@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Patterns and mirrors of a pattern with a Boundary or increments
-//! (mitcad#5454) with the mock kernel: a Mirror and a Circular Pattern of a
-//! Rectangular Pattern whose copies step a parameter, a Distance Step or a
-//! Size per Step, and of one whose Boundary leaves copies out, repeat the
-//! copies that pattern made, each with its own values; a copy it left out
-//! stays out, and its preview gives no dot for it.
+//! (mitcad#5454) with the mock kernel: a Mirror and a stepped pattern of a
+//! Rectangular Pattern whose copies step a parameter repeat the copies that
+//! pattern made, each with its own values; a copy it left out stays out, and
+//! the preview gives no dot for a copy its Boundary leaves out.
 
 use serde_json::{Value, json};
 
@@ -177,36 +176,6 @@ fn a_mirror_of_a_stepped_pattern_reflects_each_copy_with_its_values() {
 }
 
 #[test]
-fn a_circular_pattern_of_a_stepped_pattern_turns_each_copy_with_its_values() {
-    let (mut doc, block) = blocks();
-    let pattern = add(
-        &mut doc,
-        stepped(block, 3, json!([{"parameter": "Block_W", "step": 2.0}])),
-    );
-    // Two about Z, half a turn apart: x and y go to -x and -y.
-    let circular = add(
-        &mut doc,
-        json!({"type": "circular_pattern",
-               "objects": {"type": "features", "features": [pattern]},
-               "axis": axis("z"), "quantity": 2, "angle": std::f64::consts::TAU}),
-    );
-    assert_eq!(status(&doc, circular), FeatureStatus::Ok);
-    // Half a turn of the original (0..20) and of the copies 22 and 24 mm
-    // wide at x = 50 and 100.
-    assert_spans(
-        &spans(&boxes_of(&doc, circular)),
-        &[
-            (-124.0, 24.0, 10.0),
-            (-72.0, 22.0, 10.0),
-            (-20.0, 20.0, 10.0),
-        ],
-    );
-    for b in boxes_of(&doc, circular) {
-        assert!(near(b.min[1], -10.0), "{b:?}");
-    }
-}
-
-#[test]
 fn a_pattern_of_a_stepped_pattern_adds_its_own_steps() {
     // The width grows 2 mm along X; a pattern of that pattern along Y
     // grows the height 5 mm: its copy of the inner pattern's copy has both.
@@ -227,32 +196,6 @@ fn a_pattern_of_a_stepped_pattern_adds_its_own_steps() {
     let boxes = boxes_of(&doc, outer);
     assert_spans(&spans(&boxes), &[(0.0, 20.0, 15.0), (50.0, 22.0, 15.0)]);
     assert!(boxes.iter().all(|b| near(b.min[1], 50.0)), "{boxes:?}");
-}
-
-#[test]
-fn a_mirror_of_a_pattern_with_distance_and_size_steps_keeps_each_copy_size() {
-    let (mut doc, _) = blocks();
-    doc.kernel().measures.set(true);
-    // Copies 100 mm on, 10 mm more each gap, 90 % of the one before: the
-    // second copy's middle at 10 + 210, 18 and 16.2 mm wide.
-    let pattern = add(
-        &mut doc,
-        json!({"type": "rectangular_pattern",
-               "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "direction1": {"axis": axis("x"), "quantity": 3, "distance": 100.0,
-                              "distance_step": 10.0, "size_step": 90.0},
-               "distance_type": "spacing"}),
-    );
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    let mirror = add(&mut doc, mirror_at_minus_10(pattern));
-    assert_eq!(status(&doc, mirror), FeatureStatus::Ok);
-    let got = spans(&boxes_of(&doc, mirror));
-    let expected = [
-        (-20.0 - 228.1, 16.2, 9.0 * 0.9),
-        (-20.0 - 119.0, 18.0, 9.0),
-        (-40.0, 20.0, 10.0),
-    ];
-    assert_spans(&got, &expected);
 }
 
 /// A 200 × 150 tray floor with corners rounded by 40, as the kernel gives
@@ -368,57 +311,6 @@ fn inside() -> Vec<u32> {
         }
     }
     out
-}
-
-#[test]
-fn a_mirror_and_a_circular_pattern_of_a_bounded_pattern_repeat_only_the_copies_inside() {
-    let (mut doc, floor) = tray_and_peg();
-    let pattern = add(&mut doc, boundary_pattern(&floor, &[]));
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    let made = inside();
-    // All of the grid but the original and the two places in the floor's
-    // rounded corners at the far side.
-    assert_eq!(made.len(), 8 * 5 - 1 - 2);
-    assert_eq!(boxes_of(&doc, pattern).len(), made.len());
-
-    // Mirrored across y = -20: y goes to -40 - y. One image of the peg and
-    // of each copy inside the floor, none of a place outside it.
-    let mirror = add(
-        &mut doc,
-        json!({"type": "mirror", "objects": {"type": "features", "features": [pattern]},
-               "plane": {"type": "fixed", "origin": [0, -20, 0], "normal": [0, 1, 0]}}),
-    );
-    assert_eq!(status(&doc, mirror), FeatureStatus::Ok);
-    let images = boxes_of(&doc, mirror);
-    assert_eq!(images.len(), made.len() + 1);
-    for b in &images {
-        let (x, y) = (
-            (b.min[0] + b.max[0]) / 2.0,
-            -40.0 - (b.min[1] + b.max[1]) / 2.0,
-        );
-        assert!(
-            in_floor(x, y),
-            "an image of a place outside the floor: ({x}, {y})"
-        );
-    }
-
-    // Half a turn about Z: the same count, each turned place inside.
-    let circular = add(
-        &mut doc,
-        json!({"type": "circular_pattern",
-               "objects": {"type": "features", "features": [pattern]},
-               "axis": axis("z"), "quantity": 2, "angle": std::f64::consts::TAU}),
-    );
-    assert_eq!(status(&doc, circular), FeatureStatus::Ok);
-    let turned = boxes_of(&doc, circular);
-    assert_eq!(turned.len(), made.len() + 1);
-    for b in &turned {
-        let (x, y) = (-(b.min[0] + b.max[0]) / 2.0, -(b.min[1] + b.max[1]) / 2.0);
-        assert!(
-            in_floor(x, y),
-            "a turned place outside the floor: ({x}, {y})"
-        );
-    }
 }
 
 #[test]

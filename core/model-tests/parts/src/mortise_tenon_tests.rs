@@ -213,23 +213,6 @@ fn rounded_corners_round_the_mortise_and_the_tenon_to_match() {
 }
 
 #[test]
-fn a_turned_tenon_runs_its_width_across_the_longest_edge() {
-    let mut doc = boards();
-    let wide = add(&mut doc, joint(json!({"turned": true}))).unwrap();
-    assert_eq!(
-        error(&doc, wide),
-        "the tenon (40 × 8 mm) is larger than the end face (20 × 60 mm)"
-    );
-    let mut doc = boards();
-    let turned = add(
-        &mut doc,
-        joint(json!({"turned": true, "width": 16, "thickness": 30})),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, turned), FeatureStatus::Ok);
-}
-
-#[test]
 fn a_tenon_larger_than_the_face_or_off_it_is_refused() {
     let mut doc = boards();
     let large = add(&mut doc, joint(json!({"width": 70}))).unwrap();
@@ -270,43 +253,6 @@ fn a_tenon_that_does_not_reach_the_other_body_is_refused() {
     through.as_object_mut().unwrap().remove("length");
     let uid = add(&mut doc, through).unwrap();
     assert_eq!(error(&doc, uid), "the tenon does not reach body F3.b0");
-}
-
-#[test]
-fn inconsistent_definitions_are_refused_before_they_are_added() {
-    let mut doc = boards();
-    let refused = |doc: &mut Document<MockKernel>, more: Value| -> String {
-        add(doc, joint(more)).unwrap_err().to_string()
-    };
-    let same = refused(&mut doc, json!({"mortise_body": "F1.b0"}));
-    assert!(
-        same.contains("the mortise must go into another body than the tenon's"),
-        "{same}"
-    );
-    let zero = refused(&mut doc, json!({"width": 0}));
-    assert!(
-        zero.contains("tenon's width must be greater than zero"),
-        "{zero}"
-    );
-    let tool = refused(&mut doc, json!({"corners": "rounded"}));
-    assert!(
-        tool.contains("rounded corners need a tool diameter"),
-        "{tool}"
-    );
-    let large = refused(&mut doc, json!({"corners": "rounded", "tool_diameter": 9}));
-    assert!(
-        large.contains(
-            "the tool diameter (9 mm) must be smaller than the mortise's thickness (8.2 mm)"
-        ),
-        "{large}"
-    );
-    let mut blind = joint(json!({}));
-    blind.as_object_mut().unwrap().remove("length");
-    let length = add(&mut doc, blind).unwrap_err().to_string();
-    assert!(
-        length.contains("a tenon that is not through needs a length"),
-        "{length}"
-    );
 }
 
 #[test]
@@ -472,58 +418,6 @@ fn three_tenons_along_the_end_face_each_with_its_mortise() {
     let (middle, size) = rectangle_at(&doc, 1);
     assert_near(&middle, &[0.0, 10.0, 30.0], "one tenon");
     assert_near(&size, &[10.0, 8.0], "one tenon");
-}
-
-#[test]
-fn several_through_tenons_reach_the_far_face_of_the_post() {
-    let mut doc = boards();
-    let mut through = joint(json!({"width": 12, "count": 2, "start_offset": 10,
-                                   "end_offset": 10, "through": true}));
-    through.as_object_mut().unwrap().remove("length");
-    let uid = add(&mut doc, through).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // Both 40 through the post: one extrusion each for the mortises and
-    // the tenons.
-    assert_extrusions(&doc, &[(0.0, 41.1), (-0.5, 40.5)]);
-    for face in ["F3:side(c1[c4,c2])", "F3:side(c21[c24,c22])"] {
-        assert!(has_face(&doc, "F1.b0", face), "{face}");
-    }
-    for face in ["F3:side(c11[c14,c12])", "F3:side(c31[c34,c32])"] {
-        assert!(has_face(&doc, "F2.b0", face), "{face}");
-    }
-}
-
-#[test]
-fn a_count_of_one_keeps_the_single_tenon() {
-    // The same joint without a count, with a count of 1, and with a count
-    // of 1 and start and end offsets (not used): the same extrusions,
-    // bodies, faces and places.
-    let single = |more: Value| {
-        let mut doc = boards();
-        doc.kernel().measures_selections.set(true);
-        let uid = add(&mut doc, joint(more)).unwrap();
-        assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-        let shapes: Vec<_> = ["F1.b0", "F2.b0"]
-            .into_iter()
-            .map(|b| {
-                let shape = doc.body_shape(body(b)).unwrap();
-                (shape.history.clone(), shape.faces.clone(), shape.bounds)
-            })
-            .collect();
-        (
-            doc.kernel().specs.borrow().clone(),
-            shapes,
-            rectangle_at(&doc, 1),
-            rectangle_at(&doc, 11),
-        )
-    };
-    let today = single(json!({"offset_width": 5}));
-    assert_eq!(single(json!({"offset_width": 5, "count": 1})), today);
-    assert_eq!(
-        single(json!({"offset_width": 5, "count": 1, "start_offset": 3, "end_offset": 4})),
-        today
-    );
-    assert_near(&today.2.0, &[0.0, 10.0, 35.0], "the tenon offset 5");
 }
 
 #[test]

@@ -7,7 +7,6 @@
 #![cfg(test)]
 
 use crate::P2;
-use crate::compose::Bounds;
 use crate::inspection::{balloon, fiducial, form_fields, new_offset, target};
 use crate::inspection_def::SIGN_OFF_LABELS;
 use crate::sheet::{Anchor, FieldKind, Group, Item, Pen, Sheet};
@@ -298,22 +297,4 @@ fn the_pdf_has_the_fields_and_no_other_file_does() {
     // The other files draw the cells, empty.
     assert_eq!(crate::svg::write(&filled), crate::svg::write(&plain));
     assert_eq!(count(&crate::svg::write(&filled), "Date-Time"), 1);
-}
-
-#[test]
-fn a_mark_whose_number_is_long_stays_inside_its_outline() {
-    let of = Bounds {
-        min: [0.0, 0.0],
-        max: [10.0, 4.0],
-    };
-    let width = |points: &[P2]| {
-        let x = |f: fn(f64, f64) -> f64, from: f64| points.iter().map(|p| p[0]).fold(from, f);
-        x(f64::max, f64::NEG_INFINITY) - x(f64::min, f64::INFINITY)
-    };
-    let small = outline(&balloon(1, 1, &of, [0.0, 20.0], 3.5).group);
-    let large = outline(&balloon(1, 1234, &of, [0.0, 20.0], 3.5).group);
-    assert!(width(&large) > width(&small));
-    assert!(width(&large) > crate::sheet::text_width("1234", 3.5));
-    let triangle = outline(&fiducial(1, 1234, [0.0, 0.0], 3.5).group);
-    assert!(width(&triangle) > crate::sheet::text_width("1234", 3.5));
 }

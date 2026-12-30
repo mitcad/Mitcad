@@ -4,7 +4,7 @@
 // Print Analysis (mitcad#620, app/COMMANDS.md "Print Analysis"): the
 // panel's settings (the settings group `print_analysis`) and the analysis'
 // definition, the model's four queries (reference/printing.md, "Print analysis" and
-// "Narrow gaps between bodies printed in place", mitcad#1519) and
+// "Narrow print-in-place gaps", mitcad#1519) and
 // their answers in words, in the log's line and as what the view draws over
 // the bodies. Plain Qt: the command (InspectCommands.cpp), the window's
 // shown analysis (MainWindowPrintAnalysis.cpp) and the unit tests share it.

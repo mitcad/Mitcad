@@ -65,6 +65,7 @@
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "../src/pipe_folds.hpp"
 #include "../src/spine.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/intersection_curve.hpp"
@@ -578,19 +579,22 @@ double rounded_corner(double r, double angle) {
   return (angle - 2.0 * std::tan(angle / 2.0)) * 2.0 * r * r * r / 3.0;
 }
 
-// (mitcad#1564) OCCT's pipe corners say what they do on the standard
-// error while MITCAD_TRACE_PIPE_CORNERS is set (port patch 1666).
-void trace_pipe_corners(bool on) {
+// Sets or clears a trace's environment variable.
+void trace_on(const char* variable, bool on) {
 #ifdef _WIN32
-  _putenv_s("MITCAD_TRACE_PIPE_CORNERS", on ? "1" : "");
+  _putenv_s(variable, on ? "1" : "");
 #else
   if (on) {
-    setenv("MITCAD_TRACE_PIPE_CORNERS", "1", 1);
+    setenv(variable, "1", 1);
   } else {
-    unsetenv("MITCAD_TRACE_PIPE_CORNERS");
+    unsetenv(variable);
   }
 #endif
 }
+
+// (mitcad#1564) OCCT's pipe corners say what they do on the standard
+// error while MITCAD_TRACE_PIPE_CORNERS is set (port patch 1666).
+void trace_pipe_corners(bool on) { trace_on("MITCAD_TRACE_PIPE_CORNERS", on); }
 
 // Makes the pipe once more with its corners traced, after a check of it
 // failed: each try of the corners (rounded, rounded from the halved
@@ -745,21 +749,12 @@ PathCurve line3(const gp_Pnt& a, const gp_Pnt& b) {
   return piece;
 }
 
-// (mitcad#1559) A closed stirrup of lines and arcs (an IFC file's
-// reinforcing bar, a 12 mm swept disk): its arcs meet its lines
-// tangentially, but two of them in a plane turned by 0.12 degrees (a kink
-// that is a mitred corner since port patch 1662), and its closing line
-// meets the last arc at 73 degrees and the first line at 107. Mitred, the
-// corner of the arc's torus and the closing line's cylinder is not built
-// (their intersection does not close, their cuts by the bisector plane lie
-// 0.31 mm apart): the pipe is rounded there, as before 1662, and a valid
-// solid holding the circle's area times the path's length within 0.2 %
-// (the rounded corners hold 0.11 % less). With 1662's threshold for
-// rounded corners as well, their turns at the slight kinks did not close
-// (an invalid solid), and the intersection of their sides overran an array
-// (port patch 1665).
-void test_stirrup() {
-  const std::vector<gp_Pnt> p{
+// The stirrup below up to its closing line: six sides and six arcs in two
+// layers 12 mm apart, from (-69, 0, -122) to (69, 12, -79). The side that
+// rises to the second layer leans a little into the first, as in the file; not
+// `leaning`, it rises straight up beside it.
+Path stirrup_layers(bool leaning) {
+  std::vector<gp_Pnt> p{
       {-69.0, 0.0, -122.0},
       {-69.0, 0.0, -79.0},
       {-54.9411254969544, 0.0, -45.0588745030457},
@@ -779,14 +774,35 @@ void test_stirrup() {
       {21.0, 12.0, -31.0},
       {54.9411254969543, 12.0, -45.0588745030456},
       {69.0, 12.0, -78.9999999999999}};
-  Path path;
-  for (std::size_t i = 0; i + 1 < p.size(); i += 3) {
-    path.push_back(line3(p[i], p[i + 1]));
-    if (i + 3 < p.size()) {
-      path.push_back(arc3(p[i + 1], p[i + 2], p[i + 3]));
-    }
+  if (!leaning) {
+    p[10] = gp_Pnt(-21.1804517666064, 7.8417784144874, -369.0);
+    p[11] = gp_Pnt(-54.993978595716, 10.7820850952796, -354.941125496954);
+    p[12] = gp_Pnt(-69.0, 12.0, -321.0);
   }
-  path.push_back(line3(p.back(), p.front()));
+  Path path;
+  for (std::size_t i = 0; i + 3 < p.size(); i += 3) {
+    path.push_back(line3(p[i], p[i + 1]));
+    path.push_back(arc3(p[i + 1], p[i + 2], p[i + 3]));
+  }
+  return path;
+}
+
+// (mitcad#1559) A closed stirrup of lines and arcs (an IFC file's
+// reinforcing bar, a 12 mm swept disk): its arcs meet its lines
+// tangentially, but two of them in a plane turned by 0.12 degrees (a kink
+// that is a mitred corner since port patch 1662), and its closing line
+// meets the last arc at 73 degrees and the first line at 107. Mitred, the
+// corner of the arc's torus and the closing line's cylinder is not built
+// (their intersection does not close, their cuts by the bisector plane lie
+// 0.31 mm apart): the pipe is rounded there, as before 1662, and a valid
+// solid holding the circle's area times the path's length within 0.2 %
+// (the rounded corners hold 0.11 % less). With 1662's threshold for
+// rounded corners as well, their turns at the slight kinks did not close
+// (an invalid solid), and the intersection of their sides overran an array
+// (port patch 1665).
+void test_stirrup() {
+  Path path = stirrup_layers(true);
+  path.push_back(line3(gp_Pnt(69.0, 12.0, -78.9999999999999), gp_Pnt(-69.0, 0.0, -122.0)));
   const Measured m = measured(path);
   PipeSpec spec;
   spec.feature = "F2";
@@ -799,6 +815,88 @@ void test_stirrup() {
   std::printf(" stirrup: %zu pieces, path %.6f mm, volume %.6f of %.6f (%+.5f %%)\n", path.size(), m.length, held,
               expected, 100.0 * (held - expected) / expected);
   CHECK_NEAR_TOL(held, expected, 2e-3);
+  if (std::abs(held - expected) > 2e-3 * expected) {
+    // (mitcad#7243) Which step made it: the closing line comes back to
+    // 11.98 mm of the bar's start, so the bar is tried in pieces first. The
+    // piece with the 73 degree corner is built neither mitred nor rounded, and
+    // with its section carried through the corner leaning it is valid but
+    // holds 16557 mm^3 of 25750: the bar in one piece is taken.
+    trace_failed_pipe(spec, " stirrup:");
+  }
+}
+
+// The stirrup's layers closed by corners that can all be mitred: from the
+// second layer's last side down through the frame the bar makes, to its first
+// corner at `z`, and back up to its start.
+Path closed_layers(bool leaning, double z) {
+  Path path = stirrup_layers(leaning);
+  const std::vector<gp_Pnt> back{{69.0, 12.0, -78.9999999999999},
+                                 {69.0, 12.0, z},
+                                 {40.0, 14.0, -180.0},
+                                 {-40.0, 0.0, -180.0},
+                                 {-69.0, 0.0, -122.0}};
+  for (std::size_t i = 0; i + 1 < back.size(); ++i) {
+    path.push_back(line3(back[i], back[i + 1]));
+  }
+  return path;
+}
+
+// A 12 mm bar along the path: valid, holding the circle's area times the
+// path's length. How it is built is traced on the standard error, for the
+// reason when it is not as asked.
+ShapePtr a_bar(const Path& path, const char* what) {
+  const Measured m = measured(path);
+  PipeSpec spec;
+  spec.feature = "F2";
+  spec.path = path;
+  spec.size = 12.0;
+  ShapePtr result;
+  trace_on("MITCAD_TRACE_PIPE_FOLDS", true);
+  try {
+    result = pipe(spec);
+  } catch (...) {
+    trace_on("MITCAD_TRACE_PIPE_FOLDS", false);
+    throw;
+  }
+  trace_on("MITCAD_TRACE_PIPE_FOLDS", false);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  const double expected = kPi * 36.0 * m.length;
+  const double held = volume(*result);
+  std::printf(" %s: path %.6f mm, volume %.6f of %.6f (%+.5f %%)\n", what, m.length, held, expected,
+              100.0 * (held - expected) / expected);
+  CHECK_NEAR_TOL(held, expected, 2e-3);
+  return result;
+}
+
+bool built_in_pieces(const ShapePtr& shape) {
+  const std::vector<std::string>& infos = shape->infos();
+  return std::find(infos.begin(), infos.end(), mitcad::geometry::detail::kFoldsResolved) != infos.end();
+}
+
+// (mitcad#7656) The stirrup's two layers, 12 mm apart: their tubes touch along
+// their sides, and over the first 43 mm the second one leans 0.0077 mm into the
+// first, so the bar is built in pieces. Their union lost whole pieces that only
+// touch another one (port patch 7656): a valid solid all the same.
+// (mitcad#7739) Wherever the points sampled along the path lie: the corner's
+// place moves them along it, and at the bar's start the nearest two are 12.012,
+// 11.992 and 12.064 mm apart, the layers 11.992 each time. Where the points
+// alone told, only the second bar was found to come back into itself.
+// The three cuts that keep a piece from coming back leave one with a slight
+// kink of 0.12 degrees and three corners in it. With z at -130 the union of
+// those pieces was not sound, nor was the bar in one piece, and the bar was
+// refused: it is cut at its corners as well then.
+void test_layers_touching_along_their_sides(double z) {
+  const std::string what = "touching layers, corner at " + std::to_string(z);
+  CHECK(built_in_pieces(a_bar(closed_layers(true, z), what.c_str())));
+}
+
+// (mitcad#7739) Layers exactly as far apart as the bar is wide touch and do not
+// cross: the bar is swept in one piece, and the kernel's check of its faces for
+// crossing each other, which is slow, is not run.
+void test_layers_side_by_side() {
+  const std::size_t checks = mitcad::geometry::detail::faces_crossing_checks();
+  CHECK(!built_in_pieces(a_bar(closed_layers(false, -137.0), "layers side by side")));
+  CHECK(mitcad::geometry::detail::faces_crossing_checks() == checks);
 }
 
 // The wire of the path's curves, each edge given `tolerance`.
@@ -841,6 +939,13 @@ MITCAD_BUNDLED_TEST(pipe_square_section) {
   test::guarded("corners of 10 lines", test::test_ten_lines);
   test::guarded("rounded corners of 10 lines", test::test_rounded_ten_lines);
   test::guarded("stirrup", test::test_stirrup);
+  test::guarded("layers touching along their sides, corner at -130",
+                [] { test::test_layers_touching_along_their_sides(-130.0); });
+  test::guarded("layers touching along their sides, corner at -137",
+                [] { test::test_layers_touching_along_their_sides(-137.0); });
+  test::guarded("layers touching along their sides, corner at -142",
+                [] { test::test_layers_touching_along_their_sides(-142.0); });
+  test::guarded("layers side by side", test::test_layers_side_by_side);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

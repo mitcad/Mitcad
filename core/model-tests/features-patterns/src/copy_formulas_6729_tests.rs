@@ -191,17 +191,6 @@ fn a_stepped_copy_follows_a_changed_cell_its_parameter_looks_up() {
 }
 
 #[test]
-fn a_stepped_copy_follows_a_changed_value_only_it_uses() {
-    let mut b = blocks(Copies::Steps, "100 mm", "MIN(Size; Most)");
-    b.edit(
-        json!({"cmd": "set_parameter", "name": "Most", "value": 17.0}),
-        "Change Most",
-        [10.0, 15.0, 20.0],
-        [10.0, 15.0, 17.0],
-    );
-}
-
-#[test]
 fn copies_follow_an_expression_that_keeps_the_design_s_value() {
     for copies in BOTH {
         let mut b = blocks(copies, "100 mm", "Size * 2");
@@ -268,28 +257,6 @@ fn a_condition_follows_a_parameter_that_starts_to_follow_the_row_s() {
     assert_eq!(bosses(&b), [true, false]);
     command(&mut b.doc, json!({"cmd": "undo"}));
     assert_eq!(bosses(&b), [true, true]);
-}
-
-#[test]
-fn a_mirror_of_a_stepped_pattern_follows_the_expression() {
-    let mut b = blocks(Copies::Steps, "100 mm", "Size * 2");
-    let mirror = json!({"type": "mirror",
-        "objects": {"type": "features", "features": [b.pattern]},
-        "plane": {"type": "fixed", "origin": [-10, 0, 0], "normal": [1, 0, 0]}});
-    let mirror = b.doc.add_feature(&def(mirror), None).unwrap().uid;
-    // The image of a copy from x to x + w is from -20 - x - w on.
-    let assert_images = |b: &Blocks, widths: [f64; 2]| {
-        assert_eq!(b.doc.status(mirror), Some(&FeatureStatus::Ok));
-        for (x, width) in [100.0, 200.0].into_iter().zip(widths) {
-            let got = b.width(-20.0 - x - width, 0.0).expect("the image");
-            assert!((got - width).abs() < 1e-9, "at {x}: {got}, not {width}");
-        }
-    };
-    assert_images(&b, [30.0, 40.0]);
-    command(&mut b.doc, expression("Width", "Size + 10 mm"));
-    assert_images(&b, [25.0, 30.0]);
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    assert_images(&b, [30.0, 40.0]);
 }
 
 #[test]

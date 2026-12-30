@@ -95,13 +95,16 @@ or a sketch line, also of another component, and **OK** turns the
 bodies' grain along it in the same Undo step. The faces along that
 direction show the grain along it, the faces across it show end grain.
 The direction is taken when you press OK: changing or deleting the edge
-later does not turn the grain. When a picked body already has a grain
+later does not turn the grain. When you turn the body itself, with
+Move/Copy, Align or Reorient Design, the grain turns with it and stays
+along the same edge. When a picked body already has a grain
 of its own, Grain opens on *As Set*, which leaves it as it is; *Along
 the Longer Side* takes it away. A Build panel's grain is set in its own
 panel (its Grain row, which also drives the cut list and Nest Parts):
 the tool leaves panels out and says so under Grain. The Browser's
 tooltip of a body with a grain of its own says *Grain along a chosen
-direction*.
+direction*. A design that you insert linked or as a copy brings the grain
+of its bodies with it.
 **Edit Appearances…**, the last entry of the picker below a line, opens
 the Appearances window on the appearance the picker button shows while
 the panel stays open: make a new appearance there or change one, close
@@ -161,7 +164,7 @@ appearance you make is Other until you choose its class, and a
 filament's color is FDM Plastic. A design whose appearances have a class
 does not open in MitCad versions from before the classes.
 
-The woods, plywoods and panels of the library (Wood - Birch to Wood -
+The woods, plywoods and panels of the library (Wood - Beech to Wood -
 Teak, Chipboard, MDF, OSB, Plywood - Birch to Plywood - Spruce) have
 textures: the grain of the wood, the strands of OSB, the speckle of
 chipboard and the fine, almost plain face of MDF, with a normal map
@@ -312,8 +315,10 @@ the material's default appearance; when the material offers several,
 choose one of them there, as in **Material › PLA Basic › Black** of the
 context menu. Pick the **Bodies** in the view or the Browser, or
 components for their default material; what you selected before goes
-into them, and the line under them says what they are made of now, for
-example *3 bodies: PLA Basic, 1 body: PETG*. **OK** sets the material in
+into them, and the line under them says what they are made of now: a
+single one by its name, for example *Body1 in Bracket: PLA Basic*, and
+several counted, for example *3 bodies: PLA Basic, 1 body: PETG*, with
+their names in the line's tooltip. **OK** sets the material in
 one Undo step. When a picked body has an appearance you set yourself
 that the material does not offer, **Keep Appearances Set by Hand**
 appears (and names the bodies): on, they keep it; off, they get the
@@ -520,7 +525,8 @@ material's properties in these groups:
 - **Mechanical:** Young's modulus, Poisson's ratio, yield strength,
   tensile strength (the ultimate one), elongation at break (how far a
   test piece stretches before it breaks, in % of its length), endurance
-  limit, the stress–strain curve and the S-N curve.
+  limit, loss factor (how fast a swing dies out in the material: twice its
+  share of critical damping), the stress–strain curve and the S-N curve.
 - **Thermal:** maximum service temperature, coefficient of thermal
   expansion, thermal conductivity and specific heat capacity (the heat a
   kilogram takes to warm by one degree).
@@ -613,8 +619,8 @@ Temperature unit**, whatever the design's units.
 material from MitCad's bundled material dataset, which has the values of
 common steels, stainless steels, cast irons, aluminum, copper and nickel
 alloys, titanium and printing materials (PLA, ABS, PETG, ASA, nylon,
-polycarbonate, HIPS), and in the class *Wood* ten solid woods (birch,
-cedar, cherry, Douglas fir, eucalyptus, maple, oak, pine, teak, walnut)
+polycarbonate, HIPS), and in the class *Wood* eleven solid woods (beech,
+birch, cedar, cherry, Douglas fir, eucalyptus, maple, oak, pine, teak, walnut)
 and seven panels (chipboard, MDF, OSB/3, birch, eucalyptus, pine and
 spruce plywood), each with a look of its own, and 56 European grades
 ([below](#european-grades)). It works offline. Type in
@@ -1515,6 +1521,7 @@ has the texture too, if the design has it.
 | Steel - Polished | [ambientCG Metal044A](https://ambientcg.com/view?id=Metal044A) | 500 mm (chosen) | 9.1 MB | 0.05 mm | CC0-1.0 |  |
 | Wood - Walnut | [Poly Haven walnut_veneer](https://polyhaven.com/a/walnut_veneer) | 1800 mm | 14.5 MB | 0.3 mm | CC0-1.0 |  |
 | Wood - Maple | [Poly Haven white_maple_veneer](https://polyhaven.com/a/white_maple_veneer) | 1000 mm | 12.0 MB | 0.15 mm | CC0-1.0 |  |
+| Wood - Beech | [Poly Haven romantic_veneer](https://polyhaven.com/a/romantic_veneer) | 1000 mm | 13.5 MB | 0.15 mm | CC0-1.0 | No beech set: the closest pale, straight-grained veneer |
 | Wood - Birch | [ambientCG Wood090A](https://ambientcg.com/view?id=Wood090A) | 1400 mm | 16.9 MB | 0.2 mm | CC0-1.0 | Poly Haven has no birch |
 | Wood - Cedar | [Poly Haven rosewood_veneer_02](https://polyhaven.com/a/rosewood_veneer_02) | 1000 mm | 13.2 MB | 0.2 mm | CC0-1.0 | No cedar set: the closest reddish veneer |
 | Wood - Cherry | [Poly Haven cherry_veneer](https://polyhaven.com/a/cherry_veneer) | 1000 mm | 12.0 MB | 0.2 mm | CC0-1.0 |  |
@@ -1685,6 +1692,10 @@ as long as the export). Afterwards the view is back where it started and
 the design shows as it was; nothing is saved. Press **Esc** or **Stop
 Preview** to stop it early; Export and Cancel stop it too.
 
+Components placed so far away that Fit leaves them out count neither for
+the middle that the camera turns about nor for Framing **Follow the
+parts**.
+
 The turn starts from the current view. A full turn (or several) is cut
 into equal steps so that the video loops smoothly: 36 frames of 360°
 turn the camera 10° a frame. Any other angle ends on its last frame.
@@ -1825,7 +1836,8 @@ none), named after the design and the shot or the view, such as
 `Bracket-Front.png`. All shots are checked at first and no standard view
 is, so without changes it renders every shot. A standard view is fitted
 to the shown bodies; Home is the Home view of the design (or the default
-view, fitted, when the design has none). A file of the same name is
+view, fitted, when the design has none). Components placed so far away
+that Fit leaves them out are left out here too. A file of the same name is
 replaced without a question. It says how many render and wait, and lists
 the results. With exactly four rows checked, **Also a 2 × 2 image**
 under the list saves one more image,
@@ -1856,17 +1868,32 @@ changes the geometry of the design.
 The renderer runs on the CPU or on one GPU. The GPU devices are:
 
 - CUDA on NVIDIA cards, Maxwell and newer
+- HIP on AMD cards, Radeon RX 5000 series and newer
+- oneAPI on Intel Arc graphics
 - Metal on Apple Silicon
 
-The Linux and Windows releases include CUDA. Apple Silicon builds include
-Metal. Every build also renders on the CPU. MitCad starts on a computer
-without such a GPU or without its driver too. Then it lists the CPU only.
+The Linux and Windows releases include CUDA, HIP and oneAPI. Apple
+Silicon builds include Metal. Every build also renders on the CPU. MitCad
+starts on a computer without such a GPU or without its driver too. Then it
+lists the CPU only.
 
-An NVIDIA GPU needs NVIDIA's own driver. On Linux the driver provides the
-library `libcuda.so.1`, which rendering loads.
+Each GPU needs the driver of its maker:
 
-AMD and Intel GPUs render on the CPU in the Linux and Windows releases.
-The 3D view still draws on them through OpenGL.
+| GPU | Windows | Linux |
+|---|---|---|
+| NVIDIA | NVIDIA's driver | NVIDIA's own driver, which provides the library `libcuda.so.1` |
+| AMD | AMD Software: Adrenalin Edition 24.9.1 or newer | AMD's ROCm HIP runtime 6.3 or newer, beside the graphics driver |
+| Intel Arc | Intel's graphics driver 32.0.101.8306 or newer | Intel's compute runtime (Level Zero) 26.09 or newer |
+
+Older AMD GPUs, such as the Radeon RX 400, RX 500 and Vega series, and
+Intel's HD, UHD and Iris graphics render on the CPU. The 3D view still
+draws on them through OpenGL.
+
+Rendering on AMD and Intel GPUs is new and was not tested on such a GPU
+before the release. If a GPU fails, the CPU takes over. The first render
+on an Intel GPU takes longer to start, because the driver then
+compiles the renderer's programs for the GPU. It keeps the result for the
+next time.
 
 **Preferences › Graphics › Render device** selects the device for the
 Rendered view (**View › Visual Style › Rendered**) and for **Render
@@ -1892,10 +1919,10 @@ on NVIDIA CUDA GPUs, but their driver was not found. Rendering uses the
 CPU."
 
 If your computer's GPU is one that this MitCad does not render on, such
-as an AMD or Intel GPU in the Linux and Windows releases, the note names
-it. For example: "The Rendered view and Render Image use the CPU: this
-MitCad renders on NVIDIA CUDA GPUs only, and this computer's GPU (Radeon
-RX Vega M GH Graphics) is not one. The 3D view still draws on it." You
+as an older AMD GPU, the note names it. For example: "The Rendered view
+and Render Image use the CPU: this MitCad renders on AMD HIP GPUs, but has
+no programs for this computer's GPU (Radeon RX Vega M GH Graphics). The 3D
+view still draws on it." You
 need no other driver then. **Help › Send Feedback** adds the same to its diagnostics, in the
 line that starts with "Rendered view:".
 
@@ -1904,7 +1931,7 @@ shows "Not found: <id>". A change of the setting restarts the worker of
 the rendered view on the new device. Render Image uses the same
 setting.
 
-`mitcad-cli render` takes `--device auto|cpu|cuda|<id>`. The default is
+`mitcad-cli render` takes `--device auto|cpu|cuda|hip|oneapi|<id>`. The default is
 `auto`. The command does not read the settings of the application.
 `mitcad-cli render --list-devices` lists the devices.
 

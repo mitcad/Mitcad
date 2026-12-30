@@ -73,9 +73,7 @@ to 0.0535 against 0.0536 in linear light.
 - No test with OCCT alone in `geometry/tests/`: the defect needs a view
   that renders into an application's framebuffer wrapped as not sRGB-ready,
   which those tests do not make.
-- The test is MitCad's, through the real UI: `tools/ui-view-anaglyph-brightness-test.sh`
-  (Linux: Qt's EGL context and GLX with the view's own EGL context),
-  `app.ui-windows-view-anaglyph-brightness` and
+- The test is MitCad's, through the real UI: `app.ui-windows-view-anaglyph-brightness` and
   `app.ui-macos-view-anaglyph-brightness`, the shared script
   `tools/ui-scripts/view-anaglyph-brightness.mitcad-ui`: the background and
   the front face's mean luminance with Anaglyph 3D on within 5 % of the

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Layers, line types, line weights, colors and the Properties palette of
 //! a drawing's 2D drafting (mitcad#4743; `reference/drafting.md` "Layers, line
-//! types, line weights, colors and the Properties palette"): the layer
+//! types and the Properties palette"): the layer
 //! table's edits and tools, a model space viewport's own frozen layers,
 //! line types loaded from the library, the line display, and a
 //! selection's properties set or matched, one undo step each; the queries

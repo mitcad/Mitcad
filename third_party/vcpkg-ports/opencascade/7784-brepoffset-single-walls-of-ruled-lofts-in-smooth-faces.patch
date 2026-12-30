@@ -1,0 +1,265 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets with the arc join: a smooth seam run on past an open end, as with the
+sharp join (mitcad#7784, follow-up of mitcad#7724; after 1200, 4384, 7330 and
+7490).
+
+The case: ruled lofts (BRepOffsetAPI_ThruSections) in eight faces that go on
+smoothly in each other, both flat ends removed, the rest offset inside with the
+arc join. From a nearly round outline (32 x 30, corners 14) to 0.15 of it, turned
+by 10 degrees, 8 high, the wall of 0.607 was lost with the exception
+"BRep_Tool:: no parameter on edge", those of 0.6 and 0.65 were valid. From a
+rounded rectangle to a circle, 540 high, the wall of 60 had an edge 0.134 wide and
+before 7490 was not valid. Two causes:
+
+- A crease along the seam. BRepOffset_Tool::ExtentFace enlarged each face's
+  surface at C1 past its sides. The offset of a surface extended at C1 has a crease
+  along the junction, and at a side smooth in the next face the junction is the
+  seam, where the section with the removed face's plane has its corner. The
+  section's curve on the face, approximated across the crease, was up to 6e-4 off
+  there; with the wall of 0.607 it jumped, between two of its points, from 1.065 to
+  0.19 of the seam's length and back, and so crossed the seam a second time. That
+  crossing was taken for the corner, 13.7 from the section of the face beside,
+  which gave the corner no parameter. Patch 1200 enlarges a face at C2 across such a
+  side for the sharp join; ExtentFace now does as well: ToContext asks 1200's
+  ContinuityAcrossTangentialSides (now a member of BRepOffset_Inter3d), and
+  ExtentFace takes the continuity of each U side, 1 by default.
+- A curve read past its end. A seam that is a whole line on the first of its faces
+  is its own extension there, so ExtentEdge kept the edge as it was, with the curve
+  it had on the second face, which ends where the loft does. An edge without a 3D
+  curve is taken for its first curve: where that was the second face's, CurveRunOn
+  ran the seam on after it, and the vertices were put on it, up to 0.08 of its
+  length past its end. There a B-spline is its last piece's polynomial. On the loft
+  540 high that curve has degree 11 in several pieces, and was 2.5e-4 of the seam off,
+  0.13; on one 180 high it has fewer pieces and was right within 5e-5. Now the line
+  comes first (ExtentEdge), and the curve on the second face goes where that
+  face's surface is enlarged (IsEnlarged, the types EnlargeGeometry gives a new
+  surface): the face gives the seam the curve run on when it is extended itself
+  (ExtentFace), and until then a vertex put on the seam is not put on the old one,
+  whose distance from the line became the corner's width. A face that is not
+  enlarged (a sphere or a cylinder beside a rounding, mitcad#4431) gives no new
+  curve, and its own stays.
+
+The walls that were valid get narrower edges with it: on the loft to a circle, 18
+high, 2 inside, 0.0016 before and 0.00001 now.
+
+No limit, tolerance or exception handler is added. Not the arc join's, and mended
+by 7490: with the sharp join the walls of the loft to a circle 3, 10 and 30 times as
+large, whose seams kept their own pace on the second face where the projection
+found nothing there.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7784.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 4579d053..1057cb78 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -611,12 +611,12 @@ static bool RunsAtOneU(const occ::handle<Geom2d_Curve>& theC, double& theU)
+ //            (BRepOffset_Tool::EnLargeFace); its side may be a spline along
+ //            the iso-line too.
+ //=======================================================================
+-static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
+-                                            const BRepOffset_Analyse& theAnalyse,
+-                                            const bool                theBesideOpening,
+-                                            int&                      theContUfirst,
+-                                            int&                      theContUlast,
+-                                            bool&                     theRunOn)
++void BRepOffset_Inter3d::ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
++                                                         const BRepOffset_Analyse& theAnalyse,
++                                                         const bool                theBesideOpening,
++                                                         int&                      theContUfirst,
++                                                         int&                      theContUlast,
++                                                         bool&                     theRunOn)
+ {
+   theRunOn      = false;
+   theContUfirst = 1;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 84891f79..89949c75 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -181,6 +181,18 @@ public:
+   //! the same surface as the face beside it does.
+   Standard_EXPORT void SetOpenings(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theFaces);
+ 
++  //! The continuity <theF>'s spline surface is to be enlarged at before its
++  //! first and after its last U: 2 across a side tangent to the next face, 1
++  //! elsewhere (mitcad#1202), with the sharp join and with the arc join
++  //! (BRepOffset_MakeOffset::ToContext, mitcad#7784). <theRunOn>: the face is
++  //! ruled along such a side to an opening it borders, <theBesideOpening>.
++  Standard_EXPORT static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
++                                                              const BRepOffset_Analyse& theAnalyse,
++                                                              const bool                theBesideOpening,
++                                                              int&                      theContUfirst,
++                                                              int&                      theContUlast,
++                                                              bool&                     theRunOn);
++
+   //! Sets the caps met only tangentially that the offsets of faces past
+   //! their edges cross, with strips along their edges as caps too
+   //! (BRepOffset_MakeOffset, mitcad#4166): the edges of such caps, which the
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 239e9c29..18a770a0 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -12681,6 +12681,8 @@ void BRepOffset_MakeOffset::ToContext(
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapRunEdges;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapRunFaces;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>            FacesToBuild;
++  // The faces with an edge on a removed face
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>                   aBesideOpening;
+   NCollection_List<TopoDS_Shape>::Iterator                                 itl;
+   TopExp_Explorer                                                          exp;
+ 
+@@ -12767,6 +12769,7 @@ void BRepOffset_MakeOffset::ToContext(
+           }
+           const BRepOffset_Offset& OF = MapSF(itl.Value());
+           FacesToBuild.Add(itl.Value());
++          aBesideOpening.Add(itl.Value());
+           MEF.Bind(OF.Generated(E), CF);
+         }
+         TopoDS_Vertex V[2];
+@@ -12890,7 +12893,21 @@ void BRepOffset_MakeOffset::ToContext(
+     BRepOffset_Offset   BOF;
+     BOF = MapSF(S);
+     F   = TopoDS::Face(BOF.Face());
+-    BRepOffset_Tool::ExtentFace(F, Created, MEF, Side, myTol, NF, &aRunEdges);
++    // (mitcad#7784) At C2 across a side tangent to the next face, as with the
++    // sharp join: the section with the removed face crosses the seam's image
++    // just there, and at C1 the offset has a crease along it.
++    int  aContUfirst = 1, aContUlast = 1;
++    bool isRunOn = false;
++    if (S.ShapeType() == TopAbs_FACE)
++    {
++      BRepOffset_Inter3d::ContinuityAcrossTangentialSides(TopoDS::Face(S),
++                                                          myAnalyse,
++                                                          aBesideOpening.Contains(S),
++                                                          aContUfirst,
++                                                          aContUlast,
++                                                          isRunOn);
++    }
++    BRepOffset_Tool::ExtentFace(F, Created, MEF, Side, myTol, NF, &aRunEdges, aContUfirst, aContUlast);
+     MapSF.UnBind(S);
+     // (mitcad#4431) A face whose run of edges to a cap went over a face
+     // whose offset lies past the cap: the edges next to the run end where
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 3368df53..f719759e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -8857,6 +8857,24 @@ void BRepOffset_Tool::InterOrExtent(const TopoDS_Face&              F1,
+   }
+ }
+ 
++//=======================================================================
++// function : IsEnlarged
++// purpose  : (mitcad#7784) Whether EnlargeGeometry gives a face on theS
++//            another surface, and ExtentFace its edges new curves on it.
++//=======================================================================
++static bool IsEnlarged(const occ::handle<Geom_Surface>& theS)
++{
++  if (theS->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface))
++  {
++    return IsEnlarged(occ::down_cast<Geom_OffsetSurface>(theS)->BasisSurface());
++  }
++  return theS->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface)
++         || theS->DynamicType() == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
++         || theS->DynamicType() == STANDARD_TYPE(Geom_SurfaceOfRevolution)
++         || theS->DynamicType() == STANDARD_TYPE(Geom_BezierSurface)
++         || theS->DynamicType() == STANDARD_TYPE(Geom_BSplineSurface);
++}
++
+ //=================================================================================================
+ 
+ static void ExtentEdge(const TopoDS_Face& F,
+@@ -8929,6 +8947,50 @@ static void ExtentEdge(const TopoDS_Face& F,
+   occ::handle<Geom_BoundedCurve> ExtC = occ::down_cast<Geom_BoundedCurve>(CC);
+   if (ExtC.IsNull())
+   {
++    // (mitcad#7784) A whole line (a ruled face's side) is its own extension,
++    // the curve the edge has on the face beside it is not: that ends where the
++    // edge did, and past its end is no more than its last piece's polynomial.
++    // An edge without a 3D curve is its first curve (for CurveRunOn, and its 3D
++    // curve), and a vertex put on it is put on all of them. Off the seam by
++    // 0.13 on a loft 540 high, the other curve gave the seam its course and its
++    // corners their width. The line comes first, and the other goes where its
++    // surface is enlarged: that face gives the edge the curve run on
++    // (ExtentFace). One that is not, a sphere's, gives none.
++    double aF3 = 0., aL3 = 0.;
++    if (BRep_Tool::Curve(E, aF3, aL3).IsNull())
++    {
++      TopLoc_Location                 aLoc;
++      const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(EF, aLoc);
++      aLoc                               = aLoc.Predivided(NE.Location());
++      occ::handle<BRep_CurveRepresentation>                    aLine;
++      NCollection_List<occ::handle<BRep_CurveRepresentation>>& aCurves =
++        occ::down_cast<BRep_TEdge>(NE.TShape())->ChangeCurves();
++      for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator anIt(aCurves); anIt.More();)
++      {
++        const occ::handle<BRep_CurveRepresentation> aRep = anIt.Value();
++        const bool isLine = aRep->IsCurveOnSurface(aS, aLoc);
++        if (isLine)
++        {
++          aLine = aRep;
++        }
++        if (isLine || (aRep->IsCurveOnSurface() && IsEnlarged(aRep->Surface())))
++        {
++          aCurves.Remove(anIt);
++        }
++        else
++        {
++          anIt.Next();
++        }
++      }
++      if (aLine.IsNull())
++      {
++        NE = TopoDS::Edge(E.EmptyCopied());
++      }
++      else
++      {
++        aCurves.Prepend(aLine);
++      }
++    }
+     return;
+   }
+ 
+@@ -12150,7 +12212,9 @@ void BRepOffset_Tool::ExtentFace(
+   const TopAbs_State                                                        Side,
+   const double                                                              TolConf,
+   TopoDS_Face&                                                              NF,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*             theRunEdges)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*             theRunEdges,
++  const int                                                                 theContinuityUfirst,
++  const int                                                                 theContinuityUlast)
+ {
+ 
+   TopExp_Explorer                                                          exp, exp2;
+@@ -12183,8 +12247,8 @@ void BRepOffset_Tool::ExtentFace(
+                               -1.,
+                               -1.,
+                               -1.,
+-                              1,
+-                              1,
++                              theContinuityUfirst,
++                              theContinuityUlast,
+                               0.,
+                               true);
+ 
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index e3841cf4..672ea7bb 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -222,7 +222,11 @@ public:
+     // theRunEdges: edges of F across faces whose offset vanishes; a run of
+     // two or more consecutive ones extended to the same face is extended as
+     // one edge, its section the image of each (mitcad#2535).
+-    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*             theRunEdges = nullptr);
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*             theRunEdges = nullptr,
++    // the continuity F is enlarged at before its first and after its last U
++    // (EnLargeFace; 2 across a side tangent to the next face, mitcad#7784)
++    const int                                                                 theContinuityUfirst = 1,
++    const int                                                                 theContinuityUlast  = 1);
+ 
+   //! Via the wire explorer store in <NOnV1> for
+   //! an Edge <E> of <W> his Edge neighbour on the first

@@ -839,8 +839,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
             .map_or("screw", |w| if w.kind == "nail" { "nail" } else { "screw" })
             .to_owned();
         let count = input.count.unwrap_or(2).max(1) as usize;
-        let designation =
-            crate::parts::designation(&source.def, source.config.as_deref(), &BTreeMap::new());
+        let (designation, standard) = source.named(&BTreeMap::new());
         let name = if designation.is_empty() {
             label.clone()
         } else {
@@ -887,6 +886,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                 record: BuildRecord {
                     role: BuildRole::Fastener,
                     junction: Some(junction.id.clone()),
+                    standard: standard.clone(),
                     ..BuildRecord::default()
                 },
             });
@@ -1098,8 +1098,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         let placement = frame_b
             .after(&mitcad_model::internal::joints::alignment(0.0, 0.0, true))
             .after(&inverse(&own_mount));
-        let designation =
-            crate::parts::designation(&source.def, source.config.as_deref(), &BTreeMap::new());
+        let (designation, standard) = source.named(&BTreeMap::new());
         let name = input.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
                 label.to_owned()
@@ -1122,6 +1121,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
             record: BuildRecord {
                 role: BuildRole::Connector,
                 junction: junction.as_ref().map(|j| j.id.clone()),
+                standard,
                 ..BuildRecord::default()
             },
         };
@@ -1134,7 +1134,8 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                 let Some(reference) = f.screw.as_ref().or(f.nail.as_ref()) else {
                     continue;
                 };
-                let part = crate::connect::request_of(reference, &source.def);
+                let part =
+                    crate::connect::request_of(reference, &source.def.library, source.region);
                 let used = match self.fastener_source(&part) {
                     Ok(used) => used,
                     Err(e) => {
@@ -1191,6 +1192,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                         slide_value: None,
                         record: BuildRecord {
                             role: BuildRole::Fastener,
+                            standard: used.standard(&BTreeMap::new()),
                             ..BuildRecord::default()
                         },
                     });
@@ -1323,7 +1325,7 @@ fn make_wood(
         fits: None,
         set: Vec::new(),
         members: Vec::new(),
-        frame: None,
+        ..Placed::default()
     })
 }
 

@@ -6,8 +6,7 @@
 # the layout grid in inches (mitcad#1210): Grid Settings' fixed spacing,
 # the automatic grid's inch series when zooming, and after the design set to
 # mm the metric grid and the fixed spacing kept.
-# Run by tools/ui-units-inch-test.sh (Linux) and
-# tools/ui-windows-units-inch-test.ps1 (Windows).
+# Run by tools/ui-units-inch-test.sh (Linux).
 wait-idle
 command view.fit
 # The opened design's body rows are expanded, so the sheet-rules row under

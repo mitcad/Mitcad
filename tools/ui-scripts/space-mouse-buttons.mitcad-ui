@@ -10,8 +10,7 @@
 # from the runner), button 13 runs Isometric View and button 9 Top View,
 # and the saved list keeps both with padding between, none of it None.
 # Run by ui-space-mouse-buttons-test.sh on Linux,
-# ui-windows-space-mouse-buttons-test.ps1 in the Windows VM and
-# ui-macos-space-mouse-buttons-test.sh in the macOS VM, on the demo design.
+# on the demo design.
 wait-idle
 expect-ever '^3D mouse: (none|.+ connected \()'
 command tools.preferences.navigation

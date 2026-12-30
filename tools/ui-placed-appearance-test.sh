@@ -11,12 +11,11 @@
 # A component's own appearance while it is placed and after OK
 # (mitcad#6717) through the real UI, the shared input scripts
 # tools/ui-scripts/placed-appearance.mitcad-ui and
-# placed-appearance-reopened.mitcad-ui (also run by
-# tools/ui-windows-placed-appearance-test.ps1), with two libraries of
-# synthetic blocks made here (mitcad-cli) and fetched from local git
-# repositories, whose appearances of one id have different colours: three
-# components inserted one after another, one's material changed while it is
-# placed and another's afterwards, and the design saved and opened again.
+# placed-appearance-reopened.mitcad-ui, with two libraries of synthetic blocks
+# made here (mitcad-cli) and fetched from local git repositories, whose
+# appearances of one id have different colours: three components inserted one
+# after another, one's material changed while it is placed and another's
+# afterwards, and the design saved and opened again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-placed-appearance-test.sh

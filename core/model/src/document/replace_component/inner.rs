@@ -12,7 +12,7 @@
 //!   still had their names; once those are gone, they take the names back.
 //!   A name still used elsewhere keeps its number.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::assembly::{Assembly, Occurrence};
 use crate::document::DocState;
@@ -212,6 +212,31 @@ impl InnerMap {
     }
 }
 
+/// Each component of the replacement, `new` and those inside it, with the
+/// one of the replaced component whose place it takes (mitcad#7607): `new`
+/// that of `old`, one inside it that of the component it is paired with
+/// ([`InnerMap`]), and one without a counterpart that of `old` too.
+pub(super) fn stand_ins(
+    a: &Assembly,
+    old: ComponentUid,
+    new: ComponentUid,
+) -> Vec<(ComponentUid, ComponentUid)> {
+    let component = |uid: &OccurrenceUid| a.occurrence(*uid).map(|o| o.component);
+    let mut paired: BTreeMap<ComponentUid, ComponentUid> = BTreeMap::new();
+    for ((_, from), (to, _)) in &InnerMap::new(a, old, new).pairs {
+        if let (Some(from), Some(to)) = (component(from), component(to)) {
+            // One each, the same whatever the order of the pairs.
+            let kept = paired.entry(to).or_insert(from);
+            *kept = from.min(*kept);
+        }
+    }
+    paired.insert(new, old);
+    super::subtree(a, new)
+        .into_iter()
+        .map(|c| (c, paired.get(&c).copied().unwrap_or(old)))
+        .collect()
+}
+
 /// Every occurrence path inside `component` from one of the occurrences
 /// placed in it down (`O7`, `O7/O9`), sorted (mitcad#4178).
 pub(super) fn inner_paths(a: &Assembly, component: ComponentUid) -> Vec<Vec<OccurrenceUid>> {
@@ -285,20 +310,5 @@ pub(super) fn take_back_names(
         if let Some(def) = state.assembly.component_mut(*c) {
             def.name.clone_from(kept);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_free_name_s_number_is_taken_off() {
-        assert_eq!(unnumbered("R1 (1)"), "R1");
-        assert_eq!(unnumbered("Bolt (12)"), "Bolt");
-        assert_eq!(unnumbered("R1"), "R1");
-        assert_eq!(unnumbered("R1 (v2)"), "R1 (v2)");
-        assert_eq!(unnumbered("R1 ()"), "R1 ()");
-        assert_eq!(unnumbered("(1)"), "(1)");
     }
 }

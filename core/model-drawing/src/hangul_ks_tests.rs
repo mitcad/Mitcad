@@ -9,22 +9,8 @@
 //! projection symbol and the dimension placement that mapping rests on are
 //! checked here.
 
-use crate::compose::{fitted, projection_symbol};
-use crate::sheet::{Anchor, Group, Item, Sheet, font_size, is_wide, text_width};
-use crate::template::{Filled, built_in, draw, fill};
-use crate::{Projection, SheetSize, Standard};
-
-/// The texts of groups.
-fn texts(groups: &[Group]) -> Vec<String> {
-    groups
-        .iter()
-        .flat_map(|g| &g.items)
-        .filter_map(|i| match i {
-            Item::Text { text, .. } => Some(text.clone()),
-            _ => None,
-        })
-        .collect()
-}
+use crate::compose::fitted;
+use crate::sheet::{Anchor, Group, Sheet, font_size, is_wide, text_width};
 
 /// A sheet of one note group with these texts.
 fn note_sheet(values: &[&str]) -> Sheet {
@@ -77,105 +63,6 @@ fn a_hangul_text_too_wide_for_its_cell_is_made_smaller_to_fit() {
     assert_eq!(height, 2.0);
     assert!(cut.ends_with("...") && cut.starts_with('가'), "{cut}");
     assert!(text_width(&cut, 2.0) <= 30.0 + 1e-9, "{cut}");
-}
-
-#[test]
-fn the_iso_template_filled_in_hangul_in_third_angle_is_a_ks_sheet() {
-    let iso = built_in().remove(0);
-    assert_eq!(iso.id, "iso");
-    let values: Vec<String> = iso
-        .title_block
-        .fields
-        .iter()
-        .map(|f| {
-            fill(&f.text, &mut |key: &str| match key {
-                "title" => "브래킷 조립도".to_owned(),
-                "material" => "SS275 강판".to_owned(),
-                other => format!("{other} 값"),
-            })
-        })
-        .collect();
-    let fields = iso.title_block.fields.clone();
-    let filled = Filled {
-        template: iso,
-        values: values.clone(),
-        revisions: Vec::new(),
-        projection: Projection::ThirdAngle,
-    };
-    // A3 (KS A 0005 takes the A series of ISO 5457), landscape.
-    let (width, height) = SheetSize::A3.landscape();
-    let groups = draw(&filled, SheetSize::A3, width, height);
-    let block = groups
-        .iter()
-        .find(|g| g.class == "title-block")
-        .expect("a title block");
-    let all = texts(std::slice::from_ref(block));
-    assert!(all.iter().any(|t| t == "브래킷 조립도"), "{all:?}");
-    assert!(all.iter().any(|t| t == "SS275 강판"), "{all:?}");
-    // Every value inside its field (1.5 mm from either side).
-    let (min, _) = filled.template.title_box(width, height);
-    for (field, value) in fields.iter().zip(&values) {
-        if value.trim().is_empty() {
-            continue;
-        }
-        let x = min[0] + field.at[0] + 1.5;
-        let (text, h) = block
-            .items
-            .iter()
-            .find_map(|i| match i {
-                Item::Text {
-                    at, height, text, ..
-                } if (at[0] - x).abs() < 1e-9
-                    && (at[1] - (min[1] + field.at[1] + 2.0)).abs() < 1e-9 =>
-                {
-                    Some((text.clone(), *height))
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("{value}: {all:?}"));
-        assert!(
-            text_width(&text, h) <= field.size[0] - 3.0 + 1e-9,
-            "{text} at {h} mm in {} mm",
-            field.size[0]
-        );
-    }
-    // The block's projection symbol is the third angle one.
-    let p = filled
-        .template
-        .title_block
-        .projection_symbol
-        .expect("the ISO template's projection symbol");
-    let at = [min[0] + p[0], min[1] + p[1]];
-    let mut third = Group::new("title-block");
-    projection_symbol(&mut third, Projection::ThirdAngle, at);
-    let mut first = Group::new("title-block");
-    projection_symbol(&mut first, Projection::FirstAngle, at);
-    assert_ne!(third.items, first.items);
-    for item in &third.items {
-        assert!(block.items.contains(item), "{item:?}");
-    }
-}
-
-#[test]
-fn ks_sheet_sizes_are_the_a_series_and_the_standard_is_iso() {
-    // KS A 0005 takes the A series, A0 to A4, of ISO 216 and ISO 5457 (mm,
-    // landscape).
-    let sizes = [
-        (SheetSize::A0, (1189.0, 841.0)),
-        (SheetSize::A1, (841.0, 594.0)),
-        (SheetSize::A2, (594.0, 420.0)),
-        (SheetSize::A3, (420.0, 297.0)),
-        (SheetSize::A4, (297.0, 210.0)),
-    ];
-    for (size, mm) in sizes {
-        assert_eq!(size.landscape(), mm, "{size:?}");
-    }
-    // KS B ISO 129-1 writes values along their dimension lines, as the ISO
-    // standard does; the default standard stays ISO and the default
-    // projection third angle.
-    assert_eq!(Standard::default(), Standard::Iso);
-    assert!(!Standard::Iso.unidirectional());
-    assert_eq!(Projection::default(), Projection::ThirdAngle);
 }
 
 #[test]

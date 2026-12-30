@@ -1,0 +1,580 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an edge short beside its radius, whose ball touches the two faces
+only past the edge's ends, is rounded
+(ChFi3d_Builder::RoundingTouchingPastEnds, new, mitcad#6218).
+
+Where the faces at the ends of a short edge slant to it, the ball touches one
+face where it stands before the edge's start and the other where it stands
+past it: the two contacts run through their faces on separate stretches of
+the guide. The walk's start is a section with both contacts in the faces, and
+there is none. StartSol failed ("no ball touches both faces"), or took a
+start on faces beyond the edge's own and the walk from it failed.
+
+Such a rounding (one convex edge, a constant radius, each end cut by the one
+other face at its vertex, no other rounding there) is now walked over both
+faces' surfaces, run on past their edges, on the guide run on past the edge's
+ends. Each contact is cut where it comes into its face and where it leaves
+it, across that face's edges with the faces at the ends, as a walk that
+leaves its faces there is. The corners then cut the blend as after any walk.
+
+Two kinds come here: a rounding whose walk failed, and one whose walk was
+started with the ball resting on an edge that one of the two faces has with
+the face at an end (StartSolOverflow, since mitcad#6340 also where that face
+is wider than the ball). That edge leaves the end's vertex; the walk along it
+is no ledge's beside the rounding, and the corners cannot close it. It is not
+taken, and the rounding is as before, where a contact does not run once
+through its face from the one end's face to the other's, or where some
+section has both contacts in the faces.
+
+The walk may give a contact on a periodic surface whole periods away from its
+face's parameters (a bevel made as a chamfer of an open arc has its cone's
+angles from that arc's end on). The contact is looked at in each period that
+the face's box meets, and the one kept is moved into the face's.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6218.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 8b7a525c..65843ea5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1484,6 +1484,22 @@ private:
+                                            TopoDS_Face&                            B,
+                                            double&                                 W);
+ 
++  //! A constant rounding of one convex edge that could not be walked, or was
++  //! walked with the ball resting on an edge between a face and the face at
++  //! an end, each end cut by the one other face at its vertex: where the edge
++  //! is short
++  //! beside the radius and the faces at its ends slant to it, the ball
++  //! touches both faces, one of them before the edge's start while the other
++  //! is touched past it, so that no section has both contacts in the faces.
++  //! The ball is walked over both faces' surfaces run on past their edges,
++  //! on the guide run on past the edge's ends, and each contact is cut where
++  //! it comes into its face and where it leaves it, across the edges with
++  //! the faces at the ends; the corners there cut the blend as after any
++  //! walk. Returns false, the stripe left failed, where a contact does not
++  //! run once through its face from the one end's face to the other's, or
++  //! where a section has both contacts in the faces.
++  Standard_EXPORT bool RoundingTouchingPastEnds(const occ::handle<ChFiDS_Stripe>& Stripe);
++
+   //! A chamfer whose computation failed where its contact on one side
+   //! reached an edge of its face B into a face beyond at an angle (B
+   //! narrower than the chamfer): computed again with B's surface unbounded
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 1195b5b5..d0d67e25 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -162,6 +162,10 @@
+ #include <Geom2d_Circle.hxx>
+ #include <Geom2d_OffsetCurve.hxx>
+ #include <NCollection_HArray1.hxx>
++#include <gp_Cone.hxx>
++#include <Bnd_Box2d.hxx>
++#include <BndLib_Add2dCurve.hxx>
++#include <IntRes2d_IntersectionPoint.hxx>
+ #include <gp_Cylinder.hxx>
+ #include <Geom_Ellipse.hxx>
+ #include <IntAna_QuadQuadGeo.hxx>
+@@ -37367,6 +37371,434 @@ static void ChFi3d_WalkedOpenPiecesOnTori(
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_FaceWidenedAsIs
++// purpose  : A face on F's own surface, with F's location (so that an edge
++//            of F finds its p-curve on it), over F's parameter box widened
++//            by about Grow (in 3d) on every side: less than a period across
++//            a periodic direction, within the surface's bounds across
++//            another, a cone's not past its apex. Null where the face made
++//            would lie on another surface.
++//=======================================================================
++
++static TopoDS_Face ChFi3d_FaceWidenedAsIs(const TopoDS_Face& F, const double Grow)
++{
++  TopoDS_Face FF = F;
++  FF.Orientation(TopAbs_FORWARD);
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(FF, aLoc);
++  if (S.IsNull())
++  {
++    return TopoDS_Face();
++  }
++  double p1[2] = {0., 0.}, p2[2] = {0., 0.}, s1[2] = {0., 0.}, s2[2] = {0., 0.};
++  BRepTools::UVBounds(FF, p1[0], p2[0], p1[1], p2[1]);
++  S->Bounds(s1[0], s2[0], s1[1], s2[1]);
++  const GeomAdaptor_Surface aGS(S, p1[0], p2[0], p1[1], p2[1]);
++  if (aGS.GetType() == GeomAbs_Cone)
++  {
++    // (A thousandth of the way from the face to the apex is kept.)
++    const gp_Cone aCone = aGS.Cone();
++    const double  aApex = -aCone.RefRadius() / std::sin(aCone.SemiAngle());
++    if (p1[1] > aApex)
++    {
++      s1[1] = aApex + 1.e-3 * (p1[1] - aApex);
++    }
++    else if (p2[1] < aApex)
++    {
++      s2[1] = aApex - 1.e-3 * (aApex - p2[1]);
++    }
++  }
++  const bool   isPeriodic[2] = {S->IsUPeriodic(), S->IsVPeriodic()};
++  const double aGrow[2]      = {Grow * aGS.UResolution(1.), Grow * aGS.VResolution(1.)};
++  for (int d = 0; d < 2; d++)
++  {
++    double a = p1[d] - aGrow[d], b = p2[d] + aGrow[d];
++    if (isPeriodic[d])
++    {
++      const double aPeriod = d == 0 ? S->UPeriod() : S->VPeriod();
++      if (b - a >= aPeriod)
++      {
++        const double c = 0.5 * (p1[d] + p2[d]), h = 0.5 * aPeriod - 1.e-6;
++        a = c - h;
++        b = c + h;
++      }
++    }
++    else
++    {
++      a = std::max(a, s1[d]);
++      b = std::min(b, s2[d]);
++    }
++    p1[d] = a;
++    p2[d] = b;
++  }
++  BRepLib_MakeFace aMk(S, p1[0], p2[0], p1[1], p2[1], Precision::Confusion());
++  if (!aMk.IsDone())
++  {
++    return TopoDS_Face();
++  }
++  TopoDS_Face     aW = aMk.Face();
++  TopLoc_Location aLocW;
++  if (BRep_Tool::Surface(aW, aLocW) != S || !aLocW.IsIdentity())
++  {
++    return TopoDS_Face();
++  }
++  aW.Location(aLoc);
++  aW.Orientation(F.Orientation());
++  return aW;
++}
++
++namespace
++{
++// The stretch of a contact inside its face (ChFi3d_ContactInsideFace): at
++// its start [0] and end [1], the contact's parameter, the face's edge
++// crossed there and the parameter on it; the whole periods of the surface
++// the contact is moved by to lie in the face's parameters.
++struct ChFi3d_ContactStretch
++{
++  gp_Vec2d    aMove;
++  double      t[2] = {0., 0.};
++  TopoDS_Edge E[2];
++  double      w[2] = {0., 0.};
++};
++} // namespace
++
++//=======================================================================
++// function : ChFi3d_ContactInsideFace
++// purpose  : Where the contact PC (its parameters from f to l), walked over
++//            face F's surface past F's edges, runs inside F: true where that
++//            is one stretch which comes into F across an edge with face
++//            theEnds[0] and leaves it across an edge with face theEnds[1],
++//            neither at a vertex, and the contact crosses F's edges nowhere
++//            else. The walk may give the contact whole periods of the surface
++//            away from F's parameters: it is looked at in each period that F's
++//            box meets.
++//=======================================================================
++
++static bool ChFi3d_ContactInsideFace(const occ::handle<Geom2d_Curve>& PC,
++                                     const double                     f,
++                                     const double                     l,
++                                     const TopoDS_Face&               F,
++                                     const TopoDS_Face (&theEnds)[2],
++                                     const ChFiDS_Map&      EFMap,
++                                     const double           tol3d,
++                                     ChFi3d_ContactStretch& theStretch)
++{
++  if (PC.IsNull() || l - f <= Precision::PConfusion())
++  {
++    return false;
++  }
++  TopoDS_Face FF = F;
++  FF.Orientation(TopAbs_FORWARD);
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(FF);
++  double                          p1[2] = {0., 0.}, p2[2] = {0., 0.}, r1[2] = {0., 0.}, r2[2] = {0., 0.};
++  BRepTools::UVBounds(FF, p1[0], p2[0], p1[1], p2[1]);
++  Bnd_Box2d aBox;
++  BndLib_Add2dCurve::Add(PC, f, l, Precision::PConfusion(), aBox);
++  if (aBox.IsVoid())
++  {
++    return false;
++  }
++  aBox.Get(r1[0], r1[1], r2[0], r2[1]);
++  const double aPeriod[2] = {S->IsUPeriodic() ? S->UPeriod() : 0., S->IsVPeriodic() ? S->VPeriod() : 0.};
++  int          k1[2] = {0, 0}, k2[2] = {0, 0};
++  for (int d = 0; d < 2; d++)
++  {
++    if (aPeriod[d] > 0.)
++    {
++      k1[d] = static_cast<int>(std::ceil((p1[d] - r2[d]) / aPeriod[d]));
++      k2[d] = static_cast<int>(std::floor((p2[d] - r1[d]) / aPeriod[d]));
++    }
++  }
++  int nb = 0;
++  for (int ku = k1[0]; ku <= k2[0]; ku++)
++  {
++    for (int kv = k1[1]; kv <= k2[1]; kv++)
++    {
++      const gp_Vec2d            aMove(ku * aPeriod[0], kv * aPeriod[1]);
++      const Geom2dAdaptor_Curve aRun(occ::down_cast<Geom2d_Curve>(PC->Translated(aMove)), f, l);
++      for (TopExp_Explorer ex(FF, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        const TopoDS_Edge&              E = TopoDS::Edge(ex.Current());
++        double                          fe = 0., le = 0.;
++        const occ::handle<Geom2d_Curve> aPE = BRep_Tool::CurveOnSurface(E, FF, fe, le);
++        if (aPE.IsNull())
++        {
++          return false;
++        }
++        const Geom2dAdaptor_Curve anEdge(aPE, fe, le);
++        const Geom2dInt_GInter    anInter(aRun, anEdge, Precision::PConfusion(), Precision::PConfusion());
++        if (!anInter.IsDone() || anInter.NbSegments() > 0)
++        {
++          return false;
++        }
++        for (int i = 1; i <= anInter.NbPoints(); i++)
++        {
++          if (nb == 2 || (nb == 1 && (theStretch.aMove - aMove).Magnitude() > 0.))
++          {
++            return false;
++          }
++          const IntRes2d_IntersectionPoint& aIP = anInter.Point(i);
++          theStretch.aMove                      = aMove;
++          theStretch.t[nb]                      = aIP.ParamOnFirst();
++          theStretch.w[nb]                      = aIP.ParamOnSecond();
++          theStretch.E[nb]                      = E;
++          nb++;
++        }
++      }
++    }
++  }
++  if (nb != 2 || std::abs(theStretch.t[1] - theStretch.t[0]) <= Precision::PConfusion())
++  {
++    return false;
++  }
++  if (theStretch.t[0] > theStretch.t[1])
++  {
++    std::swap(theStretch.t[0], theStretch.t[1]);
++    std::swap(theStretch.w[0], theStretch.w[1]);
++    std::swap(theStretch.E[0], theStretch.E[1]);
++  }
++  BRepTopAdaptor_FClass2d aClass(FF, Precision::PConfusion());
++  if (aClass.Perform(PC->Value(0.5 * (theStretch.t[0] + theStretch.t[1])).Translated(theStretch.aMove)) != TopAbs_IN)
++  {
++    return false;
++  }
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Edge& E = theStretch.E[k];
++    if (BRep_Tool::Degenerated(E) || !otherFace(EFMap, E, F).IsSame(theEnds[k]))
++    {
++      return false;
++    }
++    const gp_Pnt P = BRepAdaptor_Curve(E).Value(theStretch.w[k]);
++    for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More(); exV.Next())
++    {
++      const TopoDS_Vertex& V = TopoDS::Vertex(exV.Current());
++      if (P.Distance(BRep_Tool::Pnt(V)) <= BRep_Tool::Tolerance(V) + 2. * tol3d)
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : RoundingTouchingPastEnds
++// purpose  : See the header.
++//=======================================================================
++
++bool ChFi3d_Builder::RoundingTouchingPastEnds(const occ::handle<ChFiDS_Stripe>& Stripe)
++{
++  const occ::handle<ChFiDS_Spine>    Spine = Stripe->Spine();
++  const occ::handle<ChFiDS_FilSpine> aFil  = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  const auto why = [](const char* theReason) {
++    if (ChFi3d_TracingWalkOnSpine())
++    {
++      std::fprintf(stderr, "fillet walk: contacts past the edge's ends: %s\n", theReason);
++    }
++    return false;
++  };
++  if (aFil.IsNull() || !aFil->IsConstant() || Spine->IsPeriodic() || Spine->NbEdges() != 1
++      || ChFi3d_NarrowFaces != nullptr)
++  {
++    return false;
++  }
++  occ::handle<BRepAdaptor_Surface> HS1, HS2;
++  ConexFaces(Spine, 1, HS1, HS2);
++  const TopoDS_Face F[2] = {HS1->Face(), HS2->Face()};
++  if (F[0].IsNull() || F[1].IsNull() || F[0].IsSame(F[1]))
++  {
++    return false;
++  }
++  // (A rounding that takes material off: the faces at the ends cut it. Along
++  // a concave edge the ball rolls on the edge its face ends at instead.)
++  if (ChFi3d::DefineConnectType(Spine->Edges(1), F[0], F[1], 1.e-5, false) != ChFiDS_Convex)
++  {
++    return false;
++  }
++  // The face that ends the rounding at each end: the only one beside the
++  // edge's two at its vertex, no other rounding there.
++  TopoDS_Face anEnds[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const ChFiDS_State aState = k == 0 ? Spine->FirstStatus() : Spine->LastStatus();
++    const TopoDS_Vertex V = k == 0 ? Spine->FirstVertex() : Spine->LastVertex();
++    if ((aState != ChFiDS_AllSame && aState != ChFiDS_OnDiff) || !myVFMap.Contains(V)
++        || myVDataMap(V).Extent() > 1)
++    {
++      return why("an end that is not the face's at a corner of three edges");
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(myVFMap(V)); it.More(); it.Next())
++    {
++      const TopoDS_Face Fk = TopoDS::Face(it.Value());
++      if (Fk.IsSame(F[0]) || Fk.IsSame(F[1]) || Fk.IsSame(anEnds[k]))
++      {
++        continue;
++      }
++      if (!anEnds[k].IsNull())
++      {
++        return why("two faces at an end");
++      }
++      anEnds[k] = Fk;
++    }
++    if (anEnds[k].IsNull())
++    {
++      return why("no face at an end");
++    }
++  }
++  // The guide run on past both ends by twice the radius more, and both
++  // faces' surfaces as far as the ball on it may touch them.
++  const double aRad   = aFil->Radius();
++  const double aEnd0  = Spine->FirstParameter(1), aEnd1 = Spine->LastParameter(1);
++  const double aWas[2] = {Spine->FirstParameter(), Spine->LastParameter()};
++  const double aPast  = std::max(std::max(aEnd0 - aWas[0], aWas[1] - aEnd1), 0.) + 2. * aRad;
++  const TopoDS_Face aWide[2] = {ChFi3d_FaceWidenedAsIs(F[0], aPast + 4. * aRad),
++                                ChFi3d_FaceWidenedAsIs(F[1], aPast + 4. * aRad)};
++  if (aWide[0].IsNull() || aWide[1].IsNull())
++  {
++    return why("a face's surface not to be run on");
++  }
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aMap;
++  aMap.Bind(F[0], aWide[0]);
++  aMap.Bind(F[1], aWide[1]);
++  const bool               aDone   = done;
++  const ChFiDS_ErrorStatus aStatus = Spine->ErrorStatus();
++  const auto               restore = [&]() {
++    Stripe->Reset();
++    Spine->SetFirstParameter(aWas[0]);
++    Spine->SetLastParameter(aWas[1]);
++    Spine->SetErrorStatus(aStatus);
++    done = aDone;
++  };
++  Stripe->Reset();
++  Spine->SetErrorStatus(ChFiDS_Ok);
++  Spine->SetFirstParameter(aEnd0 - aPast);
++  Spine->SetLastParameter(aEnd1 + aPast);
++  ChFi3d_NarrowFaces = &aMap;
++  bool aComputed     = true;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    occ::handle<ChFiDS_Stripe> aStripe = Stripe;
++    PerformSetOfKPart(aStripe, false);
++    PerformSetOfKGen(aStripe, false);
++  }
++  catch (Standard_Failure const& anException)
++  {
++    // (aMap is gone once this returns or throws.)
++    ChFi3d_NarrowFaces = nullptr;
++    // (Only OCCT's reports that this cannot be computed fail this step, mitcad#1986.)
++    if (!ChFi3d_IsComputationFailure(anException))
++    {
++      throw;
++    }
++    aComputed = false;
++  }
++  ChFi3d_NarrowFaces = nullptr;
++  if (!aComputed || Spine->ErrorStatus() != ChFiDS_Ok || Stripe->SetOfSurfData().IsNull()
++      || Stripe->SetOfSurfData()->Length() != 1)
++  {
++    restore();
++    return why("the walk over the faces' surfaces gives no single piece");
++  }
++  // Each contact cut where it comes into its face and leaves it, across that
++  // face's edges with the faces at the ends, as a walk's end leaves it.
++  TopOpeBRepDS_DataStructure&         DStr = myDS->ChangeDS();
++  const occ::handle<ChFiDS_SurfData>& SD   = Stripe->SetOfSurfData()->First();
++  int                                 aFaceOf[2] = {-1, -1};
++  ChFi3d_ContactStretch               aStretch[2];
++  double                              aTol[2][2] = {{0., 0.}, {0., 0.}};
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_FaceInterference& FI = SD->Interference(s);
++    for (int j = 0; j < 2; j++)
++    {
++      if (SD->Index(s) > 0 && DStr.Shape(SD->Index(s)).IsSame(aWide[j]))
++      {
++        aFaceOf[s - 1] = j;
++      }
++    }
++    if (aFaceOf[s - 1] < 0 || SD->IsOnCurve(s) || SD->TwistOnS1() || SD->TwistOnS2() || FI.LineIndex() <= 0
++        || !ChFi3d_ContactInsideFace(FI.PCurveOnFace(),
++                                     FI.FirstParameter(),
++                                     FI.LastParameter(),
++                                     F[aFaceOf[s - 1]],
++                                     anEnds,
++                                     myEFMap,
++                                     tolapp3d,
++                                     aStretch[s - 1]))
++    {
++      restore();
++      return why("a contact does not run once through its face from one end's face to the other's");
++    }
++    // (The contact's line, its curve on the face and the edge at one point.)
++    const TopOpeBRepDS_Curve& aLine = DStr.Curve(FI.LineIndex());
++    for (int k = 0; k < 2; k++)
++    {
++      const TopoDS_Edge& E  = aStretch[s - 1].E[k];
++      const double       aD = aLine.Curve()->Value(aStretch[s - 1].t[k])
++                          .Distance(BRepAdaptor_Curve(E).Value(aStretch[s - 1].w[k]));
++      aTol[s - 1][k] = std::max({tolapp3d, aLine.Tolerance(), BRep_Tool::Tolerance(E), 1.01 * aD});
++      if (aD > 10. * std::max(tolapp3d, BRep_Tool::Tolerance(E)))
++      {
++        restore();
++        return why("a contact's crossing off the edge it crosses");
++      }
++    }
++  }
++  // (Where the ball stands in some section with both contacts in the faces,
++  // the walk had its start there and failed for another reason.)
++  if (aStretch[0].t[1] >= aStretch[1].t[0] && aStretch[1].t[1] >= aStretch[0].t[0])
++  {
++    restore();
++    return why("a section with both contacts in the faces");
++  }
++  gp_Pnt2d aUV[2][2];
++  for (int s = 1; s <= 2; s++)
++  {
++    ChFiDS_FaceInterference&     FI = SD->ChangeInterference(s);
++    const ChFi3d_ContactStretch& X  = aStretch[s - 1];
++    const TopoDS_Face&           Fs = F[aFaceOf[s - 1]];
++    FI.SetFirstParameter(X.t[0]);
++    FI.SetLastParameter(X.t[1]);
++    if (X.aMove.Magnitude() > 0.)
++    {
++      FI.ChangePCurveOnFace() = occ::down_cast<Geom2d_Curve>(FI.PCurveOnFace()->Translated(X.aMove));
++    }
++    for (int k = 0; k < 2; k++)
++    {
++      gp_Pnt P;
++      gp_Vec V;
++      DStr.Curve(FI.LineIndex()).Curve()->D1(X.t[k], P, V);
++      TopoDS_Edge        EInF;
++      TopAbs_Orientation aTr = TopAbs_FORWARD;
++      ChFi3d_ArcAtWalkEnd(Fs, X.E[k], FI.Transition(), k == 0, EInF, aTr);
++      ChFiDS_CommonPoint& CP = SD->ChangeVertex(k == 0, s);
++      CP.Reset();
++      CP.SetPoint(P);
++      CP.SetVector(k == 0 ? V.Reversed() : V);
++      CP.SetParameter(X.t[k]);
++      CP.SetArc(aTol[s - 1][k], EInF, X.w[k], aTr);
++      aUV[s - 1][k] = FI.PCurveOnFace()->Value(X.t[k]);
++    }
++  }
++  SD->ChangeIndexOfS1(DStr.AddShape(F[aFaceOf[0]]));
++  SD->ChangeIndexOfS2(DStr.AddShape(F[aFaceOf[1]]));
++  SD->Set2dPoints(aUV[0][0], aUV[0][1], aUV[1][0], aUV[1][1]);
++  SD->FirstSpineParam(std::min(aStretch[0].t[0], aStretch[1].t[0]));
++  SD->LastSpineParam(std::max(aStretch[0].t[1], aStretch[1].t[1]));
++  if (ChFi3d_TracingWalkOnSpine())
++  {
++    std::fprintf(stderr,
++                 "fillet walk: contacts past the edge's ends (%.9g to %.9g): in their faces from %.9g to %.9g "
++                 "and from %.9g to %.9g\n",
++                 aEnd0, aEnd1, aStretch[0].t[0], aStretch[0].t[1], aStretch[1].t[0], aStretch[1].t[1]);
++  }
++  done = true;
++  return true;
++}
++
+ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+ {
+   TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
+@@ -37406,7 +37838,13 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+     aCaught = true;
+     // A chamfer wider than a face of its edges, which OCCT cannot make: computed
+     // again over that face's surface unbounded and cut by the faces beyond it.
+-    if (Simul || !ChFi3d_IsComputationFailure(anException) || !ChamferOverNarrowFace(Stripe))
++    // A rounding of a short edge whose ball touches the faces past its ends
++    // only (mitcad#6218): walked over both faces' surfaces and cut there.
++    // (Where another failure left pieces, after the try that reads them.)
++    const bool aNoStart = sp->ErrorStatus() == ChFiDS_StartsolFailure;
++    if (Simul || !ChFi3d_IsComputationFailure(anException)
++        || (!(aNoStart && RoundingTouchingPastEnds(Stripe)) && !ChamferOverNarrowFace(Stripe)
++            && !(!aNoStart && RoundingTouchingPastEnds(Stripe))))
+     {
+       throw;
+     }
+@@ -37565,6 +38003,49 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+       }
+     }
+   }
++  if (!aCaught && !Simul && !aCutToPoints && !aNarrowCut && !occ::down_cast<ChFiDS_FilSpine>(sp).IsNull()
++      && !sp->IsPeriodic() && sp->NbEdges() == 1 && !Stripe->SetOfSurfData().IsNull())
++  {
++    // (No section with both contacts in the faces was found, and the walk was
++    // started with the ball resting on an edge that a face of the rounded edge
++    // has with the face at its end: that edge leaves the end's vertex, no
++    // ledge runs beside the rounding there. Where the ball touches both faces
++    // past the edge's ends it is rounded so, mitcad#6218; as before where not.)
++    bool aSymptom = false;
++    const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = Stripe->SetOfSurfData()->Sequence();
++    for (int i = 1; i <= aSeq.Length() && !aSymptom; i++)
++    {
++      const occ::handle<ChFiDS_SurfData>& SD = aSeq.Value(i);
++      for (int s = 1; s <= 2 && !aSymptom; s++)
++      {
++        if (!SD->IsOnCurve(s) || SD->IndexOfC(s) <= 0)
++        {
++          continue;
++        }
++        const TopoDS_Shape& aRst = DStr.Shape(SD->IndexOfC(s));
++        if (aRst.ShapeType() != TopAbs_EDGE || onSpineEdge(sp, aRst))
++        {
++          continue;
++        }
++        for (TopExp_Explorer exV(aRst, TopAbs_VERTEX); exV.More(); exV.Next())
++        {
++          aSymptom = aSymptom || exV.Current().IsSame(sp->FirstVertex()) || exV.Current().IsSame(sp->LastVertex());
++        }
++      }
++    }
++    if (aSymptom)
++    {
++      aNarrowCut = RoundingTouchingPastEnds(Stripe);
++      // (Walked again only where that try has taken the walk's pieces away.)
++      if (!aNarrowCut && (Stripe->SetOfSurfData().IsNull() || Stripe->SetOfSurfData()->IsEmpty()))
++      {
++        Stripe->Reset();
++        sp->SetErrorStatus(ChFiDS_Ok);
++        PerformSetOfKPart(Stripe, Simul);
++        PerformSetOfKGen(Stripe, Simul);
++      }
++    }
++  }
+   const occ::handle<ChFiDS_FilSpine> aFilSp = occ::down_cast<ChFiDS_FilSpine>(sp);
+   if (!aCaught && !Simul && !aCutToPoints && !aNarrowCut && !aFilSp.IsNull() && !sp->IsPeriodic())
+   {

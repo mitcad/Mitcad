@@ -1,0 +1,228 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A closed chain rounded from a vertex where it turns by a slight angle towards
+the side the balls lie on (mitcad#7859).
+
+A round boss across the round ridge between two cones that fall outwards by 8
+and 3 degrees, both arcs of its foot rounded: the foot turns upwards by up to 5
+degrees where it crosses the ridge, and is walked as one closed chain. With the
+boss's seam above the outer cone's the chain's first edge starts at the ridge.
+The body was not valid (BRepCheck_SelfIntersectingWire on the outer cone), its
+volume right: the contact on the cone ran on from the ridge, 0.05 mm back and on
+again.
+
+The cause is the guide (ChFi3d_PerformElSpine). Its edges are joined with a knot
+of the full multiplicity at each vertex, and the knots between the edges are then
+removed down to a smooth guide. The knot at the vertex a closed guide closes at
+is removed only where an edge was approximated; else the guide keeps the whole
+angle there, and the sections jump by it. Where the chain turns towards the
+balls, the ball of radius r at the start of the first edge lies behind the one at
+the end of the last, by about r times the angle: 0.13 mm here. The walk ran back
+by that much within 0.02 mm of the guide.
+
+- ballAtEdgeEnd, new: the centre of the ball that touches both faces at an edge's
+  end, the faces taken as their tangent planes there. The guides' maker compares
+  the two centres at the vertex a closed rounding closes at. Where the second lies
+  behind the first by more than the tolerance on the spine, the guide is to turn
+  there within the ball's radius, the law's at that vertex. (Not
+  MaxRadFromSeqAndLaws: Law_Composite::Bounds of a closed chain's law has no
+  bounds before its first value, and it did not return.)
+- ChFi3d_TurnGuideAtKinks (mitcad#7267), which turns a chamfer's guide so at each
+  of its vertices, takes that vertex alone (OnlyClosure). An angle up to its limit
+  of 1e-3 rad stays, 0.0015 mm at this radius. The guide still goes
+  through the vertex and is changed within three fifths of the radius of it: with
+  the knot removed instead it left the vertex, and a boss whose seam lies there,
+  across a valley of 2 and 3 degrees, was no longer valid.
+
+Where the chain turns away from the balls they lie apart and nothing runs back:
+the guide stays as it was. (Turned there too, the foot of a boss creased by 0.1
+degrees, the floor's seam at the crease, was no longer valid: the lab's case
+7037-foot-with-slight-creases-on-a-dome.) A chamfer's guide is not touched here.
+
+It needs 7267 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7859.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 0af22123..278be30f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -10286,10 +10286,14 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+ //            gives it the middle tangent there, from both sides, changing it
+ //            within Length of the vertex only, which it still goes through:
+ //            as ChFi3d_AdjustGuideEndsLocally at its ends. Closed: the vertex
+-//            where it closes too (mitcad#7267).
++//            where it closes too (mitcad#7267). OnlyClosure: that one alone
++//            (mitcad#7859).
+ //=======================================================================
+ 
+-static void ChFi3d_TurnGuideAtKinks(const occ::handle<Geom_BSplineCurve>& BS, const bool Closed, const double Length)
++static void ChFi3d_TurnGuideAtKinks(const occ::handle<Geom_BSplineCurve>& BS,
++                                    const bool                            Closed,
++                                    const double                          Length,
++                                    const bool                            OnlyClosure = false)
+ {
+   const int aDeg = BS->Degree();
+   if (aDeg < 2 || BS->IsPeriodic())
+@@ -10306,7 +10310,7 @@ static void ChFi3d_TurnGuideAtKinks(const occ::handle<Geom_BSplineCurve>& BS, co
+     return aBefore.Magnitude() > gp::Resolution() && aAfter.Magnitude() > gp::Resolution()
+            && aBefore.Angle(aAfter) > aMinAngle && aBefore.Angle(aAfter) < 0.25 * M_PI;
+   };
+-  for (int i = 2; i < BS->NbKnots(); i++)
++  for (int i = 2; !OnlyClosure && i < BS->NbKnots(); i++)
+   {
+     if (BS->Multiplicity(i) < aDeg)
+     {
+@@ -10403,7 +10407,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+                                            const GeomAbs_Shape          continuity,
+                                            const double                 tol,
+                                            const bool                   IsOffset,
+-                                           const int                    StraightPastEnds)
++                                           const int                    StraightPastEnds,
++                                           const double                 TurnAtClosure)
+ {
+ 
+   bool                           periodic, Bof, checkdeb, cepadur, bIsSmooth;
+@@ -11438,6 +11443,14 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   {
+     ChFi3d_TurnGuideAtKinks(BSpline, ES.IsPeriodic(), 100. * aMaxDeform);
+   }
++  // (A rounding's guide keeps the angle at the vertex it closes at alone: the
++  // knots between its edges went above, that one goes below only where an edge
++  // was approximated. Where the balls run back there, it turns within that
++  // length of the vertex, mitcad#7859.)
++  else if (ES.IsPeriodic() && iToApproxByC2 == 0 && TurnAtClosure > 0.)
++  {
++    ChFi3d_TurnGuideAtKinks(BSpline, true, TurnAtClosure, true);
++  }
+   // elspine periodic => BSpline Periodic
+   if (ES.IsPeriodic())
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index b16e12d5..572ede99 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -690,7 +690,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+                                            const GeomAbs_Shape          continuity,
+                                            const double                 tol,
+                                            const bool                   IsOffset = false,
+-                                           const int                    StraightPastEnds = 0);
++                                           const int                    StraightPastEnds = 0,
++                                           const double                 TurnAtClosure = 0.);
+ 
+ TopoDS_Face ChFi3d_EnlargeFace(const occ::handle<ChFiDS_Spine>&        Spine,
+                                const occ::handle<BRepAdaptor_Surface>& HS,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index f5f27da4..6acff684 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -56,6 +56,7 @@
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_ElSpine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
++#include <Law_Composite.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <ChFiDS_SurfData.hxx>
+@@ -2709,6 +2710,64 @@ static bool convexAt(const TopoDS_Edge& E, const TopoDS_Face& F1, const TopoDS_F
+   return T.Dot(Pro) > 0.;
+ }
+ 
++// The centre C of the ball of radius R that touches faces F1 and F2 at the
++// start (AtStart) or the end of edge E, the faces taken as their tangent
++// planes there; and E's direction D there, as it is oriented. False where the
++// faces are tangent.
++static bool ballAtEdgeEnd(const TopoDS_Edge& E,
++                          const TopoDS_Face& F1,
++                          const TopoDS_Face& F2,
++                          const bool         AtStart,
++                          const double       R,
++                          gp_Pnt&            C,
++                          gp_Dir&            D)
++{
++  double                  f = 0., l = 0.;
++  const BRepAdaptor_Curve aC(E);
++  const bool              isForward = E.Orientation() != TopAbs_REVERSED;
++  const double            w = AtStart == isForward ? aC.FirstParameter() : aC.LastParameter();
++  gp_Pnt                  P;
++  gp_Vec                  T, N[2];
++  aC.D1(w, P, T);
++  if (T.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  D = gp_Dir(isForward ? T : T.Reversed());
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face&              F   = k == 0 ? F1 : F2;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(E, F, f, l);
++    const occ::handle<Geom_Surface> S   = BRep_Tool::Surface(F);
++    if (aPC.IsNull() || S.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt2d uv = aPC->Value(w);
++    gp_Pnt         aP;
++    gp_Vec         DU, DV;
++    S->D1(uv.X(), uv.Y(), aP, DU, DV);
++    N[k] = DU.Crossed(DV);
++    if (N[k].Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    N[k].Normalize();
++    if (F.Orientation() == TopAbs_REVERSED)
++    {
++      N[k].Reverse();
++    }
++  }
++  if (N[0].Crossed(N[1]).Magnitude() < 1.e-4)
++  {
++    return false; // tangent (or folded back), as in convexAt
++  }
++  // Outside the solid at a concave edge, inside it at a convex one.
++  const double aSide = convexAt(E, F1, F2, w) ? -R : R;
++  C = P.Translated((N[0] + N[1]) * (aSide / (1. + N[0].Dot(N[1]))));
++  return true;
++}
++
+ // Whether the solid turns away at edge E between faces F1 and F2 by a right
+ // angle or more at its parameter W: E convex there (convexAt) and the
+ // faces' outward normals at least a right angle apart (a wall's top meeting
+@@ -33638,7 +33697,33 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+   NCollection_List<occ::handle<ChFiDS_ElSpine>>::Iterator ILES(ll);
+   for (; ILES.More(); ILES.Next())
+   {
+-    ChFi3d_PerformElSpine(ILES.ChangeValue(), Spine, myConti, tolesp, false, aFreeEnds);
++    // Where a closed chain turns by an angle at the vertex it closes at,
++    // towards the side the balls lie on (a boss's foot across a slight valley),
++    // the ball at the start of its first edge lies behind the one at the end of
++    // its last: the walk would run back there, and its contacts over
++    // themselves. The guide turns there within the ball's radius instead
++    // (ChFi3d_PerformElSpine, mitcad#7859). Where it turns away from them the
++    // balls lie apart, and the walk goes on from the one to the other.
++    double                             aTurnAtClosure = 0.;
++    const occ::handle<ChFiDS_FilSpine> aFilSpine      = occ::down_cast<ChFiDS_FilSpine>(Spine);
++    const occ::handle<Law_Composite>   aLaw =
++      aFilSpine.IsNull() || !ILES.Value()->IsPeriodic() ? occ::handle<Law_Composite>() : aFilSpine->Law(ILES.Value());
++    if (!aLaw.IsNull())
++    {
++      const double                     aR = aLaw->Value(ILES.Value()->FirstParameter());
++      occ::handle<BRepAdaptor_Surface> aFirst1, aFirst2, aLast1, aLast2;
++      ConexFaces(Spine, 1, aFirst1, aFirst2);
++      ConexFaces(Spine, Spine->NbEdges(), aLast1, aLast2);
++      gp_Pnt aBefore, anAfter;
++      gp_Dir aDirBefore, aDirAfter;
++      if (ballAtEdgeEnd(Spine->Edges(Spine->NbEdges()), aLast1->Face(), aLast2->Face(), false, aR, aBefore, aDirBefore)
++          && ballAtEdgeEnd(Spine->Edges(1), aFirst1->Face(), aFirst2->Face(), true, aR, anAfter, aDirAfter)
++          && gp_Vec(aBefore, anAfter).Dot(0.5 * (gp_Vec(aDirBefore) + gp_Vec(aDirAfter))) < -tolesp)
++      {
++        aTurnAtClosure = aR;
++      }
++    }
++    ChFi3d_PerformElSpine(ILES.ChangeValue(), Spine, myConti, tolesp, false, aFreeEnds, aTurnAtClosure);
+     // (A guide the balls' contacts lie beyond the turn of: the walk's own,
+     // ChFi3d_UnfoldGuide.)
+     ChFi3d_UnfoldGuide(ILES.Value(), Spine, myDS->DS(), myEFMap, tolesp);

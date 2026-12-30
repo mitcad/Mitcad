@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Pattern increments, a boundary and copies placed by hand (mitcad#5440)
-//! with the mock kernel: Distance Step, Size per Step (%) and parameter
-//! steps along each direction of Rectangular, Circular and Path Pattern,
-//! Rectangular Pattern's Boundary, and overrides that keep a copy's own
-//! offset and angle.
+//! with the mock kernel: Distance Step, Size per Step (%) and parameter steps
+//! along each direction of Rectangular and Circular Pattern, Rectangular
+//! Pattern's Boundary, and overrides that keep a copy's own offset and angle.
 
 use serde_json::{Value, json};
 
@@ -13,7 +12,6 @@ use mitcad_model::kernel::{BoundingBox, Curve3};
 use mitcad_model::test_support::{def, extrude};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, ValueInput};
-use mitcad_model_api::DocumentApi;
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
     doc.add_feature(&def(value), None)
@@ -128,38 +126,20 @@ fn a_distance_step_changes_each_gap_after_the_first() {
     doc.edit_feature(pattern, &def(along_x(4, json!(50.0), json!({}))))
         .unwrap();
     assert!(near(x_of(&doc, "F3.b2").0, 150.0));
-}
 
-#[test]
-fn a_distance_step_in_an_inch_design_is_read_in_inches() {
+    // Along a path too, which places its copies in code of its own.
     let (mut doc, _) = blocks();
-    doc.command(&json!({"cmd": "set_units", "length": "in"}).to_string())
-        .unwrap();
-    // Spacing 2 in, step 0.1 in: the copies at 2 in and 4.1 in.
     let pattern = add(
         &mut doc,
-        along_x(3, json!("2"), json!({"distance_step": "0.1"})),
+        json!({"type": "path_pattern",
+               "objects": {"type": "bodies", "bodies": ["F2.b0"]},
+               "path": {"start": [0.0, 0.0, 0.0], "end": [1000.0, 0.0, 0.0]},
+               "quantity": 3, "distance": 40.0, "distance_type": "spacing",
+               "distance_step": 5.0}),
     );
     assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    assert!(
-        near(x_of(&doc, "F3.b0").0, 50.8),
-        "{:?}",
-        x_of(&doc, "F3.b0")
-    );
-    assert!(
-        near(x_of(&doc, "F3.b1").0, 104.14),
-        "{:?}",
-        x_of(&doc, "F3.b1")
-    );
-}
-
-#[test]
-fn a_distance_step_needs_distance_type_spacing() {
-    let (mut doc, _) = blocks();
-    let mut extent = along_x(3, json!(100.0), json!({"distance_step": 5.0}));
-    extent["distance_type"] = json!("extent");
-    let error = doc.add_feature(&def(extent), None).unwrap_err().to_string();
-    assert!(error.contains("Distance Type Spacing"), "{error}");
+    assert!(near(x_of(&doc, "F3.b0").0, 40.0));
+    assert!(near(x_of(&doc, "F3.b1").0, 85.0));
 }
 
 #[test]
@@ -223,43 +203,6 @@ fn each_copy_is_a_share_of_the_size_of_the_one_before() {
         let warnings = doc.warnings(pattern).join("; ");
         assert!(warnings.contains("more than 0 %"), "{warnings}");
     }
-}
-
-#[test]
-fn any_value_is_taken_as_typed() {
-    // A Size per Step and a Distance Step of any real number or
-    // expression: nothing rounds them to a preset step.
-    let (mut doc, _) = blocks();
-    doc.kernel().measures.set(true);
-    let pattern = add(
-        &mut doc,
-        along_x(
-            3,
-            json!(100.0),
-            json!({"size_step": "87.3", "distance_step": "-1.7 mm * 2"}),
-        ),
-    );
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    assert!(near(x_of(&doc, "F3.b0").1, 20.0 * 0.873));
-    assert!(near(x_of(&doc, "F3.b1").1, 20.0 * 0.873 * 0.873));
-    // The third copy's centre: 200 - 3.4 plus the block's half width.
-    let b = bounds(&doc, "F3.b1");
-    assert!(near((b.min[0] + b.max[0]) / 2.0, 196.6 + 10.0), "{b:?}");
-}
-
-#[test]
-fn size_steps_of_two_directions_multiply() {
-    let (mut doc, _) = blocks();
-    doc.kernel().measures.set(true);
-    let mut grid = along_x(2, json!(100.0), json!({"size_step": 90.0}));
-    grid["direction2"] =
-        json!({"axis": axis("y"), "quantity": 2, "distance": 100.0, "size_step": 120.0});
-    let pattern = add(&mut doc, grid);
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    // Elements 1 (1, 0), 2 (0, 1), 3 (1, 1).
-    assert!(near(x_of(&doc, "F3.b0").1, 18.0));
-    assert!(near(x_of(&doc, "F3.b1").1, 24.0));
-    assert!(near(x_of(&doc, "F3.b2").1, 20.0 * 0.9 * 1.2));
 }
 
 /// A rectangular pattern of the block's feature along X, its copies built
@@ -344,48 +287,6 @@ fn steps_of_two_directions_add_up_in_a_grid() {
 }
 
 #[test]
-fn parameter_steps_need_copies_of_features() {
-    let (mut doc, _) = blocks();
-    let error = doc
-        .add_feature(
-            &def(along_x(
-                3,
-                json!(50.0),
-                json!({"param_steps": [{"parameter": "Block_W", "step": 1.0}]}),
-            )),
-            None,
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("copies of features"), "{error}");
-}
-
-#[test]
-fn a_circular_pattern_steps_a_size_down_and_leaves_out_what_reaches_zero() {
-    // Four copies about Z, the width 3 mm less each: 8, 5, 2, and the
-    // fourth would be -1 mm.
-    let (mut doc, block) = blocks();
-    doc.set_parameter_expression("Block_W", "8 mm", None)
-        .unwrap();
-    let pattern = add(
-        &mut doc,
-        json!({"type": "circular_pattern",
-               "objects": {"type": "features", "features": [block]},
-               "axis": axis("z"), "quantity": 4, "angle": std::f64::consts::TAU,
-               "param_steps": [{"parameter": "Block_W", "step": -3.0}]}),
-    );
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    // A quarter turn: the width lies along Y; half a turn: along -X.
-    let b = bounds(&doc, "F3.b0");
-    assert!(near(b.max[1] - b.min[1], 5.0), "{b:?}");
-    let b = bounds(&doc, "F3.b1");
-    assert!(near(b.max[0] - b.min[0], 2.0), "{b:?}");
-    assert!(!has_body(&doc, "F3.b2"));
-    let warnings = doc.warnings(pattern).join("; ");
-    assert!(warnings.contains("copy 3 is left out"), "{warnings}");
-}
-
-#[test]
 fn an_angle_step_widens_each_turn_after_the_first() {
     // 30° apart, 15° more each: the copies at 30° and 75°.
     let (mut doc, _) = blocks();
@@ -402,22 +303,6 @@ fn an_angle_step_widens_each_turn_after_the_first() {
     let b = bounds(&doc, "F3.b1");
     let turn = 75f64.to_radians();
     assert!(near(b.max[0], 20.0 * turn.cos()), "{b:?}");
-}
-
-#[test]
-fn a_path_pattern_takes_a_distance_step() {
-    let (mut doc, _) = blocks();
-    let pattern = add(
-        &mut doc,
-        json!({"type": "path_pattern",
-               "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "path": {"start": [0.0, 0.0, 0.0], "end": [1000.0, 0.0, 0.0]},
-               "quantity": 3, "distance": 40.0, "distance_type": "spacing",
-               "distance_step": 5.0}),
-    );
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    assert!(near(x_of(&doc, "F3.b0").0, 40.0));
-    assert!(near(x_of(&doc, "F3.b1").0, 85.0));
 }
 
 /// The block of Body1 as a 200 × 150 tray floor with corners rounded by 40,

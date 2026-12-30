@@ -20,9 +20,7 @@
 #      it publishes: tools/ui-scripts/cloud-publish-design.mitcad-ui.)
 #   6. Recompute All found by its name in the command search (mitcad#3838)
 #      and run from there.
-# Run by tools/ui-manage-commands-test.sh (Linux),
-# tools/ui-windows-manage-commands-test.ps1 (Windows) and
-# tools/ui-macos-manage-commands-test.sh (macOS).
+# Run by tools/ui-manage-commands-test.sh (Linux).
 wait-idle
 focus-main
 capture-undo-depth baseline

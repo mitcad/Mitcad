@@ -189,6 +189,7 @@ impl<K: Kernel> Asked<'_, K> {
                     size: None,
                     frame_choice: None,
                     size_kept: Vec::new(),
+                    aim: None,
                 };
                 // (A pick the placement refuses asks for nothing.)
                 let found = self.doc.hole_for(&judged, self.label, goes).ok().flatten();
@@ -200,9 +201,18 @@ impl<K: Kernel> Asked<'_, K> {
     }
 }
 
+/// The two sides of a round end ([`Document::end_sides`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndSides {
+    pub hole: MountAt,
+    pub outside: MountAt,
+    /// The click was on the hole, or on the ring nearer to it.
+    pub hole_first: bool,
+}
+
 /// The pick of one end of what was clicked: the click itself, or the other
 /// side's rim, seen from outside it. `placement` puts the picked component's
-/// coordinates in the active component's.
+/// coordinates in the active component's, as shown (`Aim::seen`).
 fn picked_at(
     input: &MountInput,
     end: &PickedEnd,
@@ -237,6 +247,36 @@ fn as_asked(input: &MountInput, by: FrameBy, first: Option<&MountSpec>) -> Taken
 }
 
 impl<K: Kernel> Document<K> {
+    /// The two sides of the round end that a pick is at, its hole and its
+    /// round outside, each as a pick of its own seen from outside the end;
+    /// None where the pick is at no such end. The hole's rim and its wall,
+    /// the outer edge and the ring between them are all picks of it.
+    pub fn end_sides(&self, at: &MountAt) -> Option<EndSides> {
+        let input = MountInput {
+            frame: None,
+            at: at.clone(),
+            rotate: None,
+            offset: None,
+            gap: None,
+            flip: false,
+            size: None,
+            frame_choice: None,
+            size_kept: Vec::new(),
+            aim: None,
+        };
+        let (aim, placement) = self.mount_aim(&input, "").ok()?;
+        let offers = self.pick_offers(&aim);
+        let side = |hole: bool| {
+            let end = offers.ends.iter().find(|end| end.hole == Some(hole))?;
+            Some(picked_at(&input, end, &placement, true))
+        };
+        Some(EndSides {
+            hole: side(true)?,
+            outside: side(false)?,
+            hole_first: offers.ends.first()?.hole == Some(true),
+        })
+    }
+
     /// A placement with its frame chosen as `frame_choice` asks; as it is
     /// when it names its frame or does not ask.
     pub(super) fn choose_frame(
@@ -267,9 +307,11 @@ impl<K: Kernel> Document<K> {
             return Ok(asked(FrameBy::Kind));
         }
         // (A pick that is nowhere is the placement's to refuse.)
-        let Ok((aim, placement)) = self.mount_aim(input, label) else {
+        let Ok((aim, _)) = self.mount_aim(input, label) else {
             return Ok(asked(FrameBy::First));
         };
+        // (The way out of an end is given as a click's is: as shown.)
+        let placement = aim.seen;
         let offers = self.pick_offers(&aim);
         let foot = first.as_ref().is_some_and(|f| f.kind == MountKind::Foot);
         if foot && (offers.flat || self.foot_on_grid(&aim, &aim.geometry)) {

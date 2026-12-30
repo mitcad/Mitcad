@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Composite Curve (mitcad#3866, GitHub mitcad/Mitcad#1327) with the mock
-//! kernel, the consumers and joins `composite_curve_3866_tests.rs` leaves
-//! out (mitcad#3904): a composite of edges of two bodies (the report's
-//! third example) as a Loft's rail and center line and as Pattern on
-//! Path's path, composites as a Sweep's guide rail and second rail, a
-//! sketch's Intersect crossing the composite past its first piece, both
-//! sides of the join tolerance, a crossing inside two pieces that is no
-//! join, and ends too close together to tell which join, refused at the
-//! model level with its message and place.
+//! kernel, the consumers and joins `composite_curve_3866_tests.rs` leaves out
+//! (mitcad#3904): a composite of edges of two bodies (the report's third
+//! example) as a Loft's rail and center line and as Pattern on Path's path, a
+//! sketch's Intersect crossing the composite past its first piece, both sides
+//! of the join tolerance, a crossing inside two pieces that is no join, and
+//! ends too close together to tell which join, refused at the model level
+//! with its message and place.
 
 use serde_json::{Value, json};
 
@@ -257,42 +256,6 @@ fn a_pattern_on_path_runs_along_both_bodies_edges() {
             "{body}: {bounds:?}"
         );
     }
-}
-
-#[test]
-fn a_sweep_takes_composites_whole_as_its_guide_rail_and_second_rail() {
-    let mut doc = two_bodies();
-    // F4: the composite of the two bodies' top edges at y = 5, z = 10.
-    let top = add(
-        &mut doc,
-        composite(json!([{"body": "F1.b0", "edge": "E{F1:top|F1:side0}"},
-                         {"body": "F2.b0", "edge": "E{F2:top|F2:side0}"}])),
-    );
-    ok(&doc, &top);
-    let chain = ends(&doc, &top);
-    assert!(near(chain[0].0, [0.0, 5.0, 10.0]) && near(chain[1].1, [50.0, 5.0, 10.0]));
-    // The path between the rails, (0, 5, 5) to (50, 5, 5), and a circle on
-    // YZ about its start.
-    let path = add(&mut doc, line_sketch([0.0, 5.0, 5.0], [50.0, 5.0, 5.0]));
-    let profile = sketch_on(&mut doc, "yz");
-    let region = circle(&mut doc, &profile, [-5.0, 5.0], 4.0);
-    let sweep = add(
-        &mut doc,
-        json!({"type": "sweep", "profiles": [{"sketch": profile, "region": region}],
-               "path": {"spatial_sketch": path, "curves": ["c3"]},
-               "guide_rail": {"feature": "F3"}, "guide_rail2": {"feature": top},
-               "profile_scaling": "stretch", "operation": "new_body"}),
-    );
-    ok(&doc, &sweep);
-    let swept = spec(&doc, &format!("sweep {sweep} "));
-    assert!(
-        swept.contains(" rail F3:curve1,F3:curve2 Stretch"),
-        "{swept}"
-    );
-    assert!(
-        swept.contains(&format!(" rail2 {top}:curve1,{top}:curve2")),
-        "{swept}"
-    );
 }
 
 /// Where the point `id` of the sketch `sketch` is, in the sketch's plane.

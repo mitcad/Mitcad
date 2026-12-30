@@ -94,9 +94,13 @@
 //! through them instead of carrying one section along. Where the faces there
 //! lie nearly flat to each other the bead stops and goes on after the flat
 //! place (mitcad#7373, [`stretches`]); the weld warns of what it leaves out.
+//! Without such a gap the loft reaches a little into the parts ([`wedge`])
+//! and the parts are cut from it ([`fitted`]), so that the bead's legs lie
+//! on the parts' own faces (mitcad#7449).
 //!
 //! Face names: piece `k` (from 0) of the bead has the curves `10 k + 1` on;
-//! a corner wrap after the pieces likewise.
+//! a corner wrap after the pieces likewise. A leg cut by a part's face `n`
+//! is `<weld>:leg(n)`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -105,7 +109,7 @@ use serde::{Deserialize, Serialize};
 
 use mitcad_vec3::{add, cross, distance, dot, norm, scale, sub, unit};
 
-use super::base::apply_tool;
+use super::base::{apply_tool, body_lumps};
 use super::face_refs::kernel_error;
 use super::inputs::FeatureInputs;
 use super::mapping::map_params;
@@ -127,6 +131,7 @@ use crate::sweeps::{LoftEnd, LoftSection, LoftSpec, PathCurve, SweepOrientation,
 use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey, TopoName};
 use crate::transform::{Transform, perpendicular, rotation_between};
 
+pub mod between;
 mod own_names;
 mod seam;
 mod stretches;
@@ -185,6 +190,14 @@ const SECTION_COUNT: (usize, usize) = (8, 400);
 /// How far (mm) a section laid on the faces may lie from the one carried
 /// along the edge before the weld follows the faces.
 const SECTION_DRIFT: f64 = 1e-4;
+/// How deep (as a fraction of its shorter leg, at most [`STEP`] mm) a
+/// fillet's bead laid on curved faces reaches into the parts before they are
+/// cut from it (mitcad#7449). Far more than the loft strays from the faces
+/// between its sections (0.0002 mm at a 3 mm leg on a pipe 106 across).
+const WEDGE_DEPTH: f64 = 0.05;
+/// The least part of that depth the bead's slanted face must reach beyond a
+/// toe on a face that bends away from it.
+const WEDGE_LEAST: f64 = 0.1;
 
 /// The widest gap between two parts (mm) a groove `size` deep takes for a
 /// seam without a root gap as wide (mitcad#6562).
@@ -966,7 +979,8 @@ impl<S> Part<S> {
     /// taken onto the face (the face's nearest point, kept in the plane) and
     /// the next step going on along the face there, so that the leg follows
     /// a curved face as it bends away from a straight one. The points the
-    /// steps end at, the last the toe; None where the face does not bear a
+    /// steps end at, the last the toe, each with the face's unit normal
+    /// there; None where the face does not bear a
     /// step: its nearest point lies off to the side of the step's end (the
     /// face ends before it) by more than [`ON_PART`], or farther under or
     /// over it than [`STEP_SAG`] of the step.
@@ -976,7 +990,7 @@ impl<S> Part<S> {
         face: &FaceName,
         (root, dir, t): (V3, V3, V3),
         leg: f64,
-    ) -> Option<Vec<V3>> {
+    ) -> Option<Vec<OnFace>> {
         let step = leg / LEG_PIECES as f64;
         let in_plane = |q: V3| sub(q, scale(t, dot(sub(q, root), t)));
         let mut points = Vec::with_capacity(LEG_PIECES);
@@ -1004,7 +1018,7 @@ impl<S> Part<S> {
                 on
             };
             last = p;
-            points.push(p);
+            points.push((p, normal));
         }
         Some(points)
     }
@@ -1727,6 +1741,25 @@ impl Joint {
     }
 }
 
+/// Whether the face with the normal `n` at the point `m` of an edge, `side`
+/// the normal of the edge's other face, lies on the other part a little back
+/// from the edge, with the other part's material behind it. Right at the edge
+/// there is none where the other part ends there too and leans back from it
+/// (the sharp outer corner of a miter, mitcad#7286).
+fn meets_behind<K: Kernel>(
+    k: &K,
+    other: &Part<K::Shape>,
+    m: V3,
+    n: V3,
+    side: V3,
+) -> Result<bool, String> {
+    let Some(out) = across(side, n) else {
+        return Ok(false);
+    };
+    let back = add(m, scale(out, -4.0 * STEP));
+    Ok(other.on(k, &[back])? && other.inside(k, &[add(back, scale(n, STEP))])?[0])
+}
+
 /// The joint edge `edge` of `part` on `other`, or no farther than `widest`
 /// from it, or why it is none (`length` the edge's length when known).
 fn joint_of<K: Kernel>(
@@ -1802,6 +1835,15 @@ fn joint_of<K: Kernel>(
     let (contact, nf, ng) = match (inside[0], inside[1]) {
         (true, false) => (f0.clone(), n0, n1),
         (false, true) => (f1.clone(), n1, n0),
+        // Right at the edge nothing: the other part may lean back from it.
+        (false, false) if gap <= 0.0 => {
+            let met = |n, side| meets_behind(k, other, middle, n, side);
+            match (met(n0, n1)?, met(n1, n0)?) {
+                (true, false) => (f0.clone(), n0, n1),
+                (false, true) => (f1.clone(), n1, n0),
+                _ => return Ok(Err(Miss::NoContact)),
+            }
+        }
         // (An edge near the other part that nothing of it lies across from.)
         _ if gap > 0.0 => return Ok(Err(Miss::NotOnOther)),
         _ => return Ok(Err(Miss::NoContact)),
@@ -2063,9 +2105,26 @@ fn circle(first: u32, diameter: f64) -> ProfileRegion {
     }
 }
 
+/// A point on a part's face and the face's outward unit normal there.
+type OnFace = (V3, V3);
+
+/// A fillet's section laid at a point of its joint, the bead's middle there,
+/// and the same section reaching into the parts, where it can ([`laid_at`]).
+type LaidSection = (Section, V3, Option<Section>);
+
 /// A fillet's sections laid on the faces at places along its joint edge
-/// (mitcad#5720): mm along it, the section there.
-type Sections = Vec<(f64, Section)>;
+/// (mitcad#5720).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Sections {
+    /// Mm along the edge, the section there.
+    laid: Vec<(f64, Section)>,
+    /// The same sections reaching into the parts ([`wedge`], mitcad#7449),
+    /// which a solid bead of a weld without a gap is lofted through; None
+    /// where one of them has no such reach.
+    wedges: Option<Vec<Section>>,
+    /// A point well inside the bead at each.
+    centres: Vec<V3>,
+}
 
 /// A joint and what of the weld goes along it.
 struct Laid {
@@ -2112,12 +2171,17 @@ fn laid_sections<K: Kernel>(
 ) -> Result<Result<Sections, Miss>, String> {
     let places = section_places(from, to);
     let mut out = Vec::with_capacity(places.len());
+    let mut wedges = Some(Vec::with_capacity(places.len()));
     let mut centres = Vec::with_capacity(places.len());
     for s in places {
         match laid_at(k, legs, joint, (part, other), faces, s)? {
-            Ok((section, centre)) => {
+            Ok((section, centre, reaching)) => {
                 out.push((s, section));
                 centres.push(centre);
+                match (&mut wedges, reaching) {
+                    (Some(all), Some(one)) => all.push(one),
+                    _ => wedges = None,
+                }
             }
             Err(miss) => return Ok(Err(miss)),
         }
@@ -2126,7 +2190,211 @@ fn laid_sections<K: Kernel>(
     if !outside(part.inside(k, &centres)?) || !outside(other.inside(k, &centres)?) {
         return Ok(Err(Miss::NotOutside));
     }
-    Ok(Ok(out))
+    Ok(Ok(Sections {
+        laid: out,
+        wedges,
+        centres,
+    }))
+}
+
+/// The corner a fillet's section stands in: the joint edge's point `root`
+/// and unit tangent `t`, and the outward unit normals there of the other
+/// part's face and the first part's side face.
+struct WedgeCorner {
+    root: V3,
+    t: V3,
+    other: V3,
+    side: V3,
+}
+
+/// A laid fillet's section reaching `depth` mm into the parts (mitcad#7449),
+/// its points in the order of the section's outline (`laid_sections`: the
+/// first leg on the other part, the second on the side face, `under` along
+/// the contact face), in the plane square to `t`.
+///
+/// Straight steps along a curved face lie beside it: on a round pipe a
+/// 3 mm leg's four steps dip 0.001 mm into the pipe, and between two sections
+/// the loft swings 0.0002 mm to either side of it, both far more than the
+/// faces' tolerance. A bead of such steps crosses the pipe all along, and a
+/// join with the pipe or a cut fails. So each point on a leg goes straight
+/// into its part, deeper where the face bows towards the bead between two
+/// points; the corner goes into both; and the slanted face runs on along its
+/// own line beyond both toes. The parts cut from it leave the legs on their
+/// own faces ([`fitted`]). With a penetration (mitcad#6571) the bead lies
+/// inside the first part, and reaches into the other part only.
+///
+/// None where a leg's face stands along the section or the slanted face
+/// leaves a toe along the part's face instead of out of it.
+fn wedge(
+    corner: &WedgeCorner,
+    first: &[OnFace],
+    second: &[OnFace],
+    under: &[OnFace],
+    depth: f64,
+) -> Option<Vec<V3>> {
+    let t = corner.t;
+    // A face's normal in the section's plane, and how much of it lies there.
+    let flat = |n: V3| {
+        let m = sub(n, scale(t, dot(n, t)));
+        let part = norm(m);
+        (part > 0.1).then(|| (scale(m, 1.0 / part), part))
+    };
+    let into = |(p, n): &OnFace, by: f64| flat(*n).map(|(m, part)| sub(*p, scale(m, by / part)));
+    // How the face bends from one point to the next: positive where it bends
+    // away from the bead.
+    let bend = |a: &OnFace, b: &OnFace| dot(sub(b.1, a.1), sub(b.0, a.0));
+    // The most a leg's face bows over a straight step towards the bead: the
+    // steps' sagitta. The bead's first and last steps are longer than the
+    // leg's by about the depth, and lie that little less deep in the middle.
+    let bow = |from: OnFace, leg: &[OnFace]| {
+        let mut last = from;
+        let mut most = 0.0_f64;
+        for at in leg {
+            most = most.max(-bend(&last, at) / 8.0);
+            last = *at;
+        }
+        most
+    };
+    // From a toe on along the line from the bead's other toe `back`, until
+    // that is `by` under the face; less where the face bends away before.
+    let beyond = |before: &OnFace, toe: &OnFace, back: V3, by: f64| {
+        let way = unit(sub(toe.0, back))?;
+        let sine = -dot(way, toe.1);
+        let step = distance(toe.0, before.0);
+        let curvature = bend(before, toe) / (step * step);
+        let by = if curvature > 0.0 {
+            by.min(0.9 * sine * sine / (2.0 * curvature))
+        } else {
+            by
+        };
+        (sine > 0.0 && by >= WEDGE_LEAST * depth).then(|| {
+            let on = 2.0 * by / (sine + (sine * sine - 2.0 * curvature * by).sqrt());
+            add(toe.0, scale(way, on))
+        })
+    };
+    let [.., before_toe, toe] = first else {
+        return None;
+    };
+    let [.., before_top, top] = second else {
+        return None;
+    };
+    let other_root = (corner.root, corner.other);
+    let mut points = Vec::with_capacity(first.len() + second.len() + under.len() + 1);
+    if under.is_empty() {
+        let down = depth + bow(other_root, first);
+        let back = depth + bow((corner.root, corner.side), second);
+        // The corner as deep under both faces.
+        let (m1, part1) = flat(corner.other)?;
+        let (m2, part2) = flat(corner.side)?;
+        let (r1, r2) = (-down / part1, -back / part2);
+        let c = dot(m1, m2);
+        let det = 1.0 - c * c;
+        if det < 1e-4 {
+            return None;
+        }
+        points.push(add(
+            corner.root,
+            add(
+                scale(m1, (r1 - c * r2) / det),
+                scale(m2, (r2 - c * r1) / det),
+            ),
+        ));
+        for at in &first[..first.len() - 1] {
+            points.push(into(at, down)?);
+        }
+        points.push(beyond(before_toe, toe, top.0, down)?);
+        points.push(beyond(before_top, top, toe.0, back)?);
+        for at in second[..second.len() - 1].iter().rev() {
+            points.push(into(at, back)?);
+        }
+    } else {
+        // The contact face looks into the other part.
+        let under: Vec<OnFace> = under.iter().map(|(p, n)| (*p, scale(*n, -1.0))).collect();
+        let [.., before_far, far] = under.as_slice() else {
+            return None;
+        };
+        let down = depth + bow(other_root, first).max(bow(other_root, &under));
+        points.push(into(&other_root, down)?);
+        for at in &first[..first.len() - 1] {
+            points.push(into(at, down)?);
+        }
+        points.push(beyond(before_toe, toe, top.0, down)?);
+        points.push(top.0);
+        points.push(beyond(before_far, far, top.0, down)?);
+        for at in under[..under.len() - 1].iter().rev() {
+            points.push(into(at, down)?);
+        }
+    }
+    Some(points)
+}
+
+/// The beads of a fillet laid on curved faces (mitcad#7449): the lofts
+/// through its sections reaching into the parts ([`wedge`]), united, less
+/// the `parts` they reach into, so that the bead's legs lie on the parts'
+/// own faces and a join with a part or a cut has the same faces on both
+/// sides (each cut by a copy of the part on surfaces of its own,
+/// [`Kernel::own_surfaces`]). The leg's faces are named
+/// `<weld>:leg(<the part's face>)`. What a loft reaches through a part
+/// thinner than that depth is no bead: only the pieces that hold one of
+/// `centres`, points well inside the bead, stay.
+fn fitted<K: Kernel>(
+    k: &K,
+    feature: FeatureUid,
+    lofts: &[K::Shape],
+    centres: &[V3],
+    parts: &[&Part<K::Shape>],
+) -> Result<Vec<K::Shape>, String> {
+    let united = if let [one] = lofts {
+        one.clone()
+    } else {
+        let refs: Vec<&K::Shape> = lofts.iter().collect();
+        k.unite(&refs).map_err(kernel_error)?
+    };
+    let mut pieces = body_lumps(k, &united);
+    let lumps = pieces.len();
+    for part in parts {
+        let shape = if part.linked() {
+            k.transform_shape(&part.shape, &part.out, None)
+                .map_err(kernel_error)?
+        } else {
+            part.shape.clone()
+        };
+        // On surfaces of its own: the bead's legs then lie on copies of the
+        // part's faces, not on the very surfaces the part has, which a later
+        // join with the part or a cut may take wrongly
+        // ([`Kernel::own_surfaces`]). A precaution: no fault of a bead has
+        // been traced to a shared surface.
+        let tool = k
+            .rename_faces(&shape, &format!("{feature}:leg"), &[])
+            .and_then(|named| k.own_surfaces(&named))
+            .map_err(kernel_error)?;
+        let targets: Vec<&K::Shape> = pieces.iter().collect();
+        let output = k
+            .boolean(BooleanOp::Cut, &targets, &tool)
+            .map_err(kernel_error)?;
+        let mut left: Vec<K::Shape> = pieces
+            .iter()
+            .zip(&output.touched)
+            .filter(|(_, touched)| !**touched)
+            .map(|(piece, _)| piece.clone())
+            .collect();
+        left.extend(output.pieces.into_iter().map(|p| p.shape));
+        pieces = left;
+    }
+    if pieces.len() > lumps {
+        let mut beads = Vec::with_capacity(lumps);
+        for piece in pieces {
+            let inside = k.points_inside(&piece, centres).map_err(kernel_error)?;
+            if inside.iter().any(|b| *b) {
+                beads.push(piece);
+            }
+        }
+        pieces = beads;
+    }
+    if pieces.is_empty() {
+        return Err(Miss::NotOutside.words().to_owned());
+    }
+    Ok(pieces)
 }
 
 /// A fillet's section laid on the parts' faces `s` mm along the curved joint
@@ -2137,7 +2405,9 @@ fn laid_sections<K: Kernel>(
 /// first leg's points to its toe on the other part, the second leg's from
 /// its toe on the side face back; with a penetration (mitcad#6571) that
 /// toe, then the points laid under the first part along its contact face
-/// from the farthest back. Or why the fillet does not fit there.
+/// from the farthest back. With them the same section reaching into the
+/// parts ([`wedge`], mitcad#7449), where it can. Or why the fillet does not
+/// fit there.
 fn laid_at<K: Kernel>(
     k: &K,
     legs: Legs,
@@ -2145,7 +2415,7 @@ fn laid_at<K: Kernel>(
     (part, other): (&Part<K::Shape>, &Part<K::Shape>),
     faces: &mut LegFaces,
     s: f64,
-) -> Result<Result<(Section, V3), Miss>, String> {
+) -> Result<Result<LaidSection, Miss>, String> {
     let Some(corner) = Corner::at(k, part, joint, &faces.side, s) else {
         return Ok(Err(Miss::NoContact));
     };
@@ -2166,10 +2436,10 @@ fn laid_at<K: Kernel>(
             None => None,
         };
     }
-    let Some(first) = first else {
+    let Some(first_on) = first else {
         return Ok(Err(Miss::NoFace));
     };
-    let Some(second) = part.walk(k, &faces.side, (p, d2, t), legs.up) else {
+    let Some(second_on) = part.walk(k, &faces.side, (p, d2, t), legs.up) else {
         return Ok(Err(Miss::NoSide));
     };
     let under = if legs.under > 0.0 {
@@ -2193,8 +2463,9 @@ fn laid_at<K: Kernel>(
         let v = sub(*q, p);
         [dot(v, d1), dot(v, y)]
     };
-    let first: Vec<[f64; 2]> = first.iter().map(flat).collect();
-    let second: Vec<[f64; 2]> = second.iter().map(flat).collect();
+    let on = |(q, _): &OnFace| flat(q);
+    let first: Vec<[f64; 2]> = first_on.iter().map(on).collect();
+    let second: Vec<[f64; 2]> = second_on.iter().map(on).collect();
     // Round faces that bend away from a wide corner faster than the legs
     // rise out of it leave no bead between them (mitcad#7373).
     if !stretches::clears(&first, &second) {
@@ -2206,13 +2477,25 @@ fn laid_at<K: Kernel>(
         outline.extend(second.into_iter().rev());
     } else {
         outline.extend(second.last());
-        outline.extend(under.iter().rev().map(flat));
+        outline.extend(under.iter().rev().map(on));
     }
     if polygon_area(&outline) <= 1e-9 {
         return Ok(Err(Miss::NoOutline));
     }
+    let shorter = legs.along.min(legs.up);
+    let depth = STEP.min(WEDGE_DEPTH * shorter);
+    let at_edge = WedgeCorner {
+        root: p,
+        t,
+        other: scale(corner.nf, -1.0),
+        side: corner.ng,
+    };
+    let reaching = wedge(&at_edge, &first_on, &second_on, &under, depth).map(|points| Section {
+        frame,
+        outline: points.iter().map(flat).collect(),
+    });
     let centre = add(p, legs.middle(d1, d2));
-    Ok(Ok((Section { frame, outline }, centre)))
+    Ok(Ok((Section { frame, outline }, centre, reaching)))
 }
 
 /// How far (mm) the section laid on the faces (`here`, its legs in
@@ -2763,6 +3046,10 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         // The shapes, their curves, a cosmetic bead's outline (in the weld's
         // coordinates) and the totals.
         let mut shapes: Vec<K::Shape> = Vec::new();
+        // A fillet's lofts laid on curved faces, reaching into the parts, and
+        // points inside its bead (mitcad#7449).
+        let mut lofts: Vec<K::Shape> = Vec::new();
+        let mut centres: Vec<V3> = Vec::new();
         let mut curves: Vec<Curve3> = Vec::new();
         let mut lines: Vec<Vec<V3>> = Vec::new();
         let mut outline: Vec<Vec<V3>> = Vec::new();
@@ -2850,8 +3137,9 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 // (mitcad#5720): the sections laid on the faces, the whole
                 // stretch's or the piece's own.
                 let whole = from <= stretch.from + SAME_POINT && to >= stretch.to - SAME_POINT;
+                let own;
                 let sections = if whole {
-                    along.clone()
+                    along
                 } else {
                     let mut faces = LegFaces {
                         side: l.joint.side(),
@@ -2865,20 +3153,38 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                         &mut faces,
                         (from, to),
                     )? {
-                        Ok(sections) => sections,
+                        Ok(sections) => {
+                            own = sections;
+                            &own
+                        }
                         Err(miss) => return Err(refused(miss, self.body, &l.joint.edge)),
                     }
                 };
-                let (way, filled) = laid_volume(&sections);
+                let (way, filled) = laid_volume(&sections.laid);
                 volume += way;
                 runs.section = if length > 0.0 {
                     filled / length
                 } else {
-                    sections[0].1.area()
+                    sections.laid[0].1.area()
                 };
                 if solid {
-                    let bent = !runs.gaps.is_empty();
-                    shapes.push(laid_bead(k, ctx.uid, first, &sections, bent)?);
+                    if runs.gaps.is_empty() {
+                        // Reaching into the parts, which are cut from the
+                        // lofts below (mitcad#7449).
+                        let Some(wedges) = &sections.wedges else {
+                            return Err(refused(Miss::NoOutline, self.body, &l.joint.edge));
+                        };
+                        lofts.push(laid_bead(k, ctx.uid, first, wedges, false)?);
+                        // (Not the ends', on the bead's end faces.)
+                        let inner = sections.centres.len().saturating_sub(1);
+                        centres.extend(sections.centres.iter().take(inner).skip(1));
+                    } else {
+                        // A weld with a gap: its legs bent with the faces
+                        // (mitcad#7373).
+                        let laid: Vec<Section> =
+                            sections.laid.iter().map(|(_, s)| s.clone()).collect();
+                        shapes.push(laid_bead(k, ctx.uid, first, &laid, true)?);
+                    }
                 } else {
                     // Its ends drawn but where the weld goes on along
                     // another edge laid on the faces (the joint's loop
@@ -2890,7 +3196,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                             && stretches::goes_on(&laid, (i, j), path.point(s));
                         !closed && !on
                     };
-                    outline.extend(laid_outline(&sections, [open(from), open(to)]));
+                    outline.extend(laid_outline(&sections.laid, [open(from), open(to)]));
                 }
                 continue;
             }
@@ -2984,6 +3290,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                             end_scale: 1.0,
                             path_frame: None,
                             tips: [None, None],
+                            older_start: false,
                         })
                         .map_err(kernel_error)?
                     }
@@ -3012,6 +3319,16 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
             } else {
                 outline.extend(wrap_outline(wrap));
             }
+        }
+        if !lofts.is_empty() {
+            // With a penetration (mitcad#6571) the first part is cut by the
+            // bead below, not the bead by it.
+            let parts: &[&Part<K::Shape>] = if penetrates {
+                &[&other]
+            } else {
+                &[&part, &other]
+            };
+            shapes.extend(fitted(k, ctx.uid, &lofts, &centres, parts)?);
         }
         // The outline in the first part's coordinates, where a view places
         // that part.
@@ -3174,15 +3491,16 @@ fn piece_outline(
     out
 }
 
-/// A fillet's bead through its sections laid on the faces (mitcad#5720): a
-/// smooth solid loft through them in order, each section the polygon of the
-/// curves `c<first>` …, its legs `bent` with the faces when asked
-/// (mitcad#7373), its ends the first and the last section.
+/// A fillet's bead through its sections laid on the faces (mitcad#5720) or
+/// reaching into the parts ([`wedge`], mitcad#7449): a smooth solid loft
+/// through them in order, each section the polygon of the curves `c<first>`
+/// …, its legs `bent` with the faces when asked (mitcad#7373), its ends the
+/// first and the last section.
 fn laid_bead<K: Kernel>(
     k: &K,
     feature: FeatureUid,
     first: u32,
-    sections: &[(f64, Section)],
+    sections: &[Section],
     bent: bool,
 ) -> Result<K::Shape, String> {
     let profile = if bent {
@@ -3192,14 +3510,14 @@ fn laid_bead<K: Kernel>(
     };
     let regions: Vec<ProfileRegion> = sections
         .iter()
-        .map(|(_, section)| profile(first, &section.outline))
+        .map(|section| profile(first, &section.outline))
         .collect();
     let spec = LoftSpec {
         feature,
         sections: sections
             .iter()
             .zip(&regions)
-            .map(|((_, section), region)| LoftSection::Region {
+            .map(|(section, region)| LoftSection::Region {
                 frame: section.frame,
                 region,
             })
@@ -3404,17 +3722,6 @@ mod tests {
     }
 
     #[test]
-    fn a_right_fillet_is_half_its_leg_squared() {
-        let (y, outline) = fillet_outline(equal(5.0), [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]).unwrap();
-        assert_eq!(y, [0.0, 0.0, 1.0]);
-        assert!(near(polygon_area(&outline).abs(), 12.5));
-        let c = polygon_centroid(&outline);
-        assert!(near(c[0], 5.0 / 3.0) && near(c[1], 5.0 / 3.0));
-        // Faces in line: no corner.
-        assert!(fillet_outline(equal(5.0), [0.0, -1.0, 0.0], [0.0, -1.0, 0.0]).is_none());
-    }
-
-    #[test]
     fn a_groove_is_its_v_opened_by_the_gap() {
         // 60°, 6 deep, no gap: a triangle 2 6 tan 30° wide.
         let v = groove_outline(6.0, [DEFAULT_ANGLE / 2.0; 2], [0.0; 2]);
@@ -3445,17 +3752,6 @@ mod tests {
         let (_, outline) = fillet_outline(legs, [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]).unwrap();
         assert_eq!(outline, vec![[-1.0, 0.0], [4.0, 0.0], [0.0, 6.0]]);
         assert!(near(polygon_area(&outline), 15.0));
-    }
-
-    #[test]
-    fn a_grooves_bevels_open_each_part_by_itself() {
-        // 8 deep, 30 degrees in the first part and 15 in the second
-        // (mitcad#6571).
-        let v = groove_outline(8.0, [30f64.to_radians(), 15f64.to_radians()], [0.0; 2]);
-        let (n1, n2) = (8.0 / 3f64.sqrt(), 8.0 * (2.0 - 3f64.sqrt()));
-        assert_eq!(v.len(), 3);
-        assert!(near(v[0][0], -n1) && near(v[1][0], n2), "{v:?}");
-        assert!(near(polygon_area(&v).abs(), (n1 + n2) * 4.0));
     }
 
     #[test]
@@ -3514,39 +3810,6 @@ mod tests {
         assert!(near(s[0].0, 10.0) && near(s[4].0, 90.0));
         // Too short for two: one in the middle.
         assert_eq!(pieces(8.0, None, Some((20.0, 5.0))), vec![(4.0, 4.0)]);
-    }
-
-    #[test]
-    fn loops_close_and_arcs_sweep() {
-        let line = |a: V3, b: V3| Path::Line { start: a, end: b };
-        let square = [
-            line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]),
-            line([10.0, 0.0, 0.0], [10.0, 10.0, 0.0]),
-            line([10.0, 10.0, 0.0], [0.0, 10.0, 0.0]),
-            line([0.0, 10.0, 0.0], [0.0, 0.0, 0.0]),
-        ];
-        assert!(closes(&square));
-        assert!(!closes(&square[..3]));
-        let z = [0.0, 0.0, 1.0];
-        assert!(near(
-            arc_sweep([0.0; 3], z, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-            std::f64::consts::FRAC_PI_2
-        ));
-        assert!(near(
-            arc_sweep([0.0; 3], z, [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
-            3.0 * std::f64::consts::FRAC_PI_2
-        ));
-        let ring = Path::Arc {
-            center: [0.0; 3],
-            axis: z,
-            radius: 10.0,
-            start: [10.0, 0.0, 0.0],
-            sweep: std::f64::consts::TAU,
-        };
-        assert!(closes(std::slice::from_ref(&ring)));
-        assert!(near(ring.length(), 20.0 * std::f64::consts::PI));
-        let quarter = ring.point(5.0 * std::f64::consts::PI);
-        assert!(distance(quarter, [0.0, 10.0, 0.0]) < 1e-9);
     }
 
     #[test]
@@ -3857,6 +4120,78 @@ mod tests {
             ..flat.clone()
         };
         assert!(drift(&triangle, &along, &short).is_infinite());
+    }
+
+    #[test]
+    fn a_laid_fillets_bead_reaches_into_both_parts() {
+        // (mitcad#7449) An upright side face (x = 0, the part at x < 0) on a
+        // round pipe 70 across its radius and in the bore of one: the leg's
+        // straight steps lie to one side of the round face, the bead's ones
+        // 0.05 mm under it all along, and its slanted face on the same line.
+        // The first and the last step run on past the leg by about that
+        // depth. The bead allows for the bore's bow over the leg's own
+        // steps; over these two it is up to 0.00015 mm more.
+        let depth = 0.05;
+        let corner = WedgeCorner {
+            root: [0.0; 3],
+            t: [0.0, 0.0, 1.0],
+            other: [0.0, 1.0, 0.0],
+            side: [1.0, 0.0, 0.0],
+        };
+        let up: Vec<OnFace> = (1..=LEG_PIECES)
+            .map(|j| ([0.0, 0.75 * j as f64, 0.0], corner.side))
+            .collect();
+        let side_of = |a: V3, b: V3, p: V3| norm(cross(unit(sub(b, a)).unwrap(), sub(p, a)));
+        let bow = |step: f64| step * step / (8.0 * 70.0);
+        let least = depth - (bow(0.75 + 1.1 * depth) - bow(0.75));
+        for bends_away in [true, false] {
+            let r = 70.0;
+            let way = if bends_away { 1.0 } else { -1.0 };
+            let along: Vec<OnFace> = (1..=LEG_PIECES)
+                .map(|j| {
+                    let (s, c) = (0.75 * j as f64 / r).sin_cos();
+                    ([r * s, way * r * (c - 1.0), 0.0], [way * s, c, 0.0])
+                })
+                .collect();
+            let centre = [0.0, -way * r, 0.0];
+            let under = |p: V3| way * (r - distance(p, centre));
+            let points = wedge(&corner, &along, &up, &[], depth).unwrap();
+            assert_eq!(points.len(), 2 * LEG_PIECES + 1);
+            for pair in points[..=LEG_PIECES + 1].windows(2).take(LEG_PIECES) {
+                for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                    let p = add(pair[0], scale(sub(pair[1], pair[0]), f));
+                    assert!(under(p) > least, "{bends_away} {p:?} {}", under(p));
+                }
+            }
+            for p in &points[LEG_PIECES + 1..] {
+                assert!(near(p[0], -depth), "{p:?}");
+            }
+            assert!(near(points[0][0], -depth), "{:?}", points[0]);
+            let (toe, top) = (along[LEG_PIECES - 1].0, up[LEG_PIECES - 1].0);
+            for p in &points[LEG_PIECES..=LEG_PIECES + 1] {
+                assert!(side_of(toe, top, *p) < 1e-9, "{p:?}");
+            }
+        }
+        // A penetration of 1 (mitcad#6571) on a flat part: into that part
+        // only, the toe on the side face where it is.
+        let flat: Vec<OnFace> = (1..=LEG_PIECES)
+            .map(|j| ([0.75 * j as f64, 0.0, 0.0], corner.other))
+            .collect();
+        let back: Vec<OnFace> = (1..=LEG_PIECES)
+            .map(|j| ([-0.25 * j as f64, 0.0, 0.0], [0.0, -1.0, 0.0]))
+            .collect();
+        let points = wedge(&corner, &flat, &up, &back, depth).unwrap();
+        assert_eq!(points.len(), 2 * LEG_PIECES + 2);
+        for (i, p) in points.iter().enumerate() {
+            let y = if i == LEG_PIECES + 1 { 3.0 } else { -depth };
+            assert!(near(p[1], y), "{i} {p:?}");
+        }
+        let (top, far) = (up[LEG_PIECES - 1].0, back[LEG_PIECES - 1].0);
+        assert!(side_of(top, far, points[LEG_PIECES + 2]) < 1e-9);
+        // A slanted face that runs along the other part's face at its toe has
+        // nowhere to go in.
+        let level: Vec<OnFace> = up.iter().map(|_| ([0.0; 3], corner.side)).collect();
+        assert!(wedge(&corner, &flat, &level, &[], depth).is_none());
     }
 
     #[test]

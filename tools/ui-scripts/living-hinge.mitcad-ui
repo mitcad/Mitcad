@@ -19,9 +19,7 @@
 #      16048.481421 mm3; undone: as it was.
 # Pictures for tools/ui-living-hinge-look.sh: the panel with its preview and
 # the finished plate.
-# Run by tools/ui-living-hinge-test.sh (Linux, Floating and Docked),
-# tools/ui-windows-living-hinge-test.ps1 (Windows) and
-# tools/ui-macos-living-hinge-test.sh (macOS).
+# Run by tools/ui-living-hinge-test.sh (Floating and Docked).
 expect-ever 'View area'
 wait-idle
 command view.fit

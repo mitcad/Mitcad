@@ -16,6 +16,25 @@ pub fn labelled(def: &TestDef, label: &str) -> bool {
     cfg!(target_os = "macos") && def.labels.iter().any(|l| l == label)
 }
 
+pub fn uses_desktop(def: &TestDef) -> bool {
+    cfg!(target_os = "macos")
+        && def
+            .resource_locks
+            .iter()
+            .any(|lock| lock == "macos_desktop")
+}
+
+/// A harness holds Aqua only while its application runs. A desktop test
+/// must not spend its CTest deadline waiting for that lock, between layouts
+/// or at its first launch. Harnesses may still overlap one another.
+pub fn admits_aqua(def: &TestDef, running_harnesses: usize, desktop_running: bool) -> bool {
+    if labelled(def, HARNESS_LABEL) {
+        running_harnesses < HARNESS_MAX && !desktop_running
+    } else {
+        running_harnesses == 0 || !uses_desktop(def)
+    }
+}
+
 pub fn prediction(def: &TestDef, mut prediction: Prediction) -> Prediction {
     if labelled(def, CARGO_LABEL) {
         // Two compiler jobs, up to 2.5 GiB each, plus parent/link overhead.
@@ -39,6 +58,32 @@ pub fn cargo_jobs(caller: Option<&str>, room: u64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn aqua_harnesses_and_desktop_tests_wait_for_each_other() {
+        let harness = TestDef {
+            labels: vec![HARNESS_LABEL.into()],
+            ..TestDef::default()
+        };
+        let desktop = TestDef {
+            resource_locks: vec!["macos_desktop".into()],
+            ..TestDef::default()
+        };
+        let headless = TestDef {
+            labels: vec![HEADLESS_LABEL.into()],
+            ..TestDef::default()
+        };
+        assert!(admits_aqua(&harness, 0, false));
+        assert!(admits_aqua(&harness, 1, false));
+        assert!(!admits_aqua(&harness, HARNESS_MAX, false));
+        assert!(!admits_aqua(&harness, 0, true));
+        assert!(!admits_aqua(&desktop, 1, false));
+        assert!(admits_aqua(&desktop, 0, false));
+        assert!(admits_aqua(&headless, 1, false));
+        assert!(admits_aqua(&headless, 0, true));
+    }
+
     #[test]
     fn compiler_jobs_leave_room_and_keep_a_lower_explicit_limit() {
         assert_eq!(cargo_jobs(None, 8 << 30), 2);

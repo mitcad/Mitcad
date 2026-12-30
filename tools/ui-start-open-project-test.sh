@@ -215,6 +215,8 @@ open_project_from_start() {
 
 ui_start_display
 
+# In the Docked twin too: step 5 checks that the next start shows the projects
+# these steps read, and reads nothing of the untouched Alpha again (mitcad#7779).
 echo "--- 1. Floating: the Start page at launch shows Alpha/sub/ first, nothing opened"
 export MITCAD_START_PAGE=1
 export MITCAD_TEST_SLOW_PROJECT=Beta=$hold

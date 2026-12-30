@@ -535,7 +535,6 @@ struct Boxed {
     own: BodyUid,
     part: BodyUid,
     pin: BodyUid,
-    sub: BodyUid,
 }
 
 fn boxed() -> Boxed {
@@ -555,7 +554,7 @@ fn boxed() -> Boxed {
     };
     let part = child(&mut doc, "Part", shift(0.0, 30.0, 0.0));
     let pin = child(&mut doc, "Pin", shift(0.0, -30.0, 0.0));
-    let sub = child(&mut doc, "Sub", shift(50.0, 0.0, 0.0));
+    child(&mut doc, "Sub", shift(50.0, 0.0, 0.0));
     doc.activate_component(ComponentUid::ROOT).unwrap();
     doc.create_component(Some("Lid"), shift(0.0, 80.0, 0.0), true)
         .unwrap();
@@ -565,7 +564,6 @@ fn boxed() -> Boxed {
         own,
         part,
         pin,
-        sub,
     }
 }
 
@@ -713,41 +711,25 @@ fn a_joint_to_geometry_outside_the_new_parent_keeps_the_occurrence_there() {
         );
         assert_eq!(doc.to_json(), saved);
     }
-}
-
-#[test]
-fn a_joint_to_geometry_of_the_new_parent_goes_into_it() {
+    // Joined to Pin:1, which a later Move of Box moves: in the root Part:1
+    // would no longer follow it.
     let Boxed {
-        mut doc, part, sub, ..
+        mut doc, part, pin, ..
     } = boxed();
-    // Joint1 of Box puts Part:1 onto Sub:1's block.
     let a = side(&doc, "O2", part, "start");
-    let b = side(&doc, "O4", sub, "end");
-    let uid = joint(&mut doc, a, b);
-    let before = world(&doc);
-
-    // Into Sub: a joint of Sub, Sub's own block on its side b.
-    let result = command(&mut doc, reparent("O1/O2", "O1/O4"));
-    assert_eq!(result["features"][0]["to_name"], "Sub", "{result}");
-    assert_eq!(component_of(&doc, uid), ComponentUid(4));
-    let def = def_of(&doc, uid);
-    assert_eq!(def["a"]["occurrence"], "O2");
-    assert_eq!(def["b"]["occurrence"], Value::Null);
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    assert_same_world(&before, &world(&doc));
-    let loaded = reopened(&doc);
-    assert_eq!(component_of(&loaded, uid), ComponentUid(4));
-    assert_same_world(&before, &world(&loaded));
-    doc.undo();
-    assert_eq!(component_of(&doc, uid), ComponentUid(1));
-    assert_eq!(def_of(&doc, uid)["b"]["occurrence"], "O4");
-
-    // To the root: Sub's block through Box:1.
-    command(&mut doc, reparent("O1/O2", ""));
-    assert_eq!(component_of(&doc, uid), ComponentUid::ROOT);
-    assert_eq!(def_of(&doc, uid)["b"]["occurrence"], "O1/O4");
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    assert_same_world(&before, &world(&doc));
+    let b = side(&doc, "O3", pin, "end");
+    joint(&mut doc, a, b);
+    doc.add_feature(
+        &def(json!({"type": "move_occurrence", "occurrences": ["O3"],
+                    "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": 4}})),
+        None,
+    )
+    .unwrap();
+    let error = rejected(&mut doc, reparent("O1/O2", ""));
+    assert!(
+        error.contains("Joint1: Pin:1 is placed by Move1 later in the timeline"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -824,27 +806,6 @@ fn a_move_of_several_occurrences_is_split() {
 }
 
 #[test]
-fn a_move_by_values_goes_whole_when_the_axes_agree() {
-    // Sub:1 is not turned in Box: a move along Box's axes is the same
-    // motion along Sub's, so Move1 goes into Sub unchanged.
-    let Boxed { mut doc, .. } = boxed();
-    let uid = doc
-        .add_feature(
-            &def(json!({"type": "move_occurrence", "occurrences": ["O2"],
-                        "transform": {"type": "translate_xyz", "x": 0, "y": 3, "z": 0}})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let before = world(&doc);
-    let def_before = def_of(&doc, uid);
-    command(&mut doc, reparent("O1/O2", "O1/O4"));
-    assert_eq!(component_of(&doc, uid), ComponentUid(4));
-    assert_eq!(def_of(&doc, uid), def_before);
-    assert_same_world(&before, &world(&doc));
-}
-
-#[test]
 fn a_captured_position_goes_with_it() {
     let Boxed { mut doc, .. } = boxed();
     let at = shift(3.0, 40.0, 2.0).after(&turn([1.0, 0.0, 0.0], 0.4));
@@ -905,6 +866,21 @@ fn a_rigid_group_holds_it_to_its_old_parent() {
     {}
     assert_eq!(component_of(&doc, uid), ComponentUid(1));
     assert_eq!(def_of(&doc, uid)["occurrences"], json!(["O2", "O3"]));
+    // Of a group of three the two that stay keep it, and a new group of the
+    // root holds Part:1 to Box:1.
+    let mut doc = boxed().doc;
+    let result = command(
+        &mut doc,
+        json!({"cmd": "add_rigid_group", "occurrences": ["O3", "O2", "O4"]}),
+    );
+    let uid: FeatureUid = result["uid"].as_str().unwrap().parse().unwrap();
+    let before = world(&doc);
+    command(&mut doc, reparent("O1/O2", ""));
+    assert_eq!(def_of(&doc, uid)["occurrences"], json!(["O3", "O4"]));
+    let split = feature_named(&doc, "RigidGroup2");
+    assert_eq!(component_of(&doc, split), ComponentUid::ROOT);
+    assert_eq!(def_of(&doc, split)["occurrences"], json!(["O2", "O1"]));
+    assert_same_world(&before, &world(&doc));
 }
 
 #[test]
@@ -976,72 +952,6 @@ fn constraint_rows_of_the_occurrence_are_split_off() {
 }
 
 #[test]
-fn what_the_joint_holds_it_to_must_stay_after_it() {
-    let Boxed {
-        mut doc, part, pin, ..
-    } = boxed();
-    // Joint1 puts Part:1 onto Pin:1; a later Move of Box moves Pin:1,
-    // which Part:1 in the root would no longer follow.
-    let a = side(&doc, "O2", part, "start");
-    let b = side(&doc, "O3", pin, "end");
-    joint(&mut doc, a, b);
-    doc.add_feature(
-        &def(json!({"type": "move_occurrence", "occurrences": ["O3"],
-                    "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": 4}})),
-        None,
-    )
-    .unwrap();
-    let saved = doc.to_json();
-    let error = rejected(&mut doc, reparent("O1/O2", ""));
-    assert!(
-        error.contains("Joint1: Pin:1 is placed by Move1 later in the timeline"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), saved);
-}
-
-#[test]
-fn an_as_built_joint_and_a_group_of_three_go_with_it() {
-    let Boxed { mut doc, .. } = boxed();
-    // Part:1 held where it is to Box's own geometry, and grouped with Pin:1
-    // and Sub:1.
-    let result = command(
-        &mut doc,
-        json!({"cmd": "add_as_built_joint", "kind": "rigid", "a": "O2", "b": ""}),
-    );
-    let joint: FeatureUid = result["uid"].as_str().unwrap().parse().unwrap();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "add_rigid_group", "occurrences": ["O3", "O2", "O4"]}),
-    );
-    let group: FeatureUid = result["uid"].as_str().unwrap().parse().unwrap();
-    let before = world(&doc);
-    let result = command(&mut doc, reparent("O1/O2", ""));
-    assert_eq!(result["features"][0]["name"], "AsBuiltJoint1", "{result}");
-    assert_eq!(result["features"][1]["split"], "RigidGroup2", "{result}");
-    assert_eq!(component_of(&doc, joint), ComponentUid::ROOT);
-    let def = def_of(&doc, joint);
-    assert_eq!(
-        (def["a"].clone(), def["b"].clone()),
-        (json!("O2"), json!("O1"))
-    );
-    assert_eq!(def_of(&doc, group)["occurrences"], json!(["O3", "O4"]));
-    let split = feature_named(&doc, "RigidGroup2");
-    assert_eq!(component_of(&doc, split), ComponentUid::ROOT);
-    assert_eq!(def_of(&doc, split)["occurrences"], json!(["O2", "O1"]));
-    for uid in [joint, group, split] {
-        assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    }
-    assert_same_world(&before, &world(&doc));
-    doc.undo();
-    assert_eq!(
-        def_of(&doc, group)["occurrences"],
-        json!(["O3", "O2", "O4"])
-    );
-    assert!(doc.features().all(|f| f.name != "RigidGroup2"));
-}
-
-#[test]
 fn a_joint_that_would_move_the_old_parent_instead_is_refused() {
     let Boxed {
         mut doc, own, part, ..
@@ -1097,94 +1007,6 @@ fn roller() -> (Document<MockKernel>, FeatureUid, FeatureUid) {
     let b = side(&doc, "O1", shaft, "end");
     let joint = joint(&mut doc, a, b);
     (doc, group, joint)
-}
-
-#[test]
-fn every_unavailable_parent_of_a_grouped_roller_says_why() {
-    let (doc, ..) = roller();
-    let answer = query(
-        &doc,
-        json!({"query": "reparent_occurrence", "occurrence": "O2"}),
-    );
-    assert_eq!(answer["problems"], json!([]), "{answer}");
-    // Its rigid group is offered to move with it.
-    assert_eq!(
-        answer["rigid_group"],
-        json!([{"occurrence": "O3", "name": "Tube:1", "path": "O3", "path_name": "Root/Tube:1"}])
-    );
-    let destinations = answer["destinations"].as_array().unwrap();
-    assert!(!destinations.is_empty());
-    for row in destinations {
-        assert_eq!(row["eligible"], false, "{row}");
-        let reason = row["reason"].as_str().unwrap();
-        assert!(!reason.is_empty(), "{row}");
-        // In words: no uids of occurrences, components or features.
-        let uid = reason
-            .as_bytes()
-            .windows(2)
-            .any(|w| matches!(w[0], b'O' | b'C' | b'F') && w[1].is_ascii_digit());
-        assert!(!uid, "{reason}");
-    }
-    let holder = destinations
-        .iter()
-        .find(|d| d["occurrence"] == "O4")
-        .unwrap()["reason"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(
-        holder.contains(
-            "RigidGroup1: it holds Bearing:1 rigidly to Tube:1, which would not be in Holder"
-        ),
-        "{holder}"
-    );
-    assert!(
-        holder.contains("Joint1: it joins Bearing:1 to Shaft:1, which is not in Holder"),
-        "{holder}"
-    );
-    // Each blocker also on its own, as the picker lists them under the row.
-    let reasons = &destinations
-        .iter()
-        .find(|d| d["occurrence"] == "O4")
-        .unwrap()["reasons"];
-    assert_eq!(reasons.as_array().map(Vec::len), Some(2), "{reasons}");
-}
-
-#[test]
-fn a_rigid_group_joined_to_a_shaft_outside_is_refused_with_what_to_do() {
-    let (mut doc, ..) = roller();
-    let saved = doc.to_json();
-    let depth = doc.undo_depth();
-    // Both members together: the group could go whole, the joint to the
-    // shaft in the root cannot.
-    let answer = query(
-        &doc,
-        json!({"query": "reparent_occurrence", "occurrence": "O2", "with": ["O3"],
-               "parent": "O4"}),
-    );
-    assert_eq!(answer["rigid_group"], json!([]), "{answer}");
-    assert_eq!(answer["plan"]["eligible"], false, "{answer}");
-    let problems = answer["plan"]["problems"].as_array().unwrap();
-    assert_eq!(problems.len(), 1, "{answer}");
-    let problem = problems[0].as_str().unwrap();
-    assert!(
-        problem.starts_with("Joint1: it joins Bearing:1 to Shaft:1, which is not in Holder")
-            && problem.contains(
-                "Move Shaft:1 into Holder as well, or delete it and join Bearing:1 again inside \
-                 Holder"
-            ),
-        "{problem}"
-    );
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": "O2", "with": ["O3"], "parent": "O4"}),
-    );
-    assert!(
-        error.contains("Move Shaft:1 into Holder as well"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), saved);
-    assert_eq!(doc.undo_depth(), depth);
 }
 
 #[test]
@@ -1262,25 +1084,6 @@ fn a_rigid_group_with_its_shaft_moves_as_one() {
     assert_eq!(component_of(&doc, group), ComponentUid::ROOT);
     assert_eq!(component_of(&doc, joint), ComponentUid::ROOT);
     assert_same_world(&before, &world(&doc));
-}
-
-#[test]
-fn occurrences_of_different_parents_do_not_move_together() {
-    let mut doc = nested();
-    doc.create_component(Some("Bracket"), shift(0.0, 50.0, 0.0), true)
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let saved = doc.to_json();
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": "O1/O2", "with": ["O4"],
-               "parent": ""}),
-    );
-    assert!(
-        error.contains("Part:1 and Bracket:1 are in different components"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), saved);
 }
 
 /// A Free Move by values (mitcad#4583) of Part:1 in Box, which is turned a

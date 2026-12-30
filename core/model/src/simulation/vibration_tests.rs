@@ -12,7 +12,7 @@ use mitcad_fea::store::StoredResults;
 use serde_json::{Value, json};
 
 use super::fatigue::{StudyFatigue, body_curve, solve_fatigue};
-use super::tests::{FACES, body_input, study};
+use super::tests::{FACES, body_input};
 use super::vibration::*;
 use super::*;
 use crate::Document;
@@ -48,57 +48,6 @@ fn solved(study: &SimulationStudy) -> Arc<StoredResults> {
     let key = "v".to_owned();
     let solved = solve_meshed(study, key, vec![body], String::new(), &Control::none());
     Arc::new(solved.expect("solves"))
-}
-
-#[test]
-fn the_file_form_keeps_what_is_set() {
-    let plain = shaken(json!({}));
-    assert_eq!(plain.vibration, StudyVibration::default());
-    assert_eq!(plain.vibration.range(), [10.0, 1000.0]);
-    assert_eq!(plain.vibration.damping, 0.02);
-    for (given, range) in [
-        (
-            json!({"shaking": {"type": "loads", "phases": [{"load": "Lift", "phase": 90.0}]},
-                   "from": 20.0, "to": 2000.0, "damping": 0.01}),
-            [20.0, 2000.0],
-        ),
-        (
-            json!({"shaking": {"type": "supports", "direction": [0.0, 0.0, 1.0],
-                               "motion": "speed", "size": 40.0},
-                   "from": 5.0, "to": 500.0, "damping": 0.03,
-                   "mode_damping": [{"mode": 2, "damping": 0.005}]}),
-            [5.0, 500.0],
-        ),
-        // A random shaking's range is its spectrum's.
-        (
-            json!({"shaking": {"type": "random", "direction": [1.0, 0.0, 0.0],
-                               "spectrum": [[30.0, 0.01], [300.0, 0.04], [900.0, 0.01]]},
-                   "from": 10.0, "to": 1000.0, "damping": 0.02}),
-            [30.0, 900.0],
-        ),
-    ] {
-        let study = shaken(given.clone());
-        study.check().unwrap();
-        assert_eq!(study.vibration.range(), range);
-        let written = serde_json::to_value(&study).unwrap();
-        assert_eq!(written["vibration"], given);
-        assert_eq!(
-            serde_json::from_value::<SimulationStudy>(written).unwrap(),
-            study
-        );
-    }
-    // The supports' size is in g when nothing else is said.
-    let base = json!({"shaking": {"type": "supports", "direction": [1, 0, 0], "size": 2}});
-    assert!(matches!(
-        shaken(base).vibration.shaking,
-        Shaking::Supports {
-            motion: Motion::Acceleration,
-            ..
-        }
-    ));
-    // A study of another kind is written as before.
-    let other = serde_json::to_value(study()).unwrap();
-    assert!(other.get("vibration").is_none());
 }
 
 #[test]

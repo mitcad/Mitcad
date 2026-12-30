@@ -3,8 +3,7 @@
 # favorite-parameters.mitcad-ui left the card shown: the next start shows
 # it as chosen; the header's Parameters button opens the Parameters window;
 # the card's own close button hides it, and the choice is saved. Run by
-# tools/ui-favorite-parameters-test.sh, tools/ui-windows-favorite-parameters-test.ps1
-# and tools/ui-macos-favorite-parameters-test.sh. ASCII only.
+# tools/ui-favorite-parameters-test.sh. ASCII only.
 expect-ever 'View area' 600
 wait-idle 600
 expect-ever '^Favorite parameters panel at the start: shown [(]as chosen[)]$'

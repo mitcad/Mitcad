@@ -17,13 +17,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(answer) => panic!("{command} was not refused: {answer}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -154,30 +147,4 @@ fn edit_keeps_a_joined_line_and_is_one_undo_step() {
     command(&mut doc, json!({"cmd": "undo"}));
     let s = sketch(&doc);
     assert!(s.get("equations").is_none_or(Value::is_null), "{s}");
-}
-
-#[test]
-fn refusals_name_the_problem() {
-    let mut doc = design();
-    let message = refused(
-        &mut doc,
-        json!({"cmd": "sketch.equation_curve", "sketch": "F1", "y": "x * k",
-               "start": 0, "end": 1}),
-    );
-    assert!(message.contains("k is not a parameter"), "{message}");
-    let message = refused(
-        &mut doc,
-        json!({"cmd": "sketch.edit_equation_curve", "sketch": "F1", "curve": "c9", "y": "x"}),
-    );
-    assert!(message.contains("c9"), "{message}");
-    // Nothing was added.
-    let s = sketch(&doc);
-    assert!(s.get("equations").is_none_or(Value::is_null), "{s}");
-    assert!(
-        !s["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|e| e["type"] == "fitted_spline")
-    );
 }

@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameter-form.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameter-form.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME

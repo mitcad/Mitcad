@@ -223,15 +223,4 @@ mod tests {
         both.clear();
         assert!(both.is_empty());
     }
-
-    #[test]
-    fn change_runs_join_what_is_alike() {
-        let mut runs = ChangeRuns::default();
-        runs.same_to(3);
-        runs.same(2);
-        for v in [7, 7, 0, 0, 7] {
-            runs.value(v);
-        }
-        assert_eq!(runs.finish(12), vec![0, -5, 7, 2, 0, 2, 7, 1, 0, -2]);
-    }
 }

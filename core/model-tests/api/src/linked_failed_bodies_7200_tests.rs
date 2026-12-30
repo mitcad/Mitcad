@@ -15,10 +15,15 @@
 //!   change.
 //! - A design linked with options and no components names its failed body,
 //!   whether or not it gives its bodies a material, from one evaluation.
+//! - The line names the failed feature, as it does one that only changes
+//!   a body (mitcad#7658; `links`' `source_failures_7658_tests.rs`).
 //! - The other readings that take a linked design's bodies say the same:
 //!   inserting a design file or a library part, a library part read again
 //!   or taken to another version, in each form it is linked in, and Show as
 //!   Envelope and in Full.
+//! - A design linked with options and no components names the body that
+//!   fails in them, inserted and when its options change, of each variant
+//!   and of an occurrence that joins one (mitcad#7202).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -117,7 +122,7 @@ impl Linked {
     }
 }
 
-/// `said` holds `first` (when given) and then one line per body of `named`,
+/// `said` holds `first` (when given) and then one line per feature of `named`,
 /// each up to its reason and with one.
 fn assert_named(said: &[&str], first: Option<&str>, named: &[String], case: &str) {
     let rest = match first {
@@ -321,64 +326,6 @@ fn failed_bodies_of_chosen_parts_in_options_are_named() {
     linked.drop_files();
 }
 
-#[test]
-fn a_failed_body_of_a_design_linked_with_options_is_named() {
-    // With a material the design is evaluated for what it gives its bodies;
-    // without one, for the bodies that could not be built.
-    for material in [false, true] {
-        let mut design = Document::new(MockKernel::default());
-        command(
-            &mut design,
-            json!({"cmd": "add_parameter", "name": "W", "expression": "10 mm"}),
-        );
-        let flange = Flange::add(&mut design);
-        let other = BodyUid::new(block(&mut design), 0);
-        if material {
-            design.set_body_material(other, Some("steel")).unwrap();
-        }
-        let with = json!({"parameters": {"W": "20 mm"}});
-        let mut linked = Linked::new("7200-options", &mut design, flange, &with);
-        let component = linked.component;
-        let before = linked.bodies();
-        assert_eq!(before.len(), 2, "material {material}");
-        let mut design = linked.design();
-        flange.fail(&mut design);
-        linked.write(&mut design);
-        let whys = [could_not_be_read(&design, flange)];
-
-        // Opened: the same lines, from one evaluation of the design.
-        let path = linked.dir.join("holder.mitcad");
-        let text = std::fs::read_to_string(&path).unwrap();
-        let mut opened = Document::from_json_at(&text, &path, flange.kernel()).unwrap();
-        let read = command(
-            &mut opened,
-            json!({"cmd": "update_links", "base": linked.dir.to_string_lossy()}),
-        );
-        let case = format!("opened, material {material}: {read}");
-        assert_named(&lines(&read), Some(UPDATED), &whys, &case);
-        assert_eq!(read["linked_designs"]["reads"], json!(1), "{case}");
-
-        for all in [false, true] {
-            let case = format!("all {all}, material {material}");
-            let done = linked.update(all);
-            assert_eq!(done["updated"], json!([component]), "{case}: {done}");
-            assert_named(&lines(&done), Some(UPDATED), &whys, &case);
-            assert_eq!(linked.bodies(), before[1..], "{case}: {done}");
-            command(&mut linked.holder, json!({"cmd": "undo"}));
-            assert_eq!(linked.bodies(), before, "{case}");
-        }
-
-        // Hidden in the design, it is not missed.
-        flange.repair(&mut design);
-        design.set_body_visible(flange.body(), false).unwrap();
-        flange.fail(&mut design);
-        linked.write(&mut design);
-        let done = linked.update(false);
-        assert_named(&lines(&done), Some(UPDATED), &[], "hidden");
-        linked.drop_files();
-    }
-}
-
 const V1: &str = "1111111111111111111111111111111111111111";
 const V2: &str = "2222222222222222222222222222222222222222";
 
@@ -471,7 +418,7 @@ fn a_failed_body_of_a_library_part_is_named_whichever_way_it_is_read() {
         let good = design.to_json();
         flange.fail(&mut design);
         let bad = design.to_json();
-        let why = could_not_be_read(&design, flange);
+        let feature = design.feature(flange.feature).unwrap().name.clone();
         let library = Arc::new(Library(Mutex::new(BTreeMap::from([
             (V1.to_owned(), good),
             (V2.to_owned(), bad.clone()),
@@ -493,7 +440,7 @@ fn a_failed_body_of_a_library_part_is_named_whichever_way_it_is_read() {
         let mut doc = Document::new(MockKernel::default());
         doc.set_link_resolver(Some(library.clone()));
         let named = |doc: &Document<MockKernel>, component: ComponentUid| {
-            [why.replacen("bracket", &doc.assembly().name(component), 1)]
+            [format!("{}: {feature} in ", doc.assembly().name(component))]
         };
 
         // Another version.
@@ -519,13 +466,11 @@ fn a_failed_body_of_a_library_part_is_named_whichever_way_it_is_read() {
             assert_named(&said[1..], None, &named(&doc, linked), &form);
         }
 
-        // Inserted so. A derived part, flat with options, is not said yet.
+        // Inserted so.
         let (linked, _) = doc.insert_library_component(&part(V2), &with).unwrap();
-        if joined || !options {
-            let said = doc.take_link_messages();
-            let said: Vec<&str> = said.iter().map(String::as_str).collect();
-            assert_named(&said, None, &named(&doc, linked), &form);
-        }
+        let said = doc.take_link_messages();
+        let said: Vec<&str> = said.iter().map(String::as_str).collect();
+        assert_named(&said, None, &named(&doc, linked), &form);
     }
 }
 
@@ -574,4 +519,99 @@ fn a_failed_body_is_named_when_a_design_is_inserted_and_shown_as_envelope() {
         }
         remove_temp(&dir);
     }
+}
+
+/// A design file of two bodies, a block and a rib as long as the option
+/// `Rib`, linked with options and no components: at 0 mm the rib cannot be
+/// built. `Label` is kept per occurrence.
+#[test]
+fn a_body_that_fails_only_in_some_options_is_named_for_each_component_that_has_them() {
+    let dir = unique_temp_dir("7202-options");
+    let mut design = Document::new(MockKernel::default());
+    for parameter in [
+        json!({"cmd": "add_parameter", "name": "Rib", "expression": "5 mm", "published": true}),
+        json!({"cmd": "add_parameter", "name": "Label", "expression": "'A'",
+               "published": true, "per_occurrence": true}),
+    ] {
+        command(&mut design, parameter);
+    }
+    block(&mut design);
+    let rib = command(
+        &mut design,
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+               "length": "Rib", "width": 10, "height": 10, "operation": "new_body"}}),
+    );
+    let rib = design
+        .feature(rib["uid"].as_str().unwrap().parse().unwrap())
+        .unwrap()
+        .name
+        .clone();
+    save(&mut design, &dir.join(FILE));
+
+    let insert = |doc: &mut Document<MockKernel>, length: &str| -> Value {
+        command(
+            doc,
+            json!({"cmd": "insert_component", "path": FILE, "base": dir.to_string_lossy(),
+                   "parameters": {"Rib": length}}),
+        )
+    };
+    let component =
+        |answer: &Value| -> ComponentUid { answer["component"].as_str().unwrap().parse().unwrap() };
+    // The answer names the rib for each of `components`, which have the
+    // block alone, and nothing else.
+    let check = |doc: &Document<MockKernel>, answer: &Value, components: &[ComponentUid]| {
+        let said: Vec<&str> = answer["link_messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|line| line.as_str().unwrap())
+            .collect();
+        let named: Vec<String> = components
+            .iter()
+            .map(|c| {
+                let name = doc.assembly().name(*c);
+                format!("{name}: {rib} in bracket could not be built: ")
+            })
+            .collect();
+        assert_named(&said, None, &named, &answer.to_string());
+        for c in components {
+            assert_eq!(doc.component_bodies(*c).len(), 1, "{answer}");
+        }
+    };
+
+    // Inserted where it fails.
+    let mut doc = Document::new(MockKernel::default());
+    let failing = insert(&mut doc, "0 mm");
+    check(&doc, &failing, &[component(&failing)]);
+
+    // Two occurrences where it is built, the second with a label of its own.
+    let mut doc = Document::new(MockKernel::default());
+    let first = insert(&mut doc, "5 mm");
+    let second = insert(&mut doc, "5 mm");
+    let label = |text: &str| {
+        json!({"cmd": "set_occurrence_parameters", "occurrence": second["occurrence"],
+               "parameters": {"Label": text}})
+    };
+    let labelled = command(&mut doc, label("'B'"));
+    let (first, variant) = (component(&first), component(&labelled));
+    assert_ne!(first, variant, "{labelled}");
+    for answer in [&second, &labelled] {
+        check(&doc, answer, &[]);
+    }
+    assert_eq!(doc.component_bodies(first).len(), 2);
+
+    // Edit Options reaches both, and both lose the rib.
+    let changed = command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": first.to_string(),
+               "parameters": {"Rib": "0 mm"}}),
+    );
+    check(&doc, &changed, &[first, variant]);
+
+    // The second takes the first's label: placed as the first, without the
+    // rib as well.
+    let joined = command(&mut doc, label("'A'"));
+    assert_eq!(joined["reused"], json!(true), "{joined}");
+    check(&doc, &joined, &[first]);
+    remove_temp(&dir);
 }

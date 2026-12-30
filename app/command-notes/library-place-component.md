@@ -50,8 +50,9 @@ sizes and options for every component, with the component in the view.
 **A size that comes with the choice** (`takeStartRow`) is named in the
 details and handed to the card: the web link's ("Size from the link"), a
 tile's that is one row, the one row that the search found ("Size from the
-search", `rowOfSearch`: an article number of one size, or words that only one
-size has) and the one row of the component that has a star. The search looks
+search", `startRowOfSearch`: an article number of one size, words that only one
+size has, or of several sizes that the search found the one most like the
+default, mitcad#7929) and the one row of the component that has a star. The search looks
 for a part number (`library_search` with `part_number`) when its words find
 no component and it has three characters or more with a digit among them.
 

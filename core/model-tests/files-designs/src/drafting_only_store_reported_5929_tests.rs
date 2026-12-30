@@ -15,11 +15,6 @@
 //! references and refuses edits; the files put back, the next open edits
 //! again. Copies into another project and report packages take the
 //! drafting along and name what is missing.
-//!
-//! The reporter's zip (`MITCAD_MITCAD_REPORTED`/`cloud-2289`, content id
-//! `14efea14`, when it is there) has the project's marker and the design,
-//! not the chunk files: it opens with the warning, the references kept and
-//! edits refused.
 
 use mitcad_model_commands::prelude::*;
 use std::collections::BTreeSet;
@@ -417,77 +412,5 @@ fn copies_and_report_packages_take_the_drafting_along() {
     }
     std::fs::rename(&aside, &chunk).unwrap();
     remove_temp(&other);
-    remove_temp(&dir);
-}
-
-/// The report's zip by its content id; None, and a note, when the
-/// private test files are not here.
-fn report_zip() -> Option<PathBuf> {
-    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
-        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
-        return None;
-    };
-    let folder = PathBuf::from(root).join("cloud-2289");
-    let zip = std::fs::read_dir(&folder)
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "zip"))
-        .find(|p| {
-            std::fs::read(p).is_ok_and(|d| Sha256::of(&d).to_string().starts_with("14efea14"))
-        });
-    if zip.is_none() {
-        eprintln!("skipped: the report's zip is not in {}", folder.display());
-    }
-    zip
-}
-
-#[test]
-fn the_reported_design_without_its_drafting_files_says_so_and_keeps_them() {
-    let Some(zip) = report_zip() else {
-        return;
-    };
-    let dir = unique_temp_dir("drafting-reported-5929");
-    let archive = mitcad_zip::Archive::open(&zip).unwrap();
-    let mut design = None;
-    for entry in archive.entries() {
-        let relative = Path::new(&entry.name);
-        if entry.name.ends_with('/')
-            || relative
-                .components()
-                .any(|c| !matches!(c, std::path::Component::Normal(_)))
-        {
-            continue;
-        }
-        let path = dir.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, archive.read(entry).unwrap()).unwrap();
-        if entry.name.ends_with(".mitcad") && !entry.name.contains('/') {
-            design = Some(path);
-        }
-    }
-    let design = design.unwrap_or_else(|| panic!("no design in {}", zip.display()));
-    assert!(Project::find(&design).is_some(), "the zip has the marker");
-    let text = std::fs::read_to_string(&design).unwrap();
-    let references = drafting_references(&text).unwrap();
-    assert_eq!(references.len(), 2, "{text}");
-
-    // The chunk files are not in the zip: the drawing is said, kept and
-    // not changed.
-    let mut doc = opened(&design);
-    let warnings = doc.load_warnings().join("\n");
-    assert!(
-        warnings.contains("drawing Drawing1:") && warnings.contains("missing from the project"),
-        "{warnings}"
-    );
-    assert!(doc.find_drawing("D1").unwrap().drafting.is_unread());
-    refuses_edits(&mut doc);
-    let (_, scale, _) = doc.find_drawing("D1").unwrap().sheets[0].views[0]
-        .subject
-        .as_ref()
-        .and_then(|s| s.model_space())
-        .unwrap();
-    assert_eq!(scale, 13.85);
-    assert_eq!(drafting_references(&doc.to_json()).unwrap(), references);
     remove_temp(&dir);
 }

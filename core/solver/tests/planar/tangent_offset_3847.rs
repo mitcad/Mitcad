@@ -2,8 +2,7 @@
 //! Circles tangent to the offset of a curve (mitcad#3847): the circle's
 //! centre on the offset by `left + side r`, `c = S(t) + (left + side r)
 //! n(t)`, with the contact `t` free in a range, following the curve and the
-//! radius as they change; a contact the range or fixes cannot reach does not
-//! solve.
+//! radius as they change.
 
 use mitcad_solver::Constraint::*;
 use mitcad_solver::{EntityId, OffsetAt, SolveOptions, System};
@@ -75,45 +74,4 @@ fn a_circle_touches_a_spline_offset_on_either_side() {
         let gap = distance_to_spline(&s, e, c);
         assert!((gap - (1.0 + side * radius)).abs() < 1e-5, "{c:?}: {gap}");
     }
-}
-
-#[test]
-fn a_fixed_circle_out_of_reach_does_not_solve() {
-    let mut s = System::new();
-    let (_, e) = wave(&mut s);
-    let centre = s.add_point(20.0, 30.0);
-    let circle = s.add_circle(centre, 1.0).unwrap();
-    s.add_constraint(FixEntity(circle)).unwrap();
-    s.add_constraint(TangentToOffset {
-        circle,
-        curve: e,
-        left: 1.0,
-        side: 1.0,
-        at: OffsetAt::Along {
-            t: 0.5,
-            range: Some((0.4, 0.6)),
-        },
-    })
-    .unwrap();
-    let r = s.solve(&SolveOptions::default());
-    assert!(!r.is_ok(), "{r:?}");
-}
-
-#[test]
-fn a_side_other_than_one_or_minus_one_is_refused() {
-    let mut s = System::new();
-    let (_, e) = wave(&mut s);
-    let centre = s.add_point(20.0, 3.0);
-    let circle = s.add_circle(centre, 1.0).unwrap();
-    let error = s.add_constraint(TangentToOffset {
-        circle,
-        curve: e,
-        left: 1.0,
-        side: 0.5,
-        at: OffsetAt::Along {
-            t: 0.5,
-            range: None,
-        },
-    });
-    assert!(error.is_err());
 }

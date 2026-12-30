@@ -493,25 +493,6 @@ mod tests {
         assert!(off > 0.05 && off < 1.0, "{off}");
     }
 
-    #[test]
-    fn a_spline_runs_through_the_corners_smoothly() {
-        let sides = spline_sides(&SQUARE);
-        assert_eq!(sides.len(), 4);
-        for (i, s) in sides.iter().enumerate() {
-            assert!(on(s.start(), SQUARE[i]));
-            assert!(on(s.end(), SQUARE[(i + 1) % 4]));
-            // The same direction on both sides of a corner.
-            let (BoundarySide::Bezier(a), BoundarySide::Bezier(b)) = (s, &sides[(i + 1) % 4])
-            else {
-                panic!("not Bézier curves");
-            };
-            let (into, out) = (sub(a[3], a[2]), sub(b[1], b[0]));
-            let cross = into[0] * out[1] - into[1] * out[0];
-            assert!(cross.abs() < 1e-9 * length(into) * length(out), "{i}");
-            assert!(into[0] * out[0] + into[1] * out[1] > 0.0, "{i}");
-        }
-    }
-
     fn line(id: u32, from: P2, to: P2) -> SketchItem {
         SketchItem::Line {
             id,

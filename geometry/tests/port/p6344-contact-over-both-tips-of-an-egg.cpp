@@ -12,8 +12,17 @@
 // depend on where the seam lies.
 //
 // A body taller than it is wide, 2 across and 3 high to either side, is rounded
-// so too. Cut by a plane that leans, the first body has its contact over the one
-// tip only.
+// so too. (Cut by a plane that leans, the first body has its contact over the
+// one tip only: port test 6497.)
+//
+// The walk tells a point by the ratio of its distances from the two tips, which has
+// to grow from the one to the other. A body with a brim half way between them is one
+// on either side of that limit (mitcad#7428): where the brim lies a little too flat,
+// the ratio stands still on it.
+//
+// With the seam on the side cut away the round edge is two halves, and the walk round
+// it starts and ends a little past a tip (mitcad#7502). Such a tip was missed, or one
+// half left unrounded: bodies of half the volume, which passed as valid.
 
 #include <algorithm>
 #include <cmath>
@@ -29,12 +38,15 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 
 #include "port_test.hpp"
@@ -55,6 +67,45 @@ struct Form {
 };
 constexpr Form kEgg = {3.0, 2.0};
 constexpr Form kTall = {2.0, 3.0};
+
+// A spline's profile (x and z of its poles, from the lower tip to the upper one, 4 high
+// to either side) turned round the axis, its seam turned by `degrees`, and cut by the
+// plane x = -wall.
+TopoDS_Shape cut_spline(const std::vector<gp_Pnt2d>& profile, double degrees, double wall) {
+  NCollection_Array1<gp_Pnt> poles(1, static_cast<int>(profile.size()));
+  for (std::size_t i = 0; i < profile.size(); ++i) {
+    poles(static_cast<int>(i) + 1) = gp_Pnt(profile[i].X(), 0.0, profile[i].Y());
+  }
+  const occ::handle<Geom_BezierCurve> curve = new Geom_BezierCurve(poles);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(curve).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, 0.0, 4.0), gp_Pnt(0.0, 0.0, -4.0)).Edge());
+  const gp_Pnt centre(0.0, 0.0, 0.0);
+  const TopoDS_Face half = BRepBuilderAPI_MakeFace(gp_Pln(centre, gp_Dir(0.0, -1.0, 0.0)), wire.Wire()).Face();
+  const gp_Ax1 axis(centre, gp_Dir(0.0, 0.0, 1.0));
+  const TopoDS_Shape whole = BRepPrimAPI_MakeRevol(half, axis).Shape();
+  gp_Trsf turn;
+  turn.SetRotation(axis, degrees * kPi / 180.0);
+  const TopoDS_Shape turned = BRepBuilderAPI_Transform(whole, turn, true).Shape();
+  const gp_Pnt corner(-wall, -20.0, -20.0);
+  return BRepAlgoAPI_Common(turned, BRepPrimAPI_MakeBox(corner, 40.0, 40.0, 40.0).Shape()).Shape();
+}
+
+// A body with a brim half way up; the greater `level`, the flatter it lies, and from
+// 15.1087 on it hangs down.
+constexpr double kBrimWall = 0.15;
+TopoDS_Shape brimmed(double level, double degrees) {
+  // (The two poles next to each end give it no term of the third order at its tip.)
+  return cut_spline({{0.0, -4.0}, {1.7, -4.0}, {3.4, -3.88}, {2.6, -3.64}, {2.6, level},
+                     {5.2, -level}, {7.2, 3.64}, {4.42, 3.88}, {2.21, 4.0}, {0.0, 4.0}},
+                    degrees, kBrimWall);
+}
+
+// Another one, with a term of the third order at its tips.
+TopoDS_Shape hat(double degrees) {
+  return cut_spline({{0.0, -4.0}, {3.6, -4.0}, {3.6, 8.0}, {6.4, -8.0}, {7.8, 4.0}, {4.8, 4.0}, {0.0, 4.0}}, degrees,
+                    kWall);
+}
 
 // The body with its seam turned by `degrees` (at 0 it lies at x > 0, on the
 // side kept), from the plane x = -0.3 on, which leans by `lean` degrees round
@@ -96,11 +147,10 @@ double close_volume_of(const TopoDS_Shape& shape) {
 // The volume of the body rounded with `radius` along the edge between the plane
 // and the round face (one edge, or two that go on into one another with the
 // seam on the side cut away); below zero where there is none or it is not valid.
-double rounded(const Form& form, double degrees, double radius, double lean) {
-  const TopoDS_Shape body = cut_egg(form, degrees, lean);
+double rounded(const TopoDS_Shape& body, double wall, double high, double radius, double lean) {
   const double turn = lean * kPi / 180.0;
-  const std::vector<TopoDS_Edge> edges = port::edges_where(body, [turn, &form](const gp_Pnt& middle) {
-    return std::abs((middle.X() + kWall) * std::cos(turn) - (middle.Z() - form.high) * std::sin(turn)) < 1e-6;
+  const std::vector<TopoDS_Edge> edges = port::edges_where(body, [turn, wall, high](const gp_Pnt& middle) {
+    return std::abs((middle.X() + wall) * std::cos(turn) - (middle.Z() - high) * std::sin(turn)) < 1e-6;
   });
   CHECK(!edges.empty());
   const TopoDS_Shape shape = port::rounded(body, {edges.front()}, radius);
@@ -111,6 +161,10 @@ double rounded(const Form& form, double degrees, double radius, double lean) {
     CHECK(port::area_of(face.Current()) > 1e-3);
   }
   return close_volume_of(shape);
+}
+
+double rounded(const Form& form, double degrees, double radius, double lean) {
+  return rounded(cut_egg(form, degrees, lean), kWall, form.high, radius, lean);
 }
 
 // The value at `x` of the polynomial through the points.
@@ -161,14 +215,42 @@ void test_close_to_both_tips() { on_the_curve(kEgg, {0.2999, 0.3001}, {0.0, 180.
 
 void test_over_both_tips_of_a_tall_body() { on_the_curve(kTall, {0.3}, {0.0, 90.0, 180.0}, kBeside, 180.0, 0.0); }
 
-// The plane leaning by 20 degrees: the contact runs over the upper tip at
-// 0.428444, and close beside it at 0.4283. (The volumes were 58.58 to 79.73
-// before, of bodies that passed as valid, instead of 55.46. Port test 6497 has
-// the other radii and places of the seam near these.)
-void test_over_one_tip() {
-  const std::vector<double> beside = {0.39, 0.40, 0.41, 0.44, 0.45, 0.46};
-  on_the_curve(kEgg, {0.4283}, {0.0, 90.0, 180.0}, beside, 90.0, 20.0);
-  on_the_curve(kEgg, {0.4284444020}, {0.0, 180.0}, beside, 90.0, 20.0);
+// The ratio of the distances from the tips grows on the brim by 1.1e-3 of itself over
+// the distance from the tip, and by 3.4e-4; the least it may is 6.7e-4. The first is
+// rounded over both tips; for the second there may be none, but no wrong one.
+void test_a_brim_between_the_tips() {
+  for (const double level : {15.103, 15.107}) {
+    const TopoDS_Shape body = brimmed(level, 90.0); // (the seam square to the plane)
+    const std::vector<double> beside = {0.12, 0.13, 0.14, 0.16, 0.17, 0.18};
+    std::vector<double> volumes;
+    for (const double r : beside) {
+      volumes.push_back(rounded(body, kBrimWall, 4.0, r, 0.0));
+      CHECK(volumes.back() > 0.0);
+    }
+    const double want = through(beside, volumes, kBrimWall);
+    const double got = rounded(body, kBrimWall, 4.0, kBrimWall, 0.0);
+    std::printf("a brim at %.4f: volume %.7f (below zero: none), on the curve %.7f\n", level, got, want);
+    CHECK(std::abs(got - want) < kNear || (level > 15.105 && got < 0.0));
+  }
+}
+
+// Port patch 7502 (mitcad#7502): the seam on the side cut away, against the same body with
+// it square to the plane. At 180 degrees the walk starts a few hundredths past the upper
+// tip, at 170 a hair before it. (The volumes were 64.62 and 77.66 for 153.3, and 82.6
+// for 214.5.)
+void test_the_seam_on_the_side_cut_away() {
+  const auto like_square = [](const TopoDS_Shape& body, const TopoDS_Shape& square, double wall, double radius) {
+    const double want = rounded(square, wall, 4.0, radius, 0.0);
+    const double got = rounded(body, wall, 4.0, radius, 0.0);
+    std::printf("radius %.4f: volume %.7f (below zero: none), with the seam at 90 degrees %.7f\n", radius, got, want);
+    CHECK(want > 0.0);
+    CHECK(std::abs(got - want) < kNear);
+  };
+  for (const double radius : {0.14, 0.15, 0.16}) {
+    like_square(brimmed(14.5, 180.0), brimmed(14.5, 90.0), kBrimWall, radius);
+  }
+  like_square(brimmed(14.5, 170.0), brimmed(14.5, 90.0), kBrimWall, 0.14);
+  like_square(hat(180.0), hat(90.0), kWall, 0.29);
 }
 
 } // namespace
@@ -176,4 +258,5 @@ void test_over_one_tip() {
 MITCAD_PORT_TEST("6344", test_over_and_beside_both_tips);
 MITCAD_PORT_TEST("6344", test_close_to_both_tips);
 MITCAD_PORT_TEST("6344", test_over_both_tips_of_a_tall_body);
-MITCAD_PORT_TEST("6344", test_over_one_tip);
+MITCAD_PORT_TEST("6344", test_a_brim_between_the_tips);
+MITCAD_PORT_TEST("6344", test_the_seam_on_the_side_cut_away);

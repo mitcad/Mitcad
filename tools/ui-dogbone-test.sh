@@ -8,8 +8,7 @@
 # panel's defaults (a 6.35 mm tool, 0.1 mm extra, diagonal): four reliefs at
 # the pocket's inside corners, each the tool's circle outside the pocket
 # (6.388881 mm2, 10 deep; tools/cli/tests/dogbone.json works it out), and
-# Dogbone1 in the timeline. The Windows counterpart is
-# tools/ui-windows-dogbone-test.ps1 (ctest app.ui-windows-dogbone).
+# Dogbone1 in the timeline.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-dogbone-test.sh [screenshot.png]

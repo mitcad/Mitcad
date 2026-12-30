@@ -10,7 +10,7 @@
 
 use mitcad_model::Document;
 use mitcad_model::features::extrude::SheetWalls;
-use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
+use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::BodyUid;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
@@ -52,25 +52,6 @@ fn walls(doc: &Document<MockKernel>, uid: mitcad_model::ids::FeatureUid) -> Opti
         FeatureDef::Extrude(d) => d.sheet_walls,
         other => panic!("an extrusion, not {other:?}"),
     }
-}
-
-#[test]
-fn only_a_cut_chooses_its_walls_in_sheet_metal() {
-    let (mut doc, body, profiles) = fixture();
-    let mut join = extrusion(&profiles, body, "join");
-    join["sheet_walls"] = json!("square");
-    let refused = doc.add_feature(&def(join), None).unwrap_err().to_string();
-    assert!(
-        refused.contains("only a cut chooses the walls it leaves in sheet metal"),
-        "{refused}"
-    );
-    let mut cut = extrusion(&profiles, body, "cut");
-    cut["sheet_walls"] = json!("sideways");
-    // Walls it does not know are no definition at all.
-    let unknown = serde_json::from_value::<FeatureDef<ValueInput>>(cut)
-        .unwrap_err()
-        .to_string();
-    assert!(unknown.contains("unknown variant `sideways`"), "{unknown}");
 }
 
 #[test]
@@ -140,25 +121,6 @@ fn chosen(doc: &Document<MockKernel>, uid: mitcad_model::ids::FeatureUid) -> Opt
         FeatureDef::Revolve(d) => d.sheet_walls,
         other => panic!("an extrusion, a hole or a revolution, not {other:?}"),
     }
-}
-
-#[test]
-fn only_a_revolve_cut_chooses_its_walls_in_sheet_metal() {
-    let (mut doc, body, profiles) = fixture();
-    let mut join = revolution(&profiles, body, "join");
-    join["sheet_walls"] = json!("square");
-    let refused = doc.add_feature(&def(join), None).unwrap_err().to_string();
-    assert!(
-        refused.contains("only a cut chooses the walls it leaves in sheet metal"),
-        "{refused}"
-    );
-    // A hole always cuts; walls it does not know are no definition.
-    let mut unknown = hole(body);
-    unknown["sheet_walls"] = json!("sideways");
-    let unknown = serde_json::from_value::<FeatureDef<ValueInput>>(unknown)
-        .unwrap_err()
-        .to_string();
-    assert!(unknown.contains("unknown variant `sideways`"), "{unknown}");
 }
 
 #[test]

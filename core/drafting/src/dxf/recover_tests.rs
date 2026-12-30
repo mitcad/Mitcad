@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Recover of a damaged DXF file (mitcad#5229): the line's synthetic
 //! drawing ([`sample_drawing`]) damaged by the tests themselves (cut at a
-//! chosen byte, a line's bytes changed, a section's, table's or block's
-//! end removed, sections missing), read as far as it can be with the
-//! repairs counted by kind; a file beyond recovery refused in words.
+//! chosen byte, a line's bytes changed, a table's or block's end removed,
+//! sections missing), read as far as it can be with the repairs counted
+//! by kind.
 
 use super::recover::mend;
 use super::{read, sample_drawing};
@@ -51,27 +51,6 @@ fn next_code(text: &str, start: usize, code: &str) -> usize {
         at += line.len();
     }
     panic!("no group {code} after {start}");
-}
-
-#[test]
-fn a_whole_file_is_recovered_as_it_is_read() {
-    let text = sample();
-    let whole = read(text.as_bytes()).unwrap();
-    let (pairs, mended) = mend(text.as_bytes()).unwrap();
-    assert_eq!(mended, Default::default(), "nothing mended");
-    assert_eq!(
-        pairs.len(),
-        mitcad_dxf::tokenize(text.as_bytes()).unwrap().len()
-    );
-    let (got, recovery) = recover::dxf(text.as_bytes()).unwrap();
-    assert!(recovery.repairs.is_empty(), "{:?}", recovery.repairs);
-    assert_eq!(got.read_count(), whole.read_count());
-    assert_eq!(recovery.entities, whole.read_count());
-    assert!(
-        recovery.summary().contains("nothing was found damaged"),
-        "{}",
-        recovery.summary()
-    );
 }
 
 #[test]
@@ -143,25 +122,6 @@ fn a_line_whose_bytes_changed_is_skipped_up_to_the_next_record() {
 }
 
 #[test]
-fn a_section_whose_end_was_removed_is_closed_where_the_next_starts() {
-    let text = sample();
-    let whole = read(text.as_bytes()).unwrap().read_count();
-    // The tables' section's end removed: the blocks' section follows.
-    let damaged = text.replacen("0\nENDTAB\n0\nENDSEC\n", "0\nENDTAB\n", 1);
-    assert_ne!(damaged, text);
-    let (got, recovery) = recover::dxf(damaged.as_bytes()).unwrap();
-    assert_eq!(recovery.count(Repair::SectionsClosed), 1);
-    assert_eq!(recovery.repairs.len(), 1, "{:?}", recovery.repairs);
-    // The blocks' section is read: the door block and its references.
-    assert_eq!(got.read_count(), whole);
-    assert!(
-        recovery
-            .summary()
-            .contains("1 section closed where it broke off")
-    );
-}
-
-#[test]
 fn a_table_and_a_block_whose_ends_were_removed_are_closed() {
     let text = sample();
     let whole = read(text.as_bytes()).unwrap().read_count();
@@ -182,6 +142,11 @@ fn a_table_and_a_block_whose_ends_were_removed_are_closed() {
         summary.contains("1 block definition closed where it broke off"),
         "{summary}"
     );
+    // A section's own end removed: closed where the next starts.
+    let damaged = text.replacen("0\nENDTAB\n0\nENDSEC\n", "0\nENDTAB\n", 1);
+    let (got, recovery) = recover::dxf(damaged.as_bytes()).unwrap();
+    assert_eq!(recovery.count(Repair::SectionsClosed), 1);
+    assert_eq!(got.read_count(), whole);
 }
 
 #[test]

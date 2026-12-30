@@ -393,13 +393,14 @@ fn a_split_does_not_change_what_is_outside_the_wing() {
 }
 
 /// A name that a removed section gave: in a stored wing its parameter
-/// stays while a formula uses it, in a definition the value moves.
+/// stays while a formula uses it. (In a definition the value moves: the
+/// sections' unit tests.)
 #[test]
 fn a_removed_section_leaves_the_names_others_use() {
     let mut def = cranked();
     def["sections"][0]["chord"] = json!("C1 = 240 mm");
     def["sections"][1]["chord"] = json!("C1 * 0.8");
-    let mut doc = design(def.clone());
+    let mut doc = design(def);
     let fields = json!({"op": "remove", "section": "p1"});
     assert_eq!(edit(&mut doc, fields), "p2");
     let chord = ok(&doc)["sections"][0]["chord"].clone();
@@ -415,56 +416,6 @@ fn a_removed_section_leaves_the_names_others_use() {
     let mut opened = Document::from_json(&saved, kernel).unwrap();
     opened.recompute();
     assert_eq!(opened.to_json(), saved);
-
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().stitch_closes.set(true);
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "HalfSpan", "expression": "1000 mm"}),
-    );
-    let answer = query(
-        &doc,
-        json!({"query": "wing_sections", "def": def, "op": "remove", "section": "p1"}),
-    );
-    assert_eq!(answer["def"]["sections"][0]["chord"], "(240 mm) * 0.8");
-    // It is a wing as it stands.
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": answer["def"]}),
-    );
-    let chord = ok(&doc)["sections"][0]["chord"].clone();
-    near(&parameter(&doc, &chord)["value"], 192.0);
-}
-
-/// The section after a removed one keeps the airfoil and the chord it
-/// followed, with their parameters.
-#[test]
-fn a_removed_section_s_airfoil_and_chord_go_to_the_one_that_followed() {
-    let mut def = cranked();
-    def["sections"][1]["chord"] = json!("C2 = 200 mm");
-    def["sections"][1]["profile"] = naca("Thin = 10 %");
-    let third = json!({"id": "p3", "span": "100 mm"});
-    def["sections"].as_array_mut().unwrap().push(third);
-    let mut doc = design(def);
-    let stations = |doc: &Document<MockKernel>| {
-        let info = query(doc, json!({"query": "wing_info", "uid": "F1"}));
-        info["stations"].as_array().unwrap().clone()
-    };
-    let before = stations(&doc);
-    assert_eq!(
-        edit(&mut doc, json!({"op": "remove", "section": "p2"})),
-        "p3"
-    );
-    let after = ok(&doc);
-    assert_eq!(ids(&after), ["p1", "p3"]);
-    let last = &after["sections"][1];
-    assert_eq!(last["chord"], "C2");
-    assert_eq!(last["profile"]["thickness_ratio"], "Thin");
-    let now = stations(&doc);
-    for field in ["chord", "profile"] {
-        assert_eq!(now[2][field], before[3][field], "{field}");
-        assert_eq!(now[1][field], before[1][field], "{field}");
-    }
 }
 
 #[test]

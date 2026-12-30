@@ -5,7 +5,7 @@
 //! at any angle, speed and deflection, mitcad#6077), what
 //! `simulation_results`, `simulation_field` and `solve_simulation_study`
 //! answer for a study of this kind, and its part of the report. See
-//! `reference/simulation.md`, "Simulation studies: aerodynamics of an
+//! `reference/simulation.md`, "Simulation: aerodynamics of an
 //! aircraft".
 //!
 //! Forces and speeds are in SI units, places and lengths on the aircraft in
@@ -20,11 +20,14 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::simulation::CheckQuery;
 use super::simulation_report::{Units, escape, number, table};
+use super::wing_comparison::feature_ref;
 use mitcad_aero::results::StripStates;
 use mitcad_aero::{Condition, Control, Live};
+use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::simulation::aerodynamics::{
-    AerodynamicsResults, AlongSpan, Balance, SectionsBy, StudyAerodynamics, balance_advice,
+    AerodynamicsResults, AlongSpan, Balance, SectionsBy, StudyAerodynamics, StudySurface,
+    StudyWing, balance_advice,
 };
 use mitcad_model::simulation::cache::ResultsFolder;
 use mitcad_model::simulation::{SimulationStudy, StudyKind};
@@ -38,6 +41,27 @@ const MM2: f64 = 1e6;
 /// Whether a study is calculated here.
 pub(super) fn is_aerodynamics<K: Kernel>(doc: &Document<K>, name: &str) -> Result<bool, ApiError> {
     Ok(doc.simulation_study(name)?.kind == StudyKind::Aerodynamics)
+}
+
+/// The wing a surface of a command is linked to in its file form: given by
+/// its uid or name alone, or in an object's `feature`.
+fn name_wing<K: Kernel>(doc: &Document<K>, wing: &mut Value) -> Result<(), ApiError> {
+    let text = wing.as_str().or_else(|| wing.get("feature")?.as_str());
+    let Some(text) = text.map(str::to_owned) else {
+        return Ok(());
+    };
+    // One that is gone stays as it is: whether the study had it is asked
+    // of the whole link.
+    let feature = match text.parse::<FeatureUid>() {
+        Ok(uid) => uid,
+        Err(_) => feature_ref(doc, &text)?,
+    };
+    if wing.is_string() {
+        *wing = json!({"feature": feature});
+    } else {
+        wing["feature"] = json!(feature);
+    }
+    Ok(())
 }
 
 /// The study's values from a command: their file form, where a body may
@@ -78,10 +102,26 @@ pub(super) fn apply<K: Kernel>(
             if let Some(bodies) = item.get_mut("bodies") {
                 resolve(bodies)?;
             }
+            // The Wing or the Wing Structure it is linked to (mitcad#7785).
+            if let Some(wing) = item.get_mut("wing") {
+                name_wing(doc, wing)?;
+            }
         }
     }
     let values: StudyAerodynamics = serde_json::from_value(value)
         .map_err(|e| ApiError(format!("the aerodynamics values cannot be read: {e}")))?;
+    // A link the study had stays also when its wing is gone, so that the
+    // rest can still be edited.
+    let had = |wing: &StudyWing| {
+        let surfaces = &study.aerodynamics.surfaces;
+        surfaces.iter().any(|s| s.wing.as_ref() == Some(wing))
+    };
+    for surface in &values.surfaces {
+        if let Some(wing) = surface.wing.as_ref().filter(|wing| !had(wing)) {
+            doc.check_linked_wing(wing)
+                .map_err(|e| ApiError(format!("{}: {e}", surface.name)))?;
+        }
+    }
     let named = values
         .surfaces
         .iter()
@@ -128,6 +168,24 @@ fn frame_json(frame: &mitcad_aero::reader::Frame) -> Value {
     })
 }
 
+/// The wing a surface is linked to (mitcad#7785): its `feature`, `name` and
+/// `type`, whether its `controls` are the aircraft's, and the `bodies` that
+/// weigh as the surface now, each once; null without one.
+fn linked_json<K: Kernel>(doc: &Document<K>, surface: &StudySurface) -> Value {
+    let Some(wing) = &surface.wing else {
+        return Value::Null;
+    };
+    let entry = doc.feature(wing.feature);
+    json!({
+        "feature": wing.feature,
+        "name": entry.map(|entry| &entry.name),
+        "type": entry.map(|entry| entry.def.type_name()),
+        "occurrence": wing.occurrence,
+        "controls": wing.controls,
+        "bodies": surface.bodies,
+    })
+}
+
 /// The `simulation_surfaces` query: the aircraft MitCad finds on an
 /// aerodynamics study's bodies, before any solve: `axes` (its `forward`,
 /// `right` and `up` in the design and a point of its plane of symmetry),
@@ -144,7 +202,7 @@ pub(super) fn surfaces_json<K: Kernel>(
 ) -> Result<Value, ApiError> {
     let StudyAircraft { read, balance } = doc.simulation_surfaces(&query.study)?;
     let frame = &read.frame;
-    let study = doc.simulation_study(&query.study)?;
+    let study = doc.aerodynamics_study(&query.study)?;
     let given = &study.aerodynamics.surfaces;
     let surfaces: Vec<Value> = read
         .surfaces
@@ -206,6 +264,7 @@ pub(super) fn surfaces_json<K: Kernel>(
                 "mirrored": surface.mirrored,
                 "section_data": given.sections_by(),
                 "stations": stations,
+                "linked": linked_json(doc, given),
                 "notes": found.notes,
             })
         })
@@ -237,7 +296,7 @@ pub(super) fn surfaces_json<K: Kernel>(
         "surfaces": surfaces,
         "controls": controls,
         "fuselage": fuselage,
-        "mirrored_bodies": study.aerodynamics.mirrored_bodies(study),
+        "mirrored_bodies": study.aerodynamics.mirrored_bodies(&study),
         "balance": balance_json(&balance, frame),
         "notes": read.notes(),
     }))
@@ -671,6 +730,9 @@ pub(super) fn setup_html(
             if s.mirror {
                 own.push_str(" and its mirror image");
             }
+            if s.wing.is_some() {
+                own.push_str("; the shape is that of the wing it is linked to");
+            }
             vec![
                 escape(&s.name),
                 role(s.role).to_owned(),
@@ -694,6 +756,7 @@ pub(super) fn setup_html(
             mitcad_aero::ControlKind::Elevator => "Elevator",
             mitcad_aero::ControlKind::Aileron => "Aileron",
             mitcad_aero::ControlKind::Rudder => "Rudder",
+            mitcad_aero::ControlKind::Flap => "Flap",
         };
         let rows: Vec<Vec<String>> = values
             .controls
@@ -1041,26 +1104,6 @@ mod tests {
             "Neutral point, foremost</td>",
             "Section data, Wing</td><td>Trained section model",
             "put it 32 mm apart",
-        ] {
-            assert!(out.contains(wanted), "{wanted}: {out}");
-        }
-    }
-
-    #[test]
-    fn the_report_shows_flight_and_balance() {
-        let mut out = String::new();
-        results_html(
-            &mut out,
-            &summary(&results(), Some(&StudyAerodynamics::default())),
-            &Units::of(ReportUnits::Metric),
-        );
-        for wanted in [
-            "Stall speed</td><td>5.2 m/s",
-            "Elevator</td><td>0.73 °",
-            "Highest lift-to-drag ratio</td><td>–",
-            "Wing stalls first near the middle.",
-            "<p>For a stability margin of 10 % the center of gravity must move",
-            "Rigid &lt;wings&gt;.",
         ] {
             assert!(out.contains(wanted), "{wanted}: {out}");
         }

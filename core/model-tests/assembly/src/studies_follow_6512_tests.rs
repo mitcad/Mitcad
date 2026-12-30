@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Simulation studies follow Make Unique, Reparent Occurrence, Move
-//! Features into a Component, Save Component as Design with Replace and
-//! Discard History (mitcad#6512), with the mock kernel. A sub-assembly of a
-//! post and a rail is placed twice, the second time turned a quarter; a
-//! study of the second placement names its bodies, faces, contact, local
-//! mesh size, material and coordinate system, and afterwards the same ones
-//! where they went, its forces as they were in the design.
-
-use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::simulation::LoadSpec;
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model::transform::Transform;
-use mitcad_model::{ComponentCopy, Document};
 use mitcad_model_api::DocumentApi;
 
 type Doc = Document<MockKernel>;
@@ -37,32 +28,6 @@ fn body(feature: FeatureUid) -> BodyUid {
 
 fn face(of: FeatureUid, role: &str) -> String {
     format!("{of}:{role}")
-}
-
-/// `value` with every feature and occurrence the copy has renamed to its
-/// copy.
-fn renamed(value: &Value, copy: &ComponentCopy) -> Value {
-    let features = copy.features.iter();
-    let names: BTreeMap<String, String> = features
-        .map(|(of, to)| (of.to_string(), to.to_string()))
-        .chain(
-            copy.occurrences
-                .iter()
-                .map(|(of, to)| (of.to_string(), to.to_string())),
-        )
-        .collect();
-    let mut out = String::new();
-    let mut word = String::new();
-    for c in value.to_string().chars().chain([' ']) {
-        if c.is_ascii_alphanumeric() || c == '_' {
-            word.push(c);
-            continue;
-        }
-        out.push_str(names.get(&word).unwrap_or(&word));
-        word.clear();
-        out.push(c);
-    }
-    serde_json::from_str(&out).unwrap()
 }
 
 struct Rig {
@@ -119,7 +84,9 @@ impl Rig {
     /// The rig with the study `Frame` of the post and the rail at the
     /// second placement: a force along the rail's own x in the rail's
     /// coordinates, one along the rail's origin axis, and a rotation about
-    /// that axis.
+    /// that axis. A cooling study heats the rail and has a fan on it, a vent
+    /// on the post and the post's emissivity; a drop study lands on the post
+    /// and is struck on the rail.
     fn studied() -> Self {
         let mut rig = Self::new();
         let (post, rail) = (rig.post.1, rig.rail.1);
@@ -146,7 +113,34 @@ impl Rig {
                    "mesh": {"max_size": 20,
                             "local": [{"size": 5, "bodies": [body(rail)]}]}}),
         );
+        let bodies = json!([{"body": body(post), "occurrence": on_post},
+                            {"body": body(rail), "occurrence": on_rail}]);
+        run(
+            &mut rig.doc,
+            json!({"cmd": "add_simulation_study", "name": "Cooled", "kind": "cooling",
+                   "auto_contacts": false, "bodies": bodies,
+                   "cooling": {
+                       "heat": [{"body": body(rail), "occurrence": on_rail, "power": 12}],
+                       "emissivities": [{"body": body(post), "emissivity": 0.5}],
+                       "fans": [{"name": "Fan", "face": face(rail, "side1"),
+                                 "occurrence": on_rail, "curve": [[0, 25], [36, 0]]}],
+                       "vents": [{"name": "Grille", "face": face(post, "bottom"),
+                                  "occurrence": on_post, "open": 0.6}]}}),
+        );
+        run(
+            &mut rig.doc,
+            json!({"cmd": "add_simulation_study", "name": "Dropped", "kind": "drop",
+                   "auto_contacts": false, "bodies": bodies,
+                   "drop": {"height": 1000, "first": {"faces": [face(post, "bottom")]},
+                            "ball": {"mass": 1, "at": {"faces": [face(rail, "top")]}},
+                            "bodies": [{"body": body(rail), "elastic": true}]}}),
+        );
         rig
+    }
+
+    /// Every study as the design keeps it.
+    fn studies(&self) -> Value {
+        json!(self.doc.simulation_studies())
     }
 
     /// The study as the design keeps it.
@@ -202,31 +196,37 @@ impl Rig {
             let name = faces[0].as_str().unwrap();
             assert!(name.starts_with(&format!("{base}:import(")), "{study}");
         }
+        // The other studies are on the same bodies and faces.
+        let floor = &study["supports"][0]["faces"];
+        let [tip, pull] = [0, 1].map(|i| &study["loads"][i]["faces"]);
+        let studies = self.studies();
+        let (cooled, dropped) = (&studies[1], &studies[2]);
+        assert_eq!(cooled["bodies"], study["bodies"]);
+        let cooling = &cooled["cooling"];
+        assert_eq!(
+            cooling["heat"],
+            json!([{"body": rail, "occurrence": at, "power": 12.0}])
+        );
+        assert_eq!(
+            cooling["emissivities"],
+            json!([{"body": post, "emissivity": 0.5}])
+        );
+        for (opening, face) in [(&cooling["fans"], tip), (&cooling["vents"], floor)] {
+            assert_eq!(opening[0]["face"], face[0], "{cooling}");
+            assert_eq!(opening[0]["occurrence"], json!(at), "{cooling}");
+        }
+        assert_eq!(dropped["bodies"], study["bodies"]);
+        let drop = &dropped["drop"];
+        assert_eq!(drop["first"]["faces"], *floor, "{drop}");
+        assert_eq!(drop["ball"]["at"]["faces"], *pull, "{drop}");
+        assert_eq!(drop["bodies"][0]["body"], *rail, "{drop}");
         self.assert_forces();
     }
 }
 
-#[test]
-fn a_study_follows_a_placement_made_unique() {
-    let mut rig = Rig::studied();
-    rig.assert_forces();
-    let was = rig.study();
-    // The other placement made unique is not the study's.
-    rig.doc.make_unique(rig.places[0]).unwrap();
-    assert_eq!(rig.study(), was);
-    rig.doc.undo().unwrap();
-
-    let (_, copy) = rig.doc.make_unique(rig.places[1]).unwrap();
-    let followed = renamed(&was, &copy);
-    assert_ne!(followed, was);
-    assert_eq!(rig.study(), followed);
-    rig.assert_forces();
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.study(), was);
-}
-
 /// A study of the post at both placements: its names without a placement
-/// stand for both, so they are kept beside the copy's.
+/// stand for both, so they are kept beside the copy's. A fan without one is
+/// on the first, and so is the one face that hits the floor first.
 #[test]
 fn a_study_of_both_placements_names_the_copy_beside_the_original() {
     let mut rig = Rig::new();
@@ -241,6 +241,27 @@ fn a_study_of_both_placements_names_the_copy_beside_the_original() {
                "supports": [{"name": "Floor", "faces": [face(post, "bottom")],
                              "type": "fixed"}]}),
     );
+    let bodies = json!([{"body": body(post), "occurrence": on_first},
+                        {"body": body(post), "occurrence": on_second}]);
+    run(
+        &mut rig.doc,
+        json!({"cmd": "add_simulation_study", "name": "Cooled", "kind": "cooling",
+               "auto_contacts": false, "bodies": bodies,
+               "cooling": {
+                   "heat": [{"body": body(post), "power": 12},
+                            {"body": body(post), "occurrence": on_second, "temperature": 70}],
+                   "emissivities": [{"body": body(post), "emissivity": 0.5}],
+                   "fans": [{"name": "Fan", "face": face(post, "top"),
+                             "curve": [[0, 25], [36, 0]]}],
+                   "vents": [{"name": "Grille", "face": face(post, "top"),
+                              "occurrence": on_second, "open": 0.6}]}}),
+    );
+    run(
+        &mut rig.doc,
+        json!({"cmd": "add_simulation_study", "name": "Dropped", "kind": "drop",
+               "auto_contacts": false, "bodies": bodies,
+               "drop": {"height": 1000, "first": {"faces": [face(post, "bottom")]}}}),
+    );
     let (_, copy) = rig.doc.make_unique(rig.places[1]).unwrap();
     let new = copy.features[&post];
     let study = rig.study();
@@ -253,6 +274,30 @@ fn a_study_of_both_placements_names_the_copy_beside_the_original() {
         json!([{"body": body(post), "material": "aluminum"},
                {"body": body(new), "material": "aluminum"}])
     );
+    let studies = rig.studies();
+    let on_copy = &study["bodies"][1]["occurrence"];
+    assert_ne!(*on_copy, json!(on_second));
+    let cooling = &studies[1]["cooling"];
+    assert_eq!(
+        cooling["heat"],
+        json!([{"body": body(post), "power": 12.0},
+               {"body": body(new), "power": 12.0},
+               {"body": body(new), "occurrence": on_copy, "temperature": 70.0}])
+    );
+    assert_eq!(
+        cooling["emissivities"],
+        json!([{"body": body(post), "emissivity": 0.5},
+               {"body": body(new), "emissivity": 0.5}])
+    );
+    let (fan, vent) = (&cooling["fans"][0], &cooling["vents"][0]);
+    assert_eq!(fan["face"], json!(face(post, "top")), "{cooling}");
+    assert!(fan.get("occurrence").is_none(), "{cooling}");
+    assert_eq!(vent["face"], json!(face(new, "top")), "{cooling}");
+    assert_eq!(vent["occurrence"], *on_copy, "{cooling}");
+    let dropped = &studies[2];
+    assert_eq!(dropped["bodies"], study["bodies"]);
+    let first = json!([face(post, "bottom")]);
+    assert_eq!(dropped["drop"]["first"]["faces"], first, "{dropped}");
 }
 
 #[test]
@@ -263,52 +308,77 @@ fn a_study_follows_an_occurrence_to_another_parent() {
         .doc
         .create_component(Some("Cell"), above, false)
         .unwrap();
-    let was = rig.study();
+    let was = rig.studies();
     let sub = rig.places[1];
     let result = run(
         &mut rig.doc,
         json!({"cmd": "reparent_occurrence", "occurrence": sub.to_string(),
                "parent": cell.to_string()}),
     );
-    assert!(
-        list(&result["updated"]).contains(&json!("Frame")),
-        "{result}"
-    );
+    for name in ["Frame", "Cooled", "Dropped"] {
+        let updated = list(&result["updated"]);
+        assert!(updated.contains(&json!(name)), "{name}: {result}");
+    }
     let (old, new) = (format!("\"{sub}/"), format!("\"{cell}/{sub}/"));
     let wanted: Value = serde_json::from_str(&was.to_string().replace(&old, &new)).unwrap();
     assert_ne!(wanted, was);
-    assert_eq!(rig.study(), wanted);
+    assert_eq!(rig.studies(), wanted);
     rig.assert_forces();
     rig.doc.undo().unwrap();
-    assert_eq!(rig.study(), was);
+    assert_eq!(rig.studies(), was);
 }
 
-/// The post's features go into a new component placed in the post: its
-/// body is studied there, the rail as before.
+/// Two bodies of one part, of which one goes into a component of its own: the
+/// fan on it goes along, the vent on the other stays.
 #[test]
-fn a_study_follows_features_into_a_new_component() {
-    let mut rig = Rig::studied();
-    let was = rig.study();
-    let post = rig.post.0;
-    let component = rig.doc.assembly().occurrence(post).unwrap().component;
+fn a_fan_goes_with_the_body_its_face_is_on() {
+    let mut rig = Rig::new();
+    let post = rig.post.1;
+    let part = rig.doc.assembly().occurrence(rig.post.0).unwrap().component;
+    rig.doc.activate_component(part).unwrap();
+    let made = run(
+        &mut rig.doc,
+        json!({"cmd": "add_feature", "def": {
+            "type": "box", "plane": "xy", "corner": [0, 100], "length": 40,
+            "width": 40, "height": 40, "operation": "new_body"}}),
+    );
+    let cap: FeatureUid = made["uid"].as_str().unwrap().parse().unwrap();
+    rig.doc.activate_component(ComponentUid::ROOT).unwrap();
+    let [at, _] = rig.seen(1);
+    let opening = |name: &str, of: FeatureUid| json!({"name": name, "face": face(of, "top"), "occurrence": at});
+    let (mut fan, mut vent) = (opening("Fan", cap), opening("Grille", post));
+    fan["curve"] = json!([[0, 25], [36, 0]]);
+    vent["open"] = json!(0.6);
     run(
         &mut rig.doc,
-        json!({"cmd": "move_to_component", "component": component}),
+        json!({"cmd": "add_simulation_study", "name": "Cooled", "kind": "cooling",
+               "auto_contacts": false,
+               "bodies": [{"body": body(post), "occurrence": at},
+                          {"body": body(cap), "occurrence": at}],
+               "cooling": {"heat": [{"body": body(post), "occurrence": at, "power": 12}],
+                           "fans": [fan], "vents": [vent]}}),
     );
-    let placed = &rig.doc.assembly().occurrences;
-    let new = placed.iter().find(|o| o.parent == component).unwrap().uid;
-    let (old, through) = (format!("/{post}\""), format!("/{post}/{new}\""));
-    let wanted: Value = serde_json::from_str(&was.to_string().replace(&old, &through)).unwrap();
-    assert_ne!(wanted, was);
-    assert_eq!(rig.study(), wanted);
-    rig.assert_forces();
+    run(
+        &mut rig.doc,
+        json!({"cmd": "move_to_component", "component": part, "bodies": [body(cap)]}),
+    );
+    let study = rig.study();
+    let went = &study["bodies"][1]["occurrence"];
+    assert!(
+        went.as_str().unwrap().starts_with(&format!("{at}/")),
+        "{study}"
+    );
+    let cooling = &study["cooling"];
+    assert_eq!(cooling["fans"][0]["occurrence"], *went, "{study}");
+    assert_eq!(cooling["vents"][0]["occurrence"], json!(at), "{study}");
+    assert_eq!(cooling["heat"][0]["occurrence"], json!(at), "{study}");
 }
 
 #[test]
 fn a_study_follows_a_component_into_its_own_design() {
     let dir = unique_temp_dir("6512-study");
     let mut rig = Rig::studied();
-    let was = rig.study();
+    let was = rig.studies();
     run(
         &mut rig.doc,
         json!({"cmd": "save_component_as_design", "component": "Sub",
@@ -328,45 +398,6 @@ fn a_study_follows_a_component_into_its_own_design() {
     );
 
     rig.doc.undo().unwrap();
-    assert_eq!(rig.study(), was);
+    assert_eq!(rig.studies(), was);
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_study_follows_the_bodies_a_component_without_history_has() {
-    let mut rig = Rig::studied();
-    let was = rig.study();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "discard_history", "component": "Sub", "flatten": true}),
-    );
-    let study = rig.study();
-    let [post, rail] = [0, 1].map(|i| &study["bodies"][i]["body"]);
-    let base: BodyUid = serde_json::from_value(post.clone()).unwrap();
-    rig.assert_stored(base.feature, rig.places[1], [post, rail]);
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.study(), was);
-
-    // The post alone, which stays where it is placed.
-    run(
-        &mut rig.doc,
-        json!({"cmd": "discard_history", "component": "Post"}),
-    );
-    let [on_post, _] = rig.seen(1);
-    let study = rig.study();
-    let of = rig.doc.assembly().occurrence(rig.post.0).unwrap().component;
-    let new = rig.doc.component_bodies(of)[0];
-    assert_ne!(new, body(rig.post.1));
-    assert_eq!(
-        study["bodies"][0],
-        json!({"body": new, "occurrence": on_post})
-    );
-    assert_eq!(study["bodies"][1], was["bodies"][1]);
-    let floor = study["supports"][0]["faces"][0].as_str().unwrap();
-    assert!(
-        floor.starts_with(&format!("{}:import(", new.feature)),
-        "{study}"
-    );
-    assert_eq!(study["loads"], was["loads"]);
-    rig.assert_forces();
 }

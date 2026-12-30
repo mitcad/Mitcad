@@ -11,9 +11,7 @@
 #      so Count is set before the mating plate), then Body4 as the mating
 #      plate: the slots and pockets take 2 x 269.4 mm3 from Body3, the one
 #      screw's hole that meets Body4 48.255.
-# Run by tools/ui-laser-sheet-test.sh (Linux),
-# tools/ui-windows-laser-sheet-test.ps1 (Windows) and
-# tools/ui-macos-laser-sheet-test.sh (macOS).
+# Run by tools/ui-laser-sheet-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

@@ -42,6 +42,7 @@
 #include <optional>
 #include <utility>
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -211,6 +212,16 @@ bool placeAtFrame(CommandState& state, const CommandContext& context, const Buil
 // take placements: Belt Drive's check of a pulley made before); empty when
 // it cannot be told.
 QJsonObject atOfFeature(const QJsonObject& def, const QString& uid, const CommandContext& context);
+// What a click on a flat face snaps to as Place On's clicks do: the face's
+// vertices, its circles' centres and its edges' middles, the nearest
+// within `tolerance` (mm) of the item's `at`, in the coordinates of the
+// face's component; none without one (mitcad#6892: Mount Component).
+std::optional<gp_Pnt> snapOnFace(const SelectionItem& face, double tolerance, const CommandContext& context);
+// The step a click's distances round to where a pixel is `pixel` mm, as
+// their handles' drags do.
+double clickStep(double pixel);
+// The colours of Reference 1 and 2 (`which` 0 and 1).
+QColor referenceColor(int which);
 // Evaluates a definition's value slot (a number, or a parameter's name or
 // an expression) as a length or an angle ("length", "angle"); NaN when it
 // does not evaluate.

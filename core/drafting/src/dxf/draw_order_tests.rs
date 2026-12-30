@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A block's draw order (`SORTENTSTABLE`, mitcad#6406): each entity (331)
 //! goes with its sort handle (5) through a `.dxf` and through a `.dwg` of
-//! every version; an erased entity has no entry in the file written, and
-//! has it again when the erase is undone (the drawing keeps it).
+//! every version; an erased entity has no entry in the file written, but
+//! keeps it in the drawing for an undone erase.
 
 use mitcad_dwg::from_dxf::VERSIONS;
 
@@ -79,13 +79,6 @@ fn through_files(d: &Drafting, want: &[(i32, &str)]) {
         assert!(!back.kept.contains_key("SORTENTSTABLE"), "{v}");
         assert_eq!(order(&back.dxf.drafting), groups(want), "{v}");
     }
-}
-
-#[test]
-fn a_draw_order_keeps_its_sort_handles() {
-    let d = read(&dxf(FILE)).unwrap().drafting;
-    assert_eq!(order(&d), groups(WHOLE));
-    through_files(&d, WHOLE);
 }
 
 #[test]

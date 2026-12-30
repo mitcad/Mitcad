@@ -175,6 +175,8 @@ geometry::SweepSpec sweep_spec_of(rust::Str feature, const Frame& frame, const S
   if (input.has_end_tip) {
     spec.end_tip = gp_Pnt(input.end_tip[0], input.end_tip[1], input.end_tip[2]);
   }
+  // A sweep of a design from before 0.97 (mitcad#7741).
+  spec.older_start = input.older_start;
   return spec;
 }
 

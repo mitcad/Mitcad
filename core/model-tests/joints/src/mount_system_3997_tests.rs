@@ -12,8 +12,7 @@
 //!   board with a grid of its pitch: the new board's facing edge frame on
 //!   the target's, the target's orientation kept, on the cell clicked;
 //!   fronts flush, the pitch going on across the seam, touching without
-//!   overlap; on every edge, on a target turned in its assembly, and
-//!   following the target's columns. A frame, a turn chosen by hand and a
+//!   overlap; on every edge, and following the target's columns. A frame, a turn chosen by hand and a
 //!   click on the front face place as before.
 //!
 //! The boards' front face is at z = 0, their body from -thickness to 0;
@@ -150,6 +149,20 @@ fn board(thickness: f64, system: Option<&str>) -> String {
     doc.to_json()
 }
 
+/// The Lite board with its columns an option to choose (mitcad#7602), 3 in
+/// its row.
+fn board_with_options() -> String {
+    let mut doc =
+        Document::from_json(&board(4.0, Some("openGrid Lite")), kernel()).expect("the board");
+    command(
+        &mut doc,
+        json!({"cmd": "set_configurations", "configurations": {
+            "options": ["Cols"], "default": "Three",
+            "rows": [{"name": "Three", "values": {"Cols": "3"}}]}}),
+    );
+    doc.to_json()
+}
+
 /// A library board's design of cells not square: `cols` x `rows` cells of
 /// `pitch`, 6.8 mm thick, of no system.
 fn board_of(pitch: [f64; 2], cols: &str, rows: &str) -> String {
@@ -281,6 +294,7 @@ fn library() -> Arc<Parts> {
         board(HEAVY, Some("openGrid Heavy")),
     );
     add("board-plain", "Plain board", board(6.8, None));
+    add("board-options", "Board in sizes", board_with_options());
     add("baseplate", "Baseplate", baseplate());
     add("bin2x1", "Bin 2x1", bin2x1());
     // 2 x 3 cells of 42 x 28 mm: 84 x 84.
@@ -698,26 +712,42 @@ fn boards_go_beside_the_other_edges_too() {
     let past = b.preview("board-full", b.at("side2", [400.0, 56.0, -3.0]));
     assert_eq!(past["edge"]["cell"], 9, "{past}");
     b.assert_board_at(&world(&past), [252.0, 56.0, 0.0], 6.8);
-}
 
-#[test]
-fn a_board_goes_beside_a_target_turned_in_its_assembly() {
-    // Turned so that its x is the design's z and its front faces -y, and
-    // moved.
+    // A click that takes the right edge's frame, which lies in the face,
+    // places as one on the face.
+    let frames = query(
+        &b.doc,
+        json!({"query": "mount_frames", "occurrence": "Target:1"}),
+    );
+    let right = frames["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "RightEdge")
+        .unwrap_or_else(|| panic!("no RightEdge in {frames}"));
+    let by_frame = b.preview(
+        "board-full",
+        json!({"at": {"occurrence": "Target:1", "geometry": right["feature"],
+                      "point": [280.0, 45.0, 0.0]}}),
+    );
+    assert_eq!(by_frame["edge"]["cell"], 1, "{by_frame}");
+    b.assert_board_at(&world(&by_frame), [280.0, 28.0, 0.0], 6.8);
+
+    // A target turned (its x the design's z, its front facing -y) and moved:
+    // the same cell, and the cells Place Component draws along its edge.
     let turned = Transform {
         linear: [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]],
         translation: [500.0, 100.0, 30.0],
     };
-    let mut b = bench(turned);
-    for (cell, x) in [(0, 20.0), (4, 130.0)] {
-        let preview = b.preview("board-lite", b.at("side2", [x, 56.0, -5.0]));
-        assert_eq!(preview["edge"]["cell"], cell, "{preview}");
-        b.assert_board_at(&world(&preview), [PITCH * cell as f64, 56.0, 0.0], 4.0);
-    }
-    let placed = b.insert("board-lite", b.at("side1", [280.0, 10.0, -5.0]));
-    assert_eq!(placed["mount"]["edge"]["frame"], "RightEdge", "{placed}");
-    assert_eq!(b.solved(&placed["joint"]), true);
-    b.assert_board_at(&b.placed(&placed["occurrence"]), [280.0, 0.0, 0.0], 4.0);
+    let b = bench(turned);
+    let right = b.preview("board-full", b.at("side1", [280.0, 45.0, -3.0]));
+    assert_eq!(right["edge"]["cell"], 1, "{right}");
+    b.assert_board_at(&world(&right), [280.0, 28.0, 0.0], 6.8);
+    let edge =
+        |key: &str| -> Vec3 { std::array::from_fn(|i| right["edge"][key][i].as_f64().unwrap()) };
+    assert_near(edge("start"), turned.apply_point([280.0, 14.0, 0.0]));
+    assert_near(edge("along"), turned.apply_vector([0.0, 1.0, 0.0]));
+    assert_near(edge("across"), turned.apply_vector([0.0, 0.0, -1.0]));
 }
 
 #[test]
@@ -778,47 +808,6 @@ fn a_frame_chosen_by_hand_and_a_click_on_the_front_place_as_before() {
 }
 
 #[test]
-fn the_edge_frames_own_grid_counts_not_another_under_the_target() {
-    let mut doc = Document::new(kernel());
-    doc.set_link_resolver(Some(library()));
-    for (name, value) in [("TargetCols", "10"), ("TargetRows", "2")] {
-        command(
-            &mut doc,
-            json!({"cmd": "add_parameter", "name": name, "expression": value, "unit": ""}),
-        );
-    }
-    let (target, at) = doc
-        .create_component(Some("Target"), Transform::IDENTITY, true)
-        .unwrap();
-    // Inside the target, before its own grid in the timeline, a component
-    // with a grid of the same pitch across the edge frames: one cell, away
-    // from the board. Its cells are not the edge's.
-    doc.create_component(Some("Insert"), Transform::IDENTITY, true)
-        .unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "joint_origin",
-            "geometry": {"origin": [0, 0, 50], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
-            "mount": {"name": "Shelf", "kind": "grid", "pitch": [PITCH, PITCH], "cells": [1, 1]}}}),
-    );
-    doc.activate_component(target).unwrap();
-    let uid = board_features(&mut doc, "TargetCols", "TargetRows", HEAVY, None);
-    doc.set_occurrence_grounded(at, true).unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let b = Bench {
-        doc,
-        body: BodyUid::new(uid, 0),
-        placement: Transform::IDENTITY,
-    };
-    // The right edge's second row: the board's own grid of two rows.
-    let preview = b.preview("board-lite", b.at("side1", [280.0, 45.0, -3.0]));
-    assert_eq!(preview["edge"]["frame"], "RightEdge", "{preview}");
-    assert_eq!(preview["edge"]["cell"], 1, "{preview}");
-    assert_eq!(preview["edge"]["cells"], 2, "{preview}");
-    b.assert_board_at(&world(&preview), [280.0, 28.0, 0.0], 4.0);
-}
-
-#[test]
 fn a_board_of_cells_not_square_goes_beside_turned_a_quarter() {
     let mut doc = Document::new(kernel());
     doc.set_link_resolver(Some(library()));
@@ -864,135 +853,6 @@ fn a_board_of_cells_not_square_goes_beside_turned_a_quarter() {
 }
 
 #[test]
-fn editing_a_frame_whose_system_is_an_expression_again_adds_no_parameter() {
-    let mut doc = Document::new(kernel());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "System", "unit": "Text",
-               "expression": "'openGrid'"}),
-    );
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-            "mount": {"name": "openGrid", "kind": "grid", "pitch": [28, 28], "cells": [3, 2],
-                      "system": "System & ' Heavy'"}}}),
-    );
-    let uid = added["uid"].clone();
-    let parameters = |doc: &Document<MockKernel>| query(doc, json!({"query": "parameters"}));
-    let count = parameters(&doc).as_array().unwrap().len();
-    let system = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "mount_frames"}))["frames"][0]["system"].clone()
-    };
-    assert_eq!(system(&doc), "openGrid Heavy");
-    for _ in 0..2 {
-        // As Joint Origin's panel loads the frame and sends it back: its
-        // own dimension as its expression, a parameter it borrows by name
-        // (CommandContext::valueText).
-        let mut def = query(&doc, json!({"query": "feature", "uid": uid}))["def"].clone();
-        let param = def["mount"]["system"]["param"]
-            .as_str()
-            .unwrap_or_else(|| panic!("no parameter in {def}"))
-            .to_owned();
-        let listed = parameters(&doc);
-        let entry = listed
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["name"] == param.as_str())
-            .cloned()
-            .unwrap();
-        let shown = if entry["owner"] == uid {
-            entry["expression"].clone()
-        } else {
-            json!(param)
-        };
-        assert_eq!(shown, "System & ' Heavy'");
-        def["mount"]["system"] = shown;
-        command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": uid, "def": def}),
-        );
-        assert_eq!(parameters(&doc).as_array().unwrap().len(), count);
-        assert_eq!(system(&doc), "openGrid Heavy");
-    }
-}
-
-#[test]
-fn a_pick_of_the_targets_edge_frame_itself_places_as_its_face_does() {
-    // The edge frame's joint origin lies in the side face: a click there
-    // may take the frame instead of the face (every other click took it in
-    // the owner's test); it places by the edge as the face does.
-    let b = bench(Transform::IDENTITY);
-    let frames = query(
-        &b.doc,
-        json!({"query": "mount_frames", "occurrence": "Target:1"}),
-    );
-    let right = frames["frames"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["name"] == "RightEdge")
-        .map(|f| f["feature"].clone())
-        .unwrap_or_else(|| panic!("no RightEdge in {frames}"));
-    let by_face = b.preview("board-lite", b.at("side1", [280.0, 45.0, -3.0]));
-    let by_frame = b.preview(
-        "board-lite",
-        json!({"at": {"occurrence": "Target:1", "geometry": right, "point": [280.0, 45.0, 0.0]}}),
-    );
-    for preview in [&by_face, &by_frame] {
-        assert_eq!(preview["frame"], "LeftEdge", "{preview}");
-        assert_eq!(preview["edge"]["frame"], "RightEdge", "{preview}");
-        assert_eq!(preview["edge"]["cell"], 1, "{preview}");
-        b.assert_board_at(&world(preview), [280.0, 28.0, 0.0], 4.0);
-    }
-    // Without a click point: the frame's own cell.
-    let at_frame = b.preview(
-        "board-lite",
-        json!({"at": {"occurrence": "Target:1", "geometry": right}}),
-    );
-    assert_eq!(at_frame["edge"]["cell"], 0, "{at_frame}");
-    // A frame chosen by hand on the frame's plane goes as on any plane.
-    let by_hand = b.preview(
-        "board-lite",
-        json!({"at": {"occurrence": "Target:1", "geometry": right, "point": [280.0, 45.0, 0.0]},
-               "frame": "openGrid"}),
-    );
-    assert_eq!(by_hand["edge"], Value::Null, "{by_hand}");
-}
-
-#[test]
-fn an_edge_placement_tells_where_the_edges_cells_are() {
-    // The zones Place Component draws: the first cell's centre at the
-    // frame's height, the ways along the edge and into the board, the pitch.
-    let b = bench(Transform::IDENTITY);
-    let top = b.preview("board-lite", b.at("side2", [127.0, 56.0, -3.0]));
-    let edge = &top["edge"];
-    let vec = |key: &str| -> Vec3 {
-        std::array::from_fn(|i| edge[key][i].as_f64().unwrap_or_else(|| panic!("{edge}")))
-    };
-    assert_near(vec("start"), [14.0, 56.0, 0.0]);
-    assert_near(vec("along"), [1.0, 0.0, 0.0]);
-    assert_near(vec("across"), [0.0, 0.0, -1.0]);
-    assert_eq!(edge["pitch"], json!(PITCH));
-    assert_eq!(edge["cells"], 10);
-    // On a target turned in its assembly, in the design's coordinates.
-    let turned = Transform {
-        linear: [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]],
-        translation: [500.0, 100.0, 30.0],
-    };
-    let b = bench(turned);
-    let right = b.preview("board-lite", b.at("side1", [280.0, 45.0, -3.0]));
-    let edge = &right["edge"];
-    let vec = |key: &str| -> Vec3 {
-        std::array::from_fn(|i| edge[key][i].as_f64().unwrap_or_else(|| panic!("{edge}")))
-    };
-    assert_near(vec("start"), turned.apply_point([280.0, 14.0, 0.0]));
-    assert_near(vec("along"), turned.apply_vector([0.0, 1.0, 0.0]));
-    assert_near(vec("across"), turned.apply_vector([0.0, 0.0, -1.0]));
-    assert_eq!(edge["cells"], 2);
-}
-
-#[test]
 fn a_library_components_origins_are_hidden_for_it_alone_unless_asked() {
     use mitcad_model::Folder;
     let mut b = bench(Transform::IDENTITY);
@@ -1028,17 +888,150 @@ fn a_library_components_origins_are_hidden_for_it_alone_unless_asked() {
     assert!(b.doc.folder_shown(lite, Folder::Origins));
     b.doc.undo();
     assert!(!b.doc.folder_shown(lite, Folder::Origins));
-    // Saved and opened: kept.
+    // Without an entry of its own, so that none can be missing
+    // (mitcad#7679). Saved and opened: hidden.
+    assert!(b.doc.display().folders.is_empty());
     let reopened = Document::from_json(&b.doc.to_json(), kernel()).unwrap();
     assert!(!reopened.folder_shown(lite, Folder::Origins));
-
+    // A copy of the design without its display state: hidden all the same,
+    // for the application too.
+    let mut bare: Value = serde_json::from_str(&b.doc.to_json()).unwrap();
+    bare.as_object_mut().unwrap().remove("display");
+    let copy = Document::from_json(&bare.to_string(), kernel()).unwrap();
+    assert!(!copy.folder_shown(lite, Folder::Origins));
+    let document = query(&copy, json!({"query": "document"}));
+    assert_eq!(
+        document["display"]["folders"][lite.to_string()]["origins"],
+        false,
+        "{document}"
+    );
     // Asked for (Place Component's Show Origins): shown.
     let shown = command(
         &mut b.doc,
         json!({"cmd": "insert_component", "library": library_part("board-full"),
                "show_origins": true, "transform": {"translation": [0, 300, 0]}}),
     );
-    assert!(b.doc.folder_shown(component(&shown), Folder::Origins));
+    let full = component(&shown);
+    assert!(b.doc.folder_shown(full, Folder::Origins));
+    // Kept as chosen in the file.
+    let reopened = Document::from_json(&b.doc.to_json(), kernel()).unwrap();
+    assert!(reopened.folder_shown(full, Folder::Origins));
+    assert!(!reopened.folder_shown(lite, Folder::Origins));
+    // A copy of the library's design, with no link to it: hidden, too.
+    let copied = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("board-plain"),
+               "link": false, "transform": {"translation": [0, 600, 0]}}),
+    );
+    assert!(!b.doc.folder_shown(component(&copied), Folder::Origins));
+    // Made unique, that copy has no record of the library: a Display State
+    // hides or shows its origins as the original's, whatever else of the
+    // component the state hides.
+    let mut twice = Document::from_json(&b.doc.to_json(), kernel()).unwrap();
+    let plain = component(&copied);
+    let second = command(
+        &mut twice,
+        json!({"cmd": "copy_occurrence", "occurrence": copied["occurrence"]}),
+    );
+    let states = [
+        ("Neither", true, false),
+        ("No sketches", false, false),
+        ("Frames", true, true),
+        ("Frames alone", false, true),
+    ];
+    let set = |doc: &mut Document<MockKernel>, of: ComponentUid, sketches: bool, origins: bool| {
+        doc.set_folder_visible(of, Folder::Sketches, sketches)
+            .unwrap();
+        doc.set_folder_visible(of, Folder::Origins, origins)
+            .unwrap();
+    };
+    for (name, sketches, origins) in states {
+        set(&mut twice, plain, sketches, origins);
+        twice.add_display_state(name, false).unwrap();
+    }
+    let second: OccurrenceUid = second["occurrence"].as_str().unwrap().parse().unwrap();
+    let (unique, _) = twice.make_unique(second).unwrap();
+    for (name, sketches, origins) in states {
+        set(&mut twice, unique, !sketches, !origins);
+        twice.apply_display_state(name).unwrap();
+        for of in [plain, unique] {
+            let shown = [Folder::Sketches, Folder::Origins].map(|f| twice.folder_shown(of, f));
+            assert_eq!(shown, [sketches, origins], "{name}: {of}");
+        }
+    }
+    // The design linked into another: its parts from the library hidden
+    // there whatever it shows itself, its own board shown; shown or hidden
+    // in it later, the link has nothing to update.
+    let dir = mitcad_model::testing::unique_temp_dir("origins-7679");
+    let base = dir.to_string_lossy().into_owned();
+    std::fs::write(dir.join("bench.mitcad"), b.doc.to_json()).unwrap();
+    let mut holder = Document::new(kernel());
+    holder.set_link_resolver(Some(library()));
+    let linked = component(&command(
+        &mut holder,
+        json!({"cmd": "insert_component", "path": "bench.mitcad", "base": base}),
+    ));
+    let shown_there = |holder: &Document<MockKernel>, source: ComponentUid| {
+        let link = holder.assembly().component(linked).unwrap().link.clone();
+        let tree = link.unwrap().tree.expect("linked with its components");
+        let made = tree.components.iter().find(|c| c.source == source);
+        holder.folder_shown(made.expect("linked").component, Folder::Origins)
+    };
+    let mut made_here = b.doc.assembly().components.iter();
+    let target = made_here.find(|c| c.name == "Target").unwrap().uid;
+    let there = |holder: &Document<MockKernel>| {
+        [target, lite, full].map(|source| shown_there(holder, source))
+    };
+    assert_eq!(there(&holder), [true, false, false]);
+    let holder = Document::from_json(&holder.to_json(), kernel()).unwrap();
+    assert_eq!(there(&holder), [true, false, false]);
+    b.doc
+        .set_folder_visible(lite, Folder::Origins, true)
+        .unwrap();
+    std::fs::write(dir.join("bench.mitcad"), b.doc.to_json()).unwrap();
+    let links = query(&holder, json!({"query": "links", "base": base}));
+    assert_eq!(links["links"][0]["changed"], false, "{links}");
+    mitcad_model::testing::remove_temp(&dir);
+    // Its first change of options replaces it (mitcad#7602): its origins
+    // stay hidden or shown, and a board on its right edge goes with it.
+    for shown in [false, true] {
+        let mut b = bench(Transform::IDENTITY);
+        let placed = command(
+            &mut b.doc,
+            json!({"cmd": "insert_component", "library": library_part("board-options"),
+                   "show_origins": shown, "transform": {"translation": [0, 300, 0]}}),
+        );
+        let at: OccurrenceUid = placed["occurrence"].as_str().unwrap().parse().unwrap();
+        b.doc.set_occurrence_grounded(at, true).unwrap();
+        let right = placed["frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == "RightEdge")
+            .map(|f| f["feature"].clone())
+            .unwrap_or_else(|| panic!("no RightEdge in {placed}"));
+        let beside = b.insert(
+            "board-lite",
+            json!({"frame": "LeftEdge",
+                   "at": {"occurrence": placed["occurrence"], "geometry": right}}),
+        );
+        let before = b.placed(&beside["occurrence"]).translation;
+        let changed = command(
+            &mut b.doc,
+            json!({"cmd": "set_component_parameters",
+                   "component": placed["component"], "parameters": {"Cols": "5"}}),
+        );
+        assert_ne!(component(&changed), component(&placed));
+        assert_eq!(
+            b.doc.folder_shown(component(&changed), Folder::Origins),
+            shown
+        );
+        assert_eq!(b.solved(&beside["joint"]), true);
+        assert_near(
+            b.placed(&beside["occurrence"]).translation,
+            [before[0] + 2.0 * PITCH, before[1], before[2]],
+        );
+    }
     // A design without the setting shows every component's, as before.
     let mut plain = Document::new(kernel());
     plain
@@ -1147,32 +1140,4 @@ fn the_grids_zones_tell_taken_cells_and_why_a_foot_does_not_fit() {
     // A board (no foot) has no grid zones.
     let board = b.preview("board-lite", b.at("side1", [280.0, 14.0, -7.0]));
     assert_eq!(board["zones"], Value::Null, "{board}");
-}
-
-#[test]
-fn a_bin_of_two_cells_turned_shows_its_footprint_on_a_baseplate() {
-    let mut doc = Document::new(kernel());
-    doc.set_link_resolver(Some(library()));
-    let plate = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": library_part("baseplate")}),
-    );
-    let grid = plate["frames"][0]["feature"].clone();
-    let preview = query(
-        &doc,
-        json!({"query": "mount_preview", "library": library_part("bin2x1"),
-               "mount": {"at": {"occurrence": plate["occurrence"], "geometry": grid,
-                                "point": [63, 42, 5], "toward": [0, 0, 1]},
-                         "rotate": "90 deg"}}),
-    );
-    assert_eq!(preview["problems"], json!([]), "{preview}");
-    let zones = &preview["zones"];
-    assert_eq!(zones["footprint"], json!([1, 2]), "{preview}");
-    assert_eq!(zones["cell"], json!([1, 0]), "{preview}");
-    assert_eq!(zones["cells"], json!([3, 2]), "{preview}");
-    assert_eq!(zones["pitch"], json!([42.0, 42.0]), "{preview}");
-    assert_eq!(preview["grid"]["footprint"], json!([1, 2]), "{preview}");
-    assert_eq!(preview["grid"]["cell"], json!([1, 0]), "{preview}");
-    let origin: Vec3 = std::array::from_fn(|i| zones["origin"][i].as_f64().unwrap());
-    assert_near(origin, [0.0, 0.0, 5.0]);
 }

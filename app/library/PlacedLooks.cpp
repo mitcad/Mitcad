@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "PlacedLooks.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <map>
 
@@ -10,6 +11,7 @@
 #include <QStringList>
 
 #include <TopoDS_Iterator.hxx>
+#include <gp_Vec.hxx>
 
 #include "../framework/Command.hpp"
 #include "../framework/CommandSession.hpp"
@@ -38,7 +40,7 @@ QString pathOfInstance(const QJsonObject& instance) {
 
 } // namespace
 
-std::vector<PlacedBody> placedBodiesOf(const QJsonArray& looks, const TopoDS_Shape& shape) {
+std::vector<PlacedBody> placedBodiesOf(const QJsonArray& looks, const TopoDS_Shape& shape, const gp_Trsf& placement) {
   std::vector<TopoDS_Shape> shapes;
   if (shape.IsNull() || looks.isEmpty()) {
     return {};
@@ -67,9 +69,18 @@ std::vector<PlacedBody> placedBodiesOf(const QJsonArray& looks, const TopoDS_Sha
       }
       body.faces.emplace_back(std::move(faces), lookOf(painted.value(QStringLiteral("appearance"))));
     }
+    if (const std::optional<std::array<double, 3>> grain = bodyGrainOf(listed)) {
+      const gp_Vec along = gp_Vec((*grain)[0], (*grain)[1], (*grain)[2]).Transformed(placement);
+      body.grain = std::array<double, 3>{along.X(), along.Y(), along.Z()};
+    }
     bodies.push_back(std::move(body));
   }
   return bodies;
+}
+
+bool looksHaveGrain(const QJsonArray& looks) {
+  return std::any_of(looks.begin(), looks.end(),
+                     [](const QJsonValue& look) { return bodyGrainOf(look.toObject()).has_value(); });
 }
 
 std::vector<PlacedBody> placedBodiesOf(const CommandContext& model, const QString& occurrence,

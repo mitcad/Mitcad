@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: hu [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Kezdőlap Test Felület Háló Lemezek Összeállítás Építés Statikai Modális Kihajlás Hőtani Hőfeszültség Nemlineáris Kifáradás Ejtővizsgálat Rezgés Topológia 'Nyomtatási szilárdság' tr:Aircraft Légcsavar Szivattyú 'Külső áramlás' '3D nyomtatás' Lézer CNC Kezelés
+expect-ribbon-labels Kezdőlap Test Felület Háló Lemezek Összeállítás Építés Statikai Modális Kihajlás Hőtani Hőfeszültség Nemlineáris Kifáradás Ejtővizsgálat Rezgés Topológia 'Nyomtatási szilárdság' tr:Aircraft Légcsavar Szivattyú 'Külső áramlás' '3D nyomtatás' Lézer tr:Saw CNC Kezelés
 
 command tools.search
 focus-widget commandSearchInput

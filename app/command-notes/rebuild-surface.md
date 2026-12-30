@@ -28,7 +28,6 @@ rebuild, refit and simplify too.
   previews it, so the note is there too.
 - **Logged**: `Added rebuild surface of <n> faces` or `Added rebuild surface
   of a body`; the readout as `Panel Rebuild Surface note: …`.
-- **Tests**: ui-rebuild-surface (Linux), app.ui-windows-rebuild-surface,
-  app.ui-macos-rebuild-surface, one shared script
+- **Tests**: ui-rebuild-surface (Linux), one shared script
   (`tools/ui-scripts/rebuild-surface.mitcad-ui`); the menu's entry in
   ui-solid-menus.

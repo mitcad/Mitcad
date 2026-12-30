@@ -3,8 +3,7 @@
 # follow-up of mitcad#5476), then used by Render Image and by a drawing's
 # Base View, on named-view-angles-uses.json (a block, the named view Detail
 # from the front, an empty drawing). The third part of the shared input
-# scripts of tools/ui-named-view-angles-test.sh (Linux) and
-# tools/ui-windows-named-view-angles-test.ps1 (Windows).
+# scripts of tools/ui-named-view-angles-test.sh (Linux).
 #   1. add_named_view with replace: true turns Detail to Pitch 20, Yaw -30
 #      (the command Edit Named View's OK runs): one undo step, Change Named
 #      View Detail. The eye stays 500 mm from the target.

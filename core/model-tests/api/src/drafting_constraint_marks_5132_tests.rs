@@ -86,6 +86,12 @@ fn the_annotational_constraints_tile_is_sent_again_only_when_they_change() {
         json!({"cmd": "drafting_add_constraint", "drawing": "D1", "kind": "horizontal",
                "refs": [{"entity": b}]}),
     );
+    // So does a dynamic one: it is no dimension of the drawing.
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_add_constraint", "drawing": "D1", "kind": "aligned",
+               "refs": [{"entity": b}], "form": "dynamic"}),
+    );
     let other = view(&doc, &known);
     assert_eq!(constraints_token(&other), token);
     assert!(!has_tile(&other, &token), "{other}");

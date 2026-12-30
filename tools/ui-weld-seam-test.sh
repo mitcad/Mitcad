@@ -19,6 +19,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-weld-seam
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

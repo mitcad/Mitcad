@@ -5,12 +5,8 @@
 # macOS: the input script tools/ui-scripts/<name>.mitcad-ui that the Linux
 # test runs (tools/ui-<name>-test.sh; each script's header says what it
 # does) on the same design, made by tools/ui-wood-lib.sh with mitcad-cli:
-# casework, casework-hardware (with a library of a synthetic cup hinge and
-# drawer slide fetched from a local git repository), wood-joint,
-# wood-joint-members, wood-joint-panels, panel-grain-banding,
-# panel-grain-view, wood-shop-drawings, router-edge (the demo block),
-# cam-router-edge, wood-materials, timber-cut-list and european-materials.
-# Each is registered by
+# wood-joint, timber-cut-list and build-replace-profile
+# (with a library of a slot profile). Each is registered by
 # cmake/ui-tests/macos/ui-macos-<name>.cmake.
 # Usage: bash tools/ui-macos-wood-test.sh <name> <app> <mitcad-cli> <out directory>
 set -u

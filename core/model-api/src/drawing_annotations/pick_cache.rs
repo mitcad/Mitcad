@@ -46,6 +46,7 @@ use super::super::drawing_flat::DrawingFlatOps;
 use super::super::drawing_silhouettes::SeenOutline;
 use super::super::drawings::{Shown, cache_only, tracing, view_key};
 use super::super::prelude::*;
+use super::line_ends::LinePoints;
 use super::{Candidate, ViewAt};
 
 /// A projection of the bodies near points a query asked about, with their
@@ -110,6 +111,9 @@ impl LinesNear {
 pub(super) struct PickCandidates {
     pub(super) candidates: Vec<Candidate>,
     pub(super) outlines: Vec<(ViewPick, SeenOutline)>,
+    /// The ends and the middles of the lines it draws for circles seen edge
+    /// on and round faces seen from the side (mitcad#7745).
+    pub(super) lines: LinePoints,
     /// Each body's box in the view (view mm, its lowest and highest
     /// corner), by its index among the bodies the view shows; None where
     /// the kernel gives none, taken to reach everywhere.
@@ -133,10 +137,15 @@ pub(super) struct PickCandidates {
 }
 
 impl PickCandidates {
-    pub(super) fn new(candidates: Vec<Candidate>, outlines: Vec<(ViewPick, SeenOutline)>) -> Self {
+    pub(super) fn new(
+        candidates: Vec<Candidate>,
+        outlines: Vec<(ViewPick, SeenOutline)>,
+        lines: LinePoints,
+    ) -> Self {
         Self {
             candidates,
             outlines,
+            lines,
             boxes: OnceLock::new(),
             visible: OnceLock::new(),
             hidden: OnceLock::new(),
@@ -193,6 +202,7 @@ pub(super) struct PartialPicks {
     /// A section's cut lines' ends, which the build adds last.
     pub(super) ends: Vec<Candidate>,
     pub(super) outlines: Vec<(ViewPick, SeenOutline)>,
+    pub(super) lines: LinePoints,
     /// Whether every body's geometry was there so far.
     pub(super) complete: bool,
 }

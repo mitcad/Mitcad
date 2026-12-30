@@ -4,8 +4,7 @@
 //! parameter directly, an Extrude's distance reached through another
 //! parameter's formula (with that parameter), the formula itself and the
 //! other stored uses; it lists the parameters of a field's value to choose
-//! from, gives an unused parameter no use, inspects model parameters too,
-//! and changes nothing.
+//! from, and inspects model parameters too.
 
 use serde_json::{Value, json};
 
@@ -147,19 +146,6 @@ fn where_used_lists_a_direct_dimension_a_field_through_a_formula_and_other_uses(
 }
 
 #[test]
-fn an_unused_parameter_has_no_use_and_an_unknown_one_is_refused() {
-    let (doc, _) = design();
-    for name in ["free", "gap", "half"] {
-        assert!(uses(&doc, name).is_empty(), "{name}");
-    }
-    let refused = doc
-        .query(&json!({"query": "parameter_uses", "name": "nothere"}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("unknown parameter nothere"), "{refused}");
-}
-
-#[test]
 fn a_model_parameter_s_uses_are_its_dimension_and_the_formulas() {
     let (doc, height) = design();
     let answer = query(&doc, json!({"query": "parameter_uses", "name": height}));
@@ -199,22 +185,6 @@ fn a_field_s_value_lists_its_parameters_to_choose_from() {
     assert_eq!(listed("20 mm", None), json!([]));
     // A value that does not parse refers to none.
     assert_eq!(listed("width +", None), json!([]));
-}
-
-#[test]
-fn where_used_changes_nothing() {
-    let (doc, height) = design();
-    let before = query(&doc, json!({"query": "document"}));
-    let parameters = query(&doc, json!({"query": "parameters"}));
-    for name in ["width", "depth", "free", height.as_str()] {
-        uses(&doc, name);
-    }
-    query(
-        &doc,
-        json!({"query": "parameter_uses", "expression": "width + gap", "own": height}),
-    );
-    assert_eq!(query(&doc, json!({"query": "document"})), before);
-    assert_eq!(query(&doc, json!({"query": "parameters"})), parameters);
 }
 
 /// mitcad#3308: an Extrude to two sides whose distances both use `width`

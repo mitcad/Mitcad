@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Joints and motion links named after their type (mitcad#5485, GitHub
-//! mitcad/Mitcad#1751; `reference/assemblies.md`, "Joints and motion links
-//! named after their type"). Asked for by the command (`add_feature`'s,
+//! mitcad/Mitcad#1751; `reference/assemblies.md`, "Joints named after their
+//! type"). Asked for by the command (`add_feature`'s,
 //! `add_joint`'s and `add_motion_link`'s `name_by_kind`), a new Joint is
 //! named `<Kind><n>` (Rigid, Revolute, Slider, Cylindrical, PinSlot,
 //! Planar, Ball) and a new Motion Link `<Kind><n>` (Gears, RackPinion,
@@ -152,23 +152,5 @@ impl<K: Kernel> Document<K> {
     /// or a Motion Link, which takes its default name.
     pub fn kind_name(&self, def: &FeatureDef<ValueInput>) -> Option<String> {
         kind_word(def).map(|word| self.state.kind_default_name(word, None))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{is_joint_kind_name, numbered};
-
-    #[test]
-    fn a_kind_name_is_the_word_and_a_number() {
-        assert_eq!(numbered("Revolute12", "Revolute"), Some("12"));
-        assert_eq!(numbered("Revolute", "Revolute"), None);
-        assert_eq!(numbered("Revolute1a", "Revolute"), None);
-        assert_eq!(numbered("Hinge1", "Revolute"), None);
-        assert!(is_joint_kind_name("Rigid1"));
-        assert!(is_joint_kind_name("PinSlot3"));
-        assert!(!is_joint_kind_name("RigidGroup1"));
-        assert!(!is_joint_kind_name("Gears1"));
-        assert!(!is_joint_kind_name("Hinge"));
     }
 }

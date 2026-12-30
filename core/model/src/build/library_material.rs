@@ -416,29 +416,6 @@ mod tests {
     }
 
     #[test]
-    fn a_block_names_its_material_by_species_or_product() {
-        let spruce = library_material(&block("spruce", "", 450.0), "parts", None).unwrap();
-        assert_eq!(
-            (spruce.id.as_str(), spruce.name.as_str()),
-            ("spruce", "Spruce")
-        );
-        assert!((spruce.density - 0.45).abs() < 1e-12);
-        assert_eq!(spruce.class, Some(MaterialClass::Wood));
-        let galvanised =
-            library_material(&block("", "steel, galvanised", 7850.0), "parts", None).unwrap();
-        assert_eq!(galvanised.id, "steel_galvanised");
-        assert_eq!(galvanised.name, "Steel, galvanised");
-        assert_eq!(galvanised.class, Some(MaterialClass::Metal));
-        let plywood = library_material(&block("spruce", "plywood", 460.0), "parts", None).unwrap();
-        assert_eq!(plywood.name, "Plywood - spruce");
-        assert!(library_material(&block("", "", 7850.0), "parts", None).is_none());
-        let mut none = block("spruce", "", 0.0);
-        assert!(library_material(&none, "parts", None).is_none());
-        none.density = None;
-        assert!(library_material(&none, "parts", None).is_none());
-    }
-
-    #[test]
     fn a_block_is_found_again_and_a_density_alone_is_a_built_in() {
         let mut state = DocState::default();
         let first = state

@@ -15,6 +15,9 @@
 # Usage: tools/ui-wood-joint-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Its one driver script reads no pixels (mitcad#7633); the library cannot tell,
+# as ui-wood-lib.sh makes the script's name.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 . "$here/ui-test-lib.sh"
 . "$here/ui-wood-lib.sh"
 wood_ui_test wood-joint "a tongue and groove made and edited, a dowel and a sliding dovetail, with their volumes"

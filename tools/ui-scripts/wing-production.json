@@ -1,0 +1,19 @@
+[
+  {"cmd": "add_feature", "def": {"type": "wing", "plane": "xy", "root_chord": "300 mm",
+    "root_profile": {"type": "naca_four_digit", "camber_ratio": "2 %", "camber_position_ratio": "40 %", "thickness_ratio": "12 %"},
+    "sections": [
+      {"id": "p1", "name": "Inner", "span": "400 mm", "dihedral_angle": "2 deg", "chord": "240 mm",
+       "profile": {"type": "naca_four_digit", "camber_ratio": "2 %", "camber_position_ratio": "40 %", "thickness_ratio": "12 %"}},
+      {"id": "p2", "name": "Outer", "span": "300 mm", "dihedral_angle": "8 deg", "chord": "180 mm",
+       "profile": {"type": "naca_four_digit", "camber_ratio": "2 %", "camber_position_ratio": "40 %", "thickness_ratio": "12 %"}}],
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "wing_structure", "source": "F1",
+    "ribs": [{"id": "r1", "distribution": {"type": "max_spacing", "spacing": "100 mm"}, "thickness": "2 mm", "material": "wood_balsa"}],
+    "spars": [
+      {"id": "s1", "name": "Main Spar", "section": {"type": "tube", "diameter": "10 mm", "wall": "1 mm"},
+       "start": {"panel": "p1", "at_ratio": "0 %", "chord_ratio": "30 %"}, "end": {"panel": "p2", "at_ratio": "100 %", "chord_ratio": "30 %"},
+       "path": {"type": "per_panel"}, "clearance": "0.1 mm", "material": "carbon_fiber"},
+      {"id": "s2", "name": "Rear Spar", "section": {"type": "rectangle", "width": "3 mm", "height": "6 mm"},
+       "start": {"panel": "p1", "at_ratio": "0 %", "chord_ratio": "65 %"}, "end": {"panel": "p2", "at_ratio": "100 %", "chord_ratio": "65 %"},
+       "path": {"type": "per_panel"}, "clearance": "0.1 mm", "material": "wood_spruce"}]}}
+]

@@ -3,18 +3,22 @@
 //! "Piping"): the material, the way of joining, the shape, the other end
 //! and the size narrow the components of the libraries in that order, by the
 //! end that was clicked. A choice that is no longer possible goes to the
-//! nearest possible one; what the panel then shows, what is dimmed and why
-//! nothing is left are worked out here, from the libraries' lists alone: no
-//! design is read.
+//! nearest possible one, but a component chosen by hand that does not go to
+//! the end stays, with the reason (mitcad#7645); what the panel then shows,
+//! what is possible and why nothing is left are worked out here, from the
+//! libraries' lists alone: no design is read.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mitcad_model::features::NominalThread;
 use mitcad_model::pipe_fit::{
-    FitNote, Misfit, PipeEnd, SAME_WALL, fit, round_fit, same_diameter, same_name,
+    FitNote, Misfit, PipeEnd, SAME_WALL, drilled_for, fit, fits_hole, fits_outside, nominal_bore,
+    round_fit, same_diameter, same_name,
 };
-use mitcad_model::piping_parts::{PipeCut, PipeShape, PipingPart, PipingSize, material_order};
+use mitcad_model::piping_parts::{
+    DesignEnd, PipeCut, PipeShape, PipingPart, PipingSize, material_order,
+};
 use mitcad_model::{MountSpec, MountThreadSide, PortJoint};
 use serde::{Deserialize, Serialize};
 
@@ -203,7 +207,53 @@ impl Target {
     }
 }
 
-/// A tile: whether it can be chosen with the choices before it.
+/// Which side of a round end of an ordinary body the components of the
+/// libraries are for, `Some(true)` its hole; None where nothing is made for
+/// either. The end of a pipe drawn as a body is a thin ring: a click on its
+/// bore or on the ring means the pipe, as one on its outside does, and only a
+/// hole that is threaded, or drilled for a thread, is meant itself.
+pub fn side_meant(
+    parts: &[&PipingPart],
+    hole: &Target,
+    outside: &Target,
+    hole_first: bool,
+) -> Option<bool> {
+    let threaded = |t: &Target| {
+        matches!(
+            t,
+            Target::Round {
+                thread: Some(_),
+                ..
+            }
+        )
+    };
+    match (threaded(hole), threaded(outside)) {
+        (true, true) => return Some(hole_first),
+        (true, false) => return Some(true),
+        (false, true) => return Some(false),
+        (false, false) => {}
+    }
+    let (bore, outer) = (hole.diameter()?, outside.diameter()?);
+    let any = |fits: &dyn Fn(&PipeEnd) -> bool| {
+        parts
+            .iter()
+            .flat_map(|part| &part.sizes)
+            .filter(|size| size.shape != PipeShape::Gasket)
+            .flat_map(|size| &size.ends)
+            .filter_map(|end| PipeEnd::of(&end.0))
+            .any(|own| fits(&own))
+    };
+    if any(&|own| drilled_for(own, bore, outer)) {
+        Some(true)
+    } else if any(&|own| fits_outside(own, outer)) {
+        Some(false)
+    } else {
+        any(&|own| fits_hole(own, bore)).then_some(true)
+    }
+}
+
+/// A tile: whether it can be chosen with the choices before it, and goes to
+/// the clicked end where anything of them does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tile<T> {
     pub value: T,
@@ -226,6 +276,10 @@ pub enum NoneLeft {
     Libraries,
     /// Nothing chosen fits the clicked end; why the nearest does not.
     End(Misfit),
+    /// The component asked for does not fit the clicked end.
+    Component(Misfit),
+    /// The component asked for is not there.
+    Gone,
     Material,
     Size,
     Filter,
@@ -235,7 +289,14 @@ impl NoneLeft {
     pub fn text(self) -> &'static str {
         match self {
             Self::Libraries => "No library on this computer has piping components.",
-            Self::End(why) => why.text(),
+            Self::Component(Misfit::Joint) => {
+                "The chosen component is not joined the way this end is. Choose another component."
+            }
+            Self::End(why) | Self::Component(why) => why.text(),
+            Self::Gone => {
+                "The chosen component is not among the piping components on this computer. Choose \
+                 another component."
+            }
             Self::Material => {
                 "No component of this material fits the end. Choose another material."
             }
@@ -265,6 +326,8 @@ pub struct Picked {
     /// The version MitCad Cloud offers of its library, which is not on this
     /// computer.
     pub offered: Option<String>,
+    /// It has a cosmetic thread, which Modeled Threads builds modeled.
+    pub threads: bool,
 }
 
 impl Picked {
@@ -306,6 +369,7 @@ impl Candidate<'_> {
             size: self.size.clone(),
             end: self.end,
             offered: self.part.offered.clone(),
+            threads: self.part.offers_threads(self.size),
         }
     }
 
@@ -327,6 +391,33 @@ impl Candidate<'_> {
     fn joint(&self) -> Option<PanelJoint> {
         let port = self.size.ends[self.end].0.port.as_ref()?;
         Some(PanelJoint::of(port.joint))
+    }
+
+    /// Whether another end than its connected one is joined with `joint`.
+    fn goes_on_with(&self, joint: PanelJoint) -> bool {
+        let others = self.size.ends.iter().enumerate();
+        others.filter(|(at, _)| *at != self.end).any(|(_, end)| {
+            let port = end.0.port.as_ref();
+            port.is_some_and(|port| PanelJoint::of(port.joint) == joint)
+        })
+    }
+
+    /// Whether it is among the components of a shape: its own, and a
+    /// threaded reducer also where one looks for it by its ends, a reducing
+    /// nipple among the nipples (outside threads all round) and a reducing
+    /// socket among the couplings (inside ones).
+    fn is_of(&self, shape: PipeShape) -> bool {
+        let side = match shape {
+            PipeShape::Nipple => MountThreadSide::Outside,
+            PipeShape::Coupling => MountThreadSide::Inside,
+            _ => return self.size.shape == shape,
+        };
+        let threaded = |end: &DesignEnd| {
+            let port = end.0.port.as_ref();
+            port.is_some_and(|p| p.joint == PortJoint::Thread && p.side == Some(side))
+        };
+        self.size.shape == shape
+            || (self.size.shape == PipeShape::Reducer && self.size.ends.iter().all(threaded))
     }
 
     /// Whether its connected end is a plain pipe's, which goes into the
@@ -360,6 +451,34 @@ impl Candidate<'_> {
         self.size.options.get(name)
     }
 
+    /// Whether its connected end is joined as `joint`; a plain pipe is a
+    /// pipe of every joint that takes one.
+    fn goes_by(&self, joint: PanelJoint) -> bool {
+        self.joint() == Some(joint) || (takes_plain(joint) && self.is_plain_pipe())
+    }
+
+    /// Whether it is as `given` has the field; a field left out, and a side
+    /// that its other ends do not have, say nothing against it.
+    fn agrees(&self, field: ChoiceField, given: &PipingChoice) -> bool {
+        match field {
+            ChoiceField::Material => given
+                .material
+                .as_ref()
+                .is_none_or(|m| m.eq_ignore_ascii_case(&self.size.material)),
+            ChoiceField::Joint => given.joint.is_none_or(|joint| self.goes_by(joint)),
+            ChoiceField::Shape => given.shape.is_none_or(|shape| self.is_of(shape)),
+            ChoiceField::OtherEnd => match (given.other_end, self.other_side()) {
+                (Some(wanted), Some(side)) => wanted == side,
+                _ => true,
+            },
+            ChoiceField::Size => given
+                .size
+                .as_ref()
+                .is_none_or(|size| same_name(&self.size_name(), size)),
+            ChoiceField::Component | ChoiceField::ConnectedEnd | ChoiceField::Options => true,
+        }
+    }
+
     /// The wall of its connected end where that is welded end to end.
     fn wall(&self) -> Option<f64> {
         let port = self.size.ends[self.end].0.port.as_ref();
@@ -371,6 +490,26 @@ impl Candidate<'_> {
     fn has_wall(&self, wall: f64) -> bool {
         self.wall()
             .is_some_and(|own| (own - wall).abs() <= SAME_WALL)
+    }
+
+    /// How far the bores (DN) of the ends that are joined in another way
+    /// than its connected one are from that one's, 0 for the same: a 1 in
+    /// thread's pipe is the 28 mm one, both DN 25. 0 also where no end is
+    /// joined in another way or a size names no DN.
+    fn bore_apart(&self) -> u32 {
+        let bore = |end: usize| {
+            let port = self.size.ends[end].0.port.as_ref()?;
+            Some((PanelJoint::of(port.joint), nominal_bore(port.size_name()?)?))
+        };
+        let Some((joint, own)) = bore(self.end) else {
+            return 0;
+        };
+        (0..self.size.ends.len())
+            .filter_map(bore)
+            .filter(|(other, _)| *other != joint)
+            .map(|(_, dn)| ((dn / own).ln().abs() * 1000.0).round() as u32)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether the option `name` is how deep one of its ends is.
@@ -389,6 +528,142 @@ impl Candidate<'_> {
     }
 }
 
+/// Whether a plain pipe goes into the sockets of a joint.
+fn takes_plain(joint: PanelJoint) -> bool {
+    PortJoint::ALL
+        .into_iter()
+        .any(|p| p.takes_plain_pipe() && PanelJoint::of(p) == joint)
+}
+
+/// Why none of a list goes to the target: a matching pipe's reason before
+/// another size's.
+fn why_not(list: &[Candidate<'_>], target: &Target) -> Option<Misfit> {
+    let mut reasons: Vec<(bool, Misfit)> = list
+        .iter()
+        .filter_map(Candidate::pipe_end)
+        .filter_map(|own| {
+            let near = matches!((own.diameter(), target.diameter()),
+                (Some(a), Some(b)) if same_diameter(a, b));
+            Some((!near, target.takes(&own).err()?))
+        })
+        .collect();
+    reasons.sort_by_key(|(far, _)| *far);
+    reasons.first().map(|(_, why)| *why)
+}
+
+/// The component the choices name (mitcad#7645).
+struct Asked<'a> {
+    /// Its sizes and ends that the other choices leave, those that go to the
+    /// target where there are some; none when the others lead to another
+    /// component.
+    able: Vec<Candidate<'a>>,
+    /// Why it cannot be placed: it goes to no such end, or one by hand is
+    /// not there.
+    refused: Option<NoneLeft>,
+    /// Whether it goes to the target when the choices by hand are left out
+    /// (another size of it does).
+    fits_otherwise: bool,
+}
+
+impl<'a> Asked<'a> {
+    fn of(
+        all: &[Candidate<'a>],
+        given: &PipingChoice,
+        target: Option<&Target>,
+        fits: impl Fn(&Candidate<'a>) -> bool,
+    ) -> Self {
+        const NARROWING: [ChoiceField; 5] = [
+            ChoiceField::Material,
+            ChoiceField::Joint,
+            ChoiceField::Shape,
+            ChoiceField::OtherEnd,
+            ChoiceField::Size,
+        ];
+        let mut asked = Self {
+            able: Vec::new(),
+            refused: None,
+            fits_otherwise: false,
+        };
+        let Some(key) = &given.component else {
+            return asked;
+        };
+        let own: Vec<Candidate<'a>> = all.iter().filter(|c| c.key() == *key).copied().collect();
+        if own.is_empty() {
+            let by_hand = given.by_hand.contains(&ChoiceField::Component);
+            asked.refused = by_hand.then_some(NoneLeft::Gone);
+            return asked;
+        }
+        // A supplier or a standard is a filter wherever something has it.
+        let filtered = |c: &Candidate<'a>| {
+            let kept = |wanted: &Option<String>, names: fn(&PipingSize) -> &Vec<String>| {
+                wanted.as_ref().is_none_or(|name| {
+                    has_name(names(c.size), name)
+                        || !all.iter().any(|o| has_name(names(o.size), name))
+                })
+            };
+            kept(&given.supplier, |s| &s.suppliers) && kept(&given.standard, |s| &s.standards)
+        };
+        let by_hand = |field: &ChoiceField| given.by_hand.contains(field);
+        let agrees = |c: &Candidate<'a>, but: Option<ChoiceField>| {
+            NARROWING
+                .iter()
+                .filter(|field| Some(**field) != but && by_hand(field))
+                .all(|field| c.agrees(*field, given))
+        };
+        let left: Vec<Candidate<'a>> = own
+            .iter()
+            .filter(|c| filtered(c) && agrees(c, None))
+            .copied()
+            .collect();
+        // By hand it is before the choices that are not; else what is given
+        // beside it narrows first. (The size follows the end that is picked.)
+        let elsewhere = !by_hand(&ChoiceField::Component)
+            && NARROWING
+                .iter()
+                .filter(|field| **field != ChoiceField::Size)
+                .any(|field| !own.iter().any(|c| c.agrees(*field, given)));
+        if left.is_empty() || elsewhere {
+            return asked;
+        }
+        // (The other end's side is only a choice where both are there.)
+        for but in [None, Some(ChoiceField::OtherEnd)] {
+            asked.able = own
+                .iter()
+                .filter(|c| filtered(c) && agrees(c, but) && fits(c))
+                .copied()
+                .collect();
+            if !asked.able.is_empty() {
+                return asked;
+            }
+        }
+        // The reason of an end that is joined as the picked one is, before
+        // those of its other ends.
+        if let Some(target) = target {
+            let joined: Vec<Candidate<'a>> = left
+                .iter()
+                .filter(|c| {
+                    c.pipe_end()
+                        .is_some_and(|own| target.takes(&own) != Err(Misfit::Joint))
+                })
+                .copied()
+                .collect();
+            let why = why_not(&joined, target).or_else(|| why_not(&left, target));
+            asked.refused = why.map(NoneLeft::Component);
+            asked.fits_otherwise = own.iter().any(fits);
+        }
+        asked.able = left;
+        asked
+    }
+
+    /// Keeps of it what a choice leaves, all where the choice leaves
+    /// nothing.
+    fn narrow(&mut self, keep: impl Fn(&Candidate<'a>) -> bool) {
+        if self.able.iter().any(&keep) {
+            self.able.retain(keep);
+        }
+    }
+}
+
 /// A list without those that are welded with another wall than the end they
 /// go to; all of them where there is no such wall or none has it.
 fn of_wall<'a>(list: &[Candidate<'a>], wall: Option<f64>) -> Vec<Candidate<'a>> {
@@ -402,9 +677,17 @@ fn of_wall<'a>(list: &[Candidate<'a>], wall: Option<f64>) -> Vec<Candidate<'a>> 
     }
 }
 
+/// A list with only those whose other ends' bores are nearest to the
+/// connected one's.
+fn of_bore(mut list: Vec<Candidate<'_>>) -> Vec<Candidate<'_>> {
+    let nearest = list.iter().map(Candidate::bore_apart).min();
+    list.retain(|c| Some(c.bore_apart()) == nearest);
+    list
+}
+
 /// The one of a list that is nearest to the choices: with the most of the
-/// options given, then with the wall of the end it is welded to, then the
-/// first.
+/// options given, then with the wall of the end it is welded to, then with
+/// one bore in ends joined in different ways, then the first.
 fn best<'c, 'a>(
     list: &'c [Candidate<'a>],
     given: &BTreeMap<String, String>,
@@ -416,7 +699,7 @@ fn best<'c, 'a>(
             .filter(|(name, value)| c.option(name) == Some(*value))
             .count();
         let walled = wall.is_some_and(|wall| c.has_wall(wall));
-        (Reverse(matched), !walled)
+        (Reverse(matched), !walled, c.bore_apart())
     })
 }
 
@@ -475,7 +758,8 @@ pub struct Chosen {
     /// Both sides where the choice is asked, else empty.
     pub other_ends: Vec<MountThreadSide>,
     pub sizes: Vec<String>,
-    /// The components that still fit, each once.
+    /// The components that still fit, each once; before them one by hand that
+    /// does not.
     pub components: Vec<(ComponentKey, String)>,
     pub suppliers: Vec<String>,
     pub standards: Vec<String>,
@@ -490,6 +774,17 @@ pub struct Chosen {
     /// What is told of the two ends (walls that differ).
     pub notes: Vec<FitNote>,
     pub problem: Option<NoneLeft>,
+    /// Why the component asked for cannot be placed, also when it was not by
+    /// hand and another one took its place in the panel.
+    pub refused: Option<NoneLeft>,
+    /// That the other choices led to another component than the one asked
+    /// for, or that this one is not there, in words with the names. (One that
+    /// gives way to the pipe's wall is not told.)
+    pub replaced: Option<String>,
+    /// Why the joint chosen by hand or the shape given does not go to the
+    /// clicked end, where another took its place: the panel shows the other
+    /// one, a command that asked for the first is refused.
+    pub unfit: Option<Misfit>,
 }
 
 /// The nearest possible of `all` to `wanted`: itself, else the closest in
@@ -555,12 +850,37 @@ fn choose_among<'a>(
     let mut choice = given.clone();
     let mut moved = Vec::new();
 
+    // What goes to the clicked end; nothing of the choices may, and the
+    // panel then says why.
+    let fits = |c: &Candidate<'a>| match (target, c.pipe_end()) {
+        (Some(t), Some(own)) => t.takes(&own).is_ok(),
+        (None, Some(_)) => true,
+        (_, None) => false,
+    };
+
+    // The component asked for leads the choices that are not by hand: all of
+    // them when it is by hand itself, else those left out.
+    let mut asked = Asked::of(&all, given, target, fits);
+    let component_by_hand = by_hand(ChoiceField::Component);
+    let stays = component_by_hand && asked.refused.is_some();
+    let led = !asked.able.is_empty();
+    let leads = |field, given: bool| led && !by_hand(field) && (component_by_hand || !given);
+
     // The material: by hand, else the clicked end's, else the last one.
     let mut materials = each_once(all.iter().map(|c| &c.size.material));
     materials.sort_by_key(|name| material_order(name));
     let from_end = target.and_then(Target::material).cloned();
     let wanted = if by_hand(ChoiceField::Material) {
         given.material.clone()
+    } else if leads(ChoiceField::Material, given.material.is_some()) {
+        let of_it = |name: &String| {
+            let mut own = asked.able.iter();
+            own.any(|c| c.size.material.eq_ignore_ascii_case(name))
+        };
+        from_end
+            .filter(of_it)
+            .or_else(|| given.material.clone().filter(of_it))
+            .or_else(|| asked.able.first().map(|c| c.size.material.clone()))
     } else {
         from_end.or_else(|| given.material.clone())
     };
@@ -572,6 +892,7 @@ fn choose_among<'a>(
     if given.material.is_some() && choice.material != given.material {
         moved.push(ChoiceField::Material);
     }
+    asked.narrow(|c| c.agrees(ChoiceField::Material, &choice));
     let of_material: Vec<Candidate<'a>> = all
         .iter()
         .filter(|c| {
@@ -583,20 +904,50 @@ fn choose_among<'a>(
         .copied()
         .collect();
 
-    // The joint. A tile the program does not always show comes with the
-    // first component of it, whatever its material.
+    // Where nothing of the choices so far goes to the clicked end, they are
+    // offered as without an end, and the panel says why.
+    let to_offer = |list: &[Candidate<'a>]| {
+        let fitting: Vec<Candidate<'a>> = list.iter().filter(|c| fits(c)).copied().collect();
+        if fitting.is_empty() {
+            list.to_vec()
+        } else {
+            fitting
+        }
+    };
+
+    // The joint: the connected end's, or, at an end that is joined in
+    // another way, one that the component goes on with (from a thread to
+    // press). A plain pipe is a pipe of every joint that takes one. A tile
+    // the program does not always show comes with the first component of it,
+    // whatever its material.
+    let from_end = target.and_then(Target::joint);
+    let made_with = |c: &Candidate<'a>, joint: PanelJoint| {
+        c.joint() == Some(joint)
+            || (from_end.is_some_and(|end| end != joint) && c.goes_on_with(joint))
+    };
+    let of_the_joint =
+        |c: &Candidate<'a>, joint: PanelJoint| made_with(c, joint) || c.goes_by(joint);
     let joint_there = |list: &[Candidate<'a>], joint| list.iter().any(|c| c.joint() == Some(joint));
+    let offered = to_offer(&of_material);
+    // What is there already stays as it is while it is edited.
+    let kept = |there: bool| edit && there;
     let joints: Vec<Tile<PanelJoint>> = PanelJoint::ALL
         .into_iter()
         .filter(|joint| joint.always_shown() || joint_there(&all, *joint))
         .map(|value| Tile {
             value,
-            possible: joint_there(&of_material, value),
+            possible: offered.iter().any(|c| made_with(c, value))
+                || kept(given.joint == Some(value) && joint_there(&of_material, value)),
         })
         .collect();
-    let from_end = target.and_then(Target::joint);
     let wanted = if by_hand(ChoiceField::Joint) {
         given.joint
+    } else if asked.refused.is_none() && leads(ChoiceField::Joint, given.joint.is_some()) {
+        let of_it = |joint: &PanelJoint| asked.able.iter().any(|c| c.goes_by(*joint));
+        from_end
+            .filter(of_it)
+            .or_else(|| given.joint.filter(of_it))
+            .or_else(|| asked.able.first()?.joint())
     } else {
         from_end.or(given.joint)
     };
@@ -606,47 +957,72 @@ fn choose_among<'a>(
     if given.joint.is_some() && choice.joint != given.joint {
         moved.push(ChoiceField::Joint);
     }
-    // A plain pipe is a pipe of every joint that takes one.
-    let takes_plain = choice.joint.is_some_and(|joint| {
-        PortJoint::ALL
-            .into_iter()
-            .any(|p| p.takes_plain_pipe() && PanelJoint::of(p) == joint)
-    });
+    let mut unfit = None;
+    if by_hand(ChoiceField::Joint) && choice.joint != given.joint {
+        let of_it = of_material.iter().filter(|c| c.joint() == given.joint);
+        let of_it: Vec<Candidate<'a>> = of_it.copied().collect();
+        unfit = target.and_then(|t| why_not(&of_it, t));
+    }
+    asked.narrow(|c| c.agrees(ChoiceField::Joint, &choice));
     let of_joint: Vec<Candidate<'a>> = of_material
         .iter()
-        .filter(|c| c.joint() == choice.joint || (takes_plain && c.is_plain_pipe()))
+        .filter(|c| choice.joint.is_some_and(|joint| of_the_joint(c, joint)))
         .copied()
         .collect();
-
-    // What goes to the clicked end; nothing of these choices may, and the
-    // panel then says why.
-    let fits = |c: &Candidate<'a>| match (target, c.pipe_end()) {
-        (Some(t), Some(own)) => t.takes(&own).is_ok(),
-        (None, Some(_)) => true,
-        (_, None) => false,
-    };
     let fitting: Vec<Candidate<'a>> = of_joint.iter().filter(|c| fits(c)).copied().collect();
 
-    // The shape: dimmed when the material and the joint do not have it.
-    let shape_there = |list: &[Candidate<'a>], shape| list.iter().any(|c| c.size.shape == shape);
+    // The shape: one that the material and the joint have and that goes to
+    // the end. A shape that does not go there gives way to a pipe where one
+    // does.
+    let shape_there = |list: &[Candidate<'a>], shape| list.iter().any(|c| c.is_of(shape));
+    let offered = to_offer(&of_joint);
+    let wanted = if leads(ChoiceField::Shape, given.shape.is_some()) {
+        given
+            .shape
+            .filter(|shape| shape_there(&asked.able, *shape))
+            .or_else(|| asked.able.first().map(|c| c.size.shape))
+    } else {
+        given.shape
+    };
+    // (With a component that stays, also where the end's joint has none.)
+    let goes_with_it = stays && led;
     let shapes: Vec<Tile<PipeShape>> = PipeShape::ALL
         .into_iter()
         .filter(|shape| *shape != PipeShape::Gasket)
         .map(|value| Tile {
             value,
-            possible: shape_there(&of_joint, value),
+            possible: shape_there(&offered, value)
+                || kept(given.shape == Some(value) && shape_there(&of_joint, value))
+                || (goes_with_it && wanted == Some(value)),
         })
         .collect();
     let shape_order: Vec<PipeShape> = shapes.iter().map(|t| t.value).collect();
-    choice.shape = nearest(&shape_order, given.shape, |s| shape_there(&of_joint, s));
+    let possible = |s| shapes.iter().any(|t| t.value == s && t.possible);
+    let gives_way = target.is_some()
+        && wanted.is_some_and(|s| !possible(s) && shape_there(&of_joint, s))
+        && possible(PipeShape::Pipe);
+    let wanted = if gives_way {
+        Some(PipeShape::Pipe)
+    } else {
+        wanted
+    };
+    choice.shape = nearest(&shape_order, wanted, possible);
     if given.shape.is_some() && choice.shape != given.shape {
         moved.push(ChoiceField::Shape);
+        let of_it = of_joint
+            .iter()
+            .filter(|c| given.shape.is_some_and(|shape| c.is_of(shape)));
+        let of_it: Vec<Candidate<'a>> = of_it.copied().collect();
+        unfit = unfit.or_else(|| target.and_then(|t| why_not(&of_it, t)));
     }
-    let of_shape: Vec<Candidate<'a>> = fitting
+    asked.narrow(|c| c.agrees(ChoiceField::Shape, &choice));
+    let mut of_shape: Vec<Candidate<'a>> = fitting
         .iter()
-        .filter(|c| Some(c.size.shape) == choice.shape)
+        .filter(|c| choice.shape.is_some_and(|shape| c.is_of(shape)))
         .copied()
         .collect();
+    // (The shape's own before the reducers beside them.)
+    of_shape.sort_by_key(|c| Some(c.size.shape) != choice.shape);
 
     // The other end's side, asked where both are there.
     let sides: BTreeSet<bool> = of_shape
@@ -659,16 +1035,29 @@ fn choose_among<'a>(
     } else {
         Vec::new()
     };
+    let side_led = leads(ChoiceField::OtherEnd, given.other_end.is_some());
+    let is_asked = |c: &Candidate<'a>| given.component.as_ref() == Some(&c.key());
     choice.other_end = if other_ends.is_empty() {
         None
     } else {
-        given.other_end.or(Some(MountThreadSide::Inside))
+        let sides = || asked.able.iter().filter_map(Candidate::other_side);
+        let wanted = given.other_end.or(Some(MountThreadSide::Inside));
+        let own = sides()
+            .find(|side| Some(*side) == wanted)
+            .or_else(|| sides().next());
+        own.filter(|_| side_led).or(wanted)
     };
+    // (A component asked for whose other ends have no side stays.)
     let of_side: Vec<Candidate<'a>> = of_shape
         .iter()
-        .filter(|c| choice.other_end.is_none() || c.other_side() == choice.other_end)
+        .filter(|c| {
+            choice.other_end.is_none()
+                || c.other_side() == choice.other_end
+                || (side_led && is_asked(c) && c.other_side().is_none())
+        })
         .copied()
         .collect();
+    asked.narrow(|c| c.agrees(ChoiceField::OtherEnd, &choice));
 
     // The size at the connected end: one by hand stays, else the clicked
     // end's, else the last one.
@@ -681,9 +1070,15 @@ fn choose_among<'a>(
     }
     by_size.sort_by(|a, b| a.0.total_cmp(&b.0));
     let sizes: Vec<String> = by_size.iter().map(|(_, name)| name.clone()).collect();
+    // Of the component asked for, where that leads.
+    let mut among: Vec<Candidate<'a>> = of_side.clone();
+    if leads(ChoiceField::Size, given.size.is_some()) && among.iter().any(is_asked) {
+        among.retain(is_asked);
+    }
+    let there = |name: &str| among.iter().any(|c| same_name(&c.size_name(), name));
     // A hole or a round end of an ordinary body asks for the nearest size.
     let nearest_size = match target {
-        Some(t @ Target::Round { diameter, .. }) if diameter.is_some() => of_side
+        Some(t @ Target::Round { diameter, .. }) if diameter.is_some() => among
             .iter()
             .filter_map(|c| Some((t.takes(&c.pipe_end()?).ok()?, c.size_name())))
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -697,7 +1092,8 @@ fn choose_among<'a>(
     };
     let known = size_wanted
         .as_ref()
-        .and_then(|wanted| sizes.iter().find(|name| same_name(name, wanted)));
+        .and_then(|wanted| sizes.iter().find(|name| same_name(name, wanted)))
+        .filter(|name| there(name));
     let mut size_gone = false;
     choice.size = match known {
         Some(name) => Some(name.clone()),
@@ -713,14 +1109,20 @@ fn choose_among<'a>(
                     .find(|c| same_name(&c.size_name(), wanted))
                     .map(Candidate::diameter)
             });
-            let near = by_size.iter().min_by(|a, b| {
-                let off = |d: f64| last.map_or(0.0, |last| (d - last).abs());
-                off(a.0).total_cmp(&off(b.0))
-            });
+            let near = by_size
+                .iter()
+                .filter(|(_, name)| there(name))
+                .min_by(|a, b| {
+                    let off = |d: f64| last.map_or(0.0, |last| (d - last).abs());
+                    off(a.0).total_cmp(&off(b.0))
+                });
+            // (With a component that stays, its size does where no other has
+            // one for the end.)
             near.map(|(_, name)| name.clone())
+                .or_else(|| given.size.clone().filter(|_| stays))
         }
     };
-    if given.size.is_some() && known.is_none() && !size_gone {
+    if given.size.is_some() && known.is_none() && choice.size != given.size {
         moved.push(ChoiceField::Size);
     }
     let of_size: Vec<Candidate<'a>> = of_side
@@ -760,7 +1162,8 @@ fn choose_among<'a>(
     let left = filter(left, &mut choice.standard, |s| &s.standards);
 
     // The component, asked where several still fit: by hand, else one with
-    // the wall of the clicked end, the last one before another.
+    // the wall of the clicked end, the last one before another. One by hand
+    // that does not fit stays and is shown with those that do.
     let wall = target.and_then(Target::wall);
     let followed = |field| wall.filter(|_| !edit && !by_hand(field));
     let mut components: Vec<(ComponentKey, String)> = Vec::new();
@@ -775,10 +1178,19 @@ fn choose_among<'a>(
         .component
         .clone()
         .filter(|wanted| among.iter().any(|c| c.key() == *wanted));
-    if given.component.is_some() && wanted.is_none() && by_hand(ChoiceField::Component) {
-        moved.push(ChoiceField::Component);
+    if stays {
+        choice.component.clone_from(&given.component);
+        if let Some(own) = asked.able.first() {
+            components.insert(0, (own.key(), own.part.name.clone()));
+        }
+    } else {
+        if given.component.is_some() && wanted.is_none() && component_by_hand {
+            moved.push(ChoiceField::Component);
+            // The one in its place was chosen by nobody.
+            choice.by_hand.remove(&ChoiceField::Component);
+        }
+        choice.component = wanted.or_else(|| best(&among, &given.options, wall).map(|c| c.key()));
     }
-    choice.component = wanted.or_else(|| best(&among, &given.options, wall).map(|c| c.key()));
     let of_component: Vec<Candidate<'a>> = left
         .iter()
         .filter(|c| choice.component.as_ref() == Some(&c.key()))
@@ -799,36 +1211,60 @@ fn choose_among<'a>(
         .connected_end
         .clone()
         .filter(|name| same_component && connected_ends.contains(name))
-        .or_else(|| best(&of_component, &given.options, wall).map(|c| c.end_name().to_owned()));
-    let mut of_end: Vec<Candidate<'a>> = of_component
+        .or_else(|| best(&of_component, &given.options, wall).map(|c| c.end_name().to_owned()))
+        .or_else(|| given.connected_end.clone().filter(|_| stays));
+    let of_end: Vec<Candidate<'a>> = of_component
         .iter()
         .filter(|c| choice.connected_end.as_deref() == Some(c.end_name()))
         .copied()
         .collect();
 
+    // A reducer has its sizes both ways, from the clicked end's to smaller
+    // ones and to larger ones: all of them are offered, and one chosen by
+    // hand that is only there the other way round turns it.
+    let turns = connected_ends.len() > 1
+        && of_component
+            .iter()
+            .all(|c| c.size.shape == PipeShape::Reducer);
+    let mut open = if turns {
+        of_component.clone()
+    } else {
+        of_end.clone()
+    };
+
     // What is still open are the component's own options, in the order in
     // which they decide, each narrowed by those before it. One that follows
     // from the others is not asked.
     let mut among = of_wall(&of_end, followed(ChoiceField::Options));
+    if target.is_some() && !edit && !by_hand(ChoiceField::Options) {
+        among = of_bore(among);
+    }
     let mut options = Vec::new();
-    for name in deciding(&of_end) {
+    for name in deciding(&open) {
         let mut values: Vec<String> = Vec::new();
-        for value in of_end.iter().filter_map(|c| c.option(name)) {
+        for value in open.iter().filter_map(|c| c.option(name)) {
             if !values.contains(value) {
                 values.push(value.clone());
             }
         }
+        let there = |list: &[Candidate<'a>], value: &String| {
+            list.iter().any(|c| c.option(name) == Some(value))
+        };
+        let turned = turns && by_hand(ChoiceField::Options);
         let value = given
             .options
             .get(name)
-            .filter(|value| among.iter().any(|c| c.option(name) == Some(*value)))
+            .filter(|value| there(&among, value) || (turned && there(&open, value)))
             .or_else(|| best(&among, &given.options, wall)?.option(name))
             .cloned();
         let Some(value) = value else {
             continue;
         };
-        for list in [&mut of_end, &mut among] {
+        for list in [&mut open, &mut among] {
             list.retain(|c| c.option(name) == Some(&value));
+        }
+        if among.is_empty() {
+            among.clone_from(&open);
         }
         if values.len() > 1 {
             options.push(OpenOption {
@@ -839,6 +1275,24 @@ fn choose_among<'a>(
         }
     }
     let picked = among.first().map(Candidate::picked);
+    let elsewhere =
+        given.component.is_some() && asked.refused.is_none() && !left.iter().any(is_asked);
+    let replaced = picked.as_ref().filter(|_| elsewhere).map(|picked| {
+        let now = &picked.name;
+        match all.iter().find(|c| is_asked(c)) {
+            Some(c) => format!(
+                "{} does not go with the other choices. {now} is placed instead.",
+                c.part.name
+            ),
+            None => format!(
+                "The component asked for is not among the piping components on this computer. \
+                 {now} is placed instead."
+            ),
+        }
+    });
+    if let (true, Some(picked)) = (turns, &picked) {
+        choice.connected_end = Some(picked.end_name().to_owned());
+    }
     let other_value = |option: &OpenOption| {
         let value = given.options.get(&option.name);
         value.is_some_and(|value| *value != option.value)
@@ -848,7 +1302,7 @@ fn choose_among<'a>(
     }
     choice.options.retain(|name, value| {
         let now = picked.as_ref().and_then(|p| p.size.options.get(name));
-        now.is_some_and(|now| now == value)
+        stays || now.is_some_and(|now| now == value)
     });
     let notes = match (&picked, target.and_then(Target::end)) {
         (Some(picked), Some(end)) => picked
@@ -862,27 +1316,18 @@ fn choose_among<'a>(
         None
     } else if all.is_empty() {
         Some(NoneLeft::Libraries)
+    } else if stays && !(size_gone && asked.fits_otherwise) {
+        asked.refused
     } else if size_gone {
         Some(NoneLeft::Size)
     } else {
-        // Why the shape that was chosen does not go to the end: a matching
-        // pipe's reason before another size's.
-        let why = target.and_then(|t| {
-            let of_shape = of_joint
-                .iter()
-                .filter(|c| Some(c.size.shape) == choice.shape)
-                .filter_map(Candidate::pipe_end);
-            let mut reasons: Vec<(bool, Misfit)> = of_shape
-                .filter_map(|own| {
-                    let near = matches!((own.diameter(), t.diameter()),
-                        (Some(a), Some(b)) if same_diameter(a, b));
-                    Some((!near, t.takes(&own).err()?))
-                })
-                .collect();
-            reasons.sort_by_key(|(far, _)| *far);
-            reasons.first().map(|(_, why)| *why)
-        });
-        Some(match why {
+        // Why the shape that was chosen does not go to the end.
+        let of_shape: Vec<Candidate<'a>> = of_joint
+            .iter()
+            .filter(|c| choice.shape.is_some_and(|shape| c.is_of(shape)))
+            .copied()
+            .collect();
+        Some(match target.and_then(|t| why_not(&of_shape, t)) {
             Some(why) => NoneLeft::End(why),
             None if target.is_some() => NoneLeft::Material,
             None => NoneLeft::Filter,
@@ -904,6 +1349,9 @@ fn choose_among<'a>(
         picked,
         notes,
         problem,
+        unfit,
+        refused: asked.refused,
+        replaced,
     }
 }
 
@@ -966,9 +1414,11 @@ mod tests {
             ),
         ];
         for (at, coupling) in couplings.iter_mut().enumerate() {
+            let supplier = ["Supplier A", "Supplier B"][at];
+            let standard = ["Standard 1", "Standard 2"][at];
             for size in coupling["sizes"].as_array_mut().unwrap() {
-                size["suppliers"] = json!([["Supplier A", "Supplier B"][at]]);
-                size["standards"] = json!([["Standard 1", "Standard 2"][at]]);
+                size["suppliers"] = json!([supplier]);
+                size["standards"] = json!([standard]);
             }
         }
         let mut list = vec![
@@ -1131,6 +1581,33 @@ mod tests {
     }
 
     #[test]
+    fn a_reducing_nipple_is_among_the_nipples_too() {
+        let ends = |side| vec![vec![thread("a", side), thread("b", side)]];
+        let library: Vec<PipingPart> = [
+            part("reducing-nipple", "reducer", "Iron", ends("outside")),
+            part("reducing-socket", "reducer", "Iron", ends("inside")),
+            part("nipple", "nipple", "Iron", ends("outside")),
+        ]
+        .into_iter()
+        .map(|part| serde_json::from_value(part).unwrap())
+        .collect();
+        let parts: Vec<&PipingPart> = library.iter().collect();
+        let of = |shape: &str| {
+            let choice = json!({"material": "Iron", "joint": "threaded", "shape": shape,
+                                "other_end": "outside"});
+            let choice: PipingChoice = serde_json::from_value(choice).unwrap();
+            let chosen = choose(&parts, &choice, None);
+            let ids = chosen.components.iter();
+            ids.map(|(key, _)| key.component.clone())
+                .collect::<Vec<String>>()
+        };
+        // The plain one first; it stays among the reducers as well.
+        assert_eq!(of("nipple"), ["nipple", "reducing-nipple"]);
+        assert_eq!(of("coupling"), ["reducing-socket"]);
+        assert_eq!(of("reducer"), ["reducing-nipple"]);
+    }
+
+    #[test]
     fn the_component_and_its_filters_are_asked_where_several_fit() {
         let choice = json!({"joint": "press", "shape": "coupling"});
         let both = chosen(choice.clone(), None);
@@ -1244,8 +1721,12 @@ mod tests {
         };
         let on_bar = chosen(json!({"joint": "press", "shape": "elbow_90"}), Some(&bar));
         assert_eq!(on_bar.choice.size.as_deref(), Some("28"));
+        // The pipe that was asked for gives way, and why is known.
         let pipe = chosen(json!({"joint": "press", "shape": "pipe"}), Some(&bar));
-        assert_eq!(pipe.problem, Some(NoneLeft::End(Misfit::BothOutside)));
+        assert_eq!(pipe.choice.shape, Some(PipeShape::Elbow90));
+        assert_eq!(pipe.moved, [ChoiceField::Shape]);
+        assert_eq!(pipe.unfit, Some(Misfit::BothOutside));
+        assert_eq!(pipe.problem, None);
         // A hole of 25 takes the pipe of 22.
         let hole = Target::Round {
             side: MountThreadSide::Inside,
@@ -1254,6 +1735,124 @@ mod tests {
         };
         let into = chosen(json!({"joint": "press", "shape": "pipe"}), Some(&hole));
         assert_eq!(into.choice.size.as_deref(), Some("22"));
+    }
+
+    #[test]
+    fn a_threaded_end_offers_the_ways_on_from_it() {
+        // An adapter from the thread to press: Joint offers both, the shapes
+        // only what goes there.
+        let tee = end(thread("a", "inside"), "Stainless steel");
+        let first = chosen(json!({"shape": "elbow_90"}), Some(&tee));
+        assert_eq!(
+            possible(&first.joints),
+            [PanelJoint::Threaded, PanelJoint::Press]
+        );
+        let press = chosen(
+            json!({"joint": "press", "shape": "elbow_90", "by_hand": ["joint"]}),
+            Some(&tee),
+        );
+        assert_eq!(press.choice.joint, Some(PanelJoint::Press));
+        assert_eq!(possible(&press.shapes), [PipeShape::Nipple]);
+        assert_eq!(press.choice.shape, Some(PipeShape::Nipple));
+        assert_eq!(press.connected_ends, ["b"]);
+        assert_eq!(press.unfit, Some(Misfit::Joint));
+        // While a component is edited, what it is stays.
+        let library = library();
+        let parts: Vec<&PipingPart> = library.iter().collect();
+        let choice = serde_json::from_value(
+            json!({"joint": "press", "shape": "elbow_90", "by_hand": ["joint"]}),
+        );
+        let edited = choose_for_edit(&parts, &choice.unwrap(), Some(&tee));
+        assert_eq!(edited.choice.shape, Some(PipeShape::Elbow90));
+        assert_eq!(edited.problem, Some(NoneLeft::End(Misfit::Joint)));
+    }
+
+    #[test]
+    fn an_adapter_at_an_end_takes_the_pipe_of_the_ends_bore() {
+        // R 1/2 with the pipes 12, 18 (DN 15 as the thread) and 22.
+        let sizes: Vec<Value> = [("12", 12.0, 10), ("18", 18.0, 15), ("22", 22.0, 20)]
+            .into_iter()
+            .map(|(pipe, diameter, dn)| {
+                let mut taper = thread("a", "outside");
+                taper["port"]["size"] = json!("DN 15 (1/2\")");
+                let press = socket("b", "press", &format!("{pipe} (DN {dn})"), diameter);
+                json!({"shape": "nipple", "material": "Copper", "options": {"Size": pipe},
+                       "ends": [taper, press]})
+            })
+            .collect();
+        let part: PipingPart = serde_json::from_value(
+            json!({"library": "pipes", "library_name": "Pipes", "url": "", "rev": "",
+                   "access": "", "component": "adapter", "name": "adapter", "length": null,
+                   "sizes": sizes}),
+        )
+        .unwrap();
+        let tee = end(thread("a", "inside"), "Copper");
+        let size = |choice: Value| {
+            let choice: PipingChoice = serde_json::from_value(choice).unwrap();
+            let chosen = choose(&[&part], &choice, Some(&tee));
+            chosen.picked.unwrap().size.options["Size"].clone()
+        };
+        assert_eq!(size(json!({})), "18");
+        // The last one's pipe gives way, one chosen by hand stays.
+        assert_eq!(size(json!({"options": {"Size": "22"}})), "18");
+        assert_eq!(
+            size(json!({"options": {"Size": "22"}, "by_hand": ["options"]})),
+            "22"
+        );
+    }
+
+    #[test]
+    fn a_reducer_has_its_sizes_both_ways_and_turns_for_them() {
+        let sizes: Vec<Value> = [(22, 15), (22, 18), (28, 22), (35, 22), (35, 28)]
+            .into_iter()
+            .map(|(large, small)| {
+                let end = |name: &str, d: i32| socket(name, "press", &d.to_string(), d.into());
+                json!({"shape": "reducer", "material": "Copper",
+                       "options": {"Size": large.to_string(), "Small": small.to_string()},
+                       "ends": [end("large", large), end("small", small)]})
+            })
+            .collect();
+        let part: PipingPart = serde_json::from_value(
+            json!({"library": "pipes", "library_name": "Pipes", "url": "", "rev": "",
+                   "access": "", "component": "reducer", "name": "reducer", "length": null,
+                   "order": ["Size", "Small"], "sizes": sizes}),
+        )
+        .unwrap();
+        let pipe = end(plain("b", "press", "22", 22.0), "Copper");
+        let on_pipe = |choice: Value| {
+            let choice: PipingChoice = serde_json::from_value(choice).unwrap();
+            choose(&[&part], &choice, Some(&pipe))
+        };
+        let stands = |chosen: &Chosen| {
+            let picked = chosen.picked.as_ref().unwrap();
+            let size = |name: &str| picked.size.options[name].clone();
+            assert_eq!(
+                chosen.choice.connected_end.as_deref(),
+                Some(picked.end_name())
+            );
+            (picked.end_name().to_owned(), size("Size"), size("Small"))
+        };
+        let is = |end: &str, large: &str, small: &str| {
+            (end.to_owned(), large.to_owned(), small.to_owned())
+        };
+        let first = on_pipe(json!({}));
+        assert_eq!(first.options[0].values, ["22", "28", "35"]);
+        assert_eq!(stands(&first), is("large", "22", "15"));
+        // A larger one is there by its small end, and back.
+        let up = json!({"options": {"Size": "28", "Small": "15"}, "by_hand": ["options"],
+                        "component": {"library": "pipes", "component": "reducer"},
+                        "connected_end": "large"});
+        assert_eq!(stands(&on_pipe(up)), is("small", "28", "22"));
+        let down = json!({"options": {"Size": "22", "Small": "22"}, "by_hand": ["options"],
+                          "component": {"library": "pipes", "component": "reducer"},
+                          "connected_end": "small"});
+        assert_eq!(stands(&on_pipe(down)), is("large", "22", "15"));
+        // The end chosen: the sizes it has.
+        let turned = json!({"options": {"Size": "22", "Small": "15"},
+                            "by_hand": ["connected_end"],
+                            "component": {"library": "pipes", "component": "reducer"},
+                            "connected_end": "small"});
+        assert_eq!(stands(&on_pipe(turned)), is("small", "28", "22"));
     }
 
     #[test]

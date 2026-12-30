@@ -347,9 +347,11 @@ public:
 
   // What the model found for an annotation tool's clicks so far, drawn
   // over the sheet (the `drawing_pick` query's `items`); empty: none.
-  // An item with `asked` true is the pick Re-attach asks for next
-  // (mitcad#6962): the same place, color and width, a line dashed and a
-  // point a ring, apart from the picks made.
+  // An item with `pending` true is geometry Re-attach has not confirmed yet
+  // (mitcad#7753): in the hover's color under the hover's marks and the
+  // picks made, which stay in the handles' orange over it. One with `asked`
+  // true too is the pick a click replaces or Enter keeps: kAskedMarkMargin
+  // wider on each side.
   void setPickMarks(const QJsonArray& items);
   const QJsonArray& pickMarks() const { return m_pickMarks; }
   // What a Ctrl+click on a view without a tool asks first (mitcad#5933):
@@ -375,6 +377,9 @@ public:
   static constexpr double kHoverMarkWidth = 2.0;
   static constexpr double kPickMarkWidth = 2.5;
   static constexpr double kMarkMargin = 2.0;
+  // How much wider on each side the mark of the pick Re-attach asks for is
+  // than the hover's (mitcad#7753), logical pixels: a line's and a point's.
+  static constexpr double kAskedMarkMargin = 2.5;
   // The width of the hovered pick's body's lines (an `outline` item of the
   // hover's marks, mitcad#1691), logical pixels.
   static constexpr double kOutlineMarkWidth = 1.5;
@@ -820,6 +825,13 @@ public:
     std::function<bool()> erase;
   };
   void setDraftHooks(DraftHooks hooks) { m_draftHooks = std::move(hooks); }
+  // Where text typed over the sheet goes while a drafting command runs (the
+  // command line's field, which then takes the keys), as the Model tab's
+  // drawing area has it (DraftingCanvas::setKeyTarget, mitcad#7747): before
+  // the window's shortcuts, not while a field open over the sheet has the
+  // keyboard. With no command running the keys stay the sheet's and the
+  // window's (mitcad#6800).
+  void setDraftKeyTarget(QWidget* target) { m_draftKeyTarget = target; }
 
   // 2D drafting on the sheet (mitcad#4737, DrawingSheetViewDraft.cpp): what
   // `paint` draws (the paper space's entities and the model space
@@ -1540,6 +1552,9 @@ private:
   // Whether a drafting command runs (mitcad#7453), not while the title
   // block editor is on.
   bool draftRuns() const { return m_blockEditor == nullptr && m_draftHooks.running && m_draftHooks.running(); }
+  // setDraftKeyTarget, and whether a key is text for it now.
+  QPointer<QWidget> m_draftKeyTarget;
+  bool typedForDraft(const QKeyEvent* key) const;
   // Whether a handle of what the sheet has selected (a table's border, a
   // drawn item's end or corner, a section's line's) is under a sheet point:
   // it goes before a drafting entity there.

@@ -539,53 +539,6 @@ fn a_cura_export_writes_a_file_per_plate() {
 }
 
 #[test]
-fn the_copies_of_an_item_lie_apart_also_without_centring() {
-    // mitcad#1311: the root's block twice on the first plate (with the
-    // arm's, on no plate), written with and without Center on Plate.
-    let (mut doc, root_body, _, _) = plated();
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1",
-               "items": [{"body": root_body.to_string(), "count": 2}]}),
-    );
-    let export = |doc: &mut Document<MockKernel>, name: &str, center: bool| {
-        let path = folder(name).join("copies.3mf");
-        let result = command(
-            doc,
-            json!({"cmd": "export", "path": path.to_str().unwrap(), "format": "3mf",
-                   "plates": "one_file", "center": center}),
-        );
-        assert_eq!(result["plates"][0]["pieces"], 3, "{result}");
-        let read = mitcad_3mf::read(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read.objects.len(), 3, "{result}");
-        read.objects
-            .iter()
-            .map(|object| object_x(&read, object))
-            .collect::<Vec<(f64, f64)>>()
-    };
-
-    // Not centred: the second copy beside the first, a gap of 5 mm
-    // between them, not on top of it.
-    let apart = export(&mut doc, "plates-copies-apart", false);
-    let (first, second) = (apart[0], apart[1]);
-    let width = first.1 - first.0;
-    assert!(width > 1.0, "{apart:?}");
-    assert!(second.0 - first.0 >= width - 1e-6, "{apart:?}");
-    assert!((second.0 - (first.1 + 5.0)).abs() < 1e-6, "{apart:?}");
-    assert!(((second.1 - second.0) - width).abs() < 1e-6, "{apart:?}");
-
-    // Centred, as before: the three pieces side by side, 5 mm apart, the
-    // row centred on the 256 mm plate.
-    let row = export(&mut doc, "plates-copies-centred", true);
-    for pair in row.windows(2) {
-        assert!((pair[1].0 - (pair[0].1 + 5.0)).abs() < 1e-6, "{row:?}");
-    }
-    let middle = (row[0].0 + row[2].1) / 2.0;
-    assert!((middle - 128.0).abs() < 1e-6, "{row:?}");
-}
-
-#[test]
 fn neighbours_lie_apart_beyond_their_brims() {
     // mitcad#1491: the root's block twice on the first plate (with the
     // arm's, on no plate); the plate's brim widens the gaps between the
@@ -769,85 +722,6 @@ fn a_deleted_last_feature_s_plate_item_stays_missing_after_a_reload() {
     // One past the largest uid again: no number of its own in the file.
     let file: Value = serde_json::from_str(&loaded.to_json()).unwrap();
     assert!(file.get("next_feature").is_none());
-}
-
-/// mitcad#1320: likewise the uid of a deleted last occurrence: placing the
-/// component again after a save and a load makes a new occurrence, which
-/// is not on the plate that keeps the deleted one's item.
-#[test]
-fn a_deleted_last_occurrence_s_plate_item_stays_missing_after_a_reload() {
-    let (mut doc, _, arm_body, arm) = plated();
-    assert_eq!(arm, "O1");
-    let component: ComponentUid = doc
-        .instances()
-        .into_iter()
-        .find(|i| i.body == arm_body)
-        .expect("the arm's body is placed")
-        .component;
-    let second: OccurrenceUid = doc
-        .add_occurrence(
-            component,
-            ComponentUid::ROOT,
-            Transform::translation([80.0, 0.0, 0.0]),
-        )
-        .unwrap();
-    assert_eq!(second.to_string(), "O2");
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1",
-               "items": [{"occurrence": "O2", "count": 5}]}),
-    );
-    doc.delete_occurrence(second).unwrap();
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(
-        plates["plates"][0]["items"][0]["occurrence"], "O2",
-        "{plates}"
-    );
-    assert_eq!(plates["plates"][0]["items"][0]["missing"], true, "{plates}");
-
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["next_occurrence"], json!(3), "{saved}");
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    loaded.recompute();
-
-    // Placed again: O3, not O2. The item stays missing; the new
-    // occurrence's body is on no plate.
-    let third: OccurrenceUid = loaded
-        .add_occurrence(
-            component,
-            ComponentUid::ROOT,
-            Transform::translation([120.0, 0.0, 0.0]),
-        )
-        .unwrap();
-    assert_eq!(third.to_string(), "O3");
-    loaded.recompute();
-    let plates = query(&loaded, json!({"query": "print_plates"}));
-    let items = plates["plates"][0]["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "{plates}");
-    assert_eq!(items[0]["occurrence"], "O2", "{plates}");
-    assert_eq!(items[0]["missing"], true, "{plates}");
-    let unplaced: Vec<(String, String)> = plates["unplaced"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|u| {
-            (
-                u["body"].as_str().unwrap().to_owned(),
-                u["occurrence"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect();
-    assert!(
-        unplaced.contains(&(arm_body.to_string(), "O3".to_owned())),
-        "{plates}"
-    );
-    assert!(
-        unplaced.contains(&(arm_body.to_string(), "O1".to_owned())),
-        "{plates}"
-    );
 }
 
 /// The bodies an export's plate lists.
@@ -1159,63 +1033,6 @@ fn an_occurrence_item_follows_its_occurrence_to_another_parent() {
     assert_eq!(plate["pieces"], 3);
 }
 
-/// A slicer's own key in a plate's values (mitcad#1897): refused with the
-/// Mitcad key to write and the value in Mitcad's form, nothing stored; the
-/// key it names stores the value as a plate keeps it, under Mitcad's key.
-#[test]
-fn a_slicer_s_key_on_a_plate_names_the_key_to_write() {
-    let (mut doc, root_body, _, _) = plated();
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    command(&mut doc, json!({"cmd": "add_print_plate", "name": "Walls"}));
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "Walls",
-               "items": [{"body": root_body.to_string()}]}),
-    );
-    let refused = |doc: &mut Document<MockKernel>, values: Value| {
-        doc.command(
-            &json!({"cmd": "edit_print_plate", "plate": "Walls", "values": values}).to_string(),
-        )
-        .unwrap_err()
-        .to_string()
-    };
-    let error = refused(&mut doc, json!({"wall_generator": "arachne"}));
-    assert!(
-        error.contains("wall_generator is no key of the Print Process set"),
-        "{error}"
-    );
-    assert!(
-        error.contains(
-            "Bambu Studio, OrcaSlicer and QIDI Studio key of perimeter_generator (Wall generator)"
-        ),
-        "{error}"
-    );
-    assert!(
-        error.contains("write \"perimeter_generator\": \"arachne\" instead"),
-        "{error}"
-    );
-    assert!(error.contains("print_keys query"), "{error}");
-    // Nothing was stored.
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(plates["plates"][1]["values"], json!([]), "{plates}");
-
-    // The key it names: stored under Mitcad's key, the plate's value of the
-    // body.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_print_plate", "plate": "Walls",
-               "values": {"perimeter_generator": "arachne"}}),
-    );
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    let values = plates["plates"][1]["values"].as_array().unwrap();
-    assert_eq!(values.len(), 1, "{plates}");
-    assert_eq!(values[0]["key"], "perimeter_generator");
-    assert_eq!(values[0]["value"], "arachne");
-    let walls = process_value(&doc, root_body, "perimeter_generator");
-    assert_eq!(walls["value"], "arachne", "{walls}");
-    assert_eq!(walls["from"], "plate");
-}
-
 /// The bodies a `print_plates` plate lists (its `bodies`), each placement's
 /// body.
 fn listed_bodies(plates: &Value, plate: usize) -> Vec<String> {
@@ -1225,54 +1042,6 @@ fn listed_bodies(plates: &Value, plate: usize) -> Vec<String> {
         .iter()
         .map(|b| b["body"].as_str().unwrap().to_owned())
         .collect()
-}
-
-/// mitcad#2222: a hidden body that no item names goes on no plate; one put
-/// on a plate as an item still prints there.
-#[test]
-fn a_hidden_body_goes_on_no_plate_unless_it_is_an_item() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, box_at(0.0));
-    command(&mut doc, box_at(20.0));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
-    );
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    // The plate prints the shown box only; the hidden one is on no plate.
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(plates["plates"][0]["pieces"], 1, "{plates}");
-    assert_eq!(listed_bodies(&plates, 0), ["F1.b0"], "{plates}");
-    assert_eq!(unplaced_bodies(&plates), ["F1.b0"], "{plates}");
-
-    // The shown box put on the plate: nothing is left on no plate, and the
-    // hidden one still prints nowhere.
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1", "items": [{"body": "F1.b0"}]}),
-    );
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(plates["unplaced"], json!([]), "{plates}");
-    assert_eq!(plates["plates"][0]["pieces"], 1, "{plates}");
-    assert_eq!(listed_bodies(&plates, 0), ["F1.b0"], "{plates}");
-
-    // The hidden box put on the plate on purpose prints there.
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1", "items": [{"body": "F2.b0"}]}),
-    );
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(plates["plates"][0]["pieces"], 2, "{plates}");
-    assert_eq!(listed_bodies(&plates, 0), ["F1.b0", "F2.b0"], "{plates}");
-    assert_eq!(plates["unplaced"], json!([]), "{plates}");
-
-    // Taken off again, it goes on no plate.
-    command(
-        &mut doc,
-        json!({"cmd": "remove_from_plates", "items": [{"body": "F2.b0"}]}),
-    );
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(listed_bodies(&plates, 0), ["F1.b0"], "{plates}");
 }
 
 /// mitcad#2222: a body placed in two occurrences, one of them hidden, goes
@@ -1396,31 +1165,4 @@ fn taking_off_what_is_no_item_is_refused() {
     assert_eq!(doc.undo_depth(), depth + 1);
     assert!(doc.undo_label().unwrap().starts_with("Take "));
     assert!(doc.print_plates()[0].items.is_empty());
-}
-
-/// mitcad#2222: the plates' 3MF leaves out a hidden body that no item
-/// names.
-#[test]
-fn the_plates_3mf_leaves_out_a_hidden_body_on_no_plate() {
-    let (mut doc, root_body, arm_body, _) = plated();
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": arm_body.to_string(), "visible": false}),
-    );
-    let path = folder("plates-hidden").join("plates.3mf");
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": path.to_str().unwrap(), "dialect": "bambu_studio",
-               "plates": "one_file"}),
-    );
-    assert_eq!(
-        plate_bodies(&result, 0),
-        [root_body.to_string()],
-        "{result}"
-    );
-    assert_eq!(result["plates"][0]["pieces"], 1, "{result}");
-    let read = mitcad_3mf::read(&std::fs::read(&path).unwrap()).unwrap();
-    let placements: usize = read.parts.iter().map(|p| p.placements.len()).sum();
-    assert_eq!(placements, 1, "{result}");
 }

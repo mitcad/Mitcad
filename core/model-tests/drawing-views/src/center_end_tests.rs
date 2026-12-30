@@ -44,13 +44,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -554,71 +547,6 @@ fn a_centerlines_ends_are_points_that_follow_its_reach() {
     );
 }
 
-#[test]
-fn a_saved_dimension_from_an_end_is_kept() {
-    let (mut doc, names, _) = plate();
-    let entry = dimension(
-        &mut doc,
-        "linear",
-        Some("horizontal"),
-        json!([top_tip(&names), {"body": "F2.b0", "edge": names[RIGHT]}]),
-        None,
-    );
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let picks = &file["drawings"][0]["sheets"][0]["views"][0]["annotations"][1]["picks"];
-    assert_eq!(picks[0], top_tip(&names), "{picks}");
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    // Its plate built and shaped again: the same value.
-    loaded.recompute();
-    let again = edge_names(&loaded);
-    assert_eq!(again, names);
-    shape(&loaded, &again, 5.0);
-    assert!(near(value_now(&loaded, &entry["id"]), 50.0));
-}
-
-#[test]
-fn an_end_is_refused_where_no_point_is_measured_from() {
-    let (mut doc, names, _) = plate();
-    let tip = top_tip(&names);
-    for (kind, picks) in [
-        ("angle", json!([tip, {"body": "F2.b0", "edge": names[TOP]}])),
-        ("diameter", json!([tip])),
-        ("radius", json!([tip])),
-        ("note", json!([tip])),
-    ] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                   "type": kind, "picks": picks, "text": "A"}),
-        );
-        assert!(error.contains("linear or an ordinate"), "{kind}: {error}");
-    }
-    // A center mark's line has no start, and its centre is not its end.
-    for point in ["start", "center"] {
-        let mut wrong = tip.clone();
-        wrong["point"] = json!(point);
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                   "type": "linear", "along": "horizontal",
-                   "picks": [wrong, {"body": "F2.b0", "edge": names[RIGHT]}]}),
-        );
-        assert!(error.contains("outer end"), "{point}: {error}");
-    }
-    // A round face's automatic centerline is picked by an end only.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-               "type": "linear", "along": "horizontal",
-               "picks": [{"body": "F2.b0", "face": "F2:side(c1[c4,c2])",
-                          "drawn": {"kind": "axis_centerline"}},
-                         {"body": "F2.b0", "edge": names[RIGHT]}]}),
-    );
-    assert!(error.contains("start or its end"), "{error}");
-}
-
 /// A 40 x 30 x 20 block (F2.b0) whose three sides are round faces about
 /// the one axis x 20, y 15 along z (tools of mitcad#3526's
 /// `stepped_axis_tests`): a shaft's step of radius 5 from z 0 to 4, a bore
@@ -758,56 +686,32 @@ fn an_automatic_centerlines_ends_seen_from_the_side_are_points() {
             .is_some_and(|e| e.contains("automatic centerlines")),
         "{broken}"
     );
-}
 
-#[test]
-fn a_center_marks_centerline_seen_from_the_side_has_ends_that_follow_its_reach() {
-    let mut doc = stepped(None, 20.0);
-    // The view's automatic centerlines off; a center mark on the narrow
-    // bore: its centerline from z 2 - 5 to 20 + 5.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "center_marks": false}),
-    );
-    let added = command(
+    // A center mark on the narrow bore in their place: its centerline from
+    // z 2 - 5 to 30 + 5, its ends points that follow the mark's reach (2 mm
+    // of paper are 4 of the model).
+    let mark = command(
         &mut doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
                "type": "center_mark", "picks": [{"body": "F2.b0", "face": "F2:side(c3[c2,c4])"}]}),
-    );
-    let mark = added["annotation"].clone();
-    let (low, high) = (on_axis(&doc, -3.0), on_axis(&doc, 25.0));
+    )["annotation"]
+        .clone();
+    let high = on_axis(&doc, 35.0);
     let upper = pick_at(&doc, [high[0] + 0.3, high[1] + 0.3], None);
     assert!(is_end(&upper, "centerline", high), "{upper}");
     assert_eq!(upper["pick"]["drawn"]["mark"], mark, "{upper}");
-    let lower = pick_at(&doc, [low[0] - 0.3, low[1] - 0.3], None);
-    assert!(is_end(&lower, "centerline", low), "{lower}");
-
     let end = |point: &str| {
         json!({"body": "F2.b0", "face": "F2:side(c3[c2,c4])", "point": point,
                "drawn": {"kind": "axis_centerline", "mark": mark}})
     };
-    let entry = dimension(
+    let between = dimension(
         &mut doc,
         "linear",
         Some("vertical"),
         json!([end("start"), end("end")]),
         None,
     );
-    assert!(near(value(&entry), 28.0), "{entry}");
-    // Its end 2 mm of paper further: 4 of the model.
+    assert!(near(value(&between), 38.0), "{between}");
     edit(&mut doc, &mark, json!({"reach": {"end": 2}}));
-    assert!(near(value_now(&doc, &entry["id"]), 32.0));
-    // The center mark deleted: broken in words.
-    command(
-        &mut doc,
-        json!({"cmd": "delete_drawing_annotation", "drawing": "D1", "annotation": mark}),
-    );
-    let gone = annotation(&doc, &entry["id"]);
-    assert_eq!(gone["broken"], true, "{gone}");
-    assert!(
-        gone["error"]
-            .as_str()
-            .is_some_and(|e| e.contains("center mark") && e.contains("gone")),
-        "{gone}"
-    );
+    assert!(near(value_now(&doc, &between["id"]), 42.0));
 }

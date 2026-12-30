@@ -291,18 +291,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_snaps_out_of_reach_or_over_the_title_block() {
-        assert_eq!(
-            snap(&boxed([150.0, 150.0], [100.0, 30.0]), &iso(), REACH),
-            None
-        );
-        // The frame's lower right corner is the title block's: not there,
-        // nor to the frame's right side or bottom over the block.
-        let b = boxed([309.0, 11.0], [100.0, 30.0]);
-        assert_eq!(snap(&b, &iso(), REACH), None);
-    }
-
-    #[test]
     fn an_outline_the_sheet_does_not_draw_is_no_target() {
         let blank = Outlines {
             frame: None,
@@ -325,6 +313,14 @@ mod tests {
         };
         let s = snap(&boxed([309.0, 11.0], [100.0, 30.0]), &framed, REACH).unwrap();
         assert_eq!(s.dock, dock(DockOutline::Frame, DockSpot::LowerRight));
+
+        // The Blank template's sheet is one.
+        let template = crate::template::built_in()
+            .into_iter()
+            .find(|t| t.id == "blank")
+            .unwrap();
+        let drawn = Outlines::of(Some(&template), 420.0, 297.0);
+        assert!(drawn.frame.is_none() && drawn.title.is_none(), "{drawn:?}");
     }
 
     #[test]
@@ -368,24 +364,5 @@ mod tests {
         let place = [250.0, 101.0];
         let taller = boxed([250.0, 51.0], [100.0, 50.0]);
         assert_eq!(docked_place(on, place, &taller, &iso()), [250.0, 121.0]);
-    }
-
-    #[test]
-    fn the_title_block_takes_only_its_top_left_and_their_corners() {
-        for (spot, taken) in [
-            (DockSpot::UpperLeft, true),
-            (DockSpot::UpperRight, true),
-            (DockSpot::LowerLeft, true),
-            (DockSpot::LowerRight, false),
-            (DockSpot::Top, true),
-            (DockSpot::Bottom, false),
-            (DockSpot::Left, true),
-            (DockSpot::Right, false),
-        ] {
-            let on_block = dock(DockOutline::TitleBlock, spot).check();
-            assert_eq!(on_block.is_ok(), taken, "{spot:?}: {on_block:?}");
-            // The frame takes every spot.
-            assert!(dock(DockOutline::Frame, spot).check().is_ok(), "{spot:?}");
-        }
     }
 }

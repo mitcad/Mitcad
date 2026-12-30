@@ -12,9 +12,7 @@
 #      Place (mitcad#6259) go into the block Done writes.
 #   2. Edit Title Block on the second sheet, then Delete Sheet of that
 #      sheet: the editor ends, nothing is written.
-# Run by tools/ui-drawing-title-block-sheets-test.sh (Linux),
-# tools/ui-windows-drawing-title-block-sheets-test.ps1 (Windows) and
-# tools/ui-macos-drawing-title-block-sheets-test.sh (macOS).
+# Run by tools/ui-drawing-title-block-sheets-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

@@ -536,9 +536,9 @@ impl ProjectRepo {
     }
 
     /// A design file renamed or moved outside Mitcad
-    /// ([`FileStatus::renamed_from`]) takes its display state along from
-    /// the path it had, which is per user and not versioned. Returns that
-    /// path, if it was renamed, and whether a display state moved.
+    /// ([`FileStatus::renamed_from`]) takes what is isolated in it along
+    /// from the path it had, which is per user and not versioned. Returns
+    /// that path, if it was renamed, and whether anything moved.
     pub fn follow_rename(&self, file: &Path) -> Result<(Option<String>, bool), VcsError> {
         let Some(from) = self.status(file)?.renamed_from else {
             return Ok((None, false));

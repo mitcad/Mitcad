@@ -10,19 +10,18 @@
 # check-all sources: tools/ui-scripts/notice-places-region.mitcad-ui tools/ui-scripts/notice-places-region.json
 # check-all sources: core/model/src/features/extrude.rs core/sketch/src/def.rs
 # Notice places (mitcad#1327) through the real UI, the shared input script
-# tools/ui-scripts/notice-places.mitcad-ui (also run by
-# tools/ui-windows-notice-places-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/notice-places.json): a rim's rounding that runs
-# onto the rounding of the block's front edge warns in plain words, and the pointer over the
-# warning paints its places in the view (the rounding's face, a point) on
-# the Timeline item, in the message band and in the command panel's
+# tools/ui-scripts/notice-places.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/notice-places.json): a rim's rounding that runs onto the
+# rounding of the block's front edge warns in plain words, and the pointer
+# over the warning paints its places in the view (the rounding's face, a
+# point) on the Timeline item, in the message band and in the command panel's
 # message while it is edited, in the Floating chrome (the message band's);
-# moving away clears them, as does another message in the hovered one's
-# place (mitcad#1609); a hover while a preview computes reads nothing from
-# the design and paints once it has ended (mitcad#1600). Then
+# moving away clears them, as does another message in the hovered one's place
+# (mitcad#1609); a hover while a preview computes reads nothing from the
+# design and paints once it has ended (mitcad#1600). Then
 # tools/ui-scripts/notice-places-region.mitcad-ui on
-# notice-places-region.json: a sketch region's place in a component moved
-# by 100 mm painted where the component is shown (mitcad#1609).
+# notice-places-region.json: a sketch region's place in a component moved by
+# 100 mm painted where the component is shown (mitcad#1609).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-notice-places-test.sh
@@ -32,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-notice-places.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-notice-places.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/notice-places.json" --save "$work/notice-places.mitcad" || exit 1

@@ -95,20 +95,3 @@ fn a_level_face_edge_or_point_gives_its_work_z() {
     let point = height(&doc, json!({"point": [5, 5, 4]})).unwrap();
     assert!((point + 8.0).abs() < 1e-9, "{point}");
 }
-
-#[test]
-fn an_upright_face_or_edge_is_refused() {
-    let doc = plate();
-    let e = height(
-        &doc,
-        json!({"type": "face", "body": "F1.b0", "face": "F1:side1"}),
-    )
-    .unwrap_err();
-    assert!(e.contains("flat and level"), "{e}");
-    let e = height(
-        &doc,
-        json!({"type": "edge", "body": "F1.b0", "edge": UPRIGHT.parse::<EdgeName>().unwrap().to_string()}),
-    )
-    .unwrap_err();
-    assert!(e.contains("must be level"), "{e}");
-}

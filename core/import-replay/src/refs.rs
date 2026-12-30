@@ -369,7 +369,11 @@ pub(crate) fn resolve_face_by_plane<K: Kernel>(
 
 /// The boxes of a body's `count` faces ([`Kernel::face_boxes`]); None when
 /// the kernel gives none (or not one per face): every face is measured.
-fn face_boxes<K: Kernel>(kernel: &K, shape: &K::Shape, count: usize) -> Option<Vec<[Vec3; 2]>> {
+pub(crate) fn face_boxes<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    count: usize,
+) -> Option<Vec<[Vec3; 2]>> {
     kernel.face_boxes(shape).ok().filter(|b| b.len() == count)
 }
 
@@ -377,7 +381,7 @@ fn face_boxes<K: Kernel>(kernel: &K, shape: &K::Shape, count: usize) -> Option<V
 /// face does too: the lookups through a point measured the point's distance
 /// from every face of a body (a body of 23 000 faces took a tenth of a
 /// large design's replay).
-fn beyond(boxes: &Option<Vec<[Vec3; 2]>>, k: usize, point: Vec3, within: f64) -> bool {
+pub(crate) fn beyond(boxes: &Option<Vec<[Vec3; 2]>>, k: usize, point: Vec3, within: f64) -> bool {
     let Some([low, high]) = boxes.as_ref().and_then(|b| b.get(k)) else {
         return false;
     };
@@ -993,7 +997,10 @@ pub(crate) fn edge_midpoints<K: Kernel>(
 
 /// The midpoints of a body's edges with the unit tangent there and the
 /// length, by name.
-fn edge_middles<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<(EdgeName, Vec3, Vec3, f64)> {
+pub(crate) fn edge_middles<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+) -> Vec<(EdgeName, Vec3, Vec3, f64)> {
     let Ok(middles) = kernel.edge_middles(shape) else {
         return Vec::new();
     };
@@ -2670,7 +2677,7 @@ fn compare_body<K: Kernel>(
     }
     tick();
     let clock = std::time::Instant::now();
-    if let Ok(c) = kernel.compare_shapes(&[shape], &[stored], options) {
+    if let Some(c) = compared_in_time(kernel, shape, stored, options) {
         // (No samples measured in time: no deviation.)
         if c.a_to_b.samples + c.b_to_a.samples > 0 {
             report.max_deviation = Some(c.max_deviation);
@@ -2725,6 +2732,61 @@ fn compare_body<K: Kernel>(
     if crate::tracing() {
         eprintln!("import: compared in {:.2} s", clock.elapsed().as_secs_f64());
     }
+}
+
+/// The seconds past its own ([`CompareOptions::seconds`]) after which the
+/// comparison of one final body is given up (mitcad#6827).
+const COMPARE_GRACE: f64 = 20.0;
+
+/// For tests: the environment variable with the seconds after which the
+/// comparison of one final body is given up, in place of its own and
+/// [`COMPARE_GRACE`], so that one that does not return is given up soon. Its
+/// own seconds are longer the slower the import's clock moves, and are
+/// counted on that clock: a test that waited for them took longer by the
+/// square of the machine's load (mitcad#7735).
+const COMPARE_LIMIT_VARIABLE: &str = "MITCAD_TEST_COMPARE_LIMIT";
+
+/// The seconds on the import's clock after which the comparison of one
+/// final body with `own` seconds ([`CompareOptions::seconds`]) is given up:
+/// [`COMPARE_GRACE`] past them, or a test's ([`COMPARE_LIMIT_VARIABLE`]).
+fn compare_limit(own: f64) -> f64 {
+    std::env::var(COMPARE_LIMIT_VARIABLE)
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(own.max(0.0) + COMPARE_GRACE)
+}
+
+/// The kernel's comparison of a final body with the stored one; None where
+/// it failed. The kernel looks at the comparison's seconds between its
+/// steps only, and one step may not return: the comparison is then given up
+/// alone, [`COMPARE_GRACE`] past them, and its body is reported as not
+/// measured (mitcad#6827: the watchdog gave up the whole import, and the
+/// next try replayed the timeline again to come to the same body). Until
+/// then it is progress, also where the hang limit is shorter.
+fn compared_in_time<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    stored: &K::Shape,
+    options: &CompareOptions,
+) -> Option<mitcad_model::analysis::Comparison> {
+    let own = options.seconds.unwrap_or(BODY_COMPARE_SECONDS);
+    let limit = std::time::Duration::from_secs_f64(compare_limit(own));
+    let progress = crate::current_progress();
+    let monitor = Arc::new(mitcad_model::RecomputeMonitor::within(
+        progress.iter().map(|p| p.abandoned_monitor()).collect(),
+        Some(crate::now() + limit),
+    ));
+    let _bounded = progress.as_ref().map(|p| p.bounded_call(limit));
+    let result = kernel.interruptible(&monitor, || {
+        kernel.compare_shapes(&[shape], &[stored], options)
+    });
+    if let Err(e) = &result
+        && crate::tracing()
+    {
+        eprintln!("import: the body is not measured: {e}");
+    }
+    result.ok()
 }
 
 /// A time scale when a number of at least 1, else 1: a slower machine's

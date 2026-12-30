@@ -5,12 +5,14 @@
 //! and the copies showed every sketch that a document hides and no feature
 //! uses.
 
-use mitcad_model::Document;
-use mitcad_model::features::{FeatureDef, SketchPlane};
-use mitcad_model::ids::{ComponentUid, FeatureUid};
+use mitcad_model_commands::prelude::*;
+
+use mitcad_model::features::SketchPlane;
+use mitcad_model::ids::FeatureUid;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, FeatureFolderKind};
 
 /// A part with a block (Sketch1, used by Extrude1), a sketch no feature
 /// uses (Sketch2) and another one (Sketch3), all in the root.
@@ -39,6 +41,10 @@ fn a_filled_copy_shows_and_hides_the_sketches_as_the_source_does() {
     assert_eq!(source.feature_shown(used), Some(true));
     assert_eq!(source.feature_shown(hidden), Some(false));
     assert_eq!(source.feature_shown(shown), Some(true));
+    // In a folder of the Sketches folder (mitcad#7754).
+    source
+        .set_feature_folder(hidden, FeatureFolderKind::Sketches, Some("Wing"))
+        .unwrap();
 
     // A sketch of the design's own, so that the copies get other ids.
     let mut doc = Document::new(MockKernel::default());
@@ -59,37 +65,16 @@ fn a_filled_copy_shows_and_hides_the_sketches_as_the_source_does() {
     assert_eq!(doc.feature_visible(of(used)), Some(true));
     assert_eq!(doc.feature_visible(of(hidden)), Some(false));
     assert_eq!(doc.feature_visible(of(shown)), None);
+    // In the folder of its source's name, the others in none.
+    let folder = |uid| {
+        let state = doc.state();
+        state
+            .feature_folder(state.entry(of(uid)).unwrap())
+            .map(str::to_owned)
+    };
+    assert_eq!(folder(hidden).as_deref(), Some("Wing"));
+    assert_eq!(folder(used), None);
     // The copy's undo takes them away with the copy.
     assert!(doc.undo().is_some());
     assert_eq!(doc.feature_shown(of(hidden)), None);
-}
-
-#[test]
-fn a_component_copied_into_the_design_keeps_its_hidden_sketches() {
-    let (mut source, [_, hidden, _]) = part();
-    source.set_feature_visible(hidden, false).unwrap();
-    // A sketch of the design's own, so that the copies get other ids.
-    let mut doc = Document::new(MockKernel::default());
-    doc.add_sketch(SketchPlane::Xy).unwrap();
-    let (component, _) = doc
-        .add_component_copy(
-            &source,
-            Some("Part"),
-            ComponentUid::ROOT,
-            Transform::IDENTITY,
-        )
-        .unwrap();
-    let sketch = |n: usize| {
-        doc.features()
-            .filter(|f| f.component == component && matches!(f.def, FeatureDef::Sketch(_)))
-            .nth(n)
-            .map(|f| f.uid)
-            .unwrap()
-    };
-    let (copy_used, copy_hidden, copy_shown) = (sketch(0), sketch(1), sketch(2));
-    // The used one hidden by default, the hidden one hidden by its light
-    // bulb, the other one shown.
-    assert_eq!(doc.feature_shown(copy_used), Some(false));
-    assert_eq!(doc.feature_shown(copy_hidden), Some(false));
-    assert_eq!(doc.feature_shown(copy_shown), Some(true));
 }

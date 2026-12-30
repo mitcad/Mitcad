@@ -5,8 +5,8 @@
 # side-middle test's library of one synthetic 20x40 profile made here by
 # mitcad-cli and fetched from a local git repository, and a design of one
 # profile standing, a rod and a block with a blind hole: the rod's round
-# face hides the profile's rows and shows the shaft's, its ghost follows
-# the pointer into the hole, a click on the hole's wall picks it, Mount
+# face hides the profile's rows and shows the shaft's, the rod stays where
+# it is under the pointer, a click on the hole's wall picks it, Mount
 # puts the rod 10 into the hole, the timeline's mount cell edits it and
 # lists its joint and the rod.
 #
@@ -68,7 +68,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "shaft mount driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog 'a round mount face: a shaft into a hole' 'the rod''s round face makes a shaft mount'
-Ui-ExpectLog 'under the pointer, depth 0' 'the ghost follows the pointer into the hole'
+Ui-ExpectLog 'waiting for its hole' 'the shaft waits for the click on its hole'
 Ui-ExpectLog 'mounted as a shaft, 0 warning(s)' 'the rod mounted into the hole'
 Ui-ExpectLog 'Timeline mount Rod clicked: edit the mount' 'a click on the mount cell edits the shaft mount'
 Ui-ExpectLog 'mounted again as a shaft' 'the shaft mount edited'

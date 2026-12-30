@@ -34,6 +34,8 @@
             "solid.pipe",
             "solid.wing",
             "solid.wing_structure",
+            "solid.wing_parts",
+            "solid.propeller",
             "-",
             {
               "submenu": "Pattern",
@@ -46,7 +48,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}, {"command": "surface.silhouette_curve", "repeat": true}]
+              "entries": [{"submenu": "3D Curves", "entries": ["sketch.line_3d", "sketch.arc_3d", "sketch.arc_center_3d", "sketch.arc_tangent_3d", "sketch.spline_3d", "sketch.spline_control_3d"]}, "solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}, {"command": "surface.silhouette_curve", "repeat": true}]
             },
             "-",
             "solid.plastic",
@@ -77,6 +79,18 @@
             "solid.fill_cavity",
             "solid.split_face",
             "solid.delete_face",
+            {
+              "submenu": "Synchronous Modeling",
+              "entries": [
+                "solid.linear_dimension",
+                "solid.radial_dimension",
+                {"command": "solid.move_face", "repeat": true},
+                {"command": "solid.offset_face", "repeat": true},
+                {"command": "solid.replace_face", "repeat": true},
+                {"command": "surface.offset", "repeat": true},
+                {"command": "solid.delete_face", "repeat": true}
+              ]
+            },
             "-",
             "solid.combine",
             "solid.split_body",
@@ -209,6 +223,7 @@
             "inspect.surface_type_analysis",
             "inspect.curvature_comb",
             "inspect.check_geometry",
+            "inspect.wing_parameter",
             "inspect.properties",
             "inspect.center_of_mass",
             "comment.add"
@@ -293,6 +308,11 @@
         {
           "group": "CURVES",
           "entries": [
+            {
+              "submenu": "3D Curves",
+              "entries": [{"command": "sketch.line_3d", "repeat": true}, {"command": "sketch.arc_3d", "repeat": true}, {"command": "sketch.arc_center_3d", "repeat": true}, {"command": "sketch.arc_tangent_3d", "repeat": true}, {"command": "sketch.spline_3d", "repeat": true}, {"command": "sketch.spline_control_3d", "repeat": true}]
+            },
+            "-",
             {"command": "surface.curve_on_face", "button": true},
             {"command": "solid.isoparametric_curve", "repeat": true},
             "-",
@@ -657,6 +677,7 @@
             {"command": "build.fasteners", "button": true},
             {"command": "build.joint", "button": true},
             {"command": "build.weld", "button": true},
+            {"command": "build.frame_plate", "button": true},
             "build.swap_fastener"
           ]
         },
@@ -685,7 +706,15 @@
         {
           "group": "PIPING",
           "entries": [
-            {"command": "build.piping", "button": true}
+            {"command": "build.piping", "button": true},
+            {"command": "build.piping_component", "button": true}
+          ]
+        },
+        {
+          "group": "DELETE",
+          "keep": true,
+          "entries": [
+            {"command": "build.delete", "button": true}
           ]
         }
       ]
@@ -1708,6 +1737,59 @@
       ]
     },
     {
+      "tab": "SIMULATE_LOUDSPEAKER",
+      "groups": [
+        {
+          "group": "STUDY",
+          "entries": [
+            {"command": "simulate.new_study", "button": true, "repeat": true},
+            {"command": "simulate.edit_study", "repeat": true},
+            {"command": "simulate.copy_study", "repeat": true},
+            {"command": "simulate.loudspeaker_drivers", "button": true},
+            {"command": "simulate.driver_data"},
+            {"command": "simulate.loudspeaker_box", "button": true},
+            {"command": "simulate.loudspeaker_settings", "button": true},
+            {"command": "simulate.flow_parameters", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "CROSSOVER",
+          "entries": [
+            {"command": "simulate.loudspeaker_crossover", "button": true},
+            {"command": "simulate.loudspeaker_fit", "button": true}
+          ]
+        },
+        {
+          "group": "SOLVE",
+          "keep": true,
+          "entries": [
+            {"command": "simulate.check", "button": true, "repeat": true},
+            {"command": "simulate.solve", "button": true, "repeat": true},
+            {"command": "simulate.cancel", "repeat": true},
+            "-",
+            {"command": "simulate.flow_range", "button": true, "repeat": true},
+            {"command": "simulate.cancel_range", "repeat": true}
+          ]
+        },
+        {
+          "group": "RESULTS",
+          "entries": [
+            {"command": "simulate.loudspeaker_results", "button": true},
+            {"command": "simulate.hide_results", "repeat": true},
+            "-",
+            {"command": "simulate.keep_result", "button": true, "repeat": true},
+            {"command": "simulate.compare_results", "button": true, "repeat": true},
+            {"command": "simulate.loudspeaker_save", "button": true},
+            "-",
+            {"command": "simulate.report", "repeat": true},
+            {"command": "simulate.print_report", "repeat": true},
+            {"command": "simulate.add_report_view", "repeat": true},
+            {"command": "simulate.clear_report_views", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
       "tab": "MAKE_PRINT",
       "groups": [
         {
@@ -1773,6 +1855,12 @@
       "tab": "MAKE_LASER",
       "groups": [
         {
+          "group": "CONVERT",
+          "entries": [
+            {"command": "make.convert_sheet_parts", "button": true, "repeat": true}
+          ]
+        },
+        {
           "group": "NEST",
           "entries": [
             {"command": "make.nest_flat_patterns", "button": true}
@@ -1784,6 +1872,63 @@
             {"command": "sheet.export_dxf", "button": true},
             {"command": "sheet.export_bend_table", "button": true},
             {"command": "make.export_face_dxf", "button": true}
+          ]
+        },
+        {
+          "group": "MATERIALS",
+          "entries": [
+            {"command": "solid.material", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "ANNOTATE",
+          "entries": [
+            {"command": "make.dimension", "button": true, "repeat": true},
+            {"command": "make.note", "button": true, "repeat": true},
+            {"command": "make.datum_label", "repeat": true},
+            {"command": "make.frame", "repeat": true},
+            {"command": "make.hole_callout", "repeat": true},
+            {"command": "make.material_note", "repeat": true},
+            {"command": "make.process_note", "repeat": true},
+            "-",
+            {"command": "view.annotations", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "INSPECT",
+          "entries": [
+            {"command": "inspect.measure", "button": true, "repeat": true},
+            {"command": "inspect.interference", "repeat": true},
+            {"command": "inspect.tolerance_stack", "repeat": true},
+            {"command": "inspect.manufacturing_check", "repeat": true},
+            {"command": "inspect.section", "button": true, "repeat": true},
+            {"command": "inspect.properties", "repeat": true},
+            {"command": "inspect.center_of_mass", "repeat": true},
+            {"command": "comment.add", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "MAKE_SAW",
+      "groups": [
+        {
+          "group": "CONVERT",
+          "entries": [
+            {"command": "make.convert_sheet_parts", "button": true}
+          ]
+        },
+        {
+          "group": "SAW PLAN",
+          "entries": [
+            {"command": "make.saw_plan", "button": true}
+          ]
+        },
+        {
+          "group": "OUTPUT",
+          "entries": [
+            {"command": "build.cut_list", "button": true, "repeat": true},
+            {"command": "build.parts_list", "button": true, "repeat": true}
           ]
         },
         {
@@ -2315,6 +2460,14 @@
           ]
         },
         {
+          "group": "SAW PLAN",
+          "entries": [
+            {"command": "cut_sheet.saw_edit", "button": true},
+            {"command": "cut_sheet.saw_compute", "button": true},
+            {"command": "cut_sheet.saw_savings", "button": true}
+          ]
+        },
+        {
           "group": "EXPORT",
           "entries": [
             {"extra": "cut_sheet.export"}
@@ -2587,6 +2740,8 @@
           "icon": "orientation-cube",
           "entries": ["view.home", "view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"]
         },
+        "view.multiple_viewports",
+        "view.next_viewport",
         "view.look_at",
         "view.turntable",
         {"submenu": "CAMERA", "icon": "perspective", "entries": ["view.orthographic", "view.perspective", "view.perspective_orthographic_faces"]},
@@ -2922,10 +3077,16 @@
     "drafting.export_symbol",
     "drafting.update_symbol",
     "assemble.open_linked_design",
+    "assemble.resolve_missing_links",
     "sketch.edit_airfoil",
     "sketch.place_text",
     "view.toggle_transparent",
-    "view.show_all_including_nested"
+    "view.show_all_including_nested",
+    "window.workspace_design",
+    "window.workspace_simulate",
+    "window.workspace_make",
+    "window.workspace_render",
+    "window.workspace_drawing"
   ],
   "optional": [
     "file.render_image",

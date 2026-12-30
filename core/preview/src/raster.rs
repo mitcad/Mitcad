@@ -121,6 +121,10 @@ pub struct Mesh {
     /// Its cut faces' colour under a section (mitcad#1487); None: its
     /// first face's.
     pub cap_color: Option<[f64; 3]>,
+    /// Absurdly far from what the picture shows (mitcad#7853): drawn where
+    /// it is, but an orthographic picture's depths are not spread to it.
+    /// Over 26 000 km they could not tell a near body's faces apart.
+    pub apart: bool,
 }
 
 // A section and highlighted edges (mitcad#1487).
@@ -779,7 +783,7 @@ impl Target {
 
 impl Projector {
     /// The camera's projection onto a grid of `sw` x `sh` samples; an
-    /// orthographic depth spans the meshes.
+    /// orthographic depth spans the meshes that are not [`Mesh::apart`].
     fn new(meshes: &[Mesh], camera: &Camera, sw: usize, sh: usize) -> Self {
         let forward = camera.direction();
         let up = camera.up;
@@ -816,7 +820,7 @@ impl Projector {
         };
         if !perspective {
             let (mut z0, mut z1) = (f64::MAX, f64::MIN);
-            for mesh in meshes {
+            for mesh in meshes.iter().filter(|mesh| !mesh.apart) {
                 for &v in &mesh.vertices {
                     let z = dot(sub(v, camera.eye), forward);
                     z0 = z0.min(z);

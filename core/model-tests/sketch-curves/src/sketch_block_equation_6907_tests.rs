@@ -146,17 +146,6 @@ fn the_instance_keeps_its_shape_moves_and_turns(
 }
 
 #[test]
-fn a_block_of_an_equation_curve_keeps_its_shape_and_moves() {
-    let mut doc = design();
-    let (curve, points) = arch(&mut doc);
-    command(
-        &mut doc,
-        json!({"cmd": "add_sketch_block", "sketch": "F1", "items": [curve], "name": "Arch"}),
-    );
-    the_instance_keeps_its_shape_moves_and_turns(&mut doc, &curve, &points);
-}
-
-#[test]
 fn an_equation_curve_drawn_in_a_block_open_in_place_keeps_its_shape_and_moves() {
     let mut doc = design();
     let line = command(

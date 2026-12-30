@@ -5,11 +5,9 @@
 # check-all sources: core/sketch core/model-api/src/sketch.rs tools/cli
 # The sketch Rectangular Pattern's second direction (mitcad#1640, GitHub
 # mitcad/Mitcad#243), the shared input script
-# tools/ui-scripts/sketch-pattern-dir2.mitcad-ui (also run by
-# tools/ui-windows-sketch-pattern-dir2-test.ps1): on a circle the pattern
-# opens as a 3 x 2 grid (Quantity 2 of 2) with an arrow for each
-# direction; dragging the second arrow changes Spacing 2; Quantity 2 of 1
-# leaves that arrow faint.
+# tools/ui-scripts/sketch-pattern-dir2.mitcad-ui: on a circle the pattern opens
+# as a 3 x 2 grid (Quantity 2 of 2) with an arrow for each direction; dragging
+# the second arrow changes Spacing 2; Quantity 2 of 1 leaves that arrow faint.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-pattern-dir2-test.sh
@@ -19,7 +17,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-pattern-dir2.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-pattern-dir2.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

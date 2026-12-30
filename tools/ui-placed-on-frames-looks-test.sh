@@ -9,14 +9,13 @@
 # check-all sources: tools/ui-scripts/placed-on-frames-block.json
 # Placed components keep their appearances in the shaded view while the
 # next ones are placed on their mount frames (mitcad#6848) through the real
-# UI, the shared input script tools/ui-scripts/placed-on-frames.mitcad-ui
-# (also run by tools/ui-windows-placed-on-frames-looks-test.ps1): with two
-# libraries of a synthetic component of two bodies made here (mitcad-cli)
-# and fetched from local git repositories, one component, another on its
-# mount frame and the first once more on that one's, View > Component
-# Colors on and off, one hidden and shown again; after each step the color
-# of the object that draws each body, instanced copies too, and the pixels
-# on the parts. One app start.
+# UI, the shared input script tools/ui-scripts/placed-on-frames.mitcad-ui: with
+# two libraries of a synthetic component of two bodies made here (mitcad-cli)
+# and fetched from local git repositories, one component, another on its mount
+# frame and the first once more on that one's, View > Component Colors on and
+# off, one hidden and shown again; after each step the color of the object that
+# draws each body, instanced copies too, and the pixels on the parts. One app
+# start.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-placed-on-frames-looks-test.sh

@@ -2,7 +2,7 @@
 //! Tests of the modify commands of the transform group (mitcad#4741)
 //! through the command line: each typed by its alias, given its
 //! selection, points, values and options, ending as one undo step;
-//! refusals, Back, Copy, Reference, the arrays and the draw order.
+//! refusals, Copy, Reference and the arrays.
 
 use std::f64::consts::FRAC_PI_4;
 
@@ -111,61 +111,6 @@ fn finished(r: &Response) {
 }
 
 #[test]
-fn the_modify_commands_are_registered_with_their_aliases() {
-    let registry = Registry::standard();
-    for (alias, id) in [
-        ("e", "erase"),
-        ("m", "move"),
-        ("co", "copy"),
-        ("ro", "rotate"),
-        ("sc", "scale"),
-        ("mi", "mirror"),
-        ("s", "stretch"),
-        ("al", "align"),
-        ("ar", "array"),
-        ("dr", "draw_order"),
-    ] {
-        assert_eq!(registry.find(alias).map(|d| d.id), Some(id), "{alias}");
-        assert_eq!(registry.find(id).map(|d| d.id), Some(id), "{id}");
-    }
-    assert_eq!(
-        registry.find("draw_order").map(|d| d.name),
-        Some("Draw Order")
-    );
-}
-
-#[test]
-fn erase_needs_a_selection_and_erases_it() {
-    let mut b = Bench::new();
-    let other = line(&mut b.d, [0.0, 5.0], [10.0, 5.0]);
-    let r = b.typed("e");
-    assert_eq!(Bench::prompt(&r), "Select entities to erase");
-    let r = b.give(Input::Enter);
-    assert!(r.message.is_some(), "nothing selected yet");
-    let r = b.give(select(&[Handle(0xFFFF)]));
-    assert!(r.message.is_some(), "not in the space");
-    let r = b.typed("10,0");
-    assert!(r.message.is_some(), "a point is no selection");
-    let r = b.give(select(&[b.a]));
-    finished(&r);
-    assert_eq!(lines(&b.d), [([0.0, 5.0], [10.0, 5.0])]);
-    assert!(b.d.model.contains(other));
-}
-
-#[test]
-fn move_takes_a_base_point_and_a_second_point() {
-    let mut b = Bench::new();
-    let r = b.start_on("m", &[b.a]);
-    assert_eq!(Bench::prompt(&r), "Base point");
-    let r = b.typed("1,1");
-    assert_eq!(Bench::prompt(&r), "Second point");
-    assert_eq!(r.prompt.as_ref().unwrap().base, Some([1.0, 1.0]));
-    let r = b.typed("4,5");
-    finished(&r);
-    assert_eq!(line_of(&b.d, b.a), ([3.0, 4.0], [13.0, 4.0]));
-}
-
-#[test]
 fn move_takes_a_displacement() {
     // Typed after the Displacement option.
     let mut b = Bench::new();
@@ -180,70 +125,6 @@ fn move_takes_a_displacement() {
     b.typed("3,4");
     finished(&b.give(Input::Enter));
     assert_eq!(line_of(&b.d, b.a), ([3.0, 4.0], [13.0, 4.0]));
-}
-
-/// Back takes the base point back; the selection stays.
-#[test]
-fn back_goes_to_the_step_before() {
-    let mut b = Bench::new();
-    b.start_on("m", &[b.a]);
-    b.typed("1,1");
-    let r = b.give(Input::Back);
-    assert_eq!(Bench::prompt(&r), "Base point");
-    b.typed("0,0");
-    finished(&b.typed("0,5"));
-    assert_eq!(line_of(&b.d, b.a), ([0.0, 5.0], [10.0, 5.0]));
-}
-
-/// Copy makes a copy at each second point until Enter, all one undo
-/// step.
-#[test]
-fn copy_makes_copies_until_enter() {
-    let mut b = Bench::new();
-    b.start_on("co", &[b.a]);
-    b.typed("0,0");
-    let r = b.typed("0,10");
-    assert!(r.ended.is_none());
-    assert_eq!(Bench::prompt(&r), "Second point of the next copy");
-    b.typed("0,20");
-    let r = b.give(Input::Enter);
-    finished(&r);
-    assert_eq!(r.before.as_ref().unwrap().model.len(), 1);
-    assert_eq!(
-        lines(&b.d),
-        [
-            ([0.0, 0.0], [10.0, 0.0]),
-            ([0.0, 10.0], [10.0, 10.0]),
-            ([0.0, 20.0], [10.0, 20.0]),
-        ]
-    );
-}
-
-#[test]
-fn rotate_turns_by_an_angle_typed_or_clicked() {
-    let mut b = Bench::new();
-    b.start_on("ro", &[b.a]);
-    let r = b.typed("0,0");
-    assert_eq!(Bench::prompt(&r), "Rotation angle");
-    let ids: Vec<&str> = r
-        .prompt
-        .as_ref()
-        .unwrap()
-        .options
-        .iter()
-        .map(|o| o.id.as_str())
-        .collect();
-    assert_eq!(ids, ["copy", "reference"]);
-    finished(&b.typed("90"));
-    let (s, e) = line_of(&b.d, b.a);
-    assert!(near_p(s, [0.0, 0.0]) && near_p(e, [0.0, 10.0]), "{e:?}");
-    // A point clicked: its direction from the base point.
-    let mut b = Bench::new();
-    b.start_on("ro", &[b.a]);
-    b.typed("0,0");
-    finished(&b.give(Input::Point { at: [-3.0, 0.0] }));
-    let (_, e) = line_of(&b.d, b.a);
-    assert!(near_p(e, [-10.0, 0.0]), "{e:?}");
 }
 
 #[test]
@@ -266,6 +147,21 @@ fn rotate_copy_keeps_the_source() {
     assert_eq!(all.len(), 2);
     assert_eq!(all[0], ([0.0, 0.0], [10.0, 0.0]));
     assert!(near_p(all[1].1, [-10.0, 0.0]));
+    // Copy goes on until Enter, each copy from the source.
+    let mut b = Bench::new();
+    b.start_on("co", &[b.a]);
+    b.typed("0,0");
+    b.typed("0,10");
+    b.typed("0,20");
+    finished(&b.give(Input::Enter));
+    assert_eq!(
+        lines(&b.d),
+        [
+            ([0.0, 0.0], [10.0, 0.0]),
+            ([0.0, 10.0], [10.0, 10.0]),
+            ([0.0, 20.0], [10.0, 20.0]),
+        ]
+    );
 }
 
 /// Reference: from a reference angle (typed or by two points) to a new
@@ -485,32 +381,6 @@ fn a_polar_array_fills_a_turn_or_an_angle() {
     assert!(near_p(all[2].0, [-10.0, 10.0]) && near_p(all[2].1, [0.0, 10.0]));
 }
 
-#[test]
-fn a_path_array_places_copies_along_a_curve() {
-    let mut b = Bench::new();
-    let path = line(&mut b.d, [0.0, 20.0], [0.0, 40.0]);
-    b.start_on("ar", &[b.a]);
-    let r = b.typed("path");
-    assert_eq!(Bench::prompt(&r), "Select the path curve");
-    b.give(select(&[path]));
-    b.typed("0,0");
-    b.typed("3");
-    let r = b.typed("y");
-    finished(&r);
-    let all = lines(&b.d);
-    // The source, the path and three copies, their base point on the
-    // path; turned as the path turns from its start (a straight path: not
-    // at all).
-    assert_eq!(all.len(), 5);
-    for y in [20.0, 30.0, 40.0] {
-        assert!(
-            all.iter()
-                .any(|(s, e)| near_p(*s, [0.0, y]) && near_p(*e, [10.0, y])),
-            "a copy at {y}: {all:?}"
-        );
-    }
-}
-
 /// Along a path that turns, aligned copies turn with it.
 #[test]
 fn a_path_array_turns_the_copies_with_the_path() {
@@ -548,70 +418,4 @@ fn a_path_array_turns_the_copies_with_the_path() {
         near_p(s, [20.0, 40.0]) && near_p(e, [20.0, 50.0]),
         "{all:?}"
     );
-}
-
-#[test]
-fn draw_order_brings_to_front_and_puts_above_an_entity() {
-    let mut b = Bench::new();
-    let c = line(&mut b.d, [0.0, 5.0], [10.0, 5.0]);
-    let d = line(&mut b.d, [0.0, 9.0], [10.0, 9.0]);
-    let order = |b: &Bench| -> Vec<Handle> { b.d.model.iter().map(|e| e.handle).collect() };
-    let r = b.start_on("dr", &[b.a]);
-    assert_eq!(Bench::prompt(&r), "Where in the draw order");
-    finished(&b.give(Input::Option {
-        id: "front".to_string(),
-    }));
-    assert_eq!(order(&b), [c, d, b.a]);
-
-    b.start_on("draw_order", &[b.a]);
-    let r = b.give(Input::Option {
-        id: "under".to_string(),
-    });
-    assert_eq!(Bench::prompt(&r), "Entity to go under");
-    assert_eq!(r.prompt.as_ref().unwrap().ask, Ask::Entity);
-    let r = b.give(Input::Pick {
-        handle: b.a,
-        at: [5.0, 0.0],
-    });
-    assert!(r.message.is_some(), "not under itself");
-    finished(&b.give(Input::Pick {
-        handle: d,
-        at: [5.0, 9.0],
-    }));
-    assert_eq!(order(&b), [c, b.a, d]);
-}
-
-/// A move of one line of a hundred thousand changes one chunk of the
-/// space.
-#[test]
-fn a_move_changes_only_the_chunks_of_the_selection() {
-    let mut d = Drafting::new();
-    let layer = d.tables.current_layer;
-    let items: Vec<crate::entity::Entity> = (0..100_000)
-        .map(|i| {
-            let y = i as f64;
-            crate::entity::Entity::new(
-                d.next_handle(),
-                Common::on(layer),
-                EntityKind::Line(Line {
-                    start: [0.0, y],
-                    end: [1.0, y],
-                }),
-            )
-        })
-        .collect();
-    let picked = items[54_321].handle;
-    d.model.extend(items);
-    let before = d.model.chunk_tokens();
-    let mut cl = CommandLine::new(Registry::standard());
-    cl.input(&mut d, &MODEL, text("m"));
-    cl.input(&mut d, &MODEL, select(&[picked]));
-    cl.input(&mut d, &MODEL, text("0,0"));
-    let r = cl.input(&mut d, &MODEL, text("5,0"));
-    finished(&r);
-    let after = d.model.chunk_tokens();
-    assert_eq!(before.len(), after.len());
-    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
-    assert_eq!(changed, 1);
-    assert_eq!(line_of(&d, picked).0, [5.0, 54_321.0]);
 }

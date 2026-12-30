@@ -29,12 +29,25 @@
 #      without a constraint; a refused click keeps the acquired point.
 #   8. A third point drops the oldest, a repeat rest releases one, Esc
 #      the rest; hovering adds no undo step.
+#   0. (Run first.) The value fields leave the acquired points' marks and the dashed
+#      guides readable (mitcad#7600, GitHub mitcad/Mitcad#2055), at view
+#      pixels off p4 as in the report: a line started to the right of p4,
+#      its end plumb above it (a zoom and a growing expression too) or level
+#      with it, the guide released; the same with Snap to alignment guides
+#      off; a rectangle's corner where a midpoint's and p4's guides cross.
+#   9. The Line tool ended on a guide with a direction near (mitcad#7599,
+#      GitHub mitcad/Mitcad#2053), in Sketch2 (free points only): level
+#      onto a plumb guide and plumb onto a level one, exactly and about
+#      1 px off, the line gets its direction and the end its relation to
+#      the point; where two guides cross, with a typed Length, with a
+#      typed Angle, without snapping to the guides and without constraints.
+#      sketch-point-alignment-verify.py checks the captured sketches in the
+#      Linux test.
+#  10. The pointer jumps onto the fx button of the Line tool's Length field,
+#      not typed into: the tool follows it there and the field moves away.
 # The pointer rests by a move without a click (sketch-move); the dwell is
 # 0.4 s, and each step waits for the acquisition's log line. The clicks
 # stay off the view's top right corner (the orientation cube).
-# Run by tools/ui-sketch-point-alignment-test.sh (Linux, in the Floating
-# and the Docked layout), tools/ui-windows-sketch-point-alignment-test.ps1
-# (Windows) and tools/ui-macos-sketch-point-alignment-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 mark
@@ -47,6 +60,97 @@ button '^Point Alignment$' paletteAlignment
 wait-log '^Snap to point alignment on$'
 expect-widget-property paletteAlignment checked true
 capture-undo-depth baseline
+
+# 0. Run first, on the design as it is, off the grid (it adds nothing).
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+# The report: the end 86 px above p4, the line's start 108 px to the right.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-pixels click 50 40 108 0
+sketch-pixels move 50 40 0 0
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 50 40 2 -86
+wait-idle
+expect-sketch-field-cues length moved 1 1
+expect-sketch-field-cues angle clear 1 1
+# A longer text widens the field; unfinished, it leaves the line as it is.
+type '10 mm + 10 mm + 10 mm + 10 mm + 10 mm +'
+wait-log '^Sketch field length is [23][0-9][0-9] px wide'
+expect-sketch-field-cues length moved 1 1
+key ctrl+a
+key Delete
+wait-idle
+# Zoomed out under a pointer at rest (its dwell over): the cues follow.
+sleep 600
+view-scale 0.15
+wait-idle
+expect-sketch-field-cues length moved 1 1
+key Escape
+wait-log '^Sketch points released \(Esc\): p4$'
+key Escape
+wait-log '^Sketch tool ended: Line'
+key F6
+wait-idle
+# The Length over the middle of a level guide; released, it is back.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-pixels click 50 40 60 55
+sketch-pixels move 50 40 0 0
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 50 40 200 2
+wait-idle
+expect-sketch-field-cues length moved 1 1
+sketch-pixels move 50 40 0 0
+wait-log '^Sketch point p4 released$'
+sketch-pixels move 50 40 200 2
+wait-idle
+expect-sketch-field-cues length released 0 0
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Line'
+# Guides only shown: the Angle's value lies over p4 itself.
+mark
+set-setting sketch/snapToAlignmentGuides false
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-pixels click 50 40 -30 90
+sketch-pixels move 50 40 0 0
+wait-log '^Sketch point p4 acquired: its alignment guides show$'
+sketch-pixels move 50 40 -154 2
+wait-log '^Alignment guides shown without snapping: level with p4$'
+wait-idle
+expect-sketch-field-cues angle moved 1 1
+expect-sketch-field-cues length clear 1 1
+set-setting sketch/snapToAlignmentGuides true
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Line'
+# A rectangle's corner where c1's midpoint's guide and p4's cross.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+sketch-pixels click 20 40 80 16
+sketch-move 20 15
+wait-log '^Sketch point c1:mid acquired: its alignment guides snap$'
+sketch-move 50 40
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 20 40 2 2
+wait-idle
+expect-sketch-field-cues height moved 2 2
+expect-sketch-field-cues width clear 2 2
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+expect-undo-depth ${baseline} 0
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked true
+wait-idle
 
 # 1. A circle's centre plumb with the line's end the pointer rested on.
 mark
@@ -270,6 +374,279 @@ key Escape
 wait-log '^Sketch points released \(Esc\): p4$'
 wait-log '^Sketch tool ended: Point'
 expect-undo-depth ${baseline} 10
+wait-idle
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 9. The Line tool on a guide with a direction near (mitcad#7599, GitHub
+#    mitcad/Mitcad#2053), in Sketch2. The pointer's places are in view
+#    pixels off the crossings, so 0.5 to 1.5 px off the direction at any
+#    zoom, within the 2 px a snapped end may lie off it: a place is rounded
+#    to a whole pixel (half a pixel either way), and the view reads a pixel
+#    1 px lower than it draws a point. So 0 down is about 1 px below, and
+#    1 down could be 2.5 px.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 [(]Sketch2[)]'
+key F6
+wait-idle
+expect-widget-property paletteAlignment checked true
+expect-widget-property paletteGrid checked true
+capture-undo-depth lines
+
+# 9a. On the grid, exactly level onto p8's plumb guide. The value fields
+#     beside the start lie over p8 when the pointer jumps there: they pass
+#     its move on to the view (step 10).
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 30
+sketch-move 40 20
+wait-log '^Sketch point p8 acquired: its alignment guides snap$'
+sketch-click 40.3 30
+wait-log '^Added line c[0-9]+ from \(20, 30\) to \(40, 30\) \(horizontal\)$'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p8 \(alignment\)$'
+expect-log '^Constraint added automatically: horizontal c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 1
+wait-idle
+
+# 9b. On the grid, exactly plumb onto p10's level guide.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 50 60
+sketch-move 70 70
+wait-log '^Sketch point p10 acquired: its alignment guides snap$'
+sketch-click 50 70.3
+wait-log '^Added line c[0-9]+ from \(50, 60\) to \(50, 70\) \(vertical\)$'
+expect-log '^Constraint added automatically: horizontal_points p[0-9]+ p10 \(alignment\)$'
+expect-log '^Constraint added automatically: vertical c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 2
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+
+# 9c. The reported case: about 1 px below level on p4's plumb guide. The
+#     preview's symbol, its values and the pointer's place are those of the
+#     line the click adds; the end dragged, both relations hold; one undo
+#     takes the line back. First 3.5 to 4.5 px below: more than 2 px off,
+#     the end stays under the pointer on the guide and shows no symbol.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 70
+sketch-move 40 50
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 40 70 2 3
+wait-log '^Line preview on a guide: no direction, plumb with p4$'
+sketch-pixels move 40 70 2 0
+wait-log '^Line preview on a guide: horizontal, plumb with p4$'
+expect-widget-property sketchField_length text '20.0000'
+expect-widget-property sketchField_angle text '0.0000'
+wait-log '^Sketch pointer x 40\.0000, y 70\.0000 mm$'
+sketch-pixels click 40 70 2 0
+wait-log '^Added line c[0-9]+ from \(20, 70\) to \(40, 70\) \(horizontal\)$'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p4 \(alignment\)$'
+expect-log '^Constraint added automatically: horizontal c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 3
+wait-idle
+mark
+sketch-drag 40 70 44 73
+wait-log '^Dragged p[0-9]+ to '
+wait-idle
+expect-undo-depth ${lines} 4
+expect-model-text '{"query": "sketch", "uid": "F2"}' entities.id=p3.at.1 '^7(2[.][5-9]|3[.][0-4])'
+expect-model-text '{"query": "sketch", "uid": "F2"}' entities.id=p4.at.0 '^4(3[.][5-9]|4[.][0-4])'
+capture-sketch F2 '${MITCAD_TEST_WORK}/dragged.json'
+command edit.undo
+expect-undo-depth ${lines} 3
+command edit.undo
+expect-undo-depth ${lines} 2
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.b=p4 '^null$'
+command edit.redo
+expect-undo-depth ${lines} 3
+wait-idle
+
+# 9d. The mirrored case: 1 px beside plumb on p6's level guide.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 60 20
+sketch-move 80 40
+wait-log '^Sketch point p6 acquired: its alignment guides snap$'
+sketch-pixels move 60 40 1 2
+wait-log '^Line preview on a guide: vertical, level with p6$'
+expect-widget-property sketchField_length text '20.0000'
+expect-widget-property sketchField_angle text '90.0000'
+sketch-pixels click 60 40 1 2
+wait-log '^Added line c[0-9]+ from \(60, 20\) to \(60, 40\) \(vertical\)$'
+expect-log '^Constraint added automatically: horizontal_points p[0-9]+ p6 \(alignment\)$'
+expect-log '^Constraint added automatically: vertical c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 4
+wait-idle
+
+# 9e. Where two guides cross, 0.15 mm off the start's level: the end stays
+#     there, without a symbol, and no direction is tried.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 55 30.15
+sketch-move 20 30
+wait-log '^Sketch point p7 acquired: its alignment guides snap$'
+sketch-move 80 40
+wait-log '^Sketch point p6 acquired: its alignment guides snap$'
+sketch-pixels move 80 30 2 1
+wait-log '^Line preview on a guide: no direction, level with p7 and plumb with p6$'
+sketch-pixels click 80 30 2 1
+wait-log '^Added line c[0-9]+ from \(55, 30[.]15\) to \(80, 30\)$'
+expect-log '^Constraint added automatically: horizontal_points p[0-9]+ p7 \(alignment\)$'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p6 \(alignment\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 5
+wait-idle
+
+# 9f. A typed Length wins over the guide; the direction stays.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 45
+sketch-move 40 50
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 40 45 2 0
+wait-log '^Line preview on a guide: horizontal, plumb with p4$'
+type 12
+wait-log '^Line preview on a guide: horizontal, off the guide$'
+key Return
+wait-log '^Added line c[0-9]+ from \(20, 45\) to \(32, 45\) \(horizontal\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '\(alignment\)'
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 6
+wait-idle
+
+# 9g. A typed Angle 0 ends on the guide and stays on it.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 15 58
+sketch-move 40 50
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 40 58 2 0
+wait-log '^Line preview on a guide: horizontal, plumb with p4$'
+key Tab
+type 0
+wait-log '^Line preview on a guide: no direction, plumb with p4$'
+key Return
+wait-log '^Added line c[0-9]+ from \(15, 58\) to \(40, 58\) \(horizontal\)$'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ p4 \(alignment\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 7
+wait-idle
+set-setting sketch/snapToAlignmentGuides false
+
+# 9h. Snap to alignment guides off: the direction alone.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 15 64
+sketch-move 40 50
+wait-log '^Sketch point p4 acquired: its alignment guides show$'
+sketch-pixels click 40 64 2 0
+wait-log '^Added line c[0-9]+ from \(15, 64\) to \([0-9.]+, 64\) \(horizontal\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '\(alignment\)'
+expect-no-log '^Line preview on a guide: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 8
+wait-idle
+set-setting sketch/snapToAlignmentGuides true
+set-setting sketch/addConstraintsWhileDrawing false
+
+# 9i. Add constraints while drawing off: the same place, no symbol and no
+#     constraint.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 15 76
+sketch-move 40 50
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-pixels move 40 76 2 0
+wait-log '^Line preview on a guide: no direction, plumb with p4$'
+sketch-pixels click 40 76 2 0
+wait-log '^Added line c[0-9]+ from \(15, 76\) to \(40, 76\) \(horizontal\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${lines} 9
+wait-idle
+set-setting sketch/addConstraintsWhileDrawing true
+capture-sketch F2 '${MITCAD_TEST_WORK}/lines.json'
+wait-idle
+
+# 10. The fx button of a field not typed into passes the pointer's move on
+#     to the view (mitcad#7599). pointer-logged sends that one move alone;
+#     hover-logged would also tell the field around the button.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 60 50
+wait-log '^Parameter fx sketch length at '
+wait-log '^Sketch pointer x (59|60)[.][0-9]+, y (49|50)[.][0-9]+ mm$'
+mark
+pointer-logged move '^Parameter fx sketch length at ' none
+wait-log '^Sketch pointer x '
+expect-log '^Sketch field length at '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-undo-depth ${lines} 9
 wait-idle
 
 mark

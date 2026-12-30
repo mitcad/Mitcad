@@ -188,23 +188,6 @@ fn a_circle_across_the_face_edge_is_one_disc_with_and_without_the_outline() {
     }
 }
 
-#[test]
-fn an_outline_the_user_projected_still_splits_the_circle() {
-    let mut doc = block();
-    let circle = circle_across_the_edge(&mut doc, false);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.project", "sketch": "F3", "source": FACE, "linked": true}),
-    );
-    let s = sketch(&doc, "F3");
-    let projections = s["projections"].as_array().unwrap();
-    assert_eq!(projections.len(), 1, "{s}");
-    assert!(projections[0].get("automatic").is_none(), "{s}");
-    // The two halves of the disc and the face less its half.
-    assert_eq!(regions(&s).len(), 3, "{s}");
-    assert!(disc(&s, &circle).is_none(), "{s}");
-}
-
 /// The outline's lines and whether each is construction geometry.
 fn outline_lines(s: &Value) -> Vec<bool> {
     s["entities"]

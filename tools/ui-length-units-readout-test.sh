@@ -29,7 +29,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-length-units-readout.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-length-units-readout.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/inch.mitcad
 SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf

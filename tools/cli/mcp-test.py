@@ -2959,6 +2959,9 @@ class McpTest(unittest.TestCase):
             client.initialize()
             contents = client.tool("model_reference", {})
             self.assertIn("Feature definitions", contents["contents"])
+            self.assertIn("Sheet metal", contents["topics"])
+            topic = client.tool("model_reference", {"topic": "Sketch geometry"})
+            self.assertIn("  sketch", topic["contents"].splitlines())
             self.assertIn("add_feature", contents["commands"])
             self.assertIn("sketch.add_line", contents["commands"])
             self.assertNotIn("import_file", contents["commands"])
@@ -2991,19 +2994,25 @@ class McpTest(unittest.TestCase):
             client.tool("model_reference", {"section": "No such section"}, error=True)
 
             document = client.tool("document_create", {})["document"]
-            # An unknown query lists the queries; a refused one keeps its text.
+            # An unknown query gives the nearest; a refused one keeps its text.
             unknown = client.tool("model_query", {"document": document,
-                                                  "query": {"query": "bbox"}}, error=True)
-            self.assertIn("unknown query bbox", unknown["error"])
+                                                  "query": {"query": "body_box"}}, error=True)
+            self.assertIn("unknown query body_box", unknown["error"])
             self.assertIn("bodies", unknown["error"])
             refused = client.tool("model_query", {"document": document,
                                                   "query": {"query": "dxf_info", "path": "x.dxf"}}, error=True)
             self.assertIn("query dxf_info is not available through MCP", refused["error"])
-            # An unknown command lists the commands.
+            # An unknown command and feature type give the nearest, not all.
             unknown = client.tool("model_command", {"document": document,
-                                                    "command": {"cmd": "list"}}, error=True)
-            self.assertIn("unknown command list", unknown["error"])
-            self.assertIn("add_feature", unknown["error"])
+                                                    "command": {"cmd": "delete_component"}}, error=True)
+            self.assertIn("unknown command delete_component", unknown["error"])
+            self.assertIn("delete_occurrence", unknown["error"])
+            self.assertIn("build_remove", unknown["error"])
+            self.assertLess(len(unknown["error"]), 1000)
+            unknown = client.tool("model_command", {"document": document, "command": {
+                "cmd": "add_feature", "def": {"type": "extrusion_cut"}}}, error=True)
+            self.assertIn("unknown feature type extrusion_cut", unknown["error"])
+            self.assertLess(len(unknown["error"]), 1000)
             # A command without cmd shows the form.
             form = client.tool("model_command", {"document": document,
                                                  "command": {"command": "list"}}, error=True)

@@ -225,7 +225,11 @@ fn every_kind_is_listed_copied_replaced_and_deleted_in_both_places() {
         assert_eq!(there["id"], json!(id), "{there}");
         assert_eq!(there["replaced"], json!(false));
         assert!(Path::new(there["path"].as_str().unwrap()).starts_with(shop.cam("project")));
-        assert_eq!(listed(&doc, kind, "project"), [id.clone()], "{kind}");
+        assert_eq!(
+            listed(&doc, kind, "project"),
+            std::slice::from_ref(id),
+            "{kind}"
+        );
         // Again: only when asked to replace it, and not over another save.
         assert!(
             refused(&mut doc, copy("project")).contains("replace it"),
@@ -257,7 +261,11 @@ fn every_kind_is_listed_copied_replaced_and_deleted_in_both_places() {
         command(&mut doc, delete("user", &beside["id"]));
         command(&mut doc, delete("user", &json!(id)));
         assert!(listed(&doc, kind, "user").is_empty(), "{kind}");
-        assert_eq!(listed(&doc, kind, "project"), [id.clone()], "{kind}");
+        assert_eq!(
+            listed(&doc, kind, "project"),
+            std::slice::from_ref(id),
+            "{kind}"
+        );
         // And back.
         command(
             &mut doc,
@@ -265,7 +273,11 @@ fn every_kind_is_listed_copied_replaced_and_deleted_in_both_places() {
                    "to": "user"}),
         );
         command(&mut doc, delete("project", &json!(id)));
-        assert_eq!(listed(&doc, kind, "user"), [id.clone()], "{kind}");
+        assert_eq!(
+            listed(&doc, kind, "user"),
+            std::slice::from_ref(id),
+            "{kind}"
+        );
         assert!(
             refused(&mut doc, delete("project", &json!(id))).contains("no such"),
             "{kind}"

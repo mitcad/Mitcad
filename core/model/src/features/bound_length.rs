@@ -116,6 +116,12 @@ pub enum BoundMode {
     /// need not be in the part's way (mitcad#1630): where the part's axis
     /// meets that plane, `add` (the offset) further along the part.
     ToFace,
+    /// At the frame's origin, straight from the start wherever the frame
+    /// is: the part's joint turns it there ([`JointDef::aim`]) and
+    /// `direction` is not used.
+    ///
+    /// [`JointDef::aim`]: super::joint::JointDef::aim
+    ToOrigin,
 }
 
 impl BoundMode {
@@ -125,6 +131,7 @@ impl BoundMode {
             Self::Centre => "centre",
             Self::Through => "through",
             Self::ToFace => "to_face",
+            Self::ToOrigin => "to_origin",
         }
     }
 
@@ -258,6 +265,9 @@ impl FeatureInfo for BoundLengthDef {
         let [from, to] = self.origins();
         from.check(ctx).map_err(|e| format!("from: {e}"))?;
         match &self.to.geometry {
+            GeomRef::Face { .. } if self.mode == BoundMode::ToOrigin => {
+                return Err("to: a face has no origin to run to".to_owned());
+            }
             GeomRef::Face { .. } | GeomRef::Mount { .. } => {}
             // A joint origin, as a derived part's frame (Convert to Features,
             // mitcad#1815, rewrites a frame to the joint origin it copied).
@@ -310,6 +320,10 @@ impl<K: Kernel> Resolver for InComponent<'_, '_, K> {
 
     fn kernel(&self) -> &K {
         self.ctx.kernel
+    }
+
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(self.ctx.env.sheets)
     }
 
     fn name(&self, uid: FeatureUid) -> String {
@@ -388,6 +402,9 @@ pub fn measure_to<R: Resolver>(
     if mode == BoundMode::ToFace {
         return measure_to_plane(resolver, start, direction, geometry, placement, add);
     }
+    if mode == BoundMode::ToOrigin {
+        return measure_to_origin(resolver, start, geometry, placement, add);
+    }
     let (point, normal, bodies): (_, _, Vec<BodyUid>) = match geometry {
         GeomRef::Mount { feature, name } => {
             let frame = placement.after(
@@ -457,7 +474,7 @@ pub fn measure_to<R: Resolver>(
         ));
     }
     let length = match mode {
-        BoundMode::Face | BoundMode::ToFace => distance,
+        BoundMode::Face | BoundMode::ToFace | BoundMode::ToOrigin => distance,
         BoundMode::Centre | BoundMode::Through => {
             let mut far = f64::NEG_INFINITY;
             for body in &bodies {
@@ -480,6 +497,26 @@ pub fn measure_to<R: Resolver>(
         }
     };
     let value = length + add;
+    if value.is_nan() || value <= 0.0 {
+        return Err(format!(
+            "the length would be {} mm: the target is at the start",
+            crate::build::round(value)
+        ));
+    }
+    Ok(value)
+}
+
+/// The length `to_origin` gives: straight from `start` to the origin of the
+/// frame `geometry`, plus `add`.
+fn measure_to_origin<R: Resolver>(
+    resolver: &mut R,
+    start: [f64; 3],
+    geometry: &GeomRef,
+    placement: Transform,
+    add: f64,
+) -> Result<f64, String> {
+    let frame = crate::joints::origin_frame(resolver, geometry).map_err(|e| format!("to: {e}"))?;
+    let value = mitcad_vec3::distance(start, placement.apply_point(frame.translation)) + add;
     if value.is_nan() || value <= 0.0 {
         return Err(format!(
             "the length would be {} mm: the target is at the start",

@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use super::accepted_overlaps::measured_in_job;
 use mitcad_model::analysis::{self, PhysicalProperties};
 use mitcad_model::features::{FeatureDef, OccurrencePath};
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
@@ -235,11 +236,13 @@ impl<'d, K: Kernel> PlacedProperties<'d, K> {
         let local = match self.computed.get(&key) {
             Some(found) => *found,
             None => {
-                let found = self
-                    .doc
-                    .kernel()
-                    .physical_properties(shape, density)
-                    .map_err(|e| ApiError(format!("{name}: {e}")))?;
+                // (A job's Cancel stops it, mitcad#7910.)
+                let found = measured_in_job(self.doc, || {
+                    self.doc
+                        .kernel()
+                        .physical_properties(shape, density)
+                        .map_err(|e| ApiError(format!("{name}: {e}")))
+                })?;
                 self.computed.insert(key, found);
                 found
             }

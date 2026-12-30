@@ -12,6 +12,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -90,6 +91,7 @@
 #include "view/LatestPose.hpp"
 #include "view/LiveResize.hpp"
 #include "view/MotionRelief.hpp"
+#include "view/PaneCamera.hpp"
 #include "view/NavigationTiming.hpp"
 #include "view/PointClouds.hpp"
 #include "view/PosedBodies.hpp"
@@ -121,6 +123,7 @@
 #include "view/CubeBody.hpp"
 #include "view/CubePlace.hpp"
 #include "view/SharedByShape.hpp"
+#include "view/HeldOwner.hpp"
 #include "sketch/SketchView.hpp"
 #include "simulate/FlightMath.hpp"
 #include "simulate/SimulationGlyphs.hpp"
@@ -167,6 +170,7 @@ class UnmeshableBodies; // view/ViewTessellation.hpp (mitcad#4652)
 struct PrintOverlay;
 struct PlacedThreadRings; // view/ThreadRings.hpp (mitcad#6716)
 struct ProxyMesh;
+struct ViewGlState; // view/ViewGlState.hpp (mitcad#5171)
 namespace cam {
 struct ToolpathScene;
 struct ToolSolid;
@@ -425,7 +429,7 @@ struct HighlightDisplay {
   // the command's preview. The idle selection keeps the plain look.
   bool faintWhole = false;
   // No copy through the bodies (InputDef::withoutThroughCopy, mitcad#4533:
-  // Mount Component's Profile Side, whose copy lay over the component on
+  // Mount Component's Place On, whose copy lay over the component on
   // it): the highlight shows only where nothing is in front of it.
   bool noThroughCopy = false;
   // A pick of a milling outline input (InputDef::edgesFirst, AF3b P4:
@@ -713,8 +717,8 @@ public:
   const std::optional<gp_Pnt>& lastSpaceMousePivot() const { return m_lastSpaceMousePivot; }
   // View › Turntable (mitcad#3249, view/LiveTurntableView.cpp): the view
   // turned on and on from where it is, about the design's Z axis through
-  // the middle of the shown bodies' box (the view's target without
-  // bodies), by Export Turntable's camera (turntableCamera, eye, target and
+  // the middle of the shown bodies' box (framedBodiesBox; the view's target
+  // without bodies), by Export Turntable's camera (turntableCamera, eye, target and
   // up turned together), at the navigation settings' turntableSpeed read
   // at each frame; the zoom and the projection are kept (Perspective with
   // Orthographic Faces is in perspective while it turns, as during a 3D
@@ -1091,6 +1095,21 @@ public:
   // view's own camera is back after it. `direction`, when given, gets the
   // direction of the camera the view rendered with.
   QImage snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, const QSize& size, gp_Dir* direction = nullptr);
+  // Multiple Viewports (mitcad#7663, view/ViewPanes.hpp,
+  // view/ViewPaneCameras.cpp): the view lies over one of four panes and
+  // moves between them. Before it leaves a pane, what the pointer began there
+  // is ended and its camera taken; over the next one it shows that pane's.
+  // While it is in panes the projection chosen is the pane's, no preference
+  // (ViewController::setProjection).
+  PaneCamera takePaneCamera();
+  void showPaneCamera(const PaneCamera& pane);
+  // A camera along `direction` fitted to what is shown, at the view's size
+  // and beside the cards over it.
+  PaneCamera paneCameraAlong(const gp_Dir& direction, const gp_Dir& up, bool perspective);
+  // The scene by a pane's camera, `size` in view pixels.
+  QImage panePicture(const PaneCamera& pane, const QSize& size);
+  void setInPanes(bool on) { m_inPanes = on; }
+  bool inPanes() const { return m_inPanes; }
   // A CAM setup's picture for its setup sheet (setup sheets SS4,
   // view/Snapshot.cpp): the view as shown through `camera` at `size`, the
   // toolpaths and Simulate's tool left out for it, over white; the view's
@@ -1111,8 +1130,8 @@ public:
   QImage closeUpPicture(const QRectF& source, double zoom, QRectF* drawn = nullptr);
   // A library component's preview (mitcad#5612, view/LibraryPreview.cpp):
   // what Publish to Library takes "With an image of the view as its
-  // preview". The bodies shown, from the view's direction, fitted in a
-  // square of kLibraryPreviewSide pixels, on a transparent background
+  // preview". The bodies shown, from the view's direction, fitted
+  // (framedBodiesBox) in a square of kLibraryPreviewSide pixels, on a transparent background
   // (snapshot()), without what only the view has: the orientation cube,
   // the grid, the origin and construction geometry, sketches, highlights,
   // hover marks and previews. Logged "Library preview <w> x <h>: the bodies
@@ -1303,8 +1322,15 @@ public:
   // watermark and the sketch overlay use the corner. On again, the cube is
   // back at its place, size and style. Logs "Orientation cube shown" or
   // "... hidden" and emits cubeAreaChanged and overlayInsetsChanged.
+  // In a pane of Multiple Viewports whose room it would take (the square is
+  // more than a quarter of the pane) the cube is hidden all the same, so
+  // that it covers no sketch geometry there, and back when there is room
+  // (updateCubeShown, mitcad#7663).
   void setCubeShown(bool shown);
   bool cubeShown() const { return m_cubeShown; }
+  bool cubeWanted() const { return m_cubeWanted; } // setCubeShown's last
+  // After the view's size, the cube's or the panes changed.
+  void updateCubeShown();
   // The part of the view that is free for its own overlays (the orientation
   // cube, its arrows and the home button): the widget less these margins.
   // Floating chrome lays cards over the view and keeps these overlays out
@@ -1390,7 +1416,18 @@ public:
   std::vector<QRect> coveredRects() const override {
     std::vector<QRect> all = m_covered;
     all.insert(all.end(), m_topCards.begin(), m_topCards.end());
+    if (!m_tabsRect.isEmpty()) {
+      all.push_back(m_tabsRect);
+    }
     return all;
+  }
+  // The tabs beside a command's card (PanelTabRail, widget pixels), one of
+  // the panels over the view; empty: none.
+  void setTabsRect(const QRect& rect) {
+    if (rect != m_tabsRect) {
+      m_tabsRect = rect;
+      emit coveredChanged();
+    }
   }
   // The cards floating at the top of the view (mitcad#425: the title card and
   // the toolbar's group cards) and the bottom of their rows (widget
@@ -1766,6 +1803,9 @@ public:
 #endif
     return !m_renderedImage.isNull();
   }
+  // How long the last frame of the whole scene took to draw, in ms: what
+  // showing another rendered image costs (render/FramePace.hpp, mitcad#7903).
+  qint64 sceneFrameMs() const { return m_sceneFrameMs; }
   // The camera the view draws with, for the renderer to follow.
   const occ::handle<Graphic3d_Camera>& viewCamera() const { return m_view->Camera(); }
   // Whether the user is navigating the view (a button held, a wheel burst
@@ -1786,6 +1826,11 @@ public:
   // dimensions' (painted by `SketchOverlay`, mitcad#633) take it from here
   // so that they cannot drift apart.
   QColor sketchHaloColor() const override;
+  // A command that starts shows the profiles given next, and nearly always
+  // takes them: a dense sketch's have their copies through the bodies and
+  // their outlines on the curves, which they lose then, made only before the
+  // next frame (settleProfiles, mitcad#6402).
+  void setProfilesAwaited(bool awaited) { m_profilesAwaited = awaited; }
   // Replaces the visible sketch profiles (planar faces, placed already);
   // `occurrences` are those that place the sketches of components. Those
   // in `unfilled` (regions outside their sketch's outline set, a hole's
@@ -1801,6 +1846,9 @@ public:
   // The shown profiles drawn without fill (mitcad#2194, setProfiles).
   std::size_t unfilledProfileCount() const { return m_unfilledProfiles.size(); }
   void setSketchEntities(const std::vector<SketchEntityDisplay>& entities);
+  // Lets go of a dense sketch set aside while hidden (mitcad#6402): another
+  // design is opened.
+  void forgetSketchesAside();
   // Frees the lists a change of setSketchEntities no longer shows, in slices
   // between events (mitcad#6402); those of the change before go at once.
   void releaseLater(std::vector<SketchEntityDisplay>&& gone, std::vector<SketchEntityDisplay>&& others);
@@ -1955,12 +2003,19 @@ public:
   // call drops what is left. A whole body is drawn as shadows of the view's
   // own presentations of it, a body's selected faces or edges as one object.
   // Picked regions drawn already stay as they are (view/RegionHighlights.hpp).
+  // A timeline feature of thousands of faces waits for the double-click's
+  // time (mitcad#6402): what was drawn stays until then.
   void setHighlights(const std::vector<HighlightDisplay>& highlights);
   // Whether setHighlights still has highlights to draw.
   bool highlightsPending() const;
+  // Lets go of those that wait for a double-click's time: the double-click
+  // came, and its command shows highlights of its own.
+  void dropWaitingHighlights();
   // Semi-transparent preview of the active command; null clears it, and
-  // either clears the guide beside it (setPreviewGuide).
-  void setPreview(const TopoDS_Shape& shape, PreviewStyle style = PreviewStyle::Add);
+  // either clears the guide beside it (setPreviewGuide). `wideLines`: in the
+  // look Remove, lines that bound no face are as wide as a highlight's
+  // (mitcad#7935: a mount that only its joint shows).
+  void setPreview(const TopoDS_Shape& shape, PreviewStyle style = PreviewStyle::Add, bool wideLines = false);
   // The preview of a component being placed (mitcad#6717): its bodies in
   // their own appearances (their textures found already,
   // resolvePlacedTextures), as they show once placed, instead of the
@@ -2575,8 +2630,24 @@ public:
   // coordinates, the box where the move puts it.
   bool panClearOfCards(const Bnd_Box& box, const QString& what);
   // The box of the bodies shown as placed (not previews, ghosts, datums,
-  // sketches or the grid); void when none is shown.
-  Bnd_Box bodiesBox() const;
+  // sketches or the grid); void when none is shown. With `within`, of those
+  // that reach into that box.
+  Bnd_Box bodiesBox(const Bnd_Box* within = nullptr) const;
+  // The box a picture of the design frames (view/FarGroupsView.cpp): the
+  // shown bodies', without those Fit leaves out as absurdly far from the
+  // rest. The turntables turn about it (mitcad#7100); Render All Shots'
+  // standard views, a library component's preview and ui_camera's frame
+  // "shown" take it, too (mitcad#7847). `leavesOut` says whether it leaves
+  // any out.
+  Bnd_Box framedBodiesBox(bool* leavesOut = nullptr) const;
+  // What is shown in groups that no view can show together, their boxes,
+  // the one a fit frames first; empty for one group, as nearly every design
+  // is (mitcad#7093, view/FarGroupsView.cpp).
+  std::vector<Bnd_Box> shownGroups() const;
+  // The same as the view follows them: taken again only when the bodies
+  // changed or the view was fitted. View > Rendered goes by them, too
+  // (mitcad#7852).
+  const std::vector<Bnd_Box>& viewGroups();
   // Where a command's see-through previews are in the view, in widget
   // coordinates: the box of its new and tool bodies and of its preview
   // shape, projected; empty when none is shown (UI tests, mitcad#1575).
@@ -2882,6 +2953,17 @@ public:
   // "Pick list row <n> <item> [<words>] at x,y" a row, "Pick list hover
   // <item>", "Pick list chose <item> [<words>]" and "Pick list closed: <why>".
   void setPickListNames(std::function<QString(const SelectionItem&)> names);
+  // The list's rows while a click takes whole things that the view has no
+  // items of (InputDef::wholeThings, mitcad#7845): `at` gives those at each
+  // item under the pointer, each listed once by its `name`, and a hovered
+  // row is shown by `hovered`, an invalid item when none is. Nullopt: the
+  // items themselves.
+  struct PickListThings {
+    std::function<Selection(const SelectionItem&)> at;
+    std::function<QString(const SelectionItem&)> name;
+    std::function<void(const SelectionItem&)> hovered;
+  };
+  void setPickListThings(std::optional<PickListThings> things);
   bool pickListOpen() const;
   // `item` reported as a click on it at `position` (widget pixels) would
   // report it (clickedAt, picked) with `modifiers` held: a pick list's
@@ -2915,6 +2997,10 @@ signals:
   // A frame was drawn (the camera may have moved): drawings over the view
   // follow.
   void viewChanged();
+  // What the view shows changed (not its camera, nor what follows the
+  // pointer alone): the other panes of Multiple Viewports follow
+  // (mitcad#7663).
+  void sceneContentChanged();
   // The panels floating over the view moved or changed size
   // (`setCoveredRects`): what keeps clear of them (a drawing) follows.
   void coveredChanged();
@@ -2958,6 +3044,9 @@ signals:
   // click once, in whatever order and after whatever wait they come).
   void clickedAt(const QPointF& position, Qt::KeyboardModifiers modifiers, quint64 click,
                  const mitcad::Selection& items);
+  // A click made while a job holds picking is kept for the job's end
+  // (setKeepsBusyClicks, mitcad#7526). Emitted while the view may paint.
+  void clickKept();
   // The clicks kept while a job held picking (setKeepsBusyClicks) are
   // dropped: no pick of theirs follows (mitcad#7012).
   void suspendedClicksDropped();
@@ -3486,10 +3575,6 @@ private:
   // over 100.
   double m_sketchGlideSpeed = 1.0;
   void fitCamera(const occ::handle<Graphic3d_Camera>& camera) const;
-  // What is shown in groups that no view can show together, their boxes,
-  // the one a fit frames first; empty for one group, as nearly every design
-  // is (mitcad#7093, view/FarGroupsView.cpp).
-  std::vector<Bnd_Box> shownGroups() const;
   // The group a fit frames in place of everything shown, where `whole`, the
   // camera of everything, would draw it too small to see.
   std::optional<Bnd_Box> groupToFrame(const Graphic3d_Camera& whole) const;
@@ -3849,6 +3934,10 @@ private:
   // without a release (wheel, pinch, roll, resize).
   void updateNavigation();
   void navigationStep();
+  // A step of the user's input (not one made inside a frame, nor a resize):
+  // its navigation starts with it, so that the step's own frame is timed in
+  // it, also when that is its only one (mitcad#8048).
+  void navigationInput();
   // Whether the hover's pick waits (mitcad#3481): while the camera is
   // navigated (a held button that orbits or pans, a wheel burst, a
   // trackpad's drag, a pointer move gesture, a camera animation), each
@@ -4232,6 +4321,7 @@ private:
   // again since an input stopped taking profiles: before the next frame, for
   // those still shown then (settleProfiles, mitcad#6402).
   bool m_profilesUnsettled = false;
+  bool m_profilesAwaited = false; // setProfilesAwaited()
   bool m_curvesBehindProfiles = false; // setCurvesBehindProfiles()
   bool m_textOutlinesBehindLetters = false; // setTextOutlinesBehindLetters()
   QString m_profilesOfFirst;         // setProfilesOfFirst()
@@ -4391,6 +4481,83 @@ private:
   // where the next highlights begin with the same ones.
   RegionHighlights<occ::handle<AIS_Shape>> m_regionHighlights;
   RegionHighlightLook regionHighlightLook() const;
+  // A dense sketch set aside (mitcad#6402, OcctViewerSketchesAside.cpp,
+  // app/command-notes/dense-sketch-picks.md): its entities, its regions and
+  // the regions' highlights, taken off the view as the command that used them
+  // ends, are kept as they were drawn and shown again when the same ones are
+  // asked for. They wait for a few changes of the bodies, as the bodies set
+  // aside do, and go at a change of the look they are drawn in.
+  //
+  // The entities: their entries of the view's maps, their batches erased.
+  // They stay in the context, their picks off, and cost no frame anything.
+  struct SketchEntitiesAside {
+    double dashPeriod = 0.0;
+    std::uint64_t change = 0; // m_bodyChanges then
+    std::vector<std::unordered_map<const AIS_InteractiveObject*, PickInfo>::node_type> infos;
+    std::unique_ptr<SketchEntityBatches> batches;
+    SketchEntityKeys keys;
+    std::vector<const SketchEntityKeys::value_type*> entries;
+    std::vector<occ::handle<AIS_Shape>> objects;
+    std::vector<occ::handle<AIS_Shape>> ownPriority;
+    bool ownPriorityKnown = false;
+    std::unordered_map<const AIS_InteractiveObject*, SketchEntityLook> looks;
+    std::unordered_map<const AIS_InteractiveObject*, occ::handle<AIS_Shape>> halos;
+    std::unordered_map<const AIS_InteractiveObject*, occ::handle<AIS_Shape>> through;
+    std::unordered_map<const AIS_InteractiveObject*, SketchThroughStyle> throughStyles;
+  };
+  std::unique_ptr<SketchEntitiesAside> m_sketchEntitiesAside;
+  // Sets the shown entities aside when there are enough of them; their
+  // sketches added to `sketches`.
+  bool setSketchEntitiesAside(std::set<QString>& sketches);
+  // Shows those set aside again when they are `entities`; else lets them go.
+  bool takeSketchEntitiesBack(const std::vector<SketchEntityDisplay>& entities, std::set<QString>& sketches);
+  // Lets them go; `cause`, a fixed phrase, for the log.
+  void dropSketchEntitiesAside(QLatin1String cause);
+  // Entities let go, taken out of the context in slices (releaseGoneSlice).
+  std::vector<occ::handle<AIS_Shape>> m_sketchObjectsLeaving;
+  // Entities shown again have no picks yet: given before the next frame or
+  // pick, unless the command that shows them takes none of them anyway.
+  bool m_entityPicksUnsettled = false;
+  void settleEntityPicks();
+  // The regions, by their faces.
+  struct ProfilesAside {
+    std::map<ProfileKey, occ::handle<AIS_Shape>> drawn;
+    std::set<ProfileKey> unfilled;
+    ProfileFillLook look;
+    std::uint64_t change = 0;
+  };
+  ProfilesAside m_profilesAside;
+  // Sets the profiles `gone` from the view aside when they are enough and
+  // none is left there: `gone` is empty then.
+  bool setProfilesAside(std::map<ProfileKey, occ::handle<AIS_Shape>>& gone);
+  // The profile set aside with this key and face, null for none.
+  occ::handle<AIS_Shape> takeProfileBack(const ProfileKey& key, const TopoDS_Shape& face);
+  void dropProfilesAside();
+  // The picked regions' highlights, by their item: noted as the input that
+  // took them ends, `erased` once the next highlights leave them out.
+  struct RegionAside {
+    RegionHighlight region;
+    occ::handle<AIS_Shape> drawn;
+    bool erased = false;
+  };
+  struct RegionHighlightsAside {
+    std::unordered_map<QString, RegionAside, SketchKeyHash> byItem;
+    std::unordered_set<const AIS_InteractiveObject*> objects; // the `drawn` of them all
+    RegionHighlightLook look;
+    std::uint64_t change = 0;
+  };
+  RegionHighlightsAside m_regionHighlightsAside;
+  void setRegionHighlightsAside();
+  static QString regionKey(const SelectionItem& item);
+  // A highlight the next ones leave out: removed, or only erased when it is
+  // one noted there.
+  void removeHighlight(const occ::handle<AIS_Shape>& highlight);
+  // The highlight set aside that `wanted` would be drawn as now, null for
+  // none.
+  occ::handle<AIS_Shape> takeRegionHighlightBack(const RegionHighlight& wanted);
+  void dropRegionHighlightsAside();
+  // Lets go what waited too long (trimParkedBodies).
+  void trimSketchesAside();
   // setHighlights' work. `keepRegions`: the regions' highlights that stay
   // the same are not drawn again; false when something of the view itself
   // changed and all are to be drawn with it.
@@ -4407,6 +4574,7 @@ private:
     std::size_t asked = 0; // the highlights given, with a shape
     std::size_t keptRegions = 0; // the first of its regions, drawn already (m_regionHighlights)
     std::size_t regions = 0;     // the regions gone through
+    std::size_t regionsAgain = 0; // those shown again as set aside (takeRegionHighlightBack)
     int slices = 0;
     QElapsedTimer clock;
     bool logPlaces = false;
@@ -4416,6 +4584,11 @@ private:
     QString places;
   };
   std::optional<HighlightBuild> m_highlightBuild;
+  // The highlights that wait for a double-click's time (setHighlights,
+  // mitcad#6402), and m_bodyChanges as the shown ones were drawn.
+  std::vector<HighlightDisplay> m_waitingHighlights;
+  QTimer* m_highlightWaitTimer = nullptr;
+  std::uint64_t m_highlightsBodyChange = 0;
   QTimer* m_highlightTimer = nullptr;
   // MITCAD_TEST_HIGHLIGHT_STEP_MS: one highlight a slice, this long apart
   // (UI tests of Esc while they are drawn); -1 without it.
@@ -4493,12 +4666,15 @@ private:
   // (mitcad#6956): of each cut body the pieces its clip left of them, in
   // the body's coordinates, with its placement and the fill offset just in
   // front of its faces; and those on no cut body, placed, null for none.
+  // `uncut`: a body's own faces, not pieces of them (facesAsDrawn), which no
+  // clip was made of; not in `count`.
   struct CutFaces {
     struct Pieces {
       TopoDS_Shape faces;
       TopLoc_Location placement;
       Graphic3d_PolygonOffset offset;
       int count = 0;
+      bool uncut = false;
     };
     std::vector<Pieces> pieces;
     TopoDS_Shape rest;
@@ -4506,14 +4682,36 @@ private:
   // Those of `shape`, placed as it is shown; none when no cut body has any
   // of its faces.
   std::optional<CutFaces> facesAsCut(const TopoDS_Shape& shape) const;
+  // The same (with `clipped`: a section cuts bodies), and the faces on each
+  // placed body (in a component) too, as that body has them, with its
+  // placement (mitcad#7905): drawn from the very numbers the body is, a fill
+  // has its faces' depth. With the placement in its points each is rounded
+  // once more, and the depths differ in their last steps. None when no cut
+  // or placed body has any of the faces.
+  std::optional<CutFaces> facesAsDrawn(const TopoDS_Shape& shape, bool clipped) const;
   // The edges of `placed` (a highlight's shape, as it is shown) that lie on
   // bodies a section cuts, each with the pieces its body is drawn with
   // (mitcad#7648), for the highlight's lines to lie on the body's own; for
   // `drawn`, the same shape as its object has it, in that one's coordinates.
   // An edge without pieces (cut away) is not listed.
   std::vector<ViewEdgePieces> edgesAsCut(const TopoDS_Shape& placed, const TopoDS_Shape& drawn) const;
-  // A hover look's faces on bodies a section cuts (mitcad#6985), filled
-  // from those pieces in `layer`; the rest at `restOffset`, clipped.
+  // The faces of `shape`, placed as it is shown, by the body they are drawn
+  // on (its key in m_bodies), for a highlight on several (mitcad#7107), and
+  // the same faces as that body has them, not placed; and those on no body
+  // drawn now, null for none.
+  struct BodyFaces {
+    struct OnBody {
+      std::string key;
+      TopoDS_Shape faces;
+      TopoDS_Shape unplaced;
+    };
+    std::vector<OnBody> bodies;
+    TopoDS_Shape rest;
+  };
+  BodyFaces facesByBody(const TopoDS_Shape& shape) const;
+  // A hover look's faces on bodies a section cuts (mitcad#6985) or a
+  // component places (facesAsDrawn), filled from those in `layer`; the rest at
+  // `restOffset`; what is not a piece of a cut clipped.
   void drawHoverPieces(const CutFaces& cut, const Quantity_Color& color, float transparency,
                        const Graphic3d_PolygonOffset& restOffset, bool mayMeshRest, Graphic3d_ZLayerId layer);
   // The cut bodies the highlights were last drawn on: another clip of one
@@ -4712,6 +4910,14 @@ private:
   // GL_RENDERER `driverKnown` gives; logged with it, and again when the
   // choice changes (once for all windows).
   void applyViewportSamples(const QString& vendor, const QString& renderer, bool driverKnown);
+  // The axes' letters (view/AxisLetters.hpp, mitcad#7300), chosen at the
+  // first attach, before the first frame, for the driver: pictures on
+  // Windows with Intel's OpenGL 4.3 driver, else OCCT's text.
+  void applyAxisLetters();
+  bool m_axisLetterPictures = false;
+  // The resolution the scene is drawn at (viewportScale, mitcad#7624): the
+  // view's own unless MITCAD_VIEWPORT_SCALE says less.
+  void applyViewportScale();
   // Preferences' Anti-aliasing (setViewportAntialiasing), and the driver
   // the first attach named: its GL_VENDOR, GL_RENDERER and GL_MAX_SAMPLES
   // (0 until known).
@@ -4825,6 +5031,13 @@ private:
   // it let go of OCCT's resources and attach again, as after a graphics
   // driver reset.
   void checkAfterOtherViewGone();
+  // The OpenGL state the frame just drawn left, read in OCCT's context.
+  ViewGlState readGlState(const occ::handle<OpenGl_Context>& gl) const;
+  // The first frame after the view is shown (its design opened, its tab
+  // chosen, mitcad#7300) is noted for a crash report before it is drawn and
+  // logged after it: a crash in it names the view.
+  bool m_firstShownFrame = true;
+  void logFirstShownFrame();
   // This view's number in the run's log (1 for the first view made).
   int m_viewNumber = 0;
   // The number of the view that let go of its context since this view's
@@ -5177,6 +5390,29 @@ private:
   std::optional<std::uint8_t> bodyNumberOf(const std::string& uid, const std::string& occurrence) const;
   void markHoveredItem();
   const void* m_markedHover = nullptr;
+  // What lies on no body (mitcad#7107): the sketches' curves and regions,
+  // datums, previews, a drag's stand-in and the highlights of these, named
+  // before the next frame, so that the bodies' faces hide them by their own
+  // depth (BodyStencilPart::Role::Free). Again after each change of the
+  // scene; the regions, thousands in a dense drawing, only when they or
+  // whether any body takes part changed. The groups of their fills, by what
+  // they are of: the regions of a sketch and their highlights are one.
+  bool m_freeStencilDirty = true;
+  bool m_profileStencilDirty = true;
+  bool m_freeOverBodies = false;
+  std::unordered_map<std::string, int> m_freeGroups;
+  void markFreeStructures();
+  // The highlights among them: the group its faces' fill is in (empty: no
+  // fill, lines only) and how far those may lie from a body's mesh of the
+  // same surface.
+  struct FreeHighlight {
+    occ::handle<AIS_Shape> object;
+    std::string group;
+    double meshDeviation = 0.0;
+  };
+  std::vector<FreeHighlight> m_freeHighlights;
+  // That of the preview's faces, found when it is displayed.
+  double m_previewDeviation = 0.0;
   // The sample body of prepareBodyLook() until its frame is drawn, and
   // whether the look is made, or needs no preparing, already.
   std::optional<BodyEntry> m_bodyLook;
@@ -5190,7 +5426,7 @@ private:
   // keeps its depth for them.
   struct StencilHighlight {
     occ::handle<AIS_Shape> object;
-    std::string body; // its body's key in m_bodies; empty: on several (its fill alone takes part)
+    std::string body; // its body's key in m_bodies; empty: on several (a fill alone takes part)
     double lineWidth = 1.0; // its edge's or its faces' boundaries' line, device pixels
     // Its faces' fill (mitcad#7104): an object of its own in the fills'
     // layer (m_selectionFillLayer), or `object`'s own faces (a timeline
@@ -5549,6 +5785,7 @@ private:
   QMargins m_cubeInsets; // the cube's corner (setOverlayInsets, mitcad#2872)
   int m_badgeWidth = 0;
   std::vector<QRect> m_covered;
+  QRect m_tabsRect; // setTabsRect
   std::vector<QRect> m_handleBoxes; // setHandleBoxes
   QPointer<const QObject> m_handleAreasOwner; // setHandleAreas
   std::vector<HandleArea> m_handleAreas;
@@ -5602,6 +5839,7 @@ private:
   int m_cubeLabelHeight = 100; // the face names' height in percent (mitcad#3131)
   CubeStyle m_cubeStyle = CubeStyle::Glass; // mitcad#4774
   bool m_cubeShown = true;                  // setCubeShown (mitcad#5428)
+  bool m_cubeWanted = true;                 // setCubeShown's last, updateCubeShown (mitcad#7663)
   QString m_loggedCubeCorner;
   QString m_loggedCubeAxes; // logCubeAxes (mitcad#5669)
   CubeProjection m_cubeProjection = CubeProjection::FollowView; // mitcad#774
@@ -5609,6 +5847,7 @@ private:
   // it ends, and its stereo depth and convergence (relative, as OCCT's).
   bool m_anaglyph = false;
   bool m_monoPerspective = false;
+  bool m_inPanes = false; // setInPanes (mitcad#7663)
   double m_stereoDepth = 0.05;
   double m_stereoConvergence = 1.0;
   // The fields of view of the focal lengths (mitcad#1717), degrees: the
@@ -5654,8 +5893,9 @@ private:
   double m_loggedGridStep = -1.0;
   QString m_restingCamera; // the camera when the rest timer started
   quint64 m_cameraChanges = 0; // cameraChanges()
-  // What the mouse was last over, for hovered().
-  occ::handle<SelectMgr_EntityOwner> m_hoveredOwner;
+  // What the mouse was last over, for hovered(); its object may have left the
+  // view since the last frame (mitcad#7824).
+  HeldOwner m_hoveredOwner;
   // Where the mouse was last on it, for hoverMoved(), and whether it moved
   // over the view since the last frame.
   std::optional<std::array<double, 3>> m_hoveredPoint;
@@ -5902,7 +6142,7 @@ private:
   // press's moves and release are the list's (no orbit, window or click).
   struct PickListEntry {
     SelectionItem item;
-    occ::handle<SelectMgr_EntityOwner> owner;
+    HeldOwner owner;
     double depth = 0.0;
     // The point a click on it takes, while setPointPickCue is on
     // (pointPickAt, mitcad#3544).
@@ -5920,11 +6160,12 @@ private:
   void choosePickListRow(int row, Qt::KeyboardModifiers modifiers);
   QString pickListWords(const SelectionItem& item) const;
   std::function<QString(const SelectionItem&)> m_pickListNames;
+  std::optional<PickListThings> m_pickListThings; // mitcad#7845
   QTimer* m_pickListTimer = nullptr;
   PickList* m_pickList = nullptr;
   std::vector<PickListEntry> m_pickListEntries;
   // The owner of the row under the pointer, drawn as the view's hover.
-  occ::handle<SelectMgr_EntityOwner> m_pickListHovered;
+  HeldOwner m_pickListHovered;
   QPointF m_pickListPosition;
   bool m_pickListArmed = false;
   bool m_pickListHeld = false;

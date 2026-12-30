@@ -23,6 +23,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticePlaces.hpp"
 #include "../framework/UserText.hpp"
+#include "WingStructureRows.hpp"
 
 // The panel shows a choice's labels translated in the context Choice.
 [[maybe_unused]] static const char* const kWingStructureChoices[] = {
@@ -81,6 +82,7 @@
     QT_TRANSLATE_NOOP("Choice", "Structure Only"),
     QT_TRANSLATE_NOOP("Choice", "Ribs Only"),
     QT_TRANSLATE_NOOP("Choice", "Spars Only"),
+    QT_TRANSLATE_NOOP("Choice", "Without Skins"),
     QT_TRANSLATE_NOOP("Choice", "Selected Panel"),
     QT_TRANSLATE_NOOP("Choice", "Selected Rib"),
     QT_TRANSLATE_NOOP("Choice", "Interference"),
@@ -92,13 +94,6 @@ using namespace wingstructure;
 
 namespace {
 
-using Shown = std::function<bool(const CommandState&)>;
-using Options = QVector<QPair<QString, QString>>;
-using SharedPtr = std::shared_ptr<WingStructureShared>;
-using RowsPtr = std::shared_ptr<const EditedRows>;
-
-enum RowAction { Add, Duplicate, Remove };
-
 // The views of a preview (the choice View).
 const QString kViewAll = QStringLiteral("all");
 const QString kViewOuter = QStringLiteral("outer");
@@ -109,6 +104,11 @@ const QString kViewSpars = QStringLiteral("spars");
 const QString kViewOnePanel = QStringLiteral("panel");
 const QString kViewOneRib = QStringLiteral("rib");
 const QString kViewInterference = QStringLiteral("interference");
+const QString kViewNoSkins = QStringLiteral("no_skins");
+
+} // namespace
+
+namespace wingstructure {
 
 QString word(const char* choice) { return QCoreApplication::translate("Choice", choice); }
 QString word(const QString& choice) { return word(choice.toUtf8().constData()); }
@@ -117,20 +117,22 @@ Shown is(const QString& key, const QString& value) {
   return [key, value](const CommandState& state) { return state.choice(key) == value; };
 }
 
-// An input of a list's row: shown while the list has one.
-Shown inRow(const QString& list, Shown also = nullptr) {
+Shown inRow(const QString& list, Shown also) {
   return [list, also = std::move(also)](const CommandState& state) {
     return state.rows(list) > 0 && (!also || also(state));
   };
 }
 
-// What a new command does not repeat: what the inputs of a row hold.
 QVector<InputDef> ofRows(QVector<InputDef> inputs) {
   for (InputDef& input : inputs) {
     input.withoutRepeat();
   }
   return inputs;
 }
+
+} // namespace wingstructure
+
+namespace {
 
 Options orientations(bool ofGroup) {
   Options options{{QStringLiteral("root"), QStringLiteral("Parallel to Root")},
@@ -195,13 +197,17 @@ const Options& views() {
                              {kViewStructure, QStringLiteral("Structure Only")},
                              {kViewRibs, QStringLiteral("Ribs Only")},
                              {kViewSpars, QStringLiteral("Spars Only")},
+                             {kViewNoSkins, QStringLiteral("Without Skins")},
                              {kViewOnePanel, QStringLiteral("Selected Panel")},
                              {kViewOneRib, QStringLiteral("Selected Rib")},
                              {kViewInterference, QStringLiteral("Interference")}};
   return looks;
 }
 
-// A choice's label in English, for the log and to translate.
+} // namespace
+
+namespace wingstructure {
+
 QString labelOf(const Options& options, const QString& value) {
   for (const auto& option : options) {
     if (option.first == value) {
@@ -211,7 +217,6 @@ QString labelOf(const Options& options, const QString& value) {
   return value;
 }
 
-// The options with the value chosen before that is gone now, in words.
 Options withLost(Options options, const QString& value, const QString& label) {
   if (!value.isEmpty() && std::none_of(options.begin(), options.end(),
                                        [&value](const QPair<QString, QString>& each) { return each.first == value; })) {
@@ -223,7 +228,6 @@ Options withLost(Options options, const QString& value, const QString& label) {
 // ---------------------------------------------------------------------------
 // Panels
 
-// The ids of the panels the structure reaches over, from the root.
 QStringList structurePanels(const WingStructureShared& shared, const CommandState& state) {
   QStringList chosen;
   const bool some = state.choice(kPanelsUse) == kChosen;
@@ -240,7 +244,7 @@ QStringList structurePanels(const WingStructureShared& shared, const CommandStat
 }
 
 // The panels to choose from: the wing's, or the structure's.
-Options panelOptions(const WingStructureShared& shared, const CommandState& state, bool ofStructure) {
+static Options panelOptions(const WingStructureShared& shared, const CommandState& state, bool ofStructure) {
   Options options;
   const QStringList within = structurePanels(shared, state);
   for (const auto& panel : shared.source.panels) {
@@ -258,7 +262,6 @@ InputDef panelChoice(const SharedPtr& shared, const QString& id, const QString& 
   });
 }
 
-// A list of panels, a new row the first one that is not in it.
 InputDef panelList(const SharedPtr& shared, const QString& list, bool ofStructure) {
   return listInput(list, QObject::tr("Panels"),
                    {panelChoice(shared, kPanel, QObject::tr("Panel"), ofStructure)
@@ -278,8 +281,7 @@ InputDef panelList(const SharedPtr& shared, const QString& list, bool ofStructur
       });
 }
 
-// A list of panels that just became the choice starts with the first one.
-std::function<void(CommandState&, const CommandContext&)> startsList(const InputDef& list, const QString& use) {
+Changed startsList(const InputDef& list, const QString& use) {
   return [id = list.id, added = list.onRowAdded, use](CommandState& state, const CommandContext&) {
     if (state.choice(use) == kChosen && state.rows(id) == 0) {
       state.setRows(id, 1);
@@ -287,6 +289,10 @@ std::function<void(CommandState&, const CommandContext&)> startsList(const Input
     }
   };
 }
+
+} // namespace wingstructure
+
+namespace {
 
 // ---------------------------------------------------------------------------
 // Ribs by their keys
@@ -453,6 +459,10 @@ void remember(CommandState& state, const QString& counter, const QString& id) {
 
 QString lastKey(const EditedRows& rows) { return rows.list() + QStringLiteral("#last"); }
 
+} // namespace
+
+namespace wingstructure {
+
 void rememberRows(CommandState& state, const EditedRows& rows, const QString& id) {
   for (int i = 0; i < rows.count(state); ++i) {
     remember(state, lastKey(rows), rows.at(state, i).text(id));
@@ -466,7 +476,6 @@ QString nextId(CommandState& state, const EditedRows& rows, const QString& id, Q
   return letter + QString::number(number);
 }
 
-// The row selected in a list, as kMarked says it; empty: none.
 QString rowMark(const CommandState& state, const QString& list) {
   if (list.isEmpty() || state.rows(list) == 0) {
     return {};
@@ -477,11 +486,13 @@ QString rowMark(const CommandState& state, const QString& list) {
   if (list == kSpars) {
     return QStringLiteral("spar:") + state.text(kSparId);
   }
+  if (const QString id = WingStructureParts::idKey(list); !id.isEmpty()) {
+    return QStringLiteral("part:") + state.text(id);
+  }
   const QString rib = state.choice(kOwnRib);
   return rib.isEmpty() ? QString() : QStringLiteral("rib:") + rib;
 }
 
-// What is highlighted follows the row chosen in a list.
 void markRow(CommandState& state, const QString& list) {
   state.setText(kMarkedFinding, QString());
   state.setText(kMarkedList, list);
@@ -492,7 +503,6 @@ void markRow(CommandState& state, const QString& list) {
   }
 }
 
-// `name`: of the row shown.
 InputNote rowsNote(const CommandState& state, const EditedRows& rows, const QString& none, const QString& name,
                    const QStringList& actions, const QStringList& icons, const QList<int>& needRow) {
   InputNote note;
@@ -508,6 +518,10 @@ InputNote rowsNote(const CommandState& state, const EditedRows& rows, const QStr
   }
   return note;
 }
+
+} // namespace wingstructure
+
+namespace {
 
 // The shape's values that a group and a single rib both have. `prefix` is
 // the row's; a single rib's fields are empty for the group's values.
@@ -544,6 +558,10 @@ int groupRow(const CommandState& state, const EditedRows& ribs, const QString& i
   return -1;
 }
 
+} // namespace
+
+namespace wingstructure {
+
 InputDef materialChoice(const SharedPtr& shared, const QString& id, bool ofGroup) {
   return choiceInput(id, QObject::tr("Material"), {}, ofGroup ? kNoMaterial : kInherited)
       .withChoices([shared, id, ofGroup](const CommandState& state) {
@@ -570,6 +588,42 @@ InputDef sparChoice(const RowsPtr& spars, const QString& id, const QString& labe
     return withLost(options, state.choice(id), QObject::tr("Removed spar"));
   });
 }
+
+Options ribKeyOptions(const WingStructureShared& shared, const QString& value) {
+  Options options;
+  QStringList keys;
+  for (const WingStructureInfo::Rib& rib : shared.info.ribs) {
+    const QString key = ofBothHalves(rib.key);
+    if (!keys.contains(key)) {
+      keys << key;
+      options.append({key, ribLabel(shared, rib)});
+    }
+  }
+  return withLost(options, value, ribText(shared, value));
+}
+
+QString ribGroupOf(const QString& key) { return partsOf(key).group; }
+
+QString sizesInWords(const QStringList& sizes) {
+  static const QRegularExpression pattern(QStringLiteral(R"(^\s*([0-9.,]+)\s*([^0-9.,\s]+)\s*$)"));
+  const QString times = QStringLiteral(" \u00d7 ");
+  QStringList numbers;
+  QStringList units;
+  for (const QString& size : sizes) {
+    const QRegularExpressionMatch match = pattern.match(size);
+    numbers << match.captured(1);
+    units << match.captured(2);
+  }
+  units.removeDuplicates();
+  if (units.size() != 1 || units.first().isEmpty()) {
+    return sizes.join(times);
+  }
+  return numbers.join(times) + QLatin1Char(' ') + units.first();
+}
+
+} // namespace wingstructure
+
+namespace {
 
 QString firstSpar(const CommandState& state, const EditedRows& spars) {
   return spars.count(state) == 0 ? QString() : spars.at(state, 0).text(kSparId);
@@ -667,31 +721,19 @@ Options insideOptions(const WingStructureShared& shared, const QString& group, c
                   !now && lost ? QObject::tr("%1, gone", "a rib's place, Place 3 in Panel 1").arg(words) : words);
 }
 
-// "3 x 6 mm": a unit that all of them have only once.
 QString sizesText(const CommandState& spar) {
-  static const QRegularExpression pattern(QStringLiteral(R"(^\s*([0-9.,]+)\s*([^0-9.,\s]+)\s*$)"));
-  const QString times = QStringLiteral(" \u00d7 ");
   QStringList sizes;
-  QStringList numbers;
-  QStringList units;
   for (const QString& size : sparSizes(spar.choice(kSparType))) {
-    if (size.endsWith(QStringLiteral("_margin"))) {
-      continue;
+    if (!size.endsWith(QStringLiteral("_margin"))) {
+      sizes << spar.text(kSparPrefix + size);
     }
-    sizes << spar.text(kSparPrefix + size);
-    const QRegularExpressionMatch match = pattern.match(sizes.last());
-    numbers << match.captured(1);
-    units << match.captured(2);
   }
-  units.removeDuplicates();
-  if (units.size() != 1 || units.first().isEmpty()) {
-    return sizes.join(times);
-  }
-  return numbers.join(times) + QLatin1Char(' ') + units.first();
+  return sizesInWords(sizes);
 }
 
-// A spar's section in the table, short: the fields below have its full name.
-QString sectionText(const QString& type) {
+} // namespace
+
+QString sparSectionText(const QString& type) {
   if (type == QStringLiteral("rod")) {
     return QObject::tr("Rod", "a spar's section, short");
   }
@@ -706,6 +748,8 @@ QString sectionText(const QString& type) {
   }
   return word(labelOf(sparTypes(), type));
 }
+
+namespace {
 
 // How a group's ribs are placed, short: the table has four columns.
 QString ribsText(const CommandState& group) {
@@ -753,8 +797,8 @@ QString aboutText(const WingStructureShared& shared, const EditedRows& overrides
   } else if (!finding.rib.isEmpty()) {
     about << placeName(shared, partsOf(finding.rib).place);
   }
-  for (const QString& spar : finding.spars) {
-    about << spar.toUpper();
+  for (const QString& other : finding.spars + finding.parts) {
+    about << other.toUpper();
   }
   return about.join(QStringLiteral(", "));
 }
@@ -779,6 +823,9 @@ QString ownText(const CommandState& own) {
   add(kLowerAllowance, QObject::tr("Lower Allowance"));
   if (own.rows(kOwnCutouts) > 0) {
     names << QObject::tr("Cutouts");
+  }
+  if (own.rows(kOwnOpenings) > 0) {
+    names << QObject::tr("Openings");
   }
   return names.isEmpty() ? QObject::tr("None yet") : names.join(QStringLiteral(", "));
 }
@@ -1131,6 +1178,7 @@ QVector<InputDef> ribInputs(const SharedPtr& shared, const RowsPtr& spars) {
               [](const CommandState& state) {
                 return state.choice(kRibPrefix + kMode) == QStringLiteral("flat") &&
                        state.choice(kRibPrefix + kOrientation) == QStringLiteral("root") &&
+                       state.choice(kRibGrain) == QStringLiteral("chord") &&
                        !given(state, kRibPrefix + kLeadingSetback) && !given(state, kRibPrefix + kTrailingSetback);
               },
               [](const CommandState& state, const CommandContext&) {
@@ -1172,6 +1220,9 @@ QVector<InputDef> ribInputs(const SharedPtr& shared, const RowsPtr& spars) {
                 QObject::tr("Under the upper surface; empty: the skin's")),
       allowance(kLowerAllowance, kSkinLower, QObject::tr("Lower Allowance"),
                 QObject::tr("Above the lower surface; empty: the skin's")),
+      choiceInput(kRibGrain, QObject::tr("Grain"), grains(), QStringLiteral("chord"))
+          .withTooltip(QObject::tr("The way the wood's grain runs in the ribs"))
+          .withVisible(inRow(kRibs)),
       // Ribs out of the row.
       listInput(kRibExtra, QObject::tr("Extra Ribs"), placeInputs(shared, true), QObject::tr("Add Extra Rib"),
                 QObject::tr("Extra rib %1"), 0)
@@ -1209,7 +1260,8 @@ QVector<InputDef> ribInputs(const SharedPtr& shared, const RowsPtr& spars) {
   return ofRows(inputs);
 }
 
-QVector<InputDef> ownInputs(const SharedPtr& shared, const RowsPtr& ribs, const RowsPtr& spars) {
+QVector<InputDef> ownInputs(const SharedPtr& shared, const RowsPtr& ribs, const RowsPtr& spars,
+                            const WingStructureParts& parts) {
   // What an empty field takes: the group's value.
   const auto ofGroup = [ribs](const QString& field) {
     return [ribs, field](const CommandState& state, const CommandContext&) {
@@ -1297,6 +1349,7 @@ QVector<InputDef> ownInputs(const SharedPtr& shared, const RowsPtr& ribs, const 
           .withVisible(inRow(kOverrides, [](const CommandState& state) {
             return state.rows(kSpars) > 0 || state.rows(kOwnCutouts) > 0;
           })),
+      parts.ownOpenings(),
   };
   return ofRows(inputs);
 }
@@ -1312,9 +1365,18 @@ WingStructurePanel::WingStructurePanel() : m_shared(std::make_shared<WingStructu
   m_ribs = std::make_shared<const EditedRows>(kRibs, QObject::tr("Rib group"), ribInputs(m_shared, m_spars),
                                               QStringList{kRibId, kRibLastPlace}, markedRibGroup);
   const SharedPtr shared = m_shared;
+  m_parts = WingStructureParts(m_shared, m_ribs, m_spars);
   m_overrides = std::make_shared<const EditedRows>(
-      kOverrides, QObject::tr("Single rib"), ownInputs(m_shared, m_ribs, m_spars), QStringList(),
+      kOverrides, QObject::tr("Single rib"), ownInputs(m_shared, m_ribs, m_spars, m_parts), QStringList(),
       [shared](const CommandState& row) { return ribText(*shared, row.choice(kOwnRib)); });
+}
+
+std::vector<std::shared_ptr<const EditedRows>> WingStructurePanel::rows() const {
+  std::vector<std::shared_ptr<const EditedRows>> all{m_ribs, m_overrides, m_spars};
+  for (const RowsPtr& rows : m_parts.rows()) {
+    all.push_back(rows);
+  }
+  return all;
 }
 
 QVector<InputDef> WingStructurePanel::tableInputs(const QString& list) const {
@@ -1330,7 +1392,7 @@ QVector<InputDef> WingStructurePanel::tableInputs(const QString& list) const {
     table = rows->table(QObject::tr("Spars"),
                         {QObject::tr("Mark"), QObject::tr("Name"), QObject::tr("Section"), QObject::tr("Size")},
                         [](const CommandState& row, int) {
-                          return QStringList{sparMark(row), sparName(row), sectionText(row.choice(kSparType)),
+                          return QStringList{sparMark(row), sparName(row), sparSectionText(row.choice(kSparType)),
                                              sizesText(row)};
                         });
     table.withFittedRows(1) // Name takes the width left
@@ -1359,6 +1421,11 @@ QVector<InputDef> WingStructurePanel::tableInputs(const QString& list) const {
                       {QString(), QStringLiteral("copy"), QStringLiteral("delete")}, {Duplicate, Remove});
     };
     tooltip = QObject::tr("Another group has a spacing, a thickness and panels of its own");
+  } else if (m_parts.rows(list)) {
+    rows = m_parts.rows(list);
+    table = m_parts.table(list);
+    note = [parts = m_parts, list](const CommandState& state) { return parts.note(list, state); };
+    tooltip = WingStructureParts::noteTooltip(list);
   } else {
     rows = m_overrides;
     table = rows->table(QObject::tr("Single Ribs"), {QObject::tr("Rib"), QObject::tr("Own Values")},
@@ -1428,7 +1495,7 @@ QVector<InputDef> WingStructurePanel::checkInputs() const {
           QStringLiteral("check"),
           [shared](const CommandState&) {
             InputNote note;
-            const QString limit = QObject::tr("This checks how the ribs and spars fit, not how strong the wing is.");
+            const QString limit = QObject::tr("This checks how the structure fits, not how strong the wing is.");
             if (!shared->infoError.isEmpty()) {
               note.text = limit;
               note.notice = QObject::tr("The fit was not checked: %1").arg(shared->infoError);
@@ -1437,10 +1504,10 @@ QVector<InputDef> WingStructurePanel::checkInputs() const {
               note.text = limit;
             } else {
               note.text = shared->info.findings.empty()
-                              ? QObject::tr("Everything fits. This checks how the ribs and spars fit, not how "
+                              ? QObject::tr("Everything fits. This checks how the structure fits, not how "
                                             "strong the wing is.")
-                              : QObject::tr("Point at a line to see its place. This checks how the ribs and spars "
-                                            "fit, not how strong the wing is.");
+                              : QObject::tr("Point at a line to see its place. This checks how the structure "
+                                            "fits, not how strong the wing is.");
             }
             return note;
           },
@@ -1529,6 +1596,9 @@ QVector<InputDef> WingStructurePanel::checkInputs() const {
             if (const WingStructureInfo::Rib* rib = findingRib(*shared, *overrides, state, finding); rib != nullptr) {
               mark = QStringLiteral("rib:") + rib->key;
               state.setChoice(kViewRib, ribChoice(rib->key, *rib));
+            } else if (finding.rib.isEmpty() && !finding.parts.isEmpty()) {
+              // The part does not fit the spar, not the other way round.
+              mark = QStringLiteral("part:") + finding.parts.first();
             } else if (finding.rib.isEmpty() && !finding.spars.isEmpty()) {
               mark = QStringLiteral("spar:") + finding.spars.first();
             }
@@ -1545,6 +1615,16 @@ QVector<InputDef> WingStructurePanel::viewInputs() const {
   return {
       choiceInput(kView, QObject::tr("View"), views(), kViewTransparent)
           .withHeading(QObject::tr("Preview"))
+          .withChoices([](const CommandState& state) {
+            Options shown;
+            for (const auto& view : views()) {
+              // A skin covers what is under it; without one there is nothing to leave out.
+              if (view.first != kViewNoSkins || state.rows(kSkins) > 0 || state.choice(kView) == kViewNoSkins) {
+                shown.append({view.first, word(view.second)});
+              }
+            }
+            return shown;
+          })
           .withoutRepeat()
           .withoutMakeDefault()
           .withTooltip(QObject::tr("What is shown while this panel is open; it changes nothing that OK makes"))
@@ -1596,9 +1676,13 @@ QVector<InputDef> WingStructurePanel::inputs() const {
   inputs += tableInputs(kRibs);
   inputs += ribInputs(shared, m_spars);
   inputs += tableInputs(kOverrides);
-  inputs += ownInputs(shared, m_ribs, m_spars);
+  inputs += ownInputs(shared, m_ribs, m_spars, m_parts);
   inputs += tableInputs(kSpars);
   inputs += sparInputs(shared);
+  for (const QString& list : WingStructureParts::lists()) {
+    inputs += tableInputs(list);
+    inputs += m_parts.inputs(list);
+  }
   inputs += {
       valueInput(kSkinUpper, QObject::tr("Upper Skin"), ValueKind::Length, QStringLiteral("0 mm"))
           .withHeading(QObject::tr("Skin allowance"))
@@ -1698,8 +1782,16 @@ void WingStructurePanel::doAction(const QString& list, int action, CommandState&
       addRibs(state);
     } else if (list == kSpars) {
       addSpar(state);
+    } else if (m_parts.rows(list)) {
+      m_parts.add(list, state);
     } else {
       addOverride(state);
+    }
+  } else if (m_parts.rows(list)) {
+    if (action == Duplicate) {
+      m_parts.duplicate(list, state);
+    } else if (action == Remove) {
+      m_parts.remove(list, state);
     }
   } else if (list == kRibs && m_ribs->count(state) > 0) {
     const QString id = state.text(kRibId);
@@ -1716,6 +1808,7 @@ void WingStructurePanel::doAction(const QString& list, int action, CommandState&
           m_overrides->remove(state, i);
         }
       }
+      m_parts.groupRemoved(id, state);
     }
   } else if (list == kSpars && m_spars->count(state) > 0) {
     const QString id = state.text(kSparId);
@@ -1790,7 +1883,7 @@ void followFinding(CommandState& state, const std::vector<WingStructureInfo::Fin
     const WingStructureInfo::Finding& one = before[static_cast<std::size_t>(chosen)];
     const auto it = std::find_if(now.begin(), now.end(), [&one](const WingStructureInfo::Finding& other) {
       return other.kind == one.kind && other.message == one.message && other.rib == one.rib &&
-             other.spars == one.spars;
+             other.spars == one.spars && other.parts == one.parts;
     });
     if (it != now.end()) {
       state.setChoice(kFindings, QString::number(it - now.begin() + 1));
@@ -1814,7 +1907,7 @@ void WingStructurePanel::tellInfo(CommandState& state, const QJsonObject& answer
   if (failure.isEmpty() && told.isEmpty()) {
     shared.info = readWingStructureInfo(answer);
     shared.infoError.clear();
-    shared.infoSpar.clear();
+    shared.infoAbout.clear();
     followFinding(state, before, shared.info.findings);
     return;
   }
@@ -1823,24 +1916,34 @@ void WingStructurePanel::tellInfo(CommandState& state, const QJsonObject& answer
   shared.info.unresolved.clear();
   shared.info.found.clear();
   shared.info.spars.clear();
+  shared.info.parts.clear();
   for (WingStructureInfo::Rib& rib : shared.info.ribs) {
     rib.outline.clear();
+    rib.openings.clear();
   }
-  const QString sparBefore = shared.infoSpar;
-  shared.infoSpar = told.isEmpty() ? QString() : answer.value(QStringLiteral("spars")).toArray().at(0).toString();
-  for (int i = 0; !shared.infoSpar.isEmpty() && i < m_spars->count(state); ++i) {
-    const CommandState row = m_spars->at(state, i);
-    if (row.text(kSparId) != shared.infoSpar) {
+  // The part first: with a spar too, it is the part that does not suit it.
+  const QString aboutBefore = shared.infoAbout;
+  shared.infoAbout.clear();
+  if (!told.isEmpty()) {
+    const QString part = answer.value(QStringLiteral("parts")).toArray().at(0).toString();
+    shared.infoAbout = part.isEmpty() ? answer.value(QStringLiteral("spars")).toArray().at(0).toString() : part;
+  }
+  const QString partList = WingStructureParts::listOf(shared.infoAbout);
+  const QString list = partList.isEmpty() ? kSpars : partList;
+  const RowsPtr rows = partList.isEmpty() ? m_spars : m_parts.rows(partList);
+  const QString id = partList.isEmpty() ? kSparId : WingStructureParts::idKey(partList);
+  for (int i = 0; !shared.infoAbout.isEmpty() && i < rows->count(state); ++i) {
+    if (rows->at(state, i).text(id) != shared.infoAbout) {
       continue;
     }
     shared.infoError = QObject::tr("%1: %2", "a spar, S2 (Main), and what is wrong with it")
-                           .arg(markedSpar(row), shared.infoError);
+                           .arg(rows->nameOf(state, i), shared.infoError);
     // Once: the user may go on in another row.
-    if (shared.infoSpar != sparBefore) {
-      if (i != m_spars->current(state)) {
-        m_spars->choose(state, i);
+    if (shared.infoAbout != aboutBefore) {
+      if (i != rows->current(state)) {
+        rows->choose(state, i);
       }
-      markRow(state, kSpars);
+      markRow(state, list);
     }
     break;
   }
@@ -1873,9 +1976,13 @@ bool WingStructurePanel::shows(const CommandState& state, qint64 number) const {
   if (!body || body->kind == WingStructureBody::Kind::Joined) {
     return true;
   }
-  const bool rib = body->kind == WingStructureBody::Kind::Rib;
+  using Kind = WingStructureBody::Kind;
+  const bool rib = body->kind == Kind::Rib;
   if (view == kViewRibs || view == kViewSpars) {
-    return rib == (view == kViewRibs);
+    return body->kind == (view == kViewRibs ? Kind::Rib : Kind::Spar);
+  }
+  if (view == kViewNoSkins) {
+    return body->kind != Kind::Skin;
   }
   if (view == kViewOneRib) {
     const WingStructureInfo::Rib* one = m_shared->info.rib(WingRibRef::fromChoice(state.choice(kViewRib)));
@@ -1894,6 +2001,22 @@ bool WingStructurePanel::shows(const CommandState& state, qint64 number) const {
   }
   if (body->panel > 0) {
     return panel == QStringLiteral("p%1").arg(body->panel);
+  }
+  if (body->kind == Kind::Joint) {
+    // In the panels on both sides of it.
+    const RowsPtr joints = m_parts.rows(kJoints);
+    for (int i = 0; i < joints->count(state); ++i) {
+      const CommandState joint = joints->at(state, i);
+      if (joint.text(WingStructureParts::idKey(kJoints)) == QStringLiteral("j%1").arg(body->part)) {
+        const qsizetype inner = panels.indexOf(joint.choice(kJointAt)); // -1 at the root
+        const qsizetype at = panels.indexOf(panel);
+        return at == inner || at == inner + 1;
+      }
+    }
+    return true;
+  }
+  if (body->kind != Kind::Spar) {
+    return true;
   }
   // One body of several panels: those from its start to its end.
   for (int i = 0; i < m_spars->count(state); ++i) {
@@ -1926,7 +2049,8 @@ CommandDef::PreviewLooks WingStructurePanel::looks(const CommandState& state) co
     looks.name += QStringLiteral(": ") + (names.isEmpty() ? QStringLiteral("none") : names.join(QLatin1Char(' ')));
   }
   using Look = CommandDef::PreviewLook;
-  const bool alone = view == kViewStructure || view == kViewRibs || view == kViewSpars;
+  const bool alone =
+      view == kViewStructure || view == kViewRibs || view == kViewSpars || view == kViewNoSkins;
   const Look wing = alone ? Look::Hidden : view == kViewAll || view == kViewOuter ? Look::Shown : Look::SeeThrough;
   for (const auto& [uid, shape] : m_shared->wingBodies) {
     looks.beside.push_back({uid, m_shared->occurrence, shape, m_shared->world});
@@ -1946,8 +2070,11 @@ CommandDef::PreviewLooks WingStructurePanel::looks(const CommandState& state) co
 CommandDef::PreviewTone WingStructurePanel::tone(const QString& uid) {
   const std::optional<qint64> number = wingStructureBodyNumber(uid);
   const std::optional<WingStructureBody> body = number ? WingStructureBody::of(*number) : std::nullopt;
-  return body && body->kind == WingStructureBody::Kind::Spar ? CommandDef::PreviewTone::Part
-                                                             : CommandDef::PreviewTone::Plain;
+  // What lies in the ribs or turns beside them stands out from them.
+  using Kind = WingStructureBody::Kind;
+  return body && (body->kind == Kind::Spar || body->kind == Kind::Joint || body->kind == Kind::Control)
+             ? CommandDef::PreviewTone::Part
+             : CommandDef::PreviewTone::Plain;
 }
 
 namespace {
@@ -2089,6 +2216,34 @@ std::vector<EditedRows::Place> WingStructurePanel::places(const CommandState& st
     }
     return places;
   }
+  if (const RowsPtr rows = m_parts.rows(list)) {
+    for (int i = 0; i < rows->count(state); ++i) {
+      const CommandState row = rows->at(state, i);
+      const QString id = row.text(WingStructureParts::idKey(list));
+      std::optional<gp_Pnt> at;
+      if (list == kLightening) {
+        // In the first of them that is shown.
+        for (const WingStructureInfo::Rib& rib : info.ribs) {
+          for (const auto& opening : rib.openings) {
+            if (!at && opening.first == id && !opening.second.empty() && shows(state, rib.body)) {
+              at = middle(opening.second);
+            }
+          }
+        }
+      }
+      for (const WingStructureInfo::Part& part : info.parts) {
+        for (const WingStructureInfo::Part::Member& member : part.members) {
+          if (!at && part.id == id && member.at && shows(state, member.body)) {
+            at = member.at;
+          }
+        }
+      }
+      if (at) {
+        placeAt(i, *at, WingStructureParts::mark(list, row));
+      }
+    }
+    return places;
+  }
   // The ribs with values of their own, each with a mark, and the others.
   QSet<qint64> own;
   for (int i = 0; i < m_overrides->count(state); ++i) {
@@ -2161,6 +2316,23 @@ std::vector<std::vector<gp_Pnt>> WingStructurePanel::marked(const CommandState& 
     for (const WingStructureInfo::Rib& rib : m_shared->info.ribs) {
       if (partsOf(rib.key).group == what && shows(state, rib.body)) {
         add(rib.outline, true);
+      }
+    }
+  } else if (kind == QStringLiteral("part")) {
+    for (const WingStructureInfo::Part& part : m_shared->info.parts) {
+      for (const WingStructureInfo::Part::Member& member : part.members) {
+        for (const std::vector<gp_Pnt>& line : member.lines) {
+          if (part.id == what && shows(state, member.body)) {
+            add(line, line.size() > 2); // two points are an axis
+          }
+        }
+      }
+    }
+    for (const WingStructureInfo::Rib& rib : m_shared->info.ribs) {
+      for (const auto& opening : rib.openings) {
+        if (opening.first == what && shows(state, rib.body)) {
+          add(opening.second, true);
+        }
       }
     }
   }

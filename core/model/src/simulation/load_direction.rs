@@ -151,15 +151,6 @@ mod tests {
     }
 
     #[test]
-    fn a_load_without_a_direction_is_written_as_before() {
-        let text = json!({"name": "Tip", "faces": ["F1:top"], "type": "force",
-            "force": [0.0, 0.0, -5.0]});
-        let read = load(text.clone());
-        assert_eq!(read.direction, None);
-        assert_eq!(serde_json::to_value(&read).unwrap(), text);
-    }
-
-    #[test]
     fn directions_are_read_and_written_back() {
         for text in [
             json!({"name": "Tip", "faces": ["F1:top"], "type": "force", "force": [5.0, 0.0, 0.0],

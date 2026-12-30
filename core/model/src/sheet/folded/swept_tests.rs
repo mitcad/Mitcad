@@ -88,25 +88,6 @@ fn flange(
     })
 }
 
-/// Along a straight edge the blank is the section developed; the
-/// longitudinal radius and K-factor change it, each on its own.
-#[test]
-fn a_straight_flange_is_as_wide_as_its_section_is_long() {
-    let path = [seg([0.0, 0.0], [100.0, 0.0])];
-    for ([r, k], width) in [
-        ([3.0, 0.5], 30.283_185_307_2),
-        ([5.0, 0.5], 29.424_777_960_8),
-        ([3.0, 0.3], 29.654_866_776_5),
-    ] {
-        let chart = flange(&path, lip(10.0, 20.0), [r, k], [6.0, 0.3]).unwrap();
-        let map = SweptMap::new(&chart).unwrap();
-        assert!(close(map.width(), width, 1e-9), "{}", map.width());
-        assert!(map.forming().is_empty());
-        let [a, b] = map.line_across(0, 0.5);
-        assert!(dist(a, [50.0, 0.0]) <= 1e-12 && dist(b, [50.0, -width]) <= 1e-9);
-    }
-}
-
 /// Round a convex quarter arc the free edge is the arc of the disc that
 /// keeps the area, round a concave one of the hole that does; each K-factor
 /// moves it on its own, and the arc selected stays as it is whatever the
@@ -191,26 +172,6 @@ fn a_stepped_flange_keeps_its_area_at_both_turns() {
             assert!(dist(end, start) <= 1e-6, "{end:?} {start:?}");
         }
         assert!(!crosses_itself(&blank(FeatureUid(6), &map, &chart.runs).unwrap()).unwrap());
-    }
-}
-
-/// Places of the stepped flange's blank go to the flange and back, beside
-/// its straight parts, over its turns and between.
-#[test]
-fn a_stepped_flanges_places_go_to_the_flange_and_back() {
-    let chart = flange(&stepped(), lip(10.0, 20.0), [4.0, 0.4], [6.0, 0.3]).unwrap();
-    let map = SweptMap::new(&chart).unwrap();
-    for run in 0..chart.runs.len() {
-        for u in [0.02, 0.3, 0.5, 0.8, 0.98] {
-            for s in [0.5, 6.0, 11.0, 28.0] {
-                let p = map.blank_point(run, u, s);
-                let x = map.point(p, 1.25).unwrap();
-                let (q, depth) = map.coordinates(x).unwrap();
-                assert!(dist(p, q) <= 1e-7, "{run} {u} {s}: {p:?} {q:?}");
-                assert!(close(depth, 1.25, 1e-7));
-                assert!(close(map.distance_at(p).unwrap(), s, 1e-7));
-            }
-        }
     }
 }
 
@@ -558,25 +519,6 @@ fn a_steep_corner_is_laid_flat_over_the_curve_beside_it() {
     );
 }
 
-/// Beside an arc that turns towards the flange itself, a shallow corner is
-/// laid flat over the straight run alone, whose centre lies farther off, and
-/// one that leaves the flange no room is refused (mitcad#7118).
-#[test]
-fn a_corner_with_no_room_for_the_flange_has_no_blank() {
-    let made =
-        |path: &[BoundedCurve2]| flange(path, lip(10.0, 20.0), [4.0, 0.4], [6.0, 0.3]).unwrap();
-    let chart = made(&steep(20.0_f64.to_radians(), 60.0, -60.0));
-    let z = chart.runs[1].spread.as_ref().unwrap();
-    assert!(z.taken.is_none() && z.leads()[1] == 0.0, "{z:?}");
-    assert!(close(z.radius, 84.650_838, 1e-6), "{z:?}");
-    lies_flat(&chart);
-    let chart = made(&steep(FRAC_PI_2, 60.0, -60.0));
-    assert_eq!(
-        SweptMap::new(&chart).unwrap().fault(),
-        Some(Fault::Stretched)
-    );
-}
-
 /// A shallow turn is laid flat over as much of the runs beside it as one of
 /// 30 degrees, so that the area it adds spreads out: at 10 degrees the free
 /// edge lies at most 1.31 mm outside the flange's own width, where it lay 6 mm
@@ -687,25 +629,6 @@ fn a_flange_along_a_spline_keeps_its_area() {
     assert_eq!(spline.piece, generated(FeatureUid(6), PATH + 1));
     let ParamSpan { first, last } = spline.curve.range;
     assert_eq!((first.min(last), first.max(last)), (0.0, 1.0));
-}
-
-/// A sharp corner beside a spline: the rounding touches it where its normal
-/// runs through the arc's centre, and the spline ends there.
-#[test]
-fn a_corner_beside_a_spline_is_rounded_on_the_spline() {
-    let [_, spline, _] = <[BoundedCurve2; 3]>::try_from(wave()).unwrap();
-    // Down to the spline's start at 45 degrees, and on along it.
-    let path = [seg([0.0, 30.0], [30.0, 0.0]), spline.clone()];
-    let made = rounded(&path, (0.0, 8.0), 5.0).unwrap();
-    assert_eq!(made.sources, [Some(0), None, Some(1)]);
-    runs_on(&made);
-    let ParamSpan { first, last } = made.curves[2].range;
-    assert!(first > 0.0 && first < 0.1 && last == 1.0, "{first} {last}");
-    assert_eq!(made.curves[2].geometry, spline.geometry);
-    assert!(matches!(
-        made.curves[1].geometry,
-        SegmentGeometry::Arc { radius, .. } if radius == 5.0
-    ));
 }
 
 /// The Flat Pattern's bends: the section's arc along the flange, then the

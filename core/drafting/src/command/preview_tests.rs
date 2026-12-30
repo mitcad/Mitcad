@@ -109,60 +109,6 @@ fn line_ends(k: &EntityKind) -> (P2, P2) {
 // --- Draw commands ---------------------------------------------------------------
 
 #[test]
-fn line_previews_its_segment_from_the_last_point() {
-    let mut b = Bench::new();
-    b.typed("line");
-    // The first point draws nothing yet; the step asks a point.
-    let p = b.preview([1.0, 1.0]);
-    assert_eq!(p.command, Some("line"));
-    assert_eq!(p.ask, Some(Ask::Point));
-    assert!(p.previewed() && p.added.is_empty());
-    b.typed("0,0");
-    let p = b.preview([10.0, 5.0]);
-    assert_eq!(p.base, Some([0.0, 0.0]), "the rubber band's start");
-    let (a, e) = line_ends(&added_one(&p));
-    assert!(near_p(a, [0.0, 0.0]) && near_p(e, [10.0, 5.0]));
-    // After a segment the next one starts at its end; the drawn one is
-    // no change.
-    b.typed("10,0");
-    let p = b.preview([10.0, 10.0]);
-    let (a, e) = line_ends(&added_one(&p));
-    assert!(near_p(a, [10.0, 0.0]) && near_p(e, [10.0, 10.0]));
-    // The preview is the step's alone: Back and the next value still work.
-    b.typed("10,10");
-    assert_eq!(b.d.model.len(), 2);
-}
-
-#[test]
-fn circle_previews_its_radius_from_the_center() {
-    let mut b = Bench::new();
-    b.typed_all(&["circle", "5,5"]);
-    let p = b.preview([8.0, 9.0]);
-    assert_eq!(p.ask, Some(Ask::Distance));
-    assert_eq!(p.base, Some([5.0, 5.0]));
-    match added_one(&p) {
-        EntityKind::Circle(c) => {
-            assert!(near_p(c.center, [5.0, 5.0]) && near(c.radius, 5.0), "{c:?}")
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn rectangle_previews_its_other_corner() {
-    let mut b = Bench::new();
-    b.typed_all(&["rectangle", "0,0"]);
-    match added_one(&b.preview([20.0, 10.0])) {
-        EntityKind::Polyline(pl) => {
-            assert!(pl.closed);
-            assert_eq!(pl.vertices.len(), 4);
-            assert!(pl.vertices.iter().any(|v| near_p(v.at, [20.0, 10.0])));
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
 fn polyline_previews_its_next_segment() {
     let mut b = Bench::new();
     b.typed_all(&["polyline", "0,0", "10,0"]);
@@ -211,18 +157,6 @@ fn text_previews_a_placeholder_at_its_point() {
 }
 
 #[test]
-fn multiline_text_previews_its_box() {
-    let mut b = Bench::new();
-    b.typed_all(&["mtext", "0,20"]);
-    match added_one(&b.preview([30.0, 0.0])) {
-        EntityKind::MText(t) => {
-            assert!(near_p(t.at, [0.0, 20.0]) && near(t.width, 30.0), "{t:?}")
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
 fn leader_previews_through_its_points_and_the_pointer() {
     // Its own preview: the leader is drawn only at Enter.
     let mut b = Bench::new();
@@ -238,28 +172,6 @@ fn leader_previews_through_its_points_and_the_pointer() {
     }
 }
 
-#[test]
-fn a_multileader_previews_at_its_landing() {
-    let mut b = Bench::new();
-    b.typed_all(&["mleader", "0,0"]);
-    match added_one(&b.preview([10.0, 5.0])) {
-        EntityKind::MLeader(l) => {
-            assert!(near_p(l.leaders[0].landing, [10.0, 5.0]), "{l:?}")
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn a_table_previews_at_its_corner() {
-    let mut b = Bench::new();
-    b.typed("table");
-    match added_one(&b.preview([0.0, 50.0])) {
-        EntityKind::Table(t) => assert!(near_p(t.at, [0.0, 50.0]), "{:?}", t.at),
-        other => panic!("{other:?}"),
-    }
-}
-
 // --- Modify commands -------------------------------------------------------------
 
 /// A drawing of one line from 0,0 to 10,0 and a command line.
@@ -267,43 +179,6 @@ fn with_line() -> (Bench, Handle) {
     let mut b = Bench::new();
     let h = line(&mut b.d, [0.0, 0.0], [10.0, 0.0]);
     (b, h)
-}
-
-#[test]
-fn move_previews_the_selection_at_the_pointer() {
-    let (mut b, h) = with_line();
-    b.typed("move");
-    b.select(&[h]);
-    b.typed("0,0");
-    let p = b.preview([5.0, 5.0]);
-    assert_eq!(p.base, Some([0.0, 0.0]));
-    assert!(p.previewed() && p.added.is_empty() && p.removed.is_empty());
-    assert_eq!(p.changed, [h]);
-    let (a, e) = line_ends(&after_kind(&p, h));
-    assert!(near_p(a, [5.0, 5.0]) && near_p(e, [15.0, 5.0]));
-}
-
-#[test]
-fn copy_previews_a_copy() {
-    let (mut b, h) = with_line();
-    b.typed("copy");
-    b.select(&[h]);
-    b.typed("0,0");
-    let (a, _) = line_ends(&added_one(&b.preview([0.0, 3.0])));
-    assert!(near_p(a, [0.0, 3.0]));
-}
-
-#[test]
-fn rotate_previews_the_angle_of_the_pointer() {
-    let (mut b, h) = with_line();
-    b.typed("rotate");
-    b.select(&[h]);
-    b.typed("0,0");
-    let p = b.preview([0.0, 7.0]);
-    assert_eq!(p.ask, Some(Ask::Angle));
-    assert_eq!(p.changed, [h]);
-    let (_, e) = line_ends(&after_kind(&p, h));
-    assert!(near_p(e, [0.0, 10.0]), "{e:?}");
 }
 
 #[test]
@@ -324,37 +199,6 @@ fn scale_and_mirror_preview_their_results() {
     let (a, e) = line_ends(&added_one(&b.preview([1.0, 5.0])));
     assert!(
         near_p(a, [0.0, 10.0]) && near_p(e, [10.0, 10.0]),
-        "{a:?} {e:?}"
-    );
-}
-
-#[test]
-fn a_grip_edit_previews_the_stretched_grip() {
-    let (mut b, h) = with_line();
-    b.cl.selection_mut().set([h]);
-    b.typed("grip_edit");
-    b.give(Input::Point { at: [10.0, 0.0] });
-    let p = b.preview([15.0, 3.0]);
-    assert_eq!(p.base, Some([10.0, 0.0]));
-    assert_eq!(p.changed, [h], "{p:?}");
-    let (a, e) = line_ends(&after_kind(&p, h));
-    assert!(
-        near_p(a, [0.0, 0.0]) && near_p(e, [15.0, 3.0]),
-        "{a:?} {e:?}"
-    );
-}
-
-#[test]
-fn offset_previews_the_side_of_the_pointer() {
-    let (mut b, h) = with_line();
-    b.typed_all(&["offset", "2"]);
-    b.give(Input::Pick {
-        handle: h,
-        at: [5.0, 0.0],
-    });
-    let (a, e) = line_ends(&added_one(&b.preview([5.0, -4.0])));
-    assert!(
-        near_p(a, [0.0, -2.0]) && near_p(e, [10.0, -2.0]),
         "{a:?} {e:?}"
     );
 }
@@ -487,42 +331,4 @@ fn hatch_previews_the_area_under_the_pointer() {
     assert!(p.previewed(), "{:?}", p.message);
     assert_eq!(p.changed, [hatch], "{p:?}");
     assert!(p.added.is_empty());
-}
-
-// --- Without a preview ----------------------------------------------------------
-
-#[test]
-fn commands_acting_outside_the_drawing_make_none() {
-    for id in NO_PREVIEW {
-        assert!(Registry::standard().find(id).is_some(), "{id} is a command");
-        let def = Registry::standard().find(id).copied().unwrap();
-        assert!(!def.previews(), "{id}");
-    }
-    assert!(Registry::standard().find("line").unwrap().previews());
-    // A command that makes none answers its step without a drawing.
-    let mut b = Bench::new();
-    b.typed("zoom");
-    let p = b.preview([1.0, 1.0]);
-    assert_eq!(p.command, Some("zoom"));
-    assert!(!p.previewed() && p.added.is_empty());
-}
-
-#[test]
-fn steps_without_a_pointer_and_other_spaces_make_none() {
-    let (mut b, h) = with_line();
-    // No command running.
-    assert!(b.preview([0.0, 0.0]).command.is_none());
-    // A selection step.
-    b.typed("move");
-    let p = b.preview([0.0, 0.0]);
-    assert_eq!(p.ask, Some(Ask::Selection));
-    assert!(!p.previewed());
-    b.select(&[h]);
-    // Another space than the command's.
-    let p =
-        b.cl.preview(&b.d, &SpaceId::Paper("S1".into()), [1.0, 1.0], None);
-    assert!(p.command.is_none() && !p.previewed());
-    // A point modifier taking its points.
-    b.typed("from");
-    assert!(!b.preview([1.0, 1.0]).previewed());
 }

@@ -63,9 +63,7 @@ Sketch1`, `Palette paletteSketchName at x,y`, `Sketch named Base lines in its
 palette` (`3D Sketch Palette sketch name: …`, `3D Sketch Palette sketch3dName
 at x,y`).
 
-- **Tests:** `tools/ui-feature-name-in-panel-test.sh`,
-  `app.ui-windows-feature-name-in-panel` and
-  `app.ui-macos-feature-name-in-panel`
+- **Tests:** `tools/ui-feature-name-in-panel-test.sh`
   (`tools/ui-scripts/feature-name-in-panel.mitcad-ui`);
   `featureNameFieldTests` (app.unit); `panel_names_6699_tests`
   (`core/model-tests/api`).

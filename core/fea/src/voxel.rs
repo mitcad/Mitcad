@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use crate::compute::{self, InnerSolve, InnerSolver, Precision, Rough};
+use crate::compute::{self, Footprint, InnerSolve, InnerSolver, Precision, Rough};
 use crate::control::Control;
 use crate::error::FeaError;
 use crate::solver::SolverSettings;
@@ -270,6 +270,20 @@ impl VoxelSystem {
         diagonal
     }
 
+    /// The bytes it holds.
+    fn memory(&self) -> u64 {
+        ((self.element.len() + self.factors.len()) * 8 + self.held.len()) as u64
+    }
+
+    /// The bytes of its copy on a GPU, with the vectors of the conjugate
+    /// gradients there (mitcad#7364): a word for each value and node, and
+    /// seven for each unknown (the diagonal, `r`, `z`, `p`, `q`, `x` and what
+    /// `x` is read back by).
+    fn copied_memory(&self) -> u64 {
+        let words = self.element.len() + self.factors.len() + self.held.len() + 7 * self.dofs();
+        words as u64 * 4
+    }
+
     /// The inverse of the diagonal (zero where the diagonal is: a node of
     /// voxels with factor 0 only, which no force reaches).
     pub(crate) fn inverse_diagonal(&self) -> Vec<f64> {
@@ -410,7 +424,12 @@ impl VoxelSolver {
     ) -> Result<Self, FeaError> {
         let system = Arc::new(system);
         let dofs = system.dofs();
-        let chosen = compute::prepare(dofs, settings.compute, control, |backend| {
+        let footprint = Footprint {
+            held: system.memory(),
+            copied: system.copied_memory(),
+            allowed: settings.memory_limit,
+        };
+        let chosen = compute::prepare(dofs, settings.compute, footprint, control, |backend| {
             backend.voxel(&system, control)
         })?;
         Ok(Self {

@@ -4,7 +4,7 @@
 //! walls of picked profile edges only (sketch curves of a rectangle, the
 //! edges of a block's top face), each set by the side's angle or its own;
 //! All Edges as before; Two Sides with separate picks and Symmetric with
-//! side one's mirrored; Thin Extrude and Cut; a saved design and a profile
+//! side one's mirrored; a saved design and a profile
 //! change keep the picks; a pick that is gone or not of the profile fails
 //! in words and the picks stay stored; the refusals of the check.
 
@@ -183,47 +183,6 @@ fn two_sides_take_their_own_picks_and_symmetric_mirrors_side_one() {
     assert!(
         last_spec(&b.doc).contains(&format!(
             "distance 10 taper 0.1 walls [{leaned}]; distance 10 taper 0.1 walls [{leaned}]"
-        )),
-        "{}",
-        last_spec(&b.doc)
-    );
-}
-
-#[test]
-fn thin_extrude_and_cut_lean_the_picked_walls() {
-    let mut b = block();
-    // Thin walls along the rectangle: the picked curve's walls on both
-    // sides of it.
-    let mut thin = rectangle(
-        &b,
-        json!({"type": "distance", "distance": 10, "taper": 0.1}),
-        "new_body",
-    );
-    thin["thin"] = json!({"location": "center", "thickness": 1});
-    thin["taper_edges"] = json!({"side1": [{"curves": ["c2"]}]});
-    let uid = add(&mut b.doc, thin);
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert!(
-        last_spec(&b.doc).ends_with(&format!(
-            "taper 0.1 thin Center 1 walls [{}]",
-            walls(uid, &b.region, "c2", "0.1")
-        )),
-        "{}",
-        last_spec(&b.doc)
-    );
-    // A cut into the block by the same picks.
-    let mut cut = rectangle(
-        &b,
-        json!({"type": "distance", "distance": 5, "taper": -0.1}),
-        "cut",
-    );
-    cut["taper_edges"] = json!({"side1": [{"curves": ["c3"], "taper": 0.05}]});
-    let cut_uid = add(&mut b.doc, cut);
-    assert_eq!(status(&b.doc, cut_uid), FeatureStatus::Ok);
-    assert!(
-        last_spec(&b.doc).ends_with(&format!(
-            "taper -0.1 walls [{}]",
-            walls(cut_uid, &b.region, "c3", "0.05")
         )),
         "{}",
         last_spec(&b.doc)

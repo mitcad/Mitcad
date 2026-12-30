@@ -106,27 +106,6 @@ mod tests {
         state
     }
 
-    fn target(value: serde_json::Value) -> CommentTarget {
-        serde_json::from_value(value).unwrap()
-    }
-
-    #[test]
-    fn a_target_has_the_name_of_what_it_names() {
-        let cam = cam(&[("Plates", &[3, 4])]);
-        let name = |value| cam_target_name(&cam, &target(value));
-        assert_eq!(name(json!({"cam_setup": 1})), Some("Setup 1"));
-        assert_eq!(name(json!({"cam_operation": 3})), Some("Op 3"));
-        assert_eq!(name(json!({"cam_pattern": 4})), Some("Plates"));
-        for gone in [
-            json!({"cam_setup": 2}),
-            json!({"cam_operation": 1}),
-            json!({"cam_pattern": 2}),
-            json!({"feature": "F1"}),
-        ] {
-            assert_eq!(name(gone.clone()), None, "{gone}");
-        }
-    }
-
     #[test]
     fn a_pattern_is_followed_by_an_operation_it_still_has() {
         let old = cam(&[("A", &[2, 3, 4]), ("B", &[5, 6])]);

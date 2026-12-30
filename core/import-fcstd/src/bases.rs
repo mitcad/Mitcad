@@ -124,10 +124,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     .collect(),
             },
         };
-        let bodies: Vec<BodyUid> = bodies
+        let mut bodies: Vec<BodyUid> = bodies
             .into_iter()
             .filter(|b| self.doc.body_shape(*b).is_some())
             .collect();
+        // The body a base that does not build yet is to give (mitcad#7372).
+        if bodies.is_empty() && self.kept.lost {
+            bodies.extend(self.awaited_body(&base.name));
+        }
         if bodies.is_empty() {
             return None;
         }

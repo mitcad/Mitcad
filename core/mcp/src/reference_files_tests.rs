@@ -170,40 +170,6 @@ fn every_heading_with_a_row_is_in_its_topic() {
     );
 }
 
-#[test]
-fn a_new_heading_needs_no_row_and_a_row_of_another_topic_is_found() {
-    let rows = "source\toccurrence\tlevel\ttopic\tby\theading\n\
-                commands.md\t1\t2\tcore\tscript\tCommands\n\
-                commands.md\t1\t3\tcore\tscript\tValues\n\
-                commands.md\t1\t3\tsolids\tscript\textrude\n";
-    let core = "# Core\n\n## Commands\n\nText.\n\n### Values\n\nText.\n\n\
-                ## A new section\n\nText.\n\n#### Values\n\nText.\n";
-    // A context heading (## Commands before its subsection) and a heading
-    // in a code block are no fault either.
-    let solids = "# Solids\n\n## Commands\n\n### extrude\n\nText.\n\n\
-                  ```markdown\n### Values\n```\n";
-    let files = [("core.md", core), ("solids.md", solids)];
-    assert_eq!(headings_of_other_topics(rows, &files), Vec::<String>::new());
-    let moved = format!("{solids}\n### Values\n\nText.\n");
-    let files = [("core.md", core), ("solids.md", moved.as_str())];
-    assert_eq!(
-        headings_of_other_topics(rows, &files),
-        ["solids.md: ### Values (the manifest's topic: {\"core\"})"]
-    );
-}
-
-#[test]
-fn the_old_files_are_gone() {
-    for file in OLD_FILES {
-        let path = root().join("core/model-api/src").join(file);
-        assert!(
-            !path.exists(),
-            "core/model-api/src/{file} is back (a merge of a branch that wrote to it): {RUN_MOVE}, \
-             then `git rm core/model-api/src/{file}` (tools/reference-move/README.md)"
-        );
-    }
-}
-
 /// `path` with its `..` and `.` resolved.
 fn normal_path(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();

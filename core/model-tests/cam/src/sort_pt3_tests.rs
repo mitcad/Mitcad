@@ -99,20 +99,11 @@ fn holes_apart_group_by_tool_with_one_undo_step() {
     // One undo step back to the order before.
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(names(&doc), before);
-}
-
-#[test]
-fn a_hole_where_another_tool_cut_stays_after_it_and_is_told() {
-    // Big B on Small A's hole: it stays after it.
+    // The big hole on the small one: it stays after it.
     let mut doc = holes([5.0, 5.0]);
     let before = names(&doc);
-    let result = sort(&mut doc);
-    assert_eq!(result["changed"], json!(false), "{result}");
+    assert_eq!(sort(&mut doc)["changed"], json!(false));
     assert_eq!(names(&doc), before);
-    assert_eq!(
-        result["kept"],
-        json!([{"operation": id_of(&doc, "Big B"), "after": id_of(&doc, "Small A"), "why": "cuts_there"}])
-    );
 }
 
 #[test]

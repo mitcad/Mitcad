@@ -164,9 +164,11 @@ field in `src/field.rs`, the stages of its `tet::quality_mesh` in
 `src/quality.rs`, which runs them on MitCad's own field and is compared
 with the new `quality_mesh`, its coarsening, smoothing, topological pass and
 improvement written again for several cores in `src/smoothing.rs`,
-`src/removals.rs` and `src/improving.rs`, whose tests compare each with the
-vendored one, its
-validity test in `src/curved.rs`, its quality measures in `src/checks.rs`
+`src/removals.rs` and `src/improving.rs`, its snapping to the surfaces in
+`src/smoothing.rs` and `src/smoothing/skin.rs`, and its quadratic elements and
+their measures in `src/quadratic.rs`, whose tests compare each with the
+vendored one, its validity test in `src/certified.rs`, which proves most
+elements valid by the same bound first, its quality measures in `src/checks.rs`
 and its cancel flag in `src/volume.rs`), so a change of its interface is
 met there.
 

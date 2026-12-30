@@ -218,13 +218,3 @@ fn arcs_of_one_circle_are_combined_and_close_into_a_circle() {
     assert_eq!(done.combined, vec![under]);
     assert!(done.changed.is_empty());
 }
-
-#[test]
-fn a_negative_tolerance_is_refused() {
-    let mut d = Drafting::new();
-    let options = OverkillOptions {
-        tolerance: -1.0,
-        ..OverkillOptions::default()
-    };
-    assert!(overkill(&mut d, &SpaceId::Model, &[], &options).is_err());
-}

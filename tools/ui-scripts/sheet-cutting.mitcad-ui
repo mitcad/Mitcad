@@ -12,8 +12,7 @@
 #   4. In inches: Nest Flat Patterns, new and for the sheet there is; Nest
 #      Parts, whose nest goes out of date with the parameter and is nested
 #      again from the Browser; back in millimetres, Edit Nest….
-# Run by tools/ui-sheet-cutting-test.sh (Linux), tools/ui-windows-sheet-
-# cutting-test.ps1 and tools/ui-macos-sheet-cutting-test.sh, Floating and
+# Run by tools/ui-sheet-cutting-test.sh (Linux), Floating and
 # Docked each; tools/ui-sheet-cutting-look.sh saves the pictures.
 expect-ever 'View area'
 wait-idle

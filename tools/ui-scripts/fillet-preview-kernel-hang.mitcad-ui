@@ -6,8 +6,7 @@
 # MITCAD_TEST_KERNEL_HANG, so that each fillet's kernel call first waits a
 # minute deaf to any cancel, wherever in it the step that does not return
 # stands (the kernel's walk, the 0.1 % smaller retry, the narrow faces
-# continued). Unlike fillet-preview-cancel.mitcad-ui, whose preview is held
-# before its job starts, the preview here runs inside that call.
+# continued). The preview runs inside that call.
 #
 # Fillet on the cylinder's top edge: its preview starts with the pick and
 # hangs; Esc a second in stops it within a few seconds, not after the

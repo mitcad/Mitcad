@@ -21,8 +21,7 @@
 #      design unmodified.
 #   5. Started from the View menu's command, the user's navigation stops
 #      it: the wheel over the view, an arrow key in the view, and Fit.
-# Run by tools/ui-view-turntable-test.sh (Linux) and
-# tools/ui-windows-view-turntable-test.ps1 (Windows).
+# Run by tools/ui-view-turntable-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
 command view.fit

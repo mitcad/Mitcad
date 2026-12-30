@@ -4,12 +4,11 @@
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp tools/cli
 # The sketch of a component shown only at its second occurrence
 # (mitcad#1194), the shared input script
-# tools/ui-scripts/hidden-occurrence-sketch.mitcad-ui (also run by
-# tools/ui-windows-hidden-occurrence-sketch-test.ps1): Plate's first
-# occurrence lies in a hidden assembly, its second at the root is shown.
-# Editing Plate's sketch puts it at the shown occurrence and draws its
-# curves there with its dimensions; the hole's diameter set to 12 in its
-# value editor changes the plate (the saved design checked).
+# tools/ui-scripts/hidden-occurrence-sketch.mitcad-ui: Plate's first occurrence
+# lies in a hidden assembly, its second at the root is shown. Editing Plate's
+# sketch puts it at the shown occurrence and draws its curves there with its
+# dimensions; the hole's diameter set to 12 in its value editor changes the
+# plate (the saved design checked).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hidden-occurrence-sketch-test.sh
@@ -19,7 +18,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-hidden-occurrence-sketch.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-hidden-occurrence-sketch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

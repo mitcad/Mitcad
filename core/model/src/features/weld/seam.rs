@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! A groove weld's joint between two faces that look at each other across a
-//! seam (mitcad#6562; reference/solid-features.md "Groove welds along a seam
-//! and across a gap"): the two lips of one rolled part, or two parts set
+//! seam (mitcad#6562; reference/solid-features.md "Groove welds along seams and
+//! gaps"): the two lips of one rolled part, or two parts set
 //! apart by their root gap.
 //!
 //! The joint edge is an edge of the first part between a *lip* (its contact

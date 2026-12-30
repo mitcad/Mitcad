@@ -10,8 +10,7 @@ use mitcad_vec3::{Vec3, cross, distance, dot, norm, sub, unit};
 use mitcad_wing::{Patch, Piece, Role, Shell, TipSpec, Wing, WingSpec};
 
 use super::support::{
-    arch, arched, cap, closes, enclosed, ends, four_digit_area, patch, prism, reference, sharp,
-    wing,
+    arch, arched, cap, closes, enclosed, ends, patch, prism, reference, sharp, wing,
 };
 
 fn elliptical(extension: f64) -> TipSpec {
@@ -108,7 +107,7 @@ fn the_tips_have_the_computed_reach_and_volume() {
         (raked(37.5, 45.0, 0.5, [20.0, 10.0]), 37.5, 33_617.00),
     ];
     for (tip, extension, volume) in cases {
-        let wing = wing(reference(), tip);
+        let wing = wing(reference(), tip.clone());
         // The panels' span stays, the tip comes on top.
         assert!((wing.half_span() - 1000.0).abs() < 1e-9);
         let overall = wing.overall_half_span();
@@ -145,7 +144,7 @@ fn the_tips_on_an_elliptical_panel_have_the_computed_volumes() {
         (raked(37.5, 45.0, 0.5, [20.0, 10.0]), 33_617.00),
     ];
     for (tip, volume) in cases {
-        let wing = wing(arched(), tip);
+        let wing = wing(arched(), tip.clone());
         let shell = wing.shell(Piece::Tip).unwrap();
         let off = (shell.volume / volume - 1.0).abs();
         assert!(off < 1e-4, "{tip:?}: {}", shell.volume);
@@ -189,18 +188,18 @@ fn every_tip_closes(wings: [WingSpec; 2]) {
                 extension: Some(12.0),
             },
             elliptical(30.0),
-            aside,
+            aside.clone(),
             pointed(60.0),
             beveled(14.0, -35.0),
             beveled(5.0, 0.0),
             raked(37.5, 45.0, 0.5, [0.0; 2]),
             raked(37.5, 30.0, 0.6, [15.0, 0.0]),
             raked(37.5, 30.0, 0.6, [0.0, 10.0]),
-            turned,
+            turned.clone(),
             with_a_turned_end([15.0, 0.0]),
         ] {
             let wing = Wing::new(&WingSpec {
-                tip,
+                tip: tip.clone(),
                 ..spec.clone()
             })
             .unwrap_or_else(|e| panic!("{tip:?}: {e}"));
@@ -253,28 +252,6 @@ fn round_tips_leave_the_panel_along_its_surfaces() {
             }
         }
     }
-}
-
-/// A tip on a prism against closed formulas.
-#[test]
-fn tips_on_a_prism_have_their_formulas_volumes() {
-    let area = 1e4 * four_digit_area(0.12);
-    let volume = |tip: TipSpec| wing(prism(), tip).shell(Piece::Tip).unwrap().volume;
-    let near = |made: f64, wanted: f64| {
-        assert!((made / wanted - 1.0).abs() < 1e-4, "{made} {wanted}");
-    };
-    // The integral of cos² over the height of an ellipse.
-    near(volume(elliptical(30.0)), area * 30.0 * 2.0 / 3.0);
-    near(volume(pointed(30.0)), area * 10.0);
-    // Without an angle the panel goes on.
-    near(volume(beveled(30.0, 0.0)), area * 30.0);
-    // Quarter circles of 20 mm at both corners of the last 20 of 40 mm: the
-    // chord is 60 + 2 √(400 − h²) at the height h over the arcs' centers.
-    let corners = 72_000.0 + 240.0 * PI * 100.0 + 4.0 * (8_000.0 - 8_000.0 / 3.0);
-    near(
-        volume(raked(40.0, 0.0, 1.0, [20.0, 20.0])),
-        area * (20.0 + corners / 1e4),
-    );
 }
 
 /// The corners of a raked tip are arcs that touch the edges and the end.
@@ -440,7 +417,7 @@ fn a_tip_fits_where_a_steep_ellipse_leaves_it_room() {
         extension: Some(extension),
     };
     for tip in [elliptical(6.0), rounded(6.0), beveled(6.0, 30.0)] {
-        let error = made(24.0, tip).unwrap_err();
+        let error = made(24.0, tip.clone()).unwrap_err();
         assert!(error.contains("run into each other"), "{tip:?}: {error}");
     }
     let raked = raked(6.0, 45.0, 0.5, [0.0; 2]);

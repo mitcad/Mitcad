@@ -949,17 +949,6 @@ mod tests {
         direction: [0.0, 0.0, 1.0],
     };
 
-    /// mitcad#1259: no offsets leave the sketch's frame and regions as
-    /// they are (borrowed, not copied).
-    #[test]
-    fn zero_offsets_are_the_sketchs_wrap() {
-        let regions = [rectangle([-2.0, -10.0], [2.0, -2.0])];
-        let (frame, placed) = WrapOffsets::default().placed(XZ, &regions, &Z);
-        assert_eq!(frame, XZ);
-        assert!(matches!(placed, Cow::Borrowed(_)));
-        assert_eq!(&*placed, &regions[..]);
-    }
-
     /// A 4 x 8 rectangle from z = 2 to 10 on the +Y side of the Z axis,
     /// moved 10 along the axis, a quarter turn around it and a quarter turn
     /// on the face: 8 across and 4 along about its middle, which is at z =

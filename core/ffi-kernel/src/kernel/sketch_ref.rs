@@ -107,6 +107,11 @@ pub mod ffi {
             faces: &[String],
             at: &[f64],
         ) -> Result<Vec<SectionPiece>>;
+
+        /// The lines and circles that curves run on within 1e-6 mm
+        /// (mitcad#7442), each curve in order, the others as they are
+        /// (`geometry::recognised_curves`).
+        fn recognised_curves(curves: &[ModelCurve]) -> Result<Vec<ModelCurve>>;
     }
 }
 
@@ -136,4 +141,84 @@ pub fn curve(c: &ffi::ModelCurve) -> Curve3 {
             knots: c.knots.clone(),
         },
     }
+}
+
+/// How far (mm) an ellipse's radii may be apart and the kernel still be
+/// asked whether it is a circle: the distance within which it reads a curve
+/// as one.
+const NEARLY_ROUND: f64 = 1e-6;
+
+/// Whether a curve of this kind may run on a line or a circle that it is not
+/// given as (mitcad#7442).
+pub fn may_be_recognised(c: &Curve3) -> bool {
+    match c {
+        Curve3::BSpline { .. } => true,
+        Curve3::Conic { major, minor, .. } => {
+            major != minor && (major - minor).abs() <= NEARLY_ROUND
+        }
+        _ => false,
+    }
+}
+
+/// The inverse of [`curve`]; None for a helix, which is no edge's curve.
+pub fn stored(c: &Curve3) -> Option<ffi::ModelCurve> {
+    let mut out = ffi::ModelCurve {
+        kind: ffi::ModelCurveKind::Point,
+        start: [0.0; 3],
+        end: [0.0; 3],
+        center: [0.0; 3],
+        normal: [0.0, 0.0, 1.0],
+        x_axis: [1.0, 0.0, 0.0],
+        major: 0.0,
+        minor: 0.0,
+        first: 0.0,
+        last: 0.0,
+        closed: false,
+        degree: 0,
+        poles: Vec::new(),
+        weights: Vec::new(),
+        knots: Vec::new(),
+    };
+    match c {
+        Curve3::Point(p) => out.start = *p,
+        Curve3::Line { start, end } => {
+            out.kind = ffi::ModelCurveKind::Line;
+            out.start = *start;
+            out.end = *end;
+        }
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } => {
+            out.kind = ffi::ModelCurveKind::Conic;
+            out.center = *center;
+            out.normal = *normal;
+            out.x_axis = *x_axis;
+            out.major = *major;
+            out.minor = *minor;
+            out.first = *start;
+            out.last = *end;
+            out.closed = *closed;
+        }
+        Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => {
+            out.kind = ffi::ModelCurveKind::BSpline;
+            out.degree = *degree;
+            out.poles = poles.iter().flatten().copied().collect();
+            out.weights.clone_from(weights);
+            out.knots.clone_from(knots);
+        }
+        Curve3::Helix { .. } => return None,
+    }
+    Some(out)
 }

@@ -92,6 +92,11 @@ bool setViewCubeLabelHeight(AIS_ViewCube& cube, int percent);
 // when it changed: the caller then redisplays the cube.
 bool setViewCubeStyle(AIS_ViewCube& cube, CubeStyle style);
 
+// The axes' letters as pictures instead of OCCT's text (mitcad#7300,
+// view/AxisLetters.hpp): the same letters at the same places. True when it
+// changed: the caller then redisplays the cube.
+bool setViewCubeAxisPictures(AIS_ViewCube& cube, bool pictures);
+
 // What frames the end of the turn a click on the cube starts (mitcad#2684):
 // called with the turn's end camera (AIS_ViewCube's: turned to the face,
 // edge or corner clicked, not fitted yet; faces, edges and corners alike

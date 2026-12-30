@@ -952,50 +952,58 @@ int drawingSheetViewTests() {
     CHECK(qGray(colourAt(onLine).rgb()) < 128);
     sheet.setPickMarks(QJsonArray());
     CHECK(qGray(colourAt(beside).rgb()) > 192);
-    // The pick Re-attach asks for next (mitcad#6962) is dashed, those made
-    // solid: along the row beside the line a made pick is orange all the
-    // way, an asked one orange and paper in turn; both listed as given.
-    const auto orangeAlong = [&sheet, &beside, drawn] {
-      const QImage image = sheet.grab().toImage();
-      const int reach = static_cast<int>(3.0 * (drawn + 4.0)); // two dashes and their gaps
-      int orange = 0;
-      int paper = 0;
-      for (int x = beside.x() - reach; x <= beside.x() + reach; ++x) {
-        const QColor colour(image.pixel(x, beside.y()));
-        orange += colour.red() > colour.blue() + 40 ? 1 : 0;
-        paper += qGray(colour.rgb()) > 192 && colour.red() <= colour.blue() + 40 ? 1 : 0;
+    // What Re-attach has not confirmed yet (mitcad#7753) is in the hover's
+    // color all along the line, the one asked wider; a pick made on the
+    // same line stays orange, the asked one's color showing round it.
+    const auto isViolet = [](const QColor& c) { return std::min(c.red(), c.blue()) > c.green() + 40; };
+    const auto isOrange = [](const QColor& c) { return c.red() > c.blue() + 40 && c.green() > c.blue() + 10; };
+    const auto isPaper = [](const QColor& c) { return qGray(c.rgb()) > 240; };
+    const auto pendingOf = [](QJsonObject item, bool asked) {
+      item.insert(QStringLiteral("pending"), true);
+      if (asked) {
+        item.insert(QStringLiteral("asked"), true);
       }
-      return std::make_pair(orange, paper);
+      return item;
     };
-    sheet.setPickMarks(markedItems);
-    const auto [madeOrange, madePaper] = orangeAlong();
-    CHECK(madeOrange > 0 && madePaper == 0);
-    QJsonObject askedItem = marked;
-    askedItem.insert(QStringLiteral("asked"), true);
-    QJsonArray askedItems;
-    askedItems.append(askedItem);
-    sheet.setPickMarks(askedItems);
-    CHECK(sheet.pickMarks() == askedItems);
-    const auto [askedOrange, askedPaper] = orangeAlong();
-    CHECK(askedOrange > 0 && askedPaper > 0);
-    CHECK(askedOrange > askedPaper);
-    // A point beside the line, on the paper: filled when made, a ring when
-    // asked.
+    // Midway in the band by which only the asked one's mark is wider.
+    const double wider = DrawingSheetView::kMarkMargin + DrawingSheetView::kAskedMarkMargin / 2.0;
+    const QPoint farther(beside.x(), static_cast<int>(std::floor(centre.y() + drawn / 2.0 + wider)));
+    sheet.setPickMarks(QJsonArray{pendingOf(marked, false)});
+    {
+      const QImage image = sheet.grab().toImage();
+      const int reach = static_cast<int>(3.0 * (drawn + 4.0));
+      bool whole = true;
+      for (int x = beside.x() - reach; x <= beside.x() + reach; ++x) {
+        whole = whole && isViolet(QColor(image.pixel(x, beside.y())));
+      }
+      CHECK(whole);
+    }
+    CHECK(isPaper(colourAt(farther)));
+    sheet.setPickMarks(QJsonArray{pendingOf(marked, true)});
+    CHECK(isViolet(colourAt(beside)));
+    CHECK(isViolet(colourAt(farther)));
+    // Listed first, painted last.
+    sheet.setPickMarks(QJsonArray{marked, pendingOf(marked, true)});
+    CHECK(isOrange(colourAt(beside)));
+    CHECK(isViolet(colourAt(farther)));
+    // The hover comes and goes over it.
+    sheet.setPickMarks(QJsonArray{pendingOf(marked, false)});
+    sheet.setHoverMarks(markedItems);
+    sheet.setHoverMarks(QJsonArray());
+    CHECK(isViolet(colourAt(beside)));
+    // A point beside the line, on the paper: filled, the asked one larger.
     const QPoint cornerAt = beside + QPoint(0, 40);
     const QPointF cornerOn = sheet.toSheet(QPointF(cornerAt) + QPointF(0.5, 0.5));
-    QJsonObject cornerItem{{QStringLiteral("point"), xy(cornerOn.x(), cornerOn.y())}};
-    QJsonArray madeCorner;
-    madeCorner.append(cornerItem);
-    sheet.setPickMarks(madeCorner);
-    const QColor filled = colourAt(cornerAt);
-    CHECK(filled.red() > filled.blue() + 40);
-    cornerItem.insert(QStringLiteral("asked"), true);
-    QJsonArray askedCorner;
-    askedCorner.append(cornerItem);
-    sheet.setPickMarks(askedCorner);
-    CHECK(qGray(colourAt(cornerAt).rgb()) > 240);
-    const QColor ring = colourAt(cornerAt + QPoint(static_cast<int>(DrawingSheetView::kCornerMarkerRadius), 0));
-    CHECK(ring.red() > ring.blue() + 40);
+    const QJsonObject cornerItem{{QStringLiteral("point"), xy(cornerOn.x(), cornerOn.y())}};
+    const QPoint rim = cornerAt + QPoint(static_cast<int>(DrawingSheetView::kCornerMarkerRadius) + 1, 0);
+    sheet.setPickMarks(QJsonArray{pendingOf(cornerItem, false)});
+    CHECK(isViolet(colourAt(cornerAt)));
+    CHECK(!isViolet(colourAt(rim)));
+    sheet.setPickMarks(QJsonArray{pendingOf(cornerItem, true)});
+    CHECK(isViolet(colourAt(cornerAt)));
+    CHECK(isViolet(colourAt(rim)));
+    sheet.setPickMarks(QJsonArray{cornerItem});
+    CHECK(isOrange(colourAt(cornerAt)));
     sheet.setPickMarks(QJsonArray());
     sheet.fit();
   }

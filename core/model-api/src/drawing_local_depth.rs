@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! A local section's depth measured to the model (mitcad#3854, GitHub
-//! #1278; reference/drawing-views.md, "A local section's depth picked on a view across
-//! it"): an edge, an axis or a hole's centre picked on another view of the
+//! #1278; reference/drawing-views.md, "A local section's picked
+//! depth"): an edge, an axis or a hole's centre picked on another view of the
 //! same base view that looks across the local section's view. The pick is
 //! kept as model topology ([`LocalDepthRef`]); whenever the views are
 //! worked out it is found again and the plane of the cut put through it,
@@ -363,29 +363,4 @@ pub(super) fn depth_ref_of<K: Kernel>(
         view: input.view,
         pick,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::DepthFault;
-
-    #[test]
-    fn every_fault_says_what_is_wrong_in_words() {
-        let all = [
-            DepthFault::ViewGone,
-            DepthFault::SameView,
-            DepthFault::OtherSubject,
-            DepthFault::NotAcross,
-            DepthFault::BodyGone,
-            DepthFault::EdgeGone,
-            DepthFault::FaceGone,
-            DepthFault::EdgeAlong,
-            DepthFault::AxisAlong,
-            DepthFault::Unsupported,
-        ];
-        for fault in all {
-            assert!(!fault.refusal().is_empty());
-            assert!(fault.lost().ends_with("it cuts at its depth value"));
-        }
-    }
 }

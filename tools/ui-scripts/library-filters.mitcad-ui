@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# The Filters panel of Insert from Library (mitcad#7929; app/command-notes/
+# library-search.md) on an empty design, with six components of two libraries
+# (tools/ui-scripts/library-filters-library.sh): a screw (ISO, metric, Acme),
+# an inch nut (ASME), a washer (DIN, metric), two boards for different grid
+# systems, all MIT, and a block without a license.
+#   1. Metric only at the start, one hidden; the keyboard in the search.
+#   2. Each filter set in the panel, which stays open, and what it hides.
+#   3. Esc closes the panel and not the window; the license taken off by its
+#      chip; a press on the other chip opens the panel at its filter.
+#   4. A search in a group with nothing for it leads to All components.
+#   5. M5x20: the screw, and Place Component starting at that size.
+# Run by tools/ui-library-filters-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. The start.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Part picker filters: Metric only; 1 hidden in All components$' 20
+wait-idle
+expect-focus-widget librarySearch
+expect-widget-property partPickerHidden text '1 hidden'
+
+# 2. Each filter in the panel.
+mark
+button '^Filters$' partPickerFilters
+expect-focus-widget partPickerUnits
+qt-choice partPickerUnits 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+expect-no-widget partPickerShowAll
+qt-choice partPickerUnits 'Inch only'
+wait-log '^Part picker filters: Inch only; 2 hidden in All components$'
+mark
+qt-choice partPickerUnits 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+qt-choice partPickerStandards 'Europe'
+wait-log '^Part picker filters: Europe; 1 hidden in All components$'
+mark
+qt-choice partPickerStandards 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+qt-choice partPickerSupplier 'Acme'
+wait-log '^Part picker filters: Acme; 5 hidden in All components$'
+mark
+qt-choice partPickerSupplier 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+qt-choice partPickerSystem 'Peg grid'
+wait-log '^Part picker filters: Peg grid; 1 hidden in All components$'
+mark
+qt-choice partPickerSystem 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+qt-choice librarySource 'My own'
+wait-log '^Library browser empty: 6 hidden by the filters in All components$'
+mark
+qt-choice librarySource 'All'
+wait-log '^Part picker filters: none; 0 hidden in All components$'
+qt-choice libraryLicense 'No license'
+wait-log '^Part picker filters: No license; 5 hidden in All components$'
+wait-log '^Library browser selected test-open/block: '
+mark
+qt-choice partPickerUnits 'Metric only'
+qt-choice libraryLicense 'MIT'
+wait-log '^Part picker filters: Metric only, MIT; 2 hidden in All components$'
+expect-widget-property partPickerFilterPanel visible true
+
+# 3. Esc, and a filter taken off by its chip.
+key Escape
+expect-no-widget partPickerFilterPanel
+focus-dialog '^Insert from Library$'
+expect-widget-property partPickerHidden text '2 hidden'
+mark
+button '^Remove the filter MIT$' libraryLicenseChipRemove
+wait-log '^Part picker filters: Metric only; 1 hidden in All components$'
+expect-no-widget libraryLicenseChip
+expect-widget-property libraryLicense currentText All
+button '^Metric only$' partPickerUnitsChipValue
+expect-focus-widget partPickerUnits
+key Escape
+expect-no-widget partPickerFilterPanel
+
+# 4. Nothing in this group.
+focus-widget partPickerGroups
+mark
+type 'Bo'
+wait-log '^Part picker group Boards: 2 parts, '
+wait-idle
+mark
+focus-widget librarySearch
+type 'washers'
+wait-log '^Library browser empty: nothing in Boards, 1 in all components$'
+button '^Show in All Components$' partPickerEmptyButton
+wait-log '^Library browser selected test-filters/washer: '
+expect-no-widget partPickerEmpty
+
+# 5. The size searched for.
+mark
+focus-widget librarySearch
+key ctrl+a
+type 'M5x20'
+wait-log '^Library browser selected test-filters/screw: '
+wait-log '^Library browser start size M5x20 from the search$'
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options of test-filters/screw: M5x20$'
+wait-idle
+expect-widget-property librarySize0 currentText M5
+expect-widget-property librarySize1 currentText 20
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -60,6 +60,8 @@ void groupTests() {
   CHECK(settingsGroupOf(text("documents/quitOnLastClose")) == text("preferences"));
   CHECK(settingsGroupOf(text("documents/lockDesigns")) == text("preferences"));
   CHECK(settingsGroupOf(text("documents/newDesignSave")) == text("preferences"));
+  // Follow the initial folder (mitcad#7912).
+  CHECK(settingsGroupOf(text("documents/followInitialFolder")) == text("preferences"));
   // Idle after (mitcad#6378).
   CHECK(settingsGroupOf(text("documents/idleMinutes")) == text("preferences"));
   // Ground first component (mitcad#6033).

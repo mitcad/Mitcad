@@ -58,6 +58,11 @@ mod quality;
 mod improving;
 mod removals;
 mod smoothing;
+// The certified element test without its general polynomials, boxes found by
+// place, and the quadratic elements made on several cores (mitcad#7201).
+mod boxes;
+mod certified;
+mod quadratic;
 
 pub use checks::{MeshInfo, Quality};
 pub use entities::{Corner, EdgeChain};

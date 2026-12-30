@@ -61,17 +61,24 @@ struct ResultsIso {
   std::vector<float> points;
 };
 
-// The colors the results are drawn in (mitcad#6728, Results' Color Scale):
+// The colors the results are drawn in (mitcad#6728, Results' Palette):
 // blue through teal to violet (the default), green through yellow and orange
-// to red, or a thermal camera's dark to bright.
-enum class ColorScale { BlueToViolet, GreenToRed, Thermal };
+// to red (Traffic Palette), a thermal camera's dark to bright, blue through
+// cyan, green and yellow to red (Rainbow Palette), or purple through teal and
+// green to yellow (Purple to Yellow Palette; mitcad#7830).
+enum class ColorScale { BlueToViolet, GreenToRed, Thermal, Rainbow, Viridis };
 
-// A scale's key ("blue_to_violet", "green_to_red", "thermal"), the scale of
-// a key (the default for any other text), and its name as the panel and the
-// legend write it, in the user's language.
+// A palette's key ("blue_to_violet", "green_to_red", "thermal", "rainbow",
+// "viridis"), the palette of a key (the default for any other text), and its
+// name as the panel and a report's caption write it, in the user's language.
 QString colorScaleKey(ColorScale scale);
 ColorScale colorScaleOf(const QString& key);
 QString colorScaleName(ColorScale scale);
+
+// The key of the color bar's orientation, "vertical" or "horizontal", and
+// whether a key is the vertical one's (mitcad#7830).
+QString barOrientationKey(bool vertical);
+bool isVerticalBar(const QString& key);
 
 // Whether a quantity's low values are the ones to mind: a safety factor, a
 // fatigue life, the lift left before the stall (mitcad#6725).
@@ -151,6 +158,9 @@ struct ResultsMesh {
   int bands = 0;
   // The colors of the values (mitcad#6728).
   ColorScale colorScale = ColorScale::BlueToViolet;
+  // The color bar stands with the highest value at its top, beside round
+  // values (mitcad#7830); else it lies, the highest value on the right.
+  bool verticalBar = false;
   // Said after the legend's last line (mitcad#6152: which color stands for
   // the places that never reach the temperature).
   QString note;
@@ -199,7 +209,7 @@ struct ResultsMesh {
   double colorAt(double value) const;
   // The colors of the scale from the lowest value to the highest, evenly
   // apart, for a light or a dark view background: everything drawn on the
-  // scale takes them here, as the legend does. Green to Red runs the other
+  // scale takes them here, as the legend does. Traffic Palette runs the other
   // way for a quantity whose low values are the bad ones (reversed), so that
   // red is always the end to mind (mitcad#6725).
   // Values that are all zero have no peak: by magnitude the scale is then
@@ -211,13 +221,16 @@ struct ResultsMesh {
   // where the value is zero: the colors between two corners are mixed from
   // theirs, which alone would show no zero between -5 and 5.
   ColoredSurface coloredSurface(int first) const;
+  // The color at each vertex of that surface, the mesh's own and then the
+  // `zeros`: the bodies' gray where the value is not known.
+  std::vector<QColor> surfaceColors(const ColoredSurface& surface, bool dark) const;
   // The color of a marker's dot: the scale's first at the lowest value's
   // place, its last at the highest's and the worst elements'; by magnitude
   // the color of the marker's value.
   QColor markerColor(const ResultsMarker& marker, bool dark) const;
   // A value of the mesh as the legend writes it (legendValue), with "or
   // more" at the largest value told.
-  QString valueText(double value) const;
+  QString valueText(double value, int digits = 3) const;
   int triangleCount() const { return static_cast<int>(triangles.size() / 3); }
   bool empty() const { return triangles.empty() && scene.empty(); }
   // Whether the legend shows the color scale: colored bodies, or lines
@@ -288,20 +301,25 @@ std::vector<int> creaseEdges(const ResultsMesh& mesh, double degrees = 30.0);
 // after a no-break space (withUnit; "61.8 MPa", "0.00512 mm"); a number of
 // cycles in full, kept with its word the same way ("84 100 cycles"). A log
 // line made from it goes through loggedText.
-QString legendValue(double value, const QString& unit);
+QString legendValue(double value, const QString& unit, int digits = 3);
 
 // A number of cycles in full to three digits, its thousands apart by
 // no-break spaces: "84 100", "1 000 000 000", "0.25" under one.
 QString cyclesText(double cycles);
 
-// The legend card's texts: its title, the lowest and highest values under
-// the colour bar's ends, and its last line (the deformation's scale, and
-// "out of date" when the design changed since the solve).
+// The legend card's texts: its title, the lowest and highest values at
+// the color bar's ends (with more digits where three would write a range as
+// one value), and its last line (the deformation's scale, and "out of date"
+// when the design changed since the solve).
 struct LegendText {
   QString title;
   QString low;
   QString high;
   QString footer;
+  // The palette's name where it is not the default one, "(reversed)" after
+  // it when red is at the lowest value: in the words of a report's caption
+  // and in the log. The card has the colors themselves (mitcad#7830).
+  QString palette;
   // A line for each infill zone (mitcad#6068), "15 %: 52 % of the infill",
   // drawn under the last line, each with its color.
   QStringList zones;
@@ -317,7 +335,7 @@ LegendText legendText(const ResultsMesh& mesh);
 // after it, "; zones 15 %: 52 % of the infill, ...". Ordinary spaces.
 QString legendLog(const LegendText& text);
 // The legend under a report picture's caption (mitcad#5179): "0 MPa to
-// 61.8 MPa; Deformation ×12.5; 8 bands".
+// 61.8 MPa; Deformation ×12.5; 8 bands; palette: Traffic Palette".
 QString legendWords(const LegendText& text);
 
 } // namespace mitcad::simulate

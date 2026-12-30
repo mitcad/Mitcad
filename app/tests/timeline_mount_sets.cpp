@@ -353,6 +353,36 @@ void rowTests() {
   CHECK(row.features == QStringList({QStringLiteral("F6"), QStringLiteral("F7"), QStringLiteral("F8")}));
 }
 
+// A placed piping component's cell: the strip's own words, all that it holds
+// in it, and nothing that takes it for a mounted component's.
+void pipingTests() {
+  DocumentSnapshot snapshot = emptyDesign();
+  addMount(snapshot, 1, 0, QString());
+  addMount(snapshot, 2, 0, QString());
+  snapshot.buildMounts = QJsonArray{
+      snapshot.buildMounts.at(0),
+      pipingCell({{QStringLiteral("occurrence"), QStringLiteral("O2")},
+                  {QStringLiteral("path"), QStringLiteral("O2")},
+                  {QStringLiteral("component"), component(2)},
+                  {QStringLiteral("name"), QStringLiteral("Elbow")},
+                  {QStringLiteral("head"), joint(2)},
+                  {QStringLiteral("joint"), joint(2)},
+                  {QStringLiteral("bound_length"), QStringLiteral("F7")},
+                  {QStringLiteral("component_features"), QJsonArray{QStringLiteral("F8")}}})};
+  const NoModel model;
+  TimelineWidget timeline(model);
+  timeline.resize(900, 60);
+  timeline.rebuild(snapshot);
+  CHECK(timeline.isMountCell(joint(1)) && timeline.isMountCell(joint(2)));
+  CHECK(timeline.featureToolTip(joint(2)).startsWith(QStringLiteral("<b>Piping Elbow</b>")));
+  CHECK(mountOfComponent(snapshot, component(2)).isEmpty());
+  const QJsonObject cell = pipingCellOf(snapshot, QStringLiteral("F7"));
+  CHECK(isPipingCell(cell) && pipingCellPath(cell) == QStringLiteral("O2"));
+  CHECK(mountFeatures(cell) == QStringList({QStringLiteral("F6"), QStringLiteral("F7"), QStringLiteral("F8")}));
+  const QStringList rows = topRows(listOf(timeline));
+  CHECK(rows.contains(QStringLiteral("Piping Elbow")) && rows.contains(QStringLiteral("Mount Bracket1")));
+}
+
 } // namespace
 
 int timelineMountSetsTests() {
@@ -362,6 +392,7 @@ int timelineMountSetsTests() {
   listTests();
   keptFoldTests();
   manyTests();
+  pipingTests();
   return failures;
 }
 MITCAD_UNIT_TEST(timelineMountSetsTests);

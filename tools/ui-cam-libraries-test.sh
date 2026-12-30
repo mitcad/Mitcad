@@ -26,7 +26,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-libraries.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-libraries.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-cam-libraries-pictures}
 mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT

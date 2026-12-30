@@ -2,13 +2,11 @@
 # The two-finger trackpad scroll's directions (mitcad#1873, GitHub
 # mitcad/Mitcad#340) on the demo block, application events only (a
 # physical trackpad: docs/macos-trackpad-checklist.md). Run by
-# tools/ui-navigation-reverse-pan-test.sh (Linux),
-# tools/ui-windows-navigation-reverse-pan-test.ps1 (Windows) and
-# tools/ui-macos-navigation-test.sh (macOS), then, in a new process with
-# the same settings, navigation-reverse-pan-restored.mitcad-ui.
-# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
-# its changes: Return for the Preferences dialog, ctrl+w (Cmd+W) for the
-# macOS Settings window.
+# tools/ui-macos-navigation-test.sh (macOS), then, in a new process with the
+# same settings, navigation-reverse-pan-restored.mitcad-ui.
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping its
+# changes: Return for the Preferences dialog, ctrl+w (Cmd+W) for the macOS
+# Settings window.
 #   1. Reverse horizontal pan, Reverse vertical pan and Reverse scroll
 #      orbit are off by default.
 #   2. A vertical and a horizontal two-finger scroll pan the view.

@@ -5,10 +5,8 @@
 # check-all sources: tools/ui-scripts/loft-rail-intersect.mitcad-ui tools/ui-scripts/loft-rail-intersect.json
 # A loft from a circle to a square through a rail tied to Intersect points,
 # and a loose rail's miss in words (mitcad#1944) through the real UI, the
-# shared input script tools/ui-scripts/loft-rail-intersect.mitcad-ui (also
-# run by tools/ui-windows-loft-rail-intersect-test.ps1 and
-# tools/ui-macos-loft-rail-intersect-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/loft-rail-intersect.json).
+# shared input script tools/ui-scripts/loft-rail-intersect.mitcad-ui on a
+# design that mitcad-cli makes (tools/ui-scripts/loft-rail-intersect.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-loft-rail-intersect-test.sh
@@ -18,7 +16,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-loft-rail-intersect.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-loft-rail-intersect.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/loft-rail-intersect.mitcad-ui

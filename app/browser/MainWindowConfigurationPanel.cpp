@@ -170,7 +170,7 @@ void MainWindow::addConfigurationCard() {
   // it, as the Published Parameters card is.
   m_floating->addCard(card, FloatingLayout::Anchor::TopLeft,
                       {260, [bar] { return bar->isHidden() ? 0 : bar->sizeHint().height(); }, 1.0,
-                       bar->isPresent(), [bar](int) { return configurationWidth(bar, 260); }});
+                       bar->isPresent(), [bar](int, int) { return configurationWidth(bar, 260); }});
   m_floating->watchContent(bar);
   connect(bar, &ConfigurationBar::presenceChanged, card, [card](bool present) {
     card->setVisible(present);

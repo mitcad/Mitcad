@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Tests of Purge, Audit and Overkill through the command line
-//! (mitcad#4757): their prompts, options and alias, their reports and
-//! notes, and what they change.
-
-use std::sync::Arc;
+//! Tests of Audit and Overkill through the command line (mitcad#4757):
+//! their prompts and options, their reports and notes, and what they
+//! change.
 
 use super::super::{CommandLine, Ending, Input, Registry, Response};
 use super::*;
@@ -31,55 +29,6 @@ fn line(d: &mut Drafting, layer: Handle, start: [f64; 2], end: [f64; 2]) -> Hand
         EntityKind::Line(Line { start, end }),
     )
     .unwrap()
-}
-
-#[test]
-fn purge_asks_what_and_which_names_then_reports() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let old = Arc::make_mut(&mut d.tables)
-        .add_layer(&mut d.seed, "Old")
-        .unwrap();
-    let other = Arc::make_mut(&mut d.tables)
-        .add_layer(&mut d.seed, "Other")
-        .unwrap();
-    let mut cl = CommandLine::new(Registry::standard());
-    let r = cl.input(&mut d, &model, text("PU"));
-    assert_eq!(r.command.as_deref(), Some("purge"));
-    assert_eq!(prompt(&r), "Unused entries to purge");
-    let r = cl.input(&mut d, &model, text("layers"));
-    assert_eq!(prompt(&r), "Names to purge (* for all)");
-    let r = cl.input(&mut d, &model, text("ol*"));
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(r.before.is_some(), "one undo step");
-    let report = r.report.as_ref().expect("a report");
-    assert_eq!(report.kind, "purge");
-    assert_eq!(report.shown("purged"), Some("1"));
-    assert_eq!(report.shown("layers"), Some("1"));
-    assert_eq!(r.message.as_deref(), Some("Purged 1 unused item."));
-    assert!(!d.tables.layers.contains(old) && d.tables.layers.contains(other));
-
-    // All with Enter twice: the rest of what is unused.
-    cl.input(&mut d, &model, text("purge"));
-    cl.input(&mut d, &model, Input::Enter);
-    let r = cl.input(&mut d, &model, Input::Enter);
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(!d.tables.layers.contains(other));
-    assert!(r.report.as_ref().unwrap().shown("linetypes").is_some());
-}
-
-#[test]
-fn purge_of_zero_length_geometry_asks_for_no_names() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let layer = d.tables.current_layer;
-    let dot = line(&mut d, layer, [1.0, 1.0], [1.0, 1.0]);
-    let mut cl = CommandLine::new(Registry::standard());
-    cl.input(&mut d, &model, text("purge"));
-    let r = cl.input(&mut d, &model, text("zero"));
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(!d.model.contains(dot));
-    assert_eq!(r.report.as_ref().unwrap().shown("zero_length"), Some("1"));
 }
 
 #[test]

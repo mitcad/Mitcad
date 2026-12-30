@@ -85,6 +85,9 @@ pub enum ControlKind {
     /// Turned opposite ways on the two halves.
     Aileron,
     Rudder,
+    /// Turned the same way on both halves; neither the balance nor a
+    /// pilot's stick moves it.
+    Flap,
 }
 
 /// A part of a surface that turns about a hinge.

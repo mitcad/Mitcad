@@ -5,13 +5,11 @@
 # check-all sources: tools/cli
 # An open spline clicked in Extrude without changing Type (mitcad#2594)
 # through the real UI, the shared input script
-# tools/ui-scripts/extrude-thin-open-curve.mitcad-ui (also run by
-# app.ui-windows-extrude-thin-open-curve and
-# app.ui-macos-extrude-thin-open-curve) on a design that mitcad-cli makes
-# (tools/ui-scripts/extrude-thin-open-curve.json): a sketch with an open
-# spline and a rectangle. Extrude starts with Type Extrude and the
-# rectangle's profile; the click on the spline sets Type to Thin Extrude
-# and takes the spline alone, and OK adds the wall along it.
+# tools/ui-scripts/extrude-thin-open-curve.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/extrude-thin-open-curve.json): a sketch
+# with an open spline and a rectangle. Extrude starts with Type Extrude and the
+# rectangle's profile; the click on the spline sets Type to Thin Extrude and
+# takes the spline alone, and OK adds the wall along it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-thin-open-curve-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-thin-open-curve.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-thin-open-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-open-curve.mitcad-ui

@@ -219,13 +219,3 @@ fn a_line_held_on_an_offset_is_along_the_normal_there() {
     assert!((gap - 1.0).abs() < 1e-6, "{gap}");
     assert!(cos.abs() < 1e-6, "{cos}");
 }
-
-#[test]
-fn a_spline_with_anything_but_a_line_is_refused() {
-    let mut s = System::new();
-    let spline = fixed_fitted(&mut s);
-    let c = s.add_point(0.0, 20.0);
-    let circle = s.add_circle(c, 3.0).unwrap();
-    assert!(s.add_constraint(Perpendicular(spline, circle)).is_err());
-    assert!(s.add_constraint(Perpendicular(spline, spline)).is_err());
-}

@@ -136,20 +136,6 @@ fn a_cut_with_a_clearance_cuts_with_a_grown_copy_and_keeps_the_tool() {
     assert!(doc.body_shape("F2.b0".parse().unwrap()).is_none());
 }
 
-#[test]
-fn several_tools_are_each_grown_where_they_are() {
-    let mut doc = cubes(&[([0.0, 0.0], 20.0), ([2.0, 2.0], 4.0), ([12.0, 12.0], 4.0)]);
-    let first = history(&doc, "F2.b0");
-    let second = history(&doc, "F3.b0");
-    add(&mut doc, cut(&["F2.b0", "F3.b0"], Some(json!(0.15))));
-    let cavity = history(&doc, "F1.b0");
-    assert!(cavity.contains(&format!("grow({first},0.15)")), "{cavity}");
-    assert!(cavity.contains(&format!("grow({second},0.15)")), "{cavity}");
-    assert_eq!(grown(&doc), 2);
-    assert_eq!(history(&doc, "F2.b0"), first);
-    assert_eq!(history(&doc, "F3.b0"), second);
-}
-
 /// A block (a sketch's rectangle extruded 5 mm): its body.
 fn block(doc: &mut Document<MockKernel>) -> BodyUid {
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;

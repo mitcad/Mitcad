@@ -4,9 +4,7 @@
 # own component library test-cabinet-hardware fetched (tools/ui-wood-lib.sh:
 # Cup hinge test, its mount frame door at its origin, z into the door;
 # Drawer slide test, its frame side at its origin, z towards the cabinet's
-# side). Shared by tools/ui-casework-hardware-test.sh (Linux),
-# tools/ui-windows-wood-test.ps1 (app.ui-windows-casework-hardware) and
-# tools/ui-macos-wood-test.sh (app.ui-macos-casework-hardware).
+# side). Run by tools/ui-casework-hardware-test.sh (Linux).
 #   1. Casework offers the library's hinge in Hinges and its slide in
 #      Drawer Slides (logged when it starts).
 #   2. A cabinet 600 x 300 x 720 with one shelf and two doors (2 mm gaps,

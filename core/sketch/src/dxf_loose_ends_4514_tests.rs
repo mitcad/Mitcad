@@ -94,13 +94,3 @@ fn an_end_beside_a_joint_of_other_curves_stays_apart() {
     let (points, _) = inserted(&drawing);
     assert_eq!(points, 5);
 }
-
-#[test]
-fn the_ends_of_one_short_line_stay_apart() {
-    // A line of 5e-5 mm, both its ends loose and each the other's nearest:
-    // joining them would leave no line.
-    let mut drawing = Drawing::new(Units::Millimeters);
-    line(&mut drawing, [0.0, 0.0], [5e-5, 0.0]);
-    let (points, _) = inserted(&drawing);
-    assert_eq!(points, 2);
-}

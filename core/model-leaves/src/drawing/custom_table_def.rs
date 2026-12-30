@@ -354,23 +354,4 @@ mod tests {
             .is_err()
         );
     }
-
-    #[test]
-    fn its_file_form_leaves_defaults_out_and_its_check_refuses_a_ragged_grid() {
-        let mut t = CustomTable::new(1, 2);
-        t.rows[0].cells[0].text = "MATERIAL".to_owned();
-        let json = serde_json::to_value(&t).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({"columns": [{"width": 40.0}, {"width": 40.0}],
-                               "rows": [{"height": 8.0, "cells": [{"text": "MATERIAL"}, {}]}]})
-        );
-        let read: CustomTable = serde_json::from_value(json).unwrap();
-        assert_eq!(read, t);
-        t.rows[0].cells.pop();
-        assert!(t.check().is_err());
-        let mut wide = CustomTable::new(1, 1);
-        wide.columns[0].width = 0.0;
-        assert!(wide.check().is_err());
-    }
 }

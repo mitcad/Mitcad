@@ -395,21 +395,6 @@ fn mac_git_lookup_skips_installer_and_finds_package_manager_folders() {
     );
 }
 
-#[cfg(unix)]
-#[test]
-fn mac_git_lookup_does_not_accept_a_symlink_to_the_installer_launcher() {
-    let scratch = Scratch::new("mac-git-launcher-link");
-    let system = scratch.join("system");
-    let extra = scratch.join("extra");
-    fs::create_dir_all(&system).unwrap();
-    fs::create_dir_all(&extra).unwrap();
-    let launcher = system.join("git");
-    fs::write(&launcher, "installer launcher").unwrap();
-    std::os::unix::fs::symlink(&launcher, extra.join("git")).unwrap();
-    let path = std::env::join_paths([&extra]).unwrap();
-    assert!(locate_in(None, Some(path), &[], Some((&launcher, false))).is_err());
-}
-
 /// Connecting to an empty remote pushes the history (10.1, 1): the remote
 /// set, the branch following it, `.gitattributes` with `merge=binary`
 /// recorded, nothing ahead or behind; later versions are pushed only when

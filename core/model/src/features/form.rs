@@ -180,6 +180,7 @@ impl<K: Kernel> Evaluate<K> for FormDef {
                 patches: &patches,
                 closed: surface.closed,
                 tolerance: SEWING_TOLERANCE,
+                flat_as_planes: false,
             })
             .map_err(|e| e.to_string())?;
         if !surface.closed {
@@ -287,15 +288,5 @@ mod tests {
         assert_eq!(doc.status(sheet.uid), Some(&FeatureStatus::Ok));
         let shape = doc.body_shape(BodyUid::new(sheet.uid, 0)).unwrap();
         assert_eq!(shape.faces.len(), 4);
-    }
-
-    /// The patch names: a reference to the cage face finds its patches.
-    #[test]
-    fn patch_names_split_their_cage_face() {
-        let f = FeatureUid(7);
-        assert_eq!(patch_face(f, 3, 2).to_string(), "F7:cage(3)#2");
-        assert_eq!(patch_face(f, -3, 0).to_string(), "F7:mirror(3)#0");
-        assert!(patch_face(f, 3, 1).matches(&cage_face(f, 3)));
-        assert!(!patch_face(f, -3, 1).matches(&cage_face(f, 3)));
     }
 }

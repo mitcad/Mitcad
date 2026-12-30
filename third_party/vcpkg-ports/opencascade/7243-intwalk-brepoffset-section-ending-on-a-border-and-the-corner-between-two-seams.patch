@@ -1,0 +1,927 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk, BOPAlgo, BRepOffset: a loft joined with the ball on its end circle
+keeps the ball's bulges beside it, and the wall of that joint closes at the
+corners of the plate it stands on (mitcad#7243).
+
+- IntWalk_IWalking (ComputeOpenLine, ComputeCloseLine): a line's last point
+  on a border took its place from the function's last evaluation, not from
+  the root found (now MakeWalkingPoint with the code 12). Along a border
+  that lies on the other surface every parameter solves the function, and
+  the evaluation can be at another place of it: the last point had the
+  root's parameters and lay up to 13 mm away, the section was that wide, and
+  the boolean took it for the border.
+- IntWalk_IWalking, the same two: a step rejected as too long
+  (IntWalk_PasTropGrand) had already marked the interior starting points it
+  seemed to pass as used, so a line through one of them was never walked.
+  The step now takes its marks back with it.
+- BOPAlgo_PaveFiller (IsExistingPaveBlock, both; MatchTolerance new): a
+  section is matched with an edge of the faces by the tolerances of its
+  vertices. A vertex widened only to be put on a section (aMVTol) counts now
+  up to the limit the match has for vertices of the section's own
+  (MatchLimit: ten times its tolerance, at most 0.001), or with its tolerance
+  from before, where that is larger. Needs the section fit of 6799.
+- BRepOffset_Inter3d (CornersOfSeamsByArc new; SectionBetweenSeams and
+  SharedDescendants taken out of CuspTipsByArc, 5510's and 6761's): at a
+  vertex where two smooth edges and two cut ones meet by turns (a plate's
+  side running on into its rounded corner, a loft in several faces on it),
+  the sections along the cut edges end on two seams that part. Between their
+  ends the offsets of two faces that meet only at the vertex cross; that
+  section is now stored, and the seams are cut at its ends.
+
+The patch's test and its proof: third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7243.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index b3ea26fe..ca8b7301 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -304,6 +304,8 @@ protected:
+   //! Checks if the given pave block (created on section curve)
+   //! coincides with any of the pave blocks of the faces
+   //! created the section curve.
++  //! theMVTol has the own tolerances of the vertices widened to be put
++  //! on a section curve (mitcad#7243).
+   Standard_EXPORT bool IsExistingPaveBlock(
+     const occ::handle<BOPDS_PaveBlock>&                         thePB,
+     const BOPDS_Curve&                                          theNC,
+@@ -311,18 +313,20 @@ protected:
+     const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& theMPB,
+     BOPTools_BoxTree&                                           thePBTree,
+     const NCollection_Map<occ::handle<BOPDS_PaveBlock>>&        theMPBCommon,
++    const NCollection_DataMap<int, double>&                     theMVTol,
+     occ::handle<BOPDS_PaveBlock>&                               thePBOut,
+     double&                                                     theTolNew);
+ 
+   //! Checks if the given pave block (created on section curve)
+   //! coincides with any of the edges shared between the faces
+   //! created the section curve.
+-  Standard_EXPORT bool IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>& thePB,
+-                                           const BOPDS_Curve&                  theNC,
+-                                           const double                        theTolR3D,
+-                                           const NCollection_List<int>&        theLSE,
+-                                           int&                                theNEOut,
+-                                           double&                             theTolNew);
++  Standard_EXPORT bool IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&     thePB,
++                                           const BOPDS_Curve&                      theNC,
++                                           const double                            theTolR3D,
++                                           const NCollection_List<int>&            theLSE,
++                                           const NCollection_DataMap<int, double>& theMVTol,
++                                           int&                                    theNEOut,
++                                           double&                                 theTolNew);
+ 
+   //! Treatment of section edges.
+   Standard_EXPORT void PostTreatFF(
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 26e11bb7..3cfd8541 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1547,7 +1547,7 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         //
+         int    nEOut;
+         double aTolNew = -1.;
+-        bExist         = IsExistingPaveBlock(aPB, aNC, aTolR3D, aLSE, nEOut, aTolNew);
++        bExist         = IsExistingPaveBlock(aPB, aNC, aTolR3D, aLSE, aMVTol, nEOut, aTolNew);
+         if (bExist)
+         {
+           // Update edge with new tolerance
+@@ -1592,8 +1592,15 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+           continue;
+         }
+         //
+-        bExist =
+-          IsExistingPaveBlock(aPB, aNC, aTolR3D, aMPBOnIn, aPBTree, aMPBCommon, aPBOut, aTolNew);
++        bExist = IsExistingPaveBlock(aPB,
++                                     aNC,
++                                     aTolR3D,
++                                     aMPBOnIn,
++                                     aPBTree,
++                                     aMPBCommon,
++                                     aMVTol,
++                                     aPBOut,
++                                     aTolNew);
+         // mitcad#3638: a pave block of one face that the edge/face step found
+         // within the section's tolerance of the other face (the distance
+         // ProcessExistingPaveBlocks goes by), and that runs on beyond the
+@@ -2672,6 +2679,24 @@ static double MatchLimit(const double theTol)
+   return std::min(aMaxTolAdd, aCoeffTolAdd * theTol);
+ }
+ 
++//=======================================================================
++// function : MatchTolerance
++// purpose  : (mitcad#7243) The tolerance of a vertex for the match of a
++//           section curve with an edge. A vertex widened to be put on a
++//           section curve of the pair of faces (PutPaveOnCurve) counts up to
++//           theLimit, or with its own tolerance if that is larger: the rest
++//           is the curve's distance, not one the bodies have.
++//=======================================================================
++static double MatchTolerance(const BOPDS_PDS&                        theDS,
++                             const int                               theNV,
++                             const NCollection_DataMap<int, double>& theMVTol,
++                             const double                            theLimit)
++{
++  const double  aTol = BRep_Tool::Tolerance(TopoDS::Vertex(theDS->Shape(theNV)));
++  const double* pOwn = theMVTol.Seek(theNV);
++  return pOwn ? std::min(aTol, std::max(*pOwn, theLimit)) : aTol;
++}
++
+ //=======================================================================
+ // function : IsInReach
+ // purpose  : (mitcad#6899) Whether the point of the edge theE at theT, the
+@@ -2715,12 +2740,13 @@ bool BOPAlgo_PaveFiller::IsInReach(const TopoDS_Edge& theE,
+ 
+ //=================================================================================================
+ 
+-bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>& thePB,
+-                                             const BOPDS_Curve&                  theNC,
+-                                             const double                        theTolR3D,
+-                                             const NCollection_List<int>&        theLSE,
+-                                             int&                                theNEOut,
+-                                             double&                             theTolNew)
++bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&     thePB,
++                                             const BOPDS_Curve&                      theNC,
++                                             const double                            theTolR3D,
++                                             const NCollection_List<int>&            theLSE,
++                                             const NCollection_DataMap<int, double>& theMVTol,
++                                             int&                                    theNEOut,
++                                             double&                                 theTolNew)
+ {
+   if (theLSE.IsEmpty())
+   {
+@@ -2735,14 +2761,13 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&
+   //
+   thePB->Range(aT1, aT2);
+   thePB->Indices(nV1, nV2);
+-  const TopoDS_Vertex &aV1 = TopoDS::Vertex(myDS->Shape(nV1)),
+-                      &aV2 = TopoDS::Vertex(myDS->Shape(nV2));
+-  const double aTolV1 = BRep_Tool::Tolerance(aV1), aTolV2 = BRep_Tool::Tolerance(aV2);
++  const double aLimit = MatchLimit(theTolR3D + myFuzzyValue);
++  const double aTolV1 = MatchTolerance(myDS, nV1, theMVTol, aLimit),
++               aTolV2 = MatchTolerance(myDS, nV2, theMVTol, aLimit);
+ 
+   aTol = std::max(aTolV1, aTolV2);
+   // (mitcad#6899) The reach past the end of an edge: a vertex grown along
+   // its edge to cover an intersection point lengthens it up to aLimit only
+-  const double aLimit   = MatchLimit(theTolR3D + myFuzzyValue);
+   const double aTolPast = std::max(ToleranceBeforeCover(nV1, aTolV1, aLimit),
+                                    ToleranceBeforeCover(nV2, aTolV2, aLimit));
+ 
+@@ -2787,6 +2812,7 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+   const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& theMPBOnIn,
+   BOPTools_BoxTree&                                           thePBTree,
+   const NCollection_Map<occ::handle<BOPDS_PaveBlock>>&        theMPBCommon,
++  const NCollection_DataMap<int, double>&                     theMVTol,
+   occ::handle<BOPDS_PaveBlock>&                               aPBOut,
+   double&                                                     theTolNew)
+ {
+@@ -2837,17 +2863,19 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+   const double aTolV12 = BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nV12)));
+   aBoxP2.Enlarge(aTolV12);
+ 
+-  const double aTolV1 = std::max(aTolV11, aTolV12) + myFuzzyValue;
+-
+   double aTolCheck = theTolR3D + myFuzzyValue;
+ 
+   // Some limit values to define "thin" face when iflag1=iflag2=2 and
+   // edge has no common block with any face
+   const double aMaxTolAdd = MatchLimit(aTolCheck);
++
++  const double aMatchV11 = MatchTolerance(myDS, nV11, theMVTol, aMaxTolAdd);
++  const double aMatchV12 = MatchTolerance(myDS, nV12, theMVTol, aMaxTolAdd);
++  const double aTolV1    = std::max(aMatchV11, aMatchV12) + myFuzzyValue;
+   // (mitcad#6899) The reach past the end of an edge: a vertex grown along
+   // its edge to cover an intersection point lengthens it up to the limit only
+-  const double aTolPast1 = std::max(ToleranceBeforeCover(nV11, aTolV11, aMaxTolAdd),
+-                                    ToleranceBeforeCover(nV12, aTolV12, aMaxTolAdd))
++  const double aTolPast1 = std::max(ToleranceBeforeCover(nV11, aMatchV11, aMaxTolAdd),
++                                    ToleranceBeforeCover(nV12, aMatchV12, aMaxTolAdd))
+                            + myFuzzyValue;
+ 
+   // Look for the existing pave block closest to the section curve
+@@ -2861,8 +2889,8 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     int nV21, nV22;
+     aPB->Indices(nV21, nV22);
+ 
+-    const double aTolV21 = BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nV21)));
+-    const double aTolV22 = BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nV22)));
++    const double aTolV21 = MatchTolerance(myDS, nV21, theMVTol, aMaxTolAdd);
++    const double aTolV22 = MatchTolerance(myDS, nV22, theMVTol, aMaxTolAdd);
+     const double aTolV2  = std::max(aTolV21, aTolV22) + myFuzzyValue;
+     const double aTolPast2 = std::max(ToleranceBeforeCover(nV21, aTolV21, aMaxTolAdd),
+                                       ToleranceBeforeCover(nV22, aTolV22, aMaxTolAdd))
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index eeefc104..b536b21d 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -1511,6 +1511,7 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+ //    end of conditions.
+ 
+ {
++  IntWalk_VectorOfWalkingData aLoopPntsWere; // the interior points before a step
+   int             I = 0, N = 0, SaveN = 0;
+   double          aBornInf[2] = {}, aBornSup[2] = {}, aUVap[2] = {};
+   math_Vector     BornInf(aBornInf, 1, 2), BornSup(aBornSup, 1, 2), UVap(aUVap, 1, 2);
+@@ -1808,7 +1809,8 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+                 continue;
+               }
+             }
+-            Arrive = TestArretPassage(Umult, Vmult, Func, UVap, N);
++            aLoopPntsWere = wd2; // before the step (mitcad#7243)
++            Arrive        = TestArretPassage(Umult, Vmult, Func, UVap, N);
+             if (Arrive)
+             {
+               Cadre = false;
+@@ -1863,7 +1865,10 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+                 //		if (N == 0) {
+                 if (N <= 0)
+                 { // jag 941017
+-                  MakeWalkingPoint(2, UVap(1), UVap(2), Func, Psol);
++                  // (mitcad#7243) Func's last point need not be the root's: along a
++                  // border that lies on the other surface every parameter solves
++                  // it, and the line ended in another place of that border.
++                  MakeWalkingPoint(12, UVap(1), UVap(2), Func, Psol);
+                   Tgtend = Func.IsTangent();
+                   N      = -N;
+                 }
+@@ -1874,6 +1879,10 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+             StatusPrecedent = aStatus;
+             if (aStatus == IntWalk_PasTropGrand)
+             {
++              // (mitcad#7243) A step too long is taken back, and the starting points
++              // it seemed to pass with it: tried onto a border that lies on the other
++              // surface it can lead to any place of that border.
++              wd2        = aLoopPntsWere;
+               Arrive     = false;
+               ArretAjout = false;
+               Tgtend     = false; // jag 940615
+@@ -2225,6 +2234,7 @@ void IntWalk_IWalking::ComputeCloseLine(const NCollection_Sequence<double>& Umul
+ //
+ // ********************************************************************
+ {
++  IntWalk_VectorOfWalkingData aLoopPntsWere; // the interior points before a step
+   int                            I = 0, N = 0, SaveN = 0;
+   double                         aBornInf[2] = {}, aBornSup[2] = {}, aUVap[2] = {};
+   math_Vector                    BornInf(aBornInf, 1, 2), BornSup(aBornSup, 1, 2);
+@@ -2477,7 +2487,8 @@ void IntWalk_IWalking::ComputeCloseLine(const NCollection_Sequence<double>& Umul
+               }
+             }
+ 
+-            Arrive = TestArretPassage(Umult, Vmult, Uvap, I, Ipass);
++            aLoopPntsWere = wd2; // before the step (mitcad#7243)
++            Arrive        = TestArretPassage(Umult, Vmult, Uvap, I, Ipass);
+             if (Arrive)
+             { // reset proper parameter to test the arrow.
+               Psol = CurrentLine->Value(1);
+@@ -2525,7 +2536,10 @@ void IntWalk_IWalking::ComputeCloseLine(const NCollection_Sequence<double>& Umul
+                 //		if (N==0) {
+                 if (N <= 0)
+                 { // jag 941017
+-                  MakeWalkingPoint(2, Uvap(1), Uvap(2), Func, Psol);
++                  // (mitcad#7243) Func's last point need not be the root's: along a
++                  // border that lies on the other surface every parameter solves
++                  // it, and the line ended in another place of that border.
++                  MakeWalkingPoint(12, Uvap(1), Uvap(2), Func, Psol);
+                   Tgtend = Func.IsTangent(); // jag 940616
+                   if (isOnDegeneratedBorder)
+                     Tgtend = true;
+@@ -2543,6 +2557,9 @@ void IntWalk_IWalking::ComputeCloseLine(const NCollection_Sequence<double>& Umul
+             StatusPrecedent = aStatus;
+             if (aStatus == IntWalk_PasTropGrand)
+             { // division of the step
++              // (mitcad#7243) Nor has it passed the starting points it seemed to
++              // (ComputeOpenLine)
++              wd2        = aLoopPntsWere;
+               Arrive     = false;
+               ArretAjout = false;
+               Tgtend     = false; // jag 940616
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6e0e8afc..8b247d54 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -1419,6 +1419,206 @@ static bool VanishesSmoothlyAt(const TopoDS_Shape&       theF,
+   return isVanishing && aNbSmooth >= 2;
+ }
+ 
++//=======================================================================
++// function : SharedDescendants
++// purpose  : The descendants of an offset face shared with another
++//=======================================================================
++NCollection_List<TopoDS_Shape> BRepOffset_Inter3d::SharedDescendants(const TopoDS_Shape& theOF1,
++                                                                     const TopoDS_Shape& theOF2) const
++{
++  NCollection_List<TopoDS_Shape> aL;
++  if (!myAsDes->HasDescendant(theOF1) || !myAsDes->HasDescendant(theOF2))
++  {
++    return aL;
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aM2;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(theOF2)); it.More(); it.Next())
++  {
++    aM2.Add(it.Value());
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(theOF1)); it.More(); it.Next())
++  {
++    if (aM2.Contains(it.Value()))
++    {
++      aL.Append(it.Value());
++    }
++  }
++  return aL;
++}
++
++//=======================================================================
++// function : SectionBetweenSeams
++// purpose  : (mitcad#5510, mitcad#7243) Stores the section of two offsets whose
++//            faces meet only at the vertex theV, kept where it runs from
++//            one seam to another: each end lies on the offset of a smooth
++//            edge of theV (theSmooth) and at the end of a section stored
++//            before (theSec), side by side. Its two vertices are given to
++//            those edges as the points where they are cut, and the pairs
++//            of them are not intersected in 2D (GivenMeetings). Of two
++//            such sections the one nearest to theV is taken with
++//            theNearest, else none. Returns false when none is stored.
++//=======================================================================
++bool BRepOffset_Inter3d::SectionBetweenSeams(const TopoDS_Face&                   theOF1,
++                                             const TopoDS_Face&                   theOF2,
++                                             const TopoDS_Vertex&                 theV,
++                                             const NCollection_List<TopoDS_Shape> (&theSmooth)[2],
++                                             const NCollection_List<TopoDS_Shape> (&theSec)[2],
++                                             const bool                           theNearest)
++{
++  const TopoDS_Edge aNullEdge;
++  const TopoDS_Face aNullFace;
++  const auto aGiven = [this](const TopoDS_Shape& theE1, const TopoDS_Shape& theE2) {
++    for (int k = 0; k < 2; ++k)
++    {
++      const TopoDS_Shape&             aK = k == 0 ? theE1 : theE2;
++      NCollection_List<TopoDS_Shape>* pL = myGivenMeetings.ChangeSeek(aK);
++      if (pL == nullptr)
++      {
++        pL = myGivenMeetings.Bound(aK, NCollection_List<TopoDS_Shape>());
++      }
++      pL->Append(k == 0 ? theE2 : theE1);
++    }
++  };
++  const bool isTraced = !OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty();
++  NCollection_List<TopoDS_Shape> aLInt1, aLInt2;
++  BRepOffset_Tool::Inter3D(theOF1, theOF2, aLInt1, aLInt2, mySide, aNullEdge, aNullFace, aNullFace);
++  // The edge of the intersection running from the one side to the
++  // other: its ends, the smooth offsets and the sections there.
++  TopoDS_Shape  aKept1, aKept2;
++  TopoDS_Vertex aTipV[2];
++  TopoDS_Edge   aTipSmooth[2], aTipSec[2];
++  bool          aSecAtFirst[2] = {false, false};
++  bool          aAmbiguous     = false;
++  double        aKeptDist      = RealLast();
++  for (NCollection_List<TopoDS_Shape>::Iterator it1(aLInt1), it2(aLInt2); it1.More() && it2.More();
++       it1.Next(), it2.Next())
++  {
++    const TopoDS_Edge& aNE = TopoDS::Edge(it1.Value());
++    TopoDS_Vertex      aNV[2];
++    TopExp::Vertices(aNE, aNV[0], aNV[1]);
++    if (aNV[0].IsNull() || aNV[1].IsNull())
++    {
++      continue;
++    }
++    const gp_Pnt aNP[2] = {BRep_Tool::Pnt(aNV[0]), BRep_Tool::Pnt(aNV[1])};
++    const double aLen   = aNP[0].Distance(aNP[1]);
++    if (isTraced)
++    {
++      std::fprintf(stderr, "offset crease:  met from (%.6f %.6f %.6f) to (%.6f %.6f %.6f)\n", aNP[0].X(),
++                   aNP[0].Y(), aNP[0].Z(), aNP[1].X(), aNP[1].Y(), aNP[1].Z());
++    }
++    if (aLen <= Precision::Confusion())
++    {
++      continue;
++    }
++    // the ends within a tenth of the edge's length of the sections'
++    // ends, and on the smooth offsets within ten times their
++    // tolerance
++    const double aTolSec = 0.1 * aLen;
++    for (int j = 0; j < 2; ++j)
++    {
++      TopoDS_Edge aS[2], aX[2];
++      bool        aAtFirst[2] = {false, false};
++      bool        isOn        = true;
++      for (int k = 0; k < 2 && isOn; ++k)
++      {
++        const gp_Pnt& aP = aNP[k == 0 ? j : 1 - j];
++        for (NCollection_List<TopoDS_Shape>::Iterator itE(theSmooth[k]); itE.More() && aS[k].IsNull();
++             itE.Next())
++        {
++          const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
++          if (PointToEdge(aP, aE) <= 10. * std::max(BRep_Tool::Tolerance(aE), Precision::Confusion()))
++          {
++            aS[k] = aE;
++          }
++        }
++        for (NCollection_List<TopoDS_Shape>::Iterator itE(theSec[k]); itE.More() && aX[k].IsNull();
++             itE.Next())
++        {
++          const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
++          if (TipEnd(aE, aP, aTolSec, aAtFirst[k]))
++          {
++            aX[k] = aE;
++          }
++        }
++        isOn = !aS[k].IsNull() && !aX[k].IsNull();
++      }
++      if (!isOn)
++      {
++        continue;
++      }
++      // (a face vanishing at both its ends: the edge at the other
++      // one runs between the same offsets, further from theV)
++      const gp_Pnt aPV      = BRep_Tool::Pnt(theV);
++      const double aDistToV = std::min(aNP[0].Distance(aPV), aNP[1].Distance(aPV));
++      if (!aKept1.IsNull())
++      {
++        if (!theNearest)
++        {
++          aAmbiguous = true;
++          break;
++        }
++        if (aDistToV >= aKeptDist)
++        {
++          break;
++        }
++      }
++      aKeptDist = aDistToV;
++      aKept1    = it1.Value();
++      aKept2 = it2.Value();
++      for (int k = 0; k < 2; ++k)
++      {
++        aTipV[k]       = aNV[k == 0 ? j : 1 - j];
++        aTipSmooth[k]  = aS[k];
++        aTipSec[k]     = aX[k];
++        aSecAtFirst[k] = aAtFirst[k];
++      }
++      break;
++    }
++  }
++  if (aKept1.IsNull() || aAmbiguous || aTipSmooth[0].IsSame(aTipSmooth[1]) || aTipSec[0].IsSame(aTipSec[1]))
++  {
++    return false;
++  }
++  // The vertices: on the new edge its own ends, kept whole; on the
++  // sections, kept whole from there; on the smooth offsets, kept
++  // away from the tip (the end nearer to theV).
++  const gp_Pnt aPV = BRep_Tool::Pnt(theV);
++  bool         isPut = true;
++  for (int k = 0; k < 2 && isPut; ++k)
++  {
++    double                         aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(aTipSmooth[k], aF, aL);
++    if (aC.IsNull())
++    {
++      isPut = false;
++      break;
++    }
++    const bool aTipAtLast = aPV.Distance(aC->Value(aL)) < aPV.Distance(aC->Value(aF));
++    isPut = PutTipVertex(myAsDes, aTipSmooth[k], aTipV[k], !aTipAtLast)
++            && PutTipVertex(myAsDes, aTipSec[k], aTipV[k], aSecAtFirst[k]);
++  }
++  if (!isPut)
++  {
++    return false;
++  }
++  NCollection_List<TopoDS_Shape> aL1, aL2;
++  aL1.Append(aKept1);
++  aL2.Append(aKept2);
++  Store(theOF1, theOF2, aL1, aL2);
++  if (isTraced)
++  {
++    std::fprintf(stderr, "offset crease:  kept as the edge of the tip\n");
++  }
++  for (int k = 0; k < 2; ++k)
++  {
++    aGiven(aTipSmooth[k], aTipSec[k]);
++    aGiven(aTipSmooth[k], aKept1);
++    aGiven(aTipSec[k], aKept1);
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : CuspTipsByArc
+ // purpose  : (mitcad#5510) The arc join's offsets at the tip of a cusp:
+@@ -1452,41 +1652,6 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+ {
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVF;
+   TopExp::MapShapesAndUniqueAncestors(theShapeInit, TopAbs_VERTEX, TopAbs_FACE, aVF);
+-  const TopoDS_Edge aNullEdge;
+-  const TopoDS_Face aNullFace;
+-  // the descendants of an offset face shared with another
+-  const auto aCommon = [this](const TopoDS_Shape& theOF1, const TopoDS_Shape& theOF2) {
+-    NCollection_List<TopoDS_Shape> aL;
+-    if (!myAsDes->HasDescendant(theOF1) || !myAsDes->HasDescendant(theOF2))
+-    {
+-      return aL;
+-    }
+-    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aM2;
+-    for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(theOF2)); it.More(); it.Next())
+-    {
+-      aM2.Add(it.Value());
+-    }
+-    for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(theOF1)); it.More(); it.Next())
+-    {
+-      if (aM2.Contains(it.Value()))
+-      {
+-        aL.Append(it.Value());
+-      }
+-    }
+-    return aL;
+-  };
+-  const auto aGiven = [this](const TopoDS_Shape& theE1, const TopoDS_Shape& theE2) {
+-    for (int k = 0; k < 2; ++k)
+-    {
+-      const TopoDS_Shape&             aK = k == 0 ? theE1 : theE2;
+-      NCollection_List<TopoDS_Shape>* pL = myGivenMeetings.ChangeSeek(aK);
+-      if (pL == nullptr)
+-      {
+-        pL = myGivenMeetings.Bound(aK, NCollection_List<TopoDS_Shape>());
+-      }
+-      pL->Append(k == 0 ? theE2 : theE1);
+-    }
+-  };
+   const bool isTraced = !OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty();
+   // the pairs of offsets intersected here, at another tip
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aMetHere;
+@@ -1562,8 +1727,8 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+             break;
+           }
+           const TopoDS_Shape& aOFX = theInitOffsetFace.Image(aFX).First();
+-          aSmooth[aNbSides]        = aCommon(aOFS, aOFX);
+-          aSec[aNbSides]           = aCommon(aOFA, aOFX);
++          aSmooth[aNbSides]        = SharedDescendants(aOFS, aOFX);
++          aSec[aNbSides]           = SharedDescendants(aOFA, aOFX);
+           ++aNbSides;
+         }
+         if (aNbSides != 2)
+@@ -1577,132 +1742,10 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+                        aP.X(), aP.Y(), aP.Z(), isVanishing ? ", vanishing" : "", aSmooth[0].Extent(),
+                        aSmooth[1].Extent(), aSec[0].Extent(), aSec[1].Extent());
+         }
+-        NCollection_List<TopoDS_Shape> aLInt1, aLInt2;
+-        BRepOffset_Tool::Inter3D(aOFS, aOFA, aLInt1, aLInt2, mySide, aNullEdge, aNullFace, aNullFace);
+-        // The edge of the intersection running from the one side to the
+-        // other: its ends, the smooth offsets and the sections there.
+-        TopoDS_Shape  aKept1, aKept2;
+-        TopoDS_Vertex aTipV[2];
+-        TopoDS_Edge   aTipSmooth[2], aTipSec[2];
+-        bool          aSecAtFirst[2] = {false, false};
+-        bool          aAmbiguous     = false;
+-        double        aKeptDist      = RealLast();
+-        for (NCollection_List<TopoDS_Shape>::Iterator it1(aLInt1), it2(aLInt2); it1.More() && it2.More();
+-             it1.Next(), it2.Next())
+-        {
+-          const TopoDS_Edge& aNE = TopoDS::Edge(it1.Value());
+-          TopoDS_Vertex      aNV[2];
+-          TopExp::Vertices(aNE, aNV[0], aNV[1]);
+-          if (aNV[0].IsNull() || aNV[1].IsNull())
+-          {
+-            continue;
+-          }
+-          const gp_Pnt aNP[2] = {BRep_Tool::Pnt(aNV[0]), BRep_Tool::Pnt(aNV[1])};
+-          const double aLen   = aNP[0].Distance(aNP[1]);
+-          if (isTraced)
+-          {
+-            std::fprintf(stderr, "offset crease:  met from (%.6f %.6f %.6f) to (%.6f %.6f %.6f)\n", aNP[0].X(),
+-                         aNP[0].Y(), aNP[0].Z(), aNP[1].X(), aNP[1].Y(), aNP[1].Z());
+-          }
+-          if (aLen <= Precision::Confusion())
+-          {
+-            continue;
+-          }
+-          // the ends within a tenth of the edge's length of the sections'
+-          // ends, and on the smooth offsets within ten times their
+-          // tolerance
+-          const double aTolSec = 0.1 * aLen;
+-          for (int j = 0; j < 2; ++j)
+-          {
+-            TopoDS_Edge aS[2], aX[2];
+-            bool        aAtFirst[2] = {false, false};
+-            bool        isOn        = true;
+-            for (int k = 0; k < 2 && isOn; ++k)
+-            {
+-              const gp_Pnt& aP = aNP[k == 0 ? j : 1 - j];
+-              for (NCollection_List<TopoDS_Shape>::Iterator itE(aSmooth[k]); itE.More() && aS[k].IsNull();
+-                   itE.Next())
+-              {
+-                const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
+-                if (PointToEdge(aP, aE) <= 10. * std::max(BRep_Tool::Tolerance(aE), Precision::Confusion()))
+-                {
+-                  aS[k] = aE;
+-                }
+-              }
+-              for (NCollection_List<TopoDS_Shape>::Iterator itE(aSec[k]); itE.More() && aX[k].IsNull();
+-                   itE.Next())
+-              {
+-                const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
+-                if (TipEnd(aE, aP, aTolSec, aAtFirst[k]))
+-                {
+-                  aX[k] = aE;
+-                }
+-              }
+-              isOn = !aS[k].IsNull() && !aX[k].IsNull();
+-            }
+-            if (!isOn)
+-            {
+-              continue;
+-            }
+-            // (a face vanishing at both its ends: the edge at the other
+-            // one runs between the same offsets, further from aV)
+-            const gp_Pnt aPV      = BRep_Tool::Pnt(aV);
+-            const double aDistToV = std::min(aNP[0].Distance(aPV), aNP[1].Distance(aPV));
+-            if (!aKept1.IsNull())
+-            {
+-              if (!isVanishing)
+-              {
+-                aAmbiguous = true;
+-                break;
+-              }
+-              if (aDistToV >= aKeptDist)
+-              {
+-                break;
+-              }
+-            }
+-            aKeptDist = aDistToV;
+-            aKept1    = it1.Value();
+-            aKept2 = it2.Value();
+-            for (int k = 0; k < 2; ++k)
+-            {
+-              aTipV[k]       = aNV[k == 0 ? j : 1 - j];
+-              aTipSmooth[k]  = aS[k];
+-              aTipSec[k]     = aX[k];
+-              aSecAtFirst[k] = aAtFirst[k];
+-            }
+-            break;
+-          }
+-        }
+-        if (aKept1.IsNull() || aAmbiguous || aTipSmooth[0].IsSame(aTipSmooth[1]) || aTipSec[0].IsSame(aTipSec[1]))
+-        {
+-          continue;
+-        }
+-        // The vertices: on the new edge its own ends, kept whole; on the
+-        // sections, kept whole from there; on the smooth offsets, kept
+-        // away from the tip (the end nearer to aV).
+-        const gp_Pnt aPV = BRep_Tool::Pnt(aV);
+-        bool         isPut = true;
+-        for (int k = 0; k < 2 && isPut; ++k)
+-        {
+-          double                         aF = 0., aL = 0.;
+-          const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(aTipSmooth[k], aF, aL);
+-          if (aC.IsNull())
+-          {
+-            isPut = false;
+-            break;
+-          }
+-          const bool aTipAtLast = aPV.Distance(aC->Value(aL)) < aPV.Distance(aC->Value(aF));
+-          isPut = PutTipVertex(myAsDes, aTipSmooth[k], aTipV[k], !aTipAtLast)
+-                  && PutTipVertex(myAsDes, aTipSec[k], aTipV[k], aSecAtFirst[k]);
+-        }
+-        if (!isPut)
++        if (!SectionBetweenSeams(aOFS, aOFA, aV, aSmooth, aSec, isVanishing))
+         {
+           continue;
+         }
+-        NCollection_List<TopoDS_Shape> aL1, aL2;
+-        aL1.Append(aKept1);
+-        aL2.Append(aKept2);
+-        Store(aOFS, aOFA, aL1, aL2);
+         if (!isMetHere)
+         {
+           if (!aMetHere.IsBound(aOFS))
+@@ -1711,17 +1754,169 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+           }
+           aMetHere.ChangeFind(aOFS).Append(aOFA);
+         }
+-        if (isTraced)
+-        {
+-          std::fprintf(stderr, "offset crease:  kept as the edge of the tip\n");
+-        }
+-        for (int k = 0; k < 2; ++k)
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : EndOnSeam
++// purpose  : (mitcad#7243) The end nearest to theV of the edges theSec, where
++//            it lies on one of the edges theSeam (within ten times that
++//            one's tolerance)
++//=======================================================================
++static bool EndOnSeam(const NCollection_List<TopoDS_Shape>& theSec,
++                      const NCollection_List<TopoDS_Shape>& theSeam,
++                      const gp_Pnt&                         theV,
++                      gp_Pnt&                               theP)
++{
++  double aBest = RealLast();
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theSec); it.More(); it.Next())
++  {
++    double                         aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(TopoDS::Edge(it.Value()), aF, aL);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    for (const double aT : {aF, aL})
++    {
++      const gp_Pnt aP = aC->Value(aT);
++      if (aP.SquareDistance(theV) < aBest)
++      {
++        aBest = aP.SquareDistance(theV);
++        theP  = aP;
++      }
++    }
++  }
++  if (aBest == RealLast())
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theSeam); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (PointToEdge(theP, aE) <= 10. * std::max(BRep_Tool::Tolerance(aE), Precision::Confusion()))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : CornersOfSeamsByArc
++// purpose  : (mitcad#7243) The arc join's offsets at a vertex where two
++//            smooth edges and two sharp ones meet by turns: a plate's flat
++//            side runs on into its rounded corner, and the loft standing on
++//            it, in a face for each, runs on beside them. The offsets of
++//            the two sharp edges' faces are cut along each of those edges
++//            (etape 1), and the one section ends on the seam of the loft's
++//            offsets, the other on the seam of the plate's. The two seams
++//            do not meet, as their edges lean differently: between the two
++//            ends the flat side's offset crosses that of the corner's loft
++//            face, which it meets only at the vertex. Without that section
++//            (0.06 long at a wall of 1) neither offset had a closed loop and
++//            no shell closed.
++//=======================================================================
++void BRepOffset_Inter3d::CornersOfSeamsByArc(const TopoDS_Shape&       theShapeInit,
++                                             const BRepOffset_Analyse& theAnalyse,
++                                             const BRepAlgo_Image&     theInitOffsetFace)
++{
++  const ChFiDS_TypeOfConcavity aCut = mySide == TopAbs_OUT ? ChFiDS_Convex : ChFiDS_Concave;
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
++  TopExp::MapShapesAndUniqueAncestors(theShapeInit, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++  for (int iV = 1; iV <= aVE.Extent(); ++iV)
++  {
++    const TopoDS_Vertex& aV = TopoDS::Vertex(aVE.FindKey(iV));
++    if (theInitOffsetFace.HasImage(aV) || aVE(iV).Extent() != 4)
++    {
++      continue;
++    }
++    // the two smooth edges and the two cut ones, with the faces of each
++    TopoDS_Edge aSeam[2], aSharp[2];
++    int         aNbSeams = 0, aNbSharp = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(aVE(iV)); itE.More(); itE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
++      if (BRep_Tool::Degenerated(aE) || !theAnalyse.HasAncestor(aE) || theAnalyse.Ancestors(aE).Extent() != 2
++          || theAnalyse.Type(aE).IsEmpty())
++      {
++        continue;
++      }
++      const ChFiDS_TypeOfConcavity aType = theAnalyse.Type(aE).First().Type();
++      if (aType == ChFiDS_Tangential && aNbSeams < 2)
++      {
++        aSeam[aNbSeams++] = aE;
++      }
++      else if (aType == aCut && aNbSharp < 2)
++      {
++        aSharp[aNbSharp++] = aE;
++      }
++    }
++    if (aNbSeams != 2 || aNbSharp != 2)
++    {
++      continue;
++    }
++    // the offset of the face the two edges share
++    const auto aBetween = [&](const TopoDS_Edge& theE1, const TopoDS_Edge& theE2) {
++      TopoDS_Face aF;
++      for (NCollection_List<TopoDS_Shape>::Iterator it1(theAnalyse.Ancestors(theE1)); it1.More(); it1.Next())
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator it2(theAnalyse.Ancestors(theE2)); it2.More(); it2.Next())
+         {
+-          aGiven(aTipSmooth[k], aTipSec[k]);
+-          aGiven(aTipSmooth[k], aKept1);
+-          aGiven(aTipSec[k], aKept1);
++          if (it1.Value().IsSame(it2.Value()) && theInitOffsetFace.HasImage(it1.Value()))
++          {
++            aF = TopoDS::Face(theInitOffsetFace.Image(it1.Value()).First());
++          }
+         }
+       }
++      return aF;
++    };
++    // aOF[i][j]: beside the seam i and the sharp edge j
++    TopoDS_Face aOF[2][2];
++    bool        isFull = true;
++    for (int i = 0; i < 2; ++i)
++    {
++      for (int j = 0; j < 2; ++j)
++      {
++        aOF[i][j] = aBetween(aSeam[i], aSharp[j]);
++        isFull    = isFull && !aOF[i][j].IsNull();
++      }
++    }
++    if (!isFull || aOF[0][0].IsSame(aOF[1][1]) || aOF[0][1].IsSame(aOF[1][0]) || aOF[0][0].IsSame(aOF[0][1])
++        || aOF[1][0].IsSame(aOF[1][1]))
++    {
++      continue;
++    }
++    // The sections end on the seams across from each other: that of the
++    // sharp edge 0 on the seam i, that of the edge 1 on the other. The faces
++    // that cross between them are the one beside the edge 0 and the other
++    // seam, and the one beside the edge 1 and the seam i.
++    for (int i = 0; i < 2; ++i)
++    {
++      const TopoDS_Face& aOF1 = aOF[1 - i][0];
++      const TopoDS_Face& aOF2 = aOF[i][1];
++      if (IsDone(aOF1, aOF2))
++      {
++        continue;
++      }
++      const NCollection_List<TopoDS_Shape> aSmooth[2] = {SharedDescendants(aOF[i][0], aOF[i][1]),
++                                                         SharedDescendants(aOF[1 - i][0], aOF[1 - i][1])};
++      const NCollection_List<TopoDS_Shape> aSec[2]    = {SharedDescendants(aOF[0][0], aOF[1][0]),
++                                                         SharedDescendants(aOF[0][1], aOF[1][1])};
++      gp_Pnt aP0, aP1;
++      if (!EndOnSeam(aSec[0], aSmooth[0], BRep_Tool::Pnt(aV), aP0)
++          || !EndOnSeam(aSec[1], aSmooth[1], BRep_Tool::Pnt(aV), aP1)
++          || aP0.Distance(aP1) <= 10. * Precision::Confusion())
++      {
++        // the sections meet, as they mostly do, or end elsewhere
++        continue;
++      }
++      if (SectionBetweenSeams(aOF1, aOF2, aV, aSmooth, aSec, false))
++      {
++        break;
++      }
+     }
+   }
+ }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 685650f6..25a34f93 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -256,6 +256,20 @@ public:
+     const BRepAlgo_Image&                                                theInitOffsetFace);
+ 
+ private:
++  //! The descendants of the offset face theOF1 shared with theOF2.
++  NCollection_List<TopoDS_Shape> SharedDescendants(const TopoDS_Shape& theOF1, const TopoDS_Shape& theOF2) const;
++
++  //! Stores the section of two offsets whose faces meet only at theV where it
++  //! runs from the end of theSec[0] on theSmooth[0] to that of theSec[1] on
++  //! theSmooth[1]; false where there is none (mitcad#5510, mitcad#7243). Of
++  //! two such sections the nearest to theV is taken with theNearest, else none.
++  bool SectionBetweenSeams(const TopoDS_Face&                   theOF1,
++                           const TopoDS_Face&                   theOF2,
++                           const TopoDS_Vertex&                 theV,
++                           const NCollection_List<TopoDS_Shape> (&theSmooth)[2],
++                           const NCollection_List<TopoDS_Shape> (&theSec)[2],
++                           const bool                           theNearest);
++
+   //! (mitcad#5367) Where theSection, the section of the tubes along theE and
+   //! theOther, which meet at theV, leaves the tube along theE through its far
+   //! end, whose arc it shares with the tube along the next edge of the chain:
+@@ -307,8 +321,15 @@ public:
+     const BRepOffset_Analyse&                                                                         theAnalyse,
+     const BRepAlgo_Image& theInitOffsetFace);
+ 
+-  //! Returns the pairs of edges whose meeting point CuspTipsByArc or
+-  //! TurnsByArc gave (both ways round): they are not to be intersected in 2D
++  //! At a vertex where two smooth edges and two cut ones meet by turns, the
++  //! section of the two offsets whose faces meet only there, between the two
++  //! smooth edges' offsets (mitcad#7243). After ConnexIntByArc.
++  Standard_EXPORT void CornersOfSeamsByArc(const TopoDS_Shape&       theShapeInit,
++                                           const BRepOffset_Analyse& theAnalyse,
++                                           const BRepAlgo_Image&     theInitOffsetFace);
++
++  //! Returns the pairs of edges whose meeting point CuspTipsByArc,
++  //! CornersOfSeamsByArc or TurnsByArc gave (both ways round): they are not to be intersected in 2D
+   //! (mitcad#5510).
+   const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+     GivenMeetings() const
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 4fe6aa32..a83835bb 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -11017,6 +11017,8 @@ void BRepOffset_MakeOffset::Intersection3D(
+       Inter.TurnsByArc(myTurnVertices, myTurnPieces, myTurnWholeFaces, myAnalyse, myInitOffsetFace);
+       // and at the tips of cusps, between faces met only there (mitcad#5510)
+       Inter.CuspTipsByArc(myFaceComp, myAnalyse, myInitOffsetFace);
++      // and at corners of two smooth edges and two cut ones (mitcad#7243)
++      Inter.CornersOfSeamsByArc(myFaceComp, myAnalyse, myInitOffsetFace);
+     }
+     if (myJoin == GeomAbs_Arc && theVanished && theAcross)
+     {

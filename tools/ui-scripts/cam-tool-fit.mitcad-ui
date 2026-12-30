@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # The milling panels' Tool (mitcad#2590, GitHub mitcad/Mitcad#748;
 # app/COMMANDS.md "The CNC group"), the input script of
-# tools/ui-cam-tool-fit-test.sh (Linux) and
-# tools/ui-macos-cam-tool-fit-test.sh, on tools/ui-scripts/cam-tool-fit.json
-# (a router whose tool 1 is a ball end mill, tool 2 a flat end mill and
-# tool 3 an engraving cutter, Setup 1 on it with Pocket 1 saved with the
-# ball end mill; Setup 2 on a router with only a ball end mill and a
-# drill):
+# tools/ui-cam-tool-fit-test.sh (Linux), on tools/ui-scripts/cam-tool-fit.json
+# (a router whose tool 1 is a ball end mill, tool 2 a flat end mill and tool 3
+# an engraving cutter, Setup 1 on it with Pocket 1 saved with the ball end
+# mill; Setup 2 on a router with only a ball end mill and a drill):
 #
 #   1. Pocket 1 edited: its ball end mill shown and flagged at Tool, OK
 #      off; the flat end mill chosen instead, OK edits it;

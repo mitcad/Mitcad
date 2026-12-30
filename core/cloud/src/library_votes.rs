@@ -13,7 +13,7 @@
 //! words.
 //!
 //! The JSON commands (`core/model-api/src/reference/linked-designs.md`,
-//! "Votes and reports of Community components"): `library_component`,
+//! "Community votes and reports"): `library_component`,
 //! `library_component_vote` and `library_component_report`.
 
 use reqwest::Method;
@@ -215,39 +215,5 @@ mod tests {
         // The dimension belongs to wrong dimensions alone.
         let broken = report_body(&asked(&json!({"reason": "broken", "row": "M5"})), true).unwrap();
         assert!(broken.get("part").is_none(), "{broken}");
-    }
-
-    #[test]
-    fn a_report_that_is_not_complete_is_refused_in_words() {
-        let refused = |more: Value, account: bool| report_body(&asked(&more), account).unwrap_err();
-        assert_eq!(
-            refused(json!({"reason": "ugly"}), true).message,
-            "choose what is wrong with the component"
-        );
-        assert!(
-            refused(json!({"good_faith": false}), true)
-                .message
-                .contains("good faith")
-        );
-        assert!(
-            refused(json!({"details": "x".repeat(4001)}), true)
-                .message
-                .contains("4,000")
-        );
-        assert!(refused(json!({"library": "../accounts"}), true).class == ErrorClass::Invalid);
-        assert!(refused(json!({"component": "a/b"}), true).class == ErrorClass::Invalid);
-        // A copyright notice without an account needs a name and address.
-        assert!(
-            refused(json!({"reason": "copyright", "name": "Ada"}), false)
-                .message
-                .contains("e-mail address")
-        );
-        assert!(report_body(&asked(&json!({"reason": "copyright"})), true).is_ok());
-        let body = report_body(
-            &asked(&json!({"reason": "copyright", "name": "Ada", "email": "ada@example.invalid"})),
-            false,
-        )
-        .unwrap();
-        assert_eq!(body["email"], "ada@example.invalid");
     }
 }

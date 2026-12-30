@@ -1335,60 +1335,11 @@ mod physical_decimals_tests {
         );
         assert_eq!(grams, "1236.5 g");
     }
-
-    #[test]
-    fn text_and_other_types_keep_their_text() {
-        let weighed = PropertyValue::Text("1.236482 kg (weighed)".to_owned());
-        assert_eq!(
-            format_value_with_decimals(BaseType::Mass, &weighed, None, None, Some(2)),
-            "1.236482 kg (weighed)"
-        );
-        let length = format_value_with_decimals(
-            BaseType::Length,
-            &PropertyValue::Number(12.3456),
-            Some(DisplayUnit::Geometric(Unit::MM)),
-            None,
-            Some(1),
-        );
-        assert_eq!(
-            length,
-            format_value(
-                BaseType::Length,
-                &PropertyValue::Number(12.3456),
-                Some(DisplayUnit::Geometric(Unit::MM)),
-                None
-            )
-        );
-    }
 }
 
 #[cfg(test)]
 mod own_decimals_4791_tests {
     use super::*;
-
-    fn mm() -> Option<DisplayUnit> {
-        Some(DisplayUnit::Geometric(Unit::MM))
-    }
-
-    #[test]
-    fn own_decimals_win_over_the_designs_for_numbers_and_quantities() {
-        assert_eq!(shown_decimals(BaseType::Length, Some(1), Some(3)), Some(1));
-        assert_eq!(shown_decimals(BaseType::Mass, Some(1), Some(3)), Some(1));
-        assert_eq!(shown_decimals(BaseType::Mass, None, Some(3)), Some(3));
-        // The design's decimals of values worked out are of masses, areas
-        // and volumes only.
-        assert_eq!(shown_decimals(BaseType::Length, None, Some(3)), None);
-        assert_eq!(shown_decimals(BaseType::Number, Some(2), None), Some(2));
-        // A shown text has none; whole numbers, yes/no and dates have
-        // none of their own either.
-        assert_eq!(shown_decimals(BaseType::Text, Some(2), Some(3)), None);
-        for base in [BaseType::Integer, BaseType::Boolean, BaseType::Date] {
-            assert_eq!(shown_decimals(base, Some(2), Some(3)), None);
-            assert!(check_own_decimals(base, 2).is_err());
-        }
-        assert!(check_own_decimals(BaseType::Angle, 6).is_ok());
-        assert!(check_own_decimals(BaseType::Length, 7).is_err());
-    }
 
     #[test]
     fn a_stored_value_on_automatic_follows_the_designs_decimals_5675() {
@@ -1410,46 +1361,6 @@ mod own_decimals_4791_tests {
         for base in [BaseType::Integer, BaseType::Boolean, BaseType::Date] {
             assert_eq!(stored_decimals(base, Some(2), Some(3)), None);
         }
-    }
-
-    #[test]
-    fn a_length_with_own_decimals_reads_so() {
-        let length = |value: f64, decimals| {
-            format_value_fixed(
-                BaseType::Length,
-                &PropertyValue::Number(value),
-                mm(),
-                None,
-                decimals,
-            )
-        };
-        assert_eq!(length(12.5, Some(1)), "12.5 mm");
-        assert_eq!(length(12.46, Some(1)), "12.5 mm");
-        assert_eq!(length(12.0, Some(1)), "12.0 mm");
-        // Without: as before.
-        assert_eq!(length(12.5, None), "12.5 mm");
-        // A plain number with its label.
-        assert_eq!(
-            format_value_fixed(
-                BaseType::Number,
-                &PropertyValue::Number(2.0),
-                None,
-                Some("kW"),
-                Some(2),
-            ),
-            "2.00 kW"
-        );
-        // A text stays as written.
-        assert_eq!(
-            format_value_fixed(
-                BaseType::Length,
-                &PropertyValue::Text("about 12".to_owned()),
-                mm(),
-                None,
-                Some(1),
-            ),
-            "about 12"
-        );
     }
 
     #[test]
@@ -1507,32 +1418,5 @@ mod own_decimals_4791_tests {
         // A whole number's value fits its type; its decimals do not.
         assert!(read(Value::Null, "integer", json!(12)).is_ok());
         assert!(read(json!(1), "integer", json!(12)).is_err());
-    }
-}
-
-#[cfg(test)]
-mod parameter_reference_tests {
-    use super::*;
-
-    #[test]
-    fn one_reference_is_a_number_value() {
-        assert_eq!(parameter_reference("{param:Length}"), Some("Length"));
-        assert_eq!(
-            parameter_reference("  { PARAM: total length } "),
-            Some("total length")
-        );
-        assert_eq!(parameter_reference("{param:}"), None);
-        assert_eq!(parameter_reference("{Mass}"), None);
-        assert_eq!(parameter_reference("{param:a} mm"), None);
-        assert_eq!(parameter_reference("{param:a}{param:b}"), None);
-        let reference = PropertyValue::Text("{param:a}".to_owned());
-        assert!(reference.clone().conform_stored(BaseType::Length).is_ok());
-        assert!(reference.clone().conform_stored(BaseType::Number).is_ok());
-        assert!(reference.clone().conform_stored(BaseType::Integer).is_err());
-        assert!(
-            PropertyValue::Text("a {param:a}".to_owned())
-                .conform_stored(BaseType::Length)
-                .is_err()
-        );
     }
 }

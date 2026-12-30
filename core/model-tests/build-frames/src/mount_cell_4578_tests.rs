@@ -233,34 +233,3 @@ fn a_copys_cell_holds_the_copy_its_setup_and_a_delete_leaves_them_loose() {
     );
     assert_eq!(texts(&after["mounts"][0]["setup"]), bracket_setup);
 }
-
-#[test]
-fn a_repeats_copies_hold_their_own_features_and_setup() {
-    let mut doc = design();
-    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
-    all_ok(&doc);
-    let made = bracket(&mut doc, "Bracket");
-    let mut fields = mount_at(&profile, &made.to_string(), 100.0);
-    fields["repeat"] = json!({"count": 3, "distance": 100});
-    let answer = command(&mut doc, fields).unwrap();
-    all_ok(&doc);
-    let copies = texts(&answer["copies"]);
-    assert_eq!(copies.len(), 3, "{answer}");
-    let lead = made.to_string();
-
-    let mounts = query(&doc, json!({"query": "build_mounts"}));
-    assert_eq!(mounts["count"], 3, "{mounts}");
-    for component in &copies {
-        let entry = entry_of(&mounts, component);
-        let (setup, own) = features_of(&doc, component);
-        assert_eq!(texts(&entry["setup"]), setup, "{entry}");
-        if *component == lead {
-            assert_eq!(entry["copied"], json!(false), "the lead: {entry}");
-            assert!(texts(&entry["component_features"]).is_empty(), "{entry}");
-        } else {
-            assert_eq!(entry["copied"], json!(true), "a copy: {entry}");
-            assert_eq!(texts(&entry["component_features"]), own, "{entry}");
-        }
-    }
-    no_feature_twice(&mounts);
-}

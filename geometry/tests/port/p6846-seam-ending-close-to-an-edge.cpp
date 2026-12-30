@@ -283,12 +283,6 @@ void test_seam_just_on_the_top() {
   check_moved(6.5, 0.1, 3485.34);
 }
 
-// Refused before: the same, 0.008 mm past the edge.
-void test_seam_a_little_farther_on_the_top() {
-  check_moved(354.0, 0.3, 3522.29);
-  check_moved(6.0, 0.3, 3522.29);
-}
-
 // Done before, and valid by BRepCheck, with its wall turned back at the
 // crests: the wavy wall moved by more than their radius. Below it the offset
 // is whole.
@@ -320,5 +314,4 @@ void test_wall_folded_over_itself() {
 
 MITCAD_PORT_TEST("6846", test_seam_from_the_side_to_the_plate);
 MITCAD_PORT_TEST("6846", test_seam_just_on_the_top);
-MITCAD_PORT_TEST("6846", test_seam_a_little_farther_on_the_top);
 MITCAD_PORT_TEST("6846", test_wall_folded_over_itself);

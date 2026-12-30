@@ -22,6 +22,8 @@
 #     arrow along the axis, reversed; OK. The saved design: the joint keeps
 #     the axis, and the rack slides along it.
 #
+# Kept in the tests' cleanup: no other test tells what Slide Direction
+# takes, draws and saves.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-as-built-slide-direction-test.sh
 set -uo pipefail
@@ -30,7 +32,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-as-built-slide-direction.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-as-built-slide-direction.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 # The rack's long top edge (its sketch's first line, along its own X).
@@ -231,7 +233,10 @@ slide() {
 }
 
 ui_start_display
-slide "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  slide "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   slide "Docked" --chrome=docked
 fi

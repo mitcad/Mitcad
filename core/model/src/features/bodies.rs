@@ -121,7 +121,10 @@ impl<S: Clone> BodySet<S> {
 
 pub(crate) fn boolean_op(operation: Operation) -> Option<BooleanOp> {
     match operation {
-        Operation::NewBody | Operation::NewComponent => None,
+        Operation::NewBody
+        | Operation::NewComponent
+        | Operation::NewBodies
+        | Operation::NewComponents => None,
         Operation::Join => Some(BooleanOp::Join),
         Operation::Cut => Some(BooleanOp::Cut),
         Operation::Intersect => Some(BooleanOp::Intersect),

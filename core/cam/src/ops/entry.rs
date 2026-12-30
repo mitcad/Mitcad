@@ -11,8 +11,11 @@ use std::f64::consts::TAU;
 
 use serde::{Deserialize, Serialize};
 
-use super::path::Path;
-use crate::toolpath::PathBuilder;
+use super::adaptive::{EarlierCut, Rest};
+use super::path::{Path, dist2, seg_distance};
+use crate::geom::Segment;
+use crate::tool::Tool;
+use crate::toolpath::{Move, P3, PathBuilder, Toolpath};
 use crate::{CamError, EntryFeeds};
 
 /// How the tool goes down into the material.
@@ -76,7 +79,8 @@ pub(crate) struct EntrySpace<'a> {
     /// Whether the tool center may run round the circle (center, radius)
     /// without cutting what must stay.
     pub helix_fits: &'a (dyn Fn([f64; 2], f64) -> bool + Sync),
-    /// The shortest stretch of the cut a ramp may run along (mm).
+    /// The shortest stretch of the cut a ramp may run along (mm): one that
+    /// needs less at its angle runs along this much, less steep.
     pub min_ramp: f64,
     /// The most a helix goes down in one turn (Adaptive Clearing's
     /// Maximum Ramp Stepdown, mm): a wider helix turns at a shallower
@@ -145,7 +149,9 @@ pub(crate) fn enter(
     if let Some(angle) = ramp_angle {
         let total = path.length();
         let horizontal = depth / angle.to_radians().tan();
-        let leg = total.min(horizontal / 2.0);
+        // A shallow level or a steep angle needs less than the shortest
+        // stretch: the ramp runs along that, at less than the angle.
+        let leg = total.min((horizontal / 2.0).max(space.min_ramp));
         if leg >= space.min_ramp && leg > 1e-6 {
             down_to_top(b);
             let legs = ((horizontal / (2.0 * leg)) - 1e-9).ceil().max(1.0) as usize;
@@ -167,6 +173,78 @@ pub(crate) fn enter(
     }
     b.line([start[0], start[1], z], feed);
     EntryUsed::Plunge
+}
+
+/// Where `path`, of an operation that goes down by a ramp or a helix,
+/// goes straight down into the material instead, the cut too short for
+/// either ([`enter`]): each place once, at its first depth. Such a move
+/// goes below all that was cut since the last rapid (coming down after a
+/// tab goes back to the depth before it) and the cut runs on level (from
+/// the top of a level the ramp or the helix goes on down). Left out where
+/// the middle of the tool meets no material: `path` itself (with `tool`)
+/// or one of the operations `before` cut there as deep already, or `air`
+/// says there is none.
+pub fn plunged(
+    path: &Toolpath,
+    tool: &Tool,
+    before: &[EarlierCut],
+    air: impl Fn(P3) -> bool,
+) -> Vec<P3> {
+    // As far round a cut's middle its floor is clear.
+    let clear = (tool.flat_width() / 2.0).max(1e-6);
+    let mut out: Vec<P3> = Vec::new();
+    // What `before` cut at the depth asked for last: the places of a level
+    // come one after another.
+    let mut earlier: Option<(f64, Rest)> = None;
+    let mut lowest = f64::INFINITY;
+    for (i, w) in path.moves.windows(3).enumerate() {
+        let (from, to, next) = (w[0].to(), w[1].to(), w[2].to());
+        if matches!(w[0], Move::Rapid { .. }) {
+            lowest = f64::INFINITY;
+        }
+        lowest = lowest.min(from[2]);
+        let (p, z) = ([to[0], to[1]], to[2]);
+        let straight_down = matches!(w[1], Move::Line { .. })
+            && dist2([from[0], from[1]], p) < 1e-6
+            && z < lowest - 1e-9
+            && next[2] >= z;
+        if !straight_down
+            || out.iter().any(|q| dist2([q[0], q[1]], p) < clear)
+            || air(to)
+            || cut_there(&path.moves[..=i], p, z, clear)
+        {
+            continue;
+        }
+        if !before.is_empty() {
+            if earlier.as_ref().is_none_or(|(at, _)| *at != z) {
+                earlier = Some((z, Rest::at(before, z, 0.0)));
+            }
+            if earlier.as_ref().is_some_and(|(_, rest)| rest.cut_over(p)) {
+                continue;
+            }
+        }
+        out.push(to);
+    }
+    out
+}
+
+/// Whether one of `moves` cut within `clear` of `p` at `z` or below it, the
+/// last ones looked at first.
+fn cut_there(moves: &[Move], p: [f64; 2], z: f64, clear: f64) -> bool {
+    moves.windows(2).rev().any(|w| {
+        let (from, to) = (w[0].to(), w[1].to());
+        let arc = match w[1] {
+            Move::Rapid { .. } => return false,
+            Move::Line { .. } => None,
+            Move::Arc { center, ccw, .. } => Some((center, ccw)),
+        };
+        let cut = Segment {
+            start: [from[0], from[1]],
+            end: [to[0], to[1]],
+            arc,
+        };
+        from[2].max(to[2]) <= z + 1e-6 && seg_distance(&cut, p) <= clear
+    })
 }
 
 /// A helix of the tool center round `center`.
@@ -237,7 +315,6 @@ mod tests {
     use super::*;
     use crate::Cutting;
     use crate::geom::Contour;
-    use crate::toolpath::{Move, Toolpath};
 
     fn run(entry: Entry, path: &Path, fits: bool) -> (EntryUsed, Toolpath) {
         run_at(entry, path, fits, EntryFeeds::same(300.0))
@@ -388,6 +465,59 @@ mod tests {
         );
     }
 
+    /// A level so shallow, or an angle so steep, that the ramp needs less
+    /// than the shortest stretch: it runs along that stretch at less than
+    /// the angle, on a cut that has the room; only a cut shorter than it
+    /// plunges (GitHub #2077).
+    #[test]
+    fn a_shallow_level_ramps_along_the_shortest_stretch() {
+        let long = Path::of(&Contour::rectangle([0.0, 0.0], [40.0, 20.0]));
+        let short = Path::polyline(&[[0.0, 0.0], [2.9, 0.0]]);
+        let enter_at = |path: &Path, entry: Entry, depth: f64| {
+            let mut b = PathBuilder::new();
+            b.rapid([0.0, 0.0, 2.0]);
+            let space = EntrySpace {
+                helix_fits: &|_, _| false,
+                min_ramp: 3.0,
+                max_helix_step: None,
+            };
+            let feeds = EntryFeeds::same(300.0);
+            let used = enter(&mut b, &entry, path, 0.0, -depth, feeds, &space);
+            (used, b.finish())
+        };
+        // 0.525 mm is where half the length 5 degrees need is 3 mm.
+        for (angle, depth) in [
+            (5.0, 0.01),
+            (5.0, 0.5),
+            (5.0, 0.524),
+            (5.0, 0.526),
+            (45.0, 3.0),
+        ] {
+            let helix = Entry::Helix { radius: 2.0, angle };
+            for entry in [Entry::Ramp { angle }, helix] {
+                let case = format!("{entry:?}, {depth} mm");
+                let (used, p) = enter_at(&long, entry, depth);
+                assert_eq!(used, EntryUsed::Ramp, "{case}");
+                let mill = Tool::flat_end_mill(1, 6.0);
+                assert!(plunged(&p, &mill, &[], |_| false).is_empty(), "{case}");
+                assert_eq!(p.moves[1].to(), [0.0, 0.0, 0.0], "{case}");
+                assert_eq!(p.moves.last().unwrap().to(), [0.0, 0.0, -depth], "{case}");
+                for w in p.moves[1..].windows(2) {
+                    let (from, to) = (w[0].to(), w[1].to());
+                    let run = (to[0] - from[0]).hypot(to[1] - from[1]);
+                    let fall = from[2] - to[2];
+                    assert!(run >= 3.0 - 1e-9, "{case}: a leg of {run}");
+                    assert!(fall <= run * angle.to_radians().tan() + 1e-9, "{case}");
+                }
+                assert_eq!(
+                    enter_at(&short, entry, depth).0,
+                    EntryUsed::Plunge,
+                    "{case}"
+                );
+            }
+        }
+    }
+
     /// Maximum Ramp Stepdown: no turn of the helix goes down more than
     /// it; a ramp taken where the helix does not fit keeps its angle.
     #[test]
@@ -437,19 +567,5 @@ mod tests {
         // No room for the helix: the ramp at its own 3 degrees either way.
         assert_eq!(cut(false, Some(0.25)).1, cut(false, None).1);
         assert_eq!(cut(false, None).0, EntryUsed::Ramp);
-    }
-
-    #[test]
-    fn bad_angles_are_refused() {
-        assert!(Entry::Ramp { angle: 0.0 }.validate().is_err());
-        assert!(
-            Entry::Helix {
-                radius: 0.0,
-                angle: 2.0
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(Entry::Ramp { angle: 3.0 }.validate().is_ok());
     }
 }

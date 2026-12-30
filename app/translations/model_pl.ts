@@ -686,20 +686,16 @@
         <translation> oraz dalsze elementy: %1 (zobacz raport importu)</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> i w %1 innych miejscach</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> i w 1 innym miejscu</translation>
-    </message>
-    <message>
         <source> and along their sides</source>
         <translation> oraz wzdłuż ich boków</translation>
     </message>
     <message>
         <source> and its mirror image</source>
         <translation> i jej lustrzane odbicie</translation>
+    </message>
+    <message>
+        <source> and no </source>
+        <translation> i </translation>
     </message>
     <message>
         <source> at byte %1</source>
@@ -1728,14 +1724,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 (%2) mierzy teraz głębokość koła za linią, %3 zamiast %4: %5 jej używają</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) na ścianie (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) na ścianie %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>%1 (%2) używa %3 i może przesunąć to, co mierzy wymiar sterowany %4 (%5)</translation>
     </message>
@@ -1984,6 +1972,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 Insert the template before or after the pattern&apos;s operations.</source>
         <translation>%1 Wstaw szablon przed zabiegami szyku lub po nich.</translation>
+    </message>
+    <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L zamkniętej przestrzeni nie ma przetwornika ani tunelu i zostało pominięte.</translation>
     </message>
     <message>
         <source>%1 Left Slide</source>
@@ -2518,6 +2510,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie można przenieść %1 do samego siebie</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>%1: tego elementu nie można otworzyć w tej wersji MitCad; pozostaje w modelu bez zmian i można go tylko usunąć</translation>
+    </message>
+    <message>
         <source>%1 cannot be patterned or mirrored</source>
         <translation>Nie można powielić %1 szykiem ani odbić lustrzanie</translation>
     </message>
@@ -2960,6 +2956,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 cuts by other elements are not made</source>
         <translation>nie wykonano wycięć przez inne elementy: %1</translation>
+    </message>
+    <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB od %2 do %3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB na oktawę</translation>
     </message>
     <message>
         <source>%1 declares %2 bytes, more than the package&apos;s limit of %3</source>
@@ -3470,6 +3474,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 daje krzywe przekroju, których szkic 3D nie utrzymuje jako powiązanych</translation>
     </message>
     <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>%1 nie daje obudowie własnego rezonansu</translation>
+    </message>
+    <message>
         <source>%1 glyphs for %2 characters</source>
         <translation>glify: %1 dla znaków: %2</translation>
     </message>
@@ -3598,6 +3606,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 ma narożnik, który to odsunięcie musiałoby obejść; zamiast tego odsuń krzywą, z której powstał ten element</translation>
     </message>
     <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>%1 ma przetwornik, którego nie ma w badaniu: wybierz ponownie przetworniki tej grupy</translation>
+    </message>
+    <message>
         <source>%1 has a filename that is not UTF-8</source>
         <translation>%1 ma nazwę pliku, która nie jest w UTF-8</translation>
     </message>
@@ -3642,6 +3654,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: rozmiar gwintu o tym identyfikatorze już istnieje; identyfikator jest niepowtarzalny w obrębie miejsca</translation>
     </message>
     <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>%1 ma powietrze obudowy po obu stronach: wskaż ściany membrany w Danych przetwornika, aby było wiadomo, gdzie jest przód</translation>
+    </message>
+    <message>
         <source>%1 has an operation the setup does not have.</source>
         <translation>%1 ma operację, której instalator nie posiada.</translation>
     </message>
@@ -3670,16 +3686,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 ma stopnie swobody: %2</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>%1 ma rysunki w folderze Rysunki; najpierw je usuń lub zachowaj operację nowego komponentu</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>%1 ma własne operacje lub wystąpienia</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>%1 ma własne operacje lub wystąpienia; najpierw je usuń lub zachowaj operację nowego komponentu</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -3700,6 +3708,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has mode shapes, whose stresses are relative: no safety factor</source>
         <translation>%1 ma postacie drgań, których naprężenia są względne: brak współczynnika bezpieczeństwa</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>%1 ma więcej filtrów niż %2</translation>
     </message>
     <message>
         <source>%1 has more than one end condition</source>
@@ -3862,6 +3874,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma komponentu do wycięcia</translation>
     </message>
     <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>%1 nie ma membrany: wskaż ściany membrany w Danych przetwornika, aby MitCad wiedział, co się porusza</translation>
+    </message>
+    <message>
         <source>%1 has no configuration %2</source>
         <translation>%1 nie ma konfiguracji %2</translation>
     </message>
@@ -3940,6 +3956,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has no display size: only construction planes and axes are resized</source>
         <translation>%1 nie ma rozmiaru wyświetlania: rozmiar zmienia się tylko dla płaszczyzn i osi konstrukcyjnych</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>%1 nie ma przetwornika</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>%1 nie ma danych przetwornika</translation>
     </message>
     <message>
         <source>%1 has no edge frame</source>
@@ -4266,6 +4290,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma parametru %2</translation>
     </message>
     <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>%1 nie ma parametru długości: najpierw wybierz parametr modelu</translation>
+    </message>
+    <message>
         <source>%1 has no parent folder</source>
         <translation>%1 nie ma folderu nadrzędnego</translation>
     </message>
@@ -4364,6 +4392,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has no reply %2 (replies are numbered from 1)</source>
         <translation>%1 nie ma odpowiedzi %2 (odpowiedzi są numerowane od 1)</translation>
+    </message>
+    <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>%1 nie ma w zwrotnicy rezystora, cewki ani kondensatora</translation>
     </message>
     <message>
         <source>%1 has no result</source>
@@ -4624,6 +4656,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has nothing to probe: a pump study does not solve its bodies&apos; inside</source>
         <translation>%1 nie ma czego odczytywać w punktach pomiarowych: badanie pompy nie rozwiązuje wnętrza brył</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>%1 nie ma czego mierzyć: jego obrazy pobiera się według częstotliwości</translation>
     </message>
     <message>
         <source>%1 has nothing to solve</source>
@@ -5170,6 +5206,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to łącze: MitCad usuwa tylko folder, który sam utworzył</translation>
     </message>
     <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>%1 jest badaniem kolumny głośnikowej</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>%1 jest badaniem kolumny głośnikowej, które ma własne rozwiązywanie</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>%1 jest badaniem kolumny głośnikowej: jego obrazy według częstotliwości daje loudspeaker_picture</translation>
+    </message>
+    <message>
         <source>%1 is a mesh body, which cannot be written to %2 (only to STL, OBJ, BRep or 3MF)</source>
         <translation>%1 to bryła siatkowa, której nie można zapisać do %2 (tylko do STL, OBJ, BRep lub 3MF)</translation>
     </message>
@@ -5196,6 +5244,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is a parameter: give the value in &apos;let&apos; another name</source>
         <translation>%1 to parametr: nadaj wartości w &apos;let&apos; inną nazwę</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>%1 jest membraną bierną: nie jest podłączona do żadnego wzmacniacza</translation>
     </message>
     <message>
         <source>%1 is a plane, not an axis</source>
@@ -5574,6 +5626,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 służy do analizy; ścieżki mają jedną pozycję na klatkę</translation>
     </message>
     <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>%1: podano %2, o %3 % mniej niż %4 wynikające z pozostałych wartości</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>%1: podano %2, o %3 % więcej niż %4 wynikające z pozostałych wartości</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>%1: podano %2, o %3 dB mniej niż %4 wynikające z pozostałych wartości</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>%1: podano %2, o %3 dB więcej niż %4 wynikające z pozostałych wartości</translation>
+    </message>
+    <message>
         <source>%1 is gone</source>
         <translation>%1 już nie istnieje</translation>
     </message>
@@ -5668,6 +5736,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is in component %2, not in %3 where its link leads</source>
         <translation>%1 jest w komponencie %2, a nie w %3, do którego prowadzi jego łącze</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>%1 nie należy do żadnej grupy przetworników zwrotnicy</translation>
     </message>
     <message>
         <source>%1 is in no frame along sketch lines: `corners` treats every joint of such a frame; change one joint with `joint`</source>
@@ -6510,6 +6582,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest połączonym modelem; ponownie odczytywany jest tylko model połączony z pliku</translation>
     </message>
     <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>%1 nie jest badaniem kolumny głośnikowej</translation>
+    </message>
+    <message>
         <source>%1 is not a metal: only the fatigue of metals is calculated</source>
         <translation>%1 nie jest metalem: obliczane jest tylko zmęczenie metali</translation>
     </message>
@@ -6836,6 +6912,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is not attached</source>
         <translation>%1 nie jest dołączony</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>%1: niedostępne w tej wersji MitCad</translation>
     </message>
     <message>
         <source>%1 is not built</source>
@@ -7170,6 +7250,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest okrągły: %2</translation>
     </message>
     <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>%1: brak rozwiązania dla modelu w obecnym stanie</translation>
+    </message>
+    <message>
         <source>%1 is not solved here</source>
         <translation>%1 nie jest tutaj rozwiązywany</translation>
     </message>
@@ -7482,6 +7566,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 rozwiązano od 0 do %2 s: wybierz chwilę z tego przedziału</translation>
     </message>
     <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>%1 jest rozwiązywane za jednym razem: nie można zatrzymać po pewnym czasie i kontynuować później</translation>
+    </message>
+    <message>
         <source>%1 is square to its sketch</source>
         <translation>%1 jest prostopadły do swojego szkicu</translation>
     </message>
@@ -7728,6 +7816,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 knots for %2 control points of degree %3</source>
         <translation>węzły: %1 dla punktów kontrolnych: %2 przy stopniu %3</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>%1 nie prowadzi do żadnej zamkniętej komory obudowy</translation>
     </message>
     <message>
         <source>%1 leave %2 no value</source>
@@ -8054,6 +8146,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 musi być powyżej zera bezwzględnego (-273.15 °C), otrzymano %2 °C</translation>
     </message>
     <message>
+        <source>%1 must be at most %2</source>
+        <translation>%1: wartość może wynosić najwyżej %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>%1: wartość może wynosić najwyżej %2 %3</translation>
+    </message>
+    <message>
         <source>%1 must be at most %2, got %3</source>
         <translation>%1 może wynosić najwyżej %2, otrzymano %3</translation>
     </message>
@@ -8076,6 +8176,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 must be greater than zero</source>
         <translation>%1: musi być większe od zera</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>%1: wartość musi być większa od zera i wynosić najwyżej 1, a jest %2</translation>
     </message>
     <message>
         <source>%1 must be greater than zero, got %2</source>
@@ -8220,6 +8324,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 names no body placed in the design (a body, feature or component id such as F2.b0, F2 or C1, an occurrence path such as O1/O4, or a body&apos;s name)</source>
         <translation>%1 nie wskazuje żadnej bryły umieszczonej w modelu (identyfikator bryły, operacji lub komponentu, np. F2.b0, F2 lub C1, ścieżka wystąpienia, np. O1/O4, lub nazwa bryły)</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>%1 nie wskazuje żadnej krawędzi</translation>
     </message>
     <message>
         <source>%1 names no file</source>
@@ -9182,6 +9290,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 przeciąga się najpierw blisko końcówek</translation>
     </message>
     <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>%1 stoi swobodnie w komorze: obie strony membrany są w tym samym powietrzu</translation>
+    </message>
+    <message>
         <source>%1 stands in no free stretch between profiles</source>
         <translation>%1 nie stoi w żadnym wolnym odcinku między profilami</translation>
     </message>
@@ -9294,16 +9406,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 przejmuje nazwy brył z %2</translation>
     </message>
     <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>%1 przejmuje dane przetwornika od %2</translation>
+    </message>
+    <message>
         <source>%1 takes the expression %2</source>
         <translation>%1 przyjmuje wyrażenie %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2</source>
-        <translation>%1 przejmuje materiały z %2</translation>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>%1 przejmuje dane przepływu i dane przetwornika od %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>%1 przejmuje materiały z %2 %3</translation>
+        <source>%1 takes the materials of %2</source>
+        <translation>%1 przejmuje materiały z %2</translation>
     </message>
     <message>
         <source>%1 takes the mode %2, not %3</source>
@@ -9314,8 +9430,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 przyjmuje parametr %2</translation>
     </message>
     <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>%1 przejmuje pozycje kupowane i dane przetwornika od %2</translation>
+    </message>
+    <message>
         <source>%1 takes the purchased items of %2</source>
         <translation>%1 przejmuje elementy kupowane obiektu %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>%1 przejmuje pozycje kupowane, dane przepływu i dane przetwornika od %2</translation>
     </message>
     <message>
         <source>%1 takes tools 1 to 100 in its spindle; give %2 a number from 1 to 100.</source>
@@ -9380,6 +9504,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 times for %2 frames: give one time code per frame</source>
         <translation>czasy: %1, klatki: %2; podaj jeden kod czasowy na klatkę</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>od %1 do %2 Hz, na oktawę: %3</translation>
     </message>
     <message>
         <source>%1 to be %2, got %3 %4</source>
@@ -10026,16 +10154,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Model elementu %1 nie ma żadnego z układów otworów elementu %2; jego łącznik trafia na układ ściany</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>zasady modelu %1 nie pozwalają mu odwoływać się do innych komponentów: jego otwory nie mogą podążać za %2; zezwól mu na odwoływanie się do innych</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>Zasady modelu komponentu %1 nie pozwalają, by inne komponenty się do niego odwoływały: %2 nie można połączyć; zezwól na odwołania z innych komponentów</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>zasady modelu %1 nie pozwalają innym komponentom odwoływać się do niego: otwory profilu nie mogą za nim podążać; zezwól na odwołania z innych</translation>
     </message>
     <message>
         <source>%1&apos;s diameter %2 is now %3</source>
@@ -11654,10 +11774,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest testem upadku</translation>
     </message>
     <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>%1 nie jest badaniem śmigła, pompy, opływu ani samolotu: tylko one podają parametry modelu i zachowują wyniki</translation>
-    </message>
-    <message>
         <source>%1 is not a topology optimization</source>
         <translation>%1 nie jest optymalizacją topologii</translation>
     </message>
@@ -12062,10 +12178,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: build.%2%3 wynosi %4 mm; musi wynosić %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: brak build.%2%3</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: build.%2.config nie jest nazwą wiersza</translation>
     </message>
@@ -12144,10 +12256,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: build.%2profile %3 nie jest żadną z wartości %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: build.%2thread nie jest oznaczeniem gwintu</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -12528,18 +12636,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: unieruchomiony w miejscu (brak powiązania: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: zamiast tego zlicowano z końcem %3 elementu %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: zamiast tego zlicowano z końcem %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: zamiast tego zlicowano z końcem %2 ściany %3</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -13414,10 +13510,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: %2 %3 miałby %4 mm, mniej niż minimalna długość tarcicy %5 mm: pominięto</translation>
     </message>
     <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: średnica %2 jest o %3 %4 niż średnica %5 gwintu</translation>
-    </message>
-    <message>
         <source>%1: the %2 of a curve is natural; make it free or tangent first</source>
         <translation>%1: %2 krzywej ma warunek naturalny; najpierw ustaw warunek swobodny lub styczny</translation>
     </message>
@@ -14008,10 +14100,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: the thread cut body %2 into %3 pieces</source>
         <translation>%1: gwint podzielił bryłę %2 na %3 części</translation>
-    </message>
-    <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: gwint przeciął ściankę %2 znajdującą się za ścianą</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of a body</source>
@@ -14891,6 +14979,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
             <numerusform>Łańcuch styczny zaokrąglenia kończy się tam, gdzie spotykają się inne ostre krawędzie: %n krawędź, która go przedłuża, pozostaje ostra.</numerusform>
             <numerusform>Łańcuch styczny zaokrąglenia kończy się tam, gdzie spotykają się inne ostre krawędzie: %n krawędzie, które go przedłużają, pozostają ostre.</numerusform>
             <numerusform>Łańcuch styczny zaokrąglenia kończy się tam, gdzie spotykają się inne ostre krawędzie: %n krawędzi, które go przedłużają, pozostaje ostrych.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Narzędzie schodzi prosto w dół w X%1 Y%2 i w %n innym miejscu: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w X%1 Y%2 i w %n innych miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w X%1 Y%2 i w %n innych miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Narzędzie schodzi prosto w dół w %n miejscu: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w %n miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w %n miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2 i w %n innym miejscu: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2 i w %n innych miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2 i w %n innych miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w %n miejscu: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w %n miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
+            <numerusform>Narzędzie schodzi prosto w dół w głąb materiału w %n miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -21940,10 +22060,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Test upadku: bryły spadają na twardą podłogę lub uderza w nie twarda kula, rozwiązywane w czasie</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Listy rozwijane w Wyciągnięciu</translation>
-    </message>
-    <message>
         <source>Duplicate CAM Operation</source>
         <translation>Duplikuj zabieg CAM</translation>
     </message>
@@ -26720,6 +26836,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
 </translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  historia parametryczna zachowana: zachowano %1, jeszcze się nie budują</translation>
+    </message>
+    <message>
         <source> (on the opposite face, parallel kerfs need the other hand)</source>
         <translation> (na przeciwnej ścianie równoległe nacięcia wymagają przeciwnego kierunku nawinięcia)</translation>
     </message>
@@ -26746,6 +26866,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source> is ambiguous after </source>
         <translation> jest niejednoznaczne po </translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> ze słojami wzdłuż słojów arkusza</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is not a rib&apos;s key, as &quot;r1:root&quot;, &quot;r1:p1.3&quot; or &quot;r1:x1&quot;</source>
@@ -26804,6 +26928,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 %2: cel Najlżejszy sprawdza kształt jako bryłę, która jest podparta i obciążona na ścianach: wybierz ściany zamiast krawędzi i wierzchołków</translation>
     </message>
     <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>%1 (%2 %3) nie mieści się na żadnym arkuszu%4: dodaj większy arkusz lub pomiń ten komponent</translation>
+    </message>
+    <message>
         <source>%1 (%2) is not a Flatten Board feature</source>
         <translation>%1 (%2) nie jest operacją Wyprostuj deskę</translation>
     </message>
@@ -26824,8 +26952,104 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 (koniec ścieżki w punkcie (%2, %3, %4); %5)</translation>
     </message>
     <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 większa niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 większa niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 mniejsza niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 mniejsza niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) na ścianie (Ø%3): gwint przeciął ściankę (%4) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 większa niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 większa niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 mniejsza niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 mniejsza niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) na ścianie %3 (Ø%4): gwint przeciął ściankę (%5) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 większa niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 większa niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 mniejsza niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 mniejsza niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): gwint przeciął ściankę (%5) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 większa niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 większa niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 mniejsza niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 mniejsza niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): gwint przeciął ściankę (%6) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 – powierzchnie sterowe</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 – listwy krawędziowe</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 – tuleja wewnętrzna</translation>
+    </message>
+    <message>
         <source>%1 Its numbers are not used.</source>
         <translation>%1 Jego wartości nie są używane.</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 – tuleja zewnętrzna</translation>
     </message>
     <message>
         <source>%1 Pa at %2</source>
@@ -26834,6 +27058,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 To save without it, give leave_out_bodies true.</source>
         <translation>%1 Aby zapisać bez tego, podaj leave_out_bodies true.</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>%1 ma już w geometrii konstrukcyjnej folder o nazwie %2</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>%1 ma już wśród szkiców folder o nazwie %2</translation>
     </message>
     <message>
         <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
@@ -26880,6 +27112,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 pęka przy odkształceniu plastycznym, więc najpierw musi się uplastycznić</translation>
     </message>
     <message>
+        <source>%1 came into the plan</source>
+        <translation>Do planu doszedł komponent %1</translation>
+    </message>
+    <message>
         <source>%1 cannot be cut</source>
         <translation>%1 nie można przeciąć</translation>
     </message>
@@ -26896,8 +27132,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie można zastąpić %1 łączem, dopóki %2 współpracuje z %3 w nim: połączony komponent nie zachowuje wielowypustów, z którymi można współpracować; najpierw podaj własne wymiary dla %4</translation>
     </message>
     <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>Nie można wyciąć %1: %2</translation>
+    </message>
+    <message>
         <source>%1 cannot be updated beside this design</source>
         <translation>nie można zaktualizować %1 obok tego modelu</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>Nie można zapisać %1: komponent tej bryły nie jest nigdzie umieszczony; ukryj komponent, aby wyeksportować pozostałe</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>Nie można zapisać %1: siatka tej bryły ma punkty bez położenia; ukryj bryłę, aby wyeksportować pozostałe</translation>
     </message>
     <message>
         <source>%1 cannot stop a program for a tool change by hand: post the operations of each tool as a program of their own.</source>
@@ -26928,6 +27176,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie dało się połączyć ze sobą: nie udało się utworzyć z nich połączonej bryły, jak może się zdarzyć, gdy ich ściany leżą prawie na sobie; przesuń je o niewielką wartość lub łącz mniej brył naraz</translation>
     </message>
     <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>nie udało się utworzyć %1 z nowej części</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>nie udało się zmierzyć: %1 (%2)</translation>
+    </message>
+    <message>
         <source>%1 cuts another body than %2: a Bend Board bends one board</source>
         <translation>%1 tnie inną bryłę niż %2: Wygnij deskę wygina jedną deskę</translation>
     </message>
@@ -26946,6 +27202,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 do not lie in one plane</source>
         <translation>%1 nie leżą w jednej płaszczyźnie</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>%1 nie pasuje do pozostałych wyborów. Zamiast tego zostanie umieszczony komponent %2.</translation>
     </message>
     <message>
         <source>%1 edges found again after an earlier change renumbered the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
@@ -26980,20 +27240,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 ma nacięcie tam, gdzie ma je %2</translation>
     </message>
     <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>%1 ma płytę: najpierw ją usuń</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>%1 ma przekrój, który się nie zamyka: zmień grubość lub część cięciwy</translation>
+    </message>
+    <message>
         <source>%1 has a size for this round end, but not with the other options chosen: change them or choose the size</source>
         <translation>%1 ma rozmiar dla tego okrągłego końca, ale nie z pozostałymi wybranymi opcjami: zmień je lub wybierz rozmiar</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>%1 ma zaślepkę: najpierw ją usuń</translation>
     </message>
     <message>
         <source>%1 has colors on its triangles but none of its own</source>
         <translation>%1 ma kolory na trójkątach, ale nie ma własnego</translation>
     </message>
     <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>%1 ma rysunki w swoim folderze Rysunki; najpierw je usuń lub zachowaj %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>%1 ma własne operacje lub wystąpienia; najpierw je usuń lub zachowaj %2</translation>
+    </message>
+    <message>
         <source>%1 has features, components or drawings of its own and would go with its body: delete them first</source>
         <translation>%1 ma własne operacje, komponenty lub rysunki, które zniknęłyby razem z bryłą: najpierw je usuń</translation>
     </message>
     <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>%1 nie ma skoku zwykłego: podaj także skok</translation>
+    </message>
+    <message>
         <source>%1 has no cosmetic thread to model</source>
         <translation>%1 nie ma gwintu kosmetycznego do zamodelowania</translation>
+    </message>
+    <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>%1 nie ma krzywej do objęcia (%2)</translation>
     </message>
     <message>
         <source>%1 has no cutting values.</source>
@@ -27004,8 +27292,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma parametrów skrawania: wybierz w Bibliotece materiałów, jak się skrawa, lub wpisz prędkości.</translation>
     </message>
     <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>%1 nie ma za płytą płaskiego boku na jej śruby</translation>
+    </message>
+    <message>
         <source>%1 has no flow data</source>
         <translation>%1 nie ma danych przepływu</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>%1 nie ma w geometrii konstrukcyjnej folderu %2</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>%1 nie ma wśród szkiców folderu %2</translation>
     </message>
     <message>
         <source>%1 has no free motion</source>
@@ -27024,6 +27324,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma wpustu do wałka %2 mm. Wpusty tej normy są do wałków powyżej %3 mm do %4 mm: zmień wałek lub wybierz Rozmiar.</translation>
     </message>
     <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>%1 nie ma długości: niech kończy się dalej od swojego początku</translation>
+    </message>
+    <message>
         <source>%1 has no newer sheet rules to take</source>
         <translation>%1 nie ma nowszych reguł blachy do przyjęcia</translation>
     </message>
@@ -27036,8 +27340,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma rekordu</translation>
     </message>
     <message>
+        <source>%1 has no result to compare</source>
+        <translation>%1 nie ma wyniku do porównania</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>%1 nie ma wyniku do zmierzenia</translation>
+    </message>
+    <message>
         <source>%1 has no result, so it places nothing; fix it first</source>
         <translation>%1 nie ma wyniku, więc niczego nie umieszcza; najpierw napraw tę operację</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>%1 nie ma wyniku: lista części powstanie, gdy będzie można go utworzyć</translation>
     </message>
     <message>
         <source>%1 has no results: solve it first</source>
@@ -27062,6 +27378,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1 nie ma pierścienia do wałka %2 mm. Najbliższe rozmiary to %3 mm i %4 mm: zmień wałek, wybierz Rozmiar lub użyj opcji Własny rowek pod pierścień.</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>%1 nie ma przekroju, do którego można dociąć</translation>
     </message>
     <message>
         <source>%1 has no sheet rules %2</source>
@@ -27092,12 +27412,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma rozciągnięcia: ma je tylko badanie nieliniowe z dużymi przemieszczeniami</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>%1 nie ma takiego arkusza</translation>
+    </message>
+    <message>
         <source>%1 has no tangent at its end</source>
         <translation>%1 nie ma stycznej na końcu</translation>
     </message>
     <message>
+        <source>%1 has no value</source>
+        <translation>%1 nie ma wartości</translation>
+    </message>
+    <message>
         <source>%1 has none of the wood of the board %2 bent</source>
         <translation>%1 nie zawiera drewna z deski wygiętej przez %2</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>%1 ma części bez materiału, które liczą się jako stal: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>%1 zawiera części struktury skrzydła: powiąż element ze strukturą skrzydła, a będzie leciał z zewnętrznym kształtem skrzydła</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>%1 ma niezapisane zmiany; zapisz ten model przed naprawą powiązań projektu, aby można było sprawdzić jego powiązania komponentów</translation>
     </message>
     <message>
         <source>%1 holes are</source>
@@ -27128,6 +27468,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 w tym rozmiarze nie pasuje do okrągłego końca o średnicy %2 mm</translation>
     </message>
     <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>%1 ma długość %2 mm: płyta o grubości %3 mm w tym miejscu nic z niego nie pozostawi</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>%1 to %2, a nie %3: wybierz %4, aby zmienić</translation>
+    </message>
+    <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>%1 jest łącznikiem: usuń go i połącz złącze innym</translation>
+    </message>
+    <message>
         <source>%1 is a cooling study</source>
         <translation>%1 jest badaniem chłodzenia</translation>
     </message>
@@ -27140,12 +27492,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to arkusz cięcia: jego komponenty pozostają na jego jedynym arkuszu</translation>
     </message>
     <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>%1 jest elementem złącznym: inny zajmie jego miejsce za pomocą build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>%1 jest elementem szkieletu drewnianego: zmień części szkieletu za pomocą `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>%1 jest zamontowanym komponentem: inny zajmie jego miejsce po użyciu polecenia Zastąp komponent</translation>
+    </message>
+    <message>
         <source>%1 is a reference curve</source>
         <translation>%1 jest krzywą odniesienia</translation>
     </message>
     <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>%1 to plan cięcia: edytuj zamiast tego plan cięcia (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>%1 to plan cięcia: zapisuje się go jako PDF lub SVG</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>%1 to plan cięcia: zapisuje się go jako PDF lub SVG poleceniem export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>%1 to profil z rowkami: wycięcie jest dla rur, prętów i belek</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>%1 to bryła powierzchniowa, która nie ma objętości; Część wspólna wymaga nakładających się brył objętościowych: wskaż zamiast niej bryłę objętościową lub najpierw utwórz z niej taką poleceniem Pogrubienie</translation>
+    </message>
+    <message>
         <source>%1 is a whole number from 1 to 100</source>
         <translation>%1 to liczba całkowita od 1 do 100</translation>
+    </message>
+    <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>%1 dotyczy skrzydła: nie przyjmuje wskazań</translation>
     </message>
     <message>
         <source>%1 is already bent</source>
@@ -27158,6 +27546,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is already flat</source>
         <translation>element %1 jest już płaski</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>%1 już jest w folderze: wybierz inny folder albo pozwól zastąpić pliki</translation>
     </message>
     <message>
         <source>%1 is ambiguous after an earlier change: %2</source>
@@ -27188,8 +27580,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 ma wartość od 0° do 89°</translation>
     </message>
     <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>%1 podaje się przez odległość albo przez współczynnik, tylko jedno z nich</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>%1 podano dwa razy: wybierz dwie struktury skrzydła</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>%1 znajduje się w %2, a nie w %3, którego geometrię obejmuje obwiednia</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>%1 należy do zestawu w rozstawie: wszystkie jego elementy zmieniają się razem</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>%1 jest w innym komponencie: wartość skrzydła mierzy się we własnym komponencie skrzydła</translation>
+    </message>
+    <message>
         <source>%1 is in another component: a wing structure is made in a wing of its own component</source>
         <translation>%1 jest w innym komponencie: strukturę skrzydła tworzy się w skrzydle jej własnego komponentu</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>%1 jest teraz powiązany z %2</translation>
     </message>
     <message>
         <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
@@ -27204,12 +27620,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskazano %1, ale to nie jest koniec</translation>
     </message>
     <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>%1 nie jest częścią z karty Budowa: nie ma części do zmiany</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>%1 nie jest częścią z karty Budowa: nie ma go już na liście cięć</translation>
+    </message>
+    <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>%1 nie jest komponentem z karty Budowa</translation>
+    </message>
+    <message>
         <source>%1 is no cutting number: %2</source>
         <translation>%1 nie jest parametrem skrawania: %2</translation>
     </message>
     <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>%1 nie jest ani szkieletem, ani jego elementem</translation>
+    </message>
+    <message>
         <source>%1 is no length</source>
         <translation>%1 nie jest długością</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>%1 nie jest już częścią arkuszową modelu: pomiń ją w planie cięcia</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>%1 nie jest już wykonany z części z biblioteki: jego model zniknął wraz z operacją, która go umieściła</translation>
     </message>
     <message>
         <source>%1 is no longer the board %2 bent</source>
@@ -27220,12 +27660,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest metodą wytwarzania; dostępne metody to %2</translation>
     </message>
     <message>
+        <source>%1 is no member</source>
+        <translation>%1 nie jest elementem konstrukcyjnym</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>%1 nie jest elementem konstrukcyjnym z karty Budowa</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>%1 nie jest elementem umieszczonym przez kartę Budowa</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>%1 nie jest elementem umieszczonym przez kartę Budowa: płytę szkieletu zakłada się na taki element</translation>
+    </message>
+    <message>
         <source>%1 is no mounted component: a mount joins the series of a mounted one</source>
         <translation>%1 nie jest zamontowanym komponentem: montaż dołącza do serii zamontowanego</translation>
     </message>
     <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 nie jest opcją pliku %2 tworzonego przy zapisie: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>%1 nie jest profilem przyciętym na długość: płytę szkieletu zakłada się na profil lub rurę</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>%1 nie jest profilem przyciętym na długość: tylko taki może zająć miejsce umieszczonego profilu</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>%1 nie jest profilem przyciętym na długość: tylko taki może przyjąć inną część</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>%1 nie jest profilem ani rurą</translation>
     </message>
     <message>
         <source>%1 is no region: european or american</source>
@@ -27248,12 +27720,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest operacją Przesuń dla komponentów; tylko taka operacja może zostać zachowana jako umiejscowienie</translation>
     </message>
     <message>
+        <source>%1 is not a Propeller</source>
+        <translation>%1 nie jest śmigłem</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>%1 nie jest plikiem płytki drukowanej</translation>
+    </message>
+    <message>
         <source>%1 is not a cooling study</source>
         <translation>%1 nie jest badaniem chłodzenia</translation>
     </message>
     <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>%1 nie jest ścianą, krawędzią, wierzchołkiem, krzywą szkicu ani punktem</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>%1 nie jest plikiem</translation>
+    </message>
+    <message>
         <source>%1 is not a library component: its threads are changed in its own design</source>
         <translation>%1 nie jest komponentem z biblioteki: jego gwinty zmienia się w jego własnym modelu</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>%1 nie jest powiązanym modelem; tylko model powiązany z pliku ma plik do wskazania</translation>
     </message>
     <message>
         <source>%1 is not a manufacturing check</source>
@@ -27262,6 +27754,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is not a material domain of this sheet</source>
         <translation>%1 nie jest obszarem materiału tej blachy</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>%1 nie jest profilem przyciętym na długość: koniec wycina się do takiego profilu</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>%1 nie jest profilem przyciętym na długość: nie ma końców do wycięcia</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>%1 nie jest prostokątem: pomiń tę część lub wytnij prostokąt wokół niej</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>%1 nie jest grupą żeber struktury</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>%1 nie jest planem cięcia</translation>
     </message>
     <message>
         <source>%1 is not a tolerance stack</source>
@@ -27284,6 +27796,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie łączy się z panelem stałym</translation>
     </message>
     <message>
+        <source>%1 is not construction geometry</source>
+        <translation>%1 nie jest geometrią konstrukcyjną</translation>
+    </message>
+    <message>
         <source>%1 is not flattened by %2</source>
         <translation>element %1 nie jest wyprostowany przez %2</translation>
     </message>
@@ -27292,8 +27808,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie działa w miejscu znacznika osi czasu</translation>
     </message>
     <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>%1 nie znajduje się w komponencie źródła: wskaż ponownie</translation>
+    </message>
+    <message>
         <source>%1 is not in the flat pattern</source>
         <translation>%1 nie występuje w rozwinięciu</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>%1 nie należy do szkieletu</translation>
     </message>
     <message>
         <source>%1 is not mounted by Mount Component: there is no mount to take out</source>
@@ -27304,8 +27828,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie leży na tym samym prostym odcinku deski co %2: wygnij każde osobną operacją Wygnij deskę</translation>
     </message>
     <message>
+        <source>%1 is now %2 %3</source>
+        <translation>%1 ma teraz wymiary %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>%1 ma teraz grubość %2</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>%1 ma teraz materiał: %2</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>%1 jest otwarty i jego powiązania komponentów muszą się zmienić; zamknij ten model przed naprawą powiązań projektu, a następnie otwórz go ponownie</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>%1 jest nieaktualny względem modelu: oblicz go ponownie</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>%1 znajduje się poza projektem</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>%1 znajduje się poza projektem modelu %2</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>%1 wskazano więcej niż raz</translation>
+    </message>
+    <message>
         <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
         <translation>%1 jest umieszczany także przez %2; operacja Przesuń jest zachowywana jako umiejscowienie tylko wtedy, gdy żadna inna operacja nie umieszcza jej komponentów</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>%1 jest umieszczony na końcu %2 elementu %3: zaślepka wymaga wolnego końca</translation>
     </message>
     <message>
         <source>%1 is posed; reset its pose first</source>
@@ -27320,6 +27880,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 jest wygaszony, więc niczego nie umieszcza; najpierw cofnij wygaszenie</translation>
     </message>
     <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>%1 należy teraz do zdalnego repozytorium: wersje z tego projektu zmieniały tylko to, co jest ukryte lub widoczne; są zachowane w %2</translation>
+    </message>
+    <message>
         <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
         <translation>%1 ma miejscami grubość mniejszą niż dwie komórki, więc ciepło rozchodzi się w tej bryle łatwiej lub trudniej niż w rzeczywistości. Pomagają mniejsze komórki.</translation>
     </message>
@@ -27330,6 +27894,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 joins wood across the bend of %2: join it to one side of the bend</source>
         <translation>%1 łączy drewno w poprzek gięcia %2: dołącz je po jednej stronie gięcia</translation>
+    </message>
+    <message>
+        <source>%1 kept to be repaired</source>
+        <translation>zachowano do naprawienia: %1</translation>
     </message>
     <message>
         <source>%1 left (%2): the cutter&apos;s side does not lie between the edge&apos;s faces. A lollipop mill breaks edges of more angles.</source>
@@ -27344,12 +27912,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Niezałamane: %1 (%2). Na drodze narzędzia w dół jest jeszcze półfabrykat. Przewierć na wylot %3</translation>
     </message>
     <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>%1 odwołuje się do %2, więc %3 stałby się swoim własnym komponentem</translation>
+    </message>
+    <message>
         <source>%1 may have at most %2 characters</source>
         <translation>%1 może mieć najwyżej tyle znaków: %2</translation>
     </message>
     <message>
         <source>%1 measured masses of the inserted design are left out: what they were set on is not in the copy</source>
         <translation>pominięto zmierzone masy wstawionego modelu (%1): tego, do czego były przypisane, nie ma w kopii</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>%1 nie styka się końcem z końcem innego elementu: nakładka leży na złączu dwóch elementów w linii</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>%1 nie styka się z innym elementem: płytę czołową przykręca się do innego elementu</translation>
     </message>
     <message>
         <source>%1 mm3, %2 mm deep</source>
@@ -27388,6 +27968,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie podąża już za połączonym modelem: jest teraz parametrem użytkownika tego modelu, z ostatnią wartością</translation>
     </message>
     <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>niezbudowane, zachowano do naprawienia: %1</translation>
+    </message>
+    <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
         <translation>%1 numeruje narzędzia od 1; nadaj narzędziu %2 inny numer.</translation>
     </message>
@@ -27398,6 +27982,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 of %2 components&apos; bodies do not lie within the boxes the assembly stores for them</source>
         <translation>bryły %1 z %2 komponentów nie leżą w prostopadłościanach zakresu zapisanych dla nich w złożeniu</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1 z %2 komponentów: więcej słów w search zawęża listę, a offset podaje następne</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1 z %2 komponentów: więcej słów w search zawęża listę, a offset %3 podaje następne</translation>
     </message>
     <message>
         <source>%1 of %2: its parts lead through %3, which would leave %4</source>
@@ -27440,12 +28032,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>część jej ścian (%1) nie daje żadnej krawędzi (%2): może brakować krawędzi, na których tam działała</translation>
     </message>
     <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>kawałki (%3, %2), sztuk: %1</translation>
+    </message>
+    <message>
         <source>%1 of the %2 areas of the Boundary have nothing to cut and are left out.</source>
         <translation>Obszary Granicy bez niczego do obróbki, pominięte: %1 z %2.</translation>
     </message>
     <message>
         <source>%1 of the assembly&apos;s components could not be read: left out</source>
         <translation>nie można było odczytać komponentów złożenia (%1): pominięto je</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>%1 lub jeden z należących do niego kołków leży poza cięciwą</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>%1, wskazane jako źródło, już nie istnieje: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>%1, wskazane jako źródło, już nie istnieje: wskaż ponownie</translation>
     </message>
     <message>
         <source>%1 pictures of annotations have no data in the file and did not come in</source>
@@ -27484,12 +28092,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wiersze bez tolerancji: %1; podaj ją dla nich albo wybierz tolerancję ogólną łańcucha</translation>
     </message>
     <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>%1 biegnie wzdłuż elementu: koniec wycina się do elementu, z którym się styka</translation>
+    </message>
+    <message>
         <source>%1 sits in its groove one way: turn off Flip</source>
         <translation>%1 pasuje do swojego rowka tylko w jednym położeniu: wyłącz Odwróć</translation>
     </message>
     <message>
         <source>%1 slides without limits: give the range to check, from and to</source>
         <translation>%1 przesuwa się bez ograniczeń: podaj zakres do sprawdzenia, od i do</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>%1 zaczyna się i kończy na cięciwie według współczynnika, odległości lub dźwigara, tylko jednego z nich</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>%1 pozostaje na miejscu, ale nie pasuje do %2: pasuje do %3, %4 to %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>%1 pozostaje na miejscu: nie można go było ponownie umieścić na nowej części (%2)</translation>
     </message>
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
@@ -27536,6 +28160,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 oddzielono od wygiętej deski i nie można tego przełączyć: skopiuj deskę poleceniem Przesuń/kopiuj i przetnij każdą kopię osobno</translation>
     </message>
     <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>%1 nic nie waży, więc nie ma środka ciężkości: nadaj częściom materiały</translation>
+    </message>
+    <message>
         <source>%1 would close on itself</source>
         <translation>krzywa %1 zamknęłaby się na sobie</translation>
     </message>
@@ -27554,6 +28182,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 yields and does not take its shape back.</source>
         <translation>%1 uplastycznia się i nie odzyskuje kształtu.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>Koniec %2 elementu %1 pozostaje zakończony prostopadle: usunięto %3, na który natrafiał.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>Zasady modelu komponentu %1 nie pozwalają, by inne komponenty się do niego odwoływały: otwory nie mogą za nim podążać; zezwól na odwołania z innych komponentów</translation>
     </message>
     <message>
         <source>%1&apos;s extension does not meet the target</source>
@@ -27586,6 +28222,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1&apos;s kerfs lie between %2&apos;s</source>
         <translation>nacięcia %1 leżą między nacięciami %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s new components</source>
+        <translation>Nowe komponenty (%1)</translation>
     </message>
     <message>
         <source>%1&apos;s results are out of date: solve it again first</source>
@@ -27628,6 +28268,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: %2 nazywa się teraz %3, tak jak w %4; jeśli stara nazwa została wybrana w tym modelu, zmień ją ponownie</translation>
     </message>
     <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: %2 leży za końcem skrzydła</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: elementy osi czasu (%2): parametryczne %3, częściowe %4, zastępcze %5, pominięte %6, nieudane %7; %8</translation>
+    </message>
+    <message>
         <source>%1: %2: its face has a fan or a vent already</source>
         <translation>%1: %2: jego ściana ma już wentylator lub otwór wentylacyjny</translation>
     </message>
@@ -27668,6 +28316,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: chłodzenie nie ma przypadków obciążenia</translation>
     </message>
     <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: używana przez niego ściana na %2 nie istnieje przy tych opcjach; pozostaje oznaczony jako uszkodzony, dopóki opcje znów nie będą miały tej ściany lub nie otrzyma innej ściany</translation>
+    </message>
+    <message>
         <source>%1: a flow of %2 is hardly right in a bore of %3 mm; it is in m³/h, not in liters a minute</source>
         <translation>%1: przepływ %2 raczej nie jest poprawny przy średnicy wewnętrznej %3 mm; wartość podaje się w m³/h, a nie w litrach na minutę</translation>
     </message>
@@ -27678,6 +28330,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
         <translation>%1: końca uchwytu nie można utrzymywać na jego własnym splajnie</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: używany otwór lub ściana na %2 zmieniły położenie lub już nie istnieją i nie udało się na pewno ustalić, które to teraz; element pozostaje oznaczony jako uszkodzony, dopóki nie wyedytujesz go i nie wskażesz geometrii ponownie</translation>
     </message>
     <message>
         <source>%1: a largest displacement belongs to the target Lightest</source>
@@ -27728,12 +28384,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: optymalizacja topologii przyjmuje od 1 do %2 iteracji</translation>
     </message>
     <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: używany przez niego wierzchołek na %2 nie istnieje już w połączonym modelu; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma innego wierzchołka</translation>
+    </message>
+    <message>
         <source>%1: an appearance whose height image is flat prints smooth</source>
         <translation>%1: wygląd z płaskim obrazem wysokości drukuje się gładko</translation>
     </message>
     <message>
         <source>%1: an appearance without a height image prints smooth</source>
         <translation>%1: wygląd bez obrazu wysokości drukuje się gładko</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: używana przez niego krawędź na %2 nie istnieje już w połączonym modelu; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma innej krawędzi</translation>
     </message>
     <message>
         <source>%1: an external flow has no load cases</source>
@@ -27752,12 +28416,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: bryła %2 ma dwa prawa materiałowe</translation>
     </message>
     <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: obie połówki są w modelu, więc żadna nie jest liczona drugi raz jako odbicie lustrzane.</translation>
+    </message>
+    <message>
         <source>%1: each end in &quot;between&quot; is &quot;root&quot; or the id of a section, not &quot;%2&quot;</source>
         <translation>%1: każdy koniec w &quot;between&quot; to &quot;root&quot; lub identyfikator segmentu, a nie &quot;%2&quot;</translation>
     </message>
     <message>
         <source>%1: flow data: %2</source>
         <translation>%1: dane przepływu: %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: zamiast tego zlicowano z końcem %3 elementu %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: zamiast tego zlicowano z końcem %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: zamiast tego zlicowano z końcem %2 ściany %3</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: używanej przez niego geometrii nie ma już na zaktualizowanym komponencie; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma innej geometrii</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: używana przez niego geometria na %2 nie istnieje przy tych opcjach; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma innej geometrii</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: geometrii używanej przez adnotację na %2 nie ma już na zaktualizowanym komponencie; adnotacja pozostaje oznaczona jako uszkodzona, dopóki nie otrzyma innej geometrii</translation>
     </message>
     <message>
         <source>%1: in the file as a picture only, as a face, an edge or a point it is about is not in the file on its own</source>
@@ -27778,6 +28470,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: in the file as a picture only, as the file format has no place for its kind</source>
         <translation>%1: w pliku tylko jako obraz, bo format pliku nie ma miejsca na ten rodzaj</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: element odbiega o %2° od kształtu skrzydła w modelu. Obliczenia wychodzą z kształtu skrzydła.</translation>
     </message>
     <message>
         <source>%1: its Kv follows %2, which is no position</source>
@@ -27808,6 +28504,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: wartość domyślna jest poza zakresem</translation>
     </message>
     <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: jego model nie tworzy żadnej z brył tej części (%2)</translation>
+    </message>
+    <message>
         <source>%1: its design could not be read, so its parameters keep their last values</source>
         <translation>%1: nie udało się odczytać jego modelu, więc jego parametry zachowują ostatnie wartości</translation>
     </message>
@@ -27822,6 +28522,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: its flows do not rise from point to point</source>
         <translation>%1: jego przepływy nie rosną z punktu na punkt</translation>
+    </message>
+    <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: zawias nie leży na jednym udziale cięciwy. Na całej długości liczy się jako %2 % cięciwy.</translation>
     </message>
     <message>
         <source>%1: its limit is no setting with a curve</source>
@@ -27876,8 +28580,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: źródło %2 nie jest opisane</translation>
     </message>
     <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: jego złącza ciesielskie pozostają takie, jak je wycięto (%2)</translation>
+    </message>
+    <message>
         <source>%1: its tool needs a bore of at least %2 mm, and goes into one of %3 mm.</source>
         <translation>%1: jego narzędzie wymaga otworu co najmniej %2 mm, a wchodzi do otworu %3 mm.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: końcówka skrzydła liczy się według obrysu widzianego z góry, z profilem lotniczym ostatniego przekroju.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: końcówka skrzydła sięga %2 mm za ostatni przekrój. Jest pomijana: skrzydło liczy się jako ucięte w tym miejscu.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: końcówka skrzydła odchyla się od powierzchni skrzydła, %2 mm wzdłuż rozpiętości. Jest pomijana w obliczeniach: wpływ wingletu na siłę nośną, opór i stateczność nie jest liczony.</translation>
     </message>
     <message>
         <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
@@ -27924,6 +28644,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: układ montażowy %2: port %3</translation>
     </message>
     <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: żadna bryła modelu nie liczy się jako to skrzydło, więc nic ono nie waży. Jeśli utworzono w nim strukturę skrzydła, powiąż zamiast niego strukturę skrzydła: wtedy liczone są jej części.</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: nie ustawiono wzoru wypełnienia rzadkiego dla wypełnienia 100 %, a własny wzór slicera może przy nim nie działać: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo ustaw mniejszą gęstość</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: nie ustawiono wzoru wypełnienia rzadkiego dla strefy wypełnienia 100 %, a własny wzór slicera może w niej nie działać: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo nadaj strefie mniejszą gęstość</translation>
+    </message>
+    <message>
         <source>%1: not roughed before it in the pattern %2: more than %3 mm of stock stands over the tool, the most at X%4 Y%5 (%6 mm). It is cut all the same.</source>
         <translation>%1: bez wcześniejszej obróbki zgrubnej w szyku %2: nad narzędziem jest ponad %3 mm półfabrykatu, najwięcej w X%4 Y%5 (%6 mm). Mimo to jest obrabiany.</translation>
     </message>
@@ -27936,12 +28668,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: bez wcześniejszej obróbki zgrubnej: nad narzędziem jest ponad %2 mm półfabrykatu, najwięcej w X%3 Y%4 (%5 mm). Mimo to jest obrabiany.</translation>
     </message>
     <message>
-        <source>%1: only a cooling study takes heat in moving air</source>
-        <translation>%1: tylko badanie chłodzenia przyjmuje ciepło w poruszającym się powietrzu</translation>
+        <source>%1: not translated yet</source>
+        <translation>%1: jeszcze nie jest przenoszone</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: tylko badanie śmigła, pompy, opływu lub samolotu podaje parametry modelu i zachowuje wyniki</translation>
+        <source>%1: only a cooling study takes heat in moving air</source>
+        <translation>%1: tylko badanie chłodzenia przyjmuje ciepło w poruszającym się powietrzu</translation>
     </message>
     <message>
         <source>%1: only an aircraft study takes an aircraft&apos;s surfaces, flight and mass</source>
@@ -27964,6 +28696,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: tylko krzywe, nie wczytano</translation>
     </message>
     <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: w modelu jest tylko jedna połówka. Druga leci jako jej odbicie lustrzane, ale nic nie waży: włącz Zamodelowano połowę, aby liczyć jej masę.</translation>
+    </message>
+    <message>
         <source>%1: piping cannot be read: %2</source>
         <translation>%1: nie można odczytać danych rurociągu: %2</translation>
     </message>
@@ -27980,24 +28716,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: złożenie nie podaje dla niego pliku: pominięto</translation>
     </message>
     <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: nie można odczytać bryły %2 z jego modelu, ponieważ nie można zbudować %3: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: nie można odczytać bryły z jego modelu, ponieważ nie można zbudować %2: %3</translation>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: używana przez niego bryła na %2 nie istnieje już w połączonym modelu; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma innej geometrii</translation>
     </message>
     <message>
         <source>%1: the color is the material&apos;s own; a filament whose colors print differently is a material per color</source>
         <translation>%1: kolor jest własnym kolorem materiału; filament, którego kolory drukują się inaczej, to osobny materiał dla każdego koloru</translation>
     </message>
     <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: przetworniki są w innych grupach niż podczas rozwiązywania</translation>
+    </message>
+    <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: przy dopasowaniu utracono filtr</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: używana przez niego geometria na %2 może być teraz na innej bryle połączonego modelu i nie udało się na pewno ustalić, na której; pozostaje oznaczony jako uszkodzony, dopóki nie wyedytujesz go i nie wskażesz geometrii ponownie</translation>
+    </message>
+    <message>
         <source>%1: the hole drilled before it ends at Z %2 mm, the tap goes to Z %3 mm.</source>
         <translation>%1: wywiercony wcześniej otwór kończy się na Z %2 mm, gwintownik sięga do Z %3 mm.</translation>
     </message>
     <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: identyfikator %2 jest użyty dwukrotnie</translation>
+    </message>
+    <message>
         <source>%1: the largest displacement must be positive</source>
         <translation>%1: największe przemieszczenie musi być dodatnie</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: biblioteka %2 nie jest tu pobrana, więc nie sprawdzono %3</translation>
     </message>
     <message>
         <source>%1: the optimization&apos;s tolerance must be between 0 and 1</source>
@@ -28008,8 +28760,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: nie podano prędkości obrotowych pompy</translation>
     </message>
     <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: nasada powiązanego skrzydła leży po drugiej stronie środka samolotu</translation>
+    </message>
+    <message>
         <source>%1: the roughing before it leaves more than %2 mm of stock over the tool, the most at X%3 Y%4 (%5 mm). It is cut all the same.</source>
         <translation>%1: poprzedzająca obróbka zgrubna zostawia nad narzędziem ponad %2 mm półfabrykatu, najwięcej w X%3 Y%4 (%5 mm). Mimo to jest obrabiany.</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: wzór wypełnienia rzadkiego %2 nie działa przy wypełnieniu 100 %, a slicer może odrzucić wydruk: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo ustaw mniejszą gęstość</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: wzór wypełnienia rzadkiego %2 nie działa w strefie wypełnienia 100 %, a slicer może odrzucić wydruk: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo nadaj strefie mniejszą gęstość</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: wzór wypełnienia rzadkiego nie działa przy wypełnieniu 100 %, a slicer może odrzucić wydruk: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo ustaw mniejszą gęstość</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: wzór wypełnienia rzadkiego nie działa w strefie wypełnienia 100 %, a slicer może odrzucić wydruk: wybierz Prostoliniowe lub inny wzór, który działa przy 100 %, albo nadaj strefie mniejszą gęstość</translation>
     </message>
     <message>
         <source>%1: the target Lightest always checks the shape, as the check decides what is light enough: leave the check on</source>
@@ -28024,12 +28796,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: przy takim położeniu części narzędzie wchodzi w stół maszyny: podnieś część.</translation>
     </message>
     <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: skrzydło powiązane z %2 nie ma powierzchni sterowej o tej nazwie: potrzebne są jej dwa końce i zawias</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: powiązane skrzydło nie jest zwrócone wzdłuż kierunku lotu: sprawdź kierunek do przodu</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: powiązane skrzydło nie stoi pionowo jak statecznik pionowy: sprawdź kierunek w górę albo zmień rolę na skrzydło lub usterzenie poziome</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: powiązane skrzydło nie ma połówki</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: powiązane skrzydło stoi pionowo: sprawdź kierunek w górę albo zmień rolę na statecznik pionowy</translation>
+    </message>
+    <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: dwa przekroje skrzydła leżą w jednym miejscu</translation>
+    </message>
+    <message>
         <source>%1: what it lets through when it stands is not given, so a stopped one is not calculated</source>
         <translation>%1: nie podano, ile przepuszcza podczas postoju, więc zatrzymana pompa nie jest obliczana</translation>
     </message>
     <message>
         <source>%1; a round part between frictionless contacts is free to roll: give the contacts a friction</source>
         <translation>%1; okrągła część między kontaktami bez tarcia może się swobodnie toczyć: nadaj kontaktom tarcie</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1; zachowano jako wygaszone wraz z definicją: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1; nie odtworzono: %2</translation>
     </message>
     <message>
         <source>(The machine&apos;s park position is not written: RichAuto DSP has no move in machine coordinates.)</source>
@@ -28042,6 +28846,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>, at another place</source>
         <translation>, w innym miejscu</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, jego Xmax wynosi %1</translation>
     </message>
     <message>
         <source>, its length %1</source>
@@ -28068,16 +28876,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>1 nacięcie (rzędy: %1, całe: %2, skrócone: %3, wychodzące poza krawędź: %4)</translation>
     </message>
     <message>
+        <source>3 dB down</source>
+        <translation>spadek 3 dB</translation>
+    </message>
+    <message>
         <source>3 numbers in millimeters</source>
         <translation>3 liczby w milimetrach</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° w prawo, dB</translation>
     </message>
     <message>
         <source>3D printing does not keep the shape symmetric across %1: choose a build direction across that axis, or turn the symmetry off</source>
         <translation>druk 3D nie zachowuje symetrii kształtu względem %1: wybierz kierunek druku w poprzek tej osi albo wyłącz symetrię</translation>
     </message>
     <message>
+        <source>60° to the right, dB</source>
+        <translation>60° w prawo, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° w prawo, dB</translation>
+    </message>
+    <message>
         <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
         <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>; zostaje %1</translation>
     </message>
     <message>
         <source>; edges of the face under the sketch</source>
@@ -28086,6 +28914,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
         <translation>; pamięci wciąż brakowało, więc oś czasu nie została odtworzona od %1: tamtejsze szkice, płaszczyzny i połączenia zostały pominięte</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; kształt pochodzi z powiązanego skrzydła</translation>
     </message>
     <message>
         <source>@page{@bottom-right{content:&quot;%1&quot;;font:8pt sans-serif}}
@@ -28102,6 +28934,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Linia gięcia uskoku to jedna prosta linia szkicu na ścianie.</translation>
     </message>
     <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>Pręt, nie płyta: szerokość %1, grubość %2</translation>
+    </message>
+    <message>
         <source>A bend ends inside the sheet without a relief: the sheet tears there.</source>
         <translation>Gięcie kończy się wewnątrz blachy bez podcięcia: blacha się tam rozerwie.</translation>
     </message>
@@ -28116,6 +28952,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A bend that an Unfold leaves open stays flat.</source>
         <translation>Gięcie, które polecenie Rozwiń pozostawia otwarte, pozostaje płaskie.</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Jedna z brył jest skrzydłem, w którym utworzono strukturę skrzydła: liczone są tylko części struktury.</translation>
     </message>
     <message>
         <source>A closed spline runs across the step, so the length cannot be kept there. Turn Keep Length off, or move the Bend Line.</source>
@@ -28136,6 +28976,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A component without a body has no weld seam.</source>
         <translation>Komponent bez bryły nie ma ściegu spoiny.</translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>Membrana jest traktowana jako sztywna. Powyżej częstotliwości, przy której jej obwód równa się dwóm długościom fali, drga częściami: podaj jej zmierzoną krzywą w Danych przetwornika.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>Powierzchnia sterowa podczas ruchu wchodzi w skrzydło obok swojego końca: użyj większego luzu na końcach lub mniejszego wychylenia.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>Powierzchnia sterowa podczas ruchu wchodzi w skrzydło przed nią: użyj większego ścięcia lub szczeliny albo mniejszego wychylenia.</translation>
     </message>
     <message>
         <source>A face has a draft of %1°; this mold needs %2°.</source>
@@ -28190,12 +29042,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Otwór ma szerokość %1; przy tej dyszy otwarte pozostają otwory od %2.</translation>
     </message>
     <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>Otwór połączenia trafia na inny otwór wewnątrz %1.</translation>
+    </message>
+    <message>
         <source>A hole reaches into a bend; this sheet needs %1 between them.</source>
         <translation>Otwór wchodzi w gięcie; ta blacha wymaga między nimi %1.</translation>
     </message>
     <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>Łącznik nie wchodzi wystarczająco głęboko w jedną ze stron swojego połączenia.</translation>
+    </message>
+    <message>
         <source>A length of the nest cannot be worked out any more.</source>
         <translation>Nie można już ustalić jednej z długości rozmieszczenia.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Pominięto otwór ulżeniowy: jego naroża nie mieszczą się w dostępnym miejscu.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Pominięto otwór ulżeniowy: naszkicowany obrys nie mieści się w dostępnym miejscu.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Pominięto otwór ulżeniowy: jest na niego mniej miejsca niż jego najmniejszy rozmiar.</translation>
     </message>
     <message>
         <source>A line of the contour flange&apos;s section has a Measured of its own twice.</source>
@@ -28216,6 +29088,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A newer version of %1 needs MitCad %2 or newer.</source>
         <translation>Nowsza wersja %1 wymaga MitCad %2 lub nowszego.</translation>
+    </message>
+    <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>Część połączenia wystaje poza miejsce wewnątrz skrzydła.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>Wskazana linia ma już profil: istniejący nie zostanie połączony z nowymi</translation>
     </message>
     <message>
         <source>A piece of %1 × %2 mm at X%3 Y%4 is cut free with nothing holding it. Add tabs, or leave a thin skin.</source>
@@ -28250,8 +29130,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Publikacja wymaga licencji.</translation>
     </message>
     <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>Żebro nie dotyka poszycia: jego własny naddatek na poszycie jest większy niż grubość poszycia.</translation>
+    </message>
+    <message>
         <source>A rib has an opening of its own for a spar that the structure does not have any more: remove the opening from the rib.</source>
         <translation>Żebro ma własne wycięcie dla dźwigara, którego struktura już nie ma: usuń to wycięcie z żebra.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>Żebro leży w poprzek połączenia rozłącznego: przesuń je albo niech segmenty stykają się z żebrem po każdej stronie.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>Żebro leży w ściance końcowej pustej skorupy: pomiń żebro lub je przesuń.</translation>
     </message>
     <message>
         <source>A rib that has values of its own is not there any more: choose a rib for them or remove them.</source>
@@ -28274,6 +29166,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zwijany profil jest rysowany między półfabrykatem a gotowym kształtem, a nie tak, jak formują go rolki.</translation>
     </message>
     <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>Śruba połączenia trafia na %1 wewnątrz profilu.</translation>
+    </message>
+    <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>Czułość odczytana z pliku jest przyjmowana jako podana dla 2,83 V, także gdy plik oznacza 1 W.</translation>
+    </message>
+    <message>
         <source>A sheet of the Laser Sheet process does not fold: draw a Kerf Bend there, or set the Process of its sheet rules to Metal or Board.</source>
         <translation>Arkusz w procesie Arkusz do lasera się nie zagina: narysuj tam Gięcie nacięciami albo ustaw Proces w jego regułach blachy na Metal lub Tektura.</translation>
     </message>
@@ -28290,8 +29190,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Mniejszy frez podejdzie bliżej.</translation>
     </message>
     <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>Dźwigar i tuleja połączenia zachodzą na siebie.</translation>
+    </message>
+    <message>
         <source>A spar has a gap where it passes a wing panel that the structure leaves out: choose that panel too, or give the spar another path.</source>
         <translation>Dźwigar ma przerwę tam, gdzie przechodzi przez segment skrzydła pominięty w strukturze: wybierz także ten segment albo nadaj dźwigarowi inną ścieżkę.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>Dźwigar stoi na drodze połączenia: część połączenia nie wchodzi w swoje gniazdo.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>Dźwigar lub część połączenia wchodzi w powierzchnię sterową: przesuń linię zawiasu albo zakończ ten element przed powierzchnią sterową.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>Dźwigar przechodzi przez listwę krawędziową: przesuń dźwigar lub użyj węższej listwy.</translation>
     </message>
     <message>
         <source>A spar stands out of the room the skin leaves inside the wing.</source>
@@ -28302,12 +29218,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Powierzchnia o polu %1 jest wychylona o więcej niż %2° i nie ma nic pod sobą.</translation>
     </message>
     <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Gwint stożkowy wchodzi tu w walcowy gwint G. Uszczelnij go uszczelniaczem do gwintów.</translation>
+    </message>
+    <message>
         <source>A thread of this component cannot be modeled in this size, so it stays cosmetic</source>
         <translation>Jednego gwintu tego komponentu nie można zamodelować w tym rozmiarze, więc pozostaje kosmetyczny</translation>
     </message>
     <message>
         <source>A view of the drafting cannot be the parent of this view: use Plot to Sheet for another area or scale.</source>
         <translation>Widok z kreślenia nie może być nadrzędny dla tego widoku: użyj polecenia Drukuj na arkuszu, aby pokazać inny obszar lub skalę.</translation>
+    </message>
+    <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>Ścianka jest %1 mm za wewnętrznym końcem: %2. Jeśli tunel tam skręca, wskaż obrzeże jego wewnętrznego końca.</translation>
     </message>
     <message>
         <source>A wall is %1 thick; the plastic fills walls of %2 or more.</source>
@@ -28330,6 +29254,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>A. N. Gent, Rubber Chemistry and Technology 31 (1958), strony 896–906</translation>
     </message>
     <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Powyżej około %1 Hz membrana %2 nie porusza się już jako całość: lepsza jest tam jej własna zmierzona krzywa w Danych przetwornika.</translation>
+    </message>
+    <message>
         <source>Accept Overlap</source>
         <translation>Akceptuj przenikanie</translation>
     </message>
@@ -28344,6 +29272,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Accepted overlaps: %1</source>
         <translation>Zaakceptowane przenikania: %1</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>Aktywne opóźnienie</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Aktywny korektor</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Aktywne wzmocnienie</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Aktywny górnoprzepustowy</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Aktywny dolnoprzepustowy</translation>
     </message>
     <message>
         <source>Add %1 inspection balloons to %2</source>
@@ -28382,8 +29330,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Potem</translation>
     </message>
     <message>
+        <source>Air and Walls</source>
+        <translation>Powietrze i ścianki</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>Powietrze i ścianki pomijają nieszczelności i tarcie w tunelu między dwiema komorami; charakterystyka obudowy uwzględnia jedno i drugie. Promieniowanie pomija dźwięk nieszczelności, bo nie wiadomo, gdzie one są.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Powietrze i ścianki do</translation>
+    </message>
+    <message>
         <source>Aircraft: stall, speeds, balance and stability by a vortex lattice with the wing&apos;s section data</source>
         <translation>Samolot: przeciągnięcie, prędkości, wyważenie i stateczność metodą siatki wirowej z danymi profilu skrzydła</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Wszystkie przetworniki</translation>
     </message>
     <message>
         <source>All lengths in inches, feeds in in/min</source>
@@ -28406,6 +29370,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Adnotacja bez nazwy</translation>
     </message>
     <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>Obszar jest za duży, aby zmierzyć obciążenie tego narzędzia: zaplanowano go dla ustawionego obciążenia, ale nie sprawdzono, a miejsca, w których narzędzie schodzi prosto w dół lub zostawia materiał, nie są podawane. Użyj operacji „Obróbka zgrubna adaptacyjna 3D”, która mierzy także duże obszary i najpierw obrabia najgłębszy poziom, albo użyj większego narzędzia lub obrób obszar częściami.</translation>
+    </message>
+    <message>
         <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
         <translation>Obszar jest za duży, aby zmierzyć obciążenie tego narzędzia: zaplanowano go dla ustawionego obciążenia, ale nie sprawdzono, a miejsca, w których narzędzie schodzi prosto w dół lub zostawia materiał, nie są podawane. Użyj większego narzędzia lub obrób obszar częściami.</translation>
     </message>
@@ -28420,6 +29388,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>An edge of the sheet or of a hole runs along the bend line within the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: move the edge away from the line, or let it cross the line at a steeper angle.</source>
         <translation>Krawędź arkusza lub otworu biegnie wzdłuż linii gięcia w strefie gięcia, która przy tej grubości i tym kącie sięga %1 od linii: odsuń krawędź od linii lub poprowadź ją przez linię pod większym kątem.</translation>
+    </message>
+    <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>Koniec połączony z profilem spoza szkieletu zachowuje to połączenie</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>Istniejący profil biegnie dalej w linii z nowym: ich końce pozostają proste</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>Istniejący profil styka się w punkcie z więcej niż jednym innym: pozostaje tam bez zmian</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>Istniejący profil byłby tam dłuższy, niż wykonuje się jego komponent: pozostaje bez zmian</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>Istniejący profil byłby tam krótszy, niż wykonuje się jego komponent: pozostaje bez zmian</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>Linia środkowa istniejącego profilu przebiega obok linii środkowej nowego: nie zostaną połączone</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>Koniec istniejącego profilu ma tam już połączenie: pozostaje bez zmian</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>Koniec istniejącego profilu został tam osobno przesunięty lub przycięty: pozostaje bez zmian</translation>
     </message>
     <message>
         <source>An inside a corner deep has a radius of %1; no end mill reaches so deep.</source>
@@ -28494,6 +29494,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Długość pręta</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>Płyta podstawy</translation>
+    </message>
+    <message>
         <source>Beads and punched forms are drawn as finished at every stage.</source>
         <translation>Przetłoczenia i tłoczone kształty są na każdym etapie rysowane jako gotowe.</translation>
     </message>
@@ -28566,6 +29570,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Stykające się bryły przekazują ciepło tak, jakby były jednym kawałkiem. Rzeczywiste połączenie bez pasty lub podkładki przewodzi gorzej.</translation>
     </message>
     <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Bryła %1 jest skrzydłem, w którym utworzono strukturę skrzydła: liczone są tylko części struktury.</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Obie wykonano według tego samego kształtu zewnętrznego: w powietrzu są tym samym skrzydłem, a różnią się tylko masą i wyważeniem.</translation>
+    </message>
+    <message>
         <source>Both ends go into a fitting. Put a coupling or another fitting between them.</source>
         <translation>Oba końce wchodzą w kształtkę. Umieść między nimi mufę lub inną kształtkę.</translation>
     </message>
@@ -28584,6 +29596,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Box Point</source>
         <translation>Punkt prostopadłościanu</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Charakterystyka obudowy</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Charakterystyka obudowy, dB</translation>
     </message>
     <message>
         <source>Break-Through Depth</source>
@@ -28612,6 +29632,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Bulk modulus</source>
         <translation>Moduł ściśliwości objętościowej</translation>
+    </message>
+    <message>
+        <source>By Box Response</source>
+        <translation>Według charakterystyki obudowy</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>Według promieniowania</translation>
     </message>
     <message>
         <source>By its material</source>
@@ -28726,6 +29754,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Żeliwo</translation>
     </message>
     <message>
+        <source>Center of Mass</source>
+        <translation>Środek masy</translation>
+    </message>
+    <message>
         <source>Change the Bend Order, or make the walls that meet smaller.</source>
         <translation>Zmień Kolejność gięć albo zmniejsz ścianki, które się stykają.</translation>
     </message>
@@ -28770,8 +29802,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wysokość przejazdu</translation>
     </message>
     <message>
+        <source>Closed at the back</source>
+        <translation>Zamknięty z tyłu</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Zamknięta, równe opóźnienie</translation>
+    </message>
+    <message>
         <source>Coefficient of friction</source>
         <translation>Współczynnik tarcia</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Drut cewek</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Rozmiar ikon panelu polecenia</translation>
     </message>
     <message>
         <source>Comments on this report are closed.</source>
@@ -28780,6 +29828,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Company Name</source>
         <translation>Nazwa firmy</translation>
+    </message>
+    <message>
+        <source>Cone area (Sd)</source>
+        <translation>Powierzchnia membrany (Sd)</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Połącz profile</translation>
+    </message>
+    <message>
+        <source>Connect half-lap</source>
+        <translation>Połącz: Nakładka połówkowa</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Połącz: Wpust</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Połącz: Wrąb</translation>
     </message>
     <message>
         <source>Constant Spindle Speed</source>
@@ -28794,6 +29862,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Constraints Collection Object</translation>
     </message>
     <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Konwertuj bryły na części arkuszowe</translation>
+    </message>
+    <message>
         <source>Convert view %1 of %2 to a base view</source>
         <translation>Konwertuj widok %1 (%2) na widok bazowy</translation>
     </message>
@@ -28804,6 +29876,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Cooling: the temperatures of the bodies in still or moving air</source>
         <translation>Chłodzenie: temperatury brył w nieruchomym lub poruszającym się powietrzu</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>Usunięto wycięcie elementu %1</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>Wycięcie elementu %1 do %2</translation>
     </message>
     <message>
         <source>Copy Sheet Rules %1 to Library</source>
@@ -28890,12 +29970,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Średnica kuli</translation>
     </message>
     <message>
+        <source>Directivity index, dB</source>
+        <translation>Wskaźnik kierunkowości, dB</translation>
+    </message>
+    <message>
         <source>Dissolve Construction Set %1</source>
         <translation>Rozwiąż zestaw konstrukcyjny %1</translation>
     </message>
     <message>
         <source>Dissolve the %1 mounts of %2</source>
         <translation>Rozwiąż montaże (%1) komponentu %2</translation>
+    </message>
+    <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Pominięto zniekształcenia, rozgrzaną cewkę drgającą, turbulencje w tunelu i pomieszczenie.</translation>
     </message>
     <message>
         <source>Drag the Timeline out by its edge</source>
@@ -28922,8 +30010,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Najpierw wywierć Ø%1 poniżej Z%2 mm we wcześniejszym zabiegu tego zamocowania.</translation>
     </message>
     <message>
+        <source>Driver group</source>
+        <translation>Grupa przetworników</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Listwa krawędziowa kończy się na ostatnim przekroju, a końcówka skrzydła sięga dalej: końcówka wymaga własnego bloku.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Listwa krawędziowa jest za mała na kontur skrzydła przed swoim osadzeniem: użyj większego przekroju lub listwy dopasowanej.</translation>
+    </message>
+    <message>
         <source>Edit Accepted Overlap</source>
         <translation>Edytuj zaakceptowane przenikanie</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Edytuj dane przetwornika %1</translation>
     </message>
     <message>
         <source>Edit Flow Data of %1</source>
@@ -28936,6 +30040,94 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Edit Piping</source>
         <translation>Edytuj rurociąg</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>Koniec %1 elementu %2 nie dochodzi do innego elementu: nie ma do czego go wyciąć</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>Koniec %1 elementu %2 nie dochodzi do %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>Koniec %1 elementu %2 nie styka się z %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>Koniec %1 elementu %2 nie sięga do %3 i nie można go wydłużyć: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>Koniec %1 elementu %2 ma już płytę: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>Koniec %1 elementu %2 ma płytę, która wymaga prostego końca (ustaw ją poziomo lub najpierw usuń)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>Koniec %1 elementu %2 ma zaślepkę, która wymaga prostego końca (najpierw usuń zaślepkę)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>Koniec %1 elementu %2 ma zaślepkę: usuń ją przed założeniem tam płyty</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>Koniec %1 elementu %2 jest wycięty: płytę zakłada się na prosty koniec</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>Koniec %1 elementu %2 jest wycięty: zaślepkę zakłada się na prosty koniec</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>Koniec %1 elementu %2 jest docięty na ucios: płytę zakłada się na prosty koniec lub poziomo</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>Koniec %1 elementu %2 jest docięty na ucios: zaślepkę zakłada się na prosty koniec</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Koniec %1 elementu %2 jest docięty na ucios: zaślepkę zakłada się na prosty koniec (najpierw utnij go prosto poleceniem Końce)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>Koniec %1 elementu %2 nie jest wycięty</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>Koniec %1 elementu %2 nie styka się z innym elementem: płytę czołową przykręca się do innego elementu (na wolny koniec zakłada się płytę podstawy)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>Koniec %1 elementu %2 nie napotyka innego profilu w promieniu %3 mm</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Skrócenie końca %1 musi wynosić zero lub więcej</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Koniec %1: cięcie nie styka się z komponentem</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Koniec %1: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Koniec %1: cięcie dzieli bryłę; zachowywana jest jej pierwsza część</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Koniec %1: kąt cięcia wynosi %2 stopni; dopuszczalny zakres to od 0 do 89</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Płyta czołowa</translation>
     </message>
     <message>
         <source>Energy held in the bodies at the end</source>
@@ -28962,8 +30154,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pozycje wejścia</translation>
     </message>
     <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Objętość ekwiwalentna (Vas)</translation>
+    </message>
+    <message>
         <source>Estimated error (energy, whole mesh)</source>
         <translation>Szacowany błąd (energia, cała siatka)</translation>
+    </message>
+    <message>
+        <source>Every link names its file already</source>
+        <translation>Każde powiązanie wskazuje już swój plik</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Każdy arkusz: %1</translation>
     </message>
     <message>
         <source>Exclude Flat Areas</source>
@@ -28986,8 +30190,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wentylator lub otwór wentylacyjny</translation>
     </message>
     <message>
+        <source>Farthest from the target</source>
+        <translation>Najdalej od celu</translation>
+    </message>
+    <message>
         <source>Fasteners are drawn at actual size (1:1): lay yours on the page to tell them apart</source>
         <translation>Łączniki narysowano w rzeczywistym rozmiarze (1:1): przyłóż swój do strony, aby je rozróżnić</translation>
+    </message>
+    <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Najszybsze powietrze od 20 Hz wzwyż</translation>
     </message>
     <message>
         <source>Feed Height</source>
@@ -29030,6 +30242,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Naddatek wykańczający</translation>
     </message>
     <message>
+        <source>Fit %1 to Target</source>
+        <translation>Dopasuj do celu: %1</translation>
+    </message>
+    <message>
         <source>Flat Depth</source>
         <translation>Głębokość płaskiego dna</translation>
     </message>
@@ -29044,6 +30260,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Flipped Outlines</source>
         <translation>Odwrócone kontury</translation>
+    </message>
+    <message>
+        <source>Flow resistivity</source>
+        <translation>Oporność przepływu</translation>
     </message>
     <message>
         <source>Flow speed</source>
@@ -29070,6 +30290,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zagięcia na jednej linii, które trzymają te same ścianki, wykonywane są razem.</translation>
     </message>
     <message>
+        <source>Follow the initial folder</source>
+        <translation>Używaj pierwotnego folderu</translation>
+    </message>
+    <message>
+        <source>Force factor (Bl)</source>
+        <translation>Współczynnik siły (Bl)</translation>
+    </message>
+    <message>
         <source>Force on the ball</source>
         <translation>Siła na kuli</translation>
     </message>
@@ -29078,12 +30306,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Siła na podłodze</translation>
     </message>
     <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>Wynik FreeCAD jest kształtem sprzed operacji (niczego nie zmienia)</translation>
+    </message>
+    <message>
         <source>Friction force</source>
         <translation>Siła tarcia</translation>
     </message>
     <message>
         <source>From Body</source>
         <translation>Z bryły</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>Z innego materiału: %1.</translation>
     </message>
     <message>
         <source>G54, with AbsCntr Off, before running this program.</source>
@@ -29104,6 +30340,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Give the item a name.</source>
         <translation>Nadaj elementowi nazwę.</translation>
+    </message>
+    <message>
+        <source>Group delay, ms</source>
+        <translation>Opóźnienie grupowe, ms</translation>
     </message>
     <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
@@ -29170,12 +30410,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zawinięcia, które spotykają się w narożu, wymagają Szczeliny naroża większej od 0; przy 0 ich ramiona stykałyby się ciętymi ścianami.</translation>
     </message>
     <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Ukryj przekonwertowane siatki</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Ukryj bryły pochodne</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Ukryj początki %1</translation>
+    </message>
+    <message>
         <source>Hide edge in view %1 of %2</source>
         <translation>Ukryj krawędź w widoku %1 (%2)</translation>
     </message>
     <message>
         <source>Hide edges in view %1 of %2</source>
         <translation>Ukryj krawędzie w widoku %1 (%2)</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Półka wysoka</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Półka wysoka</translation>
     </message>
     <message>
         <source>Highest stress</source>
@@ -29188,6 +30448,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Holds to a stretch of</source>
         <translation>Obowiązuje do rozciągnięcia</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Otwór %1: żadna śruba z listy nie pasuje do gwintu istniejącego otworu; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Otwór %1: żaden rozmiar śruby nie pasuje do otworu komponentu; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Otwór %1: wybrana śruba nie pasuje do istniejącego otworu; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Otwór %1: otwór komponentu jest za wąski dla śruby %2 istniejącego otworu; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Otwór %1: istniejący otwór ma gwint %2, do którego wybrany rozmiar śruby nie pasuje; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Otwór %1: istniejący otwór nie ma gwintu i nie przechodzi na wylot; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Otwór %1: istniejący otwór jest za wąski dla śruby %2; nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Otwór %1: istniejący otwór jest szerszy niż nakrętka %2; nie dostaje śruby</translation>
     </message>
     <message>
         <source>Hole Depth to Diameter</source>
@@ -29242,6 +30534,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bezczynność po</translation>
     </message>
     <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Jeśli te komponenty (liczba: %1) powstaną z innego materiału, ten arkusz nie jest potrzebny.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Jeśli ten komponent powstanie z innego materiału, ten arkusz nie jest potrzebny.</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Korekcja impedancji</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Impedancja na wzmacniaczu %1, Ω</translation>
+    </message>
+    <message>
         <source>Import Sheet Rules</source>
         <translation>Importuj reguły blachy</translation>
     </message>
@@ -29276,6 +30584,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Formowanie wtryskowe</translation>
     </message>
     <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Kąt końca wewnętrznego (°)</translation>
+    </message>
+    <message>
         <source>Insert Tip Radius</source>
         <translation>Promień wierzchołka płytki</translation>
     </message>
@@ -29296,12 +30608,64 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przerwij gięcie albo zleć je na dłuższej prasie.</translation>
     </message>
     <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>Część wspólna wymaga nakładających się brył objętościowych, a to są bryły powierzchniowe, które nie mają objętości: %1. Wskaż zamiast nich bryły objętościowe lub najpierw utwórz je poleceniem Pogrubienie</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Odwrócona polaryzacja</translation>
+    </message>
+    <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Podąża za skrzydłem na swojej grubości: jej krawędzie nie są prostopadłe.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Nie ma płaskiego obrysu do wycięcia.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Jest bryłą wydrążoną.</translation>
+    </message>
+    <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Jest wygięta wokół skrzydła: jej powierzchnia nie ma płaskiego obrysu.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>Jest cięta na długość z półfabrykatu.</translation>
+    </message>
+    <message>
         <source>Item Number</source>
         <translation>Numer pozycji</translation>
     </message>
     <message>
         <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
         <translation>Jego Wysokość przejazdu Z%1 mm jest poniżej wartości Wysokość docisków z zamocowania: podniesiono do Z%2 mm.</translation>
+    </message>
+    <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Na jej krawędziach są zakrzywione ściany, które nie są sprawdzane</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Jej krawędzie lub otwory nie są prostopadłe do płaskiej ściany</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Nie można zmierzyć jej największej płaskiej ściany</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Rezonans</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Nie można zmierzyć jej kształtu</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Jej grubość %1 jest poza zakresem od %2 do %3</translation>
     </message>
     <message>
         <source>Keep This Design&apos;s Sheet Rules</source>
@@ -29344,6 +30708,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Największe przemieszczenie obciążonych ścian</translation>
     </message>
     <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Największe wychylenie (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Największe wychylenie od 20 Hz wzwyż</translation>
+    </message>
+    <message>
         <source>Largest force across the flow</source>
         <translation>Największa siła w poprzek przepływu</translation>
     </message>
@@ -29354,6 +30726,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Largest force on the floor</source>
         <translation>Największa siła na podłodze</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Największy poziom, dB</translation>
     </message>
     <message>
         <source>Largest permanent displacement</source>
@@ -29384,6 +30760,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Promień odjazdu</translation>
     </message>
     <message>
+        <source>Leading Edge</source>
+        <translation>Krawędź natarcia</translation>
+    </message>
+    <message>
         <source>Leave the drill&apos;s point at the bottom, or make the hole wider.</source>
         <translation>Pozostaw na dnie stożek po wiertle albo poszerz otwór.</translation>
     </message>
@@ -29392,8 +30772,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zostawiono dla mniejszego narzędzia: %1, za ciasno dla tego, łącznie %2 mm² dna, największe o szerokości do %3 mm. Aby to obrobić, dodaj zabieg Obróbka zgrubna adaptacyjna z mniejszym narzędziem i zaznacz Obróbka resztek.</translation>
     </message>
     <message>
+        <source>Left over in one piece:</source>
+        <translation>Zostaje w jednym kawałku:</translation>
+    </message>
+    <message>
         <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
         <translation>Nieobrobione: %1, tak ciasno, że skrawanie przekroczyłoby obciążenie. Użyj tam mniejszego narzędzia.</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Obniżenie poziomu</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Poziom na wprost, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Poziom w środku</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Poziom z powietrzem i ściankami, dB</translation>
     </message>
     <message>
         <source>Library Machine</source>
@@ -29452,6 +30852,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Linie przekroju zawracają na siebie: nie ma między nimi naroża. Narysuj między nimi krótką linię w poprzek zagięcia.</translation>
     </message>
     <message>
+        <source>List the Parts of %1</source>
+        <translation>Wypisz części: %1</translation>
+    </message>
+    <message>
         <source>Live Tool</source>
         <translation>Narzędzie napędzane</translation>
     </message>
@@ -29464,8 +30868,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Najdłuższe gięcie</translation>
     </message>
     <message>
+        <source>Loss factor</source>
+        <translation>Współczynnik strat</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Kolumna głośnikowa: charakterystyka obudowy, powietrze i ścianki w jej wnętrzu oraz dźwięk wokół niej</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Półka niska</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Półka niska</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Najniższa impedancja</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Najniższa dozwolona impedancja</translation>
+    </message>
+    <message>
         <source>Lowest safety factor in the kept regions</source>
         <translation>Najniższy współczynnik bezpieczeństwa w zachowywanych obszarach</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Obrabiany w tym złożeniu: zasady modelu komponentu nie pozwalają mu odwoływać się do innych komponentów.</translation>
     </message>
     <message>
         <source>Make the flange higher.</source>
@@ -29566,6 +30998,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Maximum Ramp Stepdown</source>
         <translation>Maksymalny krok w dół na rampie</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Zmierzona impedancja</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Zmierzony poziom</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Rezystancja mechaniczna (Rms)</translation>
     </message>
     <message>
         <source>Merge into One Part</source>
@@ -29916,6 +31360,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Porusza się względem tego komponentu przez połączenia, więc jest pominięty; zaznacz go, aby również go wyciąć.</translation>
     </message>
     <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Masa ruchoma (Mms)</translation>
+    </message>
+    <message>
         <source>Multi-tool ramming flow</source>
         <translation>Przepływ wyciskania przy wielu narzędziach</translation>
     </message>
@@ -30124,6 +31572,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rozmieść części</translation>
     </message>
     <message>
+        <source>Nest Wing Parts</source>
+        <translation>Rozmieść części skrzydła</translation>
+    </message>
+    <message>
         <source>Neutral point</source>
         <translation>Punkt neutralny</translation>
     </message>
@@ -30136,12 +31588,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Punkt neutralny, skrajny tylny</translation>
     </message>
     <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Nowe bryły (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Nowa bryła (new_body)</translation>
+    </message>
+    <message>
         <source>New Component</source>
         <translation>Nowy komponent</translation>
     </message>
     <message>
         <source>New Component %1</source>
         <translation>Nowy komponent %1</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Nowy komponent (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Nowe komponenty (new_components)</translation>
     </message>
     <message>
         <source>New Sheet Rules %1</source>
@@ -30380,6 +31848,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Żadna krawędź tnąca nie przecina obiektu w miejscu wskazania.</translation>
     </message>
     <message>
+        <source>No design has links to repair
+</source>
+        <translation>Żaden model nie ma powiązań do naprawy
+</translation>
+    </message>
+    <message>
         <source>No differences
 </source>
         <translation>Brak różnic
@@ -30424,6 +31898,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>No feature is removed.</source>
         <translation>Żadna operacja nie zostanie usunięta.</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Brak płaskiej ściany</translation>
     </message>
     <message>
         <source>No flat pattern</source>
@@ -30526,6 +32004,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>No object is there: pick one.</source>
         <translation>Nie ma tam obiektu: wskaż jeden.</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Brak równoległej płaskiej ściany naprzeciw największej</translation>
     </message>
     <message>
         <source>No part on this nest sheet has the Router Edge the operation runs: its part is on other sheets.</source>
@@ -30754,6 +32236,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Not found.</source>
         <translation>Nie znaleziono.</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Nierówna grubość: jest rowek, kieszeń, stopień lub skos</translation>
     </message>
     <message>
         <source>Not open from this setup&apos;s side.</source>
@@ -31098,6 +32584,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Jedna ściana na górnych powierzchniach</translation>
     </message>
     <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>Z wymiaru arkusza %2 zostaje tylko %1: zmierz arkusz przed cięciem.</translation>
+    </message>
+    <message>
         <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
         <translation>W projekcie MitCad Cloud można zapisywać tylko modele MitCad (.mitcad).</translation>
     </message>
@@ -31124,6 +32614,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Only a Contour ramps down its outlines.</source>
         <translation>Tylko zabieg Kontur schodzi po rampie wzdłuż swoich konturów.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Tylko „Zagnij” lub „Uskok” może zakończyć gięcie na linii. Wybierz inne położenie kołnierza.</translation>
     </message>
     <message>
         <source>Only a Manager may move, rename or delete it.</source>
@@ -31434,6 +32928,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Minimum kompensacji okręgu zewnętrznego</translation>
     </message>
     <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Kąt końca zewnętrznego (°)</translation>
+    </message>
+    <message>
         <source>Outer only</source>
         <translation>Tylko zewnętrzne</translation>
     </message>
@@ -31672,6 +33170,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Panel layout, without window positions</source>
         <translation>Układ paneli, bez położeń okien</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Postać drgań płyty</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Płyta, która porusza się najbardziej</translation>
     </message>
     <message>
         <source>Part (model box): %1</source>
@@ -32778,6 +34284,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Umieść elementy złączne łączników w ich otworach</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q pochłaniania</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q nieszczelności</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q tarcia w tunelach</translation>
+    </message>
+    <message>
         <source>QIDI Studio</source>
         <translation>QIDI Studio</translation>
     </message>
@@ -32852,6 +34370,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>RSe Meta Stream</source>
         <translation>RSe Meta Stream</translation>
+    </message>
+    <message>
+        <source>Radiation from and to</source>
+        <translation>Promieniowanie od i do</translation>
     </message>
     <message>
         <source>Radius Ratio</source>
@@ -32940,6 +34462,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Raster Finishing</source>
         <translation>Wykańczanie rastrowe</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Impedancja znamionowa</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Moc znamionowa</translation>
     </message>
     <message>
         <source>Rayleigh number</source>
@@ -33246,8 +34776,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zdalne repozytoria %1: żadne nie jest śledzone; wybierz jedno poleceniem mitcad-cli remote follow &lt;folder&gt; &lt;name&gt;</translation>
     </message>
     <message>
+        <source>Remove Connection</source>
+        <translation>Usuń połączenie</translation>
+    </message>
+    <message>
         <source>Remove Current Scale</source>
         <translation>Usuń bieżącą skalę</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Usuń dane przetwornika %1</translation>
     </message>
     <message>
         <source>Remove Duplicates in %1</source>
@@ -33498,12 +35036,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Napraw rzuty złożenia</translation>
     </message>
     <message>
+        <source>Repair links to %1</source>
+        <translation>Napraw powiązania z %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Napraw powiązania z plikami (%1)</translation>
+    </message>
+    <message>
         <source>Repair the failed feature before adding dependent geometry.</source>
         <translation>Napraw nieudaną operację przed dodaniem zależnej geometrii.</translation>
     </message>
     <message>
         <source>Repair works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Polecenie Napraw siatkę działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Naprawiono powiązania modeli: %1</translation>
     </message>
     <message>
         <source>Repeat Finishing Pass</source>
@@ -33612,6 +35162,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Reset lines in view %1 of %2</source>
         <translation>Przywróć linie w widoku %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Napraw brakujące powiązania</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>Korekcja rezonansu</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Częstotliwość rezonansowa (Fs)</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -33846,6 +35408,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zaokrąglij do najbliższego kroku</translation>
     </message>
     <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Eksport i odtworzenie: zgodne operacje (%1), parametry (%2), bryły (%3) i ściany (%4), zgodne badania symulacyjne: %5</translation>
+    </message>
+    <message>
         <source>Round up, optionally to a step</source>
         <translation>Zaokrąglij w górę, opcjonalnie do kroku</translation>
     </message>
@@ -34028,6 +35594,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Saving needs the edit lock.</source>
         <translation>Zapis wymaga blokady edycji.</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Plan cięcia %1</translation>
     </message>
     <message>
         <source>Scale List</source>
@@ -34762,6 +36332,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ustaw wygląd (%1) bryły</translation>
     </message>
     <message>
+        <source>Set Appearances</source>
+        <translation>Ustaw wyglądy</translation>
+    </message>
+    <message>
         <source>Set CAM Holders</source>
         <translation>Ustaw oprawki CAM</translation>
     </message>
@@ -34786,6 +36360,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ustaw domyślny materiał %1</translation>
     </message>
     <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Ustaw dane przetwornika %1</translation>
+    </message>
+    <message>
         <source>Set Filament Changes%1</source>
         <translation>Ustaw zmiany filamentu%1</translation>
     </message>
@@ -34800,6 +36378,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Set Gravity</source>
         <translation>Ustaw grawitację</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Ustaw widoczność</translation>
     </message>
     <message>
         <source>Set Material of</source>
@@ -35058,6 +36640,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pokaż geometrię konstrukcyjną</translation>
     </message>
     <message>
+        <source>Show Dimensions</source>
+        <translation>Pokaż wymiary</translation>
+    </message>
+    <message>
         <source>Show Dimensions of %1</source>
         <translation>Pokaż wymiary %1</translation>
     </message>
@@ -35092,6 +36678,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Show Origins</source>
         <translation>Pokaż początki</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Pokaż początki %1</translation>
     </message>
     <message>
         <source>Show Sketches</source>
@@ -35148,6 +36738,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Show viewport size</source>
         <translation>Pokaż rozmiar widoku</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Wyniki dla „%1”</translation>
     </message>
     <message>
         <source>Shrinkage compensation in Z</source>
@@ -35658,6 +37252,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Sortuj menu według nazwy</translation>
     </message>
     <message>
+        <source>Sound power, dB</source>
+        <translation>Moc akustyczna, dB</translation>
+    </message>
+    <message>
         <source>Source object</source>
         <translation>Obiekt źródłowy</translation>
     </message>
@@ -35770,6 +37368,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tryb wazy (spirala)</translation>
     </message>
     <message>
+        <source>Splice Plate</source>
+        <translation>Nakładka</translation>
+    </message>
+    <message>
         <source>Spline creation method</source>
         <translation>Metoda tworzenia splajnu</translation>
     </message>
@@ -35872,6 +37474,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Standby temperature drop</source>
         <translation>Spadek temperatury w trybie czuwania</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Fala stojąca</translation>
     </message>
     <message>
         <source>Stands in for %1</source>
@@ -36234,6 +37840,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bryły powierzchniowe</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Skrzydełko powierzchni</translation>
+    </message>
+    <message>
         <source>Surface Speed</source>
         <translation>Prędkość skrawania</translation>
     </message>
@@ -36256,6 +37866,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Surrounding air</source>
         <translation>Otaczające powietrze</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Podatność zawieszenia (Cms)</translation>
     </message>
     <message>
         <source>Swap %1 fasteners for %2</source>
@@ -36366,10 +37980,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wyjmij %1 z folderu</translation>
     </message>
     <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Bliskie i dalekie styczności są względne do innego zaznaczenia. Zaznacz najpierw prostą krawędź lub punkt</translation>
-    </message>
-    <message>
         <source>Tangent direction at the start point</source>
         <translation>Kierunek stycznej w punkcie początkowym</translation>
     </message>
@@ -36416,6 +38026,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Tapping needs a spindle speed of at least one turn a minute.</source>
         <translation>Gwintowanie wymaga prędkości wrzeciona co najmniej jednego obrotu na minutę.</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Cel od i do</translation>
     </message>
     <message>
         <source>Temperature unit</source>
@@ -36878,6 +38492,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Powietrze oderwało się od %1 % długości łopat (przeciągnięcie): ciąg jest tam mniej pewny.</translation>
     </message>
     <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>%1: powietrze osiąga %2 m/s przy %3 Hz: powyżej %4 m/s słychać je jako szum.</translation>
+    </message>
+    <message>
         <source>The air is braked beyond what the method holds for on %1 % of the blades&apos; length.</source>
         <translation>Na %1 % długości łopat powietrze jest hamowane bardziej, niż dopuszcza metoda.</translation>
     </message>
@@ -36908,6 +38526,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The aircraft stalls below %1 m/s; it cannot fly level at %2 m/s.</source>
         <translation>Samolot przeciąga się poniżej %1 m/s; nie może lecieć poziomo z prędkością %2 m/s.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Dozwolony kąt wynosi od 0° do 10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Dozwolony kąt wynosi zero lub więcej.</translation>
     </message>
     <message>
         <source>The analysis was stopped before the force settled.</source>
@@ -37274,6 +38900,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ramka wymaga szerokości: podaj narożnik z boku.</translation>
     </message>
     <message>
+        <source>The box stands</source>
+        <translation>Obudowa stoi</translation>
+    </message>
+    <message>
         <source>The break-through depth</source>
         <translation>Głębokość przebicia</translation>
     </message>
@@ -37396,6 +39026,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The channel is closed.</source>
         <translation>Kanał jest zamknięty.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Wybranego komponentu nie ma wśród komponentów rurociągów na tym komputerze. Wybierz inny komponent.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Wybrany komponent nie łączy się w taki sam sposób jak ten koniec. Wybierz inny komponent.</translation>
     </message>
     <message>
         <source>The chosen operations are suppressed: unsuppress one to post it, or post the setup.</source>
@@ -37626,12 +39264,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kod, który włącza oś C przeciwwrzeciona, zawiera coś, czego MitCad nie wypełnia: w kodach wrzeciona narzędzi napędzanych wypełniane jest tylko %1.</translation>
     </message>
     <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Własna rezystancja cewki</translation>
+    </message>
+    <message>
         <source>The command could not take its values again and was ended.</source>
         <translation>Polecenie nie mogło ponownie przyjąć swoich wartości i zostało zakończone.</translation>
     </message>
     <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Żądanego komponentu nie ma wśród komponentów rurociągów na tym komputerze. Zamiast niego zostanie umieszczony komponent %1.</translation>
+    </message>
+    <message>
         <source>The component has no end left for it.</source>
         <translation>Komponent nie ma już dla niego wolnego końca.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Komponent nie jest wstawionym komponentem rurociągu.</translation>
     </message>
     <message>
         <source>The component to edit is not in this design.</source>
@@ -37640,6 +39290,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The computation was canceled.</source>
         <translation>Obliczanie zostało anulowane.</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>Membrana %1 wychyla się o %2 mm przy %3 Hz, ponad największe wychylenie %4 mm.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Połączenie %1 pozostaje bez zmian: %2.</translation>
     </message>
     <message>
         <source>The constrained objects joined to what changed cannot follow the edit: their constraints are marked as conflicting.</source>
@@ -37918,6 +39576,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tłumienie jest takie, jakie podasz. Przy częstotliwości własnej wynik zależy od niego wprost: połowa tłumienia podwaja ruch i naprężenie. Zmierz je albo przyjmij dolny kraniec typowego zakresu.</translation>
     </message>
     <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Materiał tłumiący %1 nie jest w żadnej komorze obudowy i został pominięty.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Nie udało się zmierzyć głębokości i miejsca przenikania, więc nie wiadomo, czy jest to przenikanie zaakceptowane.</translation>
     </message>
@@ -37968,6 +39630,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The design keeps no such post.</source>
         <translation>Model nie przechowuje takiego postprocesora.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Model zamodelowano z osią %1 skierowaną w górę, a z ostatnich kroków importu zrezygnowano, zanim został obrócony tak, aby górę wskazywała oś Z, więc leży tak, jak go zamodelowano; obraca go polecenie Zmień orientację modelu</translation>
     </message>
     <message>
         <source>The design&apos;s drafting chunks are not with it</source>
@@ -38344,6 +40010,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The elevator&apos;s largest deflection ends slow flight before the wing stalls.</source>
         <translation>Największe wychylenie steru wysokości kończy powolny lot, zanim skrzydło się przeciągnie.</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Koniec leży %1 mm od osi rury (%2). Prosta rura byłaby w połączeniach pochylona o %3°, a dozwolone jest %4°.</translation>
     </message>
     <message>
         <source>The end point gives no direction from the center.</source>
@@ -38788,6 +40458,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The folded sheet could not be built along this bend line.</source>
         <translation>Nie można było zbudować zagiętego arkusza wzdłuż tej linii gięcia.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>W folderze są nadal pliki części, których skrzydło już nie ma: %1. Usuń je przed cięciem.</translation>
     </message>
     <message>
         <source>The font file of the typed text cannot be read: choose another font or font file.</source>
@@ -39250,6 +40924,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Lista ma kilka numerów katalogowych tego dostawcy dla tego rozmiaru; dodaj kolumnę Materiał, aby je rozróżnić</translation>
     </message>
     <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Straty obudowy to typowe wartości początkowe, nie wartości tej obudowy: zmień je po zmierzeniu jej impedancji.</translation>
+    </message>
+    <message>
         <source>The machine</source>
         <translation>Maszyna</translation>
     </message>
@@ -39360,6 +41038,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The maximum ramp stepdown must be more than zero.</source>
         <translation>Maksymalny krok w dół na rampie musi być większy od zera.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>Zmierzony poziom %1 kończy się przy %2 Hz: powyżej pokazywany jest obliczony.</translation>
     </message>
     <message>
         <source>The mesh&apos;s deviation must be more than zero.</source>
@@ -39622,6 +41304,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Druga oś musi być dłuższa niż 0.</translation>
     </message>
     <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Nie można zmierzyć obrysu jej płaskiej ściany</translation>
+    </message>
+    <message>
         <source>The outline round the edge does not close: pick its edges one by one.</source>
         <translation>Kontur wokół krawędzi nie jest zamknięty: wskaż jego krawędzie pojedynczo.</translation>
     </message>
@@ -39668,6 +41354,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The parameters refer to each other: nothing was removed.</source>
         <translation>Parametry odwołują się do siebie nawzajem: nic nie usunięto.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Historia parametryczna została zachowana. Liczba operacji, które jeszcze się nie budują i czekają na naprawienie: %1. Do tego czasu geometria może być niekompletna.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Historia parametryczna została zachowana: 1 operacja jeszcze się nie buduje i czeka na naprawienie. Do tego czasu geometria może być niekompletna.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Historia parametryczna została zachowana: każda zachowana operacja się buduje, a bryły są zgodne z zapisanymi w pliku.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Historia parametryczna została zachowana: każda zachowana operacja się buduje, ale geometria może być niekompletna, ponieważ żadna bryła zapisana w pliku nie zastępuje wyniku.</translation>
     </message>
     <message>
         <source>The part cannot be cut at the contour&apos;s depths to check its leads and its tangential extension.</source>
@@ -39868,6 +41570,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The pipe is joined to nothing.</source>
         <translation>Rura nie jest z niczym połączona.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Rura jest w połączeniach pochylona o %1°, a dozwolone jest %2°. Przesuń jeden z jej końców lub podaj większą wartość „Dozwolony kąt”.</translation>
     </message>
     <message>
         <source>The pipe&apos;s length has nothing to run to.</source>
@@ -40076,6 +41782,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The product page is not an https address</source>
         <translation>Strona produktu nie jest adresem https</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Profil zostanie umieszczony bez połączenia: nie styka się z żadnym innym profilem.</translation>
     </message>
     <message>
         <source>The profile of one of these threads is not known.</source>
@@ -40366,6 +42076,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wycięcie Rozdarcie z zapisanych modeli nie jest już dostępne dla nowych podcięć gięcia. Wybierz Prostokątny, Okrągły lub Rozdarcie (typ nacięcie), które nie zabiera materiału.</translation>
     </message>
     <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Plan cięcia nie ma komponentów do wycięcia: najpierw przekonwertuj płyty modelu na części arkuszowe lub dołącz komponenty.</translation>
+    </message>
+    <message>
         <source>The scale is a number above 0.</source>
         <translation>Skala jest liczbą większą od 0.</translation>
     </message>
@@ -40392,6 +42106,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The screw heads of the connector touch each other: use screws with smaller heads</source>
         <translation>Łby wkrętów złącza stykają się ze sobą: użyj wkrętów z mniejszymi łbami</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Łeb śruby nie mieści się w rowku %1.</translation>
     </message>
     <message>
         <source>The second destination point is the first: give another point.</source>
@@ -40580,6 +42298,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The slicer&apos;s project format cannot leave one body to the slicer&apos;s own filament while it sends materials for the others. Choose a material for this body, or choose None above the list and Set to all to send the geometry only.</source>
         <translation>Format projektu slicera nie pozwala pozostawić jednej bryły z własnym filamentem slicera, gdy dla pozostałych wysyła materiały. Wybierz materiał dla tej bryły albo wybierz „Brak” nad listą i „Ustaw dla wszystkich”, aby wysłać tylko geometrię.</translation>
+    </message>
+    <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Szczelina do %1 mm wokół kosza %2 jest traktowana jako uszczelniona: musi ją zamknąć uszczelka.</translation>
     </message>
     <message>
         <source>The slits of a kerf bend are not drawn.</source>
@@ -41278,14 +43000,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Narzędzie schodzi prosto w dół w pozycji nawiercania: najpierw wywierć tam otwór o szerokości co najmniej %1 mm, do Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Narzędzie schodzi prosto w materiał w X%1 Y%2%3: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
-    </message>
-    <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Narzędzie schodzi prosto w materiał (%1): nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
-    </message>
-    <message>
         <source>The tool has no diameter.</source>
         <translation>Narzędzie nie ma średnicy.</translation>
     </message>
@@ -41530,12 +43244,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ścianka biegnie równolegle do płaszczyzny, do której sięga jej długość, i nigdy jej nie osiąga; wskaż inną płaszczyznę, wierzchołek lub krawędź.</translation>
     </message>
     <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Ścianki niosą masę każdego przetwornika tak, jak narysowano jego bryły z ich materiałami: przetwornik narysowany zbyt lekko lub zbyt ciężko przesuwa częstotliwości płyt.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Ścianki się poruszają</translation>
+    </message>
+    <message>
         <source>The walls of the two welded ends have different thicknesses.</source>
         <translation>Ścianki dwóch spawanych końców mają różne grubości.</translation>
     </message>
     <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Materiały ścianek są traktowane jednakowo w każdym kierunku, także drewno, a połączenia klejone jako lite. Prawdziwa deska jest sztywniejsza wzdłuż włókien.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Drgań ścianek nie porównano z pomiarami: traktuj częstotliwości i poziomy płyt jako wskazówkę.</translation>
+    </message>
+    <message>
         <source>The waterline finishing has nothing to cut between its top and bottom.</source>
         <translation>Wykańczanie warstwicowe nie ma czego obrabiać między górą a dołem.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Kierunek do słuchacza</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Kierunek w górę</translation>
     </message>
     <message>
         <source>The web between two holes is %1 wide; this sheet needs %2.</source>
@@ -41556,6 +43294,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The welded ends have no root gap for a weld seam to fill, so it is left out.</source>
         <translation>Między spawanymi końcami nie ma odstępu graniowego, który wypełniłby ścieg spoiny, więc został pominięty.</translation>
+    </message>
+    <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Cały arkusz to jeden komponent: %1.</translation>
     </message>
     <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
@@ -41800,6 +43542,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>These two walls of the flange run side by side at their corner, so they leave no gap to weld; choose another shape for that corner.</source>
         <translation>Te dwie ścianki kołnierza biegną obok siebie w swoim narożu, więc nie zostawiają szczeliny do spawania; wybierz inny kształt tego naroża.</translation>
+    </message>
+    <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>Wykonano je według różnych kształtów zewnętrznych: różnią się także w powietrzu.</translation>
     </message>
     <message>
         <source>Thick Place to Wall</source>
@@ -42964,6 +44710,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Prędkość gładzika</translation>
     </message>
     <message>
+        <source>Trailing Edge</source>
+        <translation>Krawędź spływu</translation>
+    </message>
+    <message>
         <source>Trained section model</source>
         <translation>Wytrenowany model przekroju</translation>
     </message>
@@ -43042,6 +44792,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Tree tip diameter</source>
         <translation>Średnica końcówki drzewa</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Odetnij %1 z każdej krawędzi arkusza.</translation>
     </message>
     <message>
         <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
@@ -43172,8 +44926,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dwie bryły są oddalone o %1; drukowane na miejscu wymagają %2.</translation>
     </message>
     <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>Dwie powierzchnie sterowe leżą w tym samym miejscu: niech jedna kończy się tam, gdzie zaczyna się druga.</translation>
+    </message>
+    <message>
         <source>Two distances</source>
         <translation>Dwie odległości</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>Dwie listwy krawędziowe leżą w tym samym miejscu: niech jedna kończy się tam, gdzie zaczyna się druga.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>Dwie listwy krawędziowe, które stykają się na granicy segmentów, mają tam różne głębokości.</translation>
     </message>
     <message>
         <source>Two entry positions are nearest one outline; keep one.</source>
@@ -43196,6 +44962,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dwie krawędzie kołnierza wychodzą z narożnika w tym samym kierunku; narożnik łączy krawędzie, które wychodzą z niego w różnych kierunkach.</translation>
     </message>
     <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>Dwie części połączeń zachodzą na siebie: jedna blokuje drogę drugiej.</translation>
+    </message>
+    <message>
         <source>Two pieces of a spar are turned against each other where two wing panels meet: let the spar follow the wing in one piece, or make it narrower.</source>
         <translation>Dwie części dźwigara są obrócone względem siebie w miejscu styku dwóch segmentów skrzydła: niech dźwigar podąża za skrzydłem w jednym kawałku albo zmniejsz jego szerokość.</translation>
     </message>
@@ -43214,6 +44984,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Two single ribs with values of their own are the same rib now: remove one of them.</source>
         <translation>Dwa pojedyncze żebra z własnymi wartościami są teraz tym samym żebrem: usuń jedno z nich.</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>Dwa poszycia leżą na tej samej części powierzchni skrzydła: niech jedno kończy się tam, gdzie zaczyna się drugie.</translation>
     </message>
     <message>
         <source>Two spars run through each other.</source>
@@ -43644,6 +45418,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Użyj wskazań, aby wyznaczyć Dno</translation>
     </message>
     <message>
+        <source>Use Source Name of %1</source>
+        <translation>Użyj nazwy źródła dla %1</translation>
+    </message>
+    <message>
         <source>Use Values of %1</source>
         <translation>Użyj wartości z %1</translation>
     </message>
@@ -43658,6 +45436,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Use a stable base face, origin datum or construction reference instead of finishing or pattern geometry.</source>
         <translation>Użyj stabilnej ściany bazowej, bazy początku układu lub odniesienia konstrukcyjnego zamiast geometrii wykończeniowej lub szyku.</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Używaj list rozwijanych dla opcji poleceń</translation>
     </message>
     <message>
         <source>Use it in the intended dimensions or remove it if it is no longer needed.</source>
@@ -43734,6 +45516,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Vendor and part</source>
         <translation>Producent i nr katalogowy</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Bas-refleks, lekko nierówna</translation>
     </message>
     <message>
         <source>Verified: the keys %1 publishes</source>
@@ -43840,6 +45626,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Styl wizualny</translation>
     </message>
     <message>
+        <source>Voice coil diameter</source>
+        <translation>Średnica cewki drgającej</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Indukcyjność cewki drgającej (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Rezystancja cewki drgającej (Re)</translation>
+    </message>
+    <message>
         <source>Volume against the body&apos;s</source>
         <translation>Objętość względem objętości bryły</translation>
     </message>
@@ -43942,6 +45740,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ścianki i szczeliny cieńsze niż dwie lub trzy komórki nie są odwzorowane wiernie.</translation>
     </message>
     <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Ścianki względem przetworników, dB</translation>
+    </message>
+    <message>
         <source>Walls of the flange that lie in one plane leave no corner to weld; choose another shape for that corner.</source>
         <translation>Ścianki kołnierza leżące w jednej płaszczyźnie nie tworzą naroża do spawania; wybierz inny kształt tego naroża.</translation>
     </message>
@@ -43992,6 +45794,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Web viewer: on, updated on each save</source>
         <translation>Podgląd WWW: włączony, aktualizowany przy każdym zapisie</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Spawanie szkieletu</translation>
     </message>
     <message>
         <source>Weld from the outside.</source>
@@ -44110,6 +45916,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dopasowanie ze znakami wieloznacznymi</translation>
     </message>
     <message>
+        <source>Wing Leaf</source>
+        <translation>Skrzydełko skrzydła</translation>
+    </message>
+    <message>
         <source>Wing Structure</source>
         <translation>Struktura skrzydła</translation>
     </message>
@@ -44132,6 +45942,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>With fixed places, the first stock is the rectangle sheet they lie on.</source>
         <translation>Przy stałych miejscach pierwszym półfabrykatem jest prostokątny arkusz, na którym leżą.</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Przy kilku grupach przetworników prędkość płyty jest sumą tego, co daje jej każda grupa: płyta porusza się najwyżej o tyle.</translation>
     </message>
     <message>
         <source>With the throttle closed the propeller stands still and brakes. One that turns freely in the wind brakes less, and a folded one hardly at all: glide without the propeller study to see that.</source>
@@ -44214,6 +46028,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Would remove the project %1 (nothing changed: add --yes)</source>
         <translation>Usunięto by projekt %1 (nic nie zmieniono: dodaj --yes)</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>Naprawiono by powiązania modeli: %1</translation>
     </message>
     <message>
         <source>Wrap detection</source>
@@ -44470,6 +46288,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>`command` to polecenie do przyciągnięcia, obiekt</translation>
     </message>
     <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>`connection` łączy wszystkie połączenia %1: podaj `set` lub połącz jedno złącze</translation>
+    </message>
+    <message>
         <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
         <translation>`corners` dotyczy każdego połączenia %1: podaj `set` lub zmień jedno połączenie za pomocą `joint`</translation>
     </message>
@@ -44708,6 +46530,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a %1 item of the pack has no %2</source>
         <translation>element pakietu typu %1 nie ma %2</translation>
+    </message>
+    <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>%1 łączy dwa elementy: wskaż drugi</translation>
     </message>
     <message>
         <source>a %1 joint has no free motion %2 (it has %3)</source>
@@ -45098,6 +46924,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kv jest mniejsze od 0</translation>
     </message>
     <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>filtr Linkwitza-Rileya jest drugiego lub czwartego rzędu</translation>
+    </message>
+    <message>
         <source>a Local project</source>
         <translation>projekt lokalny</translation>
     </message>
@@ -45294,6 +47124,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>brak siatki kontrolnej SubD</translation>
     </message>
     <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>połączenie T przyjmuje Bliższy bok, Dalszy bok lub Prosty: koniec %1 elementu %2 styka się z bokiem %3</translation>
+    </message>
+    <message>
         <source>a TIFF file of the old LZW coding</source>
         <translation>plik TIFF ze starym kodowaniem LZW</translation>
     </message>
@@ -45368,6 +47202,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a balloon&apos;s number is not blank: give it one, or none for the sheet&apos;s next</source>
         <translation>numer odnośnika nie może być pusty: podaj go albo nie podawaj żadnego, aby dostał następny numer arkusza</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>filtr pasmowoprzepustowy musi kończyć się na wyższej częstotliwości, niż się zaczyna</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -45654,6 +47492,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie można odczytać łopaty: %1</translation>
     </message>
     <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>łopata ma najwyżej tyle stacji: %1</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>łopata wymaga co najmniej dwóch stacji</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>łopata bez stałego skoku wymaga kąta łopaty na każdej stacji, która nie jest okrągła</translation>
+    </message>
+    <message>
         <source>a blend bulge of %1 (MitCad&apos;s go down to -0.9)</source>
         <translation>wybrzuszenie przejścia %1 (w MitCad do -0.9)</translation>
     </message>
@@ -45668,6 +47518,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>przejście wymaga łańcucha krawędzi na każdym końcu</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>zaokrąglenie %1 mm sięga %2 mm od środka piasty, której połowa długości wynosi %3 mm</translation>
     </message>
     <message>
         <source>a blend of a kind the reader does not know</source>
@@ -45946,6 +47800,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryła nie istnieje przed %1</translation>
     </message>
     <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>ściana bryły to jeden obszar: wybierz opcję Nowa bryła lub Nowy komponent</translation>
+    </message>
+    <message>
         <source>a body given is not in the design</source>
         <translation>podanej bryły nie ma w modelu</translation>
     </message>
@@ -45990,6 +47848,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryła nie ma powierzchni</translation>
     </message>
     <message>
+        <source>a body has two damping materials</source>
+        <translation>bryła ma dwa materiały tłumiące</translation>
+    </message>
+    <message>
         <source>a body has two emissivities</source>
         <translation>bryła ma dwie emisyjności</translation>
     </message>
@@ -46030,6 +47892,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryłę podaje się przez `at` albo przez `body` i `occurrence`, nie przez oba</translation>
     </message>
     <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>bryłę podaje się nazwą albo nazwą i wystąpieniem</translation>
+    </message>
+    <message>
         <source>a body is gone</source>
         <translation>bryła zniknęła</translation>
     </message>
@@ -46060,6 +47926,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a body is listed more than once</source>
         <translation>bryła występuje na liście więcej niż raz</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>bryła nie istnieje już w połączonym modelu %1: jej geometria może być teraz na innej bryle</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>bryła nie jest bryłą badania %1</translation>
     </message>
     <message>
         <source>a body is not a mesh body; mesh_stats counts a mesh body&apos;s triangles</source>
@@ -46380,6 +48254,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
         <translation>bryła: odkształcenia krzywej naprężenie–odkształcenie wyglądają na procenty, ponieważ pierwsze znacznie przekracza to, co daje jego naprężenie; podaj je jako ułamki (0.002 dla 0.2 %)</translation>
+    </message>
+    <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>otwór na śrubę nie sięga elementu</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>śruba o długości %1 mm jest za krótka do tego, co łączy</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>łeb śruby nie leży płasko na płycie</translation>
     </message>
     <message>
         <source>a boolean not prepared</source>
@@ -46722,6 +48608,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>znacznik środka, linia środkowa ani przedłużenie krawędzi nie zawiera tekstu: nie ma własnego koloru tekstu</translation>
     </message>
     <message>
+        <source>a center of gravity</source>
+        <translation>środek ciężkości</translation>
+    </message>
+    <message>
         <source>a center pattern is of circles seen end on</source>
         <translation>szyk znaczników środka dotyczy okręgów widzianych wzdłuż osi</translation>
     </message>
@@ -46772,6 +48662,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a chain of thin wall curves is empty</source>
         <translation>łańcuch krzywych cienkiej ścianki jest pusty</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>w komorze nie ma powietrza</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>materiał tłumiący komory wymaga oporności przepływu i nie może wypełniać więcej niż komorę</translation>
     </message>
     <message>
         <source>a chamfer of two sizes is translated only where the stored bodies name their faces</source>
@@ -47062,6 +48960,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zamknięta pętla nie ma końców, którym można nadać warunki końca</translation>
     </message>
     <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>zamknięta skorupa otacza całe skrzydło: nadaj jej obie strony i całą cięciwę albo zmień ją w arkusz</translation>
+    </message>
+    <message>
         <source>a closed spline</source>
         <translation>zamknięty splajn</translation>
     </message>
@@ -47206,8 +49108,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>identyfikator komponentu, np. &quot;C2&quot;</translation>
     </message>
     <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>komponent to driver lub passive_radiator</translation>
+    </message>
+    <message>
         <source>a component is already named %1</source>
         <translation>komponent o nazwie %1 już istnieje</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>komponent występuje w planie cięcia więcej niż raz</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>komponent jest montowany na ścianie: place przyjmuje krawędzie, odległości i kąt</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>komponent montuje się na płaskiej ścianie: kliknij taką ścianę</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>komponentu nie montuje się na nim samym: kliknij ścianę innego komponentu</translation>
     </message>
     <message>
         <source>a component kept inside the assembly (not in a file of its own) is left out</source>
@@ -47350,6 +49272,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wiązanie współosiowości wymaga dwóch osi lub okręgów</translation>
     </message>
     <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>membrana wymaga kierunku ruchu</translation>
+    </message>
+    <message>
         <source>a cone of an invalid angle</source>
         <translation>stożek o nieprawidłowym kącie</translation>
     </message>
@@ -47358,12 +49284,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>stożek o promieniu %1 na węższym końcu i kącie połówkowym %2°</translation>
     </message>
     <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>ściany membrany w obudowie nie pasują do jej poruszającej się powierzchni: sprawdź jej ściany i kierunek</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>membrana, wylot tunelu lub płyta nie ma ściany na powierzchni zewnętrznej</translation>
+    </message>
+    <message>
         <source>a cone: its section turned about its axis</source>
         <translation>stożek: jego przekrój obrócony wokół osi</translation>
     </message>
     <message>
         <source>a conic without a normal</source>
         <translation>krzywa stożkowa bez normalnej</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>połączenie umieszcza się tam, gdzie stykają się dwa profile</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>połączenie nie przyjmuje własnych part, flip ani slot: podaj je w definicji połączenia</translation>
     </message>
     <message>
         <source>a connector is on the assembly&apos;s own geometry</source>
@@ -47650,6 +49592,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>segment wielokąta kontrolnego nie leży między dwoma kolejnymi punktami kontrolnymi swojego splajnu, w ich kolejności</translation>
     </message>
     <message>
+        <source>a control surface</source>
+        <translation>powierzchnia sterowa</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>powierzchnia sterowa kończy się w segmencie skrzydła, którego już nie ma: wybierz ponownie jej segment</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>powierzchnia sterowa przechodzi przez załamanie skrzydła, na którym linia zawiasu nie jest prosta: utwórz osobną dla każdego segmentu</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>powierzchnia sterowa ma od 1 do 24 zawiasów</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>powierzchnia sterowa nie ma linii zawiasu</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>powierzchnia sterowa nie ma długości</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>powierzchnia sterowa nie ma długości: jej koniec musi być dalej od nasady niż jej początek</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>powierzchnia sterowa nie ma miejsca między linią zawiasu a krawędzią spływu: przesuń linię zawiasu do przodu lub użyj mniejszego ścięcia</translation>
+    </message>
+    <message>
         <source>a control surface needs a name</source>
         <translation>powierzchnia sterowa musi mieć nazwę</translation>
     </message>
@@ -47684,6 +49658,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a coordinate system: not made as a feature (a sketch on it or on one of its planes moves with its offset&apos;s expressions, other features that use it take fixed geometry)</source>
         <translation>układ współrzędnych: nie utworzony jako operacja (szkic na nim lub na jednej z jego płaszczyzn przesuwa się zgodnie z wyrażeniami jego odsunięcia, inne operacje, które go używają, przyjmują stałą geometrię)</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>wycięcie dopasowuje się do innego elementu: wskaż go</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>szablon wyciętego końca nie jest rozwinięciem i nie przyjmuje ściany</translation>
     </message>
     <message>
         <source>a copied body could not be read: copy the bodies again</source>
@@ -47916,6 +49898,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
         <translation>otwór z pogłębieniem stożkowym jest rozwijany jako okrągły otwór o najmniejszej średnicy w grubości blachy: otwory w blasze wycina się prostopadle do niej</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>śruba z łbem stożkowym nie osiada w zwykłym otworze płyty: wybierz inną śrubę</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -48434,6 +50420,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wycięcie o głębokości %1 mm w blasze o grubości %2 mm: to nie jest wycięcie przez całą blachę</translation>
     </message>
     <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>wycięcie przez komponenty obrabia jedno umieszczenie komponentu, który po operacji Spłaszcz pozostałby umieszczony tylko raz: wycięcie zmieniałoby wtedy sam komponent, więc Spłaszcz nie może zadziałać, dopóki tak jest</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>wycięcie przez komponenty wskazuje bryły komponentu %1, których potem nie mogłoby wskazać: jego historii nie można odrzucić, dopóki to robi</translation>
+    </message>
+    <message>
         <source>a cut across the bends whose sketch lies on %1 panels&apos; surfaces (one is needed)</source>
         <translation>wycięcie przez gięcia, którego szkic leży na powierzchniach kilku paneli (%1; potrzebny jest jeden)</translation>
     </message>
@@ -48576,6 +50570,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a cylindrical face of the tube&apos;s inner diameter</source>
         <translation>ściana walcowa o średnicy wewnętrznej rury</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>materiał tłumiący wymaga oporności przepływu większej od zera</translation>
     </message>
     <message>
         <source>a dashed line has two points: %1</source>
@@ -48982,6 +50980,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie odczytano końców linii kierunku</translation>
     </message>
     <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>kierunek musi być skończony i niezerowy</translation>
+    </message>
+    <message>
         <source>a direction needs &quot;distance&quot;</source>
         <translation>kierunek wymaga &quot;distance&quot;</translation>
     </message>
@@ -49256,6 +51258,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a driven dimension only measures: it takes no &quot;value&quot;</source>
         <translation>wymiar sterowany tylko mierzy: nie przyjmuje &quot;value&quot;</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>grupa przetworników zwrotnicy nie ma nazwy</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>przetwornik nie ma charakterystyki przy niektórych częstotliwościach zwrotnicy</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>przetwornik nie ma dźwięku przy jednej z częstotliwości celu</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>przetwornik jest zamknięty z tyłu albo nie: true lub false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>przetwornik jest w zwrotnicy dwa razy</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>przetwornik lub tunel otwiera się do komory, której nie ma</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>plik przetwornika ma rozszerzenie .wdr, .frd lub .zma</translation>
     </message>
     <message>
         <source>a driving dimension uses a driven dimension of the sketch that it moves itself (a circular dependency)</source>
@@ -49540,6 +51570,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a face of a body: its appearance is not in the file&apos;s assets</source>
         <translation>ściana bryły: jej wyglądu nie ma w zasobach pliku</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>ściana bryły: nie wyszukano jej, ponieważ limit czasu importu był wyczerpany</translation>
     </message>
     <message>
         <source>a face of a body: the replay&apos;s body has no face there%1</source>
@@ -50186,8 +52220,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>promień zaokrąglenia musi być większy niż %1 mm</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>filtr: części %1, a wartości dla nich %2</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>filtr jest od pierwszego do czwartego rzędu</translation>
+    </message>
+    <message>
         <source>a filter needs `filter`, its choices</source>
         <translation>filtr wymaga `filter`, czyli swoich wyborów</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>częstotliwość, impedancja i dobroć filtra muszą być większe od zera</translation>
     </message>
     <message>
         <source>a finger joint needs at least two plates</source>
@@ -50578,6 +52624,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szkielet wymaga drewna (part)</translation>
     </message>
     <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>układy montażowe płyty szkieletu to seat, bolt1, nut1 i tak dalej, po jednej parze na każdy otwór</translation>
+    </message>
+    <message>
         <source>a frame refers to three datums at most</source>
         <translation>ramka tolerancji odwołuje się najwyżej do trzech baz</translation>
     </message>
@@ -50636,6 +52686,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a free move&apos;s pivot must be a point</source>
         <translation>punkt obrotu swobodnego ruchu musi być punktem</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>częstotliwość nie jest większa od zera</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>częstotliwość leży poza zakresem, dla którego obliczono powietrze wewnątrz</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>częstotliwość musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>częstotliwość wymaga wartości obok siebie</translation>
     </message>
     <message>
         <source>a frictionless support takes faces only</source>
@@ -50870,6 +52936,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krzywa prowadząca pętli nie jest jedną ciągłą krzywą: jej fragmenty nie łączą się końcami</translation>
     </message>
     <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>krzywa prowadząca końcówki skrzydła zagina się zbyt ostro, aby za nią podążać: użyj krzywej bez naroży, która biegnie na zewnątrz i jest prostopadła do rozpiętości tylko tam, gdzie obie krzywe się spotykają</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>krzywa prowadząca końcówki skrzydła ma narożnik: połącz jej kawałki jednym kierunkiem lub użyj pojedynczej krzywej</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>krzywa prowadząca końcówki skrzydła ma kawałek bez długości</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>krzywa prowadząca końcówki skrzydła nie ma wyniku</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>krzywa prowadząca końcówki skrzydła: %1</translation>
+    </message>
+    <message>
         <source>a guide surface is selected twice</source>
         <translation>powierzchnia prowadząca jest zaznaczona dwa razy</translation>
     </message>
@@ -50880,6 +52966,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a guided pattern has one row, got %1</source>
         <translation>szyk prowadzony ma jeden wiersz, otrzymano: %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>prowadzonej końcówki skrzydła i wingletu nie wyrównuje się: miejsce ich końców wyznaczają krzywe prowadzące lub skos wingletu</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>blacha węzłowa nie ma otworów</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>blacha węzłowa łączy dwa elementy</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>blacha węzłowa stoi w narożniku dwóch elementów: %1 nie styka się tam z innym elementem</translation>
     </message>
     <message>
         <source>a half open corner closes against another wall of the sheet, and no wall ends under this flange&apos;s wall</source>
@@ -51082,8 +53184,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ukryty znacznik środka określa krawędź swojego okręgu lub ścianę swojej osi</translation>
     </message>
     <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>zawias powierzchni sterowej nie ma kierunku</translation>
+    </message>
+    <message>
         <source>a hole %1 is not translated yet</source>
         <translation>otwór %1 nie jest jeszcze konwertowany</translation>
+    </message>
+    <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>otwór przecina krawędź ściany</translation>
     </message>
     <message>
         <source>a hole callout points at a hole: a circle or a round face</source>
@@ -51114,12 +53224,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór w gięciu nie sięga materiału gięcia</translation>
     </message>
     <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>otwór leży %1 mm od krawędzi płyty: potrzeba co najmniej %2 mm</translation>
+    </message>
+    <message>
         <source>a hole is measured from an edge, a sketch line or an axis</source>
         <translation>otwór mierzy się od krawędzi, linii szkicu lub osi</translation>
     </message>
     <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>otwór trafia w ściankę elementu</translation>
+    </message>
+    <message>
         <source>a hole needs its diameter</source>
         <translation>otwór wymaga średnicy</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>otwór %1 nie ma średnicy</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>otwór %1 nie ma odległości od końca</translation>
     </message>
     <message>
         <source>a hole of copy %1 of %2 lies past an end of the profile: choose a lower Count, a smaller Spacing or another Offset</source>
@@ -51132,6 +53258,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a hole of the folded sheet lies on no face</source>
         <translation>otwór zagiętego arkusza nie leży na żadnej ścianie</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>otwór płyty nie sięga do %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>za otworem płyty nic nie ma</translation>
     </message>
     <message>
         <source>a hole of the section encloses no area</source>
@@ -51168,6 +53302,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a hole table&apos;s columns are %1, not %2</source>
         <translation>kolumny tabeli otworów to %1, a nie %2</translation>
+    </message>
+    <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>istniejący otwór nie jest dość głęboki dla śruby: nie dostaje śruby</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>istniejący otwór jest za szeroki dla wybranego otworu: ustaw Otwór na Auto, aby użyć go bez zmian, albo wybierz większy rozmiar</translation>
     </message>
     <message>
         <source>a hole up to a face, made through all</source>
@@ -51208,10 +53350,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a hollow section without its wall thickness</source>
         <translation>profil zamknięty bez grubości ścianki</translation>
-    </message>
-    <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>oprawa przyjmuje zakończenie po stronie (%1: %2)</translation>
     </message>
     <message>
         <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
@@ -51294,6 +53432,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>połączone odbicie lustrzane</translation>
     </message>
     <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>łącznik wychodzi poza koniec skrzydła: niech wchodzi płycej w swoje segmenty</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>łącznik to pręt, rura lub płaskownik</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>łącznik musi wchodzić w obie strony swojego połączenia</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>łącznik lub kołek połączenia leży poza cięciwą</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>łącznik biegnie wzdłuż połączenia zamiast przez nie: użyj mniejszego skosu lub wzniosu w segmentach obok niego</translation>
+    </message>
+    <message>
         <source>a joint axis without a direction</source>
         <translation>oś połączenia bez kierunku</translation>
     </message>
@@ -51304,6 +53462,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a joint connects occurrences: a and b are both the component&apos;s own geometry</source>
         <translation>połączenie łączy wystąpienia: a i b są własną geometrią komponentu</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>połączenie ma najwyżej 8 kołków</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>połączenie jest na końcu segmentu skrzydła, którego już nie ma: wybierz ponownie jego miejsce</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>połączenie jest na zewnętrznym końcu ostatniego segmentu, za którym nic nie ma: wybierz nasadę lub koniec innego segmentu</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>połączenie jest u nasady lub między dwoma segmentami</translation>
     </message>
     <message>
         <source>a joint of the casework</source>
@@ -51490,6 +53664,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>lasso wymaga co najmniej 3 punktów, podano %1</translation>
     </message>
     <message>
+        <source>a later feature uses it up</source>
+        <translation>późniejsza operacja zużywa ten element</translation>
+    </message>
+    <message>
         <source>a later feature uses this 3D sketch: a reference to it would make a link cycle</source>
         <translation>późniejsza operacja używa tego szkicu 3D: odwołanie do niego utworzyłoby cykl powiązań</translation>
     </message>
@@ -51556,6 +53734,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a level its record names</source>
         <translation>poziom wskazany przez jego rekord</translation>
+    </message>
+    <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>poziom musi leżeć między -300 a 300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>obniżenie poziomu, głębokość filtra zaporowego i opóźnienie nie mogą być mniejsze od zera</translation>
     </message>
     <message>
         <source>a library component is left alone: its bodies come from its library, which keeps their history</source>
@@ -52150,8 +54336,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>strata w „%1” jest obliczana ze wzoru</translation>
     </message>
     <message>
+        <source>a loss must be zero or more</source>
+        <translation>strata musi wynosić zero lub więcej</translation>
+    </message>
+    <message>
         <source>a loss names no leg, or two</source>
         <translation>strata nie wskazuje żadnego odgałęzienia albo wskazuje dwa</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>badanie kolumny głośnikowej ma własne rozwiązywanie</translation>
     </message>
     <message>
         <source>a louver needs a length of more than twice its height</source>
@@ -52246,6 +54440,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>największa odległość</translation>
     </message>
     <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>średnia cięciwa aerodynamiczna</translation>
+    </message>
+    <message>
         <source>a member along a body&apos;s edge is flush with it: `align` is for sketch lines</source>
         <translation>element konstrukcyjny wzdłuż krawędzi bryły jest z nią zlicowany: `align` dotyczy linii szkicu</translation>
     </message>
@@ -52294,12 +54492,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>element konstrukcyjny nie ma gniazd: %1 trafia do gniazda</translation>
     </message>
     <message>
+        <source>a member is not cut to itself</source>
+        <translation>elementu nie docina się do niego samego</translation>
+    </message>
+    <message>
         <source>a member of group %1 placed away from its definition is not built: %2</source>
         <translation>element grupy %1 umieszczony z dala od swojej definicji nie jest budowany: %2</translation>
     </message>
     <message>
         <source>a member of group %1 placed away from its definition: its geometry as the file keeps it, moved there</source>
         <translation>element grupy %1 umieszczony z dala od swojej definicji: jego geometria w postaci zapisanej w pliku, przeniesiona tam</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>element wycięcia już nie istnieje</translation>
     </message>
     <message>
         <source>a member of the set has no derived part</source>
@@ -52570,6 +54776,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>analiza modalna oblicza od 1 do %1 postaci, a nie %2</translation>
     </message>
     <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>postać drgań ścianek nie porusza wszystkich ścianek</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>postać drgań ścianek wymaga częstotliwości i masy większych od zera</translation>
+    </message>
+    <message>
         <source>a model annotation is named without spaces around</source>
         <translation>nazwa adnotacji modelu nie ma spacji na początku ani na końcu</translation>
     </message>
@@ -52686,8 +54900,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór montażowy to okrągła krawędź lub okrągła ściana otworu; wskazana ściana nie jest okrągła</translation>
     </message>
     <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>otwór montażowy leży poza krawędzią ściany lub nad wycięciem w niej: przesuń komponent albo ustaw Otwór na Brak</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>otwór montażowy leży poza krawędzią ściany lub nad wycięciem w niej: nie powstaje tam żaden otwór</translation>
+    </message>
+    <message>
         <source>a mount hole is picked twice</source>
         <translation>otwór montażowy został wskazany dwukrotnie</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>otwór montażowy umieszczony na istniejącym otworze nie jest już używany: umieść komponent ponownie</translation>
     </message>
     <message>
         <source>a mount hole&apos;s body has no component</source>
@@ -52698,12 +54924,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>podgląd mocowania wymaga ścieżki albo części z biblioteki, nie obu naraz</translation>
     </message>
     <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>zamontowany komponent jest mierzony od końca A, końca B lub od środka</translation>
-    </message>
-    <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
         <translation>zamontowany komponent rozmieszcza się szykiem prostokątnym, kołowym lub wzdłuż ścieżki albo Lustrem, a nie przez %1</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>zamontowany komponent leży na ścianie: place nie przyjmuje odsunięcia, odwrócenia ani wyrównania</translation>
     </message>
     <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
@@ -52796,6 +55022,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a named view %1 exists</source>
         <translation>nazwany widok %1 już istnieje</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>bliższą lub dalszą stronę mierzy się między dwoma wskazaniami</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>bliższą lub dalszą stronę ma tylko okrąg, łuk lub okrągła ściana wskazana w całości</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>bliższą lub dalszą stronę okręgu, łuku lub okrągłej ściany mierzy się wymiarem liniowym między dwoma wskazaniami</translation>
     </message>
     <message>
         <source>a negative chunk size</source>
@@ -52918,6 +55156,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nowa ściana blachy jest płaska</translation>
     </message>
     <message>
+        <source>a new study would come out otherwise</source>
+        <translation>nowe badanie wyszłoby inaczej</translation>
+    </message>
+    <message>
         <source>a new type or another view is given with the picks it is re-attached to</source>
         <translation>nowy typ lub inny widok podaje się razem z wyborami, do których wymiar jest dołączany ponownie</translation>
     </message>
@@ -52928,6 +55170,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a newer version is on the remote</source>
         <translation>w zdalnym repozytorium jest nowsza wersja</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>zapisała je nowsza wersja programu</translation>
     </message>
     <message>
         <source>a node holds itself: left out there</source>
@@ -53190,8 +55436,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>panel pozostaje zwykłą bryłą, a nie częścią arkuszową: %1</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>segment ze stycznym lub gładkim przejściem zagina się między swoimi dwiema stacjami i po podziale miałby inny kształt: ustaw jego przejścia na Załamanie, podziel go, a potem wybierz je ponownie</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>segment z eliptycznym rozkładem cięciwy ma własny przebieg: wybierz załamanie między nim a sąsiednim segmentem albo liniowy rozkład cięciwy</translation>
+    </message>
+    <message>
         <source>a panel without a plane</source>
         <translation>panel bez płaszczyzny</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>ściana płyty wewnątrz obudowy nie leży na ściankach obudowy</translation>
     </message>
     <message>
         <source>a panic without a message</source>
@@ -53310,6 +55568,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie utworzono części mebla skrzyniowego</translation>
     </message>
     <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>część cięciwy dla otworów ulżeniowych musi zaczynać się przed swoim końcem, między 0 % a 100 %</translation>
+    </message>
+    <message>
         <source>a part of the constraint is invalid</source>
         <translation>część wiązania jest nieprawidłowa</translation>
     </message>
@@ -53344,6 +55606,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a part of the wing does not move through the air</source>
         <translation>część skrzydła nie porusza się w powietrzu</translation>
+    </message>
+    <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>część struktury skrzydła ma identyfikator, który nie jest identyfikatorem takiej części</translation>
     </message>
     <message>
         <source>a part on the spindle</source>
@@ -53388,6 +55654,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a passing&apos;s lower limit goes with an upper limit more than it</source>
         <translation>dolna granica przejścia wymaga górnej granicy większej od niej</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>membrana bierna nie może być zamknięta z tyłu: porusza ją powietrze obudowy</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>membrana bierna nie ma: %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>membrana bierna nie ma cewki drgającej</translation>
     </message>
     <message>
         <source>a password is sent only over TLS: %1 is plain text; use mqtts:// or connect without a password</source>
@@ -53738,6 +56016,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskazana operacja krzywej nie ma krzywej: została wygaszona, usunięta lub zakończyła się błędem</translation>
     </message>
     <message>
+        <source>a picked curve has no size</source>
+        <translation>wskazana krzywa nie ma rozmiaru</translation>
+    </message>
+    <message>
         <source>a picked edge first</source>
         <translation>najpierw wskazana krawędź</translation>
     </message>
@@ -53764,6 +56046,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a picked face is not of the body</source>
         <translation>wskazana ściana nie należy do bryły</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>wskazana ściana bryły nie ma powierzchni, której można użyć</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>wskazana ściana bryły już nie istnieje</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>wskazana ściana bryły %1 nie ma powierzchni, której można użyć</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>wskazana ściana bryły %1 już nie istnieje</translation>
     </message>
     <message>
         <source>a picked free edge bounds a face without a name</source>
@@ -53886,6 +56184,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór na kołek między częściami %1 i %2: %3</translation>
     </message>
     <message>
+        <source>a pin of %1</source>
+        <translation>kołek należący do: %1</translation>
+    </message>
+    <message>
         <source>a pin support also pulls on its faces, where a real pin only presses, so the stress beside it can read up to 70 % too low: %1</source>
         <translation>podpora sworzniowa także ciągnie swoje ściany, a prawdziwy sworzeń tylko naciska, więc naprężenie obok niej może wyjść nawet o 70 % za niskie: %1</translation>
     </message>
@@ -53952,6 +56254,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a place of the casework&apos;s hardware</source>
         <translation>miejsce okucia mebla skrzyniowego</translation>
+    </message>
+    <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>miejsce na ścianie mierzy się od dwóch jej krawędzi: podaj obie</translation>
     </message>
     <message>
         <source>a place on a page of the instructions is not a number</source>
@@ -54094,8 +56400,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie znaleziono płaszczyzny, kierunku lub osi szyku</translation>
     </message>
     <message>
+        <source>a planform area</source>
+        <translation>powierzchnia rzutu</translation>
+    </message>
+    <message>
         <source>a plastic rule needs a name</source>
         <translation>reguła tworzywa wymaga nazwy</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>cięcie płyty tworzy płyta szkieletu</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>płyta nie ma otworów albo ma ich 2, 4, 6 lub 8</translation>
     </message>
     <message>
         <source>a plate is named %1</source>
@@ -54110,6 +56428,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wystąpienie elementu płyty to ścieżka jednego lub więcej wystąpień</translation>
     </message>
     <message>
+        <source>a plate joins two different members</source>
+        <translation>płyta łączy dwa różne elementy</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>płyta równoległa do płaszczyzny musi wskazywać tę płaszczyznę</translation>
+    </message>
+    <message>
         <source>a plate on both sides of its sketch is not translated yet</source>
         <translation>płyta po obu stronach szkicu nie jest jeszcze przenoszona</translation>
     </message>
@@ -54120,6 +56446,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a plate&apos;s name cannot be empty</source>
         <translation>nazwa płyty nie może być pusta</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>krótszy bok płyty musi mieć co najmniej jedną grubość</translation>
     </message>
     <message>
         <source>a point (%1, %2, %3) is outside the mesh</source>
@@ -54472,6 +56802,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a polyline whose parameters do not match its points</source>
         <translation>polilinia, której parametry nie pasują do jej punktów</translation>
+    </message>
+    <message>
+        <source>a port has no name</source>
+        <translation>tunel nie ma nazwy</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>tunel wymaga otworu i długości</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>zewnętrzny wylot tunelu nie ma ściany w siatce powietrza</translation>
     </message>
     <message>
         <source>a portion to keep is of %1, which is not among the curves</source>
@@ -54850,6 +57192,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>rzut: krzywa zachowana jako odwołanie konstrukcyjne, utrzymywana przez wiązania, których nie udało się przenieść</translation>
     </message>
     <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>śmigło ma stały skok albo kąty łopaty na stacjach, nie oba</translation>
+    </message>
+    <message>
         <source>a propeller has from 1 to 30 blades</source>
         <translation>śmigło ma od 1 do 30 łopat</translation>
     </message>
@@ -55210,6 +57556,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>odwołanie jest niejednoznaczne po wcześniejszej zmianie: może to być dowolny z kandydatów (%1)</translation>
     </message>
     <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>odwołanie jest niejednoznaczne po ponownym zbudowaniu blachy: może to być dowolna ze ścianek (%1)</translation>
+    </message>
+    <message>
         <source>a reference line needs finite end points</source>
         <translation>linia odniesienia wymaga skończonych punktów końcowych</translation>
     </message>
@@ -55554,8 +57904,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żebro wzdłuż normalnej szkicu to środnik</translation>
     </message>
     <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>żebro zmienia te same otwory ulżeniowe dwa razy</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>liczba żeber</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>żebro jest tak pochylone, że biegnie wzdłuż listwy krawędziowej: obróć żebro mniej</translation>
+    </message>
+    <message>
         <source>a rib needs an open chain of curves</source>
         <translation>żebro wymaga otwartego łańcucha krzywych</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>własne granice żebra dla jego otworów ulżeniowych muszą być większe od zera</translation>
     </message>
     <message>
         <source>a rigid group</source>
@@ -55738,12 +58104,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>okrągła krawędź jest ciaśniejsza niż szerokość profilu frezu</translation>
     </message>
     <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>obrys okrągłej ściany wskazuje się przez ścianę i jej stronę</translation>
+    </message>
+    <message>
         <source>a round inside edge is tighter than the router bit&apos;s bearing</source>
         <translation>okrągła krawędź wewnętrzna jest ciaśniejsza niż łożysko frezu</translation>
     </message>
     <message>
         <source>a round section needs a bend radius</source>
         <translation>okrągły przekrój wymaga promienia gięcia</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>okrągła stacja nie przyjmuje kąta łopaty</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>średnica okrągłej stacji musi być większa od zera</translation>
     </message>
     <message>
         <source>a rounded face is picked on one side of its axis</source>
@@ -55868,6 +58246,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a saved position %1 exists</source>
         <translation>zapisane położenie %1 już istnieje</translation>
+    </message>
+    <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>plan cięcia sam rozmieszcza swoje komponenty</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>plan cięcia wymaga rozmiaru arkusza</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>plan cięcia mieści najwyżej %1 szt. jednego komponentu</translation>
     </message>
     <message>
         <source>a scale center cannot be used with scaling about where the features start</source>
@@ -56062,6 +58452,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>jeden z jej przekrojów nie jest całym odczytanym szkicem</translation>
     </message>
     <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>przekrój lub otwór narysowany w szkicu to jeden zamknięty profil: wybierz go</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>przekrój lub otwór narysowany w szkicu nie może mieć w sobie dziur</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>przekrój lub otwór struktury skrzydła rysuje się w szkicu własnego komponentu skrzydła: wybierz taki</translation>
+    </message>
+    <message>
         <source>a section or detail is named by a letter</source>
         <translation>przekrój lub widok szczegółu oznacza się literą</translation>
     </message>
@@ -56130,6 +58532,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zaznaczony element (%1) nie należy do klatki</translation>
     </message>
     <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>wybrany obszar jest teraz częścią innego wybranego obszaru i nie tworzy własnej bryły</translation>
+    </message>
+    <message>
         <source>a selected edge has no length to follow</source>
         <translation>wybrana krawędź nie ma długości, wzdłuż której można biec</translation>
     </message>
@@ -56140,6 +58546,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a selected edge stands for several edges; select one edge at a time</source>
         <translation>wybrana krawędź oznacza kilka krawędzi; wybieraj po jednej krawędzi</translation>
+    </message>
+    <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>zaznaczona ściana nie jest płaska: zaznacz dwie równoległe płaskie ściany jednej bryły</translation>
     </message>
     <message>
         <source>a selected face is not in the cage</source>
@@ -56374,6 +58784,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>arkusz wymaga nazwy</translation>
     </message>
     <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>arkusz musi mieć szerokość i długość większe od zera</translation>
+    </message>
+    <message>
         <source>a sheet of its own size is %1 to %2 mm each way</source>
         <translation>arkusz o własnym rozmiarze ma w każdym kierunku od %1 do %2 mm</translation>
     </message>
@@ -56522,6 +58936,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>badanie symulacyjne %1 już istnieje</translation>
     </message>
     <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>pojedyncza łopata nie ma piasty na otwór</translation>
+    </message>
+    <message>
         <source>a single line cannot be closed with another line</source>
         <translation>pojedynczej linii nie można zamknąć inną linią</translation>
     </message>
@@ -56550,12 +58968,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>rozmiar przekraczający pamięć</translation>
     </message>
     <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>rozmiar arkusza wymaga co najmniej jednego arkusza</translation>
+    </message>
+    <message>
         <source>a size of them was not read</source>
         <translation>nie odczytano jednego z ich wymiarów</translation>
     </message>
     <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
         <translation>rozmiaru gwintu wielokrotnego nie można zduplikować do biblioteki gwintów</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>po zmianie szkicu %1 ma kilka ścian, które mogą być tą ścianą: wskaż tę, o którą chodzi</translation>
     </message>
     <message>
         <source>a sketch curve as a point is one circle or arc, its center</source>
@@ -56604,6 +59030,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a sketch later in the timeline cannot be followed: edit the earlier sketch, or move one of the two in the timeline where what they use allows it</source>
         <translation>nie można śledzić szkicu położonego później na osi czasu: edytuj wcześniejszy szkic albo przesuń jeden z dwóch na osi czasu tam, gdzie pozwala na to to, czego używają</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>linia szkicu, wzdłuż której biegnie, była w zastąpionym komponencie, a zamiennik jej nie ma: umieść profil wzdłuż innej linii</translation>
     </message>
     <message>
         <source>a sketch of another component</source>
@@ -56742,6 +59172,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>skośny graniastosłup</translation>
     </message>
     <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>poszycie kończy się przy %1, którego struktura nie ma</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>poszycie kończy się przy dźwigarze, który nie sięga wszystkich segmentów poszycia: wybierz mniej segmentów, inny dźwigar lub miejsce na cięciwie</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>poszycie kończy się przy dźwigarze, którego struktura nie ma</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>poszycie leży poza segmentami struktury skrzydła</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>poszycie musi kończyć się na cięciwie za swoim początkiem, oba miejsca między krawędzią natarcia a krawędzią spływu</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>poszycie zaczyna się i kończy na cięciwie, od 0 % na krawędzi natarcia do 100 % na krawędzi spływu</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>grubość poszycia musi być większa od zera</translation>
+    </message>
+    <message>
         <source>a slanted column</source>
         <translation>pochylony słup</translation>
     </message>
@@ -56770,8 +59228,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>połać o zerowej grubości</translation>
     </message>
     <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>otwór podłużny jest dłuższy niż szeroki</translation>
+    </message>
+    <message>
         <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
         <translation>rowek wiązania rowka nie jest jeszcze odczytywany (tylko osie jego dwóch stron)</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>nakrętka do rowka trafia w rowek profilu konstrukcyjnego: wybierz tu Wiercenie lub Gwintowany</translation>
     </message>
     <message>
         <source>a smooth closed loft needs three or more sections</source>
@@ -56812,6 +59278,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a spacing was not read</source>
         <translation>nie odczytano odstępu</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>długość dźwigarów</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>dźwigar z własną ścieżką przechodzi przez połączenie rozłączne: zakończ go tam albo nadaj mu inną ścieżkę</translation>
     </message>
     <message>
         <source>a spectrum has at most %1 points</source>
@@ -56868,6 +59342,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a spiral run without treads</source>
         <translation>bieg spiralny bez stopnic</translation>
+    </message>
+    <message>
+        <source>a splice plate joins two members</source>
+        <translation>nakładka łączy dwa elementy</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>nakładka leży na płaskim boku: okrągły element go nie ma (połącz go płytami czołowymi)</translation>
     </message>
     <message>
         <source>a spline does not lie in the sketch plane</source>
@@ -57042,6 +59524,42 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>stan, którego synchronizacja nie obsługuje</translation>
     </message>
     <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>stacja zachowuje swoje id: nadaj jej nazwę, aby nazwać ją inaczej</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>stacja wymaga promienia lub udziału promienia zewnętrznego</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>stacja przyjmuje promień albo udział promienia zewnętrznego: jedno z nich, nie oba</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>kąt łopaty na stacji musi być mniejszy niż 90 stopni w każdą stronę</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>cięciwa stacji musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>id stacji to mała litera, a po niej małe litery, cyfry i podkreślenia, najwyżej 32 znaki, a nie %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>promień stacji nie ma wartości</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>promień stacji to liczba lub wyrażenie</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>promień stacji musi być większy od zera</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>krok należy do widoku rozstrzelonego: podaj także `explode` widoku</translation>
     </message>
@@ -57138,6 +59656,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ciąg znaków bez swojej długości</translation>
     </message>
     <message>
+        <source>a structure mass</source>
+        <translation>masa struktury</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>objętość struktury</translation>
+    </message>
+    <message>
         <source>a study over time needs its end time</source>
         <translation>badanie w czasie wymaga czasu końcowego</translation>
     </message>
@@ -57230,12 +59756,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>symbol chropowatości obraca się o liczbę stopni, najwyżej o pełny obrót w każdą stronę</translation>
     </message>
     <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>powierzchnia ma trójkąt, który nim nie jest</translation>
+    </message>
+    <message>
         <source>a surface helix is built by MitCad&apos;s construction</source>
         <translation>helisa powierzchniowa jest budowana konstrukcją MitCad</translation>
     </message>
     <message>
         <source>a surface helix of curves of another construction than MitCad&apos;s</source>
         <translation>helisa powierzchniowa z krzywych o innej konstrukcji niż konstrukcja MitCad</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>powierzchnia jest nową bryłą lub nowym komponentem, a nie po jednym dla każdego obszaru</translation>
     </message>
     <message>
         <source>a surface is not a cubic spline by control points</source>
@@ -57696,6 +60230,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
         <translation>płaszczyzna styczna wymaga ściany walcowej lub stożkowej, a nie ściany typu %1</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>sam punkt styczności niczego nie mierzy: wskaż drugą krawędź, okrąg lub punkt</translation>
     </message>
     <message>
         <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
@@ -58506,6 +61044,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wartość jest tekstem lub liczbą</translation>
     </message>
     <message>
+        <source>a value is missing</source>
+        <translation>brakuje wartości</translation>
+    </message>
+    <message>
         <source>a value is neither a number nor an expression</source>
         <translation>wartość nie jest ani liczbą, ani wyrażeniem</translation>
     </message>
@@ -58528,6 +61070,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a value must be an angle</source>
         <translation>wartość musi być kątem</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>dopasowywanej wartości nie ma w zwrotnicy</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>dopasowywana wartość wymaga dolnej i górnej granicy</translation>
     </message>
     <message>
         <source>a value with units can only be raised to a simple fraction, not %1</source>
@@ -58766,10 +61316,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana po obu stronach wymaga thickness2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>ściana zaczyna się od końca A, końca B lub środka ściany, na której stoi</translation>
-    </message>
-    <message>
         <source>a wall that runs over the other needs a gap above 0 between them, or the walls would touch over a face</source>
         <translation>ścianka biegnąca nad drugą wymaga szczeliny większej niż 0 między nimi, inaczej ścianki stykałyby się całą ścianą</translation>
     </message>
@@ -58786,6 +61332,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>materiał ścianki leży na linii naroża</translation>
     </message>
     <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>ściana, podłoga lub płaszczyzna symetrii wymaga kierunku</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>metoda rozwiązywania jest nieznana</translation>
+    </message>
+    <message>
         <source>a web grows along the sketch normal: Direction is a rib&apos;s</source>
         <translation>środnik narasta wzdłuż normalnej szkicu: Kierunek dotyczy żebra</translation>
     </message>
@@ -58796,6 +61350,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>a wedge: a ruled loft between its rectangles</source>
         <translation>klin: prostokreślne wyciągnięcie złożone między jego prostokątami</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>spoina łączy dwa komponenty: wskaż inny element lub cały szkielet</translation>
     </message>
     <message>
         <source>a whole body is no pick of a drawing&apos;s view: %1</source>
@@ -58834,8 +61392,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>okno wymaga `corners`, czyli dwóch punktów</translation>
     </message>
     <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>samo skrzydło nie ma takiej wartości (%1): wybierz strukturę skrzydła</translation>
+    </message>
+    <message>
         <source>a wing strip has no size, no direction or no section</source>
         <translation>pasmo skrzydła nie ma rozmiaru, kierunku lub przekroju</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>struktura skrzydła wymaga grupy żeber, dźwigara lub innej części</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>winglet odchylony od skrzydła wymaga promienia przejścia: bez niego przekrój skrzydła musiałby obrócić się w miejscu</translation>
     </message>
     <message>
         <source>a word that is not text</source>
@@ -59070,12 +61640,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>po przejściu na zapisane bryły (brak historii, od której można kontynuować)</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>przy dużej ścianie</translation>
+    </message>
+    <message>
         <source>against names the bodies the body moves past; it is empty</source>
         <translation>against wskazuje bryły, obok których przesuwa się bryła; jest puste</translation>
     </message>
     <message>
         <source>against[%1] is the moving body itself</source>
         <translation>against[%1] to sama przesuwana bryła</translation>
+    </message>
+    <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: wskazuje komponent, który umieszcza to połączenie</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: jego komponentu nie ma w tym modelu</translation>
     </message>
     <message>
         <source>airfoil %1 does not exist</source>
@@ -59400,6 +61982,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>an along spacing needs a direction line</source>
         <translation>odstęp wzdłuż wymaga linii kierunku</translation>
+    </message>
+    <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>kanał wzmacniacza nie ma przetwornika</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>kanał wzmacniacza wskazuje przetwornik, którego nie ma</translation>
     </message>
     <message>
         <source>an analysis</source>
@@ -59816,6 +62406,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>an as-built joint of the placements: %1</source>
         <translation>połączenie as-built umiejscowień: %1</translation>
+    </message>
+    <message>
+        <source>an aspect ratio</source>
+        <translation>wydłużenie</translation>
     </message>
     <message>
         <source>an assembly constraint</source>
@@ -60298,6 +62892,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krawędź przesuwa się najwyżej o 0,99 drogi do następnej krawędzi, aby żadna ściana nie zanikła</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>krawędzi, która jest krzywą prowadzącą końcówki skrzydła, nie ma</translation>
+    </message>
+    <message>
         <source>an edge this reference copies can no longer be found on its source body: edit the reference and select its edges again</source>
         <translation>krawędzi kopiowanej przez to odniesienie nie można już znaleźć na jej bryle źródłowej: edytuj odniesienie i ponownie zaznacz jego krawędzie</translation>
     </message>
@@ -60562,6 +63160,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krawędź eliptyczna bez swoich osi</translation>
     </message>
     <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>grubość stacji eliptycznej musi być większa od zera i najwyżej pięć razy większa od jej cięciwy</translation>
+    </message>
+    <message>
         <source>an elliptical wall</source>
         <translation>ściana eliptyczna</translation>
     </message>
@@ -60642,12 +63244,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>koniec %1 w (%2, %3, %4) mieści się w tolerancji łączenia (%5 mm) względem końców, które są od siebie oddalone</translation>
     </message>
     <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>koniec powierzchni sterowej leży poza jej segmentem</translation>
+    </message>
+    <message>
         <source>an end of a thread has a fade or an undercut, not both</source>
         <translation>koniec gwintu ma wybieg albo podcięcie, nie oba</translation>
     </message>
     <message>
         <source>an end of another kind than its start or end</source>
         <translation>koniec innego rodzaju niż jego początek lub koniec</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>koniec listwy krawędziowej leży poza jej segmentem</translation>
     </message>
     <message>
         <source>an end of its stored body has faces of more than two planes</source>
@@ -60768,6 +63378,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>an excluded body is no longer in component %1</source>
         <translation>wykluczonej bryły nie ma już w komponencie %1</translation>
+    </message>
+    <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>nie ma już istniejącego otworu, na którym umieszczono komponent: umieść komponent ponownie</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>istniejący profil do połączenia już nie istnieje</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>istniejącemu profilowi nie pozostałaby żadna długość przy jego połączeniach: wybierz Prosty lub nie uwzględniaj istniejących profili</translation>
     </message>
     <message>
         <source>an explicit curve has no formula %1: it has y</source>
@@ -61010,6 +63632,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>uderzenie innych brył</translation>
     </message>
     <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>impedancja nie może przekraczać miliona omów</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>korekcja impedancji wymaga indukcyjności cewki drgającej (Le) przetworników</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>impedancja musi być większa od zera</translation>
+    </message>
+    <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
         <translation>import zastąpił tę bryłę bryłą zapisaną w jej pliku, a adapter domeny blach nie mógł ponownie wyznaczyć jej materiału</translation>
     </message>
@@ -61190,6 +63824,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wartość izopowierzchni musi być liczbą</translation>
     </message>
     <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>wcześniejszy element nie daje brył z pliku</translation>
+    </message>
+    <message>
         <source>an item of the pack has no kind</source>
         <translation>element pakietu nie ma rodzaju</translation>
     </message>
@@ -61292,6 +63930,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>an occurrence transform must be a rotation and a translation</source>
         <translation>przekształcenie wystąpienia musi być obrotem i przesunięciem</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>oktawa ma 1, 2, 3, 4, 6, 8, 12, 16, 24 lub %1 częstotliwości</translation>
     </message>
     <message>
         <source>an offset belongs to the feature (&quot;offset&quot;)</source>
@@ -61512,6 +64154,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>an opening in an arc wall is not built</source>
         <translation>otwór w ścianie łukowej nie jest budowany</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>otwór wychodzi poza żebro</translation>
     </message>
     <message>
         <source>an opening of no element</source>
@@ -61936,6 +64582,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>another offset holds that view along that direction already: edit or remove that one</source>
         <translation>inne odsunięcie już utrzymuje ten widok w tym kierunku: edytuj je lub usuń</translation>
+    </message>
+    <message>
+        <source>another one</source>
+        <translation>inny</translation>
     </message>
     <message>
         <source>another program held the file open for more than %1 seconds (%2)</source>
@@ -64106,6 +66756,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryła %1 występuje na liście więcej niż raz</translation>
     </message>
     <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>bryła %1 nie jest bryłą badania %2</translation>
+    </message>
+    <message>
         <source>body %1 is not a mesh body; mesh_stats counts a mesh body&apos;s triangles</source>
         <translation>bryła %1 nie jest bryłą siatkową; mesh_stats liczy trójkąty bryły siatkowej</translation>
     </message>
@@ -65330,6 +67984,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>znacznik środka</translation>
     </message>
     <message>
+        <source>center of gravity</source>
+        <translation>środek ciężkości</translation>
+    </message>
+    <message>
         <source>center off by %1, radius %2 against %3</source>
         <translation>środek przesunięty o %1, promień %2 zamiast %3</translation>
     </message>
@@ -65460,6 +68118,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>checking that a curve can be built</source>
         <translation>sprawdzanie, czy krzywą można zbudować</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>wybierz skrzydło lub strukturę skrzydła do zmierzenia</translation>
     </message>
     <message>
         <source>choose an insertion slot length or an exit face or plane</source>
@@ -65750,6 +68412,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>komponent %1 elementu %2 to rozwinięcie: nie przyjmuje ściany</translation>
     </message>
     <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>komponent %1 z %2 to szablon wyciętego końca: nie przyjmuje ściany ani oznaczeń</translation>
+    </message>
+    <message>
         <source>component %1: the name is empty</source>
         <translation>komponent %1: nazwa jest pusta</translation>
     </message>
@@ -65956,6 +68622,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>conics whose Rho followed a parameter became splines of the shape they have now</source>
         <translation>krzywe stożkowe, których Rho podążało za parametrem, stały się splajnami o obecnym kształcie</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>połączenie %1: %2 przekracza %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>połączenie %1: %2 nie jest obrazem PNG</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>połączenie %1: %2 nie ma w folderze</translation>
     </message>
     <message>
         <source>connection closed by</source>
@@ -66306,6 +68984,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szczelina naroża</translation>
     </message>
     <message>
+        <source>corner size</source>
+        <translation>rozmiar narożnika</translation>
+    </message>
+    <message>
         <source>corner_relief.depth: the file has none (MitCad does not use it)</source>
         <translation>corner_relief.depth: plik go nie zawiera (MitCad go nie używa)</translation>
     </message>
@@ -66324,6 +69006,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>corner_relief.type: the style&apos;s relief shapes are not decoded</source>
         <translation>corner_relief.type: kształty podcięć stylu nie są dekodowane</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>narożniki %1 mm nie mieszczą się na płycie %2 x %3 mm</translation>
     </message>
     <message>
         <source>corners where three roundings meet are setback patches (G2 corners in the file)</source>
@@ -66808,6 +69494,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>data stream without compressed records</source>
         <translation>strumień danych bez skompresowanych rekordów</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>dane, których ta wersja MitCad nie może pokazać</translation>
     </message>
     <message>
         <source>dataset is only for create_material</source>
@@ -67470,6 +70160,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wiercony ze ściany %1 w odległości %2 mm od płaszczyzny jego szkicu, w stałych miejscach</translation>
     </message>
     <message>
+        <source>driver data</source>
+        <translation>dane przetwornika</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>pominięto dane przetwornika komponentów, których nie ma w modelu</translation>
+    </message>
+    <message>
         <source>dwg no</source>
         <translation>nr rys.</translation>
     </message>
@@ -67522,6 +70220,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>każda krawędź o dwóch promieniach ma własny promień zmienny, odwrócony na krawędziach bez wierzchołka początkowego</translation>
     </message>
     <message>
+        <source>each end of %1</source>
+        <translation>każdy koniec elementu %1</translation>
+    </message>
+    <message>
         <source>each end of %1 has its place in its panel by a distance or by a ratio, one of them</source>
         <translation>każdy koniec w %1 ma miejsce w swoim segmencie podane przez odległość albo przez współczynnik, jedno z nich</translation>
     </message>
@@ -67530,8 +70232,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>każdy koniec w %1 ma miejsce na cięciwie podane przez odległość albo przez współczynnik, jedno z nich</translation>
     </message>
     <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>każda ściana membrany wymaga skończonego punktu i kierunku o długości 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>każda ściana membrany wymaga punktu i kierunku</translation>
+    </message>
+    <message>
         <source>each face radiates as if it saw only the surroundings: where faces see each other, as in fins, channels and cavities, the bodies get warmer than shown, their rise up to about twice as large</source>
         <translation>każda ściana promieniuje, jakby widziała tylko otoczenie: tam, gdzie ściany widzą się nawzajem, na przykład w żebrach, kanałach i wnękach, bryły nagrzewają się bardziej, niż pokazano, a ich przyrost temperatury jest nawet około dwa razy większy</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>każda zmierzona impedancja musi być większa od zera</translation>
     </message>
     <message>
         <source>each moment of inertia must be a finite number</source>
@@ -67564,6 +70278,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>each row of a table has one cell per column</source>
         <translation>każdy wiersz tabeli ma jedną komórkę na kolumnę</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>każda wartość zmierzonej krzywej (%1) musi być liczbą</translation>
     </message>
     <message>
         <source>edge %1 (%2) end %3 is %4 mm from its vertex</source>
@@ -67750,6 +70468,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>liczba krawędzi %1 wykracza poza dane</translation>
     </message>
     <message>
+        <source>edge distance</source>
+        <translation>odległość od krawędzi</translation>
+    </message>
+    <message>
         <source>edge extension</source>
         <translation>przedłużenie krawędzi</translation>
     </message>
@@ -67800,6 +70522,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>edge set %1: %2</source>
         <translation>zbiór krawędzi %1: %2</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>listwa krawędziowa</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>listwa krawędziowa kończy się w segmencie skrzydła, którego już nie ma: wybierz ponownie jej segment</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>listwa krawędziowa nie ma kierunku</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>listwa krawędziowa nie ma długości: jej koniec musi być dalej od nasady niż jej początek</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>listwa krawędziowa jest tak głęboka jak cięciwa skrzydła lub głębsza: użyj mniejszej szerokości</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>listwa krawędziowa leży poza segmentami struktury skrzydła</translation>
     </message>
     <message>
         <source>edge vertices</source>
@@ -68174,32 +70920,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>koniec %1: jego przycięcie nie zostało odczytane (%2); cięcie wzdłuż jego zapisanej ściany końcowej</translation>
     </message>
     <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>koniec %1: cięcie nie styka się z komponentem</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>koniec %1: cięcie nie pozostawia niczego z komponentu</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>koniec %1: cięcie dzieli bryłę; zachowywana jest jej pierwsza część</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>koniec %1: kąt cięcia wynosi %2 stopni; dopuszczalny zakres to od 0 do 89</translation>
-    </message>
-    <message>
         <source>end cap edge</source>
         <translation>krawędź zaślepki końcowej</translation>
     </message>
     <message>
         <source>end face</source>
         <translation>ściana końcowa</translation>
-    </message>
-    <message>
-        <source>end flat</source>
-        <translation>płaski koniec</translation>
     </message>
     <message>
         <source>end ports</source>
@@ -68212,10 +70938,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>end radius</source>
         <translation>promień końcowy</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>przejście końcowe</translation>
     </message>
     <message>
         <source>ends before byte %1</source>
@@ -68454,6 +71176,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wszystkie stopnie swobody modelu są trzymane: nie ma czego rozwiązywać</translation>
     </message>
     <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>wszystkie przetworniki i tunele obudowy są skierowane w górę lub w dół: wybierz kierunek do słuchacza w ustawieniach badania</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>każdy przetwornik musi być połączony z jednym kanałem wzmacniacza</translation>
+    </message>
+    <message>
         <source>every face of %1 to have an area of %2 or more, got %3 for %4</source>
         <translation>oczekiwano, że każda ściana %1 będzie miała pole co najmniej %2, otrzymano %3 dla %4</translation>
     </message>
@@ -68468,6 +71198,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>every instance placed</source>
         <translation>każda instancja została umieszczona</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>każde połączenie jest skręcone śrubami: nie ma nic do spawania</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>każde połączenie jest już zespawane</translation>
     </message>
     <message>
         <source>every load needs a phase</source>
@@ -69016,6 +71754,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nacinana ściana</translation>
     </message>
     <message>
+        <source>face to set the radius of</source>
+        <translation>ściana, której promień ma być ustawiony</translation>
+    </message>
+    <message>
         <source>face width</source>
         <translation>szerokość wieńca</translation>
     </message>
@@ -69160,6 +71902,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściany do zastąpienia</translation>
     </message>
     <message>
+        <source>faces to set the distance of</source>
+        <translation>ściany, których odległość ma być ustawiona</translation>
+    </message>
+    <message>
         <source>faces to split</source>
         <translation>ściany do podziału</translation>
     </message>
@@ -69170,6 +71916,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>faces with key %1 have no body record</source>
         <translation>ściany z kluczem %1 nie mają rekordu bryły</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>ściany, krawędzie i punkty dotyczą kształtu Prostopadłościan; owinięta obwiednia przyjmuje komponent lub bryły</translation>
     </message>
     <message>
         <source>faceted brep</source>
@@ -69560,10 +72310,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>luz boczny</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>płaski koniec</translation>
-    </message>
-    <message>
         <source>flat end mill</source>
         <translation>frez walcowy płaski</translation>
     </message>
@@ -69578,10 +72324,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>flat patterns</source>
         <translation>rozwinięcia</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>płaski początek</translation>
     </message>
     <message>
         <source>flat_patterns[%1]: a body is listed more than once</source>
@@ -70116,6 +72858,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>podaj dwa punkty kalibracji: `points` albo `pixels`</translation>
     </message>
     <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>podaj dane do obejrzenia albo komponent, nie jedno i drugie</translation>
+    </message>
+    <message>
         <source>give the dimensions or annotations to inspect</source>
         <translation>podaj wymiary lub adnotacje do kontroli</translation>
     </message>
@@ -70318,6 +73064,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>grip %1 is not a finite point</source>
         <translation>uchwyt %1 nie jest punktem skończonym</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>spoiny doczołowe są rysowane jako kosmetyczne: spoina bryłowa wcinałaby się w oba swoje komponenty</translation>
     </message>
     <message>
         <source>grooving tool</source>
@@ -70752,6 +73502,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>typ otworu %1 nie jest obsługiwany</translation>
     </message>
     <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>otwory %1 mm od krawędzi nie mieszczą się na płycie</translation>
+    </message>
+    <message>
         <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
         <translation>otwory lub wycięte okna przerywają linie gięcia: nie można zastąpić gięcia gięciami krokowymi</translation>
     </message>
@@ -70786,6 +73540,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>how the filaments are mapped to the extruders (the project gives several modes, and it has one)</source>
         <translation>jak filamenty są przypisane do ekstruderów (projekt podaje kilka trybów, a ma jeden)</translation>
+    </message>
+    <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>nie wiadomo, jak grube są wargi rowka %1</translation>
     </message>
     <message>
         <source>http basic: access denied</source>
@@ -70956,6 +73714,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>w definicji grupy (nie umieszczony w swoim miejscu)</translation>
     </message>
     <message>
+        <source>in a large wall</source>
+        <translation>w dużej ścianie</translation>
+    </message>
+    <message>
         <source>in a plane at right angles to the hole&apos;s axis</source>
         <translation>w płaszczyźnie prostopadłej do osi otworu</translation>
     </message>
@@ -71006,6 +73768,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>in the folder</source>
         <translation>w folderze</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>w otwartej przestrzeni</translation>
     </message>
     <message>
         <source>in the pattern %1 too: its other copies would go down into stock.</source>
@@ -71114,6 +73880,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>inner boundary length</source>
         <translation>długość konturu wewnętrznego</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>ścięcie wewnętrznego narożnika</translation>
     </message>
     <message>
         <source>inner diameter %1 mm</source>
@@ -71230,6 +74000,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>integer coding without its common value</source>
         <translation>kodowanie liczb całkowitych bez wspólnej wartości</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>spoiny przerywane mają zarówno długość, jak i podziałkę</translation>
     </message>
     <message>
         <source>internal geometry</source>
@@ -71658,6 +74432,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>it does not follow its kind of entity</source>
         <translation>nie jest zgodny ze swoim rodzajem obiektu</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>nie pasuje na ten profil</translation>
     </message>
     <message>
         <source>it does not hold where the file places the occurrences: side one is %1 from side two%2</source>
@@ -72238,6 +75016,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>it is too large</source>
         <translation>to jest zbyt duże</translation>
+    </message>
+    <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>jest za duży na plik przetwornika</translation>
     </message>
     <message>
         <source>it is twisted by more than 45°</source>
@@ -74076,6 +76858,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>jego indeks</translation>
     </message>
     <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>nie znaleziono wewnętrznego końca: wskaż też obrzeże wewnętrznego końca</translation>
+    </message>
+    <message>
         <source>its input (record %1) is not on the timeline</source>
         <translation>dane wejściowe (rekord %1) nie występują na osi czasu</translation>
     </message>
@@ -74240,8 +77026,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>jego macierz nie ma wymiaru trzy na trzy</translation>
     </message>
     <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>zmierzona krzywa (%1) nie ma punktu przy %2 Hz, od których ma być używana</translation>
+    </message>
+    <message>
         <source>its members start in different components</source>
         <translation>elementy zaczynają się w różnych komponentach</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>w pamięci nie zmieściły się elementy</translation>
     </message>
     <message>
         <source>its mesh bodies: %1</source>
@@ -74262,10 +77056,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>its mesh is not closed</source>
         <translation>jej siatka nie jest zamknięta</translation>
-    </message>
-    <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>jej siatka wymagałaby więcej elementów, niż tworzy generator siatki: utworzy ją większy rozmiar elementu</translation>
     </message>
     <message>
         <source>its mesh&apos;s points must be numbers</source>
@@ -74888,6 +77678,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wynik jest zgodny z plikiem, ale mechanizm sprawdzania jądra geometrycznego uznaje %1 za nieprawidłowe</translation>
     </message>
     <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>jego obrzeże nie leży w jednej płaszczyźnie</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>jego obrzeże niczego nie otacza</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>jego obrzeże nie ma punktów</translation>
+    </message>
+    <message>
         <source>its riser %1 is not a line</source>
         <translation>podstopnica %1 nie jest linią</translation>
     </message>
@@ -74982,6 +77784,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>its scale is zero</source>
         <translation>jego skala wynosi zero</translation>
+    </message>
+    <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>jego śruby należą do połączenia: wybierz zamiast tego inne połączenie</translation>
+    </message>
+    <message>
+        <source>its section lies outside the wing</source>
+        <translation>jej przekrój leży poza skrzydłem</translation>
     </message>
     <message>
         <source>its section needs a finite point and a direction</source>
@@ -75102,6 +77912,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>its sketch did not evaluate</source>
         <translation>nie udało się obliczyć szkicu</translation>
+    </message>
+    <message>
+        <source>its sketch does not have it</source>
+        <translation>jego szkic go nie zawiera</translation>
     </message>
     <message>
         <source>its sketch does not hold one bend line alone: not translated yet</source>
@@ -75300,8 +78114,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>trójkąty i ściany jej powierzchni nie pasują do siebie</translation>
     </message>
     <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>jej powierzchnia po podziale na zadane rozmiary elementów jest zbyt duża do sprawdzenia: siatkę utworzy większy rozmiar elementu</translation>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>jej powierzchnie nie zamykają się w bryłę: zmień jej grubość lub jej część cięciwy</translation>
     </message>
     <message>
         <source>its symbol gives no mullion profile</source>
@@ -75746,10 +78560,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>lies %1 mm from the reference&apos;s box</source>
         <translation>leży %1 mm od prostopadłościanu odniesienia</translation>
-    </message>
-    <message>
-        <source>light bulb of %1: %2</source>
-        <translation>żarówka %1: %2</translation>
     </message>
     <message>
         <source>lights.%1: the id cannot change</source>
@@ -76588,8 +79398,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskaż łączniki do zamiany (fasteners)</translation>
     </message>
     <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>podaj część (`part`), rozmiar (`config`), narożniki (`corners`) lub połączenie (`connection`) elementów %1</translation>
+    </message>
+    <message>
         <source>name the plot style table to edit or save (table)</source>
         <translation>podaj nazwę tabeli stylów wydruku do edycji lub zapisu (table)</translation>
+    </message>
+    <message>
+        <source>name the stations to remove</source>
+        <translation>podaj stacje do usunięcia</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>podaj, na co zmieniają się komponenty: część, wiersz (`config`) lub wartości opcji (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>podaj, co edytować: `component` lub `components` dla kilku</translation>
     </message>
     <message>
         <source>name_formulas is not an object</source>
@@ -76690,6 +79516,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>neither side can move (%1, and %2)</source>
         <translation>żadna strona nie może się poruszać (%1 oraz %2)</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>nie wybrano ani powietrza i ścianek, ani promieniowania: charakterystyka obudowy nie wymaga rozwiązywania</translation>
     </message>
     <message>
         <source>neither the middle of it nor a side of it lies on its sketch</source>
@@ -76948,6 +79778,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żadna powierzchnia stołu nie ma temperatury stołu powyżej 0 dla każdego filamentu: używana jest własna powierzchnia stołu slicera, na której mogą się nie wydrukować; ustaw powierzchnię stołu drukarki</translation>
     </message>
     <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>brak zestawu dla buku: najbliższy jasny fornir o prostych słojach</translation>
+    </message>
+    <message>
         <source>no bend of its radius was seen on the stored bodies</source>
         <translation>na zapisanych bryłach nie znaleziono gięcia o jego promieniu</translation>
     </message>
@@ -77048,8 +79882,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>brak bryły do utworzenia skorupy</translation>
     </message>
     <message>
+        <source>no body yet: its features do not build</source>
+        <translation>jeszcze bez bryły: jego operacje się nie budują</translation>
+    </message>
+    <message>
         <source>no body: %1</source>
         <translation>brak bryły: %1</translation>
+    </message>
+    <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>żadna śruba nie jest wystarczająco długa na łączone %1 mm</translation>
     </message>
     <message>
         <source>no boundary loop of a face could be built</source>
@@ -77140,6 +79982,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>brak otworu przejściowego dla rozmiaru śruby %1: dostępne rozmiary to %2</translation>
     </message>
     <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>za %1 nie znaleziono zamkniętego powietrza ani miejsca, w którym obudowa jest nieszczelna: poszukaj bardzo małej szczeliny między płytami</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>za %1 nie znaleziono zamkniętego powietrza: wskaż ściany membrany w Danych przetwornika, aby MitCad mógł szukać nieszczelności</translation>
+    </message>
+    <message>
         <source>no closed area lies around its point: the view&apos;s edges and lines do not close one there</source>
         <translation>wokół jego punktu nie ma zamkniętego obszaru: krawędzie i linie widoku nie zamykają tam żadnego</translation>
     </message>
@@ -77186,6 +80036,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no condition of &apos;ifs&apos; is true</source>
         <translation>żaden warunek &apos;ifs&apos; nie jest spełniony</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>na zewnątrz obudowy nie ma membrany ani tunelu</translation>
     </message>
     <message>
         <source>no construction plane %1</source>
@@ -77324,6 +80178,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żadna definicja nie dała wyniku z pliku</translation>
     </message>
     <message>
+        <source>no definition was read</source>
+        <translation>nie odczytano definicji</translation>
+    </message>
+    <message>
         <source>no degree</source>
         <translation>brak stopnia</translation>
     </message>
@@ -77380,6 +80238,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żadne polecenie rysunkowe nie ma identyfikatora „%1”</translation>
     </message>
     <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>żaden przetwornik nie ma takiej wartości: plik musi być w metrach, kilogramach i omach</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>wśród brył badania nie ma przetwornika: nadaj komponentowi dane przetwornika</translation>
+    </message>
+    <message>
         <source>no edge at %1 (the nearest is %2 mm away)</source>
         <translation>brak krawędzi w %1 (najbliższa jest w odległości %2 mm)</translation>
     </message>
@@ -77410,6 +80276,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no edge of the body has a middle point</source>
         <translation>żadna krawędź bryły nie ma punktu środkowego</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>żadna krawędź bryły nie ma tej nazwy</translation>
     </message>
     <message>
         <source>no edge of the replay is gone in the next history states</source>
@@ -77560,6 +80430,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żadna ściana obiektu blob nie ma jego GUID</translation>
     </message>
     <message>
+        <source>no face of the body has its name</source>
+        <translation>żadna ściana bryły nie ma tej nazwy</translation>
+    </message>
+    <message>
         <source>no face of the cage lies on the side of the symmetry plane its normal points to</source>
         <translation>żadna ściana klatki nie leży po tej stronie płaszczyzny symetrii, w którą wskazuje jej normalna</translation>
     </message>
@@ -77690,6 +80564,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no folder for the approvals is known</source>
         <translation>nie jest znany folder zatwierdzeń</translation>
+    </message>
+    <message>
+        <source>no folder to follow %1 from</source>
+        <translation>brak folderu, od którego można odszukać %1</translation>
     </message>
     <message>
         <source>no form</source>
@@ -77922,6 +80800,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no joint %1</source>
         <translation>brak połączenia %1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>nie można zespawać żadnego połączenia%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>nie można zespawać żadnego połączenia: %1</translation>
     </message>
     <message>
         <source>no junction %1</source>
@@ -78260,6 +81146,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>za punktem początkowym nie zostaje żadna ścieżka</translation>
     </message>
     <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>przy tak wysokiej częstotliwości nie można utworzyć obrazu wokół obudowy</translation>
+    </message>
+    <message>
         <source>no pitch</source>
         <translation>brak skoku</translation>
     </message>
@@ -78408,6 +81298,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żaden dowód topologii przepisu krawędzi nie wskazuje jednej krawędzi</translation>
     </message>
     <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>w podglądzie nie ma śmigła, które tworzy łopatę</translation>
+    </message>
+    <message>
         <source>no quantity</source>
         <translation>brak ilości</translation>
     </message>
@@ -78494,6 +81388,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries, library-versions, subscriber-libraries, instructions, sync, trials or sync-second</source>
         <translation>brak scenariusza %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries, library-versions, subscriber-libraries, instructions, sync, trials lub sync-second</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>żadna śruba %1 nie ma długości wymaganej przez te profile</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -78628,6 +81526,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>w obszarze nie mieści się żadne nacięcie: użyj krótszych nacięć, mniejszego odstępu lub marginesu albo większego obszaru</translation>
     </message>
     <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>żaden rowek %1 nie leży tam, gdzie styka się z nim rdzeń %2</translation>
+    </message>
+    <message>
         <source>no slot system</source>
         <translation>brak systemu rowków</translation>
     </message>
@@ -78702,6 +81604,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>no state there either</source>
         <translation>tam też brak stanu</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>brak stacji %1</translation>
     </message>
     <message>
         <source>no stored body is the removed one</source>
@@ -79108,6 +82014,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żadna ze ścian pasujących do nazw z pliku (%1) nie leży tu na bryłach strony</translation>
     </message>
     <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>żadne komponenty się nie stykają: nie ma nic do spawania</translation>
+    </message>
+    <message>
         <source>none of the drawing&apos;s data pages could be found</source>
         <translation>nie znaleziono żadnej ze stron danych rysunku</translation>
     </message>
@@ -79158,6 +82068,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>normal must be a nonzero direction</source>
         <translation>normalna musi być niezerowym kierunkiem</translation>
+    </message>
+    <message>
+        <source>normal or surface</source>
+        <translation>normal lub surface</translation>
     </message>
     <message>
         <source>normal to the faces is taken only when curves are projected onto faces or bodies</source>
@@ -79624,6 +82538,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>za mało pamięci, aby zapisać %1</translation>
     </message>
     <message>
+        <source>not every feature is in the script</source>
+        <translation>nie wszystkie operacje są w skrypcie</translation>
+    </message>
+    <message>
         <source>not fetched or pushed yet</source>
         <translation>jeszcze nie pobrano ani nie wypchnięto</translation>
     </message>
@@ -79952,6 +82870,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>z żebra dopasowanego nic nie zostaje między jego dwiema ścianami</translation>
     </message>
     <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>obok zawiasów nic nie zostaje z powierzchni sterowej</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>wokół sworznia nic nie zostaje z zawiasu</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>pod poszyciami i obok powierzchni sterowych nic nie zostaje z żebra</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>obok zawiasu nic nie zostaje z dźwigara</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>z obszaru nic nie zostaje</translation>
+    </message>
+    <message>
         <source>nothing is left of the bodies on the grid</source>
         <translation>z brył na siatce nic nie pozostało</translation>
     </message>
@@ -79990,6 +82928,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>nothing is selected: select bodies, faces or edges</source>
         <translation>nic nie jest zaznaczone: zaznacz bryły, ściany lub krawędzie</translation>
+    </message>
+    <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>pod kątem %1° (%2) nic nie rozwiązano: kąty są krokami kierunkowości</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>od jego obrzeża nic nie prowadzi do wnętrza: wskaż obrzeże zewnętrznego wylotu</translation>
     </message>
     <message>
         <source>nothing moves at the start, so the time to solve must be given</source>
@@ -80034,6 +82980,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>nothing on it is geometry or text a sketch can take</source>
         <translation>nic na niej nie jest geometrią ani tekstem, które szkic może przyjąć</translation>
+    </message>
+    <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>na zewnątrz kolumny głośnikowej nic się nie porusza</translation>
     </message>
     <message>
         <source>nothing replayed: the file&apos;s bodies come in as they are (%1)</source>
@@ -80152,6 +83102,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nic do zapisania: brak części</translation>
     </message>
     <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>przez ten otwór nic nie dostroi obudowy do tej częstotliwości: przeciwdziałają temu jej pozostałe otwory lub własne zawieszenie membrany biernej</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>niczego nie przekonwertowano</translation>
+    </message>
+    <message>
         <source>nothing was copied to paste</source>
         <translation>nic nie skopiowano do wklejenia</translation>
     </message>
@@ -80174,6 +83132,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>nowhere on the faces does their draft along the direction change through that angle: pick another angle, direction or other faces</source>
         <translation>nigdzie na ścianach pochylenie względem kierunku nie przechodzi przez ten kąt: wybierz inny kąt, kierunek lub inne ściany</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>nigdzie: wisi miękko</translation>
     </message>
     <message>
         <source>nozzle assignments</source>
@@ -80460,6 +83422,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>odsunięcie ścian wraz ze stycznymi do nich ścianami</translation>
     </message>
     <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>odsunięcie ścian z zachowaniem sąsiednich zaokrągleń</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>przesunięte względem %1 o przesunięcie dołączenia</translation>
     </message>
@@ -80536,8 +83502,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>na nieruchomej płaszczyźnie %1 (nie znaleziono jej ściany)</translation>
     </message>
     <message>
+        <source>on a floor and against a wall</source>
+        <translation>na podłodze i przy ścianie</translation>
+    </message>
+    <message>
         <source>on a grid %1 turns in quarter turns (0, 90, 180 or 270 deg)</source>
         <translation>na siatce %1 obraca się o ćwierć obrotu (0, 90, 180 lub 270 deg)</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>na dużej podłodze</translation>
     </message>
     <message>
         <source>on a longer line</source>
@@ -80560,12 +83534,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>na bryle %1 %2</translation>
     </message>
     <message>
+        <source>on feet</source>
+        <translation>na nóżkach</translation>
+    </message>
+    <message>
         <source>on in the file</source>
         <translation>włączone w pliku</translation>
     </message>
     <message>
         <source>on its element the joint does not hold where the file places the parts: %1</source>
         <translation>na tym elemencie połączenie nie utrzymuje części w miejscach, w których umieszcza je plik: %1</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>na całym spodzie</translation>
     </message>
     <message>
         <source>on or off</source>
@@ -80598,6 +83580,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>once the sketch is solved the simplified spline is further from the original than the tolerance: nothing changes</source>
         <translation>po rozwiązaniu szkicu uproszczony splajn jest dalej od oryginału niż wynosi tolerancja: nic się nie zmienia</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>jeden za drugim</translation>
     </message>
     <message>
         <source>one bend is open and the other folded</source>
@@ -80688,12 +83674,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>jedno ze swoich wystąpień</translation>
     </message>
     <message>
+        <source>one of its round faces is gone</source>
+        <translation>nie ma już jednej z jego okrągłych ścian</translation>
+    </message>
+    <message>
         <source>one of its two bends is not an edge flange&apos;s: its wall ends another way than a flange&apos;s does, and the corner would not be the same shape</source>
         <translation>jedno z dwóch gięć nie należy do kołnierza krawędziowego: jego ścianka kończy się inaczej niż w kołnierzu i narożnik nie miałby tego samego kształtu</translation>
     </message>
     <message>
+        <source>one of its values is missing</source>
+        <translation>brakuje jednej z jego wartości</translation>
+    </message>
+    <message>
         <source>one of the curves to move is a feature that makes no curve: pick a helix curve, an intersection curve or another feature&apos;s 3D curve</source>
         <translation>jedna z krzywych do przesunięcia to operacja, która nie tworzy krzywej: wskaż krzywą helisy, krzywą przecięcia lub krzywą 3D innej operacji</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>nie można utworzyć jednego z wybranych obszarów: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>nie można utworzyć jednego z wybranych obszarów: %1</translation>
     </message>
     <message>
         <source>one pick keeps its radius or diameter: pick a round edge or face, or pick two</source>
@@ -80706,6 +83708,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>one positive weight per control point</source>
         <translation>jedna dodatnia waga na punkt kontrolny</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>profil lotniczy jednej stacji ma ostrą krawędź spływu, a innej nie: wybierz ostrą lub własną krawędź spływu dla śmigła</translation>
     </message>
     <message>
         <source>one straight line lies in many planes, and this one is parallel to none of the sketch&apos;s XY, YZ and ZX planes: pick it with a curve that joins it</source>
@@ -80736,6 +83742,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>tylko pliki 3MF, STL i OBJ umieszczają bryły na stole</translation>
     </message>
     <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>tylko Wyciągnięcie i Obrót mają operację %1, po jednym dla każdego wybranego obszaru: użyj %2</translation>
+    </message>
+    <message>
         <source>only PNG and JPEG images can be attached, and this one is %1</source>
         <translation>można dołączać tylko obrazy PNG i JPEG, a ten to %1</translation>
     </message>
@@ -80754,6 +83764,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
         <translation>tylko gwint Whitworth (BSW, BSF, G) ma zaokrąglone wierzchołki i dna</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>tylko płyta podstawy może być pozioma</translation>
     </message>
     <message>
         <source>only a base view has a subject</source>
@@ -80794,6 +83808,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>only a center mark or a centerline has ends of its own</source>
         <translation>tylko znacznik środka lub oś ma własne końce</translation>
+    </message>
+    <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>tylko okrąg, łuk lub zaokrąglona ściana ma bliższą i dalszą stronę</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>tylko komponent połączony z pliku modelu może przejąć nazwę od swojego źródła</translation>
     </message>
     <message>
         <source>only a construction plane, axis or point can be used here</source>
@@ -80852,6 +83874,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>publikuje się tylko model (plik .mitcad)</translation>
     </message>
     <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>tylko wymiar ma obwódkę kontrolną wokół wartości</translation>
+    </message>
+    <message>
         <source>only a dimension parallel or perpendicular to an edge keeps a reference edge</source>
         <translation>tylko wymiar równoległy lub prostopadły do krawędzi zachowuje krawędź odniesienia</translation>
     </message>
@@ -80898,6 +83924,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>only a joint&apos;s origin on a point takes a direction</source>
         <translation>tylko początek połączenia w punkcie przyjmuje kierunek</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>tylko pozioma płyta docina koniec swojego elementu</translation>
     </message>
     <message>
         <source>only a line or an arc drawn in a view refers to the model</source>
@@ -81212,6 +84242,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>tylko otwarty splajn przez punkty dopasowania ma uchwyty styczności</translation>
     </message>
     <message>
+        <source>only compared with</source>
+        <translation>tylko do porównania z</translation>
+    </message>
+    <message>
         <source>only construction planes and axes have a display size</source>
         <translation>tylko płaszczyzny i osie konstrukcyjne mają rozmiar wyświetlania</translation>
     </message>
@@ -81292,12 +84326,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>tylko bryła dzielona przez narzędzie</translation>
     </message>
     <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>z wartościami innymi niż w badaniu można pokazać tylko komory</translation>
+    </message>
+    <message>
         <source>only the design&apos;s drawings bring in the model&apos;s annotations</source>
         <translation>adnotacje modelu wczytują tylko rysunki modelu</translation>
     </message>
     <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>tylko płyta czołowa drugiego elementu jest płytą współpracującą</translation>
+    </message>
+    <message>
         <source>only the item&apos;s first or last node can be on an end port</source>
         <translation>tylko pierwszy lub ostatni węzeł elementu może leżeć na porcie końcowym</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>pod innymi kątami znane jest tylko promieniowanie</translation>
     </message>
     <message>
         <source>only the root has an Annotations folder</source>
@@ -81470,6 +84516,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>origin: %1; &quot;plane&quot; takes it away</source>
         <translation>początek układu: %1; &quot;plane&quot; go usuwa</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>inne komponenty są lustrzanymi odbiciami komponentów w %1: jego historii nie można odrzucić z opcją Spłaszcz, dopóki nimi są</translation>
     </message>
     <message>
         <source>other components&apos; first sketches attached to the root</source>
@@ -82004,6 +85054,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przejście lub podcięcie</translation>
     </message>
     <message>
+        <source>passive radiator</source>
+        <translation>membrana bierna</translation>
+    </message>
+    <message>
         <source>pasted into the component it was cut from: the copy stays and the body cut leaves the design, as the file&apos;s design has it (its history keeps the body)</source>
         <translation>wklejono do komponentu, z którego wycięto bryłę: kopia pozostaje, a wycięta bryła opuszcza model, tak jak w modelu z pliku (jego historia zachowuje bryłę)</translation>
     </message>
@@ -82220,6 +85274,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskaż płaską ścianę lub płaszczyznę jako wylot szczeliny wsuwania</translation>
     </message>
     <message>
+        <source>pick a frame, or its members</source>
+        <translation>wskaż szkielet lub jego elementy</translation>
+    </message>
+    <message>
         <source>pick a hole rim or give an axis and its offset face</source>
         <translation>wskaż krawędź otworu albo podaj oś i ścianę odniesienia dla odsunięcia</translation>
     </message>
@@ -82288,12 +85346,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskaż krzywe do odsunięcia</translation>
     </message>
     <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>wskaż koniec elementu %1, na którym ma być %2</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>wskaż końce, na których mają być płyty podstawy</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>wskaż końce, na których mają być płyty czołowe</translation>
+    </message>
+    <message>
         <source>pick the exit face on the target body</source>
         <translation>wskaż ścianę wylotową na bryle docelowej</translation>
     </message>
     <message>
         <source>pick the face to measure the offset from</source>
         <translation>wskaż ścianę, od której ma być mierzone odsunięcie</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>wskaż złącze, na którym leży nakładka</translation>
     </message>
     <message>
         <source>pick the part of a curve to trim</source>
@@ -82314,6 +85388,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>pick the surfaces to thicken</source>
         <translation>wskaż powierzchnie do pogrubienia</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>wskaż dwa elementy, między którymi stoi blacha węzłowa</translation>
     </message>
     <message>
         <source>pick two points or more for the curve to run through</source>
@@ -82452,6 +85530,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>punkt obrotu: %1</translation>
     </message>
     <message>
+        <source>place is for rigid joints</source>
+        <translation>place dotyczy połączeń sztywnych</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: %1 jest krawędzią ściany</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: %1 jest na innym komponencie niż początek b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: %1 nie przyjmuje kierunku ani nadpisania układu</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: miejsce mierzy się od krawędzi lub od okręgu</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: miejsce mierzy się od dwóch krawędzi</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: początek b musi leżeć na płaskiej ścianie</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: toward wymaga center i nie przyjmuje align</translation>
+    </message>
+    <message>
         <source>place_on_plate needs the bodies or occurrences to put on it</source>
         <translation>place_on_plate wymaga brył lub wystąpień do umieszczenia na płycie</translation>
     </message>
@@ -82518,6 +85628,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>plane a face: the face is on several bodies; name the body</source>
         <translation>płaszczyzna na ścianie: ściana należy do kilku brył; wskaż bryłę</translation>
+    </message>
+    <message>
+        <source>planform area</source>
+        <translation>powierzchnia rzutu</translation>
     </message>
     <message>
         <source>plastic rule `%1` has no thickness</source>
@@ -82748,6 +85862,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zachować uprawnień</translation>
     </message>
     <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>preserve_history zachowuje operacje, które się nie budują, a no_fallback je pomija: podaj jedno z nich</translation>
+    </message>
+    <message>
         <source>preset is hybrid, assembly, part or an own preset&apos;s name</source>
         <translation>ustawienie wstępne to hybrid, assembly, part lub nazwa własnego ustawienia wstępnego</translation>
     </message>
@@ -82874,6 +85992,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>profile not decoded: face %1 of %2 checked against the history</source>
         <translation>nie zdekodowano profilu: ściana %1 elementu %2 sprawdzona względem historii</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>profil końcówki skrzydła: %1</translation>
     </message>
     <message>
         <source>profile offsets</source>
@@ -83080,6 +86202,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wymiar promienia</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>promień %1 mm nie mieści się między %2 a %3 mm</translation>
+    </message>
+    <message>
         <source>radius must be a positive length</source>
         <translation>promień musi być dodatnią długością</translation>
     </message>
@@ -83162,6 +86288,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>rebuilt surfaces</source>
         <translation>przebudowane powierzchnie</translation>
+    </message>
+    <message>
+        <source>recognized curves</source>
+        <translation>rozpoznane krzywe</translation>
     </message>
     <message>
         <source>record %1 at %2 runs past the stream</source>
@@ -83482,6 +86612,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>reorient_design: nieznana płaszczyzna początku układu „%1” (xy, xz lub yz)</translation>
     </message>
     <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>repair_links wymaga &quot;links&quot;, każde z &quot;from&quot; i &quot;to&quot;</translation>
+    </message>
+    <message>
         <source>repeated by its multistory stair (stair %1) %2 mm up%3</source>
         <translation>powtórzone przez schody wielokondygnacyjne (schody %1) %2 mm wyżej%3</translation>
     </message>
@@ -83614,6 +86748,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>obroty ścian bryły</translation>
     </message>
     <message>
+        <source>rib count</source>
+        <translation>liczba żeber</translation>
+    </message>
+    <message>
         <source>rib length</source>
         <translation>długość żebra</translation>
     </message>
@@ -83656,6 +86794,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>ridge board</source>
         <translation>deska kalenicowa</translation>
+    </message>
+    <message>
+        <source>right side</source>
+        <translation>prawa strona</translation>
     </message>
     <message>
         <source>right-chamfer bevel butt with broad root face</source>
@@ -83744,6 +86886,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>round sheet relief depth must include its semicircular tip</source>
         <translation>głębokość okrągłego podcięcia blachy musi obejmować jego półkolistą końcówkę</translation>
+    </message>
+    <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>okrągłe stacje są pierwsze, u nasady łopaty: stacja położona bliżej środka nie jest okrągła</translation>
     </message>
     <message>
         <source>rounded corners need a tool diameter</source>
@@ -83932,6 +87078,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>seam or inconsistent coedge partners</source>
         <translation>szew lub niespójni partnerzy coedge</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>search (słowa z nazwy, identyfikatora, kategorii lub biblioteki), library lub category podaje listę komponentów; detail: true podaje ich opcje i wiersze</translation>
     </message>
     <message>
         <source>second distance</source>
@@ -84178,6 +87328,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zaznacz wystąpienie dla komponentu elementu %1</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>zaznacz co najmniej jedną bryłę do konwersji</translation>
+    </message>
+    <message>
         <source>select between 1 and 10000 target points</source>
         <translation>zaznacz od 1 do 10000 punktów docelowych</translation>
     </message>
@@ -84224,6 +87378,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>separate bodies of a wing are for a new body or a new component: one joined body is joined to, cut from or intersected with others</source>
         <translation>osobne bryły skrzydła są przeznaczone dla nowej bryły lub nowego komponentu: z innymi łączy się, od nich odejmuje lub z nimi przecina jedną połączoną bryłę</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>osobne bryły piasty i łopat są nowymi bryłami: połącz z innymi bryłami połączoną bryłę lub jedną łopatę</translation>
     </message>
     <message>
         <source>separate sheet bodies require tangent-port mode</source>
@@ -84310,6 +87468,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>kilka brył ma ścianę operacji, przez którą wskazuje ona bryłę</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>kilka komponentów edytuje się razem w ich części, wierszu i wartościach opcji: edytuj `%1` na jednym komponencie</translation>
+    </message>
+    <message>
         <source>several drawings are named “%1”: give its id (D1, ...)</source>
         <translation>kilka rysunków ma nazwę „%1”: podaj identyfikator (D1, ...)</translation>
     </message>
@@ -84320,6 +87482,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>several faces of a body that cut as one sheet, where MitCad&apos;s Split Body cuts by one face after another</source>
         <translation>kilka ścian bryły, które tną jako jeden płat, a Podziel bryłę w MitCad tnie jedną ścianą po drugiej</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>kilka operacji ma nazwę %1: podaj właściwą przez jej uid</translation>
     </message>
     <message>
         <source>several files in the design&apos;s folder could be this document</source>
@@ -84830,6 +87996,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana strony %1 w punkcie z pliku nie jest płaska, walcowa ani kulista (styczność w MitCad obsługuje tylko takie)</translation>
     </message>
     <message>
+        <source>side by side</source>
+        <translation>obok siebie</translation>
+    </message>
+    <message>
         <source>side edge</source>
         <translation>krawędź boczna</translation>
     </message>
@@ -85130,6 +88300,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>rowek %1: rowki numeruje się od 1</translation>
     </message>
     <message>
+        <source>slot length</source>
+        <translation>długość otworu podłużnego</translation>
+    </message>
+    <message>
         <source>small, so the loads act on the undeformed shape</source>
         <translation>małe, więc obciążenia działają na nieodkształcony kształt</translation>
     </message>
@@ -85156,10 +88330,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>snap fit</source>
         <translation>zatrzask</translation>
-    </message>
-    <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>ramię zatrzasku</translation>
     </message>
     <message>
         <source>snap fit&apos;s catch depth</source>
@@ -85230,6 +88400,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>niektóre ściany lub profile szkicu regionów podpór nie leżą już na swoich bryłach, więc slicer nie dostaje ich oznaczeń</translation>
     </message>
     <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>niektóre wiersze mają fazę, a inne nie</translation>
+    </message>
+    <message>
         <source>some of its bodies were not read: %1</source>
         <translation>nie odczytano niektórych jego brył: %1</translation>
     </message>
@@ -85250,6 +88424,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>coś z zaznaczenia nie należy już do szkicu</translation>
     </message>
     <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>coś w nim stoi: wskaż też obrzeże wewnętrznego końca</translation>
+    </message>
+    <message>
         <source>source body %1%2: %3</source>
         <translation>bryła źródłowa %1%2: %3</translation>
     </message>
@@ -85268,6 +88446,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>spacing is a clearance in mm from 0 to 1000, not %1</source>
         <translation>spacing to luz w mm od 0 do 1000, a nie %1</translation>
+    </message>
+    <message>
+        <source>spar length</source>
+        <translation>długość dźwigarów</translation>
     </message>
     <message>
         <source>sparse accessor</source>
@@ -85374,16 +88556,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przygotować plików w</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>kąt początkowy</translation>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>standards_regions to lista wartości international, europe, north_america, japan, korea, china i india, a nie %1</translation>
     </message>
     <message>
         <source>start cap edge</source>
         <translation>krawędź zaślepki początkowej</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>płaski początek</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -85404,10 +88582,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>start radius</source>
         <translation>promień początkowy</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>przejście początkowe</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -85432,6 +88606,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>bryła ze stanu %1 nie występuje w stanie %2 (%3)</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>stacja %1 występuje na liście więcej niż raz</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>stacja %1: promień %2 mm po stacji przy %3 mm</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -85584,6 +88766,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>string size</source>
         <translation>rozmiar ciągu znaków</translation>
+    </message>
+    <message>
+        <source>structure mass</source>
+        <translation>masa struktury</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>objętość struktury</translation>
     </message>
     <message>
         <source>style sheets are not read: styles given in style attributes are</source>
@@ -85756,6 +88946,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>suppressed in the file; its body is one the item suppressed before it made; not built or checked against the file&apos;s history</source>
         <translation>wygaszony w pliku; jego bryła została utworzona przez element wygaszony przed nim; nie zbudowano ani nie sprawdzono względem historii pliku</translation>
+    </message>
+    <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>wygaszony w pliku; jego definicja się tu nie buduje; nie sprawdzono względem historii pliku</translation>
     </message>
     <message>
         <source>suppressed in the file; not checked against the file&apos;s history</source>
@@ -86004,6 +89198,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>taken as the file stores it: the file&apos;s history holds no mesh bodies to check it against</source>
         <translation>przyjęte tak, jak zapisuje je plik: historia pliku nie zawiera brył siatkowych, z którymi można je porównać</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>przy usuwaniu połączenia nie podaje się innego</translation>
     </message>
     <message>
         <source>taller than the printable height</source>
@@ -86370,14 +89568,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 %2 mm jest poniżej %3 mm, jakie drukarka pozostawia otwarte</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm jest grubsze niż największa ścianka %3, %4 mm</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm jest cieńsze niż najmniejsza ścianka %3, %4 mm</translation>
-    </message>
-    <message>
         <source>the %1 a point is %2 mm off its support %3</source>
         <translation>%1 punktu leży %2 mm od swojego podparcia %3</translation>
     </message>
@@ -86440,18 +89630,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the %1 curves its profile names are no longer in its sketch</source>
         <translation>%1 krzywych wskazanych przez jego profil nie ma już w jego szkicu</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>cięcie %1 nie sięga komponentu</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>cięcie %1 nie pozostawia nic z komponentu</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>rozmiar cięcia %1 musi być większy od zera</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -86632,6 +89810,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the %1 of %2 must be above absolute zero</source>
         <translation>%1 dla %2 musi być powyżej zera bezwzględnego</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>%1 elementu %2 znalazłaby się wewnątrz %3</translation>
     </message>
     <message>
         <source>the %1 of a curve on a face takes `end` only with a curve</source>
@@ -86896,6 +90078,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the Boolean&apos;s bodies touch none of the Body&apos;s bodies: joined to its first body as solids of their own</source>
         <translation>bryły operacji Boolean nie dotykają żadnej z brył obiektu Body: dołączono je do jego pierwszej bryły jako osobne bryły</translation>
+    </message>
+    <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>operacji karty Budowa nie ma już w modelu</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>część z karty Budowa jest teraz wykonana z innej części z biblioteki, ale jej połączenia i długości oraz to, co na niej umieszczono, pozostają takie jak dla starej: zmień umieszczoną część za pomocą build_edit i `part`, które je przenoszą</translation>
     </message>
     <message>
         <source>the CAM operation %1 of %2</source>
@@ -87274,6 +90464,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>metoda rozwinięcia „Promień neutralny” wymaga promienia neutralnego</translation>
     </message>
     <message>
+        <source>the Origin folder</source>
+        <translation>folder Początek układu</translation>
+    </message>
+    <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>strona PDF: %1 %2 nie jest rysowane</translation>
     </message>
@@ -87336,6 +90530,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the Rho of a conic of the path follows a parameter: give it a plain value first</source>
         <translation>Rho krzywej stożkowej ścieżki zależy od parametru: najpierw nadaj mu zwykłą wartość</translation>
+    </message>
+    <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>plik STL ma %1 MB: slicery w systemie Windows i inne programy, które nie potrafią odczytać plików STL większych niż %2 MB, mogą zgłosić, że nie ma on geometrii; wybierz mniejszą dokładność albo wyeksportuj mniej brył</translation>
     </message>
     <message>
         <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
@@ -87590,12 +90788,60 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>uzgodnione badanie nie dało wyników</translation>
     </message>
     <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>powietrze i ścianki są rozwiązywane do częstotliwości od 50 do 5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>powietrze w obudowie</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>nie udało się obliczyć powietrza w obudowie do jego najwyższej częstotliwości: wybierz niższą</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>nie udało się obliczyć powietrza w obudowie: jego siatka ma zbyt płaskie elementy</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>powietrze w obudowie nie jest rozwiązane</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>nie udało się wygenerować siatki powietrza w obudowie: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>siatka powietrza ma ścianę elementu, którego nie ma</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>siatka powietrza ma węzeł, którego nie używa żaden element</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>siatka powietrza ma element wywrócony na drugą stronę</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>siatka powietrza ma element z węzłem, którego nie ma</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>siatka powietrza ma element bez obszaru</translation>
+    </message>
+    <message>
         <source>the air&apos;s temperature must be above absolute zero</source>
         <translation>temperatura powietrza musi być wyższa od zera bezwzględnego</translation>
     </message>
     <message>
         <source>the air&apos;s temperature must be from %1 to %2 °C</source>
         <translation>temperatura powietrza musi wynosić od %1 do %2 °C</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>temperatura powietrza musi wynosić od -50 do 80 °C</translation>
     </message>
     <message>
         <source>the aircraft cannot be balanced at any angle; move the center of gravity forward</source>
@@ -87724,6 +90970,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the ambient temperature of %1 must not be below absolute zero</source>
         <translation>temperatura otoczenia %1 nie może być niższa od zera bezwzględnego</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>wzmacniacz %1 musi mieć numer od 1 do 16</translation>
     </message>
     <message>
         <source>the analysis cell must be greater than zero, got %1 mm</source>
@@ -88350,6 +91600,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>gięcie obok narożnika nie ma materiału</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>zagięcie między skrzydłem a wingletem jest dłuższe niż cały winglet: użyj mniejszego promienia przejścia lub większej wysokości</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>zagięcie między skrzydłem a wingletem jest ciaśniejsze niż grubość przekroju, więc jego wewnętrzna strona wchodziłaby sama w siebie: użyj większego promienia przejścia</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>gięcie między nimi</translation>
     </message>
@@ -88570,12 +91828,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zęby koła stożkowego wychodzą poza prostopadłą do jego osi: zmniejsz jego kąt stożka podziałowego (mniej zębów niż koło współpracujące lub mniejszy kąt między osiami)</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>ścięcie, kąt neutralny i wychylenie powierzchni sterowej muszą być mniejsze niż 90 stopni</translation>
+    </message>
+    <message>
         <source>the binder binds no sketch</source>
         <translation>obiekt Binder nie wiąże żadnego szkicu</translation>
     </message>
     <message>
         <source>the binormal must be a direction of some length, got %1</source>
         <translation>binormalna musi być kierunkiem o niezerowej długości, podano %1</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Zacięcie krokwi: cięcie nie styka się z komponentem</translation>
     </message>
     <message>
         <source>the bit&apos;s diameter</source>
@@ -88618,8 +91884,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>kąt łopatki na wylocie wynosi %1°; obliczenie obowiązuje od 5° do 90°</translation>
     </message>
     <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>kąty łopaty obracają ją o ponad 90 stopni między stacjami lub ku końcowi: użyj mniejszych różnic między nimi</translation>
+    </message>
+    <message>
         <source>the blade is too thick for an airfoil</source>
         <translation>łopata jest zbyt gruba na profil lotniczy</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>łopata jest za szeroka na średnicę śmigła: użyj krótszych cięciw lub większej średnicy</translation>
     </message>
     <message>
         <source>the blade length must be positive</source>
@@ -88640,6 +91914,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the blade tips move at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
         <translation>końce łopat poruszają się z prędkością %1 prędkości dźwięku; metoda obowiązuje do %2: zmniejsz prędkość obrotową</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>łopata skręca się lub zmienia za szybko na swojej długości, aby ją zamodelować: użyj dłuższego przejścia lub mniejszych różnic między stacjami</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>ostatnia stacja łopaty musi być profilem lotniczym</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>nasada łopaty jest za szeroka na piastę: użyj większej piasty lub węższej nasady</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>nie udało się utworzyć przekrojów łopaty</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>bryła łopaty nie odpowiada jej przekrojom: zmień skręcenie, cięciwy lub profile</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>łopaty i piasta nie tworzą jednej bryły: użyj większej piasty lub mniejszej nasady</translation>
     </message>
     <message>
         <source>the blades are cut into other pieces %1 mm from the axis than at 75 % of the radius</source>
@@ -88682,6 +91980,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>łopatki są zbyt krótkie: ich średnica wlotowa prawie równa się wylotowej</translation>
     </message>
     <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>nie udało się połączyć łopat z piastą: użyj osobnych brył albo zmień przekrój nasady lub piastę</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>na wylocie łopatki są pochylone do przodu (%1°); obliczenie obowiązuje dla łopatek pochylonych do tyłu</translation>
     </message>
@@ -88692,6 +91994,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the blades must begin within 70 % of the radius</source>
         <translation>łopaty muszą zaczynać się w obrębie 70 % promienia</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>łopaty nachodzą na siebie: użyj mniejszej liczby łopat lub węższych, większej piasty lub większego kąta</translation>
     </message>
     <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
@@ -88708,6 +92014,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
         <translation>wykrój ma %1 mm długości i %2 mm szerokości: łuki ścieżki zwinięte przy promieniach neutralnych %3</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>zaokrąglenie przy piaście jest dla jednej połączonej bryły: osobne bryły nie mają krawędzi do zaokrąglenia</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>nie udało się utworzyć zaokrąglenia między piastą a łopatami: użyj mniejszego promienia zaokrąglenia, dłuższej piasty lub bardziej okrągłej nasady</translation>
     </message>
     <message>
         <source>the blend corner type shapes nothing here: no three beveled edges meet at a vertex</source>
@@ -88744,6 +92058,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
         <translation>przejście zostało zszyte z %1, który zachowuje swoją nazwę i przejmuje %2</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>promień zaokrąglenia przy piaście musi być większy od zera</translation>
     </message>
     <message>
         <source>the blend&apos;s %1 bulge must be -0.9 or more, got %2</source>
@@ -88938,6 +92256,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryły pochodzą z modelera w wersji %1, której ten import nie odczytuje</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>bryły są wysyłane jako jeden obiekt i drukują się z różnymi wartościami, a slicer przechowuje jedną wartość dla całego obiektu: pominięto ją, więc slicer użyje wartości projektu lub swojej domyślnej; wyślij bryły jako osobne obiekty lub nadaj im te same wartości</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>bryły są już bryłami zapisanymi</translation>
     </message>
@@ -89018,12 +92340,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryły przesunęły się tak, jak przesunęło je wyrównanie (stałe przekształcenie: wyrównywana geometria nie jest zdekodowana)</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>bryły %1 drukują się z różnymi wartościami, a slicer przechowuje jedną wartość dla całego obiektu: pominięto ją tam, więc slicer użyje wartości projektu lub swojej domyślnej; wyślij bryły jako osobne obiekty lub nadaj im te same wartości</translation>
+    </message>
+    <message>
         <source>the bodies of a pack item: %1</source>
         <translation>bryły elementu pakietu: %1</translation>
     </message>
     <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>bryły przenikają się tylko tam, gdzie współpracują ich gwinty: nie ma czego akceptować</translation>
+    </message>
+    <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>bryły drukują się z różnymi wartościami, a slicer przechowuje jedną wartość dla całego projektu: używana jest wartość pierwszej bryły albo własna wartość slicera, jeśli pierwsza bryła jej nie ma; wyślij bryły na osobnych płytach z osobnym plikiem dla każdej płyty lub nadaj im te same wartości</translation>
     </message>
     <message>
         <source>the bodies sent as one part print with different materials (%1): give them one material, or send them as parts of their own</source>
@@ -89054,12 +92384,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryły owijają się o %1° wokół osi: pełny obrót wymaga liczby kopii %2; liczba kopii %3 zamyka go przy osi oddalonej o %4 mm od ściany neutralnej</translation>
     </message>
     <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>wyglądy brył: %1</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>nie udało się zrzutować krawędzi brył: %1</translation>
     </message>
     <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>nazwy, wyglądy i położenia brył</translation>
+    </message>
+    <message>
         <source>the bodies&apos; occurrence</source>
         <translation>wystąpienie brył</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>ustawienia druku brył zawierają różne wartości, dla których MitCad nie ma ustawienia, a projekt otrzymuje po jednej z nich dla wszystkich swoich brył: wartość pierwszej bryły albo własną wartość slicera, jeśli pierwsza bryła jej nie ma; wyślij bryły na osobnych płytach z osobnym plikiem dla każdej płyty lub ustaw pozostałe w slicerze</translation>
     </message>
     <message>
         <source>the bodies&apos; speeds must be numbers</source>
@@ -89112,6 +92454,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the body a local section&apos;s depth was picked on is not shown any more: it cuts at its depth value</source>
         <translation>bryła, na której wskazano głębokość przekroju cząstkowego, nie jest już pokazywana: tnie na swojej wartości głębokości</translation>
+    </message>
+    <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>kliknięta bryła jest siatką: komponent montuje się na płaskiej ścianie bryły pełnej</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>kliknięta bryła jest bryłą powierzchniową: komponent montuje się na płaskiej ścianie bryły pełnej</translation>
     </message>
     <message>
         <source>the body could not be copied at this step of the timeline</source>
@@ -89246,6 +92596,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>bryła już nie istnieje</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>bryły nie ma już w modelu</translation>
+    </message>
+    <message>
         <source>the body is no longer sheet metal and has no Flat Pattern: %1</source>
         <translation>bryła nie jest już blachą i nie ma rozwinięcia: %1</translation>
     </message>
@@ -89316,6 +92670,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the body it rounds has no shape</source>
         <translation>zaokrąglana bryła nie ma kształtu</translation>
+    </message>
+    <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>używana bryła nie istnieje już w połączonym modelu %1: jej geometria może być teraz na innej bryle, więc wskaż geometrię ponownie</translation>
     </message>
     <message>
         <source>the body it works on was not found</source>
@@ -89418,6 +92776,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>brak w pliku bryły do wycięcia (jej odwołanie tam zawiodło): plik zachowuje wynik zapisany w pamięci podręcznej</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>bryła z obrzeżem %1 już nie istnieje</translation>
+    </message>
+    <message>
         <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
         <translation>bryła owinęłaby się poza pełny obrót: odsuń oś od ściany neutralnej</translation>
     </message>
@@ -89482,6 +92844,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie udało się zmierzyć gwintów bryły: %1</translation>
     </message>
     <message>
+        <source>the bolts are left out: %1</source>
+        <translation>śruby zostały pominięte: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>śruby wymagają rozmiaru: wybierz go lub otwór odpowiadający rozmiarowi śruby</translation>
+    </message>
+    <message>
         <source>the boolean operation failed</source>
         <translation>operacja logiczna nie powiodła się</translation>
     </message>
@@ -89506,6 +92876,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór przecina koło zębate na części</translation>
     </message>
     <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>otwór przecina śmigło na części: użyj mniejszego otworu lub większej piasty</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>otwór jest za duży na piastę: zostaw między nimi ściankę</translation>
+    </message>
+    <message>
         <source>the bore of the junction&apos;s common end is not given</source>
         <translation>nie podano średnicy wewnętrznej wspólnego końca rozgałęzienia</translation>
     </message>
@@ -89526,6 +92904,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór usuwa całe koło zębate</translation>
     </message>
     <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>średnica otworu musi być większa od zera</translation>
+    </message>
+    <message>
         <source>the boss left no body</source>
         <translation>występ nie pozostawił bryły</translation>
     </message>
@@ -89540,6 +92922,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the boss&apos;s root fillet: %1</source>
         <translation>zaokrąglenie u podstawy występu: %1</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>ścianka występu (%1 mm) ma grubość większą niż największa ścianka %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>ścianka występu (%1 mm) ma grubość mniejszą niż najmniejsza ścianka %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the bot check could not be solved</source>
@@ -89662,6 +93052,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie znaleziono profilu szkicu granicy: jego szkic nie ma już tego zamkniętego profilu albo szkic jest wygaszony lub leży za znacznikiem osi czasu</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>w obudowie nie ma powietrza</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>obudowa nie ma powietrza do rozwiązania</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>obudowa nie ma strony zewnętrznej</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>obudowa ma poniżej najwyższej częstotliwości zbyt wiele fal stojących: wybierz niższą</translation>
+    </message>
+    <message>
         <source>the box is empty</source>
         <translation>prostopadłościan ograniczający jest pusty</translation>
     </message>
@@ -89678,6 +93084,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>pudełko jest za małe dla swoich płyt: każdy bok musi być dłuższy niż dwukrotna grubość</translation>
     </message>
     <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>obudowa jest nieszczelna za %1: otwór ma w najwęższym miejscu około %2 mm szerokości</translation>
+    </message>
+    <message>
         <source>the box must be deeper than its front and back are thick</source>
         <translation>skrzynka musi być głębsza niż łączna grubość jej przodu i tyłu</translation>
     </message>
@@ -89688,6 +93098,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>prostopadłościan ograniczający geometrii zapisanej w pliku</translation>
+    </message>
+    <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>obudowa z powietrzem i ściankami nie ma rozwiązania: sprawdź jej wartości</translation>
     </message>
     <message>
         <source>the box&apos;s %1 must be greater than zero, got %2</source>
@@ -89712,6 +93126,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the box&apos;s turn is no rotation</source>
         <translation>skręt prostopadłościanu nie jest obrotem</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>ścianki obudowy nie mają ściany stykającej się z powietrzem wewnątrz</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -90110,6 +93528,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>oś okrągłej ściany widzianej z boku wybiera się za jej początek albo koniec</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>środki leżą w jednym punkcie: jako kierunek wybierz Poziomy, Pionowy lub krawędź</translation>
+    </message>
+    <message>
         <source>the chain branches at (%1, %2, %3): %4</source>
         <translation>łańcuch rozgałęzia się w (%1, %2, %3): %4</translation>
     </message>
@@ -90302,12 +93724,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>sprawdzanie geometrii bryły</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>sprawdzanie ścianki pod kątem przecinających się ścian nie zostało ukończone; poszukaj ich poleceniem Sprawdź geometrię</translation>
+    </message>
+    <message>
         <source>the check that no buckling load was missed met an exact buckling load: ask for another number of modes</source>
         <translation>sprawdzenie, czy nie pominięto obciążenia krytycznego, trafiło dokładnie na takie obciążenie: poproś o inną liczbę postaci</translation>
     </message>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>sprawdzenie, czy nie pominięto postaci, trafiło dokładnie na częstotliwość własną: poproś o inną liczbę postaci</translation>
+    </message>
+    <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>cięciwa na końcówce wingletu jest zerowa lub zbyt krótka, aby ją zamodelować</translation>
     </message>
     <message>
         <source>the chord is not a construction line</source>
@@ -90340,6 +93770,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the chosen file gave nothing for it</source>
         <translation>wybrany plik nic dla niego nie dał</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>wybrany plik nie jest modelem MitCad, który można odczytać</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>wybrany plik nie jest płytką drukowaną, którą można odczytać</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>wybrany plik znajduje się poza projektem, więc powiązanie nie zostałoby użyte; najpierw przenieś go do projektu</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>wybrany plik to ten model: model nie może być swoim własnym komponentem</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>wybrany plik odwołuje się do tego modelu, więc ten model stałby się swoim własnym komponentem</translation>
     </message>
     <message>
         <source>the chosen fixed panel is not a panel of %1</source>
@@ -90458,6 +93908,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>luz nie może być ujemny, podano %1</translation>
     </message>
     <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>luz łącznika nie może być ujemny, a ścianka jego tulei musi być większa od zera</translation>
+    </message>
+    <message>
         <source>the click is a pair of numbers</source>
         <translation>kliknięcie to para liczb</translation>
     </message>
@@ -90472,6 +93926,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>łańcuch styczny biegnący od krzywych szkicu dalej do jego krzywych 3D, czego jedna ścieżka MitCad nie mieści</translation>
+    </message>
+    <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>zamknięty profil nie jest przekrojem profilu lotniczego: wymaga zaokrąglonej krawędzi natarcia, krawędzi spływu będącej narożnikiem lub krótką prostą krawędzią oraz dwóch powierzchni między nimi, które nie zawracają</translation>
+    </message>
+    <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>nie można znaleźć zamkniętych przestrzeni obudowy: %1</translation>
     </message>
     <message>
         <source>the closest smooth curve is %1 off the path, more than the tolerance of %2: raise the tolerance or convert fewer pieces</source>
@@ -90494,16 +93956,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>współczynnik rozszerzalności cieplnej %1 nie jest liczbą</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>zwój: wartość %1 musi być kątem równym zero lub większym</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>cewka korekcji rezonansu ma większą rezystancję, niż może mieć cała korekcja: wybierz grubszy drut cewki</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>wartość %1 zwoju musi być większa od zera, podano %2</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>zwój: wartość %1 musi być mniejsza niż pełny obrót, inaczej zwój nakłada się na siebie</translation>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>drut cewek %1 musi mieć grubość od 0,1 do 5 mm</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
@@ -90702,6 +94160,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>komponent %1 już nie istnieje</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>kliknięty komponent zawiera ten montowany: kliknij ścianę innego komponentu</translation>
+    </message>
+    <message>
         <source>the component does not exist</source>
         <translation>komponent nie istnieje</translation>
     </message>
@@ -90710,8 +94172,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>komponent nie ma rysunków</translation>
     </message>
     <message>
+        <source>the component is no Build part</source>
+        <translation>komponent nie jest częścią z karty Budowa</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>komponent nie jest łącznikiem: nie wnosi elementów złącznych</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>komponent nie jest powiązanym modelem; tylko model powiązany z pliku ma plik do wskazania</translation>
     </message>
     <message>
         <source>the component is not in that version of the library</source>
@@ -90794,6 +94264,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>składowe SubD nie są uporządkowane</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>foldery Początek układu komponentów</translation>
+    </message>
+    <message>
         <source>the composite curve has no pieces</source>
         <translation>krzywa złożona nie ma elementów</translation>
     </message>
@@ -90804,6 +94278,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the computation was canceled</source>
         <translation>obliczenia zostały anulowane</translation>
+    </message>
+    <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>komputer nie ma wolnych wątków do obliczeń</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>komputer ma za mało wolnej pamięci na powietrze w obudowie</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>komputer ma zbyt mało wolnej pamięci na tę analizę</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>komputer ma zbyt mało wolnej pamięci na tę analizę: zamknij inne programy albo ustaw większy Rozmiar elementu w Ustawieniach siatki</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>komputer ma zbyt mało wolnej pamięci na tę analizę: zamknij inne programy albo ustaw większy Rozmiar woksela w poleceniu Optymalizuj wypełnienie</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>komputer ma zbyt mało wolnej pamięci na tę analizę: zamknij inne programy albo ustaw większy Rozmiar woksela w Ustawieniach topologii</translation>
     </message>
     <message>
         <source>the condition of %1 cannot be worked out: %2</source>
@@ -90828,6 +94326,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the cone fitted to the region has its tip inside the region; fit it in parts</source>
         <translation>stożek dopasowany do obszaru ma wierzchołek wewnątrz obszaru; dopasuj go częściami</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>membrana ma więcej ścian niż %1</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>membrany %1 nie ma już na jego bryłach: wskaż ponownie jej ściany w Danych przetwornika</translation>
     </message>
     <message>
         <source>the cone&apos;s radius is zero where the helix curve starts: give it a radius</source>
@@ -90862,12 +94368,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana stożkowa nie ma tam powierzchni</translation>
     </message>
     <message>
+        <source>the connection cannot be shown here</source>
+        <translation>nie można tu pokazać połączenia</translation>
+    </message>
+    <message>
         <source>the connection to the broker broke</source>
         <translation>połączenie z brokerem zostało przerwane</translation>
     </message>
     <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>otwór połączenia nie ma na czym się oprzeć</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>otwór połączenia: %1</translation>
+    </message>
+    <message>
         <source>the connection&apos;s thread failed</source>
         <translation>wątek połączenia uległ awarii</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>połączenie: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -91114,6 +94636,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>pominięto rozmowę zapisaną z modelem: %1</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>nie udało się ukryć przekonwertowanych brył siatkowych: %1</translation>
+    </message>
+    <message>
         <source>the converted sheet has no shape</source>
         <translation>przekonwertowana blacha nie ma kształtu</translation>
     </message>
@@ -91152,6 +94678,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the coordinates written as expressions would over-constrain the sketch: they take no freedom away, the others already fix all they constrain</source>
         <translation>współrzędne zapisane jako wyrażenia nadmiernie związałyby szkic: nie odbierają żadnej swobody, pozostałe już ustalają wszystko, co wiążą</translation>
+    </message>
+    <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>wycięcie nie podaje, gdzie stoją jego elementy</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>wycięcie pozostawia między nimi szczelinę, a spoina wymaga, aby się stykały</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>wycięcie nie pozostawia nic z elementu konstrukcyjnego</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>szczelina wycięcia musi wynosić zero lub więcej</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>nie można rozwinąć wyciętego końca</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -91242,6 +94788,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>kopia zachowuje swój stan MitCad Cloud: %1</translation>
     </message>
     <message>
+        <source>the copy lands on no flat face</source>
+        <translation>kopia nie trafia na płaską ścianę</translation>
+    </message>
+    <message>
         <source>the copy left no sheet</source>
         <translation>po kopii nie została żadna blacha</translation>
     </message>
@@ -91290,6 +94840,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>kopia usunęła swoją bryłę</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>otwór w rdzeniu %1 nie ma rozmiaru wymaganego przez gwint %2</translation>
+    </message>
+    <message>
         <source>the corner</source>
         <translation>naroże</translation>
     </message>
@@ -91332,6 +94886,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>promień naroża %1 mm musi być mniejszy niż połowa krótszego boku (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>promień naroży otworów ulżeniowych musi być większy od zera</translation>
     </message>
     <message>
         <source>the corner relief</source>
@@ -91506,6 +95064,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przecinających się krzywych musi być co najmniej dwie</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>zwrotnica nie ma grupy przetworników: najpierw dodaj grupę i jej filtry</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>zwrotnica nie ma przetwornika z charakterystyką</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>zwrotnica nie ma wartości filtra do dopasowania: dodaj filtr albo pozwól zmieniać trzymany</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>wybrzuszenie (%1) zostało pominięte: wypełnienie przechodzi tylko przez pętlę i jej punkty (pętla leżąca w płaszczyźnie i tak jest wypełniana płaszczyzną)</translation>
     </message>
@@ -91598,6 +95168,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krzywa nie istnieje</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>krzywa nie ma wartości dla każdej ze swoich częstotliwości</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>krzywa nie leży w jednej płaszczyźnie (%1 jest %2 mm od płaszczyzny przez %3 i %4): żebro lub środnik powstaje w płaszczyźnie swojej krzywej</translation>
     </message>
@@ -91620,6 +95194,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>krzywa ma narożnik, który to odsunięcie musiałoby obejść; zamiast tego odsuń krzywą, z której powstała</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>krzywa ma wartość, która nie jest liczbą</translation>
     </message>
     <message>
         <source>the curve has more than %1 points</source>
@@ -91874,6 +95452,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krzywa kończyłaby się tam, gdzie się zaczyna</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>częstotliwości krzywej nie rosną od wartości większej od zera</translation>
+    </message>
+    <message>
         <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
         <translation>zakrzywiona ściana rozłożona poleceniem Rozwiń nie jest już płaska: nie ma czego ponownie zaginać</translation>
     </message>
@@ -92070,6 +95652,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wycięcie zachowuje ściany narzędzia tnącego, które nie są prostopadłe do materiału, więc blachy nie da się rozwinąć; wybierz w Ściany blachy opcję Prostopadle do blachy, aby pozostała blachą</translation>
     </message>
     <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>cięcie nie pozostawia nic z elementu konstrukcyjnego</translation>
+    </message>
+    <message>
         <source>the cut of %1 is not made: </source>
         <translation>wycięcie elementu %1 nie zostało wykonane: </translation>
     </message>
@@ -92208,6 +95794,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the cylinder they are cut in was not read</source>
         <translation>nie odczytano walca, w którym są nacięte</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>materiału tłumiącego %1 nie ma wśród brył badania</translation>
     </message>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
@@ -92398,6 +95988,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie zdekodowano rekordu części pochodnej</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>nie udało się ukryć brył pochodnych: %1</translation>
+    </message>
+    <message>
         <source>the design</source>
         <translation>model</translation>
     </message>
@@ -92440,6 +96034,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the design has no %1 %2</source>
         <translation>model nie zawiera: %1 %2</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>w modelu nie ma już %1</translation>
     </message>
     <message>
         <source>the design has no Center of Mass marker</source>
@@ -92538,6 +96136,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>model nie jest jeszcze zapisany, więc rzut nie może się powiązać z jego złożeniem</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>model nie został jeszcze zapisany, więc jego powiązania nie mają folderu początkowego; najpierw zapisz model</translation>
+    </message>
+    <message>
         <source>the design is not saved yet, so the link is not followed; save the design, then Update Link</source>
         <translation>model nie jest jeszcze zapisany, więc łącze nie jest śledzone; zapisz model, a potem użyj Aktualizuj łącze</translation>
     </message>
@@ -92552,6 +96154,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>sam model się nie porusza: animuj jego wystąpienia lub bryły</translation>
+    </message>
+    <message>
+        <source>the design kept before that taken</source>
+        <translation>przyjęto model zachowany przed tym krokiem</translation>
     </message>
     <message>
         <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
@@ -92570,8 +96176,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>model wymaga swojego tekstu lub sumy sha256</translation>
     </message>
     <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>model nie ma już części z biblioteki, z której wykonano %1: podaj nową, z częścią, którą ma być</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>w modelu jest teraz %2: %1</translation>
+    </message>
+    <message>
         <source>the design of %1 cannot be read</source>
         <translation>nie można odczytać modelu elementu %1</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>nie udało się pobrać modelu z wybranego pliku</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>model nie umieszcza bryły %1</translation>
     </message>
     <message>
         <source>the design policy has no setting `%1`</source>
@@ -92640,6 +96262,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
         <translation>ta wersja nie zna sposobu wyświetlania długości w modelu: długości są pokazywane jako liczby dziesiętne</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>dane przetworników w modelu są uszkodzone</translation>
     </message>
     <message>
         <source>the design&apos;s flow data are damaged</source>
@@ -92736,6 +96362,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the deviation must be greater than zero, got %1</source>
         <translation>odchyłka musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>średnica i głębokość kołków połączenia muszą być większe od zera</translation>
     </message>
     <message>
         <source>the diameter is a length above 0</source>
@@ -92970,6 +96600,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>odległość między krzywymi innymi niż linie, okręgi i łuki</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>odległość między ścianami musi być większa od zera</translation>
+    </message>
+    <message>
         <source>the distance between the ribs must be greater than zero</source>
         <translation>odległość między żebrami musi być większa od zera</translation>
     </message>
@@ -92984,6 +96618,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the distance of surrounding bodies is 0 mm or more</source>
         <translation>odległość otaczających brył wynosi 0 mm lub więcej</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>odległość kierunkowości musi być dodatnia i wynosić najwyżej 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>odległość poziomu musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>odległość poziomu musi być dodatnia i wynosić najwyżej 1000 m</translation>
     </message>
     <message>
         <source>the distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -93294,12 +96940,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wymiar sterowany (%1) niczego nie mierzy, więc korzystające z niego wymiary nie mają wartości</translation>
     </message>
     <message>
+        <source>the driver data must be an object</source>
+        <translation>dane przetwornika muszą być obiektem</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>dane przetwornika %1 pochodzą z modelu, z którego jest utworzony; zmieniają się tylko tam</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>nie zachowano danych przetwornika</translation>
+    </message>
+    <message>
         <source>the driver does not lie between the lantern gear&apos;s discs along their axes: its teeth run into a disc</source>
         <translation>koło napędzające nie leży między tarczami koła cewkowego wzdłuż ich osi: jego zęby wchodzą w tarczę</translation>
     </message>
     <message>
         <source>the driver must be no wider than the lantern gear&apos;s pins are long between its discs (%1 mm), got %2 mm</source>
         <translation>koło napędzające nie może być szersze niż długość kołków koła cewkowego między jego tarczami (%1 mm), podano %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>przetwornik: brakuje %1 i nie wynika to z pozostałych wartości</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>przetwornik: %1 musi być większe od zera</translation>
     </message>
     <message>
         <source>the driver&apos;s teeth are made for a lantern gear of %1 pins, the lantern gear has %2</source>
@@ -93324,6 +96990,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the driver&apos;s tips reach into the lantern gear&apos;s bore: the bore must be less than %1 mm across, got %2 mm</source>
         <translation>wierzchołki zębów koła napędzającego sięgają do otworu koła cewkowego: średnica otworu musi być mniejsza niż %1 mm, podano %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>wartości przetwornika muszą być obiektem</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>przetworniki nie mają charakterystyki w zakresie celu</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -93470,6 +97144,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krawędź jest krawędzią grubości naroży paneli (%1)</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>używanej krawędzi nie znaleziono przy ponownym wczytaniu połączonego modelu %1: wskaż krawędź ponownie</translation>
+    </message>
+    <message>
         <source>the edge its names fit, which another input of the item with another stored curve found too, lies %1 mm off its stored curve</source>
         <translation>krawędź pasująca do swoich nazw, którą znalazło też inne wejście elementu o innej zapisanej krzywej, leży %1 mm od swojej zapisanej krzywej</translation>
     </message>
@@ -93534,6 +97212,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krawędź lub oś, na której wskazano głębokość przekroju cząstkowego, nie jest już poprzeczna do widoku: tnie na swojej wartości głębokości</translation>
     </message>
     <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>nie ma już krawędzi lub otworu, od którego umieszczono komponent: jego komponent został zastąpiony lub zmieniony i nic w nim nie pasuje; umieść komponent ponownie</translation>
+    </message>
+    <message>
         <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
         <translation>ścieżka krawędzi zamyka się: pomiń jedną z jej krawędzi, aby kołnierz miał dwa końce</translation>
     </message>
@@ -93574,6 +97256,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krawędzi, która uderza pierwsza, nie ma w siatce</translation>
     </message>
     <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>krawędź, do której wyrównuje się komponent, jest prostopadła do ściany</translation>
+    </message>
+    <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
         <translation>krawędź do wyrównania biegnie wzdłuż osi umieszczenia</translation>
     </message>
@@ -93584,6 +97270,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the edge to extend up to is no longer there</source>
         <translation>krawędzi, do której wydłużyć, już nie ma</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>zmieniło się obcięcie krawędzi</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>obcięcie krawędzi musi mieścić się w zakresie od 0 do 500 mm</translation>
     </message>
     <message>
         <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
@@ -93742,6 +97436,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>warunek końcowy jednej z jej stron nie jest jeszcze przenoszony</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>koniec nie sięga do %1: wydłuż element</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>koniec nie sięga całego drugiego elementu: wydłuż element</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>nie znaleziono końca</translation>
     </message>
@@ -93764,6 +97466,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>margines końcowy nie może być ujemny, podano %1</translation>
+    </message>
+    <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>koniec %1 nie jest prosty: %2 wymaga prostego końca</translation>
     </message>
     <message>
         <source>the end of a center line is picked by its line alone</source>
@@ -93810,6 +97516,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>koniec krzywych żebra biegnie tam wzdłuż kierunku żebra i nie można go przedłużyć; pozostaje tam, gdzie go narysowano</translation>
     </message>
     <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>profil końcowy końcówki skrzydła rysuje się w szkicu własnego komponentu skrzydła</translation>
+    </message>
+    <message>
         <source>the end profile&apos;s areas do not match the start&apos;s</source>
         <translation>obszary profilu końcowego nie odpowiadają obszarom profilu początkowego</translation>
     </message>
@@ -93824,6 +97534,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the end time must be positive</source>
         <translation>czas końcowy musi być dodatni</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>ścianki końcowe pustej skorupy są grubsze niż segmenty, na których leży: użyj cieńszych ścianek</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>ścianki końcowe pustej skorupy muszą być grubsze od zera</translation>
     </message>
     <message>
         <source>the ends already meet: Blend Curve joins ends with a gap between them</source>
@@ -94118,6 +97836,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana, na której leży punkt: %1</translation>
     </message>
     <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>nie można nadać ścianie tego promienia: otaczające ją ściany nie pozwalają jej tak bardzo się powiększyć ani zmniejszyć</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read</source>
+        <translation>nie można odczytać klikniętej ściany</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>nie można odczytać klikniętej ściany: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>kliknięta ściana nie jest płaska: komponent montuje się na płaskiej ścianie</translation>
+    </message>
+    <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
         <translation>ściana pochodzi z tekstu lub krawędzi ściany, a nie z krzywej szkicu</translation>
     </message>
@@ -94202,6 +97936,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana nie ma prostej krawędzi na swobodnej prostej krawędzi blachy ani w jej pobliżu, gdzie Krawędzie gięcia mogłyby ją dołączyć</translation>
     </message>
     <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>ściana nie ma dwóch prostych krawędzi, od których można mierzyć</translation>
+    </message>
+    <message>
         <source>the face has too many parts</source>
         <translation>ściana ma zbyt wiele części</translation>
     </message>
@@ -94246,6 +97984,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana nie jest walcowa: radełkowanie wykonuje się na okrągłej stronie wału</translation>
     </message>
     <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>ściana nie jest walcowa: zaznacz ściankę okrągłego otworu lub występu</translation>
+    </message>
+    <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
         <translation>ściana nie jest płaska: element konstrukcyjny wzdłuż krawędzi leży na płaskiej ścianie</translation>
     </message>
@@ -94282,6 +98024,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana nie jest okrągła: %1</translation>
     </message>
     <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>ściana nie jest okrągła: mierz od jej krawędzi lub środka</translation>
+    </message>
+    <message>
         <source>the face is shorter than the bend&apos;s setback from the sheet&apos;s edge</source>
         <translation>ściana jest krótsza niż cofnięcie gięcia od krawędzi blachy</translation>
     </message>
@@ -94300,6 +98046,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the face it stands on is</source>
         <translation>ściana, na której stoi, jest</translation>
+    </message>
+    <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>używanej ściany nie znaleziono przy ponownym wczytaniu połączonego modelu %1: wskaż ścianę ponownie</translation>
     </message>
     <message>
         <source>the face laid flat is no longer the sheet&apos;s one face (a flange, a bend or another face was added to it): Refold folds a curved face back only on its own</source>
@@ -94370,6 +98120,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściana wskazana dla głębokości nie należy do swojej bryły</translation>
     </message>
     <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>wskazanej ściany już nie ma: kliknij inną</translation>
+    </message>
+    <message>
         <source>the face picked is round: a component picked by a round face is mounted as a shaft into a hole, without a mount setup; click the hole to put it in</source>
         <translation>wskazana ściana jest okrągła: komponent wskazany okrągłą ścianą jest montowany jako wałek w otworze, bez ustawienia montażu; kliknij otwór, w który ma wejść</translation>
     </message>
@@ -94418,8 +98172,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nacinana ściana musi być płaska</translation>
     </message>
     <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>ścianę utworzyła operacja %1 (%2), a nie wymiar</translation>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>ściana powstała przez wycięcie w złożeniu i jest tylko na tym wystąpieniu: ustaw Otwory w na Tylko to wystąpienie</translation>
     </message>
     <message>
         <source>the face&apos;s axis has no direction</source>
@@ -94572,6 +98326,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
         <translation>ścian nie można przesunąć: bryła odbudowana wokół nich nie jest zamknięta (odsunięcie jądra geometrycznego pozostawia szczeliny między ścianami bryły)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>nie można ustawić ścian w tej odległości: otaczające je ściany nie pozwalają drugiej tam się przesunąć</translation>
     </message>
     <message>
         <source>the faces it splits are found with the history</source>
@@ -95006,12 +98764,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>plik nie ma kontenera %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>plik nie zawiera krzywej: potrzebny jest wiersz dla każdej z co najmniej dwóch częstotliwości</translation>
+    </message>
+    <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>plik nie ma stylu wymiarowania „Standard”: został dodany</translation>
     </message>
     <message>
         <source>the file has no drawing %1</source>
         <translation>plik nie ma rysunku %1</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>plik nie zawiera wartości przetwornika</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -95322,6 +99088,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>plik nie podaje kompresji, z którą można go odczytać</translation>
     </message>
     <message>
+        <source>the file needs a name</source>
+        <translation>plik wymaga nazwy</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>plik cofa %1 wystąpień tam, gdzie były przed przechwyconym położeniem przed elementem: przechwycone położenie elementu umieszcza je tam</translation>
     </message>
@@ -95448,6 +99218,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the file&apos;s history</source>
         <translation>historia pliku</translation>
+    </message>
+    <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>historia pliku nie wykazuje wprowadzonej przez tę operację zmiany większej niż tolerancja geometryczna (%1 mm), czego jej definicja nie odtwarza</translation>
     </message>
     <message>
         <source>the file&apos;s length unit is not one MitCad knows: millimeters assumed</source>
@@ -95634,6 +99408,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>gniazda wczepów rozcinają płytę %1 na części; zwęź wczepy lub poszerz płytę</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>pierwsze %1 z %2 bryły: zawęź je za pomocą %3, użyj geometry: true, aby zobaczyć, gdzie leży każdy element, lub czytaj dalej za pomocą offset i limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>pierwsze i ostatnie wskazanie nie są równoległe: wybierz kierunek łańcucha</translation>
     </message>
@@ -95728,6 +99506,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the first version could not be recorded</source>
         <translation>nie można zapisać pierwszej wersji</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>luz pasowania listwy krawędziowej nie może być ujemny</translation>
     </message>
     <message>
         <source>the fit of the path failed: %1</source>
@@ -96006,6 +99788,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przepływ biegnie przez niego wstecz, czego jego dane nie obejmują</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>oporność przepływu materiału tłumiącego musi być dodatnia i wynosić najwyżej 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the fluid&apos;s density and viscosity must be positive</source>
         <translation>gęstość i lepkość płynu muszą być dodatnie</translation>
     </message>
@@ -96042,6 +99828,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>folder na wersję nie jest pusty</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>folderu na części skrzydła nie ma: wybierz folder</translation>
+    </message>
+    <message>
         <source>the folder holds another MitCad Cloud project</source>
         <translation>folder zawiera inny projekt MitCad Cloud</translation>
     </message>
@@ -96056,6 +99846,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the folder to move is not a MitCad project</source>
         <translation>folder do przeniesienia nie jest projektem MitCad</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>nazwy folderu nie można odczytać jako tekstu</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>ikony oka folderów</translation>
     </message>
     <message>
         <source>the folding of %1: %2</source>
@@ -96214,6 +100012,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szkielet nie ma operacji do zgrupowania</translation>
     </message>
     <message>
+        <source>the frame has no members</source>
+        <translation>szkielet nie ma elementów konstrukcyjnych</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>układ nie ma normalnej</translation>
     </message>
@@ -96252,6 +100054,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the frame plane %1</source>
         <translation>płaszczyzna układu %1</translation>
+    </message>
+    <message>
+        <source>the frame plate has no plate</source>
+        <translation>płyta szkieletu nie ma płyty</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>płyta szkieletu już nie istnieje</translation>
     </message>
     <message>
         <source>the frame rate (fps) must be a positive number of frames per second, not %1</source>
@@ -96314,8 +100124,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskazanych krawędzi swobodnych %1 jest: %2</translation>
     </message>
     <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>częstotliwości zmierzonej krzywej (%1) muszą być większe od zera i rosnąć z punktu na punkt</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>częstotliwość, od której używana jest zmierzona krzywa (%1), musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>częstotliwość jest niższa od poprzedniej</translation>
+    </message>
+    <message>
         <source>the frequency is outside the range of %1</source>
         <translation>częstotliwość leży poza zakresem %1</translation>
+    </message>
+    <message>
+        <source>the frequency must be above zero</source>
+        <translation>częstotliwość musi być większa od zera</translation>
     </message>
     <message>
         <source>the frequency range holds %1 modes, more than the %2 computed: narrow the range</source>
@@ -96328,6 +100154,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the frequency range needs a lowest frequency of 0 or more below its highest</source>
         <translation>zakres częstotliwości wymaga najniższej częstotliwości co najmniej 0 i niższej od najwyższej</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>częstotliwość strojenia musi być większa od zera</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -96514,6 +100344,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>jądro geometryczne nie zwróciło wyniku przez %1 s dla %2</translation>
     </message>
     <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>jądro geometryczne nie zwróciło wyniku przez %1 s w ostatnich krokach importu; model zostaje zaimportowany bez nich: może brakować nazw, wyglądów, widoczności i folderów jego brył i szkiców oraz położeń wewnątrz innych dokumentów</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>jądro geometryczne nie zwróciło wyniku przez %1 s przy obracaniu modelu osią Z w górę; model zostaje zaimportowany tak, jak go zamodelowano</translation>
+    </message>
+    <message>
         <source>the geometry kernel does not measure shapes</source>
         <translation>jądro geometryczne nie mierzy kształtów</translation>
     </message>
@@ -96650,6 +100488,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>grupy nie mają sekcji</translation>
     </message>
     <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>powiększenie przejścia przy piaście musi wynosić od 1 do 3 razy przekrój</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>krzywa prowadząca należy do obiektów szyku</translation>
     </message>
@@ -96688,6 +100530,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the guided point must not be the end of an arc: pick its center or a free point</source>
         <translation>punkt prowadzony nie może być końcem łuku: wskaż jego środek lub punkt swobodny</translation>
+    </message>
+    <message>
+        <source>the gusset has no area</source>
+        <translation>blacha węzłowa nie ma pola powierzchni</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>blacha węzłowa jest dłuższa niż jej element: Bok %1 ma %2 mm, a element ma %3 mm od narożnika</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>blacha węzłowa stoi obok elementów: zmniejsz jej odsunięcie</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>boki blachy węzłowej muszą być dłuższe od zera</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>wysokość wierzchołka blachy węzłowej nie pozostawia nic z jej długiej krawędzi</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>wysokość wierzchołka blachy węzłowej musi być większa od zera</translation>
     </message>
     <message>
         <source>the gzip header at %1 is cut</source>
@@ -96822,14 +100688,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>helisa wymaga promienia albo ściany walcowej lub stożkowej, z której go weźmie</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>wartość %1 helisy musi być liczbą skończoną, podano %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>wartość %1 helisy musi być większa od zera, podano %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>oś helisy nie ma kierunku</translation>
     </message>
@@ -96842,16 +100700,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>helisa nie ma osi</translation>
     </message>
     <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>helisa jest za długa dla tego profilu: użyj mniejszej liczby obrotów</translation>
+    </message>
+    <message>
         <source>the helix path has no length</source>
         <translation>ścieżka helisy ma zerową długość</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>wartość %1 helisy musi być kątem równym zero lub większym, podano %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>wartość %1 helisy musi być większa od zera, podano %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -96906,8 +100760,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>oś x helisy biegnie wzdłuż jej osi</translation>
     </message>
     <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>najwyższa częstotliwość powietrza wewnątrz musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>szczelina zawiasu powierzchni sterowej musi być większa od zera, a jej luz na końcach nie może być ujemny</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>liczba nacięć zawiasu to %1, więcej niż %2, które wycina jeden Zawias elastyczny: użyj dłuższych nacięć, większej podziałki rzędów lub mniejszego obszaru</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>linia zawiasu powierzchni sterowej leży na cięciwie, między krawędzią natarcia a krawędzią spływu</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>liczba zawiasów (%1) musi być liczbą całkowitą od 1 do %2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>zawiasy powierzchni sterowej nie mieszczą się obok siebie: użyj ich mniej lub węższych</translation>
     </message>
     <message>
         <source>the history shows no change</source>
@@ -96982,12 +100856,12 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór nie ma osi</translation>
     </message>
     <message>
-        <source>the hole has no position</source>
-        <translation>otwór nie ma położenia</translation>
+        <source>the hole has no outline</source>
+        <translation>otwór nie ma obrysu</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>otwór trzeba zmienić ręcznie (%1)</translation>
+        <source>the hole has no position</source>
+        <translation>otwór nie ma położenia</translation>
     </message>
     <message>
         <source>the hole in a bend</source>
@@ -97008,10 +100882,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>otwór to wskazana geometria lub układ montażowy podany w `frame`: podaj jedno z nich</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>otwór nie trafia tam w żadną ściankę %1: wybierz Przez profil lub odległość</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -97126,6 +100996,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie można wyświetlić listy otworów: %1</translation>
     </message>
     <message>
+        <source>the holes need a diameter</source>
+        <translation>otwory wymagają średnicy</translation>
+    </message>
+    <message>
         <source>the holes of %1: %2</source>
         <translation>otwory elementu %1: %2</translation>
     </message>
@@ -97138,12 +101012,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwory szkicu rozmieszczenia umieszcza się na jednej ścianie</translation>
     </message>
     <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>otwory zachodzą na siebie: użyj mniejszej liczby otworów lub mniejszych</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>średnica otworów musi być większa od zera</translation>
+    </message>
+    <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>wymiar odległości poziomej częściowo powtarza pozostałe; nadal odbiera stopnie swobody (%1)</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes one degree of freedom</source>
         <translation>wymiar odległości poziomej częściowo powtarza pozostałe; nadal odbiera jeden stopień swobody</translation>
+    </message>
+    <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Wpust: cięcie nie styka się z komponentem</translation>
     </message>
     <message>
         <source>the housing was made in no component of its own</source>
@@ -97162,12 +101048,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>piasta zakrywa otwory wyjściowe: jej średnica musi być mniejsza niż %1 mm</translation>
     </message>
     <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>piasta przecina łopatę na części: użyj większej piasty lub mniejszej nasady</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>piasta jest za krótka na nasadę łopaty: użyj dłuższej piasty, mniejszej nasady lub mniejszego kąta w tym miejscu</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>piasta jest za krótka na zaokrąglenie u nasady łopat: użyj mniejszego promienia zaokrąglenia, dłuższej piasty lub mniejszej nasady</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>piasta musi być mniejsza niż średnica śmigła</translation>
+    </message>
+    <message>
         <source>the hub must be smaller than the suction opening</source>
         <translation>piasta musi być mniejsza niż otwór ssawny</translation>
     </message>
     <message>
         <source>the hub must be wider than the bore</source>
         <translation>piasta musi być szersza niż otwór</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>średnica piasty musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>długość piasty musi być większa od zera</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -97290,6 +101200,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wyróżnik szybkobieżności wirnika wynosi %1; obliczenie obowiązuje dla wirników promieniowych, od %2 do %3</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>import przed jego pierwszym elementem; jest uruchamiany ponownie po wyczerpaniu limitu czasu, a każdy element modelowania zachowuje swoje miejsce bez wyniku</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>import przed jego pierwszym elementem; jest uruchamiany ponownie po wyczerpaniu limitu czasu, a każdy element modelowania przyjmuje bryły z pliku</translation>
     </message>
@@ -97382,12 +101296,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>import dałby liście „%1” dwa rozmiary o oznaczeniu %2; nic nie zaimportowano</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>z ostatnich kroków importu zrezygnowano przed obrotem</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>limit pamięci importu</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>limit czasu importu %1 s upłynął przed odczytaniem pliku</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>limit czasu importu (%1 s) był wyczerpany przy ponownym uruchomieniu: jego elementy modelowania zachowały swoje miejsca bez próby odtworzenia</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -97466,6 +101388,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szerokość wlotu musi być dodatnia</translation>
     </message>
     <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>ścięcie wewnętrznego narożnika jest tak długie jak bok blachy węzłowej</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>ścięcie wewnętrznego narożnika musi wynosić zero lub więcej</translation>
+    </message>
+    <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
         <translation>otwór pierścienia wewnętrznego musi być mniejszy niż otwór, w którym pracuje</translation>
     </message>
@@ -97524,6 +101454,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the instructions contain control characters</source>
         <translation>instrukcje zawierają znaki sterujące</translation>
+    </message>
+    <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>część wspólna celu %1 i narzędzi %2 nie zawiera bryły objętościowej: Część wspólna wymaga nakładających się brył objętościowych, a bryły powierzchniowe nie mają objętości (%3)</translation>
     </message>
     <message>
         <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
@@ -97690,6 +101624,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szkic %1 dołączonej ściany nie leży na powierzchni żadnego panelu blachy %2</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>połączonej bryle o liczbie ścian %1 brakuje: %2</translation>
+    </message>
+    <message>
         <source>the joined wall %1 has no length</source>
         <translation>dołączona ściana %1 ma zerową długość</translation>
     </message>
@@ -97740,6 +101678,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the joint is not in effect at the marker</source>
         <translation>połączenie nie obowiązuje przy znaczniku</translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>połączenie %1 na końcu %2 jest nieaktualne: wzdłuż linii, którą napotyka, nie pozostał żaden profil</translation>
     </message>
     <message>
         <source>the joint of the motion is not in the design</source>
@@ -97800,6 +101742,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the joints&apos; depth must be greater than zero</source>
         <translation>głębokość połączeń musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the joints&apos; eyes</source>
+        <translation>ikony oka połączeń</translation>
     </message>
     <message>
         <source>the junction at %1</source>
@@ -97894,6 +101840,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>promień gięcia nacięciami (%1 mm) jest mniejszy niż promień, do którego gnie się siatka nacięć (%2 mm): zagęść nacięcia lub je poszerz</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>zmienił się rzaz</translation>
+    </message>
+    <message>
         <source>the kerf cuts need a %1</source>
         <translation>nacięcia do gięcia wymagają wartości: %1</translation>
     </message>
@@ -97932,6 +101882,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the kerf must be from 0 to 10 mm, got %1</source>
         <translation>rzaz musi wynosić od 0 do 10 mm, podano %1</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>rzaz musi mieścić się w zakresie od 0 do 20 mm</translation>
     </message>
     <message>
         <source>the kerf must be zero or more, got %1</source>
@@ -98070,12 +102024,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zaklinowanie ostatniego segmentu i obrót końcówki skrzydła muszą razem wynosić mniej niż 90 stopni w każdą stronę: powyżej tej wartości jej koniec jest odwrócony</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>ostatnia stacja jest przy %1 mm; końcówka zaczyna się %2 mm od osi</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>ostatnia stacja leży w końcówce: użyj krótszej końcówki lub przesuń stację do wewnątrz</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>ostatnia stacja leży poza średnicą śmigła</translation>
+    </message>
+    <message>
         <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>ostatnie dwie cyfry pięciocyfrowego kodu NACA to grubość w procentach i nie mogą być 00</translation>
     </message>
     <message>
         <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>ostatnie dwie cyfry czterocyfrowego kodu NACA to grubość w procentach i nie mogą być 00</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>dwie ostatnie stacje są za blisko siebie na końcu łopaty: przesuń wewnętrzną do wewnątrz</translation>
     </message>
     <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
@@ -98130,12 +102100,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>żądany najmniejszy odstęp musi wynosić zero lub więcej</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>najmniejsza głębokość (%1) nie może być ujemna</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>najmniejsze szerokości brzegu i środnika przy otworach ulżeniowych muszą być większe od zera</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>najmniejsza szczelina</translation>
     </message>
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>najmniejsza dopuszczalna szczelina jest większa od największej</translation>
+    </message>
+    <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>skrzydełka zawiasu są za krótkie na jego sworzeń: użyj dłuższych skrzydełek lub cieńszego sworznia</translation>
     </message>
     <message>
         <source>the length %1 mm is longer than the part&apos;s longest, %2 mm</source>
@@ -98182,8 +102164,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>długość musi być większa od 0</translation>
     </message>
     <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>długość %1 nie podąża za %2 tak, jak powinna: strojenia nie osiągnięto</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>długość %1 jest wpisana w badaniu i nie podąża za modelem: najpierw ją usuń</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>długość %1 musi być dodatnia</translation>
+    </message>
+    <message>
         <source>the length of a curve other than a line or an arc</source>
         <translation>długość krzywej innej niż linia lub łuk</translation>
+    </message>
+    <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>długość przejścia przy piaście musi być większa od zera</translation>
     </message>
     <message>
         <source>the length parameter is missing</source>
@@ -98222,8 +102220,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>lekcji nie ma w tym kursie</translation>
     </message>
     <message>
+        <source>the level cut does not meet the member</source>
+        <translation>poziome cięcie nie trafia w element</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>poziom wymaga odległości większej od zera, a powietrze straty równej zero lub większej</translation>
+    </message>
+    <message>
         <source>the library %1 has not been fetched here</source>
         <translation>biblioteka %1 nie została tu pobrana</translation>
+    </message>
+    <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>biblioteka %1 nie wymienia połączenia %2</translation>
     </message>
     <message>
         <source>the library has a flex type of that id already</source>
@@ -98268,6 +102278,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>biblioteka nie ma już tych reguł blachy</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>część z biblioteki, z której wykonano %1, nie ma długości, na którą jest przycinana</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>część z biblioteki, z której wykonano %1, nie jest panelem</translation>
     </message>
     <message>
         <source>the library resolver cannot read texture %1 of %2</source>
@@ -98418,6 +102436,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie udało się zbudować prostej krawędzi</translation>
     </message>
     <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>linia lub krawędź znajduje się w innym komponencie niż miejsce, w którym ją wskazano: wskaż ją ponownie tam, gdzie pokazuje ją model</translation>
+    </message>
+    <message>
         <source>the line or the circle it was picked on is gone</source>
         <translation>linii lub okręgu, na których go wskazano, już nie ma</translation>
     </message>
@@ -98538,6 +102560,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>powiązanie wybranej geometrii nie jest tu przełączane: krzywe przekroju, obrys ściany szkicu i geometria widoczna w zapisanym położeniu zachowują swoje</translation>
     </message>
     <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>powiązany model znajduje się poza projektem, więc nie można odczytać jego nazwy; najpierw przenieś jego plik do projektu</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>nie można odczytać pliku powiązanego modelu, więc komponent zachowuje swoją nazwę</translation>
+    </message>
+    <message>
         <source>the linked drawing view</source>
         <translation>powiązany widok rysunku</translation>
     </message>
@@ -98620,6 +102650,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the listed regions&apos; other bodies crossed</source>
         <translation>pozostałe bryły wymienionych obszarów przecięte</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>odległość słuchania musi być większa od zera</translation>
     </message>
     <message>
         <source>the live events stopped: %1</source>
@@ -98706,8 +102740,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>krzywe pętli, przycięte blisko końca</translation>
     </message>
     <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>straty komory muszą być większe od zera</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>straty tunelu muszą być większe od zera</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>kolumna głośnikowa nie ma przetwornika</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>kolumna głośnikowa nie ma ściany po rozwiązywanej stronie symetrii</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>kolumna głośnikowa nie ma powierzchni zewnętrznej</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>kolumna głośnikowa przechodzi przez ścianę lub podłogę, przy której stoi</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>obwód kolumny głośnikowej nie ma rozwiązania: sprawdź jego wartości</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>przód kolumny głośnikowej i jej kierunek w górę muszą być dwoma różnymi kierunkami</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>nie można odczytać wartości kolumny głośnikowej: %1</translation>
+    </message>
+    <message>
         <source>the lowest %1 safety factor is %2 with the zones and %3 with the uniform infill of the same mass: the optimization makes the part stiffer, not stronger</source>
         <translation>najniższy współczynnik bezpieczeństwa (%1) wynosi %2 ze strefami i %3 z jednorodnym wypełnieniem o tej samej masie: optymalizacja zwiększa sztywność części, a nie jej wytrzymałość</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>najniższa impedancja musi być dodatnia</translation>
     </message>
     <message>
         <source>the lowest infill density must be above 0 and below the highest, which is at most 100 %</source>
@@ -98724,6 +102798,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the machine has %1 tools already</source>
         <translation>maszyna ma już komplet narzędzi (%1)</translation>
+    </message>
+    <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>naddatek na obróbkę listwy krawędziowej nie może być ujemny</translation>
     </message>
     <message>
         <source>the magnetic mode needs at least two `points`</source>
@@ -98922,6 +103000,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>średni stosunek promieni wynosi %1, w odniesieniu %2</translation>
     </message>
     <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>zmierzona krzywa (%1) ma więcej punktów niż %2</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>zmierzona krzywa (%1) wymaga co najmniej dwóch punktów</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>zmierzona krzywa (%1) wymaga punktów: częstotliwości, wartości i fazy</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>zmierzona krzywa nie sięga częstotliwości, od której ma być używana</translation>
+    </message>
+    <message>
         <source>the measured fold gives no bend allowance: a 90 degree fold of %1 mm with an inside radius of %2 mm must develop to more than 0 mm</source>
         <translation>zmierzone zgięcie nie daje naddatku na gięcie: zgięcie 90 stopni o długości %1 mm z promieniem wewnętrznym %2 mm musi po rozwinięciu mieć więcej niż 0 mm</translation>
     </message>
@@ -98950,6 +103044,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>element konstrukcyjny, na którym stoi, ma zerową długość</translation>
     </message>
     <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>element jest zbyt mocno pochylony względem położenia płyty</translation>
+    </message>
+    <message>
         <source>the member was not made</source>
         <translation>nie utworzono elementu konstrukcyjnego</translation>
     </message>
@@ -98962,6 +103060,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>połączenie elementu konstrukcyjnego już nie istnieje</translation>
     </message>
     <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>elementy nie są w linii: nakładka leży na dwóch elementach w linii</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>elementy się nie stykają: blacha węzłowa stoi w ich narożniku</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>elementy się nie stykają: nakładka leży na ich złączu</translation>
+    </message>
+    <message>
         <source>the members its points are in meet: nothing is left between them</source>
         <translation>elementy konstrukcyjne, w których leżą jego punkty, stykają się: nic między nimi nie zostaje</translation>
     </message>
@@ -98970,8 +103080,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>elementy %1 edytuje się razem w ich części i rozmiarze: edytuj `%2` na jednym elemencie</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>elementy konstrukcyjne %1 biegną wzdłuż jednej osi: brak tam: %2</translation>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>elementy biegną w linii: nie ma narożnika na blachę węzłową</translation>
     </message>
     <message>
         <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
@@ -98984,6 +103094,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the memory the system has left without swap</source>
         <translation>pamięć pozostała w systemie bez pliku wymiany</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>wyglądy brył siatkowych: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -99442,6 +103556,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>typ narożnika Ucios niczego tu nie kształtuje: w żadnym wierzchołku nie spotykają się trzy fazowane krawędzie</translation>
     </message>
     <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>model nie ma wartości dla każdej częstotliwości</translation>
+    </message>
+    <message>
         <source>the model has no members, shells or solid bodies</source>
         <translation>model nie ma prętów, powłok ani brył pełnych</translation>
     </message>
@@ -99610,6 +103728,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zamontowany komponent nie ma wystąpienia do skopiowania</translation>
     </message>
     <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>nie można zamknąć wylotu %1: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>wylot %1: %2</translation>
+    </message>
+    <message>
         <source>the move</source>
         <translation>przesunięcie</translation>
     </message>
@@ -99770,6 +103896,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>formuła nazwy jest pusta</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>najwęższy zgłaszany pasek nie może być ujemny</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>zwężający kąt pochylenia zamyka profil lub jego część w odległości %1 mm od profilu wzdłuż ścieżki, przed końcem przeciągnięcia; zbliż kąt pochylenia do zera lub skróć ścieżkę</translation>
     </message>
@@ -99874,8 +104004,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nowy ucios wymaga podania kąta</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>nowa część nie ma elementu typu %1, który odpowiadałby staremu; pozostaje on oznaczony jako uszkodzony, dopóki nie otrzyma nowej geometrii</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>nowa część nie ma układu montażowego %1</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>nowa część nie ma układu montażowego %1; jego miejsce zajmuje układ montażowy %2, dopasowany według kolejności: sprawdź, czy jest właściwy</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>nowa część nie ma układu montażowego dla %1; pozostaje oznaczony jako uszkodzony, dopóki nie otrzyma nowej geometrii</translation>
     </message>
     <message>
         <source>the new value</source>
@@ -99900,6 +104042,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>nowa wartość nadmiernie związałaby szkic: nie odbiera żadnej swobody, pozostałe już ustalają wszystko, co wiąże</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>operację nowego komponentu</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -99938,6 +104084,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>normalna nie jest kierunkiem</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>nos lub ogon elementu %1 zmienia rodzaj wzdłuż rozpiętości: zmień nieco jego grubość, jego część cięciwy lub jego segmenty</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Wrąb: cięcie nie styka się z komponentem</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>wskazanie notatki nie ma punktu, na który można wskazać: wskaż miejsce, do którego ma prowadzić strzałka</translation>
     </message>
@@ -99962,6 +104116,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przypisania dysz płyt (biblioteka nie przechowuje płyt: aby ich użyć, zaimportuj do modelu)</translation>
     </message>
     <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>liczba łopat musi być liczbą całkowitą od 1 do %1</translation>
+    </message>
+    <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
         <translation>liczba elementów musi być liczbą całkowitą równą co najmniej %1, podano %2</translation>
     </message>
@@ -99984,6 +104142,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>numeracja parametrów jest uszkodzona</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>liczby tej końcówki skrzydła są znane po utworzeniu skrzydła: jej krzywe prowadzące nie są ani krzywymi szkicu, ani nazwanymi krawędziami</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -100530,6 +104692,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>otwór przecina płaszczyznę symetrii: usuń symetrię, aby go wypełnić</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>otwór na powierzchnię sterową</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>otwór łaty nie biegnie wzdłuż żadnej nazwanej ściany</translation>
     </message>
@@ -100626,6 +104792,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>drugi dokument nie ma historii, a %1 jego zapisanych brył ma element o tych nazwach: ich %2 położeń zachowano dla wystąpienia</translation>
     </message>
     <message>
+        <source>the other member has no outline</source>
+        <translation>drugi element nie ma obrysu</translation>
+    </message>
+    <message>
         <source>the other part is not made from a library part</source>
         <translation>druga część nie jest wykonana z części z biblioteki</translation>
     </message>
@@ -100646,6 +104816,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>średnica zewnętrzna pierścienia zewnętrznego musi być większa niż wałek, na którym pracuje</translation>
     </message>
     <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>powierzchnia zewnętrzna ma wierzchołek bez położenia</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>powierzchnia zewnętrzna ma trójkąt z wierzchołkiem, którego nie ma</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>powierzchnia zewnętrzna ma trójkąt bez grupy</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>powierzchnia zewnętrzna ma trójkąt bez pola</translation>
+    </message>
+    <message>
         <source>the outlet diameter must be positive</source>
         <translation>średnica wylotowa musi być dodatnia</translation>
     </message>
@@ -100656,6 +104842,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
         <translation>obrys się rozgałęzia i ma więcej niż dwa wolne końce, więc jedna linia go nie zamknie: połącz jego końce poleceniem Połącz otwarte końce albo narysuj linie</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>obrysu nie można powiększyć o %1 mm: %2</translation>
     </message>
     <message>
         <source>the outline has fewer than three points</source>
@@ -100726,12 +104916,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>średnica kołków wyjściowych musi być większa od zera, otrzymano %1</translation>
     </message>
     <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>nie można utworzyć zewnętrznej strony obudowy: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>nie udało się wygenerować siatki zewnętrznej strony obudowy: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>zewnętrzna strona obudowy: %1</translation>
+    </message>
+    <message>
         <source>the overhang angle must be between 0° and 90°</source>
         <translation>kąt nawisu musi wynosić od 0° do 90°</translation>
     </message>
     <message>
         <source>the overhang angle must be from 0 to 90 degrees, got %1</source>
         <translation>kąt nawisu musi wynosić od 0 do 90 stopni, podano %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>wysięg to jedna wartość albo po jednej dla każdej strony</translation>
     </message>
     <message>
         <source>the overlap of the bodies could not be computed, so it cannot be accepted</source>
@@ -100748,6 +104954,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the overlay of %1 leaves %2 pieces of the rebuilt sheet</source>
         <translation>nakładka elementu %1 zostawia kawałki odbudowanej blachy (%2)</translation>
+    </message>
+    <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>wyglądy nadpisań: %1</translation>
     </message>
     <message>
         <source>the owner</source>
@@ -100826,6 +105036,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>panel nie jest umieszczony przez złącze: nie może się wydłużyć</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>części połączenia płyt nie są już rozmieszczone tak, jak rozmieszcza je karta Budowa</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>panel ściany nie zawiera materiału bryły</translation>
     </message>
@@ -100842,6 +105056,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>grubość panelu musi być większa od zera, podano %1</translation>
     </message>
     <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>segment „%1” zagina się zbyt ostro, aby przejść w następny bez krawędzi: użyj mniejszej różnicy między jego stacjami lub większej rozpiętości albo ustaw przejście na Załamanie</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>segment „%1” ma eliptyczny rozkład cięciwy, który nadaje mu własny przebieg: zmień rozkład cięciwy na liniowy albo ustaw przejście do niego na Załamanie</translation>
+    </message>
+    <message>
         <source>the panel&apos;s %1 does not set its size along the joint</source>
         <translation>parametr %1 panelu nie ustala jego rozmiaru wzdłuż złącza</translation>
     </message>
@@ -100852,6 +105074,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the panel&apos;s edge does not meet the other part: place the edge on the other part&apos;s face</source>
         <translation>krawędź panelu nie styka się z drugą częścią: umieść krawędź na ścianie drugiej części</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>krawędzi płyty nie ma już w połączeniu: umieść w nim płytę z powrotem lub ją usuń</translation>
     </message>
     <message>
         <source>the panel&apos;s sheet has no shape</source>
@@ -100938,6 +105164,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>parametr kolumny %1 nie istnieje</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>historia parametryczna nie jest zachowywana: części złożenia są wczytywane jako zapisane bryły, a ich historia modelowania nie jest odczytywana</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>część i cel muszą poruszać się niezależnie w tym złożeniu</translation>
     </message>
@@ -100946,16 +105176,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie można zachować części</translation>
     </message>
     <message>
+        <source>the part has no End B to measure from</source>
+        <translation>część nie ma końca B, od którego można mierzyć</translation>
+    </message>
+    <message>
         <source>the part has no bodies: its B-rep record holds none, it lists none and it has no mesh features</source>
         <translation>część nie ma brył: jej rekord B-rep żadnych nie zawiera, żadnych nie wymienia i nie ma operacji siatkowych</translation>
     </message>
     <message>
         <source>the part has no design history</source>
         <translation>część nie ma historii modelu</translation>
-    </message>
-    <message>
-        <source>the part has no end B to measure from</source>
-        <translation>część nie ma końca B, od którego można mierzyć</translation>
     </message>
     <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
@@ -100968,6 +105198,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>część ma zerową długość, więc nie można znaleźć końca wolnego odcinka</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>część nie ma długości do pomiaru od końca B</translation>
     </message>
     <message>
         <source>the part has no mesh</source>
@@ -101242,6 +105476,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ścieżka ma zerową długość</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>ścieżka ma za dużo zwojów dla tego profilu: skróć ją lub zmniejsz liczbę zwojów</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>ścieżka jest w szkicu profilu: ścieżka leży w szkicu prostopadłym do szkicu profilu</translation>
     </message>
@@ -101264,6 +105502,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>ścieżka wymaga co najmniej jednej linii lub łuku szkicu</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>nie można odczytać ścieżki wybranego pliku</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -101698,8 +105940,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie można zapisać obrazu: %1</translation>
     </message>
     <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>obraz sięga od więcej niż zera do najwyżej 100 m wokół obudowy</translation>
+    </message>
+    <message>
         <source>the picture is larger than MitCad takes</source>
         <translation>obraz jest większy, niż przyjmuje MitCad</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>obraz wymaga częstotliwości</translation>
     </message>
     <message>
         <source>the pictures inside the title block&apos;s SVG images are left out of the %1 file</source>
@@ -101888,6 +106138,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>umieszczenie bryły siatkowej w wersji klasy %1 nie jest odczytywane</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>umieszczenia powiązanego skrzydła już nie ma</translation>
     </message>
     <message>
         <source>the placement of this design the projection was made in is no longer in the assembly</source>
@@ -102160,6 +106414,46 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the plate %1 is listed twice</source>
         <translation>płyta %1 występuje na liście dwukrotnie</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>cięcie płyty nie podaje, gdzie stoi jego element</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>płyta nie podaje, gdzie stoi jej element</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>płyta nie podaje, gdzie stoi jej drugi element</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>płyta nie ma rozmiaru: podaj szerokość i głębokość</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>płyta nie ma takiego otworu</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>płyty nie ma na tym elemencie</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>płyta, %1: wartość musi wynosić zero lub więcej</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>poziome położenie płyty nie ma kierunku</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>grubość płyty musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>oba elementy płyty to jeden i ten sam element</translation>
     </message>
     <message>
         <source>the plates do not meet: plates at an angle are joined where they overlap at their              edge; draw each to the outside of the joint</source>
@@ -102476,6 +106770,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the port is a number from 1 to 65535</source>
         <translation>port to liczba od 1 do 65535</translation>
+    </message>
+    <message>
+        <source>the port to tune is not there</source>
+        <translation>nie ma tunelu do dostrojenia</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>przy tej częstotliwości tunelowi nie zostałaby żadna długość: daj mu większy otwór lub dostrój niżej</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>przy tej częstotliwości tunelom nie zostałaby żadna długość: daj im większe otwory lub dostrój niżej</translation>
     </message>
     <message>
         <source>the pose is not finite</source>
@@ -102818,6 +107124,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>profil nie ma obszaru</translation>
     </message>
     <message>
+        <source>the profile is gone</source>
+        <translation>profil już nie istnieje</translation>
+    </message>
+    <message>
         <source>the profile is not a closed loop</source>
         <translation>profil nie jest zamkniętą pętlą</translation>
     </message>
@@ -102918,6 +107228,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>profil zawraca na siebie w miejscu, gdzie spotykają się dwie jego linie</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>profil, którego koniec się styka, nie ma otworu w rdzeniu</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>otwór w rdzeniu profilu nie ma rozmiaru wymaganego przez gwint</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>krzywe profilu</translation>
     </message>
@@ -102970,6 +107288,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>obrót profilu wokół ścieżki podąża za ścieżką, a nie za stałym kierunkiem z pliku</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>profile są już tam połączone: zastąp połączenie</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>profile w postaci zdekodowanej</translation>
     </message>
@@ -102990,6 +107312,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>profile nie pasują do siebie: %1 profili %2 i %3 się różni</translation>
     </message>
     <message>
+        <source>the profiles do not meet there</source>
+        <translation>profile się tam nie stykają</translation>
+    </message>
+    <message>
         <source>the profiles enclose no area to cut slits in</source>
         <translation>profile nie zamykają żadnego obszaru, w którym można wyciąć nacięcia</translation>
     </message>
@@ -102998,12 +107324,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>profile muszą pochodzić z jednego szkicu</translation>
     </message>
     <message>
+        <source>the profiles no longer meet there</source>
+        <translation>profile już się tam nie stykają</translation>
+    </message>
+    <message>
         <source>the profiles of %1 sketches as one profile of their curves</source>
         <translation>profile %1 szkiców jako jeden profil ich krzywych</translation>
     </message>
     <message>
         <source>the profiles of one sketch must be picked at one place of the design</source>
         <translation>profile jednego szkicu trzeba wskazać w jednym miejscu modelu</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>profile ostatniej stacji skrzydła i końcówki wingletu za bardzo się różnią: powierzchnie wingletu przecinają się między nimi</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>profile ostatniej stacji skrzydła i końca końcówki skrzydła za bardzo się różnią: powierzchnie końcówki skrzydła przecinają się między nimi</translation>
     </message>
     <message>
         <source>the program does not start with #TS0200 but with %1</source>
@@ -103526,8 +107864,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>śmigło nie ma rozmiaru</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>śmigło nie ma stacji</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>śmigło nie ma takiej stacji</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>oś śmigła nie ma kierunku</translation>
+    </message>
+    <message>
         <source>the propeller&apos;s curves cannot be read: solve its study again</source>
         <translation>nie można odczytać krzywych śmigła: rozwiąż ponownie jego badanie</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>średnica śmigła musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>skok śmigła musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>zapytanie propeller_blade wymaga uid operacji</translation>
     </message>
     <message>
         <source>the properties of %1 are not known at %2 °C</source>
@@ -103682,6 +108044,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>luz promieniowy %1 mm nie pozostawia gwintowi zewnętrznemu rdzenia (średnica wewnętrzna %2 mm)</translation>
     </message>
     <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>promieniowanie przy %1 Hz nie zbiegło się (residuum względne %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>promieniowanie sięga od %1 Hz lub więcej do %2 Hz lub mniej</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>promieniowanie nie ma częstotliwości</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>promieniowanie nie ma rozwiązania na tej powierzchni zewnętrznej</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>promieniowanie wymaga %1 MiB pamięci, a można użyć %2 MiB: wybierz niższą najwyższą częstotliwość</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>promieniowanie wymaga tolerancji między 0 a 0,1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>powierzchnia promieniowania nie pasuje do jego ciśnień</translation>
+    </message>
+    <message>
         <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
         <translation>promienie w dwóch zaznaczonych narożnikach nakładają się: ich łuki razem potrzebują więcej niż odcinek prosty między nimi; podaj mniejsze promienie</translation>
     </message>
@@ -103722,8 +108112,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>promień jest dokładny (plik zmniejsza go lub zwęża tam, gdzie się nie mieści: `%1`)</translation>
     </message>
     <message>
+        <source>the radius must be greater than zero</source>
+        <translation>promień musi być większy od zera</translation>
+    </message>
+    <message>
         <source>the radius must be positive, got %1</source>
         <translation>promień musi być dodatni, podano %1</translation>
+    </message>
+    <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>promień musi leżeć na łopacie, między piastą a początkiem jej końcówki</translation>
     </message>
     <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -103736,6 +108134,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the radius step must be finite</source>
         <translation>krok promienia musi być skończony</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>cięciwa zakończenia odchylonej końcówki musi wynosić od 5 % do 100 % cięciwy, od której się zaczyna</translation>
     </message>
     <message>
         <source>the range has %1 steps: at most %2 are solved at a time</source>
@@ -103756,6 +108158,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the range of the motion is not finite</source>
         <translation>zakres ruchu nie jest skończony</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>zakres celu musi zaczynać się powyżej zera i kończyć wyżej</translation>
     </message>
     <message>
         <source>the ratio must be a number other than zero, not %1</source>
@@ -104314,6 +108720,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>rozdzielczość jest pusta</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>ścianka podpórki (%1 mm) ma grubość większą niż największa ścianka %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>ścianka podpórki (%1 mm) ma grubość mniejszą niż najmniejsza ścianka %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>ścianka podpory (%1 mm) musi być cieńsza niż połowa jej szerokości (%2 mm)</translation>
     </message>
@@ -104364,6 +108778,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the results file of %1 holds the results of %2</source>
         <translation>plik wyników badania %1 zawiera wyniki badania %2</translation>
+    </message>
+    <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>plik wyników %1 jest uszkodzony</translation>
     </message>
     <message>
         <source>the results file of %1 is damaged: %2</source>
@@ -104440,6 +108858,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the rip</source>
         <translation>rozcięcie</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Cięcie wzdłużne: cięcie nie styka się z komponentem</translation>
     </message>
     <message>
         <source>the rip does not cross the material of the face</source>
@@ -104666,6 +109088,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wskazana okrągła ściana jest zewnętrzną stroną wałka, a nie ścianą otworu: kliknij otwór</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>okrągła ściana płynnie przechodzi w ściany po bokach, jak zaokrąglenie lub koniec rowka, więc jej promienia nie można zmienić wokół jej osi bez ich przesunięcia</translation>
+    </message>
+    <message>
         <source>the round face the section cuts is not seen from the side: the section&apos;s plane leaves too little of it behind to show its diameter; dimension it in a view that sees it whole</source>
         <translation>okrągła ściana przecinana przez przekrój nie jest widoczna z boku: płaszczyzna przekroju zostawia jej za mało, by pokazać jej średnicę; zwymiaruj ją w widoku, który widzi ją w całości</translation>
     </message>
@@ -104676,6 +109102,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the rounded face is not seen from the side on that side of its axis</source>
         <translation>zaokrąglona ściana nie jest widoczna z boku po tej stronie swojej osi</translation>
+    </message>
+    <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>zaokrąglona końcówka jest za długa na cięciwę w tym miejscu: jej długość musi być mniejsza niż połowa cięciwy, albo użyj końcówki eliptycznej</translation>
     </message>
     <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
@@ -104838,6 +109268,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ta sama krzywa jest użyta więcej niż raz: usuń powtórzone wskazanie</translation>
     </message>
     <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>ta sama ściana jest zaznaczona dwa razy: zaznacz dwie równoległe płaskie ściany</translation>
+    </message>
+    <message>
         <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
         <translation>ten sam identyfikator i ta sama wersja wystąpiły z innymi wartościami (%1): popraw identyfikator lub wersję rozmiaru</translation>
     </message>
@@ -104880,6 +109314,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the saved shape of a linked part: %1</source>
         <translation>zapisany kształt połączonej części: %1</translation>
+    </message>
+    <message>
+        <source>the saw plan has not been computed</source>
+        <translation>plan cięcia nie został obliczony</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>plan cięcia wymagałby więcej arkuszy niż %1</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>arkusze planu cięcia nie odpowiadają jego komponentom</translation>
     </message>
     <message>
         <source>the scale</source>
@@ -104990,8 +109436,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szwy kawałków helisy przesunięto o jedną szóstą obrotu</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>wyszukiwanie wymaga kroku większego od zera i ostatniej wartości nie mniejszej od pierwszej</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>kolejność wyszukiwania funkcji &apos;xlookup&apos; (jej szósty argument)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>wyszukiwanie sprawdza ograniczoną liczbę wartości (najwyżej %1): wybierz większy krok</translation>
     </message>
     <message>
         <source>the search tries at most %1 wall loop counts</source>
@@ -105350,6 +109804,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>segment miałby zerową długość: jego koniec leży najwyżej %1 mm od początku</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>wybrane krzywe nie ograniczają obszaru</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>zaznaczona krawędź nie jest krawędzią klatki</translation>
     </message>
@@ -105518,10 +109976,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wałek dopasowany do gwintu: %1</translation>
     </message>
     <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>wałek trzeba zmienić ręcznie (%1)</translation>
-    </message>
-    <message>
         <source>the shaft&apos;s body has no component</source>
         <translation>bryła wałka nie ma komponentu</translation>
     </message>
@@ -105636,6 +110090,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the sharp edge angle</source>
         <translation>kąt ostrej krawędzi</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>arkusz</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -105810,6 +110268,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>grubość arkusza musi być większa od zera, podano %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>zmienił się rozmiar arkuszy</translation>
+    </message>
+    <message>
         <source>the shelf-pin rows of the casework</source>
         <translation>rzędy kołków półek mebla skrzyniowego</translation>
     </message>
@@ -105926,6 +110388,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>symulacja tworzy od %1 do %2 złożeń, otrzymano %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>badanie symulacyjne %1 ma inne ustawienia</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>badanie symulacyjne %1: %2</translation>
+    </message>
+    <message>
         <source>the simulation study needs a name</source>
         <translation>badanie symulacyjne musi mieć nazwę</translation>
     </message>
@@ -105960,6 +110430,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>rozmiar musi być większy od zera, podano %1</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>rozmiar wskazanej krzywej: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>rozmiar wskazanej ściany: %1</translation>
+    </message>
+    <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>rozmiar piksela musi być większy od zera, podano %1</translation>
     </message>
@@ -105970,6 +110448,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>rozmiar na krok musi być większy niż 0 %, więc szyk nie tworzy kopii</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>wymiary łącznika muszą być większe od zera, a jego ścianka mniejsza niż ich połowa</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>wymiary listwy krawędziowej muszą być większe od zera</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>wymiary zawiasów muszą być większe od zera</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>wymiary otworów ulżeniowych muszą być większe od zera</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>wymiary zawiasów (%1) muszą być większe od zera</translation>
     </message>
     <message>
         <source>the sizes on its surface could not be read</source>
@@ -106212,6 +110710,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>szkic wskazuje punkt, który nie istnieje</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>szkic nie ma już zamkniętego profilu, który jest przekrojem lub otworem struktury skrzydła: wybierz go ponownie</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>szkic nie ma już zamkniętego profilu, którym kończy się końcówka skrzydła: wybierz go ponownie</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>szkicu krzywej prowadzącej końcówki skrzydła nie ma</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>szkic przekroju lub otworu struktury skrzydła nie ma wyniku</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>nie zaimportowano szkicu dla %1</translation>
     </message>
@@ -106234,6 +110748,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the sketch of the blend&apos;s second end has no result: it was suppressed, removed or failed</source>
         <translation>szkic drugiego końca krzywej przejściowej nie ma wyniku: został wygaszony, usunięty lub zakończył się błędem</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>szkic profilu końcowego końcówki skrzydła nie ma wyniku</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>szkic profilu końcowego końcówki skrzydła musi leżeć na płaszczyźnie równoległej do nasady skrzydła</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -106424,6 +110946,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>obrót szkicu w jego płaszczyźnie musi być liczbą skończoną, otrzymano %1</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>naszkicowany przekrój listwy krawędziowej leży poza skrzydłem: narysuj go po tej stronie początku układu szkicu, po której x jest dodatni</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>poszycie nie zostawia miejsca wewnątrz skrzydła albo jest grubsze, niż pozwala krzywizna powierzchni skrzydła: użyj cieńszego poszycia, mniejszej części cięciwy lub grubszych profili lotniczych</translation>
+    </message>
+    <message>
         <source>the slide&apos;s direction has no length</source>
         <translation>kierunek przesuwu ma zerową długość</translation>
     </message>
@@ -106438,6 +110968,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the sliding lid&apos;s groove meets the bottom: make the box higher</source>
         <translation>rowek pokrywy wsuwanej styka się z dnem: zwiększ wysokość skrzynki</translation>
+    </message>
+    <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>nie można zamknąć szczeliny wokół %1: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>szczelina nie ma krawędzi</translation>
     </message>
     <message>
         <source>the slit width and the slit gap must be at least %1 mm</source>
@@ -106516,6 +111054,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>gładka krzywa przez punkty pliku profilu lotniczego przecina samą siebie: plik potrzebuje więcej punktów tam, gdzie przekrój się zagina</translation>
     </message>
     <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>ramię zatrzasku (%1 mm) ma grubość większą niż największa ścianka %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>ramię zatrzasku (%1 mm) ma grubość mniejszą niż najmniejsza ścianka %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
         <translation>ramię zatrzasku stoi obok ścianki; przesuń jego punkt na ścianę</translation>
     </message>
@@ -106540,6 +111086,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>objętość brył</translation>
     </message>
     <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>rozwiązywanie zatrzymuje się po 0 sekund lub więcej</translation>
+    </message>
+    <message>
         <source>the solved geometry is not valid</source>
         <translation>rozwiązana geometria nie jest poprawna</translation>
     </message>
@@ -106554,6 +111104,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>tolerancja solwera musi wynosić od 0 do 1</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>dźwięk wokół obudowy</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>dźwięk wokół obudowy nie jest rozwiązany</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>dźwięk wokół obudowy nie jest rozwiązany dla modelu w obecnym stanie</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>dźwięk wokół obudowy jest rozwiązany od %1 do %2 Hz, a nie w całym zakresie celu: wybierz węższy cel albo rozwiąż promieniowanie w szerszym zakresie</translation>
     </message>
     <message>
         <source>the source %1 must be an object</source>
@@ -106588,6 +111154,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>źródło jest punktem, a nie krzywą: dołącz do niego punkt</translation>
     </message>
     <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>źródło jest płaskie w kierunku %1 i %2: podaj odsunięcie dla tych stron</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>źródło jest płaskie w kierunku %1: podaj odsunięcie dla tej strony</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>źródło jest płaskie w kierunku X, Y i Z: podaj odsunięcie dla tych stron</translation>
+    </message>
+    <message>
         <source>the source is no face</source>
         <translation>źródło nie jest ścianą</translation>
     </message>
@@ -106604,8 +111182,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>źródło dołączenia: %1</translation>
     </message>
     <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>źródło wartości przetwornika musi być tekstem</translation>
+    </message>
+    <message>
         <source>the source or destination is placed by a timeline feature; moving its history between occurrence contexts is not supported</source>
         <translation>źródło lub cel jest umiejscowione przez operację z osi czasu; przenoszenie jego historii między kontekstami wystąpień nie jest obsługiwane</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>źródła nie pasują do siebie</translation>
     </message>
     <message>
         <source>the sources have no usable anchor geometry</source>
@@ -106832,6 +111418,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>prędkość przeciągnięcia wymaga masy samolotu</translation>
     </message>
     <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>nie udało się obliczyć fal stojących w obudowie</translation>
+    </message>
+    <message>
         <source>the start and end offsets (%1 and %2 mm) leave less than a tenon&apos;s %3 mm of the end face (%4 mm)</source>
         <translation>odsunięcia początkowe i końcowe (%1 i %2 mm) pozostawiają ze ściany czołowej (%4 mm) mniej niż %3 mm potrzebnych na czop</translation>
     </message>
@@ -106956,6 +111546,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nieruchomy panel elementu %1 nie jest zapisany</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>stacje nie są w kolejności: każda musi leżeć dalej na zewnątrz niż poprzednia</translation>
+    </message>
+    <message>
         <source>the step is gone from the explode view %1: the view shows the design assembled</source>
         <translation>krok zniknął z widoku rozstrzelonego %1: widok pokazuje model w stanie złożonym</translation>
     </message>
@@ -106966,6 +111560,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the step must be positive, got %1</source>
         <translation>krok musi być dodatni, podano %1</translation>
+    </message>
+    <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>krok kierunkowości musi wynosić od 2 do 45 stopni</translation>
     </message>
     <message>
         <source>the steps of %1 must be from 2 to %2</source>
@@ -107212,8 +111810,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>badanie nie ma warunków cieplnych</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>badanie nie ma kierunku w górę</translation>
+    </message>
+    <message>
         <source>the study needs a direction things fall to</source>
         <translation>badanie wymaga kierunku, w którym spadają przedmioty</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>bryły badania mają membranę bierną, ale nie mają przetwornika</translation>
     </message>
     <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
@@ -107668,6 +112274,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>masa docelowa %1 kg nie jest mniejsza niż %2 kg przestrzeni projektowej</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>cel może rosnąć lub opadać najwyżej o 24 dB na oktawę</translation>
+    </message>
+    <message>
         <source>the target mesh as a solid: %1</source>
         <translation>siatka docelowa jako bryła: %1</translation>
     </message>
@@ -107680,12 +112290,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>cel musi znajdować się wewnątrz złożenia, w którym odbywa się wsuwanie</translation>
     </message>
     <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>cel wymaga kierunku, dla którego obowiązuje</translation>
+    </message>
+    <message>
         <source>the target occurrence no longer holds the selected body</source>
         <translation>wystąpienie docelowe nie zawiera już wskazanej bryły</translation>
     </message>
     <message>
         <source>the target plane was not decoded</source>
         <translation>nie zdekodowano płaszczyzny docelowej</translation>
+    </message>
+    <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>poziom celu musi wynosić od 20 do 160 dB</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>zakres celu musi rosnąć od częstotliwości większej od zera</translation>
     </message>
     <message>
         <source>the target: a body cannot replace its own faces</source>
@@ -107750,6 +112372,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the temperatures: %1</source>
         <translation>temperatury: %1</translation>
+    </message>
+    <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>nie można narysować szablonu elementu %1: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>szablon elementu %1 nie ma obrysu</translation>
     </message>
     <message>
         <source>the temporary folder&apos;s name is not readable as text</source>
@@ -107942,6 +112572,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the thin nut comes in screw sizes M3 to M12</source>
         <translation>nakrętka niska jest dostępna dla gwintów od M3 do M12</translation>
+    </message>
+    <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>najcieńsza płyta musi mieć grubość większą od zera i nie większą niż najgrubsza</translation>
     </message>
     <message>
         <source>the third chain: %1</source>
@@ -108220,6 +112854,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>czasy próbek czasowych mają typ %1, a nie listę wartości double</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>końcówka nie pozostawia łopaty poza piastą: skróć ją</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>odniesienie cięciwy końcówki musi leżeć na cięciwie, od 0 % na krawędzi natarcia do 100 % na krawędzi spływu</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>długość końcówki musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>kąt odchylenia końcówki może wynosić co najwyżej 75 stopni w każdą stronę</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>obrazy SVG tabliczki rysunkowej wskazują czcionki, których ten komputer nie ma (%1): plik %2 rysuje ich tekst czcionką %3</translation>
     </message>
@@ -108416,6 +113066,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>przeniesienie nie znajduje się w swoim komponencie docelowym</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>przejście przy piaście i końcówka nie pozostawiają między sobą łopaty: skróć je</translation>
+    </message>
+    <message>
         <source>the trial channel&apos;s answer is not one this MitCad reads</source>
         <translation>odpowiedzi kanału próbnego ten MitCad nie potrafi odczytać</translation>
     </message>
@@ -108484,6 +113138,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>porzucona próba nadal działa, a pamięci jest mało: następna próba czeka na miejsce</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>strojenie musi być większe od zera</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>obrót i przesunięcie muszą być skończone</translation>
     </message>
@@ -108494,6 +113152,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>obrót układu początku wokół osi z jest taki jak w MitCad</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>obrót osią Z w górę</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must not be zero, got %1</source>
@@ -108548,12 +113210,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>obie odległości wyciągnięcia muszą sumować się do wartości większej od zera</translation>
     </message>
     <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>te dwie ściany nie są równoległe: zaznacz dwie równoległe płaskie ściany</translation>
+    </message>
+    <message>
         <source>the two faces are not parallel: they give no plane of symmetry</source>
         <translation>te dwie ściany nie są równoległe: nie wyznaczają płaszczyzny symetrii</translation>
     </message>
     <message>
         <source>the two faces give no plane of symmetry</source>
         <translation>te dwie ściany nie wyznaczają płaszczyzny symetrii</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>te dwie ściany leżą w jednej płaszczyźnie: zaznacz dwie równoległe ściany z odległością między nimi</translation>
     </message>
     <message>
         <source>the two faces of a center are not parallel</source>
@@ -108614,6 +113284,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the two points give no plane of symmetry</source>
         <translation>te dwa punkty nie wyznaczają płaszczyzny symetrii</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>dwa obrzeża %1 nie są końcami jednej zamkniętej drogi powietrza</translation>
     </message>
     <message>
         <source>the two sides of a bridge must have as many edges each</source>
@@ -108872,6 +113546,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wierzchołek zniknął z elementu %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>używanego wierzchołka nie znaleziono przy ponownym wczytaniu połączonego modelu %1: wskaż wierzchołek ponownie</translation>
+    </message>
+    <message>
         <source>the vertex of a circumscribed polygon is the middle of a side, a place [x, y, z]: a point id is taken as the vertex of an inscribed polygon (its first corner)</source>
         <translation>wierzchołkiem wielokąta opisanego jest środek boku, miejsce [x, y, z]: identyfikator punktu jest traktowany jako wierzchołek wielokąta wpisanego (jego pierwszy narożnik)</translation>
     </message>
@@ -108950,6 +113628,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>widok nie pokazuje bryły, na której wskazano kontur</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>widok nie pokazuje bryły, na której to leży</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -109052,6 +113734,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>widok nie rysuje już swoich automatycznych osi</translation>
     </message>
     <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>widok nie rysuje już obrysu okrągłej ściany, na której dokonano wskazania</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>widok nie pokazuje już elementu %1: jego styl linii zostaje zachowany</translation>
     </message>
@@ -109144,12 +113830,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>widoczne bryły są zapisywane, gdy nie podano listy brył: podaj bryły (bodies) albo visible, nie oba naraz</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>napięcie musi być dodatnie i wynosić najwyżej 1000 V</translation>
+    </message>
+    <message>
         <source>the volume difference failed</source>
         <translation>różnica objętości nie powiodła się</translation>
     </message>
     <message>
         <source>the volume fraction must be between 0 and 1</source>
         <translation>udział objętości musi wynosić od 0 do 1</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>nie można zmierzyć objętości komory: %1</translation>
     </message>
     <message>
         <source>the vortices&apos; strength must be above 0</source>
@@ -109284,8 +113978,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>ściany oraz warstwy górne i dolne wypełniają całą część: nie zostaje wnętrze na wypełnienie</translation>
     </message>
     <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>ścianki nie mogą się poruszać: w materiale jednej z brył brak: %1. Wybierz materiał, który to ma, albo wyłącz Ścianki się poruszają w ustawieniach badania</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>ścianki nie mogą się poruszać: w materiale bryły %1 brak: %2. Wybierz materiał, który to ma, albo wyłącz Ścianki się poruszają w ustawieniach badania</translation>
+    </message>
+    <message>
         <source>the walls follow the sketch&apos;s curves</source>
         <translation>ścianki biegną wzdłuż krzywych szkicu</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>ścianki mają trójkąt z wierzchołkiem, którego nie ma</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>ścianki mają postacie drgań, a nie mają powierzchni</translation>
     </message>
     <message>
         <source>the walls of the selected taper edges could not be leaned by their angles; make the angles smaller</source>
@@ -109298,6 +114008,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the walls run side by side, so neither can end against the other; choose Miter</source>
         <translation>ścianki biegną obok siebie, więc żadna nie może kończyć się na drugiej; wybierz Ucios</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>ścianki rozwiązano, jakby były z kamienia: nie poruszają się</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>postacie drgań ścianek nie mają prędkości przy każdej częstotliwości promieniowania</translation>
     </message>
     <message>
         <source>the wanted stability margin must be from 0 to %1 of the mean chord</source>
@@ -109366,6 +114084,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>the weld&apos;s second leg must be greater than zero and at most %1 mm, got %2</source>
         <translation>drugi bok spoiny musi być większy od zera i nie większy niż %1 mm, podano %2</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>spoiny nie są zgrupowane na osi czasu: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>rozmiar spoin musi być większy od zera</translation>
     </message>
     <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
@@ -110352,6 +115078,102 @@ let gained = rho * (speeds - j * over);
         <translation>badania</translation>
     </message>
     <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>struktura skrzydła ma więcej grup żeber, segmentów, żeber, dźwigarów lub innych części, niż można ponumerować jej brył</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>struktura skrzydła nie ma płaskich części do rozmieszczenia</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>struktura skrzydła nie ma części: dodaj żebro, dźwigar, poszycie lub listwę krawędziową albo pomiń mniej żeber</translation>
+    </message>
+    <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>winglet zagina się zbyt ostro, aby narysować go w granicach jego tolerancji: użyj większego promienia przejścia, mniejszego skręcenia lub dłuższej cięciwy na jego końcówce</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>kąt odchylenia wingletu musi wynosić od 90 stopni w dół do 90 stopni w górę: poza tym zakresem pochyla się on z powrotem nad skrzydło</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>wysokość wingletu jest zerowa lub zbyt mała, aby ją zamodelować</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>promień przejścia wingletu nie może być ujemny</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>przekrój wingletu ginie w jego zagięciu: ostatni segment zwęża się lub skręca tak szybko, że przekrój tam zanika. Użyj mniejszego promienia przejścia albo mniejszego zwężenia lub skręcenia w ostatnim segmencie</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>skos wingletu musi być mniejszy niż 90 stopni w każdą stronę</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>kąt zbieżności wingletu oraz suma tego kąta i skręcenia muszą być mniejsze niż 90 stopni w każdą stronę: powyżej tej wartości przekrój jest odwrócony</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>końcówka skrzydła nie ma profilu końcowego</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>krzywa prowadząca końcówki skrzydła (%1) nie ma długości</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>krzywa prowadząca końcówki skrzydła (%1) nie jest skończona</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>krzywa prowadząca końcówki skrzydła (%1) musi wychodzić z ostatniego przekroju skrzydła na zewnątrz, a nie wzdłuż niego</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>krzywa prowadząca końcówki skrzydła (%1) musi na całej długości biec na zewnątrz: zawraca w stronę nasady lub biegnie wzdłuż niej</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>krzywa prowadząca końcówki skrzydła (%1) musi zaczynać się na krawędzi (%2) ostatniego przekroju skrzydła</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>koniec końcówki skrzydła i skrzydło nie pasują do siebie: jedno z nich ma ostrą krawędź spływu, a drugie nie. Wybierz dla skrzydła ostrą lub niestandardową krawędź spływu albo inny profil końcówki skrzydła</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>profil końcowy końcówki skrzydła nie ma krawędzi spływu: jego tylny koniec, widziany wzdłuż cięciwy nasadowej skrzydła, musi być narożnikiem lub krótką prostą krawędzią</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>profil końcowy końcówki skrzydła nie może mieć w sobie dziur</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>profil końcowy końcówki skrzydła: %1</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>dwie krzywe prowadzące końcówki skrzydła przecinają się: krzywa natarcia musi na całej długości pozostać przed krzywą spływu</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>dwie krzywe prowadzące końcówki skrzydła kończą się zbyt blisko siebie, aby zmieścić między nimi przekrój: niech spotkają się w jednym punkcie lub kończą dalej od siebie</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>dwie krzywe prowadzące końcówki skrzydła spotykają się w punkcie, więc nie ma miejsca na profil końcowy: pomiń profil albo zakończ krzywe osobno</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>dwie krzywe prowadzące końcówki skrzydła muszą kończyć się w tej samej odległości od nasady: tam kończy się końcówka skrzydła</translation>
+    </message>
+    <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
         <translation>drewno między nacięciami jest węższe niż nacięcie: użyj węższego narzędzia, większego promienia lub mniejszego kąta</translation>
     </message>
@@ -110434,6 +115256,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>their lines</source>
         <translation>ich linie</translation>
+    </message>
+    <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>w jednym żebrze jest ponad 50 otworów ulżeniowych: użyj większych</translation>
     </message>
     <message>
         <source>there are no bodies in the extrude direction</source>
@@ -110692,6 +115518,10 @@ let gained = rho * (speeds - j * over);
         <translation>nie ma płyty %1 (płyty modelu: %2)</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>nie ma tunelu %1</translation>
+    </message>
+    <message>
         <source>there is no profile</source>
         <translation>nie ma profilu</translation>
     </message>
@@ -110806,6 +115636,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>they are</source>
         <translation>są</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>to nie są wyniki promieniowania</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>kończą się zbyt wcześnie</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>mają zbyt wiele źródeł</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>zachodzą na siebie</translation>
     </message>
     <message>
         <source>they stay</source>
@@ -110944,8 +115790,20 @@ let gained = rho * (speeds - j * over);
         <translation>ta operacja</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>to nie jest częstotliwość ze swoimi wartościami</translation>
+    </message>
+    <message>
         <source>this is not a link MitCad opens</source>
         <translation>to nie jest łącze otwierane przez MitCad</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>to nie jest możliwa częstotliwość</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>to nie jest możliwa faza</translation>
     </message>
     <message>
         <source>this is not a property forms file</source>
@@ -111032,6 +115890,10 @@ let gained = rho * (speeds - j * over);
         <translation>ten rodzaj przekroju nie jest obsługiwany</translation>
     </message>
     <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>ten wiersz nie ma wartości: to nie jest plik przetwornika</translation>
+    </message>
+    <message>
         <source>this one</source>
         <translation>ten element</translation>
     </message>
@@ -111062,6 +115924,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
         <translation>ten rozmiar gwintu jest w konflikcie: jego identyfikator i wersja wystąpiły z innymi wartościami. Najpierw popraw jego identyfikator lub wersję w Bibliotece gwintów</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>ta wartość nie jest liczbą</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>ta wersja MitCad nie może go otworzyć</translation>
     </message>
     <message>
         <source>those points are not kept on the sketch plane</source>
@@ -111432,6 +116302,10 @@ let gained = rho * (speeds - j * over);
         <translation>tracks jest puste: podaj co najmniej jedną ścieżkę</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>krzywa prowadząca spływu</translation>
+    </message>
+    <message>
         <source>transform &quot;%1&quot; does not have 12 values</source>
         <translation>przekształcenie „%1” nie ma 12 wartości</translation>
     </message>
@@ -111470,6 +116344,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>triangle meshes</source>
         <translation>siatki trójkątne</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>listwa trójkątna jest przeznaczona na krawędź spływu: na krawędzi natarcia użyj listwy dopasowanej</translation>
     </message>
     <message>
         <source>trim material domain is unavailable</source>
@@ -111552,6 +116430,10 @@ let gained = rho * (speeds - j * over);
         <translation>dwa kierunki mierzone w różny sposób nie są przenoszone</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>dwie grupy przetworników mają nazwę %1</translation>
+    </message>
+    <message>
         <source>two events at %1 mm: one event per height</source>
         <translation>dwa zdarzenia na wysokości %1 mm: dozwolone jest jedno zdarzenie na wysokość</translation>
     </message>
@@ -111628,6 +116510,22 @@ let gained = rho * (speeds - j * over);
         <translation>dwa własne ustawienia wstępne mają nazwę %1</translation>
     </message>
     <message>
+        <source>two parts have the id %1</source>
+        <translation>dwie części mają identyfikator %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>dwie części cięciwy, które pozostają pełne, mają ten sam identyfikator</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>dwie części struktury skrzydła mają ten sam identyfikator</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>dwa kołki połączenia mają ten sam identyfikator</translation>
+    </message>
+    <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
         <translation>dwa kolejne punkty krzywej na ścianie są w tym samym miejscu: wskaż każdy punkt raz</translation>
     </message>
@@ -111638,6 +116536,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>two points one after the other are at the same place: the curve cannot run from a point to itself; pick each point once or move one</source>
         <translation>dwa kolejne punkty leżą w tym samym miejscu: krzywa nie może biec z punktu do niego samego; wskaż każdy punkt raz albo przesuń jeden</translation>
+    </message>
+    <message>
+        <source>two ports are named %1</source>
+        <translation>dwa tunele mają nazwę %1</translation>
     </message>
     <message>
         <source>two rounds meeting at a sharp side edge meet as MitCad&apos;s fillet makes them (the file sweeps them round the edge where that builds)</source>
@@ -112176,6 +117078,10 @@ let gained = rho * (speeds - j * over);
         <translation>do potęgowania użyj &apos;^&apos;, a nie &apos;**&apos;</translation>
     </message>
     <message>
+        <source>used above %1 Hz</source>
+        <translation>używane powyżej %1 Hz</translation>
+    </message>
+    <message>
         <source>used by %1</source>
         <translation>używane przez: %1</translation>
     </message>
@@ -112488,6 +117394,10 @@ let gained = rho * (speeds - j * over);
         <translation>grubość ścianki</translation>
     </message>
     <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>ściany, podłogi i płaszczyzny symetrii muszą być do siebie prostopadłe</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>ostrzeżenie: %1 łączy %2 (komponent %3) spoza projektu: inne kopie projektu go nie mają</translation>
     </message>
@@ -112528,6 +117438,10 @@ let gained = rho * (speeds - j * over);
         <translation>obiekt, do którego dołączono węzeł, już nie istnieje; węzeł pozostaje na swoim miejscu</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>powiązany element nie jest skrzydłem</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>nie można odczytać obiektu, do którego jest przypięty</translation>
     </message>
@@ -112550,6 +117464,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>where its dimension is measured was not read</source>
         <translation>nie odczytano, gdzie mierzony jest jej wymiar</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>w kierunku pierwszego przetwornika</translation>
     </message>
     <message>
         <source>where two edges cross is a point a linear or an ordinate dimension measures from</source>
@@ -112608,6 +117526,14 @@ let gained = rho * (speeds - j * over);
         <translation>ustawienia wiadomości ostatniej woli bez tej wiadomości</translation>
     </message>
     <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>wing: %1 mierzy się na wskazaniach, a nie na skrzydle</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>z membraną bierną</translation>
+    </message>
+    <message>
         <source>with constraints or dimensions on them</source>
         <translation>z wiązaniami lub wymiarami na nich</translation>
     </message>
@@ -112656,6 +117582,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>without a dimension a circle&apos;s radius is a number</source>
         <translation>bez wymiaru promień okręgu jest liczbą</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>bez krawędzi na styku z sąsiednim segmentem segment „%1” zagina się tak mocno, że jego przekrój ginie między dwiema stacjami: użyj mniejszej różnicy cięciwy i skręcenia, większej rozpiętości albo ustaw przejście na Załamanie</translation>
     </message>
     <message>
         <source>without the end control points that had no influence on their shape: %1</source>
@@ -113104,6 +118034,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>“%1” is not a command&apos;s id</source>
         <translation>„%1” nie jest identyfikatorem polecenia</translation>
+    </message>
+    <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>„%1” nie jest komponentem, który można usunąć</translation>
     </message>
     <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
@@ -113870,10 +118804,6 @@ let gained = rho * (speeds - j * over);
         <translation>relacja 3D, której nie można odczytać: %1</translation>
     </message>
     <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>połączenie T przyjmuje Bliższy bok, Dalszy bok lub Prosto: koniec %1 elementu %2 styka się z bokiem %3</translation>
-    </message>
-    <message>
         <source>a bend face</source>
         <translation>ściana gięcia</translation>
     </message>
@@ -114018,16 +118948,8 @@ let gained = rho * (speeds - j * over);
         <translation>profil rodzaju, którego ten import nie zna (`%1`)</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>profil umieszczony równolegle jest mierzony od końca A, końca B lub środka, a nie od Środka szczeliny</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>profil umieszczony równolegle leży wzdłuż innego profilu: wskaż jego długi bok</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>profil umieszczony równolegle leży wzdłuż swojego celu od swojego końca A: nie przyjmuje `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -114036,10 +118958,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>profil umieszczony równolegle leży na długim boku %1: wskaż jedną z jego ścian bocznych</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>profil umieszczony równolegle biegnie wzdłuż swojego celu od swojego końca A: nie przyjmuje odwrócenia</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -114104,10 +119022,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a standard size saved without its dimensions</source>
         <translation>rozmiar standardowy zapisany bez wymiarów</translation>
-    </message>
-    <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>połączenie L przyjmuje Ucios, Na styk lub Prosto: koniec %1 elementu %2 styka się z końcem %3</translation>
     </message>
     <message>
         <source>an airfoil is one open spline from the trailing edge round the leading edge: leave closed out, or read the file with airfoil false</source>
@@ -114200,10 +119114,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>edit `%1` of a profile placed in parallel in a build_edit of its own</source>
         <translation>edytuj `%1` profilu umieszczonego równolegle w osobnym build_edit</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>koniec %1 elementu %2 nie napotyka innego profilu w promieniu %3 mm</translation>
     </message>
     <message>
         <source>explode text: %1</source>
@@ -115128,10 +120038,6 @@ let gained = rho * (speeds - j * over);
         <translation>%1 nie jest nigdzie umieszczony</translation>
     </message>
     <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>%1 jest umieszczony na końcu %2 elementu %3: zaślepka wymaga wolnego końca</translation>
-    </message>
-    <message>
         <source>%1 is projected and keeps the shape of its source; use Convert to Unlinked Sketch Geometry first</source>
         <translation>%1 jest rzutowany i zachowuje kształt swojego źródła; najpierw użyj polecenia Konwertuj na niepowiązaną geometrię szkicu</translation>
     </message>
@@ -115150,10 +120056,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1 was made by BUILD</source>
         <translation>%1 utworzono na karcie BUDOWA</translation>
-    </message>
-    <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>koniec %2 elementu %1 pozostaje zakończony prostopadle: usunięto %3, na który natrafiał.</translation>
     </message>
     <message>
         <source>%1: %2 is an inner control point of a spline that an offset of a spline or an ellipse computes: hold the point on the offset&apos;s curve or at its end instead</source>
@@ -115736,22 +120638,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>edge cells `%1`</source>
         <translation>komórki brzegowe `%1`</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>koniec %1 elementu %2 ma zaślepkę, która wymaga prostego końca (najpierw usuń zaślepkę)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>koniec %1 elementu %2 jest docięty na ucios: zaślepkę zakłada się na prosty koniec</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>koniec %1 elementu %2 jest docięty na ucios: zaślepkę zakłada się na prosty koniec (najpierw utnij go prosto poleceniem Końce)</translation>
-    </message>
-    <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>skrócenie końca %1 musi wynosić zero lub więcej</translation>
     </message>
     <message>
         <source>end flap</source>
@@ -116550,10 +121436,6 @@ let gained = rho * (speeds - j * over);
         <translation>połączenie %1 i %2 jest nieaktualne: zmienił się przekrój; ustaw połączenie ponownie</translation>
     </message>
     <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>połączenie %1 na końcu %2 jest nieaktualne: wzdłuż linii, którą napotyka, nie pozostał żaden profil</translation>
-    </message>
-    <message>
         <source>the kernel cannot measure %1</source>
         <translation>jądro nie potrafi wykonać pomiaru: %1</translation>
     </message>
@@ -117280,24 +122162,12 @@ let gained = rho * (speeds - j * over);
         <translation>%1 nie jest osią: podaj x, y, z (-x, ...), wektor lub geometrię</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>%1 nie leży już wzdłuż swojej linii szkicu: edytuj go osobno</translation>
-    </message>
-    <message>
         <source>%1 is no longer in %2</source>
         <translation>%1 nie znajduje się już w %2</translation>
     </message>
     <message>
         <source>%1 is no longer in %2: the explode view %3 no longer moves it</source>
         <translation>%1 nie znajduje się już w %2: widok rozstrzelony %3 już go nie przesuwa</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>%1 nie jest profilem przyciętym na długość: elementy %2 takie są</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>%1 nie jest profilem: element wzdłuż krawędzi lub linii jest profilem przyciętym na długość</translation>
     </message>
     <message>
         <source>%1 is not a MitCad library or tutorials repository (%2 or %3 at its root)</source>
@@ -117458,10 +122328,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1 is not one curve of a sketch or one edge of a body</source>
         <translation>%1 nie jest pojedynczą krzywą szkicu ani pojedynczą krawędzią bryły</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>%1 nie leży wzdłuż linii szkicu ani krawędzi: do takich elementów służy inna część</translation>
     </message>
     <message>
         <source>%1 is not placed anywhere</source>
@@ -117868,8 +122734,68 @@ let gained = rho * (speeds - j * over);
         <translation>%1 (bryła pełna usunięta)</translation>
     </message>
     <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>%1 i %2 nie są połączone: %3.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>%1: nie można tutaj usunąć</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>Nie można zamówić %1 z zamontowanym %2: jest on na liście jako komponent do kupienia.</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>%1 zakrywa otwór, przez który wchodzi klucz: nie można dokręcić śruby.</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>%1 nie pasuje do %2</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>%1 nie łączy profili stykających się w ten sposób</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>%1 nie podaje, skąd pochodzą jego wymiary (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>%1 nie pasuje do żadnego profilu z biblioteki</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>%1 nie ma ani głębokości, ani oznaczenia przelotu</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>%1 nie ma ani części, ani śruby</translation>
+    </message>
+    <message>
         <source>%1 has no %2 (%3)</source>
         <translation>%1 nie ma %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>%1 nie ma kodu</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>%1 nie ma otworu w rdzeniu dla %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>%1 nie ma otworu w rdzeniu na gwint %2</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>%1 nie ma tam końca</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>%1 nie ma otworu</translation>
     </message>
     <message>
         <source>%1 has no load cases: choose a frequency</source>
@@ -117880,8 +122806,36 @@ let gained = rho * (speeds - j * over);
         <translation>%1 nie ma przypadków obciążenia: jego wyniki dotyczą poszczególnych częstotliwości</translation>
     </message>
     <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>%1 nie ma układu montażowego, za który można go trzymać</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>%1 nie ma nazwy</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>%1 nie ma części</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>%1 nie ma rowka po stronie, od której wchodzi otwór %2</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>%1 nie ma rowka po stronie, z którą styka się drugi profil</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>Nie można zbudować %1 w %2: %3</translation>
+    </message>
+    <message>
         <source>%1 is a constant, not a parameter name</source>
         <translation>%1 to stała, a nie nazwa parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>%1 jest kopią, którą tworzy szyk: edytuj lub usuń szyk</translation>
     </message>
     <message>
         <source>%1 is a function, not a parameter name</source>
@@ -117904,8 +122858,20 @@ let gained = rho * (speeds - j * over);
         <translation>%1 to badanie drgań</translation>
     </message>
     <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>%1 nie należy do żadnego szkieletu wzdłuż linii szkicu: połącz go tam, gdzie styka się z innym profilem</translation>
+    </message>
+    <message>
         <source>%1 is neither a static nor a vibration study</source>
         <translation>%1 nie jest ani badaniem statycznym, ani badaniem drgań</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>%1 nie jest odwołaniem do biblioteki ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>%1 nie jest obiektem</translation>
     </message>
     <message>
         <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
@@ -117920,12 +122886,36 @@ let gained = rho * (speeds - j * over);
         <translation>%1 nie jest nazwą parametru: nazwa zaczyna się od litery lub _</translation>
     </message>
     <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>%1 nie ma długości wymaganej przez te profile</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>%1 jest na każdym rowku, którego wymaga jego połączenie: nie ma pola Rowek</translation>
+    </message>
+    <message>
         <source>%1 is placed where the file saved it, its moves typed as expressions not kept: %2</source>
         <translation>%1 stoi tam, gdzie zapisał je plik; jego przesunięć wpisanych jako wyrażenia nie zachowano: %2</translation>
     </message>
     <message>
         <source>%1 is solved from %2 to %3 Hz: choose a frequency between them</source>
         <translation>%1 rozwiązano od %2 do %3 Hz: wybierz częstotliwość z tego zakresu</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>%1 wymienia systemy rowków, do których pasuje (systems)</translation>
+    </message>
+    <message>
+        <source>%1 names no screw</source>
+        <translation>%1 nie wskazuje śruby</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>%1 wymaga końca jednego profilu na boku drugiego</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>%1 podaje, co wykonuje (holes)</translation>
     </message>
     <message>
         <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
@@ -117936,12 +122926,128 @@ let gained = rho * (speeds - j * over);
         <translation>%1 drga losowo: można liczyć tylko naprężenie wymuszenia o jednej częstotliwości naraz</translation>
     </message>
     <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>%1 przejmuje kierunki słojów z %2</translation>
+    </message>
+    <message>
         <source>%1 writes no VTK file: its results are over its frequencies</source>
         <translation>%1 nie zapisuje pliku VTK: jego wyniki dotyczą poszczególnych częstotliwości</translation>
     </message>
     <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>%1.%2 wynosi %3 mm; musi być %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>%1.%2 nie jest ani true, ani false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>%1.%2 nie jest listą</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>%1.%2 wskazuje układ montażowy swojej części</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: %3 nie jest komponentem z biblioteki</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>%1.at %2 nie jest ani end, ani side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>%1.axis nie jest ani x, ani y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>%1.bears_on %2 nie jest ani lip, ani end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>%1.depth: brak</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>%1.diameter: brak</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>%1.frame %2 nie jest żadną z wartości profilu, %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>%1.from_end: brak</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: nie ma części, która się opiera</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: %2 nie jest żadną z wartości %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>%1.kind nie jest żadną z wartości simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>%1.on %2 nie jest ani a, ani b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>%1.seat %2 nie jest ani lip, ani far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>%1.space %2 nie jest żadną z wartości %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>%1.thread nie jest oznaczeniem gwintu</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>%1.turn %2 nie jest ani along, ani across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>%1.type %2 nie jest żadną z wartości simple, counterbore, countersink</translation>
+    </message>
+    <message>
         <source>%1: %2 % of the yield strength</source>
         <translation>%1: %2 % granicy plastyczności</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: %2 nie ma komponentu %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: nie można zbudować %2 w %3: %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: %2 nie jest identyfikatorem połączenia (od 2 do 64 znaków a-z, 0-9 i -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: %2 nie jest jego polem (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: %2 nie jest ścieżką obrazu PNG</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: %2/%3 nie ma konfiguracji %4</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: otwór w poprzek profilu ma albo odległość od końca (hole.from_end), albo od miejsca, w którym opiera się łącznik (from_seat)</translation>
     </message>
     <message>
         <source>%1: a moved part is left out: %2</source>
@@ -117950,6 +123056,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1: a part of its span is past its stall.</source>
         <translation>%1: część rozpiętości przekroczyła przeciągnięcie.</translation>
+    </message>
+    <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: wartość części musi być dodatnia</translation>
     </message>
     <message>
         <source>%1: a place along it must be from 0 at the root to 1 at the tip</source>
@@ -118042,6 +123152,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1: a study lists at most %2 parameters</source>
         <translation>%1: badanie podaje najwyżej tyle parametrów: %2</translation>
+    </message>
+    <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: badanie tego typu nie podaje parametrów modelu i nie zachowuje wyników do porównania</translation>
     </message>
     <message>
         <source>%1: a study with beams or shells has no contacts that open and slide, nor bolts</source>
@@ -118376,6 +123490,10 @@ let gained = rho * (speeds - j * over);
         <translation>%1: jego ciecz nie ma powierzchni</translation>
     </message>
     <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: nie można zmierzyć masy: %2</translation>
+    </message>
+    <message>
         <source>%1: its own value of %2 is dropped, as %3</source>
         <translation>%1: jego własna wartość dla %2 zostaje pominięta, ponieważ %3</translation>
     </message>
@@ -118528,8 +123646,16 @@ let gained = rho * (speeds - j * over);
         <translation>%1: tylko pole własnego typu nazywa typ, a nie %2</translation>
     </message>
     <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: tylko otwór w poprzek profilu (frame side) ma obrót, odległość od końca i głębokość za rdzeniem</translation>
+    </message>
+    <message>
         <source>%1: only a library under the MitCad Part Library Licence has components under it</source>
         <translation>%1: komponenty na licencji MitCad Part Library Licence ma tylko biblioteka na tej licencji</translation>
+    </message>
+    <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: tunele, materiał tłumiący i zwrotnicę przyjmuje tylko badanie kolumny głośnikowej</translation>
     </message>
     <message>
         <source>%1: only a print strength study optimizes its infill</source>
@@ -118662,6 +123788,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1: the build direction must not be zero</source>
         <translation>%1: kierunek druku nie może być zerowy</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: kod %2 występuje na liście dwukrotnie</translation>
     </message>
     <message>
         <source>%1: the contact tolerance must not be negative</source>
@@ -121806,6 +126936,46 @@ Tekst licencji: %2
         <translation>Narzędzie nie mieści się obok linii: użyj mniejszego albo obrysuj po linii.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Narzędzie schodzi prosto w dół w X%1 Y%2 i w %3 innych miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Narzędzie schodzi prosto w dół w X%1 Y%2 i w 1 innym miejscu: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Narzędzie schodzi prosto w dół w X%1 Y%2: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Narzędzie schodzi prosto w dół w %1 miejscach: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Narzędzie schodzi prosto w dół w 1 miejscu: odcinek skrawania jest tam za krótki na rampę. Użyj frezu walcowo-czołowego, który skrawa także środkiem.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2 i w %3 innych miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2 i w 1 innym miejscu: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Narzędzie schodzi prosto w dół w głąb materiału w X%1 Y%2: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Narzędzie schodzi prosto w dół w głąb materiału w %1 miejscach: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Narzędzie schodzi prosto w dół w głąb materiału w 1 miejscu: nie mieści się tam żadna helisa. Ustaw Minimalną średnicę rampy, aby zostawić taki obszar mniejszemu narzędziu.</translation>
+    </message>
+    <message>
         <source>The tool&apos;s tip must be narrower than the tool and its angle between 0 and 180 degrees.</source>
         <translation>Wierzchołek narzędzia musi być węższy od narzędzia, a jego kąt musi mieścić się między 0 a 180 stopni.</translation>
     </message>
@@ -122990,6 +128160,10 @@ Tekst licencji: %2
         <translation>nie udało się rozwiązać środka otworu</translation>
     </message>
     <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Wpust: koniec jednego elementu musi stykać się z bokiem drugiego, a te elementy się krzyżują</translation>
+    </message>
+    <message>
         <source>a hypocycloid disc is not linked to its pin ring: its center circles the ring&apos;s axis as it turns, which a joint&apos;s turn about a fixed axis cannot follow</source>
         <translation>tarcza hipocykloidalna nie jest łączona ze swoim pierścieniem kołków: jej środek obiega oś pierścienia podczas obrotu, czego obrót połączenia wokół stałej osi nie może odtworzyć</translation>
     </message>
@@ -123132,6 +128306,10 @@ Tekst licencji: %2
     <message>
         <source>a motion study is checked over all its steps: motion, occurrence, from and to go with a joint</source>
         <translation>badanie ruchu jest sprawdzane we wszystkich krokach: motion, occurrence, from i to dotyczą połączenia</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>zamontowany komponent jest mierzony od końca A, końca B lub od środka</translation>
     </message>
     <message>
         <source>a move in X before the program sets diameter mode (G7)</source>
@@ -123388,6 +128566,18 @@ Tekst licencji: %2
     <message>
         <source>a profile picked by its sides lists no curve, or a curve twice</source>
         <translation>profil wskazany przez swoje boki nie podaje żadnej krzywej albo podaje krzywą dwa razy</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>profil umieszczony równolegle jest mierzony od końca A, końca B lub środka, a nie od Środka szczeliny</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>profil umieszczony równolegle leży wzdłuż swojego celu od swojego końca A: nie przyjmuje `%1`</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>profil umieszczony równolegle biegnie wzdłuż swojego celu od swojego końca A: nie przyjmuje odwrócenia</translation>
     </message>
     <message>
         <source>a profile&apos;s curves could not be followed along it</source>
@@ -124066,6 +129256,10 @@ Tekst licencji: %2
         <translation>objętość %1 tam, gdzie kopie dają %2 (bryła przed kopiami, operacje zmieniły ją o %3, ich dodany materiał %4 i usunięty %5)</translation>
     </message>
     <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>ściana zaczyna się od końca A, końca B lub środka ściany, na której stoi</translation>
+    </message>
+    <message>
         <source>a wall that stays a body of its own, where MitCad&apos;s Rib and Web join it to the body</source>
         <translation>ścianka, która pozostaje osobną bryłą, a Żebro i Środnik w MitCad łączą ją z bryłą</translation>
     </message>
@@ -124132,10 +129326,6 @@ Tekst licencji: %2
     <message>
         <source>a wing structure is made in a wing: choose a Wing feature</source>
         <translation>strukturę skrzydła tworzy się w skrzydle: wybierz operację Skrzydło</translation>
-    </message>
-    <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>struktura skrzydła wymaga grupy żeber lub dźwigara</translation>
     </message>
     <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
@@ -124216,6 +129406,10 @@ Tekst licencji: %2
     <message>
         <source>an ISO 7-1 thread cannot be modeled straight: MitCad cuts it tapered; make it cosmetic or tapered</source>
         <translation>gwintu ISO 7-1 nie można zamodelować jako prostego: MitCad wycina go jako stożkowy; ustaw go jako kosmetyczny lub stożkowy</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>połączenie L przyjmuje Ucios, Na styk lub Prosty: koniec %1 elementu %2 styka się z końcem %3</translation>
     </message>
     <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
@@ -124666,8 +129860,24 @@ Tekst licencji: %2
         <translation>strona strzałki</translation>
     </message>
     <message>
+        <source>as drawn</source>
+        <translation>jak narysowano</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>jak narysowano, z parametru %1</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>tak głośno, jak mogą nadążyć przetworniki</translation>
+    </message>
+    <message>
         <source>as the coil&apos;s faces are built in pieces now</source>
         <translation>ponieważ ściany zwoju są teraz tworzone w częściach</translation>
+    </message>
+    <message>
+        <source>aspect ratio</source>
+        <translation>wydłużenie</translation>
     </message>
     <message>
         <source>assemblies nest too deep: the deepest are left out</source>
@@ -124806,6 +130016,10 @@ Tekst licencji: %2
         <translation>bryła %1 nie ma ściany %2 w miejscu znacznika osi czasu</translation>
     </message>
     <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>bryła %1 nie istnieje już w połączonym modelu %2: jej geometria może być teraz na innej bryle</translation>
+    </message>
+    <message>
         <source>body %1 is of rubber and cannot be plastic too</source>
         <translation>bryła %1 jest z gumy i nie może być też plastyczna</translation>
     </message>
@@ -124930,6 +130144,10 @@ Tekst licencji: %2
         <translation>zaimportowano jako notatkę: model nie ma takiego wymiaru tej geometrii</translation>
     </message>
     <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>nie można sprawdzić powiązań komponentów w %1: %2; napraw ten model przed naprawą powiązań projektu</translation>
+    </message>
+    <message>
         <source>cannot draw %1: %2</source>
         <translation>nie można narysować obiektu %1: %2</translation>
     </message>
@@ -124944,6 +130162,14 @@ Tekst licencji: %2
     <message>
         <source>cannot read a design of the publication</source>
         <translation>nie można odczytać modelu publikacji</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>nie można rozwiązać %1</translation>
+    </message>
+    <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>nie można zapisać %1: jego folder nie istnieje</translation>
     </message>
     <message>
         <source>cannot write a 2D drafting file</source>
@@ -125002,6 +130228,14 @@ Tekst licencji: %2
         <translation>clearance, steps i time_limit dotyczą ruchu</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>kliknij płaską ścianę lub bok profilu, na którym ma być zamontowany komponent</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>kliknij miejsce na ścianie, w którym ma się znaleźć komponent</translation>
+    </message>
+    <message>
         <source>cmake_minimum_required(VERSION 3.8)
 project(%1)
 find_package(ament_cmake REQUIRED)
@@ -125018,6 +130252,14 @@ ament_package()
     <message>
         <source>coefficient of friction %1</source>
         <translation>współczynnik tarcia %1</translation>
+    </message>
+    <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>komponentowi %1 podano dwa pliki; podaj jeden</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>component dotyczy tylko nowego planu cięcia</translation>
     </message>
     <message>
         <source>component occurrence %1 has no bodies at the timeline marker</source>
@@ -125112,6 +130354,14 @@ ament_package()
         <translation>kopie krawędzi</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>kopia %1 nie pasuje: %2</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>kopia %1 z %2 nie trafia na płaską ścianę komponentu, na którym jest montowana, ani na bok profilu</translation>
+    </message>
+    <message>
         <source>corners each finished their own way, where the import ends every member square to its line</source>
         <translation>naroża wykończone każde inaczej, a import kończy każdy element prostopadle do jego linii</translation>
     </message>
@@ -125152,6 +130402,10 @@ ament_package()
         <translation>krzywa %1 profilu %2 ma zerową długość</translation>
     </message>
     <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius lub between (typy powierzchni)</translation>
+    </message>
+    <message>
         <source>curves kept as construction references, as constraints, dimensions or curves still use them: %1</source>
         <translation>krzywe zachowane jako odniesienia konstrukcyjne, bo wiązania, wymiary lub krzywe nadal ich używają: %1</translation>
     </message>
@@ -125178,6 +130432,114 @@ ament_package()
     <message>
         <source>curves one way: %1; crossing curves: %2</source>
         <translation>krzywe w jednym kierunku: %1; krzywe poprzeczne: %2</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 większa niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 większa niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 mniejsza niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie (Ø%3): średnica ściany jest o %4 mniejsza niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie (Ø%3): gwint przeciął ściankę (%4) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 większa niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 większa niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 mniejsza niż średnica zewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie %3 (Ø%4): średnica ściany jest o %5 mniejsza niż średnica zewnętrzna gwintu; wałek trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>gwint niestandardowy %1 (Ø%2) na ścianie %3 (Ø%4): gwint przeciął ściankę (%5) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 większa niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 większa niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 mniejsza niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): średnica otworu jest o %5 mniejsza niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie (Ø%4): gwint przeciął ściankę (%5) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 większa niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 większa niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 mniejsza niż średnica wewnętrzna gwintu</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): średnica otworu jest o %6 mniejsza niż średnica wewnętrzna gwintu; otwór trzeba zmienić ręcznie (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>gwint niestandardowy %1 (Ø%2, wewnętrzna Ø%3) na ścianie %4 (Ø%5): gwint przeciął ściankę (%6) znajdującą się za ścianą</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>gwint niestandardowy %1, najbliższy mniejszy od przeskalowanego rozmiar z szeregu gwintu, nie pasuje do przeskalowanego wałka</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>gwint niestandardowy %1, najbliższy mniejszy od przeskalowanego rozmiar z szeregu gwintu, jest za mały do przeskalowanego otworu</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>gwint niestandardowy %1: gwint podzielił bryłę na %2 części</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>gwint niestandardowy %1: gwint podzielił bryłę %2 na %3 części</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>gwint niestandardowy %1: gwint nie pozostawił nic z bryły</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>gwint niestandardowy %1: gwint nie pozostawił nic z bryły %2</translation>
+    </message>
+    <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>cut_scope.follows dotyczy zakresu jawnego</translation>
     </message>
     <message>
         <source>cuts that reach the sheet&apos;s edge cross each other: make them one cut</source>
@@ -125284,6 +130646,10 @@ ament_package()
         <translation>każdy koniec w danych przepływu musi być obiektem</translation>
     </message>
     <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>każdy kawałek (%2, %3), sztuk: %1</translation>
+    </message>
+    <message>
         <source>each of the flow data&apos;s %1 needs its %2</source>
         <translation>każdy element listy %1 w danych przepływu musi mieć %2</translation>
     </message>
@@ -125348,6 +130714,10 @@ ament_package()
         <translation>liczba zębów każdego koła musi być liczbą całkowitą, co najmniej 5</translation>
     </message>
     <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>każda linia szkicu ma już profil: wskaż linię bez profilu</translation>
+    </message>
+    <message>
         <source>explode_views[%1] (%2): there is no component %3</source>
         <translation>explode_views[%1] (%2): brak komponentu %3</translation>
     </message>
@@ -125390,6 +130760,10 @@ ament_package()
     <message>
         <source>face %1 is split into %2 pieces that do not lie in one plane; the sketch lies on the largest, %3 (Redefine Sketch Plane puts it on another)</source>
         <translation>ściana %1 jest podzielona na kawałki (%2), które nie leżą w jednej płaszczyźnie; szkic leży na największym, %3 (Zmień płaszczyznę szkicu przenosi go na inny)</translation>
+    </message>
+    <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>ściana %1 bryły %2: nie wyszukano jej, ponieważ limit czasu importu był wyczerpany</translation>
     </message>
     <message>
         <source>face %1: further faces are laid flat with the picked one only by triangulation (development triangulated)</source>
@@ -125452,8 +130826,44 @@ ament_package()
         <translation>przesunięte operacje: %1</translation>
     </message>
     <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>pozostające operacje komponentu %1 używają jego brył, które zostały po tych operacjach zmienione: jego historii nie można odrzucić, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>operacje innych komponentów zmieniają bryły komponentów w %1: nie mogą one stać się jedną bryłą na komponent, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>operacje innych komponentów używają brył komponentu %1, które zostały po tych operacjach zmienione: jego historii nie można odrzucić, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>operacje innych komponentów używają brył ukrytych komponentów w %1, które zostały po tych operacjach zmienione lub przesunięte: jego historii nie można odrzucić, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>operacje innych komponentów używają brył komponentów w %1, które zostały po tych operacjach zmienione lub przesunięte: jego historii nie można odrzucić z opcją Spłaszcz, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>operacje innych komponentów zużywają bryły komponentu %1: jego historii nie można odrzucić, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>operacje, z których zbudowano bryły blachy lub części BUILD w %1, używają brył znajdujących się w nim komponentów, które zostały po tych operacjach zmienione lub przesunięte: jego historii nie można odrzucić z opcją Spłaszcz, dopóki to robią</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>pozostające operacje używają brył komponentu %1, które późniejsze operacje zużyły lub zastąpiły: jego historii nie można odrzucić, dopóki to robią</translation>
+    </message>
+    <message>
         <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters</source>
         <translation>features[%1] (%2): „display_size” musi być liczbą milimetrów</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): „folder” musi być ciągiem znaków</translation>
     </message>
     <message>
         <source>fewer than two curves cross a curve or points lie on it</source>
@@ -125536,6 +130946,10 @@ ament_package()
         <translation>gięcie ukształtowane %1 nie obraca się między swoimi płaskimi ścianami o kąt większy niż 0 i co najwyżej 180 stopni wokół swojej osi</translation>
     </message>
     <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>znaleziono; część jego operacji jeszcze się nie buduje</translation>
+    </message>
+    <message>
         <source>frame members trimmed by each other, which MitCad has no feature for</source>
         <translation>elementy ramy przycięte wzajemnie, na co MitCad nie ma operacji</translation>
     </message>
@@ -125558,6 +130972,10 @@ ament_package()
     <message>
         <source>gap: 0 mm or more, got %1</source>
         <translation>szczelina: 0 mm lub więcej, podano %1</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>podaj `component` dla jednej części lub `components` dla kilku, nie oba</translation>
     </message>
     <message>
         <source>give a component or an occurrence, not both</source>
@@ -125760,6 +131178,10 @@ ament_package()
         <translation>nie może być równe %1: zakres to od %2 do %3</translation>
     </message>
     <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>nie można go zamontować tam, gdzie umieszcza go szyk: leży poza ścianą lub jest pochylony</translation>
+    </message>
+    <message>
         <source>it cannot be set to %1: it takes %2 to %3</source>
         <translation>nie można ustawić %1: dopuszczalny zakres to od %2 do %3</translation>
     </message>
@@ -125782,6 +131204,10 @@ ament_package()
     <message>
         <source>it comes apart along picked edges, where MitCad&apos;s Unstitch takes faces off</source>
         <translation>rozdziela się wzdłuż wskazanych krawędzi, a Rozszyj w MitCad odłącza ściany</translation>
+    </message>
+    <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>porównuje wyniki lub parametry, których nie podaje żadne polecenie</translation>
     </message>
     <message>
         <source>it couples the joints of %1</source>
@@ -125908,6 +131334,10 @@ ament_package()
         <translation>jest mierzone od więcej niż dwóch krawędzi</translation>
     </message>
     <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>nie jest już częścią arkuszową modelu</translation>
+    </message>
+    <message>
         <source>it is not an external flow&apos;s results file</source>
         <translation>to nie jest plik wyników opływu</translation>
     </message>
@@ -125962,6 +131392,10 @@ ament_package()
     <message>
         <source>it leaves the two halves as bodies of their own, where MitCad&apos;s Draft keeps one body</source>
         <translation>zostawia dwie połowy jako osobne bryły, a Pochylenie w MitCad zachowuje jedną bryłę</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>leży na płaszczyźnie: jego oś jest %1 mm nad punktem, tak że na niej spoczywa. Aby oś znalazła się w punkcie, podaj punkt o tyle niżej</translation>
     </message>
     <message>
         <source>it lists no contour</source>
@@ -126084,6 +131518,14 @@ ament_package()
         <translation>obraca się do punktu wokół osi, której nie zawiera żadna geometria modelu, więc nie można utworzyć płaszczyzny przez oba</translation>
     </message>
     <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>używa materiału modelu, którego skrypt nie tworzy</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>używa badania %1, którego skrypt nie tworzy przed nim</translation>
+    </message>
+    <message>
         <source>it was measured with “%1”, whose density is not given</source>
         <translation>zmierzono z użyciem „%1”, którego gęstości nie podano</translation>
     </message>
@@ -126120,6 +131562,14 @@ ament_package()
         <translation>%1 dotyczy czegoś, co nie jest ani liczbą, ani kątem</translation>
     </message>
     <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>jego %1 to %2 nowej części w tym samym miejscu przekroju</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>jego %1 to %2 nowej części o tej samej nazwie</translation>
+    </message>
+    <message>
         <source>its %1 is the replacement&apos;s %2 at the same place</source>
         <translation>jego %1 to %2 zamiennika w tym samym miejscu</translation>
     </message>
@@ -126146,6 +131596,10 @@ ament_package()
     <message>
         <source>its CAM could not be read (%1): open it and save it, which drops the CAM, or save it in the MitCad that wrote it first</source>
         <translation>nie udało się odczytać jego danych CAM (%1): otwórz go i zapisz, co usunie CAM, albo najpierw zapisz go w wersji MitCad, która go zapisała</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>jej rozwinięcie nie ma obrysu</translation>
     </message>
     <message>
         <source>its Kv at %1 is not given</source>
@@ -126428,6 +131882,10 @@ ament_package()
         <translation>straty nie są listą</translation>
     </message>
     <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>jej siatka wymagałaby więcej elementów, niż tworzy generator siatki: większe rozmiary siatki wymagają ich mniej</translation>
+    </message>
+    <message>
         <source>its motion was not read</source>
         <translation>nie odczytano jej ruchu</translation>
     </message>
@@ -126636,8 +132094,16 @@ ament_package()
         <translation>jego zapisana postać jest nieznana</translation>
     </message>
     <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>jej powierzchnia podzielona według rozmiarów elementów jest zbyt duża do sprawdzenia: większe rozmiary siatki dzielą ją mniej</translation>
+    </message>
+    <message>
         <source>its taper thread was not read: the bore is straight</source>
         <translation>nie odczytano jego gwintu stożkowego: otwór jest walcowy</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>jej grubość jest nieznana</translation>
     </message>
     <message>
         <source>its thread %1 is of a form that is not one of MitCad&apos;s</source>
@@ -126732,6 +132198,10 @@ ament_package()
         <translation>grubość jej ścianki nie jest grubością blachy zachowaną w pliku</translation>
     </message>
     <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>jej ścianki są zbyt cienkie dla elementów, które dają te rozmiary siatki</translation>
+    </message>
+    <message>
         <source>its walls cannot be made square to the sheet, so the body is no longer sheet metal: %1</source>
         <translation>jego ścian nie da się ustawić prostopadle do blachy, więc bryła nie jest już blachą: %1</translation>
     </message>
@@ -126788,6 +132258,10 @@ ament_package()
         <translation>połączenia i inne operacje zespołu (%1)</translation>
     </message>
     <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>połączenia lub inne operacje zespołu %1 używają jego brył, które zostały po nich zmienione: jego historii nie można odrzucić bez opcji Spłaszcz, dopóki to robią</translation>
+    </message>
+    <message>
         <source>keep the details under 4,000 characters</source>
         <translation>szczegóły muszą mieć mniej niż 4000 znaków</translation>
     </message>
@@ -126806,6 +132280,30 @@ ament_package()
     <message>
         <source>kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
         <translation>przechowywane przez materiały tylko niektórych gniazd na filament; projekt ma jedną listę dla każdego filamentu, więc własne ustawienia wstępne slicera podają je dla wszystkich</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>zachowano jako wygaszone wraz z definicją, której tu nie zbudowano</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>zachowano wraz z definicją, która się tu nie buduje</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>zachowano wraz z definicją, która jeszcze się nie buduje: uwaga podaje przyczynę</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>zachowano wraz z definicją, która jeszcze się nie buduje: uwagi podają przyczynę</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>zachowano wraz z definicją, której wynik różni się od pliku</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>zachowano wraz z definicją; wyniku nie porównano z plikiem, ponieważ wcześniejszy element nie daje brył z pliku</translation>
     </message>
     <message>
         <source>kerf angle</source>
@@ -126888,6 +132386,10 @@ ament_package()
         <translation>rozkładanie ścian na płasko w jedną siatkę</translation>
     </message>
     <message>
+        <source>leading guide curve</source>
+        <translation>krzywa prowadząca natarcia</translation>
+    </message>
+    <message>
         <source>left hand</source>
         <translation>lewy</translation>
     </message>
@@ -126898,6 +132400,10 @@ ament_package()
     <message>
         <source>left out: an offset whose corners MitCad&apos;s offset does not make as the file&apos;s (with it, the sketch was not made)</source>
         <translation>pominięto: odsunięcie, którego narożników odsunięcie w MitCad nie tworzy tak jak w pliku (po jego zastosowaniu szkic nie powstał)</translation>
+    </message>
+    <message>
+        <source>left side</source>
+        <translation>lewa strona</translation>
     </message>
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
@@ -127016,6 +132522,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>reguły blachy z biblioteki podają każdą wartość: pomiń `%1`</translation>
     </message>
     <message>
+        <source>library_match needs the list items</source>
+        <translation>library_match wymaga listy items</translation>
+    </message>
+    <message>
         <source>library_textures[%1]: %2 is listed more than once</source>
         <translation>library_textures[%1]: %2 jest wymienione więcej niż raz</translation>
     </message>
@@ -127034,6 +132544,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>lid thickness</source>
         <translation>grubość pokrywy</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>ikony widoczności: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>otwory ulżeniowe podano dla grupy żeber, której struktura nie ma</translation>
     </message>
     <message>
         <source>line %1 closes a block that was not opened</source>
@@ -127356,6 +132874,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rozmiary lokalne</translation>
     </message>
     <message>
+        <source>loss factor</source>
+        <translation>współczynnik strat</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>loudspeakers nie jest obiektem</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>loudspeakers.components nie jest obiektem</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>loudspeakers.version nie jest liczbą</translation>
+    </message>
+    <message>
         <source>lower case letters: the control reads capitals</source>
         <translation>małe litery: sterownik odczytuje wielkie</translation>
     </message>
@@ -127412,8 +132946,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>największa odległość</translation>
     </message>
     <message>
+        <source>mean aerodynamic chord</source>
+        <translation>średnia cięciwa aerodynamiczna</translation>
+    </message>
+    <message>
         <source>mean radius ratio</source>
         <translation>średni stosunek promieni</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: edge to prosta krawędź ściany</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: reference to 1 lub 2</translation>
     </message>
     <message>
         <source>member %1 has an element of no length or its section&apos;s direction runs along it</source>
@@ -127582,10 +133128,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>name the body to mesh: the design has %1 bodies</source>
         <translation>podaj bryłę, dla której utworzyć siatkę: liczba brył w modelu: %1</translation>
-    </message>
-    <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>podaj część (`part`), rozmiar (`config`) lub narożniki (`corners`) elementów konstrukcyjnych %1</translation>
     </message>
     <message>
         <source>needs as and path</source>
@@ -128708,6 +134250,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>para stożkowa: %1</translation>
     </message>
     <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Zacięcie krokwi: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Zacięcie krokwi: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Zacięcie krokwi: %1</translation>
+    </message>
+    <message>
         <source>the bodies the assembly made in it</source>
         <translation>bryły utworzone w nim przez złożenie</translation>
     </message>
@@ -128786,6 +134340,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the cloud and the target do not overlap: %1 of %2 points have a point of the target within %3 mm; move the cloud near the target first or pick point pairs</source>
         <translation>chmura i cel nie nakładają się: punkty mające punkt celu w odległości %3 mm: %1 z %2; najpierw przesuń chmurę w pobliże celu lub wskaż pary punktów</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>średnica zwoju musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>przejście końcowe zwoju musi być kątem równym zero lub większym</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>płaski koniec zwoju musi być kątem równym zero lub większym</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>płaski koniec zwoju musi być mniejszy niż pełny obrót, inaczej zwój nakłada się sam na siebie</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>płaski początek zwoju musi być kątem równym zero lub większym</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>płaski początek zwoju musi być mniejszy niż pełny obrót, inaczej zwój nakłada się sam na siebie</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>wysokość zwoju musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>skok zwoju musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>liczba obrotów zwoju musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>rozmiar przekroju zwoju musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>przejście początkowe zwoju musi być kątem równym zero lub większym</translation>
     </message>
     <message>
         <source>the color limit must be greater than zero, got %1</source>
@@ -128936,6 +134534,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>krzywe i punkty, które tną tę zamkniętą krzywą, są wszystkie w jednym miejscu</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>cięcie nie styka się z komponentem</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
         <source>the cut parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>cięcie dzieli blachę kołnierza złożonego na kawałki: jego blacha pozostaje w jednym kawałku</translation>
     </message>
@@ -128956,6 +134562,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nie udało się owinąć profilu cięcia przez grubość zwinięcia konturu w jednym kawałku</translation>
     </message>
     <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>szkic cięcia nie leży na przedniej ani tylnej stronie płaskiej fasety kołnierza złożonego</translation>
     </message>
@@ -128970,6 +134580,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the cutting settings: %1</source>
         <translation>ustawienia cięcia: %1</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Wpust poprzeczny: rozmiar cięcia musi być większy od zera</translation>
     </message>
     <message>
         <source>the dedendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm for these teeth, got %3</source>
@@ -129150,6 +134764,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face picked as the object is not flat, so it gives the moved faces no place to stop</source>
         <translation>ściana wskazana jako obiekt nie jest płaska, więc nie daje przesuwanym ścianom miejsca zatrzymania</translation>
+    </message>
+    <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>ścianę utworzyła operacja %1, a nie wymiar</translation>
     </message>
     <message>
         <source>the face width must be greater than zero</source>
@@ -129376,6 +134994,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jądro geometryczne nie może odczytać ścian cięcia</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Rowek: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
         <source>the groove&apos;s draft closes it before its bottom; make it wider, shallower or its draft smaller</source>
         <translation>pochylenie rowka zamyka go przed dnem; poszerz go, spłyć lub zmniejsz jego pochylenie</translation>
     </message>
@@ -129416,8 +135038,68 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>element prowadzący to łuk eliptyczny</translation>
     </message>
     <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Nakładka połówkowa: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Nakładka połówkowa: cięcie nie styka się z komponentem</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Nakładka połówkowa: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Nakładka połówkowa: %1</translation>
+    </message>
+    <message>
         <source>the helix angle must be between 0 and 45 degrees</source>
         <translation>kąt pochylenia linii zęba musi wynosić od 0 do 45 stopni</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>przyrost krzywej helisy musi być liczbą skończoną, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>skok krzywej helisy musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>promień krzywej helisy musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>liczba obrotów krzywej helisy musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>kąt początkowy krzywej helisy musi być liczbą skończoną, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>płaski koniec helisy musi być kątem równym zero lub większym, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>przejście końcowe helisy musi być kątem równym zero lub większym, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>skok helisy musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>liczba obrotów helisy musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>płaski początek helisy musi być kątem równym zero lub większym, podano %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>przejście początkowe helisy musi być kątem równym zero lub większym, podano %1</translation>
     </message>
     <message>
         <source>the hold on %1 was left out: %2</source>
@@ -129430,6 +135112,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the hole has no wall to thread</source>
         <translation>otwór nie ma ścianki do nagwintowania</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>otwór nie trafia tam na ściankę komponentu %1: wybierz Na wskroś albo odległość</translation>
     </message>
     <message>
         <source>the hole&apos;s draft closes it before its bottom</source>
@@ -129450,6 +135136,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the holes of the %1 pieces overlap: %2 mm along the face each with the clearance, their middles %3 mm apart</source>
         <translation>otwory kawałków %1 nachodzą na siebie: każdy %2 mm wzdłuż ściany z luzem, ich środki w odległości %3 mm</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Wpust: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Wpust: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Wpust: %1</translation>
     </message>
     <message>
         <source>the image has %1 million pixels, more than the %2 million that are read</source>
@@ -129648,6 +135346,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>odcięty materiał, który plik zachowuje jako osobne bryły, nie jest zachowywany</translation>
     </message>
     <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Nakładka połówkowa: elementy konstrukcyjne biegną wzdłuż jednej osi i nie można tam wykonać połączenia</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Wrąb: elementy konstrukcyjne biegną wzdłuż jednej osi i nie można tam wykonać połączenia</translation>
+    </message>
+    <message>
         <source>the mesh body of %1 was not kept</source>
         <translation>nie zachowano bryły siatkowej obiektu %1</translation>
     </message>
@@ -129744,6 +135450,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ruch nie przesuwa żadnej z tych brył względem innej</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>płaszczyzna montażu: %1</translation>
+    </message>
+    <message>
         <source>the neighboring faces do not close the gap</source>
         <translation>sąsiednie ściany nie zamykają szczeliny</translation>
     </message>
@@ -129766,6 +135476,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the nose or the tail of a conforming rib changes its kind within the rib&apos;s thickness: make the rib flat, or change its allowances or setbacks a little</source>
         <translation>nos lub ogon żebra dopasowanego zmienia swój rodzaj w obrębie grubości żebra: ustaw żebro jako płaskie albo zmień nieco jego naddatki lub cofnięcia</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Wrąb: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Wrąb: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Wrąb: %1</translation>
     </message>
     <message>
         <source>the number of its copies is not a whole number of at least 1</source>
@@ -129900,8 +135622,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>segment „%1” zwęża się zbyt mocno dla eliptycznego rozkładu cięciwy: użyj dłuższej cięciwy na jego wąskim końcu lub mniejszego skręcenia</translation>
     </message>
     <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>część nie ma długości do pomiaru od końca B</translation>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>nie można było zachować historii parametrycznej: nie udało się uruchomić wątku dla ponownej próby importu (%1). Opcja Zachowaj geometrię wczytuje zapisane bryły części</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>nie można było zachować historii parametrycznej: jądro geometryczne nie zwróciło wyniku przez %1 s poza elementami osi czasu. Opcja Zachowaj geometrię wczytuje zapisane bryły modelu</translation>
     </message>
     <message>
         <source>the part has no length to measure from the middle</source>
@@ -130124,6 +135850,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kierunki profili pozostawiają między nimi szczelinę</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Wręg: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
         <source>the rack&apos;s addendum rolling circle is too small to reach its tips: its diameter must be more than %1 mm, got %2</source>
         <translation>okrąg toczny głowy zębatki jest za mały, aby sięgnąć wierzchołków zębów: jego średnica musi być większa niż %1 mm, podano %2</translation>
     </message>
@@ -130150,6 +135880,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the radius limit must be greater than zero, got %1</source>
         <translation>promień graniczny musi być większy od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>siatka odniesienia jest za gruba dla dopuszczalnego 1 %: jej ostatni podział (%1) zmienił największe przemieszczenie o %2 %</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>siatka odniesienia ma za dużo elementów do podziału: %1 (najwyżej %2)</translation>
     </message>
     <message>
         <source>the reference point is not finite</source>
@@ -130218,6 +135956,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ring&apos;s rim must be greater than zero</source>
         <translation>grubość wieńca koła koronowego musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Cięcie wzdłużne: rozmiar cięcia musi być większy od zera</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Cięcie wzdłużne: cięcie nie pozostawia niczego z komponentu</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Cięcie wzdłużne: %1</translation>
     </message>
     <message>
         <source>the rip&apos;s point lies off its edge, or so near an end of it that the rip would not fit: pick a point on the edge, away from its ends, or change the offset</source>
@@ -130444,6 +136194,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nie można było odczytać zapisanej bryły: dane XT modelera w wersji %1, których ten import nie odczytuje</translation>
     </message>
     <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>zapisane wyniki pochodzą z badania sprzed dodania podłoża sprężystego (mitcad#7358): zapisz je ponownie</translation>
+    </message>
+    <message>
         <source>the stress–strain curve of %1 must not fall: a material that softens cannot be analyzed</source>
         <translation>krzywa naprężenie–odkształcenie %1 nie może opadać: nie można analizować materiału z osłabieniem</translation>
     </message>
@@ -130608,6 +136362,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>grubość w %1 musi być większa od zera</translation>
     </message>
     <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>rozmiar gwintu niestandardowego %1 nie pasuje do otworu: otwór ma Ø%2, czyli nie mniej niż średnica zewnętrzna rozmiaru Ø%3; rozmiar nie dopasowuje się do otworu, więc wybierz pasujący</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>rozmiar gwintu niestandardowego %1 nie pasuje do wałka: wałek ma Ø%2, czyli nie więcej niż średnica wewnętrzna rozmiaru Ø%3; rozmiar nie dopasowuje się do wałka, więc wybierz pasujący</translation>
+    </message>
+    <message>
         <source>the three faces of its full round are on different bodies</source>
         <translation>trzy ściany jej pełnego zaokrąglenia leżą na różnych bryłach</translation>
     </message>
@@ -130618,6 +136380,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
         <translation>pióro (%1 mm) jest grubsze niż ściana czołowa (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Pióro: rozmiar cięcia musi być większy od zera</translation>
     </message>
     <message>
         <source>the tool is placed against the target by constraints of the combine&apos;s own, where MitCad&apos;s combine takes the bodies where they are</source>
@@ -130752,8 +136518,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>skrzydło nie daje siły nośnej</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>skrzydło nie ma w tym miejscu cięciwy</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>skrzydło nie ma cięciwy tam, gdzie zaczyna się lub kończy listwa krawędziowa</translation>
+    </message>
+    <message>
         <source>the wing has no mirrored half to make a structure in: choose the other half or give the wing both</source>
         <translation>skrzydło nie ma połowy lustrzanej, w której można utworzyć strukturę: wybierz drugą połowę albo nadaj skrzydłu obie</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>skrzydło nie ma części o oznaczeniu %1</translation>
     </message>
     <message>
         <source>the wing has no section %1</source>
@@ -130766,6 +136544,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the wing has no such place for a section</source>
         <translation>skrzydło nie ma takiego miejsca na segment</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>powiązane skrzydło nie ma wyniku</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>powiązanego skrzydła już nie ma</translation>
     </message>
     <message>
         <source>the wing narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
@@ -130782,14 +136568,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>struktura skrzydła ma materiał, którego model nie zna: wybierz inny</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>struktura skrzydła ma więcej grup żeber, segmentów, żeber lub dźwigarów, niż można ponumerować jej brył</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>struktura skrzydła nie ma żeber ani dźwigarów: dodaj żebro lub dźwigar albo pomiń mniej żeber</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -130996,6 +136774,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>brak reguł blachy do eksportu</translation>
     </message>
     <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>za mało arkuszy dla komponentów (liczba: %1)</translation>
+    </message>
+    <message>
         <source>there is no body it works on</source>
         <translation>nie ma bryły, na której działa</translation>
     </message>
@@ -131060,6 +136842,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nie ma kształtu %1</translation>
     </message>
     <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>nie ma arkusza o grubości %1 dla %2</translation>
+    </message>
+    <message>
         <source>there is no simulation study %1</source>
         <translation>nie ma badania symulacyjnego %1</translation>
     </message>
@@ -131102,6 +136888,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>there is nothing left of the board</source>
         <translation>z deski nic nie zostało</translation>
+    </message>
+    <message>
+        <source>there is nothing to delete</source>
+        <translation>nie ma nic do usunięcia</translation>
     </message>
     <message>
         <source>thermal conductivity not given for %1</source>
@@ -131300,6 +137090,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>element osi czasu %1</translation>
     </message>
     <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>element osi czasu %1; zachowuje swoje miejsce bez wyniku</translation>
+    </message>
+    <message>
         <source>timeline_entries[%1]: it is before the entry listed before it</source>
         <translation>timeline_entries[%1]: leży przed wpisem wymienionym przed nim</translation>
     </message>
@@ -131340,6 +137134,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>aby owinąć ścianę %1, płaszczyzna szkicu musi być równoległa do osi stożka lub styczna do stożka</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: ściana nie ma początku, do którego można by biec</translation>
+    </message>
+    <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>tolerancja %1: skończona liczba większa niż 0</translation>
     </message>
@@ -131350,6 +137148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>too few turns to give a height: give a rise or a kerf angle instead</source>
         <translation>za mało zwojów, aby określić wysokość: podaj zamiast niej wznios lub kąt nacięć</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>w tej operacji ponumerowano zbyt wiele obszarów: dla części profili użyj innej operacji</translation>
     </message>
     <message>
         <source>tool holder %1</source>
@@ -131472,6 +137274,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>dwie maszyny mają ten sam identyfikator</translation>
     </message>
     <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>dwa sąsiednie przekroje łopaty za bardzo się różnią: jej powierzchnie krzyżują się między nimi</translation>
+    </message>
+    <message>
         <source>two of the faces would lie over each other when they are laid flat: add an edge between them to Cut Edges</source>
         <translation>dwie ze ścian po rozłożeniu na płasko nachodziłyby na siebie: dodaj krawędź między nimi do pola Krawędzie cięcia</translation>
     </message>
@@ -131520,6 +137326,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>dwa dźwigary mają ten sam identyfikator</translation>
     </message>
     <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>dwie stacje leżą na tym samym promieniu: rozsuń je lub usuń jedną</translation>
+    </message>
+    <message>
         <source>two symmetry planes across %1</source>
         <translation>dwie płaszczyzny symetrii prostopadłe do %1</translation>
     </message>
@@ -131554,6 +137364,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>unions of flat layers in their plane</source>
         <translation>sumy płaskich warstw w ich płaszczyźnie</translation>
+    </message>
+    <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>unit_system to metric, inch lub both, a nie %1</translation>
     </message>
     <message>
         <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
@@ -131744,8 +137558,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>miejsce, w którym okrąg szczegółu przecina krawędź, wskazuje się samą krawędzią</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>miejsce kliknięcia bliższej lub dalszej strony to trzy liczby</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>tam, gdzie zaokrąglenie o ciągłości styczności spotyka narożnik o ciągłości krzywizny, narożnik łączy się z nim z ciągłością styczności (G1), a gdzie indziej z ciągłością krzywizny (G2)</translation>
+    </message>
+    <message>
+        <source>where sketches were made</source>
+        <translation>miejsca utworzenia szkiców</translation>
     </message>
     <message>
         <source>where the error is large</source>
@@ -131798,6 +137620,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>which way the aircraft flies cannot be told from its bodies; give the direction forward</source>
         <translation>z brył samolotu nie można określić, w którą stronę leci; podaj kierunek do przodu</translation>
+    </message>
+    <message>
+        <source>whose end meets: end, side</source>
+        <translation>którego koniec się styka: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>którego bok jest stykany: slot, far</translation>
     </message>
     <message>
         <source>wing_structure_info takes a wing structure&apos;s uid or a definition</source>

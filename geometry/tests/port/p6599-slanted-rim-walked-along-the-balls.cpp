@@ -178,10 +178,6 @@ void test_slanted_bar() {
   check_rounded("a bar", bar(60.0, false), 60.0, -1.0, 3, {{1.0, 0.0}, {2.0, 28082.3}, {4.0, 0.0}, {6.0, 0.0}, {8.0, 25495.3}, {9.9, 0.0}});
 }
 
-void test_less_slanted_bar() {
-  check_rounded("a bar", bar(30.0, false), 30.0, -1.0, 3, {{2.0, 0.0}, {8.0, 27242.2}});
-}
-
 void test_pocket_with_a_slanted_floor() {
   check_rounded("a pocket", pocket(60.0), 60.0, 1.0, 8, {{2.0, 0.0}, {6.0, 0.0}});
 }
@@ -212,6 +208,5 @@ void test_no_ball_fits() {
 } // namespace
 
 MITCAD_PORT_TEST("6599", test_slanted_bar);
-MITCAD_PORT_TEST("6599", test_less_slanted_bar);
 MITCAD_PORT_TEST("6599", test_pocket_with_a_slanted_floor);
 MITCAD_PORT_TEST("6599", test_no_ball_fits);

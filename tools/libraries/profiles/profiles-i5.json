@@ -136,8 +136,14 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm","500 mm"]
       },
       "section": {"width":"20 mm","height":"20 mm"},
-      "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm"},
+      "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm","lip":"1.8 mm"},
       "mass_per_metre": "0.49 kg",
+      "machining_codes": [
+        {"code":"M5","name":"Thread M5 in the core","holes":[{"at":"end","thread":"M5"}]},
+        {"code":"D4,5","name":"Access hole 4.5 mm across","holes":[{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"x"}]},
+        {"code":"D4,5V","name":"Access hole 4.5 mm, vertical","holes":[{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"y"}]},
+        {"code":"D4,5+D4,5V","name":"Access holes 4.5 mm, across and vertical","holes":[{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"x"},{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -171,7 +177,7 @@
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
-        {"name":"core","kind":"bore","diameter":"4.3 mm"},
+        {"name":"core_1","kind":"bore","diameter":"4.3 mm"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y-_1","kind":"slot"}
       ]
@@ -232,6 +238,10 @@
       "section": {"width":"40 mm","height":"20 mm"},
       "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm"},
       "mass_per_metre": "0.89 kg",
+      "machining_codes": [
+        {"code":"2xM5","name":"Thread M5 in 2 cores","holes":[{"at":"end","thread":"M5"},{"at":"end","thread":"M5"}]},
+        {"code":"2xD4,5","name":"Access hole 4.5 mm at each of 2 cores","holes":[{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"y"},{"at":"side","diameter":"4.5 mm","through":true,"from_end":"10 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -270,12 +280,15 @@
       "section": {"width":"60 mm","height":"20 mm"},
       "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm"},
       "mass_per_metre": "1.28 kg",
+      "machining_codes": [
+        {"code":"3xM5","name":"Thread M5 in 3 cores","holes":[{"at":"end","thread":"M5"},{"at":"end","thread":"M5"},{"at":"end","thread":"M5"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"4.3 mm"},
         {"name":"core_1","kind":"bore","diameter":"4.3 mm"},
         {"name":"core_2","kind":"bore","diameter":"4.3 mm"},
-        {"name":"core_3","kind":"bore","diameter":"4.3 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -311,6 +324,9 @@
       "section": {"width":"80 mm","height":"20 mm"},
       "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm"},
       "mass_per_metre": "1.69 kg",
+      "machining_codes": [
+        {"code":"4xM5","name":"Thread M5 in 4 cores","holes":[{"at":"end","thread":"M5"},{"at":"end","thread":"M5"},{"at":"end","thread":"M5"},{"at":"end","thread":"M5"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -380,6 +396,9 @@
       "section": {"width":"40 mm","height":"40 mm"},
       "slot": {"depth":"6.35 mm","opening":"5.2 mm","inner_width":"11.2 mm"},
       "mass_per_metre": "1.38 kg",
+      "machining_codes": [
+        {"code":"4xM5","name":"Thread M5 in 4 cores","holes":[{"at":"end","thread":"M5"},{"at":"end","thread":"M5"},{"at":"end","thread":"M5"},{"at":"end","thread":"M5"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},

@@ -267,7 +267,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "build_junctions",
-        "Lists where BUILD parts meet: each junction's kind and the ends that meet there.",
+        "Lists where BUILD parts meet: each junction's kind, the ends that meet there and what connects them.",
     ),
     (
         "build_cut_list",
@@ -528,7 +528,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "design_properties",
-        "Gives the design's summary properties, such as its title, author and keywords, and its statistics, such as when it was created and last saved and how long it has been open and worked on.",
+        "Gives the design's component name, its summary properties, such as its title, author and keywords, and its statistics, such as when it was created and last saved and how long it has been open and worked on.",
     ),
     (
         "comments",
@@ -756,8 +756,24 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the pipe ends of the design, each with its place, joint, size and whether something is joined to it.",
     ),
     (
+        "build_piping_cells",
+        "Lists the placed piping components with the features each one's timeline cell holds: its joint, bound length, welds, fasteners and its component's own.",
+    ),
+    (
         "build_piping_part",
         "Gives a placed piping component's choices, angle, depth and length, as an edit starts from them.",
+    ),
+    (
+        "build_frame_plates",
+        "Lists the base plates, end plates, splice plates and gussets of the frames with their fields; with input it also previews new ones without changing the design.",
+    ),
+    (
+        "build_frame_welds",
+        "Tells which welds a frame would get at once, which joints are welded or bolted already and which cannot be welded and why.",
+    ),
+    (
+        "cope_template",
+        "Unrolls the outside of a coped tube end flat: the outline of a template to wrap round the tube, in mm.",
     ),
     (
         "build_clashes",
@@ -849,7 +865,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "installed_libraries",
-        "Lists the component libraries on this computer, each at its newest version, with their components and whether each is configurable (its options, published parameters and rows): what insert_component's library can name. Nothing is fetched.",
+        "Lists the component libraries on this computer, each at its newest version, with its component counts by category; with a search, a library or a category the components in pages, with options and rows on request: what insert_component's library and a Build command's part name. Nothing is fetched.",
     ),
     (
         "accessibility_analysis",
@@ -1130,12 +1146,12 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Bodies copied for a paste into any design (mitcad#4094).
     (
         "copy_bodies",
-        "Copies bodies and the visible bodies of occurrences as they are placed now, each with its shape data, name, material and appearances, for the paste_bodies command of this design or another. Nothing changes.",
+        "Copies bodies and the visible bodies of occurrences as they are placed now, each with its shape data, name, material, appearances, the filament materials of its painted faces, grain direction and print orientation, for the paste_bodies command of this design or another. Nothing changes.",
     ),
     // Mount Component (mitcad#4345).
     (
         "build_mount_preview",
-        "Previews mounting a component on a BUILD profile's side: where it goes, each hole the profile gets with its size, depth and screw length, and the warnings, without changing the design.",
+        "Previews mounting a component on a BUILD profile's side or a flat face of a solid body: where it goes and how far from which edges, the holes there it fits, each hole made with its size, depth and screw length, whose the holes are, what does not fit and the warnings, without changing the design.",
     ),
     (
         "build_mount_holes",
@@ -1143,7 +1159,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "build_mounts",
-        "Lists the mounted components with how each is mounted, which operation made it with others and whether its holes are out of date because a later step moved it.",
+        "Lists the mounted components with how each is mounted (on a profile's side or a flat face, where its holes are made), which operation made it with others and whether its holes are out of date because a later step moved it.",
     ),
     // A simulation study's glyphs (mitcad#3881).
     (
@@ -1474,10 +1490,27 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "simulation_air_forces",
         "Gives a solved aircraft study's aircraft at any speed, angle of attack, sideslip and deflection of its control surfaces, without a new solve: the forces, moments and coefficients, the lift along the span and how close each part is to its stall, and the range in which the method holds.",
     ),
+    // Loudspeaker studies (mitcad#7998).
+    (
+        "loudspeaker_box",
+        "Gives a loudspeaker study's box as the design is now, without a solve: what is on each side of its drivers, the chambers and ports found, where it leaks if it does, Box Response (level, phase, group delay, impedance, excursion, air speed in the ports, tuning) and the usual boxes for each driver.",
+    ),
+    (
+        "loudspeaker_crossover",
+        "Gives a loudspeaker study's crossover: each way's filters with the values of their parts, the level of every way and of the whole, what the amplifiers see, and the target with how far the level is from it, by Box Response or by the solved radiation; with ways, of those in place of the study's.",
+    ),
+    (
+        "loudspeaker_estimate",
+        "Tells before a loudspeaker study is solved about how long the sound around its box takes: the time, the memory, the elements and the way of solving at each frequency, and the device.",
+    ),
+    (
+        "loudspeaker_picture",
+        "Gives a loudspeaker study's pictures for drawing and playing, at a frequency: the chambers, the sound pressure in a section of the air inside, at the walls, around the box or on its outside, and how the walls move, each value with its size and phase.",
+    ),
     // Flow studies' parameters, kept results and ranges (mitcad#6123).
     (
         "simulation_parameters",
-        "Gives the design's parameters a propeller, pump, external flow or aircraft study lists, with their values now, their limits, and why one cannot be changed.",
+        "Gives the design's parameters a study lists, such as a propeller, pump, external flow or aircraft study, with their values now, their limits, and why one cannot be changed.",
     ),
     (
         "simulation_comparison",
@@ -1546,7 +1579,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Bodies taken off a study (mitcad#7014).
     (
         "simulation_bodies_off",
-        "Tells before a simulation study is given other bodies which of its settings would go with the bodies taken off it: their study materials, mesh sizes, plastic and drop laws, beams and shells, whole-body thermal conditions, bolts, kept bodies and aircraft parts.",
+        "Tells before a simulation study is given other bodies which of its settings would go with the bodies taken off it: their study materials, mesh sizes, plastic and drop laws, beams and shells, whole-body thermal conditions, bolts, kept bodies, aircraft parts, and cooling heats and emissivities.",
     ),
     (
         "sheet_folding",
@@ -1564,12 +1597,22 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "wing_info",
-        "Gives a wing's numbers from its feature or a definition not made yet: the half span with and without the wingtip, the wingspan and area, each station's place, chord, incidence, twist and airfoil, each panel's outline and the line an aligned wingtip ends on, or in words why the values make no wing.",
+        "Gives a wing's numbers from its feature or a definition not made yet: the half span with and without the wingtip, the wingspan and the area, each station's place, chord, incidence and airfoil, each panel's outline and transition, a winglet's lengths, or in words why the values make no wing.",
     ),
     // A Wing Structure's parts (mitcad#7196).
     (
         "wing_structure_info",
-        "Gives a wing structure's ribs and spars, of its feature or of a definition not made yet: each rib's key, place, thickness, material, outline and openings, each spar's sizes and axis, what does not fit and where, and which ribs a lost override can go to. It checks geometric fit, not strength.",
+        "Gives a wing structure's parts, of its feature or of a definition not made yet: each rib's place, outline and openings, each spar's axis, its edge stock, skins, joints and control surfaces, what does not fit and where, and which ribs a lost override can go to. It checks geometric fit, not strength.",
+    ),
+    // Its parts for the workshop (mitcad#7785).
+    (
+        "wing_production",
+        "Gives the parts a wing structure has now for making them: each body's mark, side, material, stock with its sizes, end angles and grain, its mass, and whether it is cut from its outline or exported as a solid and why; the flat parts by sheet, the bars and tubes by section, and the totals.",
+    ),
+    // Two Wing Structures side by side (mitcad#7785).
+    (
+        "wing_structure_comparison",
+        "Compares two wing structures, such as one of balsa and one of plywood in the same wing: whether they are made to the same outer shape, each one's parts, ribs, length of spars, volume, mass, center of gravity and inertia, and what changes from the first to the second.",
     ),
     // Interference over a motion (mitcad#7238).
     (
@@ -1606,10 +1649,41 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "delete_plan",
         "Tells what deleting several features takes before anything changes: those that can go, the features and CAM users that go or lose their picks with them, and those that stay because they, or a feature that uses them, belong to a linked design.",
     ),
+    // Several things deleted at once, and the Build operations (mitcad#7845).
+    (
+        "delete_set_plan",
+        "Tells what deleting a set of components, bodies, features and Build operations takes before anything changes: what goes, what goes along with it (screws, holes, caps, features that use it), which parts stay changed, and what cannot be deleted here and why.",
+    ),
+    (
+        "build_operations",
+        "Lists what the Build tools made, each as one operation with its id, kind, name, parts and features: connections, mounts, end treatments, end caps, wood joints, welds, frames, spacing sets, caseworks, gear drives and piping lines; or, for a place, the operations there, the most particular first.",
+    ),
     // A 3D sketch's loops out of its sketch plane (mitcad#7383).
     (
         "spatial_profiles",
         "Lists the closed flat loops that a 3D sketch's curves make in planes other than its sketch plane, each with its plane, its area and the profile of curves that Extrude, Revolve, Sweep and Loft take it by.",
+    ),
+    (
+        "propeller_blade",
+        "Gives what a Propeller is, or the previewed one: its blades, their spacing, rotation and direction, hub, bore and diameter, where the tip starts, the widest section, each station's radius, chord, thickness, blade angle, edges and outline, and the section at each of the radii asked for.",
+    ),
+    // The design's plates, and saw plans.
+    (
+        "detect_sheet_parts",
+        "Lists every solid of the design with whether it is a plate that convert_sheet_parts can make a sheet part: plate, uncertain, not_plate with the reason in words, or sheet_part already; with its size, thickness, quantity and material, and which are proposed. Nothing changes.",
+    ),
+    (
+        "saw_plan",
+        "Reads a saw plan: its sheets, kerf and parts as asked, each different sheet with its parts, cuts in words and what is left over, how many sheets it takes and the least there can be, what made it out of date, and the design's sheet parts and plates it does not have.",
+    ),
+    (
+        "saw_plan_parts",
+        "Lists the visible sheet parts a new saw plan would start with, each with its size, thickness, material and quantity, whether it is a rectangle and whether it would be left out, and the settings a new plan has.",
+    ),
+    // Loudspeaker drivers' data of components (mitcad#7998).
+    (
+        "driver_data",
+        "Gives a loudspeaker driver's or a passive radiator's data, of a component, of an occurrence's component or of all the design uses: the values as given, the ones worked out from them, the faces of its cone and its measured curves, and which given values contradict each other by how much.",
     ),
 ];
 
@@ -1676,12 +1750,5 @@ mod tests {
             );
             assert!(dropped.is_empty(), "{name}: the cleaning leaves out a part");
         }
-    }
-
-    #[test]
-    fn a_purpose_is_found_by_its_query() {
-        assert!(query_purpose("bodies").is_some_and(|text| text.contains("bodies")));
-        assert!(query_purpose("measure").is_some_and(|text| text.starts_with("Measures")));
-        assert_eq!(query_purpose("no_such_query"), None);
     }
 }

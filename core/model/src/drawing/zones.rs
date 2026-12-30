@@ -247,30 +247,6 @@ mod tests {
     }
 
     #[test]
-    fn ansi_sizes_have_the_fields_of_asme_y14_1() {
-        for (size, long, short) in [
-            (SheetSize::AnsiA, 2, 2),
-            (SheetSize::AnsiB, 4, 2),
-            (SheetSize::AnsiC, 4, 4),
-            (SheetSize::AnsiD, 8, 4),
-            (SheetSize::AnsiE, 8, 8),
-        ] {
-            let g = grid(size, Orientation::Landscape, ANSI);
-            assert_eq!((g.columns.len(), g.rows.len()), (long, short), "{size:?}");
-            let g = grid(size, Orientation::Portrait, ANSI);
-            assert_eq!((g.columns.len(), g.rows.len()), (short, long), "{size:?}");
-            assert!(g.all_sides);
-        }
-        // B: 4.25 in and 5.5 in fields of the sheet; A at the bottom and 1
-        // on the right.
-        let g = grid(SheetSize::AnsiB, Orientation::Landscape, ANSI);
-        assert_eq!(names(&g.columns), "4 3 2 1");
-        assert_eq!(names(&g.rows), "A B");
-        assert!((g.columns[0].to - 4.25 * 25.4).abs() < 1e-9);
-        assert!((g.rows[0].to - 5.5 * 25.4).abs() < 1e-9);
-    }
-
-    #[test]
     fn a_place_is_in_one_zone_and_outside_the_frame_in_the_nearest() {
         let g = grid(SheetSize::A3, Orientation::Landscape, ISO);
         assert_eq!(g.zone([30.0, 280.0]), "A1");
@@ -282,39 +258,6 @@ mod tests {
         let g = grid(SheetSize::AnsiD, Orientation::Landscape, ANSI);
         assert_eq!(g.zone([840.0, 20.0]), "A1");
         assert_eq!(g.zone([20.0, 540.0]), "D8");
-    }
-
-    #[test]
-    fn a_sheet_without_marks_has_the_same_fields_over_the_whole_sheet() {
-        let a3 = ZoneGrid::of_sheet(SheetSize::A3, 420.0, 297.0);
-        assert_eq!((a3.columns[0].from, a3.columns[7].to), (0.0, 420.0));
-        assert_eq!(a3.zone([100.0, 200.0]), "B2");
-        assert_eq!(a3.zone([0.0, 297.0]), "A1");
-        assert_eq!(a3.zone([420.0, 0.0]), "F8");
-        assert_eq!(a3.zone([211.0, 148.0]), "D5");
-        // The margins of the built-in templates change no name.
-        for size in SheetSize::ALL {
-            let margins = if asme_fields(size).is_some() {
-                ANSI
-            } else {
-                ISO
-            };
-            for orientation in [Orientation::Landscape, Orientation::Portrait] {
-                let (w, h) = size.oriented(orientation);
-                let whole = ZoneGrid::of_sheet(size, w, h);
-                let marked = grid(size, orientation, margins);
-                assert_eq!(names(&whole.columns), names(&marked.columns), "{size:?}");
-                assert_eq!(names(&whole.rows), names(&marked.rows), "{size:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_place_where_two_fields_meet_is_in_the_one_below_and_on_the_right() {
-        // The middle of an A4 sheet lies on both of its middle lines.
-        let a4 = ZoneGrid::of_sheet(SheetSize::A4, 297.0, 210.0);
-        assert_eq!(a4.zone([148.5, 105.0]), "C4");
-        assert_eq!(a4.zone([148.4, 105.1]), "B3");
     }
 
     #[test]

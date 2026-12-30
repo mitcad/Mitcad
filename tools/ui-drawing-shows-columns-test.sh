@@ -6,17 +6,15 @@
 # A base view's Shows list with its Hidden and Tangent columns at the
 # drawing panel's narrowest (mitcad#5377, follow-up of mitcad#5158) through
 # the real UI: the shared input script
-# tools/ui-scripts/drawing-shows-columns.mitcad-ui (also run by
-# tools/ui-windows-drawing-shows-columns-test.ps1 and
-# tools/ui-macos-drawing-shows-columns-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/drawing-shows-columns.json: two blocks with
-# slots hidden from the front, one in the root and one in a component,
-# with names longer than the narrowest panel has room for), in the Docked
-# layout and again in the Floating one. The panel widened for the names
-# while the list is open, every name whole, the Hidden and Tangent boxes
-# at the right of every row; one body's Hidden box draws its hidden lines
-# alone, Use View Style takes the choice away; the keys reach and toggle
-# every box of a row; folded, the panel at its chosen width again.
+# tools/ui-scripts/drawing-shows-columns.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/drawing-shows-columns.json: two blocks with slots
+# hidden from the front, one in the root and one in a component, with names
+# longer than the narrowest panel has room for), in the Floating layout (Docked
+# in this test's twin). The panel widened for the names while the list is open,
+# every name whole, the Hidden and Tangent boxes at the right of every row; one
+# body's Hidden box draws its hidden lines alone, Use View Style takes the
+# choice away; the keys reach and toggle every box of a row; folded, the panel
+# at its chosen width again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-shows-columns-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-shows-columns.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-shows-columns.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-shows-columns.mitcad-ui
@@ -58,5 +56,8 @@ run() {
 if ui_layout_part docked; then
   run Docked
 fi
-run Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run Floating --chrome=floating
+fi
 ui_finish 'UI drawing Shows columns'

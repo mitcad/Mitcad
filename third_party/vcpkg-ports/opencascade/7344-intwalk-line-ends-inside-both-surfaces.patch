@@ -1,0 +1,72 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking::TestArret, after port patch 7213: a walked line ends on the
+border it reaches first also where the two surfaces' borders lie less than
+3.5e-8 apart in the parameter (mitcad#7344).
+
+The case: two bent neighbours of a ring of woven tubes. In one order of the two
+bodies their Common held 0.0001 mm3 instead of 37.349, and Cut was not valid;
+in the other order, and with the neighbour on the other side, they were right.
+Whether it showed hung on the last digits of the shapes: written as text, with
+15 digits, the same two bodies came out right.
+
+The cause: patch 7213 ends a line on the border it reaches first, and leaves the
+one chosen before where the line would lie outside the other surface by no more
+than 3.5e-8. But Perform takes a point on a border only when it is no more than
+1e-11 outside the other surface (aTol2D). Every point on a border kept with more
+than that was refused: the walk went back to its last point, halved the step and
+came to the same border again, 4600 times for the two bodies instead of 20. The
+line crept towards its end so, and one of them, on two pipe sides, was given up
+1.7e-6 mm before it. That section did not close, the faces were not split, and
+the bodies' parts beside them were told outside.
+
+Now the border chosen before stays only where the line would lie outside by no
+more than those 1e-11, and for a range longer than a full turn (2 pi) by as much
+more as the range is longer, as port patch 2384 has it in PutToBoundary. That
+keeps what the room is for, two surfaces that end in one line, told apart by the
+last digits of the parameters alone: on port patch 4657's huge extrusion the
+borders are 2.7e-10 apart on a range of 6418, for which the room is 1e-8. On the
+ring the least gap over 1e-11 is 1.8e-11, on a range of 6.3.
+
+It needs port patch 7213 of this file before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7344.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index f0dff34d..5b3291f3 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -4229,11 +4229,15 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+       // earlier than it comes to that one, the line ends on the earlier one:
+       // ended on the other it would lie outside a surface. A border the line
+       // was on before the step and has not left is one it runs along: that
+-      // choice stays. It stays too where the line would lie outside by no more
+-      // than GeomInt_LineConstructor takes for on the surface: where the
+-      // surfaces end in one line, the shares of the step to it differ by the
+-      // last digits of the parameters alone (mitcad#4657's huge extrusion).
+-      constexpr double THE_ON_SURFACE = 35. * Precision::PConfusion();
++      // choice stays. It stays too where the surfaces end in one line, and the
++      // shares of the step to it differ by the last digits of the parameters
++      // alone (mitcad#4657's huge extrusion): where the line would lie outside
++      // by no more than Perform takes for inside (aTol2D there), and for a
++      // range longer than a full turn as much more as it is longer. With more
++      // room (mitcad#7344) Perform refused the point on the border that stayed,
++      // went back and halved the step, again and again, and the line could
++      // stop before the border.
++      constexpr double THE_INSIDE = 1.e-11;
+       double           aReached[4]; // the share of the step to the border it has passed
+       double           aStep[4];    // how far the step goes
+       int              aChosen = 0;
+@@ -4260,8 +4264,9 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+       for (i = 0; i <= 3 && !isAlong; i++)
+       {
+         // (a border the step comes to and does not pass is at its end)
++        const double aRoom = THE_INSIDE * std::max(1., (Uvf[i] - Uvd[i]) / (2. * M_PI));
+         if (aReached[i] < aReached[aChosen]
+-            && (std::min(1., aReached[aChosen]) - aReached[i]) * aStep[i] > THE_ON_SURFACE)
++            && (std::min(1., aReached[aChosen]) - aReached[i]) * aStep[i] > aRoom)
+         {
+           aChosen  = i;
+           ChoixIso = ChoixRef(i);

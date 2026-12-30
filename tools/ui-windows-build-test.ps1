@@ -628,6 +628,10 @@ Ui-Mark
 # of the side beside it.
 $turn = Marker-FromNear 'turn .*' 'straight' 6
 Ui-Mark
+# From near: 2.5 mm from the end's edge, it lay within the pick's tolerance
+# of the side beside it.
+$turn = Marker-FromNear 'turn .*' 'straight' 6
+Ui-Mark
 # MK_SHIFT keeps the move in session 0 (see the Connector's hover below).
 Ui-Step 'the mouse near an edge of the end' { [UiInput]::Move($script:UiWindow, $turn[0], $turn[1], 0x04) }
 No-Inspect 'Profile' 'the hover near the edge previews and inspects nothing'
@@ -763,7 +767,7 @@ Ui-ExpectNew 'BUILD side click: From End B, Offset 0 mm (end_b)' 'flush with end
 Expect-Inspect @('; snap end_b at 0.0 mm from b') 'the preview flush with end B'
 Ui-Mark
 Ui-Step 'offset 30'                      { Ui-TypeIn 'Panel Profile input offset' '30' }
-Ui-ExpectNew 'BUILD side offset typed: from end B' 'a typed offset keeps From'
+Ui-ExpectNew 'BUILD side offset typed: from End B' 'a typed offset keeps From'
 Expect-Inspect @(' at 30.0 mm from b') '30 mm from end B'
 Ui-Mark
 Ui-Step 'from end A'                     { Wheel-Choice 'from' -1 }
@@ -963,9 +967,9 @@ Ui-Step 'Cut List (Shift+F12)'                  { Ui-Key 'Shift+F12' }
 Ui-FocusDialog '^Cut List$'
 Ui-ExpectNew 'Cut list row: ' "the cut list's rows"
 Ui-ExpectNew 'x Profile 20 test' 'the profiles in it'
-Ui-ExpectNew ' 45 deg (' 'the mitred end'
+Ui-ExpectNew " 45$([char]0xB0) about " 'the mitred end'
 Ui-ExpectNew 'x Rail 15 test' 'the rail in it'
-Ui-ExpectNew 'machining D6.8' 'the bored end'
+Ui-ExpectNew "$([char]0xD8)6.8 $Times " 'the bored end'
 $rows = Ui-LastMatch '^Cut list: (\d+) row\(s\)'
 if ([int]"0$rows" -lt 3) { Ui-Fail "the cut list has $rows rows, not three or more" }
 Ui-Mark

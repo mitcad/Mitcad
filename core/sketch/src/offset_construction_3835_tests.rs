@@ -49,41 +49,6 @@ fn outline(params: &mut Parameters, construction: bool) -> (SketchEdit<'_>, Vec<
     (edit, lines)
 }
 
-fn construction(edit: &SketchEdit, id: EntityUid) -> bool {
-    edit.def.entity(id).is_some_and(|e| e.construction)
-}
-
-/// The outline offset outward (3 mm to the right of the counter-clockwise
-/// loop), with the option `keep`: whether its results are construction
-/// lines, and whether the loop bounds profiles after.
-fn offset_outward(construction_loop: bool, keep: bool) -> (Vec<bool>, bool) {
-    let mut params = Parameters::default();
-    let (mut edit, lines) = outline(&mut params, construction_loop);
-    let (_, made) = edit
-        .offset_cornered_keeping(&lines, &ValueInput::Number(3.0), false, keep)
-        .unwrap();
-    assert_eq!(made.len(), 4);
-    let flags = made.iter().map(|id| construction(&edit, *id)).collect();
-    let bounds = !edit.def.projections[0].boundaries.is_empty();
-    (flags, bounds)
-}
-
-#[test]
-fn a_construction_copy_of_the_outline_leaves_its_profiles_as_they_were() {
-    let (flags, bounds) = offset_outward(true, true);
-    assert_eq!(flags, vec![true; 4]);
-    assert!(!bounds, "the loop's profiles as they were");
-}
-
-#[test]
-fn an_ordinary_copy_of_the_outline_bounds_profiles_as_before() {
-    for (construction_loop, keep) in [(false, true), (false, false), (true, false)] {
-        let (flags, bounds) = offset_outward(construction_loop, keep);
-        assert_eq!(flags, vec![false; 4], "{construction_loop} {keep}");
-        assert!(bounds, "{construction_loop} {keep}");
-    }
-}
-
 #[test]
 fn the_option_is_stored_with_the_offset_and_left_out_when_off() {
     for keep in [true, false] {

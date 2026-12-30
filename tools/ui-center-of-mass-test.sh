@@ -19,7 +19,6 @@
 #   - The row's light bulb hides the marker and shows it again; hidden,
 #     saved and opened again it stays hidden; Delete in the row's menu
 #     removes it and its row, and undo brings it back.
-# tools/ui-windows-center-of-mass-test.ps1 does the same in the Windows VM;
 # tools/ui-center-of-mass-look.sh takes pictures of the marker on the light
 # and the dark background.
 #
@@ -32,7 +31,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-center-of-mass.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-center-of-mass.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/design.mitcad
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'

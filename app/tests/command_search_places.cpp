@@ -187,10 +187,11 @@ void placeTests() {
   CHECK(search::placeLine(base, QStringLiteral("assemble.motion_study"), captions) ==
         QStringLiteral("ASSEMBLY › INSPECT, SOLID › INSPECT"));
   // Material: a tool at home in Solid › Modify, also on the Make
-  // workspace's three tabs (the owner, 18.11.2026); Edit Materials… in
+  // workspace's other tabs (the owner, 18.11.2026); Edit Materials… in
   // Manage (the owner, 17.11.2026).
   CHECK(search::placeLine(base, QStringLiteral("solid.material"), captions) ==
-        QStringLiteral("SOLID › MODIFY, MAKE_PRINT › MATERIALS, MAKE_LASER › MATERIALS, MAKE_CNC › MATERIALS"));
+        QStringLiteral("SOLID › MODIFY, MAKE_PRINT › MATERIALS, MAKE_LASER › MATERIALS, MAKE_SAW › MATERIALS, "
+                       "MAKE_CNC › MATERIALS"));
   CHECK(search::placeLine(base, QStringLiteral("solid.materials"), captions) == QStringLiteral("MANAGE › MATERIALS"));
   // Library Sources… in Tools only (mitcad#2774).
   CHECK(search::placeLine(base, QStringLiteral("tools.libraries"), captions) == QStringLiteral("Menu bar › Tools"));

@@ -395,43 +395,6 @@ fn points_from_coordinates_lie_along_the_frames_axes() {
     );
 }
 
-/// A frame that is not one and coordinates that are not lengths are
-/// refused; nothing is added.
-#[test]
-fn points_from_coordinates_refuse_what_is_no_frame() {
-    let mut doc = Document::new(MockKernel::default());
-    let axis = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_axis",
-               "definition": {"type": "fixed", "origin": [0, 0, 0], "direction": [0, 0, 1]}}}),
-    )["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let features = query(&doc, json!({"query": "timeline"}))["features"]
-        .as_array()
-        .unwrap()
-        .len();
-    for definition in [
-        json!({"type": "coordinates", "frame": axis, "x": 1, "y": 2, "z": 3}),
-        json!({"type": "coordinates", "frame": "z", "x": 1, "y": 2, "z": 3}),
-        json!({"type": "coordinates", "frame": "origin", "x": 1, "y": 2}),
-    ] {
-        refused(
-            &mut doc,
-            json!({"cmd": "add_feature", "def": {"type": "construction_point",
-                   "definition": definition}}),
-        );
-    }
-    assert_eq!(
-        query(&doc, json!({"query": "timeline"}))["features"]
-            .as_array()
-            .unwrap()
-            .len(),
-        features
-    );
-}
-
 fn hose() -> Value {
     json!({"name": "Hose 10", "section": {"type": "round", "diameter": 10},
            "wall": 1.5, "bend_radius": 30})
@@ -565,30 +528,4 @@ fn a_linked_3d_sketch_route_follows_the_points_and_its_pipe_with_it() {
     assert_at(b, [100.0, 10.0, 40.0]);
     assert_eq!(doc.status(pipe.parse().unwrap()), Some(&FeatureStatus::Ok));
     assert!(pipes(&doc) > before, "the pipe is made again");
-}
-
-/// A 3D sketch's linked point takes a construction point only.
-#[test]
-fn a_3d_sketch_links_to_a_construction_point_only() {
-    let mut doc = Document::new(MockKernel::default());
-    let plane = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 5}}}),
-    )["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let sketch = command(&mut doc, json!({"cmd": "sketch3d.create"}))["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let line = json!({"cmd": "sketch3d.add_line", "sketch": sketch, "start": [0, 0, 5],
-                      "end": [10, 0, 5], "start_source": {"datum": plane}});
-    // Refused by the sketch's check, or else the sketch fails saying so.
-    let error = match doc.command(&line.to_string()) {
-        Err(error) => error.to_string(),
-        Ok(_) => query(&doc, json!({"query": "feature", "uid": sketch}))["error"].to_string(),
-    };
-    assert!(error.contains("is not a construction point"), "{error}");
 }

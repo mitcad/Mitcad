@@ -8,9 +8,8 @@
 # The Docked layout's Command panel at the largest Text size and Icon size
 # (mitcad#1825, GitHub mitcad/Mitcad#336) through the real UI, the shared
 # input scripts tools/ui-scripts/docked-command-width.mitcad-ui and
-# docked-command-width-restart.mitcad-ui (also run by
-# tools/ui-windows-docked-command-width-test.ps1), MitCad started Docked
-# with appearance/textSize and appearance/iconSize 200:
+# docked-command-width-restart.mitcad-ui, MitCad started Docked with
+# appearance/textSize and appearance/iconSize 200:
 #   1. The panel is at least 600 px wide (300 px times 200 %); in a sketch
 #      every row of the Sketch Palette lies whole within it and none is
 #      scrolled sideways (its widgets' geometry, "Palette rows cut: none").

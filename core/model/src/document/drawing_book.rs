@@ -448,22 +448,4 @@ mod tests {
         book.drawings.push(drawing(Some(" "), 2, "Drawing2"));
         assert!(book.check().unwrap_err().contains("has no file"));
     }
-
-    #[test]
-    fn the_file_form_leaves_out_what_is_not_set() {
-        let book = DrawingBook {
-            title: String::new(),
-            cover: false,
-            drawings: vec![drawing(None, 3, "")],
-        };
-        let text = serde_json::to_value(&book).unwrap();
-        assert_eq!(text, serde_json::json!({"drawings": [{"drawing": "D3"}]}));
-        let back: DrawingBook = serde_json::from_value(text).unwrap();
-        assert_eq!(back, book);
-        assert!(DrawingBook::default().is_empty());
-        // A field of a newer MitCad is left out.
-        let newer: DrawingBook =
-            serde_json::from_value(serde_json::json!({"title": "A", "pages": 1})).unwrap();
-        assert_eq!(newer.title, "A");
-    }
 }

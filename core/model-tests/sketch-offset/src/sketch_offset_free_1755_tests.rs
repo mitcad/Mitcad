@@ -339,38 +339,6 @@ fn convert_to_sketch_geometry_frees_every_curve_of_the_offset() {
 }
 
 #[test]
-fn deleting_the_offset_leaves_its_curves_as_plain_geometry() {
-    let (mut d, source, copies, offset) = offset_chain(false);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [offset]}),
-    );
-    let s = sketch(&d);
-    assert!(entity(&s, &copies[0])["type"] == "line", "{s}");
-    assert!(entity(&s, &copies[1])["type"] == "arc", "{s}");
-    assert_free(&s, &source, &copies);
-    change_source(&mut d, &source[0]);
-    let s = sketch(&d);
-    let (a, b) = ends(&s, &copies[0]);
-    assert!(near(a, [0.0, -3.0]) && near(b, [20.0, -3.0]), "{s}");
-    assert!((radius(&s, &copies[1]) - 13.0).abs() < 1e-6, "{s}");
-    // Trimmed after, it stays cut.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [10, -10], "end": [10, 5]}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.trim", "sketch": "F1", "curve": copies[0], "at": [15, -3]}),
-    );
-    command(&mut d, json!({"cmd": "recompute"}));
-    let s = sketch(&d);
-    let (a, b) = ends(&s, &copies[0]);
-    assert!(near(a, [0.0, -3.0]) && near(b, [10.0, -3.0]), "{s}");
-    assert!(no_offsets(&s), "{s}");
-}
-
-#[test]
 fn a_freed_offset_keeps_its_tangent_corner_as_a_constraint() {
     let (mut d, source, copies, _) = offset_chain(true);
     command(

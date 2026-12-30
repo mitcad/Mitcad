@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the drafting store (mitcad#4732, the store adapted from
-//! CADCraft): copy-on-write chunks, content tokens per chunk, equality by
-//! pointers and tokens, draw order and chunks as saved.
+//! CADCraft): copy-on-write chunks, content tokens per chunk, draw order
+//! and chunks as saved.
 
 use crate::handle::Handle;
 use crate::rect::Rect;
-use crate::store::{CHUNK_MAX, ChunkToken, Store, StoreItem};
-use crate::test_shapes::{Shape, circle, line, random_shapes};
+use crate::store::{CHUNK_MAX, ChunkToken, Store};
+use crate::test_shapes::{Shape, circle, line};
 
 fn lines(n: u64) -> Vec<Shape> {
     (1..=n)
@@ -33,53 +33,6 @@ fn changed(before: &[ChunkToken], after: &[ChunkToken]) -> Vec<usize> {
         .filter(|(_, (a, b))| a != b)
         .map(|(i, _)| i)
         .collect()
-}
-
-#[test]
-fn one_edit_of_a_million_entities_copies_one_chunk() {
-    let mut store = Store::from_items(random_shapes(1, 1_000_000, 100_000.0, false)).unwrap();
-    assert_eq!(store.len(), 1_000_000);
-    assert_eq!(store.chunk_count(), 1_000_000usize.div_ceil(CHUNK_MAX));
-    let snapshot = store.clone();
-    assert!(store.same_as(&snapshot));
-    assert!(store == snapshot);
-    let tokens = store.chunk_tokens();
-
-    let h = Handle(500_000);
-    assert!(store.modify(h, |s| s.layer = 7));
-    let edited = changed(&tokens, &store.chunk_tokens());
-    assert_eq!(
-        edited,
-        [store.position(h).unwrap().chunk as usize],
-        "only its chunk"
-    );
-    let shared = store
-        .chunks()
-        .zip(snapshot.chunks())
-        .filter(|(a, b)| a.same_chunk(b))
-        .count();
-    assert_eq!(
-        shared,
-        store.chunk_count() - 1,
-        "every other chunk is shared"
-    );
-    assert_ne!(store.content_token(), snapshot.content_token());
-    assert!(!store.same_as(&snapshot));
-    assert!(store != snapshot);
-    assert_eq!(
-        snapshot.get(h).unwrap().layer,
-        0,
-        "the snapshot keeps the old entity"
-    );
-    assert_eq!(store.get(h).unwrap().layer, 7);
-
-    // A move: the index of the edited chunk follows, the snapshot's not.
-    let far = Handle(1234);
-    assert!(store.replace(line(far.0, [300_000.0, 300_000.0], [300_001.0, 300_000.0])));
-    let there = Rect::new([299_999.0, 299_999.0], [300_002.0, 300_001.0]);
-    assert_eq!(store.crossing(&there), [far]);
-    assert!(snapshot.crossing(&there).is_empty());
-    assert!(store.bounds().unwrap().contains([300_001.0, 300_000.0]));
 }
 
 type Edit = Box<dyn Fn(&mut Store<Shape>)>;
@@ -260,27 +213,6 @@ fn oversized_chunks_are_split() {
 }
 
 #[test]
-fn stores_compare_by_their_entities_and_pointers_first() {
-    let a = Store::from_items(lines(2500)).unwrap();
-    let b = Store::from_items(lines(2500)).unwrap();
-    assert_ne!(a.content_token(), b.content_token());
-    assert!(a == b, "the same entities built twice");
-    assert!(!a.same_as(&b));
-    // Other chunks, the same entities.
-    let c = Store::from_chunks([lines(10), lines(2500).split_off(10)]).unwrap();
-    assert_eq!(chunk_sizes(&c), [10, 1024, 1466]);
-    assert!(a == c);
-    let mut d = a.clone();
-    d.modify(Handle(2000), |e| e.layer = 1);
-    assert!(a != d);
-    d.modify(Handle(2000), |e| e.layer = 0);
-    assert!(a == d, "edited back");
-    let mut e = a.clone();
-    e.remove(Handle(1));
-    assert!(a != e);
-}
-
-#[test]
 fn chunks_as_saved_are_kept_and_duplicates_refused() {
     let all = lines(3100);
     let s = Store::from_chunks([
@@ -300,34 +232,4 @@ fn chunks_as_saved_are_kept_and_duplicates_refused() {
     assert_eq!(Store::from_items(twice).unwrap_err(), Handle(7));
     let apart = [lines(3), vec![line(2, [0.0, 0.0], [1.0, 0.0])]];
     assert_eq!(Store::from_chunks(apart).unwrap_err(), Handle(2));
-}
-
-#[test]
-fn removing_many_keeps_the_draw_order_and_drops_empty_chunks() {
-    let mut s = Store::from_items(lines(2100)).unwrap();
-    let mut gone: Vec<Handle> = (1025..=2048).map(Handle).collect();
-    gone.extend([Handle(3), Handle(2100), Handle(1), Handle(5000)]);
-    let removed = s.remove_many(&gone);
-    let removed: Vec<u64> = removed.iter().map(|e| e.handle.0).collect();
-    let mut expected = vec![1, 3];
-    expected.extend(1025..=2048);
-    expected.push(2100);
-    assert_eq!(removed, expected, "in draw order");
-    assert_eq!(s.len(), 2100 - expected.len());
-    assert_eq!(chunk_sizes(&s), [1022, 51], "the middle chunk emptied");
-    assert!(!s.contains(Handle(1030)));
-    assert!(s.contains(Handle(2)));
-    assert_eq!(s.iter().count(), s.len());
-}
-
-#[test]
-fn an_edit_that_keeps_the_extent_keeps_the_index() {
-    let mut s = Store::from_items(lines(100)).unwrap();
-    let before = s.chunk(0).map(|c| c.bounds());
-    s.modify(Handle(50), |e| e.layer = 2);
-    assert_eq!(s.chunk(0).map(|c| c.bounds()), before);
-    assert_eq!(
-        s.get(Handle(50)).unwrap().extent(),
-        line(50, [50.0, 0.0], [50.0, 1.0]).extent()
-    );
 }

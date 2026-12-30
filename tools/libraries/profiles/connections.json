@@ -1,0 +1,386 @@
+{
+  "connections": [
+    {
+      "id": "standard-i5",
+      "name": "Standard connector, slot 5",
+      "description": "A plate in the slot, held by a screw in the other profile's core; it does not turn.",
+      "systems": [{"type": "I", "slot": 5, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "part": {"library": "mitcad-parts", "component": "standard-connector20-i5"},
+      "frame": "seat",
+      "along": "mount_b",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M5x12"}, "seat": "lip", "under": "1 mm"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Standard-connector-20-I-Type-slot-5",
+      "source": "The supplier's drawing of the connection (product page of the standard connector, fourth picture, read 2026-12-27): thread M5 and access hole D4,5 for slot 5, M8 and D7,5 for slot 8. The screw DIN 7380 M5x12 and the plate's 1 mm: the product page and the supplier's STEP file. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "standard-i6",
+      "name": "Standard connector, slot 6",
+      "description": "A plate in the slot, held by a screw in the other profile's core; it does not turn.",
+      "systems": [{"type": "I", "slot": 6, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "part": {"library": "mitcad-parts", "component": "standard-connector30-i6"},
+      "frame": "seat",
+      "along": "mount_b",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M6x14"}, "seat": "lip", "under": "2 mm"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "5 mm", "depth": "15 mm", "thread": "M6"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "5.5 mm", "through": true}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Standard-connector-30-I-Type-slot-6",
+      "source": "The screw DIN 7380 M6x14 and the plate's 2 mm: the product page and the supplier's STEP file; the access hole: the machining D5,5 the supplier offers for the profile (product page of the 30x30 L, read 2026-12-27). Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "standard-i8",
+      "name": "Standard connector, slot 8",
+      "description": "A plate in the slot, held by a screw in the other profile's core; it does not turn.",
+      "systems": [{"type": "I", "slot": 8, "grid": 40}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "part": {"library": "mitcad-parts", "component": "standard-connector40-i8"},
+      "frame": "seat",
+      "along": "mount_b",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M8x18"}, "seat": "lip", "under": "1.6 mm"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "6.8 mm", "depth": "20 mm", "thread": "M8"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "7.5 mm", "through": true}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Standard-connector-40-I-Type-slot-8",
+      "source": "The supplier's drawing of the connection (product page of the standard connector, fourth picture, read 2026-12-27): thread M5 and access hole D4,5 for slot 5, M8 and D7,5 for slot 8. The screw DIN 7380 M8x18: the product page; the plate's 2 mm less the 0.4 mm its head is let in: the supplier's STEP file. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-i5",
+      "name": "Direct connection, slot 5",
+      "description": "A button head screw alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "I", "slot": 5, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M5x12"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}
+      ],
+      "source": "Access hole: the machining D4,5 the supplier offers for the profile (product page of the 20x20 I-type slot 5, read 2026-12-27). Screw: the size its core takes, of a length that goes into the thread by 1.4 to 2 diameters. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-i6",
+      "name": "Direct connection, slot 6",
+      "description": "A button head screw alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "I", "slot": 6, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M6x14"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "5 mm", "depth": "15 mm", "thread": "M6"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "5.5 mm", "through": true}}
+      ],
+      "source": "Access hole: the machining D 5,5 the supplier offers for the profile (product page of the 30x30 L I-type slot 6, read 2026-12-27). Screw: the size its core takes, of a length that goes into the thread by 1.4 to 2 diameters. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-i8",
+      "name": "Direct connection, slot 8",
+      "description": "A button head screw alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "I", "slot": 8, "grid": 40}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M8x18"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "6.8 mm", "depth": "20 mm", "thread": "M8"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "7.5 mm", "through": true}}
+      ],
+      "source": "Access hole: the machining D7,5 the supplier offers for the profile (product page of the 40x40 L I-type slot 8, read 2026-12-27). Screw: the size its core takes, of a length that goes into the thread by 1.4 to 2 diameters. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-b6",
+      "name": "Direct connection, slot 6",
+      "description": "A button head screw alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "B", "slot": 6, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M6x12"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "5 mm", "depth": "15 mm", "thread": "M6"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "5.5 mm", "through": true}}
+      ],
+      "source": "Access hole: the machining D 5,5 the supplier offers for the profile (product page of the 20x20 B-type slot 6, read 2026-12-27). Screw: the size its core takes, of a length that goes into the thread by 1.4 to 2 diameters. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-b8",
+      "name": "Direct connection, slot 8",
+      "description": "A button head screw alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "B", "slot": 8, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M8x16"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "6.8 mm", "depth": "20 mm", "thread": "M8"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "7.5 mm", "through": true}}
+      ],
+      "source": "Access hole: the machining D7,5 the supplier offers for the profile (product page of the 30x30 B-type slot 8, read 2026-12-27). Screw: the size its core takes, of a length that goes into the thread by 1.4 to 2 diameters. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "direct-b10",
+      "name": "Direct connection, slot 10",
+      "description": "The supplier's central screw M12x30 alone: its head in the slot, its thread in the other profile's core.",
+      "systems": [{"type": "B", "slot": 10, "grid": 45}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "central-screw-m12x30-sw8-b10"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "10.2 mm", "depth": "30 mm", "thread": "M12"}},
+        {"on": "b", "frame": "slot", "hole": {"diameter": "9.5 mm", "through": true}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Central-Screw-M12x30-SW8-P45-B-type-slot-10",
+      "source": "The screw: the supplier's product page (for a direct connection of the 45 series) and STEP file. Access hole: the machining D9,5 the supplier offers for the 45x45 profiles (read 2026-12-27). Thread depth: the screw's length."
+    },
+    {
+      "id": "direct-self-forming-i8",
+      "name": "Direct connection, self-forming screw, slot 8",
+      "description": "The supplier's self-forming screw S7x25: its head in the slot, its thread made in the other profile's core as it is screwed in.",
+      "systems": [{"type": "I", "slot": 8, "grid": 40}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "self-forming-screw-s7x25-i8"}, "seat": "lip"}
+      ],
+      "machining": [
+        {"on": "b", "frame": "slot", "hole": {"diameter": "7 mm", "through": true}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Self-Forming-Screw-S7x25-T40-I-Type-slot-8",
+      "source": "The screw and the access hole D7: the supplier's product page (read 2026-12-27); the screw's sizes: its STEP file."
+    },
+    {
+      "id": "quick-b6-0",
+      "name": "Quick connector, slot 6, 0°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs along the other profile.",
+      "systems": [{"type": "B", "slot": 6, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b6"},
+      "frame": "seat",
+      "along": "mount_b",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "along", "from_seat": "10 mm", "hole": {"diameter": "9 mm", "past_core": "4 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Central-connector-B-type-slot-6",
+      "source": "The hole D9: the machining D9 SSV the supplier offers for the 20x20 (product page, read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (10 mm) and the barrel's inner end (4 mm past the core): the supplier's STEP file (Motedis_S6BQCUNI.zip of the product page, read 2026-12-28)."
+    },
+    {
+      "id": "quick-b6-90",
+      "name": "Quick connector, slot 6, 90°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs across both profiles.",
+      "systems": [{"type": "B", "slot": 6, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b6"},
+      "frame": "seat",
+      "along": "mount_b_90",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "across", "from_seat": "10 mm", "hole": {"diameter": "9 mm", "past_core": "4 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Central-connector-B-type-slot-6",
+      "source": "The hole D9: the machining D9 SSV the supplier offers for the 20x20 (product page, read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (10 mm) and the barrel's inner end (4 mm past the core): the supplier's STEP file (Motedis_S6BQCUNI.zip of the product page, read 2026-12-28)."
+    },
+    {
+      "id": "quick-b8-0",
+      "name": "Quick connector, slot 8, 0°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs along the other profile.",
+      "systems": [{"type": "B", "slot": 8, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b8-0"},
+      "frame": "seat",
+      "along": "mount_b",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "along", "from_seat": "18.5 mm", "hole": {"diameter": "11 mm", "past_core": "6 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Quick-Connector-B-Type-slot-8-0G",
+      "source": "The hole D11: the product page (read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (18.5 mm) and the barrel's inner end (6 mm past the core): the supplier's STEP file."
+    },
+    {
+      "id": "quick-b8-90",
+      "name": "Quick connector, slot 8, 90°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs across both profiles.",
+      "systems": [{"type": "B", "slot": 8, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b8-90"},
+      "frame": "seat",
+      "along": "mount_b",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "across", "from_seat": "18.5 mm", "hole": {"diameter": "11 mm", "past_core": "6 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Quick-Connector-B-Type-slot-8-90G",
+      "source": "The hole D11: the product page (read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (18.5 mm) and the barrel's inner end (6 mm past the core): the supplier's STEP file."
+    },
+    {
+      "id": "quick-b10-0",
+      "name": "Quick connector, slot 10, 0°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs along the other profile.",
+      "systems": [{"type": "B", "slot": 10}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b10-d17-0"},
+      "frame": "seat",
+      "along": "mount_b",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "along", "from_seat": "26.5 mm", "hole": {"diameter": "17 mm", "past_core": "10 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Quick-Connector-B-Type-slot-10-D17-0G",
+      "source": "The hole D17: the product page (read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (26.5 mm) and the barrel's inner end (10 mm past the core): the supplier's STEP file of the 90° one, whose bolt is drawn clamped."
+    },
+    {
+      "id": "quick-b10-90",
+      "name": "Quick connector, slot 10, 90°",
+      "description": "The supplier's quick connector: a barrel in a hole across the profile pulls a bolt with a head into the slot. The other profile needs no hole. Its hole runs across both profiles.",
+      "systems": [{"type": "B", "slot": 10}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "mountable": true,
+      "part": {"library": "mitcad-parts", "component": "quick-connector-b10-d17-90"},
+      "frame": "seat",
+      "along": "mount_b",
+      "machining": [
+        {"on": "a", "frame": "side", "turn": "across", "from_seat": "26.5 mm", "hole": {"diameter": "17 mm", "past_core": "10 mm"}}
+      ],
+      "supplier": "Motedis",
+      "supplier_url": "https://www.motedis.com/en/Quick-Connector-B-Type-slot-10-D17-90G",
+      "source": "The hole D17: the product page (read 2026-12-27). The distance from where the bolt's head bears to the barrel's axis (26.5 mm) and the barrel's inner end (10 mm past the core): the supplier's STEP file."
+    },
+    {
+      "id": "counterbored-i5",
+      "name": "Counterbored screw, slot 5",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "I", "slot": 5, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso4762", "config": "M5x25"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "5.5 mm", "through": true, "kind": {"type": "counterbore", "diameter": "10 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's. The supplier offers a counterbore for M5 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "counterbored-i6",
+      "name": "Counterbored screw, slot 6",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "I", "slot": 6, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso4762", "config": "M6x30"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "5 mm", "depth": "15 mm", "thread": "M6"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "6.6 mm", "through": true, "kind": {"type": "counterbore", "diameter": "11 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's. The supplier offers a counterbore for M6 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "counterbored-i8",
+      "name": "Counterbored screw, slot 8",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "I", "slot": 8, "grid": 40}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso4762", "config": "M8x40"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "6.8 mm", "depth": "20 mm", "thread": "M8"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "9 mm", "through": true, "kind": {"type": "counterbore", "diameter": "15 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's. The supplier offers a counterbore for M8 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "counterbored-b6",
+      "name": "Counterbored screw, slot 6",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "B", "slot": 6, "grid": 20}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "din7984", "config": "M6x25"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "5 mm", "depth": "15 mm", "thread": "M6"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "6.6 mm", "through": true, "kind": {"type": "counterbore", "diameter": "11 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's; the low head of DIN 7984 because the slot is 5.5 mm deep. The supplier offers a counterbore for M6 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "counterbored-b8",
+      "name": "Counterbored screw, slot 8",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "B", "slot": 8, "grid": 30}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso4762", "config": "M8x35"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "6.8 mm", "depth": "20 mm", "thread": "M8"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "9 mm", "through": true, "kind": {"type": "counterbore", "diameter": "15 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's. The supplier offers a counterbore for M8 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    },
+    {
+      "id": "counterbored-b10",
+      "name": "Counterbored screw, slot 10",
+      "description": "A socket head screw through the other profile from its far side, its head sunk on the floor of that side's slot.",
+      "systems": [{"type": "B", "slot": 10}],
+      "junctions": ["L", "T"],
+      "space": "end",
+      "screws": [
+        {"screw": {"library": "mitcad-parts", "component": "iso4762", "config": "M12x50"}, "seat": "far"}
+      ],
+      "machining": [
+        {"on": "a", "frame": "end", "hole": {"diameter": "10.2 mm", "depth": "30 mm", "thread": "M12"}},
+        {"on": "b", "frame": "far", "hole": {"diameter": "13.5 mm", "through": true, "kind": {"type": "counterbore", "diameter": "20 mm"}}}
+      ],
+      "source": "The clearance hole: ISO 273, medium series; the counterbore's diameter: DIN 974-1, series 1; its depth: the slot's. The supplier offers a counterbore for M12 and gives no sizes. Thread depth: the library's connectors' of this thread; the supplier gives none."
+    }
+  ]
+}

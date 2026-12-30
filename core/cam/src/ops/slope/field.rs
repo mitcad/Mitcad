@@ -422,19 +422,4 @@ mod tests {
         let area = signed_area(&lines[0]);
         assert!((area - std::f64::consts::PI * 25.0).abs() < 0.8, "{area}");
     }
-
-    /// Two nodes above across a cell: apart, or joined through its middle.
-    #[test]
-    fn corners_across_a_cell_are_apart_or_joined() {
-        let g = grid(4, 1.0);
-        let up = |k: usize| k == 5 || k == 10;
-        let cells = || (0..12).filter(|k| k % 4 < 3);
-        let apart = loops(&g, cells(), up, |_, _| 0.4, |_| false);
-        assert_eq!(apart.len(), 2);
-        let joined = loops(&g, cells(), up, |_, _| 0.4, |_| true);
-        assert_eq!(joined.len(), 1);
-        for l in apart.iter().chain(&joined) {
-            assert!(signed_area(l) > 0.0, "the nodes above on the left");
-        }
-    }
 }

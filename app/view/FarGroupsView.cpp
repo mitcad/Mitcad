@@ -2,7 +2,9 @@
 // Parts absurdly far from the rest in the 3D view (mitcad#7093,
 // view/FarGroups.hpp): what is shown in groups that no view can show
 // together (the model's rule, mitcad_model::far_groups), the one a fit of
-// everything frames, and the place the view's layers are drawn about.
+// everything frames, the turntables turn about (mitcad#7100) and pictures of
+// the design frame (mitcad#7847), and the place the view's layers are drawn
+// about.
 //
 // The layers' place: OCCT hands the renderer single precision places, and
 // 26 000 km from the origin their steps are 2 m, so a part there is drawn
@@ -15,9 +17,7 @@
 #include "BodyStencil.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <unordered_set>
 #include <vector>
@@ -29,62 +29,15 @@
 #include <NCollection_Sequence.hxx>
 #include <QDebug>
 #include <QtLogging>
-#include <Standard_Real.hxx>
 #include <gp.hxx>
 
 #include "../LayoutGrid.hpp"
 #include "../OcctViewer.hpp"
 #include "FarGroups.hpp"
+#include "ShownBoxes.hpp"
 #include "SketchEntityBatch.hpp"
-#include "mitcad_bridge/view_groups.h"
-#include "rust/cxx.h"
 
 namespace mitcad {
-namespace {
-
-// A group's middle farther than this from the origin gets the layers' own
-// origin (mm): single precision steps are 0.06 mm there.
-constexpr double kFarOrigin = 1.0e6;
-
-// The boxes the rule takes: six numbers each, and the bodies each stands
-// for.
-struct ShownBoxes {
-  std::vector<double> numbers;
-  std::vector<std::uint32_t> bodies;
-
-  void add(const Bnd_Box& box, std::uint32_t count) {
-    if (box.IsVoid() || box.IsOpen()) {
-      return;
-    }
-    const BoxCorners corners = cornersOf(box);
-    for (const gp_XYZ& corner : {corners.low, corners.high}) {
-      for (int k = 1; k <= 3; ++k) {
-        // Beyond single precision OCCT's fit leaves it out, too.
-        if (!(std::abs(corner.Coord(k)) < ShortRealLast())) {
-          return;
-        }
-      }
-    }
-    for (const gp_XYZ& corner : {corners.low, corners.high}) {
-      numbers.insert(numbers.end(), {corner.X(), corner.Y(), corner.Z()});
-    }
-    bodies.push_back(count);
-  }
-
-  std::vector<Bnd_Box> groups(double viewPixels) const {
-    const rust::Vec<double> found =
-        bridge::shown_groups(rust::Slice<const double>(numbers.data(), numbers.size()),
-                             rust::Slice<const std::uint32_t>(bodies.data(), bodies.size()), viewPixels);
-    std::vector<Bnd_Box> boxes;
-    for (std::size_t i = 0; i + 6 <= found.size(); i += 6) {
-      boxes.emplace_back(gp_Pnt(found[i], found[i + 1], found[i + 2]),
-                         gp_Pnt(found[i + 3], found[i + 4], found[i + 5]));
-    }
-    return boxes;
-  }
-};
-
-} // namespace
 
 std::vector<Bnd_Box> OcctViewer::shownGroups() const {
   if (m_view.IsNull() || m_view->Window().IsNull()) {
@@ -169,6 +122,25 @@ std::optional<Bnd_Box> OcctViewer::groupToFrame(const Graphic3d_Camera& whole) c
   return groups.front();
 }
 
+// Not groupToFrame: looking exactly along the line to the far parts, a view
+// of everything shows both groups, but no longer once the camera turns.
+Bnd_Box OcctViewer::framedBodiesBox(bool* leavesOut) const {
+  if (leavesOut != nullptr) {
+    *leavesOut = false;
+  }
+  const std::vector<Bnd_Box> groups = shownGroups();
+  if (groups.size() >= 2) {
+    const Bnd_Box box = bodiesBox(&groups.front());
+    if (!box.IsVoid()) {
+      if (leavesOut != nullptr) {
+        *leavesOut = true;
+      }
+      return box;
+    }
+  }
+  return bodiesBox();
+}
+
 void OcctViewer::updateViewGroups() {
   m_viewGroupsStale = false;
   m_viewGroups = shownGroups();
@@ -177,17 +149,18 @@ void OcctViewer::updateViewGroups() {
   }
 }
 
-bool OcctViewer::followViewGroup() {
+const std::vector<Bnd_Box>& OcctViewer::viewGroups() {
   if (m_viewGroupsStale) {
     updateViewGroups();
   }
+  return m_viewGroups;
+}
+
+bool OcctViewer::followViewGroup() {
+  const std::vector<Bnd_Box>& groups = viewGroups();
   gp_XYZ origin(0.0, 0.0, 0.0);
-  if (m_viewGroups.size() >= 2) {
-    const BoxCorners group = cornersOf(m_viewGroups[groupLookedAt(*m_view->Camera(), m_viewGroups)]);
-    const gp_XYZ middle = (group.low + group.high) * 0.5;
-    if (middle.Modulus() > kFarOrigin) {
-      origin = middle;
-    }
+  if (groups.size() >= 2) {
+    origin = farOrigin(cornersOf(groups[groupLookedAt(*m_view->Camera(), groups)]));
   }
   if (origin.IsEqual(m_layerOrigin, gp::Resolution())) {
     return false;

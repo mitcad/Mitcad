@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-check-geometry-cancel.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-check-geometry-cancel.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/check-geometry.json" --save "$work/open-box.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the open box"; exit 1; }

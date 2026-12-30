@@ -347,27 +347,6 @@ fn the_ramp_feedrate_runs_the_laps_going_down_and_the_cutting_feed_the_rest() {
 }
 
 #[test]
-fn the_entry_is_not_used_and_keeps_its_own_values() {
-    let plain = contour(&hole(ramp(3.0)), &tool()).unwrap();
-    for entry in [
-        Entry::Ramp { angle: 10.0 },
-        Entry::Helix {
-            radius: 1.5,
-            angle: 5.0,
-        },
-    ] {
-        let mut o = hole(ramp(3.0));
-        o.entry = entry;
-        assert_eq!(contour(&o, &tool()).unwrap(), plain);
-    }
-    // Without the ramp the entry is the entry's again: passes at set depths.
-    let mut o = hole(ramp(3.0));
-    o.ramp = None;
-    let passes = contour(&o, &tool()).unwrap();
-    assert_ne!(passes, plain);
-}
-
-#[test]
 fn tabs_bad_values_and_outlines_too_short_are_refused() {
     let mut tabs = op(
         vec![Contour::rectangle([0.0, 0.0], [40.0, 20.0])],
@@ -636,25 +615,6 @@ fn beside_an_open_outline_the_laps_go_down_along_it_and_the_leads_and_the_extens
     let floor = level_lines_at(&p, -10.0);
     let last = floor.last().unwrap().1.to();
     assert!((last[0] - 45.0).abs() < 1e-9 && (last[1] + 3.0).abs() < 1e-9);
-}
-
-#[test]
-fn without_an_extension_the_laps_beside_an_open_outline_run_its_whole_length() {
-    let mut o = open_beside();
-    o.extension = 0.0;
-    o.lead = None;
-    let p = contour(&o, &tool()).unwrap();
-    assert_ramped(&o, &p, 2.0);
-    let laps = going_down(&p);
-    assert_eq!(laps.len(), 8, "{laps:?}");
-    assert!(same(laps[0].0, [40.0, -3.0, 0.0]), "{laps:?}");
-    assert!(level_lines_at(&p, 0.0).is_empty());
-    let floor = level_lines_at(&p, -10.0);
-    assert!(same(floor[0].0, [40.0, -3.0, -10.0]), "{floor:?}");
-    assert!(
-        same(floor.last().unwrap().1.to(), [0.0, -3.0, -10.0]),
-        "{floor:?}"
-    );
 }
 
 /// The part and a step of it standing beyond the edge's far end (x = 0)

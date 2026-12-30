@@ -48,8 +48,7 @@ reference](../../core/model-api/src/reference/sketch-3d.md#profiles-out-of-the-s
   `profile_curves` take; a profile it gives none for (curves of several
   sketches, a loop that no longer closes) is shown as before.
 - **Tests**: `app/tests/sketch_curve_picks.cpp` (`spatialLoopTests`, `busyLoopTests`),
-  ui-spatial-loop-profiles with app.ui-windows-spatial-loop-profiles and
-  app.ui-macos-spatial-loop-profiles on the shared steps
+  ui-spatial-loop-profiles with
   `tools/ui-scripts/spatial-loop-profiles.mitcad-ui` (the reported case:
   a leaning triangle in front of a shown sketch's, both layouts),
   `cli.spatial_loop_profiles`.

@@ -219,7 +219,8 @@ void MainWindow::updateDatumHandles() {
   bool screenSized = false;
   // One construction plane or axis selected, shown, while nothing else
   // runs and the design may be changed.
-  const SelectionItem* item = m_selection.size() == 1 ? &m_selection.front() : nullptr;
+  const Selection selection = m_selection; // the datum's read may wait (mitcad#7748)
+  const SelectionItem* item = selection.size() == 1 ? &selection.front() : nullptr;
   const DocumentSnapshot::Feature* feature = item != nullptr ? m_snapshot.feature(item->owner) : nullptr;
   if (m_mode == Mode::Idle && item != nullptr && feature != nullptr && !windowReadOnly() && !modelBusy() &&
       !m_constructionHidden && (item->kind == SelectKind::Plane || item->kind == SelectKind::Axis) &&

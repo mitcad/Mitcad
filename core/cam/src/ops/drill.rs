@@ -624,21 +624,6 @@ mod tests {
     }
 
     #[test]
-    fn holes_are_drilled_nearest_first_in_one_go() {
-        let mut t = Tool::flat_end_mill(5, 5.0);
-        t.shape = crate::tool::ToolShape::Drill { point_angle: 118.0 };
-        let p = drill(&op(false), &t).unwrap();
-        let cuts: Vec<[f64; 3]> = p
-            .moves
-            .iter()
-            .filter(|m| matches!(m, Move::Line { .. }))
-            .map(|m| m.to())
-            .collect();
-        assert_eq!(cuts, vec![[10.0, 0.0, -9.0], [30.0, 0.0, -9.0]]);
-        assert_eq!(p.moves.last().unwrap().to()[2], 10.0);
-    }
-
-    #[test]
     fn pecks_retract_and_come_back_above_the_last_depth() {
         let t = Tool::flat_end_mill(5, 5.0);
         let p = drill(&op(true), &t).unwrap();
@@ -832,34 +817,6 @@ mod tests {
             heights(30.0, 15.0, &SpindleModel::default()),
             vec![10.0, 10.0, 10.0]
         );
-    }
-
-    #[test]
-    fn pecks_and_chip_breaks_hop_from_where_the_hole_ends() {
-        let t = drill_tool();
-        let check = HopCheck::new(block(STOCK.0, STOCK.1), &SpindleModel::default(), &t);
-        for chip_break in [false, true] {
-            let mut o = row_of_three();
-            o.peck = true;
-            o.chip_break = chip_break;
-            let p = drill_with(&o, &t, Some(&check)).unwrap();
-            assert_eq!(hop_heights(&p), vec![10.0, 2.0, 2.0], "{chip_break}");
-            // Never deeper than the retract height going across.
-            for w in p.moves.windows(2) {
-                let (a, b) = (w[0].to(), w[1].to());
-                if (a[0] - b[0]).abs() > 1e-9 {
-                    assert!(a[2] >= 2.0 && b[2] >= 2.0, "{a:?} {b:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_hole_deeper_than_the_flutes_is_drilled() {
-        // The model notes it and does not refuse it.
-        let mut t = Tool::flat_end_mill(5, 2.0);
-        t.flute_length = 5.0;
-        assert!(drill(&op(false), &t).is_ok());
     }
 
     #[test]

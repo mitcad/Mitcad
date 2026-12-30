@@ -17,6 +17,13 @@
 //! unchanged file is read for that once, its definition only: nothing of
 //! it is evaluated. A feature renamed here before that reading records the
 //! name it had, and so keeps the new one.
+//!
+//! The file of a design whose opening replaced a name that way is behind
+//! until it is saved: [`LinksUpdated::names_replaced`] says so, and the
+//! application leaves the design modified ([`Document::mark_opened`],
+//! mitcad#7823). A name that is only recorded leaves it as saved.
+//!
+//! [`LinksUpdated::names_replaced`]: super::LinksUpdated::names_replaced
 
 use std::sync::Arc;
 
@@ -25,10 +32,29 @@ use crate::assembly::{ExternalLink, LinkedFeature};
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 
-/// The names the relationships of linked components take from their
-/// unchanged designs: by component, each feature made here with its name.
+/// What the records of linked components take from their unchanged designs.
 pub(super) type LinkedFeatureNames = Vec<GivenNames>;
-type GivenNames = (ComponentUid, Vec<(FeatureUid, String)>);
+
+/// The records one linked component takes from its unchanged design.
+pub(super) struct GivenNames {
+    component: ComponentUid,
+    /// Each relationship made here with its name.
+    names: Vec<(FeatureUid, String)>,
+    /// Each component made here with whether the design has it from a
+    /// library (mitcad#7679, `library_origins.rs`).
+    library: Vec<(ComponentUid, bool)>,
+}
+
+/// A relationship of a linked component with no record of the name its
+/// design gave it, and the name it has.
+pub(super) struct UnrecordedName {
+    component: ComponentUid,
+    /// The relationship in the linked design.
+    source: FeatureUid,
+    /// What was made for it here.
+    feature: FeatureUid,
+    name: String,
+}
 
 /// What [`DocState::follow_feature_name`] did.
 pub(super) struct FollowedName {
@@ -101,7 +127,8 @@ impl DocState {
 
     /// The names the unchanged design `source` (from `file`) gives the
     /// relationships of `link` that record none, into `names`, with a line
-    /// for each that is called otherwise here.
+    /// for each that is called otherwise here; and which of its components
+    /// are from libraries, where that is not recorded (mitcad#7679).
     pub(super) fn unrecorded_feature_names(
         &self,
         component: ComponentUid,
@@ -127,9 +154,66 @@ impl DocState {
             }
             given.push((row.feature, there.clone()));
         }
-        if !given.is_empty() {
-            names.push((component, given));
+        let library = self.unrecorded_library_parts(link, source);
+        if !(given.is_empty() && library.is_empty()) {
+            names.push(GivenNames {
+                component,
+                names: given,
+                library,
+            });
         }
+    }
+
+    /// The relationships whose names no link records, before the linked
+    /// designs are read (none but of a design saved before mitcad#7367).
+    pub(super) fn unrecorded_names(&self) -> Vec<UnrecordedName> {
+        let mut found = Vec::new();
+        for c in &self.assembly.components {
+            let tree = c.link.as_ref().and_then(|link| link.tree.as_ref());
+            for row in tree.into_iter().flat_map(|tree| &tree.features) {
+                if row.name.is_none()
+                    && let Some(at) = self.position(row.feature)
+                {
+                    found.push(UnrecordedName {
+                        component: c.uid,
+                        source: row.source,
+                        feature: row.feature,
+                        name: self.features[at].name.clone(),
+                    });
+                }
+            }
+        }
+        found
+    }
+
+    /// The linked components with a relationship of `before` that has
+    /// another name now, or whose replacement here has: a reading of their
+    /// designs took the names from there.
+    pub(super) fn names_replaced(&self, before: &[UnrecordedName]) -> Vec<ComponentUid> {
+        let mut replaced: Vec<ComponentUid> = Vec::new();
+        for old in before {
+            let tree = self
+                .assembly
+                .component(old.component)
+                .and_then(|c| c.link.as_ref()?.tree.as_ref());
+            let kept = self.position(old.feature).is_some();
+            let mut rows = tree.into_iter().flat_map(|tree| &tree.features);
+            let renamed = rows.any(|row| {
+                let same = if kept {
+                    row.feature == old.feature
+                } else {
+                    row.source == old.source
+                };
+                same && row.name.is_some()
+                    && self
+                        .position(row.feature)
+                        .is_some_and(|at| self.features[at].name != old.name)
+            });
+            if renamed && !replaced.contains(&old.component) {
+                replaced.push(old.component);
+            }
+        }
+        replaced
     }
 
     /// The linked components whose relationships `names` calls otherwise
@@ -137,35 +221,42 @@ impl DocState {
     pub(super) fn feature_names_changing(&self, names: &[GivenNames]) -> Vec<ComponentUid> {
         names
             .iter()
-            .filter(|(_, given)| {
-                given.iter().any(|(feature, name)| {
+            .filter(|given| {
+                given.names.iter().any(|(feature, name)| {
                     self.position(*feature)
                         .is_some_and(|at| self.features[at].name != *name)
                 })
             })
-            .map(|(component, _)| *component)
+            .map(|given| given.component)
             .collect()
     }
 
     /// The relationships take `names` and record them.
     pub(super) fn take_linked_feature_names(&mut self, names: LinkedFeatureNames) {
-        for (component, given) in names {
-            for (feature, name) in &given {
+        for given in names {
+            for (feature, name) in &given.names {
                 if let Some(position) = self.position(*feature) {
                     self.name_feature_at(position, name);
                 }
             }
             let Some(tree) = self
                 .assembly
-                .component_mut(component)
+                .component_mut(given.component)
                 .and_then(|c| c.link.as_mut())
                 .and_then(|link| link.tree.as_mut())
             else {
                 continue;
             };
             for row in &mut tree.features {
-                if let Some((_, name)) = given.iter().find(|(feature, _)| *feature == row.feature) {
+                let named = given.names.iter().find(|(f, _)| *f == row.feature);
+                if let Some((_, name)) = named {
                     row.name = Some(name.clone());
+                }
+            }
+            for made in &mut tree.components {
+                let found = given.library.iter().find(|(c, _)| *c == made.component);
+                if let Some((_, library)) = found {
+                    made.library = Some(*library);
                 }
             }
         }

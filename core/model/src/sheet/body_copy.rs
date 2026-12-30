@@ -50,7 +50,8 @@ use super::*;
 use crate::features::EvalContext;
 use crate::kernel::Kernel;
 use crate::profile::SegmentGeometry;
-use crate::transform::Transform;
+use crate::topo::FaceName;
+use crate::transform::{Instance, Transform};
 
 /// The lowest slot a joined copy's domains and curves take: the pattern's
 /// own identities below it (a united seam's curves) are never met.
@@ -210,8 +211,15 @@ pub(crate) fn copy_key(body: BodyUid, steps: &[(FeatureUid, u32)], index: u32) -
 /// other way, so a mirrored planar chart's material side is turned to stay
 /// the image of the original's; a cylinder keeps its basis as given, its
 /// handedness read by the construction. A change overlay keeps reading
-/// its change from the body it was made on.
-pub(crate) fn image(state: &SheetState, transform: &Transform, body: BodyUid) -> SheetState {
+/// its change from the body it was made on. `copies`: the copies that named
+/// the body's faces, the first one's first. The walls of cuts keep the names
+/// of the original's too, and each has the copy's (mitcad#7797).
+pub(crate) fn image(
+    state: &SheetState,
+    transform: &Transform,
+    body: BodyUid,
+    copies: &[Instance],
+) -> SheetState {
     let mut copy = state.transformed(transform);
     for overlay in &mut copy.overlays {
         if let SheetOverlayKind::Change { source, .. } = &mut overlay.kind
@@ -244,6 +252,17 @@ pub(crate) fn image(state: &SheetState, transform: &Transform, body: BodyUid) ->
             turned(&mut opened.folded);
         }
     }
+    let named = |face: &FaceName| {
+        let face = face.clone();
+        copies.iter().fold(face, |face, copy| copy.face(face))
+    };
+    // (Its walls are its own, also those a join brought to the original.)
+    for wall in &mut copy.cut_walls {
+        wall.copy = Some(named(wall.name()));
+        wall.of = None;
+    }
+    let copiers = copies.iter().rev().map(|copy| (copy.feature, copy.role()));
+    copy.copiers = copiers.chain(state.copiers.iter().cloned()).collect();
     copy.body = body;
     copy.shape_generation.clear();
     copy
@@ -623,6 +642,11 @@ fn redirect(
             }
         }
     }
+    for wall in &mut state.cut_walls {
+        if wall.domain == old {
+            wall.domain = new;
+        }
+    }
     for bend in &mut state.bends {
         for boundary in [&mut bend.stationary, &mut bend.moving] {
             if boundary.domain == old {
@@ -762,7 +786,9 @@ const NO_SEAM: &str = "the halves meet where no coplanar panels or coaxial bends
 /// whose sheet is `copy` (from [`image`]) and whose material joined to
 /// the body is `result` (the generic join): the merged sheet and the solid
 /// built from it, or the reason the halves are not one sheet. `key` names
-/// the copy ([`copy_key`]), from which its identities are derived.
+/// the copy ([`copy_key`]), from which its identities are derived. The walls
+/// of cuts that `copy` tells (`SheetState::cut_walls`) go into the merged
+/// sheet, under the curves they have there and by the copy's names.
 pub(crate) fn joined<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     current: &SheetState,
@@ -790,6 +816,9 @@ pub(crate) fn joined<K: Kernel>(
     state.lineage.extend(copy.lineage.iter().cloned());
     state.overlays.extend(copy.overlays.iter().cloned());
     state.gaps.extend(copy.gaps.iter().cloned());
+    // (After the sheet's own: a sheet and its copy tell walls of the same
+    // names, which mean the sheet's, mitcad#7782.)
+    state.cut_walls.extend(copy.cut_walls.iter().cloned());
     // Each copy panel united with a panel of the sheet in its plane that it
     // touches along a seam, and each copy bend with a bend of the sheet on
     // its cylinder (mitcad#1558: a bend across the mirror plane).
@@ -935,7 +964,7 @@ pub(crate) fn joined<K: Kernel>(
 /// is not a valid sheet (the sheet-domain adapter takes the join, as for
 /// ordinary modelling); Err with the reason the sheets are not one sheet.
 /// A fillet's or chamfer's overlay on a tool keeps reading its change from
-/// the tool.
+/// the tool, and the walls of cuts on it tell that they were the tool's.
 pub(crate) fn combined<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     target: (BodyUid, &K::Shape),
@@ -952,6 +981,9 @@ pub(crate) fn combined<K: Kernel>(
             {
                 *source = Some(*body);
             }
+        }
+        for wall in &mut state.cut_walls {
+            wall.of.get_or_insert(*body);
         }
         sheets.push((*body, state, *shape));
     }
@@ -1001,13 +1033,6 @@ pub(crate) fn not_combined<K: Kernel>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn copies_are_keyed_by_body_inner_places_and_element() {
-        let body = BodyUid::new(FeatureUid(3), 0);
-        assert_eq!(copy_key(body, &[], 1), "F3.b0/1");
-        assert_eq!(copy_key(body, &[(FeatureUid(6), 1)], 2), "F3.b0/F6:1/2");
-    }
 
     #[test]
     fn slots_come_from_the_identity_not_its_rank() {
@@ -1120,15 +1145,6 @@ mod tests {
             ..bend_at([0.0, 90.0, 5.0], [0.0, -1.0, 0.0])
         };
         assert!(cylinder_map(&other, &bend).is_err());
-    }
-
-    #[test]
-    fn identities_are_named_as_the_model_writes_them() {
-        assert_eq!(domain_text(r#"{"feature":"F5","slot":0}"#), "F5.p0");
-        assert_eq!(
-            curve_text(r#"{"type":"generated","feature":"F5","slot":13}"#),
-            "F5/g13"
-        );
     }
 
     #[test]

@@ -40,6 +40,8 @@
 
 pub mod api;
 pub mod build;
+// Ways of joining two profiles (mitcad#7472).
+pub mod connections;
 pub mod manifest;
 // Mount frames of any part (mitcad#525).
 pub mod mounts;
@@ -87,6 +89,14 @@ pub use needs::{NeedsMitcad, UsedVersion};
 pub mod flow;
 // Piping components (mitcad#7161).
 pub mod piping;
+// Metric and inch components (mitcad#7713).
+pub mod units;
+// Which part of the world a component's standards are of (mitcad#7833).
+pub mod regions;
+// How a search finds components and which it puts first (mitcad#7929).
+mod search;
+// The words of a search in the user's own language (mitcad#7930).
+pub(crate) mod own_words;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -1475,6 +1485,42 @@ impl LinkResolver for LibraryResolver {
         }
         repo.source(commit, &request.component, &request.url)
             .map_err(|e| e.to_string())
+    }
+
+    /// A connection of the library's manifest (mitcad#7472).
+    fn library_connection(
+        &self,
+        request: &LibraryRequest,
+    ) -> Result<mitcad_model::library::LibraryConnection, String> {
+        let (repo, commit) = self
+            .cache
+            .find(&request.library, &request.url, &request.rev)
+            .map_err(|e| e.to_string())?;
+        if let Some(needs) = repo.needs(commit) {
+            return Err(needs.reason());
+        }
+        let manifest = repo.manifest(commit).map_err(|e| e.to_string())?;
+        let definition = manifest
+            .connections
+            .iter()
+            .find(|c| c["id"] == request.component.as_str())
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "the library {} lists no connection {}",
+                    manifest.id, request.component
+                )
+            })?;
+        Ok(mitcad_model::library::LibraryConnection {
+            library: manifest.id.clone(),
+            url: if request.url.is_empty() {
+                repo.url().unwrap_or_default()
+            } else {
+                request.url.clone()
+            },
+            rev: commit.to_string(),
+            definition,
+        })
     }
 
     /// The library's clone in the cache or an extra folder has the version

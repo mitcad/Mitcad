@@ -35,6 +35,8 @@ expect-accessible-name shortcutContextFilter '^Context of the shortcuts shown$'
 expect-accessible-name shortcutShowFilter '^Commands shown, by shortcut$'
 focus-widget shortcutGroupFilter
 key Tab
+expect-focus-widget shortcutRememberExpanded
+key Tab
 expect-focus-widget shortcutHeader
 mark
 key space

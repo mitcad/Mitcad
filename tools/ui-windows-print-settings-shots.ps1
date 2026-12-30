@@ -259,6 +259,8 @@ function Invoke-Mitcad([string]$Name, [string]$Dir, [string[]]$Arguments, [hasht
   # Folders of the run's own, not the user's.
   $info.EnvironmentVariables['MITCAD_AUTOSAVE_DIR'] = Join-Path $Dir 'autosave'
   $info.EnvironmentVariables['MITCAD_CRASH_DIR'] = Join-Path $Dir 'crashes'
+  $info.EnvironmentVariables['MITCAD_DEBUG_LOG_DIR'] = Join-Path $Dir 'session-logs'
+  $info.EnvironmentVariables['MITCAD_LIBRARIES_DIR'] = Join-Path $Dir 'libraries'
   $info.EnvironmentVariables['MITCAD_RESULT_STORE'] = 'off'
   $info.EnvironmentVariables['MITCAD_NO_UPDATE_CHECK'] = '1'
   foreach ($variable in $Environment.GetEnumerator()) {
@@ -494,7 +496,7 @@ mark
 command view.property_sets
 expect-log 'Property Sets opened for F1\.b0' 10
 expect-log 'Property sets row: print Print Process/' 10
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 dialog-resize 960 860
 sleep 500
 key End

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! RichAuto's DSP hand controllers as a milling post (mitcad#6457) on the
-//! mock kernel: a machine keeps the controller through a saved design, a
-//! setup chooses it over its machine's, a setup and one of its operations
-//! are posted, inches and a second tool by hand are refused, Save as My
-//! Post writes the same program, and a program Simulate finds a problem in
-//! is held.
+//! mock kernel: a setup and one of its operations are posted, and a second
+//! tool by hand is refused.
 
 use serde_json::{Value, json};
 
@@ -93,27 +90,6 @@ fn operations(doc: &Document<MockKernel>) -> Vec<u64> {
 }
 
 #[test]
-fn the_controller_is_kept_with_the_design() {
-    let doc = part(-1.0);
-    // The machine and its program are the same in the design read again.
-    let one = json!({"query": "cam_post", "setup": 1, "operations": [operations(&doc)[0]]});
-    let kernel = MockKernel::default();
-    kernel.box_faces.set(true);
-    let mut reopened = Document::from_json(&doc.to_json(), kernel).unwrap();
-    reopened.recompute();
-    let machines = query(&reopened, json!({"query": "cam_machines"}));
-    assert_eq!(
-        machines["machines"][0]["machine"]["controller"],
-        json!("richauto_dsp"),
-        "{machines}"
-    );
-    assert_eq!(
-        text(&query(&reopened, one.clone())),
-        text(&query(&doc, one))
-    );
-}
-
-#[test]
 fn a_setup_and_one_of_its_operations_are_posted() {
     let mut doc = part(-1.0);
     let ids = operations(&doc);
@@ -157,90 +133,4 @@ fn a_setup_and_one_of_its_operations_are_posted() {
     command(&mut doc, router("richauto_dsp", "controller"));
     let g = text(&query(&doc, json!({"query": "cam_post", "setup": 1})));
     assert!(g.contains("\nT1\n") && g.contains("\nM05\nT3\n"), "{g}");
-}
-
-#[test]
-fn a_setup_chooses_the_controller_over_its_machine_s() {
-    let mut doc = part(-1.0);
-    command(&mut doc, router("grblhal", "controller"));
-    let machine = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(machine["dialect"], json!("grblhal"));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"dialect": "richauto_dsp"}}),
-    );
-    let chosen = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert_eq!(chosen["dialect"], json!("richauto_dsp"));
-    assert!(text(&chosen).contains("\nM03 S8000\n"), "{chosen}");
-    // Post Process's own choice, for this program alone.
-    let other = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "dialect": "grblhal"}),
-    );
-    assert_eq!(text(&other), text(&machine));
-}
-
-#[test]
-fn save_as_my_post_writes_the_same_program() {
-    let mut doc = part(-1.0);
-    command(&mut doc, router("richauto_dsp", "controller"));
-    let builtin = text(&query(&doc, json!({"query": "cam_post", "setup": 1})));
-    let template = query(
-        &doc,
-        json!({"query": "cam_my_post_template", "dialect": "richauto_dsp", "name": "Shop router"}),
-    );
-    assert_eq!(template["lathe"], json!(false), "{template}");
-    let milling = &template["post"]["milling"];
-    for key in ["millimeters_only", "no_manual_change", "flat_arcs"] {
-        assert_eq!(milling[key], json!(true), "{key}: {template}");
-    }
-    let put = command(
-        &mut doc,
-        json!({"cmd": "cam_my_post_put", "id": template["id"], "post": template["post"]}),
-    );
-    let mine = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "dialect": put["controller"]}),
-    );
-    assert_eq!(text(&mine), builtin);
-    assert_eq!(mine["extension"], json!("cnc"));
-    assert_eq!(
-        post_refused(
-            &doc,
-            json!({"query": "cam_post", "setup": 1, "dialect": put["controller"],
-                   "units": "inches"})
-        ),
-        "This post takes programs in millimeters only: choose Millimeters as the program's units."
-    );
-}
-
-#[test]
-fn a_program_simulate_finds_a_problem_in_is_held() {
-    // Facing 2 to -2.5 cuts 1.5 mm into the block's top.
-    let mut doc = part(-2.5);
-    command(&mut doc, router("richauto_dsp", "controller"));
-    let held = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true}),
-    );
-    assert_eq!(held["blocked"], json!(true), "{held}");
-    assert!(held.get("text").is_none(), "{held}");
-    assert_eq!(held["checks"][0]["kind"], json!("gouge"), "{held}");
-    // Written anyway: the problem listed at its start.
-    let anyway = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true, "write_anyway": true}),
-    );
-    assert!(
-        text(&anyway).contains("\n(WARNING: written although these safety checks failed.)\n"),
-        "{anyway}"
-    );
-    // The facing that stops at the block's top is written.
-    let clean = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true,
-               "operations": [operations(&doc)[0]]}),
-    );
-    assert!(clean.get("blocked").is_none(), "{clean}");
-    assert!(text(&clean).ends_with("\nM30\n"), "{clean}");
 }

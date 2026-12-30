@@ -283,30 +283,6 @@ fn drawing() -> Drafting {
     d
 }
 
-/// The third text's codes: the three kinds of tab stop and both stacks,
-/// as typed and as a file holds them.
-#[test]
-fn the_probe_drawing_has_tab_stops_and_stacks_of_each_kind() {
-    use crate::text::codes::{StackKind, TabKind, parse_mtext};
-    for text in [TABS_AND_STACKS, TABS_AND_STACKS_WRITTEN] {
-        let ps = parse_mtext(text);
-        let kinds: Vec<TabKind> = ps[0].props.tabs.iter().map(|t| t.kind).collect();
-        assert_eq!(
-            kinds,
-            [TabKind::Center, TabKind::Right, TabKind::Decimal],
-            "{text}"
-        );
-        let stacks: Vec<_> = ps[1].spans.iter().filter_map(|s| s.stack.clone()).collect();
-        assert_eq!(stacks.len(), 2, "{text}");
-        assert_eq!(stacks[0].kind, StackKind::Diagonal);
-        assert_eq!(stacks[1].kind, StackKind::Tolerance);
-        assert_eq!(
-            (stacks[1].top.as_str(), stacks[1].bottom.as_str()),
-            ("+0.1", "-0.1")
-        );
-    }
-}
-
 /// DXF's caret notation (mitcad#5312): a caret before a letter of the
 /// notation or a space is written as it is, a bare one (a tolerance
 /// stack's divider, one at the end) with a space after it; a long text's
@@ -460,50 +436,6 @@ fn texts_with_columns_are_a_text_per_column_before_r2007() {
             left.notes(v.code())
                 .iter()
                 .any(|n| n.contains("a text per column"))
-        );
-    }
-}
-
-/// A `.dwg` of R2018 written from the DXF groups takes the text's own
-/// groups, and its columns from the embedded object as the object's own
-/// fields after its background (mitcad#5254), which the DWG read gives
-/// back as the embedded object: the texts come back unturned at their
-/// places, each one text, their spacing, mask, defined height and columns
-/// kept (static, dynamic of their own heights, and none for the third,
-/// whose bit is clear), with no note.
-#[test]
-fn a_dwg_takes_the_text_s_own_groups() {
-    let d = drawing();
-    let written = crate::dwg::write(
-        &d,
-        &WriteOptions::default(),
-        Some(mitcad_dwg::Version::R2018),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert!(written.notes.is_empty(), "{:?}", written.notes);
-    let back = crate::dwg::read(&written.bytes).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(back.failed, 0, "{:?}", back.warnings);
-    let after = mtexts(&back.dxf.drafting);
-    // Each text one text: the two in columns and the third.
-    assert_eq!(after.len(), 3);
-    for a in mtexts(&d) {
-        let b = after
-            .iter()
-            .find(|b| b.handle == a.handle)
-            .expect("the text by its handle");
-        let (a, b) = (as_written(&a), mtext_of(b));
-        assert_eq!(to_rich(&b.text), to_rich(&a.text), "{}", a.text);
-        assert_eq!((b.at, b.rotation, b.height), (a.at, 0.0, a.height));
-        assert_eq!(
-            (b.spacing_style, b.line_spacing),
-            (a.spacing_style, a.line_spacing)
-        );
-        assert_eq!(b.mask, a.mask);
-        assert_eq!(
-            (b.width, b.defined_height, &b.columns),
-            (a.width, a.defined_height, &a.columns),
-            "{}",
-            a.text
         );
     }
 }

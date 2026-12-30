@@ -10,9 +10,7 @@
 #   the sweep edited from the timeline opens in its panel with the free
 #   edge as its path, and a changed Orientation rebuilds it;
 #   the cut edge of the trimmed surface is a path the same way.
-# Run by tools/ui-surface-sweep-free-edge-test.sh (Linux),
-# tools/ui-windows-surface-sweep-free-edge-test.ps1 (Windows) and
-# tools/ui-macos-surface-sweep-free-edge-test.sh (macOS).
+# Run by tools/ui-surface-sweep-free-edge-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

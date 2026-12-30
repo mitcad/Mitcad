@@ -39,6 +39,12 @@ struct SurfacePatch {
 // whose counts, knots or poles do not make a B-spline surface, for no
 // patches or a tolerance that is not greater than zero, and, with
 // `closed`, for patches that leave edges open.
-ShapePtr patch_body(const std::vector<SurfacePatch>& patches, bool closed, double tolerance);
+//
+// `flat_as_planes` (mitcad#7254, a propeller blade's flat tip): a patch
+// whose poles lie in one plane becomes a face of that plane inside the
+// patch's boundary, so that a sketch and a measurement take it as a plane; a
+// side of it that is one point is no edge of the face.
+ShapePtr patch_body(const std::vector<SurfacePatch>& patches, bool closed, double tolerance,
+                    bool flat_as_planes = false);
 
 } // namespace mitcad::geometry

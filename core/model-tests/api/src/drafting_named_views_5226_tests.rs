@@ -2,10 +2,8 @@
 //! Named views of 2D drafting (mitcad#5226): `drafting_named_view` saves a
 //! window by its middle or its corners, of the model space or a sheet's
 //! paper space, renames, describes and deletes one, each one undo step;
-//! `drafting_named_views` lists them; View on the command line saves the
-//! window shown (`shown`) and a window by corners, and Restore gives the
-//! view's window as a view change with its sheet; the views and the active
-//! view written as DXF and read back.
+//! `drafting_named_views` lists them; the views and the active view written
+//! as DXF and read back.
 
 use serde_json::{Value, json};
 
@@ -62,32 +60,6 @@ fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9
 }
 
-/// Types each text (Enter for an empty one) on D1's command line, in the
-/// model space or with `sheet` on that sheet, telling it what is shown.
-fn typed(
-    doc: &mut Document<MockKernel>,
-    sheet: Option<usize>,
-    shown: Value,
-    texts: &[&str],
-) -> Value {
-    let mut last = Value::Null;
-    for text in texts {
-        let input = if text.is_empty() {
-            json!({"input": "enter"})
-        } else {
-            json!({"input": "text", "text": text})
-        };
-        let mut c = json!({"cmd": "drafting_command_line", "drawing": "D1", "input": input,
-                           "shown": shown});
-        if let Some(si) = sheet {
-            c["sheet"] = json!(si);
-        }
-        last = command(doc, c);
-        assert!(last.get("message").is_none(), "{text}: {last}");
-    }
-    last
-}
-
 #[test]
 fn views_are_saved_renamed_described_and_deleted_as_json() {
     let mut doc = drawing();
@@ -137,8 +109,25 @@ fn views_are_saved_renamed_described_and_deleted_as_json() {
     assert!(view(&views(&doc, "D1"), "Detail A").is_some());
     command(&mut doc, json!({"cmd": "redo"}));
 
+    // View's Restore from the model space names the view's sheet.
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_named_view", "drawing": "D1", "name": "Sheet",
+               "sheet": 0, "center": [210, 148.5], "height": 297}),
+    );
+    let mut r = Value::Null;
+    for text in ["v", "r", "Sheet"] {
+        r = command(
+            &mut doc,
+            json!({"cmd": "drafting_command_line", "drawing": "D1",
+                   "input": {"input": "text", "text": text}}),
+        );
+    }
+    assert_eq!(r["view"]["change"], "restore", "{r}");
+    assert_eq!(r["view"]["sheet"], 0, "{r}");
+
     // Refusals: both ways of a window, no size, no such view, a name DXF
-    // does not take.
+    // does not take, another view's name.
     for bad in [
         json!({"cmd": "drafting_named_view", "drawing": "D1", "name": "X",
                "window": [[0, 0], [1, 1]], "center": [0, 0], "height": 1}),
@@ -146,6 +135,8 @@ fn views_are_saved_renamed_described_and_deleted_as_json() {
                "window": [[0, 0], [5, 0]]}),
         json!({"cmd": "drafting_named_view", "drawing": "D1", "name": "Nothing",
                "category": "C"}),
+        json!({"cmd": "drafting_named_view", "drawing": "D1", "name": "Detail B",
+               "rename": "Title block"}),
         json!({"cmd": "drafting_named_view", "drawing": "D1", "name": "a:b",
                "center": [0, 0], "height": 1}),
     ] {
@@ -160,60 +151,6 @@ fn views_are_saved_renamed_described_and_deleted_as_json() {
     );
     assert_eq!(r["deleted"], "Detail B");
     assert!(view(&views(&doc, "D1"), "Detail B").is_none());
-}
-
-#[test]
-fn view_saves_and_restores_through_the_command_line() {
-    let mut doc = drawing();
-    let shown = json!([[0, 0], [100, 50]]);
-    // Save: the window shown, one undo step named after View.
-    let r = typed(&mut doc, None, shown.clone(), &["view", "s", "Plan"]);
-    assert_eq!(r["undo"], "View in the model space of Drawing1", "{r}");
-    let list = views(&doc, "D1");
-    let plan = view(&list, "Plan").unwrap_or_else(|| panic!("{list}"));
-    assert!(near(xy(&plan["center"]), [50.0, 25.0]), "{plan}");
-    // Window: a name and two corners.
-    typed(
-        &mut doc,
-        None,
-        shown.clone(),
-        &["v", "w", "Corner", "10,10", "30,20"],
-    );
-    let list = views(&doc, "D1");
-    let corner = view(&list, "Corner").unwrap();
-    assert!(near(xy(&corner["center"]), [20.0, 15.0]), "{corner}");
-    // A view of the sheet, saved on it.
-    typed(
-        &mut doc,
-        Some(0),
-        json!([[0, 0], [420, 297]]),
-        &["v", "s", "Sheet"],
-    );
-    assert_eq!(view(&views(&doc, "D1"), "Sheet").unwrap()["sheet"], 0);
-
-    // Restore: the window as a view change, no undo step; the sheet's
-    // view restored from the model space names its sheet.
-    let r = typed(&mut doc, None, shown.clone(), &["v", "r", "plan"]);
-    assert_eq!(r["view"]["change"], "restore", "{r}");
-    assert!(near(xy(&r["view"]["min"]), [0.0, 0.0]), "{r}");
-    assert!(near(xy(&r["view"]["max"]), [100.0, 50.0]), "{r}");
-    assert!(r.get("undo").is_none(), "{r}");
-    assert!(r["view"].get("sheet").is_none(), "{r}");
-    let r = typed(&mut doc, None, shown.clone(), &["v", "r", "Sheet"]);
-    assert_eq!(r["view"]["sheet"], 0, "{r}");
-    assert!(near(xy(&r["view"]["max"]), [420.0, 297.0]), "{r}");
-    // The names offered at Restore.
-    let r = typed(&mut doc, None, shown, &["v", "r"]);
-    let offered: Vec<&str> = r["prompt"]["options"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["name"].as_str().unwrap())
-        .collect();
-    assert!(
-        offered.contains(&"Plan") && offered.contains(&"Sheet"),
-        "{r}"
-    );
 }
 
 #[test]

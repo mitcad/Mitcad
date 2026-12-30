@@ -5,7 +5,8 @@
 //! joint, a rigid group and a constraint set) linked whole into two
 //! parents, renamed there and read again by Update Link, by Update All
 //! Links and by opening the parent. A name given in the parent stays, and
-//! a link saved before the names were recorded takes the design's once.
+//! a link saved before the names were recorded takes the design's once,
+//! which leaves the parent modified until it is saved (mitcad#7823).
 //! A library part's: `library_joints_tests` and
 //! `library_joint_options_tests`; a definition split by chosen parts:
 //! `link_tree_tests`; through the application: `tools/ui-linked-flexible-test.sh`.
@@ -179,9 +180,9 @@ impl Parent {
         parent
     }
 
-    /// The parent saved as `text`, opened: its links read again, then
-    /// computed, as the application does (links that are as their files
-    /// leave the computing to it).
+    /// The parent saved as `text`, opened: its links read again and the
+    /// parent marked as its file's, then computed, as the application does
+    /// (links that are as their files leave the computing to it).
     fn opened(&self, text: &str) -> (Self, Value) {
         let mut parent = Self {
             doc: Document::from_json(text, MockKernel::default()).unwrap(),
@@ -191,6 +192,11 @@ impl Parent {
             made: self.made.clone(),
         };
         let reply = parent.read("update_links", None);
+        let replaced = !reply["names_replaced"].as_array().unwrap().is_empty();
+        run(
+            &mut parent.doc,
+            json!({"cmd": "mark_saved", "names_replaced": replaced}),
+        );
         parent.doc.recompute();
         (parent, reply)
     }
@@ -398,5 +404,74 @@ fn a_link_saved_before_takes_the_names_once_and_a_name_given_here_stays() {
     write(&dir, &mechanism(40.0, &SECOND));
     opened.update();
     opened.check(&SECOND, 10.0, "following again");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// Whether the parent has unsaved changes, and whether its opening alone
+/// made them.
+fn unsaved(doc: &Document<MockKernel>) -> (bool, bool) {
+    let document = query(doc, json!({"query": "document"}));
+    (
+        document["modified"].as_bool().unwrap(),
+        document["names_replaced"] == true,
+    )
+}
+
+#[test]
+fn a_parent_whose_opening_replaced_names_is_modified_until_it_is_saved() {
+    let dir = mitcad_model::testing::unique_temp_dir("7823-modified");
+    write(&dir, &mechanism(40.0, &SECOND));
+    let parent = Parent::new(&dir);
+    // One name of each kind of relationship left behind.
+    let stale: Vec<(FeatureUid, &str)> = parent.made.iter().copied().zip(FIRST).collect();
+    let text = saved_before(&parent, &stale);
+
+    let (mut opened, reply) = parent.opened(&text);
+    assert_eq!(reply["names_replaced"], json!([opened.linked]), "{reply}");
+    assert_eq!(reply["messages"].as_array().unwrap().len(), FIRST.len());
+    opened.check(&SECOND, 10.0, "opened");
+    assert_eq!(unsaved(&opened.doc), (true, true));
+    // Update All Links finds nothing to do, and the change stays.
+    assert_eq!(opened.read("update_link", None)["updated"], json!([]));
+    assert_eq!(unsaved(&opened.doc), (true, true));
+    // An edit is one more change, its undo leaves the opening's.
+    opened.doc.rename_feature(opened.made[3], "My lid").unwrap();
+    assert_eq!(unsaved(&opened.doc), (true, false));
+    assert_eq!(
+        query(&opened.doc, json!({"query": "changes_since_saved"})),
+        json!({"known": true, "steps": ["Rename Mount to My lid"]})
+    );
+    opened.doc.undo().unwrap();
+    assert_eq!(unsaved(&opened.doc), (true, true));
+    // Saved without another edit, it opens as its file is.
+    let saved = opened.doc.to_json();
+    run(&mut opened.doc, json!({"cmd": "mark_saved"}));
+    assert_eq!(unsaved(&opened.doc), (false, false));
+    let (again, reply) = parent.opened(&saved);
+    assert_eq!(reply["names_replaced"], json!([]), "{reply}");
+    assert_eq!(reply["messages"], json!([]), "{reply}");
+    again.check(&SECOND, 10.0, "saved and opened");
+    assert_eq!(unsaved(&again.doc), (false, false));
+
+    // Names that match are only recorded.
+    let (matching, reply) = parent.opened(&saved_before(&parent, &[]));
+    assert_eq!(reply["names_replaced"], json!([]), "{reply}");
+    assert_eq!(unsaved(&matching.doc), (false, false));
+
+    // The design changed as well: the names come with its definitions.
+    write(&dir, &mechanism(5.0, &THIRD));
+    let (changed, reply) = parent.opened(&text);
+    assert_eq!(reply["names_replaced"], json!([changed.linked]), "{reply}");
+    changed.check(&THIRD, 5.0, "changed");
+    assert_eq!(unsaved(&changed.doc), (true, true));
+    // A recorded name that follows the design, and one given here, are an
+    // ordinary reading of the link.
+    let mut own = Document::from_json(&saved, MockKernel::default()).unwrap();
+    own.rename_feature(parent.made[3], "My lid").unwrap();
+    let (own, reply) = parent.opened(&own.to_json());
+    assert_eq!(reply["updated"], json!([own.linked]), "{reply}");
+    assert_eq!(reply["names_replaced"], json!([]), "{reply}");
+    assert_eq!(own.names()[3], "My lid");
+    assert_eq!(unsaved(&own.doc), (false, false));
     mitcad_model::testing::remove_temp(&dir);
 }

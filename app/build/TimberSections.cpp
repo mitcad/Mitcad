@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QJsonObject>
 
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad::build {
 
 namespace {
@@ -31,8 +33,8 @@ QString sectionText(const QJsonValue& value, bool withUnit) {
   if (!std::isfinite(width) || !std::isfinite(height)) {
     return QString();
   }
-  const QString size = QStringLiteral("%1x%2").arg(height, 0, 'g', 6).arg(width, 0, 'g', 6);
-  return withUnit ? size + QStringLiteral(" mm") : size;
+  const QString size = QStringLiteral("%1 × %2").arg(height, 0, 'g', 6).arg(width, 0, 'g', 6);
+  return keptOnOneLine(withUnit ? size + QStringLiteral(" mm") : size);
 }
 
 bool namedNominals(const QJsonArray& rows) {

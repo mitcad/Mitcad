@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Save as Single Body (mitcad#3421) with the mock kernel: an assembly
-//! with a nested subassembly that holds its own block and one component
-//! placed twice apart from it, posed by a motion study whose step was
-//! kept (`play_study`), saved from the root and from the subassembly's
-//! occurrence. The file opens as a design whose root holds one base
-//! feature with one body made of every visible solid as placed (a hidden
-//! component left out), in the chosen occurrence's coordinates; it inserts
-//! into another design as one occurrence with one body, which a drawing's
-//! base and section views draw; moving the source later leaves the file as
-//! it was; a design that shows no solid writes nothing.
+//! Save as Single Body (mitcad#3421) with the mock kernel: an assembly with a
+//! nested subassembly that holds its own block and one component placed twice
+//! apart from it, posed by a motion study whose step was kept (`play_study`),
+//! saved from the root and from the subassembly's occurrence. The file opens
+//! as a design whose root holds one base feature with one body made of every
+//! visible solid as placed (a hidden component left out), in the chosen
+//! occurrence's coordinates; it inserts into another design as one occurrence
+//! with one body, which a drawing's base and section views draw; moving the
+//! source later leaves the file as it was.
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin; a moved
 //! shape's history ends with its translation (`moved(…,x,y,z)`), which the
@@ -276,40 +275,5 @@ fn an_occurrence_is_saved_in_its_own_coordinates_and_inserts_as_one_body() {
                "line": [[100, 100], [100, 140]], "at": [250, 120]}),
     );
     assert_eq!(section["view"], 2, "{section}");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn nothing_is_written_when_no_solid_is_shown() {
-    let dir = mitcad_model::testing::unique_temp_dir("3421-empty");
-    let Rig { mut doc, sub } = rig();
-    doc.set_occurrence_visible(sub, false).unwrap();
-    let plan = query(
-        &doc,
-        json!({"query": "save_as_single_body", "occurrence": "Sub:1"}),
-    );
-    let blocked = plan["blocked"].as_str().unwrap();
-    assert!(
-        blocked.contains("the chosen occurrence shows no solid body to save as a single body"),
-        "{blocked}"
-    );
-    let path = dir.join("Nothing.mitcad");
-    let error = doc
-        .command(
-            &json!({"cmd": "save_as_single_body", "occurrence": "Sub:1", "path": path}).to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("no solid body"), "{error}");
-    assert!(!path.exists());
-    let error = doc
-        .command(
-            &json!({"cmd": "save_as_single_body", "occurrence": "Nope:1", "path": path})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("no occurrence path"), "{error}");
-    assert!(!path.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

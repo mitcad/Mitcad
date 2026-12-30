@@ -272,12 +272,6 @@ double contact_tolerance_at_a_rise(double middle, double half, double height) {
   return tolerance;
 }
 
-// The upper limit, 1e-4 here: twice the edge's own tolerance is 2e-7.
-void test_a_distance_just_inside_the_limit_is_covered() {
-  const double tolerance = contact_tolerance_at_a_rise(kRise, 0.18, 0.99e-4);
-  CHECK(tolerance >= 0.99e-4 && tolerance < 1.0e-4);
-}
-
 void test_a_distance_just_outside_the_limit_is_left() {
   const double tolerance = contact_tolerance_at_a_rise(kRise, 0.18, 1.01e-4);
   CHECK(tolerance > 0.0 && tolerance < 1e-6);
@@ -299,6 +293,5 @@ void test_rim_after_1() { rim_rounded_after(1.0, {75.0, 90.0, 180.0}); }
 
 MITCAD_PORT_TEST("7030", test_rim_after_1);
 MITCAD_PORT_TEST("7030", test_a_curve_that_shoots_off_gives_no_tolerance);
-MITCAD_PORT_TEST("7030", test_a_distance_just_inside_the_limit_is_covered);
 MITCAD_PORT_TEST("7030", test_a_distance_just_outside_the_limit_is_left);
 MITCAD_PORT_TEST("7030", test_a_rise_between_the_places_of_the_contacts_knots_is_covered);

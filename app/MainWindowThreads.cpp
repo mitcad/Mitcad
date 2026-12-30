@@ -143,7 +143,8 @@ void MainWindow::showThreads(const std::vector<BodyDisplay>& bodies) {
       // it machines, which may be a linked one.
       const auto entry = m_snapshot.bodies.constFind(uid);
       const bool machined = maker != nullptr && entry != m_snapshot.bodies.cend() &&
-                            entry->component != maker->component && entry->component != maker->madeComponent;
+                            entry->component != maker->component && entry->component != maker->madeComponent &&
+                            !maker->madeComponents.contains(entry->component);
       // Any body may have a copy of a linked one's faces once something is
       // copied; the model says at once which have none.
       if (maker == nullptr || machined || copied || madeElsewhere(*maker)) {

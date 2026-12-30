@@ -13,7 +13,7 @@ use mitcad_tetmesh::surface::SurfaceMesh;
 use mitcad_tetmesh::surface_sizing::{SPLIT, SizedSurface, size_surface};
 use mitcad_tetmesh::{MeshSizes, SurfaceTolerance};
 use mitcad_vec3::{self as v3, Vec3};
-use support::{box_surface, solid_cylinder};
+use support::{box_surface, rounded_tube, solid_cylinder};
 
 fn boundary(surface: &SurfaceMesh) -> BoundarySurface {
     let t = &surface.triangulation;
@@ -101,6 +101,62 @@ fn a_long_bars_faces_are_split_to_the_size_and_keep_their_shape() {
         &SurfaceOptions::default(),
     )
     .expect("the sized surface is valid");
+}
+
+/// Halving the long needles of a rounding makes about two of each, not three
+/// (mitcad#7364). A round bar of 4.5 mm radius and 440 mm has 20 strips along
+/// it; at 10 mm their length is halved six times, which asks for 64 pairs of
+/// triangles on each, 2 560 in all. By a model of the splits and flips they
+/// were 29 160, and are 3 840 now.
+#[test]
+fn a_roundings_needles_do_not_multiply_as_they_are_split() {
+    let given = boundary(&solid_cylinder(4.5, 440.0, 20, 1));
+    let tolerance = SurfaceTolerance {
+        deviation: 5.0,
+        angle: std::f64::consts::PI / 10.0,
+    };
+    let sized = size_surface(&given, &|_: [f64; 3]| 10.0, &tolerance).expect("a sized surface");
+    assert_eq!(sized.report.stopped, None);
+    let longest = longest_edge(&sized);
+    assert!(longest <= SPLIT * 10.0 + 1e-9, "{longest}");
+    assert!(sized.triangles.len() < 2 * 2_560, "{:?}", sized.report);
+    BoundarySurface::new(
+        &sized.points,
+        &sized.triangles,
+        &sized.tri_face,
+        &SurfaceOptions::default(),
+    )
+    .expect("the sized surface is valid");
+}
+
+/// The two sides of a thin tube's roundings keep apart when its elements are
+/// larger than the roundings (mitcad#7364). Flips and collapses each small
+/// against the last facets made one facet of a whole rounding, 4.5 mm outside
+/// and 1.5 mm inside the wall of 1.5 mm; those two lie in one plane, the
+/// remeshed surface crossed itself, and the surface sized by splits and flips
+/// alone did too. The slanted end makes the strips along the tube of different
+/// lengths, as a joint does.
+#[test]
+fn a_thin_tubes_roundings_keep_their_wall() {
+    let sizes = MeshSizes {
+        max_size: Some(500.0),
+        curvature: 5.0,
+        growth: 2.0,
+        ..MeshSizes::default()
+    };
+    for slope in [0.33, 0.0] {
+        let tube = rounded_tube(440.0, slope, 5);
+        tube.check().expect("a closed tube");
+        let report = size_report(&tube, &sizes).expect("a report");
+        let sizing = &report.sizing;
+        assert!(!sizing.unrelaxed, "{slope}: {sizing:?}");
+        assert_eq!(sizing.stopped, None, "{slope}");
+        assert_eq!(report.refused, None, "{slope}: {sizing:?}");
+        assert!(
+            20 * sizing.needles < sizing.triangles,
+            "{slope}: {sizing:?}"
+        );
+    }
 }
 
 #[test]

@@ -22,17 +22,24 @@
 #      leaves a sketch only with a preference that is off by default.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). The design is written to
-# UI_DENSE_CANCEL_WORK (build/ui-dense-sketch-cancel by default).
+# UI_DENSE_CANCEL_WORK, which is left, or else to a temporary folder.
 # Usage: tools/ui-dense-sketch-cancel-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-WORK=${UI_DENSE_CANCEL_WORK:-$here/../build/ui-dense-sketch-cancel}
-mkdir -p "$WORK"
-WORK=$(cd "$WORK" && pwd)
-ui_clear_design_locks "$WORK"
-trap 'ui_cleanup' EXIT
+WORK=${UI_DENSE_CANCEL_WORK:-}
+if [ -n "$WORK" ]; then
+  mkdir -p "$WORK"
+  WORK=$(cd "$WORK" && pwd)
+  ui_clear_design_locks "$WORK"
+  trap 'ui_cleanup' EXIT
+else
+  root=$(cd "$here/.." && pwd)
+  mkdir -p "$root/build"
+  WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-dense-sketch-cancel.XXXXXX") || exit 2
+  trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
+fi
 
 export MITCAD_LOG_TIMING=1
 # ui_key_ready: Ctrl+Return after a progress dialog that closed itself.

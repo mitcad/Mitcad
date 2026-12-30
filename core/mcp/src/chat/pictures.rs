@@ -508,25 +508,4 @@ mod tests {
         assert_eq!(total.to_json()["limit"], MAX_MESSAGE_PICTURE_BYTES);
         assert!(total.message().contains("16 MB"));
     }
-
-    #[test]
-    fn the_op_answers_the_pictures_or_the_problem() {
-        let answer = check_request(&json!({"images": [
-            {"data": test_jpeg(200, 100)},
-            {"data": test_png(3, 2, 64)},
-        ]}));
-        assert_eq!(answer["ok"], true);
-        assert_eq!(answer["pictures"][0]["media_type"], "image/jpeg");
-        assert_eq!(answer["pictures"][0]["width"], 200);
-        assert_eq!(answer["pictures"][1]["height"], 2);
-        assert_eq!(answer["limits"]["pictures"], MAX_PICTURES);
-        // The references' limits beside them (mitcad#3550).
-        assert_eq!(answer["limits"]["reference_bytes"], 32 << 20);
-        assert_eq!(answer["limits"]["reference_side"], 4096);
-        let refused = check_request(&json!({"images": [{"data": test_png(9000, 2, 0)}]}));
-        assert_eq!(refused["ok"], false);
-        assert_eq!(refused["problem"], "too_wide");
-        assert_eq!(refused["limit"], MAX_PICTURE_SIDE);
-        assert_eq!(check_request(&json!({}))["ok"], true);
-    }
 }

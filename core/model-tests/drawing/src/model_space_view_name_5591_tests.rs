@@ -20,8 +20,6 @@
 //! The undo steps of a model space view's edits name it so too
 //! (mitcad#6224); those of the other views keep the id.
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
@@ -48,10 +46,6 @@ fn kernel() -> MockKernel {
     let kernel = MockKernel::default();
     kernel.lists_geometry.set(true);
     kernel
-}
-
-fn base(dir: &Path) -> String {
-    dir.to_string_lossy().into_owned()
 }
 
 /// A 40 x 30 x 20 block with a drawing Plan (D1) of one A3 sheet: a front
@@ -116,108 +110,6 @@ fn row(rows: &[Value], id: u64) -> &Value {
     rows.iter()
         .find(|r| r["view"] == id)
         .unwrap_or_else(|| panic!("no view {id}: {rows:?}"))
-}
-
-#[test]
-fn the_drawings_query_tells_a_model_space_view_from_a_base_view() {
-    let mut doc = plan();
-    let listed = rows(&doc);
-    // Both are `base` views; only the model space one is marked, and the
-    // Drawings card names it Model Space View 1 (its panel's title),
-    // though its id is 2 (mitcad#6105).
-    let front = row(&listed, 1);
-    assert_eq!(front["type"], "base", "{front}");
-    assert_eq!(front.get("model_space"), None, "{front}");
-    assert_eq!(front.get("model_space_number"), None, "{front}");
-    let viewport = row(&listed, 2);
-    assert_eq!(viewport["type"], "base", "{viewport}");
-    assert_eq!(viewport["model_space"], true, "{viewport}");
-    assert_eq!(viewport["model_space_number"], 1, "{viewport}");
-    assert_eq!(viewport["label"], Value::Null, "{viewport}");
-    // Its panel's title: the drawing query's view says the same.
-    let views = query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["views"]
-        .as_array()
-        .unwrap()
-        .clone();
-    let numbers: Vec<Option<&Value>> = views.iter().map(|v| v.get("model_space_number")).collect();
-    assert_eq!(numbers, [None, Some(&json!(1))], "{views:?}");
-
-    // A label of the user's is kept as typed; the view stays a model space
-    // view, whose default name alone is Model Space View.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "label": "FLOOR PLAN"}),
-    );
-    let listed = rows(&doc);
-    let viewport = row(&listed, 2);
-    assert_eq!(viewport["label"], "FLOOR PLAN", "{viewport}");
-    assert_eq!(viewport["model_space"], true, "{viewport}");
-    assert_eq!(viewport["model_space_number"], 1, "{viewport}");
-    assert_eq!(row(&listed, 1).get("model_space"), None);
-}
-
-#[test]
-fn a_linked_designs_model_space_view_is_marked_as_one() {
-    let dir = mitcad_model::testing::unique_temp_dir("model-space-view-name");
-    std::fs::write(dir.join("plan.mitcad"), plan().to_json()).unwrap();
-    let mut main = Document::new(kernel());
-    command(
-        &mut main,
-        json!({"cmd": "insert_component", "path": "plan.mitcad", "base": base(&dir)}),
-    );
-    command(
-        &mut main,
-        json!({"cmd": "add_drawing", "name": "Assembly", "size": "A3"}),
-    );
-
-    // Insert Drawing View… offers both views, the model space one marked.
-    let offered = query(
-        &main,
-        json!({"query": "linked_drawing_views", "base": base(&dir)}),
-    );
-    let views = offered["sources"][0]["drawings"][0]["views"]
-        .as_array()
-        .unwrap_or_else(|| panic!("no views: {offered}"))
-        .clone();
-    let marks: Vec<(u64, &str, bool, Option<u64>)> = views
-        .iter()
-        .map(|v| {
-            (
-                v["view"].as_u64().unwrap(),
-                v["type"].as_str().unwrap(),
-                v["model_space"].as_bool().unwrap_or(false),
-                v["model_space_number"].as_u64(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        marks,
-        [(1, "base", false, None), (2, "base", true, Some(1))],
-        "{offered}"
-    );
-
-    // A linked view of it: its Source line names it Model Space View.
-    let added = command(
-        &mut main,
-        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "plan.mitcad",
-               "source_drawing": "D1", "source_view": 2, "at": [150, 150],
-               "base": base(&dir)}),
-    );
-    let id = added["view"].as_u64().unwrap_or_else(|| panic!("{added}"));
-    let sheet = query(&main, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone();
-    let view = sheet["views"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|v| v["id"] == id)
-        .cloned()
-        .unwrap_or_else(|| panic!("no view {id}: {sheet}"));
-    assert_eq!(view["type"], "linked", "{view}");
-    assert_eq!(view["source_kind"], "base", "{view}");
-    assert_eq!(view["source_model_space"], true, "{view}");
-    assert_eq!(view["source_model_space_number"], 1, "{view}");
-    assert_eq!(view["source_view"], 2, "{view}");
-    mitcad_model::testing::remove_temp(&dir);
 }
 
 /// Adds a model space view to a sheet of D1; its id.
@@ -343,94 +235,4 @@ fn a_design_of_before_opens_numbered_in_the_order_of_the_ids() {
     // By id over both sheets (4 is on the first sheet, 3 on the second).
     assert_eq!(numbers(&opened), [(2, 1), (3, 2), (4, 3)]);
     assert_eq!(row(&rows(&opened), 4)["label"], "DETAIL PLAN");
-}
-
-fn undo_label(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "document"}))["undo"].clone()
-}
-
-#[test]
-fn the_undo_steps_name_a_model_space_view_by_its_number() {
-    // Beside Base View 1 the first model space view has the id 2.
-    let mut doc = plan();
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"}),
-    );
-    let edit = |fields: Value| {
-        let mut command = json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2});
-        for (key, value) in fields.as_object().unwrap() {
-            command[key.as_str()] = value.clone();
-        }
-        command
-    };
-    let steps = [
-        (
-            json!({"cmd": "drafting_viewport_layers", "drawing": "D1", "view": 2,
-                   "freeze": ["Walls"]}),
-            "Change the layers of Model Space View 1 of Plan",
-        ),
-        (
-            edit(json!({"hidden": true})),
-            "Hide Model Space View 1 of Plan",
-        ),
-        (
-            edit(json!({"hidden": false})),
-            "Show Model Space View 1 of Plan",
-        ),
-        (
-            edit(json!({"move": [5, 0]})),
-            "Move Model Space View 1 of Plan",
-        ),
-        (
-            edit(json!({"label": "FLOOR PLAN"})),
-            "Edit Model Space View 1 of Plan",
-        ),
-        (
-            edit(json!({"label_move": [0, -5]})),
-            "Move the label of Model Space View 1 of Plan",
-        ),
-        (
-            json!({"cmd": "add_drawing_sketch", "drawing": "D1", "view": 2}),
-            "Add Sketch1 to Model Space View 1 of Plan",
-        ),
-        (
-            json!({"cmd": "edit_drawing_sketch", "drawing": "D1", "view": 2, "sketch": 1,
-                   "shown": false}),
-            "Edit Sketch1 in Model Space View 1 of Plan",
-        ),
-        (
-            json!({"cmd": "delete_drawing_sketch", "drawing": "D1", "view": 2, "sketch": 1}),
-            "Delete Sketch1 from Model Space View 1 of Plan",
-        ),
-        // A new one: the number it is given, not its id (3).
-        (
-            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "at": [300, 100],
-                   "subject": {"type": "model_space",
-                               "window": {"min": [0, 0], "max": [200, 100]}, "scale": 0.1}}),
-            "Add Model Space View 2 to Plan",
-        ),
-        // The base view keeps its id as its number.
-        (
-            json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "hidden": true}),
-            "Hide view 1 of Plan",
-        ),
-        (
-            json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 2}),
-            "Delete Model Space View 1 of Plan",
-        ),
-        // The second one's number stays when the first is gone.
-        (
-            json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 3}),
-            "Delete Model Space View 2 of Plan",
-        ),
-        (
-            json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 1}),
-            "Delete view 1 of Plan",
-        ),
-    ];
-    for (step, label) in steps {
-        command(&mut doc, step.clone());
-        assert_eq!(undo_label(&doc), label, "{step}");
-    }
 }

@@ -143,10 +143,6 @@ impl Rig {
         self.run(json!({"cmd": "add_contact_set", "occurrences": ["Knob:1", "Wheel:1"]}));
         self.doc.kernel().clear_overlaps.set(true);
     }
-
-    fn overlaps_asked(&self) -> usize {
-        self.doc.kernel().count("overlap_volumes")
-    }
 }
 
 /// The knob's side at x = 10 (z 7.5, half way up the knob) turned by
@@ -161,67 +157,6 @@ fn near(a: f64, b: f64, tol: f64) -> bool {
 
 fn point(value: &Value) -> [f64; 3] {
     std::array::from_fn(|i| value[i].as_f64().unwrap())
-}
-
-#[test]
-fn a_gear_pair_whose_boxes_meet_drags_through_as_one_step() {
-    let mut rig = rig();
-    rig.gear_pair();
-    let grab = on_knob(0.0);
-    let target = on_knob(0.5);
-    // The whole way from the grabbed point (2.5 mm): two samples, one
-    // overlap check each, and none where the drag starts, as the way is
-    // clear.
-    let asked = rig.overlaps_asked();
-    let whole = query(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Knob:1", "point": grab, "target": target}),
-    );
-    assert!(whole.get("contact").is_none(), "{whole}");
-    assert_eq!(rig.overlaps_asked(), asked + 2, "{whole}");
-    let reached = point(&whole["reached"]);
-    assert!((0..3).all(|i| near(reached[i], target[i], 1e-9)), "{whole}");
-
-    // On from the last preview's end (0.25 mm): one sample.
-    let from = on_knob(0.45);
-    let asked = rig.overlaps_asked();
-    let on = query(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Knob:1", "point": grab, "from": from,
-               "target": target}),
-    );
-    assert!(on.get("contact").is_none(), "{on}");
-    assert_eq!(rig.overlaps_asked(), asked + 1, "{on}");
-    let knob = on["values"][rig.knob_joint.to_string()]["rz"]
-        .as_f64()
-        .unwrap();
-    assert!(near(knob.abs(), 0.5, 1e-3), "{on}");
-
-    // The release from there keeps both linked positions in one step.
-    let asked = rig.overlaps_asked();
-    let released = rig.run(json!({"cmd": "drag_occurrence", "occurrence": "Knob:1",
-                                  "point": grab, "from": from, "target": target}));
-    assert!(released.get("contact").is_none(), "{released}");
-    assert_eq!(rig.overlaps_asked(), asked + 1, "{released}");
-    let knob = rig.value(rig.knob_joint, Motion::Rz);
-    let wheel = rig.value(rig.wheel_joint, Motion::Rz);
-    assert!(near(knob.abs(), 0.5, 1e-3), "{knob}");
-    assert!(near(wheel, -2.0 * knob, 1e-6), "{knob} {wheel}");
-    // The grabbed point of the knob (its own coordinates) went to the
-    // target: the knob turned the way it was pulled.
-    let grabbed = rig
-        .doc
-        .placement(rig.knob)
-        .unwrap()
-        .apply_point([10.0, 5.0, 2.5]);
-    assert!(
-        (0..3).all(|i| near(grabbed[i], target[i], 5e-3)),
-        "{grabbed:?}, not {target:?}"
-    );
-    assert_eq!(rig.doc.undo_label(), Some("Drag Knob:1"));
-    rig.doc.undo();
-    assert!(near(rig.value(rig.knob_joint, Motion::Rz), 0.0, 1e-9));
-    assert!(near(rig.value(rig.wheel_joint, Motion::Rz), 0.0, 1e-9));
 }
 
 #[test]

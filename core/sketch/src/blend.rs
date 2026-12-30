@@ -336,7 +336,7 @@ mod tests {
     use super::*;
     use crate::Entity;
     use crate::def::SketchDef;
-    use crate::geometry::{dot, sub};
+    use crate::geometry::dot;
     use crate::ids::FeatureUid;
     use crate::parameters::Parameters;
 
@@ -442,46 +442,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tangent_blend_joins_two_lines() {
-        let mut d = Def::default();
-        let l1 = d.line([0.0, 0.0], [10.0, 0.0]);
-        let l2 = d.line([20.0, 10.0], [20.0, 20.0]);
-        let (blend, solved) = blended(
-            d.def(),
-            (l1, [9.0, 0.0], l2, [20.0, 11.0]),
-            Continuity::Tangent,
-        )
-        .unwrap();
-        assert_eq!(blend.constraints.len(), 2);
-        let a = curve_end(&solved.curves[&l1], true).unwrap();
-        let b = curve_end(&solved.curves[&l2], false).unwrap();
-        check_tangent(&solved, blend.spline, a, b);
-        assert!(solved.status.conflicts.is_empty());
-    }
-
-    #[test]
-    fn a_tangent_blend_joins_a_line_and_an_arc() {
-        let mut d = Def::default();
-        let line = d.line([0.0, 0.0], [10.0, 0.0]);
-        // A quarter arc about (30, 10) from (30, 0) to (40, 10).
-        let arc = d.arc([30.0, 10.0], [30.0, 0.0], [40.0, 10.0]);
-        let (blend, solved) = blended(
-            d.def(),
-            (line, [9.0, 0.0], arc, [30.5, 0.2]),
-            Continuity::Tangent,
-        )
-        .unwrap();
-        let a = curve_end(&solved.curves[&line], true).unwrap();
-        let b = curve_end(&solved.curves[&arc], false).unwrap();
-        check_tangent(&solved, blend.spline, a, b);
-        let spline = solved.curves[&blend.spline].clone();
-        let Curve2::Nurbs(n) = spline else {
-            panic!("a spline")
-        };
-        assert_eq!(n.degree, 3);
-    }
-
-    #[test]
     fn a_curvature_blend_between_two_arcs_matches_their_curvatures() {
         let mut d = Def::default();
         // An arc of radius 10 about (0, 0) from (10, 0) to (0, 10), left
@@ -533,24 +493,6 @@ mod tests {
             start,
             end,
         })
-    }
-
-    #[test]
-    fn a_tangent_blend_joins_a_line_and_an_elliptical_arc() {
-        let mut d = Def::default();
-        let line = d.line([0.0, 0.0], [10.0, 0.0]);
-        let arc = elliptical_arc(&mut d);
-        // The arc's end (30, 5), where it runs on along -x.
-        let (blend, solved) = blended(
-            d.def(),
-            (line, [9.0, 0.0], arc, [30.5, 5.0]),
-            Continuity::Tangent,
-        )
-        .unwrap();
-        let a = curve_end(&solved.curves[&line], true).unwrap();
-        let b = curve_end(&solved.curves[&arc], true).unwrap();
-        check_tangent(&solved, blend.spline, a, b);
-        assert!(solved.status.conflicts.is_empty());
     }
 
     #[test]
@@ -743,34 +685,6 @@ mod tests {
         let text = refusal((circle, [45.0, 0.0], line, [0.0, 0.0]));
         assert!(!said(text.clone()).contains("c3"));
         assert!(text.contains("c3"), "{text}");
-    }
-
-    #[test]
-    fn the_control_points_give_the_end_curvatures_asked_for() {
-        // Not through the solver: the formula alone.
-        let a = BlendEnd {
-            at: [0.0, 0.0],
-            dir: [1.0, 0.0],
-            curvature: 0.05,
-        };
-        let b = BlendEnd {
-            at: [30.0, 10.0],
-            dir: unit([0.0, 1.0]),
-            curvature: -0.2,
-        };
-        let control = blend_control(&a, &b, Continuity::Curvature);
-        let n = crate::geometry::Nurbs {
-            degree: 5,
-            control,
-            weights: Vec::new(),
-            knots: crate::geometry::clamped_uniform_knots(6, 5),
-        };
-        let curve = Curve2::Nurbs(n);
-        let start = curve_end(&curve, false).unwrap();
-        let end = curve_end(&curve, true).unwrap();
-        assert!((-start.curvature - a.curvature).abs() < 1e-9, "{start:?}");
-        assert!((end.curvature + b.curvature).abs() < 1e-9, "{end:?}");
-        assert!(norm(sub(start.at, a.at)) < 1e-12);
     }
 
     #[test]

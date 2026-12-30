@@ -22,8 +22,7 @@
 #      (mitcad#1608): no refusal, width is kept as a user parameter that
 #      k5 uses, and no name is removed.
 # The design also holds the user parameter spacing = 40 mm.
-# Run by tools/ui-sketch-remove-dimension-name-test.sh (Linux) and
-# tools/ui-windows-sketch-remove-dimension-name-test.ps1 (Windows).
+# Run by tools/ui-sketch-remove-dimension-name-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

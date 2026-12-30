@@ -4,7 +4,8 @@
 // Whether the Build tab has the group Piping (mitcad#7161): while a piping
 // library for Pro or Enterprise subscribers is on this computer, or MitCad
 // Cloud lets the account download one. Else the program shows nothing of it
-// and says nothing of subscriptions.
+// and says nothing of subscriptions. A run with --experimental always has it
+// (framework/Unfinished.hpp, mitcad#7998).
 //
 // One for the application (instance()). What is on this computer is read by
 // `library_piping` on a thread of its own, at the start and whenever a
@@ -23,6 +24,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 class QJsonObject;
 
@@ -34,8 +36,11 @@ class PipingLibraries : public QObject {
   Q_OBJECT
 
 public:
-  // The command it shows and hides.
+  // The commands it shows and hides: Piping, and Piping Component, Insert
+  // from Library with the components for pipes.
   static QString commandId() { return QStringLiteral("build.piping"); }
+  static QString componentCommandId() { return QStringLiteral("build.piping_component"); }
+  static QStringList commandIds() { return {commandId(), componentCommandId()}; }
 
   static PipingLibraries& instance();
 

@@ -1005,6 +1005,21 @@ pub(super) struct Shown {
     pub(super) flipped: bool,
 }
 
+impl Shown {
+    /// Into its occurrence's own coordinates, for a view oriented in it
+    /// (mitcad#3661): `back` the inverse of the occurrence's placement. The
+    /// one body of a Flat Pattern view lies in its own component's
+    /// (mitcad#7661), as [`DrawingFlatOps::flat_shown`] has it for the
+    /// view's direction.
+    fn turn_back(&mut self, back: &Transform) {
+        self.transform = if self.flat {
+            Transform::IDENTITY
+        } else {
+            back.after(&self.transform)
+        };
+    }
+}
+
 /// A body of the subject of a view that alone hides some of them
 /// (mitcad#6258).
 #[derive(Debug, Clone, PartialEq)]
@@ -3956,7 +3971,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // nothing of the view, its derived views or its picks.
                 if let Some(back) = self.frame_back(drawing.component, sheet, view.id) {
                     for s in &mut shown {
-                        s.transform = back.after(&s.transform);
+                        s.turn_back(&back);
                     }
                     exploded.turn(&back);
                 }
@@ -4726,6 +4741,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // A cut sheet (mitcad#853): its material's size and its
                 // parts as its sheet's views.
                 let sheets: Vec<Value> = match &d.cut_sheet {
+                    Some(cut) if let Some(plan) = &cut.saw => {
+                        super::cut_sheets::saw::listed(self, plan)
+                    }
                     Some(cut) => vec![json!({
                         "name": d.sheets.first().map_or("Sheet1", |s| s.name.as_str()),
                         "size": super::cut_sheets::listed_size(self, cut),
@@ -4801,6 +4819,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     "drawing": d.uid,
                     "name": d.name,
                     "kind": if d.cut_sheet.is_some() { "cut_sheet" } else { "drawing" },
+                    "saw_plan": d.cut_sheet.as_ref().is_some_and(|c| c.saw.is_some()),
                     "component": d.component,
                     "component_name": self.assembly().name(d.component),
                     "exported": d.exported,
@@ -4814,6 +4833,15 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
     fn drawing_json(&self, query: &DrawingQuery) -> Result<Value, ApiError> {
         let drawing = self.find_drawing(&query.drawing)?;
         // A cut sheet (mitcad#853): its parts as views.
+        if let Some(plan) = drawing.cut_sheet.as_ref().and_then(|c| c.saw.as_ref()) {
+            return super::cut_sheets::saw::drawing_json(
+                self,
+                drawing,
+                plan,
+                query.sheet,
+                query.geometry,
+            );
+        }
         if drawing.cut_sheet.is_some() {
             if query.sheet > 0 {
                 return Err(ApiError(format!(
@@ -5662,13 +5690,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 // pattern cannot be made is refused with the reason.
                 let direction = match &subject {
                     Subject::FlatPattern { .. } => {
-                        let (shown, _) = self
-                            .subject_shown(old.component, &subject)
+                        let s = self
+                            .flat_shown(old.component, &subject, frame)
                             .map_err(ApiError)?;
-                        let s = shown
-                            .first()
-                            .ok_or_else(|| ApiError(format!("view {id} would show nothing")))?;
-                        let (toward_eye, x_axis) = self.flat_axes(s).map_err(ApiError)?;
+                        let (toward_eye, x_axis) = self.flat_axes(&s).map_err(ApiError)?;
                         ViewDirection::Given { toward_eye, x_axis }
                     }
                     _ => direction,
@@ -6386,13 +6411,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 // A Flat Pattern's view looks along its pattern's frame
                 // (mitcad#2280).
                 if let Subject::FlatPattern { .. } = &subject {
-                    let (shown, _) = self
-                        .subject_shown(old.component, &subject)
+                    let s = self
+                        .flat_shown(old.component, &subject, c.frame.unwrap_or(view.frame))
                         .map_err(ApiError)?;
-                    let s = shown
-                        .first()
-                        .ok_or_else(|| ApiError(format!("view {id} would show nothing")))?;
-                    let (toward_eye, x_axis) = self.flat_axes(s).map_err(ApiError)?;
+                    let (toward_eye, x_axis) = self.flat_axes(&s).map_err(ApiError)?;
                     view.kind = ViewKind::Base {
                         direction: ViewDirection::Given { toward_eye, x_axis },
                     };
@@ -6477,17 +6499,17 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         ));
                     }
                 }
-                if let Some(subject) = &view.subject
-                    && let Some(s) = self
-                        .subject_shown(old.component, subject)
-                        .ok()
-                        .and_then(|(shown, _)| shown.into_iter().next())
-                    && let Ok((toward_eye, x_axis)) = self.flat_axes(&s)
-                {
-                    view.kind = ViewKind::Base {
-                        direction: ViewDirection::Given { toward_eye, x_axis },
-                    };
-                }
+            }
+            // Its pattern's direction is another in another frame too
+            // (mitcad#7661).
+            if (c.flipped.is_some() || c.frame.is_some())
+                && let Some(subject @ Subject::FlatPattern { .. }) = &view.subject
+                && let Ok(s) = self.flat_shown(old.component, subject, view.frame)
+                && let Ok((toward_eye, x_axis)) = self.flat_axes(&s)
+            {
+                view.kind = ViewKind::Base {
+                    direction: ViewDirection::Given { toward_eye, x_axis },
+                };
             }
             if let Some(aligned) = c.aligned {
                 view.aligned = aligned;
@@ -7077,10 +7099,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         changed.link_sheets();
         let (was, now) = (old.sheets[si].frame(id), changed.sheets[si].frame(id));
         if was != now {
-            let path = |sheet: &DrawingSheet| match sheet.subject(id) {
-                Subject::Occurrence { occurrence } => Some(occurrence.0),
-                _ => None,
-            };
+            let path = |sheet: &DrawingSheet| sheet.subject(id).oriented_in().map(|o| o.0.clone());
             let map = match now {
                 ViewFrame::Component => path(&changed.sheets[si])
                     .and_then(|p| self.frame_of_path(old.component, &p))
@@ -7134,9 +7153,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     let ViewKind::Detail { parent, center, .. } = &view.kind else {
                         continue;
                     };
-                    let (Ok((eye, x)), Ok((new_eye, new_x))) =
-                        (old.sheets[k].axes(*parent), changed.sheets[k].axes(*parent))
-                    else {
+                    // A Flat Pattern view's as it is drawn (mitcad#7661).
+                    let axes =
+                        |d: &Drawing| self.current_sheet(d.component, &d.sheets[k]).axes(*parent);
+                    let (Ok((eye, x)), Ok((new_eye, new_x))) = (axes(&old), axes(&changed)) else {
                         continue;
                     };
                     let y = cross(eye, x);
@@ -7549,7 +7569,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         // In its component's own coordinates (mitcad#3661).
         if let Some(back) = self.frame_back(drawing.component, sheet, id) {
             for s in &mut shown {
-                s.transform = back.after(&s.transform);
+                s.turn_back(&back);
             }
             exploded.turn(&back);
         }
@@ -7623,10 +7643,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if sheet.frame(id) != ViewFrame::Component {
             return None;
         }
-        let Subject::Occurrence { occurrence } = sheet.subject(id) else {
-            return None;
-        };
-        self.frame_of_path(component, &occurrence.0)
+        let subject = sheet.subject(id);
+        self.frame_of_path(component, &subject.oriented_in()?.0)
             .map(|placed| inverse(&placed))
     }
 

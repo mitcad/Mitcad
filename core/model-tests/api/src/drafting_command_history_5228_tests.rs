@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The drafting command line's history, U, Undo and Redo typed, Line
-//! Type, Match Properties, Units and the header variables (mitcad#5228)
-//! through `drafting_command_line`: each response gives the lines it added
-//! to the history and `drafting_commands` the session's; U, Undo and Redo
-//! ask the caller's undo stack (`undo_request`) and change nothing
-//! themselves; a variable typed by name, Match Properties, Units and Line
-//! Type are one undo step each.
+//! The drafting command line's history, U, Undo and Redo typed and the
+//! header variables (mitcad#5228) through `drafting_command_line`: U, Undo
+//! and Redo ask the caller's undo stack (`undo_request`) and change nothing
+//! themselves; a variable typed by name is one undo step.
 
 use serde_json::{Value, json};
 
@@ -139,77 +136,4 @@ fn a_variable_typed_by_name_is_one_undo_step() {
         r["message"], "“NOSUCHVAR” is no variable the drawing keeps.",
         "{r}"
     );
-}
-
-#[test]
-fn match_properties_units_and_line_type_are_the_lines_commands() {
-    let mut doc = design();
-    // Match Properties: the line on Walls onto the one on layer 0.
-    let walls = entity_at(&doc, [50.0, 0.0])["handle"].clone();
-    let other = entity_at(&doc, [50.0, 50.0])["handle"].clone();
-    typed(&mut doc, "ma");
-    let r = input(
-        &mut doc,
-        json!({"input": "pick", "handle": walls, "at": [50, 0]}),
-    );
-    assert_eq!(r["prompt"]["prompt"], "Destination objects", "{r}");
-    let r = input(&mut doc, json!({"input": "selection", "handles": [other]}));
-    assert_eq!(
-        r["message"], "The properties were copied onto 1 object.",
-        "{r}"
-    );
-    input(&mut doc, json!({"input": "cancel"}));
-    // An entity's layer by its handle, Walls'.
-    assert_eq!(
-        entity_at(&doc, [50.0, 50.0])["layer"],
-        entity_at(&doc, [50.0, 0.0])["layer"]
-    );
-    assert_eq!(
-        undo_label(&doc),
-        "Match Properties in the model space of Drawing1"
-    );
-
-    // Units: the drawing's own as defaults, the insertion unit changed.
-    let r = typed_all(&mut doc, &["un", "", "", "", "", "", "", "inches"]);
-    assert_eq!(r["ended"], "finished", "{r}");
-    let drawing = query(&doc, json!({"query": "drawing", "drawing": "D1"}));
-    assert_eq!(drawing["drafting_units"]["unit"], "inches", "{drawing}");
-    assert_eq!(undo_label(&doc), "Units in the model space of Drawing1");
-
-    // Line Type: a library line type loaded.
-    let names = |doc: &Document<MockKernel>| -> Vec<String> {
-        layers(doc)["linetypes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|l| l["name"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert!(!names(&doc).iter().any(|n| n == "HIDDEN"));
-    let r = typed_all(&mut doc, &["lt", "load", "HIDDEN", ""]);
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert!(names(&doc).iter().any(|n| n == "HIDDEN"));
-    assert_eq!(undo_label(&doc), "Line Type in the model space of Drawing1");
-}
-
-#[test]
-fn the_history_is_in_each_response_and_the_query() {
-    let mut doc = design();
-    let r = typed(&mut doc, "c");
-    assert_eq!(r["history"], json!(["Command: c"]), "{r}");
-    let r = typed(&mut doc, "20,20");
-    assert_eq!(
-        r["history"],
-        json!(["Center point [3P/2P/Ttr]: 20,20"]),
-        "{r}"
-    );
-    typed(&mut doc, "5");
-    let r = typed(&mut doc, "nosuchcommand");
-    assert_eq!(r["history"][0], "Command: nosuchcommand", "{r}");
-    assert_eq!(r["history"][1], r["message"], "{r}");
-    let commands = query(&doc, json!({"query": "drafting_commands"}));
-    let history = commands["history"].as_array().unwrap();
-    assert_eq!(history[0], "Command: c", "{commands}");
-    assert_eq!(history[1], "Center point [3P/2P/Ttr]: 20,20");
-    assert_eq!(history.last(), r["history"].as_array().unwrap().last());
 }

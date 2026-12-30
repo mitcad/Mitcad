@@ -6,8 +6,10 @@
 //! offset; since then it goes toward the object where it lies itself
 //! (mitcad#6978). The two differ where the extrusion is set to go away from
 //! the object and its offset is longer than the way back: it used to go on
-//! away from the object and end the rest of the offset ahead. So that an
-//! older design opens as it was, its extrusions are marked
+//! away from the object and end the rest of the offset ahead. A body face's
+//! own sweep went the way it was set to go, wherever its object lay, and so
+//! ended there too (mitcad#6987, mitcad#7495). So that an older design opens
+//! as it was, its extrusions are marked
 //! ([`ExtrudeDef::direction_by_offset`]), and the mark stays through edits
 //! and saves. The file lists the marked ones at its top level ([`FIELD`]),
 //! apart from the features, so that a MitCad without the list still opens
@@ -15,11 +17,12 @@
 //! it is read so:
 //!
 //! - **Saved last by a MitCad before 0.97** ([`DesignStatistics`]): every
-//!   extrusion whose offset had a say is marked.
+//!   extrusion up to an object with an offset is marked.
 //! - **By a later one, or not known** (`mitcad-cli` and the MCP server write
 //!   no statistics): an extrusion can be of either time, so it goes the way
 //!   every new one does, unless a sketch placed on its end tells that it
-//!   ended the older way ([`ended_by_offset`]).
+//!   ended the older way ([`ended_by_offset`]; of profiles only: where a
+//!   body's face lay the file does not tell).
 //!
 //! So every save of a design with an extrusion whose offset had a say writes
 //! the list, an empty one too ([`written`]): without it a new extrusion could
@@ -51,8 +54,9 @@ const OBJECT_SINCE: (u64, u64) = (0, 97);
 /// The day (UTC) that came to the development branch.
 const OBJECT_DAY: &str = "2026-12-26";
 /// The file's fields that no program before 0.97 wrote.
-const LATER_FIELDS: [&str; 7] = [
+const LATER_FIELDS: [&str; 8] = [
     "flow",
+    "loudspeakers",
     "marker_before_entry",
     "modeled_threads",
     "next_component",

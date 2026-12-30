@@ -549,6 +549,8 @@ impl<K: Kernel> Document<K> {
                 material: None,
                 appearance: None,
                 face_appearances: BTreeMap::new(),
+                grain: None,
+                face_materials: BTreeMap::new(),
                 source: None,
                 reference: false,
                 wing: None,
@@ -1188,6 +1190,20 @@ impl<K: Kernel> Document<K> {
                 shown
             }
         };
+        // A placement that is no number is refused as a mesh's point is
+        // (mitcad#7906).
+        if matches!(format, ExportFormat::ThreeMf | ExportFormat::Stl)
+            && let Some(body) = instances
+                .iter()
+                .filter(|i| !i.transform.is_finite() && shows(i) && inside(i))
+                .find_map(|i| chosen.iter().find(|b| b.uid == i.body))
+        {
+            return Err(invalid(format!(
+                "{} cannot be written: its component is placed nowhere; hide the component to \
+                 export the others",
+                body.name
+            )));
+        }
         // In a coordinate system's frame (mitcad#1775), each placement
         // taken on into it.
         let into_frame = |t: Transform| frame.map_or(t, |f| f.after(&t));
@@ -1625,13 +1641,25 @@ impl<K: Kernel> Document<K> {
                 .unwrap_or((mesh, faces)),
             _ => (mesh, faces),
         };
-        edges::split_long_edges_faced(mesh, faces, tolerance.max_edge, edges::MOST_TRIANGLES)
-            .map_err(|e| {
+        let split =
+            edges::split_long_edges_faced(mesh, faces, tolerance.max_edge, edges::MOST_TRIANGLES)
+                .map_err(|e| {
                 invalid(format!(
                     "{}: the maximum edge length {} mm would make more than {} triangles",
                     body.name, tolerance.max_edge, e.most
                 ))
-            })
+            })?;
+        // A point that is no number is refused by the body's name
+        // (mitcad#7906): a 3MF file would hold it as 0 and an STL file as
+        // it is, which readers drop or fail on without a word.
+        if !split.0.vertices.iter().flatten().all(|x| x.is_finite()) {
+            return Err(invalid(format!(
+                "{} cannot be written: its mesh has points without a position; hide the body to \
+                 export the others",
+                body.name
+            )));
+        }
+        Ok(split)
     }
 
     /// The mesh of a body for a 3MF file (mitcad#2385), with each
@@ -1901,6 +1929,10 @@ impl<K: Kernel> Document<K> {
         let count = usize::try_from(count).unwrap_or(usize::MAX);
         stl::write_to(&mut out, name, options.ascii, count, triangles).map_err(cannot)?;
         std::io::Write::flush(&mut out).map_err(cannot)?;
+        // Longer than many readers can measure (mitcad#7906): said, as the
+        // file is whole and others read it.
+        let bytes = out.get_ref().metadata().map_err(cannot)?.len();
+        exported.warnings.extend(stl::too_long_for_readers(bytes));
         Ok(exported)
     }
 
@@ -2839,6 +2871,10 @@ impl<K: Kernel> Document<K> {
                 .collect();
             exported.warnings.extend(written.warnings);
             exported.keyed_warnings.extend(written.keyed_warnings);
+            // 100 % infill in a pattern that does not work at it
+            // (mitcad#7719), the bodies' own and their zones'.
+            let full_infill = self.exported_full_infill(dialect, &settings, &exported);
+            exported.warnings.extend(full_infill);
         }
         // The bodies' Infill Zones (mitcad#6068): the slicer's modifier
         // volumes, after the paintings, whose values are the parts' own

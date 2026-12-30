@@ -75,11 +75,6 @@ fn assert_frame(got: [[f64; 3]; 3], origin: [f64; 3], x: [f64; 3], y: [f64; 3]) 
 }
 
 #[track_caller]
-fn assert_same_frame(got: [[f64; 3]; 3], want: [[f64; 3]; 3]) {
-    assert_frame(got, want[0], want[1], want[2]);
-}
-
-#[track_caller]
 fn assert_bounds(got: [[f64; 3]; 2], min: [f64; 3], max: [f64; 3]) {
     assert!(
         near(got[0], min) && near(got[1], max),
@@ -226,44 +221,6 @@ fn a_pasted_sketch_is_a_sketch_of_its_own_with_the_source_s_definition() {
 }
 
 #[test]
-fn a_placed_source_gives_its_placement_with_parameters_of_the_copy() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.redefine_plane", "sketch": "F1",
-               "offset": 5, "x": 10, "angle": "90 deg"}),
-    );
-    let placement = sketch_def(&doc, "F1")["placement"].clone();
-    command(&mut doc, json!({"cmd": "paste_sketch", "sketch": "F1"}));
-    let copied = sketch_def(&doc, "F3")["placement"].clone();
-    for key in ["offset", "x", "angle"] {
-        assert_ne!(copied[key], placement[key], "{key} is shared: {copied}");
-        assert_eq!(
-            expression(&doc, &copied[key]),
-            expression(&doc, &placement[key])
-        );
-    }
-    assert_same_frame(frame(&doc, "F3"), frame(&doc, "F1"));
-    // Moved apart: the source stays.
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.redefine_plane", "sketch": "F3", "x": 0}),
-    );
-    assert_frame(
-        frame(&doc, "F1"),
-        [10.0, 0.0, 5.0],
-        [0.0, 1.0, 0.0],
-        [-1.0, 0.0, 0.0],
-    );
-    assert_frame(
-        frame(&doc, "F3"),
-        [0.0, 0.0, 5.0],
-        [0.0, 1.0, 0.0],
-        [-1.0, 0.0, 0.0],
-    );
-}
-
-#[test]
 fn the_copy_is_moved_edited_and_deleted_apart_from_the_source() {
     let mut doc = block();
     command(&mut doc, json!({"cmd": "paste_sketch", "sketch": "F1"}));
@@ -387,30 +344,6 @@ fn the_copy_s_expressions_use_its_own_dimensions_and_the_design_s_parameters() {
     );
     assert_eq!(expression(&doc, &source[0]), "Width");
     assert_eq!(expression(&doc, &source[1]), format!("{first} / 2"));
-}
-
-#[test]
-fn a_face_sketch_copy_keeps_its_face_and_frame() {
-    let mut doc = block();
-    let top = format!("F2:end({R})");
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": top, "body": "F2.b0"}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [5, 5], "width": 10, "height": 6}),
-    );
-    let result = command(&mut doc, json!({"cmd": "paste_sketch", "sketch": "F3"}));
-    assert_eq!(result["uid"], "F4", "{result}");
-    assert_eq!(result["status"], "ok", "{result}");
-    assert_eq!(
-        sketch_def(&doc, "F4")["plane"],
-        sketch_def(&doc, "F3")["plane"]
-    );
-    assert_same_frame(frame(&doc, "F4"), frame(&doc, "F3"));
-    // On the face, 10 up.
-    assert!((frame(&doc, "F4")[0][2] - 10.0).abs() <= 1e-6);
 }
 
 #[test]

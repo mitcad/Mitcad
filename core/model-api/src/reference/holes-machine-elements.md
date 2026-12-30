@@ -9,8 +9,8 @@ Each feature type, command and query of this topic has one entry here:
   [rest](#rest), [gear](#gear), [pulley](#pulley),
   [shaft_spline](#shaft_spline), [shaft_groove](#shaft_groove);
 - queries: `shaft_groove_sizes` ([Shaft grooves](#shaft-grooves)),
-  `hole_sizes` ([Clearance holes and recesses by screw
-  size](#clearance-holes-and-recesses-by-screw-size)), `thread_undercut`
+  `hole_sizes` ([Clearance holes by screw
+  size](#clearance-holes-by-screw-size)), `thread_undercut`
   ([Thread undercuts from public tables](#thread-undercuts-from-public-tables)),
   `gear_values` and `gear_link` ([gear](#gear)), `pulley_values`
   ([pulley](#pulley)), `seat_frame` ([Seats on shafts](#seats-on-shafts)),
@@ -18,8 +18,7 @@ Each feature type, command and query of this topic has one entry here:
   ([Gear Pair](#gear-pair)), `belt_drive` and `belt_check` ([Belt
   Drive](#belt-drive)), `gear_drive` and `gear_drive_values` ([Gear
   Drive](#gear-drive)), `cam_thread_standard` and `cam_turn_face` ([Turn
-  Threading from the thread table and the picked
-  face](#turn-threading-from-the-thread-table-and-the-picked-face));
+  Threading from the thread table](#turn-threading-from-the-thread-table));
 - commands: `link_gears` ([gear](#gear)), `add_gear_pair` ([Gear
   Pair](#gear-pair)), `add_belt_drive` ([Belt Drive](#belt-drive)),
   `add_gear_drive` and `edit_gear_drive` ([Gear Drive](#gear-drive)).
@@ -53,8 +52,8 @@ Each feature type, command and query of this topic has one entry here:
     point of the sketch ([A hole's placement
     sketch](#a-holes-placement-sketch)); with `"start": g`, a planar face
     or a plane, the holes start on it instead of the sketch's plane
-    ([Holes of a sketch started on a face or
-    plane](#holes-of-a-sketch-started-on-a-face-or-plane));
+    ([Sketch holes started on a
+    face](#sketch-holes-started-on-a-face));
   - `{"type": "plane", "plane": g, "points": [[x, y, z], …]}`: points put
     onto an origin plane, a construction plane or a planar face's plane:
     the holes start on it, also inside a body, and cut the participants
@@ -84,7 +83,7 @@ Each feature type, command and query of this topic has one entry here:
   "across_flats": s, "depth": d}` (below).
 - A nut pocket (`kind` `nut_pocket`) is a hex pocket for a nut about the
   round hole, for printed parts: a regular hexagon `across_flats` wide,
-  `depth` deep. The [hole_sizes](#clearance-holes-and-recesses-by-screw-size)
+  `depth` deep. The [hole_sizes](#clearance-holes-by-screw-size)
   query's `nut_pocket` gives both for a screw size: ISO 4032's nut with a
   clearance (M3: 5.5 + 0.3 across the flats, 2.4 + 0.3 deep), and
   `thin_nut_pocket` ISO 4035's thin nut's; the hole stores them as plain
@@ -204,7 +203,7 @@ Each feature type, command and query of this topic has one entry here:
     thread) copy the hole feature, not only its tool.
 - `clearance` (optional): a clearance hole's screw size and fit,
   `{"size": "M6", "fit": "normal"}` (`fine`, `normal`, `coarse`; `normal`
-  when left out), a size of the [hole_sizes](#clearance-holes-and-recesses-by-screw-size)
+  when left out), a size of the [hole_sizes](#clearance-holes-by-screw-size)
   query, metric or inch (`{"size": "1/4", "fit": "normal"}`; [Inch
   sizes](#inch-sizes)); not with a `thread`. It only names where the
   hole's values came from: the hole is cut at its own `diameter` and
@@ -212,7 +211,7 @@ Each feature type, command and query of this topic has one entry here:
   with the table. A hole keeps the size as written (`1/4-20`).
 - `insert` (optional): a heat-set insert's hole for printed parts,
   `{"size": "M3"}` or with its fit `{"size": "3/8", "fit": "coarse"}`, a
-  size of the [hole_sizes](#clearance-holes-and-recesses-by-screw-size)
+  size of the [hole_sizes](#clearance-holes-by-screw-size)
   query's insert series, metric or inch (`1/4`, `3/8`), whose `insert`
   gives the hole's `diameter` and depth (M3: 4.0, 6.7 deep). `fit`:
   `fine`, `normal` or `coarse` (`close` and `loose` read as `fine` and
@@ -333,7 +332,6 @@ Each feature type, command and query of this topic has one entry here:
     `.side3` (the square's sides, counterclockwise about the hole's
     direction from the strip's first side).
   - Tests: `print_bridging_tests` (core/model-tests/features-holes),
-    `features::hole::tests::print_bridging_keeps_its_mode`,
     `test_print_bridging` (geometry/tests/test_hole.cpp).
 - `participants`: the bodies to cut, all when left out.
 - `sheet_walls` (a hole cutting sheet metal): `square` or `cutter`, as an
@@ -430,14 +428,12 @@ Code: `core/model/src/features/hole.rs` (`HolePlacement::SketchPoints`'s
 `all`, `placement_points`, `HoleDef::count_with`),
 `core/model-api/src/hole_sketch.rs` (`add_hole_with_sketch`), the
 `add_feature` command and preview in `core/model-api/src/lib.rs`. The
-application's side: [app/COMMANDS.md](../../../../app/COMMANDS.md)
-"Several holes by clicks on one face". Tests:
-`core/model-tests/features-holes/src/hole_placement_sketch_4777_tests.rs`
-(a hole on every point: lone points only, a point added and removed, a
-dimension changed; the refusals; `placement_sketch`: the sketch with its
-points, projections and distances, one undo step, a distance changed,
-Undo of both; places on two faces and another feature refused with
-nothing added).
+application's side: [app/COMMANDS.md](../../../../app/COMMANDS.md) "Several
+holes by clicks on one face". Tests:
+`core/model-tests/features-holes/src/hole_placement_sketch_4777_tests.rs` (a
+hole on every point: lone points only, a point added and removed, a dimension
+changed; `placement_sketch`: the sketch with its points, projections and
+distances, one undo step, a distance changed, Undo of both).
 
 #### A hole's number of holes
 
@@ -471,8 +467,8 @@ command or definition stores them.
   M2.5, M3, M4, M5, M6, M8 and M10 (`rows`) and the inch 1/4 and 3/8
   (`inch_rows`, in millimetres, by inch screw size), the hole diameters
   and insert lengths the insert maker publishes (the sources are in the
-  section's `about` and in [Clearance holes and recesses by screw
-  size](#clearance-holes-and-recesses-by-screw-size)). M3 is 4 mm, 6.7
+  section's `about` and in [Clearance holes by screw
+  size](#clearance-holes-by-screw-size)). M3 is 4 mm, 6.7
   deep; M8 9.6 mm, 13.7 deep; M10 12 mm, 13.7 deep; 1/4 8 mm and 3/8
   11.9 mm, both 13.7 deep.
 - **Fits** (`heat_set_insert.fits`): Normal is the published hole, Fine
@@ -491,9 +487,7 @@ Code: `core/model-leaves/src/features/hole_sizes.rs` (`InsertHole`,
 `InchSize::insert`, `ClearanceSize::insert`, `insert`, `insert_sizes`),
 `core/model/src/features/hole.rs` (`HoleInsert::fit`),
 `core/model-api/src/hole_sizes.rs`. Tests:
-`features::hole_sizes::tests::insert_holes_come_from_the_series`,
 `features::hole::tests::nut_pockets_and_insert_holes_keep_their_values`,
-`insert_holes_of_every_requested_size_keep_their_fit` and
 `an_insert_hole_takes_its_sizes_from_the_series` in
 `core/model-tests/features-holes/src/nut_pocket_insert_tests.rs`.
 
@@ -695,9 +689,11 @@ and a Center Mark take it, and the view draws its automatic centreline.
   `M52x0.75`, `M55x0.75` and `M36x1`, on the same basic profile (DIN 13-4
   and DIN 13-5 list these pitches over those diameters), and the finer
   pitches of ISO 261's clause 5.4 (`M10x0.5`, `M50x1`, `M160x2`:
-  [Finer ISO metric pitches](#finer-iso-metric-pitches-of-iso-261-clause-54)),
-  a size's pitches from the coarsest to the finest; a pitch the table
-  does not list is a `custom` thread. An NPT size is listed at its pipe's
+  [Finer ISO metric pitches](#finer-metric-pitches-of-iso-261)),
+  a size's pitches from the coarsest to the finest, but the 8 mm of
+  `M125x8` to `M300x8` last ([Third choice and lock nut
+  threads](#third-choice-and-lock-nut-threads)); a pitch
+  the table does not list is a `custom` thread. An NPT size is listed at its pipe's
   outside diameter (`1/16-27 NPT` to `12-8 NPT`, then ASME B1.20.1's sizes
   14 OD to 24 OD: `14-8 NPT`, `16-8 NPT`, `18-8 NPT`, `20-8 NPT` and
   `24-8 NPT`), an ISO 7-1 size at its gauge diameter. A `thread`
@@ -804,7 +800,9 @@ and a Center Mark take it, and the view draws its automatic centreline.
   NPT's L1 along an external one, from its small end) and
   `gauge_major_diameter` (its major diameter there: ISO 7-1's gauge
   diameter, NPT's at the hand-tight plane; `gauge_plane` in
-  `core/model/src/document/threads.rs`).
+  `core/model/src/document/threads.rs`). Where a later feature closed or cut
+  off the end it starts at, they are those of the start that is left
+  (`core/model/src/document/threads/cone_left.rs`).
 - `angle` (modelled only): the thread turned about its axis (right-hand
   rule), 0 when left out. At angle 0, with the axis pointing up (+Z; axes
   across Z towards +Y, the X axis towards +X), from the face's end at the
@@ -949,8 +947,8 @@ middle may change their end and place.
 
 A reference that names the end's edge by the piece's number along the
 thread (`E{F26:thread(F3:side(c51[c57,c61]))#22|F3:side(c51[c57,c61])}#0`)
-finds it again after a change of the pieces' count ([Faces, edges and
-vertices a sketch change renamed](core.md#faces-edges-and-vertices-a-sketch-change-renamed)).
+finds it again after a change of the pieces' count ([Names after a
+sketch change](core.md#names-after-a-sketch-change)).
 
 #### Custom and multi-start threads, modelled trapezoidal threads
 
@@ -1071,8 +1069,7 @@ Code: `core/model-leaves/src/features/thread_table.rs` (`ThreadBasis`,
 Tests: `core/model-tests/features-holes/src/custom_thread_basis_tests.rs`,
 `core/model-tests/drawing-views/src/hole_callout_tests.rs`
 (`a_tapped_custom_hole_gives_its_designation_and_class`), the unit tests
-of `thread_table.rs` (`custom_threads_take_the_rules_of_their_basis`,
-`custom_designations_are_one_line_of_at_most_128_characters`).
+of `thread_table.rs` (`custom_threads_take_the_rules_of_their_basis`).
 
 #### Thread libraries of one's own
 
@@ -1439,10 +1436,7 @@ keeps it until edited, a cosmetic thread stores none, a tapped hole's the
 same; `the_threads_query_ends_a_thread_with_an_undercut_at_its_groove`:
 the M6x1 thread over the rod's 30 listed from 3 to 30, cosmetic and
 modelled, from 4 with a width of 4, from 3 to 27 with both ends, and a
-thread 15 long from the free end keeps its 15;
-`the_threads_query_ends_a_tapped_holes_thread_at_its_recess`: the
-M10x1.5 hole's thread from 0 to 14.4 with the short recess, to 12.2 with
-the normal one, and a thread 10 deep keeps its 10),
+thread 15 long from the free end keeps its 15),
 `test_thread_undercuts` (`geometry/tests/test_thread.cpp`, OCCT: the
 M6x1 groove at a shoulder and the M10 recess, width and diameter within
 0.01 mm, the groove's volume, the refusals),
@@ -1694,16 +1688,15 @@ with `fit_faces` change it (`core/model-commands/src/document/thread_fit.rs`).
   not), `source` (the feature that sets it) or `choice` (`parameter`,
   `others`).
 
-Tests: `core/model-tests/features-holes/src/thread_autofix_tests.rs`
-(a Hole, an extruded circle, a revolved line and its wall, a Cylinder; a
-named parameter used elsewhere, both choices, and one used only there; a
-face no dimension sets; `fit_faces` and its undo; the previews),
-`features::thread::fit::tests`, `document::thread_fit::tests` (the
-expressions), and `cli.thread_fit_reported` on a reported design
-(`tools/cli/thread-fit-reported-test.cmake`, under
-`MITCAD_MITCAD_REPORTED`: a revolved bore of `72/2` under an M76x2 thread;
-as saved the fit is refused because a chamfer on the step between the bore
-and the thread's crest would fail; without that chamfer the bore becomes
+Tests: `core/model-tests/features-holes/src/thread_autofix_tests.rs` (a Hole,
+an extruded circle, a revolved line and its wall; a named parameter used
+elsewhere, both choices; a face of a projected curve; `fit_faces` and its
+undo; the previews), `features::thread::fit::tests`,
+`document::thread_fit::tests` (the expressions), and `cli.thread_fit_reported`
+on a reported design (`tools/cli/thread-fit-reported-test.cmake`, under
+`MITCAD_MITCAD_REPORTED`: a revolved bore of `72/2` under an M76x2 thread; as
+saved the fit is refused because a chamfer on the step between the bore and
+the thread's crest would fail; without that chamfer the bore becomes
 `73.835/2`, nothing newly fails, the 3 mm wall stays).
 
 ### Threads on drawings
@@ -1734,9 +1727,8 @@ Code: `core/model-api/src/drawing_annotations/thread_picks.rs` (`resolve`,
 kernel: Auto on a shaft's M10x1.5 root line from the side and on its root
 circle end on, on a bore's M40x3 root line, the face itself, the Diameter
 type, a new size and the thread removed, the custom thread and its
-`M40`), the convention tests
-`a_threads_crests_and_end_take_its_bodys_pen_and_its_roots_stay_thin`,
-`a_threads_crest_circle_end_on_takes_its_bodys_pen`,
+`M40`), the convention test
+`a_threads_crests_take_the_edges_and_the_bodys_pen_and_its_roots_stay_thin`,
 `a_taper_threads_dimension_measures_its_major_diameter_at_the_gauge_plane`
 (mock kernel, an R 1/8), and `cli.drawing_thread_dimension` (real kernel:
 an M40x3 in a bore at its minor diameter, 25 long from the bore's opening
@@ -1802,12 +1794,10 @@ Code: `ThreadMiss`, `with_threads_noted`, `misfit_along`,
 `thread_not_drawn` in `core/model-api/src/drawing.rs`; the view's warning
 in `evaluate_views` (`core/model-api/src/drawings.rs`). Tests: the
 convention tests `a_bore_that_does_not_fit_its_thread_is_noted_and_its_lines_stay`,
-`a_bore_that_fits_its_thread_draws_it_without_a_note`,
-`a_thread_not_drawn_for_other_reasons_is_not_noted`,
-`a_bore_that_does_not_fit_its_thread_end_on_is_noted`; on the mock kernel
+`a_bore_that_fits_its_thread_draws_it_without_a_note`; on the mock kernel
 `core/model-tests/drawing-views/src/thread_dimension_tests.rs` (the
 custom thread and its `M40`, the M40x3 on the bore of 36 with details on
-and off the bore, the bore's lines hidden with and without hidden edges).
+and off the bore).
 
 ### Modelled threads: traces and switches
 
@@ -1873,7 +1863,7 @@ joined with `pieces_checked` as the thread joins them, give the faces of
 the join checked in full, and the body is valid under OCCT's whole check.
 The trace lines change no result.
 
-## Clearance holes and recesses by screw size
+## Clearance holes by screw size
 
 The clearance holes and the screw head recesses of the ISO metric screw
 sizes M1.6 to M24 (the sizes of MitCad's fastener tables) and of the
@@ -1999,22 +1989,15 @@ and the rows over 1 in), `core/model-leaves/src/features/hole_sizes.rs`
 (`inch_json`), `app/commands/HoleSizes.cpp` (`holeSizeName`,
 `loadScrewSize`, `savedScrewSize`).
 
-Tests: `features::hole_sizes::tests` and
-`features::hole::tests::clearance_holes_keep_their_size_and_fit`
+Tests: `features::hole_sizes::tests`
 (`core.model`; among them
 `a_tapped_hole_takes_the_screw_size_of_its_thread`,
-`inch_sizes_have_their_clearance_holes_and_recesses`,
-`a_clearance_size_is_metric_or_inch`,
-`nut_pockets_are_iso_4032_nuts_with_the_clearance`,
-`insert_holes_come_from_the_series`),
+`a_clearance_size_is_metric_or_inch`),
 `core/model-tests/features-holes/src/hole_size_tests.rs` (the query for
 M2, M6 and M24, a tapped M6x1's `thread_size` and `thread_bore`; a
 clearance hole with a counterbore, a typed value kept, the refusals;
 `inch_screws_have_their_clearance_holes_and_head_recesses`,
-`a_unified_thread_takes_the_inch_screw`,
-`an_inch_clearance_hole_keeps_its_size_through_save_and_overrides`,
-`inch_sizes_over_one_inch_have_their_holes_and_recesses`,
-`a_size_written_with_its_pitch_is_kept`),
+`an_inch_clearance_hole_keeps_its_size_through_save_and_overrides`),
 `core/model-tests/features-holes/src/nut_pocket_insert_tests.rs`,
 `tools/cli/tests/f1_hole.json` (the volumes of M6 clearance holes
 counterbored, Normal and Fine, and countersunk, through a 60 x 40 x 20
@@ -2044,9 +2027,7 @@ ball's rim whose inner wall is the cone tangent to the ball, a lip's and
 a groove's leaning walls measured, a groove through a frustum's leaning
 wall, a boss's hole cone and drafted, turned ribs measured, ribs up to a
 wall and short of it), the `.solidcraft` test design `plastic`
-(`cli.import_solidcraft`), `tools/ui-plastic-test.sh` and
-`tools/ui-plastic-drafts-test.sh` (`app.ui-windows-plastic-drafts`,
-`app.ui-macos-plastic-drafts`: the panel's draft and rib fields). The snap
+(`cli.import_solidcraft`) and `tools/ui-plastic-test.sh`. The snap
 fit's options have their own ([snap_fit](#snap_fit)).
 
 ### plastic_rule
@@ -2245,8 +2226,7 @@ face the catch or lies where the catch does not meet it.
 
 Tests: `core/model-tests/parts/src/snap_fit_6982_tests.rs` (mock kernel),
 `foot.rs`'s own, `cli.snap_fit_6982` (`tools/cli/tests/snap_fit_6982.json`:
-analytic volumes), `tools/ui-snap-fit-test.sh` (`app.ui-windows-snap-fit`,
-`app.ui-macos-snap-fit`).
+analytic volumes), `tools/ui-snap-fit-test.sh`.
 
 ### rest
 
@@ -2299,8 +2279,7 @@ worm's faces a quarter turn at most) and `features::gear_tests`,
 `gears_cycloid_internal`, `gears_worm` (a worm making its wheel),
 `gears_crown`, `gears_lantern`, `gears_hypocycloid`, `gears_spiral_bevel`,
 `gears_worm_throated`; `tools/cli/tests/gears_link.json`,
-`tools/ui-gear-test.sh`, `tools/ui-gear-kinds-test.sh`,
-`tools/ui-windows-gear-test.ps1`.
+`tools/ui-gear-test.sh`, `tools/ui-gear-kinds-test.sh`.
 
 ### gear
 
@@ -2636,7 +2615,7 @@ geometry](#placement-by-picked-geometry); on a shaft: [Seats on
 shafts](#seats-on-shafts); a pair for a belt: [Belt Drive](#belt-drive).
 Tests: `features::pulley_profile` and `features::pulley_tests`,
 `features::seat_tests` (seated on shafts), `tools/cli/tests/pulleys.json`,
-`tools/ui-pulley-test.sh`, `tools/ui-windows-pulley-test.ps1`.
+`tools/ui-pulley-test.sh`.
 
 ### pulley
 
@@ -2780,8 +2759,7 @@ Bore Clearance; `app/commands/SeatInputs.hpp`).
 (`bore_diameter`, `shaft_diameter`, `seat`). Tests: `features::seat`
 (the frame), `features::seat_tests` (pulleys and gears on the mock
 kernel), `tools/cli/tests/pulleys.json`, `tools/cli/tests/gears_bore.json`,
-`tools/ui-pulley-test.sh`, `tools/ui-windows-pulley-test.ps1`,
-`tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
+`tools/ui-pulley-test.sh`, `tools/ui-gear-test.sh`.
 
 ## Placement by picked geometry
 
@@ -3538,7 +3516,7 @@ or a mating spline on a shaft, `mate_link` without `mate`, a face not
 round, lengths not greater than zero, negative offsets or run-outs,
 pointed teeth.
 
-## Turn Threading from the thread table and the picked face
+## Turn Threading from the thread table
 
 CAM's Threading on a lathe (`turn_thread`) takes a standard thread from
 MitCad's thread table (the one the Thread and Hole features use), cuts
@@ -3651,13 +3629,13 @@ bore face) and `tools/ui-cam-threading-3641-test.sh` (the field's
 placeholder for both tools, typed, saved, reopened and cleared, in
 Floating and Docked).
 
-## Mounting holes of hardware fused into a sheet
+## Holes of hardware fused into a sheet
 
 Convert to Sheet Metal keeps the mounting hole of hardware fused into the
 sheet where the body has a trace of it, and warns where it has none:
 [sheet_convert](sheet-metal.md#convert-to-sheet-metal-walls-that-meet-items-set-aside-and-countersinks).
 
-## A modelled thread whose face does not fit its size
+## A modelled thread that does not fit its face
 
 A modelled thread's size is its own: when a change makes its face too
 wide (a hole not narrower than the size's major diameter) or too thin (a
@@ -3702,7 +3680,7 @@ Tests: `geometry.suite.hole` (`test_follow_target`: a hole down to a plane
 tilted 10 degrees, its end on the plane) and the import's
 `a_flat_hole_up_to_a_face_ends_on_it`.
 
-## Cosmetic taper pipe threads measured on their cone
+## Taper pipe threads measured on their cone
 
 Even a cosmetic tapering taper pipe thread (`taper`) cuts its cone out
 of the face along its part (`<feature>:thread_taper(<face>)`). What is
@@ -3753,18 +3731,18 @@ plain bore or shaft past it.
   across one of its ends (`thread_end`) still names the query's `start`
   or `end`.
 
-Straight threads, modelled ones (straight or tapered) and every thread
-that does not taper are measured as before; `taper_from_end` is only on
-tapering threads. The mock kernel takes a partial cosmetic tapering
-thread's part off the face, as the OCCT facade does.
-Tests: `cosmetic_taper_pipe_threads_span_their_cone` in
+Straight threads, modelled ones (straight or tapered) and every thread that
+does not taper are measured as before; `taper_from_end` is only on tapering
+threads. The mock kernel takes a partial cosmetic tapering thread's part off
+the face, as the OCCT facade does. Tests:
+`cosmetic_taper_pipe_threads_span_their_cone` in
 `core/model-tests/features-profile`; the copies in
 `core/model-tests/features-holes`'s `taper_thread_copies_5546_tests.rs`
-(mirrored, patterned, a body mirrored upside down, the body of a tapped
-hole mirrored: a tapering hole has no tool body to repeat as a feature); a drawing view in `core/model-tests/drawing-views`'s
-`taper_thread_span_5546_tests.rs` (Low End and High End: the roots over
-the cone, from where the thread starts, the dimension's extension lines
-from there); the view's rings in `tools/ui-thread-taper-rings-test.sh`.
+(mirrored, the body of a tapped hole mirrored: a tapering hole has no tool
+body to repeat as a feature); a drawing view in
+`core/model-tests/drawing-views`'s `taper_thread_span_5546_tests.rs` (Low End
+and High End: the roots over the cone, from where the thread starts, the
+dimension's extension lines from there).
 
 ## Cosmetic threads on a sheet shown flat
 
@@ -3815,7 +3793,7 @@ flange's edge) and `tools/ui-sheet-flat-thread-rings-test.sh` (the
 view's rings on the flat sheet while shown, on the folded hole while
 hidden).
 
-## Tapped holes in a sheet laid flat by Unfold
+## Tapped holes in an unfolded sheet
 
 Unfold and Refold rebuild a sheet body from its sheet: the walls of a
 hole cut into the sheet are then named by the sheet's curves the hole
@@ -3834,15 +3812,23 @@ longer has.
   the front or back of the wall's panel that the hole's start lay on
   as the hole left the body. A part along the wall is measured from
   there, as on the hole's own wall.
+- **After a join.** Where a Combine joins the sheet into another body, the
+  thread is listed on that body, on the wall it has there, from the side
+  the hole started on.
+- **On a copy.** A mirrored or patterned copy of the sheet has the thread on
+  its own hole, from the side the hole started on, also once a sheet
+  feature builds the copy again and where it was made of a sheet built
+  again.
 - **What is not listed.** A modelled thread, a tapering one or one with
   a recess: the sheet does not keep their faces.
 
 Test: `cli.sheet_unfold_tapped_hole`
 (`tools/cli/tests/sheet_unfold_tapped_hole.json`, an M6x1 cosmetic
 tapped hole in the flange of the contract L, folded, unfolded with the
-base fixed, refolded and rolled back to the Unfold).
+base fixed, refolded and rolled back to the Unfold); a join and
+copies: `cli.sheet_cut_wall_names`.
 
-## Copies of a cosmetic taper pipe thread over the whole face
+## Copies of a cosmetic taper pipe thread
 
 A cosmetic tapering thread over the whole face (no `length`: Full
 Length) has a cone wider than the face all along, which takes all of
@@ -3879,17 +3865,15 @@ thread:
   `#1`, a body's copy `<copier>:inst<k>(<thread>:thread_taper(<face>)#1)`).
   The cones are measured on the piece that lies on a cone.
 
-A copy of a partial thread, of a straight or a modelled thread, is
-listed as before; one scaled whole with its hole or body has the thread's
-length and offset scaled with it, a tapering one's span the original's
-scaled ([Pattern
-increments](solid-features.md#pattern-increments-boundary-and-overrides)). Tests: `core/model-tests/features-holes`'s
-`taper_thread_whole_copies_5554_tests.rs` (an Rc 3/4 Full Length in a
-hole 22 deep: a thread feature mirrored and patterned with its hole, its
-body mirrored upside down, a tapped hole's body mirrored and patterned;
-each copy's `start`, `end` and `taper_from_end` the image of the
-original's); `tools/ui-thread-taper-rings-test.sh` (the reported case
-mirrored: the copy listed and its rings over its cone).
+A copy of a partial thread, of a straight or a modelled thread, is listed as
+before; one scaled whole with its hole or body has the thread's length and
+offset scaled with it, a tapering one's span the original's scaled ([Pattern
+increments](solid-features.md#pattern-increments-boundary-and-overrides)).
+Tests: `core/model-tests/features-holes`'s
+`taper_thread_whole_copies_5554_tests.rs` (an Rc 3/4 Full Length in a hole 22
+deep: a thread feature mirrored with its hole, a tapped hole's body mirrored
+and patterned; each copy's `start`, `end` and `taper_from_end` the image of
+the original's).
 
 ## Recognize Threads
 
@@ -4062,7 +4046,7 @@ change by more than the band between the two diameters holds along the
 span. Its values are measured, not sizes of the user's: none becomes a
 parameter.
 
-## Holes of a sketch started on a face or plane
+## Sketch holes started on a face
 
 A hole's `sketch_points` placement takes `start`, the plane its holes
 start on instead of the sketch's: a planar face, an origin plane or a
@@ -4303,7 +4287,7 @@ Code: `core/model-leaves/src/features/thread_table.rs` (`IsoParallel`,
 `cli.parallel_pipe_thread` (`tools/cli/tests/parallel_pipe_thread.json`),
 step 4 of `tools/ui-scripts/thread-size.mitcad-ui`.
 
-## Finer ISO metric pitches of ISO 261 clause 5.4
+## Finer metric pitches of ISO 261
 
 Where the pitches of ISO 261's table are not fine enough, its clause 5.4
 provides for finer ones. The ISO metric sizes (`iso_metric`; `thread`,
@@ -4318,7 +4302,9 @@ them:
 | 1.5 | M85 to M130 (each size listed), M140, M150 |
 | 2 | M160, M170, M180, M190, M200 |
 
-- **The rule:** on the table's own diameters but 35 mm, each of 0.5, 0.75,
+- **The rule:** on the table's own diameters but 35 mm and those added
+  later ([Third choice and lock nut
+  threads](#third-choice-and-lock-nut-threads)), each of 0.5, 0.75,
   1, 1.5, 2 and 3 mm that is finer than the size's finest pitch of ISO
   261's table, up to Table 1's largest diameter for the pitch: 0.5 mm to
   22, 0.75 mm to 33, 1 mm to 80, 1.5 mm to 150, 2 mm to 200, 3 mm to 300
@@ -4333,13 +4319,10 @@ them:
   `custom` thread without a designation is named by its numbers (`50x1`)
   at these sizes too.
 
-Code: `core/model/data/threads.json` (`clause_5_4` names them in each
-size), `core/model/src/features/thread_table.rs` (`by_clause_5_4`). Tests:
+Code: `core/model-leaves/data/threads.json` (`clause_5_4` names them in each
+size), `core/model-leaves/src/features/thread_table.rs` (`addition`). Tests:
 that file's, `core/model-tests/features-holes/src/clause_5_4_threads_7006_tests.rs`,
-`the_clause_5_4_pitches_fill_the_panel` in
-`core/model-tests/cam/src/threading_2782_tests.rs`,
-`a_tapped_hole_of_a_clause_5_4_pitch_gives_its_designation` in
-`core/model-tests/drawing-views/src/hole_callout_tests.rs`, steps 1 and 4
+steps 1 and 4
 of `tools/ui-scripts/thread-size.mitcad-ui`.
 
 ## Holes to the next space
@@ -4587,3 +4570,46 @@ Code: `ThreadData::custom_with_profile` and `has_core`
 `explicit_profile_threads_7288_tests.rs`; on the real kernel
 `cli.explicit_profile_thread_7288`. The Thread panel:
 `app/command-notes/thread-profile.md`.
+
+## Third choice and lock nut threads
+
+The thread table (`thread`, `hole`, hole callouts, `cam_thread_standard`,
+`thread_sizes`) has every diameter and pitch of ISO 261:1998's table, the
+trapezoidal sizes of ISO 2902 and ISO 2904 up to 300 mm, and the
+trapezoidal threads of rolling bearings' lock nuts and sleeves (ISO 2982).
+Of them, these came after the first table:
+
+| Standard | Sizes |
+|---|---|
+| `iso_metric` | M58, M62, M65 and M75 at 4, 3, 2 and 1.5 mm; M70 at 6, 4, 3, 2 and 1.5; M78x2, M82x2; M135 and M145 at 6, 4, 3 and 2; M155, M165, M175, M185, M195, M205, M215, M225, M235 and M245 at 6, 4 and 3; M210 and M230 at 8, 6, 4 and 3; M255, M265, M275, M285 and M295 at 6 and 4; M270 and M290 at 8, 6 and 4 |
+| `iso_metric`, 8 mm pitch | M125, M130, M140, M150, M160, M170, M180, M190, M200, M220, M240, M250, M260, M280, M300 |
+| `trapezoidal` | Tr85 to Tr200 every 5 mm and Tr210 to Tr300 every 10 mm, three pitches each, the preferred one first (`Tr100x12`, `Tr100x4`, `Tr100x20`) |
+| `trapezoidal`, lock nuts and sleeves | `Tr210x4`, `Tr220x4`, `Tr230x4`, `Tr240x4`, `Tr250x4`, `Tr260x4`, `Tr280x4`, `Tr300x4`; Tr320 to Tr500 every 20 mm at 5 mm (`Tr320x5`) |
+
+- **No coarse pitch, no bare size.** The new ISO metric diameters and
+  Tr320 to Tr500 have no coarse or preferred pitch in their standards:
+  `M65` fails ("M65 has no coarse pitch: give its pitch too"), `M65x2` is
+  the thread. `thread_sizes` marks such a size `"pitch_required": true`.
+  The sizes that were there before keep their first pitch for the size
+  alone: `M125` is `M125x6`, and `M125x8` is the last of its size.
+- **What was there before stays as it was.** A scaled copy of a thread
+  that the table had before (`size_step`, Scale) never takes one of these
+  sizes: M64x2 at 65 mm stays M64x2. A copy of one of them takes the
+  nearest pitch of the size: M65x2 at 62 mm is M62x2. A `custom` thread
+  without a designation keeps its numbers for its name (`65x2`) at these
+  sizes, and a design's custom thread stays custom.
+- Bearing sleeves above 500 mm (Tr530x6 to Tr1060x8) are not sizes: use a
+  `custom` thread based on `trapezoidal`.
+
+```json
+{"cmd": "add_feature", "def": {"type": "thread",
+  "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+  "thread": {"designation": "M65x2", "class": "6g"}}}
+```
+
+Code: `core/model-leaves/data/threads.json` (`later` names the added
+pitches in each size, `no_coarse` marks a size without a coarse pitch),
+`core/model-leaves/src/features/thread_table.rs` (`addition`,
+`needs_pitch`). Tests: that file's,
+`core/model-tests/features-holes/src/clause_5_4_threads_7006_tests.rs`,
+step 1 of `tools/ui-scripts/thread-size.mitcad-ui`.

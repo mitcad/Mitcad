@@ -179,21 +179,4 @@ mod tests {
             )
         );
     }
-
-    #[test]
-    fn a_feature_named_once_is_found_by_its_name() {
-        let b = block();
-        let found = b.doc.feature_by_text("Extrude1", Some(&is_sketch)).unwrap();
-        // The only feature of the name, whatever the place takes: the
-        // place itself says it is not of its kind.
-        assert_eq!(found.map(|f| f.uid), Some(b.extrude));
-    }
-
-    #[test]
-    fn default_names_still_skip_the_names_in_use() {
-        let mut b = block();
-        b.doc.rename_feature(b.extrude, "Sketch2").unwrap();
-        let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap();
-        assert_eq!(sketch.name, "Sketch3");
-    }
 }

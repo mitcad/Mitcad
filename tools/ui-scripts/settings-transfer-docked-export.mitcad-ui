@@ -13,8 +13,7 @@
 #      pins groups among them) to ${MITCAD_TEST_WORK}/docked.mitcad-settings:
 #      the window's panels kept for the file as they are now.
 # Run by tools/ui-settings-transfer-docked-test.sh (Linux),
-# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
-# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+# all Docked.
 expect-ever '^Dock state: none saved, the default arrangement$' 20
 expect-ever 'View area' 30
 wait-idle

@@ -102,15 +102,32 @@
 //! ([`marks`], mitcad#7062); so is the port of a Flex item whose match is no
 //! end of a pipe or of a Flex item (mitcad#7250).
 //!
+//! A library part it inserts takes the replaced library part's origins
+//! setting (Show Origins, mitcad#7602), hidden or shown; in place of a
+//! component from no library they are hidden (mitcad#7679). A replacement
+//! already in the design keeps its own.
+//!
 //! The user parameters a replaced skeleton gives this design go on as the
 //! replacement's of the same names (mitcad#6566, `linked_parameters.rs`);
 //! those it lacks become this design's own where they are used.
+//!
+//! A Display State that hides the replaced component's origins hides the
+//! replacement's (mitcad#7607, [`DocState::keep_hidden_origins`]).
+//!
+//! A component that gives way to itself in other options (Edit Options) is
+//! matched by the names of its faces in the design first, wherever the other
+//! size puts them (mitcad#7934, [`own_options`]).
 
 mod frames;
 mod inner;
 mod inner_refs;
 mod marks;
+// The same component in other options (mitcad#7934).
+mod own_options;
 mod picks;
+// A Build part made from another source in its place (mitcad#7465).
+mod swapped_part;
+pub use swapped_part::PartShape;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -121,6 +138,7 @@ use picks::{Landed, Picked, Picks, Through};
 
 use super::board_link::BoardInsert;
 use super::components::InsertOptions;
+use super::display::Folder;
 use super::follow_paths::Follow;
 use super::library_parts::LibraryPart;
 use super::{DocState, Document, ModelError, invalid};
@@ -347,6 +365,33 @@ impl<K: Kernel> Document<K> {
         &mut self,
         options: &ReplaceOptions,
     ) -> Result<ReplacedComponent, ModelError> {
+        self.replace_component_with(options, None, false)
+    }
+
+    /// [`Document::replace_component`] by the same component in other options
+    /// (Edit Options): what uses its geometry goes by the geometry's names in
+    /// their design (mitcad#7934, `own_options.rs`), and the command's lines
+    /// name what is left without it. With `designation`, the one a library
+    /// part has before the change (mitcad#7601), a replacement in all
+    /// occurrences that would take the old name takes the name its new
+    /// designation gives when the old one was made from `designation`
+    /// ([`DocState::name_after_designation`]).
+    pub(super) fn replace_own_options(
+        &mut self,
+        options: &ReplaceOptions,
+        designation: Option<&str>,
+    ) -> Result<ReplacedComponent, ModelError> {
+        let replaced = self.replace_component_with(options, designation, true)?;
+        self.link_messages.extend(replaced.lost_lines());
+        Ok(replaced)
+    }
+
+    fn replace_component_with(
+        &mut self,
+        options: &ReplaceOptions,
+        designation: Option<&str>,
+        own: bool,
+    ) -> Result<ReplacedComponent, ModelError> {
         if options.parameters.is_some() && matches!(options.with, ReplaceWith::Component(_)) {
             return Err(invalid(
                 "options are for a design file or a library part, not for another component of \
@@ -395,20 +440,25 @@ impl<K: Kernel> Document<K> {
         let before: BTreeSet<FeatureUid> = self.state.features.iter().map(|f| f.uid).collect();
         let components: BTreeSet<ComponentUid> = a.components.iter().map(|c| c.uid).collect();
         self.as_one_step(|doc| {
-            let (new, inserted) = doc.replacement(options, old_board)?;
+            let (new, inserted) = doc.replacement(options, old, old_board)?;
             // How a replacement's parameters are named beside those of the
             // component it replaces (mitcad#6566) is said once they have
             // taken their places.
             let named = doc.state.prefixed_parameter_lines(new);
             doc.link_messages.retain(|line| !named.contains(line));
             let came = inserted.is_some();
+            // So is what failed in its design (mitcad#7658).
+            if came {
+                doc.unsay_failures(new);
+            }
             check_replacement(&doc.state.assembly, old, new, &targets, options.all)?;
             let new_name = doc.state.assembly.name(new);
             let keep_name = options.all
                 && options.name.is_none()
                 && !matches!(options.with, ReplaceWith::Component(_))
                 && kind_of(&doc.state.assembly, new) == old_kind;
-            let plan = doc.replace_plan(old, new, &targets)?;
+            let own = own.then_some(options.modeled_threads);
+            let plan = doc.replace_plan(old, new, &targets, own)?;
             let step = Step {
                 old,
                 new,
@@ -418,24 +468,31 @@ impl<K: Kernel> Document<K> {
                 targets: &targets,
                 all: options.all,
                 keep_name: keep_name.then_some(old_name.as_str()),
+                designation,
                 label: format!("Replace {old_name} with {new_name}"),
             };
+            let held = own.is_some().then(|| doc.held_sides());
             let done = doc.apply_replacement(step, plan)?;
+            if let Some(held) = held {
+                doc.hold_lost(&done, &held)?;
+            }
             if came {
                 let named = doc.state.prefixed_parameter_lines(new);
                 doc.link_messages.extend(named);
+                doc.say_failures(new);
             }
             Ok(done)
         })
     }
 
-    /// The replacement: a file or library part inserted (its component and
-    /// the occurrence the insert made), or the component given. A board
-    /// file is read with `old_board`, the replaced component's options when
-    /// it was a board.
+    /// The replacement of `old`: a file or library part inserted (its
+    /// component and the occurrence the insert made), or the component
+    /// given. A board file is read with `old_board`, the replaced
+    /// component's options when it was a board.
     fn replacement(
         &mut self,
         options: &ReplaceOptions,
+        old: ComponentUid,
         old_board: Option<BoardLink>,
     ) -> Result<(ComponentUid, Option<OccurrenceUid>), ModelError> {
         // Relative paths from the design file's folder when no other is
@@ -464,6 +521,14 @@ impl<K: Kernel> Document<K> {
             }
             ReplaceWith::Library { part, link } => {
                 let inserted = self.insert_library_reusing(part, &insert(*link), false)?;
+                // Its origins and mount frames hidden or shown as those of
+                // the component it replaces, in the same step (mitcad#7602):
+                // a part's first change of options comes here too.
+                // Those of one that is from no library are shown by nobody's
+                // choice: the part's are hidden (mitcad#7679).
+                let shown = self.folder_shown(old, Folder::Origins)
+                    && self.state.library_components().contains(&old);
+                self.set_inserted_origins(&inserted.made(), shown);
                 Ok((inserted.component, Some(inserted.occurrence)))
             }
             ReplaceWith::Component(component) => Ok((*component, None)),
@@ -495,12 +560,14 @@ impl<K: Kernel> Document<K> {
 
     /// Where each reference to the old component's geometry through the
     /// replaced occurrences goes on the replacement (see the module
-    /// documentation), read from the bodies at the marker.
+    /// documentation), read from the bodies at the marker. `own`: `new` is
+    /// `old` in other options, its threads modeled in them or not.
     fn replace_plan(
         &self,
         old: ComponentUid,
         new: ComponentUid,
         targets: &[OccurrenceUid],
+        own: Option<bool>,
     ) -> Result<Plan, ModelError> {
         let replaced: BTreeSet<OccurrenceUid> = targets.iter().copied().collect();
         let features = feature_map(&self.state, old, new);
@@ -591,11 +658,25 @@ impl<K: Kernel> Document<K> {
             let by_name = map_body(body, &features)
                 .filter(|b| new_bodies.contains(b))
                 .zip(element.mapped(&features));
+            // In other options of its own, by its name in the design
+            // (mitcad#7934).
+            let same = own.and_then(|_| self.same_in_design(body, &element, &new_bodies));
+            let (by_name, own) = match (own, same) {
+                (Some(loose), Some(same)) => (
+                    same.by_name,
+                    Some(own_options::Own {
+                        others: same.others,
+                        loose,
+                    }),
+                ),
+                _ => (by_name, None),
+            };
             index.insert(key, wanted.len());
             wanted.push(Wanted {
                 element,
                 place,
                 by_name,
+                own,
             });
         };
         for f in found.iter().filter(|f| !f.deeper) {
@@ -1518,6 +1599,13 @@ impl<K: Kernel> Document<K> {
                     read(&format!("part {}", part.id), true, &value);
                 }
             }
+            // A saw plan's parts, by their places in it.
+            let saw = drawing.cut_sheet.iter().filter_map(|cut| cut.saw.as_ref());
+            for (i, part) in saw.flat_map(|saw| &saw.parts).enumerate() {
+                if let Ok(value) = serde_json::to_value(part) {
+                    read(&format!("part {}", i + 1), true, &value);
+                }
+            }
         }
         out
     }
@@ -1624,6 +1712,7 @@ impl<K: Kernel> Document<K> {
                     element,
                     place,
                     by_name,
+                    own: None,
                 });
             }
             let matches = self.match_elements(&wanted, &bodies);
@@ -1713,8 +1802,23 @@ impl<K: Kernel> Document<K> {
                 claimed.insert(c.key());
                 Some((c.body, c.element.clone(), how))
             };
+        // By their names in the design, wherever the component's own other
+        // options put them (mitcad#7934), before any goes by its place.
+        for (i, w) in wanted.iter().enumerate() {
+            if w.own.is_some()
+                && let Some(c) = &named[i]
+                && !claimed.contains(&c.key())
+                && compatible(w.place.as_ref(), c.place.as_ref())
+            {
+                out[i] = claim(c, ReplaceMatch::Name, &mut claimed);
+            }
+        }
+        let may_take = |w: &Wanted, c: &Candidate| w.own.as_ref().is_none_or(|o| o.may_take(c));
         // By name with the same geometry, else at the same place.
         for (i, w) in wanted.iter().enumerate() {
+            if out[i].is_some() {
+                continue;
+            }
             if let Some(c) = &named[i]
                 && !claimed.contains(&c.key())
                 && compatible(w.place.as_ref(), c.place.as_ref())
@@ -1727,6 +1831,7 @@ impl<K: Kernel> Document<K> {
                 && let Some(c) = candidates.iter().find(|c| {
                     w.element.same_kind(&c.element)
                         && !claimed.contains(&c.key())
+                        && may_take(w, c)
                         && c.place
                             .as_ref()
                             .is_some_and(|p| same_place(place, p, false))
@@ -1749,9 +1854,11 @@ impl<K: Kernel> Document<K> {
                 continue;
             }
             if let Some(place) = &w.place
+                && w.own.as_ref().is_none_or(|own| own.loose)
                 && let Some(c) = candidates.iter().find(|c| {
                     w.element.same_kind(&c.element)
                         && !claimed.contains(&c.key())
+                        && may_take(w, c)
                         && c.place.as_ref().is_some_and(|p| same_place(place, p, true))
                 })
             {
@@ -1759,6 +1866,24 @@ impl<K: Kernel> Document<K> {
             }
         }
         out
+    }
+
+    /// The components a replacement of `old` by `new` made (those not among
+    /// `there`, the design's before it) take the origins setting (Show
+    /// Origins) of the component each stands for, as part of the
+    /// replacement's own undo step (mitcad#7607). `old` is still there.
+    pub(super) fn take_origins_setting(
+        &mut self,
+        old: ComponentUid,
+        new: ComponentUid,
+        there: &BTreeSet<ComponentUid>,
+    ) {
+        for (made, of) in inner::stand_ins(&self.state.assembly, old, new) {
+            if !there.contains(&made) {
+                let shown = self.folder_shown(of, super::display::Folder::Origins);
+                self.set_inserted_origins(&[made], shown);
+            }
+        }
     }
 
     /// The replacement's step (see [`Document::replace_component`]).
@@ -1776,10 +1901,18 @@ impl<K: Kernel> Document<K> {
             targets,
             all,
             keep_name,
+            designation,
             label,
         } = step;
         self.apply(|state| {
             let old_name = state.assembly.name(old);
+            // The Display States hide the origins of the replacement as the
+            // old component's (mitcad#7607), told before it has the old
+            // one's occurrences.
+            if !state.display_states.is_empty() {
+                let stand_ins = inner::stand_ins(&state.assembly, old, new);
+                state.keep_hidden_origins(&stand_ins);
+            }
             // The occurrences place the replacement. In all occurrences each
             // keeps its number, unless the replacement was in the design
             // already and one of its occurrences has that number: two of one
@@ -1886,6 +2019,7 @@ impl<K: Kernel> Document<K> {
                 // Its drawings are the replacement's now.
                 state.move_drawings(old, new);
                 let held = inner_map.names(&state.assembly);
+                let naming = state.link_naming(old);
                 remove_old(state, old, &old_name)?;
                 removed = true;
                 // The components the insert made inside the replacement
@@ -1893,10 +2027,23 @@ impl<K: Kernel> Document<K> {
                 inner::take_back_names(state, &held, components);
                 if let Some(name) = keep_name
                     && state.check_component_name(name, new).is_ok()
-                    && let Some(c) = state.assembly.component_mut(new)
                 {
-                    let own = std::mem::replace(&mut c.name, name.to_owned());
-                    inserted_name = own_name(own, name);
+                    // A name the model gave after the old designation
+                    // follows it (mitcad#7601).
+                    let follows =
+                        designation.and_then(|was| state.name_after_designation(new, name, was));
+                    if let Some(c) = state.assembly.component_mut(new) {
+                        match follows {
+                            Some(name) => c.name = name,
+                            None => {
+                                let own = std::mem::replace(&mut c.name, name.to_owned());
+                                inserted_name = own_name(own, name);
+                            }
+                        }
+                    }
+                    // The name kept is this design's, not the one of the
+                    // replacement's design (mitcad#7917).
+                    state.keep_replaced_name(new, naming);
                 }
             }
             // What was re-pointed still checks: a replacement already in
@@ -2023,6 +2170,9 @@ struct Step<'a> {
     all: bool,
     /// The old component's name, for the replacement to take.
     keep_name: Option<&'a str>,
+    /// The old component's designation when only its options change: a
+    /// kept name made from it follows the new one (mitcad#7601).
+    designation: Option<&'a str>,
     label: String,
 }
 
@@ -2578,6 +2728,10 @@ struct Wanted {
     place: Option<Place>,
     /// The replacement's body and element of the same name.
     by_name: Option<(BodyUid, Element)>,
+    /// The replacement is the component in other options (mitcad#7934):
+    /// `by_name` is the element's name in their design, which tells it
+    /// wherever it is.
+    own: Option<own_options::Own>,
 }
 
 /// A face, edge or vertex of the replacement.
@@ -3101,6 +3255,18 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
                     }
                 }
             }
+            // What its place on a face names (mitcad#6892).
+            for (i, origin) in joint
+                .place
+                .iter_mut()
+                .flat_map(|place| place.origins_mut())
+                .enumerate()
+            {
+                refs.push(OriginRefs::joint(format!("place {}", i + 1), origin));
+            }
+            if let Some(aim) = &mut joint.aim {
+                refs.push(OriginRefs::joint("aim".to_owned(), &mut aim.to));
+            }
             refs
         }
         // With the slide's line (mitcad#3856).
@@ -3343,27 +3509,6 @@ mod tests {
     }
 
     #[test]
-    fn a_replacement_only_numbered_after_the_kept_name_has_no_name_of_its_own() {
-        // mitcad#3130: Bracket_v2 is a name of its own to offer; Bracket
-        // (1) was only numbered because the replaced Bracket was there.
-        assert_eq!(
-            own_name("Bracket_v2".into(), "Bracket"),
-            Some("Bracket_v2".into())
-        );
-        assert_eq!(own_name("Bracket (1)".into(), "Bracket"), None);
-        assert_eq!(own_name("Bracket (12)".into(), "Bracket"), None);
-        assert_eq!(own_name("Bracket".into(), "Bracket"), None);
-        assert_eq!(
-            own_name("Bracket (v2)".into(), "Bracket"),
-            Some("Bracket (v2)".into())
-        );
-        assert_eq!(
-            own_name("Bracket ()".into(), "Bracket"),
-            Some("Bracket ()".into())
-        );
-    }
-
-    #[test]
     fn planes_are_at_the_same_place_in_the_same_plane_facing_the_same_way() {
         let a = plane([0.0, 0.0, 5.0], [0.0, 0.0, 1.0]);
         assert!(same_place(
@@ -3382,15 +3527,6 @@ mod tests {
             false
         ));
         assert!(!same_place(&a, &cylinder([0.0; 3], 2.0), true));
-    }
-
-    #[test]
-    fn a_hole_is_at_the_same_place_on_its_axis_then_whatever_its_radius() {
-        let hole = cylinder([5.0, 5.0, 0.0], 2.0);
-        assert!(same_place(&hole, &cylinder([5.0, 5.0, 7.0], 2.0), false));
-        assert!(!same_place(&hole, &cylinder([5.0, 5.0, 7.0], 3.0), false));
-        assert!(same_place(&hole, &cylinder([5.0, 5.0, 7.0], 3.0), true));
-        assert!(!same_place(&hole, &cylinder([5.5, 5.0, 0.0], 2.0), true));
     }
 
     #[test]

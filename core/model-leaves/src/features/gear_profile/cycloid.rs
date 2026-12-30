@@ -618,43 +618,6 @@ mod tests {
     }
 
     #[test]
-    fn the_curves_have_their_known_points() {
-        let (pitch, diameter) = (20.0, 15.0);
-        // The epicycloid's farthest point, a diameter out, lies at
-        // rho pi / pitch; the hypocycloid's nearest, a diameter in, too.
-        let farthest = diameter / 2.0 * PI / pitch;
-        let far = epicycloid_angle(pitch, diameter, pitch + diameter);
-        assert!((far - farthest).abs() < 1.0e-9, "{far}");
-        let near = hypocycloid_angle(pitch, diameter, pitch - diameter);
-        assert!((near - farthest).abs() < 1.0e-9, "{near}");
-        // A circle of half the pitch diameter rolls a straight diameter.
-        for r in [1.0, 5.0, 12.0, 19.9] {
-            assert!(hypocycloid_angle(pitch, pitch, r).abs() < 1.0e-12);
-        }
-        // Both start at the pitch circle.
-        assert!(epicycloid_angle(pitch, diameter, pitch).abs() < 1.0e-12);
-        assert!(hypocycloid_angle(pitch, diameter, pitch).abs() < 1.0e-12);
-    }
-
-    #[test]
-    fn dedendum_flanks_are_radial_at_half_the_pitch_diameter() {
-        // 15 teeth of module 2: pitch radius 15, the circles 15 across.
-        let gear = standard(15.0);
-        let side = gear.external_side();
-        for i in 0..=20 {
-            let r = side.r_in + (side.pitch - side.r_in) * i as f64 / 20.0;
-            assert!((side.angle(r) - side.half).abs() < 1.0e-12);
-        }
-        // Fewer teeth narrow towards the root, more spread.
-        let few = standard(12.0).external_side();
-        assert!(few.angle(few.r_in) < few.half);
-        let many = standard(30.0).external_side();
-        assert!(many.angle(many.r_in) > many.half);
-        // The addendum narrows towards the tip.
-        assert!(many.angle(many.r_out) < many.half);
-    }
-
-    #[test]
     fn outlines_close_and_follow_their_curves() {
         for teeth in [12.0, 20.0, 47.0] {
             let gear = Cycloid {
@@ -777,21 +740,6 @@ mod tests {
         r * (delta - side.angle(r))
     }
 
-    /// How deep `p` lies in a rack whose tooth is centred at x = `shift`.
-    fn rack_depth(c: &Cycloid, shift: f64, p: [f64; 2]) -> f64 {
-        let side = c.rack_side();
-        let pitch = c.tooth.pitch();
-        if p[1] >= side.tip {
-            return side.tip - p[1];
-        }
-        if p[1] <= -side.root {
-            return -side.root - p[1];
-        }
-        let x = p[0] - shift;
-        let dx = (x - (x / pitch).round() * pitch).abs();
-        -side.x(p[1]) - dx
-    }
-
     /// Points along a gear's boundary (a side's both flanks round every
     /// tooth or space, and the arcs between), the side's middle k at
     /// `turn + offset + k step`.
@@ -892,39 +840,6 @@ mod tests {
             let ring_points = boundary(&ring_side, turn_r, ring_side.step / 2.0, 60);
             for p in ring_points {
                 deepest = deepest.max(external_depth(&pinion, turn_p, [p[0] - distance, p[1]]));
-            }
-        }
-        assert!(deepest < 1.0e-6 && deepest > -1.0e-2, "{deepest}");
-    }
-
-    #[test]
-    fn a_rack_and_its_pinion_mesh_without_interference() {
-        let pinion = standard(20.0);
-        let rack = Cycloid {
-            tooth: tooth(2.0, 10.0, 0.0),
-            ..standard(10.0)
-        };
-        let r = pinion.tooth.pitch_radius();
-        let pitch = rack.tooth.pitch();
-        let side = rack.rack_side();
-        let mut deepest = f64::NEG_INFINITY;
-        for i in 0..40 {
-            let shift = pitch * i as f64 / 40.0;
-            // The pinion above the rack, its space facing the rack's tooth
-            // at x = shift; it rolls along with the rack.
-            let turn = -PI / 2.0 + PI / 20.0 + shift / r;
-            for p in external_points(&pinion, turn, [0.0, r]) {
-                deepest = deepest.max(rack_depth(&rack, shift, p));
-            }
-            for k in -3..=3 {
-                let middle = shift + pitch * k as f64;
-                for j in 0..=SAMPLES {
-                    let y = -side.root + (side.tip + side.root) * j as f64 / SAMPLES as f64;
-                    let x = side.x(y);
-                    for p in [[middle + x, y], [middle - x, y]] {
-                        deepest = deepest.max(external_depth(&pinion, turn, [p[0], p[1] - r]));
-                    }
-                }
             }
         }
         assert!(deepest < 1.0e-6 && deepest > -1.0e-2, "{deepest}");

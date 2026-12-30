@@ -35,7 +35,10 @@
 #include <Poly_Triangulation.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <Select3D_SensitiveEntity.hxx>
@@ -53,6 +56,7 @@
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <gp_Vec.hxx>
@@ -239,6 +243,7 @@ public:
     m_transparentRanked.clear();
     m_foundPreferred.clear();
     m_foundLast.clear();
+    m_foundAxes.clear();
     m_ownParts.clear();
     m_narrowed.clear();
     if (m_meshTriangles > kTreeTriangles) {
@@ -268,6 +273,8 @@ public:
     after("facesBeforeTheirBody");
     hiddenBehindSurface();
     after("hiddenBehindSurface");
+    ownBeforeAxes();
+    after("ownBeforeAxes");
     nearestOnRayFirst();
     after("nearestOnRayFirst");
     coveredFirst();
@@ -286,6 +293,9 @@ public:
     after("behindSeeThroughFirst");
     transparentPartsFirst();
     after("transparentPartsFirst");
+    // Again for the transparent bodies' edges and vertices ranked just now.
+    ownBeforeAxes();
+    after("ownBeforeAxes, transparent");
     aheadOfAreas();
     after("aheadOfAreas");
     editedSketchFirst();
@@ -410,6 +420,14 @@ public:
     m_transparent = std::move(transparent);
     m_areas = std::move(areas);
     m_transparentPreferred = std::move(preferred);
+  }
+  // setPickAxes().
+  void setAxes(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> axes,
+               std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> own,
+               std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> planes) {
+    m_axes = std::move(axes);
+    m_own = std::move(own);
+    m_planes = std::move(planes);
   }
 
 private:
@@ -1155,6 +1173,129 @@ private:
     return depth;
   }
 
+  // The design's own curves, edges, points and vertices before an axis they
+  // lie on (setPickAxes, mitcad#7716). A line drawn on an origin axis has
+  // the axis's pick width and depth, so OCCT's order between them fell to
+  // rounding: the line at one zoom, the axis at another; a construction
+  // curve, whose priority is lower, lost each tie. Told by where they lie,
+  // not by the order: each own item found on the axis (liesOnAxis()) goes in
+  // front of it, and of the origin's and construction planes right before
+  // it: they are see-through, and an origin plane stands in front of an axis
+  // from most directions (XZ before Y in the default view; from the top XZ
+  // and YZ edge-on over X and Y), so it took the click on a line seen
+  // through it. A face, a region or another edge between them stops it: what
+  // that hides or outranks stays behind the plane too. The own items keep
+  // their order; everything else keeps its place,
+  // so an axis in front of or behind an own line stays there. A body's part
+  // hidden behind another body stays behind the axis, and so does one put
+  // last (a transparent body's, until transparentPartsFirst() ranked it).
+  void ownBeforeAxes() const {
+    if (!m_axes || !m_own) {
+      return;
+    }
+    std::vector<int> order;
+    std::vector<int> axes;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      order.push_back(index);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      if (m_foundAxes.of(owner->Selectable().get(), [this, &owner] { return m_axes(owner); })) {
+        axes.push_back(index);
+      }
+    }
+    bool moved = false;
+    for (const int axis : axes) {
+      const std::optional<gp_Dir> along = lineDirection(mystored.FindKey(axis));
+      if (!along) {
+        continue;
+      }
+      for (std::size_t j = 1; j < order.size(); ++j) {
+        const int index = order[j];
+        if (index == axis || !liesOnAxis(index, axis, *along) || !ownInSight(index)) {
+          continue;
+        }
+        const int layer = mystored.FindFromIndex(index).ZLayerPosition;
+        const auto at = order.begin() + static_cast<std::ptrdiff_t>(j);
+        auto to = std::find(order.begin(), at, axis);
+        while (to != order.begin() && isPlane(*std::prev(to), layer)) {
+          --to;
+        }
+        if (to != at) {
+          std::rotate(to, at, std::next(at));
+          moved = true;
+        }
+      }
+    }
+    if (moved) {
+      int rank = myIndexes.Lower();
+      for (const int index : order) {
+        myIndexes(rank++) = index;
+      }
+    }
+  }
+
+  // The direction of an axis's line where it is drawn: its edge's, turned as
+  // its object is (a size on the screen scales it, which turns nothing).
+  static std::optional<gp_Dir> lineDirection(const occ::handle<SelectMgr_EntityOwner>& axis) {
+    const TopoDS_Shape* shape = ownedShape(axis);
+    if (shape == nullptr) {
+      return std::nullopt;
+    }
+    const TopExp_Explorer edge(*shape, TopAbs_EDGE);
+    if (!edge.More()) {
+      return std::nullopt;
+    }
+    TopoDS_Vertex start;
+    TopoDS_Vertex end;
+    TopExp::Vertices(TopoDS::Edge(edge.Current()), start, end);
+    if (start.IsNull() || end.IsNull()) {
+      return std::nullopt;
+    }
+    gp_Vec along(BRep_Tool::Pnt(start), BRep_Tool::Pnt(end));
+    if (axis->Selectable()->HasTransformation()) {
+      along.Transform(axis->Selectable()->Transformation());
+    }
+    if (along.Magnitude() <= 1.0e-12) {
+      return std::nullopt;
+    }
+    return gp_Dir(along);
+  }
+
+  // Whether the item found lies on the axis found, in the model and on the
+  // screen, within kSameOffset (under a pixel): its picked point on the
+  // axis's line, and as near the cursor as the axis is, so that past the
+  // line's end the axis is picked. A point or vertex on the axis has no
+  // length to be past: it is found within its pick width, as over an edge.
+  bool liesOnAxis(const int index, const int axis, const gp_Dir& along) const {
+    const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+    const SelectMgr_SortCriterion& axisHit = mystored.FindFromIndex(axis);
+    if (hit.ZLayerPosition != axisHit.ZLayerPosition) {
+      return false; // drawn over the model (a joint's frame)
+    }
+    const double same = kSameOffset * axisHit.Tolerance;
+    if (gp_Vec(axisHit.Point, hit.Point).Crossed(gp_Vec(along)).Magnitude() > same) {
+      return false;
+    }
+    const TopoDS_Shape* shape = ownedShape(mystored.FindKey(index));
+    return (shape != nullptr && dimensionOf(*shape) == 0) ||
+           wayTo(hit).Magnitude() <= wayTo(axisHit).Magnitude() + same;
+  }
+
+  // Whether the item is the design's own geometry (setPickAxes) that may go
+  // before an axis: not put last, and not hidden behind another body.
+  bool ownInSight(const int index) const {
+    const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+    if (!m_own(owner) || (m_last && goesLast(owner) && m_transparentRanked.count(index) == 0)) {
+      return false;
+    }
+    return !(m_parts && bodyPart(owner) && hiddenHit(index));
+  }
+
+  // Whether the item is a plane (setPickAxes) drawn in the layer.
+  bool isPlane(const int index, const int layer) const {
+    return m_planes && mystored.FindFromIndex(index).ZLayerPosition == layer && m_planes(mystored.FindKey(index));
+  }
+
   // The edited sketch's curves and points under the cursor moved in front
   // of the first other item of the model (a boss's top edge over a curve
   // of the face's outline in the top view, mitcad#2729). Last before the
@@ -1883,6 +2024,11 @@ private:
   mutable std::unordered_set<int> m_transparentRanked;
   mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundPreferred;
   mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundLast;
+  // setPickAxes(), and which objects of one pick are axes.
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_axes;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_own;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_planes;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundAxes;
   // meshOf()'s boxes and treeOf()'s trees, kept between picks up to
   // kTreeTriangles triangles (a map: m_occluders points into it).
   mutable std::map<const Poly_Triangulation*, SightMesh> m_meshes;
@@ -2070,6 +2216,14 @@ void setPickTransparent(const occ::handle<AIS_InteractiveContext>& context, Pick
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   if (!selector.IsNull()) {
     selector->setTransparent(std::move(transparent), std::move(areas), std::move(preferred));
+  }
+}
+
+void setPickAxes(const occ::handle<AIS_InteractiveContext>& context, PickPreference axes, PickPreference own,
+                 PickPreference planes) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setAxes(std::move(axes), std::move(own), std::move(planes));
   }
 }
 

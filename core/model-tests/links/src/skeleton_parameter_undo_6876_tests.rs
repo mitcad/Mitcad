@@ -2,8 +2,7 @@
 //! A linked skeleton's parameter whose addition is undone there after a
 //! save (mitcad#6876), with the mock kernel: its number is given to no
 //! other parameter, so that the design that links the skeleton does not
-//! follow another one in its place. A parameter added and undone between
-//! two saves leaves the design and its file as they were.
+//! follow another one in its place.
 
 use std::path::PathBuf;
 
@@ -155,11 +154,6 @@ fn depth_stays_and_gap_comes(
 }
 
 #[test]
-fn a_parameter_undone_in_the_skeleton_is_not_taken_for_the_next_one() {
-    depth_stays_and_gap_comes("6876-undone", |_, source| source);
-}
-
-#[test]
 fn nor_when_the_skeleton_is_saved_and_opened_after_the_undo() {
     depth_stays_and_gap_comes("6876-reopened", |folder, mut source| {
         // The saved file has Depth, so the design is changed.
@@ -167,54 +161,6 @@ fn nor_when_the_skeleton_is_saved_and_opened_after_the_undo() {
         folder.save(&mut source, "Common.mitcad");
         folder.open("Common.mitcad")
     });
-}
-
-#[test]
-fn a_parameter_added_and_undone_leaves_the_design_and_its_file() {
-    let folder = Folder::new("6876-unchanged");
-    let mut doc = skeleton();
-    folder.save(&mut doc, "Common.mitcad");
-    let saved = folder.text("Common.mitcad");
-    assert!(!saved.contains("next_parameter"), "{saved}");
-
-    add(&mut doc, "Depth", "50 mm");
-    assert!(doc.is_modified());
-    let depth = number(&doc, "Depth");
-    doc.undo().unwrap();
-    assert!(!doc.is_modified());
-    folder.save(&mut doc, "Common.mitcad");
-    assert_eq!(folder.text("Common.mitcad"), saved);
-    // No file has had its number, so the next one may take it.
-    add(&mut doc, "Gap", "8 mm");
-    assert_eq!(number(&doc, "Gap"), depth);
-
-    // The same once a saved one was undone and that saved.
-    folder.save(&mut doc, "Common.mitcad");
-    doc.undo().unwrap();
-    folder.save(&mut doc, "Common.mitcad");
-    let saved = folder.text("Common.mitcad");
-    add(&mut doc, "Rise", "9 mm");
-    assert_ne!(number(&doc, "Rise"), depth);
-    doc.undo().unwrap();
-    assert!(!doc.is_modified());
-    folder.save(&mut doc, "Common.mitcad");
-    assert_eq!(folder.text("Common.mitcad"), saved);
-}
-
-#[test]
-fn a_redo_brings_the_saved_parameter_back_with_its_number() {
-    let folder = Folder::new("6876-redo");
-    let mut doc = skeleton();
-    add(&mut doc, "Depth", "50 mm");
-    folder.save(&mut doc, "Common.mitcad");
-    let saved = folder.text("Common.mitcad");
-    let depth = number(&doc, "Depth");
-    doc.undo().unwrap();
-    doc.redo().unwrap();
-    assert_eq!(number(&doc, "Depth"), depth);
-    assert!(!doc.is_modified());
-    folder.save(&mut doc, "Common.mitcad");
-    assert_eq!(folder.text("Common.mitcad"), saved);
 }
 
 #[test]

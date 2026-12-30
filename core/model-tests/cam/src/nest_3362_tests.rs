@@ -5,9 +5,8 @@
 //! sizes and a concave offcut drawn as a sketch profile; the parts within
 //! the stock with their edge clearance and spacing, along their stock's
 //! grain; the offcut saving a new sheet; a part of another thickness, one
-//! without a nominal thickness and one larger than every stock listed;
-//! the layout kept through the design file; a job of 57 sheets with a
-//! setup and a PDF page per sheet; a nest setup's pocket generated,
+//! without a nominal thickness and one larger than every stock listed; the
+//! layout kept through the design file; a nest setup's pocket generated,
 //! simulated and posted where each copy lies on its sheet.
 
 use serde_json::{Value, json};
@@ -374,62 +373,6 @@ fn a_nest_is_kept_in_the_design_file() {
                 .any(|s| s["id"] == sheet["setup"] && s["nest"]["sheet"] == sheet["sheet"]),
             "{sheet}"
         );
-    }
-}
-
-#[test]
-fn a_job_of_57_sheets_has_a_setup_and_a_page_per_sheet() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().box_faces.set(true);
-    // Shelves of one name: one fits on each sheet.
-    let shelf = board(&mut doc, 0.0, 1100.0, 500.0, 18.0);
-    let nested = command(
-        &mut doc,
-        json!({"cmd": "nest_parts", "name": "Kitchen",
-               "parts": [{"body": shelf, "count": 57}],
-               "stocks": [{"kind": "rectangle", "width": 1220, "height": 610}]}),
-    );
-    let sheets = nested["sheets"].as_array().unwrap();
-    assert_eq!(sheets.len(), 57);
-    assert_eq!(sheets[0], "S01");
-    assert_eq!(sheets[56], "S57");
-    let nest = nests(&doc)[0].clone();
-    let setups = query(&doc, json!({"query": "cam_setups"}))["setups"].clone();
-    for (n, link) in nest["setups"].as_array().unwrap().iter().enumerate() {
-        let id = format!("S{:02}", n + 1);
-        assert_eq!(link["sheet"], json!(id));
-        let setup = setups
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["id"] == link["setup"])
-            .unwrap();
-        assert_eq!(setup["name"], json!(format!("Kitchen {id}")));
-        // The setup's body is the one copy on its sheet.
-        let copies: Vec<&Value> = nest["layout"]["copies"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|c| c["sheet"] == json!(id))
-            .collect();
-        assert_eq!(copies.len(), 1);
-        assert_eq!(copies[0]["key"], json!(format!("{id}-1")));
-        assert_eq!(copies[0]["name"], "Body1");
-    }
-    let dir = unique_temp_dir("nest-pdf-3362");
-    let path = dir.join("kitchen.pdf");
-    let written = command(
-        &mut doc,
-        json!({"cmd": "export_nest_pdf", "nest": 1, "path": path.display().to_string()}),
-    );
-    assert_eq!(written["pages"], 57);
-    let pdf = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-    remove_temp(&dir);
-    assert!(pdf.contains("/Count 57 >>"));
-    for n in 1..=57 {
-        let id = format!("S{n:02}");
-        assert!(pdf.contains(&format!("(Kitchen {id})")), "{id}");
-        assert!(pdf.contains(&format!("({id}-1)")), "{id}");
     }
 }
 

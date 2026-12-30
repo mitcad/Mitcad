@@ -31,6 +31,20 @@ distinguishable from error messages, including the red cut preview. Keep
 context geometry that can be picked distinct from geometry excluded from
 the current operation.
 
+## Placing a component
+
+A component goes to a place by a click, never by the pointer alone. While a
+tool waits for the place, moving the pointer only highlights the face, edge
+or axis that a click would take. The component stays where it is shown, and
+so do its size, end, direction and the panel's lines. After a click it moves
+only by the next click, a field or a handle.
+
+This holds for every tool that places a component, new or changed, also when
+a ticket, an example or another application shows a component that follows
+the pointer. The one exception is the cells of a grid or a board in Place
+Component. Do not add another one without the owner's own words for it; a
+ticket's Wanted list is not enough.
+
 ## Input ownership
 
 Keep navigation and selection modifiers available. Respect the configured

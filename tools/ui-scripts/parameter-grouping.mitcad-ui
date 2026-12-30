@@ -31,9 +31,8 @@
 #   9. Standard view again: the user's group Pegs as it was; the design is
 #      left grouped by model location, all parameters, for the restart.
 # Run by tools/ui-parameter-grouping-test.sh (Linux),
-# tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
-# tools/ui-macos-parameter-grouping-test.sh (macOS), then
-# parameter-grouping-second.mitcad-ui and parameter-grouping-reopen.mitcad-ui.
+# then parameter-grouping-second.mitcad-ui and
+# parameter-grouping-reopen.mitcad-ui.
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

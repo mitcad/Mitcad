@@ -1,0 +1,278 @@
+# SPDX-License-Identifier: MIT
+# Re-attach shows every original in the hover's violet until it is confirmed,
+# then in orange (mitcad#7753, GitHub mitcad/Mitcad#1964), on
+# drawing-reattach-marks.json: a block's front view at 1:1, its left side at
+# x 120, its right at x 180, its bottom at y 130, its top at y 170, a hole's
+# circle about (140, 150); a note on a corner (1), a dimension from a corner
+# to an edge (2), a balloon on the circle (3) and a dimension of three
+# references, two sides along the bottom edge (4).
+#   1. The note, as filmed: its corner violet with the pointer away; the same
+#      corner clicked is confirmed, and the marks go when it is written.
+#   2. The dimension, as filmed: the corner and the edge violet at once; the
+#      same corner clicked is orange, the edge still violet; a click on
+#      nothing changes no mark; the left side clicked instead of the edge
+#      takes the edge's mark off.
+#   3. The balloon: the circle violet; Enter keeps it.
+#   4. The three references violet at once; Parallel to Edge asks for them
+#      all; the first kept is orange, the others violet; a curve refused as
+#      the direction changes no mark; Radius takes one, Angle two; Esc.
+#   5. The first pick on another view leaves none of the old view's; another
+#      Type brings the originals back.
+#   6. The part changed meanwhile: a side cut away is marked no more, the
+#      others stay; kept all the same, the model refuses it and it is asked
+#      again, the first still confirmed; the annotation deleted, Re-attach
+#      ends.
+# Run by tools/ui-drawing-reattach-marks-test.sh (Linux, both layouts), which
+# saves Preferences > Show hints in the message band off: a hint that shows or
+# fades moves the sheet under a click.
+expect-setting view/messageBandHints false
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 2 at '
+wait-log '^Drawing annotations drawn: .*2 = 40 .*4 = 60$'
+wait-idle
+
+# 1. The note on a corner.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/note.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/note.png' '#d746d7' 90 100 180,130 180.5,130
+mark
+drawing-sheet-click 180 130
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The dimension from a corner to an edge.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/dimension.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/dimension.png' '#d746d7' 90 100 180,170 180.5,170
+expect-sheet-color '${MITCAD_TEST_WORK}/dimension.png' '#eb87eb' 90 100 125,130 175,130
+mark
+drawing-sheet-click 180 170
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/dimension-corner.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/dimension-corner.png' '#d67b24' 90 100 180,170 180.5,170
+expect-sheet-color '${MITCAD_TEST_WORK}/dimension-corner.png' '#eb87eb' 90 100 125,130 175,130
+mark
+drawing-sheet-click 160 140
+wait-log '^Drawing Re-attach: nothing for pick 2 of annotation 2 there$'
+expect-no-log '^Drawing Re-attach marks|^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 120 150
+wait-log '^Drawing Re-attach pick 2 of annotation 2: '
+wait-log '^Drawing Re-attach marks: made 1, 2, asked none$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-log '^Drawing Re-attach done: annotation 2 linear on view 1 = '
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command refused'
+wait-idle
+command edit.undo
+wait-idle
+
+# 3. The balloon on the circle.
+mark
+click-logged '^Drawing annotation 3 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 3 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/balloon.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/balloon.png' '#eb87eb' 90 100 136.46,153.54 137,154
+mark
+key Return
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach: annotation 3 unchanged$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 4. The dimension of three references.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 4 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2, direction$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/three.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/three.png' '#eb87eb' 90 100 120,135 120,165
+expect-sheet-color '${MITCAD_TEST_WORK}/three.png' '#eb87eb' 90 100 180,135 180,165
+expect-sheet-color '${MITCAD_TEST_WORK}/three.png' '#eb87eb' 90 100 125,130 175,130
+mark
+qt-choice drawingReattachType 'Parallel to Edge'
+wait-log '^Drawing Re-attach asks pick 1 of 3 of annotation 4: marked$'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2, 3$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-log '^Drawing Re-attach marks waiting: 3$'
+wait-idle
+mark
+drawing-sheet-move 180 145
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+drawing-sheet-move 300 60
+wait-log '^Drawing hover: nothing at '
+expect-no-log '^Drawing Re-attach marks'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/three-kept.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/three-kept.png' '#ebac6f' 90 100 120,135 120,165
+expect-sheet-color '${MITCAD_TEST_WORK}/three-kept.png' '#eb87eb' 90 100 180,135 180,165
+expect-sheet-color '${MITCAD_TEST_WORK}/three-kept.png' '#eb87eb' 90 100 125,130 175,130
+mark
+drawing-sheet-click 180 145
+wait-log '^Drawing Re-attach marks: made 1, 2, asked 3$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+drawing-sheet-click 143.54 153.54
+wait-log '^Drawing Re-attach: no straight edge for the direction of annotation 4$'
+expect-no-log '^Drawing Re-attach marks|^Drawing command: '
+wait-idle
+mark
+qt-choice drawingReattachType 'Radius'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+qt-choice drawingReattachType 'Angle'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2$'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing Re-attach ended: annotation 4$'
+wait-log '^Drawing Re-attach marks: gone$'
+wait-idle
+
+# 5. Another view, then another Type.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2$'
+wait-idle
+mark
+drawing-sheet-click 150 215
+wait-log '^Drawing Re-attach: annotation 2 moves to view 2$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 2: not shown$'
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+expect-no-log '^Drawing Re-attach marks waiting: [^n]'
+wait-idle
+mark
+qt-choice drawingReattachType 'Linear'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2$'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 6. The part and the annotation changed meanwhile.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 4 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: 2, direction$'
+wait-idle
+mark
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[50,-5],"length":20,"width":40,"height":50,"operation":"cut"}}'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: direction$'
+expect-no-log '^Drawing Re-attach ended'
+wait-idle
+mark
+qt-choice drawingReattachType 'Aligned'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-log '^Drawing Re-attach marks waiting: none$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 4: not shown$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing command refused: '
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+expect-no-log '^Drawing Re-attach ended'
+wait-idle
+mark
+model-command '{"cmd":"delete_drawing_annotation","drawing":"D1","annotation":4}'
+wait-log '^Drawing Re-attach ended: annotation 4$'
+wait-log '^Drawing Re-attach marks: gone$'
+wait-idle

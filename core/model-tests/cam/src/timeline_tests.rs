@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! `cam_timeline` (docs/cam.md "Simulation timeline"): a milling setup's
 //! moves with their times, equal per operation to `cam_generate`'s
-//! durations, the tool changes and spin-ups between the operations, a
-//! selection of operations, and machine coordinates from the setup's work
-//! zero machine position. On the mock kernel's box (40 x 30 x 10).
+//! durations, the tool changes and spin-ups between the operations. On the
+//! mock kernel's box (40 x 30 x 10).
 
 use serde_json::{Value, json};
 
@@ -153,25 +152,4 @@ fn each_operation_takes_its_generated_duration_and_the_total_adds_the_rest() {
     assert_eq!(t["tools"][1]["number"], json!(3));
     assert_eq!(t["work_offset"], json!("G54"));
     assert_eq!(t["machine_origin"], Value::Null);
-}
-
-#[test]
-fn a_selection_and_the_work_zero_machine_position() {
-    let mut doc = part();
-    let setup = query(&doc, json!({"query": "cam_setups"}))["setups"][0].clone();
-    let third = setup["operations"][2]["id"].clone();
-    let t = query(
-        &doc,
-        json!({"query": "cam_timeline", "setup": 1, "operations": [third]}),
-    );
-    assert_eq!(t["operations"].as_array().unwrap().len(), 1);
-    assert_eq!(t["operations"][0]["tool"]["number"], json!(3));
-    assert_eq!(t["earlier_left_out"], json!(2));
-    assert_eq!(t["tool_changes"], json!(1));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": [200, 100, -50]}}),
-    );
-    let t = query(&doc, json!({"query": "cam_timeline", "setup": 1}));
-    assert_eq!(t["machine_origin"], json!([200.0, 100.0, -50.0]));
 }

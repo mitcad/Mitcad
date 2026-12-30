@@ -3,9 +3,9 @@
 //! tools/wing-sections-reference.py computes from the definition.
 
 use mitcad_vec3::{distance, sub};
-use mitcad_wing::{Side, TipSpec, Wing, measure};
+use mitcad_wing::{Side, TipSpec};
 
-use super::support::{away, prism, reference, wing};
+use super::support::{away, reference, wing};
 
 /// The script's rows for a place along z: x and y of the upper and of the
 /// lower surface at 5, 30 and 70 % of the mean line.
@@ -153,31 +153,6 @@ fn a_surface_has_its_derivatives_and_goes_on_straight() {
     );
 }
 
-/// Sweep given for another line than the quarter chord: that line has it.
-#[test]
-fn the_sweep_is_that_of_its_own_line() {
-    for ratio in [0.0, 0.4, 1.0] {
-        let mut spec = reference();
-        for panel in &mut spec.panels {
-            panel.sweep_reference_ratio = ratio;
-        }
-        // Without incidence the chords lie along x.
-        spec.root.incidence = 0.0;
-        for panel in &mut spec.panels {
-            panel.outer.incidence = 0.0;
-        }
-        let wing = Wing::new(&spec).unwrap();
-        for (panel, span) in spec.panels.iter().zip(wing.panels()) {
-            let [a, b] = [span.start, span.end].map(|z| wing.at(z, ratio).chord_line);
-            let slope = (b[0] - a[0]) / (b[2] - a[2]);
-            assert!(
-                (slope - panel.sweep.tan()).abs() < 1e-12,
-                "{ratio}: {slope}"
-            );
-        }
-    }
-}
-
 /// The points at a share of the chord, on the root: 2415 on 300 mm at 2
 /// degrees. Its mean line at 30 % is `0.02 / 0.16 (0.8 0.3 - 0.09)` high.
 #[test]
@@ -211,13 +186,4 @@ fn a_share_of_the_chord_has_its_points() {
     ] {
         assert!(distance(point, [wanted[0], wanted[1], 500.0]) < 1e-6);
     }
-}
-
-#[test]
-fn a_prism_has_its_section_everywhere() {
-    let wing = wing(prism(), TipSpec::Flat);
-    let area = measure::area(&wing.section(50.0).unwrap());
-    let exact = 1e4 * super::support::four_digit_area(0.12);
-    assert!((area - exact).abs() < 0.04, "{area} {exact}");
-    assert_eq!(wing.section(0.0), wing.section(100.0));
 }

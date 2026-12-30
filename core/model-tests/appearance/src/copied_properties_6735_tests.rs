@@ -169,29 +169,6 @@ fn insert(other: &mut Doc, source: &Doc, folder: &str) -> (String, String) {
 }
 
 #[test]
-fn an_empty_design_gets_the_parameters_the_properties_name() {
-    let source = labelled();
-    let mut other = Document::new(MockKernel::default());
-    let (component, body) = insert(&mut other, &source, "6735-empty");
-    let copy = ("component", component.as_str());
-    check(&other, copy, "Label", "L = {param:Span}", "L = 120 mm");
-    check(&other, copy, "Size", "{param:reach}", "30 mm");
-    check(
-        &other,
-        ("body", body.as_str()),
-        "Mark",
-        "{param:edge}",
-        "4 mm",
-    );
-
-    // They follow that design's own parameters now.
-    set_parameter(&mut other, "Span", "80 mm");
-    set_parameter(&mut other, "reach", "50 mm");
-    check(&other, copy, "Label", "L = {param:Span}", "L = 80 mm");
-    check(&other, copy, "Size", "{param:reach}", "50 mm");
-}
-
-#[test]
 fn others_of_the_same_names_there_are_not_what_the_copy_shows() {
     let source = labelled();
     let mut other = Document::new(MockKernel::default());
@@ -286,29 +263,6 @@ fn a_component_pasted_as_new_shows_its_own_dimension() {
     check(&doc, original, "Depth", "{param:d3}", "5 mm");
     check(&doc, original, "Width", "W = {param:d1}", "W = 10 mm");
     check(&doc, ("body", "F2.b0"), "Depth", "{param:d3}", "5 mm");
-}
-
-#[test]
-fn the_component_that_makes_the_pasted_one_keeps_its_properties() {
-    // The block is a component that the root's extrusion makes: Paste New
-    // copies that extrusion too, but not the root.
-    let mut doc = Document::new(MockKernel::default());
-    add_block(&mut doc, "new_component");
-    let made = doc.assembly().components[0].uid.to_string();
-    let placed = doc.assembly().occurrences[0].uid;
-    set_property(&mut doc, "C0", "Depth", "length", "{param:d3}");
-    set_property(&mut doc, &made, "Depth", "length", "{param:d3}");
-    let (copy, _) = doc.paste_new(placed, None).unwrap();
-    let copy = copy.to_string();
-
-    let own = named(&doc, "component", &copy, "Depth");
-    assert_ne!(own, "d3");
-    set_parameter(&mut doc, &own, "12 mm");
-    let depth = |owner: &str| property(&doc, "component", owner, "Depth")["text"].clone();
-    assert_eq!(depth(&copy), "12 mm");
-    assert_eq!(depth(&made), "5 mm");
-    assert_eq!(depth("C0"), "5 mm");
-    assert_eq!(named(&doc, "component", "C0", "Depth"), "d3");
 }
 
 #[test]

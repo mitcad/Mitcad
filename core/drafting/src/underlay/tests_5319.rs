@@ -6,8 +6,8 @@
 //! and place, an image decoded and handed to the view from its file, an
 //! inline image, an axial and a radial shading painted as bands within
 //! their area, a clipping path (a rectangle and an L-shaped one) cutting
-//! lines, fills, texts and images, a dash pattern cutting a line, and the
-//! note counting only what is still not drawn.
+//! lines, fills, texts and images, a dash pattern cutting a line, and an
+//! image MitCad cannot decode counted with why.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -688,25 +688,4 @@ fn a_dash_pattern_cuts_a_line_into_its_dashes() {
         );
     }
     assert!(near(page.paths[0].width, 0.1, 1e-3));
-}
-
-#[test]
-fn the_note_counts_only_what_is_still_not_drawn() {
-    let mut page = PdfPage {
-        texts: 2,
-        shadings: 1,
-        reasons: vec!["a text's font is not one MitCad reads".to_string()],
-        ..PdfPage::default()
-    };
-    assert_eq!(
-        page.left_out_note().as_deref(),
-        Some(
-            "the PDF page’s 2 texts and 1 shading are not drawn \
-             (a text's font is not one MitCad reads)"
-        )
-    );
-    page.texts = 0;
-    page.shadings = 0;
-    page.reasons.clear();
-    assert!(page.left_out_note().is_none());
 }

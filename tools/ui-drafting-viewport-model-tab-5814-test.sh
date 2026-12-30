@@ -14,8 +14,6 @@
 # the Model Tab of a view with Display Locked, its panel's Display Locked
 # note shown and gone again (mitcad#5826), the smaller view's window of one
 # inside another, and a double-click while a drafting command runs.
-# Also run by tools/ui-windows-drafting-viewport-model-tab-5814-test.ps1 and
-# tools/ui-macos-drafting-viewport-model-tab-5814-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-viewport-model-tab-5814-test.sh
@@ -25,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-viewport-model-tab-5814.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-viewport-model-tab-5814.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-viewport-model-tab-5814.json" --save "$work/views.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

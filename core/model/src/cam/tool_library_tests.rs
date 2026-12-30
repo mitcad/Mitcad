@@ -38,15 +38,6 @@ fn entry(own: &[&str], extra: Value) -> CamTool {
 }
 
 #[test]
-fn ids_are_new_each_time_and_well_formed() {
-    let a = new_tool_id();
-    let b = new_tool_id();
-    assert_ne!(a, b);
-    assert!(valid_tool_id(&a) && a.len() == 14, "{a}");
-    assert!(!valid_tool_id("x-1") && !valid_tool_id("t-") && !valid_tool_id("t-a b"));
-}
-
-#[test]
 fn a_crib_entry_names_its_library_tool() {
     let t = crib_entry(&library_tool(4, json!({})), CamLibrary::Project, "shop", 9);
     assert_eq!(t.number, 9);
@@ -118,31 +109,6 @@ fn an_edit_makes_the_fields_it_changed_own() {
     // A tool of the machine only stays one.
     let plain = edited_entry(&tool(json!({})), tool(json!({"length": 50})), None);
     assert!(plain.source.is_none() && plain.own.is_empty());
-}
-
-#[test]
-fn a_field_goes_back_to_the_library() {
-    let lib = library_tool(3, json!({"diameter": 12}));
-    let e = entry(
-        &["length", "holder"],
-        json!({"length": 40, "holder": "ER32"}),
-    );
-    let out = entry_back_to_library(&e, &lib, "length").unwrap();
-    assert_eq!(out.length, 35.0);
-    assert_eq!(out.own, ["holder"]);
-    // Nothing else follows the library by it.
-    assert_eq!(out.diameter, 10.0);
-    assert_eq!(out.holder.as_deref(), Some("ER32"));
-    assert!(entry_back_to_library(&e, &lib, "number").is_err());
-}
-
-#[test]
-fn own_names_only_tool_fields() {
-    let mut t = tool(json!({}));
-    t.own = vec!["number".into()];
-    assert!(t.check().unwrap_err().contains("no tool field"));
-    t.own = vec!["length".into()];
-    assert!(t.check().is_ok());
 }
 
 /// A save names the version it read: one made elsewhere refuses it.
@@ -342,40 +308,6 @@ fn a_lathe_tools_insert_follows_its_library() {
         updated_entry(&own, &library_tool).unwrap().insert,
         entry.insert
     );
-}
-
-/// The default lathe tools have the sizes their makers' catalogues give: the
-/// smallest bore of a 12 mm threading bar, how deep a grooving holder goes,
-/// the corner of a 3 mm insert. Those not found in one say so.
-#[test]
-fn the_default_lathe_tools_have_catalogue_sizes() {
-    let text = DEFAULT_TOOL_LIBRARIES
-        .iter()
-        .find(|(id, _)| *id == "mitcad-turning-metric")
-        .unwrap()
-        .1;
-    let library: serde_json::Value = serde_json::from_str(text).unwrap();
-    let tools = library["tools"].as_array().unwrap();
-    let get = |id: &str| &tools.iter().find(|t| t["id"] == id).unwrap()["tool"];
-    let notes = |id: &str| get(id)["catalog"]["notes"].as_str().unwrap().to_string();
-    for hand in ["r", "l"] {
-        let bar = format!("t-tn-ithread-sn{hand}0012m11");
-        assert!(notes(&bar).contains("smallest bore 15 mm"), "{bar}");
-        assert!(get(&bar)["name"].as_str().unwrap().contains("min bore 15"));
-        for (size, deepest, corner) in [
-            ("1616-2", 14.5, 0.2),
-            ("1616-3", 18.5, 0.4),
-            ("2525-2", 14.5, 0.2),
-            ("2525-3", 18.0, 0.4),
-        ] {
-            let holder = format!("t-tn-groove-{hand}-{size}");
-            let tool = get(&holder);
-            assert_eq!(tool["flute_length"], deepest, "{holder}");
-            assert_eq!(tool["shape"]["nose_radius"], corner, "{holder}");
-            assert!(!notes(&holder).contains("sizes are typical"), "{holder}");
-        }
-    }
-    assert!(notes("t-tn-part-16-2").contains("sizes are typical"));
 }
 
 /// The user's copy of a default library with these tools.

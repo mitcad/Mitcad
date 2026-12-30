@@ -42,12 +42,17 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use mitcad_model::monitor::{now, since};
 use mitcad_model::{BodyUid, ComponentUid, FeatureUid};
 use serde::{Deserialize, Serialize};
 
 use crate::history::{Sig, StoredBody};
 use crate::report::{RetryQuestionReport, RetryReport};
 use crate::{ImportKernel, Importer, geometric, trace_clock, tracing};
+
+/// How long after the import's time limit the replay's bodies are still
+/// measured against the file's for one step (mitcad#6827).
+const MATCHING_AFTER_TIME_LIMIT: Duration = Duration::from_secs(30);
 
 /// What a retry on the file's exact state does with the replay's bodies
 /// that match the state.
@@ -324,6 +329,9 @@ impl<K: ImportKernel> Importer<'_, K> {
     /// ([`Sig::matches`]) whose faces lie on its faces within the geometric
     /// tolerance ([`geometric::body_distance`]). Such a body was imported
     /// correctly: no fallback or retry replaces it (mitcad#283, mitcad#285).
+    /// Once the import's time limit is over the distances are measured for
+    /// [`MATCHING_AFTER_TIME_LIMIT`] only: a body not reached is replaced by
+    /// the file's own (mitcad#6827).
     pub(crate) fn pair_within(
         &self,
         target: &[(StoredBody<K::Shape>, Sig)],
@@ -354,9 +362,20 @@ impl<K: ImportKernel> Importer<'_, K> {
             }
         }
         let tolerance = geometric::tolerance();
+        let late = self.past_time_limit();
+        let started = now();
+        let mut paired = vec![false; target.len()];
+        for p in &pairs {
+            paired[p.target] = true;
+        }
         for (j, (body, sig)) in target.iter().enumerate() {
-            if pairs.iter().any(|p| p.target == j) {
+            if paired[j] {
                 continue;
+            }
+            self.tick();
+            if late && since(started) >= MATCHING_AFTER_TIME_LIMIT {
+                trace!("{what}: its bodies from {j} on not measured, the time limit is over");
+                break;
             }
             let mut near: Vec<usize> = (0..current.len())
                 .filter(|&i| !used[i] && current[i].2 == components[j] && current[i].1.matches(sig))

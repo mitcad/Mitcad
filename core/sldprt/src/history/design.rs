@@ -145,6 +145,54 @@ impl Design {
             })
     }
 
+    /// Gives each feature that is not translated an item of its own on the
+    /// timeline, right after the feature before it, with its name, its kind
+    /// and why (`props.notTranslated`): the replay keeps its place with a
+    /// placeholder (Preserve Parametric History, mitcad#7372). A feature
+    /// suppressed in the file is left out as always. The items' indices
+    /// stay, as other items name them; the new ones follow the last.
+    pub fn keep_places(&mut self) {
+        let Some(items) = self.dump["timeline"]["items"].as_array_mut() else {
+            return;
+        };
+        let mut index = items
+            .iter()
+            .filter_map(|i| i["index"].as_i64())
+            .max()
+            .map_or(0, |last| last + 1);
+        let mut at = 0;
+        for f in &self.features {
+            if f.translated {
+                // (A feature may be a sketch and an item of its name.)
+                if let Some(own) = items
+                    .iter()
+                    .skip(at)
+                    .rposition(|i| i["name"] == json!(f.name))
+                {
+                    at += own + 1;
+                }
+                continue;
+            }
+            if self.suppressed.contains(&f.name) {
+                continue;
+            }
+            let why = if f.notes.is_empty() {
+                format!("{}: not translated yet", f.kind.name())
+            } else {
+                f.notes.join("; ")
+            };
+            items.insert(
+                at,
+                json!({"index": index, "name": f.name, "objectType": f.kind.name(),
+                       "props": {"notTranslated": why}}),
+            );
+            index += 1;
+            at += 1;
+        }
+        let count = items.len();
+        self.dump["timeline"]["count"] = json!(count);
+    }
+
     /// Features by kind: (read, translated).
     pub fn counts(&self) -> BTreeMap<&'static str, (usize, usize)> {
         let mut out = BTreeMap::new();
@@ -8363,6 +8411,64 @@ mod standalone_points_tests {
         };
         let points: Vec<&Point> = standalone_points(&s).collect();
         assert_eq!(points, vec![&p(0.01, 0.0), &p(0.02, 0.01)]);
+    }
+}
+
+#[cfg(test)]
+mod keep_places_tests {
+    use super::{Design, Feature, Kind};
+    use serde_json::json;
+
+    /// (mitcad#7372) A feature that is not translated gets an item after
+    /// the feature before it, saying why; one suppressed gets none, and the
+    /// items keep their indices.
+    #[test]
+    fn untranslated_features_keep_their_places() {
+        let feature = |name: &str, kind: Kind, translated: bool, notes: Vec<String>| Feature {
+            name: name.to_owned(),
+            kind,
+            translated,
+            notes,
+        };
+        let why = "its open face is not found".to_owned();
+        let shell = || Kind::Other("shell");
+        let mut design = Design {
+            dump: json!({"timeline": {"items": [
+                {"index": 0, "name": "Sketch1", "objectType": "Sketch"},
+                {"index": 1, "name": "Boss-Extrude1", "objectType": "ExtrudeFeature"}]}}),
+            features: vec![
+                feature("Sketch1", Kind::Sketch, true, Vec::new()),
+                feature("Shell1", shell(), false, vec![why.clone()]),
+                feature("Boss-Extrude1", Kind::Extrude, true, Vec::new()),
+                feature("Shell2", shell(), false, Vec::new()),
+                feature("Shell3", shell(), false, Vec::new()),
+            ],
+            last_modelling_item: None,
+            base_item: None,
+            suppressed: vec!["Shell2".to_owned()],
+            pictures: 0,
+        };
+        design.keep_places();
+        let items = design.dump["timeline"]["items"].as_array().unwrap();
+        let placed: Vec<_> = items
+            .iter()
+            .map(|i| {
+                (
+                    i["name"].as_str().unwrap(),
+                    i["index"].as_i64().unwrap(),
+                    i["props"]["notTranslated"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                ("Sketch1", 0, None),
+                ("Shell1", 2, Some(why.as_str())),
+                ("Boss-Extrude1", 1, None),
+                ("Shell3", 3, Some("shell: not translated yet")),
+            ]
+        );
     }
 }
 

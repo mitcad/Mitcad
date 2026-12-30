@@ -12,8 +12,7 @@
 # activation. The clicks stay within x -25..25 mm, y -20..20 mm: the free
 # part of the view after the fit also in session 0's 1024x768 window on
 # Windows, and off the sketch's axes. Run by tools/ui-sketch-conic-test.sh
-# (Linux), tools/ui-windows-sketch-conic-test.ps1 (Windows) and
-# tools/ui-macos-sketch-conic-test.sh (macOS).
+# (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

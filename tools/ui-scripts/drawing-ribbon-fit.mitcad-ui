@@ -13,9 +13,7 @@
 # The wrappers read the log: in each of these states the Dimensions, Text,
 # Symbols and Tables groups are not collapsed, where the window is as wide
 # as asked (the Windows VM's 1024 x 768 desktop keeps it narrower).
-# Run by tools/ui-drawing-ribbon-fit-test.sh (Linux),
-# tools/ui-windows-drawing-ribbon-fit-test.ps1 (Windows) and
-# tools/ui-macos-drawing-ribbon-fit-test.sh (macOS).
+# Run by tools/ui-drawing-ribbon-fit-test.sh (Linux).
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle

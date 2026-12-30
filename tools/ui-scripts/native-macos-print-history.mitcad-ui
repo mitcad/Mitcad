@@ -16,7 +16,7 @@ expect-undo-depth ${baseline} 0
 # The native Value column retains the real profile chooser and separate
 # pencil/reset buttons. The pencil opens its editor once and mutates nothing.
 command view.property_sets
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 expect-log 'Property Sets opened for C0'
 expect-native-text 'native.properties.C0.Print Process.profile.value' '^Standard$'
 mark
@@ -28,7 +28,7 @@ focus-dialog '^Processes$'
 expect-log 'Profile selected: process Alternate'
 expect-undo-depth ${baseline} 1
 native-pointer-button '^Close$'
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 mark
 native-pointer-click 'native.properties.C0.Print Process.profile.clear'
 expect-log 'Property print Print Process/profile cleared' 30
@@ -45,18 +45,18 @@ focus-main
 native-expand native.modelTree
 native-select native.model.body:F1.b0@
 command view.property_sets
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 expect-log 'Property Sets opened for F1.b0'
 native-pointer-click 'native.properties.F1.b0.Print Process.own_settings.edit'
 focus-dialog 'Own settings$'
 expect-undo-depth ${baseline} 1
 native-pointer-button '^Close$'
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 native-pointer-click 'native.properties.F1.b0.Print Filament.material.edit'
 focus-dialog '^Materials$'
 expect-undo-depth ${baseline} 1
 native-pointer-button '^Close$'
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 expect-native-spanned-heading propertySetsTable '^Print settings$'
 expect-native-spanned-heading propertySetsTable '^Filament › Basic information$'
 # A colour set by hand is a read-only swatch without a name (mitcad#1080):

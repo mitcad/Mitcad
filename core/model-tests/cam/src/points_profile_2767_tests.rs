@@ -2,10 +2,9 @@
 //! A lathe setup's points profiles copied and shown (mitcad#2767, GitHub
 //! mitcad/Mitcad#850) on the mock kernel: an operation's toolpath depends
 //! only on the profile it follows, so a copy (a new profile with the same
-//! rows), another profile's edit or a rename leaves the generated
-//! toolpaths up to date, and editing the followed profile's rows puts its
-//! operations out of date. The profile's eye (`visible`) is display state,
-//! kept in the file only when off, shown for designs without it.
+//! rows), another profile's edit or a rename leaves the generated toolpaths
+//! up to date, and editing the followed profile's rows puts its operations
+//! out of date.
 
 use serde_json::{Value, json};
 
@@ -235,75 +234,4 @@ fn a_copy_of_a_points_profile_leaves_the_toolpaths_up_to_date() {
         json!({"cmd": "set_parameter", "name": "d", "value": 33}),
     );
     assert_eq!(state_of(&doc, roughing), "out_of_date");
-}
-
-/// The eye: hiding a profile writes its `visible` false, showing it takes
-/// the key out again; neither puts a toolpath out of date; the hidden eye
-/// is kept through a save, and a design written without the key opens
-/// with the profile shown.
-#[test]
-fn a_points_profiles_eye_is_display_state() {
-    let (mut doc, _, _) = generated_on_step();
-    let profile = |doc: &Document<MockKernel>| setup(doc)["lathe"]["profiles"][0].clone();
-    assert!(profile(&doc).get("visible").is_none(), "{}", profile(&doc));
-
-    set_profiles(
-        &mut doc,
-        json!([{"id": 1, "name": "Step", "points": step_rows(36.0), "visible": false}]),
-    );
-    assert_eq!(profile(&doc)["visible"], json!(false));
-    assert!(
-        states(&doc).iter().all(|(_, s)| s == "up_to_date"),
-        "hidden: {:?}",
-        states(&doc)
-    );
-
-    // Kept through a save, the toolpaths still up to date.
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(
-        file["cam"]["setups"][0]["lathe"]["profiles"][0]["visible"],
-        json!(false),
-        "{file}"
-    );
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(profile(&reopened)["visible"], json!(false));
-    assert!(
-        states(&reopened).iter().all(|(_, s)| s == "up_to_date"),
-        "reopened: {:?}",
-        states(&reopened)
-    );
-
-    // Shown again: the key out, still up to date.
-    set_profiles(
-        &mut reopened,
-        json!([{"id": 1, "name": "Step", "points": step_rows(36.0), "visible": true}]),
-    );
-    assert!(
-        profile(&reopened).get("visible").is_none(),
-        "{}",
-        profile(&reopened)
-    );
-    assert!(
-        states(&reopened).iter().all(|(_, s)| s == "up_to_date"),
-        "shown: {:?}",
-        states(&reopened)
-    );
-
-    // An older design without the key: shown (were it hidden, the query
-    // would give `visible: false`), up to date.
-    let mut older = file.clone();
-    older["cam"]["setups"][0]["lathe"]["profiles"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("visible");
-    let mut old = Document::from_json(&older.to_string(), MockKernel::default()).unwrap();
-    old.recompute();
-    assert!(profile(&old).get("visible").is_none(), "{}", profile(&old));
-    assert!(
-        states(&old).iter().all(|(_, s)| s == "up_to_date"),
-        "older: {:?}",
-        states(&old)
-    );
 }

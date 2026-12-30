@@ -577,6 +577,7 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
                            tr("Poisson's ratio"), tr("Yield strength"), tr("Tensile strength"),
                            tr("Elongation at break"),
                            tr("Stress–strain curve"), tr("Endurance limit"), tr("S-N curve"),
+                           tr("Loss factor"),
                            tr("Maximum service temperature"),
                            tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
                            tr("Specific heat capacity"),

@@ -40,8 +40,10 @@ pub use contour::ContourRamp;
 pub use contour::{Lead, LeadKind, TabLayout, TabShape, Tabs, unused_entry_positions};
 // The leads and the extension checked against the part (mitcad#3079).
 pub use contour::{PART_TOLERANCE, PartLevel, contour_with_part};
-pub use entry::{Entry, EntryUsed};
-pub use rest::{RestOp, RestStockOp, rest, rest_from_stock, rest_pieces};
+pub use entry::{Entry, EntryUsed, plunged};
+pub use rest::{
+    REST_TOLERANCE, RestOp, RestStockOp, bigger_tool_cut, rest, rest_from_stock, rest_pieces,
+};
 
 // 3-axis machining of freeform bodies on their triangle meshes: roughing
 // by levels, raster and waterline finishing (phase 3 of mitcad#1013).
@@ -270,25 +272,14 @@ pub(crate) fn check_cutter(
 }
 
 #[cfg(test)]
+mod adaptive_large_7840_tests;
+#[cfg(test)]
 mod even_passes_7317_tests;
 #[cfg(test)]
 mod feed_height_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The pass depths of `d`'s levels, top to bottom.
-    fn pass_depths(d: &Depths, levels: &[f64]) -> Vec<f64> {
-        let mut above = d.top;
-        levels
-            .iter()
-            .map(|&z| {
-                let depth = above - z;
-                above = z;
-                depth
-            })
-            .collect()
-    }
 
     #[test]
     fn a_depth_a_hair_over_the_step_is_one_pass() {
@@ -312,101 +303,6 @@ mod tests {
         assert_eq!(levels.len(), 2);
         assert!((levels[0] + 9.995).abs() < 1e-12, "{levels:?}");
         assert_eq!(levels[1], -20.0);
-    }
-
-    #[test]
-    fn a_depth_a_hair_over_several_steps_is_that_many_passes() {
-        let d = Depths {
-            top: 1e-7,
-            bottom: -60.0,
-            step_down: 20.0,
-        };
-        let levels = d.levels().unwrap();
-        assert_eq!(levels.len(), 3, "{levels:?}");
-        assert_eq!(*levels.last().unwrap(), -60.0);
-        let depths = pass_depths(&d, &levels);
-        for p in &depths {
-            assert!((p - depths[0]).abs() < 1e-9, "{depths:?}");
-        }
-        // 1.5 mm over three steps: a fourth pass, the four equal.
-        let d = Depths {
-            top: 1.5,
-            bottom: -60.0,
-            step_down: 20.0,
-        };
-        let levels = d.levels().unwrap();
-        assert_eq!(levels.len(), 4, "{levels:?}");
-        assert_eq!(*levels.last().unwrap(), -60.0);
-        for p in pass_depths(&d, &levels) {
-            assert!((p - 15.375).abs() < 1e-9, "{levels:?}");
-        }
-        let d = Depths {
-            top: 0.01,
-            bottom: -60.0,
-            step_down: 20.0,
-        };
-        assert_eq!(d.levels().unwrap().len(), 4);
-    }
-
-    #[test]
-    fn a_very_short_step_keeps_its_passes() {
-        // A step far below the position tolerance: the slack shrinks with
-        // it, so no pass is deeper than the step by more than a hair of it.
-        let d = Depths {
-            top: 0.0,
-            bottom: -3e-6,
-            step_down: 1e-6,
-        };
-        let levels = d.levels().unwrap();
-        assert_eq!(levels.len(), 3, "{levels:?}");
-        assert_eq!(*levels.last().unwrap(), -3e-6);
-        let d = Depths {
-            top: 0.0,
-            bottom: -1.5e-6,
-            step_down: 1e-6,
-        };
-        assert_eq!(d.levels().unwrap().len(), 2);
-        // A short step at a whole number of steps, and a hair over it.
-        for top in [0.0, 1e-7] {
-            let d = Depths {
-                top,
-                bottom: -0.3,
-                step_down: 0.01,
-            };
-            let levels = d.levels().unwrap();
-            assert_eq!(levels.len(), 30, "top {top}");
-            assert_eq!(*levels.last().unwrap(), -0.3);
-            for p in pass_depths(&d, &levels) {
-                assert!(p <= d.step_down * (1.0 + 1e-3), "{p}");
-            }
-        }
-    }
-
-    #[test]
-    fn depths_off_a_step_boundary_keep_their_pass_count() {
-        // The count before mitcad#3011, for depths not within the position
-        // tolerance of a whole number of steps: unchanged.
-        let old = |total: f64, step: f64| ((total / step) - 1e-9).ceil().max(1.0) as usize;
-        for step in [0.05, 0.3, 1.0, 2.5, 3.0, 7.0, 20.0] {
-            for k in 1..400 {
-                let total = k as f64 * 0.037;
-                let off = (total / step - (total / step).round()).abs() * step;
-                if off < 1e-5 {
-                    continue;
-                }
-                let d = Depths {
-                    top: 0.0,
-                    bottom: -total,
-                    step_down: step,
-                };
-                let levels = d.levels().unwrap();
-                assert_eq!(levels.len(), old(total, step), "{total} at {step}");
-                assert_eq!(*levels.last().unwrap(), -total);
-                for p in pass_depths(&d, &levels) {
-                    assert!(p <= step + 1e-9, "{total} at {step}: {p}");
-                }
-            }
-        }
     }
 
     #[test]

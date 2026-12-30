@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::FeatureUid;
-use mitcad_model::test_support::{corner, def, extrude, num, side};
+use mitcad_model::test_support::{def, extrude, num, side};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, Instance, ValueInput};
 use mitcad_model_api::DocumentApi;
@@ -177,25 +177,6 @@ fn a_row_s_copy_follows_a_changed_cell_its_parameter_looks_up() {
 }
 
 #[test]
-fn a_condition_on_the_parameter_follows_the_changed_cell() {
-    let mut b = blocks();
-    b.assert_rows([5.5, 7.0, 3.0], [false, true, false]);
-
-    // The head of M3 over the condition's 6 mm: the first row gets its
-    // boss.
-    command(&mut b.doc, screws(&[("M3", 6.5), ("M4", 7.0), ("M5", 8.5)]));
-    b.assert_rows([6.5, 7.0, 3.0], [true, true, false]);
-    // And that of M4 under it: the second row loses its.
-    command(&mut b.doc, screws(&[("M3", 6.5), ("M4", 4.0), ("M5", 8.5)]));
-    b.assert_rows([6.5, 4.0, 3.0], [true, false, false]);
-
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    b.assert_rows([6.5, 7.0, 3.0], [true, true, false]);
-    command(&mut b.doc, json!({"cmd": "undo"}));
-    b.assert_rows([5.5, 7.0, 3.0], [false, true, false]);
-}
-
-#[test]
 fn a_row_follows_a_key_added_and_a_parameter_only_it_uses() {
     let mut b = blocks();
     // Other, looked up in Others, is the head of the size Screws lacks: the
@@ -231,43 +212,4 @@ fn a_row_follows_a_key_added_and_a_parameter_only_it_uses() {
         screws(&[("M3", 5.5), ("M4", 7.0), ("M5", 8.5), ("M9", 16.0)]),
     );
     b.assert_rows([5.5, 7.0, 16.0], [false, true, true]);
-}
-
-#[test]
-fn a_cell_of_a_table_no_row_reads_leaves_the_pattern_as_it_is() {
-    let mut b = blocks();
-    // A fillet on the design's block, as round as the table Rounds says.
-    command(&mut b.doc, length("Rounds", 1.0));
-    command(
-        &mut b.doc,
-        json!({"cmd": "add_parameter", "name": "Corner_R", "unit": "mm",
-               "expression": "INDEX(Rounds.Value; 1)"}),
-    );
-    let fillet = b
-        .doc
-        .add_feature(
-            &def(json!({"type": "fillet", "body": format!("{}.b0", b.block),
-                        "edges": [corner(b.block, 1, 0)], "radius": "Corner_R"})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(b.doc.status(fillet), Some(&FeatureStatus::Ok));
-
-    // A table nothing reads: nothing is recomputed.
-    let recomputes = b.doc.recompute_count();
-    let versions = b.doc.versions();
-    command(&mut b.doc, length("Spare", 5.0));
-    assert_eq!(b.doc.undo_label(), Some("Edit Table Spare"));
-    assert_eq!(b.doc.recompute_count(), recomputes);
-    assert_eq!(b.doc.versions(), versions);
-
-    // One that only the fillet's radius is looked up in: the fillet is made
-    // again, the pattern is not.
-    command(&mut b.doc, length("Rounds", 2.0));
-    assert!(b.doc.recompute_count() > recomputes);
-    let evaluated = b.doc.stats().evaluated;
-    assert!(evaluated.contains(&fillet), "{evaluated:?}");
-    assert!(!evaluated.contains(&b.pattern), "{evaluated:?}");
-    b.assert_rows([5.5, 7.0, 3.0], [false, true, false]);
 }

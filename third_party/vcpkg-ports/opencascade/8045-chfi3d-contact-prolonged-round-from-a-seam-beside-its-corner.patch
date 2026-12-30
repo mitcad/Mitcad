@@ -1,0 +1,119 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two roundings at the end of a ridge meet in their cut again where the seam of the
+wall comes down beside the ridge (mitcad#8045, after 7268).
+
+A round wall stands across a flat strip whose ridges fall off by 9 degrees on both
+sides, its foot rounded, its seam in the middle of the strip. The contacts of the
+strip's rounding and of the slope's on the wall cross beside each ridge, where the
+two end on their cut. The strip's contact starts at the seam, passes the ridge's end
+after 12 degrees and is prolonged, a line on a wall closed all round, to the seam
+again, a turn on. Its end there lies 12 degrees short of the ridge's end, a turn off.
+
+7268 takes a contact that ends within 0.05 of a turn of a place of the corner's
+vertex for one of that place, also where the contact passes another. That is right
+for the contact it was made for, a hole's whose seam starts just beyond the corner:
+it passes the vertex a turn on, at its other end. Here the place passed is the right
+one. The other contact was moved a turn away, the two did not cross, and the corner
+was filled with a small face of its own (4.3e-3 mm off the cut on a wall of 152 mm
+rounded by 6.35).
+
+The contact's ends alone do not tell the two apart. The blend's other contact does:
+it lies on the faces beside the ridge and ends at the corner, and the two have the
+sections' parameter in common.
+
+- ChFi3d_TraceAtOtherEnd, new: the contact's place in the section where the other
+  contact ends at the corner.
+- ChFi3d_ShiftBetweenEnds: the place the end just misses is taken only where that
+  section lies beside the same place; else the one the contact passes, as before
+  7268. Nothing changes where the contact passes no place, or passes the nearest.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8045.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -1744,6 +1744,25 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_TraceAtOtherEnd
++// purpose  : The place on its face of theFd's contact on side theS in the
++//            section where the other contact ends, at the corner at the end
++//            theIsFirst. The two contacts have the sections' parameter in
++//            common. Its own end where that section lies outside it or the
++//            other contact has no length (mitcad#8045).
++//=======================================================================
++
++static gp_Pnt2d ChFi3d_TraceAtOtherEnd(const occ::handle<ChFiDS_SurfData>& theFd, const int theS, const bool theIsFirst)
++{
++  const ChFiDS_FaceInterference& aFi     = theFd->Interference(theS);
++  const ChFiDS_FaceInterference& anOther = theFd->Interference(3 - theS);
++  const double                   w       = anOther.Parameter(theIsFirst);
++  const bool                     isIn    = anOther.LastParameter() - anOther.FirstParameter() > Precision::PConfusion()
++                                      && w >= aFi.FirstParameter() && w <= aFi.LastParameter();
++  return aFi.PCurveOnFace()->Value(isIn ? w : aFi.Parameter(theIsFirst));
++}
++
++//=======================================================================
+ // function : ChFi3d_ShiftBetweenEnds
+ // purpose  : The translation by whole periods of a periodic surface's
+ //            parameters that brings the second trace at a corner beside the
+@@ -1760,15 +1779,23 @@
+ //            the vertex, passes the vertex's place at its other end: beside
+ //            the place its end just misses all the same (a hole's wall
+ //            contact where the wall's seam starts beside the corner,
+-//            mitcad#7268).
++//            mitcad#7268). But only where the blend ends there: a trace that
++//            starts at a seam beside the vertex, passes the vertex and was
++//            prolonged once round to the seam again also ends just short of
++//            the vertex, a turn past its corner (a wall's foot whose seam
++//            comes down beside the corner, mitcad#8045). theS1 and theS2 tell
++//            the two apart: each trace where the blend's other contact ends
++//            at the corner (ChFi3d_TraceAtOtherEnd).
+ //            theIsBeside: whether the traces so moved, or as they are where
+ //            the translation is zero, are known to lie beside each other.
+ //=======================================================================
+ 
+ static bool ChFi3d_ShiftBetweenEnds(const gp_Pnt2d&    theP1,
+                                     const gp_Pnt2d&    theQ1,
++                                    const gp_Pnt2d&    theS1,
+                                     const gp_Pnt2d&    theP2,
+                                     const gp_Pnt2d&    theQ2,
++                                    const gp_Pnt2d&    theS2,
+                                     const gp_Pnt2d*    theVertex,
+                                     const TopoDS_Face& theFace,
+                                     gp_Vec2d&          theShift,
+@@ -1793,15 +1820,16 @@
+     {
+       // The period of the vertex's place beside the trace from theP to theQ.
+       const double aV       = theVertex->Coord(d + 1);
+-      const auto   aTurnsOf = [&](const gp_Pnt2d& theP, const gp_Pnt2d& theQ, bool& thePasses) {
++      const auto   aTurnsOf = [&](const gp_Pnt2d& theP, const gp_Pnt2d& theQ, const gp_Pnt2d& theS, bool& thePasses) {
+         const double p = (theP.Coord(d + 1) - aV) / aT[d], q = (theQ.Coord(d + 1) - aV) / aT[d];
+         const double aLow = std::ceil(std::min(p, q)), aHigh = std::floor(std::max(p, q));
+         thePasses = aLow <= aHigh;
+         const double aNearest = std::round(p);
+-        return thePasses && std::abs(p - aNearest) > 0.05 ? std::min(std::max(aNearest, aLow), aHigh) : aNearest;
++        const bool   isMissed = std::abs(p - aNearest) <= 0.05 && std::round((theS.Coord(d + 1) - aV) / aT[d]) == aNearest;
++        return thePasses && !isMissed ? std::min(std::max(aNearest, aLow), aHigh) : aNearest;
+       };
+       bool         aPasses1 = false, aPasses2 = false;
+-      const double aTurns1 = aTurnsOf(theP1, theQ1, aPasses1), aTurns2 = aTurnsOf(theP2, theQ2, aPasses2);
++      const double aTurns1 = aTurnsOf(theP1, theQ1, theS1, aPasses1), aTurns2 = aTurnsOf(theP2, theQ2, theS2, aPasses2);
+       if (aPasses1 || aPasses2)
+       {
+         aMove[d] = (aTurns1 - aTurns2) * aT[d];
+@@ -1933,8 +1961,10 @@
+     const bool isMovedBeside = !isper1 && !isper2
+                                && ChFi3d_ShiftBetweenEnds(C1.Value(pref1),
+                                                           C1.Value(lo1 + hi1 - pref1),
++                                                          ChFi3d_TraceAtOtherEnd(fd1, jf1, sens1 == 1),
+                                                           C2.Value(pref2),
+                                                           C2.Value(lo2 + hi2 - pref2),
++                                                          ChFi3d_TraceAtOtherEnd(fd2, jf2, sens2 == 1),
+                                                           Check2dDistance ? &RefP2d : nullptr,
+                                                           theFace,
+                                                           aBeside,

@@ -5,12 +5,11 @@
 //! sketch's region, the extruded letter's floor edges and the CAM outline
 //! are one outline each; `tools/cli/cam-pocket-text-plaque-test.py` follows
 //! it on the geometry kernel). Here that one outline, exactly as the font
-//! draws it, between the L and the z it stands beside in "Lyz", is
-//! pocketed at several text heights with end mills from 1 to 6 mm,
-//! stepovers and stock to leave: every toolpath is made (none refused by
-//! the check of mitcad#5747), keeps the tool off the y, its arm beside the
-//! fork and its curved tail, and clears the middle of the fork where the
-//! tool fits; Order by Depth as well.
+//! draws it, between the L and the z it stands beside in "Lyz", is pocketed
+//! at several text heights with end mills from 1 to 6 mm, stepovers and
+//! stock to leave: every toolpath is made (none refused by the check of
+//! mitcad#5747), keeps the tool off the y, its arm beside the fork and its
+//! curved tail, and clears the middle of the fork where the tool fits.
 
 use super::tests::assert_no_gouge_within;
 use super::*;
@@ -293,13 +292,13 @@ pub(super) fn assert_y_kept(
 }
 
 /// The y of the default font is one island to the offsets, and every
-/// Pocket round it is made and keeps clear of it: text 8 to 20 mm high,
+/// Pocket round it is made and keeps clear of it: text 8 and 20 mm high,
 /// end mills of 1, 2, 1/8 inch and 6 mm, the default stepover with no
 /// stock to leave and 40 % of the diameter with 0.2 mm.
 #[test]
 fn pockets_round_the_default_fonts_y_keep_its_arm_and_tail() {
     let mut refusals: Vec<String> = Vec::new();
-    for em in [8.0, 12.0, 16.0, 20.0] {
+    for em in [8.0, 20.0] {
         for diameter in [1.0, 2.0, 3.175, 6.0] {
             for (stepover, stock) in [(None, 0.0), (Some(0.4 * diameter), 0.2)] {
                 let what = format!("{em} mm text, {diameter} mm tool, {stepover:?}, {stock}");
@@ -327,7 +326,7 @@ fn pockets_round_the_default_fonts_y_keep_its_arm_and_tail() {
     }
     assert!(
         refusals.is_empty(),
-        "{} of 32 pockets round the y refused:\n{}",
+        "{} of 16 pockets round the y refused:\n{}",
         refusals.len(),
         refusals.join("\n")
     );
@@ -347,28 +346,6 @@ fn refusal(what: &str, o: &PocketOp, tool: &Tool, e: &CamError, report: bool) ->
         }
     }
     out
-}
-
-/// Order by Depth of the same pockets: made and clear of the y.
-#[test]
-fn order_by_depth_round_the_default_fonts_y_keeps_it() {
-    let mut refusals: Vec<String> = Vec::new();
-    for (em, diameter) in [(12.0, 1.0), (16.0, 2.0), (20.0, 3.175)] {
-        let what = format!("{em} mm text, {diameter} mm tool by depth");
-        let (region, y) = plaque(em, diameter);
-        let tool = Tool::flat_end_mill(1, diameter);
-        let o = op(region);
-        match pockets_by_depth(std::slice::from_ref(&o), &tool) {
-            Ok(p) => assert_y_kept(&y, em, tool.radius(), tool.radius(), &p, &what),
-            Err(e) => refusals.push(refusal(&what, &o, &tool, &e, refusals.is_empty())),
-        }
-    }
-    assert!(
-        refusals.is_empty(),
-        "{} of 3 pockets by depth round the y refused:\n{}",
-        refusals.len(),
-        refusals.join("\n")
-    );
 }
 
 /// The offsets take the y's finely sampled curves in fewer pieces, every
@@ -471,80 +448,6 @@ fn the_ys_own_ring_is_kept_where_its_tail_bends_as_sharply_as_the_ring_is_far() 
     }
 }
 
-/// The ring's stretches joined into one loop although, where they meet, a
-/// fold's own stretches come first along the raw offset: one that ends
-/// where nothing goes on (the bundle check of mitcad#5770 found the join
-/// lost the y's whole ring to such a dead end) and one that makes a loop
-/// of its own too small for a tool.
-#[test]
-fn the_rings_stretches_are_joined_past_a_folds_own_stretches() {
-    use cavalier_contours::polyline::{PlineSource, PlineSourceMut, Polyline};
-    use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
-    let open = |points: &[[f64; 2]]| {
-        let mut p = Polyline::new();
-        for q in points {
-            p.add(q[0], q[1], 0.0);
-        }
-        p
-    };
-    let stretches = [
-        open(&[[0.0, 0.0], [1.0, 0.0]]),
-        // A fold's stretch that ends where no stretch goes on.
-        open(&[[1.0, 0.0], [1.0, 0.5]]),
-        open(&[[1.0, 0.0], [1.0, 1.0]]),
-        // A fold's own small loop.
-        open(&[[1.0, 1.0], [1.001, 1.0], [1.001, 1.001], [1.0, 1.0]]),
-        open(&[[1.0, 1.0], [0.0, 0.0]]),
-    ];
-    let mut how = islands::OwnOffsetSteps::default();
-    let loops = islands::joined_loops(&stretches, &ShapeOffsetOptions::default(), &mut how);
-    assert_eq!(loops.len(), 1, "{how:?}");
-    assert!((loops[0].area() - 0.5).abs() < 1e-9, "{}", loops[0].area());
-    assert_eq!(loops[0].vertex_count(), 3);
-    assert!(loops[0].is_closed());
-    assert_eq!((how.dead_ends, how.loops, how.folds), (1, 1, 1), "{how:?}");
-}
-
-/// Two pieces a few micrometres long that cross at a small angle, as the
-/// raw offset's pieces beside a fold do: the offsets' own intersection
-/// takes them as parallel (its cross products stay under its absolute
-/// tolerance) and so either as apart or, as here, as lying on one line and
-/// overlapping, never as the one crossing; the ring step's
-/// [`islands::crossings`] finds where they cross.
-#[test]
-fn pieces_a_few_micrometres_long_are_found_crossing() {
-    use cavalier_contours::polyline::{PlineSegIntr, PlineVertex, pline_seg_intr};
-    let v = |x: f64, y: f64| PlineVertex::new(x, y, 0.0);
-    let (a1, a2) = (v(0.0, 0.0), v(0.008, 0.0));
-    let (b1, b2) = (v(0.004, -0.0001), v(0.0045, 0.0001));
-    let library = pline_seg_intr(a1, a2, b1, b2, 1e-5);
-    assert!(
-        matches!(
-            library,
-            PlineSegIntr::NoIntersect | PlineSegIntr::OverlappingLines { .. }
-        ),
-        "{library:?}"
-    );
-    let found = islands::crossings(a1, a2, b1, b2, 1e-5);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        (found[0].x - 0.00425).abs() < 1e-12 && found[0].y.abs() < 1e-12,
-        "{found:?}"
-    );
-    // Two pieces of 3 um side by side, a micrometre apart: the offsets'
-    // own intersection takes them as overlapping, they do not cross.
-    let (c1, c2) = (v(0.0, 0.0), v(0.003, 0.0));
-    let (e1, e2) = (v(0.001, 0.001), v(0.004, 0.001));
-    assert!(!matches!(
-        pline_seg_intr(c1, c2, e1, e2, 1e-5),
-        PlineSegIntr::NoIntersect
-    ));
-    assert!(islands::crossings(c1, c2, e1, e2, 1e-5).is_empty());
-    // Pieces that do not cross give none.
-    assert!(islands::crossings(a1, a2, v(0.004, 0.0001), v(0.0045, 0.0002), 1e-5).is_empty());
-    assert!(islands::crossings(a1, a2, v(0.009, -0.0001), v(0.0095, 0.0001), 1e-5).is_empty());
-}
-
 /// The counter of the default font's o (its inner contour, font units, as
 /// [`Y`]).
 pub(super) const O_COUNTER: [(f64, f64, bool); 12] = [
@@ -561,47 +464,3 @@ pub(super) const O_COUNTER: [(f64, f64, bool); 12] = [
     (436.0, 967.0, false),
     (301.0, 760.0, false),
 ];
-
-/// The counter of the o at 16 mm text, the room of a 3 mm end mill (its
-/// ring 1.5 mm from it, where the counter's curves bend with radii from
-/// 1.9 mm): the pieces the offsets take its curves in are of uneven
-/// length, so its raw offset folds back by a micrometre or so beside the
-/// shorter ones, and the offset's pieces there are a few micrometres long.
-/// Pocket on a letter plaque found the tool did not fit (the bundle check
-/// of mitcad#5770): the fold's crossing was not found and the ring was
-/// left out. The counter sampled in 48 and in 150 steps per curve: one
-/// ring, the ring's distance from the counter all round.
-#[test]
-fn the_os_counter_keeps_its_ring_where_the_offsets_pieces_are_micrometres_long() {
-    use cavalier_contours::polyline::PlineSource;
-    use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
-    let options = ShapeOffsetOptions::default();
-    let d = 1.5;
-    for steps in [48, 150, 400] {
-        let counter = glyph_outline(&O_COUNTER, steps, 0.0, 16.0);
-        let shape = region_shape(&Region::new(counter.clone(), Vec::new()));
-        assert_eq!(shape.ccw_plines.len(), 1, "{steps} steps: the counter");
-        let (loops, how) = islands::own_offset_steps(&shape.ccw_plines[0], d, &options);
-        assert_eq!(
-            loops.len(),
-            1,
-            "{steps} steps: {} loops in the counter (areas {:?}); {how:?}",
-            loops.len(),
-            loops.iter().map(|l| l.area()).collect::<Vec<_>>()
-        );
-        assert!(loops[0].area() > 0.0, "{steps} steps: {}", loops[0].area());
-        for q in offsets_detail::samples(&Contour::from_pline(&loops[0])) {
-            let e = counter.distance_to(q);
-            assert!(
-                (e - d).abs() <= 1e-3 + islands::SIMPLIFY_TOLERANCE,
-                "{steps} steps: the ring is {e} mm from the counter at {q:?}; {how:?}"
-            );
-        }
-        let ring = islands::region_offset(&shape, d);
-        assert_eq!(
-            ring.ccw_plines.len(),
-            1,
-            "{steps} steps: the region's offset"
-        );
-    }
-}

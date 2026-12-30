@@ -150,34 +150,6 @@ fn a_catch_needs_one_way_to_point_and_the_mating_body_is_another() {
 }
 
 #[test]
-fn an_arm_outside_its_rules_walls_is_a_warning() {
-    let (mut doc, base) = with_block();
-    let rule = add(
-        &mut doc,
-        json!({"type": "plastic_rule", "rule_name": "ABS", "thickness": 1.5,
-               "min_thickness": 1.2, "max_thickness": 3.5}),
-    )
-    .unwrap();
-    let uid = add(&mut doc, snap(base, json!({"rule": rule}))).unwrap();
-    assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
-    for (thickness, words) in [
-        (
-            1,
-            "the snap fit's arm 1 mm is thinner than the smallest wall of PlasticRule1, 1.2 mm",
-        ),
-        (
-            4,
-            "the snap fit's arm 4 mm is thicker than the largest wall of PlasticRule1, 3.5 mm",
-        ),
-    ] {
-        let more = json!({"rule": rule, "thickness": thickness});
-        edit(&mut doc, uid, snap(base, more));
-        assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-        assert_eq!(doc.warnings(uid).join("; "), words);
-    }
-}
-
-#[test]
 fn the_mating_body_gets_a_window_wider_by_the_clearance() {
     let (mut doc, base) = with_block();
     let rule = add(

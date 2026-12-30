@@ -276,7 +276,7 @@ QString dependencyEffectText(const QJsonObject& item) {
 
 DependenciesDialog::DependenciesDialog(DependencySource source, const QJsonObject& of, QWidget* parent)
     : QDialog(parent), m_source(std::move(source)), m_of(of) {
-  setWindowTitle(tr("Dependencies"));
+  showTitle();
   setObjectName(QStringLiteral("dependencies"));
   setModal(false); // the view is navigated beside it (mitcad#6964)
   auto* layout = new QVBoxLayout(this);
@@ -529,6 +529,11 @@ QTreeWidgetItem* DependenciesDialog::addBranch(QTreeWidgetItem* under, const QJs
   return item;
 }
 
+void DependenciesDialog::showTitle() {
+  // The object the window was opened for, never the row chosen in its list.
+  setWindowTitle(m_name.isEmpty() ? tr("Dependencies") : tr("Dependencies of %1").arg(m_name));
+}
+
 void DependenciesDialog::refresh(const QString& shownBefore) {
   const QScopedValueRollback<bool> listing(m_listing, true);
   clearHighlight();
@@ -537,6 +542,7 @@ void DependenciesDialog::refresh(const QString& shownBefore) {
   m_nodes = {};
   m_name.clear();
   if (!m_source.query || m_of.isEmpty()) {
+    showTitle();
     return;
   }
   QJsonObject answer;
@@ -546,6 +552,7 @@ void DependenciesDialog::refresh(const QString& shownBefore) {
   } catch (const ModelBusy&) {
     m_summary->setText(tr("Could not list the dependencies while the design is computing. Try again when it is done."));
     m_name = shownBefore; // what the next change of the design reads again
+    showTitle();
     qDebug().noquote() << QStringLiteral("Dependencies failed: the design is computing");
     refreshImpact();
     chosenChanged();
@@ -557,6 +564,7 @@ void DependenciesDialog::refresh(const QString& shownBefore) {
                            ? tr("Could not list the dependencies: %1").arg(modelMessage(error.what()))
                            : tr("%1 is no longer in the design.").arg(shownBefore));
     m_name = shownBefore;
+    showTitle();
     qDebug().noquote() << QStringLiteral("Dependencies failed: %1").arg(logname::text(QString::fromUtf8(error.what())));
     refreshImpact();
     chosenChanged(); // no row: the buttons have nothing to go to
@@ -572,6 +580,7 @@ void DependenciesDialog::refresh(const QString& shownBefore) {
     }
   }
   m_name = dependencyNodeText(m_nodes.value(selectedKey).toObject());
+  showTitle();
   const QJsonArray parents = answer.value(QStringLiteral("parents")).toArray();
   const QJsonArray children = answer.value(QStringLiteral("children")).toArray();
   // Made from above the selection, used by below it.

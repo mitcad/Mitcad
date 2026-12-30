@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,6 +31,7 @@
 #include "framework/Diagnostics.hpp"
 #include "framework/ManipulatorOverlay.hpp"
 #include "framework/ViewHintPlace.hpp"
+#include "render/FramePace.hpp"
 #include "render/RenderBatch.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderDecals.hpp"
@@ -37,6 +39,7 @@
 #include "render/RenderImage.hpp"
 #include "render/RenderMesh.hpp"
 #include "render/RenderScene.hpp"
+#include "view/FarGroups.hpp"
 
 namespace mitcad {
 
@@ -103,18 +106,31 @@ int renderSamples() {
   return samples > 0 ? samples : 64;
 }
 
+// MITCAD_RENDER_SCALE (mitcad#7669), for a UI test that reads the colours of
+// the rendered view and not its sharpness: the part of the view's width and
+// height that the worker renders, 0.1 to 1; the frame is stretched over the
+// view. 1 without it or for another value.
+double renderScale() {
+  bool number = false;
+  const double scale = qEnvironmentVariable("MITCAD_RENDER_SCALE").toDouble(&number);
+  // Written so that a NaN is refused too.
+  return number && scale >= 0.1 && scale <= 1.0 ? scale : 1.0;
+}
+
 } // namespace
 
 RenderMode::RenderMode(OcctViewer& viewer, std::function<void(QObject*, std::function<void()>)> whenIdle,
                        QObject* parent)
     : QObject(parent), m_viewer(viewer), m_whenIdle(std::move(whenIdle)), m_client(new render::RenderClient(this)),
-      m_messageTimer(new QTimer(this)) {
+      m_messageTimer(new QTimer(this)), m_frameTimer(new QTimer(this)) {
   connect(m_client, &render::RenderClient::ready, this, &RenderMode::workerReady);
   connect(m_client, &render::RenderClient::failed, this, &RenderMode::workerFailed);
   connect(m_client, &render::RenderClient::workerFallback, this, &RenderMode::workerFallback);
   connect(m_client, &render::RenderClient::deviceInUseChanged, this, &RenderMode::deviceInUseChanged);
   connect(m_client, &render::RenderClient::sceneApplied, this, &RenderMode::sceneApplied);
-  connect(m_client, &render::RenderClient::frameAvailable, this, &RenderMode::showFrame, Qt::QueuedConnection);
+  connect(m_client, &render::RenderClient::frameAvailable, this, &RenderMode::frameArrived, Qt::QueuedConnection);
+  m_frameTimer->setSingleShot(true);
+  connect(m_frameTimer, &QTimer::timeout, this, &RenderMode::showFrame);
   // The CPU took over from the render device (mitcad#50): it renders, not as
   // asked, a warning (mitcad#1051).
   connect(m_client, &render::RenderClient::deviceFallback, this, [this](const QString& text) {
@@ -134,6 +150,11 @@ RenderMode::RenderMode(OcctViewer& viewer, std::function<void(QObject*, std::fun
   connect(m_client, &render::RenderClient::finished, this, [this](std::uint64_t view, int samples, double seconds) {
     if (view == m_view) {
       qInfo().noquote() << QStringLiteral("Render view %1: %2 samples in %3 s").arg(view).arg(samples).arg(seconds, 0, 'f', 2);
+      // Its last frame is out ("done" follows it) and waits no longer.
+      m_viewDone = true;
+      if (m_frameTimer->isActive()) {
+        m_frameTimer->start(0);
+      }
     }
   });
   m_documentVisible = viewer.documentVisible();
@@ -163,12 +184,17 @@ void RenderMode::setEnabled(bool enabled) {
     return;
   }
   m_enabled = enabled;
+  m_frameTimer->stop();
   m_ready = false;
   m_held = false;
   m_viewResend = false;
   m_lastView.clear();
-  // A new worker holds no meshes.
+  // A new worker holds no meshes and no bodies.
   m_workerMeshes.clear();
+  m_sceneBodies.clear();
+  m_sceneBox = Bnd_Box();
+  m_sceneSent = false;
+  m_origin = render::Origin{};
   m_shapeMeshes.clear();
   for (const auto& [sequence, file] : m_meshFiles) {
     QFile::remove(file);
@@ -251,6 +277,7 @@ void RenderMode::rest(const QObject* holder, bool resting) {
   const qint64 pid = m_client->processId();
   const bool running = m_client->isRunning();
   m_client->stop();
+  m_frameTimer->stop();
   m_ready = false;
   m_held = true;
   // Mesh files the stopped worker never read.
@@ -324,6 +351,7 @@ void RenderMode::workerReady(const QString& renderer) {
   m_viewResend = true;
   m_sentEnvironment.clear();
   m_workerMeshes.clear();
+  m_sceneSent = false;
   // Full-resolution previews (docs/rendering.md, "Previews"): none unless
   // asked for, as each costs a denoise of the whole view.
   QJsonArray previews;
@@ -368,22 +396,25 @@ QJsonObject RenderMode::environmentCommand() const {
   return render::environmentCommand(m_settings, m_documentFolder);
 }
 
-void RenderMode::sendEnvironment() {
+void RenderMode::sendEnvironment(bool moved) {
   if (!m_enabled || !m_ready || !m_documentVisible) {
     return;
   }
-  const QJsonObject command = environmentCommand();
+  const QJsonObject command = render::environmentAbout(environmentCommand(), m_origin);
   const QString key = QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact));
   if (key == m_sentEnvironment) {
     return;
   }
   // A change clears the previous environment's warning. Sending the initial
   // environment to a replacement worker keeps the device warning visible.
-  if (!m_sentEnvironment.isEmpty() && m_message) {
+  if (!moved && !m_sentEnvironment.isEmpty() && m_message) {
     m_message->hide();
   }
   m_sentEnvironment = key;
   m_client->send(command);
+  if (moved) {
+    return;
+  }
   const QJsonObject environment = command.value(QStringLiteral("environment")).toObject();
   const QJsonObject ground = command.value(QStringLiteral("ground")).toObject();
   qInfo().noquote() << QStringLiteral("Render environment %1, background %2, ground %3")
@@ -405,6 +436,7 @@ void RenderMode::workerFailed(const QString& reason) {
   }
   m_enabled = false;
   m_ready = false;
+  m_frameTimer->stop();
   m_viewer.setRenderedMode(false);
   // The viewport has dropped its completed GPU lease; release the retained
   // old allocation as well when a crashed worker will publish no more frames.
@@ -452,6 +484,7 @@ void RenderMode::sendScene() {
   std::vector<const Appearance*> looks; // the appearances shown
   QStringList sentFor;
   int meshed = 0;
+  Bnd_Box box; // of the bodies as placed
   const std::vector<BodyDisplay> shown = m_viewer.shownBodies();
   for (const BodyDisplay& body : shown) {
     // A nested copy beside the body (mitcad#3698): an id of its own.
@@ -474,11 +507,12 @@ void RenderMode::sendScene() {
     };
     auto cached = m_shapeMeshes.find(shape);
     if (cached == m_shapeMeshes.end()) {
-      mesh = render::meshOf(shape);
+      ShapeMesh entry;
+      mesh = render::meshOf(shape, &entry.middle);
       logTurned(mesh);
       hasMesh = true;
       ++meshed;
-      ShapeMesh entry;
+      entry.box = render::meshBox(mesh);
       entry.key = mesh.indices.empty() ? std::string() : render::meshKey(mesh);
       entry.bytes = bytesOf(mesh);
       cached = m_shapeMeshes.emplace(shape, entry).first;
@@ -492,7 +526,7 @@ void RenderMode::sendScene() {
     const bool workerHolds = held != m_workerMeshes.end();
     if (held == m_workerMeshes.end()) {
       if (!hasMesh) { // the worker forgot it
-        mesh = render::meshOf(shape);
+        mesh = render::meshOf(shape, &cached->second.middle);
         logTurned(mesh);
         ++meshed;
       }
@@ -505,12 +539,9 @@ void RenderMode::sendScene() {
     render::BodyData entry;
     entry.id = id;
     entry.mesh = key;
-    const gp_Trsf& placement = body.placement.Transformation();
-    for (int row = 0; row < 3; ++row) {
-      for (int column = 0; column < 4; ++column) {
-        entry.transform[static_cast<std::size_t>(row * 4 + column)] =
-            static_cast<float>(placement.Value(row + 1, column + 1));
-      }
+    entry.transform = render::placementOf(body.placement.Transformation(), cached->second.middle);
+    if (cached->second.box) {
+      render::addPlaced(box, *cached->second.box, entry.transform);
     }
     entry.material = render::materialOf(body.appearance);
     // Faces with appearances of their own (mitcad#53).
@@ -599,7 +630,16 @@ void RenderMode::sendScene() {
     }
     m_meshFiles.emplace(sequence, path);
   }
-  QJsonObject command = render::sceneCommand(update, path);
+  // About the group of bodies the camera looks at, where that is far from the
+  // design's origin (mitcad#7853). During a navigation the worker renders on
+  // with the view it has, about the same place; its end sends the view.
+  m_sceneBox = box;
+  const bool navigating = !m_lastView.isEmpty() && m_viewer.isNavigating();
+  const std::optional<RenderedGroup> group = viewGroup();
+  if (!navigating) {
+    m_origin = originFor(group);
+  }
+  QJsonObject command = render::sceneCommand(update, path, m_origin);
   command.insert(QStringLiteral("sequence"), static_cast<qint64>(sequence));
   timing.setDetail(QStringLiteral("%1 bodies, %2 meshes sent, %3 meshed")
                        .arg(update.bodies.size())
@@ -613,6 +653,37 @@ void RenderMode::sendScene() {
                            .arg(meshed)
                            .arg(update.released.size());
   m_client->send(command);
+  // The view is rendered anew with it.
+  m_framesShown = 0;
+  m_viewDone = false;
+  m_sceneBodies = std::move(update.bodies);
+  m_sceneSent = true;
+  sendEnvironment(true); // the ground and the lights, when the origin moved
+  // Bodies shown, hidden or moved far away: the view as it is may look at
+  // another group now, or at one of another size (mitcad#7852).
+  if (!m_lastView.isEmpty() && !navigating &&
+      (viewKey(groupFields(group)) != m_lastGroup || m_origin != m_viewOrigin)) {
+    sendView();
+  }
+}
+
+void RenderMode::moveOrigin(const render::Origin& origin) {
+  if (origin == m_origin) {
+    return;
+  }
+  m_origin = origin;
+  qDebug().noquote() << QStringLiteral("Render scene about %1")
+                            .arg(origin == render::Origin{} ? QStringLiteral("the origin")
+                                                            : QStringLiteral("a group far away"));
+  if (m_sceneSent) {
+    render::SceneUpdate update;
+    update.bodies.swap(m_sceneBodies);
+    QJsonObject command = render::sceneCommand(update, QString(), m_origin);
+    command.insert(QStringLiteral("sequence"), static_cast<qint64>(++m_scene));
+    m_client->send(command);
+    update.bodies.swap(m_sceneBodies);
+  }
+  sendEnvironment(true);
 }
 
 std::vector<std::string> RenderMode::forgetMeshes() {
@@ -683,7 +754,7 @@ void RenderMode::viewChanged() {
 
 QJsonObject RenderMode::viewCommand() const {
   const occ::handle<Graphic3d_Camera>& camera = m_viewer.viewCamera();
-  const qreal ratio = m_viewer.devicePixelRatioF();
+  const qreal ratio = m_viewer.devicePixelRatioF() * renderScale();
   const int width = qRound(m_viewer.width() * ratio);
   const int height = qRound(m_viewer.height() * ratio);
   const bool perspective = !camera->IsOrthographic();
@@ -697,6 +768,29 @@ QJsonObject RenderMode::viewCommand() const {
           {QStringLiteral("size"), QJsonArray{width, height}}};
 }
 
+std::optional<RenderedGroup> RenderMode::viewGroup() const {
+  return renderedGroup(*m_viewer.viewCamera(), m_viewer.viewGroups(),
+                       m_viewer.height() * m_viewer.devicePixelRatioF());
+}
+
+render::Origin RenderMode::originFor(const std::optional<RenderedGroup>& group) const {
+  render::Camera camera;
+  if (group) {
+    render::frameGroup(camera, *group);
+  }
+  return render::originOf(camera, m_sceneBox);
+}
+
+QJsonObject RenderMode::groupFields(const std::optional<RenderedGroup>& group) {
+  if (!group) {
+    return {};
+  }
+  return {{QStringLiteral("bounds"), QJsonObject{{QStringLiteral("min"), vector3(group->box.low)},
+                                                 {QStringLiteral("max"), vector3(group->box.high)}}},
+          {QStringLiteral("eye"), vector3(group->eye)},
+          {QStringLiteral("target"), vector3(group->target)}};
+}
+
 QString RenderMode::viewKey(const QJsonObject& view) {
   return QString::fromUtf8(QJsonDocument(view).toJson(QJsonDocument::Compact));
 }
@@ -707,7 +801,12 @@ void RenderMode::sendView() {
   }
   QJsonObject view = viewCommand();
   const QString key = viewKey(view);
-  if (key == m_lastView && !m_viewResend) {
+  const std::optional<RenderedGroup> looked = viewGroup();
+  const QJsonObject group = groupFields(looked);
+  const QString groupKey = viewKey(group);
+  moveOrigin(originFor(looked));
+  const bool sent = key == m_lastView && groupKey == m_lastGroup && m_origin == m_viewOrigin;
+  if (sent && !m_viewResend) {
     // The camera came back to the view the worker renders (a click, a
     // navigation that ended where it began): its frame again, if the view
     // dropped it.
@@ -719,15 +818,28 @@ void RenderMode::sendView() {
   // A new worker of the camera and size the view still shows the last
   // frame of (after an output render's rest, mitcad#5741): that frame stays
   // until the new worker's first one comes.
-  const bool keepFrame = m_viewResend && key == m_lastView && m_viewer.showsRenderedImage();
+  const bool keepFrame = m_viewResend && sent && m_viewer.showsRenderedImage();
   m_viewResend = false;
   m_lastView = key;
+  m_lastGroup = groupKey;
+  for (auto it = group.constBegin(); it != group.constEnd(); ++it) {
+    view.insert(it.key(), it.value());
+  }
+  view = render::viewAbout(view, m_origin);
+  m_viewOrigin = m_origin;
   view.insert(QStringLiteral("sequence"), static_cast<qint64>(++m_view));
   const QJsonArray size = view.value(QStringLiteral("size")).toArray();
   const int width = size.at(0).toInt();
   const int height = size.at(1).toInt();
   m_client->reserve(width, height);
   m_client->send(view);
+  // A frame of the view before that still waits is not shown.
+  if (m_frameTimer->isActive()) {
+    m_frameTimer->stop();
+    m_client->passFrame();
+  }
+  m_framesShown = 0;
+  m_viewDone = false;
   // The last frame shows another camera: the bodies are drawn until the
   // first frame of this one comes.
   if (!keepFrame) {
@@ -739,7 +851,24 @@ void RenderMode::sendView() {
   qDebug().noquote() << QStringLiteral("Render view %1: %2 %3 x %4").arg(m_view).arg(view.value(QStringLiteral("projection")).toString()).arg(width).arg(height);
 }
 
+void RenderMode::frameArrived() {
+  if (m_frameTimer->isActive()) {
+    return; // the newest one is shown when its time comes
+  }
+  const qint64 wait =
+      m_viewDone || !m_sinceFrame.isValid()
+          ? 0
+          : render::frameWaitMs(m_framesShown, m_frameShowMs + m_viewer.sceneFrameMs(), m_sinceFrame.elapsed());
+  if (wait > 0) {
+    m_frameTimer->start(static_cast<int>(wait));
+    return;
+  }
+  showFrame();
+}
+
 void RenderMode::showFrame() {
+  QElapsedTimer showing;
+  showing.start();
   ScopedTiming delivery("render delivery");
   render::Frame frame;
   if (!m_enabled || !m_documentVisible || !m_client->takeFrame(frame)) {
@@ -795,19 +924,23 @@ void RenderMode::showFrame() {
                             .arg(qRound((covered.right() + 1) * scaleX))
                             .arg(qRound((covered.bottom() + 1) * scaleY));
   // How bright what it covers is (UI tests tell a body rendered black from
-  // one lit, mitcad#319).
+  // one lit, mitcad#319), and how much that is, in the view's logical pixels
+  // too: the same at every MITCAD_RENDER_SCALE (mitcad#7903).
   int opaque = 0;
   const double brightness = render::coveredBrightness(m_frame.lightPixels(), width, height, &opaque);
   qDebug().noquote() << QStringLiteral("Render brightness view %1 samples %2: %3 over %4 pixels")
                             .arg(m_frame.info.view)
                             .arg(m_frame.info.samples)
                             .arg(brightness, 0, 'f', 3)
-                            .arg(opaque);
+                            .arg(qRound(opaque * scaleX * scaleY));
   if (timingLogged()) {
     diagnostics.setDetail(QStringLiteral("view %1 samples %2 %3x%4 denoised %5")
                               .arg(m_frame.info.view).arg(m_frame.info.samples).arg(width).arg(height)
                               .arg(m_frame.info.denoised));
   }
+  ++m_framesShown;
+  m_frameShowMs = showing.elapsed();
+  m_sinceFrame.start();
 }
 
 bool RenderMode::displayFrame() {

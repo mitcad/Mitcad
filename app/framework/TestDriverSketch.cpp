@@ -125,6 +125,26 @@ using namespace testdriver;
 
 namespace {
 
+// The curves and points a drawing tool's preview draws for its next click,
+// which its value fields keep off (mitcad#4283).
+sketch::PreviewInk drawnInk(const sketch::SketchController& controller, const sketch::ToolPreview& preview) {
+  sketch::PreviewInk ink;
+  for (const auto& path : preview.paths) {
+    if (path.style != sketch::ToolPreview::Style::Draw && path.style != sketch::ToolPreview::Style::Construction) {
+      continue;
+    }
+    const QPolygonF drawn = controller.screenPath(path.points, path.closed);
+    for (int i = 1; i < drawn.size(); ++i) {
+      ink.segments.emplace_back(drawn.at(i - 1), drawn.at(i));
+    }
+  }
+  for (const sketch::V2& p : preview.points) {
+    const QPointF s = controller.toScreen(p);
+    ink.points.emplace_back(s.x() - 3.0, s.y() - 3.0, 6.0, 6.0);
+  }
+  return ink;
+}
+
 const TestDriver::StepSpec kStepSpecs[] = {
     {"sketch-click", 2, 4, TestDriver::kInputOfMain},
     {"sketch-dblclick", 2, 4, TestDriver::kInputOfMain},
@@ -197,6 +217,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // value editor kept off the cards and the view's edges (mitcad#6950).
     {"sketch-beside", 4, 4, TestDriver::kInputOfMain},
     {"expect-sketch-value-clear", 2, 2, TestDriver::kIdle},
+    // A drawing tool's value field against Point Alignment's marks and
+    // guides on show (mitcad#7600).
+    {"expect-sketch-field-cues", 4, 4, TestDriver::kIdle},
     // A click in the middle of a 3D view tooltip shown at a logged place or
     // a model point (mitcad#4105).
     {"click-under-tooltip", 1, 1, TestDriver::kInputOfMain},
@@ -715,20 +738,7 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     }
     // The field as the tool places it, on its value.
     const QRectF onValue(shape.textAt - QPointF(field.width() / 2.0, field.height() / 2.0), field.size());
-    sketch::PreviewInk ink;
-    for (const auto& path : preview.paths) {
-      if (path.style != sketch::ToolPreview::Style::Draw && path.style != sketch::ToolPreview::Style::Construction) {
-        continue;
-      }
-      const QPolygonF drawn = controller->screenPath(path.points, path.closed);
-      for (int i = 1; i < drawn.size(); ++i) {
-        ink.segments.emplace_back(drawn.at(i - 1), drawn.at(i));
-      }
-    }
-    for (const sketch::V2& p : preview.points) {
-      const QPointF s = controller->toScreen(p);
-      ink.points.emplace_back(s.x() - 3.0, s.y() - 3.0, 6.0, 6.0);
-    }
+    const sketch::PreviewInk ink = drawnInk(*controller, preview);
     const QPointF pointer = controller->cursor();
     // As the fields keep off the pointer (mitcad#671): 12 px around them.
     const auto covers = [&pointer](const QRectF& rect) { return rect.adjusted(-12, -12, 12, 12).contains(pointer); };
@@ -903,6 +913,100 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     qInfo().noquote() << QStringLiteral("Sketch value box %1 %2: %3")
                              .arg(id, asked.isEmpty() ? QStringLiteral("clear") : QStringLiteral("kept off ") + asked,
                                   where);
+  } else if (name == QLatin1String("expect-sketch-field-cues")) {
+    // The field against Point Alignment's marks and guides on show, as many
+    // of each as given: `moved`: on its value it would cross one, `clear`:
+    // wherever its value is; either way it is off them, the preview and the
+    // pointer, over its value or joined to it by a leader. `released`: no
+    // cue shows, and it lies where the preview alone puts it.
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    const QString id = a.at(0);
+    const QString mode = a.at(1);
+    bool marksGiven = false;
+    bool guidesGiven = false;
+    const int marks = a.at(2).toInt(&marksGiven);
+    const int guides = a.at(3).toInt(&guidesGiven);
+    if (!controller || !controller->tool() || !marksGiven || !guidesGiven ||
+        (mode != QLatin1String("moved") && mode != QLatin1String("clear") && mode != QLatin1String("released"))) {
+      fail(line, QStringLiteral("expect-sketch-field-cues <field> moved|clear|released <marks> <guides>, with a "
+                                "drawing tool"));
+      return;
+    }
+    whenReady(
+        [this, controller = QPointer<sketch::SketchController>(controller), id, mode, marks, guides] {
+          if (!controller || !controller->tool()) {
+            m_waitDetail = QStringLiteral("no drawing tool runs");
+            return false;
+          }
+          sketch::ToolPreview preview;
+          controller->tool()->paint(preview);
+          const auto found = std::find_if(preview.fieldDimensions.begin(), preview.fieldDimensions.end(),
+                                          [&id](const auto& value) { return value.field == id; });
+          const QRectF field = controller->fieldRect(id);
+          if (found == preview.fieldDimensions.end() || field.isEmpty()) {
+            m_waitDetail = QStringLiteral("it is not shown with a dimension preview");
+            return false;
+          }
+          const sketch::Projection projection{[controller](const sketch::V2& p) { return controller->toScreen(p); },
+                                              controller->pixel(), controller->faceBend()};
+          const auto shape = sketch::dimensionShape(found->dimension, found->model, projection, QString());
+          if (!shape.valid) {
+            m_waitDetail = QStringLiteral("its dimension cannot be drawn");
+            return false;
+          }
+          const QRectF onValue(shape.textAt - QPointF(field.width() / 2.0, field.height() / 2.0), field.size());
+          const sketch::PreviewInk ink = drawnInk(*controller, preview);
+          const sketch::AlignmentCues cues = controller->alignmentCues();
+          const sketch::PreviewInk cueInk = sketch::cueInk(cues);
+          const QPointF pointer = controller->cursor();
+          const int marksShown = static_cast<int>(cues.sources.size());
+          const int guidesShown = static_cast<int>(cues.guides.size());
+          const QString where =
+              QStringLiteral("field at %1,%2 %3x%4, its value at %5,%6, the pointer at %7,%8, %9 mark(s), %10 guide(s)")
+                  .arg(field.x()).arg(field.y()).arg(field.width()).arg(field.height())
+                  .arg(shape.textAt.x(), 0, 'f', 1).arg(shape.textAt.y(), 0, 'f', 1)
+                  .arg(pointer.x(), 0, 'f', 1).arg(pointer.y(), 0, 'f', 1)
+                  .arg(marksShown).arg(guidesShown);
+          const auto no = [this, &where](const QString& what) {
+            m_waitDetail = what + QStringLiteral(": ") + where;
+            return false;
+          };
+          if (marksShown != marks || guidesShown != guides) {
+            return no(QStringLiteral("other cues show"));
+          }
+          if (mode == QLatin1String("released")) {
+            const auto& curves = found->model.curves;
+            if (curves.empty() || curves.front().curve.type != sketch::Curve2::Type::Line) {
+              return no(QStringLiteral("released takes a length"));
+            }
+            const QPointF outward = shape.textAt - controller->toScreen(curves.front().curve.middle());
+            const QRectF alone = sketch::clearOfInk(onValue, outward, ink, sketch::kFieldInkPadding,
+                                                    sketch::kFieldInkMoveLimit * field.height());
+            if (QLineF(alone.center(), field.center()).length() > 3.0) {
+              return no(QStringLiteral("it is not where the preview alone puts it"));
+            }
+          } else {
+            if (sketch::crossesInk(field, cueInk)) {
+              return no(QStringLiteral("it covers a mark or a guide"));
+            }
+            if (sketch::crossesInk(field, ink)) {
+              return no(QStringLiteral("it crosses the preview"));
+            }
+            if (field.adjusted(-12, -12, 12, 12).contains(pointer)) {
+              return no(QStringLiteral("it covers the pointer"));
+            }
+            if (mode == QLatin1String("moved") && !sketch::crossesInk(onValue, cueInk)) {
+              return no(QStringLiteral("on its value it would cover no mark and no guide"));
+            }
+            const std::optional<QPointF> valuePlace = controller->fieldValuePlace(id);
+            if (!valuePlace && !field.adjusted(-1.5, -1.5, 1.5, 1.5).contains(shape.textAt)) {
+              return no(QStringLiteral("it is off its value without a leader"));
+            }
+          }
+          qInfo().noquote() << QStringLiteral("Sketch field %1 cues %2: %3").arg(id, mode, where);
+          return true;
+        },
+        6, QStringLiteral("field %1 is not %2 against the alignment cues").arg(id, mode));
   } else if (name == QLatin1String("sketch-drag-pixels")) {
     // sketch-drag-pixels <x> <y> <dx> <dy> <x2> <y2> (mitcad#5778): a left
     // drag pressed at view pixels off the sketch point (x, y) (mm; dx to

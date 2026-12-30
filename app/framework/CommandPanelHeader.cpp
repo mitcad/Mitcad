@@ -111,7 +111,7 @@ void CommandPanel::addHeaderStop(QToolButton* button, const QString& id) {
   }
   button->setParent(this);
   addHeaderButton(button, id);
-  m_headerStop = button;
+  m_headerStops.emplace_back(button);
   // Tab from it goes on in the panel's order (stepFocus).
   button->installEventFilter(this);
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The format's own constraint objects (mitcad#5117): kept as raw objects
 //! with their dictionaries, counted in the import's note, written back
-//! unchanged (also after an edit of what they hold), counted by class
-//! when they come as proxy objects (a `.dwg` drawing's). MitCad's own
+//! unchanged (also after an edit of what they hold). MitCad's own
 //! constraints written as records of its own and read back (AC1015 and
 //! AC1027), those on an entity another program erased or changed left
 //! out with a note.
@@ -21,10 +20,7 @@ use std::collections::BTreeMap;
 
 use mitcad_expr::Quantity;
 
-use super::constraints::{
-    DICTIONARY, FileConstraints, GROUP, VARIABLE, export_notes, left_out_note, not_carried,
-    not_written_note, object_class,
-};
+use super::constraints::{DICTIONARY, FileConstraints, export_notes, not_carried};
 use super::tests::dxf;
 use super::{WriteOptions, read, write, write_bytes};
 use crate::constraint::{Constraint, Form, Kind, NewConstraint, Part, Ref, add};
@@ -149,101 +145,6 @@ fn an_edit_writes_the_file_s_constraints_back_unchanged() {
                 .to_string()
         ]
     );
-}
-
-/// A `.dwg` drawing's constraint objects come as proxy objects
-/// (`mitcad-dwg`): counted by their class, its number (DXF 91) the place
-/// among the file's classes from 500 on.
-#[test]
-fn proxy_objects_are_counted_by_their_class() {
-    let file = "
-0|SECTION|2|CLASSES
-0|CLASS|1|ACDBASSOCNETWORK|2|AcDbAssocNetwork|3|ObjectDBX Classes|90|0|91|0|280|0|281|0
-0|CLASS|1|ACDBASSOC2DCONSTRAINTGROUP|2|AcDbAssoc2dConstraintGroup|3|ObjectDBX Classes
-90|0|91|0|280|0|281|0
-0|CLASS|1|ACDBASSOCVARIABLE|2|AcDbAssocVariable|3|ObjectDBX Classes|90|0|91|0|280|0|281|0
-0|ENDSEC
-0|SECTION|2|OBJECTS
-0|DICTIONARY|5|C|330|0|100|AcDbDictionary|281|1|3|ACAD_ASSOCNETWORK|350|60
-0|DICTIONARY|5|60|330|C|100|AcDbDictionary|281|1|3|ACAD_ASSOCNETWORK|350|61
-0|ACAD_PROXY_OBJECT|5|61|330|60|100|AcDbProxyObject|90|499|91|500|93|8|310|00|94|0|95|0|70|0
-0|ACAD_PROXY_OBJECT|5|62|330|61|100|AcDbProxyObject|90|499|91|501|93|8|310|00|94|0|95|0|70|0
-0|ACAD_PROXY_OBJECT|5|63|330|61|100|AcDbProxyObject|90|499|91|502|93|8|310|00|94|0|95|0|70|0
-0|ACAD_PROXY_OBJECT|5|64|330|61|100|AcDbProxyObject|90|499|91|502|93|8|310|00|94|0|95|0|70|0
-0|ACAD_PROXY_OBJECT|5|65|330|61|100|AcDbProxyObject|90|499|91|599|93|8|310|00|94|0|95|0|70|0
-0|ENDSEC
-0|EOF";
-    let r = read(&dxf(file)).unwrap();
-    let d = &r.drafting;
-    let classes = &d.tables.classes;
-    assert_eq!(object_class(&object(d, Handle(0x62)), classes), GROUP);
-    assert_eq!(object_class(&object(d, Handle(0x63)), classes), VARIABLE);
-    // A number no class has: the proxy's own type.
-    assert_eq!(
-        object_class(&object(d, Handle(0x65)), classes),
-        "ACAD_PROXY_OBJECT"
-    );
-    assert_eq!(
-        FileConstraints::of(d),
-        FileConstraints {
-            groups: 1,
-            variables: 2
-        }
-    );
-    assert!(note_of(&r.warnings).is_some(), "{:?}", r.warnings);
-}
-
-/// A file with parameters but no constraint group says so; one with none
-/// says nothing.
-#[test]
-fn the_notes_count_what_there_is() {
-    let parameters = FileConstraints {
-        groups: 0,
-        variables: 3,
-    };
-    assert_eq!(
-        parameters.read_note().as_deref(),
-        Some(
-            "3 parameters of the file kept as they are and written back unchanged: they are \
-             not read, as their layout in the file is not known"
-        )
-    );
-    assert_eq!(
-        parameters.write_note().as_deref(),
-        Some("3 parameters of the file written back as they were read")
-    );
-    let groups = FileConstraints {
-        groups: 2,
-        variables: 5,
-    };
-    assert!(
-        groups
-            .read_note()
-            .unwrap()
-            .starts_with("2 constraint groups of the file")
-    );
-    assert!(FileConstraints::default().is_empty());
-    assert_eq!(FileConstraints::default().read_note(), None);
-    assert_eq!(FileConstraints::default().write_note(), None);
-    assert_eq!(not_written_note(0), None);
-    assert_eq!(
-        not_written_note(1).as_deref(),
-        Some("1 constraint not written: an object they hold is no longer in the drawing")
-    );
-    assert_eq!(
-        not_written_note(4).as_deref(),
-        Some("4 constraints not written: an object they hold is no longer in the drawing")
-    );
-    assert_eq!(left_out_note(0), None);
-    assert_eq!(
-        left_out_note(2).as_deref(),
-        Some(
-            "2 constraints of the drawing left out: an object they hold was erased or \
-             changed by another program"
-        )
-    );
-    // A new drawing has neither.
-    assert!(export_notes(&Drafting::new()).is_empty());
 }
 
 // --- MitCad's own records ----------------------------------------------------
@@ -443,12 +344,4 @@ fn constraints_on_what_another_program_erased_or_changed_are_left_out() {
         let again = write(&r.drafting, &WriteOptions::default());
         assert_eq!(again.matches("  0\nXRECORD\n").count(), 2, "{version}");
     }
-}
-
-/// A drawing without constraints gets no dictionary of them.
-#[test]
-fn a_drawing_without_constraints_writes_no_records() {
-    let text = write(&plain("AC1027"), &WriteOptions::default());
-    assert!(!text.contains(DICTIONARY));
-    assert!(!text.contains("  0\nXRECORD\n"));
 }

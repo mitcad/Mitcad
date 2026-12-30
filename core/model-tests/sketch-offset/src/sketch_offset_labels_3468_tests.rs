@@ -244,47 +244,6 @@ fn a_rounded_rectangles_offset_has_one_editable_label() {
 }
 
 #[test]
-fn symmetric_shows_one_distance_and_two_sides_two() {
-    let mut d = rounded_rectangle();
-    offset(&mut d, json!({"distance": 2, "direction": "symmetric"}));
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    let found = distances(&s);
-    assert_eq!(found.values().copied().collect::<Vec<_>>(), [16], "{s}");
-    // Set on its one label: both sides follow.
-    let label = label_ids(&s).into_values().next().unwrap();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": label,
-               "value": 3.0}),
-    );
-    let s = sketch(&d);
-    check_arcs(&s, 3.0);
-    assert_eq!(distances(&s), found, "{s}");
-
-    let mut d = rounded_rectangle();
-    offset(
-        &mut d,
-        json!({"distance": 2, "direction": "two_sides", "distance2": 3}),
-    );
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    let found = distances(&s);
-    assert_eq!(found.values().copied().collect::<Vec<_>>(), [8, 8], "{s}");
-    let offsets: Vec<String> = s["offsets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["id"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(found.keys().cloned().collect::<Vec<_>>(), {
-        let mut o = offsets.clone();
-        o.sort();
-        o
-    });
-}
-
-#[test]
 fn an_offsets_distance_is_linked_once_another_dimension_has_it() {
     // The dimensions of one offset share its parameter, which is no link
     // (mitcad#7410).

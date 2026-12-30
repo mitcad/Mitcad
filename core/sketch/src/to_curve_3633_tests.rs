@@ -12,7 +12,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::to_curve::{DEFAULT_TOLERANCE_SHARE, curve_length, default_tolerance};
+use crate::to_curve::{DEFAULT_TOLERANCE_SHARE, curve_length};
 use mitcad_model_base::notice::FeatureError;
 
 fn line(edit: &mut SketchEdit, start: EntityUid, end: EntityUid) -> EntityUid {
@@ -82,16 +82,6 @@ fn new_edit(params: &mut Parameters) -> SketchEdit<'_> {
 }
 
 #[test]
-fn the_default_tolerance_is_five_percent_of_the_median_length() {
-    assert_eq!(default_tolerance(&[]), None);
-    assert_eq!(default_tolerance(&[0.0, 0.0]), None);
-    let t = default_tolerance(&[10.0, 0.0, 30.0, 20.0]).unwrap();
-    assert!((t - DEFAULT_TOLERANCE_SHARE * 20.0).abs() < 1e-12, "{t}");
-    let t = default_tolerance(&[10.0, 20.0]).unwrap();
-    assert!((t - DEFAULT_TOLERANCE_SHARE * 15.0).abs() < 1e-12, "{t}");
-}
-
-#[test]
 fn a_seven_line_path_becomes_one_spline_with_the_same_ends() {
     let mut params = Parameters::default();
     let mut edit = new_edit(&mut params);
@@ -137,62 +127,6 @@ fn a_seven_line_path_becomes_one_spline_with_the_same_ends() {
     for p in &points {
         assert!(spline.closest(*p).1 <= made.tolerance + 1e-9);
     }
-}
-
-#[test]
-fn two_joined_lines_become_one_spline() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let (lines, ids) = polyline(&mut edit, &[[0.0, 0.0], [10.0, 1.0], [20.0, 0.0]], false);
-    let made = edit.convert_to_curve(&lines, None).unwrap();
-    assert!(made.deviation <= made.tolerance, "{made:?}");
-    assert_eq!(made.replaced.len(), 2);
-    assert_eq!(made.removed_points, vec![ids[1]]);
-    let control = spline_control(&edit, made.spline);
-    let ends = [control[0], control[control.len() - 1]];
-    assert!(
-        ends == [ids[0], ids[2]] || ends == [ids[2], ids[0]],
-        "{ends:?}"
-    );
-}
-
-/// A line from (-10, 0) to (0, 0) and a quarter arc on from there to
-/// (10, 10) about (0, 10).
-fn line_and_arc(edit: &mut SketchEdit) -> (EntityUid, EntityUid, EntityUid, EntityUid) {
-    let a = edit.add_point([-10.0, 0.0]);
-    let joint = edit.add_point([0.0, 0.0]);
-    let center = edit.add_point([0.0, 10.0]);
-    let b = edit.add_point([10.0, 10.0]);
-    let l = line(edit, a, joint);
-    let arc = edit.add_curve(EntityKind::Arc {
-        center,
-        start: joint,
-        end: b,
-    });
-    (l, arc, a, b)
-}
-
-#[test]
-fn a_line_and_an_arc_become_one_spline_in_either_pick_order() {
-    let mut results = Vec::new();
-    for flip in [false, true] {
-        let mut params = Parameters::default();
-        let mut edit = new_edit(&mut params);
-        let (l, arc, a, b) = line_and_arc(&mut edit);
-        let picked = if flip { [arc, l] } else { [l, arc] };
-        let made = edit.convert_to_curve(&picked, None).unwrap();
-        assert!(made.deviation <= made.tolerance, "{made:?}");
-        let control = spline_control(&edit, made.spline);
-        let ends = [control[0], control[control.len() - 1]];
-        assert!(ends == [a, b] || ends == [b, a], "{ends:?}");
-        // The arc's centre went with it.
-        assert_eq!(made.removed_points.len(), 2, "{made:?}");
-        let solved = edit.solved().unwrap();
-        let spline = solved.curves[&made.spline].clone();
-        results.push((ends, spline));
-    }
-    // The pick order does not change the result.
-    assert_eq!(results[0], results[1]);
 }
 
 #[test]

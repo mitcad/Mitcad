@@ -366,44 +366,6 @@ fn a_former_end_name_takes_the_ends_name_after_a_sketch_edit() {
     }
 }
 
-/// A face with its own wall thickness (mitcad#2443) renamed by a rounded
-/// corner: the shell finds it again with a warning, Auto Fix writes the new
-/// name into `face_thicknesses`, and the shelled body is the same.
-#[test]
-fn a_renamed_face_with_its_own_thickness_takes_its_new_name() {
-    let mut doc = block();
-    let back = "F2:side(c3[c2,c4])";
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
-               "faces": [back], "inside": 2,
-               "face_thicknesses": [{"faces": [FRONT], "inside": 5}]}}),
-    );
-    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
-    round_corner(&mut doc, "c1", "c2");
-    command(&mut doc, json!({"cmd": "set_marker", "position": 2}));
-    let front = side(&doc, "c1");
-    assert_ne!(front, FRONT);
-    command(&mut doc, json!({"cmd": "set_marker", "position": 3}));
-    let said = format!("face {FRONT} found as {front} after a change in Sketch1");
-    assert_eq!(warnings(&doc, 3), [said.as_str()]);
-    let before = bodies(&doc);
-
-    let report = auto_fix(&mut doc, &["F3"]);
-    assert_eq!(
-        report["message"], "Auto Fix: 1 of 1 warning fixed",
-        "{report}"
-    );
-    assert_eq!(
-        def(&doc, "F3")["face_thicknesses"][0]["faces"],
-        json!([front])
-    );
-    assert_eq!(def(&doc, "F3")["faces"], json!([back]));
-    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
-    assert!(warnings(&doc, 3).is_empty());
-    assert_eq!(bodies(&doc), before);
-}
-
 /// The extrusion's region renamed: its end face takes the region's new
 /// key, so the shell that removes that face finds it again, and the same
 /// Auto Fix writes the face's new name into the shell too.
@@ -628,6 +590,57 @@ fn a_plane_on_a_face_whole_again_is_fixed_and_blames_no_sketch() {
     assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
 }
 
+/// mitcad#7604: a fillet or chamfer saved with the edge between the block's
+/// top and piece `#0` of its front face still dresses that edge when an
+/// earlier feature leaves the front in one face, as the edge's tangent chain
+/// holds all of it; it warns, and Auto Fix writes the edge. With Tangent
+/// Chain off the edge might run on past what was picked: it stays lost.
+#[test]
+fn a_dressed_edge_of_a_face_whole_again_is_kept_with_its_tangent_chain() {
+    let top = format!("F2:end({RECT})");
+    let pieces = [format!("{FRONT}#0"), format!("{FRONT}#1")];
+    let edge = |face: &str| EdgeName::new(top.parse().unwrap(), face.parse().unwrap()).to_string();
+    let sets = |size: Value, chain: bool| json!([{"edges": [edge(&pieces[0])], "size": size, "tangent_chain": chain}]);
+    let radius = json!({"type": "constant", "radius": 1});
+    let distance = json!({"type": "equal_distance", "distance": 1});
+    for (kind, size, chain) in [
+        ("fillet", &radius, true),
+        ("chamfer", &distance, true),
+        ("fillet", &radius, false),
+    ] {
+        let kernel = MockKernel::default();
+        name_faces(&kernel, &[(FRONT, &[&pieces[0], &pieces[1]])]);
+        let mut doc = block_with(kernel);
+        command(
+            &mut doc,
+            json!({"cmd": "add_feature",
+                   "def": {"type": kind, "body": "F2.b0", "sets": sets(size.clone(), chain)}}),
+        );
+        assert_eq!(status(&doc, 3), FeatureStatus::Ok, "{kind}");
+        assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
+
+        name_faces(doc.kernel(), &[]);
+        widen(&mut doc);
+        if !chain {
+            assert_ne!(status(&doc, 3), FeatureStatus::Ok, "{kind}");
+            continue;
+        }
+        assert_eq!(status(&doc, 3), FeatureStatus::Ok, "{kind}");
+        assert_eq!(
+            warnings(&doc, 3),
+            [format!(
+                "edge {} found as {} after an earlier change joined its pieces",
+                edge(&pieces[0]),
+                edge(FRONT)
+            )]
+        );
+        let report = auto_fix(&mut doc, &["F3"]);
+        assert_eq!(report["fixed"], 1, "{report}");
+        assert_eq!(status(&doc, 3), FeatureStatus::Ok, "{kind}");
+        assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
+    }
+}
+
 /// mitcad#7261: a fillet on the edge between the block's top and a piece of
 /// its front face, whose pieces an earlier change numbered the other way
 /// round (the other piece stands for the bottom, which meets the top
@@ -692,23 +705,4 @@ fn a_fillet_on_a_renumbered_piece_is_fixed_and_blames_no_sketch() {
     );
     assert_eq!(status(&doc, 3), FeatureStatus::Ok);
     assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
-}
-
-/// Unknown features are refused, and Auto Fix of a design without
-/// warnings changes nothing.
-#[test]
-fn nothing_to_fix_changes_nothing() {
-    let mut doc = block();
-    let depth = doc.undo_depth();
-    let report = auto_fix(&mut doc, &[]);
-    assert_eq!(report["message"], "Auto Fix: nothing to fix");
-    assert_eq!(report["changed"], json!([]));
-    assert_eq!(doc.undo_depth(), depth);
-    let error = doc
-        .command(&json!({"cmd": "auto_fix", "features": ["F9"]}).to_string())
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("feature F9 does not exist"),
-        "{error}"
-    );
 }

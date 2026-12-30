@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QPoint>
 #include <QString>
+#include <QStringList>
 
 class QWidget;
 
@@ -30,6 +31,7 @@ struct ProjectBomHost;
 } // namespace build
 
 class LibraryTextures;
+class ModeledThreadsPreview;
 struct BrowserNode;
 struct MessageDetails;
 
@@ -48,6 +50,17 @@ public:
   // Runs commands as one undo step named `label`; when one is rejected or
   // cancelled, those before it are taken back.
   virtual bool runModelCommands(const QJsonArray& commands, const QString& label) = 0;
+  // As runModelCommands, with the last command's answer in `last`
+  // (mitcad#7598: what New Component made); empty when they were refused.
+  // Here, for a host that keeps no answers, always empty.
+  virtual bool runModelCommandsAnswered(const QJsonArray& commands, const QString& label, QJsonObject& last) {
+    last = QJsonObject();
+    return runModelCommands(commands, label);
+  }
+  // Library components with their threads modeled, read from this design in
+  // the background before they are placed (mitcad#7715); null for a host
+  // without background reads.
+  virtual std::shared_ptr<ModeledThreadsPreview> modeledThreadsPreview() { return nullptr; }
   // Which of the last runModelCommands' commands was refused (its index),
   // for a message that says which one (mitcad#7004); -1 when none was or
   // the host does not know.
@@ -239,6 +252,14 @@ public:
   virtual void showDetailedStatus(const QString& message, NoticeLevel level, const MessageDetails& /*details*/) {
     showStatus(message, level);
   }
+  // The same for a message about files (mitcad#7827: a linked file that is
+  // not there): their paths, absolute, for the message's Copy File Path;
+  // `places` as showPlacedStatus takes them. A host without a message
+  // history shows the message alone.
+  virtual void showFileStatus(const QString& message, NoticeLevel level, const QStringList& /*files*/,
+                              const QJsonArray& places = QJsonArray()) {
+    showPlacedStatus(message, level, places);
+  }
   // An error about a command that was not sent (mitcad#5381: a value the
   // drawing panel refused before its command ran), about that command's
   // `subject` (MessageLog::commandSubject of the command it would have
@@ -429,6 +450,11 @@ public:
   // The folder of the document's file (relative image paths are in it);
   // empty while it is not saved.
   virtual QString documentFolder() const = 0;
+  // Where the kinds of file File › Export offers start (mitcad#7912): the
+  // folder the design was first saved in while Preferences › Files and
+  // Saving › Follow the initial folder is on and there is one, else the last
+  // export's folder, else `fallback`.
+  virtual QString exportStartFolder(const QString& fallback) const = 0;
   // The folder of the project the document is in (its library of
   // materials and print profiles, mitcad#640); empty outside a project.
   virtual QString projectFolder() const { return {}; }
@@ -585,6 +611,9 @@ public:
   // tab of its own (Derived Component's Open Source Design).
   virtual void openLibrarySource(const QString& /*source*/) {}
   virtual void updateLink(const QString& /*component*/) {}
+  // Use Source Name (mitcad#7917) of a component linked from a design file
+  // (a uid): called as that design is, and following it from then on.
+  virtual void useSourceName(const QString& /*component*/) {}
   // Choose Linked Parts… (mitcad#2130) of a linked component (a uid): the
   // parts of its design it holds, chosen again as one undo step.
   virtual void chooseLinkedParts(const QString& /*component*/) {}
@@ -597,8 +626,12 @@ public:
   // Locate Missing File… (mitcad#2658) of the empty component (a uid) an
   // .iam import made for a file it did not find: a file chosen and
   // imported into it, its occurrences keeping their placements, as one
-  // undo step.
+  // undo step. Also of a linked design whose file is not there (mitcad#7826):
+  // the link gets the file chosen, the component and what uses it staying.
   virtual void locateMissingFile(const QString& /*component*/) {}
+  // Resolve Missing Links… (mitcad#7826): every linked design whose file is
+  // not there, listed to locate the files or search a folder for them.
+  virtual void resolveMissingLinks() {}
   // Board Options… (mitcad#2847) of a circuit board linked from its
   // .kicad_pcb file (a uid, its name `name`): its holes, copper and
   // silkscreen chosen again and the board read again with them, as one

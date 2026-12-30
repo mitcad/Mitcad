@@ -6,9 +6,8 @@
 # check-all sources: tools/ui-scripts/constrained-curve-look.mitcad-ui tools/ui-scripts/sketch-halo-face.json
 # check-all sources: tools/ui-constrained-curve-look-test.sh
 # The fully constrained curves' custom style
-# (tools/ui-constrained-curve-look-test.sh) as
-# tools/ui-windows-constrained-curve-look-test.ps1 runs it at device pixel
-# ratio 1.25 on the Windows build VM's screen (mitcad#6349): 1024 x 768
+# (tools/ui-constrained-curve-look-test.sh) at device pixel ratio 1.25 on
+# a screen of the Windows build VM's size (mitcad#6349): 1024 x 768
 # device pixels, 819 x 614 logical ones, where Preferences is larger than
 # the screen. The Line width box is brought onto the screen before its list
 # opens: from below the screen's edge the list opens off the screen, where

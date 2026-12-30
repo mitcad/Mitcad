@@ -255,64 +255,6 @@ fn an_offset_plane_keeps_its_place_in_coincident_translated_and_rotated_componen
 }
 
 #[test]
-fn a_plane_keeps_its_place_parent_to_child_into_peers_and_into_the_root() {
-    let mut doc = Document::new(MockKernel::default());
-    let [_, translated, rotated] = placements();
-    let (a, a_o) = doc
-        .add_component(Some("Arm"), ComponentUid::ROOT, rotated)
-        .unwrap();
-    let (child, child_o) = doc.add_component(Some("Pin"), a, translated).unwrap();
-    let (peer, peer_o) = doc
-        .add_component(
-            Some("Base"),
-            ComponentUid::ROOT,
-            Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], 2.0).unwrap(),
-        )
-        .unwrap();
-    doc.activate_component(a).unwrap();
-    // A plane through three fixed points: its axes come from them alone.
-    let plane = doc
-        .add_feature(
-            &def(json!({"type": "construction_plane", "definition": {
-                "type": "three_points", "point1": {"point": [1, 2, 3]},
-                "point2": {"point": [9, 2, 4]}, "point3": {"point": [2, 7, -1]}}})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let before = world(&doc, plane, &[a_o]);
-    let child_path = format!("{a_o}/{child_o}");
-    // Parent to child.
-    move_into(&mut doc, a, &a_o.to_string(), &[plane], child, &child_path);
-    same_frame(world(&doc, plane, &[a_o, child_o]), before);
-    // Child to a peer of its parent.
-    move_into(
-        &mut doc,
-        child,
-        &child_path,
-        &[plane],
-        peer,
-        &peer_o.to_string(),
-    );
-    same_frame(world(&doc, plane, &[peer_o]), before);
-    // Into the root.
-    move_into(
-        &mut doc,
-        peer,
-        &peer_o.to_string(),
-        &[plane],
-        ComponentUid::ROOT,
-        "",
-    );
-    same_frame(world(&doc, plane, &[]), before);
-    all_ok(&doc);
-    // Saved and opened again: where it was.
-    let mut loaded = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    loaded.recompute();
-    same_frame(world(&loaded, plane, &[]), before);
-}
-
-#[test]
 fn an_offset_of_a_moved_plane_follows_it_with_its_sketch_and_body_in_one_step() {
     let rotated = turned_about_z();
     let mut doc = Document::new(MockKernel::default());

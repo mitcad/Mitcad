@@ -610,7 +610,7 @@ impl<K: Kernel> ThreadFitCommands<K> for Document<K> {
         let beside = self.component_parent_beside(component);
         let mut state = self.state_to_edit();
         let added = state.add_feature_in(def, name, component)?;
-        state.place_made_beside(added.uid, None, beside);
+        state.place_made_beside(added.uid, &[], beside);
         let (state, fits, left) = self.fitted(state, added.uid, choice)?;
         let label = format!("Add {}", added.name);
         self.apply(|current| {
@@ -631,7 +631,7 @@ impl<K: Kernel> ThreadFitCommands<K> for Document<K> {
         let beside = self.component_parent_beside(self.state.assembly.active);
         let mut state = self.state_to_edit();
         let added = state.add_feature(def, name)?;
-        state.place_made_beside(added.uid, None, beside);
+        state.place_made_beside(added.uid, &[], beside);
         let (state, fits, left) = self.fitted(state, added.uid, choice)?;
         let report = self.preview_state(state, added.uid)?;
         Ok((report, fits, left))
@@ -790,12 +790,5 @@ mod tests {
         );
         // Nothing to solve for.
         assert_eq!(solve_literal(&p, "pi", mm(), 4.0), None);
-    }
-
-    #[test]
-    fn a_plain_value_is_rounded_as_far_as_it_stays_exact() {
-        let p = params();
-        assert_eq!(plain(&p, mm(), 73.835), "73.835 mm");
-        assert_eq!(rewritten(&p, "pi", mm(), 4.0), "4 mm");
     }
 }

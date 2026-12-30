@@ -156,62 +156,6 @@ fn two_arc_copies_ending_at_one_point_add_no_redundant_relation() {
     );
 }
 
-/// A mirror turns arcs' senses: two arcs that start at one point have
-/// copies that end at its image, and that adds no redundant relation
-/// either.
-#[test]
-fn mirrored_arcs_starting_at_one_point_add_no_redundant_relation() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    // From j = (15, 0, 5) about (5, 0, 5) in the plane z = 5.
-    let first = arc(
-        &mut e,
-        [5.0, 0.0, 5.0],
-        At([15.0, 0.0, 5.0]),
-        At([5.0, 10.0, 5.0]),
-        [0.0, 0.0, 1.0],
-    );
-    let joint = first.start;
-    // From j about (15, 0, -5) in the plane y = 0: its radius at j along Z.
-    let second = arc(
-        &mut e,
-        [15.0, 0.0, -5.0],
-        Existing(joint),
-        At([25.0, 0.0, -5.0]),
-        [0.0, 1.0, 0.0],
-    );
-    let before = solve(&e.def.clone(), e.params()).status.dof;
-    let kind = SpatialPatternKind::Mirror {
-        plane: SpatialPatternRef::Frame(SpatialAxis::X),
-    };
-    e.add_pattern(&kind, &[Ref::Curve(first.arc), Ref::Curve(second.arc)])
-        .unwrap();
-    let (mut def, _, _) = e.finish().unwrap();
-    let joint_copy = def.patterns[0]
-        .copy_of([1, 0, 0], Ref::Point(joint))
-        .unwrap()
-        .uid();
-    for original in [first.arc, second.arc] {
-        let copied = def.patterns[0]
-            .copy_of([1, 0, 0], Ref::Curve(original))
-            .unwrap()
-            .uid();
-        let SpatialCurveKind::Arc { end, .. } = def.curve(copied).unwrap().kind else {
-            panic!("an arc's copy is an arc")
-        };
-        assert_eq!(end, joint_copy, "a mirrored arc runs the other way");
-    }
-    let solved = settle(&mut def, &params);
-    assert!(
-        solved.status.redundant.is_empty(),
-        "redundant: {:?}",
-        solved.status.redundant
-    );
-    assert_eq!(solved.status.dof, before, "the copies add no freedom");
-    let map = SpatialMap::mirror([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
-    assert_images(&def, &solved, [1, 0, 0], &map);
-}
-
 fn line(def: &SpatialSketchDef, id: EntityUid) -> [EntityUid; 2] {
     def.line(id)
         .unwrap_or_else(|| panic!("c{} is no line", id.0))

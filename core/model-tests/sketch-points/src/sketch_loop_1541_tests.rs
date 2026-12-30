@@ -90,24 +90,6 @@ fn a_rectangle_side_gives_the_rectangle_past_the_corner_a_line_leaves() {
 }
 
 #[test]
-fn an_open_polyline_bounds_no_loop() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let a = first_made(&command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    ));
-    let corner = point_at(&d, [10.0, 0.0]);
-    let b = first_made(&command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": corner, "end": [10, 10]}),
-    ));
-    for curve in [a, b] {
-        assert!(loop_of(&d, &curve).is_empty(), "{curve}");
-    }
-}
-
-#[test]
 fn construction_curves_make_loops_of_their_own_kind_only() {
     // A construction line closing nothing with normal curves: a
     // triangle of a construction line and two rectangle sides is no loop

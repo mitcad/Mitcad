@@ -169,6 +169,9 @@ constexpr double kResolved = 1e-9;
 // The surface points a face's integral takes, one boundary point after
 // another, before it is kept for the next body (kept_integrals.hpp).
 constexpr std::size_t kKeptEvaluations = 100000;
+// The pieces across a face, of 8 to 30 surface points each, between two
+// questions whether to stop: under a millisecond on a B-spline surface.
+constexpr std::size_t kAskEvery = 64;
 
 // The Chebyshev points of [-1, 1], onto which values at any points between
 // are put: for a function g that the polynomial through its values at the
@@ -699,6 +702,9 @@ public:
   // its boundary (quick_area).
   void limit_points(int points) { most_points_ = points; }
 
+  // Asks `stop` as it goes (null or empty: never), and throws Stopped.
+  void stop_on(const StopAsked* stop) { stop_ = stop != nullptr && *stop ? stop : nullptr; }
+
   // The pieces the surface alone is cut into, both ways together.
   static std::size_t surface_pieces(const TopoDS_Face& face) {
     const BRepAdaptor_Surface surface(face, true);
@@ -814,6 +820,12 @@ public:
   }
 
 private:
+  void ask() const {
+    if (stop_ != nullptr && ++pieces_taken_ % kAskEvery == 0 && (*stop_)()) {
+      throw Stopped();
+    }
+  }
+
   // A point of the boundary integral: the integral across the face from
   // its first inner parameter to `to`, at `other` of the outer one, times
   // `weight`.
@@ -1018,6 +1030,7 @@ private:
   template <class Total>
   void across_piece(const Rule& rule, double middle, double half, double other, Total& sums,
                     double* length = nullptr) const {
+    ask();
     for (std::size_t i = 0; i < rule.points.size(); ++i) {
       const double s = middle + half * rule.points[i];
       const double weight = rule.weights[i] * half;
@@ -1216,6 +1229,7 @@ private:
         const int count = static_cast<int>(std::min(pieces, kMaxSteps));
         const double step = (sb - sa) / count;
         for (int p = 0; p < count; ++p) {
+          ask();
           const double from = sa + step * p;
           const double to = p + 1 == count ? sb : sa + step * (p + 1);
           const double middle = 0.5 * (from + to);
@@ -1325,6 +1339,8 @@ private:
   std::size_t clamped_ = 0;
   std::size_t next_curves_ = 0;
   mutable std::size_t evaluations_ = 0;
+  const StopAsked* stop_ = nullptr;
+  mutable std::size_t pieces_taken_ = 0;
 };
 
 // The face's sums about `at` of the integrands wanted: from the integral
@@ -1333,7 +1349,7 @@ private:
 // is the same to the last bit both ways. Empty for a face reaching to
 // infinity.
 std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, IntegralCost* cost,
-                              Across across) {
+                              Across across, const StopAsked* stop = nullptr) {
   const bool reversed = face.Orientation() == TopAbs_REVERSED;
   std::optional<FaceKey> key;
   if (across == Across::Auto) {
@@ -1352,6 +1368,7 @@ std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool vo
   if (!integrator.finite()) {
     return std::nullopt;
   }
+  integrator.stop_on(stop);
   integrator.lay_out();
   if (key && integrator.evaluations_ahead() >= kKeptEvaluations) {
     const std::shared_ptr<const KeptIntegral> own = integrator.settled_on_its_own();
@@ -1371,9 +1388,9 @@ std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool vo
 } // namespace
 
 std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
-                                           IntegralCost* cost, Across across) {
+                                           IntegralCost* cost, Across across, const StopAsked* stop) {
   const std::optional<Pair> total =
-      face_sums(face, at, integral == Integral::Volume, integral == Integral::Surface, cost, across);
+      face_sums(face, at, integral == Integral::Volume, integral == Integral::Surface, cost, across, stop);
   if (!total) {
     return std::nullopt;
   }
@@ -1383,8 +1400,9 @@ std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt
   return FaceProps(at, total->surface);
 }
 
-std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at, IntegralCost* cost) {
-  const std::optional<Pair> total = face_sums(face, at, true, true, cost, Across::Auto);
+std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at, IntegralCost* cost,
+                                                 const StopAsked* stop) {
+  const std::optional<Pair> total = face_sums(face, at, true, true, cost, Across::Auto, stop);
   if (!total) {
     return std::nullopt;
   }

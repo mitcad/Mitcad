@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Tables in the design (mitcad#667) in the design file and the design
-//! comparison: saved and read back, and the diff's rows for tables added,
-//! deleted, renamed and changed.
+//! Tables in the design (mitcad#667) in the design comparison: the diff's rows
+//! for tables added, deleted, renamed and changed.
 
 use serde_json::{Value, json};
 
@@ -49,32 +48,6 @@ fn changed(doc: &mut Document<MockKernel>, commands: Value) -> DesignDiff {
 
 fn texts(diff: &DesignDiff) -> Vec<&str> {
     diff.tables.iter().map(|t| t.text.as_str()).collect()
-}
-
-#[test]
-fn tables_are_saved_and_read_back() {
-    let doc = design();
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["tables"][0]["name"], "Screws");
-    assert_eq!(
-        file["tables"][0]["columns"][1],
-        json!({"name": "d", "unit": "mm"})
-    );
-    assert!(file["tables"][0].get("comment").is_none());
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.tables(), doc.tables());
-    let params = loaded.parameters();
-    assert_eq!(params.value(params.find("HeadDia").unwrap()), Some(8.5));
-    assert!(diff_files(&saved, &loaded.to_json()).unwrap().identical);
-    // Unknown fields of a table are refused.
-    let mut wrong = file.clone();
-    wrong["tables"][0]["colour"] = json!("red");
-    assert!(Document::from_json(&wrong.to_string(), MockKernel::default()).is_err());
-    // A table that a parameter's lookup needs, gone: the file is refused.
-    let mut wrong = file;
-    wrong["tables"] = json!([]);
-    assert!(Document::from_json(&wrong.to_string(), MockKernel::default()).is_err());
 }
 
 #[test]

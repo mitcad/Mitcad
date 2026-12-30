@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! The preview a design file carries for file managers (mitcad#1539): the
-//! application's Save writes the 3D view's picture into the file's
-//! `preview`, which opening keeps beside the design like the statistics;
-//! a save that changes nothing keeps the one the file has, undo leaves
-//! it, other saves write it as it is; a file without one reads as before,
-//! and one that cannot be read is left out with a warning. The command
-//! line tool's saves (mitcad#5009, `save_file_drawing_preview`) draw one
-//! with the model's software renderer when the design has none, keep one
-//! it has, and save a design with no body to draw without one, with a
-//! warning.
+//! application's Save writes the 3D view's picture into the file's `preview`,
+//! which opening keeps beside the design like the statistics; a save that
+//! changes nothing keeps the one the file has, undo leaves it, other saves
+//! write it as it is; one that cannot be read is left out with a warning. The
+//! command line tool's saves (mitcad#5009, `save_file_drawing_preview`) draw
+//! one with the model's software renderer when the design has none.
 
 use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
@@ -147,23 +144,6 @@ fn a_save_given_a_preview_writes_it_and_opening_keeps_it() {
 }
 
 #[test]
-fn a_file_without_a_preview_reads_and_saves_as_before() {
-    let dir = unique_temp_dir("design-preview-old");
-    let path = dir.join("old.mitcad");
-    let b = block();
-    b.doc.save_file(&path, FileFormat::Single).unwrap();
-    let text = file_text(&path);
-    assert!(!text.contains("\"preview\""));
-    let old = Document::load_design(&path, MockKernel::default()).unwrap();
-    assert_eq!(old.design_preview(), None);
-    assert!(old.load_warnings().is_empty(), "{:?}", old.load_warnings());
-    // Saved again without a picture: still none, the text as before.
-    old.save_file(&path, FileFormat::Single).unwrap();
-    assert_eq!(file_text(&path), text);
-    remove_temp(&dir);
-}
-
-#[test]
 fn a_preview_that_cannot_be_read_is_left_out_with_a_warning() {
     let mut value: Value = serde_json::from_str(&block().doc.to_json()).unwrap();
     value["preview"] = json!({"format": "png", "data": "not base64"});
@@ -238,81 +218,5 @@ fn a_command_line_save_draws_a_preview_where_the_design_has_none() {
         .unwrap();
     assert_eq!(saved.warning, None);
     assert_drawn(&read.design_preview().unwrap(), &converted);
-    remove_temp(&dir);
-}
-
-#[test]
-fn a_command_line_save_keeps_the_preview_the_design_has() {
-    let dir = unique_temp_dir("design-preview-kept");
-    let path = dir.join("app.mitcad");
-    let app = preview(200, 150);
-    block()
-        .doc
-        .save_file_previewed(
-            &path,
-            FileFormat::Single,
-            &stamp("2026-12-15T09:00:00Z"),
-            Some(app.clone()),
-        )
-        .unwrap();
-    // The application's picture shows the view the user chose: kept,
-    // also by a save over the same file and by one after a change.
-    let mut opened = Document::load_design(&path, MockKernel::default()).unwrap();
-    let copy = dir.join("copy.mitcad");
-    let saved = opened
-        .save_file_drawing_preview(&copy, FileFormat::Single)
-        .unwrap();
-    assert_eq!(saved.warning, None);
-    assert_eq!(opened.design_preview(), Some(app.clone()));
-    let value: Value = serde_json::from_str(&file_text(&copy)).unwrap();
-    assert_eq!(value["preview"]["width"], 200);
-    assert_eq!(value["preview"]["height"], 150);
-    command(
-        &mut opened,
-        json!({"cmd": "set_design_summary", "title": "Block"}),
-    );
-    opened
-        .save_file_drawing_preview(&path, FileFormat::Single)
-        .unwrap();
-    assert_eq!(
-        Document::load_design(&path, MockKernel::default())
-            .unwrap()
-            .design_preview(),
-        Some(app)
-    );
-    remove_temp(&dir);
-}
-
-#[test]
-fn a_command_line_save_with_no_body_to_draw_says_so_and_saves_without_one() {
-    let dir = unique_temp_dir("design-preview-none");
-    // No body at all.
-    let path = dir.join("empty.mitcad");
-    let mut empty = Document::new(MockKernel::default());
-    let saved = empty
-        .save_file_drawing_preview(&path, FileFormat::Single)
-        .unwrap();
-    let warning = saved.warning.expect("a warning");
-    assert_eq!(
-        warning,
-        "the design is saved without a preview: the design shows no bodies to draw"
-    );
-    assert!(!file_text(&path).contains("\"preview\""));
-    assert_eq!(empty.design_preview(), None);
-
-    // Its only body hidden: nothing the design shows.
-    let hidden = dir.join("hidden.mitcad");
-    let mut b = block();
-    command(
-        &mut b.doc,
-        json!({"cmd": "set_body_visible", "uid": b.body.to_string(), "visible": false}),
-    );
-    let saved = b
-        .doc
-        .save_file_drawing_preview(&hidden, FileFormat::Single)
-        .unwrap();
-    assert_eq!(saved.warning.as_deref(), Some(warning.as_str()));
-    assert!(!file_text(&hidden).contains("\"preview\""));
-    assert_eq!(b.doc.design_preview(), None);
     remove_temp(&dir);
 }

@@ -17,8 +17,7 @@
 # saved: ...", checked by the runner with the Projects choice in the
 # settings).
 # Run by tools/ui-settings-transfer-docked-test.sh (Linux),
-# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
-# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+# all Docked.
 expect-ever '^Dock state restored: ' 20
 expect-ever 'View area' 30
 expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30

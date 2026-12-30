@@ -59,6 +59,11 @@ QJsonArray occurrenceFolderCommands(const QVector<Sibling>& siblings, const QStr
 QJsonArray bodyFolderCommands(const QHash<QString, QString>& folders, const QStringList& bodies,
                               const QString& folder);
 
+// The same for a component's sketches (`sketches`) or construction features
+// (mitcad#7754), by uid: set_sketch_folder or set_construction_folder.
+QJsonArray featureFolderCommands(bool sketches, const QHash<QString, QString>& folders, const QStringList& features,
+                                 const QString& folder);
+
 // The order of the occurrences among their siblings (mitcad#2104): the
 // row before (`step` -1) or after (+1) `path` in its group (its folder, or
 // the rows in no folder) in the Browser's order; empty at the group's end,

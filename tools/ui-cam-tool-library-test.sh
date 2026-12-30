@@ -39,7 +39,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-tool-library.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-tool-library.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 # Which action Qt gives a key to ("Shortcut event Ctrl+C to QAction ...").

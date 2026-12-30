@@ -6,15 +6,13 @@
 # check-all sources: tools/ui-scripts/body-cycle.mitcad-ui tools/ui-scripts/body-cycle.json
 # Cycle Bodies (mitcad#3251, GitHub mitcad/Mitcad#900 and #903) through the
 # real UI: the shared input script tools/ui-scripts/body-cycle.mitcad-ui
-# (also run by tools/ui-windows-body-cycle-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/body-cycle.json): an opaque body, a body
-# Transparent itself, a hidden body, and a component placed twice with a
-# component nested in it, one placement Transparent itself. N steps through
-# every shown placement once, each revealed in the Browser; V hides the
-# focused one as one undo step; Highlight Only, Focused See-Through and
-# Others See-Through; a pause with a hide and with an Isolate; the press
-# after the last and End Cycle end it; the key given F7 in Keyboard
-# Shortcuts.
+# on a design that mitcad-cli makes (tools/ui-scripts/body-cycle.json): an
+# opaque body, a body Transparent itself, a hidden body, and a component placed
+# twice with a component nested in it, one placement Transparent itself. N
+# steps through every shown placement once, each revealed in the Browser; V
+# hides the focused one as one undo step; Highlight Only, Focused See-Through
+# and Others See-Through; a pause with a hide and with an Isolate; the press
+# after the last and End Cycle end it; the key given F7 in Keyboard Shortcuts.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-body-cycle-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-body-cycle.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-body-cycle.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/body-cycle.mitcad-ui

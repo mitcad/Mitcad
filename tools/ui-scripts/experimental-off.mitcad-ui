@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# MitCad without --experimental (mitcad#7998, docs/experimental.md), the input
+# script of tools/ui-experimental-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-loudspeaker.json with a loudspeaker study
+# added: nothing of the unfinished features is offered, and the study is in the
+# Browser as one that cannot be opened, kept through a change and a save.
+expect-ever 'View area' 30
+expect-ever '^Experimental: off, hidden: loudspeaker$'
+window-resize 1400 900
+wait-idle
+
+# 1. The toolbar: no tab, also not in the menu of the tabs.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+expect-ever '^Ribbon workspace: SIMULATE [(]tabs .*SIMULATE_AIRFLOW[)]$'
+mark
+context-menu-logged '^Ribbon tab SIMULATE_STATIC at ' keep-open
+wait-log '^Ribbon tabs menu SIMULATE_STATIC: .*External Flow'
+expect-no-log '^Ribbon tabs menu.*Loudspeaker'
+key Escape
+wait-idle
+mark
+workspace DESIGN
+wait-log '^Ribbon workspace: DESIGN '
+wait-idle
+ribbon-tab BUILD
+wait-idle
+expect-never '^Ribbon groups of BUILD: .*PIPING'
+expect-never '^Ribbon .*(LOUDSPEAKER|Loudspeaker|loudspeaker|driver_data)'
+
+# 2. The command search, a command's id and what agents are told.
+command tools.search
+focus-widget commandSearchInput
+type 'Loudspeaker'
+expect-command-search 'Loudspeaker' -
+key Escape
+focus-main
+wait-idle
+expect-command-enabled simulate.driver_data false
+expect-command-enabled simulate.loudspeaker_results false
+mark
+mcp-tool ui_command '{"search": "loudspeaker"}'
+wait-log '^MCP tool run by the test: ui_command: .*"commands":\[\]'
+mark
+mcp-tool ui_command '{"search": "driver data"}'
+wait-log '^MCP tool run by the test: ui_command: .*"commands":\[\]'
+mcp-tool ui_command '{"id": "simulate.loudspeaker_box"}' refused '^simulate[.]loudspeaker_box is not available in this version of MitCad[.]$'
+
+# 3. Keyboard Shortcuts, by the toolbar's headings.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts headings: .*External Flow'
+expect-no-log '^Keyboard Shortcuts headings: .*Loudspeaker'
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts group by toolbar: off '
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+wait-idle
+
+# 4. A component's menu: Property Sets alone, no Driver Data.
+mark
+context-menu-logged '^Browser Root/Woofer:1 at ' keep-open
+wait-log '^Context menu: .*Property Sets…'
+expect-no-log '^Context menu.*Driver Data'
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# 5. The study: in the Browser, not open to anything but Delete; the drivers
+# and the study stay as they are.
+expect-ever '^Browser simulation: Loudspeaker1 \[\] cannot be opened$'
+expect-model-text '{"query":"simulation_studies"}' 'name=Loudspeaker1.available' '^false$'
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser Root/Simulation Studies/Loudspeaker1.* at ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/experimental-off-${MITCAD_TEST_LAYOUT}.png'
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Loudspeaker1.* at ' keep-open
+wait-log '^Context menu: Delete( [|]|$)'
+expect-no-log '^Context menu.*(Edit Study|Solve|Check|Results|Rename|Duplicate)'
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# 6. New Study beside it, a change of the design, and a save.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_STATIC
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Static1$'
+wait-idle
+mark
+model-command '{"cmd":"add_parameter","name":"Shelf","value":300}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved '
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

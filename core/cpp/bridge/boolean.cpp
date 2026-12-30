@@ -78,4 +78,8 @@ std::unique_ptr<BooleanResult> boolean_cut_within(const ShapeList& targets, cons
   return run(geometry::BooleanOp::Cut, targets, tool, tolerance);
 }
 
+std::shared_ptr<geometry::Shape> own_surfaces(const geometry::Shape& shape) {
+  return geometry::own_surfaces(shape);
+}
+
 } // namespace mitcad::bridge

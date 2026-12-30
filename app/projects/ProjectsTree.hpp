@@ -146,5 +146,12 @@ inline QString lastPart(const QString& path) { return path.section(QLatin1Char('
 inline QString joinPath(const QString& folder, const QString& name) {
   return folder.isEmpty() ? name : QStringLiteral("%1/%2").arg(folder, name);
 }
+// Whether what is at `from` (a design, another file, or with `isFolder` a
+// folder) can move into `folder` of its own project: not where it is
+// already, and a folder neither into itself nor below itself. The rule of a
+// drop in the Projects panel and on the Start page (mitcad#7844).
+inline bool movesInto(const QString& from, bool isFolder, const QString& folder) {
+  return dirOf(from) != folder && !(isFolder && (folder == from || folder.startsWith(from + QLatin1Char('/'))));
+}
 
 } // namespace mitcad

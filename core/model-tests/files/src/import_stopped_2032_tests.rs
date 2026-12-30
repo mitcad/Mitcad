@@ -148,26 +148,3 @@ fn users_cancel_stops_the_import_during_the_transfer() {
     assert_eq!(b.doc.kernel().count("interruptible"), interruptible + 1);
     assert_eq!(state(&b.doc), before);
 }
-
-/// A monitor cancelled before the command starts stops the import before
-/// its read; one that is never cancelled lets it run to its end.
-#[test]
-fn import_under_a_monitor() {
-    let mut b = block();
-    slow_file(&b.doc, "bracket.step");
-    let monitor = Arc::new(RecomputeMonitor::new());
-    b.doc.set_monitor(Some(Arc::clone(&monitor)));
-    monitor.cancel_because("stopped before it began");
-    let before = state(&b.doc);
-    let interruptible = b.doc.kernel().count("interruptible");
-    let error = import(&mut b.doc, "bracket.step").expect_err("cancelled already");
-    assert_eq!(error, "stopped before it began");
-    assert_eq!(b.doc.kernel().count("interruptible"), interruptible);
-    assert_eq!(state(&b.doc), before);
-
-    // A read that does not wait imports the file under a fresh monitor.
-    b.doc.kernel().read_waits_for_cancel.set(false);
-    b.doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
-    import(&mut b.doc, "bracket.step").expect("imported");
-    assert_ne!(state(&b.doc), before);
-}

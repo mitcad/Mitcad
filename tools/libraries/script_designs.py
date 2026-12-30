@@ -68,11 +68,18 @@ ADD_OPTIONS = ("name", "category", "standard", "license", "designation")
 ENTRY_FIELDS = ("description", "supplier", "part_number", "supplier_url", "non_printable", "not_sectioned")
 
 
+# Set by --experimental: mitcad-cli runs with the unfinished features too
+# (docs/experimental.md), for scripts that use one.
+EXPERIMENTAL = False
+
+
 class DesignError(Exception):
     """A design that cannot be built or added: the step stops."""
 
 
 def run(command, what, cwd=None):
+    if EXPERIMENTAL:
+        command = [command[0], "--experimental", *command[1:]]
     result = subprocess.run([str(c) for c in command], capture_output=True, text=True, encoding="utf-8",
                             errors="replace", cwd=cwd)
     if result.returncode != 0:
@@ -300,7 +307,11 @@ def main():
     parser.add_argument("--render-worker", help="mitcad-render for the previews")
     parser.add_argument("--no-render", action="store_true", help="no previews")
     parser.add_argument("--no-rows", action="store_true", help="do not build the designs in each row")
+    parser.add_argument("--experimental", action="store_true",
+                        help="run mitcad-cli with the unfinished features too, for scripts that use one")
     args = parser.parse_args()
+    global EXPERIMENTAL
+    EXPERIMENTAL = args.experimental
     out = os.path.abspath(args.out)
     work = os.path.abspath(args.work or os.path.dirname(out))
     os.makedirs(work, exist_ok=True)

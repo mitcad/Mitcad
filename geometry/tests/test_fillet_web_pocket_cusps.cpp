@@ -21,6 +21,12 @@
 //   narrower than the dressup reaches, three edges picked at its corner).
 // - The pockets' rims (the walls' inner top edges, convex) rounded with 1.5:
 //   one valid closed solid, less material.
+// - Each rim alone (mitcad#7758): one valid closed solid each, and the four
+//   take what the rims together do. The lower side's two end at the large
+//   boss, whose foot the rounding's contact with the web's top never meets
+//   (port patch 7758). One after the other, in either order, they are what the
+//   two are in one Fillet: the second ends on the first one's end, whose small
+//   flat face goes (mitcad#7813, port patch 7813).
 // - The pockets' floors picked as faces (their concave edges) rounded with
 //   1.5: one valid closed solid, more material.
 // - Rims and floors together: one valid closed solid.
@@ -37,12 +43,22 @@
 //   in words, placed there.
 // - The web's top strip along its side c9 picked as a face, and each of the
 //   web's outer edges alone (tangent to a boss's foot): one valid closed
-//   solid with less material each. That strip is built 0.1 % smaller, and
-//   the sliver it leaves is said and stays.
-// - That sliver's removal is not asked of the kernel (mitcad#7245): the convex
+//   solid with less material each. That strip is built at its size since port
+//   patch 7717 (0.1 % smaller before, with a sliver left and said): its top
+//   gone, one rounding of 1.5 in its place, no note.
+// - Rounded 0.1 % smaller by hand it leaves that sliver, whose removal is not
+//   asked of the kernel (mitcad#7245): the convex
 //   roundings beside it lie under its plane and the feet's concave ones over
 //   it, so no body closes without it, and the kernel refused it after 108 to
 //   661 s. A sliver between two convex roundings and two end walls is.
+// - The pockets' rims with the web's outer edges (each strip's both long
+//   edges, which take its 3 mm top away exactly): one valid closed solid that
+//   has lost what the two take apart (mitcad#7309: the left boss's seam steps
+//   along the left pocket's edge to the corner where the upper rim ends, and
+//   was lost where the rim's rounding cuts that corner off; port patch 7309).
+//   The strips are wider than twice the radius by 3e-15 to 3e-14 mm: the
+//   edges of one are rounded as one group all the same, as their roundings
+//   touch.
 // Each outcome is printed with its seconds. The input is never changed.
 
 #include <algorithm>
@@ -66,6 +82,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Torus.hxx>
 
 #include "bundled_test.hpp"
 #include "check.hpp"
@@ -88,6 +105,16 @@ constexpr double kRadius = 1.5;
 constexpr double kWebTop = 12.0;
 constexpr double kFloor = 3.0;
 constexpr double kBossTop = 20.0;
+// What the rims' and the outer edges' roundings take together: 67.901 by the
+// four rims in one, 26.523, 42.965 and 13.734 by each outer edge alone.
+constexpr double kRimsAndOuterTake = 151.12;
+// What the four rims' take, by the integral over the web's top of the
+// rounding's depth 1.5 - sqrt(1.5^2 - s^2), s from the contact line on.
+constexpr double kRimsTake = 67.9004;
+// The volume with the strip along c9 rounded with 1.5. The same strip rounded
+// with 1.490 and 1.495 has 24505.9252 and 24505.6481, which lead to 24505.371;
+// 0.1 % smaller it had 24505.520.
+constexpr double kStripRounded = 24505.370;
 
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
@@ -292,7 +319,7 @@ struct Outcome {
 };
 
 Outcome rounded(const Shape& body, const std::vector<std::string>& edges, const std::vector<std::string>& faces,
-                bool chain, const char* what) {
+                bool chain, const char* what, const char* feature = "F8") {
   FilletSet set;
   set.edges = edges;
   set.faces = faces;
@@ -304,7 +331,7 @@ Outcome rounded(const Shape& body, const std::vector<std::string>& edges, const 
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   };
   try {
-    out.shape = fillet("F8", body, {set}, true);
+    out.shape = fillet(feature, body, {set}, true);
     std::printf("%.1f s, ", seconds());
     if (out.shape) {
       std::printf("%s: built, volume %.6f (the input %.6f), %d solid(s), valid %d\n", what,
@@ -433,6 +460,52 @@ void test_rims_rounded() {
   CHECK_NEAR(volume_of(body->occt()), before);
 }
 
+// Each rim alone (mitcad#7758): the four together take what they take one by
+// one. The two along the lower side end at the large boss, whose foot lies
+// nearer to them than 1.5 all the way to the other pocket: each rounding runs
+// on beside the boss to the middle of that foot, where it is nearest.
+void test_each_rim_rounded_alone() {
+  const ShapePtr body = link();
+  const double before = volume_of(body->occt());
+  const std::vector<std::string> rims = circles_at(*body, kWebTop, {80.0 + kLower, 80.0 + kUpper, 80.0 + kRight});
+  CHECK(rims.size() == 4);
+  double taken = 0.0;
+  // The lower side's two, on both sides of the large boss, and each rounded.
+  std::vector<std::string> lower;
+  std::vector<ShapePtr> first;
+  for (const std::string& rim : rims) {
+    const std::string what = "rim " + rim;
+    const Outcome out = rounded(*body, {rim}, {}, true, what.c_str());
+    check_taken(out, before, what.c_str());
+    if (out.shape) {
+      taken += before - volume_of(out.shape->occt());
+    }
+    if (rim.find("side(c48[") != std::string::npos || rim.find("side(c25[") != std::string::npos) {
+      lower.push_back(rim);
+      first.push_back(out.shape);
+    }
+  }
+  std::printf("the rims one by one take %.6f\n", taken);
+  CHECK(std::abs(taken - kRimsTake) < 0.01);
+  CHECK(lower.size() == 2);
+  if (lower.size() == 2 && first.at(0) && first.at(1)) {
+    const Outcome together = rounded(*body, lower, {}, true, "the lower side's rims together");
+    check_taken(together, before, "the lower side's rims together");
+    for (std::size_t i = 0; i < 2 && together.shape; ++i) {
+      const std::string what = "rim " + lower.at(1 - i) + " after the other";
+      const Outcome out = rounded(*first.at(i), {lower.at(1 - i)}, {}, true, what.c_str(), "F9");
+      check_solid(out, what.c_str());
+      if (out.shape) {
+        CHECK(std::abs(volume_of(out.shape->occt()) - volume_of(together.shape->occt())) <= 0.02);
+        // (The first one's flat end is gone: the second rounding is a face more,
+        // or one with the first's.)
+        CHECK(out.shape->face_count() <= first.at(i)->face_count());
+      }
+    }
+  }
+  CHECK_NEAR(volume_of(body->occt()), before);
+}
+
 void test_floors_rounded() {
   const ShapePtr body = link();
   const double before = volume_of(body->occt());
@@ -449,6 +522,24 @@ void test_rims_and_floors_rounded() {
   const std::vector<std::string> rims = circles_at(*body, kWebTop, {80.0 + kLower, 80.0 + kUpper, 80.0 + kRight});
   const Outcome out = rounded(*body, rims, faces_up_at(*body, kFloor), true, "rims and floors");
   check_solid(out, "rims and floors");
+}
+
+// The area of the body's tori of these radii.
+double torus_area(const Shape& body, double major, double minor) {
+  double area = 0.0;
+  for (int f = 0; f < body.face_count(); ++f) {
+    const BRepAdaptor_Surface surface(body.face(f));
+    if (surface.GetType() != GeomAbs_Torus) {
+      continue;
+    }
+    const gp_Torus torus = surface.Torus();
+    if (std::abs(torus.MajorRadius() - major) < 1e-6 && std::abs(torus.MinorRadius() - minor) < 1e-6) {
+      GProp_GProps props;
+      BRepGProp::SurfaceProperties(body.face(f), props);
+      area += std::abs(props.Mass());
+    }
+  }
+  return area;
 }
 
 // The strip picked as a face, rounded 0.1 % smaller as the retry does: its
@@ -527,12 +618,17 @@ void test_strip_and_outer_edges_that_build() {
       const std::string what = "strip " + strip;
       const Outcome out = rounded(*body, {}, {strip}, true, what.c_str());
       check_taken(out, before, what.c_str());
-      // (Its sliver stays, and the user is told so.)
+      // (At its size, not 0.1 % smaller: nothing is said, no sliver of the strip
+      // is left, and the roundings of its two long edges are one torus.)
       if (out.shape) {
+        const auto smaller = [](const std::string& said) { return said.find("0.1 % smaller") != std::string::npos; };
         const std::vector<std::string>& notes = out.shape->notes();
-        CHECK(std::any_of(notes.begin(), notes.end(), [](const std::string& note) {
-          return note.find("leaves a sliver of a face") != std::string::npos;
-        }));
+        const std::vector<std::string>& infos = out.shape->infos();
+        CHECK(std::none_of(notes.begin(), notes.end(), smaller));
+        CHECK(std::none_of(infos.begin(), infos.end(), smaller));
+        CHECK(std::abs(volume_of(out.shape->occt()) - kStripRounded) <= 0.02);
+        CHECK(faces_up_at(*out.shape, kWebTop).size() + 1 == faces_up_at(*body, kWebTop).size());
+        CHECK(std::abs(torus_area(*out.shape, 80.0 + kRadius, kRadius) - 207.06) <= 0.1);
       }
       check_sliver_stays(*body, strip);
     }
@@ -541,6 +637,22 @@ void test_strip_and_outer_edges_that_build() {
   for (const std::string& edge : outer) {
     const std::string what = "outer edge " + edge;
     check_taken(rounded(*body, {edge}, {}, true, what.c_str()), before, what.c_str());
+  }
+  CHECK_NEAR(volume_of(body->occt()), before);
+}
+
+void test_rims_and_outer_edges_rounded() {
+  const ShapePtr body = link();
+  const double before = volume_of(body->occt());
+  std::vector<std::string> edges = circles_at(*body, kWebTop, {80.0 + kLower, 80.0 + kUpper, 80.0 + kRight});
+  CHECK(edges.size() == 4);
+  const std::vector<std::string> outer = circles_at(*body, kWebTop, {80.0});
+  CHECK(outer.size() == 3);
+  edges.insert(edges.end(), outer.begin(), outer.end());
+  const Outcome out = rounded(*body, edges, {}, true, "rims and outer edges");
+  check_solid(out, "rims and outer edges");
+  if (out.shape) {
+    CHECK(std::abs(before - volume_of(out.shape->occt()) - kRimsAndOuterTake) <= 0.4);
   }
   CHECK_NEAR(volume_of(body->occt()), before);
 }
@@ -626,11 +738,13 @@ void test_right_strip_foot_cut_by_the_seam() {
 MITCAD_BUNDLED_TEST(fillet_web_pocket_cusps) {
   test::guarded("test_corner_words_follow_the_command", test::test_corner_words_follow_the_command);
   test::guarded("test_rims_rounded", test::test_rims_rounded);
+  test::guarded("test_each_rim_rounded_alone", test::test_each_rim_rounded_alone);
   test::guarded("test_floors_rounded", test::test_floors_rounded);
   test::guarded("test_rims_and_floors_rounded", test::test_rims_and_floors_rounded);
   test::guarded("test_strip_and_outer_edges_that_build", test::test_strip_and_outer_edges_that_build);
   test::guarded("test_sliver_between_convex_roundings_is_removed",
                 test::test_sliver_between_convex_roundings_is_removed);
+  test::guarded("test_rims_and_outer_edges_rounded", test::test_rims_and_outer_edges_rounded);
   test::guarded("test_right_strip_foot_cut_by_the_seam", test::test_right_strip_foot_cut_by_the_seam);
   if (test::failures == 0) {
     std::puts("test_fillet_web_pocket_cusps: all checks passed");

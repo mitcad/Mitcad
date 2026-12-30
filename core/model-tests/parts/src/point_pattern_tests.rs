@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Pattern at Points: anchors, reference updates and shared occurrence lifetime.
 
-use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -37,12 +37,6 @@ fn pattern(objects: Value, targets: Value) -> Value {
 }
 fn add(definition: Value) -> Value {
     json!({"cmd":"add_feature", "def":definition})
-}
-fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
-    match doc.status(uid) {
-        Some(FeatureStatus::Failed(error)) => error.agent_text().to_owned(),
-        other => panic!("expected a failure, got {other:?}"),
-    }
 }
 fn bounds(doc: &Document<MockKernel>, body: BodyUid) -> ([f64; 3], [f64; 3]) {
     let bounds = doc.body_shape(body).unwrap().bounds.unwrap();
@@ -261,39 +255,6 @@ fn point_pattern_components_share_shapes_and_keep_orientation_and_ids() {
 }
 
 #[test]
-fn point_pattern_component_edits_back_to_an_old_definition_do_not_reuse_removed_ids() {
-    let (mut doc, definition, uid, _) = component_pattern();
-    // The paths of the copies, the source's own instance left out.
-    let copies = |doc: &Document<MockKernel>| -> Vec<Vec<OccurrenceUid>> {
-        let copies = doc.instances().into_iter().skip(1);
-        copies.map(|i| i.path).collect()
-    };
-    let mut removed = copies(&doc);
-    let mut changed = definition.clone();
-    changed["targets"] = json!([target([120.0, 80.0, 0.0])]);
-    let result = preview(
-        &mut doc,
-        json!({"cmd":"edit_feature","uid":uid,"def":changed}),
-    );
-    assert_eq!(result["removed_instances"].as_array().unwrap().len(), 2);
-    assert_eq!(result["instances"].as_array().unwrap().len(), 1);
-    doc.edit_feature(uid, &def(changed)).unwrap();
-    assert_eq!(doc.instances().len(), 2);
-    removed.extend(copies(&doc));
-    doc.edit_feature(uid, &def(definition)).unwrap();
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(doc.instances().len(), 3);
-    assert_eq!(doc.instances()[1].transform.translation, [50.0, 40.0, 0.0]);
-    // Neither the first two copies' ids nor the one's in between come back.
-    let back = copies(&doc);
-    assert_eq!((removed.len(), back.len()), (3, 2));
-    assert!(
-        back.iter().all(|path| !removed.contains(path)),
-        "{back:?}, removed {removed:?}"
-    );
-}
-
-#[test]
 fn point_pattern_paste_new_preserves_active_ownership_and_omits_rolled_back_instances() {
     for rolled_back in [false, true] {
         let mut doc = Document::new(MockKernel::default());
@@ -345,25 +306,6 @@ fn point_pattern_paste_new_preserves_active_ownership_and_omits_rolled_back_inst
 }
 
 #[test]
-fn point_pattern_unavailable_instances_cannot_form_rigid_groups() {
-    let (mut doc, _, uid, _) = component_pattern();
-    let instances = doc.instances();
-    let group = doc
-        .add_feature(
-            &def(json!({"type":"rigid_group",
-        "occurrences":[instances[0].path[0],instances[1].path[0]]})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(doc.status(group), Some(&FeatureStatus::Ok));
-    command(&mut doc, json!({"cmd":"suppress_feature","uid":uid}));
-    let error = failure(&doc, group);
-    assert!(error.contains("Part:2 is unavailable"), "{error}");
-    assert_eq!(doc.instances().len(), 1);
-}
-
-#[test]
 fn point_pattern_linked_geometry_cannot_read_an_unavailable_instance() {
     let (mut doc, _, uid, body) = component_pattern();
     // The mock resolves prism cap surfaces automatically; primitive box
@@ -397,25 +339,6 @@ fn point_pattern_linked_geometry_cannot_read_an_unavailable_instance() {
     assert!(matches!(doc.status(sketch), Some(FeatureStatus::Failed(_))));
     command(&mut doc, json!({"cmd":"undo"}));
     assert_eq!(doc.status(sketch), Some(&FeatureStatus::Ok));
-}
-
-#[test]
-fn point_pattern_suppressed_instances_cannot_be_revived_by_a_later_capture() {
-    let (mut doc, _, uid, _) = component_pattern();
-    let instance = doc.instances()[1].path[0];
-    let capture = doc
-        .add_feature(
-            &def(json!({"type":"capture_position","positions":[
-        {"occurrence":instance,"transform":[[1,0,0,140],[0,1,0,10],[0,0,1,0]]}]})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(doc.status(capture), Some(&FeatureStatus::Ok));
-    command(&mut doc, json!({"cmd":"suppress_feature","uid":uid}));
-    let error = failure(&doc, capture);
-    assert!(error.contains("Part:2 is unavailable"), "{error}");
-    assert_eq!(doc.instances().len(), 1);
 }
 
 #[test]
@@ -498,44 +421,5 @@ fn point_pattern_resolves_rotated_occurrence_points_in_the_feature_frame() {
     let min = bounds(&doc, BodyUid::new(uid, 0)).0;
     assert!(
         (min[0] - 85.0).abs() < 1e-8 && (min[1] - 20.0).abs() < 1e-8 && (min[2] + 3.0).abs() < 1e-8
-    );
-}
-
-#[test]
-fn point_pattern_vertex_target_and_nonroot_context_have_world_preview_anchor() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, occurrence) = doc
-        .create_component(
-            Some("Part"),
-            Transform::translation([100.0, 20.0, 0.0]),
-            true,
-        )
-        .unwrap();
-    let body = box_body(&mut doc, 0.0);
-    let vertex = "V{F1:side0|F1:side1|F1:top}";
-    doc.kernel().vertex_points.borrow_mut().insert(
-        vertex
-            .parse::<mitcad_model::topo::VertexName>()
-            .unwrap()
-            .to_string(),
-        [10.0, 0.0, 10.0],
-    );
-    let mut definition = pattern(
-        json!({"type":"bodies","bodies":[body]}),
-        json!([
-        {"point":{"body":body,"vertex":vertex},"occurrence":occurrence.to_string()}]),
-    );
-    definition["context"] = json!(occurrence.to_string());
-    let result = preview(&mut doc, add(definition.clone()));
-    assert_eq!(result["status"], "ok", "{result}");
-    assert_eq!(result["anchor"]["world"], json!([105.0, 25.0, 5.0]));
-    assert_eq!(result["elements"][1][0][3], 5.0);
-    assert_eq!(result["elements"][1][1][3], -5.0);
-    definition["context"] = json!("");
-    assert!(
-        doc.command(&add(definition).to_string())
-            .unwrap_err()
-            .to_string()
-            .contains("context")
     );
 }

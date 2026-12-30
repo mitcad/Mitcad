@@ -57,7 +57,7 @@ pub mod build;
 pub(crate) mod def_json {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::def_json::{
-        PARAM, Place, edit_def, read_references, to_json, walk_references,
+        PARAM, Place, body_beside, edit_def, path_field, read_references, to_json, walk_references,
     };
 }
 pub mod document;
@@ -137,7 +137,10 @@ pub(crate) use mitcad_model::internal::for_model_commands::features::constructio
     }
     pub(crate) mod extrude_scope {
         #[allow(unused_imports)]
-        pub(crate) use mitcad_model::internal::for_model_commands::features::extrude_scope::ComponentMove;
+        pub(crate) use mitcad_model::internal::for_model_commands::features::extrude_scope::{
+            BodyTarget, ComponentMove, ComponentTarget, CutBody, CutScope, MachinedFrame,
+            TargetScope,
+        };
     }
     pub(crate) mod feature_links {
         #[allow(unused_imports)]
@@ -198,7 +201,7 @@ pub mod file;
 pub(crate) mod joints {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::joints::{
-        JointKind, Motion, applies, path_component, referenced_occurrences,
+        JointKind, Motion, applies, path_component, referenced_occurrences, relation_holds,
     };
 }
 pub(crate) mod links {
@@ -321,6 +324,7 @@ pub mod prelude {
     pub use crate::document::design_summary::DesignSummaryCommands;
     pub use crate::document::discard_history::DiscardHistoryCommands;
     pub use crate::document::feature_edits::FeatureEditsCommands;
+    pub use crate::document::feature_folders::FeatureFoldersCommands;
     pub use crate::document::feature_names::FeatureNamesCommands;
     pub use crate::document::feature_names::FeatureNamesStateCommands;
     pub use crate::document::first_ground::FirstGroundCommands;
@@ -390,6 +394,7 @@ pub(crate) mod ops {
     pub(crate) use crate::document::discard_history::DiscardHistoryCommands;
     pub(crate) use crate::document::discard_history::DiscardHistoryOps;
     pub(crate) use crate::document::feature_edits::FeatureEditsCommands;
+    pub(crate) use crate::document::feature_folders::FeatureFoldersCommands;
     pub(crate) use crate::document::feature_names::FeatureNamesCommands;
     pub(crate) use crate::document::feature_names::FeatureNamesStateCommands;
     pub(crate) use crate::document::first_ground::FirstGroundCommands;

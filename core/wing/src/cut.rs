@@ -84,6 +84,9 @@ pub(crate) struct Cutter<'a> {
     pub(crate) normal: Vec3,
     /// Where along z it is, about.
     z: f64,
+    /// Only this panel's surface counts, straight on past its ends; None:
+    /// all, as they bound the wing.
+    own: Option<usize>,
 }
 
 impl<'a> Cutter<'a> {
@@ -93,7 +96,13 @@ impl<'a> Cutter<'a> {
             plane,
             normal,
             z,
+            own: None,
         }
+    }
+
+    /// The same plane through the surface of one panel alone (None: of all).
+    pub(crate) fn on(self, own: Option<usize>) -> Self {
+        Self { own, ..self }
     }
 
     /// The plane parallel to the root at `z`.
@@ -230,7 +239,9 @@ pub(crate) struct SideCurve<'a> {
     parts: Vec<Part>,
     /// The section's own curve, where there is nothing to solve.
     exact: Option<Nurbs>,
-    /// The curve at [`parameters`].
+    /// The parameters it was looked at.
+    looked: Vec<f64>,
+    /// The curve there.
     points: Vec<Vec2>,
 }
 
@@ -245,8 +256,43 @@ fn parameters() -> Vec<f64> {
 
 impl<'a> SideCurve<'a> {
     pub(crate) fn new(cutter: Cutter<'a>, side: Side, depth: f64) -> Result<Self, String> {
+        Self::looked_at(cutter, side, depth, parameters())
+    }
+
+    /// The curve for its heights from `x` on, in a plane parallel to the
+    /// root. An allowance larger than the nose's radius folds the curve at
+    /// the nose, where the panels' curves cannot be told apart: what lies
+    /// behind does not need that part, so it is not looked at.
+    pub(crate) fn behind(
+        cutter: Cutter<'a>,
+        side: Side,
+        depth: f64,
+        x: f64,
+    ) -> Result<Self, String> {
+        let mut looked = parameters();
+        let section = cutter.wing.section(cutter.z)?;
+        let spline = match side {
+            Side::Upper => &section.upper,
+            Side::Lower => &section.lower,
+        };
+        // A point goes at most the depth aft with the allowance, and less
+        // than once more with the sweep between its section and the plane.
+        let first = looked
+            .iter()
+            .rposition(|w| spline.point(*w)[0] + 2.0 * depth <= x)
+            .unwrap_or(0);
+        looked.drain(..first);
+        Self::looked_at(cutter, side, depth, looked)
+    }
+
+    fn looked_at(
+        cutter: Cutter<'a>,
+        side: Side,
+        depth: f64,
+        looked: Vec<f64>,
+    ) -> Result<Self, String> {
         let wing = cutter.wing;
-        let home = wing.panel_at(cutter.z);
+        let home = cutter.own.unwrap_or_else(|| wing.panel_at(cutter.z));
         let mut curve = Self {
             cutter,
             side,
@@ -257,9 +303,9 @@ impl<'a> SideCurve<'a> {
                 panel: home,
             }],
             exact: None,
+            looked,
             points: Vec::new(),
         };
-        let looked = parameters();
         let end = wing.panels()[wing.panels().len() - 1].end;
         if depth == 0.0 && cutter.is_level() && (0.0..=end).contains(&cutter.z) {
             let section = wing.section(cutter.z)?;
@@ -267,12 +313,13 @@ impl<'a> SideCurve<'a> {
                 Side::Upper => section.upper,
                 Side::Lower => section.lower,
             };
-            curve.points = looked.iter().map(|w| spline.point(*w)).collect();
+            curve.points = curve.looked.iter().map(|w| spline.point(*w)).collect();
             curve.exact = Some(spline);
             return Ok(curve);
         }
-        curve.split(&looked).ok_or_else(|| NO_CUT.to_owned())?;
-        curve.points = looked
+        curve.split().ok_or_else(|| NO_CUT.to_owned())?;
+        curve.points = curve
+            .looked
             .iter()
             .map(|w| curve.at(*w))
             .collect::<Result<_, _>>()?;
@@ -280,8 +327,9 @@ impl<'a> SideCurve<'a> {
     }
 
     /// The parts on the panels the plane goes through.
-    fn split(&mut self, looked: &[f64]) -> Option<()> {
-        let mut now = self.select(0.0, self.parts[0].panel)?;
+    fn split(&mut self) -> Option<()> {
+        let looked = self.looked.clone();
+        let mut now = self.select(*looked.first()?, self.parts[0].panel)?;
         self.parts[0].panel = now;
         for w in looked.windows(2) {
             let mut low = w[0];
@@ -326,6 +374,9 @@ impl<'a> SideCurve<'a> {
     /// The panel whose surface is the envelope's at `u`; `before` is the one
     /// beside, kept where two are the same.
     fn select(&self, u: f64, before: usize) -> Option<usize> {
+        if self.cutter.own.is_some() {
+            return self.cutter.own;
+        }
         let panels = self.cutter.wing.panels();
         // An offset point lies at most the depth away from its own section.
         let near = self.depth + 1e-9;
@@ -489,7 +540,7 @@ impl<'a> SideCurve<'a> {
     /// The height of the curve at `x`, for a plane parallel to the root:
     /// behind the nose the curve has one point at each `x`.
     pub(crate) fn height(&self, x: f64) -> Option<f64> {
-        let looked = parameters();
+        let looked = &self.looked;
         let i = (1..looked.len())
             .rev()
             .find(|i| self.points[i - 1][0] <= x && x <= self.points[*i][0])?;

@@ -7,7 +7,7 @@ use super::*;
 
 /// The stored bodies as the file's blob holds them: `BREP.test.smbh#7`,
 /// `#8`, ... (the decoder's body map names them so).
-struct BlobGeometry(TestGeometry);
+pub(super) struct BlobGeometry(pub(super) TestGeometry);
 
 impl StoredGeometry<MockShape> for BlobGeometry {
     fn state_count(&mut self) -> usize {
@@ -39,7 +39,7 @@ impl StoredGeometry<MockShape> for BlobGeometry {
 
 /// The decoder's appearance data of one body: a red paint, the steel
 /// material, and one face (`point`, cm) in the steel's satin look.
-fn appearance_data(point: [f64; 3]) -> Value {
+pub(super) fn appearance_data(point: [f64; 3]) -> Value {
     let paint = "23303B60-6683-46D0-BC5B-B92F9F3CA4E8_Post2015";
     let satin = "703A8DBC-1CFC-4F45-A969-681245623F44_Post2015";
     json!({

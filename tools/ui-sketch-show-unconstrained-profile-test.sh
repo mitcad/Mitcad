@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-show-unconstrained-profile.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-show-unconstrained-profile.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-show-unconstrained-profile.mitcad-ui
@@ -55,7 +55,10 @@ profile() {
   ui_expect_log 'TestDriver: done' "$name: the Constraints menu and the context menu"
 }
 
-profile "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  profile "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   profile "Docked" --chrome=docked
 fi

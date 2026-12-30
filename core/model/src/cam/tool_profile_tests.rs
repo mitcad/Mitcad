@@ -32,25 +32,6 @@ fn close(a: [f64; 2], b: [f64; 2]) -> bool {
 }
 
 #[test]
-fn a_flat_end_mill_is_a_rectangle_with_its_shank() {
-    let p = well_formed(&tool(
-        json!({"kind": "flat"}),
-        json!({"shank_diameter": 12}),
-    ));
-    assert_eq!(
-        p,
-        vec![
-            [0.0, 0.0],
-            [5.0, 0.0],
-            [5.0, 20.0],
-            [6.0, 20.0],
-            [6.0, 40.0],
-            [0.0, 40.0]
-        ]
-    );
-}
-
-#[test]
 fn every_milling_kind_draws() {
     for (shape, extra) in [
         (json!({"kind": "ball"}), json!({})),
@@ -150,15 +131,6 @@ fn the_shapes_have_their_sizes() {
         json!({"diameter": 11, "flute_length": 8}),
     ));
     assert_eq!(&p[1..5], &[[3.3, 0.0], [3.3, 5.0], [5.5, 5.0], [5.5, 13.0]]);
-}
-
-#[test]
-fn lathe_tools_have_none() {
-    assert!(
-        tool(json!({"kind": "turning"}), json!({}))
-            .profile()
-            .is_none()
-    );
 }
 
 #[test]

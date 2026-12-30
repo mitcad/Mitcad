@@ -20,9 +20,7 @@
 #   7. The Unit column shows Number for count (no unit); n4 typed in the
 #      empty row with the unit Number is added without a unit, shown as
 #      Number (mitcad#1920).
-# Run by tools/ui-parameters-sort-test.sh (Linux),
-# tools/ui-windows-parameters-sort-test.ps1 (Windows) and
-# tools/ui-macos-parameters-sort-test.sh (macOS).
+# Run by tools/ui-parameters-sort-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

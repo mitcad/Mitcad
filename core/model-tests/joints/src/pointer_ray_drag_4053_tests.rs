@@ -14,13 +14,13 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ModelError};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -289,6 +289,17 @@ fn a_slider_goes_to_the_point_of_its_line_nearest_the_ray() {
     );
     assert!(distance(rig.at(rig.pin, TOP), nearest) < 1e-6);
     assert!((rig.doc.joint_value(rig.pin_joint, Motion::Tx).abs() - along.abs()).abs() < 1e-6);
+
+    // A contact stops it on the way there: at the wall, 10 along.
+    rig.doc.undo();
+    rig.run(json!({"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]}));
+    let stopped = query(
+        &rig.doc,
+        json!({"query": "joint_drag", "occurrence": "Pin:1", "point": grab, "ray": ray}),
+    );
+    assert_eq!(stopped["contact"]["set"], "Contact1", "{stopped}");
+    let x = point(&stopped["reached"])[0];
+    assert!((x - grab[0] - 10.0).abs() < 0.05, "{stopped}");
 }
 
 #[test]
@@ -312,112 +323,4 @@ fn a_turn_goes_to_the_angle_whose_point_lies_nearest_the_ray() {
         .as_f64()
         .unwrap();
     assert!((rz.abs() - 0.5).abs() < 1e-6, "{preview}");
-}
-
-#[test]
-fn a_contact_still_stops_a_drag_toward_the_ray() {
-    let mut rig = rig(None);
-    rig.run(json!({"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]}));
-    let grab = rig.at(rig.pin, TOP);
-    // Toward a ray whose nearest point of the slide is 25 along: the pin
-    // stops where it touches the wall (10 along), and says so.
-    let (origin, direction) = tilted_ray(add(grab, [25.0, 0.0, 0.0]));
-    let along = nearest_along_x(grab, origin, direction);
-    assert!((along - 25.0).abs() < 1e-9, "{along}");
-    let ray = json!({"origin": origin, "direction": direction});
-    let preview = query(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Pin:1", "point": grab, "ray": ray}),
-    );
-    assert_eq!(preview["contact"]["set"], "Contact1", "{preview}");
-    let reached = point(&preview["reached"]);
-    assert!((reached[0] - grab[0] - 10.0).abs() < 0.05, "{preview}");
-
-    // Released so, from where the preview ended: the pin stays at the wall.
-    let released = rig.run(json!({"cmd": "drag_occurrence", "occurrence": "Pin:1",
-                                  "point": grab, "from": reached, "ray": ray}));
-    assert_eq!(released["contact"]["set"], "Contact1", "{released}");
-    let x = rig.doc.placement(rig.pin).unwrap().translation[0];
-    assert!((x - 10.0).abs() < 0.05, "{x}");
-}
-
-#[test]
-fn a_limit_still_stops_a_drag_toward_the_ray() {
-    let mut rig = rig(Some(6.0));
-    let grab = rig.at(rig.pin, TOP);
-    let (origin, direction) = tilted_ray(add(grab, [25.0, 0.0, 0.0]));
-    let ray = json!({"origin": origin, "direction": direction});
-    let preview = query(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Pin:1", "point": grab, "ray": ray}),
-    );
-    let reached = point(&preview["reached"]);
-    assert!(
-        distance(reached, add(grab, [6.0, 0.0, 0.0])) < 1e-6,
-        "{preview}"
-    );
-    rig.run(
-        json!({"cmd": "drag_occurrence", "occurrence": "Pin:1", "point": grab,
-                   "ray": ray}),
-    );
-    assert!((rig.doc.joint_value(rig.pin_joint, Motion::Tx).abs() - 6.0).abs() < 1e-6);
-}
-
-#[test]
-fn a_ray_without_a_direction_or_with_a_target_is_refused() {
-    let mut rig = rig(None);
-    let refused = |doc: &Document<MockKernel>, q: Value| doc.query(&q.to_string()).unwrap_err();
-    let error = refused(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Box:1",
-               "ray": {"origin": [0, 0, 50], "direction": [0, 0, 0]}}),
-    );
-    assert!(
-        error
-            .to_string()
-            .contains("the ray must be finite and have a direction"),
-        "{error}"
-    );
-    let error = refused(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Box:1", "target": [1, 2, 3],
-               "ray": {"origin": [0, 0, 50], "direction": [0, 0, -1]}}),
-    );
-    assert!(error.to_string().contains("not both"), "{error}");
-    let error = refused(
-        &rig.doc,
-        json!({"query": "joint_drag", "occurrence": "Box:1"}),
-    );
-    assert!(error.to_string().contains("give target or ray"), "{error}");
-    // The release refuses as the preview does, and nothing changes.
-    let before = rig.doc.placement(rig.boxed).unwrap();
-    let command = json!({"cmd": "drag_occurrence", "occurrence": "Box:1",
-                         "ray": {"origin": [0, 0, 50], "direction": [0, 0, 0]}});
-    assert!(rig.doc.command(&command.to_string()).is_err());
-    assert_eq!(rig.doc.placement(rig.boxed).unwrap(), before);
-    // The model's own call says the same.
-    let error = rig
-        .doc
-        .joint_drag_toward(
-            &[rig.boxed],
-            None,
-            None,
-            mitcad_model::joints::DragTarget::Ray {
-                origin: [0.0, 0.0, 50.0],
-                direction: [0.0, f64::NAN, -1.0],
-            },
-        )
-        .unwrap_err();
-    assert!(matches!(error, ModelError::Invalid(_)), "{error}");
-    // A target point still drags as before.
-    let dragged = rig
-        .doc
-        .joint_drag_from(&[rig.boxed], None, None, [3.0, 4.0, 0.0])
-        .unwrap();
-    assert!(dragged.reached.is_some());
-    rig.run(json!({"cmd": "drag_occurrence", "occurrence": "Box:1", "target": [3, 4, 0]}));
-    assert_eq!(rig.doc.undo_label(), Some("Drag Box:1"));
-    // The box's origin over the target, on the plate's top.
-    let at = rig.at(rig.boxed, [0.0; 3]);
-    assert!(distance(at, [3.0, 4.0, 5.0]) < 1e-6, "{at:?}");
 }

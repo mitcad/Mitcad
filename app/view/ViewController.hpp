@@ -260,6 +260,9 @@ public:
 
   // A standard view: front, back, left, right, top, bottom, iso.
   void showStandardView(const QString& view);
+  // Multiple Viewports opened or closed, or another pane became the active
+  // one (mitcad#7663).
+  void viewPanesChanged();
   // Saves the camera as a named view (the next free NamedView<n> when the
   // name is empty) as an undo step; `replace` overwrites one of the name.
   bool saveNamedView(const QString& name, bool replace);
@@ -440,6 +443,9 @@ private:
   void setBackground(ViewSettings::Background background);
   void setGridShown(bool shown);
   void syncChecks();
+  // The projection the checks show: the preference, or the active pane's of
+  // Multiple Viewports (mitcad#7663).
+  CameraProjection shownProjection() const;
   // Asks once whether to restart now for the preferences read only at a
   // start that Preferences saved other than this run's (the Layout,
   // mitcad#419; with the Language and the sizes, mitcad#3008); Restart Now
@@ -478,6 +484,7 @@ private:
   void follow(const ViewSettings& from, ViewSettings::Keys keys);
 
   OcctViewer& m_viewer;
+  bool m_projectionDeferred = false; // chosen in another window while in panes
   CommandRegistry& m_registry;
   DocumentHost& m_host;
   std::function<void()> m_lookAt;

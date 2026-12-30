@@ -47,10 +47,14 @@ QString iamPartOutcome(const QJsonObject& part) {
     const QJsonObject counts = part.value(QStringLiteral("counts")).toObject();
     const auto count = [&counts](const char* kind) { return counts.value(QLatin1String(kind)).toInt(); };
     // Each count with its kind in a whole translated text (mitcad#1472).
-    const QStringList parts = {Text::tr("%1 parametric").arg(count("parametric")),
-                               Text::tr("%1 partial").arg(count("partial")),
-                               Text::tr("%1 fallback").arg(count("fallback")),
-                               Text::tr("%1 skipped").arg(count("skipped"))};
+    QStringList parts = {Text::tr("%1 parametric").arg(count("parametric")),
+                         Text::tr("%1 partial").arg(count("partial")),
+                         Text::tr("%1 fallback").arg(count("fallback")),
+                         Text::tr("%1 skipped").arg(count("skipped"))};
+    // Kept to be repaired (Preserve parametric history, mitcad#7372).
+    if (count("failed") > 0) {
+      parts << Text::tr("%1 failed").arg(count("failed"));
+    }
     return Text::tr("replayed, %1 items (%2), %3 verified, %4 parameters")
         .arg(part.value(QStringLiteral("items")).toInt())
         .arg(parts.join(QStringLiteral(", ")))

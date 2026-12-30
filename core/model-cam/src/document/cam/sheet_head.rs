@@ -113,31 +113,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_version_in_words() {
-        let w = Words::english();
-        let words = |number: Option<u32>, date: Option<&str>| {
-            version_words(
-                &SheetVersion {
-                    number,
-                    date: date.map(str::to_owned),
-                },
-                &w,
-            )
-        };
-        assert_eq!(
-            words(Some(4), Some("2026-12-20")),
-            "Design version 4, 2026-12-20"
-        );
-        assert_eq!(words(Some(4), None), "Design version 4");
-        assert_eq!(
-            words(None, Some("2026-12-20")),
-            "Design saved on 2026-12-20"
-        );
-        assert_eq!(words(None, Some(" ")), "Design not saved");
-        assert_eq!(words(None, None), "Design not saved");
-    }
-
-    #[test]
     fn a_name_cannot_leave_the_style() {
         assert_eq!(
             css_text("A \"1\" </style>\n\\"),

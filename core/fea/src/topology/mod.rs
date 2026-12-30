@@ -77,6 +77,7 @@ pub mod local_limits;
 pub mod mma;
 pub mod multigrid;
 mod operator;
+mod slender;
 pub mod stiffen;
 pub mod stress;
 #[cfg(test)]
@@ -255,6 +256,12 @@ pub struct TopologyResult {
 }
 
 impl TopologyResult {
+    /// Whether it is of the search for the lightest shape, or a design in it: one
+    /// without a target share.
+    pub fn is_lightest(&self) -> bool {
+        self.lightest.is_some() || self.target <= 0.0
+    }
+
     /// The last design's compliance.
     pub fn compliance(&self) -> f64 {
         self.history.last().map_or(0.0, |h| h.compliance)

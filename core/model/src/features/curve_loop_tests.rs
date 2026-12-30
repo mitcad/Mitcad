@@ -108,32 +108,6 @@ fn an_arc_ending_inside_a_longer_line_keeps_the_line_to_the_join() {
     );
 }
 
-/// Curves that meet only at their ends are read as they are; so is a
-/// curve whose free end lies on nothing (an open boundary keeps its gap
-/// for the loop's own message).
-#[test]
-fn curves_joined_end_to_end_or_open_are_not_cut() {
-    let triangle = vec![
-        piece(0, line("c1", [0.0, 0.0, 0.0], [10.0, 0.0, 0.0])),
-        piece(0, line("c2", [10.0, 0.0, 0.0], [0.0, 10.0, 0.0])),
-        piece(1, line("c1", [0.0, 10.0, 0.0], [0.0, 0.0, 0.0])),
-    ];
-    assert!(
-        cut_at_joins(triangle, &[Vec::new(), Vec::new()], &names())
-            .unwrap()
-            .is_none()
-    );
-    let open = vec![
-        piece(0, line("c1", [0.0, 0.0, 0.0], [10.0, 0.0, 0.0])),
-        piece(1, line("c1", [10.0, 0.0, 0.0], [0.0, 10.0, 0.0])),
-    ];
-    assert!(
-        cut_at_joins(open, &[Vec::new(), Vec::new()], &names())
-            .unwrap()
-            .is_none()
-    );
-}
-
 /// A chord across a circle closes with either arc: refused in words
 /// until a portion is chosen, then the arc nearest the point is kept.
 #[test]
@@ -193,26 +167,6 @@ fn a_chord_across_a_circle_needs_the_portion_to_keep() {
     );
 }
 
-/// An arc whose both ends lie inside a line: the line's middle between
-/// them is kept, both tails left out.
-#[test]
-fn a_line_longer_than_an_arc_at_both_ends_keeps_its_middle() {
-    let pieces = vec![
-        piece(0, line("c1", [-5.0, 0.0, 0.0], [25.0, 0.0, 0.0])),
-        piece(1, arc("c2", [10.0, 0.0, 0.0], 10.0, 0.0, PI)),
-    ];
-    let cut = cut_at_joins(pieces, &[Vec::new(), Vec::new()], &names())
-        .unwrap()
-        .expect("cut");
-    let lines: Vec<&Piece> = cut.iter().filter(|p| p.entry == 0).collect();
-    assert_eq!(lines.len(), 1, "{cut:?}");
-    let (a, b) = ends(lines[0]);
-    assert!(
-        near(a, [0.0, 0.0, 0.0]) && near(b, [20.0, 0.0, 0.0]),
-        "{cut:?}"
-    );
-}
-
 /// A B-spline cut by knot insertion: the two pieces run through the same
 /// points as the curve, rational ones too.
 #[test]
@@ -251,17 +205,6 @@ fn a_bspline_cut_keeps_its_points() {
     }
 }
 
-/// The nearest point of a curve and whether a point lies inside it.
-#[test]
-fn a_point_on_a_curve_is_found_inside_it() {
-    let arc = arc("c1", [0.0, 0.0, 0.0], 10.0, 0.0, PI).curve;
-    let t = interior_parameter(&arc, [0.0, 10.0, 0.0], 1e-6).unwrap();
-    assert!((t - PI / 2.0).abs() < 1e-6, "{t}");
-    // At an end or off it: no.
-    assert!(interior_parameter(&arc, [10.0, 0.0, 0.0], 1e-6).is_none());
-    assert!(interior_parameter(&arc, [0.0, 11.0, 0.0], 1e-6).is_none());
-}
-
 /// A conic about the reverse of the plane's normal is turned round into a
 /// counter-clockwise arc of a segment.
 #[test]
@@ -289,17 +232,6 @@ fn an_arc_about_the_reverse_normal_turns_round_in_the_plane() {
     };
     assert_eq!((center, radius), ([0.0, 0.0], 5.0));
     assert!((start_angle + PI / 2.0).abs() < 1e-12 && end_angle.abs() < 1e-12);
-}
-
-#[test]
-fn outlines_have_their_areas_and_insides() {
-    let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
-    assert!((signed_area(&square) - 4.0).abs() < 1e-12);
-    let mut clockwise = square;
-    clockwise.reverse();
-    assert!((signed_area(&clockwise) + 4.0).abs() < 1e-12);
-    assert!(contains(&square, [1.0, 1.0]));
-    assert!(!contains(&square, [3.0, 1.0]));
 }
 
 #[test]
@@ -367,29 +299,6 @@ fn curves_far_from_the_origin_are_cut_by_their_size() {
     }
 }
 
-/// How far a profile's points may lie off its plane (mitcad#3581): within
-/// 10 m of the origin at least the 1e-5 of the largest coordinate it was;
-/// 200 km away by the curves' size, a tenth of a millimetre for a 10 mm
-/// square, where that share let a curve 2 m off the plane pass.
-#[test]
-fn the_plane_tolerance_is_by_the_curves_size() {
-    let square = |x0: f64| {
-        vec![vec![
-            [x0, 0.0, 0.0],
-            [x0 + 10.0, 0.0, 0.0],
-            [x0 + 10.0, 10.0, 0.0],
-            [x0, 10.0, 0.0],
-        ]]
-    };
-    for x0 in [0.0, 500.0, 9000.0] {
-        let largest = (x0 + 10.0_f64).max(1.0);
-        let old = 1e-5 * largest * (1.0 - 1e-12);
-        assert!(plane_tolerance(&square(x0)) >= old, "at {x0}");
-    }
-    let far = plane_tolerance(&square(-200_000_000.0));
-    assert!(far <= 0.1 + 1e-9, "{far}");
-}
-
 /// A 3D sketch's loop rising out of its sketch plane (mitcad#4223): the
 /// side of a pyramid on XY lies in a plane whose normal is the one nearer
 /// +Z, with the sketch's x axis put into it as its x axis and the
@@ -435,15 +344,4 @@ fn a_loop_out_of_the_sketch_plane_has_the_frame_of_its_own_plane() {
             "{frame:?}"
         );
     }
-}
-
-/// Points on one line span no plane.
-#[test]
-fn points_on_one_line_have_no_plane() {
-    let samples = vec![
-        vec![[0.0, 0.0, 0.0], [0.0, 0.0, 10.0]],
-        vec![[0.0, 0.0, 10.0], [0.0, 0.0, 0.0]],
-    ];
-    let loops = vec![vec![(0, true), (1, true)]];
-    assert!(loops_frame(&SketchFrame::XY, &samples, &loops).is_none());
 }

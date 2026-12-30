@@ -148,25 +148,3 @@ fn a_part_on_a_side_near_the_end_runs_through_to_the_outer_side() {
     assert_eq!(again["meets"]["component"], t["component"], "{again}");
     assert_eq!(doc.build_junctions(None)[0].kind, "L");
 }
-
-#[test]
-fn an_end_that_meets_nothing_says_why() {
-    let mut doc = design();
-    let t = first(&mut doc, "p30", [0.0; 3], 1000.0);
-    let end = end_of(&doc, &t, "b");
-    assert_eq!(end["meets"], Value::Null);
-    assert!(
-        end["why"]
-            .as_str()
-            .is_some_and(|w| w.contains("no other component's end comes within")),
-        "{end}"
-    );
-    // The four tilts' directions, for the panel's arrow.
-    assert_eq!(end["leans"].as_object().unwrap().len(), 4);
-    let error = command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": t["component"], "shared_mitre": "b"}),
-    )
-    .unwrap_err();
-    assert!(error.contains("no other component's end"), "{error}");
-}

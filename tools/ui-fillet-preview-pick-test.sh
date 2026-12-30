@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/fillet-preview-pick.mitcad-ui tools/ui-scripts/fillet-preview-pick.json tools/cli
 # A pick on Fillet's preview names the edge before the fillet it comes from
 # (mitcad#1458, GitHub mitcad/Mitcad#177) through the real UI, the shared
-# input script tools/ui-scripts/fillet-preview-pick.mitcad-ui (also run by
-# tools/ui-windows-fillet-preview-pick-test.ps1) on a design that
+# input script tools/ui-scripts/fillet-preview-pick.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/fillet-preview-pick.json): Fillet1,
-# rounding a block's two end foot edges on a plate, edited from the
-# timeline; the front's foot edge between the roundings' ends, clicked in
-# the preview without Ctrl, joins Edges, and the preview of the three
-# roundings warns of nothing hanging out.
+# rounding a block's two end foot edges on a plate, edited from the timeline;
+# the front's foot edge between the roundings' ends, clicked in the preview
+# without Ctrl, joins Edges, and the preview of the three roundings warns of
+# nothing hanging out.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fillet-preview-pick-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-preview-pick.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-preview-pick.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-preview-pick.mitcad-ui

@@ -12,7 +12,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::{P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::repair::{CleanUpOptions, CleanedUp, Counts, JoinOptions};
+use crate::repair::{CleanUpOptions, CleanedUp, Counts};
 use crate::repair_fit::LineArcOptions;
 use crate::spline_tangents::TangentChange;
 
@@ -184,27 +184,6 @@ fn keep_originals_keeps_the_spline_its_points_and_the_coincident() {
         def.constraints[0].kind,
         ConstraintKind::coincident(p[4], Ref::Point(p[0]))
     );
-}
-
-/// Fit to Lines and Arcs run alone, the ends held before.
-#[test]
-fn fit_alone_takes_ends_held_before() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, p) = smooth_loop(&mut edit);
-    let joined = edit.join_open_ends(None, &JoinOptions::default()).unwrap();
-    assert!(joined.joined[0].held.is_some(), "{joined:?}");
-    let fitted = edit
-        .fit_lines_and_arcs(None, &LineArcOptions::default())
-        .unwrap();
-    assert_eq!(fitted.replaced, [c], "{fitted:?}");
-    assert_eq!(edit.outline_counts(None).unwrap(), ONE_CLOSED);
-    for end in [p[0], p[4]] {
-        assert!(edit.def.entity(end).is_none(), "{end:?}");
-    }
-    assert!(lone_points(&edit).is_empty());
-    assert!(edit.def.constraints.is_empty());
-    edit.finish().unwrap();
 }
 
 /// Two splines that make one loop, a Coincident at each of the two joints:

@@ -32,6 +32,9 @@ pub enum ObjectOutcome {
     /// FreeCAD's result: a base feature of its stored shape in its place,
     /// which the features after it continue on.
     Fallback,
+    /// A feature of the history that does not build here, kept with its
+    /// definition to be repaired (`FcstdOptions::preserve_history`).
+    Failed,
     /// Left out, with the reason.
     #[default]
     Skipped,
@@ -47,6 +50,7 @@ impl ObjectOutcome {
             Self::Parametric => "parametric",
             Self::Partial => "partial",
             Self::Fallback => "fallback",
+            Self::Failed => "failed",
             Self::Skipped => "skipped",
         }
     }
@@ -54,13 +58,15 @@ impl ObjectOutcome {
     /// The outcome's level (mitcad#1040): an object that came in as a
     /// body, a component, occurrences, a feature or part of another is
     /// information; one that came in partly, as a fallback or not at all
-    /// is a warning.
+    /// is a warning; one that does not build is an error (its result is
+    /// missing).
     pub fn level(self) -> NoticeLevel {
         match self {
             Self::Body | Self::Component | Self::Occurrence | Self::Included | Self::Parametric => {
                 NoticeLevel::Info
             }
             Self::Partial | Self::Fallback | Self::Skipped => NoticeLevel::Warning,
+            Self::Failed => NoticeLevel::Error,
         }
     }
 }
@@ -130,8 +136,8 @@ pub struct FeatureReport {
     /// The PartDesign Body it is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// `parametric`, `partial`, `fallback`, `included` (a carried binder)
-    /// or `skipped`.
+    /// `parametric`, `partial`, `fallback`, `failed` (kept, but it does not
+    /// build), `included` (a carried binder) or `skipped`.
     pub outcome: ObjectOutcome,
     /// A fallback's group: `missing` (in MitCad), `no_counterpart`,
     /// `other`.
@@ -481,6 +487,11 @@ pub struct FcstdReport {
     pub units: Option<String>,
     /// Imported as bodies only, without the history.
     pub bodies_only: bool,
+    /// Imported with Preserve Parametric History: features that do not
+    /// build are kept with their definitions, no stored shape in their
+    /// place.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub history_preserved: bool,
     pub objects_by_type: BTreeMap<String, usize>,
     pub items: Vec<ObjectReport>,
     pub bodies: Vec<BodyReport>,
@@ -538,6 +549,9 @@ impl FcstdReport {
                 ObjectOutcome::Fallback => {
                     format!("{} replaced by the file's stored shapes", objects(n))
                 }
+                ObjectOutcome::Failed => {
+                    format!("{} not built, kept to be repaired", objects(n))
+                }
                 ObjectOutcome::Skipped => format!("{} skipped", objects(n)),
                 _ => format!("{} imported", objects(n)),
             });
@@ -587,6 +601,20 @@ impl FcstdReport {
             n(ObjectOutcome::Included),
             n(ObjectOutcome::Skipped)
         );
+        if self.history_preserved {
+            let _ = writeln!(
+                out,
+                "  parametric history preserved: {} kept that do not build yet",
+                notice::count(
+                    self.features
+                        .iter()
+                        .filter(|f| f.outcome == ObjectOutcome::Failed)
+                        .count(),
+                    "feature",
+                    "features"
+                )
+            );
+        }
         let translated = self
             .expressions
             .iter()

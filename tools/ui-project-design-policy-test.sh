@@ -27,6 +27,9 @@
 # (see ui-test-lib.sh).
 # Usage: tools/ui-project-design-policy-test.sh
 
+# Its driver scripts read no pixels and save no picture (mitcad#7633); the
+# library cannot tell, as a variable names them.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 source "$(dirname "$0")/ui-test-lib.sh"
 
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
@@ -129,6 +132,8 @@ run_driver() {
   unset MITCAD_TEST_INPUT
 }
 
+# In the Docked twin too: its pass opens Design1, which this one makes, and
+# starts from the project's soft policy and the designs it leaves (mitcad#7779).
 echo "--- 1. Floating: the section, New Design and Quick New, Design Policy"
 {
   echo '# SPDX-License-Identifier: MIT'

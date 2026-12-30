@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QVector>
 
@@ -38,6 +39,9 @@ struct WingHooks {
   // Where the sections' numbers are in the view (wingSectionPlaces, where
   // the wing's component is seen); unset: none.
   EditedRows::Places sectionPlaces;
+  // Picked curves as the path the definition takes; null with the error
+  // filled in when they are none.
+  std::function<QJsonValue(const Selection&, Built&, const QString& input, const CommandContext&)> path{};
 };
 
 struct WingPanel {
@@ -63,6 +67,15 @@ void loadWingShape(CommandState& state, const EditedRows& rows, const QJsonObjec
                    const CommandContext& context);
 // Whether the panel has rows for every profile of a stored wing.
 bool wingShapeShowable(const QJsonObject& feature);
+
+// A guided wingtip's two curves (mitcad#7785): the row that picks one and
+// the wingtip's field. The path itself is kept beside the picks, as it is
+// stored, until they change; the command fills the picks of a stored one.
+struct WingGuide {
+  QString input;
+  QString field;
+};
+const std::vector<WingGuide>& wingGuides();
 
 // A section edit by the model: `edit` has its `op` and the op's fields. The
 // panel is filled from the answer; a refusal is shown by the actions' row.

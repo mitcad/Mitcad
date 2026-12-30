@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Another program reading the window through macOS' accessibility interface
+# while a design is modeled (mitcad#7362, GitHub mitcad/Mitcad#2029), on
+# autoselect-after-sketching.json (Sketch1 F1 and Sketch2 F2, a closed
+# rectangle each), run by tools/ui-macos-accessibility-client-test.sh in the
+# Floating and the Docked layout:
+#   1. The reported steps with no client: Sketch2 edited and finished,
+#      extruded, the view turned left, right, right and left. Undone.
+#   2. The same steps with the client ${MITCAD_TEST_AX_CLIENT}
+#      (mitcad-ax-walk) reading the window all the time, and the window's
+#      native elements read in this process after each step
+#      (native-accessibility): each list answers its selected items and
+#      keeps its accessible interface, and the elements of the step before
+#      are asked again, the ones that are gone too. Sketch1's row is
+#      selected in the Browser between them, an item no client has read as
+#      a selected one.
+window-resize 1280 800
+expect-ever 'View area'
+set-setting commands/solid.extrude/manual_profiles off
+wait-idle
+command view.fit
+wait-idle
+
+# 1. No client.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+mark
+focus-widget input_distance
+key ctrl+a
+type 12
+wait-log '^Extrude Distance: 12( mm)? = 12 mm$'
+key Tab
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+button '^OK$'
+wait-log '^Added extrude [(]New Body[)]' 30
+wait-idle
+command view.turn_left
+wait-idle
+command view.turn_right
+wait-idle
+command view.turn_right
+wait-idle
+command view.turn_left
+wait-idle
+expect-model-bodies 1 2400
+command edit.undo
+wait-idle
+expect-model-bodies 0 0
+
+# 2. The client reads all the time.
+ax-client "${MITCAD_TEST_AX_CLIENT}"
+native-accessibility
+click-logged '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+native-accessibility
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+wait-idle
+native-accessibility
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+native-accessibility
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+mark
+focus-widget input_distance
+key ctrl+a
+type 13
+wait-log '^Extrude Distance: 13( mm)? = 13 mm$'
+key Tab
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+native-accessibility
+button '^OK$'
+wait-log '^Added extrude [(]New Body[)]' 30
+wait-idle
+native-accessibility
+command view.turn_left
+wait-idle
+command view.turn_right
+wait-idle
+command view.turn_right
+wait-idle
+command view.turn_left
+wait-idle
+native-accessibility
+click-logged '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+native-accessibility
+expect-model-bodies 1 2600
+# The body's rows go while a client holds their elements.
+command edit.undo
+wait-idle
+expect-model-bodies 0 0
+native-accessibility
+ax-client-end

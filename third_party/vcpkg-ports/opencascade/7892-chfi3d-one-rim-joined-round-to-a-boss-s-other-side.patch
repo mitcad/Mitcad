@@ -1,0 +1,356 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+One rim that runs round to a boss's other side joined over the boss
+(mitcad#7892).
+
+A disc's rim is broken by a round boss that reaches into the disc less far
+than the blend does, or by a round notch as shallow. The rim is one edge from
+one side of the boss round to the other, its blend one analytic piece with
+both of the stripe's ends. The blend ended at the boss on both sides and left
+a sliver of the edge standing before it: valid, so nothing told of it.
+
+ChFi3d_JoinAcrossNotches (0241) finds the gap between two ends by the
+parameters of B's end on the contact lines of A's end piece. On a closed line
+ChFi3d_KPartLineParam takes them in the period about the middle of that
+piece's own range. Here A's end piece is B's too and covers nearly the whole
+circle, so B's end came out at the piece's other end, not across the gap: no
+section of A lies there, and the ends were not joined. Two rims, or one that a
+seam cuts in two pieces (3470, 5283), have a piece for each end.
+
+The one piece is now split at its middle before its ends are joined, each end
+on its own part, and put back as it was where no join is made. Both parts are
+on one surface, so the blend is made as 5283 makes it: two faces that meet at
+a section over the gap and at one on the far side, as one face all round would
+be closed on itself with no seam. Where several faces cut the blend over the
+gap, the piece over its middle is split and the pieces on each side of the
+split go to the end they are next to.
+Where the cut crosses the boss's own seam (7814), they meet at the seam.
+
+Condition: both ends of a stripe on one analytic piece, its edge convex (the
+blend takes material away). The foot of a post broken by a rib is left as it
+was, as those of two stripes are (6219). Not joined, as before: a notch
+whose side cuts the blend along a section, a groove's along the disc's radii.
+Its pieces start away from the rim's end, by more than the 100 times the
+tolerance 0581 tells such a side by. No tolerance is new.
+
+It needs 5283 and 7814 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7892.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 1cda7fd..61c85f7 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -37852,6 +37852,7 @@ static bool ChFi3d_KPartCutAcrossFootSeam(TopOpeBRepDS_DataStructure&
+ //            section's points, and the blends are one face where their
+ //            surfaces are one, or share the section's edge otherwise. The
+ //            two ends then are free ends, with no corner at their vertices.
++//            (The two ends may be those of one piece, mitcad#7892.)
+ //            Before, each end's contact on the common face ran on to the
+ //            end of its domain on that face (over the other blend's), and
+ //            the corners failed or the blends crossed.
+@@ -37898,6 +37899,16 @@ void ChFi3d_JoinAcrossNotches(
+     }
+     return !aKnown.Find(E);
+   };
++  // Whether the solid's material is inside edge E's corner.
++  const auto aConvex = [&EFMap](const TopoDS_Edge& E) {
++    return EFMap.Contains(E) && EFMap(E).Extent() == 2
++           && ChFi3d::DefineConnectType(E,
++                                        TopoDS::Face(EFMap(E).First()),
++                                        TopoDS::Face(EFMap(E).Last()),
++                                        1.e-5,
++                                        false)
++                == ChFiDS_Convex;
++  };
+   // An analytic blend's end SurfData with its contact lines.
+   const auto analytic = [&](const occ::handle<ChFiDS_SurfData>& SD) {
+     if (SD.IsNull() || SD->Index(1) <= 0 || SD->Index(2) <= 0 || SD->IsOnCurve1() || SD->IsOnCurve2())
+@@ -38074,8 +38085,8 @@ void ChFi3d_JoinAcrossNotches(
+       {
+         continue;
+       }
+-      bool                               aDroppedA = false;
+-      const occ::handle<ChFiDS_SurfData> FdA       = endPiece(SA, aFirst, aDroppedA);
++      bool                         aDroppedA = false;
++      occ::handle<ChFiDS_SurfData> FdA       = endPiece(SA, aFirst, aDroppedA);
+       if (!analytic(FdA))
+       {
+         continue;
+@@ -38120,8 +38131,8 @@ void ChFi3d_JoinAcrossNotches(
+             {
+               continue;
+             }
+-            bool                               aDroppedB = false;
+-            const occ::handle<ChFiDS_SurfData> FdB       = endPiece(SB, bFirst, aDroppedB);
++            bool                         aDroppedB = false;
++            occ::handle<ChFiDS_SurfData> FdB       = endPiece(SB, bFirst, aDroppedB);
+             if (!analytic(FdB))
+             {
+               continue;
+@@ -38159,15 +38170,6 @@ void ChFi3d_JoinAcrossNotches(
+             // wall's foot, the blends end at it, mitcad#6219.)
+             if (Nb.IsSame(Na) && SB != SA)
+             {
+-              const auto aConvex = [&EFMap](const TopoDS_Edge& E) {
+-                return EFMap.Contains(E) && EFMap(E).Extent() == 2
+-                       && ChFi3d::DefineConnectType(E,
+-                                                    TopoDS::Face(EFMap(E).First()),
+-                                                    TopoDS::Face(EFMap(E).Last()),
+-                                                    1.e-5,
+-                                                    false)
+-                            == ChFiDS_Convex;
+-              };
+               if (!aConvex(TopoDS::Edge(CPa.Arc())) || !aConvex(TopoDS::Edge(CPb.Arc()))
+                   || !aConvex(spA->Edges(aFirst ? 1 : spA->NbEdges()))
+                   || !aConvex(spB->Edges(bFirst ? 1 : spB->NbEdges())))
+@@ -38211,6 +38213,46 @@ void ChFi3d_JoinAcrossNotches(
+             {
+               continue;
+             }
++            // (mitcad#7892) Both ends on one piece, a rim that runs round
++            // from one side of the notch to the other with no seam or edge
++            // in its way: the parameters on a closed contact line are taken
++            // in the period about the middle of the piece's own, so that B's
++            // end came out at the piece's other end, not over the gap. The
++            // piece is split at its middle, each end on its own part, both on
++            // the one surface (put back where no join is made). Not where
++            // material is added, as round a post's foot: the blend ends at
++            // what stands in its way, as those of two stripes do (6219).
++            occ::handle<ChFiDS_SurfData> aWhole;
++            if (FdB == FdA)
++            {
++              const occ::handle<ChFiDS_SurfData> aHead = new ChFiDS_SurfData();
++              aHead->Copy(FdA);
++              const occ::handle<ChFiDS_SurfData> aTail =
++                aConvex(TopoDS::Edge(spA->Edges(aFirst ? 1 : spA->NbEdges())))
++                  ? ChFi3d_SplitPieceAtSection(DStr,
++                                               spA,
++                                               aHead,
++                                               0.5 * (FdA->FirstSpineParam() + FdA->LastSpineParam()),
++                                               false)
++                  : occ::handle<ChFiDS_SurfData>();
++              if (aTail.IsNull())
++              {
++                continue;
++              }
++              aWhole = FdA;
++              FdA    = aFirst ? aHead : aTail;
++              FdB    = aFirst ? aTail : aHead;
++              NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SA->ChangeSetOfSurfData()->ChangeSequence();
++              for (int i = 1; i <= aSq.Length(); i++)
++              {
++                if (aSq.Value(i) == aWhole)
++                {
++                  aSq.ChangeValue(i) = aHead;
++                  aSq.InsertAfter(i, aTail);
++                  break;
++                }
++              }
++            }
+             // The contacts on the common face cut back to the ends' sections
+             // (restored where no join is made).
+             const ChFiDS_FaceInterference aSavedFA = FdA->Interference(opp);
+@@ -38222,6 +38264,20 @@ void ChFi3d_JoinAcrossNotches(
+               FdB->ChangeInterference(oppB)   = aSavedFB;
+               FdA->ChangeVertex(aFirst, opp)  = aSavedCA;
+               FdB->ChangeVertex(bFirst, oppB) = aSavedCB;
++              if (!aWhole.IsNull())
++              {
++                NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SA->ChangeSetOfSurfData()->ChangeSequence();
++                for (int i = 1; i < aSq.Length(); i++)
++                {
++                  if (aSq.Value(i) == (aFirst ? FdA : FdB))
++                  {
++                    aSq.ChangeValue(i) = aWhole;
++                    aSq.Remove(i + 1);
++                    break;
++                  }
++                }
++                FdA = aWhole;
++              }
+             };
+             if (!cutToSection(FdA, aFirst, opp) || !cutToSection(FdB, bFirst, oppB))
+             {
+@@ -38454,6 +38510,76 @@ void ChFi3d_JoinAcrossNotches(
+               restore();
+               continue;
+             }
++            // (mitcad#7892) The two ends of one piece meet at the middle of
++            // the piece over the gap's middle, cut in two there, or where the
++            // two pieces of a cut across B's seam meet. The two parts are the
++            // pieces from here on, as those of such a cut (aAtSeam); the whole
++            // pieces between them and A's end, along the spine, and B's end,
++            // the nearest to it first, are kept aside for the two ends. Not
++            // where a side of the notch cuts the blend along a section, as a
++            // groove's along the disc's radii: the pieces start or end away
++            // from the rim's ends (0581 joins those of two stripes), and the
++            // ends are left.
++            NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aBesideA, aBesideB;
++            if (!aWhole.IsNull())
++            {
++              const gp_Pnt P1 = (aFirst ? CPb : CPa).Point(), P2 = (aFirst ? CPa : CPb).Point();
++              bool         ok = aPieces.First()->Vertex(true, ons).Point().Distance(P1) <= 100. * tol3d
++                        && aPieces.Last()->Vertex(false, ons).Point().Distance(P2) <= 100. * tol3d;
++              if (ok && !aAtSeam)
++              {
++                int iG = 1;
++                while (iG < aPieces.Length() && aPieces.Value(iG)->LastSpineParam() <= 0.5 * (W1 + W2))
++                {
++                  iG++;
++                }
++                const occ::handle<ChFiDS_SurfData> G = aPieces.Value(iG);
++                const occ::handle<ChFiDS_SurfData> aRest =
++                  ChFi3d_SplitPieceAtSection(DStr, spA, G, 0.5 * (G->FirstSpineParam() + G->LastSpineParam()), false);
++                ok = !aRest.IsNull();
++                if (ok)
++                {
++                  for (int i = 1; i < iG; i++)
++                  {
++                    (aFirst ? aBesideB : aBesideA).Append(aPieces.Value(i));
++                  }
++                  for (int i = iG + 1; i <= aPieces.Length() && aFirst; i++)
++                  {
++                    aBesideA.Append(aPieces.Value(i));
++                  }
++                  for (int i = aPieces.Length(); i > iG && !aFirst; i--)
++                  {
++                    aBesideB.Append(aPieces.Value(i));
++                  }
++                  aPieces.Clear();
++                  aPieces.Append(G);
++                  aPieces.Append(aRest);
++                  aAtSeam = true;
++                }
++              }
++              if (!ok)
++              {
++                if (!aSeamOn.IsNull())
++                {
++                  ChFi3d_RemoveEarlierProlongation(DStr, DStr.AddShape(B0), aSeamOn, tol3d);
++                }
++                restore();
++                continue;
++              }
++              // (The walks past the ends into the notch, taken out below for
++              // two pieces: the one surface here is all there is without them.)
++              NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SA->ChangeSetOfSurfData()->ChangeSequence();
++              if (aFirst ? aDroppedB : aDroppedA)
++              {
++                aSq.Remove(aSq.Length());
++              }
++              if (aFirst ? aDroppedA : aDroppedB)
++              {
++                aSq.Remove(1);
++              }
++              aDroppedA = false;
++              aDroppedB = false;
++            }
+             for (NCollection_List<TopoDS_Shape>::Iterator itF(aFoot); itF.More(); itF.Next())
+             {
+               // (Cut at its vertices, with no side kept.)
+@@ -38650,8 +38776,24 @@ void ChFi3d_JoinAcrossNotches(
+                 const occ::handle<ChFiDS_SurfData> aHalfA = aFirst ? aRest : G;
+                 aPieces.Clear();
+                 aPieces.Append(aHalfA);
++                // (mitcad#7892) The whole pieces beside the halves: A's go on
++                // with its half, B's end is the end of B's.
++                for (int i = 1; i <= aBesideA.Length(); i++)
++                {
++                  if (aFirst)
++                  {
++                    aPieces.Append(aBesideA.Value(i));
++                  }
++                  else
++                  {
++                    aPieces.InsertBefore(aPieces.Length(), aBesideA.Value(i));
++                  }
++                }
++                const double WBn = aBesideB.IsEmpty() ? WBe
++                                   : aFirst           ? aBesideB.First()->FirstSpineParam()
++                                                      : aBesideB.First()->LastSpineParam();
+                 const double WE    = bFirst ? FdB->FirstSpineParam() : FdB->LastSpineParam();
+-                const double aMove = WE - WBe;
++                const double aMove = WE - WBn;
+                 aHalfB->FirstSpineParam(aHalfB->FirstSpineParam() + aMove);
+                 aHalfB->LastSpineParam(aHalfB->LastSpineParam() + aMove);
+                 aHalfB->ChangeSurf(FdB->Surf());
+@@ -38660,6 +38802,7 @@ void ChFi3d_JoinAcrossNotches(
+                 // moved by whole periods to continue that piece's at B's end
+                 // (an end piece carried across the seam runs on past the
+                 // period).
++                gp_Vec2d                         aShift(0., 0.);
+                 const occ::handle<Geom_Surface>& aSH =
+                   aSurfOwnA > 0 ? DStr.Surface(FdB->Surf()).Surface() : occ::handle<Geom_Surface>();
+                 const ChFiDS_FaceInterference& FBn = FdB->Interference(onsB);
+@@ -38669,7 +38812,6 @@ void ChFi3d_JoinAcrossNotches(
+                 {
+                   const gp_Pnt2d b = FBn.PCurveOnSurf()->Value(FBn.Parameter(bFirst));
+                   const gp_Pnt2d h = FHn.PCurveOnSurf()->Value(FHn.Parameter(!bFirst));
+-                  gp_Vec2d       aShift(0., 0.);
+                   if (aSH->IsUPeriodic())
+                   {
+                     aShift.SetX(aSH->UPeriod() * std::round((b.X() - h.X()) / aSH->UPeriod()));
+@@ -38720,6 +38862,29 @@ void ChFi3d_JoinAcrossNotches(
+                   }
+                 }
+                 aToB = aHalfB;
++                // (mitcad#7892) The whole pieces beyond it, moved as it was.
++                for (int i = 1; i <= aBesideB.Length(); i++)
++                {
++                  const occ::handle<ChFiDS_SurfData>& X = aBesideB.Value(i);
++                  X->FirstSpineParam(X->FirstSpineParam() + aMove);
++                  X->LastSpineParam(X->LastSpineParam() + aMove);
++                  X->ChangeSurf(FdB->Surf());
++                  for (int s = 1; s <= 2; s++)
++                  {
++                    occ::handle<Geom2d_Curve>& aPC = X->ChangeInterference(s).ChangePCurveOnSurf();
++                    if (!aPC.IsNull())
++                    {
++                      aPC = occ::down_cast<Geom2d_Curve>(aPC->Translated(aShift));
++                    }
++                  }
++                  gp_Pnt2d p[4];
++                  X->Get2dPoints(p[0], p[1], p[2], p[3]);
++                  for (gp_Pnt2d& q : p)
++                  {
++                    q.Translate(aShift);
++                  }
++                  X->Set2dPoints(p[0], p[1], p[2], p[3]);
++                }
+                 // (mitcad#5283) Both ends on one surface: the face at A's end
+                 // on its copy, the half at A's end and A's end piece up to its
+                 // middle, where the two faces meet at a section.
+@@ -38738,7 +38903,10 @@ void ChFi3d_JoinAcrossNotches(
+                   {
+                     aSq.InsertAfter(iA, aNextA);
+                     (aFirst ? FdA : aNextA)->ChangeSurf(aSurfOwnA);
+-                    aHalfA->ChangeSurf(aSurfOwnA);
++                    for (int i = 1; i <= aPieces.Length(); i++)
++                    {
++                      aPieces.ChangeValue(i)->ChangeSurf(aSurfOwnA);
++                    }
+                   }
+                 }
+               }
+@@ -38772,6 +38940,17 @@ void ChFi3d_JoinAcrossNotches(
+             {
+               NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeqB =
+                 SB->ChangeSetOfSurfData()->ChangeSequence();
++              for (int i = 1; i <= aBesideB.Length(); i++)
++              {
++                if (bFirst)
++                {
++                  aSeqB.Prepend(aBesideB.Value(i));
++                }
++                else
++                {
++                  aSeqB.Append(aBesideB.Value(i));
++                }
++              }
+               if (bFirst)
+               {
+                 aSeqB.Prepend(aToB);

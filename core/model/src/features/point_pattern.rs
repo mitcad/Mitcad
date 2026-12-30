@@ -499,9 +499,11 @@ pub(crate) fn placement<K: Kernel>(
     Ok(result)
 }
 
-struct PointResolver<'a, 'b, K: Kernel> {
-    ctx: &'a mut EvalContext<'b, K>,
-    component: ComponentUid,
+/// Resolves geometry of a component through an evaluation, in that
+/// component's coordinates (also a box Envelope's picks, mitcad#7911).
+pub(super) struct PointResolver<'a, 'b, K: Kernel> {
+    pub(super) ctx: &'a mut EvalContext<'b, K>,
+    pub(super) component: ComponentUid,
 }
 impl<K: Kernel> Resolver for PointResolver<'_, '_, K> {
     type Kernel = K;
@@ -525,6 +527,9 @@ impl<K: Kernel> Resolver for PointResolver<'_, '_, K> {
     }
     fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: Cause) {
         self.ctx.found_renamed(what, &stored, &found, cause);
+    }
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(self.ctx.env.sheets)
     }
     // A derived part's mount frame in the component (a Move/Copy frame
     // picked on it, mitcad#3432), in that component's coordinates.

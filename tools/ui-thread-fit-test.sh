@@ -4,11 +4,10 @@
 # check-all sources: core/model/src/features/thread core/model-api/src/lib.rs tools/cli tools/ui-scripts/thread-fit.mitcad-ui
 # The Thread panel's fit of a hole too small for the thread (mitcad#1632)
 # through the real UI, the shared input script
-# tools/ui-scripts/thread-fit.mitcad-ui (also run by
-# tools/ui-windows-thread-fit-test.ps1) on a design that mitcad-cli makes
-# (tools/ui-scripts/thread-fit.json): M8x1.25 on a 5 mm hole warns, the
-# panel's note says so and its button fits the hole; OK adds the thread
-# and the fit as one undo step, and Undo takes back both.
+# tools/ui-scripts/thread-fit.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/thread-fit.json): M8x1.25 on a 5 mm hole warns, the panel's
+# note says so and its button fits the hole; OK adds the thread and the fit as
+# one undo step, and Undo takes back both.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thread-fit-test.sh
@@ -18,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-thread-fit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-thread-fit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/thread-fit.mitcad-ui

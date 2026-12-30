@@ -13,9 +13,13 @@
 #   2. The three dimensions by a crossing box: Prefix blank (they differ),
 #      left blank changes nothing; 2X typed sets all three. Decimals 1,
 #      Text Before, Arrows and Text Height each set all three; one Undo
-#      takes the last back from all three.
+#      takes the last back from all three. Before them Inspection outline
+#      (mitcad#7749), partly checked as only the third dimension has one in
+#      the opened design: a click gives it to the others, one step; Undo,
+#      Redo, Undo.
 #   3. ALPHA and dimension 1 (Ctrl+click): Text Height and Color only;
 #      Text Height sets both; Undo.
+#   4. Dimension 1 alone: its own Inspection outline on; Undo, Redo.
 # Run by tools/ui-drawing-selection-rows-test.sh (Linux).
 wait-idle
 mark
@@ -93,11 +97,37 @@ mark
 drawing-sheet-drag 91 136 89 105
 wait-log '^Drawing box selection: crossing, 3 items$'
 wait-log '^Drawing selection: annotation [123], annotation [123], annotation [123]$'
-wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Decimals automatic [|] Text Before none [|] Text After none [|] Arrows auto [|] Text Height none$'
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Inspection outline mixed [|] Decimals automatic [|] Text Before none [|] Text After none [|] Arrows auto [|] Text Height none$'
 wait-log '^Drawing panel selection Color: auto$'
 wait-log '^Drawing panel drawingSelectionPrefix text at '
 wait-idle
 expect-widget-property drawingSelectionPrefix currentIndex -1
+
+# Inspection outline partly checked: a click gives the other two one.
+wait-log '^Drawing panel drawingSelectionInspectionOutline at '
+expect-widget-property drawingSelectionInspectionOutline tristate true
+capture-undo-depth outline
+mark
+click-logged '^Drawing panel drawingSelectionInspectionOutline at '
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"inspection_outline":true)'
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Inspection outline on [|] '
+expect-no-log '^Drawing command: \[(?=.*"annotation":3)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${outline} 1
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Inspection outline mixed [|] '
+wait-idle
+expect-undo-depth ${outline} 0
+mark
+key ctrl+y
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Inspection outline on [|] '
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Inspection outline mixed [|] '
+wait-idle
 
 # Prefix left blank: nothing changes; 2X typed: all three.
 capture-undo-depth dims
@@ -127,7 +157,7 @@ key Return
 focus-main
 wait-log '^Annotation Decimals dialog: 1$'
 wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"decimals":1)'
-wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Decimals 1 [|] '
+wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Inspection outline mixed [|] Decimals 1 [|] '
 expect-no-log '^Drawing command refused'
 wait-idle
 
@@ -164,7 +194,7 @@ expect-undo-depth ${dims} 5
 # One Undo: the last edit taken back from all three, the others kept.
 mark
 key ctrl+z
-wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Decimals 1 [|] Text Before 3X [|] Text After none [|] Arrows outside [|] Text Height none$'
+wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Inspection outline mixed [|] Decimals 1 [|] Text Before 3X [|] Text After none [|] Arrows outside [|] Text Height none$'
 wait-idle
 expect-undo-depth ${dims} 4
 
@@ -197,4 +227,30 @@ key ctrl+z
 wait-log '^Drawing panel selection rows: Text Height none$'
 wait-idle
 expect-undo-depth ${mixed} 0
+
+# 4. One dimension's own Inspection outline (mitcad#7749).
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawing panel Inspection outline: off$'
+wait-log '^Drawing panel drawingAnnotationInspectionOutline at '
+wait-idle
+capture-undo-depth own
+mark
+click-logged '^Drawing panel drawingAnnotationInspectionOutline at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"inspection_outline":true)'
+wait-log '^Drawing panel Inspection outline: on$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${own} 1
+mark
+key ctrl+z
+wait-log '^Drawing panel Inspection outline: off$'
+wait-idle
+expect-undo-depth ${own} 0
+mark
+key ctrl+y
+wait-log '^Drawing panel Inspection outline: on$'
+wait-idle
+expect-undo-depth ${own} 1
 expect-never 'TestDriver: FAIL'

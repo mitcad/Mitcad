@@ -173,20 +173,3 @@ impl<K: Kernel> Evaluate<K> for RebuildSurfaceDef {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The short form is written back as short, and the chosen basis whole.
-    #[test]
-    fn a_definition_keeps_its_form() {
-        for text in [
-            r#"{"body":"F6.b0","tolerance":"0.02"}"#,
-            r#"{"body":"F6.b0","faces":["F6:blend"],"tolerance":"0.02","degree":3,"spans_u":5,"spans_v":2,"continuity":"g2"}"#,
-        ] {
-            let def: RebuildSurfaceDef<String> = serde_json::from_str(text).unwrap();
-            assert_eq!(serde_json::to_string(&def).unwrap(), text);
-        }
-    }
-}

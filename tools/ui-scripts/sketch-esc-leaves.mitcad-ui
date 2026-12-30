@@ -16,8 +16,7 @@
 #      (Finish Sketch, or Ctrl+Z to undo); another Esc says nothing more.
 #   4. Ctrl+Z takes the line back: the sketch is as it was entered, and
 #      Esc leaves it.
-# Run by tools/ui-sketch-esc-leaves-test.sh (Linux) and
-# tools/ui-windows-sketch-esc-leaves-test.ps1 (Windows).
+# Run by tools/ui-sketch-esc-leaves-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 capture-undo-depth baseline

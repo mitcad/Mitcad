@@ -84,10 +84,40 @@ public:
   void setInputError(const QString& key, const QString& message) override;
   // The value an expression evaluates to, under its field.
   void setValueHint(const QString& key, const QString& hint) override;
+  void setNoteTip(const QString& key, const QString& tip) override;
   void setPlaceholder(const QString& key, const QString& text) override;
   // The line after a folded section's heading (InputDef::headingSummary,
   // mitcad#2691); logged "Panel <command> section <heading> summary: <text>".
   void setHeadingSummary(const QString& key, const QString& text) override;
+  // The panel's tabs (CommandDef::tabs; CommandPanelTabs.cpp). `tabbed`:
+  // it has tabs and they are on (setTabsOn, kept for all panels under the
+  // setting panelTabs/on). The tabs with an input shown now, the one shown,
+  // and those with an error under one of their inputs. setTab shows one;
+  // `byUser` keeps it for the next edit. Logged "Panel <command> tab <id>",
+  // "Panel <command> tabs on" and "… off".
+  const CommandDef& definition() const { return m_def; }
+  bool hasTabs() const { return !m_def.tabs.isEmpty(); }
+  bool tabbed() const { return m_tabsOn && hasTabs(); }
+  void setTabsOn(bool on);
+  QVector<PanelTab> shownTabs() const;
+  QString currentTab() const { return m_tab; }
+  bool tabHasError(const QString& id) const;
+  // The height its card keeps room for when the rows shown ask for
+  // `height` at `width`: the tallest tab's, so that OK and Cancel stay
+  // where they are from tab to tab.
+  int steadyHeight(int height, int width);
+  // The height of the tabs beside the card (PanelTabRail), 0 without any:
+  // the card is no lower than they are.
+  int tabsHeight() const { return tabbed() ? m_tabsHeight : 0; }
+  void setTabsHeight(int height) { m_tabsHeight = height; }
+  void setTab(const QString& id, bool byUser = false);
+  // The tab shown as the keyboard reaches it (PanelTabRail): a stop of the
+  // panel's Tab order before the first input on a tab.
+  void setTabStop(QWidget* tab) { m_tabStop = tab; }
+  // The values under every tab (CommandDef::tabStrip).
+  void setTabStrip(const QStringList& values) override;
+  void showTabOf(const QString& key) override;
+  QStringList tabStrip() const { return m_tabStrip; }
   // Where an empty field's Auto value comes from, as its tooltip
   // (mitcad#2813).
   void setAutoSource(const QString& key, const QString& source) override;
@@ -149,6 +179,11 @@ public:
   // marked as given; logged "Panel <command> <Tab|Shift+Tab> from the 3D
   // View: <key>".
   bool focusTabStop(const TabStop& stop, bool back) override;
+  // The keyboard to the first stop of an answer with row commands
+  // (ResultRows::tabStops, mitcad#7579), as Tab from the 3D view brings it;
+  // logged "Panel <command> Tab from the 3D View: <stop>" ("header <title>",
+  // "result <key>"). False, and the keyboard stays, without such an answer.
+  bool focusResultRows();
   // The label of a value edited over the 3D view (mitcad#3828): in the
   // accent and underlined while `on`, its width unchanged; logged as
   // "Panel <command> label <key> highlighted: <label>" and "… unhighlighted".
@@ -177,10 +212,10 @@ public:
   // CommandPanelHeader.cpp).
   void addHeaderAction(QAction* action);
   // A button of its own at the end of the title row, named and logged as
-  // addHeaderAction's by `id`, that the keyboard reaches: the last stop of
-  // the panel's Tab, after every field (stepFocus; mitcad#6317: the card's
-  // settings button). The panel takes it over; one per panel. Its focus
-  // policy and keys are its own.
+  // addHeaderAction's by `id`, that the keyboard reaches: a stop of the
+  // panel's Tab after every field, in the order added (stepFocus;
+  // mitcad#6317: the card's settings button; PanelTabsButton before it).
+  // The panel takes it over. Its focus policy and keys are its own.
   void addHeaderStop(QToolButton* button, const QString& id);
   // The feature's name after the command's name in the title row, on a line
   // of its own under it while the row has no room (mitcad#6699;
@@ -221,6 +256,8 @@ public:
   void alignInputs(const QWidget* reference, int controlsStart, int controlsEnd, bool inLine = true);
 
 signals:
+  // The tabs shown, the one chosen, their errors or the strip changed.
+  void tabsChanged();
   // inputControlsNeed or inputFieldsNeed changed (mitcad#5731).
   void inputNeedsChanged();
   void textEdited(const QString& key, const QString& text);
@@ -317,6 +354,7 @@ private:
     int selectCount = 0;        // its picks
     bool selectMissing = false; // some of them gone
     QStringList selectTexts;    // what the button was given: its texts longest first, then its own
+    QString spokenLabel;        // what the names of a selection's button and a tile start with (mitcad#7923)
     QLineEdit* edit = nullptr;
     bool parameterShown = false; // its label and tooltip name the parameter it edits
     QPlainTextEdit* lines = nullptr; // a text of several lines (InputDef::multiLine)
@@ -328,18 +366,19 @@ private:
     QAction* mark = nullptr;
     FieldMark shownMark;
     QComboBox* combo = nullptr;
-    // The combo is a tab stop: a drop-down shown instead of icon buttons by
-    // InputDef::dropDownPreference (mitcad#5705).
+    // The combo stands in for icon buttons by the preference
+    // (ChoiceDropDowns.hpp, mitcad#5705, mitcad#7660), and is a tab stop.
     bool keyboardChoice = false;
+    // An icon choice's field, its button beside it included: the widget
+    // followChoiceDropDowns makes again; null for the other rows.
+    QWidget* choiceField = nullptr;
     QToolButton* button = nullptr; // beside the combo (InputDef::onButton)
     QToolButton* tile = nullptr;   // a choice shown as a tile (InputDef::choiceTile)
     QTreeWidget* table = nullptr;  // a choice shown as rows of columns (InputDef::choiceColumns)
     NoteRow* noteRow = nullptr;   // a note row (InputDef::Type::Note)
+    bool saidError = false;       // and whether it said an error
     // A choice shown as icon buttons (InputDef::choiceIcons), by option.
     QHash<QString, QToolButton*> choiceButtons;
-    // Of tiles with names (InputDef::choiceNames, mitcad#7161): those that
-    // cannot be chosen now with why, as last logged.
-    QStringList choiceDimmed;
     // Of such a row whose options follow other inputs (InputDef::choicesFor,
     // mitcad#4784): the labels of the buttons shown, as last logged.
     QStringList choiceShown;
@@ -361,6 +400,25 @@ private:
 
   Row* createRow(const InputDef& input, const QString& key, QFormLayout* form,
                  const CommandState& state, const QString& list, int index);
+  // A choice's field with the button beside it (InputDef::onButton): a row
+  // of icon buttons (InputDef::choiceIcons), a drop-down, or by the
+  // preference the drop-down instead of the icon buttons
+  // (ChoiceDropDowns.hpp); it sets the row's widgets. `form`: the form the
+  // row is in, none in a table's line.
+  QWidget* createChoiceField(Row& row, QFormLayout* form);
+  QWidget* createChoiceIcons(Row& row, QFormLayout* form);
+  QWidget* createChoiceDropDown(Row& row, QFormLayout* form);
+  // The options and the chosen one of a drop-down shown instead of icon
+  // buttons (choiceListEntries); the ones that cannot be chosen now
+  // disabled, logged as dimmed tiles are; hidden while there are none.
+  void refreshChoiceList(Row& row, const CommandState& scope);
+  // The preference changed while the panel is open (mitcad#7660): its icon
+  // rows made again as lists, or back, with the values they have; the
+  // keyboard stays in its row, or goes to the next field from a list that
+  // became icon buttons (to none where the panel has no field, never to the
+  // settings button: Return stays OK). Logged "Panel <command> input <key>:
+  // drop-down (preference)" or "… icon buttons (preference)".
+  void followChoiceDropDowns();
   void refreshRows(const CommandState& state);
   // A selection row's button text: its own caption, or while it is the
   // active input Selecting… with its count, picks or empty caption
@@ -403,6 +461,17 @@ private:
   void updateHeadingSummary(Row& row);
   // Whether the row is in a folded section (a list's row: its list).
   bool inFoldedSection(const Row& row) const;
+  // The tab a row is on (a list's row: its list's), whether another tab is
+  // shown, whether a section's heading shows (not where the tab's own name
+  // says the same), and the headings as fixed titles while the tabs are on.
+  QString tabOf(const Row& row) const;
+  bool inOtherTab(const Row& row) const;
+  bool headingShown(const Row& head, bool any) const;
+  void styleHeadings();
+  // The tab shown when the panel opens, and another one where it has no
+  // input left; true when it changed.
+  void startTabs();
+  bool keepTabShown();
   // The message without its lines that a folded section's line says
   // (InputDef::headingSays, mitcad#2691) or a note row shown
   // (InputDef::noteSaysMessage).
@@ -410,8 +479,9 @@ private:
   // The note row whose notice has `line` (InputDef::noteSaysMessage),
   // shown or not; null for none.
   const Row* rowSaying(const QString& line) const;
-  // Whether the row can be seen: shown and not in a folded section.
-  bool rowOpen(const Row& row) const { return row.shownNow && !inFoldedSection(row); }
+  // Whether the row can be seen: shown, not in a folded section and not on
+  // another tab.
+  bool rowOpen(const Row& row) const { return row.shownNow && !inFoldedSection(row) && !inOtherTab(row); }
   // After the rows changed: the message's lines they say left out or shown
   // again; one that a row said and no longer says goes, as the inputs it
   // was about changed.
@@ -470,18 +540,20 @@ private:
   // The widget of a row that Tab moves the keyboard to: a value or text
   // field, a tile or a choice's rows; none for the rest.
   static QWidget* tabStop(const Row& row);
-  // An arrow key on the tile `from` of a choice shown as tiles with names
-  // (InputDef::choiceNames, mitcad#7161): the next tile that can be chosen
-  // that way is chosen and has the keyboard.
-  void stepTile(const QString& key, const QString& from, int by);
   // Tab and Shift+Tab in one of the panel's fields (mitcad#1181): the
   // keyboard to the next or the previous field the panel shows, in the
-  // panel's own order, from the last back to the first, by way of the title
-  // row's settings button (addHeaderStop, logged as "settings") and its
-  // name field (setFeatureName, logged as "name"); hidden and
+  // panel's own order, from the last back to the first, by way of the
+  // rows, headers and buttons of an answer with row commands
+  // (ResultRows::tabStops, mitcad#7579), the title row's buttons
+  // (addHeaderStop, logged by their id, "settings"), its name field
+  // (setFeatureName, logged as "name") and the tab shown (setTabStop,
+  // logged as "tab <id>") before the first input on a tab; hidden and
   // disabled fields are skipped. False when `from` is not one of them or
   // the panel has no other.
   bool stepFocus(QWidget* from, bool back);
+  // The keyboard to `widget` from another window of the design, which the
+  // panel's own window (a floating card, a torn-off dock) then takes it from.
+  void giveKeyboard(QWidget* widget, Qt::FocusReason reason);
   // `button` named, placed at the title row's end, its place logged.
   void addHeaderButton(QToolButton* button, const QString& id);
 
@@ -499,6 +571,17 @@ private:
   // when the panel is made, not remembered, not shared with other panels.
   PanelPicksState m_picksState;
   QFormLayout* m_form = nullptr;
+  bool m_tabsOn = false;
+  QString m_tab;
+  QLabel* m_tabTitle = nullptr; // the tab's name above its rows
+  QPointer<QWidget> m_tabStop;  // setTabStop
+  // The row with the keyboard; null for none.
+  const Row* keyboardRow() const;
+  QStringList m_tabStrip;
+  // About the height of a tab's rows, shown or not.
+  int tabRowsHeight(const QString& id, int width) const;
+  int m_tallestTab = 0;
+  int m_tabsHeight = 0;
   CommandMessage* m_message = nullptr;
   // The message as given and its level (mitcad#1040): the box shows it
   // with the level's icon and word.
@@ -523,9 +606,8 @@ private:
   // The title row (the icon, the name and the buttons addHeaderAction
   // adds after it, mitcad#4943), also when the prompt is under it.
   QHBoxLayout* m_titleRow = nullptr;
-  // The title row's button that Tab reaches (addHeaderStop); null without
-  // one.
-  QPointer<QToolButton> m_headerStop;
+  // The title row's buttons that Tab reaches (addHeaderStop).
+  std::vector<QPointer<QToolButton>> m_headerStops;
   // The title in that row, the feature's name field after it and what
   // places it (setFeatureName); no field in a panel that names nothing.
   QLabel* m_title = nullptr;
@@ -564,6 +646,7 @@ private:
   std::vector<std::unique_ptr<Row>> m_rows;
   QHash<QString, Row*> m_byKey;
   QHash<QString, QPair<QString, QString>> m_notes; // key: error, hint
+  QHash<QString, QString> m_noteTips;              // the hint's tooltip (mitcad#7662)
   QString m_active;
   QString m_shownRows; // the rows shown at the last refresh
   // The state the rows were last shown for: a section opened or folded

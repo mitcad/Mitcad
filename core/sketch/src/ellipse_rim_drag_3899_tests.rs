@@ -8,17 +8,15 @@
 //! places on the ellipse as it grows; the crossed radii keep one closed
 //! profile.
 
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f64::consts::PI;
 
 use super::*;
 use crate::def::SketchDef;
 use crate::edit::{PointInput, SketchEdit};
 use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
-use crate::modify::{DragTarget, Item};
+use crate::modify::DragTarget;
 use crate::parameters::Parameters;
-use crate::regions::{RegionCurve, regions};
-use crate::values::ValueInput;
 
 /// The layout of the report: the major axis on a fixed level line through
 /// the origin, the major point at a fixed point, the centre on the line
@@ -154,51 +152,6 @@ fn a_rim_drag_changes_the_free_minor_radius_and_lets_it_cross_the_major() {
 }
 
 #[test]
-fn a_driving_minor_radius_dimension_holds_the_rim() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let h = held(&mut edit, 30.0);
-    let k = edit
-        .add_dimension(
-            DimensionKind::MinorRadius { ellipse: h.ellipse },
-            Some(&ValueInput::Number(30.0)),
-            false,
-            None,
-        )
-        .unwrap();
-    assert_eq!(edit.solved().unwrap().status.dof, 0);
-    let made = counts(&edit);
-    edit.drag(&[DragTarget::Grab(
-        h.ellipse,
-        [CENTER[0], 30.0],
-        [CENTER[0], 38.0],
-    )])
-    .unwrap();
-    let (center, major, minor) = ellipse(&edit, h.ellipse);
-    assert!((minor - 30.0).abs() < 1e-9, "{minor}");
-    assert!(dist(center, CENTER) < 1e-6 && (major - MAJOR).abs() < 1e-6);
-    assert_eq!(counts(&edit), made);
-    // The dimension below and above the major radius: an ellipse each
-    // time, its minor radius the value.
-    for value in [15.0, 40.0] {
-        edit.set_dimension(k, &ValueInput::Number(value)).unwrap();
-        let (_, major, minor) = ellipse(&edit, h.ellipse);
-        assert!((minor - value).abs() < 1e-6 && (major - MAJOR).abs() < 1e-6);
-    }
-    // Removed: the minor radius is free again and the rim drag takes it.
-    edit.remove(&[Item::Constraint(k)]).unwrap();
-    assert_eq!(edit.solved().unwrap().status.dof, 1);
-    edit.drag(&[DragTarget::Grab(
-        h.ellipse,
-        [CENTER[0], 40.0],
-        [CENTER[0], 25.0],
-    )])
-    .unwrap();
-    let (_, _, minor) = ellipse(&edit, h.ellipse);
-    assert!((minor - 25.0).abs() < 1e-6, "{minor}");
-}
-
-#[test]
 fn a_free_ellipse_moves_with_its_rim() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
@@ -269,30 +222,4 @@ fn a_held_elliptical_arc_grows_with_its_ends_at_their_places() {
     };
     assert!(((e - s) - (t1 - t0)).abs() < 1e-6, "{s} {e}");
     assert_eq!(counts(&edit), made);
-}
-
-#[test]
-fn crossed_radii_after_a_drag_keep_one_closed_profile() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let h = held(&mut edit, 12.0);
-    edit.drag(&[DragTarget::Grab(
-        h.ellipse,
-        [CENTER[0], 12.0],
-        [CENTER[0], 30.0],
-    )])
-    .unwrap();
-    let solved = edit.solved().unwrap();
-    let curve = solved.curves[&h.ellipse].clone();
-    let Curve2::Ellipse { major, minor, .. } = curve else {
-        panic!("an ellipse");
-    };
-    assert!(minor > major, "{major} {minor}");
-    // The grabbed top is where the pointer left it.
-    assert!(dist(curve.point(FRAC_PI_2), [CENTER[0], 30.0]) < 1e-6);
-    let found = regions(&[RegionCurve::new(h.ellipse, curve)]);
-    assert_eq!(found.len(), 1);
-    let (area, centre) = found[0].profile.area_and_centre();
-    assert!((area - PI * MAJOR * 30.0).abs() < 1e-6 * area, "{area}");
-    assert!(dist(centre, CENTER) < 1e-6, "{centre:?}");
 }

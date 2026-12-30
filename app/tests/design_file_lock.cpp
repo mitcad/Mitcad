@@ -50,8 +50,18 @@ QByteArray contentOf(const QString& path) {
 
 // Written as a save writes: a temporary file renamed over it.
 bool replace(const QString& path, const QByteArray& content) {
-  QSaveFile file(path);
-  return file.open(QIODevice::WriteOnly) && file.write(content) == content.size() && file.commit();
+  // On Windows no file is renamed over one that is being read, and the watch
+  // reads it every poll: tried again for a while, as another program does.
+  QElapsedTimer clock;
+  clock.start();
+  do {
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.write(content) == content.size() && file.commit()) {
+      return true;
+    }
+    QThread::msleep(20);
+  } while (clock.elapsed() < 2000);
+  return false;
 }
 
 bool waitFor(const std::function<bool()>& condition, int ms = 10000) {

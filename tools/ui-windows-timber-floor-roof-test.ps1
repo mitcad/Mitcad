@@ -58,11 +58,11 @@ if (-not $frame1) { Ui-Fail 'Wall 1 is no component of its own in Component1' }
 Ui-ExpectNew 'Joints by component: Component1 0' 'no joint of Wall 1 in Component1'
 $plates1 = @(Largest-Bodies)
 Start-Picks
-Wall-From 'Wall 2' (Stud-Face $studs1 'first') '3000' "from Wall 1's side, flush with end A (butt)" 1
+Wall-From 'Wall 2' (Stud-Face $studs1 'first') '3000' "from Wall 1's side, flush with End A (butt)" 1
 Ui-ExpectNew 'Frame component Wall 2 (' 'Wall 2 a component of its own'
 $studs2 = @(Stud-Bodies)
 Start-Picks
-Wall-From 'Wall 3' (Stud-Face $studs1 'last') '3000' "from Wall 1's side, flush with end B (butt)" 1
+Wall-From 'Wall 3' (Stud-Face $studs1 'last') '3000' "from Wall 1's side, flush with End B (butt)" 1
 Ui-ExpectNew 'Frame component Wall 3 (' 'Wall 3 a component of its own'
 $studs3 = @(Stud-Bodies)
 Ui-Step 'Close (Escape)'                 { Ui-Key 'Escape' }

@@ -126,6 +126,7 @@
 #include "CamToolLibraryDialog.hpp"
 #include "CamHoles.hpp"
 #include "CamOperationSections.hpp"
+#include "CamPanelTabs.hpp"
 #include "CamPatterns.hpp"
 #include "CamManualCode.hpp"
 #include "CamMessages.hpp"
@@ -5617,6 +5618,7 @@ CommandDef MainWindow::camSetupCommand() {
             return !state.text(QStringLiteral("default_machine_notice")).isEmpty();
           }),
       checkInput(kWorkZeroMachinePosition, tr("Set the Work Zero's Machine Position"))
+          .withWrappedTextBeside()
           .withTooltip(tr("Uses the work zero's machine coordinates to check travel and keep-out zones"))
           .withVisible(onMillingMachine),
       valueInput(kMachineX, tr("Machine X"), ValueKind::Length, QString())
@@ -5994,6 +5996,7 @@ CommandDef MainWindow::camSetupCommand() {
     m_camPanelSetupProblem.clear();
     showCamWorkZeros();
   };
+  cam::tabSetupPanel(def);
   return def;
 }
 
@@ -8286,6 +8289,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
         const char* key = h.key;
         InputDef box = checkInput(pickKey(key), tr("Pick"))
                            .withBesidePrevious()
+                           .withTextBeside()
                            .withTooltip(tr("Tick, then click a point, a level edge or a flat face in the view for this height"))
                            .withVisible([](const CommandState& state) { return !setupOnLathe(state); })
                            .withOnChange([pickKey, key](CommandState& state, const CommandContext&) {
@@ -8698,6 +8702,49 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
             return QString();
           }
         });
+    // The same sections on tabs, and what matters most of them all under
+    // every tab: the tool, how it cuts, what it leaves and how deep.
+    cam::tabOperationPanel(def);
+    std::vector<InputDef> asked; // with the rules of when they show
+    for (const char* key : {"optimal_load", "stepover", "cusp", "step_down", "stock_to_leave", "top", "bottom"}) {
+      const auto input = std::find_if(def.inputs.begin(), def.inputs.end(),
+                                      [key](const InputDef& each) { return each.id == QLatin1String(key); });
+      if (input != def.inputs.end()) {
+        asked.push_back(*input);
+      }
+    }
+    def.tabStrip = [shown, asked, type](const CommandState& state, const CommandContext& context) {
+      const auto value = [&](const char* key) {
+        const bool there = std::any_of(asked.begin(), asked.end(), [&](const InputDef& input) {
+          return input.id == QLatin1String(key) && (!input.visible || input.visible(state));
+        });
+        return there ? shown(key, ValueKind::Length, state, context) : QString();
+      };
+      QStringList strip;
+      const QString tool = state.choice(QStringLiteral("tool"));
+      for (const auto& [number, label] : operationToolChoices(state, type)) {
+        if (number == tool && !tool.isEmpty()) {
+          strip << label;
+        }
+      }
+      for (const auto& [key, words] : {std::pair{"optimal_load", tr("Load %1")}, std::pair{"stepover", tr("Stepover %1")},
+                                       std::pair{"cusp", tr("Cusp %1")}, std::pair{"step_down", tr("Step %1")},
+                                       std::pair{"stock_to_leave", tr("Leave %1")}}) {
+        if (const QString set = value(key); !set.isEmpty()) {
+          strip << words.arg(set);
+        }
+      }
+      QString top = value("top");
+      const QString bottom = value("bottom");
+      if (!top.isEmpty() && !bottom.isEmpty()) {
+        // The unit once: "Z 0 to -29 mm".
+        if (const qsizetype unit = bottom.lastIndexOf(QLatin1Char(' ')); unit > 0 && top.endsWith(bottom.mid(unit))) {
+          top.chop(bottom.size() - unit);
+        }
+        strip << tr("Z %1 to %2").arg(top, bottom);
+      }
+      return strip;
+    };
   }
 
   def.init = [this, type, autoCache, arrowCache](CommandState& state, const CommandContext& context) {

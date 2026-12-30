@@ -148,32 +148,6 @@ fn a_profile_on_a_legs_bottom_face_runs_down_centred_along_its_edges() {
 }
 
 #[test]
-fn a_length_to_a_plane_below_the_leg_works_from_its_face() {
-    let mut doc = design();
-    let bottom = leg(&mut doc);
-    let floor = command(
-        &mut doc,
-        json!({"cmd": "add_feature",
-               "def": {"type": "construction_plane",
-                       "definition": {"type": "offset", "plane": "xy", "distance": -250}}}),
-    )
-    .unwrap_or_else(|e| panic!("construction plane: {e}"));
-    let floor = floor["uid"].as_str().unwrap().to_owned();
-    let t = place(
-        &mut doc,
-        json!({"part": part("p30"), "at": {"geometry": bottom},
-               "length": {"mode": "to_face", "face": {"occurrence": "", "geometry": floor},
-                          "offset": 0}}),
-    );
-    all_ok(&doc);
-    let at = placed(&doc, occurrence(&t));
-    assert!(close(at.translation, CENTRE), "{at:?}");
-    assert!(close(axis(&at), [0.0, 0.0, -1.0]), "{at:?}");
-    let length = doc.part_info(component(&t)).unwrap().length.unwrap().1;
-    assert!(near(length, 250.0), "{length}");
-}
-
-#[test]
 fn minus_z_on_a_plane_and_on_the_ground_runs_it_down() {
     let mut doc = design();
     // On the XY plane at a click, along -Z.

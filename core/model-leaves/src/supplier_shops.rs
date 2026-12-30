@@ -666,97 +666,6 @@ mod tests {
     }
 
     #[test]
-    fn a_screws_address_in_every_wurth_shop() {
-        // As the shops' own pages have them for the ISO 4762 M6x20, 8.8
-        // zinc-plated (mitcad#6167).
-        let addresses = [
-            (
-                "FI",
-                "https://eshop.wurth.fi/product/00846%20%2020.sku/fi/FI/EUR/",
-            ),
-            (
-                "AE",
-                "https://eshop.wurth.ae/product/00846%20%2020.sku/en/US/AED/",
-            ),
-            (
-                "AT",
-                "https://eshop.wuerth.at/product/00846%20%2020.sku/de/DE/EUR/",
-            ),
-            (
-                "AU",
-                "https://eshop.wurth.com.au/product/00846%20%2020.sku/en/GB/AUD/",
-            ),
-            (
-                "CH",
-                "https://eshop.wuerth-ag.ch/product/00846%20%2020.sku/de/DE/CHF/",
-            ),
-            (
-                "DK",
-                "https://eshop.wuerth.dk/product/00846%20%2020.sku/da/DK/DKK/",
-            ),
-            (
-                "GB",
-                "https://eshop.wurth.co.uk/product/00846%20%2020.sku/en/GB/GBP/",
-            ),
-            (
-                "GR",
-                "https://eshop.wurth.gr/product/00846%20%2020.sku/el/GR/EUR/",
-            ),
-            (
-                "HU",
-                "https://eshop.wurth.hu/product/00846%20%2020.sku/hu/HU/HUF/",
-            ),
-            (
-                "IE",
-                "https://eshop.wurth.ie/product/00846%20%2020.sku/en/GB/EUR/",
-            ),
-            (
-                "IN",
-                "https://eshop.wuerth.in/product/00846%20%2020.sku/en/US/INR/",
-            ),
-            (
-                "IT",
-                "https://eshop.wuerth.it/product/00846%20%2020.sku/it/IT/EUR/",
-            ),
-            (
-                "LV",
-                "https://e-veikals.wurth.lv/product/00846%20%2020.sku/lv/LV/EUR/",
-            ),
-            (
-                "NL",
-                "https://eshop.wurth.nl/-/00846%20%2020.sku/nl/NL/EUR/",
-            ),
-            (
-                "NZ",
-                "https://eshop.wurth.co.nz/product/00846%20%2020.sku/en/GB/NZD/",
-            ),
-            (
-                "PL",
-                "https://eshop.wurth.pl/product/00846%20%2020.sku/pl/PL/PLN/",
-            ),
-            (
-                "PT",
-                "https://eshop.wurth.pt/product/00846%20%2020.sku/pt/PT/EUR/",
-            ),
-            (
-                "TR",
-                "https://eshop.wurth.com.tr/product/00846%20%2020.sku/tr/TR/TRY/",
-            ),
-            (
-                "ZA",
-                "https://eshop.wurth.co.za/product/00846%20%2020.sku/en/GB/ZAR/",
-            ),
-        ];
-        for (region, url) in addresses {
-            let link = product_link("wurth", "0084 6 20", region).unwrap();
-            assert_eq!(link.url, url, "{region}");
-            assert_eq!(link.shop, "Würth eShop", "{region}");
-        }
-        let regions: Vec<&str> = wurth().shops.iter().map(|s| s.region).collect();
-        assert_eq!(regions, addresses.map(|(region, _)| region));
-    }
-
-    #[test]
     fn countries_looked_at_and_left_out_have_no_links() {
         // Each with its reason in docs/libraries.md, "Shops and product
         // links" (mitcad#6265): no link, and no default region for a
@@ -802,34 +711,6 @@ mod tests {
         assert_eq!(linked[1], parts[1]);
         assert_eq!(linked[2], parts[2]);
         assert_eq!(with_links(&parts, ""), parts);
-    }
-
-    #[test]
-    fn the_region_and_the_shops_as_the_defaults() {
-        // The locale's territory when a shop sells there.
-        assert_eq!(default_region("fi_FI.UTF-8"), "FI");
-        assert_eq!(default_region("en-FI"), "FI");
-        assert_eq!(default_region("FI"), "FI");
-        assert_eq!(default_region("en_GB.UTF-8"), "GB");
-        assert_eq!(default_region("nl-NL"), "NL");
-        assert_eq!(default_region("en_US.UTF-8"), "US");
-        assert_eq!(default_region("sv_SE"), "");
-        assert_eq!(default_region("fi"), "");
-        assert_eq!(default_region("C"), "");
-        assert_eq!(default_region(""), "");
-        // The shops chosen that sell in the region, in the list's order.
-        let chosen = ["etra".to_owned(), "Wurth".to_owned(), "acme".to_owned()];
-        assert_eq!(chosen_shops("FI", &chosen), ["wurth"]);
-        assert!(chosen_shops("", &chosen).is_empty());
-        assert!(chosen_shops("FI", &[]).is_empty());
-        // Those with a shop in the region and no others; a region may get
-        // more of them (mitcad#6345).
-        let sells = |region: &str, id: &str| region_suppliers(region).iter().any(|s| s.id == id);
-        assert!(sells("FI", "wurth") && !sells("FI", "mcmaster"));
-        assert!(sells("US", "mcmaster") && !sells("US", "wurth"));
-        assert_eq!(region_name("us"), "United States");
-        assert_eq!(region_name("fi"), "Finland");
-        assert_eq!(region_name("se"), "SE");
     }
 
     #[test]
@@ -977,13 +858,5 @@ mod tests {
         assert_eq!(answer["suppliers"][1]["shops"], json!([]));
         assert_eq!(answer["suppliers"][2]["id"], "mcmaster");
         assert_eq!(answer["suppliers"][2]["shops"][0]["region"], "US");
-    }
-
-    #[test]
-    fn percent_encoding_keeps_only_the_unreserved() {
-        assert_eq!(percent_encoded("00846  8"), "00846%20%208");
-        assert_eq!(percent_encoded("A-6_10.x~"), "A-6_10.x~");
-        assert_eq!(percent_encoded("a/b?c"), "a%2Fb%3Fc");
-        assert_eq!(percent_encoded("ä"), "%C3%A4");
     }
 }

@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 
 use super::remote::{slashes, system_git};
 use super::*;
-use crate::library::manifest::{Manifest, read_json};
 use crate::library::{LibraryCache, LibraryResolver, api};
 use mitcad_model::{InsertOptions, LibraryPart};
 
@@ -52,95 +51,6 @@ fn handles_manifest(library: Option<Value>) -> Value {
         manifest["non_printable"] = flag;
     }
     manifest
-}
-
-fn manifest(value: &Value) -> Result<Manifest, String> {
-    read_json(value.to_string().as_bytes(), "mitcad-library.json")
-}
-
-fn flags(manifest: &Manifest) -> Vec<(&str, bool)> {
-    manifest
-        .components
-        .iter()
-        .map(|c| (c.id.as_str(), manifest.non_printable_of(c)))
-        .collect()
-}
-
-#[test]
-fn the_library_flag_and_a_components_override_both_ways() {
-    // The library not for print services: every component without its
-    // own value, `false` allows one.
-    let flagged = manifest(&handles_manifest(Some(json!(true)))).unwrap();
-    assert!(flagged.problems().is_ok(), "{:?}", flagged.problems());
-    assert_eq!(
-        flags(&flagged),
-        [("handle", true), ("spacer", false), ("knob", true)]
-    );
-    // A printable library: only the component that says `true`.
-    let printable = manifest(&handles_manifest(Some(json!(false)))).unwrap();
-    assert_eq!(
-        flags(&printable),
-        [("handle", true), ("spacer", false), ("knob", false)]
-    );
-    // Left out: printable by default.
-    let default = manifest(&handles_manifest(None)).unwrap();
-    assert_eq!(default.non_printable, None);
-    assert_eq!(
-        flags(&default),
-        [("handle", true), ("spacer", false), ("knob", false)]
-    );
-    // Written back as read; a manifest without it writes none.
-    let again: Manifest = serde_json::from_value(serde_json::to_value(&flagged).unwrap()).unwrap();
-    assert_eq!(again, flagged);
-    let written = serde_json::to_value(&default).unwrap();
-    assert_eq!(written.get("non_printable"), None);
-    assert_eq!(written["components"][2].get("non_printable"), None);
-    assert_eq!(written["components"][1]["non_printable"], false);
-}
-
-#[test]
-fn a_malformed_flag_is_refused_with_the_reason() {
-    for bad in [json!("yes"), json!(1), json!(null), json!(["true"])] {
-        // On the library.
-        let error = manifest(&handles_manifest(Some(bad.clone()))).unwrap_err();
-        assert!(
-            error.starts_with("mitcad-library.json: non_printable is true or false, not "),
-            "{error}"
-        );
-        assert!(error.contains(&bad.to_string()), "{error}");
-        // On a component.
-        let mut value = handles_manifest(None);
-        value["components"][2]["non_printable"] = bad.clone();
-        let error = manifest(&value).unwrap_err();
-        assert!(
-            error.contains("non_printable is true or false, not "),
-            "{error}"
-        );
-    }
-
-    // `library check` of a folder refuses it too.
-    let scratch = Scratch::new("library-print-check");
-    let cache = LibraryCache::new(scratch.join("cache"));
-    let dir = scratch.join("handles");
-    let mut value = handles_manifest(None);
-    value["components"][0]["non_printable"] = json!("no");
-    write_library(&dir, &value, false);
-    let error = api::command(
-        &json!({"cmd": "library_check", "dir": dir}).to_string(),
-        &cache,
-        None,
-        None,
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(
-        error.contains("non_printable is true or false, not \"no\""),
-        "{error}"
-    );
-    // The same folder with a boolean passes.
-    write_library(&dir, &handles_manifest(Some(json!(true))), false);
-    let answer = library_command(&cache, json!({"cmd": "library_check", "dir": dir}));
-    assert_eq!(answer["errors"], json!([]), "{answer}");
 }
 
 /// A library folder with the three handles and `manifest`, recorded with

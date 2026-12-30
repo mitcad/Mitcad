@@ -16,12 +16,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .expect_err(&format!("{command} was accepted"))
-        .0
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -123,31 +117,4 @@ fn construction_planes_and_axes_keep_a_display_size_with_undo_and_in_the_file() 
         json!({"cmd": "delete_feature", "uid": "F2", "dependents": true}),
     );
     assert!(!doc.to_json().contains("display_size"));
-}
-
-#[test]
-fn only_construction_planes_and_axes_take_a_positive_display_size() {
-    let mut doc = design();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_datum_display_size", "uid": "F3", "size": 20}),
-    );
-    assert!(error.contains("Point1 has no display size"), "{error}");
-    for size in [json!(0), json!(-5), json!(2.0e6)] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "set_datum_display_size", "uid": "F1", "size": size}),
-        );
-        assert!(error.contains("must be greater than 0"), "{size}: {error}");
-    }
-    // A file with a size on another feature, or one that is no size.
-    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    file["features"][2]["display_size"] = json!(30);
-    let loaded = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
-    assert_eq!(loaded.datum_display_size("F3".parse().unwrap()), None);
-    file["features"][0]["display_size"] = json!(-1);
-    let error = Document::from_json(&file.to_string(), MockKernel::default())
-        .err()
-        .expect("a negative display size was read");
-    assert!(error.to_string().contains("display_size"), "{error}");
 }

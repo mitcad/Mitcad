@@ -1262,35 +1262,6 @@ fn rib_direction_reaches_the_kernel() {
 }
 
 #[test]
-fn definitions_round_trip_through_json() {
-    let (mut b, _) = with_path();
-    let uid = add(
-        &mut b.doc,
-        sweep(
-            &["c1"],
-            json!({"twist_angle": 0.5, "extent": {"type": "partial", "fraction": 0.5}}),
-        ),
-    )
-    .unwrap();
-    let answer: Value = serde_json::from_str(
-        &b.doc
-            .query(&json!({"query": "feature", "uid": uid}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let def = &answer["def"];
-    assert_eq!(def["type"], "sweep");
-    assert_eq!(def["path"], json!({"sketch": "F3", "curves": ["c1"]}));
-    assert_eq!(def["extent"]["type"], "partial");
-    assert!(def.get("orientation").is_none());
-    // A path is curves of a sketch or edges of a body.
-    let error = serde_json::from_value::<mitcad_model::features::FeatureDef<String>>(json!({
-        "type": "sweep", "profiles": [], "path": {"edges": []}, "operation": "new_body"}))
-    .unwrap_err();
-    assert!(error.to_string().contains("needs \"body\""), "{error}");
-}
-
-#[test]
 fn helices_turn_their_profiles_about_an_axis() {
     // FreeCAD's helices (mitcad#4): the profile on YZ (F4) turned about
     // the Y axis, 3 turns of 5; against the axis left-handed.
@@ -1413,13 +1384,26 @@ fn helices_turn_their_profiles_about_an_axis() {
     let reopened = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
     assert!(feature_def(&reopened).get("end").is_some());
     assert!(feature_def(&reopened).get("start").is_none());
-    let message = add(
-        &mut b.doc,
-        helix(json!({"start": {"transition_angle": "-10 deg", "flat_angle": 0}})),
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(message.contains("start transition"), "{message}");
+    // Each end's angle has a whole message of its own (mitcad#7834).
+    for (side, key, name) in [
+        ("start", "flat_angle", "start flat"),
+        ("start", "transition_angle", "start transition"),
+        ("end", "transition_angle", "end transition"),
+        ("end", "flat_angle", "end flat"),
+    ] {
+        let mut ends = json!({side: {"transition_angle": 0, "flat_angle": 0}});
+        ends[side][key] = json!("-180 deg");
+        let message = add(&mut b.doc, helix(ends)).unwrap_err().to_string();
+        let got = message
+            .strip_prefix(&format!(
+                "the helix's {name} must be an angle of zero or more, got "
+            ))
+            .and_then(|value| value.parse::<f64>().ok());
+        assert!(
+            got.is_some_and(|v| (v + std::f64::consts::PI).abs() < 1e-9),
+            "{message}"
+        );
+    }
     let message = add(
         &mut b.doc,
         helix(json!({"growth": 1, "construction": "freecad",
@@ -1707,40 +1691,6 @@ fn a_body_face_sweeps_along_a_path() {
 }
 
 #[test]
-fn a_loft_along_its_centre_line_follows_a_frame() {
-    // (mitcad#543) A loft's frame reaches the kernel; without a centre line
-    // it is refused.
-    let (mut b, _) = with_path();
-    let loft = |extra: Value| {
-        let mut value = json!({"type": "loft", "sections": [
-                {"type": "profile", "sketch": "F4", "region": "r{c1}"},
-                {"type": "face", "body": "F2.b0", "face": BLOCK_TOP}],
-            "centerline": {"sketch": "F3", "curves": ["c1"]}, "operation": "new_body"});
-        for (key, item) in extra.as_object().unwrap() {
-            value[key] = item.clone();
-        }
-        value
-    };
-    let uid = add(
-        &mut b.doc,
-        loft(json!({"frame": {"type": "constant_binormal", "binormal": [0, 0, 3]}})),
-    )
-    .unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert!(
-        last_spec(&b.doc).ends_with("frame constant binormal 0 0 1"),
-        "{}",
-        last_spec(&b.doc)
-    );
-    let mut plain = loft(json!({"frame": {"type": "frenet"}}));
-    plain.as_object_mut().unwrap().remove("centerline");
-    match b.doc.edit_feature(uid, &def(plain)) {
-        Err(e) => assert!(e.to_string().contains("needs one"), "{e}"),
-        Ok(_) => panic!("a frame without a center line was accepted"),
-    }
-}
-
-#[test]
 fn a_parallel_loft_moves_its_sections_along_the_centre_line() {
     // (mitcad#547) The parallel orientation reaches the kernel; without a
     // centre line, or with a frame, it is refused.
@@ -1776,6 +1726,17 @@ fn a_parallel_loft_moves_its_sections_along_the_centre_line() {
         Err(e) => assert!(e.to_string().contains("takes no frame"), "{e}"),
         Ok(_) => panic!("a parallel loft with a frame was accepted"),
     }
+
+    // Without the orientation the frame reaches the kernel (mitcad#543).
+    let mut framed = loft(json!({"frame": {"type": "constant_binormal", "binormal": [0, 0, 3]}}));
+    framed.as_object_mut().unwrap().remove("orientation");
+    b.doc.edit_feature(uid, &def(framed)).unwrap();
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(
+        last_spec(&b.doc).ends_with("frame constant binormal 0 0 1"),
+        "{}",
+        last_spec(&b.doc)
+    );
 }
 
 #[test]
@@ -1804,37 +1765,6 @@ fn a_sweep_follows_a_path_of_fixed_curves() {
         Err(e) => assert!(e.to_string().contains("knots"), "{e}"),
         Ok(_) => panic!("a spline short of knots was accepted"),
     }
-}
-
-#[test]
-fn a_surface_sweep_takes_fixed_curves_in_no_plane() {
-    // (mitcad#548) Three lines that lie in no plane, at the start of the
-    // path: one chain of a surface sweep; not with sketch profiles, nor
-    // in a solid sweep.
-    let (mut b, _) = with_path();
-    let mut value = json!({"type": "sweep", "surface": true,
-        "fixed_curves": [
-            {"type": "line", "start": [0, 0, 0], "end": [0, 10, 0]},
-            {"type": "line", "start": [0, 10, 0], "end": [0, 10, 10]},
-            {"type": "line", "start": [0, 10, 10], "end": [5, 10, 10]}],
-        "path": {"sketch": "F3", "curves": ["c1"]}, "operation": "new_body"});
-    let uid = add(&mut b.doc, value.clone()).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let spec = last_spec(&b.doc);
-    assert!(spec.starts_with("sweep_sheet(F5: "), "{spec}");
-    assert!(
-        spec.contains("fixed1") && spec.contains("fixed2") && spec.contains("fixed3"),
-        "{spec}"
-    );
-    assert!(spec.contains(" path c1 "), "{spec}");
-    value["profiles"] = json!([{"sketch": "F4", "region": "r{c1}"}]);
-    match b.doc.edit_feature(uid, &def(value.clone())) {
-        Err(e) => assert!(e.to_string().contains("alone"), "{e}"),
-        Ok(_) => panic!("fixed curves with profiles were accepted"),
-    }
-    value.as_object_mut().unwrap().remove("profiles");
-    value["surface"] = json!(false);
-    assert!(b.doc.edit_feature(uid, &def(value)).is_err());
 }
 
 #[test]

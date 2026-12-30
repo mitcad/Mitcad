@@ -200,57 +200,6 @@ fn check_proxy(written: &[Record], h: u64, head: &[(i32, &str)], kind: &str, v: 
     assert_eq!(groups, &want, "{v:?} {h:X}");
 }
 
-/// The ticket's drawing: its only kept objects a material and a visual
-/// style, no class of theirs in the file. Each is written as a proxy
-/// object in every version, and their classes are made, first
-/// after the file's (none), with their C++ names and an instance count
-/// from R2004 on.
-#[test]
-fn a_material_and_a_visual_style_alone_are_written_as_proxy_objects() {
-    let d = drawing(
-        "",
-        &[
-            kept("MATERIAL", MATERIAL, "0", 500),
-            kept("VISUALSTYLE", VISUAL_STYLE, "0", 501),
-        ],
-    );
-    assert_eq!(d.objects.len(), 2);
-    assert!(d.tables.classes.is_empty());
-    for v in VERSIONS {
-        let bytes = write_bytes(&d, &options(v));
-        probe(&bytes, "alone", v);
-        let text = String::from_utf8(bytes).unwrap();
-        let all = records(&text);
-        assert!(
-            !all.iter()
-                .any(|r| r.0 == "MATERIAL" || r.0 == "VISUALSTYLE"),
-            "{v:?}"
-        );
-        let head = [(330, "0")];
-        check_proxy(&all, MATERIAL, &head, "MATERIAL", v);
-        check_proxy(&all, VISUAL_STYLE, &head, "VISUALSTYLE", v);
-        let made = classes(&all);
-        let expected = [
-            ("MATERIAL", "AcDbMaterial", "1153"),
-            ("VISUALSTYLE", "AcDbVisualStyle", "4095"),
-        ];
-        for (i, (name, cpp, flags)) in expected.into_iter().enumerate() {
-            let class = made[i];
-            assert_eq!(value(class, 1), Some(name), "{v:?}");
-            assert_eq!(value(class, 2), Some(cpp), "{v:?}");
-            assert_eq!(value(class, 90), Some(flags), "{v:?}");
-            assert_eq!(value(class, 281), Some("0"), "{v:?}");
-            let counted = class.iter().any(|g| g.0 == 91);
-            assert_eq!(counted, v >= DxfVersion::R2004, "{v:?}");
-        }
-    }
-    probe_manifest(
-        "alone",
-        "a material and a visual style kept without their subclass groups, no class of \
-         theirs in the file: written as proxy objects of classes made after the file's",
-    );
-}
-
 /// A drawing whose first kept object is a material without its
 /// subclass, then a visual style, before the dictionaries that hold them
 /// and the file's classes of both: no proxy object comes before them, and

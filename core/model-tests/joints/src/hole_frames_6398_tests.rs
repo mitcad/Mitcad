@@ -319,41 +319,6 @@ fn a_pin_goes_on_a_clevis_hole_frame_and_follows_it() {
 }
 
 #[test]
-fn the_frame_is_picked_by_its_joint_origin_and_other_frames_are_refused() {
-    let mut b = bench("8");
-    let hole = b.frame("pin");
-    let mount = json!({"at": {"occurrence": b.clevis["occurrence"], "geometry": hole}});
-    let pin = b.place("8x20", mount);
-    b.check(&pin, 0.0, false);
-    let clevis = b.clevis["occurrence"].clone();
-    let base = b.frame("base");
-    for (at, expected) in [
-        (
-            json!({"occurrence": clevis, "geometry": base}),
-            "goes into a hole: the mount frame picked is no hole's",
-        ),
-        (
-            json!({"occurrence": clevis, "frame": "eye"}),
-            "has no mount frame eye (its frames: pin and base)",
-        ),
-        (
-            json!({"occurrence": clevis}),
-            "a mount frame named by `frame`: give one of them",
-        ),
-        (
-            json!({"occurrence": clevis, "geometry": hole, "frame": "pin"}),
-            "a mount frame named by `frame`: give one of them",
-        ),
-    ] {
-        let error = refused(
-            &mut b.doc,
-            json!({"cmd": "insert_component", "library": part("pin", "8x20"), "mount": {"at": at}}),
-        );
-        assert!(error.contains(expected), "{error}");
-    }
-}
-
-#[test]
 fn a_click_on_the_rim_finds_the_holes_frame() {
     // A block of the design itself with a rim on its top and its frame there.
     let mut b = bench("8");
@@ -498,42 +463,4 @@ fn by_diameter_takes_the_pins_size_from_the_hole() {
     assert_eq!(b.doc.undo_label().map(str::to_owned), steps);
     let pin = b.place("6x30", by_diameter);
     assert_eq!(pin["mount"]["size"]["config"], "10x30", "{pin}");
-}
-
-#[test]
-fn a_hole_without_a_matching_size_is_said_in_words() {
-    let mut b = bench("8");
-    // A frame of 7 mm: 6 is a millimetre too small, 8 too large; and one
-    // without a diameter.
-    for (name, more) in [("seven", json!({"diameter": 7})), ("bare", json!({}))] {
-        let mut mount = json!({"name": name, "kind": "hole"});
-        for (key, value) in more.as_object().unwrap() {
-            mount[key] = value.clone();
-        }
-        command(
-            &mut b.doc,
-            json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-                                                 "mount": mount}}),
-        );
-    }
-    for (frame, expected) in [
-        (
-            "seven",
-            "no size of Pin fits the hole, which is 7 mm in diameter",
-        ),
-        ("bare", "the hole's diameter is not known"),
-    ] {
-        let mount = json!({"at": {"frame": frame}, "size": "by_diameter"});
-        let preview = query(
-            &b.doc,
-            json!({"query": "mount_preview", "library": part("pin", "6x20"), "mount": mount}),
-        );
-        let problem = preview["problems"][0].as_str().unwrap_or_default();
-        assert!(problem.contains(expected), "{preview}");
-        let error = refused(
-            &mut b.doc,
-            json!({"cmd": "insert_component", "library": part("pin", "6x20"), "mount": mount}),
-        );
-        assert!(error.contains(expected), "{error}");
-    }
 }

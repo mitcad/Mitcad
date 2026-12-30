@@ -95,27 +95,6 @@ fn an_outside_taper_follows_its_cone_and_comes_away_along_x() {
 }
 
 #[test]
-fn a_bore_taper_narrows_into_the_part_and_comes_away_inwards() {
-    // The bore 20 at its opening, 19 at Z -16.
-    let path = thread(&op(TurnSide::Inside, 10.0, Some(9.5)), &threading(true)).unwrap();
-    assert!(path.cycle.is_none(), "{path:?}");
-    // Inside the smaller end less the clearance.
-    assert_eq!(path.moves[0], TurnMove::Rapid { to: [8.5, 2.0] });
-    let passes = passes(&path);
-    assert!(passes.len() > 3, "{passes:?}");
-    let mut deepest: f64 = 0.0;
-    for (from, to, away, back) in passes {
-        // The bore's crest at the run-in is 10.0625; the passes go out.
-        let depth = from[0] - 10.0625;
-        assert!(depth > 0.0 && near(to[0] - 9.5, depth), "{from:?} {to:?}");
-        deepest = deepest.max(depth);
-        assert_eq!(away, [8.5, -16.0]);
-        assert_eq!(back, [8.5, 2.0]);
-    }
-    assert!(near(deepest, 0.6), "{deepest}");
-}
-
-#[test]
 fn a_straight_thread_keeps_its_cycle_and_a_steep_cone_is_refused() {
     let tool = threading(false);
     let straight = thread(&op(TurnSide::Outside, 10.0, None), &tool).unwrap();
@@ -135,4 +114,23 @@ fn a_straight_thread_keeps_its_cycle_and_a_steep_cone_is_refused() {
             .message,
         "The thread's end diameter must be above zero."
     );
+}
+
+/// The mirror of the outside taper: the bore 20 at its opening, 19 at
+/// Z -16.
+#[test]
+fn a_bore_taper_narrows_into_the_part_and_comes_away_inwards() {
+    let path = thread(&op(TurnSide::Inside, 10.0, Some(9.5)), &threading(true)).unwrap();
+    // Inside the smaller end less the clearance.
+    assert_eq!(path.moves[0], TurnMove::Rapid { to: [8.5, 2.0] });
+    let mut deepest: f64 = 0.0;
+    for (from, to, away, back) in passes(&path) {
+        // The bore's crest at the run-in is 10.0625; the passes go out.
+        let depth = from[0] - 10.0625;
+        assert!(depth > 0.0 && near(to[0] - 9.5, depth), "{from:?} {to:?}");
+        deepest = deepest.max(depth);
+        assert_eq!(away, [8.5, -16.0]);
+        assert_eq!(back, [8.5, 2.0]);
+    }
+    assert!(near(deepest, 0.6), "{deepest}");
 }

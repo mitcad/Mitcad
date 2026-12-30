@@ -36,27 +36,56 @@ key in every one of them; a key given on a context's row is its own
 there, and the command's row then shows Varies. To make S draw a spline
 in sketches, for example, give Command Search F3 in its Sketch row and S
 to Fit Point Spline: S still opens the search in the 3D view. When two
-commands that work in the same context get the same key, OK says so ("S
+commands that work in the same context get the same key, Apply and OK say so ("S
 is used by both Command Search and Fit Point Spline in a sketch") and
 selects the row to change. A single key that is the start of a three-key
 sequence clashes too, since it would always run first and the sequence
 never: E for Extrude and E, X, C for another command in the 3D view make
-OK say "E (Extrude) is the start of E, X, C (…) in the 3D view. Change one
+them say "E (Extrude) is the start of E, X, C (…) in the 3D view. Change one
 of them." Saved keys that clash this way are disabled until you change
 them, as other clashes are. A sequence just one key longer does not clash
 (see *Shortcuts that start alike* below).
 
-**Finding commands in Keyboard Shortcuts.** Three controls arrange the
+**Working with Keyboard Shortcuts open.** The window stays open while you
+work in the design. **Apply** saves the shortcuts and keeps it open, so that
+you can try a new key at once: click the view and press it. **OK** saves and
+closes. **Cancel** and Esc drop only what you changed since you last chose
+Apply. Look for a command on other toolbar tabs and in other workspaces
+meanwhile: the window keeps its search, its set, the selected row and the
+changes you have not saved. What you type in the window stays there and
+starts no command.
+
+To go to a command's row, hold Ctrl (Cmd on macOS) and click its toolbar
+button or its row in a menu. The command does not start; Keyboard Shortcuts
+opens at it, or comes to the front if it is open already, also when a filter
+or a folded heading hid the row and for a command that is unavailable now.
+Then press Enter and the new key. **Change Keyboard Shortcut…** in the
+right-click menu of a button or a menu row does the same.
+
+Each design's window has its own Keyboard Shortcuts, and it goes and comes
+with the design's tab. What you save in one shows in the others too, beside
+the changes you have not saved there. When both changed the same command,
+MitCad asks before it replaces the other window's key. If you close a design
+while its Keyboard Shortcuts has changes, MitCad asks whether to save them.
+
+**Finding commands in Keyboard Shortcuts.** Four controls arrange the
 list, and MitCad remembers them for the next time you open the window:
 
 - **Command** (the column's header) sorts the commands: click it for A to
   Z, again for Z to A, and once more for the original order. From the
   keyboard, press Tab until the header has a frame around it (it comes
-  after **Group by toolbar**), then press Space for each next order.
+  after **Remember expanded rows**), then press Space for each next order.
 - **Group by toolbar** lists the commands under the toolbar's tabs and
   groups, such as *Sketch › Create*, and the commands on no tab under
   **General**. The headings fold and unfold; the tab you are on is open
   when the window opens. A sorted list sorts the headings too.
+- **Remember expanded rows** opens the window with the same tabs, groups and
+  commands expanded and collapsed as you left them, also in another design
+  and after a restart. Check it when the list is as you like it; what you
+  expand or collapse later is remembered too, whether you choose OK or
+  Cancel. A search or a conflict still opens the rows it finds, for that time
+  only. Clear the check box to forget the arrangement: the next time the
+  window opens with the tab you are on expanded.
 - The list beside the contexts shows **All Commands**, only those **With
   Shortcuts** (what you can press now), or only those **Without
   Shortcuts** (what you can still give a key).
@@ -70,7 +99,7 @@ Navigation Bar**.
 **Shortcut sets.** Keep several sets of shortcuts and switch between them,
 for example one for a full keyboard and one for a laptop. **Shortcut set**
 at the top of Keyboard Shortcuts lists them. Choose one and the rows show
-its keys; OK puts it to use at once in the shortcuts, the menus, the
+its keys; Apply or OK puts it to use at once in the shortcuts, the menus, the
 tooltips and the Keyboard and Mouse Overview, and MitCad starts with it
 from then on. **MitCad Default** has the built-in shortcuts and never
 changes. To make a set of your own, choose the set to start from, choose
@@ -79,10 +108,10 @@ new set has the keys shown, the changes you have not saved yet included.
 If you change a key in MitCad Default, MitCad asks for the name of a new
 set first; Cancel leaves the key as it was.
 
-You can go from set to set and change keys in each before you click OK,
-which saves them all. When a changed set has a conflict, OK shows that set
-with the row to change and saves nothing until you have put it right.
-Cancel leaves every set and the keys in use as they were. Restore Defaults
+You can go from set to set and change keys in each before you click Apply or
+OK, which save them all. When a changed set has a conflict, they show that set
+with the row to change and save nothing until you have put it right.
+Cancel leaves every set and the keys in use as you last saved them. Restore Defaults
 gives the set shown the built-in keys; the other sets keep theirs. If you
 had changed shortcuts before MitCad had sets, they still work and are the
 set **Custom**.
@@ -105,7 +134,7 @@ just the rows whose key clashes. Each such row shows its key in red with
 an error icon, and its tooltip (also read by screen readers) says what
 clashes: "A is used by both Hide/Show Constraints and Dimensions and
 Origins in a sketch. Change one of them." The marks go as soon as you
-change or clear one of the two keys, and OK saves the change. Press a
+change or clear one of the two keys, and Apply or OK saves the change. Press a
 disabled key where it does nothing (A in the 3D view, for example), and
 the message band says which keys clash, with **Open Keyboard Shortcuts**:
 it opens the window on that key's conflicts in the context where they
@@ -373,11 +402,12 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Fit | F6 | Fit the design to the view. If something is selected, Fit shows the selection. If some bodies are isolated, Fit shows only the isolated bodies. Components placed so far away that the rest would be too small to see are left out; select one and use Fit to see it |
 | Zoom to Scale… | | In the View menu: show the design at a typed scale on the screen, 1:1 at real size, from the screen's calibration or the size the system reports. No key until you give it one in Tools › Keyboard Shortcuts ([Zoom to scale](the-window.md#zoom-to-scale)) |
 | Full Screen | F11 | In the View menu: show the window over the whole screen without its frame and the desktop's bars, and back as it was. On a Mac the system's ⌃⌘F instead. If another command has F11 as a key you gave it, it keeps it and Full Screen has none ([The window](the-window.md#the-window)) |
+| Switch to Design, Switch to Simulate, Switch to Make, Switch to Render, Switch to Drawing | | Change the workspace as the workspace selector does: the tab you used last there, the Rendered view for Render, the design's drawing or Create Drawing for Drawing. Unavailable while you edit a sketch, on the Start page and for a workspace whose tabs are all hidden. No key until you give them one in Tools › Keyboard Shortcuts ([Layouts](the-window.md#layouts)) |
 | Quick Snapshot | Ctrl+Alt+E (Cmd+Option+E on macOS) | In the View menu: save the view as it is, at its own size, as the next numbered image in the folder of the design (`Bracket_001.png`, `Bracket_002.png`, …), without a dialog, in every workspace; with a drawing open, its sheet as shown. On Windows AltGr+E is the same key: while you type in a text field it types its character (€ on many keyboards) and saves no picture. Preferences › Files and Saving › Quick Snapshot format chooses PNG or JPEG ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
 | OK, Cancel | Enter, Esc | Accept or cancel a command. Esc also clears the selection |
 | OK and Share with AI | Alt+Enter (Option+Return on macOS) | In the Add Comment panel: add the comment and let the AI assistants on this computer read it, with its images ([Instructions for AI assistants and what they may read](work-with-an-agent-through-comments.md#instructions-for-ai-assistants-and-what-they-may-read)) |
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key (search for "last command" to find it): give it another key there, Space for example, in the 3D View and Sketch contexts. That key repeats the last command of what you are working in: in the 3D view the last model command you started (Extrude, Create Sketch and so on; not view, file, selection commands, Undo or Redo); in a sketch the last sketch tool or sketch command with a panel, once its tool has ended; in an open drawing the last drawing tool you started, such as Dimension, never a model command, so the drawing stays open. A field, a list, a check box or a button with the focus still gets the key as before. Enter repeats only in the 3D view |
-| Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches and construction geometry, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
+| Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches, construction geometry and joint origins, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Transparent | Ctrl+T (Cmd+T on macOS) | Outside sketches: make the selected bodies and components transparent, in the view or in the Browser. When all of them are transparent, make them opaque. One Undo step undoes it. If another command has this key as a key you gave it, it keeps it and Transparent has none ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Isolate, Unisolate | | Outside sketches: show only the selected bodies and components, or everything again. No key until you give them one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Open Linked Design | | Outside sketches: open the linked design of the selected component, or of a body of it, in a tab of its own. No key until you give it one in Tools › Keyboard Shortcuts ([Components and assemblies](components-and-assemblies.md#components-and-assemblies)) |
@@ -459,6 +489,7 @@ submenus.
   - Box, Cylinder, Tube, Cone, Sphere, Torus, Coil ([Placing a feature](more-features.md#placing-a-feature))
   - Pipe
   - Wing ([Wing](create-features.md#wing))
+  - Propeller ([Propeller](create-features.md#propeller))
 - Patterns ([Patterns](create-features.md#patterns)):
   - Pattern › Rectangular Pattern, Circular Pattern, Pattern on Path,
     Pattern at Points
@@ -466,6 +497,9 @@ submenus.
   - Thicken ([Surface modeling](more-features.md#surface-modeling))
   - Boundary Fill ([Boundary Fill](more-features.md#boundary-fill))
 - Curves › (the same curve commands as the Surface tab's Curves group)
+  - 3D Curves › Line, 3-Point Arc, Center Point Arc, Tangent Arc, Fit Point
+    Spline, Control Point Spline: draw the curve in a new 3D sketch
+    ([3D sketches](sketches.md#3d-sketches))
   - Intersection Curve ([Intersection Curve](create-features.md#intersection-curve))
   - Projected Curve ([Projected Curve](create-features.md#projected-curve))
   - Helix Curve ([Helix Curve](create-features.md#helix-curve))
@@ -514,6 +548,9 @@ The other long menus have sections with lines between them too.
   - Fill Cavity ([Fill Cavity](modify-features.md#fill-cavity))
   - Split Face
   - Delete Face
+  - Synchronous Modeling: Linear Dimension, Radial Dimension, and Move Face,
+    Offset Face, Replace Face, Offset Surface and Delete Face again
+    ([Synchronous Modeling](modify-features.md#synchronous-modeling))
 - Bodies:
   - Combine
   - Split Body
@@ -613,6 +650,13 @@ later does not repeat it). The result is kept as it is:
   unchanged, and with Keep Tools off the tool bodies go. Bodies that do
   not meet at all cannot be intersected, as before.
 
+**Intersect** keeps the volume that solid bodies share. A surface body,
+such as a Loft or an Extrude made as a surface, has no volume, so an
+Intersect whose target is one, or whose tools are all surface bodies,
+fails and names it: "Body1 is a surface body, which has no volume". Pick a
+solid body instead, or give the surface a thickness with **Thicken**
+first. Your picks stay in the panel, so you can change just the one.
+
 When a **Cut** or an **Intersect** of bodies that overlap cannot be
 built, the Combine fails and says so rather than leave the target whole:
 "the cut removes nothing though the bodies overlap: … move, turn or
@@ -620,6 +664,11 @@ resize the cutting shape a little and try again". No body changes: the
 target stays as it was and the tool bodies stay too, whatever Keep Tools
 says. A tool you pasted and turned into place with Move/Copy cuts where
 you see it, as a body made there does.
+
+A **Cut** parts a body only along the cutting shape. When the result would
+come apart anywhere else, the cut fails and says so: "the cut takes the body
+apart where the cutting shape does not reach: … move, turn or resize the
+cutting shape a little and try again". The body stays as it was.
 
 When a **Join** cannot keep a body, the Combine fails and names the
 body and what it could not be joined to, for example "Body57 could not be
@@ -1170,9 +1219,10 @@ choose what to select without going back to Solid.
   Normal;
   Match Surface, Fair Surface, Rebuild Surface; Thicken, Boundary Fill.
   Buttons: Trim and Thicken.
-- **Curves:** the curves that go with surfaces: Curve on Face,
-  Isoparametric Curve; Blend Curve (a bridge between the ends of curves or
-  edges), Intersection Curve (a curve from two sketches at an angle, where
+- **Curves:** 3D Curves (lines, arcs and splines drawn in a new 3D sketch,
+  see [3D sketches](sketches.md#3d-sketches)); the curves that go with
+  surfaces: Curve on Face, Isoparametric Curve; Blend Curve (a bridge
+  between the ends of curves or edges), Intersection Curve (a curve from two sketches at an angle, where
   surfaces or bodies meet, or a plane's section), Silhouette Curve (where
   faces turn away from a direction), Projected Curve
   (curves projected onto faces); Offset Curve; Helix Curve, 3D

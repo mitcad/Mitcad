@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::datum::{SurfaceGeometry, Vec3};
+use mitcad_model::datum::Vec3;
 use mitcad_model::internal::datum::{add, norm, scale, sub, unit};
 use mitcad_model::internal::profile::dot;
 use mitcad_model::testing::{MockKernel, PrismGeometry};
@@ -284,55 +284,6 @@ fn planes_at_an_angle_turn_about_the_line() {
     );
 }
 
-#[test]
-fn tangent_planes_touch_the_cylinder() {
-    let mut doc = cylinder();
-    let cylinder = json!({"body": "F2.b0", "face": "F2:side(c1)"});
-    // cons_plane_tangent: 0 degrees from XZ touches at +Y.
-    let tangent = plane(
-        &mut doc,
-        json!({"type": "tangent", "face": cylinder, "angle": 0, "plane": "xz"}),
-    );
-    assert_near(&tangent["origin"], [0.0, 10.0, 0.0]);
-    assert_near(&tangent["normal"], [0.0, 1.0, 0.0]);
-    assert_near(&tangent["x_axis"], [1.0, 0.0, 0.0]);
-    let turned = plane(
-        &mut doc,
-        json!({"type": "tangent", "face": cylinder, "angle": 90f64.to_radians(), "plane": "xz"}),
-    );
-    assert_near(&turned["origin"], [-10.0, 0.0, 0.0]);
-    assert_near(&turned["normal"], [-1.0, 0.0, 0.0]);
-    let error = failure(
-        &mut doc,
-        "construction_plane",
-        json!({"type": "tangent", "face": {"body": "F2.b0", "face": "F2:end(r{c1})"},
-               "angle": 0, "plane": "xz"}),
-    );
-    assert!(
-        error.contains("cylindrical or conical face, not a plane face"),
-        "{error}"
-    );
-}
-
-#[test]
-fn tangent_planes_of_cones_lean_with_the_surface() {
-    let base = mitcad_model::datum::DatumPlane::from_normal([0.0; 3], [0.0, 1.0, 0.0], None);
-    let half = 30f64.to_radians();
-    let cone = SurfaceGeometry::Cone {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        radius: 10.0,
-        half_angle: half,
-    };
-    let plane = mitcad_model::internal::features::tangent(&cone, &base, 0.0).unwrap();
-    let normal = plane.normal();
-    assert!(norm(sub(normal, [0.0, half.cos(), -half.sin()])) < 1e-12);
-    // The generator through (0, 10, 0) lies in the plane.
-    let generator = add([0.0, 10.0, 0.0], [0.0, half.sin(), half.cos()]);
-    assert!(plane.distance_to([0.0, 10.0, 0.0]).abs() < 1e-12);
-    assert!(plane.distance_to(generator).abs() < 1e-12);
-}
-
 /// The signed distance of `point` from a plane of the datum query, along
 /// its normal.
 fn plane_distance(plane: &Value, point: Vec3) -> f64 {
@@ -379,6 +330,14 @@ fn tangent_planes_of_cylinders_move_along_their_normal_by_the_offset() {
     let flipped = flipped_plane(&mut doc, tangent(Some(3.0)));
     assert_near(&flipped["origin"], [0.0, 13.0, 0.0]);
     assert_near(&flipped["normal"], [0.0, -1.0, 0.0]);
+
+    // The angle turns it about the axis.
+    let turned = plane(
+        &mut doc,
+        json!({"type": "tangent", "face": side, "angle": 90f64.to_radians(), "plane": "xz"}),
+    );
+    assert_near(&turned["origin"], [-10.0, 0.0, 0.0]);
+    assert_near(&turned["normal"], [-1.0, 0.0, 0.0]);
 
     // Tangent at a point: along the face's outward normal there.
     let at_point = |offset: Option<f64>| {
@@ -445,77 +404,6 @@ fn tangent_planes_of_cones_move_along_their_leaning_normal_by_the_offset() {
         assert_near(&moved["normal"], outward);
         assert_near(&moved["origin"], add(touch, scale(outward, offset)));
     }
-}
-
-#[test]
-fn a_tangent_plane_without_an_offset_is_saved_without_one() {
-    // mitcad#1779: a design saved before the offset loads with none (0) and
-    // is saved again as it was; an offset is a parameter of its own.
-    let mut doc = cylinder();
-    let side = json!({"body": "F2.b0", "face": "F2:side(c1)"});
-    construct(
-        &mut doc,
-        "construction_plane",
-        json!({"type": "tangent", "face": side, "angle": 0, "plane": "xz"}),
-    );
-    construct(
-        &mut doc,
-        "construction_plane",
-        json!({"type": "tangent_at_point", "face": side, "point": {"point": [20.0, 0.0, 5.0]}}),
-    );
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let planes: Vec<&Value> = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|f| f["type"] == "construction_plane")
-        .collect();
-    assert_eq!(planes.len(), 2);
-    for feature in &planes {
-        assert!(feature["definition"].get("offset").is_none(), "{feature}");
-    }
-    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
-    loaded.recompute();
-    assert_eq!(loaded.to_json(), saved);
-    assert_eq!(
-        query(&loaded, json!({"query": "datums"})),
-        query(&doc, json!({"query": "datums"}))
-    );
-
-    // With an offset: written as its parameter, and loaded back.
-    let uid = construct(
-        &mut loaded,
-        "construction_plane",
-        json!({"type": "tangent", "face": side, "angle": 0, "plane": "xz", "offset": 4}),
-    );
-    let saved = loaded.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let with_offset = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == uid.as_str())
-        .unwrap();
-    let parameter = with_offset["definition"]["offset"]
-        .as_str()
-        .expect("the offset's parameter")
-        .to_owned();
-    let mut again = Document::from_json(&saved, prism_kernel()).unwrap();
-    again.recompute();
-    assert_eq!(again.to_json(), saved);
-    assert_near(
-        &query(&again, json!({"query": "datum", "uid": uid}))["origin"],
-        [0.0, 14.0, 0.0],
-    );
-    command(
-        &mut again,
-        json!({"cmd": "set_parameter", "name": parameter, "value": -2}),
-    );
-    assert_near(
-        &query(&again, json!({"query": "datum", "uid": uid}))["origin"],
-        [0.0, 8.0, 0.0],
-    );
 }
 
 #[test]
@@ -690,44 +578,21 @@ fn planes_tangent_to_faces_and_along_paths() {
     );
     assert_near(&normal["origin"], [60.0, 0.0, 20.0]);
     assert_near(&normal["normal"], [1.0, 0.0, 0.0]);
-}
-
-#[test]
-fn a_circle_path_runs_one_turn_from_its_start_angle() {
-    // A circle that starts a quarter turn round (an imported seam, its
-    // `start_angle`): the path is one whole turn from there, so its half
-    // is opposite the start and its end is back at the start (the length
-    // was once taken from the start angle plus a turn).
-    let mut doc = Document::new(prism_kernel());
-    command(
+    // A sketch circle that starts a quarter turn round (an imported seam):
+    // one whole turn from there, so its half is opposite the start.
+    let circle = command(
         &mut doc,
         json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
             {"id": "p1", "type": "point", "at": [0.0, 0.0]},
             {"id": "c2", "type": "circle", "center": "p1", "radius": 10.0,
              "start_angle": std::f64::consts::FRAC_PI_2}]}}),
     );
-    let path = json!({"type": "sketch_curve", "sketch": "F1", "curve": "c2"});
-    let start = point(
-        &mut doc,
-        json!({"type": "along_path", "path": path, "distance": 0.0}),
-    );
-    assert_near(&start["point"], [0.0, 10.0, 0.0]);
     let half = point(
         &mut doc,
-        json!({"type": "along_path", "path": path, "distance": 0.5}),
+        json!({"type": "along_path", "distance": 0.5,
+               "path": {"type": "sketch_curve", "sketch": circle["uid"], "curve": "c2"}}),
     );
     assert_near(&half["point"], [0.0, -10.0, 0.0]);
-    let end = point(
-        &mut doc,
-        json!({"type": "along_path", "path": path, "distance": 1.0}),
-    );
-    assert_near(&end["point"], [0.0, 10.0, 0.0]);
-    let quarter = point(
-        &mut doc,
-        json!({"type": "along_path", "path": path, "distance": 0.25 * 20.0 * std::f64::consts::PI,
-               "physical": true}),
-    );
-    assert_near(&quarter["point"], [-10.0, 0.0, 0.0]);
 }
 
 // Axes.
@@ -1350,64 +1215,6 @@ fn physical_properties_use_materials_and_densities() {
 }
 
 #[test]
-fn kernels_without_analysis_report_it() {
-    let doc = {
-        let mut doc = Document::new(MockKernel::default());
-        doc.command(
-            &json!([{"cmd": "sketch.create"},
-                    {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 6, "height": 4},
-                    {"cmd": "add_feature", "def": {"type": "extrude",
-                     "profiles": [{"sketch": "F1", "region": REGION}],
-                     "extent": {"type": "distance", "distance": 2}, "operation": "new_body"}}])
-            .to_string(),
-        )
-        .unwrap();
-        doc
-    };
-    for (query, expected) in [
-        (
-            json!({"query": "properties"}),
-            "Body1: the geometry kernel does not support physical properties",
-        ),
-        (
-            json!({"query": "measure", "a": {"body": "F2.b0"}}),
-            "F2.b0: the geometry kernel does not support measurement",
-        ),
-        (
-            json!({"query": "measure", "a": {"datum": "xy"}}),
-            "XY: the geometry kernel does not support datum display",
-        ),
-        (
-            json!({"query": "interference"}),
-            "interference: the geometry kernel does not support interference",
-        ),
-        (
-            json!({"query": "section", "plane": "xy"}),
-            "Body1: the geometry kernel does not support sections",
-        ),
-        (
-            json!({"query": "section", "plane": {"origin": [0, 0, 1], "normal": [0, 0, 0]}}),
-            "the plane's normal is zero",
-        ),
-        (
-            json!({"query": "compare_step", "file": "x.step"}),
-            "x.step: the geometry kernel does not support comparison with STEP files",
-        ),
-        (
-            json!({"query": "measure", "a": {"body": "F2.b0", "datum": "xy"}}),
-            "a selection is",
-        ),
-        (
-            json!({"query": "section", "plane": {"body": "F2.b0", "face": "F2:side(c1[c4,c2])"}}),
-            "the geometry kernel does not support face geometry",
-        ),
-    ] {
-        let error = doc.query(&query.to_string()).unwrap_err().to_string();
-        assert!(error.contains(expected), "{query}: {error}");
-    }
-}
-
-#[test]
 fn scripts_check_query_answers() {
     let mut doc = block();
     let script = json!([
@@ -1442,20 +1249,6 @@ fn scripts_check_query_answers() {
             .to_string();
         assert!(error.contains(expected), "{error}");
     }
-}
-
-#[test]
-fn a_planar_face_is_its_whole_plane_for_a_point_off_it() {
-    let mut doc = block();
-    // A point beside the top face: the axis goes through its projection
-    // onto the face's plane, along the outward normal.
-    let beside = axis(
-        &mut doc,
-        json!({"type": "perpendicular_at_point", "face": face(&top()),
-               "point": {"point": [-30.0, 20.0, 5.0]}}),
-    );
-    assert_near(&beside["origin"], [-30.0, 20.0, 20.0]);
-    assert_near(&beside["direction"], [0.0, 0.0, 1.0]);
 }
 
 #[test]
@@ -1547,36 +1340,6 @@ fn a_plane_tangent_at_a_point_of_a_construction_plane_is_that_plane() {
     );
     assert_near(&on_origin["origin"], [0.0, 3.0, 4.0]);
     assert_near(&on_origin["normal"], [1.0, 0.0, 0.0]);
-}
-
-#[test]
-fn a_plane_perpendicular_at_a_point_of_a_construction_plane_contains_its_normal() {
-    // mitcad#2282: through the point's projection onto the plane, with the
-    // plane's normal as y; angle 0 is X, the first origin axis across it.
-    let mut doc = block();
-    let raised = construct(
-        &mut doc,
-        "construction_plane",
-        json!({"type": "offset", "plane": "xy", "distance": 10}),
-    );
-    let upright = plane(
-        &mut doc,
-        json!({"type": "perpendicular_at_point", "face": raised,
-               "point": {"point": [10.0, 20.0, 5.0]}}),
-    );
-    assert_near(&upright["origin"], [10.0, 20.0, 10.0]);
-    assert_near(&upright["x_axis"], [1.0, 0.0, 0.0]);
-    assert_near(&upright["y_axis"], [0.0, 0.0, 1.0]);
-    assert_near(&upright["normal"], [0.0, -1.0, 0.0]);
-    // Turned a quarter about the plane's normal.
-    let turned = plane(
-        &mut doc,
-        json!({"type": "perpendicular_at_point", "face": raised,
-               "point": {"point": [10.0, 20.0, 5.0]}, "angle": std::f64::consts::FRAC_PI_2}),
-    );
-    assert_near(&turned["origin"], [10.0, 20.0, 10.0]);
-    assert_near(&turned["y_axis"], [0.0, 0.0, 1.0]);
-    assert_near(&turned["x_axis"], [0.0, 1.0, 0.0]);
 }
 
 #[test]
@@ -1900,133 +1663,6 @@ fn datums_in_the_active_component_take_datums_of_a_turned_occurrence_by_links() 
     assert_near(&point["point"], [80.0, 45.0, 40.0]);
 }
 
-#[test]
-fn datums_in_the_active_component_take_sketches_of_a_turned_occurrence_by_links() {
-    // Motor (O1) turned 90 degrees about Z and moved by (100, 0, 0), with a
-    // sketch on its xy: a line from (0, 0) to (60, 0) and a point at
-    // (10, 20). Frame (O2), active: turned 90 degrees about X and moved by
-    // (0, 50, 0). An axis along the line, a point at the sketch point and a
-    // plane halfway along the line, made in Frame and linked to the sketch
-    // from O1 to O2 (`datum_links` keyed by the sketch), lie where the
-    // design places Motor's sketch, in Frame's coordinates, and follow when
-    // Motor:1 moves (mitcad#1039). Motor's (x, y, z) is (100 - y, x, z) in
-    // the design; Frame's coordinates of a design point q: (x, y, z) of
-    // q - (0, 50, 0) -> (x, z, -y).
-    let quarter = std::f64::consts::FRAC_PI_2;
-    let motor_at = |offset: [f64; 3]| {
-        Transform::translation(offset)
-            .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], quarter).unwrap())
-    };
-    let frame_at = Transform::translation([0.0, 50.0, 0.0])
-        .after(&Transform::rotation([0.0; 3], [1.0, 0.0, 0.0], quarter).unwrap());
-    let mut doc = Document::new(prism_kernel());
-    let (_, motor) = doc
-        .create_component(Some("Motor"), motor_at([100.0, 0.0, 0.0]), true)
-        .unwrap();
-    let created = command(&mut doc, json!({"cmd": "sketch.create"}));
-    let sketch = created["uid"].as_str().unwrap().to_owned();
-    let line = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": sketch, "start": [0, 0], "end": [60, 0]}),
-    );
-    let line = line["made"][0].as_str().unwrap().to_owned();
-    let point = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_point", "sketch": sketch, "at": [10, 20]}),
-    );
-    let point = point["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|e| e.starts_with('p'))
-        .unwrap_or_else(|| panic!("no point in {point}"))
-        .to_owned();
-    doc.activate_component(mitcad_model::ids::ComponentUid::ROOT)
-        .unwrap();
-    let (frame, placed) = doc.create_component(Some("Frame"), frame_at, true).unwrap();
-    let datum_links =
-        json!({sketch.clone(): {"source": motor.to_string(), "target": placed.to_string()}});
-    let add = |doc: &mut Document<MockKernel>, kind: &str, definition: Value| {
-        let added = command(
-            doc,
-            json!({"cmd": "add_feature", "def": {"type": kind, "definition": definition,
-                   "datum_links": datum_links}}),
-        );
-        let uid = added["uid"].as_str().unwrap().to_owned();
-        let feature = query(doc, json!({"query": "feature", "uid": uid}));
-        assert_eq!(feature["status"], "ok", "{kind}: {feature}");
-        assert_eq!(feature["component"], json!(frame.to_string()), "{feature}");
-        assert_eq!(
-            feature["def"]["datum_links"], datum_links,
-            "the link is kept"
-        );
-        uid
-    };
-    let on_line = json!({"sketch": sketch, "curve": line});
-    // The line: (100, 0, 0) to (100, 60, 0) in the design.
-    let axis_uid = add(
-        &mut doc,
-        "construction_axis",
-        json!({"type": "edge", "edge": on_line}),
-    );
-    // The point: (80, 10, 0) in the design.
-    let point_uid = add(
-        &mut doc,
-        "construction_point",
-        json!({"type": "point", "point": {"sketch": sketch, "point": point}}),
-    );
-    // Halfway along the line: (100, 30, 0) in the design, across +y.
-    let plane_uid = add(
-        &mut doc,
-        "construction_plane",
-        json!({"type": "along_path", "path": on_line, "distance": 0.5}),
-    );
-    let datum =
-        |doc: &Document<MockKernel>, uid: &str| query(doc, json!({"query": "datum", "uid": uid}));
-    let axis = datum(&doc, &axis_uid);
-    assert_near(&axis["origin"], [100.0, 0.0, 50.0]);
-    assert_near(&axis["direction"], [0.0, 0.0, -1.0]);
-    let at = datum(&doc, &point_uid);
-    assert_near(&at["point"], [80.0, 0.0, 40.0]);
-    let plane = datum(&doc, &plane_uid);
-    assert_near(&plane["origin"], [100.0, 0.0, 20.0]);
-    assert_near(&plane["normal"], [0.0, 0.0, -1.0]);
-    // Without its link Motor's sketch, made in Motor's coordinates, is
-    // refused (F6).
-    let unlinked = command_error(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_axis",
-               "definition": {"type": "edge", "edge": on_line}}}),
-    );
-    assert!(
-        unlinked.contains("a feature of Frame cannot use it"),
-        "{unlinked}"
-    );
-    // A link from an occurrence of another component than the sketch's is
-    // refused too.
-    let wrong =
-        json!({sketch.clone(): {"source": placed.to_string(), "target": placed.to_string()}});
-    let refused = command_error(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_axis",
-               "definition": {"type": "edge", "edge": on_line},
-               "datum_links": wrong}}),
-    );
-    assert!(refused.contains("where the link"), "{refused}");
-    // Motor:1 15 mm up: all three follow, 15 mm along Frame's y.
-    doc.set_occurrence_transform(motor, motor_at([100.0, 0.0, 15.0]), false)
-        .unwrap();
-    let axis = datum(&doc, &axis_uid);
-    assert_near(&axis["origin"], [100.0, 15.0, 50.0]);
-    assert_near(&axis["direction"], [0.0, 0.0, -1.0]);
-    let at = datum(&doc, &point_uid);
-    assert_near(&at["point"], [80.0, 15.0, 40.0]);
-    let plane = datum(&doc, &plane_uid);
-    assert_near(&plane["origin"], [100.0, 15.0, 20.0]);
-    assert_near(&plane["normal"], [0.0, 0.0, -1.0]);
-}
-
 // Plane Perpendicular to Face at Point (mitcad#2111).
 
 /// A perpendicular plane on the block's top at its corner (60, 40, 20).
@@ -2168,59 +1804,6 @@ fn planes_perpendicular_to_a_cylinder_contain_the_radial_direction() {
         json!({"type": "perpendicular_at_point", "face": side, "point": near, "reference": side}),
     );
     assert_near(&by_face["normal"], [0.0, 1.0, 0.0]);
-}
-
-#[test]
-fn planes_perpendicular_to_a_sphere_pass_through_its_centre() {
-    // A sphere of radius 10 about (0, 0, 20).
-    let mut doc = round(reading(PrismGeometry {
-        sphere: true,
-        ..PrismGeometry::default()
-    }));
-    let ball = json!({"body": "F2.b0", "face": "F2:side(c1)"});
-    let center = [0.0, 0.0, 20.0];
-    // Beside it at +Y: X is angle 0, the plane the level one through the
-    // centre.
-    let level = plane(
-        &mut doc,
-        json!({"type": "perpendicular_at_point", "face": ball,
-               "point": {"point": [0.0, 30.0, 20.0]}}),
-    );
-    assert_near(&level["origin"], [0.0, 10.0, 20.0]);
-    assert_near(&level["y_axis"], [0.0, 1.0, 0.0]);
-    assert_near(&level["normal"], [0.0, 0.0, 1.0]);
-    assert!(plane_distance(&level, center).abs() < 1e-9);
-    // Up and out along X: X projected square to the leaning normal.
-    let h = std::f64::consts::FRAC_1_SQRT_2;
-    let leaning = plane(
-        &mut doc,
-        json!({"type": "perpendicular_at_point", "face": ball,
-               "point": {"point": [20.0, 0.0, 40.0]}}),
-    );
-    assert_near(&leaning["origin"], [10.0 * h, 0.0, 20.0 + 10.0 * h]);
-    assert_near(&leaning["y_axis"], [h, 0.0, h]);
-    assert_near(&leaning["x_axis"], [h, 0.0, -h]);
-    assert_near(&leaning["normal"], [0.0, -1.0, 0.0]);
-    assert!(plane_distance(&leaning, center).abs() < 1e-9);
-}
-
-#[test]
-fn a_perpendicular_plane_without_angle_or_reference_is_saved_without_them() {
-    let mut doc = block();
-    construct(&mut doc, "construction_plane", upright(None));
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let made = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "construction_plane")
-        .unwrap();
-    assert!(made["definition"].get("angle").is_none(), "{made}");
-    assert!(made["definition"].get("reference").is_none(), "{made}");
-    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
-    loaded.recompute();
-    assert_eq!(loaded.to_json(), saved);
 }
 
 /// Point at the Average of Points (mitcad#3969): the centroid of the

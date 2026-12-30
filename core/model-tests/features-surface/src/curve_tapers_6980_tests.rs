@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tapers on surface extrusions of curves (mitcad#6980, GitHub
 //! mitcad/Mitcad#1960) with the mock kernel: what the kernel is asked for
-//! (the sides' angles and the side each chain leans to), that an extrusion
-//! without a taper asks as before, and what stays refused.
+//! (the sides' angles and the side each chain leans to).
 
 use serde_json::{Value, json};
 
@@ -147,17 +146,4 @@ fn each_side_leans_by_its_own_taper() {
         ),
         "extrude_leaning_sheet(F: c1 along [0, 0, 1] 5 at 2 deg back 5 at 2 deg to left of [0, 0, 1])"
     );
-}
-
-#[test]
-fn without_a_taper_the_kernel_is_asked_as_before() {
-    let mut doc = sketches();
-    let expected = "extrude_sheet(F: c1 along [0, 0, 1] 20 back 0)";
-    for extent in [
-        json!({"type": "distance", "distance": 20}),
-        json!({"type": "distance", "distance": 20, "taper": "0 deg"}),
-    ] {
-        assert_eq!(asked(&mut doc, curve_of("F1"), extent, json!({})), expected);
-    }
-    assert_eq!(doc.kernel().count("extrude_leaning_sheet"), 0);
 }

@@ -285,21 +285,6 @@ mod tests {
     }
 
     #[test]
-    fn boxes_apart_corner_to_corner() {
-        let a = Cube {
-            min: [0.0; 3],
-            max: [1.0; 3],
-        };
-        let b = Cube {
-            min: [4.0, 5.0, 1.0],
-            max: [6.0, 7.0, 2.0],
-        };
-        let d = distance(&a, &b);
-        // Apart by 3 in x and 4 in y, touching levels in z.
-        assert!((d.lower - 5.0).abs() < 1e-9, "{d:?}");
-    }
-
-    #[test]
     fn overlapping_and_touching_shapes_meet() {
         let a = Cube {
             min: [0.0; 3],

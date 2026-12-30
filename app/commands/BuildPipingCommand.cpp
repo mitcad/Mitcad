@@ -30,10 +30,19 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <Precision.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs_Orientation.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -73,12 +82,16 @@ const QString kComponent = QStringLiteral("component");
 const QString kSupplier = QStringLiteral("supplier");
 const QString kStandard = QStringLiteral("standard");
 const QString kConnectedEnd = QStringLiteral("connected_end");
+// The same with two ends: the button that turns the component round.
+const QString kTurnEnds = QStringLiteral("turn_ends");
 const QString kRotate = QStringLiteral("rotate");
 const QString kDepth = QStringLiteral("depth");
+const QString kAllowedAngle = QStringLiteral("allowed_angle");
 const QString kLength = QStringLiteral("length");
 const QString kTo = QStringLiteral("to");
 const QString kFlangeSet = QStringLiteral("flange_set");
 const QString kWeldSeam = QStringLiteral("weld_seam");
+const QString kModeledThreads = QStringLiteral("modeled_threads");
 // A hidden input: a library's download began or ended (getLibrary).
 const QString kFetched = QStringLiteral("fetched");
 // The component's other options, by their place in the answer; a library's
@@ -102,6 +115,9 @@ const QString kEditing = QStringLiteral("piping_editing");
 // The choice placed last at no end ({choice}): the next copy is not drawn
 // over it until a place is picked or a choice changes, as Place Component's.
 const QString kPlacedWith = QStringLiteral("piping_placed_with");
+// Whether a choice was changed in the panel since it opened ({yes}): the
+// first component is drawn from then on.
+const QString kTouched = QStringLiteral("piping_touched");
 // The length typed before To took over ({text}).
 const QString kLengthKept = QStringLiteral("piping_length_kept");
 // What the depth's field was last ({kind}): a depth typed for one way of
@@ -137,7 +153,7 @@ const cmd::Choices kSides = {
     {QStringLiteral("outside"), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Outside"))},
 };
 
-// The tiles' icons: "piping-shape-elbow-90" for elbow_90.
+// The icon rows' icons: "piping-shape-elbow-90" for elbow_90.
 QHash<QString, QString> iconsOf(const QString& family, const cmd::Choices& choices) {
   QHash<QString, QString> icons;
   for (const auto& [value, label] : choices) {
@@ -274,8 +290,30 @@ std::optional<Frame> frameFrom(const QJsonObject& at) {
 // How far off the pipe's axis an end shown for To may lie, mm.
 constexpr double kOnAxis = 0.01;
 
+// How much a pipe that runs to an end may stand aslant in its joints, by the
+// answer; 0 where the end has to be on the pipe's axis.
+double allowedAngle(const CommandState& state) {
+  return part(state, "allowed_angle").value(QStringLiteral("value")).toDouble();
+}
+
+// Whether a straight pipe from `from` can end at `at`: on its axis and
+// facing it, or as far aside as the angle allowed in its joints lets it.
+bool reaches(const Frame& from, const Frame& at, double allowed) {
+  const gp_Vec way(from.origin, at.origin);
+  const double along = way.Dot(gp_Vec(from.z));
+  if (along <= kOnAxis) {
+    return false;
+  }
+  if (allowed > 0.0) {
+    return way.Angle(gp_Vec(from.z)) <= allowed + 1e-9 && way.Reversed().Angle(gp_Vec(at.z)) <= allowed + 1e-9;
+  }
+  const gp_Vec beside = way - gp_Vec(from.z) * along;
+  return beside.Magnitude() <= kOnAxis && at.z.Dot(from.z) <= -1.0 + 1e-6;
+}
+
 // The ends a pick of `key` can be, by their places in the design's list:
-// the free ones; for To those on the pipe's axis that face it.
+// the free ones; for To those the pipe reaches. (A click on another end
+// picks it too, and the card says how far aside it is.)
 std::vector<int> offeredEnds(const CommandState& state, const QString& key) {
   std::vector<int> offered;
   const QJsonArray ends = endsOf(state);
@@ -290,13 +328,7 @@ std::vector<int> offeredEnds(const CommandState& state, const QString& key) {
     }
     if (key == kTo) {
       const std::optional<Frame> at = frameFrom(end.value(QStringLiteral("at")).toObject());
-      if (!from || !at || !isPipe(state)) {
-        continue;
-      }
-      const gp_Vec off(from->origin, at->origin);
-      const double along = off.Dot(gp_Vec(from->z));
-      const gp_Vec beside = off - gp_Vec(from->z) * along;
-      if (along <= kOnAxis || beside.Magnitude() > kOnAxis || at->z.Dot(from->z) > -1.0 + 1e-6) {
+      if (!from || !at || !isPipe(state) || !reaches(*from, *at, allowedAngle(state))) {
         continue;
       }
     }
@@ -392,6 +424,11 @@ bool offersWeld(const CommandState& state) {
   return !editing(state) && str(part(state, "choice"), "joint") == QStringLiteral("welded");
 }
 
+// A component without threads to model has null there.
+bool offersThreads(const CommandState& state) {
+  return answerOf(state).value(kModeledThreads).isBool();
+}
+
 // The fields of `build_piping` (an edit's: of `build_piping_edit`) as the
 // panel stands.
 QJsonObject fieldsOf(const CommandState& state, const CommandContext& context, QString& problem) {
@@ -409,7 +446,8 @@ QJsonObject fieldsOf(const CommandState& state, const CommandContext& context, Q
       fields.insert(QStringLiteral("weld_seam"), true);
     }
   }
-  for (const QString& key : {kRotate, kDepth}) {
+  fields.insert(kModeledThreads, state.checked(kModeledThreads));
+  for (const QString& key : {kRotate, kDepth, kAllowedAngle}) {
     if (given(state, key)) {
       fields.insert(key, state.expression(key));
     }
@@ -488,6 +526,16 @@ void ask(CommandState& state, const CommandContext& context) {
   state.setObject(kRefused, problem.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("text"), problem}});
 }
 
+QJsonArray withoutText(const QJsonArray& list, const QString& text) {
+  QJsonArray left;
+  for (const QJsonValue& value : list) {
+    if (value.toString() != text) {
+      left.append(value);
+    }
+  }
+  return left;
+}
+
 // A choice changed by hand: the model is asked with it, and it stays when an
 // end is clicked (`by_hand`).
 void chosen(const QString& key, const QJsonValue& value, bool byHand, CommandState& state,
@@ -500,10 +548,16 @@ void chosen(const QString& key, const QJsonValue& value, bool byHand, CommandSta
     if (!hand.contains(QJsonValue(key))) {
       hand.append(key);
     }
+    // A reducer turned round by hand takes the sizes it has that way, and a
+    // size chosen after that turns it again.
+    if (key == kConnectedEnd && str(part(state, "picked"), "shape") == QStringLiteral("reducer")) {
+      hand = withoutText(hand, QStringLiteral("options"));
+    }
     choice.insert(QStringLiteral("by_hand"), hand);
   }
   answer.insert(QStringLiteral("choice"), choice);
   state.setObject(kAnswer, answer);
+  state.setObject(kTouched, {{QStringLiteral("yes"), true}});
   ask(state, context);
 }
 
@@ -522,22 +576,26 @@ cmd::Choices namesOf(const QStringList& names) {
   return choices;
 }
 
-// The joints the program always shows; the others once a library has one.
-bool alwaysShown(const QString& joint) {
-  return joint == QStringLiteral("threaded") || joint == QStringLiteral("press") || joint == QStringLiteral("welded") ||
-         joint == QStringLiteral("flanged");
-}
-
-// Whether a tile's option is among the answer's, and with `possible` can be
-// chosen.
-bool tileThere(const CommandState& state, const char* list, const QString& option, bool possible) {
+// The options of an icon row that the answer lets choose now, in the row's own
+// order; every one while there is no answer to go by.
+cmd::Choices possibleOf(const CommandState& state, const char* list, const cmd::Choices& all) {
+  QStringList possible;
   for (const QJsonValue& value : answerOf(state).value(QLatin1String(list)).toArray()) {
     const QJsonObject entry = value.toObject();
-    if (str(entry, "name") == option) {
-      return !possible || entry.value(QStringLiteral("possible")).toBool();
+    if (entry.value(QStringLiteral("possible")).toBool()) {
+      possible << str(entry, "name");
     }
   }
-  return false;
+  if (possible.isEmpty()) {
+    return all;
+  }
+  cmd::Choices choices;
+  for (const auto& option : all) {
+    if (possible.contains(option.first)) {
+      choices.append(option);
+    }
+  }
+  return choices;
 }
 
 // --- The component's picture
@@ -583,14 +641,25 @@ bool drawn(const CommandState& state) {
   if (editing(state) || hasTarget(state)) {
     return true;
   }
-  const QJsonObject choice = part(state, "choice");
-  return !choice.value(QStringLiteral("by_hand")).toArray().isEmpty() &&
-         state.object(kPlacedWith).value(QStringLiteral("choice")).toObject() != choice;
+  return !state.object(kTouched).isEmpty() &&
+         state.object(kPlacedWith).value(QStringLiteral("choice")).toObject() != part(state, "choice");
+}
+
+// Where the insert `insert` places the component in the design.
+gp_Trsf insertedAt(const QJsonObject& insert, const CommandContext& context) {
+  if (!insert.contains(QStringLiteral("mount"))) {
+    return cmd::activeOf(context).world;
+  }
+  QJsonObject query = insert;
+  query.insert(QStringLiteral("query"), QStringLiteral("mount_preview"));
+  return trsfOf(context.queryObject(query).value(QStringLiteral("world")).toArray());
 }
 
 // The bodies in the component's own looks; none when the model does not say.
+// `stands`: where the component is when `shape` is not where the insert
+// places it.
 std::vector<PlacedBody> bodiesInOwnLook(Panel& panel, const QJsonObject& insert, const TopoDS_Shape& shape,
-                                        const CommandContext& context) {
+                                        const std::optional<gp_Trsf>& stands, const CommandContext& context) {
   if (shape.IsNull()) {
     return {};
   }
@@ -618,7 +687,18 @@ std::vector<PlacedBody> bodiesInOwnLook(Panel& panel, const QJsonObject& insert,
     panel.looksOf = key;
     panel.looks = looks;
   }
-  return placedBodiesOf(looks, shape);
+  // The placement turns grain directions only (mitcad#7659): asked when a
+  // body has one.
+  gp_Trsf placement;
+  if (looksHaveGrain(looks)) {
+    try {
+      placement = stands ? *stands : insertedAt(insert, context);
+    } catch (const std::exception&) {
+      // Refused there: the component is not placed so.
+      return {};
+    }
+  }
+  return placedBodiesOf(looks, shape, placement);
 }
 
 // Where an occurrence stands in the design.
@@ -646,6 +726,32 @@ QString targetText(const CommandState& state, const CommandContext& context, boo
   return log ? kind : context.itemText(picks.first());
 }
 
+// The angles of a pipe laid to an end aside in its two joints; none for one
+// that stands straight in them.
+QList<double> aslantAngles(const CommandState& state) {
+  QList<double> angles;
+  double widest = 0.0;
+  for (const QJsonValue& angle : part(state, "length").value(QStringLiteral("angles")).toArray()) {
+    // To a hundredth of a degree.
+    angles << std::round(angle.toDouble() * 180.0 / kPi * 100.0) / 100.0;
+    widest = std::max(widest, angles.last());
+  }
+  return widest > 0.0 ? angles : QList<double>();
+}
+
+// "6 mm aside, 0.3° in the joints", under the component's name.
+QString aslantText(const CommandState& state, const CommandContext& context) {
+  const QList<double> angles = aslantAngles(state);
+  if (angles.size() != 2) {
+    return {};
+  }
+  const double aside = part(state, "length").value(QStringLiteral("aside")).toDouble();
+  const QString off = cmd::lengthText(std::round(aside * 100.0) / 100.0, context);
+  return angles[0] == angles[1]
+             ? QObject::tr("%1 aside, %2° in the joints").arg(off, cmd::number(angles[0]))
+             : QObject::tr("%1 aside, %2° and %3° in the joints").arg(off, cmd::number(angles[0]), cmd::number(angles[1]));
+}
+
 // What the panel stands at, for the log and the UI tests.
 QString logText(const CommandState& state, const CommandContext& context) {
   const QJsonObject choice = part(state, "choice");
@@ -667,6 +773,15 @@ QString logText(const CommandState& state, const CommandContext& context) {
     text += QStringLiteral(", length %1%2")
                 .arg(QString::number(length.value(QStringLiteral("value")).toDouble(), 'f', 3),
                      length.value(QStringLiteral("run")).toBool() ? QStringLiteral(" to an end") : QString());
+  }
+  if (const QList<double> angles = aslantAngles(state); angles.size() == 2) {
+    text += QStringLiteral(", %1 aside at %2 and %3 deg")
+                .arg(QString::number(length.value(QStringLiteral("aside")).toDouble(), 'f', 2),
+                     cmd::number(angles[0]), cmd::number(angles[1]));
+  }
+  if (offersThreads(state)) {
+    text += QStringLiteral(", threads %1")
+                .arg(state.checked(kModeledThreads) ? QStringLiteral("modeled") : QStringLiteral("as data"));
   }
   return text;
 }
@@ -708,28 +823,32 @@ Inspection inspectPiping(Panel& panel, const CommandState& state, const CommandC
       result.error = errorText(error);
       return result;
     }
+    std::optional<gp_Trsf> stands;
     if (editing(state)) {
       const QString path = str(state.object(kEditing), "path");
       if (!insert.contains(QStringLiteral("mount")) && !result.shape.IsNull()) {
         // Joined to nothing: where it stands, not at the origin.
-        const gp_Trsf move = placeOf(path, context) * cmd::activeOf(context).world.Inverted();
+        stands = placeOf(path, context);
+        const gp_Trsf move = *stands * cmd::activeOf(context).world.Inverted();
         result.shape = result.shape.Moved(TopLoc_Location(move));
       }
       result.hides = {path};
     }
-    result.placed = bodiesInOwnLook(panel, insert, result.shape, context);
+    result.placed = bodiesInOwnLook(panel, insert, result.shape, stands, context);
   }
   QStringList lines{QStringLiteral("<b>%1</b>").arg(name.toHtmlEscaped())};
   if (hasTarget(state)) {
     lines << QObject::tr("On %1").arg(targetText(state, context, false).toHtmlEscaped());
+  }
+  if (const QString aslant = aslantText(state, context); !aslant.isEmpty()) {
+    lines << aslant;
   }
   if (offered) {
     lines << QObject::tr("Its library is not on this computer. Place gets it from MitCad Cloud first.");
   }
   result.text = lines.join(QStringLiteral("<br>"));
   for (const QJsonValue& note : answer.value(QStringLiteral("notes")).toArray()) {
-    result.notices.append(QJsonObject{{QStringLiteral("level"), QStringLiteral("warning")},
-                                      {QStringLiteral("message"), note.toString()}});
+    result.notices.append(note);
   }
   result.log = logText(state, context) + (offered            ? QStringLiteral("; its library is offered")
                                           : drawn(state)     ? QString()
@@ -903,6 +1022,18 @@ bool place(const PanelPtr& panel, CommandState& state, const CommandContext& con
     return true;
   }
   QJsonObject last = part(state, "choice");
+  // The component and its options were chosen for this place: the next one
+  // follows its own end and that end's wall.
+  QJsonArray hand;
+  for (const QJsonValue& field : last.value(QStringLiteral("by_hand")).toArray()) {
+    if (field.toString() != kComponent && field.toString() != QStringLiteral("options")) {
+      hand.append(field);
+    }
+  }
+  QJsonObject answer = answerOf(state);
+  last.insert(QStringLiteral("by_hand"), hand);
+  answer.insert(QStringLiteral("choice"), last);
+  state.setObject(kAnswer, answer);
   last.remove(QStringLiteral("by_hand"));
   panel->last = last;
   takeNext(state, context, result.value(QStringLiteral("next")).toObject());
@@ -926,6 +1057,7 @@ void start(CommandState& state, const CommandContext& context) {
   state.setObject(kActive, {{QStringLiteral("path"), active.path}, {QStringLiteral("name"), active.name}});
   readEnds(state, context);
   state.setObject(kPlacedWith, {});
+  state.setObject(kTouched, {});
   state.setObject(kDepthKind, {});
   state.setObject(kLengthKept, {});
 }
@@ -962,8 +1094,12 @@ void startEditing(const PanelPtr& panel, CommandState& state, const CommandConte
   }
   state.setObject(kAnswer, {{QStringLiteral("choice"), now.value(QStringLiteral("choice"))}});
   clearValue(state, kRotate, cmd::degrees(now.value(QStringLiteral("rotate")).toDouble()) + QStringLiteral(" deg"));
+  state.setChecked(kModeledThreads, now.value(kModeledThreads).toBool());
   const QJsonValue depth = now.value(QStringLiteral("depth"));
   clearValue(state, kDepth, depth.isDouble() ? cmd::lengthText(depth.toDouble(), context) : QString());
+  const QJsonValue allowed = now.value(kAllowedAngle);
+  clearValue(state, kAllowedAngle,
+             allowed.isDouble() ? cmd::degrees(allowed.toDouble()) + QStringLiteral(" deg") : QString());
   const QJsonValue length = now.value(QStringLiteral("length"));
   const QString lengthText = length.isDouble() ? cmd::lengthText(length.toDouble(), context) : QString();
   state.setObject(kLengthKept, {{QStringLiteral("text"), lengthText}});
@@ -1033,6 +1169,141 @@ InputDef connectTo() {
   return input;
 }
 
+// To was picked or cleared: the typed length goes, and comes back without it.
+void toChanged(CommandState& state, const CommandContext& context) {
+  if (state.items(kTo).isEmpty()) {
+    clearValue(state, kLength, str(state.object(kLengthKept), "text"));
+  } else {
+    if (!state.text(kLength).trimmed().isEmpty()) {
+      state.setObject(kLengthKept, {{QStringLiteral("text"), state.text(kLength)}});
+    }
+    clearValue(state, kLength, QString());
+  }
+  ask(state, context);
+}
+
+// What the pipe's axis meets first ahead of the pipe.
+struct Ahead {
+  SelectionItem item;
+  double along = std::numeric_limits<double>::infinity();
+  bool flat = true;
+};
+
+// The nearest face of the shown bodies that the axis goes in by; the pipe's
+// own component and the one it is on are left out.
+std::optional<Ahead> faceAhead(const Frame& from, const QStringList& except, const CommandContext& context) {
+  std::optional<Ahead> next;
+  const QJsonArray placed =
+      context.query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("shown"), true}}).toArray();
+  for (const QJsonValue& value : placed) {
+    const QJsonObject instance = value.toObject();
+    QStringList steps;
+    for (const QJsonValue& step : instance.value(QStringLiteral("path")).toArray()) {
+      steps << step.toString();
+    }
+    const QString path = steps.join(QLatin1Char('/'));
+    const QString uid = str(instance, "body");
+    const auto body = except.contains(path) ? nullptr : context.bodyShape(uid);
+    if (!body) {
+      continue;
+    }
+    const gp_Trsf there = trsfOf(instance.value(QStringLiteral("transform")).toArray());
+    const gp_Lin axis = gp_Lin(from.origin, from.z).Transformed(there.Inverted());
+    try {
+      Bnd_Box box;
+      BRepBndLib::Add(body->occt(), box);
+      if (box.IsOut(axis)) {
+        continue;
+      }
+      IntCurvesFace_ShapeIntersector hits;
+      hits.Load(body->occt(), Precision::Confusion());
+      hits.Perform(axis, kOnAxis, next ? next->along : Precision::Infinite());
+      for (int i = 1; hits.IsDone() && i <= hits.NbPnt(); ++i) {
+        const double along = hits.WParameter(i);
+        if (next && along >= next->along) {
+          continue;
+        }
+        const BRepAdaptor_Surface surface(hits.Face(i));
+        gp_Pnt on;
+        gp_Vec u;
+        gp_Vec v;
+        surface.D1(hits.UParameter(i), hits.VParameter(i), on, u, v);
+        const double facing = u.Crossed(v).Dot(gp_Vec(axis.Direction())) *
+                              (hits.Face(i).Orientation() == TopAbs_REVERSED ? -1.0 : 1.0);
+        if (facing >= 0.0) {
+          continue; // where the axis comes out of the body, or along the face
+        }
+        const bool flat = surface.GetType() == GeomAbs_Plane;
+        for (int face = 0; face < body->face_count(); ++face) {
+          if (!body->face(face).IsSame(hits.Face(i)) || body->face_names(face).empty()) {
+            continue;
+          }
+          SelectionItem item{SelectKind::Face, uid, QString::fromStdString(body->face_names(face).front()),
+                             flat ? QStringLiteral("plane") : QStringLiteral("other"), path};
+          const gp_Pnt at = hits.Pnt(i);
+          item.at = {at.X(), at.Y(), at.Z()};
+          next = Ahead{item, along, flat};
+          break;
+        }
+      }
+    } catch (const Standard_Failure&) {
+      continue; // a body the axis cannot be met with
+    }
+  }
+  return next;
+}
+
+// To Next: To becomes the free pipe end or the flat face the pipe meets first
+// on its axis, as a click on it would; says why when there is none.
+void runToNext(const PanelPtr& panel, CommandState& state, const CommandContext& context) {
+  const std::optional<Frame> from = frameFrom(part(state, "at"));
+  if (!from || !hasTarget(state)) {
+    return;
+  }
+  std::optional<Ahead> next;
+  const QJsonArray ends = endsOf(state);
+  for (const int index : offeredEnds(state, kTo)) {
+    const QJsonObject end = ends.at(index).toObject();
+    const std::optional<Frame> at = frameFrom(end.value(QStringLiteral("at")).toObject());
+    const double along = at ? gp_Vec(from->origin, at->origin).Dot(gp_Vec(from->z)) : 0.0;
+    if (at && (!next || along < next->along)) {
+      next = Ahead{itemOf(state, end), along, true};
+    }
+  }
+  QStringList except{rootPath(state, str(state.object(kEditing), "occurrence"))};
+  if (!state.items(kConnectTo).isEmpty()) {
+    except << state.items(kConnectTo).first().occurrence;
+  }
+  if (!editing(state)) {
+    except.removeFirst();
+  }
+  try {
+    const std::optional<Ahead> face = faceAhead(*from, except, context);
+    // An end lies on a face of its component: the end goes first there. (The
+    // axis meets that face a little nearer where the end is aside.)
+    if (face && (!next || (face->along < next->along - kOnAxis && face->item.occurrence != next->item.occurrence))) {
+      next = face;
+    }
+  } catch (const std::exception& error) {
+    qWarning().noquote() << QStringLiteral("Piping: the faces ahead are not known: %1")
+                                .arg(logname::text(modelText(error)));
+  }
+  if (!next || !next->flat) {
+    qInfo().noquote() << QStringLiteral("Piping To Next: %1").arg(next ? QStringLiteral("a curved face") : QStringLiteral("nothing"));
+    // The length stays as it was, so nothing of the panel is wrong.
+    panel->host->showStatus(next ? QObject::tr("The next face on the pipe's axis is not flat. Type the length instead.")
+                                 : QObject::tr("There is no pipe end or face ahead on the pipe's axis."),
+                            NoticeLevel::Hint);
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Piping To Next: %1 at %2")
+                           .arg(next->item.kind == SelectKind::Plane ? QStringLiteral("an end") : QStringLiteral("a face"),
+                                QString::number(next->along, 'f', 3));
+  state.setItems(kTo, {next->item});
+  keepClick(kTo, next->item, state, context);
+  toChanged(state, context);
+}
+
 InputDef runTo() {
   InputDef input = selectionInput(kTo, QObject::tr("To"), SelectKind::Face | SelectKind::Edge | SelectKind::Plane, 0, 1);
   input
@@ -1048,23 +1319,13 @@ InputDef runTo() {
       .withOnPick([](const SelectionItem& item, CommandState& state,
                      const CommandContext& context) { keepClick(kTo, item, state, context); },
                   true)
-      .withOnChange([](CommandState& state, const CommandContext& context) {
-        if (state.items(kTo).isEmpty()) {
-          clearValue(state, kLength, str(state.object(kLengthKept), "text"));
-        } else {
-          if (!state.text(kLength).trimmed().isEmpty()) {
-            state.setObject(kLengthKept, {{QStringLiteral("text"), state.text(kLength)}});
-          }
-          clearValue(state, kLength, QString());
-        }
-        ask(state, context);
-      })
+      .withOnChange(toChanged)
       .withChosenByClick()
       .withItemsText(pickText)
       .withToggles([](const CommandState& state, const CommandContext&, const QJsonObject&) { return endDots(state, kTo); })
       .withToggledItem([](int element, const CommandState& state, const CommandContext&) { return dotItem(state, element); })
       .withVisible([](const CommandState& state) { return isPipe(state) && hasTarget(state); });
-  input.tooltip = QObject::tr("The free end or flat face on its axis that the pipe runs to and follows");
+  input.tooltip = QObject::tr("The end or flat face that the pipe runs to, an end also aside within Allowed Angle");
   input.togglesUnpreviewed = true;
   input.togglesWhileActive = true;
   return input;
@@ -1110,45 +1371,32 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
     return [list](const CommandState& state) { return answerOf(state).value(QLatin1String(list)).toArray().size() > 1; };
   };
   QVector<InputDef> inputs;
+  // The pick first, as on every card.
+  if (command != QLatin1String(kPipingEditCommand)) {
+    inputs << connectTo();
+  }
+
+  // The component
   inputs << choiceInput(kMaterial, QObject::tr("Material"), {}, QString())
                 .withChoices([](const CommandState& state) { return namesOf(listOf(state, "materials")); })
                 .withOnChange(onChoice(kMaterial))
                 .withTooltip(QObject::tr("The materials of the piping components in the libraries"));
-  InputDef joint = choiceInput(kJoint, QObject::tr("Joint"), kJoints, QStringLiteral("threaded"));
-  joint.withChoiceIcons(iconsOf(QStringLiteral("joint"), kJoints))
-      .withChoiceNames([](const CommandState& state, const QString& option) {
-        return tileThere(state, "joints", option, true)
-                   ? QString()
-                   : QObject::tr("The libraries have no component of %1 that is joined this way.")
-                         .arg(state.choice(kMaterial));
-      })
-      .withChoiceOffered([](const CommandState& state, const QString& option) {
-        return alwaysShown(option) || tileThere(state, "joints", option, false);
-      })
-      .withOnChange(onChoice(kJoint));
-  joint.tooltip = QObject::tr("How the connected end is joined");
-  joint.fieldBelow = true;
-  inputs << joint;
-  InputDef shape = choiceInput(kShape, QObject::tr("Shape"), kShapes, QStringLiteral("pipe"));
-  shape.withChoiceIcons(iconsOf(QStringLiteral("shape"), kShapes))
-      .withChoiceNames([](const CommandState& state, const QString& option) {
-        return tileThere(state, "shapes", option, true)
-                   ? QString()
-                   : QObject::tr("The libraries have no component of %1 with this joint in this shape.")
-                         .arg(state.choice(kMaterial));
-      })
-      .withOnChange(onChoice(kShape));
-  shape.tooltip = QObject::tr("The next component of the line");
-  shape.fieldBelow = true;
-  inputs << shape;
+  inputs << choiceInput(kJoint, QObject::tr("Joint"), kJoints, QStringLiteral("threaded"))
+                .withChoiceIcons(iconsOf(QStringLiteral("joint"), kJoints))
+                .withChoices([](const CommandState& state) { return possibleOf(state, "joints", kJoints); })
+                .withOnChange(onChoice(kJoint))
+                .withTooltip(QObject::tr("How the connected end is joined"));
+  inputs << choiceInput(kShape, QObject::tr("Shape"), kShapes, QStringLiteral("pipe"))
+                .withChoiceIcons(iconsOf(QStringLiteral("shape"), kShapes))
+                .withChoices([](const CommandState& state) { return possibleOf(state, "shapes", kShapes); })
+                .withOnChange(onChoice(kShape))
+                .withTooltip(QObject::tr("The next component of the line"));
   inputs << choiceInput(kOtherEnd, QObject::tr("Other End"), kSides, QStringLiteral("inside"))
+                .withChoiceIcons(iconsOf(QStringLiteral("end"), kSides))
                 .withVisible(several("other_ends"))
                 .withOnChange(onChoice(kOtherEnd))
                 .withTooltip(QObject::tr("Whether the end across from the connected one takes the next component inside "
                                          "it or goes into it"));
-  if (command != QLatin1String(kPipingEditCommand)) {
-    inputs << connectTo();
-  }
   inputs << choiceInput(kSize, QObject::tr("Size"), {}, QString())
                 .withChoices([](const CommandState& state) { return namesOf(listOf(state, "sizes")); })
                 .withOnChange(onChoice(kSize))
@@ -1168,7 +1416,11 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
                                 panel->hooks.ask(command, partsOf(state), state.choice(kComponent));
                               }
                             })
-                .withVisible(several("components"))
+                // One chosen by hand that does not fit is shown too, with the reason.
+                .withVisible([several](const CommandState& state) {
+                  return several("components")(state) ||
+                         (part(state, "picked").isEmpty() && !state.choice(kComponent).isEmpty());
+                })
                 .withOnChange([](CommandState& state, const CommandContext& context) {
                   const QString key = state.choice(kComponent);
                   chosen(kComponent,
@@ -1176,7 +1428,8 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
                                      {QStringLiteral("component"), key.section(QLatin1Char('|'), 1)}},
                          true, state, context);
                 })
-                .withTooltip(QObject::tr("The components that fit all the choices"));
+                .withTooltip(QObject::tr("The components that fit all the choices; one that you choose stays until you "
+                                         "choose another"));
   const auto filter = [&inputs, &several](const QString& key, const QString& label, const char* list, const QString& all,
                                           const QString& tip) {
     inputs << choiceInput(key, label, {}, QString())
@@ -1194,43 +1447,6 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
   filter(kStandard, QObject::tr("Standard"), "standards", QObject::tr("All"),
          QObject::tr("Only the components of this standard"));
 
-  // Placement
-  inputs << choiceInput(kConnectedEnd, QObject::tr("Connected End"), {}, QString())
-                .withChoices([](const CommandState& state) {
-                  cmd::Choices choices;
-                  for (const QString& name : listOf(state, "connected_ends")) {
-                    choices.append({name, mountFrameWords(name)});
-                  }
-                  return choices;
-                })
-                .withViewKey(Qt::Key_F)
-                .withVisible(several("connected_ends"))
-                .withOnChange(onChoice(kConnectedEnd))
-                .withTooltip(QObject::tr("The component's end that is joined; F over the view takes the next one"));
-  inputs << valueInput(kRotate, QObject::tr("Rotate"), ValueKind::Angle, QStringLiteral("0 deg"))
-                .withSteps([](const CommandState& state) {
-                  const QJsonObject rotate = part(state, "rotate");
-                  const auto step = [&rotate](const char* key) {
-                    return rotate.value(QLatin1String(key)).toDouble() * 180.0 / kPi;
-                  };
-                  return std::pair<double, double>(step("step"), step("fine"));
-                })
-                .withManipulator([](const CommandState& state, const CommandContext&) { return rotateRing(state); })
-                .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
-                .withOnCommit([](CommandState& state, const CommandContext&) { showWholeHole(state); })
-                .withHandleReleased([](CommandState& state, const CommandContext&) { showWholeHole(state); })
-                .withVisible(hasTarget)
-                .withTooltip(QObject::tr("The turn about the line; 0 is up, or along X on an upright line"));
-  inputs << valueInput(kDepth, QObject::tr("Gap"), ValueKind::Length, QString())
-                .withLabel(depthLabel)
-                .withTooltipFor(depthTip)
-                .withStepMinimum(0.0)
-                .withAuto([](const CommandState& state, const CommandContext& context) {
-                  const QJsonValue own = part(state, "depth").value(QStringLiteral("default"));
-                  return own.isDouble() ? cmd::lengthText(own.toDouble(), context) : QString();
-                })
-                .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
-                .withVisible([](const CommandState& state) { return hasTarget(state) && !part(state, "depth").isEmpty(); });
   inputs << valueInput(kLength, QObject::tr("Length"), ValueKind::Length, QStringLiteral("500 mm"))
                 .withStepMinimum(0.0, true)
                 .withAuto([](const CommandState& state, const CommandContext& context) {
@@ -1246,6 +1462,13 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
                   }
                   ask(state, context);
                 })
+                .withButtonEdit(QObject::tr("To Next"),
+                                QObject::tr("To Next: runs to the next free pipe end or flat face on its axis"),
+                                [panel](CommandState& state, const CommandContext& context) {
+                                  runToNext(panel, state, context);
+                                })
+                .withButtonIcon(QStringLiteral("piping-length-to-next"))
+                .withButtonEnabled(hasTarget)
                 .withVisible(isPipe)
                 .withTooltip(QObject::tr("From end to end; empty with To: up to there"));
   inputs << runTo();
@@ -1254,7 +1477,11 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
       return answerOf(state).value(QStringLiteral("options")).toArray().at(i).toObject();
     };
     inputs << choiceInput(optionKey(i), QObject::tr("Option"), {}, QString())
-                  .withLabel([option](const CommandState& state) { return str(option(state), "name"); })
+                  .withLabel([option](const CommandState& state) {
+                    // The card's Material is chosen above: a component's own is its grade.
+                    const QString name = str(option(state), "name");
+                    return name.compare(QLatin1String("Material"), Qt::CaseInsensitive) == 0 ? QObject::tr("Grade") : name;
+                  })
                   .withChoices([option](const CommandState& state) {
                     QStringList values;
                     for (const QJsonValue& value : option(state).value(QStringLiteral("values")).toArray()) {
@@ -1286,6 +1513,82 @@ QVector<InputDef> pipingInputs(const PanelPtr& panel, const QString& command) {
                   .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
                   .withTooltip(QObject::tr("Makes the weld at the joint: round a butt weld's gap or a socket's rim"));
   }
+
+  InputDef threads =
+      checkInput(kModeledThreads, QObject::tr("Modeled Threads"))
+          .withTextBeside()
+          .withVisible(offersThreads)
+          .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
+          .withTooltip(QObject::tr("Cuts the grooves of the threads into the body; off, a thread is shown as rings"));
+  // An edit starts from what the component has.
+  if (command != QLatin1String(kPipingEditCommand)) {
+    threads.withRemembered();
+  }
+  inputs << threads;
+
+  // Its place
+  inputs << choiceInput(kConnectedEnd, QObject::tr("Connected End"), {}, QString())
+                .withHeading(QObject::tr("Position"))
+                .withChoices([](const CommandState& state) {
+                  cmd::Choices choices;
+                  for (const QString& name : listOf(state, "connected_ends")) {
+                    choices.append({name, mountFrameWords(name)});
+                  }
+                  return choices;
+                })
+                .withViewKey(Qt::Key_F)
+                .withVisible([](const CommandState& state) { return listOf(state, "connected_ends").size() > 2; })
+                .withOnChange(onChoice(kConnectedEnd))
+                .withTooltip(QObject::tr("The component's end that is joined; F over the view takes the next one"));
+  // With two ends there is nothing to choose from: a button turns it round.
+  inputs << flipInput(kTurnEnds, QObject::tr("Connected End"))
+                .withFlipAction()
+                .withViewKey(Qt::Key_F)
+                .withVisible([](const CommandState& state) { return listOf(state, "connected_ends").size() == 2; })
+                .withOnChange([](CommandState& state, const CommandContext& context) {
+                  const QStringList ends = listOf(state, "connected_ends");
+                  if (ends.size() == 2) {
+                    const QString other = ends.at(state.choice(kConnectedEnd) == ends.first() ? 1 : 0);
+                    qInfo().noquote() << QStringLiteral("Piping: turned round to %1").arg(other);
+                    chosen(kConnectedEnd, other, true, state, context);
+                  }
+                })
+                .withTooltip(QObject::tr("Turns the component round: its other end is joined; F over the view does the same"));
+  inputs << valueInput(kRotate, QObject::tr("Rotate"), ValueKind::Angle, QStringLiteral("0 deg"))
+                .withSteps([](const CommandState& state) {
+                  const QJsonObject rotate = part(state, "rotate");
+                  const auto step = [&rotate](const char* key) {
+                    return rotate.value(QLatin1String(key)).toDouble() * 180.0 / kPi;
+                  };
+                  return std::pair<double, double>(step("step"), step("fine"));
+                })
+                .withManipulator([](const CommandState& state, const CommandContext&) { return rotateRing(state); })
+                .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
+                .withOnCommit([](CommandState& state, const CommandContext&) { showWholeHole(state); })
+                .withHandleReleased([](CommandState& state, const CommandContext&) { showWholeHole(state); })
+                .withVisible(hasTarget)
+                .withTooltip(QObject::tr("The turn about the line; 0 is up, or along X on an upright line"));
+  inputs << valueInput(kDepth, QObject::tr("Gap"), ValueKind::Length, QString())
+                .withLabel(depthLabel)
+                .withTooltipFor(depthTip)
+                .withStepMinimum(0.0)
+                .withAuto([](const CommandState& state, const CommandContext& context) {
+                  const QJsonValue own = part(state, "depth").value(QStringLiteral("default"));
+                  return own.isDouble() ? cmd::lengthText(own.toDouble(), context) : QString();
+                })
+                .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
+                .withVisible([](const CommandState& state) { return hasTarget(state) && !part(state, "depth").isEmpty(); });
+  inputs << valueInput(kAllowedAngle, QObject::tr("Allowed Angle"), ValueKind::Angle, QString())
+                .withStepMinimum(0.0)
+                .withAuto([](const CommandState& state, const CommandContext&) {
+                  const QJsonValue own = part(state, "allowed_angle").value(QStringLiteral("default"));
+                  return own.isDouble() ? cmd::degrees(own.toDouble()) + QStringLiteral(" deg") : QString();
+                })
+                .withOnChange([](CommandState& state, const CommandContext& context) { ask(state, context); })
+                .withVisible([](const CommandState& state) {
+                  return isPipe(state) && !state.items(kTo).isEmpty() && !part(state, "allowed_angle").isEmpty();
+                })
+                .withTooltip(QObject::tr("How much the pipe may tilt in each joint to meet an end off its axis; 0: not at all"));
   inputs << textInput(kFetched, QObject::tr("Library"))
                 .withVisible([](const CommandState&) { return false; })
                 .withOnChange([](CommandState& state, const CommandContext& context) {

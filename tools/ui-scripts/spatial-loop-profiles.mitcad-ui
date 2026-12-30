@@ -23,9 +23,7 @@
 #   5. Loft of the two loops, the farther one clicked first: two sections in
 #      that order (9225 mm3); edited, both loops.
 # Each feature is undone after its checks. Run by
-# tools/ui-spatial-loop-profiles-test.sh (Linux, Floating and Docked),
-# tools/ui-windows-spatial-loop-profiles-test.ps1 and
-# tools/ui-macos-spatial-loop-profiles-test.sh.
+# tools/ui-spatial-loop-profiles-test.sh (Floating and Docked).
 expect-ever 'View area'
 wait-idle
 # Not a choice remembered from the run before.

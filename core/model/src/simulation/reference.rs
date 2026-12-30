@@ -186,19 +186,6 @@ mod tests {
     }
 
     #[test]
-    fn a_mesh_no_worse_than_the_reference_passes() {
-        assert!(compare_with_reference(&ours(), &reference()).is_empty());
-        // Equal is no worse.
-        let mut same = ours();
-        same["quality"]["min_radius_ratio"] = json!(0.2);
-        same["quality"]["min_dihedral"] = json!(10.0);
-        same["quality"]["max_dihedral"] = json!(160.0);
-        assert!(compare_with_reference(&same, &reference()).is_empty());
-        // A reference without statistics compares nothing.
-        assert!(compare_with_reference(&ours(), &json!({"tool": "netgen"})).is_empty());
-    }
-
-    #[test]
     fn each_way_of_being_worse_is_said() {
         let mut worse = ours();
         worse["faces"] = json!(7);

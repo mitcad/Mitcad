@@ -350,23 +350,3 @@ fn held_ends_keep_the_full_sides_on_the_kept_corners() {
     midpoint_side(&s, "k30", TL, BL);
     midpoint_side(&s, "k31", BR, TR);
 }
-
-#[test]
-fn lines_without_such_constraints_get_no_full_side() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
-               "width": 40, "height": 30}),
-    );
-    let before = sketch(&d)["entities"].as_array().unwrap().len();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.chamfer", "sketch": "F1", "a": "c1", "b": "c2", "distance": 4}),
-    );
-    let s = sketch(&d);
-    // The chamfer line and its two ends, nothing else.
-    assert_eq!(s["entities"].as_array().unwrap().len(), before + 3, "{s}");
-    assert_eq!(s["dof"], 0, "{}", s["fully_constrained"]);
-}

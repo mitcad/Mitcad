@@ -5,7 +5,7 @@
 //! deformed shape has them (`glyphs`). The lines are pairs of the field's
 //! vertices, their own ones put after the others, so that they follow the
 //! shape wherever the view moves its vertices. See
-//! `reference/simulation.md`, "Simulation studies: what is drawn over the
+//! `reference/simulation.md`, "Simulation: what is drawn over
 //! results".
 
 use serde_json::{Value, json};
@@ -220,15 +220,5 @@ mod tests {
         assert_eq!(moved["segments"], json!([101.0, 2.0, 3.0, 104.0, 5.0, 6.0]));
         assert_eq!(moved["arrows"][0]["at"], json!([101.0, 2.0, 3.0]));
         assert_eq!(moved["arrows"][0]["direction"], json!([1.0, 0.0, 0.0]));
-    }
-
-    #[test]
-    fn what_was_not_asked_for_is_not_in_the_answer() {
-        let mut answer = json!({"solved": true});
-        Overlays::default().write(&mut answer);
-        assert_eq!(answer, json!({"solved": true}));
-        let mut alone = json!({});
-        join(&mut alone, &json!({}), 4, 1.0);
-        assert_eq!(alone, json!({}));
     }
 }

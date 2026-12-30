@@ -1,5 +1,5 @@
 {
-  "comment": "SPDX-License-Identifier: MIT. MitCad's Gridfinity designs (mitcad#2691): configurable library designs kept as command scripts, built by script_designs.py into the library that MitCad Cloud's Community library publishes (not the parts library: make-parts-library.py leaves this folder out, mitcad#4435); their pictures upright, in blue plastic (the case open). Each design is a plain command script: edit it, and try it with mitcad-cli run <script> --save <design>. Dimensions and logic from gridfinity-rebuilt-openscad (MIT); see SOURCES.md.",
+  "comment": "SPDX-License-Identifier: MIT. MitCad's Gridfinity designs (mitcad#2691): configurable library designs kept as command scripts, built by script_designs.py into the library that MitCad Cloud's Community library publishes (not the parts library: make-parts-library.py leaves this folder out, mitcad#4435); their pictures upright, in blue plastic (the case open, the lidded bin half open). Each design is a plain command script: edit it, and try it with mitcad-cli run <script> --save <design>. Dimensions and logic from gridfinity-rebuilt-openscad (MIT); see SOURCES.md.",
   "categories": [{"id": "gridfinity", "name": "Workshop/Gridfinity"}],
   "sources": "SOURCES.md",
   "components": [
@@ -22,6 +22,11 @@
      "script": "gridfinity-case.json", "name": "Gridfinity Carry Case",
      "category": "gridfinity", "designation": "Gridfinity Carry Case {Width}x{Depth}x{Height}", "license": "MIT",
      "keywords": ["gridfinity", "case", "carry case", "box", "lid", "storage", "toolbox"],
-     "description": "A carry case for Gridfinity bins: a grid of sockets in its floor (bins go on it with Place Component), width and depth in 42 mm cells, the tallest bin it holds in 7 mm units; wall, floor, corner radius and magnet holes; a lid on a tongue with a printed hinge, snap latches and a handle; shown closed, open, or the shell or the lid alone. MitCad's own design; grid dimensions from gridfinity-rebuilt-openscad (MIT)."}
+     "description": "A carry case for Gridfinity bins: a grid of sockets in its floor (bins go on it with Place Component), width and depth in 42 mm cells, the tallest bin it holds in 7 mm units; wall, floor, corner radius and magnet holes; a lid on a tongue with a printed hinge, snap latches and a handle; shown closed, open, or the shell or the lid alone. MitCad's own design; grid dimensions from gridfinity-rebuilt-openscad (MIT)."},
+    {"id": "gridfinity-lidded-bin", "preview": {"commands": [{"cmd": "drive_joint", "joint": "Lid turns", "values": {"rz": "55 deg"}}], "up": [0, 0, 1], "appearance": "plastic_blue"},
+     "script": "gridfinity-lidded-bin.json", "name": "Gridfinity Lidded Bin",
+     "category": "gridfinity", "designation": "Gridfinity Lidded Bin {Width}x{Depth}x{Height}", "license": "MIT",
+     "keywords": ["gridfinity", "bin", "lid", "hinged", "latch", "box", "storage", "print in place"],
+     "description": "A Gridfinity bin with a lid of its own on a printed hinge, which snaps shut and opens with a push of the thumb on the latch at the front. Printed in one piece without supports: choose For Printing in Shown, and send the whole component to the slicer. Shown closed, it is printed closed, and the lid sticks to the bin. Height counts the closed lid: a closed bin is as high as a Gridfinity Bin of the same Height, and everything stays inside its own cells. The lid is flat, or has a rim that another bin stands in. The open lid reaches about a third of the bin's depth behind it, 13 mm (16 mm with the rim) on a bin one cell deep; Room behind, lid open shows it; with a bin of the same height right behind it, the lid opens a little past upright and leans on that bin. Leave about 20 mm free in front for the thumb, or lift the bin out to open it. MitCad's own design; grid dimensions from gridfinity-rebuilt-openscad (MIT)."}
   ]
 }

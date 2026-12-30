@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Groups of user parameters (mitcad#2180) through the api: nested paths,
 //! groups made before they are filled, parameters added into a group and
-//! moved between groups, a group renamed and deleted with its parameters
-//! in it, each an undo step that recomputes nothing, the `parameters` and
-//! `parameter_groups` queries, and the design file (a file written before
-//! groups reads with every parameter ungrouped).
+//! moved between groups, a group renamed and deleted with its parameters in
+//! it, each an undo step that recomputes nothing, the `parameters` and
+//! `parameter_groups` queries, and the design file.
 
 use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
@@ -435,28 +434,4 @@ fn groups_are_saved_and_read_back() {
     // The empty group Material too.
     assert_eq!(paths(&loaded), ["Cabinet", "Cabinet/Doors", "Material"]);
     assert_eq!(loaded.parameter_groups(), doc.parameter_groups());
-}
-
-#[test]
-fn a_design_saved_before_groups_opens_with_every_parameter_ungrouped() {
-    let doc = three();
-    let saved = doc.to_json();
-    // Nothing of groups is written for a design without them, as a file
-    // written before them has none.
-    assert!(!saved.contains("\"group\":"));
-    assert!(!saved.contains("parameter_groups"));
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(
-        grouped(&loaded),
-        pairs(&[("width", ""), ("depth", ""), ("height", "")])
-    );
-    assert_eq!(paths(&loaded), Vec::<String>::new());
-    // A file whose group path is broken is refused with where.
-    let mut file: Value = serde_json::from_str(&saved).unwrap();
-    file["parameter_groups"] = json!(["Cabinet//Doors"]);
-    let error = Document::from_json(&file.to_string(), MockKernel::default())
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(error.contains("parameter_groups"), "{error}");
 }

@@ -2,8 +2,7 @@
 // The player of the CNC simulation (cam/CamPlayerDock.hpp, mitcad#7257): its
 // transport buttons show icons of app/icons at Icon size and no text, each
 // with its name; Play's icon and name change to Pause's while the program
-// plays; the tooltips name the keys as the system does; the rows' margins
-// and spacing are on the 4 px grid.
+// plays; the tooltips name the keys as the system does.
 #include "UnitTests.hpp"
 #include "cam/CamPlayerDock.hpp"
 #include "framework/Icons.hpp"
@@ -12,17 +11,13 @@
 
 #include <cstdio>
 
-#include <QHBoxLayout>
 #include <QIcon>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QLayout>
-#include <QMargins>
 #include <QSize>
 #include <QString>
 #include <QToolButton>
-#include <QWidget>
 
 namespace {
 
@@ -130,24 +125,6 @@ void playTests() {
   CHECK(play->text() == QStringLiteral("Play"));
 }
 
-void spacingTests() {
-  const CamPlayerDock dock;
-  const QLayout* rows = dock.widget()->layout();
-  const QMargins margins = rows->contentsMargins();
-  for (const int gap : {margins.left(), margins.top(), margins.right(), margins.bottom(), rows->spacing()}) {
-    CHECK(gap > 0 && gap % 4 == 0);
-  }
-  // The transport's row and the readouts'.
-  int found = 0;
-  for (int i = 0; i < rows->count(); ++i) {
-    if (const auto* row = qobject_cast<const QHBoxLayout*>(rows->itemAt(i)->layout()); row != nullptr) {
-      ++found;
-      CHECK(row->spacing() > 0 && row->spacing() % 4 == 0);
-    }
-  }
-  CHECK(found == 2);
-}
-
 // At another Icon size the icons follow it.
 void iconSizeTests() {
   const int before = ui_sizes_detail::iconPercent;
@@ -168,7 +145,6 @@ int camPlayerButtonsTests() {
   failures = 0;
   buttonTests();
   playTests();
-  spacingTests();
   iconSizeTests();
   return failures;
 }

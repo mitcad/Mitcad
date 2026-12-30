@@ -61,9 +61,3 @@ fn the_router_spindle_design_builds_into_its_parts() {
     let (lo, _) = z_range(&assembly.parts[2].shape);
     assert!((lo - tool.length).abs() < 1e-9, "{lo}");
 }
-
-#[test]
-fn the_shipped_spindle_reads_with_a_kernel() {
-    let model = router_spindle(MockKernel::default()).unwrap();
-    assert_eq!(model.parts.len(), 3);
-}

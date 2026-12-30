@@ -27,10 +27,15 @@
 
 #include "framework/Appearances.hpp"
 #include "platform/MacChrome.hpp"
+#include "render/RenderScene.hpp"
 #include "render/Renderer.hpp"
 
 class QProcess;
 class QTimer;
+
+namespace mitcad {
+struct RenderedGroup; // view/FarGroups.hpp
+}
 
 namespace mitcad::render {
 
@@ -100,6 +105,9 @@ struct Camera {
   bool perspective = false;
   double halfHeight = 100.0;
   double aspect = 1.0;
+  // The box of the bodies it frames, when it leaves out others absurdly far
+  // away (ViewData::bounds, mitcad#7847).
+  std::optional<ViewBounds> bounds = std::nullopt;
 };
 
 // The camera of a named view (the `named_views` query's entry) for an
@@ -113,6 +121,27 @@ Camera namedViewCamera(const QJsonObject& view, double aspect);
 // origin when the box is void. `mitcad-cli render --view` and the Render
 // workspace's standard views in Render All Shots (mitcad#5432) share it.
 Camera fittedCamera(const gp_Dir& direction, const gp_Dir& up, const Bnd_Box& box, double aspect);
+
+// Has an image of `size` rendered about the group of bodies the camera looks
+// at, where the scene's bodies are in several groups absurdly far apart
+// (`groups`, their boxes; mitcad#7852): Camera::bounds, and an orthographic
+// camera beside the group (mitcad::renderedGroup). A camera that has its
+// bounds, and any camera of a scene in one group, stays as it is.
+void frameGroup(Camera& camera, const QSize& size, const std::vector<Bnd_Box>& groups);
+// The same for a group found already.
+void frameGroup(Camera& camera, const RenderedGroup& group);
+
+// The box of a scene's bodies as placed; void without any.
+Bnd_Box sceneBox(const SceneUpdate& scene);
+// The place a render through `camera` is made about (mitcad#7853): by the
+// bodies the camera frames (Camera::bounds, after frameGroup), else by
+// `bodies`, the box of the whole scene. Zero near the design's origin.
+Origin originOf(const Camera& camera, const Bnd_Box& bodies);
+// A "view" (finalView; the "view" command) and an "environment" command of
+// the design as the worker gets them, about `origin`: eye, target and bounds;
+// the ground's height and the lights that do not follow the camera.
+QJsonObject viewAbout(QJsonObject view, const Origin& origin);
+QJsonObject environmentAbout(QJsonObject command, const Origin& origin);
 
 // The standard views as the View menu has them, by their lower-case names
 // (front, back, left, right, top, bottom, iso): the direction from the eye
@@ -140,10 +169,12 @@ QString outputExtension(const QString& format);
 // the view (finalView), the output section with the image's `path`, the
 // film, the background behind the bodies (sRGB, a gradient from `top` to
 // `bottom`: the view's or the settings' colour) and, when `previewPath` is
-// not empty, a small preview image there.
+// not empty, a small preview image there. `view` and the settings are the
+// design's; the job has them about `origin`, as the scene file has the bodies
+// (writeSceneFile with the same one).
 QJsonObject finalJob(const QJsonObject& settings, const QString& documentFolder, const QString& scenePath,
                      const QJsonObject& view, const QString& imagePath, const QColor& top, const QColor& bottom,
-                     const QString& previewPath);
+                     const QString& previewPath, const Origin& origin = Origin{});
 
 // The worker's executable: MITCAD_RENDER_WORKER, else mitcad-render next to
 // the running executable (shippedWorkerExecutable); empty when there is

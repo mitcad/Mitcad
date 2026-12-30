@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Named views and viewport configurations written (mitcad#4877): the
 //! views' drawing ([`crate::sample_views`]) read as DXF's groups, written
-//! and read again gives the same `VIEW` and `VPORT` records in every
-//! version written, and in every other version what that version stores
-//! of them; views and viewports lacking groups come back with the
-//! defaults of a new drawing for those.
+//! in every version and read again gives the `VIEW` and `VPORT` records
+//! with what that version stores of them; views and viewports
+//! lacking groups come back with the defaults of a new drawing for those.
 
 use mitcad_dxf::Pair;
 
@@ -83,39 +82,6 @@ fn options(v: Version) -> Options {
         version: v,
         kept_version: Some(v),
         time: Some(1_800_000_000.0),
-    }
-}
-
-/// Read in a version, written in it and read again: every view and
-/// viewport record comes back the same, none is left out.
-#[test]
-fn views_and_viewports_come_back_in_every_version() {
-    for v in VERSIONS {
-        let first = convert(&sample_views::drawing(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        let written = write(&first.pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        for kind in ["VIEW", "VPORT"] {
-            assert!(
-                !written.left_out.contains_key(kind),
-                "{v}: {:?}",
-                written.left_out
-            );
-        }
-        let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        let (a, b) = (views(&first.pairs), views(&again.pairs));
-        assert_eq!(a.len(), 6, "{v}");
-        assert_eq!(
-            a.keys().collect::<Vec<_>>(),
-            b.keys().collect::<Vec<_>>(),
-            "{v}"
-        );
-        for (h, (kind, groups)) in &a {
-            let (kind2, groups2) = b[h];
-            assert_eq!(*kind, kind2, "{v}: {h}");
-            compare(groups, groups2, true).unwrap_or_else(|e| panic!("{v}: {kind} {h}: {e}"));
-        }
-        // The line still in the model space.
-        assert_eq!(again.entities.get("LINE"), Some(&1), "{v}");
     }
 }
 

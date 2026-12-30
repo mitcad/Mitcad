@@ -11,9 +11,14 @@
 //!   inside when its density is above the threshold; a surface vertex is
 //!   interpolated on its edge, kept at least a twentieth of the edge from
 //!   either end. The surface is closed and every edge has two triangles.
+//! - **Flush with a space's faces** ([`iso_surface_within`], mitcad#7197): the
+//!   space's own faces close the surface instead of an empty layer
+//!   (`flush.rs`), on a lattice of half voxels.
 //! - **Smoothing:** Taubin's λ|μ smoothing (Taubin, "A signal processing
 //!   approach to fair surface design", 1995), λ = 0.5, μ = −0.53, which
-//!   smooths the voxels' steps without shrinking the shape.
+//!   smooths the voxels' steps without shrinking the shape. On the lattice of
+//!   half voxels four steps smooth as far as one, and its pass band is a quarter
+//!   as wide.
 //! - **Small pieces:** a closed piece enclosing less than eight voxels'
 //!   volume (a speck of material or a pore) is dropped.
 
@@ -21,6 +26,7 @@ use std::collections::HashMap;
 
 use mitcad_vec3::{self as v3, Vec3};
 
+use crate::flush;
 use crate::grid::VoxelGrid;
 
 /// A closed triangle surface, triangles counter-clockwise seen from
@@ -66,7 +72,7 @@ impl IsoSurface {
 
 /// The six tetrahedra of a cube around its diagonal from corner 0 to
 /// corner 7 (corners by bits: 1 X, 2 Y, 4 Z).
-const TETS: [[usize; 4]; 6] = [
+pub(crate) const TETS: [[usize; 4]; 6] = [
     [0, 1, 3, 7],
     [0, 1, 5, 7],
     [0, 2, 3, 7],
@@ -199,15 +205,90 @@ pub fn iso_surface(
     surface
 }
 
+/// The iso-surface of a shape within the voxels of `space`, flush with their
+/// faces towards the others and the grid's end (see the module). On the space's flat
+/// faces it stays in their planes, with sharp edges to its sides.
+pub fn iso_surface_within(
+    grid: &VoxelGrid,
+    density: &[f64],
+    threshold: f64,
+    smoothing: usize,
+    space: &[bool],
+) -> IsoSurface {
+    let flush::Within {
+        points,
+        triangles,
+        faces,
+    } = flush::cut(grid, density, threshold, space);
+    let mut surface = IsoSurface {
+        points,
+        triangles,
+        dropped: 0,
+    };
+    // Two edges of the lattice to a voxel: four steps go as far as one there,
+    // and what passes, 1 / λ + 1 / μ = 0.113 there, is a quarter of it.
+    fair_on_faces(&mut surface, &faces, 4 * smoothing, 0.5072);
+    drop_small(&mut surface, 8.0 * grid.size.powi(3));
+    surface
+}
+
+/// How full each voxel is of the shape whose surface [`iso_surface_within`] gives
+/// before its smoothing, from 0 to 1.
+pub fn filled_within(
+    grid: &VoxelGrid,
+    density: &[f64],
+    threshold: f64,
+    space: &[bool],
+) -> Vec<f64> {
+    flush::fills(grid, density, threshold, space)
+}
+
 /// Taubin's λ|μ smoothing, `steps` times.
 pub fn taubin(surface: &mut IsoSurface, steps: usize) {
+    fair(surface, steps, 0.53);
+}
+
+/// The same with −μ = `back`.
+fn fair(surface: &mut IsoSurface, steps: usize, back: f64) {
     if steps == 0 || surface.points.is_empty() {
         return;
     }
     let neighbours = point_neighbours(surface);
+    fair_by(&mut surface.points, &neighbours, steps, back);
+}
+
+fn fair_by(points: &mut Vec<Vec3>, neighbours: &[Vec<u32>], steps: usize, back: f64) {
     for _ in 0..steps {
-        relax(&mut surface.points, &neighbours, 0.5);
-        relax(&mut surface.points, &neighbours, -0.53);
+        relax(points, neighbours, 0.5);
+        relax(points, neighbours, -back);
+    }
+}
+
+/// The same with the triangles' `faces` by their names ([`flush::Within::faces`]) kept
+/// in their planes: a point goes by those of its neighbours only that lie on all the
+/// faces it lies on, so one on an edge by those along the edge.
+fn fair_on_faces(surface: &mut IsoSurface, faces: &[u8], steps: usize, back: f64) {
+    if steps == 0 || surface.points.is_empty() {
+        return;
+    }
+    let mut on = vec![0u8; surface.points.len()];
+    for (triangle, name) in surface.triangles.iter().zip(faces) {
+        for point in triangle {
+            on[*point as usize] |= 1u8 << *name;
+        }
+    }
+    let mut neighbours = point_neighbours(surface);
+    for (list, own) in neighbours.iter_mut().zip(&on) {
+        list.retain(|other| own & !on[*other as usize] == 0);
+    }
+    let first = surface.points.clone();
+    fair_by(&mut surface.points, &neighbours, steps, back);
+    // Exactly in the planes, without the means' rounding.
+    for ((point, from), own) in surface.points.iter_mut().zip(first).zip(on) {
+        *point = std::array::from_fn(|d| {
+            let in_its_plane = own & (0b110u8 << (2 * d)) != 0;
+            if in_its_plane { from[d] } else { point[d] }
+        });
     }
 }
 
@@ -345,6 +426,129 @@ fn drop_small(surface: &mut IsoSurface, smallest: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The least and the most of the points along each axis.
+    fn box_of(surface: &IsoSurface) -> [[f64; 2]; 3] {
+        std::array::from_fn(|d| {
+            let along = surface.points.iter().map(|p| p[d]);
+            [
+                along.clone().fold(f64::INFINITY, f64::min),
+                along.fold(f64::NEG_INFINITY, f64::max),
+            ]
+        })
+    }
+
+    #[test]
+    fn a_shape_is_flush_with_the_faces_of_its_space() {
+        // A bar along X, as deep as the grid, three voxels wide and less dense
+        // at its edges.
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [6, 8, 2],
+        };
+        let across = [0.0, 0.3, 0.7, 1.0, 0.7, 0.3, 0.0, 0.0];
+        let cells = 0..grid.cell_count();
+        let density: Vec<f64> = cells
+            .clone()
+            .map(|cell| across[grid.cell_coords(cell)[1]])
+            .collect();
+        // From 2 to 5 across, a hundredth of a voxel off as the value there is
+        // just the threshold; all the length and all the depth.
+        let near = |surface: &IsoSurface, expected: [[f64; 2]; 3]| {
+            let found = box_of(surface);
+            for (found, expected) in found.iter().flatten().zip(expected.iter().flatten()) {
+                assert!((found - expected).abs() < 0.011, "{found} {expected}");
+            }
+        };
+        let whole = vec![true; density.len()];
+        let bar = iso_surface_within(&grid, &density, 0.5, 0, &whole);
+        assert!(bar.is_closed());
+        near(&bar, [[0.0, 6.0], [2.0, 5.0], [0.0, 2.0]]);
+        // The whole box, without bevels: 36, or a voxel's fiftieth less wide.
+        assert!(
+            (bar.volume() - 6.0 * 2.98 * 2.0).abs() < 1e-9,
+            "{}",
+            bar.volume()
+        );
+        // Pulled inwards at the faces without a space.
+        let plain = iso_surface(&grid, &density, 0.5, 0);
+        assert!(plain.volume() < 0.95 * bar.volume());
+        // Flush with the space's own end inside the grid too.
+        let half: Vec<bool> = cells.map(|cell| grid.cell_coords(cell)[0] < 3).collect();
+        let short = iso_surface_within(&grid, &density, 0.5, 0, &half);
+        assert!(short.is_closed());
+        near(&short, [[0.0, 3.0], [2.0, 5.0], [0.0, 2.0]]);
+    }
+
+    #[test]
+    fn a_slanted_bar_keeps_straight_sides() {
+        // Three voxels wide along either diagonal of the grid and as deep as it.
+        // Waves a voxel long that are a twentieth of one deep would give its
+        // sides half as much stress again.
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [12, 12, 2],
+        };
+        let whole = vec![true; grid.cell_count()];
+        for turned in [false, true] {
+            let across = |p: Vec3| -> f64 {
+                let y = if turned { 12.0 - p[1] } else { p[1] };
+                (p[0] - y) / 2.0f64.sqrt()
+            };
+            let density: Vec<f64> = (0..grid.cell_count())
+                .map(|cell| {
+                    let off = across(grid.cell_centre(grid.cell_coords(cell))).abs();
+                    (0.5 + 0.5 * (1.5 - off)).clamp(0.0, 1.0)
+                })
+                .collect();
+            for (smoothing, most) in [(0, 0.02), (10, 0.01)] {
+                let bar = iso_surface_within(&grid, &density, 0.5, smoothing, &whole);
+                assert!(bar.is_closed());
+                // Away from the bar's ends its sides from one edge to the other, and
+                // the edges on its two faces, which stay flat.
+                let (mut sides, mut edges) = (0, 0);
+                let middle = |p: &&Vec3| (3.0..9.0).contains(&p[0]) && (3.0..9.0).contains(&p[1]);
+                for p in bar.points.iter().filter(middle) {
+                    let off = across(*p).abs() - 1.5;
+                    if p[2] == 0.0 || p[2] == 2.0 {
+                        assert!(off < most, "{turned} {smoothing}: {p:?}");
+                        edges += usize::from(off > -most);
+                    } else {
+                        assert!(off.abs() < most, "{turned} {smoothing}: {p:?}");
+                        sides += 1;
+                    }
+                }
+                assert!(edges > 40 && sides > 40, "{sides} {edges}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shape_in_any_space_is_closed() {
+        // Densities and spaces of one voxel in five to all, by a linear
+        // congruential sequence.
+        let mut state = 7u64;
+        let mut next = || {
+            state = (state * 1_103_515_245 + 12_345) % (1 << 31);
+            state as f64 / (1u64 << 31) as f64
+        };
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [5, 4, 3],
+        };
+        for share in [0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 0.95, 1.0] {
+            for _ in 0..8 {
+                let space: Vec<bool> = (0..grid.cell_count()).map(|_| next() < share).collect();
+                let density: Vec<f64> = (0..grid.cell_count()).map(|_| next()).collect();
+                let surface = iso_surface_within(&grid, &density, 0.4, 0, &space);
+                assert!(surface.is_closed(), "{share}: {space:?} {density:?}");
+                assert!(surface.triangles.is_empty() || surface.volume() > 0.0);
+            }
+        }
+    }
 
     #[test]
     fn a_ball_of_voxels_becomes_a_closed_surface_of_its_volume() {

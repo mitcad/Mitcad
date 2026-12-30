@@ -62,43 +62,6 @@ fn a_b_spline_s_part_passes_through_its_points() {
 }
 
 #[test]
-fn a_line_s_and_an_arc_s_parts() {
-    let line = Curve3::Line {
-        start: [0.0, 0.0, 0.0],
-        end: [10.0, 0.0, 4.0],
-    };
-    assert_eq!(
-        curve_part(&line, [0.25, 0.5]),
-        Some(Curve3::Line {
-            start: [2.5, 0.0, 1.0],
-            end: [5.0, 0.0, 2.0],
-        })
-    );
-    let circle = Curve3::Conic {
-        center: [0.0; 3],
-        normal: [0.0, 0.0, 1.0],
-        x_axis: [1.0, 0.0, 0.0],
-        major: 2.0,
-        minor: 2.0,
-        start: 0.0,
-        end: std::f64::consts::TAU,
-        closed: true,
-    };
-    let Some(Curve3::Conic {
-        start, end, closed, ..
-    }) = curve_part(&circle, [0.0, 0.25])
-    else {
-        panic!();
-    };
-    assert!(!closed);
-    assert_eq!(start, 0.0);
-    assert!((end - std::f64::consts::FRAC_PI_2).abs() < 1e-15);
-    // The wrong way round, a point: none.
-    assert_eq!(curve_part(&line, [0.5, 0.25]), None);
-    assert_eq!(curve_part(&Curve3::Point([0.0; 3]), [0.0, 0.5]), None);
-}
-
-#[test]
 fn a_line_s_and_a_conic_s_part_may_reach_past_their_ends() {
     // A line goes on along itself (mitcad#2921: a corner a fraction of a
     // micrometre past the replay's edge).

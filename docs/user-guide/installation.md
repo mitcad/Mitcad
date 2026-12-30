@@ -16,7 +16,7 @@ Each release on GitHub has these files:
 | `mitcad-<version>-windows-x64.exe` | The Windows installer |
 | `mitcad-<version>-windows-x64.zip` | The portable `.zip` for Windows |
 | `Mitcad-<version>-x86_64.AppImage` | The Linux AppImage |
-| `Mitcad-<version>-aarch64.AppImage` | The Linux AppImage for 64-bit ARM (aarch64) |
+| `Mitcad-<version>-aarch64.AppImage` | The Linux AppImage for 64-bit ARM (aarch64), an untested automatic build |
 | `Mitcad-<version>-macos-arm64.dmg` | The macOS application disk image |
 | `update-manifest.json` | The signed manifest for automatic updates |
 
@@ -25,7 +25,7 @@ The user or an administrator can set the checks to off. These
 installations update themselves:
 
 - The installation of the Windows installer
-- An AppImage in a writable folder
+- An AppImage in a writable folder (not the one for 64-bit ARM)
 - A macOS application bundle in a writable folder
 
 Other installations only announce a new release:
@@ -199,6 +199,14 @@ before MitCad starts; if the window freezes or stays white, remove the
 variable again. Elsewhere the view draws with four samples unless
 Anti-aliasing says otherwise, and `MITCAD_VIEWPORT_AA=off` turns them off.
 
+On Windows with an Intel driver of OpenGL 4.3 (Intel HD Graphics 4200 to
+5000, Iris 5100 and 5200) the letters X, Y and Z at the orientation cube's
+axes and at a CAM setup's work zero are drawn as small pictures: MitCad could
+end inside the driver while it drew them as text, when another design was
+opened. The log says `View axis letters drawn as pictures on Intel's OpenGL
+4.3 driver`. `MITCAD_VIEWPORT_AXIS_LETTERS=pictures` does the same on any
+computer, and `MITCAD_VIEWPORT_AXIS_LETTERS=text` draws them as text.
+
 When the view orbits or pans slowly, even with nothing in it, turn on
 the [debug log](preferences-and-diagnostics.md#debug-log) and orbit and pan for a few seconds. Each
 navigation then leaves a line such as `View navigation timing: orbit,
@@ -221,7 +229,11 @@ drawn this way (`lighter frame(s)`) and how long they took.
 The AppImage is built on Ubuntu 24.04 and needs glibc 2.39 or newer:
 Ubuntu 24.04 or newer, or a distribution based on them. It brings its
 own Qt and does not use the system's. The AppImage for 64-bit ARM
-(`aarch64`) needs the same and renders with the CPU only.
+(`aarch64`) needs the same and renders with the CPU only. It is built
+automatically from the released source and is not tested. It comes to the
+releases page some hours after the other files, does not have
+Insert › Component from Web and does not update itself: download each new
+version from the releases page.
 Without FUSE, run it with `--appimage-extract-and-run`. At each start
 the AppImage writes its desktop file and its icons into `$XDG_DATA_HOME`
 if they differ, so docks show the icon. In the desktop file, `Exec` is

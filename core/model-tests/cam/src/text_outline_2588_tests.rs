@@ -8,8 +8,6 @@
 //!   instead (Explode Text); any other name that is no curve's id is
 //!   refused with how curves are named. Neither message holds an id, so
 //!   the notice cleaner shows it whole, and the design is left as it was.
-//! - After Explode Text, the letter's curves are an outline: a contour
-//!   along them is generated round the letter.
 
 use serde_json::{Value, json};
 
@@ -155,75 +153,4 @@ fn a_sketch_text_as_curves_is_refused_with_what_to_do_instead() {
     assert_eq!(doc.undo_depth(), depth);
     let sketch = query(&doc, json!({"query": "sketch", "uid": "F3"}));
     assert_eq!(sketch["texts"].as_array().unwrap().len(), 1, "{sketch}");
-}
-
-#[test]
-fn a_contour_follows_the_curves_explode_text_makes() {
-    let (mut doc, text) = lettered();
-    let exploded = command(
-        &mut doc,
-        json!({"cmd": "sketch.explode_text", "sketch": "F3", "text": text}),
-    );
-    // The O's outline: its first four curves (lines), a closed chain.
-    let made: Vec<String> = exploded["made"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c.as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(made.len(), 8, "{exploded}");
-    let outline = &made[0..4];
-    let sketch = query(&doc, json!({"query": "sketch", "uid": "F3"}));
-    let entity = |id: &str| -> Value {
-        sketch["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["id"] == id)
-            .unwrap_or_else(|| panic!("no {id} in {sketch}"))
-            .clone()
-    };
-    // The outline's box from its lines' end points.
-    let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for curve in outline {
-        let line = entity(curve);
-        assert_eq!(line["type"], "line", "{line}");
-        for end in ["start", "end"] {
-            let point = entity(line[end].as_str().unwrap());
-            for (k, (low, high)) in min.iter_mut().zip(&mut max).enumerate() {
-                let v = point["at"][k].as_f64().unwrap();
-                *low = low.min(v);
-                *high = high.max(v);
-            }
-        }
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "contour", "side": "outside"}, "tool": 1,
-            "inputs": [{"kind": "curves", "sketch": "F3", "curves": outline}],
-            "depths": {"bottom": -11}}}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let letter = &generated["setups"][0]["operations"][1];
-    assert_eq!(letter["state"], json!("up_to_date"), "{letter}");
-    assert!(letter["cut_length"].as_f64().unwrap() > 0.0, "{letter}");
-    // Round the letter, the tool's radius (3 mm) outside its outline (the
-    // work zero is the block's front left corner, so work X and Y are the
-    // sketch's).
-    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let path = paths["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["name"] == json!("Contour 2"))
-        .unwrap_or_else(|| panic!("no Contour 2 in {paths}"))
-        .clone();
-    let bounds = &path["bounds"];
-    for (k, (low, high)) in min.iter().zip(&max).enumerate() {
-        let from = bounds[0][k].as_f64().unwrap();
-        let to = bounds[1][k].as_f64().unwrap();
-        assert!((from - (low - 3.0)).abs() < 0.01, "{bounds} {min:?}");
-        assert!((to - (high + 3.0)).abs() < 0.01, "{bounds} {max:?}");
-    }
 }

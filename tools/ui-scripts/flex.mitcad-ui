@@ -28,8 +28,7 @@
 #      mitcad#5989.)
 #   7. Save as Type: the panel's item saved to My library under a name.
 # Run by tools/ui-flex-test.sh (Linux, Floating; Docked by
-# tools/ui-flex-docked-test.sh) and tools/ui-windows-flex-test.ps1
-# (Windows), in the Docked and the Floating layout.
+# tools/ui-flex-docked-test.sh), in the Docked and the Floating layout.
 expect-ever 'View area'
 wait-idle
 

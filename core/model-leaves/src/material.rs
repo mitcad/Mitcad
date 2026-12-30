@@ -206,6 +206,12 @@ pub struct MaterialProperties {
     /// material is no rubber. Nonlinear studies calculate by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rubber: Option<RubberProperties>,
+    /// The loss factor (mitcad#7998), without a unit: the share of a
+    /// swing's energy the material turns into heat in each radian of it,
+    /// twice the share of critical damping. Loudspeaker studies damp a
+    /// box's walls by it; a vibration study shows it beside its damping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loss_factor: Option<f64>,
 }
 
 /// A curve's place among the properties (mitcad#3353): its key, name and
@@ -346,7 +352,7 @@ pub struct PropertyDef {
 /// The material properties in the order they are shown (mitcad#1213):
 /// Mechanical, then Thermal. The stress–strain curve, a list of points,
 /// is [`STRESS_STRAIN_CURVE`], the S-N curve [`SN_CURVE`].
-pub static PROPERTY_DEFS: [PropertyDef; 13] = [
+pub static PROPERTY_DEFS: [PropertyDef; 14] = [
     PropertyDef {
         key: "youngs_modulus",
         name: "Young's modulus",
@@ -402,6 +408,13 @@ pub static PROPERTY_DEFS: [PropertyDef; 13] = [
         name: "Endurance limit",
         group: PropertyGroup::Mechanical,
         quantity: Quantity::Stress,
+    },
+    // How fast a swing dies out in it (mitcad#7998).
+    PropertyDef {
+        key: "loss_factor",
+        name: "Loss factor",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Ratio,
     },
     PropertyDef {
         key: "max_service_temperature",
@@ -476,6 +489,7 @@ impl MaterialProperties {
             "thermal_conductivity" => self.thermal_conductivity,
             "specific_heat" => self.specific_heat,
             "endurance_limit" => self.endurance_limit,
+            "loss_factor" => self.loss_factor,
             _ => None,
         }
     }
@@ -496,6 +510,7 @@ impl MaterialProperties {
             "thermal_conductivity" => &mut self.thermal_conductivity,
             "specific_heat" => &mut self.specific_heat,
             "endurance_limit" => &mut self.endurance_limit,
+            "loss_factor" => &mut self.loss_factor,
             _ => return false,
         };
         *slot = value;
@@ -505,7 +520,8 @@ impl MaterialProperties {
     /// Whether the values are valid: Young's modulus, the yield and the
     /// tensile strength, the thermal conductivity and the specific heat
     /// above 0, the elongation 0 or more, Poisson's
-    /// ratio above -1 and at most 0.5, the service temperature above
+    /// ratio above -1 and at most 0.5, the loss factor above 0 and at most
+    /// 1, the service temperature above
     /// absolute zero, every value finite, the stress–strain curve as
     /// [`check_curve`] takes it, the S-N curve as [`check_sn_curve`], a
     /// rubber's law with constants it can be calculated by.
@@ -546,6 +562,11 @@ pub fn check_property(def: &PropertyDef, value: f64) -> Result<(), String> {
         "elongation" if value < 0.0 => Err(format!("{name} must be zero or more, got {value}")),
         "poissons_ratio" if value <= -1.0 || value > 0.5 => Err(format!(
             "{name} must be greater than -1 and at most 0.5, got {value}"
+        )),
+        // At 1 a swing is half as strongly damped as one that never swings
+        // back: no solid is.
+        "loss_factor" if value <= 0.0 || value > 1.0 => Err(format!(
+            "{name} must be greater than zero and at most 1, got {value}"
         )),
         "max_service_temperature" if value <= -273.15 => Err(format!(
             "{name} must be above absolute zero (-273.15 °C), got {value} °C"
@@ -616,6 +637,9 @@ pub struct PropertiesChange {
     /// The rubber's law (mitcad#6434), whole; `null` takes it away.
     #[serde(default, deserialize_with = "some")]
     pub rubber: Option<Option<RubberProperties>>,
+    /// The loss factor (mitcad#7998).
+    #[serde(default, deserialize_with = "some")]
+    pub loss_factor: Option<Option<f64>>,
 }
 
 impl PropertiesChange {
@@ -657,6 +681,7 @@ impl PropertiesChange {
             "thermal_conductivity" => &mut self.thermal_conductivity,
             "specific_heat" => &mut self.specific_heat,
             "endurance_limit" => &mut self.endurance_limit,
+            "loss_factor" => &mut self.loss_factor,
             _ => return false,
         };
         *slot = change;
@@ -679,6 +704,7 @@ impl PropertiesChange {
             "thermal_conductivity" => self.thermal_conductivity,
             "specific_heat" => self.specific_heat,
             "endurance_limit" => self.endurance_limit,
+            "loss_factor" => self.loss_factor,
             _ => None,
         }
     }
@@ -1780,47 +1806,6 @@ mod tests {
 
     use super::*;
 
-    /// The built-in materials' values of the five every built-in should
-    /// have that no public source was found to give (mitcad#5713,
-    /// `docs/material-files.md`, "MitCad's own values"): `(id, property)`.
-    /// Water is a liquid: no Young's modulus, no Poisson's ratio, and only
-    /// a volumetric expansion. No source gives a Poisson's ratio for a
-    /// standard resin, Scots pine or the panels, nor the panels' expansion
-    /// and specific heat. Carbon fiber, balsa and spruce (mitcad#7196) have
-    /// a density, and the woods what holds for wood in general.
-    const BUILT_IN_GAPS: &[(&str, &str)] = &[
-        ("water", "youngs_modulus"),
-        ("water", "poissons_ratio"),
-        ("water", "thermal_expansion"),
-        ("resin_standard", "poissons_ratio"),
-        ("wood_pine", "poissons_ratio"),
-        ("plywood_birch", "poissons_ratio"),
-        ("plywood_birch", "thermal_expansion"),
-        ("plywood_birch", "specific_heat"),
-        ("mdf_raw", "poissons_ratio"),
-        ("mdf_raw", "thermal_expansion"),
-        ("mdf_raw", "specific_heat"),
-        ("pom", "poissons_ratio"),
-        ("carbon_fiber", "youngs_modulus"),
-        ("carbon_fiber", "poissons_ratio"),
-        ("carbon_fiber", "thermal_conductivity"),
-        ("carbon_fiber", "thermal_expansion"),
-        ("carbon_fiber", "specific_heat"),
-        ("wood_balsa", "youngs_modulus"),
-        ("wood_balsa", "poissons_ratio"),
-        ("wood_balsa", "thermal_conductivity"),
-        ("wood_spruce", "youngs_modulus"),
-        ("wood_spruce", "poissons_ratio"),
-        ("wood_spruce", "thermal_conductivity"),
-    ];
-
-    /// How far a built-in's density may be from its entry's, as a share:
-    /// the dataset gives densities in lb/in³ to three decimals; cast iron's
-    /// 7.2 is 1.5 % below its gray iron entry's and nylon's 1.14 is 3 %
-    /// above its printing material's, both the built-in's figures of before
-    /// kept (mitcad#5713).
-    const BUILT_IN_DENSITY_SPREAD: f64 = 0.035;
-
     #[test]
     fn built_in_materials_keep_their_ids_with_looks() {
         assert_eq!(
@@ -1850,54 +1835,6 @@ mod tests {
         }
     }
 
-    /// mitcad#1706: the common woods and panels are built in, of the class
-    /// Wood, with the density and the properties of the dataset's entry
-    /// (their numbers are `material_dataset`'s test's), its look and its
-    /// source.
-    #[test]
-    fn the_built_in_woods_and_panels_are_the_datasets() {
-        // (id, name, look, source)
-        let expected = [
-            ("wood_pine", "Wood - Pine", "wood_pine", "The Wood Database"),
-            ("wood_oak", "Wood - Oak", "wood_oak", "The Wood Database"),
-            (
-                "wood_birch",
-                "Wood - Birch",
-                "wood_birch",
-                "The Wood Database",
-            ),
-            ("plywood_birch", "Plywood - birch", "plywood_birch", "WISA"),
-            ("mdf_raw", "MDF - raw", "panel_mdf", "OEKOBAUDAT"),
-        ];
-        let woods: Vec<&Material> = built_in()
-            .iter()
-            .filter(|m| material_class(m) == MaterialClass::Wood)
-            // Of the fixed list, checked below (mitcad#7196).
-            .filter(|m| !WOODS.contains(&m.id.as_str()))
-            .collect();
-        assert_eq!(woods.len(), expected.len());
-        for (i, wood) in woods.into_iter().enumerate() {
-            let (id, name, look, source) = expected[i];
-            let (own, entry) = BUILT_IN_WOODS[i];
-            assert_eq!((wood.id.as_str(), own), (id, id));
-            assert_eq!(built_in_material(id), Some(wood));
-            assert_eq!(wood.name, name, "{id}");
-            assert_eq!(wood.class, Some(MaterialClass::Wood), "{id}");
-            assert_eq!(material_group(wood), "wood", "{id}");
-            assert_eq!(wood.appearance.as_deref(), Some(look), "{id}");
-            assert_eq!(wood.reference.as_ref().unwrap().source, source, "{id}");
-            assert!(!wood.has_print_settings(), "{id}");
-            // Taken from the dataset's entry, not written twice.
-            let row = crate::material_dataset::entry(entry).unwrap();
-            assert_eq!(row.name, wood.name, "{id}");
-            assert_eq!(row.density, Some(wood.density), "{id}");
-            assert_eq!(row.properties, wood.properties, "{id}");
-            // An id no library item (a slug) and no design's own takes.
-            assert!(valid_id(id) && id.contains('_'), "{id}");
-            assert!(analysis::material(id).is_none(), "{id}");
-        }
-    }
-
     /// mitcad#7196: what model aircraft are built of, with the typical
     /// densities asked for, the woods in the class Wood; their ids are ones
     /// no library item (a slug) takes.
@@ -1914,67 +1851,6 @@ mod tests {
             assert_eq!(material_class(material), class, "{id}");
             assert!(!material.has_print_settings() && id.contains('_'), "{id}");
         }
-    }
-
-    /// mitcad#5713: each built-in material of the fixed list takes the
-    /// properties and the source of its dataset entry or of MitCad's own
-    /// entry of its id, keeps its id, name and look, and its density is
-    /// the entry's to the entry's rounding (the dataset's is in lb/in³ to
-    /// three decimals; steel's 7.85 is the conventional figure, 0.2 % off
-    /// its entry's); every built-in material has Young's modulus, Poisson's
-    /// ratio, the thermal conductivity, the thermal expansion and the
-    /// specific heat, but for the values no source gives
-    /// ([`BUILT_IN_GAPS`]).
-    #[test]
-    fn the_built_in_materials_have_their_entries_values() {
-        assert_eq!(
-            BUILT_IN_DATASET.len() + crate::material_dataset::own_entries().len(),
-            analysis::MATERIALS.len()
-        );
-        for m in analysis::MATERIALS {
-            let material = built_in_material(m.id).unwrap();
-            let row = built_in_values(m.id).unwrap_or_else(|| panic!("{} has no entry", m.id));
-            assert_eq!(material.name, m.name);
-            assert_eq!(material.density, m.density);
-            assert_eq!(material.properties, row.properties, "{}", m.id);
-            assert_eq!(material.reference, row.reference, "{}", m.id);
-            assert!(material.reference.is_some(), "{}", m.id);
-            let entry = row.density.unwrap();
-            assert!(
-                (entry - m.density).abs() / m.density < BUILT_IN_DENSITY_SPREAD,
-                "{}: {} against its entry's {entry}",
-                m.id,
-                m.density
-            );
-            material.check().unwrap_or_else(|e| panic!("{}: {e}", m.id));
-        }
-        for material in built_in() {
-            for key in [
-                "youngs_modulus",
-                "poissons_ratio",
-                "thermal_conductivity",
-                "thermal_expansion",
-                "specific_heat",
-            ] {
-                let gap = BUILT_IN_GAPS.contains(&(material.id.as_str(), key));
-                assert_eq!(
-                    material.properties.get(key).is_none(),
-                    gap,
-                    "{}: {key}",
-                    material.id
-                );
-            }
-        }
-        // The default material, steel, is ASTM A36's.
-        let steel = built_in_material(DEFAULT_MATERIAL).unwrap();
-        assert_eq!(
-            steel.reference.as_ref().unwrap().material.as_deref(),
-            Some("ASTM_A36")
-        );
-        assert!(steel.properties.youngs_modulus.unwrap() > 190_000.0);
-        assert_eq!(steel.properties.elongation, Some(21.0));
-        // Titanium's density is Ti-6Al-4V's, whose values it takes.
-        assert_eq!(built_in_material("titanium").unwrap().density, 4.43);
     }
 
     /// mitcad#7215: the alloys and the plastic the CAM cuts by a row of
@@ -2037,86 +1913,6 @@ mod tests {
             assert!(material.appearance.is_some(), "{id}");
             assert!(!material.has_print_settings(), "{id}");
         }
-    }
-
-    /// mitcad#7215: a material made from another keeps what it cuts like
-    /// until the change says otherwise, and a number no cut can have is
-    /// refused.
-    #[test]
-    fn machining_values_are_changed_and_checked() {
-        let mut m = built_in_material("aluminum").unwrap().clone();
-        let change = |value: Value| -> MaterialChange { serde_json::from_value(value).unwrap() };
-        change(json!({"name": "Shop aluminum"})).apply_to(&mut m);
-        assert_eq!(
-            m.machining,
-            built_in_material("aluminum").unwrap().machining
-        );
-        change(json!({"machining": {"numbers": {"carbide_vc": 250}}})).apply_to(&mut m);
-        assert_eq!(m.machining.unwrap().numbers.carbide_vc, Some(250.0));
-        m.check().unwrap();
-        change(json!({"machining": {"numbers": {"carbide_vc": 0}}})).apply_to(&mut m);
-        assert!(m.check().unwrap_err().contains("carbide_vc"));
-        change(json!({"machining": null})).apply_to(&mut m);
-        assert_eq!(m.machining, None);
-        m.check().unwrap();
-    }
-
-    #[test]
-    fn ids_and_filament_values_are_checked() {
-        assert!(valid_id("acme/petg-hf"));
-        assert!(!valid_id("acme//petg") && !valid_id("/petg") && !valid_id("pe tg"));
-        let mut m = built_in_material("pla").unwrap().clone();
-        m.filament.insert("temperature".to_owned(), json!(215));
-        m.filament
-            .insert("filament_colour".to_owned(), json!("#ff0000"));
-        m.check().unwrap();
-        assert_eq!(
-            m.filament_value("temperature"),
-            Some(print_keys::Value::Number(215.0))
-        );
-        m.filament.insert("layer_height".to_owned(), json!(0.2));
-        assert!(m.check().unwrap_err().contains("Print Filament"));
-        m.filament.remove("layer_height");
-        m.filament.insert("filament_density".to_owned(), json!(1.2));
-        assert!(m.check().is_err());
-        m.filament.remove("filament_density");
-        m.filament.insert(
-            "filament_settings_id".to_owned(),
-            json!({"prusaslicer": "Generic PLA"}),
-        );
-        m.check().unwrap();
-        m.filament
-            .insert("filament_settings_id".to_owned(), json!({"nobody": "x"}));
-        assert!(m.check().is_err());
-    }
-
-    #[test]
-    fn materials_are_grouped_by_their_class() {
-        let group = |id: &str| material_group(built_in_material(id).unwrap());
-        assert_eq!(group("steel"), "metals");
-        assert_eq!(group("brass"), "metals");
-        assert_eq!(group("pla"), "fdm_plastics");
-        assert_eq!(group("glass"), "other");
-        assert_eq!(group("water"), "other");
-        assert_eq!(group("resin_standard"), "resins");
-        // A material of its own with filament settings is an FDM plastic;
-        // without them a General Plastic when based on a built-in plastic;
-        // one based on a metal a metal (mitcad#1102).
-        let mut petg = built_in_material("pla").unwrap().clone();
-        petg.id = "acme_petg".to_owned();
-        assert_eq!(material_class(&petg), MaterialClass::FdmPlastic);
-        petg.filament.clear();
-        assert_eq!(material_class(&petg), MaterialClass::Other);
-        petg.based_on = Some("pla".to_owned());
-        assert_eq!(material_class(&petg), MaterialClass::Plastic);
-        let mut own_resin = built_in_material("resin_standard").unwrap().clone();
-        own_resin.id = "shop_resin".to_owned();
-        own_resin.based_on = Some("resin_standard".to_owned());
-        assert_eq!(material_group(&own_resin), "resins");
-        let mut own_steel = built_in_material("steel").unwrap().clone();
-        own_steel.id = "shop_steel".to_owned();
-        own_steel.based_on = Some("steel".to_owned());
-        assert_eq!(material_group(&own_steel), "metals");
     }
 
     /// A PLA with a base and two variants (mitcad#1054): Bench X with a

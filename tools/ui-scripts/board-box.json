@@ -1,3 +1,4 @@
 [
+  {"comment": "Kept in the tests' cleanup, for tools/ui-board-box-test.sh."},
   {"comment": "SPDX-License-Identifier: MIT. An empty design for tools/ui-scripts/board-box.mitcad-ui (mitcad#1939)."}
 ]

@@ -29,9 +29,6 @@
 # log ("Datum F2 drawn 100 x 100 mm (default)", "Datum F2 drawn 80 px on
 # the screen ..."), the fitted height from "View: fitted, scale ... mm per
 # view height".
-# Run by tools/ui-construction-display-size-test.sh (Linux, Floating and
-# Docked), tools/ui-windows-construction-display-size-test.ps1 (Windows)
-# and tools/ui-macos-construction-display-size-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 expect-model-bodies 1 10000000000

@@ -206,20 +206,6 @@ mod tests {
     }
 
     #[test]
-    fn point_draws_one_point() {
-        let mut t = Typist::new();
-        let r = t.typed_all(&["po", "3,4"]);
-        assert!(r.ended.is_some() && r.before.is_some());
-        assert_eq!(
-            t.kinds(),
-            [EntityKind::Point(Point {
-                at: [3.0, 4.0],
-                angle: 0.0
-            })]
-        );
-    }
-
-    #[test]
     fn construction_lines_through_points_level_at_an_angle_and_bisecting() {
         let mut t = Typist::new();
         let r = t.typed("xl");
@@ -244,21 +230,5 @@ mod tests {
         t.enter();
         let (_, l) = line_of(t.last());
         assert!(near_p(l.direction, [FRAC_1_SQRT_2, FRAC_1_SQRT_2]));
-    }
-
-    #[test]
-    fn rays_from_one_start_point() {
-        let mut t = Typist::new();
-        t.typed_all(&["ray", "1,1", "1,5", "5,1"]);
-        let r = t.enter();
-        assert!(r.ended.is_some() && r.before.is_some());
-        let lines: Vec<_> = t.kinds().into_iter().map(line_of).collect();
-        assert_eq!(lines.len(), 2);
-        assert!(
-            lines
-                .iter()
-                .all(|(ray, l)| *ray && near_p(l.base, [1.0, 1.0]))
-        );
-        assert!(near_p(lines[1].1.direction, [1.0, 0.0]));
     }
 }

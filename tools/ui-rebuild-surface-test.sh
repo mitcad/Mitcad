@@ -6,15 +6,13 @@
 # check-all sources: tools/ui-scripts/rebuild-surface.mitcad-ui
 # check-all sources: tools/ui-scripts/rebuild-surface.json tools/ui-scripts/rebuild-surface-check.json
 # Rebuild Surface (mitcad#6976, Surface > Modify) through the real UI, the
-# shared input script tools/ui-scripts/rebuild-surface.mitcad-ui (also run by
-# tools/ui-windows-rebuild-surface-test.ps1 and
-# tools/ui-macos-rebuild-surface-test.sh) on the reported design, which
-# mitcad-cli makes (tools/ui-scripts/rebuild-surface.json): a dense G2 blend
-# rebuilt within 0.02 mm, the panel telling the control points before and
-# after and the deviation before OK; a chosen degree and spans, a net too
-# coarse refused; added, reopened, saved and built again.
+# shared input script tools/ui-scripts/rebuild-surface.mitcad-ui on the
+# reported design, which mitcad-cli makes
+# (tools/ui-scripts/rebuild-surface.json): a dense G2 blend rebuilt within 0.02
+# mm, the panel telling the control points before and after and the deviation
+# before OK; a chosen degree and spans, a net too coarse refused; added,
+# reopened, saved and built again.
 #
-# Its files stay in build/ui-rebuild-surface, overwritten by the next run.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-rebuild-surface-test.sh
 set -uo pipefail
@@ -22,10 +20,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-rebuild-surface
-mkdir -p "$work"
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-rebuild-surface.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/rebuild-surface.mitcad
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/rebuild-surface.mitcad-ui

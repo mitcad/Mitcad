@@ -69,6 +69,9 @@ const FILM: f64 = 1e-5;
 const TOGETHER: f64 = 1e-6;
 /// A surface moves along itself to this (mm).
 const ALONG: f64 = 1e-4;
+/// The most faces two bodies have together to be asked whether they slide
+/// on each other over the whole motion.
+const MOST_SLIDING_FACES: usize = 2000;
 /// Where the motion can be made is found to this part of its length.
 const EDGE: f64 = 1e-4;
 /// The most pairs measured at once.
@@ -351,7 +354,15 @@ struct Scene<'a, K: Kernel> {
     /// The mating threads (mitcad#6575); None: not recognised.
     threads: Option<BodyThreads>,
     min_volume: f64,
+    /// The pairs that accepted overlaps of the design are about
+    /// (mitcad#7242), and what each of them shares at the positions it was
+    /// measured at, for the judgement (mitcad#7642).
+    accepted: BTreeSet<(usize, usize)>,
+    overlaps: Mutex<Overlaps<K::Shape>>,
 }
+
+/// The volume and the shape a pair shares, by the pair and the position.
+type Overlaps<S> = BTreeMap<(usize, usize, u64), (f64, S)>;
 
 /// A distance (mm) two boxes surely have, `b` placed by `relative` in the
 /// coordinates of `a`: the widest gap across a side or a pair of edges.
@@ -473,12 +484,28 @@ impl<K: Kernel> BodyPair<'_, K> {
         Some((volume, shape))
     }
 
-    /// The same with the overlap's middle.
-    fn overlap(&self, moved: &K::Shape, relative: &Transform) -> Option<(f64, Option<Vec3>)> {
+    /// The same at `t` with the overlap's middle; the overlap itself is kept
+    /// where the judgement of the accepted ones asks for it.
+    fn overlap(
+        &self,
+        t: f64,
+        moved: &K::Shape,
+        relative: &Transform,
+    ) -> Option<(f64, Option<Vec3>)> {
         let (volume, shape) = self.shared(moved, relative)?;
         let middle = shape
-            .and_then(|shape| self.kernel.mass_properties(&shape).ok())
+            .as_ref()
+            .and_then(|shape| self.kernel.mass_properties(shape).ok())
             .map(|found| found.center);
+        if let Some(shape) = shape
+            && self.scene.accepted.contains(&(self.a, self.b))
+        {
+            self.scene
+                .overlaps
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert((self.a, self.b, key(t)), (volume, shape));
+        }
         Some((volume, middle))
     }
 
@@ -561,8 +588,25 @@ impl<K: Kernel> BodyPair<'_, K> {
         )
     }
 
-    /// Whether the motions `by` move a face's surface along itself.
-    fn keeps(&mut self, side: usize, face: usize, by: &[Transform; 2]) -> bool {
+    /// Reads the surfaces of these faces at once; false where the kernel
+    /// cannot tell them.
+    fn read_surfaces(&mut self, side: usize, faces: &[usize]) -> bool {
+        let Ok(found) = self
+            .kernel
+            .recognised_face_geometries(self.side(side).shape, faces)
+        else {
+            return false;
+        };
+        let known = &mut self.kept.surfaces[side];
+        for (face, surface) in faces.iter().zip(found) {
+            known.insert(*face, Some(surface));
+        }
+        true
+    }
+
+    /// Whether the motions `by` move a face's surface along itself, to
+    /// `within` mm.
+    fn keeps(&mut self, side: usize, face: usize, by: &[Transform], within: f64) -> bool {
         let Some(surface) = self.surface(side, face) else {
             return false;
         };
@@ -582,24 +626,69 @@ impl<K: Kernel> BodyPair<'_, K> {
             .map(|corner| distance(*corner, origin))
             .fold(0.0, f64::max);
         by.iter()
-            .all(|by| keeps_surface(&surface, by, extent, ALONG))
+            .all(|by| keeps_surface(&surface, by, extent, within))
+    }
+
+    /// Whether every one of these pairs of faces, the second body at
+    /// `start`, stays on the two sides of a layer that nothing moves across:
+    /// `axes` are the directions nothing moves along.
+    fn layered(
+        &mut self,
+        faces: &[Vec<usize>; 2],
+        start: &Transform,
+        axes: &[Vec3],
+    ) -> Result<bool, Halt> {
+        // How far each face reaches along each axis.
+        let mut reaches: Vec<[Vec<[f64; 2]>; 2]> = Vec::with_capacity(axes.len());
+        for axis in axes {
+            self.scene.watch.go_on()?;
+            let mut both = [Vec::new(), Vec::new()];
+            for (side, placed) in [&Transform::IDENTITY, start].into_iter().enumerate() {
+                for face in &faces[side] {
+                    let Some(reach) = self.reach(side, *face, placed, *axis) else {
+                        return Ok(false);
+                    };
+                    both[side].push(reach);
+                }
+            }
+            reaches.push(both);
+        }
+        for a in 0..faces[0].len() {
+            self.scene.watch.go_on()?;
+            for b in 0..faces[1].len() {
+                let apart = reaches.iter().any(|[of_a, of_b]| {
+                    let (a, b) = (of_a[a], of_b[b]);
+                    (a[0] - b[1]).max(b[0] - a[1]) >= -FILM
+                });
+                if !apart {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
     }
 }
 
 /// The directions among the axes of both bodies (the second at `start`),
-/// the turn's axis and `normals` that nothing moves along when the second
-/// body moves `by`.
+/// the turn's axis and `normals` that nothing moves along (to `within` mm)
+/// when the second body moves `by`.
 fn still_along(
     start: &Transform,
-    by: &[Transform; 2],
+    by: &[Transform],
     corners: &[Vec3],
     normals: Vec<Vec3>,
+    within: f64,
 ) -> Vec<Vec3> {
     let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let turn = {
-        let r = &by[1].linear;
-        [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]]
-    };
+    // (Of the motion that shows it best: none does at a half or whole turn.)
+    let turn = by
+        .iter()
+        .map(|by| {
+            let r = &by.linear;
+            [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]]
+        })
+        .max_by(|a, b| dot(*a, *a).total_cmp(&dot(*b, *b)))
+        .unwrap_or_default();
     let points: Vec<Vec3> = corners.iter().map(|c| start.apply_point(*c)).collect();
     axes.into_iter()
         .chain(axes.map(|axis| start.apply_vector(axis)))
@@ -610,7 +699,7 @@ fn still_along(
             by.iter().all(|by| {
                 points
                     .iter()
-                    .all(|p| dot(sub(by.apply_point(*p), *p), *axis).abs() <= ALONG)
+                    .all(|p| dot(sub(by.apply_point(*p), *p), *axis).abs() <= within)
             })
         })
         .collect()
@@ -666,7 +755,7 @@ impl<K: Kernel> PairMotion for BodyPair<'_, K> {
                 volume: 0.0,
             });
         }
-        let overlap = self.overlap(&moved, &relative);
+        let overlap = self.overlap(t, &moved, &relative);
         self.scene.watch.go_on()?;
         let Some((volume, middle)) = overlap else {
             return Ok(Measured::Unknown);
@@ -719,8 +808,8 @@ impl<K: Kernel> PairMotion for BodyPair<'_, K> {
         let mut layers: Option<Vec<Vec3>> = None;
         for (&(face_a, face_b), ends) in &pairs {
             if faces_stay_apart(*ends, way, keep)
-                || self.keeps(0, face_a, &of_b)
-                || self.keeps(1, face_b, &of_a)
+                || self.keeps(0, face_a, &of_b, ALONG)
+                || self.keeps(1, face_b, &of_a, ALONG)
             {
                 continue;
             }
@@ -734,7 +823,13 @@ impl<K: Kernel> PairMotion for BodyPair<'_, K> {
                         normals.push(start.apply_vector(normal));
                     }
                 }
-                layers = Some(still_along(&start, &of_b, &self.side(1).corners, normals));
+                layers = Some(still_along(
+                    &start,
+                    &of_b,
+                    &self.side(1).corners,
+                    normals,
+                    ALONG,
+                ));
             }
             let apart = layers.iter().flatten().any(|axis| {
                 let (Some(a), Some(b)) = (
@@ -752,6 +847,73 @@ impl<K: Kernel> PairMotion for BodyPair<'_, K> {
         self.scene.watch.go_on()?;
         Ok(true)
     }
+
+    fn slides_throughout(&mut self, positions: &[f64]) -> Result<bool, Halt> {
+        let Some((first, others)) = positions.split_first() else {
+            return Ok(false);
+        };
+        let count = |side: usize| self.kernel.face_count(self.side(side).shape).ok();
+        let (Some(of_first), Some(of_second)) = (count(0), count(1)) else {
+            return Ok(false);
+        };
+        if of_first + of_second > MOST_SLIDING_FACES {
+            return Ok(false);
+        }
+        let Some(start) = self.relative(*first)? else {
+            return Ok(false);
+        };
+        // How the second body moves from the start in the first one's
+        // coordinates, and the first in the second one's.
+        let back = inverse(&start);
+        let mut of_b = Vec::with_capacity(others.len());
+        let mut of_a = Vec::with_capacity(others.len());
+        for t in others {
+            let Some(at) = self.relative(*t)? else {
+                return Ok(false);
+            };
+            of_b.push(at.after(&back));
+            of_a.push(inverse(&at).after(&start));
+        }
+        let faces: [Vec<usize>; 2] = [(0..of_first).collect(), (0..of_second).collect()];
+        for (side, faces) in faces.iter().enumerate() {
+            if !self.read_surfaces(side, faces) {
+                return Ok(false);
+            }
+            self.scene.watch.go_on()?;
+        }
+        // As in `slides`, but of all faces, from the start to every position,
+        // and no farther off than an overlap that is only a touch is thick:
+        // no measurement at the positions tells a drift.
+        let moving = [(0, &of_b), (1, &of_a)].map(|(side, by)| {
+            faces[side]
+                .iter()
+                .copied()
+                .filter(|face| !self.keeps(side, *face, by, FILM))
+                .collect::<Vec<usize>>()
+        });
+        if moving.iter().any(Vec::is_empty) {
+            return Ok(true);
+        }
+        let mut normals: Vec<Vec3> = Vec::new();
+        for (side, placed) in [&Transform::IDENTITY, &start].into_iter().enumerate() {
+            for face in &faces[side] {
+                if let Some(SurfaceGeometry::Plane { normal, .. }) = self.surface(side, *face) {
+                    let normal = placed.apply_vector(normal);
+                    if !normals.iter().any(|known| parallel(*known, normal)) {
+                        normals.push(normal);
+                    }
+                }
+            }
+        }
+        let axes = still_along(&start, &of_b, &self.side(1).corners, normals, FILM);
+        self.layered(&moving, &start, &axes)
+    }
+}
+
+/// Whether two unit vectors lie along one line.
+fn parallel(a: Vec3, b: Vec3) -> bool {
+    let across = cross(a, b);
+    dot(across, across) <= 1e-24
 }
 
 // ---------------------------------------------------------------------
@@ -779,7 +941,17 @@ impl<K: Kernel> BodyPair<'_, K> {
         let Some(moved) = self.moved(&relative) else {
             return Verdict::Unmeasured;
         };
-        let Some((volume, Some(overlap))) = self.shared(&moved, &relative) else {
+        // What the search measured there.
+        let known = self
+            .scene
+            .overlaps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(self.a, self.b, key(t)));
+        let shared = known
+            .map(|(volume, overlap)| (volume, Some(overlap)))
+            .or_else(|| self.shared(&moved, &relative));
+        let Some((volume, Some(overlap))) = shared else {
             return Verdict::Unmeasured;
         };
         let both = [
@@ -816,6 +988,41 @@ impl<K: Kernel> BodyPair<'_, K> {
     }
 }
 
+/// Each body where it was made, for the accepted overlaps; a pair's position
+/// moves it from there.
+fn overlap_sides<'a, K: Kernel>(
+    doc: &Document<K>,
+    scene: &'a Scene<'a, K>,
+) -> Vec<OverlapSide<'a, K::Shape>> {
+    scene
+        .instances
+        .iter()
+        .map(|instance| OverlapSide::new(doc, instance, instance.shape, &Transform::IDENTITY))
+        .collect()
+}
+
+/// Which of the `pairs` the records are about.
+fn accepted_pairs<K: Kernel>(
+    doc: &Document<K>,
+    scene: &Scene<'_, K>,
+    records: &[ResolvedOverlap],
+    pairs: &[(usize, usize)],
+) -> BTreeSet<(usize, usize)> {
+    if records.is_empty() {
+        return BTreeSet::new();
+    }
+    let sides = overlap_sides(doc, scene);
+    pairs
+        .iter()
+        .copied()
+        .filter(|(a, b)| {
+            let both =
+                [*a, *b].map(|i| sides[i].moved(scene.bodies[i].shape, &Transform::IDENTITY));
+            !records_about(records, &both).is_empty()
+        })
+        .collect()
+}
+
 /// What the design's accepted overlaps say of the pairs that overlap
 /// somewhere in the motion, by their places in `searched`; nothing of a pair
 /// that no record is about.
@@ -825,26 +1032,14 @@ fn judged_pairs<K: Kernel>(
     records: &[ResolvedOverlap],
     searched: &[Searched],
 ) -> BTreeMap<usize, Judged> {
-    if records.is_empty() {
+    if scene.accepted.is_empty() {
         return BTreeMap::new();
     }
-    // Each body where it was made; a pair's position moves it from there.
-    let sides: Vec<OverlapSide<'_, K::Shape>> = scene
-        .instances
-        .iter()
-        .map(|instance| OverlapSide::new(doc, instance, instance.shape, &Transform::IDENTITY))
-        .collect();
-    let about = |pair: &Searched| {
-        let both = [pair.a, pair.b].map(|i| {
-            let side: &OverlapSide<'_, K::Shape> = &sides[i];
-            side.moved(scene.bodies[i].shape, &Transform::IDENTITY)
-        });
-        !records_about(records, &both).is_empty()
-    };
+    let sides = overlap_sides(doc, scene);
     let asked: Vec<(usize, usize, usize, Vec<f64>)> = searched
         .iter()
         .enumerate()
-        .filter(|(_, pair)| about(pair))
+        .filter(|(_, pair)| scene.accepted.contains(&(pair.a, pair.b)))
         .map(|(i, pair)| {
             let worst = key(pair.found.deepest.map_or(0.0, |deepest| deepest.at));
             let mut positions: Vec<f64> = pair.search.overlaps().iter().map(|at| at.at).collect();
@@ -1231,7 +1426,7 @@ pub(super) fn over_motion<K: Kernel>(
         let uids: BTreeSet<_> = instances.iter().map(|instance| instance.uid).collect();
         doc.mating_threads_on(&uids)
     });
-    let scene = Scene {
+    let mut scene = Scene {
         bodies,
         instances: &instances,
         poses: Poses {
@@ -1241,6 +1436,8 @@ pub(super) fn over_motion<K: Kernel>(
         watch,
         threads: known,
         min_volume,
+        accepted: BTreeSet::new(),
+        overlaps: Mutex::default(),
     };
     let prepared = grid.and_then(|grid| {
         if scene.watch.halted().is_some() {
@@ -1275,6 +1472,9 @@ pub(super) fn over_motion<K: Kernel>(
             "the motion moves none of these bodies against another".to_owned(),
         ));
     }
+    // What of the motion the design accepts (mitcad#7242).
+    let records = doc.resolved_overlaps();
+    scene.accepted = accepted_pairs(doc, &scene, &records, &broad.near);
     let settings = |kernel: &K, a: usize, b: usize| {
         let area = scene.bodies[a]
             .area(kernel)
@@ -1327,8 +1527,6 @@ pub(super) fn over_motion<K: Kernel>(
         scene: &scene,
         range: &range,
     };
-    // What of it the design accepts (mitcad#7242).
-    let records = doc.resolved_overlaps();
     let judged = judged_pairs(doc, &scene, &records, &searched);
     let mut taken: BTreeSet<(usize, usize)> = BTreeSet::new();
     let mut accepted: Vec<(usize, Value)> = Vec::new();
@@ -1904,7 +2102,7 @@ mod tests {
         let turn = Transform::rotation([3.0, 0.0, 0.0], Z, 0.2).unwrap();
         let corners: Vec<Vec3> = cube(10.0).corners().collect();
         let found = |by: Transform, normals| {
-            still_along(&Transform::IDENTITY, &[by, by], &corners, normals)
+            still_along(&Transform::IDENTITY, &[by, by], &corners, normals, ALONG)
         };
         assert!(
             found(turn, Vec::new())

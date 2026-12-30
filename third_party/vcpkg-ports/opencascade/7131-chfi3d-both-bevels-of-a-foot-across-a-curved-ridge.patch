@@ -1,0 +1,405 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: both arcs of a boss's foot across a ridge, their blends'
+ends apart on it (mitcad#7131, after 7102).
+
+The case: a boss standing on the rim between a flat top and a cone falling
+away from it by 16 degrees, both arcs of its foot chamfered at once: "compute
+of chamfer failed". Each arc alone was built.
+
+PerformTwoCornerbyInter, where the two blends reach the pivot (the rim here)
+more than ten tolerances apart, cuts the one that ends nearer to the vertex by
+the other, and runs the other on over the pivot to be cut by the face beyond.
+That holds where the two edges and the pivot are alike, all convex or all
+concave. Between two concave edges whose pivot is convex (and the other way
+round) each blend run on over the pivot lies clear of the face beyond and off
+the other blend, so nothing was found to cut there. The two meet before the
+pivot instead, where the contact of the one that ends farther away runs into
+the other blend.
+
+- ChFi3d_RunsOverPivot (new): whether the corner is of that kind and that
+  contact meets the other blend inside its stripe. The two then change their
+  parts: the blend that ends farther away is cut by the other alone, and the
+  nearer one runs on over the pivot, cut by the face there.
+- ChFi3d_FirstCrossing (new): that point, followed from the contact's end. It
+  lies a few micrometres from it, where the search through the whole contact
+  finds nothing.
+- ChFi3d_BevelPastContact (new): a walked bevel's surface ends in its
+  contacts; over the pivot the bevel is wider by a few micrometres. Its
+  sections being straight, it is run on in its own surface.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7131.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 11c42742..18141a7d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -20,7 +20,9 @@
+ #include <BRepBlend_Line.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <ChFi3d_Builder.hxx>
++#include <ChFi3d.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <ChFiDS_SurfData.hxx>
+@@ -31,8 +33,11 @@
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <Extrema_ExtPC.hxx>
++#include <Extrema_GenLocateExtPS.hxx>
++#include <Extrema_POnSurf.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
++#include <Geom_BSplineSurface.hxx>
+ #include <Geom_BoundedCurve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <GeomAPI_ExtremaCurveCurve.hxx>
+@@ -60,6 +65,7 @@
+ #include <TopOpeBRepDS_DataStructure.hxx>
+ #include <TopOpeBRepDS_HDataStructure.hxx>
+ #include <TopOpeBRepDS_Interference.hxx>
++#include <TopOpeBRepDS_Surface.hxx>
+ #include <TopOpeBRepDS_SurfaceCurveInterference.hxx>
+ #include <BRepAdaptor_Curve2d.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+@@ -1439,6 +1445,253 @@ static bool ChFi3d_CrossSeamAtCorner(const occ::handle<ChFiDS_SurfData>& theFd,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_FirstCrossing
++// purpose  : Where the curve theC, from its parameter theFrom towards theTo,
++//            first crosses the surface theS (theUV: a place on it near the
++//            curve's start; the crossing's on return, its parameter on the
++//            curve theW). Followed with the foot of the curve's point on the
++//            surface: a crossing at a slight angle a few micrometres from
++//            the curve's end is missed by a search through the whole curve
++//            (ChFi3d_IntCS), whose polygon lies farther from the curve.
++//            Ends without one where the foot leaves the surface.
++//=======================================================================
++
++static bool ChFi3d_FirstCrossing(const occ::handle<GeomAdaptor_Surface>& theS,
++                                 const Adaptor3d_Curve&                  theC,
++                                 const double                            theFrom,
++                                 const double                            theTo,
++                                 const double                            theTol,
++                                 gp_Pnt2d&                               theUV,
++                                 double&                                 theW)
++{
++  Extrema_GenLocateExtPS aFoot(*theS, Precision::PConfusion(), Precision::PConfusion());
++  // The curve's height over the surface at w; the foot found from theAt.
++  const auto aHeight = [&](const double w, gp_Pnt2d& theAt, double& theH) {
++    const gp_Pnt aP = theC.Value(w);
++    aFoot.Perform(aP, theAt.X(), theAt.Y());
++    if (!aFoot.IsDone())
++    {
++      return false;
++    }
++    double u = 0., v = 0.;
++    gp_Pnt aQ;
++    gp_Vec du, dv;
++    aFoot.Point().Parameter(u, v);
++    theS->D1(u, v, aQ, du, dv);
++    const gp_Vec aN = du.Crossed(dv);
++    if (aN.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    const gp_Vec aTo(aQ, aP);
++    theH = aTo.Dot(aN.Normalized());
++    if (aTo.Magnitude() - std::abs(theH) > 0.1 * theTol)
++    {
++      return false; // (beside the surface: no foot on it)
++    }
++    theAt.SetCoord(u, v);
++    return true;
++  };
++  gp_Pnt2d aUV = theUV;
++  double   h0  = 0.;
++  if (!aHeight(theFrom, aUV, h0) || std::abs(h0) <= 0.01 * theTol)
++  {
++    return false;
++  }
++  // Steps that grow with the way made: the crossing lies about as far from
++  // the start as the curve does from the surface there, over their angle.
++  gp_Pnt       aP;
++  gp_Vec       aT;
++  theC.D1(theFrom, aP, aT);
++  const double aRange = std::abs(theTo - theFrom);
++  double       aStep  = aT.Magnitude() > gp::Resolution() ? std::abs(h0) / aT.Magnitude() : 1.e-3 * aRange;
++  const double aSign  = theTo > theFrom ? 1. : -1.;
++  double       wa = theFrom, wb = theFrom;
++  gp_Pnt2d     aUVb   = aUV;
++  double       hb     = h0;
++  for (double aDone = 0.; (hb > 0.) == (h0 > 0.);)
++  {
++    if (aDone >= aRange)
++    {
++      return false;
++    }
++    wa    = wb;
++    aUV   = aUVb;
++    aDone = std::min(aRange, aDone + std::max(aStep, 0.25 * aDone));
++    wb    = theFrom + aSign * aDone;
++    if (!aHeight(wb, aUVb, hb))
++    {
++      return false;
++    }
++  }
++  for (int i = 0; i < 100 && std::abs(wb - wa) > 0.01 * Precision::PConfusion(); i++)
++  {
++    const double w     = 0.5 * (wa + wb);
++    gp_Pnt2d     aUVm  = aUV;
++    double       h     = 0.;
++    if (!aHeight(w, aUVm, h))
++    {
++      return false;
++    }
++    if ((h > 0.) == (h0 > 0.))
++    {
++      wa  = w;
++      aUV = aUVm;
++    }
++    else
++    {
++      wb = w;
++    }
++  }
++  theW  = 0.5 * (wa + wb);
++  theUV = aUV;
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_BevelPastContact
++// purpose  : The surface of a chamfer (theFd) that was walked, a B-spline
++//            that ends in its contacts, run on past the one on its side theS
++//            by theLength. Its sections are straight, and so is what is
++//            added: it is the bevel's own surface. The parameters are kept.
++//            Null where the surface is none such.
++//=======================================================================
++
++static occ::handle<Geom_Surface> ChFi3d_BevelPastContact(TopOpeBRepDS_DataStructure&         DStr,
++                                                         const occ::handle<ChFiDS_Spine>&    theSpine,
++                                                         const occ::handle<ChFiDS_SurfData>& theFd,
++                                                         const int                           theS,
++                                                         const double                        theLength)
++{
++  const occ::handle<Geom_Surface>        aNone;
++  const occ::handle<Geom_BSplineSurface> aBS =
++    occ::down_cast<Geom_BSplineSurface>(DStr.Surface(theFd->Surf()).Surface());
++  if (aBS.IsNull() || !theSpine->IsKind(STANDARD_TYPE(ChFiDS_ChamfSpine)))
++  {
++    return aNone;
++  }
++  // The contact runs along one parameter, at a bound of the other.
++  const ChFiDS_FaceInterference& aFi = theFd->Interference(theS);
++  const gp_Pnt2d                 a   = aFi.PCurveOnSurf()->Value(aFi.FirstParameter());
++  const gp_Pnt2d                 b   = aFi.PCurveOnSurf()->Value(aFi.LastParameter());
++  double                         u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++  aBS->Bounds(u1, u2, v1, v2);
++  const bool   inU   = std::abs(a.X() - b.X()) < std::abs(a.Y() - b.Y());
++  const double aLow  = inU ? u1 : v1, aHigh = inU ? u2 : v2;
++  const double aAt   = inU ? a.X() : a.Y(), aAtB = inU ? b.X() : b.Y();
++  const double aTol  = 1.e-5 * (aHigh - aLow) + Precision::PConfusion();
++  const bool   after = std::abs(aAt - aHigh) <= aTol;
++  if ((!after && std::abs(aAt - aLow) > aTol) || std::abs(aAt - aAtB) > aTol
++      || (inU ? aBS->IsUPeriodic() : aBS->IsVPeriodic()) || (inU ? aBS->UDegree() : aBS->VDegree()) != 1)
++  {
++    return aNone;
++  }
++  occ::handle<Geom_BoundedSurface> anExt = occ::down_cast<Geom_BoundedSurface>(aBS->Copy());
++  try
++  {
++    OCC_CATCH_SIGNALS
++    GeomLib::ExtendSurfByLength(anExt, theLength, 1, inU, after);
++  }
++  catch (Standard_Failure const&)
++  {
++    return aNone;
++  }
++  const gp_Pnt2d m(0.5 * (u1 + u2), 0.5 * (v1 + v2));
++  for (const gp_Pnt2d& q : {a, b, m})
++  {
++    if (anExt.IsNull() || anExt->Value(q.X(), q.Y()).Distance(aBS->Value(q.X(), q.Y())) > Precision::Confusion())
++    {
++      return aNone;
++    }
++  }
++  return anExt;
++}
++
++//=======================================================================
++// function : ChFi3d_RunsOverPivot
++// purpose  : Two blends meet at a corner, their contacts apart on the pivot
++//            thePivot between the faces theF1 and theF2, theFar's farther
++//            from the corner's vertex than theNear's. Which of them the
++//            other one alone cuts follows from the concavity of the edges
++//            and the pivot. Where they are alike (two edges of a box, two
++//            of an inner corner) it is theNear, before the pivot; theFar
++//            runs on over the pivot, and the face beyond cuts it from there
++//            on. Where they are opposite (the foot of a boss across a
++//            ridge, concave, the ridge convex) theFar run on over the pivot
++//            lies clear of the face beyond and of theNear, and it is
++//            theFar's contact that runs into theNear before the pivot:
++//            theNear runs on over the pivot (mitcad#7131). Returns whether
++//            it does: whether the corner is of that kind and theNear's
++//            surface theNearS crosses theFar's contact on its face at the
++//            pivot inside its stripe; the crossing's parameter theW on the
++//            contact, theUV on that surface. Past the pivot theNear is
++//            wider than up to its contact on its own face, by less than the
++//            contacts lie apart on the pivot (theApart): a walked bevel's
++//            surface is run on for it (ChFi3d_BevelPastContact), in the
++//            data structure and in theNearS. (theSNear and theSFar: the
++//            blends' sides at the pivot, theFirstNear and theFirstFar:
++//            their ends at the corner.)
++//=======================================================================
++
++static bool ChFi3d_RunsOverPivot(TopOpeBRepDS_DataStructure&             DStr,
++                                 const TopoDS_Edge&                      thePivot,
++                                 const TopoDS_Face&                      theF1,
++                                 const TopoDS_Face&                      theF2,
++                                 const occ::handle<ChFiDS_Spine>&        theNearSpine,
++                                 const occ::handle<ChFiDS_Spine>&        theFarSpine,
++                                 const occ::handle<ChFiDS_SurfData>&     theNear,
++                                 occ::handle<GeomAdaptor_Surface>&       theNearS,
++                                 const int                               theSNear,
++                                 const bool                              theFirstNear,
++                                 const occ::handle<ChFiDS_SurfData>&     theFar,
++                                 const int                               theSFar,
++                                 const bool                              theFirstFar,
++                                 const double                            theApart,
++                                 const double                            theTol,
++                                 gp_Pnt2d&                               theUV,
++                                 double&                                 theW)
++{
++  const ChFiDS_TypeOfConcavity aType = theNearSpine->GetTypeOfConcavity();
++  if (theF1.IsSame(theF2) || theNear->Surf() == theFar->Surf() || theFarSpine->GetTypeOfConcavity() != aType
++      || (aType != ChFiDS_Concave && aType != ChFiDS_Convex)
++      || ChFi3d::DefineConnectType(thePivot, theF1, theF2, 1.e-5, true)
++           != (aType == ChFiDS_Concave ? ChFiDS_Convex : ChFiDS_Concave))
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& aFi = theFar->Interference(theSFar);
++  const ChFiDS_FaceInterference& aFn = theNear->Interference(theSNear);
++  if (aFi.LineIndex() <= 0 || DStr.Curve(aFi.LineIndex()).Curve().IsNull() || aFi.PCurveOnFace().IsNull()
++      || aFn.PCurveOnSurf().IsNull())
++  {
++    return false;
++  }
++  const double w0 = aFi.Parameter(theFirstFar), w1 = aFi.Parameter(!theFirstFar);
++  if ((theFirstFar ? w1 - w0 : w0 - w1) <= Precision::PConfusion())
++  {
++    return false;
++  }
++  theUV = aFn.PCurveOnSurf()->Value(aFn.Parameter(theFirstNear));
++  occ::handle<GeomAdaptor_Surface> aNearS = theNearS;
++  const occ::handle<Geom_Surface>  aPast  = ChFi3d_BevelPastContact(DStr, theNearSpine, theNear, theSNear, 4. * theApart);
++  if (!aPast.IsNull())
++  {
++    aNearS = new GeomAdaptor_Surface(aPast);
++  }
++  const GeomAdaptor_Curve aC(DStr.Curve(aFi.LineIndex()).Curve());
++  if (!ChFi3d_FirstCrossing(aNearS, aC, w0, w1, theTol, theUV, theW) || std::abs(w1 - theW) <= Precision::PConfusion())
++  {
++    return false;
++  }
++  if (!aPast.IsNull())
++  {
++    theNearS = aNearS;
++    DStr.ChangeSurface(theNear->Surf()) = TopOpeBRepDS_Surface(aPast, DStr.Surface(theNear->Surf()).Tolerance());
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : PerformTwoCornerbyInter
+ // purpose  : Performs PerformTwoCorner by intersection.
+@@ -1977,7 +2230,37 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     bool                             isfirstBig, isfirstSma;
+     double                           UIntPCBig, UIntPCSma;
+ 
+-    if (aOffArc ? aRunOn == 2 : ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1)))
++    // (The big, which runs on over the pivot: the one whose contact reaches
++    // it farther from the vertex, or, at a ridge between concave edges, the
++    // other one, ChFi3d_RunsOverPivot, the small's contact meeting it at
++    // aUVCross and aWCross.)
++    bool isSecondBig = aOffArc ? aRunOn == 2 : ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1));
++    gp_Pnt2d   aUVCross;
++    double     aWCross = 0.;
++    const bool aNearRunsOver =
++      !aOffArc
++      && ChFi3d_RunsOverPivot(DStr,
++                              pivot,
++                              FF1,
++                              FF2,
++                              isSecondBig ? Corner1->Spine() : Corner2->Spine(),
++                              isSecondBig ? Corner2->Spine() : Corner1->Spine(),
++                              isSecondBig ? Fd1 : Fd2,
++                              isSecondBig ? HS1 : HS2,
++                              isSecondBig ? IFaArc1 : IFaArc2,
++                              isSecondBig ? isfirst1 : isfirst2,
++                              isSecondBig ? Fd2 : Fd1,
++                              isSecondBig ? IFaArc2 : IFaArc1,
++                              isSecondBig ? isfirst2 : isfirst1,
++                              psp1.Distance(psp2),
++                              tolapp3d,
++                              aUVCross,
++                              aWCross);
++    if (aNearRunsOver)
++    {
++      isSecondBig = !isSecondBig;
++    }
++    if (isSecondBig)
+     {
+       UIntPCBig  = UIntPC2;
+       UIntPCSma  = UIntPC1;
+@@ -2038,6 +2321,7 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     GeomAdaptor_Curve&             bid      = *Hctg;
+     double                         temp, wi;
+ 
++    const double aWEnd = FiArcSma.Parameter(isfirstSma);
+     if (isfirstSma)
+     {
+       wi = temp = FiArcSma.FirstParameter();
+@@ -2061,7 +2345,12 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+       Reduce(UIntPCSma, UIntPCBig, SmaHS, BigHS);
+       Reduce(UIntPCSma, UIntPCBig, Hctg);
+     }
+-    if (!ChFi3d_IntCS(BigHS, Hctg, UVi, wi))
++    if (aNearRunsOver)
++    {
++      UVi = aUVCross;
++      wi  = aWCross;
++    }
++    else if (!ChFi3d_IntCS(BigHS, Hctg, UVi, wi))
+     {
+ #ifdef OCCT_DEBUG
+       std::cout << "bevel : failed inter C S" << std::endl;
+@@ -2196,7 +2485,19 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+       new Geom2dAdaptor_Curve(SmaFD->Interference(IFaArcSma).PCurveOnFace(), fsma, lsma);
+     Adaptor3d_CurveOnSurface              consf(c2df, HF);
+     occ::handle<Adaptor3d_CurveOnSurface> Hconsf = new Adaptor3d_CurveOnSurface(consf);
+-    if (!ChFi3d_IntCS(BigHS, Hconsf, UVi, wi))
++    if (aNearRunsOver)
++    {
++      // (From the small's end on the pivot, as before.)
++      const occ::handle<Geom2dAdaptor_Curve> aC2d = new Geom2dAdaptor_Curve(pcpc);
++      const Adaptor3d_CurveOnSurface         aCons(aC2d, HF);
++      UVi = aUVCross;
++      if (!ChFi3d_FirstCrossing(BigHS, aCons, aWEnd, wi + (wi - aWEnd), tolapp3d, UVi, wi))
++      {
++        done = false;
++        return done;
++      }
++    }
++    else if (!ChFi3d_IntCS(BigHS, Hconsf, UVi, wi))
+     {
+ #ifdef OCCT_DEBUG
+       std::cout << "bevel : failed inter C S" << std::endl;

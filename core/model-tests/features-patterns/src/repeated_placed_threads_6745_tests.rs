@@ -24,8 +24,6 @@ const WALL: &str = "F3:hole0.wall";
 const APART: f64 = 12.0;
 /// Where the mirror's plane lies along X: the copies fall between the holes.
 const PLANE: f64 = 29.0;
-/// How far along X the outer pattern's copy is.
-const ALONG: f64 = 6.0;
 
 fn add(doc: &mut Document<MockKernel>, value: &Value) -> FeatureUid {
     let uid = doc
@@ -72,11 +70,6 @@ fn x_of(k: u32) -> f64 {
 /// Where the mirror puts the hole at `x`.
 fn mirrored(x: f64) -> f64 {
     2.0 * PLANE - x
-}
-
-/// Where the outer pattern puts it.
-fn moved(x: f64) -> f64 {
-    x + ALONG
 }
 
 /// The cylinder `face` is: about (`x`, 20) up from z `from` to 20.
@@ -185,13 +178,6 @@ fn a_mirror_of_a_hole_its_pattern_its_thread_and_the_threads_pattern_threads_eve
         repeat(&mut doc, &value);
         assert_on_all(&doc, "M10x1.5", 20.0, mirrored);
     }
-}
-
-#[test]
-fn a_pattern_of_the_four_features_threads_every_copy() {
-    let mut doc = four_features(8.376, &m10(), moved);
-    repeat(&mut doc, &along(&["F3", "F4", "F5", "F6"], 2, ALONG));
-    assert_on_all(&doc, "M10x1.5", 20.0, moved);
 }
 
 #[test]

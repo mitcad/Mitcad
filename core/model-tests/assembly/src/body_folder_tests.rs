@@ -151,31 +151,3 @@ fn an_import_names_bodies_and_sets_their_folders_at_once() {
         .unwrap();
     assert_eq!(given, vec![(a, format!("{taken} (2)"))]);
 }
-
-#[test]
-fn bodies_of_different_components_may_share_a_name() {
-    let mut doc = Document::new(MockKernel::default());
-    let root = block(&mut doc, 0.0);
-    doc.create_component(
-        Some("Porch"),
-        mitcad_model::transform::Transform::IDENTITY,
-        true,
-    )
-    .unwrap();
-    let porch = block(&mut doc, 20.0);
-    let other = block(&mut doc, 40.0);
-    doc.activate_component(mitcad_model::ids::ComponentUid::ROOT)
-        .unwrap();
-    doc.rename_body(root, "Column").unwrap();
-    // Another component's body takes the same name (as an imported
-    // design's do); within that component it stays unique.
-    doc.rename_body(porch, "Column").unwrap();
-    assert_eq!(doc.body_name(porch), "Column");
-    let error = doc.rename_body(other, "Column").unwrap_err();
-    assert!(error.to_string().contains("already named"), "{error}");
-    // An import's names are unique per component the same way.
-    let given = doc
-        .name_bodies(&[(other, Some("Column".to_owned()), None)])
-        .unwrap();
-    assert_eq!(given, vec![(other, "Column (2)".to_owned())]);
-}

@@ -103,7 +103,10 @@ impl<K: Kernel> Document<K> {
                     let now = self
                         .body_shape(face.body)
                         .or_else(|| self.body_before(entry.uid, face.body))
-                        .and_then(|shape| find_face(self.kernel(), shape, &face.face));
+                        .and_then(|shape| {
+                            let walls = self.body_history(&steps).cut_walls_on(face.body);
+                            find_face(self.kernel(), shape, walls, &face.face)
+                        });
                     walls.extend(now.map(|now| (face.body, unsplit(&now))));
                 }
                 let taken = output.threaded_walls.iter();

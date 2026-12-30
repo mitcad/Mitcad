@@ -40,4 +40,7 @@ rust::Vec<double> section_points(const geometry::Shape& shape, rust::Str name, s
 rust::Vec<SectionPiece> opening_curves(const geometry::Shape& shape, std::int32_t index,
                                        rust::Slice<const rust::String> faces, rust::Slice<const double> at);
 
+// The lines and circles that curves run on (mitcad#7442), each curve in order.
+rust::Vec<ModelCurve> recognised_curves(rust::Slice<const ModelCurve> curves);
+
 } // namespace mitcad::bridge

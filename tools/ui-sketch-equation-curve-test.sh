@@ -4,11 +4,9 @@
 # check-all sources: app/framework/FormulaEditor.cpp app/framework/TestDriver.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-equation-curve.mitcad-ui tools/ui-scripts/sketch-equation-curve.json
 # Equation Curve (mitcad#2237), the shared input script
-# tools/ui-scripts/sketch-equation-curve.mitcad-ui (also run by
-# tools/ui-windows-sketch-equation-curve-test.ps1 and
-# tools/ui-macos-sketch-equation-curve-test.sh): an involute of a parameter
-# made in the panel, its closed profile extruded, the parameter changed and
-# the curve, the profile and the body following, then its formula edited.
+# tools/ui-scripts/sketch-equation-curve.mitcad-ui: an involute of a parameter
+# made in the panel, its closed profile extruded, the parameter changed and the
+# curve, the profile and the body following, then its formula edited.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-equation-curve-test.sh
@@ -18,7 +16,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-equation-curve.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-equation-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

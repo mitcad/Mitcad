@@ -5,17 +5,15 @@
 # check-all sources: tools/ui-scripts/drafting-model-box.mitcad-ui tools/ui-scripts/drafting-model-box.json
 # Drawing and dimensioning a box on a drawing's Model tab as a user does
 # (mitcad#5346): through the real UI, the shared input script
-# tools/ui-scripts/drafting-model-box.mitcad-ui (also run by
-# tools/ui-windows-drafting-model-box-test.ps1 and
-# tools/ui-macos-drafting-model-box-test.sh) on
-# the design that mitcad-cli makes (tools/ui-scripts/drafting-model-box.json:
-# a block, no drawing): Create Drawing, its Model tab ending Base View and
-# disabling the sheet-only tools, the ribbon's Rectangle and Line and
-# Polyline typed drawing three boxes by clicks, the ribbon's Dimension and
-# Linear, Aligned, Angular and Ordinate typed dimensioning them by corners
-# snapped and sides picked, each tied to its box, and Stretch moving the
-# boxes' sides with the dimensions following; a slot drawn by Polyline
-# with an arc segment, Radius on the arc segment clicked (mitcad#5350).
+# tools/ui-scripts/drafting-model-box.mitcad-ui on the design that mitcad-cli
+# makes (tools/ui-scripts/drafting-model-box.json: a block, no drawing): Create
+# Drawing, its Model tab ending Base View and disabling the sheet-only tools,
+# the ribbon's Rectangle and Line and Polyline typed drawing three boxes by
+# clicks, the ribbon's Dimension and Linear, Aligned, Angular and Ordinate
+# typed dimensioning them by corners snapped and sides picked, each tied to its
+# box, and Stretch moving the boxes' sides with the dimensions following; a
+# slot drawn by Polyline with an arc segment, Radius on the arc segment clicked
+# (mitcad#5350).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-model-box-test.sh
@@ -25,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-model-box.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-model-box.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-model-box.json" --save "$work/box.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

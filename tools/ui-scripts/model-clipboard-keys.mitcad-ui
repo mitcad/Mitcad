@@ -20,7 +20,6 @@
 # Run by tools/ui-model-clipboard-keys-test.sh (Linux: the Floating layout
 # with the Hybrid policy), tools/ui-model-clipboard-keys-docked-test.sh
 # (Linux: the Docked one with the Assembly policy),
-# tools/ui-windows-model-clipboard-keys-test.ps1 (Windows) and
 # tools/ui-macos-model-clipboard-keys-test.sh (macOS).
 expect-ever 'View area'
 wait-idle 30
@@ -146,6 +145,17 @@ wait-idle
 model-command '{"cmd":"activate_component","component":"C1"}'
 wait-idle
 capture-undo-depth body
+# Paste on the root's row, not the active component: refused, nothing made
+# (mitcad#3658).
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Paste of Base:1 into Root refused: not the active component$'
+wait-idle
+expect-no-log '^Pasted |^Command Move/Copy started'
+expect-undo-depth ${body} 0
+focus-widget modelView
+key Escape
+wait-idle
 # Move/Copy's input ended with the command: the view's faces listed again.
 idle-pick-places
 mark

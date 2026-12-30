@@ -6,15 +6,13 @@
 # check-all sources: tools/ui-scripts/sketches-through-bodies.mitcad-ui tools/ui-scripts/sketches-through-bodies.json
 # Sketches through the bodies outside sketch mode (mitcad#1931, GitHub
 # mitcad/Mitcad#355) through the real UI, the shared input script
-# tools/ui-scripts/sketches-through-bodies.mitcad-ui (also run by
-# app.ui-windows-sketches-through-bodies and
-# app.ui-macos-sketches-through-bodies) on a design that mitcad-cli makes
-# (tools/ui-scripts/sketches-through-bodies.json): a block and a finished
-# sketch on a plane through it; the profile the block hides is drawn
-# through it (the log names it), a click there in Extrude picks it and
-# Extrude joins it to the block; Show All Sketches shows the used sketch
-# again; with View > Sketches Through Bodies off it is hidden again; Hide
-# All Sketches hides it, one undo step.
+# tools/ui-scripts/sketches-through-bodies.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/sketches-through-bodies.json): a block and
+# a finished sketch on a plane through it; the profile the block hides is drawn
+# through it (the log names it), a click there in Extrude picks it and Extrude
+# joins it to the block; Show All Sketches shows the used sketch again; with
+# View > Sketches Through Bodies off it is hidden again; Hide All Sketches
+# hides it, one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketches-through-bodies-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketches-through-bodies.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketches-through-bodies.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketches-through-bodies.mitcad-ui

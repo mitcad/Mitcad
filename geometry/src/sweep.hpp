@@ -211,6 +211,9 @@ ShapePtr finished(const Shape& shape, const char* what);
 // A point inside the solid.
 gp_Pnt interior_point(const TopoDS_Shape& solid);
 
+// A point inside the face, near the middle of its parameters.
+gp_Pnt point_inside_face(const TopoDS_Face& face);
+
 // The bounding box of a shape, not enlarged by tolerances.
 Bnd_Box bounds_of(const TopoDS_Shape& shape);
 

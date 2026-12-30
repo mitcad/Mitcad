@@ -4,7 +4,7 @@
 # GitHub mitcad/Mitcad#980), with the samples the view chose throughout
 # (none on Intel's driver, mitcad#2874, four by default elsewhere); then the
 # empty view's orbit and pan, their timing printed. The Linux test's
-# shared input script (tools/ui-view-resize-redraw-test.sh).
+# shared input script.
 add_test(NAME app.ui-windows-view-resize-redraw
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-view-resize-redraw-test.ps1"

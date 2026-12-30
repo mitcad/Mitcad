@@ -1260,14 +1260,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 (%2) ei tee käyrää: käyrien on oltava luonnoksen tai leikkauskäyrän</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) tahkolla (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) tahkolla %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>%1 (%2) käyttää kohdetta %3 ja voi siirtää sitä, mitä ohjattu mitta %4 (%5) mittaa</translation>
     </message>
@@ -2258,16 +2250,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: vapausasteita %2</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>%1: sen Piirustukset-kansiossa on piirustuksia; poista ne ensin tai säilytä uuden komponentin toiminto</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>%1: sillä on omia piirteitä tai esiintymiä</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>%1: sillä on omia piirteitä tai esiintymiä; poista ne ensin tai säilytä uuden komponentin toiminto</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -4096,10 +4080,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 is not a project id (its first commit in hexadecimal)</source>
         <translation>%1 ei ole projektin tunnus (sen ensimmäinen commit heksadesimaalina)</translation>
-    </message>
-    <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>%1 ei ole potkuri-, pumppu-, ulkoisen virtauksen eikä lentokonetutkimus: vain niissä on luettelo mallin parametreista ja säilytettyjä tuloksia</translation>
     </message>
     <message>
         <source>%1 is not a pulley</source>
@@ -7346,10 +7326,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: build.%2%3 on %4 mm; sen on oltava %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: build.%2%3 puuttuu</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: build.%2.config ei ole rivin nimi</translation>
     </message>
@@ -7428,10 +7404,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: build.%2profile %3 ei ole mikään arvoista %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: build.%2thread ei ole kierremerkintä</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -7732,18 +7704,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: kiinnitetty paikalleen (ei linkitetty: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: sen sijaan tasan kohteen %2 pään %3 kanssa</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: sen sijaan tasan pään %2 kanssa</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: sen sijaan tasan kohteen %3 tahkon pään %2 kanssa</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -8230,10 +8190,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: vain tasoa voi siirtää, ei kohdetta %2</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: vain potkuri-, pumppu-, ulkoisen virtauksen tai lentokonetutkimuksessa on luettelo mallin parametreista ja säilytettyjä tuloksia</translation>
-    </message>
-    <message>
         <source>%1: only an aircraft study takes an aircraft&apos;s surfaces, flight and mass</source>
         <translation>%1: vain lentokonetutkimuksessa on lentokoneen pinnat, lento ja massa</translation>
     </message>
@@ -8368,10 +8324,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the %2 %3 would be %4 mm, shorter than its timber&apos;s least length of %5 mm: left out</source>
         <translation>%1: %2 %3 olisi %4 mm, lyhyempi kuin puutavaran vähimmäispituus %5 mm: jätetty pois</translation>
-    </message>
-    <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: halkaisija (%2) on %3 %4 kuin kierteen halkaisija (%5)</translation>
     </message>
     <message>
         <source>%1: the B-rep data ends early: %2</source>
@@ -8796,10 +8748,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the thread cut body %2 into %3 pieces</source>
         <translation>%1: kierre jakoi kappaleen %2 %3 osaan</translation>
-    </message>
-    <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: kierre leikkasi tahkon takana olevan seinämän %2 läpi</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of a body</source>
@@ -9602,10 +9550,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 takes the materials of %2</source>
         <translation>%1 ottaa kohteen %2 materiaalit</translation>
-    </message>
-    <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>%1 ottaa kohteen %2 %3 materiaalit</translation>
     </message>
     <message>
         <source>%1 texture coordinates for %2 points</source>
@@ -17356,10 +17300,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 on kuvionsa sijoittama; siirrä sitä muokkaamalla kuviota</translation>
     </message>
     <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>%1 on sijoitettu kohteen %3 päähän %2: päätykansi tarvitsee vapaan pään</translation>
-    </message>
-    <message>
         <source>%1 is projected</source>
         <translation>%1 on projisoitu</translation>
     </message>
@@ -18040,16 +17980,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kohteen %1 mallissa ei ole yhtään kohteen %2 reikäkehyksistä; sen kiinnike sijoitetaan tahkokehykseen</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>Kohteen %1 suunnittelukäytäntö estää sitä viittaamasta muihin komponentteihin: sen reiät eivät voi seurata kohdetta %2; salli sen viitata muihin</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>Kohteen %1 mallin käytäntö estää muita komponentteja viittaamasta siihen: kohdetta %2 ei voi liittää; salli viittaukset muilta</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>Kohteen %1 suunnittelukäytäntö estää muita komponentteja viittaamasta siihen: profiilin reiät eivät voi seurata sitä; salli viittaukset muilta</translation>
     </message>
     <message>
         <source>%1&apos;s joint is gone</source>
@@ -18806,18 +18738,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 mitataan mallista: muuta sen sijaan mitattavaa kohdetta</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>%1 ei enää kulje luonnosviivansa mukaan: muokkaa sitä erikseen</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>%1 ei ole mittaan leikattu profiili: kohteen %2 rakenneosat ovat sellaisia</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>%1 ei ole profiili: reunaa tai viivaa pitkin kulkeva rakenneosa on mittaan leikattu profiili</translation>
-    </message>
-    <message>
         <source>%1 is not a fatigue study</source>
         <translation>%1 ei ole väsymistutkimus</translation>
     </message>
@@ -18864,10 +18784,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 is not placed along a sketch line</source>
         <translation>%1 ei ole sijoitettu luonnosviivaa pitkin</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>%1 ei ole sijoitettu luonnosviivaa tai reunaa pitkin: tällaisille rakenneosille on toinen osa</translation>
     </message>
     <message>
         <source>%1 is not placed along one sketch line</source>
@@ -19352,6 +19268,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
 </translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  parametrinen historia säilytetty: säilytetty %1, jotka eivät vielä rakennu</translation>
+    </message>
+    <message>
         <source> (on the opposite face, parallel kerfs need the other hand)</source>
         <translation> (vastakkaisella tahkolla yhdensuuntaiset urat vaativat toisen kätisyyden)</translation>
     </message>
@@ -19364,12 +19284,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation> aiemman muutoksen numeroitua sen tahkon palat uudelleen</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> ja %1 muussa kohdassa</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> ja 1 muussa kohdassa</translation>
+        <source> and no </source>
+        <translation> ja </translation>
     </message>
     <message>
         <source> found again</source>
@@ -19378,6 +19294,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source> is ambiguous after </source>
         <translation> on moniselitteinen tämän jälkeen: </translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> syiden kulkiessa levyn syiden suuntaan</translation>
     </message>
     <message>
         <source>&quot;at&quot; is a place [x, y, z] in mm or a point &quot;p3&quot;</source>
@@ -19420,6 +19340,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 %2: tavoite Kevyin tarkistaa muodon kappaleena, joka tuetaan ja kuormitetaan tahkoista: valitse tahkoja särmien ja kärkipisteiden sijaan</translation>
     </message>
     <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>%1 (%2 %3) ei mahdu millekään levylle%4: lisää suurempi levy tai jätä se pois</translation>
+    </message>
+    <message>
         <source>%1 (%2) is not a Flatten Board feature</source>
         <translation>%1 (%2) ei ole Suorista lauta -piirre</translation>
     </message>
@@ -19452,12 +19376,120 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 (polun pää kohdassa (%2, %3, %4); %5)</translation>
     </message>
     <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 suurempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 suurempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 pienempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 pienempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) tahkolla (Ø%3): kierre leikkasi tahkon takana olevan seinämän (%4) läpi</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 suurempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 suurempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 pienempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 pienempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) tahkolla %3 (Ø%4): kierre leikkasi tahkon takana olevan seinämän (%5) läpi</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 suurempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 suurempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 pienempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 pienempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): kierre leikkasi tahkon takana olevan seinämän (%5) läpi</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 suurempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 suurempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 pienempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 pienempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): kierre leikkasi tahkon takana olevan seinämän (%6) läpi</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 – ohjainpinnat</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 – reunalista</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 – sisempi holkki</translation>
+    </message>
+    <message>
         <source>%1 Its numbers are not used.</source>
         <translation>%1 Sen arvoja ei käytetä.</translation>
     </message>
     <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L suljettua tilaa on ilman elementtiä ja refleksiputkea, joten se jätetään pois.</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 – ulompi holkki</translation>
+    </message>
+    <message>
         <source>%1 Pa at %2</source>
         <translation>%1 Pa, kun %2</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>%1: apugeometrian joukossa on jo kansio %2</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>%1: luonnosten joukossa on jo kansio %2</translation>
     </message>
     <message>
         <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
@@ -19480,8 +19512,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 murtuu tietyssä plastisessa venymässä, joten sen on ensin myödättävä</translation>
     </message>
     <message>
+        <source>%1 came into the plan</source>
+        <translation>%1 tuli mukaan suunnitelmaan</translation>
+    </message>
+    <message>
         <source>%1 cannot be cut</source>
         <translation>kohdetta %1 ei voi leikata</translation>
+    </message>
+    <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>kohdetta %1 ei voi avata tässä MitCadin versiossa; se säilyy mallissa sellaisenaan, ja sen voi vain poistaa</translation>
     </message>
     <message>
         <source>%1 cannot be patterned or mirrored as a feature: it also cuts the window in its mating body; add a snap fit at each place instead</source>
@@ -19496,8 +19536,20 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kohdetta %1 ei voi korvata linkillä, kun kohteen %2 vastinpari on sen sisällä oleva %3: linkitetty komponentti ei säilytä urahammastuksia vastinpareiksi; anna ensin kohteelle %4 omat mitat</translation>
     </message>
     <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>kohdetta %1 ei voi sahata: %2</translation>
+    </message>
+    <message>
         <source>%1 cannot be updated beside this design</source>
         <translation>tiedostoa %1 ei voi päivittää tämän mallin rinnalla</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>Kappaletta %1 ei voi kirjoittaa: sen komponenttia ei ole sijoitettu mihinkään; piilota komponentti, niin voit viedä muut</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>Kappaletta %1 ei voi kirjoittaa: sen verkossa on pisteitä ilman sijaintia; piilota kappale, niin voit viedä muut</translation>
     </message>
     <message>
         <source>%1 cannot stop a program for a tool change by hand: post the operations of each tool as a program of their own.</source>
@@ -19524,6 +19576,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>kohteita %1 ei voitu liittää toisiinsa: niistä ei saatu muodostettua liitettyä kappaletta, kuten voi käydä, kun niiden tahkot ovat lähes päällekkäin; siirrä niitä hieman tai liitä vähemmän kappaleita kerralla</translation>
     </message>
     <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>kohdetta %1 ei voitu mitata: %2</translation>
+    </message>
+    <message>
         <source>%1 cuts another body than %2: a Bend Board bends one board</source>
         <translation>%1 leikkaa eri kappaletta kuin %2: yksi Taivuta lauta taivuttaa yhden laudan</translation>
     </message>
@@ -19532,12 +19588,24 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 leikkaa vain puuta, jota piirteen %2 taivutus on venyttänyt: suorassa laudassa siitä ei ole mitään</translation>
     </message>
     <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB välillä %2–%3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB oktaavia kohti</translation>
+    </message>
+    <message>
         <source>%1 decals of the inserted design are left out: they lie on faces that are not in the copy</source>
         <translation>%1 lisätyn mallin tarraa jätetään pois: ne ovat tahkoilla, joita ei ole kopiossa</translation>
     </message>
     <message>
         <source>%1 do not lie in one plane</source>
         <translation>%1 eivät ole yhdessä tasossa</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>%1 ei sovi muihin valintoihin. Sen sijaan sijoitetaan %2.</translation>
     </message>
     <message>
         <source>%1 edges found again after an earlier change renumbered the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
@@ -19560,24 +19628,92 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei anna kumin materiaalilakia</translation>
     </message>
     <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>%1 ei anna kotelolle omaa resonanssia</translation>
+    </message>
+    <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>%1: ryhmässä on elementti, joka ei ole tutkimuksessa: valitse ryhmän elementit uudelleen</translation>
+    </message>
+    <message>
         <source>%1 has a kerf where %2 has one</source>
         <translation>piirteellä %1 on ura samassa kohdassa kuin piirteellä %2</translation>
+    </message>
+    <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>kohteessa %1 on levy: poista se ensin</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>kohteella %1 on poikkileikkaus, joka ei sulkeudu: muuta sen paksuutta tai osuutta jänteestä</translation>
     </message>
     <message>
         <source>%1 has a size for this round end, but not with the other options chosen: change them or choose the size</source>
         <translation>%1: tälle pyöreälle päälle on koko, mutta ei muiden valittujen vaihtoehtojen kanssa: muuta niitä tai valitse koko</translation>
     </message>
     <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>%1: molemmilla puolilla on kotelon ilmaa: poimi sen kartion tahkot kohdassa Elementtitiedot, jotta sen etupuoli tunnetaan</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>kohteessa %1 on päätykansi: poista se ensin</translation>
+    </message>
+    <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>%1: sen Piirustukset-kansiossa on piirustuksia; poista ne ensin tai säilytä %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>%1 sisältää omia piirteitä tai esiintymiä; poista ne ensin tai säilytä %2</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>%1: enemmän kuin %2 suodinta</translation>
+    </message>
+    <message>
         <source>%1 has no %2 (%3)</source>
         <translation>tutkimuksella %1 ei ole suuretta %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>kierteellä %1 ei ole karkeaa nousua: anna myös nousu</translation>
+    </message>
+    <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>%1: ei kartiota: poimi kartion tahkot kohdassa Elementtitiedot, jotta MitCad tietää, mikä liikkuu</translation>
     </message>
     <message>
         <source>%1 has no cosmetic thread to model</source>
         <translation>kohteessa %1 ei ole mallinnettavaa kosmeettista kierrettä</translation>
     </message>
     <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>kohteessa %1 ei ole käyrää, jonka verhokappale sisältäisi (%2)</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>%1: ei elementtiä</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>%1: ei elementin tietoja</translation>
+    </message>
+    <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>kohteessa %1 ei ole levyn takana tasaista kylkeä sen pulteille</translation>
+    </message>
+    <message>
         <source>%1 has no flow data</source>
         <translation>%1: ei virtaustietoja</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>%1: apugeometrian joukossa ei ole kansiota %2</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>%1: luonnosten joukossa ei ole kansiota %2</translation>
     </message>
     <message>
         <source>%1 has no heat transfer coefficient for %2: none of its faces with one is on the thermal study&apos;s bodies</source>
@@ -19592,6 +19728,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: ei kiilaa %2 mm:n akselille. Sen kiilat sopivat, kun akseli on yli %3 mm ja enintään %4 mm: muuta akselia tai valitse Koko.</translation>
     </message>
     <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>kohteella %1 ei ole pituutta: anna sen päättyä kauemmas alkukohdastaan</translation>
+    </message>
+    <message>
         <source>%1 has no load cases: choose a frequency</source>
         <translation>tutkimuksella %1 ei ole kuormitustapauksia: valitse taajuus</translation>
     </message>
@@ -19604,12 +19744,32 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>kohteelle %1 ei ole uudempia levysääntöjä</translation>
     </message>
     <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>%1: pituudella ei ole parametria: valitse ensin mallin parametri</translation>
+    </message>
+    <message>
         <source>%1 has no record</source>
         <translation>kohteella %1 ei ole tietuetta</translation>
     </message>
     <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>%1: jakosuotimessa ei ole vastusta, kelaa eikä kondensaattoria</translation>
+    </message>
+    <message>
+        <source>%1 has no result to compare</source>
+        <translation>kohteella %1 ei ole verrattavaa tulosta</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>kohteella %1 ei ole mitattavaa tulosta</translation>
+    </message>
+    <message>
         <source>%1 has no result, so it places nothing; fix it first</source>
         <translation>%1: ei tulosta, joten se ei sijoita mitään; korjaa se ensin</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>kohteella %1 ei ole tulosta: sen osat luetellaan, kun se voidaan tehdä</translation>
     </message>
     <message>
         <source>%1 has no results: solve it first</source>
@@ -19634,6 +19794,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1: ei rengasta %2 mm:n akselille. Lähimmät koot ovat %3 mm ja %4 mm: muuta akselia, valitse Koko tai käytä valintaa Oma rengasura.</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>kohteessa %1 ei ole poikkileikkausta, jonka muotoon leikata</translation>
     </message>
     <message>
         <source>%1 has no sheet rules %2</source>
@@ -19664,12 +19828,36 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>tutkimuksella %1 ei ole venymäsuhdetta: se on vain epälineaarisella tutkimuksella, jossa on suuret siirtymät</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>%1: tällaista levyä ei ole</translation>
+    </message>
+    <message>
         <source>%1 has no tangent at its end</source>
         <translation>käyrällä %1 ei ole tangenttia päässään</translation>
     </message>
     <message>
+        <source>%1 has no value</source>
+        <translation>%1: ei arvoa</translation>
+    </message>
+    <message>
         <source>%1 has none of the wood of the board %2 bent</source>
         <translation>kohteessa %1 ei ole lainkaan sen laudan puuta, jonka %2 taivutti</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>%1: ei mitattavaa mittapisteillä: sen kuvat pyydetään taajuuden mukaan</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>Kohteessa %1 on osia ilman materiaalia; ne lasketaan teräksenä: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>kohteessa %1 on siiven rakenteen osia: linkitä se Siiven rakenteeseen, niin se lentää siiven ulkomuodolla</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>%1: tallentamattomia muutoksia; tallenna se ennen projektin linkkien korjaamista, jotta sen komponenttilinkit voidaan tarkistaa</translation>
     </message>
     <message>
         <source>%1 images of the inserted design are left out: they lie on geometry that is not in the copy</source>
@@ -19696,6 +19884,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei tässä koossa sovi pyöreään päähän, jonka halkaisija on %2 mm</translation>
     </message>
     <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>%1 on %2 mm pitkä: %3 mm:n levy sen paikalla ei jätä siitä mitään</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>%1 on %2, ei %3: muuta sitä valitsemalla %4</translation>
+    </message>
+    <message>
         <source>%1 is a constant, not a parameter name</source>
         <translation>%1 on vakio, ei parametrin nimi</translation>
     </message>
@@ -19712,6 +19908,22 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 on funktio, ei parametrin nimi</translation>
     </message>
     <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>%1 on kaiutintutkimus</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>%1 on kaiutintutkimus, jolla on oma ratkaisunsa</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>%1 on kaiutintutkimus: loudspeaker_picture antaa sen kuvat taajuuden mukaan</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>%1 on passiivisäteilijä: sitä ei kytketä vahvistimeen</translation>
+    </message>
+    <message>
         <source>%1 is a reference curve</source>
         <translation>%1 on viitekäyrä</translation>
     </message>
@@ -19720,8 +19932,28 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 on varattu sana, ei parametrin nimi</translation>
     </message>
     <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>%1 on sahaussuunnitelma: muokkaa sen sijaan sahaussuunnitelmaa (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>%1 on sahaussuunnitelma: se kirjoitetaan PDF- tai SVG-muodossa</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>%1 on sahaussuunnitelma: se kirjoitetaan PDF- tai SVG-muodossa komennolla export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>%1 on uraprofiili: muotoleikkaus on putkille, tangoille ja palkeille</translation>
+    </message>
+    <message>
         <source>%1 is a static study and has no frequency to choose</source>
         <translation>%1 on staattinen tutkimus, eikä siinä ole valittavaa taajuutta</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>%1 on pintakappale, jolla ei ole tilavuutta; Leikkaa yhteinen osa tarvitsee päällekkäisiä solideja: valitse sen sijaan solidi tai tee tästä ensin solidi Paksunna-työkalulla</translation>
     </message>
     <message>
         <source>%1 is a unit, not a parameter name</source>
@@ -19736,6 +19968,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: arvon on oltava kokonaisluku väliltä 1–100</translation>
     </message>
     <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>%1 kuuluu siivelle: sille ei anneta poimintoja</translation>
+    </message>
+    <message>
         <source>%1 is already bent</source>
         <translation>%1 on jo taivutettu</translation>
     </message>
@@ -19746,6 +19982,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 is already flat</source>
         <translation>%1 on jo suora</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>%1 on jo kansiossa: valitse toinen kansio tai anna korvata tiedostot</translation>
     </message>
     <message>
         <source>%1 is ambiguous after an earlier change: %2</source>
@@ -19776,6 +20016,46 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: arvon on oltava 0°–89°</translation>
     </message>
     <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>%1: annettu %2, %3 % vähemmän kuin muista arvoista seuraava %4</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>%1: annettu %2, %3 % enemmän kuin muista arvoista seuraava %4</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>%1: annettu %2, %3 dB vähemmän kuin muista arvoista seuraava %4</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>%1: annettu %2, %3 dB enemmän kuin muista arvoista seuraava %4</translation>
+    </message>
+    <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>%1 annetaan joko etäisyytenä tai suhteena, vain toisena niistä</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>%1 on annettu kahdesti: valitse kaksi siiven rakennetta</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>%1 on kohteessa %2, ei kohteessa %3, jonka geometrian verhokappale sisältää</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>%1 on toisessa komponentissa: siiven arvo mitataan siiven omassa komponentissa</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>%1 ei ole missään jakosuotimen elementtiryhmässä</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>%1 on nyt linkitetty kohteeseen %2</translation>
+    </message>
+    <message>
         <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
         <translation>%1 on tehty standardin %2 uraan, ja tämä ura on standardin %3 mukainen: valitse sen oman standardin mukainen ura</translation>
     </message>
@@ -19792,8 +20072,20 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole staattinen tutkimus eikä värähtelytutkimus</translation>
     </message>
     <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>%1 ei ole Rakenna-välilehden komponentti</translation>
+    </message>
+    <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>%1 ei ole runko eikä rungon rakenneosa</translation>
+    </message>
+    <message>
         <source>%1 is no length</source>
         <translation>%1 ei ole pituus</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>%1 ei ole enää mallin levyosa: jätä se pois sahaussuunnitelmasta</translation>
     </message>
     <message>
         <source>%1 is no longer the board %2 bent</source>
@@ -19804,12 +20096,36 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole valmistusmenetelmä; menetelmät ovat %2</translation>
     </message>
     <message>
+        <source>%1 is no member</source>
+        <translation>%1 ei ole rakenneosa</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>%1 ei ole Rakenna-välilehden rakenneosa</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>%1 ei ole Rakenna-välilehden sijoittama rakenneosa</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>%1 ei ole Rakenna-välilehden sijoittama rakenneosa: runkolevy kiinnitetään sellaiseen</translation>
+    </message>
+    <message>
         <source>%1 is no mounted component: a mount joins the series of a mounted one</source>
         <translation>%1 ei ole kiinnitetty komponentti: kiinnitys liittyy kiinnitetyn komponentin sarjaan</translation>
     </message>
     <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 ei ole tallennuksen kirjoittaman %2-tiedoston asetus: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>%1 ei ole mittaan katkaistu profiili: runkolevy tulee profiiliin tai putkeen</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>%1 ei ole profiili eikä putki</translation>
     </message>
     <message>
         <source>%1 is no region: european or american</source>
@@ -19832,12 +20148,36 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole komponenttien Siirrä-piirre; vain sellaisen voi säilyttää sijoituksena</translation>
     </message>
     <message>
+        <source>%1 is not a Propeller</source>
+        <translation>%1 ei ole potkuri</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>%1 ei ole piirilevytiedosto</translation>
+    </message>
+    <message>
         <source>%1 is not a cooling study</source>
         <translation>%1 ei ole jäähdytystutkimus</translation>
     </message>
     <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>%1 ei ole tahko, särmä, kärkipiste, luonnoskäyrä eikä piste</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>%1 ei ole tiedosto</translation>
+    </message>
+    <message>
         <source>%1 is not a library component: its threads are changed in its own design</source>
         <translation>%1 ei ole kirjastokomponentti: sen kierteitä muutetaan sen omassa mallissa</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>%1 ei ole linkitetty malli; vain tiedostosta linkitetyllä mallilla on etsittävä tiedosto</translation>
+    </message>
+    <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>%1 ei ole kaiutintutkimus</translation>
     </message>
     <message>
         <source>%1 is not a manufacturing check</source>
@@ -19860,8 +20200,32 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole parametrin nimi: nimen alussa on kirjain tai _</translation>
     </message>
     <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>%1 ei ole mittaan katkaistu profiili: pää leikataan sellaisen muotoon</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>%1 ei ole mittaan katkaistu profiili: sillä ei ole muotoon leikattavia päitä</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>%1 ei ole suorakulmio: jätä se pois tai sahaa sitä ympäröivä suorakulmio</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>%1 ei ole rakenteen riparyhmä</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>%1 ei ole sahaussuunnitelma</translation>
+    </message>
+    <message>
         <source>%1 is not a tolerance stack</source>
         <translation>%1 ei ole toleranssiketju</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>%1 ei ole käytettävissä tässä MitCadin versiossa</translation>
     </message>
     <message>
         <source>%1 is not bent by a Bend Board</source>
@@ -19872,12 +20236,24 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole yhteydessä kiinteään paneeliin</translation>
     </message>
     <message>
+        <source>%1 is not construction geometry</source>
+        <translation>%1 ei ole apugeometriaa</translation>
+    </message>
+    <message>
         <source>%1 is not flattened by %2</source>
         <translation>%2 ei ole suoristanut kohdetta %1</translation>
     </message>
     <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>%1 ei ole lähteen komponentissa: poimi se uudelleen</translation>
+    </message>
+    <message>
         <source>%1 is not in the flat pattern</source>
         <translation>%1 ei ole levityksessä</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>%1 ei ole rungossa</translation>
     </message>
     <message>
         <source>%1 is not mounted by Mount Component: there is no mount to take out</source>
@@ -19888,8 +20264,48 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ei ole samalla laudan suoralla osuudella kuin %2: taivuta ne kumpikin omalla Taivuta lauta -piirteellään</translation>
     </message>
     <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>%1: ei ratkaistu nykyiselle mallille</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 %3</source>
+        <translation>%1 on nyt %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>%1: paksuus on nyt %2</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>%1: materiaali on nyt %2</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>%1 on auki ja sen komponenttilinkkien on muututtava; sulje tämä malli ennen projektin linkkien korjaamista ja avaa se sitten uudelleen</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>%1 on vanhentunut malliin nähden: laske se uudelleen</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>%1 on projektin ulkopuolella</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>%1 on kohteen %2 projektin ulkopuolella</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>%1 on poimittu useammin kuin kerran</translation>
+    </message>
+    <message>
         <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
         <translation>myös %2 sijoittaa kohteen %1; Siirrä-piirteen voi säilyttää sijoituksena vain, kun mikään muu piirre ei sijoita sen komponentteja</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>%1 on sijoitettu kohteen %3 päähän %2: päätykansi tarvitsee vapaan pään</translation>
     </message>
     <message>
         <source>%1 is placed where the file saved it, its moves typed as expressions not kept: %2</source>
@@ -19908,8 +20324,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 on ratkaistu välillä %2–%3 Hz: valitse taajuus tältä väliltä</translation>
     </message>
     <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>%1 ratkaistaan yhdellä kertaa: sitä ei voi pysäyttää välillä ja jatkaa myöhemmin</translation>
+    </message>
+    <message>
         <source>%1 is suppressed, so it places nothing; unsuppress it first</source>
         <translation>%1 on vaimennettu, joten se ei sijoita mitään; poista sen vaimennus ensin</translation>
+    </message>
+    <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>%1 on nyt etärepositorion versio: tämän projektin versiot siitä muuttivat vain sitä, mikä on piilotettu tai näkyvissä; ne säilytetään kohteessa %2</translation>
     </message>
     <message>
         <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
@@ -19924,6 +20348,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 liittää puuta piirteen %2 taivutuksen yli: liitä se taivutuksen yhdelle puolelle</translation>
     </message>
     <message>
+        <source>%1 kept to be repaired</source>
+        <translation>%1 säilytetty korjattavaksi</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>%1 ei johda mihinkään kotelon suljettuun kammioon</translation>
+    </message>
+    <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>%1 linkittää kohteen %2, joten kohteesta %3 tulisi oma komponenttinsa</translation>
+    </message>
+    <message>
         <source>%1 may have at most %2 characters</source>
         <translation>%1: enintään %2 merkkiä sallitaan</translation>
     </message>
@@ -19932,8 +20368,28 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 lisätyn mallin mitattua massaa jätetään pois: kohteita, joille ne asetettiin, ei ole kopiossa</translation>
     </message>
     <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>%1 ei kohtaa toista rakenneosaa päittäin: jatkoslevy tulee kahden linjassa olevan liitoksen päälle</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>%1 ei kohtaa toista rakenneosaa: päätylevy pultataan sellaiseen</translation>
+    </message>
+    <message>
         <source>%1 mm3, %2 mm deep</source>
         <translation>%1 mm3, syvyys %2 mm</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2</source>
+        <translation>%1 saa olla enintään %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>%1 saa olla enintään %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>%1 on oltava suurempi kuin nolla ja enintään 1, annettiin %2</translation>
     </message>
     <message>
         <source>%1 must be more than 0</source>
@@ -19946,6 +20402,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 names %2, an inner control point of an airfoil</source>
         <translation>%1 viittaa kohteeseen %2, joka on siipiprofiilin sisempi ohjauspiste</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>%1 ei viittaa mihinkään särmään</translation>
     </message>
     <message>
         <source>%1 names no material of a library</source>
@@ -19966,6 +20426,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 no longer follows a linked design: it is a user parameter of this design now, with its last value</source>
         <translation>%1 ei enää seuraa linkitettyä mallia: se on nyt tämän mallin käyttäjäparametri, jolla on viimeinen arvonsa</translation>
+    </message>
+    <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>%1 ei rakentunut, säilytetty korjattavaksi</translation>
     </message>
     <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
@@ -19996,8 +20460,24 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 sen tahkoista ei anna särmää (%2): särmät, joita se siellä käsitteli, voivat puuttua</translation>
     </message>
     <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>%1 × %3 (%2)</translation>
+    </message>
+    <message>
         <source>%1 of the assembly&apos;s components could not be read: left out</source>
         <translation>%1 kokoonpanon komponenttia ei voitu lukea: jätettiin pois</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>%1 tai jokin sen tapeista on jänteen ulkopuolella</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>lähteeksi poimittu %1 on poistunut: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>lähteeksi poimittu %1 on poistunut: poimi se uudelleen</translation>
     </message>
     <message>
         <source>%1 relations or dimensions that held or measured the whole curve were removed</source>
@@ -20028,6 +20508,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 riviltä puuttuu toleranssi: anna se niille tai valitse ketjulle yleistoleranssi</translation>
     </message>
     <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>%1 kulkee rakenneosan suuntaisesti: pää leikataan kohtaamansa rakenneosan muotoon</translation>
+    </message>
+    <message>
         <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
         <translation>%1 on satunnaisvärähtelyä: sillä ei ole näytettävää taajuutta, vaihekulmaa eikä liikettä</translation>
     </message>
@@ -20038,6 +20522,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 sits in its groove one way: turn off Flip</source>
         <translation>%1 sopii uraansa vain yhdessä asennossa: poista Käännä käytöstä</translation>
+    </message>
+    <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>%1 on vapaasti kammiossa: sen kartion molemmat puolet ovat samassa ilmassa</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>%1 alkaa ja päättyy jänteellä suhteen, etäisyyden tai salon mukaan, vain yhden niistä</translation>
     </message>
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
@@ -20056,16 +20548,36 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1 ottaa käyttöön kohteen %2 mallin käytännön</translation>
     </message>
     <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>%1 ottaa kohteen %2 elementin tiedot</translation>
+    </message>
+    <message>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>%1 ottaa kohteen %2 virtaustiedot ja elementin tiedot</translation>
+    </message>
+    <message>
         <source>%1 takes the flow data of %2</source>
         <translation>%1 ottaa kohteen %2 virtaustiedot</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>%1 ottaa kohteen %2 ostonimikkeet ja elementin tiedot</translation>
     </message>
     <message>
         <source>%1 takes the purchased items and the flow data of %2</source>
         <translation>%1 ottaa kohteen %2 ostonimikkeet ja virtaustiedot</translation>
     </message>
     <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>%1 ottaa kohteen %2 ostonimikkeet, virtaustiedot ja elementin tiedot</translation>
+    </message>
+    <message>
         <source>%1 threads of this component cannot be modeled in this size, so they stay cosmetic</source>
         <translation>%1 tämän komponentin kierrettä ei voi mallintaa tässä koossa, joten ne pysyvät kosmeettisina</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>%1–%2 Hz, %3 oktaavia kohti</translation>
     </message>
     <message>
         <source>%1 was changed elsewhere since you opened it: open it again and repeat the change.</source>
@@ -20074,6 +20586,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 was split off a bent board and cannot be switched: copy the board with Move/Copy and cut each copy instead</source>
         <translation>%1 jaettiin taivutetusta laudasta, eikä sitä voi vaihtaa: kopioi lauta komennolla Siirrä/kopioi ja leikkaa sen sijaan kukin kopio</translation>
+    </message>
+    <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>%1 ei paina mitään, joten sillä ei ole painopistettä: anna sen osille materiaalit</translation>
     </message>
     <message>
         <source>%1 would close on itself</source>
@@ -20098,6 +20614,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1 yields and does not take its shape back.</source>
         <translation>%1 myötää eikä palaudu muotoonsa.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>Kohteen %1 pää %2 jää suoraksi: sen kohtaama %3 on poistettu.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>Kohteen %1 mallin käytäntö estää muita komponentteja viittaamasta siihen: reiät eivät voi seurata sitä; salli viittaukset muilta</translation>
     </message>
     <message>
         <source>%1&apos;s extension does not meet the target</source>
@@ -20132,6 +20656,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>piirteen %1 urat ovat piirteen %2 urien välissä</translation>
     </message>
     <message>
+        <source>%1&apos;s new components</source>
+        <translation>Uudet komponentit (%1)</translation>
+    </message>
+    <message>
         <source>%1&apos;s results are out of date: solve it again first</source>
         <translation>Tutkimuksen %1 tulokset ovat vanhentuneet: ratkaise se ensin uudelleen</translation>
     </message>
@@ -20150,6 +20678,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: %2 is now called %3, as in %4; if you chose the old name in this design, rename it again</source>
         <translation>%1: %2 on nyt nimeltään %3, kuten kohteessa %4; jos valitsit vanhan nimen tässä mallissa, nimeä se uudelleen</translation>
+    </message>
+    <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: %2 on siiven pään ulkopuolella</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: %2 aikajanan kohdetta: %3 parametrista, %4 osittaista, %5 varakeinolla, %6 ohitettua, %7 epäonnistunutta; %8</translation>
     </message>
     <message>
         <source>%1: %2: its face has a fan or a vent already</source>
@@ -20180,6 +20716,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: jäähdytyksellä ei ole kuormitustapauksia</translation>
     </message>
     <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: sen käyttämää tahkoa kohteessa %2 ei ole näillä vaihtoehdoilla; se säilyy rikkinäiseksi merkittynä, kunnes vaihtoehdot tuovat tahkon takaisin tai sille annetaan toinen tahko</translation>
+    </message>
+    <message>
         <source>%1: a flow of %2 is hardly right in a bore of %3 mm; it is in m³/h, not in liters a minute</source>
         <translation>%1: virtaama %2 on tuskin oikein, kun sisähalkaisija on %3 mm; sen yksikkö on m³/h, ei litraa minuutissa</translation>
     </message>
@@ -20190,6 +20730,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
         <translation>%1: kahvan kärkeä ei voi pitää sen omalla splinillä</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: sen käyttämä reikä tai seinämä kohteessa %2 on siirtynyt tai poistunut, eikä voitu varmuudella päätellä, mikä se nyt on; se säilyy rikkinäiseksi merkittynä, kunnes muokkaat sitä ja poimit geometrian uudelleen</translation>
     </message>
     <message>
         <source>%1: a largest displacement belongs to the target Lightest</source>
@@ -20210,6 +20754,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: a notch where they end has to be cut before the board is bent, as it cannot be laid flat now: %2</source>
         <translation>%1: lovi niiden päättymiskohtaan on leikattava ennen laudan taivuttamista, koska sitä ei nyt voi suoristaa: %2</translation>
+    </message>
+    <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: osan arvon on oltava positiivinen</translation>
     </message>
     <message>
         <source>%1: a piping component is placed whole; it has no parts</source>
@@ -20352,6 +20900,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: tutkimuksessa on enintään %2 parametria</translation>
     </message>
     <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: tämäntyyppinen tutkimus ei luettele mallin parametreja eikä säilytä tuloksia vertailtavaksi</translation>
+    </message>
+    <message>
         <source>%1: a study takes at most %2 fans and vents together</source>
         <translation>%1: tutkimuksessa voi olla yhteensä enintään %2 puhallinta ja tuuletusaukkoa</translation>
     </message>
@@ -20420,6 +20972,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kärkipiste ei ole missään tutkimuksen kappaleessa</translation>
     </message>
     <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: sen käyttämä kärkipiste kohteessa %2 ei ole enää linkitetyssä mallissa; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan toinen kärkipiste</translation>
+    </message>
+    <message>
         <source>%1: an angle is at most a full turn, got %2 rad</source>
         <translation>%1: kulma on enintään täysi kierros, saatiin %2 rad</translation>
     </message>
@@ -20462,6 +21018,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: an edge is on none of the study&apos;s bodies</source>
         <translation>%1: särmä ei ole missään tutkimuksen kappaleessa</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: sen käyttämä särmä kohteessa %2 ei ole enää linkitetyssä mallissa; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan toinen särmä</translation>
     </message>
     <message>
         <source>%1: an edge of a beam takes a force only; pick a face for this load</source>
@@ -20580,6 +21140,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: sen molemmat reunat ovat samanlaiset; etureuna päätellään lentosuunnasta.</translation>
     </message>
     <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: sen molemmat puoliskot ovat mallissa, joten kumpaakaan ei lasketa toiseen kertaan peilikuvana.</translation>
+    </message>
+    <message>
         <source>%1: build.connector.fasteners[%2] names no hole frames (frames): its fastener goes on %3&apos;s origin, not into the face&apos;s holes</source>
         <translation>%1: build.connector.fasteners[%2] ei nimeä reikäkehyksiä (frames): sen kiinnike sijoitetaan kohteen %3 origoon eikä tahkon reikiin</translation>
     </message>
@@ -20660,8 +21224,32 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: virtaustiedot: %2</translation>
     </message>
     <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: sen sijaan tasan kohteen %2 pään %3 kanssa</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: sen sijaan tasan pään %2 kanssa</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: sen sijaan tasan kohteen %3 tahkon pään %2 kanssa</translation>
+    </message>
+    <message>
         <source>%1: frame margin %2 mm</source>
         <translation>%1: kehyksen reunus %2 mm</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: sen käyttämää geometriaa ei ole enää päivitetyssä komponentissa; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan muu geometria</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: sen käyttämää geometriaa kohteessa %2 ei ole näillä vaihtoehdoilla; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan muu geometria</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: geometriaa, jota merkintä kohteessa %2 käyttää, ei ole enää päivitetyssä komponentissa; merkintä säilyy rikkinäiseksi merkittynä, kunnes sille annetaan muu geometria</translation>
     </message>
     <message>
         <source>%1: gravity loads every body; pick no faces for it</source>
@@ -20710,6 +21298,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: it needs two pieces or more and a spline</source>
         <translation>%1: se tarvitsee vähintään kaksi kappaletta ja splinin</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: se poikkeaa %2° siiven muodosta mallissa. Laskenta lähtee siiven muodosta.</translation>
     </message>
     <message>
         <source>%1: its %2 cannot be found (%3)</source>
@@ -20792,6 +21384,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: sen poikkeutuksen on oltava välillä -%2–%3°</translation>
     </message>
     <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: sen malli ei muodosta yhtään tämän osan kappaletta (%2)</translation>
+    </message>
+    <message>
         <source>%1: its design could not be built, so its linked bodies, sketches and construction geometry could not be read; it keeps those saved with the project</source>
         <translation>%1: sen mallia ei voitu rakentaa, joten sen linkitettyjä kappaleita, luonnoksia ja apugeometriaa ei voitu lukea; se säilyttää projektiin tallennetut</translation>
     </message>
@@ -20836,6 +21432,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: sen puolikkaat eivät ole samanlaiset; oikeaa käytetään molempina.</translation>
     </message>
     <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: sen sarana ei seuraa yhtä jänteen osuutta. Se lasketaan koko matkalta kohtaan %2 %.</translation>
+    </message>
+    <message>
         <source>%1: its hinge must be from 0.3 to 0.98 of the chord, or 0 when the whole section turns</source>
         <translation>%1: sen saranan on oltava välillä 0.3–0.98 jänteestä, tai 0, kun koko profiili kääntyy</translation>
     </message>
@@ -20870,6 +21470,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: its local sections overlap</source>
         <translation>%1: sen osaleikkaukset menevät päällekkäin</translation>
+    </message>
+    <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: massaa ei voi mitata: %2</translation>
     </message>
     <message>
         <source>%1: its mate in %2, %3</source>
@@ -20984,6 +21588,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kelpoisuutta ei tarkistettu (ydin ei voi tarkistaa sitä)</translation>
     </message>
     <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: sen siivenkärki lasketaan ylhäältä nähdyn ääriviivansa mukaan, viimeisen poikkileikkauksen siipiprofiililla.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: sen siivenkärki ulottuu %2 mm viimeisen poikkileikkauksen yli. Se jätetään pois: siipi lasketaan siihen katkaistuna.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: sen siivenkärki kääntyy pois siiven pinnasta, %2 mm jännevälin suunnassa. Se jätetään pois laskennasta: kärkisiivekkeen vaikutusta nosteeseen, vastukseen ja vakavuuteen ei lasketa.</translation>
+    </message>
+    <message>
         <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
         <translation>%1: sen ruudut tarvitsevat vähintään %2 mm:n reunukset kirjaimilleen ja numeroilleen</translation>
     </message>
@@ -21080,6 +21696,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kiinnityskehys %2: portti %3</translation>
     </message>
     <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: mikään mallin kappale ei ole laskennassa tämä siipi, joten se ei paina mitään. Jos siihen on tehty siiven rakenne, linkitä sen sijaan Siiven rakenne: silloin sen osat lasketaan.</translation>
+    </message>
+    <message>
         <source>%1: no body&apos;s material gives a yield strength for the safety factor</source>
         <translation>%1: minkään kappaleen materiaali ei anna myötörajaa varmuuskertoimelle</translation>
     </message>
@@ -21096,6 +21716,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: mikään kohteen %2 tahkon osa ei ole laakerikuorman suuntaan päin</translation>
     </message>
     <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: 100 %:n täytölle ei ole asetettu harvan täytön kuviota, eikä viipaloijan oma ehkä toimi sillä: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai aseta pienempi tiheys</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: täyttöalueelle, jonka täyttö on 100 %, ei ole asetettu harvan täytön kuviota, eikä viipaloijan oma ehkä toimi siinä: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai anna alueelle pienempi tiheys</translation>
+    </message>
+    <message>
         <source>%1: no such file in the archive</source>
         <translation>Arkistossa ei ole tiedostoa %1</translation>
     </message>
@@ -21110,6 +21738,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: not in the page map</source>
         <translation>%1: ei sivukartassa</translation>
+    </message>
+    <message>
+        <source>%1: not translated yet</source>
+        <translation>%1: ei vielä muunnettu</translation>
     </message>
     <message>
         <source>%1: not valid</source>
@@ -21176,6 +21808,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: vain kirjastossa, jonka lisenssi on MitCad Part Library Licence, voi olla sen alaisia komponentteja</translation>
     </message>
     <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: vain kaiutintutkimuksessa on refleksiputkia, vaimennusmateriaalia ja jakosuodin</translation>
+    </message>
+    <message>
         <source>%1: only a note, a text, a title block field or a table&apos;s cell has a style of its own</source>
         <translation>%1: vain huomautuksella, tekstillä, piirustuspohjan kentällä tai taulukon solulla on oma tyyli</translation>
     </message>
@@ -21230,6 +21866,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: only curves, not brought in</source>
         <translation>%1: vain käyriä, ei tuotu</translation>
+    </message>
+    <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: vain sen toinen puolisko on mallissa. Toinen lentää sen peilikuvana mutta ei paina mitään: laske sen massa ottamalla Puolikas on mallinnettu käyttöön.</translation>
     </message>
     <message>
         <source>%1: p%2 and p%3 are not consecutive control points of %4</source>
@@ -21396,12 +22036,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kappaleet alkavat joko yhdestä lämpötilasta tai lämpötutkimuksen lämpötiloista</translation>
     </message>
     <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: sen mallin kappaletta %2 ei voitu lukea, koska kohdetta %3 ei voitu rakentaa: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: sen mallin kappaletta ei voitu lukea, koska kohdetta %2 ei voitu rakentaa: %3</translation>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: sen käyttämä kappale kohteessa %2 ei ole enää linkitetyssä mallissa; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan muu geometria</translation>
     </message>
     <message>
         <source>%1: the build direction must not be zero</source>
@@ -21410,6 +22046,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the choice field %2 needs its choices</source>
         <translation>%1: valintakenttä %2 tarvitsee vaihtoehtonsa</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: koodi %2 on luettelossa kahdesti</translation>
     </message>
     <message>
         <source>%1: the contact tolerance must not be negative</source>
@@ -21442,6 +22082,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the display state&apos;s name is empty</source>
         <translation>%1: näyttötilan nimi on tyhjä</translation>
+    </message>
+    <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: elementit ovat eri ryhmissä kuin ratkaistaessa</translation>
     </message>
     <message>
         <source>%1: the end time is too long</source>
@@ -21496,6 +22140,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: suodatussäteen on oltava positiivinen</translation>
     </message>
     <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: sovituksessa katosi suodin</translation>
+    </message>
+    <message>
         <source>%1: the flight speed must be from 0 to %2 m/s</source>
         <translation>%1: lentonopeuden on oltava välillä 0–%2 m/s</translation>
     </message>
@@ -21514,6 +22162,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the frequency range&apos;s lowest frequency must be below its highest</source>
         <translation>%1: taajuusalueen matalimman taajuuden on oltava korkeinta pienempi</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: sen käyttämä geometria kohteessa %2 voi olla nyt linkitetyn mallin toisessa kappaleessa, eikä varmuutta siitä, missä, saatu; se säilyy rikkinäiseksi merkittynä, kunnes muokkaat sitä ja poimit geometrian uudelleen</translation>
     </message>
     <message>
         <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
@@ -21542,6 +22194,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the guided point p%2 is not a point of the originals</source>
         <translation>%1: ohjattava piste p%2 ei ole alkuperäisten piste</translation>
+    </message>
+    <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: tunnistetta %2 käytetään kahdesti</translation>
     </message>
     <message>
         <source>%1: the index of %2 written, %3 KB</source>
@@ -21590,6 +22246,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the layer height must be positive</source>
         <translation>%1: kerroskorkeuden on oltava positiivinen</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: kirjastoa %2 ei ole haettu tähän, joten kohdetta %3 ei tarkistettu</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -21724,6 +22384,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: renkaan välyksen on oltava positiivinen</translation>
     </message>
     <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: siihen linkitetyn siiven tyvi on lentokoneen keskilinjan toisella puolella</translation>
+    </message>
+    <message>
         <source>%1: the rotation speed must be from 0 to %2 rpm</source>
         <translation>%1: pyörimisnopeuden on oltava välillä 0–%2 rpm</translation>
     </message>
@@ -21770,6 +22434,22 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1: the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>%1: ratkaisijan toleranssin on oltava välillä 0–1</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: harvan täytön kuvio %2 ei toimi 100 %:n täytöllä, ja viipaloija voi kieltäytyä tulosteesta: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai aseta pienempi tiheys</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: harvan täytön kuvio %2 ei toimi täyttöalueella, jonka täyttö on 100 %, ja viipaloija voi kieltäytyä tulosteesta: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai anna alueelle pienempi tiheys</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: harvan täytön kuvio ei toimi 100 %:n täytöllä, ja viipaloija voi kieltäytyä tulosteesta: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai aseta pienempi tiheys</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: harvan täytön kuvio ei toimi täyttöalueella, jonka täyttö on 100 %, ja viipaloija voi kieltäytyä tulosteesta: valitse Suoraviivainen tai muu kuvio, joka toimii 100 %:n täytöllä, tai anna alueelle pienempi tiheys</translation>
     </message>
     <message>
         <source>%1: the starting study has no name</source>
@@ -21916,6 +22596,26 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kokeiltavien seinämäkierrosten on edettävä pienemmästä suurempaan</translation>
     </message>
     <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: siihen linkitetyssä siivessä %2 ei ole tämännimistä ohjainpintaa: se tarvitsee kaksi päätään ja saranansa</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: siihen linkitetty siipi ei osoita lentosuuntaan: tarkista suunta eteenpäin</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: siihen linkitetty siipi ei ole pystyssä kuten sivuvakain: tarkista suunta ylöspäin tai tee siitä siipi tai korkeusvakain</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: siihen linkitetyllä siivellä ei ole puoliskoa</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: siihen linkitetty siipi on pystyssä: tarkista suunta ylöspäin tai tee siitä sivuvakain</translation>
+    </message>
+    <message>
         <source>%1: the yield strength of a plastic body must be positive</source>
         <translation>%1: plastisen kappaleen myötörajan on oltava positiivinen</translation>
     </message>
@@ -21992,6 +22692,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>%1: kahdella sen luonnoksella on sama numero</translation>
     </message>
     <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: siiven kaksi poikkileikkausta on samassa paikassa</translation>
+    </message>
+    <message>
         <source>%1: two symmetry planes across the same axis</source>
         <translation>%1: kaksi symmetriatasoa saman akselin poikki</translation>
     </message>
@@ -22034,6 +22738,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>%1; its definition did not come in: %2%3%4</source>
         <translation>%1; sen määritystä ei saatu luettua: %2%3%4</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1; säilytetty vaimennettuna määrittelyineen: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1; ei toistettu: %2</translation>
     </message>
     <message>
         <source>%1; to compare, use &apos;==&apos;</source>
@@ -22138,6 +22850,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>, flats of %1 to %2 mm between them</source>
         <translation>, niiden välissä %1–%2 mm:n suorat osuudet</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, sen Xmax on %1</translation>
     </message>
     <message>
         <source>, its length %1</source>
@@ -22260,6 +22976,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>2 asetusta muutettu</translation>
     </message>
     <message>
+        <source>3 dB down</source>
+        <translation>−3 dB:n rajataajuus</translation>
+    </message>
+    <message>
         <source>3 numbers, not all zero</source>
         <translation>3 lukua, ei kaikki nollia</translation>
     </message>
@@ -22270,6 +22990,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>3 or 4 rows of 4 numbers, or an object with translation and rotation</source>
         <translation>3 tai 4 riviä, joissa on 4 lukua, tai objekti, jossa on siirto ja kierto</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° oikealle, dB</translation>
     </message>
     <message>
         <source>3D Adaptive Clearing</source>
@@ -22308,6 +23032,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>5 asetusta muutettu</translation>
     </message>
     <message>
+        <source>60° to the right, dB</source>
+        <translation>60° oikealle, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° oikealle, dB</translation>
+    </message>
+    <message>
         <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
         <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
     </message>
@@ -22334,6 +23066,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>: the closest one is %1 of the chord away from a point</source>
         <translation>: lähimmänkin etäisyys yhdestä pisteestä on %1 jänteestä</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>; yli jää %1</translation>
     </message>
     <message>
         <source>; %1 of its %2 stored solids match by volume</source>
@@ -22378,6 +23114,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
         <translation>; muisti pysyi vähissä, joten aikajanaa ei toistettu kohteesta %1 eteenpäin: siellä olevat luonnokset, tasot ja liitokset on jätetty pois</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; muoto on siihen linkitetyn siiven muoto</translation>
     </message>
     <message>
         <source>; transformed body copies: %1</source>
@@ -22472,6 +23212,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Y-akseli tai B-pää jyrsii pyörivillä työkaluilla C-akselin kanssa.</translation>
     </message>
     <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>Tanko, ei levy: leveys %1 ja paksuus %2</translation>
+    </message>
+    <message>
         <source>A beading bit&apos;s quirk must be zero or more.</source>
         <translation>Helmiterän portaan on oltava nolla tai enemmän.</translation>
     </message>
@@ -22558,6 +23302,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A body has no volume or no density: its mass is not counted.</source>
         <translation>Kappaleella ei ole tilavuutta tai tiheyttä: sen massaa ei lasketa mukaan.</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Kappale on siipi, johon siiven rakenne tehdään: vain rakenteen osat lasketaan.</translation>
     </message>
     <message>
         <source>A body of %1 cannot be meshed.</source>
@@ -22708,6 +23456,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Komponentilla, jossa ei ole kappaletta, ei ole hitsisaumaa.</translation>
     </message>
     <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>Kartio lasketaan jäykäksi. Sen taajuuden yläpuolella, jolla kartion ympärysmitta on kaksi aallonpituutta, se värähtelee osina: anna sen mitattu käyrä kohdassa Elementtitiedot.</translation>
+    </message>
+    <message>
         <source>A constraint&apos;s expression cannot use its own name.</source>
         <translation>Rajoitteen lauseke ei voi käyttää omaa nimeään.</translation>
     </message>
@@ -22742,6 +23494,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A control point&apos;s weight is above 0.</source>
         <translation>Ohjauspisteen paino on yli 0.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>Ohjainpinta osuu liikkuessaan päänsä vieressä olevaan siipeen: käytä suurempaa päätyvälystä tai pienempää liikealuetta.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>Ohjainpinta osuu liikkuessaan edessään olevaan siipeen: käytä suurempaa viistettä tai rakoa tai pienempää liikealuetta.</translation>
     </message>
     <message>
         <source>A corner beside a bend whose other side is curved can be rounded, not chamfered.</source>
@@ -23092,6 +23852,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Reiän leveys on %1; tällä suuttimella reikä jää auki, kun sen leveys on vähintään %2.</translation>
     </message>
     <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>Liitoksen reikä kohtaa toisen reiän kohteen %1 sisällä.</translation>
+    </message>
+    <message>
         <source>A hole of the drilling does not point at the spindle axis: drill it on the face, or with a Y axis.</source>
         <translation>Porauksen reikä ei osoita karan akselia kohti: poraa se otsapinnalla tai Y-akselilla.</translation>
     </message>
@@ -23110,6 +23874,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A hole reaches into a bend; this sheet needs %1 between them.</source>
         <translation>Reikä ulottuu taivutukseen; tämä levy tarvitsee niiden väliin %1.</translation>
+    </message>
+    <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>Liitostanko ei mene tarpeeksi syvälle liitoksensa toiselle puolelle.</translation>
     </message>
     <message>
         <source>A lathe setup has no toolpath patterns to post copies of.</source>
@@ -23178,6 +23946,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A library file changed</source>
         <translation>Kirjaston tiedosto muuttui</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Kevennysaukko on jätetty pois: sen nurkat eivät mahdu käytettävissä olevaan tilaan.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Kevennysaukko on jätetty pois: luonnosteltu ääriviiva ei mahdu käytettävissä olevaan tilaan.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Kevennysaukko on jätetty pois: sille on vähemmän tilaa kuin sen pienin koko.</translation>
     </message>
     <message>
         <source>A limit of the contour flange&apos;s width is a point or a plane that crosses its edge.</source>
@@ -23344,6 +24124,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kirjaston %1 uudempi versio vaatii MitCad %2:n tai uudemman.</translation>
     </message>
     <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>Liitoksen osa ulkonee siiven sisätilasta.</translation>
+    </message>
+    <message>
         <source>A partial-profile insert&apos;s depth is known for 60 and 55-degree inserts: choose the thread&apos;s standard or give the thread&apos;s depth.</source>
         <translation>Osaprofiiliteräpalan syvyys tiedetään 60 ja 55 asteen teräpaloille: valitse kierteen standardi tai anna kierteen syvyys.</translation>
     </message>
@@ -23362,6 +24146,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A pen number is 0 (automatic) to 32.</source>
         <translation>Kynän numero on 0 (automaattinen) – 32.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>Poimitulla viivalla on jo profiili: olemassa olevaa ei liitetä uusiin</translation>
     </message>
     <message>
         <source>A piece of %1 × %2 mm at X%3 Y%4 is cut free with nothing holding it. Add tabs, or leave a thin skin.</source>
@@ -23608,8 +24396,20 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Uudelleen numeroitavan työkalun kone ei ole annettujen koneiden joukossa.</translation>
     </message>
     <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>Ripa ei kosketa verhousta: sen oma verhouksen vara on suurempi kuin verhouksen paksuus.</translation>
+    </message>
+    <message>
         <source>A rib has an opening of its own for a spar that the structure does not have any more: remove the opening from the rib.</source>
         <translation>Rivalla on oma aukko salolle, jota rakenteessa ei enää ole: poista aukko rivasta.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>Ripa on irrotettavan liitoksen kohdalla: siirrä sitä tai anna paneelien kohdata niin, että kummallakin puolella on ripa.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>Ripa on onton kuoren päätyseinämässä: jätä ripa pois tai siirrä sitä.</translation>
     </message>
     <message>
         <source>A rib that has values of its own is not there any more: choose a rib for them or remove them.</source>
@@ -23656,8 +24456,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Mittakaavan paperi- ja piirustusyksiköt ovat yli 0.</translation>
     </message>
     <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>Liitoksen ruuvi kohtaa kohteen %1 profiilin sisällä.</translation>
+    </message>
+    <message>
         <source>A segment needs two different points: give another point.</source>
         <translation>Segmentti tarvitsee kaksi eri pistettä: anna toinen piste.</translation>
+    </message>
+    <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>Tiedostosta luettu herkkyys tulkitaan annetuksi jännitteelle 2,83 V, myös silloin, kun tiedosto tarkoittaa tehoa 1 W.</translation>
     </message>
     <message>
         <source>A setup has at most %1 blocks of manual G-code.</source>
@@ -23716,8 +24524,24 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Uran leveys on %1; tällä suuttimella ura jää auki, kun sen leveys on vähintään %2.</translation>
     </message>
     <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>Salko ja liitoksen holkki ovat sisäkkäin.</translation>
+    </message>
+    <message>
         <source>A spar has a gap where it passes a wing panel that the structure leaves out: choose that panel too, or give the spar another path.</source>
         <translation>Salko katkeaa kohdassa, jossa se ohittaa rakenteesta pois jätetyn siipipaneelin: valitse sekin paneeli tai anna salolle toinen polku.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>Salko on liitoksen tiellä: liitoksen osa ei mene paikalleen.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>Salko tai liitoksen osa osuu ohjainpintaan: siirrä saranalinjaa tai lopeta osa ennen ohjainpintaa.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>Salko kulkee reunalistan läpi: siirrä salkoa tai käytä kapeampaa listaa.</translation>
     </message>
     <message>
         <source>A spar stands out of the room the skin leaves inside the wing.</source>
@@ -23806,6 +24630,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>A tangent has a direction: give a point other than the end.</source>
         <translation>Tangentilla on suunta: anna muu piste kuin pää.</translation>
+    </message>
+    <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Kartiokierre menee tässä lieriömäiseen G-kierteeseen. Tiivistä se kierretiivisteellä.</translation>
     </message>
     <message>
         <source>A tapered thread must change its diameter less than twice its length.</source>
@@ -23952,6 +24780,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Näkyvyystilalla on nimi.</translation>
     </message>
     <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>Seinämä on %1 mm refleksiputken %2 sisäpään takana. Jos putki taipuu siinä, poimi sen sisäpään reuna.</translation>
+    </message>
+    <message>
         <source>A wall is %1 thick; the plastic fills walls of %2 or more.</source>
         <translation>Seinämän paksuus on %1; muovi täyttää seinämät, joiden paksuus on vähintään %2.</translation>
     </message>
@@ -24012,6 +24844,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>AUNITS on 0 (asteet), 1 (asteet, minuutit ja sekunnit), 2 (gonit), 3 (radiaanit) tai 4 (maanmittausyksiköt).</translation>
     </message>
     <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Noin taajuuden %1 Hz yläpuolella elementin %2 kartio ei enää liiku yhtenä kappaleena: sen oma mitattu käyrä kohdassa Elementtitiedot on siellä parempi.</translation>
+    </message>
+    <message>
         <source>Above an entity</source>
         <translation>Entiteetin yläpuolella</translation>
     </message>
@@ -24050,6 +24886,26 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Activate the design&apos;s root to insert a fixture: the active component is not placed once.</source>
         <translation>Aktivoi mallin juuri lisätäksesi kiinnittimen: aktiivista komponenttia ei sijoiteta kerran.</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>Aktiivinen viive</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Aktiivinen taajuuskorjain</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Aktiivinen vahvistus</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Aktiivinen ylipäästö</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Aktiivinen alipäästö</translation>
     </message>
     <message>
         <source>Adaptive Clearing&apos;s Rest Machining follows the previous operations or a chosen one.</source>
@@ -24252,6 +25108,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vaihe-ennakko</translation>
     </message>
     <message>
+        <source>Air and Walls</source>
+        <translation>Ilma ja seinämät</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>Ilma ja seinämät jättää pois vuodot ja kitkan kahden kammion välisessä refleksiputkessa; Kotelon vaste sisältää molemmat. Säteily jättää pois vuotojen äänen, koska niiden paikkaa ei tunneta.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Ilma ja seinämät taajuuteen</translation>
+    </message>
+    <message>
         <source>Air at %1 °C, %2 m above the sea</source>
         <translation>Ilma %1 °C:ssa, %2 m merenpinnasta</translation>
     </message>
@@ -24286,6 +25154,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>All %1 bodies may be sent to a print service.</source>
         <translation>Kaikki %1 kappaletta voi lähettää tulostuspalveluun.</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Kaikki elementit</translation>
     </message>
     <message>
         <source>All lengths in inches, feeds in in/min</source>
@@ -24342,6 +25214,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>An arc&apos;s included angle must be between 0 and a full turn.</source>
         <translation>Kaaren kulman on oltava väliltä 0 – täysi kierros.</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>Alue on liian suuri tämän työkalun kuorman mittaamiseen: se suunnitellaan asetetulle kuormalle mutta sitä ei tarkisteta, eikä kohdista, joissa työkalu menee suoraan alas tai jättää materiaalia, kerrota. Käytä työstövaihetta Mukautuva 3D-rouhinta, joka mittaa suuretkin alueet ja lastuaa syvimmän tason ensin, tai käytä suurempaa työkalua tai tyhjennä alue osissa.</translation>
     </message>
     <message>
         <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
@@ -24404,6 +25280,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Ellipsillä ei ole yhtä sädettä: valitse kaari tai ympyrä.</translation>
     </message>
     <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>Rungon ulkopuoliseen profiiliin liitetty pää säilyttää sen liitoksen</translation>
+    </message>
+    <message>
         <source>An end of the open side&apos;s extension runs back into the pocket: try another Extension Method.</source>
         <translation>Avoimen sivun jatkeen pää palaa takaisin taskuun: valitse toinen Jatkotapa.</translation>
     </message>
@@ -24454,6 +25334,34 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>An existing bend&apos;s bump bending has no wall location.</source>
         <translation>Olemassa olevan taivutuksen askeltaivutuksella ei ole seinämän sijaintia.</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>Olemassa oleva profiili jatkuu samassa linjassa uuden kanssa: niiden päät pysyvät suorina</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>Olemassa oleva profiili kohtaa pisteessä useamman kuin yhden muun: se jätetään siinä ennalleen</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>Olemassa olevasta profiilista tulisi siinä pidempi kuin sen komponenttia valmistetaan: se jätetään ennalleen</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>Olemassa olevasta profiilista tulisi siinä lyhyempi kuin sen komponenttia valmistetaan: se jätetään ennalleen</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>Olemassa olevan profiilin keskiviiva kulkee uuden profiilin keskiviivan vierestä: niitä ei liitetä</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>Olemassa olevan profiilin päässä on siinä jo liitos: se jätetään ennalleen</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>Olemassa olevan profiilin päätä on siinä siirretty tai leikattu erikseen: se jätetään ennalleen</translation>
     </message>
     <message>
         <source>An external reference is being edited in place: close it with Close Reference first.</source>
@@ -24968,6 +25876,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Tangon pituus</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>Pohjalevy</translation>
+    </message>
+    <message>
         <source>Base Point</source>
         <translation>Peruspiste</translation>
     </message>
@@ -25176,6 +26088,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kappaleella %1 ei ole tilavuutta tai tiheyttä: sen massaa ei lasketa mukaan.</translation>
     </message>
     <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Kappale %1 on siipi, johon siiven rakenne tehdään: vain rakenteen osat lasketaan.</translation>
+    </message>
+    <message>
         <source>Body cycle step</source>
         <translation>Kappaleiden läpikäynnin askel</translation>
     </message>
@@ -25190,6 +26106,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Boost button</source>
         <translation>Boost-painike</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Molemmat on tehty samaan ulkomuotoon: ilmassa ne ovat sama siipi, ja vain niiden massa ja tasapaino eroavat.</translation>
     </message>
     <message>
         <source>Both edges of the blades are alike: check which way the propeller turns.</source>
@@ -25262,6 +26182,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Box Point</source>
         <translation>Laatikon piste</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Kotelon vaste</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Kotelon vaste, dB</translation>
     </message>
     <message>
         <source>Break at Point</source>
@@ -25340,8 +26268,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Askeltaivutus</translation>
     </message>
     <message>
+        <source>By Box Response</source>
+        <translation>Kotelon vasteen mukaan</translation>
+    </message>
+    <message>
         <source>By Diameter sizes a component that goes into a hole, and %1 does not go into one by this mount frame</source>
         <translation>Halkaisijan mukaan mitoittaa reikään menevän komponentin, eikä %1 mene reikään tällä kiinnityskehyksellä</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>Säteilyn mukaan</translation>
     </message>
     <message>
         <source>By its material</source>
@@ -25562,6 +26498,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Cells across the bodies</source>
         <translation>Soluja kappaleiden poikki</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Massakeskipiste</translation>
     </message>
     <message>
         <source>Center of donut</source>
@@ -26108,6 +27048,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Suljettu täytetty</translation>
     </message>
     <message>
+        <source>Closed at the back</source>
+        <translation>Takaa suljettu</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Suljettu, tasainen viive</translation>
+    </message>
+    <message>
         <source>Closer than wanted: %1</source>
         <translation>Haluttua lähempänä: %1</translation>
     </message>
@@ -26118,6 +27066,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Coefficient of friction</source>
         <translation>Kitkakerroin</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Kelalanka</translation>
     </message>
     <message>
         <source>Color (1 to 255, a standard color&apos;s name such as red, or #rrggbb)</source>
@@ -26176,6 +27128,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Yhdistetäänkö osittain päällekkäiset entiteetit?</translation>
     </message>
     <message>
+        <source>Command panel icon size</source>
+        <translation>Komentopaneelin kuvakkeiden koko</translation>
+    </message>
+    <message>
         <source>Command panel width</source>
         <translation>Komentopaneelin leveys</translation>
     </message>
@@ -26232,12 +27188,32 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>X-, Y- ja Z-osuudet mittauksessa</translation>
     </message>
     <message>
+        <source>Cone area (Sd)</source>
+        <translation>Kartion pinta-ala (Sd)</translation>
+    </message>
+    <message>
         <source>Configuration card folded</source>
         <translation>Konfiguraatiokortti taitettuna</translation>
     </message>
     <message>
         <source>Confirm that you believe in good faith that the report is accurate and complete.</source>
         <translation>Vahvista vilpittömässä mielessä, että raportti on oikea ja täydellinen.</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Liitä profiilit</translation>
+    </message>
+    <message>
+        <source>Connect half-lap</source>
+        <translation>Yhdistä: Puolilimiliitos</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Yhdistä: Upotus</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Yhdistä: Lovi</translation>
     </message>
     <message>
         <source>Constant Spindle Speed</source>
@@ -26302,6 +27278,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Convert Plot Styles</source>
         <translation>Muunna tulostustyylit</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Muunna solidit levyosiksi</translation>
     </message>
     <message>
         <source>Convert Threads</source>
@@ -26386,6 +27366,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Coordinate System</source>
         <translation>Coordinate System</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>Kohteen %1 muotoleikkaus poistettu</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>Kohteen %1 muotoleikkaus kohteeseen %2</translation>
     </message>
     <message>
         <source>Copper bottom</source>
@@ -26960,6 +27948,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kärkipisteen tangentin suunta</translation>
     </message>
     <message>
+        <source>Directivity index, dB</source>
+        <translation>Suuntaavuusindeksi, dB</translation>
+    </message>
+    <message>
         <source>Discard History of %1</source>
         <translation>Hylkää komponentin %1 historia</translation>
     </message>
@@ -27010,6 +28002,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Distance to other axis</source>
         <translation>Etäisyys toiseen akseliin</translation>
+    </message>
+    <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Särö, lämmennyt puhekela, refleksiputken pyörteily ja huone jätetään pois.</translation>
     </message>
     <message>
         <source>Docked panels</source>
@@ -27092,8 +28088,8 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vie poran kärki pohjan läpi</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Pudotusvalikot Pursotuksessa</translation>
+        <source>Driver group</source>
+        <translation>Elementtiryhmä</translation>
     </message>
     <message>
         <source>Duplicate CAM Operation</source>
@@ -27130,6 +28126,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Edge offset</source>
         <translation>Särmän siirtymä</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Reunalista päättyy viimeiseen poikkileikkaukseen, ja siivenkärki jatkuu sen yli: kärki tarvitsee oman lohkonsa.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Reunalista on liian pieni siiven muotoon istukkansa edessä: käytä suurempaa poikkileikkausta tai sovitettua listaa.</translation>
     </message>
     <message>
         <source>Edges of one triangle only left in the mesh: %1</source>
@@ -27178,6 +28182,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Edit Convert to Curve in %1</source>
         <translation>Muokkaa käyräksi muuntoa luonnoksessa %1</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Muokkaa elementin tietoja: %1</translation>
     </message>
     <message>
         <source>Edit Flow Data of %1</source>
@@ -27372,6 +28380,90 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Tyhjät tekstit</translation>
     </message>
     <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>Kohteen %2 pää %1 ei tule toisen rakenneosan luo: ei ole mitään, minkä muotoon sen voisi leikata</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>Kohteen %2 pää %1 ei tule kohteen %3 luo</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>Kohteen %2 pää %1 ei kohtaa kohdetta %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>Kohteen %2 pää %1 ei ulotu kohteeseen %3, eikä sitä voi pidentää: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>Kohteen %2 päässä %1 on jo levy: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>Kohteen %2 päässä %1 on levy: se vaatii suoran pään (tee levystä vaakasuora tai poista se ensin)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>Kohteen %2 päässä %1 on päätykansi: se vaatii suoran pään (poista kansi ensin)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>Kohteen %2 päässä %1 on päätykansi: poista se ennen levyn lisäämistä</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>Kohteen %2 pää %1 on leikattu muotoon: levy vaatii suoran pään</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>Kohteen %2 pää %1 on leikattu muotoon: päätykansi vaatii suoran pään</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>Kohteen %2 pää %1 on jiirattu: levy vaatii suoran pään tai tulee vaakasuoraan</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>Kohteen %2 pää %1 on jiirattu: päätykansi vaatii suoran pään</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Kohteen %2 pää %1 on jiirattu: päätykansi vaatii suoran pään (tee päästä ensin suora komennolla Päät)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>Kohteen %2 päätä %1 ei ole leikattu muotoon</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>Kohteen %2 pää %1 ei kohtaa toista rakenneosaa: päätylevy pultataan sellaiseen (pohjalevy tulee vapaaseen päähän)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>Kohteen %2 pää %1 ei kohtaa muuta profiilia %3 mm:n etäisyydellä</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Pään %1 lyhennyksen on oltava nolla tai enemmän</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Pää %1: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Pää %1: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Pää %1: leikkaus jakaa kappaleen osiin; niistä ensimmäinen säilytetään</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Pää %1: leikkauksen kulma on %2 astetta; sen on oltava 0–89</translation>
+    </message>
+    <message>
         <source>End Angle</source>
         <translation>Loppukulma</translation>
     </message>
@@ -27386,6 +28478,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>End Distance</source>
         <translation>Etäisyys päästä</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Päätylevy</translation>
     </message>
     <message>
         <source>End angle</source>
@@ -27552,6 +28648,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Ekvivalentti vaihtojännitys</translation>
     </message>
     <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Ekvivalenttitilavuus (Vas)</translation>
+    </message>
+    <message>
         <source>Erase %1 entities of %2 of %3</source>
         <translation>Pyyhi %1 entiteettiä: arkki %2, piirustus %3</translation>
     </message>
@@ -27608,8 +28708,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kaikki kerrokset ovat jo lukitsemattomia.</translation>
     </message>
     <message>
+        <source>Every link names its file already</source>
+        <translation>Jokainen linkki viittaa jo tiedostoonsa</translation>
+    </message>
+    <message>
         <source>Every pair of the design&apos;s %1 bodies was checked (%2 pairs, more than %3); such a check can take minutes. Give bodies to check only those that can meet.</source>
         <translation>Mallin %1 kappaleen jokainen pari tarkistettiin (%2 paria, enemmän kuin %3); tällainen tarkistus voi kestää minuutteja. Anna kenttä bodies, jotta tarkistetaan vain kappaleet, jotka voivat kohdata.</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Kaikki levyt: %1</translation>
     </message>
     <message>
         <source>Every support moves together and in the same direction.</source>
@@ -27748,8 +28856,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vastapuolen kartioupotuksen halkaisija</translation>
     </message>
     <message>
+        <source>Farthest from the target</source>
+        <translation>Kauimpana tavoitteesta</translation>
+    </message>
+    <message>
         <source>Fasteners are drawn at actual size (1:1): lay yours on the page to tell them apart</source>
         <translation>Kiinnikkeet on piirretty todelliseen kokoon (1:1): erota ne toisistaan asettamalla omasi sivulle</translation>
+    </message>
+    <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Nopein ilma 20 Hz:stä ylöspäin</translation>
     </message>
     <message>
         <source>Fatigue: the life of the bodies under a static study&apos;s loads repeated, by the stress life method</source>
@@ -27940,6 +29056,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Ensimmäinen lähdepiste</translation>
     </message>
     <message>
+        <source>Fit %1 to Target</source>
+        <translation>Sovita tavoitteeseen: %1</translation>
+    </message>
+    <message>
         <source>Fit Points</source>
         <translation>Sovituspisteet</translation>
     </message>
@@ -28036,6 +29156,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Käännetyt ääriviivat numeroidaan 1:stä alkaen.</translation>
     </message>
     <message>
+        <source>Flow resistivity</source>
+        <translation>Ominaisvirtausvastus</translation>
+    </message>
+    <message>
         <source>Flow speed</source>
         <translation>Virtausnopeus</translation>
     </message>
@@ -28066,6 +29190,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Folds on one line that hold the same walls turn together.</source>
         <translation>Samalla viivalla olevat taitot, jotka pitävät samoja seinämiä, kääntyvät yhdessä.</translation>
+    </message>
+    <message>
+        <source>Follow the initial folder</source>
+        <translation>Käytä alkuperäistä kansiota</translation>
     </message>
     <message>
         <source>Font file or family, . for the sheets&apos;</source>
@@ -28104,6 +29232,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vakausmarginaali %1 % vaatii painopisteen siirtämistä %2 mm pyrstöä kohti. Mikään yksittäinen lisätty massa ei riitä siihen rungon sisällä: siirrä useita tai lisää painoa pyrstöön.</translation>
     </message>
     <message>
+        <source>Force factor (Bl)</source>
+        <translation>Voimakerroin (Bl)</translation>
+    </message>
+    <message>
         <source>Force on the ball</source>
         <translation>Kuulaan kohdistuva voima</translation>
     </message>
@@ -28114,6 +29246,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Form clearance</source>
         <translation>Muotovälys</translation>
+    </message>
+    <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>FreeCADin tulos on sitä edeltävä muoto (se ei muuta mitään)</translation>
     </message>
     <message>
         <source>Freeze %1 in Place</source>
@@ -28158,6 +29294,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>From must be an end of the board, at right angles to the face</source>
         <translation>lähtökohdan on oltava laudan pää, suorassa kulmassa tahkoon nähden</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>Muusta materiaalista: %1.</translation>
     </message>
     <message>
         <source>From takes an end face or an end edge, not both</source>
@@ -28580,6 +29720,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kiinnitä ensimmäinen komponentti</translation>
     </message>
     <message>
+        <source>Group delay, ms</source>
+        <translation>Ryhmäviive, ms</translation>
+    </message>
+    <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
         <translation>Kasvanut: hyväksytty %1 mm3, syvyys %2 mm; nyt syvyys %3 mm%4</translation>
     </message>
@@ -28712,6 +29856,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Piilota kaikki: %1</translation>
     </message>
     <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Piilota muunnetut verkot</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Piilota johdetut kappaleet</translation>
+    </message>
+    <message>
         <source>Hide Joints</source>
         <translation>Piilota liitokset</translation>
     </message>
@@ -28726,6 +29878,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Hide Origin of %1</source>
         <translation>Piilota kohteen %1 origo</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Piilota kohteen %1 origot</translation>
     </message>
     <message>
         <source>Hide all</source>
@@ -28760,8 +29916,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Piilota piirustuksen %2 kuvanto %1</translation>
     </message>
     <message>
+        <source>High Shelf</source>
+        <translation>Ylähylly</translation>
+    </message>
+    <message>
         <source>High Temp Plate</source>
         <translation>Korkean lämpötilan alusta</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Ylähylly</translation>
     </message>
     <message>
         <source>High temperature plate</source>
@@ -28826,6 +29990,38 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Holds to a stretch of</source>
         <translation>Suurin pätevä venymäsuhde</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Reikä %1: mikään luettelon ruuvi ei sovi olemassa olevan reiän kierteeseen; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Reikä %1: mikään ruuvikoko ei sovi komponentin reikään; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Reikä %1: valittu ruuvi ei sovi olemassa olevaan reikään; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Reikä %1: komponentin reikä on liian ahdas olemassa olevan reiän %2-ruuville; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Reikä %1: olemassa olevassa reiässä on %2-kierre, johon valittu ruuvikoko ei sovi; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Reikä %1: olemassa olevassa reiässä ei ole kierrettä, eikä se mene läpi; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Reikä %1: olemassa oleva reikä on liian ahdas %2-ruuville; se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Reikä %1: olemassa oleva reikä on leveämpi kuin %2-mutteri; se ei saa ruuvia</translation>
     </message>
     <message>
         <source>Hole Depth to Diameter</source>
@@ -29028,6 +30224,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Toimettomuusraja</translation>
     </message>
     <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Jos nämä %1 komponenttia tehdään muusta materiaalista, tätä levyä ei tarvita.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Jos tämä komponentti tehdään muusta materiaalista, tätä levyä ei tarvita.</translation>
+    </message>
+    <message>
         <source>Ignore body appearances in wireframe</source>
         <translation>Ohita kappaleiden ulkoasut rautalankanäkymässä</translation>
     </message>
@@ -29058,6 +30262,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Images without their definition</source>
         <translation>Kuvat, joilla ei ole määritystä</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Impedanssikorjaus</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Vahvistimen %1 impedanssi, Ω</translation>
     </message>
     <message>
         <source>Import Property Forms</source>
@@ -29174,6 +30386,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Sisähalkaisijan on oltava suurempi kuin 0 ja pienempi kuin Ulkohalkaisija.</translation>
     </message>
     <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Sisäpään kulma (astetta)</translation>
+    </message>
+    <message>
         <source>Inscribed in circle</source>
         <translation>Ympyrän sisään piirretty</translation>
     </message>
@@ -29246,12 +30462,20 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Katkaise taivutus osiin tai teetä se pidemmällä särmäyspuristimella.</translation>
     </message>
     <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>Leikkaa yhteinen osa tarvitsee päällekkäisiä solideja, ja nämä ovat pintakappaleita, joilla ei ole tilavuutta: %1. Valitse sen sijaan solideja tai tee näistä ensin solideja Paksunna-työkalulla</translation>
+    </message>
+    <message>
         <source>Invert Clip</source>
         <translation>Käännä rajaus</translation>
     </message>
     <message>
         <source>Invert Clip (off again)</source>
         <translation>Käännä rajaus (taas pois)</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Käännetty napaisuus</translation>
     </message>
     <message>
         <source>Island Detection</source>
@@ -29274,6 +30498,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Sitä ei ole olemassa.</translation>
     </message>
     <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Se seuraa siiven muotoa paksuudeltaan: sen reunat eivät ole suorassa kulmassa.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Sillä ei ole leikattavaa tasomaista ääriviivaa.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Se on ontto kappale.</translation>
+    </message>
+    <message>
         <source>It is a length more than 0.</source>
         <translation>Se on pituus, joka on yli 0.</translation>
     </message>
@@ -29286,6 +30522,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Se on arvo väliltä 0–%1.</translation>
     </message>
     <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Se on taivutettu siiven ympäri: sen pinnalla ei ole tasomaista ääriviivaa.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>Se katkaistaan aihiosta mittaansa.</translation>
+    </message>
+    <message>
         <source>It is on the main spindle after the sub-spindle&apos;s operations: move it before them.</source>
         <translation>Se on pääkaralla vastakaran työstövaiheiden jälkeen: siirrä se niiden edelle.</translation>
     </message>
@@ -29294,8 +30538,32 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kohteen numero</translation>
     </message>
     <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Sen reunoissa on kaarevia tahkoja, joita ei tarkisteta</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Sen reunat tai aukot eivät ole kohtisuorassa sen tasaiseen tahkoon nähden</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Sen suurinta tasaista tahkoa ei voi mitata</translation>
+    </message>
+    <message>
         <source>Its range</source>
         <translation>Sen alue</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Sen resonanssi</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Sen muotoa ei voi mitata</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Sen paksuus %1 ei ole välillä %2–%3</translation>
     </message>
     <message>
         <source>Its tool sits in a radial holder: it cuts planes along the spindle axis.</source>
@@ -29490,6 +30758,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Suurin elementti</translation>
     </message>
     <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Suurin liikepoikkeama (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Suurin liikepoikkeama 20 Hz:stä ylöspäin</translation>
+    </message>
+    <message>
         <source>Largest force across the flow</source>
         <translation>Suurin voima virtauksen poikki</translation>
     </message>
@@ -29504,6 +30780,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Largest heat flux</source>
         <translation>Suurin lämpövuo</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Suurin äänitaso, dB</translation>
     </message>
     <message>
         <source>Largest node distance</source>
@@ -29694,6 +30974,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Viiteviivan päätepiste</translation>
     </message>
     <message>
+        <source>Leading Edge</source>
+        <translation>Johtoreuna</translation>
+    </message>
+    <message>
         <source>Leakage through the wear ring</source>
         <translation>Vuoto kulutusrenkaan läpi</translation>
     </message>
@@ -29740,6 +31024,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Left out: the propeller&apos;s stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.</source>
         <translation>Pois jätetty: potkurivirta, maa, laskuteline ja vaijerit (anna ne ylimääräisenä vastuspinta-alana), virtaus siiven ja rungon liitoskohdassa, lepatus.</translation>
+    </message>
+    <message>
+        <source>Left over in one piece:</source>
+        <translation>Yli jää yhtenä palana:</translation>
     </message>
     <message>
         <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
@@ -29800,6 +31088,22 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Letters of the file</source>
         <translation>Tiedoston kirjaimet</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Tasonvaimennus</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Äänitaso edessä, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Äänitaso keskellä</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Äänitaso ilman ja seinämien kanssa, dB</translation>
     </message>
     <message>
         <source>Library Machine</source>
@@ -30030,6 +31334,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vettä paksumpia nesteitä verrattiin mittauksiin vain yhdellä pumpulla.</translation>
     </message>
     <message>
+        <source>List the Parts of %1</source>
+        <translation>Luettele osat: %1</translation>
+    </message>
+    <message>
         <source>Live Mount</source>
         <translation>Pyörivän työkalun kiinnitys</translation>
     </message>
@@ -30110,6 +31418,30 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Katso luonnosta kohtisuoraan, kun se avataan</translation>
     </message>
     <message>
+        <source>Loss factor</source>
+        <translation>Häviökerroin</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Kaiutin: kotelon vaste, sen sisällä oleva ilma ja seinämät sekä ääni sen ympärillä</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Alahylly</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Alahylly</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Pienin impedanssi</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Pienin sallittu impedanssi</translation>
+    </message>
+    <message>
         <source>Lowest layer adhesion safety factor</source>
         <translation>Pienin kerrostartunnan varmuuskerroin</translation>
     </message>
@@ -30164,6 +31496,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Machine guards</source>
         <translation>Koneiden suojukset</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Työstetään tässä kokoonpanossa: komponentin mallin käytäntö estää sitä viittaamasta muihin komponentteihin.</translation>
     </message>
     <message>
         <source>Machined in this assembly; its own design stays as it is.</source>
@@ -30392,6 +31728,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Mean stress</source>
         <translation>Keskijännitys</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Mitattu impedanssi</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Mitattu äänitaso</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Mekaaninen resistanssi (Rms)</translation>
     </message>
     <message>
         <source>Megabytes read</source>
@@ -30738,6 +32086,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Siirretty %1 mm ja käännetty %2°; verkko on %3 mm:n sisällä kohteesta, keskimäärin %4 mm (neliöllinen keskiarvo)</translation>
     </message>
     <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Liikkuva massa (Mms)</translation>
+    </message>
+    <message>
         <source>Multileader Style</source>
         <translation>Moniviiteviivan tyyli</translation>
     </message>
@@ -30922,6 +32274,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Sijoittele osat</translation>
     </message>
     <message>
+        <source>Nest Wing Parts</source>
+        <translation>Sijoittele siiven osat</translation>
+    </message>
+    <message>
         <source>Neutral point</source>
         <translation>Neutraalipiste</translation>
     </message>
@@ -30932,6 +32288,22 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Neutral point, rearmost</source>
         <translation>Neutraalipiste, takimmainen</translation>
+    </message>
+    <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Uudet kappaleet (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Uusi kappale (new_body)</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Uusi komponentti (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Uudet komponentit (new_components)</translation>
     </message>
     <message>
         <source>New Sheet Rules %1</source>
@@ -31122,6 +32494,12 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Mikään leikkaava särmä ei ylitä objektia kohdassa, josta se poimittiin.</translation>
     </message>
     <message>
+        <source>No design has links to repair
+</source>
+        <translation>Missään mallissa ei ole korjattavia linkkejä
+</translation>
+    </message>
+    <message>
         <source>No duplicates or overlaps found.</source>
         <translation>Kaksoiskappaleita tai päällekkäisyyksiä ei löytynyt.</translation>
     </message>
@@ -31144,6 +32522,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>No feature is removed.</source>
         <translation>Yhtään piirrettä ei poisteta.</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Ei tasaista tahkoa</translation>
     </message>
     <message>
         <source>No flat pattern</source>
@@ -31224,6 +32606,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>No object is there: pick one.</source>
         <translation>Objektia ei ole: poimi yksi.</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Suurimman tasaisen tahkon vastapuolella ei ole yhdensuuntaista tasaista tahkoa</translation>
     </message>
     <message>
         <source>No part on this nest sheet has the Router Edge the operation runs: its part is on other sheets.</source>
@@ -31364,6 +32750,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Not for print services</source>
         <translation>Ei tulostuspalveluille</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Paksuus ei ole tasainen: siinä on ura, tasku, porras tai viiste</translation>
     </message>
     <message>
         <source>Not open from this setup&apos;s side.</source>
@@ -31626,6 +33016,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Taivutusviivan toinen puoli on kapeampi kuin taitteen taivutusalue, joka ulottuu tällä paksuudella ja kulmalla etäisyydelle %1 viivasta: levennä puolta tai pienennä kulmaa.</translation>
     </message>
     <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>Levystä jää yli vain %1 (%2): mittaa levy ennen sahaamista.</translation>
+    </message>
+    <message>
         <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
         <translation>MitCad Cloud -projektiin voi tallentaa vain MitCad-malleja (.mitcad).</translation>
     </message>
@@ -31652,6 +33046,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Only a Contour ramps down its outlines.</source>
         <translation>Vain ääriviivatyöstö ramppaa ääriviivojaan pitkin alas.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Vain Taitto tai Porrastaivutus voi päättää taivutuksensa viivaan. Valitse laipalle toinen sijainti.</translation>
     </message>
     <message>
         <source>Only a block reference has attributes.</source>
@@ -31870,6 +33268,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vanhentunut: %1</translation>
     </message>
     <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Ulkopään kulma (astetta)</translation>
+    </message>
+    <message>
         <source>Outlines of the V-Carve cross or overlap, so it is not carved: repair them with Clean Up or pick the regions one by one.</source>
         <translation>V-kaiverruksen ääriviivat leikkaavat tai menevät päällekkäin, joten sitä ei kaiverreta: korjaa ne komennolla Siivoa tai poimi alueet yksi kerrallaan.</translation>
     </message>
@@ -31980,6 +33382,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Panel layout, without window positions</source>
         <translation>Paneelien asettelu ilman ikkunoiden sijainteja</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Levyn ominaismuoto</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Eniten liikkuva levy</translation>
     </message>
     <message>
         <source>Part (model box): %1</source>
@@ -32658,6 +34068,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Sijoita liittimien kiinnikkeet niiden reikiin</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q (absorptio)</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q (vuodot)</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q (refleksiputkien kitka)</translation>
+    </message>
+    <message>
         <source>Quick Select</source>
         <translation>Pikavalinta</translation>
     </message>
@@ -32706,6 +34128,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Hammastanko ja -pyörä</translation>
     </message>
     <message>
+        <source>Radiation from and to</source>
+        <translation>Säteily alkaen ja asti</translation>
+    </message>
+    <message>
         <source>Radius Ratio</source>
         <translation>Sädesuhde</translation>
     </message>
@@ -32736,6 +34162,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Rapid Feed</source>
         <translation>Pikaliikkeen nopeus</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Nimellisimpedanssi</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Nimellisteho</translation>
     </message>
     <message>
         <source>Rayleigh number</source>
@@ -32922,8 +34356,16 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Lataa ulkoinen viittaus %1 uudelleen</translation>
     </message>
     <message>
+        <source>Remove Connection</source>
+        <translation>Poista liitos</translation>
+    </message>
+    <message>
         <source>Remove Current Scale</source>
         <translation>Poista nykyinen mittakaava</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Poista elementin tiedot: %1</translation>
     </message>
     <message>
         <source>Remove Duplicates in %1</source>
@@ -33050,8 +34492,20 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Korjaa kokoonpanoprojisoinnit</translation>
     </message>
     <message>
+        <source>Repair links to %1</source>
+        <translation>Korjaa linkit kohteeseen %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Korjaa linkit %1 tiedostoon</translation>
+    </message>
+    <message>
         <source>Repair works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Korjaus toimii verkkokappaleille (STL-, OBJ- tai 3MF-tiedoston kolmiot); poimittu kappale ei ole sellainen</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Linkit korjattu: %1</translation>
     </message>
     <message>
         <source>Repeat Finishing Pass</source>
@@ -33112,6 +34566,18 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Reset lines in view %1 of %2</source>
         <translation>Palauta viivat kuvannossa %1 kohteessa %2</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Korjaa puuttuvat linkit</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>Resonanssikorjaus</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Resonanssitaajuus (Fs)</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -33262,6 +34728,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Pyöristä se vähintään säteeseen %1.</translation>
     </message>
     <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Edestakainen muunnos: %1 piirrettä, %2 parametria, %3 kappaletta ja %4 tahkoa samat, samoja simulointitutkimuksia: %5</translation>
+    </message>
+    <message>
         <source>Router Edge cannot tell which side of an edge the material is on</source>
         <translation>Reunajyrsintä ei pysty päättelemään, kummalla puolella särmää materiaali on</translation>
     </message>
@@ -33372,6 +34842,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Saving a reference back writes its drawing file, which this command line cannot do here.</source>
         <translation>Viittauksen tallennus takaisin kirjoittaa sen piirustustiedoston, mitä tämä komentorivi ei voi tässä tehdä.</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Sahaussuunnitelma %1</translation>
     </message>
     <message>
         <source>Scale List</source>
@@ -33958,6 +35432,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Aseta ulkoasu %1 piirteelle</translation>
     </message>
     <message>
+        <source>Set Appearances</source>
+        <translation>Aseta ulkoasut</translation>
+    </message>
+    <message>
         <source>Set CAM Holders</source>
         <translation>Aseta CAM-pitimet</translation>
     </message>
@@ -33970,6 +35448,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Aseta CAM-jälkikäsittelijä</translation>
     </message>
     <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Aseta elementin tiedot: %1</translation>
+    </message>
+    <message>
         <source>Set Estlcam to these units before running it.</source>
         <translation>Aseta Estlcam näihin yksiköihin ennen ajoa.</translation>
     </message>
@@ -33980,6 +35462,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Set Grain Direction of</source>
         <translation>Aseta syysuunta kohteelle</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Aseta näkyvyydet</translation>
     </message>
     <message>
         <source>Set Nozzle Assignments</source>
@@ -34134,6 +35620,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Näytä rajatut</translation>
     </message>
     <message>
+        <source>Show Dimensions</source>
+        <translation>Näytä mitat</translation>
+    </message>
+    <message>
         <source>Show Joints</source>
         <translation>Näytä liitokset</translation>
     </message>
@@ -34148,6 +35638,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Show Origin of %1</source>
         <translation>Näytä kohteen %1 origo</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Näytä kohteen %1 origot</translation>
     </message>
     <message>
         <source>Show all</source>
@@ -34200,6 +35694,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Show viewport size</source>
         <translation>Näytä näkymän koko</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Näytetään tulokset haulle &quot;%1&quot;</translation>
     </message>
     <message>
         <source>Side Margin</source>
@@ -34506,6 +36004,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Järjestä valikot nimen mukaan</translation>
     </message>
     <message>
+        <source>Sound power, dB</source>
+        <translation>Ääniteho, dB</translation>
+    </message>
+    <message>
         <source>Source object</source>
         <translation>Lähdekohde</translation>
     </message>
@@ -34556,6 +36058,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Karan nopeus (rpm)</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Jatkoslevy</translation>
     </message>
     <message>
         <source>Spline creation method</source>
@@ -34624,6 +36130,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Stand-ins for missing board parts</source>
         <translation>Puuttuvien piirilevyn osien sijaiskappaleet</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Seisova aalto</translation>
     </message>
     <message>
         <source>Start Angle</source>
@@ -34850,6 +36360,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Pintakappaleet</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Pinnan saranalehti</translation>
+    </message>
+    <message>
         <source>Surface Speed</source>
         <translation>Lastuamisnopeus</translation>
     </message>
@@ -34872,6 +36386,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Surrounding air</source>
         <translation>Ympäröivä ilma</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Ripustuksen joustavuus (Cms)</translation>
     </message>
     <message>
         <source>System default</source>
@@ -34942,10 +36460,6 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Ota %1 pois ryhmästään</translation>
     </message>
     <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Lähempi ja kauempi tangentti määräytyvät toisen valinnan suhteen. Valitse ensin suora reuna tai piste</translation>
-    </message>
-    <message>
         <source>Tangent direction at the start point</source>
         <translation>Tangenttisuunta alkupisteessä</translation>
     </message>
@@ -34976,6 +36490,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>Tapping needs a spindle speed of at least one turn a minute.</source>
         <translation>Kierteitys tarvitsee karan nopeudeksi vähintään yhden kierroksen minuutissa.</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Tavoite alkaen ja asti</translation>
     </message>
     <message>
         <source>Temperature unit</source>
@@ -35398,6 +36916,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Ilmavirta on irronnut %1 %:lla lapojen pituudesta (sakkaus): työntövoima on siellä epävarmempi.</translation>
     </message>
     <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>Refleksiputken %1 ilma kulkee %2 m/s taajuudella %3 Hz: yli %4 m/s kuuluu kohinana.</translation>
+    </message>
+    <message>
         <source>The air is braked beyond what the method holds for on %1 % of the blades&apos; length.</source>
         <translation>Ilma jarruuntuu enemmän kuin menetelmä sallii, %1 %:lla lapojen pituudesta.</translation>
     </message>
@@ -35428,6 +36950,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>The aircraft stalls below %1 m/s; it cannot fly level at %2 m/s.</source>
         <translation>Lentokone sakkaa alle nopeuden %1 m/s; se ei voi lentää vaakalentoa nopeudella %2 m/s.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Sallittu kulma on 0°–10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Sallittu kulma on nolla tai enemmän.</translation>
     </message>
     <message>
         <source>The analysis was stopped before the force settled.</source>
@@ -35750,6 +37280,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Laatikko tarvitsee leveyden: anna kulma sivulle.</translation>
     </message>
     <message>
+        <source>The box stands</source>
+        <translation>Kotelo seisoo</translation>
+    </message>
+    <message>
         <source>The break-through depth</source>
         <translation>Läpiporauksen lisäsyvyys</translation>
     </message>
@@ -35866,6 +37400,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Kanava on suljettu.</translation>
     </message>
     <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Valittu komponentti ei ole tämän tietokoneen putkistokomponenttien joukossa. Valitse toinen komponentti.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Valittua komponenttia ei liitetä samalla tavalla kuin tätä päätä. Valitse toinen komponentti.</translation>
+    </message>
+    <message>
         <source>The chosen layers hold no curves: choose the layers the outlines are drawn on.</source>
         <translation>Valituilla kerroksilla ei ole käyriä: valitse kerrokset, joille ääriviivat on piirretty.</translation>
     </message>
@@ -35926,12 +37468,24 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Säteittäisten ajojen tiheimmän välin on oltava yli nolla ja enintään puolet sivuaskeleesta.</translation>
     </message>
     <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Kelan oma resistanssi</translation>
+    </message>
+    <message>
         <source>The command could not take its values again and was ended.</source>
         <translation>Komento ei voinut ottaa arvojaan uudelleen ja se lopetettiin.</translation>
     </message>
     <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Pyydetty komponentti ei ole tämän tietokoneen putkistokomponenttien joukossa. Sen sijaan sijoitetaan %1.</translation>
+    </message>
+    <message>
         <source>The component has no end left for it.</source>
         <translation>Komponentilla ei ole enää vapaata päätä sitä varten.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Komponentti ei ole sijoitettu putkistokomponentti.</translation>
     </message>
     <message>
         <source>The component to edit is not in this design.</source>
@@ -35940,6 +37494,14 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>The computation was canceled.</source>
         <translation>Laskenta peruttiin.</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>Elementin %1 kartio liikkuu %2 mm taajuudella %3 Hz eli yli suurimman liikepoikkeamansa %4 mm.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Liitos %1 pysyy ennallaan: %2.</translation>
     </message>
     <message>
         <source>The constrained objects joined to what changed cannot follow the edit: their constraints are marked as conflicting.</source>
@@ -36186,6 +37748,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
         <translation>Vaimennus on se, jonka annat. Ominaistaajuudella tulos seuraa sitä suoraan: puolet vaimennuksesta kaksinkertaistaa liikkeen ja jännityksen. Mittaa se tai käytä tavanomaisen alueen alapäätä.</translation>
     </message>
     <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Vaimennusmateriaali %1 ei ole missään kotelon kammiossa, joten se jätetään pois.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Päällekkäisyyden syvyyttä ja paikkaa ei voitu mitata, joten ei tiedetä, onko se hyväksytty päällekkäisyys.</translation>
     </message>
@@ -36232,6 +37798,10 @@ Mitcad-komponenttikirjasto (%2). Hae se Mitcadissa valinnalla Kirjastot &gt; Lis
     <message>
         <source>The design keeps no such post.</source>
         <translation>Mallissa ei ole tällaista jälkikäsittelijää.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Malli on mallinnettu %1 ylöspäin, ja tuonnin viimeisistä vaiheista luovuttiin ennen kuin se käännettiin Z ylöspäin, joten se on niin kuin se mallinnettiin; Suuntaa malli uudelleen kääntää sen</translation>
     </message>
     <message>
         <source>The design&apos;s drafting chunks are not with it</source>
@@ -36580,6 +38150,10 @@ Lisenssin teksti: %2
     <message>
         <source>The elevator&apos;s largest deflection ends slow flight before the wing stalls.</source>
         <translation>Korkeusperäsimen suurin poikkeutus päättää hitaan lennon ennen kuin siipi sakkaa.</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Pää on %1 mm sivussa putken akselista (%2). Suora putki olisi liitoksissaan %3° vinossa, ja sallittu on %4°.</translation>
     </message>
     <message>
         <source>The end point gives no direction from the center.</source>
@@ -36972,6 +38546,10 @@ Lisenssin teksti: %2
     <message>
         <source>The folded sheet could not be built along this bend line.</source>
         <translation>Taitettua levyä ei voitu muodostaa tätä taivutusviivaa pitkin.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>Kansiossa on yhä tiedostoja osista, joita siivessä ei enää ole: %1. Poista ne ennen leikkaamista.</translation>
     </message>
     <message>
         <source>The font file of the typed text cannot be read: choose another font or font file.</source>
@@ -37422,6 +39000,10 @@ Lisenssin teksti: %2
         <translation>Pyörivän karan nopeuksien on ulotuttava pienimmästä nollaa suurempaan suurimpaan.</translation>
     </message>
     <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Kotelon häviöt ovat tavanomaisia lähtöarvoja, eivät tämän kotelon omia: muuta niitä, kun sen impedanssi on mitattu.</translation>
+    </message>
+    <message>
         <source>The machine</source>
         <translation>Kone</translation>
     </message>
@@ -37528,6 +39110,10 @@ Lisenssin teksti: %2
     <message>
         <source>The maximum ramp stepdown must be more than zero.</source>
         <translation>Ramppauksen suurimman askelsyvyyden on oltava yli nolla.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>Elementin %1 mitattu äänitaso päättyy taajuuteen %2 Hz: sen yläpuolella näytetään laskettu.</translation>
     </message>
     <message>
         <source>The mesh&apos;s deviation must be more than zero.</source>
@@ -37774,6 +39360,10 @@ Lisenssin teksti: %2
         <translation>Toisen akselin on oltava pidempi kuin 0.</translation>
     </message>
     <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Sen tasaisen tahkon ääriviivaa ei voi mitata</translation>
+    </message>
+    <message>
         <source>The outline round the edge does not close: pick its edges one by one.</source>
         <translation>Särmän ympäri kulkeva ääriviiva ei sulkeudu: valitse sen särmät yksi kerrallaan.</translation>
     </message>
@@ -37820,6 +39410,22 @@ Lisenssin teksti: %2
     <message>
         <source>The parameters refer to each other: nothing was removed.</source>
         <translation>Parametrit viittaavat toisiinsa: mitään ei poistettu.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Parametrinen historia säilytettiin: %1 piirrettä ei vielä rakennu ja odottaa korjausta. Geometria voi olla siihen asti puutteellinen.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Parametrinen historia säilytettiin: 1 piirre ei vielä rakennu ja odottaa korjausta. Geometria voi olla siihen asti puutteellinen.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Parametrinen historia säilytettiin: jokainen säilytetty piirre rakentuu, ja kappaleet vastaavat tiedostoon tallennettuja.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Parametrinen historia säilytettiin: jokainen säilytetty piirre rakentuu, mutta geometria voi olla puutteellinen, koska mikään tiedostoon tallennettu kappale ei korvaa tulosta.</translation>
     </message>
     <message>
         <source>The part cannot be cut at the contour&apos;s depths to check its leads and its tangential extension.</source>
@@ -37992,6 +39598,10 @@ Lisenssin teksti: %2
     <message>
         <source>The pipe is joined to nothing.</source>
         <translation>Putkea ei ole liitetty mihinkään.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Putki on liitoksissaan %1° vinossa, ja sallittu on %2°. Siirrä sen toista päätä tai anna suurempi Sallittu kulma.</translation>
     </message>
     <message>
         <source>The pipe&apos;s length has nothing to run to.</source>
@@ -38168,6 +39778,10 @@ Lisenssin teksti: %2
     <message>
         <source>The product page is not an https address</source>
         <translation>Tuotesivu ei ole https-osoite</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Profiili sijoitetaan ilman liitosta: se ei kohtaa toista profiilia.</translation>
     </message>
     <message>
         <source>The profile of one of these threads is not known.</source>
@@ -38394,6 +40008,10 @@ Lisenssin teksti: %2
         <translation>Sama kone on annettu kahdesti.</translation>
     </message>
     <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Sahaussuunnitelmassa ei ole sahattavia komponentteja: muunna ensin mallin levyt levyosiksi tai ota komponentteja mukaan.</translation>
+    </message>
+    <message>
         <source>The scale is a number above 0.</source>
         <translation>Mittakaava on luku, joka on suurempi kuin 0.</translation>
     </message>
@@ -38420,6 +40038,10 @@ Lisenssin teksti: %2
     <message>
         <source>The screw heads of the connector touch each other: use screws with smaller heads</source>
         <translation>Liittimen ruuvien kannat koskettavat toisiaan: käytä ruuveja, joissa on pienempi kanta</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Ruuvin kanta ei mahdu kohteen %1 uraan.</translation>
     </message>
     <message>
         <source>The search stopped at its limit of %1 measured positions (max_probes).</source>
@@ -38568,6 +40190,10 @@ Lisenssin teksti: %2
     <message>
         <source>The sketch of the curve the typed text runs along is gone or failed.</source>
         <translation>Luonnos, jonka käyrää kirjoitettu teksti seuraa, on poistunut tai epäonnistunut.</translation>
+    </message>
+    <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Enintään %1 mm:n rako elementin %2 rungon ympärillä lasketaan tiivistetyksi: tiivisteen on suljettava se.</translation>
     </message>
     <message>
         <source>The slits of a kerf bend are not drawn.</source>
@@ -39138,10 +40764,6 @@ Lisenssin teksti: %2
         <translation>Työkalu menee suoraan alas kohdassa X%1 Y%2: poraa siihen ensin reikä, joka on vähintään %3 mm leveä ja ulottuu tasolle Z%4.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2%3: heliksi ei mahdu sinne. Aseta Rampin pienin halkaisija, niin tällainen alue jätetään pienemmälle työkalulle.</translation>
-    </message>
-    <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
         <translation>Työkalu on yhtä leveä kuin reikä tai leveämpi: heliksiavarrus tarvitsee reikää kapeamman työkalun.</translation>
     </message>
@@ -39350,8 +40972,32 @@ Lisenssin teksti: %2
         <translation>Seinä</translation>
     </message>
     <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Seinämät kantavat kunkin elementin massan sellaisena kuin sen kappaleet on piirretty, materiaaleineen: liian kevyeksi tai raskaaksi piirretty elementti siirtää levyjen taajuuksia.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Seinämät liikkuvat</translation>
+    </message>
+    <message>
         <source>The walls of the two welded ends have different thicknesses.</source>
         <translation>Kahden hitsattavan pään seinämät ovat eri paksuiset.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Seinämien materiaalit lasketaan samanlaisiksi joka suunnassa, myös puu, ja liimasaumat umpinaisiksi. Todellinen lauta on jäykempi syiden suunnassa.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Seinämien värähtelyä ei ole verrattu mittauksiin: pidä levyjen taajuuksia ja äänitasoja suuntaa-antavina.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Suunta kuuntelijaan</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Suunta ylöspäin</translation>
     </message>
     <message>
         <source>The web between two holes is %1 wide; this sheet needs %2.</source>
@@ -39372,6 +41018,10 @@ Lisenssin teksti: %2
     <message>
         <source>The welded ends have no root gap for a weld seam to fill, so it is left out.</source>
         <translation>Hitsattavien päiden välissä ei ole ilmarakoa, jonka hitsisauma täyttäisi, joten sauma jätetään pois.</translation>
+    </message>
+    <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Koko levy on yksi komponentti: %1.</translation>
     </message>
     <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
@@ -39572,6 +41222,10 @@ Lisenssin teksti: %2
     <message>
         <source>These two flanges have different sizes.</source>
         <translation>Nämä kaksi laippaa ovat eri kokoisia.</translation>
+    </message>
+    <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>Ne on tehty eri ulkomuotoihin: ne eroavat myös ilmassa.</translation>
     </message>
     <message>
         <source>Thick Place to Wall</source>
@@ -40664,6 +42318,10 @@ Lisenssin teksti: %2
         <translation>Ohjauslevyn nopeus</translation>
     </message>
     <message>
+        <source>Trailing Edge</source>
+        <translation>Jättöreuna</translation>
+    </message>
+    <message>
         <source>Trained section model</source>
         <translation>Opetettu profiilimalli</translation>
     </message>
@@ -40738,6 +42396,10 @@ Lisenssin teksti: %2
     <message>
         <source>Tree tip diameter</source>
         <translation>Puutuen kärjen halkaisija</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Sahaa levyn jokaisesta reunasta pois %1.</translation>
     </message>
     <message>
         <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
@@ -40860,8 +42522,20 @@ Lisenssin teksti: %2
         <translation>Kahden kappaleen väli on %1; paikoilleen tulostettuina ne tarvitsevat %2.</translation>
     </message>
     <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>Kaksi ohjainpintaa on samassa paikassa: anna toisen päättyä siihen, mistä toinen alkaa.</translation>
+    </message>
+    <message>
         <source>Two distances</source>
         <translation>Kaksi etäisyyttä</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>Kaksi reunalistaa on samassa paikassa: anna toisen päättyä siihen, mistä toinen alkaa.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>Kaksi paneelien rajalla kohtaavaa reunalistaa on siinä eri syvyisiä.</translation>
     </message>
     <message>
         <source>Two entry positions are nearest one outline; keep one.</source>
@@ -40880,12 +42554,20 @@ Lisenssin teksti: %2
         <translation>Poikkileikkauksen kaksi viivaa jatkuvat samalla suoralla: niiden välissä ei ole taivutusta; yhdistä ne yhdeksi viivaksi.</translation>
     </message>
     <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>Kaksi liitosten osaa on sisäkkäin: toinen on toisen tiellä.</translation>
+    </message>
+    <message>
         <source>Two placed tabs overlap; move them apart or make the tabs narrower.</source>
         <translation>Kaksi sijoitettua pidikettä on päällekkäin; siirrä ne erilleen tai kavenna pidikkeitä.</translation>
     </message>
     <message>
         <source>Two sides</source>
         <translation>Kaksi puolta</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>Kaksi verhousta on samassa siiven pinnan osassa: anna toisen päättyä siihen, mistä toinen alkaa.</translation>
     </message>
     <message>
         <source>Two tools have the id %1.</source>
@@ -41310,6 +42992,10 @@ Lisenssin teksti: %2
         <translation>Ratkaise Pohja poiminnoista</translation>
     </message>
     <message>
+        <source>Use Source Name of %1</source>
+        <translation>Käytä lähteen nimeä: %1</translation>
+    </message>
+    <message>
         <source>Use Values of %1</source>
         <translation>Käytä tuloksen %1 arvoja</translation>
     </message>
@@ -41324,6 +43010,10 @@ Lisenssin teksti: %2
     <message>
         <source>Use a stable base face, origin datum or construction reference instead of finishing or pattern geometry.</source>
         <translation>Käytä pysyvää perustahkoa, origon perustetta tai apuviitettä viimeistely- tai kuviogeometrian sijaan.</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Käytä pudotusvalikoita komentojen valinnoissa</translation>
     </message>
     <message>
         <source>Use it in the intended dimensions or remove it if it is no longer needed.</source>
@@ -41400,6 +43090,10 @@ Lisenssin teksti: %2
     <message>
         <source>Vendor and part</source>
         <translation>Toimittaja ja tuotenumero</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Refleksi, hieman epätasainen</translation>
     </message>
     <message>
         <source>Verified: the keys %1 publishes</source>
@@ -41506,6 +43200,18 @@ Lisenssin teksti: %2
         <translation>Visuaalinen tyyli</translation>
     </message>
     <message>
+        <source>Voice coil diameter</source>
+        <translation>Puhekelan halkaisija</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Puhekelan induktanssi (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Puhekelan resistanssi (Re)</translation>
+    </message>
+    <message>
         <source>Volume against the body&apos;s</source>
         <translation>Tilavuus kappaleen tilavuuteen nähden</translation>
     </message>
@@ -41604,6 +43310,10 @@ Lisenssin teksti: %2
         <translation>Kahta tai kolmea solua ohuempia seinämiä ja rakoja ei nähdä sellaisina kuin ne ovat.</translation>
     </message>
     <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Seinämät elementteihin verrattuna, dB</translation>
+    </message>
+    <message>
         <source>Warn after a drag</source>
         <translation>Varoita vetämisen jälkeen</translation>
     </message>
@@ -41638,6 +43348,10 @@ Lisenssin teksti: %2
     <message>
         <source>Web viewer: on, updated on each save</source>
         <translation>Verkkokatselin: päällä, päivitetään jokaisella tallennuksella</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Hitsaa runko</translation>
     </message>
     <message>
         <source>Weld from the outside.</source>
@@ -41748,6 +43462,10 @@ Lisenssin teksti: %2
         <translation>Jokerimerkkivertailu</translation>
     </message>
     <message>
+        <source>Wing Leaf</source>
+        <translation>Siiven saranalehti</translation>
+    </message>
+    <message>
         <source>Wipe distance</source>
         <translation>Pyyhintäetäisyys</translation>
     </message>
@@ -41766,6 +43484,10 @@ Lisenssin teksti: %2
     <message>
         <source>With fixed places, the first stock is the rectangle sheet they lie on.</source>
         <translation>Kiinteitä paikkoja käytettäessä ensimmäinen aihio on suorakulmainen levy, jolla ne ovat.</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Kun elementtiryhmiä on useita, levyn nopeus on ryhmien sille antamien nopeuksien summa: levy liikkuu enintään sen verran.</translation>
     </message>
     <message>
         <source>With the throttle closed the propeller stands still and brakes. One that turns freely in the wind brakes less, and a folded one hardly at all: glide without the propeller study to see that.</source>
@@ -41848,6 +43570,10 @@ Lisenssin teksti: %2
     <message>
         <source>Would remove the project %1 (nothing changed: add --yes)</source>
         <translation>Poistaisi projektin %1 (mitään ei muutettu: lisää --yes)</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>Korjaisi linkit: %1</translation>
     </message>
     <message>
         <source>Wrap detection</source>
@@ -42104,6 +43830,10 @@ Lisenssin teksti: %2
         <translation>`command` on kohdistettava komento, objekti</translation>
     </message>
     <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>`connection` liittää kohteen %1 jokaisen liitoksen: anna `set` tai liitä yksi liitoskohta</translation>
+    </message>
+    <message>
         <source>`corners` treats every joint of %1: give `set`, or change one joint with `joint`</source>
         <translation>`corners` käsittelee kohteen %1 jokaista liitosta: anna `set` tai muuta yhtä liitosta kentällä `joint`</translation>
     </message>
@@ -42326,6 +44056,10 @@ Lisenssin teksti: %2
     <message>
         <source>a %1 item of the pack has no %2</source>
         <translation>paketin %1-kohteella ei ole kohdetta %2</translation>
+    </message>
+    <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>%1 liittää kaksi rakenneosaa: poimi toinen</translation>
     </message>
     <message>
         <source>a %1 joint has no free motion %2 (it has %3)</source>
@@ -42660,6 +44394,10 @@ Lisenssin teksti: %2
         <translation>Kv-arvo on alle 0</translation>
     </message>
     <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>Linkwitz-Riley-suodin on toista tai neljättä astetta</translation>
+    </message>
+    <message>
         <source>a Local project</source>
         <translation>paikallinen projekti</translation>
     </message>
@@ -42776,10 +44514,6 @@ Lisenssin teksti: %2
         <translation>SolidCraft-piirustus (muoto `%1`), ei malli: tämä tuonti lukee malleja; avaa sen sijaan mallit, joita piirustus esittää</translation>
     </message>
     <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>T-liitos ottaa arvon Lähisivu, Kauempi sivu tai Suora: kohteen %2 pää %1 kohtaa kohteen %3 kyljen</translation>
-    </message>
-    <message>
         <source>a TIFF file of the old LZW coding</source>
         <translation>vanhaa LZW-koodausta käyttävä TIFF-tiedosto</translation>
     </message>
@@ -42842,6 +44576,10 @@ Lisenssin teksti: %2
     <message>
         <source>a balloon&apos;s number is not blank: give it one, or none for the sheet&apos;s next</source>
         <translation>osanumero ei saa olla tyhjä: anna numero tai jätä se pois, jolloin se saa arkin seuraavan</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>kaistanpäästön on päätyttävä korkeampaan taajuuteen kuin se alkaa</translation>
     </message>
     <message>
         <source>a base feature after other solids of the Body</source>
@@ -43152,6 +44890,18 @@ Lisenssin teksti: %2
         <translation>lapaa ei voi lukea: %1</translation>
     </message>
     <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>lavassa on enintään %1 asemaa</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>lapa tarvitsee vähintään kaksi asemaa</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>lapa, jolla ei ole vakionousua, tarvitsee lapakulman jokaisella asemalla, joka ei ole pyöreä</translation>
+    </message>
+    <message>
         <source>a blend bulge of %1 (MitCad&apos;s go down to -0.9)</source>
         <translation>liittymän pullistuma %1 (MitCadissa se voi olla alimmillaan -0.9)</translation>
     </message>
@@ -43166,6 +44916,10 @@ Lisenssin teksti: %2
     <message>
         <source>a blend needs a chain of edges at each end</source>
         <translation>liittymä tarvitsee särmäketjun kumpaankin päähän</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>%1 mm:n pyöristys ulottuu %2 mm:n päähän navan keskikohdasta, ja navan pituuden puolikas on %3 mm</translation>
     </message>
     <message>
         <source>a blend of a kind the reader does not know</source>
@@ -43416,6 +45170,10 @@ Lisenssin teksti: %2
         <translation>kappaletta ei ole ennen piirrettä %1</translation>
     </message>
     <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>kappaleen tahko on yksi alue: valitse Uusi kappale tai Uusi komponentti</translation>
+    </message>
+    <message>
         <source>a body given is not in the design</source>
         <translation>annettu kappale ei ole mallissa</translation>
     </message>
@@ -43464,6 +45222,10 @@ Lisenssin teksti: %2
         <translation>kappaleella ei ole pintaa</translation>
     </message>
     <message>
+        <source>a body has two damping materials</source>
+        <translation>kappaleella on kaksi vaimennusmateriaalia</translation>
+    </message>
+    <message>
         <source>a body has two emissivities</source>
         <translation>kappaleella on kaksi emissiivisyyttä</translation>
     </message>
@@ -43504,6 +45266,10 @@ Lisenssin teksti: %2
         <translation>kappale annetaan joko kentällä `at` tai kentillä `body` ja `occurrence`, ei molemmilla</translation>
     </message>
     <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>kappale annetaan nimellään tai nimellään ja esiintymällään</translation>
+    </message>
+    <message>
         <source>a body is heated in an unknown way</source>
         <translation>kappaletta lämmitetään tuntemattomalla tavalla</translation>
     </message>
@@ -43530,6 +45296,14 @@ Lisenssin teksti: %2
     <message>
         <source>a body is listed more than once</source>
         <translation>kappale on luettelossa useammin kuin kerran</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>kappale ei ole enää kohteen %1 linkitetyssä mallissa: sen geometria voi olla nyt toisessa kappaleessa</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>kappale ei ole kohteen %1 kappale</translation>
     </message>
     <message>
         <source>a body is not a mesh body; mesh_stats counts a mesh body&apos;s triangles</source>
@@ -43844,6 +45618,18 @@ Lisenssin teksti: %2
         <translation>kappale: jännitys–venymäkäyrän venymät näyttävät prosenteilta, sillä ensimmäinen on paljon suurempi kuin sen jännitys antaa; anna ne murtolukuina (0.002, kun venymä on 0.2 %)</translation>
     </message>
     <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>pultin reikä ei ulotu rakenneosaan</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>%1 mm:n pultti on liian lyhyt yhdistämilleen osille</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>pultin kanta ei ole tasaisesti levyä vasten</translation>
+    </message>
+    <message>
         <source>a boolean not prepared</source>
         <translation>joukko-operaatiota ei ole valmisteltu</translation>
     </message>
@@ -44148,6 +45934,10 @@ Lisenssin teksti: %2
         <translation>keskiömerkki, keskiviiva tai särmän jatke ei kirjoita tekstiä: sillä ei ole omaa tekstin väriä</translation>
     </message>
     <message>
+        <source>a center of gravity</source>
+        <translation>painopiste</translation>
+    </message>
+    <message>
         <source>a center pattern is of circles seen end on</source>
         <translation>keskiökuvio tehdään päästä nähdyille ympyröille</translation>
     </message>
@@ -44198,6 +45988,14 @@ Lisenssin teksti: %2
     <message>
         <source>a chain of thin wall curves is empty</source>
         <translation>ohutseinäkäyrien ketju on tyhjä</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>kammiossa ei ole ilmaa</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>kammion vaimennusmateriaali tarvitsee ominaisvirtausvastuksen eikä voi täyttää enempää kuin kammion</translation>
     </message>
     <message>
         <source>a chamfer of %1 mm leaves no straight side of the %2 x %3 mm plate</source>
@@ -44492,6 +46290,10 @@ Lisenssin teksti: %2
         <translation>suljetulla siirtymäpiirteellä ei ole käännettävää särmien pariutusta</translation>
     </message>
     <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>suljettu kuori kiertää koko siiven: anna sille molemmat puolet ja koko jänne tai tee siitä levy</translation>
+    </message>
+    <message>
         <source>a closed spline</source>
         <translation>suljettu splini</translation>
     </message>
@@ -44636,8 +46438,28 @@ Lisenssin teksti: %2
         <translation>komponentin tunniste, kuten &quot;C2&quot;</translation>
     </message>
     <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>komponentti on driver tai passive_radiator</translation>
+    </message>
+    <message>
         <source>a component is already named %1</source>
         <translation>komponentin nimi %1 on jo käytössä</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>komponentti on sahaussuunnitelmassa useammin kuin kerran</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>komponentti kiinnitetään tahkoon: place ottaa särmät, etäisyydet ja kulman</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>komponentti kiinnitetään tasaiseen tahkoon: napsauta sellaista</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>komponenttia ei kiinnitetä itseensä: napsauta toisen komponentin tahkoa</translation>
     </message>
     <message>
         <source>a component kept inside the assembly (not in a file of its own) is left out</source>
@@ -44760,6 +46582,10 @@ Lisenssin teksti: %2
         <translation>samankeskisyyspariehto tarvitsee kaksi akselia tai ympyrää</translation>
     </message>
     <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>kartio tarvitsee liikesuunnan</translation>
+    </message>
+    <message>
         <source>a cone needs a radius greater than zero at its base or its top, got two zeros</source>
         <translation>kartio tarvitsee nollaa suuremman säteen pohjaansa tai yläpäähänsä, saatiin kaksi nollaa</translation>
     </message>
@@ -44772,12 +46598,28 @@ Lisenssin teksti: %2
         <translation>kartio, jonka säde kapeassa päässä on %1 ja puolikulma %2 astetta</translation>
     </message>
     <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>kotelossa olevan kartion tahkot eivät sovi sen liikkuvaan pinta-alaan: tarkista sen tahkot ja suunta</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>kartiolla, refleksiputken suuaukolla tai levyllä ei ole tahkoa ulkopinnalla</translation>
+    </message>
+    <message>
         <source>a cone: its section turned about its axis</source>
         <translation>kartio: sen poikkileikkaus pyöräytettynä akselinsa ympäri</translation>
     </message>
     <message>
         <source>a conic without a normal</source>
         <translation>kartioleikkaus ilman normaalia</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>liitos tulee kohtaan, jossa kaksi profiilia kohtaa</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>liitoksella ei ole omaa osaa, kääntöä eikä uraa: anna ne liitoksessa</translation>
     </message>
     <message>
         <source>a connector is on the assembly&apos;s own geometry</source>
@@ -45028,6 +46870,38 @@ Lisenssin teksti: %2
         <translation>ohjausmonikulmion jana ei ole splinin kahden peräkkäisen ohjauspisteen välissä niiden järjestyksessä</translation>
     </message>
     <message>
+        <source>a control surface</source>
+        <translation>ohjainpinta</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>ohjainpinta päättyy siipipaneeliin, jota ei enää ole: valitse sen paneeli uudelleen</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>ohjainpinta ylittää siiven taitteen, jossa sen saranalinja ei ole suora: tee oma ohjainpinta kullekin paneelille</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>ohjainpinnalla on 1–24 saranaa</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>ohjainpinnalla ei ole saranalinjaa</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>ohjainpinnalla ei ole pituutta</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>ohjainpinnalla ei ole pituutta: sen lopun on oltava kauempana tyvestä kuin sen alun</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>ohjainpinnalla ei ole tilaa saranalinjansa ja jättöreunan välissä: siirrä saranalinjaa eteenpäin tai käytä pienempää viistettä</translation>
+    </message>
+    <message>
         <source>a control surface needs a name</source>
         <translation>ohjainpinta tarvitsee nimen</translation>
     </message>
@@ -45066,6 +46940,14 @@ Lisenssin teksti: %2
     <message>
         <source>a coordinate system: not made as a feature (a sketch on it or on one of its planes moves with its offset&apos;s expressions, other features that use it take fixed geometry)</source>
         <translation>koordinaatisto: ei tehty piirteeksi (sen tai sen tason luonnos liikkuu sen siirtymän lausekkeiden mukaan, muut sitä käyttävät piirteet ottavat kiinteän geometrian)</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>muotoleikkaus tehdään toisen rakenneosan muotoon: poimi se</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>muotoon leikatun pään malline ei ole levitys, eikä sille valita tahkoa</translation>
     </message>
     <message>
         <source>a copied body could not be read: copy the bodies again</source>
@@ -45274,6 +47156,10 @@ Lisenssin teksti: %2
     <message>
         <source>a countersunk hole is developed as a round hole at its smallest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
         <translation>kartioupotettu reikä levitetään pyöreänä reikänä pienimmällä halkaisijallaan levyn sisällä: levyn reiät leikataan kohtisuoraan sitä vastaan</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>uppokantaruuvi ei istu levyn suoraan reikään: valitse toinen pultti</translation>
     </message>
     <message>
         <source>a coupling of the kind `%1`</source>
@@ -45812,6 +47698,14 @@ Lisenssin teksti: %2
         <translation>%1 mm syvä leikkaus %2 mm paksuun levyyn: ei leikkaa levyn läpi</translation>
     </message>
     <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>komponenttien läpi ulottuva leikkaus työstää yhtä sijoitusta komponentista, joka jäisi litistyksen jälkeen sijoitetuksi vain kerran: leikkaus muuttaisi silloin itse komponenttia, joten Litistä ei voi toimia niin kauan</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>komponenttien läpi ulottuva leikkaus viittaa komponentin %1 kappaleisiin, joihin se ei voisi viitata enää jälkeenpäin: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
         <source>a cut across the bends whose sketch lies on %1 panels&apos; surfaces (one is needed)</source>
         <translation>taivutusten yli kulkeva leikkaus, jonka luonnos on %1 paneelin pinnalla (tarvitaan yksi)</translation>
     </message>
@@ -45974,6 +47868,10 @@ Lisenssin teksti: %2
     <message>
         <source>a cylindrical face of the tube&apos;s inner diameter</source>
         <translation>putken sisähalkaisijan kokoinen sylinteritahko</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>vaimennusmateriaali tarvitsee nollaa suuremman ominaisvirtausvastuksen</translation>
     </message>
     <message>
         <source>a dashed line has two points: %1</source>
@@ -46344,6 +48242,10 @@ Lisenssin teksti: %2
         <translation>suuntaviivan päitä ei luettu</translation>
     </message>
     <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>suunnan on oltava äärellinen eikä nolla</translation>
+    </message>
+    <message>
         <source>a direction needs &quot;distance&quot;</source>
         <translation>suunta vaatii arvon &quot;distance&quot;</translation>
     </message>
@@ -46590,6 +48492,34 @@ Lisenssin teksti: %2
     <message>
         <source>a driven dimension only measures: it takes no &quot;value&quot;</source>
         <translation>ohjattu mitta vain mittaa: se ei ota kenttää &quot;value&quot;</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>jakosuotimen elementtiryhmällä ei ole nimeä</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>elementillä ei ole vastetta joillakin jakosuotimen taajuuksilla</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>elementillä ei ole ääntä jollakin tavoitteen taajuudella</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>elementti on takaa suljettu tai ei: true tai false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>elementti on jakosuotimessa kahdesti</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>elementti tai refleksiputki avautuu kammioon, jota ei ole</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>elementin tiedoston pääte on .wdr, .frd tai .zma</translation>
     </message>
     <message>
         <source>a face (%1) a vertex is %2 mm off</source>
@@ -46886,6 +48816,10 @@ Lisenssin teksti: %2
     <message>
         <source>a face of a body: its appearance is not in the file&apos;s assets</source>
         <translation>kappaleen tahko: sen ulkoasua ei ole tiedoston resursseissa</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>kappaleen tahko: ei haettu, koska tuonnin aikaraja oli umpeutunut</translation>
     </message>
     <message>
         <source>a face of a body: the replay&apos;s body has no face there%1</source>
@@ -47484,8 +49418,20 @@ Lisenssin teksti: %2
         <translation>pyöristys, viiste, kierre tai päästö</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>suotimessa on %1 osaa ja arvoja niille %2</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>suodin on ensimmäistä, toista, kolmatta tai neljättä astetta</translation>
+    </message>
+    <message>
         <source>a filter needs `filter`, its choices</source>
         <translation>suodatin tarvitsee kentän `filter`, sen valinnat</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>suotimen taajuuden, impedanssin ja hyvyysluvun on oltava yli nolla</translation>
     </message>
     <message>
         <source>a finger joint needs at least two plates</source>
@@ -47876,6 +49822,10 @@ Lisenssin teksti: %2
         <translation>runko tarvitsee puutavaransa (osa)</translation>
     </message>
     <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>runkolevyn kiinnityskehykset ovat seat, bolt1, nut1 ja niin edelleen, yksi pari reikää kohti</translation>
+    </message>
+    <message>
         <source>a frame refers to three datums at most</source>
         <translation>kehys viittaa enintään kolmeen perusteeseen</translation>
     </message>
@@ -47950,6 +49900,22 @@ Lisenssin teksti: %2
     <message>
         <source>a free move&apos;s pivot must be a point</source>
         <translation>vapaan siirron pivotin on oltava piste</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>taajuus ei ole yli nolla</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>taajuus on sen alueen ulkopuolella, jolle sisällä oleva ilma laskettiin</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>taajuuden on oltava yli nolla</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>taajuus tarvitsee arvon viereensä</translation>
     </message>
     <message>
         <source>a frictionless support takes faces only</source>
@@ -48200,6 +50166,26 @@ Lisenssin teksti: %2
         <translation>reunasilmukan ohjauskäyrä tarvitsee käyränsä</translation>
     </message>
     <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>siivenkärjen ohjauskäyrä kaartuu liian jyrkästi seurattavaksi: käytä nurkatonta, ulospäin kulkevaa käyrää, joka on kohtisuorassa jänneväliin vain siinä, missä kaksi käyrää kohtaa</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>siivenkärjen ohjauskäyrässä on nurkka: yhdistä sen osat samansuuntaisina tai käytä yhtä käyrää</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>siivenkärjen ohjauskäyrässä on osa, jolla ei ole pituutta</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>siivenkärjen ohjauskäyrällä ei ole tulosta</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>siivenkärjen ohjauskäyrä: %1</translation>
+    </message>
+    <message>
         <source>a guide surface is selected twice</source>
         <translation>ohjauspinta on valittu kahdesti</translation>
     </message>
@@ -48210,6 +50196,22 @@ Lisenssin teksti: %2
     <message>
         <source>a guided pattern has one row, got %1</source>
         <translation>ohjatussa kuviossa on yksi rivi, saatiin %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>ohjattua siivenkärkeä ja kärkisiivekettä ei linjata: ohjauskäyrät tai kärkisiivekkeen nuolikulma määräävät niiden päiden paikan</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>kulmalevyssä ei ole reikiä</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>kulmalevy liittää kaksi rakenneosaa</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>kulmalevy tulee kahden rakenneosan nurkkaan: %1 ei kohtaa siellä toista rakenneosaa</translation>
     </message>
     <message>
         <source>a half open corner closes against another wall of the sheet, and no wall ends under this flange&apos;s wall</source>
@@ -48408,8 +50410,16 @@ Lisenssin teksti: %2
         <translation>piilotettu keskiömerkki nimeää ympyränsä särmän tai keskiviivansa tahkon</translation>
     </message>
     <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>ohjainpinnan saranalla ei ole suuntaa</translation>
+    </message>
+    <message>
         <source>a hole %1 is not translated yet</source>
         <translation>reikää %1 ei vielä muunneta</translation>
+    </message>
+    <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>reikä murtautuu tahkon reunan läpi</translation>
     </message>
     <message>
         <source>a hole callout points at a hole: a circle or a round face</source>
@@ -48440,12 +50450,28 @@ Lisenssin teksti: %2
         <translation>taivutuksen reikä ei yllä taivutuksen materiaaliin</translation>
     </message>
     <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>reikä on %1 mm:n päässä levyn reunasta: vähintään %2 mm pitää sen irti reunasta</translation>
+    </message>
+    <message>
         <source>a hole is measured from an edge, a sketch line or an axis</source>
         <translation>reikä mitoitetaan särmästä, luonnosviivasta tai akselista</translation>
     </message>
     <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>reikä osuu rakenneosan seinämään</translation>
+    </message>
+    <message>
         <source>a hole needs its diameter</source>
         <translation>reikä tarvitsee halkaisijansa</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>kohteen %1 reiällä ei ole halkaisijaa</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>kohteen %1 reiällä ei ole etäisyyttä päästä</translation>
     </message>
     <message>
         <source>a hole of copy %1 of %2 lies past an end of the profile: choose a lower Count, a smaller Spacing or another Offset</source>
@@ -48458,6 +50484,14 @@ Lisenssin teksti: %2
     <message>
         <source>a hole of the folded sheet lies on no face</source>
         <translation>taitetun levyn reikä ei ole millään tahkolla</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>levyn reikä ei ulotu kohteeseen %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>levyn reiän takana ei ole mitään</translation>
     </message>
     <message>
         <source>a hole of the section encloses no area</source>
@@ -48500,6 +50534,14 @@ Lisenssin teksti: %2
         <translation>kohteeseensa päättyvä reikä on pyöreä ja suora: ei puristussovitetta, kartiointia, tulostusmuotoa, mutteritaskua eikä tulostussiltausta</translation>
     </message>
     <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>olemassa oleva reikä ei ole tarpeeksi syvä ruuville: se ei saa ruuvia</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>olemassa oleva reikä on liian leveä valitulle reiälle: aseta Reikä-kentän arvoksi Auto, jolloin sitä käytetään sellaisenaan, tai valitse suurempi koko</translation>
+    </message>
+    <message>
         <source>a hole up to a face, made through all</source>
         <translation>tahkoon asti ulottuva reikä, tehty läpi kaiken</translation>
     </message>
@@ -48538,10 +50580,6 @@ Lisenssin teksti: %2
     <message>
         <source>a hollow section without its wall thickness</source>
         <translation>ontto profiili ilman seinämän paksuutta</translation>
-    </message>
-    <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>kotelo ottaa pään sivulle (%1 on %2)</translation>
     </message>
     <message>
         <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
@@ -48624,6 +50662,26 @@ Lisenssin teksti: %2
         <translation>liitetty peilaus</translation>
     </message>
     <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>liitostanko ulottuu siiven pään yli: anna sen mennä matalammalle paneeleihinsa</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>liitostanko on pyörötanko, putki tai latta</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>liitostangon on mentävä liitoksensa molemmille puolille</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>liitostanko tai liitoksen tappi on jänteen ulkopuolella</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>liitostanko kulkee liitosta pitkin eikä sen läpi: pienennä viereisten paneelien nuolikulmaa tai V-kulmaa</translation>
+    </message>
+    <message>
         <source>a joint axis without a direction</source>
         <translation>liitosakseli ilman suuntaa</translation>
     </message>
@@ -48634,6 +50692,22 @@ Lisenssin teksti: %2
     <message>
         <source>a joint connects occurrences: a and b are both the component&apos;s own geometry</source>
         <translation>liitos yhdistää esiintymiä: a ja b ovat molemmat komponentin omaa geometriaa</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>liitoksessa on enintään 8 tappia</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>liitos on sellaisen siipipaneelin päässä, jota ei enää ole: valitse sen paikka uudelleen</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>liitos on viimeisen paneelin ulkopäässä, jonka jälkeen ei tule mitään: valitse tyvi tai toisen paneelin pää</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>liitos on tyvessä tai kahden paneelin välissä</translation>
     </message>
     <message>
         <source>a joint meets another member&apos;s sketch line: pick one line</source>
@@ -48804,6 +50878,10 @@ Lisenssin teksti: %2
         <translation>lasso tarvitsee vähintään kolme pistettä, saatiin %1</translation>
     </message>
     <message>
+        <source>a later feature uses it up</source>
+        <translation>myöhempi piirre käyttää sen kokonaan</translation>
+    </message>
+    <message>
         <source>a later feature uses this 3D sketch: a reference to it would make a link cycle</source>
         <translation>myöhempi piirre käyttää tätä 3D-luonnosta: viittaus siihen tekisi linkkisilmukan</translation>
     </message>
@@ -48858,6 +50936,14 @@ Lisenssin teksti: %2
     <message>
         <source>a level its record names</source>
         <translation>kerros, jonka sen tietue nimeää</translation>
+    </message>
+    <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>äänitason on oltava välillä -300–300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>tasonvaimennus, kaistaneston syvyys ja viive eivät voi olla alle nolla</translation>
     </message>
     <message>
         <source>a library component is left alone: its bodies come from its library, which keeps their history</source>
@@ -49480,8 +51566,16 @@ Lisenssin teksti: %2
         <translation>häviö kohdassa “%1” lasketaan kaavalla</translation>
     </message>
     <message>
+        <source>a loss must be zero or more</source>
+        <translation>häviön on oltava vähintään nolla</translation>
+    </message>
+    <message>
         <source>a loss names no leg, or two</source>
         <translation>häviö ei nimeä yhtään haaraa tai nimeää kaksi</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>kaiutintutkimuksella on oma ratkaisunsa</translation>
     </message>
     <message>
         <source>a louver needs a length of more than twice its height</source>
@@ -49588,6 +51682,10 @@ Lisenssin teksti: %2
         <translation>suurin etäisyys</translation>
     </message>
     <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>aerodynaaminen keskijänne</translation>
+    </message>
+    <message>
         <source>a member along a body&apos;s edge is flush with it: `align` is for sketch lines</source>
         <translation>kappaleen särmää pitkin kulkeva rakenneosa on tasan sen kanssa: `align` on luonnoksen viivoille</translation>
     </message>
@@ -49624,6 +51722,10 @@ Lisenssin teksti: %2
         <translation>jäsen on piirre tai kappale, ei molempia</translation>
     </message>
     <message>
+        <source>a member is not cut to itself</source>
+        <translation>rakenneosaa ei leikata omaan muotoonsa</translation>
+    </message>
+    <message>
         <source>a member needs a body, a feature or an occurrence</source>
         <translation>jäsen tarvitsee kappaleen, piirteen tai esiintymän</translation>
     </message>
@@ -49638,6 +51740,10 @@ Lisenssin teksti: %2
     <message>
         <source>a member of group %1 placed away from its definition: its geometry as the file keeps it, moved there</source>
         <translation>ryhmän %1 jäsen sijoitettu erilleen määrittelystään: sen geometria tiedoston mukaisena, siirrettynä sinne</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>muotoleikkauksen rakenneosa on poissa</translation>
     </message>
     <message>
         <source>a member of the set has no derived part</source>
@@ -49876,6 +51982,14 @@ Lisenssin teksti: %2
         <translation>ominaisvärähtelyanalyysi laskee 1–%1 ominaismuotoa, ei %2</translation>
     </message>
     <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>seinämien ominaismuoto ei liikuta niitä kaikkia</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>seinämien ominaismuoto tarvitsee nollaa suuremman taajuuden ja massan</translation>
+    </message>
+    <message>
         <source>a model annotation is named without spaces around</source>
         <translation>mallin merkinnän nimen alussa ja lopussa ei ole välilyöntejä</translation>
     </message>
@@ -49988,8 +52102,20 @@ Lisenssin teksti: %2
         <translation>kiinnitysreikä on pyöreä särmä tai reiän pyöreä tahko; poimittu tahko ei ole pyöreä</translation>
     </message>
     <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>kiinnitysreikä on tahkon reunan ulkopuolella tai siinä olevan aukon kohdalla: siirrä komponenttia tai aseta Reikä-kentän arvoksi Ei mitään</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>kiinnitysreikä on tahkon reunan ulkopuolella tai siinä olevan aukon kohdalla: siihen ei tehdä reikää</translation>
+    </message>
+    <message>
         <source>a mount hole is picked twice</source>
         <translation>kiinnitysreikä on poimittu kahdesti</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>olemassa olevan reiän kohdalle sijoitettu kiinnitysreikä ei ole enää käytössä: sijoita komponentti uudelleen</translation>
     </message>
     <message>
         <source>a mount hole&apos;s body has no component</source>
@@ -50000,12 +52126,12 @@ Lisenssin teksti: %2
         <translation>kiinnityksen esikatselu tarvitsee polun tai kirjasto-osan, ei molempia</translation>
     </message>
     <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>kiinnitetty komponentti mitataan päästä A, päästä B tai keskeltä</translation>
-    </message>
-    <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
         <translation>kiinnitetty komponentti kuvioidaan suorakulmaisella kuviolla, ympyräkuviolla, kuviolla polulla tai peilauksella, ei kohteella %1</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>kiinnitetty komponentti on tahkoa vasten: place ei ota siirtymää, kääntöä eikä suuntausta</translation>
     </message>
     <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
@@ -50106,6 +52232,18 @@ Lisenssin teksti: %2
     <message>
         <source>a named view %1 exists</source>
         <translation>nimetty näkymä %1 on jo olemassa</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>lähempi tai kauempi puoli mitataan kahden poiminnan välillä</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>lähempi tai kauempi puoli on vain kokonaisena poimitulla ympyrällä, kaarella tai pyöreällä tahkolla</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>ympyrän, kaaren tai pyöreän tahkon lähempi tai kauempi puoli mitataan lineaarisella mitalla kahden poiminnan välillä</translation>
     </message>
     <message>
         <source>a negative chunk size</source>
@@ -50220,6 +52358,10 @@ Lisenssin teksti: %2
         <translation>uusi levytahko on tasomainen</translation>
     </message>
     <message>
+        <source>a new study would come out otherwise</source>
+        <translation>uudesta tutkimuksesta tulisi erilainen</translation>
+    </message>
+    <message>
         <source>a new type or another view is given with the picks it is re-attached to</source>
         <translation>uusi tyyppi tai toinen näkymä annetaan yhdessä poimintojen kanssa, joihin se linkitetään uudelleen</translation>
     </message>
@@ -50230,6 +52372,10 @@ Lisenssin teksti: %2
     <message>
         <source>a newer version is on the remote</source>
         <translation>etärepositoriossa on uudempi versio</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>ohjelman uudempi versio on kirjoittanut ne</translation>
     </message>
     <message>
         <source>a node holds itself: left out there</source>
@@ -50460,8 +52606,20 @@ Lisenssin teksti: %2
         <translation>paneeli jää tavalliseksi kappaleeksi, ei levyosaksi: %1</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>paneeli, jossa on tangentiaalinen tai sileä siirtymä, kaartuu kahden asemansa välissä, ja kahtia jaettuna sen muoto muuttuisi: aseta sen siirtymiksi Taite, jaa se ja valitse siirtymät sitten uudelleen</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>paneelilla, jonka jänteen jakauma on elliptinen, on oma kulkunsa: valitse sen ja naapurin väliin Taite tai lineaarinen jänteen jakauma</translation>
+    </message>
+    <message>
         <source>a panel without a plane</source>
         <translation>paneeli ilman tasoa</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>kotelon sisällä oleva levyn tahko ei ole kotelon seinämillä</translation>
     </message>
     <message>
         <source>a panic without a message</source>
@@ -50576,6 +52734,10 @@ Lisenssin teksti: %2
         <translation>kalusteen osaa ei tehty</translation>
     </message>
     <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>kevennysaukkojen jänteen osuuden on alettava ennen kuin se päättyy, välillä 0–100 %</translation>
+    </message>
+    <message>
         <source>a part of the constraint is invalid</source>
         <translation>rajoitteen osa on virheellinen</translation>
     </message>
@@ -50620,6 +52782,10 @@ Lisenssin teksti: %2
         <translation>siiven osa ei liiku ilman läpi</translation>
     </message>
     <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>siiven rakenteen osalla on tunnus, joka ei kuulu tällaiselle osalle</translation>
+    </message>
+    <message>
         <source>a part too small for this distance</source>
         <translation>osa, joka on liian pieni tälle etäisyydelle</translation>
     </message>
@@ -50658,6 +52824,18 @@ Lisenssin teksti: %2
     <message>
         <source>a passing&apos;s lower limit goes with an upper limit more than it</source>
         <translation>ylityksen alarajan kanssa tulee yläraja, joka on sitä suurempi</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>passiivisäteilijä ei voi olla takaa suljettu: kotelon ilma liikuttaa sitä</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>passiivisäteilijällä ei ole arvoa %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>passiivisäteilijällä ei ole puhekelaa</translation>
     </message>
     <message>
         <source>a password is sent only over TLS: %1 is plain text; use mqtts:// or connect without a password</source>
@@ -51012,6 +53190,10 @@ Lisenssin teksti: %2
         <translation>poimitulla käyräpiirteellä ei ole käyrää: se on vaimennettu, poistettu tai epäonnistunut</translation>
     </message>
     <message>
+        <source>a picked curve has no size</source>
+        <translation>poimitulla käyrällä ei ole kokoa</translation>
+    </message>
+    <message>
         <source>a picked edge first</source>
         <translation>poimittu särmä edellä</translation>
     </message>
@@ -51038,6 +53220,22 @@ Lisenssin teksti: %2
     <message>
         <source>a picked face is not of the body</source>
         <translation>poimittu tahko ei kuulu kappaleeseen</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>kappaleen poimitulla tahkolla ei ole pintaa, jota käyttää</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>kappaleen poimittu tahko on kadonnut</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>kappaleen %1 poimitulla tahkolla ei ole pintaa, jota käyttää</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>kappaleen %1 poimittu tahko on kadonnut</translation>
     </message>
     <message>
         <source>a picked face pair is not the two opposite faces of a wall; the mid-surface leaves it out</source>
@@ -51160,6 +53358,10 @@ Lisenssin teksti: %2
         <translation>säilytettävää palaa ei enää löydy (%1): muut palat säilytetään; poimi se pala uudelleen</translation>
     </message>
     <message>
+        <source>a pin of %1</source>
+        <translation>kohteen %1 tappi</translation>
+    </message>
+    <message>
         <source>a pin support also pulls on its faces, where a real pin only presses, so the stress beside it can read up to 70 % too low: %1</source>
         <translation>tappituki myös vetää tahkojaan, vaikka todellinen tappi vain painaa, joten jännitys sen vieressä voi olla jopa 70 % liian pieni: %1</translation>
     </message>
@@ -51230,6 +53432,10 @@ Lisenssin teksti: %2
     <message>
         <source>a place of the casework&apos;s hardware</source>
         <translation>kalusteen helan paikka</translation>
+    </message>
+    <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>paikka tahkolla mitataan sen kahdesta särmästä: anna molemmat</translation>
     </message>
     <message>
         <source>a place on a page of the instructions is not a number</source>
@@ -51372,8 +53578,20 @@ Lisenssin teksti: %2
         <translation>planeettavaihteessa on enintään %1 planeettapyörää</translation>
     </message>
     <message>
+        <source>a planform area</source>
+        <translation>siipipinta-ala</translation>
+    </message>
+    <message>
         <source>a plastic rule needs a name</source>
         <translation>muovisääntö tarvitsee nimen</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>levyleikkauksen tekee runkolevy</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>levyssä ei ole reikiä tai niitä on 2, 4, 6 tai 8</translation>
     </message>
     <message>
         <source>a plate is named %1</source>
@@ -51386,6 +53604,14 @@ Lisenssin teksti: %2
     <message>
         <source>a plate item&apos;s occurrence is a path of one or more occurrences</source>
         <translation>alustan kohteen esiintymä on yhden tai useamman esiintymän polku</translation>
+    </message>
+    <message>
+        <source>a plate joins two different members</source>
+        <translation>levy liittää kaksi eri rakenneosaa</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>tason suuntaiselle levylle on nimettävä taso</translation>
     </message>
     <message>
         <source>a plate on both sides of its sketch is not translated yet</source>
@@ -51402,6 +53628,10 @@ Lisenssin teksti: %2
     <message>
         <source>a plate&apos;s name cannot be empty</source>
         <translation>alustan nimi ei voi olla tyhjä</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>levyn lyhyemmän sivun on oltava vähintään yhden paksuuden mittainen</translation>
     </message>
     <message>
         <source>a point %1 is in a region the tools and planes leave open; the gap runs along %2 painted points</source>
@@ -51792,6 +54022,18 @@ Lisenssin teksti: %2
         <translation>yhden pisteen murtoviiva</translation>
     </message>
     <message>
+        <source>a port has no name</source>
+        <translation>refleksiputkella ei ole nimeä</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>refleksiputki tarvitsee aukon ja pituuden</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>refleksiputken ulommalla suuaukolla ei ole tahkoa ilman verkossa</translation>
+    </message>
+    <message>
         <source>a portion to keep is of %1, which is not among the curves</source>
         <translation>säilytettävä osa kuuluu käyrään %1, joka ei ole käyrien joukossa</translation>
     </message>
@@ -52012,16 +54254,8 @@ Lisenssin teksti: %2
         <translation>profiilin siirtymä tarvitsee tasolla olevan luonnoksen; tämä luonnos on kaarevalla tahkolla</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>rinnakkain sijoitettu profiili mitataan päästä A, päästä B tai keskeltä, ei Middle of Gap</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>rinnakkain sijoitettu profiili on toisen profiilin suuntainen: valitse sen pitkä kylki</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>rinnakkain sijoitettu profiili asettuu kohteensa suuntaisesti sen päästä A: se ei ota arvoa `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -52030,10 +54264,6 @@ Lisenssin teksti: %2
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>rinnakkain sijoitettu profiili asettuu kohteen %1 pitkälle kyljelle: valitse jokin sen kylkitahkoista</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>rinnakkain sijoitettu profiili kulkee kohteensa suuntaisesti sen päästä A: sitä ei käännetä</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -52174,6 +54404,10 @@ Lisenssin teksti: %2
     <message>
         <source>a projection: a curve kept as a construction reference, held by constraints that could not be carried over</source>
         <translation>projektio: käyrä säilytetty apuviitteenä, jota pitävät paikallaan rajoitteet, joita ei voitu siirtää</translation>
+    </message>
+    <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>potkurilla on joko vakionousu tai lapakulmat asemillaan, ei molempia</translation>
     </message>
     <message>
         <source>a propeller has from 1 to 30 blades</source>
@@ -52528,6 +54762,10 @@ Lisenssin teksti: %2
         <translation>viittaus on moniselitteinen aiemman muutoksen jälkeen: se voi olla mikä tahansa %1 ehdokkaasta</translation>
     </message>
     <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>viittaus on moniselitteinen levyn uudelleenrakentamisen jälkeen: se voi olla mikä tahansa %1 seinämästä</translation>
+    </message>
+    <message>
         <source>a reference line needs finite end points</source>
         <translation>viivan viitekäyrä tarvitsee äärelliset päätepisteet</translation>
     </message>
@@ -52848,8 +55086,20 @@ Lisenssin teksti: %2
         <translation>luonnoksen normaalin suuntainen ripa on uuma</translation>
     </message>
     <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>ripa muuttaa samoja kevennysaukkoja kahdesti</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>ripojen määrä</translation>
+    </message>
+    <message>
         <source>a rib grown Normal to Curves runs a depth: its far side is its curves offset by the depth; set Depth Type to Depth, or choose another Direction for To Next</source>
         <translation>käyrien normaalin suuntaan kasvatettu ripa kulkee syvyyden verran: sen kauempi sivu on sen käyrät syvyyden verran siirrettyinä; aseta syvyystyypiksi Syvyys tai valitse Seuraavaan-asetukselle toinen suunta</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>ripa kallistuu niin paljon, että se kulkee reunalistaa pitkin: käännä ripaa vähemmän</translation>
     </message>
     <message>
         <source>a rib needs an open chain of curves</source>
@@ -52870,6 +55120,10 @@ Lisenssin teksti: %2
     <message>
         <source>a rib with a draft angle is not decoded</source>
         <translation>päästökulmallista ripaa ei pureta</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>rivan omien rajojen sen kevennysaukoille on oltava suurempia kuin nolla</translation>
     </message>
     <message>
         <source>a rib: its depth was not decoded</source>
@@ -53028,12 +55282,24 @@ Lisenssin teksti: %2
         <translation>pyöreä särmä on tiukempi kuin jyrsinterän profiili on leveä</translation>
     </message>
     <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>pyöreän tahkon ääriviiva poimitaan tahkon ja sen puolen perusteella</translation>
+    </message>
+    <message>
         <source>a round inside edge is tighter than the router bit&apos;s bearing</source>
         <translation>pyöreä sisäsärmä on tiukempi kuin jyrsinterän laakeri</translation>
     </message>
     <message>
         <source>a round section has no corners to chamfer</source>
         <translation>pyöreässä poikkileikkauksessa ei ole viistettäviä nurkkia</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>pyöreälle asemalle ei anneta lapakulmaa</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>pyöreän aseman halkaisijan on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>a round tube whose wall fills it</source>
@@ -53158,6 +55424,18 @@ Lisenssin teksti: %2
     <message>
         <source>a saved position %1 exists</source>
         <translation>tallennettu asema %1 on jo olemassa</translation>
+    </message>
+    <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>sahaussuunnitelma asettelee komponenttinsa itse</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>sahaussuunnitelma tarvitsee levykoon</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>sahaussuunnitelmassa voi olla samaa komponenttia enintään %1</translation>
     </message>
     <message>
         <source>a scale center cannot be used with scaling about where the features start</source>
@@ -53336,6 +55614,18 @@ Lisenssin teksti: %2
         <translation>sen poikkileikkaus ei ole kokonainen luettu luonnos</translation>
     </message>
     <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>luonnokseen piirretty poikkileikkaus tai aukko on yksi suljettu profiili: valitse yksi</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>luonnokseen piirretyssä poikkileikkauksessa tai aukossa ei saa olla reikiä</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>siiven rakenteen poikkileikkaus tai aukko piirretään siiven oman komponentin luonnokseen: valitse sellainen</translation>
+    </message>
+    <message>
         <source>a section or detail is named by a letter</source>
         <translation>leikkaus- tai detaljikuvanto nimetään kirjaimella</translation>
     </message>
@@ -53400,12 +55690,20 @@ Lisenssin teksti: %2
         <translation>segmentti, alue, särmä, kärkipiste, tahko tai luku</translation>
     </message>
     <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>valittu alue on nyt osa toista valittua aluetta, eikä siitä tule omaa kappaletta</translation>
+    </message>
+    <message>
         <source>a selected edge has no length to follow</source>
         <translation>valitulla särmällä ei ole pituutta seurattavaksi</translation>
     </message>
     <message>
         <source>a selected edge stands for several edges; select one edge at a time</source>
         <translation>valittu särmä vastaa useaa särmää; valitse yksi särmä kerrallaan</translation>
+    </message>
+    <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>valittu tahko ei ole tasomainen: valitse yhden kappaleen kaksi yhdensuuntaista tasomaista tahkoa</translation>
     </message>
     <message>
         <source>a selected face lies parallel to the plane on its kept side; it stays as it is</source>
@@ -53640,6 +55938,10 @@ Lisenssin teksti: %2
         <translation>arkki tarvitsee nimen</translation>
     </message>
     <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>levyn leveyden ja pituuden on oltava suurempia kuin nolla</translation>
+    </message>
+    <message>
         <source>a sheet of its own size is %1 to %2 mm each way</source>
         <translation>oman kokoinen arkki on kumpaankin suuntaan %1–%2 mm</translation>
     </message>
@@ -53788,6 +56090,10 @@ Lisenssin teksti: %2
         <translation>simulointitutkimus %1 on jo olemassa</translation>
     </message>
     <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>yksittäisellä lavalla ei ole napaa, johon tehdä akselireikä</translation>
+    </message>
+    <message>
         <source>a single line cannot be closed with another line</source>
         <translation>yksittäistä viivaa ei voi sulkea toisella viivalla</translation>
     </message>
@@ -53816,12 +56122,20 @@ Lisenssin teksti: %2
         <translation>muistin ylittävä koko</translation>
     </message>
     <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>levykoko tarvitsee vähintään yhden levyn</translation>
+    </message>
+    <message>
         <source>a size of them was not read</source>
         <translation>yhtä niiden mitoista ei luettu</translation>
     </message>
     <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
         <translation>monikäyntistä kokoa ei voi monistaa kierrekirjastoon</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>luonnoksen muutoksen jälkeen kappaleessa %1 on useita tahkoja, joita tämä voi olla: valitse tarkoittamasi</translation>
     </message>
     <message>
         <source>a sketch curve</source>
@@ -53878,6 +56192,10 @@ Lisenssin teksti: %2
     <message>
         <source>a sketch later in the timeline cannot be followed: edit the earlier sketch, or move one of the two in the timeline where what they use allows it</source>
         <translation>aikajanalla myöhempää luonnosta ei voi seurata: muokkaa aiempaa luonnosta tai siirrä toinen kahdesta aikajanalla, jos niiden käyttämä sen sallii</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>luonnosviiva, jota se seuraa, oli korvatussa komponentissa, eikä korvaajassa ole sitä: sijoita profiili toista viivaa pitkin</translation>
     </message>
     <message>
         <source>a sketch of another component</source>
@@ -53988,6 +56306,34 @@ Lisenssin teksti: %2
         <translation>vino prisma</translation>
     </message>
     <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>verhous päättyy kohteeseen %1, jota rakenteessa ei ole</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>verhous päättyy salkoon, joka ei ulotu kaikkiin verhouksen paneeleihin: valitse vähemmän paneeleja, toinen salko tai paikka jänteellä</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>verhous päättyy salkoon, jota rakenteessa ei ole</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>verhous on siiven rakenteen paneelien ulkopuolella</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>verhouksen on päätyttävä jänteellä alkukohtansa taakse, ja molempien on oltava johto- ja jättöreunan välissä</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>verhous alkaa ja päättyy jänteellä: 0 % on johtoreuna ja 100 % jättöreuna</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>verhouksen paksuuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>a slanted column</source>
         <translation>vino pilari</translation>
     </message>
@@ -54008,8 +56354,16 @@ Lisenssin teksti: %2
         <translation>lape ilman paksuutta</translation>
     </message>
     <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>uran on oltava pidempi kuin se on leveä</translation>
+    </message>
+    <message>
         <source>a slot mate&apos;s slot is not read yet (only its two sides&apos; axes)</source>
         <translation>urapariehdon uraa ei vielä lueta (vain sen kahden puolen akselit)</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>uramutteri menee rakenneprofiilin uraan: valitse tähän Porattu tai Kierteitetty</translation>
     </message>
     <message>
         <source>a smooth closed loft needs three or more sections</source>
@@ -54058,6 +56412,14 @@ Lisenssin teksti: %2
     <message>
         <source>a spacing was not read</source>
         <translation>väliä ei luettu</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>salkojen pituus</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>omaa polkua kulkeva salko menee irrotettavan liitoksen läpi: lopeta se siihen tai anna sille toinen polku</translation>
     </message>
     <message>
         <source>a spectrum has at most %1 points</source>
@@ -54118,6 +56480,14 @@ Lisenssin teksti: %2
     <message>
         <source>a spiral run without treads</source>
         <translation>kierteinen syöksy ilman askelmia</translation>
+    </message>
+    <message>
+        <source>a splice plate joins two members</source>
+        <translation>jatkoslevy liittää kaksi rakenneosaa</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>jatkoslevy tulee tasaiselle kyljelle: pyöreällä rakenneosalla ei ole sellaista (liitä se päätylevyillä)</translation>
     </message>
     <message>
         <source>a spline does not lie in the sketch plane</source>
@@ -54320,6 +56690,42 @@ Lisenssin teksti: %2
         <translation>alkuleveys</translation>
     </message>
     <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>aseman tunniste ei muutu: anna asemalle nimi, jos haluat kutsua sitä toisin</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>asema tarvitsee säteen tai osuuden ulkosäteestä</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>asemalle annetaan säde tai osuus ulkosäteestä: jompikumpi, ei molempia</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>aseman lapakulman on oltava alle 90 astetta kumpaankin suuntaan</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>aseman jänteen on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>aseman tunniste on pieni kirjain ja sen jälkeen pieniä kirjaimia, numeroita ja alaviivoja, enintään 32 merkkiä, ei %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>aseman säteellä ei ole arvoa</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>aseman säde on luku tai lauseke</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>aseman säteen on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>askel kuuluu räjäytyskuvantoon: anna myös kuvannon `explode`</translation>
     </message>
@@ -54420,6 +56826,14 @@ Lisenssin teksti: %2
         <translation>merkkijono ilman pituuttaan</translation>
     </message>
     <message>
+        <source>a structure mass</source>
+        <translation>rakenteen massa</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>rakenteen tilavuus</translation>
+    </message>
+    <message>
         <source>a study over time needs its end time</source>
         <translation>ajan mukaan ratkaistava tutkimus tarvitsee loppuajan</translation>
     </message>
@@ -54502,6 +56916,14 @@ Lisenssin teksti: %2
     <message>
         <source>a surface finish symbol turns by a number of degrees, at most a whole turn either way</source>
         <translation>pinnanlaatusymboli kääntyy asteluvun verran, enintään täyden kierroksen kumpaankin suuntaan</translation>
+    </message>
+    <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>pinnassa on kolmio, joka ei ole kolmio</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>pinta on yksi uusi kappale tai uusi komponentti, ei oma jokaisesta alueesta</translation>
     </message>
     <message>
         <source>a surface is not a cubic spline by control points</source>
@@ -54922,6 +57344,10 @@ Lisenssin teksti: %2
     <message>
         <source>a tangent plane needs a cylindrical or conical face, not a %1 face</source>
         <translation>tangenttitaso tarvitsee lieriö- tai kartiotahkon, ei tahkoa (%1)</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>pelkkä tangenttipiste ei mittaa mitään: poimi toinen särmä, ympyrä tai piste</translation>
     </message>
     <message>
         <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
@@ -55744,6 +58170,10 @@ Lisenssin teksti: %2
         <translation>arvo on tyhjä</translation>
     </message>
     <message>
+        <source>a value is missing</source>
+        <translation>arvo puuttuu</translation>
+    </message>
+    <message>
         <source>a value is neither a number nor an expression</source>
         <translation>arvo ei ole luku eikä lauseke</translation>
     </message>
@@ -55766,6 +58196,14 @@ Lisenssin teksti: %2
     <message>
         <source>a value must be an angle</source>
         <translation>arvon on oltava kulma</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>sovitettava arvo ei ole jakosuotimessa</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>sovitettava arvo tarvitsee ala- ja ylärajan</translation>
     </message>
     <message>
         <source>a value with units can only be raised to a simple fraction, not %1</source>
@@ -55976,10 +58414,6 @@ Lisenssin teksti: %2
         <translation>molemmilla puolilla oleva seinämä tarvitsee kentän thickness2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>seinä alkaa sen seinän päästä A, päästä B tai keskeltä, jolla se on</translation>
-    </message>
-    <message>
         <source>a wall that runs over the other needs a gap above 0 between them, or the walls would touch over a face</source>
         <translation>toisen päälle ulottuva seinä tarvitsee niiden väliin nollaa suuremman raon, muuten seinät koskettaisivat toisiaan tahkon matkalta</translation>
     </message>
@@ -55992,12 +58426,24 @@ Lisenssin teksti: %2
         <translation>seinän materiaali on nurkan viivalla</translation>
     </message>
     <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>seinä, lattia tai symmetriataso tarvitsee suunnan</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>ratkaisutapaa ei tunneta</translation>
+    </message>
+    <message>
         <source>a wedge whose top is a line is not translated</source>
         <translation>kiilaa, jonka yläpinta on viiva, ei muunneta</translation>
     </message>
     <message>
         <source>a wedge: a ruled loft between its rectangles</source>
         <translation>kiila: suoraviivainen siirtymäpiirre sen suorakulmioiden välillä</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>hitsi liittää kaksi komponenttia: poimi toinen rakenneosa tai koko runko</translation>
     </message>
     <message>
         <source>a weld&apos;s process is a text of 1 to %1 characters</source>
@@ -56040,8 +58486,20 @@ Lisenssin teksti: %2
         <translation>ikkuna tarvitsee kentän `corners`, kaksi pistettä</translation>
     </message>
     <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>pelkällä siivellä ei ole tätä arvoa: %1. Valitse Siiven rakenne</translation>
+    </message>
+    <message>
         <source>a wing strip has no size, no direction or no section</source>
         <translation>siiven kaistaleella ei ole kokoa, suuntaa tai profiilia</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>siiven rakenne tarvitsee riparyhmän, salon tai muun osan</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>siivestä poispäin kääntyvä kärkisiiveke tarvitsee liitossäteen: ilman sitä siiven poikkileikkauksen pitäisi kääntyä paikallaan</translation>
     </message>
     <message>
         <source>a word that is not text</source>
@@ -56220,6 +58678,18 @@ Lisenssin teksti: %2
         <translation>tallennettuihin kappaleisiin palaamisen jälkeen (ei historiaa, josta jatkaa)</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>suurta seinää vasten</translation>
+    </message>
+    <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: se osoittaa komponenttiin, jonka liitos sijoittaa</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: sen komponentti ei ole tässä mallissa</translation>
+    </message>
+    <message>
         <source>airfoil %1 does not exist</source>
         <translation>siipiprofiilia %1 ei ole olemassa</translation>
     </message>
@@ -56380,10 +58850,6 @@ Lisenssin teksti: %2
         <translation>tunniste (Identifier) %1</translation>
     </message>
     <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>L-liitos ottaa arvon Jiiri, Puskuliitos tai Suora: kohteen %2 pää %1 kohtaa kohteen %3 pään</translation>
-    </message>
-    <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
         <translation>N-sana: jälkikäsittelijä numeroi rivit itse, ja sen työkierrot viittaavat niihin</translation>
     </message>
@@ -56538,6 +59004,14 @@ Lisenssin teksti: %2
     <message>
         <source>an along spacing needs a direction line</source>
         <translation>suunnan mukainen väli tarvitsee suuntaviivan</translation>
+    </message>
+    <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>vahvistinkanavalla ei ole elementtiä</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>vahvistinkanava viittaa elementtiin, jota ei ole</translation>
     </message>
     <message>
         <source>an analysis %1 exists</source>
@@ -56950,6 +59424,10 @@ Lisenssin teksti: %2
     <message>
         <source>an as-built joint of the placements: %1</source>
         <translation>sijoitusten as-built-liitos: %1</translation>
+    </message>
+    <message>
+        <source>an aspect ratio</source>
+        <translation>sivusuhde</translation>
     </message>
     <message>
         <source>an assembly holds itself</source>
@@ -57368,6 +59846,10 @@ Lisenssin teksti: %2
         <translation>särmä liukuu enintään 0.99 matkasta seuraavaan särmään, jotta mikään tahko ei kutistu olemattomiin</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>siivenkärjen ohjauskäyränä oleva särmä puuttuu</translation>
+    </message>
+    <message>
         <source>an edge this reference copies can no longer be found on its source body: edit the reference and select its edges again</source>
         <translation>särmää, jonka tämä viite kopioi, ei enää löydy sen lähdekappaleesta: muokkaa viitettä ja valitse sen särmät uudelleen</translation>
     </message>
@@ -57624,6 +60106,10 @@ Lisenssin teksti: %2
         <translation>ellipsisärmä ilman akseleitaan</translation>
     </message>
     <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>elliptisen aseman paksuuden on oltava suurempi kuin nolla ja enintään viisi kertaa sen jänne</translation>
+    </message>
+    <message>
         <source>an elliptical wall</source>
         <translation>ellipsiseinä</translation>
     </message>
@@ -57724,12 +60210,20 @@ Lisenssin teksti: %2
         <translation>kohteen %1 pää kohdassa (%2, %3, %4) on liitostoleranssin (%5 mm) sisällä päistä, jotka ovat erillään</translation>
     </message>
     <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>ohjainpinnan pää on paneelinsa ulkopuolella</translation>
+    </message>
+    <message>
         <source>an end of a thread has a fade or an undercut, not both</source>
         <translation>kierteen päässä on häivytys tai vapaaura, ei molempia</translation>
     </message>
     <message>
         <source>an end of another kind than its start or end</source>
         <translation>pää, joka on eri lajia kuin sen alku tai loppu</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>reunalistan pää on paneelinsa ulkopuolella</translation>
     </message>
     <message>
         <source>an end of its stored body has faces of more than two planes</source>
@@ -57834,6 +60328,18 @@ Lisenssin teksti: %2
     <message>
         <source>an excluded body is no longer in component %1</source>
         <translation>pois jätetty kappale ei ole enää komponentissa %1</translation>
+    </message>
+    <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>olemassa oleva reikä, jonka kohdalle komponentti on sijoitettu, on poistunut: sijoita komponentti uudelleen</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>liitettävä olemassa oleva profiili on poistunut</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>olemassa olevalle profiilille ei jäisi pituutta liitoksissaan: valitse Suora tai jätä olemassa olevat profiilit pois</translation>
     </message>
     <message>
         <source>an explicit curve has no formula %1: it has y</source>
@@ -58038,6 +60544,18 @@ Lisenssin teksti: %2
     <message>
         <source>an impact of other bodies</source>
         <translation>muiden kappaleiden isku</translation>
+    </message>
+    <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>impedanssi ei voi olla yli miljoona ohmia</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>impedanssikorjaus tarvitsee elementtien puhekelan induktanssin (Le)</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>impedanssin on oltava yli nolla</translation>
     </message>
     <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
@@ -58256,6 +60774,10 @@ Lisenssin teksti: %2
         <translation>isoparametrinen käyrä tarvitsee joko sijainnin, pisteen tai määrän</translation>
     </message>
     <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>sitä edeltävä kohde ei anna tiedoston kappaleita</translation>
+    </message>
+    <message>
         <source>an item of the pack has no kind</source>
         <translation>paketin kohteella ei ole lajia</translation>
     </message>
@@ -58346,6 +60868,10 @@ Lisenssin teksti: %2
     <message>
         <source>an occurrence transform must be a rotation and a translation</source>
         <translation>esiintymän muunnoksen on oltava kierto ja siirto</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>oktaavissa on 1, 2, 3, 4, 6, 8, 12, 16, 24 tai %1 taajuutta</translation>
     </message>
     <message>
         <source>an offset belongs to the feature (&quot;offset&quot;)</source>
@@ -58546,6 +61072,10 @@ Lisenssin teksti: %2
     <message>
         <source>an opening in an arc wall is not built</source>
         <translation>kaariseinän aukkoa ei rakenneta</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>aukko ulottuu rivan ulkopuolelle</translation>
     </message>
     <message>
         <source>an opening of no element</source>
@@ -58934,6 +61464,10 @@ Lisenssin teksti: %2
     <message>
         <source>another leg of the section shows it</source>
         <translation>leikkauksen toinen haara näyttää sen</translation>
+    </message>
+    <message>
+        <source>another one</source>
+        <translation>jokin muu</translation>
     </message>
     <message>
         <source>another program held the file open for more than %1 seconds (%2)</source>
@@ -61084,10 +63618,6 @@ Lisenssin teksti: %2
         <translation>ensimmäinen liike ylös</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>tasainen loppu</translation>
-    </message>
-    <message>
         <source>flat patterns added: %1</source>
         <translation>lisätyt levitykset: %1</translation>
     </message>
@@ -61098,10 +63628,6 @@ Lisenssin teksti: %2
     <message>
         <source>flat patterns deleted: %1</source>
         <translation>poistetut levitykset: %1</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>tasainen alku</translation>
     </message>
     <message>
         <source>flute length</source>
@@ -64744,14 +67270,6 @@ Lisenssin teksti: %2
         <translation>lähin sileä käyrä, jossa on enintään %1 ohjauspistettä, poikkeaa reitistä %2, enemmän kuin toleranssi %3: suurenna toleranssia tai ohjauspisteiden enimmäismäärää</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>kierukan arvon %1 on oltava kulma, joka on vähintään nolla</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>kierukan arvon %1 on oltava alle täyden kierroksen, muuten kierukka on itsensä päällä</translation>
-    </message>
-    <message>
         <source>the color %1 was not made: %2</source>
         <translation>väriä %1 ei luotu: %2</translation>
     </message>
@@ -65608,6 +68126,10 @@ Lisenssin teksti: %2
         <translation>tahkossa on liian monta osaa</translation>
     </message>
     <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>tahko ei ole lieriömäinen: valitse pyöreän reiän tai tornin seinämä</translation>
+    </message>
+    <message>
         <source>the face is shorter than the bend&apos;s setback from the sheet&apos;s edge</source>
         <translation>tahko on lyhyempi kuin taivutuksen takaisinveto levyn särmästä</translation>
     </message>
@@ -65672,6 +68194,10 @@ Lisenssin teksti: %2
         <translation>leikattavan tahkon on oltava tasomainen</translation>
     </message>
     <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>pinnan teki piirre %1, ei mitta</translation>
+    </message>
+    <message>
         <source>the face&apos;s body is not in the model</source>
         <translation>tahkon kappale ei ole mallissa</translation>
     </message>
@@ -65694,6 +68220,10 @@ Lisenssin teksti: %2
     <message>
         <source>the face&apos;s surface is not supported: a vertex blend stored without its surface</source>
         <translation>tahkon pintaa ei tueta: kärkipistepyöristys tallennettu ilman pintaansa</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>tahkoja ei voi asettaa tälle etäisyydelle: ympäröivät tahkot eivät anna toisen tahkon siirtyä sinne</translation>
     </message>
     <message>
         <source>the faces it offsets lie on more than one body</source>
@@ -65744,6 +68274,14 @@ Lisenssin teksti: %2
         <translation>tiedostoa ei voitu kirjoittaa: %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>tiedostossa ei ole käyrää: se tarvitsee rivin vähintään kahdelle taajuudelle</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>tiedostossa ei ole elementin arvoja</translation>
+    </message>
+    <message>
         <source>the file is %1 MB, more than the %2 MB a point cloud is read from in memory</source>
         <translation>tiedosto on %1 Mt, enemmän kuin %2 Mt, jonka kokoinen pistepilvi enintään luetaan muistissa</translation>
     </message>
@@ -65774,6 +68312,10 @@ Lisenssin teksti: %2
     <message>
         <source>the file keeps no state %1</source>
         <translation>tiedostossa ei ole tilaa %1</translation>
+    </message>
+    <message>
+        <source>the file needs a name</source>
+        <translation>tiedosto tarvitsee nimen</translation>
     </message>
     <message>
         <source>the file read is not the assembly these projections are linked to</source>
@@ -65936,6 +68478,10 @@ Lisenssin teksti: %2
         <translation>virtaus tarvitsee suunnan</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>vaimennusmateriaalin ominaisvirtausvastuksen on oltava positiivinen ja enintään 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the flow&apos;s speed must be positive</source>
         <translation>virtauksen nopeuden on oltava positiivinen</translation>
     </message>
@@ -65996,6 +68542,14 @@ Lisenssin teksti: %2
         <translation>komponenttien ja kappaleiden nimien kaavat ovat vioittuneet</translation>
     </message>
     <message>
+        <source>the frame plate has no plate</source>
+        <translation>runkolevyllä ei ole levyä</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>runkolevy on poissa</translation>
+    </message>
+    <message>
         <source>the free edge of %1</source>
         <translation>kohteen %1 vapaa särmä</translation>
     </message>
@@ -66006,6 +68560,26 @@ Lisenssin teksti: %2
     <message>
         <source>the free edges of %1 picked are not one point on one opening</source>
         <translation>poimitut kohteen %1 vapaat särmät eivät ole yksi piste yhdellä aukolla</translation>
+    </message>
+    <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>mitatun käyrän taajuuksien on oltava yli nolla ja kasvettava pisteestä seuraavaan: %1</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>taajuuden, josta alkaen mitattua käyrää käytetään, on oltava yli nolla: %1</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>taajuus on matalampi kuin sitä edeltävä</translation>
+    </message>
+    <message>
+        <source>the frequency must be above zero</source>
+        <translation>taajuuden on oltava yli nolla</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>viritystaajuuden on oltava yli nolla</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -66116,6 +68690,42 @@ Lisenssin teksti: %2
         <translation>ohjattava piste ei saa olla kaaren pää: valitse sen keskipiste tai vapaa piste</translation>
     </message>
     <message>
+        <source>the gusset has no area</source>
+        <translation>kulmalevyllä ei ole pinta-alaa</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>kulmalevy on pidempi kuin sen rakenneosa: Sivu %1 on %2 mm, ja rakenneosaa on nurkasta eteenpäin %3 mm</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>kulmalevy on rakenneosien vieressä: pienennä sen siirtymää</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>kulmalevyn sivujen on oltava pidempiä kuin nolla</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>kulmalevyn kärki ei jätä sen pitkästä reunasta mitään</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>kulmalevyn kärjen korkeuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Puolilimiliitos: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Puolilimiliitos: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Puolilimiliitos: %1</translation>
+    </message>
+    <message>
         <source>the hatch spacing is %1 to %2 mm on the sheet</source>
         <translation>viivoituksen väli on arkilla %1–%2 mm</translation>
     </message>
@@ -66126,6 +68736,10 @@ Lisenssin teksti: %2
     <message>
         <source>the height must be greater than zero</source>
         <translation>korkeuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>sisällä olevan ilman korkeimman taajuuden on oltava yli nolla</translation>
     </message>
     <message>
         <source>the history holds no feature that makes a body</source>
@@ -66144,8 +68758,24 @@ Lisenssin teksti: %2
         <translation>reikä ei leikkaa yhteenkään osallistuvaan kappaleeseen: sen kappaleissa ei ole materiaalia reiän kohdalla; tiedoston historia ei näytä sen tekemää muutosta yli geometrisen toleranssin (%1 mm)</translation>
     </message>
     <message>
+        <source>the hole has no outline</source>
+        <translation>reiällä ei ole ääriviivaa</translation>
+    </message>
+    <message>
         <source>the hole in a bend</source>
         <translation>taivutuksen reikä</translation>
+    </message>
+    <message>
+        <source>the holes need a diameter</source>
+        <translation>reiät tarvitsevat halkaisijan</translation>
+    </message>
+    <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>reiät osuvat toisiinsa: käytä vähemmän tai pienempiä reikiä</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>reikien halkaisijan on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -66194,6 +68824,14 @@ Lisenssin teksti: %2
     <message>
         <source>the imported body the history starts from was not read</source>
         <translation>tuotua kappaletta, josta historia alkaa, ei luettu</translation>
+    </message>
+    <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>sisänurkan leikkaus on yhtä pitkä kuin kulmalevyn sivu</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>sisänurkan leikkauksen on oltava nolla tai suurempi</translation>
     </message>
     <message>
         <source>the insertion context must be the feature&apos;s assembly</source>
@@ -66372,12 +69010,32 @@ Lisenssin teksti: %2
         <translation>pituuden on oltava yli 0</translation>
     </message>
     <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>refleksiputken %1 pituus ei seuraa parametria %2 niin kuin pitäisi: viritystä ei saavutettu</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>refleksiputken %1 pituus on syötetty tutkimukseen eikä seuraa mallia: poista se ensin</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>refleksiputken %1 pituuden on oltava positiivinen</translation>
+    </message>
+    <message>
         <source>the length partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>pituus toistaa osittain muita; se poistaa silti %1 vapausastetta</translation>
     </message>
     <message>
         <source>the length partly repeats the others; it still removes one degree of freedom</source>
         <translation>pituus toistaa osittain muita; se poistaa silti yhden vapausasteen</translation>
+    </message>
+    <message>
+        <source>the level cut does not meet the member</source>
+        <translation>vaakasuora leikkaus ei kohtaa rakenneosaa</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>äänitaso tarvitsee nollaa suuremman etäisyyden ja ilma häviön, joka on vähintään nolla</translation>
     </message>
     <message>
         <source>the license %1 is not one MitCad accepts for shared libraries</source>
@@ -66428,8 +69086,20 @@ Lisenssin teksti: %2
         <translation>valitun geometrian linkkiä ei vaihdeta tässä: leikkauskäyrät, luonnoksen tahkon ääriviiva ja tallennetussa sijainnissa nähtävä geometria pitävät omansa</translation>
     </message>
     <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>linkitetty malli on projektin ulkopuolella, joten sen nimeä ei voi lukea; siirrä sen tiedosto ensin projektiin</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>linkitetyn mallin tiedostoa ei voi lukea, joten komponentti säilyttää nimensä</translation>
+    </message>
+    <message>
         <source>the linked drawing view</source>
         <translation>linkitetty piirustuksen kuvanto</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>kuunteluetäisyyden on oltava yli nolla</translation>
     </message>
     <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
@@ -66450,6 +69120,46 @@ Lisenssin teksti: %2
     <message>
         <source>the loss of the expansion is worked out by a formula</source>
         <translation>laajennuksen häviö lasketaan kaavalla</translation>
+    </message>
+    <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>kammion häviöiden on oltava yli nolla</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>refleksiputken häviöiden on oltava yli nolla</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>kaiuttimessa ei ole elementtiä</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>kaiuttimella ei ole tahkoa symmetriansa ratkaistavalla puolella</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>kaiuttimella ei ole ulkopintaa</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>kaiutin ulottuu sen seinän tai lattian läpi, jota vasten se on</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>kaiuttimen piirillä ei ole ratkaisua: tarkista sen arvot</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>kaiuttimen etupuolen ja ylöspäin osoittavan suunnan on oltava kaksi eri suuntaa</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>kaiuttimen arvoja ei voi lukea: %1</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>pienimmän impedanssin on oltava positiivinen</translation>
     </message>
     <message>
         <source>the machine has %1 tools already</source>
@@ -66486,6 +69196,50 @@ Lisenssin teksti: %2
     <message>
         <source>the mates leave three turns, not about one point</source>
         <translation>pariehdot jättävät kolme kiertoa, jotka eivät ole yhden pisteen ympäri</translation>
+    </message>
+    <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>mitatussa käyrässä on enemmän kuin %2 pistettä: %1</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>mitattu käyrä tarvitsee vähintään kaksi pistettä: %1</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>mitattu käyrä tarvitsee pisteensä (taajuus, arvo ja vaihe): %1</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>mitattu käyrä ei ulotu taajuuteen, josta alkaen sitä on määrä käyttää</translation>
+    </message>
+    <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>rakenneosa on liian kallellaan levyn tasoon nähden</translation>
+    </message>
+    <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>rakenneosat eivät ole linjassa: jatkoslevy tulee kahden linjassa olevan päälle</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>rakenneosat eivät kohtaa: kulmalevy tulee niiden nurkkaan</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>rakenneosat eivät kohtaa: jatkoslevy tulee niiden liitoksen päälle</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Puolilimiliitos: rakenneosat kulkevat saman akselin suuntaisesti, joten liitosta ei voi tehdä siihen</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Lovi: rakenneosat kulkevat saman akselin suuntaisesti, joten liitosta ei voi tehdä siihen</translation>
+    </message>
+    <message>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>rakenneosat ovat linjassa: kulmalevylle ei ole nurkkaa</translation>
     </message>
     <message>
         <source>the mesh cannot be oriented: across %1 edges its triangles do not agree on a side (a surface with one side only); Repair Mesh removes the triangles where the surface turns over onto its other side</source>
@@ -66572,6 +69326,10 @@ Lisenssin teksti: %2
         <translation>malli ei mahdu näytönohjaimen muistiin: poista näytönohjaimen käyttö simulointiin Asetuksissa, niin ratkaisu tehdään suorittimella</translation>
     </message>
     <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>mallilla ei ole arvoa jokaiselle taajuudelle</translation>
+    </message>
+    <message>
         <source>the model fits neither in the GPU&apos;s memory nor in the computer&apos;s free memory</source>
         <translation>malli ei mahdu näytönohjaimen muistiin eikä tietokoneen vapaaseen muistiin</translation>
     </message>
@@ -66586,6 +69344,14 @@ Lisenssin teksti: %2
     <message>
         <source>the model fits neither in the GPU&apos;s memory nor in the computer&apos;s free memory; a larger Voxel Size in Topology Settings needs less</source>
         <translation>malli ei mahdu näytönohjaimen muistiin eikä tietokoneen vapaaseen muistiin; suurempi Vokselin koko kohdassa Topologia-asetukset tarvitsee vähemmän</translation>
+    </message>
+    <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>refleksiputken %1 suuaukkoa ei voi sulkea: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>refleksiputken %1 suuaukko: %2</translation>
     </message>
     <message>
         <source>the move can&apos;t hold</source>
@@ -66872,12 +69638,36 @@ Lisenssin teksti: %2
         <translation>aukko ei poimi kohteen %1 vapaita särmiä</translation>
     </message>
     <message>
+        <source>the other member has no outline</source>
+        <translation>toisella rakenneosalla ei ole ääriviivaa</translation>
+    </message>
+    <message>
         <source>the other part is not made from a library part</source>
         <translation>toista osaa ei ole tehty kirjasto-osasta</translation>
     </message>
     <message>
         <source>the other part must be a placed BUILD part</source>
         <translation>toisen osan on oltava sijoitettu Rakenna-osa</translation>
+    </message>
+    <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>ulkopinnalla on kulma, jota ei ole missään</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>ulkopinnalla on kolmio, jonka kulmaa ei ole</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>ulkopinnalla on kolmio ilman ryhmää</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>ulkopinnalla on kolmio, jolla ei ole pinta-alaa</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>ääriviivaa ei voi kasvattaa %1 mm: %2</translation>
     </message>
     <message>
         <source>the output holes&apos; circle and pins need the number of output holes</source>
@@ -66890,6 +69680,22 @@ Lisenssin teksti: %2
     <message>
         <source>the output pins&apos; diameter must be greater than zero, got %1</source>
         <translation>lähtötappien halkaisijan on oltava suurempi kuin nolla, saatiin %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>kotelon ulkopuolta ei voi muodostaa: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>kotelon ulkopuolta ei voitu verkottaa: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>kotelon ulkopuoli: %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>ulkonema on yksi arvo tai oma arvo kullekin sivulle</translation>
     </message>
     <message>
         <source>the panel and the other part must meet square</source>
@@ -66932,16 +69738,20 @@ Lisenssin teksti: %2
         <translation>levyjen paksuuden on oltava suurempi kuin nolla</translation>
     </message>
     <message>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>parametrista historiaa ei voitu säilyttää: tuonnin uutta yritystä varten ei voitu käynnistää säiettä (%1). Säilytä geometria tuo osan tallennetut kappaleet</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>parametrista historiaa ei voitu säilyttää: geometriaydin ei palannut %1 s:n aikana aikajanan kohteiden ulkopuolella. Säilytä geometria tuo mallin tallennetut kappaleet</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>osan ja kohteen on voitava liikkua toisistaan riippumatta tässä kokoonpanossa</translation>
     </message>
     <message>
         <source>the part has no configuration &quot;%1&quot;: its active one is taken</source>
         <translation>osalla ei ole konfiguraatiota &quot;%1&quot;: otetaan sen aktiivinen konfiguraatio</translation>
-    </message>
-    <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>komponentilla ei ole pituutta, josta mitata päästä B</translation>
     </message>
     <message>
         <source>the part has no length to measure from the middle</source>
@@ -67092,6 +69902,14 @@ Lisenssin teksti: %2
         <translation>poimitulla geometrialla ei ole pysyvää nimeä kokoonpanossa, joten sitä ei voi linkittää; projisoi se Linkitä kokoonpanoon -valinta pois päältä</translation>
     </message>
     <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>kuva ulottuu kotelon ympärille yli nollasta enintään 100 metriin</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>kuva tarvitsee taajuuden</translation>
+    </message>
+    <message>
         <source>the pieces do not join into one path: pick pieces that join end to end</source>
         <translation>osat eivät liity yhdeksi poluksi: poimi osat, jotka liittyvät päistään toisiinsa</translation>
     </message>
@@ -67166,6 +69984,46 @@ Lisenssin teksti: %2
     <message>
         <source>the plane would remove a selected face whole; Sheet Cut to a plane trims only the free ends of flat faces, so turn Flip to keep the face&apos;s side of the plane, or pick another plane</source>
         <translation>taso poistaisi valitun tahkon kokonaan; levyleikkaus tasoon rajaa vain tasaisten tahkojen vapaita päitä, joten ota Käännä käyttöön, jotta tahkon puoli tasosta säilyy, tai valitse toinen taso</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>levyleikkaus ei kerro rakenneosansa paikkaa</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>levy ei kerro rakenneosansa paikkaa</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>levy ei kerro toisen rakenneosansa paikkaa</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>levyllä ei ole kokoa: anna sille leveys ja syvyys</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>levyssä ei ole tällaista reikää</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>levy ei ole tässä rakenneosassa</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>levyn mitan (%1) on oltava nolla tai suurempi</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>levyn vaakasuoruudella ei ole suuntaa</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>levyn paksuuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>levyn kaksi rakenneosaa ovat yksi ja sama</translation>
     </message>
     <message>
         <source>the pocket&apos;s seating frames could not be resolved</source>
@@ -67284,6 +70142,18 @@ Lisenssin teksti: %2
         <translation>piirrettäviä pisteitä on oltava vähintään 1</translation>
     </message>
     <message>
+        <source>the port to tune is not there</source>
+        <translation>viritettävää refleksiputkea ei ole</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>refleksiputkelle ei jäisi pituutta sillä taajuudella: anna sille suurempi aukko tai viritä matalammaksi</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>refleksiputkille ei jäisi pituutta sillä taajuudella: anna niille suuremmat aukot tai viritä matalammaksi</translation>
+    </message>
+    <message>
         <source>the position needs a name</source>
         <translation>asema tarvitsee nimen</translation>
     </message>
@@ -67298,6 +70168,10 @@ Lisenssin teksti: %2
     <message>
         <source>the profile has no length</source>
         <translation>profiililla ei ole pituutta</translation>
+    </message>
+    <message>
+        <source>the profile is gone</source>
+        <translation>profiili on poissa</translation>
     </message>
     <message>
         <source>the profile lies along several edges of the sheet; a roll joins one</source>
@@ -67472,6 +70346,34 @@ Lisenssin teksti: %2
         <translation>määrä ei ole luku</translation>
     </message>
     <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>säteily taajuudella %1 Hz ei supennut (suhteellinen residuaali %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>säteily alkaa vähintään taajuudesta %1 Hz ja päättyy enintään taajuuteen %2 Hz</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>säteilyllä ei ole taajuutta</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>säteilyllä ei ole ratkaisua tällä ulkopinnalla</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>säteily tarvitsee %1 MiB muistia ja käyttää saa %2 MiB: valitse matalampi korkein taajuus</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>säteily tarvitsee toleranssin väliltä 0–0,1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>säteilyn pinta ei sovi sen paineisiin</translation>
+    </message>
+    <message>
         <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
         <translation>kahden merkityn nurkan säteet menevät päällekkäin: niiden kaaret tarvitsevat yhdessä enemmän kuin niiden välinen suora osuus; anna pienemmät säteet</translation>
     </message>
@@ -67504,6 +70406,10 @@ Lisenssin teksti: %2
         <translation>merkityn nurkan säde ei mahdu: sen kaari ulottuisi viereisen suoran osuuden pään yli; anna pienempi säde</translation>
     </message>
     <message>
+        <source>the radius must be greater than zero</source>
+        <translation>säteen on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>säde toistaa osittain muita; se poistaa silti %1 vapausastetta</translation>
     </message>
@@ -67518,6 +70424,10 @@ Lisenssin teksti: %2
     <message>
         <source>the range of t is empty or reversed: its end (%1) must be greater than its start (%2)</source>
         <translation>t:n väli on tyhjä tai käänteinen: sen lopun (%1) on oltava suurempi kuin sen alun (%2)</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>tavoitteen alueen on alettava yli nollasta ja päätyttävä korkeammalle</translation>
     </message>
     <message>
         <source>the ray must be finite and have a direction</source>
@@ -67612,6 +70522,10 @@ Lisenssin teksti: %2
         <translation>tulos ei ole levyn materiaali muutettuna sen paksuuden läpi (uudelleen johdettu levy</translation>
     </message>
     <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>tutkimuksen %1 tulostiedosto on vioittunut</translation>
+    </message>
+    <message>
         <source>the rip</source>
         <translation>repäisy</translation>
     </message>
@@ -67692,6 +70606,10 @@ Lisenssin teksti: %2
         <translation>pyöreällä tahkolla ei ole akselia</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>pyöreä tahko jatkuu sileästi sivuillaan oleviin tahkoihin, kuten pyöristys tai uran pää, joten sen sädettä ei voi muuttaa akselin pysyessä paikallaan siirtämättä niitä</translation>
+    </message>
+    <message>
         <source>the round face the section cuts is not seen from the side: the section&apos;s plane leaves too little of it behind to show its diameter; dimension it in a view that sees it whole</source>
         <translation>leikkauksen leikkaamaa pyöreää tahkoa ei nähdä sivulta: leikkaustaso jättää siitä taakse liian vähän halkaisijan näyttämiseen; mittoita se kuvannossa, joka näkee sen kokonaan</translation>
     </message>
@@ -67730,6 +70648,10 @@ Lisenssin teksti: %2
     <message>
         <source>the same curve is taken more than once: remove the repeated pick</source>
         <translation>sama käyrä on otettu useammin kuin kerran: poista toistuva poiminta</translation>
+    </message>
+    <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>sama tahko on valittu kahdesti: valitse kaksi yhdensuuntaista tasomaista tahkoa</translation>
     </message>
     <message>
         <source>the saved conversation has no list of entries</source>
@@ -67980,6 +70902,14 @@ Lisenssin teksti: %2
         <translation>koon lisäys tarvitsee kuvioidun ympyrän ohjaavan halkaisija- tai sädemitan</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>poimitun käyrän koko: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>poimitun tahkon koko: %1</translation>
+    </message>
+    <message>
         <source>the sketch display is an object of its settings</source>
         <translation>luonnosnäyttö on asetustensa objekti</translation>
     </message>
@@ -68076,8 +71006,36 @@ Lisenssin teksti: %2
         <translation>liukukannen ura osuu pohjaan: tee laatikosta korkeampi</translation>
     </message>
     <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>elementin %1 ympärillä olevaa rakoa ei voi sulkea: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>raolla ei ole särmää</translation>
+    </message>
+    <message>
         <source>the solids could not be put together: %1</source>
         <translation>solideja ei voitu yhdistää: %1</translation>
+    </message>
+    <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>ratkaisu pysähtyy, kun on kulunut vähintään 0 sekuntia</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>ääni kotelon ympärillä</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>ääntä kotelon ympärillä ei ole ratkaistu</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>ääntä kotelon ympärillä ei ole ratkaistu nykyiselle mallille</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>ääni kotelon ympärillä on ratkaistu välillä %1–%2 Hz, ei tavoitteen koko alueella: valitse kapeampi tavoite tai ratkaise säteily laajemmalla alueella</translation>
     </message>
     <message>
         <source>the source body of this reference is no longer in the design: edit the reference and select the edges again</source>
@@ -68086,6 +71044,26 @@ Lisenssin teksti: %2
     <message>
         <source>the source body of this reference is not in the design at its point of the timeline: edit the reference and select the edges again</source>
         <translation>tämän viitteen lähdekappale ei ole mallissa sen kohdalla aikajanalla: muokkaa viitettä ja valitse särmät uudelleen</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>lähde on litteä suunnissa %1 ja %2: anna niille sivuille siirtymä</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>lähde on litteä suunnassa %1: anna sille sivulle siirtymä</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>lähde on litteä suunnissa X, Y ja Z: anna niille sivuille siirtymä</translation>
+    </message>
+    <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>elementin arvojen lähteen on oltava teksti</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>lähteet eivät sovi toisiinsa</translation>
     </message>
     <message>
         <source>the space a body passes through as it moves, which MitCad has no feature for</source>
@@ -68152,6 +71130,10 @@ Lisenssin teksti: %2
         <translation>jakotaso: %1</translation>
     </message>
     <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>kotelon sisällä olevia seisovia aaltoja ei voitu laskea</translation>
+    </message>
+    <message>
         <source>the start of the range cannot be evaluated: %1</source>
         <translation>välin alkua ei voi laskea: %1</translation>
     </message>
@@ -68168,6 +71150,10 @@ Lisenssin teksti: %2
         <translation>välin alku ei ole äärellinen arvo</translation>
     </message>
     <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>suuntaavuuden askelen on oltava 2–45 astetta</translation>
+    </message>
+    <message>
         <source>the stored body could not be read: XT data of modeler version %1, which this import does not read</source>
         <translation>tallennettua kappaletta ei voitu lukea: XT-data on mallintimen versiota %1, jota tämä tuonti ei lue</translation>
     </message>
@@ -68180,8 +71166,16 @@ Lisenssin teksti: %2
         <translation>tutkimuksessa ei ole kappaletta virtauksessa</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>tutkimuksella ei ole suuntaa ylöspäin</translation>
+    </message>
+    <message>
         <source>the study&apos;s</source>
         <translation>tutkimuksen</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>tutkimuksen kappaleissa on passiivisäteilijä mutta ei elementtiä</translation>
     </message>
     <message>
         <source>the support has no normal at the end</source>
@@ -68288,6 +71282,10 @@ Lisenssin teksti: %2
         <translation>kohdekappale</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>tavoite saa nousta tai laskea enintään 24 dB oktaavissa</translation>
+    </message>
+    <message>
         <source>the target mesh as a solid: %1</source>
         <translation>kohdeverkko solidina: %1</translation>
     </message>
@@ -68300,8 +71298,28 @@ Lisenssin teksti: %2
         <translation>kohteen on sijaittava siinä kokoonpanossa, johon osa asennetaan</translation>
     </message>
     <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>tavoite tarvitsee suunnan, jossa se pätee</translation>
+    </message>
+    <message>
         <source>the target occurrence no longer holds the selected body</source>
         <translation>kohteen ilmentymässä ei enää ole valittua kappaletta</translation>
+    </message>
+    <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>tavoitteen äänitason on oltava 20–160 dB</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>tavoitteen alueen on noustava taajuudesta, joka on yli nolla</translation>
+    </message>
+    <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>kohteen %1 mallinetta ei voi piirtää: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>kohteen %1 mallineella ei ole ääriviivaa</translation>
     </message>
     <message>
         <source>the text form</source>
@@ -68334,6 +71352,14 @@ Lisenssin teksti: %2
     <message>
         <source>the thread&apos;s fade runs past the end of the wall: shorten the fade or the thread</source>
         <translation>kierteen häivytys ulottuu seinämän pään yli: lyhennä häivytystä tai kierrettä</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>kierteen mukautettu koko %1 ei sovi reikäänsä: reikä on Ø%2, ei kapeampi kuin koon ulkohalkaisija Ø%3; koko ei seuraa reikää, joten valitse sopiva koko</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>kierteen mukautettu koko %1 ei sovi akseliinsa: akseli on Ø%2, ei paksumpi kuin koon sisähalkaisija Ø%3; koko ei seuraa akselia, joten valitse sopiva koko</translation>
     </message>
     <message>
         <source>the thread&apos;s undercut is wider than the thread is long: lengthen the thread or narrow the undercut</source>
@@ -68444,8 +71470,16 @@ Lisenssin teksti: %2
         <translation>katkaisu ylirajoittaisi luonnoksen: se ei poista yhtään vapausastetta, muut määräävät jo kaiken, mitä se rajoittaa</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>virityksen on oltava yli nolla</translation>
+    </message>
+    <message>
         <source>the turn of the origin&apos;s frame about z is fixed where the face it follows points now</source>
         <translation>origon kehyksen kierto z:n ympäri kiinnitetään suuntaan, johon sen seuraama tahko nyt osoittaa</translation>
+    </message>
+    <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>tahkot eivät ole yhdensuuntaiset: valitse kaksi yhdensuuntaista tasomaista tahkoa</translation>
     </message>
     <message>
         <source>the two faces are not parallel: they give no plane of symmetry</source>
@@ -68454,6 +71488,10 @@ Lisenssin teksti: %2
     <message>
         <source>the two faces give no plane of symmetry</source>
         <translation>kaksi tahkoa ei anna symmetriatasoa</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>tahkot ovat samassa tasossa: valitse kaksi yhdensuuntaista tahkoa, joiden välillä on etäisyyttä</translation>
     </message>
     <message>
         <source>the two faces of a center lie in one plane, so there is no width between them</source>
@@ -68474,6 +71512,10 @@ Lisenssin teksti: %2
     <message>
         <source>the two points of its line are one</source>
         <translation>sen viivan kaksi pistettä ovat sama piste</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>refleksiputken %1 kaksi reunaa eivät ole yhden suljetun ilmatien päitä</translation>
     </message>
     <message>
         <source>the two walls are parallel, so they meet at no corner</source>
@@ -68624,8 +71666,32 @@ Lisenssin teksti: %2
         <translation>näkyvät kappaleet kirjoitetaan, kun kappaleita ei ole lueteltu: anna kappaleet tai visible, ei molempia</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>jännitteen on oltava positiivinen ja enintään 1000 V</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>kammion tilavuutta ei voi mitata: %1</translation>
+    </message>
+    <message>
         <source>the wall thickness and the clearance are a housing&apos;s: the drive has no housing</source>
         <translation>seinämän paksuus ja välys kuuluvat kotelolle: vaihteella ei ole koteloa</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>seinämät eivät voi liikkua: kappaleen materiaalilta puuttuu %1. Valitse materiaali, jolla se on, tai poista Seinämät liikkuvat käytöstä tutkimuksen asetuksissa</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>seinämät eivät voi liikkua: kappaleen %1 materiaalilta puuttuu %2. Valitse materiaali, jolla se on, tai poista Seinämät liikkuvat käytöstä tutkimuksen asetuksissa</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>seinämissä on kolmio, jonka kulmaa ei ole</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>seinämillä on ominaismuotoja mutta ei pintaa</translation>
     </message>
     <message>
         <source>the walls of the selected taper edges could not be leaned by their angles; make the angles smaller</source>
@@ -68638,6 +71704,22 @@ Lisenssin teksti: %2
     <message>
         <source>the walls the body has now are drafted</source>
         <translation>kappaleen nykyiset seinämät päästetään</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>seinämät ratkaistiin kuin ne olisivat kiveä: ne eivät liiku</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>seinämien ominaismuodoilla ei ole nopeutta jokaisella säteilyn taajuudella</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>hitsejä ei ryhmitelty aikajanalla: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>hitsien koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
@@ -68664,12 +71746,44 @@ Lisenssin teksti: %2
         <translation>siipi ei nosta</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>siivellä ei ole siinä jännettä</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>siivellä ei ole jännettä siinä, missä reunalista alkaa tai päättyy</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>siivessä ei ole osaa, jonka merkki on %1</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>siihen linkitetyllä siivellä ei ole tulosta</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>siihen linkitettyä siipeä ei enää ole</translation>
+    </message>
+    <message>
         <source>the wing strips of a surface do not follow each other</source>
         <translation>pinnan siipikaistaleet eivät seuraa toisiaan</translation>
     </message>
     <message>
         <source>the wing strips&apos; influence on each other does not fit the strips</source>
         <translation>siipikaistaleiden vaikutus toisiinsa ei sovi kaistaleisiin</translation>
+    </message>
+    <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>siiven rakenteessa on enemmän riparyhmiä, paneeleja, ripoja, salkoja tai muita osia kuin sen kappaleille riittää numeroita</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>siiven rakenteessa ei ole sijoiteltavia tasomaisia osia</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>siiven rakenteessa ei ole osia: lisää ripa, salko, verhous tai reunalista tai jätä vähemmän ripoja pois</translation>
     </message>
     <message>
         <source>the wing&apos;s dihedral must be less than 90 degrees either way</source>
@@ -68716,8 +71830,92 @@ Lisenssin teksti: %2
         <translation>siiven kärki on kiertynyt liikaa tyveen nähden näin lyhyessä paneelissa: pienennä kiertoa tai pidennä jänneväliä</translation>
     </message>
     <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>kärkisiiveke kaartuu liian jyrkästi piirrettäväksi toleranssinsa rajoissa: käytä suurempaa liitossädettä, pienempää kiertoa tai pidempää jännettä sen kärjessä</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>kärkisiivekkeen kallistuskulman on oltava välillä 90 astetta alas – 90 astetta ylös: sen yli se kallistuu takaisin siiven päälle</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>kärkisiivekkeen korkeus on nolla tai liian pieni mallinnettavaksi</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>kärkisiivekkeen liitossäde ei saa olla negatiivinen</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>kärkisiivekkeen poikkileikkaus häviää sen taipeeseen: viimeinen paneeli kapenee tai kiertyy niin nopeasti, että poikkileikkaus loppuu siinä. Käytä pienempää liitossädettä tai vähemmän kavennusta tai kiertoa viimeisessä paneelissa</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>kärkisiivekkeen nuolikulman on oltava alle 90 astetta kumpaankin suuntaan</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>kärkisiivekkeen aurauskulman sekä aurauskulman ja kierron summan on oltava alle 90 astetta kumpaankin suuntaan: sitä suuremmalla kulmalla sen poikkileikkaus on väärin päin</translation>
+    </message>
+    <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>siivet eivät nosta millään kulmalla: tarkista lentosuunta</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>siivenkärjellä ei ole pään profiilia</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>siivenkärjen ohjauskäyrällä (%1) ei ole pituutta</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>siivenkärjen ohjauskäyrä (%1) ei ole äärellinen</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>siivenkärjen ohjauskäyrän (%1) on lähdettävä siiven viimeisestä poikkileikkauksesta ulospäin, ei sitä pitkin</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>siivenkärjen ohjauskäyrän (%1) on kuljettava koko matkan ulospäin: se kääntyy takaisin tyveä kohti tai kulkee sen suuntaisesti</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>siivenkärjen ohjauskäyrän (%1) on alettava siiven viimeisen poikkileikkauksen vastaavasta reunasta (%2)</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>siivenkärjen pää ja siipi eivät sovi yhteen: toisella on terävä jättöreuna ja toisella ei. Valitse siivelle terävä tai oman paksuinen jättöreuna tai siivenkärjelle toinen profiili</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>siivenkärjen pään profiililla ei ole jättöreunaa: sen takapään on siiven tyvijänteen suunnassa oltava nurkka tai lyhyt suora särmä</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>siivenkärjen pään profiilissa ei saa olla reikiä</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>siivenkärjen pään profiili: %1</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>siivenkärjen kaksi ohjauskäyrää risteää: johtoreunan käyrän on pysyttävä koko matkan jättöreunan käyrän edessä</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>siivenkärjen kaksi ohjauskäyrää päättyy liian lähelle toisiaan, jotta niiden väliin mahtuisi poikkileikkaus: anna niiden kohdata yhdessä pisteessä tai päättyä kauempana toisistaan</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>siivenkärjen kaksi ohjauskäyrää kohtaa pisteessä, joten pään profiilille ei ole paikkaa: jätä profiili pois tai päätä käyrät erilleen</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>siivenkärjen kahden ohjauskäyrän on päätyttävä yhtä kauas tyvestä: siihen siivenkärki päättyy</translation>
     </message>
     <message>
         <source>the wood %1 added overlaps the board once it is bent</source>
@@ -68804,12 +72002,20 @@ Lisenssin teksti: %2
         <translation>niiden leveys</translation>
     </message>
     <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>yhdessä rivassa on yli 50 kevennysaukkoa: käytä suurempia</translation>
+    </message>
+    <message>
         <source>there are no sheet rules to export</source>
         <translation>ei ole vietäviä levysääntöjä</translation>
     </message>
     <message>
         <source>there are no visible bodies to export</source>
         <translation>vietäviä näkyviä kappaleita ei ole</translation>
+    </message>
+    <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>levyjä ei ole tarpeeksi komponenteille, joiden paksuus on %1</translation>
     </message>
     <message>
         <source>there are not two bodies to knit</source>
@@ -68904,6 +72110,10 @@ Lisenssin teksti: %2
         <translation>levyä, johon viillot leikattaisiin, ei ole</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>refleksiputkea %1 ei ole</translation>
+    </message>
+    <message>
         <source>there is no property form %1</source>
         <translation>ominaisuuslomaketta %1 ei ole</translation>
     </message>
@@ -68914,6 +72124,10 @@ Lisenssin teksti: %2
     <message>
         <source>there is no shape %1</source>
         <translation>muotoa %1 ei ole</translation>
+    </message>
+    <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>komponentille %2 ei ole levyä, jonka paksuus on %1</translation>
     </message>
     <message>
         <source>there is no simulation study %1</source>
@@ -68980,6 +72194,10 @@ Lisenssin teksti: %2
         <translation>tallennettavaa ei ole: mallissa ei ole liikkuvaa liitosta eikä parametria ole valittu</translation>
     </message>
     <message>
+        <source>there is nothing to delete</source>
+        <translation>poistettavaa ei ole</translation>
+    </message>
+    <message>
         <source>thermal conductivities</source>
         <translation>lämmönjohtavuudet</translation>
     </message>
@@ -69018,6 +72236,22 @@ Lisenssin teksti: %2
     <message>
         <source>these two items take no dimension a click makes</source>
         <translation>näille kahdelle kohteelle ei voi tehdä mittaa napsauttamalla</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>ne eivät ole säteilyn tuloksia</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>ne päättyvät liian aikaisin</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>niissä on liian monta lähdettä</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>ne menevät toistensa sisään</translation>
     </message>
     <message>
         <source>thin extrusion</source>
@@ -69112,6 +72346,18 @@ Lisenssin teksti: %2
         <translation>tämä taitto kääntyy 0 asteesta %1 asteeseen</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>tämä ei ole taajuus arvoineen</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>tämä ei ole mahdollinen taajuus</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>tämä ei ole mahdollinen vaihe</translation>
+    </message>
+    <message>
         <source>this is not a property forms file</source>
         <translation>tämä ei ole ominaisuuslomaketiedosto</translation>
     </message>
@@ -69192,6 +72438,10 @@ Lisenssin teksti: %2
         <translation>tämäntyyppinen liitos ei käytä kenttää thickness</translation>
     </message>
     <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>tällä rivillä ei ole arvoa: se ei ole elementin tiedosto</translation>
+    </message>
+    <message>
         <source>this rip runs along a sketch line on the face</source>
         <translation>tämä repäisy kulkee tahkolla olevaa luonnoksen viivaa pitkin</translation>
     </message>
@@ -69206,6 +72456,14 @@ Lisenssin teksti: %2
     <message>
         <source>this sheet is laid flat approximately, by triangles, so there is no exact shape between its flat pattern and the finished part: Folding shows sheets whose faces develop exactly</source>
         <translation>tämä levy levitetään likimääräisesti kolmioina, joten sen levityksen ja valmiin osan välillä ei ole tarkkaa muotoa: Taittelu näyttää levyjä, joiden tahkot levittyvät tarkasti</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>tämä arvo ei ole luku</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>tämä MitCadin versio ei voi avata sitä</translation>
     </message>
     <message>
         <source>three or more surfaces trimmed by each other in one step, where MitCad trims two</source>
@@ -69234,6 +72492,10 @@ Lisenssin teksti: %2
     <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>aikajanan kohde %1 tuotiin tallennettuina kappaleina</translation>
+    </message>
+    <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>aikajanan kohde %1; se säilyttää paikkansa ilman tulosta</translation>
     </message>
     <message>
         <source>timeline items %1 came in as stored bodies</source>
@@ -69284,12 +72546,20 @@ Lisenssin teksti: %2
         <translation>pinnalle %1 kietomiseksi luonnostason on oltava kartion akselin suuntainen tai sivuttava kartiota</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: tahkolla ei ole origoa, johon ulottua</translation>
+    </message>
+    <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>toleranssi %1: äärellinen luku, joka on suurempi kuin 0</translation>
     </message>
     <message>
         <source>too few turns to give a height: give a rise or a kerf angle instead</source>
         <translation>liian vähän kierroksia korkeuden antamiseen: anna sen sijaan nousu tai uran kulma</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>tässä piirteessä on numeroitu liian monta aluetta: käytä osaan profiileista toista piirrettä</translation>
     </message>
     <message>
         <source>too many nodes</source>
@@ -69364,12 +72634,20 @@ Lisenssin teksti: %2
         <translation>yläkerrokset</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>jättöreunan ohjauskäyrä</translation>
+    </message>
+    <message>
         <source>triangles that cross each other</source>
         <translation>toisensa leikkaavat kolmiot</translation>
     </message>
     <message>
         <source>triangles with no area</source>
         <translation>kolmiot ilman pinta-alaa</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>kolmiolista on jättöreunaa varten: käytä johtoreunassa sovitettua listaa</translation>
     </message>
     <message>
         <source>try %1 at %2, %3 steps, memory low %4 times</source>
@@ -69404,6 +72682,10 @@ Lisenssin teksti: %2
         <translation>profiilissa kaksi käyrää seuraa toisiaan: jokainen käyrä on kahden viivan välissä</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>kahden elementtiryhmän nimi on %1</translation>
+    </message>
+    <message>
         <source>two faces of a corner extended until they meet, which MitCad&apos;s Extend does one at a time</source>
         <translation>nurkan kaksi tahkoa jatkettuina, kunnes ne kohtaavat, minkä MitCadin Jatka tekee yksi kerrallaan</translation>
     </message>
@@ -69414,6 +72696,10 @@ Lisenssin teksti: %2
     <message>
         <source>two hypocycloid discs do not mesh: a hypocycloid disc rolls in a lantern gear&apos;s pins</source>
         <translation>kaksi hyposykloidikiekkoa eivät rynnöstä keskenään: hyposykloidikiekko vierii lyhtypyörän tappien sisällä</translation>
+    </message>
+    <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>kaksi lavan vierekkäistä poikkileikkausta ovat liian erilaiset: lavan pinnat risteävät niiden välissä</translation>
     </message>
     <message>
         <source>two nests have the same id</source>
@@ -69440,6 +72726,22 @@ Lisenssin teksti: %2
         <translation>tässä kaksi ääriviivaa leikkaa toisensa</translation>
     </message>
     <message>
+        <source>two parts have the id %1</source>
+        <translation>kahdella osalla on tunnus %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>kahdella ehjänä pysyvällä jänteen osuudella on sama tunnus</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>kahdella siiven rakenteen osalla on sama tunnus</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>liitoksen kahdella tapilla on sama tunnus</translation>
+    </message>
+    <message>
         <source>two points one after the other are at the same place</source>
         <translation>kaksi peräkkäistä pistettä on samassa paikassa</translation>
     </message>
@@ -69448,12 +72750,20 @@ Lisenssin teksti: %2
         <translation>kaksi peräkkäistä pistettä on samassa paikassa: käyrä ei voi kulkea pisteestä itseensä; valitse jokainen piste kerran tai siirrä yhtä</translation>
     </message>
     <message>
+        <source>two ports are named %1</source>
+        <translation>kahden refleksiputken nimi on %1</translation>
+    </message>
+    <message>
         <source>two pressures are given at one place</source>
         <translation>yhteen paikkaan on annettu kaksi painetta</translation>
     </message>
     <message>
         <source>two sections lie at the same place along the span</source>
         <translation>kaksi profiilia on samassa kohdassa kärkiväliä</translation>
+    </message>
+    <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>kaksi asemaa on samalla säteellä: siirrä ne erilleen tai poista toinen</translation>
     </message>
     <message>
         <source>two symmetry planes across %1</source>
@@ -69494,6 +72804,10 @@ Lisenssin teksti: %2
     <message>
         <source>unions of flat layers in their plane</source>
         <translation>litteiden kerrosten yhdistäminen niiden tasossa</translation>
+    </message>
+    <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>unit_system on metric, inch tai both, ei %1</translation>
     </message>
     <message>
         <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
@@ -69542,6 +72856,10 @@ Lisenssin teksti: %2
     <message>
         <source>upright corners are</source>
         <translation>pystysärmää on</translation>
+    </message>
+    <message>
+        <source>used above %1 Hz</source>
+        <translation>käytetään taajuuden %1 Hz yläpuolella</translation>
     </message>
     <message>
         <source>var drho = m13;
@@ -69596,6 +72914,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vapaamuotoisen kappaleen seinämät rakennettuina niin kuin sen ura on piirretty, minkä vain SolidCraft rakentaa</translation>
     </message>
     <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>seinien, lattioiden ja symmetriatasojen on oltava kohtisuorassa toisiinsa nähden</translation>
+    </message>
+    <message>
         <source>water at %1 °C</source>
         <translation>vesi %1 °C:ssa</translation>
     </message>
@@ -69636,6 +72958,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>sitä, mitä se tekee tahkoilleen, ei luettu</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>linkitetty kohde ei ole siipi</translation>
+    </message>
+    <message>
         <source>what it is when it stands is not a Kv</source>
         <translation>sen pysähdystilan tieto ei ole Kv-arvo</translation>
     </message>
@@ -69668,6 +72994,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>poimittu kohta ei voi osua ensin: jokin muu kappaleiden kohta on alempana, kun se osoittaa alas; %1</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>kohta, josta lähempää tai kauempaa puolta napsautettiin, on kolme lukua</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>missä tangenttijatkuva pyöristys kohtaa kaarevuusjatkuvan nurkan, nurkka liittyy siihen tangenttijatkuvasti (G1) ja muualla kaarevuusjatkuvasti (G2)</translation>
     </message>
@@ -69676,12 +73006,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>sen entinen sijainti suhteessa kokoonpanoon</translation>
     </message>
     <message>
+        <source>where sketches were made</source>
+        <translation>luonnosten tekopaikat</translation>
+    </message>
+    <message>
         <source>where the assembly saved it</source>
         <translation>kokoonpanon tallentama sijainti</translation>
     </message>
     <message>
         <source>where the error is large</source>
         <translation>siellä missä virhe on suuri</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>ensimmäisen elementin suuntaan</translation>
     </message>
     <message>
         <source>whether a thin member buckles in %1 was not worked out: %2</source>
@@ -69728,8 +73066,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>lentokoneen lentosuuntaa ei voi päätellä sen kappaleista; anna suunta eteenpäin</translation>
     </message>
     <message>
+        <source>whose end meets: end, side</source>
+        <translation>jonka pää kohtaa: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>jonka kylki kohdataan: slot, far</translation>
+    </message>
+    <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>siipi: %1 mitataan poiminnoista, ei siivestä</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>passiivisäteilijän kanssa</translation>
+    </message>
+    <message>
         <source>without a propeller the aircraft cannot hold its height</source>
         <translation>ilman potkuria lentokone ei voi pitää korkeuttaan</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>ilman särmää naapuriinsa paneeli “%1” kaartuu niin paljon, että sen poikkileikkaus häviää sen kahden aseman välissä: pienennä jänteen ja kierron eroa, pidennä jänneväliä tai aseta siirtymäksi Taite</translation>
     </message>
     <message>
         <source>without end</source>
@@ -69886,26 +73244,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>edit_render_shot needs the shot&apos;s id</source>
         <translation>edit_render_shot vaatii kuvakulman tunnisteen</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>kohteen %2 päässä %1 on päätykansi: se edellyttää suoraa päätä (poista kansi ensin)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>kohteen %2 pää %1 on jiirattu: päätykansi tulee suoraan päähän</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>kohteen %2 pää %1 on jiirattu: päätykansi tulee suoraan päähän (suorista se ensin Päät-toiminnolla)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>kohteen %2 pää %1 ei kohtaa muuta profiilia %3 mm:n etäisyydellä</translation>
-    </message>
-    <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>pään %1 lyhennyksen on oltava nolla tai enemmän</translation>
     </message>
     <message>
         <source>environment map</source>
@@ -71046,10 +74384,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a wing structure is made in a wing: choose a Wing feature</source>
         <translation>siiven rakenne tehdään siipeen: valitse Siipi-piirre</translation>
-    </message>
-    <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>siiven rakenne tarvitsee riparyhmän tai salon</translation>
     </message>
     <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
@@ -72952,22 +76286,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>pää %1: sen rajausta ei luettu (%2); leikataan sen tallennettua päätytahkoa pitkin</translation>
     </message>
     <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>pää %1: leikkaus ei kohtaa komponenttia</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>pää %1: leikkauksesta ei jää mitään komponentista</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>pää %1: leikkaus jakaa kappaleen; sen ensimmäinen osa säilytetään</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>pää %1: leikkauksen kulma on %2 astetta; sen on oltava 0–89</translation>
-    </message>
-    <message>
         <source>end cap edge</source>
         <translation>päätykannen särmä</translation>
     </message>
@@ -72976,20 +76294,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>päätytahko</translation>
     </message>
     <message>
-        <source>end flat</source>
-        <translation>päädyn tasainen osa</translation>
-    </message>
-    <message>
         <source>end profile</source>
         <translation>loppuprofiili</translation>
     </message>
     <message>
         <source>end radius</source>
         <translation>loppusäde</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>lopun ylimeno</translation>
     </message>
     <message>
         <source>ends before byte %1</source>
@@ -75422,10 +78732,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>the joint of %1 and %2 is stale: a section changed; set the joint again</source>
         <translation>osien %1 ja %2 liitos on vanhentunut poikkileikkauksen muututtua. Aseta liitos uudelleen</translation>
-    </message>
-    <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>osan %1 liitos päässä %2 on vanhentunut, koska vastaviivalla ei enää ole profiilia</translation>
     </message>
     <message>
         <source>the kerfs of the %1 keys overlap: %2 mm across the face each with the clearance, their middles %3 mm apart</source>
@@ -81954,10 +85260,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>on %1 mm etäisyydellä viitteen laatikosta</translation>
     </message>
     <message>
-        <source>light bulb of %1: %2</source>
-        <translation>kohteen %1 lamppu: %2</translation>
-    </message>
-    <message>
         <source>lights.%1: the id cannot change</source>
         <translation>lights.%1: tunniste ei voi muuttua</translation>
     </message>
@@ -86394,10 +89696,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 on BUILDin tekemä</translation>
     </message>
     <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>kohteen %1 pää %2 jätetään suoraksi: %3, jonka se kohtasi, on poistettu.</translation>
-    </message>
-    <message>
         <source>%1&apos;s path needs to be absolute</source>
         <translation>kohteen %1 polun on oltava absoluuttinen</translation>
     </message>
@@ -90772,14 +94070,246 @@ ament_package()
         <translation>sen aukko ei nimeä yhtään tahkoa</translation>
     </message>
     <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>sen verkko tarvitsisi enemmän elementtejä kuin verkottaja tekee: suurempi elementin koko verkottaa sen</translation>
-    </message>
-    <message>
         <source>@page{@bottom-right{content:&quot;%1&quot;;font:8pt sans-serif}}
 </source>
         <translation>@page{@bottom-right{content:&quot;%1&quot;;font:8pt sans-serif}}
 </translation>
+    </message>
+    <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>%1 ja %2 eivät ole liitettyinä: %3.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>Kohdetta %1 ei voi tilata siten, että %2 on asennettuna: se on luettelossa ostettavana komponenttina.</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>%1 peittää reiän, josta avain työnnetään: ruuvia ei voi kiristää.</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>%1 ei sovi kohteeseen %2</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>%1 ei liitä tällä tavalla kohtaavia profiileja</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>%1 ei kerro, mistä sen mitat ovat peräisin (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>%1 ei sovi yhteenkään kirjaston profiiliin</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>kohdassa %1 ei ole syvyyttä eikä kenttää through</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>kohdassa %1 ei ole osaa eikä ruuvia</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>kohdassa %1 ei ole koodia</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>kohteessa %1 ei ole ydinreikää kohteelle %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>kohteessa %1 ei ole ydinreikää kohteen %2 kierteelle</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>kohteella %1 ei ole siellä päätä</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>kohdassa %1 ei ole reikää</translation>
+    </message>
+    <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>kohteella %1 ei ole kiinnityskehystä, josta sitä pidetään</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>kohdassa %1 ei ole nimeä</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>kohteessa %1 ei ole osia</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>kohteessa %1 ei ole uraa sillä sivulla, jolta kohteen %2 reikä alkaa</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>kohteessa %1 ei ole uraa sillä sivulla, jonka toinen profiili kohtaa</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>Piirrettä %1 ei voitu rakentaa mallissa %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>%1 ei kuulu luonnosviivoja pitkin kulkevaan runkoon: liitä se siellä, missä se kohtaa toisen profiilin</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>%1 ei ole kirjastoviittaus ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>%1 ei ole objekti</translation>
+    </message>
+    <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>%1 ei ole niin pitkä kuin nämä profiilit vaativat</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>%1 on jokaisessa urassa, jota sen liitos tarvitsee: sillä ei ole uravalintaa</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>%1 luettelee urajärjestelmät, joihin se sopii (systems)</translation>
+    </message>
+    <message>
+        <source>%1 names no screw</source>
+        <translation>%1 ei nimeä ruuvia</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>%1 tarvitsee yhden profiilin pään toisen kyljessä</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>%1 kertoo, mitä se tekee (holes)</translation>
+    </message>
+    <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>%1 ottaa syysuunnat kohteesta %2</translation>
+    </message>
+    <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>%1.%2 on %3 mm; sen on oltava %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>%1.%2 ei ole true eikä false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>%1.%2 ei ole luettelo</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>%1.%2 nimeää osansa kiinnityskehyksen</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: %3 ei ole kirjaston komponentti</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>%1.at %2 ei ole end eikä side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>%1.axis ei ole x eikä y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>%1.bears_on %2 ei ole lip eikä end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>%1.depth puuttuu</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>%1.diameter puuttuu</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>%1.frame %2 ei ole mikään arvoista profiilille, %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>%1.from_end puuttuu</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: siinä ei ole osaa, joka nojaa</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: %2 ei ole mikään arvoista %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>%1.kind ei ole mikään arvoista simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>%1.on %2 ei ole a eikä b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>%1.seat %2 ei ole lip eikä far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>%1.space %2 ei ole mikään arvoista %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>%1.thread ei ole kierremerkintä</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>%1.turn %2 ei ole along eikä across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>%1.type %2 ei ole mikään arvoista simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: kirjastossa %2 ei ole komponenttia %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: piirrettä %2 ei voitu rakentaa mallissa %3: %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: %2 ei ole liitoksen tunniste (2–64 merkkiä a-z, 0-9 ja -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: %2 ei ole sen kenttä (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: %2 ei ole PNG-kuvan polku</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: komponentilla %2/%3 ei ole konfiguraatiota %4</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: profiilin poikki kulkevalla reiällä on joko sen etäisyys päästä (hole.from_end) tai etäisyys kohdasta, johon liitin nojaa (from_seat)</translation>
+    </message>
+    <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: vain profiilin poikki kulkevalla reiällä (kehys side) on kääntö, etäisyys päästä ja syvyys ytimen ohi</translation>
     </message>
     <message>
         <source>A line of the contour flange&apos;s section has a Measured of its own twice.</source>
@@ -90792,6 +94322,26 @@ ament_package()
     <message>
         <source>Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
         <translation>Pudotuskoe: kappaleet putoavat kovalle lattialle tai kova kuula iskee niihin, ratkaistuna ajan mukaan</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2 ja %3 muussa kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2 ja 1 muussa kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2: heliksi ei mahdu siihen. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Työkalu menee suoraan alas materiaaliin %1 kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Työkalu menee suoraan alas materiaaliin 1 kohdassa: heliksi ei mahdu siihen. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</translation>
     </message>
     <message>
         <source>a drafted face is neither flat, round nor free-form: not translated yet</source>
@@ -90870,8 +94420,24 @@ ament_package()
         <translation>lisätyn mallin kuva jätetään pois: se on geometrialla, jota ei ole kopiossa</translation>
     </message>
     <message>
+        <source>as drawn</source>
+        <translation>kuten piirretty</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>kuten piirretty, parametrin %1 mukaan</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>niin voimakas kuin elementit pystyvät seuraamaan</translation>
+    </message>
+    <message>
         <source>beyond the section&apos;s depth</source>
         <translation>leikkauksen syvyyden ulkopuolella</translation>
+    </message>
+    <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>kappale %1 ei ole kohteen %2 kappale</translation>
     </message>
     <message>
         <source>body{font-family:sans-serif;font-size:10pt;margin:1.5cm;color:#000}
@@ -90912,6 +94478,102 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
 </translation>
     </message>
     <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>kohteen %2 komponentti %1 on muotoon leikatun pään malline: sille ei valita tahkoa eikä merkintöjä</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>liitos %1: %2 on suurempi kuin %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>liitos %1: %2 ei ole PNG-kuva</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>liitos %1: %2 ei ole kansiossa</translation>
+    </message>
+    <message>
+        <source>corner size</source>
+        <translation>nurkan koko</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>%1 mm:n nurkat eivät mahdu levyyn, jonka koko on %2 x %3 mm</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>tietoja, joita tämä MitCadin versio ei voi näyttää</translation>
+    </message>
+    <message>
+        <source>driver data</source>
+        <translation>elementin tiedot</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>mallista puuttuvien komponenttien elementin tiedot jätettiin pois</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>jokainen kartion tahko tarvitsee äärellisen pisteen ja suunnan, jonka pituus on 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>jokainen kartion tahko tarvitsee pisteen ja suunnan</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>jokaisen mitatun impedanssin on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>mitatun käyrän jokaisen arvon on oltava luku: %1</translation>
+    </message>
+    <message>
+        <source>edge distance</source>
+        <translation>reunaetäisyys</translation>
+    </message>
+    <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>kotelon jokainen elementti ja refleksiputki suuntautuu ylös tai alas: valitse suunta kuuntelijaan tutkimuksen asetuksissa</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>jokainen elementti on kytkettävä yhteen vahvistinkanavaan</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>kaikki liitokset on pultattu: ei ole mitään hitsattavaa</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>kaikki liitokset on jo hitsattu</translation>
+    </message>
+    <message>
+        <source>face to set the radius of</source>
+        <translation>tahko, jonka säde asetetaan</translation>
+    </message>
+    <message>
+        <source>faces to set the distance of</source>
+        <translation>tahkot, joiden etäisyys asetetaan</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>tahkot, särmät ja pisteet kuuluvat Laatikko-muodolle; kääritty verhokappale ottaa komponentin tai kappaleita</translation>
+    </message>
+    <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>anna tarkasteltavat tiedot tai komponentti, ei molempia</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>railohitsit piirretään kosmeettisina hitseinä: solidi leikkaisi kahta komponenttiaan</translation>
+    </message>
+    <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>reiät %1 mm:n päässä reunoista eivät mahdu levyyn</translation>
+    </message>
+    <message>
         <source>how it starts and ends was not read</source>
         <translation>sitä, miten se alkaa ja päättyy, ei luettu</translation>
     </message>
@@ -90920,8 +94582,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>sen poikkileikkausten määrää ei luettu</translation>
     </message>
     <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>kohteen %1 uran huulten paksuutta ei tiedetä</translation>
+    </message>
+    <message>
+        <source>in a large wall</source>
+        <translation>suuressa seinässä</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>avoimessa tilassa</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>sisänurkan leikkaus</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>katkohitseillä on sekä pituus että jako</translation>
+    </message>
+    <message>
         <source>it combines %1 bodies, not all of which the history made: a feature that made one is not translated</source>
         <translation>se yhdistää %1 kappaletta, joista historia ei tehnyt kaikkia: piirrettä, joka teki niistä jonkin, ei muunneta</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>se ei sovi tähän profiiliin</translation>
     </message>
     <message>
         <source>it has a draft along a direction that is not square to its sketch: not translated yet</source>
@@ -90968,6 +94654,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>siinä on säiliö “%1”, jota tämä versio ei tunne</translation>
     </message>
     <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>se on liian suuri elementin tiedostoksi</translation>
+    </message>
+    <message>
         <source>it keeps every body there is: it takes nothing away</source>
         <translation>se säilyttää jokaisen kappaleen: se ei poista mitään</translation>
     </message>
@@ -90998,6 +94688,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its guide curves were not read</source>
         <translation>sen ohjauskäyriä ei luettu</translation>
+    </message>
+    <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>sen sisäpäätä ei löytynyt: poimi myös sisäpään reuna</translation>
+    </message>
+    <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>sen mitatulla käyrällä (%1) ei ole pistettä taajuudella %2 Hz, josta alkaen sitä on määrä käyttää</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>elementit eivät mahtuneet sen muistiin</translation>
     </message>
     <message>
         <source>its mesh&apos;s points must be numbers</source>
@@ -91112,6 +94814,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>sen alueiden pisteitä ei luettu</translation>
     </message>
     <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>sen reuna ei ole yhdessä tasossa</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>sen reuna ei sulje sisäänsä mitään</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>sen reunalla ei ole pisteitä</translation>
+    </message>
+    <message>
         <source>its root&apos;s policy: %1</source>
         <translation>sen juuren käytäntö: %1</translation>
     </message>
@@ -91122,6 +94836,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its scale is zero</source>
         <translation>sen skaalaus on nolla</translation>
+    </message>
+    <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>sen ruuvit kuuluvat liitokseen: valitse sen sijaan toinen liitos</translation>
     </message>
     <message>
         <source>its second side is not read: only its first side is taken</source>
@@ -91174,6 +94892,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its sizes and options cannot be kept in the index</source>
         <translation>sen kokoja ja vaihtoehtoja ei voi säilyttää hakemistossa</translation>
+    </message>
+    <message>
+        <source>its sketch does not have it</source>
+        <translation>sitä ei ole sen luonnoksessa</translation>
     </message>
     <message>
         <source>its sketch does not hold one bend line alone: not translated yet</source>
@@ -91262,10 +94984,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its surface&apos;s triangles and faces do not match</source>
         <translation>sen pinnan kolmiot ja tahkot eivät vastaa toisiaan</translation>
-    </message>
-    <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>sen elementtien kokoihin jaettu pinta on liian suuri tarkistettavaksi: suurempi elementin koko verkottaa sen</translation>
     </message>
     <message>
         <source>its surfaces do not run from the leading edge to the trailing edge</source>
@@ -91376,6 +95094,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>jätetty pois 3D-luonnoksesta: %1</translation>
     </message>
     <message>
+        <source>left side</source>
+        <translation>vasen puoli</translation>
+    </message>
+    <message>
         <source>less than one full turn of it is modeled</source>
         <translation>siitä on mallinnettu alle yksi täysi kierros</translation>
     </message>
@@ -91466,6 +95188,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>level flight needs the aircraft&apos;s mass</source>
         <translation>vaakalento tarvitsee lentokoneen massan</translation>
+    </message>
+    <message>
+        <source>library_match needs the list items</source>
+        <translation>library_match tarvitsee luettelon items</translation>
     </message>
     <message>
         <source>limits of %1: returning on release needs a rest value</source>
@@ -91680,6 +95406,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>paikalliset koot</translation>
     </message>
     <message>
+        <source>loss factor</source>
+        <translation>häviökerroin</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>loudspeakers ei ole objekti</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>loudspeakers.components ei ole objekti</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>loudspeakers.version ei ole luku</translation>
+    </message>
+    <message>
         <source>manufacturer part number</source>
         <translation>valmistajan osanumero</translation>
     </message>
@@ -91796,6 +95538,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nimeä verkotettava kappale: mallissa on %1 kappaletta</translation>
     </message>
     <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>nimeä kohteen %1 rakenneosien osa (`part`), koko (`config`), nurkat (`corners`) tai liitos (`connection`)</translation>
+    </message>
+    <message>
         <source>names an invalid platform</source>
         <translation>nimeää virheellisen alustan</translation>
     </message>
@@ -91810,6 +95556,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>needs path</source>
         <translation>tarvitsee kentän path</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>ilmaa ja seinämiä tai säteilyä ei ole valittu: Kotelon vaste ei tarvitse ratkaisua</translation>
     </message>
     <message>
         <source>neither the middle of it nor a side of it lies on its sketch</source>
@@ -91876,12 +95626,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>aikajanan merkin kohdalla ei ole kappaletta</translation>
     </message>
     <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>mikään pultti ei ole riittävän pitkä yhdistämään %1 mm</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>elementin %1 takaa ei löytynyt suljettua ilmaa, eikä kotelon vuotokohtaa löytynyt: etsi levyjen välistä hyvin pientä rakoa</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>elementin %1 takaa ei löytynyt suljettua ilmaa: poimi sen kartion tahkot kohdassa Elementtitiedot, jotta MitCad voi etsiä vuodon</translation>
+    </message>
+    <message>
         <source>no code</source>
         <translation>ei koodia</translation>
     </message>
     <message>
         <source>no component is prescribed</source>
         <translation>yhtään komponenttia ei ole määrätty</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>kotelon ulkopuolella ei ole kartiota eikä refleksiputkea</translation>
     </message>
     <message>
         <source>no cone fits the region</source>
@@ -91904,8 +95670,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>riippuvuussolmua %1 ei ole</translation>
     </message>
     <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>millään elementillä ei ole tällaista arvoa: tiedoston on oltava metreinä, kilogrammoina ja ohmeina</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>tutkimuksen kappaleissa ei ole elementtiä: anna komponentille sen elementin tiedot</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>millään kappaleen särmällä ei ole sen nimeä</translation>
+    </message>
+    <message>
         <source>no edge of the view is there</source>
         <translation>siinä ei ole kuvannon särmää</translation>
+    </message>
+    <message>
+        <source>no face of the body has its name</source>
+        <translation>millään kappaleen tahkolla ei ole sen nimeä</translation>
     </message>
     <message>
         <source>no features are given</source>
@@ -91920,6 +95702,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>hyväksyntöjen kansiota ei tunneta</translation>
     </message>
     <message>
+        <source>no folder to follow %1 from</source>
+        <translation>ei kansiota, josta seurata linkkiä %1</translation>
+    </message>
+    <message>
         <source>no host in the MitCad Cloud address</source>
         <translation>MitCad Cloud -osoitteessa ei ole isäntää</translation>
     </message>
@@ -91930,6 +95716,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no item</source>
         <translation>ei kohdetta</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>yhtään liitosta ei voi hitsata%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>yhtään liitosta ei voi hitsata: %1</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -91954,6 +95748,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no other body could be joined with it</source>
         <translation>mitään muuta kappaletta ei voitu yhdistää siihen</translation>
+    </message>
+    <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>kotelon ympäriltä ei voi tehdä kuvaa näin korkealla taajuudella</translation>
     </message>
     <message>
         <source>no plain face took the grooves&apos; place</source>
@@ -92136,6 +95934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mikään kohteista %1 ei ole korjattava profiilikäyrä</translation>
     </message>
     <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>mitkään komponentit eivät kohtaa: ei ole mitään hitsattavaa</translation>
+    </message>
+    <message>
         <source>none of the picked curves can be repaired: pick profile curves of the sketch&apos;s own, not construction, projected, offset or pattern geometry</source>
         <translation>mitään poimituista käyristä ei voi korjata: poimi luonnoksen omia profiilikäyriä, ei apu-, projisoitua, siirtymä- tai kuviogeometriaa</translation>
     </message>
@@ -92312,6 +96114,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mitään ei jää: työkaluverkko %1 poistaa koko kohteen</translation>
     </message>
     <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>kulmassa %1° (%2) ei ole ratkaistu mitään: kulmat ovat suuntaavuuden askelia</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>sen reunasta ei johda mitään sisään: poimi ulomman suuaukon reuna</translation>
+    </message>
+    <message>
         <source>nothing of the drafting is there to hold on to: click an end, a center or a block&apos;s insertion point</source>
         <translation>kohdassa ei ole 2D-piirtoa, johon kiinnittyä: napsauta päätepistettä, keskipistettä tai lohkon lisäyspistettä</translation>
     </message>
@@ -92328,8 +96138,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sillä ei ole geometriaa eikä tekstiä, jota luonnos voi käyttää</translation>
     </message>
     <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>mikään kaiuttimen ulkopuolella ei liiku</translation>
+    </message>
+    <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>mikään ei viritä koteloa sille taajuudelle tällä aukolla: sen muut aukot tai säteilijän oma ripustus estävät sen</translation>
+    </message>
+    <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
         <translation>ei ole kopioitua liitettävää: kopioi ensin kappaleita tai komponentteja</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>ei millään: se riippuu pehmeästi</translation>
     </message>
     <message>
         <source>object %1 (%2): triangle %3 refers to a vertex beyond the %4 vertices</source>
@@ -92356,8 +96178,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>siirtymäetäisyys</translation>
     </message>
     <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>tahkojen siirtymä, joka säilyttää niiden viereiset pyöristykset</translation>
+    </message>
+    <message>
+        <source>on a floor and against a wall</source>
+        <translation>lattialla ja seinää vasten</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>suurella lattialla</translation>
+    </message>
+    <message>
+        <source>on feet</source>
+        <translation>jaloilla</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>koko pohjallaan</translation>
+    </message>
+    <message>
         <source>once the sketch is solved the simplified spline is further from the original than the tolerance: nothing changes</source>
         <translation>kun luonnos on ratkaistu, yksinkertaistettu splini on alkuperäisestä kauempana kuin toleranssi sallii: mikään ei muutu</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>peräkkäin</translation>
     </message>
     <message>
         <source>one of its edges was not found on the stored bodies</source>
@@ -92370,6 +96216,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only 3MF and STL files take the bodies as one part</source>
         <translation>vain 3MF- ja STL-tiedostot ottavat kappaleet yhtenä osana</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>vain pohjalevy voi olla vaakasuora</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>vain mallitiedostosta linkitetty komponentti voi ottaa nimensä lähteestään</translation>
     </message>
     <message>
         <source>only a conic has a Rho</source>
@@ -92398,6 +96252,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a heat generation, a convection or a radiation names bodies</source>
         <translation>vain lämmöntuotto, konvektio tai säteily nimeää kappaleita</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>vain vaakasuora levy leikkaa rakenneosansa päätä</translation>
     </message>
     <message>
         <source>only a linear or a diameter dimension, or a radius seen from the side, hides one of its ends</source>
@@ -92444,6 +96302,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vain materiaalia lisäävä tai leikkaava pursotus tarkistetaan</translation>
     </message>
     <message>
+        <source>only compared with</source>
+        <translation>vain vertailuun</translation>
+    </message>
+    <message>
         <source>only copies of features take a row&apos;s values: bodies are copied as they are</source>
         <translation>vain piirteiden kopiot ottavat rivin arvot: kappaleet kopioidaan sellaisinaan</translation>
     </message>
@@ -92470,6 +96332,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only splines are fixed curves of a 3D sketch here</source>
         <translation>tässä vain splinit ovat 3D-luonnoksen kiinteitä käyriä</translation>
+    </message>
+    <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>vain kammiot voi näyttää muilla kuin tutkimuksen arvoilla</translation>
+    </message>
+    <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>vain toisen rakenneosan päätylevy on vastinlevy</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>vain säteily tunnetaan muissa kulmissa</translation>
     </message>
     <message>
         <source>only the timeline items asked for were replayed: the other modeling items took the file&apos;s bodies without being replayed</source>
@@ -92582,6 +96456,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>parts without geometry: %1: their files hold no bodies (no B-rep record holds any, their results list none and they have no mesh features)</source>
         <translation>osat ilman geometriaa: %1: niiden tiedostoissa ei ole kappaleita (yhdessäkään B-rep-tietueessa ei ole niitä, niiden tulokset eivät luettele yhtään eikä niillä ole verkkopiirteitä)</translation>
+    </message>
+    <message>
+        <source>passive radiator</source>
+        <translation>passiivisäteilijä</translation>
     </message>
     <message>
         <source>pasted into the component it was cut from: the file&apos;s history keeps the body and adds its copy</source>
@@ -92728,6 +96606,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>poimi jonkin rungon profiilin tahko</translation>
     </message>
     <message>
+        <source>pick a frame, or its members</source>
+        <translation>poimi runko tai sen rakenneosia</translation>
+    </message>
+    <message>
         <source>pick a shaft&apos;s circular end edge or its cylindrical side face (a hole&apos;s rim or wall)</source>
         <translation>poimi akselin ympyränmuotoinen päätysärmä tai sen lieriömäinen sivutahko (reiän reuna tai seinämä)</translation>
     </message>
@@ -92748,6 +96630,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>valitse siirrettävät luonnoksen pisteet tai käyrät</translation>
     </message>
     <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>poimi kohteen %1 pää, johon %2 tulee</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>poimi päät, joihin pohjalevyt tulevat</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>poimi päät, joihin päätylevyt tulevat</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>poimi liitos, jonka päälle jatkoslevy tulee</translation>
+    </message>
+    <message>
         <source>pick the liquid&apos;s surface, a flat face or a plane, or give its height</source>
         <translation>poimi nesteen pinta, tasotahko tai taso, tai anna sen korkeus</translation>
     </message>
@@ -92762,6 +96660,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pick the surfaces to thicken</source>
         <translation>poimi paksunnettavat pinnat</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>poimi kaksi rakenneosaa, joiden väliin kulmalevy tulee</translation>
     </message>
     <message>
         <source>piece %1 is %2 mm high: higher than the bed&apos;s %3 mm</source>
@@ -93750,6 +97652,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>harjalauta</translation>
     </message>
     <message>
+        <source>right side</source>
+        <translation>oikea puoli</translation>
+    </message>
+    <message>
         <source>rigid body mode</source>
         <translation>jäykän kappaleen liike</translation>
     </message>
@@ -94618,6 +98524,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>puolen %1 tahko tiedoston pisteessä ei ole tasomainen, lieriömäinen tai pallomainen (MitCadin tangentti hyväksyy vain ne)</translation>
     </message>
     <message>
+        <source>side by side</source>
+        <translation>rinnakkain</translation>
+    </message>
+    <message>
         <source>side edge</source>
         <translation>sivusärmä</translation>
     </message>
@@ -94830,6 +98740,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>uraa %1 ei luettu</translation>
     </message>
     <message>
+        <source>slot length</source>
+        <translation>uran pituus</translation>
+    </message>
+    <message>
         <source>smallest dihedral angle</source>
         <translation>pienin tahkojen välinen kulma</translation>
     </message>
@@ -94906,12 +98820,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ratkaistu geometrisen toleranssin sisällä: pisteet enintään %1 mm:n päässä tiedoston pisteistä</translation>
     </message>
     <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>joillakin riveillä on vaihe ja toisilla ei</translation>
+    </message>
+    <message>
         <source>someone else is editing it</source>
         <translation>joku muu muokkaa sitä</translation>
     </message>
     <message>
         <source>someone else saved a newer version first</source>
         <translation>joku muu tallensi ensin uudemman version</translation>
+    </message>
+    <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>siinä on jotakin tiellä: poimi myös sisäpään reuna</translation>
     </message>
     <message>
         <source>source_occurrence requires an explicit destination</source>
@@ -95014,16 +98936,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>paikallaan</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>alkukulma</translation>
-    </message>
-    <message>
         <source>start cap edge</source>
         <translation>alkupään päätysärmä</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>tasainen alku</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -95040,10 +98954,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>start radius</source>
         <translation>alkusäde</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>alun siirtymäosa</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -95782,14 +99692,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 %2 mm on alle %3 mm, jonka tulostin pitää avoimena</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm on paksumpi kuin kohteen %3 suurin seinämä, %4 mm</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm on ohuempi kuin kohteen %3 pienin seinämä, %4 mm</translation>
-    </message>
-    <message>
         <source>the %1 are %2 mm across at their thinnest, below the smallest wall of %3 mm</source>
         <translation>vierintäelimet (%1) ovat ohuimmillaan %2 mm, alle pienimmän seinämän %3 mm</translation>
     </message>
@@ -95820,18 +99722,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 could not be computed</source>
         <translation>kohdetta %1 ei voitu laskea</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>leikkaus %1 ei kohtaa komponenttia</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>leikkaus %1 ei jätä komponentista mitään</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>leikkauksen %1 koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -95992,6 +99882,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 of %2 must be above absolute zero</source>
         <translation>kohteen %2 suureen %1 on oltava absoluuttisen nollapisteen yläpuolella</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>kohteen %2 %1 olisi kohteen %3 sisällä</translation>
     </message>
     <message>
         <source>the %1 offset must not be negative, got %2</source>
@@ -96510,6 +100404,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Reynoldsin luku on %1; alle arvon %2 menetelmä ei päde: lentokone on liian pieni tai liian hidas</translation>
     </message>
     <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>STL-tiedoston koko on %1 Mt: Windowsin viipaloijat ja muut ohjelmat, jotka eivät pysty lukemaan yli %2 Mt:n STL-tiedostoja, saattavat ilmoittaa, ettei siinä ole geometriaa; valitse karkeampi tarkkuus tai vie vähemmän kappaleita</translation>
+    </message>
+    <message>
         <source>the SubD has no faces</source>
         <translation>SubD:llä ei ole tahkoja</translation>
     </message>
@@ -96614,8 +100512,56 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sovittu tutkimus ei antanut tuloksia</translation>
     </message>
     <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>ilma ja seinämät ratkaistaan taajuuteen, joka on 50–5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>kotelon sisällä oleva ilma</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>kotelon sisällä olevaa ilmaa ei voitu laskea sen korkeimpaan taajuuteen asti: valitse matalampi</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>kotelon sisällä olevaa ilmaa ei voitu laskea: sen verkossa on liian litteitä elementtejä</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>kotelon sisällä olevaa ilmaa ei ole ratkaistu</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>kotelon ilmaa ei voitu verkottaa: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>ilman verkossa on tahko, jonka elementtiä ei ole</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>ilman verkossa on solmu, jota mikään elementti ei käytä</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>ilman verkossa on nurin kääntynyt elementti</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>ilman verkossa on elementti, jonka solmua ei ole</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>ilman verkossa on elementti ilman aluetta</translation>
+    </message>
+    <message>
         <source>the air&apos;s temperature must be from %1 to %2 °C</source>
         <translation>ilman lämpötilan on oltava välillä %1–%2 °C</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>ilman lämpötilan on oltava -50–80 °C</translation>
     </message>
     <message>
         <source>the aircraft cannot be balanced at any angle; move the center of gravity forward</source>
@@ -96688,6 +100634,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ambient temperature of %1 must not be below absolute zero</source>
         <translation>kohteen %1 ympäristön lämpötila ei saa olla absoluuttisen nollapisteen alapuolella</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>ryhmän %1 vahvistimen on oltava 1–16</translation>
     </message>
     <message>
         <source>the analysis needs a name</source>
@@ -97566,6 +101516,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>leikattava kappale puuttuu tiedostosta (sen viittaus epäonnistui siellä): tiedosto säilyttää välimuistissa olevan tuloksen</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>kappale, jossa refleksiputken %1 reuna on, on kadonnut</translation>
+    </message>
+    <message>
         <source>the body%1</source>
         <translation>kappale%1</translation>
     </message>
@@ -97584,6 +101538,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the body&apos;s threads could not be measured: %1</source>
         <translation>kappaleen kierteitä ei voitu mitata: %1</translation>
+    </message>
+    <message>
+        <source>the bolts are left out: %1</source>
+        <translation>pultit jätetään pois: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>pultit tarvitsevat koon: valitse se tai reikä, joka vastaa jotakin pulttikokoa</translation>
     </message>
     <message>
         <source>the boolean operation failed</source>
@@ -97682,16 +101644,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>reunan luonnos ei tullut mukaan</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>kotelossa ei ole ilmaa</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>kotelossa ei ole ratkaistavaa ilmaa</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>kotelolla ei ole ulkopuolta</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>kotelossa on liian monta seisovaa aaltoa sen korkeimman taajuuden alapuolella: valitse matalampi</translation>
+    </message>
+    <message>
         <source>the box is too small for its board: its %1 has no room</source>
         <translation>laatikko on liian pieni kartongilleen: osalle %1 ei ole tilaa</translation>
+    </message>
+    <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>kotelo vuotaa elementin %1 takana: aukko on kapeimmalta kohdaltaan noin %2 mm leveä</translation>
     </message>
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>tiedoston säilyttämän geometrian laatikko</translation>
     </message>
     <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>kotelolla ilmoineen ja seinämineen ei ole ratkaisua: tarkista sen arvot</translation>
+    </message>
+    <message>
         <source>the box&apos;s blank runs onto itself at these sizes (its %1 and %2): make it lower or wider</source>
         <translation>laatikon aihio menee näillä mitoilla päällekkäin itsensä kanssa (osat %1 ja %2): tee laatikosta matalampi tai leveämpi</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>kotelon seinämillä ei ole tahkoa sisällä olevaa ilmaa vasten</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -98030,6 +102020,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kanavat poistuvat juoksupyörästä %1° pyörimistason ulkopuolelle; laskelma pätee radiaalisille juoksupyörille</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>seinämän tarkistus toisiaan leikkaavien tahkojen varalta ei valmistunut; etsi ne komennolla Tarkista geometria</translation>
+    </message>
+    <message>
         <source>the check that no buckling load was missed met an exact buckling load: ask for another number of modes</source>
         <translation>tarkistus, ettei nurjahduskuormaa jäänyt löytymättä, osui tarkkaan nurjahduskuormaan: pyydä toista ominaismuotojen määrää</translation>
     </message>
@@ -98146,6 +102140,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rajatun kappaleen laajuutta ei tunneta</translation>
     </message>
     <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>kotelon suljettuja tiloja ei löydy: %1</translation>
+    </message>
+    <message>
         <source>the cloud has more than %1 points</source>
         <translation>pilvessä on yli %1 pistettä</translation>
     </message>
@@ -98158,8 +102156,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>materiaalin %1 lämpölaajenemiskerroin ei ole luku</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>kierukan arvon %1 on oltava suurempi kuin nolla, annettiin %2</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>resonanssikorjauksen kelalla on suurempi resistanssi kuin koko korjauksella saa olla: valitse paksumpi kelalanka</translation>
+    </message>
+    <message>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>ryhmän %1 kelalangan on oltava 0,1–5 mm paksu</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
@@ -98342,6 +102344,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>laskenta peruttiin</translation>
     </message>
     <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>tietokoneessa ei ole vapaita säikeitä laskentaan</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>tietokoneessa on liian vähän vapaata muistia kotelon sisällä olevalle ilmalle</translation>
+    </message>
+    <message>
         <source>the condition of %1 cannot be worked out: %2</source>
         <translation>kohteen %1 ehtoa ei voi laskea: %2</translation>
     </message>
@@ -98360,6 +102370,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the conductivities of other bodies</source>
         <translation>muiden kappaleiden johtavuudet</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>kartiossa on enemmän kuin %1 tahkoa</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>elementin %1 kartio ei ole enää sen kappaleissa: poimi sen tahkot uudelleen kohdassa Elementtitiedot</translation>
     </message>
     <message>
         <source>the cone&apos;s radius and top radius are equal (%1): that is a cylinder, use Cylinder</source>
@@ -98534,6 +102552,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>lausekkeina kirjoitetut koordinaatit</translation>
     </message>
     <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>muotoleikkaus ei kerro rakenneosiensa paikkaa</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>muotoleikkaus jättää niiden väliin raon, ja hitsi vaatii, että ne koskettavat toisiaan</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>muotoleikkaus ei jätä rakenneosasta mitään</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>muotoleikkauksen raon on oltava nolla tai suurempi</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>muotoon leikattua päätä ei voi levittää</translation>
+    </message>
+    <message>
         <source>the copied geometry cannot be read</source>
         <translation>kopioitua geometriaa ei voi lukea</translation>
     </message>
@@ -98694,6 +102732,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>leikkaavia käyriä on oltava kaksi tai enemmän</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>jakosuotimessa ei ole elementtiryhmää: lisää ensin ryhmä ja sen suotimet</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>jakosuotimessa ei ole elementtiä, jolla on vaste</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>jakosuotimessa ei ole sovitettavaa suotimen arvoa: lisää suodin tai salli ennallaan pidettävän muuttaminen</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>kupu (%1) jätetään pois: täyttö kulkee vain silmukan ja sen pisteiden kautta (tasossa oleva silmukka täytetään tasolla joka tapauksessa)</translation>
     </message>
@@ -98750,12 +102800,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>käyrää ei ole olemassa</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>käyrällä ei ole arvoa jokaiselle taajuudelleen</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>käyrä ei ole yhdessä tasossa (%1 on %2 mm irti tasosta, joka kulkee kohteiden %3 ja %4 kautta): ripa tai uuma kasvaa käyränsä tasossa</translation>
     </message>
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>käyrässä on nurkka, joka tämän siirtymän pitäisi kiertää; siirrä sen sijaan käyrää, josta se tehtiin</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>käyrällä on arvo, joka ei ole luku</translation>
     </message>
     <message>
         <source>the curve has no direction at the arc&apos;s start</source>
@@ -98910,6 +102968,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jatkettava käyrä on apugeometriaa; piirrä siitä apukaari</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>käyrän taajuudet eivät nouse nollaa suuremmasta arvosta</translation>
+    </message>
+    <message>
         <source>the curved panel has no area</source>
         <translation>kaarevalla paneelilla ei ole pinta-alaa</translation>
     </message>
@@ -99014,6 +103076,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>leikkauksella ei ole normaalia</translation>
     </message>
     <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>leikkaus ei jätä rakenneosasta mitään</translation>
+    </message>
+    <message>
         <source>the cut of %1 is not made: </source>
         <translation>kohteen %1 leikkausta ei tehdä: </translation>
     </message>
@@ -99064,6 +103130,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the cycles of an S-N curve must grow from point to point</source>
         <translation>S–N-käyrän syklien on kasvettava pisteestä pisteeseen</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>vaimennusmateriaali %1 ei ole tutkimuksen kappaleissa</translation>
     </message>
     <message>
         <source>the data ends early</source>
@@ -99276,6 +103346,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>mallin SHA-256 on %1, ei %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>mallin elementin tiedot ovat vioittuneet</translation>
     </message>
     <message>
         <source>the design&apos;s folder cannot be read, so there is no project to copy into</source>
@@ -99498,12 +103572,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>etäisyys muiden käyrien kuin viivojen, ympyröiden ja kaarien välillä</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>tahkojen välisen etäisyyden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>the distance must be greater than zero, got %1</source>
         <translation>etäisyyden on oltava suurempi kuin nolla, annettiin %1</translation>
     </message>
     <message>
         <source>the distance must not be negative</source>
         <translation>etäisyys ei saa olla negatiivinen</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>suuntaavuuden etäisyyden on oltava positiivinen ja enintään 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>äänitason etäisyyden on oltava yli nolla</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>äänitason etäisyyden on oltava positiivinen ja enintään 1000 m</translation>
     </message>
     <message>
         <source>the distance was not decoded</source>
@@ -99672,6 +103762,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the driven dimension (%1) measures nothing, so the dimensions that use it have no value</source>
         <translation>ohjattu mitta (%1) ei mittaa mitään, joten sitä käyttävillä mitoilla ei ole arvoa</translation>
+    </message>
+    <message>
+        <source>the driver data must be an object</source>
+        <translation>elementin tietojen on oltava objekti</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>kohteen %1 elementin tiedot ovat sen mallin tietoja, josta se on tehty; ne muuttuvat vain siellä</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>elementin tietoja ei säilytetty</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>elementin arvo puuttuu eikä seuraa sen muista arvoista: %1</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>elementin arvon on oltava yli nolla: %1</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>elementin arvojen on oltava objekti</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>elementeillä ei ole vastetta tavoitteen alueella</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -99914,6 +104032,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>lopetustavu %1, kun odotettiin arvoa 0</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>pää ei ulotu kohteeseen %1: pidennä rakenneosaa</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>pää ei ulotu koko toiseen rakenneosaan: pidennä rakenneosaa</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>päätä ei löydy</translation>
     </message>
@@ -100136,6 +104262,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face cannot be laid flat: it is %1 curved in two directions%2, so its material would have to stretch and no cutting pattern is made for it; form the part another way (pressing, spinning or wheeling), or design it as separate developable pieces: flat, cylindrical or conical faces</source>
         <translation>tahkoa ei voi levittää: se on kahteen suuntaan kaareva %1%2, joten sen materiaalin pitäisi venyä eikä sille tehdä leikkuukuviota; muotoile osa muulla tavalla (puristamalla, painopyörittämällä tai englanninpyörällä) tai suunnittele se erillisinä levitettävinä osina: tasomaisina, sylinteri- tai kartiotahkoina</translation>
+    </message>
+    <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>tahkolle ei voi asettaa tätä sädettä: ympäröivät tahkot eivät anna sen kasvaa tai pienentyä niin paljon</translation>
     </message>
     <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
@@ -108074,10 +112204,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kohdistettava tahko on kohtisuorassa sijoituksen akseliin: poimi sen suuntainen tahko, kuten akselin tasopinta</translation>
     </message>
     <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>pinnan teki piirre %1 (%2), ei mitta</translation>
-    </message>
-    <message>
         <source>the face width must be greater than zero</source>
         <translation>hammasleveyden on oltava suurempi kuin nolla</translation>
     </message>
@@ -109826,14 +113952,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kierukkakäyrä tarvitsee säteen tai lieriö- tai kartiotahkon, josta säde otetaan</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>kierukkakäyrän arvon %1 on oltava äärellinen luku, saatiin %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>kierukkakäyrän arvon %1 on oltava suurempi kuin nolla, saatiin %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>kierukkakäyrän akselilla ei ole suuntaa</translation>
     </message>
@@ -109848,14 +113966,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the helix path has no length</source>
         <translation>kierukkapolulla ei ole pituutta</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>kierukan arvon %1 on oltava vähintään nollan suuruinen kulma, annettiin %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>kierukan arvon %1 on oltava suurempi kuin nolla, annettiin %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -109954,10 +114064,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>reiällä ei ole sijaintia</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>reikää on muutettava käsin (%1)</translation>
-    </message>
-    <message>
         <source>the hole is in %1 itself: click a hole of another component</source>
         <translation>reikä on komponentissa %1 itsessään: napsauta toisen komponentin reikää</translation>
     </message>
@@ -109968,10 +114074,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the hole is not square to the mount face: its axis must cross the face at a right angle</source>
         <translation>reikä ei ole kohtisuorassa kiinnitystahkoon nähden: sen akselin on leikattava tahko suorassa kulmassa</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>reikä ei osu kohteen %1 seinämään tuossa kohdassa: valitse Profiilin läpi tai etäisyys</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -110990,6 +115092,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Työkalulle liian kapeita rajauksen alueita jätetty pois: %1.</translation>
     </message>
     <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>kohdetta %1 ei voi poistaa täällä</translation>
+    </message>
+    <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>kohdetta %1 ei voitu tehdä uudesta osasta</translation>
+    </message>
+    <message>
         <source>%1 follows a Router Edge of this design: a template cannot hold it.</source>
         <translation>%1 seuraa tämän mallin reunajyrsintää: pohja ei voi sisältää sitä.</translation>
     </message>
@@ -111002,8 +115112,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 reikää</translation>
     </message>
     <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>%1 on liitin: poista se ja liitä liitoskohta toisella</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>%1 on kuvion tekemä kopio: muokkaa kuviota tai poista se</translation>
+    </message>
+    <message>
         <source>%1 is a cut sheet: its components stay on its one sheet</source>
         <translation>%1 on leikkuuarkki: sen komponentit pysyvät sen ainoalla arkilla</translation>
+    </message>
+    <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>%1 on kiinnike: toinen vaihdetaan sen tilalle komennolla build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>%1 on puurungon rakenneosa: vaihda rungon osat kentällä `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>%1 on kiinnitetty komponentti: toinen vaihdetaan sen tilalle työkalulla Korvaa komponentti</translation>
     </message>
     <message>
         <source>%1 is a single-line font: its letters are lines with no inside. Cut them with a Trace, or choose another font.</source>
@@ -111012,6 +115142,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is an outline font: the trace cuts round both sides of each stroke. For one cut a stroke choose a single-line font, for letters as wide as they are drawn a V-Carve.</source>
         <translation>%1 on ääriviivafontti: jäljitys kiertää jokaisen piirron molemmat puolet. Jos haluat yhden työstön piirtoa kohti, valitse yksiviivainen fontti; jos kirjaimet halutaan piirretyn levyisinä, valitse V-kaiverrus.</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>%1 kuuluu välijakoon: kaikki sen rakenneosat muuttuvat sen mukana</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>%1 ei ole Rakenna-osa: sillä ei ole vaihdettavaa osaa</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>%1 ei ole Rakenna-osa: se ei ole enää leikkuuluettelossa</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>%1 ei ole enää tehty kirjasto-osasta: sen malli poistui sen sijoittaneen piirteen mukana</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>%1 ei ole mittaan katkaistu profiili: vain sellainen voi tulla sijoitetun profiilin paikalle</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>%1 ei ole mittaan katkaistu profiili: vain sellaiseen voi vaihtaa toisen osan</translation>
     </message>
     <message>
         <source>%1 is not held enough: it can %2</source>
@@ -111056,6 +115210,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 moves more than ten times the model&apos;s size: a joint lets it turn or slide freely, or its load is far too large</source>
         <translation>%1 siirtyy yli kymmenen kertaa mallin koon verran: liitos antaa sen kiertyä tai liukua vapaasti, tai sen kuorma on aivan liian suuri</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1/%2 komponenttia: lisää hakusanoja kentässä search rajaa niitä, ja offset antaa seuraavat</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1/%2 komponenttia: lisää hakusanoja kentässä search rajaa niitä, ja offset %3 antaa seuraavat</translation>
     </message>
     <message>
         <source>%1 of edge is left: a fixture is in the way.</source>
@@ -111130,6 +115292,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 saavuttaa lämpötilan %2 °C. Varmuuskerroin käyttää huoneenlämpöistä lujuutta, ja useimmat materiaalit ovat kuumina heikompia.</translation>
     </message>
     <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>%1 pysyy paikallaan mutta ei sovi kohteeseen %2: se sopii kohteeseen %3, %4 on %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>%1 pysyy paikallaan: sitä ei voitu sijoittaa uudelleen uuteen osaan (%2)</translation>
+    </message>
+    <message>
         <source>%1 stretches by %2 %, more than the %3 % its material breaks at. It has broken before this, and the results after the break do not hold.</source>
         <translation>%1 venyy %2 %, enemmän kuin %3 %, jossa sen materiaali murtuu. Se on murtunut jo ennen tätä, eivätkä murtumisen jälkeiset tulokset päde.</translation>
     </message>
@@ -111200,6 +115370,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: its tapping can&apos;t be written as %2&apos;s tapping cycle, and a tap is never written as plain moves.</source>
         <translation>%1: sen kierteitystä ei voi kirjoittaa ohjaimen %2 kierteityskiertona, eikä kierretappia koskaan kirjoiteta tavallisina liikkeinä.</translation>
+    </message>
+    <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: sen puuliitokset pysyvät sellaisina kuin ne leikattiin (%2)</translation>
     </message>
     <message>
         <source>%1: its tool needs a bore of at least %2 mm, and goes into one of %3 mm.</source>
@@ -112642,12 +116816,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Työkalu ei mahdu viivan viereen: käytä pienempää tai jäljitä viivaa pitkin.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Työkalu menee suoraan alas kohdassa X%1 Y%2 ja %3 muussa kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Työkalu menee suoraan alas kohdassa X%1 Y%2 ja 1 muussa kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Työkalu menee suoraan alas kohdassa X%1 Y%2: leikattava matka on siinä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
         <translation>Työkalu menee suoraan alas esiporauskohdassa: poraa siihen ensin reikä, joka on vähintään %1 mm leveä ja ulottuu tasolle Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Työkalu menee suoraan alas materiaaliin (%1): heliksi ei mahdu sinne. Aseta Rampin pienin halkaisija, niin tällainen alue jätetään pienemmälle työkalulle.</translation>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Työkalu menee suoraan alas %1 kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Työkalu menee suoraan alas 1 kohdassa: leikattava matka on siinä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</translation>
     </message>
     <message>
         <source>The tool&apos;s tip must be narrower than the tool and its angle between 0 and 180 degrees.</source>
@@ -112720,6 +116910,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a Flat Pattern lies flat: it takes no face</source>
         <translation>levitys on tasossa: se ei ota tahkoa</translation>
+    </message>
+    <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>T-liitoksen valinta on Lähisivu, Kauempi sivu tai Suora: kohteen %2 pää %1 kohtaa kohteen %3 kyljen</translation>
     </message>
     <message>
         <source>a bead of a section this import does not know</source>
@@ -112894,6 +117088,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kehikon rakenneosien välinen kulmalevy, mihin MitCadissa ei ole piirrettä</translation>
     </message>
     <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Upotus: rakenneosan pään on kohdattava toisen kylki, mutta nämä rakenneosat risteävät</translation>
+    </message>
+    <message>
         <source>a jog: two bends a short wall apart in one step, which MitCad has no feature for</source>
         <translation>porrastaivutus: kaksi taivutusta lyhyen seinämän päässä toisistaan yhdellä kertaa, mihin MitCadissa ei ole piirrettä</translation>
     </message>
@@ -112932,6 +117130,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a mesh reduced to fewer triangles: MitCad&apos;s Decimate keeps other triangles than SolidCraft, so it would be another mesh</source>
         <translation>verkko harvennettuna vähempiin kolmioihin: MitCadin Harvenna säilyttää eri kolmiot kuin SolidCraft, joten verkko olisi toinen</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>kiinnitetty komponentti mitataan päästä A, päästä B tai keskeltä</translation>
     </message>
     <message>
         <source>a number without a unit that is added to a parameter is read in millimeters, where the file reads it in the design&apos;s own unit</source>
@@ -112976,6 +117178,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a profile picked by its sides lists no curve, or a curve twice</source>
         <translation>sivujensa perusteella poimittu profiili ei luettele yhtään käyrää tai luettelee käyrän kahdesti</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>rinnakkain sijoitettu profiili mitataan päästä A, päästä B tai keskeltä, ei valinnalla Raon keskikohta</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>rinnakkain sijoitettu profiili on kohteensa suuntainen päästä A alkaen: sillä ei ole kenttää `%1`</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>rinnakkain sijoitettu profiili kulkee kohdettaan pitkin päästä A alkaen: sitä ei voi kääntää</translation>
     </message>
     <message>
         <source>a reference circle is the only reference</source>
@@ -113146,6 +117360,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>2D-piirron kuvannosta poimitaan sen 2D-piirron piste, ei mallin poimintaa</translation>
     </message>
     <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>seinä alkaa sen seinän päästä A, päästä B tai keskeltä, jolla se on</translation>
+    </message>
+    <message>
         <source>a wall that stays a body of its own, where MitCad&apos;s Rib and Web join it to the body</source>
         <translation>seinämä, joka jää omaksi kappaleekseen, kun MitCadin Ripa ja Seinämä liittävät sen kappaleeseen</translation>
     </message>
@@ -113172,6 +117390,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an Equation Curve of %1</source>
         <translation>luonnoksen %1 yhtälökäyrä</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>L-liitoksen valinta on Jiiri, Puskuliitos tai Suora: kohteen %2 pää %1 kohtaa kohteen %3 pään</translation>
     </message>
     <message>
         <source>an angle and a strength the loft arrives at its last section with, measured as MitCad&apos;s loft does not measure them</source>
@@ -113270,6 +117492,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>koska kierukan tahkot rakennetaan nyt osissa</translation>
     </message>
     <message>
+        <source>aspect ratio</source>
+        <translation>sivusuhde</translation>
+    </message>
+    <message>
         <source>assembly instructions need an exploded view</source>
         <translation>kokoamisohje tarvitsee räjäytyskuvannon</translation>
     </message>
@@ -113284,6 +117510,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>block instances became plain geometry: a 3D sketch does not hold a block together</source>
         <translation>lohkojen ilmentymistä tuli tavallista geometriaa: 3D-luonnos ei pidä lohkoa koossa</translation>
+    </message>
+    <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>kappale %1 ei ole enää kohteen %2 linkitetyssä mallissa: sen geometria voi olla nyt toisessa kappaleessa</translation>
     </message>
     <message>
         <source>body %1 is of rubber and cannot be plastic too</source>
@@ -113354,6 +117584,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>break_constraints: `command` on muutos, jota kysytään, ei toinen break_constraints</translation>
     </message>
     <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>komponenttilinkkejä ei voi tarkistaa kohteessa %1: %2; korjaa tämä malli ennen projektin linkkien korjaamista</translation>
+    </message>
+    <message>
         <source>cannot keep a file of the settings profile</source>
         <translation>asetusprofiilin tiedostoa ei voi säilyttää</translation>
     </message>
@@ -113376,6 +117610,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>cannot read a file of your library</source>
         <translation>kirjastosi tiedostoa ei voi lukea</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>polkua %1 ei voi selvittää</translation>
+    </message>
+    <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>tiedostoon %1 ei voi kirjoittaa: sen kansiota ei ole</translation>
     </message>
     <message>
         <source>cannot write a 2D drafting file</source>
@@ -113406,8 +117648,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tahkosta kohotetut solut, kun MitCadin soluruudukko leikkaa ne</translation>
     </message>
     <message>
+        <source>center of gravity</source>
+        <translation>painopiste</translation>
+    </message>
+    <message>
         <source>centered processes</source>
         <translation>keskitetyt prosessit</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>valitse mitattavaksi Siipi tai Siiven rakenne</translation>
     </message>
     <message>
         <source>choose an accepted overlap to remove</source>
@@ -113434,6 +117684,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>napsautusliitoksen ikkunan välys</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>napsauta tasaista tahkoa tai profiilin sivua, johon komponentti kiinnitetään</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>napsauta tahkon kohtaa, johon komponentti tulee</translation>
+    </message>
+    <message>
         <source>component %1 (%2) is missing: %3</source>
         <translation>komponentti %1 (%2) puuttuu: %3</translation>
     </message>
@@ -113446,8 +117704,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>komponentti %1 (%2) on komponentin %3 (%4) päällä</translation>
     </message>
     <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>komponentille %1 on annettu kaksi tiedostoa; anna sille yksi</translation>
+    </message>
+    <message>
         <source>component %1 of %2 is a Flat Pattern: it takes no face</source>
         <translation>kohteen %2 komponentti %1 on levitys: se ei ota tahkoa</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>component on vain uudelle sahaussuunnitelmalle</translation>
     </message>
     <message>
         <source>components added after the instructions were made are moved by no step of the exploded view: every step shows them in place from the start</source>
@@ -113490,8 +117756,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>siihen myöhemmin lisätyt kopiot jatkuvat sen ensimmäisellä välillä</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>kopio %1 ei sovi: %2</translation>
+    </message>
+    <message>
         <source>copy %1 is left without its thread: %2</source>
         <translation>kopio %1 jää ilman kierrettään: %2</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>kopio %1/%2 ei osu tasaiselle tahkolle komponentissa, johon se kiinnitetään, eikä profiilin sivulle</translation>
     </message>
     <message>
         <source>corners each finished their own way, where the import ends every member square to its line</source>
@@ -113500,6 +117774,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>could not be computed</source>
         <translation>ei voitu laskea</translation>
+    </message>
+    <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius tai between (pintatyypit)</translation>
     </message>
     <message>
         <source>curves cross its sections, and the file keeps the curves but not the surface between them: not translated</source>
@@ -113516,6 +117794,114 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>curves that rise or fall along the extrusion&apos;s direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself</source>
         <translation>pursotuksen suunnassa nousevat tai laskevat käyrät kohtaavat kulmassa, jossa niiden kallistetut seinämät päättyvät eri pisteisiin; pyöristä kulma tai pursota kukin käyrä erikseen</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 suurempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 suurempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 pienempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla (Ø%3): tahkon halkaisija on %4 pienempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla (Ø%3): kierre leikkasi tahkon takana olevan seinämän (%4) läpi</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 suurempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 suurempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 pienempi kuin kierteen ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla %3 (Ø%4): tahkon halkaisija on %5 pienempi kuin kierteen ulkohalkaisija; tankoa on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>mukautettu %1 (Ø%2) tahkolla %3 (Ø%4): kierre leikkasi tahkon takana olevan seinämän (%5) läpi</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 suurempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 suurempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 pienempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): reiän halkaisija on %5 pienempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla (Ø%4): kierre leikkasi tahkon takana olevan seinämän (%5) läpi</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 suurempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 suurempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 pienempi kuin kierteen sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): reiän halkaisija on %6 pienempi kuin kierteen sisähalkaisija; reikää on muutettava käsin (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>mukautettu %1 (Ø%2, sisähalkaisija Ø%3) tahkolla %4 (Ø%5): kierre leikkasi tahkon takana olevan seinämän (%6) läpi</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>mukautettu %1, sen kierresarjan seuraava koko skaalatun koon alapuolella, ei sovi skaalattuun akseliin</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>mukautettu %1, sen kierresarjan seuraava koko skaalatun koon alapuolella, on liian pieni skaalattuun reikään</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>mukautettu %1: kierre jakoi kappaleen %2 osaan</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>mukautettu %1: kierre jakoi kappaleen %2 %3 osaan</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>mukautettu %1: kierre ei jättänyt mitään kappaleesta</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>mukautettu %1: kierre ei jättänyt mitään kappaleesta %2</translation>
+    </message>
+    <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>cut_scope.follows on vain erikseen määriteltyä rajausta varten</translation>
     </message>
     <message>
         <source>decal %1 is not drawn: %2</source>
@@ -113558,8 +117944,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jokaisella tarkastustaulukkoon lisätyllä sarakkeella on nimi</translation>
     </message>
     <message>
+        <source>each end of %1</source>
+        <translation>kohteen %1 kumpikin pää</translation>
+    </message>
+    <message>
         <source>each end of the flow data must be an object</source>
         <translation>virtaustietojen jokaisen pään on oltava objekti</translation>
+    </message>
+    <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>kukin näistä: %1 × %2 (%3)</translation>
     </message>
     <message>
         <source>each of the flow data&apos;s %1 needs its %2</source>
@@ -113584,6 +117978,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>edge slots `%1`</source>
         <translation>reunaviillot `%1`</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>reunalista</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>reunalista päättyy siipipaneeliin, jota ei enää ole: valitse sen paneeli uudelleen</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>reunalistalla ei ole suuntaa</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>reunalistalla ei ole pituutta: sen lopun on oltava kauempana tyvestä kuin sen alun</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>reunalista on yhtä syvä kuin siiven jänne tai syvempi: käytä pienempää leveyttä</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>reunalista on siiven rakenteen paneelien ulkopuolella</translation>
     </message>
     <message>
         <source>edges are</source>
@@ -113642,6 +118060,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kohteen %1 jokaiselle tahkolle omia nimiä, saatiin kaksi tahkoa %2</translation>
     </message>
     <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>luonnoksen jokaisella viivalla on jo profiili: poimi viiva, jolla ei ole profiilia</translation>
+    </message>
+    <message>
         <source>every load needs a phase</source>
         <translation>jokainen kuorma tarvitsee vaihekulman</translation>
     </message>
@@ -113666,6 +118088,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jatkettu särmiensä yli pinnan omaa muotoa pitkin: sitä, tekeekö tiedosto niin, ei luettu</translation>
     </message>
     <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>kappaleen %2 tahko %1: ei haettu, koska tuonnin aikaraja oli umpeutunut</translation>
+    </message>
+    <message>
         <source>faces along an axis</source>
         <translation>tahkot akselin suunnassa</translation>
     </message>
@@ -113680,6 +118106,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
         <translation>kohdetta %1 edeltävät piirteet käyttävät kohteen %2 sijaintia: %3. Ne muuttuisivat ilman kohdetta %4, joten se jää aikajanalle</translation>
+    </message>
+    <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>komponentin %1 jäljelle jäävät piirteet käyttävät sen kappaleita, joita on muutettu näiden piirteiden jälkeen: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>muiden komponenttien piirteet muuttavat kohteessa %1 olevien komponenttien kappaleita: niistä ei voi tehdä yhtä kappaletta komponenttia kohti niin kauan</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>muiden komponenttien piirteet käyttävät komponentin %1 kappaleita, joita on muutettu näiden piirteiden jälkeen: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>muiden komponenttien piirteet käyttävät kohteessa %1 olevien piilotettujen komponenttien kappaleita, joita on muutettu tai siirretty näiden piirteiden jälkeen: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>muiden komponenttien piirteet käyttävät kohteessa %1 olevien komponenttien kappaleita, joita on muutettu tai siirretty näiden piirteiden jälkeen: sen historiaa ei voi hylätä litistäen niin kauan</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>muiden komponenttien piirteet kuluttavat komponentin %1 kappaleita: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>piirteet, joista kohteen %1 peltikappaleet tai BUILD-osat rakentuvat, käyttävät siinä olevien komponenttien kappaleita, joita on muutettu tai siirretty näiden piirteiden jälkeen: sen historiaa ei voi hylätä litistäen niin kauan</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>jäljelle jäävät piirteet käyttävät komponentin %1 kappaleita, jotka myöhemmät piirteet ovat kuluttaneet tai korvanneet: sen historiaa ei voi hylätä niin kauan</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): kentän &quot;folder&quot; on oltava merkkijono</translation>
     </message>
     <message>
         <source>fewer than two cuts on %1</source>
@@ -113738,6 +118200,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>päätellään koosta, nopeudesta ja materiaaleista</translation>
     </message>
     <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>löydetty; osa sen piirteistä ei vielä rakennu</translation>
+    </message>
+    <message>
         <source>frame members trimmed by each other, which MitCad has no feature for</source>
         <translation>toistensa katkaisemat kehikon rakenneosat, mihin MitCadissa ei ole piirrettä</translation>
     </message>
@@ -113760,6 +118226,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>give %1 or the text of an airfoil file, not both</source>
         <translation>anna %1 tai siipiprofiilitiedoston teksti, ei molempia</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>anna `component` yhdelle osalle tai `components` usealle, ei molempia</translation>
     </message>
     <message>
         <source>give a component or an occurrence, not both</source>
@@ -113994,6 +118464,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>se ei voi olla arvossa %1: sen alue on %2–%3</translation>
     </message>
     <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>sitä ei voi kiinnittää siihen, mihin kuvio sen sijoittaa: se on tahkon ulkopuolella tai kallellaan</translation>
+    </message>
+    <message>
         <source>it cannot be set to %1: it takes %2 to %3</source>
         <translation>sitä ei voi asettaa arvoon %1: se ottaa arvot %2–%3</translation>
     </message>
@@ -114008,6 +118482,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it comes apart along picked edges, where MitCad&apos;s Unstitch takes faces off</source>
         <translation>se irtoaa poimittuja särmiä pitkin, kun MitCadin Pura ompelu irrottaa tahkoja</translation>
+    </message>
+    <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>se vertaa tuloksia tai parametreja, joita mikään komento ei anna</translation>
     </message>
     <message>
         <source>it could not be read from the file</source>
@@ -114154,6 +118632,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>se mitataan useammasta kuin kahdesta särmästä</translation>
     </message>
     <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>se ei ole enää mallin levyosa</translation>
+    </message>
+    <message>
         <source>it is not a cooling&apos;s results file</source>
         <translation>se ei ole jäähdytyksen tulostiedosto</translation>
     </message>
@@ -114220,6 +118702,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it leaves the two halves as bodies of their own, where MitCad&apos;s Draft keeps one body</source>
         <translation>se jättää puoliskot omiksi kappaleikseen, kun MitCadin Päästö säilyttää yhden kappaleen</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>se makaa tasolla: sen akseli on %1 mm pisteen yläpuolella, jotta se lepää siinä. Jos haluat akselin pisteeseen, anna piste saman verran alempana</translation>
     </message>
     <message>
         <source>it makes a body of each wall, where MitCad&apos;s Midsurface joins them into one</source>
@@ -114386,8 +118872,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>se kiertyy pistettä kohti akselin ympäri, jota mikään mallin geometria ei sisällä, joten molempien kautta kulkevaa tasoa ei voi tehdä</translation>
     </message>
     <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>se käyttää mallin omaa materiaalia, jota komentosarja ei tee</translation>
+    </message>
+    <message>
         <source>it uses a sketch an earlier feature uses too: not translated yet</source>
         <translation>se käyttää luonnosta, jota aiempikin piirre käyttää: ei vielä muunneta</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>se käyttää tutkimusta %1, jota komentosarja ei tee ennen sitä</translation>
     </message>
     <message>
         <source>it was measured with “%1”, whose density is not given</source>
@@ -114438,6 +118932,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sen %1 on korvaajan samannimisen komponentin</translation>
     </message>
     <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>sen %1 on uuden osan %2 samassa kohdassa sen poikkileikkausta</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>sen %1 on uuden osan samanniminen %2</translation>
+    </message>
+    <message>
         <source>its %1 is the replacement&apos;s %2 matched by order: check that it is the right one</source>
         <translation>sen %1 on korvaajan %2, valittu järjestyksen perusteella: tarkista, että se on oikea</translation>
     </message>
@@ -114460,6 +118962,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its 3D loops name no sketch</source>
         <translation>sen 3D-silmukat eivät nimeä luonnosta</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>sen levityksessä ei ole ääriviivaa</translation>
     </message>
     <message>
         <source>its Kv at %1 is not given</source>
@@ -114754,6 +119260,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sen materiaali %1 ei ole MitCadin materiaaleja: kappaleet tuotiin ilman materiaalia</translation>
     </message>
     <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>sen verkko vaatisi enemmän elementtejä kuin verkottaja tekee: karkeammilla verkon kooilla niitä tarvitaan vähemmän</translation>
+    </message>
+    <message>
         <source>its mount frame %1 is the replacement&apos;s mount frame at the same place</source>
         <translation>sen kiinnityskehys %1 on korvaajan samassa paikassa oleva kiinnityskehys</translation>
     </message>
@@ -114910,6 +119420,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sen poikkileikkaus on luonnoksen profiili, ja MitCadin kierukka pyyhkäisee ympyrää, neliötä tai kolmiota</translation>
     </message>
     <message>
+        <source>its section lies outside the wing</source>
+        <translation>sen poikkileikkaus on siiven ulkopuolella</translation>
+    </message>
+    <message>
         <source>its setting needs a set value</source>
         <translation>sen asetus tarvitsee asetusarvon</translation>
     </message>
@@ -114966,8 +119480,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sen lujittuminen nopeuden mukaan tarvitsee vähintään kertoimen 0 ja venymänopeuden, joka on yli 0</translation>
     </message>
     <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>sen pinta on elementtien kokoihin jaettuna liian suuri tarkistettavaksi: karkeammat verkon koot jakavat sitä vähemmän</translation>
+    </message>
+    <message>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>sen pinnat eivät sulkeudu solidiksi: muuta sen paksuutta tai osuutta jänteestä</translation>
+    </message>
+    <message>
         <source>its tangent modulus must be 0 or more</source>
         <translation>sen tangenttimoduulin on oltava vähintään 0</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>sen paksuutta ei tiedetä</translation>
     </message>
     <message>
         <source>its thread %1 is of a form that is not one of MitCad&apos;s</source>
@@ -115002,6 +119528,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sen kaksi seinämää ovat levyn kahdella paneelilla, joten paneelien välinen taivutus osuu nurkkaan, ja tiedosto päättää taivutukset siinä toisin kuin kaksi saman paneelin laippaa</translation>
     </message>
     <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>sen seinämät ovat liian ohuita näiden verkon kokojen elementeille</translation>
+    </message>
+    <message>
         <source>its walls do not stand at right angles to the sheet and to each other: the file then cuts their slanted ends through the bends too, where MitCad&apos;s Corner Seam runs the walls on square to the line they meet on</source>
         <translation>sen seinämät eivät ole suorassa kulmassa levyyn ja toisiinsa nähden: tiedosto leikkaa silloin niiden vinot päät myös taivutusten läpi, kun taas MitCadin Nurkkasauma jatkaa seinämät kohtisuoraan viivaan, jolla ne kohtaavat</translation>
     </message>
@@ -115030,8 +119560,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>liitos %1: suhde jätetään pois: %2</translation>
     </message>
     <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>komponentin %1 liitokset tai muut kokoonpanopiirteet käyttävät sen kappaleita, joita on muutettu niiden jälkeen: sen historiaa ei voi hylätä ilman litistystä niin kauan</translation>
+    </message>
+    <message>
         <source>kept for the copies of it: the results of %1 features; %2 other evaluated results (%3 MiB) released</source>
         <translation>säilytetty sen kopioita varten: %1 piirteen tulokset; muita laskettuja tuloksia vapautettu %2 (%3 MiB)</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>säilytetty vaimennettuna määrittelyineen, jota ei rakennettu täällä</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>säilytetty määrittelyineen, joka ei rakennu täällä</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>säilytetty määrittelyineen, joka ei vielä rakennu: huomautus kertoo syyn</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>säilytetty määrittelyineen, joka ei vielä rakennu: huomautukset kertovat syyn</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>säilytetty määrittelyineen, jonka tulos ei ole sama kuin tiedoston</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>säilytetty määrittelyineen; sen tulosta ei verrattu tiedoston tulokseen, koska sitä edeltävä kohde ei anna tiedoston kappaleita</translation>
     </message>
     <message>
         <source>kerf angle</source>
@@ -115048,6 +119606,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement or acceleration</source>
         <translation>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement tai acceleration</translation>
+    </message>
+    <message>
+        <source>leading guide curve</source>
+        <translation>johtoreunan ohjauskäyrä</translation>
     </message>
     <message>
         <source>less than a second</source>
@@ -115086,6 +119648,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>library sheet rules give every value: leave out `%1`</source>
         <translation>kirjaston levysäännöt antavat jokaisen arvon: jätä `%1` pois</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>näkyvyyskytkimet: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>kevennysaukot on tarkoitettu riparyhmälle, jota rakenteessa ei ole</translation>
     </message>
     <message>
         <source>living hinge</source>
@@ -115144,6 +119714,18 @@ let gained = rho * (speeds - j * over);
         <translation>vastinpiste %1: %2</translation>
     </message>
     <message>
+        <source>mean aerodynamic chord</source>
+        <translation>aerodynaaminen keskijänne</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: edge on tahkon suora särmä</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: reference on 1 tai 2</translation>
+    </message>
+    <message>
         <source>members between picked points, without a sketch line to run along</source>
         <translation>rakenneosat poimittujen pisteiden välillä ilman luonnosviivaa, jota pitkin kulkea</translation>
     </message>
@@ -115184,8 +119766,16 @@ let gained = rho * (speeds - j * over);
         <translation>tahkojen siirto ei jätä kappaletta</translation>
     </message>
     <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>nimeä kohteen %1 rakenneosien osa (`part`), koko (`config`) tai nurkat (`corners`)</translation>
+        <source>name the stations to remove</source>
+        <translation>nimeä poistettavat asemat</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>nimeä, miksi komponentit vaihtuvat: osa, rivi (`config`) tai vaihtoehtojen arvot (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>nimeä muokattava: `component` tai usealle `components`</translation>
     </message>
     <message>
         <source>names features: the manifest gives the size itself</source>
@@ -115208,6 +119798,14 @@ let gained = rho * (speeds - j * over);
         <translation>seinämän takasärmä ei ole yhdenkään etusärmän takana</translation>
     </message>
     <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>ei pyökin tekstuurisarjaa: lähin vaalea, suorasyinen viilu</translation>
+    </message>
+    <message>
+        <source>no body yet: its features do not build</source>
+        <translation>ei vielä kappaletta: sen piirteet eivät rakennu</translation>
+    </message>
+    <message>
         <source>no corners selected</source>
         <translation>nurkkia ei ole valittu</translation>
     </message>
@@ -115218,6 +119816,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>no curve of the sketch crosses the curve&apos;s extension: pick the other end, or a plane or face to extend it to</source>
         <translation>mikään luonnoksen käyrä ei leikkaa käyrän jatketta: poimi toinen pää tai taso tai tahko, johon sitä jatketaan</translation>
+    </message>
+    <message>
+        <source>no definition was read</source>
+        <translation>määrittelyä ei luettu</translation>
     </message>
     <message>
         <source>no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse or a spline is not projected</source>
@@ -115300,8 +119902,16 @@ let gained = rho * (speeds - j * over);
         <translation>sen käyrien poimituilla puolilla ei ole profiilia</translation>
     </message>
     <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>esikatseltavana ei ole potkuria, joka tekee lavan</translation>
+    </message>
+    <message>
         <source>no safety factor is wanted</source>
         <translation>varmuuskerrointa ei vaadita</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>mikään kohteen %1 ruuvi ei ole niin pitkä kuin nämä profiilit vaativat</translation>
     </message>
     <message>
         <source>no seam of the part fits this groove%1</source>
@@ -115332,8 +119942,16 @@ let gained = rho * (speeds - j * over);
         <translation>alueelle ei mahdu yhtään viiltoa: käytä lyhyempiä viiltoja, pienempää väliä tai reunavaraa tai suurempaa aluetta</translation>
     </message>
     <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>mikään kohteen %1 ura ei ole kohdassa, jossa kohteen %2 ydin kohtaa sen</translation>
+    </message>
+    <message>
         <source>no smooth curve follows the points of the airfoil file%1. Look for a mistyped coordinate, or smooth the points</source>
         <translation>mikään sileä käyrä ei seuraa siipiprofiilitiedoston pisteitä%1. Etsi väärin kirjoitettua koordinaattia tai tasoita pisteitä</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>asemaa %1 ei ole</translation>
     </message>
     <message>
         <source>no such attachment</source>
@@ -115372,6 +119990,10 @@ let gained = rho * (speeds - j * over);
         <translation>ei yhtään arvoon %1 asti</translation>
     </message>
     <message>
+        <source>normal or surface</source>
+        <translation>normal tai surface</translation>
+    </message>
+    <message>
         <source>normal to the faces is taken only when curves are projected onto faces or bodies</source>
         <translation>kohtisuoraan tahkoihin on käytettävissä vain, kun käyriä projisoidaan tahkoille tai kappaleille</translation>
     </message>
@@ -115390,6 +120012,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>not a file of sheet rules</source>
         <translation>ei ole levysääntötiedosto</translation>
+    </message>
+    <message>
+        <source>not every feature is in the script</source>
+        <translation>kaikki piirteet eivät ole komentosarjassa</translation>
     </message>
     <message>
         <source>not kept as block instances: %1</source>
@@ -115428,6 +120054,26 @@ let gained = rho * (speeds - j * over);
         <translation>sen häviöstä ei tiedetä mitään</translation>
     </message>
     <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>ohjainpinnasta ei jää mitään sen saranoiden viereen</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>saranasta ei jää mitään sen tapin ympärille</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>rivasta ei jää mitään verhousten alle ja ohjainpintojen viereen</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>salosta ei jää mitään saranan viereen</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>alueesta ei jää mitään jäljelle</translation>
+    </message>
+    <message>
         <source>nothing is left of the curves at this distance: use a smaller one</source>
         <translation>käyristä ei jää mitään tällä etäisyydellä: käytä pienempää</translation>
     </message>
@@ -115446,6 +120092,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>nothing to extend %1 to</source>
         <translation>ei mitään, mihin jatkaa kohdetta %1</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>mitään ei muunnettu</translation>
     </message>
     <message>
         <source>nowhere on the faces does their draft along the direction change through that angle: pick another angle, direction or other faces</source>
@@ -115508,12 +120158,32 @@ let gained = rho * (speeds - j * over);
         <translation>yhdellä sen tahkoista ei ole ääriviivaa</translation>
     </message>
     <message>
+        <source>one of its round faces is gone</source>
+        <translation>yksi sen pyöreistä tahkoista on poistunut</translation>
+    </message>
+    <message>
         <source>one of its two bends is not an edge flange&apos;s: its wall ends another way than a flange&apos;s does, and the corner would not be the same shape</source>
         <translation>toinen sen kahdesta taivutuksesta ei ole särmälaipan: sen seinämä päättyy toisin kuin laipan, eikä nurkasta tulisi samanmuotoista</translation>
     </message>
     <message>
+        <source>one of its values is missing</source>
+        <translation>yksi sen arvoista puuttuu</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>yhtä valituista alueista ei voi tehdä: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>yhtä valituista alueista ei voi tehdä: %1</translation>
+    </message>
+    <message>
         <source>one piece of metal</source>
         <translation>yhtenäinen metallikappale</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>yhden aseman siipiprofiililla on terävä jättöreuna ja toisen ei: valitse potkurille terävä jättöreuna tai jättöreunan oma paksuus</translation>
     </message>
     <message>
         <source>one straight line lies in many planes, and this one is parallel to none of the sketch&apos;s XY, YZ and ZX planes: pick it with a curve that joins it</source>
@@ -115530,6 +120200,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only %1 timeline entries are at position %2, not %3</source>
         <translation>kohdassa %2 on vain %1 aikajanan merkintää, ei %3</translation>
+    </message>
+    <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>vain pursotuksella ja pyöräytyksellä on toiminto %1, joka tekee jokaisesta valitusta alueesta oman: käytä toimintoa %2</translation>
     </message>
     <message>
         <source>only a 2D sketch can be copied</source>
@@ -115554,6 +120228,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only a butt weld&apos;s or a flange&apos;s end has a gap</source>
         <translation>vain päittäishitsin tai laipan päällä on rako</translation>
+    </message>
+    <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>vain ympyrällä, kaarella tai pyöristetyllä tahkolla on lähempi ja kauempi puoli</translation>
+    </message>
+    <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>vain mitalla on tarkastuskehys arvonsa ympärillä</translation>
     </message>
     <message>
         <source>only a fillet weld has a penetration</source>
@@ -115674,6 +120356,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>origin point</source>
         <translation>origopiste</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>muut komponentit ovat kohteessa %1 olevien komponenttien peilikuvia: sen historiaa ei voi hylätä litistäen niin kauan</translation>
     </message>
     <message>
         <source>other curves of the sketch cut into the picked text&apos;s letters</source>
@@ -115804,6 +120490,46 @@ let gained = rho * (speeds - j * over);
         <translation>piping: vaihtoehdon %2 arvo %1 ei ole luettelossa</translation>
     </message>
     <message>
+        <source>place is for rigid joints</source>
+        <translation>place on jäykkiä liitoksia varten</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: kohteen %1 on oltava tahkon särmä</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: %1 on eri komponentissa kuin origo b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: %1 ei ota suuntaa eikä kehyksen ohitusta</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: paikka mitataan särmistä tai ympyrästä</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: paikka mitataan kahdesta särmästä</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: origon b on oltava tasaisella tahkolla</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: toward tarvitsee kentän center eikä ota kenttää align</translation>
+    </message>
+    <message>
+        <source>planform area</source>
+        <translation>siipipinta-ala</translation>
+    </message>
+    <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>preserve_history säilyttää piirteet, jotka eivät rakennu, ja no_fallback jättää ne pois: anna vain toinen</translation>
+    </message>
+    <message>
         <source>print_textures is for 3MF and STL files</source>
         <translation>print_textures on 3MF- ja STL-tiedostoille</translation>
     </message>
@@ -115814,6 +120540,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>printed rubber (%1) is calculated as solid: its infill, walls and layers are not in this study</source>
         <translation>tulostettu kumi (%1) lasketaan umpinaisena: sen täyttö, seinämät ja kerrokset eivät ole tässä tutkimuksessa</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>siivenkärjen profiili: %1</translation>
     </message>
     <message>
         <source>projected with the link off, their sources not kept: %1</source>
@@ -115832,12 +120562,28 @@ let gained = rho * (speeds - j * over);
         <translation>propyleeniglykoli %1 massa-%</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>säde %1 mm ei ole välillä %2–%3 mm</translation>
+    </message>
+    <message>
         <source>rebuilt surfaces</source>
         <translation>uudelleen muodostetut pinnat</translation>
     </message>
     <message>
+        <source>recognized curves</source>
+        <translation>tunnistetut käyrät</translation>
+    </message>
+    <message>
         <source>refinement stopped</source>
         <translation>tihennys pysähtyi</translation>
+    </message>
+    <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>repair_links tarvitsee kentän &quot;links&quot;, jonka jokaisessa kohdassa on &quot;from&quot; ja &quot;to&quot;</translation>
+    </message>
+    <message>
+        <source>rib count</source>
+        <translation>ripojen määrä</translation>
     </message>
     <message>
         <source>rim is</source>
@@ -115856,6 +120602,10 @@ let gained = rho * (speeds - j * over);
         <translation>tyviprofiili: %1</translation>
     </message>
     <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>pyöreät asemat tulevat ensin, lavan tyveen: jokin sisempi asema ei ole pyöreä</translation>
+    </message>
+    <message>
         <source>rows of thin slots that let a plate bend, which MitCad has no feature for (its Kerf Cuts do not go through)</source>
         <translation>rivejä kapeita uria, joiden ansiosta levy taipuu, mihin MitCadissa ei ole piirrettä (sen Taivutusurat eivät mene läpi)</translation>
     </message>
@@ -115866,6 +120616,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>rubber_law: %1 is no law: neo_hookean, mooney_rivlin or yeoh</source>
         <translation>rubber_law: %1 ei ole materiaalilaki: neo_hookean, mooney_rivlin tai yeoh</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>search (nimen, tunnisteen, luokan tai kirjaston sanoja), library tai category luettelee komponentit; detail: true antaa niiden vaihtoehdot ja rivit</translation>
     </message>
     <message>
         <source>second leg</source>
@@ -115932,12 +120686,20 @@ let gained = rho * (speeds - j * over);
         <translation>leikkauksen syvyys</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>valitse vähintään yksi muunnettava solidi</translation>
+    </message>
+    <message>
         <source>select the curves of the flange profile</source>
         <translation>valitse laipan profiilin käyrät</translation>
     </message>
     <message>
         <source>select the edges the flange runs along</source>
         <translation>valitse särmät, joita pitkin laippa kulkee</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>erilliset napa- ja lapakappaleet ovat uusia kappaleita: liitä muihin kappaleisiin sen sijaan yksi yhtenäinen solidi tai yksittäinen lapa</translation>
     </message>
     <message>
         <source>settings sync is off on this computer</source>
@@ -115948,8 +120710,16 @@ let gained = rho * (speeds - j * over);
         <translation>useita 3D-käyriä, jotka jakavat sen tahkot kerralla, kun MitCadin Jaa tahko ottaa yhden</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>useita komponentteja muokataan yhdessä niiden osassa, rivissä ja vaihtoehtojen arvoissa: muokkaa kenttää `%1` yhdessä komponentissa</translation>
+    </message>
+    <message>
         <source>several faces of a body that cut as one sheet, where MitCad&apos;s Split Body cuts by one face after another</source>
         <translation>kappaleen useita tahkoja, jotka leikkaavat yhtenä levynä, kun MitCadin Jaa kappale leikkaa tahko kerrallaan</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>usean piirteen nimi on %1: anna tarkoittamasi piirre sen uid-tunnisteella</translation>
     </message>
     <message>
         <source>several parts inside it have flow data, and there are none for the whole of it</source>
@@ -116032,10 +120802,6 @@ let gained = rho * (speeds - j * over);
         <translation>viillon leveys</translation>
     </message>
     <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>napsautusliitoksen varsi</translation>
-    </message>
-    <message>
         <source>snap fit&apos;s window</source>
         <translation>napsautusliitoksen ikkuna</translation>
     </message>
@@ -116056,6 +120822,10 @@ let gained = rho * (speeds - j * over);
         <translation>osa sen poimimista särmistä ei ole nurkkia, jotka se vapauttaa</translation>
     </message>
     <message>
+        <source>spar length</source>
+        <translation>salkojen pituus</translation>
+    </message>
+    <message>
         <source>spline handles</source>
         <translation>splinin kahvat</translation>
     </message>
@@ -116066,6 +120836,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>split line</source>
         <translation>jakoviiva</translation>
+    </message>
+    <message>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>standards_regions on luettelo arvoista international, europe, north_america, japan, korea, china ja india, ei %1</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>asema %1 on luettelossa useammin kuin kerran</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>asema %1: säde %2 mm tulee säteen %3 mm jälkeen</translation>
     </message>
     <message>
         <source>stopped before it was checked: by its voxels it has a safety factor of %1 of the %2 wanted</source>
@@ -116082,6 +120864,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>stopped: this shape holds, but a lighter one may be found: Solve looks on</source>
         <translation>pysäytetty: tämä muoto kestää, mutta kevyempi voi löytyä: Ratkaise jatkaa etsintää</translation>
+    </message>
+    <message>
+        <source>structure mass</source>
+        <translation>rakenteen massa</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>rakenteen tilavuus</translation>
     </message>
     <message>
         <source>sub-assemblies nest too deep: its components are left out</source>
@@ -116108,6 +120898,10 @@ let gained = rho * (speeds - j * over);
         <translation>tuki %1: sen siirtymä on jatkuva, ja sen arvoksi oletetaan nolla</translation>
     </message>
     <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>vaimennettu tiedostossa; sen määrittely ei rakennu täällä; ei tarkistettu tiedoston historiaa vasten</translation>
+    </message>
+    <message>
         <source>surface cut</source>
         <translation>pintaleikkaus</translation>
     </message>
@@ -116126,6 +120920,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>tabs of one plate through slots of another, spaced along the line they meet on, which MitCad has no feature for (its Finger Joint divides the whole edge)</source>
         <translation>levyn kielekkeet toisen levyn urien läpi välein pitkin viivaa, jolla ne kohtaavat, mihin MitCadissa ei ole piirrettä (sen Sormiliitos jakaa koko särmän)</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>liitoksen poistaminen ei ota toista liitosta</translation>
     </message>
     <message>
         <source>tangency at inner sections: section %1 is listed more than once</source>
@@ -116206,6 +121004,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the 6A-series airfoils are the families 63A, 64A and 65A, such as 63A409</source>
         <translation>6A-sarjan siipiprofiilien perheet ovat 63A, 64A ja 65A, esimerkiksi 63A409</translation>
+    </message>
+    <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>Rakenna-toiminto ei ole enää mallissa</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>Rakenna-osa on nyt tehty toisesta kirjasto-osasta, mutta sen liitokset ja pituudet sekä siihen sijoitetut osat pysyvät vanhan osan mukaisina: vaihda sijoitettu osa komennolla build_edit ja kentällä `part`, joka siirtää ne mukana</translation>
+    </message>
+    <message>
+        <source>the Origin folder</source>
+        <translation>Origo-kansio</translation>
     </message>
     <message>
         <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
@@ -116348,6 +121158,14 @@ let gained = rho * (speeds - j * over);
         <translation>numero sijoitetaan merkintänsä viereen, mutta arkki ei piirrä merkintää</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>siiven ja kärkisiivekkeen välinen taive on pidempi kuin koko kärkisiiveke: käytä pienempää liitossädettä tai suurempaa korkeutta</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>siiven ja kärkisiivekkeen välinen taive on jyrkempi kuin poikkileikkauksen paksuus sallii, joten sen sisäpuoli menisi itsensä päälle: käytä suurempaa liitossädettä</translation>
+    </message>
+    <message>
         <source>the bend board&apos;s amount must be from 0 to 100, got %1</source>
         <translation>Taivuta lauta -piirteen määrän on oltava 0–100, saatiin %1</translation>
     </message>
@@ -116364,8 +121182,80 @@ let gained = rho * (speeds - j * over);
         <translation>taivutetusta laudasta ei tule yhtä solidia</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>ohjainpinnan viisteen, neutraalikulman ja liikealueen on oltava alle 90 astetta</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Lintulovi: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Lintulovi: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Lintulovi: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Lintulovi: %1</translation>
+    </message>
+    <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>lapakulmat kiertävät lapaa yli 90 asteen asemiensa välissä tai päätä kohti: käytä pienempiä askelia niiden välillä</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>lapa on liian leveä potkurin halkaisijalle: käytä kapeampia jänteitä tai suurempaa halkaisijaa</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>lapa kiertyy tai muuttuu pituussuunnassaan liian nopeasti mallinnettavaksi: käytä pidempää siirtymää tai pienempiä askelia asemien välillä</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>lavan viimeisen aseman on oltava siipiprofiili</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>lavan tyvi on liian leveä navalle: käytä suurempaa napaa tai kapeampaa tyveä</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>lavan poikkileikkauksia ei voitu tehdä</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>lavan solidi ei vastaa poikkileikkauksiaan: muuta kiertoa, jänteitä tai profiileja</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>lavoista ja navasta ei synny yhtä solidia: käytä suurempaa napaa tai pienempää tyveä</translation>
+    </message>
+    <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>lapoja ei voitu liittää napaan: käytä erillisiä kappaleita tai muuta tyven poikkileikkausta tai napaa</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>lavat osuvat toisiinsa: käytä vähemmän lapoja, kapeampia lapoja, suurempaa napaa tai jyrkempää kulmaa</translation>
+    </message>
+    <message>
         <source>the blank drawing template is missing</source>
         <translation>tyhjä piirustuspohja puuttuu</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>navan pyöristys on yhtä liitettyä solidia varten: erillisillä kappaleilla ei ole pyöristettävää särmää</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>navan ja lapojen välistä pyöristystä ei voitu tehdä: käytä pienempää pyöristyssädettä, pidempää napaa tai pyöreämpää tyveä</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>navan pyöristyssäteen on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the block it is in is not in the drawing</source>
@@ -116416,6 +121306,10 @@ let gained = rho * (speeds - j * over);
         <translation>kappaleet ovat mallintimen versiota %1, jota tämä tuonti ei lue</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>kappaleet lähetetään yhtenä objektina ja tulostetaan eri arvoilla, ja viipaloija pitää yhden arvon koko objektille: arvo jätettiin pois, joten viipaloija käyttää projektin arvoa tai omaa oletustaan; lähetä kappaleet erillisinä objekteina tai anna niille samat arvot</translation>
+    </message>
+    <message>
         <source>the bodies do not overlap: there is nothing to accept</source>
         <translation>kappaleet eivät ole päällekkäin: hyväksyttävää ei ole</translation>
     </message>
@@ -116424,12 +121318,40 @@ let gained = rho * (speeds - j * over);
         <translation>kappaleet putoavat kovalle lattialle</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>kohteen %1 kappaleet tulostetaan eri arvoilla, ja viipaloija pitää yhden arvon koko objektille: arvo jätettiin siitä pois, joten viipaloija käyttää projektin arvoa tai omaa oletustaan; lähetä kappaleet erillisinä objekteina tai anna niille samat arvot</translation>
+    </message>
+    <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>kappaleet ovat päällekkäin vain toisiinsa sopivien kierteidensä kohdalla: hyväksyttävää ei ole</translation>
     </message>
     <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>kappaleet tulostetaan eri arvoilla, ja viipaloija pitää yhden arvon koko projektille: käytetään ensimmäisen kappaleen arvoa tai viipaloijan omaa, jos ensimmäisellä kappaleella ei ole arvoa; lähetä kappaleet eri alustoilla, tiedosto kullekin alustalle, tai anna niille samat arvot</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>kappaleiden ulkoasut: %1</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>kappaleiden nimet, ulkoasut ja sijainnit</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>kappaleiden tulostusasetuksissa on eri arvoja, joille MitCadissa ei ole asetusta, ja projekti saa kustakin yhden kaikille kappaleilleen: ensimmäisen kappaleen arvon tai viipaloijan oman, jos ensimmäisellä kappaleella ei ole arvoa; lähetä kappaleet eri alustoilla, tiedosto kullekin alustalle, tai aseta muut arvot viipaloijassa</translation>
+    </message>
+    <message>
         <source>the bodies&apos; speeds must be numbers</source>
         <translation>kappaleiden nopeuksien on oltava lukuja</translation>
+    </message>
+    <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>napsautettu kappale on verkko: komponentti kiinnitetään solidin tasaiseen tahkoon</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>napsautettu kappale on pintakappale: komponentti kiinnitetään solidin tasaiseen tahkoon</translation>
     </message>
     <message>
         <source>the body could not be copied at this step of the timeline</source>
@@ -116456,12 +121378,20 @@ let gained = rho * (speeds - j * over);
         <translation>kappaleella on pyöristettyjä tai vinoja tahkoja, jotka se päästää tai jättää omien sääntöjensä mukaan, kun MitCadin Päästö ottaa sille annetut tahkot</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>kappale ei ole enää mallissa</translation>
+    </message>
+    <message>
         <source>the body it cuts was not read</source>
         <translation>sen leikkaamaa kappaletta ei luettu</translation>
     </message>
     <message>
         <source>the body it rounds has no shape</source>
         <translation>sen pyöristämällä kappaleella ei ole muotoa</translation>
+    </message>
+    <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>sen käyttämä kappale ei ole enää kohteen %1 linkitetyssä mallissa: geometria voi olla nyt toisessa kappaleessa, joten poimi geometria uudelleen</translation>
     </message>
     <message>
         <source>the body it works on was not found</source>
@@ -116472,8 +121402,28 @@ let gained = rho * (speeds - j * over);
         <translation>kappaleen tahkot ja sen verkko eivät vastaa toisiaan</translation>
     </message>
     <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>akselireikä katkaisee potkurin osiin: käytä pienempää akselireikää tai suurempaa napaa</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>akselireikä on liian suuri navalle: jätä niiden väliin seinämä</translation>
+    </message>
+    <message>
         <source>the bore of the junction&apos;s common end is not given</source>
         <translation>liitoskohdan yhteisen pään sisähalkaisijaa ei ole annettu</translation>
+    </message>
+    <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>akselireiän halkaisijan on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>tornin seinämä (%1 mm) on paksumpi kuin säännön %2 suurin seinämä (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>tornin seinämä (%1 mm) on ohuempi kuin säännön %2 pienin seinämä (%3 mm)</translation>
     </message>
     <message>
         <source>the bottom diameter must be greater than zero</source>
@@ -116544,6 +121494,10 @@ let gained = rho * (speeds - j * over);
         <translation>kuvantoon piirretyn ympyrän tai kaaren keskipiste on piste, josta lineaarinen tai koordinaattimitta mittaa</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>keskipisteet ovat samassa pisteessä: valitse suunnaksi Vaakasuora, Pystysuora tai särmä</translation>
+    </message>
+    <message>
         <source>the changes do not begin with the current mark</source>
         <translation>muutokset eivät ala nykyisestä merkistä</translation>
     </message>
@@ -116556,6 +121510,10 @@ let gained = rho * (speeds - j * over);
         <translation>kohteeseen %1 kohteen %2 jälkeen tehtyjä muutoksia ei voi erottaa toisistaan</translation>
     </message>
     <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>kärkisiivekkeen kärjen jänne on nolla tai liian lyhyt mallinnettavaksi</translation>
+    </message>
+    <message>
         <source>the chord is not a construction line</source>
         <translation>jänne ei ole apuviiva</translation>
     </message>
@@ -116564,16 +121522,88 @@ let gained = rho * (speeds - j * over);
         <translation>siipiprofiilin jänteen pituuden on oltava suurempi kuin nolla</translation>
     </message>
     <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>valittu tiedosto ei ole MitCad-malli, jonka voi lukea</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>valittu tiedosto ei ole piirilevy, jonka voi lukea</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>valittu tiedosto on projektin ulkopuolella, joten linkkiä ei seurattaisi; siirrä se ensin projektiin</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>valittu tiedosto on tämä malli: malli ei voi olla oma komponenttinsa</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>valittu tiedosto linkittää tämän mallin, joten tästä mallista tulisi oma komponenttinsa</translation>
+    </message>
+    <message>
         <source>the circle or arc drawn in the view is gone</source>
         <translation>kuvantoon piirretty ympyrä tai kaari on poistunut</translation>
+    </message>
+    <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>liitostangon välys ei saa olla negatiivinen, ja sen holkin seinämän on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>kloonin komponenttia ei luotu</translation>
     </message>
     <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>suljettu profiili ei ole siipiprofiili: se tarvitsee pyöreän johtoreunan, jättöreunan, joka on nurkka tai lyhyt suora särmä, ja niiden väliin kaksi pintaa, jotka eivät käänny takaisin</translation>
+    </message>
+    <message>
         <source>the coefficient of friction must not be negative</source>
         <translation>kitkakerroin ei saa olla negatiivinen</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>kierukan halkaisijan on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>kierukan lopun siirtymän on oltava kulma, joka on vähintään nolla</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>kierukan tasaisen lopun on oltava kulma, joka on vähintään nolla</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>kierukan tasaisen lopun on oltava alle täysi kierros, muuten kierukka on itsensä päällä</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>kierukan tasaisen alun on oltava kulma, joka on vähintään nolla</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>kierukan tasaisen alun on oltava alle täysi kierros, muuten kierukka on itsensä päällä</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>kierukan korkeuden on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>kierukan nousun on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>kierukan kierrosmäärän on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>kierukan poikkileikkauksen koon on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>kierukan alun siirtymän on oltava kulma, joka on vähintään nolla</translation>
     </message>
     <message>
         <source>the column %1 of the table %2 has a text where a number belongs</source>
@@ -116592,8 +121622,20 @@ let gained = rho * (speeds - j * over);
         <translation>komento tarvitsee arvon &quot;designs&quot;</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>napsautettu komponentti sisältää kiinnitettävän komponentin: napsauta toisen komponentin tahkoa</translation>
+    </message>
+    <message>
+        <source>the component is no Build part</source>
+        <translation>komponentti ei ole Rakenna-osa</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>komponentti ei ole liitin: se ei tuo kiinnikkeitä</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>komponentti ei ole linkitetty malli; vain tiedostosta linkitetyllä mallilla on etsittävä tiedosto</translation>
     </message>
     <message>
         <source>the component it mates with has no such keyway: pick the shaft&apos;s keyway</source>
@@ -116616,8 +121658,28 @@ let gained = rho * (speeds - j * over);
         <translation>komponentit seuraavat korvatun komponentin kuviota, jota korvaajalla ei ole; anna niille toinen seurattava kuvio</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>komponenttien Origo-kansiot</translation>
+    </message>
+    <message>
         <source>the compression failed</source>
         <translation>pakkaus epäonnistui</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>tietokoneessa on liian vähän vapaata muistia tähän analyysiin</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>tietokoneessa on liian vähän vapaata muistia tähän analyysiin: sulje muita ohjelmia tai suurenna arvoa Elementin koko kohdassa Verkotusasetukset</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>tietokoneessa on liian vähän vapaata muistia tähän analyysiin: sulje muita ohjelmia tai suurenna arvoa Vokselin koko kohdassa Optimoi täyttö</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>tietokoneessa on liian vähän vapaata muistia tähän analyysiin: sulje muita ohjelmia tai suurenna arvoa Vokselin koko kohdassa Topologia-asetukset</translation>
     </message>
     <message>
         <source>the conical face has no material</source>
@@ -116626,6 +121688,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the conical face has no surface there</source>
         <translation>kartiotahkolla ei ole pintaa siinä kohdassa</translation>
+    </message>
+    <message>
+        <source>the connection cannot be shown here</source>
+        <translation>liitosta ei voi näyttää täällä</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>liitoksen reiällä ei ole mitään, mihin se perustuisi</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>liitoksen reikä: %1</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>liitos: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -116668,6 +121746,10 @@ let gained = rho * (speeds - j * over);
         <translation>siipiprofiilin käyrien sisemmät ohjauspisteet syntyvät ja häviävät sen muodon mukana: käytä käyriä, niiden päitä, jännettä, kiertokeskiötä tai neljännesjännepistettä</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>muunnettuja verkkokappaleita ei voitu piilottaa: %1</translation>
+    </message>
+    <message>
         <source>the cooling values cannot be read: %1</source>
         <translation>jäähdytyksen arvoja ei voi lukea: %1</translation>
     </message>
@@ -116684,12 +121766,24 @@ let gained = rho * (speeds - j * over);
         <translation>sen pois jättämät kopiot ovat ne, joilla on nyt nämä numerot: kopioiden määrän muuttaminen numeroi ne uudelleen</translation>
     </message>
     <message>
+        <source>the copy lands on no flat face</source>
+        <translation>kopio ei osu tasaiselle tahkolle</translation>
+    </message>
+    <message>
         <source>the copy of the first surface did not come in</source>
         <translation>ensimmäisen pinnan kopio ei tullut mukaan</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>kohteen %1 ydinreikä ei ole sen kokoinen kuin kohteen %2 kierre tarvitsee</translation>
+    </message>
+    <message>
         <source>the corner is not on a face of the sheet a cut is laid into</source>
         <translation>nurkka ei ole levyn tahkolla, johon leikkaus on tehty</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>kevennysaukkojen nurkkasäteen on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the corner relief where its two bends meet is not cut</source>
@@ -116772,6 +121866,14 @@ let gained = rho * (speeds - j * over);
         <translation>käyrät kääntyvät takaisin kulmassa, jossa kallistetut seinämät eivät kohtaa; aseta päästöksi 0 tai muuta käyriä</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
         <source>the cut parts a flat face of the sheet the contour roll joins in pieces: the sheet stays one piece</source>
         <translation>leikkaus jakaa muotorullauksen liitoslevyn tasaisen tahkon osiin: levy pysyy yhtenä kappaleena</translation>
     </message>
@@ -116790,6 +121892,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cut runs across an arc of the contour roll&apos;s profile that Across Bends does not list: add that bend, or keep the cut within the region its sketch lies on</source>
         <translation>leikkaus ylittää muotorullauksen profiilin kaaren, jota Taivutusten yli ei luettele: lisää se taivutus tai pidä leikkaus sen alueen sisällä, jolla sen luonnos on</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>leikkauksen koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat part of the swept flange or of a flat face of its sheet</source>
@@ -116814,6 +121920,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cylinder they are cut in was not read</source>
         <translation>lieriötä, johon ne on leikattu, ei luettu</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Poikkiura: leikkauksen koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the damping must be from 0.01 % to 50 % of critical damping</source>
@@ -116844,6 +121954,10 @@ let gained = rho * (speeds - j * over);
         <translation>tulosteen ulkoasun syvyys on 0–%1 mm</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>johdettuja kappaleita ei voitu piilottaa: %1</translation>
+    </message>
+    <message>
         <source>the design cannot be exported in the background</source>
         <translation>mallia ei voi viedä taustalla</translation>
     </message>
@@ -116858,6 +121972,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design has no %1</source>
         <translation>mallissa ei ole kohdetta %1</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>mallissa ei ole enää komponenttia %1</translation>
     </message>
     <message>
         <source>the design has no accepted overlap %1</source>
@@ -116876,8 +121994,32 @@ let gained = rho * (speeds - j * over);
         <translation>mallissa on tulostusalustoja: anna alusta, jota suutinmääritykset koskevat</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>mallia ei ole vielä tallennettu, joten sen linkeillä ei ole lähtökansiota; tallenna malli ensin</translation>
+    </message>
+    <message>
+        <source>the design kept before that taken</source>
+        <translation>otettiin ennen tätä vaihetta talteen jätetty malli</translation>
+    </message>
+    <message>
         <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
         <translation>siipiprofiilin mitoitusnostovoimakertoimen on oltava 0–2, esimerkiksi 0.3</translation>
+    </message>
+    <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>mallissa ei enää ole kirjasto-osaa, josta %1 on tehty: anna sille osa, joka sen pitäisi olla</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>mallissa on nyt %1 × %2</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>valitun tiedoston mallia ei voitu ottaa</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>mallissa ei ole sijoitettua solidia %1</translation>
     </message>
     <message>
         <source>the design&apos;s Export on Save settings are damaged</source>
@@ -116890,6 +122032,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the detail of a print appearance is from %1 to %2 mm</source>
         <translation>tulosteen ulkoasun yksityiskohtien koko on %1–%2 mm</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>liitoksen tappien halkaisijan ja syvyyden on oltava suurempia kuin nolla</translation>
     </message>
     <message>
         <source>the diameter must be greater than zero</source>
@@ -116948,8 +122094,16 @@ let gained = rho * (speeds - j * over);
         <translation>piirtojärjestys lohkolle, jota piirustuksessa ei ole</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>sen käyttämää särmää ei löytynyt, kun kohteen %1 linkitetty malli luettiin uudelleen: poimi särmä uudelleen</translation>
+    </message>
+    <message>
         <source>the edge lies beyond the section&apos;s depth</source>
         <translation>särmä on leikkauksen syvyyden ulkopuolella</translation>
+    </message>
+    <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>särmä tai reikä, josta komponentti on sijoitettu, on poistunut: sen komponentti korvattiin tai sitä muutettiin, eikä mikään siinä vastaa sitä; sijoita komponentti uudelleen</translation>
     </message>
     <message>
         <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
@@ -116974,6 +122128,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the edge that hits first is not in the mesh</source>
         <translation>ensimmäisenä osuva särmä ei ole verkossa</translation>
+    </message>
+    <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>särmä, jonka mukaan komponentti suunnataan, on kohtisuorassa tahkoon nähden</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>reunasahaus muuttui</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>reunasahauksen on oltava 0–500 mm</translation>
     </message>
     <message>
         <source>the edges a joint origin&apos;s corner is between do not meet</source>
@@ -117024,6 +122190,22 @@ let gained = rho * (speeds - j * over);
         <translation>sen pyöristämä pää ei kohtaa molempia sivuja särmässä</translation>
     </message>
     <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>kohteen %1 pää ei ole suora: %2 tarvitsee suoran pään</translation>
+    </message>
+    <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>siivenkärjen pään profiili piirretään siiven oman komponentin luonnokseen</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>onton kuoren päätyseinämät ovat paksumpia kuin sen paneelit: käytä ohuempia seinämiä</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>onton kuoren päätyseinämien on oltava paksumpia kuin nolla</translation>
+    </message>
+    <message>
         <source>the explode view %1</source>
         <translation>räjäytyskuvanto %1</translation>
     </message>
@@ -117040,6 +122222,26 @@ let gained = rho * (speeds - j * over);
         <translation>malliin tallennetun vientikansion on oltava mallin oman kansion tai sen projektin sisällä</translation>
     </message>
     <message>
+        <source>the face clicked cannot be read</source>
+        <translation>napsautettua tahkoa ei voi lukea</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>napsautettua tahkoa ei voi lukea: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>napsautettu tahko ei ole tasainen: komponentti kiinnitetään tasaiseen tahkoon</translation>
+    </message>
+    <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>tahkolla ei ole kahta suoraa särmää, joista mitata</translation>
+    </message>
+    <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>tahko ei ole pyöreä: mittaa sen särmistä tai keskikohdasta</translation>
+    </message>
+    <message>
         <source>the face it extends up to: %1</source>
         <translation>tahko, johon asti se jatkuu: %1</translation>
     </message>
@@ -117048,12 +122250,20 @@ let gained = rho * (speeds - j * over);
         <translation>sen kierteittämä tahko ei ole lieriö</translation>
     </message>
     <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>sen käyttämää tahkoa ei löytynyt, kun kohteen %1 linkitetty malli luettiin uudelleen: poimi tahko uudelleen</translation>
+    </message>
+    <message>
         <source>the face of the edge path is not there any more</source>
         <translation>särmäpolun tahkoa ei ole enää olemassa</translation>
     </message>
     <message>
         <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
         <translation>kohteen %1 tahko on kaareva: valitse tasomainen tahko, piste, ympyrän särmä tai akseli</translation>
+    </message>
+    <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>poimittua tahkoa ei enää ole: napsauta toista</translation>
     </message>
     <message>
         <source>the face reaches %1&#xa0;mm past the revolve axis, and the turn up to the object is half a turn or more</source>
@@ -117066,6 +122276,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face that hits first goes around the body: pick an edge or a corner, or %1</source>
         <translation>ensimmäisenä osuva tahko kiertää kappaleen ympäri: poimi särmä tai nurkka, tai %1</translation>
+    </message>
+    <message>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>tahko on tehty kokoonpanoleikkauksella ja on vain tässä esiintymässä: aseta Reiät kohteessa -kentän arvoksi Vain tämä esiintymä</translation>
     </message>
     <message>
         <source>the faces %1 lie on one surface but stay apart: joined, the body would not be valid</source>
@@ -117240,6 +122454,10 @@ let gained = rho * (speeds - j * over);
         <translation>tiedoston otsikkolohko ei pääty</translation>
     </message>
     <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>tiedoston historia ei näytä sen tekemää muutosta yli geometrisen toleranssin (%1 mm), eikä sen määrittely tuota samaa</translation>
+    </message>
+    <message>
         <source>the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it</source>
         <translation>pyöristys on rakennettu 0,1 % pyydettyä pienempänä ja jättää suikaleen tahkosta, joka sen pitäisi poistaa: geometriaydin ei pysty rakentamaan sitä täsmällisessä koossa</translation>
     </message>
@@ -117272,6 +122490,10 @@ let gained = rho * (speeds - j * over);
         <translation>suodatussäteen on oltava positiivinen</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>ensimmäiset %1 kappaleen luettelosta %2: rajaa niitä kentällä %3, katso kunkin paikka antamalla geometry: true tai lue eteenpäin kentillä offset ja limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>ensimmäinen ja viimeinen poiminta eivät ole yhdensuuntaiset: valitse ketjun suunta</translation>
     </message>
@@ -117290,6 +122512,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
         <translation>nelinumeroisen NACA-koodin kaksi ensimmäistä numeroa ovat kaarevuus ja sen paikka: symmetrisellä siipiprofiililla molemmat ovat nollia (0012), muilla kumpikaan ei ole nolla (2412)</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>reunalistan sovitteen välys ei saa olla negatiivinen</translation>
     </message>
     <message>
         <source>the fixed face is not a face of the contour roll whose arcs are opened</source>
@@ -117428,6 +122654,18 @@ let gained = rho * (speeds - j * over);
         <translation>taitetun levyn tahkot eivät sulkeudu (suljettu %1, särmän poikkeama %2 mm)</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>siiven osien kansiota ei ole: valitse kansio</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>kansion nimeä ei voi lukea tekstinä</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>kansioiden silmät</translation>
+    </message>
+    <message>
         <source>the folding of %1: %2</source>
         <translation>kohteen %1 taittelu: %2</translation>
     </message>
@@ -117438,6 +122676,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frame has no features to group</source>
         <translation>rungossa ei ole ryhmiteltäviä piirteitä</translation>
+    </message>
+    <message>
+        <source>the frame has no members</source>
+        <translation>rungossa ei ole rakenneosia</translation>
     </message>
     <message>
         <source>the frame of a text cannot be turned in a 3D sketch</source>
@@ -117532,6 +122774,14 @@ let gained = rho * (speeds - j * over);
         <translation>geometriaydin ei osaa projisoida profiileja levylle</translation>
     </message>
     <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>geometriaydin ei palannut tuonnin viimeisistä vaiheista (%1 s); malli tuodaan ilman niitä: sen kappaleiden ja luonnosten nimiä, ulkoasuja, näkyvyyksiä ja kansioita sekä sijainteja toisten asiakirjojen sisällä voi puuttua</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>geometriaydin ei palannut mallin kääntämisestä Z ylöspäin (%1 s); malli tuodaan niin kuin se mallinnettiin</translation>
+    </message>
+    <message>
         <source>the geometry of its axis is not in the explode view&apos;s component</source>
         <translation>sen akselin geometria ei ole räjäytyskuvannon komponentissa</translation>
     </message>
@@ -117556,6 +122806,10 @@ let gained = rho * (speeds - j * over);
         <translation>ruudukossa olisi %1 vokselia, enemmän kuin %2: käytä suurempia vokseleita</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Ura: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>the groove&apos;s options are names of the part&apos;s parameters</source>
         <translation>uran vaihtoehdot ovat osan parametrien nimiä</translation>
     </message>
@@ -117570,6 +122824,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the grooves&apos; faces would not become one plain cylinder</source>
         <translation>urien tahkoista ei tulisi yhtä sileää sylinteriä</translation>
+    </message>
+    <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>navan siirtymän kasvun on oltava 1–3-kertainen poikkileikkaukseen nähden</translation>
+    </message>
+    <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Puolilimiliitos: leikkauksen koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the handle&apos;s tip is held on a point; move the point or delete the constraint to change the tangent</source>
@@ -117604,6 +122866,38 @@ let gained = rho * (speeds - j * over);
         <translation>korkeuden on oltava välillä %1–%2 m</translation>
     </message>
     <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>kierukkakäyrän kasvun on oltava äärellinen luku, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>kierukkakäyrän nousun on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>kierukkakäyrän säteen on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>kierukkakäyrän kierrosmäärän on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>kierukkakäyrän alkukulman on oltava äärellinen luku, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>kierukka on liian pitkä tälle profiilille: käytä vähemmän kierroksia</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>kierukan tasaisen lopun on oltava kulma, joka on vähintään nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>kierukan lopun siirtymän on oltava kulma, joka on vähintään nolla, annettiin %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s gap between turns must not be negative</source>
         <translation>kierukan kierrosten väli ei saa olla negatiivinen</translation>
     </message>
@@ -117612,8 +122906,24 @@ let gained = rho * (speeds - j * over);
         <translation>kierukan korkeus</translation>
     </message>
     <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>kierukan nousun on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>kierukan kierrosmäärän on oltava suurempi kuin nolla, annettiin %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s rise per turn</source>
         <translation>kierukan nousu kierrosta kohden</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>kierukan tasaisen alun on oltava kulma, joka on vähintään nolla, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>kierukan alun siirtymän on oltava kulma, joka on vähintään nolla, annettiin %1</translation>
     </message>
     <message>
         <source>the helix&apos;s turns</source>
@@ -117624,8 +122934,24 @@ let gained = rho * (speeds - j * over);
         <translation>kierukan kierrokset menevät päällekkäin %1 mm: tällä säteellä se tarvitsee vähintään %2 mm:n nousun kierrosta kohden (uran kulma vähintään %3°)</translation>
     </message>
     <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>ohjainpinnan saranaraon on oltava suurempi kuin nolla, eikä sen päätyvälys saa olla negatiivinen</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>saranassa on %1 viiltoa, enemmän kuin ne %2, jotka yksi Elävä sarana leikkaa: käytä pidempiä viiltoja, suurempaa rivijakoa tai pienempää aluetta</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>ohjainpinnan saranalinja on jänteellä johto- ja jättöreunan välissä</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>kohteen %1 saranoiden määrän on oltava kokonaisluku 1–%2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>ohjainpinnan saranat eivät mahdu vierekkäin: käytä vähemmän tai kapeampia saranoita</translation>
     </message>
     <message>
         <source>the history state before the feature</source>
@@ -117646,6 +122972,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>reikä on poimittua geometriaa tai kiinnityskehys, jonka `frame` nimeää: anna toinen niistä</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>reikä ei kohtaa siinä kohteen %1 seinämää: valitse Läpi tai etäisyys</translation>
     </message>
     <message>
         <source>the hole picked has no axis</source>
@@ -117672,8 +123002,48 @@ let gained = rho * (speeds - j * over);
         <translation>reiät eivät ole samalla ympyrällä, joten merkinnässä ei ole jakoympyrän riviä</translation>
     </message>
     <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Upotus: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Upotus: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Upotus: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Upotus: %1</translation>
+    </message>
+    <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>napa katkaisee lavan osiin: käytä suurempaa napaa tai pienempää tyveä</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>napa on liian lyhyt lavan tyvelle: käytä pidempää napaa, pienempää tyveä tai pienempää kulmaa siinä</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>napa on liian lyhyt lapojen tyvien pyöristykselle: käytä pienempää pyöristyssädettä, pidempää napaa tai pienempää tyveä</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>navan on oltava pienempi kuin potkurin halkaisija</translation>
+    </message>
+    <message>
         <source>the hub must be smaller than the suction opening</source>
         <translation>navan on oltava imuaukkoa pienempi</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>navan halkaisijan on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>navan pituuden on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the id given is of no step the view has</source>
@@ -117700,6 +123070,10 @@ let gained = rho * (speeds - j * over);
         <translation>juoksupyörän ominaispyörimisnopeus on %1; laskelma pätee radiaalisille juoksupyörille, %2–%3</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>tuonti ennen sen ensimmäistä kohdetta; se ajetaan uudelleen aikarajan umpeuduttua, jolloin jokainen mallinnuskohde säilyttää paikkansa ilman tulosta</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>tuonti ennen sen ensimmäistä kohdetta; se ajetaan uudelleen aikarajan umpeuduttua, jolloin jokainen mallinnuskohde ottaa tiedoston kappaleet</translation>
     </message>
@@ -117724,8 +123098,16 @@ let gained = rho * (speeds - j * over);
         <translation>tuonti pysäytettiin ennen kuin tiedosto oli luettu</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>tuonnin viimeisistä vaiheista luovuttiin ennen kääntämistä</translation>
+    </message>
+    <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>tuonnin %1 s:n aikaraja umpeutui ennen kuin tiedosto oli luettu</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>tuonnin %1 s:n aikaraja oli umpeutunut, kun se ajettiin uudelleen: sen mallinnuskohteet säilyttivät paikkansa yrittämättä</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -117796,6 +123178,10 @@ let gained = rho * (speeds - j * over);
         <translation>ohjeet sisältävät ohjausmerkkejä</translation>
     </message>
     <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>kohteen %1 ja työkalujen %2 yhteisessä osassa ei ole solidia: Leikkaa yhteinen osa tarvitsee päällekkäisiä solideja, eikä pintakappaleilla ole tilavuutta (%3)</translation>
+    </message>
+    <message>
         <source>the item is broken in the design itself: its profile no longer closes, because its sketch or the model changed after the item was made, and the result the file stores is from before that change</source>
         <translation>kohde on rikki itse mallissa: sen profiili ei enää sulkeudu, koska sen luonnos tai malli muuttui kohteen tekemisen jälkeen, ja tiedostoon tallennettu tulos on ajalta ennen muutosta</translation>
     </message>
@@ -117820,8 +123206,20 @@ let gained = rho * (speeds - j * over);
         <translation>liitostoleranssi</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>liitetystä solidista, jossa on %1 tahkoa, puuttuu %2</translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>kohteen %1 liitos päässä %2 on vanhentunut: sen kohtaamalla viivalla ei ole enää profiilia</translation>
+    </message>
+    <message>
         <source>the joint&apos;s strip has material on both sides</source>
         <translation>taivutusalueen kaistaleella on materiaalia molemmilla puolilla</translation>
+    </message>
+    <message>
+        <source>the joints&apos; eyes</source>
+        <translation>liitosten silmät</translation>
     </message>
     <message>
         <source>the junction at %1</source>
@@ -117844,6 +123242,10 @@ let gained = rho * (speeds - j * over);
         <translation>säilytettävät tahkot</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>sahausrako muuttui</translation>
+    </message>
+    <message>
         <source>the kerf cuts need their turns</source>
         <translation>taivutusurat tarvitsevat kierroksensa</translation>
     </message>
@@ -117854,6 +123256,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the kerf cuts&apos; kerf angle must be from 0° to less than 90°</source>
         <translation>taivutusurien uran kulman on oltava vähintään 0° ja alle 90°</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>sahausraon on oltava 0–20 mm</translation>
     </message>
     <message>
         <source>the kernels did not compile: %1</source>
@@ -117896,12 +123302,28 @@ let gained = rho * (speeds - j * over);
         <translation>viimeinen ura menee %1 mm laudan toisesta päästä ulos: katkaise pää tai siirrä taivutusta sisemmäs</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>viimeinen asema on %1 mm:n kohdalla; kärki alkaa %2 mm:n päässä akselista</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>viimeinen asema on kärjen alueella: käytä lyhyempää kärkeä tai siirrä asemaa sisäänpäin</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>viimeinen asema on potkurin halkaisijan ulkopuolella</translation>
+    </message>
+    <message>
         <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>viisinumeroisen NACA-koodin kaksi viimeistä numeroa ovat paksuus prosentteina eivätkä voi olla 00</translation>
     </message>
     <message>
         <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>nelinumeroisen NACA-koodin kaksi viimeistä numeroa ovat paksuus prosentteina eivätkä voi olla 00</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>kaksi viimeistä asemaa ovat liian lähellä toisiaan lavan päässä: siirrä sisempää sisäänpäin</translation>
     </message>
     <message>
         <source>the layer height must be positive</source>
@@ -117932,6 +123354,14 @@ let gained = rho * (speeds - j * over);
         <translation>kallistetut seinämät risteävät ennen pursotuksen loppua; pienennä kulmaa tai etäisyyttä</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>kohteen %1 pienin syvyys ei saa olla negatiivinen</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>kevennysaukkojen reunan ja kannaksen vähimmäisleveyksien on oltava suurempia kuin nolla</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>pienin rako</translation>
     </message>
@@ -117940,8 +123370,20 @@ let gained = rho * (speeds - j * over);
         <translation>pienin sallittu rako on suurempi kuin suurin</translation>
     </message>
     <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>saranan lehdet ovat liian lyhyitä sen tapille: käytä pidempiä lehtiä tai ohuempaa tappia</translation>
+    </message>
+    <message>
         <source>the length must be greater than zero</source>
         <translation>pituuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>navan siirtymän pituuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>kirjasto %1 ei luettele liitosta %2</translation>
     </message>
     <message>
         <source>the library has sheet rules of that name already: give these another name</source>
@@ -117962,6 +123404,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>kirjastossa ei ole enää näitä levysääntöjä</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>kirjasto-osalla, josta %1 on tehty, ei ole pituutta, johon se katkaistaan</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>kirjasto-osa, josta %1 on tehty, ei ole paneeli</translation>
     </message>
     <message>
         <source>the library&apos;s index cannot be read: %1. Write it again with mitcad-cli library index</source>
@@ -118014,6 +123464,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the line before the turn is not longer than the first bend&apos;s setback: lengthen it, or use a smaller Tooling Radius</source>
         <translation>käännöstä edeltävä viiva ei ole pidempi kuin ensimmäisen taivutuksen sisäänveto: pidennä sitä tai käytä pienempää työkalusädettä</translation>
+    </message>
+    <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>viiva tai särmä on eri komponentissa kuin paikka, jossa se poimittiin: poimi se uudelleen siitä, missä malli sen näyttää</translation>
     </message>
     <message>
         <source>the line or the circle it was picked on is gone</source>
@@ -118292,6 +123746,10 @@ let gained = rho * (speeds - j * over);
         <translation>kone</translation>
     </message>
     <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>reunalistan työstövara ei saa olla negatiivinen</translation>
+    </message>
+    <message>
         <source>the magnetic mode needs at least two `points`</source>
         <translation>magneettinen tila tarvitsee vähintään kaksi `points`-pistettä</translation>
     </message>
@@ -118552,10 +124010,6 @@ let gained = rho * (speeds - j * over);
         <translation>kohteen %1 rakenneosia muokataan yhdessä niiden osassa ja koossa: muokkaa kohdetta `%2` yhdessä rakenneosassa</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>kohteen %1 rakenneosat kulkevat yhden akselin suuntaisesti: siellä ei ole kohdetta %2</translation>
-    </message>
-    <message>
         <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
         <translation>käytössä oleva muisti nousi %1 %:iin tuonnin rajasta, jossa etukäteen tehty työ pysähtyy myös (%2 viimeksi mitattaessa)</translation>
     </message>
@@ -118566,6 +124020,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the memory the system has left without swap</source>
         <translation>järjestelmän jäljellä oleva muisti ilman sivutustilaa</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>verkkokappaleiden ulkoasut: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -119208,6 +124666,10 @@ let gained = rho * (speeds - j * over);
         <translation>kiinnityksen linkitetty piste: %1</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>kiinnityksen taso: %1</translation>
+    </message>
+    <message>
         <source>the mounted component has no occurrence to copy</source>
         <translation>kiinnitetyllä komponentilla ei ole kopioitavaa esiintymää</translation>
     </message>
@@ -119336,6 +124798,10 @@ let gained = rho * (speeds - j * over);
         <translation>komponentin %1 nimi</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>kapein ilmoitettava kaistale ei voi olla negatiivinen</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>kaventava Päästökulma sulkee profiilin tai sen osan polkua pitkin %1 mm:n päässä profiilista, ennen pyyhkäisyn loppua; tuo Päästökulma lähemmäs nollaa tai lyhennä polkua</translation>
     </message>
@@ -119416,12 +124882,28 @@ let gained = rho * (speeds - j * over);
         <translation>uusi jiiri tarvitsee kulmansa</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>uudessa osassa ei ole kohdetta %1, joka vastaisi vanhan osan kohdetta; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan uusi geometria</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>uudella osalla ei ole kiinnityskehystä %1</translation>
     </message>
     <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>uudessa osassa ei ole kiinnityskehystä %1; sen tilalle tulee kiinnityskehys %2, joka valittiin järjestyksen perusteella: tarkista, että se on oikea</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>uudessa osassa ei ole kiinnityskehystä kohteelle %1; se säilyy rikkinäiseksi merkittynä, kunnes sille annetaan uusi geometria</translation>
+    </message>
+    <message>
         <source>the new value</source>
         <translation>uusi arvo</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>uuden komponentin tekevä toiminto</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -119468,6 +124950,26 @@ let gained = rho * (speeds - j * over);
         <translation>normaalien naapureita on oltava 3–%1, saatiin %2</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>kohteen %1 etu- tai takapää muuttaa lajiaan jännevälin matkalla: muuta hieman sen paksuutta, osuutta jänteestä tai paneeleja</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Lovi: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Lovi: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Lovi: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Lovi: %1</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>huomautuksen poiminnalla ei ole pistettä, johon osoittaa: poimi se kohdasta, johon nuoli tulee</translation>
     </message>
@@ -119490,6 +124992,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
         <translation>alustojen suutinmääritykset (kirjasto ei säilytä alustoja: tuo malliin, jos haluat käyttää niitä)</translation>
+    </message>
+    <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>lapojen määrän on oltava kokonaisluku väliltä 1–%1</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -119530,6 +125036,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>parametrien numerointi on vaurioitunut</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>tämän siivenkärjen luvut tiedetään, kun siipi tehdään: sen ohjauskäyrät eivät ole luonnoksen käyriä eivätkä nimettyjä särmiä</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -119908,6 +125418,10 @@ let gained = rho * (speeds - j * over);
         <translation>avatut kaaret veisivät levyn rullauksen akselin yli: avaa vähemmän poikkileikkauksen kaaria tai avaa samalla rullauksen käännös</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>ohjainpinnan aukko</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>paikkauksen aukko ei kulje pitkin mitään nimettyä tahkoa</translation>
     </message>
@@ -120144,6 +125658,10 @@ let gained = rho * (speeds - j * over);
         <translation>kohteen %1 päällys jättää uudelleen rakennetusta levystä %2 palaa</translation>
     </message>
     <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>ohitusten ulkoasut: %1</translation>
+    </message>
+    <message>
         <source>the own preset %1 is now named %2: %3 is the name of a built-in preset</source>
         <translation>oman esiasetuksen %1 nimi on nyt %2: %3 on sisäänrakennetun esiasetuksen nimi</translation>
     </message>
@@ -120220,6 +125738,10 @@ let gained = rho * (speeds - j * over);
         <translation>paneeli on tasomainen</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>paneeliliitoksen osat eivät ole enää niin kuin Rakenna ne sijoittaa</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>tahkon paneeli ei sisällä kappaleen materiaalia</translation>
     </message>
@@ -120234,6 +125756,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel thickness must be greater than zero, got %1</source>
         <translation>paneelin paksuuden on oltava suurempi kuin nolla, saatiin %1</translation>
+    </message>
+    <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>paneeli “%1” kaartuu liian jyrkästi jatkuakseen seuraavaan ilman särmää: pienennä sen asemien eroa, pidennä jänneväliä tai aseta siirtymäksi Taite</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>paneelin “%1” jänteen jakauma on elliptinen, joten sillä on oma kulkunsa: tee sen jänteestä lineaarinen tai aseta siihen johtavaksi siirtymäksi Taite</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>paneelin reuna ei ole enää liitoksessa: siirrä paneeli takaisin siihen tai poista paneeli</translation>
     </message>
     <message>
         <source>the panels are %1 mm apart: two bends of %2 degrees with the inside radius %3 mm rise %4 mm without a straight between them</source>
@@ -120312,8 +125846,16 @@ let gained = rho * (speeds - j * over);
         <translation>sarakkeen %1 parametria ei ole</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>parametrista historiaa ei säilytetä: kokoonpanon osat tuodaan tallennettuina kappaleinaan, eikä niiden suunnitteluhistoriaa lueta</translation>
+    </message>
+    <message>
         <source>the part could not be kept</source>
         <translation>komponenttia ei voitu tallentaa</translation>
+    </message>
+    <message>
+        <source>the part has no End B to measure from</source>
+        <translation>komponentilla ei ole päätä B, josta mitata</translation>
     </message>
     <message>
         <source>the part has no bodies: its B-rep record holds none, it lists none and it has no mesh features</source>
@@ -120322,10 +125864,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no design history</source>
         <translation>osalla ei ole mallihistoriaa</translation>
-    </message>
-    <message>
-        <source>the part has no end B to measure from</source>
-        <translation>osalla ei ole päätä B, josta mitata</translation>
     </message>
     <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
@@ -120338,6 +125876,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>osalla ei ole pituutta, josta löytää vapaan osuuden pää</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>komponentilla ei ole pituutta, jota mitata päästä B</translation>
     </message>
     <message>
         <source>the part has no mesh</source>
@@ -120608,6 +126150,10 @@ let gained = rho * (speeds - j * over);
         <translation>polulla ei ole pituutta</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>polulla on liian monta kierrosta tälle profiilille: lyhennä polkua tai vähennä sen kierroksia</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>polku on profiilin luonnoksessa: polku on luonnoksessa, joka on kohtisuorassa profiilin luonnokseen nähden</translation>
     </message>
@@ -120622,6 +126168,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>polku tarvitsee vähintään yhden luonnoksen viivan tai kaaren</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>valitun tiedoston polkua ei voi lukea</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -121182,6 +126732,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>luokkaversion %1 verkkokappaleen sijoitusta ei lueta</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>siihen linkitetyn siiven sijoitusta ei enää ole</translation>
     </message>
     <message>
         <source>the placement sketch does not evaluate on the face</source>
@@ -122172,6 +127726,14 @@ let gained = rho * (speeds - j * over);
         <translation>profiililuonnos on kadonnut</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>profiililla, jonka pää kohtaa, ei ole ydinreikää</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>profiilin ydinreikä ei ole sen kokoinen kuin sen kierre tarvitsee</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>profiilin käyrät</translation>
     </message>
@@ -122188,6 +127750,10 @@ let gained = rho * (speeds - j * over);
         <translation>profiilin kierto polun ympäri seuraa polkua, ei tiedoston kiinteää suuntaa</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>profiilit on jo liitetty siinä: korvaa liitos</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>profiilit purettuina</translation>
     </message>
@@ -122202,6 +127768,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles do not match: the %1 of %2 and %3 differ</source>
         <translation>profiilit eivät vastaa toisiaan: ominaisuus %1 eroaa kohteissa %2 ja %3</translation>
+    </message>
+    <message>
+        <source>the profiles do not meet there</source>
+        <translation>profiilit eivät kohtaa siinä</translation>
     </message>
     <message>
         <source>the profiles enclose no area to cut slits in</source>
@@ -122246,6 +127816,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles must come from one sketch</source>
         <translation>profiilien on oltava samasta luonnoksesta</translation>
+    </message>
+    <message>
+        <source>the profiles no longer meet there</source>
+        <translation>profiilit eivät enää kohtaa siinä</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>siiven viimeisen aseman ja kärkisiivekkeen kärjen profiilit ovat liian erilaiset: kärkisiivekkeen pinnat leikkaavat toisensa niiden välissä</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>siiven viimeisen aseman ja siivenkärjen pään profiilit ovat liian erilaiset: siivenkärjen pinnat leikkaavat toisensa niiden välissä</translation>
     </message>
     <message>
         <source>the profiles&apos; directions do not match up at their ends</source>
@@ -122560,8 +128142,32 @@ let gained = rho * (speeds - j * over);
         <translation>potkurilla ei ole kokoa</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>potkurilla ei ole asemia</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>potkurilla ei ole tällaista asemaa</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>potkurin akselilla ei ole suuntaa</translation>
+    </message>
+    <message>
         <source>the propeller&apos;s curves cannot be read: solve its study again</source>
         <translation>potkurin käyriä ei voi lukea: ratkaise sen tutkimus uudelleen</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>potkurin halkaisijan on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>potkurin nousun on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>propeller_blade-kysely tarvitsee piirteen uid:n</translation>
     </message>
     <message>
         <source>the properties of %1 are not known at %2 °C</source>
@@ -122648,6 +128254,10 @@ let gained = rho * (speeds - j * over);
         <translation>määrää ei purettu</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Huullos: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
         <source>the raceway is cut into a cylindrical face: a bore or a shaft</source>
         <translation>vierintärata leikataan lieriömäiseen tahkoon: reikään tai akseliin</translation>
     </message>
@@ -122714,6 +128324,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the radius must be positive, got %1</source>
         <translation>säteen on oltava positiivinen, annettiin %1</translation>
+    </message>
+    <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>säteen on oltava lavan alueella, navan ja kärjen alun välissä</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>taaksepäin viiston kärjen pään jänteen on oltava 5–100 % jänteestä, josta kärki alkaa</translation>
     </message>
     <message>
         <source>the range has %1 steps: at most %2 are solved at a time</source>
@@ -122868,8 +128486,16 @@ let gained = rho * (speeds - j * over);
         <translation>vertailuverkossa ei ole tetraedreja</translation>
     </message>
     <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>vertailuverkko on liian karkea 1 %:n tarkkuuteen: sen viimeinen jako (%1) muutti suurinta siirtymää %2 %</translation>
+    </message>
+    <message>
         <source>the reference mesh needs the mesh&apos;s max_size</source>
         <translation>vertailuverkko tarvitsee verkon max_size-arvon</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>vertailuverkon %1 elementtiä on liikaa jaettavaksi (enintään %2)</translation>
     </message>
     <message>
         <source>the reference mesh&apos;s node %1 is no point</source>
@@ -123252,6 +128878,14 @@ let gained = rho * (speeds - j * over);
         <translation>resoluutio on tyhjä</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>tuen seinämä (%1 mm) on paksumpi kuin säännön %2 suurin seinämä (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>tuen seinämä (%1 mm) on ohuempi kuin säännön %2 pienin seinämä (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>tuen seinämän (%1 mm) on oltava ohuempi kuin puolet sen leveydestä (%2 mm)</translation>
     </message>
@@ -123410,6 +129044,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the ring&apos;s rim must be greater than zero</source>
         <translation>sisähammaspyörän kehän on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Halkaisu: leikkaus ei kohtaa komponenttia</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Halkaisu: leikkauksen koon on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Halkaisu: leikkaus ei jätä komponentista mitään</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Halkaisu: %1</translation>
     </message>
     <message>
         <source>the rip&apos;s point lies off its edge, or so near an end of it that the rip would not fit: pick a point on the edge, away from its ends, or change the offset</source>
@@ -123580,6 +129230,10 @@ let gained = rho * (speeds - j * over);
         <translation>pyöristettyä pintaa ei nähdä sivulta akselinsa sillä puolella</translation>
     </message>
     <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>pyöristetty kärki on liian pitkä jänteelle siinä kohdassa: sen pituuden on oltava alle puolet jänteestä, tai käytä elliptistä kärkeä</translation>
+    </message>
+    <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
         <translation>pyöristys pidetään sellaisena kuin se on tuodun tiedoston tallennetuissa kappaleissa, vaikka se ei sulkeudu siististi</translation>
     </message>
@@ -123740,6 +129394,18 @@ let gained = rho * (speeds - j * over);
         <translation>linkitetyn osan tallennettu muoto: %1</translation>
     </message>
     <message>
+        <source>the saw plan has not been computed</source>
+        <translation>sahaussuunnitelmaa ei ole laskettu</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>sahaussuunnitelma vaatisi yli %1 levyä</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>sahaussuunnitelman levyt eivät vastaa sen komponentteja</translation>
+    </message>
+    <message>
         <source>the scale</source>
         <translation>mittakaava</translation>
     </message>
@@ -123860,8 +129526,16 @@ let gained = rho * (speeds - j * over);
         <translation>kierukan osien saumat siirretty kuudesosakierroksen verran</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>haku tarvitsee nollaa suuremman askeleen ja viimeisen arvon, joka ei ole ensimmäistä pienempi</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>funktion &apos;xlookup&apos; hakujärjestys (sen kuudes argumentti)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>haku kokeilee enintään %1 arvoa: käytä pidempää askelta</translation>
     </message>
     <message>
         <source>the search tries at most %1 wall loop counts</source>
@@ -124188,6 +129862,10 @@ let gained = rho * (speeds - j * over);
         <translation>segmentillä ei olisi pituutta: sen loppu on enintään %1 mm päässä sen alusta</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>valitut käyrät eivät rajaa aluetta</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>valittu särmä ei ole häkin särmä</translation>
     </message>
@@ -124320,10 +129998,6 @@ let gained = rho * (speeds - j * over);
         <translation>tanko sovitettu kierteeseen: %1</translation>
     </message>
     <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>tankoa on muutettava käsin (%1)</translation>
-    </message>
-    <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
         <translation>akseli on ohuempi kuin urahammastuksen ulkohalkaisija %1 mm</translation>
     </message>
@@ -124434,6 +130108,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sharp edge angle</source>
         <translation>terävän särmän kulma</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>levy</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -124592,6 +130270,10 @@ let gained = rho * (speeds - j * over);
         <translation>levyn paksuuden on oltava suurempi kuin nolla, saatiin %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>levyjen koko muuttui</translation>
+    </message>
+    <message>
         <source>the shell needs an inside or an outside thickness</source>
         <translation>kuorinta tarvitsee sisä- tai ulkopaksuuden</translation>
     </message>
@@ -124672,6 +130354,14 @@ let gained = rho * (speeds - j * over);
         <translation>simulointi tekee %1–%2 kokoonpanoa, saatiin %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>simulointitutkimuksella %1 on eri asetukset</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>simulointitutkimus %1: %2</translation>
+    </message>
+    <message>
         <source>the simulation study needs a name</source>
         <translation>simulointitutkimus tarvitsee nimen</translation>
     </message>
@@ -124708,6 +130398,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>koon askelta kohden on oltava yli 0 %, joten kuvio ei tee kopioita</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>liitostangon mittojen on oltava suurempia kuin nolla ja sen seinämän alle puolet mitasta</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>reunalistan mittojen on oltava suurempia kuin nolla</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>saranoiden mittojen on oltava suurempia kuin nolla</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>kevennysaukkojen mittojen on oltava suurempia kuin nolla</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>kohteen %1 saranoiden mittojen on oltava suurempia kuin nolla</translation>
     </message>
     <message>
         <source>the sizes on its surface could not be read</source>
@@ -124910,6 +130620,22 @@ let gained = rho * (speeds - j * over);
         <translation>luonnos viittaa pisteeseen, jota ei ole olemassa</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>luonnoksessa ei ole enää suljettua profiilia, joka on siiven rakenteen poikkileikkaus tai aukko: valitse se uudelleen</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>luonnoksessa ei ole enää suljettua profiilia, johon siivenkärki päättyy: valitse se uudelleen</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>siivenkärjen ohjauskäyrän luonnos puuttuu</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>siiven rakenteen poikkileikkauksen tai aukon luonnoksella ei ole tulosta</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>sen kohteen %1 luonnosta ei tuotu</translation>
     </message>
@@ -124924,6 +130650,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sketch of its section is gone or does not build here: pick the section again</source>
         <translation>sen poikkileikkauksen luonnos on poistunut tai ei rakennu tässä: valitse poikkileikkaus uudelleen</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>siivenkärjen pään profiilin luonnoksella ei ole tulosta</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>siivenkärjen pään profiilin luonnoksen on oltava siiven tyven suuntaisessa tasossa</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -125066,6 +130800,14 @@ let gained = rho * (speeds - j * over);
         <translation>luonnoksen taso ei leikkaa verkkoa</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>reunalistan luonnosteltu poikkileikkaus on siiven ulkopuolella: piirrä se luonnoksen origon sille puolelle, jossa x on positiivinen</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>verhous ei jätä tilaa siiven sisään tai on paksumpi kuin siiven pinnan kaarevuus sallii: käytä ohuempaa verhousta, pienempää osuutta jänteestä tai paksumpia siipiprofiileja</translation>
+    </message>
+    <message>
         <source>the slide along the side is missing</source>
         <translation>liuku kyljen suuntaisesti puuttuu</translation>
     </message>
@@ -125152,6 +130894,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
         <translation>siipiprofiilitiedoston pisteiden kautta kulkeva sileä käyrä leikkaa itsensä: tiedostoon tarvitaan lisää pisteitä kohtiin, joissa poikkileikkaus kaartuu</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>napsautusliitoksen varsi (%1 mm) on paksumpi kuin säännön %2 suurin seinämä (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>napsautusliitoksen varsi (%1 mm) on ohuempi kuin säännön %2 pienin seinämä (%3 mm)</translation>
     </message>
     <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
@@ -125562,6 +131312,10 @@ let gained = rho * (speeds - j * over);
         <translation>kohteen %1 kiinteää paneelia ei ole kirjattu</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>asemat eivät ole järjestyksessä: kunkin on oltava ulompana kuin edellinen</translation>
+    </message>
+    <message>
         <source>the statistical outliers must use from 1 to %1 neighbors, got %2</source>
         <translation>tilastollisten poikkeavien pisteiden on käytettävä 1–%1 naapuria, saatiin %2</translation>
     </message>
@@ -125672,6 +131426,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the stored results are damaged: %1</source>
         <translation>tallennetut tulokset ovat vioittuneet: %1</translation>
+    </message>
+    <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>tallennetut tulokset ovat tutkimuksesta ennen sen joustavaa alustaa (mitcad#7358): kirjoita ne uudelleen</translation>
     </message>
     <message>
         <source>the stored results have no %1</source>
@@ -126626,6 +132384,10 @@ let gained = rho * (speeds - j * over);
         <translation>ohutpursotuksella ei ole käyriä</translation>
     </message>
     <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>ohuimman levyn paksuuden on oltava yli nolla ja enintään paksuimman levyn paksuus</translation>
+    </message>
+    <message>
         <source>the third chain: %1</source>
         <translation>kolmas ketju: %1</translation>
     </message>
@@ -126854,6 +132616,22 @@ let gained = rho * (speeds - j * over);
         <translation>aikanäytteiden ajat ovat tyyppiä %1, eivät double-lukujen lista</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>kärki ei jätä lapaa navan ulkopuolelle: lyhennä sitä</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>kärjen jänteen vertailupisteen on oltava jänteellä, välillä 0 % (johtoreuna) – 100 % (jättöreuna)</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>kärjen pituuden on oltava suurempi kuin nolla</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>kärjen viistokulman on oltava enintään 75 astetta kumpaankin suuntaan</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>nimiön SVG-kuvat nimeävät fontteja, joita tällä tietokoneella ei ole (%1): tiedosto %2 piirtää niiden tekstin fontilla %3</translation>
     </message>
@@ -126924,6 +132702,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tongue (%1 mm) is thicker than the end face (%2 mm)</source>
         <translation>pontti (%1 mm) on paksumpi kuin päätytahko (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Pontti: leikkauksen koon on oltava suurempi kuin nolla</translation>
     </message>
     <message>
         <source>the tool</source>
@@ -127030,6 +132812,10 @@ let gained = rho * (speeds - j * over);
         <translation>siirto ei ole kohdekomponentissaan</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>navan siirtymä ja kärki eivät jätä lapaa väliinsä: lyhennä niitä</translation>
+    </message>
+    <message>
         <source>the transition could not be laid flat by triangulation: %1</source>
         <translation>siirtymää ei voitu levittää kolmioimalla: %1</translation>
     </message>
@@ -127104,6 +132890,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>origon kehyksen kierto z-akselin ympäri on MitCadin</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>kääntäminen Z ylöspäin</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must be finite</source>
@@ -127394,6 +133184,10 @@ let gained = rho * (speeds - j * over);
         <translation>kärkipiste on poistunut kohteesta %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>sen käyttämää kärkipistettä ei löytynyt, kun kohteen %1 linkitetty malli luettiin uudelleen: poimi kärkipiste uudelleen</translation>
+    </message>
+    <message>
         <source>the vertex of a circumscribed polygon is the middle of a side, a place [x, y, z]: a point id is taken as the vertex of an inscribed polygon (its first corner)</source>
         <translation>ympäri piirretyn monikulmion kärkipiste on sivun keskikohta, sijainti [x, y, z]: pisteen tunniste tulkitaan sisään piirretyn monikulmion kärkipisteeksi (sen ensimmäiseksi kulmaksi)</translation>
     </message>
@@ -127456,6 +133250,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>kuvanto ei näytä kappaletta, jolta ääriviiva valittiin</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>kuvanto ei näytä kappaletta, jolla tämä on</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -127556,6 +133354,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view no longer draws its automatic centerlines</source>
         <translation>kuvanto ei enää piirrä automaattisia keskiviivojaan</translation>
+    </message>
+    <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>kuvanto ei enää piirrä sen pyöreän tahkon ääriviivaa, josta se poimittiin</translation>
     </message>
     <message>
         <source>the view no longer shows %1: its line style is kept</source>
@@ -128540,14 +134342,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>siiven rakenteella on materiaali, jota malli ei tunne: valitse toinen</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>siiven rakenteessa on enemmän riparyhmiä, paneeleja, ripoja tai salkoja kuin sen kappaleille voidaan antaa numeroita</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>siiven rakenteessa ei ole ripoja eikä salkoja: lisää ripa tai salko tai jätä vähemmän ripoja pois</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -131400,6 +137194,10 @@ let gained = rho * (speeds - j * over);
         <translation>“%1” ei ole komennon tunnus</translation>
     </message>
     <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>“%1” ei ole komponentti, jonka voi poistaa</translation>
+    </message>
+    <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
         <translation>“%1” ei ole päivämäärä (YYYY-MM-DD)</translation>
     </message>
@@ -132129,6 +137927,34 @@ let gained = rho * (speeds - j * over);
         <translation>
             <numerusform>Pyöristyksen tangenttiketju päättyy kohtaan, jossa muut terävät särmät kohtaavat: %n sitä jatkava särmä jää teräväksi.</numerusform>
             <numerusform>Pyöristyksen tangenttiketju päättyy kohtaan, jossa muut terävät särmät kohtaavat: %n sitä jatkavaa särmää jää teräväksi.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Työkalu menee suoraan alas kohdassa X%1 Y%2 ja %n muussa kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</numerusform>
+            <numerusform>Työkalu menee suoraan alas kohdassa X%1 Y%2 ja %n muussa kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Työkalu menee suoraan alas %n kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</numerusform>
+            <numerusform>Työkalu menee suoraan alas %n kohdassa: leikattava matka on niissä liian lyhyt rampille. Käytä varsijyrsintä, joka leikkaa myös keskeltä.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2 ja %n muussa kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</numerusform>
+            <numerusform>Työkalu menee suoraan alas materiaaliin kohdassa X%1 Y%2 ja %n muussa kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Työkalu menee suoraan alas materiaaliin %n kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</numerusform>
+            <numerusform>Työkalu menee suoraan alas materiaaliin %n kohdassa: heliksi ei mahdu niihin. Aseta Rampin pienin halkaisija, niin tällainen alue jää pienemmälle työkalulle.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

@@ -1,0 +1,64 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset, sharp joins: the flanks of a modelled thread vanish at the ends of
+their turns too (mitcad#7359, follow-up of patch 6614).
+
+The sharp offset 1.2 inside of a block with an M6 x 1 thread took six times as
+long after patch 6614. That patch keeps a face whose offset vanishes where it
+still has a width at a smooth end (StaysAtSmoothEnd). A thread's flanks come in
+pieces of one turn, each running on smoothly into the next, and nearly all of
+them were kept for a width they do not have, and intersected with each other.
+
+The width came from BRepOffset_MakeOffset's ImageOnOffsetBoundary. Beyond a
+crest that vanishes it takes the offset of the next flank, at the point of that
+flank's edge nearest to the point asked for, and looked for that point among the
+feet of the perpendicular alone. At the end of a turn the nearest point is the
+edge's own end, 0.25 away, and no foot; the nearest foot was at the edge's other
+end, a turn on and 1.25 away. The two flanks that meet there gave one point two
+images 1.0 apart.
+
+The ends of the edge are now taken too. An edge with no foot at all, for which
+the image could not be told, gets the nearer end.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7359.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index c5dcc495..ab84152f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -6154,14 +6154,31 @@ static bool ImageOnOffsetBoundary(
+     {
+       return false;
+     }
++    // (mitcad#7359) The nearest point of the edge may be an end of it, which
++    // is no foot of theP on the curve: at the end of a thread's turn the foot
++    // on the next flank's edge lies a little past that edge's end, and the one
++    // found, a turn away, gave the flank a width there it does not have.
+     GeomAPI_ProjectPointOnCurve aProj(theP, aCK, aFK, aLK);
+-    if (aProj.NbPoints() == 0)
++    double                      aDistK = RealLast();
++    if (aProj.NbPoints() > 0)
++    {
++      aTG    = aProj.LowerDistanceParameter();
++      aDistK = aProj.LowerDistance();
++    }
++    for (const double aTEnd : {aFK, aLK})
++    {
++      if (!Precision::IsInfinite(aTEnd) && aCK->Value(aTEnd).Distance(theP) < aDistK)
++      {
++        aTG    = aTEnd;
++        aDistK = aCK->Value(aTEnd).Distance(theP);
++      }
++    }
++    if (aDistK == RealLast())
+     {
+       return false;
+     }
+     aG      = aK;
+     aEG     = aEK;
+-    aTG     = aProj.LowerDistanceParameter();
+     bBeyond = true;
+   }
+   if (!bBeyond)

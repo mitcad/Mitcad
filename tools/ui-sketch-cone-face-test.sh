@@ -7,18 +7,17 @@
 # check-all sources: tools/ui-scripts/sketch-cone-face.mitcad-ui tools/ui-scripts/sketch-cone-face.json
 # A sketch on a cone's side (mitcad#1853) through the real UI, the shared
 # input script tools/ui-scripts/sketch-cone-face.mitcad-ui (also run by
-# tools/ui-windows-sketch-cone-face-test.ps1 and
-# tools/ui-macos-sketch-cone-face-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/sketch-cone-face.json, a cone of base radius 20
-# and height 30): Create Sketch picks the cone's side and starts the sketch
-# in the face's development, the layout grid not drawn on it; a rectangle
-# typed 20 by 12 from its origin keeps its lengths on the face (each
-# line's length on the face logged from the model's `sketch_surface`
-# query), its profile is drawn laid onto the face and its two dimensions'
-# lines are drawn on the face, bent with it; Finish Sketch ends the sketch
-# and the grid is drawn again. The picture of the view with the rectangle
-# and its dimensions (sketch-cone-face.png), the design and the app's log
-# are kept in UI_PICTURES (default build/ui-sketch-cone-face-pictures).
+# tools/ui-macos-sketch-cone-face-test.sh) on a design that mitcad-cli makes
+# (tools/ui-scripts/sketch-cone-face.json, a cone of base radius 20 and height
+# 30): Create Sketch picks the cone's side and starts the sketch in the face's
+# development, the layout grid not drawn on it; a rectangle typed 20 by 12 from
+# its origin keeps its lengths on the face (each line's length on the face
+# logged from the model's `sketch_surface` query), its profile is drawn laid
+# onto the face and its two dimensions' lines are drawn on the face, bent with
+# it; Finish Sketch ends the sketch and the grid is drawn again. The picture of
+# the view with the rectangle and its dimensions (sketch-cone-face.png), the
+# design and the app's log are kept in UI_PICTURES (default
+# build/ui-sketch-cone-face-pictures).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-cone-face-test.sh
@@ -27,6 +26,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: the picture, the design and
+# the app's log are for a person.
 pictures=${UI_PICTURES:-$root/build/ui-sketch-cone-face-pictures}
 rm -rf -- "${pictures:?}"
 mkdir -p "$pictures"

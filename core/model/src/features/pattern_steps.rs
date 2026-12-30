@@ -627,7 +627,7 @@ impl Region {
                     .map_err(|e| format!("the boundary face: {e}"))?;
                 let shape = Resolver::shape(&mut *ctx, *body)
                     .map_err(|_| "the boundary face is no longer in the design".to_owned())?;
-                let found = super::renamed::face_for(&mut *ctx, &shape, name)?;
+                let found = super::renamed::face_for(&mut *ctx, (*body, &shape), name)?;
                 let curves = ctx
                     .kernel
                     .face_boundary(&shape, &found)

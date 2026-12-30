@@ -19,7 +19,9 @@
 use super::geom_ref::{GeomRef, Want};
 use super::sheet::{Relief, warn_legacy_bend_relief};
 use super::sheet_contour::{SheetContourLength, SheetContourLine, check_lines};
-use super::sheet_folded::{SheetMiter, SheetMiterCorner, SheetPosition, boundary_ref, map_relief};
+use super::sheet_folded::{
+    SheetMiter, SheetMiterCorner, SheetPosition, boundary_ref, check_flange_position, map_relief,
+};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
@@ -239,6 +241,9 @@ impl FeatureInfo for SheetContourFlangeDef {
             }
         }
         check_lines(&self.lines, &self.curves)?;
+        if let Some(position) = self.position {
+            check_flange_position(position)?;
+        }
         let edges = self.edges();
         for (i, edge) in edges.iter().enumerate() {
             if edges[..i].contains(edge) {

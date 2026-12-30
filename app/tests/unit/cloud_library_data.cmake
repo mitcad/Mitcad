@@ -6,4 +6,5 @@
 # page (mitcad#6700): plain Qt Core.
 target_sources(test_app PRIVATE tests/cloud_library_data.cpp cloud/CloudLibraryData.cpp cloud/CloudLibraryData.hpp
                cloud/CommunityCatalogue.cpp cloud/CommunityCatalogue.hpp
-               library/PartGroups.cpp library/PartGroups.hpp)
+               library/PartGroups.cpp library/PartGroups.hpp library/PartRegions.cpp library/PartRegions.hpp
+               library/PartUnits.cpp library/PartUnits.hpp)

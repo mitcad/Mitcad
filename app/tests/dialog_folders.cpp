@@ -3,9 +3,12 @@
 // group is where that group's dialogs start and no other group's, across a
 // new settings object (a restart); a file accepted gives its folder, an
 // application bundle (a folder) the folder it is in; a folder that is gone falls back to the caller's; Save
-// Copy As neither reads nor writes one.
+// Copy As neither reads nor writes one. And the folder a design was first
+// saved in (mitcad#7912, framework/InitialFolder): kept by the first save,
+// taken along by Save As, each design's own.
 #include "UnitTests.hpp"
 #include "framework/DialogFolders.hpp"
+#include "framework/InitialFolder.hpp"
 
 #include <cstdio>
 
@@ -29,6 +32,67 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
+
+bool touch(const QString& path) {
+  QFile file(path);
+  return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+}
+
+void initialFolderTests() {
+  namespace initial = mitcad::initial_folder;
+  using Place = initial::DesignPlace;
+  QTemporaryDir directory;
+  CHECK(directory.isValid());
+  // Canonical, as the key of a file that is gone is made of its path alone.
+  const QString root = QFileInfo(directory.path()).canonicalFilePath();
+  const auto folder = [&root](const char* name) { return root + QLatin1Char('/') + QLatin1String(name); };
+  for (const char* name : {"first", "copies", "others", "cloud"}) {
+    CHECK(QDir().mkpath(folder(name)));
+  }
+  const QString block = folder("first/block.mitcad");
+  const QString copy = folder("copies/block.mitcad");
+  const QString plate = folder("others/plate.mitcad");
+  const QString working = folder("cloud/block.mitcad");
+  CHECK(touch(block) && touch(copy) && touch(plate) && touch(working));
+  const QString ini = folder("settings.ini");
+  {
+    QSettings settings(ini, QSettings::IniFormat);
+    // No file yet, and a working copy: the usual start. A file with no
+    // record, saved before there was one: the folder it is in.
+    CHECK(initial::startFolder(settings, {}).isEmpty());
+    CHECK(initial::startFolder(settings, Place{working, false}).isEmpty());
+    CHECK(initial::startFolder(settings, Place{plate}) == folder("others"));
+    // The first save, then Save As to another folder and Save there: the
+    // copy has the first folder, and the file it came from keeps its own.
+    initial::noteSaved(settings, {}, Place{block});
+    initial::noteSaved(settings, Place{block}, Place{copy});
+    initial::noteSaved(settings, Place{copy}, Place{copy});
+    CHECK(initial::startFolder(settings, Place{copy}) == folder("first"));
+    CHECK(initial::startFolder(settings, Place{block}) == folder("first"));
+  }
+  {
+    // After a restart. Save As of a design without a record takes the folder
+    // it was in, over another design's record too.
+    QSettings settings(ini, QSettings::IniFormat);
+    CHECK(initial::startFolder(settings, Place{copy}) == folder("first"));
+    initial::noteSaved(settings, Place{plate}, Place{copy});
+    CHECK(initial::startFolder(settings, Place{copy}) == folder("others"));
+    // First saved in a working copy: the first local folder is the origin.
+    initial::noteSaved(settings, {}, Place{working, false});
+    initial::noteSaved(settings, Place{working, false}, Place{copy});
+    CHECK(initial::startFolder(settings, Place{copy}) == folder("copies"));
+    // Renamed in MitCad: the record goes along.
+    initial::noteSaved(settings, Place{block}, Place{copy});
+    const QString renamed = folder("copies/renamed.mitcad");
+    CHECK(QFile::rename(copy, renamed));
+    initial::noteMoved(settings, copy, renamed);
+    CHECK(initial::startFolder(settings, Place{renamed}) == folder("first"));
+    CHECK(initial::startFolder(settings, Place{copy}) == folder("copies"));
+    // The first folder gone: the usual start, not the folder it is in.
+    CHECK(QDir(folder("first")).removeRecursively());
+    CHECK(initial::startFolder(settings, Place{renamed}).isEmpty());
+  }
+}
 
 } // namespace
 
@@ -104,6 +168,7 @@ int dialogFolderTests() {
     // The fallback as given, even empty.
     CHECK(dialogStartFolder(settings, DialogGroup::Program, QString()).isEmpty());
   }
+  initialFolderTests();
   return failures;
 }
 MITCAD_UNIT_TEST(dialogFolderTests);

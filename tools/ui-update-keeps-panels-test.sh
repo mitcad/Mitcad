@@ -45,7 +45,7 @@ REAL_APP=$UI_APP
 RELEASE_TOOL=${UI_RELEASE_TOOL:-$(dirname "$REAL_APP")/../core/mitcad-release}
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-update-keeps-panels.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-update-keeps-panels.XXXXXX") || exit 2
 SERVER=""
 cleanup() {
   ui_cleanup

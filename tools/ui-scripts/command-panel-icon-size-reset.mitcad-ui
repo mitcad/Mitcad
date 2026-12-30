@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Command panel icon size taken back in Preferences (mitcad#7665), after the
+# steps of command-panel-icon-size.mitcad-ui in a run at Icon size 105 % and
+# Command panel icon size 200 %, in the Dark theme that the run before chose:
+#   3. Same as Icon size: the slider goes to Icon size's 105 % and is no
+#      longer enabled; the runner reads that the setting is gone.
+# Run by tools/ui-command-panel-icon-size-test.sh and
+# tools/ui-windows-command-panel-icon-size-test.ps1.
+expect-ever '^Theme: dark [(]preference' 10
+mark
+command tools.preferences.appearance
+focus-dialog '^Preferences$'
+expect-widget-property preferencesPanelIconSizeValue text '200%'
+button '^Same as Icon size$' preferencesPanelIconSame
+expect-widget-property preferencesPanelIconSizeValue text '105%'
+expect-widget-property preferencesPanelIconSize enabled false
+key Return
+expect-dialog-gone '^Preferences$'
+focus-dialog '^Restart MitCad$'
+expect-log '^Startup restart: asked for command panel icon size$' 10
+key Escape
+expect-dialog-gone '^Restart MitCad$'
+focus-main
+expect-log '^Preferences: command panel icon size the Icon size [(]at the next start[)]$' 10
+expect-setting appearance/iconSize 105
+expect-never 'TestDriver: FAIL'

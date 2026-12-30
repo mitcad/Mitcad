@@ -8,11 +8,9 @@
 # check-all sources: core/model/src/features/revolve.rs core/model/src/features/hole.rs
 # Extrude Cut, Revolve Cut and Hole in an assembly on a linked part
 # (mitcad#2131, mitcad#2160) through the real UI, the shared input script
-# tools/ui-scripts/cut-linked-assembly.mitcad-ui (also run by
-# tools/ui-windows-cut-linked-assembly-test.ps1 and
-# tools/ui-macos-cut-linked-assembly-test.sh): a block linked from
-# plate.mitcad, and in the root a square over it and a rectangle beside the
-# Z axis.
+# tools/ui-scripts/cut-linked-assembly.mitcad-ui: a block linked from
+# plate.mitcad, and in the root a square over it and a rectangle beside the Z
+# axis.
 #   - Extrude: Affected components lists the linked occurrence, left out of
 #     the automatic scope but checkable; checked, the scope turns explicit
 #     and the row says it is machined in this assembly only.
@@ -32,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-cut-linked-assembly.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-cut-linked-assembly.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/cut-linked-assembly-part.json" --save "$work/plate.mitcad" > "$work/cli.log" 2>&1 || {

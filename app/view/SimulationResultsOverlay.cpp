@@ -3,7 +3,7 @@
 // Simulate workspace"): the outside of a study's results mesh, deformed by the
 // chosen scale, a surface coloured by the shown quantity from the
 // lowest value (SimulationLow, blue) through SimulationMid (teal) to the
-// highest (SimulationHigh, violet), or in another of Results' color scales
+// highest (SimulationHigh, violet), or in another of Results' palettes
 // (mitcad#6728, ResultsMesh::scaleColors), the elements' edges and a grid over them
 // when asked for, and its legend: a card in the view's
 // lower left corner (view/ViewCard.hpp, as Print Analysis' legend) with
@@ -94,7 +94,7 @@ protected:
     const int plain = m_mesh.oneColor ? vertices : std::min(m_mesh.plainVertices, vertices);
     addPlain(presentation, plain, m_mesh.oneColor ? viewColor(ColorRole::SimulationMid, m_dark)
                                            : viewColor(ColorRole::Body, m_dark));
-    addColored(presentation, plain, stops);
+    addColored(presentation, plain);
     // Show Mesh's element edges, in the bodies' edge color (mitcad#3352).
     const QColor edgeColor = viewColor(ColorRole::Edge, m_dark);
     // Iso-surfaces inside the bodies, each flat in its value's color, and
@@ -218,8 +218,7 @@ private:
   // The surface of the vertices from `first` on, each in its value's color on
   // the legend's range, banded when it has bands (mitcad#5178). Unlit: a lit
   // surface shows a color of the legend only where it faces a light.
-  void addColored(const occ::handle<Prs3d_Presentation>& presentation, int first,
-                  const std::vector<QColor>& stops) const {
+  void addColored(const occ::handle<Prs3d_Presentation>& presentation, int first) const {
     const int vertices = m_mesh.vertices();
     const simulate::ColoredSurface surface = m_mesh.coloredSurface(first);
     const std::vector<int>& corners = surface.triangles;
@@ -229,25 +228,24 @@ private:
     occ::handle<Graphic3d_ArrayOfTriangles> triangles = new Graphic3d_ArrayOfTriangles(
         vertices - first + static_cast<int>(surface.zeros.size()), static_cast<int>(corners.size()),
         Graphic3d_ArrayFlags_VertexColor);
-    const QColor unknown = viewColor(ColorRole::Body, m_dark);
+    // The same colors as a page's drawing of it has (simulationReportPicture).
+    const std::vector<QColor> colors = m_mesh.surfaceColors(surface, m_dark);
     for (int v = first; v < vertices; ++v) {
-      const double value = static_cast<double>(m_mesh.values[static_cast<std::size_t>(v)]);
-      triangles->AddVertex(pointAt(v), resultsColor(std::isnan(value)
-                                                        ? unknown
-                                                        : simulate::scaleColor(m_mesh.colorAt(value), stops)));
+      triangles->AddVertex(pointAt(v), resultsColor(colors[static_cast<std::size_t>(v)]));
     }
     // Where the value passes zero inside a triangle (mitcad#7529).
-    const Quantity_Color zeroColor = resultsColor(simulate::scaleColor(m_mesh.colorAt(0.0), stops));
-    for (const simulate::ColoredSurface::Zero& zero : surface.zeros) {
+    for (std::size_t k = 0; k < surface.zeros.size(); ++k) {
+      const simulate::ColoredSurface::Zero& zero = surface.zeros[k];
       const gp_XYZ from = pointAt(zero.from).XYZ();
-      triangles->AddVertex(gp_Pnt(from + (pointAt(zero.to).XYZ() - from) * zero.share), zeroColor);
+      triangles->AddVertex(gp_Pnt(from + (pointAt(zero.to).XYZ() - from) * zero.share),
+                           resultsColor(colors[static_cast<std::size_t>(vertices) + k]));
     }
     // The array counts from 1 at `first`.
     for (std::size_t t = 0; t < corners.size(); t += 3) {
       triangles->AddEdges(corners[t] - first + 1, corners[t + 1] - first + 1, corners[t + 2] - first + 1);
     }
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-    group->SetGroupPrimitivesAspect(flatFill(resultsColor(stops.front())));
+    group->SetGroupPrimitivesAspect(flatFill(resultsColor(m_mesh.scaleColors(m_dark).front())));
     group->AddPrimitiveArray(triangles);
   }
 
@@ -283,6 +281,7 @@ std::vector<ViewLabel> resultsLabels(const simulate::ResultsMesh& mesh, bool dar
   return labels;
 }
 
+constexpr double kLegendShare = 0.6; // of the view's free height, for a bar that stands
 constexpr int kLegendMargin = 11; // from the view's edges and the cards over it, with its border's pixel
 
 // The legend of `mesh` as the view draws it (simulate/ReportPicture.hpp).
@@ -298,6 +297,8 @@ simulate::LegendLook legendLook(const simulate::ResultsMesh& mesh, bool dark, co
   look.palette = viewer.palette();
   look.quiet = themeColor(quietTextRole(), look.palette);
   look.font = viewer.font();
+  look.vertical = mesh.verticalBar;
+  look.span = simulate::scaleSpan(mesh);
   return look;
 }
 
@@ -353,6 +354,9 @@ private:
     return was.title == now.title && was.low == now.low && was.high == now.high && was.footer == now.footer &&
            was.zones == now.zones && was.scene == now.scene && was.notice == now.notice &&
            m_mesh.bands == mesh.bands && m_mesh.colorScale == mesh.colorScale &&
+           m_mesh.verticalBar == mesh.verticalBar &&
+           (!mesh.verticalBar ||
+            (m_mesh.colorMin() == mesh.colorMin() && m_mesh.colorMax() == mesh.colorMax())) &&
            m_mesh.hasScale() == mesh.hasScale() && densities(m_mesh) == densities(mesh);
   }
 
@@ -360,7 +364,9 @@ private:
     if (m_mesh.empty()) {
       return;
     }
-    if (m_viewer->devicePixelRatioF() != m_ratio || m_viewer->palette().cacheKey() != m_paletteKey) {
+    // A bar that stands is as high as the view has room for (mitcad#7830).
+    const bool resized = m_mesh.verticalBar && freeHeight() != m_room;
+    if (m_viewer->devicePixelRatioF() != m_ratio || m_viewer->palette().cacheKey() != m_paletteKey || resized) {
       paint();
       m_changed();
     } else if (place()) {
@@ -368,12 +374,17 @@ private:
     }
   }
 
+  // The height between the cards over the view.
+  int freeHeight() const { return m_viewer->rect().marginsRemoved(m_viewer->overlayInsets()).height(); }
+
   void paint() {
     m_ratio = m_viewer->devicePixelRatioF();
     m_paletteKey = m_viewer->palette().cacheKey();
     const bool shown = !m_mesh.empty();
     if (shown) {
-      const simulate::LegendLook look = legendLook(m_mesh, m_dark, *m_viewer);
+      simulate::LegendLook look = legendLook(m_mesh, m_dark, *m_viewer);
+      m_room = freeHeight();
+      simulate::fitLegend(look, m_room * kLegendShare);
       const simulate::LegendText& text = look.text;
       const QSizeF size = simulate::legendSize(look);
       QImage image = viewCardImage(size, m_ratio);
@@ -451,6 +462,7 @@ private:
   QSize m_size; // the card's image on the view
   QRect m_at;   // where it lies
   int m_height = 0;
+  int m_room = 0; // the free height a bar that stands was made for
   QString m_logged;
   QStringList m_loggedColors;
 };
@@ -566,7 +578,7 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
   }
   const auto rendered = [this, &size](const simulate::ResultsMesh& drawn) {
     if (drawn.triangles.empty()) {
-      return snapshot(size, false, false); // a flow study's arrows alone
+      return snapshot(size, false, false); // a flow study's arrows alone, or the scene without the shape
     }
     const occ::handle<AIS_InteractiveObject> object = new SimulationResultsObject(drawn, m_backgroundDark);
     m_context->Display(object, 0, -1, false);
@@ -576,19 +588,46 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
     return image;
   };
   picture.image = rendered(mesh);
-  // Once more without its lines, which a page has as drawings.
+  // Once more without what a page has as drawings: its lines, and its faces
+  // where they are colored by a value (mitcad#7830). A shape that is lit, as a
+  // topology study's or an external flow's plain bodies, stays an image.
   std::vector<int> lines = mesh.edges.empty() ? mesh.creases : mesh.edges;
   lines.insert(lines.end(), mesh.elementEdges.begin(), mesh.elementEdges.end());
   lines.insert(lines.end(), mesh.grid.begin(), mesh.grid.end());
-  if (lines.empty() || picture.image.isNull()) {
+  const bool colored = !mesh.triangles.empty() && !mesh.oneColor && mesh.plainVertices == 0;
+  simulate::ResultsMesh bare = mesh;
+  bare.edges.clear();
+  bare.creases.clear();
+  bare.elementEdges.clear();
+  bare.grid.clear();
+  if (picture.image.isNull()) {
     picture.surface = picture.image;
+  } else if (!colored) {
+    picture.surface = lines.empty() ? picture.image : rendered(bare);
   } else {
-    simulate::ResultsMesh bare = mesh;
-    bare.edges.clear();
-    bare.creases.clear();
-    bare.elementEdges.clear();
-    bare.grid.clear();
-    picture.surface = rendered(bare);
+    // What else is drawn over the bodies: before the faces it goes over their
+    // drawing, an image cleared elsewhere.
+    std::vector<occ::handle<AIS_InteractiveObject>> beside;
+    for (const occ::handle<AIS_InteractiveObject>& object : {m_simulationResultGlyphs, m_simulationGlyphs, m_flowScene}) {
+      if (!object.IsNull() && m_context->IsDisplayed(object)) {
+        beside.push_back(object);
+      }
+    }
+    if (!beside.empty() || !mesh.isoSurfaces.empty() || !mesh.outline.empty()) {
+      const QImage whole = rendered(bare);
+      bare.isoSurfaces.clear();
+      bare.outline.clear();
+      for (const occ::handle<AIS_InteractiveObject>& object : beside) {
+        m_context->Erase(object, false);
+      }
+      picture.before = simulate::whatDiffers(whole, rendered(bare));
+      for (const occ::handle<AIS_InteractiveObject>& object : beside) {
+        const Graphic3d_ZLayerId layer = object == m_flowScene ? Graphic3d_ZLayerId_Topmost : m_simulationGlyphLayer;
+        m_context->Display(object, 0, -1, false);
+        m_context->SetZLayer(object, layer);
+      }
+    }
+    picture.surface = rendered(simulate::ResultsMesh());
   }
   if (shown) {
     m_context->Display(m_simulationResults, 0, -1, false);
@@ -603,38 +642,52 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
     return simulate::ReportPicture();
   }
 
-  if (!lines.empty()) {
+  if (!lines.empty() || colored) {
     // Each vertex' place in the picture and its depth, which is linear over
     // the picture: the distance along the view, or in a perspective the
     // negative of one over it.
     const bool flat = camera->IsOrthographic();
     const gp_XYZ eye = camera->Eye().XYZ();
     const gp_XYZ way = camera->Direction().XYZ();
+    const auto pointAt = [&mesh](int vertex) {
+      const std::size_t k = static_cast<std::size_t>(vertex) * 3;
+      return gp_XYZ(mesh.points[k], mesh.points[k + 1], mesh.points[k + 2]);
+    };
     std::vector<double> places;
     places.reserve(mesh.points.size());
     double depths = 0.0;
     int counted = 0;
-    for (int v = 0; v < mesh.vertices(); ++v) {
-      const std::size_t k = static_cast<std::size_t>(v) * 3;
-      const gp_Pnt at(mesh.points[k], mesh.points[k + 1], mesh.points[k + 2]);
+    const auto addPlace = [&](const gp_Pnt& at) {
       const double distance = (at.XYZ() - eye).Dot(way);
       if (!flat && !(distance > 0.0)) {
         const double none = std::numeric_limits<double>::quiet_NaN();
         places.insert(places.end(), {none, none, none}); // behind the eye
-        continue;
+        return;
       }
       const QPointF place = placeOf(at);
       places.insert(places.end(), {place.x(), place.y(), flat ? distance : -1.0 / distance});
       depths += distance;
       ++counted;
+    };
+    for (int v = 0; v < mesh.vertices(); ++v) {
+      addPlace(gp_Pnt(pointAt(v)));
     }
     // Three pixels of depth are on the surface: it curves away at its rim.
     const double middle = counted > 0 ? depths / counted : 1.0;
     const double height = camera->ViewDimensions(flat ? camera->Distance() : middle).Y();
     const double slack = 3.0 * height / size.height();
-    picture.lines = simulate::visibleLines(places, mesh.triangles, lines, size,
-                                           flat ? slack : slack / (middle * middle));
+    const double within = flat ? slack : slack / (middle * middle);
+    picture.lines = simulate::visibleLines(places, mesh.triangles, lines, size, within);
     picture.lineColor = viewColor(ColorRole::Edge, m_backgroundDark);
+    if (colored) {
+      const simulate::ColoredSurface surface = mesh.coloredSurface(0);
+      for (const simulate::ColoredSurface::Zero& zero : surface.zeros) {
+        const gp_XYZ from = pointAt(zero.from);
+        addPlace(gp_Pnt(from + (pointAt(zero.to) - from) * zero.share));
+      }
+      picture.faces = simulate::visibleFaces(places, surface.triangles, mesh.surfaceColors(surface, m_backgroundDark),
+                                             size, within);
+    }
   }
   for (const ViewLabel& label : labels) {
     if (label.text.isEmpty()) {
@@ -657,10 +710,12 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
   picture.palette = palette();
   picture.corner = include.corner;
   picture.barScale = include.barSize / 100.0;
+  picture.separateBar = include.separateBar;
   if (include.colorBar) {
     simulate::LegendLook look = legendLook(mesh, m_backgroundDark, *this);
     look.font = picture.font;
-    look.ticks = simulate::scaleTicks(mesh);
+    look.vertical = include.vertical;
+    look.ticks = simulate::scaleTicks(mesh); // one that stands gets its own where it is drawn
     picture.legend = look;
   }
   return picture;

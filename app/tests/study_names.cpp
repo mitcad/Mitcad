@@ -57,7 +57,8 @@ int studyNamesTests() {
       {"fatigue", "Fatigue1"},
       {"vibration", "Vibration1"},
       {"drop", "DropTest1"},
-      {"cooling", "Cooling1"}};
+      {"cooling", "Cooling1"},
+      {"loudspeaker", "Loudspeaker1"}};
   for (const auto& [kind, name] : kinds) {
     const QString found = nextStudyName(QString::fromLatin1(kind), QJsonArray());
     if (found != QLatin1String(name)) {

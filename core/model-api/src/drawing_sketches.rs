@@ -440,7 +440,7 @@ pub(super) fn seen_drafted(curve: &Curve2) -> Option<Seen> {
 /// The curve a pick's edge is seen as, made in the sketch as fixed
 /// reference geometry.
 fn projected(sketch: &mut ViewSketch, seen: &Seen) -> Result<EntityUid, String> {
-    let curve = match seen {
+    let curve = match &as_line(seen) {
         Seen::Line(a, b) => {
             let (a, b) = (sketch.from_view(*a), sketch.from_view(*b));
             let start = sketch.add_point(a);
@@ -486,12 +486,20 @@ fn projected(sketch: &mut ViewSketch, seen: &Seen) -> Result<EntityUid, String> 
     Ok(curve)
 }
 
+/// A circle or an arc seen edge on as the straight line the view draws
+/// (mitcad#7745: a sketch snaps to that line's ends and middle); anything
+/// else as it is.
+fn as_line(seen: &Seen) -> Seen {
+    seen.edge_on_line()
+        .map_or(*seen, |[from, to]| Seen::Line(from, to))
+}
+
 /// A projected curve moved where its edge is seen now; Err when the edge
 /// is seen as another kind of curve.
 fn follow(sketch: &mut ViewSketch, curve: EntityUid, seen: &Seen) -> Result<(), ()> {
     let kind = sketch.entity(curve).map(|e| e.kind.clone()).ok_or(())?;
     let turn = sketch.turn.to_radians();
-    match (kind, seen) {
+    match (kind, &as_line(seen)) {
         (EntityKind::Line { start, end, .. }, Seen::Line(a, b)) => {
             let (a, b) = (sketch.from_view(*a), sketch.from_view(*b));
             set_point(sketch, start, a);

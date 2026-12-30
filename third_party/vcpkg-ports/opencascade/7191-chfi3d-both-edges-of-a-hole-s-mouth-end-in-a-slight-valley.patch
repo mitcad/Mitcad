@@ -1,0 +1,129 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: both edges of a hole's mouth asked for meet in the slight valley
+between them (mitcad#7191, after 7150).
+
+The case: a hole down through a valley of 3 degrees, both edges of its mouth
+rounded at once. They were one contour, run on round the whole mouth over both
+ends of the valley, and the body was not valid and 696 mm3 larger where 10.5
+belong away; at a straight valley it was not built. 7150 ends a contour at a
+slight valley only before an edge not asked for.
+
+- PerformElement, EndsAtRidge: a rounding's contour along a bent wall that
+  would come round to itself over another valley ends at a slight one,
+  whichever of the edges are asked for. The two roundings meet in the valley,
+  as at a steeper one. An open chain, one along a flat wall (a plate's rim that
+  kinks inwards, a square hole's mouth) and a chamfer run on over it as before.
+- ChFi3d_ComputeCurves: a walked line that keeps one point only between the
+  two ends is walked again with half the step, as a line of too few points is.
+  Its points were counted over all its length; where the slope cuts the other
+  side's rounding along 0.012 of a line of 0.07 the corner was given up.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7191.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 59a6d819..eb203935 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -8599,7 +8599,18 @@ bool ChFi3d_ComputeCurves(const occ::handle<Adaptor3d_Surface>& S1,
+       nbp = indf;
+       if (nbp == 1)
+       {
+-        return false;
++        // (One point of the line is the nearest to both ends: they lie
++        // within a step of it. The line is walked with a smaller step, as one
++        // of too few points is. It runs on past the ends as far as the
++        // surfaces reach, and its points were counted all along: the cut of
++        // a hole's rounding by the slope of a valley of 3 degrees, 0.012 long
++        // of a line of 0.07, mitcad#7191.)
++        Step *= 0.5;
++        if (Step <= 0.0001)
++        {
++          return false;
++        }
++        continue;
+       }
+       // The extremities are inserted in the line if the extremity points on it
+       // are too far and if pardeb and parfin are good.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index d09c6044..0ff49f5c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1588,14 +1588,58 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     }
+     return !aCur.IsNull() && aCur.IsSame(E);
+   };
++  // Whether the edges running on tangentially from E through Ev, past its
++  // other vertex Vfar, come round to E over the end of another ridge or
++  // valley: a closed foot or mouth, whichever of its edges are asked for.
++  const auto ComesRoundToItself = [&](const TopoDS_Edge& E, const TopoDS_Edge& Ev, const TopoDS_Vertex& Vfar) {
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aPassed;
++    TopoDS_Edge                                            aCur       = Ev;
++    TopoDS_Vertex                                          aV         = Vfar;
++    bool                                                   aOverRidge = false;
++    while (aPassed.Add(aCur))
++    {
++      const TopoDS_Edge aNext = NextTangent(aCur, aV);
++      if (aNext.IsNull())
++      {
++        return false;
++      }
++      aOverRidge = aOverRidge || StopsAtRidge(aCur, aNext, aV);
++      if (aNext.IsSame(E))
++      {
++        return aOverRidge;
++      }
++      aV   = OtherVertex(aNext, aV);
++      aCur = aNext;
++    }
++    return false;
++  };
++  // Whether the face E and Ev have in common is bent, a hole's or a boss's
++  // wall, and not a plate's flat face.
++  const auto IsAlongBentWall = [&](const TopoDS_Edge& E, const TopoDS_Edge& Ev) {
++    for (const TopoDS_Shape& aF : myEFMap.FindFromKey(E))
++    {
++      for (const TopoDS_Shape& aFv : myEFMap.FindFromKey(Ev))
++      {
++        if (aF.IsSame(aFv))
++        {
++          return BRepAdaptor_Surface(TopoDS::Face(aF), false).GetType() != GeomAbs_Plane;
++        }
++      }
++    }
++    return false;
++  };
+   // Whether the contour ends at vertex V of its edge E, at the end of a ridge
+   // or a valley, before Ev, whose other vertex is Vfar. At a ridge: where Ev
+   // is given or runs on to an edge that is, whose contour takes it, or comes
+-  // round to one over another ridge. At a valley only where Ev is not given
+-  // and the contour would come round to itself, one edge of a hole's mouth
+-  // asked for (mitcad#7150): edges asked for on both sides of a slight valley
+-  // are one chain, a plate's rim that kinks inwards, and the blend runs on
+-  // over it.
++  // round to one over another ridge. At a valley: where Ev is not given and
++  // the contour would come round to itself, one edge of a hole's mouth asked
++  // for (mitcad#7150); and a rounding also where all of the mouth is, along
++  // the hole's bent wall: run on round the whole mouth its body is wrong
++  // (mitcad#7191). Other edges asked for on both sides of a slight valley are
++  // one chain, a plate's rim that kinks inwards, and the blend runs on over it;
++  // so does a bevel, whose contact, ended at the valley, may stop short of it
++  // (mitcad#7149).
++  const bool isRounding  = !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull();
+   const auto EndsAtRidge = [&](const TopoDS_Edge&   E,
+                                const TopoDS_Edge&   Ev,
+                                const TopoDS_Vertex& V,
+@@ -1607,7 +1651,9 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     }
+     if (isValley)
+     {
+-      return !myTurnThrough.Contains(Ev) && ComesRoundOverRidge(Ev, Vfar, true) && !RoundOnFlatFloor(E, Ev, Vfar);
++      return ((isRounding && IsAlongBentWall(E, Ev) && ComesRoundToItself(E, Ev, Vfar))
++              || (!myTurnThrough.Contains(Ev) && ComesRoundOverRidge(Ev, Vfar, true)))
++             && !RoundOnFlatFloor(E, Ev, Vfar);
+     }
+     return myTurnThrough.Contains(Ev)
+            || ((BridgesToSelected(Ev, Vfar) || ComesRoundOverRidge(Ev, Vfar)) && !RoundOnFlatFloor(E, Ev, Vfar));

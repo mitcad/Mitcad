@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# A selected face's fill without gaps while the view turns, pans and zooms
+# (mitcad#7905), on the reported design: a 16 mm panel (F5.b0) over a
+# projected outline, beside a drawing's sketch (F2, shown) of about
+# 1700 x 4900 mm. That sketch reaches behind the eye in perspective, so the
+# near plane is as close as OCCT lets it be and the fill lies only 5 to 6
+# depth steps in front of its face; the reporter's graphics card showed the
+# bare face through it in blocks of 16 x 16 pixels. Three cameras: the
+# reported direction, the one before it in the report's log, and the first
+# zoomed in on the reported patch. At each the bare face is captured first,
+# then the face is selected once and kept selected through a real orbit, pan
+# and wheel between them. expect-view-face-unstepped finds a gap and a fill
+# blended twice by their sides, and a face not filled by its color.
+#
+# The sketch lies at the panel's bottom, 16 mm deeper than the points given
+# here, and shows through it: its dashed lines and points, and inside its
+# inner outline its profile's shading, with four samples in a pattern of
+# single pixels (mitcad#7964), which the step would count. So the patches
+# with the sketch as reported lie round that outline, clear of the lines at
+# each camera; the middle of the face is checked in large squares with
+# Sketches Through Bodies off. The sketch itself stays shown, and with it the
+# near plane where it is.
+#
+# The pointer rests at 73 %, 23 %: beside the panel at every camera, off the
+# sketch's lines, and under no card, also with the selection card open (a
+# point under a card is taken in the room the cards leave free, which was on
+# the panel).
+# Run by tools/ui-selected-face-tint-test.sh, with four samples and without.
+expect-ever 'View area' 120
+wait-idle 120
+expect-ever '^Sketches shown: F2$' 20
+view-navigation middle-pan
+command view.perspective
+wait-idle
+expect-view-projection perspective
+mark
+command view.style.visible_edges
+wait-idle
+
+# The bare face at each camera, the pointer off the panel.
+view-pointer move 73 23 none
+view-look -0.438,0.692,-0.574
+view-scale 0.68 0,274,16
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-reported.png'
+view-look -0.476,0.634,-0.61
+view-scale 0.68 40,330,16
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-turned.png'
+view-look -0.438,0.692,-0.574
+view-scale 0.35 40,350,16
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-close.png'
+# The same without the sketch through the panel.
+mark
+command view.sketches_through
+wait-log '^View sketches through bodies: off$'
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/plain-close.png'
+view-look -0.476,0.634,-0.61
+view-scale 0.68 40,330,16
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/plain-turned.png'
+view-look -0.438,0.692,-0.574
+view-scale 0.68 0,274,16
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/plain-reported.png'
+mark
+command view.sketches_through
+wait-log '^View sketches through bodies: on$'
+
+# 1. Selected at the reported camera.
+view-look -0.438,0.692,-0.574
+view-scale 0.68 0,274,16
+wait-idle
+mark
+click-view-point 0,270,16
+wait-log '^Selected: 1 face \[face F5:end' 30
+wait-log '^View selection fills with the bodies: 1 face fills, 0 body face shadows$' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+view-pointer move 73 23 none
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 105,440,16 14 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 125,375,16 16 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 145,305,16 18 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 175,205,16 22 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' -140,55,16 20 0.5
+# After redraws of the immediate layers alone: a hover on and off.
+move-view-point -90,190,16
+wait-idle
+view-pointer move 73 23 none
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 105,440,16 14 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-reported.png' 145,305,16 18 0.5
+
+# 2. Orbited (Shift and the middle button) with the face selected.
+view-pointer press 45 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer release 51 53 middle shift
+wait-idle
+view-look -0.476,0.634,-0.61
+view-scale 0.68 40,330,16
+view-pointer move 73 23 none
+wait-idle
+expect-selection 1 0
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-turned.png' 105,440,16 14 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-turned.png' 125,375,16 16 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-turned.png' 145,305,16 18 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-turned.png' 175,205,16 22 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-turned.png' -140,55,16 20 0.5
+
+# 3. Panned (the middle button) and zoomed with the wheel.
+view-pointer press 45 50 middle
+view-pointer move 47 52 middle
+view-pointer move 49 54 middle
+view-pointer release 49 54 middle
+wait-idle
+wheel 50 50 2
+wait-idle
+view-look -0.438,0.692,-0.574
+view-scale 0.35 40,350,16
+view-pointer move 73 23 none
+wait-idle
+expect-selection 1 0
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-close.png' 105,430,16 40 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-close.png' 120,380,16 45 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-close.png' 135,330,16 55 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-close.png' 150,280,16 60 0.5
+
+# 4. The middle of the face, without the sketch through the panel.
+mark
+command view.sketches_through
+wait-log '^View sketches through bodies: off$'
+wait-idle
+expect-selection 1 0
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-close.png' 70,330,16 150 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-close.png' -15,215,16 150 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-close.png' 130,290,16 150 0.5
+view-look -0.476,0.634,-0.61
+view-scale 0.68 40,330,16
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-turned.png' 65,295,16 110 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-turned.png' -10,220,16 90 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-turned.png' 30,160,16 120 0.5
+view-look -0.438,0.692,-0.574
+view-scale 0.68 0,274,16
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-reported.png' 95,310,16 90 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-reported.png' 5,235,16 90 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/plain-reported.png' 45,175,16 120 0.5
+mark
+command view.sketches_through
+wait-log '^View sketches through bodies: on$'
+view-look -0.438,0.692,-0.574
+view-scale 0.35 40,350,16
+wait-idle
+
+# 5. Cleared: the bare face again.
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/bare-close.png' same 200
+
+# 6. Create Sketch from the selection's card opens on the picked face.
+mark
+click-view-point 40,330,16
+wait-log '^Selected: 1 face \[face F5:end' 30
+wait-idle
+click-logged '^Selection card create Create Sketch at '
+wait-log '^Selection card create chose Create Sketch$' 20
+wait-log '^Sketch started on [{]"body":"F5[.]b0","face":"F5:end' 30

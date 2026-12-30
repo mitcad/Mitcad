@@ -10,15 +10,13 @@
 # Drags leave BUILD's placed parts at their Offset and a carriage slides
 # within its travel limits (mitcad#2088, GitHub mitcad/Mitcad#411), through
 # the real UI, the shared input script
-# tools/ui-scripts/build-drag-travel.mitcad-ui (also run by
-# tools/ui-windows-build-drag-travel-test.ps1 and
-# tools/ui-macos-build-drag-travel-test.sh), with a library of a synthetic
-# profile, guide rail and carriage made here (mitcad-cli; no supplier's
-# files), fetched from a local git repository, and a frame placed from it
-# by build-drag-travel.json: a drag of a placed profile is refused in words
-# that say to use Placement, Placement moves it and the part on it follows,
-# the carriage dragged along its rail stops at its limit with the rail
-# staying, and Placement reads and sets its Min and Max.
+# tools/ui-scripts/build-drag-travel.mitcad-ui, with a library of a synthetic
+# profile, guide rail and carriage made here (mitcad-cli; no supplier's files),
+# fetched from a local git repository, and a frame placed from it by
+# build-drag-travel.json: a drag of a placed profile is refused in words that
+# say to use Placement, Placement moves it and the part on it follows, the
+# carriage dragged along its rail stops at its limit with the rail staying, and
+# Placement reads and sets its Min and Max.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-drag-travel-test.sh

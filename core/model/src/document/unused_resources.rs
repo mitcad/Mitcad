@@ -562,8 +562,11 @@ const LONG_TEXT: usize = 64 * 1024;
 /// The top-level fields of the file that name no item: its format, the
 /// images' data, the statistics, the trial that saved it, the preview, the
 /// saved conversation, the purge volumes and nozzle assignments, which go
-/// with their materials, and the names linked designs gave their joints.
-const NOT_READ: [&str; 10] = [
+/// with their materials, the names linked designs gave their joints and
+/// which of their components are from libraries, what failed in them, how
+/// the components linking them were named, and which directions follow their
+/// bodies.
+const NOT_READ: [&str; 14] = [
     "format",
     "version",
     "images",
@@ -574,6 +577,10 @@ const NOT_READ: [&str; 10] = [
     "purge_volumes",
     "nozzle_assignments",
     "linked_feature_names",
+    "linked_library_parts",
+    "directions_before_moves",
+    "linked_failures",
+    "linked_component_names",
 ];
 
 /// Whether a field of the file holds a material by its id or name (a

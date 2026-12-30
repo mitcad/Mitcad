@@ -20,7 +20,7 @@ in progress.
 | `begin_command` | | `token`: an opaque string naming a checkpoint of the current definition, its revision, the saved state and both undo and redo stacks. Refused while another checkpoint is active |
 | `restore_command` | `token` | the checkpoint restored after its state computes; the token stays valid for retries. A stale or unknown token is refused |
 | `discard_command` | `token` | the checkpoint released, the definition and the undo and redo stacks unchanged. A stale or unknown token is refused |
-| `mark_saved` | | `revision`; the definition state is the design file's (saved or opened). No undo step, nothing recomputed |
+| `mark_saved` | optional `names_replaced` (default false) | `revision`; the definition state is the design file's (saved or opened). No undo step, nothing recomputed. With `names_replaced: true` it is the state an opening left, in which names of linked designs took the place of names of the file (`update_links`' [`names_replaced`](linked-designs.md#linked-designs-read-again-while-open)): it stays `modified`, and the `document` query says `names_replaced: true` until the next change or save |
 
 **Undo and redo:**
 
@@ -117,6 +117,11 @@ finish the command before marking a saved file or replacing the document.
   `mark_saved`, because it need not be the file it will be saved to (an
   imported design, recovered work). Saving (`to_json`) does not mark it
   saved by itself.
+- A design that only its opening changed (`Document::mark_opened`,
+  `Document::only_opening_changed`: `mark_saved` with `names_replaced`)
+  is `modified`, as its file has the old names. Nobody edited it, and
+  opening the file again changes it the same way. An undo back to that
+  state is so again, and `changes_since_saved` counts the steps from it.
 - `Document::to_json_with_marker(marker)` (bridge `to_json_with_marker`)
   writes the design file with another marker without changing the
   document (autosave while an edit has rolled the timeline back).
@@ -168,7 +173,8 @@ commands):
 
 **Document command** `set_version_release` {`release`: a name, or null}
 (class file IO, as `mark_saved`): binds the release to the definition
-state when the document has no unsaved changes (`is_modified` false),
+state when the document has no unsaved changes (`is_modified` false) or
+none but its opening's (`only_opening_changed`),
 else clears it; answers `release` (the one kept, or null) and `changed`.
 No undo step, nothing saved. `Document::version_release` gives it only for
 that revision: any change shows none (an undo back to that very state
@@ -234,10 +240,10 @@ design with other units (`expression_units`, [Equation curves in a
 sketch](sketch-geometry.md#equation-curves-in-a-sketch)).
 
 Tests: `save_targets_2781_tests` (model links tests) and
-`a_source_whose_write_access_is_revoked_keeps_its_pending_edits`
-(`edit_in_place_tests`).
+`read_only_c_refuses_its_save_in_place_and_on_its_own_and_keeps_the_edits`
+(`save_targets_4278_tests` of the model api tests).
 
-## A design opened with its links as saved, and each step's answer of a script
+## Links as saved, script step answers
 
 `mitcad-cli info` and `mitcad-cli run --open` open a design as the
 application does: the linked components read their files again
@@ -287,7 +293,7 @@ the design, and a linked box whose hole a joint uses losing the hole).
 
 A design is one `.mitcad` file. The file format (version 2, a
 single-file design; version 3, a design in a project; the B-rep store,
-the per-user display state) is in
+what is hidden or shown) is in
 [docs/architecture.md](../../../../docs/architecture.md#design-file).
 What callers see:
 
@@ -310,8 +316,14 @@ What callers see:
   its limit leaves the source a reference with the warning
   `library_sources[0] (S1): the file … is damaged: it decodes to more
   than … bytes`.
-- The display state is written to `.mitcad/local/display/<path in the
-  project>.json` in a project, inside the file otherwise.
+- What is hidden or shown (`display`) is in the design file, versioned
+  with it in a project. Only what is isolated is per user in
+  a project: `.mitcad/local/display/<path in the project>.json`
+  (`{"format": "mitcad-local", "version": 1, "display": {"isolated":
+  [...]}}`). MitCad before that kept the whole display there: a design
+  without `display` takes it from there when it is opened, not modified by
+  that, and its next save writes it into the design; one with `display`,
+  also an empty one, takes only `isolated`.
 
 No JSON commands; Rust and the bridge (names in brackets):
 
@@ -373,7 +385,7 @@ These are not document commands:
 | `changes` | `from`, `to` (default HEAD) | `from`, `to` (ids), `changes`: `kind` (`added`, `deleted`, `modified`, `renamed`), `path`, `from` (renamed) |
 | `diff` | `path`, `from`, `to` | see [Comparison of versions](#comparison-of-versions) |
 | `status` | `path` | `path`, `head` and `file` (blob ids or null), `modified`, `renamed_from` (a design file not in HEAD whose content is that of a path of HEAD gone from the folder, renamed or moved outside MitCad; else null) |
-| `follow_rename` | `path` | such a file takes the display state of the path it had along: `renamed_from` (null when not renamed), `display_moved` |
+| `follow_rename` | `path` | such a file takes what is isolated under the path it had along: `renamed_from` (null when not renamed), `display_moved` |
 | `identity` | `fallback_author` (optional) | `name`, `email`: git's configured author, else the fallback; an error without either |
 | `resolve` | `rev` | `id` |
 | `info` | | `root`, `branch` (null when detached), `head` |
@@ -398,8 +410,8 @@ These are not document commands:
   plain list first.
 
 Rust: `Document::changes_since_saved` (the `changes_since_saved` query),
-`Project::move_local_state(from, to)` and `remove_local_state(file)` (the
-per-user display state follows a renamed design file and goes with a
+`Project::move_local_state(from, to)` and `remove_local_state(file)` (what
+the user isolated follows a renamed design file and goes with a
 deleted one; a commit that removes a design file removes it),
 `file::rename_retrying` (used by `write_atomically`: on Windows a rename
 that fails with access denied or a sharing or lock violation is tried
@@ -466,7 +478,9 @@ whole documents; nothing is computed unless the geometry is asked for.
   (`generated`), `posted` and `next_id`.
 - **Geometry** (optional): the volume and area of each body at the
   marker of the two computed documents, and their sums.
-- The display state is not compared (it is per user).
+- What is hidden or shown is one field change of `document`, `display`,
+  whose text names what of it changed (`display: the folders' eyes, View ›
+  Show`). Isolate is not compared (it is per user).
 
 | Field | Content |
 |---|---|
@@ -626,7 +640,7 @@ git configuration names programs; git was not run), `other`.
 | `sync_plan` | `fetch` (default true) | what `sync` would do, below; nothing changes but the fetch |
 | `sync` | `resolutions` ({path: `mine` \| `theirs` \| `copy`}), `resolve_all`, `fetch` and `push` (default true), `author`, `fallback_author` | fetch, then push, fast-forward or replay, then push; below |
 | `background_sync` | `take` and `send` (default true) | a project following its remote by itself ([Background sync](#background-sync)): `outcome` (`up_to_date`, `took`, `sent`, `left`), `left` (`local_changes`, `conflict`, `diverged`, `unsupported`, `off`; null), `reason` (in words), `taken`, `sent`, `changed_paths`, `uncommitted`, `fetch`, `push`, `ahead`, `behind` |
-| `incoming` | `path` (optional) | `upstream`, `ahead`, `behind`, `versions` (the newest 100 of the remote's versions the project lacks, as in `sync_plan`), `changed_paths` (the paths the remote's latest version has otherwise than the project's: what taking the newer versions changes in the folder when the project has none of its own), and with `path`: `path` (relative to the project), `file_versions` (those of them that changed the file, newest first), `differs` (the remote's file is not the project's latest version of it), `changed_here` (the project's versions the remote lacks changed it too: a sync asks what to keep). From the local references as the last fetch left them, no network |
+| `incoming` | `path` (optional) | `upstream`, `ahead`, `behind`, `versions` (the newest 100 of the remote's versions the project lacks, as in `sync_plan`), `changed_paths` (the paths the remote's latest version has otherwise than the project's: what taking the newer versions changes in the folder when the project has none of its own), and with `path`: `path` (relative to the project), `file_versions` (those of them that changed the file, newest first), `differs` (the remote's file is not the project's latest version of it), `changed_here` (the project's versions the remote lacks changed it too: a sync asks what to keep; false where one side changed only what is hidden or shown). From the local references as the last fetch left them, no network |
 
 Without a project: the bridge's `git_info(text)` (JSON as the command,
 or text), `git_info_at(program, environment, temp_dir)` (the same for a given
@@ -695,8 +709,14 @@ project changed it), `deleted_mine`, `added_both`. Choices:
 - `copy`: the remote's file, and the project's versions of it replayed
   under `<name> (conflict copy <author> <yyyy-mm-dd HH.mm>)<.ext>` in the
   same folder, after the author and time of the project's latest version
-  of it; the display state moves to the copy. Files of `.mitcad/` have no
+  of it; what is isolated moves to the copy. Files of `.mitcad/` have no
   `copy`.
+
+A design in which one side changed nothing but what is hidden or shown is
+no conflict: `theirs` where the project's versions
+changed only that (or both sides did), `mine` where the remote's did. It
+is in `resolved` and, taken from the remote, in `warnings`; a choice given
+for its path is followed instead.
 
 Nothing changes before every conflict has a choice (`resolutions` by path
 as the plan names them, or by a file's path absolute or relative to the
@@ -1103,6 +1123,7 @@ so a project opens everywhere.
 | `delete` | `path`, `force` (default false), `dry_run` (default false: true changes nothing and answers the same refusals, for a caller that writes something else first) | a design, another file or a folder with everything in it, deleted from the folder and recorded as `Delete <path>`; the history keeps what its versions hold |
 | `add_files` | `files` (paths of files anywhere, at least one), `folder` (optional: the project's folder they go in; default its top), `allow_large` (default false) | [Other files](#other-files-of-a-project): the files copied in, recorded as `Add <path>` (several: `Add a, b and c`) |
 | `record` | `path` (optional: a file or a folder; default the whole project), `allow_large` (default false) | [Other files](#other-files-of-a-project): their changes made elsewhere recorded as `Record <path>`, `Record changes in <folder>` or `Record changes` |
+| `repair_links` | `links` ([{`from`, `to`}], at least one: the file that component links name and are not to find there, and where it is now; both in the project), `skip` (optional: designs left as they are), `dry_run` (default false: true changes nothing, needs no author and answers the same refusals) | the component links of the project's designs that name `from` name `to`, recorded as one version, `Repair links to <to>` (several: `Repair links to 2 files`); [below](#folders-and-designs) |
 
 The writes also take `author`, `fallback_author` (as `commit`), `message`
 (instead of the default one), `session` (whose locks are the caller's) and
@@ -1117,8 +1138,8 @@ as after a Save. Their answer is `commit`'s ({`commit`, `skipped`,
 
 - `create_folder`, `new_design`: `path`;
 - `move`: `from`, `to`, `moved` ([{`from`, `to`}]: every design that
-  moved, so open designs follow), `display_moved` (how many per-user
-  display states followed: `.mitcad/local/display/`, as `follow_rename`);
+  moved, so open designs follow), `display_moved` (how many designs' own
+  Isolate followed: `.mitcad/local/display/`, as `follow_rename`);
   the design opened last (`.mitcad/local/recent.json`) follows too;
   `links_updated` lists designs whose component source paths changed;
 - `delete`: `path`, `deleted_designs` (the designs deleted), `dry_run`
@@ -1126,7 +1147,10 @@ as after a Save. Their answer is `commit`'s ({`commit`, `skipped`,
 - `add_files`: `folder`, `added` (the paths the files got, in the order
   given);
 - `record`: `path`, `recorded` (the paths recorded, sorted; empty, with
-  `commit` null and no error, when nothing changed).
+  `commit` null and no error, when nothing changed);
+- `repair_links`: `links_updated` (the designs whose links changed, or
+  with `dry_run` would change; empty, with `commit` null and no error, when
+  none names such a file), `dry_run` (true after a dry run).
 
 A move records the old paths and the new ones in one version: the moved
 designs keep their history (it follows the rename, as `history` does)
@@ -1152,6 +1176,19 @@ design, and can be reopened after the move. This prevents its undo states
 or a later save from restoring an old source path. The Projects panel
 supplies every window's state and reports these refusals without moving
 files.
+
+A file renamed or moved outside MitCad leaves such links behind.
+`repair_links` gives them the file found, in every design of
+the project, with a move's refusals: a design with unsaved changes, one
+that cannot be read, and one that is open and has such a link are named and
+nothing is written. A design that would become a component of itself is
+refused too (`invalid_path`): one of the files its own links get leads back
+to it along the links as they are after the repair, those of the designs in
+`skip` counted as repaired. So is a file that is not there (`not_found`).
+The open design is given in `skip`: the application repairs its links
+itself, with its undo
+([A linked file that is not there](linked-designs.md#a-linked-file-that-is-not-there)).
+The files that moved are not recorded by it (`record`).
 
 Refusals change nothing and answer `error` ({`class`, `message`,
 `detail`}, `commit` null; in text an error, `mitcad-cli` exits with 1):
@@ -1264,7 +1301,7 @@ system's app.
 
 Tests: `core/vcs/src/tests/folders.rs` (nested folders and new designs,
 versions and changes in the tree, the dot-folder rule, a moved folder
-whose designs refer to B-rep files, a rename keeping the display state
+whose designs refer to B-rep files, a rename keeping what is isolated
 and the design opened last, deleted designs and folders in the history,
 every refusal changing nothing, a detached HEAD, a Cloud project's push
 and a refused push, designs locked by someone else),
@@ -1695,9 +1732,7 @@ the same save question, a save over the file clears them; a file that
 reads and a missing one keep nothing; text that is no design refused),
 `tools/ui-unknown-fields-test.sh` (mitcad-cli's
 warnings; Floating: the warning, Cancel and Save As; Docked: Save and Drop
-Them), `app.ui-windows-unknown-fields`
-(`tools/ui-windows-unknown-fields-test.ps1`) and
-`tools/ui-unreadable-cam-recovery-test.sh` (with the CAM below).
+Them) and `tools/ui-unreadable-cam-recovery-test.sh` (with the CAM below).
 
 ## MitCad Cloud
 
@@ -1757,7 +1792,7 @@ data that is missing or damaged is refused (`invalid`) and waits.
 | `project_tree` | | no network: the Projects panel's row, as a project's own `project_tree` answers ("Folders and designs"): `folders`, `designs` (`recorded`, `changed`, `version` with `number`, `time`, `date`, `author`; `lock` null), `read` (its `files`; `history` false), `kind` `mitcad_cloud`, `display_name` (the project's name) and `mitcad_cloud` (`space`, `project`, `role`, `waiting_files`, `needs_choice`, `last_failure`, `no_access`) |
 | `file` | `path` | no network: `in_cloud`, `no_access`, `role`, `number`, `author_name`, `saved_at`, `waiting`, `linked_no_access` (linked designs whose files the user cannot read) |
 | `save` | `paths`, `from` (optional, with one path: the SHA-256, in hex digits, of the content the file had when it was last compared before the write; for a file that was missing then, of the content the design was opened from or last saved with) | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save. A file MitCad Cloud does not take (no design, nor a file MitCad itself saves in the project) is refused, `invalid`, and nothing of that save is recorded |
-| `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; missing blobs first, then each version on its base; a lock taken when none is held, its file named in `uploaded`'s `locks` (left out when there is none): it stays taken until `lock_release`, which the app sends when no window has that design open. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
+| `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `taken` (left out when empty), `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; a design's lost race in which one side changed only what is hidden or shown, or nothing, asks nothing: the save goes on the newest version, or, when it had changed only that, the newest version takes its place in the folder (`taken`, the save kept in `.mitcad/local/cloud-copies/`); missing blobs first, then each version on its base; a lock taken when none is held, its file named in `uploaded`'s `locks` (left out when there is none): it stays taken until `lock_release`, which the app sends when no window has that design open. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
 | `pull` | | `pulled` (`added`, `updated`, `removed`, `lost_access`, `kept`: files saved here meanwhile, left as they are, `no_access`, `skipped`), `status`: newer versions of files without waiting saves |
 | `resolve` | `path`, `choice`, `saves` (optional: the `saves` of the `waiting` entry the user was asked about; without it, those that wait as the command starts) | `resolved` (`choice`: what was done, `copy`, `queued`, `saved_again`: the file was saved again since, so that save stays), `status`: `keep_mine` (uploaded on the newest version), `take_theirs` (mine kept in `.mitcad/local/cloud-copies/`), `save_copy` (mine as a new file "… (mine)", theirs taken; where `can_save_copy` is false, of the project's marker or picture, of a file shared alone or in a project the user only reads, done as `keep_local`), `keep_local` (mine kept on this computer only) |
 | `lock`, `lock_acquire` (`idle`), `lock_release` (`hand_to`, `force`), `lock_request` (`message`), `lock_answer` (`request_id`, `answer` received / keep / declined), `lock_withdraw` (`request_id`), `lock_take_over` | `path` | `lock_state` (the service's lock and requests), `mine`, `role` |
@@ -1937,12 +1972,12 @@ Community row, app/COMMANDS.md "The Start tab").
 
 | Command | Fields | Answer |
 |---|---|---|
-| `community` | `service` | `categories` (names), `licences` (`id` the SPDX id, `name` for people, `url`, `attribution`, `share_alike`, `non_commercial`, `fork_to` the licenses a copy may carry, empty: none, `rule` in words), `subscriptions` (whether MitCad Cloud has [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) |
+| `community` | `service` | `categories` (names), `licences` (`id` the SPDX id, `name` for people, `url`, `attribution`, `share_alike`, `non_commercial`, `fork_to` the licenses a copy may carry, empty: none, `rule` in words), `subscriptions` (whether MitCad Cloud has [Libraries for subscribers](linked-designs.md#libraries-for-subscribers)) |
 | `publications` | `service`, `q` (optional: full text over the title, tags, category and description, at most 200 characters), `category` (optional), `cursor` (optional: the page before's `next_cursor`), `limit` (optional, 1 to 48, default 24), `sort` (optional: `popular`, `new`, `forks`, `relevance`) | `items` (each `id`, `short_id`, `title`, `licence`, `category`, `tags`, `created_at`, `downloads`, `remixes`, `author` (`handle`, `name`), `thumbnail_url`, `summary`, and `thumbnail_ord`: the thumbnail's `ord` for `publication_file` when `thumbnail_url` is the publication's own file, else null), `total`, `next_cursor` (null on the last page; a listing reaches at most the service's `community.max_page_depth` results) |
 | `publication` | `service`, `ref` (an id or a short id) | `publication` (the service's `Publication`: `title`, `description` as written, `description_html`, `tags`, `category`, `licence`, `author`, `files` (`ord`, `kind` `image`, `thumb`, `viewer` or `download`, `name`, `media_type`, `size`, `width`, `height`), `designs`, `attribution`, `attribution_line`, `forked_from`, `publications`; `url` its page, made absolute when the service gives a path, empty when it is no web address), `account` (whether the session is an account's, which may copy it) |
 | `publication_file` | `service`, `ref`, `ord`, `path` | `path`, `size`: the file (an image, the thumbnail) written to `path` whole (at most 32 MB); nothing written on a failure |
 | `publication_fork` | `service`, `ref`, `licence` (optional: one the original's `fork_to` allows; default the original's), `name` (optional; default the publication's project's), `parent_id` (optional; default the personal space), `reuse` (optional, default false: an earlier fork of the same designs in the same place answered instead of a new one) | `fork` (`project` the new project, a resource with its `licence`, `files`, `attribution`, `attribution_text`, `reused`), `space_name` (the project's space, for its working copy's folder); then `open` makes its working copy. Refused: `signed_out` without an account, `bad_request` with the code `licence_not_allowed` for a license the original does not allow |
-| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail), `designs` (optional: absolute paths of the design files; the components of MitCad Cloud's libraries they use go with the publication, whose `subscriber_parts` are then those of closed libraries, [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
+| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail), `designs` (optional: absolute paths of the design files; the components of MitCad Cloud's libraries they use go with the publication, whose `subscriber_parts` are then those of closed libraries, [Libraries for subscribers](linked-designs.md#libraries-for-subscribers)) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
 | `project_public` | `service`, `project_id` | `project` (the service's `PublicProject`: `name`, `licence`, `tags`, `owner`, `public`, `readable`, `files`, `version_count`, `newest_at`, `publications` newest first, each `short_id`, `title`, `licence`, `created_at`, `current`, `designs` and, where the service gives it, `url` made absolute; `current_short_id`): the project card's "Published <date>" (`getPublicProject`, public) |
 
 The stand-in (`fake`, `cloud test-server --scenario community`): Cleo
@@ -2135,7 +2170,7 @@ publication's `description`, `tags` and whether it has a 3D view
 (`viewer`), and its `category`, the `pictures` uploaded
 with it (0 for a seeded one) and its project's `project` path.
 
-## MitCad Cloud: tags in the gallery and the trash
+## MitCad Cloud: tags and the trash
 
 The service's tags, trash and project privacy rules
 (`core/cloud/api/openapi.yaml`) in the commands of "MitCad Cloud: the
@@ -2315,7 +2350,7 @@ and `/fake/tutorials-show` (`{"title"}`) hide a course or show it again,
 `/fake/tutorials-version` publishes its next version (each lesson's
 version one higher), `/fake/tutorials-remote.js` is the remote script.
 
-## MitCad Cloud: report kinds, the question and the vote limits
+## MitCad Cloud: report kinds and vote limits
 
 The service's reporting limits, vote limits and question kind. A limit of
 0 is off; the service sets them.
@@ -2504,7 +2539,7 @@ lower-case letters, digits and hyphens) is refused before anything is sent.
 `/fake/trials-release` (`manifest`) sets the releases' manifest that
 `/fake/trials-release-manifest` serves.
 
-## MitCad Cloud: an interrupted move with all saved history
+## MitCad Cloud: an interrupted move
 
 `create_project` with `source` and `history` `all` queues the folder's
 files before it uploads the first saved version, and notes in the working

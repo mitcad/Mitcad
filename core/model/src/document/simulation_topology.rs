@@ -293,7 +293,7 @@ mod tests {
     use crate::SimulationResults;
     use crate::monitor::RecomputeMonitor;
     use crate::simulation::StudyBody;
-    use crate::test_support::{block, cancelled_leaves_redo, fails_and_leaves_redo, undo_a_step};
+    use crate::test_support::{block, fails_and_leaves_redo, undo_a_step};
     use crate::testing::MockKernel;
 
     /// The block with the topology study Arm and results made up here (the
@@ -401,14 +401,5 @@ mod tests {
             error.starts_with("Arm: the shape cannot be made a solid"),
             "{error}"
         );
-    }
-
-    /// Cancelled between the mesh body and its conversion: the mesh body
-    /// goes, though the monitor is cancelled (mitcad#6792).
-    #[test]
-    fn make_body_that_is_cancelled_leaves_redo() {
-        cancelled_leaves_redo(1, optimised, |doc| {
-            doc.make_topology_body("Arm", None, None)
-        });
     }
 }

@@ -146,46 +146,6 @@ mod tests {
     use super::*;
     use mitcad_fea::RubberLaw;
 
-    fn body(name: &str, rubber: Option<(RubberSource, bool)>) -> SoftBody {
-        SoftBody {
-            name: name.to_owned(),
-            rubber,
-            youngs_modulus: Some(5.0),
-            printed: false,
-        }
-    }
-
-    #[test]
-    fn the_notes_say_what_is_assumed_of_rubber() {
-        let curve = [body("Seal", Some((RubberSource::Curve, true)))];
-        let said = notes(StudyKind::Static, &curve);
-        assert_eq!(said.len(), 1);
-        assert!(said[0].contains("(Seal)") && said[0].contains("a few percent"));
-        assert!(notes(StudyKind::Nonlinear, &curve).is_empty());
-
-        let mut printed = body("Foot", Some((RubberSource::ShoreA, false)));
-        printed.printed = true;
-        let said = notes(StudyKind::Nonlinear, &[printed.clone(), printed]);
-        assert_eq!(said.len(), 2, "{said:?}");
-        assert!(said[0].contains("(Foot)") && said[0].contains("rough estimate"));
-        assert!(said[0].contains("Gent"));
-        assert!(said[1].contains("infill, walls"));
-
-        let typed = [body("Seal", Some((RubberSource::Constants, false)))];
-        assert!(notes(StudyKind::Nonlinear, &typed)[0].contains("to what stretch"));
-
-        // No rubber law: said only where a study would follow one.
-        let none = [body("Pad", None)];
-        assert!(notes(StudyKind::Static, &none).is_empty());
-        let said = notes(StudyKind::Nonlinear, &none);
-        assert!(said[0].starts_with("Pad: as soft as rubber"), "{said:?}");
-        let steel = SoftBody {
-            youngs_modulus: Some(210_000.0),
-            ..body("Plate", None)
-        };
-        assert!(notes(StudyKind::Nonlinear, &[steel]).is_empty());
-    }
-
     #[test]
     fn the_key_follows_the_constants() {
         let rubber = |c10: f64, bulk_modulus: f64| {

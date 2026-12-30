@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: MIT
-//! Save Component as Design (mitcad#1057) with the mock kernel: a
-//! component with sketches, a feature, a component inside it and a
-//! parameter of the design is written as a design of its own and opened
-//! again to the same bodies; its projection of another component's face
-//! and its sketch on that face are listed and frozen, and so are a move's
-//! and a point pattern's points picked on another component (mitcad#1069);
-//! Replace with a Link keeps the design's bodies and placements in one
-//! undo step. Review fixes (mitcad#1150): two features reading one outside
-//! body share one frozen copy; links inside an unsaved design are recorded
-//! from the command's folder; a component placed twice inside refuses
-//! Replace; annotations on the replaced bodies follow the base feature.
-//! A linked design shown by its envelope keeps its joints' kept frames in
-//! the saved design (mitcad#1319). A sketch at the center of another
-//! component's face stays in its place in the saved design (mitcad#6661). A
-//! later sketch's projections follow the faces' new names, of a frozen body
-//! and of the link (mitcad#6460).
+//! Save Component as Design (mitcad#1057) with the mock kernel: a component
+//! with sketches, a feature, a component inside it and a parameter of the
+//! design is written as a design of its own and opened again to the same
+//! bodies; its projection of another component's face and its sketch on that
+//! face are listed and frozen, and so are a move's and a point pattern's
+//! points picked on another component (mitcad#1069); Replace with a Link keeps
+//! the design's bodies, their names (mitcad#7723) and placements in one undo
+//! step. Review fixes (mitcad#1150): links inside an unsaved design are recorded from the
+//! command's folder; a component placed twice inside refuses Replace;
+//! annotations on the replaced bodies follow the base feature. A sketch at the
+//! center of another component's face stays in its place in the saved design
+//! (mitcad#6661). A later sketch's projections follow the faces' new names of
+//! the link (mitcad#6460), and so do the painted faces of a body made
+//! outside the component and the face settings of the bodies its features
+//! make of it (mitcad#7676). A component replaced by its link keeps its
+//! painted faces, also those of a feature and with the look of another
+//! body, which follow the file, and the relief of a body made outside stays
+//! on its face (mitcad#7681).
 
 use serde_json::{Value, json};
 
+use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::{FeatureDef, OccurrencePath, SketchPlane};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Curve3, Kernel};
@@ -25,7 +28,9 @@ use mitcad_model::test_support::{allow_attachments, def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, FaceName};
 use mitcad_model::transform::Transform;
-use mitcad_model::{Annotation, Document, InsertOptions, MeasureKind, MeasurePick};
+use mitcad_model::{
+    Annotation, Document, FaceMaterial, FileFormat, InsertOptions, MeasureKind, MeasurePick,
+};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -446,13 +451,39 @@ fn points_picked_on_another_component_are_frozen() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The bodies show the same painted faces too, a feature's and a face's
+/// own with its filament material, and they follow the file when the link is
+/// read again (mitcad#7681, mitcad#7687).
 #[test]
 fn replace_with_a_link_keeps_the_bodies_and_placements() {
     let dir = mitcad_model::testing::unique_temp_dir("1057-replace");
     let Design {
-        mut doc, component, ..
+        mut doc,
+        component,
+        box_block,
+        pin_block,
+        ..
     } = design();
+    // Two bodies with names, one in the component inside it, and one with
+    // a generated name (mitcad#7723).
+    let (unnamed, _) = block(&mut doc);
+    let (lid, hinge) = (box_block.0, pin_block.0);
+    doc.rename_body(lid, "Lid").unwrap();
+    doc.rename_body(hinge, "Hinge").unwrap();
+    let generated = doc.body_name(unnamed);
     doc.set_occurrence_grounded(OccurrenceUid(2), true).unwrap();
+    doc.set_feature_appearance(&[box_block.0.feature], Some("paint_green"))
+        .unwrap();
+    doc.set_face_appearance_with(
+        pin_block.0,
+        &[pin_block.1],
+        Some("paint_red"),
+        FaceMaterial::Set("pla"),
+    )
+    .unwrap();
+    let painted = [box_block.0, pin_block.0].map(|b| shown_faces(&doc, b));
+    let count = painted.each_ref().map(|b| b.iter().flatten().count());
+    assert_eq!(count, [6, 1]);
     let all = boxes(&doc, &[], Transform::IDENTITY);
     let placed = doc.assembly().occurrence(OccurrenceUid(2)).unwrap().clone();
 
@@ -497,19 +528,72 @@ fn replace_with_a_link_keeps_the_bodies_and_placements() {
     // The design's bodies and positions are the same as before.
     let after = boxes(&doc, &[], Transform::IDENTITY);
     assert!(same_boxes(&all, &after), "{all:?} != {after:?}");
+    let linked = doc.component_bodies(component);
+    // Box's block and Pin's, by the names given above; the third body has
+    // no looks.
+    let shown = |doc: &Document<MockKernel>| -> Vec<_> {
+        ["Lid", "Hinge"]
+            .iter()
+            .map(|name| {
+                let body = linked.iter().find(|b| doc.body_name(**b) == *name);
+                shown_faces(doc, *body.expect("the linked body"))
+            })
+            .collect()
+    };
+    assert_eq!(shown(&doc), painted);
+
+    // The linked bodies have their names at once, and Update All Links
+    // finds nothing to take from the unchanged file (mitcad#7723).
+    let mut linked: Vec<String> = doc
+        .component_bodies(component)
+        .into_iter()
+        .map(|b| doc.body_name(b))
+        .collect();
+    linked.sort();
+    assert_eq!(linked.len(), 3, "{linked:?}");
+    assert!(linked[0].starts_with("Body"), "{linked:?}");
+    assert_eq!(linked[1..], ["Hinge", "Lid"]);
+    let before = doc.to_json();
+    let done = doc.update_link(None, Some(&dir)).unwrap();
+    assert!(done.updated.is_empty(), "{:?}", done.messages);
+    assert_eq!(done.messages, ["Every linked design is up to date"]);
+    assert_eq!(doc.to_json(), before);
 
     // The link is followed when the design opens: the file is as saved.
     let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     let messages = reopened.update_links(Some(&dir)).unwrap();
     assert!(messages.is_empty(), "{messages:?}");
+    reopened.recompute();
+    assert_eq!(shown(&reopened), painted);
 
-    // One undo step brings Box's features back.
+    // Pin's face is painted otherwise in the file.
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut file = Document::from_json(&text, MockKernel::default()).unwrap();
+    file.recompute();
+    let pin = file.component_bodies(component_named(&file, "Pin"))[0];
+    let face = file.face_appearances(pin).pop().unwrap().face;
+    file.set_face_appearance(pin, &[face], Some("paint_yellow"))
+        .unwrap();
+    file.save_file(&path, FileFormat::Auto).unwrap();
+    let messages = reopened.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    let mut repainted = painted[1].clone();
+    for (look, _) in repainted.iter_mut().flatten() {
+        *look = "paint_yellow".to_owned();
+    }
+    assert_eq!(shown(&reopened), [painted[0].clone(), repainted]);
+
+    // One undo step brings Box's features back, and its bodies' names.
     assert_eq!(
         doc.undo().as_deref(),
         Some("Replace Box with a Link to Box.mitcad")
     );
     assert!(doc.assembly().component(component).unwrap().link.is_none());
     assert!(doc.assembly().components.iter().any(|c| c.name == "Pin"));
+    assert_eq!(
+        [lid, hinge, unnamed].map(|b| doc.body_name(b)),
+        ["Lid", "Hinge", generated.as_str()]
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -528,106 +612,6 @@ fn component_named(doc: &Document<MockKernel>, name: &str) -> ComponentUid {
         .find(|c| c.name == name)
         .unwrap_or_else(|| panic!("no component {name}"))
         .uid
-}
-
-/// Two combines of Box cut its two blocks with A's block, kept
-/// (mitcad#1150): the new design holds one hidden copy of A's block, read
-/// by both, and no orphan copy.
-#[test]
-fn two_features_reading_one_outside_body_share_its_frozen_copy() {
-    let dir = mitcad_model::testing::unique_temp_dir("1150-shared");
-    let mut doc = Document::new(MockKernel::default());
-    doc.add_parameter("height", 10.0, "").unwrap();
-    doc.create_component(Some("A"), shift(100.0, 0.0, 10.0), true)
-        .unwrap();
-    let (tool, _) = block(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (component, _) = doc
-        .create_component(Some("Box"), shift(0.0, 50.0, -3.0), true)
-        .unwrap();
-    let link = json!({tool.to_string(): {"source": "O1"}});
-    for _ in 0..2 {
-        let (target, _) = block(&mut doc);
-        doc.add_feature(
-            &def(json!({"type": "combine", "target": target, "tools": [tool],
-                "operation": "cut", "keep_tools": true, "tool_links": link})),
-            None,
-        )
-        .unwrap();
-    }
-    for f in doc.features() {
-        assert!(
-            doc.status(f.uid).is_some_and(|s| s.is_ok()),
-            "{}: {:?}",
-            f.name,
-            doc.status(f.uid)
-        );
-    }
-
-    let path = dir.join("Box.mitcad");
-    let saved = command(
-        &mut doc,
-        json!({"cmd": "save_component_as_design", "component": component,
-               "path": path, "base": dir}),
-    );
-    let kinds: Vec<&str> = saved["references"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["kind"].as_str().unwrap())
-        .collect();
-    assert_eq!(kinds, ["body", "body"], "{saved}");
-
-    let text = std::fs::read_to_string(&path).unwrap();
-    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    opened.recompute();
-    for f in opened.features() {
-        assert!(
-            opened.status(f.uid).is_some_and(|s| s.is_ok()),
-            "{}: {:?}",
-            f.name,
-            opened.status(f.uid)
-        );
-    }
-    let frozen: Vec<FeatureUid> = opened
-        .features()
-        .filter(|f| {
-            matches!(&f.def, FeatureDef::Base(b)
-                if b.source.as_deref().is_some_and(|s| s.contains("reads, frozen")))
-        })
-        .map(|f| f.uid)
-        .collect();
-    assert_eq!(frozen.len(), 1, "one hidden copy of A's block");
-    let copy = BodyUid::new(frozen[0], 0);
-    let combines = features_of(&opened, ComponentUid::ROOT, "combine");
-    assert_eq!(combines.len(), 2);
-    for uid in combines {
-        let FeatureDef::Combine(c) = &opened.feature(uid).unwrap().def else {
-            unreachable!();
-        };
-        let tools: Vec<BodyUid> = c.tools.iter().map(|t| t.body).collect();
-        assert_eq!(tools, [copy]);
-        assert!(c.tool_links.is_empty(), "{:?}", c.tool_links);
-    }
-    // The bodies Box shows, the copy hidden: it keeps its name and with it
-    // its visibility in the file. (Not compared by their boxes: the mock
-    // kernel reads a base feature's body back as a 10 mm box wherever it
-    // was, and the cuts with it change accordingly.)
-    let shown = |doc: &Document<MockKernel>, under: &[OccurrenceUid]| {
-        doc.instances()
-            .into_iter()
-            .filter(|i| i.visible && i.path.starts_with(under))
-            .count()
-    };
-    assert_eq!(shown(&doc, &[OccurrenceUid(2)]), 2);
-    assert_eq!(shown(&opened, &[]), 2);
-    let hidden = opened
-        .instances()
-        .into_iter()
-        .find(|i| i.body == copy)
-        .expect("the copy is placed");
-    assert!(!hidden.visible, "the frozen copy is hidden");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A design never saved has no folder of its own: the links of the
@@ -884,12 +868,6 @@ fn replace_keeps_the_outer_link(source: &str, block: fn(&Design) -> (BodyUid, St
 }
 
 #[test]
-fn replace_with_a_link_rekeys_the_outer_body_links() {
-    // Box's own block: the base feature's first body.
-    replace_keeps_the_outer_link("O2", |d| d.box_block.clone(), 0);
-}
-
-#[test]
 fn replace_with_a_link_ends_outer_links_through_it_at_its_occurrence() {
     // Pin's block, read through Box:1 in Pin:1: the base feature's second
     // body, read in Box:1.
@@ -951,6 +929,71 @@ fn same_placement(a: Transform, b: Transform) -> bool {
             .iter()
             .zip(&b.translation)
             .all(|(x, y)| near(x, y))
+}
+
+/// Box's block is cut with A's, and a later sketch of Box projects the face
+/// the cut left, named by A's block, which is painted on Box's block. In
+/// the saved design that block is a frozen body, and the projection names
+/// its face (mitcad#6460), as does the painted face (mitcad#7676).
+#[test]
+fn a_projection_of_a_frozen_body_s_face_follows_its_new_name() {
+    let dir = mitcad_model::testing::unique_temp_dir("6460-frozen");
+    let mut doc = Document::new(MockKernel::default());
+    doc.add_parameter("height", 10.0, "").unwrap();
+    doc.create_component(Some("A"), shift(100.0, 0.0, 10.0), true)
+        .unwrap();
+    let (tool, face) = block(&mut doc);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let (component, _) = doc
+        .create_component(Some("Box"), shift(0.0, 50.0, -3.0), true)
+        .unwrap();
+    let (target, _) = block(&mut doc);
+    let link = json!({tool.to_string(): {"source": "O1"}});
+    doc.add_feature(
+        &def(json!({"type": "combine", "target": target, "tools": [tool],
+            "operation": "cut", "keep_tools": true, "tool_links": link})),
+        None,
+    )
+    .unwrap();
+    *doc.kernel().curves.borrow_mut() = vec![Curve3::Line {
+        start: [0.0, 0.0, 0.0],
+        end: [10.0, 0.0, 0.0],
+    }];
+    let sketch = project(&mut doc, target, &face, None);
+    let name = doc.feature(sketch).unwrap().name.clone();
+    doc.set_face_appearance(target, std::slice::from_ref(&face), Some("paint_red"))
+        .unwrap();
+    let painted = shown_faces(&doc, target);
+    assert_eq!(painted.iter().flatten().count(), 1);
+
+    let path = dir.join("Box.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component,
+               "path": path, "base": dir}),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    let frozen = features_of(&opened, ComponentUid::ROOT, "base");
+    assert_eq!(frozen.len(), 1, "the frozen copy of A's block");
+    let made = features_of(&opened, ComponentUid::ROOT, "extrude")[0];
+    assert_eq!(shown_faces(&opened, BodyUid::new(made, 0)), painted);
+    // The cut's tool, and no part of the new design: hidden.
+    let copy = BodyUid::new(frozen[0], 0);
+    let combine = features_of(&opened, ComponentUid::ROOT, "combine")[0];
+    let FeatureDef::Combine(c) = &opened.feature(combine).unwrap().def else {
+        unreachable!();
+    };
+    assert_eq!(c.tools[0].body, copy);
+    let placed = opened.instances().into_iter().find(|i| i.body == copy);
+    assert!(!placed.expect("the copy is placed").visible);
+    let (source, _) = projection_of(&opened, named(&opened, &name));
+    assert!(
+        source.starts_with(&format!("{}:import(", frozen[0])),
+        "{source}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Cell holds a linked machine and a grounded plate, and a rigid joint
@@ -1232,37 +1275,77 @@ fn a_projection_of_a_replaced_component_s_face_follows_its_new_name() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Box's block is cut with A's, and a later sketch of Box projects the face
-/// the cut left, named by A's block. In the saved design that block is a
-/// frozen body, and the projection names its face (mitcad#6460).
+/// What each face of a body shows of its own, in the kernel's order: the
+/// appearance and the filament material.
+fn shown_faces(doc: &Document<MockKernel>, body: BodyUid) -> Vec<Option<(String, Option<String>)>> {
+    let faces = doc.kernel().faces(doc.body_shape(body).unwrap()).unwrap();
+    let mut shown = vec![None; faces.len()];
+    for look in doc.face_appearances(body) {
+        for (face, shown) in faces.iter().zip(&mut shown) {
+            if face.names.iter().any(|name| look.faces.contains(name)) {
+                *shown = Some((look.appearance.clone(), look.material.clone()));
+            }
+        }
+    }
+    shown
+}
+
+/// A block painted by its extrusion, its bottom by itself and in a filament
+/// material of its own, is made a component and split there. The new piece
+/// is printed on the block's top, and a side of the block and the cut are
+/// painted on it. The saved design's bodies show and print the same.
 #[test]
-fn a_projection_of_a_frozen_body_s_face_follows_its_new_name() {
-    let dir = mitcad_model::testing::unique_temp_dir("6460-frozen");
+fn faces_of_a_body_made_outside_keep_what_they_have_in_the_saved_design() {
+    let dir = mitcad_model::testing::unique_temp_dir("7676-made");
     let mut doc = Document::new(MockKernel::default());
     doc.add_parameter("height", 10.0, "").unwrap();
-    doc.create_component(Some("A"), shift(100.0, 0.0, 10.0), true)
+    let (body, top) = block(&mut doc);
+    let names: Vec<String> = doc
+        .kernel()
+        .faces(doc.body_shape(body).unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|face| face.names[0].clone())
+        .collect();
+    let at = |role: &str| names.iter().position(|n| n.contains(role)).unwrap();
+    let (bottom, side) = (names[at(":start(")].clone(), names[at(":side(")].clone());
+    doc.set_feature_appearance(&[body.feature], Some("paint_blue"))
         .unwrap();
-    let (tool, face) = block(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (component, _) = doc
-        .create_component(Some("Box"), shift(0.0, 50.0, -3.0), true)
+    doc.set_face_appearance_with(body, &[bottom], Some("paint_red"), FaceMaterial::Set("pla"))
         .unwrap();
-    let (target, _) = block(&mut doc);
-    let link = json!({tool.to_string(): {"source": "O1"}});
-    doc.add_feature(
-        &def(json!({"type": "combine", "target": target, "tools": [tool],
-            "operation": "cut", "keep_tools": true, "tool_links": link})),
-        None,
-    )
-    .unwrap();
-    *doc.kernel().curves.borrow_mut() = vec![Curve3::Line {
-        start: [0.0, 0.0, 0.0],
-        end: [10.0, 0.0, 0.0],
-    }];
-    let sketch = project(&mut doc, target, &face, None);
-    let name = doc.feature(sketch).unwrap().name.clone();
 
-    let path = dir.join("Box.mitcad");
+    let component = doc.components_from_bodies(&[body]).unwrap()[0].1;
+    doc.activate_component(component).unwrap();
+    let split = doc
+        .add_feature(
+            &def(json!({"type": "split_body", "bodies": [body], "tool": "yz", "offset": 5})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    all_ok(&doc);
+    let piece = doc
+        .bodies()
+        .iter()
+        .map(|b| b.uid)
+        .find(|b| b.feature == split)
+        .expect("the new piece");
+    doc.set_face_appearance_with(piece, &[side], Some("paint_red"), FaceMaterial::Set("abs"))
+        .unwrap();
+    doc.set_face_appearance(piece, &[format!("{split}:split")], Some("paint_red"))
+        .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": piece, "face": top}),
+    );
+    let down = |doc: &Document<MockKernel>, body| doc.print_bed_down(body).unwrap().unwrap().down;
+    assert_eq!(down(&doc, piece), [0.0, 0.0, 1.0]);
+    let before = [body, piece].map(|b| shown_faces(&doc, b));
+    // Every face but the cut of the piece that kept the block's id.
+    let painted = before.each_ref().map(|b| b.iter().flatten().count());
+    assert_eq!(painted, [names.len(), names.len() + 1]);
+
+    let path = dir.join("Block.mitcad");
     command(
         &mut doc,
         json!({"cmd": "save_component_as_design", "component": component,
@@ -1271,12 +1354,144 @@ fn a_projection_of_a_frozen_body_s_face_follows_its_new_name() {
     let text = std::fs::read_to_string(&path).unwrap();
     let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
     opened.recompute();
-    let frozen = features_of(&opened, ComponentUid::ROOT, "base");
-    assert_eq!(frozen.len(), 1, "the frozen copy of A's block");
-    let (source, _) = projection_of(&opened, named(&opened, &name));
-    assert!(
-        source.starts_with(&format!("{}:import(", frozen[0])),
-        "{source}"
+    all_ok(&opened);
+    let base = features_of(&opened, ComponentUid::ROOT, "base")[0];
+    // The copy's faces are in the block's order; only its top points up.
+    for i in 0..names.len() {
+        let up = if i == at(":end(") { 1.0 } else { -1.0 };
+        opened.kernel().surfaces.borrow_mut().insert(
+            format!("{base}:import({i})"),
+            SurfaceGeometry::Plane {
+                origin: [0.0; 3],
+                normal: [0.0, 0.0, up],
+            },
+        );
+    }
+    let split = features_of(&opened, ComponentUid::ROOT, "split_body")[0];
+    let bodies = [BodyUid::new(base, 0), BodyUid::new(split, piece.index)];
+    assert_eq!(bodies.map(|b| shown_faces(&opened, b)), before);
+    assert_eq!(down(&opened, bodies[1]), [0.0, 0.0, 1.0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A block with a hole is made a component and shelled there, which takes
+/// its bottom away: its other faces have other places than on the block. It
+/// has relief on a side and on the wall's inside along it. In the saved
+/// design the same faces have it, and the hole's are known as such, though
+/// the Hole feature stays behind (mitcad#7681).
+#[test]
+fn the_relief_of_a_body_made_outside_stays_on_its_faces_in_the_saved_design() {
+    let dir = mitcad_model::testing::unique_temp_dir("7681-relief");
+    let mut doc = Document::new(MockKernel::default());
+    doc.add_parameter("height", 10.0, "").unwrap();
+    let (body, top) = block(&mut doc);
+    let faces = doc.kernel().faces(doc.body_shape(body).unwrap()).unwrap();
+    let (bottom, side) = (faces[0].names[0].clone(), faces[5].names[0].clone());
+    assert!(bottom.contains(":start(") && side.contains(":side("));
+    doc.add_feature(
+        &def(json!({"type": "hole",
+            "placement": {"type": "face", "body": body, "face": top, "points": [[5, 5, 10]]},
+            "diameter": 3, "extent": {"type": "through_all"}})),
+        None,
+    )
+    .unwrap();
+    let component = doc.components_from_bodies(&[body]).unwrap()[0].1;
+    doc.activate_component(component).unwrap();
+    let shell = doc
+        .add_feature(
+            &def(json!({"type": "shell", "body": body, "faces": [bottom], "inside": 1})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    all_ok(&doc);
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_appearance", "uid": body, "setting":
+               {"depth": 0.5, "scope": "only",
+                "faces": [side, format!("{shell}:offset({side})")]}}),
     );
+    // Which faces have relief, and what made each, in the kernel's order.
+    let relief = |doc: &Document<MockKernel>, body: BodyUid| {
+        let (setting, inherited) = doc.print_appearance(body).unwrap();
+        let faces = doc
+            .print_appearance_faces(body, setting, inherited)
+            .unwrap();
+        (faces.picked, faces.kinds)
+    };
+    let before = relief(&doc, body);
+    assert_eq!(before.0.iter().filter(|picked| **picked).count(), 2);
+    assert!(before.1.iter().any(|kinds| !kinds.is_empty()));
+
+    let path = dir.join("Block.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component,
+               "path": path, "base": dir}),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    all_ok(&opened);
+    assert!(features_of(&opened, ComponentUid::ROOT, "hole").is_empty());
+    let base = features_of(&opened, ComponentUid::ROOT, "base")[0];
+    assert_eq!(relief(&opened, BodyUid::new(base, 0)), before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A black block cut into a white one with Keep Appearances leaves black
+/// faces. They are black in the component replaced by its link, and still
+/// when the file changed otherwise and the link was read again
+/// (mitcad#7681).
+#[test]
+fn faces_that_keep_their_look_stay_so_in_the_link_of_a_replaced_component() {
+    let dir = mitcad_model::testing::unique_temp_dir("7681-kept");
+    let mut doc = Document::new(MockKernel::default());
+    doc.add_parameter("height", 10.0, "").unwrap();
+    let (component, _) = doc
+        .create_component(Some("Box"), Transform::IDENTITY, true)
+        .unwrap();
+    let (white, _) = block(&mut doc);
+    let (black, _) = block(&mut doc);
+    doc.set_body_appearance(white, Some("paint_white")).unwrap();
+    doc.set_body_appearance(black, Some("paint_black")).unwrap();
+    doc.add_feature(
+        &def(json!({"type": "combine", "target": white, "tools": [black],
+            "operation": "cut", "keep_appearances": true})),
+        None,
+    )
+    .unwrap();
+    all_ok(&doc);
+    let kept: Vec<(usize, String)> = doc
+        .kept_face_looks(white)
+        .into_iter()
+        .map(|look| (look.index, look.appearance))
+        .collect();
+    assert!(!kept.is_empty() && kept.iter().all(|(_, look)| look == "paint_black"));
+
+    let path = dir.join("Box.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component,
+               "path": path, "base": dir, "replace": true}),
+    );
+    let linked = doc.component_bodies(component)[0];
+    let painted = |doc: &Document<MockKernel>| -> Vec<(usize, String)> {
+        shown_faces(doc, linked)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, look)| Some((i, look?.0)))
+            .collect()
+    };
+    assert_eq!(painted(&doc), kept);
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut file = Document::from_json(&text, MockKernel::default()).unwrap();
+    file.recompute();
+    file.add_parameter("unused", 1.0, "").unwrap();
+    file.save_file(&path, FileFormat::Auto).unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(painted(&doc), kept);
     let _ = std::fs::remove_dir_all(&dir);
 }

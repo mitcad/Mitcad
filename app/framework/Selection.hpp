@@ -97,6 +97,13 @@ struct SelectionItem {
   QString logDescription() const;
   // The feature that created the entity (F3 of F3:side(c1)), or empty.
   QString creatingFeature() const;
+  // The feature that generated the wall of a sheet metal body this face is:
+  // F5 of F3:sheet_side0(F5:sheet_curve(2)), whose panel F3 made and whose
+  // boundary there a corner feature, a cut or a hole made (mitcad#7818).
+  // Empty for a wall along a sketch's curve, a copied body's face (the
+  // copy's own, F6:inst1(...)) and every other item. For the marks of what
+  // is picked only: commands take creatingFeature().
+  QString wallFeature() const;
 
   // The kind's English id ("face", with a count other than 1 "faces"), for
   // log lines, keys and the API: the same in every interface language.

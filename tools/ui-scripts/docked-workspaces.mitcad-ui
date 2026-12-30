@@ -48,10 +48,8 @@
 #      drawing opens with the same docks hidden; Close Drawing shows the
 #      docks shown before the Start page.
 #   7. The selector disabled while a sketch is edited, enabled after it.
-# Run by tools/ui-docked-workspaces-test.sh (Linux),
-# tools/ui-windows-docked-workspaces-test.ps1 (Windows) and
-# tools/ui-macos-docked-workspaces-test.sh (macOS, whose shared Qt UI has
-# the same top bar; the system's menu bar holds the menus), all Docked.
+# Run by tools/ui-docked-workspaces-test.sh (Linux) (macOS, whose shared Qt UI
+# has the same top bar; the system's menu bar holds the menus), all Docked.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
@@ -106,7 +104,7 @@ key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'
-wait-log '^Ribbon workspace: MAKE [(]tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC[)]$'
+wait-log '^Ribbon workspace: MAKE [(]tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC[)]$'
 wait-log '^Ribbon tab shown: MAKE_PRINT$'
 wait-idle
 wait-log '^Ribbon tab MAKE_PRINT at '

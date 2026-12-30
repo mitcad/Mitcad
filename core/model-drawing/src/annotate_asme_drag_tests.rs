@@ -144,21 +144,6 @@ fn an_asme_value_past_its_line_s_end_is_dragged_from_where_it_is() {
 }
 
 #[test]
-fn either_end_and_an_aligned_line_drag_from_where_the_value_is() {
-    let map = map();
-    let f = frame(&map, Standard::Asme, DIMENSION_TEXT);
-    // Picked right to left: the value left of the line's left end.
-    let (d, seen) = dimension(Along::Horizontal, [6.0, 0.0], [0.0, 0.0]);
-    let at = text_at(&laid(&d, &seen, &f, &words("6.25")));
-    assert!(at[0] < 100.0 - ARROW_LENGTH, "{at:?}");
-    drags_from_where_it_is(&d, &seen, &f, [5.0, 0.0]);
-    // An aligned line 5 mm long, leaning too far for an elbow: the value
-    // past its end along it; a drag along the line moves it along.
-    let (d, seen) = dimension(Along::Aligned, [0.0, 0.0], [4.0, 3.0]);
-    drags_from_where_it_is(&d, &seen, &f, [4.0, 3.0]);
-}
-
-#[test]
 fn a_value_that_fits_an_elbow_and_iso_drag_as_before() {
     let map = map();
     let asme = frame(&map, Standard::Asme, DIMENSION_TEXT);

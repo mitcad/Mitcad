@@ -10,12 +10,16 @@
 // never the window's own Return or Enter; Tab gives it the keyboard, a
 // click and a window that becomes active do not, and its focus ring shows
 // in the light and the dark theme (mitcad#6317); a card in a window of its
-// own takes the keyboard from the design's window for it (mitcad#6453);
-// Preferences shows the
-// setting on its page: its sub-tab opened, its label and control painted as
-// a search match, the keyboard given, and the search's earlier looks put
-// back.
+// own takes the keyboard from the design's window for it (mitcad#6453); a
+// field that is hidden or disabled does not leave its keyboard to it, nor to a
+// choice's tile, also while a popup is open over the card or another window is
+// the active one (mitcad#7863), so that Return stays the card's OK, while Tab
+// from a widget that hides once it lost the keyboard reaches it
+// (mitcad#7660); Preferences shows the setting on
+// its page: its sub-tab opened, its label and control painted as a search
+// match, the keyboard given, and the search's earlier looks put back.
 #include "UnitTests.hpp"
+#include "framework/ChoiceTileButton.hpp"
 #include "framework/Command.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/PreferenceLinks.hpp"
@@ -35,6 +39,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QFocusEvent>
 #include <QFormLayout>
 #include <QImage>
 #include <QKeyEvent>
@@ -45,6 +50,7 @@
 #include <QPixmap>
 #include <QPoint>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -68,6 +74,13 @@ void flush() {
     QCoreApplication::sendPostedEvents();
     QCoreApplication::processEvents();
   }
+}
+
+// The user's Tab in `from`.
+void pressTab(QWidget* from) {
+  QKeyEvent press(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t"));
+  QCoreApplication::sendEvent(from, &press);
+  flush();
 }
 
 void tableTests() {
@@ -209,6 +222,17 @@ void inputTests() {
   CommandDef revolve;
   revolve.inputs = {operation, angle};
   CHECK(settingsLinkOf(revolve).isEmpty());
+  // Choices shown as icon buttons (Joint's Type, mitcad#7660), also in a row
+  // not shown yet: the drop-down lists' setting, after the others.
+  InputDef kind = choiceInput(QStringLiteral("kind"), QStringLiteral("Type"),
+                              {{QStringLiteral("rigid"), QStringLiteral("Rigid")}}, QStringLiteral("rigid"))
+                      .withChoiceIcons({{QStringLiteral("rigid"), QStringLiteral("joint-rigid")}});
+  kind.visible = [](const CommandState&) { return false; };
+  CommandDef joint;
+  joint.inputs = {angle, kind};
+  CHECK(settingsLinkOf(joint, &opened) == QLatin1String(kChoiceListsSettingsLink));
+  joint.inputs = {kind, distance};
+  CHECK(settingsLinkOf(joint, &opened) == QLatin1String(kDistanceSettingsLink));
   // A link the command names itself wins.
   revolve.settingsLink = QLatin1String(kExtrudeSettingsLink);
   CHECK(settingsLinkOf(revolve) == QLatin1String(kExtrudeSettingsLink));
@@ -216,7 +240,8 @@ void inputTests() {
   // The card-level rows: on the setting's page today, at its control,
   // named "Settings: …" with a sentence that fits an edit too.
   for (const char* id :
-       {kExtrudeSettingsLink, kDistanceSettingsLink, kProjectSettingsLink, kSelectionCardSettingsLink}) {
+       {kExtrudeSettingsLink, kDistanceSettingsLink, kProjectSettingsLink, kChoiceListsSettingsLink,
+        kSelectionCardSettingsLink}) {
     const PreferenceLink* link = PreferenceLinks::find(QLatin1String(id));
     CHECK(link != nullptr);
     if (link == nullptr) {
@@ -233,7 +258,8 @@ void inputTests() {
   // (mitcad#5812's pages, mitcad#6009).
   for (const auto& [field, card] : {std::make_pair(kExtrudeStartLink, kExtrudeSettingsLink),
                                     std::make_pair(kDefaultDistanceLink, kDistanceSettingsLink),
-                                    std::make_pair(kProjectFaceLink, kProjectSettingsLink)}) {
+                                    std::make_pair(kProjectFaceLink, kProjectSettingsLink),
+                                    std::make_pair(kChoiceListsLink, kChoiceListsSettingsLink)}) {
     const PreferenceLink* fieldRow = PreferenceLinks::find(QLatin1String(field));
     const PreferenceLink* cardRow = PreferenceLinks::find(QLatin1String(card));
     CHECK(fieldRow != nullptr && cardRow != nullptr);
@@ -390,7 +416,7 @@ void focusTests() {
 
   // Tab gives it the keyboard; another window (Preferences) takes it and
   // the card gives it back to the button.
-  button->setFocus(Qt::TabFocusReason);
+  pressTab(&card);
   CHECK(button->hasFocus());
   {
     QWidget preferences;
@@ -430,7 +456,7 @@ void focusTests() {
     CHECK(contrastRatio(accent, palette.color(QPalette::Window)) >= 3.0);
     for (const bool focused : {true, false}) {
       if (focused) {
-        button->setFocus(Qt::TabFocusReason);
+        button->giveKeyboard(Qt::TabFocusReason);
       } else {
         field->setFocus(Qt::OtherFocusReason);
       }
@@ -488,6 +514,139 @@ void otherWindowTests() {
   design.activateWindow();
   flush();
   CHECK(view->hasFocus() && !button->hasFocus());
+}
+
+// A window whose only stop of Tab is the button becomes the active one (a
+// click in the Sketch Palette where it is a window of its own): the button
+// does not take the keyboard, whose Space is the sketch tool's; Tab gives it
+// (mitcad#7863).
+void activatedTests(QToolButton* button) {
+  QWidget card;
+  auto* rows = new QVBoxLayout(&card);
+  rows->addWidget(button);
+  card.show();
+  card.activateWindow();
+  flush();
+  CHECK(QApplication::activeWindow() == &card);
+  CHECK(card.focusWidget() == nullptr);
+  CHECK(!button->hasFocus());
+  pressTab(&card);
+  CHECK(button->hasFocus());
+}
+
+// Shown only while it has the keyboard, as the orientation cube's handle: it
+// is hidden by the time the keyboard has moved.
+class HidesWhenLeft : public QLineEdit {
+protected:
+  void focusOutEvent(QFocusEvent* event) override {
+    QLineEdit::focusOutEvent(event);
+    hide();
+  }
+};
+
+// A card's field that goes while it has the keyboard (mitcad#7660: Move/Copy's
+// X once Move Type is Point to Point): Qt hands the keyboard on in the Tab
+// order, and the button after the field (a settings button, a choice's tile)
+// does not take it, so that Return is the card's OK and presses no button.
+void handedOnTests(QToolButton* button) {
+  QWidget card;
+  auto* rows = new QVBoxLayout(&card);
+  auto* field = new QLineEdit;
+  auto* second = new QLineEdit;
+  auto* handle = new HidesWhenLeft;
+  handle->hide();
+  rows->addWidget(field);
+  rows->addWidget(second);
+  rows->addWidget(handle);
+  rows->addWidget(button);
+  QWidget::setTabOrder(field, second);
+  QWidget::setTabOrder(second, handle);
+  QWidget::setTabOrder(handle, button);
+  card.show();
+  card.activateWindow();
+  flush();
+  const auto returnIsTheCards = [&card, button] {
+    CHECK(!button->hasFocus());
+    CHECK(card.focusWidget() != button);
+    QWidget* receiver = card.focusWidget() != nullptr ? card.focusWidget() : &card;
+    QKeyEvent shortcut(QEvent::ShortcutOverride, Qt::Key_Return, Qt::NoModifier);
+    shortcut.ignore();
+    QCoreApplication::sendEvent(receiver, &shortcut);
+    CHECK(!shortcut.isAccepted());
+  };
+
+  field->setFocus(Qt::OtherFocusReason);
+  CHECK(field->hasFocus());
+  // Through the next field, hidden in turn (X, then Y).
+  field->hide();
+  CHECK(second->hasFocus());
+  second->hide();
+  flush();
+  returnIsTheCards();
+
+  field->show();
+  field->setFocus(Qt::OtherFocusReason);
+  CHECK(field->hasFocus());
+  field->setEnabled(false);
+  flush();
+  returnIsTheCards();
+
+  // The user's Tab from a field that stays gives it the keyboard.
+  field->setEnabled(true);
+  field->setFocus(Qt::OtherFocusReason);
+  pressTab(field);
+  CHECK(button->hasFocus());
+
+  // So does Tab from a widget that hides because it lost the keyboard: it
+  // was shown when Tab was pressed.
+  handle->show();
+  handle->setFocus(Qt::OtherFocusReason);
+  CHECK(handle->hasFocus());
+  pressTab(handle);
+  CHECK(handle->isHidden());
+  CHECK(button->hasFocus());
+
+  // The field goes while a popup has the keys (Piping's Material, whose list
+  // is open as the choice hides other fields, mitcad#7863): the widget left
+  // behind is the popup's, which is still there, and the popup's closing
+  // gives the keyboard to the card's focus widget.
+  field->setFocus(Qt::OtherFocusReason);
+  CHECK(field->hasFocus());
+  {
+    QWidget popup(nullptr, Qt::Popup);
+    auto* entries = new QLineEdit(&popup);
+    entries->setFocus(Qt::OtherFocusReason);
+    popup.show();
+    flush();
+    CHECK(QApplication::activePopupWidget() == &popup);
+    CHECK(entries->hasFocus());
+    field->setEnabled(false);
+    popup.hide();
+    flush();
+  }
+  returnIsTheCards();
+
+  // It goes while another window is the active one: Qt makes the button the
+  // card's focus widget without an event, and the card comes back.
+  field->setEnabled(true);
+  card.activateWindow();
+  field->setFocus(Qt::OtherFocusReason);
+  flush();
+  CHECK(field->hasFocus());
+  {
+    QWidget other;
+    other.show();
+    other.activateWindow();
+    flush();
+    CHECK(QApplication::activeWindow() == &other);
+    field->setEnabled(false);
+    CHECK(card.focusWidget() == button);
+    other.hide();
+    card.activateWindow();
+    flush();
+  }
+  CHECK(QApplication::activeWindow() == &card);
+  returnIsTheCards();
 }
 
 // A page as Preferences builds them: a form with a label row and a check
@@ -573,6 +732,11 @@ int preferenceLinksTests() {
   buttonTests();
   focusTests();
   otherWindowTests();
+  activatedTests(new PreferencePageButton(QStringLiteral("sketch"), QT_TRANSLATE_NOOP("View", "Sketch")));
+  activatedTests(new ChoiceTileButton([] {}));
+  handedOnTests(PreferenceLinkButton::create(QLatin1String(kChoiceListsSettingsLink)));
+  handedOnTests(new PreferencePageButton(QStringLiteral("sketch"), QT_TRANSLATE_NOOP("View", "Sketch")));
+  handedOnTests(new ChoiceTileButton([] {}));
   showTests();
   return failures;
 }

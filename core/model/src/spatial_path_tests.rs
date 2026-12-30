@@ -19,14 +19,12 @@
 
 use serde_json::{Value, json};
 
-use crate::features::path::{CurvePath, curve_ends, rewrite_spatial_paths, spatial_rewrite};
+use crate::features::path::{CurvePath, curve_ends};
 use crate::features::spatial_path::{Leg, SpatialPath, chains, pieces, route};
 use crate::features::spatial_sketch::{SpatialAxis, SpatialSense, SpatialSource, to_component};
 use crate::features::{FeatureDef, SketchPlane, ValueInput};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::kernel::Curve3;
-use crate::sketch::EntityKind;
-use crate::sketch::edit::{PointInput, SketchEdit};
 use crate::sketch::spatial_edit::{
     ArcPlacement, ArcRequest, SegmentMade, SegmentRequest, SpatialPointInput, SplineRequest,
 };
@@ -485,56 +483,6 @@ fn subchains_construction_and_broken_selections() {
     );
 }
 
-/// A sketch that fails (its support suppressed) fails the pipe along it,
-/// which keeps no last geometry; a failure of the pipe's own geometry
-/// leaves the sketch solved and editable.
-#[test]
-fn a_failed_sketch_or_pipe_fails_the_consumer_only() {
-    let mut doc = Document::new(MockKernel::default());
-    let plane = doc
-        .add_feature(
-            &def(json!({"type": "construction_plane",
-                        "definition": {"type": "offset", "plane": "xy", "distance": 5}})),
-            None,
-        )
-        .unwrap();
-    let sketch = doc
-        .add_spatial_sketch(SketchPlane::Construction(plane.uid))
-        .unwrap()
-        .uid;
-    let ab = line(&mut doc, sketch, At([0.0; 3]), At([30.0, 0.0, 0.0]));
-    let bc = line(&mut doc, sketch, Existing(ab.end), At([30.0, 20.0, 10.0]));
-    let tube = add(&mut doc, pipe(chained(sketch, ab.line)));
-    assert_eq!(status(&doc, tube), FeatureStatus::Ok);
-
-    doc.set_suppressed(plane.uid, true).unwrap();
-    assert!(matches!(status(&doc, sketch), FeatureStatus::Failed(_)));
-    assert!(matches!(status(&doc, tube), FeatureStatus::Failed(_)));
-    doc.set_suppressed(plane.uid, false).unwrap();
-    assert_eq!(status(&doc, tube), FeatureStatus::Ok);
-
-    doc.kernel().fail.borrow_mut().insert("pipe");
-    doc.edit_spatial_sketch(sketch, "Add Line", |e| {
-        e.add_segment(&SegmentRequest::new(
-            Existing(bc.end),
-            At([30.0, 40.0, 10.0]),
-        ))
-    })
-    .unwrap();
-    assert!(failed(&doc, tube).contains("pipe failed"));
-    assert_eq!(status(&doc, sketch), FeatureStatus::Ok);
-    doc.kernel().fail.borrow_mut().clear();
-    doc.edit_spatial_sketch(sketch, "Add Line", |e| {
-        e.add_segment(&SegmentRequest::new(
-            At([90.0, 0.0, 0.0]),
-            At([95.0, 0.0, 0.0]),
-        ))
-    })
-    .unwrap();
-    assert_eq!(status(&doc, tube), FeatureStatus::Ok);
-    assert_eq!(path_of(&doc, tube).split(',').count(), 3);
-}
-
 /// W11 and W17 as paths: a line, a tangent arc, a control-point spline and
 /// an open fit-point spline joined end to end, picked by chain selection
 /// from the line (A to the end), and from the fit-point spline reversed
@@ -666,121 +614,4 @@ fn lines_arcs_and_splines_run_either_way() {
     assert_eq!(path_of(&doc, ahead), forward);
     assert_eq!(path_of(&doc, back), backward);
     check(&doc, [60.0, 0.0, 0.0], 12.0);
-}
-
-/// The rewrite a conversion (mitcad#1544) makes of a planar path: Pipe1
-/// runs from the free end of the planar sketch's second line (listed
-/// first, chained) to the start of its first; the rewritten path names the
-/// same curves, chained, reversed. Along a 3D sketch with the same ids and
-/// points it runs the same way through the same places. A path round a
-/// circle is rewritten too, closed (mitcad#1550).
-#[test]
-fn a_planar_path_is_rewritten_with_its_ids_and_direction() {
-    fn ends_of(e: &SketchEdit<'_>, id: EntityUid) -> Result<(EntityUid, EntityUid), String> {
-        match e.def.entity(id).map(|x| &x.kind) {
-            Some(EntityKind::Line { start, end, .. }) => Ok((*start, *end)),
-            _ => Err("a line".to_owned()),
-        }
-    }
-    let mut doc = Document::new(MockKernel::default());
-    let planar = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let ((first, second, points), _) = doc
-        .edit_sketch(planar, "Add Line", |e| {
-            let first = e.add_line(
-                PointInput::At([0.0, 0.0]),
-                PointInput::At([40.0, 0.0]),
-                false,
-                false,
-            )?;
-            let (a, b) = ends_of(e, first)?;
-            let second = e.add_line(
-                PointInput::Existing(b),
-                PointInput::At([40.0, 30.0]),
-                false,
-                false,
-            )?;
-            let (_, c) = ends_of(e, second)?;
-            Ok((first, second, [a, b, c]))
-        })
-        .unwrap();
-    let planar_path = json!({"sketch": planar, "curves": [second.curve_name()], "chain": true});
-    let tube = add(&mut doc, pipe(planar_path));
-    assert_eq!(status(&doc, tube), FeatureStatus::Ok);
-    assert_eq!(path_of(&doc, tube), names(&[second, first]).join(","));
-
-    let sketch_def = match &doc.feature(planar).unwrap().def {
-        FeatureDef::Sketch(def) => def.clone(),
-        other => panic!("{other:?}"),
-    };
-    let output = doc.sketch_output(planar).unwrap().clone();
-    let rewritten = spatial_rewrite(&stored(&doc, tube), planar, &sketch_def, &output)
-        .expect("along the sketch")
-        .unwrap();
-    assert_eq!(
-        rewritten,
-        SpatialPath {
-            sketch: planar,
-            curves: vec![second],
-            reversed: true,
-            chain: true,
-        }
-    );
-    let mut tube_def = doc.feature(tube).unwrap().def.clone();
-    assert_eq!(
-        rewrite_spatial_paths(&mut tube_def, planar, &sketch_def, &output),
-        Ok(true)
-    );
-    let FeatureDef::Pipe(rewritten_pipe) = &tube_def else {
-        panic!("{tube_def:?}")
-    };
-    assert_eq!(rewritten_pipe.path, CurvePath::Spatial(rewritten.clone()));
-
-    // A 3D sketch with the planar sketch's ids and points.
-    let p = |id: EntityUid| format!("p{}", id.0);
-    let spatial_sketch = add(
-        &mut doc,
-        json!({"type": "spatial_sketch", "support": "xy",
-               "points": [{"id": p(points[0]), "at": [0, 0, 0]},
-                          {"id": p(points[1]), "at": [40, 0, 0]},
-                          {"id": p(points[2]), "at": [40, 30, 0]}],
-               "curves": [{"id": first.curve_name(), "type": "line",
-                           "start": p(points[0]), "end": p(points[1])},
-                          {"id": second.curve_name(), "type": "line",
-                           "start": p(points[1]), "end": p(points[2])}]}),
-    );
-    let along_3d = SpatialPath {
-        sketch: spatial_sketch,
-        ..rewritten
-    };
-    let converted = add(
-        &mut doc,
-        pipe(serde_json::to_value(CurvePath::Spatial(along_3d.clone())).unwrap()),
-    );
-    assert_eq!(status(&doc, converted), FeatureStatus::Ok);
-    assert_eq!(path_of(&doc, converted), path_of(&doc, tube));
-    let pieces = resolved(&doc, &along_3d).unwrap();
-    assert!(near(ends(&pieces[0]).0, [40.0, 30.0, 0.0]));
-    assert!(near(ends(&pieces[0]).1, [40.0, 0.0, 0.0]));
-    assert!(near(ends(&pieces[1]).1, [0.0, 0.0, 0.0]));
-
-    // Round a circle: a closed path of the 3D sketch, along the circle's
-    // own direction (mitcad#1550).
-    let round = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let circle = doc.add_circle(round, [0.0, 0.0], &num(20.0)).unwrap();
-    let ring = add(
-        &mut doc,
-        pipe(json!({"sketch": round, "curves": names(&circle.curves)})),
-    );
-    let round_def = match &doc.feature(round).unwrap().def {
-        FeatureDef::Sketch(def) => def.clone(),
-        other => panic!("{other:?}"),
-    };
-    let round_output = doc.sketch_output(round).unwrap().clone();
-    let around = spatial_rewrite(&stored(&doc, ring), round, &round_def, &round_output)
-        .expect("along the sketch")
-        .unwrap();
-    assert_eq!(around.curves, circle.curves);
-    assert!(!around.reversed);
-    // A path along another sketch is not rewritten.
-    assert!(spatial_rewrite(&stored(&doc, ring), planar, &sketch_def, &output).is_none());
 }

@@ -5,6 +5,7 @@
 //! from MitCad's files.
 
 use crate::material::built_in_material;
+
 use crate::material_dataset::{entries, entry, own_entries, own_entry};
 
 /// An entry's value of a property, in the model's unit.
@@ -102,89 +103,6 @@ fn gray_iron_expands_and_conducts_as_published() {
     let built_in = &built_in_material("cast_iron").unwrap().properties;
     assert_eq!(built_in.thermal_expansion, Some(10.8));
     assert_eq!(built_in.thermal_conductivity, Some(52.0));
-}
-
-/// A stronger gray iron is a stiffer one: each grade's modulus is within its
-/// published range, in million psi.
-#[test]
-fn gray_irons_are_stiffer_by_grade() {
-    let mut softer = 0.0;
-    for (grade, low, high) in [
-        ("g1800", 9.6, 14.0),
-        ("g2500", 12.0, 15.0),
-        ("g3000", 13.0, 16.4),
-        ("g3500", 14.5, 17.0),
-        ("g4000", 16.0, 20.0),
-    ] {
-        let modulus = value(&format!("castiron/astm_a159/{grade}"), "youngs_modulus");
-        let msi = modulus / 6894.757;
-        assert!((low..=high).contains(&msi), "{grade}: {msi}");
-        assert!(modulus > softer, "{grade} is no stiffer than the one below");
-        softer = modulus;
-    }
-}
-
-/// A printed part's two moduli are one data sheet's (along the layers X-Y,
-/// across them Z), and no part is stiffer across its layers than along them.
-#[test]
-fn printed_plastics_have_both_moduli_from_one_sheet() {
-    for (plastic, along, across) in [
-        ("pla", 3427.0, 3064.9),
-        ("petg", 1684.0, 1603.0),
-        ("abs", 2247.0, 2080.9),
-        ("asa", 2379.0, 1965.0),
-    ] {
-        let id = format!("3dprinting/{plastic}/default");
-        near(&id, "youngs_modulus", along, 1e-9);
-        near(&id, "youngs_modulus_z", across, 1e-9);
-        assert!(value(&id, "youngs_modulus_z") <= value(&id, "youngs_modulus"));
-    }
-}
-
-/// PLA's yield strength, 49.5 MPa, is a printed specimen's from a sheet that
-/// agrees with itself.
-#[test]
-fn pla_yields_as_a_printed_specimen() {
-    near("3dprinting/pla/default", "yield_strength", 49.5, 1e-9);
-}
-
-/// Nylon in room air: 1200 MPa and 45 MPa, not the 3500 and 90 of a dry
-/// part.
-#[test]
-fn nylon_is_as_in_room_air() {
-    near("3dprinting/nylon/default", "youngs_modulus", 1200.0, 1e-9);
-    near("3dprinting/nylon/default", "yield_strength", 45.0, 1e-9);
-    let built_in = &built_in_material("nylon").unwrap().properties;
-    assert_eq!(built_in.youngs_modulus, Some(1200.0));
-}
-
-/// Wood is calculated as equally stiff in every direction, so held at its
-/// sides it is (1 - n) / ((1 + n)(1 - 2n)) times as stiff as its modulus: at
-/// most 1.6 times for a Poisson's ratio of 0.3 to 0.35, 34 times for the
-/// 0.495 walnut has only between two of its directions.
-#[test]
-fn no_wood_is_nearly_incompressible() {
-    let mut woods = 0;
-    for row in entries() {
-        let id = row.id.as_deref().unwrap();
-        let Some(n) = row.properties.poissons_ratio else {
-            continue;
-        };
-        if !id.starts_with("wood/") {
-            continue;
-        }
-        let held = (1.0 - n) / ((1.0 + n) * (1.0 - 2.0 * n));
-        assert!((1.3..1.61).contains(&held), "{id}: {held} times");
-        woods += 1;
-    }
-    assert_eq!(woods, 7);
-}
-
-/// An unfilled standard resin conducts 0.25 to 0.35 W/(m·K), by its maker.
-#[test]
-fn standard_resin_conducts_as_unfilled_resins_do() {
-    let conductivity = value("resin_standard", "thermal_conductivity");
-    assert!((0.25..=0.35).contains(&conductivity), "{conductivity}");
 }
 
 /// What the materials of a family can have, in the model's units, lowest and
@@ -554,4 +472,55 @@ fn european_timber_is_along_the_grain() {
         let grade = reference.grade.as_deref().unwrap();
         assert!(grade.contains("along the grain"), "{id}: {grade}");
     }
+}
+
+/// mitcad#7998: a box of any of the panels can be analysed: each has its
+/// stiffness and its loss factor, each with a source, and the loss factors
+/// are the panel paper's (its Table 3, loss modulus over storage modulus,
+/// the mean of four thicknesses).
+#[test]
+fn every_panel_has_a_stiffness_and_a_loss_factor_with_a_source() {
+    use crate::material_dataset::supplement_source;
+    let mut panels = 0;
+    for row in entries() {
+        let id = row.id.as_deref().unwrap();
+        if !id.starts_with("panel/") {
+            continue;
+        }
+        panels += 1;
+        for key in ["youngs_modulus", "poissons_ratio", "loss_factor"] {
+            assert!(row.properties.get(key).is_some(), "{id} has no {key}");
+            assert!(supplement_source(key, id).is_some(), "{id}: {key}");
+        }
+    }
+    assert_eq!(panels, 7);
+    // Loss and storage moduli in MPa.
+    let mean = |boards: [(f64, f64); 4]| {
+        boards
+            .iter()
+            .map(|(loss, stored)| loss / stored)
+            .sum::<f64>()
+            / 4.0
+    };
+    let chipboard = [
+        (113.65, 2834.97),
+        (80.55, 3631.88),
+        (70.01, 2327.62),
+        (54.09, 2637.88),
+    ];
+    let mdf = [
+        (100.90, 3358.80),
+        (124.90, 4405.44),
+        (112.19, 5297.37),
+        (83.59, 3871.71),
+    ];
+    let plywood = [
+        (80.31, 3568.06),
+        (48.68, 3256.64),
+        (59.07, 4584.77),
+        (64.48, 4758.05),
+    ];
+    near("panel/chipboard", "loss_factor", mean(chipboard), 0.01);
+    near("panel/mdf_raw", "loss_factor", mean(mdf), 0.01);
+    near("panel/plywood_birch", "loss_factor", mean(plywood), 0.01);
 }

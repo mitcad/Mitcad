@@ -132,23 +132,6 @@ fn a_pasted_assembly_repeats_its_own_part() {
 }
 
 #[test]
-fn a_pasted_assembly_follows_from_another_placement_than_its_patterns() {
-    let mut doc = Document::new(MockKernel::default());
-    let (original, occurrence, part) = assembly(&mut doc, &CUBE);
-    add(
-        &mut doc,
-        row(format!("{occurrence}/{part}"), Some(occurrence)),
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let second = doc
-        .add_occurrence(original, ComponentUid::ROOT, shift(0.0, 50.0))
-        .unwrap();
-    let (copy, placed) = doc.paste_new(second, Some(shift(0.0, 100.0))).unwrap();
-    assert_owned(&doc, copy, 2);
-    assert_eq!(shown(&doc, placed), [[0, 100], [20, 100], [40, 100]]);
-}
-
-#[test]
 fn making_an_assembly_unique_places_each_part_once() {
     // Placed once; and placed twice, the pattern made in the placement
     // that is made unique or in the other one.

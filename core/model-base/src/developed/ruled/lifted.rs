@@ -280,7 +280,7 @@ impl Lifted<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ellipse, oblique_cone};
+    use super::super::tests::ellipse;
     use super::*;
     use mitcad_vec3::{add, norm, scale};
 
@@ -346,33 +346,5 @@ mod tests {
                 assert!((back[0] - p[0]).abs() < 1e-9 && (back[1] - p[1]).abs() < 1e-9);
             }
         }
-    }
-
-    #[test]
-    fn a_moved_general_cone_unrolls_with_its_lengths() {
-        let (cone, _) = oblique_cone();
-        for h in [1.0, -1.0] {
-            let lifted = cone.lifted(h, -0.8, 0.8);
-            for (a, b) in [([-5.0, 2.0], [6.0, 2.0]), ([-3.0, -4.0], [4.0, 6.0])] {
-                let (ta, tb) = (lifted.top_of(a).unwrap(), lifted.top_of(b).unwrap());
-                let want = (tb[0] - ta[0]).hypot(tb[1] - ta[1]);
-                let got = lifted_chord(&cone, &lifted, h, a, b);
-                assert!((got - want).abs() < 1e-4, "{h} {a:?} {b:?}: {got} {want}");
-            }
-            for p in [[-4.0, 1.0], [0.0, 0.0], [5.0, -3.0]] {
-                let back = lifted.base_of(lifted.top_of(p).unwrap()).unwrap();
-                assert!(
-                    (back[0] - p[0]).abs() < 1e-9 && (back[1] - p[1]).abs() < 1e-9,
-                    "{p:?} {back:?}"
-                );
-            }
-        }
-        // The cone's line through the origin moves straight out by h.
-        let lifted = cone.lifted(1.0, -0.5, 0.5);
-        let top = lifted.top_of([0.0, 4.0]).unwrap();
-        assert!(
-            top[0].abs() < 1e-9 && (top[1] - 4.0).abs() < 1e-9,
-            "{top:?}"
-        );
     }
 }

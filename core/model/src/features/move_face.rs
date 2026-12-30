@@ -165,7 +165,7 @@ const AT_OBJECT: &str = "the faces already lie at the object, so they do not mov
 
 /// How far apart two parallel planes may lie and still be one level (mm),
 /// as the kernel lands a moved face on another's level.
-const LEVEL: f64 = 1e-6;
+pub(super) const LEVEL: f64 = 1e-6;
 
 /// Refusals of the geometry (`geometry/src/move_faces.cpp`) where the moved
 /// faces pass the body's other faces (mitcad#7151), listed as whole messages
@@ -179,7 +179,7 @@ pub const GEOMETRY_REFUSALS: [&str; 2] = [
 
 /// Whether two directions are parallel (either way), within
 /// [`LINE_ANGLE`].
-fn parallel(a: [f64; 3], b: [f64; 3]) -> bool {
+pub(super) fn parallel(a: [f64; 3], b: [f64; 3]) -> bool {
     match (unit(a), unit(b)) {
         (Some(a), Some(b)) => norm(cross(a, b)) <= LINE_ANGLE.sin(),
         _ => false,

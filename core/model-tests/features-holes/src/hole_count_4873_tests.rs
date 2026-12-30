@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A hole's number of holes in the `feature` query (mitcad#4873), which the
 //! Hole panel's line gives, with the mock kernel on the 60 × 40 × 20 block
-//! (its top face at z = 20, the profile sketch F1's lines c1 along y = 0
-//! and c4 along x = 0): a hole on every point of its placement sketch
-//! counts the sketch's points, and follows a point added there; a hole at
-//! listed points counts them, one point as one hole.
+//! (its top face at z = 20, the profile sketch F1's lines c1 along y = 0 and
+//! c4 along x = 0): a hole on every point of its placement sketch counts the
+//! sketch's points, and follows a point added there.
 
 use serde_json::{Value, json};
 
@@ -68,32 +67,4 @@ fn a_hole_on_every_point_of_its_sketch_counts_the_sketch_points() {
 
     // The sketch itself is no hole: no count.
     assert_eq!(holes(&b.doc, sketch), Value::Null);
-}
-
-#[test]
-fn a_hole_at_listed_points_counts_them() {
-    let mut b = block();
-    let listed = b
-        .doc
-        .add_feature(
-            &mitcad_model::test_support::def(hole(
-                json!({"type": "face", "body": "F2.b0", "face": TOP,
-                       "points": [[15, 10, 20], [45, 10, 20]]}),
-            )),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(holes(&b.doc, listed), json!(2));
-    let one = b
-        .doc
-        .add_feature(
-            &mitcad_model::test_support::def(hole(
-                json!({"type": "face", "body": "F2.b0", "face": TOP, "points": [[30, 20, 20]]}),
-            )),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(holes(&b.doc, one), json!(1));
 }

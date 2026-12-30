@@ -29,7 +29,7 @@
 // - The ports: a route's ends, and a pipe's end face, from which a route
 //   leaves along the pipe.
 // - A flat cable from a block's top onto two places on a swept wire, a design
-//   of app.ui-windows-flex, also with its first node turned a quarter: its
+//   of ui-flex, also with its first node turned a quarter: its
 //   work bounded, its solids whole; and the solid of a route turned over its
 //   edge at a node, whose curve swings round that turn between its samples.
 // - A flat cable 10 x 1 that does not bend over its edge, half round a drum
@@ -516,6 +516,30 @@ void test_solids() {
   hollow.wall = 1;
   check_solid("hollow hose", build_solid("F5", route, hollow), kPi * (25 - 16) * route.length, 2e-3);
 
+  // (mitcad#7561) Nor does pipe() measure a round one along a route in one
+  // plane, a quarter of a circle of 20 that it reaches 15 towards the center of.
+  FlexRoute arc;
+  arc.curve.kind = ModelCurveKind::Conic;
+  arc.curve.center = gp_Pnt(0, 0, 0);
+  arc.curve.normal = gp_Dir(0, 0, 1);
+  arc.curve.x_axis = gp_Dir(1, 0, 0);
+  arc.curve.major = arc.curve.minor = 20;
+  arc.curve.first = 0;
+  arc.curve.last = kPi / 2;
+  for (int i = 0; i <= 32; ++i) {
+    const double angle = kPi / 2 * i / 32;
+    FlexSample sample;
+    sample.point = gp_Pnt(20 * std::cos(angle), 20 * std::sin(angle), 0);
+    sample.tangent = gp_Dir(-std::sin(angle), std::cos(angle), 0);
+    sample.down = gp_Dir(0, 0, -1);
+    sample.at = 20 * angle;
+    arc.samples.push_back(sample);
+  }
+  arc.length = 10 * kPi;
+  const ShapePtr thick = build_solid("F5", arc, hose(30));
+  CHECK(!thick->measured());
+  check_solid("thick hose round an arc", thick, kPi * 225 * arc.length, 2e-3);
+
   const TopoDS_Shape drum = cylinder();
   const TopoDS_Face side = cylinder_side(drum);
   const FlexRouter drum_router(std::vector<TopoDS_Shape>{drum});
@@ -819,7 +843,7 @@ double off_box(const gp_Pnt& p, const gp_Pnt& lo, const gp_Pnt& hi) {
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-// The owner's main case (app.ui-windows-flex): a wire of 1 mm from the top
+// The owner's main case (ui-flex): a wire of 1 mm from the top
 // end of an upright pipe to the top of a block beside it goes on over the
 // block's edge to a node on its side at x = 40. Everywhere, over the edge
 // too, its centre is its radius off the block (within 1e-3 mm: it passed
@@ -926,7 +950,7 @@ gp_Pnt route_point_near(const FlexRoute& route, const gp_Pnt& near) {
 
 // A flat cable 10 x 2 (bend radius 4, not over its edge) from the block's
 // top onto two places on a swept wire of 1 mm beside it (a design
-// app.ui-windows-flex made after its second item: the pipes, the block, the
+// ui-flex made after its second item: the pipes, the block, the
 // wire over the block's top and side, and the wire from the block's side
 // through two points in the air). A route under the pointer: it took 21 s
 // on the build VM (mitcad#1713), its bends swept on to the last pass; here
@@ -1071,7 +1095,7 @@ void test_onto_a_swept_wire() {
 // bend over its edge turned so at a node in the air, 0.4 mm round): along a
 // spline through the samples, whole, with the section's area times the
 // length within 1 % (mitcad#1713: "the profile could not be swept along the
-// path", in app.ui-windows-flex's Floating layout).
+// path", in ui-flex's Floating layout).
 void test_turned_over_its_edge() {
   FlexRoute route;
   route.curve.kind = ModelCurveKind::BSpline;
@@ -1094,8 +1118,13 @@ void test_turned_over_its_edge() {
   std::printf("turned over its edge: tightest bend %.4f\n", tightest_bend(route));
   FlexSection cable = flat_cable();
   cable.width = 10;
-  check_solid("turned over its edge",
-              timed("turned over its edge", [&] { return build_solid("F8", route, cable); }), 20 * route.length, 1e-2);
+  const ShapePtr solid = timed("turned over its edge", [&] { return build_solid("F8", route, cable); });
+  // (mitcad#7561) Its volume is asked for once, by build_solid itself: the
+  // sweep does not measure it too, though the route bends more tightly than
+  // the section is wide (12 of the 32 s of a long cable's solid). (What the
+  // sweep measured, build_solid's solid keeps: plainly_named.)
+  CHECK(!solid->measured());
+  check_solid("turned over its edge", solid, 20 * route.length, 1e-2);
 }
 
 // The flat cable of the app's screenshots (tools/ui-scripts/flex-shots-edit.json):

@@ -146,6 +146,7 @@ impl<P> PocketInsertDef<P> {
             },
             initialize_on_cut: false,
             frames: Vec::new(),
+            follows: false,
         }
     }
 }

@@ -243,6 +243,17 @@ std::optional<QJsonObject> axisHold(const QString& point, const Snap& snap,
 // one of the segment's own control points.
 std::optional<QJsonObject> segmentHold(const QString& point, const Snap& snap);
 
+// `snap` for a point the command put at `place` instead of at the snapped
+// position (a centre point arc's end, which the click only gives the
+// direction of, mitcad#7597): as it is where the point landed there; moved
+// to `place` when it went anywhere along a curve (Snap::alongCurve) and
+// `place` lies on that curve too, within 1e-6 mm: the curve, the body edge
+// or section curve within its extent, the sketch axis, or for a line's
+// extension the endless line. A guide it was on (Snap::level and plumb)
+// does not go with it. None for any other place: a point, a midpoint, a
+// quadrant or a crossing the point missed holds nothing.
+std::optional<Snap> snapHeldAt(const SketchModel& model, const Snap& snap, const V2& place);
+
 // --- What a drawing tool adds automatically (mitcad#1024). The tools add
 // these through SketchOp::addAuto, which the model accepts only when the
 // geometry already satisfies them, the others do not imply them and the
@@ -300,5 +311,19 @@ QString autoConstraintReason(const QString& error);
 // level or plumb one, its y or x is `from`'s.
 std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, const V2& from, const V2& toward,
                                     double tolerance);
+
+// --- An end snapped onto an acquired point's guide with an inferred
+// direction (mitcad#7599, GitHub mitcad/Mitcad#2053).
+
+// Where the line from `from` through `toward` (as in alignedLineSnap)
+// crosses the one guide `snap` is on: that snap moved to the crossing,
+// where the end is both on the guide (its x or y exactly the acquired
+// point's) and on the direction (for a level or plumb one, its y or x
+// exactly `from`'s), so both automatic constraints apply. None for a snap
+// that is not on exactly one guide and nothing else (two guides, a guide
+// across a curve, any other snap), when the direction runs along the
+// guide, and when the crossing lies behind `from` or farther than
+// `tolerance` mm from the snapped position.
+std::optional<Snap> alignedGuideSnap(const Snap& snap, const V2& from, const V2& toward, double tolerance);
 
 } // namespace mitcad::sketch

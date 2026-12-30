@@ -96,3 +96,10 @@ mod print_flush_faces_6871_tests;
 // What a design's copy changes from its library item, and its reset to the
 // library's values (mitcad#7111).
 mod library_changes_7111_tests;
+// The values a slicer reads from an object of a project, not from its
+// parts (mitcad#7492), and those it keeps for the whole project
+// (mitcad#7496).
+mod print_object_settings_7492_tests;
+// 100 % infill in a pattern that does not work at it: the warning of the
+// export and of set_property (mitcad#7719).
+mod full_infill_7719_tests;

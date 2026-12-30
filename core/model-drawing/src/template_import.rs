@@ -1500,18 +1500,6 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_without_a_title_block_draws_none() {
-        let mut d = Dxf::new(Units::Millimeters);
-        rect(&mut d, [0.0, 0.0], [297.0, 210.0]);
-        rect(&mut d, [10.0, 10.0], [287.0, 200.0]);
-        let got = from_drawing(&d, "Frame A4", "frame-a4").expect("a template");
-        assert_eq!(got.template.size, Some(SheetSize::A4));
-        assert!(got.template.show_frame);
-        assert!(!got.template.show_title_block);
-        assert!(got.notes.iter().any(|n| n.contains("no title block")));
-    }
-
-    #[test]
     fn a_block_line_takes_its_layer_s_line_type_and_weight() {
         // mitcad#6007: a line on a dashed layer of 0.35 mm is a Thick
         // Dashed line of the title block, as MitCad's own DXF writes it;

@@ -4,12 +4,10 @@
 # check-all sources: tools/ui-scripts/cam-lathe-machine.mitcad-ui tools/ui-scripts/cam-lathe-machine.json
 # A lathe made in Machines and Tools… (mitcad#2230, app/COMMANDS.md "The
 # CNC group"), the shared input script
-# tools/ui-scripts/cam-lathe-machine.mitcad-ui (also run by
-# tools/ui-windows-cam-lathe-machine-test.ps1 and
-# tools/ui-macos-cam-lathe-machine-test.sh) on a design without a machine
-# (tools/ui-scripts/cam-lathe-machine.json): New Machine… > Lathe and its
-# Edit Machine… (the turret typed), a turning tool and a parting tool added
-# with the lathe's kinds, a lathe setup, Turn Facing and Generate.
+# tools/ui-scripts/cam-lathe-machine.mitcad-ui on a design without a machine
+# (tools/ui-scripts/cam-lathe-machine.json): New Machine… > Lathe and its Edit
+# Machine… (the turret typed), a turning tool and a parting tool added with the
+# lathe's kinds, a lathe setup, Turn Facing and Generate.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-lathe-machine-test.sh
@@ -19,7 +17,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-lathe-machine.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-lathe-machine.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-lathe-machine.mitcad-ui

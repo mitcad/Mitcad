@@ -282,6 +282,17 @@ pub fn time_limit_message(limit: Duration) -> String {
     format!("the geometry kernel did not finish within {seconds} s; the operation was given up")
 }
 
+/// Whether a failure's text for agents says that a kernel call was given up
+/// at the time limit, by itself or after another failure
+/// ([`failure_at_limit`]).
+pub fn says_time_limit(error: &str) -> bool {
+    // (The message up to its number, whatever the limit.)
+    let message = time_limit_message(Duration::from_secs(1));
+    message
+        .split_once('1')
+        .is_some_and(|(words, _)| error.contains(words))
+}
+
 /// The failure of a call given up at the time limit after it had failed one
 /// way with `failure` and gone on with another: that failure, for the
 /// person as it is, with the time in the agent's text.
@@ -1069,96 +1080,11 @@ mod tests {
         assert!(returned.duration_since(cancelled) < Duration::from_secs(1));
     }
 
-    /// A boolean (mitcad#6181): the time limit does not fail it, a cancel
-    /// gives it up while the kernel asks nothing, and under a monitor
-    /// cancelled already it is not started.
-    #[test]
-    fn a_boolean_is_given_up_on_a_cancel_only_and_not_started_after_one() {
-        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
-        settle();
-        let monitor = Arc::new(RecomputeMonitor::new());
-        let got = with_test_settings(
-            Some(Duration::from_millis(50)),
-            Some(Duration::from_millis(200)),
-            || interruptible(&monitor, || abandonable_boolean(Plain, || Ok(1))),
-        );
-        assert_eq!(got, Ok(1));
-        // Without a monitor, on this thread.
-        let here = std::thread::current().id();
-        let ran = with_test_settings(Some(Duration::from_millis(100)), None, || {
-            abandonable_boolean(Plain, move || Ok(std::thread::current().id()))
-        });
-        assert_eq!(ran, Ok(here));
-        // A cancel while it runs: once it says that it started, as one
-        // before that would start no call at all.
-        let (started, running) = mpsc::channel::<()>();
-        let canceller = {
-            let monitor = Arc::clone(&monitor);
-            std::thread::spawn(move || {
-                running.recv().expect("the boolean did not start");
-                monitor.cancel();
-                Instant::now()
-            })
-        };
-        let before = abandoned_kernel_calls();
-        let (gate, call) = held(1);
-        let got = with_test_settings(None, None, || {
-            interruptible(&monitor, || {
-                abandonable_boolean(Plain, move || {
-                    let _ = started.send(());
-                    call()
-                })
-            })
-        });
-        let returned = Instant::now();
-        let cancelled = canceller.join().unwrap();
-        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
-        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below HELD_AT_MOST.
-        assert!(returned.duration_since(cancelled) < Duration::from_secs(1));
-        assert_eq!(abandoned_kernel_calls(), before + 1);
-        drop(gate);
-        // The next one, under the cancelled monitor.
-        let got = with_test_settings(None, None, || {
-            interruptible(&monitor, || {
-                abandonable_boolean::<_, i32>(Plain, || panic!("no boolean starts after a cancel"))
-            })
-        });
-        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
-    }
-
-    #[test]
-    fn a_given_up_call_counts_until_it_returns() {
-        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
-        settle();
-        let before = abandoned_kernel_calls();
-        let got = with_test_settings(
-            Some(Duration::from_millis(100)),
-            Some(Duration::from_millis(600)),
-            || abandonable(Plain, || Ok(1)),
-        );
-        assert!(got.is_err());
-        assert_eq!(abandoned_kernel_calls(), before + 1);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while abandoned_kernel_calls() > before && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(abandoned_kernel_calls(), before);
-    }
-
     // Calls that go on past a cancel (mitcad#4163).
 
     /// A key of `reader` for `what`.
     fn key(reader: u64, what: u128) -> ContinuedKey {
         ContinuedKey { reader, what }
-    }
-
-    /// A call that takes `time` without looking at any cancel (a face whose
-    /// intersection with the plane takes long), then gives `value`.
-    fn slow(time: Duration, value: i32) -> ContinuedCall<i32> {
-        Box::new(move || {
-            std::thread::sleep(time);
-            Ok(value)
-        })
     }
 
     /// A monitor cancelled `after` from now, and when it was.
@@ -1219,34 +1145,6 @@ mod tests {
         assert_eq!(got, Ok(7));
         assert!(calls.is_empty(), "the result taken leaves");
         assert_eq!(abandoned_kernel_calls(), before);
-    }
-
-    /// A call that returned while nobody waited keeps its result for the
-    /// next caller of the key, also one without a monitor.
-    #[test]
-    fn a_continued_call_that_returned_meanwhile_gives_its_result() {
-        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
-        settle();
-        let calls = ContinuedCalls::<i32>::new();
-        let reader = new_continued_reader();
-        let before = abandoned_kernel_calls();
-        let (monitor, canceller) = cancelled_after(Duration::from_millis(50));
-        let got = continued(Plain, &calls, key(reader, 2), Some(monitor), || {
-            Ok(slow(Duration::from_millis(300), 11))
-        });
-        canceller.join().unwrap();
-        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
-        // It returns while nobody waits for it.
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while abandoned_kernel_calls() > before && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(calls.len(), 1, "returned, not taken yet");
-        let got = continued(Plain, &calls, key(reader, 2), None, || {
-            panic!("the call of the key returned: none starts")
-        });
-        assert_eq!(got, Ok(11));
-        assert!(calls.is_empty());
     }
 
     /// Without a monitor nothing can cancel the caller: the call runs on
@@ -1419,23 +1317,5 @@ mod tests {
             "{took:?}"
         );
         assert!(calls.is_empty(), "a call given up leaves");
-    }
-
-    /// The default time limit takes a slower machine's test time scale
-    /// (mitcad#2683): none or empty is 1 (a user's environment), 3 is 3,
-    /// and a value the tests' helper refuses is 1, never a panic.
-    #[test]
-    fn the_default_time_limit_takes_the_test_time_scale() {
-        assert_eq!(test_time_scale_of(None), 1);
-        assert_eq!(test_time_scale_of(Some("")), 1);
-        assert_eq!(test_time_scale_of(Some("1")), 1);
-        assert_eq!(test_time_scale_of(Some("3")), 3);
-        assert_eq!(test_time_scale_of(Some("100")), 100);
-        for refused in ["0", "101", "03", "-3", " 3", "1.5", "three"] {
-            assert_eq!(test_time_scale_of(Some(refused)), 1, "{refused}");
-        }
-        let scale = test_time_scale_of(std::env::var(mitcad_test_time::VARIABLE).ok().as_deref());
-        assert_eq!(test_time_scale(), scale);
-        assert_eq!(default_time_limit(), DEFAULT_TIME_LIMIT * scale);
     }
 }

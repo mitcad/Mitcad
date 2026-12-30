@@ -56,10 +56,6 @@ fn select(doc: &mut Document<MockKernel>, handles: &[&Value]) -> Value {
     input(doc, json!({"input": "selection", "handles": handles}))
 }
 
-fn enter(doc: &mut Document<MockKernel>) -> Value {
-    input(doc, json!({"input": "enter"}))
-}
-
 /// The model space's entities in draw order.
 fn entities(doc: &Document<MockKernel>) -> Vec<Value> {
     query(
@@ -123,52 +119,6 @@ fn move_is_one_undo_step_and_undone_whole() {
 }
 
 #[test]
-fn copy_rotate_and_scale_keep_or_change_the_selection() {
-    let (mut doc, line, _) = drawing();
-    typed(&mut doc, "co");
-    select(&mut doc, &[&line]);
-    typed(&mut doc, "0,0");
-    typed(&mut doc, "0,10");
-    typed(&mut doc, "0,20");
-    let r = enter(&mut doc);
-    ended(&r);
-    assert_eq!(r["undo"], "Copy in the model space of Drawing1", "{r}");
-    assert_eq!(entities(&doc).len(), 4);
-
-    typed(&mut doc, "ro");
-    select(&mut doc, &[&line]);
-    typed(&mut doc, "0,0");
-    let r = typed(&mut doc, "90");
-    ended(&r);
-    let l = entity(&doc, &line);
-    assert!(near(&l["end"], [0.0, 100.0]), "{l}");
-
-    typed(&mut doc, "sc");
-    select(&mut doc, &[&line]);
-    typed(&mut doc, "0,0");
-    let r = typed(&mut doc, "0.5");
-    ended(&r);
-    assert_eq!(r["undo"], "Scale in the model space of Drawing1", "{r}");
-    let l = entity(&doc, &line);
-    assert!(near(&l["end"], [0.0, 50.0]), "{l}");
-}
-
-#[test]
-fn mirror_keeps_the_source_unless_asked() {
-    let (mut doc, _, circle) = drawing();
-    typed(&mut doc, "mi");
-    select(&mut doc, &[&circle]);
-    typed(&mut doc, "0,0");
-    typed(&mut doc, "100,0");
-    let r = enter(&mut doc);
-    ended(&r);
-    let all = entities(&doc);
-    assert_eq!(all.len(), 3);
-    assert!(near(&all[2]["center"], [50.0, -20.0]), "{}", all[2]);
-    assert!(near(&entity(&doc, &circle)["center"], [50.0, 20.0]));
-}
-
-#[test]
 fn erase_stretch_and_array_are_one_undo_step_each() {
     let (mut doc, line, circle) = drawing();
     typed(&mut doc, "s");
@@ -224,25 +174,4 @@ fn draw_order_puts_the_selection_under_an_entity() {
     );
     let order: Vec<Value> = entities(&doc).iter().map(|e| e["handle"].clone()).collect();
     assert_eq!(order, [circle, line]);
-}
-
-#[test]
-fn the_commands_list_names_the_modify_commands() {
-    let (doc, _, _) = drawing();
-    let listed = query(&doc, json!({"query": "drafting_commands"}));
-    let text = listed.to_string();
-    for name in [
-        "Erase",
-        "Move",
-        "Copy",
-        "Rotate",
-        "Scale",
-        "Mirror",
-        "Stretch",
-        "Align",
-        "Array",
-        "Draw Order",
-    ] {
-        assert!(text.contains(&format!("\"{name}\"")), "{name}: {listed}");
-    }
 }

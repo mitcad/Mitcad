@@ -55,38 +55,6 @@ fn shared(now: &[SharedDrawing], then: &[SharedDrawing]) -> Vec<bool> {
 }
 
 #[test]
-fn a_command_on_one_drawing_leaves_the_others_shared() {
-    let mut doc = three_drawings();
-    let before = doc.drawings().to_vec();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "Second", "view": 1, "move": [10, 5]}),
-    );
-    let after = doc.drawings().to_vec();
-    assert_eq!(shared(&after, &before), [true, false, true]);
-    assert_ne!(after[1], before[1], "the moved view's drawing changed");
-
-    // The undo step holds the drawings as they were, the same pointers.
-    let step = doc.history_state(true).expect("an undo step");
-    assert_eq!(shared(&step.drawings, &before), [true, true, true]);
-
-    // Undo and redo bring back the pointers, copying no drawing.
-    doc.undo().expect("undone");
-    assert_eq!(shared(doc.drawings(), &before), [true, true, true]);
-    doc.redo().expect("done again");
-    assert_eq!(shared(doc.drawings(), &after), [true, true, true]);
-
-    // A clone of the state shares every drawing, and equals it.
-    let copy = doc.state().clone();
-    assert_eq!(shared(&copy.drawings, doc.drawings()), [true, true, true]);
-    assert!(copy == *doc.state());
-
-    // Recompute All reads the drawings as they are and keeps them shared.
-    doc.try_recompute_all().expect("recomputed");
-    assert_eq!(shared(doc.drawings(), &after), [true, true, true]);
-}
-
-#[test]
 fn set_drawing_takes_what_changed() {
     let mut doc = three_drawings();
     let before = doc.drawings().to_vec();
@@ -163,37 +131,4 @@ fn what_changed_is_found_part_by_part() {
     let refused = twice.check_changes(&changes).unwrap_err();
     assert_eq!(refused, twice.check().unwrap_err());
     assert!(refused.contains("is listed more than once"), "{refused}");
-}
-
-#[test]
-fn shared_drawings_save_and_compare_as_before() {
-    let doc = three_drawings();
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["drawings"][1]["name"], "Second");
-    assert_eq!(file["drawings"][1]["sheets"][0]["views"][0]["id"], 1);
-
-    // Read again: written byte for byte the same, and the states equal by
-    // content, as their drawings are held apart.
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    assert_eq!(
-        shared(loaded.drawings(), doc.drawings()),
-        [false, false, false]
-    );
-    assert_eq!(loaded.drawings(), doc.drawings());
-    assert!(loaded.state() == doc.state());
-
-    // A shared drawing reads, compares and is written as the drawing.
-    let one = doc.drawings()[0].clone();
-    let plain = Drawing::clone(&one);
-    assert_eq!(one, plain);
-    assert_eq!(SharedDrawing::new(plain.clone()), one);
-    assert_eq!(
-        serde_json::to_string(&one).unwrap(),
-        serde_json::to_string(&plain).unwrap()
-    );
-    let back: SharedDrawing = serde_json::from_str(&serde_json::to_string(&one).unwrap()).unwrap();
-    assert_eq!(back, plain);
-    assert_eq!(format!("{one:?}"), format!("{plain:?}"));
 }

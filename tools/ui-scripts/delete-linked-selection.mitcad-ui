@@ -6,9 +6,9 @@
 # Ctrl, by the Delete key and by the menu, one question lists what goes and
 # what stays, Cancel is its default, and one Undo brings back both. A
 # selection of linked features alone deletes nothing and says so, beside the
-# linked design's actions. The same from the view, the Browser's rows and the
-# History list. All geometry is synthetic. macOS native substitutes the
-# timeline's clicks and leaves out the lines from QT_ONLY to QT_ONLY_END.
+# linked design's actions. The same from the view, the Browser's rows (a
+# linked body with an own sketch too, mitcad#7845) and the History list. All
+# geometry is synthetic.
 wait-idle
 window-resize 1260 900
 wait-idle
@@ -139,7 +139,6 @@ command edit.undo
 wait-log '^Timeline First at '
 expect-undo-depth ${baseline} 0
 
-# QT_ONLY
 # The Browser's rows of the same sketches.
 mark
 context-menu-logged '^Browser Root at ' 'Collapse All'
@@ -171,8 +170,8 @@ wait-log '^Delete First, Second cancelled$'
 focus-main
 expect-undo-depth ${baseline} 0
 
-# Refused only when it runs: a linked body cannot be taken out, so the own
-# sketch deleted before it is back, and the message says so.
+# A linked body with an own sketch: the same question, which says that the
+# body stays and why (mitcad#7845). Cancel, its default, changes nothing.
 mark
 click-logged '^Browser arrow Root/sub:1 at '
 wait-log '^Browser arrow Root/sub:1/Bracket:1 at ' 30
@@ -191,8 +190,29 @@ focus-main
 focus-widget modelBrowserTree
 mark
 key Delete
-wait-log '^Message band: info Nothing was deleted[.] Bracket is part of sub, which is linked from sub[.]mitcad$'
+wait-log '^Delete First: Bracket stay[?]$'
+focus-dialog '^Delete( First[?])?$'
+screenshot '${MITCAD_TEST_WORK}/body-question.png'
+key Return
+wait-log '^Delete First cancelled$'
+focus-main
 expect-no-log '^Deleted '
+expect-undo-depth ${baseline} 0
+expect-model-bodies 3 2008
+# Confirmed: the own sketch alone, the linked body stays.
+focus-widget modelBrowserTree
+mark
+key Delete
+wait-log '^Delete First: Bracket stay[?]$'
+focus-dialog '^Delete( First[?])?$'
+button '^Delete$'
+wait-log '^Deleted First$'
+focus-main
+expect-undo-depth ${baseline} 1
+expect-model-bodies 3 2008
+mark
+command edit.undo
+wait-log '^Timeline First at '
 expect-undo-depth ${baseline} 0
 expect-model-bodies 3 2008
 
@@ -240,4 +260,3 @@ qt-choice timelinePresentation 'Strip'
 key Return
 wait-log '^Preferences: timeline strip$'
 focus-main
-# QT_ONLY_END

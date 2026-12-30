@@ -173,6 +173,7 @@ impl InnerRefs {
             element: element.clone(),
             place,
             by_name,
+            own: None,
         });
     }
 

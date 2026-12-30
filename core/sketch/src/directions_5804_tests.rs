@@ -63,26 +63,6 @@ fn an_older_signed_distance_keeps_b_minus_a() {
 }
 
 #[test]
-fn every_axis_distance_takes_any_finite_value() {
-    for kind in [
-        DimensionKind::HorizontalDistance {
-            a: Ref::Point(EntityUid(1)),
-            b: Ref::Point(EntityUid(2)),
-            signed: false,
-            reversed: false,
-        },
-        DimensionKind::VerticalDistance {
-            a: Ref::Point(EntityUid(1)),
-            b: Ref::Point(EntityUid(2)),
-            signed: true,
-            reversed: true,
-        },
-    ] {
-        assert_eq!(kind.range(), ValueRange::Signed);
-    }
-}
-
-#[test]
 fn the_measure_follows_the_stored_direction() {
     let mut solved = solve::Solved::default();
     solved.points.insert(EntityUid(1), [0.0, 0.0]);

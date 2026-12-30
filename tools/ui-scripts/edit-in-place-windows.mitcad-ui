@@ -9,8 +9,7 @@
 #   2. Its own tab's ×: Finish's question in the holder; Continue Editing
 #      keeps both windows and the edit.
 #   3. Finish with Discard: the part back in its window, usable again.
-# Run by tools/ui-edit-in-place-tabs-test.sh and
-# tools/ui-macos-edit-in-place-tabs-test.sh (Floating).
+# Run by tools/ui-edit-in-place-tabs-test.sh (Floating).
 wait-idle
 set-setting documents/openDesignsIn windows
 capture-document-window holder

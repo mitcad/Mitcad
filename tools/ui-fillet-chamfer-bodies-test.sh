@@ -6,16 +6,14 @@
 # Fillet and Chamfer on the edges of two bodies in one command (mitcad#3829,
 # GitHub mitcad/Mitcad#1338) through the real UI, in the Floating and the
 # Docked layout: the shared input script
-# tools/ui-scripts/fillet-chamfer-bodies.mitcad-ui (also run by
-# tools/ui-windows-fillet-chamfer-bodies-test.ps1 and
-# tools/ui-macos-fillet-chamfer-bodies-test.sh) on a design that mitcad-cli
+# tools/ui-scripts/fillet-chamfer-bodies.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/fillet-chamfer-bodies.json): two blocks apart. A
-# Chamfer whose one set holds an edge of each body previews both, a size
-# too big for the second names it and keeps OK off, and OK adds a chamfer
-# to each body as one undo step; Cancel adds nothing; a Fillet of a
-# selection made before it on both bodies adds a fillet to each, one Undo
-# and Redo for both; a set for each body keeps its own value and Tangent
-# Chain; an edit takes its own body only; save and reopen keep each.
+# Chamfer whose one set holds an edge of each body previews both, a size too
+# big for the second names it and keeps OK off, and OK adds a chamfer to each
+# body as one undo step; Cancel adds nothing; a Fillet of a selection made
+# before it on both bodies adds a fillet to each, one Undo and Redo for both; a
+# set for each body keeps its own value and Tangent Chain; an edit takes its
+# own body only; save and reopen keep each.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fillet-chamfer-bodies-test.sh
@@ -25,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-chamfer-bodies.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-chamfer-bodies.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-chamfer-bodies.mitcad-ui
@@ -54,7 +52,10 @@ bodies() {
   ui_expect_log 'TestDriver: done' 'each body gets its own feature, undone and reopened as one'
 }
 
-bodies "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  bodies "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   bodies "Docked" --chrome=docked
 fi

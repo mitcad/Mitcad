@@ -11,11 +11,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <utility>
 #include <vector>
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRectF>
 
 namespace {
 
@@ -140,6 +143,35 @@ int noteChartTests() {
   NoteChart unnamed = peaks;
   unnamed.series[0].markNames.clear();
   CHECK(unnamed != peaks);
+
+  // An axis of frequencies (mitcad#7998): 1, 2 and 5 times powers of ten,
+  // the level's own range beside it and not from zero.
+  NoteChart level;
+  level.frequencies = true;
+  mitcad::NoteChartSeries sum;
+  // A curve of a part of the range (Radiation from 50 Hz to 5 kHz) stands on
+  // the whole axis all the same.
+  sum.points = {{50.0, 70.0}, {200.0, 88.0}, {5000.0, 84.0}};
+  level.series = {sum};
+  const mitcad::ChartAxes frequencyAxes = mitcad::chartAxes(level, 5);
+  CHECK(frequencyAxes.x == (std::vector<double>{20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000}));
+  CHECK(frequencyAxes.y.front() > 0.0 && frequencyAxes.y.front() <= 70.0 && frequencyAxes.y.back() >= 88.0);
+  const QRectF wide(0.0, 0.0, 300.0, 100.0);
+  // 20 Hz to 20 kHz is three decades: 200 Hz a third of the way.
+  CHECK(nearlyEqual(mitcad::chartPlace(QPointF(200.0, 80.0), frequencyAxes, wide).x(), 100.0));
+  level.yRange = {60.0, 100.0};
+  CHECK(mitcad::chartAxes(level, 5).y.front() == 60.0 && mitcad::chartAxes(level, 5).y.back() == 100.0);
+  CHECK(mitcad::chartFrequencyText(20.0) == QStringLiteral("20"));
+  CHECK(mitcad::chartFrequencyText(20000.0) == QStringLiteral("20k"));
+
+  // A map's colors: its ends, halfway, and none without a value.
+  mitcad::NoteChartMap map;
+  map.low = -30.0;
+  map.high = 0.0;
+  map.colors = {QColor(0, 0, 0), QColor(200, 100, 50)};
+  CHECK(map.color(-40.0, false) == QColor(0, 0, 0) && map.color(0.0, false) == QColor(200, 100, 50));
+  CHECK(map.color(-15.0, true) == QColor(100, 50, 25));
+  CHECK(!map.color(std::numeric_limits<double>::quiet_NaN(), false).isValid());
 
   // Load–Displacement's chart: from the unloaded start through every step,
   // the displacement in the shown unit, the load in %.

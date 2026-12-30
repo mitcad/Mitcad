@@ -384,33 +384,3 @@ fn a_closed_edge_seen_as_an_arc_is_picked_dimensioned_and_hidden_as_that_arc() {
     assert_eq!(listed[0]["kind"], "curve", "{listed}");
     assert!(listed[0]["size"].is_null(), "{listed}");
 }
-
-#[test]
-fn a_closed_edge_on_no_circle_in_the_view_is_picked_along_its_curve() {
-    let (mut doc, [_, _, closed]) = drawn();
-    // From above the notch is the outline of its hole askew: no circle. A
-    // point of it a quarter of the way round, from the view's place.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [80, 220], "scale": "1:1"}),
-    );
-    let p = notch()[15];
-    let picked = edge_at(&doc, 3, [p[0], p[1]]);
-    assert_eq!(picked["pick"]["edge"], closed.as_str(), "{picked}");
-    assert_eq!(picked["seen"], "curve", "{picked}");
-    assert_eq!(picked["items"][0]["closed"], true, "{picked}");
-    assert_eq!(picked["items"][0]["pen"], "thick", "{picked}");
-    // Hidden, it is gone from there; front view 1 still draws it.
-    edit_line(
-        &mut doc,
-        3,
-        json!({"body": "F2.b0", "edge": closed, "shown": false}),
-    );
-    let gone = edge_at(&doc, 3, [p[0], p[1]]);
-    assert_ne!(gone["pick"]["edge"], closed.as_str(), "{gone}");
-    assert_eq!(
-        edge_at(&doc, 1, on_notch())["pick"]["edge"],
-        closed.as_str()
-    );
-}

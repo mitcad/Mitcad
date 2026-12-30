@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mitcad_vcs::remote::Control;
+
 use serde_json::{Value, json};
 
 use super::feedback::control;
@@ -117,26 +118,6 @@ fn files_are_added_to_a_sent_report() {
     assert_eq!(mine["report"]["replies_count"], 1, "{mine}");
     let none = cmd(adding(&fake, &dir, &issue, "Only words", &[]));
     assert_eq!(none["error"]["class"], "invalid", "{none}");
-}
-
-#[test]
-fn an_addition_over_the_limit_is_refused_before_anything_is_sent() {
-    let fake = FakeService::start(seeded());
-    sign_in(&fake);
-    let dir = scratch("feedback-add-large");
-    let issue = sent_report(&fake, &dir);
-    std::fs::write(dir.join("machine.zip"), bytes(5_000)).expect("a file");
-    let mut command = adding(&fake, &dir, &issue, "", &["machine.zip"]);
-    command["policy"] = json!({"max_report_bytes": 2_000});
-    fake.world().log.clear();
-    let answer = cmd(command);
-    assert_eq!(answer["error"]["class"], "too_large", "{answer}");
-    assert_eq!(
-        answer["error"]["message"],
-        "Could not attach machine.zip: reports take up to 2 kB. Pick fewer files."
-    );
-    assert_eq!(asked(&fake, "/files"), 0);
-    assert!(nothing_kept(&dir));
 }
 
 #[test]

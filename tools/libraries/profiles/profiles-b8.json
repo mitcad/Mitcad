@@ -48,9 +48,13 @@
       "section": {"width":"19 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "0.61 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore"},
         {"name":"slot_y+_1","kind":"slot"},
         {"name":"slot_y-_1","kind":"slot"}
       ]
@@ -75,9 +79,13 @@
       "section": {"width":"30 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "1 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_y+_1","kind":"slot"}
       ]
     },
@@ -106,9 +114,13 @@
       "section": {"width":"30 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "0.95 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"}
       ]
@@ -138,9 +150,13 @@
       "section": {"width":"30 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "0.95 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"}
       ]
@@ -170,9 +186,13 @@
       "section": {"width":"30 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "0.9 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"}
@@ -201,8 +221,17 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm","500 mm"]
       },
       "section": {"width":"30 mm","height":"30 mm"},
-      "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
+      "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm","lip":"2.2 mm"},
       "mass_per_metre": "0.85 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]},
+        {"code":"D11 (B-Type)","name":"Hole for a quick connector","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm"}]},
+        {"code":"SSV 0° (B-Type) mounted","name":"Hole for a quick connector 0°, delivered mounted","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm"}],"mounted":true,"connection":"quick-b8-0"},
+        {"code":"SSV 90° (B-Type) mounted","name":"Hole for a quick connector 90°, delivered mounted","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm"}],"mounted":true,"connection":"quick-b8-90"},
+        {"code":"D7,5","name":"Access hole 7.5 mm across","holes":[{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"x"}]},
+        {"code":"D7,5V","name":"Access hole 7.5 mm, vertical","holes":[{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"y"}]},
+        {"code":"D7,5+D7,5V","name":"Access holes 7.5 mm, across and vertical","holes":[{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"x"},{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -238,6 +267,9 @@
       "section": {"width":"30 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "0.78 kg",
+      "machining_codes": [
+        {"code":"M8","name":"Thread M8 in the core","holes":[{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -269,6 +301,7 @@
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"}
       ]
@@ -281,6 +314,7 @@
     "category": "profiles",
     "source": "aluminium-profiles/Profile-30x60-4-slots-B-type-slot-8/Motedis_Profile_30x60_4_slots_B-type_slot_8.stp",
     "make": "section",
+    "axis": "z",
     "supplier": "Motedis",
     "part_number": "15640",
     "supplier_url": "https://www.motedis.com/en/Profile-30x60-4-slots-B-type-slot-8",
@@ -298,9 +332,14 @@
       "section": {"width":"30 mm","height":"60 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "1.59 kg",
+      "machining_codes": [
+        {"code":"2xM8","name":"Thread M8 in 2 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore"},
+        {"name":"core_2","kind":"bore"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -332,9 +371,18 @@
       "section": {"width":"60 mm","height":"30 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "1.49 kg",
+      "machining_codes": [
+        {"code":"2xM8","name":"Thread M8 in 2 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]},
+        {"code":"2xD11 (B-Type)","name":"Holes for quick connectors","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"},{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"}]},
+        {"code":"2x SSV0° (B-Type) mounted","name":"Holes for quick connectors 0°, delivered mounted","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"},{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"}],"mounted":true,"connection":"quick-b8-0"},
+        {"code":"2x SSV90° (B-Type) mounted","name":"Holes for quick connectors 90°, delivered mounted","holes":[{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"},{"at":"side","diameter":"11 mm","through":false,"from_end":"16.3 mm","axis":"y"}],"mounted":true,"connection":"quick-b8-90"},
+        {"code":"2xD7,5","name":"Access hole 7.5 mm at each of 2 cores","holes":[{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"y"},{"at":"side","diameter":"7.5 mm","through":true,"from_end":"15 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -368,9 +416,14 @@
       "section": {"width":"60 mm","height":"60 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "2.07 kg",
+      "machining_codes": [
+        {"code":"2xM8","name":"Thread M8 in 2 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"}
       ]
@@ -401,9 +454,16 @@
       "section": {"width":"90 mm","height":"90 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "3.35 kg",
+      "machining_codes": [
+        {"code":"4xM8","name":"Thread M8 in 4 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_3","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_4","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"}
       ]
@@ -428,9 +488,16 @@
       "section": {"width":"60 mm","height":"60 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "2.6 kg",
+      "machining_codes": [
+        {"code":"4xM8","name":"Thread M8 in 4 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_3","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_4","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
@@ -466,9 +533,16 @@
       "section": {"width":"70 mm","height":"90 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "3.08 kg",
+      "machining_codes": [
+        {"code":"4xM8","name":"Thread M8 in 4 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_3","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_4","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
@@ -499,9 +573,16 @@
       "section": {"width":"90 mm","height":"90 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},
       "mass_per_metre": "3.31 kg",
+      "machining_codes": [
+        {"code":"4xM8","name":"Thread M8 in 4 cores","holes":[{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"},{"at":"end","thread":"M8"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_2","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_3","kind":"bore","diameter":"6.8 mm"},
+        {"name":"core_4","kind":"bore","diameter":"6.8 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},

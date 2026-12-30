@@ -13,9 +13,8 @@
 #      applied over the kept arrangement: no "Command panel: dock width ...
 #      restored" (the runner compares the Command panel's width with the
 #      one it had when MitCad ended).
-# Run by tools/ui-dock-state-test.sh (Linux),
-# tools/ui-windows-dock-state-test.ps1 (Windows) and
-# tools/ui-macos-dock-state-test.sh (macOS), all Docked.
+# Run by tools/ui-dock-state-test.sh (Linux) and
+# tools/ui-windows-dock-state-test.ps1 (Windows), all Docked.
 expect-ever '^Dock state restored: .*browserDock right.*timelineDock floating ' 20
 expect-ever '^Start page shown$' 30
 wait-idle

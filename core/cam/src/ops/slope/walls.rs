@@ -2,83 +2,102 @@
 //! The levels round the steep walls: which comes after which, and the way
 //! from one down to the next.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use super::scallop::{self, OUTSIDE, SWING, Way};
 use super::{
-    BACK_LIFT, Cut, HAIR, LINK_FALL, Leave, Maker, P2, P3, SlopeOp, SlopeOrder, dist2, dist3,
-    length, off_line, thinned, xy,
+    BACK_LIFT, Cut, HAIR, LINK_FALL, Leave, Maker, P2, P3, SlopeOp, SlopeOrder, dist2, length,
+    off_line, thinned, xy,
 };
 use crate::ops::Direction;
-use crate::ops::surface::SurfaceCutter;
+
+/// The points of a pass in one cell.
+struct Part {
+    pass: usize,
+    points: Vec<P2>,
+}
 
 /// Which passes are still to be cut near a place, by coarse cells.
 struct Waiting {
-    /// The levels still to be cut in each cell, and how many passes.
-    cells: BTreeMap<(i64, i64), BTreeMap<usize, usize>>,
-    /// The cells each pass runs through, and those within reach of it.
+    /// How near a pass higher up has to be cut first.
+    reach: f64,
+    /// The parts of the passes still to be cut in each cell, by level.
+    cells: BTreeMap<(i64, i64), BTreeMap<usize, Vec<Part>>>,
+    /// The cells each pass runs through.
     own: Vec<Vec<(i64, i64)>>,
-    near: Vec<Vec<(i64, i64)>>,
+    /// A pass each one has to wait for, as last found.
+    after: Vec<Cell<Option<usize>>>,
+    done: Vec<bool>,
 }
 
 impl Waiting {
     fn new(cuts: &[Cut], reach: f64) -> Waiting {
-        let cell = reach / 2.0;
-        let key = |x: f64, y: f64| ((x / cell).floor() as i64, (y / cell).floor() as i64);
-        let mut cells: BTreeMap<(i64, i64), BTreeMap<usize, usize>> = BTreeMap::new();
+        let key = |p: P2| ((p[0] / reach).floor() as i64, (p[1] / reach).floor() as i64);
+        let mut cells: BTreeMap<(i64, i64), BTreeMap<usize, Vec<Part>>> = BTreeMap::new();
         let mut own = Vec::with_capacity(cuts.len());
-        let mut near = Vec::with_capacity(cuts.len());
-        for cut in cuts {
-            let mut through: Vec<(i64, i64)> = Vec::new();
+        for (pass, cut) in cuts.iter().enumerate() {
+            let mut through: BTreeMap<(i64, i64), Vec<P2>> = BTreeMap::new();
             let n = cut.points.len();
             for k in 0..if cut.closed { n } else { n - 1 } {
                 let (a, b) = (cut.points[k], cut.points[(k + 1) % n]);
-                let steps = (dist3(a, b) / (cell / 2.0)).ceil().max(1.0) as usize;
+                let steps = (dist2(xy(a), xy(b)) / (reach / 8.0)).ceil().max(1.0) as usize;
                 for s in 0..=steps {
                     let t = s as f64 / steps as f64;
-                    through.push(key(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+                    let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                    through.entry(key(p)).or_default().push(p);
                 }
             }
-            through.sort_unstable();
-            through.dedup();
-            let mut round: Vec<(i64, i64)> = through
-                .iter()
-                .flat_map(|&(i, j)| {
-                    (-2..=2).flat_map(move |a| (-2..=2).map(move |b| (i + a, j + b)))
-                })
-                .collect();
-            round.sort_unstable();
-            round.dedup();
-            for &c in &through {
-                *cells.entry(c).or_default().entry(cut.at).or_default() += 1;
+            own.push(through.keys().copied().collect());
+            for (c, points) in through {
+                let level = cells.entry(c).or_default().entry(cut.at).or_default();
+                level.push(Part { pass, points });
             }
-            own.push(through);
-            near.push(round);
         }
-        Waiting { cells, own, near }
+        Waiting {
+            reach,
+            cells,
+            own,
+            after: vec![Cell::new(None); cuts.len()],
+            done: vec![false; cuts.len()],
+        }
     }
 
     /// Whether a pass higher up than pass `k` is still to be cut near it.
     fn above(&self, k: usize, level: usize) -> bool {
-        self.near[k].iter().any(|c| {
-            self.cells
-                .get(c)
-                .and_then(|w| w.keys().next())
-                .is_some_and(|&top| top < level)
+        let after = &self.after[k];
+        if after.get().is_none_or(|first| self.done[first]) {
+            after.set(self.first_above(k, level));
+        }
+        after.get().is_some()
+    }
+
+    fn first_above(&self, k: usize, level: usize) -> Option<usize> {
+        self.own[k].iter().find_map(|&(i, j)| {
+            let here = &self.cells[&(i, j)][&level];
+            let here = &here.iter().find(|p| p.pass == k)?.points;
+            let near = |p: &&Part| {
+                let mut pairs = here
+                    .iter()
+                    .flat_map(|a| p.points.iter().map(move |b| (a, b)));
+                pairs.any(|(&a, &b)| dist2(a, b) < self.reach)
+            };
+            (0..9)
+                .filter_map(|c| self.cells.get(&(i + c % 3 - 1, j + c / 3 - 1)))
+                .find_map(|c| c.range(..level).rev().flat_map(|(_, l)| l).find(near))
+                .map(|p| p.pass)
         })
     }
 
     fn done(&mut self, k: usize, level: usize) {
+        self.done[k] = true;
         for c in &self.own[k] {
-            if let Some(w) = self.cells.get_mut(c) {
-                if let Some(n) = w.get_mut(&level) {
-                    *n -= 1;
-                    if *n == 0 {
-                        w.remove(&level);
-                    }
-                }
-                if w.is_empty() {
-                    self.cells.remove(c);
+            if let Some(w) = self.cells.get_mut(c)
+                && let Some(l) = w.get_mut(&level)
+            {
+                l.retain(|p| p.pass != k);
+                if l.is_empty() {
+                    w.remove(&level);
                 }
             }
         }
@@ -157,7 +176,7 @@ impl Maker<'_> {
     fn spiral_down_to(&mut self, round: &mut Round, way: &Way, z: f64, most: f64) -> Option<f64> {
         let long = round.way.long();
         let (over, land) = scallop::round_and_over(&round.way, round.from, way, most)?;
-        let slim = self.ground.grown.grown(-2.0 * self.tolerance);
+        let most_in = 2.0 * self.tolerance;
         let mut points = Vec::with_capacity(over.len() + 1);
         let from = round.way.at(round.from);
         points.push([from[0], from[1], round.z]);
@@ -175,16 +194,11 @@ impl Maker<'_> {
                 ];
                 let on = (gone + dist2(before, q)) / total;
                 let line = round.z + (z - round.z) * on.min(1.0);
-                let rest = |cutter: &SurfaceCutter| {
-                    self.ground
-                        .surface
-                        .drop_cutter(cutter, q)
-                        .map_or(f64::NEG_INFINITY, |c| c.z + self.ground.lift)
-                };
-                if rest(&slim) > round.z + HAIR || !self.inside(q) {
+                let (rest, wall) = self.ground.rest_by_wall(q, most_in);
+                if wall > round.z + HAIR || !self.inside(q) {
                     return None;
                 }
-                let down = line.max(rest(&self.ground.grown)).min(round.z);
+                let down = line.max(rest).min(round.z);
                 if self.ground.keeps_off(q, down) {
                     return None;
                 }
@@ -198,7 +212,7 @@ impl Maker<'_> {
             self.round_level(round, round.from + long - round.left, round.from + long);
         }
         let points = thinned(&points, self.tolerance / 2.0);
-        let points = self.ground.over_all(&points, self.tolerance);
+        let points = self.ground.over_all(&points, most_in);
         self.along(&points[1..], LINK_FALL);
         Some(land)
     }
@@ -218,7 +232,7 @@ impl Maker<'_> {
         let leave = (middle - long / 2.0).max(end - round.left);
         // The loops are drawn within the tolerance: that much into a wall
         // is no wall between them.
-        let slim = self.ground.grown.grown(-2.0 * self.tolerance);
+        let most_in = 2.0 * self.tolerance;
         let n = (long / 0.1).ceil().clamp(12.0, 80.0) as usize;
         let mut points = Vec::with_capacity(n);
         let from = round.way.at(leave);
@@ -229,16 +243,11 @@ impl Maker<'_> {
         {
             let t = (k + 1) as f64 / n as f64;
             let line = round.z - fall * t * t * (3.0 - 2.0 * t);
-            let rest = |cutter: &SurfaceCutter| {
-                self.ground
-                    .surface
-                    .drop_cutter(cutter, p)
-                    .map_or(f64::NEG_INFINITY, |c| c.z + self.ground.lift)
-            };
-            if rest(&slim) > round.z + HAIR || !self.inside(p) {
+            let (rest, wall) = self.ground.rest_by_wall(p, most_in);
+            if wall > round.z + HAIR || !self.inside(p) {
                 return None;
             }
-            let down = line.max(rest(&self.ground.grown)).min(round.z);
+            let down = line.max(rest).min(round.z);
             if self.ground.keeps_off(p, down) {
                 return None;
             }
@@ -248,7 +257,7 @@ impl Maker<'_> {
         points.push([to[0], to[1], z]);
         self.round_level(round, end - round.left, leave);
         let points = thinned(&points, self.tolerance / 2.0);
-        let points = self.ground.over_all(&points, self.tolerance);
+        let points = self.ground.over_all(&points, most_in);
         self.along(&points[1..], LINK_FALL);
         Some(land)
     }

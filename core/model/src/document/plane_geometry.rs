@@ -20,6 +20,7 @@
 
 mod section;
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -251,6 +252,20 @@ fn off_plane(low: f64, high: f64, size: f64) -> bool {
     low > tolerance || high < -tolerance
 }
 
+/// How much farther from the plane the ends of an edge's stored curve may be
+/// than those of the line or circle it is read as (mitcad#7442), at most:
+/// ten times how far the kernel lets the two be apart, mm.
+const READ_AS: f64 = 1e-5;
+
+/// Whether both ends of a model curve are within `reach` of the plane
+/// through `origin` with the unit `normal`: what every curve in the plane
+/// within `reach` has, and few others.
+fn ends_within(curve: &Curve3, origin: [f64; 3], normal: [f64; 3], reach: f64) -> bool {
+    let off = |p: &[f64; 3]| dot(sub(*p, origin), normal).abs();
+    let points = points_along(curve);
+    points.first().is_none_or(|p| off(p) <= reach) && points.last().is_none_or(|p| off(p) <= reach)
+}
+
 /// `v` divided by its length; `v` itself when it has none.
 fn unit(v: [f64; 3]) -> [f64; 3] {
     unit_div_above(v, 0.0).unwrap_or(v)
@@ -259,14 +274,25 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
 /// Every named edge of a body with its curve: the kernel's
 /// [`Kernel::named_edge_curves`] (by index, mitcad#1656), else each name of
 /// [`Kernel::edges`] resolved by [`Kernel::curves_of`], as before it; an
-/// edge whose name gives no single curve is left out either way.
-fn named_edge_curves<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<(TopoName, Curve3)> {
+/// edge whose name gives no single curve is left out either way. An edge
+/// that is stored as a spline and runs on a line or a circle is that curve,
+/// as projecting it gives it (mitcad#7442). Only the edges whose stored curve
+/// is `wanted`: the others are not looked at for the line or circle they may
+/// run on (mitcad#7744: thousands of a thread's or a knurl's splines, none
+/// in the plane). Nothing more is read once the kernel is asked to stop.
+fn named_edge_curves<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    wanted: impl Fn(&Curve3) -> bool,
+) -> Vec<(TopoName, Curve3)> {
     let edges = match kernel.named_edge_curves(shape) {
         Ok(edges) => edges,
+        Err(_) if kernel.stop_requested() => return Vec::new(),
         Err(_) => kernel
             .edges(shape)
             .unwrap_or_default()
             .into_iter()
+            .take_while(|_| !kernel.stop_requested())
             .filter_map(|edge| {
                 let source = edge.name?.parse::<TopoName>().ok()?;
                 if !matches!(source, TopoName::Edge(_)) {
@@ -278,10 +304,13 @@ fn named_edge_curves<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<(TopoName, 
             })
             .collect(),
     };
-    edges
+    let (sources, curves): (Vec<TopoName>, Vec<Curve3>) = edges
         .into_iter()
-        .filter(|(source, _)| matches!(source, TopoName::Edge(_)))
-        .collect()
+        .filter(|(source, curve)| matches!(source, TopoName::Edge(_)) && wanted(curve))
+        .unzip();
+    let read = crate::features::sketch::recognised(kernel, &curves);
+    let curves = if read.is_empty() { curves } else { read };
+    sources.into_iter().zip(curves).collect()
 }
 
 /// How far from a curved sketch face (relative to the body's size) an edge
@@ -482,6 +511,17 @@ impl<K: Kernel> Document<K> {
         self.monitor().is_some_and(|m| m.is_cancelled())
     }
 
+    /// Runs `read`, kernel calls that list or measure a whole body, so that
+    /// a cancel of the job that reads the bodies stops them inside too
+    /// (mitcad#7744): without it they ran to the body's end before
+    /// [`Document::body_read_cancelled`] was looked at again.
+    fn body_read<R>(&self, read: impl FnOnce() -> R) -> R {
+        match self.monitor() {
+            Some(monitor) => self.kernel.interruptible(monitor, read),
+            None => read(),
+        }
+    }
+
     /// A key of what [`Document::sketch_body_geometry`] answers for
     /// `sketch` (the `plane_geometry_key` query, mitcad#1646): the sketch's
     /// frame and, for each body it looks at, the body, the version of its
@@ -679,33 +719,48 @@ impl<K: Kernel> Document<K> {
         // How far the box's corners are from the plane, lowest and highest,
         // and its diagonal.
         let reach = |b: &BoundingBox| box_reach(b, seen.to_sketch.as_ref(), frame.origin, normal);
-        // A cheap box that holds the body first (mitcad#1656): one that
-        // stays off the plane by its own tolerance has every edge and vertex
-        // off it by the body's tighter one too (the tight box lies inside),
-        // so the tight box, which the kernel works out at a cost on first
-        // use, is needed only for a body that can reach the plane.
-        let enclosing = match kernel.enclosing_box(seen.shape) {
-            Ok(Some(b)) => {
-                let (low, high, diagonal) = reach(&b);
-                let size = diagonal.max(1.0);
-                off_plane(low, high, size).then_some(size)
-            }
-            _ => None,
-        };
-        let mut size = 1.0_f64;
-        if let Some(enclosing) = enclosing {
-            if !out_of_plane {
-                return;
-            }
-            size = enclosing;
-        } else if let Ok(Some(b)) = kernel.bounding_box(seen.shape) {
+        const LINEAR: f64 = mitcad_model_base::internal::datum::LINEAR;
+        // A cheap box that holds the body (mitcad#1656): one that stays off
+        // the plane by its own tolerance has every edge and vertex off it by
+        // the body's tighter one too (the tight box lies inside).
+        let mut most = f64::INFINITY;
+        if let Ok(Some(b)) = kernel.enclosing_box(seen.shape) {
             let (low, high, diagonal) = reach(&b);
-            size = size.max(diagonal);
+            let size = diagonal.max(1.0);
             if !out_of_plane && off_plane(low, high, size) {
                 return;
             }
+            most = LINEAR * size;
         }
-        let tolerance = mitcad_model_base::internal::datum::LINEAR * size;
+        // The body's own tolerance is its tight box's, which the kernel works
+        // out at a cost on first use: seconds for a body of thousands of
+        // spline faces (a thread, a knurl) that the plane goes through
+        // (mitcad#7744). It lies between that of a body of 1 mm and the
+        // cheap box's, so the tight box is asked for only by an edge or
+        // vertex whose distance lies between those two.
+        let exact = OnceCell::new();
+        let in_plane = |distance: f64| {
+            distance <= most
+                && (distance <= LINEAR
+                    || distance
+                        <= *exact.get_or_init(|| {
+                            let tight = self.body_read(|| kernel.bounding_box(seen.shape));
+                            LINEAR * tight.ok().flatten().map_or(1.0, |b| reach(&b).2.max(1.0))
+                        }))
+        };
+        // The edges that may lie in the plane, by their stored curves.
+        let wanted = |curve: &Curve3| {
+            out_of_plane
+                || match &seen.to_sketch {
+                    Some(t) => ends_within(
+                        &transform_curve(t, curve),
+                        frame.origin,
+                        normal,
+                        most + READ_AS,
+                    ),
+                    None => ends_within(curve, frame.origin, normal, most + READ_AS),
+                }
+        };
         let item = |source: TopoName, shape: PlaneShape, out: Option<OutOfPlane>| PlaneItem {
             source,
             body: seen.body,
@@ -714,12 +769,12 @@ impl<K: Kernel> Document<K> {
             out_of_plane: out,
         };
         // Edges whose every point is in the plane (and the others).
-        for (source, curve) in named_edge_curves(kernel, seen.shape) {
+        for (source, curve) in self.body_read(|| named_edge_curves(kernel, seen.shape, wanted)) {
             if self.body_read_cancelled() {
                 return; // the caller answers Cancelled
             }
             let curve = moved(curve);
-            if distance_from_plane(&curve, frame.origin, normal) > tolerance {
+            if !in_plane(distance_from_plane(&curve, frame.origin, normal)) {
                 // Out of the plane (mitcad#866): projected along the normal,
                 // a line along it to a point.
                 if out_of_plane {
@@ -761,7 +816,7 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             let point = moved(Curve3::Point(*at));
-            let out = distance_from_plane(&point, frame.origin, normal) > tolerance;
+            let out = !in_plane(distance_from_plane(&point, frame.origin, normal));
             if out && !out_of_plane {
                 continue;
             }
@@ -823,7 +878,7 @@ impl<K: Kernel> Document<K> {
             out_of_plane: out,
         };
         // Edges on the face (and the others).
-        for (source, curve) in named_edge_curves(kernel, seen.shape) {
+        for (source, curve) in self.body_read(|| named_edge_curves(kernel, seen.shape, |_| true)) {
             if self.body_read_cancelled() {
                 return; // the caller answers Cancelled
             }

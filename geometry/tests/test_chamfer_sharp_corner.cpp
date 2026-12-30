@@ -5,8 +5,9 @@
 // coplanar faces merged. The floor's top edge along one end (convex) and
 // the floor's edge along the wall (concave) are chamfered 1; at their common
 // vertex the wall's sharp vertical edge goes on up. OCCT closes such a
-// corner with a plate between the two bevels' ends and the sharp edge,
-// limited on that edge by the bevels' common points (PerformMoreThreeCorner).
+// corner with a face between the two bevels' ends and the sharp edge,
+// limited on that edge by the bevels' common points (PerformMoreThreeCorner):
+// a plate until patch 7537, the plane through the two bevels' ends since.
 // The convex bevel's end is OnSame: its common point there was moved onto
 // the sharp edge's prolongation below the vertex, but kept the parameter it
 // had on the edge its contact ran to (the floor's far vertical edge). At one
@@ -151,8 +152,9 @@ Result chamfer_case(const char* name, const TopoDS_Shape& body, const std::vecto
               out.curved_triangles);
   // A corner between bevels of 1: within the bevels' reach of the vertex,
   // from the convex bevel's foot 1 below the floor's top to the concave
-  // one's 1 up the wall (it was 32 high), and about a thousand triangles (it
-  // was 86 000).
+  // one's 1 up the wall (it was 32 high and of 86 000 triangles before patch
+  // 1090). A plane since patch 7537, so no curved face is left to measure; the
+  // volumes below say where it lies.
   CHECK(out.largest_curved < 2.0 * kD + 1e-6);
   CHECK(out.curved_triangles < 5000);
   return out;
@@ -169,10 +171,24 @@ void test_convex_and_concave_bevel_at_a_sharp_edge() {
   CHECK_NEAR_TOL(l1.volume, r1.volume, 1e-9);
   CHECK_NEAR_TOL(l2.volume, r2.volume, 1e-9);
   CHECK_NEAR_TOL(l1.volume, l2.volume, 1e-9);
-  // The bevels' prisms: the end's taken away, the wall's added; the corner
-  // plate within 0.1 mm3 of where they meet.
+  // The bevels' prisms over the whole edges: the end's taken away, the wall's
+  // added.
   const double prisms = volume_of(body) - 0.5 * kD * kD * (kWidth - kWall) + 0.5 * kD * kD * kLength;
-  CHECK(std::abs(l1.volume - prisms) < 0.1);
+  // The corner, a third of kD^3 more than the prisms, by hand (x from the end
+  // face, t from kD before the wall, both 0 to kD, z from the floor's top;
+  // kD = 1). The bevels' contacts on the floor's top cross at P (1, 0, 0). The
+  // convex bevel, z = x - 1, ends on the line from P to A (0, 0, -1) on the end
+  // face, the concave one, z = t, on the line from P to B (0, 1, 1) on the
+  // wall's sharp edge. Both ends are straight and meet in P, so the corner
+  // between them is the flat triangle P A B, z = x + 2 t - 1. In this square
+  // the prisms cancel out: one takes 1/2, the other adds 1/2. The body has the
+  // triangle's plane where x + t < 1, on the average 0, and the concave bevel
+  // where x + t > 1, on the average 2/3 over an area of 1/2: 1/3. (Until patch
+  // 7537 the corner was a plate held tangent to both bevels, a wavy face of
+  // 1.85 mm2 for the triangle's 1.22, and the volume came within 0.03 of the
+  // prisms', as this test then expected.)
+  const double corner = kD * kD * kD / 3.0;
+  CHECK(std::abs(l1.volume - (prisms + corner)) < 1e-3);
   // The floor's top face: all four edges, both ends' corners. At each front
   // corner the two bevels' prisms overlap in a pyramid of a third of kD^3,
   // taken away once.
@@ -180,9 +196,8 @@ void test_convex_and_concave_bevel_at_a_sharp_edge() {
   const Result all = chamfer_case("the floor's top face", body, {front, left, right, back});
   const double allPrisms = volume_of(body) - 0.5 * kD * kD * (kLength + 2.0 * (kWidth - kWall)) +
                            0.5 * kD * kD * kLength + 2.0 * kD * kD * kD / 3.0;
-  CHECK(std::abs(all.volume - allPrisms) < 0.1);
-  // Its back corners those of the single ends (their plates within a
-  // thousandth of a mm3).
+  CHECK(std::abs(all.volume - (allPrisms + 2.0 * corner)) < 1e-3);
+  // Its back corners those of the single ends.
   CHECK_NEAR_TOL(all.volume - allPrisms, 2.0 * (l1.volume - prisms), 1e-3);
 }
 

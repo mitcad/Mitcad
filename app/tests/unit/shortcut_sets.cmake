@@ -9,6 +9,7 @@ target_sources(test_app PRIVATE tests/shortcut_sets.cpp
                framework/ShortcutSetNameDialog.cpp framework/ShortcutSetNameDialog.hpp
                framework/ShortcutDialog.cpp framework/ShortcutDialog.hpp
                framework/SortHeader.cpp framework/SortHeader.hpp
+               framework/FlowLayout.cpp framework/FlowLayout.hpp
                framework/Dialogs.cpp framework/NoticeLevel.cpp framework/NoticeLevel.hpp
                framework/CommandRegistry.cpp framework/Command.cpp framework/CommandSearchRank.cpp
                framework/CommandLayout.cpp view/ShortcutOverview.cpp view/ShortcutOverview.hpp)

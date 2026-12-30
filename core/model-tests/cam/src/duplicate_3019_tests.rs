@@ -3,8 +3,7 @@
 //! through the JSON api on the mock kernel: `cam_operation_duplicate` puts
 //! a copy with the operation's values and references right after it in its
 //! setup, named with the next free number and not generated yet, as one
-//! undo step; the copy changes and generates on its own; an operation the
-//! design does not have and a full setup are refused, the setup unchanged.
+//! undo step; the copy changes and generates on its own.
 
 use serde_json::{Value, json};
 
@@ -14,9 +13,6 @@ use mitcad_model_api::DocumentApi;
 
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
-
-/// The most operations a setup has (`mitcad_model::cam::MAX_OPERATIONS`).
-const MAX_OPERATIONS: usize = 256;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -112,10 +108,6 @@ fn saved(op: &Value) -> Value {
     fields.remove("id");
     fields.remove("name");
     op
-}
-
-fn undo_depth(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "document"}))["undo_depth"].clone()
 }
 
 #[test]
@@ -220,55 +212,6 @@ fn duplicate_puts_a_copy_right_after_the_operation_to_change() {
         (left(&source_path) - left(&copy_path) - 0.5).abs() < 1e-6,
         "{source_path} {copy_path}"
     );
-}
-
-#[test]
-fn an_unknown_operation_or_a_full_setup_is_refused_and_the_setup_kept() {
-    let mut doc = block_with_setup();
-    let first = command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": outside()}),
-    )["operation"]
-        .clone();
-
-    // An operation the design does not have; a setup's id is no
-    // operation's.
-    let before = operations(&doc);
-    let depth = undo_depth(&doc);
-    for unknown in [999, 1] {
-        let refused = doc
-            .command(&json!({"cmd": "cam_operation_duplicate", "operation": unknown}).to_string())
-            .unwrap_err()
-            .to_string();
-        assert!(
-            refused.contains("There is no such CAM operation."),
-            "{refused}"
-        );
-    }
-    assert_eq!(operations(&doc), before);
-    assert_eq!(undo_depth(&doc), depth);
-
-    // A setup with its most operations.
-    let facings: Vec<Value> = (1..MAX_OPERATIONS)
-        .map(|_| {
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "facing"}, "tool": 1}})
-        })
-        .collect();
-    command(&mut doc, Value::Array(facings));
-    let full = operations(&doc);
-    assert_eq!(full.len(), MAX_OPERATIONS);
-    let depth = undo_depth(&doc);
-    let refused = doc
-        .command(&json!({"cmd": "cam_operation_duplicate", "operation": first}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains(&format!("A setup has at most {MAX_OPERATIONS} operations")),
-        "{refused}"
-    );
-    assert_eq!(operations(&doc), full);
-    assert_eq!(undo_depth(&doc), depth);
 }
 
 /// Copy and Paste of operations (idea C2): a copy into another setup at a

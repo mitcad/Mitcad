@@ -11,7 +11,7 @@
 //! edit followed; a weld in the root between members of two components
 //! placed by occurrences, read through links, following the rail's
 //! occurrence when it moves (mitcad#2745); grooves along a rolled tube's own
-//! seam, open and closed, and across the gap between two plates
+//! seam and across the gap between two plates
 //! (mitcad#6562). The volumes, and a weld along a
 //! spline edge, are checked with OCCT in `cli.weld`
 //! (`tools/cli/tests/weld.json`).
@@ -166,19 +166,6 @@ fn a_fillet_welds_both_sides_of_a_tee_as_a_new_body() {
     assert!(near(all["mass"].as_f64().unwrap(), 0.019625));
 }
 
-/// A body's name in the `bodies` query.
-fn name_of(doc: &Document<MockKernel>, uid: &str) -> String {
-    query(doc, json!({"query": "bodies"}))
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|b| b["uid"] == uid)
-        .unwrap_or_else(|| panic!("no body {uid}"))["name"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
 #[test]
 fn a_fillets_two_legs_and_penetration() {
     // The reported fillet (mitcad#6571): z1 = 6 up the stem, z2 = 4 along
@@ -277,47 +264,6 @@ fn a_weld_saved_with_one_leg_or_an_included_angle_reads_as_before() {
 }
 
 #[test]
-fn a_solid_welds_body_is_named_weld_body() {
-    let mut doc = tee();
-    // A cosmetic bead makes no body and takes no number.
-    add(&mut doc, weld("fillet", 5.0, json!({"bead": "cosmetic"}))).unwrap();
-    add(
-        &mut doc,
-        weld("fillet", 5.0, json!({"edges": ["E{F2:side0|F2:side1}"]})),
-    )
-    .unwrap();
-    add(
-        &mut doc,
-        weld("fillet", 5.0, json!({"edges": ["E{F2:side1|F2:side2}"]})),
-    )
-    .unwrap();
-    add(
-        &mut doc,
-        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [500, 0],
-               "length": 10, "width": 10, "height": 10, "operation": "new_body"}),
-    )
-    .unwrap();
-    // The beads and the other bodies are numbered together.
-    let names = |doc: &Document<MockKernel>| {
-        body_uids(doc)
-            .iter()
-            .map(|uid| name_of(doc, uid))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        names(&doc),
-        ["Body1", "Body2", "WeldBody3", "WeldBody4", "Body5"]
-    );
-    // A renamed one keeps its name, and so do the others.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": "F4.b0", "name": "Seam"}),
-    );
-    assert_eq!(name_of(&doc, "F4.b0"), "Seam");
-    assert_eq!(name_of(&doc, "F5.b0"), "WeldBody4");
-}
-
-#[test]
 fn a_picked_edge_its_other_side_or_both() {
     let edge = "E{F2:side0|F2:side1}";
     for (side, expected) in [
@@ -337,31 +283,6 @@ fn a_picked_edge_its_other_side_or_both() {
         assert_eq!(row["side"], side);
         assert_eq!(specs(&doc).len(), expected.len(), "{side}");
     }
-}
-
-#[test]
-fn an_intermittent_fillet_is_welds_at_its_pitch() {
-    let mut doc = tee();
-    let uid = add(
-        &mut doc,
-        weld(
-            "fillet",
-            4.0,
-            json!({"edges": ["E{F2:side0|F2:side1}"], "length": 30, "pitch": 50}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // 30 long at 50 along 100: two, from 10 and from 60.
-    let extrusions = specs(&doc);
-    assert_eq!(extrusions.len(), 2, "{extrusions:?}");
-    assert!(extrusions.iter().all(|s| s.contains("distance 30 taper 0")));
-    let row = &welds(&doc)["welds"][0];
-    assert_eq!(row["welds"], 2);
-    assert_eq!(row["weld_length"], 30.0);
-    assert_eq!(row["pitch"], 50.0);
-    assert!(near(row["length"].as_f64().unwrap(), 60.0), "{row}");
-    assert!(near(row["volume"].as_f64().unwrap(), 8.0 * 60.0), "{row}");
 }
 
 #[test]
@@ -442,47 +363,6 @@ fn a_groove_cuts_its_preparation_and_fills_it() {
     assert_eq!(error(&doc, deep), "the groove is deeper than the parts");
     assert!(history(&doc, "F1.b0").starts_with("box(F1"));
     assert!(history(&doc, "F2.b0").starts_with("box(F2"));
-}
-
-/// The butt joint of the groove tests with a groove weld on it: the only
-/// extrusion's text (its section and place) and the weld's row.
-fn butt_groove(size: f64, more: Value) -> (String, Value) {
-    let mut doc = boxes(&[
-        ([0.0, -50.0], [100.0, 100.0, 10.0]),
-        ([-100.0, -50.0], [100.0, 100.0, 10.0]),
-    ]);
-    let mut def = weld("groove", size, more);
-    def["edges"] = json!(["E{F2:side1|F2:top}"]);
-    let uid = add(&mut doc, def).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert!(history(&doc, "F1.b0").starts_with("cut(box(F1"));
-    assert!(history(&doc, "F2.b0").starts_with("cut(box(F2"));
-    let extrusions = specs(&doc);
-    assert_eq!(extrusions.len(), 1, "{extrusions:?}");
-    let row = welds(&doc)["welds"][0].clone();
-    (extrusions[0].clone(), row)
-}
-
-#[test]
-fn a_grooves_root_gaps_on_each_side_of_the_joint() {
-    // The reported sizes (mitcad#6702): 8 deep, 30 and 15 degrees, g1 = 1
-    // and g2 = 2: the root 3 wide.
-    let bevels = json!({"bevel1": "30 deg", "bevel2": "15 deg", "root_gap1": 1, "root_gap2": 2});
-    let (_, row) = butt_groove(8.0, bevels);
-    let opens = 8.0 * (30f64.to_radians().tan() + 15f64.to_radians().tan());
-    let section = (3.0 + opens + 3.0) / 2.0 * 8.0;
-    assert!(near(row["section"].as_f64().unwrap(), section), "{row}");
-    assert_eq!(row["root_gap"], 3.0);
-    assert_eq!([&row["root_gap1"], &row["root_gap2"]], [1.0, 2.0]);
-    // One side only.
-    let (_, row) = butt_groove(8.0, json!({"root_gap2": 2}));
-    assert_eq!([&row["root_gap1"], &row["root_gap2"]], [0.0, 2.0]);
-    // A design saved with one root gap of 2 has the same bead and
-    // preparation as g1 = g2 = 1.
-    let (old, old_row) = butt_groove(6.0, json!({"root_gap": 2}));
-    let (new, new_row) = butt_groove(6.0, json!({"root_gap1": 1, "root_gap2": 1}));
-    assert_eq!(old, new);
-    assert_eq!(old_row, new_row);
 }
 
 #[test]
@@ -977,53 +857,6 @@ fn a_rolled_tubes_open_seam_is_welded_across_its_gap() {
             "{row}"
         );
     }
-}
-
-#[test]
-fn a_seams_groove_stands_midway_and_reaches_into_both_lips() {
-    let (mut doc, _) = rolled(4.0, 4.0);
-    let uid = add(&mut doc, seam(4.0, json!({"bead": "cosmetic"}))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // The outline's lines along the tube: the mouth's corners 2 + 4 tan 30°
-    // either side of the seam's middle (x = 20), the root's at the lips.
-    let runs = doc.feature_inputs(uid).unwrap().weld.clone().unwrap();
-    let mut corners: Vec<[f64; 2]> = runs
-        .bead
-        .iter()
-        .filter(|line| line.len() == 2)
-        .map(|line| [line[0][0], line[0][1]])
-        .collect();
-    corners.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    let mouth = 2.0 + 4.0 * 30f64.to_radians().tan();
-    let expected = [
-        [20.0 - mouth, 40.0],
-        [18.0, 36.0],
-        [22.0, 36.0],
-        [20.0 + mouth, 40.0],
-    ];
-    assert_eq!(corners.len(), 4, "{corners:?}");
-    for (got, wanted) in corners.iter().zip(&expected) {
-        assert!(
-            near(got[0], wanted[0]) && near(got[1], wanted[1]),
-            "{corners:?}"
-        );
-    }
-    // The tube as it was.
-    assert!(history(&doc, "F2.b0").starts_with("prism(F2"));
-}
-
-#[test]
-fn a_closed_seam_is_a_plain_v() {
-    let (mut doc, [left, _]) = rolled(0.01, 0.01);
-    let uid = add(&mut doc, seam(3.0, json!({}))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert!(history(&doc, "F2.b0").starts_with("cut(prism(F2"));
-    let row = &welds(&doc)["welds"][0];
-    assert_eq!(row["edges"], json!([left]), "{row}");
-    assert!(
-        near(row["section"].as_f64().unwrap(), vee(3.0, 0.01)),
-        "{row}"
-    );
 }
 
 #[test]

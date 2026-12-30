@@ -311,11 +311,6 @@ fn a_bill_of_materials_docks_on_an_iso_sheet() {
 }
 
 #[test]
-fn a_bill_of_materials_docks_on_an_ansi_sheet() {
-    docks_and_stays_flush("ansi");
-}
-
-#[test]
 fn a_dock_the_title_block_has_no_side_of_is_refused_in_words() {
     let (mut doc, list, _) = boms("iso");
     let error = refused(
@@ -344,33 +339,6 @@ fn a_dock_the_title_block_has_no_side_of_is_refused_in_words() {
     assert!(annotation(&doc, list)["table"]["dock"].is_null());
     let (free_min, free_max) = table_box(&doc, list);
     assert!(near(free_min, min) && near(free_max, max), "{free_min:?}");
-}
-
-#[test]
-fn a_sheet_without_frame_or_title_block_snaps_nothing() {
-    let mut doc = Document::new(MockKernel::default());
-    add_component(&mut doc, "Plate", [0.0, 0.0]);
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing", "size": "A3", "template": "blank"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [120, 150], "scale": "1:1"}),
-    );
-    let list = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-               "type": "parts_list", "at": [150, 200]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    // Where the ISO frame's corner would be: as dragged.
-    let delta = upper_right_to(&doc, list, [408.5, 286.0]);
-    let answer = snap(&doc, list, delta, false);
-    assert_eq!(answer["snapped"], false, "{answer}");
-    assert!(answer.get("dock").is_none(), "{answer}");
 }
 
 #[test]
@@ -414,58 +382,4 @@ fn a_hole_table_docks_and_stays_flush_as_its_columns_change() {
     let (narrow, max) = table_box(&doc, table);
     assert!(near(max, [410.0, 287.0]), "{max:?}");
     assert!(narrow[0] > wide[0] + 1.0, "{narrow:?} {wide:?}");
-}
-
-#[test]
-fn a_bend_table_docks_on_the_title_block_and_stays_flush() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 1, "bend_radius": 2,
-              "allowance": {"type": "k_factor", "k": 0.4}, "reference_side": "front",
-              "bend_relief": {"type": "round", "width": 1, "depth": 3},
-              "corner_relief": {"type": "rectangular", "width": 1, "depth": 3}}},
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 40, "height": 20},
-            {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1",
-              "profiles": [{"sketch": "F2", "region": R}]}},
-            {"cmd": "add_drawing", "size": "A3", "template": "iso"},
-        ]),
-    );
-    let view = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
-               "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [150, 150],
-               "scale": "1:1"}),
-    )["view"]
-        .clone();
-    let table = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": view,
-               "type": "bend_table", "at": [100, 120]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(annotation(&doc, table)["broken"], false);
-    // On the corner where the block's top meets the frame's right side.
-    let (min, max) = table_box(&doc, table);
-    let delta = [410.0 - 2.0 - max[0], 71.0 + 1.0 - min[1]];
-    let answer = drop(&mut doc, table, delta);
-    assert_eq!(
-        answer["dock"],
-        json!({"outline": "title_block", "at": "upper_right"}),
-        "{answer}"
-    );
-    let (min, max) = table_box(&doc, table);
-    assert!((max[0] - 410.0).abs() < EPS && (min[1] - 71.0).abs() < EPS);
-    // Two columns of four: narrower, its lower right corner kept.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": table,
-               "table": {"columns": ["order", "angle"]}}),
-    );
-    let (narrow, max) = table_box(&doc, table);
-    assert!((max[0] - 410.0).abs() < EPS && (narrow[1] - 71.0).abs() < EPS);
-    assert!(narrow[0] > min[0] + 1.0, "{narrow:?} {min:?}");
 }

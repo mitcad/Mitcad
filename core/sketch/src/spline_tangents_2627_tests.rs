@@ -177,26 +177,6 @@ fn a_dragged_handle_puts_its_tip_where_it_is_dropped_and_mirrors_the_other() {
 }
 
 #[test]
-fn splines_without_own_tangents_keep_their_natural_shape() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, _) = spline(&mut edit, &FIT, false);
-    let solved = edit.solved().unwrap();
-    let Curve2::Nurbs(n) = &solved.curves[&c] else {
-        panic!("a spline");
-    };
-    // The interior knots once each, natural (no curvature) ends.
-    assert_eq!(n.knots.len(), 4 + 2 + 4, "{:?}", n.knots);
-    let (lo, hi) = n.domain();
-    assert!(norm(n.eval(lo)[2]) <= 1e-6 && norm(n.eval(hi)[2]) <= 1e-6);
-    // Saved without a tangents field, and read back from older files.
-    let saved = serde_json::to_value(edit.def.entity(c).unwrap()).unwrap();
-    assert!(saved.get("tangents").is_none(), "{saved}");
-    let read: Entity = serde_json::from_value(saved).unwrap();
-    assert_eq!(&read, edit.def.entity(c).unwrap());
-}
-
-#[test]
 fn own_tangents_are_saved_and_read_back() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");

@@ -454,5 +454,9 @@ pub(crate) fn query<K: Kernel>(doc: &Document<K>, query: &FormQuery) -> Result<V
     value["component"] = json!(component);
     value["name"] = json!(doc.assembly().name(component));
     value["variants"] = json!(form.variants);
+    // As the `configure` answer gives it (mitcad#7715).
+    if query.parameters.is_empty() && query.config.is_none() {
+        super::mounts::tell_cosmetic_threads(&mut value, doc.cosmetic_threads(component)?);
+    }
     Ok(value)
 }

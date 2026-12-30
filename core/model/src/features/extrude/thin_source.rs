@@ -97,12 +97,14 @@ pub(super) fn check_wall_edges(
     ctx.edges(&edges.edges)
 }
 
-impl ExtrudeDef {
+impl<P> ExtrudeDef<P> {
     /// The edges thin walls follow instead of sketch curves (mitcad#3535).
     pub fn wall_edges(&self) -> Option<&WallEdges> {
         self.thin.as_ref().and_then(|t| t.edges.as_ref())
     }
+}
 
+impl ExtrudeDef {
     /// The body `body` as a body geometry's thin extrusion reads it: as it
     /// is now, or for a pattern's copy (`placement`) as the original found
     /// it, before feature `feature`.
@@ -303,7 +305,7 @@ fn planar_face_frame<K: Kernel>(
 /// the plane the edges span, its normal turned away from the middle of the
 /// body's box. Edges that do not lie in one plane, or lie on one straight
 /// line no planar face holds, are refused in words.
-fn edge_frame<K: Kernel>(
+pub(super) fn edge_frame<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: &K::Shape,
     pieces: &[PathCurve],

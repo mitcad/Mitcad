@@ -24,9 +24,7 @@
 # 0.4 s, and each step waits for the acquisition's log line. The clicks
 # stay off the view's top right corner (the orientation cube), also in
 # session 0's 1024x768 window on Windows.
-# Run by tools/ui-sketch-line-extensions-test.sh (Linux),
-# tools/ui-windows-sketch-line-extensions-test.ps1 (Windows) and
-# tools/ui-macos-sketch-line-extensions-test.sh (macOS).
+# Run by tools/ui-sketch-line-extensions-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark

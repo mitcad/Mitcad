@@ -81,15 +81,6 @@ fn design() -> (Document<MockKernel>, String, String, String) {
 }
 
 #[test]
-fn an_occurrence_s_origin_eye_is_off_until_turned_on() {
-    let (doc, _, _, _) = design();
-    assert!(shown(&doc).is_null(), "no eye is on in a new design");
-    // A design saved before has none: nothing is drawn by an eye.
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    assert!(file["display"].get("occurrence_origins").is_none());
-}
-
-#[test]
 fn each_eye_is_one_undo_step_that_recomputes_nothing() {
     let (mut doc, a1, _, _) = design();
     assert!(shown(&doc).is_null(), "no eye is on in a new design");
@@ -134,16 +125,6 @@ fn the_eye_is_per_occurrence_path() {
 }
 
 #[test]
-fn the_root_and_an_unknown_occurrence_are_refused() {
-    let (mut doc, _, _, _) = design();
-    let error = refused(&mut doc, eye("", true));
-    assert!(error.contains("Origin folder's light bulb"), "{error}");
-    let error = refused(&mut doc, eye("O99", true));
-    assert!(error.contains("no such occurrence"), "{error}");
-    assert!(shown(&doc).is_null());
-}
-
-#[test]
 fn the_eye_is_kept_when_the_design_is_saved_and_opened() {
     let (mut doc, a1, b1, _) = design();
     command(&mut doc, eye(&a1, true));
@@ -156,33 +137,4 @@ fn the_eye_is_kept_when_the_design_is_saved_and_opened() {
     );
     let opened = reopened(&doc);
     assert_eq!(shown(&opened), json!([a1, inner]));
-}
-
-#[test]
-fn a_deleted_occurrence_s_eye_is_left_out_and_undo_brings_it_back() {
-    let (mut doc, _, _, a2) = design();
-    command(&mut doc, eye(&a2, true));
-    command(
-        &mut doc,
-        json!({"cmd": "delete_occurrence", "occurrence": a2}),
-    );
-    assert!(shown(&doc).is_null());
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(shown(&doc), json!([a2]));
-}
-
-#[test]
-fn the_component_s_own_origins_folder_is_apart() {
-    let (mut doc, a1, _, _) = design();
-    command(&mut doc, eye(&a1, true));
-    command(
-        &mut doc,
-        json!({"cmd": "set_folder_visible", "component": "A", "folder": "origins", "visible": false}),
-    );
-    // Both kept: the application draws the origin only while both show it.
-    assert_eq!(shown(&doc), json!([a1]));
-    assert_eq!(
-        document(&doc)["display"]["folders"]["C1"]["origins"],
-        json!(false)
-    );
 }

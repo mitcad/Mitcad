@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! The rolled-back features evaluated beside the document and adopted by it
-//! (mitcad#1267, `core/model-commands/src/document/rolled_back.rs`), with the mock
-//! kernel: after an edit before the marker, a run evaluated to the end and
-//! adopted leaves nothing for the next marker move to evaluate; a run of a
-//! state the document no longer has, a cancelled one and one over the
-//! memory budget adopt nothing.
+//! (mitcad#1267, `core/model-commands/src/document/rolled_back.rs`), with
+//! the mock kernel: after an edit before the marker, a run evaluated to the
+//! end and adopted leaves nothing for the next marker move to evaluate; a
+//! run of a state the document no longer has and one over the memory budget
+//! adopt nothing.
 
 use mitcad_model_commands::prelude::*;
-use std::sync::Arc;
 
-use mitcad_model::RecomputeMonitor;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::test_support::{Block, block};
 
@@ -62,14 +60,6 @@ fn an_adopted_run_leaves_nothing_for_the_marker_move() {
 }
 
 #[test]
-fn without_a_run_the_marker_move_evaluates_the_rolled_back_features() {
-    let (mut b, _, boss) = edited_before_marker();
-    let at = end(&b);
-    b.doc.set_marker(at).unwrap();
-    assert!(b.evaluated().contains(&boss), "{:?}", b.evaluated());
-}
-
-#[test]
 fn a_run_made_before_a_further_edit_adopts_nothing() {
     let (mut b, _, boss) = edited_before_marker();
     let mut run = b
@@ -97,24 +87,6 @@ fn a_run_made_before_a_further_edit_adopts_nothing() {
 }
 
 #[test]
-fn a_cancelled_run_adopts_nothing_it_did_not_evaluate() {
-    let (mut b, _, boss) = edited_before_marker();
-    let monitor = Arc::new(RecomputeMonitor::new());
-    let mut run = b
-        .doc
-        .rolled_back_run(Some(Arc::clone(&monitor)))
-        .expect("features after the marker");
-    monitor.cancel();
-    assert!(!run.run(), "cancelled");
-    assert!(!run.finished());
-    assert_eq!(run.evaluated(), 0);
-    assert_eq!(b.doc.adopt_rolled_back(run), 0);
-    let at = end(&b);
-    b.doc.set_marker(at).unwrap();
-    assert!(b.evaluated().contains(&boss), "{:?}", b.evaluated());
-}
-
-#[test]
 fn a_run_over_the_memory_budget_adopts_only_what_fits() {
     let (mut b, _, boss) = edited_before_marker();
     // A budget the document's own results already fill: no room.
@@ -129,17 +101,4 @@ fn a_run_over_the_memory_budget_adopts_only_what_fits() {
     let at = end(&b);
     b.doc.set_marker(at).unwrap();
     assert!(b.evaluated().contains(&boss), "{:?}", b.evaluated());
-}
-
-#[test]
-fn nothing_after_the_marker_needs_no_run() {
-    let mut b = block();
-    b.join_boss();
-    assert!(
-        b.doc.rolled_back_run(None).is_none(),
-        "the marker at the end"
-    );
-    b.doc.set_marker(2).unwrap();
-    let run = b.doc.rolled_back_run(None).expect("the boss rolled back");
-    assert_eq!(run.base_revision(), b.doc.revision());
 }

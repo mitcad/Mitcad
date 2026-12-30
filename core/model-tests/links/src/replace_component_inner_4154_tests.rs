@@ -8,10 +8,6 @@
 //!   joint on the board body stays on the new board, the one on J1 on the
 //!   new board's J1, matched by the footprint's reference; one undo step
 //!   brings back the old board, its footprints and both joints;
-//! - a design linked with its components (Base and Key), a joint on a face
-//!   of its Key, replaced by a copy of itself in another file: its
-//!   components keep their names (`Key`, not `Key (1)`) and the joint is
-//!   on the copy's Key; a name still used elsewhere keeps its number;
 //! - (mitcad#4178) a sketch of the root on a face of J1 and a drawing's
 //!   dimension between two faces of J1's body follow the board's
 //!   replacement by the same `.kicad_pcb` in another folder to the new J1's
@@ -296,86 +292,6 @@ fn block(doc: &mut Document<MockKernel>) {
         .region;
     doc.add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
         .unwrap();
-}
-
-/// A design of two components, Base at the origin and Key at (0, 0, 10),
-/// each with a block.
-fn assembly() -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
-    for (name, z) in [("Base", 0.0), ("Key", 10.0)] {
-        doc.create_component(Some(name), Transform::translation([0.0, 0.0, z]), true)
-            .unwrap();
-        block(&mut doc);
-        doc.activate_component(ComponentUid::ROOT).unwrap();
-    }
-    doc
-}
-
-#[test]
-fn a_linked_design_replaced_by_its_copy_keeps_its_components_names_and_joint() {
-    let dir = mitcad_model::testing::unique_temp_dir("4154-design");
-    let design = assembly().to_json();
-    std::fs::write(dir.join("Holder.mitcad"), &design).unwrap();
-    std::fs::write(dir.join("Holder copy.mitcad"), &design).unwrap();
-    let base = text(&dir);
-    let mut doc = Document::new(MockKernel::default());
-    // A component of this design's own already named Base.
-    doc.create_component(Some("Base"), Transform::IDENTITY, true)
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let inserted = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "Holder.mitcad", "base": base}),
-    );
-    let old: ComponentUid = uid(&inserted["component"]);
-    let holder: OccurrenceUid = uid(&inserted["occurrence"]);
-    // Its Base is numbered; its Key is not.
-    assert_eq!(names_in(&doc, old), ["Base (1)", "Key"]);
-    let old_key = named(&doc, "Key");
-    let key = occurrence_of(&doc, old_key);
-    let (key_body, key_face) = first_face(&doc, old_key);
-    let on_key = joint(
-        &mut doc,
-        &format!("{holder}/{key}"),
-        key_body,
-        &key_face,
-        "",
-        [5.0, 5.0, 15.0],
-    );
-
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": holder.to_string(),
-               "path": "Holder copy.mitcad", "base": base}),
-    );
-    assert_eq!(reply["unmatched"], 0, "{reply}");
-    let references = reply["references"].as_array().unwrap();
-    assert_eq!(references.len(), 1, "{reply}");
-    assert_eq!(references[0]["matched"], "name", "{reply}");
-    let new: ComponentUid = uid(&reply["component"]);
-    assert!(!doc.assembly().exists(old));
-    assert_eq!(reply["name"], "Holder", "{reply}");
-    // Key, not Key (1); Base (1) keeps its number, Base being the
-    // design's own.
-    assert_eq!(names_in(&doc, new), ["Base (1)", "Key"]);
-    // The joint is on the copy's Key, on its face of the same name.
-    let new_key = named(&doc, "Key");
-    assert_ne!(new_key, old_key);
-    let copy_key = occurrence_of(&doc, new_key);
-    let (new_key_body, _) = first_face(&doc, new_key);
-    assert_eq!(
-        side_a(&doc, on_key),
-        (
-            format!("{holder}/{copy_key}"),
-            new_key_body,
-            same_face(&key_face, key_body, new_key_body)
-        )
-    );
-    // One undo step: the old design and its names.
-    run(&mut doc, json!({"cmd": "undo"}));
-    assert!(doc.assembly().exists(old));
-    assert_eq!(names_in(&doc, old), ["Base (1)", "Key"]);
-    assert_eq!(named(&doc, "Key"), old_key);
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {

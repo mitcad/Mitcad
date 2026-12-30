@@ -854,12 +854,14 @@ if(BUILD_TESTING)
   # The .dwg import (mitcad#453): the reader's test drawing (a block of a
   # cube inserted in another block with a cylinder, both inserted twice and
   # as an array, an insert scaled by 2, 3D faces, a polyface and a
-  # subdivision mesh, a line) in each container layout: two components
-  # with their occurrences, six bodies, the line left out. The trial
+  # subdivision mesh, a line), in R14 (its B-rep records text and binary in
+  # the entities) and R2018 (in the data storage): two components with their
+  # occurrences, six bodies, the line left out. That the reader gives the
+  # same scene in the versions between: core.dwg (scene.rs). The trial
   # models under MITCAD_DWG_CORPUS (dwg-corpus.cmake): skipped without it.
   set(dwg "${CMAKE_CURRENT_BINARY_DIR}/dwg")
   file(MAKE_DIRECTORY "${dwg}")
-  foreach(version R14 R2000 R2004 R2007 R2010 R2013 R2018)
+  foreach(version R14 R2018)
     add_test(NAME cli.dwg_file_${version} COMMAND mitcad-cli import-dwg --write-test "${dwg}/test-${version}.dwg" --version ${version})
     set_tests_properties(cli.dwg_file_${version} PROPERTIES FIXTURES_SETUP cli_dwg_${version})
     add_test(NAME cli.import_dwg_${version}
@@ -993,9 +995,10 @@ if(BUILD_TESTING)
   # of MITCAD_FCSTD_CORPUS and the folders beside them (reported ones):
   # no fallback, the Body's volume as FreeCAD's within 1e-6 relative
   # (mitcad#997) and the outcomes of the objects a fault was reported on
-  # (mitcad#1195); skipped without them.
+  # (mitcad#1195); skipped without them. Several at once, as above
+  # (mitcad#7641).
   add_test(NAME freecad.corpus_designs
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fcstd-designs" -P "${CMAKE_CURRENT_SOURCE_DIR}/fcstd-designs.cmake")
   set_tests_properties(freecad.corpus_designs PROPERTIES SKIP_REGULAR_EXPRESSION "FreeCAD designs: skipped")
 
@@ -1010,10 +1013,13 @@ if(BUILD_TESTING)
   # written by hand for the import, checked against the values worked out
   # for them; and the designs under MITCAD_SOLIDCRAFT_CORPUS, checked against
   # their expected values where they have them (skipped without the corpus).
+  # The test designs run in four processes side by side (PROCESSORS books
+  # their cores; mitcad#7870).
   add_test(NAME cli.import_solidcraft
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
             "-DDESIGNS=${CMAKE_SOURCE_DIR}/core/solidcraft/tests/designs"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/solidcraft" -P "${CMAKE_CURRENT_SOURCE_DIR}/solidcraft-test.cmake")
+  set_tests_properties(cli.import_solidcraft PROPERTIES PROCESSORS 4)
   add_test(NAME solidcraft.corpus
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/solidcraft-corpus"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/solidcraft-corpus.cmake")
@@ -1782,13 +1788,15 @@ endif()
 target_sources(mitcad-cli PRIVATE mcp-raytrace.cpp mcp-raytrace.hpp render-scene.hpp)
 if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   # A picture of the asked size from the worker within its time limit, the
-  # fast mode's camera, and the error codes without a worker or with one
-  # that fails.
+  # fast mode's camera, the error codes without a worker or with one that
+  # fails, and an assembly with a part 26 000 km away (cli.iam_files'
+  # far.iam, mitcad#7853).
   add_test(NAME cli.mcp_raytrace
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mcp-raytrace-test.py"
-            "$<TARGET_FILE:mitcad-cli>" "$<TARGET_FILE:mitcad-render>" "${CMAKE_CURRENT_BINARY_DIR}/mcp-raytrace")
+            "$<TARGET_FILE:mitcad-cli>" "$<TARGET_FILE:mitcad-render>" "${CMAKE_CURRENT_BINARY_DIR}/mcp-raytrace"
+            "${CMAKE_CURRENT_BINARY_DIR}/exchange/iam/far.iam" "${PROJECT_SOURCE_DIR}/tools/libraries")
   # Seconds normally; a hung GPU fails it in a few minutes (mitcad#146).
-  set_tests_properties(cli.mcp_raytrace PROPERTIES TIMEOUT 300
+  set_tests_properties(cli.mcp_raytrace PROPERTIES TIMEOUT 300 FIXTURES_REQUIRED cli_iam
     ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   if(WIN32)
     set_property(TEST cli.mcp_raytrace APPEND PROPERTY ENVIRONMENT_MODIFICATION
@@ -3604,7 +3612,8 @@ endif()
 # script_designs.py with every row, checked, configured (a 7 x 6 baseplate
 # within a recompute time limit, mitcad#2866), bins seated in a
 # baseplate's sockets, stacked on lip notches and placed on its grid, a
-# kit exported as one 3MF with a print plate per component, and a bin edited
+# kit exported as one 3MF with a print plate per component, a bin edited, and
+# the bin with a hinged lid opened, latched, placed and exported (mitcad#7933)
 # (gridfinity-library-test.cmake, tests/gridfinity).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -4089,28 +4098,8 @@ endif()
 # 120° in two kerfs, 30° up and 60° down, and a slanted one, with holes made
 # in both shapes; a switch that a feature behind the marker uses.
 if(BUILD_TESTING)
-  set(flatten_board_script "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board.json")
-  if(APPLE)
-    # OCCT on the Mac completes Board 45's first cone cut. Its volume must
-    # match the reference that cuts the cone before bending, on the same
-    # kernel. Keep the existing refusal expectation on the other builders.
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${flatten_board_script}")
-    file(READ "${flatten_board_script}" flatten_board_original)
-    string(REPLACE [=[
-  {"expect": {"feature": "F354", "status": "error", "error_contains": "the boolean operation produced an invalid shape"}},
-  {"expect": {"body": "F349.b0", "bbox": {"min": [0, 0, 0], "max": [600, 100, 18]}, "tolerance": 1e-06}},
-]=] [=[
-  {"expect": {"feature": "F354", "status": "ok"}},
-  {"expect": {"body": "F349.b0", "volume": 1055783.39655, "tolerance": 2e-09}},
-  {"expect": {"body": "F349.b0", "unique_faces": true}},
-]=] flatten_board_mac "${flatten_board_original}")
-    if(flatten_board_mac STREQUAL flatten_board_original)
-      message(FATAL_ERROR "Could not select the Mac Board 45 expectations")
-    endif()
-    set(flatten_board_script "${CMAKE_CURRENT_BINARY_DIR}/flatten-board-macos.json")
-    file(CONFIGURE OUTPUT "${flatten_board_script}" CONTENT "${flatten_board_mac}" @ONLY)
-  endif()
-  add_test(NAME cli.flatten_board COMMAND mitcad-cli run "${flatten_board_script}")
+  add_test(NAME cli.flatten_board
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board.json")
 endif()
 
 # Contour Roll (mitcad#3126): a line running on into an arc turned a

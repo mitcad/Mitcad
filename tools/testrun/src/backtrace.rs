@@ -13,7 +13,8 @@
 //!    program that is small with all its libraries (`need`) by gdb as it is
 //!    (that is then the full backtrace); else the large ones of them from
 //!    copies without their `.debug_*` sections (`stripped_copy`, made at a
-//!    run's first crash): every frame by name, no lines and arguments, in a
+//!    run's first crash, which shares the file's blocks where the file
+//!    system can): every frame by name, no lines and arguments, in a
 //!    fifth of the memory. gdb finds a library's copy through a folder tree
 //!    (`objects::Tree`). (gdb's `-readnever` is no way out: it drops the
 //!    unwind tables too, and the stack ends at the C library's `abort`. It
@@ -134,7 +135,6 @@ pub struct Reader<'a> {
 #[derive(Clone)]
 struct Tools {
     gdb: PathBuf,
-    objcopy: PathBuf,
     slots: PathBuf,
     /// Whether programs can run in memory-capped scopes.
     scopes: fn() -> bool,
@@ -166,7 +166,6 @@ impl<'a> Reader<'a> {
             ended,
             tools: Tools {
                 gdb: "gdb".into(),
-                objcopy: "objcopy".into(),
                 // The host's own, whatever TMPDIR a check has: two checks
                 // on a host share the slots.
                 slots: "/tmp".into(),
@@ -197,7 +196,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// How a gdb (or objcopy) ended.
+/// How a gdb ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Ran {
     Ended(Option<i32>),
@@ -465,10 +464,8 @@ fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
-/// The copy of a large program or library without its `.debug_*` sections,
-/// in the run's folder: the first crash with it makes the copy, the others
-/// wait for it. Err: there is none (why).
-fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<PathBuf, String> {
+/// The place of a program's or library's copy in the run's folder.
+fn copy_of(program: &Path, markers: &Path) -> Result<PathBuf, String> {
     let meta = fs::metadata(program).map_err(|e| format!("cannot read the program: {e}"))?;
     // The program as it is now: one linked again meanwhile gets its own.
     let modified = meta
@@ -479,7 +476,15 @@ fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<Path
     let key = crate::fingerprint::digest(
         format!("{}\0{}\0{modified}", program.display(), meta.len()).as_bytes(),
     );
-    let copy = markers.join(format!("{}-{}.nodebug", file_name(program), &key[..16]));
+    Ok(markers.join(format!("{}-{}.nodebug", file_name(program), &key[..16])))
+}
+
+/// The copy of a large program or library without its `.debug_*` sections,
+/// in the run's folder: the first crash with it makes the copy, the others
+/// wait for it. Err: there is none (why). It takes no memory to speak of
+/// (`objects::copy_without_debug`), so it needs no slot and no booking.
+fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<PathBuf, String> {
+    let copy = copy_of(program, markers)?;
     let making = copy.with_extension("making");
     let end = Instant::now() + reader.within(COPY_WAIT);
     loop {
@@ -494,15 +499,15 @@ fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<Path
         {
             Ok(mut log) => {
                 let part = copy.with_extension("part");
-                let ran = make_copy(program, meta.len(), &part, &mut log, reader)
-                    .map_err(|e| format!("the copy was not made: {e}"))?;
-                if ran == Ran::Ended(Some(0)) && fs::rename(&part, &copy).is_ok() {
+                let go_on = || !reader.stopped() && Instant::now() < end;
+                let made = objects::copy_without_debug(program, &part, go_on)
+                    .and_then(|()| fs::rename(&part, &copy));
+                let Err(why) = made else {
                     return Ok(copy);
-                }
+                };
                 let _ = fs::remove_file(&part);
-                let why = ran.why().unwrap_or_else(|| "objcopy failed".to_owned());
-                if matches!(ran, Ran::Refused(_) | Ran::Stopped) {
-                    // Another host may have the room.
+                if reader.stopped() {
+                    // Another test may have the time.
                     let _ = fs::remove_file(&making);
                 } else {
                     let _ = writeln!(log, "failed: {why}");
@@ -522,27 +527,6 @@ fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<Path
         }
         thread::sleep(Duration::from_millis(500));
     }
-}
-
-fn make_copy(
-    program: &Path,
-    size: u64,
-    part: &Path,
-    log: &mut File,
-    reader: &Reader,
-) -> io::Result<Ran> {
-    let Some(_slot) = take_slot(&reader.tools.slots, reader.within(SLOT_WAIT), reader) else {
-        return Ok(Ran::Refused(no_slot()));
-    };
-    let args = [
-        "--strip-debug".to_owned(),
-        program.to_string_lossy().into_owned(),
-        part.to_string_lossy().into_owned(),
-    ];
-    // 887 MiB for a program of 2015 MiB.
-    let mib = 256 + size / MIB / 2;
-    let what = format!("objcopy-{}", file_name(program));
-    light(&reader.tools.objcopy, &args, (mib, &what), log, reader)
 }
 
 fn no_slot() -> String {

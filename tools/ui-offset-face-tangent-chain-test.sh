@@ -26,7 +26,7 @@ BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 source "$(dirname "$0")/ui-test-lib.sh"
 
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
-WORK=$(mktemp -d "$BUILD_DIR/ui-offset-face-tangent-chain.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$BUILD_DIR}/ui-offset-face-tangent-chain.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FRONT='face F1.b0/F1:side0'
 RIGHT='face F1.b0/F1:side1'

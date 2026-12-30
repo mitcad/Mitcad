@@ -101,6 +101,7 @@ const SettingsRule kRules[] = {
     {"documents/lockDesigns", "preferences", PathKind::None},     // mitcad#5170
     {"documents/idleMinutes", "preferences", PathKind::None},     // mitcad#6378
     {"documents/newDesignSave", "preferences", PathKind::None},
+    {"documents/followInitialFolder", "preferences", PathKind::None}, // mitcad#7912
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"documents/groundFirstComponent", "preferences", PathKind::None}, // mitcad#6033
     {"documents/newDesignMaterial", "preferences", PathKind::None}, // mitcad#6570
@@ -415,6 +416,8 @@ const char* const kKeptWhenAbsent[] = {
     "floating/timelineDragOut",
     // mitcad#7411
     "projects/previews",
+    // mitcad#7912
+    "documents/followInitialFolder",
 };
 
 bool matches(const char* rule, const QString& key) {

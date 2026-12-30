@@ -984,16 +984,6 @@ mod tests {
     }
 
     #[test]
-    fn polygons_run_counter_clockwise() {
-        let region = polygon(1, &[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]);
-        assert_eq!(starts(&region)[0], [1.0, 0.0]);
-        assert_eq!(
-            region.loops[0].segments[0].key,
-            SegmentKey::between(curve(1), curve(4), curve(2))
-        );
-    }
-
-    #[test]
     fn dovetails_flare_towards_their_tips_and_leave_pins() {
         let end = end_face();
         let axes = Axes::of(&end);

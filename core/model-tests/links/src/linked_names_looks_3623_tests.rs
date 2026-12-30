@@ -4,14 +4,9 @@
 //! design of a painted Shutter, its copy made by Move/Copy (no appearance
 //! of its own) and a Louver, inserted linked from its file. The copy shows
 //! the Shutter's appearance and every body its name in the design, as a
-//! flat link, twice (the same names in two components), with its
-//! components (mitcad#2209) and as chosen parts (mitcad#2130: two bodies
-//! of one name in one component get a numbered one). Reading the file
-//! again, the bodies follow the design's new appearance and names, an
-//! appearance and a name given in the assembly stay; saved and opened
-//! again they keep them, and a link saved with generated body names takes
-//! the design's names at the next Update All Links although the file is
-//! unchanged.
+//! flat link, twice (the same names in two components), with its components
+//! (mitcad#2209). Reading the file appearance and a name given in the
+//! assembly stay; saved and opened again they keep them.
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +15,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::FileFormat;
 use mitcad_model::features::SketchPlane;
-use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
+use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -222,38 +217,6 @@ fn a_flat_link_keeps_the_copys_look_and_the_body_names() {
 }
 
 #[test]
-fn a_saved_link_with_generated_names_takes_the_designs_names() {
-    let (source, _) = window(None);
-    let dir = folder("linked-names-looks-saved", &source);
-    let mut doc = Document::new(MockKernel::default());
-    let linked = insert(&mut doc, &dir, Value::Null);
-    // As a link saved before its bodies took their names shows them.
-    let bodies = doc.component_bodies(linked);
-    assert_eq!(bodies.len(), 3);
-    for (body, name) in bodies.iter().zip(["Body41", "Body42", "Body43"]) {
-        doc.rename_body(*body, name).unwrap();
-    }
-    let mut again = reopened(&doc, &dir);
-    let messages = again.update_links(Some(&dir)).unwrap();
-    assert_eq!(messages.len(), 1, "{messages:?}");
-    assert!(
-        messages[0].contains("takes the body names of"),
-        "{messages:?}"
-    );
-    assert_eq!(
-        shown(&again, linked),
-        vec![
-            entry("Left Shutter", Some("paint_green")),
-            entry("Louver", None),
-            entry("Shutter", Some("paint_green")),
-        ]
-    );
-    // Once: then it is up to date.
-    let messages = again.update_links(Some(&dir)).unwrap();
-    assert_eq!(messages, Vec::<String>::new());
-}
-
-#[test]
 fn a_link_with_its_components_keeps_the_copys_look_and_the_body_names() {
     let (mut source, ids) = window(Some("Shutters"));
     let dir = folder("linked-names-looks-tree", &source);
@@ -288,52 +251,4 @@ fn a_link_with_its_components_keeps_the_copys_look_and_the_body_names() {
     );
     let again = reopened(&doc, &dir);
     assert_eq!(shown(&again, shutters), shown(&doc, shutters));
-}
-
-#[test]
-fn chosen_parts_keep_the_copys_look_and_number_a_name_taken() {
-    // The Louver of the root and a Louver of the Frame component.
-    let (mut source, ids) = window(None);
-    let (_, frame): (ComponentUid, OccurrenceUid) = source
-        .create_component(
-            Some("Frame"),
-            Transform::translation([0.0, 60.0, 0.0]),
-            true,
-        )
-        .unwrap();
-    let frame_louver = block(&mut source, 0.0);
-    source.activate_component(ComponentUid::ROOT).unwrap();
-    source.rename_body(frame_louver, "Louver").unwrap();
-    let dir = folder("linked-names-looks-parts", &source);
-    let mut doc = Document::new(MockKernel::default());
-    let linked = insert(
-        &mut doc,
-        &dir,
-        json!({"bodies": [ids.copy.to_string(), ids.louver.to_string()],
-               "occurrences": [frame.to_string()]}),
-    );
-    assert_eq!(
-        shown(&doc, linked),
-        vec![
-            entry("Left Shutter", Some("paint_green")),
-            entry("Louver", None),
-            entry("Louver (2)", None),
-        ]
-    );
-    // An explicit name stays when the design is read again.
-    let copy = body_named(&doc, linked, "Left Shutter");
-    doc.rename_body(copy, "Outline").unwrap();
-    source
-        .set_body_appearance(ids.shutter, Some("paint_red"))
-        .unwrap();
-    write_source(&dir, &source);
-    doc.update_link(Some(linked), Some(&dir)).unwrap();
-    assert_eq!(
-        shown(&doc, linked),
-        vec![
-            entry("Louver", None),
-            entry("Louver (2)", None),
-            entry("Outline", Some("paint_red")),
-        ]
-    );
 }

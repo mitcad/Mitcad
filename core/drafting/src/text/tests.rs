@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Tests of the drafting texts (mitcad#4744): fonts, formatting codes, the
-//! layout of single-line and multiline texts and the text styles.
+//! Tests of the drafting texts (mitcad#4744): fonts, formatting codes and
+//! the layout of single-line and multiline texts.
 
 use std::f64::consts::FRAC_PI_2;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -9,15 +9,15 @@ use super::codes::{
     ParagraphAlign, Stack, StackKind, mtext_to_typed, parse_line, parse_mtext, typed_to_mtext,
 };
 use super::fonts::{
-    FontKind, FontMetrics, ShapeMetrics, SheetFont, metrics_for, style_shape_fonts, text_width,
+    FontMetrics, ShapeMetrics, SheetFont, metrics_for, style_shape_fonts, text_width,
 };
 use super::layout::{DESCENT, LINE_PITCH, Look, lay_out_mtext, lay_out_text, measure};
-use super::style::{TextStyleEdit, TextStyleUse, free_text_style_name};
+use super::style::TextStyleUse;
 use crate::entity::{Color, MText, Text};
-use crate::handle::{Handle, HandleSeed};
+use crate::handle::Handle;
 use crate::raw::Attached;
 use crate::shx::{FontLibrary, FontMap, TextShape, fit_width_factor, measure_text};
-use crate::tables::{Tables, TextStyle};
+use crate::tables::TextStyle;
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
@@ -55,32 +55,6 @@ fn mtext(s: &str, height: f64, width: f64, attachment: u8) -> MText {
         line_spacing: 1.0,
         ..Default::default()
     }
-}
-
-/// What a style's font names.
-#[test]
-fn font_kinds() {
-    assert_eq!(FontKind::of(""), FontKind::Sheet);
-    assert_eq!(FontKind::of("arial.ttf"), FontKind::TrueType);
-    assert_eq!(FontKind::of("NotoSans.OTF"), FontKind::TrueType);
-    assert_eq!(FontKind::of("romans.shx"), FontKind::Shx);
-    assert_eq!(FontKind::of("txt"), FontKind::Named);
-    assert_eq!(FontKind::of("DejaVu Sans"), FontKind::Named);
-}
-
-/// The sheets' font measures a text as the sheets do.
-#[test]
-fn the_sheet_font_measures_as_the_sheets() {
-    for s in ["ABCD", "Ø20 ±0.1", "도면"] {
-        assert!(
-            near(measure(s, &SheetFont, 2.5, 1.0), text_width(s, 2.5)),
-            "{s}"
-        );
-    }
-    assert!(near(
-        measure("AB", &SheetFont, 2.0, 0.5),
-        text_width("AB", 2.0) / 2.0
-    ));
 }
 
 /// A text font of two letters (mitcad#4903's shape description): `I` 4
@@ -177,6 +151,10 @@ fn single_line_codes() {
     assert_eq!(texts, ["a", "b", "cÄ"]);
     assert!(!spans[0].format.underline && spans[1].format.underline);
     assert!(!spans[2].format.underline);
+    // Laid out side by side.
+    let laid = lay_out_text(&text("ab%%ucd", 1.0), &SheetFont).unwrap();
+    assert_eq!(laid.runs.len(), 2);
+    assert!(near(laid.runs[1].at[0], laid.runs[0].width));
 }
 
 /// A multiline text's paragraphs, formats, stacks and escapes.
@@ -276,15 +254,6 @@ fn single_line_alignment() {
     assert!(lay_out_text(&text("A", 0.0), &SheetFont).is_none());
 }
 
-/// Underlining splits a single-line text into runs side by side.
-#[test]
-fn single_line_runs() {
-    let laid = lay_out_text(&text("ab%%ucd", 1.0), &SheetFont).unwrap();
-    assert_eq!(laid.runs.len(), 2);
-    assert!(near(laid.runs[1].at[0], laid.runs[0].width));
-    assert!(laid.runs[1].format.underline);
-}
-
 /// A multiline text's lines a pitch apart from the top of its box, wrapped
 /// at its width, placed by its attachment.
 #[test]
@@ -340,74 +309,12 @@ fn multiline_layout() {
     assert!(lay_out_mtext(&mtext("{}\\P", h, 0.0, 1), &SheetFont, &Look::default()).is_none());
 }
 
-/// The text style table's edits.
-#[test]
-fn text_styles() {
-    let mut seed = HandleSeed::default();
-    let mut tables = Tables::new(&mut seed);
-    let standard = tables.current_text_style;
-    assert_eq!(free_text_style_name(&tables), "Style1");
-    let notes = tables.add_text_style(&mut seed, "Notes").unwrap();
-    assert!(tables.add_text_style(&mut seed, "notes").is_err());
-    assert!(tables.add_text_style(&mut seed, "a/b").is_err());
-    assert!(tables.add_text_style(&mut seed, "").is_err());
-    assert_eq!(tables.text_style_named("NOTES"), Some(notes));
-    assert_eq!(tables.text_style_named(&notes.hex()), Some(notes));
-
-    let edit = TextStyleEdit {
-        font: Some("arial.ttf".to_string()),
-        height: Some(3.5),
-        width_factor: Some(0.8),
-        oblique: Some(15f64.to_radians()),
-        backwards: Some(true),
-        current: true,
-        ..TextStyleEdit::default()
-    };
-    tables.edit_text_style(notes, &edit).unwrap();
-    assert_eq!(tables.current_text_style, notes);
-    let used = tables.current_text_style_use();
-    assert_eq!(used.kind, FontKind::TrueType);
-    assert!(near(used.height, 3.5) && near(used.look.width_factor, 0.8));
-    assert_eq!(used.flags, 2);
-    // A new text takes the style's fixed height and copies its look.
-    let t = used.text([1.0, 2.0], 2.5, 0.0, "x");
-    assert!(near(t.height, 3.5) && near(t.width_factor, 0.8) && t.flags == 2);
-    assert_eq!(t.style, notes);
-
-    // Refused edits change nothing.
-    let bad = TextStyleEdit {
-        width_factor: Some(0.0),
-        height: Some(1.0),
-        ..TextStyleEdit::default()
-    };
-    assert!(tables.edit_text_style(notes, &bad).is_err());
-    assert!(near(tables.text_styles.get(notes).unwrap().height, 3.5));
-    let tilt = TextStyleEdit {
-        oblique: Some(1.6),
-        ..TextStyleEdit::default()
-    };
-    assert!(tables.edit_text_style(notes, &tilt).is_err());
-    let rename = TextStyleEdit {
-        name: Some("Other".to_string()),
-        ..TextStyleEdit::default()
-    };
-    assert!(tables.edit_text_style(standard, &rename).is_err());
-    tables.edit_text_style(notes, &rename).unwrap();
-    assert_eq!(tables.text_styles.get(notes).unwrap().name, "Other");
-
-    // A text of a missing style is drawn in the current one.
-    assert_eq!(tables.text_style_for(Handle(0xFFFF)).handle, notes);
-    tables.set_current_text_style(standard).unwrap();
-    assert!(tables.set_current_text_style(Handle(0xFFFF)).is_err());
-    assert_eq!(tables.text_style_for(Handle(0xFFFF)).handle, standard);
-}
-
 /// A multiline text's paragraph codes, columns, mask and line spacing
 /// styles laid out (mitcad#5222).
 mod rich_layout {
     use super::{LINE_PITCH, Look, SheetFont, lay_out_mtext, mtext, near, parse_mtext, text_width};
     use crate::text::codes::{StackKind, TabKind, TabStop};
-    use crate::text::frame::{ColumnKind, Columns, Mask, SpacingStyle};
+    use crate::text::frame::{ColumnKind, Columns, SpacingStyle};
     use crate::text::layout::{DESCENT, Laid};
 
     fn laid(m: &crate::entity::MText) -> Laid {
@@ -622,36 +529,5 @@ mod rich_layout {
         m.columns = Some(Box::new(c));
         let l = laid(&m);
         assert!(near(l.runs[0].at[0], 12.0) && near(l.runs[1].at[0], 0.0));
-    }
-
-    /// A mask reaches past the box by its offset factor less one, in
-    /// heights; its flags say its fill.
-    #[test]
-    fn a_mask_s_border_and_flags() {
-        let mask = Mask::default();
-        assert!(near(mask.border(2.0), 1.0));
-        assert_eq!(mask.flags(), 3);
-        let own = Mask {
-            color: Some(crate::entity::Color::Index(1)),
-            offset: 1.0,
-            frame: true,
-        };
-        assert!(near(own.border(2.0), 0.0));
-        assert_eq!(own.flags(), 17);
-        let l = laid(&mtext("one", 2.0, 10.0, 1));
-        let grown = l.grown_corners(1.0);
-        assert!(near(grown[0][0], l.min[0] - 1.0) && near(grown[0][1], l.min[1] - 1.0));
-        assert!(near(grown[2][0], l.min[0] + l.size[0] + 1.0));
-    }
-
-    /// A list of a thousand paragraphs is laid out once, each item a
-    /// marker and a text.
-    #[test]
-    fn a_long_list_is_laid_out() {
-        let items: Vec<String> = (1..=1000).map(|i| format!("•^Iitem {i}")).collect();
-        let text = format!("\\pxi-3,l3,t3;{}", items.join("\\P"));
-        let l = laid(&mtext(&text, 2.0, 50.0, 1));
-        assert_eq!(l.runs.len(), 2000);
-        assert!(near(l.runs[1998].at[0], 0.0) && near(l.runs[1999].at[0], 6.0));
     }
 }

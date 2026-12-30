@@ -18,6 +18,7 @@
 // Inspect groups once (mitcad#7585).
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
+#include "framework/Unfinished.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -49,6 +50,7 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
+namespace unfinished = mitcad::unfinished;
 using mitcad::CommandLayout;
 using mitcad::CommandLayoutStore;
 using mitcad::LayoutChange;
@@ -143,7 +145,9 @@ void shippedDefaultTests() {
                              QStringLiteral("SIMULATE_PRINT_STRENGTH"),
                              QStringLiteral("SIMULATE_AERODYNAMICS"), QStringLiteral("SIMULATE_PROPELLER"),
                              QStringLiteral("SIMULATE_PUMP"), QStringLiteral("SIMULATE_AIRFLOW"),
-                             QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC"),
+                             QStringLiteral("SIMULATE_LOUDSPEAKER"),
+                             QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_SAW"),
+                             QStringLiteral("MAKE_CNC"),
                              QStringLiteral("MANAGE"), QStringLiteral("SKETCH"), QStringLiteral("DRAWING"),
                              QStringLiteral("CUT SHEET"), QStringLiteral("DRAFTING"), QStringLiteral("SKETCH MODE"),
                              QStringLiteral("RENDER")}));
@@ -500,6 +504,12 @@ void shippedDefaultTests() {
   CHECK(home("make.export_face_dxf") == QStringLiteral("MAKE_LASER/EXPORT"));
   // Nesting and the cutting program (mitcad#2553).
   CHECK(home("make.nest_flat_patterns") == QStringLiteral("MAKE_LASER/NEST"));
+  // Solids to sheet parts on both, the saw plan and its cut sheet's tools
+  // (app/command-notes/saw-plan.md).
+  CHECK(home("make.convert_sheet_parts") == QStringLiteral("MAKE_SAW/CONVERT"));
+  CHECK(layout.placesOf(QStringLiteral("make.convert_sheet_parts")).contains(QStringLiteral("MAKE_LASER/CONVERT")));
+  CHECK(home("make.saw_plan") == QStringLiteral("MAKE_SAW/SAW PLAN"));
+  CHECK(home("cut_sheet.saw_edit") == QStringLiteral("CUT SHEET/SAW PLAN"));
   CHECK(home("cut_sheet.nest") == QStringLiteral("CUT SHEET/PARTS"));
   CHECK(home("cut_sheet.post") == QStringLiteral("CUT SHEET/CUTTING"));
   CHECK(home("make.cam_setup") == QStringLiteral("MAKE_CNC/SETUP"));
@@ -527,7 +537,7 @@ void shippedDefaultTests() {
   CHECK(home("make.dimension") == QStringLiteral("MAKE_PRINT/ANNOTATE"));
   CHECK(layout.placesOf(QStringLiteral("make.note")) ==
         (QStringList{QStringLiteral("MAKE_PRINT/ANNOTATE"), QStringLiteral("MAKE_LASER/ANNOTATE"),
-                     QStringLiteral("MAKE_CNC/ANNOTATE")}));
+                     QStringLiteral("MAKE_SAW/ANNOTATE"), QStringLiteral("MAKE_CNC/ANNOTATE")}));
   for (const char* group : {"SLICE", "PRINTERS", "PREPARE"}) {
     for (const LayoutEntry& entry : layout.group(QStringLiteral("MAKE_PRINT"), QString::fromLatin1(group))->entries) {
       CHECK(entry.kind != LayoutEntry::Kind::Command || entry.button);
@@ -536,7 +546,7 @@ void shippedDefaultTests() {
   for (const LayoutEntry& entry : layout.group(QStringLiteral("MAKE_LASER"), QStringLiteral("EXPORT"))->entries) {
     CHECK(entry.kind != LayoutEntry::Kind::Command || entry.button);
   }
-  for (const char* tab : {"MAKE_LASER", "MAKE_CNC"}) {
+  for (const char* tab : {"MAKE_LASER", "MAKE_SAW", "MAKE_CNC"}) {
     for (const char* group : {"MATERIALS", "ANNOTATE", "INSPECT"}) {
       const mitcad::LayoutGroup* shared = layout.group(QString::fromLatin1(tab), QString::fromLatin1(group));
       CHECK(shared != nullptr);
@@ -830,7 +840,7 @@ void keepTests() {
   CHECK(!again.tabs[0].groups[0].keep && again.tabs[0].groups[1].keep);
   CHECK(QJsonDocument(layout.toJson()).toJson(QJsonDocument::Compact).count("\"keep\"") == 1);
   // The default layout keeps Solve, with its button, on every Simulate tab,
-  // and no other group.
+  // Delete as the Build tab's last group (mitcad#7845), and no other group.
   QFile file(QStringLiteral(":/layout/default.json"));
   CHECK(file.open(QIODevice::ReadOnly));
   const CommandLayout shipped = CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
@@ -839,6 +849,14 @@ void keepTests() {
   for (const mitcad::LayoutTab& tab : shipped.tabs) {
     const bool simulate = tab.key.startsWith(QStringLiteral("SIMULATE_"));
     simulateTabs += simulate ? 1 : 0;
+    if (tab.key == QStringLiteral("BUILD")) {
+      const mitcad::LayoutGroup& last = tab.groups.back();
+      CHECK(last.key == QStringLiteral("DELETE") && last.keep && last.entries.size() == 1);
+      CHECK(last.entries.back().id == QStringLiteral("build.delete") && last.entries.back().button);
+      CHECK(std::count_if(tab.groups.begin(), tab.groups.end(),
+                          [](const mitcad::LayoutGroup& group) { return group.keep; }) == 1);
+      continue;
+    }
     int kept = 0;
     for (const mitcad::LayoutGroup& group : tab.groups) {
       if (!group.keep) {
@@ -1308,6 +1326,41 @@ void withheldTests(const QTemporaryDir& directory) {
   QSettings().remove(CommandLayoutStore::settingsKey());
 }
 
+// An unfinished feature (mitcad#7998), hidden from the start: its tab and its
+// commands gone, also beside others withheld, and there again with the option;
+// the default and the user's layer keep them.
+void unfinishedTests(const QTemporaryDir& directory) {
+  const QString path = writeLayout(directory);
+  QSettings().remove(CommandLayoutStore::settingsKey());
+  const QString solid = QStringLiteral("SOLID");
+  const QString sweep = QStringLiteral("solid.sweep");
+  unfinished::Hidden hidden;
+  hidden.features = QStringList{QStringLiteral("sweep")};
+  hidden.commands = QStringList{sweep};
+  unfinished::state() = hidden;
+  CommandLayoutStore store(path);
+  CHECK(!store.layout().placedCommands().contains(sweep));
+  CHECK(store.layout().placedCommands().contains(QStringLiteral("solid.rectangular_pattern")));
+  store.setWithheld({QStringLiteral("solid.rectangular_pattern")});
+  CHECK(!store.layout().placedCommands().contains(sweep));
+  CHECK(!store.layout().placedCommands().contains(QStringLiteral("solid.rectangular_pattern")));
+  CHECK(store.withheld() == QStringList{QStringLiteral("solid.rectangular_pattern")});
+  CHECK(store.defaults().placedCommands().contains(sweep));
+
+  hidden.tabs = QStringList{solid};
+  unfinished::state() = hidden;
+  store.setWithheld({});
+  CHECK(store.layout().tab(solid) == nullptr);
+  CHECK(store.defaults().tab(solid) != nullptr);
+  CHECK(unfinished::withoutHiddenTabs({solid, QStringLiteral("MESH")}) == QStringList{QStringLiteral("MESH")});
+
+  unfinished::state() = unfinished::Hidden();
+  CommandLayoutStore shown(path);
+  CHECK(shown.layout().placedCommands().contains(sweep));
+  CHECK(shown.layout().tab(solid) != nullptr);
+  QSettings().remove(CommandLayoutStore::settingsKey());
+}
+
 void pinMigrationTests(const QTemporaryDir& directory) {
   const QString path = writeLayout(directory);
   QSettings().remove(CommandLayoutStore::settingsKey());
@@ -1611,6 +1664,7 @@ int commandLayoutTests() {
   motionStudyTests();
   storeTests(directory);
   withheldTests(directory);
+  unfinishedTests(directory);
   pinMigrationTests(directory);
   fileMenuTests();
   sketchBlockTests();

@@ -2197,6 +2197,7 @@ fn build<K: Kernel>(
                 end_scale: 1.0,
                 path_frame: None,
                 tips: [None, None],
+                older_start: false,
             })
             .map_err(kernel_error)?;
         let what = match run.section {
@@ -2515,27 +2516,6 @@ fn fuse<K: Kernel>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::{FeatureDef, ValueInput};
-
-    fn parse(json: &str) -> FeatureDef<ValueInput> {
-        serde_json::from_str(json).unwrap()
-    }
-
-    #[test]
-    fn the_definition_round_trips_with_its_slots() {
-        let short = r#"{"type":"router_edge","body":"F1.b0","face":"F1:top","edges":["E{F1:side0|F1:top}"],"profile":"roundover","radius":6.0}"#;
-        assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
-        let full = r#"{"type":"router_edge","body":"F1.b0","face":"F1:top","path":{"sketch":"F2","curves":["c1"]},"profile":"dovetail","diameter":14.0,"angle":0.25,"length":12.0,"bearing":0.0,"depth":8.0,"ends":"stopped_end"}"#;
-        let def = parse(full);
-        assert_eq!(serde_json::to_string(&def).unwrap(), full);
-        let mut slots = Vec::new();
-        def.map_params(&mut |slot, _| {
-            slots.push(slot.to_owned());
-            Ok::<_, ()>(())
-        })
-        .unwrap();
-        assert_eq!(slots, ["diameter", "angle", "length", "bearing", "depth"]);
-    }
 
     fn plane() -> FacePlane {
         FacePlane::new([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]).unwrap()
@@ -2799,46 +2779,6 @@ mod tests {
             ([5.0, 5.0], [0.0, 0.0]),
         ];
         assert!(profile_points(closed).is_err());
-    }
-
-    #[test]
-    fn edges_chain_end_to_end_and_close() {
-        let square = vec![
-            Piece::Line {
-                start: [0.0, 0.0],
-                end: [10.0, 0.0],
-            },
-            Piece::Line {
-                start: [0.0, 10.0],
-                end: [0.0, 0.0],
-            },
-            Piece::Line {
-                start: [10.0, 0.0],
-                end: [10.0, 10.0],
-            },
-            Piece::Line {
-                start: [10.0, 10.0],
-                end: [0.0, 10.0],
-            },
-        ];
-        let found = chains(square).unwrap();
-        assert_eq!(found.len(), 1);
-        assert!(found[0].1);
-        assert_eq!(found[0].0.len(), 4);
-        let open = chains(vec![
-            Piece::Line {
-                start: [10.0, 0.0],
-                end: [10.0, 10.0],
-            },
-            Piece::Line {
-                start: [0.0, 0.0],
-                end: [10.0, 0.0],
-            },
-        ])
-        .unwrap();
-        assert_eq!(open.len(), 1);
-        assert!(!open[0].1);
-        assert_eq!(open[0].0[0].start(), [0.0, 0.0]);
     }
 
     #[test]

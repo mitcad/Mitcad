@@ -5,8 +5,8 @@
 # check-all sources: core/model/src/document/library_items.rs core/model-commands/src/document/material_import.rs
 # The European grades of the bundled material dataset (mitcad#7235), on a
 # private Xvfb display: the test driver's script
-# tools/ui-scripts/european-materials.mitcad-ui (shared with the Windows and
-# macOS tests; it says what it does: S355J2 found by its number 1.0577 from
+# tools/ui-scripts/european-materials.mitcad-ui (it
+# says what it does: S355J2 found by its number 1.0577 from
 # the Materials window's search, the grades of one region alone, S355J2 made
 # in the design and found there, the choice remembered, and 1.4301 given to a
 # body from the Material tool's picker). A second start in the dark theme
@@ -21,7 +21,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-european-materials.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-european-materials.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-european-materials-pictures}
 mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT

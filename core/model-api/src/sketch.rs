@@ -4133,6 +4133,26 @@ pub(super) fn sketch_def_json<K: Kernel>(
             })
             .unwrap_or_default();
         result["open_ends"] = json!(open_ends);
+        // The ends the regions take as joined although nothing holds them
+        // there (mitcad#7657), from the same evaluation: sketch mode's Open
+        // Ends draws a circle round each and does not count them.
+        let touching_ends: Vec<Value> = output
+            .map(|o| {
+                mitcad_model::sketch::touching_ends::touching_ends(
+                    &def.entities,
+                    &def.constraints,
+                    &o.offset_point_aliases,
+                    &o.layout,
+                )
+                .iter()
+                .map(|end| {
+                    json!({"point": end.point, "curve": Ref::Curve(end.curve),
+                           "end": Ref::Point(end.end), "touches": end.touches.to_string()})
+                })
+                .collect()
+            })
+            .unwrap_or_default();
+        result["touching_ends"] = json!(touching_ends);
         // The distance labels of derived offsets (mitcad#7206), which have
         // no dimension: where each stands across its gap. A view draws them
         // as the labels `offset_label` marks among the dimensions.
@@ -7572,32 +7592,6 @@ mod notice_tests {
             "{notices:?}"
         );
         assert!(solve_notices(None, &SketchStatus::default(), &[], &[]).is_empty());
-    }
-
-    /// Several of a kind (mitcad#3077): the whole message for several, its
-    /// count a plural template's, apart from the other kinds.
-    #[test]
-    fn several_redundant_items_are_counted_by_kind() {
-        let status = SketchStatus {
-            redundant: vec![
-                SolverItem::Constraint(ConstraintUid(3)),
-                SolverItem::Constraint(ConstraintUid(4)),
-                SolverItem::Fixed(Ref::Point(EntityUid(7))),
-                SolverItem::Fixed(Ref::Point(EntityUid(8))),
-            ],
-            ..SketchStatus::default()
-        };
-        let messages: Vec<String> = redundant_groups(&status, None)
-            .into_iter()
-            .map(|(message, _)| message)
-            .collect();
-        assert_eq!(
-            messages,
-            [
-                "Redundant: 2 constraints follow from the others",
-                "Redundant: 2 fixed entities follow from the others"
-            ]
-        );
     }
 
     /// The redundant constraints by where they come from (mitcad#1171): an

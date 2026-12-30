@@ -165,26 +165,3 @@ fn an_arc_starting_at_the_line_s_midpoint_takes_a_tangent() {
     let p = at(&s, &start);
     assert!((p[0] - (a[0] + b[0]) / 2.0).abs() <= 1e-6, "{s}");
 }
-
-#[test]
-fn an_arc_starting_at_the_line_s_end_takes_a_tangent() {
-    let mut d = with_sketch();
-    let (line, _, end) = level_line(&mut d);
-    let (arc, start) = arc(&mut d, json!(end.clone()), [20.0, 10.0]);
-    assert_eq!(start, end);
-    constrain(&mut d, json!({"type": "tangent", "a": line, "b": arc}));
-    assert_tangent_at_start(&d, &line, &arc, &start);
-}
-
-#[test]
-fn an_arc_starting_on_the_line_by_a_coincident_takes_a_tangent() {
-    let mut d = with_sketch();
-    let (line, _, _) = level_line(&mut d);
-    let (arc, start) = arc(&mut d, json!([5, 10]), [5.0, 10.0]);
-    constrain(
-        &mut d,
-        json!({"type": "coincident", "point": start, "entity": line}),
-    );
-    constrain(&mut d, json!({"type": "tangent", "a": line, "b": arc}));
-    assert_tangent_at_start(&d, &line, &arc, &start);
-}

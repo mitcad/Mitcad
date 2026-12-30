@@ -11,9 +11,10 @@
 # tools/ui-scripts/ground-first-insert.mitcad-ui: shown once for the first
 # insert and for a download placed with Move/Copy, listed in View > Message
 # History, and not shown for a canceled insert, a second one or a Ground by
-# hand. Twice: in the Floating layout (the message band) with the preference
-# Ground first component off, as it is by default, and in the Docked one
-# (the status line) with it on; what is grounded and said is the same.
+# hand. In the Floating layout (the message band) with the preference
+# Ground first component off, as it is by default, and in this test's twin in
+# the Docked one (the status line) with it on; what is grounded and said is
+# the same.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that the paths can be typed.
@@ -24,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-ground-first-insert.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-ground-first-insert.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # fixture NAME SCRIPT [mitcad-cli arguments]: a file of the test.
 fixture() {
@@ -71,7 +72,10 @@ insert() {
 }
 
 message='plate:1 is grounded as the base. To free it, choose Unground in the Browser.'
-insert "Floating" messageBand state full --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  insert "Floating" messageBand state full --chrome=floating
+fi
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[documents]\ngroundFirstComponent=true\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 if ui_layout_part docked; then

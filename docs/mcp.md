@@ -768,11 +768,25 @@ edited feature fails; that entry is applied, and `stopped_at` names it.
 one's). An entry names its result with `"as": "<name>"`, and a later
 entry takes a value of it with `{"ref": "<name>.<path>"}` (`sk.uid`,
 `l1.made.0`, `l1.end`: the point at the line's `end` as written), so that
-an agent never predicts an id (mitcad#1897). A malformed, unknown or
+an agent never predicts an id (mitcad#1897). Inside a longer text it is
+`{"ref": "<a.part>:mount(end_b)"}`: each `<name.path>` is replaced by its
+value (mitcad#7465). A malformed, unknown or
 forward reference refuses the array before any entry runs; one whose
 path or kind does not fit refuses its entry like any refused entry. See
-"References between the entries of a command array" in
+"References within a command array" in
 `core/model-api/src/reference/core.md`.
+
+Entries next to each other that only set parameters to plain values
+(`{"cmd": "set_parameter", "name": "L", "value": 60}`, or a text without
+references such as `"60 mm"`) are set with one rebuild of the design, after
+the last of them, in both servers (mitcad#7909). Each entry's result has its
+own `changed`; `recomputed` is above zero in the last one only, and `error`
+and `failed_features` say in each how the design stands after that rebuild.
+They run one by one, a rebuild each, where a parameter is set twice or
+changed by another entry, a value is refused, or the design has
+configurations, features suppressed by a condition, joints or assembly
+constraints ("Several values with one rebuild" in
+`core/model-api/src/reference/parameters.md`).
 
 **Command results** (mitcad#689) hold the document's `state` and what
 the command changed, in `changes`:
@@ -926,20 +940,32 @@ with `model_command` alone, in both servers:
 - the query `installed_libraries`: the libraries on this computer, each
   at its newest version (`id`, `name`, `url`, `rev`, `label`, `license`,
   `access`: who gets it from MitCad Cloud, `everyone`, `pro` or
-  `enterprise`, null when not known), with their
-  components (`id`, `name`, `category`, `configurable`, `options`,
-  `published`, `rows`, `default_row`), as the resolver lists them
-  (`LinkResolver::installed_libraries`);
+  `enterprise`, null when not known), as the resolver lists them
+  (`LinkResolver::installed_libraries`). Without fields each has only its
+  number of components and its categories. `search` (every word in a
+  component's name, id or category or its library's name), `library` and
+  `category` list components (`id`, `name`, `category`, `configurable`), 50
+  at a time (`limit`, `offset`; the answer's `total`), and `detail` true
+  adds their `options`, `published`, `rows` and `default_row` (mitcad#7465:
+  a library of thousands of parts does not fit an agent's context);
 - `insert_component` with `library` (`{"id", "rev", "component",
   "config"}`; `rev` left out: the newest version installed) and
   `parameters` (a boolean option's value `true` or `false`, written 1 or
   0 as `configure` writes it), `mount`, `transform`, `name` and `link`;
 - the queries `mount_preview` with the same fields (where a mount
-  placement would put it) and `configure` with `library` and `values`
+  placement would put it, and with `modeled_threads` how many threads of
+  the size would stay cosmetic) and `configure` with `library` and `values`
   (its options before it is inserted, as the library command
   `library_configure` answers them);
 - after it, `set_component_parameters` and `configure` with `component`,
-  which read only the source the design keeps.
+  which read only the source the design keeps;
+- `replace_component` with `library`, as `insert_component`'s
+  (mitcad#7465);
+- the Build commands `build_place`, `build_connect`, `build_panel`,
+  `build_edit` and `build_swap_fasteners` and the query `build_preview`
+  with a `part` of `library` and `component` (`rev` and `config` optional),
+  so that a frame's profiles are placed, and changed for another
+  library's, without a source in the design first (mitcad#7465).
 
 The library resolver reads the libraries on this computer only (the
 cache of fetched libraries and the extra folders), never the network.
@@ -953,7 +979,8 @@ versions on this computer work without one (mitcad#6093,
 `classes::subscription_needed`); a version on this computer is never
 refused for a subscription. The forms that read a design file stay file IO and
 are refused: `insert_component` and `mount_preview` with `path`,
-`base`, `copy_into_project` or `parts`. `classes::command_class_with`
+`base`, `copy_into_project` or `parts`, and `replace_component` with
+`path` or `base`. `classes::command_class_with`
 and `query_class_with` (`core/model-api/src/classes.rs`) hold the rule,
 `classes::uninstalled_library` the check; the library commands
 themselves (`library_fetch`, `library_search`, …) stay out of MCP.
@@ -1005,7 +1032,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `model_export` | `document`, `path` (a new file in a folder for designs, or an existing one with `overwrite`), `format`. Optional `bodies`, `display_state`, `sketch`, `flat_pattern`, `drawing`, `refinement`, `overwrite` (default false), and the print plates and print bed fields (`plates`, `plate`, `dialect`, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`, `occurrence`, `occurrences`, `whole`), as in headless mode; each file a `file_per_plate` writes is in a folder for designs, new unless `overwrite` is true. | `document`, `path`, `exported`, native export `result`. |
 | `model_insert_board` | `document` (optional), `path` (a `.kicad_pcb` file in a folder for designs), optional `holes`, `copper`, `silkscreen`, `stand_ins`, `bom_excluded`, `name`, as in headless mode; its 3D models are read only from the folders for designs. One undo step labelled (agent). | `document`, `path`, native `result`. |
 | `model_import` | `document` (optional), `path` (a file in a folder for designs), or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename`; optional `name`, `unit_mm`, `wrap`, `annotations`, as in headless mode. One undo step labelled (agent); refused while a sketch or command panel is open or the design is busy ([Mesh and CAD files](#mesh-and-cad-files-model_import)). | `document`, `path` (the file read) or `filename` (inline), native `import_file` `result`. |
-| `model_reference` | As in headless mode: none, or one of `section`, `query`, `command`, `feature`, `search`; optional `offset` and `extended`. | As in headless mode ([Look up the reference](#look-up-the-reference)). The protocol answers it, without the document. |
+| `model_reference` | As in headless mode: none, or one of `topic`, `section`, `query`, `command`, `feature`, `search`; optional `offset` and `extended`. | As in headless mode ([Look up the reference](#look-up-the-reference)). The protocol answers it, without the document. |
 | `model_render` | As in headless mode, without `quality` and its fields (fast only); `document` optional; `path` a new `.png` file (`.svg` with `format: "svg"`) in a folder for designs. | As in headless mode ([Preview images](#preview-images-model_render)): the same picture as the headless server's for the same design and arguments. |
 | `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). Optional `export_on_save` (default false). | `document`, `path`, `saved`, `status`, `state`, `exported` with `export_on_save`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
 | `document_open` | `path`. Optional `discard` (default false). | `document` (the new handle), `path`, `name`, `state`, `busy`, `editable`, `opened`, `replaced` (the old handle). Refer to the text below the table. |
@@ -1360,7 +1387,8 @@ keeps its place. Then the height follows from its distance. With a
 
 Then `box` frames that box. `frame: "shown"` frames the shown bodies.
 When some bodies are isolated, it frames only the isolated ones, not the
-origin, datums or sketches. `frame: "selection"` frames the selected
+origin, datums or sketches. Components placed so far away that Fit leaves
+them out are left out here too (mitcad#7847). `frame: "selection"` frames the selected
 entities. The frame is along the view direction, with the margin of Fit,
 in the part of the view that no panel covers. The next `ui_screenshot`
 shows exactly that view. With `aspect` (mitcad#689), `box` or `frame`
@@ -1407,7 +1435,12 @@ The message band above the timeline (and the Docked status line, which
 shows the same messages) can show an error that the status line no
 longer shows (mitcad#4286). A refused command's error stays in the band
 until the same command succeeds on the same target (mitcad#3715), the
-user closes it or the next command starts in the window. A later
+user closes it or the next command starts in the window. A command that
+could not be read (`invalid command: …`: an unknown or a missing field, a
+wrong type) acted on no target, so the next success of the same `cmd` on
+any target puts its error right (mitcad#7729): send the corrected command.
+In a command array an entry's success counts only once none of the entries
+was refused. A later
 message, such as another command's `Recomputed 0 features in 0.3 ms`,
 replaces the status line, which is what `ui_state`'s `hint`,
 `hint_is_error` and `hint_level` give. So read `message_band` to know
@@ -1425,6 +1458,7 @@ whether the user is looking at an error:
   milliseconds since 1970, as `ui_log`'s lines' `time`) and, for an
   error that a later success can put right, `subject`
   (`command/<cmd>/<target>` for a refused model command,
+  `command/<cmd>/unreadable` for one that could not be read,
   `parameter/<name>` or `feature/<uid>`).
 
 For example, after a refused `sketch.add_dimension` and then a
@@ -1912,7 +1946,7 @@ required.
 | `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs; left out, an STL or a 3MF writes the visible bodies, `[]` every body: see below) or `display_state` (the bodies a Display State shows: see below). For STEP, `schema` (`ap214` by default, `ap242`) and, in an AP242 file, `annotations` (true by default) and `hidden_annotations` ([Annotations in STEP AP242 files](../core/model-api/src/reference/import-export.md#annotations-in-step-ap242-files)). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for 3MF and STL, `print_textures` (mitcad#6169, [Print appearances](../core/model-api/src/reference/printing.md#print-appearances)); for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
 | `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, reference/manufacturing.md "Circuit boards"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
 | `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, `annotations`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
-| `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
+| `model_reference` | None, or one of `topic`, `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
 
 The headless `document_save` does not write over a design that is open in
@@ -2012,8 +2046,7 @@ the model's `export` command and `mitcad-cli export` still write every
 body when none is listed. Code: `shown_bodies_by_default` in
 `core/mcp/src/export_plan.rs`; tests: `core/mcp/src/export_plan_tests.rs`,
 `cli.mcp_export_visible` (`tools/cli/mcp-export-visible-test.py`, the
-headless server on the real kernel) and `tools/ui-mcp-export-visible-test.sh`
-(the live connection).
+headless server on the real kernel).
 
 ```json
 {"name":"model_export","arguments":{"document":"D1","path":"all.3mf","format":"3mf","bodies":[]}}
@@ -2028,8 +2061,7 @@ refuses a state the design does not have, and one given with listed
 `bodies`, `plates` or `plate`; the plan refuses it with `"bodies": []`
 (every body), for URDF (the design as it is shown) and with a drawing,
 sketch, Flat Pattern, cut sheet or 2D drafting. Tests:
-`core/mcp/src/export_plan_tests.rs`, `cli.mcp_export_visible` and
-`tools/ui-mcp-export-visible-test.sh`.
+`core/mcp/src/export_plan_tests.rs`, `cli.mcp_export_visible`.
 
 ```json
 {"name":"model_export","arguments":{"document":"D1","path":"review.stl","format":"stl","display_state":"Review"}}
@@ -2227,8 +2259,9 @@ descriptions of `model_query` and `model_command` point to it.
 
 | Arguments | Result |
 |---|---|
-| none | `contents`: the `##` and `###` headings of the reference, one a line (`###` indented); `guides`: each guide topic's `id` and `read_when` (below); `queries`, `commands`, `features`: every query, command and feature type the server permits; `schemas`: the commands with a JSON Schema; `usage` |
-| `section` | One section with its subsections: `section` (its heading), `path` (the headings above it), `text`. In brief by default (below); `"extended": true` gives the whole text. The name is a heading (`"Values"`, `"Sketch commands"`, in any case), a name a heading lists (`"split_body"` finds *Face features: shell, …, split_body, split_face*) or a part of a heading, in that order; `other_sections` names the other matches |
+| none | `topics`: the titles of the reference's topics; `contents`: each topic (`# <title>`) and under it the `##` headings of its sections, one a line; `guides`: each guide topic's `id` and `read_when` (below); `queries`, `commands`, `features`: every query, command and feature type the server permits; `commands_without_schema`: those of the commands without a JSON Schema (the ones a server adds to the model's own: the print imports, and in the app the commands of the print libraries and of the user's part numbers when they are allowed); `note` (how to get the subsections' headings) and `usage` |
+| `topic` | One topic's contents (mitcad#7889): `topic` (its title) and `contents`, the `##` and `###` headings of its sections and their subsections, one a line (`###` indented). The name is a topic's title (`"Sheet metal"`, in any case), its file's name (`"sheet-metal"`) or a part of its title, in that order; an unknown one is an error that lists the topics |
+| `section` | One section with its subsections: `section` (its heading), `path` (the headings above it), `text`. In brief by default (below); `"extended": true` gives the whole text. The name is a heading (`"Values"`, `"Sketch commands"`, in any case), a name a heading lists (`"split_body"` finds *Face features: shell, …, split_body, split_face*) or a part of a heading, in that order, or a path (`"BUILD: profile assemblies > Commands"`), also after its topic's title (`"Solid features > Commands"`); `other_sections` names the other matches, those of the same heading by such a path. A topic's title that no section has gives that topic's contents |
 | `query`, `command` | Its entry (mitcad#1897) in `text`: the reference rows of that query or command, each table with its header and the headings above it; a name without rows gets the section that describes it in prose, whole up to 16 kB, else that section's paragraphs, examples and lists about it. `section` and `path`: the section; `sections`: the headings that list the name; `also_in`: other sections that name it; `brief`; `permitted`. A command also gets `schema`, its JSON Schema, where one exists (below); a query also gets `purpose`, a sentence or two on what it is for (mitcad#2636), and `example`, a request to start from, where its topic file has no example of it (mitcad#5594) |
 | `feature` | The section of that feature type (the heading that lists it, or the section of its first example definition), as `section` gives it, with `feature`, `example` (its first example definition) and `permitted`; in brief by default like `section` |
 | `search` | `headings` that contain the text, and `hits`: `section` (the headings above the line) and `excerpt` (240 characters around the text) of each line that contains it, in any case; `total` |
@@ -2238,9 +2271,20 @@ Every answer holds at most 64 kB of text. A longer one has `truncated:
 true`, `next_offset` and a `note`: call again with the same argument and
 `offset` set to `next_offset` for the rest. A cut section also lists its
 `subsections`, which are smaller to ask for. For `search`, `offset` is the
-number of hits to skip; a page holds at most 200 hits. An unknown
+number of hits to skip; a page holds at most 200 hits. The contents and
+a topic's contents come in pages when they would leave less than 8 kB of
+the 64 kB free; the contents' later pages hold only their headings, and
+`topics` in the first names every topic. An unknown
 section, query, command or feature type is an error (`isError`) that
 lists the names there are. Give one argument at a time.
+
+The contents have the sections by topic and leave the subsections to
+`topic` (mitcad#7889). With both, the headings alone were 55 kB and the
+names 22 kB, more than one answer holds, and every new heading made it
+worse. The sections with their topics fit beside the names, so most
+questions need no second look; one topic's headings are a small second
+answer, and pages of all headings would have cut the list wherever the
+size ran out. A heading is therefore as long as its reader needs.
 
 A `section` or `feature` comes in brief (mitcad#1587): the heading, the
 first code block, the tables and each paragraph or top-level list item up
@@ -2377,7 +2421,7 @@ that.
 | `document` | | The handle |
 | `view` | `"home"` | A name: `home` (the design's named view `Home`, else `iso`), `iso`, `front` (looking along +Y), `back`, `left`, `right` (looking along -X), `top` (looking down, +Y up), `bottom`, or a named view saved in the design. Or `{"azimuth", "elevation"}` in degrees (azimuth about Z from the front, 90 from the right; elevation above the XY plane), or a camera `{"eye", "target", "up"}` (points in mm; optional `height`, `fov`, `projection`). A `camera` the result gave is taken back as it is. |
 | `projection` | the view's, else `"perspective"` | `"perspective"` or `"orthographic"` |
-| `fit` | `"all"` for a named view or angles; none for a saved view or a camera | `"all"` (the bodies drawn), a list of body, component, occurrence or feature ids (`F2.b0`, `C1`, `O1/O4`, `F7`) or body names, or a box `{"min", "max"}` in mm to zoom on a detail. A camera with `fit` keeps its direction and up and is framed. |
+| `fit` | `"all"` for a named view or angles; none for a saved view or a camera | `"all"` (the bodies drawn, without any placed so far away that the rest would be too small to see, as Fit leaves them out: name such a body to see it), a list of body, component, occurrence or feature ids (`F2.b0`, `C1`, `O1/O4`, `F7`) or body names, or a box `{"min", "max"}` in mm to zoom on a detail. A camera with `fit` keeps its direction and up and is framed. |
 | `bodies` | `"visible"` | `"visible"` (the bodies the design shows: its light bulbs and isolation), `"all"` (hidden ones too), or a list of ids as for `fit`: only these, shown or hidden |
 | `hidden` | none | Ids as for `fit`, left out |
 | `size` | `[1024, 768]` | Width and height in pixels, 16 to 4096 each |
@@ -2602,8 +2646,7 @@ drawn the design computes, so another client's `model_query` or
 `model_command` to it is answered busy at once. A finished picture's
 answer is the same as before: the same picture, camera and fields.
 (`app/MainWindowMcp.cpp`, `MainWindow::mcpRender`; the stops in
-`core/model/src/preview.rs`; the UI test
-`tools/ui-mcp-long-render-test.sh`.)
+`core/model/src/preview.rs`)
 
 #### Overlays
 
@@ -2695,6 +2738,8 @@ PNG's; the lines are those a drawing's view projects (the kernel's
 hidden-line removal, `Kernel::project_view`), so the edges seen and the
 silhouettes of curved faces are drawn, and edges where faces meet
 tangentially are left out, as a drawing's views leave them by default.
+Bodies absurdly far from those the camera looks at are left out of the
+drawing (mitcad#7853).
 
 | Argument | Default | Meaning |
 |---|---|---|
@@ -3036,8 +3081,11 @@ fields, where they come and the compatibility rule.
 
 Errors give the choices (mitcad#714), in both servers:
 
-- An unknown query says `unknown query bbox` and lists the queries the
-  server permits; an unknown command lists the permitted commands. A
+- An unknown query, command or feature type names the nearest ones that the
+  server permits, at most five, by the words of the name and by its
+  spelling (`delete_component`: `delete_occurrence`, `build_remove`, …), and
+  the `model_reference` call that lists them all; the whole list is not in
+  the error (mitcad#7465, `core/mcp/src/nearest.rs`). A
   query or command that exists but that MCP refuses by its class keeps
   its own error (`query dxf_info is not available through MCP`).
 - A command or query object without its name shows the form:
@@ -3069,7 +3117,10 @@ Request and response frames are limited to 8 MiB. The limit includes
 the JSON escaping and both the text and the structured tool content. An
 oversized tool result returns `isError:true` with
 `error_code:"response_too_large"` and `result_omitted:true`. The
-connection stays usable. The `faces` and `edges` queries of a body of
+connection stays usable. The `faces` and `edges` queries without a filter
+answer the first 40 of a body that has more, with their `total` and a
+`hint` that names the filters (mitcad#7465, `core/mcp/src/long_lists.rs`).
+With `limit` given, those of a body of
 thousands of faces (a modelled thread's: about 16 000 faces and more
 edges, with their geometry) answer more than this in one piece; read
 them in pages with `offset` and `limit` until `total` (mitcad#3167, see
@@ -3118,7 +3169,15 @@ of them: its entry gets `alone`, `{"fail": [names], "succeed": n}`, and
 its `error` ends with `tried one at a time, 1 of its 40 edges or faces
 fail alone (E{…}) and the other 39 succeed`, or says that each succeeds
 alone and they fail together. Only MCP results say this; the
-application's own error text is unchanged.
+application's own error text is unchanged. In both servers the edges are not
+tried, or no further ones are, once the request has taken 5 s, and not at all
+after the geometry kernel gave the fillet up at its time limit
+(mitcad#7909). Nor are they tried where each edge alone is the fillet that
+failed: a fillet of one constant size with Tangent Chain on whose edges lie on
+one chain that the geometry kernel also rounds as one from each of them (the
+foot of a post, `Kernel::one_fillet_contour`). The result then has the
+fillet's own error, without `alone` and without a word about the tries: only
+tries that were all made are told.
 
 A failure elsewhere in the timeline is listed in `failed_features` but
 leaves `isError` false.
@@ -3177,8 +3236,8 @@ refused. Output parent directories must already exist. Project discovery
 stops at the workspace root. Version 3 documents can read their existing
 B-rep store in that root.
 
-An open does not refresh linked components, does not read per-user
-display state and does not configure the global library resolver.
+An open does not refresh linked components, does not read what the user
+isolated in a project and does not configure the global library resolver.
 Embedded bodies stay usable. MitCad can use installed fonts when it
 evaluates sketch text. MCP refuses sketch feature definitions and designs
 opened through MCP with `font_file` metadata. In a live document, existing
@@ -3228,7 +3287,9 @@ computations can still use much time and memory.
   imported, edited, undone, cleared and exported (mitcad#6676).
 - Protocol unit tests are with the Rust protocol crate (`core.mcp`;
   `core/mcp/src/reference_tests.rs` for `model_reference` and its
-  errors: the contents, a section, a query row, a feature type, a
+  errors: the contents (`reference_contents_tests.rs`: every heading
+  found by following the answers, also of a reference too long for one,
+  mitcad#7889), a section, a query row, a feature type, a
   search, a long section cut and continued to its end, the unknown names
   and the form of a command, the reference of a definition or a command
   that misses fields, in both servers), and the native CLI integration
@@ -3348,17 +3409,7 @@ computations can still use much time and memory.
   `--no-recovery`, `document_list` gives the reason, and queries work;
   after Later commands run again; File › Recover Designs' question is
   named without the start-up's hint.
-- [tools/ui-mcp-navigation-test.sh](../tools/ui-mcp-navigation-test.sh)
-  (Xvfb, the flow [tools/ui-mcp-navigation.py](../tools/ui-mcp-navigation.py),
-  the pointer moved with xdotool) covers scene-aware navigation
-  (mitcad#3224): a known point picked on a cube and its box, the pointer in
-  the view and outside it, a turned and moved occurrence, every hit along
-  a line and a selection-only pick past the body in front, `ui_bounds` of
-  what is shown, of the selection and with isolation, `ui_state` in a sketch
-  (its plane, the rotation lock reported and freed) and the reads in a sketch
-  and with a command panel open, 1000 moves in about a second that reach
-  the last pose without a backlog, one notification for `view.fit` with
-  `cause: "command"`, and the design and its undo history unchanged.
+- The `app.unit` test `latest_pose` covers the 
 - [tools/ui-mcp-navigate-test.sh](../tools/ui-mcp-navigate-test.sh)
   (Xvfb, the flow [tools/ui-mcp-navigate.py](../tools/ui-mcp-navigate.py))
   covers `ui_navigate` (mitcad#3226): a stream of calls turns the view,
@@ -3419,9 +3470,9 @@ occurrence placed), lengths in mm.
 ### Picks and bounds
 
 `ui_pick` casts the line of sight through each point of `at` against the
-shown bodies as placed: the bodies `frame: "shown"` frames (only the
-isolated ones while the design isolates some), not previews, ghosts,
-datums, sketches or the grid. The cast is exact on the bodies' faces and
+shown bodies as placed (only the isolated ones while the design isolates
+some, and also those that `frame: "shown"` leaves out as too far away),
+not previews, ghosts, datums, sketches or the grid. The cast is exact on the bodies' faces and
 does not go through the view's picking, so the picking rules of a sketch
 or a command, the selection and the hover play no part and stay as they
 are. In a perspective view only what lies in front of the eye is hit.

@@ -9,8 +9,10 @@
 //!   the caller asks for any GPU. Its limits are the adapter's own (large
 //!   buffers); a system larger than its buffers or memory is refused as
 //!   too large while it is copied, and the automatic choice then solves it
-//!   on the CPU (mitcad#7295). A device that stopped is opened again for the
-//!   next solve.
+//!   on the CPU (mitcad#7295). A GPU that uses the computer's own memory
+//!   takes a system only when its copy fits beside the CPU's in the memory
+//!   the solve may use (mitcad#7364). A device that stopped is opened again
+//!   for the next solve.
 //! - **The sparse system:** the matrix and the whole multigrid hierarchy
 //!   in compressed rows (f32 values, u32 indices); the product runs 32
 //!   invocations per row. The V-cycle smooths with Chebyshev polynomials
@@ -581,6 +583,10 @@ impl ComputeBackend for GpuBackend {
 
     fn precision(&self) -> Precision {
         Precision::Single
+    }
+
+    fn shares_memory(&self) -> bool {
+        self.gpu.shares_memory
     }
 
     fn sparse(&self, amg: &Arc<Amg>, control: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {

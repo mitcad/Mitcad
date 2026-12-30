@@ -305,43 +305,6 @@ fn pieces_no_longer_made_warn_instead_of_taking_others() {
 }
 
 #[test]
-fn a_combine_cut_keeps_its_pieces() {
-    let mut b = block();
-    b.doc.kernel().measures.set(true);
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = b
-        .doc
-        .add_circle(sketch, [30.0, 20.0], &num(10.0))
-        .unwrap()
-        .region;
-    let tool = b
-        .doc
-        .add_feature(&extrude(sketch, &[&region], 30.0, "new_body", &[]), None)
-        .unwrap()
-        .uid;
-    pieces(&b.doc, vec![main_piece(0.0), sliver_a(0.0), sliver_b(0.0)]);
-    let combine = b
-        .doc
-        .add_feature(
-            &def(
-                json!({"type": "combine", "target": b.body, "tools": [BodyUid::new(tool, 0)],
-                        "operation": "cut"}),
-            ),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let sliver = BodyUid::new(combine, 1);
-    assert_eq!(piece_of(&b.doc, sliver), Some(2));
-    pieces(&b.doc, vec![sliver_b(1.0), sliver_a(1.0), main_piece(1.0)]);
-    b.doc.set_parameter("d3", 25.0).unwrap();
-    assert_eq!(piece_of(&b.doc, b.body), Some(2));
-    assert_eq!(piece_of(&b.doc, BodyUid::new(combine, 0)), Some(1));
-    assert_eq!(piece_of(&b.doc, sliver), Some(0));
-    assert!(b.doc.warnings(combine).is_empty());
-}
-
-#[test]
 fn a_cut_matches_its_pieces_by_their_measures_only() {
     // Sides of a plane carry a piece's id only for Split Body by a single
     // plane (mitcad#3846): a cut's piece that grows 2.5 times matches

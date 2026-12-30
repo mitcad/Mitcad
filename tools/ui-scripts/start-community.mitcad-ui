@@ -29,9 +29,7 @@
 #      (mitcad#2336), its working copy on its row.
 #   9. Sign Out turns the cloud off: the row goes, the browser falls back
 #      to Recent and nothing more is asked of the community.
-# Run by tools/ui-start-community-test.sh (Linux),
-# tools/ui-windows-start-community-test.ps1 (Windows) and
-# tools/ui-macos-start-community-test.sh (macOS).
+# Run by tools/ui-start-community-test.sh (Linux).
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

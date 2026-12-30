@@ -359,6 +359,66 @@ void test_old_stored_shapes_need_no_open_provenance() {
   CHECK(open_names(*legacy, end_cap("F2", 1)) == open_names(*block, end_cap("F2", 1)));
 }
 
+using mitcad::geometry::ModelCurve;
+
+// A B-spline of one piece with these poles and weights (none: non-rational).
+ModelCurve one_piece(const std::vector<gp_Pnt>& poles, const std::vector<double>& weights) {
+  ModelCurve curve;
+  curve.kind = ModelCurveKind::BSpline;
+  curve.degree = static_cast<int>(poles.size()) - 1;
+  curve.poles = poles;
+  curve.weights = weights;
+  curve.knots.assign(poles.size(), 0.0);
+  curve.knots.insert(curve.knots.end(), poles.size(), 1.0);
+  return curve;
+}
+
+// What a sketch takes of an edge stored as a spline (mitcad#7442): the arc
+// with the edge's ends in the edge's direction, either way round, the whole
+// circle from where the edge starts, the line, and a free-form spline as it
+// is.
+void test_splines_on_circles_and_lines_are_recognised() {
+  const double half = std::sqrt(0.5);
+  const double quarter = 2.0 * std::atan(1.0);
+  // A quarter of the circle of radius 10 about (5, 0, 2), from (15, 0, 2) to
+  // (5, 10, 2), then back.
+  const std::vector<gp_Pnt> ahead{gp_Pnt(15, 0, 2), gp_Pnt(15, 10, 2), gp_Pnt(5, 10, 2)};
+  for (const bool back : {false, true}) {
+    const std::vector<gp_Pnt> poles = back ? std::vector<gp_Pnt>(ahead.rbegin(), ahead.rend()) : ahead;
+    const ModelCurve arc = mitcad::geometry::recognised_curve(one_piece(poles, {1.0, half, 1.0}));
+    CHECK(arc.kind == ModelCurveKind::Conic && !arc.closed);
+    CHECK(arc.center.Distance(gp_Pnt(5, 0, 2)) < 1e-6);
+    CHECK_NEAR_TOL(arc.major, 10.0, 1e-6);
+    CHECK_NEAR_TOL(arc.minor, 10.0, 1e-6);
+    CHECK_NEAR_TOL(arc.first, 0.0, 1e-9);
+    CHECK_NEAR_TOL(arc.last, quarter, 1e-6);
+    CHECK(arc.center.Translated(arc.major * gp_Vec(arc.x_axis)).Distance(poles.front()) < 1e-6);
+    CHECK_NEAR_TOL(arc.normal.Z(), back ? -1.0 : 1.0, 1e-6);
+  }
+  // The whole circle of radius 4 about the origin, in quarters.
+  ModelCurve rim;
+  rim.kind = ModelCurveKind::BSpline;
+  rim.degree = 2;
+  rim.poles = {gp_Pnt(4, 0, 0), gp_Pnt(4, 4, 0), gp_Pnt(0, 4, 0), gp_Pnt(-4, 4, 0), gp_Pnt(-4, 0, 0), gp_Pnt(-4, -4, 0), gp_Pnt(0, -4, 0), gp_Pnt(4, -4, 0), gp_Pnt(4, 0, 0)};
+  rim.weights = {1.0, half, 1.0, half, 1.0, half, 1.0, half, 1.0};
+  rim.knots = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4};
+  const ModelCurve circle = mitcad::geometry::recognised_curve(rim);
+  CHECK(circle.kind == ModelCurveKind::Conic && circle.closed);
+  CHECK(circle.center.Distance(gp_Pnt(0, 0, 0)) < 1e-6);
+  CHECK_NEAR_TOL(circle.major, 4.0, 1e-6);
+  CHECK_NEAR_TOL(circle.x_axis.X(), 1.0, 1e-6);
+  // A straight one, its poles unevenly spaced.
+  const ModelCurve line = mitcad::geometry::recognised_curve(
+      one_piece({gp_Pnt(1, 2, 3), gp_Pnt(2, 3, 3), gp_Pnt(7, 8, 3)}, {}));
+  CHECK(line.kind == ModelCurveKind::Line);
+  CHECK(line.start.Distance(gp_Pnt(1, 2, 3)) < 1e-6 && line.end.Distance(gp_Pnt(7, 8, 3)) < 1e-6);
+  // A parabola is neither.
+  const ModelCurve parabola = one_piece({gp_Pnt(0, 0, 0), gp_Pnt(5, 10, 0), gp_Pnt(10, 0, 0)}, {});
+  const ModelCurve same = mitcad::geometry::recognised_curve(parabola);
+  CHECK(same.kind == ModelCurveKind::BSpline && same.degree == 2);
+  CHECK(same.poles.size() == 3 && same.knots == parabola.knots);
+}
+
 } // namespace
 
 void section_curve_tests() {
@@ -369,6 +429,7 @@ void section_curve_tests() {
   test_named_circular_face_boundaries();
   test_source_profile_open_boundaries();
   test_old_stored_shapes_need_no_open_provenance();
+  test_splines_on_circles_and_lines_are_recognised();
 }
 
 } // namespace test

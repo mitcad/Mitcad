@@ -14,6 +14,8 @@ use serde_json::Value;
 
 use mitcad_model_base::internal::ids::{parse_number, string_serde};
 
+use crate::features::extrude::ProfileRef;
+use crate::features::path::CurvePath;
 use crate::parameters::ParamId;
 use crate::sketch::airfoil::{AirfoilProfile, TrailingEdge};
 
@@ -136,6 +138,103 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SectionProfile<P> {
         }
 
         deserializer.deserialize_any(Profile(PhantomData))
+    }
+}
+
+/// Where the airfoil at a wingtip's end comes from: `"previous"`, the last
+/// station's, `"root"`, an airfoil of its own or a closed profile of a
+/// sketch (`{"sketch": "F2", "region": "r…"}`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TipProfile<P = ParamId> {
+    Previous,
+    Root,
+    Own(Box<AirfoilProfile<P>>),
+    Sketch(Box<ProfileRef>),
+}
+
+/// The end profile of a wingtip that names none.
+fn station_profile<P>() -> TipProfile<P> {
+    TipProfile::Previous
+}
+
+impl<P> TipProfile<P> {
+    fn is_previous(&self) -> bool {
+        matches!(self, Self::Previous)
+    }
+
+    /// The profile of a sketch that it is.
+    pub fn sketch(&self) -> Option<&ProfileRef> {
+        match self {
+            Self::Sketch(profile) => Some(profile),
+            _ => None,
+        }
+    }
+
+    fn map_params<Q, E>(
+        &self,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<TipProfile<Q>, E> {
+        Ok(match self {
+            Self::Previous => TipProfile::Previous,
+            Self::Root => TipProfile::Root,
+            Self::Own(profile) => {
+                TipProfile::Own(Box::new(profile.map_params("wingtip.profile", f)?))
+            }
+            Self::Sketch(profile) => TipProfile::Sketch(profile.clone()),
+        })
+    }
+}
+
+impl<P: Serialize> Serialize for TipProfile<P> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Previous => serializer.serialize_str(PREVIOUS),
+            Self::Root => serializer.serialize_str(ROOT),
+            Self::Own(profile) => profile.serialize(serializer),
+            Self::Sketch(profile) => profile.serialize(serializer),
+        }
+    }
+}
+
+// By hand, as a section's.
+impl<'de, P: Deserialize<'de>> Deserialize<'de> for TipProfile<P> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let given = Value::deserialize(deserializer)?;
+        if let Some(name) = given.as_str() {
+            return match name {
+                PREVIOUS => Ok(Self::Previous),
+                ROOT => Ok(Self::Root),
+                other => Err(D::Error::unknown_variant(other, &[PREVIOUS, ROOT])),
+            };
+        }
+        let read = if given.get("sketch").is_some() {
+            ProfileRef::deserialize(given).map(|profile| Self::Sketch(Box::new(profile)))
+        } else {
+            AirfoilProfile::deserialize(given).map(|profile| Self::Own(Box::new(profile)))
+        };
+        read.map_err(D::Error::custom)
+    }
+}
+
+/// How a panel goes over into the next one, away from the root (docs/wings.md
+/// "Panel transitions"). The last panel has none after it: there it does
+/// nothing until the wing gets another panel.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PanelTransition {
+    /// With an edge at the station between them.
+    #[default]
+    Break,
+    /// The next panel starts in this one's direction.
+    Tangent,
+    /// Both bend, to one direction and one curvature.
+    Smooth,
+}
+
+impl PanelTransition {
+    pub(super) fn is_break(&self) -> bool {
+        *self == Self::Break
     }
 }
 
@@ -274,6 +373,9 @@ pub struct WingSection<P = ParamId> {
     /// Left out: the wing's.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub trailing_edge: Option<TrailingEdge<P>>,
+    /// To the panel after it.
+    #[serde(default, skip_serializing_if = "PanelTransition::is_break")]
+    pub transition: PanelTransition,
 }
 
 impl<P> WingSection<P> {
@@ -294,6 +396,7 @@ impl<P> WingSection<P> {
             chord_distribution: ChordDistribution::Linear,
             profile: SectionProfile::Previous,
             trailing_edge: None,
+            transition: PanelTransition::Break,
         }
     }
 
@@ -352,6 +455,7 @@ impl<P> WingSection<P> {
                 .as_ref()
                 .map(|edge| edge.map_params(&Self::slot(id, "trailing_edge"), f))
                 .transpose()?,
+            transition: self.transition,
         })
     }
 }
@@ -441,7 +545,8 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for TipAlignment<P> {
 }
 
 /// How the wing ends after its last station (docs/wings.md "Wingtips"). A
-/// value left out has the default of its type.
+/// value left out has the default of its type. A wing keeps it boxed.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Wingtip<P = ParamId> {
@@ -510,6 +615,52 @@ pub enum Wingtip<P = ParamId> {
         #[serde(default, skip_serializing_if = "super::super::is_false")]
         separate_body: bool,
     },
+    /// Between two curves of the design, one from the last station's leading
+    /// edge and one from the end of its chord.
+    Guided {
+        leading_guide: CurvePath,
+        trailing_guide: CurvePath,
+        /// Where the two curves end apart.
+        #[serde(
+            default = "station_profile",
+            skip_serializing_if = "TipProfile::is_previous"
+        )]
+        profile: TipProfile<P>,
+        #[serde(default, skip_serializing_if = "super::super::is_false")]
+        separate_body: bool,
+    },
+    /// Bent away from the wing.
+    Winglet {
+        /// From the last station along the winglet to its tip, the bend with
+        /// it.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        height: Option<P>,
+        /// 0 straight outwards, 90 degrees up, negative down.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        cant_angle: Option<P>,
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        sweep_angle: Option<P>,
+        /// The incidence where the bend ends.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        toe_angle: Option<P>,
+        /// The tip's.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        chord: Option<P>,
+        /// The tip's.
+        #[serde(
+            default = "station_profile",
+            skip_serializing_if = "TipProfile::is_previous"
+        )]
+        profile: TipProfile<P>,
+        /// The tip's incidence less the toe.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        twist_angle: Option<P>,
+        /// The least radius of the bend.
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        junction_radius: Option<P>,
+        #[serde(default, skip_serializing_if = "super::super::is_false")]
+        separate_body: bool,
+    },
 }
 
 /// Reads a definition's wingtip: an alignment on a tip that has no point to
@@ -522,11 +673,19 @@ pub(super) fn read_wingtip<'de, D: Deserializer<'de>, P: Deserialize<'de>>(
         return Ok(None);
     };
     let kind = given.get("type").and_then(Value::as_str);
-    if matches!(kind, Some("flat" | "beveled" | "rounded")) && given.get("alignment").is_some() {
-        return Err(serde::de::Error::custom(
-            "a flat, a beveled and a rounded wingtip have no point to align: choose an \
-             elliptical, a raked or a pointed one, or leave the alignment out",
-        ));
+    if given.get("alignment").is_some() {
+        if matches!(kind, Some("flat" | "beveled" | "rounded")) {
+            return Err(serde::de::Error::custom(
+                "a flat, a beveled and a rounded wingtip have no point to align: choose an \
+                 elliptical, a raked or a pointed one, or leave the alignment out",
+            ));
+        }
+        if matches!(kind, Some("guided" | "winglet")) {
+            return Err(serde::de::Error::custom(
+                "a guided wingtip and a winglet are not aligned: the guide curves or the \
+                 winglet's sweep place their ends",
+            ));
+        }
     }
     Wingtip::deserialize(given)
         .map(|tip| Some(Box::new(tip)))
@@ -547,7 +706,11 @@ impl<P> Wingtip<P> {
     /// beside it.
     pub(super) fn alignment(&self) -> (Option<&TipAlignment<P>>, bool) {
         match self {
-            Self::Flat | Self::Beveled { .. } | Self::Rounded { .. } => (None, false),
+            Self::Flat
+            | Self::Beveled { .. }
+            | Self::Rounded { .. }
+            | Self::Guided { .. }
+            | Self::Winglet { .. } => (None, false),
             Self::Elliptical {
                 alignment,
                 termination_ratio,
@@ -570,7 +733,9 @@ impl<P> Wingtip<P> {
             | Self::Rounded { separate_body, .. }
             | Self::Elliptical { separate_body, .. }
             | Self::Raked { separate_body, .. }
-            | Self::Pointed { separate_body, .. } => *separate_body,
+            | Self::Pointed { separate_body, .. }
+            | Self::Guided { separate_body, .. }
+            | Self::Winglet { separate_body, .. } => *separate_body,
         }
     }
 
@@ -664,6 +829,38 @@ impl<P> Wingtip<P> {
                     .transpose()?,
                 offset: optional(f, "wingtip.offset", offset)?,
                 height: optional(f, "wingtip.height", height)?,
+                separate_body: *separate_body,
+            },
+            Self::Guided {
+                leading_guide,
+                trailing_guide,
+                profile,
+                separate_body,
+            } => Wingtip::Guided {
+                leading_guide: leading_guide.clone(),
+                trailing_guide: trailing_guide.clone(),
+                profile: profile.map_params(f)?,
+                separate_body: *separate_body,
+            },
+            Self::Winglet {
+                height,
+                cant_angle,
+                sweep_angle,
+                toe_angle,
+                chord,
+                profile,
+                twist_angle,
+                junction_radius,
+                separate_body,
+            } => Wingtip::Winglet {
+                height: optional(f, "wingtip.height", height)?,
+                cant_angle: optional(f, "wingtip.cant_angle", cant_angle)?,
+                sweep_angle: optional(f, "wingtip.sweep_angle", sweep_angle)?,
+                toe_angle: optional(f, "wingtip.toe_angle", toe_angle)?,
+                chord: optional(f, "wingtip.chord", chord)?,
+                profile: profile.map_params(f)?,
+                twist_angle: optional(f, "wingtip.twist_angle", twist_angle)?,
+                junction_radius: optional(f, "wingtip.junction_radius", junction_radius)?,
                 separate_body: *separate_body,
             },
         })

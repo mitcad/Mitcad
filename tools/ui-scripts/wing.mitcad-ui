@@ -14,9 +14,8 @@
 #      Edited again: a tip of its own, NACA 0012, OK.
 #   4. RootChord 400 mm: the wing with its taper and thickness follows. Undo
 #      goes back past the tip's profile; Redo brings it back.
-# Run by tools/ui-wing-test.sh (Linux), tools/ui-windows-wing-test.ps1
-# (Windows) and tools/ui-macos-wing-test.sh (macOS), each in the Floating
-# and the Docked layout.
+# Run by tools/ui-wing-test.sh (Linux), each in the Floating and the Docked
+# layout.
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 model-command '{"cmd":"add_parameter","name":"Span","expression":"800 mm","unit":"mm"}'

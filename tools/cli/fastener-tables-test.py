@@ -97,7 +97,7 @@ EXPECTED = {
     "iso4026": (356, "M3x3", "M24x60 A4-21H", "M5x10"),
     "iso4027": (356, "M3x3", "M24x60 A4-21H", "M5x10"),
     "iso4028": (340, "M3x4", "M24x60 A4-21H", "M5x12"),
-    "iso7380-1": (343, "M3x6", "M16x50 A4-70", "M5x20"),
+    "iso7380-1": (357, "M3x6", "M16x50 A4-70", "M5x20"),
     "pan-head-screw": (1228, "M2x3 Phillips", "M10x80 Slotted A4-70", "M5x12 Phillips"),
     "iso7379": (95, "6x10", "25x120", "8x20"),
     "iso7049": (360, "ST2.2x4.5", "ST6.3x38 DIN 7981 A4-20H", "ST3.5x19"),
@@ -108,13 +108,15 @@ EXPECTED = {
     "iso4014": (1122, "M1.6x12", "M24x2x240 A4-70", "M5x40"),
     "countersunk-head-screw": (880, "M2x3 Phillips", "M10x60 Torx A4-70", "M5x12 Phillips"),
     "iso14579": (1127, "M2x3", "M20x200 A4-70", "M5x16"),
+    # mitcad#7472.
+    "din7984": (352, "M3x6", "M12x120 A4-70", "M5x20"),
 }
 METRIC = ["iso4762", "iso4017", "iso10642", "iso4032", "iso7089"]
 INCH = ["inch-hex-cap-screw", "inch-hex-nut", "inch-plain-washer"]
 # The screws of mitcad#6003 and mitcad#6122, after the others; the tapping
 # screws only with their sizes (ST2.2 to ST6.3).
 NEW = ["iso4029", "iso4026", "iso4027", "iso4028", "iso7380-1", "pan-head-screw", "iso7379", "iso7049", "iso7050",
-       "din464", "din653", "iso4014", "countersunk-head-screw", "iso14579"]
+       "din464", "din653", "iso4014", "countersunk-head-screw", "iso14579", "din7984"]
 TAPPING = ["iso7049", "iso7050"]
 
 # Each component's standards (mitcad#949), in the order of its `standard`.
@@ -141,6 +143,7 @@ STANDARDS = {
     "iso4014": ["ISO 4014"],
     "countersunk-head-screw": ["ISO 7046-1", "ISO 2009", "ISO 14581"],
     "iso14579": ["ISO 14579"],
+    "din7984": ["DIN 7984"],
 }
 # The standards a row may name: the component's, and its fine pitch
 # standard's (mitcad#6003), last.
@@ -148,8 +151,9 @@ FINE = {"iso4762": "ISO 12474", "iso4017": "ISO 8676", "iso4032": "ISO 8673", "i
 
 # The rows of mitcad#6003 that no standard has (mitcad#6122), kept as
 # non-standard: component, the rows. The socket head and hexagon head
-# screws have others too (the suppliers' lengths). No other component has
-# a non-standard row.
+# screws have others too (the suppliers' lengths). The button head screws'
+# are those a slot profiles' supplier names for its connectors
+# (mitcad#7472). No other component has a non-standard row.
 NON_STANDARD_ROWS = {
     "iso4762": ["M24x2x220", "M24x2x240"],
     "iso4017": ["M16x1.5x180", "M16x1.5x200"],
@@ -161,6 +165,7 @@ NON_STANDARD_ROWS = {
     "iso7050": ["ST4.8x38"],
     "din464": ["M8x40", "M10x16", "M10x45", "M10x50"],
     "din653": ["M4x6", "M5x8", "M6x10", "M8x12", "M10x16", "M10x45", "M10x50"],
+    "iso7380-1": ["M6x14", "M8x18"],
 }
 
 # Each component's selectors and designation pattern, but the inch ones
@@ -209,6 +214,7 @@ MATERIALS = {
                                "Torx": MACHINE_MATERIALS},
     "iso14579": ["Steel 12.9, plain", "Steel 8.8, zinc plated", "Steel 8.8, plain", "Steel 10.9, zinc plated",
                  "Steel 10.9, plain", "Stainless steel A2-70", "Stainless steel A4-70"],
+    "din7984": ["Steel 8.8, zinc plated", "Steel 8.8, plain", "Stainless steel A2-70", "Stainless steel A4-70"],
 }
 # Each strength class's physical material: least tensile strength, yield
 # strength (MPa, None: no standard gives one), density (g/cm3).
@@ -976,6 +982,8 @@ CHECKED_VALUES = [
     ("ISO14581", "M10", (18.3, 5, 8.95, 2.41)),
     ("ISO14579", "M8", (13, 8, 7.95, 2.92)),
     ("ISO14579", "M16", (24, 16, 15.7, 6.62)),
+    ("DIN7984", "M6", (10, 4, 4, 3)),
+    ("DIN7984", "M12", (18, 7, 8, 5)),
 ]
 # The pitches of ISO 1478 and the C point's length of ISO 7049.
 CHECKED_TAPPING = {"ST2.2": (0.8, 2), "ST2.9": (1.1, 2.6), "ST3.5": (1.3, 3.2), "ST4.2": (1.4, 3.7),
@@ -998,11 +1006,12 @@ CHECKED_LENGTHS = [
     ("countersunk-head-screw", "M8", "ISO 7046-1", "Phillips", 10, 60),
     ("countersunk-head-screw", "M4", "ISO 14581", "Torx", 5, 40),
     ("iso14579", "M12", "ISO 14579", None, 20, 120),
+    ("din7984", "M6", "DIN 7984", None, 10, 70),
 ]
 
 # The head types' groups (mitcad#6003): category, its components.
 GROUPS = {
-    "socket-head-screws": ["iso4762", "iso14579"],
+    "socket-head-screws": ["iso4762", "iso14579", "din7984"],
     "hexagon-head-screws": ["iso4017", "inch-hex-cap-screw", "iso4014"],
     "countersunk-screws": ["iso10642", "iso7050", "countersunk-head-screw"],
     "button-head-screws": ["iso7380-1"],
@@ -1145,9 +1154,12 @@ def check_more(g, items, libraries):
             elif sid in ("din464", "din653"):
                 check(v["d"] < v.get("ds", v["dk"]) <= v["dk"] and v.get("c", 0) < v["k"],
                       f"{where}: no thumb screw {v}")
+            elif sid == "din7984":
+                check(v["d"] < v["dk"] and v["s"] < v["dk"] and v["t"] < v["k"], f"{where}: no low head {v}")
             elif sid == "iso7380-1":
-                # The rounding (0.6 k) clear of the socket's corners.
-                check(v["dk"] / 2 - 0.6 * v["k"] > v["s"] / math.sqrt(3) and v["t"] < v["k"],
+                # The dome's flat top (radius 0.65 s) clear of the socket's
+                # corners and inside the head.
+                check(v["dk"] / 2 > 0.65 * v["s"] > v["s"] / math.sqrt(3) and v["t"] < v["k"],
                       f"{where}: no button head {v}")
             if sid in TAPPING:
                 check(v["lp"] < v["L"] - v["k"] if sid == "iso7049" else True, f"{where}: point {v}")

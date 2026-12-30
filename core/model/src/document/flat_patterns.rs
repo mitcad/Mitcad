@@ -10,15 +10,18 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::sheet_walls::Picked;
 use super::{Added, Document, ModelError, PreviewReport, invalid};
 use crate::features::{FeatureDef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
-use crate::kernel::Kernel;
+use crate::kernel::{Curve3, Kernel};
 use crate::sheet::bend_order;
 use crate::sheet::flat::{self, FlatFailure, FlatPattern, FlatPatternDef};
 use crate::sheet::folding::{FoldingPlan, Source};
+use crate::sheet::pick::EdgeEnds;
 use crate::sheet::process::SheetProcess;
 use crate::sheet::{BendId, EdgeChange, FeatureWords, PanelId, SheetDomainRef, SheetReferenceSide};
+use crate::topo::TopoName;
 
 /// The last evaluation of each body's Flat Pattern, by its fingerprint. It
 /// is separate from modelling results: evaluating a pattern changes no state.
@@ -885,7 +888,32 @@ impl<K: Kernel> Document<K> {
         stored: Option<&crate::sheet::BoundaryRef>,
     ) -> Result<Value, String> {
         let (state, thickness) = self.sheet_at(body)?;
-        let answer = crate::sheet::pick::reference_kept(state, thickness, face, edge, at, stored);
+        let mut answer =
+            crate::sheet::pick::reference_kept(state, thickness, face, edge, at, stored);
+        // A wall an ordinary feature named (mitcad#7820), and one the body
+        // has under another name than the sheet's or in one with more.
+        let picked = Picked {
+            body,
+            face,
+            edge,
+            at,
+        };
+        match &mut answer {
+            Err(_) => {
+                if let Some(placed) = self.placed_wall(state, thickness, picked, stored) {
+                    return placed.map_err(|e| self.pick_refusal(state, &e));
+                }
+            }
+            Ok(found) => match (face, stored) {
+                (_, None) => self.add_whole_wall(state, thickness, picked, found),
+                (Some(face), Some(stored)) if found.get("boundary").is_some() => {
+                    if let Some(name) = self.wall_on_body(state, thickness, body, face, stored) {
+                        found["face"] = json!(name);
+                    }
+                }
+                _ => {}
+            },
+        }
         // An edge between the walls of two panels that its names do not
         // place (mitcad#3520: a wall's side named after the panel whose
         // side lies in one plane with it) is placed by where it runs too.
@@ -965,7 +993,10 @@ impl<K: Kernel> Document<K> {
     /// each stored corner of a Corner Round or Corner Chamfer lies on in
     /// the body at the marker (between two walls, or between a wall and
     /// the side of a bend for a corner beside a bend), null for a corner
-    /// the body has no edge for. An edit highlights the corners by them.
+    /// the body has no edge for. A corner at a wall an ordinary feature
+    /// named is found by where its edge runs (mitcad#7835), as
+    /// [`Self::sheet_reference_json`] finds it. An edit highlights the
+    /// corners by them.
     pub fn sheet_corner_edges_json(
         &self,
         body: BodyUid,
@@ -989,11 +1020,35 @@ impl<K: Kernel> Document<K> {
                 .ok()?;
             Some(on.point)
         };
+        // Every named edge with its ends, read once, for the corners the
+        // names do not tell (mitcad#7835).
+        let read = std::cell::OnceCell::new();
+        let ends = || {
+            read.get_or_init(|| self.edge_ends(shape).unwrap_or_default())
+                .as_slice()
+        };
         let edges: Vec<Option<String>> = corners
             .iter()
-            .map(|corner| crate::sheet::pick::corner_edge(state, thickness, corner, &names, &at))
+            .map(|corner| {
+                crate::sheet::pick::corner_edge(state, thickness, corner, &names, &at, &ends)
+            })
             .collect();
         Ok(json!({"body": body, "edges": edges}))
+    }
+
+    /// The named open edges of a body with their ends; None without the body
+    /// and where the kernel lists no curves.
+    fn edge_ends(&self, shape: Option<&K::Shape>) -> Option<Vec<EdgeEnds>> {
+        let edges = self.kernel().named_edge_curves(shape?).ok()?;
+        let ends = |(name, curve): (TopoName, Curve3)| {
+            let (start, end) = mitcad_model_base::curves::curve_ends(&curve)?;
+            matches!(name, TopoName::Edge(_)).then(|| EdgeEnds {
+                name: name.to_string(),
+                start,
+                end,
+            })
+        };
+        Some(edges.into_iter().filter_map(ends).collect())
     }
 
     /// The `sheet_flange_corners` query (mitcad#1877): the corners a

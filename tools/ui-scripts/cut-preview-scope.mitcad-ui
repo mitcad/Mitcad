@@ -16,8 +16,7 @@
 #   3. Revolve1 and Combine1 edited the same way: Upper's two blocks, then
 #      Lower's too. Combine's tool body, taken away, is outlined and is
 #      never what is removed.
-# Run by tools/ui-cut-preview-scope-test.sh (Linux) and
-# tools/ui-windows-cut-preview-scope-test.ps1 (Windows, Docked).
+# Run by tools/ui-cut-preview-scope-test.sh (Linux) (Windows, Docked).
 wait-idle
 window-resize 1400 990
 expect-model-bodies 3 23303.0089
@@ -35,7 +34,7 @@ wait-log '^Extrude Profiles: 1 profile' 20
 wait-idle
 # Cut before All: a new body has nothing to go through.
 click-logged '^Panel Extrude input operation at '
-key Home Down Down Return
+key Home Down Down Down Return
 expect-ever 'Extrude: (automatic )?Operation = Cut'
 qt-choice input_extent 'All'
 wait-log '^Extrude: Extent = All' 20

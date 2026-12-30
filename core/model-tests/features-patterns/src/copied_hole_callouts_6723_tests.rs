@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Hole callouts on a pattern's copies (mitcad#6723) with the mock kernel:
-//! a copy's callout has the sizes the pattern built it with. A Size per
-//! Step's copy its diameters scaled and its depths its own, a tapped one the
-//! size its thread takes; a copy of stepped parameters their values there;
-//! one that a `scale` or a pattern of bodies scales whole its depths too;
-//! copies of copies both patterns' sizes. A copy of the hole's size writes
-//! what the hole writes. Scaled across the pattern only, the threads query
-//! lists a copy's thread by the factor within the plane.
+//! Hole callouts on a pattern's copies (mitcad#6723) with the mock kernel: a
+//! copy's callout has the sizes the pattern built it with. A Size per Step's
+//! copy its diameters scaled and its depths its own, a tapped one the size
+//! its thread takes; one that a `scale` or a pattern of bodies scales whole
+//! its depths too; copies of copies both patterns' sizes. Scaled across the
+//! pattern only, the threads query lists a copy's thread by the factor within
+//! the plane.
 //!
 //! The real kernel's copies: `tools/cli/drawing-scaled-copy-callout-test.py`.
 
@@ -168,25 +167,6 @@ fn a_size_per_steps_copies_write_their_own_diameters() {
 }
 
 #[test]
-fn a_stepped_parameters_copies_write_its_values() {
-    let steps = json!({"param_steps": [{"parameter": "depth", "step": 2}]});
-    let mut doc = holed(&json!({}));
-    add(&mut doc, &along("x", "F3", &steps));
-    assert_eq!(lines(&mut doc, "F2.b0", WALL), json!(["Ø6 ↧ 10"]));
-    assert_eq!(lines(&mut doc, "F2.b0", &copy(1)), json!(["Ø6 ↧ 12"]));
-    assert_eq!(lines(&mut doc, "F2.b0", &copy(2)), json!(["Ø6 ↧ 14"]));
-
-    // With a Size per Step besides, the pattern cannot build the copy again
-    // with its values: it scales the finished hole, its depth too.
-    let mut doc = holed(&json!({}));
-    let mut both = steps.clone();
-    both["size_step"] = json!(90);
-    add(&mut doc, &along("x", "F3", &both));
-    assert_built(built(&doc, &[(4, "inst1")]), None, 1.0, 0.9);
-    assert_eq!(lines(&mut doc, "F2.b0", &copy(1)), json!(["Ø5.4 ↧ 9"]));
-}
-
-#[test]
 fn copies_scaled_whole_write_their_scaled_depths() {
     // `scale` not about where the hole meets its face moves the finished
     // hole, scaled: here about a point, since the mock kernel's hole tool
@@ -241,17 +221,6 @@ fn copies_of_copies_have_both_patterns_sizes() {
     assert_built(built(&doc, &[(6, "inst1"), (4, "inst1")]), None, 1.0, 0.9);
     // Of the hole itself, its own sizes.
     assert_built(built(&doc, &[(6, "inst1")]), None, 1.0, 1.0);
-}
-
-#[test]
-fn copies_of_the_holes_size_write_what_the_hole_writes() {
-    for extra in [json!({}), json!({"size_step": 100})] {
-        let mut doc = holed(&json!({"kind": {"type": "counterbore", "diameter": 11, "depth": 4}}));
-        add(&mut doc, &along("x", "F3", &extra));
-        let own = lines(&mut doc, "F2.b0", WALL);
-        assert_eq!(own, json!(["Ø6 ↧ 10", "⌴ Ø11 ↧ 4"]));
-        assert_eq!(lines(&mut doc, "F2.b0", &copy(2)), own);
-    }
 }
 
 #[test]

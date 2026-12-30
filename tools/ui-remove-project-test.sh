@@ -4,8 +4,7 @@
 # check-all sources: core/vcs core/model/src/file core/model-leaves/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs tools/cli
 # Remove Project and New Project's Create in a New Subfolder (mitcad#1562)
 # through the real UI, by the shared driver script
-# tools/ui-scripts/remove-project.mitcad-ui (the Windows counterpart is
-# tools/ui-windows-remove-project-test.ps1). A folder of the projects folder
+# tools/ui-scripts/remove-project.mitcad-ui. A folder of the projects folder
 # with two designs, one in a subfolder, and another file (no project):
 #   1. New Project on it says that the folder and everything below it become
 #      the project, with its 2 designs, and offers Create in a New Subfolder.

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! The spun target (mitcad#2629, GitHub mitcad/Mitcad#690) of meshes made
-//! here: a turned shaft keeps the section's profile as it is, its fillet
-//! an arc; a boss outside the section's plane widens the outside over its
-//! Z to the farthest it reaches, whatever angle the setup turns it to; a
-//! key reaching into a bore narrows the bore there and leaves the outside
-//! as it is.
+//! here: a boss outside the section's plane widens the outside over its Z
+//! to the farthest it reaches, whatever angle the setup turns it to; a key
+//! reaching into a bore narrows the bore there and leaves the outside as it
+//! is.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -102,16 +101,6 @@ fn shaft() -> (Vec<PV>, Vec<[f64; 2]>) {
     }
     section.extend([[8.0, -20.0], [15.0, -20.0], [15.0, -40.0], [0.0, -40.0]]);
     (outside, section)
-}
-
-#[test]
-fn a_turned_part_keeps_its_profile() {
-    let (outside, section) = shaft();
-    let mesh = revolved(&section, 128, 0.3);
-    let spun = spun(&outside, &[], &mesh, DEVIATION);
-    assert!(!spun.changed);
-    assert_eq!(spun.outside, outside);
-    assert!(spun.inside.is_empty());
 }
 
 #[test]

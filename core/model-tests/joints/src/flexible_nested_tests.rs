@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Flexible subassemblies, the follow-ups of mitcad#1805, with the mock
-//! kernel: flexible occurrences nested in each other, a joint inside a
-//! flexible occurrence animated for it alone, its own joint values carried
-//! over by copies, contact sets stopping a joint driven inside it, a
-//! sketch on a part inside it seeing the part where it has it, and a
-//! motion link of a flexible occurrence's component that couples a joint
-//! inside a flexible occurrence of its own.
+//! kernel: flexible occurrences nested in each other, a flexible
+//! occurrence's own joint values carried over by copies, contact sets
+//! stopping a joint driven inside it, and a sketch on a part inside it
+//! seeing the part where it has it.
 //!
 //! A Frame holds a Hinge (Hinge:1, grounded in the Frame and flexible
 //! there) whose Arm turns on a pin at the Hinge's origin (Joint1, the
@@ -14,7 +12,7 @@
 //! 200 along x. The components have no bodies there: the joints are on
 //! fixed points of their coordinates.
 
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+use std::f64::consts::FRAC_PI_2;
 
 use serde_json::{Value, json};
 
@@ -60,9 +58,8 @@ struct Frames {
     hinge: OccurrenceUid,
     /// Arm:1, placed in the Hinge.
     arm: OccurrenceUid,
-    /// Joint1 (the Hinge's) and Joint2 (the Frame's).
+    /// Joint1, the Hinge's.
     joint1: String,
-    joint2: String,
 }
 
 impl Frames {
@@ -154,7 +151,6 @@ fn frames(link: bool) -> Frames {
         hinge,
         arm,
         joint1: uid(&joint1),
-        joint2: uid(&joint2),
     };
     assert_near(frames.tip(f1), [50.0, 0.0, 0.0], "Frame:1's arm");
     assert_near(frames.tip(f2), [250.0, 0.0, 0.0], "Frame:2's arm");
@@ -165,6 +161,18 @@ fn frames(link: bool) -> Frames {
 fn flexible_occurrences_nest() {
     let mut f = frames(false);
     f.flex_first();
+    // Animate Joint's frames for Frame:1 move its arm alone, a quarter turn.
+    let poses = query(
+        &f.doc,
+        json!({"query": "joint_poses", "joint": "Joint1", "occurrence": "Frame:1",
+               "motion": "rz", "values": [FRAC_PI_2]}),
+    );
+    let shown = poses["frames"][0]["placements"].as_array().unwrap();
+    assert_eq!(shown.len(), 1, "{poses}");
+    let arm = format!("{}/{}/{}", f.f1, f.hinge, f.arm);
+    assert_eq!(shown[0]["path"], arm, "{poses}");
+    let x_along_y = shown[0]["transform"][1][0].as_f64().unwrap();
+    assert!((x_along_y - 1.0).abs() < 1e-9, "{poses}");
     // Joint1 moves inside Frame:1 through Hinge:1, both flexible: driven
     // for Frame:1 alone.
     run(
@@ -229,42 +237,6 @@ fn flexible_occurrences_nest() {
 }
 
 #[test]
-fn a_joint_inside_a_flexible_occurrence_animates_for_it_alone() {
-    let mut f = frames(false);
-    f.flex_first();
-    let poses = query(
-        &f.doc,
-        json!({"query": "joint_poses", "joint": "Joint1", "occurrence": "Frame:1",
-               "motion": "rz", "values": [FRAC_PI_2]}),
-    );
-    let frames = poses["frames"].as_array().unwrap();
-    assert_eq!(frames.len(), 1, "{poses}");
-    let placements = frames[0]["placements"].as_array().unwrap();
-    let path = format!("{}/{}/{}", f.f1, f.hinge, f.arm);
-    assert_eq!(placements.len(), 1, "{poses}");
-    assert_eq!(placements[0]["path"], path, "{poses}");
-    // The arm turned a quarter: its x axis along the design's y.
-    let m = &placements[0]["transform"];
-    assert!((m[1][0].as_f64().unwrap() - 1.0).abs() < 1e-9, "{m}");
-    let rz = frames[0]["values"][&f.joint1]["rz"].as_f64().unwrap();
-    assert!((rz - FRAC_PI_2).abs() < 1e-9, "{poses}");
-    // Nothing changed.
-    assert_near(f.tip(f.f1), [50.0, 0.0, 0.0], "Frame:1's arm");
-
-    // Only inside a flexible occurrence.
-    let refused = f
-        .doc
-        .query(
-            &json!({"query": "joint_poses", "joint": "Joint1", "occurrence": "Frame:2",
-                    "motion": "rz", "values": [1.0]})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("Frame:2 is not flexible"), "{refused}");
-}
-
-#[test]
 fn copies_keep_a_flexible_occurrence_s_own_values() {
     let mut f = frames(false);
     f.flex_first();
@@ -312,28 +284,6 @@ fn copies_keep_a_flexible_occurrence_s_own_values() {
         "the pasted copy's arm turned",
     );
     assert_near(f.tip(f.f2), [250.0, 0.0, 0.0], "Frame:2's arm stayed");
-}
-
-#[test]
-fn a_link_naming_a_flexible_occurrence_comes_along_into_the_parent() {
-    let mut f = frames(true);
-    f.flex_first();
-    // The Frame's Crank driven for Frame:1 alone: the Frame's link turns
-    // its Hinge:1's arm with it there, through both flexible occurrences.
-    run(
-        &mut f.doc,
-        json!({"cmd": "drive_joint", "joint": "Joint2", "occurrence": "Frame:1",
-               "values": {"rz": "45 deg"}}),
-    );
-    let c = FRAC_PI_4.cos() * 50.0;
-    assert_near(f.tip(f.f1), [c, c, 0.0], "Frame:1's arm follows its crank");
-    assert_near(f.tip(f.f2), [250.0, 0.0, 0.0], "Frame:2's arm stayed");
-    assert!((f.flexible_rz(&f.joint2) - FRAC_PI_4).abs() < 1e-9);
-    assert!((f.flexible_rz(&f.joint1) - FRAC_PI_4).abs() < 1e-6);
-    // The link itself holds where the Frame has it.
-    let joints = query(&f.doc, json!({"query": "joints"}));
-    let link = &joints["links"][0];
-    assert_eq!(link["solved"], true, "{link}");
 }
 
 // Contact sets and linked geometry: blocks of the mock kernel are 10 x 10

@@ -46,8 +46,9 @@ namespace mitcad {
 void MainWindow::createCloud() {
   CloudController::Host host;
   // A title block being edited too (mitcad#6418): a newer version does not
-  // take the design's place while its changes are open.
-  host.modified = [this] { return modelBusy() || isModified() || titleBlockChanged(); };
+  // take the design's place while its changes are open. What its opening
+  // alone changed is made again (mitcad#7823).
+  host.modified = [this] { return modelBusy() || hasOwnChanges() || titleBlockChanged(); };
   host.status = [this](const QString& message, bool error) {
     if (error) {
       showError(message);
@@ -75,7 +76,7 @@ void MainWindow::createCloud() {
   };
   host.reload = [this](const QString& path) {
     onceReadable(*this, this, [this, path] {
-      if (isModified() || titleBlockChanged()) {
+      if (hasOwnChanges() || titleBlockChanged()) {
         return;
       }
       QString error;
@@ -163,7 +164,9 @@ void MainWindow::createCloud() {
   // computer or MitCad Cloud lets the account download one (mitcad#7161).
   PipingLibraries& piping = PipingLibraries::instance();
   connect(&piping, &PipingLibraries::shownChanged, this, [this](bool shown) {
-    m_registry->setOffered(PipingLibraries::commandId(), shown);
+    for (const QString& id : PipingLibraries::commandIds()) {
+      m_registry->setOffered(id, shown);
+    }
     updateActions();
   });
   connect(m_cloud, &CloudController::accountChanged, this,

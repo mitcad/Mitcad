@@ -30,6 +30,4 @@ keeps ([the API reference](../../core/model-api/src/reference/drawing-views.md#h
 - **Logged**: `Drawing hidden edges of view <n>: <name> | <name>` when the
   list opens, `Drawing hidden edge marked: <name>`; the choices themselves in
   `Drawing lines: …`, ending with `hidden`.
-- **Tests**: ui-drawing-hide-edge (Linux) and app.ui-windows-drawing-hide-edge
-  on the shared steps `tools/ui-scripts/drawing-hide-edge.mitcad-ui`;
-  `app/tests/drawing_tools.cpp` (the commands and the names).
+- **Tests**: `core/model-tests` hide_edge_6952_tests.rs, `app/tests/drawing_tools.cpp` (the commands and the names).

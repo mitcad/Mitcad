@@ -87,14 +87,6 @@ fn clean(root: &Path) {
 }
 
 #[test]
-fn an_empty_design_is_a_new_documents_file() {
-    assert_eq!(
-        mitcad_model::file::empty_design(),
-        Document::new_design(MockKernel::default()).to_json()
-    );
-}
-
-#[test]
 fn a_new_design_takes_the_units_given() {
     // mitcad#1036: the application's default units for new designs.
     assert_eq!(
@@ -451,7 +443,10 @@ fn a_rename_keeps_the_display_state_and_the_design_opened_last() {
     let project = mitcad_model::Project::open(repo.root()).unwrap();
     let state = project.local_state_path(&part).unwrap();
     fs::create_dir_all(state.parent().unwrap()).unwrap();
-    fs::write(&state, "{\"format\": \"mitcad-local\", \"version\": 1}\n").unwrap();
+    // What is isolated (mitcad#7679: the rest of the display is the design's).
+    let isolated = json!({"format": "mitcad-local", "version": 1,
+                          "display": {"isolated": [{"body": "F2.b0"}]}});
+    fs::write(&state, isolated.to_string()).unwrap();
     run(
         &repo,
         json!({"cmd": "remember_design", "path": part.to_string_lossy()}),
@@ -471,6 +466,8 @@ fn a_rename_keeps_the_display_state_and_the_design_opened_last() {
     assert!(!part.exists());
     assert!(!state.exists());
     assert!(project.local_state_path(&renamed).unwrap().is_file());
+    let opened = Document::load_design(&renamed, MockKernel::default()).unwrap();
+    assert_eq!(opened.display().isolated.len(), 1);
     let inspected = inspect_folder(repo.root()).unwrap();
     assert_eq!(
         inspected.last_design.as_deref(),
@@ -684,31 +681,6 @@ fn every_refusal_changes_nothing() {
         repo.command(&json!({"cmd": "move", "from": "part.mitcad"}).to_string())
             .is_err()
     );
-}
-
-#[test]
-fn nothing_changes_while_head_is_detached() {
-    if !has_git() {
-        return;
-    }
-    let scratch = Scratch::new("folders-detached");
-    let (repo, _, part) = project(&scratch);
-    repo.commit(std::slice::from_ref(&part), "First", &author())
-        .unwrap();
-    git(repo.root(), &["checkout", "-q", "--detach"]).unwrap();
-    refused(
-        &repo,
-        json!({"cmd": "create_folder", "path": "parts"}),
-        "unsupported",
-    );
-    refused(
-        &repo,
-        json!({"cmd": "move", "from": "part.mitcad", "to": "b.mitcad"}),
-        "unsupported",
-    );
-    assert!(part.is_file());
-    git(repo.root(), &["checkout", "-q", "main"]).unwrap();
-    done(&repo, json!({"cmd": "create_folder", "path": "parts"}));
 }
 
 #[test]

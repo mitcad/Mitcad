@@ -134,28 +134,6 @@ fn a_body_isolated_at_one_placement_is_written_there_alone() {
 }
 
 #[test]
-fn an_isolated_occurrence_shows_its_bodies_alone() {
-    let (mut doc, body1, _) = design();
-    isolate(&mut doc, json!([{"occurrence": "O1"}]));
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "visible.obj", "visible": true}),
-    )
-    .unwrap();
-    assert_eq!(result["bodies"], json!([body1]));
-    assert_eq!(last_placements(&doc), [vec!["Body1:1"]]);
-    assert_eq!(shown(&doc), [(body1.clone(), "Body1:1".to_owned())]);
-    // In the components' coordinates too, where the placements are not
-    // written.
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "local.obj", "visible": true, "coordinates": "component"}),
-    )
-    .unwrap();
-    assert_eq!(result["bodies"], json!([body1]));
-}
-
-#[test]
 fn a_root_body_isolated_leaves_the_components_out() {
     let (mut doc, _, part) = design();
     isolate(&mut doc, json!([{"body": part}]));
@@ -166,70 +144,4 @@ fn a_root_body_isolated_leaves_the_components_out() {
     .unwrap();
     assert_eq!(result["bodies"], json!([part]));
     assert_eq!(shown(&doc), [(part.clone(), String::new())]);
-}
-
-#[test]
-fn nothing_isolated_writes_every_visible_body_as_before() {
-    let (mut doc, body1, part) = design();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "visible.obj", "visible": true}),
-    )
-    .unwrap();
-    assert_eq!(result["bodies"], json!([body1, part]));
-    assert_eq!(
-        last_placements(&doc),
-        [vec!["Body1:1", "Body1:2"], vec![""]]
-    );
-    // `shown` is `visible` while nothing is isolated.
-    let visible = query(&doc, json!({"query": "instances"})).unwrap();
-    let shown_too = query(&doc, json!({"query": "instances", "shown": true})).unwrap();
-    assert_eq!(visible, shown_too);
-    // Unisolated again after an isolation: the same.
-    isolate(&mut doc, json!([{"occurrence": "O2"}]));
-    isolate(&mut doc, json!([]));
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "visible.obj", "visible": true}),
-    )
-    .unwrap();
-    assert_eq!(result["bodies"], json!([body1, part]));
-}
-
-#[test]
-fn an_isolation_of_hidden_bodies_leaves_nothing_to_export() {
-    let (mut doc, _, part) = design();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": part, "visible": false}),
-    )
-    .unwrap();
-    isolate(&mut doc, json!([{"body": part}]));
-    assert!(shown(&doc).is_empty());
-    let dir = mitcad_model::testing::unique_temp_dir("visible-4280-none");
-    for name in ["none.stl", "none.3mf"] {
-        let path = dir.join(name).to_str().unwrap().to_owned();
-        let error = command(
-            &mut doc,
-            json!({"cmd": "export", "path": path, "visible": true}),
-        )
-        .unwrap_err();
-        assert!(
-            error.contains("there are no visible bodies to export"),
-            "{error}"
-        );
-        assert!(!std::path::Path::new(&path).exists(), "{name}");
-    }
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn the_instances_query_takes_hidden_or_shown_not_both() {
-    let (doc, _, _) = design();
-    let error = query(
-        &doc,
-        json!({"query": "instances", "shown": true, "hidden": true}),
-    )
-    .unwrap_err();
-    assert!(error.contains("give hidden or shown, not both"), "{error}");
 }

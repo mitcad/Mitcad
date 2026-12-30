@@ -24,7 +24,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-spline-handles.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-spline-handles.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-spline-handles.mitcad-ui
@@ -55,9 +55,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the handle picks, the model checks and the undo ran"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI sketch spline handle dimensions and constraints'

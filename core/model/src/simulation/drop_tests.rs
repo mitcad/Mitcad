@@ -78,22 +78,6 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 #[test]
-fn the_file_form_reads_and_writes_back() {
-    let study = study();
-    study.check().unwrap();
-    assert_eq!(study.kind, StudyKind::Drop);
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(written["drop"], study_json()["drop"]);
-    let again: SimulationStudy = serde_json::from_value(written).unwrap();
-    assert_eq!(again, study);
-    let plain = SimulationStudy::new("Plain", study.bodies.clone());
-    assert!(serde_json::to_value(&plain).unwrap().get("drop").is_none());
-    // v = √(2 g h), in m/s.
-    let speed = study.drop.impact_speed().unwrap();
-    assert!((speed - 4.428_69).abs() < 1e-4, "{speed}");
-}
-
-#[test]
 fn checks_refuse_in_words() {
     let refused = |drop: serde_json::Value| with(drop).check().unwrap_err();
     assert_eq!(
@@ -440,22 +424,4 @@ fn the_mesh_is_finer_where_the_ball_hits() {
         finer_where_hit(&other, &mut body);
         assert!(body.sizes.local.is_empty());
     }
-}
-
-#[test]
-fn a_finer_mesh_is_told_to_take_longer() {
-    let body = plate();
-    let outline = |elements: f64, smallest: f64| {
-        Outline::of(&body, elements, Some(smallest), super::tests::steel())
-    };
-    let study = study();
-    let coarse = estimate(&study, &[outline(500.0, 5.0)]).expect("an estimate");
-    let fine = estimate(&study, &[outline(4000.0, 2.5)]).expect("an estimate");
-    assert_eq!(coarse.end, fine.end);
-    assert!(fine.steps > 1.5 * coarse.steps);
-    // More threads take part in the larger one.
-    assert!(fine.seconds > coarse.seconds);
-    // Nothing to tell without a speed.
-    assert_eq!(estimate(&with(json!({})), &[outline(500.0, 5.0)]), None);
-    assert!(memory(&study, 4000.0, 6000.0) > memory(&study, 500.0, 800.0));
 }

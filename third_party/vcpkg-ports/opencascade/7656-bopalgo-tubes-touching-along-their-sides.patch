@@ -1,0 +1,168 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::ForceInterfEE: a piece of an edge that goes the long way
+round between two vertices is not taken for a short one between them
+(mitcad#7656).
+
+The case: two pieces of a closed 12 mm bar whose layers lie 12 mm apart, so
+that the tubes touch along their sides. One has a circle between its straight
+part and its bend; the other has a mitre there whose corner vertex is 0.0775 mm
+wide and lies 0.48 mm from the touching point, 0.04 mm from the circle. The
+union lost one of the two, whichever came first, without an error, and the
+first cut by the second was empty.
+
+The origin: the wide vertex splits the circle into a piece of 0.48 mm and one
+of 37 mm, both between the same two vertices, as is a piece of the mitre.
+ForceInterfEE looks among such pieces for those that are one edge, with twice
+the widest vertex's tolerance added (0.155 mm).
+- IntTools_EdgeEdge asks one way only: of 24 points on the mitre's 0.48 mm, 16
+  are within 0.155 mm of the long piece, near its two ends, and more than a half
+  is enough. Without that quick check its general search finds the same two
+  zones and, as they meet on the mitre, makes one of them with all of the long
+  piece between. So the long piece joined the common block of the short ones
+  and got their edge, the face that ended on the circle could not be closed, and
+  its solid was dropped.
+- The added tolerance is left out where the two run at more than 25 degrees to
+  each other, measured at the middle of the first one's range. More than a half
+  of the mitre's range is within its wide vertex, where the curve turns back
+  on itself (a little over 25 degrees there, 4 before the vertex). With the
+  mitre first the short pieces stayed two edges, and its own solid was dropped.
+
+Now two pieces are one edge only when each lies along the other: more than a
+half of the 24 points of either within the tolerance of the other, its ends
+included (IsAlong). And where the middle of the range lies within a vertex, the
+angle is measured in the middle of what the two vertices leave of the piece
+(MiddleBetweenVertices); everywhere else in the middle of the range, as before.
+No tolerance is added or changed; the share of points and their number are the
+quick check's own.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7656.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 1220aca3..94497884 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -1086,6 +1086,92 @@ static bool AreEdgesApart(
+   return false;
+ }
+ 
++//=======================================================================
++// function: MiddleBetweenVertices
++// purpose : (mitcad#7656) The parameter in the middle of a pave block's range;
++//           where that lies within a vertex at its ends, the one in the middle
++//           of what the two vertices leave of the edge. Within a vertex's
++//           tolerance the curve may run anywhere, back along itself too.
++//=======================================================================
++static double MiddleBetweenVertices(const occ::handle<BOPDS_PaveBlock>&  thePB,
++                                    const BOPDS_PDS&                     theDS,
++                                    const occ::handle<IntTools_Context>& theContext)
++{
++  int nV1, nV2;
++  thePB->Indices(nV1, nV2);
++  const TopoDS_Edge&   aE  = TopoDS::Edge(theDS->Shape(thePB->OriginalEdge()));
++  const TopoDS_Vertex& aV1 = TopoDS::Vertex(theDS->Shape(nV1));
++  const TopoDS_Vertex& aV2 = TopoDS::Vertex(theDS->Shape(nV2));
++  double               aT1, aT2;
++  thePB->Range(aT1, aT2);
++  //
++  const gp_Pnt aPm = BRepAdaptor_Curve(aE).Value(0.5 * (aT1 + aT2));
++  if (aPm.Distance(BRep_Tool::Pnt(aV1)) > BRep_Tool::Tolerance(aV1)
++      && aPm.Distance(BRep_Tool::Pnt(aV2)) > BRep_Tool::Tolerance(aV2))
++  {
++    return 0.5 * (aT1 + aT2);
++  }
++  //
++  IntTools_ShrunkRange aSR;
++  aSR.SetContext(theContext);
++  aSR.SetData(aE, aT1, aT2, aV1, aV2);
++  aSR.Perform();
++  if (aSR.IsDone())
++  {
++    aSR.ShrunkRange(aT1, aT2);
++  }
++  return 0.5 * (aT1 + aT2);
++}
++
++//=======================================================================
++// function: IsAlong
++// purpose : (mitcad#7656) Whether more than a half of the points spread over
++//           the first pave block's range are nearer than the tolerance to
++//           the second pave block, its ends included
++//=======================================================================
++static bool IsAlong(const occ::handle<BOPDS_PaveBlock>& thePB1,
++                    const occ::handle<BOPDS_PaveBlock>& thePB2,
++                    const BOPDS_PDS&                    theDS,
++                    const double                        theTol)
++{
++  constexpr int aNbSeg = 23; // as IntTools_EdgeEdge::IsCoincident
++  //
++  double aF, aL, aT11, aT12, aT21, aT22;
++  const occ::handle<Geom_Curve> aC1 =
++    BRep_Tool::Curve(TopoDS::Edge(theDS->Shape(thePB1->OriginalEdge())), aF, aL);
++  const occ::handle<Geom_Curve> aC2 =
++    BRep_Tool::Curve(TopoDS::Edge(theDS->Shape(thePB2->OriginalEdge())), aF, aL);
++  if (aC1.IsNull() || aC2.IsNull())
++  {
++    return false;
++  }
++  thePB1->Range(aT11, aT12);
++  thePB2->Range(aT21, aT22);
++  const gp_Pnt aP21 = aC2->Value(aT21), aP22 = aC2->Value(aT22);
++  //
++  GeomAPI_ProjectPointOnCurve aProjPC;
++  aProjPC.Init(aC2, aT21, aT22);
++  int iCnt = 0;
++  for (int i = 0; i <= aNbSeg; ++i)
++  {
++    const gp_Pnt aP    = aC1->Value(aT11 + i * (aT12 - aT11) / aNbSeg);
++    double       aDist = std::min(aP.Distance(aP21), aP.Distance(aP22));
++    if (aDist >= theTol)
++    {
++      aProjPC.Perform(aP);
++      if (aProjPC.NbPoints())
++      {
++        aDist = std::min(aDist, aProjPC.LowerDistance());
++      }
++    }
++    if (aDist < theTol)
++    {
++      ++iCnt;
++    }
++  }
++  return 2 * iCnt > aNbSeg + 1;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
+@@ -1230,7 +1316,8 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
+       BRepAdaptor_Curve aBAC1(aE1);
+       gp_Pnt            aPm;
+       gp_Vec            aVTgt1;
+-      aBAC1.D1((aT11 + aT12) * 0.5, aPm, aVTgt1);
++      // (mitcad#7656: not within a vertex)
++      aBAC1.D1(MiddleBetweenVertices(aPB1, myDS, myContext), aPm, aVTgt1);
+       if (aVTgt1.SquareMagnitude() < gp::Resolution())
+       {
+         continue;
+@@ -1403,6 +1490,18 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
+     const int                    nE1   = aPB[0]->OriginalEdge();
+     const int                    nE2   = aPB[1]->OriginalEdge();
+ 
++    // (mitcad#7656) Two pieces between the same two vertices are one edge only
++    // when each lies along the other. A piece not much longer than the vertices
++    // are wide is within the added tolerance of the ends of every other one,
++    // also of one that goes the long way round.
++    const double aTolCommon = BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE1)))
++                              + BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE2)))
++                              + anEdgeEdge.IntTools_EdgeEdge::FuzzyValue();
++    if (!IsAlong(aPB[0], aPB[1], myDS, aTolCommon) || !IsAlong(aPB[1], aPB[0], myDS, aTolCommon))
++    {
++      continue;
++    }
++
+     if (myDS->Rank(nE1) == myDS->Rank(nE2))
+     {
+       // Add acquired self-interference warning

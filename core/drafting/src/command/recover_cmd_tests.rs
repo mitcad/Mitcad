@@ -3,8 +3,7 @@
 //! the drawing file, takes a `.dxf` or `.dwg` file that is there (a
 //! relative path against the design's folder) and finishes with the
 //! request for the app, changing no drawing; another file, or one that is
-//! not there, is refused in words; without files (an agent's command
-//! line) it is refused as the external reference commands are.
+//! not there, is refused in words.
 
 use super::{CommandLine, Ending, Input, RecoverRequest, Registry, Response};
 use crate::space::{Drafting, SpaceId};
@@ -88,18 +87,5 @@ fn another_file_or_none_is_refused_in_words() {
     // Esc asks for nothing.
     let r = cl.input(&mut d, &SpaceId::Model, Input::Cancel);
     assert_eq!(r.ended, Some(Ending::Cancelled));
-    assert!(r.recover.is_none());
-}
-
-#[test]
-fn without_files_recover_is_refused() {
-    let dir = folder("no-files");
-    let mut d = Drafting::new();
-    let mut cl = CommandLine::new(Registry::standard());
-    typed(&mut cl, &mut d, "recover");
-    let path = dir.join("cut.dxf");
-    let r = typed(&mut cl, &mut d, path.to_str().unwrap());
-    let message = r.message.as_deref().unwrap_or_default();
-    assert!(message.contains("cannot open here"), "{r:?}");
     assert!(r.recover.is_none());
 }

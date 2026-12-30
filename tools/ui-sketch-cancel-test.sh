@@ -7,18 +7,16 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dTools.cpp
 # Cancel Sketch, and every sketch edit as one undo step at Finish Sketch
 # (mitcad#2225), through the real UI: the shared input script
-# tools/ui-scripts/sketch-cancel.mitcad-ui (also run by
-# tools/ui-windows-sketch-cancel-test.ps1) on a design that mitcad-cli makes
-# (tools/ui-scripts/sketch-cancel.json): Edit Sketch on a sketch with a
-# feature after it, a line and a dimension, Cancel Sketch under the
-# palette: the sketch, the later feature and the timeline marker as
-# before, Redo brings the edit back in one step; Create Sketch, a line,
-# Cancel Sketch from the context menu: no new sketch; the same Cancel in a
-# 3D sketch; Cancel with nothing changed leaves as Finish Sketch; a 3D
-# sketch's edit is one undo step at Finish Sketch. Redo after Cancel
-# Sketch leaves the timeline marker where Finish Sketch leaves it, and the
-# app quits with a 3D sketch's Line tool running, without a crash
-# (mitcad#2263).
+# tools/ui-scripts/sketch-cancel.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/sketch-cancel.json): Edit Sketch on a sketch with a feature
+# after it, a line and a dimension, Cancel Sketch under the palette: the
+# sketch, the later feature and the timeline marker as before, Redo brings the
+# edit back in one step; Create Sketch, a line, Cancel Sketch from the context
+# menu: no new sketch; the same Cancel in a 3D sketch; Cancel with nothing
+# changed leaves as Finish Sketch; a 3D sketch's edit is one undo step at
+# Finish Sketch. Redo after Cancel Sketch leaves the timeline marker where
+# Finish Sketch leaves it, and the app quits with a 3D sketch's Line tool
+# running, without a crash (mitcad#2263).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-cancel-test.sh
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-cancel.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-cancel.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-cancel.mitcad-ui

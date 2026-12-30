@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # One filament, its variants per printer and nozzle (mitcad#1054), through
 # the real Qt controls; shared by tools/ui-filament-variants-test.sh (Linux,
-# Xvfb), tools/ui-windows-filament-variants-test.ps1 and
-# tools/ui-macos-filament-variants-test.sh. The design is
-# filament-variants.json: a box of Bench PLA (variants for Bench X and
-# Bench Y with 0.4 mm nozzles), printers Bench X 0.4 (the design's), Bench
-# X 0.6 and Bench Y 0.4, and Old PLA kept as two materials of an import
-# from before. The slicer's folder (MITCAD_TEST_SLICER_FOLDERS) is
-# filament-variants-slicer: Shop PLA's presets for Bench X 0.4, Bench X 0.6
-# and Bench Y 0.4.
+# Xvfb). The design is filament-variants.json: a box of Bench PLA (variants for
+# Bench X and Bench Y with 0.4 mm nozzles), printers Bench X 0.4 (the
+# design's), Bench X 0.6 and Bench Y 0.4, and Old PLA kept as two materials of
+# an import from before. The slicer's folder (MITCAD_TEST_SLICER_FOLDERS) is
+# filament-variants-slicer: Shop PLA's presets for Bench X 0.4, Bench X 0.6 and
+# Bench Y 0.4.
 #   1. 3D Print's Material row names the variant the printer picks, and
 #      another printer's when the printer changes (chosen in the Printer
 #      picker, mitcad#1108).

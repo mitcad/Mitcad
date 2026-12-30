@@ -25,6 +25,7 @@
 #include "../framework/QueryAnswer.hpp"
 #include "../framework/StepTimings.hpp"
 #include "../library/MountFrames.hpp"
+#include "MountRows.hpp"
 #include "../mcp/LogNames.hpp"
 #include "SnapshotKey.hpp"
 
@@ -188,7 +189,7 @@ QHash<QString, QString> conditionValuesOf(const TimedQueries& queries, const QJs
 
 // DocumentSnapshot::timelineKey from the answers' texts. Of the features all
 // but their light bulbs, which the strip does not show and the History list
-// draws again by itself.
+// draws again by itself, and their Browser folders (mitcad#7754).
 QByteArray timelineKeyOf(QByteArrayView timeline, QByteArrayView components, QByteArrayView joints,
                          QByteArrayView mounts, const QVector<DocumentSnapshot::Occurrence>& occurrences) {
   snapshotkey::Builder key;
@@ -196,7 +197,8 @@ QByteArray timelineKeyOf(QByteArrayView timeline, QByteArrayView components, QBy
     const QByteArrayView part = timeline.sliced(value, end - value);
     key.add(name);
     if (name == QByteArrayView("features")) {
-      key.add(snapshotkey::withoutMember(snapshotkey::withoutMember(part, "visible"), "visible_set"));
+      key.add(snapshotkey::withoutMember(
+          snapshotkey::withoutMember(snapshotkey::withoutMember(part, "visible"), "visible_set"), "folder"));
     } else {
       key.add(part);
     }
@@ -409,13 +411,26 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   } catch (const std::exception&) {
     key.add({});
   }
+  // The placed piping components, a cell of the same kind each (pipingCell).
+  try {
+    const QueryAnswer answer = queries.ask("build_piping_cells");
+    key.add(answer.text);
+    for (const QJsonValue& value : answer.value.toObject().value(QStringLiteral("cells")).toArray()) {
+      snapshot.buildMounts.append(pipingCell(value.toObject()));
+    }
+  } catch (const std::exception&) {
+    key.add({});
+  }
   // Simulation studies with their checks (mitcad#1335): a model without
   // studies has none. Each study's problems are in the key, on a line each
   // after the studies' own.
   try {
     const QueryAnswer studies = queries.ask("simulation_studies");
     key.add(studies.text);
-    snapshot.simulationStudies = studies.value.toArray();
+    for (const QJsonValue& value : studies.value.toArray()) {
+      const bool available = value.toObject().value(QStringLiteral("available")).toBool(true);
+      (available ? snapshot.simulationStudies : snapshot.unavailableStudies).append(value);
+    }
     for (const QJsonValue& value : std::as_const(snapshot.simulationStudies)) {
       const QString name = value.toObject().value(QStringLiteral("name")).toString();
       const QueryAnswer checked = queries.ask(
@@ -632,11 +647,13 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
     feature.component = f.value(QStringLiteral("component")).toString(kRoot);
     feature.madeComponent = f.value(QStringLiteral("made_component")).toString();
+    feature.madeComponents = f.value(QStringLiteral("made_components")).toVariant().toStringList();
     feature.suppressed = f.value(QStringLiteral("suppressed")).toBool();
     feature.dof = f.value(QStringLiteral("dof")).toInt(-1);
     feature.index = i;
     feature.visible = f.value(QStringLiteral("visible")).toBool(true);
     feature.visibleSet = f.value(QStringLiteral("visible_set")).toBool();
+    feature.folder = text(f, "folder"); // mitcad#7754
     feature.sketches = f.value(QStringLiteral("sketches")).toVariant().toStringList();
     // The condition it is suppressed under (mitcad#800, mitcad#809).
     feature.suppressedWhen = text(f, "suppressed_when");
@@ -698,8 +715,17 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     component.nameProblem = modelMessage(componentFormula.value(QStringLiteral("problem")).toString());
     component.linked = c.value(QStringLiteral("link")).isString();
     component.link = c.value(QStringLiteral("link")).toString();
+    component.nameFrom = c.value(QStringLiteral("name_from")).toString(); // mitcad#7917
     component.library = c.value(QStringLiteral("library")).isObject();
     component.hasOptions = c.value(QStringLiteral("has_options")).toBool(); // mitcad#2865
+    // What failed in its source (mitcad#7658).
+    const QJsonObject failed = c.value(QStringLiteral("source_failures")).toObject();
+    component.failedSourceFeature = failed.value(QStringLiteral("feature")).toString();
+    component.failedSource = failed.value(QStringLiteral("source")).toString();
+    for (const QJsonValue& value : failed.value(QStringLiteral("failures")).toArray()) {
+      component.sourceFailures << QStringLiteral("%1: %2").arg(
+          text(value.toObject(), "feature"), modelMessage(value.toObject().value(QStringLiteral("message")).toString()));
+    }
     component.envelope = c.value(QStringLiteral("envelope")).toDouble();
     component.linkTree = c.value(QStringLiteral("link_tree")).toBool();
     component.linkedIn = c.value(QStringLiteral("linked_in")).toString();
@@ -1049,6 +1075,27 @@ DocumentSnapshot::TimelinePlace DocumentSnapshot::reorderPlace(const QString& ui
 
 QString DocumentSnapshot::occurrencePath(const QString& occurrence) const {
   return lookups().pathOf.value(occurrence);
+}
+
+QString DocumentSnapshot::occurrencePathNear(const QString& occurrence, const QString& place) const {
+  QString best;
+  qsizetype bestShared = -2; // the parent's path in `place`; -1: another branch
+  const std::function<void(const QVector<Occurrence>&, const QString&)> visit =
+      [&](const QVector<Occurrence>& level, const QString& parent) {
+        for (const Occurrence& placed : level) {
+          if (placed.uid == occurrence) {
+            const bool above = parent.isEmpty() || place == parent || place.startsWith(parent + QLatin1Char('/'));
+            const qsizetype shared = above ? parent.size() : -1;
+            if (shared > bestShared) {
+              bestShared = shared;
+              best = placed.path;
+            }
+          }
+          visit(placed.children, placed.path);
+        }
+      };
+  visit(occurrences, QString());
+  return best;
 }
 
 const DocumentSnapshot::Feature* DocumentSnapshot::feature(const QString& uid) const {
@@ -1490,6 +1537,12 @@ QJsonObject DocumentSnapshot::simulationStudy(const QString& name) const {
   return QJsonObject();
 }
 
+bool DocumentSnapshot::studyUnavailable(const QString& name) const {
+  return std::any_of(unavailableStudies.begin(), unavailableStudies.end(), [&name](const QJsonValue& study) {
+    return study.toObject().value(QStringLiteral("name")).toString() == name;
+  });
+}
+
 QJsonObject DocumentSnapshot::camSetup(int id) const {
   for (const QJsonValue& value : camSetups) {
     if (value.toObject().value(QStringLiteral("id")).toInt() == id) {
@@ -1832,6 +1885,11 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wing"), QStringLiteral("wing")},
       // Wing Structure (mitcad#7196).
       {QStringLiteral("wing_structure"), QStringLiteral("wing-structure")},
+      // Propeller (mitcad#7254).
+      {QStringLiteral("propeller"), QStringLiteral("propeller")},
+      // Linear Dimension and Radial Dimension (mitcad#7919).
+      {QStringLiteral("linear_dimension"), QStringLiteral("linear-dimension")},
+      {QStringLiteral("radial_dimension"), QStringLiteral("radial-dimension")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

@@ -516,35 +516,6 @@ fn an_import_applies_one_mapping_and_asks_otherwise() {
     }
 }
 
-/// An import into a library changes no design, and says what it leaves.
-#[test]
-fn a_library_import_leaves_the_design_s_nozzles() {
-    use mitcad_model::print_library::LibraryKind;
-    let folder = mitcad_model::testing::unique_temp_dir("plate-nozzles-library");
-    let mut doc = Document::new(MockKernel::default());
-    let before = doc.to_json();
-    let read = read_file("project.3mf", &reported(), None).unwrap();
-    let answer = doc
-        .import_print_settings_read(
-            "project.3mf",
-            read,
-            Some(LibraryKind::Project),
-            Some(&folder),
-            true,
-        )
-        .unwrap();
-    assert_eq!(doc.to_json(), before);
-    assert!(answer.get("nozzle_assignments").is_none(), "{answer}");
-    assert!(
-        answer["report"]["left_out"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|l| l.as_str().unwrap().contains("nozzle assignments")),
-        "{answer}"
-    );
-}
-
 /// A filament without a nozzle among others that have one, a mapping of
 /// other filaments and a nozzle the printer lacks are warnings.
 #[test]

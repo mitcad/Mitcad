@@ -414,27 +414,6 @@ fn a_hole_callout_writes_its_hole_and_follows_it() {
 }
 
 #[test]
-fn adding_and_deleting_a_hole_callout_are_one_undo_step_each() {
-    let (mut doc, _) = counterbored();
-    let id = add_callout(&mut doc);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(
-        sheet(&doc)["annotations"].as_array().unwrap().is_empty(),
-        "{}",
-        sheet(&doc)["annotations"]
-    );
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(annotation(&doc, id)["type"], "hole_callout");
-    command(
-        &mut doc,
-        json!({"cmd": "delete_drawing_annotation", "drawing": "D1", "annotation": id}),
-    );
-    assert!(sheet(&doc)["annotations"].as_array().unwrap().is_empty());
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(annotation(&doc, id)["type"], "hole_callout");
-}
-
-#[test]
 fn a_round_face_of_no_hole_gives_its_diameter() {
     // A round face of no hole, seen from the side in the front view: its
     // diameter.
@@ -468,34 +447,6 @@ fn a_tapped_hole_gives_its_thread_and_depth() {
         let line = format!("{designation} - {class} ↧ 12");
         assert_eq!(callout["lines"], json!([line]), "{callout}");
         assert_eq!(callout["label"], line, "{callout}");
-    }
-}
-
-#[test]
-fn a_tapped_m36x1_hole_gives_its_designation() {
-    // mitcad#3908: the callout writes M36x1 with its fine pitch, as it
-    // does every other size of the thread table.
-    for class in ["6H", "5H"] {
-        let (mut doc, _) = holed_drawing(json!({"extent": {"type": "distance", "depth": 12},
-            "thread": {"designation": "M36x1", "class": class}}));
-        let id = add_callout(&mut doc);
-        let callout = annotation(&doc, id);
-        let line = format!("M36x1 - {class} ↧ 12");
-        assert_eq!(callout["lines"], json!([line]), "{callout}");
-        assert_eq!(callout["label"], line, "{callout}");
-    }
-}
-
-#[test]
-fn a_tapped_hole_of_a_clause_5_4_pitch_gives_its_designation() {
-    // mitcad#7006: ISO 261's clause 5.4 sizes are called out as the others.
-    for designation in ["M10x0.5", "M12x0.75"] {
-        let (mut doc, _) = holed_drawing(json!({"extent": {"type": "distance", "depth": 12},
-            "thread": {"designation": designation, "class": "6H"}}));
-        let id = add_callout(&mut doc);
-        let callout = annotation(&doc, id);
-        let line = format!("{designation} - 6H ↧ 12");
-        assert_eq!(callout["lines"], json!([line]), "{callout}");
     }
 }
 

@@ -11,11 +11,12 @@
 
 namespace mitcad::start {
 
-// A project design's card dragged onto a folder of the Start page
-// (mitcad#7379): the press, the drag once the pointer has moved far enough,
-// and its one end. The design is kept as data, never its card: the cards are
-// made again whenever the projects are read. What the drop means is decided
-// at the end, with the projects as they are then (movedDesignPath).
+// A project design's or other file's card, or a folder's row of the tree
+// (mitcad#7844), dragged onto a folder of the Start page (mitcad#7379): the
+// press, the drag once the pointer has moved far enough, and its one end.
+// What is dragged is kept as data, never its card or row: they are made again
+// whenever the projects are read. What the drop means is decided at the end,
+// with the projects as they are then (movedPath).
 //
 // The cards wait in `rows` while one is held down or dragged. A dragged card
 // gets no release of its own, so the drag's end, with or without a drop,
@@ -60,6 +61,8 @@ public:
     }
   }
   bool dragging() const { return m_state == State::Dragging; }
+  // A press that may still become a drag.
+  bool pressed() const { return m_state == State::Pressed; }
   // The button's events are the drag's, not the card's.
   bool taken() const { return m_state == State::Dragging || m_state == State::Canceled; }
   const Card& card() const { return m_card; }

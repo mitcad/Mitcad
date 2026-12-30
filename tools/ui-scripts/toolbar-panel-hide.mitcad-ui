@@ -22,9 +22,7 @@
 #      with the pointer on it, it stays and another command from it keeps it
 #      again; ended with the pointer away, it goes.
 # The app ends with the panel hidden: tools/ui-scripts/toolbar-panel-hide-
-# restart.mitcad-ui checks the next start. Run by tools/ui-toolbar-panel-
-# hide-test.sh (Linux) and tools/ui-windows-toolbar-panel-hide-test.ps1
-# (Windows), in both layouts.
+# restart.mitcad-ui checks the next start.
 expect-ever 'View area' 30
 wait-idle
 window-resize 1280 800

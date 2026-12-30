@@ -15,8 +15,7 @@
 #      block being filleted hide them during Fillet; the face stays
 #      selected, the preview is drawn again without recomputing for the
 #      rod; OK adds the fillet. Undo: the fillet, then each eye.
-# Run by tools/ui-browser-eyes-mid-command-test.sh (Linux) and
-# tools/ui-windows-browser-eyes-mid-command-test.ps1 (Windows).
+# Run by tools/ui-browser-eyes-mid-command-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

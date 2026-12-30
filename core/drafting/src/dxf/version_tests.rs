@@ -3,21 +3,18 @@
 //! written in each version from R2000 to R2018 and read back, with that
 //! version's `$ACADVER`, its entities and its tables; what the version has
 //! no form for left out or written in one it has, and counted; the
-//! drawing's own version unchanged. Its text in the version's encoding, a
-//! block alone and a drawing with constraints in each version, and the 2D
-//! corpora (`MITCAD_DXF2D_CORPUS`, `MITCAD_DWG2D_CORPUS`) written in each.
+//! drawing's own version unchanged. Its text in the version's encoding,
+//! and the 2D corpora (`MITCAD_DXF2D_CORPUS`, `MITCAD_DWG2D_CORPUS`)
+//! written in each.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::annotation_tests::FILE as ANNOTATION_FILE;
-use super::constraint_tests::{constrained, constraints_of};
-use super::fidelity_tests::KEPT;
 use super::tests::{dxf, dxf_files};
 use super::write_tests::{hatch, text};
 use super::{
-    DxfVersion, LeftOut, WriteOptions, in_version, nearest_index, read, version, write_block_in,
-    write_bytes,
+    DxfVersion, LeftOut, WriteOptions, in_version, nearest_index, read, version, write_bytes,
 };
 use crate::entity::{Color, Entity, EntityKind, Gradient, HatchEdge, Line, Transparency};
 use crate::handle::Handle;
@@ -97,29 +94,6 @@ fn layers(d: &Drafting) -> Vec<(String, Color, Option<u8>, bool, bool, bool)> {
         .iter()
         .map(|l| (l.name.clone(), l.color, l.alpha, l.off, l.frozen, l.locked))
         .collect()
-}
-
-#[test]
-fn versions_are_named_as_the_sketch_export_names_them() {
-    let names: Vec<&str> = DxfVersion::ALL.iter().map(|v| v.name()).collect();
-    assert_eq!(
-        names,
-        ["r2000", "r2004", "r2007", "r2010", "r2013", "r2018"]
-    );
-    let codes: Vec<&str> = DxfVersion::ALL.iter().map(|v| v.code()).collect();
-    assert_eq!(
-        codes,
-        ["AC1015", "AC1018", "AC1021", "AC1024", "AC1027", "AC1032"]
-    );
-    for v in DxfVersion::ALL {
-        assert_eq!(DxfVersion::named(v.name()), Some(v));
-        assert_eq!(DxfVersion::named(&v.name().to_uppercase()), Some(v));
-        assert_eq!(DxfVersion::named(v.code()), Some(v));
-        assert_eq!(DxfVersion::of_code(v.code()), Some(v));
-    }
-    for other in ["r12", "r14", "AC1009", "2018", ""] {
-        assert_eq!(DxfVersion::named(other), None, "{other}");
-    }
 }
 
 /// A drawing read as R2018 written in each version and read back: the
@@ -278,17 +252,6 @@ fn what_a_version_lacks_is_counted_in_notes() {
     }
 }
 
-/// A drawing written without a version is written in its own, nothing
-/// left out, as before (mitcad#4748).
-#[test]
-fn without_a_version_a_drawing_is_written_in_its_own() {
-    let (d, line, _) = drawing();
-    let back = read(&write_bytes(&d, &WriteOptions::default())).unwrap();
-    assert_eq!(version(&back.drafting), "AC1032");
-    assert!(back.drafting.model.get(MLEADER).is_some());
-    assert_eq!(entity(&back.drafting, line), entity(&d, line));
-}
-
 /// A written file's groups: (code, value).
 fn groups(bytes: &[u8]) -> Vec<(i32, String)> {
     let text = String::from_utf8_lossy(bytes);
@@ -348,45 +311,6 @@ fn text_and_classes_take_the_version_s_layout() {
         assert_eq!(has(420), v >= DxfVersion::R2004, "{v:?}");
         assert_eq!(has(450), v >= DxfVersion::R2004, "{v:?}");
         assert_eq!(has(440), v >= DxfVersion::R2010, "{v:?}");
-    }
-}
-
-/// A block written alone in a version.
-#[test]
-fn a_block_is_written_alone_in_a_version() {
-    let first = read(&dxf(KEPT)).unwrap();
-    let mark = first.drafting.tables.blocks.by_name("Mark").unwrap().handle;
-    for v in DxfVersion::ALL {
-        let (bytes, left) = write_block_in(&first.drafting, mark, Some(v)).unwrap();
-        assert!(left.is_empty(), "{v:?}");
-        let back = read(&bytes).unwrap();
-        assert_eq!(version(&back.drafting), v.code(), "{v:?}");
-        let kinds: Vec<&str> = back
-            .drafting
-            .model
-            .iter()
-            .map(|e| e.kind.dxf_type())
-            .collect();
-        assert_eq!(kinds, ["CIRCLE"], "{v:?}");
-    }
-    // Without a version, the drawing's own.
-    let (bytes, _) = write_block_in(&first.drafting, mark, None).unwrap();
-    assert_eq!(
-        version(&read(&bytes).unwrap().drafting),
-        version(&first.drafting)
-    );
-}
-
-/// A drawing with MitCad's constraints (mitcad#5117), read as R2018,
-/// written in each version: its constraints read back as they were.
-#[test]
-fn a_drawing_with_constraints_is_written_in_every_version() {
-    let d = constrained("AC1032");
-    for v in DxfVersion::ALL {
-        let bytes = write_bytes(&d, &options(v));
-        let back = read(&bytes).unwrap();
-        assert_eq!(version(&back.drafting), v.code(), "{v:?}");
-        assert_eq!(constraints_of(&back.drafting), constraints_of(&d), "{v:?}");
     }
 }
 

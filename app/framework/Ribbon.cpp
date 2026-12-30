@@ -74,12 +74,14 @@
 #include "PlaceWatcher.hpp"
 #include "QuickAccess.hpp"
 #include "RibbonLabels.hpp"
+#include "ShortcutClick.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
 #include "ToolVariants.hpp"
 #include "WindowStyle.hpp"
 #include "platform/MacChrome.hpp"
 #include "UiSizes.hpp"
+#include "Unfinished.hpp"
 
 namespace mitcad {
 namespace {
@@ -103,6 +105,8 @@ const QString kDrafting = QStringLiteral("DRAFTING");
 const QString kMakePrint = QStringLiteral("MAKE_PRINT");
 const QString kMakeLaser = QStringLiteral("MAKE_LASER");
 const QString kMakeCnc = QStringLiteral("MAKE_CNC");
+// Saw: plates and profiles cut with straight saw cuts, after Laser.
+const QString kMakeSaw = QStringLiteral("MAKE_SAW");
 // Surfaces and sheet metal (mitcad#1975): tabs of their own after SOLID,
 // with SOLID's Construct and Select groups; MANAGE, the design's
 // parameters, configurations, materials and rules, after MAKE.
@@ -137,6 +141,7 @@ const QString kSimAerodynamics = QStringLiteral("SIMULATE_AERODYNAMICS");
 const QString kSimPropeller = QStringLiteral("SIMULATE_PROPELLER");
 const QString kSimPump = QStringLiteral("SIMULATE_PUMP");
 const QString kSimAirflow = QStringLiteral("SIMULATE_AIRFLOW");
+const QString kSimLoudspeaker = QStringLiteral("SIMULATE_LOUDSPEAKER"); // mitcad#7998
 // Fatigue (mitcad#6150): a static study's loads repeated, after Nonlinear.
 const QString kSimFatigue = QStringLiteral("SIMULATE_FATIGUE");
 // Drop Test (mitcad#7011): a fall or a knock in time, after Fatigue.
@@ -197,6 +202,10 @@ constexpr int kSimDropPage = 30;
 // The Vibration tab (mitcad#6852): the last page, its tab after Drop Test in
 // the bar.
 constexpr int kSimVibrationPage = 31;
+// The Saw tab: the last page, its tab after Laser in the bar.
+constexpr int kMakeSawPage = 32;
+// Loudspeaker studies (mitcad#7998).
+constexpr int kSimLoudspeakerPage = 33;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
@@ -247,6 +256,8 @@ const QString& tabName(int page) {
     return kMakeLaser;
   case kMakeCncPage:
     return kMakeCnc;
+  case kMakeSawPage:
+    return kMakeSaw;
   case kStartPage:
     return kStart;
   case kSurfacePage:
@@ -285,6 +296,8 @@ const QString& tabName(int page) {
     return kSimPump;
   case kSimAirflowPage:
     return kSimAirflow;
+  case kSimLoudspeakerPage:
+    return kSimLoudspeaker;
   case kSimFatiguePage:
     return kSimFatigue;
   case kSimDropPage:
@@ -317,6 +330,9 @@ int modelPage(const QString& tab) {
   }
   if (tab == kMakeCnc) {
     return kMakeCncPage;
+  }
+  if (tab == kMakeSaw) {
+    return kMakeSawPage;
   }
   if (tab == kManage) {
     return kManagePage;
@@ -362,6 +378,9 @@ int modelPage(const QString& tab) {
   }
   if (tab == kSimAirflow) {
     return kSimAirflowPage;
+  }
+  if (tab == kSimLoudspeaker) {
+    return kSimLoudspeakerPage;
   }
   if (tab == kSimFatigue) {
     return kSimFatiguePage;
@@ -2440,7 +2459,7 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Constraints"), QT_TRANSLATE_NOOP("RibbonName", "Finish Sketch"),
     QT_TRANSLATE_NOOP("RibbonName", "Place"), QT_TRANSLATE_NOOP("RibbonName", "Timber"),
     QT_TRANSLATE_NOOP("RibbonName", "Connect"), QT_TRANSLATE_NOOP("RibbonName", "Output"),
-    QT_TRANSLATE_NOOP("RibbonName", "Piping"),
+    QT_TRANSLATE_NOOP("RibbonName", "Piping"), QT_TRANSLATE_NOOP("RibbonName", "Delete"),
     QT_TRANSLATE_NOOP("RibbonName", "Close Drawing"), QT_TRANSLATE_NOOP("RibbonName", "Geometry"),
     QT_TRANSLATE_NOOP("RibbonName", "Dimensions"), QT_TRANSLATE_NOOP("RibbonName", "Text"),
     QT_TRANSLATE_NOOP("RibbonName", "Symbols"), QT_TRANSLATE_NOOP("RibbonName", "Tables"),
@@ -2465,11 +2484,16 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Patterns"), QT_TRANSLATE_NOOP("RibbonName", "Rectangles"),
     QT_TRANSLATE_NOOP("RibbonName", "References"), QT_TRANSLATE_NOOP("RibbonName", "Machine Elements"),
     QT_TRANSLATE_NOOP("RibbonName", "Pattern"), QT_TRANSLATE_NOOP("RibbonName", "Curves"),
+    QT_TRANSLATE_NOOP("RibbonName", "3D Curves"),
     QT_TRANSLATE_NOOP("RibbonName", "Joinery"), QT_TRANSLATE_NOOP("RibbonName", "Mesh"),
+    // The Modify menu's edits of a body's faces (mitcad#7919).
+    QT_TRANSLATE_NOOP("RibbonName", "Synchronous Modeling"),
     // Sketch blocks (mitcad#2110).
     QT_TRANSLATE_NOOP("RibbonName", "Blocks"),
     // Laser's Nest and the cut sheet's Cutting (mitcad#2553).
     QT_TRANSLATE_NOOP("RibbonName", "Nest"), QT_TRANSLATE_NOOP("RibbonName", "Cutting"),
+    // The Saw tab and its saw plans (app/command-notes/saw-plan.md).
+    QT_TRANSLATE_NOOP("RibbonName", "Saw"), QT_TRANSLATE_NOOP("RibbonName", "Saw Plan"),
     // Manage's Libraries, the design's side of the libraries (mitcad#2774).
     QT_TRANSLATE_NOOP("RibbonName", "Libraries"),
     // The Simulate workspace and its groups (mitcad#1335).
@@ -2502,6 +2526,10 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Drop Test"),
     // The Vibration tab and its group (mitcad#6852).
     QT_TRANSLATE_NOOP("RibbonName", "Vibration"),
+    //: The Simulate workspace's tab: a loudspeaker's box, its drivers and their crossover.
+    QT_TRANSLATE_NOOP("RibbonName", "Loudspeaker"),
+    //: The Loudspeaker tab's group: the filters that share the sound among the drivers.
+    QT_TRANSLATE_NOOP("RibbonName", "Crossover"),
     // The drawing's Model tab's own tab and its groups (mitcad#5348).
     QT_TRANSLATE_NOOP("RibbonName", "Drafting"), QT_TRANSLATE_NOOP("RibbonName", "Draw"),
     QT_TRANSLATE_NOOP("RibbonName", "Layers"),
@@ -2527,6 +2555,7 @@ const std::pair<const char*, const char*> kTabCaptions[] = {
     {"MAKE_PRINT", "3D Print"},
     {"MAKE_LASER", "Laser"},
     {"MAKE_CNC", "CNC"},
+    {"MAKE_SAW", "Saw"},
     {"SIMULATE_STATIC", "Static"},
     {"SIMULATE_MODAL", "Modal"},
     {"SIMULATE_BUCKLING", "Buckling"},
@@ -2539,6 +2568,7 @@ const std::pair<const char*, const char*> kTabCaptions[] = {
     {"SIMULATE_PROPELLER", "Propeller"},
     {"SIMULATE_PUMP", "Pump"},
     {"SIMULATE_AIRFLOW", "External Flow"},
+    {"SIMULATE_LOUDSPEAKER", "Loudspeaker"},
     {"SIMULATE_FATIGUE", "Fatigue"},
     {"SIMULATE_DROP", "Drop Test"},
     {"SIMULATE_VIBRATION", "Vibration"}};
@@ -2612,6 +2642,7 @@ RibbonButton::RibbonButton(QAction* action, int iconSize, QWidget* parent)
   setAutoRaise(true);
   setFocusPolicy(Qt::NoFocus);
   setAttribute(Qt::WA_Hover);
+  setProperty(kMenuArrowWidthProperty, kSplitArrowWidth); // of a split button (ShortcutClick)
   if (action->menu() != nullptr) {
     setPopupMode(QToolButton::InstantPopup);
   }
@@ -3103,6 +3134,10 @@ void Ribbon::createPages() {
   m_pages->addWidget(createPage(kSimDrop));
   // Vibration (mitcad#6852), after Drop Test in the bar.
   m_pages->addWidget(createPage(kSimVibration));
+  // Saw (app/command-notes/saw-plan.md), after Laser in the bar.
+  m_pages->addWidget(createPage(kMakeSaw));
+  // And the Loudspeaker study's (mitcad#7998).
+  m_pages->addWidget(createPage(kSimLoudspeaker));
 }
 
 void Ribbon::rebuild() {
@@ -3178,10 +3213,12 @@ QStringList Ribbon::modelTabOrder() const {
                                     kAssembly,   kBuild,         kSimStatic,        kSimModal,    kSimBuckling,
                                     kSimThermal, kSimThermalStress, kSimNonlinear,  kSimFatigue,
                                     kSimDrop,    kSimVibration,  kSimTopology,      kSimPrintStrength,
-                                    kSimAerodynamics, kSimPropeller, kSimPump,      kSimAirflow,
-                                    kMakePrint,  kMakeLaser,     kMakeCnc,          kManage};
+                                    kSimAerodynamics, kSimPropeller, kSimPump,      kSimAirflow,       kSimLoudspeaker,
+                                    kMakePrint,  kMakeLaser,     kMakeSaw,          kMakeCnc,
+                                    kManage};
   // Those the user hid (mitcad#1975) are left out; Start never is.
-  QStringList hidden = CommandLayoutStore::instance().userLayer().hiddenTabs;
+  // So are the unfinished features' (mitcad#7998).
+  QStringList hidden = CommandLayoutStore::instance().userLayer().hiddenTabs + unfinished::state().tabs;
   hidden.removeAll(kStart);
   QStringList order;
   for (const LayoutTab& tab : m_layout.tabs) {
@@ -3220,6 +3257,7 @@ void Ribbon::addModelTabs() {
              : page == kBuildPage      ? tr("Build: frames of slot profiles with their connectors, panels and linear components")
              : page == kMakePrintPage  ? tr("3D Print: printers, processes and plates, a part checked and sent to the slicer")
              : page == kMakeLaserPage  ? tr("Laser: flat patterns and faces exported for cutting")
+             : page == kMakeSawPage    ? tr("Saw: plates and profiles cut with straight cuts, their saw plans and cut lists")
              : page == kMakeCncPage    ? tr("CNC: setups, milling and turning operations and their toolpaths")
              : page == kSurfacePage    ? tr("Surface: surfaces made, trimmed, stitched and thickened")
              : page == kSheetPartsPage ? tr("Sheet Parts: sheet metal, board and laser-cut sheet, their folds, joints and flat patterns")
@@ -3247,6 +3285,8 @@ void Ribbon::addModelTabs() {
              : page == kSimPropellerPage ? tr("Propeller: a propeller's thrust, torque and power, standing still and in flight")
              : page == kSimPumpPage ? tr("Pump: a centrifugal pump impeller's best flow, head, power and suction head")
              : page == kSimAirflowPage ? tr("External Flow: a fluid flowing past the bodies, their drag and lift; not the flow in a pipe")
+             : page == kSimLoudspeakerPage
+                 ? tr("Loudspeaker: how a box with its drivers sounds, how its walls move, and its crossover")
                  : tr("Solid modeling"));
     inserted.append(key);
   };
@@ -3263,10 +3303,12 @@ void Ribbon::addModelTabs() {
 }
 
 QStringList Ribbon::hideableTabs() {
-  return {kSolid,        kSurface,          kMesh,         kSheetParts,  kAssembly,  kBuild,
+  return unfinished::withoutHiddenTabs({
+          kSolid,        kSurface,          kMesh,         kSheetParts,  kAssembly,  kBuild,
           kSimStatic,    kSimModal,         kSimBuckling,  kSimThermal,  kSimThermalStress,
           kSimNonlinear, kSimFatigue,       kSimDrop,      kSimVibration, kSimTopology, kSimPrintStrength,
-          kSimAerodynamics, kSimPropeller,  kSimPump,      kSimAirflow,  kMakePrint, kMakeLaser, kMakeCnc, kManage};
+          kSimAerodynamics, kSimPropeller,  kSimPump,      kSimAirflow,  kSimLoudspeaker, kMakePrint, kMakeLaser, kMakeSaw,
+          kMakeCnc,      kManage});
 }
 
 void Ribbon::setTabContent(const QString& tab, QWidget* leading, QWidget* trailing) {
@@ -4007,6 +4049,25 @@ void Ribbon::customizeToolbar(const QString& tab) {
           });
         }
       }
+      // The commands of the submenus within it (mitcad#7918), each with a
+      // tick of its own: "Curves › 3D Curves › Line".
+      const std::function<void(const std::vector<LayoutEntry>&, const QString&, const QString&)> addNested =
+          [&](const std::vector<LayoutEntry>& entries, const QString& at, const QString& prefix) {
+            for (const LayoutEntry& child : entries) {
+              if (child.kind != LayoutEntry::Kind::Submenu) {
+                continue;
+              }
+              const QString inner = at + QLatin1Char('/') + child.id;
+              const QString innerPrefix = prefix + QStringLiteral(" › ") + subgroupTitle(child.id);
+              for (const LayoutEntry& command : child.entries) {
+                if (command.kind == LayoutEntry::Kind::Command) {
+                  addRow(inner, command.id, innerPrefix, command.button, {});
+                }
+              }
+              addNested(child.entries, inner, innerPrefix);
+            }
+          };
+      addNested(entry.entries, path, subgroupTitle(entry.id));
     }
   }
   rowsLayout->addStretch();
@@ -4372,21 +4433,22 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     // A submenu's commands that are there; one of them alone is an entry of
     // its own (a subgroup of one).
     std::vector<const LayoutEntry*> commands;
+    bool nested = false; // a submenu within the submenu (mitcad#7918)
     if (entry.kind == LayoutEntry::Kind::Submenu) {
       for (const LayoutEntry& child : entry.entries) {
-        if (child.kind == LayoutEntry::Kind::Command && m_registry.action(child.id) != nullptr &&
-            !commandUnavailable(m_registry.action(child.id))) {
+        if (child.kind == LayoutEntry::Kind::Command && inMenus(child)) {
           commands.push_back(&child);
         }
+        nested = nested || (child.kind == LayoutEntry::Kind::Submenu && inMenus(child));
       }
-    } else if (m_registry.action(entry.id) != nullptr && !commandUnavailable(m_registry.action(entry.id))) {
+    } else if (inMenus(entry)) {
       commands.push_back(&entry);
     }
-    if (commands.empty()) {
+    if (commands.empty() && !nested) {
       continue;
     }
     separate();
-    if (commands.size() == 1) {
+    if (commands.size() == 1 && !nested) {
       // A command of its own, also a submenu of one (Line, Text, Project).
       const LayoutEntry* command = commands.front();
       // One shown only while something lasts (setDuring, mitcad#6569) is
@@ -4420,13 +4482,30 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     menu->addMenu(submenu);
     submenu->setObjectName(QStringLiteral("ribbonSubmenu_") + path);
     const LayoutEntry* primary = nullptr;
-    for (const LayoutEntry* command : commands) {
-      submenu->addAction(m_registry.action(command->id));
-      if (command->button && primary == nullptr) {
-        primary = command;
+    // A command of a submenu within it whose button the user ticked is a
+    // button of its own, not the split button's default (mitcad#7918).
+    std::vector<std::pair<QString, QString>> nestedButtons; // place, id
+    for (const LayoutEntry& child : entry.entries) {
+      if (child.kind == LayoutEntry::Kind::Submenu) {
+        addNestedMenu(tab, path + QLatin1Char('/') + child.id, child, submenu, &nestedButtons);
+        continue;
+      }
+      if (child.kind != LayoutEntry::Kind::Command || !inMenus(child)) {
+        continue;
+      }
+      submenu->addAction(m_registry.action(child.id));
+      if (child.button && primary == nullptr) {
+        primary = &child;
       }
     }
-    submenu->setIcon(m_registry.action((primary != nullptr ? primary : commands.front())->id)->icon());
+    for (const auto& [place, id] : nestedButtons) {
+      ownButton(id, place, id);
+    }
+    if (primary != nullptr || !commands.empty()) {
+      submenu->setIcon(m_registry.action((primary != nullptr ? primary : commands.front())->id)->icon());
+    } else {
+      submenu->setIcon(submenu->actions().constFirst()->icon()); // submenus only
+    }
     connect(submenu, &QMenu::aboutToShow, submenu, [submenu, path] {
       logDisabledEntries(submenu, path);
       qDebug().noquote() << QStringLiteral("Ribbon menu %1: %2").arg(path, menuEntries(submenu));
@@ -4687,6 +4766,64 @@ int Ribbon::groupWidth(const GroupInfo& info, int pins) {
   return std::max(info.minWidth, row + info.rowMargins);
 }
 
+bool Ribbon::inMenus(const LayoutEntry& entry) const {
+  switch (entry.kind) {
+  case LayoutEntry::Kind::Command: {
+    const QAction* action = m_registry.action(entry.id);
+    return action != nullptr && !commandUnavailable(action);
+  }
+  case LayoutEntry::Kind::Submenu:
+    return std::any_of(entry.entries.begin(), entry.entries.end(),
+                       [this](const LayoutEntry& child) { return inMenus(child); });
+  case LayoutEntry::Kind::Extra:
+  case LayoutEntry::Kind::Separator:
+    break;
+  }
+  return false;
+}
+
+void Ribbon::addNestedMenu(const QString& tab, const QString& path, const LayoutEntry& entry, QMenu* menu,
+                           std::vector<std::pair<QString, QString>>* buttons) {
+  std::vector<const LayoutEntry*> rows;
+  for (const LayoutEntry& child : entry.entries) {
+    if (inMenus(child)) {
+      rows.push_back(&child);
+    }
+  }
+  if (rows.empty()) {
+    return;
+  }
+  // One command alone is an entry of its own, as in a group's menu.
+  QMenu* target = menu;
+  if (rows.size() > 1 || rows.front()->kind == LayoutEntry::Kind::Submenu) {
+    target = createGroupMenu(tab, path, menu);
+    target->setTitle(subgroupTitle(entry.id));
+    target->setObjectName(QStringLiteral("ribbonSubmenu_") + path);
+    menu->addMenu(target);
+  }
+  for (const LayoutEntry* row : rows) {
+    if (row->kind == LayoutEntry::Kind::Submenu) {
+      addNestedMenu(tab, path + QLatin1Char('/') + row->id, *row, target, buttons);
+      continue;
+    }
+    target->addAction(m_registry.action(row->id));
+    if (row->button) {
+      buttons->emplace_back(path, row->id);
+    }
+  }
+  if (target == menu) {
+    return;
+  }
+  target->setIcon(target->actions().constFirst()->icon());
+  connect(target, &QMenu::aboutToShow, target, [target, path] {
+    logDisabledEntries(target, path);
+    qDebug().noquote() << QStringLiteral("Ribbon menu %1: %2").arg(path, menuEntries(target));
+  });
+  if (m_presentation == Presentation::Mac) {
+    mac::showMenuImages(target);
+  }
+}
+
 QMenu* Ribbon::createGroupMenu(const QString& tab, const QString& path, QWidget* parent) {
   return new GroupMenu(path, this, parent,
                        [this, tab, path](GroupMenu* menu, const QString& id, const QPoint& global, bool keyboard) {
@@ -4792,17 +4929,10 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   QAction* removeAction = nullptr;
   int places = 0;
   for (const QString& other : m_layout.places()) {
-    const std::vector<LayoutEntry>* entries = m_layout.entries(other);
-    if (other.count(QLatin1Char('/')) == 1 && !other.startsWith(QLatin1String("menu/")) && entries != nullptr) {
-      for (const LayoutEntry& entry : *entries) {
-        if ((entry.kind == LayoutEntry::Kind::Command && entry.id == id) ||
-            (entry.kind == LayoutEntry::Kind::Submenu &&
-             std::any_of(entry.entries.begin(), entry.entries.end(),
-                         [&id](const LayoutEntry& child) { return child.id == id; }))) {
-          ++places;
-          break;
-        }
-      }
+    // In the group itself or a submenu of it, at any depth.
+    if (other.count(QLatin1Char('/')) == 1 && !other.startsWith(QLatin1String("menu/")) &&
+        !m_layout.commandPlace(other, id).isEmpty()) {
+      ++places;
     }
   }
   if (places > 1) {
@@ -4956,7 +5086,9 @@ bool Ribbon::isOwnButton(const QString& place, const QString& id) const {
   if (entries == nullptr || m_registry.action(id) == nullptr) {
     return false;
   }
-  if (place.count(QLatin1Char('/')) < 2) {
+  // A group's command, or one of a submenu within a submenu (mitcad#7918):
+  // each with its own button.
+  if (place.count(QLatin1Char('/')) != 2) {
     return m_layout.hasButton(place, id);
   }
   // A submenu: its commands that are there; one alone is a command of its
@@ -6455,14 +6587,14 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
   }
   // Make is a workspace of its own again (the owner, 18.11.2026):
   // manufacturing, apart from modeling.
-  if (tab == kMakePrint || tab == kMakeLaser || tab == kMakeCnc) {
+  if (tab == kMakePrint || tab == kMakeLaser || tab == kMakeSaw || tab == kMakeCnc) {
     return kMakeWorkspace;
   }
   // Simulation is a workspace of its own (mitcad#5712, the owner
   // 19.12.2026), a tab per study type.
   if (tab == kSimStatic || tab == kSimModal || tab == kSimBuckling || tab == kSimThermal ||
       tab == kSimThermalStress || tab == kSimNonlinear || tab == kSimTopology || tab == kSimPrintStrength ||
-      tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimPump || tab == kSimAirflow ||
+      tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimPump || tab == kSimAirflow || tab == kSimLoudspeaker ||
       tab == kSimFatigue || tab == kSimDrop || tab == kSimVibration) {
     return kSimulateWorkspace;
   }
@@ -6588,6 +6720,7 @@ void Ribbon::applyWorkspaceTabVisibility() {
 
 void Ribbon::applyWorkspaceTabs() {
   if (!m_workspaces || m_tabs == nullptr) {
+    emit workspacesChanged();
     return;
   }
   applyWorkspaceTabVisibility();
@@ -6613,10 +6746,11 @@ void Ribbon::applyWorkspaceTabs() {
     updateGroupMask();
     TestSync::singleShot(0, this, [this] { logLayoutIfChanged(); });
   }
+  emit workspacesChanged();
 }
 
 void Ribbon::followCurrentTab() {
-  if (!m_workspaces || m_applyingWorkspace) {
+  if (m_applyingWorkspace) {
     return;
   }
   const int index = m_tabs->currentIndex();
@@ -6628,10 +6762,33 @@ void Ribbon::followCurrentTab() {
   if (!isModelWorkspace(of)) {
     return; // START, SKETCH, RENDER and a drawing's tab keep the model's workspace
   }
+  // Kept without the selector too (showTabOfWorkspace).
   m_workspacePage.insert(of, page);
-  if (of != m_workspace) {
+  if (m_workspaces && of != m_workspace) {
     m_workspace = of;
     applyWorkspaceTabs();
+  }
+}
+
+bool Ribbon::offersWorkspace(const QString& workspace) const {
+  if (m_tabs == nullptr || tabOfPage(kSketchPage) >= 0 || currentTab() == kStart) {
+    return false;
+  }
+  return !isModelWorkspace(workspace) || !tabsOfWorkspace(workspace).isEmpty();
+}
+
+bool Ribbon::hasTab(const QString& tab) const {
+  return m_tabs != nullptr && tabsOfWorkspace(workspaceOfTab(tab)).contains(tab);
+}
+
+void Ribbon::showTabOfWorkspace(const QString& workspace) {
+  int index = tabOfPage(m_workspacePage.value(workspace, firstPageOfWorkspace(workspace)));
+  if (index < 0) {
+    const QStringList tabs = tabsOfWorkspace(workspace);
+    index = tabs.isEmpty() ? -1 : tabOfPage(modelPage(tabs.constFirst()));
+  }
+  if (index >= 0) {
+    m_tabs->setCurrentIndex(index);
   }
 }
 
@@ -6725,7 +6882,7 @@ void Ribbon::openWorkspaceMenu() {
     }
     auto* entry = new WorkspaceEntry(key, workspaceTitle(key), names.join(QStringLiteral(" · ")),
                                      workspaceIcon(key), key == current);
-    // Its line of tabs as the entry shows it ("3D Print · Laser · CNC").
+    // Its line of tabs as the entry shows it ("3D Print · Laser · Saw · CNC").
     qDebug().noquote() << QStringLiteral("Ribbon workspace entry %1 tabs: %2")
                               .arg(key, names.join(QStringLiteral(" · ")));
     // A model workspace without tabs (all hidden in the tabs' menu): none
@@ -7835,11 +7992,12 @@ QString Ribbon::workspaceOfName(const QString& name) {
 }
 
 QStringList Ribbon::guideTabs() {
-  return {kStart,        kSolid,       kSurface,    kMesh,        kSheetParts, kAssembly,
+  return unfinished::withoutHiddenTabs({
+          kStart,        kSolid,       kSurface,    kMesh,        kSheetParts, kAssembly,
           kBuild,        kSimStatic,   kSimModal,   kSimBuckling, kSimThermal, kSimThermalStress,
           kSimNonlinear, kSimFatigue,  kSimDrop,    kSimVibration, kSimTopology, kSimPrintStrength, kSimAerodynamics,
-          kSimPropeller, kSimPump,     kSimAirflow, kMakePrint, kMakeLaser,   kMakeCnc,    kManage,
-          kSketch,       kDrawing,     kCutSheet,   kDrafting,    kSketchMode, kRender};
+          kSimPropeller, kSimPump,     kSimAirflow, kSimLoudspeaker, kMakePrint, kMakeLaser,   kMakeSaw,    kMakeCnc,    kManage,
+          kSketch,       kDrawing,     kCutSheet,   kDrafting,    kSketchMode, kRender});
 }
 
 QString Ribbon::tabOfName(const QString& name) {

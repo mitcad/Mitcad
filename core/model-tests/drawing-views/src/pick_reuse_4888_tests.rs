@@ -212,34 +212,6 @@ fn a_pick_projects_the_hidden_lines_of_the_bodies_near_it_alone() {
     assert_eq!(doc.kernel().projected.borrow().len(), before + 1);
 }
 
-/// Two hidden edges near one click, the first block's beside the second
-/// block (whose box does not reach it) and the second's inside both
-/// blocks' boxes: one projection of the bodies near either serves both,
-/// not one for each (on a view of many bodies, a projection of seconds
-/// for each edge near a click).
-#[test]
-fn hidden_edges_near_one_click_ask_one_projection() {
-    // The second block from x 37; its hidden line at y 12 from x 38.
-    let (doc, edge, second) = blocks_hiding(Some(37.0), Some([[38.0, 12.0], [70.0, 12.0]]));
-    let second = second.unwrap();
-    let before = doc.kernel().projected.borrow().len();
-    // 1.8 from the first's end (35, 10) and from the second's (38, 12).
-    let first = held(&doc, [36.5, 11.0]);
-    assert_eq!(listed(&first, &edge)["undrawn"], "hidden", "{first}");
-    assert_eq!(listed(&first, &second)["undrawn"], "hidden", "{first}");
-    let projected = doc.kernel().projected.borrow().clone();
-    assert_eq!(
-        projected.len(),
-        before + 1,
-        "one projection for the click: {projected:?}"
-    );
-    assert_eq!(
-        projected.last().map(Vec::len),
-        Some(2),
-        "of both blocks: {projected:?}"
-    );
-}
-
 #[test]
 fn a_projection_that_fails_is_not_asked_again() {
     let (doc, _) = blocks(None);

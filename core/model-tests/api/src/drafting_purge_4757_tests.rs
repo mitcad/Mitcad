@@ -172,6 +172,13 @@ fn purgeable_lists_and_purge_removes_as_one_undo_step() {
 #[test]
 fn the_command_line_purge_reports_and_keeps_a_frozen_layer() {
     let mut doc = design();
+    // A name typed purges that one alone.
+    typed(&mut doc, "pu");
+    typed(&mut doc, "layers");
+    let r = typed(&mut doc, "old");
+    assert_eq!(r["message"], "Purged 1 unused item.", "{r}");
+    assert!(layer_names(&doc).contains(&"Older".to_owned()));
+    command(&mut doc, json!({"cmd": "undo"}));
     let r = typed(&mut doc, "pu");
     assert_eq!(r["command"], "purge", "{r}");
     typed(&mut doc, "layers");

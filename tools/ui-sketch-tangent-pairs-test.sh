@@ -10,9 +10,9 @@
 # vertical construction line and to a bottom line showed the second
 # Tangent beside the line only, as the arc already showed the first one's.
 # The shared input script tools/ui-scripts/sketch-tangent-pairs.mitcad-ui
-# (also run by tools/ui-windows-sketch-tangent-pairs-test.ps1) on a design
-# that mitcad-cli makes (tools/ui-scripts/sketch-tangent-pairs.json), in
-# the Floating and the Docked layout:
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/sketch-tangent-pairs.json), in the Floating and the Docked
+# layout:
 #   - in either order of creation the arc shows a symbol of each Tangent
 #     and each line its own (four symbols for two ids); each of the arc's
 #     symbols selects its own Tangent alone and its hover shows its own
@@ -31,10 +31,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# One folder of its own under build/, written again by each run; another
-# for the run on a small screen, which may go beside this one
-# (tools/ui-sketch-tangent-pairs-small-screen-test.sh), and another for the
-# Docked run (mitcad#5991).
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at. Another for the Docked run (mitcad#5991).
 work=$root/build/ui-sketch-tangent-pairs${UI_WORK_SUFFIX:-}${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 ui_clear_design_locks "$work"

@@ -23,9 +23,6 @@
 #      New Component chosen, OK: its body is in a component of its own, the
 #      rod unchanged. Edited once more: both faces and New Component shown;
 #      Escape leaves it as it is.
-# Run by tools/ui-emboss-faces-test.sh (Linux, Floating and Docked),
-# tools/ui-windows-emboss-faces-test.ps1 (Windows) and
-# tools/ui-macos-emboss-faces-test.sh (macOS).
 wait-idle
 command view.fit
 

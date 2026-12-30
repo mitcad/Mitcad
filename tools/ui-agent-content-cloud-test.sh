@@ -20,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-agent-content-cloud.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-agent-content-cloud.XXXXXX") || exit 2
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null

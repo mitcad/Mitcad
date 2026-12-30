@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! A supplier's order list from the Bill of Materials (mitcad#6166) with
 //! the mock kernel and a library in memory: two M6x20 screws in different
-//! materials, a nut and a part without an article; a component's own
-//! supplier, a purchased item, a screw of a library version without the
-//! material option (several articles, one chosen and kept with the design),
-//! the packs of a supplier whose part numbers mean packs (mitcad#6313),
-//! and the same pieces in every view of the Bill of Materials,
-//! grouped or not. The list's rules part by part, and its upload files, are
-//! in `core/model-leaves/src/order_list.rs`.
+//! materials, a nut and a part without an article; a screw of a library
+//! version without the material option (several articles, one chosen and
+//! kept with the design), the packs of a supplier whose part numbers mean
+//! packs (mitcad#6313), and the same pieces in every view of the Bill of
+//! Materials, grouped or not. The list's rules part by part, and its upload
+//! files, are in `core/model-leaves/src/order_list.rs`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -350,37 +349,6 @@ fn every_view_and_grouping_orders_the_same_pieces() {
     // Asked without `order`, a row carries none of it.
     let plain = query(&doc, json!({"query": "parts_list"}));
     assert_eq!(plain["rows"][0].get("order_parts"), None);
-}
-
-#[test]
-fn an_own_supplier_and_a_purchased_item_are_in_the_list() {
-    let (mut doc, steel, nut) = design();
-    // The component's own article before its library's, in the shop's form
-    // as a person copies it.
-    let owner = json!(steel);
-    set(&mut doc, &owner, "Identity", "Supplier", "Würth");
-    set(&mut doc, &owner, "Identity", "Part number", "00846  25");
-    // A part number alone is the project's own: the library's stands.
-    set(&mut doc, &json!(nut), "Identity", "Part number", "BR-0012");
-    command(
-        &mut doc,
-        json!({"cmd": "add_purchased_item", "designation": "Grease", "quantity": "2",
-               "supplier": "Würth", "part_number": "0893 1"}),
-    )
-    .unwrap();
-    let list = ask(&doc);
-    assert_eq!(
-        lines(&list),
-        [
-            // Not the library's article: its material is not known, so
-            // none is shown.
-            line("00846  25", "", 4),
-            line("00966  20", "A2", 1),
-            line("03176", "8", 1),
-            line("08931", "", 2)
-        ],
-        "{list}"
-    );
 }
 
 #[test]

@@ -23,6 +23,7 @@
 
 #include <QAction>
 #include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
@@ -112,6 +113,7 @@
 #include "../framework/MenuSort.hpp"
 #include "../framework/PreviewHold.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/ChoiceDropDowns.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CommandKeyTexts.hpp"
@@ -1588,7 +1590,11 @@ void ViewController::follow(const ViewSettings& from, ViewSettings::Keys keys) {
   // In apply()'s order: the projection, the stereo camera's parameters, the
   // focal lengths, then Anaglyph 3D.
   if (has(ViewSettings::KeyProjection)) {
-    m_viewer.setCameraProjection(m_settings.projection());
+    if (m_viewer.inPanes()) {
+      m_projectionDeferred = true; // each pane keeps its own (mitcad#7663)
+    } else {
+      m_viewer.setCameraProjection(m_settings.projection());
+    }
   }
   if (has(ViewSettings::KeyStereo)) {
     applyStereo(m_settings.stereoDepth, m_settings.stereoConvergence);
@@ -1677,7 +1683,7 @@ void ViewController::syncChecks() {
   // Anaglyph 3D's camera is a perspective one (mitcad#1449).
   // Perspective with Orthographic Faces (mitcad#2473) stays checked in it:
   // the projection it goes back to.
-  const CameraProjection projection = m_settings.projection();
+  const CameraProjection projection = shownProjection();
   check(QStringLiteral("view.orthographic"), projection == CameraProjection::Orthographic && !m_settings.anaglyph);
   check(QStringLiteral("view.perspective"), projection == CameraProjection::Perspective ||
                                                 (projection == CameraProjection::Orthographic && m_settings.anaglyph));
@@ -1738,6 +1744,17 @@ void ViewController::setPerspective(bool perspective) {
   setProjection(perspective ? CameraProjection::Perspective : CameraProjection::Orthographic);
 }
 
+CameraProjection ViewController::shownProjection() const {
+  return m_viewer.inPanes() ? m_viewer.cameraProjection() : m_settings.projection();
+}
+
+void ViewController::viewPanesChanged() {
+  if (!m_viewer.inPanes() && std::exchange(m_projectionDeferred, false)) {
+    m_viewer.setCameraProjection(m_settings.projection()); // chosen in another window meanwhile
+  }
+  syncChecks();
+}
+
 void ViewController::setProjection(CameraProjection projection) {
   if (projection == CameraProjection::Orthographic && m_settings.anaglyph) {
     // Anaglyph 3D's camera is a perspective one (mitcad#1449): Orthographic
@@ -1745,6 +1762,14 @@ void ViewController::setProjection(CameraProjection projection) {
     // as Perspective does: the camera stays a stereo one and goes back to
     // the mode when Anaglyph 3D ends.
     setAnaglyph(false);
+  }
+  if (m_viewer.inPanes()) {
+    // The active pane's of Multiple Viewports (mitcad#7663), whose panes have
+    // each their own: the preference stays.
+    m_viewer.setCameraProjection(projection);
+    syncChecks();
+    qDebug().noquote() << QStringLiteral("Viewport camera %1").arg(cameraProjectionText(projection));
+    return;
   }
   m_settings.setProjection(projection);
   m_settings.save(ViewSettings::KeyProjection);
@@ -2399,9 +2424,9 @@ void ViewController::showGridSettings() {
                              : QStringLiteral("Grid spacing automatic"));
 }
 
-// The Preferences dialog (OK and Cancel) with a list of its pages; on macOS
-// the Settings window instead: the same pages as panes, chosen in a row of
-// buttons at the top, whose changes apply as they are made.
+// The Preferences dialog (OK, Cancel and Apply) with a list of its pages; on
+// macOS the Settings window instead: the same pages as panes, chosen in a row
+// of buttons at the top, whose changes apply as they are made.
 void ViewController::showPreferences(const QString& page, const QString& query, const QString& setting) {
   // A page before mitcad#5812 (`display`, a remembered or linked one) opens
   // the page that now holds the setting asked for, else the first that
@@ -2494,11 +2519,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     }
   };
   // What a change does: the dialog takes all of them when it is accepted,
-  // the window as each is made.
+  // the window as each is made. The dialog's `accepted` is its save: Apply
+  // emits it too, with the dialog open (mitcad#7750), so a page's handler on
+  // it may run several times, saves only what differs from what is saved, and
+  // leaves what Cancel puts back at what it saved.
   auto commit = std::make_shared<std::function<void()>>();
   // The preferences read only at a start as they are saved while
   // Preferences opens (mitcad#3008): a commit that changes one to other than
-  // this run's asks once whether to restart (the dialog, after OK), or shows
+  // this run's asks once whether to restart (the dialog, as it closes), or shows
   // the Settings window's Restart Now (below, through restartShown).
   const auto startupBefore = std::make_shared<StartupPreferences>(savedStartupPreferences());
   const auto restartShown = std::make_shared<std::function<void()>>();
@@ -2739,6 +2767,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   newDesignSave->setToolTip(tr("Where Save puts a design that has no file yet; Save As and Save to Project ask "
                                "as before"));
   generalForm->addRow(tr("Save of a new design:"), newDesignSave);
+  // Save As and Export start in the design's first folder (mitcad#7912,
+  // framework/InitialFolder.hpp), not in the one their dialogs last used.
+  auto* followInitialFolder = new QCheckBox(tr("Follow the initial folder"));
+  followInitialFolder->setObjectName(QStringLiteral("followInitialFolder"));
+  followInitialFolder->setChecked(general->followInitialFolder);
+  followInitialFolder->setToolTip(tr("Save As and Export start in the folder where the design was first saved, "
+                                     "not in the folder used last"));
+  control(generalForm, followInitialFolder);
   // The preset of a new design (mitcad#3547): Ask every time (Quick New and
   // the Projects panel's New Design ask), or the preset Remember my choice
   // keeps. File › New Design… asks whatever it is.
@@ -2883,6 +2919,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       qDebug().noquote() << QStringLiteral("Preferences: default distance %1")
                                 .arg(kept.isEmpty() ? QStringLiteral("off") : kept);
     }
+    // Saved: another unit chosen after Apply alone does not save it again.
+    *distanceEdited = false;
   };
   if (window != nullptr) {
     connect(defaultDistance, &QDoubleSpinBox::valueChanged, host, saving(applyDefaultDistance));
@@ -2952,15 +2990,19 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   // Sort menus (mitcad#3260, GitHub mitcad/Mitcad#1001; framework/MenuSort):
   // off by default, the toolbar's group menus and the view's, the
-  // browser's and the timeline's context menus (mitcad#3498) and the
-  // navigation bar's and the View menu's Visual Style (mitcad#3635) in
-  // their configured order; on, from A to Z across separators. Saved when the
+  // browser's and the timeline's context menus (mitcad#3498), the
+  // navigation bar's Visual Style (mitcad#3635) and the ☰ menu with its
+  // menus and their submenus (mitcad#7914; on macOS, without a ☰, only View
+  // › Visual Style) in their configured order; on, from A to Z across separators. Saved when the
   // dialog is accepted, at once in the Settings window; every window's
   // toolbar makes its menus again.
   auto* sortMenusBox = new QCheckBox(tr("Sort &menus alphabetically"));
   sortMenusBox->setObjectName(QStringLiteral("sortMenus"));
   sortMenusBox->setChecked(sortMenus());
-  sortMenusBox->setToolTip(tr("Lists toolbar, context, navigation bar and View › Visual Style menus A to Z"));
+  sortMenusBox->setToolTip(
+      MenuBarSettings::offered()
+          ? tr("Lists toolbar, context, navigation bar and ☰ menus A to Z")
+          : tr("Lists toolbar, context, navigation bar and View › Visual Style menus A to Z"));
   // Hold Ctrl to hide the preview (mitcad#4357, GitHub mitcad/Mitcad#1447;
   // framework/PreviewHold), on by default: off, Ctrl held in a feature
   // command hides no preview. The key as the platform names it (ctrlKey:
@@ -5902,7 +5944,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // and Icon size share one row, so that the page stays low enough for a
   // 1366 x 768 screen (tools/ui-preferences-test.sh).
   auto* sizesRow = new QHBoxLayout;
-  const auto addSize = [sizesRow](const QString& sliderName, const QString& tipText, int startPercent) {
+  const auto addSizeTo = [](QHBoxLayout* intoRow, const QString& sliderName, const QString& tipText, int startPercent) {
     auto* sizeSlider = new QSlider(Qt::Horizontal);
     sizeSlider->setObjectName(sliderName);
     sizeSlider->setRange(kUiSizeMinimum / kUiSizeStep, kUiSizeMaximum / kUiSizeStep);
@@ -5916,9 +5958,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     const auto showSize = [sizeValue](int sizeSteps) { sizeValue->setText(tr("%1%").arg(sizeSteps * kUiSizeStep)); };
     showSize(sizeSlider->value());
     QObject::connect(sizeSlider, &QSlider::valueChanged, sizeValue, showSize);
-    sizesRow->addWidget(sizeSlider, 1);
-    sizesRow->addWidget(sizeValue);
+    intoRow->addWidget(sizeSlider, 1);
+    intoRow->addWidget(sizeValue);
     return sizeSlider;
+  };
+  const auto addSize = [sizesRow, addSizeTo](const QString& sliderName, const QString& tipText, int startPercent) {
+    return addSizeTo(sizesRow, sliderName, tipText, startPercent);
   };
   QSlider* textSize = addSize(QStringLiteral("preferencesTextSize"),
                               tr("Makes texts smaller or larger, on top of the Interface size"), savedTextSize());
@@ -5931,6 +5976,36 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   auto* textSizeLabel = new QLabel(tr("Te&xt size:"));
   textSizeLabel->setBuddy(textSize);
   display->addRow(textSizeLabel, sizesRow);
+  // Command panel icon size (mitcad#7665): the icons of a command's panel at
+  // a size of their own, without the toolbar's. Same as Icon size until one
+  // is chosen; the slider then stands at Icon size. No mnemonic: every
+  // letter of its label is taken on this page.
+  const int savedPanelIcons = savedPanelIconSize();
+  auto* panelIconRow = new QHBoxLayout;
+  auto* panelIconSame = new QCheckBox(tr("Same as Icon size"));
+  panelIconSame->setObjectName(QStringLiteral("preferencesPanelIconSame"));
+  panelIconSame->setChecked(savedPanelIcons == kPanelIconSizeUnset);
+  panelIconSame->setToolTip(tr("Off: the icons in the command panel get a size of their own"));
+  panelIconRow->addWidget(panelIconSame);
+  QSlider* panelIconSlider =
+      addSizeTo(panelIconRow, QStringLiteral("preferencesPanelIconSize"),
+                tr("Makes the icons in the command panel smaller or larger, not those of the toolbar"),
+                savedPanelIcons == kPanelIconSizeUnset ? savedIconSize() : savedPanelIcons);
+  panelIconSlider->setEnabled(!panelIconSame->isChecked());
+  auto* panelIconSizeLabel = new QLabel(tr("Command panel icon size:"));
+  panelIconSizeLabel->setBuddy(panelIconSlider);
+  display->addRow(panelIconSizeLabel, panelIconRow);
+  connect(panelIconSame, &QCheckBox::toggled, panelIconSlider, [panelIconSlider, iconSize](bool same) {
+    panelIconSlider->setEnabled(!same);
+    if (same) {
+      panelIconSlider->setValue(iconSize->value());
+    }
+  });
+  connect(iconSize, &QSlider::valueChanged, panelIconSlider, [panelIconSlider, panelIconSame](int sizeSteps) {
+    if (panelIconSame->isChecked()) {
+      panelIconSlider->setValue(sizeSteps);
+    }
+  });
   // The font: the system's, or an installed family.
   const QString savedFamily = savedFontFamily();
   auto* systemFont = new QCheckBox(tr("System"));
@@ -5965,6 +6040,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       qDebug().noquote() << QStringLiteral("Preferences: icon size %1% (at the next start)").arg(percent);
     }
   };
+  const auto savePanelIconSizeChoice = [panelIconSame, panelIconSlider] {
+    const int percent = panelIconSame->isChecked() ? kPanelIconSizeUnset : panelIconSlider->value() * kUiSizeStep;
+    if (savePanelIconSize(percent)) {
+      qDebug().noquote() << QStringLiteral("Preferences: command panel icon size %1 (at the next start)")
+                                .arg(percent == kPanelIconSizeUnset ? QStringLiteral("the Icon size")
+                                                                    : QStringLiteral("%1%").arg(percent));
+    }
+  };
   const auto saveFontChoice = [systemFont, fontFamily] {
     const QString family = systemFont->isChecked() ? QString() : fontFamily->currentFont().family();
     if (saveFontFamily(family)) {
@@ -5975,11 +6058,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   if (window != nullptr) {
     connect(textSize, &QSlider::valueChanged, host, saving(saveTextSizeChoice));
     connect(iconSize, &QSlider::valueChanged, host, saving(saveIconSizeChoice));
+    connect(panelIconSame, &QCheckBox::toggled, host, saving(savePanelIconSizeChoice));
+    connect(panelIconSlider, &QSlider::valueChanged, host, saving(savePanelIconSizeChoice));
     connect(systemFont, &QCheckBox::toggled, host, saving(saveFontChoice));
     connect(fontFamily, &QFontComboBox::currentFontChanged, host, saving(saveFontChoice));
   } else {
     connect(dialog.get(), &QDialog::accepted, textSize, saveTextSizeChoice);
     connect(dialog.get(), &QDialog::accepted, iconSize, saveIconSizeChoice);
+    connect(dialog.get(), &QDialog::accepted, panelIconSlider, savePanelIconSizeChoice);
     connect(dialog.get(), &QDialog::accepted, fontFamily, saveFontChoice);
   }
   // The window's layout (mitcad#419), for the next starts: Docked or
@@ -6960,24 +7046,24 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   control(display, cornerDotsRow);
   control(display, cornerDotSizeRow);
-  // Extrude's Type, Start, Direction, Extent and Extent 2 as drop-downs of their
-  // names instead of icon buttons (mitcad#5705, GitHub mitcad/Mitcad#1787;
-  // framework/Command.hpp choiceDropDownsPreferred): off by default. A row
-  // of its own under the pointer's checks, beside which it would make the
-  // pane wider than a 1366 x 768 screen. Saved when the dialog is accepted,
-  // at once in the Settings window; the next Extrude panel opened, for a
-  // new extrusion or an edit, follows it. No mnemonic: none is free on
-  // Display (mitcad#3068).
-  auto* extrudeDropDowns = new QCheckBox(tr("Use drop-down lists for Extrude options"));
+  // The command panels' rows of icon buttons as drop-down lists of their
+  // options' names (mitcad#5705, GitHub mitcad/Mitcad#1787, for Extrude;
+  // every command since mitcad#7660, GitHub mitcad/Mitcad#2063;
+  // framework/ChoiceDropDowns.hpp): off by default, on Design in Commands
+  // (PreferencePages). Its object name and its key are those it had for
+  // Extrude alone. Saved when the dialog is accepted, at once in the
+  // Settings window; the open command panels follow at once
+  // (ChoiceDropDownsNotifier). No mnemonic: none is free (mitcad#3068).
+  auto* extrudeDropDowns = new QCheckBox(tr("Use drop-down lists for command options"));
   extrudeDropDowns->setObjectName(QStringLiteral("extrudeDropDowns"));
   extrudeDropDowns->setChecked(choiceDropDownsPreferred());
   extrudeDropDowns->setToolTip(
-      tr("Extrude's Type, Start, Direction and Extent show their options in lists instead of icon buttons"));
+      tr("Command panels show choices as lists of their names instead of icon buttons"));
   control(display, extrudeDropDowns);
   const auto applyExtrudeDropDowns = [extrudeDropDowns] {
     const bool on = extrudeDropDowns->isChecked();
     if (saveChoiceDropDownsPreferred(on)) {
-      qDebug().noquote() << QStringLiteral("Preferences: Extrude drop-down lists %1").arg(onOff(on));
+      qDebug().noquote() << QStringLiteral("Preferences: drop-down lists for command options %1").arg(onOff(on));
     }
   };
   if (window != nullptr) {
@@ -7524,7 +7610,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
              autosave, minutes, toleranceMillimetres, newDesignUnits, sketchPlaces, temperatureUnit, openInCurrent,
              openDesignsIn, designSwitchOrderChoice,
-             quitOnLastClose, lockDesigns, idleMinutes, newDesignSave, newDesignPreset, groundFirstComponent,
+             quitOnLastClose, lockDesigns, idleMinutes, newDesignSave, followInitialFolder, newDesignPreset,
+             groundFirstComponent,
              newDesignMaterial, startAction, warnAfterDrag,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
@@ -7668,6 +7755,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     chosen.newDesignSave = newDesignSave->currentData().toString();
     if (chosen.newDesignSave != general->newDesignSave) {
       qDebug().noquote() << QStringLiteral("Preferences: save of a new design %1").arg(chosen.newDesignSave);
+    }
+    chosen.followInitialFolder = followInitialFolder->isChecked();
+    if (chosen.followInitialFolder != general->followInitialFolder) {
+      qDebug().noquote() << QStringLiteral("Preferences: follow the initial folder %1")
+                                .arg(chosen.followInitialFolder ? QStringLiteral("on") : QStringLiteral("off"));
     }
     chosen.newDesignPreset = newDesignPreset->currentData().toString();
     if (chosen.newDesignPreset != general->newDesignPreset) {
@@ -8017,6 +8109,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(lockDesigns, &QCheckBox::toggled, host, changed);
     connect(idleMinutes, &QSpinBox::valueChanged, host, changed);
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
+    connect(followInitialFolder, &QCheckBox::toggled, host, changed);
     connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);
     connect(groundFirstComponent, &QCheckBox::toggled, host, changed);
     connect(newDesignMaterial, &QComboBox::currentIndexChanged, host, changed);
@@ -8235,10 +8328,15 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   pagesRow->addWidget(stack, 1);
   layout->addLayout(pagesRow, 1);
 
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  // OK with Sync this computer's settings checked but not turned on asks
-  // first (mitcad#6355); Cancel and Turn on Sync… stay on that page.
-  connect(buttons, &QDialogButtonBox::accepted, dialog.get(), [accepting = dialog.get(), pages, syncBox] {
+  // The shared commit runs last in the dialog's save, after the pages' own
+  // handlers above, for OK and Apply alike.
+  connect(dialog.get(), &QDialog::accepted, dialog.get(), [commit] { (*commit)(); });
+
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply);
+  // What OK and Apply do before the save; false: nothing is saved now.
+  const auto readyToSave = [asking = dialog.get(), pages, syncBox] {
+    // Sync this computer's settings checked but not turned on asks first
+    // (mitcad#6355); Cancel and Turn on Sync… stay on that page.
     if (syncBox != nullptr && syncBox->notTurnedOn()) {
       const SyncPreferencesBox::NotTurnedOn answer = syncBox->askNotTurnedOn();
       if (answer != SyncPreferencesBox::NotTurnedOn::LeaveOff) {
@@ -8250,10 +8348,41 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
         if (answer == SyncPreferencesBox::NotTurnedOn::TurnOn) {
           syncBox->turnOnSync();
         }
-        return;
+        return false;
       }
+      syncBox->leaveOff();
     }
-    accepting->accept();
+    // What is typed in the field with the keyboard, which a shortcut or
+    // Return does not leave: a number field takes it as it stands, a text
+    // field as when it is left; the keyboard stays there.
+    QWidget* const editor = asking->focusWidget();
+    if (auto* number = qobject_cast<QAbstractSpinBox*>(editor)) {
+      number->interpretText();
+    } else if (qobject_cast<QLineEdit*>(editor) != nullptr || qobject_cast<QComboBox*>(editor) != nullptr) {
+      editor->clearFocus();
+      editor->setFocus(Qt::OtherFocusReason);
+    }
+    return true;
+  };
+  connect(buttons, &QDialogButtonBox::accepted, dialog.get(), [accepting = dialog.get(), readyToSave] {
+    if (readyToSave()) {
+      accepting->accept();
+    }
+  });
+  // Apply (mitcad#7750, MitCad Cloud feedback report 2681): the same save
+  // with the dialog left open on its page. What it saved is what Cancel then
+  // keeps. A click leaves the keyboard in the field being edited; Tab
+  // reaches the button. No mnemonic: the pages have no letter free for one.
+  auto* applyButton = buttons->button(QDialogButtonBox::Apply);
+  applyButton->setObjectName(QStringLiteral("preferencesApply"));
+  applyButton->setText(tr("Apply"));
+  applyButton->setToolTip(tr("Saves the changes on all pages and keeps Preferences open"));
+  applyButton->setFocusPolicy(Qt::TabFocus);
+  connect(applyButton, &QPushButton::clicked, dialog.get(), [applying = dialog.get(), readyToSave] {
+    if (readyToSave()) {
+      emit applying->accepted();
+      qDebug().noquote() << QStringLiteral("Preferences applied");
+    }
   });
   connect(buttons, &QDialogButtonBox::rejected, dialog.get(), &QDialog::reject);
   // Restore Defaults (mitcad#1887): the dialog is accepted as OK accepts
@@ -8285,6 +8414,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   buttons->addButton(transferButton(false, transferChosen), QDialogButtonBox::ResetRole);
   buttons->addButton(transferButton(true, transferChosen), QDialogButtonBox::ResetRole);
   layout->addWidget(buttons);
+  // Return takes OK in every platform's button order; once in the dialog,
+  // which then keeps it as its default.
+  buttons->button(QDialogButtonBox::Ok)->setDefault(true);
   // The page list as wide as its entries in the style and fonts the dialog
   // shows them in (mitcad#690: measured before the dialog was polished, the
   // list could clip them), with room for a scroll bar on a low screen; it
@@ -8440,7 +8572,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       }
     });
   }
-  if (execDialog(dialog.get()) != QDialog::Accepted) {
+  // OK has saved everything as the dialog was accepted (above). Cancel, Escape
+  // and the window's close put the previews back to what is saved: the values
+  // Preferences opened with, or the last Apply's.
+  const bool accepted = execDialog(dialog.get()) == QDialog::Accepted;
+  if (!accepted) {
     m_viewer.setNavigation(m_settings.navigation);
     applyStereo(m_settings.stereoDepth, m_settings.stereoConvergence); // mitcad#1449
     applyFocalLengths(m_settings.focalLength, m_settings.anaglyphFocalLength); // mitcad#1717
@@ -8451,15 +8587,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     previewViewportAntialiasing(savedViewportAntialiasing());
     applyShadedBrightness(); // the saved Brightness in Dark (mitcad#3285)
     applyLighting();         // the saved Light sources (mitcad#4698)
-    return;
   }
-  (*commit)();
-  // The preferences read only at a start (mitcad#3008): saved by OK above
-  // (the sizes and the font as the dialog was accepted, the language and
-  // the layout in the commit); one changed to other than this run's asks
-  // once, for all of them, once the dialog is gone.
+  // The preferences read only at a start (mitcad#3008), saved by OK or by
+  // Apply: one changed to other than this run's asks once, for all of them,
+  // once the dialog is gone, also when it was cancelled after an Apply
+  // (mitcad#7750).
   if (startupRestartWanted(startupPreferencesInEffect(), *startupBefore, savedStartupPreferences())) {
     QTimer::singleShot(0, this, [this] { askStartupRestart(); });
+  }
+  if (!accepted) {
+    return;
   }
   if (!restorePages->isEmpty()) {
     // Restore Defaults (above): the pages reset after the changes were
@@ -8517,6 +8654,9 @@ void ViewController::askStartupRestart() {
         break;
       case StartupPreference::IconSize:
         names << tr("Icon size");
+        break;
+      case StartupPreference::PanelIconSize:
+        names << tr("Command panel icon size");
         break;
       case StartupPreference::Font:
         names << tr("Font");

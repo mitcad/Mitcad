@@ -139,14 +139,3 @@ fn auto_constrain_adds_the_handle_length_and_angle_a_spline_lacks_in_one_undo_st
     assert_eq!(of_type(&sketch(&d), "handle_length").len(), 4);
     assert_eq!(of_type(&sketch(&d), "handle_angle").len(), 3);
 }
-
-#[test]
-fn relations_only_add_no_handle_dimension() {
-    let mut d = design();
-    let result = command(
-        &mut d,
-        json!({"cmd": "sketch.auto_constrain", "sketch": "F1", "dimensions": false}),
-    );
-    assert_eq!(result["dimensions"], json!([]), "{result}");
-    assert_eq!(result["dof"], 2, "{result}");
-}

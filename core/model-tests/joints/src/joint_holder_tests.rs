@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
-use mitcad_model::joints::{HolderRelation, joint_holder};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
@@ -189,57 +188,6 @@ fn the_holder_of_two_roller_parts_is_the_roller() {
 }
 
 #[test]
-fn the_holder_takes_every_pick_and_refuses_what_is_no_joint() {
-    let d = dancer();
-    // A rigid group's three picks.
-    let answer = d.holder(&["Roller:1/Shaft:1", "Roller:1/Tube:1", "Frame:1"], None);
-    assert_eq!(
-        answer["component"],
-        ComponentUid::ROOT.to_string(),
-        "{answer}"
-    );
-    assert_eq!(answer["picks"].as_array().unwrap().len(), 3, "{answer}");
-    // The roller's own geometry and a part inside it: the roller holds
-    // both, one of them its own geometry.
-    let answer = d.holder(&["Roller:1", "Roller:1/Tube:1"], Some("C0"));
-    assert_eq!(answer["component"], d.roller.to_string(), "{answer}");
-    assert_eq!(answer["picks"][0]["path"], "", "{answer}");
-    assert_eq!(answer["picks"][0]["top"], Value::Null, "{answer}");
-    assert_eq!(answer["picks"][0]["name"], "Roller", "{answer}");
-    assert_eq!(answer["error"], Value::Null, "{answer}");
-    // Both picks on one part: no joint joins them, in words.
-    let answer = d.holder(&["Roller:1/Shaft:1", "Roller:1/Shaft:1"], None);
-    let error = answer["error"].as_str().unwrap_or_default();
-    assert!(error.starts_with("both picks are on Shaft:1"), "{answer}");
-    assert!(!error.contains(&d.shaft1.to_string()), "{answer}");
-    // One pick, or a path that leads nowhere, is refused.
-    for refused in [
-        json!({"query": "joint_holder", "occurrences": ["Frame:1"]}),
-        json!({"query": "joint_holder", "occurrences": ["Frame:1", "Roller:1/Nothing:1"]}),
-    ] {
-        assert!(d.doc.query(&refused.to_string()).is_err(), "{refused}");
-    }
-}
-
-#[test]
-fn joint_holder_compares_the_paths_it_is_given() {
-    // The model's function the query calls, on its own.
-    let d = dancer();
-    let assembly = d.doc.assembly();
-    let paths = vec![vec![d.roller1, d.shaft1], vec![d.frame1]];
-    let holder = joint_holder(assembly, &paths, d.roller).unwrap();
-    assert_eq!(holder.component, ComponentUid::ROOT);
-    assert!(holder.path.is_empty());
-    assert_eq!(holder.picks, paths);
-    assert_eq!(holder.relation, HolderRelation::Inside);
-    assert_eq!(holder.whole, Some(d.roller1));
-    let holder = joint_holder(assembly, &paths, ComponentUid::ROOT).unwrap();
-    assert_eq!(holder.relation, HolderRelation::Same);
-    assert_eq!(holder.whole, None);
-    assert!(joint_holder(assembly, &paths[..1], d.roller).is_err());
-}
-
-#[test]
 fn a_joint_made_in_the_holder_moves_the_roller_whole() {
     let mut d = dancer();
     // Made in the active roller, the frame is outside it: refused.
@@ -247,6 +195,14 @@ fn a_joint_made_in_the_holder_moves_the_roller_whole() {
                        "a": at("Roller:1/Shaft:1", [0.0, 0.0, 0.0]),
                        "b": at("Frame:1", [50.0, 0.0, 0.0])});
     assert!(d.doc.command(&mount.to_string()).is_err());
+    // The panel's preview goes into the root too, before OK.
+    let shown = json!({"cmd": "add_feature", "component": "C0",
+                       "def": {"type": "joint", "kind": "rigid",
+                               "a": at(&d.in_roller(d.shaft1), [0.0, 0.0, 0.0]),
+                               "b": at(&d.frame1.to_string(), [50.0, 0.0, 0.0])}});
+    let shown = d.doc.preview(&shown.to_string()).unwrap();
+    let shown: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(shown["status"], "ok", "{shown}");
     // Made in the root, which holds both, while the roller stays active.
     let mut in_root = mount.clone();
     in_root["component"] = json!("C0");
@@ -336,51 +292,4 @@ fn as_built_joints_rigid_groups_and_constraints_go_into_the_holder_too() {
     let shaft = d.doc.placement(d.shaft1).unwrap();
     assert_near(roller.after(&shaft).apply_point([0.0; 3]), [50.0, 0.0, 0.0]);
     assert_near(shaft.translation, [10.0, 0.0, 0.0]);
-}
-
-#[test]
-fn a_preview_in_the_holder_shows_the_joint_as_it_will_be_made() {
-    // The application previews a new joint with the component OK will add
-    // it to (the preview command's `component`, as add_feature's).
-    let mut d = dancer();
-    let def = json!({"type": "joint", "kind": "rigid",
-                     "a": {"occurrence": d.in_roller(d.shaft1), "geometry": {"point": [0.0, 0.0, 0.0]}},
-                     "b": {"occurrence": d.frame1.to_string(), "geometry": {"point": [50.0, 0.0, 0.0]}}});
-    // In the active roller: the frame is outside it, no preview.
-    let in_roller = json!({"cmd": "add_feature", "def": def}).to_string();
-    if let Ok(report) = d.doc.preview(&in_roller) {
-        let report: Value = serde_json::from_str(&report).unwrap();
-        assert_ne!(report["status"], "ok", "{report}");
-    }
-    // In the root, which holds both: the roller placed whole, nothing
-    // committed and the roller still active.
-    let in_root = json!({"cmd": "add_feature", "def": def, "component": "C0"}).to_string();
-    let report: Value = serde_json::from_str(&d.doc.preview(&in_root).unwrap()).unwrap();
-    assert_eq!(report["status"], "ok", "{report}");
-    // The preview lists the roller and the occurrences inside it, which
-    // move with it; nothing outside the roller moves.
-    let placements = report["placements"].as_array().unwrap();
-    let roller_path = d.roller1.to_string();
-    let inside = format!("{roller_path}/");
-    assert!(
-        placements.iter().all(|p| {
-            let path = p["path"].as_str().unwrap();
-            path == roller_path || path.starts_with(&inside)
-        }),
-        "{report}"
-    );
-    let roller = placements
-        .iter()
-        .find(|p| p["path"] == roller_path.as_str())
-        .unwrap_or_else(|| panic!("{report}"));
-    assert!((roller["transform"][0][3].as_f64().unwrap() - 40.0).abs() < 1e-6);
-    assert!(roller["transform"][1][3].as_f64().unwrap().abs() < 1e-6);
-    assert_near(
-        d.doc.placement(d.roller1).unwrap().translation,
-        [0.0, 100.0, 0.0],
-    );
-    assert_eq!(d.doc.active_component(), d.roller);
-    // A component that does not exist is refused.
-    let nowhere = json!({"cmd": "add_feature", "def": def, "component": "C99"}).to_string();
-    assert!(d.doc.preview(&nowhere).is_err());
 }

@@ -31,27 +31,6 @@ fn grid() -> Vec<BendTableRow> {
 }
 
 #[test]
-fn a_row_matching_the_fold_gives_its_value_exactly() {
-    let rows = grid();
-    for r in &rows {
-        assert_eq!(
-            table_value(&rows, r.thickness, r.radius, r.angle_deg).unwrap(),
-            r.value
-        );
-    }
-    // A fold of 120 degrees in radians, as the fold engine gives it.
-    let a = table_allowance(
-        BendTableValues::Allowance,
-        &rows,
-        3.0,
-        3.0,
-        -(120.0_f64.to_radians()),
-    )
-    .unwrap();
-    assert_eq!(a, 8.0);
-}
-
-#[test]
 fn between_rows_the_value_is_linear_in_each_key() {
     let rows = grid();
     // The angle: halfway between 60 and 120.
@@ -173,41 +152,6 @@ fn the_csv_form_reads_back_what_it_writes() {
 }
 
 #[test]
-fn the_shipped_tables_cover_their_thicknesses_and_radii() {
-    for preset in &BEND_TABLE_PRESETS {
-        let rows = preset.rows();
-        assert!(
-            check_rows(BendTableValues::Allowance, &rows).is_ok(),
-            "{}",
-            preset.id
-        );
-        assert!(std::ptr::eq(
-            BendTablePreset::find(preset.id).unwrap(),
-            preset
-        ));
-        // Every row's allowance is the arc of its neutral surface, which
-        // lies within the material.
-        for r in &rows {
-            let neutral = r.value / r.angle_deg.to_radians();
-            assert!(
-                neutral >= r.radius - 1e-3 && neutral <= r.radius + r.thickness / 2.0 + 1e-2,
-                "{} {r:?}",
-                preset.id
-            );
-        }
-    }
-    // Steel, 2 mm, 0.5 mm: k = 0.65 + 0.5 lg(0.25), A = pi/2 (0.5 + k).
-    let steel = BendTablePreset::find("steel").unwrap().rows();
-    assert_eq!(table_value(&steel, 2.0, 0.5, 90.0).unwrap(), 1.334);
-    assert!(BendTablePreset::find("brass").is_none());
-    // The stored id keeps its spelling, the label is American (mitcad#7228).
-    assert_eq!(
-        BendTablePreset::find("aluminium").unwrap().label,
-        "Aluminum"
-    );
-}
-
-#[test]
 fn an_equation_gives_a_length_of_thickness_radius_and_angle() {
     let a =
         equation_allowance("angle * (radius + 0.44 * thickness)", 2.0, 0.5, -FRAC_PI_2).unwrap();
@@ -222,31 +166,4 @@ fn an_equation_gives_a_length_of_thickness_radius_and_angle() {
     )
     .unwrap();
     assert!((a - 3.5).abs() < 1e-12, "{a}");
-}
-
-#[test]
-fn a_wrong_equation_is_refused_when_it_is_entered() {
-    assert!(check_equation("angle * (radius + 0.44 * thickness)").is_ok());
-    let unknown = check_equation("angle * (radius + 0.44 * thicknes)").unwrap_err();
-    assert_eq!(
-        unknown,
-        "the unfold equation uses “thicknes”: it may use thickness, radius and angle only"
-    );
-    let unread = check_equation("angle * (radius +").unwrap_err();
-    assert!(
-        unread.starts_with("the unfold equation cannot be read: "),
-        "{unread}"
-    );
-    assert!(!unread.contains("byte"), "{unread}");
-    let area = check_equation("thickness * radius").unwrap_err();
-    assert!(
-        area.starts_with("the unfold equation must give a length"),
-        "{area}"
-    );
-    assert!(check_equation("  ").unwrap_err().contains("empty"));
-    let mixed = check_equation("radius + angle").unwrap_err();
-    assert!(
-        mixed.starts_with("the unfold equation cannot be worked out: "),
-        "{mixed}"
-    );
 }

@@ -1,0 +1,211 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset, sharp joins: the flanks of a modelled thread vanish also as the
+thread leaves the body and wherever the hole's seam lies (mitcad#7596,
+follow-up of patch 7359).
+
+The sharp offset 1.2 inside of a block with an M6 x 1 thread took twice as long
+as the control where the thread's root is still a face a turn, as MitCad makes
+it, and also with a root in one face where the hole's seam cuts the crests. The
+flanks vanish, but nearly all were kept and intersected with the root's pieces
+and each other. Three causes, all in how FindVanishingFaces tells whether a face
+vanishes between two of its edges:
+
+1. The images of two points across a face are compared across the edge, without
+what lies along it (AcrossEdge). A turn of the root is a strip whose two ends lie
+one over the other, in the line of the end edges: across that line their images
+are nothing apart, and the root counted as collapsed. A flank beside a root that
+is gone has no face to be judged against. The images are now compared whole
+where the points themselves are apart along the edge alone (ImagesApart).
+
+2. ImageOnOffsetBoundary refines the image of a point with a nearest-point
+search that is held within the surface's own range. The root's edges have
+parameters up to 14 turns outside 0 to 2 pi, and the search ended at the angle
+0: the image came out 4.86 from the axis instead of 4.2, and was taken where it
+lay nearer than the sum of the two offsets. In a direction the surface is
+periodic in, the search now has half a period on either side of the point's own
+parameter (SurfaceRound). It shows where the hole's seam lies a quarter turn from
+where the thread's turns meet: the seam parts one side of each flank into two
+edges, and the flank is judged at other places along them.
+
+3. With that seam the last crest at the hole's mouth is up to a turn long and
+runs out to a tip: a face of three corners, which was judged by no two of its
+sides. It and the flanks beside it were kept. A strip whose boundary turns back
+on itself at one of three corners is now judged between the two sides that meet
+there (SidesToTip). The bar, more than 150 degrees, is the 30 degrees by which
+FourSides tells a corner, from the other end: with a blunter one a face has no
+two long sides. The same holds without a thread: a chamfer running out to a tip,
+narrow enough to vanish, had no offset at all.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7596.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index e46ff899..338eefd3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -6254,6 +6254,28 @@ static occ::handle<Geom_Surface> OffsetSurface(
+   return aOS;
+ }
+ 
++//! (mitcad#7596) The surface with half a period on either side of theUV in
++//! the directions it is periodic in. A nearest-point search is held within
++//! the surface's range, and a face's parameters may lie turns outside the
++//! period's own: the root of a modelled thread is one cylinder over all the
++//! turns, and a search from its fourth turn ended at the angle 0.
++static GeomAdaptor_Surface SurfaceRound(const occ::handle<Geom_Surface>& theS, const gp_Pnt2d& theUV)
++{
++  double aU1, aU2, aV1, aV2;
++  theS->Bounds(aU1, aU2, aV1, aV2);
++  if (theS->IsUPeriodic())
++  {
++    aU1 = theUV.X() - 0.5 * theS->UPeriod();
++    aU2 = theUV.X() + 0.5 * theS->UPeriod();
++  }
++  if (theS->IsVPeriodic())
++  {
++    aV1 = theUV.Y() - 0.5 * theS->VPeriod();
++    aV2 = theUV.Y() + 0.5 * theS->VPeriod();
++  }
++  return GeomAdaptor_Surface(theS, aU1, aU2, aV1, aV2);
++}
++
+ //! (mitcad#6733) The point theX where the surfaces theS1 and theS2 meet in the
+ //! plane through theP across theDir, by Newton's method in the parameters of
+ //! both from theUV1 and theUV2, each step halved until it brings the two
+@@ -6472,7 +6494,7 @@ static bool ImageOnOffsetBoundary(
+   if (!aSF.IsNull() && !aSG.IsNull())
+   {
+     const gp_Pnt        aX0 = aX;
+-    GeomAdaptor_Surface aGA[2] = {GeomAdaptor_Surface(aSF), GeomAdaptor_Surface(aSG)};
++    GeomAdaptor_Surface aGA[2] = {SurfaceRound(aSF, aUVF), SurfaceRound(aSG, aUVG)};
+     // the offset surfaces share the parameters of the faces' surfaces
+     double aU[2] = {aUVF.X(), aUVG.X()};
+     double aV[2] = {aUVF.Y(), aUVG.Y()};
+@@ -6594,6 +6616,22 @@ static gp_Vec AcrossEdge(const TopoDS_Edge& theE, const double theT, const gp_Ve
+   return theV - aT * theV.Dot(aT);
+ }
+ 
++//! (mitcad#7596) The way between the images of two points across a face, theWI,
++//! as it is measured against theTol: across the edge theE (AcrossEdge), but
++//! whole with theStrict and where the points themselves (theW apart) lie apart
++//! along the edge alone. A strip wound a whole turn round has its two ends in
++//! one line (the root of a modelled thread, a face a turn): across that line
++//! they are nothing apart, with their images as without.
++static gp_Vec ImagesApart(const TopoDS_Edge& theE,
++                          const double       theT,
++                          const gp_Vec&      theW,
++                          const gp_Vec&      theWI,
++                          const double       theTol,
++                          const bool         theStrict)
++{
++  return theStrict || AcrossEdge(theE, theT, theW).Magnitude() < theTol ? theWI : AcrossEdge(theE, theT, theWI);
++}
++
+ //! Checks whether the offset of the face vanishes between the two edges:
+ //! at each of several stations along theEA, the images of the point on theEA
+ //! and of the nearest point on theEB lie in the opposite order on the offset
+@@ -6695,8 +6733,8 @@ static int VanishesBetween(
+       return -1;
+     }
+     const gp_Vec aW(aPA, aPB);
+-    const gp_Vec aWI   = theStrict ? gp_Vec(aImA, aImB) : AcrossEdge(theEA, aTA, gp_Vec(aImA, aImB));
+     const double aTolW = CollapseTolerance(theF, theEA, theEB, theStrict);
++    const gp_Vec aWI   = ImagesApart(theEA, aTA, aW, gp_Vec(aImA, aImB), aTolW, theStrict);
+     if (aWI.Magnitude() < aTolW || aWI.Dot(aW) < 0.)
+     {
+       ++aNbVanished;
+@@ -7022,6 +7060,57 @@ static bool TwoSides(const NCollection_Sequence<TopoDS_Edge>& theEdges,
+   return true;
+ }
+ 
++//! (mitcad#7596) The two long sides of a strip that runs out to a tip: a face
++//! whose boundary turns sharply (by more than 30 degrees, as in FourSides) at
++//! three vertices, and at one of them, the tip, back on itself (by more than
++//! 150 degrees); the chains of edges from the tip to the other two corners, in
++//! the order of the wire. False where there is no such tip or more than one.
++//! (The last crest of a modelled thread at the mouth of its hole, up to a turn
++//! long.)
++static bool SidesToTip(const NCollection_Sequence<TopoDS_Edge>& theEdges,
++                       NCollection_Sequence<TopoDS_Edge>        theSides[2])
++{
++  const int                 aNb = theEdges.Length();
++  NCollection_Sequence<int> aCorners; // a corner after the edge of that index
++  int                       aTip = 0, aNbTips = 0;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const double aTurn = TurnBetween(theEdges(i), theEdges(i % aNb + 1));
++    if (aTurn < 0.)
++    {
++      return false;
++    }
++    if (aTurn > M_PI / 6.)
++    {
++      aCorners.Append(i);
++      if (aTurn > 5. * M_PI / 6.)
++      {
++        aTip = aCorners.Length();
++        ++aNbTips;
++      }
++    }
++  }
++  if (aCorners.Length() != 3 || aNbTips != 1)
++  {
++    return false;
++  }
++  // from the tip to the next corner, and from the one before the tip to it
++  const int aFrom[2] = {aCorners(aTip), aCorners((aTip + 1) % 3 + 1)};
++  const int aLast[2] = {aCorners(aTip % 3 + 1), aCorners(aTip)};
++  for (int k = 0; k < 2; ++k)
++  {
++    for (int i = aFrom[k] % aNb + 1;; i = i % aNb + 1)
++    {
++      theSides[k].Append(theEdges(i));
++      if (i == aLast[k])
++      {
++        break;
++      }
++    }
++  }
++  return true;
++}
++
+ //! As VanishesBetween, between two opposite sides of the face that are
+ //! chains of edges (FourSides): at stations along each edge of both sides,
+ //! with the nearest point of the other side. Where it vanishes at every
+@@ -7133,8 +7222,8 @@ static int VanishesBetweenSides(
+           return -1;
+         }
+         const gp_Vec aW(aP, aPO);
+-        const gp_Vec aWI   = theStrict ? gp_Vec(aIm, aImO) : AcrossEdge(aE, aT, gp_Vec(aIm, aImO));
+         const double aTolW = CollapseTolerance(theF, aE, aTo(aJ), theStrict);
++        const gp_Vec aWI   = ImagesApart(aE, aT, aW, gp_Vec(aIm, aImO), aTolW, theStrict);
+         if (aWI.Magnitude() < aTolW || aWI.Dot(aW) < 0.)
+         {
+           ++aNbVanished;
+@@ -7279,6 +7368,24 @@ static void FindVanishingFaces(
+       }
+       return;
+     }
++    // (mitcad#7596) A strip that runs out to a tip, between its long sides.
++    NCollection_Sequence<TopoDS_Edge> aTipSides[2];
++    if (theJoin != GeomAbs_Arc && aLE.Length() != 4 && SidesToTip(aLE, aTipSides))
++    {
++      VanishesBetweenSides(aF,
++                           aTipSides[0],
++                           aTipSides[1],
++                           theAnalyse,
++                           theJoin,
++                           theOffsetSurfaces,
++                           theFaceOffset,
++                           theOffset,
++                           aPairs,
++                           theVanishing,
++                           theNbInsideOut,
++                           bStrict);
++      return;
++    }
+     // (mitcad#5367) A lens beside a tube (the arc join) is judged between its
+     // two sides; other faces of fewer than four edges stay, as before.
+     NCollection_Sequence<TopoDS_Edge> aLensSides[2];

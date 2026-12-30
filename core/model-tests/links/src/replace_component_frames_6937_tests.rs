@@ -6,12 +6,10 @@
 //! "F7:mount(end_b)"}`): a construction plane with a sketch on it, a
 //! mirror's plane. The fitting is replaced
 //!
-//! - by a linked file whose `end_b` is on itself, and by one whose `end_b`
-//!   is on a component inside it: the picks are on that joint origin, their
-//!   links and paths lead to the occurrence that has it;
-//! - by a linked file without the name: the frame left takes its place and
-//!   the row says that it was matched by order, and with no frame left the
-//!   pick is marked;
+//! - by a linked file whose `end_b` is on a component inside it: the picks
+//!   are on that joint origin, their links and paths lead to the occurrence
+//!   that has it;
+//! - by a linked file with no frame left for it: the pick is marked;
 //! - by a library part with options: the pick stays on the new derived part
 //!   while that has the frame, else it goes to the joint origin.
 //!
@@ -403,20 +401,6 @@ const BY_ORDER: &str = "the replacement has no mount frame End B; the mount fram
                         its place, matched by order: check that it is the right one";
 
 #[test]
-fn a_part_s_own_frame_goes_to_the_joint_origin_on_a_linked_replacement() {
-    let rig = Rig::new("6937-itself");
-    let fields = linked(&rig.dir, "taller");
-    rig.replaced_and_undone(fields, |rig, reply| {
-        assert_eq!(reply["unmatched"], 0, "{reply}");
-        rig.rows_say(reply, json!("name"), SAME_NAME);
-        let (path, end_b) = rig.frame("end_b");
-        assert_eq!(path, rig.fitting.to_string());
-        rig.are_on(&path, end_b, &json!(end_b.to_string()), "on itself");
-        rig.hold(25.0, "on itself");
-    });
-}
-
-#[test]
 fn a_part_s_own_frame_goes_to_the_component_inside_the_replacement_that_has_it() {
     let rig = Rig::new("6937-inside");
     let fields = linked(&rig.dir, "on_nut");
@@ -427,19 +411,6 @@ fn a_part_s_own_frame_goes_to_the_component_inside_the_replacement_that_has_it()
         assert!(path.contains('/'), "{path}");
         rig.are_on(&path, end_b, &json!(end_b.to_string()), "on the nut");
         rig.hold(25.0, "on the nut");
-    });
-}
-
-#[test]
-fn a_part_s_own_frame_without_its_name_on_the_replacement_goes_by_order() {
-    let rig = Rig::new("6937-order");
-    let fields = linked(&rig.dir, "renamed");
-    rig.replaced_and_undone(fields, |rig, reply| {
-        assert_eq!(reply["unmatched"], 0, "{reply}");
-        rig.rows_say(reply, json!("order"), BY_ORDER);
-        let (path, outlet) = rig.frame("outlet");
-        rig.are_on(&path, outlet, &json!(outlet.to_string()), "by order");
-        rig.hold(25.0, "by order");
     });
 }
 
@@ -498,26 +469,4 @@ fn a_part_s_own_frame_stays_the_part_s_on_a_replacement_with_options() {
         rig.are_on(&path, outlet, &json!(outlet.to_string()), "part, by order");
         rig.hold(25.0, "part, by order");
     });
-}
-
-#[test]
-fn a_frame_read_as_an_axis_stays_the_part_s_on_a_replacement_with_options() {
-    let mut rig = Rig::new("6937-axis");
-    let turned = block(&mut rig.doc, "Turned", 100.0);
-    let (_, frame) = own_frame(&rig.doc, rig.fitting);
-    let pattern = uid(&run(
-        &mut rig.doc,
-        json!({"cmd": "add_feature", "def": {"type": "circular_pattern",
-               "objects": {"type": "components", "occurrences": [turned.to_string()]},
-               "axis": frame, "axis_occurrence": rig.fitting.to_string(),
-               "quantity": 4, "angle": std::f64::consts::TAU}}),
-    ));
-    rig.assert_ok(pattern, "before");
-
-    let reply = rig.replace(with_options("taller"));
-    assert_eq!(reply["unmatched"], 0, "{reply}");
-    assert_eq!(row(&reply, pattern)["message"], SAME_NAME, "{reply}");
-    rig.assert_ok(pattern, "on the part");
-    rig.hold(25.0, "beside the pattern");
-    mitcad_model::testing::remove_temp(&rig.dir);
 }

@@ -54,7 +54,7 @@ tools/appimage-test.sh build/linux-release/Mitcad-*-cloud-test-x86_64.AppImage
 ```
 
 The release preset's own requirements hold as for a release (the render
-worker's CUDA device, `MITCAD_RENDER_REQUIRED_DEVICES`). Testers run it as
+worker's CUDA, HIP and oneAPI devices, `MITCAD_RENDER_REQUIRED_DEVICES`). Testers run it as
 
 ```bash
 ./Mitcad-0.48.0-cloud-test-x86_64.AppImage --cloud-service https://cloud-staging.mitcad.org

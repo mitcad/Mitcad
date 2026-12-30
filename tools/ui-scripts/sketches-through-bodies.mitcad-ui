@@ -16,9 +16,7 @@
 #      again, the copies are back.
 #   5. Hide All Sketches in the root's menu hides Sketch1; Undo takes the
 #      one step back; the command search's Hide All Sketches hides it again.
-# Run by tools/ui-sketches-through-bodies-test.sh (Linux),
-# tools/ui-windows-sketches-through-bodies-test.ps1 (Windows) and
-# tools/ui-macos-sketches-through-bodies-test.sh (macOS).
+# Run by tools/ui-sketches-through-bodies-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.front
@@ -54,7 +52,7 @@ expect-ever '^Extrude Local Bodies: 1 body \[body F1\.b0\]' 30
 wait-idle
 mark
 click-logged '^Panel Extrude input operation at '
-key Home Down Return
+key Home Down Down Return
 wait-log '^Extrude: Operation = Join'
 wait-log '^Preview Extrude: ok' 30
 wait-idle

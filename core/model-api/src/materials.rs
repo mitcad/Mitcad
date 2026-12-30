@@ -27,7 +27,7 @@ use mitcad_model::material_exchange::{self, FileFormat, MaterialRow};
 use mitcad_model::material_units::{
     Quantity, ShownUnit, TemperatureUnit, UnitSystem, shown_unit, value_text,
 };
-use mitcad_model::print_keys::{self, Dialect, Form, Kind, PrintSet};
+use mitcad_model::print_keys::{self, Dialect, Form, Kind, PrintSet, full_infill};
 use mitcad_model::print_library::ItemKind;
 use mitcad_model_commands::NameConflict;
 
@@ -472,6 +472,9 @@ fn add_limits(value: &mut Value, min: f64, max: f64) {
 /// number `min` and `max` (mitcad#746: what its slicers take, each only
 /// where bounded), and `dialects`: `{dialect, key, list}` per slicer that
 /// has it, with the dialect's own `min` and `max` where they are narrower;
+/// the sparse infill's pattern also `full_infill` (mitcad#7719): the
+/// `density` key, the `choices` that print at 100 %, the one that stands
+/// in for another (`stand_in`) and the `dialects` held to it;
 /// and `layout`: per set its categories and their groups in display order
 /// (mitcad#655).
 pub(super) fn print_keys_json(query: &PrintKeysQuery) -> Result<Value, ApiError> {
@@ -556,6 +559,20 @@ pub(super) fn print_keys_json(query: &PrintKeysQuery) -> Result<Value, ApiError>
             }
             if let Some((min, max)) = k.limits() {
                 add_limits(&mut value, min, max);
+            }
+            // The patterns that print 100 % infill (mitcad#7719).
+            if k.key == full_infill::PATTERN {
+                let limited: Vec<&str> = Dialect::ALL
+                    .into_iter()
+                    .filter(|d| full_infill::limits(*d))
+                    .map(Dialect::id)
+                    .collect();
+                value["full_infill"] = json!({
+                    "density": full_infill::DENSITY,
+                    "choices": full_infill::PATTERNS,
+                    "stand_in": full_infill::STAND_IN,
+                    "dialects": limited,
+                });
             }
             value
         })

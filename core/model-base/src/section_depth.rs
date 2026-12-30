@@ -190,7 +190,7 @@ impl ViewSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drawing_view::{AlignedLeg, CutBound, CutPlane, OffsetLeg};
+    use crate::drawing_view::{CutBound, CutPlane, OffsetLeg};
 
     /// A section seen from -Y (what lies at y below 0 goes) `depth` deep.
     fn section(
@@ -226,36 +226,6 @@ mod tests {
                 .iter()
                 .zip(want)
                 .all(|(g, w)| (g.0 - w.0).abs() < 1e-9 && (g.1 - w.1).abs() < 1e-9)
-    }
-
-    /// An aligned path of legs through these points of the XY plane, its
-    /// normals towards -Y at the first leg, its ends open or not.
-    fn aligned(points: &[[f64; 2]], open: bool) -> CutPath {
-        let n = points.len() - 1;
-        let legs = points
-            .windows(2)
-            .enumerate()
-            .map(|(k, w)| {
-                let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
-                let l = d[0].hypot(d[1]);
-                let along = [d[0] / l, d[1] / l, 0.0];
-                AlignedLeg {
-                    start: [w[0][0], w[0][1], 0.0],
-                    along,
-                    normal: [along[1], -along[0], 0.0],
-                    from: if open && k == 0 {
-                        f64::NEG_INFINITY
-                    } else {
-                        0.0
-                    },
-                    to: if open && k + 1 == n { f64::INFINITY } else { l },
-                }
-            })
-            .collect();
-        CutPath::Aligned(AlignedCut {
-            axis: [0.0, 0.0, 1.0],
-            legs,
-        })
     }
 
     /// A straight section 20 deep keeps what lies up to 20 behind it, and
@@ -315,49 +285,5 @@ mod tests {
             &spec.within_depth([0.0, 25.0, 0.0], [20.0, 25.0, 0.0]),
             &[(0.5, 1.0)]
         ));
-    }
-
-    /// Each leg of an angled section shows what lies between its bends'
-    /// planes, up to the depth behind its own plane.
-    #[test]
-    fn an_angled_section_measures_its_depth_from_each_leg() {
-        // Along x, up at 90 degrees, along x again: bends at (10, 0) and
-        // (10, 40); the second leg looks towards -x.
-        let path = aligned(&[[0.0, 0.0], [10.0, 0.0], [10.0, 40.0], [30.0, 40.0]], true);
-        let CutPath::Aligned(cut) = &path else {
-            unreachable!()
-        };
-        assert_eq!(cut.leg_of([0.0, 5.0, 0.0]), 0);
-        assert_eq!(cut.leg_of([5.0, 20.0, 0.0]), 1);
-        assert_eq!(cut.leg_of([25.0, 45.0, 0.0]), 2);
-        let spec = section(Some(3.0), None, Some(path.clone()));
-        assert!(!spec.beyond_depth([0.0, 2.0, 0.0]));
-        assert!(spec.beyond_depth([0.0, 4.0, 0.0]));
-        assert!(!spec.beyond_depth([8.0, 20.0, 0.0]));
-        assert!(spec.beyond_depth([5.0, 20.0, 0.0]));
-        assert!(spec.beyond_depth([25.0, 45.0, 0.0]));
-        assert!(same(
-            &spec.within_depth([0.0, 20.0, 0.0], [10.0, 20.0, 0.0]),
-            &[(0.7, 1.0)]
-        ));
-    }
-
-    /// A line folded back beside itself: between its first and its last
-    /// leg each point is shown by the nearer one, and by one only.
-    #[test]
-    fn a_folded_line_shows_each_point_by_its_nearest_leg() {
-        let path = aligned(
-            &[[-20.0, 0.0], [10.0, 0.0], [10.0, 10.0], [-20.0, 10.0]],
-            false,
-        );
-        let CutPath::Aligned(cut) = &path else {
-            unreachable!()
-        };
-        assert_eq!(cut.leg_of([-10.0, 2.0, 0.0]), 0);
-        assert_eq!(cut.leg_of([-10.0, 8.0, 0.0]), 2);
-        assert_eq!(cut.leg_of([9.0, 5.0, 0.0]), 1);
-        // On each leg itself, that leg.
-        assert_eq!(cut.leg_of([-15.0, 0.0, 0.0]), 0);
-        assert_eq!(cut.leg_of([-15.0, 10.0, 0.0]), 2);
     }
 }

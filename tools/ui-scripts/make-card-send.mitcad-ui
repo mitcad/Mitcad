@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # The Make card's Send to Slicer (mitcad#1377), the shared input script of
-# tools/ui-make-card-send-test.sh (Linux) and
-# tools/ui-windows-make-card-send-test.ps1, on
+# tools/ui-make-card-send-test.sh (Linux), on
 # tools/ui-scripts/make-card-send.json (Body1 and Body2, both shown): on the
 # Make tab a face of Body2 selected shows the card with its Send to Slicer
-# button; a face of Body1 added takes the card away (several bodies); a
-# face of Body2 alone again, the card's Send to Slicer opens Send to
-# Slicer's panel with Body2 alone in Bodies, and Send writes its file only
-# (the settings' format, STL: a file per body). The wrappers read the
-# folder written.
+# button; a face of Body1 added takes the card away (several bodies); a face of
+# Body2 alone again, the card's Send to Slicer opens Send to Slicer's panel
+# with Body2 alone in Bodies, and Send writes its file only (the settings'
+# format, STL: a file per body). The wrappers read the folder written.
 wait-idle
 key F6
 wait-idle
@@ -27,6 +25,16 @@ click-pick-offset 'face F2.b0/F2:top' 0 0 '^face F2:top of F2.b0$'
 wait-log '^Selected: 1 face \[face F2:top of F2[.]b0\]$'
 wait-log '^Make card: Body2: '
 wait-log '^Make card send to slicer at [0-9]+,[0-9]+$'
+
+# Lay Flat lays Body2 on the face selected; undone (mitcad#2910).
+wait-log '^Make card lay flat at [0-9]+,[0-9]+$'
+mark
+click-logged '^Make card lay flat at [0-9]+,[0-9]+$'
+wait-log '^Make card lay flat: F2:top \(Body2\)$'
+wait-log '^Make card: Body2: .*; on the bed: a face$'
+mark
+key ctrl+z
+wait-log '^Make card: Body2: .*; on the bed: automatic$'
 
 # Something of Body1 added (Ctrl): two bodies, no card.
 mark

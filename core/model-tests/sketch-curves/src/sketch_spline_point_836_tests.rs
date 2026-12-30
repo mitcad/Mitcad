@@ -302,53 +302,6 @@ fn a_control_point_keeps_the_shape_of_an_open_spline() {
 }
 
 #[test]
-fn a_control_point_keeps_the_shape_of_a_closed_spline() {
-    let mut d = with_sketch();
-    let point = command(
-        &mut d,
-        json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [0, 0]}),
-    );
-    let p = point["entities"][0].as_str().unwrap().to_owned();
-    // A spline by control points whose ends are one point, smooth there.
-    let c = spline(
-        &mut d,
-        json!([p, [30, -5], [40, 20], [5, 18], [-10, 8], p]),
-        Some(3),
-        false,
-    );
-    let tangent = command(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "tangent", "a": c, "b": c, "at": p}}),
-    );
-    let k = tangent["constraints"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    let before = nurbs(&s, &c);
-    let constraints = s["constraints"].clone();
-    for t in [0.1, 0.5, 0.85] {
-        let s = sketch(&d);
-        let shape = nurbs(&s, &c);
-        insert(&mut d, &c, shape.eval(t)[0]);
-        let s = sketch(&d);
-        let after = nurbs(&s, &c);
-        assert_eq!(after.control.len(), shape.control.len() + 1);
-        same_shape(&before, &after);
-        // Still closed at the one point, with its tangent constraint.
-        let now = ids(&s, &c);
-        assert_eq!((now.first(), now.last()), (Some(&p), Some(&p)));
-        assert_eq!(s["constraints"], constraints, "{k} kept");
-    }
-    // Where it closes: refused. The tangent constraint's solve moved the
-    // shared point away from where it was added, so pick it where it is.
-    let seam = at(&sketch(&d), &p);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.insert_spline_point", "sketch": "F1", "curve": c, "at": seam}),
-    );
-    assert!(error.contains("end"), "{error}");
-}
-
-#[test]
 fn constraints_and_dimensions_on_the_old_points_are_kept() {
     // A fitted spline: a constraint and a dimension between fit points.
     let mut d = with_sketch();

@@ -12,9 +12,7 @@
 # view's pixels, no face filled, and gone with a click on an empty place; a
 # smooth closed mesh is outlined too; the outline and the arrow go with a
 # changed mesh. In the default layout: the outline is the view's own, and
-# tools/ui-annotation-selection-test.sh has the selection in both. The
-# design stays in build/ui-annotation-mesh-outline, overwritten by the next
-# run.
+# tools/ui-annotation-selection-test.sh has the selection in both.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-annotation-mesh-outline-test.sh
@@ -23,11 +21,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-annotation-mesh-outline
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-annotation-mesh-outline.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/annotation-mesh-outline.mitcad
 (cd "$work" && "$cli" run "$here/ui-scripts/annotation-mesh-outline.json" --save "$file") > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the mesh bodies and their notes"; exit 1; }

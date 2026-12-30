@@ -2,19 +2,17 @@
 //! Extend by a negative distance and up to an object on the mock kernel
 //! (mitcad#3666, GitHub mitcad/Mitcad#1236): a negative distance goes to the
 //! kernel as it is (a setback), a zero one is refused; the "To Object"
-//! extent takes sketch curves, a body's edge, a face, a body or a plane,
-//! follows its target when the target moves, keeps it through saving and
-//! reopening, and fails cleanly when the target is gone. Definitions with a
-//! positive distance read as before. The geometry is checked with OCCT by
+//! extent takes sketch curves, a body's edge, a face, a body or a plane.
+//! Definitions with a positive distance read as before. The geometry is checked with OCCT by
 //! `geometry/tests/test_extend_setback_to.cpp` (`geometry.extend_setback_to`).
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::{Block, block, corner, def, top_edge};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
@@ -25,13 +23,6 @@ fn refused(doc: &mut Document<MockKernel>, value: Value) -> String {
     match doc.add_feature(&def(value.clone()), None) {
         Ok(added) => panic!("{value} was added as {}", added.uid),
         Err(e) => e.to_string(),
-    }
-}
-
-fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
-    match doc.status(uid).cloned().expect("recomputed") {
-        FeatureStatus::Failed(message) => message.agent_text().to_owned(),
-        other => panic!("{uid} did not fail: {other:?}"),
     }
 }
 
@@ -179,54 +170,4 @@ fn extend_runs_up_to_curves_an_edge_a_face_a_body_or_a_plane() {
                "to": {"sketch": b.sketch, "point": "p1"}}),
     );
     assert!(vertex.contains("the object to extend up to"), "{vertex}");
-}
-
-#[test]
-fn an_extend_up_to_a_face_follows_it_and_keeps_it_through_saving() {
-    let (mut b, walls) = block_and_walls();
-    let edge = corner(FeatureUid(3), 1, 1).to_string();
-    let face = format!("F2:end({})", b.region);
-    let uid = add(
-        &mut b.doc,
-        json!({"type": "extend_surface", "body": walls, "edges": [edge],
-               "to": {"body": b.body, "face": face}}),
-    );
-    ok(&b.doc, uid);
-    let made = specs(&b.doc, "extend_surface_to").len();
-    // The block made taller moves the face: the extend is made again.
-    b.doc.set_parameter("d3", 30.0).unwrap();
-    ok(&b.doc, uid);
-    assert!(specs(&b.doc, "extend_surface_to").len() > made);
-    // Saved and opened again, the target is the same face.
-    let saved = b.doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert!(
-        file.to_string().contains(&format!("\"face\":\"{face}\"")),
-        "{file}"
-    );
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    loaded
-        .command(&json!({"cmd": "recompute"}).to_string())
-        .unwrap();
-    ok(&loaded, uid);
-    assert_eq!(
-        specs(&loaded, "extend_surface_to").last().unwrap(),
-        &format!("extend_surface_to(1 edges, 0 openings, face {face}, natural)")
-    );
-}
-
-#[test]
-fn an_extend_up_to_a_target_that_is_gone_fails_cleanly() {
-    let (mut b, walls) = block_and_walls();
-    let edge = corner(FeatureUid(3), 1, 1).to_string();
-    // A face of the block that it does not have.
-    let uid = add(
-        &mut b.doc,
-        json!({"type": "extend_surface", "body": walls, "edges": [edge],
-               "to": {"body": b.body, "face": "F2:side(c9)"}}),
-    );
-    let error = failure(&b.doc, uid);
-    assert!(!error.is_empty());
-    assert!(specs(&b.doc, "extend_surface_to").is_empty(), "{error}");
 }

@@ -9,14 +9,13 @@
 # Designs dropped from the Projects panel into a new design's active
 # Component1 drag one by one (mitcad#6692, cloud report 2450), through the
 # real UI, the shared input script
-# tools/ui-scripts/active-component-drag.mitcad-ui (also run by
-# tools/ui-windows-active-component-drag-test.ps1): one design and then two
-# at once dropped, the hint naming how many go in and only the dragged row
-# left selected; a drag in the view poses the component inside Component1,
-# also once Component1 was posed; with the root active it poses Component1
-# whole. mitcad-cli makes the Local project Box here (three blocks and the
-# open design). One layout: the drag and the drop are the same code in the
-# Docked one, whose drops tools/ui-project-design-drop-test.sh runs.
+# tools/ui-scripts/active-component-drag.mitcad-ui: one design and then two at
+# once dropped, the hint naming how many go in and only the dragged row left
+# selected; a drag in the view poses the component inside Component1, also once
+# Component1 was posed; with the root active it poses Component1 whole.
+# mitcad-cli makes the Local project Box here (three blocks and the open
+# design). One layout: the drag and the drop are the same code in the Docked
+# one, whose drops tools/ui-project-design-drop-test.sh runs.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).

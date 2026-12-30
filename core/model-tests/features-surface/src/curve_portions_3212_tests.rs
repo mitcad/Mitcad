@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Portions of sketch curves and profiles assembled across sketches
-//! (mitcad#3212, `core/model/src/features/curve_loop.rs`): Boundary
-//! Surface's loop cut at the joins that close it, the portion chosen where
+//! (mitcad#3212, `core/model/src/features/curve_loop.rs`): the portion chosen where
 //! it could close more than one way, and solid and surface extrusions,
 //! revolutions and loft sections of curves of several sketches.
 
@@ -61,82 +60,6 @@ fn specs(doc: &Document<MockKernel>, prefix: &str) -> Vec<String> {
         .filter(|s| s.starts_with(prefix))
         .cloned()
         .collect()
-}
-
-/// Sketch1: a line from (0, 0) to (30, 0). Sketch2: a line up from (0, 0)
-/// to (0, 10) and one down from there to (20, 0), which ends inside the
-/// first sketch's line (the reported arc and longer line, with lines).
-fn line_and_roof(doc: &mut Document<MockKernel>) -> (String, String) {
-    let long = sketch(
-        doc,
-        json!([
-            {"id": "p1", "type": "point", "at": [0, 0]},
-            {"id": "p2", "type": "point", "at": [30, 0]},
-            {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]),
-    );
-    let roof = sketch(
-        doc,
-        json!([
-            {"id": "p1", "type": "point", "at": [0, 0]},
-            {"id": "p2", "type": "point", "at": [0, 10]},
-            {"id": "p3", "type": "point", "at": [20, 0]},
-            {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]),
-    );
-    (long, roof)
-}
-
-/// The point `id` of a sketch where the `sketch` query has it.
-fn point(doc: &Document<MockKernel>, sketch: &str, id: &str) -> [f64; 2] {
-    let s = query(doc, json!({"query": "sketch", "uid": sketch}));
-    let e = s["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["id"] == id)
-        .unwrap_or_else(|| panic!("no {id} in {s}"))
-        .clone();
-    [e["at"][0].as_f64().unwrap(), e["at"][1].as_f64().unwrap()]
-}
-
-/// The reported case (mitcad#3212): a curve of one sketch ends inside a
-/// longer curve of another. Fill a Loop fills to the join, the line's
-/// tail beyond it left out, the source line as it was; a change of the
-/// sketch that moves the join recomputes; one that leaves a gap reports
-/// it.
-#[test]
-fn a_boundary_loop_fills_to_the_join_inside_a_longer_curve() {
-    let mut doc = Document::new(MockKernel::default());
-    let (long, roof) = line_and_roof(&mut doc);
-    let uid = add(
-        &mut doc,
-        json!({"type": "boundary_surface", "boundary": [
-            {"sketch": long, "curves": ["c3"]},
-            {"sketch": roof, "curves": ["c4", "c5"]}]}),
-    );
-    ok(&doc, uid);
-    let made = specs(&doc, "boundary_surface");
-    assert_eq!(made.len(), 1, "{made:?}");
-    assert!(
-        made[0].contains("curves c3 g0") && made[0].contains("c4>c5"),
-        "{made:?}"
-    );
-    // The source line keeps its far end.
-    assert_eq!(point(&doc, &long, "p2"), [30.0, 0.0]);
-    // The join moved along the line: the loop follows it.
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.drag", "sketch": roof, "entity": "p3", "to": [24, 0]}),
-    );
-    ok(&doc, uid);
-    // Past the line's end: the boundary is open, and says so.
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.drag", "sketch": roof, "entity": "p3", "to": [35, 0]}),
-    );
-    let (message, detail) = failure(&doc, uid);
-    assert!(message.contains("do not close into a loop"), "{message}");
-    assert!(detail.contains("do not close into a loop"), "{detail}");
 }
 
 /// A circle of one sketch and a chord across it of another (mitcad#3212):

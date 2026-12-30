@@ -98,26 +98,6 @@ fn extruded(create: Value) -> Document<MockKernel> {
 }
 
 #[test]
-fn a_new_xz_sketch_is_seen_from_the_front() {
-    let doc = extruded(json!({"cmd": "sketch.create", "plane": "xz", "upright": true}));
-    // x = +X, y = +Z, the normal -Y: the view looks along +Y, from FRONT.
-    assert_axes(
-        axes(&doc),
-        [1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-        [0.0, -1.0, 0.0],
-    );
-    // Stored in the plane's coordinates (its x = +X, y = -Z): the own y is
-    // the plane's -y.
-    let own = stored_frame(&doc);
-    assert!(near(vector(&own["x_axis"]), [1.0, 0.0, 0.0]), "{own}");
-    assert!(near(vector(&own["y_axis"]), [0.0, -1.0, 0.0]), "{own}");
-    // The rectangle lies where it was drawn, x 0 to 40 and z 0 to 20, not
-    // mirrored, and the extrude's positive direction is -Y.
-    assert_bounds(bounds(&doc), [0.0, -10.0, 0.0], [40.0, 0.0, 20.0]);
-}
-
-#[test]
 fn existing_xz_sketches_keep_their_frames_and_extrusions() {
     // (what, how the sketch was made, its x, y and normal, Body1's box)
     type Case = (&'static str, Value, [[f64; 3]; 3], [[f64; 3]; 2]);

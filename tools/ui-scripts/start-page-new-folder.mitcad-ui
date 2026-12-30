@@ -2,7 +2,7 @@
 # The Start page project view's New Folder… (mitcad#5961): one Local
 # project, Shop, with plate at its top and parts/gear (made by the test),
 # and the Start page at launch.
-#   1. Cards (the default): a folder button's menu offers New Folder…; the
+#   1. Cards, chosen: a folder button's menu offers New Folder…; the
 #      proposed name (New Folder) accepted makes parts/New Folder as a new
 #      version.
 #   1b. In parts, the menu of the free place among its designs; the page
@@ -26,8 +26,11 @@ expect-ever '^Start page projects: Shop \(local\)$' 30
 expect-ever '^Start page project Shop at ' 10
 mark
 click-logged '^Start page project Shop at '
-expect-log '^Start page browse view: cards$'
 expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
+wait-log '^Start page browse Cards at ' 10
+wait-idle
+click-logged '^Start page browse Cards at '
+expect-log '^Start page browse view: cards$'
 wait-log '^Start page folder Shop/parts/ at ' 10
 wait-log '^Start page new folder at ' 10
 wait-idle
@@ -107,7 +110,7 @@ wait-idle
 mark
 context-menu-logged '^Start page tree folder Shop/parts/ at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop/parts/$' 10
-wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
+wait-log '^Context menu: New Folder… \| Add Files… \| Rename… \| Delete$' 10
 wait-log '^Start page chosen: new folder in Shop/parts/$' 10
 focus-dialog '^New Folder$'
 wait-log '^Start page new folder dialog: Shop/parts/$' 10
@@ -139,7 +142,7 @@ wait-log '^Start page tree folder Shop at ' 10
 mark
 context-menu-logged '^Start page tree folder Shop at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop$' 10
-wait-log '^Context menu: New Folder…$' 10
+wait-log '^Context menu: New Folder… \| Add Files…$' 10
 focus-dialog '^New Folder$'
 wait-log '^Start page new folder dialog: Shop$' 10
 key ctrl+a

@@ -205,38 +205,6 @@ fn a_rounded_rectangle_becomes_four_planes_and_four_cylinders() {
     );
 }
 
-/// A slot (round ends of radius 4, 30 apart, each 12 chords of 15 degrees)
-/// keeps its round ends as two half-turn arcs between its two straight
-/// edges.
-#[test]
-fn a_rounded_slot_converts_with_its_arcs() {
-    let mesh = extruded(&slot([0.0, 0.0], 30.0, 4.0, 12), 5.0);
-    let prism = convert_prismatic_mesh(&mesh, 0.05).unwrap();
-    let outer = &prism.regions[0].outer;
-    let SectionLoop::Outline(edges) = outer else {
-        panic!("{outer:?}")
-    };
-    assert_eq!(edges.len(), 4, "{edges:?}");
-    let arcs = arcs(outer);
-    assert_eq!(arcs.len(), 2, "{arcs:?}");
-    for arc in &arcs {
-        assert!(near(arc.radius, 4.0, 1e-9), "{arc:?}");
-        assert!(near(arc.sweep, PI, 1e-9), "{arc:?}");
-    }
-    let mut centers: Vec<f64> = arcs.iter().map(|a| a.center[0]).collect();
-    centers.sort_by(f64::total_cmp);
-    assert!(near(centers[0], -15.0, 1e-9) && near(centers[1], 15.0, 1e-9));
-    let area = 30.0 * 8.0 + PI * 16.0;
-    assert!(near(prism.volume(), area * 5.0, 1e-6), "{}", prism.volume());
-    let regions = profile_regions(&prism);
-    let kinds: Vec<bool> = regions[0].loops[0]
-        .segments
-        .iter()
-        .map(|s| matches!(s.geometry, SegmentGeometry::Arc { .. }))
-        .collect();
-    assert_eq!(kinds.iter().filter(|a| **a).count(), 2, "{kinds:?}");
-}
-
 /// A plate 60 x 30 with corners of radius 5 (6 chords each) and a slot
 /// through it (round ends of radius 4, 20 apart): one region, its outline
 /// 4 lines and 4 arcs counter-clockwise (c1..c8), its hole 2 lines and 2

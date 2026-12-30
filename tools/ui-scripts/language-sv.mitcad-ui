@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: sv [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Solider Ytor Nät Plåtdelar Sammanställning Bygg Statisk Modal Knäckning Termisk 'Termisk spänning' Icke-linjär Utmattning Falltest Vibration Topologi Utskriftshållfasthet tr:Aircraft Propeller Pump 'Yttre strömning' 3D-utskrift Laser CNC Hantera
+expect-ribbon-labels Start Solider Ytor Nät Plåtdelar Sammanställning Bygg Statisk Modal Knäckning Termisk 'Termisk spänning' Icke-linjär Utmattning Falltest Vibration Topologi Utskriftshållfasthet tr:Aircraft Propeller Pump 'Yttre strömning' 3D-utskrift Laser tr:Saw CNC Hantera
 
 command tools.search
 focus-widget commandSearchInput

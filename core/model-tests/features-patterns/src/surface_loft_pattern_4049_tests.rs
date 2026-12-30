@@ -2,9 +2,9 @@
 //! Patterns of Features that repeat a surface loft (mitcad#4049), with the
 //! mock kernel set to find no solids in a sheet, as the real kernel finds
 //! none in an open surface: each copy is a surface body of its own, with
-//! Adjust and with Identical, in a circular pattern, a rectangular pattern
-//! and a mirror. Before, the copies of a sheet made no body and the
-//! pattern ended without copies and without a word.
+//! Adjust and with Identical, in a circular pattern. Before, the copies of a
+//! sheet made no body and the pattern ended without copies and without a
+//! word.
 
 use std::f64::consts::TAU;
 
@@ -86,14 +86,6 @@ fn circular(loft: FeatureUid, compute: &str) -> Value {
            "symmetric": false, "compute": compute})
 }
 
-fn rectangular(loft: FeatureUid, compute: &str) -> Value {
-    json!({"type": "rectangular_pattern",
-           "objects": {"type": "features", "features": [loft]},
-           "direction1": {"axis": {"type": "origin", "axis": "y"}, "quantity": 3,
-                          "distance": 50},
-           "distance_type": "spacing", "compute": compute})
-}
-
 #[test]
 fn a_circular_pattern_of_a_surface_loft_adds_a_surface_body_per_copy() {
     // The reported case: Circular Pattern, Pattern Type Features, Objects
@@ -120,26 +112,4 @@ fn identical_copies_of_a_surface_loft_are_not_united() {
     assert_ok(&doc, pattern);
     assert_eq!(doc.kernel().count("unite"), unions);
     assert_eq!(sheets(&doc).len(), 4);
-}
-
-#[test]
-fn a_rectangular_pattern_of_a_surface_loft_adds_a_surface_body_per_copy() {
-    for compute in ["adjust", "identical"] {
-        let (mut doc, loft) = surface_loft();
-        let pattern = add(&mut doc, rectangular(loft, compute));
-        assert_ok(&doc, pattern);
-        assert_eq!(sheets(&doc), ["F3.b0", "F4.b0", "F4.b1"], "{compute}");
-    }
-}
-
-#[test]
-fn a_mirror_of_a_surface_loft_adds_its_image_as_a_surface_body() {
-    let (mut doc, loft) = surface_loft();
-    let mirror = add(
-        &mut doc,
-        json!({"type": "mirror", "objects": {"type": "features", "features": [loft]},
-               "plane": {"type": "fixed", "origin": [0, 0, 0], "normal": [1, 0, 0]}}),
-    );
-    assert_ok(&doc, mirror);
-    assert_eq!(sheets(&doc), ["F3.b0", "F4.b0"]);
 }

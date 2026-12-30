@@ -101,7 +101,7 @@ AcceptOverlapDialog::AcceptOverlapDialog(const QString& about, const AcceptedOve
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   mac::styleDialogButtons(buttons, ok, true);
   m_note->setFocus();
-  qDebug().noquote() << QStringLiteral("Accept overlap dialog: %1").arg(about);
+  qDebug().noquote() << QStringLiteral("Accept overlap dialog: %1").arg(withPlainSpaces(about));
 }
 
 AcceptedOverlapChoice AcceptOverlapDialog::choice() const {

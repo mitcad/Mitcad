@@ -119,7 +119,12 @@ MITCAD_FLOW_BENCHMARKS=sphere cargo test --locked --manifest-path core/Cargo.tom
 ```
 
 `cavity` and `cylinder` run on one of the CPU's cores; the others run on the GPU
-when there is one, and say on which device.
+when there is one, and say on which device. A flow the solver gives up on fails
+its case too, after the case's other flows.
+
+The published lift and drag of `plates` are only drawn in a figure. So its lift
+rows tell how far the lift is from Helmbold's for a wing without friction, and
+its drag rows tell the value alone.
 
 **The deviations found belong here once the benchmarks have run; none has run
 yet.**
@@ -129,6 +134,8 @@ yet.**
 The ctest `core.flow_gpu` steps a sphere over the ground on both backends and
 holds the GPU's drag within 0.5 % of the CPU's. It runs where a Vulkan driver is
 there, an emulation too, and says when it is skipped (`core/fea/gpu-check.cmake`).
+An Intel GPU on Windows whose Vulkan driver would end the program is opened over
+DX12 (mitcad#7746, `core/fea/README.md` "Phase 8").
 
 ## Limits
 

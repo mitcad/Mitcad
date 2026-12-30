@@ -25,13 +25,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design in build/ui-translucent-style${UI_PASS_SUFFIX-}/ (overwritten
-# by the next run).
-work=$root/build/ui-translucent-style${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-translucent-style.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/translucent-style.json" --save "$work/translucent.mitcad" || exit 1
 ui_start_display
 

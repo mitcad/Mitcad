@@ -41,13 +41,9 @@
 # app that does not answer in time is stopped with SIGABRT before the test
 # fails, so that its crash report gives the stack of the thread that took
 # the signal and its core dump every thread's (ui_keep_backtraces).
-# Tests of their own: the same window and Esc on the large reported design,
-# tools/ui-large-selection-reported-test.sh (mitcad#6061); the same steps on
-# nested repeated components, and the occurrences a window takes,
-# tools/ui-large-selection-nested-test.sh, and the quarters' windows on the
-# reported design of GitHub #1799,
-# tools/ui-large-selection-quarters-reported-test.sh (both mitcad#6178),
-# which source this file for its functions.
+# A test of its own: the same steps on nested repeated components, and the
+# occurrences a window takes, tools/ui-large-selection-nested-test.sh
+# (mitcad#6178), which sources this file for its functions.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-large-selection-test.sh
@@ -60,7 +56,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
 # Named after the test that runs: this one, or the one that sources it.
 NAME=$(basename "$0" -test.sh)
-WORK=$(mktemp -d "$ROOT/build/$NAME.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/$NAME.XXXXXX") || exit 2
 FILE=$WORK/pattern.mitcad
 REPORT=$ROOT/build/$NAME-report.txt
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
@@ -382,8 +378,7 @@ select_all_and_clear() {
   hover_middle "$1" "$limit"
 }
 
-# Sourced by tools/ui-large-selection-nested-test.sh and
-# tools/ui-large-selection-quarters-reported-test.sh: only the functions
+# Sourced by tools/ui-large-selection-nested-test.sh: only the functions
 # above.
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 

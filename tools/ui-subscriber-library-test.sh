@@ -79,13 +79,15 @@ kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the driver timed out"
 wait "$UI_RUNNER" || { tail -n 60 "$UI_LOG" >&2; ui_fail "the driver failed"; }
 UI_RUNNER=""
 ui_expect_log 'TestDriver: done' "the steps"
-# Step 6: the tree's first groups after the check box, before any page.
+# Step 6: the tree's first groups after the check box, before any page. The
+# grid shows metric components (Units, mitcad#7713), and how many of those to
+# come are metric nobody knows yet: no number, and not the service's.
 at_once=$(sed 's/\r$//' "$UI_LOG" | awk '/Library browser: Pro and Enterprise libraries listed$/ { found = ""; on = 1; next }
   /Library browser: [0-9]+ Community components$/ { on = 0 }
   on && found == "" && /Part picker groups: / { found = $0 }
   END { print found }')
 case "$at_once" in
-  *"Lifting (6), Motors (50), Workshop (50)"*) echo "ok   the check box brings the closed groups at once" ;;
+  *"Lifting (...), Motors (...), Workshop (50)"*) echo "ok   the check box brings the closed groups at once" ;;
   *) ui_fail "the check box did not bring the closed groups before the catalog's answer: $at_once" ;;
 esac
 grep -qE 'refresh_token|access_token|Bearer ' "$UI_LOG" && ui_fail 'a token is in the log'

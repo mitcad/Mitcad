@@ -9,7 +9,9 @@
 //!   line across; each over the extent the view shows of it (a section's
 //!   what lies behind its plane, a detail's what lies in its circle). A
 //!   circle seen at a slant (an ellipse) and a free-form edge take no
-//!   crossing.
+//!   crossing. A round face seen from the side takes them on its outlines
+//!   (mitcad#7745), the lines the view draws at its radius either side of
+//!   its axis: such a line is named by the face and its `side`.
 //! - Each point where two of them meet is a crossing, or a touch where
 //!   one only touches the other (a straight edge on a circle's tangent);
 //!   lines that run along each other (parallel, overlapping, one circle
@@ -22,7 +24,8 @@
 //! - Only a held press lists them (the pick list, `drawing_pick`'s
 //!   `choices`), for a dimension's points ([`near`]): where both edges are
 //!   drawn as visible lines there, the view sees the point, and no edge
-//!   ends there (an ordinary corner stays the corner it is). A plain click
+//!   ends there (an ordinary corner stays the corner it is, so does one
+//!   where a circle seen edge on or an outline ends). A plain click
 //!   picks as before.
 //! - The answer names it (`intersection`: what each edge is, the second's
 //!   body) and shows both edges with the point ([`answer`]).
@@ -41,7 +44,8 @@ use mitcad_vec3::vec2::{
 use serde_json::{Value, json};
 
 use super::{
-    Candidate, DrawingAnnotationsLocal, Found, ViewAt, placed_curve, seam, silhouettes, whole,
+    Candidate, DrawingAnnotationsLocal, Found, ViewAt, line_ends, placed_curve, seam, silhouettes,
+    whole,
 };
 use crate::prelude::DrawingFlatOps;
 
@@ -59,6 +63,9 @@ const SHOWN_STEP: f64 = 0.5;
 
 /// The most edges within a held press's reach whose crossings it lists.
 const MOST_EDGES: usize = 16;
+
+/// The most outlines of round faces within its reach that cross those.
+const MOST_OUTLINES: usize = 8;
 
 /// An edge as the view draws it (view mm).
 #[derive(Debug, Clone, Copy)]
@@ -197,12 +204,34 @@ impl Curve2 {
     }
 }
 
-/// A pick's edge as the view draws it: its curve, whether the edge is
-/// straight, and how the view sees it whole.
+/// A pick's edge or round face's outline as the view draws it: its curve,
+/// what it is, and how the view sees it whole.
 struct DrawnEdge {
     curve: Curve2,
-    straight: bool,
+    kind: Kind,
     found: Found,
+}
+
+/// What a line of a crossing is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A straight edge.
+    Straight,
+    /// A circle or an arc.
+    Circle,
+    /// A round face's outline seen from the side (mitcad#7745).
+    Outline,
+}
+
+impl Kind {
+    /// The word an answer gives it: an outline is a straight line of the
+    /// view as an edge is.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Straight | Self::Outline => "edge",
+            Self::Circle => "circle",
+        }
+    }
 }
 
 /// A point where two edges meet: where (view mm), which way the second
@@ -231,18 +260,21 @@ fn edge_whole(pick: &ViewPick) -> bool {
         && pick.crossing.is_none()
 }
 
-/// The pick of a crossing's second edge, whole.
+/// The pick of a crossing's second edge, whole, or of its round face with
+/// the side of its outline.
 fn second_pick(first: &ViewPick, crossing: &EdgeCrossing) -> ViewPick {
     ViewPick {
         body: crossing.body,
         occurrence: crossing.occurrence.clone(),
-        edge: Some(crossing.edge.clone()),
+        edge: crossing.edge.clone(),
+        face: crossing.face.clone(),
+        side: crossing.side,
         crossing: None,
         ..plain(first)
     }
 }
 
-/// A pick's edge whole: no point, no crossing.
+/// A pick's edge whole (a round face with its side): no point, no crossing.
 fn plain(pick: &ViewPick) -> ViewPick {
     ViewPick {
         point: None,
@@ -251,13 +283,21 @@ fn plain(pick: &ViewPick) -> ViewPick {
     }
 }
 
-/// An edge picked whole as the view draws it; why it takes no crossing
-/// in words.
+/// An edge picked whole, or a round face's outline, as the view draws it;
+/// why it takes no crossing in words.
 fn drawn_edge<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     pick: &ViewPick,
 ) -> Result<DrawnEdge, String> {
+    if pick.face.is_some() {
+        let ([a, b], found) = line_ends::outline(doc, view, pick)?;
+        return Ok(DrawnEdge {
+            curve: Curve2::Segment(a, b),
+            kind: Kind::Outline,
+            found,
+        });
+    }
     let edge = pick
         .edge
         .as_ref()
@@ -324,7 +364,11 @@ fn drawn_edge<K: Kernel>(
     };
     Ok(DrawnEdge {
         curve: curve2,
-        straight: matches!(curve, CurveGeometry::Line { .. }),
+        kind: if matches!(curve, CurveGeometry::Line { .. }) {
+            Kind::Straight
+        } else {
+            Kind::Circle
+        },
         found,
     })
 }
@@ -455,7 +499,7 @@ fn model_point<K: Kernel>(
     p: P2,
 ) -> Vec3 {
     let spec = &view.placed.spec;
-    if edge.straight {
+    if edge.kind == Kind::Straight {
         let end = |point: PickPoint| {
             doc.resolve_found(
                 view,
@@ -491,12 +535,14 @@ fn shown_at(view: &ViewAt<'_>, curve: &Curve2, p: P2) -> bool {
 
 /// The crossings within `within` (view mm) of a held press at `q` that its
 /// pick list offers for a dimension's point: of the edges picked whole
-/// among `candidates` within that reach, two at a time, where both are
-/// drawn as visible lines, the view sees the point and no edge ends there.
+/// among `candidates` and the round faces' outlines among `lines`
+/// (mitcad#7745) within that reach, two at a time, where both are drawn as
+/// visible lines, the view sees the point and no edge ends there.
 pub(super) fn near<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     candidates: &[Candidate],
+    lines: &line_ends::LinePoints,
     q: P2,
     within: f64,
 ) -> Vec<Candidate> {
@@ -516,8 +562,13 @@ pub(super) fn near<K: Kernel>(
             edges.push((pick, edge));
         }
     }
+    for c in lines.outlines_near(q, within).take(MOST_OUTLINES) {
+        if let Ok(line) = drawn_edge(doc, view, &c.pick) {
+            edges.push((c.pick.clone(), line));
+        }
+    }
     // The ends of edges: corners, which a click picks as they are.
-    let corners: Vec<P2> = candidates
+    let mut corners: Vec<P2> = candidates
         .iter()
         .filter(|c| {
             matches!(c.pick.point, Some(PickPoint::Start | PickPoint::End))
@@ -525,40 +576,56 @@ pub(super) fn near<K: Kernel>(
         })
         .map(|c| c.found.seen.point())
         .collect();
-    let mut out = Vec::new();
-    for (i, (first, a)) in edges.iter().enumerate() {
-        for (second, b) in &edges[i + 1..] {
-            for (m, index) in numbered(meetings(a.curve, b.curve)) {
-                if dist2(m.at, q) > within
-                    || !view.sees(m.at)
-                    || corners.iter().any(|c| dist2(*c, m.at) <= CORNER)
-                    || !shown_at(view, &a.curve, m.at)
-                    || !shown_at(view, &b.curve, m.at)
-                {
-                    continue;
-                }
-                let Some(edge) = second.edge.clone() else {
-                    continue;
-                };
-                let pick = ViewPick {
-                    crossing: Some(Box::new(EdgeCrossing {
-                        body: second.body,
-                        occurrence: second.occurrence.clone(),
-                        edge,
-                        sense: m.sense,
-                        index,
-                    })),
-                    ..first.clone()
-                };
-                out.push(Candidate {
-                    found: Found {
-                        seen: Seen::Point(m.at),
-                        at: model_point(doc, view, first, a, m.at),
-                    },
-                    pick,
-                    line: None,
-                });
+    // So are those where a circle seen edge on or an outline ends.
+    corners.extend(lines.corners(view, Some((q, within + CORNER))));
+    // Two edges first: where an outline crosses one in the same place (an
+    // edge along the outline), the edges' crossing is the one listed.
+    let outlined =
+        |a: &DrawnEdge, b: &DrawnEdge| a.kind == Kind::Outline || b.kind == Kind::Outline;
+    let edges = edges.as_slice();
+    let pairs = || {
+        edges
+            .iter()
+            .enumerate()
+            .flat_map(move |(i, first)| edges[i + 1..].iter().map(move |second| (first, second)))
+    };
+    let of_edges = pairs().filter(|((_, a), (_, b))| !outlined(a, b));
+    let of_outlines = pairs().filter(|((_, a), (_, b))| outlined(a, b));
+    let mut out: Vec<Candidate> = Vec::new();
+    for ((first, a), (second, b)) in of_edges.chain(of_outlines) {
+        for (m, index) in numbered(meetings(a.curve, b.curve)) {
+            if dist2(m.at, q) > within
+                || !view.sees(m.at)
+                || corners.iter().any(|c| dist2(*c, m.at) <= CORNER)
+                || !shown_at(view, &a.curve, m.at)
+                || !shown_at(view, &b.curve, m.at)
+                || (outlined(a, b)
+                    && out
+                        .iter()
+                        .any(|c| dist2(c.found.seen.point(), m.at) <= CORNER))
+            {
+                continue;
             }
+            let pick = ViewPick {
+                crossing: Some(Box::new(EdgeCrossing {
+                    body: second.body,
+                    occurrence: second.occurrence.clone(),
+                    edge: second.edge.clone(),
+                    face: second.face.clone(),
+                    side: second.side,
+                    sense: m.sense,
+                    index,
+                })),
+                ..first.clone()
+            };
+            out.push(Candidate {
+                found: Found {
+                    seen: Seen::Point(m.at),
+                    at: model_point(doc, view, first, a, m.at),
+                },
+                pick,
+                line: None,
+            });
         }
     }
     out
@@ -599,10 +666,10 @@ pub(super) fn resolve<K: Kernel>(
 
 /// What `drawing_pick`'s answer tells of a crossing for its words
 /// (`intersection`: `first` and `second`, each `edge` for a straight edge
-/// and `circle` for a circle or an arc; `one_body` when both are of one
-/// body in one occurrence; `second_name`, the second's body as the view
-/// shows it), and the marks of its two edges for the hover. None for a
-/// pick of no crossing.
+/// or a round face's outline and `circle` for a circle or an arc;
+/// `one_body` when both are of one body in one occurrence; `second_name`,
+/// the second's body as the view shows it), and the marks of its two edges
+/// for the hover. None for a pick of no crossing.
 pub(super) fn answer<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
@@ -613,10 +680,9 @@ pub(super) fn answer<K: Kernel>(
     let second = second_pick(pick, crossing);
     let a = drawn_edge(doc, view, &first).ok()?;
     let b = drawn_edge(doc, view, &second).ok()?;
-    let kind = |e: &DrawnEdge| if e.straight { "edge" } else { "circle" };
     let mut words = json!({
-        "first": kind(&a),
-        "second": kind(&b),
+        "first": a.kind.word(),
+        "second": b.kind.word(),
         "one_body": crossing.body == pick.body && crossing.path() == pick.path(),
     });
     if let Some(s) = view

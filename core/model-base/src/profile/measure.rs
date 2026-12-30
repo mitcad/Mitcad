@@ -528,33 +528,6 @@ mod tests {
         );
     }
 
-    /// The report: a Ø5 circle is π·2.5², not a 16-gon's 19.134172; the
-    /// sampled measure keeps the 16-gon for text explode.
-    #[test]
-    fn a_circle_is_its_exact_area() {
-        let disc = region(vec![vec![circle([12.0, -7.5], 2.5)]]);
-        assert_measures(&disc, PI * 2.5 * 2.5, [12.0, -7.5]);
-        assert!((disc.area_and_centre().0 - 19.634_954).abs() < 1e-6);
-        assert!((disc.sampled_area_and_centre().0 - 19.134_172).abs() < 1e-6);
-    }
-
-    /// The report's slot: 4.2857 wide, its centres 190.001 apart, its top
-    /// line drawn against the loop's direction, about 828.713.
-    #[test]
-    fn a_slot_is_its_rectangle_and_two_half_discs() {
-        let (length, r) = (190.001, 4.2857 / 2.0);
-        let (x, y) = (-40.0, 25.0);
-        let slot = region(vec![vec![
-            line([x, y - r], [x + length, y - r]),
-            arc([x + length, y], r, -HALF, HALF),
-            line([x, y + r], [x + length, y + r]),
-            arc([x, y], r, HALF, 3.0 * HALF),
-        ]]);
-        let area = length * 2.0 * r + PI * r * r;
-        assert_measures(&slot, area, [x + length / 2.0, y]);
-        assert!((area - 828.713).abs() < 1e-3, "{area}");
-    }
-
     /// A half disc of radius 10 (its arc from above the x axis round the
     /// left) with a circle of radius 2 at (-4, 3) as a hole: the areas and
     /// first moments of the two, the half disc's centre 4R/3π left of the

@@ -1,9 +1,12 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Saved by the UI after the folder steps (mitcad#2103): Rail:1 and Panel:1 in the root's folder Frame, Post:1 in none; the bodies Pane and Sash out of their folder again."},
+  {"comment": "Saved by the UI after the folder steps (mitcad#2103): Rail:1 and Panel:1 in the root's folder Frame, Post:1 in none; the bodies Pane and Sash out of their folder again; Sketch1 and Sketch2 in the Sketches folder's Wing and Plane1 in the Construction folder's Ribs (mitcad#7754)."},
   {"expect": {"query": {"query": "components"},
     "result": {"occurrences": [{"name": "Rail:1", "folder": "Frame"}, {"name": "Post:1"},
                                {"name": "Panel:1", "folder": "Frame"}]}}},
   {"expect": {"query": {"query": "bodies"}, "none": {"folder": "Folder1"}}},
-  {"expect": {"query": {"query": "bodies"}, "none": {"folder": "Glass"}}}
+  {"expect": {"query": {"query": "bodies"}, "none": {"folder": "Glass"}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"name": "Sketch1", "folder": "Wing"}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"name": "Sketch2", "folder": "Wing"}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"name": "Plane1", "folder": "Ribs"}}}
 ]

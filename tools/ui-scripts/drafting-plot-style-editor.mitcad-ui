@@ -21,9 +21,6 @@
 #   7. Plot Style Tables… of the Drawing tab opens the editor on the sheet's
 #      table; closed without a change, it is no undo step.
 # The wrapper reads the PDF files' stroke colors.
-# Run by tools/ui-windows-drafting-plot-style-editor-test.ps1 (Windows),
-# tools/ui-drafting-plot-style-editor-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-plot-style-editor-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

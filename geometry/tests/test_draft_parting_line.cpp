@@ -243,7 +243,26 @@ void test_curved_parting_line() {
   const ShapePtr body = split_round();
   const auto [upper, lower] = pieces(*body);
   const double before = volume(*body);
-  const ShapePtr drafted = draft("F3", *body, parting_spec(kAngle));
+  ShapePtr drafted;
+  std::vector<std::string> trace;
+  {
+    const detail::ShellTraceCapture capture;
+    drafted = draft("F3", *body, parting_spec(kAngle));
+    trace = capture.lines();
+  }
+  // No cell here is thin (the one taken away has 910 mm3): none is integrated
+  // precisely, which took seconds, most of them for the space round the
+  // others (mitcad#7417: their size was taken from their surfaces' poles).
+  const auto precisely = [](const std::string& line) {
+    return line.find("step region: a thin cell's volume: ") != std::string::npos;
+  };
+  const bool none_precisely = std::none_of(trace.begin(), trace.end(), precisely);
+  CHECK(none_precisely);
+  for (const std::string& line : trace) {
+    if (line.rfind("step ", 0) == 0 ? line.find(": begins") == std::string::npos : !none_precisely) {
+      std::printf("curved: %s\n", line.c_str());
+    }
+  }
   CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
   CHECK(count_named(*drafted, upper) == 1);
   CHECK(count_named(*drafted, lower) == 1);

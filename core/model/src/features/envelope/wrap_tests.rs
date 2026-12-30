@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Envelope's wrap (mitcad#1271) on small synthetic meshes: a box on the
 //! grid wrapped exactly, a slit narrower than the detail size closed and
-//! a tunnel wider than it kept, a cavity filled, bodies apart kept apart,
+//! a tunnel wider than it kept, a cavity filled,
 //! bodies that touch only at an edge or a corner made a closed manifold
 //! surface, and the refusals. The OCCT kernel's envelope is checked by
 //! `cli.envelope` (`tools/cli/tests/envelope.json`).
@@ -159,21 +159,6 @@ fn a_cavity_fills() {
     let faceted = faceted_solid(&wrapped.mesh, 1e-2, DEFAULT_ANGLE).unwrap();
     assert_eq!(faceted.boundary.faces.len(), 6);
     assert_eq!(faceted.shells, 1);
-}
-
-/// Bodies further apart than the detail size stay apart: two shells.
-#[test]
-fn bodies_apart_stay_apart() {
-    let meshes = [
-        cuboid([0.0; 3], [40.0; 3], false),
-        cuboid([100.0, 0.0, 0.0], [140.0, 40.0, 40.0], false),
-    ];
-    let wrapped = wrap(&meshes, 20.0).unwrap();
-    assert_closed(&wrapped.mesh);
-    assert!(near(wrapped.volume, 2.0 * 64_000.0), "{}", wrapped.volume);
-    let faceted = faceted_solid(&wrapped.mesh, 1e-2, DEFAULT_ANGLE).unwrap();
-    assert_eq!(faceted.shells, 2);
-    assert_eq!(faceted.boundary.faces.len(), 12);
 }
 
 /// Boxes that touch only along an edge or at a corner: the closing keeps

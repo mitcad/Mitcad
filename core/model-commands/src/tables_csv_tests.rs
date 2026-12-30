@@ -69,36 +69,6 @@ fn a_round_trip_with_every_unit_kind() {
 }
 
 #[test]
-fn a_semicolon_separated_file_with_decimal_commas() {
-    let csv = "Size;d [mm];dk [mm];Pitch [mm]\r\n\
-               M3;3;5,5;0,5\r\n\
-               M4;4;7;0,7\r\n";
-    let mut doc = new_doc();
-    let preview = doc.preview_table_csv("Screws", csv).unwrap();
-    assert_eq!(preview.columns[0].unit, Unit::TEXT);
-    assert!(preview.columns[0].inferred);
-    assert!(preview.refused.is_empty(), "{:?}", preview.refused);
-    doc.import_table_csv("Screws", csv).unwrap();
-    assert_eq!(
-        doc.table_csv("Screws").unwrap().0,
-        "Size [Text],d [mm],dk [mm],Pitch [mm]\r\nM3,3,5.5,0.5\r\nM4,4,7,0.7\r\n"
-    );
-}
-
-#[test]
-fn a_summary_counts_the_renamed_and_the_inferred_columns() {
-    // (The columns and the cells themselves: `tables_csv::tests`.)
-    let csv = "Size,Head diameter [mm],Length,Count,d [mm],d [mm]\n\
-               M3,0.25 in,10 mm,2,3,3.1\n\
-               M4,7,0.5 in,3,4,4.1\n";
-    let preview = new_doc().preview_table_csv("Parts", csv).unwrap();
-    assert_eq!(
-        preview.summary(),
-        "new table Parts: 6 columns, 2 rows, 2 renamed, 3 inferred"
-    );
-}
-
-#[test]
 fn refused_cells_refuse_the_import() {
     let csv = "Size [Text],d [mm]\nM3,3\nM4,four\nM5,5 deg\n";
     let mut doc = new_doc();

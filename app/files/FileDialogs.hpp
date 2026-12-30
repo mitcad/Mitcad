@@ -363,9 +363,15 @@ std::optional<DesignImportPlace> askDesignImportPlace(QWidget* parent, const QSt
 
 // File > Open or Import of an .iam assembly (mitcad#507): Parts with
 // their design history (true, the default) or the parts' stored bodies
-// only (false); the choice is remembered (iamPartsHistory). Nothing when
-// cancelled.
-std::optional<bool> askIamImport(QWidget* parent, const QString& file);
+// only (false); the choice is remembered (iamPartsHistory). With the
+// history, Preserve geometry or Preserve parametric history in each part
+// (ImportHistoryChoice.hpp, mitcad#7372), `preserveHistory` chosen first,
+// not remembered. Nothing when cancelled.
+struct IamImportChoice {
+  bool history = true;
+  bool preserveHistory = false;
+};
+std::optional<IamImportChoice> askIamImport(QWidget* parent, const QString& file, bool preserveHistory = false);
 
 // The report of an .f3d import: what came in with its history, what as
 // the file's bodies, and the bodies compared with the file's.
@@ -377,5 +383,9 @@ QString importCounts(const QJsonObject& result);
 // Where an .f3d import was stopped (T1e), for the log: "at Extrude5 (item
 // 12)", "after the last item"; empty when it ran to its end.
 QString importStop(const QJsonObject& result);
+
+// The import ran with Preserve parametric history (mitcad#7372): no stored
+// body took the place of a feature's result.
+bool importPreservedHistory(const QJsonObject& result);
 
 } // namespace mitcad

@@ -1190,7 +1190,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if o.bool("UseAllEdges") == Some(true) {
             let mut all = Vec::new();
             for body in &target.current {
-                self.doc.body_shape(*body).ok_or("the body is gone")?;
+                if !self.kept.lost {
+                    self.doc.body_shape(*body).ok_or("the body is gone")?;
+                }
                 all.push(Dressed {
                     body: *body,
                     edges: Vec::new(),

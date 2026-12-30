@@ -1,0 +1,1234 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_MakeOffset, sharp joins: a slot into a round bore or a rib at a round boss
+that the offset closes (mitcad#7924, after 7576, 7700 and 7734).
+
+The case: a box with a round bore and a narrow slot into it, offset outside, or with a
+round boss and a narrow rib at its foot, offset inside. The slot or rib is narrower than
+twice the offset, so the offset closes it and is that of the body without it. Only the
+narrowest were done: at 2.5 deep, up to 0.02 wide at a radius of 2.6 and 0.002 at one of 4.
+A boss leaning over the box's edge with a rib came back done and valid, but without the
+boss: the box's offset alone.
+
+The cause: the offsets of the slot's two walls pass each other, and its bottom and its end
+vanish between them (FindVanishingFaces), so none of the slot's edges has an image. That
+part is right: a slot in a box without a bore is done so. But the slot parts the round's
+rim, and the rim's image kept that gap: an arc, open by the slot's width times the offset
+round's radius over the round's. Nothing was left to close it, so neither the round's face
+nor the plane's got a loop, unless the gap was no wider than 0.001, the distance at which
+BRepAlgo_Loop takes two ends for one. That is why the width decides: at a radius of 2.6,
+0.1 in the offset, 0.02 leaves 0.0008 and 0.03 leaves 0.0012; at a radius of 4, 1.5 in the
+offset, 0.002 leaves 0.0008 and 0.01 leaves 0.004. The leaning boss got no
+stand-ins of 7734's (RoundThroughOnePlane refuses one whose rim on the plane its offset does
+not leave through has another face's edges in it), so its rim stayed open too, and the
+box's faces closed without it.
+
+Changed:
+
+1. ClosedSlot, new, in StandInsForRounds. A slot or rib at a round that the offset closes
+   is taken away before the offset is made: its faces get none, and the faces beside it
+   get stand-ins without it. The rim is one edge over the gap, on the section of the
+   plane with the cylinder; the round's seam, where it ends on the slot's bottom, runs on
+   to it. Where the slot goes from one rim to the other, a keyway, both close and one of
+   its edges on the round stays as the round's own. The rest then has the body without the
+   slot, also the rules of 7576, 7700 and 7734 (a round that vanishes, a leaning one).
+   The condition: two flat walls, face to face in a slot and back to back in a rib, that
+   cover each other, with every other face of the slot between their planes; it opens
+   through planes square to the walls and into the one round. They are no farther apart
+   than twice the offset (and 1e-7, the confusion of points): at that width their offsets
+   coincide, and nothing lies between them. Any point between the walls is then within
+   the offset of one of them.
+2. LacksOffsetOfFace, new. An offset inside is not done where it lacks a face that bounds
+   it. Where a face has no part in the result and is not known to vanish, points just
+   under its offset are looked at, by twice the largest tolerance of the body and the
+   result. One farther from every face of the body than the offset is deep, by that
+   tolerance, lies in what is left of the body with a ball round it, whatever the joins,
+   as sharp joins inside only add to that. If it lies outside the result, the face was
+   lost. The margin tells a part with a volume from none: of a boss of radius 4 with a
+   flat 1 from its axis, 2.5 inside, a line is left, where the moved round touches the
+   moved flat, and the offset without the boss is right.
+
+Not changed: a slot that goes on into another round or through a further side, and one
+whose walls are not parallel.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7924.
+---
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 239e9c2..f48f5b3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -3678,6 +3678,7 @@ void BRepOffset_MakeOffset::Clear()
+   // (the edges split where they turn, mitcad#6761)
+   myTurnFaces.Clear();
+   mySecondStandIns.Clear();
++  myClosedFaces.Clear();
+   myTurnPieces.Clear();
+   myTurnVertices.Clear();
+   myTurnWholeFaces.Clear();
+@@ -4491,6 +4492,126 @@ static bool IsLeftOpen(const TopoDS_Shape&
+   return theOffset > 0. ? aMore < 0. : aMore > 0.;
+ }
+ 
++// (below, with the rounds that vanish)
++static bool TurnedOverRound(const TopoDS_Face&         theF,
++                            const double               theOffset,
++                            occ::handle<Geom_Surface>& theRound,
++                            double&                    thePast);
++
++//=======================================================================
++// function : LacksOffsetOfFace
++// purpose  : (mitcad#7924) An offset inside of solids: whether theResult has no
++//            part of the offset of a face of theFaces though that one bounds it.
++//            A point of the body farther from each face of theInput than the
++//            offset is deep lies in what is left of it, with a ball round it:
++//            sharp joins cut nothing off that, they add to it at concave edges.
++//            Such points are looked for just under the face's offset. Where one
++//            lies outside theResult, the face was lost, as was a boss that leans
++//            over an edge, whose rim had no loop on the box's top beside a rib:
++//            the box's offset closed without it. By twice the tolerance under
++//            the offset, and by once farther from each face than it is deep: of
++//            a boss of which a line is left, where the offset of its round
++//            touches that of its flat, nothing is lost.
++//            Not asked outside, where the joins of convex edges can cover the
++//            offset of a bore. The faces of theVanished are known to have none.
++//=======================================================================
++static bool LacksOffsetOfFace(const TopoDS_Shape&                                          theFaces,
++                              const TopoDS_Shape&                                          theInput,
++                              const double                                                 theOffset,
++                              const double                                                 theTol,
++                              const BRepAlgo_Image&                                        theImages,
++                              const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
++                              const TopoDS_Shape&                                          theResult)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aLeft;
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    aLeft.Add(aExp.Current());
++  }
++  const double aDeep = std::abs(theOffset);
++  const double aTol  = std::max(
++    {theTol, BRep_Tool::MaxTolerance(theInput, TopAbs_EDGE), BRep_Tool::MaxTolerance(theResult, TopAbs_EDGE)});
++  for (TopExp_Explorer aExpF(theFaces, TopAbs_FACE); aExpF.More(); aExpF.Next())
++  {
++    const TopoDS_Face&        aF = TopoDS::Face(aExpF.Current());
++    occ::handle<Geom_Surface> aRound;
++    double                    aPast     = 0.;
++    bool                      isSettled = theVanished.Contains(aF) || TurnedOverRound(aF, theOffset, aRound, aPast);
++    if (!isSettled && theImages.HasImage(aF))
++    {
++      NCollection_List<TopoDS_Shape> anImages;
++      theImages.LastImage(aF, anImages);
++      for (NCollection_List<TopoDS_Shape>::Iterator it(anImages); it.More() && !isSettled; it.Next())
++      {
++        isSettled = aLeft.Contains(it.Value());
++      }
++    }
++    if (isSettled)
++    {
++      continue;
++    }
++    // Points inside the face, moved with it and on by twice the tolerance.
++    const BRepAdaptor_Surface aS(aF);
++    constexpr int             aNb = 5;
++    const double              aU1 = aS.FirstUParameter(), aU2 = aS.LastUParameter();
++    const double              aV1 = aS.FirstVParameter(), aV2 = aS.LastVParameter();
++    for (int i = 0; i < aNb * aNb; ++i)
++    {
++      const gp_Pnt2d aUV(aU1 + (aU2 - aU1) * (i / aNb + 0.5) / aNb, aV1 + (aV2 - aV1) * (i % aNb + 0.5) / aNb);
++      if (BRepClass_FaceClassifier(aF, aUV, Precision::PConfusion()).State() != TopAbs_IN)
++      {
++        continue;
++      }
++      gp_Pnt aP;
++      gp_Vec aDU, aDV;
++      aS.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++      gp_Vec aN = aDU.Crossed(aDV);
++      if (aN.Magnitude() <= gp::Resolution())
++      {
++        continue;
++      }
++      aN.Normalize();
++      aP.Translate(aN * ((aF.Orientation() == TopAbs_REVERSED ? 1. : -1.) * (aDeep + 2. * aTol)));
++      const TopoDS_Vertex aV     = BRepLib_MakeVertex(aP);
++      bool                isFree = true;
++      for (TopExp_Explorer aExp(theInput, TopAbs_FACE); aExp.More() && isFree; aExp.Next())
++      {
++        Bnd_Box aBox;
++        BRepBndLib::Add(aExp.Current(), aBox);
++        aBox.Enlarge(aDeep + aTol);
++        if (aBox.IsOut(aP))
++        {
++          continue;
++        }
++        const BRepExtrema_DistShapeShape aDist(aV, aExp.Current());
++        isFree = aDist.IsDone() && aDist.Value() >= aDeep + aTol;
++      }
++      if (!isFree)
++      {
++        continue;
++      }
++      bool isInside = false;
++      for (TopExp_Explorer aExp(theResult, TopAbs_SHELL); aExp.More() && !isInside; aExp.Next())
++      {
++        TopoDS_Solid aSolid;
++        BRep_Builder aBB;
++        aBB.MakeSolid(aSolid);
++        aBB.Add(aSolid, aExp.Current());
++        BRepClass3d_SolidClassifier aClass(aSolid);
++        aClass.PerformInfinitePoint(aTol);
++        const TopAbs_State anOut = aClass.State();
++        aClass.Perform(aP, aTol);
++        isInside = aClass.State() != anOut;
++      }
++      if (!isInside)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : RunsBackOnLine
+ // purpose  : (mitcad#6846) Whether the point of the offset surface theOffset
+@@ -4830,6 +4951,7 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   }
+   myTurnFaces.Clear();
+   mySecondStandIns.Clear();
++  myClosedFaces.Clear();
+   myTurnPieces.Clear();
+   myTurnVertices.Clear();
+   myTurnWholeFaces.Clear();
+@@ -5712,6 +5834,13 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     myDone  = false;
+     myError = BRepOffset_UnknownError;
+   }
++  // (mitcad#7924) Nor where the offset inside lacks a face that bounds it.
++  else if (isOfSolids && myOffset < 0. && myFaceOffset.IsEmpty()
++           && LacksOffsetOfFace(myFaceComp, myShape, myOffset, myTol, myInitOffsetFace, aMFVanished, myOffsetShape))
++  {
++    myDone  = false;
++    myError = BRepOffset_UnknownError;
++  }
+   // (mitcad#6846) Nor where a face moved by an offset of its own folds over
+   // itself.
+   else if (!myThickening && myJoin == GeomAbs_Intersection && std::abs(myOffset) <= Precision::Confusion()
+@@ -10807,6 +10936,8 @@ struct RoundStandIns
+   NCollection_IndexedDataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> Seconds;
+   //! Edge to what stands in for it.
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> Edges;
++  //! The faces that have none: a slot the offset closes (mitcad#7924).
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> Gone;
+ 
+   void Bind(const TopoDS_Edge& theOld, const TopoDS_Edge& theNew)
+   {
+@@ -11688,6 +11819,904 @@ static bool RoundThroughOnePlane(const RoundAcrossCrease& theRound, RoundStandIn
+   return true;
+ }
+ 
++//=======================================================================
++// function : ClosedSlot
++// purpose  : (mitcad#7924) A slot that runs into a round bore, or a rib at the
++//            foot of a round boss, that the offset closes: two flat walls face
++//            to face, no farther apart than their two offsets move towards each
++//            other, with every other face of it between them. Each point between the walls lies in the offset, so
++//            the slot has no part in it, and what is left is the offset of the
++//            body without it.
++//            The faces of the slot are found by their place alone: Faces are
++//            the walls and what is reached from them and lies between their
++//            planes. Beside are the planes the slot opens through, square to
++//            the walls, and Pieces the round's faces. The walls need not reach the
++//            round: a rib that ends flat before a boss has a strip of its end on
++//            each side of it.
++//            Not one that a further face lies beside, as a slot from one bore
++//            to the next: the edges it parts are the round's rims alone.
++//=======================================================================
++struct ClosedSlot
++{
++  typedef NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> Shapes;
++
++  //! A rim of the round that the slot parts: Before ends at From and After, the
++  //! same edge or another, begins at To on the section of the round with Plane,
++  //! which runs as the cylinder's U.
++  struct Gap
++  {
++    TopoDS_Face             Plane;
++    occ::handle<Geom_Conic> Rim;
++    TopoDS_Edge             Before, After;
++    double                  From = 0., To = 0.;
++  };
++
++  gp_Cylinder               Cylinder;
++  Shapes                    Pieces;
++  Shapes                    Faces;
++  Shapes                    Edges; // of Faces
++  Shapes                    Beside;
++  NCollection_Sequence<Gap> Gaps;
++  TopoDS_Edge               Line; // the round's straight edge that ends on the slot, if any
++
++  //! The first slot beside theSeed that the offset closes, with the stand-ins
++  //! without it. Not one with a face of theHeld at it.
++  bool Close(const TopoDS_Face&                                            theSeed,
++             const RoundInWall::EdgeFaces&                                 theEF,
++             const double                                                  theOffset,
++             const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theHeld,
++             RoundStandIns&                                                theStand);
++
++private:
++  bool FindFaces(const TopoDS_Face& theWall, const TopoDS_Face& theWallTo, const RoundInWall::EdgeFaces& theEF);
++  bool FindGaps(const gp_Pln& theWall, const double theWidth, const RoundInWall::EdgeFaces& theEF);
++  bool Fill(RoundStandIns& theStand) const;
++  bool PutOnPiece(const TopoDS_Edge& theE, const TopoDS_Face& thePiece, const double theT, const double theU) const;
++};
++
++//! The section of thePlane with theCylinder, running as the cylinder's U; null
++//! where it is no circle and no ellipse.
++static occ::handle<Geom_Conic> RimOf(const TopoDS_Face& thePlane, const gp_Cylinder& theCylinder)
++{
++  occ::handle<Geom_Conic> aConic;
++  IntAna_QuadQuadGeo      aSection(BRepAdaptor_Surface(thePlane, false).Plane(),
++                              theCylinder,
++                              Precision::Angular(),
++                              Precision::Confusion());
++  if (!aSection.IsDone() || aSection.NbSolutions() != 1)
++  {
++    return aConic;
++  }
++  if (aSection.TypeInter() == IntAna_Ellipse)
++  {
++    aConic = new Geom_Ellipse(aSection.Ellipse(1));
++  }
++  else if (aSection.TypeInter() == IntAna_Circle)
++  {
++    aConic = new Geom_Circle(aSection.Circle(1));
++  }
++  else
++  {
++    return aConic;
++  }
++  gp_Pnt aP;
++  gp_Vec aD;
++  aConic->D1(0., aP, aD);
++  double aU = 0., aV = 0.;
++  ElSLib::Parameters(theCylinder, aP, aU, aV);
++  const gp_Vec anAlongU = gp_Vec(theCylinder.YAxis().Direction()) * std::cos(aU)
++                          - gp_Vec(theCylinder.XAxis().Direction()) * std::sin(aU);
++  return aD.Dot(anAlongU) > 0. ? aConic : occ::down_cast<Geom_Conic>(aConic->Reversed());
++}
++
++//! The parameter on the circle or ellipse theRim of its point nearest to theP.
++static double ParameterOnRim(const occ::handle<Geom_Conic>& theRim, const gp_Pnt& theP)
++{
++  const occ::handle<Geom_Ellipse> anEllipse = occ::down_cast<Geom_Ellipse>(theRim);
++  return !anEllipse.IsNull() ? ElCLib::Parameter(anEllipse->Elips(), theP)
++                             : ElCLib::Parameter(occ::down_cast<Geom_Circle>(theRim)->Circ(), theP);
++}
++
++//! Whether theE, taken forward, runs along theRim, on which it lies.
++static bool RunsAlongRim(const TopoDS_Edge& theE, const occ::handle<Geom_Conic>& theRim)
++{
++  const BRepAdaptor_Curve aC(theE);
++  gp_Pnt                  aP, aOnRim;
++  gp_Vec                  aD, anAlong;
++  aC.D1(0.5 * (aC.FirstParameter() + aC.LastParameter()), aP, aD);
++  theRim->D1(ParameterOnRim(theRim, aP), aOnRim, anAlong);
++  return aD.Dot(anAlong) > 0.;
++}
++
++//! The vertex of theE where it begins (theAt 0) or ends (theAt 1) along theRim.
++static TopoDS_Vertex VertexAlongRim(const TopoDS_Edge& theE, const occ::handle<Geom_Conic>& theRim, const int theAt)
++{
++  TopoDS_Vertex aV[2];
++  TopExp::Vertices(TopoDS::Edge(theE.Oriented(TopAbs_FORWARD)), aV[0], aV[1]);
++  return aV[RunsAlongRim(theE, theRim) ? theAt : 1 - theAt];
++}
++
++bool ClosedSlot::FindFaces(const TopoDS_Face&            theWall,
++                           const TopoDS_Face&            theWallTo,
++                           const RoundInWall::EdgeFaces& theEF)
++{
++  Faces.Clear();
++  Edges.Clear();
++  Beside.Clear();
++  const gp_Pnt aFrom   = BRepAdaptor_Surface(theWall, false).Plane().Location();
++  const gp_Dir aN      = OutwardOf(theWall);
++  const auto   anApart = [&](const gp_Pnt& theP) { return gp_Vec(aFrom, theP).Dot(gp_Vec(aN)); };
++  const double aWidth  = anApart(BRepAdaptor_Surface(theWallTo, false).Plane().Location());
++  // Whether a face lies between the planes of the walls: a plane does where its
++  // boundary does, others are looked at inside it too.
++  const auto isBetween = [&](const TopoDS_Face& theF) {
++    const double aTol = std::max(Precision::Confusion(), BRep_Tool::MaxTolerance(theF, TopAbs_EDGE));
++    const auto   isIn = [&](const gp_Pnt& theP) {
++      const double aD = anApart(theP);
++      return aD >= std::min(0., aWidth) - aTol && aD <= std::max(0., aWidth) + aTol;
++    };
++    constexpr int aNbOnEdge = 16;
++    for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++      if (BRep_Tool::Degenerated(aE))
++      {
++        continue;
++      }
++      const BRepAdaptor_Curve aC(aE);
++      const double            aT1 = aC.FirstParameter(), aT2 = aC.LastParameter();
++      for (int i = 0; i <= aNbOnEdge; ++i)
++      {
++        if (!isIn(aC.Value(aT1 + (aT2 - aT1) * i / aNbOnEdge)))
++        {
++          return false;
++        }
++      }
++    }
++    const BRepAdaptor_Surface aS(theF);
++    constexpr int             aNbInside = 8;
++    const double              aU1 = aS.FirstUParameter(), aU2 = aS.LastUParameter();
++    const double              aV1 = aS.FirstVParameter(), aV2 = aS.LastVParameter();
++    for (int i = 0; i <= aNbInside && aS.GetType() != GeomAbs_Plane; ++i)
++    {
++      for (int j = 0; j <= aNbInside; ++j)
++      {
++        if (!isIn(aS.Value(aU1 + (aU2 - aU1) * i / aNbInside, aV1 + (aV2 - aV1) * j / aNbInside)))
++        {
++          return false;
++        }
++      }
++    }
++    return true;
++  };
++  bool isAtRound = false;
++  Faces.Add(theWall);
++  Faces.Add(theWallTo);
++  for (int i = 1; i <= Faces.Extent(); ++i)
++  {
++    const TopoDS_Face aF = TopoDS::Face(Faces(i));
++    for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++      Edges.Add(aE);
++      if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, aF))
++      {
++        continue;
++      }
++      const TopoDS_Face aNext = OtherOfTwo(theEF, aE, aF);
++      if (aNext.IsNull())
++      {
++        return false;
++      }
++      isAtRound = isAtRound || Pieces.Contains(aNext);
++      if (Pieces.Contains(aNext) || Faces.Contains(aNext) || Beside.Contains(aNext))
++      {
++        continue;
++      }
++      if (isBetween(aNext))
++      {
++        Faces.Add(aNext);
++      }
++      else if (IsPlane(aNext) && OutwardOf(aNext).IsNormal(aN, Precision::Angular()))
++      {
++        Beside.Add(aNext);
++      }
++      else
++      {
++        return false;
++      }
++    }
++  }
++  if (!isAtRound)
++  {
++    return false;
++  }
++  // The walls face each other all over: each corner of the one lies across from
++  // one of the other, but for those at the round, which may lie off the middle
++  // of the slot. (A wall that goes on, as a rib's flush with a side of the box,
++  // bounds the body there too.)
++  Shapes aAtRound, aCorners[2];
++  for (const TopoDS_Shape& aF : Pieces)
++  {
++    TopExp::MapShapes(aF, TopAbs_VERTEX, aAtRound);
++  }
++  TopExp::MapShapes(theWall, TopAbs_VERTEX, aCorners[0]);
++  TopExp::MapShapes(theWallTo, TopAbs_VERTEX, aCorners[1]);
++  int aNbAtRound[2] = {0, 0};
++  for (int k = 0; k < 2; ++k)
++  {
++    for (const TopoDS_Shape& aV : aCorners[k])
++    {
++      aNbAtRound[k] += aAtRound.Contains(aV) ? 1 : 0;
++    }
++  }
++  if (aCorners[0].Extent() != aCorners[1].Extent() || aNbAtRound[0] != aNbAtRound[1])
++  {
++    return false;
++  }
++  for (const TopoDS_Shape& aV : aCorners[0])
++  {
++    bool         isMet   = aAtRound.Contains(aV);
++    const gp_Pnt aAcross = BRep_Tool::Pnt(TopoDS::Vertex(aV)).Translated(gp_Vec(aN) * aWidth);
++    for (int i = 1; i <= aCorners[1].Extent() && !isMet; ++i)
++    {
++      const TopoDS_Vertex& aVTo = TopoDS::Vertex(aCorners[1](i));
++      isMet = !aAtRound.Contains(aVTo)
++              && BRep_Tool::Pnt(aVTo).Distance(aAcross)
++                   <= Precision::Confusion() + BRep_Tool::Tolerance(aVTo) + BRep_Tool::Tolerance(TopoDS::Vertex(aV));
++    }
++    if (!isMet)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++bool ClosedSlot::FindGaps(const gp_Pln& theWall, const double theWidth, const RoundInWall::EdgeFaces& theEF)
++{
++  Gaps.Clear();
++  Line.Nullify();
++  Shapes aCorners;
++  for (const TopoDS_Shape& aE : Edges)
++  {
++    TopExp::MapShapes(aE, TopAbs_VERTEX, aCorners);
++  }
++  // Every other edge that ends on the slot is a rim of the round or a straight
++  // edge along it.
++  for (int i = 1; i <= theEF.Extent(); ++i)
++  {
++    const TopoDS_Edge aE = TopoDS::Edge(theEF.FindKey(i).Oriented(TopAbs_FORWARD));
++    if (Edges.Contains(aE) || BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV[2];
++    TopExp::Vertices(aE, aV[0], aV[1]);
++    const bool isAt[2] = {!aV[0].IsNull() && aCorners.Contains(aV[0]), !aV[1].IsNull() && aCorners.Contains(aV[1])};
++    if (!isAt[0] && !isAt[1])
++    {
++      continue;
++    }
++    TopoDS_Face aPlane;
++    int         aNbOnRound = 0;
++    for (const TopoDS_Shape& aF : theEF(i))
++    {
++      if (Pieces.Contains(aF))
++      {
++        ++aNbOnRound;
++      }
++      else
++      {
++        aPlane = TopoDS::Face(aF);
++      }
++    }
++    if (aNbOnRound == theEF(i).Extent())
++    {
++      if (!Line.IsNull() || (isAt[0] && isAt[1]) || BRepAdaptor_Curve(aE).GetType() != GeomAbs_Line)
++      {
++        return false;
++      }
++      Line = aE;
++      continue;
++    }
++    if (aNbOnRound != 1 || theEF(i).Extent() != 2 || !Beside.Contains(aPlane))
++    {
++      return false;
++    }
++    int aAt = 0;
++    for (int k = 1; k <= Gaps.Length(); ++k)
++    {
++      aAt = Gaps(k).Plane.IsSame(aPlane) ? k : aAt;
++    }
++    if (aAt == 0)
++    {
++      Gap aGap;
++      aGap.Plane = aPlane;
++      aGap.Rim   = RimOf(aPlane, Cylinder);
++      if (aGap.Rim.IsNull())
++      {
++        return false;
++      }
++      Gaps.Append(aGap);
++      aAt = Gaps.Length();
++    }
++    Gap&         aGap = Gaps.ChangeValue(aAt);
++    const double aTol = Precision::Confusion() + BRep_Tool::Tolerance(aE);
++    const gp_Pnt aMid = MiddleOfEdge(aE);
++    if (aGap.Rim->Value(ParameterOnRim(aGap.Rim, aMid)).Distance(aMid) > aTol)
++    {
++      return false;
++    }
++    const bool isAlong = RunsAlongRim(aE, aGap.Rim);
++    for (int k = 0; k < 2; ++k)
++    {
++      if (!isAt[k])
++      {
++        continue;
++      }
++      const bool   isEnd = (k == 1) == isAlong;
++      TopoDS_Edge& aSide = isEnd ? aGap.Before : aGap.After;
++      if (!aSide.IsNull())
++      {
++        return false; // (more than one slot in one)
++      }
++      aSide                        = aE;
++      (isEnd ? aGap.From : aGap.To) = ParameterOnRim(aGap.Rim, BRep_Tool::Pnt(aV[k]));
++    }
++  }
++  // Each gap lies between the walls' planes.
++  for (int k = 1; k <= Gaps.Length(); ++k)
++  {
++    Gap& aGap = Gaps.ChangeValue(k);
++    if (aGap.Before.IsNull() || aGap.After.IsNull())
++    {
++      return false;
++    }
++    aGap.To                 = ElCLib::InPeriod(aGap.To, aGap.From, aGap.From + 2. * M_PI);
++    const gp_Vec aN         = gp_Vec(theWall.Axis().Direction());
++    const auto   anApart    = [&](const double theT) {
++      return gp_Vec(theWall.Location(), aGap.Rim->Value(theT)).Dot(aN);
++    };
++    const double aTol       = Precision::Confusion() + BRep_Tool::MaxTolerance(aGap.Before, TopAbs_VERTEX)
++                              + BRep_Tool::MaxTolerance(aGap.After, TopAbs_VERTEX);
++    const double aLow       = std::min(0., theWidth) - aTol, aHigh = std::max(0., theWidth) + aTol;
++    const double aAtFrom    = anApart(aGap.From), aAtTo = anApart(aGap.To);
++    const double anInMiddle = anApart(0.5 * (aGap.From + aGap.To));
++    if (aGap.To - aGap.From <= Precision::PConfusion() || anInMiddle * (theWidth - anInMiddle) <= 0.
++        || std::min(aAtFrom, aAtTo) < aLow || std::max(aAtFrom, aAtTo) > aHigh)
++    {
++      return false;
++    }
++  }
++  // The rim closes over the slot's end in the round, or both rims do over a slot
++  // from the one to the other. A straight edge of the round that ends on the
++  // slot's end runs on to the rim.
++  return Gaps.Length() == 1 || (Gaps.Length() == 2 && Line.IsNull());
++}
++
++//! Gives theE a curve on thePiece, in the turn in which its point at theT has
++//! theU there.
++bool ClosedSlot::PutOnPiece(const TopoDS_Edge& theE,
++                            const TopoDS_Face& thePiece,
++                            const double       theT,
++                            const double       theU) const
++{
++  double                          aT1 = 0., aT2 = 0., aTol2d = Precision::Confusion();
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(thePiece, aLoc);
++  occ::handle<Geom_Curve>         aC = BRep_Tool::Curve(theE, aT1, aT2);
++  if (!aLoc.IsIdentity())
++  {
++    aC = occ::down_cast<Geom_Curve>(aC->Transformed(aLoc.Transformation().Inverted()));
++  }
++  const occ::handle<Geom2d_Curve> aC2d = GeomProjLib::Curve2d(aC, aT1, aT2, aS, aTol2d);
++  if (aC2d.IsNull())
++  {
++    return false;
++  }
++  const double aTurns = std::round((theU - aC2d->Value(theT).X()) / (2. * M_PI));
++  aC2d->Translate(gp_Vec2d(2. * M_PI * aTurns, 0.));
++  BRep_Builder().UpdateEdge(theE, aC2d, aS, aLoc, std::max(aTol2d, BRep_Tool::Tolerance(theE)));
++  return true;
++}
++
++//! The stand-ins of the faces beside the slot without it. Only new edges get new
++//! curves.
++bool ClosedSlot::Fill(RoundStandIns& theStand) const
++{
++  BRep_Builder aBB;
++  // What an edge taken forward becomes, as it runs so: nothing where the edge
++  // before it takes its part.
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aNew;
++  // The piece of the round beside a rim's edge.
++  const auto aPieceAt = [&](const TopoDS_Edge& theE) {
++    for (const TopoDS_Shape& aF : Pieces)
++    {
++      for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++      {
++        if (aExp.Current().IsSame(theE))
++        {
++          return TopoDS::Face(aF.Oriented(TopAbs_FORWARD));
++        }
++      }
++    }
++    return TopoDS_Face();
++  };
++  NCollection_List<TopoDS_Shape> aArcs;
++  // The arc of a gap's rim from vertex to vertex in place of theOld and what
++  // follows it.
++  const auto aPutArc = [&](const Gap&           theGap,
++                           const TopoDS_Edge&   theOld,
++                           const double         theT1,
++                           const double         theT2,
++                           const TopoDS_Vertex& theV1,
++                           const TopoDS_Vertex& theV2) {
++    TopoDS_Edge anArc;
++    if (theV1.IsNull() || theV2.IsNull() || theT2 - theT1 <= Precision::PConfusion()
++        || theT2 - theT1 > 2. * M_PI + Precision::PConfusion())
++    {
++      return false;
++    }
++    aBB.MakeEdge(anArc,
++                 theGap.Rim,
++                 std::max(BRep_Tool::Tolerance(theGap.Before), BRep_Tool::Tolerance(theGap.After)));
++    aBB.Add(anArc, theV1.Oriented(TopAbs_FORWARD));
++    aBB.Add(anArc, theV2.Oriented(TopAbs_REVERSED));
++    aBB.Range(anArc, theT1, theT2);
++    // (in the turn of the old edge)
++    const TopoDS_Face               aPiece = aPieceAt(theOld);
++    double                          aO1 = 0., aO2 = 0.;
++    const occ::handle<Geom2d_Curve> aOld = BRep_Tool::CurveOnSurface(theOld, aPiece, aO1, aO2);
++    if (aOld.IsNull())
++    {
++      return false;
++    }
++    const double aT = ElCLib::InPeriod(ParameterOnRim(theGap.Rim, MiddleOfEdge(theOld)), theT1, theT1 + 2. * M_PI);
++    if (aT >= theT2 || !PutOnPiece(anArc, aPiece, aT, aOld->Value(0.5 * (aO1 + aO2)).X()))
++    {
++      return false;
++    }
++    aArcs.Append(anArc);
++    NCollection_List<TopoDS_Shape> aL;
++    aL.Append(anArc.Oriented(RunsAlongRim(theOld, theGap.Rim) ? TopAbs_FORWARD : TopAbs_REVERSED));
++    aNew.Bind(theOld, aL);
++    theStand.Bind(theOld, anArc);
++    return true;
++  };
++  // A slot from rim to rim: the faces before it run on to its second edge on the
++  // round, which stays as the round's own.
++  TopoDS_Edge aKept, aKeptOld;
++  TopoDS_Face aKeptPiece; // the face before the slot
++  double      aKeptU     = 0.;
++  bool        isKeptSeam = false;
++  if (Gaps.Length() == 2)
++  {
++    TopoDS_Vertex aAt[2];
++    int           aNbOnRound = 0;
++    for (int k = 0; k < 2; ++k)
++    {
++      aAt[k] = VertexAlongRim(Gaps(k + 1).After, Gaps(k + 1).Rim, 0);
++    }
++    aKeptPiece = aPieceAt(Gaps(1).Before);
++    const TopoDS_Face anAfter = aPieceAt(Gaps(1).After);
++    if (!aKeptPiece.IsSame(aPieceAt(Gaps(2).Before)) || !anAfter.IsSame(aPieceAt(Gaps(2).After)))
++    {
++      return false;
++    }
++    for (const TopoDS_Shape& aE : Edges)
++    {
++      if (aPieceAt(TopoDS::Edge(aE)).IsNull())
++      {
++        continue;
++      }
++      ++aNbOnRound;
++      TopoDS_Vertex aV[2];
++      TopExp::Vertices(TopoDS::Edge(aE), aV[0], aV[1]);
++      if (BRepAdaptor_Curve(TopoDS::Edge(aE)).GetType() == GeomAbs_Line
++          && ((aV[0].IsSame(aAt[0]) && aV[1].IsSame(aAt[1])) || (aV[0].IsSame(aAt[1]) && aV[1].IsSame(aAt[0]))))
++      {
++        aKeptOld = TopoDS::Edge(aE.Oriented(TopAbs_FORWARD));
++      }
++    }
++    if (aNbOnRound != 2 || aKeptOld.IsNull())
++    {
++      return false;
++    }
++    TopoDS_Vertex aV[2];
++    double        aT1 = 0., aT2 = 0.;
++    TopExp::Vertices(aKeptOld, aV[0], aV[1]);
++    BRep_Tool::Range(aKeptOld, aT1, aT2);
++    aKept = TopoDS::Edge(aKeptOld.EmptyCopied());
++    aBB.Add(aKept, aV[0].Oriented(TopAbs_FORWARD));
++    aBB.Add(aKept, aV[1].Oriented(TopAbs_REVERSED));
++    aBB.Range(aKept, aT1, aT2);
++    for (int k = 0; k < 2; ++k)
++    {
++      const Gap&   aGap = Gaps(k + 1);
++      const double aT   = ParameterOnRim(aGap.Rim, BRep_Tool::Pnt(VertexAlongRim(aGap.Before, aGap.Rim, 0)));
++      const double aTo  = aGap.Before.IsSame(aGap.After) ? aGap.To - 2. * M_PI
++                                                         : ElCLib::InPeriod(aT, aGap.To - 2. * M_PI, aGap.To);
++      if (!aPutArc(aGap, aGap.Before, aTo, aGap.To, VertexAlongRim(aGap.Before, aGap.Rim, 0), aAt[k]))
++      {
++        return false;
++      }
++    }
++    // Its curve on the face before the slot, where the arcs now end.
++    double                          aP1 = 0., aP2 = 0., aA1 = 0., aA2 = 0.;
++    const occ::handle<Geom2d_Curve> anOnArc =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(aArcs.First()), aKeptPiece, aA1, aA2);
++    const occ::handle<Geom2d_Curve> aOld = BRep_Tool::CurveOnSurface(aKeptOld, anAfter, aP1, aP2);
++    if (anOnArc.IsNull() || aOld.IsNull())
++    {
++      return false;
++    }
++    aKeptU     = anOnArc->Value(aA2).X();
++    isKeptSeam = aKeptPiece.IsSame(anAfter);
++    TopLoc_Location                 aLoc[2];
++    const occ::handle<Geom_Surface> aS[2] = {BRep_Tool::Surface(aKeptPiece, aLoc[0]),
++                                             BRep_Tool::Surface(anAfter, aLoc[1])};
++    const double                    aTurn = aKeptU - aOld->Value(0.5 * (aP1 + aP2)).X();
++    if (isKeptSeam)
++    {
++      occ::handle<Geom2d_Curve> aMoved = occ::down_cast<Geom2d_Curve>(aOld->Copy());
++      aMoved->Translate(gp_Vec2d(2. * M_PI * std::round(aTurn / (2. * M_PI)), 0.));
++      bool isForward = true;
++      for (TopExp_Explorer aExp(anAfter, TopAbs_EDGE); aExp.More(); aExp.Next())
++      {
++        if (aExp.Current().IsSame(aKeptOld))
++        {
++          isForward = aExp.Current().Orientation() == TopAbs_FORWARD;
++        }
++      }
++      aBB.UpdateEdge(aKept,
++                     isForward ? aOld : aMoved,
++                     isForward ? aMoved : aOld,
++                     aS[0],
++                     aLoc[0],
++                     BRep_Tool::Tolerance(aKept));
++      aBB.Continuity(aKept, aKeptPiece, aKeptPiece, GeomAbs_CN);
++    }
++    else if (aS[0] != aS[1] || aLoc[0] != aLoc[1])
++    {
++      if (!PutOnPiece(aKept, aKeptPiece, 0.5 * (aT1 + aT2), aKeptU))
++      {
++        return false;
++      }
++    }
++    else if (std::abs(aTurn) > M_PI)
++    {
++      return false; // (one curve on one surface cannot be in two turns)
++    }
++    NCollection_List<TopoDS_Shape> aL;
++    aL.Append(aKept);
++    aNew.Bind(aKeptOld, aL);
++  }
++  else
++  {
++    const Gap&          aGap    = Gaps(1);
++    const TopoDS_Vertex aVFirst = VertexAlongRim(aGap.Before, aGap.Rim, 0);
++    const TopoDS_Vertex aVLast  = VertexAlongRim(aGap.After, aGap.Rim, 1);
++    if (aVFirst.IsNull() || aVLast.IsNull())
++    {
++      return false;
++    }
++    const double aFirst =
++      ElCLib::InPeriod(ParameterOnRim(aGap.Rim, BRep_Tool::Pnt(aVFirst)), aGap.From - 2. * M_PI, aGap.From);
++    const double aLast =
++      ElCLib::InPeriod(ParameterOnRim(aGap.Rim, BRep_Tool::Pnt(aVLast)), aGap.To, aGap.To + 2. * M_PI);
++    if (Line.IsNull())
++    {
++      // (one edge round it all has the seam's end on it)
++      if (aGap.Before.IsSame(aGap.After) || !aPieceAt(aGap.Before).IsSame(aPieceAt(aGap.After))
++          || !aPutArc(aGap, aGap.Before, aFirst, aLast, aVFirst, aVLast))
++      {
++        return false;
++      }
++      aNew.Bind(aGap.After, NCollection_List<TopoDS_Shape>());
++      theStand.Bind(aGap.After, TopoDS::Edge(aNew(aGap.Before).First()));
++    }
++    else
++    {
++      // The round's straight edge runs on from the slot's end to the rim.
++      TopoDS_Vertex aV[2];
++      TopExp::Vertices(Line, aV[0], aV[1]);
++      const BRepAdaptor_Curve aC(Line);
++      const gp_Lin            aLin   = aC.Line();
++      const gp_Pln            aPln   = BRepAdaptor_Surface(aGap.Plane, false).Plane();
++      const gp_Dir&           aN     = aPln.Axis().Direction();
++      const double            aSlant = aLin.Direction().Dot(aN);
++      Shapes                  aCorners;
++      for (const TopoDS_Shape& aE : Edges)
++      {
++        TopExp::MapShapes(aE, TopAbs_VERTEX, aCorners);
++      }
++      const int aEnd = aCorners.Contains(aV[1]) ? 1 : 0;
++      if (aV[0].IsNull() || aV[1].IsNull() || std::abs(aSlant) <= Precision::Angular())
++      {
++        return false;
++      }
++      double       aT[2] = {ElCLib::Parameter(aLin, BRep_Tool::Pnt(aV[0])),
++                            ElCLib::Parameter(aLin, BRep_Tool::Pnt(aV[1]))};
++      const double aFoot = gp_Vec(aLin.Location(), aPln.Location()).Dot(gp_Vec(aN)) / aSlant;
++      const gp_Pnt aP    = ElCLib::Value(aFoot, aLin);
++      const double aNear = (Precision::Confusion() + BRep_Tool::Tolerance(aV[aEnd])) / Cylinder.Radius();
++      const double aLow  = aGap.From - aNear;
++      const double aU    = ElCLib::InPeriod(ParameterOnRim(aGap.Rim, aP), aLow, aLow + 2. * M_PI);
++      if ((aEnd == 1 ? aFoot - aT[1] : aT[0] - aFoot) <= 0. || aU > aGap.To + aNear)
++      {
++        return false;
++      }
++      TopoDS_Vertex aVFoot;
++      aBB.MakeVertex(aVFoot, aP, BRep_Tool::Tolerance(aV[aEnd]));
++      const bool isOne = aGap.Before.IsSame(aGap.After);
++      if (!aPutArc(aGap, aGap.Before, isOne ? aU - 2. * M_PI : aFirst, aU, isOne ? aVFoot : aVFirst, aVFoot)
++          || (!isOne && !aPutArc(aGap, aGap.After, aU, aLast, aVFoot, aVLast)))
++      {
++        return false;
++      }
++      for (const TopoDS_Shape& aF : Pieces)
++      {
++        for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++        {
++          double aP1 = 0., aP2 = 0.;
++          if (aExp.Current().IsSame(Line)
++              && occ::down_cast<Geom2d_Line>(
++                   BRep_Tool::CurveOnSurface(TopoDS::Edge(aExp.Current()), TopoDS::Face(aF), aP1, aP2))
++                   .IsNull())
++          {
++            return false;
++          }
++        }
++      }
++      aT[aEnd] = aFoot;
++      aV[aEnd] = aVFoot;
++      TopoDS_Edge aLonger = TopoDS::Edge(Line.EmptyCopied());
++      aBB.Add(aLonger, aV[0].Oriented(TopAbs_FORWARD));
++      aBB.Add(aLonger, aV[1].Oriented(TopAbs_REVERSED));
++      aBB.Range(aLonger, aT[0], aT[1]);
++      NCollection_List<TopoDS_Shape> aL;
++      aL.Append(aLonger);
++      aNew.Bind(Line, aL);
++      theStand.Bind(Line, aLonger);
++    }
++  }
++  // The faces beside the slot, their wires made of what is left.
++  Shapes aRound = Pieces;
++  for (const TopoDS_Shape& aF : Beside)
++  {
++    aRound.Add(aF);
++  }
++  for (const TopoDS_Shape& aF : aRound)
++  {
++    const TopoDS_Face aForward  = TopoDS::Face(aF.Oriented(TopAbs_FORWARD));
++    TopoDS_Face       aNewF     = TopoDS::Face(aForward.EmptyCopied());
++    const TopoDS_Wire anOuter   = BRepTools::OuterWire(aForward);
++    bool              isTouched = false;
++    for (TopoDS_Iterator itW(aForward); itW.More(); itW.Next())
++    {
++      NCollection_List<TopoDS_Shape> aLeft;
++      bool                           isHere = false;
++      for (TopExp_Explorer aExp(itW.Value(), TopAbs_EDGE); aExp.More(); aExp.Next())
++      {
++        const TopoDS_Shape&                   aE   = aExp.Current();
++        const NCollection_List<TopoDS_Shape>* pNew = aNew.Seek(aE);
++        isHere = isHere || pNew != nullptr || Edges.Contains(aE);
++        if (pNew == nullptr)
++        {
++          if (!Edges.Contains(aE))
++          {
++            aLeft.Append(aE);
++          }
++          continue;
++        }
++        for (const TopoDS_Shape& aOne : *pNew)
++        {
++          aLeft.Append(aOne.Oriented(TopAbs::Compose(aE.Orientation(), aOne.Orientation())));
++        }
++        if (isKeptSeam && aE.IsSame(aKeptOld))
++        {
++          aLeft.Append(aKept.Oriented(TopAbs::Reverse(aE.Orientation())));
++        }
++      }
++      if (!isHere)
++      {
++        aBB.Add(aNewF, itW.Value());
++        continue;
++      }
++      isTouched = true;
++      if (!aKept.IsNull() && !isKeptSeam && aF.IsSame(aKeptPiece))
++      {
++        // (as the face behind the slot has it, the other way)
++        const TopoDS_Face anAfter = aPieceAt(Gaps(1).After);
++        for (TopExp_Explorer aExp(anAfter, TopAbs_EDGE); aExp.More(); aExp.Next())
++        {
++          if (aExp.Current().IsSame(aKeptOld))
++          {
++            aLeft.Append(aKept.Oriented(TopAbs::Reverse(aExp.Current().Orientation())));
++          }
++        }
++      }
++      if (aLeft.IsEmpty() && (itW.Value().IsSame(anOuter) || Pieces.Contains(aF)))
++      {
++        return false;
++      }
++      while (!aLeft.IsEmpty())
++      {
++        // one closed chain: each of its vertices ends an even number of edges
++        NCollection_List<TopoDS_Shape>                                           aChain;
++        NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> anEnds;
++        for (bool isGrown = true; isGrown;)
++        {
++          isGrown = false;
++          for (NCollection_List<TopoDS_Shape>::Iterator it(aLeft); it.More();)
++          {
++            TopoDS_Vertex aV[2];
++            TopExp::Vertices(TopoDS::Edge(it.Value()), aV[0], aV[1]);
++            if (aV[0].IsNull() || aV[1].IsNull())
++            {
++              return false;
++            }
++            if (!aChain.IsEmpty() && !anEnds.Contains(aV[0]) && !anEnds.Contains(aV[1]))
++            {
++              it.Next();
++              continue;
++            }
++            for (const TopoDS_Vertex& aVk : aV)
++            {
++              if (!anEnds.Contains(aVk))
++              {
++                anEnds.Add(aVk, 0);
++              }
++              ++anEnds.ChangeFromKey(aVk);
++            }
++            aChain.Append(it.Value());
++            aLeft.Remove(it);
++            isGrown = true;
++          }
++        }
++        for (int i = 1; i <= anEnds.Extent(); ++i)
++        {
++          if (anEnds(i) % 2 != 0)
++          {
++            return false;
++          }
++        }
++        aBB.Add(aNewF, ClosedWire(aChain));
++      }
++    }
++    if (!isTouched)
++    {
++      continue;
++    }
++    for (int k = 1; k <= Gaps.Length(); ++k)
++    {
++      if (!Gaps(k).Plane.IsSame(aF))
++      {
++        continue;
++      }
++      for (const TopoDS_Edge& aSide : {Gaps(k).Before, Gaps(k).After})
++      {
++        if (const NCollection_List<TopoDS_Shape>* pNew = aNew.Seek(aSide))
++        {
++          for (const TopoDS_Shape& aE : *pNew)
++          {
++            BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(aE), aNewF);
++          }
++        }
++      }
++    }
++    theStand.Faces.Add(aF, aNewF.Oriented(aF.Orientation()));
++  }
++  for (const TopoDS_Shape& aE : aArcs)
++  {
++    // (the curve on the cylinder may be an approximation: its deviation told)
++    aBB.SameParameter(TopoDS::Edge(aE), false);
++    BRepLib::SameParameter(TopoDS::Edge(aE), Precision::Confusion(), true);
++  }
++  for (const TopoDS_Shape& aF : Faces)
++  {
++    theStand.Gone.Add(aF);
++  }
++  return true;
++}
++
++bool ClosedSlot::Close(const TopoDS_Face&                                            theSeed,
++                       const RoundInWall::EdgeFaces&                                 theEF,
++                       const double                                                  theOffset,
++                       const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theHeld,
++                       RoundStandIns&                                                theStand)
++{
++  if (!CylinderOf(theSeed, Cylinder))
++  {
++    return false;
++  }
++  Shapes aWalls;
++  Pieces.Clear();
++  Pieces.Add(theSeed);
++  for (int i = 1; i <= Pieces.Extent(); ++i)
++  {
++    const TopoDS_Shape aF = Pieces(i);
++    for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Face aNext = OtherOfTwo(theEF, aExp.Current(), aF);
++      if (aNext.IsNull())
++      {
++        continue; // (its seam)
++      }
++      if (IsOnCylinder(aNext, Cylinder, theSeed.Orientation()))
++      {
++        Pieces.Add(aNext);
++      }
++      else if (IsPlane(aNext))
++      {
++        aWalls.Add(aNext);
++      }
++    }
++  }
++  // (and the planes beside those, where the slot's end lies between)
++  for (int i = 1, aNb = aWalls.Extent(); i <= aNb; ++i)
++  {
++    const TopoDS_Shape aF = aWalls(i);
++    for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Face aNext = OtherOfTwo(theEF, aExp.Current(), aF);
++      if (IsPlane(aNext))
++      {
++        aWalls.Add(aNext);
++      }
++    }
++  }
++  NCollection_LinearVector<gp_Pln> aPlanes; // with the normals out of the body
++  for (const TopoDS_Shape& aF : aWalls)
++  {
++    const TopoDS_Face& aWall = TopoDS::Face(aF);
++    aPlanes.Append(gp_Pln(BRepAdaptor_Surface(aWall, false).Plane().Location(), OutwardOf(aWall)));
++  }
++  const auto isHeld = [&](const Shapes& theFaces) {
++    for (const TopoDS_Shape& aF : theFaces)
++    {
++      if (theHeld.Contains(aF))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  if (isHeld(Pieces))
++  {
++    return false;
++  }
++  for (int i = 1; i <= aWalls.Extent(); ++i)
++  {
++    for (int j = i + 1; j <= aWalls.Extent(); ++j)
++    {
++      const gp_Pln& aFrom = aPlanes[i - 1];
++      const gp_Pln& aTo   = aPlanes[j - 1];
++      if (!aFrom.Axis().Direction().IsOpposite(aTo.Axis().Direction(), Precision::Angular()))
++      {
++        continue;
++      }
++      // Face to face over a slot, back to back in a rib: the offset takes them
++      // towards each other where it goes the way the one lies from the other.
++      const double aWidth = gp_Vec(aFrom.Location(), aTo.Location()).Dot(gp_Vec(aFrom.Axis().Direction()));
++      if (aWidth * theOffset <= 0. || std::abs(aWidth) <= Precision::Confusion()
++          || std::abs(aWidth) > 2. * std::abs(theOffset) + Precision::Confusion())
++      {
++        continue;
++      }
++      RoundStandIns aStand;
++      if (FindFaces(TopoDS::Face(aWalls(i)), TopoDS::Face(aWalls(j)), theEF) && !isHeld(Faces) && !isHeld(Beside)
++          && FindGaps(aFrom, aWidth, theEF) && Fill(aStand))
++      {
++        theStand = aStand;
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : StandInsForRounds
+ // purpose  : The intersection join: rounds whose offset has other faces beside
+@@ -11705,6 +12734,13 @@ static bool RoundThroughOnePlane(const RoundAcrossCrease& theRound, RoundStandIn
+ //            (mitcad#7734) A bore or boss across the crease of two planes whose
+ //            offset leaves through one of theirs alone: those of the round and
+ //            of the other plane do not meet (RoundThroughOnePlane).
++//            (mitcad#7924) Before those, a slot into a bore or a rib at a boss
++//            that the offset closes (ClosedSlot). Its walls' offsets pass each
++//            other, so none of its edges has an image, and the round's rim kept
++//            the end and the start it has at the slot: its image was an arc
++//            open by the slot's width times the radius left over the radius.
++//            BRepAlgo_Loop joins ends no more than 0.001 apart, so a slot of
++//            0.02 at a radius of 2.6, 2.5 deep, closed, and one of 0.03 did not.
+ //=======================================================================
+ void BRepOffset_MakeOffset::StandInsForRounds()
+ {
+@@ -11731,7 +12767,7 @@ void BRepOffset_MakeOffset::StandInsForRounds()
+     for (TopExp_Explorer aExpF(myShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
+     {
+       const TopoDS_Shape& aF = aExpF.Current();
+-      if (!aSeen.Add(aF))
++      if (!aSeen.Add(aF) || myClosedFaces.Contains(aF))
+       {
+         continue;
+       }
+@@ -11747,6 +12783,21 @@ void BRepOffset_MakeOffset::StandInsForRounds()
+         }
+       }
+     }
++    // (mitcad#7924) What a slot is not closed beside: the removed faces, and
++    // those of two parts.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aHeld;
++    for (int i = 1; i <= aTaken.Extent(); ++i)
++    {
++      bool isHeld = aTaken(i).IsEmpty();
++      for (const TopoDS_Shape& aF : aTaken(i))
++      {
++        isHeld = isHeld || myOriginalFaces.Contains(aF) || mySecondStandIns.IsBound(aF);
++      }
++      if (isHeld)
++      {
++        aHeld.Add(aTaken.FindKey(i));
++      }
++    }
+     for (int i = 1; i <= aTaken.Extent() && !isGiven; ++i)
+     {
+       const TopoDS_Face aSeed = TopoDS::Face(aTaken.FindKey(i));
+@@ -11758,8 +12809,19 @@ void BRepOffset_MakeOffset::StandInsForRounds()
+       RoundStandIns     aStand;
+       RoundInWall       aInWall;
+       RoundAcrossCrease anAcross;
+-      bool              isLeft = false;
+-      if (aInWall.FindRow(aSeed, aEF) && aInWall.FindEnds(aEF) && OffsetPartsFromWall(aInWall, myOffset))
++      ClosedSlot        aSlot;
++      bool              isLeft = aSlot.Close(aSeed, aEF, myOffset, aHeld, aStand);
++      if (isLeft)
++      {
++        for (const TopoDS_Shape& aGone : aStand.Gone)
++        {
++          for (const TopoDS_Shape& aF : aTaken.FindFromKey(aGone))
++          {
++            myClosedFaces.Add(aF);
++          }
++        }
++      }
++      else if (aInWall.FindRow(aSeed, aEF) && aInWall.FindEnds(aEF) && OffsetPartsFromWall(aInWall, myOffset))
+       {
+         isLeft = PartRoundFromWall(aInWall, aStand);
+       }
+@@ -11826,6 +12888,10 @@ void BRepOffset_MakeOffset::BuildFaceComp()
+   {
+     TopoDS_Shape        aFace     = anExplo.Current();
+     TopAbs_Orientation  anOr      = aFace.Orientation();
++    if (myClosedFaces.Contains(aFace))
++    {
++      continue; // (of a slot the offset closes, mitcad#7924)
++    }
+     const TopoDS_Shape* aPlanface = myFacePlanfaceMap.Seek(aFace);
+     if (const NCollection_List<TopoDS_Shape>* pSeconds = mySecondStandIns.Seek(aFace))
+     {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index 755471f..a894c63 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -186,7 +186,9 @@ private:
+   //! (myFacePlanfaceMap, mySecondStandIns), where that is not how the shape has
+   //! them: parted from the flat wall it runs into where their offsets do not
+   //! reach each other, or wholly on the one of two planes whose offset its own
+-  //! leaves through. The initial shape is not changed.
++  //! leaves through; and (mitcad#7924) without a slot or a rib at the round that
++  //! the offset closes, whose faces get none (myClosedFaces). The initial shape
++  //! is not changed.
+   Standard_EXPORT void StandInsForRounds();
+ 
+   //! theVanished: the faces whose offset vanishes (they get no offset);
+@@ -413,6 +415,8 @@ private:
+   NCollection_List<TopoDS_Shape>                                                             myTurnVertices;
+   // (mitcad#7734) The second stand-ins of faces that are two in the offset.
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> mySecondStandIns;
++  // (mitcad#7924) The faces of slots and ribs at a round that the offset closes.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myClosedFaces;
+   // each stand-in with the face it stands in for, its edges whole
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>                   myTurnWholeFaces;
+ };

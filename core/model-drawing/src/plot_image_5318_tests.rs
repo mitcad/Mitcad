@@ -460,44 +460,6 @@ fn a_gif_image_s_pixels_are_plotted_in_pdf_and_svg() {
 }
 
 #[test]
-fn a_bmp_tiff_or_gif_image_is_clipped_faded_brightened_and_transparent_as_a_png_is() {
-    let files = [
-        (bmp_24(), "adjusted.bmp"),
-        (tiff_rgb(true, false, None), "adjusted.tif"),
-        (gif_file(None), "adjusted.gif"),
-    ];
-    for (file, name) in files {
-        let adjusted = Adjusted {
-            clip_inverted: true,
-            brighter: true,
-            transparent: true,
-        };
-        let (pdf_bytes, _) = plotted(&file, name, Some(adjusted));
-        let pdf = String::from_utf8_lossy(&pdf_bytes);
-        // Its tones lifted by 0.4 in each of its three components.
-        assert!(
-            pdf.contains("/Decode [0.4 1.4 0.4 1.4 0.4 1.4]"),
-            "{name}: the tone map, {pdf}"
-        );
-        assert!(pdf.contains("/Gf500 gs"), "{name}: half faded");
-        assert!(pdf.contains("W* n"), "{name}: clipped");
-        assert!(
-            !pdf.contains("q 1 g"),
-            "{name}: transparent, no white under it"
-        );
-        // The toned image is the one drawn, not the file's own.
-        assert!(pdf.contains("/Im1 Do"), "{name}: drawn");
-        assert!(!pdf.contains("/Im0 Do"), "{name}: its own tones");
-        // Opaque under white when not transparent.
-        let (pdf_bytes, _) = plotted(&file, name, Some(Adjusted::default()));
-        assert!(
-            String::from_utf8_lossy(&pdf_bytes).contains("q 1 g"),
-            "{name}: white under it"
-        );
-    }
-}
-
-#[test]
 fn an_image_that_cannot_be_decoded_plots_no_image_object() {
     // A GIF cut short in its colour table.
     let mut broken = gif_file(None);

@@ -2,13 +2,13 @@
 # Router Edge (mitcad#2604, step 6; the Solid tab's Modify group) through
 # the real UI, on the demo block (60 x 40 x 20 mm, Body1, F2.b0, 48000
 # mm3; the app started with --demo). Shared by tools/ui-router-edge-test.sh
-# (Linux), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
-# The block's top picked as the face the router sits on, its top front
-# edge, Profile Chamfer with a Diameter of 30, the Bearing Diameter as it
-# comes (12.7 mm) and a Depth of 5: OK bevels the edge 5 x 5 along its 60
-# (750 mm3; tools/cli/tests/router_edge.json works the chamfer out on a
-# longer board), and RouterEdge1 is in the timeline, one undo step.
-# Between the face and the edge (mitcad#4890): the edges still to pick
+# (Linux), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh. The
+# block's top picked as the face the
+# router sits on, its top front edge, Profile Chamfer with a Diameter of 30,
+# the Bearing Diameter as it comes (12.7 mm) and a Depth of 5: OK bevels the
+# edge 5 x 5 along its 60 (750 mm3; tools/cli/tests/router_edge.json works the
+# chamfer out on a longer board), and RouterEdge1 is in the timeline, one undo
+# step. Between the face and the edge (mitcad#4890): the edges still to pick
 # are a grey hint, not an error, and Edges reads "Select" when not active.
 set top 'F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})'
 set front 'F2:side(c1[c4,c2])'

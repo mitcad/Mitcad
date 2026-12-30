@@ -23,6 +23,9 @@ into a cache of the test's own; nothing goes over the network. Then, by
 - a weld seam between two copies of one elbow, and after edits to a smaller
   root gap and another shape: its volume against the ring worked out by hand
   (mitcad#7511);
+- a pipe drawn as a body: a click on its bore, on either edge of its end or
+  on the ring there gets the press elbow that a click on its side gets, at the
+  same place, while a thick stub's hole gets the thread it is drilled for;
 - an edit: another size, whose joined component is named and stays joined;
 - the pipes in the parts list and the cut list.
 
@@ -414,6 +417,49 @@ def runs(run):
     check(len(answers[5]["joints"]) == 1, "and stays joined")
 
 
+def drawn(run):
+    """The end of a pipe that is no library component, wherever it is clicked."""
+    def tube(center, outside, bore):
+        return {"cmd": "add_feature", "def": {"type": "tube", "plane": "xy", "center": center, "diameter": outside,
+                                              "inner_diameter": bore, "height": 300, "operation": "new_body"}}
+
+    def clicks(name, x):
+        """A click on each part of the upper end, by its name."""
+        def at(**part):
+            return {"occurrence": "", "geometry": {"body": f"{name}.b0", **part}, "point": [x, 0, 300],
+                    "toward": [0.5, 0.2, 0.8]}
+        return {"side": at(face=f"{name}:side0"), "bore": at(face=f"{name}:side1"), "ring": at(face=f"{name}:top"),
+                "outer edge": at(edge=f"E{{{name}:side0|{name}:top}}"),
+                "inner edge": at(edge=f"E{{{name}:side1|{name}:top}}")}
+
+    press = {"material": "Stainless steel", "joint": "press", "shape": "elbow_90"}
+    thread = {"material": "Steel", "joint": "threaded", "shape": "pipe"}
+    pipe, stub = clicks("F1", 0), clicks("F2", 200)
+    hole = ["bore", "ring", "inner edge"]
+    steps = [
+        tube([0, 0], 22, 20), tube([200, 0], 28.631, 18.631),
+        *(ask("build_piping_choices", choice=press, at=at) for at in pipe.values()),
+        *(ask("build_piping_choices", choice=thread, at=stub[part]) for part in hole),
+        {"cmd": "build_piping", "choice": press, "at": pipe["bore"]}, ask("build_piping_ends"),
+    ]
+    answers = run.answers("drawn-pipe", steps)
+    side, *others = answers[2:2 + len(pipe)]
+    target = side["target"]
+    check(target["side"] == "outside" and side["picked"]["component"] == "press-elbow"
+          and side["choice"]["size"] == "22" and side["problem"] is None,
+          f"a drawn pipe's side gets the press elbow of 22: {target}, {side['choice']}, {side['problem']}")
+    for part, answer in zip(list(pipe)[1:], others):
+        same = all(answer[key] == side[key] for key in ("target", "choice", "problem", "depth"))
+        check(same and near(answer["at"]["origin"], side["at"]["origin"])
+              and near(answer["at"]["z_axis"], [0, 0, 1]),
+              f"its {part} is the same: {answer['target']}, {answer['choice']}, {answer['at']}")
+    for part, answer in zip(hole, answers[2 + len(pipe):]):
+        check(answer["target"]["side"] == "inside" and answer["choice"]["joint"] == "threaded"
+              and answer["choice"]["size"] == "1/2" and answer["problem"] is None,
+              f"a stub's {part} gets the thread it is drilled for: {answer['target']}, {answer['choice']}")
+    stands(answers[-1], answers[-2]["occurrence"], "end_a", [0, 0, 279], [0, 0, -1], "the elbow put on by the bore")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -430,6 +476,7 @@ def main():
     flanges(run)
     slipped(run)
     runs(run)
+    drawn(run)
     if failures:
         sys.exit(f"FAIL: {len(failures)} of the checks: " + "; ".join(failures))
     return 0

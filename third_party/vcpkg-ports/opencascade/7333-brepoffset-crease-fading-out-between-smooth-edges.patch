@@ -1,0 +1,1739 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets: a crease that fades out at a corner between smooth edges, and the
+curves of the edges beside it (mitcad#7333, after 1180, 3527, 4423, 6146, 6761,
+7260 and 7807; the body is GitHub mitcad/Mitcad#1939's).
+
+The case: a body stitched from boundary surfaces and blends that meet
+smoothly, its faces a little apart along their edges within the edges'
+tolerances, shelled 1, 2 and 3 mm inside. Sharp gave a solid that passed the checker with edges up to 3.3
+mm off their faces, of which some faces took no triangles; Rounded gave none.
+There are four origins.
+
+1. BRepOffset_Inter2d::ExtentEdge extends an edge's curves on its faces by
+twice the offset, each on at the edge's own parameters, and clips each to the
+bounds of its surface. The range all of them have is the edge's new one, and
+the 3D curve is built over it. Where a curve could not be projected again from
+that 3D curve, only the 3D curve was given the new range (BRep_Builder::Range,
+Only3d) and BRepLib::SameParameter took the longer curve for one of another
+parametrisation and mapped the one range onto the other linearly, so that the
+curve slipped along the edge. Now the range is given to all the edge's curves,
+and SameParameter compares them at the same parameters. The same before its
+call for a line along a bound of its surface.
+
+2. A crease that goes from an angle to nothing at a corner, where two smooth
+edges leave it (BRepOffset_Tool::CreaseFadingAt: three edges and three faces,
+two of the edges tangential). There the offsets of its two faces touch, and
+nothing in the join knew: the section of the offsets ran on past the corner
+into a hook 0.2 mm wide, or was not found.
+  - That end is a touch, as a turn is (TouchWhereCreaseFades): the section goes
+    from it (SectionOfFadingCrease, JoinCreaseAcrossInnerTangency), in both
+    joins, and ends in the one vertex both offsets have there
+    (OffsetsMeetAtVertex, FadingCreasesByArc, and in 2D
+    SectionEndWhereCreaseFades).
+  - The faces meet within a gap g, the crease's tolerance, so their offsets'
+    section is known only to g over the sine of the angle between them. Beside a
+    touch that is more than the way back to it. There the section runs between
+    the offsets (BetweenOffsets, PointOnBoth::IsBetween), within g of both, in
+    the ratio of the way from the touch to the first point known
+    (StretchOfCrease, EdgesThrough).
+  - The walk may stop millimetres short of a turn of such an edge, split there
+    by patch 6761: the section is computed on to it (SectionOnToTurns new,
+    BRepOffset_Tool::SectionOnToTouch).
+
+3. The spans of an offset surface's basis were not counted where a curve on it
+is approximated (evaluateMaxSegment in BRepLib and BRepOffset_Inter2d): the
+curve on the offset of a surface of 100 spans got the pieces of a plain one,
+too few for it.
+
+4. The parameters of a point beside a seam. A loft through circles is closed
+without being periodic, and its offset is not said to be closed: the turn of
+such a surface is measured by its points (TurnOfSurface), points beside each
+other are kept in one turn of it (InPeriodOf), and the section is split at that
+seam too.
+
+The limits:
+- Whether a point beside a touch is known: the sine there times the way to the
+  touch, or times the band in which a point is looked for (a tenth of the
+  offset, 0.1 at most), against g. It is the definition of "known to g over the
+  sine", with no number of its own. On exact faces g is 1e-7 and next to nothing
+  is taken between.
+- The curves of a section are apart by no more than 1e-4 (patch 6146's) or g:
+  between two offsets g apart no curve is nearer to both.
+- The offsets touch where they are apart by no more than the corner's own
+  tolerance, within which the faces meet there.
+- A surface is closed where its first and last lines are one within the
+  confusion at five places.
+- The section of a turning part is computed anew along the edge where it stops
+  more than a thousandth of the offset short of the turn. Under that, and where
+  the anew one is not found, the walk's own is computed on to the turn
+  (SectionOnToTouch, called by patch 6761's TurnsByArc, which needs the offsets
+  to lie on each other along the gap). The number says only which of the two is
+  tried first: both put the section's points on both faces and end it in the
+  same point.
+- The point at the end of a crease lies in the plane across the last chord to it,
+  which leans by half a step on an arc, and may be past a bound of the offsets
+  there (13 microns past the middle of a half round). That one point is left out
+  and the section goes on to the bound from the one before it (OnwardsToBounds);
+  where that is past the bound too, the crease itself ends past it, and the
+  section is not found along it, as before.
+  Nor where a common edge of the two offsets reaches that point, nearer to it
+  than the point before it is (HaveSectionBy, one function with patch 7352's
+  search): the intersection join cuts them to each other and intersects the pair
+  again, and the bound there is that cut. At a turn 0.0009 before a corner the
+  point lay 4 microns past the end of that edge, the section came a second time
+  beside the first, and the wall did not close. A common edge anywhere near the
+  crease is no reason: with a turn 1 before the corner and a wall of 5 that of
+  the crease's other part is within three walls of this one, whose section is
+  needed all the same.
+- A curve on an offset surface may have 30 pieces for each span of the surface
+  under it, what a curve on a surface without spans may have.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7333.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index a8b4ca25..f66d7f29 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -1441,7 +1441,14 @@ static void RefEdgeInter(
+ 
+ static int evaluateMaxSegment(const Adaptor3d_CurveOnSurface& aCurveOnSurface)
+ {
+-  const occ::handle<Adaptor3d_Surface>& aSurf   = aCurveOnSurface.GetSurface();
++  // (mitcad#7333) An offset surface has the knots of the surface it is the
++  // offset of. Not counted, a curve on it over some 80 spans got 30 pieces: they
++  // were spent on the first half, and the rest was up to 0.19 mm off.
++  occ::handle<Adaptor3d_Surface> aSurf = aCurveOnSurface.GetSurface();
++  while (aSurf->GetType() == GeomAbs_OffsetSurface)
++  {
++    aSurf = aSurf->BasisSurface();
++  }
+   const occ::handle<Adaptor2d_Curve2d>& aCurv2d = aCurveOnSurface.GetCurve();
+ 
+   double aNbSKnots = 0, aNbC2dKnots = 0;
+@@ -1455,6 +1462,16 @@ static int evaluateMaxSegment(const Adaptor3d_CurveOnSurface& aCurveOnSurface)
+   {
+     aNbC2dKnots = aCurv2d->NbKnots();
+   }
++  // (mitcad#7333) The offset is a derivative less smooth at each of them than
++  // the surface is, and between two of them as much a curve of its own as one on
++  // a surface without any: as many pieces as that gets, for each. They are
++  // used only where the curve is not within the tolerance without them. With 30
++  // and one for each knot, a curve over 88 spans ran out of them three
++  // quarters on, and its last piece swung 0.03 mm to both sides.
++  if (aCurveOnSurface.GetSurface()->GetType() == GeomAbs_OffsetSurface)
++  {
++    return 30 * std::max(1, (int)std::max(aNbSKnots, aNbC2dKnots) - 1);
++  }
+   int aReturn = (int)(30 + std::max(aNbSKnots, aNbC2dKnots));
+   return aReturn;
+ }
+@@ -2479,6 +2496,11 @@ bool BRepOffset_Inter2d::ExtentEdge(const TopoDS_Edge& E, TopoDS_Edge& NE, const
+                       || std::abs(Origin.Y() - V1) <= Precision::Confusion()
+                       || std::abs(Origin.Y() - V2) <= Precision::Confusion())
+                   {
++                    // (one range for all the curves first, mitcad#7333, below)
++                    if (!C3d.IsNull() && FirstParOnPC < LastParOnPC - Precision::PConfusion())
++                    {
++                      BB.Range(NE, FirstParOnPC, LastParOnPC);
++                    }
+                     BRepLib::SameParameter(NE, Precision::Confusion(), true);
+                     break;
+                   }
+@@ -2669,7 +2691,14 @@ bool BRepOffset_Inter2d::ExtentEdge(const TopoDS_Edge& E, TopoDS_Edge& NE, const
+       }
+       else
+       {
+-        BB.Range(NE, FirstParOnPC, LastParOnPC, true);
++        // (mitcad#7333) The range is that of all the edge's curves, not of its
++        // 3D curve alone: the extended curves on the faces run at the edge's
++        // own parameters, only clipped apart by the bounds of their surfaces.
++        // Left with their longer ranges, they were taken by
++        // BRepLib::SameParameter for curves of another parametrisation, and
++        // each was mapped onto the 3D curve's range linearly: it slipped along
++        // the edge by up to the difference of the ranges.
++        BB.Range(NE, FirstParOnPC, LastParOnPC);
+         BRepLib::SameParameter(NE, Precision::Confusion(), true);
+       }
+     }
+@@ -4206,7 +4235,10 @@ static bool StepOrientation(const TopoDS_Edge&   theCurE,
+ 
+ //! (mitcad#3740) The parameter of theP on theE (its 3D curve) and its
+ //! distance to it.
+-static bool ParameterOfPoint(const TopoDS_Edge& theE, const gp_Pnt& theP, double& theT, double& theD)
++static bool ParameterOfPoint(const TopoDS_Edge& theE,
++                             const gp_Pnt&      theP,
++                             double&            theT,
++                             double&            theD)
+ {
+   BRepLib::BuildCurve3d(theE);
+   double                         aF = 0., aL = 0.;
+@@ -4664,6 +4696,39 @@ static bool PiecesThatCross(const TopoDS_Face&                        theF,
+   return isFound;
+ }
+ 
++//! (mitcad#7333) The vertex in which the section of the offsets of a crease
++//! that fades out between smooth edges at theV (BRepOffset_Tool::
++//! CreaseFadingAt) ends there: an end of its image as far from theV as the
++//! offset, within theGap (TangentCornerGap). Null where the image does not end
++//! so.
++static TopoDS_Vertex SectionEndWhereCreaseFades(
++  const TopoDS_Vertex&                                                            theV,
++  const BRepOffset_Analyse&                                                       theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theBuild,
++  const double                                                                    theOffset,
++  const double                                                                    theGap)
++{
++  TopoDS_Vertex     aBest;
++  const TopoDS_Edge aCrease = BRepOffset_Tool::CreaseFadingAt(theV, theAnalyse);
++  if (aCrease.IsNull() || !theBuild.IsBound(aCrease))
++  {
++    return aBest;
++  }
++  const gp_Pnt aP     = BRep_Tool::Pnt(theV);
++  double       aLeast = theGap;
++  for (TopExp_Explorer aX(theBuild(aCrease), TopAbs_VERTEX); aX.More(); aX.Next())
++  {
++    const TopoDS_Vertex& aV   = TopoDS::Vertex(aX.Current());
++    const double         aOff = std::abs(BRep_Tool::Pnt(aV).Distance(aP) - std::abs(theOffset));
++    if (aOff < aLeast)
++    {
++      aLeast = aOff;
++      aBest  = aV;
++    }
++  }
++  return aBest;
++}
++
+ //=================================================================================================
+ 
+ bool BRepOffset_Inter2d::ConnexIntByInt(
+@@ -5332,6 +5397,50 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+         // part, the curves are those of the face oriented forwards.)
+         const bool aSeamInter = BRep_Tool::IsClosed(aE1, FIO) || BRep_Tool::IsClosed(aE2, FIO);
+         const TopoDS_Face aFIOInter = aSeamInter ? TopoDS::Face(FIO.Oriented(TopAbs_FORWARD)) : FIO;
++        // (mitcad#7333) Where a crease of this face fades out between smooth
++        // edges, its section and the offset of the smooth edge next to it meet
++        // in the point where the offsets touch, in which the section ends.
++        // They are tangent there, or nearly: the point where they cross in 2D
++        // was found up to 0.3 mm beside it, another one on each of the faces.
++        if (aChoice == 2 || aChoice == 3)
++        {
++          const double        aGapV = TangentCornerGap(Vref, Analyse, Offset);
++          const TopoDS_Vertex aVEnd = SectionEndWhereCreaseFades(Vref, Analyse, Build, Offset, aGapV);
++          // (the piece of the section that ends there)
++          TopoDS_Edge        aESec = aE1;
++          TopAbs_Orientation anOrS = anOr1;
++          for (int i = 1; i <= NE1seq.Length() && !aVEnd.IsNull(); ++i)
++          {
++            TopoDS_Vertex aVE[2];
++            TopExp::Vertices(TopoDS::Edge(NE1seq(i)), aVE[0], aVE[1]);
++            if (aVEnd.IsSame(aVE[0]) || aVEnd.IsSame(aVE[1]))
++            {
++              aESec = TopoDS::Edge(NE1seq(i));
++              anOrS = aESec.Orientation() == aE1.Orientation() ? anOr1 : TopAbs::Reverse(anOr1);
++            }
++          }
++          double aT1 = 0., aT2 = 0., aD1 = 0., aD2 = 0.;
++          if (!aVEnd.IsNull() && ParameterOfPoint(aESec, BRep_Tool::Pnt(aVEnd), aT1, aD1)
++              && ParameterOfPoint(aE2, BRep_Tool::Pnt(aVEnd), aT2, aD2) && std::max(aD1, aD2) <= aGapV
++              && TipVertexInter(aFIOInter, aESec, aE2, anOrS, anOr2, aVEnd, AsDes2d, Tol, Vref, theImageVV, theDMVV))
++          {
++            for (int k = 0; k < 2; ++k)
++            {
++              const TopoDS_Shape& aEA = k == 0 ? aESec : aE2;
++              if (!theEdgeIntEdges.IsBound(aEA))
++              {
++                theEdgeIntEdges.Bind(aEA, NCollection_List<TopoDS_Shape>());
++              }
++              theEdgeIntEdges(aEA).Append(k == 0 ? aE2 : aESec);
++            }
++            if (Build.IsBound(Vref))
++            {
++              FacesWithVerts.Add(FI);
++            }
++            CurE = anIdx <= aSeq.Length() ? aSeq(anIdx) : TopoDS_Edge();
++            continue;
++          }
++        }
+         if (!aTipImage.IsNull())
+         {
+           bool bCoincideTip = false;
+@@ -5516,7 +5625,12 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+       else if (!SeamRunsOnFromTangentEdge(FI, CurE, NextE, Vref, Analyse, Build, MVE))
+       {
+         TopoDS_Vertex V = CommonVertex(CEO, NEO);
+-        if (!V.IsNull())
++        // (mitcad#7333) Between two smooth edges where a crease of the faces
++        // beyond them fades out: both end in the vertex of its section, given
++        // to them on those faces.
++        if (!V.IsNull()
++            && SectionEndWhereCreaseFades(Vref, Analyse, Build, Offset, TangentCornerGap(Vref, Analyse, Offset))
++                 .IsNull())
+         {
+           if (MES.IsBound(CEO))
+           {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6d4c8f93..4c6a86c1 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -1090,11 +1090,12 @@ static bool RunsOnPieces(const TopoDS_Edge& theNE, const TopoDS_Shape& theC)
+ //            with theE: the pieces (or their parts) that do not run along
+ //            a piece both faces have already are stored (mitcad#4448).
+ //=======================================================================
+-void BRepOffset_Inter3d::StoreOwnPieces(const TopoDS_Face& theF1,
+-                                        const TopoDS_Face& theF2,
+-                                        const TopoDS_Edge& theE,
+-                                        const TopoDS_Face& theInitF1,
+-                                        const TopoDS_Face& theInitF2)
++void BRepOffset_Inter3d::StoreOwnPieces(const TopoDS_Face&        theF1,
++                                        const TopoDS_Face&        theF2,
++                                        const TopoDS_Edge&        theE,
++                                        const TopoDS_Face&        theInitF1,
++                                        const TopoDS_Face&        theInitF2,
++                                        const BRepOffset_Analyse* theAnalyse)
+ {
+   if (!myAsDes->HasDescendant(theF1) || !myAsDes->HasDescendant(theF2))
+   {
+@@ -1128,7 +1129,7 @@ void BRepOffset_Inter3d::StoreOwnPieces(const TopoDS_Face& theF1,
+   NCollection_List<TopoDS_Shape> aLInt1, aLInt2;
+   try
+   {
+-    BRepOffset_Tool::Inter3D(theF1, theF2, aLInt1, aLInt2, mySide, theE, theInitF1, theInitF2);
++    BRepOffset_Tool::Inter3D(theF1, theF2, aLInt1, aLInt2, mySide, theE, theInitF1, theInitF2, theAnalyse);
+   }
+   catch (const Standard_Failure&)
+   {
+@@ -1311,7 +1312,7 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+         F2                        = TopoDS::Face(InitOffsetFace.Image(InitF2).First());
+         if (!IsDone(F1, F2))
+         {
+-          BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, E, InitF1, InitF2);
++          BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, E, InitF1, InitF2, &Analyse);
+           // (mitcad#3443) The offsets of two faces intersected again after
+           // their offset faces were built (an Inter3d of its own, which
+           // knows nothing of the first): a section lying wholly on edges
+@@ -1341,7 +1342,7 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+           // invalid). The pair is intersected again with this edge, and
+           // the pieces not yet there are added, as the intersection join
+           // does (ConnexIntByInt, mitcad#2542).
+-          StoreOwnPieces(F1, F2, E, InitF1, InitF2);
++          StoreOwnPieces(F1, F2, E, InitF1, InitF2, &Analyse);
+         }
+       }
+     }
+@@ -2649,6 +2650,121 @@ void BRepOffset_Inter3d::TurnsByArc(
+   }
+ }
+ 
++//=================================================================================================
++
++void BRepOffset_Inter3d::FadingCreasesByArc(const TopoDS_Shape&       theShapeInit,
++                                            const BRepOffset_Analyse& theAnalyse,
++                                            const BRepAlgo_Image&     theInitOffsetFace)
++{
++  const bool isTraced = !OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty();
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aVertices;
++  TopExp::MapShapes(theShapeInit, TopAbs_VERTEX, aVertices);
++  for (int iV = 1; iV <= aVertices.Extent(); ++iV)
++  {
++    const TopoDS_Vertex aV = TopoDS::Vertex(aVertices(iV));
++    const TopoDS_Edge   aE = BRepOffset_Tool::CreaseFadingAt(aV, theAnalyse);
++    if (aE.IsNull() || theInitOffsetFace.HasImage(aE))
++    {
++      continue;
++    }
++    const TopoDS_Shape& aF1 = theAnalyse.Ancestors(aE).First();
++    const TopoDS_Shape& aF2 = theAnalyse.Ancestors(aE).Last();
++    if (!theInitOffsetFace.HasImage(aF1) || !theInitOffsetFace.HasImage(aF2))
++    {
++      continue;
++    }
++    const TopoDS_Shape& aOF1 = theInitOffsetFace.Image(aF1).First();
++    const TopoDS_Shape& aOF2 = theInitOffsetFace.Image(aF2).First();
++    if (!myAsDes->HasDescendant(aOF1) || !myAsDes->HasDescendant(aOF2))
++    {
++      continue;
++    }
++    // the vertex both offsets have there
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aOV1, aOV2;
++    TopExp::MapShapes(aOF1, TopAbs_VERTEX, aOV1);
++    TopExp::MapShapes(aOF2, TopAbs_VERTEX, aOV2);
++    const gp_Pnt  aP = BRep_Tool::Pnt(aV);
++    TopoDS_Vertex aVT;
++    double        aNear = RealLast();
++    for (int i = 1; i <= aOV1.Extent(); ++i)
++    {
++      const double aD = BRep_Tool::Pnt(TopoDS::Vertex(aOV1(i))).Distance(aP);
++      if (aOV2.Contains(aOV1(i)) && aD < aNear)
++      {
++        aNear = aD;
++        aVT   = TopoDS::Vertex(aOV1(i).Oriented(TopAbs_FORWARD));
++      }
++    }
++    if (aVT.IsNull())
++    {
++      continue;
++    }
++    // the section ending in it
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOn2;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(aOF2)); it.More(); it.Next())
++    {
++      aOn2.Add(it.Value());
++    }
++    const gp_Pnt aPT = BRep_Tool::Pnt(aVT);
++    TopoDS_Edge  aSec;
++    bool         isAtFirst = false;
++    double       aDS       = RealLast();
++    for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(aOF1)); it.More(); it.Next())
++    {
++      const TopoDS_Edge& aS = TopoDS::Edge(it.Value());
++      double             aF = 0., aL = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aS, aF, aL);
++      if (!aOn2.Contains(aS) || aC.IsNull())
++      {
++        continue;
++      }
++      const double aD1 = aPT.Distance(aC->Value(aF));
++      const double aD2 = aPT.Distance(aC->Value(aL));
++      if (std::min(aD1, aD2) < aDS)
++      {
++        aDS       = std::min(aD1, aD2);
++        aSec      = aS;
++        isAtFirst = aD1 <= aD2;
++      }
++    }
++    const bool isMet = !aSec.IsNull() && aDS <= BRep_Tool::Tolerance(aVT) + BRep_Tool::Tolerance(aSec);
++    if (isTraced)
++    {
++      std::fprintf(stderr, "offset crease: fades out at (%.6f %.6f %.6f), the section %s the offsets' vertex (%.3g, tolerance %.3g)\n",
++                   aP.X(), aP.Y(), aP.Z(), isMet ? "ends in" : "does not end in", aDS, BRep_Tool::Tolerance(aVT));
++    }
++    if (!isMet || !PutTipVertex(myAsDes, aSec, aVT, isAtFirst))
++    {
++      continue;
++    }
++    // the edges of both offsets that end in it
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGiven;
++    for (int k = 0; k < 2; ++k)
++    {
++      for (TopExp_Explorer aX(k == 0 ? aOF1 : aOF2, TopAbs_EDGE); aX.More(); aX.Next())
++      {
++        const TopoDS_Edge& aS = TopoDS::Edge(aX.Current());
++        TopoDS_Vertex      aE1, aE2;
++        TopExp::Vertices(aS, aE1, aE2);
++        if (BRep_Tool::Degenerated(aS) || (!aVT.IsSame(aE1) && !aVT.IsSame(aE2)) || !aGiven.Add(aS))
++        {
++          continue;
++        }
++        for (int j = 0; j < 2; ++j)
++        {
++          const TopoDS_Shape&             aK = j == 0 ? aS : aSec;
++          NCollection_List<TopoDS_Shape>* pL = myGivenMeetings.ChangeSeek(aK);
++          if (pL == nullptr)
++          {
++            pL = myGivenMeetings.Bound(aK, NCollection_List<TopoDS_Shape>());
++          }
++          pL->Append(j == 0 ? aSec : aS);
++        }
++      }
++    }
++  }
++}
++
+ //=======================================================================
+ // function : OrientationIn
+ // purpose  : The orientation of the edge among the descendants of the
+@@ -6347,7 +6463,7 @@ void BRepOffset_Inter3d::ConnexIntByArcAcrossVanished(const NCollection_List<Top
+     {
+       // (mitcad#6133) intersected at another of the pair's edges: the
+       // sections at this one, as ConnexIntAcrossVanished
+-      StoreOwnPieces(F1, F2, E1, TopoDS::Face(InitF1), TopoDS::Face(InitF2));
++      StoreOwnPieces(F1, F2, E1, TopoDS::Face(InitF1), TopoDS::Face(InitF2), nullptr);
+     }
+     // (mitcad#4482) and the spheres at the tube's ends, which the vanished
+     // face's offset no longer bounds, by the same face
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index a5b14054..a2ef0f84 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -310,12 +310,14 @@ private:
+ 
+   //! The faces already intersected with another edge between their
+   //! initial faces, intersected again with theE: the pieces not yet
+-  //! stored are stored (mitcad#4448).
+-  Standard_EXPORT void StoreOwnPieces(const TopoDS_Face& theF1,
+-                                      const TopoDS_Face& theF2,
+-                                      const TopoDS_Edge& theE,
+-                                      const TopoDS_Face& theInitF1,
+-                                      const TopoDS_Face& theInitF2);
++  //! stored are stored (mitcad#4448). theAnalyse: as in BRepOffset_Tool::
++  //! Inter3D, the one the pair was intersected with before (mitcad#7333).
++  Standard_EXPORT void StoreOwnPieces(const TopoDS_Face&        theF1,
++                                      const TopoDS_Face&        theF2,
++                                      const TopoDS_Edge&        theE,
++                                      const TopoDS_Face&        theInitF1,
++                                      const TopoDS_Face&        theInitF2,
++                                      const BRepOffset_Analyse* theAnalyse);
+ 
+ public:
+   //! The arc join at the tips of cusps, after ConnexIntByArc (mitcad#5510):
+@@ -358,6 +360,16 @@ public:
+     return myGivenMeetings;
+   }
+ 
++  //! (mitcad#7333) The arc join where a crease without a tube fades out
++  //! between smooth edges (BRepOffset_Tool::CreaseFadingAt): the section of the
++  //! offsets of its faces ends in the vertex the offsets of the three faces
++  //! there share, in which the smooth edges end already. It is given that
++  //! vertex, and is not to be intersected with those edges in 2D
++  //! (GivenMeetings).
++  Standard_EXPORT void FadingCreasesByArc(const TopoDS_Shape&       theShapeInit,
++                                          const BRepOffset_Analyse& theAnalyse,
++                                          const BRepAlgo_Image&     theInitOffsetFace);
++
+ private:
+   //! (mitcad#6761) The sections of the offsets along the parts without a tube
+   //! of the edges split as they turn, for the pairs of offsets that
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 9f45cf2e..a286cdc8 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -6023,13 +6023,19 @@ const TopoDS_Shape& BRepOffset_MakeOffset::Shape() const
+ //! the vertex already). Two faces meeting at an angle along a crease that
+ //! is tangent at the vertex, as two cylinders of equal radius whose axes
+ //! meet touch at two points of their crease (mitcad#2850).
++//! (mitcad#7333) So too where a crease fades out between two smooth edges
++//! (BRepOffset_Tool::CreaseFadingAt): the normals are then as far apart as
++//! those of smooth faces may be. <theSpread>: how far apart the offsets of the
++//! vertex on the faces are.
+ static bool OffsetsMeetAtVertex(
+   const TopoDS_Vertex&                                                      theV,
+   const BRepOffset_Analyse&                                                 theAnalyse,
+   const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
+   const double                                                              theOffset,
+-  gp_Pnt&                                                                   theMeet)
++  gp_Pnt&                                                                   theMeet,
++  double&                                                                   theSpread)
+ {
++  theSpread = 0.;
+   if (!theAnalyse.HasAncestor(theV))
+   {
+     return false;
+@@ -6039,6 +6045,7 @@ static bool OffsetsMeetAtVertex(
+   bool         hasCrease = false;
+   gp_Vec       aN0;
+   double       anOff0 = 0.;
++  const bool   isFading = !BRepOffset_Tool::CreaseFadingAt(theV, theAnalyse).IsNull();
+   for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAnalyse.Ancestors(theV)); aItE.More();
+        aItE.Next())
+   {
+@@ -6086,10 +6093,11 @@ static bool OffsetsMeetAtVertex(
+         anOff0   = anOff;
+       }
+       else if (std::abs(anOff - anOff0) > Precision::Confusion() || aN0.Dot(aN) <= 0.
+-               || aN0.Crossed(aN).Magnitude() > 1.e-4)
++               || (!isFading && aN0.Crossed(aN).Magnitude() > 1.e-4))
+       {
+         return false;
+       }
++      theSpread = isFading ? std::max(theSpread, (aN - aN0).Magnitude() * std::abs(anOff)) : 0.;
+     }
+   }
+   if (!hasFirst || !hasCrease)
+@@ -6144,8 +6152,9 @@ void BRepOffset_MakeOffset::MakeOffsetFaces(
+         for (int k = 0; k < 2; ++k)
+         {
+           gp_Pnt aMeet;
++          double aSpread = 0.;
+           if (aV[k].IsNull() || aOV[k].IsNull() || ShapeTgt.IsBound(aV[k])
+-              || !OffsetsMeetAtVertex(aV[k], myAnalyse, myFaceOffset, myOffset, aMeet))
++              || !OffsetsMeetAtVertex(aV[k], myAnalyse, myFaceOffset, myOffset, aMeet, aSpread))
+           {
+             continue;
+           }
+@@ -6155,8 +6164,13 @@ void BRepOffset_MakeOffset::MakeOffsetFaces(
+           {
+             aK = 1 - k;
+           }
+-          if (BRep_Tool::Pnt(aOV[aK]).Distance(aMeet) <= BRep_Tool::Tolerance(aOV[aK]) + myTol)
++          if (BRep_Tool::Pnt(aOV[aK]).Distance(aMeet) <= BRep_Tool::Tolerance(aOV[aK]) + myTol + aSpread)
+           {
++            if (aSpread > 0.)
++            {
++              // (it stands for the offsets of the vertex on all the faces)
++              BRep_Builder().UpdateVertex(aOV[aK], BRep_Tool::Tolerance(aV[k]) + aSpread);
++            }
+             ShapeTgt.Bind(aV[k], aOV[aK]);
+           }
+         }
+@@ -14388,6 +14402,8 @@ void BRepOffset_MakeOffset::Intersection3D(
+       Inter.CuspTipsByArc(myFaceComp, myAnalyse, myInitOffsetFace);
+       // and at corners of two smooth edges and two cut ones (mitcad#7243)
+       Inter.CornersOfSeamsByArc(myFaceComp, myAnalyse, myInitOffsetFace);
++      // and where a crease fades out between smooth edges (mitcad#7333)
++      Inter.FadingCreasesByArc(myFaceComp, myAnalyse, myInitOffsetFace);
+     }
+     if (myJoin == GeomAbs_Arc && theVanished && theAcross)
+     {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index db6c3a00..f909488e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -3090,6 +3090,9 @@ struct PointOnBoth
+ {
+   gp_Pnt P;
+   gp_XY  UV[2];
++  //! (mitcad#7333) Between both within the tolerance of their crease, not on
++  //! their intersection (StretchOfCrease).
++  bool IsBetween = false;
+ };
+ 
+ //=======================================================================
+@@ -3474,6 +3477,63 @@ static void PointsAlong(const Path&                         thePath,
+   }
+ }
+ 
++//=======================================================================
++// function : TurnOfSurface
++// purpose  : (mitcad#7333) How far one of a surface's parameters (theIsU:
++//            which) runs on until the surface is back where it was: its
++//            period, or the range of one that is closed without being
++//            periodic (a loft through circles); 0 of an open one.
++//=======================================================================
++static double TurnOfSurface(const BRepAdaptor_Surface& theS, const bool theIsU)
++{
++  if (theIsU ? theS.IsUPeriodic() : theS.IsVPeriodic())
++  {
++    return theIsU ? theS.UPeriod() : theS.VPeriod();
++  }
++  // (by its points: the offset of a closed surface is never said to be closed)
++  const double aF = theIsU ? theS.FirstUParameter() : theS.FirstVParameter();
++  const double aL = theIsU ? theS.LastUParameter() : theS.LastVParameter();
++  const double aG = theIsU ? theS.FirstVParameter() : theS.FirstUParameter();
++  const double aH = theIsU ? theS.LastVParameter() : theS.LastUParameter();
++  if (Precision::IsInfinite(aF) || Precision::IsInfinite(aL) || Precision::IsInfinite(aG) || Precision::IsInfinite(aH))
++  {
++    return 0.;
++  }
++  const auto aPoint = [&](const double theT, const double theAcross) {
++    return theIsU ? theS.Value(theT, theAcross) : theS.Value(theAcross, theT);
++  };
++  bool isPoint = true;
++  for (int i = 0; i <= 4; i++)
++  {
++    const double aAcross = aG + 0.25 * i * (aH - aG);
++    const gp_Pnt aP      = aPoint(aF, aAcross);
++    if (aP.Distance(aPoint(aL, aAcross)) > Precision::Confusion())
++    {
++      return 0.;
++    }
++    isPoint = isPoint && aP.Distance(aPoint(0.5 * (aF + aL), aAcross)) <= Precision::Confusion();
++  }
++  return isPoint ? 0. : aL - aF;
++}
++
++//=======================================================================
++// function : InPeriodOf
++// purpose  : (mitcad#7333) Parameters theUV on a surface in the turn round it
++//            (TurnOfSurface) of those beside them, theBeside.
++//=======================================================================
++static gp_XY InPeriodOf(const BRepAdaptor_Surface& theS, const gp_XY& theBeside, gp_XY theUV)
++{
++  for (int k = 1; k <= 2; k++)
++  {
++    const double aTurn = TurnOfSurface(theS, k == 1);
++    if (aTurn > 0.)
++    {
++      theUV.SetCoord(k, theUV.Coord(k) + aTurn * std::round((theBeside.Coord(k) - theUV.Coord(k)) / aTurn));
++    }
++  }
++  return theUV;
++}
++
+ //=======================================================================
+ // function : WithTouchingEnds
+ // purpose  : (mitcad#6146) Adds to points on both faces the points where
+@@ -3498,17 +3558,7 @@ static void WithTouchingEnds(const BRepAdaptor_Surface&         theS1,
+     aQ.P = theAt[aEnd];
+     for (int aSide = 0; aSide < 2; aSide++)
+     {
+-      const BRepAdaptor_Surface& aS  = aSide == 0 ? theS1 : theS2;
+-      gp_XY                      aUV = theOn[aEnd][aSide];
+-      if (aS.IsUPeriodic())
+-      {
+-        aUV.SetX(aUV.X() + aS.UPeriod() * std::round((aBeside.UV[aSide].X() - aUV.X()) / aS.UPeriod()));
+-      }
+-      if (aS.IsVPeriodic())
+-      {
+-        aUV.SetY(aUV.Y() + aS.VPeriod() * std::round((aBeside.UV[aSide].Y() - aUV.Y()) / aS.VPeriod()));
+-      }
+-      aQ.UV[aSide] = aUV;
++      aQ.UV[aSide] = InPeriodOf(aSide == 0 ? theS1 : theS2, aBeside.UV[aSide], theOn[aEnd][aSide]);
+     }
+     if (aEnd == 0)
+     {
+@@ -3588,7 +3638,8 @@ static TopoDS_Edge EdgeThrough(NCollection_Sequence<PointOnBoth>& thePoints,
+       for (int n = 1; n <= aNb; n++)
+       {
+         aMore.Append(thePoints(n));
+-        if (n == aNb || (n == 1 && theAtEnd[0]) || (n + 1 == aNb && theAtEnd[1]))
++        if (n == aNb || (n == 1 && theAtEnd[0]) || (n + 1 == aNb && theAtEnd[1]) || thePoints(n).IsBetween
++            || thePoints(n + 1).IsBetween)
+         {
+           continue;
+         }
+@@ -3861,13 +3912,54 @@ static TopoDS_Edge ExactPiece(const TopoDS_Edge&   theE,
+   return EdgeThrough(aPoints, theF1, theF2, aAtEnd, theV1, theV2, theNear, GapOfCurves(theE, theF1, theF2));
+ }
+ 
++//=======================================================================
++// function : HaveSectionBy
++// purpose  : (mitcad#7352, mitcad#7333) Whether two offset faces have a common
++//            edge within theFar of a point already: the
++//            intersection join cuts them to each other, and then the pair is
++//            intersected again. A second section there, microns beside the
++//            first, left the thick solid not done, or not closed.
++//=======================================================================
++static bool HaveSectionBy(const TopoDS_Face& theOffset1,
++                          const TopoDS_Face& theOffset2,
++                          const gp_Pnt&      theP,
++                          const double       theFar)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOfOffset2;
++  for (TopExp_Explorer aEx(theOffset2, TopAbs_EDGE); aEx.More(); aEx.Next())
++  {
++    aOfOffset2.Add(aEx.Current());
++  }
++  const TopoDS_Vertex aV = BRepLib_MakeVertex(theP).Vertex();
++  for (TopExp_Explorer aEx(theOffset1, TopAbs_EDGE); aEx.More(); aEx.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aEx.Current());
++    if (!aOfOffset2.Contains(aE) || BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    const BRepExtrema_DistShapeShape aDist(aV, aE);
++    if (aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() <= theFar)
++    {
++      if (TracingCrease())
++      {
++        std::fprintf(stderr, "offset crease: the offsets have their section by (%.6f %.6f %.6f) already\n", theP.X(),
++                     theP.Y(), theP.Z());
++      }
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : OnwardsToBounds
+ // purpose  : (mitcad#6146) Adds to points of two faces' intersection (three
+ //            at least, the last ones past the points where the faces touch) those on
+ //            from the last one to where it leaves one of the faces, in steps
+ //            as short as it bends. False where the faces are tangent on the
+-//            way, or it leaves neither.
++//            way, or it leaves neither, or (mitcad#7333) its last point is past
++//            a bound where the faces are cut to each other already.
+ //=======================================================================
+ static bool OnwardsToBounds(const TopoDS_Face& theF1, const TopoDS_Face& theF2, NCollection_Sequence<PointOnBoth>& thePoints)
+ {
+@@ -3903,12 +3995,28 @@ static bool OnwardsToBounds(const TopoDS_Face& theF1, const TopoDS_Face& theF2,
+     const double aT = theQ.UV[theK / 2].Coord(1 + theK % 2);
+     return aT > aHigh[theK] ? 1 : (aT < aLow[theK] ? -1 : 0);
+   };
+-  for (int k = 0; k < 4; k++)
++  // (mitcad#7333) The plane across the crease at its end is the one across the
++  // last chord to it: on an arc it leans by half a step, and the point found in
++  // it lies past the bound (13 microns past the middle of a half round, 2 mm
++  // from it). That one point is left out: the section goes on to the bound from
++  // the one before it. Not where a common edge of the faces reaches that point,
++  // nearer to it than the one before it is: they are cut to their section there,
++  // and it came a second time (a turn 0.0009 before the crease's end, that edge's
++  // end 4e-6 from the point). One by the crease farther off is no such: that of
++  // another part of the crease, split at a turn, ends where this one begins.
++  const auto isOutside = [&](const PointOnBoth& theQ) {
++    return anOutside(theQ, 0) != 0 || anOutside(theQ, 1) != 0 || anOutside(theQ, 2) != 0 || anOutside(theQ, 3) != 0;
++  };
++  if (isOutside(thePoints.Last()))
+   {
+-    if (anOutside(thePoints.Last(), k) != 0)
++    const gp_Pnt aLastP = thePoints.Last().P;
++    if (thePoints.Length() <= 3 || isOutside(thePoints(thePoints.Length() - 1))
++        || HaveSectionBy(theF1, theF2, aLastP, aLastP.Distance(thePoints(thePoints.Length() - 1).P)))
+     {
++      // (or the crease itself ends past the bound)
+       return false;
+     }
++    thePoints.Remove(thePoints.Length());
+   }
+   double aLength = 0.;
+   for (int n = 2; n <= thePoints.Length(); n++)
+@@ -4011,6 +4119,101 @@ static bool OnwardsToBounds(const TopoDS_Face& theF1, const TopoDS_Face& theF2,
+   return false;
+ }
+ 
++//=======================================================================
++// function : BetweenOffsets
++// purpose  : (mitcad#7333) The point between the nearest points of two faces
++//            to theP, with its parameters on both; how far those two points
++//            are apart in theApart, and the sine of the angle between the
++//            faces there in theSine. False where one of them has none.
++//=======================================================================
++static bool BetweenOffsets(const TopoDS_Face& theF1,
++                           const TopoDS_Face& theF2,
++                           const gp_Pnt&      theP,
++                           PointOnBoth&       theQ,
++                           double&            theApart,
++                           double&            theSine)
++{
++  gp_Pnt aNearest[2];
++  gp_Vec aNormal[2];
++  for (int aSide = 0; aSide < 2; aSide++)
++  {
++    const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(aSide == 0 ? theF1 : theF2);
++    GeomAPI_ProjectPointOnSurf      aOn(theP, aS);
++    if (!aOn.IsDone() || aOn.NbPoints() == 0)
++    {
++      return false;
++    }
++    double aU, aV;
++    aOn.LowerDistanceParameters(aU, aV);
++    gp_Vec aDU, aDV;
++    aS->D1(aU, aV, aNearest[aSide], aDU, aDV);
++    aNormal[aSide] = aDU.Crossed(aDV);
++    if (aNormal[aSide].Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    aNormal[aSide].Normalize();
++    theQ.UV[aSide] = gp_XY(aU, aV);
++  }
++  theQ.P         = gp_Pnt(0.5 * (aNearest[0].XYZ() + aNearest[1].XYZ()));
++  theQ.IsBetween = true;
++  theApart       = aNearest[0].Distance(aNearest[1]);
++  theSine        = aNormal[0].Crossed(aNormal[1]).Magnitude();
++  return true;
++}
++
++//=======================================================================
++// function : BetweenAtParameter
++// purpose  : (mitcad#7333) The point between two faces near theQ where one
++//            parameter of one of them (theFixed, as OnBothAtParameter's) has
++//            the value given: the point of that one nearest to theQ's there,
++//            and the other's nearest to it. False where they are apart by
++//            more than theGap.
++//=======================================================================
++static bool BetweenAtParameter(const TopoDS_Face& theF1,
++                               const TopoDS_Face& theF2,
++                               const int          theFixed,
++                               const double       theValue,
++                               const double       theGap,
++                               PointOnBoth&       theQ)
++{
++  const int                       aSide = theFixed / 2;
++  const occ::handle<Geom_Surface> aS    = BRep_Tool::Surface(aSide == 0 ? theF1 : theF2);
++  const gp_XY                     aNear[2] = {theQ.UV[0], theQ.UV[1]};
++  const occ::handle<Geom_Curve>   aLine = theFixed % 2 == 0 ? aS->UIso(theValue) : aS->VIso(theValue);
++  // (by Newton's method from the parameter it has there)
++  double aT = aNear[aSide].Coord(2 - theFixed % 2);
++  for (int n = 0; n < 30; n++)
++  {
++    gp_Pnt aP;
++    gp_Vec aD;
++    aLine->D1(aT, aP, aD);
++    if (aD.SquareMagnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    const double aMove = gp_Vec(aP, theQ.P).Dot(aD) / aD.SquareMagnitude();
++    aT += aMove;
++    if (std::abs(aMove) * aD.Magnitude() <= 1.e-9)
++    {
++      break;
++    }
++  }
++  const gp_Pnt aOnLine = aLine->Value(aT);
++  PointOnBoth  aQ;
++  double       aApart = 0., aSine = 0.;
++  if (!BetweenOffsets(theF1, theF2, aOnLine, aQ, aApart, aSine) || aApart > theGap)
++  {
++    return false;
++  }
++  aQ.UV[aSide].SetCoord(1 + theFixed % 2, theValue);
++  aQ.UV[aSide].SetCoord(2 - theFixed % 2, aT);
++  const BRepAdaptor_Surface aOther(aSide == 0 ? theF2 : theF1, false);
++  aQ.UV[1 - aSide] = InPeriodOf(aOther, aNear[1 - aSide], aQ.UV[1 - aSide]);
++  theQ             = aQ;
++  return true;
++}
++
+ //=======================================================================
+ // function : EdgesThrough
+ // purpose  : (mitcad#6146) The edges on the intersection of two faces through
+@@ -4030,23 +4233,34 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+                          const TopoDS_Vertex&                     theV1,
+                          const TopoDS_Vertex&                     theV2,
+                          const double                             theNear,
++                         const double                             theGap,
+                          NCollection_Sequence<TopoDS_Edge>&       theEdges)
+ {
+   const BRepAdaptor_Surface aS1(theF1, false);
+   const BRepAdaptor_Surface aS2(theF2, false);
+   // The faces' ranges, and their seams.
+   double aFirst[4], aLast[4], aPeriod[4];
+-  bool   isRound[4];
++  bool   isRound[4], isPeriodic[4];
+   for (int k = 0; k < 4; k++)
+   {
+     const BRepAdaptor_Surface& aS  = k < 2 ? aS1 : aS2;
+     const bool                 isU = k % 2 == 0;
+     isRound[k]                     = GoesRound(k < 2 ? theF1 : theF2, aS, isU, aFirst[k], aLast[k]);
+     aPeriod[k]                     = 0.;
+-    if (isU ? aS.IsUPeriodic() : aS.IsVPeriodic())
++    isPeriodic[k]                  = isU ? aS.IsUPeriodic() : aS.IsVPeriodic();
++    if (isPeriodic[k])
+     {
+       aPeriod[k] = isU ? aS.UPeriod() : aS.VPeriod();
+     }
++    else if (const double aTurn = TurnOfSurface(aS, isU); aTurn > 0. && aLast[k] - aFirst[k] >= (1. - 1.e-6) * aTurn)
++    {
++      // (mitcad#7333) A closed surface without a period, all of it: its ends
++      // are its seam as well.
++      isRound[k] = true;
++      aFirst[k]  = isU ? aS.FirstUParameter() : aS.FirstVParameter();
++      aLast[k]   = isU ? aS.LastUParameter() : aS.LastVParameter();
++      aPeriod[k] = aLast[k] - aFirst[k];
++    }
+   }
+   // Its points on them.
+   const double                      aSame = 1.e-5;
+@@ -4077,11 +4291,28 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+         {
+           continue;
+         }
++        // (one that only ends at the seam of a closed surface without a
++        // period does not cross it)
++        const double aBesideEnd = 1.e-9 * aPeriod[k];
++        if (!isPeriodic[k]
++            && ((n == 1 && std::abs(aAt - aTA) <= aBesideEnd)
++                || (n + 1 == thePoints.Length() && std::abs(aAt - aTB) <= aBesideEnd)))
++        {
++          continue;
++        }
+         const double aRatio = (aAt - aTA) / (aTB - aTA);
+         PointOnBoth  aQ;
+         aQ.UV[0] = aA.UV[0] * (1. - aRatio) + aB.UV[0] * aRatio;
+         aQ.UV[1] = aA.UV[1] * (1. - aRatio) + aB.UV[1] * aRatio;
+-        if (!OnBothAtParameter(aS1, aS2, k, aAt, aQ) || aQ.P.Distance(aA.P) + aQ.P.Distance(aB.P) > 1.1 * aA.P.Distance(aB.P) + aSame)
++        // (mitcad#7333) Beside a touch it runs between both, not on them
++        const bool isBetween = aA.IsBetween || aB.IsBetween;
++        if (isBetween)
++        {
++          aQ.P = gp_Pnt(aA.P.XYZ() * (1. - aRatio) + aB.P.XYZ() * aRatio);
++        }
++        if (!(isBetween ? BetweenAtParameter(theF1, theF2, k, aAt, theGap, aQ)
++                        : OnBothAtParameter(aS1, aS2, k, aAt, aQ))
++            || aQ.P.Distance(aA.P) + aQ.P.Distance(aB.P) > 1.1 * aA.P.Distance(aB.P) + aSame)
+         {
+           return false;
+         }
+@@ -4167,8 +4398,19 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+       const gp_Vec aDir(aRun(1).P, aRun(2).P);
+       aMid.UV[0] = (aRun(1).UV[0] + aRun(2).UV[0]) * 0.5;
+       aMid.UV[1] = (aRun(1).UV[1] + aRun(2).UV[1]) * 0.5;
+-      if (!OnBothInPlane(aS1, aS2, gp_Pnt(0.5 * (aRun(1).P.XYZ() + aRun(2).P.XYZ())), aDir.Normalized(), aMid.UV,
+-                         aMid.P))
++      const gp_Pnt aHalf(0.5 * (aRun(1).P.XYZ() + aRun(2).P.XYZ()));
++      if (aRun(1).IsBetween || aRun(2).IsBetween)
++      {
++        const gp_XY aNear[2] = {aMid.UV[0], aMid.UV[1]};
++        double      aApart = 0., aSine = 0.;
++        if (!BetweenOffsets(theF1, theF2, aHalf, aMid, aApart, aSine) || aApart > theGap)
++        {
++          return false;
++        }
++        aMid.UV[0] = InPeriodOf(aS1, aNear[0], aMid.UV[0]);
++        aMid.UV[1] = InPeriodOf(aS2, aNear[1], aMid.UV[1]);
++      }
++      else if (!OnBothInPlane(aS1, aS2, aHalf, aDir.Normalized(), aMid.UV, aMid.P))
+       {
+         return false;
+       }
+@@ -4192,7 +4434,8 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+           for (int m = 0; m < 2; m++)
+           {
+             const double aSeam = m == 0 ? aFirst[k] : aLast[k];
+-            aT                 = std::abs(aT - aSeam) <= 1.e-12 * std::max(1., aPeriod[k]) ? aSeam : aT;
++            const double aBeside = isPeriodic[k] ? 1.e-12 * std::max(1., aPeriod[k]) : 1.e-9 * aPeriod[k];
++            aT                   = std::abs(aT - aSeam) <= aBeside ? aSeam : aT;
+           }
+         }
+         const double aBeside = isRound[k] ? 0. : Precision::PConfusion();
+@@ -4209,7 +4452,10 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+       aVTo = BRepLib_MakeVertex(aAll(aTo).P).Vertex();
+       BRep_Builder().UpdateVertex(aVTo, Precision::Confusion());
+     }
+-    const TopoDS_Edge aE = EdgeThrough(aRun, theF1, theF2, aAtEnd, aV, aVTo, theNear, 1.e-4);
++    // (mitcad#7333) No closer than the crease's own curves are: the offsets
++    // of two faces are apart by what the faces are, and beside a touch, where
++    // they part slowly, no curve lies on both any better.
++    const TopoDS_Edge aE = EdgeThrough(aRun, theF1, theF2, aAtEnd, aV, aVTo, theNear, std::max(1.e-4, theGap));
+     if (aE.IsNull())
+     {
+       return false;
+@@ -4238,7 +4484,17 @@ static bool EdgesThrough(const NCollection_Sequence<PointOnBoth>& thePoints,
+ //            nearest points of both offsets at its middle outwards. In
+ //            theEdges as many as it crosses seams of the faces, and one
+ //            (EdgesThrough). False where a point is not found or is not
+-//            about theOffset from the crease.
++//            about theOffset from the crease, or the curves of an edge are
++//            apart by more than 1e-4 and more than theGap, the tolerance of
++//            the crease (mitcad#7333).
++//            (mitcad#7333) The faces meet along the crease within theGap, so
++//            the intersection of their offsets is known to theGap over the
++//            sine of the angle between them only. Beside a touch, where that
++//            is more than the way back to it or than theNear, it runs
++//            anywhere: 0.2 mm to the side and back, on a crease 0.0002 wide.
++//            There the stretch runs beside the crease as the touch itself and
++//            the first point farther on do, from the one to the other, within
++//            theGap of both offsets.
+ //=======================================================================
+ template <class Path>
+ static bool StretchOfCrease(const Path&                        thePath,
+@@ -4252,6 +4508,7 @@ static bool StretchOfCrease(const Path&                        thePath,
+                             const TopoDS_Vertex&               theV2,
+                             const double                       theOffset,
+                             const double                       theNear,
++                            const double                       theGap,
+                             NCollection_Sequence<TopoDS_Edge>& theEdges)
+ {
+   const bool   aAtEnd[2] = {!theToBounds[0], !theToBounds[1]};
+@@ -4318,11 +4575,41 @@ static bool StretchOfCrease(const Path&                        thePath,
+     }
+     return true;
+   };
+-  const int aMid = (1 + aNb) / 2;
++  // (mitcad#7333) The points beside a touch where the intersection is not
++  // known: up to aSure[0] and from aSure[1] on.
++  int aSure[2] = {1, aNb};
++  for (int e = 0; e < 2; e++)
++  {
++    for (; aAtEnd[e] && aSure[e] >= 1 && aSure[e] <= aNb; aSure[e] += e == 0 ? 1 : -1)
++    {
++      PointOnBoth aQ;
++      double      aApart = 0., aSine = 0.;
++      const gp_Pnt aC = thePath(aT(aSure[e]));
++      if (!BetweenOffsets(theF1, theF2, aC, aQ, aApart, aSine)
++          || !BetweenOffsets(theF1, theF2, aQ.P, aQ, aApart, aSine) || aApart > theGap
++          || aSine * std::min(theNear, aC.Distance(aEnd[e])) >= theGap)
++      {
++        break;
++      }
++      aFound(aSure[e]) = aQ;
++    }
++  }
++  // (all of it: from touch to touch; not where it runs on to a bound)
++  const bool isAllBetween = aSure[0] > aSure[1];
++  if (isAllBetween && isToBound)
++  {
++    aSure[0] = 1;
++    aSure[1] = aNb;
++  }
++  const int aMid = std::min(std::max((1 + aNb) / 2, aSure[0]), std::max(aSure[0], aSure[1]));
+   for (int aCount = 0; aCount < aNb; aCount++)
+   {
+     // the middle, then down to the first, then up to the last
+     const int    n       = aCount < aMid ? aMid - aCount : aCount + 1;
++    if (n < aSure[0] || n > aSure[1])
++    {
++      continue;
++    }
+     const int    aBefore = n == aMid ? 0 : (n < aMid ? n + 1 : n - 1);
+     const gp_Pnt aC      = thePath(aT(n));
+     const gp_Vec aDir(n > 1 ? thePath(aT(n - 1)) : aEnd[0], n < aNb ? thePath(aT(n + 1)) : aEnd[1]);
+@@ -4358,6 +4645,76 @@ static bool StretchOfCrease(const Path&                        thePath,
+       return false;
+     }
+   }
++  // (as far beside the crease's own offset as the touch and the first point
++  // known are, in the ratio of the way between them)
++  for (int e = 0; e < 2; e++)
++  {
++    const bool isTouchBeyond = aSure[0] > aSure[1];
++    const int  aStep         = e == 0 ? 1 : -1;
++    const int  aFirst        = e == 0 ? 1 : aNb;
++    if (aSure[e] == aFirst || (isTouchBeyond && e == 1))
++    {
++      continue;
++    }
++    const auto aBesideCrease = [&](const gp_Pnt& theC, const gp_Pnt& theP, gp_Vec& theBy) {
++      PointOnBoth aQ;
++      double      aApart = 0., aSine = 0.;
++      if (!BetweenOffsets(theF1, theF2, theC, aQ, aApart, aSine) || !BetweenOffsets(theF1, theF2, aQ.P, aQ, aApart, aSine))
++      {
++        return false;
++      }
++      theBy = gp_Vec(aQ.P, theP);
++      return true;
++    };
++    const gp_Pnt aCTo = isTouchBeyond ? aEnd[1] : thePath(aT(aSure[e]));
++    gp_Vec       aBy[2];
++    if (!aBesideCrease(aEnd[e], theAt[e], aBy[0])
++        || !aBesideCrease(aCTo, isTouchBeyond ? theAt[1] : aFound(aSure[e]).P, aBy[1]))
++    {
++      return false;
++    }
++    for (int n = aFirst; isTouchBeyond ? n <= aNb : n != aSure[e]; n += aStep)
++    {
++      const gp_Pnt aC     = thePath(aT(n));
++      const double aBack  = aC.Distance(aEnd[e]);
++      const double aRatio = aBack / (aBack + aC.Distance(aCTo));
++      PointOnBoth& aQ     = aFound(n);
++      double       aApart = 0., aSine = 0.;
++      if (!BetweenOffsets(theF1, theF2, aQ.P.Translated(aBy[0] * (1. - aRatio) + aBy[1] * aRatio), aQ, aApart, aSine)
++          || aApart > theGap)
++      {
++        if (TracingCrease())
++        {
++          std::fprintf(stderr, "offset crease: beside a touch the offsets are %.3g apart at (%.6f %.6f %.6f)\n", aApart,
++                       aC.X(), aC.Y(), aC.Z());
++        }
++        return false;
++      }
++    }
++    if (TracingCrease())
++    {
++      std::fprintf(stderr,
++                   "offset crease: %d of %d points beside a touch between the offsets, %.3g beside the crease at the "
++                   "touch, %.3g where they end, %.3g on\n",
++                   isTouchBeyond ? aNb : std::abs(aSure[e] - aFirst), aNb, aBy[0].Magnitude(), aBy[1].Magnitude(),
++                   aCTo.Distance(aEnd[e]));
++    }
++  }
++  // (their parameters, each the nearest point's own, in the period of the
++  // point beside them: a seam may lie between)
++  const auto aGoOn = [&](const int theN, const int theBeside) {
++    PointOnBoth& aQ = aFound(theN);
++    aQ.UV[0]        = InPeriodOf(aS1, aFound(theBeside).UV[0], aQ.UV[0]);
++    aQ.UV[1]        = InPeriodOf(aS2, aFound(theBeside).UV[1], aQ.UV[1]);
++  };
++  for (int n = isAllBetween ? 1 : aSure[0] - 1; n >= 1; n--)
++  {
++    aGoOn(n, n + 1);
++  }
++  for (int n = isAllBetween ? 2 : aSure[1] + 1; n <= aNb; n++)
++  {
++    aGoOn(n, n - 1);
++  }
+   NCollection_Sequence<PointOnBoth> aPoints;
+   for (int n = 1; n <= aNb; n++)
+   {
+@@ -4389,7 +4746,7 @@ static bool StretchOfCrease(const Path&                        thePath,
+       aPoints.Reverse();
+     }
+   }
+-  if (!EdgesThrough(aPoints, theF1, theF2, aAtEnd, theV1, theV2, theNear, theEdges))
++  if (!EdgesThrough(aPoints, theF1, theF2, aAtEnd, theV1, theV2, theNear, theGap, theEdges))
+   {
+     if (TracingCrease())
+     {
+@@ -4532,6 +4889,59 @@ static bool FadesIntoATurn(const TopoDS_Edge&        theCrease,
+   return false;
+ }
+ 
++//=======================================================================
++// function : TouchWhereCreaseFades
++// purpose  : (mitcad#7333) The point where the offsets of the faces of
++//            theCrease touch beyond its end theV, where it fades out
++//            between smooth edges (BRepOffset_Tool::CreaseFadingAt), its
++//            parameters on both and a vertex there. False where it does not
++//            fade out, or the offsets are apart there by more than the
++//            tolerance of theV, within which the faces themselves meet.
++//=======================================================================
++static bool TouchWhereCreaseFades(const TopoDS_Vertex&      theV,
++                                  const TopoDS_Edge&        theCrease,
++                                  const TopoDS_Face&        theOffset1,
++                                  const TopoDS_Face&        theOffset2,
++                                  const BRepOffset_Analyse* theAnalyse,
++                                  gp_Pnt&                   theAt,
++                                  gp_XY                     theOn[2],
++                                  TopoDS_Vertex&            theVAt)
++{
++  if (theAnalyse == nullptr || theV.IsNull())
++  {
++    return false;
++  }
++  const TopoDS_Edge aFading = BRepOffset_Tool::CreaseFadingAt(theV, *theAnalyse);
++  if (aFading.IsNull() || !aFading.IsSame(theCrease))
++  {
++    return false;
++  }
++  // (from theV to both offsets, and from the middle of those points, which the
++  // little angle between the faces puts beside each other, to both again)
++  PointOnBoth aQ;
++  double      aApart = 0., aSine = 0.;
++  if (!BetweenOffsets(theOffset1, theOffset2, BRep_Tool::Pnt(theV), aQ, aApart, aSine)
++      || !BetweenOffsets(theOffset1, theOffset2, aQ.P, aQ, aApart, aSine))
++  {
++    return false;
++  }
++  theAt    = aQ.P;
++  theOn[0] = aQ.UV[0];
++  theOn[1] = aQ.UV[1];
++  if (TracingCrease())
++  {
++    std::fprintf(stderr, "offset crease: fades out at a corner, the offsets touch at (%.6f %.6f %.6f), %.3g apart (%.3g)\n",
++                 theAt.X(), theAt.Y(), theAt.Z(), aApart, BRep_Tool::Tolerance(theV));
++  }
++  if (aApart > std::max(BRep_Tool::Tolerance(theV), Precision::Confusion()))
++  {
++    return false;
++  }
++  theVAt = BRepLib_MakeVertex(theAt).Vertex();
++  BRep_Builder().UpdateVertex(theVAt, std::max(aApart, Precision::Confusion()));
++  return true;
++}
++
+ //=======================================================================
+ // function : SectionOfFadingCrease
+ // purpose  : (mitcad#7260) The whole section of the offsets of a crease that
+@@ -4543,7 +4953,11 @@ static bool FadesIntoATurn(const TopoDS_Edge&        theCrease,
+ //            some microns of the end the walk ran from this section into the
+ //            branch across it there, or the pave filler joined both in one
+ //            vertex, and none of its pieces was the section past the
+-//            corner. In theSection its edges, split at the faces' seams;
++//            corner. (mitcad#7333) An end where the crease fades out between
++//            smooth edges is the point where the offsets touch: the section
++//            ends there (TouchWhereCreaseFades). Past it the enlarged offsets
++//            run beside each other, and the walk came to the corner in a hook
++//            0.2 mm wide. In theSection its edges, split at the faces' seams;
+ //            none where the two faces have other common edges than one
+ //            chain of them with two ends, it turns inside, or a point
+ //            of it is not found.
+@@ -4553,6 +4967,7 @@ static void SectionOfFadingCrease(const TopoDS_Edge&              theCrease,
+                                   const TopoDS_Face&              theF2,
+                                   const TopoDS_Face&              theOffset1,
+                                   const TopoDS_Face&              theOffset2,
++                                  const BRepOffset_Analyse*       theAnalyse,
+                                   NCollection_List<TopoDS_Shape>& theSection)
+ {
+   theSection.Clear();
+@@ -4655,13 +5070,21 @@ static void SectionOfFadingCrease(const TopoDS_Edge&              theCrease,
+   {
+     return;
+   }
+-  const double                      anOffset     = aOn.LowerDistance();
+-  const bool                        aToBounds[2] = {true, true};
+-  const gp_Pnt                      aNoPoint[2];
+-  const gp_XY                       aNoUV[2][2];
++  const double anOffset = aOn.LowerDistance();
++  double       aGap     = 0.;
++  for (int i = 1; i <= aChain.Length(); i++)
++  {
++    aGap = std::max(aGap, BRep_Tool::Tolerance(aChain(i)));
++  }
++  gp_Pnt        aTouch[2];
++  gp_XY         aOnTouch[2][2];
++  TopoDS_Vertex aVTouch[2];
++  const bool    aToBounds[2] = {
++    !TouchWhereCreaseFades(aV1, aChain.First(), theOffset1, theOffset2, theAnalyse, aTouch[0], aOnTouch[0], aVTouch[0]),
++    !TouchWhereCreaseFades(aV2, aChain.Last(), theOffset1, theOffset2, theAnalyse, aTouch[1], aOnTouch[1], aVTouch[1])};
+   NCollection_Sequence<TopoDS_Edge> aEdges;
+-  if (!StretchOfCrease(aPath, aChain.Length(), aToBounds, theOffset1, theOffset2, aNoPoint, aNoUV, TopoDS_Vertex(),
+-                       TopoDS_Vertex(), anOffset, std::min(0.1, 0.1 * anOffset), aEdges))
++  if (!StretchOfCrease(aPath, aChain.Length(), aToBounds, theOffset1, theOffset2, aTouch, aOnTouch, aVTouch[0],
++                       aVTouch[1], anOffset, std::min(0.1, 0.1 * anOffset), aGap, aEdges))
+   {
+     return;
+   }
+@@ -4677,6 +5100,25 @@ static void SectionOfFadingCrease(const TopoDS_Edge&              theCrease,
+   }
+ }
+ 
++//! (mitcad#7333) Whether theCrease fades out between smooth edges at one of
++//! its ends (BRepOffset_Tool::CreaseFadingAt).
++static bool FadesAtAnEnd(const TopoDS_Edge& theCrease, const BRepOffset_Analyse* theAnalyse)
++{
++  if (theAnalyse == nullptr || theCrease.IsNull() || BRep_Tool::Degenerated(theCrease))
++  {
++    return false;
++  }
++  for (TopoDS_Iterator it(theCrease); it.More(); it.Next())
++  {
++    const TopoDS_Edge aFading = BRepOffset_Tool::CreaseFadingAt(it.Value(), *theAnalyse);
++    if (!aFading.IsNull() && aFading.IsSame(theCrease))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : RunFromTouchToTouch
+ // purpose  : (mitcad#7352) Whether pieces of the section of two offsets, end
+@@ -4891,6 +5333,13 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&                    theEdg
+   gp_XY         aOn[2][2];
+   TopoDS_Vertex aVTouch[2];
+   double        anOffset = RealLast();
++  // (mitcad#7333) the faces of a stitched body meet within the edge's
++  // tolerance only, and so do their offsets where they touch
++  double aGap = 0.;
++  for (int n = 1; n <= aChain.Length(); n++)
++  {
++    aGap = std::max(aGap, BRep_Tool::Tolerance(aChain(n)));
++  }
+   for (int aEnd = 0; aEnd < 2; aEnd++)
+   {
+     const gp_Pnt aP = aPath(aEnd == 0 ? 0. : aChain.Length());
+@@ -4910,7 +5359,7 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&                    theEdg
+     }
+     // (the touch: one point of both)
+     const double aApart = aNearest[0].Distance(aNearest[1]);
+-    if (aApart > 1.e-4)
++    if (aApart > std::max(1.e-4, aGap))
+     {
+       return;
+     }
+@@ -4918,40 +5367,21 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&                    theEdg
+     aVTouch[aEnd] = BRepLib_MakeVertex(aTouch[aEnd]).Vertex();
+     BRep_Builder().UpdateVertex(aVTouch[aEnd], std::max(aApart, Precision::Confusion()));
+   }
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOfOffset2;
+-  for (TopExp_Explorer aEx(theOffset2, TopAbs_EDGE); aEx.More(); aEx.Next())
+-  {
+-    aOfOffset2.Add(aEx.Current());
+-  }
+-  const TopoDS_Vertex aVMiddle = BRepLib_MakeVertex(aPath(0.5 * aChain.Length())).Vertex();
++  const gp_Pnt        aMiddle  = aPath(0.5 * aChain.Length());
++  const TopoDS_Vertex aVMiddle = BRepLib_MakeVertex(aMiddle).Vertex();
+   if (!theWalked.IsEmpty() && RunFromTouchToTouch(theWalked, aTouch, aVMiddle, 3. * anOffset))
+   {
+     return;
+   }
+-  for (TopExp_Explorer aEx(theOffset1, TopAbs_EDGE); aEx.More(); aEx.Next())
++  // (as far from the faces' edge as StretchOfCrease takes a section)
++  if (HaveSectionBy(theOffset1, theOffset2, aMiddle, 3. * anOffset))
+   {
+-    const TopoDS_Edge& aE = TopoDS::Edge(aEx.Current());
+-    if (!aOfOffset2.Contains(aE) || BRep_Tool::Degenerated(aE))
+-    {
+-      continue;
+-    }
+-    // (as far from the faces' edge as StretchOfCrease takes a section)
+-    const BRepExtrema_DistShapeShape aDist(aVMiddle, aE);
+-    if (aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() <= 3. * anOffset)
+-    {
+-      if (TracingCrease())
+-      {
+-        const gp_Pnt aP = BRep_Tool::Pnt(aVMiddle);
+-        std::fprintf(stderr, "offset crease: the offsets have their section by (%.6f %.6f %.6f) already\n", aP.X(),
+-                     aP.Y(), aP.Z());
+-      }
+-      return;
+-    }
++    return;
+   }
+   const bool aToBounds[2] = {false, false};
+   NCollection_Sequence<TopoDS_Edge> aEdges;
+   if (!StretchOfCrease(aPath, aChain.Length(), aToBounds, theOffset1, theOffset2, aTouch, aOn, aVTouch[0],
+-                       aVTouch[1], anOffset, std::min(0.1, 0.1 * anOffset), aEdges))
++                       aVTouch[1], anOffset, std::min(0.1, 0.1 * anOffset), aGap, aEdges))
+   {
+     return;
+   }
+@@ -4976,6 +5406,131 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&                    theEdg
+   }
+ }
+ 
++//=======================================================================
++// function : SectionOnToTurns
++// purpose  : (mitcad#7333) The section of the offsets of the faces of a part of
++//            an edge split at its turns, where the walk's pieces (theWalked)
++//            stop short of the touch at a turn by more than a thousandth of the
++//            offset: the faces of a stitched body, 0.0002 apart along the edge,
++//            have a section that leaves the edge for millimetres beside the
++//            turn, and the walk lost it there. Found along the edge, as
++//            SectionFromTouchToTouch's; its end that is no turn runs on to a
++//            bound of the offsets. None where no end is short of a turn.
++//=======================================================================
++static void SectionOnToTurns(const TopoDS_Edge&              theEdge,
++                             const TopoDS_Face&              theF1,
++                             const TopoDS_Face&              theF2,
++                             const TopoDS_Face&              theOffset1,
++                             const TopoDS_Face&              theOffset2,
++                             const BRepOffset_Analyse*       theAnalyse,
++                             const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theWalked,
++                             NCollection_List<TopoDS_Shape>& theSection)
++{
++  theSection.Clear();
++  if (theWalked.IsEmpty() || theEdge.IsNull() || theF1.IsNull() || theF2.IsNull() || BRep_Tool::Degenerated(theEdge)
++      || BRep_Tool::IsClosed(theEdge, theF1) || BRep_Tool::IsClosed(theEdge, theF2))
++  {
++    return;
++  }
++  TopoDS_Vertex aV[2];
++  TopExp::Vertices(theEdge, aV[0], aV[1]);
++  if (aV[0].IsNull() || aV[1].IsNull() || aV[0].IsSame(aV[1]))
++  {
++    return;
++  }
++  double aT[2];
++  BRep_Tool::Range(theEdge, aT[0], aT[1]);
++  gp_Vec aDir;
++  double aDot;
++  if (std::abs(TurnOfFaces(theEdge, theF1, theF2, 0.5 * (aT[0] + aT[1]), aDir, aDot)) <= 1.e-4)
++  {
++    return;
++  }
++  const BRepAdaptor_Curve aCurve(theEdge);
++  gp_Pnt                  aTouch[2];
++  gp_XY                   aOn[2][2];
++  TopoDS_Vertex           aVTouch[2];
++  double                  anOffset = RealLast();
++  const double            aGap     = BRep_Tool::Tolerance(theEdge);
++  bool                    aToBounds[2] = {false, false};
++  bool                    isShort      = false;
++  for (int aEnd = 0; aEnd < 2; aEnd++)
++  {
++    // (a turn has the two parts of the edge only)
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aParts;
++    if (theAnalyse != nullptr && theAnalyse->HasAncestor(aV[aEnd]))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse->Ancestors(aV[aEnd])); it.More(); it.Next())
++      {
++        aParts.Add(it.Value());
++      }
++    }
++    if (aParts.Extent() != 2 || std::abs(TurnOfFaces(theEdge, theF1, theF2, aT[aEnd], aDir, aDot)) > 1.e-4)
++    {
++      aToBounds[aEnd] = true;
++      continue;
++    }
++    if (aDot <= 0.)
++    {
++      return;
++    }
++    const gp_Pnt aP = aCurve.Value(aT[aEnd]);
++    gp_Pnt       aNearest[2];
++    for (int aSide = 0; aSide < 2; aSide++)
++    {
++      GeomAPI_ProjectPointOnSurf aProj(aP, BRep_Tool::Surface(aSide == 0 ? theOffset1 : theOffset2));
++      if (!aProj.IsDone() || aProj.NbPoints() == 0)
++      {
++        return;
++      }
++      double aU, aVP;
++      aProj.LowerDistanceParameters(aU, aVP);
++      aOn[aEnd][aSide] = gp_XY(aU, aVP);
++      aNearest[aSide]  = aProj.NearestPoint();
++      anOffset         = std::min(anOffset, aProj.LowerDistance());
++    }
++    // (the touch: one point of both)
++    const double aApart = aNearest[0].Distance(aNearest[1]);
++    if (aApart > std::max(1.e-4, aGap))
++    {
++      return;
++    }
++    aTouch[aEnd]  = gp_Pnt(0.5 * (aNearest[0].XYZ() + aNearest[1].XYZ()));
++    aVTouch[aEnd] = BRepLib_MakeVertex(aTouch[aEnd]).Vertex();
++    BRep_Builder().UpdateVertex(aVTouch[aEnd], std::max(aApart, Precision::Confusion()));
++    double aReached = RealLast();
++    for (int i = 1; i <= theWalked.Extent(); i++)
++    {
++      for (TopoDS_Iterator it(theWalked(i)); it.More(); it.Next())
++      {
++        aReached = std::min(aReached, aTouch[aEnd].Distance(BRep_Tool::Pnt(TopoDS::Vertex(it.Value()))));
++      }
++    }
++    isShort = isShort || aReached > std::max(1.e-3 * anOffset, aGap);
++  }
++  if (!isShort)
++  {
++    return;
++  }
++  const auto aPath = [&](const double theT) { return aCurve.Value(aT[0] + (aT[1] - aT[0]) * theT); };
++  NCollection_Sequence<TopoDS_Edge> aEdges;
++  if (!StretchOfCrease(aPath, 1, aToBounds, theOffset1, theOffset2, aTouch, aOn, aVTouch[0], aVTouch[1], anOffset,
++                       std::min(0.1, 0.1 * anOffset), aGap, aEdges))
++  {
++    return;
++  }
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aShown;
++  for (int n = 1; n <= aEdges.Length(); n++)
++  {
++    theSection.Append(aEdges(n));
++    aShown.Add(aEdges(n));
++  }
++  if (TracingCrease())
++  {
++    TraceEdges("found on to a turn that the walk stopped short of", aShown);
++  }
++}
++
+ //=======================================================================
+ // function : PieceOnToTouches
+ // purpose  : (mitcad#7260) A piece of the walk of two offset faces that
+@@ -5327,6 +5882,7 @@ static void JoinCreaseAcrossInnerTangency(
+   const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>* theWalked,
+   const TopoDS_Face&                                                   OffsetFace1,
+   const TopoDS_Face&                                                   OffsetFace2,
++  const BRepOffset_Analyse*                                            theAnalyse,
+   NCollection_List<TopoDS_Shape>&                                      theJoined,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&              theOtherKind)
+ {
+@@ -5775,9 +6331,11 @@ static void JoinCreaseAcrossInnerTangency(
+         aDone.Add(2 * (aNext - 1) + (isUp ? 1 : 0));
+       }
+       NCollection_Sequence<BRepAdaptor_Curve> aCurves;
++      double                                  aGap = 0.;
+       for (int n = 1; n <= aOnEdges.Length(); n++)
+       {
+         aCurves.Append(BRepAdaptor_Curve(aCrease(aOnEdges(n))));
++        aGap = std::max(aGap, BRep_Tool::Tolerance(aCrease(aOnEdges(n))));
+         aReached.Add(aOnEdges(n));
+       }
+       const auto aPath = [&](const double theT) {
+@@ -5793,10 +6351,23 @@ static void JoinCreaseAcrossInnerTangency(
+         aOnEnds[1][0] = aTangencyOn1(aNext);
+         aOnEnds[1][1] = aTangencyOn2(aNext);
+       }
++      // (mitcad#7333) An end of the crease where it fades out between smooth
++      // edges is a touch as well.
++      TopoDS_Vertex aVEnd;
++      if (aNext == 0)
++      {
++        const TopoDS_Edge& aELast = aCrease(aOnEdges.Last());
++        const bool         isLast = aFromTo.Last().Y() > aFromTo.Last().X();
++        if (!TouchWhereCreaseFades(isLast ? TopExp::LastVertex(aELast, false) : TopExp::FirstVertex(aELast, false),
++                                   aELast, OffsetFace1, OffsetFace2, theAnalyse, aAtEnds[1], aOnEnds[1], aVEnd))
++        {
++          aVEnd.Nullify();
++        }
++      }
+       NCollection_Sequence<TopoDS_Edge> aEdges;
+-      const bool                        aToBounds[2] = {false, aNext == 0};
++      const bool                        aToBounds[2] = {false, aNext == 0 && aVEnd.IsNull()};
+       isWhole = StretchOfCrease(aPath, aOnEdges.Length(), aToBounds, OffsetFace1, OffsetFace2, aAtEnds, aOnEnds,
+-                                aAt(k), aNext == 0 ? TopoDS_Vertex() : aAt(aNext), aOffsetDist, aNear, aEdges);
++                                aAt(k), aNext == 0 ? aVEnd : aAt(aNext), aOffsetDist, aNear, aGap, aEdges);
+       // Its kind: that of the crease on the way.
+       gp_Pnt       aP;
+       gp_Vec       aD;
+@@ -6072,9 +6643,11 @@ static void JoinCreaseAcrossInnerTangency(
+     }
+     aTaken.Add(2 * (aNext - 1) + (isUp ? 1 : 0));
+     NCollection_Sequence<BRepAdaptor_Curve> aCurves;
++    double                                  aGap = 0.;
+     for (int n = 1; n <= aOnEdges.Length(); n++)
+     {
+       aCurves.Append(BRepAdaptor_Curve(aCrease(aOnEdges(n))));
++      aGap = std::max(aGap, BRep_Tool::Tolerance(aCrease(aOnEdges(n))));
+     }
+     const auto aPath = [&](const double theT) {
+       const int    n  = std::min(std::max(int(theT), 0), aOnEdges.Length() - 1) + 1;
+@@ -6086,7 +6659,7 @@ static void JoinCreaseAcrossInnerTangency(
+     const bool        aToBounds[2]  = {false, false};
+     NCollection_Sequence<TopoDS_Edge> aEdges;
+     if (!StretchOfCrease(aPath, aOnEdges.Length(), aToBounds, OffsetFace1, OffsetFace2, aAtEnds, aOnEnds, aJoint(k),
+-                         aJoint(aNext), aOffsetDist, aNear, aEdges)
++                         aJoint(aNext), aOffsetDist, aNear, aGap, aEdges)
+         || aEdges.Length() != 1)
+     {
+       // (one split at a seam: the walk's pieces are, too)
+@@ -7820,13 +8393,16 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOtherKind;
+     // (mitcad#7260) That of a crease that turns just past an end, in the
+     // crease next to it.
+-    if (FadesIntoATurn(RefEdge, theRefFace1, theRefFace2, theAnalyse))
++    // (mitcad#7333) And that of one that fades out at a corner between smooth
++    // edges.
++    if (FadesIntoATurn(RefEdge, theRefFace1, theRefFace2, theAnalyse) || FadesAtAnEnd(RefEdge, theAnalyse))
+     {
+-      SectionOfFadingCrease(RefEdge, theRefFace1, theRefFace2, F1, F2, aAlong);
++      SectionOfFadingCrease(RefEdge, theRefFace1, theRefFace2, F1, F2, theAnalyse, aAlong);
+     }
+     if (aAlong.IsEmpty())
+     {
+-      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, nullptr, F1, F2, aAlong, aOtherKind);
++      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, nullptr, F1, F2, theAnalyse, aAlong,
++                                    aOtherKind);
+     }
+     if (!aAlong.IsEmpty())
+     {
+@@ -7848,19 +8424,15 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   BOPAlgo_PaveFiller&          aPF         = aRunOfFaces->Filler;
+ 
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> TrueEdges;
+-  // The section of a stretch of the crease between two touches, found along
+-  // it, for the result; false where the pieces of the walk are that, or it is
+-  // none (SectionFromTouchToTouch).
+-  const auto isFoundAlongEdge = [&](const NCollection_List<TopoDS_Shape>& theWalked) {
+-    NCollection_List<TopoDS_Shape> aFromTouch;
+-    SectionFromTouchToTouch(RefEdge, theRefFace1, theRefFace2, F1, F2, theWalked, aFromTouch);
+-    if (aFromTouch.IsEmpty())
++  // A section found along the crease for the result; false where there is none.
++  const auto isTakenForResult = [&](const NCollection_List<TopoDS_Shape>& theFound) {
++    if (theFound.IsEmpty())
+     {
+       return false;
+     }
+     L1.Clear();
+     L2.Clear();
+-    for (NCollection_List<TopoDS_Shape>::Iterator aIt(aFromTouch); aIt.More(); aIt.Next())
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(theFound); aIt.More(); aIt.Next())
+     {
+       const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
+       TopAbs_Orientation aO1, aO2;
+@@ -7875,6 +8447,14 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     }
+     return true;
+   };
++  // The section of a stretch of the crease between two touches, found along
++  // it, for the result; false where the pieces of the walk are that, or it is
++  // none (SectionFromTouchToTouch).
++  const auto isFoundAlongEdge = [&](const NCollection_List<TopoDS_Shape>& theWalked) {
++    NCollection_List<TopoDS_Shape> aFromTouch;
++    SectionFromTouchToTouch(RefEdge, theRefFace1, theRefFace2, F1, F2, theWalked, aFromTouch);
++    return isTakenForResult(aFromTouch);
++  };
+   // (mitcad#6339) the pieces of the section dropped where the offsets touch
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFromTouches;
+   if (!RefEdge.IsNull())
+@@ -7910,7 +8490,8 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     // curve on a face; then no branch is cut, as where that befalls a cut one)
+     if (!isAlongRefused)
+     {
+-      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, &aAllEdges, F1, F2, aCut, aOtherKind);
++      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, &aAllEdges, F1, F2, theAnalyse, aCut,
++                                    aOtherKind);
+       if (aCut.IsEmpty())
+       {
+         DropCrossingsPastTangentEnd(RefEdge, theRefFace1, theRefFace2, TrueEdges, aAllEdges, F1, F2, aMerged, aCut,
+@@ -7972,6 +8553,13 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     {
+       return;
+     }
++    // (mitcad#7333) Or it stopped short of a turn.
++    NCollection_List<TopoDS_Shape> aToTurn;
++    SectionOnToTurns(RefEdge, theRefFace1, theRefFace2, F1, F2, theAnalyse, TrueEdges, aToTurn);
++    if (isTakenForResult(aToTurn))
++    {
++      return;
++    }
+   }
+ 
+   // (mitcad#5367) a tube and a face, whose section got no edge
+@@ -13589,6 +14177,49 @@ void BRepOffset_Tool::CorrectOrientation(
+ 
+ //=================================================================================================
+ 
++TopoDS_Edge BRepOffset_Tool::CreaseFadingAt(const TopoDS_Shape& theV, const BRepOffset_Analyse& theAnalyse)
++{
++  TopoDS_Edge aCrease;
++  if (!theAnalyse.HasAncestor(theV))
++  {
++    return aCrease;
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen, aFaces;
++  int                                                    aNbSmooth = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse.Ancestors(theV)); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (!aSeen.Add(aE))
++    {
++      continue;
++    }
++    if (BRep_Tool::Degenerated(aE) || !theAnalyse.HasAncestor(aE) || theAnalyse.Ancestors(aE).Extent() != 2
++        || theAnalyse.Type(aE).Extent() != 1)
++    {
++      return TopoDS_Edge();
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(theAnalyse.Ancestors(aE)); itF.More(); itF.Next())
++    {
++      aFaces.Add(itF.Value());
++    }
++    if (theAnalyse.Type(aE).First().Type() == ChFiDS_Tangential)
++    {
++      ++aNbSmooth;
++    }
++    else if (aCrease.IsNull())
++    {
++      aCrease = aE;
++    }
++    else
++    {
++      return TopoDS_Edge();
++    }
++  }
++  return aSeen.Extent() == 3 && aNbSmooth == 2 && aFaces.Extent() == 3 ? aCrease : TopoDS_Edge();
++}
++
++//=================================================================================================
++
+ bool BRepOffset_Tool::CheckPlanesNormals(const TopoDS_Face& theFace1,
+                                          const TopoDS_Face& theFace2,
+                                          const double       theTolAng)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 76ca2807..eac6a0d3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -332,6 +332,16 @@ public:
+     const BRepOffset_Analyse&                               theAnalyse,
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
+ 
++  //! Returns the crease that fades out at <theV>: of the three edges there
++  //! the one that is not tangential, the other two being so
++  //! (<theAnalyse>). The two faces of the crease are smooth with the third
++  //! one there, and so with each other: their normals at <theV> are no
++  //! further apart than those along the smooth edges, and the offsets of the
++  //! three touch in the offset of <theV>. Null at any other vertex
++  //! (mitcad#7333).
++  Standard_EXPORT static TopoDS_Edge CreaseFadingAt(const TopoDS_Shape&       theV,
++                                                    const BRepOffset_Analyse& theAnalyse);
++
+   //! Returns <theSection>, a section of the offsets <theF1> and <theF2> whose
+   //! end (the first one with <theAtFirst>) stops short of <theTouch>, a point
+   //! where they touch, computed again on to it: its points put on both
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index 4d7e6454..d38d9074 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -279,7 +279,13 @@ static int evaluateMaxSegment(const int                       aMaxSegment,
+     return aMaxSegment;
+   }
+ 
+-  const occ::handle<Adaptor3d_Surface>& aSurf   = aCurveOnSurface.GetSurface();
++  // (mitcad#7333) An offset surface has the knots of the surface it is the
++  // offset of.
++  occ::handle<Adaptor3d_Surface> aSurf = aCurveOnSurface.GetSurface();
++  while (aSurf->GetType() == GeomAbs_OffsetSurface)
++  {
++    aSurf = aSurf->BasisSurface();
++  }
+   const occ::handle<Adaptor2d_Curve2d>& aCurv2d = aCurveOnSurface.GetCurve();
+ 
+   double aNbSKnots = 0, aNbC2dKnots = 0;
+@@ -293,6 +299,16 @@ static int evaluateMaxSegment(const int                       aMaxSegment,
+   {
+     aNbC2dKnots = aCurv2d->NbKnots();
+   }
++  // (mitcad#7333) The offset is a derivative less smooth at each of them than
++  // the surface is, and between two of them as much a curve of its own as one on
++  // a surface without any: as many pieces as that gets, for each. They are
++  // used only where the curve is not within the tolerance without them. With 30
++  // and one for each knot, a curve over 88 spans ran out of them three
++  // quarters on, and its last piece swung 0.03 mm to both sides.
++  if (aCurveOnSurface.GetSurface()->GetType() == GeomAbs_OffsetSurface)
++  {
++    return 30 * std::max(1, (int)std::max(aNbSKnots, aNbC2dKnots) - 1);
++  }
+   int aReturn = (int)(30 + std::max(aNbSKnots, aNbC2dKnots));
+   return aReturn;
+ }

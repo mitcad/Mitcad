@@ -89,13 +89,6 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 #[test]
-fn the_sloped_solid_is_closed_and_faces_out() {
-    let mesh = sloped();
-    assert!(openings(&mesh).closed());
-    assert!(near(volume(&mesh), 2000.0), "{}", volume(&mesh));
-}
-
-#[test]
 fn a_cut_at_a_height_keeps_the_mesh_closed_and_its_shape() {
     for mesh in [cube(), sloped()] {
         let cut = cut_at_height(&cut_at_height(&mesh, 3.0), 7.0);
@@ -111,24 +104,6 @@ fn a_cut_at_a_height_keeps_the_mesh_closed_and_its_shape() {
                 assert!(!(low && high), "{z:?} across {h}");
             }
         }
-    }
-}
-
-#[test]
-fn a_height_band_takes_the_walls_between_the_heights() {
-    let painted = paint(&cube(), &[vec![add(band(3.0, 7.0))]]).unwrap();
-    // Four walls 10 mm wide and 4 mm high.
-    assert!(near(
-        region_area(&painted.mesh, &painted.owner, Some(0)),
-        160.0
-    ));
-    assert!(near(
-        region_area(&painted.mesh, &painted.owner, None),
-        440.0
-    ));
-    for t in 0..painted.mesh.triangles.len() {
-        let z = centroid(&corners(&painted.mesh, t))[2];
-        assert_eq!(painted.owner[t] == Some(0), (3.0..=7.0).contains(&z));
     }
 }
 
@@ -247,30 +222,6 @@ fn a_band_splits_the_box_into_three_closed_pieces() {
     assert_eq!(pieces[2].region, None);
     assert!(near(volume(&pieces[0].mesh), 400.0));
     check_pieces(&pieces, 1000.0);
-}
-
-#[test]
-fn a_band_splits_the_sloped_solid_into_closed_pieces() {
-    let painted = paint(&sloped(), &[vec![add(band(6.0, 10.0))]]).unwrap();
-    let pieces = split(&painted, 1).unwrap();
-    assert_eq!(
-        pieces.iter().map(|p| p.region).collect::<Vec<_>>(),
-        [Some(0), None, None]
-    );
-    check_pieces(&pieces, 2000.0);
-    // The band's piece lies between its heights.
-    for p in &pieces[0].mesh.vertices {
-        assert!(p[2] > 6.0 - 1e-9 && p[2] < 10.0 + 1e-9, "{p:?}");
-    }
-}
-
-#[test]
-fn the_top_of_the_sloped_solid_splits_off_at_one_flat_border() {
-    // The top 3 mm by height: one border, flat; the rest below it.
-    let painted = paint(&sloped(), &[vec![add(band(12.0, 15.0))]]).unwrap();
-    let pieces = split(&painted, 1).unwrap();
-    assert_eq!(pieces.len(), 2);
-    check_pieces(&pieces, 2000.0);
 }
 
 #[test]

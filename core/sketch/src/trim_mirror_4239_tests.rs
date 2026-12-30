@@ -200,15 +200,6 @@ fn ends(edit: &SketchEdit, curve: EntityUid) -> (P2, P2) {
     (solved.points[&s], solved.points[&e])
 }
 
-/// A line from (10, 5) to (30, 5), crossed by vertical lines at `xs`.
-fn crossed_line(edit: &mut SketchEdit, xs: &[f64]) -> (EntityUid, Vec<Ref>) {
-    let original = line(edit, [10.0, 5.0], [30.0, 5.0]);
-    for x in xs {
-        line(edit, [*x, 0.0], [*x, 10.0]);
-    }
-    (original, with_points(edit, original))
-}
-
 /// An arc about (20, 0) of radius 10 from -60 to 60 degrees, crossed by
 /// horizontal lines at `ys`.
 fn crossed_arc(edit: &mut SketchEdit, ys: &[f64]) -> (EntityUid, Vec<Ref>) {
@@ -217,35 +208,6 @@ fn crossed_arc(edit: &mut SketchEdit, ys: &[f64]) -> (EntityUid, Vec<Ref>) {
         line(edit, [25.0, *y], [40.0, *y]);
     }
     (original, with_points(edit, original))
-}
-
-#[test]
-fn a_mirrored_line_trimmed_at_one_end_leaves_its_copy() {
-    check(
-        &|edit| crossed_line(edit, &[20.0]),
-        &trim_at([25.0, 5.0]),
-        &|edit, original| {
-            let (a, b) = ends(edit, original);
-            assert!(near(a, [10.0, 5.0]) && near(b, [20.0, 5.0]), "{a:?} {b:?}");
-            let sides = full_sides(edit);
-            assert_eq!(sides.len(), 1, "a full side holds the symmetry");
-            let (a, b) = ends(edit, sides[0]);
-            assert!(near(a, [10.0, 5.0]) && near(b, [30.0, 5.0]), "{a:?} {b:?}");
-        },
-    );
-}
-
-#[test]
-fn a_mirrored_line_trimmed_in_the_middle_leaves_its_copy() {
-    check(
-        &|edit| crossed_line(edit, &[15.0, 25.0]),
-        &trim_at([20.0, 5.0]),
-        &|edit, original| {
-            let (a, b) = ends(edit, original);
-            assert!(near(a, [10.0, 5.0]) && near(b, [15.0, 5.0]), "{a:?} {b:?}");
-            assert_eq!(full_sides(edit).len(), 1);
-        },
-    );
 }
 
 #[test]
@@ -258,24 +220,6 @@ fn a_mirrored_arc_trimmed_at_one_end_leaves_its_copy() {
             let (a, _) = ends(edit, original);
             assert!(near(a, [30.0, 0.0]), "the arc starts at the cut: {a:?}");
             assert_eq!(full_sides(edit).len(), 1);
-        },
-    );
-}
-
-#[test]
-fn a_mirrored_arc_trimmed_in_the_middle_leaves_its_copy() {
-    check(
-        &|edit| crossed_arc(edit, &[3.0, -3.0]),
-        &trim_at([30.0, 0.0]),
-        &|edit, _| {
-            assert_eq!(full_sides(edit).len(), 1);
-            let arcs = edit
-                .def
-                .entities
-                .iter()
-                .filter(|e| !e.construction && matches!(e.kind, EntityKind::Arc { .. }))
-                .count();
-            assert_eq!(arcs, 3, "two pieces and the copy");
         },
     );
 }

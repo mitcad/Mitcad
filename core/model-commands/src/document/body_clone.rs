@@ -129,7 +129,7 @@ impl<K: Kernel> BodyCloneCommands<K> for Document<K> {
                     ComponentFromBodiesDef::new(vec![clone]),
                 );
                 let made = state.add_feature_in(&from, None, owner)?;
-                state.place_made_beside(made.uid, None, beside);
+                state.place_made_beside(made.uid, &[], beside);
                 let component = state
                     .assembly
                     .created_by(made.uid)
@@ -187,10 +187,12 @@ impl<K: Kernel> BodyCloneCommands<K> for Document<K> {
             let Some(start) = state.position(creator) else {
                 return (Vec::new(), ComponentUid::ROOT);
             };
-            let mut component = state
-                .assembly
-                .created_by(creator)
-                .unwrap_or(state.features[start].component);
+            let made = match lineage {
+                // (Of New Components' the one of its area, mitcad#7513.)
+                Lineage::Body(own) => state.assembly.created_for_body(creator, own),
+                Lineage::MadeBy(_) => state.assembly.created_by(creator),
+            };
+            let mut component = made.unwrap_or(state.features[start].component);
             let mut found = vec![start];
             for position in start + 1..until.min(total) {
                 let entry = &state.features[position];

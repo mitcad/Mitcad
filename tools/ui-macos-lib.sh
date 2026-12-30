@@ -362,6 +362,12 @@ JSON
   export MITCAD_SIMULATION_CACHE=$UI_ROOT/simulation-cache
   # Crash reports of the run's own (mitcad#62): none offered from the user's.
   export MITCAD_CRASH_DIR=$UI_ROOT/crashes
+  # Session logs of the test's own (mitcad#7812): in the user's folder they
+  # would push the user's own out. In the output folder, which stays.
+  export MITCAD_DEBUG_LOG_DIR=$UI_OUT/session-logs
+  # And component libraries, none at the start: a test with some sets its
+  # own folder after ui_init.
+  export MITCAD_LIBRARIES_DIR=$UI_ROOT/libraries
   # A picture of the app's windows at a failed test driver step
   # (mitcad#5742) or at a failure of the test's own (ui_failure_picture):
   # screen.fail-<script line>.png in the run's output folder.
@@ -369,6 +375,12 @@ JSON
   # Local MCP discovery records and tokens stay with this run's data too.
   export MITCAD_MCP_DISCOVERY_DIR=$UI_ROOT/mcp
   mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_AUTOSAVE_DIR" "$MITCAD_PROJECTS_DIR" "$MITCAD_THUMBNAIL_DIR"
+  # The CAM panels in one long list, as the tests were written, and a new
+  # profile's own Ctrl+Tab order, which it is given as long as it is empty:
+  # as ui_start_app in tools/ui-test-lib.sh.
+  mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+  printf '[documents]\ndesignSwitchOrder=recent\n\n[panelTabs]\non=false\n' \
+    > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
   # The store of computed results (P7d) is off unless a run turns it on
   # (MITCAD_RESULT_STORE=<directory> in front of ui_run_app).
   export MITCAD_RESULT_STORE=off
@@ -416,6 +428,9 @@ JSON
   # The interface in English whatever the Mac's language (mitcad#1460), as
   # in ui-test-lib.sh.
   export MITCAD_LANGUAGE=en
+  # The component picker's Standards filter starts on All whatever the Mac's
+  # country (mitcad#7833), as in ui-test-lib.sh.
+  export MITCAD_STANDARDS_REGION="${MITCAD_STANDARDS_REGION:-all}"
   # Git's configuration of our own (empty), as in ui-test-lib.sh.
   : > "$UI_ROOT/gitconfig"
   export GIT_CONFIG_GLOBAL=$UI_ROOT/gitconfig
@@ -592,42 +607,6 @@ ui_run_app() {
     ui_fail "$name: OCCT reported a failed view operation"
     grep -E '^OCCT view event failed:' "$UI_LOG_FILE" | head -n 5 | sed 's/^/     | /'
   fi
-}
-
-# ui_later_start pattern log second arguments...: once the log of the running
-# MitCad has a line with the pattern, starts MitCad again with the arguments
-# (it hands them over and ends) and writes what that start printed and
-# "exit <code>" into the file second. Runs beside ui_run_app, in the
-# background: ends without a start when the first MitCad failed a step, or
-# when the file <second>.ended has a text (the caller writes it once the
-# first is gone), and ends a start that has not ended itself in 60 s, so
-# that a failure of the first never leaves a second one open until ctest's
-# time limit. The caller empties log and <second>.ended before.
-ui_later_start() {
-  local pattern=$1 log=$2 second=$3 app
-  shift 3
-  for _ in $(seq 1 1200); do
-    grep -q -- "$pattern" "$log" 2> /dev/null && break
-    grep -Eq '^TestDriver: FAIL([[:space:]]|$)' "$log" 2> /dev/null && break
-    [ -s "$second.ended" ] && break
-    sleep 0.2
-  done
-  if ! grep -q -- "$pattern" "$log" 2> /dev/null; then
-    echo "not started: '$pattern' not in $log" > "$second"
-    return
-  fi
-  env -u MITCAD_TEST_INPUT -u MITCAD_TEST_STEP_MS "$UI_APP" -ApplePersistenceIgnoreState YES "$@" > "$second" 2>&1 &
-  app=$!
-  for _ in $(seq 1 300); do
-    kill -0 "$app" 2> /dev/null || break
-    sleep 0.2
-  done
-  if kill -0 "$app" 2> /dev/null; then
-    echo 'the later start was still running after 60 s' >> "$second"
-    kill -KILL "$app" 2> /dev/null
-  fi
-  wait "$app" 2> /dev/null
-  echo "exit $?" >> "$second"
 }
 
 # ui_expect_presented name: the AppKit presenter of the last run showed every

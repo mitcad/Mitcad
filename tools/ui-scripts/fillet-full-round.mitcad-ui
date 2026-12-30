@@ -5,9 +5,6 @@
 #   face clicked into Edges is not taken, the status bar saying to pick the
 #   face's two edges. Its edge at the side and its edge at the bevel picked:
 #   the preview builds, and OK adds the full round.
-# Run by tools/ui-fillet-full-round-test.sh (Linux, both layouts),
-# tools/ui-windows-fillet-full-round-test.ps1 (Windows) and
-# tools/ui-macos-fillet-full-round-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 command view.fit

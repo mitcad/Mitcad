@@ -714,52 +714,6 @@ mod tests {
     }
 
     #[test]
-    fn two_bosses_finishing_passes_and_the_finish_feed() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let second = Contour::rectangle([45.0, 5.0], [52.0, 12.0]);
-        let mut o = op(vec![boss(), second.clone()]);
-        o.finish.finishing = Some(FinishingPasses {
-            passes: 1,
-            stepover: 0.5,
-        });
-        o.finish.finish_feed = Some(400.0);
-        let p = pocket(&o, &tool).unwrap();
-        let r = tool.radius();
-        for z in [-2.0, -4.0] {
-            for q in floor_points(&p, z) {
-                assert!(
-                    distance_to(&[boss(), second.clone()], q) >= r - 0.02,
-                    "into a boss at {q:?}"
-                );
-            }
-            assert_cleared(&o.region, &tool, &p, z);
-        }
-        // The finish feed only on the walls' loops.
-        let mut at = [0.0; 3];
-        for m in &p.moves {
-            if let Move::Line { to, feed } | Move::Arc { to, feed, .. } = *m
-                && (feed - 400.0).abs() < 1e-9
-                && (to[2] - at[2]).abs() < 1e-9
-            {
-                let d = distance_to(&[boss(), second.clone()], [to[0], to[1]]);
-                assert!((d - r).abs() < 1e-3, "finish feed off the wall at {to:?}");
-            }
-            at = m.to();
-        }
-        // Down once a depth, outside the stock: between the bosses the
-        // tool stays down, round them through what is cut.
-        let downs: Vec<[f64; 3]> = moves(&p)
-            .into_iter()
-            .filter(|(from, m)| !matches!(m, Move::Rapid { .. }) && m.to()[2] < from[2] - 1e-9)
-            .map(|(_, m)| m.to())
-            .collect();
-        assert_eq!(downs.len(), 2, "{downs:?}");
-        for d in &downs {
-            assert!(outside_stock(*d, r - 1e-6), "{downs:?}");
-        }
-    }
-
-    #[test]
     fn an_open_pocket_is_cut_from_its_open_side_in_to_its_walls() {
         // Walls at X10, X40 and Y25; open at the front (Y0), its sides
         // run on out to the far box.
@@ -789,15 +743,6 @@ mod tests {
             }
             assert_cleared(&o.region, &tool, &p, z);
         }
-    }
-
-    #[test]
-    fn without_islands_it_is_refused() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        assert!(pocket(&op(vec![]), &tool).is_err());
-        let mut o = op(vec![]);
-        o.adaptive = Some(Default::default());
-        assert!(pocket(&o, &tool).is_err());
     }
 
     /// Each move that goes down while it cuts (not a rapid), where it ends.

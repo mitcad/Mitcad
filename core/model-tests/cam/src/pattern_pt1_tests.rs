@@ -52,26 +52,6 @@ fn patterned(extra: Value) -> Document<MockKernel> {
 }
 
 #[test]
-fn a_pattern_without_a_spacing_puts_its_copies_the_stock_and_10_mm_apart() {
-    let doc = patterned(json!({}));
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let pattern = &setups["setups"][0]["patterns"][0];
-    // The stock is 40 mm along X: 50 mm apart.
-    assert_eq!(pattern["count"], json!(3));
-    assert_eq!(pattern["spacings"], json!([50.0]));
-    let shifts: Vec<Value> = pattern["copies"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["shift"].clone())
-        .collect();
-    assert_eq!(
-        shifts,
-        vec![json!([0.0, 0.0]), json!([50.0, 0.0]), json!([100.0, 0.0])]
-    );
-}
-
-#[test]
 fn the_post_writes_every_copy_by_operation_and_no_pattern_posts_as_before() {
     let before = {
         let mut doc = machined();
@@ -102,6 +82,16 @@ fn the_post_writes_every_copy_by_operation_and_no_pattern_posts_as_before() {
     // No patterns again: the program as before.
     set_patterns(&mut doc, json!([]));
     assert_eq!(post_text(&doc), before);
+    // A work offset per copy: copy 3's hole in G56, written where copy 1's is.
+    let text = post_text(&patterned(json!({"work_offsets": true})));
+    let rest = &text[text.find("(Drill 1, copy 3 of 3)").unwrap()..];
+    assert!(text.contains("G55") && rest.contains("G56"), "{text}");
+    assert!(rest.contains("X20 Y15") && !rest.contains("X120"), "{text}");
+    // Closer than the stock is wide the copies would cut each other: said.
+    let close = json!({"kind": {"type": "linear", "count": 3, "spacing": "20 mm"}});
+    let setups = query(&patterned(close), json!({"query": "cam_setups"}));
+    let pattern = &setups["setups"][0]["patterns"][0];
+    assert!(pattern["warning"].is_string(), "{pattern}");
 }
 
 #[test]
@@ -148,32 +138,6 @@ fn the_simulation_cuts_every_copy_and_no_rapid_runs_into_a_copy() {
         format!("{gone:?}").contains("That copy of the operation"),
         "{gone:?}"
     );
-}
-
-#[test]
-fn the_timeline_says_which_copy() {
-    let doc = patterned(json!({"order": "preserve_order", "skipped": [2]}));
-    let timeline = query(&doc, json!({"query": "cam_timeline", "setup": 1}));
-    let rows: Vec<(String, Value)> = timeline["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| (o["name"].as_str().unwrap().to_owned(), o["copy"].clone()))
-        .collect();
-    let names: Vec<&str> = rows.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(
-        names,
-        vec![
-            "Facing 1",
-            "Pocket 1",
-            "Contour 1, copy 1 of 3",
-            "Drill 1, copy 1 of 3",
-            "Contour 1, copy 3 of 3",
-            "Drill 1, copy 3 of 3",
-        ]
-    );
-    assert_eq!(rows[0].1, Value::Null);
-    assert_eq!(rows[4].1, json!(3));
 }
 
 fn refused_patterns(doc: &mut Document<MockKernel>, patterns: Value) -> String {
@@ -263,58 +227,6 @@ fn moves_deletes_and_copies_keep_a_pattern_whole() {
 }
 
 #[test]
-fn a_work_offset_per_copy_writes_g55_and_g56_with_copy_1s_moves() {
-    let doc = patterned(json!({"work_offsets": true}));
-    let text = post_text(&doc);
-    let at = text.find("(Drill 1, copy 3 of 3)").unwrap();
-    let rest = &text[at..];
-    assert!(rest.contains("G56"), "{text}");
-    // Copy 3's hole written where copy 1's is.
-    assert!(rest.contains("X20 Y15") && !rest.contains("X120"), "{text}");
-    assert!(text.contains("G55"), "{text}");
-    // Back to G54 before the end.
-    let end = text.rfind("G54").unwrap();
-    assert!(end > at, "{text}");
-}
-
-#[test]
-fn the_player_lists_each_copy_and_finds_no_problem_in_a_clean_pattern() {
-    let doc = patterned(json!({}));
-    let first = query(
-        &doc,
-        json!({"query": "cam_playback", "setup": 1, "max_nodes": 40000, "at": {"done": 0}}),
-    );
-    let ops = first["operations"].as_array().unwrap();
-    let copies: Vec<Value> = ops.iter().map(|o| o["copy"].clone()).collect();
-    assert_eq!(
-        copies,
-        vec![
-            Value::Null,
-            Value::Null,
-            json!(1),
-            json!(2),
-            json!(3),
-            json!(1),
-            json!(2),
-            json!(3)
-        ]
-    );
-    let contour = id_of(&doc, "Contour 1");
-    assert_eq!(ops[3]["id"], json!(contour));
-    // The stock of the three copies, 0 to 140 mm along X.
-    let grid = &first["grid"];
-    let width = grid["step"][0].as_f64().unwrap() * (grid["nx"].as_f64().unwrap() - 1.0);
-    assert!((width - 140.0).abs() < 1e-6, "{grid}");
-    let problems = first["problems"].as_array().unwrap();
-    assert!(
-        problems
-            .iter()
-            .all(|p| p["kind"] != json!("rapid") && p["kind"] != json!("alone")),
-        "{problems:?}"
-    );
-}
-
-#[test]
 fn a_rest_machining_in_a_pattern_needs_what_it_follows_in_the_pattern_too() {
     let mut doc = machined();
     linuxcnc(&mut doc);
@@ -349,21 +261,6 @@ fn a_rest_machining_in_a_pattern_needs_what_it_follows_in_the_pattern_too() {
     set_patterns(&mut doc, json!([{"name": "Plates", "operations": ids}]));
     let text = post_text(&doc);
     assert!(text.contains("(Rest 1, copy 2 of 2)"), "{text}");
-}
-
-#[test]
-fn copies_closer_than_the_stock_is_wide_are_a_warning_only() {
-    let doc = patterned(json!({}));
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    assert!(setups["setups"][0]["patterns"][0].get("warning").is_none());
-    // 20 mm apart, the stock 40 mm along X: overlapping, still posted.
-    let doc = patterned(json!({"kind": {"type": "linear", "count": 3, "spacing": "20 mm"}}));
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let warning = setups["setups"][0]["patterns"][0]["warning"]
-        .as_str()
-        .unwrap_or("");
-    assert!(warning.contains("their stock overlaps"), "{setups}");
-    assert!(post_text(&doc).contains("(Drill 1, copy 3 of 3)"));
 }
 
 #[test]

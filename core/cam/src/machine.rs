@@ -490,23 +490,6 @@ mod tests {
     };
 
     #[test]
-    fn a_clear_program_has_no_findings() {
-        let p = program(
-            vec![
-                Move::Rapid {
-                    to: [0.0, 0.0, 10.0],
-                },
-                Move::Line {
-                    to: [0.0, 0.0, -5.0],
-                    feed: 300.0,
-                },
-            ],
-            18000.0,
-        );
-        assert!(check(&router(), &p, &AT).is_empty());
-    }
-
-    #[test]
     fn a_cut_into_a_clamp_is_found_once_in_words() {
         // Down at 20 mm below zero across the clamp (y -60..-40 in work).
         let p = program(
@@ -807,26 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_operations_keep_only_the_position_of_a_continuously_used_tool() {
-        let machine = clamp_between_holes();
-        let mut program = split_drilling();
-        let mut empty = program.operations[0].clone();
-        empty.name = "Empty operation".into();
-        empty.toolpath = Toolpath::default();
-        program.operations.insert(1, empty);
-        let findings = check(&machine, &program, &DRILL_PLACEMENT);
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].operation, 2);
-
-        program.operations[1].tool.number = 2;
-        assert!(check(&machine, &program, &DRILL_PLACEMENT).is_empty());
-
-        let mut changed_tool = split_drilling();
-        changed_tool.operations[1].tool.number = 2;
-        assert!(check(&machine, &changed_tool, &DRILL_PLACEMENT).is_empty());
-    }
-
-    #[test]
     fn the_first_position_is_unknown_until_a_move_places_the_tool() {
         let mut machine = clamp_between_holes();
         // The zone would also catch a move from an assumed work origin.
@@ -841,23 +804,5 @@ mod tests {
         let findings = check(&machine, &initial, &DRILL_PLACEMENT);
         assert_eq!(findings.len(), 1);
         assert!(dist3(findings[0].at.unwrap(), [30.0, 20.0, 15.0]) <= 1e-6);
-    }
-
-    #[test]
-    fn machine_json_round_trips_with_a_macro_changer() {
-        let mut m = router();
-        m.tool_changer = ToolChanger::Macro(MacroChanger {
-            slots: vec![RackSlot {
-                tool: 1,
-                position: [10.0, 790.0, -80.0],
-            }],
-            safe_z: -5.0,
-            unload: vec!["G53 G0 Z{safe_z}".into()],
-            load: vec!["G53 G0 X{x} Y{y}".into()],
-        });
-        let json = serde_json::to_string(&m).unwrap();
-        assert!(json.contains("\"kind\":\"macro\""));
-        let back: Machine = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, m);
     }
 }

@@ -610,7 +610,7 @@ impl<K: Kernel> Evaluate<K> for CurveOnFaceDef {
                 *point = transform.apply_point(*point);
             }
         }
-        let found = super::renamed::face_for(&mut *ctx, &shape, face)?;
+        let found = super::renamed::face_for(&mut *ctx, (*body, &shape), face)?;
         // The further faces of a curve on several faces (mitcad#4640), of
         // the same body.
         let mut faces = Vec::new();
@@ -620,7 +620,7 @@ impl<K: Kernel> Evaluate<K> for CurveOnFaceDef {
                 let GeomRef::Face { face, .. } = more else {
                     return Err("a curve on several faces needs faces of a body".to_owned());
                 };
-                faces.push(super::renamed::face_for(&mut *ctx, &shape, face)?);
+                faces.push(super::renamed::face_for(&mut *ctx, (*body, &shape), face)?);
             }
         }
         // Held ends (mitcad#4145): each at what it meets, the curve's own

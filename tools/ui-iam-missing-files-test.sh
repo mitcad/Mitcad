@@ -8,10 +8,9 @@
 # check-all sources: tools/ui-scripts/iam-missing-files-remembered.mitcad-ui
 # Missing files of an .iam import (mitcad#2658) through the real UI, the
 # shared input scripts tools/ui-scripts/iam-missing-files-*.mitcad-ui (also
-# run by tools/ui-windows-iam-missing-files-test.ps1 and
-# tools/ui-macos-iam-missing-files-test.sh), on the test project of
-# test_exchange --write-iam, whose part missing.ipt is not in the project,
-# and that part moved and renamed out of it (--write-iam-moved):
+# run by tools/ui-windows-iam-missing-files-test.ps1), on the test project of
+# test_exchange --write-iam, whose part missing.ipt is not in the project, and
+# that part moved and renamed out of it (--write-iam-moved):
 #   1. --open of top.iam asks nothing: missing.ipt is an empty component;
 #      Locate Missing File... of its Browser row fills it from the renamed
 #      part;
@@ -30,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 test_exchange=${UI_TEST_EXCHANGE:-$(cd "$(dirname "$UI_APP")/.." && pwd)/core/test_exchange}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-iam-missing-files.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-iam-missing-files.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 

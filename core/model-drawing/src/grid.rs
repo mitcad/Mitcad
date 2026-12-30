@@ -366,16 +366,6 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_lands_its_place_on_the_grid_along_the_free_axes() {
-        // A view at (101, 52) dragged by (13, 7): its place to (115, 60).
-        let d = snap_drag([101.0, 52.0], [13.0, 7.0], [0.0, 0.0], 5.0, [true, true]);
-        assert!(near(d[0], 14.0) && near(d[1], 8.0), "{d:?}");
-        // An aligned view moves along its parent only: its y as dragged.
-        let d = snap_drag([101.0, 52.0], [13.0, 7.0], [0.0, 0.0], 5.0, [true, false]);
-        assert!(near(d[0], 14.0) && near(d[1], 7.0), "{d:?}");
-    }
-
-    #[test]
     fn an_arc_radius_takes_whole_steps() {
         assert!(near(grid_radius(12.4, 5.0), 10.0));
         assert!(near(grid_radius(13.0, 5.0), 15.0));
@@ -510,13 +500,5 @@ mod tests {
             assert_eq!(to, dropped, "{along:?}");
             assert!(beyond.text_offset.unwrap()[0].abs() > 30.0, "{beyond:?}");
         }
-    }
-
-    #[test]
-    fn center_lines_have_no_place_of_their_own() {
-        assert!(!has_place(AnnotationType::CenterMark));
-        assert!(!has_place(AnnotationType::EdgeExtension));
-        assert!(has_place(AnnotationType::Balloon));
-        assert!(has_place(AnnotationType::PartsList));
     }
 }

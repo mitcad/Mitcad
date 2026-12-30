@@ -2,17 +2,16 @@
 # check-all sources: app/web app/files app/render/Renderer.hpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/gltf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: app/browser/AppearanceDialog.cpp app/framework/Appearances.cpp
-# glTF export and import (mitcad#1826) in the build VM, as
-# tools/ui-gltf-test.sh on Linux: the shared input scripts
-# tools/ui-scripts/gltf.mitcad-ui and gltf-open.mitcad-ui on a design of two
-# components (tools/ui-scripts/gltf.json): File > Export to robot.glb and
-# robot.gltf (its buffer and texture image beside it), File > Import of
+# glTF export and import (mitcad#1826) in the build VM: the shared input
+# scripts tools/ui-scripts/gltf.mitcad-ui and gltf-open.mitcad-ui on a design
+# of two components (tools/ui-scripts/gltf.json): File > Export to robot.glb
+# and robot.gltf (its buffer and texture image beside it), File > Import of
 # both; MitCad's own reader reads both files back with mitcad-cli
 # (tools/ui-scripts/gltf-read.json: node names, placements within 1e-6 m,
-# triangles, colours, the .glb imported as components); --open of the .glb
-# a new document of its two components, whose textured appearance the
-# Appearances window shows by its texture coordinates, Projection Box and
-# Texture coordinates picked there (mitcad#1874).
+# triangles, colours, the .glb imported as components); --open of the .glb a
+# new document of its two components, whose textured appearance the Appearances
+# window shows by its texture coordinates, Projection Box and Texture
+# coordinates picked there (mitcad#1874).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-gltf-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

@@ -13,8 +13,7 @@
 # frame in Support Regions (mitcad#7533),
 # Emboss's start, and the text parameter changed in Edit Parameters, whose
 # empty Expression shows how a text is written. The steps are
-# tools/ui-scripts/whole-text-picks.mitcad-ui. The design stays in
-# build/ui-whole-text-picks${UI_PASS_SUFFIX-}, overwritten by the next run.
+# tools/ui-scripts/whole-text-picks.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-whole-text-picks-test.sh
@@ -23,11 +22,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-whole-text-picks${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap ui_cleanup EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-whole-text-picks.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/whole-text-picks.mitcad-ui
 "$cli" run "$here/ui-scripts/whole-text-picks.json" --save "$work/text.mitcad" > "$work/cli.log" 2>&1 || {

@@ -19,8 +19,9 @@
 #      why and leaves Download and 1.0.0 chosen. Download then gets 1.0.0
 #      without a question, and the Hex bolt is selected as an installed
 #      component at 1.0.0, in the group it was selected in (mitcad#6930); the
-#      same button, as wide as before, is Insert, which opens Place Component
-#      (mitcad#6923), and Enter there places it.
+#      same button, as wide as before, is Insert and the default one: Return
+#      opens Place Component (mitcad#6923, mitcad#7872), and Enter there
+#      places it.
 #   4. Components in This Design: Check for Newer Versions names 1.1.0 of
 #      the Community library for the part, not downloaded; nothing is got.
 #   5. The curators move the group to Workshop/Screws. Opened again: the
@@ -52,7 +53,7 @@ wait-idle
 mark
 command tools.community_library
 focus-dialog '^Insert from Library$'
-wait-log '^Library browser sources: All sources \| Installed \| My own \| Community$' 10
+wait-log '^Library browser sources: All \| Installed \| My own \| Community$' 10
 wait-log '^Library browser source: community$' 10
 wait-log '^Library browser: Community catalog "" in all groups$' 10
 wait-log '^Library browser: 1 Community components$' 30
@@ -73,6 +74,7 @@ qt-choice libraryVersion '1.0.0'
 wait-idle
 expect-widget-property libraryPrimary text '&Download'
 capture-widget-property buttonWidth libraryPrimary width
+expect-widget-property libraryPrimary default true
 
 # 3. A refused download leaves Download, at the version chosen.
 screenshot-dialog '${MITCAD_TEST_WORK}/step-refused.png'
@@ -91,9 +93,11 @@ wait-idle
 expect-widget-property libraryPrimary text '&Download'
 expect-widget-property libraryPrimary enabled true
 expect-widget-property libraryUpdate enabled true
+expect-widget-property libraryPrimary default true
 
 # Download, no question: 1.0.0 got and the Hex bolt selected as an
-# installed component at it; the same button is Insert, which places it.
+# installed component at it; the same button is Insert, the default one, and
+# Return, with the keyboard where the window left it, inserts (mitcad#7872).
 screenshot-dialog '${MITCAD_TEST_WORK}/step-allowed.png'
 expect-file '${MITCAD_TEST_WORK}/did-allowed' 60
 sleep 300
@@ -116,7 +120,7 @@ expect-widget-property libraryPrimary default true
 screenshot-dialog '${MITCAD_TEST_WORK}/look-insert.png'
 sleep 300
 mark
-button '^Insert$' libraryPrimary
+key Return
 focus-main
 wait-log '^Command Place Component started$' 30
 wait-idle

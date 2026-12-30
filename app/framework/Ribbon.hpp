@@ -110,7 +110,7 @@ public:
   // in its place. Logs "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)",
   // "Ribbon tabs: DRAFTING (shown DRAFTING)", "Ribbon tabs: SKETCH MODE
   // (shown SKETCH MODE)", "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET
-  // PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown
+  // PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown
   // BUILD)".
   void setDrawingMode(bool open, bool cutSheet = false, bool modelSpace = false, bool sketchMode = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
@@ -330,8 +330,8 @@ public:
   // SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS,
   // SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY and
   // SIMULATE_PRINT_STRENGTH, and the flow studies' SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER,
-  // SIMULATE_PUMP and SIMULATE_AIRFLOW; mitcad#5712, mitcad#6074), MAKE (MAKE_PRINT,
-  // MAKE_LASER and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
+  // SIMULATE_PUMP, SIMULATE_AIRFLOW and SIMULATE_LOUDSPEAKER; mitcad#5712, mitcad#6074), MAKE (MAKE_PRINT,
+  // MAKE_LASER, MAKE_SAW and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
   // RENDER tab, while the workspace is chosen: setRenderMode) and DRAWING
   // (a drawing's or a cut sheet's tab, while one is open). The tab row
   // shows the tabs of the workspace shown; Start is no workspace's (the
@@ -358,6 +358,17 @@ public:
   // (workspaceRequested), which shows that workspace's tab. Nothing while
   // sketching (the selector is disabled then).
   void setWorkspace(const QString& workspace);
+  // Whether that choice is there now (mitcad#7828, the commands Switch to
+  // Design, …): not while sketching or over the Start page, nor for a model
+  // workspace whose tabs are all hidden. In a layout without the selector
+  // too; workspacesChanged tells when it may have changed.
+  bool offersWorkspace(const QString& workspace) const;
+  // In a layout without the selector, where every tab is in sight: the tab of
+  // a model workspace shown last (its first at first).
+  void showTabOfWorkspace(const QString& workspace);
+  // Whether a tab ("SIMULATE_STATIC") is there to be shown: not hidden in the
+  // tabs' menu. While a drawing or Render has the bar, whether it comes back.
+  bool hasTab(const QString& tab) const;
   // The selector's list, as a click on it opens it: each workspace with its
   // icon, its name ("Current" by the one shown), a line on it and its tabs;
   // one without tabs (all hidden in the tabs' menu) disabled. Logged as
@@ -527,6 +538,9 @@ signals:
   // open a drawing, RENDER to turn the rendered view on (setRenderMode),
   // DESIGN, SIMULATE or MAKE to close the drawing open or end the rendered view.
   void workspaceRequested(const QString& workspace);
+  // The tabs came, went or were shown for another workspace: what
+  // offersWorkspace says may have changed.
+  void workspacesChanged();
   // A split button shows another variant of its family (mitcad#3202).
   void splitVariantChanged(const QString& path);
 
@@ -682,6 +696,17 @@ private:
   // A group's menu or submenu, its command rows with their ⋮ menus; `path`
   // is "SOLID/CREATE" or "SOLID/CREATE/Pattern".
   QMenu* createGroupMenu(const QString& tab, const QString& path, QWidget* parent);
+  // Whether the ribbon's menus show a layout entry: a command that is there
+  // and available, or a submenu with one, at any depth.
+  bool inMenus(const LayoutEntry& entry) const;
+  // A submenu within a submenu (mitcad#7918, "SOLID/CREATE/Curves/3D
+  // Curves") added to its `menu`, and those within it: its rows as a
+  // submenu's, one command alone an entry of its own. It has no button on
+  // the toolbar; the place and id of each of its commands with a button go
+  // to `buttons` (the user's tick in Customize Toolbar), each a button of
+  // its own.
+  void addNestedMenu(const QString& tab, const QString& path, const LayoutEntry& entry, QMenu* menu,
+                     std::vector<std::pair<QString, QString>>* buttons);
   // A command row's menu (the ⋮ button, a right-click, the Menu key), a
   // pinned button's or a group's own button's (a right-click): Pin to
   // Toolbar (Unpin from Toolbar when it is pinned on the tab) and Change
@@ -707,7 +732,8 @@ private:
   // Whether the command is a button of its own at the place, as
   // createGroup makes it: a group's command with its button, or a
   // submenu's split button (its first command with one; of a submenu of one
-  // command, that command's own).
+  // command, that command's own), or a command with a button of a submenu
+  // within a submenu.
   bool isOwnButton(const QString& place, const QString& id) const;
   // A dialog of the tab's groups but `exclude` ("SOLID/CREATE"); `chosen`
   // gets the group picked when OK closes it (Move to Group…, Also Show in

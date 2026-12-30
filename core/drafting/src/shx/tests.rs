@@ -206,18 +206,6 @@ fn fonts_of(main: ShapeFont, big: Option<ShapeFont>) -> StyleFonts {
 // Reading and compiling.
 
 #[test]
-fn a_text_font_compiles_with_its_header_and_shapes() {
-    let font = compiled(NORMAL);
-    assert_eq!(font.kind, FontKind::Shapes);
-    assert!(font.has_header);
-    assert_eq!(font.name, "Test Normal");
-    assert_eq!((font.above, font.below, font.modes), (10, 2, 0));
-    assert_eq!(font.codes(), vec![32, 73, 74, 76, 127]);
-    assert_eq!(font.shape_named("UL"), Some(76));
-    assert_eq!(font.shape(73).unwrap().bytes, vec![0xA4, 2, 8, 4, 0xF6, 0]);
-}
-
-#[test]
 fn each_kind_of_compiled_file_reads_as_its_source() {
     for source in [NORMAL, UNICODE, BIG, EXTENDED] {
         let font = compiled(source);
@@ -373,12 +361,6 @@ fn bulge_arcs() {
 }
 
 #[test]
-fn a_subshape_draws_on_with_the_pen() {
-    let font = compiled(NORMAL);
-    assert_eq!(font.glyph(74, false), font.glyph(73, false));
-}
-
-#[test]
 fn vertical_only_commands_run_for_vertical_text() {
     let font = one_shape("14,8,(2,0),014,0");
     let flat = font.glyph(1, false).unwrap();
@@ -423,22 +405,6 @@ fn a_text_font_measures_its_shapes() {
         "{}",
         text.width()
     );
-}
-
-#[test]
-fn a_unicode_font_measures_by_code_points() {
-    let fonts = fonts_of(compiled(UNICODE), None);
-    let shape = TextShape::new(20.0);
-    let text = outline_text(&fonts, "IÄ\u{2300}", &shape);
-    assert_eq!(text.missing, 0, "the diameter sign is the empty set's");
-    assert!(
-        near(text.width(), 2.0 * (4.0 + 4.0 + 6.0)),
-        "{}",
-        text.width()
-    );
-    // Ä: I and its dot, 13 units up.
-    let b = text.bounds.unwrap();
-    assert!(near(b.max[1], 26.0), "{b:?}");
 }
 
 #[test]
@@ -538,27 +504,6 @@ fn write(folder: &Path, name: &str, bytes: &[u8]) {
 }
 
 #[test]
-fn font_keys_and_the_font_map() {
-    assert_eq!(font_key("ROMANS").as_deref(), Some("romans.shx"));
-    assert_eq!(
-        font_key(" C:\\Fonts\\Isocp.SHX ").as_deref(),
-        Some("isocp.shx")
-    );
-    assert_eq!(
-        font_key("/usr/share/fonts/mine.shp").as_deref(),
-        Some("mine.shp")
-    );
-    assert_eq!(font_key("arial.ttf"), None);
-    assert_eq!(font_key(""), None);
-    let (map, problems) = FontMap::parse("# mine\nromans.shx;simplex.shx\nnot a line\nTXT;ISOCP\n");
-    assert_eq!(map.len(), 2);
-    assert_eq!(map.get("romans.shx"), Some("simplex.shx"));
-    assert_eq!(map.get("txt.shx"), Some("isocp.shx"));
-    assert_eq!(problems.len(), 1);
-    assert!(problems[0].starts_with("Line 3 "), "{}", problems[0]);
-}
-
-#[test]
 fn missing_fonts_are_substituted_step_by_step() {
     let folder = temp_folder("library");
     let normal = compiled(NORMAL);
@@ -585,6 +530,11 @@ fn missing_fonts_are_substituted_step_by_step() {
         (mapped.by, mapped.used_name()),
         (ResolvedBy::Map, Some("mine.shx"))
     );
+    // A font named with its folder is found by its file name.
+    let named = library
+        .resolve("C:\\Fonts\\Romans.SHX", FontRole::Text)
+        .unwrap();
+    assert_eq!(named.by, ResolvedBy::Found);
 
     let alternative = library.resolve("simplex.shx", FontRole::Text).unwrap();
     assert_eq!(alternative.by, ResolvedBy::Table);

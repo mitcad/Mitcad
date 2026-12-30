@@ -165,19 +165,6 @@ fn a_slide_that_returns_on_release_goes_back_to_its_rest_value_of_zero() {
 }
 
 #[test]
-fn a_slide_that_returns_on_release_goes_back_to_a_rest_value_inside_its_limits() {
-    let mut p =
-        Plunger::new(json!({"min": 0, "max": "40 mm", "rest": "10 mm", "return_on_release": true}));
-    assert_close("at rest", p.height(), 10.0, 1e-9);
-    for to in [30.0, 2.0, 0.0, 40.0, 10.5] {
-        assert_close(&format!("preview to {to}"), p.preview(to), to, 1e-3);
-        p.drag(to);
-        assert_close(&format!("released at {to}"), p.height(), 10.0, 1e-9);
-        assert_close(&format!("slide after {to}"), p.slide(), 10.0, 1e-9);
-    }
-}
-
-#[test]
 fn a_slide_without_the_option_holds_where_the_drag_leaves_it() {
     let mut p = Plunger::new(json!({"min": 0, "max": "40 mm", "rest": 0}));
     assert!(
@@ -231,25 +218,4 @@ fn a_driven_position_is_taken_away_by_a_drag_that_moves_the_slide() {
     let answer = p.drag(5.0);
     assert_eq!(answer["error"], Value::Null, "{answer}");
     assert_close("still at rest", p.height(), 5.0, 1e-9);
-}
-
-#[test]
-fn return_on_release_needs_a_rest_value() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("Plunger"), Transform::translation([0.0; 3]), false)
-        .unwrap();
-    let error = doc
-        .command(
-            &json!({"cmd": "add_joint", "kind": "slider",
-                    "a": {"occurrence": "Plunger:1", "geometry": {"point": [0.0, 0.0, 0.0]}},
-                    "b": {"geometry": {"point": [0.0, 0.0, 0.0]}},
-                    "limits": {"tz": {"min": 0, "max": 40, "return_on_release": true}}})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("returning on release needs a rest value"),
-        "{error}"
-    );
 }

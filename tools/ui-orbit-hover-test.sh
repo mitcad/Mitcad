@@ -32,7 +32,7 @@ ROOT=$(cd "$here/.." && pwd)
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-orbit-hover.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-orbit-hover.XXXXXX") || exit 2
 FILE=$WORK/block.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 EDGE='E{F1:side0|F1:top}'

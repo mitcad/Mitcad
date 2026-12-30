@@ -67,9 +67,16 @@ void reportTests() {
   report.message.clear();
   report.code = crash::kHeapCorruption;
   CHECK(readBack(report).signal == QStringLiteral("HEAP_CORRUPTION") && readBack(report).message.isEmpty());
-  report.code = 0xC0000005;
+  // An exception the process left to the module (mitcad#7667): named as in
+  // the process's own report, its parameters no fail-fast code.
+  report.code = crash::kAccessViolation;
+  CHECK(readBack(report).signal == QStringLiteral("EXCEPTION_ACCESS_VIOLATION") && readBack(report).message.isEmpty());
+  report.code = crash::kCxxException;
+  CHECK(readBack(report).signal == QStringLiteral("CXX_EXCEPTION") && readBack(report).message.isEmpty());
+  // One without a name.
+  report.code = 0xC0000008;
   CHECK(readBack(report).signal == QStringLiteral("EXCEPTION"));
-  CHECK(readBack(report).message == QStringLiteral("exception 0xc0000005"));
+  CHECK(readBack(report).message == QStringLiteral("exception 0xc0000008"));
 }
 
 // Without names for the data, as Windows 10 writes the event.

@@ -59,6 +59,10 @@ void check(bool condition, const char* expression, int line) {
 }
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
+// Says where the test is, at once (standard error has no buffer): a run on
+// Windows once stood still for its whole time limit and had said nothing.
+void step(const char* what) { std::fprintf(stderr, "sketch entity batch: %s\n", what); }
+
 occ::handle<SketchEntityShape> curve(double y) {
   return new SketchEntityShape(BRepBuilderAPI_MakeEdge(gp_Pnt(0, y, 0), gp_Pnt(10, y, 0)).Edge());
 }
@@ -156,6 +160,11 @@ void drawnByTheirBatches() {
     CHECK(others.members() == 0 && others.objects() == 0);
     CHECK(kept->batches() == nullptr && moved->batches() == nullptr);
     batches.add(kept, Graphic3d_ZLayerId_Top);
+    batches.setShown(false); // set aside (mitcad#6402): it keeps its members
+    CHECK(kept->batches() == &batches && batches.members() == 1);
+    batches.removeAll();
+    CHECK(batches.members() == 0 && batches.objects() == 0 && kept->batches() == nullptr);
+    batches.add(kept, Graphic3d_ZLayerId_Top);
     CHECK(kept->batches() == &batches);
   }
   CHECK(kept->batches() == nullptr); // it outlives them
@@ -226,10 +235,12 @@ void wholeSketch() {
   }
   const TopoDS_Shape sketch = compound.Moved(TopLoc_Location(aside));
 
+  step("a whole sketch: its parts looked at with helping threads");
   const occ::handle<mitcad::WholeSketchShape> whole = new mitcad::WholeSketchShape(sketch);
   CHECK(whole->loose());
   std::vector<gp_Pnt> segments;
   std::vector<gp_Pnt> markers;
+  step("a whole sketch: what it draws");
   CHECK(whole->drawn(segments, markers));
   CHECK(segments.size() == vertices);
   CHECK(markers.size() == static_cast<std::size_t>(points));
@@ -240,7 +251,9 @@ void wholeSketch() {
 
   // The same picks in the same order as OCCT's own object's, one owner.
   const occ::handle<AIS_Shape> plain = new AIS_Shape(sketch);
+  step("a whole sketch: its picks");
   const occ::handle<SelectMgr_Selection> own = wholePicks(whole);
+  step("a whole sketch: OCCT's own picks");
   const occ::handle<SelectMgr_Selection> expected = wholePicks(plain);
   CHECK(!own.IsNull() && !expected.IsNull());
   if (own.IsNull() || expected.IsNull()) {
@@ -293,10 +306,15 @@ void wholeSketch() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(sketch_entity_batch) {
+  step("styles");
   restyledAlone();
+  step("batches");
   drawnByTheirBatches();
+  step("what they draw");
   whatTheyDraw();
+  step("a whole sketch: made");
   wholeSketch();
+  step("ended; the program's own end is next");
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

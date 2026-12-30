@@ -23,7 +23,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus, ValueInput};
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn run(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -228,53 +228,16 @@ fn joints_through_an_occurrence_made_unique_name_the_copy() {
     assert_eq!(path, [rig.sub2, rig.pin1]);
     assert_eq!(Rig::body_of(&geometry), rig.pin_body);
     rig.assert_ok(rig.reaching);
-}
 
-#[test]
-fn an_as_built_joint_through_an_occurrence_made_unique_follows_the_copy() {
-    let mut rig = rig(true);
+    // An as-built joint too: its side and its motion frame.
+    let mut rig = self::rig(true);
     let (_, pin_copy, body_copy) = rig.make_unique();
-    // Its side and its motion frame name the copy's pin and body.
-    match &rig.doc.feature(rig.reaching).unwrap().def {
-        FeatureDef::AsBuiltJoint(j) => {
-            assert_eq!(j.a.0, [rig.sub2, pin_copy]);
-            let origin = j.origin.as_ref().unwrap();
-            assert_eq!(origin.occurrence.0, [rig.sub2, pin_copy]);
-            assert_eq!(Rig::body_of(&origin.geometry), body_copy);
-        }
-        other => panic!("no as-built joint: {other:?}"),
-    }
-    rig.assert_ok(rig.kept);
+    let FeatureDef::AsBuiltJoint(j) = &rig.doc.feature(rig.reaching).unwrap().def else {
+        panic!("no as-built joint");
+    };
+    assert_eq!(j.a.0, [rig.sub2, pin_copy]);
+    let origin = j.origin.as_ref().unwrap();
+    assert_eq!(origin.occurrence.0, [rig.sub2, pin_copy]);
+    assert_eq!(Rig::body_of(&origin.geometry), body_copy);
     rig.assert_ok(rig.reaching);
-}
-
-#[test]
-fn a_joint_side_through_the_wrong_component_says_which_side_is_not_found() {
-    let mut rig = rig(false);
-    rig.doc.make_unique(rig.sub2).unwrap();
-    // A joint whose side A still goes through Sub:2 into the original's
-    // pin, as the import wrote them before.
-    let feature: Value = serde_json::from_str(
-        &rig.doc
-            .query(&json!({"query": "feature", "uid": rig.kept}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let mut def = feature["def"].clone();
-    def["a"]["occurrence"] = json!(path(&[rig.sub2, rig.pin1]));
-    let def: FeatureDef<ValueInput> = serde_json::from_value(def).unwrap();
-    let wanted = "Origin A cannot be found: an occurrence on its path is placed in another \
-                  component than the path leads through";
-    match rig.doc.add_feature(&def, None) {
-        Ok(added) => match rig.doc.status(added.uid) {
-            Some(FeatureStatus::Failed(error)) => {
-                let text = error.to_string();
-                assert!(text.contains(wanted), "{text}");
-                // Not the names of the two components, which look alike.
-                assert!(!text.contains("Sub (1)"), "{text}");
-            }
-            other => panic!("the joint does not fail: {other:?}"),
-        },
-        Err(e) => assert!(e.to_string().contains(wanted), "{e}"),
-    }
 }

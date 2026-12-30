@@ -335,9 +335,10 @@ enum class ColorRole {
   Input8,
   // Show Open Ends' marks in 2D sketch mode (mitcad#5753, GitHub
   // mitcad/Mitcad#1810): a hollow square round each open end of a profile
-  // curve. Red as the request asked, a recorded exception to the reserved
-  // status hues told apart from an error by its shape and the palette's
-  // words beside it; lighter on a dark view background.
+  // curve, a hollow circle round each end that touches a curve but is not
+  // attached (mitcad#7657). Red as the request asked, a recorded exception
+  // to the reserved status hues told apart from an error by its shape and
+  // the palette's words beside it; lighter on a dark view background.
   SketchOpenEnd,
   // The Sketch Palette's Show › Unconstrained (mitcad#5804): a halo at the
   // highlight's width, see-through (sketchUnconstrainedHighlight below),
@@ -363,9 +364,9 @@ enum class ColorRole {
   // view background, a light ink on a dark one, at least 3:1 on every view
   // background preset. Its halo is the other tone's value, see-through.
   ViewMarker,
-  // Simulation results' other color scales (mitcad#6728, Results' Color
-  // Scale), each with its bar in the legend: Green to Red from the lowest
-  // value green through yellow and orange to the highest red, and Thermal
+  // Simulation results' other palettes (mitcad#6728, Results' Palette), each
+  // with its bar in the legend: Traffic Palette from the lowest value green
+  // through yellow and orange to the highest red, and Thermal
   // from dark indigo through magenta and orange to a pale yellow, as a
   // thermal camera shows heat. Chosen by the user as a scale of values; the
   // one use of the status hues that says no status (a recorded exception).
@@ -378,6 +379,18 @@ enum class ColorRole {
   SimulationThermal2,
   SimulationThermal3,
   SimulationThermal4,
+  // Rainbow Palette from blue through cyan, green and yellow to red, and
+  // Purple to Yellow Palette (Viridis), lighter at every step (mitcad#7830).
+  SimulationRainbow0,
+  SimulationRainbow1,
+  SimulationRainbow2,
+  SimulationRainbow3,
+  SimulationRainbow4,
+  SimulationViridis0,
+  SimulationViridis1,
+  SimulationViridis2,
+  SimulationViridis3,
+  SimulationViridis4,
   // Accessibility Analysis' classes (mitcad#2638): a face the tool reaches
   // (blue), reaches in part (violet), does not reach (raspberry); with the
   // legend, lighter on a dark view background. Draft Analysis' roles until

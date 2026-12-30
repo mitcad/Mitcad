@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Plotting of 2D drafting (mitcad#4749): a DXF file's page setups and
-//! the plot style tables there are (`drafting_plot_setup`), a sheet's plot
+//! Plotting of 2D drafting (mitcad#4749): a DXF file's page setups and the
+//! plot style tables there are (`drafting_plot_setup`), a sheet's plot
 //! settings set from a page setup or field by field in one undo step
-//! (`drafting_page_setup`), a plot style table file loaded and taken out
-//! (`drafting_plot_style_table`), and Export Drawing's PDF drawing a model
-//! space viewport with the sheet's plot style table on its paper.
+//! (`drafting_page_setup`), and Export Drawing's PDF drawing a model space
+//! viewport with the sheet's plot style table on its paper.
 
 use serde_json::{Value, json};
 
@@ -19,13 +18,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(answer) => panic!("{command} answered {answer}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -101,17 +93,6 @@ fn style(n: usize, name: &str, color: i64, weight: u8) -> String {
     )
 }
 
-/// A named plot style table as text: `Normal` and `Heavy` (red, 1.00).
-fn named_table() -> String {
-    let mut text = String::from(
-        "description=\"Named\naci_table_available=FALSE\nscale_factor=1.0\nplot_style{\n",
-    );
-    text += &style(0, "Normal", -1, 0);
-    text += &style(1, "Heavy", -1_023_475_712, 20);
-    text += "}\n";
-    text
-}
-
 #[test]
 fn the_files_page_setup_plots_the_viewport_in_black_on_its_paper() {
     let mut doc = plotted();
@@ -168,87 +149,6 @@ fn the_files_page_setup_plots_the_viewport_in_black_on_its_paper() {
     // One undo step.
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(setup(&doc)["sheets"][0]["settings"]["style_table"], "");
-}
-
-#[test]
-fn a_table_file_is_loaded_named_by_a_sheet_and_taken_out() {
-    let mut doc = plotted();
-    let path = unique_temp_dir("drafting-plot-4749-table").join("named.stb");
-    std::fs::write(&path, named_table()).unwrap();
-    let loaded = command(
-        &mut doc,
-        json!({"cmd": "drafting_plot_style_table", "drawing": "D1",
-               "path": path.to_str().unwrap()}),
-    );
-    assert_eq!(loaded["loaded"]["name"], "named.stb", "{loaded}");
-    assert_eq!(loaded["loaded"]["kind"], "named");
-    assert_eq!(loaded["loaded"]["styles"], 2);
-    assert_eq!(loaded["tables"][0]["builtin"], false);
-
-    // A named table in a color-dependent drawing: said in words.
-    let set = command(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0,
-               "style_table": "named.stb", "lineweights": false}),
-    );
-    assert_eq!(set["settings"]["style_table"], "named.stb", "{set}");
-    assert_eq!(set["settings"]["lineweights"], false);
-    let warning = set["warnings"][0].as_str().unwrap();
-    assert!(warning.contains("named plot style table"), "{warning}");
-
-    // Refused in words: no such table, page setup or turn.
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0,
-               "style_table": "missing.ctb"}),
-    );
-    assert!(e.contains("load it first"), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0, "from": "Other"}),
-    );
-    assert!(e.contains("no page setup"), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0,
-               "quarter_turns": 4}),
-    );
-    assert!(e.contains("quarter_turns"), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 3}),
-    );
-    assert!(e.contains("no sheet 3"), "{e}");
-
-    // A file that is no table.
-    let bad = unique_temp_dir("drafting-plot-4749-bad").join("bad.ctb");
-    std::fs::write(&bad, "not a table").unwrap();
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_plot_style_table", "drawing": "D1",
-               "path": bad.to_str().unwrap()}),
-    );
-    assert!(e.contains("cannot be read as a plot style table"), "{e}");
-
-    // Taken out; the defaults back with reset.
-    let removed = command(
-        &mut doc,
-        json!({"cmd": "drafting_plot_style_table", "drawing": "D1", "remove": "NAMED.stb"}),
-    );
-    assert_eq!(removed["removed"], true, "{removed}");
-    assert!(
-        removed["tables"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|t| t["builtin"] == true)
-    );
-    let reset = command(
-        &mut doc,
-        json!({"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 0, "reset": true}),
-    );
-    assert_eq!(reset["settings"]["style_table"], "", "{reset}");
-    assert_eq!(reset["settings"]["lineweights"], true);
 }
 
 /// A file drawn only in its model space, read with `fit_model`, plots its

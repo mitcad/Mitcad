@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The linked plate of the UI test of Mount Component on a flat face (mitcad#6892; build-mount-face.json): 80 x 120 x 20."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 80, "width": 120, "height": 20, "operation": "new_body"}}
+]

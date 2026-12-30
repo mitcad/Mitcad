@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/fillet-full-round.mitcad-ui tools/ui-scripts/fillet-full-round.json tools/cli
 # Fillet's Full Round (mitcad#2279) through the real UI, in the Floating and
 # the Docked layout: the shared input script
-# tools/ui-scripts/fillet-full-round.mitcad-ui (also run by
-# tools/ui-windows-fillet-full-round-test.ps1 and
-# tools/ui-macos-fillet-full-round-test.sh) on a design that mitcad-cli makes
-# (tools/ui-scripts/fillet-full-round.json): a block whose top lies between
-# a vertical side and a bevel. Choosing Full Round in Radius Type hides
-# Radius; the top face clicked into Edges is refused, the status bar saying
-# to pick the face's two edges; its two edges picked, the preview builds
-# and OK adds the full round.
+# tools/ui-scripts/fillet-full-round.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/fillet-full-round.json): a block whose top lies
+# between a vertical side and a bevel. Choosing Full Round in Radius Type hides
+# Radius; the top face clicked into Edges is refused, the status bar saying to
+# pick the face's two edges; its two edges picked, the preview builds and OK
+# adds the full round.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fillet-full-round-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-full-round.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-full-round.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-full-round.mitcad-ui
@@ -52,7 +50,10 @@ full_round() {
   ui_expect_log 'TestDriver: done' 'Full Round hides Radius and builds'
 }
 
-full_round "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  full_round "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   full_round "Docked" --chrome=docked
 fi

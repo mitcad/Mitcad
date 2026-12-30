@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/surface-free-edges.mitcad-ui
 # A surface body's free edges with no command, and Extend's Whole Opening
 # (mitcad#1955, GitHub mitcad/Mitcad#407), through the real UI: the shared
-# input script tools/ui-scripts/surface-free-edges.mitcad-ui (also run by
-# tools/ui-windows-surface-free-edges-test.ps1 and
-# tools/ui-macos-surface-free-edges-test.sh) on the reported design of the
-# private test files (MITCAD_MITCAD_REPORTED, github-407/surfacing_bug.zip;
-# never committed), unpacked into the test's own folder: with no command a
-# free edge hovers and selects as an edge, Extend started then takes it as
-# its whole opening, and with Whole Opening off the single edge extends.
-# Skipped without the design.
+# input script tools/ui-scripts/surface-free-edges.mitcad-ui on the reported
+# design of the private test files (MITCAD_MITCAD_REPORTED,
+# github-407/surfacing_bug.zip; never committed), unpacked into the test's own
+# folder: with no command a free edge hovers and selects as an edge, Extend
+# started then takes it as its whole opening, and with Whole Opening off the
+# single edge extends. Skipped without the design.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-free-edges-test.sh
@@ -28,7 +26,7 @@ if [ -z "${MITCAD_MITCAD_REPORTED:-}" ] || [ ! -f "$zip" ] || ! command -v unzip
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-free-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-free-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/surface-free-edges.mitcad-ui

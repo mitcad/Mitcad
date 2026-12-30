@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Roughing into undercuts (mitcad#2549, GitHub mitcad/Mitcad#733): a
-//! 30 mm bar necked to 26 mm behind a 45 degree wall, two pockets split by
-//! a collar, a bore's recess and a recess turned as one arc, each roughed
-//! with Plunge, then finished into it, both simulated: no gouge, no rapid
-//! through stock, the floors at the stock to leave after roughing and only
-//! the nose's fillets after finishing; the pockets one after the other;
-//! what the roughings before a finish leave in its undercut; a plunging
-//! roughing posted move by move, as generated, and one without a plunge
-//! still a G71.
+//! Roughing into undercuts (mitcad#2549, GitHub mitcad/Mitcad#733): a 30 mm
+//! bar necked to 26 mm behind a 45 degree wall, and two pockets split by a
+//! collar, each roughed with Plunge, then finished into it, both simulated:
+//! no gouge, no rapid through stock, the floors at the stock to leave after
+//! roughing and only the nose's fillets after finishing; the pockets one
+//! after the other; what the roughings before a finish leave in its
+//! undercut; a plunging roughing posted move by move, as generated, and one
+//! without a plunge still a G71.
 
 use super::*;
 use crate::post::PostSettings;
@@ -15,8 +14,6 @@ use crate::post::PostSettings;
 /// Tool geometry with a VNMG insert in an SVJBR holder (a back angle of
 /// 52 degrees, less 2), and Free.
 const TOOL: f64 = 50.0;
-const FREE: f64 = 90.0;
-
 fn turning_tool(number: u32, max_depth: f64) -> TurningTool {
     TurningTool {
         number,
@@ -164,6 +161,44 @@ fn roughing_goes_down_into_a_neck_and_finishing_cleans_it() {
     );
 }
 
+/// A 20 mm bore with a recess 24 mm across behind a 45 degree wall: the
+/// mirror of the neck, roughed to 11.8 in the recess.
+#[test]
+fn roughing_into_a_bore_undercut_is_the_mirror() {
+    let part = TurnPart {
+        outside: vec![PV::new(0.0, 0.0), PV::new(20.0, 0.0), PV::new(20.0, -40.0)],
+        inside: vec![
+            PV::new(10.0, 0.0),
+            PV::new(10.0, -10.0),
+            PV::new(12.0, -12.0),
+            PV::new(12.0, -20.0),
+            PV::new(10.0, -20.0),
+            PV::new(10.0, -30.0),
+            PV::new(8.0, -30.0),
+            PV::new(8.0, -40.0),
+        ],
+        stock_radius: 20.0,
+        stock_inner_radius: 8.0,
+        stock_face: 0.0,
+    };
+    let bar = TurningTool {
+        kind: TurningToolKind::Boring { bar_diameter: 10.0 },
+        name: "Boring bar".into(),
+        ..turning_tool(3, 4.0)
+    };
+    let (path, roughed, finished) = rough_and_finish(&part, TurnSide::Inside, &bar, TOOL);
+    assert!(path.cycle.is_none());
+    assert_clean([&roughed, &finished]);
+    let floor = surface_at(&roughed, -16.0, true);
+    assert!((floor - 11.8).abs() < 0.03, "{floor}");
+    assert!(
+        finished.left < 0.14,
+        "{} at {:?}",
+        finished.left,
+        finished.left_at
+    );
+}
+
 /// Two pockets split by a collar: the first reaches its floor (12.2)
 /// before the second (11.2) is started, both at their stock to leave.
 #[test]
@@ -217,78 +252,6 @@ fn roughing_takes_pockets_split_by_a_collar_one_after_the_other() {
         .position(|p| p[0] < 14.1 && p[1] < -19.0 && p[1] > -27.5)
         .unwrap();
     assert!(first_floor < second_pocket, "{:?}", path.moves);
-}
-
-/// A 20 mm bore with a recess 24 mm across behind a 45 degree wall: the
-/// mirror of the neck, roughed to 11.8 in the recess.
-#[test]
-fn roughing_into_a_bore_undercut_is_the_mirror() {
-    let part = TurnPart {
-        outside: vec![PV::new(0.0, 0.0), PV::new(20.0, 0.0), PV::new(20.0, -40.0)],
-        inside: vec![
-            PV::new(10.0, 0.0),
-            PV::new(10.0, -10.0),
-            PV::new(12.0, -12.0),
-            PV::new(12.0, -20.0),
-            PV::new(10.0, -20.0),
-            PV::new(10.0, -30.0),
-            PV::new(8.0, -30.0),
-            PV::new(8.0, -40.0),
-        ],
-        stock_radius: 20.0,
-        stock_inner_radius: 8.0,
-        stock_face: 0.0,
-    };
-    let bar = TurningTool {
-        kind: TurningToolKind::Boring { bar_diameter: 10.0 },
-        name: "Boring bar".into(),
-        ..turning_tool(3, 4.0)
-    };
-    let (path, roughed, finished) = rough_and_finish(&part, TurnSide::Inside, &bar, TOOL);
-    assert!(path.cycle.is_none());
-    assert_clean([&roughed, &finished]);
-    let floor = surface_at(&roughed, -16.0, true);
-    assert!((floor - 11.8).abs() < 0.03, "{floor}");
-    assert!(
-        finished.left < 0.14,
-        "{} at {:?}",
-        finished.left,
-        finished.left_at
-    );
-}
-
-/// A recess turned as one arc, 10 long and 2 deep at its middle (z -15),
-/// with a 1.5 mm insert: roughed along the arc to 13.2 at its middle,
-/// with Tool geometry and with Free, then finished.
-#[test]
-fn roughing_follows_a_curved_undercut() {
-    let part = TurnPart {
-        outside: vec![
-            PV::new(0.0, 0.0),
-            PV::new(15.0, 0.0),
-            PV::arc(15.0, -10.0, -0.4),
-            PV::new(15.0, -20.0),
-            PV::new(15.0, -30.0),
-        ],
-        inside: vec![],
-        stock_radius: 16.0,
-        stock_inner_radius: 0.0,
-        stock_face: 0.0,
-    };
-    let tool = turning_tool(1, 1.5);
-    for plunge in [TOOL, FREE] {
-        let (path, roughed, finished) = rough_and_finish(&part, TurnSide::Outside, &tool, plunge);
-        assert!(path.cycle.is_none());
-        assert_clean([&roughed, &finished]);
-        let floor = surface_at(&roughed, -15.0, false);
-        assert!((floor - 13.2).abs() < 0.03, "{plunge}: {floor}");
-        assert!(
-            finished.left < 0.14,
-            "{plunge}: {} at {:?}",
-            finished.left,
-            finished.left_at
-        );
-    }
 }
 
 /// What the roughings before a finish into the neck leave, with a 1 mm

@@ -365,6 +365,7 @@ fn drawn_pick(s: &Shown, face: FaceName, drawn: Drawn, leg: Option<u32>) -> View
         crossing: None,
         along: None,
         leg,
+        tangent: None,
     }
 }
 

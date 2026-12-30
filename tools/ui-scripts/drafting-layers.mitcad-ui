@@ -9,9 +9,6 @@
 #      Layer1 and gives it the DASHED line type, one undo step each.
 #   4. Line Type Scale 0 refused in words; 2 then sets it and puts the
 #      error right (mitcad#5381).
-# Run by tools/ui-windows-drafting-layers-test.ps1 (Windows),
-# tools/ui-drafting-layers-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-layers-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

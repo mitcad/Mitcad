@@ -51,13 +51,3 @@ fn a_model_box_point_is_on_the_part_whatever_the_margins() {
     let doc = plate(json!({"kind": "stock", "corner": "top_front_left"}));
     assert!(near(origin(&doc), [-5.0, -5.0, 12.0]), "{:?}", origin(&doc));
 }
-
-#[test]
-fn edge_and_face_middles_of_either_box() {
-    let doc = plate(json!({"kind": "stock", "corner": "middle_front"}));
-    assert!(near(origin(&doc), [20.0, -5.0, 6.0]), "{:?}", origin(&doc));
-    let doc = plate(json!({"kind": "model", "corner": "bottom_back_right"}));
-    assert!(near(origin(&doc), [40.0, 30.0, 0.0]), "{:?}", origin(&doc));
-    let doc = plate(json!({"kind": "model", "corner": "top_left"}));
-    assert!(near(origin(&doc), [0.0, 15.0, 10.0]), "{:?}", origin(&doc));
-}

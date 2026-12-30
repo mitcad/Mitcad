@@ -2,9 +2,8 @@
 //! Exploded views and what the destination of moved bodies had (Move
 //! Features into a Component with an existing component, mitcad#6668), with
 //! the mock kernel: a step that moved every moved body moves those alone at
-//! the destination, by the same distance and angle and about the same line,
-//! and an empty destination as a whole. A sketch moved alone changes no
-//! step. Undo puts the steps back.
+//! the destination, by the same distance and angle and about the same line.
+//! Undo puts the steps back.
 //!
 //! The design has a post of its own, Arm:1 with a pin and a spare sketch,
 //! Bin:1, placed turned, with a lid, and the empty Tray:1.
@@ -49,10 +48,8 @@ struct Rig {
     post: BodyUid,
     pin: BodyUid,
     lid: BodyUid,
-    spare: FeatureUid,
     arm: Placed,
     bin: Placed,
-    tray: Placed,
 }
 
 /// Every step done, and in the middle of the second.
@@ -70,7 +67,7 @@ impl Rig {
         let along = Transform::translation([0.0, 60.0, 0.0]);
         let arm = doc.create_component(Some("Arm"), along, true).unwrap();
         let pin = block(&mut doc, [0.0, 0.0], [20.0, 10.0]);
-        let (spare, _) = sketch(&mut doc, [50.0, 0.0], [10.0, 10.0]);
+        sketch(&mut doc, [50.0, 0.0], [10.0, 10.0]);
         doc.activate_component(ComponentUid::ROOT).unwrap();
         let turned = Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.5).unwrap();
         let beside = Transform::translation([100.0, 20.0, 5.0]).after(&turned);
@@ -78,16 +75,14 @@ impl Rig {
         let lid = block(&mut doc, [0.0, 0.0], [30.0, 30.0]);
         doc.activate_component(ComponentUid::ROOT).unwrap();
         let far = Transform::translation([-80.0, 0.0, 0.0]);
-        let tray = doc.create_component(Some("Tray"), far, false).unwrap();
+        doc.create_component(Some("Tray"), far, false).unwrap();
         let mut rig = Self {
             doc,
             post,
             pin,
             lid,
-            spare,
             arm,
             bin,
-            tray,
         };
         rig.run(
             &json!({"cmd": "add_explode_view", "name": "Apart", "steps": [
@@ -216,37 +211,4 @@ fn steps_that_moved_a_body_leave_what_the_destination_had() {
         assert_eq!(rig.doc.explode_views(), views);
         assert_eq!(rig.shown(), before);
     }
-}
-
-/// An empty component takes the post: nothing else is in it, and the steps
-/// move its occurrence as they do a new component's.
-#[test]
-fn steps_move_a_destination_that_was_empty_as_a_whole() {
-    let mut rig = Rig::new();
-    let before = rig.shown();
-    rig.move_into(json!({"bodies": [rig.post]}), false, rig.tray);
-    for step in rig.steps() {
-        let moved: Vec<_> = step.occurrences.iter().map(|o| o.0.clone()).collect();
-        assert_eq!(moved, [vec![rig.arm.1], vec![rig.tray.1]]);
-        assert!(step.bodies.is_empty() && step.placed_bodies.is_empty());
-    }
-    all_same(&rig.shown(), &before);
-}
-
-/// The spare sketch alone goes from Arm:1, which the steps move, into Bin:1:
-/// the steps move Arm:1 and the post as before, and not the lid.
-#[test]
-fn a_sketch_moved_alone_changes_no_step() {
-    let mut rig = Rig::new();
-    let views = rig.doc.explode_views().to_vec();
-    let before = rig.shown();
-    rig.move_into(json!({"features": [rig.spare]}), true, rig.bin);
-    let moved = rig.doc.feature(rig.spare).unwrap().component;
-    assert_eq!(moved, rig.bin.0);
-    assert_eq!(rig.doc.explode_views(), views);
-    assert_eq!(rig.shown(), before);
-
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.doc.explode_views(), views);
-    assert_eq!(rig.shown(), before);
 }

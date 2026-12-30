@@ -16,6 +16,9 @@
 // until the group is too small to see, or with another one in sight, it
 // reaches everything again.
 //
+// The renderer (mitcad#7852): which box of bodies the render worker places an
+// orthographic camera and the ground by, for the same camera.
+//
 // Plain OCCT, for app.unit (tests/far_groups.cpp).
 
 #include <algorithm>
@@ -31,6 +34,8 @@
 #include <gp_Pnt.hxx>
 #include <gp_XYZ.hxx>
 
+#include "FarOrigin.hpp"
+
 namespace mitcad {
 
 // A group drawn smaller than this is too small to see (pixels):
@@ -38,12 +43,9 @@ namespace mitcad {
 inline constexpr double kVisibleGroupPixels = 10.0;
 // One drawn smaller than this is not drawn at all, for the depth range.
 inline constexpr double kDrawnGroupPixels = 1.0;
-
-// The corners of a box that is not void.
-struct BoxCorners {
-  gp_XYZ low;
-  gp_XYZ high;
-};
+// How far the bodies a render is made about may reach (mm): the renderer is
+// in single precision, whose steps are 0.06 mm there.
+inline constexpr double kRenderedReach = 1.0e6;
 
 inline BoxCorners cornersOf(const Bnd_Box& box) {
   double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
@@ -177,6 +179,58 @@ inline Bnd_Box depthBounds(const Graphic3d_Camera& camera, const Bnd_Box& graphi
     high.SetCoord(k, std::max(own.high.Coord(k), std::min(all.high.Coord(k), own.high.Coord(k) + reach)));
   }
   return Bnd_Box(gp_Pnt(low), gp_Pnt(high));
+}
+
+// What the renderer is told of a view of a design in several groups: the box
+// of the bodies it places the camera and the ground by (render::ViewBounds),
+// and the camera's eye and target.
+struct RenderedGroup {
+  BoxCorners box;
+  gp_XYZ eye;
+  gp_XYZ target;
+};
+
+// The group `camera` looks at, for a picture `viewHeight` pixels tall; with
+// it another one in sight that is near enough to be rendered with it, such as
+// two screws a few metres apart. None with one group: all bodies then.
+//
+// An orthographic view along the line to the far parts fits all of them, and
+// its target is halfway to them. The picture does not depend on where along
+// its axis the camera stands, so eye and target come to the group: from
+// halfway single precision would not even tell the one from the other.
+inline std::optional<RenderedGroup> renderedGroup(const Graphic3d_Camera& camera, const std::vector<Bnd_Box>& groups,
+                                                  double viewHeight) {
+  if (groups.size() < 2) {
+    return std::nullopt;
+  }
+  const std::size_t looked = groupLookedAt(camera, groups);
+  Bnd_Box box = groups[looked];
+  for (std::size_t i = 0; i < groups.size(); ++i) {
+    if (i == looked) {
+      continue;
+    }
+    const DrawnBox other = drawnBox(camera, groups[i], viewHeight);
+    if (!other.inView || !(other.pixels >= kDrawnGroupPixels)) {
+      continue;
+    }
+    Bnd_Box both = box;
+    both.Add(groups[i]);
+    const BoxCorners reach = cornersOf(both);
+    if ((reach.high - reach.low).Modulus() <= kRenderedReach) {
+      box = both;
+    }
+  }
+  RenderedGroup group{cornersOf(box), camera.Eye().XYZ(), camera.Center().XYZ()};
+  if (camera.IsOrthographic()) {
+    const gp_XYZ forward = camera.Direction().XYZ();
+    const double along = ((group.box.low + group.box.high) * 0.5 - group.target).Dot(forward);
+    if (std::abs(along) > kRenderedReach || camera.Distance() > kRenderedReach) {
+      const double size = (group.box.high - group.box.low).Modulus();
+      group.target += forward * along;
+      group.eye = group.target - forward * std::clamp(camera.Distance(), 1.0, std::max(size, 1.0));
+    }
+  }
+  return group;
 }
 
 } // namespace mitcad

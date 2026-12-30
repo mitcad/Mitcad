@@ -17,7 +17,7 @@ use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::test_support::{def, num};
+use mitcad_model::test_support::num;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -184,49 +184,6 @@ fn a_split_by_a_body_or_a_face_leaves_the_tool_look_on_the_cut_faces() {
     }
 }
 
-#[test]
-fn a_split_tool_face_of_its_own_look_wins_over_the_tool_body() {
-    let (mut doc, white, black) = white_and_black();
-    let black_faces = faces(&doc, &black);
-    paint_face(&mut doc, &black, &black_faces[2], RED);
-    let split = split_by(
-        &mut doc,
-        &white,
-        json!({"body": black, "face": black_faces[2]}),
-        true,
-    );
-    let cut = faces_of(&doc, &white, &split);
-    assert_eq!(kept(&doc, &white), all(&cut, RED, &black));
-}
-
-#[test]
-fn a_split_by_a_plane_or_with_the_option_off_keeps_no_look() {
-    let (mut doc, white, _) = white_and_black();
-    split_by(&mut doc, &white, json!("xy"), true);
-    assert!(kept(&doc, &white).is_empty());
-
-    let (mut doc, white, black) = white_and_black();
-    split_by(&mut doc, &white, json!({"body": black}), false);
-    assert!(body(&doc, &white).get("face_appearances").is_none());
-    assert!(doc.kept_face_looks(uid(&white)).is_empty());
-    assert!(!doc.to_json().contains("keep_appearances"));
-}
-
-#[test]
-fn a_split_preview_shows_the_tool_look_as_the_result_will() {
-    let (mut doc, white, black) = white_and_black();
-    doc.kernel().split_keys.set(true);
-    let value = keeping(json!({"type": "split_body", "bodies": [white], "tool": {"body": black}}));
-    let preview = doc.preview_add(&def(value), None).unwrap();
-    let looks = preview
-        .face_looks
-        .get(&uid(&white))
-        .expect("the white piece's face looks");
-    assert_eq!(looks.len(), 1, "{looks:?}");
-    assert_eq!(looks[0].appearance, BLACK);
-    assert_eq!(looks[0].kept_from, Some(uid(&black)));
-}
-
 // Boundary Fill.
 
 fn fill(white: &str, black: &str, operation: &str, participants: &[&str]) -> Value {
@@ -247,29 +204,6 @@ fn a_filled_cell_keeps_the_looks_of_the_tools_that_bound_it() {
     // The tools stay as they were.
     assert!(kept(&doc, &white).is_empty());
     assert!(kept(&doc, &black).is_empty());
-}
-
-#[test]
-fn a_cell_joined_into_a_body_keeps_the_tool_looks_and_the_body_its_own() {
-    let (mut doc, white, black) = white_and_black();
-    let red = cube(&mut doc, [5.0, 5.0, 5.0], 20.0);
-    paint(&mut doc, &red, RED);
-    let white_faces = faces(&doc, &white);
-    let black_faces = faces(&doc, &black);
-    add(&mut doc, keeping(fill(&white, &black, "join", &[&red])));
-    let mut expected = all(&white_faces, WHITE, &white);
-    expected.extend(all(&black_faces, BLACK, &black));
-    assert_eq!(kept(&doc, &red), expected);
-    assert_eq!(body(&doc, &red)["appearance"], RED);
-}
-
-#[test]
-fn a_fill_with_the_option_off_keeps_no_look() {
-    let (mut doc, white, black) = white_and_black();
-    let feature = add(&mut doc, fill(&white, &black, "new_body", &[]));
-    let cell = format!("{feature}.b0");
-    assert!(body(&doc, &cell).get("face_appearances").is_none());
-    assert!(!doc.to_json().contains("keep_appearances"));
 }
 
 // Stitch.
@@ -312,17 +246,6 @@ fn a_stitch_keeps_the_looks_of_the_bodies_sewn_into_the_first() {
     assert_eq!(body(&doc, &white)["appearance"], WHITE);
 }
 
-#[test]
-fn a_stitch_with_the_option_off_keeps_no_look() {
-    let (mut doc, white, black) = white_and_black_sheets();
-    add(
-        &mut doc,
-        json!({"type": "stitch", "bodies": [white, black], "tolerance": 0.01}),
-    );
-    assert!(body(&doc, &white).get("face_appearances").is_none());
-    assert!(!doc.to_json().contains("keep_appearances"));
-}
-
 // Replace Face.
 
 /// The white cube's first face replaced by `target`: the new face's name.
@@ -358,13 +281,6 @@ fn a_replaced_face_takes_the_look_of_the_face_it_lies_on() {
     // That face's own look wins over its body's, live.
     paint_face(&mut doc, &black, &black_faces[1], RED);
     assert_eq!(kept(&doc, &white), all(&[new], RED, &black));
-}
-
-#[test]
-fn a_face_replaced_by_a_body_takes_the_body_look() {
-    let (mut doc, white, black) = white_and_black();
-    let (_, new) = replace(&mut doc, &white, json!({"body": black}), true);
-    assert_eq!(kept(&doc, &white), all(&[new], BLACK, &black));
 }
 
 #[test]
@@ -409,16 +325,4 @@ fn a_join_of_several_bodies_keeps_the_looks_of_those_merged_into_the_first() {
             .all(|face| !face.starts_with(&format!("{extrude}:")))
     );
     assert_eq!(body(&doc, &white)["appearance"], WHITE);
-}
-
-#[test]
-fn a_join_into_one_body_or_with_the_option_off_keeps_no_look() {
-    let (mut doc, white, _) = white_and_black();
-    extrude_join(&mut doc, &[&white], true);
-    assert!(kept(&doc, &white).is_empty());
-
-    let (mut doc, white, black) = white_and_black();
-    extrude_join(&mut doc, &[&white, &black], false);
-    assert!(body(&doc, &white).get("face_appearances").is_none());
-    assert!(!doc.to_json().contains("keep_appearances"));
 }

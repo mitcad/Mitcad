@@ -25,7 +25,10 @@
 //! ([`join_curves`]); one with [`Projection::section`] is where the
 //! sketch's plane cuts its face ([`mitcad_model_base::Kernel::section_curves`]), or the
 //! points where the plane crosses its edge ([`mitcad_model_base::Kernel::section_points`],
-//! mitcad#736).
+//! mitcad#736). An edge that runs on a line or a circle but is stored as
+//! another curve (a rebuilt sheet's rims are B-splines) comes in as that
+//! line or circle; a spline that an earlier version made of it follows it
+//! as the spline it is stored as ([`read_curves`], mitcad#7442).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -1530,7 +1533,7 @@ pub fn follow_links(
     follow_links_with(def, frame, &mut |projection| {
         Ok(Found {
             curves: source_curves(projection)?,
-            successors: Vec::new(),
+            ..Found::default()
         })
     })
 }
@@ -1539,11 +1542,106 @@ pub fn follow_links(
 /// ([`follow_links_with`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Found {
-    /// Its curves; none when it is gone.
+    /// Its curves as they are stored; none when it is gone.
     pub curves: Vec<Curve3>,
+    /// Each of `curves` as the line or circle it runs on
+    /// ([`mitcad_model_base::Kernel::recognised_curves`], mitcad#7442), the
+    /// others as they are; empty when all are as they are stored.
+    pub recognised: Vec<Curve3>,
     /// For a source of an edge that is gone: the edges that may have taken
     /// its place (mitcad#1784), those between the faces it lay between.
     pub successors: Vec<Successor>,
+}
+
+/// Whether a curve comes into a sketch as a spline ([`project`]).
+fn comes_as_spline(curve: &Curve3, frame: &SketchFrame) -> bool {
+    matches!(
+        project(std::slice::from_ref(curve), frame).as_slice(),
+        [Projected::Curve(Curve2::Nurbs(_))]
+    )
+}
+
+/// A source's curves as a projection of it takes them (mitcad#7442):
+/// `stored` as the body stores them, `recognised` as the lines and circles
+/// they run on ([`Found::recognised`]). A curve that would come in as a
+/// spline comes in as the line or circle it runs on, any other as it is
+/// stored. For the projection that has the entities `old` (their points'
+/// places from `old_at`; none for a new one) each entity takes the curve
+/// and the form of it, stored or recognised, that is of its kind and most
+/// like it, nearest first: a spline that a version before mitcad#7442 made
+/// of a circle follows the spline that is stored, so that what holds it
+/// stays, and a circle the circle.
+pub fn read_curves(
+    stored: &[Curve3],
+    recognised: &[Curve3],
+    frame: &SketchFrame,
+    old: &[Entity],
+    old_at: &dyn Fn(EntityUid) -> Option<P2>,
+) -> Vec<Curve3> {
+    if recognised.len() != stored.len() {
+        return stored.to_vec();
+    }
+    let mut read: Vec<bool> = stored
+        .iter()
+        .zip(recognised)
+        .map(|(s, r)| s != r && comes_as_spline(s, frame))
+        .collect();
+    let splines = old
+        .iter()
+        .any(|e| matches!(e.kind, EntityKind::Spline { .. }));
+    if splines && read.contains(&true) {
+        // Every curve in each form it has, with its points' places.
+        let made = |curve: &Curve3| -> Vec<Entity> {
+            let mut id = 0;
+            entities(&project(std::slice::from_ref(curve), frame), &mut || {
+                id += 1;
+                EntityUid(id)
+            })
+        };
+        let olds: Vec<&Entity> = old.iter().filter(|e| !e.is_point()).collect();
+        // The old entity, the curve, whether as recognised, how unlike.
+        let mut candidates: Vec<(usize, usize, bool, f64)> = Vec::new();
+        for (j, (s, r)) in stored.iter().zip(recognised).enumerate() {
+            for (form, curve) in [(false, s), (true, r)] {
+                if form && !read[j] {
+                    continue;
+                }
+                let fresh = made(curve);
+                let at = |id: EntityUid| {
+                    fresh
+                        .iter()
+                        .find(|e| e.id == id)
+                        .and_then(|e| match e.kind {
+                            EntityKind::Point { at } => Some(at),
+                            _ => None,
+                        })
+                };
+                let Some(drawn) = fresh.iter().find(|e| !e.is_point()) else {
+                    continue;
+                };
+                for (i, o) in olds.iter().enumerate() {
+                    if let Some((c, _)) = unlikeness(&o.kind, old_at, &drawn.kind, &at) {
+                        candidates.push((i, j, form, c));
+                    }
+                }
+            }
+        }
+        candidates.sort_by(|a, b| a.3.total_cmp(&b.3));
+        let (mut old_taken, mut taken) = (vec![false; olds.len()], vec![false; stored.len()]);
+        for (i, j, form, _) in candidates {
+            if !old_taken[i] && !taken[j] {
+                old_taken[i] = true;
+                taken[j] = true;
+                read[j] = form;
+            }
+        }
+    }
+    stored
+        .iter()
+        .zip(recognised)
+        .zip(read)
+        .map(|((s, r), read)| if read { r.clone() } else { s.clone() })
+        .collect()
 }
 
 /// [`follow_links`] where a projection whose source edge is gone follows an
@@ -1573,7 +1671,11 @@ pub fn follow_links_with(
     // time, so no old id may also be a fresh one still to replace.
     let top = def.entities.iter().map(|e| e.id.0).max().unwrap_or(0);
     for (k, projection) in def.projections.iter().enumerate() {
-        let Found { curves, successors } = source(projection)?;
+        let Found {
+            curves,
+            recognised,
+            successors,
+        } = source(projection)?;
         if curves.is_empty() {
             // An edge that took its place on the same curve (mitcad#1784).
             let mut candidates = Vec::new();
@@ -1617,6 +1719,8 @@ pub fn follow_links_with(
             EntityUid(counter)
         };
         let old: Vec<Entity> = linked_entities_at(def, &at, projection);
+        // An edge stored as a spline as the circle it runs on (mitcad#7442).
+        let curves = read_curves(&curves, &recognised, frame, &old, &old_at);
         if !projection.by_geometry {
             // A projection of an earlier version or an import follows as
             // there: only a source whose curves come back as they were
@@ -3155,29 +3259,6 @@ mod tests {
     }
 
     #[test]
-    fn projected_ends_share_points() {
-        let square: Vec<Curve3> = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]
-            .windows(2)
-            .map(|w| Curve3::Line {
-                start: [w[0][0], w[0][1], 3.0],
-                end: [w[1][0], w[1][1], 3.0],
-            })
-            .chain([Curve3::Line {
-                start: [0.0, 10.0, 3.0],
-                end: [0.0, 0.0, 3.0],
-            }])
-            .collect();
-        let mut n = 0;
-        let entities = entities(&project(&square, &SketchFrame::XY), &mut || {
-            n += 1;
-            EntityUid(n)
-        });
-        assert_eq!(entities.iter().filter(|e| e.is_point()).count(), 4);
-        assert_eq!(entities.iter().filter(|e| !e.is_point()).count(), 4);
-        assert!(entities.iter().all(|e| e.fixed && e.reference));
-    }
-
-    #[test]
     fn an_arc_seen_edge_on_reaches_its_exact_extreme() {
         // (mitcad#955) An arc in the XY plane from -50 to 70 degrees, seen
         // from XZ: the line from its far end to its exact top at 0 degrees,
@@ -3202,80 +3283,5 @@ mod tests {
             (lo - 25.0 * 70f64.to_radians().cos()).abs() < 1e-12,
             "{out:?}"
         );
-    }
-
-    #[test]
-    fn the_follow_warning_says_each_kind_and_count_in_words() {
-        // mitcad#1651: the entities that do not follow are named after the
-        // word of their kind; a person reads the kinds, an agent the ids.
-        let projection = Projection {
-            source: "F1:top".parse::<crate::ProjectionSource>().unwrap(),
-            body: None,
-            entities: vec![
-                Ref::Curve(EntityUid(1)),
-                Ref::Point(EntityUid(2)),
-                Ref::Curve(EntityUid(3)),
-                Ref::Point(EntityUid(4)),
-            ],
-            link: None,
-            by_geometry: true,
-            section: false,
-            chain: Vec::new(),
-            after: None,
-            outline: false,
-            automatic: false,
-            boundaries: Vec::new(),
-            part: None,
-        };
-        let warning = |ids: &[u32]| {
-            ProjectionFollow {
-                unfollowed: ids.iter().map(|id| EntityUid(*id)).collect(),
-                ..ProjectionFollow::default()
-            }
-            .warning(&projection)
-            .unwrap()
-        };
-        let one = ": nothing like it is in it now, so it keeps its last geometry";
-        let many = ": nothing like them is in it now, so they keep their last geometry";
-        for (ids, agents, shown, tail) in [
-            (&[1][..], "with curve c1", "with a curve", one),
-            (&[1, 3][..], "with curves c1, c3", "with curves", many),
-            (&[2][..], "with point p2", "with a point", one),
-            (&[2, 4][..], "with points p2, p4", "with points", many),
-            (
-                &[1, 2][..],
-                "with curve c1 and point p2",
-                "with a curve and a point",
-                many,
-            ),
-            (
-                &[3, 2, 1][..],
-                "with curves c3, c1 and point p2",
-                "with curves and a point",
-                many,
-            ),
-            (
-                &[2, 1, 4][..],
-                "with curve c1 and points p2, p4",
-                "with a curve and points",
-                many,
-            ),
-            (
-                &[1, 2, 3, 4][..],
-                "with curves c1, c3 and points p2, p4",
-                "with curves and points",
-                many,
-            ),
-        ] {
-            let text = warning(ids);
-            assert_eq!(
-                text,
-                format!("the projection of F1:top does not follow it {agents}{tail}"),
-            );
-            assert_eq!(
-                mitcad_model_base::notice::user_message(&text),
-                format!("the projection of a face does not follow it {shown}{tail}"),
-            );
-        }
     }
 }

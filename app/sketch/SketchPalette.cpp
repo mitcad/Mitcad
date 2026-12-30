@@ -798,9 +798,12 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // how many are left at the row's right while it is checked (zero too).
   // The model lists the joins where a closed outline is lost to the regions
   // with them (mitcad#7298): marked and counted the same.
+  // The ends that touch a curve but are not attached get a circle in the
+  // view and are not counted (mitcad#7657).
   // As it was last set, off at first (mitcad#6296); it repairs nothing.
   m_openEnds = checkIn(showLayout, tr("Open Ends"), QStringLiteral("paletteOpenEnds"),
-                       tr("Mark curve ends that meet no other curve and joins where a closed outline breaks"));
+                       tr("Mark curve ends that meet no other curve or only touch one, and joins where a "
+                          "closed outline breaks"));
   m_openEnds->setAccessibleName(tr("Show open ends"));
   m_openEndsCount = new QLabel;
   m_openEndsCount->setObjectName(QStringLiteral("paletteOpenEndsCount"));

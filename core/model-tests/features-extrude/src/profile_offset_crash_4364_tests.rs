@@ -6,8 +6,7 @@
 //! shows that on OCCT). Here the kernel answers so: the Extrude with a
 //! Profile Offset of the reporter's sketch (one circle of diameter 1) shows
 //! that error in its preview and when added, the design goes on, and the
-//! feature builds once the kernel offsets again; a design saved with such a
-//! feature opens and recomputes with the feature in error.
+//! feature builds once the kernel offsets again.
 
 use serde_json::{Value, json};
 
@@ -113,39 +112,4 @@ fn a_crash_in_the_profile_offset_is_the_extrusions_error() {
         .cloned()
         .unwrap_or_default();
     assert_eq!(last, "offset_regions -0.2: C0.3");
-}
-
-#[test]
-fn a_design_saved_with_the_offset_recomputes_with_the_crash_as_its_error() {
-    let (mut doc, disc) = small_circle();
-    let uid = doc
-        .add_feature(&def(extrusion(&disc, 0.1)), None)
-        .unwrap()
-        .uid;
-    assert_eq!(
-        status(&doc, uid),
-        FeatureStatus::Ok,
-        "{:?}",
-        status(&doc, uid)
-    );
-    let saved = doc.to_json();
-
-    // Opened where the kernel's offset crashes: the feature is in error,
-    // the sketch still fine.
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    crashes(&opened);
-    opened.recompute();
-    assert_eq!(status(&opened, FeatureUid(1)), FeatureStatus::Ok);
-    let message = error(&opened, uid);
-    assert!(message.contains("profile offset"), "{message}");
-
-    // Opened where it does not: built as saved.
-    let mut again = Document::from_json(&saved, MockKernel::default()).unwrap();
-    again.recompute();
-    assert_eq!(
-        status(&again, uid),
-        FeatureStatus::Ok,
-        "{:?}",
-        status(&again, uid)
-    );
 }

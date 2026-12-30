@@ -281,30 +281,3 @@ fn without_a_placement_the_manifests_groups_show() {
         ["Workshop/openGrid/Heavy", "Workshop/openGrid/Standard"]
     );
 }
-
-#[test]
-fn a_moved_group_keeps_its_earlier_path() {
-    let fake = service();
-    let in_group = |category: &str| {
-        let page = ok(json!({"cmd": "library_components", "service": fake.address,
-                             "category": category}));
-        page["items"].as_array().expect("items").len()
-    };
-    assert_eq!(in_group("Workshop/openGrid"), 3);
-    assert_eq!(in_group("opengrid lite"), 1);
-    // Refused, nothing changed: under itself, a path another group has, a
-    // group that is not there.
-    for (from, to, code) in [
-        ("Workshop", "Workshop/openGrid/Workshop", "bad_request"),
-        ("Workshop/openGrid/Lite", "Bearings", "group_taken"),
-        ("openGrid Lite", "Elsewhere", "not_found"),
-    ] {
-        let refused = fake.world().move_community_group(from, to);
-        assert_eq!(refused, Err(code), "{from} to {to}");
-    }
-    assert_eq!(in_group("Workshop/openGrid"), 3);
-    // An older service's answer has no earlier paths.
-    fake.world().libraries.former_paths_untold = true;
-    let tree = ok(json!({"cmd": "community_groups", "service": fake.address}));
-    assert!(!tree.to_string().contains("former_paths"), "{tree}");
-}

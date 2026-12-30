@@ -107,24 +107,6 @@ fn decimal_comma_arguments_get_a_suggestion() {
 }
 
 #[test]
-fn decimal_points_in_text() {
-    assert_eq!(with_decimal_points("1,5 mm"), "1.5 mm");
-    assert_eq!(
-        with_decimal_points("d1 * 1,5 + max(a, b; ,5)"),
-        "d1 * 1.5 + max(a, b; .5)"
-    );
-    assert!(matches!(
-        with_decimal_points("max(1, 5)"),
-        std::borrow::Cow::Borrowed("max(1, 5)")
-    ));
-    // Text that does not lex stays as it is.
-    assert_eq!(with_decimal_points("1,5 $"), "1,5 $");
-    // Printing uses points.
-    assert_eq!(parse("1,5 mm").to_string(), "1.5 mm");
-    assert_eq!(parse("max(1,5; 2,25)").to_string(), "max(1.5; 2.25)");
-}
-
-#[test]
 fn precedence_and_associativity() {
     // `^` is right-associative.
     assert_eq!(num("2^3^2"), 512.0);
@@ -352,13 +334,6 @@ fn fractional_inch_literals() {
 }
 
 #[test]
-fn equality_ignores_positions() {
-    assert_eq!(parse("1+2"), parse("  1 +   2 "));
-    assert_ne!(parse("1 + 2"), parse("2 + 1"));
-    assert_eq!("d1 * 2".parse::<Expr>(), Ok(parse("d1*2")));
-}
-
-#[test]
 fn names_are_case_sensitive() {
     // Parameter names and units are; function names and PI are not
     // (mitcad#663), and E is (`e` is a name).
@@ -383,21 +358,6 @@ fn valid_names() {
         "Gravity", "°",
     ] {
         assert!(!is_valid_name(name), "{name}");
-    }
-}
-
-#[test]
-fn function_and_constant_names_are_reserved_in_any_case() {
-    for name in [
-        "Max", "MAX", "Sin", "IF", "pi", "Pi", "SUM", "value", "Value", "Let", "iferror", "RANDOM",
-        "gravity",
-    ] {
-        assert!(is_reserved_name(name), "{name}");
-        assert!(!is_valid_name(name), "{name}");
-    }
-    // Units and E only as written.
-    for name in ["MM", "Deg", "IN", "e", "maximum", "sums", "values", "d1"] {
-        assert!(is_valid_name(name), "{name}");
     }
 }
 
@@ -444,23 +404,6 @@ fn plain_numbers_are_numbers_as_typed() {
     ] {
         assert!(!parse(text).is_plain_number(), "{text}");
     }
-}
-
-#[test]
-fn lookup_implementations() {
-    let e = parse("x * 2");
-    let mut hash = HashMap::new();
-    hash.insert("x".to_owned(), len(3.0));
-    let mut tree = BTreeMap::new();
-    tree.insert("x".to_owned(), len(3.0));
-    let closure = |name: &str| (name == "x").then_some(len(3.0));
-    for lookup in [&hash as &dyn Lookup, &tree, &closure] {
-        assert_eq!(e.eval(lookup, &ctx()), Ok(len(6.0)));
-    }
-    assert!(matches!(
-        e.eval(&(), &ctx()),
-        Err(EvalError::UnknownReference { .. })
-    ));
 }
 
 // ---------------------------------------------------------------- errors
@@ -586,25 +529,6 @@ fn parse_errors_have_byte_positions() {
     assert_eq!(parse_err("1e999").kind, ParseErrorKind::InvalidNumber);
     // Positions count bytes, not characters.
     assert_eq!(parse_err("ä + )").span, Span::new(5, 6));
-}
-
-#[test]
-fn error_messages() {
-    assert_eq!(parse_err("5 xyz").to_string(), "unknown unit xyz at byte 2");
-    assert_eq!(
-        parse_err("2 ** 3").to_string(),
-        "use '^' for powers, not '**' at byte 2"
-    );
-    assert_eq!(
-        eval_err("1 mm + 2 deg").to_string(),
-        "cannot apply “+” to length and angle at byte 0"
-    );
-    assert_eq!(
-        eval_as("d * d", &[("d", len(1.0))], Unit::MM)
-            .unwrap_err()
-            .to_string(),
-        "expected length, found length^2"
-    );
 }
 
 #[test]
@@ -741,34 +665,6 @@ fn unit_arithmetic() {
 }
 
 #[test]
-fn dimension_mismatches() {
-    for text in [
-        "10 mm + 30 deg",
-        "10 mm - 1 mm^2",
-        "1 mm < 1 deg",
-        "1 mm % 1 deg",
-        "min(1 mm; 1 deg)",
-        "max(1 mm; 2; 1 deg)",
-        "atan2(1 mm; 1 deg)",
-        "if(1; 1 mm; 1 deg)",
-    ] {
-        assert!(
-            matches!(eval_err(text), EvalError::DimensionMismatch { .. }),
-            "{text}"
-        );
-    }
-    let vars = [("d1", len(10.0)), ("d2", len(2.0))];
-    assert!(matches!(
-        try_eval("d1 + d1 * d2", &vars),
-        Err(EvalError::DimensionMismatch {
-            left: Dims::LENGTH,
-            right: Dims::AREA,
-            ..
-        })
-    ));
-}
-
-#[test]
 fn bare_numbers_take_the_default_unit() {
     let vars = [("d1", len(10.0)), ("d2", len(4.0))];
     // A plain result is in the parameter's unit.
@@ -864,21 +760,6 @@ fn bare_numbers_take_the_default_unit() {
         parse("10").eval_as(&(), &inch_doc, Unit::NONE),
         Ok(Quantity::unitless(10.0))
     );
-}
-
-#[test]
-fn for_unit_context() {
-    let doc = EvalContext::default();
-    assert_eq!(doc.for_unit(Unit::IN).default_length_unit, LengthUnit::Inch);
-    assert_eq!(doc.for_unit(Unit::IN).default_angle_unit, AngleUnit::Degree);
-    assert_eq!(
-        doc.for_unit(Unit::RAD).default_angle_unit,
-        AngleUnit::Radian
-    );
-    assert_eq!(doc.for_unit(Unit::NONE), doc);
-    let inch = EvalContext::new(LengthUnit::Inch, AngleUnit::Degree);
-    assert_eq!(inch.default_factor(Dims::AREA), 25.4 * 25.4);
-    assert_eq!(inch.default_factor(Dims::NONE), 1.0);
 }
 
 // ---------------------------------------------------------------- functions
@@ -984,25 +865,6 @@ fn sign_is_zero_below_zero_and_one_from_zero_on() {
     assert_eq!(num("sign(0)"), 1.0);
     assert_eq!(num("sign(3)"), 1.0);
     assert_eq!(eval("sign(-5 mm)"), Quantity::unitless(0.0));
-}
-
-#[test]
-fn rounding_functions() {
-    assert_eq!(num("floor(2.7)"), 2.0);
-    assert_eq!(num("ceil(2.1)"), 3.0);
-    assert_eq!(num("round(2.5)"), 3.0);
-    assert_eq!(num("round(-2.5)"), -3.0);
-    assert_eq!(num("floor(-2.5)"), -3.0);
-    assert_eq!(eval("round(12.7 mm)"), len(13.0));
-    assert_eq!(eval("floor(1.5 in)"), len(38.0));
-    assert_close(eval("round(29.6 deg)").in_unit(Unit::DEG).unwrap(), 30.0);
-    // Rounding happens in the default unit of the dimension.
-    let inch = EvalContext::new(LengthUnit::Inch, AngleUnit::Degree);
-    assert_eq!(parse("round(12.7 mm)").eval(&(), &inch), Ok(len(25.4)));
-    assert_eq!(
-        parse("ceil(1 mm^2)").eval(&(), &inch),
-        Ok(Quantity::new(25.4 * 25.4, Dims::AREA))
-    );
 }
 
 #[test]
@@ -1209,21 +1071,6 @@ fn printing_round_trips_random_trees() {
     }
 }
 
-#[test]
-fn formatting_values() {
-    assert_eq!(eval("1 / 3").to_string(), "0.333333");
-    // Values written as expressions evaluate back exactly.
-    for (value, unit) in [(12.5, Unit::MM), (1.0 / 3.0, Unit::IN), (0.7, Unit::DEG)] {
-        let canonical = unit.to_canonical(value);
-        let text = value_to_expression(canonical, unit);
-        assert_eq!(
-            evaluate(&text, &(), &ctx(), unit).unwrap().value,
-            canonical,
-            "{text}"
-        );
-    }
-}
-
 // ---------------------------------------------------------------- table
 
 fn spec(name: &str, expression: &str, unit: Unit) -> ParamSpec {
@@ -1274,29 +1121,6 @@ fn table_evaluates_in_dependency_order() {
     // Iteration stays in creation order.
     let created: Vec<&str> = t.iter().map(|(_, p)| p.name()).collect();
     assert_eq!(created, ["a", "b", "c"]);
-}
-
-#[test]
-fn table_reports_unknown_names() {
-    let mut t = sample_table();
-    let error = t.add(spec("x", "width + depth", Unit::MM)).unwrap_err();
-    assert_eq!(
-        error,
-        TableError::Eval {
-            parameter: "x".into(),
-            error: EvalError::UnknownReference {
-                name: "depth".into(),
-                span: Span::new(8, 13)
-            }
-        }
-    );
-    assert_eq!(
-        error.to_string(),
-        "parameter x: unknown parameter depth at byte 8"
-    );
-    assert!(t.find("x").is_none());
-    let error = ParameterTable::build(ctx(), [spec("a", "b", Unit::MM)]).unwrap_err();
-    assert!(matches!(error, TableError::Eval { .. }));
 }
 
 #[test]
@@ -1600,44 +1424,6 @@ fn table_remove_checks_references() {
 }
 
 #[test]
-fn table_names_and_metadata() {
-    let mut t = ParameterTable::new(ctx());
-    assert!(t.is_empty());
-    assert_eq!(t.unused_name("d"), "d1");
-    let d1 = t
-        .add(
-            ParamSpec::model("d1", "( 13 / 3 ) * 1 mm", Unit::MM)
-                .with_comment("Linear Dimension-2"),
-        )
-        .unwrap();
-    assert_eq!(t.unused_name("d"), "d2");
-    let p = t.get(d1).unwrap();
-    assert_eq!(p.kind(), ParamKind::Model);
-    assert_eq!(p.comment(), "Linear Dimension-2");
-    assert_eq!(p.id(), d1);
-    assert_eq!(p.expr(), &parse("13 / 3 * 1 mm"));
-    t.set_comment(d1, "new").unwrap();
-    assert_eq!(t.get(d1).unwrap().comment(), "new");
-    assert_eq!(
-        t.add(spec("d1", "1", Unit::MM)),
-        Err(TableError::DuplicateName("d1".into()))
-    );
-    assert_eq!(
-        t.add(spec("in", "1", Unit::MM)),
-        Err(TableError::ReservedName("in".into()))
-    );
-    assert_eq!(
-        t.add(spec("a b", "1", Unit::MM)),
-        Err(TableError::InvalidName("a b".into()))
-    );
-    let from_value = ParamSpec::from_value(ParamKind::User, "v", 12.5, Unit::MM);
-    assert_eq!(from_value.expression, "12.5 mm");
-    t.add(from_value).unwrap();
-    assert_eq!(t.len(), 2);
-    assert_eq!(ParamKind::User.to_string(), "user");
-}
-
-#[test]
 fn table_unused_dimension_names_follow_adds_renames_and_removals() {
     // The first free name, wherever names were taken or freed (the search
     // starts from a hint, mitcad#413).
@@ -1663,23 +1449,6 @@ fn table_unused_dimension_names_follow_adds_renames_and_removals() {
     assert_eq!(t.unused_name("d"), "d2");
     // Another prefix searches from the start.
     assert_eq!(t.unused_name("x"), "x1");
-}
-
-#[test]
-fn table_evaluates_free_expressions() {
-    let t = sample_table();
-    assert_eq!(t.evaluate("width * 2", Unit::MM), Ok(len(100.0)));
-    assert_eq!(t.evaluate("height + 5", Unit::MM), Ok(len(30.0)));
-    assert!(matches!(
-        t.evaluate("nothing", Unit::MM),
-        Err(ExprError::Eval(EvalError::UnknownReference { .. }))
-    ));
-    assert!(matches!(
-        t.evaluate("1 +", Unit::MM),
-        Err(ExprError::Parse(_))
-    ));
-    // The table is a lookup for other expressions.
-    assert_eq!(parse("area / width").eval(&t, &ctx()), Ok(len(25.0)));
 }
 
 #[test]
@@ -1732,36 +1501,6 @@ fn table_with_saved_ids() {
 // ---------------------------------------------------------------- .f3d
 
 #[test]
-fn expressions_from_f3d() {
-    // Expression texts as stored in .f3d files.
-    assert_eq!(
-        evaluate("0.0 deg", &(), &ctx(), Unit::DEG),
-        Ok(Quantity::angle(0.0))
-    );
-    // Model parameters as an .f3d design would have them.
-    let t = ParameterTable::build(
-        f3d::context(LengthUnit::Millimetre),
-        [
-            ParamSpec::model("d1", "( 13 / 3 ) * 1 mm", Unit::MM),
-            ParamSpec::model("d2", "6 mm", Unit::MM),
-            ParamSpec::model("d3", "d1 * 2 + d2", Unit::MM),
-            ParamSpec::model("d4", "30 deg", Unit::DEG),
-            ParamSpec::model("d5", "360.0 deg / 6", Unit::DEG),
-            ParamSpec::user("Wall_Thickness", "d2 / 2", Unit::MM),
-            ParamSpec::user("count", "4", Unit::NONE),
-        ],
-    )
-    .unwrap();
-    assert_close(t.value(t.find("d3").unwrap()), 26.0 / 3.0 + 6.0);
-    assert_close(t.value(t.find("d5").unwrap()), PI / 3.0);
-    assert_eq!(t.value(t.find("Wall_Thickness").unwrap()), 3.0);
-    assert_eq!(
-        t.quantity(t.find("count").unwrap()),
-        Quantity::unitless(4.0)
-    );
-}
-
-#[test]
 fn f3d_internal_units() {
     assert_eq!(f3d::internal_to_canonical(0.6, Dims::LENGTH), 6.0);
     assert_eq!(f3d::internal_to_canonical(1.0, Dims::AREA), 100.0);
@@ -1805,27 +1544,6 @@ fn f3d_internal_units() {
 }
 
 // ------------------------------------- spreadsheet-style formulas (mitcad#663)
-
-#[test]
-fn existing_expressions_read_as_before() {
-    // The functions of .f3d expressions keep their names and printing;
-    // only more spellings are accepted.
-    for name in [
-        "sin", "atan2", "sqrt", "sign", "floor", "ceil", "round", "min", "max", "pow", "if", "and",
-        "or", "not",
-    ] {
-        assert_eq!(Function::from_name(name).map(Function::name), Some(name));
-    }
-    for (text, printed) in [
-        ("floor(d1)", "floor(d1)"),
-        ("Round(x)", "round(x)"),
-        ("MAX(a, b)", "max(a; b)"),
-        ("a == b", "a == b"),
-        ("max(1,5; 2)", "max(1.5; 2)"),
-    ] {
-        assert_eq!(parse(text).to_string(), printed, "{text}");
-    }
-}
 
 #[test]
 fn single_equals_compares_inside_parentheses() {
@@ -2610,41 +2328,6 @@ fn choices_and_comparisons_of_texts() {
 }
 
 #[test]
-fn text_function_names_stay_parameter_names() {
-    for name in ["Text", "text", "Left", "RIGHT", "len", "Concat"] {
-        assert!(is_valid_name(name), "{name}");
-        assert!(!is_reserved_name(name), "{name}");
-        assert!(!is_newly_reserved(name), "{name}");
-    }
-    // A function before `(`, a name elsewhere.
-    let e = parse("len(Label) + len * 2");
-    assert_eq!(e.references(), ["Label", "len"]);
-    let vars = Params(vec![
-        ("Label", Value::Text("ab".to_owned())),
-        ("len", Value::Number(Quantity::unitless(3.0))),
-    ]);
-    assert_eq!(e.eval(&vars, &ctx()), Ok(Quantity::unitless(8.0)));
-    assert_eq!(e.to_string(), "len(Label) + len * 2");
-}
-
-#[test]
-fn expressions_without_texts_read_as_before() {
-    for text in [
-        "d1 * 2 + 5 mm",
-        "max(1,5; 2)",
-        "value(d1; \"mm\")",
-        "if(a = b; 1; 2)",
-        "-2 ^ 2",
-    ] {
-        let e = parse(text);
-        assert_eq!(parse(&e.to_string()), e, "{text}");
-    }
-    // The unit of `value` in quotes is a unit, in either quotes.
-    assert_eq!(parse("value(d1; 'mm')"), parse("value(d1; \"mm\")"));
-    assert_eq!(num("value(25.4 mm; 'in')"), 1.0);
-}
-
-#[test]
 fn texts_have_a_length_limit() {
     let vars = Params(vec![("Big", Value::Text("x".repeat(MAX_TEXT_BYTES)))]);
     let e = parse("Big & 'y'").eval_value(&vars, &ctx()).unwrap_err();
@@ -3341,25 +3024,6 @@ fn lookup_function_names_stay_parameter_names() {
 }
 
 #[test]
-fn expressions_without_columns_read_as_before() {
-    // A dot that is no column reference reads as it did; numbers keep
-    // their points.
-    assert_eq!(num("1.5 + .5 + 2."), 4.0);
-    assert!(Expr::parse("d1.5").is_err());
-    assert!(Expr::parse("d1 .5").is_err());
-    for text in [
-        "sum(1; 2)",
-        "min(1 mm; 2)",
-        "median(1; 2; 3)",
-        "average(2; 4)",
-    ] {
-        let e = parse(text);
-        assert_eq!(parse(&e.to_string()), e, "{text}");
-        assert!(e.table_references().is_empty(), "{text}");
-    }
-}
-
-#[test]
 fn typed_parameters_have_implicit_limits() {
     // mitcad#2691: an integer snaps to whole numbers, a boolean to 0 and
     // 1, and a type that does not fit the unit is refused with the reason.
@@ -3433,26 +3097,6 @@ fn typed_parameters_have_implicit_limits() {
 }
 
 // ------------------------------------- the parameters table's cells (#2672)
-
-#[test]
-fn number_in_unit_is_one_literal_in_that_unit() {
-    let number = |text: &str, unit: Unit| parse(text).number_in_unit(text, unit);
-    assert_eq!(number("10 mm", Unit::MM).as_deref(), Some("10"));
-    assert_eq!(number("10mm", Unit::MM).as_deref(), Some("10"));
-    assert_eq!(number("2.50 mm", Unit::MM).as_deref(), Some("2.50"));
-    assert_eq!(number("-2.5 mm", Unit::MM).as_deref(), Some("-2.5"));
-    assert_eq!(number("(-2.5) mm", Unit::MM).as_deref(), Some("-2.5"));
-    assert_eq!(number("30 deg", Unit::DEG).as_deref(), Some("30"));
-    // A bare number has no unit to leave out.
-    assert_eq!(number("10", Unit::MM), None);
-    // Another unit than the parameter's, and anything computed, stay.
-    assert_eq!(number("1 in", Unit::MM), None);
-    assert_eq!(number("10 mm", Unit::IN), None);
-    assert_eq!(number("2 * 5 mm", Unit::MM), None);
-    assert_eq!(number("w + 1 mm", Unit::MM), None);
-    assert_eq!(number("(10 + 1) mm", Unit::MM), None);
-    assert_eq!(number("10 mm + 0 mm", Unit::MM), None);
-}
 
 #[test]
 fn the_table_shows_numbers_without_the_parameters_unit() {

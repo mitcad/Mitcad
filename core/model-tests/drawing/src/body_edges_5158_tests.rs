@@ -122,8 +122,6 @@ fn two_boxes() -> Document<MockKernel> {
 /// The cavities of the two boxes and the boxes themselves, in the model.
 const CAVITY_A: [[f64; 3]; 2] = [[2.0, 2.0, 2.0], [38.0, 28.0, 18.0]];
 const CAVITY_B: [[f64; 3]; 2] = [[62.0, 2.0, 2.0], [98.0, 28.0, 18.0]];
-const BOX_A: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [40.0, 30.0, 20.0]];
-const BOX_B: [[f64; 3]; 2] = [[60.0, 0.0, 0.0], [100.0, 30.0, 20.0]];
 
 /// The hidden lines of view `id`'s group `group`: how many lie in each
 /// box's cavity, and whether every one lies in one of them.
@@ -191,56 +189,9 @@ fn a_body_s_hidden_edges_draw_its_hidden_lines_alone() {
     );
     assert!(view(&doc, 1)["body_edges"].as_array().unwrap().is_empty());
     assert_eq!(hidden_in(&doc, 1, "view-front"), (0, 0, true));
-}
 
-#[test]
-fn a_body_s_hidden_edges_cleared_drop_its_hidden_lines_only() {
-    let mut doc = two_boxes();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"hidden_lines": true}}),
-    );
-    let (in_a, in_b, only) = hidden_in(&doc, 1, "view-front");
-    assert!(in_a > 0 && in_b > 0 && only);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1,
-               "body": "F2.b0", "hidden": false}),
-    );
-    let (in_a, in_b_now, only) = hidden_in(&doc, 1, "view-front");
-    assert_eq!(in_a, 0, "the cleared box's hidden lines gone");
-    assert_eq!(in_b_now, in_b, "the other box's as they were");
-    assert!(only);
-    // Use View Style: the view's own again.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1,
-               "body": "F2.b0", "reset": true}),
-    );
-    assert!(hidden_in(&doc, 1, "view-front").0 > 0);
-}
-
-#[test]
-fn a_body_s_tangent_edges_draw_its_tangent_lines_alone() {
-    let mut doc = two_boxes();
-    let a = sheet_box(&doc, 1, BOX_A[0], BOX_A[1]);
-    let b = sheet_box(&doc, 1, BOX_B[0], BOX_B[1]);
-    // Thin lines are the tangent lines here: none with Tangent Edges off.
-    assert!(drawn(&doc, "view-front", "thin").is_empty());
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1,
-               "body": "F2.b0", "tangent": true}),
-    );
-    let thin = drawn(&doc, "view-front", "thin");
-    assert!(!thin.is_empty());
-    assert!(thin.iter().all(|l| inside(l, a)), "{thin:?}");
-    assert!(!thin.iter().any(|l| inside(l, b)));
-    // Nothing hidden came with it.
-    assert_eq!(hidden_in(&doc, 1, "view-front"), (0, 0, true));
-
-    // Tangent Edges on with F2.b0's cleared: the other box's alone.
+    // Tangent Edges on in the view with F2.b0's cleared: the other box's
+    // thin lines alone.
     command(
         &mut doc,
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
@@ -251,9 +202,12 @@ fn a_body_s_tangent_edges_draw_its_tangent_lines_alone() {
         json!({"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1,
                "body": "F2.b0", "tangent": false}),
     );
+    let other = sheet_box(&doc, 1, [60.0, 0.0, 0.0], [100.0, 30.0, 20.0]);
     let thin = drawn(&doc, "view-front", "thin");
-    assert!(!thin.is_empty());
-    assert!(thin.iter().all(|l| inside(l, b)), "{thin:?}");
+    assert!(
+        !thin.is_empty() && thin.iter().all(|l| inside(l, other)),
+        "{thin:?}"
+    );
 }
 
 #[test]

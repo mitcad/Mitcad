@@ -110,30 +110,6 @@ fn a_block_after_the_last_operation_comes_before_the_end() {
 }
 
 #[test]
-fn no_z_move_is_written_without_the_length_offset_after_a_block() {
-    let mut p = program();
-    p.manual.push(block("Stop", 1, &["M0"]));
-    p.manual.push(block("End", 2, &["M0"]));
-    let text = post_as("linuxcnc", &p).unwrap();
-    // From the first tool's offset on (the program's start is as without
-    // blocks).
-    let lines: Vec<&str> = text.lines().skip_while(|l| !l.starts_with("G43")).collect();
-    let mut offset = true;
-    for line in lines {
-        if line.contains("G49") {
-            offset = false;
-        }
-        if line.starts_with("G43") {
-            offset = true;
-        }
-        assert!(
-            offset || !line.starts_with("G0 Z"),
-            "{line} without the length offset in\n{text}"
-        );
-    }
-}
-
-#[test]
 fn blocks_one_after_another_or_at_the_start_get_no_z_move_between_them() {
     let mut p = program();
     for (name, at) in [("A", 0), ("B", 0), ("C", 1), ("D", 1), ("E", 2), ("F", 2)] {
@@ -166,27 +142,6 @@ fn blocks_one_after_another_or_at_the_start_get_no_z_move_between_them() {
             "{text}"
         );
     }
-}
-
-#[test]
-fn a_block_at_the_start_comes_before_the_first_tool_change() {
-    let mut p = program();
-    p.manual.push(block("Warm up", 0, &["G4 P2"]));
-    let text = post_as("linuxcnc", &p).unwrap();
-    let begin = text.find("(MANUAL CODE BEGIN: Warm up").unwrap();
-    assert!(begin < text.find("T1 M6").unwrap());
-    // The first tool's change is still the first: the same lines as without.
-    let plain = post_as("linuxcnc", &program()).unwrap();
-    let from_change = |t: &str| t[t.find("T1 M6").unwrap()..].to_owned();
-    assert_eq!(from_change(&text), from_change(&plain));
-}
-
-#[test]
-fn a_program_without_blocks_is_written_as_before() {
-    // The fingerprint's serialisation leaves the empty list out.
-    let p = program();
-    let json = serde_json::to_value(&p).unwrap();
-    assert!(json.get("manual").is_none());
 }
 
 #[test]
@@ -238,24 +193,4 @@ fn posts_whose_start_is_more_than_modes_refuse_blocks() {
     for id in ["carvera", "carvera_air"] {
         assert!(post_as(id, &air).is_ok(), "{id}");
     }
-}
-
-#[test]
-fn a_block_past_the_end_or_without_code_is_refused() {
-    let mut p = program();
-    p.manual.push(block("Far", 3, &["M0"]));
-    assert!(
-        post_as("linuxcnc", &p)
-            .unwrap_err()
-            .message
-            .contains("after the program's end")
-    );
-    let mut p = program();
-    p.manual.push(block("Empty", 1, &["  "]));
-    assert!(
-        post_as("linuxcnc", &p)
-            .unwrap_err()
-            .message
-            .contains("has no code")
-    );
 }

@@ -14,13 +14,18 @@
 // a drag or a gesture, or pressed while a popup is open, opens no menu, and
 // a menu opened by the keys highlights its first entry without opening its
 // submenu (mitcad#4101); Alt+E's submenu opens in the same call as the ☰
-// menu (mitcad#4208); what Repeat can remember and in which environment
+// menu (mitcad#4208); the ☰ menu, its menus and their submenus from A to Z
+// while Sort menus alphabetically is on, as the popups show them, also
+// where File and ? open theirs (mitcad#7914); what Repeat can remember and in which environment
 // (mitcad#4632).
 #include "UnitTests.hpp"
 #include "framework/EnterRepeat.hpp"
 #include "framework/MenuBarReveal.hpp"
+#include "framework/MenuSort.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <utility>
 
 #include <QAction>
 #include <QApplication>
@@ -30,6 +35,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -455,6 +461,128 @@ void submenuTests() {
   CHECK(!menu->isVisible());
 }
 
+// The entries of an open menu from its top down, where the popup draws
+// them, "-" a separator.
+QStringList shownOrder(const QMenu& menu) {
+  QList<QAction*> shown;
+  for (QAction* action : menu.actions()) {
+    if (action->isVisible()) {
+      shown.append(action);
+    }
+  }
+  std::stable_sort(shown.begin(), shown.end(), [&menu](QAction* a, QAction* b) {
+    return menu.actionGeometry(a).top() < menu.actionGeometry(b).top();
+  });
+  QStringList entries;
+  for (const QAction* action : std::as_const(shown)) {
+    entries << (action->isSeparator() ? QStringLiteral("-") : mitcad::menuSortLabel(action->text()));
+  }
+  return entries;
+}
+
+// Sort menus alphabetically and the ☰ menu (mitcad#7914, GitHub
+// mitcad/Mitcad#2087): off, on and off again, in one window: the headings,
+// View with its nested Panels, and File and Help opened directly; the menu
+// bar keeps its order, so Alt+V still opens View beside the ☰ menu.
+void sortedSubmenuTests() {
+  QMenuBar bar;
+  const auto addMenu = [&bar](const char* title) {
+    QMenu* menu = bar.addMenu(QString::fromLatin1(title));
+    mitcad::orderMenuWhenShown(menu); // before it is filled, as the window does
+    return menu;
+  };
+  QMenu* file = addMenu("&File");
+  file->addAction(QStringLiteral("&New Design…"));
+  file->addAction(QStringLiteral("&Open…"));
+  file->addSeparator();
+  QAction* closeDesign = file->addAction(QStringLiteral("&Close"));
+  QMenu* edit = addMenu("&Edit");
+  edit->addAction(QStringLiteral("&Undo"));
+  QMenu* view = addMenu("&View");
+  QAction* fit = view->addAction(QStringLiteral("&Fit"));
+  view->addAction(QStringLiteral("&Zoom to Scale…"));
+  QMenu* panels = view->addMenu(QStringLiteral("&Panels"));
+  mitcad::orderMenuWhenShown(panels);
+  panels->addAction(QStringLiteral("Timeline"));
+  panels->addAction(QStringLiteral("Browser"));
+  view->addSeparator();
+  view->addAction(QStringLiteral("&Annotations…"));
+  QMenu* help = addMenu("&Help");
+  help->addAction(QStringLiteral("&User Guide"));
+  help->addSeparator();
+  help->addAction(QStringLiteral("&About MitCad"));
+  int fits = 0;
+  QObject::connect(fit, &QAction::triggered, &bar, [&fits] { ++fits; });
+
+  mitcad::MenuBarButton button(&bar, 16);
+  auto* menu = button.findChild<QMenu*>(QStringLiteral("menuBarButtonMenu"));
+  CHECK(menu != nullptr);
+  if (menu == nullptr) {
+    return;
+  }
+  const QStringList headings{QStringLiteral("File"), QStringLiteral("Edit"), QStringLiteral("View"),
+                             QStringLiteral("Help")};
+  const auto checkConfigured = [&] {
+    button.openMenu(); // Alt alone
+    CHECK(shownOrder(*menu) == headings);
+    CHECK(menu->activeAction() == file->menuAction());
+    button.openMenu(view); // Alt+V
+    CHECK(view->isVisible());
+    CHECK((shownOrder(*view) == QStringList{QStringLiteral("Fit"), QStringLiteral("Zoom to Scale…"),
+                                            QStringLiteral("Panels"), QStringLiteral("-"),
+                                            QStringLiteral("Annotations…")}));
+    view->hide();
+    menu->hide();
+    file->popup(QPoint(0, 0)); // the title row's File
+    CHECK((shownOrder(*file) == QStringList{QStringLiteral("New Design…"), QStringLiteral("Open…"),
+                                            QStringLiteral("-"), QStringLiteral("Close")}));
+    file->hide();
+  };
+
+  mitcad::saveSortMenus(false);
+  checkConfigured();
+
+  mitcad::saveSortMenus(true);
+  button.openMenu();
+  CHECK((shownOrder(*menu) == QStringList{QStringLiteral("Edit"), QStringLiteral("File"), QStringLiteral("Help"),
+                                          QStringLiteral("View")}));
+  CHECK(menu->activeAction() == edit->menuAction());
+  CHECK(!edit->isVisible());
+  button.openMenu(view);
+  CHECK(menu->activeAction() == view->menuAction());
+  CHECK(view->isVisible());
+  CHECK((shownOrder(*view) == QStringList{QStringLiteral("Annotations…"), QStringLiteral("Fit"),
+                                          QStringLiteral("Panels"), QStringLiteral("Zoom to Scale…")}));
+  // A nested submenu, opened by the arrow key.
+  view->setActiveAction(panels->menuAction());
+  QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+  QCoreApplication::sendEvent(view, &right);
+  CHECK(panels->isVisible());
+  CHECK((shownOrder(*panels) == QStringList{QStringLiteral("Browser"), QStringLiteral("Timeline")}));
+  panels->hide();
+  // A moved command runs its own action.
+  view->setActiveAction(fit);
+  QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+  QCoreApplication::sendEvent(view, &enter);
+  CHECK(fits == 1);
+  view->hide();
+  menu->hide();
+  // File and Help opened by their own buttons: the same menus.
+  file->popup(QPoint(0, 0));
+  mitcad::activateFirstEntry(*file);
+  CHECK((shownOrder(*file) == QStringList{QStringLiteral("Close"), QStringLiteral("New Design…"),
+                                          QStringLiteral("Open…")}));
+  CHECK(file->activeAction() == closeDesign);
+  file->hide();
+  help->popup(QPoint(0, 0));
+  CHECK((shownOrder(*help) == QStringList{QStringLiteral("About MitCad"), QStringLiteral("User Guide")}));
+  help->hide();
+  CHECK(mitcad::menuBarEntries(bar) == headings);
+
+  mitcad::saveSortMenus(false);
+  checkConfigured();
+}
+
 } // namespace
 
 int menuBarTests() {
@@ -479,6 +607,7 @@ int menuBarTests() {
   gestureTests();
   firstEntryTests();
   submenuTests();
+  sortedSubmenuTests();
   QSettings().remove(MenuBarSettings::settingsKey());
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);

@@ -21,6 +21,8 @@
 #include <QtLogging>
 
 #include "../framework/ModelMessages.hpp"
+#include "../framework/NoticeLevel.hpp"
+#include "../library/KeptThreads.hpp"
 #include "../mcp/LogNames.hpp"
 
 namespace mitcad {
@@ -66,7 +68,7 @@ ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, Rep
                                                QWidget* parent)
     : QDialog(parent), m_run(std::move(run)), m_lastError(std::move(lastError)), m_setup(std::move(setup)) {
   setObjectName(QStringLiteral("replaceComponentDialog"));
-  setWindowTitle(tr("Replace Component"));
+  setWindowTitle(tr("Replace %1").arg(m_setup.occurrenceName)); // mitcad#7662
   auto* layout = new QVBoxLayout(this);
   auto* intro = new QLabel(tr("Replaces %1 with another design, a STEP, IGES or circuit board file, a library part "
                               "or another component. Joints, constraints, sketches and the other features that use "
@@ -449,6 +451,11 @@ void ReplaceComponentDialog::preview() {
   const int unmatched = answer.value(QStringLiteral("unmatched")).toInt();
   QStringList lines;
   lines << tr("%1 is in its place in %n occurrence(s).", "", occurrences).arg(name);
+  // Its threads that stay cosmetic with Modeled Threads (mitcad#7715).
+  if (const QString kept = keptThreadsText(answer); !kept.isEmpty()) {
+    lines << noticeLevelText(NoticeLevel::Warning, kept);
+    qDebug().noquote() << QStringLiteral("Replace Component preview threads: %1").arg(logname::text(kept));
+  }
   if (references.isEmpty()) {
     lines << tr("No joint, constraint or other feature uses the replaced component's geometry.");
   }

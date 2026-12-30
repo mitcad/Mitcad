@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Topology studies in the Simulate workspace (mitcad#3281, app/COMMANDS.md "The
 # Simulate workspace: topology studies"), the input script of
-# tools/ui-simulate-topology-test.sh and app.ui-windows-simulate-topology,
-# on tools/ui-scripts/simulate-topology.json (a 100 x 20 x 10 block and the
+# tools/ui-simulate-topology-test.sh, on
+# tools/ui-scripts/simulate-topology.json (a 100 x 20 x 10 block and the
 # material Shop steel):
 #
 #   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type

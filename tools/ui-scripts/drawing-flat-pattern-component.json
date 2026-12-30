@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-flat-pattern-component.mitcad-ui (mitcad#7661): an assembly whose one sheet-metal body, Plate (F3.b0), is in the component Bracket (C1, Bracket:1, O1), turned and far from the design's origin: the L of drawing-flat-pattern-view.json (t = 2, r = 3, K = 0.3; a 35 x 20 Face F3; a 90 degree Flange F4 on its edge at x = 5, tangent length 15, inside). Its Flat Pattern is 50.654866776461628 x 20; placed at 1:1 with its middle at (150, 150) on the sheet, its bend line runs at x = 142.5. The design's own Drawing1 (D1, A3) has the assembly's overview on Sheet1. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Bracket", "transform": {"translation": [900, -400, 250], "rotation": {"axis": [0, 0, 1], "angle": 0.6}}},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 0, "end": 0}}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}},
+  {"cmd": "rename_body", "uid": "F3.b0", "name": "Plate"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [90, 220], "scale": "1:1"}
+]

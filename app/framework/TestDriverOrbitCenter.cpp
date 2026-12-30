@@ -123,6 +123,7 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("expect-view-orbit-center") ||
                        name == QLatin1String("capture-view-point") || name == QLatin1String("expect-view-point") ||
                        name == QLatin1String("capture-view-place") || name == QLatin1String("click-view-point") ||
+                       name == QLatin1String("click-view-point-now") ||
                        name == QLatin1String("drag-view-point") || name == QLatin1String("tooltip-view-point") ||
                        name == QLatin1String("drag-logged-to-view-point") ||
                        name == QLatin1String("drag-logged-to-view-point-now") ||
@@ -603,6 +604,8 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
   // <dy> [button] [mods]: at the model point's place in the view;
   // click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]: dx, dy
   // logical pixels from it (beside an outline, mitcad#3583).
+  // click-view-point-now: click-view-point while a job computes the model
+  // (mitcad#7526).
   const bool drag = name == QLatin1String("drag-view-point");
   const bool offset = name == QLatin1String("click-view-point-offset");
   const std::optional<gp_Pnt> point = pointArg(a.at(0));
@@ -657,6 +660,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"capture-view-place", 3, 3, TestDriver::kIdle},
     {"expect-view-point", 4, 4, TestDriver::kIdle},
     {"click-view-point", 1, 3, TestDriver::kInputOfMain},
+    // The same while a job computes the model (mitcad#7526).
+    {"click-view-point-now", 1, 3, TestDriver::kPlain},
     {"drag-view-point", 3, 5, TestDriver::kInputOfMain},
     // A tooltip at a model point (mitcad#2265).
     {"tooltip-view-point", 1, 1, TestDriver::kInputOfMain},

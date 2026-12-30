@@ -47,6 +47,11 @@ pub(super) struct FacesQuery {
     offset: Option<usize>,
     #[serde(default)]
     limit: Option<usize>,
+    /// Without a filter, `offset` or `limit`: a body of more faces than
+    /// this answers the first ones as a page with a hint (mitcad#7465: what
+    /// MCP asks for).
+    #[serde(default)]
+    most: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -77,6 +82,9 @@ pub(super) struct EdgesQuery {
     offset: Option<usize>,
     #[serde(default)]
     limit: Option<usize>,
+    /// As the faces query's (mitcad#7465).
+    #[serde(default)]
+    most: Option<usize>,
 }
 
 impl FacesQuery {
@@ -137,6 +145,20 @@ fn answer(paged: bool, key: &str, items: Vec<Value>, total: usize, offset: Optio
     let mut value = json!({"total": total, "offset": offset.unwrap_or(0)});
     value[key] = Value::Array(items);
     value
+}
+
+/// How many of a body's `count` items a plain request answers when it is
+/// asked for no more than `most` of them; None when it answers them all.
+fn cut_at(paged: bool, most: Option<usize>, count: usize) -> Option<usize> {
+    most.filter(|most| !paged && count > *most)
+}
+
+/// What to ask next, beside the first items of a longer list.
+fn hint(shown: usize, key: &str, filters: &str) -> Value {
+    json!(format!(
+        "the first {shown} of the body's {key}: narrow them with {filters}, take geometry: true \
+         to see where each is, or read on with offset and limit"
+    ))
 }
 
 fn check_range(what: &str, min: Option<f64>, max: Option<f64>) -> Result<(), ApiError> {
@@ -450,7 +472,8 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
                     })
             })
             .collect();
-        let chosen = page(&matched, query.offset, query.limit);
+        let cut = cut_at(query.paged(), query.most, faces.len());
+        let chosen = page(&matched, query.offset, query.limit.or(cut));
         if !filtered {
             recognise_faces(kernel, shape, &mut faces, &mut surfaces, Some(chosen));
         }
@@ -462,7 +485,7 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
         } else {
             None
         };
-        let paged = query.paged();
+        let paged = query.paged() || cut.is_some();
         let items = chosen
             .iter()
             .enumerate()
@@ -480,7 +503,11 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
                 value
             })
             .collect();
-        Ok(answer(paged, "faces", items, matched.len(), query.offset))
+        let mut value = answer(paged, "faces", items, matched.len(), query.offset);
+        if let Some(shown) = cut {
+            value["hint"] = hint(shown, "faces", "normal or surface");
+        }
+        Ok(value)
     }
 
     fn edges_json(&self, query: &EdgesQuery) -> Result<Value, ApiError> {
@@ -580,7 +607,8 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
                     && between(edge.name.as_ref())
             })
             .collect();
-        let chosen = page(&matched, query.offset, query.limit);
+        let cut = cut_at(query.paged(), query.most, edges.len());
+        let chosen = page(&matched, query.offset, query.limit.or(cut));
         if !filtered {
             recognise_edges(kernel, shape, &mut edges, &mut curves, Some(chosen));
         }
@@ -592,7 +620,7 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
         } else {
             None
         };
-        let paged = query.paged();
+        let paged = query.paged() || cut.is_some();
         let items = chosen
             .iter()
             .enumerate()
@@ -610,6 +638,10 @@ impl<K: Kernel> FaceListsOps<K> for Document<K> {
                 value
             })
             .collect();
-        Ok(answer(paged, "edges", items, matched.len(), query.offset))
+        let mut value = answer(paged, "edges", items, matched.len(), query.offset);
+        if let Some(shown) = cut {
+            value["hint"] = hint(shown, "edges", "curve, radius or between (surface types)");
+        }
+        Ok(value)
     }
 }

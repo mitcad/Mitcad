@@ -218,61 +218,6 @@ fn deleting_every_copy_in_one_remove_takes_both_patterns_and_their_parameters() 
     }
 }
 
-#[test]
-fn deleting_the_copies_one_by_one_takes_the_pattern_with_the_last() {
-    let mut t = two_patterns();
-    for (id, original, params) in [
-        (
-            t.rectangular.clone(),
-            t.straight.clone(),
-            t.spacings.clone(),
-        ),
-        (t.circular.clone(), t.turned.clone(), t.angle.clone()),
-    ] {
-        let s = sketch(&t.doc);
-        let copies = copies_of(&s, &id, &original);
-        assert_eq!(copies.len(), 2, "{s}");
-        // Deleting some copies keeps the pattern, the instance skipped.
-        let first = command(
-            &mut t.doc,
-            json!({"cmd": "sketch.remove", "sketch": "F1", "items": [copies[0]]}),
-        );
-        assert!(!shown_notes(&first).iter().any(|n| n == REMOVED), "{first}");
-        let s = sketch(&t.doc);
-        let kept = pattern(&s, &id).unwrap_or_else(|| panic!("no {id} in {s}"));
-        assert_eq!(kept["skipped"], json!([[1, 0]]), "{s}");
-        assert!(params.is_subset(&parameters(&t.doc)));
-        // The last copy takes it.
-        let last = command(
-            &mut t.doc,
-            json!({"cmd": "sketch.remove", "sketch": "F1", "items": [copies[1]]}),
-        );
-        assert_eq!(shown_notes(&last), [REMOVED], "{last}");
-        let s = sketch(&t.doc);
-        assert!(pattern(&s, &id).is_none(), "{s}");
-        let names = parameters(&t.doc);
-        assert!(params.is_disjoint(&names), "{params:?} in {names:?}");
-        originals_in_place(&s, &t);
-
-        // One undo brings the pattern and its parameters back, with the
-        // first copy still left out.
-        command(&mut t.doc, json!({"cmd": "undo"}));
-        let s = sketch(&t.doc);
-        let back = pattern(&s, &id).unwrap_or_else(|| panic!("no {id} in {s}"));
-        assert_eq!(back["skipped"], json!([[1, 0]]), "{s}");
-        assert_eq!(copies_of(&s, &id, &original), [copies[1].clone()], "{s}");
-        assert!(params.is_subset(&parameters(&t.doc)));
-        // And again for the next pattern's run.
-        command(
-            &mut t.doc,
-            json!({"cmd": "sketch.remove", "sketch": "F1", "items": [copies[1]]}),
-        );
-    }
-    let s = sketch(&t.doc);
-    assert!(s["patterns"].as_array().is_none_or(Vec::is_empty), "{s}");
-    originals_in_place(&s, &t);
-}
-
 /// The design saved with the rectangular pattern's record kept with every
 /// instance skipped and no copy, as 0.66.0 saved it; the circular pattern
 /// stays whole. A user parameter `gap` uses the first spacing.

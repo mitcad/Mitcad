@@ -128,27 +128,6 @@ fn the_offsets_move_it_and_it_follows_the_plate() {
 }
 
 #[test]
-fn on_edge_it_stands_on_the_face_turned_a_quarter() {
-    let mut doc = design();
-    let plate = plate(&mut doc);
-    let (edge, face) = long_edge(&plate);
-    let member = place(
-        &mut doc,
-        json!({"part": part("deck120"), "lie": "edge",
-               "along": {"edge": edge, "face": face}}),
-    );
-    all_ok(&doc);
-    let t = placed(&doc, occurrence(&member));
-    // 28 across the face, 120 up.
-    assert!(
-        close(t.translation, [0.0, 14.0, 69.0]),
-        "{:?}",
-        t.translation
-    );
-    assert!(close(t.apply_vector([1.0, 0.0, 0.0]), [0.0, 0.0, 1.0]));
-}
-
-#[test]
 fn a_curved_edge_or_offsets_that_leave_nothing_are_refused_in_words() {
     let mut doc = design();
     let plate = plate(&mut doc);

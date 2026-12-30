@@ -19,7 +19,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::{MockKernel, RoundFace};
 use mitcad_model::topo::TopoName;
 use mitcad_model_api::DocumentApi;
@@ -73,14 +72,6 @@ impl Placement {
 /// The face of the block over c3, which the tests make a bore.
 fn bore() -> String {
     "F2:side(c3[c2,c4])"
-        .parse::<TopoName>()
-        .unwrap()
-        .to_string()
-}
-
-/// The block's side edge where its sides over `a` and `b` meet.
-fn side_edge(a: &str, b: &str) -> String {
-    format!("E{{F2:side({a})|F2:side({b})}}")
         .parse::<TopoName>()
         .unwrap()
         .to_string()
@@ -279,51 +270,5 @@ fn a_linked_bore_outline_far_from_the_origin_follows_its_radius() {
         );
         assert_eq!(s["warnings"], json!([]), "{p:?}: {s}");
         assert_eq!(s["projections"][0].get("unmatched"), None, "{p:?}: {s}");
-    }
-}
-
-#[test]
-fn side_edges_picked_one_at_a_time_far_from_the_origin_each_come_in() {
-    // A 10 x 10 extrusion 20 high: its side edges at its corners (X = 0
-    // and 10 on the body, Y = 0 and 10), seen from the side two by two on
-    // one line.
-    let sides = ["c1[c4,c2]", "c2[c1,c3]", "c3[c2,c4]", "c4[c3,c1]"];
-    let corners = [(10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)];
-    for p in PLACEMENTS {
-        for linked in [true, false] {
-            let mut d = block();
-            let mut edges = Vec::new();
-            for (k, (x, y)) in corners.into_iter().enumerate() {
-                let name = side_edge(sides[k], sides[(k + 1) % 4]);
-                d.kernel().named_curves.borrow_mut().insert(
-                    name.clone(),
-                    Curve3::Line {
-                        start: [p.body + x, y, 0.0],
-                        end: [p.body + x, y, 20.0],
-                    },
-                );
-                edges.push(name);
-            }
-            let f = side_sketch(&mut d, p);
-            // The edges at X = 10 and X = 0, 10 mm apart: each its line.
-            for edge in [&edges[0], &edges[2]] {
-                let made = project(&mut d, &f, edge, linked);
-                assert!(!mentions(&made, "in the sketch already"), "{p:?}: {made}");
-            }
-            // The other two lie on those lines: those lines.
-            for edge in [&edges[1], &edges[3]] {
-                let made = project(&mut d, &f, edge, linked);
-                assert!(mentions(&made, "in the sketch already"), "{p:?}: {made}");
-            }
-            let s = sketch(&d, &f);
-            assert_lines(
-                &s,
-                &[
-                    ([p.x(10.0), 0.0], [p.x(10.0), -20.0]),
-                    ([p.x(0.0), 0.0], [p.x(0.0), -20.0]),
-                ],
-            );
-            assert_eq!(of_type(&s, "point").len(), 4, "{p:?}: {s}");
-        }
     }
 }

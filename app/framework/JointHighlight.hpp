@@ -109,4 +109,10 @@ QString jointCardText(const JointHighlight& joint, const std::function<QString(c
 // ("joint frame").
 QString drawnJointGeometry();
 
+// The geometry of an item that stands for a mount by its joint (mitcad#7935:
+// one without holes and hardware, which has no faces of its own): a feature
+// item of the joint, its name the path of the mounted component's occurrence,
+// its occurrence the one that places the joint's component ("mount joint").
+QString mountJointGeometry();
+
 } // namespace mitcad

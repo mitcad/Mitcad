@@ -12,8 +12,7 @@
 # Extrude's Distance lists depth as this field's value, kept as a user
 # parameter; depth * 2 gives the distance a new parameter of 20 mm and
 # leaves depth a user parameter at 10 mm, as the preview and the status bar
-# say. The steps are tools/ui-scripts/feature-own-parameter.mitcad-ui,
-# which tools/ui-windows-feature-own-parameter-test.ps1 runs on Windows.
+# say. The steps are tools/ui-scripts/feature-own-parameter.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feature-own-parameter-test.sh
@@ -23,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-feature-own-parameter.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-feature-own-parameter.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/feature-own-parameter.mitcad-ui

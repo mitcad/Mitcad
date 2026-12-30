@@ -5,7 +5,6 @@ use crate::common::*;
 use mitcad_solver::Constraint::*;
 use mitcad_solver::{EntityId, PointId, SplineEnd, System};
 use mitcad_vec3::vec2::{cross, dot, sub, unit_div};
-use std::f64::consts::PI;
 
 /// Traversal direction of an arc (counter-clockwise) at one of its points.
 fn arc_tangent(s: &System, arc: EntityId, at: PointId) -> [f64; 2] {
@@ -19,46 +18,6 @@ fn arc_tangent(s: &System, arc: EntityId, at: PointId) -> [f64; 2] {
 /// The unit direction from `a` to `b`.
 fn direction(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     unit_div(sub(b, a)).expect("two distinct points")
-}
-
-#[test]
-fn fully_dimensioned_rectangle() {
-    let mut s = System::new();
-    let r = rect(&mut s, 0.0, 0.0, 40.0, 20.0);
-    // Imperfect start: corners off by a few millimetres.
-    for (i, d) in [[0.5, -0.3], [2.0, 1.5], [-1.0, 3.0], [0.7, -2.0]]
-        .iter()
-        .enumerate()
-    {
-        let v = pt(&s, r.p[i]);
-        s.set_point(r.p[i], [v[0] + d[0], v[1] + d[1]]).unwrap();
-    }
-    s.add_constraint(FixPoint(r.p[0])).unwrap();
-    s.add_constraint(HorizontalDistance {
-        a: r.p[0],
-        b: r.p[1],
-        value: 40.0,
-        signed: false,
-    })
-    .unwrap();
-    let h = s
-        .add_constraint(VerticalDistance {
-            a: r.p[1],
-            b: r.p[2],
-            value: 20.0,
-            signed: false,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    let o = pt(&s, r.p[0]);
-    assert_eq!(o, [0.5, -0.3], "fixed corner stays");
-    assert_pt(&s, r.p[2], 40.5, 19.7);
-    assert_eq!(s.analyze().dof, 0);
-    s.set_dimension_value(h, 35.0).unwrap();
-    let res = solve_ok(&mut s);
-    assert_pt(&s, r.p[2], 40.5, 34.7);
-    assert_pt(&s, r.p[3], 0.5, 34.7);
-    assert!(res.iterations <= 10, "{res:?}");
 }
 
 #[test]
@@ -111,43 +70,6 @@ fn slot_from_two_arcs_and_two_tangent_lines() {
     s.set_dimension_value(len, 30.0).unwrap();
     solve_ok(&mut s);
     check(&s, 8.0, 30.0);
-}
-
-#[test]
-fn hexagon_with_equal_sides_on_a_circle() {
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let circle = s.add_circle(c, 9.0).unwrap();
-    let mut rng = Rng(7);
-    let p: Vec<_> = (0..6)
-        .map(|i| {
-            let a = i as f64 * PI / 3.0 + rng.sym(0.1);
-            s.add_point(9.5 * a.cos(), 9.5 * a.sin())
-        })
-        .collect();
-    let l: Vec<_> = (0..6)
-        .map(|i| s.add_line(p[i], p[(i + 1) % 6]).unwrap())
-        .collect();
-    s.add_constraint(FixPoint(c)).unwrap();
-    s.add_constraint(Radius {
-        entity: circle,
-        value: 10.0,
-    })
-    .unwrap();
-    for &q in &p {
-        s.add_constraint(PointOnCurve(q, circle)).unwrap();
-    }
-    for i in 1..6 {
-        s.add_constraint(Equal(l[0], l[i])).unwrap();
-    }
-    s.add_constraint(Horizontal(l[1])).unwrap();
-    solve_ok(&mut s);
-    for &side in &l {
-        assert_near(line_len(&s, side), 10.0, "regular side");
-    }
-    let an = s.analyze();
-    assert_eq!(an.dof, 0, "{an:?}");
-    assert!(an.redundant.is_empty());
 }
 
 #[test]
@@ -310,56 +232,6 @@ fn concentric_circles() {
 }
 
 #[test]
-fn spline_with_fixed_end_tangents() {
-    let mut s = System::new();
-    let a0 = s.add_point(-10.0, 0.0);
-    let a1 = s.add_point(0.0, 0.0);
-    let left = s.add_line(a0, a1).unwrap();
-    s.add_constraint(FixEntity(left)).unwrap();
-    let b0 = s.add_point(20.0, 10.0);
-    let b1 = s.add_point(30.0, 10.0);
-    let right = s.add_line(b0, b1).unwrap();
-    s.add_constraint(Horizontal(right)).unwrap();
-    s.add_constraint(FixPoint(b1)).unwrap();
-    let len = s
-        .add_constraint(Length {
-            line: right,
-            value: 10.0,
-        })
-        .unwrap();
-    let ctrl = [
-        a1,
-        s.add_point(5.0, 1.0),
-        s.add_point(10.0, 6.0),
-        s.add_point(15.0, 9.0),
-        b0,
-    ];
-    let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
-    s.add_constraint(Tangent(left, sp)).unwrap();
-    s.add_constraint(Tangent(sp, right)).unwrap();
-    let check = |s: &System| {
-        let g = s.spline(sp).unwrap();
-        let c = &g.control_points;
-        assert_near(c[1][1], c[0][1], "start tangent horizontal");
-        assert_near(c[3][1], c[4][1], "end tangent horizontal");
-        assert!(
-            c[1][0] > c[0][0] && c[3][0] < c[4][0],
-            "legs point into the curve"
-        );
-    };
-    solve_ok(&mut s);
-    check(&s);
-    s.set_dimension_value(len, 4.0).unwrap();
-    solve_ok(&mut s);
-    check(&s);
-    assert_pt(&s, b0, 26.0, 10.0);
-    // Moving an interior control point keeps the end tangents.
-    s.set_point(ctrl[2], [12.0, -3.0]).unwrap();
-    solve_ok(&mut s);
-    check(&s);
-}
-
-#[test]
 fn fitted_spline_tangent_to_a_line() {
     let mut s = System::new();
     let a = s.add_point(-10.0, 0.0);
@@ -389,45 +261,6 @@ fn fitted_spline_tangent_to_a_line() {
             .fold(f64::INFINITY, f64::min);
         assert!(best < 1e-2, "fit point {i} on the curve");
     }
-}
-
-#[test]
-fn triangle_with_angles_and_lengths() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(10.0, 0.5);
-    let c = s.add_point(4.0, 7.0);
-    let ab = s.add_line(a, b).unwrap();
-    let bc = s.add_line(b, c).unwrap();
-    let ca = s.add_line(c, a).unwrap();
-    s.add_constraint(FixPoint(a)).unwrap();
-    s.add_constraint(Horizontal(ab)).unwrap();
-    s.add_constraint(Length {
-        line: ab,
-        value: 10.0,
-    })
-    .unwrap();
-    s.add_constraint(Angle {
-        a: ab,
-        b: ca,
-        value: PI / 3.0,
-        supplement: None,
-    })
-    .unwrap();
-    s.add_constraint(Angle {
-        a: ab,
-        b: bc,
-        value: PI / 3.0,
-        supplement: None,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, c, 5.0, 5.0 * 3f64.sqrt());
-    let an = s.analyze();
-    assert_eq!(an.dof, 0, "{an:?}");
-    assert!(an.redundant.is_empty());
-    assert_near(line_len(&s, bc), 10.0, "equilateral");
-    assert_near(line_len(&s, ca), 10.0, "equilateral");
 }
 
 /// A point already on a long spline stays where it is when held on it

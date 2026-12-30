@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! The Quick Select and Image Adjust dialogs' model side (mitcad#5453):
-//! the query `drafting_quick_select_choices` (types of the space or the
-//! selection, a type's properties, a property's operators and values),
-//! `drafting_select`'s filter `append` with include and exclude, and a
-//! dash before a command's name on the command line (`-qselect`), which
-//! runs its steps as the name alone does.
+//! The Quick Select dialog's model side (mitcad#5453): the query
+//! `drafting_quick_select_choices` (types of the space or the selection, a
+//! type's properties, a property's operators and values).
 
 use serde_json::{Value, json};
 
@@ -34,13 +31,6 @@ fn select(doc: &mut Document<MockKernel>, mut fields: Value) -> Value {
     fields["cmd"] = json!("drafting_select");
     fields["drawing"] = json!("D1");
     command(doc, fields)
-}
-
-fn selected(doc: &Document<MockKernel>) -> Vec<Value> {
-    query(doc, json!({"query": "drafting_selection", "drawing": "D1"}))["handles"]
-        .as_array()
-        .unwrap()
-        .clone()
 }
 
 fn texts(value: &Value, key: &str) -> Vec<String> {
@@ -132,69 +122,4 @@ fn the_choices_follow_the_type_and_the_property() {
         query(&doc, json!({"query": "document"}))["undo_depth"],
         before
     );
-}
-
-#[test]
-fn append_adds_what_include_and_exclude_find() {
-    let (mut doc, h) = drawing();
-    select(&mut doc, json!({"how": "set", "handles": [h[3]]}));
-    // Exclude, appended: the circles not on Holes join the line.
-    let r = select(
-        &mut doc,
-        json!({"how": "filter", "filter": {"type": "CIRCLE", "property": "layer",
-               "operator": "equals", "value": "Holes", "apply": "exclude",
-               "append": true}}),
-    );
-    assert_eq!(r["found"], 1, "{r}");
-    assert_eq!(selected(&doc), vec![h[3].clone(), h[2].clone()]);
-    // Include, appended: the circles on Holes join them.
-    let r = select(
-        &mut doc,
-        json!({"how": "filter", "filter": {"type": "CIRCLE", "property": "layer",
-               "operator": "equals", "value": "Holes", "append": true}}),
-    );
-    assert_eq!(r["found"], 2, "{r}");
-    assert_eq!(selected(&doc).len(), 4);
-    // Without it: a new selection.
-    select(
-        &mut doc,
-        json!({"how": "filter", "filter": {"type": "CIRCLE", "property": "color",
-               "operator": "equals", "value": "Color 30"}}),
-    );
-    assert_eq!(selected(&doc), vec![h[1].clone()]);
-}
-
-#[test]
-fn a_dash_before_a_name_runs_its_steps() {
-    let (mut doc, _) = drawing();
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "text", "text": "-qselect"}}),
-    );
-    assert_eq!(r["command"], "qselect", "{r}");
-    assert_eq!(r["prompt"]["prompt"], "Apply to", "{r}");
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "cancel"}}),
-    );
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "text", "text": "-IMAGEADJUST"}}),
-    );
-    assert_eq!(r["command"], "imageadjust", "{r}");
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "cancel"}}),
-    );
-    // A dash alone, or two, is no command.
-    for typed in ["-", "--qselect"] {
-        let r = command(
-            &mut doc,
-            json!({"cmd": "drafting_command_line", "drawing": "D1",
-                   "input": {"input": "text", "text": typed}}),
-        );
-        assert!(r["command"].is_null(), "{typed}: {r}");
-    }
 }

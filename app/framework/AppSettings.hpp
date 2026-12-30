@@ -108,6 +108,11 @@ struct GeneralSettings {
   // With no saved value, MITCAD_DESIGN_LOCKS=0 turns it off: the UI test
   // libraries set it, as their tests count files and kill MitCad.
   bool lockDesigns = true;
+  // Follow the initial folder (mitcad#7912; the setting
+  // documents/followInitialFolder, off by default): Save As and Export start
+  // in the folder the design was first saved in (framework/InitialFolder.hpp)
+  // rather than in the one their dialogs last used.
+  bool followInitialFolder = false;
   // Idle after (mitcad#6378; the setting documents/idleMinutes): this long
   // without a key, a click or a command, and a design's Active time in
   // Design Properties stops until the next one (app/files/WorkTime.hpp).

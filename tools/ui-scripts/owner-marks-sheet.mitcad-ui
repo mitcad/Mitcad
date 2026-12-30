@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: MIT
+# A picked wall of a sheet metal body marks the feature that made that wall
+# (mitcad#7818, app/COMMANDS-2.md "Selection"), on owner-marks-sheet.json: a
+# sheet F3.b0 with three Corner Rounds of their own (F4, F5, F6), a Corner
+# Chamfer F7 whose wall a slot splits, and a second sheet F11.b0, hidden at
+# first, with an Extrude Cut F15 across its bend:
+#   1. From the front: the rounds F4 and F5 mark their own features; a wall
+#      along the sheet's sketch marks SheetFace1; Ctrl+click adds a round's
+#      mark to it. Nothing is selected in the timeline.
+#   2. From the right: the third round, of 1.035 in, marks F6, also after
+#      the first corner's radius was edited; Esc clears the mark.
+#   3. From the back: a piece of the chamfer's split wall marks F7.
+#   4. The second sheet: the cut's wall in the bend marks Extrude1.
+#   5. The three rounds again in the History list, whose rows take the marks.
+# Esc clears the selection before each view.fit, which frames what is
+# selected when something is.
+# Run by tools/ui-owner-marks-test.sh (Linux), Docked and Floating.
+expect-ever 'View area'
+wait-idle
+
+# 1. From the front.
+command view.front
+wait-idle
+command view.fit
+wait-idle
+idle-pick-places
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F4:sheet_curve[(][0-9]+[)][)] at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F4 SheetCornerRound1$'
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F5:sheet_curve[(][0-9]+[)][)] at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F5 SheetCornerRound2$'
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F2:sheet_curve[(]c1[[]c4,c2[]][)][)] at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F3 SheetFace1$'
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F5:sheet_curve[(][0-9]+[)][)] at ' ctrl
+expect-selection 2 0
+wait-log '^Timeline owner marks: F3 SheetFace1, F5 SheetCornerRound2$'
+wait-idle
+expect-no-log '^Timeline selected: F'
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+
+# 2. From the right: the reported corner, before and after another's edit.
+command view.right
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F6:sheet_curve[(][0-9]+[)][)] at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F6 SheetCornerRound3$'
+wait-idle
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+model-command '{"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_corner_round","body":"F3.b0","corners":[{"panel":{"feature":"F3","slot":0},"incoming":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"},"outgoing":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}}],"radius":10}}'
+wait-idle
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F6:sheet_curve[(][0-9]+[)][)] at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F6 SheetCornerRound3$'
+
+# 3. From the back: one of the two pieces of the chamfer's wall.
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+command view.back
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F7:sheet_curve[(][0-9]+[)][)]#[0-9]+ at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F7 SheetCornerChamfer1$'
+
+# 4. The second sheet alone: the wall its cut left in the bend.
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+model-command '{"cmd":"set_body_visible","uid":"F3.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F11.b0","visible":true}'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+idle-pick-places
+mark
+click-pick 'face F11[.]b0/F12:sheet_bend_side0[(]F15:sheet_curve[(][0-9]+[)][)](#[0-9]+)? at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F15 Extrude1$'
+
+# 5. The History list.
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+model-command '{"cmd":"set_body_visible","uid":"F11.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F3.b0","visible":true}'
+wait-idle
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+command view.front
+wait-idle
+command view.fit
+wait-idle
+idle-pick-places
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F4:sheet_curve[(][0-9]+[)][)] at '
+wait-log '^Timeline owner marks: F4 SheetCornerRound1$'
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F5:sheet_curve[(][0-9]+[)][)] at '
+wait-log '^Timeline owner marks: F5 SheetCornerRound2$'
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+command view.right
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F3[.]b0/F3:sheet_side0[(]F6:sheet_curve[(][0-9]+[)][)] at '
+wait-log '^Timeline owner marks: F6 SheetCornerRound3$'
+wait-idle
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-log '^Timeline presentation: strip$'
+expect-never 'TestDriver: FAIL'

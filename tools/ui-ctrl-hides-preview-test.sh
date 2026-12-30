@@ -6,15 +6,14 @@
 # check-all sources: tools/ui-scripts/ctrl-hides-preview.mitcad-ui tools/ui-scripts/ctrl-hides-preview.json tools/cli
 # Ctrl held alone hides a command's preview while its inputs are picked
 # (mitcad#1421) through the real UI, the shared input script
-# tools/ui-scripts/ctrl-hides-preview.mitcad-ui (also run by
-# tools/ui-windows-ctrl-hides-preview-test.ps1) on a design that mitcad-cli
+# tools/ui-scripts/ctrl-hides-preview.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/ctrl-hides-preview.json): a new Extrude on three
 # circles hides its bodies while Ctrl is held, a fourth circle Ctrl+clicked
-# then joins and the release draws the extrude of all four; Ctrl+Z and
-# Ctrl+S show it again at once, a Ctrl+scroll keeps it hidden until the
-# release; Fillet1 edited from the timeline gains an
-# edge while Ctrl hides its rounding. "Preview bodies:" and the shape the
-# view draws are read before, during and after each hold.
+# then joins and the release draws the extrude of all four; Ctrl+Z and Ctrl+S
+# show it again at once, a Ctrl+scroll keeps it hidden until the release;
+# Fillet1 edited from the timeline gains an edge while Ctrl hides its rounding.
+# "Preview bodies:" and the shape the view draws are read before, during and
+# after each hold.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-ctrl-hides-preview-test.sh
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-ctrl-hides-preview.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-ctrl-hides-preview.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/ctrl-hides-preview.mitcad-ui

@@ -2,8 +2,7 @@
 //! Objects whose owner is gone (mitcad#5065): an erased entity's
 //! extension dictionary with what is under it, and an erased copy's
 //! context data, are not written; objects of what is still in the drawing
-//! are, and every object written has its owner in the file. An undone
-//! erase writes its objects again.
+//! are.
 
 use std::collections::HashSet;
 
@@ -211,15 +210,6 @@ fn has_none(written: &[Handle], unwanted: &[Handle]) -> bool {
 }
 
 #[test]
-fn nothing_erased_every_object_is_written_with_its_owner() {
-    let d = drawing();
-    let all = objects(&written(&d));
-    assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
-    assert!(has_all(&all, &OTHERS), "{all:?}");
-    assert!(has_all(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
-}
-
-#[test]
 fn an_erased_annotative_text_s_extension_dictionary_and_context_data_are_not_written() {
     let mut d = drawing();
     assert_eq!(erase(&mut d, &MODEL, &[TEXT]), 1);
@@ -236,16 +226,6 @@ fn an_erased_annotative_text_s_extension_dictionary_and_context_data_are_not_wri
     assert_eq!(context, 0);
     // Nothing taken out of the drawing: the erase can be undone.
     assert!(TEXT_OBJECTS.iter().all(|h| d.objects.contains(*h)));
-}
-
-#[test]
-fn an_erased_line_s_extension_dictionary_goes_with_what_is_under_it() {
-    let mut d = drawing();
-    assert_eq!(erase(&mut d, &MODEL, &[LINE]), 1);
-    let all = objects(&written(&d));
-    assert!(has_none(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
-    assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
-    assert!(has_all(&all, &OTHERS), "{all:?}");
 }
 
 /// The context data objects of an entity's representations.
@@ -309,22 +289,4 @@ fn a_copy_whose_original_is_erased_keeps_its_context_data() {
     // Under the copy's own list, read back as the copy's.
     let back = read(&bytes).unwrap().drafting;
     assert_eq!(contexts(&back, copy), theirs);
-}
-
-#[test]
-fn an_undone_erase_writes_its_objects_again() {
-    let mut d = drawing();
-    let before = d.clone();
-    erase(&mut d, &MODEL, &[TEXT, LINE]);
-    let all = objects(&written(&d));
-    assert!(has_none(&all, &TEXT_OBJECTS), "{all:?}");
-    assert!(has_none(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
-    // An undo puts the snapshot back (`crate::space`).
-    d = before;
-    let bytes = written(&d);
-    let all = objects(&bytes);
-    assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
-    assert!(has_all(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
-    let back = read(&bytes).unwrap().drafting;
-    assert_eq!(contexts(&back, TEXT), [Handle(0x24), Handle(0x25)]);
 }

@@ -8,9 +8,7 @@
 #   2. Help › Tutorials (the Start page's tutorials) still lists the
 #      installed copy; Sources › Update removes it, the note under the cards
 #      says so in words, and its lessons are no longer listed.
-# Run by tools/ui-cloud-tutorial-links-test.sh (Linux),
-# tools/ui-windows-cloud-tutorial-links-test.ps1 (Windows) and
-# tools/ui-macos-cloud-tutorial-links-test.sh (macOS).
+# Run by tools/ui-cloud-tutorial-links-test.sh (Linux).
 wait-idle
 set-setting tutorials/sources '[]'
 

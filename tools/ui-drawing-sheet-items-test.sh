@@ -8,8 +8,9 @@
 # tools/ui-scripts/drawing-sheet-items.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/drawing-sheet-items.json: a drawing of two sheets,
 # a view with a section and a dimension on the first, a view and the
-# sheet's own texts, line and rectangle on the second), run twice: in the Docked layout (the Drawings dock under the
-# Browser) and in the Floating one (the Drawings card). The rows under a
+# sheet's own texts, line and rectangle on the second), run in the
+# Floating layout (the Drawings card; in this test's twin Docked, the Drawings
+# dock under the Browser). The rows under a
 # sheet select their view or annotation on the sheet, the sheet's
 # selection selects its row, the eye and the row's menu hide and show
 # (Undo too), a hidden annotation's panel shows it again, another sheet's
@@ -26,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-items.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-items.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-items.mitcad-ui
@@ -59,9 +60,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing sheet items'

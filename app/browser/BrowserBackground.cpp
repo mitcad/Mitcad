@@ -162,15 +162,17 @@ int savedBrowserCardWidth() {
 
 void saveBrowserCardWidth(int width) { QSettings().setValue(kCardWidthKey, std::max(width, kBrowserCardMinimumWidth)); }
 
-int browserCardWidthFor(GlassCard* card, BrowserPanel* browser, int viewWidth) {
+int browserCardWidthFor(GlassCard* card, BrowserPanel* browser, int viewWidth, int contentHeight) {
   if (card == nullptr || browser == nullptr || !card->isBare()) {
     return 0;
   }
   const int share = savedBrowserRowsShare();
   const int limit = std::max(1, viewWidth * share / 100);
-  // What the card adds around the panel (its content's margins).
-  const int around = card->width() > browser->width() ? card->width() - browser->width() : 12;
-  const int rows = browser->rowsWidth();
+  // What the card adds around the panel: its content's margins, not the
+  // difference of the two widths, which says nothing while the card is
+  // collapsed and the panel hidden (mitcad#7577).
+  const int around = card->contentMargins().left() + card->contentMargins().right();
+  const int rows = browser->rowsWidth(contentHeight);
   const int widest = rows > 0 ? rows + around : 0;
   const int width = std::min(std::max(widest, kBrowserCardWidth), limit);
   const QString line = QStringLiteral("Browser rows width %1 (widest row %2, at most %3% of %4: %5)")

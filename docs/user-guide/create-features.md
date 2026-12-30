@@ -74,13 +74,42 @@ face ([Emboss and Wrap Onto](#emboss-and-wrap-onto)). For an Extrude with
 **Operation: Cut** in an assembly, refer to [Cutting across
 components](modify-features.md#cutting-across-components).
 
-**Operation right below Profiles.** The row **Operation** (New Body,
-Join, Cut, Intersect, New Component) is right below **Profiles**, so you
+**Operation right below Profiles.** The row **Operation** (New Body, New
+Bodies, Join, Cut, Intersect, New Component, New Components) is right below
+**Profiles**, so you
 see it when the panel opens and can set Cut without scrolling. In a
 design with sheet metal, **Sheet Walls** of a cut is right below it. The
 lists **Local Bodies** and **Affected components** stay at the end of the
 panel, below the extent. The **Revolve** panel has the same order:
 Profiles, Operation, then Axis and the extent.
+
+**A body or a component of each area.** Four of the operations make new
+bodies:
+- **New Body** joins areas that touch: they make one body.
+- **New Bodies** makes a body of each area that you selected. Areas that
+  touch stay apart, each with its own walls.
+- **New Component** puts all the bodies into one new component.
+- **New Components** makes a new component of each area, with its body in
+  it.
+
+For example, draw the parts of a box, its sides, bottom and lid, as
+rectangles in one sketch. Start Extrude, click the sketch in the Browser,
+type the thickness of the sheet and set Operation to **New Components**.
+Click OK. Each part is now a component that you can name, move and join to
+the others. All of them come from one Extrude: change its Distance, and all
+the parts get the new thickness. One Undo removes all of them.
+
+An area with holes is one area, and so is a sketch text: New Components
+makes one component for the whole text. When you edit the Extrude and add an
+area, it makes a new body or component. When you take an area out, its body
+or component goes, and the others keep their names, materials and joints.
+MitCad does not take out an area while its component has features of its
+own: delete these first. You can also change the Operation later. The
+features that work on the bodies then go with them.
+
+**Revolve** has New Bodies and New Components too. It turns each area by
+itself about the one axis. When the profile is a face of a body, the two
+operations are not in the list, because a face is one area.
 
 **Edges of a body as the profile.** Profiles also take edges of one body,
 without a sketch: for example the top circle of a countersink. Edges that
@@ -118,15 +147,18 @@ one. To make the pressed option the default for new extrusions,
 right-click the row and click **Make Default**.
 
 **Type, Extent, Direction and Start as drop-down lists.** If you prefer to
-read the options' names, select **Use drop-down lists for Extrude
-options** in Preferences › Extrude (MitCad › Settings… › Extrude on
-macOS). It is off by default. When it is on, Type, Start, Direction,
+read the options' names, select **Use drop-down lists for command
+options** in Preferences › Design (MitCad › Settings… › Design on
+macOS). It is off by default, and it applies to every command panel
+whose options are buttons with pictures (see [Settings behind a
+field](browser-timeline-and-parameters.md#settings-behind-a-field)).
+When it is on, Extrude's Type, Start, Direction,
 Extent and Extent 2 are drop-down lists that show the chosen option's name. They
 have the same options as the buttons, and Start offers the same options
 for a body face. Press Tab to go to a list, and use the Up and Down
-arrow keys to choose an option, or Alt+Down to open the list. The next
-Extrude panel that you open, for a new extrusion or for an edit, uses
-the setting. The setting changes only how the options are shown: the
+arrow keys to choose an option, or Alt+Down to open the list. A panel
+that is open when you change the setting follows at once and keeps its
+values. The setting changes only how the options are shown: the
 values that are saved and the extrusion are the same.
 
 **The profiles it starts with.** When you start Extrude or Revolve with
@@ -257,7 +289,7 @@ If you want each new extrusion to start as a new body, set
 **Preferences › Extrude › Extrude starts with** to **New Body**. A new
 Extrude then always starts with New Body, also on a body's face, outward
 and inward, and MitCad does not select another Operation for you. Select
-Join, Cut, Intersect or New Component yourself when you need one. The
+another Operation yourself when you need one. The
 default, **Operation from the bodies it touches**, selects the Operation
 as described above. The setting applies from the next Extrude. When you
 edit an extrusion it keeps its saved Operation, and Repeat keeps an
@@ -287,7 +319,8 @@ again if you want your direction back. If the other direction fails too,
 the direction stays as it was and the panel shows the failure; your
 Operation never changes in this case. An extrusion that works is never
 flipped, so a profile inside a body cuts the way you chose, and Symmetric,
-Two Sides, Intersect, New Body and New Component are never flipped. When
+Two Sides, Intersect and the operations that make new bodies are never
+flipped. When
 you edit an extrusion, choosing its Operation never flips it. If you
 choose Cut or Join while the distance is still 0, the first distance you
 give is your direction, and the same check happens then.
@@ -565,7 +598,9 @@ higher step's top face and keep Extend at To Selected Face. With Join,
 the block becomes one level body. An Offset ends it beyond the object
 (a negative one ends it before). An object behind the face turns the
 extrusion round: it goes into the material up to the object, whichever
-way Flip points, and MitCad selects Cut for you. All goes through all bodies, for
+way Flip points, and MitCad selects Cut for you. In a design saved
+before MitCad 0.97, an extrusion of a face that has an Offset keeps the
+direction it had instead, and Flip turns it. All goes through all bodies, for
 example to cut the face's shape through the whole part with Flip. The
 Start offers Profile Plane and Offset only, because the extrusion of a
 face starts at the face.
@@ -1201,6 +1236,7 @@ The buttons under the table change the list:
 | **Span** | the section's length square to the root, not along the sweep or the dihedral. All spans have the same sign |
 | **Outer Chord** | the outer station's, from the leading to the trailing edge. **Same Chord as Before** keeps the chord of the station before |
 | **Chord Distribution** | how the chord goes from one end of the section to the other: **Linear**, evenly, or **Elliptical**, along an ellipse, as below |
+| **To Next Section** | what is at the station between this section and the next: **Break**, an edge; **Tangent**, the next section starts in this one's direction; **Smooth**, both sections bend and there is no edge and no jump in the curvature. The last section has none |
 | **Sweep Angle** | seen from above, from the line square to the root. **Sweep Of** says which line has the angle: **Quarter Chord**, **Leading Edge**, **Trailing Edge**, or with **Custom Share** the one at **Share of Chord** |
 | **Dihedral Angle** | of this section, seen from the front, from the line square to the root, not from the section before |
 | **Angle Driven By** | **Twist**: **Twist Angle** is the outer station's incidence less the inner one's. **Incidence**: **Station Incidence** is the outer station's own angle to the root's plane, whatever the stations before it have |
@@ -1220,6 +1256,11 @@ has: 0 % is where the ellipse is widest, 100 % where it is narrowest. Choose
 again. The last section's chord never goes down to zero: for a wing that ends
 in a point, add an Elliptical wingtip.
 
+**Tangent** and **Smooth** keep the stations where they are, with their chords
+and profiles, and bend the surface between them. Sections beside such a
+station need a **Linear** chord. To split a section that bends, set it to
+**Break** first.
+
 ![A panel with an elliptical chord beside the same one with a linear chord, and an elliptical wingtip that ends on two lines of its panel](../images/wing/chord-and-alignment.svg)
 
 The root has its own chord, incidence, twist axis and profile under **Root
@@ -1229,8 +1270,8 @@ section and meet without a gap at any dihedral.
 #### Wingtips
 
 **Shape** under **Wingtip** chooses how the wing ends outside its last
-station: **Flat**, **Beveled**, **Rounded**, **Elliptical**, **Raked** or
-**Pointed**. A Rounded tip goes from the upper to the lower surface in a half
+station: **Flat**, **Beveled**, **Rounded**, **Elliptical**, **Raked**,
+**Pointed**, **Guided** or **Winglet**. A Rounded tip goes from the upper to the lower surface in a half
 ellipse at every point of the chord, an Elliptical one shrinks to a point, and
 a Raked one is a small swept panel to a smaller end.
 
@@ -1260,6 +1301,40 @@ chord. With an alignment that value is not needed, and **Aft Offset** and
 **Height** move the end from the line. For a Raked tip the same share of its
 end chord lies on the line, and **Tip Sweep** is measured from the line: left
 empty it is 0° with an alignment, and 45° without.
+
+#### Guided wingtips and winglets
+
+**Guided** ends the wing between two curves that you draw. Pick the **Leading
+Guide**, which starts at the leading edge of the last station, and the
+**Trailing Guide**, which starts at its trailing edge, halfway up its
+thickness. Lines, arcs and splines of a sketch, 3D sketch curves and edges all
+do. The curves run outwards and never cross. Where they meet in a point, the
+tip closes there. Otherwise they end equally far out, and **End Profile**
+chooses the airfoil at the end.
+
+**Winglet** bends the end of the wing up or down.
+
+| Value | What it is | Left empty |
+| --- | --- | --- |
+| **Height** | the length along the winglet, its bend with it | the last chord |
+| **Cant Angle** | 0° goes straight on, 90° up, a negative one down | 90° |
+| **Winglet Sweep** | how far the winglet leans aft | 30° |
+| **Toe Angle** | its incidence above the bend; positive turns the leading edge to the wing's upper side | 0° |
+| **Winglet Tip Chord** | the length of its end | half the last chord |
+| **Winglet Twist** | the end's incidence less the Toe Angle | 0° |
+| **Junction Radius** | the smallest radius of the bend | 15 % of the last chord |
+
+**End Profile** is **Same as Last Station**, **Same as Root**, **Own Profile**
+or **Sketch Profile**, a closed airfoil in a sketch parallel to the root that
+is scaled to fit.
+
+The **Overall wingspan** is measured straight across. With a winglet the panel
+also shows the **Wingspan along the wing** and the **Winglet's rise**. When
+the bend does not fit, MitCad says so: use a smaller **Junction Radius** or a
+greater **Height**.
+
+A Wing Structure's ribs and spars end at the last station: they do not go into
+a guided tip or a winglet.
 
 #### Both halves and separate bodies
 
@@ -1477,6 +1552,44 @@ the spars.
 - **Physical Body**: a part like any other, for a solid foam wing with a spar
   in it, for example. Its volume is then counted beside the ribs in it.
 
+#### Edge stock, skins, openings, joints and control surfaces
+
+Below the spars the panel has five more lists. Each starts empty and folded.
+Open one, choose its add button, such as **Add Skin**, and set the values of
+the new entry under the table. **Duplicate** and **Remove** work on the
+selected entry. A structure without them is as it was.
+
+- **Edge stock** is the wood along the leading or the trailing edge.
+  **Section** *Fitted to the Wing* makes the wing's own front or rear part.
+  *Triangular* is for a trailing edge. *Rectangular*, *Round* and *Sketch
+  Profile* set a bar into the ribs. The ribs get shorter or are notched for
+  it. If a rib has a setback of its own, the larger of the two counts.
+- **Skins** cover the ribs. *Sheeting* is a sheet on one or both surfaces.
+  **Front Limit** and **Rear Limit** say where on the chord it starts and
+  ends; with *At a Spar* it follows that spar, for a D-box, for example.
+  *Hollow Shell* is one closed body for printing. The ribs and spars move in
+  by the skin's thickness, and the wing stays the outer shape.
+- **Lightening openings** are holes in the ribs between the spars. **Edge
+  Width** and **Web Width** are the least material that stays round them. An
+  opening that would get smaller than **Minimum Size** is left out, and the
+  check says so. Under **Single ribs** a rib can have values of its own in
+  **Own openings**.
+- **Joints** are where the wing comes apart: at the root or where two panels
+  meet. A joiner goes into both sides, straight or *Angled* along the
+  dihedral, with **Sleeves** and pins when you want them. The spars, the edge
+  stock and the skins end at the joint, and there is a rib on each side of it.
+- **Control surfaces** are ailerons and flaps cut from the wing. **Hinge
+  Line** is where on the chord they turn, **Gap** the room in front of it.
+  **Bevel Angle** gives the front the room to turn by **Travel Up** and
+  **Travel Down**. In a panel with dihedral the surface moves a little to the
+  side as it turns; **End Clearance** is the room for that. **Flat Hinges**
+  adds hinges with their recesses.
+
+The check tells what does not fit, such as a joiner that meets a spar or an
+aileron that touches the wing on its way. It checks how the structure fits,
+not how strong the wing is. The view **Without Skins** shows what is under a
+skin while the panel is open.
+
 #### Example: eleven ribs and two spars
 
 This is the structure in the picture at the start.
@@ -1504,7 +1617,40 @@ two pieces of each spar. *Rib 4* is 300 mm from the root. Its chord is
 for the bar. Now edit the feature and set **Spacing** to 75 mm. Panel 1 has 8
 spaces and Panel 2 has 6, fifteen ribs in all, and every opening is there.
 
+#### Example: an outer wing that comes off, with an aileron
+
+Edit the structure of the example above.
+
+1. Under **Edge stock** choose **Add Edge Stock**. Leave **Edge** at **Leading
+   Edge** and **Section** at *Fitted to the Wing*, with a **Width** of 10 mm
+   and the material Wood - Balsa. The ribs now end behind it.
+2. Under **Joints** choose **Add Joint**, with **Place** at *End of Panel 1*,
+   where the two panels meet. Make the **Joiner** a round rod of 6 mm at 45 %
+   on the chord, between the two spars, with an **Inner Depth** and an **Outer
+   Depth** of 60 mm. Panel 1 and Panel 2 now have a rib each at the joint.
+3. Under **Control surfaces** choose **Add Control Surface**. It is an aileron
+   in the outer panel. Set **Hinge Line** to 75 %, behind the rear spar, and
+   turn on **Flat Hinges**.
+4. Look at **Findings**, and choose OK. The aileron is a body of its own, with
+   its leaves and pins beside it.
+
 #### Making the parts
+
+**Wing Parts…** (Create, after Wing Structure) lists what the structure is cut
+from: each part with its mark, material, stock, length, grain and mass, and
+below them the sheets and bars to buy. A part without a material has no mass
+in the list.
+
+Choose a **Folder** and then **Export**. Flat parts are written as DXF, the
+others as STEP, and the list as a CSV file. MitCad warns before it replaces
+files, as Undo does not bring them back. Files of parts that the wing no longer has stay in the folder, and
+MitCad names them.
+
+**Nest…** lays the flat parts out on sheets of the size you give, a nest for
+each material, thickness and grain. The sheets' grain runs along their width.
+One **Undo** takes the nests back.
+
+You can also make the parts one by one:
 
 - **Laser or knife.** Select a flat side of a flat rib and choose **Export
   Face as DXF…** ([Laser cutting](make.md#laser-cutting)): the file has the
@@ -1525,8 +1671,156 @@ spaces and Panel 2 has 6, fifteen ribs in all, and every opening is there.
   identical parts** puts the two halves' equal ribs on one row ([Bill of
   Materials](build-tab.md#output)).
 
+#### A wing's values in formulas
+
+**Wing Parameter** (Inspect) keeps a value of a wing in a read-only parameter,
+which the features after it use by name. Choose the Wing or the Wing
+Structure, the **Value** and a **Name**.
+
+| **Value** | What it counts |
+| --- | --- |
+| **Span** | from end to end with the wingtips; of a half wing, the half |
+| **Planform area** | seen from above, without the wingtips; of a half wing, the half |
+| **Aspect ratio** | of the whole wing, also when only one half is modeled |
+| **Mean aerodynamic chord** | without the wingtips |
+| **Number of ribs**, **Total spar length** | of the halves that have the structure |
+| **Structure volume**, **Structure mass** | of the ribs, spars and other parts, each once; the mass in kilograms, as a plain number |
+| **Center of gravity X**, **Y**, **Z** | of the same parts, in the component's coordinates |
+
+The last three rows need a Wing Structure. The parameter follows the wing and
+the parts' materials. The wing itself, and everything else before the
+parameter in the timeline, cannot use it: MitCad says which feature it is.
+
 The model's definition is in
-[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing).
+[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#wing-structure-ribs-and-spars).
+
+### Propeller
+
+**Propeller** (Create, after Wing Structure) makes a hub and equal blades
+from one definition. You give the blade's section at a few stations along the radius;
+MitCad makes the surfaces between them, turns the blade by its pitch and
+closes its tip. You need no sketch, no plane and no loft. Every value is a
+parameter: you can name it, write a formula in it and use it in other
+features.
+
+![A propeller from behind and from the side, with its round root, broad middle and narrow tip, and its sections at their blade angles](../images/propeller/stations-and-rotation.svg)
+
+**Place it.** Select in **Place On** where the propeller goes ([Placing a
+feature](more-features.md#placing-a-feature)). The middle of the hub lies
+there, and the propeller pulls along the placement's normal. **Flip** under
+**More** turns it round. The first blade runs along the placement's x axis;
+**Angle**, **Align to** or **Start Angle** turn it.
+
+**The preview shows the directions.** The arrow **Pulls** is the way the
+propeller pulls, the arrow **Rotation** the way the first blade moves, and
+**Leading edge** marks the edge ahead. The circle is the one the tips sweep,
+the two smaller ones are the hub's ends, and the selected station is
+highlighted.
+
+**Size**
+
+- **Diameter** is the circle the blades sweep, their tips included.
+- **Blades** is how many there are, equally spaced.
+- **Rotation** is **Clockwise** or **Counterclockwise** as you see it from
+  behind, looking the way the propeller pulls. The other rotation mirrors
+  the blades, and the propeller still pulls the same way.
+- **Hub Diameter** and **Hub Length** are the hub's. Half its length lies on
+  either side of the plane of rotation.
+- **Shaft Bore** makes a hole of **Bore Diameter** through the hub.
+
+**Blade profile.** The rows are [a wing's](#wing): a designation such as
+*NACA 4412*, the values, another family or an airfoil file. Every airfoil
+station uses this profile until you give it one of its own. **Trailing
+Edge** holds for the whole blade.
+
+**Twist**
+
+- **Constant Pitch** takes one **Pitch**: how far the propeller would go
+  ahead in one turn without slip. At the radius *r* the blade angle is then
+  atan(pitch / (2 π *r*)), steep near the hub and flat at the tip.
+- **Blade Angles** asks for an angle at each station instead. When you
+  choose it, the stations start with the angles the blade has.
+- **Twist Axis** is the point of each airfoil that lies on the blade's axis,
+  from the leading edge.
+
+A blade angle is always the angle from the plane of rotation to the chord,
+with the leading edge ahead when it is positive.
+
+**Stations** go from the hub outward. Each has
+
+- a **Section**: **Circle** for a round shank, **Ellipse** for the way from
+  the shank to the airfoil, or **Airfoil**. Circles come first, and the last
+  station is an airfoil;
+- its **Distance** from the shaft's axis;
+- its **Diameter** or **Chord**, for an ellipse its **Thickness**, and with
+  Blade Angles its **Blade Angle**.
+
+The longest chord can be at any station, with narrower ones outside it.
+
+**Selected station** chooses one of them. Its row then also shows
+
+- **Position**: **Distance** keeps the station where it is, and **Share of
+  Radius** moves it when you change the diameter;
+- **Profile**: **Same as Propeller** or **Own Profile**, whose values are in
+  the section Station profile;
+- **Name**, which the panel and messages use.
+
+Below it you read where the station is and what the blade has there.
+**Insert After** puts a new station halfway to the next one with the size the
+blade has there, so that the blade keeps its shape until you change a value.
+**Duplicate** puts one there with the selected station's own size and
+profile. The **✕** of a row takes the station out. The other stations keep
+their values, names and formulas.
+
+**Tip.** **Shape** is **Flat**, **Rounded**, **Elliptical**, **Raked** or
+**Pointed**, over the last **Length** of the blade. The tip is inside the
+diameter: a longer one starts farther in, and the diameter does not change.
+**Chord Reference** is the point of the chord that stays in place while the
+chord gets shorter: its middle, its quarter chord or a **Custom Position**.
+
+**Hub and blades**
+
+- **Bodies** makes a **Joined Solid**, the **Hub and Blades** as bodies of
+  their own, or a **Single Blade** without a hub, for example to print it.
+- **Hub Transition** lets the blade grow towards the hub: **Size at Hub** is
+  the section there, in percent of what it would be, and **Transition
+  Length** how far out that reaches.
+- **Hub Blend** rounds the edges between the hub and the blades of a joined
+  solid with a **Blend Radius**.
+
+**An example.** This is the propeller of the picture, and nearly what the
+panel starts with. The hub is 40 mm in diameter and 32 mm long, the pitch
+150 mm, the diameter 300 mm:
+
+| Station | Section | Distance | Chord or diameter | Blade angle by the pitch |
+| --- | --- | --- | --- | --- |
+| 1 | Circle | 22 mm | 14 mm | |
+| 2 | Circle | 30 mm | 14 mm | |
+| 3 | Ellipse, 11 mm thick | 28 % (42 mm) | 20 mm | 29.6° |
+| 4 | Airfoil *NACA 4412* | 50 % (75 mm) | 34 mm | 17.7° |
+| 5 | Airfoil *NACA 4412* | 90 % (135 mm) | 18 mm | 10.0° |
+
+The tip is **Elliptical**, 12 mm long. The two circles make a round shank,
+the ellipse leads it over into the airfoil, station 4 is the broad middle,
+and station 5 narrows the blade towards its tip. Type
+`MiddleChord = 34 mm` as the chord of station 4: another feature can then use
+*MiddleChord*, and a change of it changes both.
+
+**What stands on a propeller stays.** The hub, the blades and their faces
+keep their identity when you change a size, the pitch, a profile, the tip or
+the stations. With another number of blades the first ones stay the same.
+
+MitCad refuses, and says why, a bore too large for the hub, stations out of
+order, blades that run into each other, a hub too short for the blade's root,
+and a blend the hub has no room for. It does not check thrust, noise or
+strength. To estimate thrust and shaft power, make a [propeller
+study](simulation.md#propeller-studies-thrust-torque-and-power) with the
+bodies: it reads the blades from the solids and shows what it found, so you
+can compare the number of blades, the diameter, the rotation, the chords and
+the angles with your values. Near a broad part of the blade its chords can
+differ by a few percent, because it cuts the blade with cylinders around the
+shaft. The model's definition is in
+[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#propeller-a-hub-and-equal-blades).
 
 ### Intersection Curve
 
@@ -2715,6 +3009,9 @@ make a nut pocket or a press fit (below).
 **Holes at the points of a sketch.** With **From Sketch**, click as many
 points of one sketch as you need: each click on a point adds a hole to
 the same Hole, without Ctrl, and a click on a picked point takes it out.
+Click them as fast as you like: the points light up and are counted at
+once, and the preview shows all the holes when you pause. **OK** or Enter
+right after the last click makes a hole at every point you picked.
 **Start** says where the holes start. **Sketch Plane** starts them on the
 sketch. **Object** starts them on a flat face or a plane: click it for
 **Start Object**. MitCad carries every point straight out of its sketch
@@ -2892,7 +3189,8 @@ follows.
 
 When you join the body of a tapped hole to another one with **Combine**,
 the joined body has the thread, at the depth it had in the hole. The part
-of a straight cosmetic thread that the other body closes is left out.
+of a cosmetic thread that the other body closes is left out, of a tapered
+pipe thread too: its diameters are then those where it starts now.
 
 **Clearance holes.** With *Hole Tap Type* **Clearance** the hole is for
 a screw that passes through it: no thread is cut. Choose the *Screw
@@ -3125,7 +3423,9 @@ The first cylindrical face suggests the size, whether you select it
 before Thread (for example from the view's context menu) or pick it in
 the panel. A shaft gets the ISO metric size nearest to its diameter, at
 its coarse pitch: a 60 mm shaft gets M60x5.5. A hole gets the size whose
-tap drill it is: a 5 mm hole gets M6x1. The class stays when it is one
+tap drill it is: a 5 mm hole gets M6x1. A size without a coarse pitch,
+such as M65 or M135, is suggested only when it fits the face and the
+nearest other size does not. The class stays when it is one
 of the face's side, else it becomes 6g on a shaft and 6H in a hole. When
 the size in the panel already fits the face, it stays. Once the faces
 are known, *Class* offers only the classes of their side, and a new size
@@ -3202,12 +3502,18 @@ check *Tapered*.
 If you **Scale** the body after the thread, by at most 5 % smaller or
 larger, the thread keeps its size: a body made 2 % larger for a plastic that
 shrinks still has its M6. After any other scale it has the size that a
-pattern's scaled copy has: an M6 at 150 % is an M9. Callouts, the hole list
-and Thread Milling in MAKE, **Interference** and the parts you place in the
-hole all go by that size. A hole that a scale leaves oval has no thread.
+pattern's scaled copy has: an M6 at 150 % is an M9. Callouts,
+**Thread Milling** on the CNC tab, a setup's **Make Hole Operations…**,
+**Interference** and the parts you place in the hole all go by that size. A
+hole that a scale leaves oval has no thread.
 
 *Thread Type* **ISO Metric profile** lists the pitches of the ISO 261
-general purpose series for each *Size*. Some sizes also list the fine
+general purpose series for each *Size*, up to 300 mm. The sizes 58, 62,
+65, 70, 75, 78, 82, 135, 145 and the other in-between ones up to 295 have
+no coarse pitch in the standard. Bearing lock nuts use many of them, for
+example M65x2, M75x2 and M155x3. From 125 mm up, the 8 mm
+pitch, for example M200x8, is the last *Designation* of its *Size*. Some
+sizes also list the fine
 pitches that lens mounts, camera adapters and filter threads use, after
 the ISO 261 ones: M42x1 and M42x0.75 at *Size* 42, and M48x0.75,
 M50x0.75, M52x0.75 and M55x0.75. *Size* 36 also lists M36x1, a large
@@ -3327,6 +3633,12 @@ only when every chosen thread can take it), *Keep These* keeps the
 design's values and does not offer that version again. A size whose id
 and version were seen with other values is marked conflicting and cannot
 be chosen until its id or version is corrected.
+
+*Thread Type* **ISO Metric Trapezoidal Threads** has the sizes Tr8 to
+Tr300 of ISO 2904, each with its preferred pitch first, for example
+Tr100x12, Tr100x4 and Tr100x20. It also has the threads of large bearing
+lock nuts and sleeves: Tr210x4 to Tr300x4, last in their sizes, and
+Tr320x5 to Tr500x5.
 
 Trapezoidal threads (ISO 2904, the lead screws of linear drives) can be
 modeled. MitCad cuts the 30-degree profile of ISO 2901 with its flat
@@ -3533,7 +3845,9 @@ body has the thread. A cosmetic thread is then as long as what the join left
 of its face: the part that the other body closes has none. With *Full
 Length* off the thread stays where it was, also on a copy of the body. The
 same applies when an **Extrude** joins material over the end of the face or
-cuts a piece off it.
+cuts a piece off it. A tapered pipe thread is as long as what is left of its
+cone, with *Full Length* on or off; its diameters are those where it starts
+now.
 
 A copy of the face made without the thread is a plain cylinder: the boss
 mirrored on its own, or the body mirrored, copied or derived before the

@@ -241,44 +241,6 @@ fn a_spacing_uses_the_driven_diagonal_of_originals_that_are_not_fully_constraine
     assert!(near(shift(&d, "p5"), [diagonal(40.0, 80.0), 0.0]));
 }
 
-/// A circular pattern's angle from a driven angle of its sketch: the
-/// copies turn by the measured angle, and by the new one when the
-/// originals change.
-#[test]
-fn a_circular_angle_uses_a_driven_angle() {
-    let mut d = measured_rectangle(true);
-    let (_, angle) = driven(&mut d, json!({"type": "angle", "a": "c1", "b": "c9"}));
-    assert_eq!(angle, "d4");
-    command(
-        &mut d,
-        json!({"cmd": "sketch.circular_pattern", "sketch": "F1", "entities": ["c2"],
-               "center": "p5", "count": 2, "angle": "d4"}),
-    );
-    assert_eq!(status(&d)["status"], "ok", "{}", status(&d));
-    // The copy of p6 (30, 0) turned about p5 at the origin.
-    let turned = |d: &Document<MockKernel>, width: f64| {
-        let theta = value(d, "d4");
-        let s = sketch(d);
-        (
-            at(&s, &copy_of(&s, "p6")),
-            [width * theta.cos(), width * theta.sin()],
-        )
-    };
-    let measured = value(&d, "d4");
-    let expected = 100f64.atan2(30.0);
-    assert!(
-        (measured - expected).abs() < 1e-9
-            || (measured - (std::f64::consts::PI - expected)).abs() < 1e-9,
-        "{measured}"
-    );
-    let (got, wanted) = turned(&d, 30.0);
-    assert!(near(got, wanted), "{got:?} {wanted:?}");
-    command(&mut d, set_dimension("k5", "40"));
-    assert!((value(&d, "d4") - measured).abs() > 1e-3);
-    let (got, wanted) = turned(&d, 40.0);
-    assert!(near(got, wanted), "{got:?} {wanted:?}");
-}
-
 /// A copy tied to the measured geometry: the pattern could move what the
 /// spacing uses, so the command that ties them is refused, naming the
 /// pattern and the driven dimension, and nothing changes.

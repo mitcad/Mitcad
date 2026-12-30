@@ -43,12 +43,13 @@ namespace mitcad {
 //   next key runs the longer one ("Shortcut sequence: G, R, R"); another key
 //   runs the shorter one and then counts as a key of its own ("ended by
 //   another key"); Esc runs nothing.
-// - One key of a one-key and two-key pair is taken only when the widget, its
-//   filters and its parents leave it to the shortcuts (asked with its offer,
-//   as Qt asks: a drawing keeps the model's keys, a command its own key),
-//   and a held key starts no sequence: it runs its command once. A key that
-//   starts a sequence with such a key further on (G of G, D beside D and
-//   D, F) is taken too, or its D would start D, F.
+// - A first key is taken only when the widget, its filters and its parents
+//   leave it to the shortcuts (asked with its offer, as Qt asks: a drawing
+//   keeps the model's keys and what is typed for its command line, a command
+//   its own key).
+// - A held key starts no one-key and two-key pair: it runs its command once.
+//   A key that starts a sequence with such a key further on (G of G, D
+//   beside D and D, F) is taken too, or its D would start D, F.
 // - Keys that only start a longer shortcut wait for the next key as Qt
 //   does; a key that continues none ends the sequence and does nothing, as
 //   in Qt ("Shortcut sequence dropped: G, X").
@@ -82,6 +83,9 @@ public:
     // Whether a key given to `widget` is a key of these commands' window
     // (the document shown, the widget in its window or one of its panels).
     std::function<bool(const QWidget* widget)> takesKeysOf;
+    // Triggers a command's action as its key does
+    // (CommandRegistry::triggerByKey, mitcad#7828); none: QAction::trigger.
+    std::function<void(QAction*)> trigger;
   };
 
   ShortcutSequenceWait(Hooks hooks, QObject* parent);
@@ -128,6 +132,8 @@ private:
   bool take(QKeyEvent* key);
   void reset();
   void run(QAction* action, const QString& how, const QKeySequence& keys);
+  // The action triggered, when it is there and on.
+  void trigger(QAction* action) const;
 
   Hooks m_hooks;
   QList<QKeyCombination> m_keys;

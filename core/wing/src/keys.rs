@@ -26,6 +26,54 @@ const EXTRA: u32 = 10;
 /// The tip's, among those without a panel.
 const TIP: u32 = 1;
 
+/// The first number of the parts beside ribs and spars, one class after the
+/// other; every rib's is lower.
+const PARTS: u32 = 1_000_000_000;
+const CLASS: u32 = 100_000_000;
+const PART_MIRRORED: u32 = 50_000_000;
+const PART_NUMBER: u32 = 100_000;
+const PART_PANEL: u32 = 100;
+/// The greatest number of a part of one class.
+pub const MAX_PART: u32 = 499;
+/// The most bodies one part has in a panel.
+pub const MAX_PIECE: u32 = 99;
+
+/// What a part beside the ribs and the spars is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PartClass {
+    /// Leading or trailing edge stock, `e1`.
+    Edge,
+    /// Sheeting or a shell, `k1`.
+    Skin,
+    /// A joint's joiner, sleeves and pins, `j1`.
+    Joint,
+    /// A control surface, `c1`, with its hinges.
+    Control,
+}
+
+impl PartClass {
+    pub const ALL: [Self; 4] = [Self::Edge, Self::Skin, Self::Joint, Self::Control];
+
+    /// The letter of its ids.
+    pub fn letter(self) -> char {
+        match self {
+            Self::Edge => 'e',
+            Self::Skin => 'k',
+            Self::Joint => 'j',
+            Self::Control => 'c',
+        }
+    }
+
+    fn index(self) -> u32 {
+        match self {
+            Self::Edge => 1,
+            Self::Skin => 2,
+            Self::Joint => 3,
+            Self::Control => 4,
+        }
+    }
+}
+
 /// What a body of the structure is, from its number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BodyOf {
@@ -36,6 +84,15 @@ pub enum BodyOf {
         spar: u32,
         /// The panel's number; 0 for a spar of one body.
         panel: u32,
+        mirrored: bool,
+    },
+    /// A part that is neither: its number in its class, the panel it is in
+    /// (0: none of its own), and which of its bodies there.
+    Part {
+        class: PartClass,
+        number: u32,
+        panel: u32,
+        piece: u32,
         mirrored: bool,
     },
 }
@@ -50,8 +107,8 @@ impl BodyOf {
     /// panel, a rib or a spar over the greatest number).
     pub fn number(self) -> Result<u32, String> {
         self.numbered().ok_or_else(|| {
-            "the wing structure has more rib groups, panels, ribs or spars than its bodies can \
-             be numbered for"
+            "the wing structure has more rib groups, panels, ribs, spars or other parts than its \
+             bodies can be numbered for"
                 .to_owned()
         })
     }
@@ -60,6 +117,24 @@ impl BodyOf {
         let side = |mirrored: bool| if mirrored { MIRRORED } else { 0 };
         match self {
             Self::Joined => Some(0),
+            Self::Part {
+                class,
+                number,
+                panel,
+                piece,
+                mirrored,
+            } => {
+                let number = within(number, MAX_PART)?;
+                let side = if mirrored { PART_MIRRORED } else { 0 };
+                (panel <= MAX_PANEL && piece <= MAX_PIECE).then(|| {
+                    PARTS
+                        + class.index() * CLASS
+                        + side
+                        + number * PART_NUMBER
+                        + panel * PART_PANEL
+                        + piece
+                })
+            }
             Self::Spar {
                 spar,
                 panel,
@@ -94,6 +169,21 @@ impl BodyOf {
     pub fn from_number(number: u32) -> Option<Self> {
         if number == 0 {
             return Some(Self::Joined);
+        }
+        if let Some(rest) = number.checked_sub(PARTS) {
+            let class = PartClass::ALL
+                .into_iter()
+                .find(|class| class.index() == rest / CLASS)?;
+            let rest = rest % CLASS;
+            let mirrored = rest >= PART_MIRRORED;
+            let rest = rest % PART_MIRRORED;
+            return Some(Self::Part {
+                class,
+                number: within(rest / PART_NUMBER, MAX_PART)?,
+                panel: Some(rest % PART_NUMBER / PART_PANEL).filter(|p| *p <= MAX_PANEL)?,
+                piece: rest % PART_PANEL,
+                mirrored,
+            });
         }
         let group = number / GROUP;
         let rest = number % GROUP;

@@ -30,6 +30,11 @@ corner face is as wide as it is. So the pick is rounded at 2 mm (a face of
 the fillet named after it, no notice in its place), with the volume and the
 faces of EXPECTED.
 
+Fillet8 itself is checked on the way (mitcad#7535): the boss's foot, its edge
+cut by the boss's seam near one of the arm's walls, ends alike at both walls,
+and leaves the arm's underside, the boss's end and the rounding one face each
+(WHOLE_FACES, FOOT_ROUNDING).
+
 Skipped when the folder or the design is not there.
 
   python3 fillet-undefined-normal-chain-reported-test.py --cli <mitcad-cli> --work <folder>
@@ -55,7 +60,14 @@ BODY = "F3.b0"
 UID = "F5921"
 RADIUS = 2.0
 END_FACE = "F4:end(r{c1[c15,c4+c24],c15[c16+c24,c1],c24[c15+c16,c1+c4]})"
-PICK = "E{F3:side(c15[c26,c14])|F7:side(c3[c2,c4])#0}"
+PICK = "E{F3:side(c15[c26,c14])|F7:side(c3[c2,c4])}"
+# The arm's underside (the slot's ceiling) and the end of the boss under it,
+# after Fillet8's rounding of the boss's foot: one face each (mitcad#7535).
+# The rounding's end at one of the walls left a flap beside the boss before,
+# and with it a second piece of either and of the rounding (0.270, 0.417 and
+# 1.455 mm2).
+WHOLE_FACES = ("F7:side(c3[c2,c4])", "F13:end(r{c10})")
+FOOT_ROUNDING = "F21:fillet("
 SIX = [
     PICK,
     "E{F4:side(c3[c4+c16,c2])|F9:side(c3[c2,c4])}",
@@ -77,8 +89,9 @@ CASES = (("the single pick", [PICK], True),
 # 2.311 along the boss's foot and 2.401 past the point on the bend; 20.7214 in
 # all, 20.721398 measured. The five other edges take 159.062 (built before
 # mitcad#6050 already) and lie clear of it. The pick adds a face on each of
-# those three stretches.
-EXPECTED = {"the single pick": (20.7214, 56), "the six edges": (179.7836, 66)}
+# those three stretches. (Three faces less since mitcad#7535: the flap's piece
+# of the ceiling, of the boss's end and of the foot's rounding.)
+EXPECTED = {"the single pick": (20.7214, 53), "the six edges": (179.7836, 63)}
 VOLUME_NEAR = 0.01
 
 
@@ -122,6 +135,19 @@ def check_rounded(case, edges, feature, faces, every):
               f"{notices_of(feature)}")
         if not rounded:
             print(f"     {case}: {edge} left sharp, said in a notice")
+
+
+def check_whole_faces(faces):
+    """The faces of WHOLE_FACES and the foot's rounding are in one piece each
+    on the design's body."""
+    names = [n for f in faces or [] for n in f.get("names", [])]
+    for whole in WHOLE_FACES:
+        pieces = [n for n in names if n.startswith(whole + "#")]
+        check(names.count(whole) == 1 and not pieces,
+              f"the face {whole} is not one face on the design's body: {names.count(whole)} by that name, {pieces}")
+    foot = [f.get("names") for f in faces or [] if any(n.startswith(FOOT_ROUNDING) for n in f.get("names", []))]
+    check(len(foot) == 1, f"the rounding of the boss's foot is {len(foot)} faces, not one: {foot}")
+    print(f"ok   Fillet8: the ceiling, the boss's end and the rounding one face each, {len(faces)} faces")
 
 
 def check_preview(case, preview):
@@ -175,12 +201,14 @@ def first_session(args):
     if design is None:
         return 0
     case, edges, every = CASES[0]
-    preview, (chains, own, bodies) = run(
+    preview, (chains, own, bodies, faces) = run(
         args.cli, args.work, "first-session", design, [],
         preview={"cmd": "add_feature", "def": definition(edges)},
         query=[{"query": "tangent_chains", "body": BODY},
                {"query": "tangent_chains", "body": BODY, "edge": PICK},
-               {"query": "bodies", "volumes": True}])
+               {"query": "bodies", "volumes": True},
+               {"query": "faces", "body": BODY}])
+    check_whole_faces(faces)
     check(isinstance(chains, dict) and chains.get("chains"), f"the body's tangent chains answered {chains!r}")
     check(isinstance(own, dict) and PICK in (own.get("chain") or []),
           f"the pick's tangent chain answered {own!r}")

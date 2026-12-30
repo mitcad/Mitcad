@@ -21,6 +21,7 @@
 #include "../cloud/CloudConsent.hpp"
 #include "../cloud/CloudController.hpp"
 #include "../cloud/CloudLibraryData.hpp"
+#include "../cloud/PipingLibraries.hpp"
 #include "../commands/EditOptionsCommand.hpp"
 #include "../commands/MountCommands.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -30,6 +31,7 @@
 #include "../framework/DesignWindows.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../library/ModeledThreadsPreview.hpp"
 #include "../library/MountFrames.hpp"
 #include "../library/UsedParts.hpp"
 #include "Libraries.hpp"
@@ -69,6 +71,19 @@ void MainWindow::registerLibraryCommands() {
                      QStringLiteral("bolt"), QStringLiteral("nut"), QStringLiteral("washer"),
                      QStringLiteral("standard part"), QStringLiteral("iso")};
   m_registry->add(insert);
+  // Build's Piping Component: the same window with the components for pipes,
+  // valves among them, which Piping does not offer; placed by Place Component.
+  CommandDef piping = def(PipingLibraries::componentCommandId().toLatin1().constData(), tr("Piping Component"),
+                          "build-piping-component",
+                          tr("Places a valve or another library component that has a pipe end"),
+                          [this] { browseComponents(false, nullptr, true); });
+  piping.mode = CommandDef::Mode::Model;
+  piping.enabled = [] { return PipingLibraries::instance().shown(); };
+  piping.keywords = {QStringLiteral("valve"), QStringLiteral("actuator"), QStringLiteral("pump"),
+                     QStringLiteral("gauge"), QStringLiteral("fitting"), QStringLiteral("pipe"),
+                     QStringLiteral("library")};
+  m_registry->add(piping);
+  m_registry->setOffered(piping.id, PipingLibraries::instance().shown());
   // The same window as Tools › Libraries' first entry (mitcad#4070; Browse
   // Components… of mitcad#1283 and GitHub #136 before, the id and the old
   // name as a keyword kept).
@@ -239,8 +254,8 @@ void MainWindow::logLibraryMenu(QMenu* menu) {
     QStringList shown;
     for (const QAction* entry : menu->actions()) {
       // A hidden entry is not in the menu (MitCad Cloud's while it is not
-      // available, mitcad#2988).
-      if (!entry->isSeparator() && !entry->isVisible()) {
+      // available, mitcad#2988; the separators Sort menus leaves out).
+      if (!entry->isVisible()) {
         continue;
       }
       shown << (entry->isSeparator() ? QStringLiteral("-") : entry->text().remove(QLatin1Char('&')));
@@ -249,7 +264,11 @@ void MainWindow::logLibraryMenu(QMenu* menu) {
   });
 }
 
-void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComponent* linked) {
+std::shared_ptr<ModeledThreadsPreview> MainWindow::modeledThreadsPreview() {
+  return std::make_shared<ModeledThreadsPreview>(*m_documentSession);
+}
+
+void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComponent* linked, bool piping) {
   if (!canChangeModel()) {
     return;
   }
@@ -259,7 +278,7 @@ void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComp
   const Selection before = m_selection;
   // The Community library's components only while MitCad Cloud is on
   // (mitcad#2776); Community Library opens with the Source Community, which
-  // is All sources while it is off (mitcad#4070).
+  // is All while it is off (mitcad#4070).
   CloudCommunity* cloudCommunity = m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr;
   if (community && cloudCommunity == nullptr) {
     qInfo().noquote() << QStringLiteral("Community Library: MitCad Cloud is off, all sources shown");
@@ -267,7 +286,7 @@ void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComp
   // Its size and options are chosen on Place Component's card, which opens
   // for every component (mitcad#6923).
   LibraryBrowser browser(LibrarySizes::OnCard, this, cloudCommunity, {},
-                         community ? QStringLiteral("community") : QString(), linked);
+                         community ? QStringLiteral("community") : QString(), linked, piping);
   // The picker's In this design (mitcad#418).
   browser.setUsedParts(usedLibraryParts(model()));
   prepareModal(&browser);
@@ -312,11 +331,18 @@ void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComp
   chosen.supplierFilter = choice.supplierFilter;
   chosen.byHand = choice.byHand; // mitcad#6920
   chosen.offersThreads = choice.offersThreads;
-  chosen.droppedIn = [this] {
+  // The grooves of Modeled Threads, once they are made (mitcad#7715).
+  chosen.modeled = modeledThreadsPreview();
+  connect(chosen.modeled.get(), &ModeledThreadsPreview::landed, this, [this] {
+    if (m_session && m_session->def().id == QLatin1String(kMountPartCommand)) {
+      m_session->previewAgain();
+    }
+  });
+  chosen.droppedIn = [this, piping] {
     m_viewer->fitAll();
     // Repeat and Enter open the window again, not a card that would lay a
     // second one on the first.
-    m_lastCommand = QStringLiteral("insert.library_component");
+    m_lastCommand = piping ? PipingLibraries::componentCommandId() : QStringLiteral("insert.library_component");
   };
   *m_mountPart = chosen;
   const bool byFrame = insertPlacesByFrames(choice.mounts);

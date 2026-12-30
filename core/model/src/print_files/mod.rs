@@ -34,7 +34,11 @@
 //! and PrusaSlicer paint on their triangles (mitcad#4348,
 //! [`painting_attribute`]). The Bambu family gets `project_settings.config` with the application
 //! metadata its loader needs (see the key map's module documentation) and
-//! `model_settings.config` with each part's filament and overrides;
+//! `model_settings.config` with each part's filament and overrides, those
+//! the slicer reads from an object on the object (mitcad#7492,
+//! [`Dialect::per_object`]); those it keeps once for the whole project are
+//! the project's, the first part's where the parts differ (mitcad#7496,
+//! [`Dialect::per_project`]);
 //! PrusaSlicer `Slic3r_PE.config` and `Slic3r_PE_model.config` (each body
 //! an object of its own there); Cura each part's settings as the mesh
 //! object's `cura:` metadata (Cura takes per-model settings; its printer
@@ -68,6 +72,8 @@ mod cura;
 mod delivery;
 // A body's Infill Zones as modifier volumes (mitcad#6068).
 pub(crate) mod infill_zones;
+// 100 % infill in a pattern that does not work at it (mitcad#7719).
+pub(crate) mod full_infill;
 pub use delivery::{
     CURA_NOTE, Capabilities, Common, Delivery, MIXED_NONE_MESSAGE, Readiness, Status, capabilities,
     check_job, choose, chooses, common, delivery_of, prefill, readiness,
@@ -1095,6 +1101,43 @@ impl<'a> Shared<'a> {
         self.parts.first().map(|p| p.settings)
     }
 
+    /// The warning about the slicer's own keys that the project does not
+    /// carry for every part (mitcad#7722): those of the parts' profiles
+    /// and levels, compared part by part (a material's are its slot's). The
+    /// project gets the first part's; a key that another part keeps with
+    /// another text, or that the first part has not, is in the warning. A
+    /// part without a key loses nothing. MitCad does not know whether the
+    /// slicer reads such a key from an object, a part or the project, and a
+    /// slicer drops one in the wrong place without a message, so none is
+    /// written on an object or a part.
+    fn kept_keys_differ(&self) -> Option<KeyedWarning> {
+        let (first, others) = self.parts.split_first()?;
+        let first = own_kept(first.settings, self.dialect);
+        let mut differ: BTreeSet<&str> = BTreeSet::new();
+        for part in others {
+            for (key, text) in own_kept(part.settings, self.dialect) {
+                let written = first.get(key);
+                // Without the first part's, the project's one text of its
+                // filaments is another part's, or left out with a warning
+                // of its own (`bambu::project_scalars`).
+                let scalar = written.is_none() && source::project_scalar(self.dialect, key);
+                if written != Some(&text) && !scalar {
+                    differ.insert(key);
+                }
+            }
+        }
+        (!differ.is_empty()).then(|| {
+            KeyedWarning::new(
+                differ.into_iter().map(str::to_owned).collect(),
+                "the bodies' print settings keep different values that MitCad has no setting \
+                 for, and the project gets one of each for all its bodies: the first body's, or \
+                 the slicer's own where the first body has none; send the bodies on separate \
+                 plates with a file per plate, or set the others in the slicer"
+                    .to_owned(),
+            )
+        })
+    }
+
     /// A slot's filament values.
     fn filament(&self, slot: usize) -> &BTreeMap<String, (Value, crate::document::PrintFrom)> {
         &self.slot_settings[slot].filament
@@ -1107,6 +1150,24 @@ impl<'a> Shared<'a> {
             _ => None,
         }
     }
+}
+
+/// The slicer's own keys that settings keep from their profiles and levels,
+/// not from the material, with their texts: settings only, no bookkeeping
+/// of a preset and not the printers and processes it is for.
+fn own_kept(settings: &EffectivePrint, dialect: Dialect) -> BTreeMap<&str, &str> {
+    settings
+        .slicer
+        .get(dialect.id())
+        .into_iter()
+        .flatten()
+        .filter(|(key, (_, from))| {
+            !matches!(from, crate::document::PrintFrom::Material(_))
+                && user_preset::is_setting(key)
+                && !source::PRESET_APPLICABILITY.contains(&key.as_str())
+        })
+        .map(|(key, (text, _))| (key.as_str(), text.as_str()))
+        .collect()
 }
 
 /// A Mitcad value as the dialect's keys and texts: none when the dialect

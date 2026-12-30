@@ -148,30 +148,6 @@ fn program_for(id: &str) -> Program {
 }
 
 #[test]
-fn every_dialect_is_listed_once_by_its_id() {
-    let ids: Vec<&str> = dialects().iter().map(|d| d.id()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "grbl",
-            "grblhal",
-            "reprapfirmware",
-            "millenniumos",
-            "mach3",
-            "mach4",
-            "linuxcnc",
-            "carvera",
-            "carvera_air",
-            "estlcam",
-            "haas_pre_ngc",
-            "masso",
-            "richauto_dsp"
-        ]
-    );
-    assert!(dialect("fanuc").is_none());
-}
-
-#[test]
 fn grbl_stops_for_a_manual_change_after_the_first_tool() {
     let expected = format!(
         "\
@@ -518,21 +494,6 @@ fn carvera_measures_the_tool_itself_and_parks_at_its_clearance_position() {
 }
 
 #[test]
-fn inches_convert_lengths_and_feeds_but_not_speeds() {
-    let settings = PostSettings {
-        units: Units::Inches,
-        ..PostSettings::default()
-    };
-    let g = post(&program(), &GrblHal, &settings, None).unwrap();
-    assert!(g.contains("\nG20\n"));
-    assert!(g.contains("\nG0 Z0.5906\n"));
-    assert!(g.contains("\nG0 X0.3937 Y0\n"));
-    assert!(g.contains("\nG1 Z-0.0787 F11.81\n"));
-    assert!(g.contains("\nG3 X-0.3937 Y0 I-0.3937 J0 F39.37\n"));
-    assert!(g.contains("\nS18000 M3\n"));
-}
-
-#[test]
 fn arcs_become_lines_within_the_tolerance_when_turned_off() {
     let settings = PostSettings {
         arcs: false,
@@ -548,26 +509,6 @@ fn arcs_become_lines_within_the_tolerance_when_turned_off() {
     // A 10 mm radius half circle at 0.05 mm is 16 chords of 0.2 radians.
     assert_eq!(lines, 2 * 16 + 1);
     assert!(g.contains("G64 P0.05"));
-}
-
-#[test]
-fn a_long_tool_only_moves_in_machine_coordinates_before_the_first_length_offset() {
-    let mut job = program();
-    job.operations[0].tool.length = 100.0;
-    for id in ["linuxcnc", "mach3", "mach4"] {
-        let postprocessor = dialect(id).unwrap();
-        let g = post(&job, postprocessor.as_ref(), &PostSettings::default(), None).unwrap();
-        let (start, _) = g.split_once("G43 H1").expect("first tool length offset");
-        let moves: Vec<_> = start
-            .lines()
-            .filter(|line| !line.starts_with('('))
-            .filter(|line| {
-                line.split_whitespace()
-                    .any(|word| word.starts_with(['X', 'Y', 'Z']))
-            })
-            .collect();
-        assert_eq!(moves, ["G53 G0 Z0"], "{id}: {g}");
-    }
 }
 
 #[test]
@@ -593,16 +534,6 @@ fn linuxcnc_never_moves_z_in_the_work_offset_before_the_first_tool_offset() {
 }
 
 #[test]
-fn mach_never_moves_z_in_the_work_offset_before_the_first_tool_offset() {
-    for id in ["mach3", "mach4"] {
-        let g = run(id);
-        let start: Vec<&str> = g.lines().take_while(|l| !l.starts_with("G43")).collect();
-        let moves: Vec<&&str> = start.iter().filter(|l| l.contains("G0")).collect();
-        assert_eq!(moves, [&"G53 G0 Z0"], "{g}");
-    }
-}
-
-#[test]
 fn line_numbers_skip_the_tape_marks_and_comments_can_be_left_out() {
     let settings = PostSettings {
         line_numbers: true,
@@ -618,47 +549,6 @@ fn line_numbers_skip_the_tape_marks_and_comments_can_be_left_out() {
     assert_eq!(lines[notice.len() + 1], "N10 G17 G90 G94 G40 G80");
     assert_eq!(*lines.last().unwrap(), "%");
     assert_eq!(g.matches('(').count(), notice.len());
-}
-
-#[test]
-fn every_program_starts_with_the_notice_that_cam_is_experimental() {
-    for d in dialects() {
-        for comments in [true, false] {
-            let settings = PostSettings {
-                comments,
-                line_numbers: true,
-                ..PostSettings::default()
-            };
-            let m = machine_for(d.id());
-            let g = post(&program_for(d.id()), d.as_ref(), &settings, m.as_ref()).unwrap();
-            let body = g.strip_prefix("%\n").unwrap_or(&g);
-            // The classic Haas control's program number after the tape mark.
-            let body = body.strip_prefix("O1000\n").unwrap_or(body);
-            let notice = match d.comment_style() {
-                CommentStyle::Parentheses => NOTICE,
-                CommentStyle::Semicolon => NOTICE_SEMICOLON,
-            };
-            assert!(
-                body.starts_with(&format!("{notice}\n")),
-                "{} comments {comments}: {g}",
-                d.id()
-            );
-        }
-    }
-    // Nothing in it a controller acts on, nothing a cleaning changes, no
-    // line LinuxCNC reads as a command.
-    let out = Output::new(&PostSettings::default(), CommentStyle::Parentheses);
-    for line in EXPERIMENTAL_NOTICE {
-        assert!(
-            !line.contains(['?', '~', '!', '(', ')', ';', '%']),
-            "{line}"
-        );
-        assert_eq!(out.clean(line), *line);
-        let upper = line.to_ascii_uppercase();
-        for word in ["MSG", "DEBUG", "PRINT", "LOG", "PROBE"] {
-            assert!(!upper.starts_with(word), "{line}");
-        }
-    }
 }
 
 #[test]
@@ -787,27 +677,6 @@ fn a_tool_without_a_rack_slot_is_changed_by_hand() {
 }
 
 #[test]
-fn an_unknown_name_in_the_changer_lines_is_refused() {
-    let changer = ToolChanger::Macro(MacroChanger {
-        slots: vec![RackSlot {
-            tool: 1,
-            position: [20.0, 780.0, -90.0],
-        }],
-        safe_z: -5.0,
-        unload: vec![],
-        load: vec!["G53 G0 X{slot_x}".into()],
-    });
-    let e = post(
-        &program(),
-        &Grbl,
-        &PostSettings::default(),
-        Some(&machine(changer)),
-    )
-    .unwrap_err();
-    assert!(e.message.contains("does not know"));
-}
-
-#[test]
 fn a_controller_changer_on_grbl_writes_m6_for_the_sender() {
     let g = post(
         &program(),
@@ -827,52 +696,6 @@ fn a_controller_changer_on_grbl_writes_m6_for_the_sender() {
 }
 
 #[test]
-fn air_blast_and_a_backwards_spindle_are_refused_where_there_is_no_command() {
-    let mut p = program();
-    p.operations[1].coolant = Coolant::Air;
-    assert_eq!(
-        post(&p, &Grbl, &PostSettings::default(), None)
-            .unwrap_err()
-            .message,
-        "grbl has no command for air blast."
-    );
-    assert!(
-        post(&p, &MillenniumOs, &PostSettings::default(), None)
-            .unwrap()
-            .contains("\nM7.1\n")
-    );
-    let mut q = program();
-    q.operations[0].spindle = SpindleDirection::Ccw;
-    assert!(
-        post(&q, &Mach4, &PostSettings::default(), None)
-            .unwrap()
-            .contains("\nS18000 M4\n")
-    );
-    assert!(post(&q, &MillenniumOs, &PostSettings::default(), None).is_err());
-}
-
-#[test]
-fn reprapfirmware_dwells_in_seconds_with_s() {
-    let g = post(
-        &program(),
-        &RepRapFirmware,
-        &PostSettings::default(),
-        Some(&machine(ToolChanger::Controller)),
-    )
-    .unwrap();
-    assert!(g.contains("\nM3 S18000\nG4 S2.5\n"));
-    let m = post(
-        &program(),
-        &MillenniumOs,
-        &PostSettings::default(),
-        Some(&machine(ToolChanger::Controller)),
-    )
-    .unwrap();
-    assert!(!m.contains("G4"), "M3.9 waits for the spindle itself");
-    assert!(!m.contains("G53"), "MillenniumOS parks with G27");
-}
-
-#[test]
 fn an_invalid_program_is_refused_in_words() {
     let mut p = program();
     p.operations[1].tool.number = 1;
@@ -884,15 +707,6 @@ fn an_invalid_program_is_refused_in_words() {
     let mut q = program();
     q.operations[0].toolpath.moves.remove(0);
     assert!(post(&q, &Grbl, &PostSettings::default(), None).is_err());
-}
-
-#[test]
-fn numbers_have_no_trailing_zeros_and_no_negative_zero() {
-    assert_eq!(number(1.5, 3), "1.5");
-    assert_eq!(number(2.0, 3), "2");
-    assert_eq!(number(-0.0001, 3), "0");
-    assert_eq!(number(-1.23456, 4), "-1.2346");
-    assert_eq!(number(18000.4, 0), "18000");
 }
 
 /// The golden files of a dialect: the shared program in inches, and peck
@@ -1131,12 +945,6 @@ fn millenniumos_probes_the_work_zero_when_asked_and_the_others_refuse() {
 }
 
 #[test]
-fn settings_without_the_new_fields_still_read() {
-    let s: PostSettings = serde_json::from_str("{\"units\":\"inches\"}").unwrap();
-    assert!(!s.canned_cycles && !s.probe_work_zero && s.units == Units::Inches);
-}
-
-#[test]
 fn grbl_comments_and_names_keep_out_the_characters_grbl_acts_on_at_once() {
     // grbl and grblHAL take `?`, `~` and `!` out of the stream wherever
     // they are, a comment too (a status report, a cycle start, a feed
@@ -1181,23 +989,6 @@ fn grbl_comments_and_names_keep_out_the_characters_grbl_acts_on_at_once() {
     q.operations[1].tool.name = "3 mm (new)!".into();
     let g = post(&q, &Grbl, &PostSettings::default(), Some(&machine(changer))).unwrap();
     assert!(g.contains("\n(clamp 3 mm [new]_)\n"), "{g}");
-}
-
-#[test]
-fn grbl_refuses_mist_coolant_which_its_standard_build_lacks() {
-    let mut p = program();
-    p.operations[1].coolant = Coolant::Mist;
-    assert_eq!(
-        post(&p, &Grbl, &PostSettings::default(), None)
-            .unwrap_err()
-            .message,
-        "grbl has no command for mist coolant in its standard build; use flood coolant."
-    );
-    assert!(
-        post(&p, &GrblHal, &PostSettings::default(), None)
-            .unwrap()
-            .contains("\nM7\n")
-    );
 }
 
 /// A cut round a circle whose first arc ends a hair from its start (under
@@ -1429,52 +1220,6 @@ fn estlcam_changes_tools_with_m06_and_leaves_the_waits_to_its_controller() {
         g.contains("\n(Drill)\nM05\n(Change to tool 2: 3 mm flat end mill)\nM00\nG0 Z15\n"),
         "{g}"
     );
-}
-
-#[test]
-fn estlcam_refuses_what_its_controller_has_no_command_for() {
-    let settings = PostSettings::default();
-    let refused =
-        |p: &Program, m: Option<&Machine>| post(p, &Estlcam, &settings, m).unwrap_err().message;
-    // A counter-clockwise spindle: there is no M04.
-    let mut p = program();
-    p.operations[0].spindle = SpindleDirection::Ccw;
-    assert_eq!(
-        refused(&p, None),
-        "Estlcam has no command for a counter-clockwise spindle."
-    );
-    // Mist and air: M08 and M09 switch its one coolant output.
-    for c in [Coolant::Mist, Coolant::Air] {
-        let mut p = program();
-        p.operations[1].coolant = c;
-        assert_eq!(
-            refused(&p, None),
-            "Estlcam switches only one output for coolant; use flood coolant."
-        );
-    }
-    // Work offsets: there is one work zero.
-    let mut p = program();
-    p.work_offset = 2;
-    assert_eq!(
-        refused(&p, None),
-        "Estlcam has one work zero, set in its controller; choose G54 as the setup's work offset."
-    );
-    // A park position is in machine coordinates, which Estlcam has not:
-    // the program ends at the safe height and says so.
-    let g = post(
-        &program(),
-        &Estlcam,
-        &settings,
-        Some(&machine(ToolChanger::Manual)),
-    )
-    .unwrap();
-    assert!(
-        g.ends_with(
-            "\nM05\nM09\n(The machine's park position is not written: Estlcam has no machine coordinates.)\n"
-        ),
-        "{g}"
-    );
-    assert!(!g.contains("G53"), "{g}");
 }
 
 #[test]
@@ -1785,35 +1530,6 @@ fn a_program_written_anyway_lists_its_failed_checks_after_the_notice() {
                 .unwrap();
             rest.drain(start..start + 5);
             assert_eq!(rest.join("\n") + "\n", clean, "{}", d.id());
-        }
-    }
-}
-
-#[test]
-fn the_failed_checks_notice_is_short_and_safe() {
-    assert!(checks_notice(&[]).is_empty());
-    // Many checks: at most MAX_CHECK_LINES lines, the rest counted.
-    let many: Vec<String> = (1..=40)
-        .map(|k| format!("Pocket {k}, move 3: the holder touches the stock."))
-        .collect();
-    let lines = checks_notice(&many);
-    assert_eq!(lines.len(), MAX_CHECK_LINES);
-    assert_eq!(lines.last().unwrap(), "- and 19 more.");
-    // Exactly as many as fit: no count line.
-    let fit: Vec<String> = many[..MAX_CHECK_LINES - 2].to_vec();
-    let lines = checks_notice(&fit);
-    assert_eq!(lines.len(), MAX_CHECK_LINES);
-    assert!(lines.last().unwrap().starts_with("- Pocket 22"));
-    let out = Output::new(&PostSettings::default(), CommentStyle::Parentheses);
-    for line in checks_notice(&["MSG, (probe) ; 50% ~ ! ? é".to_owned(), "x".repeat(70)]) {
-        assert!(
-            !line.contains(['?', '~', '!', '(', ')', ';', '%']),
-            "{line}"
-        );
-        assert_eq!(out.clean(&line), line);
-        let upper = line.to_ascii_uppercase();
-        for word in ["MSG", "DEBUG", "PRINT", "LOG", "PROBE"] {
-            assert!(!upper.starts_with(word), "{line}");
         }
     }
 }

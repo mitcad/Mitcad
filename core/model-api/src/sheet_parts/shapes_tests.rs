@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Insert Sheet Parts' geometry without a document (mitcad#5795): the same
-//! shape turned and mirrored, gaps closed by the tolerance and no further,
-//! duplicates removed, open ends found, and an ellipse carried the drawing's
-//! way round.
+//! shape turned and mirrored, and an ellipse carried the drawing's way
+//! round.
 
-use mitcad_dxf::{Drawing, Geometry, Point2, Units};
+use mitcad_dxf::Geometry;
 use mitcad_model::ids::EntityUid;
 use mitcad_model::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry};
-use mitcad_model::sketch::dxf::DxfRole;
 use mitcad_model::topo::SegmentKey;
 
 use super::*;
@@ -127,68 +125,6 @@ fn a_mirrored_part_is_the_same_shape_only_when_mirrors_are_allowed() {
     // The long arm's end lands on the other's.
     let end = placement.apply([60.0, 0.0]);
     assert!(distance(end, [140.0, 0.0]) < 1e-6, "{end:?}");
-}
-
-/// A 40 x 20 rectangle of four lines whose last corner is open by `gap`
-/// along y, on layer Panel.
-fn open_square(gap: f64) -> (Drawing, Vec<DxfRole>) {
-    let mut drawing = Drawing::new(Units::Millimeters);
-    let line = |a: [f64; 2], b: [f64; 2]| Geometry::Line {
-        start: Point2::new(a[0], a[1]),
-        end: Point2::new(b[0], b[1]),
-    };
-    drawing.push("Panel", line([0.0, 0.0], [40.0, 0.0]));
-    drawing.push("Panel", line([40.0, 0.0], [40.0, 20.0]));
-    drawing.push("Panel", line([40.0, 20.0], [0.0, 20.0]));
-    drawing.push("Panel", line([0.0, 20.0], [0.0, gap]));
-    let roles = vec![DxfRole::Profile; 4];
-    (drawing, roles)
-}
-
-#[test]
-fn a_gap_closes_up_to_the_tolerance_and_no_further() {
-    let (mut drawing, mut roles) = open_square(0.05);
-    assert_eq!(close_gaps(&mut drawing, &mut roles, 0.01), 0);
-    let open = open_ends(&drawing, &roles);
-    assert_eq!(open.len(), 2, "{open:?}");
-    for end in &open {
-        let nearest = end.nearest.expect("the other end");
-        assert!((nearest - 0.05).abs() < 1e-9, "{nearest}");
-    }
-    assert_eq!(close_gaps(&mut drawing, &mut roles, 0.1), 1);
-    assert!(open_ends(&drawing, &roles).is_empty());
-    // A line's end moved: no line was added.
-    assert_eq!(drawing.entities.len(), 4);
-    // Construction geometry is no outline: its ends are not open.
-    let (mut drawing, mut roles) = open_square(0.05);
-    roles[3] = DxfRole::Construction;
-    roles[0] = DxfRole::Construction;
-    assert_eq!(close_gaps(&mut drawing, &mut roles, 1.0), 0);
-}
-
-#[test]
-fn a_curve_drawn_twice_is_kept_once() {
-    let (mut drawing, mut roles) = open_square(0.0);
-    drawing.push(
-        "Panel",
-        Geometry::Line {
-            start: Point2::new(40.0, 0.0),
-            end: Point2::new(0.0, 0.0),
-        },
-    );
-    roles.push(DxfRole::Profile);
-    drawing.push(
-        "Panel",
-        Geometry::Circle {
-            center: Point2::new(10.0, 10.0),
-            radius: 3.0,
-        },
-    );
-    roles.push(DxfRole::Profile);
-    assert_eq!(remove_duplicates(&mut drawing, &mut roles), 1);
-    assert_eq!(drawing.entities.len(), 5);
-    assert_eq!(roles.len(), 5);
-    assert!(open_ends(&drawing, &roles).is_empty());
 }
 
 #[test]

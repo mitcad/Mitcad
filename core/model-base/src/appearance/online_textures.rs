@@ -153,7 +153,7 @@ const fn acg(
 }
 
 /// The sets, in the library's order of the looks.
-const SETS: [OnlineTexture; 27] = [
+const SETS: [OnlineTexture; 28] = [
     // The metals come from ambientCG: Poly Haven has only rusted and
     // painted metals.
     acg(
@@ -265,6 +265,15 @@ const SETS: [OnlineTexture; 27] = [
         12_022_481,
         0.15,
         "",
+    ),
+    ph(
+        "wood_beech",
+        "romantic_veneer",
+        1000.0,
+        0.0,
+        13_493_611,
+        0.15,
+        "no beech set: the closest pale, straight-grained veneer",
     ),
     acg(
         "wood_birch",

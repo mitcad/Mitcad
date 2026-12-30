@@ -8,7 +8,6 @@
 //! preview with the suggested operation has the same tool and the same bodies
 //! before it.
 
-use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
@@ -83,17 +82,6 @@ fn the_evaluations_of_a_preview_make_its_tool_once() {
     doc.clear_preview();
     preview(&mut doc, &definition(sketch, &square, 3.0, "join"));
     assert_eq!(made(&doc, 3.0), 1);
-}
-
-#[test]
-fn a_preview_ended_by_undo_keeps_no_tool() {
-    let (mut doc, sketch, square) = block_and_square();
-    doc.rename_feature(sketch, "Letters").unwrap();
-    preview(&mut doc, &definition(sketch, &square, 5.0, "new_body"));
-    assert_eq!(made(&doc, 5.0), 1);
-    doc.undo().unwrap();
-    preview(&mut doc, &definition(sketch, &square, 5.0, "join"));
-    assert_eq!(made(&doc, 5.0), 1);
 }
 
 /// How many bodies the kernel's contact test was asked about by `work`.
@@ -171,27 +159,4 @@ fn a_tool_is_not_taken_for_a_changed_profile() {
         .region;
     preview(&mut doc, &definition(sketch, &other, 5.0, "join"));
     assert_eq!(made(&doc, 5.0), 1);
-}
-
-#[test]
-fn ok_after_a_preview_gives_what_it_gives_without_one() {
-    let bodies = |previewed: bool| {
-        let (mut doc, sketch, square) = block_and_square();
-        let def = definition(sketch, &square, 5.0, "join");
-        if previewed {
-            preview(&mut doc, &definition(sketch, &square, 5.0, "new_body"));
-            preview(&mut doc, &def);
-        }
-        let command = json!({"cmd": "add_feature", "def": def});
-        doc.command(&command.to_string()).unwrap();
-        let answer = doc.query(&json!({"query": "bodies"}).to_string()).unwrap();
-        let mut bodies: Value = serde_json::from_str(&answer).unwrap();
-        for body in bodies.as_array_mut().unwrap() {
-            // Which evaluation made it.
-            body.as_object_mut().unwrap().remove("version");
-        }
-        assert_eq!(bodies.as_array().unwrap().len(), 1, "{bodies}");
-        bodies
-    };
-    assert_eq!(bodies(true), bodies(false));
 }

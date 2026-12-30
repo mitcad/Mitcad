@@ -595,7 +595,10 @@ void MainWindow::addAnnotationHighlights(std::vector<HighlightDisplay>& highligh
       drawn.insert(display.name);
     }
     QSet<SelectionItem> outlined; // each element once, also of several annotations
-    for (const QString& name : m_viewer->highlightedAnnotations()) {
+    // A copy: the picks' reads may wait with the window's events running
+    // (mitcad#7748, SelectionPasses.hpp).
+    const QStringList highlighted = m_viewer->highlightedAnnotations();
+    for (const QString& name : highlighted) {
       if (!drawn.contains(name)) {
         continue;
       }

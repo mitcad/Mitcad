@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Simulate workspace's contacts that open and slide and bolt preload
 # (mitcad#3278, app/COMMANDS.md "The Simulate workspace: contacts that open and
-# slide, bolt preload"), the input script of tools/ui-simulate-contact-test.sh
-# and tools/ui-windows-simulate-contact-test.ps1, on
-# tools/ui-scripts/simulate-contact.json (a base plate, a block on it and
+# slide, bolt preload"), the input script of tools/ui-simulate-contact-test.sh,
+# on tools/ui-scripts/simulate-contact.json (a base plate, a block on it and
 # the material Shop steel with its elastic values):
 #
 #   1. New Study of both bodies: Static1, the touching faces found as

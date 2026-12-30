@@ -232,7 +232,7 @@ fn height(doc: &Document<MockKernel>, component: &str) -> f64 {
 
 /// A standing p40 profile with a Count set of `count` brackets, the first
 /// 100 from end A, 100 apart, `more` fields over it; the set's mounts.
-fn count_set(count: u32, more: Value) -> (Document<MockKernel>, Value, Vec<String>) {
+pub(super) fn count_set(count: u32, more: Value) -> (Document<MockKernel>, Value, Vec<String>) {
     let mut doc = design();
     let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
     all_ok(&doc);

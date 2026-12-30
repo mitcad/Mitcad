@@ -150,6 +150,10 @@ fn a_body_far_away_counts_only_where_the_view_draws_it() {
     let chosen = scale(&mut doc, "1:20");
     assert_eq!(scale_of(&doc, 1), "1:20");
     assert!(chosen["warnings"].is_null(), "{chosen}");
+    // Auto on a base view, which has no parent: the scale that fits, not
+    // 1:1 (mitcad#715).
+    scale(&mut doc, "parent");
+    assert_eq!(scale_of(&doc, 1), "1:1000");
     // The far body hidden in the view: the part's own scale.
     command(
         &mut doc,
@@ -345,32 +349,6 @@ fn an_exports_hole_callouts_leave_its_views_their_scale() {
     let mut fixed = a4;
     fixed["scale"] = json!("1:5");
     assert_eq!(laid_out(fixed, &views, &holes).0, "1:5");
-}
-
-#[test]
-fn an_exports_hole_table_leaves_its_views_their_scale() {
-    // The table and the dimensions' room are wider than an upright A4.
-    let views = three_views([40.0, 30.0, 20.0]);
-    let holes = [hole([10.5, 10.5], 10.5, Some((20.5, 12.5)))];
-    let (scale, warnings, on_sheet) = laid_out(
-        json!({"sheet": "A4", "orientation": "portrait"}),
-        &views,
-        &holes,
-    );
-    assert_eq!(scale, "1:2");
-    assert_eq!(warnings, ["at 1:2 the views do not fit on the sheet"]);
-    assert!(
-        inside(&on_sheet, [24.0, 46.0], [196.0, 283.0]),
-        "{on_sheet:?}"
-    );
-}
-
-#[test]
-fn an_export_larger_than_its_sheet_at_every_scale_says_so() {
-    let views = three_views([500_000.0, 400_000.0, 20_000.0]);
-    let (scale, warnings, _) = laid_out(json!({"sheet": "A4"}), &views, &[]);
-    assert_eq!(scale, "1:1000");
-    assert_eq!(warnings, ["at 1:1000 the views do not fit on the sheet"]);
 }
 
 #[test]

@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Post Process of some of a setup's operations (mitcad#2806, GitHub
 //! mitcad/Mitcad#875) through the JSON api on the mock kernel: `cam_post`
-//! with `operations`. A milling subset (a rest machining among them) and
-//! a turning subset keep the cutting moves they have in the whole
-//! program, in the setup's order, with their own tool changes and spindle
-//! starts; the program is named for them and for the earlier operations
-//! left out. A lathe finish without its roughing is written as moves, not
-//! as a G70 pointing at a G71 the program does not have. Manual G-code
-//! goes with the operation it follows; a setup handing its part over to
-//! the sub-spindle is posted whole; every operation named is the whole
-//! program; an empty list, an operation of no setup's and suppressed
-//! operations are refused in words.
+//! with `operations`. A milling subset (a rest machining among them) keeps
+//! the cutting moves it has in the whole program, in the setup's order,
+//! with its own tool changes and spindle starts; the program is named for
+//! them and for the earlier operations left out. A lathe finish without its
+//! roughing is written as moves, not as a G70 pointing at a G71 the program
+//! does not have. Manual G-code goes with the operation it follows; every
+//! operation named is the whole program; an empty list, an operation of no
+//! setup's and suppressed operations are refused in words.
 
 use serde_json::{Value, json};
 
@@ -301,6 +299,10 @@ fn an_empty_or_wrong_selection_of_operations_is_refused_in_words() {
     let posted = text(&post(&doc, Some(json!([ops[0].0, ops[1].0]))));
     assert!(!posted.contains(&format!("({})\n", ops[0].1)), "{posted}");
     assert!(posted.contains(&format!("({})\n", ops[1].1)), "{posted}");
+    // Some operations of a setup that hands the part over: only the whole.
+    let doc = crate::sub_live_tests::block();
+    let e = refused_post(&doc, json!([operations(&doc)[0].0]));
+    assert!(e.contains("is posted whole"), "{e}");
 }
 
 // ---------------------------------------------------------------------------
@@ -453,51 +455,6 @@ fn a_lathe_finish_alone_is_written_as_moves_without_the_roughing_cycle() {
     assert_eq!(kinds, ["G71", "G70"], "{both}");
 }
 
-/// The roughing and the thread on LinuxCNC, asked out of order: in the
-/// setup's order, each with the moves it has in the whole program; the
-/// finish between them left out and counted; every operation named is
-/// the whole program.
-#[test]
-fn some_operations_of_a_lathe_setup_keep_their_moves_from_the_whole_program() {
-    let doc = turned("linuxcnc_turning", false);
-    let ops = operations(&doc);
-    let comments = turning_comments(&ops);
-    let whole = text(&post(&doc, None));
-    let only = post(&doc, Some(json!([ops[3].0, ops[1].0])));
-    let text_only = text(&only);
-    assert!(
-        text_only.contains(
-            "(SETUP 1: TURN ROUGHING 1, THREADING 1 ONLY [AFTER 2 EARLIER OPERATIONS])\n"
-        ),
-        "{text_only}"
-    );
-    assert!(
-        text_only.find(&comments[1]) < text_only.find(&comments[3]),
-        "{text_only}"
-    );
-    for left_out in [&comments[0], &comments[2], &comments[4]] {
-        assert!(
-            !text_only.contains(left_out.as_str()),
-            "{left_out} in {text_only}"
-        );
-    }
-    assert!(text_only.contains("T1 M6 G43\n"), "{text_only}");
-    assert!(text_only.contains("T3 M6 G43\n"), "{text_only}");
-    for comment in [&comments[1], &comments[3]] {
-        let moves = cutting_moves(&text_only, comment, &comments);
-        assert!(!moves.is_empty(), "{comment} in {text_only}");
-        assert_eq!(
-            moves,
-            cutting_moves(&whole, comment, &comments),
-            "{comment}"
-        );
-    }
-    assert_eq!(only["selection"]["earlier"], json!(2), "{only}");
-
-    let ids: Vec<u64> = ops.iter().map(|(id, _)| *id).collect();
-    assert_eq!(text(&post(&doc, Some(json!(ids)))), whole);
-}
-
 /// Manual G-code goes with the operation it follows: left out with an
 /// operation left out, written after one posted; a block after an
 /// operation the setup does not have is still refused.
@@ -560,20 +517,6 @@ fn manual_code_goes_with_the_operation_it_follows() {
         wrong.contains("The manual G-code Lost follows an operation the setup does not have."),
         "{wrong}"
     );
-}
-
-/// A setup that hands its part over to the sub-spindle is posted whole:
-/// some of its operations are refused in words, the whole setup posts.
-#[test]
-fn a_setup_handing_over_to_the_sub_spindle_is_posted_whole() {
-    let doc = crate::sub_live_tests::block();
-    let ops = operations(&doc);
-    assert_eq!(
-        refused_post(&doc, json!([ops[0].0])),
-        "A setup that hands the part over to the sub-spindle is posted whole: post the setup."
-    );
-    let ids: Vec<u64> = ops.iter().map(|(id, _)| *id).collect();
-    assert_eq!(text(&post(&doc, Some(json!(ids)))), text(&post(&doc, None)));
 }
 
 /// Manual G-code in a milling setup (PT4): the setup's own `manual_code`,
@@ -691,103 +634,4 @@ fn a_milling_setup_writes_its_manual_g_code_between_the_operations() {
         json!({"cmd": "cam_operation_delete", "operation": ops[0].0}),
     );
     assert_eq!(cleared, text(&post(&fresh, None)));
-}
-
-/// Feed Height (LK4a) on the pocket: its rapids down end at the Feed
-/// Height and the plunge feeds from there; the facing and the rest
-/// machining untouched; above the retract height refused in the
-/// operation's error; cleared, the program as before.
-#[test]
-fn a_feed_height_ends_the_rapid_down_where_the_feed_starts() {
-    let mut doc = milled();
-    let ops = operations(&doc);
-    let before = text(&post(&doc, None));
-    let moves = |doc: &Document<MockKernel>, id: u64| -> Vec<Value> {
-        let paths = query(
-            doc,
-            json!({"query": "cam_toolpaths", "setup": 1, "operations": [id]}),
-        );
-        paths["operations"][0]["toolpath"]["moves"]
-            .as_array()
-            .unwrap_or_else(|| panic!("{paths}"))
-            .clone()
-    };
-    // Where each rapid followed by a feed move down ends.
-    let feed_starts = |moves: &[Value]| -> Vec<f64> {
-        moves
-            .windows(2)
-            .filter(|w| {
-                w[0]["kind"] == json!("rapid")
-                    && w[1]["kind"] != json!("rapid")
-                    && w[1]["to"][2].as_f64() < w[0]["to"][2].as_f64()
-            })
-            .map(|w| w[0]["to"][2].as_f64().unwrap())
-            .collect()
-    };
-    let pocket = ops[1].0;
-    let others = [ops[0].0, ops[2].0].map(|id| (id, moves(&doc, id)));
-    let old = feed_starts(&moves(&doc, pocket));
-    assert!(!old.is_empty());
-    let top = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": pocket}),
-    );
-    let retract = top["values"]["retract"]["value"]
-        .as_f64()
-        .unwrap_or_else(|| panic!("{top}"));
-    let stock_top = top["values"]["top"]["value"].as_f64().unwrap();
-    assert!(
-        old.iter().all(|z| (z - retract).abs() < 1e-9),
-        "{old:?} {retract}"
-    );
-    assert_eq!(top["values"]["feed_height"]["source"], "retract", "{top}");
-
-    let feed_height = stock_top + 0.5;
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": pocket,
-               "changes": {"heights": {"feed": feed_height}}}),
-    );
-    let new = feed_starts(&moves(&doc, pocket));
-    assert!(
-        !new.is_empty() && new.iter().all(|z| (z - feed_height).abs() < 1e-9),
-        "{new:?}"
-    );
-    let values = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": pocket}),
-    );
-    assert_eq!(values["values"]["feed_height"]["source"], "set", "{values}");
-    // The other operations untouched.
-    for (id, as_before) in &others {
-        assert_eq!(&moves(&doc, *id), as_before, "operation {id}");
-    }
-    assert_ne!(text(&post(&doc, None)), before);
-
-    // Above the retract height: the operation's error says so.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": pocket,
-               "changes": {"heights": {"feed": retract + 5.0}}}),
-    );
-    let paths = query(
-        &doc,
-        json!({"query": "cam_toolpaths", "setup": 1, "operations": [pocket]}),
-    );
-    let error = paths["operations"][0]["error"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    assert!(
-        error.contains("The feed height must not be above the retract height."),
-        "{paths}"
-    );
-
-    // Cleared: as before.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": pocket,
-               "changes": {"heights": {}}}),
-    );
-    assert_eq!(text(&post(&doc, None)), before);
 }

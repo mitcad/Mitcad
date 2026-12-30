@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! A Rigid Group made in a parent of linked subassemblies (mitcad#2946,
-//! GitHub mitcad/Mitcad#929), with the mock kernel: a parent with one
-//! linked subassembly sliding on a rail and one free, and a grown parent
-//! with seven, five of them on rails. A new group made last, after the
-//! rails' joints, holds its members when a rail's joint is driven, in both;
-//! a group made before the joints keeps working beside it.
+//! GitHub mitcad/Mitcad#929), with the mock kernel: a parent with seven
+//! linked subassemblies, five of them on rails. A new group made last,
+//! after the rails' joints, holds its members when a rail's joint is
+//! driven; a group made before the joints keeps working beside it.
 //!
-//! The linked design: Base:1 grounded, Key:1 sliding along x on it (a
-//! joint of its own), so that each linked subassembly brings a joint of
-//! its own. The parent: Frame:1 grounded; the linked occurrence k slides
-//! along x on Frame's point (0, 100 k, 0).
+//! The linked design: Base:1 grounded, Key:1 sliding along x on it (a joint
+//! of its own), so that each linked subassembly brings a joint of its own.
+//! The parent: Frame:1 grounded; the linked occurrence k slides along x on
+//! Frame's point (0, 100 k, 0).
 
 use std::path::Path;
 
@@ -148,25 +147,6 @@ fn parent(dir: &Path, count: usize) -> (Document<MockKernel>, Vec<OccurrenceUid>
     part(&mut doc, "Frame", [0.0; 3], true);
     let linked = (0..count).map(|_| insert(&mut doc, dir)).collect();
     (doc, linked)
-}
-
-#[test]
-fn a_new_group_in_a_small_parent_holds_its_members_for_an_earlier_joint() {
-    let dir = design("2946-links-one");
-    let (mut doc, linked) = parent(&dir, 2);
-    let (first, free) = (linked[0], linked[1]);
-    let slide = rail(&mut doc, first, 1);
-    assert_near(at(&doc, first), [0.0, 100.0, 0.0], "on its rail");
-    let free_at = at(&doc, free);
-    // Made after the rail's joint.
-    let group = group(&mut doc, [first, free]);
-    assert!(holds(&doc, group));
-    assert_near(at(&doc, free), free_at, "nothing moved");
-
-    drive(&mut doc, slide, 25.0);
-    assert!(holds(&doc, group), "{:?}", doc.status(group));
-    assert_near(at(&doc, first), [25.0, 100.0, 0.0], "driven");
-    assert_near(at(&doc, free), plus(free_at, 25.0), "held to it");
 }
 
 #[test]

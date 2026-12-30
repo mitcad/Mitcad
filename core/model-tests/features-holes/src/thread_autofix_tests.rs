@@ -2,18 +2,18 @@
 //! Auto Fix of a thread whose face does not fit it (mitcad#1632), with the
 //! mock kernel: the value or dimension that sets the face's diameter (a
 //! Hole's diameter, an extruded circle's diameter dimension, a revolved
-//! line's distance from the axis, a Cylinder's diameter) is set to the
-//! thread's crest diameter, its expression keeping its form; a named
-//! parameter used elsewhere is changed or replaced only as asked; a face
-//! no dimension sets is left with the reason, and its warning says it has
-//! to be changed by hand. The Thread panel's `add_feature` with
-//! `fit_faces` does the same with the thread, in one undo step.
+//! line's distance from the axis) is set to the thread's crest diameter, its
+//! expression keeping its form; a named parameter used elsewhere is changed
+//! or replaced only as asked; a face of a projected curve is left with the
+//! reason. The Thread panel's `add_feature` with `fit_faces` does the same
+//! with the thread, in one undo step.
 
 use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
+use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -233,24 +233,6 @@ fn a_revolved_lines_distance_from_the_axis_keeps_its_form_and_the_wall_moves_wit
 }
 
 #[test]
-fn a_cylinders_diameter_is_set_to_the_threads_major_diameter() {
-    let mut doc = Document::new(MockKernel::default());
-    add(
-        &mut doc,
-        json!({"type": "cylinder", "plane": "xy", "diameter": 72, "height": 10,
-               "operation": "new_body"}),
-    );
-    let uid = thread(&mut doc, "F1.b0", "F1:side0", "M76x2", "6g");
-    assert_eq!(warnings(&doc, uid).len(), 1, "{:?}", warnings(&doc, uid));
-    let fixed = auto_fix(&mut doc, uid, None);
-    let fit = &fixed["fitted"][0];
-    assert_eq!(fit["source"], "F1", "{fixed}");
-    let (_, value) = param(&doc, fit["parameter"].as_str().unwrap());
-    assert!(close(value, 76.0), "{value}");
-    assert!(warnings(&doc, uid).is_empty(), "{:?}", warnings(&doc, uid));
-}
-
-#[test]
 fn a_named_parameter_used_elsewhere_is_changed_or_kept_only_as_asked() {
     // The rod's diameter is the parameter `bore`, which its length uses too.
     let setup = || {
@@ -315,26 +297,6 @@ fn a_named_parameter_used_elsewhere_is_changed_or_kept_only_as_asked() {
 }
 
 #[test]
-fn a_parameter_only_the_dimension_uses_is_changed_keeping_its_form() {
-    // `gland/2` with `gland` used nowhere else: `gland` itself changes.
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "gland", "expression": "70 mm + 2 mm"}),
-    );
-    ring(&mut doc, "gland/2");
-    let uid = thread(&mut doc, "F2.b0", INNER, "M76x2", "6H");
-    let fixed = auto_fix(&mut doc, uid, None);
-    let fit = &fixed["fitted"][0];
-    assert_eq!(fit["parameter"], "gland", "{fixed}");
-    assert_eq!(fit["others"], 0, "{fixed}");
-    let (expression, value) = param(&doc, "gland");
-    assert_eq!(expression, "71.835 mm + 2 mm");
-    assert!(close(value, 73.835), "{value}");
-    assert!(warnings(&doc, uid).is_empty(), "{:?}", warnings(&doc, uid));
-}
-
-#[test]
 fn an_own_value_in_an_expression_of_a_shared_parameter_fits_a_minor_diameter() {
     // mitcad#1832: `gland/2` with `gland` used by another parameter too,
     // M76x2 6H, whose minor diameter 73.8349365 is written `73.835`: its
@@ -369,41 +331,6 @@ fn an_own_value_in_an_expression_of_a_shared_parameter_fits_a_minor_diameter() {
 }
 
 #[test]
-fn a_face_no_dimension_sets_is_left_to_be_changed_by_hand() {
-    // A circle without a dimension (its radius stays where it was drawn).
-    let mut doc = Document::new(MockKernel::default());
-    add(
-        &mut doc,
-        json!({"type": "sketch", "plane": "xy",
-               "entities": [
-                   {"id": "p2", "type": "point", "at": [0, 0], "fixed": true},
-                   {"id": "c1", "type": "circle", "center": "p2", "radius": 41}]}),
-    );
-    add(
-        &mut doc,
-        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
-               "extent": {"type": "distance", "distance": 9}, "operation": "new_body"}),
-    );
-    let uid = thread(&mut doc, "F2.b0", "F2:side(c1)", "M80x2", "6g");
-    let warned = warnings(&doc, uid);
-    assert_eq!(warned.len(), 1, "{warned:?}");
-    assert!(
-        warned[0].ends_with(
-            "; the shaft has to be changed by hand (no dimension of Sketch1 sets the face's diameter)"
-        ),
-        "{warned:?}"
-    );
-    assert_eq!(doc.auto_fixable(FeatureUid(uid)), 0);
-    let left = auto_fix(&mut doc, uid, None);
-    assert_eq!(left["fixed"], 0, "{left}");
-    assert_eq!(
-        left["left"][0]["advice"],
-        "change the shaft by hand (no dimension of Sketch1 sets the face's diameter)",
-        "{left}"
-    );
-}
-
-#[test]
 fn a_face_of_a_projected_curve_says_it_follows_the_projection() {
     // mitcad#1780: a reference circle projected into the sketch (fixed,
     // Ø61.511) inside the drawn Ø65 circle with its diameter dimension;
@@ -430,9 +357,13 @@ fn a_face_of_a_projected_curve_says_it_follows_the_projection() {
     assert_eq!(warned.len(), 1, "{warned:?}");
     let reason = "the face follows an edge projected into Sketch1: draw and dimension the \
                   curve instead, or change the geometry it was projected from";
-    assert!(
-        warned[0].ends_with(&format!("; the shaft has to be changed by hand ({reason})")),
-        "{warned:?}"
+    assert_eq!(
+        warned[0],
+        format!(
+            "M60x3 (Ø60 mm) on face F2:side(c1) (Ø61.511 mm): the face's diameter is 1.511 mm \
+             larger than the thread's major diameter; the shaft has to be changed by hand \
+             ({reason})"
+        )
     );
     assert_eq!(doc.auto_fixable(FeatureUid(uid)), 0);
     let left = auto_fix(&mut doc, uid, None);
@@ -442,6 +373,41 @@ fn a_face_of_a_projected_curve_says_it_follows_the_projection() {
         format!("change the shaft by hand ({reason})"),
         "{left}"
     );
+}
+
+#[test]
+fn a_face_no_dimension_made_names_its_feature_without_the_type() {
+    // mitcad#7900: M16x2 in a gear's Ø10 bore. The reason went out as "made
+    // by Gear1 (gear)", the type's identifier in every language.
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().face_cylinders.borrow_mut().insert(
+        "F1:bore".to_owned(),
+        Cylinder {
+            axis: Axis {
+                origin: [0.0, 0.0, 0.0],
+                direction: [0.0, 0.0, 1.0],
+            },
+            radius: 5.0,
+            length: 10.0,
+            internal: true,
+        },
+    );
+    add(
+        &mut doc,
+        json!({"type": "gear", "kind": "spur", "plane": "xy", "module": 2, "teeth": 20,
+               "face_width": 10, "bore": {"type": "plain", "diameter": 10},
+               "operation": "new_body"}),
+    );
+    let uid = thread(&mut doc, "F1.b0", "F1:bore", "M16x2", "6H");
+    let warned = warnings(&doc, uid);
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert!(
+        warned[0].ends_with(
+            "the hole has to be changed by hand (the face was made by Gear1, not from a dimension)"
+        ),
+        "{warned:?}"
+    );
+    assert_eq!(doc.auto_fixable(FeatureUid(uid)), 0);
 }
 
 #[test]

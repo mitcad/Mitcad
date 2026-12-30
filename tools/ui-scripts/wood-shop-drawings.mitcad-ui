@@ -3,9 +3,7 @@
 # mitcad#3737) through the real UI, on wood-shop-drawings.json (three joists
 # on edge along Y, an 18 mm sheet on their tops, C4, and an 18 mm sheet on
 # the middle joist's side, C5, joined into the lying one by a dado 6 deep).
-# Shared by tools/ui-wood-shop-drawings-test.sh (Linux),
-# tools/ui-windows-wood-test.ps1 (app.ui-windows-wood-shop-drawings) and
-# tools/ui-macos-wood-test.sh (app.ui-macos-wood-shop-drawings).
+# Run by tools/ui-wood-shop-drawings-test.sh (Linux).
 #   1. Cut List: its Panels table lists the sheets.
 #   2. Shop Drawings under the table: one drawing, Drawing1, with a sheet
 #      for each part (at least the two panels), in one undo step.

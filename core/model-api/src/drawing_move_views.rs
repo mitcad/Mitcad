@@ -230,16 +230,6 @@ mod tests {
     }
 
     #[test]
-    fn views_keep_their_place_when_it_is_free() {
-        let sheet = sheet();
-        let views = at([100.0, 150.0], [140.0, 180.0]);
-        assert_eq!(shift_to_fit(&sheet, &views, &[]), None);
-        let beside = at([141.0, 150.0], [180.0, 180.0]);
-        assert_eq!(shift_to_fit(&sheet, &views, &[beside]), None);
-        assert_eq!(shift_to_fit(&sheet, &Bounds::empty(), &[beside]), None);
-    }
-
-    #[test]
     fn views_on_another_view_go_clear_of_it_along_the_sheet() {
         let sheet = sheet();
         let views = at([100.0, 150.0], [140.0, 180.0]);

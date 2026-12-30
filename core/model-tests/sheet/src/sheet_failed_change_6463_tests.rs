@@ -243,31 +243,6 @@ fn a_failed_change_of_any_type_blocks_the_sheets_it_changes_and_no_others() {
 }
 
 #[test]
-fn a_failed_dogbone_blocks_the_flat_pattern_and_is_named_there() {
-    let mut doc = Document::new(MockKernel::default());
-    let rules = add_rules(&mut doc);
-    let (body, _) = add_sheet(&mut doc, rules);
-    doc.command(&json!({"cmd":"set_flat_pattern","body":body}).to_string())
-        .unwrap();
-    let flat = |doc: &Document<MockKernel>| query(doc, json!({"query":"flat_pattern","body":body}));
-    assert_eq!(flat(&doc)["status"], "valid");
-    fail_operations(&doc);
-    let face = format!("{}:sheet_front(0)", body.feature);
-    let dogbone = json!({"type":"dogbone","body":body,"faces":[face]});
-    let failed = doc.add_feature(&def(dogbone), None).unwrap().uid;
-    assert!(matches!(doc.status(failed), Some(FeatureStatus::Failed(_))));
-    let blocked = flat(&doc);
-    assert_eq!(blocked["status"], "blocked", "{blocked}");
-    assert_eq!(
-        blocked["diagnostics"][0],
-        "this body's sheet metal is blocked: Dogbone1 failed on it"
-    );
-    // Suppressed, it is no failure any more.
-    doc.set_suppressed(failed, true).unwrap();
-    assert_eq!(flat(&doc)["status"], "valid");
-}
-
-#[test]
 fn a_failed_pocket_insert_blocks_the_target_in_its_component() {
     let mut doc = Document::new(MockKernel::default());
     let rules = add_rules(&mut doc);

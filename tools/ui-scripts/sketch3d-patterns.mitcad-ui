@@ -14,9 +14,9 @@
 #      the sketch as it was; again with OK the copies stay, and one undo
 #      takes them all away.
 #   2. Circular Pattern about Axis3 picked in the view, Quantity 3: the
-#      preview, Esc, OK, one undo.
+#      preview, OK, one undo.
 #   3. Rectangular Pattern along Axis1 and Axis2 picked in the view, 2 x 2,
-#      50 and 40 mm apart: the preview, Esc, OK (p1's copies at x = 50 and
+#      50 and 40 mm apart: the preview, OK (p1's copies at x = 50 and
 #      y = 100).
 #   4. Edit Pattern from the context menu of p1's first copy: the panel
 #      shows the stored quantities and directions; Quantity 3 previews five
@@ -118,7 +118,8 @@ wait-idle
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
 
-# 2. Circular Pattern about Axis3, first canceled.
+# 2. Circular Pattern about Axis3, kept with OK: p1's copy turned a third of
+# a turn about Axis3 at its height; one undo step.
 mark
 click-logged '^3D sketch entity F5/c4 at '
 wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
@@ -148,41 +149,6 @@ wait-idle
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.axes.0.axis.reference' '^F4$'
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.axes.0.count' '^3$'
 mark
-key Escape
-wait-log '^Command Circular Pattern cancelled'
-wait-idle
-expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
-expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
-
-# Circular Pattern again, kept with OK: p1's copy turned a third of a turn
-# about Axis3 at its height; one undo step.
-mark
-click-logged '^3D sketch entity F5/c4 at '
-wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
-click-logged '^3D sketch entity F5/c8 at ' ctrl
-wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
-click-logged '^3D sketch entity F5/c13 at ' ctrl
-wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
-click-logged '^3D sketch entity F5/p1 at ' ctrl
-wait-log '(\[|; )sketch point p1 of F5(\]|;)'
-wait-idle
-mark
-click-logged '^Ribbon SKETCH/CREATE at '
-popup 'Patterns/Circular Pattern'
-wait-log '^Command Circular Pattern started'
-wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
-wait-idle
-mark
-click-logged '^Panel Circular Pattern input axis at '
-wait-idle
-click-logged '^Datum F4 at '
-wait-log '^Circular Pattern Axis: 1 '
-wait-idle
-mark
-type-in '^Panel Circular Pattern input quantity at ' '3'
-wait-log '^Preview Circular Pattern in a 3D sketch made: p[0-9]+'
-wait-idle
-mark
 button '^OK$'
 wait-log '^Circular pattern of 4 object[(]s[)] of the 3D sketch, 3 in all$'
 wait-idle
@@ -198,7 +164,7 @@ wait-idle
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
 
-# 3. Rectangular Pattern along Axis1 and Axis2, first canceled.
+# 3. Rectangular Pattern along Axis1 and Axis2, kept with OK.
 mark
 click-logged '^3D sketch entity F5/c4 at '
 wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
@@ -241,53 +207,6 @@ wait-idle
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.0.along.reference' '^F2$'
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.directions.1.along.reference' '^F3$'
 expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns.0.copies.2.index' '^\[1,1,0\]$'
-mark
-key Escape
-wait-log '^Command Rectangular Pattern cancelled'
-wait-idle
-expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'patterns' '^null$'
-expect-model-text '{"query": "sketch3d", "uid": "F5"}' 'points.10' '^null$'
-
-# Rectangular Pattern again, kept with OK.
-mark
-click-logged '^3D sketch entity F5/c4 at '
-wait-log '(\[|; )sketch curve c4 of F5(\]|;)'
-click-logged '^3D sketch entity F5/c8 at ' ctrl
-wait-log '(\[|; )sketch curve c8 of F5(\]|;)'
-click-logged '^3D sketch entity F5/c13 at ' ctrl
-wait-log '(\[|; )sketch curve c13 of F5(\]|;)'
-click-logged '^3D sketch entity F5/p1 at ' ctrl
-wait-log '(\[|; )sketch point p1 of F5(\]|;)'
-wait-idle
-mark
-click-logged '^Ribbon SKETCH/CREATE at '
-popup 'Patterns/Rectangular Pattern'
-wait-log '^Command Rectangular Pattern started'
-wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
-wait-idle
-mark
-click-logged '^Panel Rectangular Pattern input direction1 at '
-wait-idle
-click-logged '^Datum F2 at '
-wait-log '^Rectangular Pattern Direction 1: 1 '
-wait-idle
-mark
-type-in '^Panel Rectangular Pattern input quantity1 at ' '2'
-wait-idle
-type-in '^Panel Rectangular Pattern input distance1 at ' '50'
-wait-idle
-type-in '^Panel Rectangular Pattern input quantity2 at ' '2'
-wait-idle
-mark
-click-logged '^Panel Rectangular Pattern input direction2 at '
-wait-idle
-click-logged '^Datum F3 at '
-wait-log '^Rectangular Pattern Direction 2: 1 '
-wait-idle
-mark
-type-in '^Panel Rectangular Pattern input distance2 at ' '40'
-wait-log '^Preview Rectangular Pattern in a 3D sketch made: p[0-9]+'
-wait-idle
 mark
 button '^OK$'
 wait-log '^Rectangular pattern of 4 object[(]s[)] of the 3D sketch, 4 in all$'

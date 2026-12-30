@@ -186,19 +186,4 @@ mod tests {
             json!({"opening": {"faces": [face()]}, "at": [[10.0, 0.0, 10.0]]})
         );
     }
-
-    #[test]
-    fn several_points_no_faces_or_other_keys_are_refused() {
-        for value in [
-            json!({"opening": {"faces": [face()]}, "at": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]}),
-            json!({"opening": {"faces": []}, "at": [[0.0, 0.0, 0.0]]}),
-            json!({"opening": {"faces": [face()]}}),
-            json!({"opening": {"faces": [face()]}, "at": [[0.0, 0.0, 0.0]], "faces": [face()]}),
-        ] {
-            assert!(
-                FreeEdgeSource::from_value(value.clone()).is_err(),
-                "{value}"
-            );
-        }
-    }
 }

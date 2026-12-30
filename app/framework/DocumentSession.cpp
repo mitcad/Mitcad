@@ -74,25 +74,6 @@ bool meshesForDisplay(const QString& name) {
          (!name.startsWith(QStringLiteral("flex.hang")) || name == QStringLiteral("flex.hang_lock"));
 }
 
-// A preview whose display meshing gave up a face for its time
-// (io::MeshOptions::face_seconds, kPreviewFaceSeconds, mitcad#3031) says
-// so: a warning notice the command panel shows with the result, which is
-// drawn without that face. GitHub #1066: a fillet radius twice the height
-// of the letter it rounded gave a face the mesher did not finish.
-void noteFacesLeftOut(QJsonObject& answer, const DisplayMeshing& meshing) {
-  if (meshing.report.overdue == 0 || answer.value(QStringLiteral("status")).toString() != QStringLiteral("ok")) {
-    return;
-  }
-  QJsonArray notices = answer.value(QStringLiteral("notices")).toArray();
-  notices.append(QJsonObject{
-      {QStringLiteral("level"), QStringLiteral("warning")},
-      {QStringLiteral("message"),
-       QCoreApplication::translate("DocumentSession", "A face of the result could not be drawn in time and is left "
-                                                      "out of the preview; the shape may be malformed. Try a "
-                                                      "smaller size.")}});
-  answer.insert(QStringLiteral("notices"), notices);
-}
-
 QString commandStage(QString name) {
   name.replace(QLatin1Char('_'), QLatin1Char(' ')).replace(QLatin1Char('.'), QLatin1Char(' '));
   if (!name.isEmpty()) {
@@ -117,7 +98,7 @@ struct DocumentSession::AsyncJob {
   // at all, it is waited for rather than cancelled when it gives way.
   bool quiet = false;
   // Reads that give way to any use of the document (queriesAsync,
-  // readsGiveWay; mitcad#4944): cancelled as `yields` is.
+  // readAsync, readsGiveWay; mitcad#4944): cancelled as `yields` is.
   bool givesWayToAll = false;
   // Giving way now (yieldBackgroundJob, mitcad#3826): cancelled, and waited
   // for while the UI thread's events run; its end is the yield's, not its
@@ -439,7 +420,9 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   } else {
     // For tests, a job made longer after its work (MITCAD_TEST_JOB_SLEEP_MS).
     const int extraMs = testJobSleep(label);
-    const auto hold = label == QStringLiteral("edit_feature") ? m_testHoldEdit : nullptr;
+    // Or held before it: a feature's edit (hold-model-edit), a read waited
+    // for (hold-model-read).
+    const auto hold = label == QStringLiteral("edit_feature") ? m_testHoldEdit : readsOnly ? m_testHoldRead : nullptr;
     m_worker->post([&job, &state, hold, extraMs, posted, &workerQueued, &workerWork, &workerWaited] {
       while (hold && hold->load() && !state.control().is_cancelled()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -907,7 +890,7 @@ bool DocumentSession::refineDisplay(const DisplayShapes& bodies) {
                            [&document, &bodies, &meshing](ModelJob& job) {
     // The bodies shown give the faces the previewed command left as they
     // were (mitcad#635).
-    meshing = meshForDisplay(bodies, job, DisplayTier::Final, shownBodyShapes(document));
+    meshing = meshForDisplay(bodies, job, DisplayTier::Final, shownBodyShapes(document), DisplayUse::Refinement);
   }, JobLog::WhenSlow);
   logDisplayMeshing(meshing, QStringLiteral("preview refinement"));
   return done && meshing.bodies + meshing.ready == bodies.size();
@@ -919,7 +902,7 @@ bool DocumentSession::refineDisplayAsync(const DisplayShapes& bodies, QObject* c
   Document* document = &*m_state.document;
   return startAsync(QStringLiteral("display"), tr("Meshing the bodies for display"),
                     [document, bodies, meshing](ModelJob& job) {
-    *meshing = meshForDisplay(bodies, job, DisplayTier::Final, shownBodyShapes(*document));
+    *meshing = meshForDisplay(bodies, job, DisplayTier::Final, shownBodyShapes(*document), DisplayUse::Refinement);
     if (job.control().is_cancelled()) {
       throw ComputationCancelled();
     }
@@ -1035,6 +1018,19 @@ bool DocumentSession::queriesAsync(const QString& label, const QVector<QJsonObje
   }
   // Held as queryAsync's reads are (hold-model-query, mitcad#3826).
   const auto hold = m_testHoldQuery;
+  // What the document was as the job began, for its end (modelChanged).
+  struct Since {
+    const Document* document = nullptr;
+    quint64 changes = 0;
+  };
+  const auto since = std::make_shared<Since>();
+  const auto told = [this, since, completion = std::move(completion)](const AsyncResult& outcome) {
+    if (completion) {
+      AsyncResult ended = outcome;
+      ended.modelChanged = since->document != &*m_state.document || since->changes != m_kept.changes();
+      completion(ended);
+    }
+  };
   const bool started = startAsync(label, label, [document, texts, read = std::move(read), hold](ModelJob& job) {
     while (hold->load()) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1059,10 +1055,46 @@ bool DocumentSession::queriesAsync(const QString& label, const QVector<QJsonObje
           error = QStringLiteral("refused");
         }
       }
+      // Handed over also when a cancel came meanwhile (mitcad#7910): the
+      // document was this job's until now, so the answer is whole.
+      read(index, value, error);
+    }
+  }, result, context, told, JobEffect::ReadsOnly);
+  since->document = &*m_state.document;
+  since->changes = m_kept.changes();
+  if (started && m_async) {
+    m_async->yields = true;
+    m_async->givesWayToAll = true;
+  }
+  return started;
+}
+
+bool DocumentSession::readAsync(const QString& label, DocumentRead read, QObject* context, Completion completion) {
+  auto result = std::make_shared<AsyncResult>();
+  Document* document = &*m_state.document;
+  // Held as queryAsync's reads are (hold-model-query, mitcad#3826).
+  const auto hold = m_testHoldQuery;
+  const bool started = startAsync(label, label, [document, read = std::move(read), hold](ModelJob& job) {
+    while (hold->load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    DisplayShapes shapes;
+    {
+      const AttachedJob attached(*document, job);
       if (job.control().is_cancelled()) {
         throw ComputationCancelled();
       }
-      read(index, value, error);
+      shapes = read(*document);
+    }
+    // Read past a cancel: given way all the same (yieldBackgroundJob).
+    if (job.control().is_cancelled()) {
+      throw ComputationCancelled();
+    }
+    if (!shapes.empty()) {
+      meshForDisplay(shapes, job, DisplayTier::Final);
+      if (job.control().is_cancelled()) {
+        throw ComputationCancelled();
+      }
     }
   }, result, context, std::move(completion), JobEffect::ReadsOnly);
   if (started && m_async) {

@@ -1,0 +1,36 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Gridfinity Lidded Bins in place (mitcad#7933), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake), each linked with its options. On a 3 x 2 baseplate, its grid at z = 5: a stackable 2x1x6 on cells (0, 0) and (1, 0), a 1x1x6 beside it on (2, 0) and a 2x1x6 behind it on (0, 1) and (1, 1), each with its feet's bottom at 5 - 4.65 = 0.35 and inside its own cells, hinge and latch too. Linked in other options each is a component of its own, and its Bin and Lid take the next free names: Bin (1) and Lid (1) in the second, Bin (2) and Lid (2) in the third."},
+  {"cmd": "insert_component", "path": "gridfinity-baseplate.mitcad", "parameters": {"Width": "3", "Depth": "2"}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Stacked", "parameters": {"Width": "2", "Depth": "1", "Height": "6", "Lid_Style": "'stackable'"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [42, 21, 5], "toward": [0, 0, 1]}}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Beside", "parameters": {"Width": "1", "Depth": "1", "Height": "6"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [105, 21, 5], "toward": [0, 0, 1]}}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Behind", "parameters": {"Width": "2", "Depth": "1", "Height": "6"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [42, 63, 5], "toward": [0, 0, 1]}}},
+  {"expect": {"occurrence": "Stacked:1/Bin:1", "body": "Bin", "min": [0.25, 0.25, 0.35], "max": [83.75, 41.75, 42], "tolerance": 1e-5}},
+  {"expect": {"occurrence": "Beside:1/Lid (1):1", "body": "Lid", "min": [84.25, 0.25, null], "max": [125.75, 41.75, 42.35], "tolerance": 1e-5}},
+  {"expect": {"occurrence": "Behind:1/Bin (2):1", "body": "Bin", "min": [0.25, 42.25, 0.35], "max": [83.75, 83.75, 42.35], "tolerance": 1e-5}},
+
+  {"comment": "A 1x1x3 bin placed on the stackable lid's grid, its first cell: its feet's bottom 41.9 over the lidded bin's, at 42.25, the height it has on a Gridfinity Bin's stacking lip; clear of the rim, the hinge and the latch."},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad", "name": "Top", "parameters": {"Width": "1", "Depth": "1", "Height": "3"},
+   "mount": {"frame": "foot", "at": {"occurrence": "Stacked:1", "frame": "grid", "point": [21, 21, 46.9], "toward": [0, 0, 1]}}},
+  {"expect": {"occurrence": "Top:1", "body": "Bin", "min": [0.25, 0.25, 42.25], "max": [41.75, 41.75, 67.65], "tolerance": 1e-5}},
+
+  {"comment": "In a closed 3 x 2 x 6 Carry Case, beside the others: 6 units with the lid and its rim, 2.35 + 46.4 = 48.75, under the case's lid at 49.25."},
+  {"cmd": "insert_component", "path": "gridfinity-case.mitcad", "parameters": {"Width": "3", "Depth": "2", "Height": "6", "Part": "'closed'"},
+   "transform": {"translation": [500, 0, 0]}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Cased", "parameters": {"Width": "2", "Depth": "1", "Height": "6", "Lid_Style": "'stackable'"},
+   "transform": {"translation": [521, -21, 2.35]}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Cased flat", "parameters": {"Width": "2", "Depth": "1", "Height": "6"},
+   "transform": {"translation": [479, 21, 2.35]}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+
+  {"comment": "The height check of a grid with a ceiling counts the closed lid and its rim: over the foot frame, 4.65 above the feet's bottom, a stackable 2x1x6 reaches 46.4 - 4.65 = 41.75 mm."},
+  {"cmd": "add_feature", "uid": "F900", "def": {"type": "joint_origin", "geometry": "xy", "offset": -200,
+   "mount": {"name": "low", "kind": "grid", "joint": "rigid", "pitch": [42, 42], "cells": [2, 1], "height": 41}}},
+  {"expect": {"command": {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Too high",
+    "parameters": {"Width": "2", "Depth": "1", "Height": "6", "Lid_Style": "'stackable'"},
+    "mount": {"frame": "foot", "at": {"occurrence": "", "geometry": "F900", "point": [42, 21, -200], "toward": [0, 0, 1]}}},
+   "error_contains": "is 41.75 mm tall"}}
+]

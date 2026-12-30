@@ -7,9 +7,7 @@
 # check-all sources: core/model-api/src/tolerance_stack.rs core/model-base/src/tolerance_stack.rs
 # check-all sources: tools/ui-scripts/tolerance-stack.mitcad-ui tools/ui-scripts/tolerance-stack.json tools/cli
 # Tolerance Stack (mitcad#7237) through the real UI, the shared input script
-# tools/ui-scripts/tolerance-stack.mitcad-ui (also run by
-# tools/ui-windows-tolerance-stack-test.ps1 and
-# tools/ui-macos-tolerance-stack-test.sh) on the shaft and housing
+# tools/ui-scripts/tolerance-stack.mitcad-ui on the shaft and housing
 # mitcad-cli makes of tools/ui-scripts/tolerance-stack.json, the user
 # guide's example: the gap picked in the model, five dimensions picked and
 # typed, -0.1 to 0.7 mm in the worst case and 0.1 to 0.5 by statistics; the
@@ -30,6 +28,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-tolerance-stack
 mkdir -p "$work"
 ui_clear_design_locks "$work"

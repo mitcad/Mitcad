@@ -10,8 +10,7 @@
 #   before the fillet (no "not taken"), and the preview of the three
 #   roundings, which meet in mitres at the block's front corners, warns of
 #   nothing hanging out past a face. OK keeps the three.
-# Run by tools/ui-fillet-preview-pick-test.sh (Linux) and
-# tools/ui-windows-fillet-preview-pick-test.ps1 (Windows).
+# Run by tools/ui-fillet-preview-pick-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

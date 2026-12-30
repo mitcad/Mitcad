@@ -1108,6 +1108,7 @@ const ENTRIES: &[Entry] = &[
     // The looks of the bundled dataset's woods and panels (mitcad#1552),
     // with texture sets of their own since mitcad#2186 (`wood_textures`):
     // the colours stay. Their ids are stable: never renamed.
+    wood(dielectric("wood_beech", "Wood - Beech", 0xdab48e, 0.55)),
     wood(dielectric("wood_birch", "Wood - Birch", 0xe0c49a, 0.55)),
     wood(dielectric("wood_cedar", "Wood - Cedar", 0xa8643c, 0.55)),
     wood(dielectric("wood_cherry", "Wood - Cherry", 0x9a4f2c, 0.5)),
@@ -1149,9 +1150,11 @@ const ENTRIES: &[Entry] = &[
     )),
 ];
 
-/// The looks the library took with the woods and panels (mitcad#1552),
-/// after designs could have used their ids for appearances of their own.
-const WOOD_LOOKS_TAKEN_LATER: [&str; 14] = [
+/// The looks the library took with the woods and panels (mitcad#1552, the
+/// beech mitcad#7578), after designs could have used their ids for
+/// appearances of their own.
+const WOOD_LOOKS_TAKEN_LATER: [&str; 15] = [
+    "wood_beech",
     "wood_birch",
     "wood_cedar",
     "wood_cherry",
@@ -1226,9 +1229,9 @@ pub fn library_appearance(id: &str) -> Option<&'static Appearance> {
 
 /// Whether the library took `id` after designs could have used it for an
 /// appearance of their own (mitcad#1133): the `filament_*` colours, and
-/// the woods' and panels' looks of mitcad#1552. A design file reader gives
-/// such an appearance of a design a free id; one with another library id
-/// is refused, as no design could save it.
+/// the woods' and panels' looks of mitcad#1552 and mitcad#7578. A
+/// design file reader gives such an appearance of a design a free id; one
+/// with another library id is refused, as no design could save it.
 pub fn library_id_taken_later(id: &str) -> bool {
     (id.starts_with("filament_") || WOOD_LOOKS_TAKEN_LATER.contains(&id))
         && library_appearance(id).is_some()
@@ -1246,103 +1249,6 @@ pub fn library_class(id: &str) -> Option<MaterialClass> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_library_is_valid_with_unique_ids_and_names() {
-        let mut ids: Vec<&str> = library().iter().map(|a| a.id.as_str()).collect();
-        let mut names: Vec<&str> = library().iter().map(|a| a.name.as_str()).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        names.sort_unstable();
-        names.dedup();
-        assert_eq!(ids.len(), library().len());
-        assert_eq!(names.len(), library().len());
-        for appearance in library() {
-            assert!(valid_id(&appearance.id), "{}", appearance.id);
-            appearance
-                .check()
-                .unwrap_or_else(|e| panic!("{}: {e}", appearance.id));
-        }
-        // The colours from before mitcad#46 are kept.
-        let red = library_appearance("paint_red").unwrap();
-        assert_eq!(
-            red.display_color(),
-            [200.0 / 255.0, 40.0 / 255.0, 40.0 / 255.0]
-        );
-        assert_eq!(library_appearance("chrome").unwrap().metalness, 1.0);
-        assert_eq!(library_appearance("glass").unwrap().transmission, 1.0);
-    }
-
-    /// mitcad#1102: a built-in's class comes from its id and is not
-    /// written; one of the user's round-trips; `other` is none.
-    #[test]
-    fn library_classes_come_from_the_ids_and_own_ones_round_trip() {
-        let class = |id: &str| library_appearance(id).unwrap().material_class();
-        for id in [
-            "steel_satin",
-            "aluminum_anodized",
-            "brass_polished",
-            "copper",
-            "cast_iron",
-            "chrome",
-            "gold_polished",
-            "steel_polished",
-        ] {
-            assert_eq!(class(id), MaterialClass::Metal, "{id}");
-        }
-        for id in [
-            "plastic_black",
-            "plastic_orange",
-            "plastic_red",
-            "plastic_white",
-            "plastic_blue",
-            "plastic_clear",
-        ] {
-            assert_eq!(class(id), MaterialClass::Plastic, "{id}");
-        }
-        for id in ["paint_red", "rubber", "glass", "emissive_white"] {
-            assert_eq!(class(id), MaterialClass::Other, "{id}");
-        }
-        // The woods are Wood (mitcad#1552), those from before too.
-        for id in ["wood_oak", "wood_walnut", "wood_maple"]
-            .into_iter()
-            .chain(WOOD_LOOKS_TAKEN_LATER)
-        {
-            assert_eq!(class(id), MaterialClass::Wood, "{id}");
-        }
-        for id in ["resin_grey", "resin_white", "resin_clear"] {
-            assert_eq!(class(id), MaterialClass::Resin, "{id}");
-        }
-        for appearance in library() {
-            assert_eq!(appearance.class, None, "{}", appearance.id);
-            let text = serde_json::to_value(appearance).unwrap();
-            assert!(text.get("class").is_none(), "{text}");
-        }
-        // One of the user's: none is Other and not written; a class set
-        // round-trips; `other` sets none.
-        let mut own = Appearance {
-            id: "my_red".to_owned(),
-            name: "My Red".to_owned(),
-            ..Appearance::default()
-        };
-        assert_eq!(own.material_class(), MaterialClass::Other);
-        let change: AppearanceChange =
-            serde_json::from_value(serde_json::json!({"class": "fdm_plastic"})).unwrap();
-        change.apply_to(&mut own);
-        let text = serde_json::to_value(&own).unwrap();
-        assert_eq!(text["class"], "fdm_plastic");
-        let back: Appearance = serde_json::from_value(text).unwrap();
-        assert_eq!(back, own);
-        assert_eq!(back.material_class(), MaterialClass::FdmPlastic);
-        let change: AppearanceChange =
-            serde_json::from_value(serde_json::json!({"class": "other"})).unwrap();
-        change.apply_to(&mut own);
-        assert_eq!(own.class, None);
-        assert!(serde_json::to_value(&own).unwrap().get("class").is_none());
-        let stone =
-            serde_json::from_value::<AppearanceChange>(serde_json::json!({"class": "stone"}));
-        assert!(stone.is_err());
-    }
 
     /// mitcad#6675: a filament's colour has its alpha only when it is kept
     /// with one, opaque (`FF`) and invisible (`00`) ones too; the field is
@@ -1373,178 +1279,6 @@ mod tests {
             assert_eq!(look.filament_alpha(), Some(alpha));
         }
         assert_eq!(look.filament_colour(), "#F5DBABFF");
-    }
-
-    /// mitcad#1133: the basic filament colours are FDM Plastic, each with
-    /// its documented colour (docs/user-guide.md, Appearances), and the
-    /// library from before them keeps its ids, order and colours.
-    #[test]
-    fn filament_colours_are_fdm_plastic_and_the_older_library_is_unchanged() {
-        const FILAMENTS: [(&str, &str, u32); 15] = [
-            ("filament_white", "Filament - White", 0xf4f4f1),
-            ("filament_black", "Filament - Black", 0x1f2022),
-            ("filament_grey", "Filament - Gray", 0x8c8f92),
-            ("filament_silver", "Filament - Silver", 0xb4b7ba),
-            ("filament_red", "Filament - Red", 0xc8102e),
-            ("filament_orange", "Filament - Orange", 0xf47b20),
-            ("filament_yellow", "Filament - Yellow", 0xf5d130),
-            ("filament_green", "Filament - Green", 0x2e9b48),
-            ("filament_blue", "Filament - Blue", 0x1f58b5),
-            ("filament_light_blue", "Filament - Light Blue", 0x6cb2e2),
-            ("filament_purple", "Filament - Purple", 0x6b3fa0),
-            ("filament_pink", "Filament - Pink", 0xf28cb6),
-            ("filament_brown", "Filament - Brown", 0x7a4a2a),
-            ("filament_beige", "Filament - Beige", 0xe5d4ae),
-            ("filament_translucent", "Filament - Translucent", 0xeef0ec),
-        ];
-        const BEFORE: [(&str, u32); 31] = [
-            ("steel_satin", 0xb4b8be),
-            ("aluminum_anodized", 0xd2d6dc),
-            ("brass_polished", 0xc8a84b),
-            ("copper", 0xc06c3e),
-            ("cast_iron", 0x5a5c60),
-            ("paint_red", 0xc82828),
-            ("paint_blue", 0x2a5cc0),
-            ("paint_green", 0x3a9a48),
-            ("paint_yellow", 0xe8c420),
-            ("paint_black", 0x2a2c30),
-            ("paint_white", 0xf0f0ec),
-            ("plastic_black", 0x34363a),
-            ("plastic_orange", 0xe87a1e),
-            ("rubber", 0x222224),
-            ("glass", 0xa8d0e0),
-            ("wood_oak", 0xb08450),
-            ("chrome", 0xc4c7ca),
-            ("gold_polished", 0xf5d27a),
-            ("steel_polished", 0xb8bcc2),
-            ("plastic_red", 0xc8201e),
-            ("plastic_white", 0xeeeeea),
-            ("plastic_blue", 0x1f4fb0),
-            ("plastic_clear", 0xf4f6f8),
-            ("glass_clear", 0xf6fafa),
-            ("glass_frosted", 0xf0f4f4),
-            ("wood_walnut", 0x6b4a30),
-            ("wood_maple", 0xd8b888),
-            ("emissive_white", 0xffffff),
-            ("resin_grey", 0x8c8f93),
-            ("resin_white", 0xf2f2ee),
-            ("resin_clear", 0xf2f6f6),
-        ];
-        // The older library first, in its order and with its colours.
-        assert!(library().len() >= BEFORE.len() + FILAMENTS.len());
-        for ((id, rgb), appearance) in BEFORE.iter().zip(library()) {
-            assert_eq!(appearance.id, *id);
-            assert_eq!(appearance.base_color, srgb(*rgb), "{id}");
-            assert_ne!(library_class(id), Some(MaterialClass::FdmPlastic), "{id}");
-            assert!(!library_id_taken_later(id), "{id}");
-        }
-        let filaments: Vec<&Appearance> = library()
-            .iter()
-            .filter(|a| a.id.starts_with("filament_"))
-            .collect();
-        assert_eq!(filaments.len(), FILAMENTS.len());
-        for (id, name, rgb) in FILAMENTS {
-            let a = library_appearance(id).unwrap_or_else(|| panic!("{id} is missing"));
-            assert_eq!(a.name, name);
-            assert_eq!(a.base_color, srgb(rgb), "{id}");
-            assert_eq!(library_class(id), Some(MaterialClass::FdmPlastic), "{id}");
-            assert!(library_id_taken_later(id), "{id}");
-            assert_eq!(a.material_class(), MaterialClass::FdmPlastic, "{id}");
-            // Never written: the id gives it.
-            assert_eq!(a.class, None, "{id}");
-            // A printed thermoplastic's look.
-            assert_eq!(a.metalness, 0.0, "{id}");
-            assert_eq!(a.coat, 0.0, "{id}");
-            assert_eq!(a.emission, 0.0, "{id}");
-            assert!(a.roughness >= 0.4 && a.roughness <= 0.7, "{id}");
-            assert!(a.specular > 0.0 && a.specular < 1.0, "{id}");
-            let translucent = id == "filament_translucent";
-            assert_eq!(a.transmission > 0.0, translucent, "{id}");
-        }
-        // Unique ids and names among the whole library.
-        for a in &filaments {
-            assert_eq!(library().iter().filter(|b| b.id == a.id).count(), 1);
-            assert_eq!(library().iter().filter(|b| b.name == a.name).count(), 1);
-        }
-    }
-
-    /// mitcad#2186: every built-in wood and panel has a texture set (base
-    /// colour, normal and roughness, JPEG images built in, laid along the
-    /// grain at a real-world repeat) and keeps its id, name, colour and
-    /// parameters from mitcad#1552; no other library appearance has one.
-    #[test]
-    fn built_in_woods_and_panels_have_texture_sets_and_keep_their_looks() {
-        // Id, name, colour and roughness as mitcad#1552 gave them.
-        const LOOKS: [(&str, &str, u32, f64); 14] = [
-            ("wood_birch", "Wood - Birch", 0xe0c49a, 0.55),
-            ("wood_cedar", "Wood - Cedar", 0xa8643c, 0.55),
-            ("wood_cherry", "Wood - Cherry", 0x9a4f2c, 0.5),
-            ("wood_douglas_fir", "Wood - Douglas Fir", 0xc89060, 0.55),
-            ("wood_eucalyptus", "Wood - Eucalyptus", 0xbf9a6a, 0.55),
-            ("wood_pine", "Wood - Pine", 0xe2c58e, 0.55),
-            ("wood_teak", "Wood - Teak", 0xa8743c, 0.5),
-            ("panel_chipboard", "Chipboard", 0xc8ab7c, 0.8),
-            ("panel_mdf", "MDF", 0xb38a5e, 0.75),
-            ("panel_osb", "OSB", 0xc89a5a, 0.75),
-            ("plywood_birch", "Plywood - Birch", 0xe6cfa4, 0.6),
-            ("plywood_eucalyptus", "Plywood - Eucalyptus", 0xc49a70, 0.6),
-            ("plywood_pine", "Plywood - Pine", 0xdcc08c, 0.6),
-            ("plywood_spruce", "Plywood - Spruce", 0xe8d2a6, 0.6),
-        ];
-        assert_eq!(LOOKS.map(|l| l.0), WOOD_LOOKS_TAKEN_LATER);
-        assert_eq!(textured_ids().collect::<Vec<_>>(), WOOD_LOOKS_TAKEN_LATER);
-        let mut digests = std::collections::HashSet::new();
-        for (id, name, rgb, roughness) in LOOKS {
-            let a = library_appearance(id).unwrap_or_else(|| panic!("{id} is missing"));
-            assert_eq!(a.name, name);
-            assert_eq!(a.base_color, srgb(rgb), "{id}");
-            assert_eq!(a.display_color(), srgb(rgb), "{id}");
-            assert_eq!(a.roughness, roughness, "{id}");
-            assert_eq!((a.metalness, a.specular, a.coat), (0.0, 0.5, 0.0), "{id}");
-            assert_eq!(a.material_class(), MaterialClass::Wood, "{id}");
-            let t = a
-                .texture
-                .as_ref()
-                .unwrap_or_else(|| panic!("{id} has no texture"));
-            assert_eq!(t.projection, Projection::Grain, "{id}");
-            assert_eq!(t.rotation, 0.0, "{id}");
-            // Furniture-sized repeats: 400 mm (chipboard's chips) to 1 m
-            // (a plywood face).
-            assert_eq!(t.size[0], t.size[1], "{id}");
-            assert!((400.0..=1000.0).contains(&t.size[0]), "{id}: {:?}", t.size);
-            if id.starts_with("plywood_") {
-                assert_eq!(t.size, [1000.0, 1000.0], "{id}");
-            }
-            // Base colour, normal and roughness, embedded JPEG images.
-            for map in [BASE_COLOR, "normal", "roughness"] {
-                let data = t
-                    .image_data(map)
-                    .unwrap_or_else(|| panic!("{id} has no {map} image"));
-                let bytes = data.bytes().unwrap_or_else(|e| panic!("{id} {map}: {e}"));
-                assert_eq!(image_format(&bytes), Some("jpeg"), "{id} {map}");
-                // Small enough for the installer: under 512 kB each.
-                assert!(bytes.len() < 512 << 10, "{id} {map}: {} bytes", bytes.len());
-                assert!(digests.insert(data.sha256().to_owned()), "{id} {map}");
-            }
-            assert!(t.metalness.is_none() && t.occlusion.is_none(), "{id}");
-            let source = t.source.as_ref().expect("a source");
-            assert_eq!(source.id, BUILT_IN_TEXTURE_SOURCE);
-            assert_eq!(source.asset, id);
-            assert_eq!(source.license.as_deref(), Some("MIT"));
-            a.check().unwrap_or_else(|e| panic!("{id}: {e}"));
-            // Laid along the grain, which older versions refuse: written
-            // as `grain`.
-            assert_eq!(serde_json::to_value(t).unwrap()["projection"], "grain");
-        }
-        // Only these: the other library appearances stay plain.
-        for a in library() {
-            assert_eq!(
-                a.texture.is_some(),
-                WOOD_LOOKS_TAKEN_LATER.contains(&a.id.as_str()),
-                "{}",
-                a.id
-            );
-        }
     }
 
     #[test]

@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The Properties window (mitcad#1816), the shared input script of
-# tools/ui-properties-window-test.sh (Linux),
-# tools/ui-windows-properties-window-test.ps1 and
-# tools/ui-macos-properties-window-test.sh, on
+# tools/ui-properties-window-test.sh, on
 # tools/ui-scripts/properties-window.json (a plate of aluminum, two equal
 # steel cubes and a box without a material):
 #   1. All four selected: the summary (4 bodies, the mass of the three with

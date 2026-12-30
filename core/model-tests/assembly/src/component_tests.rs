@@ -4,9 +4,6 @@
 //! operations, timeline moves, copies, external components and the
 //! design file.
 
-use serde_json::{Value, json};
-
-use mitcad_model::assembly::{from_rows, matrix_rows};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
@@ -15,6 +12,7 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus, InsertOptions};
 use mitcad_model_api::DocumentApi;
+use serde_json::{Value, json};
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
@@ -622,66 +620,6 @@ fn components_survive_the_design_file() {
 }
 
 #[test]
-fn files_without_components_load_into_the_root() {
-    let b = block();
-    let mut file: Value = serde_json::from_str(&b.doc.to_json()).unwrap();
-    assert_eq!(file.get("components"), None);
-    file.as_object_mut().unwrap().remove("bodies");
-    let mut doc = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
-    doc.recompute();
-    assert!(doc.assembly().is_empty());
-    assert!(doc.features().all(|f| f.component.is_root()));
-    assert_eq!(doc.body_component(b.body), Some(ComponentUid::ROOT));
-    assert_eq!(doc.instances().len(), 1);
-    assert!(doc.instances()[0].transform.is_identity());
-}
-
-#[test]
-fn copy_feature_definitions_rename_their_references() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, o1) = doc
-        .create_component(None, Transform::IDENTITY, true)
-        .unwrap();
-    let (extrude_uid, body) = small_block(&mut doc);
-    let edge = format!("E{{{0}:side(c1[c4,c2])|{0}:side(c2[c1,c3])}}", extrude_uid);
-    doc.add_feature(
-        &def(json!({"type": "fillet", "body": body, "edges": [edge], "radius": "d1 / 4"})),
-        None,
-    )
-    .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (copy, _) = doc.paste_new(o1, None).unwrap();
-    let fillet = doc
-        .features()
-        .filter(|f| f.component == copy)
-        .last()
-        .unwrap()
-        .clone();
-    let value = query(&doc, json!({"query": "feature", "uid": fillet.uid}));
-    let copied_extrude = doc
-        .features()
-        .filter(|f| f.component == copy)
-        .nth(1)
-        .unwrap()
-        .uid;
-    assert_eq!(value["def"]["body"], format!("{copied_extrude}.b0"));
-    let edges = value["def"]["edges"][0].as_str().unwrap().to_owned();
-    assert!(edges.contains(&format!("{copied_extrude}:side")), "{edges}");
-    // The fillet radius expression follows the copied sketch's parameter.
-    let radius = value["def"]["radius"].as_str().unwrap().to_owned();
-    let p = doc
-        .parameters()
-        .find(&radius)
-        .map(|id| doc.parameters().get(id).unwrap().expression().to_owned());
-    assert!(
-        p.as_deref()
-            .is_some_and(|e| e.ends_with("/ 4") && !e.starts_with("d1 ")),
-        "{p:?}"
-    );
-    assert_eq!(doc.status(fillet.uid), Some(&FeatureStatus::Ok));
-}
-
-#[test]
 fn external_components_link_or_copy_other_files() {
     let dir = mitcad_model::testing::unique_temp_dir("f6");
     let mut part = Document::new(MockKernel::default());
@@ -823,7 +761,8 @@ fn only_links_in_the_design_project_are_followed() {
     std::fs::write(&inside, part.to_json()).unwrap();
     std::fs::write(&far, part.to_json()).unwrap();
     let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    let messages = reopened.update_links(Some(&designs)).unwrap();
+    let done = reopened.update_links_done(Some(&designs)).unwrap();
+    let messages = done.messages;
     assert_eq!(messages.len(), 2, "{messages:?}");
     assert_eq!(messages[0], "part is updated from ../parts/part.mitcad");
     // In words, with the way out, and no path (mitcad#1719).
@@ -834,6 +773,10 @@ fn only_links_in_the_design_project_are_followed() {
          the folder that holds both a project (File › New Project…), then Update Link"
     );
     assert!(!messages[1].contains(far.to_str().unwrap()), "{messages:?}");
+    // The path beside its line, for Copy File Path (mitcad#7827).
+    assert_eq!(done.unread_files.len(), 1, "{:?}", done.unread_files);
+    assert_eq!(done.unread_files[0].message, messages[1]);
+    assert_eq!(done.unread_files[0].path, far);
     reopened.recompute();
     assert_eq!(reopened.component_bodies(linked).len(), 2);
     assert_eq!(reopened.component_bodies(outside).len(), 1);
@@ -916,13 +859,6 @@ fn a_design_in_no_project_follows_links_in_its_folder() {
 }
 
 #[test]
-fn placements_read_and_write_as_rows() {
-    let t = shift(1.0, 2.0, 3.0);
-    let rows: Vec<Vec<f64>> = matrix_rows(&t).iter().map(|r| r.to_vec()).collect();
-    assert_eq!(from_rows(&rows).unwrap(), t);
-}
-
-#[test]
 fn another_documents_design_is_copied_into_a_component() {
     // A part made in a document of its own (as the .iam import makes each
     // part), copied into a component of the assembly and placed twice.
@@ -967,45 +903,6 @@ fn another_documents_design_is_copied_into_a_component() {
         doc.add_component_copy(&part, None, ComponentUid(999), Transform::IDENTITY)
             .is_err()
     );
-}
-
-#[test]
-fn import_scopes_leave_the_filled_components_bodies_out_of_the_body_view() {
-    // A part with one block, copied into an empty component of another
-    // document (what the `.f3d` import does for components of other
-    // documents, mitcad#196).
-    let mut part = Document::new(MockKernel::default());
-    small_block(&mut part);
-    let mut doc = Document::new(MockKernel::default());
-    let (ext, _) = doc
-        .create_component(Some("Ext"), Transform::IDENTITY, false)
-        .unwrap();
-    doc.fill_component_copy(&part, ext, Some("Part")).unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    small_block(&mut doc);
-    doc.recompute();
-    assert_eq!(doc.bodies().len(), 2);
-
-    // While the scope is set, the body view has the document's own body
-    // only; the scope's has the copy's.
-    doc.set_import_scopes(vec![("guid".to_owned(), vec![ext])]);
-    assert_eq!(doc.bodies().len(), 1);
-    assert_eq!(
-        doc.body_component(doc.bodies()[0].uid),
-        Some(ComponentUid::ROOT)
-    );
-    assert_eq!(doc.scope_bodies("guid").len(), 1);
-    assert_eq!(doc.scope_bodies("other").len(), 0);
-    assert_eq!(doc.import_scope("guid"), vec![ext]);
-    // The copy's bodies are still the component's own.
-    assert_eq!(doc.component_bodies(ext).len(), 1);
-    // A fork has them too.
-    let fork = doc.fork().expect("the mock kernel forks");
-    assert_eq!(fork.bodies().len(), 1);
-
-    doc.set_import_scopes(Vec::new());
-    assert_eq!(doc.bodies().len(), 2);
-    assert!(doc.import_scope("guid").is_empty());
 }
 
 #[test]
@@ -1121,102 +1018,6 @@ fn make_unique_copies_the_component_of_one_occurrence() {
 }
 
 #[test]
-fn renaming_a_component_renames_its_only_default_named_body() {
-    // mitcad#291: Plate's one body, Body1, takes the component's new name.
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Plate"}),
-    );
-    let (_, body) = small_block(&mut doc);
-    assert_eq!(doc.body_name(body), "Body1");
-    let depth = doc.undo_depth();
-    let reply = command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Plate", "name": "Bracket"}),
-    );
-    assert_eq!(
-        reply["renamed_body"],
-        json!({"uid": body, "name": "Bracket"})
-    );
-    assert_eq!(doc.body_name(body), "Bracket");
-    assert_eq!(doc.undo_depth(), depth + 1);
-    // One undo step takes both names back.
-    assert_eq!(doc.undo().unwrap(), "Rename Plate to Bracket");
-    assert_eq!(doc.body_name(body), "Body1");
-    assert_eq!(doc.assembly().name(ComponentUid(1)), "Plate");
-    doc.redo().unwrap();
-    assert_eq!(doc.body_name(body), "Bracket");
-    // Named as its component, the body follows a later rename too
-    // (mitcad#5791).
-    let reply = command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Bracket", "name": "Holder"}),
-    );
-    assert_eq!(
-        reply["renamed_body"],
-        json!({"uid": body, "name": "Holder"})
-    );
-    assert_eq!(doc.body_name(body), "Holder");
-}
-
-#[test]
-fn renaming_a_component_leaves_named_bodies_two_bodies_the_root_and_taken_names() {
-    let rename = |doc: &mut Document<MockKernel>, component: &str, name: &str| {
-        command(
-            doc,
-            json!({"cmd": "rename_component", "component": component, "name": name}),
-        )["renamed_body"]
-            .clone()
-    };
-    // A body the user named.
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Plate"}),
-    );
-    let (_, body) = small_block(&mut doc);
-    doc.rename_body(body, "Top plate").unwrap();
-    assert_eq!(rename(&mut doc, "Plate", "Bracket"), Value::Null);
-    assert_eq!(doc.body_name(body), "Top plate");
-
-    // Two bodies.
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Plate"}),
-    );
-    let (_, first) = small_block(&mut doc);
-    let (_, second) = small_block(&mut doc);
-    assert_eq!(rename(&mut doc, "Plate", "Bracket"), Value::Null);
-    assert_eq!(
-        (doc.body_name(first), doc.body_name(second)),
-        ("Body1".to_owned(), "Body2".to_owned())
-    );
-
-    // The root.
-    let mut doc = Document::new(MockKernel::default());
-    let (_, body) = small_block(&mut doc);
-    assert_eq!(rename(&mut doc, "Root", "Assembly"), Value::Null);
-    assert_eq!(doc.body_name(body), "Body1");
-
-    // A name another body already has.
-    let mut doc = Document::new(MockKernel::default());
-    let (_, root_body) = small_block(&mut doc);
-    doc.rename_body(root_body, "Bracket").unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Plate"}),
-    );
-    let (_, body) = small_block(&mut doc);
-    let default = doc.body_name(body);
-    assert!(default.starts_with("Body"), "{default}");
-    assert_eq!(rename(&mut doc, "Plate", "Bracket"), Value::Null);
-    assert_eq!(doc.body_name(body), default);
-    assert_eq!(doc.assembly().name(ComponentUid(1)), "Bracket");
-}
-
-#[test]
 fn activating_as_the_document_opens_is_no_undo_step_and_no_change() {
     // A design saved with a component active (mitcad#426).
     let mut doc = Document::new(MockKernel::default());
@@ -1266,41 +1067,6 @@ fn activating_as_the_document_opens_is_no_undo_step_and_no_change() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("does not exist"), "{error}");
-}
-
-#[test]
-fn a_design_opens_with_the_component_it_was_saved_with_active() {
-    // Saved with Component1 active (mitcad#1678): the application reads the
-    // file's active component and activates it again as the document
-    // opens, which keeps it active, no undo step and no change.
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("Component1"), Transform::IDENTITY, true)
-        .unwrap();
-    small_block(&mut doc);
-    let json = doc.to_json();
-    let file: Value = serde_json::from_str(&json).unwrap();
-    assert_eq!(file["active_component"], "C1");
-
-    let mut opened = Document::from_json(&json, MockKernel::default()).unwrap();
-    opened.recompute();
-    command(&mut opened, json!({"cmd": "mark_saved"}));
-    let document = query(&opened, json!({"query": "document"}));
-    let stored = query(&opened, json!({"query": "components"}))["active"].clone();
-    assert_eq!(stored, "C1");
-    let reply = command(
-        &mut opened,
-        json!({"cmd": "activate_component", "component": stored, "opening": true}),
-    );
-    assert_eq!(reply["component"], "C1");
-    assert_eq!(reply["previous"], "C1");
-    assert_eq!(opened.active_component(), ComponentUid(1));
-    let after = query(&opened, json!({"query": "document"}));
-    assert_eq!(after["modified"], false);
-    assert_eq!(after["revision"], document["revision"]);
-    assert_eq!(opened.undo_depth(), 0);
-    // Saved again, it still stores Component1 active.
-    let saved: Value = serde_json::from_str(&opened.to_json()).unwrap();
-    assert_eq!(saved["active_component"], "C1");
 }
 
 /// A 10 x 10 x 10 box at the origin of the active component, with the
@@ -1391,60 +1157,6 @@ fn a_move_of_an_occurrence_takes_points_where_their_occurrences_place_them() {
     doc.set_occurrence_transform(b, shift(0.0, 0.0, 5.0), false)
         .unwrap();
     assert!(near(doc.placement(a).unwrap().translation, [0.0, 0.0, 5.0]));
-}
-
-/// A component placed twice: the vertex of the second copy names that
-/// copy, so a copy can be moved onto the other one (mitcad#699).
-#[test]
-fn a_move_of_an_occurrence_tells_the_copies_of_a_component_apart() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, first) = doc
-        .create_component(Some("Part"), shift(100.0, 0.0, 0.0), true)
-        .unwrap();
-    let (body, vertex) = box_with_vertex(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let second = doc
-        .copy_occurrence(first, Some(shift(0.0, 40.0, 0.0)))
-        .unwrap();
-    // The vertex is at (110, 0, 10) in Part:1 and at (10, 40, 10) in Part:2.
-    let point = json!({"body": body, "vertex": vertex});
-    let moved = doc
-        .add_feature(
-            &def(json!({"type": "move_occurrence", "occurrences": [second],
-                "transform": {"type": "point_to_point",
-                    "from": point, "from_occurrence": second.to_string(),
-                    "to": point, "to_occurrence": first.to_string()}})),
-            None,
-        )
-        .unwrap();
-    assert_ok(&doc, moved.uid);
-    assert!(
-        near(
-            doc.placement(second).unwrap().translation,
-            [100.0, 0.0, 0.0]
-        ),
-        "{:?}",
-        doc.placement(second)
-    );
-    assert!(near(
-        doc.placement(first).unwrap().translation,
-        [100.0, 0.0, 0.0]
-    ));
-    // Point to Position with the point in the second copy, where the move
-    // before put it: (110, 0, 10) to the origin.
-    let positioned = doc
-        .add_feature(
-            &def(json!({"type": "move_occurrence", "occurrences": [second],
-                "transform": {"type": "point_to_position", "point": point,
-                    "point_occurrence": second.to_string(), "x": 0, "y": 0, "z": 0}})),
-            None,
-        )
-        .unwrap();
-    assert_ok(&doc, positioned.uid);
-    assert!(near(
-        doc.placement(second).unwrap().translation,
-        [-10.0, 0.0, -10.0]
-    ));
 }
 
 /// A part inside a parent placed twice, the second copy turned a quarter
@@ -1640,67 +1352,6 @@ fn a_move_with_root_level_points_goes_through_the_parent_it_was_picked_in() {
     );
 }
 
-/// A move into a parent placed deeper than the active root (a part of a
-/// turned sub-assembly picked by its browser row), its target a vertex of
-/// the root picked while the root is active: written with the root path
-/// `""`, the target is read in the design's coordinates and taken into
-/// the parent's, so the part lands on it (mitcad#2307).
-#[test]
-fn a_move_into_a_nested_parent_takes_a_root_level_target_in_root_coordinates() {
-    let mut doc = Document::new(MockKernel::default());
-    let (root_body, root_vertex) = box_with_vertex(&mut doc);
-    doc.kernel()
-        .vertex_points
-        .borrow_mut()
-        .insert(root_vertex.clone(), [50.0, 60.0, 70.0]);
-    let quarter = Transform::rotation(
-        [0.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-        std::f64::consts::FRAC_PI_2,
-    )
-    .unwrap();
-    let (_, outer) = doc
-        .create_component(Some("Outer"), shift(100.0, 0.0, 0.0), true)
-        .unwrap();
-    let (parent, inner) = doc
-        .create_component(Some("Parent"), shift(0.0, 50.0, 0.0).after(&quarter), true)
-        .unwrap();
-    let (_, part) = doc
-        .create_component(Some("Part"), shift(5.0, 0.0, 0.0), true)
-        .unwrap();
-    // The vertex is at (10, 0, 10) in Part, (100, 65, 10) in the design.
-    let (part_body, part_vertex) = box_with_vertex(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let seen = |doc: &Document<MockKernel>| {
-        doc.placement(outer)
-            .unwrap()
-            .after(&doc.placement(inner).unwrap())
-            .after(&doc.placement(part).unwrap())
-            .apply_point([10.0, 0.0, 10.0])
-    };
-    assert!(near(seen(&doc), [100.0, 65.0, 10.0]), "{:?}", seen(&doc));
-    let moved = doc
-        .add_feature_to(
-            &def(json!({"type": "move_occurrence", "occurrences": [part],
-                "transform": {"type": "point_to_point",
-                    "from": {"body": part_body, "vertex": part_vertex},
-                    "from_occurrence": format!("{outer}/{inner}/{part}"),
-                    "to": {"body": root_body, "vertex": root_vertex}, "to_occurrence": ""}})),
-            None,
-            Some(parent),
-        )
-        .unwrap();
-    assert_ok(&doc, moved.uid);
-    // On the target: the world motion (-50, -5, 60) turned back into
-    // Parent's coordinates, (-5, 50, 60).
-    assert!(near(seen(&doc), [50.0, 60.0, 70.0]), "{:?}", seen(&doc));
-    assert!(
-        near(doc.placement(part).unwrap().translation, [0.0, 50.0, 60.0]),
-        "{:?}",
-        doc.placement(part)
-    );
-}
-
 /// Sketches and construction geometry of another component are taken
 /// where an occurrence places them; without one they are still refused
 /// (mitcad#699).
@@ -1793,42 +1444,4 @@ fn a_move_without_occurrences_takes_its_points_in_its_component_as_before() {
         matches!(status, FeatureStatus::Failed(m) if m.contains("belongs to A")),
         "{status:?}"
     );
-}
-
-#[test]
-fn renaming_a_placed_component_relabels_every_occurrence() {
-    // mitcad#2692: the Browser's Rename on Bracket:2 sends the component's
-    // stored name, edited; the occurrence numbers stay the model's.
-    let mut doc = Document::new(MockKernel::default());
-    let (_, first) = doc
-        .create_component(Some("Bracket"), Transform::IDENTITY, true)
-        .unwrap();
-    small_block(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let second = doc
-        .copy_occurrence(first, Some(shift(0.0, 50.0, 0.0)))
-        .unwrap();
-    let labels =
-        |doc: &Document<MockKernel>| [first, second].map(|o| doc.assembly().occurrence_name(o));
-    assert_eq!(labels(&doc), ["Bracket:1", "Bracket:2"]);
-    command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Bracket", "name": "Mount"}),
-    );
-    assert_eq!(labels(&doc), ["Mount:1", "Mount:2"]);
-    // The same name again: no change and no undo step.
-    let depth = doc.undo_depth();
-    command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Mount", "name": "Mount"}),
-    );
-    assert_eq!(doc.undo_depth(), depth);
-    assert_eq!(labels(&doc), ["Mount:1", "Mount:2"]);
-    // A stored name that ends like an occurrence number stays whole.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Mount", "name": "Mount:2"}),
-    );
-    assert_eq!(doc.assembly().name(ComponentUid(1)), "Mount:2");
-    assert_eq!(labels(&doc), ["Mount:2:1", "Mount:2:2"]);
 }

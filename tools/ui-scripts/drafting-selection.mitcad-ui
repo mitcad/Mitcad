@@ -18,9 +18,6 @@
 # window's shape: each press and the move with no button are there (a
 # press outside the drawing area goes to what is beside it; a drag's moves
 # and release go to the widget pressed).
-# Run by tools/ui-windows-drafting-selection-test.ps1 (Windows),
-# tools/ui-drafting-selection-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-selection-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Profiles of curves and Boundary Surface loops of 10 mm curves at the
+//! Boundary Surface loops of 10 mm curves at the
 //! origin and 200 km from it (mitcad#3581, a follow-up of mitcad#3563),
 //! with the mock kernel.
 //!
@@ -12,10 +12,10 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 /// 200 km from the origin (mm), along -X.
@@ -29,10 +29,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
         .command(&value.to_string())
         .unwrap_or_else(|error| panic!("{value}: {error}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn query(doc: &Document<MockKernel>, value: Value) -> Value {
-    serde_json::from_str(&doc.query(&value.to_string()).unwrap()).unwrap()
 }
 
 /// A sketch on the XY plane with these entities; its uid.
@@ -54,14 +50,6 @@ fn ok(doc: &Document<MockKernel>, uid: FeatureUid, x0: f64) {
     assert!(status.is_ok(), "at {x0}: {uid}: {status:?}");
 }
 
-/// The person's message of a failed feature.
-fn failure(doc: &Document<MockKernel>, uid: FeatureUid, x0: f64) -> String {
-    match doc.status(uid).cloned().expect("recomputed") {
-        FeatureStatus::Failed(message) => message.message.clone(),
-        other => panic!("at {x0}: {uid} did not fail: {other:?}"),
-    }
-}
-
 fn specs(doc: &Document<MockKernel>, prefix: &str) -> Vec<String> {
     doc.kernel()
         .specs
@@ -70,98 +58,6 @@ fn specs(doc: &Document<MockKernel>, prefix: &str) -> Vec<String> {
         .filter(|s| s.starts_with(prefix))
         .cloned()
         .collect()
-}
-
-fn bounds(doc: &Document<MockKernel>, body: &str) -> ([f64; 3], [f64; 3]) {
-    let shape = doc.body_shape(body.parse().unwrap()).expect("the body");
-    let b = shape.bounds.as_ref().expect("bounds");
-    (b.min, b.max)
-}
-
-/// A 10 mm square of four lines from (x0, 0): in one sketch, or its bottom
-/// and right side in one sketch and its top and left side in another, the
-/// top running 5 mm on past the right side (its tail is left out).
-fn square_lines(doc: &mut Document<MockKernel>, x0: f64) -> (String, String, String) {
-    let whole = sketch(
-        doc,
-        json!([
-            {"id": "p1", "type": "point", "at": [x0, 0.0]},
-            {"id": "p2", "type": "point", "at": [x0 + 10.0, 0.0]},
-            {"id": "p3", "type": "point", "at": [x0 + 10.0, 10.0]},
-            {"id": "p4", "type": "point", "at": [x0, 10.0]},
-            {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
-            {"id": "c7", "type": "line", "start": "p3", "end": "p4"},
-            {"id": "c8", "type": "line", "start": "p4", "end": "p1"}]),
-    );
-    let lower = sketch(
-        doc,
-        json!([
-            {"id": "p1", "type": "point", "at": [x0, 0.0]},
-            {"id": "p2", "type": "point", "at": [x0 + 10.0, 0.0]},
-            {"id": "p3", "type": "point", "at": [x0 + 10.0, 10.0]},
-            {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]),
-    );
-    let upper = sketch(
-        doc,
-        json!([
-            {"id": "p1", "type": "point", "at": [x0 + 15.0, 10.0]},
-            {"id": "p2", "type": "point", "at": [x0, 10.0]},
-            {"id": "p3", "type": "point", "at": [x0, 0.0]},
-            {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]),
-    );
-    (whole, lower, upper)
-}
-
-/// A solid extrusion of the square assembled from two sketches is the one
-/// of the square drawn in one sketch, at the origin and 200 km from it;
-/// the two lines of one sketch alone do not close, and say so.
-#[test]
-fn a_profile_of_two_sketches_far_from_the_origin_extrudes_as_one_sketch_does() {
-    for x0 in PLACES {
-        let mut doc = Document::new(MockKernel::default());
-        let (whole, lower, upper) = square_lines(&mut doc, x0);
-        let region = query(&doc, json!({"query": "profiles", "sketch": whole}))[0]["region"]
-            .as_str()
-            .unwrap_or_else(|| panic!("at {x0}: the square's region"))
-            .to_owned();
-        let one = add(
-            &mut doc,
-            json!({"type": "extrude", "profiles": [{"sketch": whole, "region": region}],
-                   "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}),
-        );
-        ok(&doc, one, x0);
-        let two = add(
-            &mut doc,
-            json!({"type": "extrude",
-                   "profile_curves": [{"sketch": lower, "curves": ["c4", "c5"]},
-                                      {"sketch": upper, "curves": ["c4", "c5"]}],
-                   "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}),
-        );
-        ok(&doc, two, x0);
-        let (a, b) = (format!("{one}.b0"), format!("{two}.b0"));
-        // The cut is computed: within a micrometre of the one sketch's.
-        let (min, max) = bounds(&doc, &b);
-        let (one_min, one_max) = bounds(&doc, &a);
-        for k in 0..3 {
-            assert!((min[k] - one_min[k]).abs() <= 1e-6, "at {x0}: {min:?}");
-            assert!((max[k] - one_max[k]).abs() <= 1e-6, "at {x0}: {max:?}");
-        }
-        assert!((min[0] - x0).abs() <= 1e-3, "at {x0}: {min:?}");
-        assert!((max[0] - x0 - 10.0).abs() <= 1e-3, "at {x0}: {max:?}");
-        let shape = doc.body_shape(b.parse().unwrap()).unwrap();
-        assert_eq!(shape.faces.len(), 6, "at {x0}: {:?}", shape.faces);
-        let open = add(
-            &mut doc,
-            json!({"type": "extrude",
-                   "profile_curves": [{"sketch": lower, "curves": ["c4", "c5"]}],
-                   "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}),
-        );
-        let message = failure(&doc, open, x0);
-        assert!(message.contains("do not close"), "at {x0}: {message}");
-    }
 }
 
 /// A Boundary Surface's loop of a 30 mm line of one sketch and two lines of

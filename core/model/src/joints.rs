@@ -291,7 +291,7 @@ pub fn frame(origin: Vec3, x_axis: Vec3, z_axis: Vec3) -> Transform {
 
 /// A frame through `origin` with the unit z axis `z` and its default x
 /// axis (the model X projected, Y when z is along X).
-fn frame_along(origin: Vec3, z: Vec3) -> Transform {
+pub(crate) fn frame_along(origin: Vec3, z: Vec3) -> Transform {
     frame(origin, default_x_axis(z), z)
 }
 
@@ -660,7 +660,7 @@ pub fn relative_form(r: &mut impl Resolver, geometry: &GeomRef) -> Option<bool> 
         GeomRef::Origin(_) | GeomRef::Datum(_) | GeomRef::FixedPlane { .. } => Some(false),
         GeomRef::Face { body, face } => {
             let shape = r.shape(*body).ok()?;
-            let face = crate::features::renamed::face_for(r, &shape, face).ok()?;
+            let face = crate::features::renamed::face_for(r, (*body, &shape), face).ok()?;
             matches!(
                 r.kernel().face_geometry(&shape, &face).ok()?,
                 crate::datum::SurfaceGeometry::Plane { .. }
@@ -695,12 +695,17 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
         Datum::Axis(a) => frame_along(a.origin, a.direction),
         Datum::Point(p) => identity_at(p.point),
     };
+    if let Some(lost) = r.lost_in_link(geometry) {
+        return Err(lost);
+    }
     match geometry {
         GeomRef::Origin(origin) => Ok(datum_frame(origin.datum())),
         GeomRef::Datum(uid) => Ok(datum_frame(r.datum(*uid)?)),
         GeomRef::Face { body, face } => {
-            let shape = r.shape(*body)?;
-            let face = &crate::features::renamed::face_for(r, &shape, face)?;
+            let shape = r.shape(*body).map_err(|e| {
+                crate::notice::about_place(crate::notice::NoticePlace::face(face.to_string()), &e)
+            })?;
+            let face = &crate::features::renamed::face_for(r, (*body, &shape), face)?;
             let kernel = r.kernel();
             let surface = kernel.face_geometry(&shape, face).map_err(|e| {
                 crate::notice::about_place(
@@ -726,11 +731,13 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
             }
         }
         GeomRef::Edge { body, edge } => {
-            let shape = r.shape(*body)?;
+            let shape = r.shape(*body).map_err(|e| {
+                crate::notice::about_place(crate::notice::NoticePlace::edge(edge.to_string()), &e)
+            })?;
             // A circular edge gives its circle alone: arcs of one circle
             // that a sketch change made equally like the name are one
             // frame (mitcad#4490).
-            let edge = &crate::features::renamed::edge_of_circle_for(r, &shape, edge)?;
+            let edge = &crate::features::renamed::edge_of_circle_for(r, (*body, &shape), edge)?;
             use crate::datum::CurveGeometry as C;
             match r.kernel().edge_geometry(&shape, edge).map_err(|e| {
                 crate::notice::about_place(
@@ -820,7 +827,7 @@ fn planar(r: &mut impl Resolver, geometry: &GeomRef) -> Result<bool, String> {
     Ok(match geometry {
         GeomRef::Face { body, face } => {
             let shape = r.shape(*body)?;
-            let face = crate::features::renamed::face_for(r, &shape, face)?;
+            let face = crate::features::renamed::face_for(r, (*body, &shape), face)?;
             matches!(
                 r.kernel().face_geometry(&shape, &face),
                 Ok(crate::datum::SurfaceGeometry::Plane { .. })
@@ -844,7 +851,7 @@ fn planar(r: &mut impl Resolver, geometry: &GeomRef) -> Result<bool, String> {
 pub fn line_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform, String> {
     if let GeomRef::Edge { body, edge } = geometry {
         let shape = r.shape(*body)?;
-        let edge = &crate::features::renamed::edge_for(r, &shape, edge)?;
+        let edge = &crate::features::renamed::edge_for(r, (*body, &shape), edge)?;
         let curve = r.kernel().edge_geometry(&shape, edge).map_err(|e| {
             crate::notice::about_place(
                 crate::notice::NoticePlace::edge(edge.to_string()),
@@ -860,20 +867,43 @@ pub fn line_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform
 
 /// Which frame of a joint's geometry is resolved: an origin's
 /// ([`origin_frame`]), a direction's ([`direction_frame`], mitcad#3185) or
-/// an as-built slider's straight line ([`line_frame`], mitcad#3914).
+/// an as-built slider's straight line ([`line_frame`], mitcad#3914), or a
+/// flat face's at its middle ([`middle_frame`], mitcad#6892).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FrameOf {
     Origin,
     Direction,
     Line,
+    Middle,
 }
 
-/// [`origin_frame`], [`direction_frame`] or [`line_frame`], as `of` asks.
+/// [`origin_frame`], [`direction_frame`], [`line_frame`] or
+/// [`middle_frame`], as `of` asks.
 fn frame_of(r: &mut impl Resolver, geometry: &GeomRef, of: FrameOf) -> Result<Transform, String> {
     match of {
         FrameOf::Origin => origin_frame(r, geometry),
         FrameOf::Direction => direction_frame(r, geometry),
         FrameOf::Line => line_frame(r, geometry),
+        FrameOf::Middle => middle_frame(r, geometry),
+    }
+}
+
+/// A flat face's frame at the middle of its outline (mitcad#6892,
+/// `face_outline.rs`), which a hole in the face does not move; where the
+/// kernel lists no outline, and for other geometry, [`origin_frame`].
+fn middle_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform, String> {
+    let frame = origin_frame(r, geometry)?;
+    Ok(at_middle(
+        frame,
+        crate::face_outline::face_middle(r, geometry),
+    ))
+}
+
+/// `frame` moved to a face's middle, when it is known.
+fn at_middle(frame: Transform, middle: Option<Vec3>) -> Transform {
+    Transform {
+        translation: middle.unwrap_or(frame.translation),
+        ..frame
     }
 }
 
@@ -937,7 +967,7 @@ pub fn face_edge_axis(r: &mut impl Resolver, geometry: &GeomRef) -> Option<Vec3>
         return None;
     };
     let shape = r.shape(*body).ok()?;
-    let face = crate::features::renamed::face_for(r, &shape, face).ok()?;
+    let face = crate::features::renamed::face_for(r, (*body, &shape), face).ok()?;
     let kernel = r.kernel();
     let crate::datum::SurfaceGeometry::Plane { normal, .. } =
         kernel.face_geometry(&shape, &face).ok()?
@@ -1110,6 +1140,14 @@ pub(crate) fn check_components(
                     .try_for_each(|(label, r)| {
                         check_origin(label, &r.a).and_then(|()| check_origin(label, &r.b))
                     })
+            })
+            // With what its place on a face names (mitcad#6892).
+            .and_then(|()| {
+                joint
+                    .place
+                    .iter()
+                    .flat_map(|place| place.rows())
+                    .try_for_each(|(field, origin)| check_origin(field, origin))
             }),
         FeatureDef::PocketInsert(pocket) => (|| {
             if pocket.context.component != entry.component {
@@ -1143,6 +1181,39 @@ pub(crate) fn check_components(
         FeatureDef::BoundLength(b) => {
             let [from, to] = b.origins();
             check_origin("from", &from).and_then(|()| check_origin("to", &to))
+        }
+        // An edge frame's edge and face, or its sketch line with the lines
+        // its ends meet (mitcad#7778): all of the component its one path
+        // leads to, a 3D sketch's lines too.
+        FeatureDef::EdgeFrame(frame) => {
+            let Ok(component) = path_component(assembly, entry.component, &frame.occurrence.0)
+            else {
+                return Some(Ok(()));
+            };
+            let away = entry
+                .def
+                .info()
+                .references()
+                .features
+                .into_iter()
+                .filter_map(|uid| features.iter().find(|f| f.uid == uid))
+                .find(|other| {
+                    (placed_geometry(&other.def)
+                        || matches!(other.def, FeatureDef::SpatialSketch(_)))
+                        && other.component != component
+                });
+            match away {
+                Some(other) => Err(crate::notice::said(
+                    crate::features::edge_frame::LINE_ELSEWHERE,
+                    format!(
+                        "{} is in {}, not in {}",
+                        other.name,
+                        assembly.name(other.component),
+                        assembly.name(component)
+                    ),
+                )),
+                None => Ok(()),
+            }
         }
         // A Measured Parameter's picks (mitcad#4708).
         FeatureDef::MeasuredParameter(m) => m.all_picks().try_for_each(|p| {
@@ -1318,6 +1389,13 @@ pub(crate) fn referenced_occurrences_but_links(def: &FeatureDef) -> Vec<Occurren
         }
     }
     match def {
+        // What a joint is aimed at: it stays when that goes, so it is not
+        // among those the joint uses.
+        FeatureDef::Joint(joint) => {
+            if let Some(aim) = &joint.aim {
+                out.extend(&aim.to.occurrence.0);
+            }
+        }
         FeatureDef::PocketInsert(pocket) => {
             for path in pocket.paths() {
                 out.extend(&path.0);
@@ -1732,6 +1810,10 @@ fn follow(
                 if let Some(face) = &mut e.face {
                     f.geometry(face);
                 }
+                // The lines its ends meet (mitcad#7778).
+                for meet in [&mut e.start_meets, &mut e.end_meets].into_iter().flatten() {
+                    f.geometry(&mut meet.edge);
+                }
             }
         }
         FeatureDef::ConstraintSet(set) => {
@@ -1763,6 +1845,10 @@ fn follow(
             if f.path(&mut e.occurrence.0) {
                 for body in &mut e.bodies {
                     f.body(body);
+                }
+                // And its picked geometry (mitcad#7911).
+                for picked in &mut e.geometry {
+                    f.geometry(picked);
                 }
             }
         }
@@ -2161,8 +2247,50 @@ pub(crate) struct StepResolver<'a, K: Kernel> {
     pub features: &'a [Arc<FeatureEntry>],
     /// The results so far, for derived parts' mount frames (mitcad#375).
     pub history: &'a [crate::recompute::FeatureResult<K::Shape>],
+    /// The sheets at this point, for the walls of cuts in them
+    /// (mitcad#7447).
+    pub sheets: &'a crate::sheet::SheetStates,
     /// Warnings of names found after a sketch change (mitcad#272).
     pub renamed: Vec<String>,
+}
+
+impl<K: Kernel> StepResolver<'_, K> {
+    /// The base feature `feature` with its component's name when its bodies
+    /// are a linked design's.
+    fn linked_design(&self, feature: FeatureUid) -> Option<(&crate::features::BaseDef, String)> {
+        let entry = self.features.iter().find(|f| f.uid == feature)?;
+        let FeatureDef::Base(base) = &entry.def else {
+            return None;
+        };
+        let linked = base.linked_tree
+            || self
+                .assembly
+                .component(entry.component)
+                .and_then(|c| c.link.as_ref())
+                .is_some_and(|link| link.feature == feature);
+        linked.then(|| (base, self.assembly.name(entry.component)))
+    }
+
+    /// What a reference to `body` says when it is of a linked design that,
+    /// read again, no longer gives it (mitcad#7366): the design may have the
+    /// same geometry on another body, so it is not said to be deleted. None
+    /// for any other body.
+    fn left_linked_design(&self, body: BodyUid) -> Option<String> {
+        let (base, component) = self.linked_design(body.feature)?;
+        if base.body_numbered(body.index).is_some() {
+            return None;
+        }
+        Some(crate::notice::said(
+            format!(
+                "the body it uses is no longer in the linked design of {component}: another body \
+                 may have its geometry now, so pick the geometry again"
+            ),
+            format!(
+                "body {body} is no longer in the linked design of {component}: another body may \
+                 have its geometry now"
+            ),
+        ))
+    }
 }
 
 impl<K: Kernel> Resolver for StepResolver<'_, K> {
@@ -2170,6 +2298,10 @@ impl<K: Kernel> Resolver for StepResolver<'_, K> {
 
     fn kernel(&self) -> &K {
         self.kernel
+    }
+
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(self.sheets)
     }
 
     fn name(&self, uid: FeatureUid) -> String {
@@ -2192,11 +2324,64 @@ impl<K: Kernel> Resolver for StepResolver<'_, K> {
             .any(|f| f.uid == uid && matches!(f.def, FeatureDef::JointOrigin(_)))
     }
 
+    /// Said of a marked face, edge or vertex whether it is gone or on
+    /// another body now: the marker does not tell, so neither is claimed.
+    fn lost_in_link(&self, geometry: &GeomRef) -> Option<String> {
+        use crate::notice::NoticePlace;
+        let marked = |faces: &[crate::topo::FaceName]| {
+            faces.iter().find_map(|face| match &face.key {
+                Some(crate::topo::RoleKey::Face(was))
+                    if face.role == crate::topo::REPLACED_ROLE && was.feature == face.feature =>
+                {
+                    Some(face.feature)
+                }
+                _ => None,
+            })
+        };
+        let (body, feature) = match geometry {
+            GeomRef::Face { body, face } => (*body, marked(std::slice::from_ref(face))?),
+            GeomRef::Edge { body, edge } => (*body, marked(edge.faces())?),
+            GeomRef::Vertex { body, vertex } => (*body, marked(vertex.faces())?),
+            _ => return None,
+        };
+        let (_, component) = self.linked_design(feature)?;
+        let (said, place) = match geometry {
+            GeomRef::Face { face, .. } => (
+                format!(
+                    "the face it uses was not found when the linked design of {component} was read \
+                     again: pick the face again"
+                ),
+                NoticePlace::face(face.to_string()),
+            ),
+            GeomRef::Edge { edge, .. } => (
+                format!(
+                    "the edge it uses was not found when the linked design of {component} was read \
+                     again: pick the edge again"
+                ),
+                NoticePlace::edge(edge.to_string()),
+            ),
+            GeomRef::Vertex { vertex, .. } => (
+                format!(
+                    "the vertex it uses was not found when the linked design of {component} was \
+                     read again: pick the vertex again"
+                ),
+                NoticePlace::vertex(vertex.to_string()),
+            ),
+            _ => return None,
+        };
+        // Its body gone too: another one may have it.
+        let said = self.left_linked_design(body).unwrap_or(said);
+        Some(crate::notice::about_place(place, &said))
+    }
+
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
         self.bodies
             .and_then(|b| b.get(&body))
             .map(|b| b.value.clone())
             .ok_or_else(|| {
+                if let Some(changed) = self.left_linked_design(body) {
+                    return changed;
+                }
                 format!(
                     "body {body} is not in {} at this point of the timeline",
                     self.assembly.name(self.component)
@@ -2378,6 +2563,22 @@ pub(crate) fn envelope_side(
     }
 }
 
+/// The middle kept with a face's frame ([`EnvelopeSide::Kept`] and
+/// [`EnvelopeSide::Unlinked`]) for a joint placed on it (mitcad#6892).
+fn kept_middle(state: &DocState, at: ComponentUid, geometry: &GeomRef) -> Option<Vec3> {
+    let owner = state.entry(geometry_body(geometry)?.feature)?.component;
+    let link = |c: ComponentUid| state.assembly.component(c)?.link.as_ref();
+    let unlinked = link(owner).into_iter().flat_map(|l| &l.unlinked);
+    let kept = [owner, at]
+        .into_iter()
+        .filter_map(link)
+        .flat_map(|l| &l.frames);
+    unlinked
+        .chain(kept)
+        .find(|f| f.geometry == *geometry)?
+        .middle
+}
+
 /// The frames of the joint origins on `component`'s bodies (a linked
 /// design about to be shown by its envelope) where the last recompute
 /// `result` has them, for [`EnvelopeSide::Kept`]; origins that do not
@@ -2397,6 +2598,9 @@ pub(crate) fn envelope_frames<K: Kernel>(
             FeatureDef::Joint(j) => [&j.a, &j.b]
                 .into_iter()
                 .chain(j.offset_from.origins().flat_map(|(a, b)| [a, b]))
+                // What its place on a face names (mitcad#6892).
+                .chain(j.place.iter().flat_map(|p| p.rows().map(|(_, o)| o)))
+                .chain(j.aim.as_ref().map(|aim| &aim.to))
                 .collect(),
             FeatureDef::AsBuiltJoint(j) => j.origin.iter().collect(),
             _ => Vec::new(),
@@ -2441,12 +2645,25 @@ pub(crate) fn envelope_frames<K: Kernel>(
             sketches: &result.sketches,
             features: &state.features,
             history: &result.results,
+            sheets: &result.sheets,
             renamed: Vec::new(),
         };
         if let Ok(frame) = frame_of(&mut resolver, geometry, of) {
+            let placed_on = |entry: &FeatureEntry| {
+                matches!(&entry.def, FeatureDef::Joint(j)
+                    if j.place.is_some() && j.b.geometry == *geometry)
+            };
             frames.push(crate::assembly::EnvelopeFrame {
                 geometry: geometry.clone(),
                 frame,
+                // A joint placed on the face measures from its middle
+                // (mitcad#6892).
+                middle: state
+                    .features
+                    .iter()
+                    .any(|entry| placed_on(entry))
+                    .then(|| crate::face_outline::face_middle(&mut resolver, geometry))
+                    .flatten(),
             });
         }
     }
@@ -2466,6 +2683,28 @@ pub(crate) fn resolved_origin_frame<K: Kernel>(
 ) -> Result<Transform, String> {
     let mut resolver = linked_origin_resolver(kernel, state, result, component, origin)?;
     joint_origin_frame(&mut resolver, origin)
+}
+
+/// Origin B of a Rigid joint placed on a face (mitcad#6892) as the recompute
+/// `result` has it, where its place puts it ([`resolved_origin_frame`]).
+pub(crate) fn resolved_place_frame<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &Recomputed<K::Shape>,
+    component: ComponentUid,
+    joint: &crate::features::JointDef,
+) -> Result<Transform, String> {
+    let resolved = |o: &JointOrigin| resolved_origin_frame(kernel, state, result, component, o);
+    let Some(place) = &joint.place else {
+        return resolved(&joint.b);
+    };
+    let mut resolver = linked_origin_resolver(kernel, state, result, component, &joint.b)?;
+    let face = middle_frame(&mut resolver, &joint.b.geometry)?;
+    let distances = [
+        value_or_zero(&state.parameters, place.distance1.as_ref())?,
+        value_or_zero(&state.parameters, place.distance2.as_ref())?,
+    ];
+    place.frame_on(&face, distances, &resolved)
 }
 
 /// An as-built slider's line (mitcad#3856) as the recompute `result` has
@@ -2512,6 +2751,7 @@ fn linked_origin_resolver<'a, K: Kernel>(
         sketches: &result.sketches,
         features: &state.features,
         history: &result.results,
+        sheets: &result.sheets,
         renamed: Vec::new(),
     })
 }
@@ -2730,6 +2970,9 @@ pub(crate) fn apply<K: Kernel>(
                 Some(EnvelopeSide::Missing(why)) => return Err(why),
             }
             Ok(match kept {
+                Some(frame) if of == FrameOf::Middle => {
+                    at_middle(frame, kept_middle(state, at, geometry))
+                }
                 Some(frame) => frame,
                 None => {
                     let pieces = with_pieces(components, at);
@@ -2742,6 +2985,7 @@ pub(crate) fn apply<K: Kernel>(
                         sketches: &done.sketches,
                         features: &state.features,
                         history: &done.results,
+                        sheets: &done.sheets,
                         renamed: Vec::new(),
                     };
                     let frame = frame_of(&mut resolver, geometry, of);
@@ -2793,6 +3037,7 @@ pub(crate) fn apply<K: Kernel>(
                     sketches: &done.sketches,
                     features: &state.features,
                     history: &done.results,
+                    sheets: &done.sheets,
                     renamed: Vec::new(),
                 };
                 let resolved = resolve_geo(&mut resolver, origin);
@@ -2957,6 +3202,7 @@ pub(crate) fn apply<K: Kernel>(
             sketches: &done.sketches,
             features: &state.features,
             history: &done.results,
+            sheets: &done.sheets,
             renamed: Vec::new(),
         };
         let resolved = resolve_geo(&mut resolver, origin);
@@ -2972,7 +3218,20 @@ pub(crate) fn apply<K: Kernel>(
     let (local_a, local_b, alignment) = match &entry.def {
         FeatureDef::Joint(j) => {
             let local_a = local(&j.a).map_err(|e| format!("a: {e}"))?;
-            let local_b = local(&j.b).map_err(|e| format!("b: {e}"))?;
+            // Placed on its face from the face's edges, a circle or its
+            // middle (mitcad#6892).
+            let local_b = match &j.place {
+                Some(place) => {
+                    let distances = [
+                        value_or_zero(params, place.distance1.as_ref())?,
+                        value_or_zero(params, place.distance2.as_ref())?,
+                    ];
+                    let face = geometry_frame(&j.b, &j.b.geometry, FrameOf::Middle)
+                        .map_err(|e| format!("b: {e}"))?;
+                    place.frame_on(&face, distances, &local)?
+                }
+                None => local(&j.b).map_err(|e| format!("b: {e}"))?,
+            };
             let angle = value_or_zero(params, j.angle.as_ref())?;
             // X Offset and Y Offset beside Offset (mitcad#4298).
             let values = [
@@ -3060,22 +3319,24 @@ pub(crate) fn apply<K: Kernel>(
                         sketches: &done.sketches,
                         features: &state.features,
                         history: &done.results,
+                        sheets: &done.sheets,
                         renamed: Vec::new(),
                     };
                     let steps = crate::body_history::BodySteps::of(
                         &state.features[..before],
                         &done.results,
                     );
+                    let bodies = crate::body_history::BodyHistory {
+                        kernel,
+                        features: &state.features[..before],
+                        results: &done.results,
+                        steps: &steps,
+                    };
                     let design = crate::thread_bore::Design {
                         features: &state.features[..before],
                         params,
                         sources: &state.library_sources,
-                        history: Some(crate::body_history::BodyHistory {
-                            kernel,
-                            features: &state.features[..before],
-                            results: &done.results,
-                            steps: &steps,
-                        }),
+                        history: Some(bodies),
                     };
                     Some(
                         crate::thread_bore::body_end(
@@ -3105,6 +3366,29 @@ pub(crate) fn apply<K: Kernel>(
                 let mut warnings = renamed.borrow_mut();
                 for note in &seat.notes {
                     warnings.push(seat_warning(*note, entry));
+                }
+            }
+            // Turned towards what it is aimed at; square on side b where
+            // that is not there.
+            let mut local_b = local_b;
+            if let Some(aim) = &j.aim
+                && let Ok(far) = local(&aim.to)
+            {
+                let place = |path: &[OccurrenceUid]| {
+                    path_placement(&done.placements, &done.joints.flexed, path)
+                };
+                let own = place(b_path);
+                let far = place(&aim.to.occurrence.0).after(&far);
+                let way = crate::features::joint::straight_way(&own.after(&local_b), &far);
+                if let Some((_, along, angles)) = way {
+                    let there = inverse(&own).apply_vector(along);
+                    local_b = crate::features::joint::turned_along(&local_b, there);
+                    let widest = angles[0].max(angles[1]);
+                    if widest > aim.limit + AIM_SLACK {
+                        renamed
+                            .borrow_mut()
+                            .push(aim_warning(widest, aim.limit, entry));
+                    }
                 }
             }
             (
@@ -3235,6 +3519,26 @@ pub(crate) fn apply<K: Kernel>(
         },
     );
     Ok(renamed.take())
+}
+
+/// How far past its allowed angle an aimed joint may stand unsaid, radians:
+/// what the numbers of a saved design lose.
+const AIM_SLACK: f64 = 1e-6;
+
+/// An aimed joint past its allowed angle, as a warning of the joint `entry`.
+fn aim_warning(angle: f64, limit: f64, entry: &FeatureEntry) -> String {
+    let degrees = |angle: f64| (angle.to_degrees() * 100.0).round() / 100.0;
+    let text = format!(
+        "The pipe stands at {}° in its joints, and {}° is allowed. Move one of its ends, or give \
+         a larger Allowed Angle.",
+        degrees(angle),
+        degrees(limit)
+    );
+    crate::notice::said_at(
+        &text,
+        format!("{} ({}): {text}", entry.name, entry.uid),
+        [crate::notice::NoticePlace::joint(entry.uid)],
+    )
 }
 
 /// A note about a joint's threaded ends (mitcad#6756) as a warning of the
@@ -6125,7 +6429,8 @@ pub(crate) fn same_pose(a: &Transform, b: &Transform) -> bool {
 
 /// Whether a joint or constraint row in effect holds with these
 /// placements: a joint has values there, a row holds.
-pub(crate) fn relation_holds(
+#[doc(hidden)]
+pub fn relation_holds(
     joint: &ActiveJoint,
     placements: &BTreeMap<OccurrenceUid, Transform>,
     flexed: &Flexed,

@@ -9,8 +9,8 @@
 # that mitcad-cli makes (tools/ui-scripts/drawing-sheet-selection.json: a
 # drawing with a front view, a view projected from it, a note and a line
 # on its first sheet and an empty second sheet, and a second drawing of
-# one view, a text and a Bill of Materials), run twice: in the Docked
-# layout and in the Floating one. A window takes the views and annotations
+# one view, a text and a Bill of Materials), run in the Floating
+# layout (Docked in this test's twin). A window takes the views and annotations
 # inside it, Shift+click adds and takes out, Delete deletes the selection
 # in one step and one Undo brings it back; Ctrl+C copies, and Ctrl+V pastes
 # the copies on the second sheet and into the second drawing, where a text
@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-selection.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-selection.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-selection.mitcad-ui
@@ -56,9 +56,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing sheet selection'

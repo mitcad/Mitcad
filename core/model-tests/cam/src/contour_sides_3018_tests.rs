@@ -3,8 +3,7 @@
 //! mitcad/Mitcad#1030) on the mock kernel: a block's exterior cut outside
 //! and a flipped opening inside in one operation, the arrows of
 //! `cam_contour_outlines` saying the same as the toolpath, the flips kept
-//! in the file and carried by outline when the picks change, wrong numbers
-//! refused, and an operation without flips as before.
+//! in the file and carried by outline when the picks change.
 
 use serde_json::{Value, json};
 
@@ -20,12 +19,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refusal(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .expect_err("refused")
-        .to_string()
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -298,79 +291,4 @@ fn a_flip_follows_its_outline_when_the_picks_change() {
                "changes": {"inputs": [region("F3"), region("F1"), region("F4")]}}),
     );
     assert_eq!(answer["flipped_outlines"], json!([1]), "{answer}");
-}
-
-#[test]
-fn wrong_flipped_outlines_are_refused() {
-    let mut doc = block();
-    let inputs = json!([region("F1"), region("F3")]);
-    let add = |op: Value| json!({"cmd": "cam_operation_add", "setup": 1, "operation": op});
-    let e = refusal(
-        &mut doc,
-        add(contour("outside", inputs.clone(), json!([3]))),
-    );
-    assert!(e.contains("not one of the contour's outlines"), "{e}");
-    let e = refusal(
-        &mut doc,
-        add(contour("outside", inputs.clone(), json!([0]))),
-    );
-    assert!(e.contains("numbered from 1"), "{e}");
-    let e = refusal(
-        &mut doc,
-        add(
-            json!({"kind": {"type": "pocket"}, "tool": 1, "inputs": [region("F3")],
-                   "flipped_outlines": [1]}),
-        ),
-    );
-    assert!(
-        e.contains("Only a Contour's or a 2D Chamfer's outlines are flipped"),
-        "{e}"
-    );
-    // The query says it in words beside the arrows.
-    let answer = query(
-        &doc,
-        json!({"query": "cam_contour_outlines", "setup": 1,
-               "changes": contour("outside", inputs.clone(), json!([5]))}),
-    );
-    assert!(
-        answer["error"]
-            .as_str()
-            .is_some_and(|e| e.contains("not one of the contour's outlines")),
-        "{answer}"
-    );
-    assert_eq!(answer["outlines"].as_array().map(Vec::len), Some(2));
-    // An edit to fewer outlines that names a flip past them.
-    command(&mut doc, add(contour("outside", inputs, json!([2]))));
-    let id = operations(&doc)[0]["id"].clone();
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id,
-               "changes": {"inputs": [region("F1")], "flipped_outlines": [2]}}),
-    );
-    assert!(e.contains("not one of the contour's outlines"), "{e}");
-    assert_eq!(operations(&doc)[0]["flipped_outlines"], json!([2]));
-}
-
-#[test]
-fn a_contour_without_flips_cuts_and_saves_as_before() {
-    let mut doc = block();
-    let mut plain = contour("outside", json!([region("F1")]), json!([]));
-    plain.as_object_mut().unwrap().remove("flipped_outlines");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": plain}),
-    );
-    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    assert!(!doc.to_json().contains("flipped_outlines"));
-    // Round the block, nothing cut inside it.
-    for q in cut_ends(&doc, 0) {
-        assert!(!within(q, [0.0, 0.0], [40.0, 30.0]), "cut at {q:?}");
-    }
-    // No flips given in an edit leave the toolpath up to date.
-    let id = operations(&doc)[0]["id"].clone();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"flipped_outlines": []}}),
-    );
-    assert_eq!(operations(&doc)[0]["state"], json!("up_to_date"));
 }

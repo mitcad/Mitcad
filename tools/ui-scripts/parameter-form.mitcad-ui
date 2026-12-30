@@ -16,9 +16,7 @@
 #      tab) gives it a label; its OK and Cancel are text only, no style
 #      icons (mitcad#5569; the Linux test runs on Qt's GTK platform theme,
 #      which gave them a red cross and a green check).
-# Run by tools/ui-parameter-form-test.sh (Linux),
-# tools/ui-windows-parameter-form-test.ps1 (Windows) and
-# tools/ui-macos-parameter-form-test.sh (macOS).
+# Run by tools/ui-parameter-form-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

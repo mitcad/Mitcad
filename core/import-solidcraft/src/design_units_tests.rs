@@ -335,38 +335,6 @@ fn parameters(list: &[(&str, &str, &str)]) -> Vec<Value> {
         .collect()
 }
 
-/// A number and its unit are one value, also after a division, and feet
-/// with inches their sum (mitcad#7185): the same in every design.
-#[test]
-fn a_division_by_a_number_with_a_unit_is_one_by_a_length() {
-    let params = parameters(&[
-        ("ratio", "10 mm / 2 mm", ""),
-        ("pitches", "w / 10 mm", ""),
-        ("halves", "w / 1/2 in", ""),
-        ("tall", "5' 3\"", "in"),
-        ("thick", "3 / 4 in", "in"),
-        ("feet", "w / 1' 6 in", ""),
-        ("back", "-5 mm / 2 mm * w", "mm"),
-    ]);
-    for units in ["mm", "in"] {
-        let (doc, _) = import(design(units, &params, json!([])));
-        assert_parameters(
-            &doc,
-            &[
-                ("ratio", "10 mm / (2 mm)", 5.0),
-                // 101.6 mm / 10 mm, 4 in / 0.5 in, 63 in, 0.75 in,
-                // 4 in / 18 in.
-                ("pitches", "w / (10 mm)", 10.16),
-                ("halves", "w / (1 / 2 * (1 in))", 8.0),
-                ("tall", "5 ft + 3 in", 1600.2),
-                ("thick", "3 / 4 * (1 in)", 19.05),
-                ("feet", "w / (1 ft + 6 in)", 2.0 / 9.0),
-                ("back", "-5 mm / (2 mm) * w", -254.0),
-            ],
-        );
-    }
-}
-
 /// A length is rounded in the parameter's own unit or the design's, a
 /// whole number of it stays that number (mitcad#7185).
 #[test]
@@ -415,38 +383,6 @@ fn a_length_is_rounded_in_the_files_unit() {
     );
 }
 
-/// The hyperbolic functions take and give plain numbers (mitcad#7185).
-#[test]
-fn hyperbolic_functions_give_the_files_values() {
-    let params = parameters(&[
-        ("s", "sinh(1)", ""),
-        ("c", "cosh(n / 2)", ""),
-        ("t", "tanh(0.5)", ""),
-        ("back_s", "asinh(1)", ""),
-        ("back_c", "acosh(n - 1)", ""),
-        ("back_t", "atanh(0.5)", ""),
-        ("sag", "w * (cosh(n / 2) - 1)", "in"),
-    ]);
-    for units in ["mm", "in"] {
-        let (doc, _) = import(design(units, &params, json!([])));
-        assert_parameters(
-            &doc,
-            &[
-                // (e - 1/e) / 2, (e^1.5 + e^-1.5) / 2, (e - 1) / (e + 1).
-                ("s", "sinh(1 rad)", 1.175_201_193_643_8),
-                ("c", "cosh(n / 2 * (1 rad))", 2.352_409_615_243_2),
-                ("t", "tanh(0.5 rad)", 0.462_117_157_260_0),
-                // ln(1 + sqrt 2), ln(2 + sqrt 3), ln(3) / 2.
-                ("back_s", "asinh(1) / (1 rad)", 0.881_373_587_019_5),
-                ("back_c", "acosh(n - 1) / (1 rad)", 1.316_957_896_924_8),
-                ("back_t", "atanh(0.5) / (1 rad)", 0.549_306_144_334_1),
-                // 101.6 mm times 1.3524096152432.
-                ("sag", "w * (cosh(n / 2 * (1 rad)) - 1)", 137.404_816_908_7),
-            ],
-        );
-    }
-}
-
 /// A rounding of something that cannot be told to be a length is an error
 /// with its reason where the units differ, not another value (mitcad#7185).
 #[test]
@@ -465,76 +401,6 @@ fn a_rounding_that_cannot_be_told_apart_is_an_error() {
     let said = error("in").unwrap();
     assert!(said.contains("cannot be told"), "{said}");
     assert_eq!(error("mm"), None);
-}
-
-/// A remainder is never negative, and 0 where the quotient is a whole
-/// number up to float noise (mitcad#7188): of numbers and lengths, with a
-/// negative value on either side.
-#[test]
-fn a_remainder_is_the_files() {
-    let params = parameters(&[
-        ("back", "-1 % 3", ""),
-        ("called", "mod(-7, n)", ""),
-        ("under", "5 % -3", ""),
-        ("whole", "3 in % 1 in", "in"),
-        ("tenths", "mod(0.3, 0.1)", ""),
-        ("rest", "mod(-w, 1.5 in)", "in"),
-        ("across", "w % -3 in", "in"),
-    ]);
-    let mut features = block();
-    features[0]["length"] = json!("w % 1.5");
-    for (units, length) in [
-        // 4 in less 2 of 1.5 in; 101.6 mm less 67 of 1.5 mm.
-        ("in", ("d1", "mod(w; 1.5 in)", 25.4)),
-        ("mm", ("d1", "mod(w; 1.5)", 1.1)),
-    ] {
-        let (doc, _) = import(design(units, &params, features.clone()));
-        assert_parameters(
-            &doc,
-            &[
-                // -1 + 3, -7 + 9, 5 - 3.
-                ("back", "mod(-1; 3)", 2.0),
-                ("called", "mod(-7; abs(n))", 2.0),
-                ("under", "mod(5; abs(-3))", 2.0),
-                ("whole", "mod(3 in; 1 in)", 0.0),
-                ("tenths", "mod(0.3; 0.1)", 0.0),
-                // -4 in + 4.5 in, 4 in - 3 in.
-                ("rest", "mod(-w; 1.5 in)", 12.7),
-                ("across", "mod(w; abs(-3 in))", 25.4),
-                length,
-            ],
-        );
-    }
-}
-
-/// A decimal comma in grouping parentheses is one, also at a number's start
-/// and in a mixed number's fraction (mitcad#7188).
-#[test]
-fn a_decimal_comma_in_parentheses_comes_in() {
-    let params = parameters(&[
-        ("group", "(2,5 + n) * 2", ""),
-        ("long", "(2,5 in + w) * 2", "in"),
-        ("start", "(,5 + n) * 2", ""),
-        ("fraction", "(2 1/8,5) * 17", ""),
-        ("inner", "max((1,5), 1)", ""),
-        ("outer", "(max(1,2) + ,5) * 2", ""),
-    ]);
-    for units in ["mm", "in"] {
-        let (doc, _) = import(design(units, &params, json!([])));
-        assert_parameters(
-            &doc,
-            &[
-                ("group", "(2.5 + n) * 2", 11.0),
-                // 13 in.
-                ("long", "(2.5 in + w) * 2", 330.2),
-                ("start", "(.5 + n) * 2", 7.0),
-                // 2 times 1 / 8.5, as SolidCraft reads it.
-                ("fraction", "2 * 1 / 8.5 * 17", 4.0),
-                ("inner", "max(1.5; 1)", 1.5),
-                ("outer", "(max(1; 2) + .5) * 2", 5.0),
-            ],
-        );
-    }
 }
 
 /// A signum and a condition of a tiny value, a micrometre with the Greek

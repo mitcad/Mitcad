@@ -48,6 +48,7 @@ use mitcad_model::cam::CamValue;
 use mitcad_model::cam::nest::{PartGrain, StockGrain};
 use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
+use mitcad_model::features::end_cap::CapEnd;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
@@ -73,11 +74,16 @@ mod packing;
 // Parts nested on stock sheets for a CNC router, a setup per sheet and
 // the job's PDF (mitcad#3362).
 pub(super) mod nest;
+// Rectangular parts cut with straight cuts, a page for each sheet.
+pub(super) mod saw;
 
 fn yes() -> bool {
     true
 }
 
+/// How far a coped end's template goes on along the tube behind the cut,
+/// mm (mitcad#7286).
+const TEMPLATE_BACK: f64 = 20.0;
 /// The side of the box a part that cannot be worked out keeps, mm.
 const BROKEN_BOX: f64 = 30.0;
 
@@ -97,6 +103,9 @@ pub(super) enum PartBody {
         /// Its grain (mitcad#7222); a BUILD panel's own when left out.
         #[serde(default)]
         grain: Option<PartGrain>,
+        /// The template of its coped end instead (mitcad#7286).
+        #[serde(default)]
+        coped: Option<CapEnd>,
     },
 }
 
@@ -284,6 +293,10 @@ pub(super) struct ExportFaceDxfCommand {
     units: Option<String>,
     #[serde(default)]
     outline: FaceOutline,
+    /// Written on the layer LABEL in the middle of the outline, as a part's
+    /// name on a cut sheet (mitcad#7785); none when left out.
+    #[serde(default)]
+    label: Option<String>,
 }
 
 /// Which outline Export Face as DXF writes of a planar face (mitcad#5281):
@@ -550,6 +563,11 @@ trait CutSheetsLocal<K: Kernel> {
     /// A Flat Pattern part worked out (mitcad#1980): the body's developed
     /// blank and its bend lines.
     fn flat_part_view(&self, part: &CutPart) -> Result<Arc<PartView>, String>;
+
+    /// A coped end's template worked out (mitcad#7286): the outside of the
+    /// tube unrolled, cut along the cope, with a line along the tube at the
+    /// longest side.
+    fn template_view(&self, part: &CutPart, end: CapEnd) -> Result<Arc<PartView>, String>;
 
     /// A cut sheet by its id or name, and its own part.
     fn find_cut_sheet(&self, text: &str) -> Result<(Drawing, CutSheet), ApiError>;
@@ -820,6 +838,9 @@ fn face_only_view<K: Kernel>(
 
 impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
     fn part_view(&self, component: ComponentUid, part: &CutPart) -> Result<Arc<PartView>, String> {
+        if let Some(end) = part.coped {
+            return self.template_view(part, end);
+        }
         if part.flat {
             return self.flat_part_view(part);
         }
@@ -1061,6 +1082,61 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         Ok(view)
     }
 
+    fn template_view(&self, part: &CutPart, end: CapEnd) -> Result<Arc<PartView>, String> {
+        if self.body_shape(part.body).is_none() {
+            return Err(format!("the body {} is gone", part.body));
+        }
+        let name = self.body_name(part.body);
+        let not_coped = || format!("End {} of {name} is not coped", end.letter());
+        let component = self
+            .feature(part.body.feature)
+            .map(|f| f.component)
+            .ok_or_else(not_coped)?;
+        let cope = self.cope_on(component, end).ok_or_else(not_coped)?;
+        // Kept by the coped body's shape, which changes with the cut.
+        let mut fp = Fingerprint::new("cut-sheet-cope-v1");
+        fp.str(&part.body.to_string())
+            .u128(self.body_version(part.body).unwrap_or(0))
+            .str(end.as_str());
+        let key = fp.finish();
+        if let Some(view) = self.drawing_cache().part_view(key) {
+            return Ok(view);
+        }
+        let flat = self
+            .unrolled_cope(&cope)
+            .map_err(|e| format!("the template of {name} cannot be drawn: {e}"))?;
+        let (Some(first), Some(last)) = (flat.points.first(), flat.points.last()) else {
+            return Err(format!("the template of {name} has no outline"));
+        };
+        let longest =
+            flat.points.iter().copied().fold(
+                *first,
+                |best, p| if p[1] > best[1] + 1e-9 { p } else { best },
+            );
+        let corners = [[0.0, -TEMPLATE_BACK], [flat.around, -TEMPLATE_BACK]];
+        let cut: Vec<P2> = flat.points.iter().rev().copied().collect();
+        let view = Arc::new(PartView {
+            outline: cut_sheet::Outline {
+                loops: vec![OutlineLoop {
+                    outer: true,
+                    pieces: vec![
+                        Piece::Line(corners[0], corners[1]),
+                        Piece::Line(corners[1], *last),
+                        Piece::Polyline(cut),
+                        Piece::Line(*first, corners[0]),
+                    ],
+                }],
+            },
+            own_marks: vec![cut_sheet::Mark {
+                kind: MarkKind::Engrave,
+                piece: Piece::Line([longest[0], -TEMPLATE_BACK], longest),
+            }],
+            ..PartView::default()
+        });
+        self.drawing_cache().keep_part_view(key, Arc::clone(&view));
+        Ok(view)
+    }
+
     fn lay_out(&self, drawing: &Drawing) -> Layout {
         let empty = CutSheet::default();
         let cut = drawing.cut_sheet.as_ref().unwrap_or(&empty);
@@ -1104,7 +1180,16 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                     Ok(_) => false,
                     Err(e) => self.body_shape(part.body).is_none() || e.ends_with("is gone"),
                 };
-                let name = if self.body_shape(part.body).is_some() {
+                let name = if let Some(end) = part.coped
+                    && let Some(f) = self.feature(part.body.feature)
+                {
+                    // A template has its member's name (mitcad#7286).
+                    format!(
+                        "{} (end {})",
+                        self.assembly().name(f.component),
+                        end.letter()
+                    )
+                } else if self.body_shape(part.body).is_some() {
                     self.body_name(part.body)
                 } else {
                     part.body.to_string()
@@ -1203,15 +1288,21 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         let mut next_id = cut.next_part_id();
         let mut out: Vec<CutPart> = Vec::new();
         for input in bodies {
-            let (text, occurrence, own_count, grain) = match input {
-                PartBody::Named(text) => (text, None, None, None),
+            let (text, occurrence, own_count, grain, coped) = match input {
+                PartBody::Named(text) => (text, None, None, None, None),
                 PartBody::Placed {
                     body,
                     occurrence,
                     count,
                     grain,
-                } => (body, occurrence.clone(), *count, *grain),
+                    coped,
+                } => (body, occurrence.clone(), *count, *grain, *coped),
             };
+            if coped.is_some() && (flat || face.is_some()) {
+                return Err(ApiError(
+                    "a coped end's template is no Flat Pattern and takes no face".to_owned(),
+                ));
+            }
             let count = match own_count {
                 Some(own) => check(own)?,
                 None => count,
@@ -1227,6 +1318,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 flat,
                 marks: Vec::new(),
                 grain,
+                coped,
             };
             let view = self.part_view(drawing.component, &part).map_err(ApiError)?;
             if view.outline.bounds().is_none() {
@@ -1261,6 +1353,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             flat: false,
             marks: Vec::new(),
             grain: None,
+            coped: None,
         };
         // A cylindrical or conical face laid flat (mitcad#4131); a planar
         // face's body seen along it as before, or the face's own outline
@@ -1283,9 +1376,10 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             .bounds()
             .map_or([0.0, 0.0], |(lo, hi)| [hi[0] - lo[0], hi[1] - lo[1]]);
         let name = self.body_name(command.body);
+        let label = command.label.as_deref().filter(|label| !label.is_empty());
         let placed = PlacedPart {
             id: 1,
-            name: name.clone(),
+            name: label.unwrap_or(&name).to_owned(),
             loops: cut_sheet::placed(&view.outline, [size[0] / 2.0, size[1] / 2.0], 0.0),
             bends: cut_sheet::placed_bends(&view, [size[0] / 2.0, size[1] / 2.0], 0.0),
             marks: Vec::new(),
@@ -1295,7 +1389,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         let unit = super::exchange::dxf_unit(self, command.units.as_deref())?;
         let text = mitcad_dxf::write_string(
             &mitcad_model::exchange::dxf_in_unit(
-                cut_sheet::dxf(std::slice::from_ref(&placed), false),
+                cut_sheet::dxf(std::slice::from_ref(&placed), label.is_some()),
                 unit,
             ),
             &mitcad_dxf::WriteOptions::default(),
@@ -1338,6 +1432,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
 
 impl<K: Kernel> CutSheetsOps<K> for Document<K> {
     fn run_cut_sheet_command(&mut self, command: CutSheetCommand) -> Result<Value, ApiError> {
+        refuse_saw_plan(self, &command)?;
         match command {
             CutSheetCommand::AddCutSheet(c) => {
                 let component = match &c.component {
@@ -1467,7 +1562,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 let at = c.at.map_or(Placing::Free, Placing::At);
                 let mut parts =
                     self.new_parts(&old, &c.bodies, c.face.as_ref(), c.count, at, c.flat)?;
-                for part in &mut parts {
+                for part in parts.iter_mut().filter(|p| p.coped.is_none()) {
                     part.marks.clone_from(&c.marks);
                 }
                 let ids: Vec<u32> = parts.iter().map(|p| p.id).collect();
@@ -1568,6 +1663,12 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 old.name
             )));
         }
+        if (edit.face.is_some() || edit.marks.is_some()) && part.coped.is_some() {
+            return Err(ApiError(format!(
+                "component {id} of {} is a coped end's template: it takes no face and no marks",
+                old.name
+            )));
+        }
         let marked = edit.marks.is_some() || edit.grain.is_some();
         if let Some(grain) = edit.grain {
             part.grain = grain;
@@ -1620,6 +1721,12 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         check: &dyn Fn(&str) -> Result<(), String>,
     ) -> Result<Value, ApiError> {
         let (drawing, cut) = self.find_cut_sheet(drawing)?;
+        if cut.saw.is_some() {
+            return Err(ApiError(format!(
+                "{} is a saw plan: it is written as PDF or SVG with export_drawing",
+                drawing.name
+            )));
+        }
         let unit = super::exchange::dxf_unit(self, units)?;
         let extension = std::path::Path::new(path)
             .extension()
@@ -1669,6 +1776,8 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 drawing.name
             )));
         }
+        // A template says which tube it is for (mitcad#7286).
+        let labels = labels || layout.parts.iter().any(|s| s.part.coped.is_some());
         let bytes = if format == "dxf" {
             mitcad_dxf::write_string(
                 &mitcad_model::exchange::dxf_in_unit(cut_sheet::dxf(&parts, labels), unit),
@@ -1720,8 +1829,9 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         for s in &layout.parts {
             let face = s.view.as_ref().map(|v| v.face.clone()).unwrap_or_default();
             let key = format!(
-                "{}|{}|{face}",
+                "{}|{:?}|{}|{face}",
                 s.part.body,
+                s.part.coped,
                 s.part
                     .occurrence
                     .as_ref()
@@ -1860,6 +1970,40 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
     }
 }
 
+/// A saw plan lays its components out itself: of a cut sheet's commands it
+/// takes only a new name.
+fn refuse_saw_plan<K: Kernel>(
+    doc: &Document<K>,
+    command: &CutSheetCommand,
+) -> Result<(), ApiError> {
+    let drawing = match command {
+        CutSheetCommand::EditCutSheet(c)
+            if c.width.is_some()
+                || c.height.is_some()
+                || c.kerf.is_some()
+                || c.cutting.is_some()
+                || c.grain.is_some()
+                || c.offcut.is_some() =>
+        {
+            &c.drawing
+        }
+        CutSheetCommand::AddParts(c) => &c.drawing,
+        CutSheetCommand::EditPart(c) => &c.drawing,
+        CutSheetCommand::DeleteParts { drawing, .. } => drawing,
+        CutSheetCommand::Nest(c) => &c.drawing,
+        CutSheetCommand::Post(c) => &c.drawing,
+        _ => return Ok(()),
+    };
+    let (drawing, cut) = doc.find_cut_sheet(drawing)?;
+    if cut.saw.is_some() {
+        return Err(ApiError(format!(
+            "{} is a saw plan: edit the saw plan instead (plan_saw_cuts)",
+            drawing.name
+        )));
+    }
+    Ok(())
+}
+
 /// Keeps a drawing changed or added by `first` and the further cut sheets
 /// made with it, one undo step `label`; their ids, the first's first.
 fn kept<K: Kernel>(
@@ -1975,6 +2119,7 @@ fn part_json(s: &PartState, geometry: bool) -> Value {
         "occurrence": s.part.occurrence,
         "own_face": s.part.face.is_some(),
         "flat": s.part.flat,
+        "coped": s.part.coped,
         "place": s.part.place,
         "rotation": s.part.rotation,
         "box": [lo, hi],

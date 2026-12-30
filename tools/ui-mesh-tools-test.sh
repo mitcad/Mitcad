@@ -6,12 +6,10 @@
 # check-all sources: tools/ui-scripts/mesh-tools.mitcad-ui tools/ui-scripts/mesh-tools.json
 # check-all sources: app/resources/layout/default.json app/framework/Ribbon.cpp
 # Mesh tools for reverse engineering (mitcad#1871) through the real UI, the
-# shared steps tools/ui-scripts/mesh-tools.mitcad-ui (also run by
-# tools/ui-windows-mesh-tools-test.ps1 and tools/ui-macos-mesh-tools-test.sh)
-# on the design mitcad-cli makes (tools/ui-scripts/mesh-tools.json, run in
-# the work folder, where it writes its STL file): each panel, Mesh Section,
-# Repair Mesh, Decimate Mesh, Remove Region by a lasso, Segment Mesh and
-# Fit Surface, on a cylinder's mesh.
+# shared steps tools/ui-scripts/mesh-tools.mitcad-ui on the design mitcad-cli
+# makes (tools/ui-scripts/mesh-tools.json, run in the work folder, where it
+# writes its STL file): each panel, Mesh Section, Repair Mesh, Decimate Mesh,
+# Remove Region by a lasso, Segment Mesh and Fit Surface, on a cylinder's mesh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mesh-tools-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-mesh-tools.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-mesh-tools.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/mesh-tools.mitcad-ui

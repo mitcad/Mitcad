@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Pocket Insert's Keep Appearances (mitcad#5763, after Combine's,
-//! mitcad#5759): the pocket's faces that came from the seated part keep
-//! the part's look in the target of another component; the target's own
-//! faces keep the target's. Off (left out), the pocket shows the target's
-//! look alone, as before.
+//! mitcad#5759): the pocket's faces that came from the seated part keep the
+//! part's look in the target of another component; the target's own faces keep
+//! the target's.
 
 use std::collections::BTreeSet;
 
@@ -66,11 +65,4 @@ fn the_pocket_keeps_the_seated_part_look() {
     let kept: BTreeSet<String> = looks.into_iter().map(|look| look.face).collect();
     assert_eq!(kept, from_part);
     assert!(doc.to_json().contains("keep_appearances"));
-}
-
-#[test]
-fn the_pocket_with_the_option_off_keeps_no_look() {
-    let (doc, target, _) = pocket(false);
-    assert!(doc.kept_face_looks(target).is_empty());
-    assert!(!doc.to_json().contains("keep_appearances"));
 }

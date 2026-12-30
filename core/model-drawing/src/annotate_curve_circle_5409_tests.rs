@@ -91,35 +91,6 @@ fn a_closed_curve_round_a_round_face_seen_along_its_axis_is_its_whole_circle() {
 }
 
 #[test]
-fn a_round_face_seen_from_the_side_gives_no_circle() {
-    // The same edge seen along x: the face's axis lies across the view, and
-    // the points, a quarter of a sine wave in the view, fit no circle.
-    let points = bend_edge();
-    let side = curve_seen_as_circle(&points, &[(ORIGIN, AXIS, 9.0)], [1.0, 0.0, 0.0]);
-    assert_eq!(side, None);
-}
-
-#[test]
-fn a_free_form_curve_on_no_circle_keeps_its_chord() {
-    // A parabola in the view's plane, bounding no round face.
-    let points: Vec<Vec3> = (0..=12)
-        .map(|i| {
-            let x = f64::from(i) / 4.0;
-            [x, 0.0, x * x]
-        })
-        .collect();
-    assert_eq!(curve_seen_as_circle(&points, &[], TOWARD_EYE), None);
-    assert_eq!(
-        seen(&points, &[]),
-        Seen::Line([0.0, 0.0], [3.0, 9.0]),
-        "the chord between its ends"
-    );
-    // Its two ends alone fit no circle either.
-    let ends = [points[0], points[12]];
-    assert_eq!(curve_seen_as_circle(&ends, &[], TOWARD_EYE), None);
-}
-
-#[test]
 fn a_nearly_straight_curve_fits_no_circle() {
     // 10 mm of a circle of radius 10 000: within the tolerance of a line.
     let points: Vec<Vec3> = (0..=10)

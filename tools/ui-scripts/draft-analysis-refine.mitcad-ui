@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Draft Analysis' refinement (mitcad#6673), the first part of the input
-# script of tools/ui-draft-analysis-look-test.sh (Linux),
-# tools/ui-windows-draft-analysis-look-test.ps1 (Windows) and
-# tools/ui-macos-draft-analysis-look-test.sh (macOS), on
+# script of tools/ui-windows-draft-analysis-look-test.ps1 (Windows), on
 # draft-analysis-look.json saved as draft-look.mitcad in the work folder;
 # draft-analysis-look.mitcad-ui follows it in the same window. The print
 # overlay's line, logged when it changes, has each class' triangle count:

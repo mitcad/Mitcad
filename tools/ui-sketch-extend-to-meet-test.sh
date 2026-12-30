@@ -4,11 +4,9 @@
 # check-all sources: app/framework/TestDriver.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-extend-to-meet.mitcad-ui tools/ui-scripts/sketch-extend-to-meet.json
 # Extend to Meet (mitcad#2178), the shared input script
-# tools/ui-scripts/sketch-extend-to-meet.mitcad-ui (also run by
-# tools/ui-windows-sketch-extend-to-meet-test.ps1 and
-# tools/ui-macos-sketch-extend-to-meet-test.sh): two lines previewed and
-# brought to one corner, then a line and an arc with two results, Tab
-# stepping the preview to the second and the click making it.
+# tools/ui-scripts/sketch-extend-to-meet.mitcad-ui: two lines previewed and
+# brought to one corner, then a line and an arc with two results, Tab stepping
+# the preview to the second and the click making it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-extend-to-meet-test.sh
@@ -18,7 +16,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-extend-to-meet.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-extend-to-meet.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

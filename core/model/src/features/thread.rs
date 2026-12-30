@@ -1380,7 +1380,7 @@ impl<K: Kernel> Evaluate<K> for ThreadDef {
             for face in &faces {
                 let shape = ctx.surface_body(face.body)?;
                 // A face a sketch change renamed is found again (mitcad#272).
-                let found = ctx.face_or(&shape, &face.face, || {
+                let found = ctx.face_or((face.body, &shape), &face.face, || {
                     super::geom_ref::placed_at(
                         crate::notice::NoticePlace::face(face.face.to_string()),
                         face.body,
@@ -1800,11 +1800,11 @@ impl ThreadDef {
                 diameter > minor - 2.0 * radial
             };
             if self.modeled && !fits && resized {
-                return Err(scaled_misfit(&thread_name(data), cylinder.internal));
+                return Err(scaled_misfit(data, cylinder.internal));
             }
             if self.modeled && !fits {
                 return Err(modeled_misfit(
-                    &thread_name(data),
+                    data,
                     cylinder.internal,
                     diameter,
                     (major, minor),
@@ -1976,7 +1976,8 @@ impl ThreadDef {
         // to its cone, whatever their diameter.
         let unit = ctx.env.params.context().default_length_unit;
         let fit = ThreadFit {
-            name: thread_name(data),
+            name: data.designation.clone(),
+            custom: data.standard == ThreadStandard::Custom,
             internal: is_internal,
             major,
             minor,
@@ -1992,12 +1993,12 @@ impl ThreadDef {
             let frame = |uid: FeatureUid| sketches.get(&uid).map(|s| s.value.frame);
             for (body, _, face, cylinder) in &placed {
                 let allowance = fit_allowance(data.pitch, radial_clearance);
-                if let Some(warning) = fit.diameter_warning(face, cylinder, allowance) {
-                    let source = fit::fit_source(features, params, &frame, face, cylinder, crest);
-                    let warning = match &source {
-                        Ok(_) => warning,
-                        Err(reason) => format!("{warning}; {}", fit.by_hand(reason)),
-                    };
+                if fit.off(cylinder, allowance).is_none() {
+                    continue;
+                }
+                let source = fit::fit_source(features, params, &frame, face, cylinder, crest);
+                let by_hand = source.as_ref().err().map(String::as_str);
+                if let Some(warning) = fit.diameter_warning(face, cylinder, allowance, by_hand) {
                     ctx.warn(warning.clone());
                     let (source, reason) = match source {
                         Ok(source) => (Some(source), None),
@@ -2169,31 +2170,15 @@ impl ThreadDef {
                 continue;
             }
             if after == 0 {
-                ctx.warn(format!(
-                    "{}: the thread left nothing of body {body}",
-                    fit.name
-                ));
+                ctx.warn(fit.nothing_left_warning(body));
             } else if after > before {
-                ctx.warn(format!(
-                    "{}: the thread cut body {body} into {after} pieces",
-                    fit.name
-                ));
+                ctx.warn(fit.pieces_warning(body, after));
             }
         }
     }
 }
 
-/// A thread's name in its warnings: its designation, a custom thread's
-/// (mitcad#893) as `custom 12x3`.
-fn thread_name(data: &ThreadData) -> String {
-    if data.standard == ThreadStandard::Custom {
-        format!("custom {}", data.designation)
-    } else {
-        data.designation.clone()
-    }
-}
-
-/// Why a modelled thread of size `name` cannot be made on a face of
+/// Why a modelled thread of size `data` cannot be made on a face of
 /// `diameter` (mm), in words (mitcad#3358: a hole made wider by a
 /// parameter keeps its thread's size, which no longer fits): an internal
 /// thread's hole not narrower than its major diameter, an external
@@ -2201,47 +2186,65 @@ fn thread_name(data: &ThreadData) -> String {
 /// clearance moves both limits outwards). The thread's size is its own
 /// and does not follow the face; the lengths in `unit`.
 pub(crate) fn modeled_misfit(
-    name: &str,
+    data: &ThreadData,
     internal: bool,
     diameter: f64,
     (major, minor): (f64, f64),
     unit: crate::expr::LengthUnit,
 ) -> String {
-    // (Whole sentences, so that each translates as one.)
+    // (Whole sentences, so that each translates as one, a custom thread's
+    // with its word, mitcad#7742.)
+    let name = &data.designation;
     let diameter = length_text(diameter, unit);
-    if internal {
-        format!(
+    let limit = length_text(if internal { major } else { minor }, unit);
+    match (data.standard == ThreadStandard::Custom, internal) {
+        (false, true) => format!(
             "the thread's size {name} does not fit its hole: the hole is Ø{diameter}, not \
-             narrower than the size's major diameter Ø{}; the size does not follow the hole, so \
-             choose one that fits",
-            length_text(major, unit)
-        )
-    } else {
-        format!(
+             narrower than the size's major diameter Ø{limit}; the size does not follow the hole, \
+             so choose one that fits"
+        ),
+        (false, false) => format!(
             "the thread's size {name} does not fit its shaft: the shaft is Ø{diameter}, not \
-             thicker than the size's minor diameter Ø{}; the size does not follow the shaft, so \
-             choose one that fits",
-            length_text(minor, unit)
-        )
+             thicker than the size's minor diameter Ø{limit}; the size does not follow the shaft, \
+             so choose one that fits"
+        ),
+        (true, true) => format!(
+            "the thread's size custom {name} does not fit its hole: the hole is Ø{diameter}, not \
+             narrower than the size's major diameter Ø{limit}; the size does not follow the hole, \
+             so choose one that fits"
+        ),
+        (true, false) => format!(
+            "the thread's size custom {name} does not fit its shaft: the shaft is Ø{diameter}, \
+             not thicker than the size's minor diameter Ø{limit}; the size does not follow the \
+             shaft, so choose one that fits"
+        ),
     }
 }
 
-/// Why a scaled copy has no modelled thread (mitcad#6741): the size `name`
+/// Why a scaled copy has no modelled thread (mitcad#6741): the size `data`
 /// it takes, the one of the series at or below the scaled one, is not wide
 /// enough for the copy of the hole, or not thin enough for that of the
 /// shaft (a series with few sizes; [`modeled_misfit`] for the original).
-fn scaled_misfit(name: &str, internal: bool) -> String {
+fn scaled_misfit(data: &ThreadData, internal: bool) -> String {
     // (Whole sentences, so that each translates as one.)
-    if internal {
-        format!(
+    let name = &data.designation;
+    match (data.standard == ThreadStandard::Custom, internal) {
+        (false, true) => format!(
             "{name}, the size of its thread's series next below the scaled one, is too small for \
              the scaled hole"
-        )
-    } else {
-        format!(
+        ),
+        (false, false) => format!(
             "{name}, the size of its thread's series next below the scaled one, does not fit the \
              scaled shaft"
-        )
+        ),
+        (true, true) => format!(
+            "custom {name}, the size of its thread's series next below the scaled one, is too \
+             small for the scaled hole"
+        ),
+        (true, false) => format!(
+            "custom {name}, the size of its thread's series next below the scaled one, does not \
+             fit the scaled shaft"
+        ),
     }
 }
 
@@ -2275,12 +2278,19 @@ pub fn length_text(mm: f64, unit: crate::expr::LengthUnit) -> String {
     format!("{text} {}", unit.symbol())
 }
 
-/// A thread's size as its fit warnings name it (mitcad#1262): its name,
-/// the profile's major and minor diameters (given, or the size's), on an
+/// A thread's size as its fit warnings name it (mitcad#1262): its
+/// designation (a custom thread's, mitcad#893, as `custom 12x3`), the
+/// profile's major and minor diameters (given, or the size's), on an
 /// internal or an external face, the lengths in `unit`.
+///
+/// Each of its warnings is one whole message, with only the designation,
+/// the lengths, the face and the reason as values (mitcad#7742: "larger",
+/// "minor" and "the hole's" put in as values stayed English in every
+/// language; docs/translations.md, "The model's messages").
 #[derive(Debug, Clone)]
 pub struct ThreadFit {
     pub name: String,
+    pub custom: bool,
     pub internal: bool,
     pub major: f64,
     pub minor: f64,
@@ -2288,66 +2298,119 @@ pub struct ThreadFit {
 }
 
 impl ThreadFit {
-    /// The thread on a face, as its warnings begin: `M80x2 (Ø80 mm) on
-    /// face F45:side(c21) (Ø87.1 mm)`, an internal thread's with its minor
-    /// diameter (`M10x1.5 (Ø10 mm, minor Ø8.376 mm) on face …`).
-    pub fn on_face(&self, face: &FaceName, cylinder: &Cylinder) -> String {
-        let size = if self.internal {
-            format!(
-                "Ø{}, minor Ø{}",
-                length_text(self.major, self.unit),
-                length_text(self.minor, self.unit)
-            )
-        } else {
-            format!("Ø{}", length_text(self.major, self.unit))
-        };
-        format!(
-            "{} ({size}) on face {face} (Ø{})",
-            self.name,
-            length_text(2.0 * cylinder.radius, self.unit)
-        )
-    }
-
     /// The warning when the face's diameter lies further than `allowance`
     /// from the thread's crest diameter: an external thread's major one,
-    /// an internal thread's minor one (the bore of a tapped hole).
+    /// an internal thread's minor one (the bore of a tapped hole). It names
+    /// the thread on its face, `M80x2 (Ø80 mm) on face F45:side(c21)
+    /// (Ø87.1 mm)`, an internal thread's with its minor diameter
+    /// (`M10x1.5 (Ø10 mm, minor Ø8.376 mm) on face …`). With `by_hand`, why
+    /// nothing Auto Fix can change sets the face's diameter (mitcad#1632),
+    /// it ends `; the hole has to be changed by hand (<why>)`.
     pub fn diameter_warning(
         &self,
         face: &FaceName,
         cylinder: &Cylinder,
         allowance: f64,
+        by_hand: Option<&str>,
     ) -> Option<String> {
+        let off = self.off(cylinder, allowance)?;
+        let larger = off > 0.0;
+        let name = &self.name;
+        let major = length_text(self.major, self.unit);
+        let minor = length_text(self.minor, self.unit);
+        let diameter = length_text(2.0 * cylinder.radius, self.unit);
+        let off = length_text(off.abs(), self.unit);
+        Some(match (self.custom, self.internal, larger, by_hand) {
+            (false, true, true, None) => format!(
+                "{name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the hole's \
+                 diameter is {off} larger than the thread's minor diameter"
+            ),
+            (false, true, true, Some(why)) => format!(
+                "{name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the hole's \
+                 diameter is {off} larger than the thread's minor diameter; the hole has to be \
+                 changed by hand ({why})"
+            ),
+            (false, true, false, None) => format!(
+                "{name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the hole's \
+                 diameter is {off} smaller than the thread's minor diameter"
+            ),
+            (false, true, false, Some(why)) => format!(
+                "{name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the hole's \
+                 diameter is {off} smaller than the thread's minor diameter; the hole has to be \
+                 changed by hand ({why})"
+            ),
+            (false, false, true, None) => format!(
+                "{name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is {off} \
+                 larger than the thread's major diameter"
+            ),
+            (false, false, true, Some(why)) => format!(
+                "{name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is {off} \
+                 larger than the thread's major diameter; the shaft has to be changed by hand \
+                 ({why})"
+            ),
+            (false, false, false, None) => format!(
+                "{name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is {off} \
+                 smaller than the thread's major diameter"
+            ),
+            (false, false, false, Some(why)) => format!(
+                "{name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is {off} \
+                 smaller than the thread's major diameter; the shaft has to be changed by hand \
+                 ({why})"
+            ),
+            (true, true, true, None) => format!(
+                "custom {name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the \
+                 hole's diameter is {off} larger than the thread's minor diameter"
+            ),
+            (true, true, true, Some(why)) => format!(
+                "custom {name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the \
+                 hole's diameter is {off} larger than the thread's minor diameter; the hole has to \
+                 be changed by hand ({why})"
+            ),
+            (true, true, false, None) => format!(
+                "custom {name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the \
+                 hole's diameter is {off} smaller than the thread's minor diameter"
+            ),
+            (true, true, false, Some(why)) => format!(
+                "custom {name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the \
+                 hole's diameter is {off} smaller than the thread's minor diameter; the hole has \
+                 to be changed by hand ({why})"
+            ),
+            (true, false, true, None) => format!(
+                "custom {name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is \
+                 {off} larger than the thread's major diameter"
+            ),
+            (true, false, true, Some(why)) => format!(
+                "custom {name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is \
+                 {off} larger than the thread's major diameter; the shaft has to be changed by \
+                 hand ({why})"
+            ),
+            (true, false, false, None) => format!(
+                "custom {name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is \
+                 {off} smaller than the thread's major diameter"
+            ),
+            (true, false, false, Some(why)) => format!(
+                "custom {name} (Ø{major}) on face {face} (Ø{diameter}): the face's diameter is \
+                 {off} smaller than the thread's major diameter; the shaft has to be changed by \
+                 hand ({why})"
+            ),
+        })
+    }
+
+    /// How much larger the face's diameter is than the thread's crest
+    /// diameter (negative: smaller) when that is more than `allowance`;
+    /// None when it fits.
+    pub fn off(&self, cylinder: &Cylinder, allowance: f64) -> Option<f64> {
         // A face whose diameter the kernel did not measure warns of nothing.
         if !(cylinder.radius.is_finite() && cylinder.radius > 0.0) {
             return None;
         }
-        let diameter = 2.0 * cylinder.radius;
-        let (crest, what, whose) = if self.internal {
-            (self.minor, "hole's", "minor")
+        let crest = if self.internal {
+            self.minor
         } else {
-            (self.major, "face's", "major")
+            self.major
         };
-        let off = diameter - crest;
-        if off.abs() <= allowance {
-            return None;
-        }
-        Some(format!(
-            "{}: the {what} diameter is {} {} than the thread's {whose} diameter",
-            self.on_face(face, cylinder),
-            length_text(off.abs(), self.unit),
-            if off > 0.0 { "larger" } else { "smaller" }
-        ))
-    }
-
-    /// What a fit warning adds when nothing Auto Fix can change sets the
-    /// face's diameter (mitcad#1632): `the hole has to be changed by hand
-    /// (<why>)`.
-    pub fn by_hand(&self, reason: &str) -> String {
-        if self.internal {
-            format!("the hole has to be changed by hand ({reason})")
-        } else {
-            format!("the shaft has to be changed by hand ({reason})")
-        }
+        let off = 2.0 * cylinder.radius - crest;
+        (off.abs() > allowance).then_some(off)
     }
 
     /// How deep a modelled thread cuts into the material behind a face:
@@ -2364,11 +2427,49 @@ impl ThreadFit {
 
     /// The warning when the thread cut through the `wall` behind a face.
     pub fn wall_warning(&self, face: &FaceName, cylinder: &Cylinder, wall: f64) -> String {
-        format!(
-            "{}: the thread cut through the {} wall behind the face",
-            self.on_face(face, cylinder),
-            length_text(wall, self.unit)
-        )
+        let name = &self.name;
+        let major = length_text(self.major, self.unit);
+        let minor = length_text(self.minor, self.unit);
+        let diameter = length_text(2.0 * cylinder.radius, self.unit);
+        let wall = length_text(wall, self.unit);
+        match (self.custom, self.internal) {
+            (false, true) => format!(
+                "{name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the thread cut \
+                 through the {wall} wall behind the face"
+            ),
+            (false, false) => format!(
+                "{name} (Ø{major}) on face {face} (Ø{diameter}): the thread cut through the \
+                 {wall} wall behind the face"
+            ),
+            (true, true) => format!(
+                "custom {name} (Ø{major}, minor Ø{minor}) on face {face} (Ø{diameter}): the \
+                 thread cut through the {wall} wall behind the face"
+            ),
+            (true, false) => format!(
+                "custom {name} (Ø{major}) on face {face} (Ø{diameter}): the thread cut through \
+                 the {wall} wall behind the face"
+            ),
+        }
+    }
+
+    /// The warning when the thread left nothing of its body.
+    fn nothing_left_warning(&self, body: BodyUid) -> String {
+        let name = &self.name;
+        if self.custom {
+            format!("custom {name}: the thread left nothing of body {body}")
+        } else {
+            format!("{name}: the thread left nothing of body {body}")
+        }
+    }
+
+    /// The warning when the thread cut its body into `pieces`.
+    fn pieces_warning(&self, body: BodyUid, pieces: usize) -> String {
+        let name = &self.name;
+        if self.custom {
+            format!("custom {name}: the thread cut body {body} into {pieces} pieces")
+        } else {
+            format!("{name}: the thread cut body {body} into {pieces} pieces")
+        }
     }
 }
 
@@ -2501,13 +2602,14 @@ mod tests {
         };
         let fit = ThreadFit {
             name: "M80x2".to_owned(),
+            custom: false,
             internal: false,
             major: 80.0,
             minor: 77.835,
             unit: LengthUnit::Millimetre,
         };
         assert_eq!(
-            fit.diameter_warning(&face, &ring, fit_allowance(2.0, 0.0)),
+            fit.diameter_warning(&face, &ring, fit_allowance(2.0, 0.0), None),
             Some(
                 "M80x2 (Ø80 mm) on face F45:side(c21) (Ø87.1 mm): the face's diameter is 7.1 mm \
                  larger than the thread's major diameter"
@@ -2519,13 +2621,53 @@ mod tests {
             "M80x2 (Ø80 mm) on face F45:side(c21) (Ø87.1 mm): the thread cut through the 3.5 mm \
              wall behind the face"
         );
+        // Each case is a whole message (mitcad#7742): a hole and a shaft, too
+        // large and too small, a custom thread's, and what to change by hand.
+        for (custom, internal, larger, why) in [false, true].into_iter().flat_map(|custom| {
+            [false, true].into_iter().flat_map(move |internal| {
+                [false, true].into_iter().flat_map(move |larger| {
+                    [None, Some("Hole1 is tapered")].map(|why| (custom, internal, larger, why))
+                })
+            })
+        }) {
+            let fit = ThreadFit {
+                name: "10x1.5".to_owned(),
+                custom,
+                internal,
+                major: 25.4,
+                minor: 20.32,
+                unit: LengthUnit::Inch,
+            };
+            let crest = if internal { 20.32 } else { 25.4 };
+            let face_of = Cylinder {
+                radius: (crest + if larger { 2.54 } else { -2.54 }) / 2.0,
+                ..rod([0.0; 3], [0.0, 0.0, 1.0])
+            };
+            let expected = format!(
+                "{}10x1.5 (Ø1 in{}) on face F45:side(c21) (Ø{}): the {} diameter is 0.1 in {} \
+                 than the thread's {} diameter{}",
+                if custom { "custom " } else { "" },
+                if internal { ", minor Ø0.8 in" } else { "" },
+                length_text(2.0 * face_of.radius, LengthUnit::Inch),
+                if internal { "hole's" } else { "face's" },
+                if larger { "larger" } else { "smaller" },
+                if internal { "minor" } else { "major" },
+                match (why, internal) {
+                    (None, _) => "",
+                    (_, true) => "; the hole has to be changed by hand (Hole1 is tapered)",
+                    (_, false) => "; the shaft has to be changed by hand (Hole1 is tapered)",
+                }
+            );
+            let warning = fit.diameter_warning(&face, &face_of, fit_allowance(1.5, 0.0), why);
+            assert_eq!(warning.as_deref(), Some(expected.as_str()));
+        }
         // Within the classes' tolerance and the margin: no warning.
         let fitting = Cylinder {
             radius: 39.9,
             ..ring
         };
         assert_eq!(
-            fit.diameter_warning(&face, &fitting, fit_allowance(2.0, 0.0)),
+            fit.diameter_warning(&face, &fitting, fit_allowance(2.0, 0.0), None),
             None
         );
         // The parts of a face a thread covers.

@@ -88,7 +88,7 @@ fn a_dimension_that_is_a_parameters_name_alone_is_marked() {
     // All but the formula read as a number was typed.
     let marked = dimension(&d, "F1", &user);
     assert_eq!(marked["expression"], "20 mm", "{marked}");
-    assert_eq!(linked(&d, "F1"), [user.clone()]);
+    assert_eq!(linked(&d, "F1"), std::slice::from_ref(&user));
 
     // A name of its own is no link, nor is another sketch's use of it a
     // link here.
@@ -98,7 +98,7 @@ fn a_dimension_that_is_a_parameters_name_alone_is_marked() {
     );
     command(&mut d, json!({"cmd": "sketch.create"}));
     let outside = length(&mut d, "F2", 0.0, json!({"value": "Leg"}));
-    assert_eq!(linked(&d, "F1"), [user.clone()]);
+    assert_eq!(linked(&d, "F1"), std::slice::from_ref(&user));
     assert_eq!(linked(&d, "F2"), [outside]);
 
     // Another dimension of the sketch set to that name, and one made with
@@ -111,7 +111,7 @@ fn a_dimension_that_is_a_parameters_name_alone_is_marked() {
     assert_eq!(linked(&d, "F1"), all);
     assert_eq!(linked(&reopened(&d), "F1"), all);
     command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(linked(&d, "F1"), [user.clone()]);
+    assert_eq!(linked(&d, "F1"), std::slice::from_ref(&user));
     let made = length(&mut d, "F1", 50.0, json!({"value": "Leg"}));
     assert_eq!(
         linked(&d, "F1"),

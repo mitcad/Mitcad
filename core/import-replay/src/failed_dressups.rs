@@ -43,7 +43,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// (see the module).
     pub(crate) fn dressup_failed_in_file(&mut self, index: i64, item: &TimelineItem) -> bool {
         matches!(&item.detail, Some(Detail::Fillet(_) | Detail::Chamfer(_)))
-            && self.options.fallback
+            && self.options.falls_back()
             && self.learn.is_none()
             && !self.options.accept_deviations.accepts(index)
             && self.oracle.item_start(index).is_none()

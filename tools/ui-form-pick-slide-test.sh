@@ -6,9 +6,7 @@
 # check-all sources: core/subdiv core/model-api/src/form.rs tools/ui-scripts/form-pick-slide.mitcad-ui
 # Edit Form's boxes over the cage, loops and strips by double-clicks, Slide
 # Edge and Tab for Display (mitcad#7440) through the real UI, the shared
-# input script tools/ui-scripts/form-pick-slide.mitcad-ui (also run by
-# tools/ui-windows-form-pick-slide-test.ps1 and
-# tools/ui-macos-form-pick-slide-test.sh) on a cylinder's cage, in the
+# input script tools/ui-scripts/form-pick-slide.mitcad-ui on a cylinder's cage, in the
 # Floating and the Docked layout.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -18,7 +16,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-form-pick-slide.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-form-pick-slide.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/form-pick-slide.mitcad-ui
@@ -43,7 +41,10 @@ pick_slide() {
   ui_expect_log 'TestDriver: done' "$name: boxes, loops, Slide Edge and Tab"
 }
 
-pick_slide "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  pick_slide "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   pick_slide "Docked" --chrome=docked
 fi

@@ -67,10 +67,10 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
 // The axis an end's cut turns about (`derived_part`'s `tilt`); the labels
 // are BUILD Ends' (translated as choices).
-const Choices kTilts = {{QStringLiteral("x"), QStringLiteral("About x")},
-                        {QStringLiteral("-x"), QStringLiteral("About x, the other way")},
-                        {QStringLiteral("y"), QStringLiteral("About y")},
-                        {QStringLiteral("-y"), QStringLiteral("About y, the other way")}};
+const Choices kTilts = {{QStringLiteral("x"), QStringLiteral("+X")},
+                        {QStringLiteral("-x"), QStringLiteral("-X")},
+                        {QStringLiteral("y"), QStringLiteral("+Y")},
+                        {QStringLiteral("-y"), QStringLiteral("-Y")}};
 
 // A member placed Along an edge (mitcad#1814): its edge frame's edge, face
 // and offsets (`build_edit`'s `along`) and its lie.

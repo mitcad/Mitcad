@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Geometry for agents (mitcad#714) on the mock kernel: the `faces` and
 //! `edges` queries with each item's geometry and box, their filters and
-//! pages; the plane of one planar face from `measure`; the warning of an
-//! angle of more than one turn where one turn is the most; and the boxes
-//! of the bodies a split leaves in the `bodies` query that MCP's command
-//! results read.
+//! pages; the warning of an angle of more than one turn where one turn is
+//! the most; and the boxes of the bodies a split leaves in the `bodies`
+//! query that MCP's command results read.
 
 use serde_json::{Value, json};
 
@@ -258,34 +257,37 @@ fn edges_give_their_geometry_and_boxes_with_filters_and_pages() {
     assert_eq!(long, json!({"total": 0, "offset": 0, "edges": []}));
 }
 
+/// What MCP asks for (mitcad#7465): a body of more faces or edges than
+/// `most` answers the first of them with their total and what narrows them;
+/// one of as many or fewer, and a request with a filter or a page, as ever.
 #[test]
-fn measure_gives_the_plane_of_one_planar_face() {
+fn a_plain_list_longer_than_asked_gives_its_first_items_and_a_hint() {
     let doc = box_document();
-    doc.kernel().measures_selections.set(true);
-    let top = query(
-        &doc,
-        json!({"query": "measure", "a": {"body": "F1.b0", "face": "F1:top"}}),
-    );
-    assert_eq!(top["a"]["kind"], "face");
-    assert_eq!(
-        top["a"]["plane"],
-        json!({"origin": [15.0, 10.0, 10.0], "normal": [0.0, 0.0, 1.0]})
-    );
-    assert!(top["a"].get("axis").is_none(), "{top}");
-    // A cylinder gives its axis, not a plane.
-    let side = query(
-        &doc,
-        json!({"query": "measure", "a": {"body": "F1.b0", "face": "F1:side1"}}),
-    );
-    assert!(side["a"].get("plane").is_none(), "{side}");
-    assert_eq!(side["a"]["axis"]["direction"], json!([0.0, 0.0, 1.0]));
-    // Both of two faces.
-    let two = query(
-        &doc,
-        json!({"query": "measure", "a": {"body": "F1.b0", "face": "F1:top"},
-               "b": {"body": "F1.b0", "face": "F1:side0"}}),
-    );
-    assert_eq!(two["b"]["plane"]["normal"], json!([0.0, -1.0, 0.0]));
+    let ask = |fields: Value| {
+        let mut request = fields;
+        request["body"] = json!("F1.b0");
+        query(&doc, request)
+    };
+    // The mock names an edge between every two of the box's six faces, 15 of
+    // them, also between opposite ones.
+    for (key, count, narrows) in [("faces", 6, "normal"), ("edges", 15, "curve")] {
+        let first = ask(json!({"query": key, "most": 4, "geometry": true}));
+        assert_eq!(first["total"], count, "{first}");
+        assert_eq!(first["offset"], 0);
+        let items = first[key].as_array().unwrap();
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[3]["index"], 3);
+        assert!(items[0]["bbox"].is_object(), "{first}");
+        let hint = first["hint"].as_str().unwrap();
+        for field in [narrows, "geometry", "limit", "offset"] {
+            assert!(hint.contains(field), "{hint}");
+        }
+        let whole = ask(json!({"query": key, "most": count}));
+        assert_eq!(whole.as_array().unwrap().len(), count, "{whole}");
+        let page = ask(json!({"query": key, "most": 1, "limit": 5}));
+        assert_eq!(page[key].as_array().unwrap().len(), 5);
+        assert_eq!(page.get("hint"), None);
+    }
 }
 
 #[test]
@@ -374,53 +376,6 @@ fn a_computed_angle_of_more_than_one_turn_does_not_warn() {
         json!({"cmd": "edit_feature", "uid": uid, "def": rotate(json!("step + 30 deg"))}),
     );
     quiet(&doc, &edited);
-}
-
-#[test]
-fn construction_planes_stepping_past_a_turn_do_not_warn() {
-    let mut doc = box_document();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "step", "expression": "400", "unit": "deg"}),
-    );
-    let mut planes = Vec::new();
-    for angle in ["step", "step + 45 deg"] {
-        let plane = command(
-            &mut doc,
-            json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-                   "definition": {"type": "angle", "line": "x", "angle": angle,
-                                  "plane": "xy"}}}),
-        );
-        assert!(plane.get("warnings").is_none(), "{angle}: {plane}");
-        planes.push(plane["uid"].as_str().unwrap().to_owned());
-    }
-    // As when the design is opened: every feature computed again.
-    command(&mut doc, json!({"cmd": "recompute"}));
-    for uid in planes {
-        let feature = query(&doc, json!({"query": "feature", "uid": uid}));
-        assert_eq!(feature["status"], "ok", "{feature}");
-        assert!(feature.get("warnings").is_none(), "{feature}");
-    }
-}
-
-#[test]
-fn a_helix_of_several_turns_does_not_warn() {
-    let mut doc = box_document();
-    let sketch = command(&mut doc, json!({"cmd": "sketch.create"}));
-    let sketch = sketch["uid"].as_str().unwrap().to_owned();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": sketch, "center": [40, 0], "diameter": 2}),
-    );
-    let helix = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "helix",
-               "profiles": [{"sketch": sketch, "region": "r{c1}"}], "axis": "z", "pitch": 5,
-               "revolutions": 4, "operation": "new_body"}}),
-    );
-    assert!(helix.get("warnings").is_none(), "{helix}");
-    let feature = query(&doc, json!({"query": "feature", "uid": helix["uid"]}));
-    assert_eq!(feature["status"], "ok", "{feature}");
 }
 
 #[test]

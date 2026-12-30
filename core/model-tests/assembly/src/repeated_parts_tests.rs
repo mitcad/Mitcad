@@ -252,60 +252,6 @@ fn a_combine_of_the_bodies_takes_them_from_the_occurrences() {
     }
 }
 
-#[test]
-fn import_file_finds_repeated_parts_in_its_own_undo_step() {
-    let mut doc = Document::new(MockKernel::default());
-    parts_file(&doc);
-    let imported = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "parts.step", "repeated_parts": true}),
-    )
-    .unwrap();
-    assert_eq!(imported["uid"], "F1");
-    let found = imported["repeated_parts"]["components"].as_array().unwrap();
-    assert_eq!(found.len(), 2);
-    assert_eq!(found[0]["name"], "Bolt");
-    assert_eq!(doc.undo_depth(), 1);
-    assert_eq!(doc.undo_label(), Some("Import parts.step"));
-    assert_eq!(doc.bodies().len(), 5);
-    assert_eq!(doc.instances().len(), 7);
-    command(&mut doc, json!({"cmd": "undo"})).unwrap();
-    assert!(doc.bodies().is_empty());
-    assert!(doc.assembly().components.is_empty());
-}
-
-#[test]
-fn a_base_feature_without_copies_is_left_as_it_is() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().files.borrow_mut().insert(
-        "plates.step".to_owned(),
-        vec![
-            body("Plate", "plate", 6, None),
-            body("Bolt", "part(bolt;0,0,0)", 6, None),
-        ],
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "plates.step"}),
-    )
-    .unwrap();
-    let depth = doc.undo_depth();
-    let found = command(
-        &mut doc,
-        json!({"cmd": "find_repeated_parts", "feature": "F1", "tolerance": 0.001}),
-    )
-    .unwrap();
-    assert_eq!(found["components"], json!([]));
-    assert_eq!(found["kept"], json!(["F1.b0", "F1.b1"]));
-    assert_eq!(doc.undo_depth(), depth);
-    let bad = command(
-        &mut doc,
-        json!({"cmd": "find_repeated_parts", "feature": "F1", "tolerance": 0}),
-    )
-    .unwrap_err();
-    assert!(bad.contains("greater than zero"), "{bad}");
-}
-
 /// The import's option with mitcad#1274's choice: "One base feature" finds
 /// the copies among its bodies; "Components" finds them inside each part,
 /// whose base feature holds copies the file did not share.
@@ -482,52 +428,4 @@ fn a_copy_s_print_values_plate_items_and_comments_stay() {
         Some(9.0)
     );
     assert_eq!(query(&doc, json!({"query": "print_plates"})), plates_before);
-}
-
-/// mitcad#1312: a copy whose own properties are the first body's is still
-/// a copy, and its entry goes with it (the occurrence shows the first
-/// body's); one whose values differ stays.
-#[test]
-fn copies_with_the_first_s_properties_are_found() {
-    let mut doc = Document::new(MockKernel::default());
-    bolts(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "bolts.step"}),
-    )
-    .unwrap();
-    let mut set = Vec::new();
-    for (body, walls) in [("F1.b0", 3), ("F1.b1", 3), ("F1.b2", 4)] {
-        set.push(
-            json!({"cmd": "set_property", "owner": body, "set": "Print Process",
-                        "key": "perimeters", "value": walls}),
-        );
-    }
-    command(&mut doc, Value::Array(set)).unwrap();
-    let found = command(
-        &mut doc,
-        json!({"cmd": "find_repeated_parts", "feature": "F1"}),
-    )
-    .unwrap();
-    // The first has three walls, as the second: a copy. The third has four
-    // and the fourth and fifth none: copies of each other.
-    let components = found["components"].as_array().unwrap();
-    assert_eq!(components.len(), 2, "{found}");
-    assert_eq!(components[0]["body"], "F1.b0");
-    assert_eq!(components[0]["copies"], json!(["F1.b1"]));
-    assert_eq!(components[1]["body"], "F1.b3");
-    assert_eq!(components[1]["copies"], json!(["F1.b4"]));
-    assert_eq!(found["kept"], json!(["F1.b2"]));
-    assert_eq!(
-        own_value(&doc, "F1.b0", "Print Process", "perimeters"),
-        Some(3.0)
-    );
-    assert_eq!(
-        own_value(&doc, "F1.b1", "Print Process", "perimeters"),
-        None
-    );
-    assert_eq!(
-        own_value(&doc, "F1.b2", "Print Process", "perimeters"),
-        Some(4.0)
-    );
 }

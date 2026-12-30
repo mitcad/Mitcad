@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # mitcad#2628: one Open and one Save As with their places. The runner
 # (tools/ui-open-save-places-test.sh on Linux,
-# tools/ui-windows-open-save-places-test.ps1,
-# tools/ui-macos-open-save-places-test.sh) made the Local project Shop
+# tools/ui-windows-open-save-places-test.ps1) made the Local project Shop
 # (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad and
 # bracket.mitcad recorded, and the loose design gear.mitcad in
-# ${MITCAD_TEST_LOOSE}, in no project; MitCad starts on an untitled
-# design, MitCad Cloud off. All designs are synthetic.
+# ${MITCAD_TEST_LOOSE}, in no project; MitCad starts on an untitled design,
+# MitCad Cloud off. All designs are synthetic.
 wait-idle
 
 # 1. Open… from This computer: Browse… hands over to the system's file

@@ -6,13 +6,11 @@
 # check-all sources: tools/ui-scripts/extrude-face-to-object.mitcad-ui tools/ui-scripts/extrude-face-to-object.json
 # Extrude of a body face up to another face of the same body (mitcad#2033)
 # through the real UI, the shared input script
-# tools/ui-scripts/extrude-face-to-object.mitcad-ui (also run by
-# tools/ui-windows-extrude-face-to-object-test.ps1 and
-# tools/ui-macos-extrude-face-to-object-test.sh) on a stepped block that
+# tools/ui-scripts/extrude-face-to-object.mitcad-ui on a stepped block that
 # mitcad-cli makes (tools/ui-scripts/extrude-face-to-object.json): the lower
-# step's top is the profile, Extent To Object takes the higher step's top
-# (To Selected Face), the automatic Join builds and OK adds it: one level
-# body of 72000 mm3.
+# step's top is the profile, Extent To Object takes the higher step's top (To
+# Selected Face), the automatic Join builds and OK adds it: one level body of
+# 72000 mm3.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-face-to-object-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-face-to-object.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-face-to-object.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 

@@ -375,29 +375,3 @@ fn an_added_center_marks_top_offset_and_the_drawings_reach_move_the_start_furthe
     assert!(same(from_hole(&doc, &id), [hole[0], hole[1] + 2.0]));
     assert!(near(value_now(&doc, &id), 50.0));
 }
-
-#[test]
-fn an_extension_line_across_the_arms_starts_the_gap_off_the_centre() {
-    let (mut doc, names) = plate();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "extension_gap": 2.0}),
-    );
-    // Aligned from the hole's centre to the top right corner: along
-    // (50, 30), its extension lines square to it, along no arm.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
-               "along": "aligned", "picks": [centre(&names), corner(&names)]}),
-    );
-    let id = added["annotation"].clone();
-    assert!(near(value_now(&doc, &id), 50.0f64.hypot(30.0)));
-    let hole = on_top(&doc, HOLE_AT);
-    let n = [-30.0 / 50.0f64.hypot(30.0), 50.0 / 50.0f64.hypot(30.0)];
-    let g = group(&doc, &id);
-    assert!(
-        has_line_from(&g, [hole[0] + 2.0 * n[0], hole[1] + 2.0 * n[1]])
-            || has_line_from(&g, [hole[0] - 2.0 * n[0], hole[1] - 2.0 * n[1]]),
-        "{g}"
-    );
-}

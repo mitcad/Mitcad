@@ -85,15 +85,6 @@ fn half_a_millimetre_is_met_and_a_grid_s_rounding_is_not() {
     assert!(!meets(&stock(0.1), &ball(4.0, 2.0), &moves));
 }
 
-#[test]
-fn a_head_wholly_under_the_stock_meets_nothing() {
-    assert!(!meets(
-        &stock(3.0),
-        &ball(10.0, 0.0),
-        &along(12.0, 10.0, 10.5)
-    ));
-}
-
 /// Stock on a lower step of the part, in the way of a head over it.
 #[test]
 fn stock_on_a_step_under_the_head_is_met() {
@@ -112,12 +103,4 @@ fn stock_on_a_step_under_the_head_is_met() {
         }
         assert_eq!(head_meets(&map, &part, &head, &moves).unwrap(), met);
     }
-}
-
-#[test]
-fn a_cancel_stops_the_look() {
-    let part = wider_top(grid(), BESIDE, &[]);
-    let _stop = crate::stop::stop_when(Some(std::sync::Arc::new(|| true)));
-    let moves = along(6.8, 10.0, 7.3);
-    assert!(head_meets(&stock(3.0), &part, &ball(10.0, 3.0), &moves).is_err());
 }

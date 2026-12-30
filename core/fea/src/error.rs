@@ -49,6 +49,9 @@ pub enum FeaError {
         /// Bytes allowed (`SolverSettings::memory_limit`).
         limit: u64,
     },
+    /// The computer had no memory left for the next part of the analysis,
+    /// although the model's size was allowed (mitcad#7364).
+    NoMemory,
     /// The caller cancelled the analysis.
     Cancelled,
     /// A stored results file cannot be read: what is wrong with it.
@@ -110,6 +113,9 @@ impl fmt::Display for FeaError {
                 needed.div_ceil(1 << 20),
                 limit / (1 << 20)
             ),
+            FeaError::NoMemory => {
+                f.write_str("the computer has too little free memory for this analysis")
+            }
             FeaError::Cancelled => f.write_str("the analysis was canceled"),
             FeaError::Damaged(text) => write!(f, "the stored results are damaged: {text}"),
             FeaError::EigenNotConverged { found, wanted } => write!(

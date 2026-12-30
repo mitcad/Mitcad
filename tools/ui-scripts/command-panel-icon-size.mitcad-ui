@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Command panel icon size (mitcad#7665), on command-panel-icon-size.json,
+# MitCad started with appearance/textSize, appearance/iconSize and
+# appearance/commandPanelIconSize at the runner's percents:
+#   MITCAD_TEST_TEXT_SIZE, MITCAD_TEST_ICON_SIZE, MITCAD_TEST_PANEL_ICONS
+# and MITCAD_TEST_FONT `system` (none kept).
+#   1. Joint, both origins picked: each of the seven Types brought into view
+#      and clicked by its icon; Slider's Slide Along, and Ball's motions and
+#      Play, which plays. The toolbar's, the Browser's and the timeline's
+#      icons at Icon size, the panel's at its own, each button as large as
+#      its icon, whole across the panel and over no other, no sideways
+#      scrolling (expect-text-icon-size with the panel's percent).
+#   2. Extrude, Two Sides: Extent 2's four buttons the same, To Next clicked.
+# Run by tools/ui-command-panel-icon-size-test.sh (Linux) and
+# tools/ui-windows-command-panel-icon-size-test.ps1 (Windows), which add the
+# steps of command-panel-icon-size-change.mitcad-ui or
+# command-panel-icon-size-reset.mitcad-ui after these, and by
+# tools/ui-macos-command-panel-icon-size-test.sh (macOS).
+expect-ever '^Text and icon size: Text size ${MITCAD_TEST_TEXT_SIZE}%, Icon size ${MITCAD_TEST_ICON_SIZE}%, Font .*, Command panel icon size ${MITCAD_TEST_PANEL_ICONS}%$' 30
+wait-idle
+window-resize 1280 720
+wait-idle
+command view.top
+wait-idle
+
+# 1. Joint: the box's top corner on the plate's.
+mark
+command assemble.joint
+wait-log '^Command Joint started'
+wait-idle
+view-scale 0.25 150,0,15
+wait-idle
+mark
+move-view-point 152.2,2.2,15
+wait-log '^Joint pick markers: Corner provisional [(]a[)]$'
+mark
+click-view-point 152.2,2.2,15
+wait-log '^Joint origin a: Corner on face F2:top'
+wait-idle
+view-scale 0.25 0,0,10
+wait-idle
+mark
+move-view-point 2.2,2.2,10
+wait-log '^Joint pick markers: Corner provisional [(]b[)]$'
+mark
+click-view-point 2.2,2.2,10
+wait-log '^Joint origin b: Corner on face F1:top'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+mark
+reveal-widget input_kind_slider
+wait-idle
+click-logged '^Panel Joint input kind=slider at '
+wait-log '^Joint: Type = Slider$'
+wait-idle
+expect-widget-property input_kind_slider checked true
+expect-text-icon-size ${MITCAD_TEST_TEXT_SIZE} ${MITCAD_TEST_ICON_SIZE} ${MITCAD_TEST_FONT} ${MITCAD_TEST_PANEL_ICONS}
+mark
+reveal-widget input_kind_revolute
+wait-idle
+click-logged '^Panel Joint input kind=revolute at '
+wait-log '^Joint: Type = Revolute$'
+wait-idle
+expect-widget-property input_kind_revolute checked true
+mark
+reveal-widget input_kind_cylindrical
+wait-idle
+click-logged '^Panel Joint input kind=cylindrical at '
+wait-log '^Joint: Type = Cylindrical$'
+wait-idle
+expect-widget-property input_kind_cylindrical checked true
+mark
+reveal-widget input_kind_pin_slot
+wait-idle
+click-logged '^Panel Joint input kind=pin_slot at '
+wait-log '^Joint: Type = Pin-Slot$'
+wait-idle
+expect-widget-property input_kind_pin_slot checked true
+mark
+reveal-widget input_kind_planar
+wait-idle
+click-logged '^Panel Joint input kind=planar at '
+wait-log '^Joint: Type = Planar$'
+wait-idle
+expect-widget-property input_kind_planar checked true
+mark
+reveal-widget input_kind_rigid
+wait-idle
+click-logged '^Panel Joint input kind=rigid at '
+wait-log '^Joint: Type = Rigid$'
+wait-idle
+expect-widget-property input_kind_rigid checked true
+mark
+reveal-widget input_kind_ball
+wait-idle
+click-logged '^Panel Joint input kind=ball at '
+wait-log '^Joint: Type = Ball$'
+wait-idle
+expect-widget-property input_kind_ball checked true
+expect-text-icon-size ${MITCAD_TEST_TEXT_SIZE} ${MITCAD_TEST_ICON_SIZE} ${MITCAD_TEST_FONT} ${MITCAD_TEST_PANEL_ICONS}
+mark
+reveal-widget input_animate_ry
+wait-idle
+click-logged '^Panel Joint input animate=ry at '
+wait-log '^Panel Joint button_animate tooltip: Plays Turn Y back and forth in the preview; nothing changes$'
+wait-idle
+expect-widget-property input_animate_ry checked true
+mark
+reveal-widget button_animate
+wait-idle
+expect-widget-whole button_animate
+click-logged '^Panel Joint button_animate at '
+wait-log '^Animating Joint ry in its panel: ' 30
+mark
+key Escape
+wait-log '^Animation of Joint stopped' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint cancelled'
+wait-idle
+
+# 2. Extrude's second extent.
+command view.fit
+wait-idle
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-idle
+mark
+reveal-widget input_direction_two_sides
+wait-idle
+click-logged '^Panel Extrude input direction=two_sides at '
+wait-log '^Extrude: Direction = Two Sides'
+wait-idle
+mark
+reveal-widget input_extent2_to_next
+wait-idle
+click-logged '^Panel Extrude input extent2=to_next at '
+wait-log '^Extrude: Extent 2 = To Next'
+wait-idle
+expect-widget-property input_extent2_to_next checked true
+expect-text-icon-size ${MITCAD_TEST_TEXT_SIZE} ${MITCAD_TEST_ICON_SIZE} ${MITCAD_TEST_FONT} ${MITCAD_TEST_PANEL_ICONS}
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+expect-never 'TestDriver: FAIL'

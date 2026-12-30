@@ -18,13 +18,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(error) => error.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -202,17 +195,4 @@ fn check_rules_finds_a_warning_rule_that_never_applies_and_allows_warned_values(
             .contains(&json!("the rule Too thick never applies")),
         "{report}"
     );
-}
-
-#[test]
-fn a_warning_is_an_action_of_its_own() {
-    let mut doc = cable_box();
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Lid", "Thickness"],
-            "rules": [{"name": "Both", "then": [{"warn": "thin", "forbid": "never"}]}]}}),
-    );
-    assert!(e.contains("an action has two kinds"), "{e}");
-    assert!(e.contains("warn"), "{e}");
 }

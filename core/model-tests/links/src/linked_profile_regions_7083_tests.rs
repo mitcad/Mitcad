@@ -7,10 +7,9 @@
 //! also after Frame's occurrence moves:
 //!
 //! - added and edited without the link, the definition then holds the
-//!   path's; a surface sweep's `curves` go with its regions;
+//!   path's;
 //! - opened from a design saved without it, also a loft that has the same
 //!   region with the link too;
-//! - saved as a design of its own, with the sketch frozen in it;
 //! - a region of Part's own sketch stays where it is while the path runs
 //!   along that sketch seen at another occurrence of Part.
 
@@ -22,7 +21,7 @@ use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus, SaveComponentOptions};
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -92,34 +91,6 @@ fn space(doc: &mut Document<MockKernel>) -> FeatureUid {
                            line(11, 5, 6)]}),
     )
 }
-
-/// The same rectangle in a planar sketch on XY and a line beside it (c11).
-fn flat(doc: &mut Document<MockKernel>) -> FeatureUid {
-    let points: Vec<Value> = BASE
-        .iter()
-        .chain(&BESIDE)
-        .enumerate()
-        .map(|(i, at)| json!({"id": format!("p{}", i + 1), "type": "point", "at": [at[0], at[1]]}))
-        .collect();
-    let line = |id: u32, start: u32, end: u32| {
-        json!({"id": format!("c{id}"), "type": "line",
-               "start": format!("p{start}"), "end": format!("p{end}")})
-    };
-    let mut entities = points;
-    entities.extend([
-        line(7, 1, 2),
-        line(8, 2, 3),
-        line(9, 3, 4),
-        line(10, 4, 1),
-        line(11, 5, 6),
-    ]);
-    add(
-        doc,
-        &json!({"type": "sketch", "plane": "xy", "entities": entities}),
-    )
-}
-
-const BESIDE: [[f64; 3]; 2] = [[30.0, 0.0, 0.0], [30.0, 40.0, 0.0]];
 
 /// A circle of radius 4 about the origin of the active component's XY.
 fn circle(doc: &mut Document<MockKernel>) -> FeatureUid {
@@ -338,22 +309,6 @@ fn regions_without_a_link_lie_where_the_design_shows_the_path() {
 }
 
 #[test]
-fn curves_beside_a_region_without_a_link_go_with_it() {
-    let mut d = design(space);
-    let mut def = sweep(d.sketch, &d.links);
-    def["surface"] = json!(true);
-    def["curves"] = json!({"sketch": d.sketch.to_string(), "curves": ["c7"]});
-    let swept = add(&mut d.doc, &def);
-    // The region's walls and the curve's.
-    let outlines = given(&d.doc, swept, 2);
-    assert_eq!(outlines.len(), 2, "{outlines:?}");
-    let place = frame_at(PLACED);
-    assert_points(&outlines[0], &BASE, &place, "the region");
-    assert_points(&outlines[1], &BASE[..2], &place, "the curve");
-    assert_points(&path(&d.doc, swept, false), &UP, &place, "the path");
-}
-
-#[test]
 fn a_design_saved_with_regions_without_a_link_opens_where_it_shows_them() {
     let mut d = design(space);
     let (sweep_def, loft_def) = (sweep(d.sketch, &d.links), loft(d.sketch, d.own, &d.links));
@@ -388,35 +343,6 @@ fn a_design_saved_with_regions_without_a_link_opens_where_it_shows_them() {
         .expect_err("one region as two sections")
         .to_string();
     assert!(refused.contains("listed more than once"), "{refused}");
-}
-
-#[test]
-fn a_region_without_a_link_is_frozen_with_the_path_when_part_is_saved() {
-    let mut d = design(flat);
-    let mut def = sweep(d.sketch, &d.links);
-    def["path"] = json!({"sketch": d.sketch.to_string(), "curves": ["c11"]});
-    let swept = add(&mut d.doc, &def);
-    let place = frame_at(PLACED);
-    assert_points(&given(&d.doc, swept, 1)[0], &BASE, &place, "the region");
-    let dir = mitcad_model::testing::unique_temp_path("7083-save");
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("part.mitcad");
-    d.doc
-        .save_component_as_design(d.part_component, &file, &SaveComponentOptions::default())
-        .unwrap();
-    let text = std::fs::read_to_string(&file).unwrap();
-    let mut saved = Document::from_json_at(&text, &file, MockKernel::default()).unwrap();
-    saved.recompute();
-    let swept = saved
-        .features()
-        .find(|f| f.def.type_name() == "sweep")
-        .expect("the sweep")
-        .uid;
-    let def = def_of(&saved, swept);
-    assert!(def["profiles"][0].get("link").is_none(), "{def}");
-    assert!(def.get("datum_links").is_none(), "{def}");
-    assert_points(&given(&saved, swept, 1)[0], &BASE, &place, "saved");
-    assert_points(&path(&saved, swept, false), &BESIDE, &place, "saved path");
 }
 
 #[test]

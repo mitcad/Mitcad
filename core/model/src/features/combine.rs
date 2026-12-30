@@ -13,7 +13,8 @@
 //! split the target, the first
 //! piece in geometric order keeping its id and the others becoming bodies
 //! of the combine (ids kept after upstream edits, `pieces.rs`); Intersect keeps the common volume as one body (the tools
-//! count as their union, experiment K48). The tools are consumed unless
+//! count as their union, experiment K48), and one that has none because a
+//! surface body took a solid's place names it (mitcad#7493). The tools are consumed unless
 //! kept. With `new_component` the result (the target) goes into a new
 //! component (F6).
 //!
@@ -549,7 +550,7 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     // its one piece the target with its names (mitcad#1534);
                     // one the tools only touch or miss leaves no piece.
                     if !result.touched[0] || pieces.is_empty() {
-                        return Err("the target and the tool bodies do not intersect".to_owned());
+                        return Err(self.no_common_volume(ctx, target_uid, &target, &tools));
                     }
                     let common = if pieces.len() == 1 {
                         pieces.into_iter().next().expect("one piece")
@@ -901,6 +902,77 @@ impl CombineDef {
         join_failure_text(message, detail, kernel)
     }
 
+    /// The error of an Intersect that leaves no solid (mitcad#7493). A
+    /// target without a solid, or tools none of which has one, can share no
+    /// volume wherever they lie: the message names those surface bodies as
+    /// the browser names them and says what to pick instead; its places are
+    /// their boxes. Surfaces beside a solid among the tools are not named
+    /// (that solid may meet the target), and a kernel that cannot count
+    /// solids names none: then the bodies do not intersect.
+    fn no_common_volume<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        target_uid: BodyUid,
+        target: &K::Shape,
+        tools: &[K::Shape],
+    ) -> String {
+        let kernel = ctx.kernel;
+        let mut surfaces: Vec<(BodyUid, &K::Shape)> = Vec::new();
+        if !has_solids(kernel, std::iter::once(target)) {
+            surfaces.push((target_uid, target));
+        }
+        if !has_solids(kernel, tools.iter()) {
+            surfaces.extend(self.tool_bodies().zip(tools.iter()));
+        }
+        if surfaces.is_empty() {
+            return "the target and the tool bodies do not intersect".to_owned();
+        }
+        // (A body that is a tool in two occurrences is named once.)
+        let mut bodies: Vec<BodyUid> = Vec::new();
+        for (body, _) in &surfaces {
+            if !bodies.contains(body) {
+                bodies.push(*body);
+            }
+        }
+        let names: Vec<String> = bodies
+            .iter()
+            .map(|body| {
+                ctx.body_label(*body).unwrap_or_else(|| {
+                    if *body == target_uid {
+                        "the target body".to_owned()
+                    } else {
+                        "a tool body".to_owned()
+                    }
+                })
+            })
+            .collect();
+        let message = if let [name] = names.as_slice() {
+            format!(
+                "{name} is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first"
+            )
+        } else {
+            let mut named = names[..names.len().min(NAMED_BODIES)].join(", ");
+            if names.len() > NAMED_BODIES {
+                named.push_str(", …");
+            }
+            format!(
+                "Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: {named}. Pick solid bodies instead, or make these solid with Thicken first"
+            )
+        };
+        let detail = format!(
+            "the intersection of target {target_uid} and tools {} has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume ({})",
+            self.tool_ids(),
+            body_ids(&bodies)
+        );
+        let mut failure = crate::notice::FeatureError::new(message).with_detail(detail);
+        for (_, shape) in surfaces {
+            for place in target_place(kernel, shape) {
+                failure = failure.at(place);
+            }
+        }
+        failure.text()
+    }
+
     /// The tools' ids, for an error's detail.
     fn tool_ids(&self) -> String {
         let ids: Vec<String> = self.tools.iter().map(ToString::to_string).collect();
@@ -939,7 +1011,8 @@ fn join_failure_text(
 }
 
 /// How many bodies the message of a Join that could not be made names
-/// before it counts the rest (mitcad#6829).
+/// before it counts the rest (mitcad#6829), and that of an Intersect of
+/// surface bodies before it leaves the rest out (mitcad#7493).
 const NAMED_BODIES: usize = 4;
 
 /// Names as a person reads a list of them: "A", "A and B", "A, B and C".
@@ -1458,8 +1531,9 @@ fn kept_whole<K: Kernel>(kernel: &K, target: &K::Shape, common: &K::Shape, toler
     }
 }
 
-/// Where an unchanged target is (mitcad#2810): its box, painted while the
-/// pointer is over the message; nothing when the kernel gives none.
+/// Where an unchanged target (mitcad#2810) or a surface body an Intersect
+/// cannot use (mitcad#7493) is: its box, painted while the pointer is over
+/// the message; nothing when the kernel gives none.
 fn target_place<K: Kernel>(kernel: &K, target: &K::Shape) -> Vec<crate::notice::NoticePlace> {
     match kernel.bounding_box(target) {
         Ok(Some(b)) => vec![crate::notice::NoticePlace::Box {

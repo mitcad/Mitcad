@@ -27,9 +27,7 @@
 #      the view turns on through it.
 # In every round the design's revision after the turn is the one it had as
 # the turn started, and the design stays unmodified.
-# Run by tools/ui-turntable-playback-test.sh (Linux),
-# tools/ui-windows-turntable-playback-test.ps1 (Windows) and
-# tools/ui-macos-turntable-playback-test.sh (macOS).
+# Run by tools/ui-turntable-playback-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
 window-resize 1400 990

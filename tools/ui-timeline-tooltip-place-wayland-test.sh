@@ -16,7 +16,7 @@
 # (tools/ui-scripts/timeline-tooltip-place-wayland-verify.py).
 #
 # MitCad runs with MITCAD_WAYLAND=1 in a headless Weston of the test's own
-# (its socket in the test's folder under build/, no DISPLAY: never on the
+# (its socket in the test's work folder, no DISPLAY: never on the
 # desktop), drawing with Mesa's software renderer. Weston's kiosk shell
 # makes the window fill its output, so that the strip is at the bottom with
 # room above it. Two starts:
@@ -45,7 +45,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 # The test's folder is the compositor's runtime folder too (mktemp: mode
 # 0700, as Wayland wants it): its socket is $work/wl-0.
-work=$(mktemp -d "$root/build/ui-tooltip-wayland.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-tooltip-wayland.XXXXXX") || exit 2
 WESTON_PID=""
 stop_weston() {
   if [ -n "$WESTON_PID" ]; then

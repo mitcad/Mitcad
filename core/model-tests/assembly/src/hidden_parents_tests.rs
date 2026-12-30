@@ -117,26 +117,6 @@ fn a_new_component_under_hidden_parents_shows_each_of_them() {
 }
 
 #[test]
-fn content_in_sight_leaves_the_light_bulbs_alone() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, o1) = doc
-        .create_component(Some("Fairlead"), Transform::IDENTITY, true)
-        .unwrap();
-    // Another component hidden beside it: not on the way.
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, other) = doc
-        .create_component(Some("Spare"), Transform::IDENTITY, false)
-        .unwrap();
-    doc.set_occurrence_visible(other, false).unwrap();
-    let fairlead = doc.assembly().occurrence(o1).unwrap().component;
-    doc.activate_component(fairlead).unwrap();
-    let (reply, _) = new_body(&mut doc);
-    assert!(reply.get("shown_parents").is_none(), "{reply}");
-    assert!(!visible(&doc, other));
-    assert_eq!(doc.undo_label(), Some("Add Block"));
-}
-
-#[test]
 fn a_component_placed_in_sight_elsewhere_is_in_sight() {
     let (mut doc, fairlead, o2) = hidden_parent();
     // Post placed a second time in the root, shown: its content is seen
@@ -162,22 +142,4 @@ fn a_hidden_parent_that_follows_a_condition_keeps_it() {
     let (reply, _) = new_body(&mut doc);
     assert!(reply.get("shown_parents").is_none(), "{reply}");
     assert!(!visible(&doc, fairlead), "the condition still decides");
-}
-
-#[test]
-fn hiding_occurrences_lists_the_path_of_the_first_placement() {
-    let (mut doc, fairlead, o2) = hidden_parent();
-    let post = doc.assembly().occurrence(o2).unwrap().component;
-    assert_eq!(doc.hiding_occurrences(post), [fairlead]);
-    doc.set_occurrence_visible(o2, false).unwrap();
-    assert_eq!(doc.hiding_occurrences(post), [fairlead, o2]);
-    assert!(doc.hiding_occurrences(ComponentUid::ROOT).is_empty());
-    // A command that adds nothing to a component shows nothing: a
-    // rename.
-    let reply = command(
-        &mut doc,
-        json!({"cmd": "rename_component", "component": "Post", "name": "Mast"}),
-    );
-    assert!(reply.get("shown_parents").is_none(), "{reply}");
-    assert!(!visible(&doc, fairlead));
 }

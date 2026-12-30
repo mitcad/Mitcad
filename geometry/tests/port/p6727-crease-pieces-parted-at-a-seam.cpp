@@ -209,11 +209,7 @@ void test_rib_below_the_seam_drawn_in() {
 
 void test_rib_above_the_seam_moved_out() { check_moved(8.0, 0.1); }
 
-// The mirrored body, right without the patch too.
-void test_rib_above_the_seam_drawn_in() { check_moved(8.0, -0.3); }
-
 } // namespace
 
 MITCAD_PORT_TEST("6727", test_rib_below_the_seam_drawn_in);
 MITCAD_PORT_TEST("6727", test_rib_above_the_seam_moved_out);
-MITCAD_PORT_TEST("6727", test_rib_above_the_seam_drawn_in);

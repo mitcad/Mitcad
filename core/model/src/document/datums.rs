@@ -305,6 +305,10 @@ impl<K: Kernel> Resolver for DocResolver<'_, K> {
         self.document.kernel()
     }
 
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(&self.document.result.sheets)
+    }
+
     fn name(&self, uid: FeatureUid) -> String {
         self.document
             .feature(uid)

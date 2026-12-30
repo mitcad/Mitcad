@@ -25,8 +25,7 @@
 #   5. Don't ask again (links/askCloud off): the linked design opened as a
 #      copy without the panel.
 #   6. MitCad Cloud off (Sign Out): the message names the setting.
-# Run by tools/ui-cloud-links-test.sh (Linux), tools/ui-windows-cloud-links-
-# test.ps1 (Windows) and tools/ui-macos-cloud-links-test.sh (macOS).
+# Run by tools/ui-cloud-links-test.sh (Linux).
 wait-idle
 
 # 1. The start's link: a project of one's own, no question.

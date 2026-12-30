@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A study's eye before its first solve, and a nonlinear study's load steps
 # while it is solved (mitcad#6969, app/command-notes/simulation-steps-so-far.md),
-# the input script of tools/ui-simulate-steps-so-far-test.sh and
-# tools/ui-windows-simulate-steps-so-far-test.ps1 on
+# the input script of tools/ui-simulate-steps-so-far-test.sh on
 # tools/ui-scripts/simulate-steps-so-far.json (the nonlinear studies Long,
 # Short and Slow of one block):
 #

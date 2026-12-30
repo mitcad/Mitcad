@@ -14,9 +14,8 @@
 # Each run: Sketch1 edited, the fallback's line, the widget drawing the
 # sketch (the pixels its paints drew), a line drawn with the Line tool
 # painted by the widget, and an orbit whose navigation line counts the
-# widget's paints. The steps are tools/ui-scripts/paint-layer-fallback.mitcad-ui,
-# which tools/ui-windows-paint-layer-fallback-test.ps1 runs on Windows and
-# tools/ui-macos-paint-layer-fallback-test.sh on macOS (gl-error).
+# widget's paints. The steps are
+# tools/ui-scripts/paint-layer-fallback.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-paint-layer-fallback-test.sh
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-paint-layer-fallback.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-paint-layer-fallback.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/paint-layer-fallback.mitcad-ui
 "$cli" run "$here/ui-scripts/paint-layer-fallback.json" --save "$work/rectangle.mitcad" || exit 1

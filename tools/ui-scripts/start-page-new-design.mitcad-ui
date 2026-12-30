@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # mitcad#5067 (MitCad Cloud report 1947): New Design and Ctrl+N on the
 # Start page after several returns to it in a project session. The runner
-# (tools/ui-start-page-new-design-test.sh, the Windows
-# tools/ui-windows-start-page-new-design-test.ps1) made the Local project
-# Shop (${MITCAD_TEST_SHOP}) with Design1 and Design2 and opened Design1;
-# the same steps in the Floating and the Docked layout. All designs are
-# synthetic.
+# (tools/ui-start-page-new-design-test.sh) made the Local project Shop
+# (${MITCAD_TEST_SHOP}) with Design1 and Design2 and opened Design1; the same
+# steps in the Floating and the Docked layout. All designs are synthetic.
 #   1. Design2 opened in a tab of its own: two designs of the project, both
 #      in Recent designs.
 #   2. Four returns to the page with Home, each left by a recent design's

@@ -9,9 +9,7 @@
 #      8 mm bore previews.
 #   3. OK makes the drive in one undo step; the model's drive has a rack of
 #      20 teeth.
-# Run by tools/ui-build-gear-drive-test.sh (Linux),
-# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
-# tools/ui-macos-build-gear-drive-test.sh (macOS).
+# Run by tools/ui-build-gear-drive-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

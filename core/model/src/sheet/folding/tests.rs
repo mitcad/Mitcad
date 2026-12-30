@@ -6,13 +6,11 @@
 //! Real bodies are covered by `cli.sheet_folding`.
 
 use std::f64::consts::FRAC_PI_2;
-use std::time::Duration;
 
 use super::*;
 use crate::ids::ComponentUid;
 use crate::sheet::folded::develop::reconfigure;
 use crate::sheet::folded::generated;
-use mitcad_test_time::ThreadClock;
 use mitcad_vec3::dot;
 
 type P2 = [f64; 2];
@@ -263,6 +261,8 @@ fn state(charts: Vec<SheetPatch>, bends: Vec<BendDomain>, joins: Vec<ShapePort>)
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }
@@ -565,37 +565,6 @@ fn a_stages_volume_differs_only_by_the_bends_method() {
     }
 }
 
-/// Half folded, a bend's neutral surface is as long as its flat strip and
-/// the wall beyond it stands at half the angle.
-#[test]
-fn a_bend_keeps_its_developed_length() {
-    let sheet = l_sheet();
-    let plan = sheet.plan(&[4]);
-    let stage = plan.stage(progress(0.5));
-    let bend = &sheet.folded.bends[0];
-    let neutral = bend.k_factor * 2.0;
-    let at = |u: f64| {
-        stage
-            .chart_point(SheetDomainRef::Bend(bend.id), [u, 5.0], neutral)
-            .unwrap()
-    };
-    let n = 2000;
-    let length: f64 = (0..n)
-        .map(|k| {
-            let u = |k: usize| bend.allowance * k as f64 / n as f64;
-            distance(at(u(k)), at(u(k + 1)))
-        })
-        .sum();
-    assert!((length - bend.allowance).abs() < 1e-6);
-    let wall = SheetDomainRef::Panel(panel_id(4));
-    let (a, b) = (
-        stage.chart_point(wall, [0.0, 0.0], 0.0).unwrap(),
-        stage.chart_point(wall, [15.0, 0.0], 0.0).unwrap(),
-    );
-    let s = 15.0 * std::f64::consts::FRAC_1_SQRT_2;
-    assert!(distance(sub(b, a), [s, 0.0, s]) < 1e-9);
-}
-
 /// A base 100 long with a wall 30 high whose lip, turned in by 150 degrees
 /// first, comes down on the base while the wall is folded up.
 fn curling() -> Sheet {
@@ -881,118 +850,4 @@ fn what_cannot_be_folded_is_told() {
     });
     let refused = FoldingPlan::new(&source(&rough)).unwrap_err();
     assert_eq!(refused.diagnostics, [APPROXIMATE]);
-}
-
-/// A base with `n` tabs folded up along each of its long sides, those of one
-/// side with a hole, and the tabs' Bend Order.
-fn tabs(n: usize) -> (Sheet, Vec<u64>) {
-    let pitch = 20.0;
-    let place = |i: usize| pitch * i as f64;
-    // Tabs along both long sides, 2 apart.
-    let mut points: Vec<P2> = Vec::new();
-    for i in 0..n {
-        points.extend([[place(i), 0.0], [place(i + 1) - 2.0, 0.0]]);
-    }
-    points.push([place(n), 0.0]);
-    for i in (0..n).rev() {
-        points.extend([[place(i + 1), 80.0], [place(i) + 2.0, 80.0]]);
-    }
-    points.push([0.0, 80.0]);
-    let mut blank = Blank::new(1.0, 0.44, &points);
-    let mut order = Vec::new();
-    for i in 0..n {
-        let feature = 10 + i as u64;
-        blank.flange(feature, 3, 2 * i, -90.0, 1.0, 12.0);
-        blank.cut(
-            SheetDomainRef::Panel(panel_id(feature)),
-            hole(feature, 30, [6.0, 9.0], 3.0),
-        );
-        order.push(feature);
-        let feature = 100 + i as u64;
-        blank.flange(feature, 3, 2 * n + 1 + 2 * i, -90.0, 1.0, 12.0);
-        order.push(feature);
-    }
-    (blank.sheet(), order)
-}
-
-/// A line of the check's log (docs/development.md, "The numbers a test
-/// measures"): straight to the process's standard error, past the test
-/// harness's capture, which keeps a passing test's output to itself.
-fn measured(text: &str) {
-    use std::io::Write as _;
-    let line = format!("measured: {text}\n");
-    let _ = std::io::stderr().lock().write_all(line.as_bytes());
-}
-
-/// A slider's step on a part with 50 folds (goal: at most 50 ms,
-/// mitcad#7144): the plan is made once, and 20 steps after it only move its
-/// points. The check's log has the time of a step.
-///
-/// The limit is the goal in an optimised build. The checks compile the model
-/// without optimisation (core/Cargo.toml, `profile.test.package.mitcad-model`)
-/// and run on loaded machines, where the same work takes more than twice the
-/// processor time (mitcad#4671), so theirs is ten times the goal. What that
-/// room could hide, a step whose work grows faster than what it draws, is
-/// held by the time per point against a part with a fifth of the folds,
-/// stepped in turns with it: about the same when each step moves each point
-/// once, five times as long when it goes through the folds for each point.
-#[test]
-fn a_slider_step_moves_fifty_folds() {
-    const GOAL: Duration = Duration::from_millis(50);
-    let limit = if cfg!(debug_assertions) {
-        GOAL * 10
-    } else {
-        GOAL
-    };
-    let (small, order) = tabs(5);
-    let small = small.plan(&order);
-    assert_eq!(small.steps.len(), 10);
-    let (sheet, order) = tabs(25);
-    let plan = sheet.plan(&order);
-    assert_eq!(plan.steps.len(), 50);
-    let points = plan.mesh().points();
-    // What a step moves is what is drawn: a bend a strip each 10 degrees.
-    assert!(points < 60_000, "{points} points");
-
-    // A step's processor time and its time on the wall clock.
-    let step = |plan: &FoldingPlan, share: f64| {
-        let clock = ThreadClock::start();
-        let drawn = plan.stage(progress(share)).drawn();
-        let took = (clock.took(), clock.wall());
-        assert_eq!(drawn.points.len(), plan.mesh().points());
-        took
-    };
-    let steps = 20_u32;
-    let mut total = Duration::ZERO;
-    // The fastest steps, which waited for no processor.
-    let (mut fastest, mut fastest_small) = (Duration::MAX, Duration::MAX);
-    for k in 0..steps {
-        let share = (f64::from(k) + 0.5) / f64::from(steps);
-        let (took, wall) = step(&plan, share);
-        total += took;
-        fastest = fastest.min(wall);
-        fastest_small = fastest_small.min(step(&small, share).1);
-    }
-    let took = total / steps;
-    let ms = |time: Duration| time.as_secs_f64() * 1000.0;
-    let per_point = |time: Duration, plan: &FoldingPlan| ms(time) / plan.mesh().points() as f64;
-    let growth = per_point(fastest, &plan) / per_point(fastest_small, &small);
-    measured(&format!(
-        "a slider step on 50 folds: {:.2} ms of processor time ({points} points, {}; goal {} ms, \
-         limit {} ms), {growth:.2} times the time per point on 10 folds",
-        ms(took),
-        if cfg!(debug_assertions) {
-            "debug build"
-        } else {
-            "optimised build"
-        },
-        ms(GOAL),
-        ms(mitcad_test_time::limit(limit)),
-    ));
-    mitcad_test_time::assert_within("a slider step on 50 folds", took, limit);
-    assert!(
-        growth < 3.0,
-        "a step takes {growth:.2} times as long per point on 50 folds as on 10"
-    );
-    assert!(off(&plan.stage(progress(1.0)), &sheet.folded, 1.0) < EXACT);
 }

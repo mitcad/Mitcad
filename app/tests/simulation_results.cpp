@@ -396,22 +396,29 @@ void overlayTests() {
   CHECK(ResultsMesh::of(square()).elementEdges.empty() && ResultsMesh::of(square()).glyphs.empty());
 
   // The scales: their keys, any other text the default.
-  for (const ColorScale scale : {ColorScale::BlueToViolet, ColorScale::GreenToRed, ColorScale::Thermal}) {
+  for (const ColorScale scale : {ColorScale::BlueToViolet, ColorScale::GreenToRed, ColorScale::Thermal,
+                                 ColorScale::Rainbow, ColorScale::Viridis}) {
     CHECK(colorScaleOf(colorScaleKey(scale)) == scale);
   }
   CHECK(colorScaleKey(ColorScale::GreenToRed) == QStringLiteral("green_to_red"));
   CHECK(colorScaleOf(QString()) == ColorScale::BlueToViolet);
-  CHECK(colorScaleOf(QStringLiteral("rainbow")) == ColorScale::BlueToViolet);
-  // The default says nothing in the legend and the log; another its name.
+  CHECK(colorScaleOf(QStringLiteral("rainbow")) == ColorScale::Rainbow);
+  CHECK(colorScaleOf(QStringLiteral("viridis")) == ColorScale::Viridis);
+  CHECK(colorScaleOf(QStringLiteral("not_a_palette")) == ColorScale::BlueToViolet);
+  // The default says nothing; another its name in a report's caption and the
+  // log, not on the bar, which has its colors (mitcad#7830).
   mesh = ResultsMesh::of(square());
-  CHECK(!legendText(mesh).footer.contains(QStringLiteral("colors")));
+  CHECK(legendText(mesh).palette.isEmpty());
+  const QString footer = legendText(mesh).footer;
   mesh.colorScale = ColorScale::GreenToRed;
-  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("12.5; colors: Green to Red")));
+  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("12.5; palette: Traffic Palette")));
+  CHECK(legendText(mesh).footer == footer);
   CHECK(mesh.optionsLog() == QStringLiteral("Simulation view options: Bracket colors green_to_red"));
   // Bodies that do not deform (a fatigue study's life) say it too.
   mesh.rigid = true;
   mesh.colorScale = ColorScale::Thermal;
-  CHECK(legendText(mesh).footer == QStringLiteral("Colors: Thermal"));
+  CHECK(legendText(mesh).footer.isEmpty());
+  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("; palette: Thermal")));
 
   // Colors evenly spaced along a scale; three of them as the scale has always
   // mixed them.
@@ -430,7 +437,7 @@ void overlayTests() {
   }
 }
 
-// A signed field of `low` to `high` in Green to Red, both marked.
+// A signed field of `low` to `high` in Traffic Palette, both marked.
 ResultsMesh signedField(const char* quantity, double low, double high) {
   QJsonObject field = square();
   field.insert(QStringLiteral("quantity"), QString::fromLatin1(quantity));
@@ -447,7 +454,7 @@ ResultsMesh signedField(const char* quantity, double low, double high) {
   return mesh;
 }
 
-// Green to Red of a signed quantity has red on the value farthest from zero
+// Traffic Palette of a signed quantity has red on the value farthest from zero
 // (mitcad#7529), whichever way it points; the values keep their signs.
 void magnitudeTests() {
   using namespace mitcad::simulate;
@@ -508,6 +515,8 @@ void magnitudeTests() {
     CHECK(surface.zeros[1].from == 0 && surface.zeros[1].to == 2 && same(surface.zeros[1].share, 0.25));
   }
   // Not where the colors go by the signed value.
+  const std::vector<QColor> cutColors = bent.surfaceColors(surface, false);
+  CHECK(cutColors.size() == 6 && cutColors[0] == cutColors[1] && cutColors[4] == green && cutColors[5] == green);
   bent.colorScale = ColorScale::Thermal;
   CHECK(bent.coloredSurface(0).triangles == bent.triangles && bent.coloredSurface(0).zeros.empty());
   // Nothing moved: no peak, in the bar neither.
@@ -560,7 +569,7 @@ void magnitudeTests() {
   CHECK(!signedField("displacement", 0.0, 3.0).byMagnitude() && !signedField("temperature", -5.0, 3.0).byMagnitude());
 }
 
-// Green to Red has red on the values to mind (mitcad#6725): the highest
+// Traffic Palette has red on the values to mind (mitcad#6725): the highest
 // stress, the lowest safety factor. The other scales never turn round.
 void scaleDirectionTests() {
   using namespace mitcad::simulate;
@@ -584,7 +593,30 @@ void scaleDirectionTests() {
     CHECK(safety.scaleColors(dark) == std::vector<QColor>(rising.rbegin(), rising.rend()));
     stress.colorScale = safety.colorScale = ColorScale::Thermal;
     CHECK(stress.scaleColors(dark).size() == 5 && stress.scaleColors(dark) == safety.scaleColors(dark));
+    // Rainbow Palette and Purple to Yellow Palette go by the signed value and
+    // never turn round (mitcad#7830).
+    for (const ColorScale palette : {ColorScale::Rainbow, ColorScale::Viridis}) {
+      stress.colorScale = safety.colorScale = palette;
+      CHECK(stress.scaleColors(dark).size() == 5 && stress.scaleColors(dark) == safety.scaleColors(dark));
+      ResultsMesh down = signedField("displacement_z", -0.75, 0.25);
+      down.colorScale = palette;
+      CHECK(same(down.colorAt(-0.75), 0.0) && same(down.colorAt(0.25), 1.0));
+      CHECK(down.markerColor(down.markers[0], dark) == down.scaleColors(dark).front());
+    }
   }
+  // The panel names the colors at the ends, on the deformed bodies and on those
+  // at rest: the last word in brackets is the last color's.
+  mesh.scale = 0.0;
+  mesh.colorScale = ColorScale::Rainbow;
+  CHECK(resultsRangeNote(mesh, true) == kept("Lowest 0_MPa (blue) to highest 61.8_MPa (red)"));
+  mesh.colorScale = ColorScale::Viridis;
+  CHECK(resultsRangeNote(mesh, true) == kept("Lowest 0_MPa (purple) to highest 61.8_MPa (yellow)"));
+  mesh.scale = 12.5;
+  CHECK(resultsRangeNote(mesh, true) ==
+        kept("Lowest 0_MPa (purple) to highest 61.8_MPa (yellow); deformation \xc3\x97" "12.5"));
+  mesh.colorScale = ColorScale::Rainbow;
+  CHECK(resultsRangeNote(mesh, true) ==
+        kept("Lowest 0_MPa (blue) to highest 61.8_MPa (red); deformation \xc3\x97" "12.5"));
   for (const char* low : {"safety_factor", "print_safety", "material_safety", "layer_safety", "life",
                           "fatigue_safety_factor", "stall_margin"}) {
     CHECK(lowIsWorse(QString::fromLatin1(low)));
@@ -592,13 +624,13 @@ void scaleDirectionTests() {
   for (const char* high : {"von_mises", "displacement", "damage", "temperature", "section_lift"}) {
     CHECK(!lowIsWorse(QString::fromLatin1(high)));
   }
-  // The legend and the log name it as the bar runs.
+  // The caption and the log name it as the bar runs.
   mesh.quantity = QStringLiteral("safety_factor");
   mesh.colorScale = ColorScale::GreenToRed;
-  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("; colors: Red to Green")));
+  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("; palette: Traffic Palette (reversed)")));
   CHECK(mesh.optionsLog() == QStringLiteral("Simulation view options: Bracket colors red_to_green"));
   mesh.rigid = true;
-  CHECK(legendText(mesh).footer == QStringLiteral("Colors: Red to Green"));
+  CHECK(legendText(mesh).palette == QStringLiteral("Traffic Palette (reversed)"));
   magnitudeTests();
 }
 

@@ -52,6 +52,7 @@ use std::collections::HashMap;
 use mitcad_vec3::Vec3;
 
 use super::grid::{Role, VoxelGrid};
+use super::iso::filled_within;
 use super::operator::workers;
 
 /// A direction of a manufacturing constraint: a unit vector.
@@ -510,6 +511,46 @@ impl Pipeline {
             }
         })
         .physical
+    }
+
+    /// The mean of each variable's voxels.
+    pub fn means(&self, values: &[f64]) -> Vec<f64> {
+        let mut sums = vec![(0.0f64, 0.0f64); self.variables];
+        for (cell, value) in values.iter().enumerate() {
+            if let Some(variable) = self.variable_of(cell) {
+                let (sum, count) = &mut sums[variable];
+                *sum += *value;
+                *count += 1.0;
+            }
+        }
+        sums.into_iter()
+            .map(|(sum, count)| sum / count.max(1.0))
+            .collect()
+    }
+
+    /// The variables of the same shape as those of `x` give cut at ½, each as full
+    /// as that shape fills its voxels (mitcad#7197): 1 inside it, 0 outside, a part
+    /// of it on its surface.
+    ///
+    /// The projection asks no more of a voxel once its filtered density is about
+    /// two thirds. So the inside of an optimised design is left anywhere above
+    /// that, and a surface that moves by the filtered densities opens pits in it.
+    ///
+    /// Filtered, a thin member would get thinner, as less than all lies on the
+    /// other side of its surface. What each voxel then lacks is added once.
+    pub fn refilled(&self, x: &[f64]) -> Vec<f64> {
+        let space: Vec<bool> = self.roles.iter().map(|role| *role != Role::Void).collect();
+        let full = |x: &[f64]| {
+            let density = self.at_level(x, ETA);
+            self.means(&filled_within(&self.grid, &density, ETA, &space))
+        };
+        let wanted = full(x);
+        let reached = full(&wanted);
+        wanted
+            .iter()
+            .zip(reached)
+            .map(|(wanted, reached)| (2.0 * wanted - reached).clamp(0.0, 1.0))
+            .collect()
     }
 
     /// How full each voxel of the body is that is cut at `level`

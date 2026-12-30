@@ -330,6 +330,9 @@ pub struct Adding<'p> {
     /// it is low on memory ([`Progress::low_memory`]; not a worker's,
     /// which is evaluated again on the import's thread).
     pub memory: bool,
+    /// A definition that does not build stays, with its error
+    /// (`preserve.rs`, mitcad#7372); else it is taken back.
+    pub keep_failed: bool,
 }
 
 /// Evaluates a candidate on a worker's document, within the item's time
@@ -357,6 +360,7 @@ fn evaluate_on<K: Kernel>(
         monitor: Some(Arc::new(RecomputeMonitor::within(parents, deadline))),
         progress: progress.as_deref(),
         memory: false,
+        keep_failed: false,
     };
     let recording = crate::dressups::recording();
     let added = crate::add_all(&mut doc, candidate, name, &adding);

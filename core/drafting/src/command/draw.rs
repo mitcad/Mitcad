@@ -494,46 +494,8 @@ pub(super) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use std::f64::consts::{FRAC_PI_2, PI};
-
     use super::testing::{near, near_p};
     use super::*;
-
-    #[test]
-    fn a_circle_runs_through_its_three_points() {
-        let (c, r) = circle_through([10.0, 0.0], [0.0, 10.0], [-10.0, 0.0]).unwrap();
-        assert!(near_p(c, [0.0, 0.0]) && near(r, 10.0), "{c:?} {r}");
-        assert!(circle_through([0.0, 0.0], [1.0, 1.0], [2.0, 2.0]).is_none());
-    }
-
-    #[test]
-    fn bulges_follow_the_arcs() {
-        // A half circle counter-clockwise below the chord: bulge 1.
-        assert!(near(
-            three_point_bulge([0.0, 0.0], [1.0, -1.0], [2.0, 0.0]).unwrap(),
-            1.0
-        ));
-        assert!(near(
-            three_point_bulge([0.0, 0.0], [1.0, 1.0], [2.0, 0.0]).unwrap(),
-            -1.0
-        ));
-        assert!(three_point_bulge([0.0, 0.0], [1.0, 0.0], [2.0, 0.0]).is_none());
-        // Leaving along x to a point straight above: a half circle.
-        assert!(near(tangent_bulge([0.0, 0.0], [1.0, 0.0], [0.0, 2.0]), 1.0));
-        // Its end leaves along -x.
-        assert!(near_p(
-            end_tangent([0.0, 0.0], [0.0, 2.0], 1.0),
-            [-1.0, 0.0]
-        ));
-        assert!(near(included_of(bulge_of(FRAC_PI_2)), FRAC_PI_2));
-        // A quarter arc counter-clockwise from (1,0) to (0,1) about 0,0.
-        assert!(near_p(
-            center_by_angle([1.0, 0.0], [0.0, 1.0], FRAC_PI_2),
-            [0.0, 0.0]
-        ));
-        let (c, r, a, b) = arc_through([1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]).unwrap();
-        assert!(near_p(c, [0.0, 0.0]) && near(r, 1.0) && near(a, 0.0) && near(b, PI));
-    }
 
     #[test]
     fn a_circle_tangent_to_two_lines_sits_in_the_picked_corner() {

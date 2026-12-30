@@ -17,6 +17,7 @@ use super::{
 };
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
+use crate::source_failures::SourceFailures;
 use crate::sweeps::PathCurve;
 use crate::transform::Transform;
 
@@ -37,6 +38,10 @@ pub struct Extras {
     /// body number (mitcad#6286): a component linked with options gives
     /// them to its bodies.
     pub source_names: Vec<String>,
+    /// The features of a derived part's source that failed while others of
+    /// its bodies remain (mitcad#7658), with the name its warnings give the
+    /// source; None when none did.
+    pub source_failures: Option<Arc<SourceFailures>>,
     /// A derived part's bodies, by their numbers, that are a reference wing
     /// or its structure in its source's design (mitcad#7196, mitcad#7391).
     pub wing_bodies: BTreeMap<u32, WingMark>,
@@ -106,6 +111,12 @@ pub struct Extras {
     /// The bodies of a Wing Structure (mitcad#7196): their names, materials
     /// and thicknesses by its definition.
     pub wing_structure: Option<Arc<WingStructureRecord>>,
+    /// The areas the picked curves or edges of a New Bodies or New
+    /// Components feature make (mitcad#7513), a number from 0 for each
+    /// pick, where its definition has none yet: the document writes them
+    /// into the definition (`document/made_areas.rs`), so no feature of a
+    /// design has them.
+    pub pick_areas: Vec<u32>,
 }
 
 impl Extras {
@@ -148,6 +159,7 @@ impl Extras {
             mounts: _,
             source_bodies,
             source_names,
+            source_failures,
             wing_bodies,
             end_tilts,
             measured,
@@ -168,9 +180,11 @@ impl Extras {
             cut_depth: _,
             wing_frame: _,
             wing_structure: _,
+            pick_areas,
         } = self;
         source_bodies.is_empty()
             && source_names.is_empty()
+            && source_failures.is_none()
             && wing_bodies.is_empty()
             && end_tilts.iter().all(Option::is_none)
             && measured.is_empty()
@@ -186,6 +200,7 @@ impl Extras {
             && pocket_joint.is_none()
             && unmirrored.is_empty()
             && folds.is_empty()
+            && pick_areas.is_empty()
     }
 
     /// Whether the feature gave none of them.

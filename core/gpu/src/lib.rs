@@ -6,7 +6,9 @@
 //! - [`open`]: the best adapter that computes with what the caller needs, a
 //!   discrete GPU before an integrated one; a software adapter (an emulation
 //!   on the CPU, such as Mesa's lavapipe) only when the caller asks for any.
-//!   Its limits are the adapter's own (large buffers).
+//!   Its limits are the adapter's own (large buffers). A Vulkan driver whose
+//!   device creation ends the program is not asked for a device: the same GPU
+//!   is opened over DX12 (mitcad#7746, `ends_the_program`).
 //! - [`Device`]: the device, its queue, its name for the results
 //!   (`NVIDIA GeForce RTX 3060 (Vulkan)`), kernels compiled in an error
 //!   scope, copies in error scopes that tell a system too large from a
@@ -64,6 +66,10 @@ const MOST_WAITING: u64 = 256 << 20;
 
 /// What a device did when a system's copies failed, for the log.
 const COPYING: &str = "copying a system";
+
+/// The most of a buffer's contents on their way to the device at once
+/// ([`Device::filled`], mitcad#7364).
+const PART: usize = 16 << 20;
 
 /// Why the GPU could not do what it was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,10 +263,79 @@ pub struct Device {
     pub queue: wgpu::Queue,
     pub name: String,
     pub limits: wgpu::Limits,
+    /// Whether its buffers may lie in the computer's own memory: every
+    /// adapter but a discrete GPU (mitcad#7364).
+    pub shares_memory: bool,
     /// Set by an error no scope caught and by a lost device (the device's
     /// handlers).
     trouble: Trouble,
     copies: Copies,
+}
+
+/// The vendor of Intel's GPUs, as every graphics interface numbers it.
+const INTEL: u32 = 0x8086;
+
+/// The first of the newer builds of Intel's driver for Windows, by the last
+/// two numbers of its version (`31.0.101.3000`). The builds before it are the
+/// older line, the only one there is for the UHD Graphics 600 series.
+const INTEL_NEWER_LINE: [u32; 2] = [101, 3000];
+
+/// Whether making a Vulkan device on `adapter`, one of `found` on Windows,
+/// is known to end the program (mitcad#7746).
+///
+/// wgpu's first step on a new device is a layout without bindings, for which
+/// it makes a descriptor pool without sizes. Vulkan allows that, but the
+/// older line of Intel's driver for Windows reads memory that is not there
+/// (seen with 31.0.101.2127 on UHD Graphics 620). No error comes back that
+/// could be caught, so such an adapter is not opened at all.
+///
+/// Vulkan's adapter does not say the driver's version in full; the same GPU's
+/// DX12 adapter does. Where it does not either, the driver is not trusted.
+fn ends_the_program(adapter: &wgpu::AdapterInfo, found: &[wgpu::AdapterInfo]) -> bool {
+    if adapter.backend != wgpu::Backend::Vulkan || adapter.vendor != INTEL {
+        return false;
+    }
+    let build = found
+        .iter()
+        .filter(|other| {
+            other.backend == wgpu::Backend::Dx12
+                && (other.vendor, other.device) == (adapter.vendor, adapter.device)
+        })
+        .find_map(|other| build_of(&other.driver));
+    build.is_none_or(|build| build < INTEL_NEWER_LINE)
+}
+
+/// The last two of the four numbers of a Windows driver's version.
+fn build_of(version: &str) -> Option<[u32; 2]> {
+    let numbers: Vec<u32> = version
+        .split('.')
+        .map(|number| number.parse().ok())
+        .collect::<Option<_>>()?;
+    match numbers[..] {
+        [_, _, third, last] => Some([third, last]),
+        _ => None,
+    }
+}
+
+/// The adapters of `found` to open, by their places in it, the best first:
+/// a discrete GPU before an integrated one, an emulation last and only with
+/// `software`. On `windows` those that end the program are left out.
+fn tried(found: &[wgpu::AdapterInfo], software: bool, windows: bool) -> Vec<usize> {
+    let rank = |kind: wgpu::DeviceType| match kind {
+        wgpu::DeviceType::DiscreteGpu => Some(0),
+        wgpu::DeviceType::IntegratedGpu => Some(1),
+        wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other if software => Some(2),
+        wgpu::DeviceType::Cpu if software => Some(3),
+        _ => None,
+    };
+    let mut order: Vec<(i32, usize)> = found
+        .iter()
+        .enumerate()
+        .filter(|(_, info)| !(windows && ends_the_program(info, found)))
+        .filter_map(|(at, info)| rank(info.device_type).map(|rank| (rank, at)))
+        .collect();
+    order.sort_by_key(|(rank, _)| *rank);
+    order.into_iter().map(|(_, at)| at).collect()
 }
 
 /// Opens the best adapter whose limits `suits`, with `prepare` making what
@@ -295,32 +370,19 @@ fn open_best<T>(
     }
     let chosen = descriptor.backends;
     let instance = wgpu::Instance::new(descriptor);
-    let rank = |kind: wgpu::DeviceType| match kind {
-        wgpu::DeviceType::DiscreteGpu => Some(0),
-        wgpu::DeviceType::IntegratedGpu => Some(1),
-        wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other if software => Some(2),
-        wgpu::DeviceType::Cpu if software => Some(3),
-        _ => None,
-    };
-    let mut adapters: Vec<(i32, wgpu::Adapter)> = block_on(instance.enumerate_adapters(chosen))
-        .into_iter()
-        .filter_map(|adapter| {
-            let kind = adapter.get_info().device_type;
-            rank(kind)
-                .filter(|_| {
-                    adapter
-                        .get_downlevel_capabilities()
-                        .flags
-                        .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
-                        && suits(&adapter.limits())
-                })
-                .map(|r| (r, adapter))
-        })
-        .collect();
-    adapters.sort_by_key(|(r, _)| *r);
+    let adapters = block_on(instance.enumerate_adapters(chosen));
+    let infos: Vec<wgpu::AdapterInfo> = adapters.iter().map(wgpu::Adapter::get_info).collect();
     let mut why = None;
-    for (_, adapter) in adapters {
-        let opened = device_of(label, instance.clone(), &adapter)
+    for at in tried(&infos, software, cfg!(windows)) {
+        let adapter = &adapters[at];
+        let computes = adapter
+            .get_downlevel_capabilities()
+            .flags
+            .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
+        if !computes || !suits(&adapter.limits()) {
+            continue;
+        }
+        let opened = device_of(label, instance.clone(), adapter)
             .and_then(|device| prepare(&device).map(|kept| (device, kept)));
         match opened {
             Ok(opened) => return Ok(opened),
@@ -353,9 +415,11 @@ fn device_of(
     device.set_device_lost_callback(move |reason, message| {
         note(&noted, log!("device lost ({reason:?}): {message}"));
     });
+    let info = adapter.get_info();
     Ok(Device {
         _instance: instance,
-        name: device_name(&adapter.get_info()),
+        name: device_name(&info),
+        shares_memory: info.device_type != wgpu::DeviceType::DiscreteGpu,
         limits: device.limits(),
         device,
         queue,
@@ -556,8 +620,13 @@ impl Device {
     }
 
     /// A new buffer with `contents`, padded with zeros to whole words and
-    /// to at least one. Once about 256 MiB of such copies wait, they are
-    /// carried out before this returns.
+    /// to at least one.
+    ///
+    /// They go over in parts, no buffer being mapped as it is made: a mapped
+    /// one has a second of its size until its copy is carried out, in the
+    /// computer's own memory (mitcad#7364). A whole part is on the device
+    /// before the next is written, and once about 256 MiB of smaller copies
+    /// wait, they are carried out before this returns (mitcad#7313).
     pub fn filled(
         &self,
         label: &str,
@@ -568,19 +637,33 @@ impl Device {
         let buffer = self.buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: (contents.len() as u64).next_multiple_of(word).max(word),
-            usage,
-            mapped_at_creation: true,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         })?;
         let doing = log!("filling {label}");
-        let written = self.scoped(&doing, || {
-            let written = buffer
-                .get_mapped_range_mut(..)
-                .map(|mut view| view.slice(..contents.len()).copy_from_slice(contents));
-            buffer.unmap();
-            written
-        })?;
-        written.map_err(|error| self.stopped(&log!("{doing}: {error}")))?;
-        self.copies.add(buffer.size(), || self.settle())?;
+        let mut at = 0;
+        // The bytes written whose copies still wait.
+        let mut waiting = 0;
+        for part in contents.chunks(PART) {
+            let (words, rest) = part.split_at(part.len() - part.len() % word as usize);
+            self.scoped(&doing, || {
+                self.queue.write_buffer(&buffer, at, words);
+                if !rest.is_empty() {
+                    let mut last = [0; wgpu::COPY_BUFFER_ALIGNMENT as usize];
+                    last[..rest.len()].copy_from_slice(rest);
+                    self.queue
+                        .write_buffer(&buffer, at + words.len() as u64, &last);
+                }
+            })?;
+            if part.len() == PART {
+                self.settle()?;
+            } else {
+                waiting = (part.len() as u64).next_multiple_of(word);
+            }
+            at += part.len() as u64;
+        }
+        self.working(&doing)?;
+        self.copies.add(waiting, || self.settle())?;
         Ok(buffer)
     }
 
@@ -770,6 +853,37 @@ mod tests {
         assert_eq!(batch.size(), 512);
         batch.took(Duration::from_millis(500));
         assert_eq!(batch.size(), 256);
+    }
+
+    /// The report's GPU (mitcad#7746): its Vulkan driver ends the program as
+    /// the device is made, so the GPU is opened over DX12, or not at all.
+    /// Every other GPU is tried as before, Vulkan first where it is found
+    /// first.
+    #[test]
+    fn a_vulkan_driver_that_ends_the_program_is_not_opened() {
+        use wgpu::{Backend, DeviceType};
+        let adapter = |backend, vendor, device_type, driver: &str| {
+            let mut info = wgpu::AdapterInfo::new(device_type, backend);
+            (info.vendor, info.device) = (vendor, 0x3EA0);
+            info.driver = driver.to_owned();
+            info
+        };
+        let integrated =
+            |backend, driver| adapter(backend, INTEL, DeviceType::IntegratedGpu, driver);
+        let vulkan = integrated(Backend::Vulkan, "Intel Corporation");
+        let on_dx12 = |version| integrated(Backend::Dx12, version);
+        let both = |version| [vulkan.clone(), on_dx12(version)];
+        assert_eq!(tried(&both("31.0.101.2127"), false, true), [1]);
+        assert_eq!(tried(&both("27.20.100.9664"), false, true), [1]);
+        // A driver whose version nobody tells: the CPU solves.
+        assert!(tried(&both("31.0.101.2127")[..1], true, true).is_empty());
+        // The newer line, and the older GPU under another system.
+        assert_eq!(tried(&both("32.0.101.6078"), false, true), [0, 1]);
+        assert_eq!(tried(&both("31.0.101.2127")[..1], false, false), [0]);
+        // A discrete GPU beside it comes first, over Vulkan.
+        let discrete = adapter(Backend::Vulkan, 0x10DE, DeviceType::DiscreteGpu, "NVIDIA");
+        let beside = [vulkan.clone(), on_dx12("31.0.101.2127"), discrete];
+        assert_eq!(tried(&beside, false, true), [2, 1]);
     }
 
     /// The answer of a mapping that another thread's poll took comes after

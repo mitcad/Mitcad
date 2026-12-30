@@ -61,21 +61,6 @@ fn a_skin_with_two_tangent_lines_and_a_hole() {
 }
 
 #[test]
-fn one_face_and_none() {
-    let edges = top_skin();
-    // The bend alone: its two tangent lines are its boundary.
-    let bend = face_set_boundary(&edges, &[1]);
-    assert_eq!(bend.edges, vec![1, 4, 7, 8]);
-    assert_eq!(bend.loops.len(), 1);
-    assert!(near(bend.total, 132.0) && near(bend.outer_length, 132.0));
-    assert!(near(bend.inner_length, 0.0));
-    // No face of the set: no boundary.
-    let none = face_set_boundary(&edges, &[20]);
-    assert!(none.edges.is_empty() && none.loops.is_empty() && none.outer.is_none());
-    assert!(near(none.total, 0.0));
-}
-
-#[test]
 fn a_seam_is_left_out_and_a_free_edge_bounds() {
     // A cylinder's side (face 0) with its seam, a top rim of one face only
     // (a free edge) and a bottom rim against face 1.

@@ -15,9 +15,7 @@
 #      Extrude; the command is cancelled.
 #   4. Surface Extrude takes the same two edges: OK adds the surface along
 #      the run (no volume).
-# Run by tools/ui-profile-edges-test.sh (Linux),
-# tools/ui-windows-profile-edges-test.ps1 (Windows) and
-# tools/ui-macos-profile-edges-test.sh (macOS).
+# Run by tools/ui-profile-edges-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

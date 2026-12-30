@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/sheet-flange-profile.mitcad-ui tools/ui-scripts/sheet-flange-profile.json tools/cli
 # A Flange's profile sketch edited from its panel (mitcad#1648, GitHub
 # mitcad/Mitcad#237) through the real UI, the shared input script
-# tools/ui-scripts/sheet-flange-profile.mitcad-ui (also run by
-# tools/ui-windows-sheet-flange-profile-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/sheet-flange-profile.json): a new
-# Flange's Edit Profile makes the profile sketch on the wall before the
-# flange and opens it while the panel waits, Finish Sketch brings the panel
-# back, OK adds the flange with the sketch as its profile after it in the
-# timeline, and the flange edited again loads its profile and opens the
-# same sketch.
+# tools/ui-scripts/sheet-flange-profile.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/sheet-flange-profile.json): a new Flange's Edit
+# Profile makes the profile sketch on the wall before the flange and opens it
+# while the panel waits, Finish Sketch brings the panel back, OK adds the
+# flange with the sketch as its profile after it in the timeline, and the
+# flange edited again loads its profile and opens the same sketch.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-flange-profile-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-flange-profile.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-flange-profile.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-profile.mitcad-ui

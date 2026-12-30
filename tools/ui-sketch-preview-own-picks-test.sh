@@ -20,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-preview-own-picks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-preview-own-picks.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/sketch-preview-own-picks.json" --save "$work/preview.mitcad" || exit 1
 ui_start_display

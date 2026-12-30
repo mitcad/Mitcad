@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the dimensions (mitcad#4745): each kind measured and written
 //! by its style and overrides; its grips; following its entities after a
-//! move and a stretch; Baseline's and Continue's next dimension; the
-//! layout's input.
+//! move and a stretch; the layout's input.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -11,13 +10,12 @@ use mitcad_geom2d::geometry::P2;
 use super::follow::{refit, tie_points};
 use super::layout::{DimShape, input, shape_of, value_of};
 use super::make;
-use super::style::{DimVars, dimension_of, overrides, set_override, variable_code};
+use super::style::{DimVars, dimension_of, set_override, variable_code};
 use super::value::{measure, measure_arc, number};
 use super::*;
 use crate::entity::{Common, DimKind, Entity, EntityKind, Line, LinkAt};
 use crate::grips::{GripKind, grips, stretch};
 use crate::handle::Handle;
-use crate::raw::Attached;
 use crate::space::{Drafting, SpaceId};
 use crate::tables::DxfValue;
 
@@ -111,29 +109,6 @@ fn numbers_and_own_texts_follow_the_variables() {
     assert_eq!(text_of(&d, EntityKind::Dimension(Box::new(lin))), "Ø10");
 }
 
-/// An override written into the ACAD extended data's DSTYLE is read back,
-/// changed and cleared; the variables follow it.
-#[test]
-fn overrides_are_set_read_and_cleared() {
-    let d = Drafting::new();
-    let mut attached = Attached::default();
-    let dec = variable_code("dimdec").unwrap();
-    let txt = variable_code("DIMTXT").unwrap();
-    set_override(&mut attached, dec, Some(&DxfValue::Int(4)));
-    set_override(&mut attached, txt, Some(&DxfValue::Real(5.0)));
-    assert_eq!(overrides(&attached).len(), 2);
-    let vars = DimVars::of(&d, style(&d), &attached);
-    assert_eq!(vars.decimals, 4);
-    assert!(near(vars.text_height, 5.0));
-    set_override(&mut attached, dec, Some(&DxfValue::Int(1)));
-    assert_eq!(overrides(&attached).len(), 2);
-    assert_eq!(DimVars::of(&d, style(&d), &attached).decimals, 1);
-    set_override(&mut attached, dec, None);
-    set_override(&mut attached, txt, None);
-    assert!(overrides(&attached).is_empty());
-    assert!(variable_code("DIMNOTHING").is_none());
-}
-
 /// Its grips are its points and its text; dragging the text moves it
 /// from its own place, dragging the dimension line takes the text along.
 #[test]
@@ -164,6 +139,16 @@ fn grips_move_its_points_and_its_text() {
     let m = dimension_of(&moved.kind).unwrap();
     assert_eq!(m.measurement, Some(14.0));
     assert!(m.block.is_none());
+    // Other kinds have their own points: an ordinate's feature and leader,
+    // a diameter's two ends.
+    let ord = make::ordinate([0.0, 0.0], [5.0, 5.0], [5.0, 20.0], true, style(&d));
+    let ord = entity(EntityKind::Dimension(Box::new(ord)));
+    assert_eq!(grips(&ord).len(), 3);
+    let dia = make::round([0.0, 0.0], 5.0, [9.0, 0.0], true, style(&d));
+    let dia = entity(EntityKind::Dimension(Box::new(dia)));
+    let moved = stretch(&dia, 0, [6.0, 0.0]).unwrap();
+    let m = dimension_of(&moved.kind).unwrap();
+    assert!(near(measure(m).unwrap(), 11.0));
 }
 
 fn line(d: &mut Drafting, a: P2, b: P2) -> Handle {
@@ -291,24 +276,6 @@ fn the_layout_takes_the_shape_and_the_scale() {
     if layout::installed().is_none() {
         assert!(layout::drawn(&d, &MODEL, &e, None).is_none());
     }
-}
-
-/// A dimension's points by kind and a moved text's grip.
-#[test]
-fn points_name_each_kind_s_grips() {
-    let d = Drafting::new();
-    let s = style(&d);
-    let ord = make::ordinate([0.0, 0.0], [5.0, 5.0], [5.0, 20.0], true, s);
-    let codes: Vec<u8> = points(&EntityKind::Dimension(Box::new(ord)))
-        .into_iter()
-        .map(|(c, ..)| c)
-        .collect();
-    assert_eq!(codes, vec![13, 14, TEXT]);
-    let mut kind =
-        EntityKind::Dimension(Box::new(make::round([0.0, 0.0], 5.0, [9.0, 0.0], true, s)));
-    assert!(set_point(&mut kind, 15, [6.0, 0.0]));
-    assert!(near(measure(dimension_of(&kind).unwrap()).unwrap(), 11.0));
-    assert!(!set_point(&mut kind, 17, [0.0, 0.0]));
 }
 
 /// DIMLUNIT writes a length as the drawing writes it in that form (feet

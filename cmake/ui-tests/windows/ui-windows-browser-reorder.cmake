@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The order of components in the Browser (mitcad#2104): a drag before
 # another row, Move Down, Undo, a refused drop, kept with the design. The
-# Linux test's shared input script (tools/ui-browser-reorder-test.sh).
+# Linux test's shared input script.
 add_test(NAME app.ui-windows-browser-reorder
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-browser-reorder-test.ps1"

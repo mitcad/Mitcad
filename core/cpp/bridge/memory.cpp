@@ -327,8 +327,8 @@ std::optional<std::uint64_t> page_file_growth(const std::optional<std::vector<st
 // has begun to extend the file at 90 %. All this is from the published
 // texts, not measured: the Windows ctest core.commit_past_limit_windows
 // (mitcad#7536) commits past the limit at several rates, below MEMORY_FAST
-// and without a pause, and its log says what waited, what failed and what
-// came when tried again.
+// and without a pause, and the `finding: ` lines it leaves in the run's
+// output say what waited, what failed and what came when tried again.
 CommitRoom commit_room(std::uint64_t available, std::uint64_t total, std::uint64_t limit,
                        std::optional<std::uint64_t> growth) {
   // The two readings are a moment apart: a process that can have nearly all

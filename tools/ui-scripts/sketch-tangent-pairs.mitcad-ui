@@ -24,9 +24,7 @@
 # symbols lie apart also in the Docked layout's narrow view on a screen of
 # 1024 x 768 (mitcad#6351).
 # The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
-# MITCAD_TEST_REVEAL_LINGER_MS). Run by tools/ui-sketch-tangent-pairs-test.sh
-# (Linux, both layouts) and tools/ui-windows-sketch-tangent-pairs-test.ps1
-# (Windows).
+# MITCAD_TEST_REVEAL_LINGER_MS).
 expect-ever 'View area'
 wait-idle
 

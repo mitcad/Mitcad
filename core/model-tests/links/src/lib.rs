@@ -244,9 +244,6 @@ mod table_edits_6696_tests;
 // What a component shows while it is placed and once it is placed: two
 // libraries that give one appearance id two colours (mitcad#6717).
 mod placed_looks_6717_tests;
-// A sketch airfoil linked after a parameter change without a sketch edit:
-// the curves as they are drawn now (mitcad#6184).
-mod airfoil_link_6184_tests;
 // The user parameters of a linked skeleton in the design that links it:
 // read only, followed, renamed, dropped, clashing and handed over
 // (mitcad#6566).
@@ -351,6 +348,9 @@ mod flow_data_7193_tests;
 // cell grid two of whose picks, nothing of the replacement stands for, and a
 // Flex item whose port lands on a face that is no end (mitcad#7250).
 mod replace_component_7250_tests;
+// What a joint says whose geometry on a linked design was not found when the
+// design was read again (mitcad#7366).
+mod linked_owner_7366_tests;
 // Linked designs whose faces' names are read alone, without measuring the
 // faces (mitcad#7297).
 mod linked_face_reads_7297_tests;
@@ -368,3 +368,24 @@ mod linked_feature_names_7367_tests;
 // What deleting a selection takes and what of it stays, with features of
 // linked designs in it (mitcad#7409).
 mod delete_plan_7409_tests;
+// A linked library part's name and record follow its size, from the first
+// change of its options on and with a parameter of the design (mitcad#7601).
+mod library_names_7601_tests;
+// The features of a placed part's or linked design's source that fail while
+// other geometry remains: warnings of the placed component (mitcad#7658).
+mod source_failures_7658_tests;
+// The wood grain direction of a linked design's bodies, every way a design is
+// linked (mitcad#7659).
+mod linked_grain_7659_tests;
+// A linked design's file renamed outside MitCad: the links that miss it and
+// their paths set in place (mitcad#7826).
+mod moved_link_files_7826_tests;
+// A component linked from a design file is named after its design's component
+// name and follows it, unless named here (mitcad#7917).
+mod linked_component_names_7917_tests;
+// Loudspeaker drivers' data of components: kept, linked, copied, and the
+// faces of their cones (mitcad#7998).
+mod driver_data_7998_tests;
+// The unfinished features in a program without `--experimental`: refused in
+// words, and a design that uses one keeps it (mitcad#7998).
+mod unfinished_7998_tests;

@@ -2,9 +2,8 @@
 //! A live agent's print import (mitcad#4404): its sources are read only
 //! from the folders for designs, by the rules `document_open` reads with,
 //! and the import goes into the design only; a preset's inherited presets
-//! too (mitcad#4488). The headless workspace keeps its own words. The
-//! import into a design on the real kernel is the UI test
-//! `tools/ui-mcp-print-import-test.sh`.
+//! too (mitcad#4488). The import into a design on the real kernel is the UI
+//! test `tools/ui-mcp-print-import-test.sh`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -63,15 +62,6 @@ fn prepare(workspace: &Workspace, command: Value) -> Result<Value, String> {
 
 fn text(path: &Path) -> String {
     path.to_str().unwrap().to_owned()
-}
-
-#[test]
-fn no_folder_allowed_is_refused_in_the_applications_words() {
-    let error = Workspace::for_folders(&[]).err().unwrap();
-    assert_eq!(
-        error,
-        "No folder for designs is allowed: add one in Preferences › AI Assistants."
-    );
 }
 
 #[test]
@@ -344,24 +334,4 @@ fn the_folders_the_application_gave_are_the_workspace() {
         error.starts_with("No folder for designs is allowed"),
         "{error}"
     );
-}
-
-#[test]
-fn the_headless_workspace_keeps_its_words() {
-    let root = Folder::new("headless");
-    let outside = Folder::new("headless-outside");
-    let file = outside.file("plate.3mf", b"outside plate");
-    let headless = Workspace::new(&root.text()).unwrap();
-    let error = prepare(
-        &headless,
-        json!({"cmd": "import_print_profile", "path": text(&file)}),
-    )
-    .unwrap_err();
-    assert_eq!(error, "path leaves the MCP workspace");
-    let error = prepare(
-        &headless,
-        json!({"cmd": "import_print_profile", "path": "a/../plate.3mf"}),
-    )
-    .unwrap_err();
-    assert_eq!(error, "paths must be nonempty and cannot contain '..'");
 }

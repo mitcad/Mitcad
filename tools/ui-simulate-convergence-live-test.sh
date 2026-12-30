@@ -15,19 +15,16 @@
 # the status line's next progress (the solve's 250 ms timer), and the lines
 # during and after the solve are the same but for the reasons.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). The design is made in
-# build/ui-simulate-convergence-live.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-convergence-live-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-simulate-convergence-live
-mkdir -p "$work"
-# Without the lock of a run stopped while the design was open.
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-simulate-convergence-live.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$CLI" run "$here/ui-scripts/simulate-convergence-live.json" --save "$work/simulate-convergence-live.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 

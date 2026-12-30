@@ -31,7 +31,7 @@
 //!   goes.
 //! - **Level floors** are left out unless asked for (Horizontal finishing
 //!   cuts them), but for the overlap; the walls get a pass at the height
-//!   of each floor.
+//!   of each floor, and so does the foot of a step too low for levels.
 //! - **Faces to avoid** ([`Avoid`]): wherever the tool would come nearer to
 //!   them than their clearance nothing is cut, by either kind of pass, and
 //!   no way from cut to cut goes there. The passes end at that line,
@@ -51,6 +51,8 @@
 //!   higher, when that is quicker than lifting, or both ways when asked.
 //! - **The order.** Walls and shallow areas by their highest points, or
 //!   one kind of them first ([`SlopeOrder`]).
+//! - **Arcs** ([`arcs`]) stand for the short lines of the cuts wherever one
+//!   is as near to the part as they are.
 //! - An arc leads into each cut and out of it. The tool stays down to the
 //!   next one where the way over ground already cut is short.
 //! - **Low lifts** ([`been`]). From cut to cut farther away it goes up only
@@ -84,11 +86,13 @@ use crate::stop;
 use crate::tool::{Cutting, Tool};
 use crate::toolpath::{P3, PathBuilder, Toolpath};
 
+mod arcs;
 mod been;
 mod field;
 mod scallop;
 mod walls;
 
+use arcs::with_arcs;
 use been::Been;
 use field::{Border, Field};
 use scallop::{Joining, Rings, Run};
@@ -1225,16 +1229,19 @@ impl<'a> Ground<'a> {
     }
 
     /// Whether the levels cut at `p`, a free place at `z` beside the
-    /// blocked one `inner`.
-    fn level_cuts(&self, p: P2, inner: P2, z: f64) -> bool {
+    /// blocked one `inner`; `foot`: a floor is at that height.
+    fn level_cuts(&self, p: P2, inner: P2, z: f64, foot: bool) -> bool {
         if self.keeps_off(p, z) {
             return false;
         }
         let contact = self.surface.run_into(&self.grown, inner, z - self.lift);
         let side = self.side(inner, contact.as_ref());
-        // The loops go over a low step: no level round it.
-        if side == Side::Shallow && self.by_slope(inner, contact.as_ref()).0 == Side::Edge {
-            return false;
+        // The loops go over a low step: no level round it but the one at its
+        // foot, where it is steep under the tool; none of them runs there.
+        if side == Side::Shallow
+            && let (Side::Edge, slope) = self.by_slope(inner, contact.as_ref())
+        {
+            return foot && slope > self.split;
         }
         let over = match (side, &contact) {
             (Side::Steep, _) => Some(true),
@@ -1250,6 +1257,27 @@ impl<'a> Ground<'a> {
         let less = self.grown.grown(-most);
         self.surface
             .rests_above(&less, xy(p), p[2] + most - self.lift)
+    }
+
+    /// Whether an arc may go through `p` where lines went: not into the
+    /// part by more than `most`, nor nearer to the faces to avoid than they
+    /// allow.
+    fn takes_an_arc(&self, p: P3, most: f64) -> bool {
+        !self.digs(p, most) && !self.keeps_off(xy(p), p[2])
+    }
+
+    /// How low the tip may go at `p` beside a wall the passes are drawn on
+    /// within `most`: where the cutter rests, but no higher than on what one
+    /// slimmer by that much touches there, up to that far into a wall
+    /// steeper than some 80 degrees. It would jump to the wall's top and off
+    /// again from one point to the next. And where the slimmer one rests.
+    fn rest_by_wall(&self, p: P2, most: f64) -> (f64, f64) {
+        let Some(slim) = self.surface.drop_cutter(&self.grown.grown(-most), p) else {
+            return (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        };
+        let up = (1.0 / slim.normal[2].max(1e-3) - 1.0).min(5.0) * most;
+        let rest = (self.surface.drop_cutter(&self.grown, p)).map_or(slim.z, |c| c.z);
+        (rest.min(slim.z + up) + self.lift, slim.z + self.lift)
     }
 
     /// Whether the tool gets straight from `a` to `b` without going into the
@@ -1668,6 +1696,23 @@ fn bridge(
     }
 }
 
+/// Keeps the places at the `foot` of a low step too, where they go on from
+/// others that are kept or are `long` by themselves: not worth a way there
+/// else.
+fn add_foot(keep: &mut [bool], foot: &[bool], points: &[P2], closed: bool, long: f64) {
+    let n = keep.len();
+    let start = (foot.iter().position(|&f| !f)).filter(|_| closed);
+    let order: Vec<usize> = (0..n).map(|k| (start.unwrap_or(0) + k) % n).collect();
+    for run in order.chunk_by(|&a, &b| foot[a] == foot[b]) {
+        let length: f64 = (run.windows(2))
+            .map(|w| dist2(points[w[0]], points[w[1]]))
+            .sum();
+        if foot[run[0]] && (length >= long || run.iter().any(|&k| keep[k])) {
+            run.iter().for_each(|&k| keep[k] = true);
+        }
+    }
+}
+
 /// The rows of the shallow ground: each row's stretches, all in the same
 /// direction.
 fn rows_of(
@@ -1930,12 +1975,14 @@ fn cut_rows(maker: &mut Maker, rows: Vec<Vec<Cut>>, probe: &Probe, area: &Area, 
 
 /// The levels of the walls, highest first: each level's loops and
 /// stretches, the way they are cut.
+#[allow(clippy::too_many_arguments)]
 fn levels_of(
     op: &SlopeOp,
     ground: &Ground,
     grid: &Grid,
     area: Option<&Area>,
     levels: &[f64],
+    feet: &[f64],
     most: f64,
     tolerance: f64,
 ) -> Result<Vec<Cut>, CamError> {
@@ -1959,18 +2006,23 @@ fn levels_of(
     };
     let per_level: Vec<Vec<Cut>> = spread(levels.len(), |at| {
         let z = levels[at];
+        let foot = feet.iter().any(|f| (f - z).abs() < 1e-3);
         let blocked: Vec<bool> = rests.iter().map(|&r| r > z + HAIR).collect();
         let test = |p: P2| ground.blocked(p, z);
         let mut out = Vec::new();
         for chain in free_chains(grid, &blocked, &test, precision) {
-            let mut keep: Vec<bool> = chain
-                .points
-                .iter()
-                .zip(&chain.inner)
-                .map(|(&p, &inner)| {
-                    area.is_none_or(|a| a.contains(p)) && ground.level_cuts(p, inner, z)
-                })
-                .collect();
+            let cut = |foot: bool| -> Vec<bool> {
+                (chain.points.iter().zip(&chain.inner))
+                    .map(|(&p, &inner)| {
+                        area.is_none_or(|a| a.contains(p)) && ground.level_cuts(p, inner, z, foot)
+                    })
+                    .collect()
+            };
+            let mut keep = cut(false);
+            if foot {
+                let long = 2.0 * ground.grown.radius;
+                add_foot(&mut keep, &cut(true), &chain.points, chain.closed, long);
+            }
             bridge(
                 &mut keep,
                 chain.closed,
@@ -2135,7 +2187,8 @@ pub fn slope_finish_clear_of(
             k.faces.level_areas().into_iter().map(move |a| a.z + above)
         })
         .collect();
-    for z in floors.iter().map(|a| a.z + lift).chain(kept) {
+    let feet: Vec<f64> = floors.iter().map(|a| a.z + lift).collect();
+    for z in feet.iter().copied().chain(kept) {
         if z > op.bottom + 1e-3 && z < op.top - 1e-3 && levels.iter().all(|l| (l - z).abs() > 1e-3)
         {
             levels.push(z);
@@ -2190,7 +2243,9 @@ pub fn slope_finish_clear_of(
     let cuts = if op.areas == SlopeAreas::Shallow {
         Vec::new()
     } else {
-        levels_of(op, &ground, &coarse, picked, &levels, most, tolerance)?
+        levels_of(
+            op, &ground, &coarse, picked, &levels, &feet, most, tolerance,
+        )?
     };
     let mut walls = Walls::new(op, cuts, step_down, tool.diameter);
     let mut maker = Maker {
@@ -2256,11 +2311,20 @@ pub fn slope_finish_clear_of(
         }));
     };
     maker.b.rapid([end[0], end[1], op.heights.clearance]);
+    let mut toolpath = maker.b.finish();
+    // (No farther off than by default: a shank in a deep wall's cut is let
+    // rub no more than that.)
+    toolpath.moves = with_arcs(
+        toolpath.moves,
+        op.cutting.feed,
+        tolerance.min(TOLERANCE),
+        |p| ground.takes_an_arc(p, tolerance),
+    )?;
     Ok(SlopePath {
         lifts: maker.lifts,
         low_lifts: maker.low_lifts,
         floors_left,
-        toolpath: maker.b.finish(),
+        toolpath,
     })
 }
 

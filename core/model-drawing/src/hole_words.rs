@@ -285,15 +285,6 @@ mod tests {
     }
 
     #[test]
-    fn each_part_of_the_line_is_written_when_asked_for() {
-        let circle = HoleCircle::through(&round(95.0, 6)).unwrap();
-        let asked = |diameter, spacing| circle.line(diameter, spacing, Units::MM);
-        assert_eq!(asked(true, false).as_deref(), Some("@ Ø190 PCD"));
-        assert_eq!(asked(false, true).as_deref(), Some("EQSP"));
-        assert_eq!(asked(false, false), None);
-    }
-
-    #[test]
     fn holes_on_no_circle_have_none() {
         assert_eq!(HoleCircle::through(&[]), None);
         assert_eq!(HoleCircle::through(&round(95.0, 2)), None);

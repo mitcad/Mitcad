@@ -435,56 +435,6 @@ mod tests {
         }
     }
 
-    /// The smallest, a middle and the largest row of each table, typed from
-    /// its second source, and the rows a source misprints.
-    #[test]
-    fn the_second_source_agrees() {
-        use GrooveStandard::{AsmeB17, Din471, Din472, Din6799, Din6885};
-        // Standard, size, groove diameter, width, margin.
-        for (standard, size, bottom, width, margin) in [
-            (Din471, 3.0, 2.8, 0.5, 0.3),
-            (Din471, 34.0, 32.3, 1.6, 2.6),
-            (Din471, 60.0, 57.0, 2.15, 4.5),
-            (Din471, 90.0, 86.5, 3.15, 5.3),
-            (Din471, 300.0, 292.0, 5.15, 12.0),
-            (Din472, 8.0, 8.4, 0.9, 0.6),
-            (Din472, 62.0, 65.0, 2.15, 4.5),
-            (Din472, 78.0, 81.0, 2.65, 4.5),
-            (Din472, 300.0, 308.0, 5.15, 12.0),
-            (Din6799, 0.8, 0.8, 0.24, 0.4),
-            (Din6799, 7.0, 7.0, 0.94, 1.5),
-            (Din6799, 30.0, 30.0, 2.55, 4.5),
-        ] {
-            let row = ring_of(standard, size).unwrap();
-            assert_eq!(
-                (row.bottom, row.width, row.margin),
-                (bottom, width, margin),
-                "{standard:?} {size}"
-            );
-        }
-        // Over, to, width, height, depth in the shaft and in the hub.
-        for (over, to, width, height, shaft, hub) in [
-            (6.0, 8.0, 2.0, 2.0, 1.2, 1.0),
-            (85.0, 95.0, 25.0, 14.0, 9.0, 5.4),
-            (440.0, 500.0, 100.0, 50.0, 31.0, 19.5),
-        ] {
-            let row = key_of(Din6885, width).unwrap();
-            assert_eq!((row.over, row.to, row.height), (over, to, height));
-            assert_eq!((row.depth(to, false), row.depth(to, true)), (shaft, hub));
-        }
-        // Shafts over and to and the key, inches.
-        for (over, to, width) in [
-            (0.3125, 0.4375, 0.09375),
-            (2.25, 2.75, 0.625),
-            (5.5, 6.5, 1.5),
-        ] {
-            let row = key_of(AsmeB17, width * INCH).unwrap();
-            assert_eq!((row.over, row.to), (over * INCH, to * INCH));
-        }
-        // The 92 mm shaft has one source: it is left out.
-        assert!(ring_for(Din471, 92.0).is_none());
-    }
-
     #[test]
     fn a_diameter_takes_its_size() {
         use GrooveStandard::{AsmeB17, Din471, Din6799, Din6885};

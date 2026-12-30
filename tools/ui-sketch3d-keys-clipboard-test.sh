@@ -9,14 +9,13 @@
 # check-all sources: tools/cli
 # The 3D sketch manipulator's keys and Copy and Paste between 3D sketches
 # (mitcad#1661) through the real UI, the shared input script
-# tools/ui-scripts/sketch3d-keys-clipboard.mitcad-ui (also run by
-# tools/ui-windows-sketch3d-keys-clipboard-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/sketch3d-keys-clipboard.json): with
-# the Line tool, Tab and Shift+Tab cycle the placement plane and Up Arrow
-# switches to Normal and back, each logged with its key, the controls'
-# tooltips naming the keys; in the fields Tab moves between them; the route
-# rises to z 15; copied from 3DSketch1 and pasted into 3DSketch2 it keeps
-# its z, its relations and dimensions, as one undo step.
+# tools/ui-scripts/sketch3d-keys-clipboard.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/sketch3d-keys-clipboard.json): with the
+# Line tool, Tab and Shift+Tab cycle the placement plane and Up Arrow switches
+# to Normal and back, each logged with its key, the controls' tooltips naming
+# the keys; in the fields Tab moves between them; the route rises to z 15;
+# copied from 3DSketch1 and pasted into 3DSketch2 it keeps its z, its relations
+# and dimensions, as one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-keys-clipboard-test.sh
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch3d-keys-clipboard.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch3d-keys-clipboard.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-keys-clipboard.mitcad-ui

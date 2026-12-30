@@ -6,6 +6,7 @@ use mitcad_vec3::{dot, sub};
 use mitcad_wing::{WingSpec, layout::Half};
 
 use super::parts::StructureSides;
+use super::record::PartSide;
 use crate::features::wing::{self, WingDef};
 use crate::features::{CheckContext, EvalContext, FeatureDef};
 use crate::ids::FeatureUid;
@@ -157,6 +158,17 @@ pub struct Site {
 }
 
 impl Site {
+    /// Which side of the airplane it is. The nose is against x and up is y,
+    /// so the half along the root's normal is the left one. `middle`: what
+    /// lies on the root's plane.
+    pub fn side(&self, middle: bool) -> PartSide {
+        match (middle, self.against) {
+            (true, _) => PartSide::Both,
+            (false, false) => PartSide::Left,
+            (false, true) => PartSide::Right,
+        }
+    }
+
     pub fn vector(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
         let normal = self.root.normal();
         let z = if self.against { -z } else { z };

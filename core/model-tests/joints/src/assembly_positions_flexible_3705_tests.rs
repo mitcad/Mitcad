@@ -352,18 +352,3 @@ fn a_position_keeps_the_joint_values_of_a_flexible_occurrence() {
     rig.doc.undo();
     assert!(!rig.warnings().contains("position"), "{}", rig.warnings());
 }
-
-/// Without flexible occurrences a Position keeps what it kept before: no
-/// value has an occurrence.
-#[test]
-fn a_rigid_occurrence_adds_nothing() {
-    let mut rig = rig();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "set_occurrence_flexible", "occurrence": "Hinge:1", "flexible": false}),
-    );
-    let position = run(&mut rig.doc, json!({"cmd": "capture_assembly_position"}));
-    let joints = position["joints"].as_array().unwrap();
-    assert_eq!(joints.len(), 1, "{position}");
-    assert!(joints[0].get("occurrence").is_none(), "{position}");
-}

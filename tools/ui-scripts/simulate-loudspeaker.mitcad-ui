@@ -1,0 +1,318 @@
+# SPDX-License-Identifier: MIT
+# Loudspeaker studies in the Simulate workspace (mitcad#7998,
+# app/command-notes/simulate-loudspeaker.md), the input script of
+# tools/ui-simulate-loudspeaker-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-loudspeaker.json (a closed two-way box of
+# 3.7 L), the CPU alone, in a window 1024 wide:
+#
+#   1. the Loudspeaker tab, its buttons off with why, New Study: Loudspeaker1,
+#      whose Box Response is there without a solve;
+#   2. Drivers with the tweeter closed at its back, its Driver Data; Box: one
+#      chamber; Settings: the way up, a short range; Check with the time;
+#   3. Loudspeaker Results open on Box Response: a parameter changed in the
+#      design, followed within half a second, and changed back;
+#   4. Crossover: a driver group for each driver, so that the solve has the
+#      sound of each; Solve, stopped at the radiation and gone on with;
+#   5. each page: Air and Walls with a standing wave and the walls played,
+#      Radiation with the sound around the box and its chart as a map (each
+#      page and panel with a chart is also taken in the dark theme);
+#   6. Crossover again: a Low-Pass, a High-Pass, a Level Reduction and an
+#      Inverted Polarity added in the panel, the parts of each and the sum on the
+#      solved radiation following what is typed, without a new solve; Fit to
+#      Target, the parts put into the bill of materials, and a filter's own
+#      parts gone at its first change;
+#   7. the study's eye.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+set-setting simulate/gpu false
+command view.fit
+wait-idle
+
+# 1. The tab and New Study of every body.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_LOUDSPEAKER
+wait-log '^Ribbon tab shown: SIMULATE_LOUDSPEAKER$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_LOUDSPEAKER/STUDY buttons: simulate[.]new_study, simulate[.]loudspeaker_drivers' 30
+expect-command-enabled simulate.loudspeaker_box false
+expect-command-enabled simulate.loudspeaker_results false
+expect-command-tooltip simulate.loudspeaker_box ': make a study first with New Study$'
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Loudspeaker1$'
+wait-log '^Simulation study type of Loudspeaker1: loudspeaker$'
+expect-command-enabled simulate.loudspeaker_box true
+expect-command-enabled simulate.loudspeaker_results true
+expect-command-enabled simulate.pump_point false
+wait-idle
+
+# 2. The drivers, the box and the settings.
+mark
+command simulate.loudspeaker_drivers
+wait-log '^Loudspeaker drivers of Loudspeaker1: 2$'
+wait-log '^Panel Drivers table drivers: .*Woofer.*Outside.*Chamber 1.*Tweeter.*Outside.*Closed'
+click-logged '^Panel Drivers action drivers[.]1 at '
+wait-log '^Driver data panel: Tweeter, 10 values$'
+wait-log '^Panel Driver Data note values_note: The values agree with each other[.]'
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-driver-data.png'
+key Escape
+wait-idle
+mark
+command simulate.loudspeaker_box
+wait-log '^Loudspeaker box panel: Loudspeaker1, 0 ports, box found$'
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-box.png'
+key Escape
+wait-idle
+mark
+command simulate.loudspeaker_settings
+wait-log '^Command Loudspeaker Settings started'
+qt-choice input_up '+Y'
+type-in '^Panel Loudspeaker Settings input inside_highest at ' '900'
+type-in '^Panel Loudspeaker Settings input lowest at ' '100'
+type-in '^Panel Loudspeaker Settings input highest at ' '3000'
+type-in '^Panel Loudspeaker Settings input angle_step at ' '30'
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-settings.png'
+mark
+button '^OK$'
+wait-log '^Loudspeaker settings of Loudspeaker1 set$'
+wait-log '^Loudspeaker results of Loudspeaker1: closed box, .*; air and walls not solved; radiation 0 of '
+wait-idle
+mark
+command simulate.check
+wait-log '^Simulation check Loudspeaker1: ready$'
+wait-log '^Loudspeaker estimate of Loudspeaker1: [1-9][0-9]* frequencies$'
+wait-idle
+
+# 3. Box Response follows the design at once.
+mark
+command simulate.loudspeaker_results
+wait-log '^Panel Loudspeaker Results chart chart: '
+wait-log '^Loudspeaker results of Loudspeaker1: closed box, '
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-box-response.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-box-response-dark.png'
+color-scheme light
+wait-idle
+mark
+model-command '{"cmd":"set_parameter","name":"Depth","value":150}'
+wait-log '^Loudspeaker results follow the design: ([0-9]{1,2}|[1-4][0-9]{2}) ms$' 30
+wait-log '^Panel Loudspeaker Results chart chart: ' 10
+mark
+model-command '{"cmd":"set_parameter","name":"Depth","value":120}'
+wait-log '^Loudspeaker results follow the design: ([0-9]{1,2}|[1-4][0-9]{2}) ms$' 30
+wait-idle
+# A page that is not solved yet says so and offers Solve.
+mark
+qt-choice input_page 'Radiation'
+wait-log '^Panel Loudspeaker Results action missing[.]0 at '
+key Escape
+wait-idle
+
+# 4. The driver groups, then Solve, stopped at its radiation, then the rest.
+mark
+command simulate.loudspeaker_crossover
+wait-log '^Loudspeaker crossover panel: Loudspeaker1, 2 driver groups, 0 filters$'
+wait-log '^Panel Crossover chart chart: '
+mark
+button '^OK$'
+wait-log '^Loudspeaker crossover of Loudspeaker1 set$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Loudspeaker1 started$' 60
+wait-log '^Loudspeaker solving of Loudspeaker1: radiation, [1-9][0-9]* of ' 90
+command simulate.cancel
+wait-log '^Loudspeaker solve of Loudspeaker1 stopped$' 60
+wait-log '^Loudspeaker results of Loudspeaker1: closed box, .*; air and walls solved; radiation [1-9][0-9]* of '
+wait-idle
+mark
+command simulate.solve
+wait-log '^Loudspeaker solve of Loudspeaker1 finished$' 120
+expect-no-log '^Loudspeaker solving of Loudspeaker1: (air|walls|meshing_air|meshing_walls)$'
+wait-idle
+
+# 5. The pages of the results.
+mark
+command simulate.loudspeaker_results
+wait-log '^Command Loudspeaker Results started'
+mark
+qt-choice input_page 'Air and Walls'
+wait-log '^Loudspeaker picture of Loudspeaker1: air at [1-9][0-9]* Hz$'
+wait-log '^Panel Loudspeaker Results chart chart: '
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-air.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-air-dark.png'
+color-scheme light
+wait-idle
+mark
+qt-choice input_picture "Walls' Movement"
+wait-log '^Loudspeaker picture of Loudspeaker1: walls at [1-9][0-9]* Hz$'
+mark
+click-logged '^Panel Loudspeaker Results input animate at '
+wait-log '^Simulation animation: .* vertices$'
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-walls.png'
+color-scheme dark
+sleep 800
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-walls-dark.png'
+color-scheme light
+sleep 800
+mark
+click-logged '^Panel Loudspeaker Results input animate at '
+wait-log '^Simulation animation: stopped$'
+mark
+qt-choice input_page 'Radiation'
+wait-log '^Loudspeaker picture of Loudspeaker1: (around|on_the_box) at [1-9][0-9]* Hz$'
+wait-log '^Panel Loudspeaker Results chart chart: '
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-radiation.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-radiation-dark.png'
+color-scheme light
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Loudspeaker1$'
+wait-idle
+
+# 6. The crossover on the solved radiation, without a new solve. The parts by
+# hand, Linkwitz-Riley of order 2 at 8 ohm: L = 2R/w and C = 1/(2Rw), so 1.70 mH
+# and 6.63 uF at 1500 Hz (1.02 mH and 3.98 uF at the 2500 Hz a row starts with);
+# 8 dB less: 8(1-k) = 4.82 ohm and 8k/(1-k) = 5.29 ohm, k = 10^(-8/20).
+mark
+command simulate.loudspeaker_crossover
+wait-log '^Loudspeaker crossover panel: Loudspeaker1, 2 driver groups, 0 filters$'
+wait-log '^Panel Crossover chart chart: '
+wait-idle
+mark
+click-logged '^Panel Crossover add filters at '
+wait-log '^Crossover: added filters row 1$'
+wait-idle
+qt-choice input_filters.0.way 'Woofer:1'
+wait-log '^Panel Crossover placeholder filters[.]0[.]parts: 1[.]02.mH; 3[.]98.µF$'
+type-in '^Panel Crossover input filters[.]0[.]frequency at ' '1500'
+wait-log '^Panel Crossover placeholder filters[.]0[.]parts: 1[.]7.mH; 6[.]63.µF$'
+mark
+click-logged '^Panel Crossover add filters at '
+wait-log '^Crossover: added filters row 2$'
+wait-idle
+qt-choice input_filters.1.way 'Tweeter:1'
+qt-choice input_filters.1.kind 'High-Pass'
+type-in '^Panel Crossover input filters[.]1[.]frequency at ' '1500'
+wait-log '^Panel Crossover placeholder filters[.]1[.]parts: 6[.]63.µF; 1[.]7.mH$'
+mark
+click-logged '^Panel Crossover add filters at '
+wait-log '^Crossover: added filters row 3$'
+wait-idle
+qt-choice input_filters.2.way 'Tweeter:1'
+qt-choice input_filters.2.kind 'Level Reduction'
+type-in '^Panel Crossover input filters[.]2[.]reduction at ' '8'
+wait-log '^Panel Crossover placeholder filters[.]2[.]parts: 4[.]82.Ω; 5[.]29.Ω$'
+mark
+click-logged '^Panel Crossover add filters at '
+wait-log '^Crossover: added filters row 4$'
+wait-idle
+qt-choice input_filters.3.way 'Tweeter:1'
+qt-choice input_filters.3.kind 'Inverted Polarity'
+wait-log '^Panel Crossover chart chart: '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-crossover.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-crossover-dark.png'
+color-scheme light
+wait-idle
+mark
+button '^OK$'
+wait-log '^Loudspeaker crossover of Loudspeaker1 set$'
+wait-log '^Loudspeaker results of Loudspeaker1: closed box, .*; air and walls solved; radiation ([1-9][0-9]*) of \1$'
+wait-idle
+mark
+command simulate.loudspeaker_fit
+wait-log '^Command Fit to Target started'
+# The study has the usual target, which its values leave out: the panel shows it
+# as chosen, and Fit sends it.
+expect-input-text from '^200$'
+expect-input-text to '^15000$'
+expect-input-text slope '^0$'
+expect-choice-text resistors '^Sold: E24$'
+expect-choice-text coils '^Sold: E12$'
+expect-choice-text capacitors '^Sold: E12$'
+type-in '^Panel Fit to Target input from at ' '300'
+type-in '^Panel Fit to Target input to at ' '3000'
+click-logged '^Panel Fit to Target action fit[.]0 at '
+wait-log '^Loudspeaker fit of Loudspeaker1: [0-9.]+ dB before, [0-9.]+ dB fitted, [0-9.]+ dB sold$' 30
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-fit.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-fit-dark.png'
+color-scheme light
+wait-idle
+key Escape
+wait-idle
+mark
+command simulate.loudspeaker_crossover
+wait-log '^Loudspeaker crossover panel: Loudspeaker1, 2 driver groups, 4 filters$'
+click-logged '^Panel Crossover action bill[.]0 at '
+wait-log '^Loudspeaker parts of Loudspeaker1 listed: 6$'
+wait-idle
+# The fit gave the filters parts of their own. Another frequency is another
+# filter: at the first change already its parts are the worked-out ones again,
+# and the other filters keep theirs.
+expect-input-text filters.0.parts '^[0-9.]+; [0-9.]+$'
+mark
+type-in '^Panel Crossover input filters[.]0[.]frequency at ' '2500'
+key Tab
+wait-log '^Panel Crossover placeholder filters[.]0[.]parts: 1[.]02.mH; 3[.]98.µF$'
+expect-input-text filters.0.parts '^$'
+expect-input-text filters.1.parts '^[0-9.]+; [0-9.]+$'
+# The woofer's group taken out: the tweeter's filters stay the tweeter's, and the
+# woofer's asks for a group.
+mark
+reveal-widget remove_ways.0
+button '.*' remove_ways.0
+wait-log '^Crossover: removed ways row 1$'
+wait-idle
+expect-choice-text filters.1.way '^Tweeter:1$'
+expect-choice-text filters.0.way '^Choose a driver group$'
+key Escape
+wait-idle
+mark
+command simulate.loudspeaker_results
+wait-log '^Command Loudspeaker Results started'
+qt-choice input_page 'Crossover'
+wait-log '^Panel Loudspeaker Results chart chart: '
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-sum.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-loudspeaker-${MITCAD_TEST_LAYOUT}-sum-dark.png'
+color-scheme light
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept in the view: Loudspeaker1$'
+wait-idle
+
+# 7. The study's eye.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$'
+wait-log '^Browser eye Root/Simulation Studies/Loudspeaker1 at ' 30
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Loudspeaker1 at '
+wait-log '^Simulation results overlay: none$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Loudspeaker (settings|crossover) of [^ ]+ refused|Loudspeaker picture of [^ ]+ refused|Flow study query|Simulation solve [^ ]+ (refused|stopped)'

@@ -488,7 +488,7 @@ impl<K: Kernel> Document<K> {
 
     /// What the pick of a placement offers a component's mount frames.
     pub(super) fn pick_offers(&self, aim: &Aim<'_>) -> PickOffers {
-        let frames = self.frames_under(aim.target);
+        let frames = self.frames_in(&aim.path, aim.target);
         if let Some(found) = self.frame_picked(&frames, &aim.geometry) {
             let own = |hole| PickOffers {
                 ends: vec![PickedEnd::as_picked(Some(hole), None)],
@@ -519,20 +519,20 @@ impl<K: Kernel> Document<K> {
         let ends = match (class, &aim.geometry, on) {
             (TargetClass::Other(_), ..) => Vec::new(),
             (TargetClass::Plane, GeomRef::Face { face, .. }, Some(on)) => {
-                match renamed::face_for(&mut self.resolver(), on.shape, face) {
+                match renamed::face_for(&mut self.resolver(), (on.body, on.shape), face) {
                     Ok(face) => on.on_ring(aim, &face),
                     Err(_) => Vec::new(),
                 }
             }
             (TargetClass::Plane, ..) => Vec::new(),
             (TargetClass::Axis(..), GeomRef::Face { face, .. }, Some(on)) => {
-                match renamed::face_for(&mut self.resolver(), on.shape, face) {
+                match renamed::face_for(&mut self.resolver(), (on.body, on.shape), face) {
                     Ok(face) => on.on_face(aim, &face),
                     Err(_) => Vec::new(),
                 }
             }
             (TargetClass::Axis(_, Some(diameter)), GeomRef::Edge { edge, .. }, Some(on)) => {
-                match renamed::edge_for(&mut self.resolver(), on.shape, edge) {
+                match renamed::edge_for(&mut self.resolver(), (on.body, on.shape), edge) {
                     Ok(edge) => on.on_edge(aim, &edge, diameter / 2.0),
                     Err(_) => Vec::new(),
                 }

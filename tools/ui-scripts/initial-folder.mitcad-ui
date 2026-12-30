@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: MIT
+# Follow the initial folder (mitcad#7912), the first start of
+# tools/ui-initial-folder-test.sh: MitCad shows the untitled demo block; the
+# folders first, exports, others, second and copies are in ${MITCAD_TEST_WORK},
+# with others/plate.mitcad, a design with a drawing that MitCad has no first
+# save of.
+#   1. As reported: the block saved in first, exported to exports,
+#      plate.mitcad opened in another tab, back to the block.
+#   2. The preference off: Save As starts in others, Export in exports.
+#   3. The preference on: both start in first, Save As's Browse… and the other
+#      kinds of file Export offers too; canceled, nothing changes.
+#   4. plate.mitcad starts in its own folder, its drawing's exports too.
+#   5. A new design whose first save fails, then saved in second.
+#   6. The block saved as copies/block.mitcad and exported to exports again:
+#      the next ones still start in first; the new design starts in second.
+wait-idle
+
+# 1. The report's steps.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/first/block.mitcad'
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/first/block[.]mitcad$' 30
+wait-idle
+mark
+command file.export
+focus-dialog '^Export$'
+focus-widget exportPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/exports/block.step'
+key Return
+focus-main
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/exports/block[.]step: step, 1 body' 30
+wait-idle
+mark
+command file.open
+focus-dialog '^Open$'
+focus-widget openPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/others/plate.mitcad'
+key Return
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/others/plate[.]mitcad$' 30
+focus-document-path '${MITCAD_TEST_WORK}/first/block.mitcad'
+wait-idle
+
+# 2. Off, the default: each command's last folder.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/others/block.mitcad'
+key Escape
+expect-dialog-gone '^Save As$'
+focus-main
+command file.export
+focus-dialog '^Export$'
+expect-widget-property exportPath text '${MITCAD_TEST_WORK}/exports/block.step'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+expect-no-log 'initial folder'
+
+# 3. On: the folder of the first save.
+mark
+command tools.preferences.files
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property followInitialFolder checked false
+focus-widget followInitialFolder
+key space
+expect-widget-property followInitialFolder checked true
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: follow the initial folder on$'
+expect-setting documents/followInitialFolder true
+wait-idle
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/first/block.mitcad'
+mark
+button '^Browse' saveAsBrowse
+wait-log '^Dialog folder open: ${MITCAD_TEST_WORK:re}/first [(]the design.s initial folder[)]$'
+focus-dialog '^Save As$'
+expect-widget-property fileNameEdit text 'block.mitcad'
+key Escape
+expect-dialog-gone '^Save As$'
+focus-main
+command file.export
+focus-dialog '^Export$'
+expect-widget-property exportPath text '${MITCAD_TEST_WORK}/first/block.step'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+mark
+command view.export_snapshot
+wait-log '^Dialog folder export: ${MITCAD_TEST_WORK:re}/first [(]the design.s initial folder[)]$'
+focus-dialog '^Export Snapshot$'
+key Escape
+expect-dialog-gone '^Export Snapshot$'
+focus-main
+mark
+command view.export_turntable
+wait-log '^Dialog folder export: ${MITCAD_TEST_WORK:re}/first [(]the design.s initial folder[)]$'
+focus-dialog '^Export Turntable$'
+key Escape
+expect-dialog-gone '^Export Turntable$'
+focus-main
+mark
+command file.export_script
+wait-log '^Dialog folder export: ${MITCAD_TEST_WORK:re}/first [(]the design.s initial folder[)]$'
+focus-dialog '^Export Timeline as Script$'
+key Escape
+expect-dialog-gone '^Export Timeline as Script$'
+focus-main
+
+# 4. A design without a kept first save: the folder it is in.
+focus-document-path '${MITCAD_TEST_WORK}/others/plate.mitcad'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+mark
+command drawing.export_pdf
+wait-log '^Dialog folder export: ${MITCAD_TEST_WORK:re}/others [(]the design.s initial folder[)]$'
+focus-dialog '^Export Drawing$'
+key Escape
+expect-dialog-gone '^Export Drawing$'
+focus-main
+mark
+command drawing.export_drafting_dxf
+wait-log '^Dialog folder export: ${MITCAD_TEST_WORK:re}/others [(]the design.s initial folder[)]$'
+focus-dialog '^Export DXF with Model and Layouts$'
+key Escape
+expect-dialog-gone '^Export DXF with Model and Layouts$'
+focus-main
+
+# 5. A failed first save is no first folder.
+focus-document-path '${MITCAD_TEST_WORK}/first/block.mitcad'
+wait-idle
+mark
+key ctrl+n
+wait-log '^New document$' 30
+wait-idle
+mark
+command file.save_as
+focus-dialog '^Save As$'
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/gone/second.mitcad'
+key Return
+wait-log '^Could not save .*/gone/second[.]mitcad:' 30
+focus-dialog '^MitCad$'
+key Return
+focus-main
+expect-no-log '^Saved '
+mark
+command file.save_as
+focus-dialog '^Save As$'
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/second/second.mitcad'
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/second/second[.]mitcad$' 30
+wait-idle
+
+# 6. Saved and exported elsewhere, the first folder stays.
+focus-document-path '${MITCAD_TEST_WORK}/first/block.mitcad'
+wait-idle
+mark
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/first/block.mitcad'
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/copies/block.mitcad'
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/copies/block[.]mitcad$' 30
+wait-idle
+mark
+command file.export
+focus-dialog '^Export$'
+expect-widget-property exportPath text '${MITCAD_TEST_WORK}/first/block.step'
+focus-widget exportPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/exports/again.step'
+key Return
+focus-main
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/exports/again[.]step: step, 1 body' 30
+wait-idle
+command file.export
+focus-dialog '^Export$'
+expect-widget-property exportPath text '${MITCAD_TEST_WORK}/first/block.step'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+focus-document-path '${MITCAD_TEST_WORK}/second/second.mitcad'
+wait-idle
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/second/second.mitcad'
+key Escape
+expect-dialog-gone '^Save As$'
+focus-main
+expect-never 'TestDriver: FAIL'

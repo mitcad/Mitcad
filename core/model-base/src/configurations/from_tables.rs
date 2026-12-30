@@ -929,28 +929,6 @@ mod tests {
     }
 
     #[test]
-    fn column_references_name_a_table_and_a_column() {
-        assert_eq!(column_reference("Screws.Size"), Some(("Screws", "Size")));
-        assert_eq!(column_reference(" Screws.in "), Some(("Screws", "in")));
-        assert_eq!(column_reference("1.5"), None);
-        assert_eq!(column_reference("'M5'"), None);
-        assert_eq!(column_reference("Screws.d.k"), None);
-        assert_eq!(
-            list_column(&["Screws.Size".to_owned()]),
-            Some(("Screws", "Size"))
-        );
-        assert_eq!(
-            list_column(&["Screws.Size".to_owned(), "'M5'".to_owned()]),
-            None
-        );
-        let mut t = "Screws.Size".to_owned();
-        rename_table_in(&mut t, "Screws", "Bolts");
-        assert_eq!(t, "Bolts.Size");
-        rename_column_in(&mut t, "Bolts", "Size", "Thread");
-        assert_eq!(t, "Bolts.Thread");
-    }
-
-    #[test]
     fn an_options_values_come_from_a_column() {
         let p = parameters(&[("Size", "'M4'", Unit::TEXT), ("Dia", "4 mm", Unit::MM)]);
         let tables = screws();

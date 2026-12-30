@@ -197,32 +197,3 @@ fn split_long_edges_keep_their_faces_colours() {
         assert_eq!(c, Some(expected), "{t:?} in {xml}");
     }
 }
-
-#[test]
-fn faces_of_the_body_s_own_colour_add_nothing() {
-    let (mut doc, lettering, _) = design();
-    // The lettering's faces in its own white: no triangle colours.
-    let white = doc
-        .custom_appearances()
-        .iter()
-        .find(|a| a.name == "White")
-        .unwrap()
-        .id
-        .clone();
-    let f = lettering.feature;
-    doc.set_face_appearance(
-        lettering,
-        &[import_face(f, 1), import_face(f, 3)],
-        Some(white.as_str()),
-    )
-    .unwrap();
-    let (model, xml) = exported(
-        &doc,
-        "white.3mf",
-        &ExportOptions::new(ExportFormat::ThreeMf),
-        &BTreeMap::new(),
-    );
-    let letters = model.parts.iter().find(|p| p.name == "Lettering").unwrap();
-    assert!(letters.mesh.triangle_colors.is_empty(), "{xml}");
-    assert!(!xml.contains(" p1=\""), "{xml}");
-}

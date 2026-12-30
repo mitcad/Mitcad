@@ -46,7 +46,6 @@
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <Prs3d_ShadingAspect.hxx>
-#include <Prs3d_Text.hxx>
 #include <Prs3d_TextAspect.hxx>
 #include <Prs3d_ToolSphere.hxx>
 #include <PrsMgr_PresentationManager.hxx>
@@ -58,7 +57,6 @@
 #include <SelectMgr_Selection.hxx>
 #include <SelectMgr_SelectionType.hxx>
 #include <TopLoc_Location.hxx>
-#include <TCollection_ExtendedString.hxx>
 #include <V3d.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
@@ -68,6 +66,7 @@
 #include <gp_Vec.hxx>
 
 #include "../framework/Theme.hpp"
+#include "AxisLetters.hpp"
 #include "ViewCubeLabel.hpp"
 #include "ViewLighting.hpp"
 
@@ -406,6 +405,16 @@ public:
       return false;
     }
     m_labelHeight = percent;
+    SetToUpdate();
+    return true;
+  }
+
+  // The axes' letters as pictures (mitcad#7300); true when it changed.
+  bool setAxisPictures(bool pictures) {
+    if (pictures == m_axisPictures) {
+      return false;
+    }
+    m_axisPictures = pictures;
     SetToUpdate();
     return true;
   }
@@ -829,9 +838,8 @@ private:
       group->AddPrimitiveArray(shaft);
       const TCollection_AsciiString label = AxisLabel(part);
       if (datum->ToDrawLabels() && !label.IsEmpty()) {
-        occ::handle<Graphic3d_Group> labelGroup = prs->NewGroup();
         const gp_Pnt origin(warped(location.Translated(gp_Vec(direction) * (length + arrow)).XYZ()));
-        Prs3d_Text::Draw(labelGroup, datum->TextAspect(part), TCollection_ExtendedString(label), origin);
+        addAxisLetter(prs, datum->TextAspect(part), QString::fromUtf8(label.ToCString()), origin, m_axisPictures);
       }
     }
     occ::handle<Graphic3d_Group> group = prs->NewGroup();
@@ -861,6 +869,7 @@ private:
   occ::handle<Graphic3d_AspectFillArea3d> m_bevelAspect;
   int m_labelHeight = 100; // the names' height in percent (mitcad#3131)
   CubeStyle m_style = CubeStyle::Glass; // mitcad#4774
+  bool m_axisPictures = false; // the axes' letters (mitcad#7300)
   std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass, style, height and name
   ViewCubeFit m_fit; // frames a click's turn (mitcad#2684)
   std::shared_ptr<const CubeBodyMesh> m_body; // in the cube's place (mitcad#5825)
@@ -970,6 +979,11 @@ bool setViewCubeLabelHeight(AIS_ViewCube& cube, int percent) {
 bool setViewCubeStyle(AIS_ViewCube& cube, CubeStyle style) {
   auto* glass = dynamic_cast<GlassViewCube*>(&cube);
   return glass != nullptr && glass->setStyle(style);
+}
+
+bool setViewCubeAxisPictures(AIS_ViewCube& cube, bool pictures) {
+  auto* glass = dynamic_cast<GlassViewCube*>(&cube);
+  return glass != nullptr && glass->setAxisPictures(pictures);
 }
 
 void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {

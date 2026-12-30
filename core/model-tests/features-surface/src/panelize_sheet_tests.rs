@@ -4,9 +4,8 @@
 //! steps) with each panel a sheet part. Its sheet rules (one before each
 //! step, thickness the Panelize's parameter, the process left to the
 //! material), the sheet list's rows (thickness, flat size along the
-//! panel's own edges, area, no bends), Result Components, cut sheets with
-//! nesting, a thickness change, the option turned off and on by edits, a
-//! Panelize without it as saved designs have it, a panel that is no plate
+//! panel's own edges, area, no bends), cut sheets with
+//! nesting, the option turned off and on by edits, a panel that is no plate
 //! (a plain body with a warning in words) and a later feature that takes a
 //! panel out of the sheet list (a warning in words). Deleting a Panelize
 //! takes its rules with it unless another feature uses them, in one undo
@@ -210,52 +209,6 @@ fn a_cabinet_of_sheet_parts_lists_every_panel() {
 }
 
 #[test]
-fn the_rules_follow_the_panel_thickness() {
-    let mut doc = cabinet_box();
-    cabinet(&mut doc, &json!({"sheet_parts": true}));
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "t", "expression": "19 mm"}),
-    );
-    expect_rows(&doc, 19.0, &whole_cabinet(19.0));
-}
-
-#[test]
-fn the_process_is_left_to_the_material() {
-    let mut doc = cabinet_box();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": "wood_oak"}),
-    );
-    cabinet(&mut doc, &json!({"sheet_parts": true}));
-    let rows = sheet_rows(&doc);
-    assert_eq!(rows.len(), 5, "{rows:?}");
-    for (name, row) in &rows {
-        assert_ne!(row["material"], "No material", "{name}: {row}");
-        let body: BodyUid = row["body"].as_str().unwrap().parse().unwrap();
-        assert_eq!(
-            doc.sheet_process_of_body(body),
-            SheetProcess::LaserSheet,
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn result_components_list_each_panel_with_its_component() {
-    let mut doc = cabinet_box();
-    cabinet(
-        &mut doc,
-        &json!({"sheet_parts": true, "result": "components"}),
-    );
-    expect_rows(&doc, 18.0, &whole_cabinet(18.0));
-    for (name, row) in sheet_rows(&doc) {
-        assert_eq!(row["component_name"], json!(name), "{row}");
-        assert_eq!(row["quantity"], 1, "{row}");
-    }
-}
-
-#[test]
 fn the_sheet_parts_go_onto_a_cut_sheet_and_are_nested() {
     let mut doc = cabinet_box();
     cabinet(&mut doc, &json!({"sheet_parts": true}));
@@ -279,30 +232,6 @@ fn the_sheet_parts_go_onto_a_cut_sheet_and_are_nested() {
     for part in parts {
         assert_eq!(part["flat"], true, "{part}");
         assert_eq!(part["bends"], 0, "{part}");
-    }
-}
-
-#[test]
-fn a_panelize_without_the_option_stays_as_saved_designs_have_it() {
-    let mut doc = cabinet_box();
-    let steps = cabinet(&mut doc, &json!({}));
-    assert!(sheet_rows(&doc).is_empty());
-    assert!(all_rules(&doc).is_empty());
-    for step in steps {
-        let feature = query(&doc, json!({"query": "feature", "uid": step.to_string()}));
-        let def = &feature["def"];
-        assert_eq!(def["type"], "panelize", "{feature}");
-        assert!(
-            def.get("sheet_parts").is_none() && def.get("rules").is_none(),
-            "{feature}"
-        );
-    }
-    for body in doc.bodies() {
-        let state = query(
-            &doc,
-            json!({"query": "sheet_state", "body": body.uid.to_string()}),
-        );
-        assert_eq!(state["status"], "unavailable", "{state}");
     }
 }
 

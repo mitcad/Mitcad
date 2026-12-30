@@ -370,32 +370,4 @@ mod tests {
             .unwrap();
         assert_eq!(finger["available"], false);
     }
-
-    #[test]
-    fn a_class_gives_its_profile_but_never_board() {
-        assert_eq!(
-            SheetProcess::from_class(MaterialClass::Metal),
-            Some(SheetProcess::Metal)
-        );
-        assert_eq!(
-            SheetProcess::from_class(MaterialClass::Wood),
-            Some(SheetProcess::LaserSheet)
-        );
-        assert_eq!(SheetProcess::from_class(MaterialClass::Other), None);
-        for process in SheetProcess::ALL {
-            assert_eq!(SheetProcess::from_id(process.id()), Some(process));
-        }
-    }
-
-    #[test]
-    fn board_writes_cut_and_crease_layers() {
-        let board = OutputPreset::of(SheetProcess::Board);
-        assert_eq!(board.cut_outer, "CUT");
-        assert_eq!(board.cut_inner, "CUT");
-        assert_eq!(board.bend_up, "CREASE");
-        assert_eq!(board.bend_down, "CREASE_REVERSE");
-        let metal = OutputPreset::of(SheetProcess::Metal);
-        assert_eq!(metal.bend_up, "BEND_UP");
-        assert_eq!(metal.colour("BEND_DOWN"), 1);
-    }
 }

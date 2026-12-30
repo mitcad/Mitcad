@@ -41,7 +41,7 @@ root=$(cd "$here/.." && pwd)
 test_time_scale_read || exit 2
 PART_LIMIT=$((900 * TIME_SCALE))
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-joint-holder-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-joint-holder-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 reported_in_zip github-344 "$work"
 

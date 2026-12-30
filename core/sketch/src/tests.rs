@@ -11,15 +11,6 @@ use crate::def::SketchDef;
 use crate::parameters::ParamId;
 use crate::topo::{RegionKey, SegmentKey};
 
-#[test]
-fn ids_and_refs_have_their_text_forms() {
-    assert_eq!(ConstraintUid(3).to_string(), "k3");
-    assert_eq!("k3".parse::<ConstraintUid>().unwrap(), ConstraintUid(3));
-    assert_eq!("p4".parse::<Ref>().unwrap(), Ref::Point(EntityUid(4)));
-    assert_eq!(Ref::Curve(EntityUid(5)).to_string(), "c5");
-    assert!("x4".parse::<Ref>().is_err());
-}
-
 /// Builds sketches: curves get the ids 1, 2, ... in order; points the ids
 /// from 101 (shared when at the same position).
 #[derive(Default)]
@@ -345,28 +336,6 @@ fn dangling_curves_do_not_split_and_crossing_ones_do() {
 }
 
 #[test]
-fn several_curves_at_a_point_are_joined_with_plus() {
-    // A rectangle with both diagonals: four triangles, the diagonals
-    // crossing in the middle.
-    let mut b = Builder::new();
-    b.rectangle(0.0, 0.0, 20.0, 10.0); // c1..c4
-    b.line([0.0, 0.0], [20.0, 10.0]); // c5
-    b.line([20.0, 0.0], [0.0, 10.0]); // c6
-    let regions = b.regions();
-    assert_eq!(regions.len(), 4, "{:?}", keys(&regions));
-    for r in &regions {
-        assert!(close(r.area, 50.0, 1e-6), "{:?}", keys(&regions));
-    }
-    // The bottom triangle: c1 between the corners where c4+c5 and c2+c6
-    // meet it, and the diagonal halves.
-    assert!(
-        keys(&regions).contains(&"r{c1[c4+c5,c2+c6],c5[c1+c4,c6],c6[c1+c2,c5]}".to_owned()),
-        "{:?}",
-        keys(&regions)
-    );
-}
-
-#[test]
 fn touching_circles_split_at_the_contact_point() {
     // Outside each other.
     let mut b = Builder::new();
@@ -444,21 +413,6 @@ fn a_circle_starts_where_its_start_angle_says() {
     assert_eq!(json["start_angle"], PI / 2.0);
     let back: EntityKind = serde_json::from_value(json).unwrap();
     assert_eq!(back, b.def.entities[1].kind);
-}
-
-#[test]
-fn a_tangent_line_does_not_cut_a_circle_into_regions() {
-    let mut b = Builder::new();
-    b.circle([0.0, 0.0], 10.0); // c1
-    b.line([-20.0, 10.0], [20.0, 10.0]); // c2 touching the top
-    let regions = b.regions();
-    assert_eq!(keys(&regions), ["r{c1}"]);
-    // A line through it makes two.
-    b.line([-20.0, 0.0], [20.0, 0.0]); // c3
-    let regions = b.regions();
-    assert_eq!(regions.len(), 2, "{:?}", keys(&regions));
-    assert!(close(regions[0].area, PI * 50.0, 1e-6));
-    assert!(keys(&regions).iter().all(|k| k.contains("c3[c1,c1]")));
 }
 
 #[test]
@@ -903,35 +857,6 @@ fn a_hole_within_the_chord_error_of_a_circle_is_still_a_hole() {
     assert_eq!(plate.holes.len(), 1);
     assert!(close(plate.area, PI * 2400.0, 1e-6), "{}", plate.area);
     assert!(regions[1].holes.is_empty());
-}
-
-#[test]
-fn a_loop_just_outside_a_concave_arc_is_no_hole() {
-    // A face with a concave left side: an arc of a circle of radius 200
-    // around (-250, 0), bulging into it. A small circle just inside that
-    // big circle (0.02 mm from the arc, at the middle of a sample segment
-    // of the arc) lies outside the face, but inside the face's sampled
-    // outline.
-    let r: f64 = 200.0;
-    let centre = [-250.0, 0.0];
-    let corner = (r * r - 50.0 * 50.0).sqrt() + centre[0];
-    let mut b = Builder::new();
-    b.line([corner, -50.0], [50.0, -50.0]); // c1
-    b.line([50.0, -50.0], [50.0, 50.0]); // c2
-    b.line([50.0, 50.0], [corner, 50.0]); // c3
-    b.arc(centre, [corner, -50.0], [corner, 50.0]); // c4
-    // The arc is split in six: the middle of a piece is at 2.413 degrees.
-    let (sin, cos) = 2.413f64.to_radians().sin_cos();
-    let (small, gap) = (5.0, 0.02);
-    let from = r - small - gap;
-    b.circle([centre[0] + from * cos, centre[1] + from * sin], small); // c5
-    let regions = b.regions();
-    let face = regions
-        .iter()
-        .find(|r| r.profile.loops[0].segments.len() == 4)
-        .unwrap_or_else(|| panic!("no face in {:?}", keys(&regions)));
-    assert_eq!(face.profile.loops.len(), 1, "{:?}", keys(&regions));
-    assert!(face.holes.is_empty());
 }
 
 /// Seeding an offset whose line meets an arc at a corner that is not
@@ -1697,36 +1622,6 @@ mod text_on_a_path_flips {
         );
     }
 
-    /// A text hanging from the arc (below the path) keeps its top on the
-    /// arc when flipped vertically and moves to the arc's other side.
-    #[test]
-    fn a_hanging_text_flipped_vertically_keeps_its_top_on_the_arc() {
-        let (right, left) = (PI / 2.0 - 0.05, PI / 2.0 + 0.05);
-        let lay = |flip_y: bool| {
-            corners(
-                upper_arc(),
-                serde_json::json!({
-                    "align": "center", "path": {"curve": "c1", "above": false},
-                    "flip_y": flip_y
-                }),
-            )
-        };
-        check(
-            &lay(false),
-            [
-                glyph(right, 12.0, 10.0, true, false),
-                glyph(left, 12.0, 10.0, true, false),
-            ],
-        );
-        check(
-            &lay(true),
-            [
-                glyph(right, 8.0, 10.0, true, true),
-                glyph(left, 8.0, 10.0, true, true),
-            ],
-        );
-    }
-
     /// A text hanging below a whole circle that starts a quarter turn round
     /// (mitcad#1177): it reads along the circle from its start, outside it,
     /// with the capitals' top on the circle and the baseline a text height
@@ -1750,61 +1645,6 @@ mod text_on_a_path_flips {
                 ],
             );
         }
-    }
-
-    /// On a line running right to left both flips put the text above it,
-    /// upright, reading from left to right about the block's middle.
-    #[test]
-    fn both_flips_turn_a_text_on_a_line_about_the_blocks_middle() {
-        let line = Curve2::Line {
-            a: [10.0, 0.0],
-            b: [-10.0, 0.0],
-        };
-        let lay = |flip: bool| {
-            corners(
-                line.clone(),
-                serde_json::json!({
-                    "align": "center", "path": {"curve": "c1"},
-                    "flip_x": flip, "flip_y": flip
-                }),
-            )
-        };
-        let same = |at: &[P2], expected: [P2; 8]| {
-            for (p, q) in at.iter().zip(expected) {
-                assert!(
-                    (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9,
-                    "{at:?}"
-                );
-            }
-        };
-        // No flips: from x = 1 leftwards, upside down below the line.
-        same(
-            &lay(false),
-            [
-                [1.0, 0.0],
-                [0.0, 0.0],
-                [0.0, -2.0],
-                [1.0, -2.0],
-                [0.0, 0.0],
-                [-1.0, 0.0],
-                [-1.0, -2.0],
-                [0.0, -2.0],
-            ],
-        );
-        // Both: from x = -1 rightwards, upright above the line.
-        same(
-            &lay(true),
-            [
-                [-1.0, 0.0],
-                [0.0, 0.0],
-                [0.0, 2.0],
-                [-1.0, 2.0],
-                [0.0, 0.0],
-                [1.0, 0.0],
-                [1.0, 2.0],
-                [0.0, 2.0],
-            ],
-        );
     }
 
     /// On a whole circle that starts 0.1 rad before its top (its

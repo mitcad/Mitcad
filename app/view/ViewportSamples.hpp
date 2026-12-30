@@ -223,4 +223,26 @@ inline ViewportSamples viewportSamples(const QString& aa, const QString& vendor,
   return chosen;
 }
 
+// MITCAD_VIEWPORT_SCALE (mitcad#7624), for a UI test that reads no pixels of
+// the view: the part of the view's width and height that OCCT draws the
+// scene at (Graphic3d_RenderingParams::RenderResolutionScale), stretched to
+// the view's size. The view's size, its camera, its picks and the places it
+// logs are the same as without it; on a software renderer a frame costs
+// less, above all in the Floating layout, whose view is as large as the
+// window. From 0.1 to 1, 1 when the variable is not set; below 1 OCCT draws
+// without samples. Null for another value (at 0 nothing could be drawn).
+inline std::optional<float> viewportScale(const QString& value) {
+  const QString text = value.trimmed();
+  if (text.isEmpty()) {
+    return 1.0F;
+  }
+  bool number = false;
+  const float scale = text.toFloat(&number);
+  // Written so that a NaN is refused too.
+  if (!number || !(scale >= 0.1F && scale <= 1.0F)) {
+    return std::nullopt;
+  }
+  return scale;
+}
+
 } // namespace mitcad

@@ -67,6 +67,7 @@
 #include "Autosave.hpp"
 #include "DesignFileWatch.hpp"
 #include "DiskChange.hpp"
+#include "LinkLines.hpp"
 #include "LinkedFiles.hpp"
 #include "LockController.hpp"
 #include "RemoteController.hpp"
@@ -82,6 +83,13 @@ QString fileNameOf(const QString& path) { return QFileInfo(path).fileName(); }
 bool documentModified(const Document& document) {
   const QByteArray query = compactJson({{QStringLiteral("query"), QStringLiteral("document")}});
   return parseObject(document.query(rustStr(query))).value(QStringLiteral("modified")).toBool();
+}
+
+// Whether somebody changed it, beyond the names its opening took from
+// linked designs (mitcad#7823).
+bool documentEdited(const Document& document) {
+  const QByteArray query = compactJson({{QStringLiteral("query"), QStringLiteral("document")}});
+  return editedByUser(parseObject(document.query(rustStr(query))));
 }
 
 // The file's content (fileDigest); empty when it cannot be read.
@@ -392,11 +400,13 @@ void MainWindow::editInPlace(const QString& component) {
     }
   }
   if (file.isEmpty() || !QFileInfo::exists(file)) {
-    showWarning(tr("%1 is not there (%2).").arg(fileNameOf(file), QDir::toNativeSeparators(file)));
+    showFileStatus(tr("%1 is not there (%2).").arg(fileNameOf(file), QDir::toNativeSeparators(file)),
+                   NoticeLevel::Warning, {file});
     return;
   }
   if (!QFileInfo(file).isWritable()) {
-    showError(tr("%1 is read-only. Open the linked design to view it.").arg(fileNameOf(file)));
+    showFileStatus(tr("%1 is read-only. Open the linked design to view it.").arg(fileNameOf(file)),
+                   NoticeLevel::Error, {file});
     return;
   }
   // The linked design takes this one's place in the window (mitcad#6418).
@@ -500,7 +510,8 @@ void MainWindow::editInPlace(const QString& component) {
     QFile read(file);
     if (!read.open(QIODevice::ReadOnly)) {
       releaseInPlaceLock(file);
-      showError(tr("Could not open %1: %2").arg(fileNameOf(file), read.errorString()));
+      showFileStatus(tr("Could not open %1: %2").arg(fileNameOf(file), read.errorString()), NoticeLevel::Error,
+                     {file});
       return;
     }
     json = read.readAll();
@@ -516,6 +527,7 @@ void MainWindow::editInPlace(const QString& component) {
                    {QStringLiteral("holder"), documentName()},
                    {QStringLiteral("path"), QFileInfo(m_filePath).absoluteFilePath()}});
   QJsonObject begun;
+  QJsonObject followed; // what following the links of a file read here did
   QString failure;
   bool done = false;
   try {
@@ -526,12 +538,14 @@ void MainWindow::editInPlace(const QString& component) {
         useResultStore(*document, fileNameOf(file));
         {
           const AttachedJob attached(*document, job);
-          reportLinkedDesigns(parseObject(document->command(rustStr(links))), fileNameOf(file));
+          followed = parseObject(document->command(rustStr(links)));
+          reportLinkedDesigns(followed, fileNameOf(file));
           document->command(rustStr(recompute));
         }
-        // As read: its design file's (P8); not marked (logged,
-        // mitcad#4281), it shows as changed.
-        markSavedState(*document, fileNameOf(file));
+        // As read: its design file's (P8), but for names that went for
+        // those of its own linked designs (mitcad#7823); not marked
+        // (logged, mitcad#4281), it shows as changed.
+        markOpenedState(*document, followed, fileNameOf(file));
         linked.emplace(std::move(document));
       }
       job.setStage(tr("Showing the assembly around %1").arg(name));
@@ -602,6 +616,19 @@ void MainWindow::editInPlace(const QString& component) {
                                 tab ? QStringLiteral("from its tab")
                                                                  : QStringLiteral("read"))
                            .arg(begun.value(QStringLiteral("bodies")).toArray().size());
+  // Why it is modified before any edit (mitcad#7823): the names taken, in
+  // the log and the message history; the band keeps Finish.
+  if (!followed.value(QStringLiteral("names_replaced")).toArray().isEmpty()) {
+    const QJsonArray messages = followed.value(QStringLiteral("messages")).toArray();
+    for (const QJsonValue& message : messages) {
+      qInfo().noquote() << logname::text(agentText(message.toString()));
+    }
+    for (const LinkLine& line : linkLines(messages)) {
+      if (line.level == NoticeLevel::Information) {
+        showStatus(line.text, line.level);
+      }
+    }
+  }
   showActionStatus(tr("Editing shared source %1. Saving it affects other assemblies that link it. "
                       "Geometry picked from this assembly is fixed at its current position, unless Project "
                       "links it with Link to Assembly.")
@@ -698,11 +725,12 @@ bool MainWindow::finishInPlace(bool discard, bool keepPending) {
   m_inPlaceHolder.reset();
   m_inPlaceOccurrence.clear();
   const bool unsaved = documentModified(*linked);
+  const bool edited = documentEdited(*linked);
   const QPointer<MainWindow> tab = m_inPlaceTab;
   m_inPlaceTab = nullptr;
   if (tab) {
     tab->returnFromInPlace(std::move(linked));
-  } else if (unsaved && keepPending) {
+  } else if (edited && keepPending) {
     m_inPlaceKept.emplace(std::move(linked));
     m_inPlaceKeptFile = m_inPlaceFile;
     m_inPlaceKeptBase = m_inPlaceBase;
@@ -733,7 +761,7 @@ bool MainWindow::finishInPlace(bool discard, bool keepPending) {
     showWarning(tr("Finish Edit in Place was canceled before %1 took the saved changes; Update Link brings them in.")
                     .arg(m_inPlaceName));
   } else if (answer.value(QStringLiteral("changed")).toBool()) {
-    showLinkMessages(answer.value(QStringLiteral("messages")).toArray());
+    showLinkMessages(answer.value(QStringLiteral("messages")).toArray(), QJsonArray());
   } else {
     showHint(tr("Edit in Place of %1 finished.").arg(m_inPlaceName));
   }
@@ -804,6 +832,13 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
   const QScopedValueRollback<bool> saving(m_savingSource, true);
   m_sourceSaveProblem.clear();
   const QString name = fileNameOf(file);
+  // Its folder renamed or removed meanwhile (mitcad#7821), as Save says it.
+  if (const QString folder = QFileInfo(file).absolutePath(); !QFileInfo(folder).isDir()) {
+    showError(tr("Could not save %1:\n%2")
+                  .arg(QDir::toNativeSeparators(file),
+                       tr("The folder %1 does not exist.").arg(QDir::toNativeSeparators(folder))));
+    return false;
+  }
   // What the design's file has that this MitCad did not read (fields a
   // newer MitCad wrote, mitcad#1132; a CAM section it could not read,
   // mitcad#2581): writing over the file drops it, so it asks first as Save
@@ -1212,7 +1247,7 @@ MainWindow* MainWindow::inPlaceEditorOf(const QString& path) {
 bool MainWindow::inPlaceModifiedFor(const QString& path) {
   MainWindow* editor = inPlaceEditorOf(path);
   // While a job computes the document it is not read: taken as changed.
-  return editor != nullptr && (editor->modelBusy() || editor->isModified());
+  return editor != nullptr && (editor->modelBusy() || editor->hasOwnChanges());
 }
 
 bool MainWindow::endInPlaceFor(const QString& path, InPlaceEnd how) {
@@ -1234,8 +1269,10 @@ bool MainWindow::endInPlaceFor(const QString& path, InPlaceEnd how) {
     return false;
   }
   bool modified = false;
+  bool openingOnly = false; // changed by its opening alone: nothing to save or keep (mitcad#7823)
   try {
-    modified = documentModified(idleDocument());
+    modified = documentEdited(idleDocument());
+    openingOnly = !modified && documentModified(idleDocument());
   } catch (const std::exception& e) {
     showError(tr("%1 is not released: %2").arg(name, errorText(e)));
     return false;
@@ -1254,7 +1291,7 @@ bool MainWindow::endInPlaceFor(const QString& path, InPlaceEnd how) {
     showSourceSaveProblem();
     return finished;
   }
-  return finishInPlace(how == InPlaceEnd::Discard, how == InPlaceEnd::Keep);
+  return finishInPlace(how == InPlaceEnd::Discard || openingOnly, how == InPlaceEnd::Keep);
 }
 
 void MainWindow::dropKeptInPlaceEdits() {

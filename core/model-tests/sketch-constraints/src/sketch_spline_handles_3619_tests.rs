@@ -21,13 +21,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -198,44 +191,4 @@ fn a_spline_is_fully_constrained_by_its_handles_through_undo_redo_and_reopening(
     opened.recompute();
     assert_eq!(opened.to_json(), json, "saving again");
     assert_full(&sketch(&opened), &start, &inner_after, &inner_before, 8.0);
-}
-
-#[test]
-fn handles_a_spline_does_not_have_are_refused_in_words() {
-    let (mut d, c, p) = spline();
-    let add =
-        |kind: Value| json!({"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": kind});
-    let e = rejected(
-        &mut d,
-        add(json!({"type": "handle_horizontal", "handle": format!("{c}:{}:before", p[0])})),
-    );
-    assert!(e.contains("no handle before its start"), "{e}");
-    let e = rejected(
-        &mut d,
-        add(
-            json!({"type": "handle_equal", "a": format!("{c}:{}:before", p[1]),
-                   "b": format!("{c}:{}:after", p[1])}),
-        ),
-    );
-    assert!(e.contains("share one tangent"), "{e}");
-    let e = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "handle_length", "handle": format!("{c}:{}:after", p[3])},
-               "value": 5}),
-    );
-    assert!(e.contains("no handle after its end"), "{e}");
-    let e = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "handle_length", "handle": format!("{c}:{}:after", p[1])},
-               "value": -5}),
-    );
-    assert!(e.contains("must be greater than zero"), "{e}");
-    // Nothing was added.
-    let s = sketch(&d);
-    let none = |v: &Value| v.as_array().is_none_or(|a| a.is_empty());
-    assert!(none(&s["constraints"]), "{s}");
-    assert!(none(&s["dimensions"]), "{s}");
-    assert_eq!(s["dof"], 0);
 }

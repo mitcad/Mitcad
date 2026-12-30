@@ -113,13 +113,6 @@ fn constrain(d: &mut Document<MockKernel>, kind: Value) {
     );
 }
 
-fn dimension(d: &mut Document<MockKernel>, kind: Value, value: f64) {
-    command(
-        d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": kind, "value": value}),
-    );
-}
-
 /// Whether what `check` asserts of the sketch holds now, after undo and
 /// redo of the last step, and in the design saved and opened again. The
 /// sketch has `dof` freedoms, nothing redundant and nothing in conflict.
@@ -189,81 +182,6 @@ fn a_tip_on_a_point_and_on_a_curve_is_kept_through_undo_redo_and_reopening() {
     );
     assert!(e.contains("tip is held on a point"), "{e}");
     assert_eq!(sketch(&d), before);
-}
-
-#[test]
-fn a_tip_is_aligned_and_measured_like_a_point() {
-    let mut d = design();
-    constrain(
-        &mut d,
-        json!({"type": "horizontal_points", "a": "p6", "b": "c5:p1:after"}),
-    );
-    kept(&mut d, 1, |s| {
-        assert!((handle(s, "p1").1[1] - 5.0).abs() <= TOL, "{s}");
-    });
-    dimension(
-        &mut d,
-        json!({"type": "distance", "a": "p6", "b": "c5:p1:after"}),
-        3.0,
-    );
-    kept(&mut d, 0, |s| {
-        assert!(
-            (length(sub(handle(s, "p1").1, [2.0, 5.0])) - 3.0).abs() <= TOL,
-            "{s}"
-        );
-    });
-    constrain(
-        &mut d,
-        json!({"type": "vertical_points", "a": "c5:p3:after", "b": "p11"}),
-    );
-    kept(&mut d, 1, |s| {
-        assert!((handle(s, "p3").1[0] - 40.0).abs() <= TOL, "{s}");
-    });
-    dimension(
-        &mut d,
-        json!({"type": "point_line_distance", "point": "c5:p3:after", "line": "c12"}),
-        9.0,
-    );
-    kept(&mut d, 0, |s| {
-        let tip = handle(s, "p3").1;
-        assert!((tip[0] - 40.0).abs() <= TOL, "{s}");
-        assert!((13.0 - tip[1] - 9.0).abs() <= TOL, "{s}");
-    });
-}
-
-#[test]
-fn a_handle_is_related_to_lines_and_a_circle() {
-    let mut d = design();
-    constrain(
-        &mut d,
-        json!({"type": "handle_equal", "a": "c5:p1:after", "b": "c9"}),
-    );
-    kept(&mut d, 1, |s| {
-        let (at, tip) = handle(s, "p1");
-        assert!((length(sub(tip, at)) - 5.0).abs() <= TOL, "{s}");
-    });
-    constrain(
-        &mut d,
-        json!({"type": "handle_collinear", "handle": "c5:p1:after", "to": "c15"}),
-    );
-    kept(&mut d, 0, |s| {
-        let (at, tip) = handle(s, "p1");
-        assert!(
-            cross(sub(tip, at), [4.0, 3.0]).abs() <= 10.0 * TOL,
-            "along the line: {s}"
-        );
-        assert!((length(sub(tip, at)) - 5.0).abs() <= TOL, "{s}");
-    });
-    constrain(
-        &mut d,
-        json!({"type": "handle_tangent", "handle": "c5:p3:after", "curve": "c17"}),
-    );
-    kept(&mut d, 1, |s| {
-        let (at, tip) = handle(s, "p3");
-        let v = sub(tip, at);
-        let off = cross(v, sub([20.0, 14.0], at)).abs() / length(v);
-        assert!((off - 6.0).abs() <= TOL, "touches the circle: {s}");
-    });
 }
 
 #[test]

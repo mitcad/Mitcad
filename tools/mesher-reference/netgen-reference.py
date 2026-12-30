@@ -34,6 +34,15 @@ results MitCad's own meshes are held to. A body the study cannot be solved on
 it has no results stands in index.json as "no_results" and is printed again at
 the end (mitcad#7318).
 
+When the study has changed and the meshes have not, solve on them again
+(mitcad#7358; Netgen is not needed, any Python 3 runs it):
+
+    python3 -I tools/mesher-reference/netgen-reference.py --again <mitcad-cli> <out folder> [name ...]
+
+The folder is one the tool wrote, with its *.mesh.json files. The results of
+every body, or of those named, are written anew, and index.json with them;
+everything else stays as it is.
+
 Each <name>.json: the tool and its version, the STEP file and its SHA-256,
 the element size, the element and node counts, the faces of the body and
 how many of them the mesh has triangles on, the mesh's volume and the
@@ -229,6 +238,57 @@ def mesh_body(step, size, body):
     }
 
 
+def solve_case(cli, out, case):
+    """Writes the finite element results of the body `case` of index.json on
+    its stored mesh (mitcad#5180) and names them in it; or says there why it
+    has none. Returns that, or None."""
+    for key in ("results", "results_sha256", "no_results"):
+        case.pop(key, None)
+    work = os.path.join(out, "work")
+    os.makedirs(work, exist_ok=True)
+    solved, why = solved_on(cli, work, os.path.join(out, case["step"]), case["max_size"],
+                            case.get("body"), os.path.join(out, case["mesh"]))
+    if solved is None:
+        case["no_results"] = why
+        return why
+    results = os.path.join(out, case["name"] + ".results.json")
+    write_json(results, solved)
+    case.update({"results": case["name"] + ".results.json", "results_sha256": sha256(results)})
+    return None
+
+
+def print_unsolved(cases):
+    unsolved = [f"{case['name']}: {case['no_results']}" for case in cases if "no_results" in case]
+    print(f"finite element results of {len(cases) - len(unsolved)} of {len(cases)} bodies")
+    for line in unsolved:
+        print(f"  no results: {line}")
+
+
+def solve_again(cli, out, names):
+    """The --again run: the results on the meshes the folder holds."""
+    index = os.path.join(out, "index.json")
+    with open(index, encoding="utf-8") as f:
+        written = json.load(f)
+    unknown = set(names) - {case["name"] for case in written["cases"]}
+    if unknown:
+        raise SystemExit(f"index.json has no body {', '.join(sorted(unknown))}")
+    chosen = [case for case in written["cases"] if not names or case["name"] in names]
+    # Every mesh is looked at before the first result is written over.
+    for case in chosen:
+        for file, expected in ((case["step"], case["sha256"]), (case["mesh"], case["mesh_sha256"])):
+            path = os.path.join(out, file)
+            if not os.path.exists(path) or sha256(path) != expected:
+                raise SystemExit(f"{path} is missing or not the file index.json names")
+    for case in chosen:
+        why = solve_case(cli, out, case)
+        print(f"{case['name']}: " + (f"no results: {why}" if why else "solved"), flush=True)
+    written["not_stored"] = NOT_STORED
+    write_json(index, written)
+    print_unsolved(written["cases"])
+    print(f"index.json SHA-256 {sha256(index)}")
+    return 0
+
+
 def write_json(path, value):
     with open(path, "w", encoding="utf-8") as g:
         json.dump(value, g, indent=1, sort_keys=True)
@@ -236,6 +296,8 @@ def write_json(path, value):
 
 
 def main(argv):
+    if len(argv) >= 4 and argv[1] == "--again":
+        return solve_again(argv[2], argv[3], argv[4:])
     cli = None
     if len(argv) == 5 and argv[1] == "--cli":
         cli = argv[2]
@@ -247,7 +309,6 @@ def main(argv):
     base = os.path.dirname(os.path.abspath(listing))
     os.makedirs(out, exist_ok=True)
     cases = []
-    unsolved = []
     with open(listing, encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
@@ -276,24 +337,13 @@ def main(argv):
                 case["body"] = body
             # The finite element results on Netgen's mesh (mitcad#5180).
             if cli is not None:
-                work = os.path.join(out, "work")
-                os.makedirs(work, exist_ok=True)
-                solved, why = solved_on(cli, work, source, size, body, mesh_file)
-                if solved is None:
-                    case["no_results"] = why
-                    unsolved.append(f"{name}: {why}")
-                else:
-                    results = os.path.join(out, name + ".results.json")
-                    write_json(results, solved)
-                    case.update({"results": name + ".results.json", "results_sha256": sha256(results)})
+                solve_case(cli, out, case)
             cases.append(case)
             print(f"{name}: {result['elements']} elements, worst radius ratio "
                   f"{result['quality']['min_radius_ratio']:.3f}, {result['faces_meshed']} of "
                   f"{result['faces']} faces meshed")
     if cli is not None:
-        print(f"finite element results of {len(cases) - len(unsolved)} of {len(cases)} bodies")
-        for line in unsolved:
-            print(f"  no results: {line}")
+        print_unsolved(cases)
     index = os.path.join(out, "index.json")
     write_json(index, {"tool": "netgen", "cases": cases, "not_stored": NOT_STORED})
     print(f"index.json SHA-256 {sha256(index)}")

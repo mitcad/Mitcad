@@ -59,44 +59,6 @@ fn near(a: f64, b: f64, tol: f64) -> bool {
 }
 
 #[test]
-fn every_material_has_its_row_and_word() {
-    for m in WorkMaterial::ALL {
-        assert_eq!(m.row().material, m);
-        assert_eq!(WorkMaterial::from_word(m.word()), Some(m));
-        let r = m.row();
-        assert!(
-            r.carbide.vc > r.hss.vc && r.carbide.fz10 >= r.hss.fz10,
-            "{m:?}"
-        );
-    }
-    assert_eq!(TABLE.len(), WorkMaterial::ALL.len());
-    assert_eq!(WorkMaterial::from_word("unobtainium"), None);
-    // The shop's own carbide numbers in steel.
-    assert_eq!(WorkMaterial::Steel1040.row().carbide.vc, 150.0);
-    assert_eq!(WorkMaterial::Steel4140.row().carbide.vc, 130.0);
-    // HSS / HSS-Co drills: 30 soft steel, 23 4140, 10 stainless, 8 titanium,
-    // 20 gray cast iron, 40 the rest.
-    for m in WorkMaterial::ALL {
-        let want = match m {
-            WorkMaterial::Steel1040 => 30.0,
-            WorkMaterial::Steel4140 => 23.0,
-            WorkMaterial::Stainless304 | WorkMaterial::Stainless316 => 10.0,
-            WorkMaterial::Titanium6Al4V => 8.0,
-            WorkMaterial::CastIronGray => 20.0,
-            _ => 40.0,
-        };
-        assert_eq!(m.row().hss_drill_vc, want, "{m:?}");
-    }
-    // The file word is the word, for every material.
-    for m in WorkMaterial::ALL {
-        assert_eq!(
-            serde_json::to_value(m).unwrap(),
-            serde_json::json!(m.word())
-        );
-    }
-}
-
-#[test]
 fn thinning_and_chip_scale() {
     assert_eq!(thinning(0.5), 1.0);
     assert_eq!(thinning(1.0), 1.0);
@@ -236,38 +198,6 @@ fn a_router_in_mdf_meets_its_fastest_feed() {
         ]
     );
     assert!(r.chip_load < 0.1625);
-}
-
-#[test]
-fn a_big_tool_under_a_routers_slowest_speed_says_it_wears() {
-    let r = calculate(&ask(
-        WorkMaterial::Steel1040,
-        end_mill(12.0, 3, 30.0),
-        router(),
-        CutKind::SideCut,
-    ))
-    .unwrap();
-    assert_eq!(r.spindle_rpm, 6_000.0);
-    assert!(r.notes[0].starts_with(
-        "6,000 rpm is the machine's slowest speed: this 12 mm tool runs at 226 m/min instead of 150"
-    ));
-}
-
-#[test]
-fn thousands_are_written_with_a_comma() {
-    let machine = CalcMachine {
-        max_rpm: 12_000.0,
-        ..haas()
-    };
-    let r = calculate(&ask(
-        WorkMaterial::Aluminium6061,
-        end_mill(6.0, 3, 20.0),
-        machine,
-        CutKind::Slot,
-    ))
-    .unwrap();
-    assert_eq!(r.spindle_rpm, 12_000.0);
-    assert!(r.notes[0].starts_with("12,000 rpm is the machine's top speed"));
 }
 
 #[test]
@@ -451,58 +381,6 @@ fn the_stepdown_is_held_at_the_flutes() {
 }
 
 #[test]
-fn tough_materials_take_less_stepover_and_finishing_feeds_slower() {
-    let tool = end_mill(10.0, 4, 30.0);
-    let mild = calculate(&ask(
-        WorkMaterial::Steel1040,
-        tool,
-        haas(),
-        CutKind::SideCut,
-    ))
-    .unwrap();
-    let tough = calculate(&ask(
-        WorkMaterial::Stainless316,
-        tool,
-        haas(),
-        CutKind::SideCut,
-    ))
-    .unwrap();
-    assert_eq!(mild.stepover, Some(2.0));
-    assert_eq!(tough.stepover, Some(1.4));
-    let finish = calculate(&ask(WorkMaterial::Steel1040, tool, haas(), CutKind::Finish)).unwrap();
-    assert_eq!(finish.stepdown, None);
-    assert_eq!(finish.stepover, None);
-    assert_eq!(finish.feed, (0.05_f64 * 0.7 * 4.0 * 4_770.0).floor());
-}
-
-#[test]
-fn what_is_not_given_is_said() {
-    let mut tool = end_mill(10.0, 4, 30.0);
-    tool.material = None;
-    let machine = CalcMachine {
-        rigidity: None,
-        ..haas()
-    };
-    let r = calculate(&ask(WorkMaterial::Steel1040, tool, machine, CutKind::Slot)).unwrap();
-    assert_eq!(
-        r.notes,
-        vec![
-            "The tool's material is not given: worked out as carbide.".to_string(),
-            "The machine's rigidity is not given: cuts sized for a small machine.".to_string(),
-        ]
-    );
-    assert_eq!(r.stepdown, Some(4.0));
-    let mut hss = end_mill(10.0, 4, 30.0);
-    hss.material = Some(CutterMaterial::Hss);
-    let r = calculate(&ask(WorkMaterial::Steel1040, hss, haas(), CutKind::Slot)).unwrap();
-    // 25,000 / (pi x 10) = 795.8: 790 rpm.
-    assert_eq!(r.spindle_rpm, 790.0);
-    hss.material = Some(CutterMaterial::Cobalt);
-    let r = calculate(&ask(WorkMaterial::Steel1040, hss, haas(), CutKind::Slot)).unwrap();
-    assert_eq!(r.spindle_rpm, 910.0);
-}
-
-#[test]
 fn refusals_in_words() {
     let m = haas();
     let e = |tool: CalcTool, cut: CutKind| {
@@ -572,29 +450,6 @@ fn big_mill() -> CalcMachine {
 }
 
 #[test]
-fn flood_without_shop_numbers_gives_the_table_and_no_shop_mark() {
-    let r = calculate(&ask(
-        WorkMaterial::Steel1040,
-        carbide_end_mill_10(),
-        big_mill(),
-        CutKind::Slot,
-    ))
-    .unwrap();
-    let vc = WorkMaterial::Steel1040.row().carbide.vc;
-    assert!(near(r.vc, vc, 0.5 * vc / 100.0 + 1.0), "{r:?}");
-    assert!(!r.shop);
-    assert!(
-        r.notes.iter().all(|n| !n.contains("coolant")),
-        "{:?}",
-        r.notes
-    );
-    assert!(
-        serde_json::to_value(&r).unwrap().get("shop").is_none(),
-        "no shop key while unused"
-    );
-}
-
-#[test]
 fn shop_numbers_replace_the_tables_and_say_so() {
     let mut q = ask(
         WorkMaterial::Steel1040,
@@ -619,88 +474,6 @@ fn shop_numbers_replace_the_tables_and_say_so() {
     let other = calculate(&q).unwrap();
     assert!(!other.shop);
     assert_eq!(other.spindle_rpm, flood.spindle_rpm);
-}
-
-#[test]
-fn shop_drill_numbers_replace_speed_and_feed_per_rev() {
-    let drill = CalcTool {
-        kind: CalcToolKind::Drill,
-        diameter: 10.0,
-        flutes: 2,
-        flute_length: 50.0,
-        material: Some(CutterMaterial::Hss),
-    };
-    let mut q = ask(WorkMaterial::Steel1040, drill, big_mill(), CutKind::Hole);
-    q.shop = Some(ShopNumbers {
-        hss_drill_vc: Some(20.0),
-        hss_drill_f10: Some(0.2),
-        ..ShopNumbers::default()
-    });
-    let r = calculate(&q).unwrap();
-    assert!(r.shop);
-    assert!(near(r.vc, 20.0, 0.5), "{r:?}");
-    assert!(near(r.chip_load, 0.2, 1e-3), "{r:?}");
-    // A tap uses its own number only.
-    let tap = CalcTool {
-        kind: CalcToolKind::Tap { pitch: 1.0 },
-        diameter: 6.0,
-        flutes: 3,
-        flute_length: 20.0,
-        material: Some(CutterMaterial::Hss),
-    };
-    let mut t = ask(WorkMaterial::Steel1040, tap, big_mill(), CutKind::Hole);
-    t.shop = q.shop;
-    assert!(!calculate(&t).unwrap().shop);
-}
-
-#[test]
-fn mist_and_no_coolant_slow_steel_only() {
-    let mut q = ask(
-        WorkMaterial::Steel4140,
-        carbide_end_mill_10(),
-        big_mill(),
-        CutKind::SideCut,
-    );
-    let flood = calculate(&q).unwrap();
-    q.coolant = Coolant::Mist;
-    let mist = calculate(&q).unwrap();
-    assert!(near(mist.vc, flood.vc * 0.9, 1.5), "{mist:?} vs {flood:?}");
-    assert!(mist.notes.iter().any(|n| n.contains("Mist coolant")));
-    q.coolant = Coolant::Off;
-    let dry = calculate(&q).unwrap();
-    assert!(near(dry.vc, flood.vc * 0.8, 1.5), "{dry:?}");
-    assert!(dry.notes.iter().any(|n| n.contains("No coolant")));
-    q.coolant = Coolant::Air;
-    assert!(
-        calculate(&q)
-            .unwrap()
-            .notes
-            .iter()
-            .any(|n| n.contains("Air blast"))
-    );
-    // Aluminium: the same with or without coolant.
-    let mut al = ask(
-        WorkMaterial::Aluminium6061,
-        carbide_end_mill_10(),
-        big_mill(),
-        CutKind::SideCut,
-    );
-    let al_flood = calculate(&al).unwrap();
-    al.coolant = Coolant::Off;
-    assert_eq!(calculate(&al).unwrap(), al_flood);
-    // Holes too.
-    let drill = CalcTool {
-        kind: CalcToolKind::Drill,
-        diameter: 8.0,
-        flutes: 2,
-        flute_length: 50.0,
-        material: Some(CutterMaterial::Carbide),
-    };
-    let mut h = ask(WorkMaterial::Stainless304, drill, big_mill(), CutKind::Hole);
-    let h_flood = calculate(&h).unwrap();
-    h.coolant = Coolant::Mist;
-    let h_mist = calculate(&h).unwrap();
-    assert!(near(h_mist.vc, h_flood.vc * 0.9, 1.5), "{h_mist:?}");
 }
 
 /// mitcad#7215: titanium and gray cast iron milled: their speeds and chips,

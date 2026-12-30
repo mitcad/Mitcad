@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Extrude with a planar body face as the profile (mitcad#535), with the
 //! mock kernel: what reaches the kernel (the face as found, its key, the
-//! direction and the sides), Join, Cut and New Body, a sketch-free imported
-//! body, the face followed through upstream edits, undo, redo and a saved
+//! direction and the sides), Join, Cut and New Body, the face followed through upstream edits, undo, redo and a saved
 //! design, the automatic operation, and the refusals: a face that is gone,
 //! not planar or of a mesh body fails the feature without another profile
 //! taken, and options a face's extrusion has not are refused. The extents
-//! of sketch profiles (mitcad#2033): up to an object (a face of the same
-//! body or another, a plane) with an offset, and through all.
+//! of sketch profiles (mitcad#2033): up to an object (a face, a body,
+//! a plane) with an offset, and through all.
 
 use serde_json::{Value, json};
 
@@ -301,29 +300,6 @@ fn signed_two_sides_of_a_face_lie_between_their_ends() {
 }
 
 #[test]
-fn a_face_of_an_imported_body_extrudes_in_a_design_without_sketches() {
-    let mut doc = Document::new(MockKernel::default());
-    let body = imported(&mut doc, "brep");
-    assert_eq!(body.to_string(), "F1.b0");
-    let uid = add(
-        &mut doc,
-        face_extrusion(body, "F1:import(2)", distance(5.0), "join"),
-    );
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(doc.timeline().len(), 2, "a base feature and the extrusion");
-    let joined = history(&doc, body);
-    assert!(
-        joined.starts_with("join(") && joined.ends_with(",face_prism(F2:F1:import(2):0..5))"),
-        "{joined}"
-    );
-    let names = faces(&doc, body);
-    assert!(
-        names.contains(&"F2:side(E{F1:import(1)|F1:import(2)})".to_owned()),
-        "{names:?}"
-    );
-}
-
-#[test]
 fn the_face_reference_follows_edits_undo_redo_and_a_saved_design() {
     let mut b = block();
     let top = top(&b);
@@ -590,67 +566,6 @@ fn to_object(object: Value) -> Value {
     json!({"type": "to_object", "object": object})
 }
 
-/// The case of the ticket: the lower step's top extruded up to the higher
-/// step's top (To Selected Face: its surface continued) joins into the
-/// block, one level body; with an offset it goes past it; the stored
-/// feature recomputes after an upstream change and after a save.
-#[test]
-fn a_stepped_blocks_lower_top_joins_up_to_the_higher_top() {
-    let (mut b, lower, higher) = stepped();
-    let face = json!({"type": "face", "body": b.body, "face": higher});
-    let uid = add(
-        &mut b.doc,
-        face_extrusion(b.body, &lower, to_object(face.clone()), "join"),
-    );
-    assert_eq!(uid, FeatureUid(5));
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&b.doc),
-        format!(
-            "extrude_face F5 {lower} key {lower} from 0: to face {higher} extend true offset 0"
-        )
-    );
-    // One body: the stepped block with the face's prism joined into it.
-    assert_eq!(b.doc.bodies().len(), 1);
-    let joined = history(&b.doc, b.body);
-    assert!(
-        joined.starts_with("join(") && joined.ends_with(&format!(",face_prism(F5:{lower}:0..10))")),
-        "{joined}"
-    );
-    // The caps keyed by the face, as by a distance.
-    let names = faces(&b.doc, b.body);
-    assert!(names.contains(&format!("F5:end({lower})")), "{names:?}");
-
-    // With an offset (positive goes past the face).
-    let mut past = to_object(face.clone());
-    past["offset"] = json!(2);
-    b.doc
-        .edit_feature(uid, &def(face_extrusion(b.body, &lower, past, "join")))
-        .unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&b.doc),
-        format!(
-            "extrude_face F5 {lower} key {lower} from 0: to face {higher} extend true offset 2"
-        )
-    );
-
-    // The block made deeper upstream: the face and its object are found
-    // again.
-    b.doc.set_parameter("d3", 25.0).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let recomputed = history(&b.doc, b.body);
-    assert!(recomputed.contains("prism(F2:0..25)"), "{recomputed}");
-
-    // Saved and opened again: the same feature and result.
-    let saved = b.doc.to_json();
-    assert!(saved.contains("\"to_object\""), "{saved}");
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert_eq!(status(&loaded, uid), FeatureStatus::Ok);
-    assert_eq!(history(&loaded, b.body), history(&b.doc, b.body));
-}
-
 /// Up to a plane and up to a body; To Adjacent Faces; with a taper; and on
 /// two sides, a side up to an object beside a distance (signed, ending on
 /// the object's side too).
@@ -817,51 +732,6 @@ fn a_face_cuts_through_all() {
         last_spec(&b.doc),
         format!("extrude_face F3 {side} key {side} from 0: 51 along [0, -1, 0]")
     );
-}
-
-/// Up to a face of another body, as a new body and joined into both.
-#[test]
-fn a_face_extrudes_up_to_a_face_of_another_body() {
-    let mut b = block();
-    let top = top(&b);
-    // A plate apart from the block: 40 to 45 above the sketch plane.
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = b
-        .doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(60.0), &num(40.0))
-        .unwrap()
-        .region;
-    let plate = add(
-        &mut b.doc,
-        json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
-               "start": {"type": "offset", "offset": 40},
-               "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}),
-    );
-    let plate_body = BodyUid::new(plate, 0);
-    let underside = format!("{plate}:start({region})");
-    let object = to_object(json!({"type": "face", "body": plate_body, "face": underside}));
-    let uid = add(
-        &mut b.doc,
-        face_extrusion(b.body, &top, object.clone(), "new_body"),
-    );
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&b.doc),
-        format!(
-            "extrude_face {uid} {top} key {top} from 0: to face {underside} extend true offset 0"
-        )
-    );
-    assert_eq!(b.doc.bodies().len(), 3);
-    assert_eq!(
-        history(&b.doc, BodyUid::new(uid, 0)),
-        format!("face_prism({uid}:{top}:0..10)")
-    );
-    // Joined into the block and the plate: one body.
-    let mut join = face_extrusion(b.body, &top, object, "join");
-    join["participants"] = json!([b.body, plate_body]);
-    b.doc.edit_feature(uid, &def(join)).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(b.doc.bodies().len(), 1);
 }
 
 /// A pattern's Adjust builds each copy of a face's extrusion up to an

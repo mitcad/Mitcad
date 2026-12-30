@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# The usability review's pictures of the Gridfinity Lidded Bin (mitcad#7933),
+# the input script of tools/ui-gridfinity-review-look.sh, on the design that
+# mitcad-cli makes of gridfinity-review-lidded.json (its comments say what
+# stands where): the bin blue, the lid orange. The view alone, saved as
+# REVIEW_SHOTS/lidded-<what>-REVIEW_VARIANT.png. Nothing is saved in the
+# design. ASCII only.
+#   1. The whole bin from the front: closed, open, for printing, with a bin
+#      on its stackable lid, and between its neighbors.
+#   2. Close: the latch from the front, the hinge from behind.
+#   3. Cut at the YZ plane, seen along X (the front at the left, the back at
+#      the right): the latch over the lid's bar, the pin in a knuckle of the
+#      bin closed, and the same open.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
+wait-idle
+key F6
+wait-idle
+
+# 1. The whole bin, from the front, the right and above.
+view-look -0.5,0.8,-0.5
+view-frame-box 258,-21,0 342,21,42
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-closed-${REVIEW_VARIANT}.png'
+view-frame-box 558,-21,0 642,34,76
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-open-${REVIEW_VARIANT}.png'
+view-frame-box 858,-21,0 942,21,77
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-printing-${REVIEW_VARIANT}.png'
+view-frame-box 1158,-21,0 1242,21,68
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-stackable-${REVIEW_VARIANT}.png'
+view-frame-box 1458,-21,0 1626,63,77
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-neighbors-${REVIEW_VARIANT}.png'
+
+# 2. The latch from the front, the hinge from behind.
+view-look -0.35,0.8,-0.5
+view-frame-box 288,-21,16 312,-13,43
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-latch-${REVIEW_VARIANT}.png'
+view-look -0.5,-0.8,-0.5
+view-frame-box 312,8,28 342,21,43
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-hinge-${REVIEW_VARIANT}.png'
+
+# 3. The sections.
+mark
+model-command '{"cmd":"set_analysis_visible","name":"Cut","visible":true}'
+wait-log '^Section caps: [1-9][0-9]* face\(s\) at ' 120
+wait-idle 60
+view-look -1,0,0
+view-frame-box -1,-22,16 0,-12,43
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-latch-section-${REVIEW_VARIANT}.png'
+view-frame-box -1,107,24 0,122,43
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-hinge-section-${REVIEW_VARIANT}.png'
+view-frame-box -1,207,28 0,222,47
+wait-idle
+sleep 300
+screenshot-view '${REVIEW_SHOTS}/lidded-hinge-open-section-${REVIEW_VARIANT}.png'
+expect-never 'TestDriver: FAIL'

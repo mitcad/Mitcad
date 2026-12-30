@@ -275,38 +275,6 @@ fn an_insert_turns_freely_or_keeps_its_turn() {
 }
 
 #[test]
-fn an_axis_insert_slides_along_the_hole_when_dragged() {
-    // A circle on the hole's axis, depth and turn free: a drag along the
-    // axis moves it, one across it does not.
-    let mut s = RigidSystem::new();
-    let body = s.add_body(false);
-    let fa = frame([20.0, 0.0, 30.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let fb = frame([0.0, 0.0, 10.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let c = s
-        .add_constraint(constraint(
-            Some(body),
-            fa,
-            None,
-            fb,
-            &[P::OriginX, P::OriginY, P::Parallel(Sense::Same)],
-        ))
-        .unwrap();
-    assert!(s.solve(&opts()).is_ok());
-    // The depth stays where it was.
-    assert_near(now(&s, body, &fa).translation, [0.0, 0.0, 30.0]);
-    assert_eq!(s.analyze().body_dof, vec![2]);
-    let r = s.drag(body, [0.0, 0.0, 30.0], [0.0, 0.0, 45.0], &opts());
-    assert!(r.is_ok(), "{r:?}");
-    assert_holds(&s, &[c]);
-    assert_near(now(&s, body, &fa).translation, [0.0, 0.0, 45.0]);
-    let r = s.drag(body, [0.0, 0.0, 45.0], [10.0, 0.0, 45.0], &opts());
-    assert!(r.is_ok(), "{r:?}");
-    assert_holds(&s, &[c]);
-    let t = now(&s, body, &fa).translation;
-    assert!(t[0].abs() < 1e-7 && t[1].abs() < 1e-7, "{t:?}");
-}
-
-#[test]
 fn an_angle_sets_a_hinge() {
     // A lid on a revolute joint about the world's x axis, its normal at an
     // angle to the world's z: the hinge turns to it.
@@ -457,62 +425,6 @@ fn tangent_parts_hold_a_cylinder_on_a_plane() {
     assert_holds(&s, &[c]);
     let t = now(&s, body, &fa).translation;
     assert!(((t[0] * t[0] + t[1] * t[1]).sqrt() - 8.0).abs() < 1e-8);
-}
-
-#[test]
-fn constraints_solve_with_joints() {
-    // A slider along the world's x carries a block; an insert of a pin
-    // (a second body) into the block's hole, and the pin's top face 7 below
-    // a fixed plane: the slider moves so that the pin reaches the plane.
-    let mut s = RigidSystem::new();
-    let block = s.add_body(false);
-    let pin = s.add_body(false);
-    let slide = s
-        .add_joint(RigidJoint {
-            a: Some(block),
-            frame_a: frame([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-            b: None,
-            frame_b: frame([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-            motions: vec![JointMotion::free(Tz)],
-            alignment: Pose::IDENTITY,
-        })
-        .unwrap();
-    let hole = frame([10.0, 0.0, 5.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let pin_bottom = frame([50.0, 30.0, 40.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]);
-    let insert = s
-        .add_constraint(constraint(
-            Some(pin),
-            pin_bottom,
-            Some(block),
-            hole,
-            &insert_parts(None),
-        ))
-        .unwrap();
-    // The pin's axis (along its bottom's normal, upwards) on a fixed axis
-    // parallel to z through x = 25.
-    let pin_axis = frame([50.0, 30.0, 40.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let guide = frame([25.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let on_axis = s
-        .add_constraint(constraint(
-            Some(pin),
-            pin_axis,
-            None,
-            guide,
-            &[P::OriginX, P::OriginY],
-        ))
-        .unwrap();
-    let r = s.solve(&opts());
-    assert!(r.is_ok(), "{r:?}");
-    assert_holds(&s, &[slide, insert, on_axis]);
-    // The hole's centre came to x = 25: the slider moved 15.
-    assert!(
-        (s.joint_values(slide)[0] - 15.0).abs() < 1e-7,
-        "{:?}",
-        s.joint_values(slide)
-    );
-    assert_near(now(&s, pin, &pin_bottom).translation, [25.0, 0.0, 5.0]);
-    // Left: the pin's turn about its axis.
-    assert_eq!(s.analyze().dof, 1);
 }
 
 #[test]

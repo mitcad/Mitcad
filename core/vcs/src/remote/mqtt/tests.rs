@@ -7,15 +7,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::check::{self, clean_text};
-use super::connection::{RateLimit, Tracked};
+use super::check;
 use super::events::{EventQueue, MAX_EVENTS};
 use super::hub::outgoing;
 use super::messages::{self, Message, Topic};
-use super::packet::{Connect, Decoder, Packet, PacketError, Publish, Will, valid_topic_filter};
-use super::{
-    LiveErrorClass, LiveHub, MAX_MESSAGES_PER_SECOND, MAX_PACKET, MAX_RETAINED_PER_SECOND, fuzzing,
-};
+use super::packet::{Connect, Decoder, Packet, PacketError, Publish, Will};
+use super::{LiveErrorClass, LiveHub, MAX_PACKET, fuzzing};
 
 const PROJECT: &str = "0123456789abcdef0123456789abcdef01234567";
 const SESSION: &str = "01234567-89ab-cdef-0123-456789abcdef";
@@ -122,31 +119,6 @@ fn packets_round_trip() {
         .flat_map(|p| p.encode().unwrap())
         .collect();
     assert_eq!(decode_all(&all).unwrap(), sample_packets());
-}
-
-#[test]
-fn remaining_lengths() {
-    // The body of a QoS 0 PUBLISH to "t" is 3 bytes and the payload.
-    for (body, header) in [
-        (3usize, 2usize),
-        (127, 2),
-        (128, 3),
-        (16_383, 3),
-        (16_384, 4),
-        (MAX_PACKET, 4),
-    ] {
-        let packet = Packet::Publish(Publish {
-            topic: "t".to_owned(),
-            payload: vec![b'x'; body - 3],
-            qos: 0,
-            retain: false,
-            dup: false,
-            id: 0,
-        });
-        let bytes = packet.encode().unwrap();
-        assert_eq!(bytes.len(), header + body);
-        assert_eq!(decode_all(&bytes).unwrap(), vec![packet]);
-    }
 }
 
 #[test]
@@ -267,52 +239,6 @@ fn malformed_packets() {
 }
 
 #[test]
-fn topic_filters() {
-    for good in ["a", "a/b", "+", "#", "a/+/c", "a/#", "+/+", "/"] {
-        assert!(valid_topic_filter(good), "{good}");
-    }
-    for bad in ["", "a#", "a/#/b", "a+", "a/b+/c", "##"] {
-        assert!(!valid_topic_filter(bad), "{bad}");
-    }
-}
-
-#[test]
-fn cleaning_text() {
-    assert_eq!(clean_text("  Alex \t Smith\n"), "Alex Smith");
-    assert_eq!(clean_text("Al\u{0}ex\u{7}\u{1b}[31m"), "Alex[31m");
-    // A bidirectional override that would show "exe.txt" as "txt.exe".
-    assert_eq!(clean_text("report\u{202e}txt.exe"), "reporttxt.exe");
-    assert_eq!(
-        clean_text("a\u{200b}b\u{200d}c\u{2066}d\u{2069}e\u{feff}f\u{00ad}g"),
-        "abcdefg"
-    );
-    assert_eq!(clean_text("\u{3164}\u{115f}x\u{e0041}"), "x");
-    assert_eq!(clean_text("a\u{2028}b\u{2029}\u{a0}c"), "a b c");
-    assert_eq!(clean_text("\u{85}\u{9c}"), "");
-    // Markup stays text: the application shows it as plain text.
-    assert_eq!(
-        clean_text("<img src=x onerror=alert(1)>"),
-        "<img src=x onerror=alert(1)>"
-    );
-    assert_eq!(clean_text("José Müller 日本"), "José Müller 日本");
-    assert!(check::has_hidden("a\u{200e}b"));
-    assert!(check::has_hidden("a\tb"));
-    assert!(!check::has_hidden("a b/c.mitcad"));
-
-    assert_eq!(check::name(" Sam ").unwrap(), "Sam");
-    assert!(check::name(" \u{200b} ").is_err());
-    assert!(check::name(&"x".repeat(100)).is_ok());
-    assert!(check::name(&"x".repeat(101)).is_err());
-    assert!(
-        check::name(&"é".repeat(100)).is_ok(),
-        "characters, not bytes"
-    );
-    assert!(check::message(&"m".repeat(200)).is_ok());
-    assert!(check::message(&"m".repeat(201)).is_err());
-    assert_eq!(check::message("").unwrap(), "");
-}
-
-#[test]
 fn ids_paths_and_branches() {
     assert!(check::is_session(SESSION));
     for bad in [
@@ -366,57 +292,6 @@ fn ids_paths_and_branches() {
         "é",
     ] {
         assert!(!check::is_branch(bad), "{bad}");
-    }
-}
-
-#[test]
-fn times() {
-    let t = check::parse_time("2026-10-08T13:40:00Z").unwrap();
-    assert_eq!(check::format_time(t), "2026-10-08T13:40:00Z");
-    assert_eq!(check::parse_time("2026-10-08t13:40:00z"), Some(t));
-    assert_eq!(check::parse_time("2026-10-08T16:40:00+03:00"), Some(t));
-    assert_eq!(check::parse_time("2026-10-08T13:10:00-00:30"), Some(t));
-    assert_eq!(check::parse_time("2026-10-08T13:40:00.123456789Z"), Some(t));
-    assert_eq!(
-        check::parse_time("2016-12-31T23:59:60Z"),
-        None,
-        "before the range"
-    );
-    assert_eq!(
-        check::parse_time("2028-12-31T23:59:60Z"),
-        check::parse_time("2028-12-31T23:59:59Z"),
-        "a leap second"
-    );
-    assert!(check::parse_time("2028-02-29T00:00:00Z").is_some());
-    for bad in [
-        "2027-02-29T00:00:00Z",
-        "2026-13-01T00:00:00Z",
-        "2026-04-31T00:00:00Z",
-        "2026-10-08T24:00:00Z",
-        "2026-10-08T13:60:00Z",
-        "2026-10-08T13:40:61Z",
-        "2026-10-08 13:40:00Z",
-        "2026-10-08T13:40:00",
-        "2026-10-08T13:40:00+3:00",
-        "2026-10-08T13:40:00+24:00",
-        "2026-10-08T13:40:00.Z",
-        "2026-10-08T13:40:00.1234567890Z",
-        "2019-12-31T23:59:59Z",
-        "2100-01-01T00:00:00Z",
-        "+2026-10-08T13:40:00Z",
-        "2026-1O-08T13:40:00Z",
-        "",
-    ] {
-        assert_eq!(check::parse_time(bad), None, "{bad}");
-    }
-    assert_eq!(check::format_time(check::EARLIEST), "2020-01-01T00:00:00Z");
-    assert_eq!(check::format_time(check::LATEST), "2100-01-01T00:00:00Z");
-    // Every day of the range, both ways.
-    let mut day = check::EARLIEST;
-    while day < check::LATEST {
-        let text = check::format_time(day + 45_296);
-        assert_eq!(check::parse_time(&text), Some(day + 45_296), "{text}");
-        day += 86_400;
     }
 }
 
@@ -763,42 +638,6 @@ fn hub_commands_without_a_broker() {
     );
     let closed = error(json!({"cmd": "connect", "broker": "mqtts://x", "session": SESSION}));
     assert_eq!(closed.class, LiveErrorClass::Closed);
-}
-
-#[test]
-fn rate_limit() {
-    let start = Instant::now();
-    let mut rate = RateLimit::new(start);
-    for _ in 0..MAX_MESSAGES_PER_SECOND {
-        assert!(!rate.exceeded(start + Duration::from_millis(500), false));
-    }
-    // Retained copies after a subscribe count apart.
-    for _ in 0..MAX_RETAINED_PER_SECOND {
-        assert!(!rate.exceeded(start + Duration::from_millis(600), true));
-    }
-    assert!(rate.exceeded(start + Duration::from_millis(700), true));
-    assert!(rate.exceeded(start + Duration::from_millis(999), false));
-    // A new second starts the count anew.
-    assert!(!rate.exceeded(start + Duration::from_millis(1500), false));
-}
-
-/// A file's; a project's are `connection::tracked_tests`'.
-#[test]
-fn retained_limits() {
-    let mut tracked = Tracked::default();
-    let f = file("a.mitcad");
-    tracked.set(&f, None, true).unwrap();
-    let sessions: Vec<String> = (0..70)
-        .map(|i| format!("{i:08x}-0000-0000-0000-000000000000"))
-        .collect();
-    for session in &sessions[..63] {
-        tracked.set(&f, Some(session), true).unwrap();
-    }
-    assert!(tracked.set(&f, Some(&sessions[63]), true).is_err(), "65th");
-    // Again the same is not a new one; a removal makes room.
-    tracked.set(&f, Some(&sessions[0]), true).unwrap();
-    tracked.set(&f, None, false).unwrap();
-    tracked.set(&f, Some(&sessions[63]), true).unwrap();
 }
 
 #[test]

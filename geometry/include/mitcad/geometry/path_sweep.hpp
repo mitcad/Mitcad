@@ -166,6 +166,20 @@ struct SweepSpec {
   // caller that measures the path's bends and warns of them itself (a Flex item
   // along its route).
   bool bends_warned = false;
+  // (mitcad#7561) Whether the caller refuses a solid turned inside out itself
+  // (a Flex item, which asks for at least half its section's area times its
+  // route's length, routing::build_solid): it is then not measured for that
+  // here, which took 12 s of a long cable's 32.
+  bool caller_measures = false;
+  // (mitcad#7741) Once round a closed path in a plane that closes at the
+  // profile: the path is cut also where it crosses the profile's plane again,
+  // so that each side is two faces, as before MitCad 0.97 where the path's two
+  // ends lie on either side of that plane by a rounding (mitcad#6896); a path
+  // that closes on the plane itself was one piece then too, and is. The solid
+  // is the same. For the sweeps of designs saved then, whose later features
+  // name those faces. Perpendicular sweeps only, without twist, taper, an end
+  // scale, guide rails or guide surfaces; the others it leaves as they are.
+  bool older_start = false;
 };
 
 // (mitcad#7059) A sweep whose profile passes through itself in a bend is one
@@ -195,6 +209,7 @@ struct PipeSpec {
   double size = 0.0;
   double thickness = 0.0;
   PipeCorners corners = PipeCorners::Mitered;
+  bool caller_measures = false; // as SweepSpec's
 };
 
 ShapePtr pipe(const PipeSpec& spec);
@@ -272,7 +287,10 @@ ShapePtr coil(const CoilSpec& spec);
 // side as long as the pitch is also moved 0.1 um off the cylinder, into
 // the void a cut's profile faces or the material a join's faces, so that
 // the turns do not touch in an edge on it; beyond the bodies' faces on the
-// cylinder (where the bodies reach) that sliver is cut back to it.
+// cylinder (where the bodies reach) that sliver is cut back to it. Without
+// such a body a straight side along the axis is on its exact cylinder as
+// well (one profile of corners without a hole, turns that do not overlap),
+// each side one face over all the turns (mitcad#7894).
 //
 // Ends (mitcad#235; angles in radians, none by default): over a
 // `*_transition` the pitch changes linearly between zero at the outer end

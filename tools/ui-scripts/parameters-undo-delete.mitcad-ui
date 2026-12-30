@@ -16,8 +16,7 @@
 #   6. used, which First block uses: its context menu's Delete is disabled
 #      with the delete button's reason, and the Delete key says that reason
 #      in the message line and deletes nothing.
-# Run by tools/ui-parameters-undo-delete-test.sh (Linux) and
-# tools/ui-windows-parameters-undo-delete-test.ps1 (Windows).
+# Run by tools/ui-parameters-undo-delete-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

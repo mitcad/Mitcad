@@ -8,10 +8,10 @@
 //! Which bodies there are, their numbers and the faces' names are
 //! docs/wings.md's "Identities".
 
-use mitcad_wing::{Cap, Piece, Role, Shell, Wing};
+use mitcad_wing::{Cap, Piece, Role, Shell, TipSpec, Wing};
 
 use super::stations::{Half, panel_name};
-use super::{SectionId, WingBodies, WingDef, WingSymmetry, check_solid, region};
+use super::{SectionId, TipGeometry, WingBodies, WingDef, WingSymmetry, check_solid, region};
 use crate::features::face_refs::kernel_error;
 use crate::features::{BodyChange, EvalContext, FeatureOutput};
 use crate::ids::{BodyUid, FeatureUid};
@@ -49,13 +49,19 @@ pub(super) struct Part {
 }
 
 /// The bodies the definition asks for, one or more, the first half's first.
-pub(super) fn parts(values: &WingDef<f64>) -> Result<Vec<Part>, String> {
-    parts_of(values, &Wing::new(&values.spec()?)?)
+/// `geometry`: the wingtip's curves and profile.
+pub(super) fn parts(
+    values: &WingDef<f64>,
+    geometry: Option<&TipGeometry>,
+) -> Result<Vec<Part>, String> {
+    parts_of(values, &Wing::new(&values.spec_with(geometry)?)?)
 }
 
-/// The same with the definition's evaluated wing at hand.
+/// The same with the definition's evaluated wing at hand. One without a
+/// wingtip because its curves are not known here has its other parts.
 fn parts_of(values: &WingDef<f64>, wing: &Wing) -> Result<Vec<Part>, String> {
     let halves = values.halves();
+    let ends_flat = matches!(wing.spec().tip, TipSpec::Flat);
     let separate = values.separate_tip();
     let main = if separate {
         Piece::Panels
@@ -103,7 +109,7 @@ fn parts_of(values: &WingDef<f64>, wing: &Wing) -> Result<Vec<Part>, String> {
                 .map(|section| section.id.number())
                 .collect();
             // The wingtip is a part of the last panel's body.
-            let tip = if separate || values.wingtip.is_none() {
+            let tip = if separate || ends_flat {
                 None
             } else {
                 Some(wing.shell(Piece::Tip)?)
@@ -131,7 +137,7 @@ fn parts_of(values: &WingDef<f64>, wing: &Wing) -> Result<Vec<Part>, String> {
             }
         }
     }
-    if separate {
+    if separate && !ends_flat {
         let shell = wing.shell(Piece::Tip)?;
         parts.extend(halves.iter().map(|half| Part {
             index: first(*half) + TIP,
@@ -146,8 +152,11 @@ fn parts_of(values: &WingDef<f64>, wing: &Wing) -> Result<Vec<Part>, String> {
 }
 
 /// The evaluated wing of values that make a wing's solids, without them.
-pub(super) fn checked(values: &WingDef<f64>) -> Result<Wing, String> {
-    let wing = Wing::new(&values.spec()?)?;
+pub(super) fn checked(
+    values: &WingDef<f64>,
+    geometry: Option<&TipGeometry>,
+) -> Result<Wing, String> {
+    let wing = Wing::new(&values.spec_with(geometry)?)?;
     parts_of(values, &wing)?;
     Ok(wing)
 }
@@ -269,6 +278,7 @@ pub(super) fn solid<K: Kernel>(
             patches: &patches,
             closed: ends.is_empty(),
             tolerance: SEWING_TOLERANCE,
+            flat_as_planes: false,
         })
         .map_err(kernel_error)?;
     let sewn = if ends.is_empty() {

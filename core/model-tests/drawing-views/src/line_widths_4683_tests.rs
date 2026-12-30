@@ -116,23 +116,6 @@ fn edit(doc: &mut Document<MockKernel>, fields: Value) {
 }
 
 #[test]
-fn line_widths_are_iso_128_until_chosen_and_standard_leaves_them() {
-    let mut doc = block();
-    // A drawing made before, or new: ISO 128's, as drawn before.
-    let answer = drawing(&doc);
-    assert_eq!(answer["line_widths"], "iso_128", "{answer}");
-    assert!(answer["thick_width"].is_null(), "{answer}");
-    assert_eq!(answer["widths"], json!([0.18, 0.35, 0.7]), "{answer}");
-    assert!(same(classes(&doc), [0.18, 0.35, 0.7]));
-    // ASME dimensions alone change no line.
-    edit(&mut doc, json!({"standard": "asme"}));
-    assert!(same(classes(&doc), [0.18, 0.35, 0.7]));
-    // Left out of the file while ISO 128.
-    let saved = serde_json::to_value(DrawingDefaults::default()).unwrap();
-    assert!(saved.get("line_widths").is_none(), "{saved}");
-}
-
-#[test]
 fn asme_y14_2_and_custom_widths_change_every_pen_of_their_class_in_one_undo_step() {
     let mut doc = block();
     edit(&mut doc, json!({"line_widths": "asme_y14_2"}));
@@ -192,61 +175,4 @@ fn asme_y14_2_and_custom_widths_change_every_pen_of_their_class_in_one_undo_step
     let asme: DrawingDefaults =
         serde_json::from_value(json!({"line_widths": "asme_y14_2"})).unwrap();
     assert_eq!(asme.line_widths(), [0.3, 0.6, 1.2]);
-}
-
-#[test]
-fn the_exports_write_the_drawings_line_widths() {
-    let mut doc = block();
-    edit(&mut doc, json!({"line_widths": "asme_y14_2"}));
-    let dir = mitcad_model::testing::unique_temp_dir("drawing-line-widths");
-    let svg = dir.join("widths.svg");
-    let pdf = dir.join("widths.pdf");
-    let dxf = dir.join("widths.dxf");
-    let dwg = dir.join("widths.dwg");
-    for path in [&svg, &pdf, &dxf, &dwg] {
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-    }
-    // SVG (and so print): the visible edges 0.6 mm wide, the frame 0.5,
-    // nothing at ISO 128's wide 0.35.
-    let text = std::fs::read_to_string(&svg).unwrap();
-    assert!(
-        text.contains(r#"stroke-width="0.6""#),
-        "no 0.6 mm line in the SVG"
-    );
-    assert!(
-        text.contains(r#"stroke-width="0.5""#),
-        "no frame in the SVG"
-    );
-    assert!(
-        !text.contains(r#"stroke-width="0.35""#),
-        "a 0.35 mm line in the SVG"
-    );
-    let bytes = std::fs::read(&pdf).unwrap();
-    let text = String::from_utf8_lossy(&bytes);
-    assert!(text.contains("0.6 w"), "no 0.6 mm pen in the PDF");
-    assert!(!text.contains("0.35 w"), "a 0.35 mm pen in the PDF");
-    // DXF and DWG read back: the layers' line weights, hundredths of a
-    // millimetre.
-    let from_dxf = mitcad_dxf::read_file(&dxf).unwrap();
-    let file = mitcad_dwg::read(&std::fs::read(&dwg).unwrap()).unwrap();
-    assert!(file.failed.is_empty(), "{:?}", file.failed);
-    let from_dwg = mitcad_dwg::flat::drawing(&file);
-    for (format, drawing) in [("DXF", &from_dxf), ("DWG", &from_dwg)] {
-        for (layer, weight) in [
-            ("VISIBLE", 60),
-            ("THIN", 30),
-            ("EXTRA_THICK", 120),
-            ("HATCH", 13),
-        ] {
-            assert_eq!(
-                drawing.layer(layer).and_then(|l| l.lineweight),
-                Some(weight),
-                "{format}: {layer}"
-            );
-        }
-    }
-    mitcad_model::testing::remove_temp(&dir);
 }

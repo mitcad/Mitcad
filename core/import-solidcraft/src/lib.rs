@@ -8,7 +8,9 @@
 //! stored body to fall back to. A feature that MitCad has no counterpart
 //! for, or whose MitCad feature fails, is named in the report and holds its
 //! place on the timeline as a suppressed placeholder with a note; the
-//! timeline goes on after it.
+//! timeline goes on after it. With Preserve Parametric History a feature
+//! that fails stays active with its definition instead ([`preserve`],
+//! mitcad#7372).
 //!
 //! - Parameters ([`params`]): the file's user parameters, the sketch
 //!   dimensions' and the feature inputs' named parameters keep their names
@@ -118,10 +120,13 @@ mod sheet_corners;
 // Numbers without a unit in designs of another unit (mitcad#7173).
 #[cfg(test)]
 mod design_units_tests;
+// Features that do not build, kept with their definitions (mitcad#7372).
+mod preserve;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+use mitcad_import_base::notes::{KEPT_FAILED, sentence};
 use mitcad_model::{
     BodyUid, ComponentUid, Document, FeatureDef, FeatureUid, Kernel, OccurrenceUid, Transform,
     ValueInput,
@@ -148,6 +153,9 @@ pub struct SolidcraftOptions {
     pub set_parameters: Vec<(String, String)>,
     /// Values to check the import against ([`check`]).
     pub expected: Option<Value>,
+    /// Keep a feature that does not build active with its definition, to
+    /// be repaired, instead of a suppressed placeholder (mitcad#7372).
+    pub preserve_history: bool,
 }
 
 /// Imports the design at `path` into the document (normally a new one).
@@ -186,6 +194,7 @@ pub fn import_solidcraft_file<K: Kernel>(
             .newer
             .as_ref()
             .map(|n| NewerReport::new(n, file.left_out.clone())),
+        history_preserved: options.preserve_history,
         ..SolidcraftReport::default()
     };
     let design = file.design;
@@ -223,6 +232,7 @@ pub fn import_solidcraft_file<K: Kernel>(
         cross_datum_linked: std::cell::Cell::new(false),
         host: std::cell::Cell::new(None),
         poses: captures::Poses::new(&design),
+        keep: preserve::State::new(options.preserve_history),
     };
     importer.run(options)?;
     let Importer {
@@ -338,6 +348,8 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     /// mapped, by the file's occurrence ids, and the joints' values there
     /// ([`captures`], mitcad#5520).
     pub poses: captures::Poses,
+    /// Preserve Parametric History ([`preserve`], mitcad#7372).
+    pub keep: preserve::State,
 }
 
 /// The Import Report's note on a feature that has a pick taken from
@@ -535,19 +547,38 @@ impl<K: Kernel> Importer<'_, '_, K> {
         host: Option<ComponentUid>,
     ) {
         let before = self.doc.features().count();
-        self.host.set(host);
-        self.cross_picks.borrow_mut().clear();
-        self.cross_linked.set(false);
-        self.cross_datums.borrow_mut().clear();
-        self.cross_datum_linked.set(false);
-        let result = features::map(self, f, component);
-        self.host.set(None);
-        // Picks taken from other components' bodies, linked (mitcad#4893),
-        // and other components' datums (mitcad#5088).
-        self.cross_picks.borrow_mut().clear();
-        let cross = self.cross_linked.replace(false);
-        self.cross_datums.borrow_mut().clear();
-        let cross_datum = self.cross_datum_linked.replace(false);
+        let (mut result, mut cross, mut cross_datum) = self.mapped(f, component, host);
+        // Mapped once more, what fails kept (Preserve Parametric History,
+        // mitcad#7372).
+        if self.keep.on
+            && let Err(NotMapped::Failed(why)) = &result
+        {
+            let why = why.clone();
+            self.take_back(before);
+            let (lost, counter) = (self.keep.lost(), self.body_counter);
+            self.keep.errors.borrow_mut().clear();
+            self.keep.keeping.set(true);
+            let (again, cross_again, datum_again) = self.mapped(f, component, host);
+            self.keep.keeping.set(false);
+            let errors = self.keep.errors.take();
+            match again {
+                Ok(mut mapped) => {
+                    if let Some(error) = errors.first() {
+                        mapped.outcome = Outcome::Kept;
+                        mapped.notes.insert(0, format!("{KEPT_FAILED}: {error}"));
+                    } else if self.keep.lost() != lost {
+                        mapped.outcome = Outcome::Partial;
+                        mapped.notes.insert(0, why);
+                    }
+                    result = Ok(mapped);
+                    (cross, cross_datum) = (cross_again, datum_again);
+                }
+                Err(_) => {
+                    self.take_back(before);
+                    self.body_counter = counter;
+                }
+            }
+        }
         let after: Vec<FeatureUid> = self.doc.features().skip(before).map(|e| e.uid).collect();
         let mut entry = FeatureReport {
             id: f.id,
@@ -567,7 +598,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     entry
                         .notes
                         .insert(0, self.host_note(&f.kind, component, host));
-                    entry.outcome = Outcome::Partial;
+                    if entry.outcome != Outcome::Kept {
+                        entry.outcome = Outcome::Partial;
+                    }
                 }
                 if cross {
                     entry.notes.push(CROSS_PICK_NOTE.to_owned());
@@ -588,6 +621,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 {
                     self.notes.push((last, entry.notes.join("; ")));
                 }
+                if entry.outcome == Outcome::Kept {
+                    let note = sentence(&entry.notes.join("; "));
+                    self.notes
+                        .extend(after.iter().map(|uid| (*uid, note.clone())));
+                }
                 self.made.insert(
                     f.id,
                     Made {
@@ -597,23 +635,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 entry.features = after.iter().map(ToString::to_string).collect();
             }
             Err(not) => {
-                // Whatever a failed mapping added is taken back. (Hiding a
-                // helper is a step of its own, so the features left are
-                // counted, not the steps.)
-                while self.doc.features().count() > before && self.doc.undo().is_some() {}
-                // Its helpers went with it (a later feature may take
-                // their ids).
-                let doc = &*self.doc;
-                self.helpers.retain(|uid| doc.feature(*uid).is_some());
-                self.plane_heights.retain(|uid, _| {
-                    uid.parse::<FeatureUid>()
-                        .is_ok_and(|uid| doc.feature(uid).is_some())
-                });
-                self.sheet_rule_features
-                    .retain(|_, uid| doc.feature(*uid).is_some());
-                self.plastic_rules
-                    .retain(|_, uid| doc.feature(*uid).is_some());
-                self.params.forget_undone(doc);
+                self.take_back(before);
                 let (outcome, note) = match not {
                     NotMapped::Unmapped(why) => {
                         self.count_unmapped(&f.kind_title());
@@ -651,6 +673,51 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
         }
         self.report.features.push(entry);
+    }
+
+    /// [`features::map`] of `f` in `component`, built in `host` when that
+    /// is given, and whether it links picks on other components' bodies
+    /// (mitcad#4893) and other components' datums (mitcad#5088).
+    fn mapped(
+        &mut self,
+        f: &Feature,
+        component: ComponentUid,
+        host: Option<ComponentUid>,
+    ) -> (MapResult, bool, bool) {
+        self.host.set(host);
+        self.cross_picks.borrow_mut().clear();
+        self.cross_linked.set(false);
+        self.cross_datums.borrow_mut().clear();
+        self.cross_datum_linked.set(false);
+        let result = features::map(self, f, component);
+        self.host.set(None);
+        self.cross_picks.borrow_mut().clear();
+        self.cross_datums.borrow_mut().clear();
+        (
+            result,
+            self.cross_linked.replace(false),
+            self.cross_datum_linked.replace(false),
+        )
+    }
+
+    /// Takes back whatever a failed mapping added after the first `before`
+    /// features. (Hiding a helper is a step of its own, so the features
+    /// left are counted, not the steps.)
+    fn take_back(&mut self, before: usize) {
+        while self.doc.features().count() > before && self.doc.undo().is_some() {}
+        // Its helpers went with it (a later feature may take their ids).
+        let doc = &*self.doc;
+        self.helpers.retain(|uid| doc.feature(*uid).is_some());
+        self.plane_heights.retain(|uid, _| {
+            uid.parse::<FeatureUid>()
+                .is_ok_and(|uid| doc.feature(uid).is_some())
+        });
+        self.sheet_rule_features
+            .retain(|_, uid| doc.feature(*uid).is_some());
+        self.plastic_rules
+            .retain(|_, uid| doc.feature(*uid).is_some());
+        self.params.forget_undone(doc);
+        self.keep.forget_undone(|uid| doc.feature(uid).is_some());
     }
 
     fn count_unmapped(&mut self, kind: &str) {
@@ -709,8 +776,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         };
         if let Some(error) = self.doc.status(added.uid).and_then(|s| s.error()) {
             let error = error.to_owned();
-            self.doc.undo();
-            return Err(error);
+            if !self.keep.keeping.get() {
+                self.doc.undo();
+                return Err(error);
+            }
+            self.keep_failed(def, added.uid, error);
         }
         self.params.adopt(self.doc, &added);
         self.track_bodies(&before, added.uid);
@@ -906,7 +976,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         inside.or_else(|| {
             pieces
                 .iter()
-                .position(|(name, _)| self.face_at(ComponentUid::ROOT, Some(name), p).is_ok())
+                .position(|(_, uid)| self.face_of_body_at(*uid, p).is_some())
         })
     }
 
@@ -1029,6 +1099,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         self.bodies
             .get(name)
             .copied()
+            .or_else(|| self.keep.awaited(name))
             .ok_or_else(|| format!("body `{name}` does not exist here"))
     }
 

@@ -10,8 +10,7 @@
 #      mitcad#2194), not the face's leftover region around them (a key
 #      with the face's boundary, b{...}), and its preview is made once
 #      10 mm is typed (a new Extrude starts at 0 mm, mitcad#2481).
-# Run by tools/ui-extrude-from-sketch-test.sh (Linux) and
-# tools/ui-windows-extrude-from-sketch-test.ps1 (Windows).
+# Run by tools/ui-extrude-from-sketch-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -26,6 +26,12 @@ struct IamMissingFile {
 // The files of a listing that are missing, in the listing's order.
 QVector<IamMissingFile> iamMissingFiles(const QJsonObject& listing);
 
+// The paths of the files a result's `files` says are missing (an
+// assembly's import report, locate_missing_file's answer), for Copy File
+// Path (mitcad#7827): as the assembly saved them, a relative one from
+// `folder`, where the assembly's file is.
+QStringList missingFilePaths(const QJsonObject& result, const QString& folder);
+
 // The folders searched for missing files that are remembered (Search
 // Folder… of the Missing Files dialog; Preferences › Assembly lists them,
 // settings import/iamSearchFolders), the one searched last first, at most
@@ -44,5 +50,7 @@ void rememberIamSearchFolder(QSettings& settings, const QString& folder);
 // kMaxSearchedEntries entries.
 constexpr int kMaxSearchedEntries = 500000;
 QHash<QString, QString> findFilesByName(const QString& folder, const QStringList& names);
+// All of them, in the order of their paths.
+QHash<QString, QStringList> filesByName(const QString& folder, const QStringList& names);
 
 } // namespace mitcad

@@ -38,8 +38,8 @@ use crate::datum::{Datum, SurfaceGeometry, Vec3};
 use crate::expr::Unit;
 use crate::features::geom_ref::{GeomRef, Resolver};
 use crate::features::joint::{
-    FrameOverride, JointDef, JointOrigin, JointOriginDef, MOUNT_PREFIX, MountKind, MountSpec,
-    OccurrencePath, evaluated_mount_of,
+    FrameOverride, JointAim, JointDef, JointOrigin, JointOriginDef, MOUNT_PREFIX, MountKind,
+    MountSpec, OccurrencePath, evaluated_mount_of, straight_way, turned_along,
 };
 use crate::features::{FeatureDef, MountThread, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
@@ -48,6 +48,7 @@ use crate::joints::{
     joint_origin_frame, origin_frame, path_component,
 };
 use crate::kernel::{BoundingBox, Cylinder, Kernel};
+use crate::pipe_fit::PipeEnd;
 use crate::recompute::Recomputed;
 use crate::thread_bore;
 use crate::thread_seat::{self, ThreadSeat, ThreadedEnd};
@@ -178,6 +179,21 @@ pub struct MountInput {
     /// options say, a person having set it.
     #[serde(default)]
     pub size_kept: Vec<String>,
+    /// What the joint's z axis is turned towards ([`JointDef::aim`]); left
+    /// out: the part stands square on what was picked.
+    #[serde(default)]
+    pub aim: Option<MountAim>,
+}
+
+/// What a placement's joint is aimed at: geometry of an occurrence (a path
+/// from the active component), and the angle allowed at each end, radians.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountAim {
+    #[serde(default)]
+    pub occurrence: String,
+    pub geometry: GeomRef,
+    pub limit: f64,
 }
 
 /// What a mount placement picked: geometry of an occurrence (a path from
@@ -256,6 +272,8 @@ pub struct MountPlan {
     pub seat: Option<ThreadSeat>,
     /// The shaft groove a ring or a key goes into (mitcad#6397).
     pub groove: Option<GroovePlace>,
+    /// What the joint is aimed at.
+    pub aim: Option<JointAim>,
 }
 
 /// An edge placement (mitcad#3997): a part with a grid placed beside a
@@ -314,7 +332,8 @@ pub struct FrameAt {
 
 /// What a placement's preview needs (`mount_preview`): the part's name,
 /// its frames in its own coordinates, the plan (or why it is refused) and
-/// where the active component is in the design.
+/// where the active component is in the design, for what stands on the
+/// target ([`Document::host_world_on`]).
 #[derive(Debug, Clone)]
 pub struct MountPreview {
     pub name: String,
@@ -327,16 +346,21 @@ pub struct MountPreview {
     /// What each body of the part shows, in the order of
     /// [`Document::mount_preview_shapes`], when asked for (mitcad#6717).
     pub looks: Vec<PlacedLook>,
+    /// With its threads modeled (mitcad#7715): how many of them stay
+    /// cosmetic in this size. None when they were not asked for modeled.
+    pub cosmetic_threads: Option<usize>,
 }
 
 /// What a body of a part shows once it is placed (mitcad#6717), for the
 /// picture shown while it is placed: its appearance (None: the default
 /// look) and those of its faces painted in the part's design, each with the
-/// faces' places among the body's faces.
+/// faces' places among the body's faces, and its own grain direction
+/// (mitcad#7659), in the part's coordinates.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlacedLook {
     pub appearance: Option<Appearance>,
     pub faces: Vec<(Appearance, Vec<u32>)>,
+    pub grain: Option<[f64; 3]>,
 }
 
 /// What Place Component draws of a grid a foot is aimed at (mitcad#3997):
@@ -346,6 +370,8 @@ pub struct PlacedLook {
 /// does), and whether the grid's system fits the foot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GridZones {
+    /// The occurrences from the active component to the grid's.
+    pub path: Vec<OccurrenceUid>,
     pub frame: Transform,
     pub pitch: [f64; 2],
     pub cells: [u32; 2],
@@ -875,6 +901,8 @@ pub(crate) fn attach_mount(
         start: BTreeMap::new(),
         offset_from: Default::default(),
         gap: plan.gap.clone(),
+        place: None,
+        aim: plan.aim.clone(),
     };
     if let Some(o) = state.assembly.occurrence_mut(occurrence) {
         o.transform = plan.placement;
@@ -1127,7 +1155,7 @@ fn rim_there(found: &FrameAt, origin: Vec3, out: Vec3) -> bool {
 pub(super) struct Aim<'a> {
     label: &'a str,
     host: ComponentUid,
-    path: Vec<OccurrenceUid>,
+    pub path: Vec<OccurrenceUid>,
     pub target: ComponentUid,
     target_name: String,
     pub geometry: GeomRef,
@@ -1135,13 +1163,19 @@ pub(super) struct Aim<'a> {
     /// component's coordinates.
     pub point: Option<Vec3>,
     pub toward: Option<Vec3>,
+    /// Where the target component is shown in the active one's coordinates,
+    /// which the click was given in: the target's placement there, but for
+    /// an active component inside a flexible occurrence that holds the
+    /// target elsewhere (mitcad#7891).
+    pub seen: Transform,
     pub rotate: f64,
     offset: f64,
     flip: bool,
 }
 
 /// What a placed body shows of what its design gives it (mitcad#6717): the
-/// appearance the body takes, and its painted faces' by appearance.
+/// appearance the body takes, its painted faces' by appearance and its grain
+/// direction.
 fn placed_look(look: SourceLook) -> PlacedLook {
     let mut faces: Vec<(Appearance, Vec<u32>)> = Vec::new();
     for (face, appearance) in look.face_looks {
@@ -1153,6 +1187,7 @@ fn placed_look(look: SourceLook) -> PlacedLook {
     PlacedLook {
         appearance: look.appearance,
         faces,
+        grain: look.grain.map(|grain| grain.0),
     }
 }
 
@@ -1197,8 +1232,16 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The mount frames at the marker in `component` and the components
-    /// placed in it, with their frames there.
+    /// placed in it, with their frames there, as the component's own design
+    /// has them; for one of its occurrences [`Document::frames_in`].
     pub fn frames_under(&self, component: ComponentUid) -> Vec<FrameAt> {
+        self.frames_in(&[], component)
+    }
+
+    /// [`Document::frames_under`] for the occurrence of `component` that
+    /// the path `above` ends in: what a flexible occurrence on it moves is
+    /// where its joints have it there (mitcad#7891).
+    pub fn frames_in(&self, above: &[OccurrenceUid], component: ComponentUid) -> Vec<FrameAt> {
         let a = &self.state.assembly;
         let end = self.state.marker.min(self.state.features.len());
         let mut out = Vec::new();
@@ -1226,7 +1269,7 @@ impl<K: Kernel> Document<K> {
             };
             let local = frame(plane.origin, plane.x_axis, plane.normal());
             out.push(FrameAt {
-                at: self.path_transform(&path).after(&local),
+                at: self.path_transform_in(above, &path).after(&local),
                 local,
                 frame: MountFrame {
                     spec,
@@ -1278,7 +1321,7 @@ impl<K: Kernel> Document<K> {
                     Ok(shape) => shape,
                     Err(e) => return TargetClass::Other(e),
                 };
-                let face = match crate::features::renamed::face_for(&mut r, &shape, face) {
+                let face = match crate::features::renamed::face_for(&mut r, (*body, &shape), face) {
                     Ok(face) => face,
                     Err(e) => return TargetClass::Other(e),
                 };
@@ -1302,7 +1345,7 @@ impl<K: Kernel> Document<K> {
                     Ok(shape) => shape,
                     Err(e) => return TargetClass::Other(e),
                 };
-                let edge = match crate::features::renamed::edge_for(&mut r, &shape, edge) {
+                let edge = match crate::features::renamed::edge_for(&mut r, (*body, &shape), edge) {
                     Ok(edge) => edge,
                     Err(e) => return TargetClass::Other(e),
                 };
@@ -1408,6 +1451,7 @@ impl<K: Kernel> Document<K> {
                 chosen: None,
                 seat: None,
                 groove: None,
+                aim: None,
             });
         }
         // A ring's or a key's frame on a shaft groove (mitcad#6397).
@@ -1449,6 +1493,7 @@ impl<K: Kernel> Document<K> {
                     chosen: None,
                     seat: None,
                     groove: self.groove_place(feature, standard, made_for),
+                    aim: None,
                 });
             }
         }
@@ -1506,7 +1551,15 @@ impl<K: Kernel> Document<K> {
         crate::features::joint::check_gap(gap).map_err(invalid)?;
         let seat = self.mount_seat(own, &mut b, gap, offset);
         let depth = offset + seat.as_ref().map_or(0.0, |s| s.shift);
-        let placed = at
+        let far = match &input.aim {
+            Some(aim) => Some(self.joint_aim(aim)?),
+            None => None,
+        };
+        let turned = match &far {
+            Some(aim) => self.aimed_at(&at, aim)?,
+            None => at,
+        };
+        let placed = turned
             .after(&alignment(rotate, depth, true))
             .after(&inverse(&own.frame));
         Ok(MountPlan {
@@ -1529,6 +1582,34 @@ impl<K: Kernel> Document<K> {
             chosen: None,
             seat,
             groove: None,
+            aim: far,
+        })
+    }
+
+    /// A placement's aim as its joint keeps it.
+    fn joint_aim(&self, aim: &MountAim) -> Result<JointAim, ModelError> {
+        let a = &self.state.assembly;
+        let path = find_path_from(a, a.active, &aim.occurrence)
+            .ok_or_else(|| invalid("aim: its component is not in this design"))?;
+        Ok(JointAim {
+            to: JointOrigin {
+                occurrence: OccurrencePath(path),
+                geometry: aim.geometry.clone(),
+                direction: None,
+                frame_override: None,
+            },
+            limit: aim.limit,
+        })
+    }
+
+    /// The frame `at` of the active component turned towards what `aim`
+    /// points at.
+    fn aimed_at(&self, at: &Transform, aim: &JointAim) -> Result<Transform, ModelError> {
+        let local = joint_origin_frame(&mut self.resolver(), &aim.to).map_err(invalid)?;
+        let far = self.path_transform(&aim.to.occurrence.0).after(&local);
+        Ok(match straight_way(at, &far) {
+            Some((_, along, _)) => turned_along(at, along),
+            None => *at,
         })
     }
 
@@ -1544,9 +1625,9 @@ impl<K: Kernel> Document<K> {
         if own.spec.port.is_none() {
             return Ok(None);
         }
-        let frames = self.frames_under(aim.target);
+        let frames = self.frames_in(&aim.path, aim.target);
         if let Some(found) = self.frame_picked(&frames, &aim.geometry)
-            && found.frame.spec.port.is_some()
+            && PipeEnd::of(&found.frame.spec).is_some()
         {
             return self.on_axis_frame(aim, found, aim.flip).map(Some);
         }
@@ -1685,10 +1766,12 @@ impl<K: Kernel> Document<K> {
     ) -> Result<HolePicked, ModelError> {
         let (aim, placement) = self.mount_aim(input, label)?;
         let place = self.axis_target(&aim, &aim.geometry, own)?;
-        let a = &self.state.assembly;
-        let mut path = crate::links::first_path(a, a.active, None).unwrap_or_default();
+        let mut path = self.host_path();
         path.extend(place.b.occurrence.0.iter().copied());
-        let at = self.host_world().after(&placement).after(&place.at);
+        let at = self
+            .host_world_on(&place.b.occurrence.0)
+            .after(&placement)
+            .after(&place.at);
         let axis = thread_bore::Line::new(at.translation, at.apply_vector([0.0, 0.0, 1.0]))
             .ok_or_else(|| invalid("the hole picked has no axis".to_owned()))?;
         let body = match &aim.geometry {
@@ -1858,7 +1941,9 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let placement = self.path_transform(&path);
-        let back = inverse(&placement);
+        // The click is where the target is shown (mitcad#7891).
+        let seen = self.path_transform_in(&self.host_path(), &path);
+        let back = inverse(&seen);
         let rotate = match &input.rotate {
             Some(value) => value_in(self, value, Unit::DEG)?,
             None => 0.0,
@@ -1877,6 +1962,7 @@ impl<K: Kernel> Document<K> {
             },
             point: input.at.point.map(|p| back.apply_point(p)),
             toward: input.at.toward.and_then(unit).map(|t| back.apply_vector(t)),
+            seen,
             path,
             target,
             geometry,
@@ -1906,7 +1992,7 @@ impl<K: Kernel> Document<K> {
     ) -> Option<EdgeAim<'m>> {
         let new_grid = mounts.iter().find(|m| m.spec.kind == MountKind::Grid)?;
         let pitch = new_grid.spec.pitch_mm()?;
-        let frames = self.frames_under(aim.target);
+        let frames = self.frames_in(&aim.path, aim.target);
         // One of the target's edge frames picked itself (its joint origin
         // lies in the side face, so a click there may take it): as the face
         // it is on, by that frame.
@@ -2107,7 +2193,7 @@ impl<K: Kernel> Document<K> {
         geometry: &GeomRef,
         own: MountKind,
     ) -> Result<AxisPlace, ModelError> {
-        let frames = self.frames_under(aim.target);
+        let frames = self.frames_in(&aim.path, aim.target);
         if let Some(found) = self.frame_picked(&frames, geometry) {
             return match (own, found.frame.spec.kind) {
                 (MountKind::Shaft, MountKind::Hole) | (MountKind::Hole, MountKind::Shaft) => {
@@ -2245,7 +2331,7 @@ impl<K: Kernel> Document<K> {
             return false;
         }
         let grids: Vec<FrameAt> = self
-            .frames_under(aim.target)
+            .frames_in(&aim.path, aim.target)
             .into_iter()
             .filter(|f| f.frame.spec.kind == MountKind::Grid)
             .collect();
@@ -2338,7 +2424,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<FootCells, ModelError> {
         let foot = &own.spec;
         let grids: Vec<FrameAt> = self
-            .frames_under(aim.target)
+            .frames_in(&aim.path, aim.target)
             .into_iter()
             .filter(|f| f.frame.spec.kind == MountKind::Grid)
             .collect();
@@ -2431,6 +2517,7 @@ impl<K: Kernel> Document<K> {
         taken.sort_unstable();
         taken.dedup();
         Some(GridZones {
+            path: found.full,
             frame: placement.after(&found.grid.at),
             pitch: found.pitch,
             cells: found.cells,
@@ -2521,13 +2608,16 @@ impl<K: Kernel> Document<K> {
 
     /// A placement's preview (`mount_preview`): the part's name and frames
     /// and, with `input`, the plan or why it is refused; with `looks` what
-    /// its bodies show too (mitcad#6717); nothing changes.
+    /// its bodies show too (mitcad#6717), with `modeled_threads` a library
+    /// part's threads modeled as the insert would have them (mitcad#7715);
+    /// nothing changes.
     pub fn mount_preview(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
         looks: bool,
+        modeled_threads: bool,
     ) -> Result<MountPreview, ModelError> {
         // The frame that fits, when it is asked for (mitcad#7310).
         let taken = match input {
@@ -2545,6 +2635,7 @@ impl<K: Kernel> Document<K> {
             Err(e) => (SizeChoice::default(), Some(e.to_string())),
         };
         let (state, name) = self.sized_source(source, options, size.as_ref(), input)?;
+        let (state, cosmetic_threads) = self.threads_as_placed(state, &name, modeled_threads)?;
         let (mounts, looks) = if looks {
             self.mounts_and_looks(source, &state, &name)?
         } else {
@@ -2563,13 +2654,19 @@ impl<K: Kernel> Document<K> {
             Ok(plan)
         });
         let zones = input.and_then(|input| self.foot_zones(&mounts, input, &name));
+        let host = match (&plan, &zones) {
+            (Some(Ok(plan)), _) => self.host_world_on(&plan.target.occurrence.0),
+            (_, Some(zones)) => self.host_world_on(&zones.path),
+            _ => self.host_world(),
+        };
         Ok(MountPreview {
             name,
             frames: mounts.iter().map(|m| (m.spec.clone(), m.frame)).collect(),
             plan,
-            host: self.host_world(),
+            host,
             zones,
             looks,
+            cosmetic_threads,
         })
     }
 
@@ -2614,12 +2711,14 @@ impl<K: Kernel> Document<K> {
     /// the design's coordinates (`analysis_shape` `mount_preview`); without
     /// `input` where `insert_component` without `mount` and `transform`
     /// drops it in, at the active component's origin (mitcad#2868: Place
-    /// Component's preview before a pick).
+    /// Component's preview before a pick). `modeled_threads` as
+    /// [`Document::mount_preview`] takes it.
     pub fn mount_preview_shapes(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
+        modeled_threads: bool,
     ) -> Result<Vec<K::Shape>, ModelError> {
         let taken = match input {
             Some(input) => Some(self.choose_frame(source, options, input)?),
@@ -2631,11 +2730,13 @@ impl<K: Kernel> Document<K> {
             None => None,
         };
         let (state, name) = self.sized_source(source, options, size.as_ref(), input)?;
+        let (state, _) = self.threads_as_placed(state, &name, modeled_threads)?;
         let (bodies, mounts) = self.design_shapes(&state, &name)?;
         let world = match input {
             Some(input) => {
                 let plan = self.plan_mount(&mounts, input, &name)?;
-                self.host_world().after(&plan.placement)
+                self.host_world_on(&plan.target.occurrence.0)
+                    .after(&plan.placement)
             }
             None => self.host_world(),
         };
@@ -2701,11 +2802,32 @@ impl<K: Kernel> Document<K> {
         }
     }
 
+    /// The active component's first placement in the design, from the root;
+    /// empty for the root and for a component placed nowhere.
+    pub fn host_path(&self) -> Vec<OccurrenceUid> {
+        let a = &self.state.assembly;
+        crate::links::first_path(a, a.active, None).unwrap_or_default()
+    }
+
     /// Where the active component is in the design: its first placement.
     pub fn host_world(&self) -> Transform {
-        let a = &self.state.assembly;
-        crate::links::first_path(a, a.active, None)
-            .map(|path| self.path_transform(&path))
-            .unwrap_or(Transform::IDENTITY)
+        self.path_transform(&self.host_path())
+    }
+
+    /// Takes what stands on the component at `path` (from the active
+    /// component), in the active component's coordinates as its own joints
+    /// have it, to where the design shows it (mitcad#7891). That is
+    /// [`Document::host_world`], but for a component edited inside a
+    /// flexible occurrence that holds `path` elsewhere.
+    pub fn host_world_on(&self, path: &[OccurrenceUid]) -> Transform {
+        let above = self.host_path();
+        let host = self.path_transform(&above);
+        let own = self.path_transform(path);
+        let seen = self.path_transform_in(&above, path);
+        if own == seen {
+            host
+        } else {
+            host.after(&seen).after(&inverse(&own))
+        }
     }
 }

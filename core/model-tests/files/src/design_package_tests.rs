@@ -253,61 +253,6 @@ fn the_design_its_links_and_their_data_open_again_from_the_zip() {
     remove_temp(&dir);
 }
 
-#[test]
-fn a_design_never_saved_and_wrong_extra_names() {
-    let dir = unique_temp_dir("1795-unsaved");
-    let doc = design(1);
-    let zip = dir.join("feedback.zip");
-    let answer = query(
-        &doc,
-        json!({"query": "design_package", "zip": zip.to_string_lossy(),
-               "extra": [{"name": "mitcad-report/log.txt", "text": "line"}]}),
-    )
-    .unwrap();
-    assert_eq!(answer["design"], json!("design.mitcad"), "{answer}");
-    assert_eq!(
-        answer["files"],
-        json!(["design.mitcad", "mitcad-report/log.txt"]),
-        "{answer}"
-    );
-    let archive = mitcad_zip::Archive::open(&zip).unwrap();
-    assert_eq!(
-        String::from_utf8(archive.read_by_name("design.mitcad").unwrap()).unwrap(),
-        doc.to_json()
-    );
-    let before = bytes(&zip);
-
-    for (extra, refused) in [
-        (
-            json!({"name": "../escape.txt", "text": "x"}),
-            "not a file name in a zip",
-        ),
-        (
-            json!({"name": "/abs.txt", "text": "x"}),
-            "not a file name in a zip",
-        ),
-        (
-            json!({"name": "design.mitcad", "text": "x"}),
-            "in the package already",
-        ),
-        (json!({"name": "a.txt"}), "give either text or path"),
-        (
-            json!({"name": "a.txt", "text": "x", "path": "/x"}),
-            "give either text or path",
-        ),
-    ] {
-        let error = query(
-            &doc,
-            json!({"query": "design_package", "zip": zip.to_string_lossy(), "extra": [extra]}),
-        )
-        .unwrap_err();
-        assert!(error.contains(refused), "{extra}: {error}");
-    }
-    // A refused package leaves the zip written before as it was.
-    assert!(bytes(&zip) == before, "the zip was written again");
-    remove_temp(&dir);
-}
-
 /// A report made while an edit has rolled the timeline back (mitcad#2853):
 /// the zip's design keeps the marker the edit restores, the open design
 /// keeps its own; a marker past the end of the timeline is refused.

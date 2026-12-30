@@ -31,7 +31,7 @@ UI_APP=${UI_APP:-$(cd "$here/.." && pwd)/build/dev/app/mitcad}
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-appearance-maps.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-appearance-maps.XXXXXX") || exit 2
 FILE=$WORK/tray.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_RENDER_SAMPLES=${UI_RENDER_SAMPLES:-16}

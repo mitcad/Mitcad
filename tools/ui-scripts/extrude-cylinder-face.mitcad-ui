@@ -17,9 +17,7 @@
 #      the 10 typed in 1. (a new Extrude starts at 0, mitcad#2481):
 #      22500 pi 129 + (1800 + 400 pi) 10 (1 + 10 / 300).
 # Run by tools/ui-extrude-cylinder-face-test.sh (Linux),
-# tools/ui-windows-extrude-cylinder-face-test.ps1 (Windows) and
-# tools/ui-macos-extrude-cylinder-face-test.sh (macOS), with
-# MITCAD_LOG_PICKS=1 for the highlights' places.
+# with MITCAD_LOG_PICKS=1 for the highlights' places.
 expect-ever 'View area'
 wait-idle
 command view.fit

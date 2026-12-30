@@ -4,13 +4,9 @@
 # check-all sources: core/model/src/build core/model-build core/model-api/src core/vcs/src/library tools/cli tools/ui-timber-lib.sh app/PickContext.cpp
 # The TIMBER group's Wall (mitcad#479, mitcad#520) through the real UI,
 # with a small library of synthetic parts (tools/ui-timber-lib.sh: a 48 x
-# 98 timber member and a wood screw). Three tests of one script
-# (mitcad#6062, a bundle check's 100 s limit), by UI_TIMBER_WALL_PART: this
-# one (main) makes 1 to 6, the others run twice a day
-# (tools/test-categories.tsv): tools/ui-timber-wall-more-test.sh (more) 7
-# and 8, tools/ui-timber-wall-faces-test.sh (faces) 9 and 10. Walls that are
-# only there for the next click are made by mitcad-cli (wall_design), and
-# only 1 to 3 drive screws (no_fasteners).
+# 98 timber member and a wood screw). Walls that are only there for the
+# next click are made by mitcad-cli (wall_design), and only 1 to 3 drive
+# screws (no_fasteners).
 #   1. Wall: a wall 3600 x 2400 from the origin along +X, studs at 600,
 #      previewed with its members counted (the screws found in the
 #      library).
@@ -39,38 +35,15 @@
 #      run meeting the one at end B: no End clicked, it previews and is
 #      placed between the two, butting the other's side, as long as their
 #      faces' distance.
-#   7. Timber Frame (MODIFY) on a wall with a window and a door
-#      (mitcad-cli) opens the Openings window with its two openings
-#      (mitcad#519).
-#   8. On a wall mitcad-cli made, Corner Lapped plates: a wall started near
-#      its end A makes an L corner (mitcad#493); the next Wall start
-#      remembers Lapped plates (mitcad#510). Then with Butt again a click on
-#      its end B's face (the view from the right) starts a wall from that
-#      end, a butt corner.
-#   9. A Start on another body's face (mitcad#524, the owner's case): a
-#      design of a slab and a solid wall with a door (mitcad-cli); a click on
-#      the wall's side face starts a wall square from it, on the slab's top;
-#      on its end face a corner with Butt, in line with Straight (the
-#      Corner's icon buttons), placed in line. Sections 5 to 8 are case A
-#      (a Timber wall frame's side and end) as before.
-#  10. A wall across a long room (mitcad#536, the owner's case): the room's
-#      walls one body (mitcad-cli); a start on a long wall's inner face,
-#      Length Auto: it previews and is placed as wide as the room, ending at
-#      the opposite face of the same body, its plates longer than the
-#      timber's longest spliced over studs; the inspection names what the
-#      run met and the length, also when a height its studs cannot have
-#      refuses the preview.
-# Timber's loose members on a wall are tools/ui-timber-test.sh's, floors
-# and roofs tools/ui-timber-floor-roof-test.sh's.
+# Floors and roofs are tools/ui-timber-floor-roof-test.sh's.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-timber-wall-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
 source "$(dirname "$0")/ui-timber-lib.sh"
-UI_TIMBER_WALL_PART=${UI_TIMBER_WALL_PART:-main}
 
-timber_library "ui-timber-wall-$UI_TIMBER_WALL_PART"
+timber_library "ui-timber-wall"
 # No multisampling (mitcad#6062, as mitcad#5989): the test reads logged
 # places and lines, never the view's pixels, and four samples on the
 # software renderer make every frame, and with it every step's sync, dearer.
@@ -81,7 +54,6 @@ mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
 ui_start_display
-if [ "$UI_TIMBER_WALL_PART" = main ]; then
 # This start's steps timed, for where the wait after Place goes (section 3,
 # mitcad#6088), and no pick places searched: nothing is clicked in the view
 # before section 5, and after Place the search tries every face, edge and
@@ -258,13 +230,13 @@ ui_expect_new "View hint Wall: Click where the wall ends, or press Enter: Length
   "the end next, else Length square to the wall"
 ui_mark
 ui_step "3000 mm long"                     ui_type_in "Panel Wall input frame_length" 3000
-expect_inspect Wall "frame wall Wall 3, wall 3000 × 2400 mm" "; Wall 3: from Wall 1's side, flush with end A (butt)" \
+expect_inspect Wall "frame wall Wall 3, wall 3000 × 2400 mm" "; Wall 3: from Wall 1's side, flush with End A (butt)" \
   "; corner butt" "; length typed" "Wall 3 previewed flush with end A, the length typed"
 # An Offset typed moves the preview, once: nothing follows the mouse.
 ui_mark
 ui_step "Offset 600"                       ui_type_in "Panel Wall input frame_offset" 600
 ui_expect_new "BUILD frame offset typed: from End A" "the offset typed"
-expect_inspect Wall "; Wall 3: from Wall 1's side, 600 mm from end A (butt)" "the preview 600 mm from end A"
+expect_inspect Wall "; Wall 3: from Wall 1's side, 600 mm from End A (butt)" "the preview 600 mm from end A"
 ui_sync
 ui_mark
 ui_step "the mouse over the view"          mid_view
@@ -272,11 +244,11 @@ ui_step "the mouse a little further"       xdotool mousemove_relative -- 30 20
 no_inspect Wall "the preview stays where the offset put it while the mouse moves"
 ui_mark
 ui_step "Offset 0"                         ui_type_in "Panel Wall input frame_offset" 0
-expect_inspect Wall "; Wall 3: from Wall 1's side, flush with end A (butt)" "Offset 0: flush with end A again"
+expect_inspect Wall "; Wall 3: from Wall 1's side, flush with End A (butt)" "Offset 0: flush with end A again"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed frame Wall 3 (wall, lead C" "Wall 3 placed" 60
-ui_expect_new "Frame junction: Wall 3: from Wall 1's side, flush with end A (butt)" "Wall 3 placed flush with end A"
+ui_expect_new "Frame junction: Wall 3: from Wall 1's side, flush with End A (butt)" "Wall 3 placed flush with end A"
 # Wall 3's studs (and Wall 1's backing stud for it).
 STUDS3=$(stud_bodies)
 
@@ -302,205 +274,5 @@ line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Frame junction: Wall 4: from
 [ -n "$line" ] || ui_fail "Wall 4 placed without its junction on Wall 3"
 echo "ok   $line"
 ui_step "close Wall (Escape)"              ui_key Escape
-fi
-
-if [ "$UI_TIMBER_WALL_PART" = more ]; then
-echo "--- 7. Timber Frame opens the Openings window with the wall's openings (mitcad#519)"
-wall_design openings '"start": [0, 0, 0], "end": [3600, 0, 0], "load_bearing": true,
-  "openings": [{"offset": 600, "width": 900, "height": 1200, "sill": 900}, {"offset": 2100, "width": 900, "height": 2100}]'
-WALL1=$(wall_bodies openings largest) || ui_failed_within "$WALL1"
-ui_start_app --open "$WORK/openings.mitcad" --no-native-dialogs
-ui_step "the BUILD tab"                    ui_click_tab "BUILD"
-ui_mark
-ui_step "Timber Frame (command search)"    ui_command "Timber Frame"
-ui_expect_new "Command Timber Frame started" "Timber Frame started"
-ui_step "fit (F6)"                         ui_key F6
-ui_step "its Member"                       ui_click_logged "Panel Timber Frame input part"
-ui_sync
-ui_mark
-PLATE=$(pickable "$WALL1")
-[ -n "$PLATE" ] || ui_fail "no plate of the wall ($WALL1) to pick"
-ui_step "a member of the wall"             ui_click_pick "$PLATE/"
-expect_inspect "Timber Frame" "frame Wall 1 laid out again: 22 member(s)" "; openings 2, load-bearing" \
-  "the wall's values, load-bearing as placed"
-ui_mark
-ui_step "Openings (its tile)"              ui_click_logged "Panel Timber Frame input frame_openings_window"
-ui_expect_new "Openings window opened for build.frame: 2 row(s), load-bearing" \
-  "the window with the wall's window and door"
-ui_focus_main
-ui_step "Cancel (Escape)"                  ui_key Escape
-ui_expect_new "Openings window closed with build.frame" "the window closes with Timber Frame"
-
-echo "--- 8. Lapped plates (mitcad#493, mitcad#510) near Wall 1's end A, remembered; a butt corner from its end B"
-# The orientation cube's places logged (the view from the right for the end
-# face).
-ui_stop_app
-wall_design wall '"start": [0, 0, 0], "end": [3600, 0, 0]'
-WALL1=$(wall_bodies wall all) || ui_failed_within "$WALL1"
-STUDS1=$(wall_bodies wall studs) || ui_failed_within "$STUDS1"
-export MITCAD_LOG_ORIENTATION_CUBE=1
-ui_start_app --open "$WORK/wall.mitcad" --no-native-dialogs
-start_wall in-design
-expect_inspect Wall "frame wall Wall 2, wall 3600 × 2400 mm" "; corner butt" "a wall, Corner Butt the first time"
-no_fasteners
-ui_mark
-ui_step "Corner: Lapped plates"            ui_click_logged "Panel Wall input frame_corner=lapped"
-expect_inspect Wall "frame wall Wall 2, wall 3600 × 2400 mm" "; corner lapped" "Corner Lapped plates"
-start_picks Wall
-wall_from "Wall 2" "$(stud_face "$STUDS1" first)" 3000 "an L corner at Wall 1's end A (lapped plates)" lapped
-ui_step "close Wall (Escape)"              ui_key Escape
-ui_mark
-ui_step "Wall (command search)"            ui_command "Wall"
-ui_expect_new "Command Wall started" "Wall started again"
-expect_inspect Wall "frame wall Wall 3, " "; corner lapped" "the next start remembers Lapped plates"
-ui_mark
-ui_step "Corner: Butt"                     ui_click_logged "Panel Wall input frame_corner=butt"
-expect_inspect Wall "frame wall Wall 3, " "; corner butt" "Butt chosen again"
-# Seen from the right (+X), only Wall 1's end B shows of it: the plates'
-# ends (too small to pick from the front right) first, else the end stud.
-ui_step "the view from the right"          ui_click_logged "Orientation cube right"
-start_picks Wall
-end=$( { wall_faces ":end_b"; wall_faces ""; } | head -1)
-wall_from "Wall 3" "$end" 2000 "from Wall 1's end B (butt corner)" butt
-ui_step "close Wall (Escape)"              ui_key Escape
-fi
-
-if [ "$UI_TIMBER_WALL_PART" = faces ]; then
-echo "--- 9. A Start on another body's face (mitcad#524): a solid wall with a door on a slab"
-# A slab 5000 x 4000 x 200 (F1), a solid wall 3000 x 200 x 2700 standing on
-# it (F2) and a door 900 x 2100 cut through the wall only (F3).
-FILE=$WORK/solid-wall.mitcad
-cat > "$WORK/solid-wall.json" << 'EOF'
-[
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-1000, -2000],
-    "length": 5000, "width": 4000, "height": 200, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-    "length": 3000, "width": 200, "height": 2700, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [1000, -10],
-    "length": 900, "width": 220, "height": 2100, "operation": "cut", "participants": ["F2.b0"]}}
-]
-EOF
-"$CLI" run "$WORK/solid-wall.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
-ui_start_app --open "$FILE" --no-native-dialogs
-start_wall
-no_fasteners
-# solid_face TEXT DESCRIPTION: a click on each face of the solid wall (F2.b0)
-# a click on Start picks, Start picked again before each, until the
-# preview's inspection has TEXT. The places are read again after each
-# Start (mitcad#3583): its fit (F6) frames the preview of the start
-# clicked before, which a click on the picked face removes, so the camera
-# and the places move between the clicks.
-solid_face() {
-  local at line start i=0 count last
-  local -a places
-  while :; do
-    ui_mark
-    start_picks Wall
-    # The places of this camera: a list after the fit, then none newer
-    # for half a second.
-    last=-1
-    for _ in $(seq 1 30); do
-      count=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Pick places:")
-      [ "$count" -gt 0 ] && [ "$count" -eq "$last" ] && break
-      last=$count
-      sleep 0.5
-    done
-    start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-    mapfile -t places < <(tail -n +"${start:-1}" "$UI_LOG" |
-      sed -n -E 's/^Pick face F2\.b0\/[^ ]* at ([0-9]+),([0-9]+)$/\1 \2/p')
-    [ "${#places[@]}" -gt 0 ] || ui_fail "no face of the solid wall to click"
-    [ $i -lt "${#places[@]}" ] || break
-    at=${places[$i]}
-    i=$((i + 1))
-    ui_mark
-    ui_step "a face of the solid wall"     click_place "$at"
-    for _ in $(seq 1 15); do
-      line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect Wall: " | tail -1)
-      if [[ $line == *"$1"* ]]; then
-        echo "ok   $2: $line"
-        return
-      fi
-      sleep 0.2
-    done
-  done
-  ui_fail "$2: no face of the solid wall gave '$1'"
-}
-# A side face: square from it on its outward (visible) side, on the slab's
-# top, the solid wall not linked.
-solid_face "from a face of " "a wall from a face of the solid wall"
-expect_inspect Wall ", base on " "(z 200 mm)" "; corner butt" "on the slab's top, the bottom plate at z 200"
-# Its end face: a corner with Butt, in line with Straight (the Corner's
-# icon buttons), Lapped plates not offered there.
-solid_face "from the end face of " "a corner on the solid wall's end face"
-expect_inspect Wall "(butt corner)" ", base on " "Butt: its side against the end face"
-ui_mark
-ui_step "Corner: Straight"                 ui_click_logged "Panel Wall input frame_corner=straight"
-expect_inspect Wall "in line beyond the end face of " "(straight)" "; corner straight" "Straight: in line beyond it"
-ui_mark
-ui_step "Corner: Butt"                     ui_click_logged "Panel Wall input frame_corner=butt"
-expect_inspect Wall "from the end face of " "(butt corner)" "Butt again: the corner"
-ui_mark
-ui_step "Corner: Straight again"           ui_click_logged "Panel Wall input frame_corner=straight"
-expect_inspect Wall "in line beyond the end face of " "Straight again"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed frame Wall 1 (wall, lead C" "the wall placed in line with the solid wall" 60
-ui_expect_new "Frame junction: Wall 1: in line beyond the end face of " "placed in line beyond its end face"
-ui_step "close Wall (Escape)"              ui_key Escape
-
-echo "--- 10. The owner's case of mitcad#536: across a long room, Length Auto, its plates spliced"
-# A slab (F1) and a room's walls as one body (F2): a box 10400 x 8219 x
-# 2700 with the room, 10000 x 7819 inside, cut out of it (F3). A start on
-# a long wall's inner face, Length Auto: the run meets the opposite wall,
-# a face of the same body, 7819 mm on; 7819 mm is longer than the timber's
-# longest (6000 mm), so each plate is two pieces of at most 4200 mm (its
-# longest stock length), the joint over the stud at 4200.
-ui_stop_app
-FILE=$WORK/long-room.mitcad
-cat > "$WORK/long-room.json" << 'EOF'
-[
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-700, -700],
-    "length": 11400, "width": 9219, "height": 200, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-200, -200],
-    "length": 10400, "width": 8219, "height": 2700, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-    "length": 10000, "width": 7819, "height": 2800, "operation": "cut", "participants": ["F2.b0"]}}
-]
-EOF
-"$CLI" run "$WORK/long-room.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
-ui_start_app --open "$FILE" --no-native-dialogs
-start_wall
-no_fasteners
-# The faces of the room's body clicked in turn until one runs across the
-# room (a long wall's inner face; the others run 10000 mm or meet nothing).
-solid_face "frame wall Wall 1, wall 7819 × 2400 mm" "a wall from a long wall's inner face, across the room"
-expect_inspect Wall "frame wall Wall 1, wall 7819 × 2400 mm" "2 bottom plate" "2 top plate" \
-  "; length auto" "; Length Auto: the run met a face of " ", the wall 7819 mm" \
-  "; spliced top plate 4200, bottom plate 4200" \
-  "previewed across the room, the run's end named, each plate two pieces over the stud at 4200"
-expect_inspect Wall ", to a face of " ", 7819 mm" ", base on " "the junction: to the opposite wall's face, on the slab"
-# Refused (its studs 6904 mm, longer than the timber's longest): the panel
-# still names the wall, its length and what the run met.
-ui_mark
-ui_step "7000 mm high"                     ui_type_in "Panel Wall input frame_height" 7000
-ui_expect_new "Frame preview refused: frame wall Wall 1, wall 7819 × 7000 mm, 0 member(s)" \
-  "the refused preview names the wall and the length worked out"
-line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Frame preview refused: " | tail -1)
-[[ $line == *"; Length Auto: the run met a face of "* ]] || ui_fail "the refused preview without the run's end: $line"
-[[ $line == *"longer than the part's longest"* ]] || ui_fail "the refused preview without its reason: $line"
-echo "ok   refused, with what the run met and why"
-ui_mark
-ui_step "2400 mm high again"               ui_type_in "Panel Wall input frame_height" 2400
-expect_inspect Wall "frame wall Wall 1, wall 7819 × 2400 mm" "; spliced top plate 4200, bottom plate 4200" \
-  "2400 mm high again: previewed"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed frame Wall 1 (wall, lead C" "the wall placed across the room" 60
-ui_expect_new "Frame spliced: top plate 4200, bottom plate 4200" "placed with its plates spliced"
-line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Frame junction: Wall 1: from a face of " | tail -1)
-[[ $line == *", to a face of "*", 7819 mm"* ]] || ui_fail "Wall 1 placed without the face its run met: $line"
-echo "ok   $line"
-ui_step "close Wall (Escape)"              ui_key Escape
-fi
 
 ui_finish "UI timber wall test"

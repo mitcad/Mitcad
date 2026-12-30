@@ -3,7 +3,7 @@
 //! query (the blades found on the study's bodies), what
 //! `simulation_results`, `simulation_field` and `solve_simulation_study`
 //! answer for a study of this kind, and its part of the report. See
-//! `reference/simulation.md`, "Simulation studies: propeller performance".
+//! `reference/simulation.md`, "Simulation: propeller performance".
 //!
 //! The results are in SI units (N, N·m, W, m/s), lengths on the propeller
 //! in the design's millimeters.

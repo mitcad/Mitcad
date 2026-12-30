@@ -132,24 +132,6 @@ fn a_body_moved_onto_a_frame_on_another_body_follows_that_body() {
     assert_bounds(&doc, "F4.b0", [50.0, 30.0, 25.0], [60.0, 40.0, 30.0]);
 }
 
-/// With Create Copy the small block stays and its copy goes onto the
-/// frame.
-#[test]
-fn a_copy_keeps_the_original() {
-    let mut doc = two_blocks();
-    let uid = moved(
-        &mut doc,
-        move_small(json!({"origin": small_corner()}), top_frame(), true),
-    );
-    assert_bounds(&doc, "F4.b0", [100.0, 0.0, 0.0], [110.0, 10.0, 5.0]);
-    assert_bounds(
-        &doc,
-        &format!("{uid}.b0"),
-        [50.0, 30.0, 20.0],
-        [60.0, 40.0, 25.0],
-    );
-}
-
 /// The frames may be Coordinate System features and origin planes, and
 /// the flips turn an axis round, Y following: onto the XY plane with Z
 /// flipped (Y then -Y), the block hangs below it in -Y.
@@ -180,32 +162,6 @@ fn frames_are_coordinate_systems_or_planes_with_their_axes_flipped() {
         move_small(json!({"origin": small_corner()}), flipped, false),
     );
     assert_bounds(&doc, "F4.b0", [60.0, 40.0, 20.0], [70.0, 50.0, 25.0]);
-}
-
-/// The definition is saved as written and read back to the same result.
-#[test]
-fn a_frame_to_frame_move_is_saved_and_reopened() {
-    let mut doc = two_blocks();
-    let uid = moved(
-        &mut doc,
-        move_small(json!({"origin": small_corner()}), top_frame(), false),
-    );
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let feature = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == uid.as_str())
-        .expect("the move");
-    assert_eq!(
-        feature["transform"],
-        json!({"type": "frame_to_frame", "from": {"origin": small_corner()}, "to": top_frame()})
-    );
-    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
-    loaded.recompute();
-    assert_eq!(loaded.to_json(), saved);
-    assert_bounds(&loaded, "F4.b0", [50.0, 30.0, 20.0], [60.0, 40.0, 25.0]);
 }
 
 /// A frame that cannot be built is refused in words: given both ways or

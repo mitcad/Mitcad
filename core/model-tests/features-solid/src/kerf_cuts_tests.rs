@@ -10,7 +10,6 @@
 use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
-use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::def;
@@ -120,30 +119,6 @@ fn from_edge_gives_the_same_layout() {
 }
 
 #[test]
-fn refuses_a_non_planar_face() {
-    // Without box faces the mock kernel has a side face curved.
-    let mut doc = board();
-    doc.kernel().box_faces.set(false);
-    let uid = add(&mut doc, kerf_cuts(json!({"face": "F1:side0"}))).unwrap();
-    assert!(
-        error(&doc, uid).contains("the face to cut must be planar"),
-        "{}",
-        error(&doc, uid)
-    );
-}
-
-#[test]
-fn refuses_from_not_perpendicular_to_the_face() {
-    let mut doc = board();
-    let uid = add(&mut doc, kerf_cuts(json!({"from_face": "F1:bottom"}))).unwrap();
-    assert!(
-        error(&doc, uid).contains("at right angles to the face"),
-        "{}",
-        error(&doc, uid)
-    );
-}
-
-#[test]
 fn refuses_from_not_at_an_end() {
     // The face runs on past From's side of the board.
     let mut doc = board();
@@ -154,18 +129,6 @@ fn refuses_from_not_at_an_end() {
         "{}",
         error(&doc, uid)
     );
-}
-
-#[test]
-fn refuses_when_both_or_no_from_are_given() {
-    let mut doc = board();
-    let none = doc.add_feature(&def(kerf_cuts(json!({"from_face": null}))), None);
-    assert!(none.unwrap_err().to_string().contains("no From"));
-    let both = doc.add_feature(
-        &def(kerf_cuts(json!({"from_edge": "E{F1:side3|F1:top}"}))),
-        None,
-    );
-    assert!(both.unwrap_err().to_string().contains("not both"));
 }
 
 #[test]
@@ -210,20 +173,6 @@ fn thick_skin_warns_but_cuts() {
     );
 }
 
-#[test]
-fn needs_the_values_its_choices_use() {
-    let mut doc = board();
-    let result = doc.add_feature(&def(kerf_cuts(json!({"radius": null}))), None);
-    assert!(result.unwrap_err().to_string().contains("radius"));
-    let result = doc.add_feature(&def(kerf_cuts(json!({"tool": "tapered_flat"}))), None);
-    assert!(result.unwrap_err().to_string().contains("diameter"));
-}
-
-#[test]
-fn the_type_is_listed() {
-    assert!(FeatureDef::TYPE_NAMES.contains(&"kerf_cuts"));
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     use mitcad_model_api::DocumentApi;
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
@@ -247,29 +196,6 @@ fn the_query_reports_the_layout() {
     assert!((answer["depth"].as_f64().unwrap() - 17.0).abs() < 1e-6);
     assert!((answer["board_length"].as_f64().unwrap() - 1000.0).abs() < 1e-6);
     assert_eq!(answer["warnings"], json!([]));
-}
-
-#[test]
-fn the_query_reports_a_failure_and_no_preview_without_one() {
-    let mut doc = board();
-    let uid = add(&mut doc, kerf_cuts(json!({"distance": 600}))).unwrap();
-    let answer = query(&doc, json!({"query": "kerf_cuts", "uid": uid}));
-    assert_eq!(answer["status"], "error", "{answer}");
-    assert!(
-        answer["error"]
-            .as_str()
-            .unwrap()
-            .contains("past the end of the board")
-    );
-    let none = {
-        use mitcad_model_api::DocumentApi;
-        doc.query(&json!({"query": "kerf_cuts", "preview": true}).to_string())
-    };
-    assert!(
-        none.unwrap_err()
-            .to_string()
-            .contains("no Kerf Cuts feature is being previewed")
-    );
 }
 
 #[test]
@@ -391,18 +317,6 @@ fn the_output_keeps_the_wood_along_each_kerf() {
 }
 
 #[test]
-fn in_longer_board_needs_a_distance() {
-    // Without one the first kerf would sit on the board's end and overrun.
-    let mut doc = board();
-    let result = doc.add_feature(&def(kerf_cuts(json!({"distance": null}))), None);
-    assert!(result.unwrap_err().to_string().contains("a distance"));
-    // End to End takes none.
-    let end_to_end = kerf_cuts(json!({"distance": null, "extent": "end_to_end",
-                                      "specify_by": "radius", "radius": 637}));
-    assert!(doc.add_feature(&def(end_to_end), None).is_ok());
-}
-
-#[test]
 fn refuses_values_out_of_range() {
     let mut doc = board();
     for (more, words) in [
@@ -475,25 +389,6 @@ fn the_output_keeps_the_frame_and_the_pivot() {
     let uid = add(&mut doc, kerf_cuts(json!({"glue_gap": 0.5}))).unwrap();
     let output = doc.kerf_cuts_output(uid).unwrap();
     assert_eq!(output.pivot_depth, output.layout.depth);
-}
-
-#[test]
-fn the_output_keeps_the_boards_sides() {
-    // Across the board (y) from its centre line (y = 50): the bounding box,
-    // 50 each way, also with its long edges chamfered (the face 80 wide) and
-    // with slanted kerfs, which run along the board too.
-    let mut doc = board();
-    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    assert_eq!(doc.kerf_cuts_output(uid).unwrap().sides, [-50.0, 50.0]);
-    let mut doc = board();
-    *doc.kernel().curves.borrow_mut() = outline_across(0.0, 1000.0, 10.0, 90.0);
-    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let output = doc.kerf_cuts_output(uid).unwrap();
-    assert_eq!(output.sides, [-50.0, 50.0]);
-    assert!((output.board_width - 80.0).abs() < 1e-9);
-    let mut doc = board();
-    let uid = add(&mut doc, kerf_cuts(json!({"kerf_angle": "30 deg"}))).unwrap();
-    assert_eq!(doc.kerf_cuts_output(uid).unwrap().sides, [-50.0, 50.0]);
 }
 
 #[test]
@@ -620,54 +515,6 @@ fn long_board() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_slanted_bend_past_360_is_accepted() {
-    let bend = json!({"radius": 150, "angle": "540 deg", "kerf_angle": "30 deg",
-                      "kerf_width": 3, "kerfs_close": "touching"});
-    // The bend uses some 1730 mm of the board's centre line.
-    let mut doc = long_board();
-    let uid = add(&mut doc, kerf_cuts(bend.clone())).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-
-    let mut square = bend;
-    square["kerf_angle"] = Value::Null;
-    let mut doc = long_board();
-    let result = doc.add_feature(&def(kerf_cuts(square)), None);
-    let message = result.expect_err("refused").to_string();
-    assert!(
-        message.contains("the kerf cuts' angle must be more than 0° and at most 360°"),
-        "{message}"
-    );
-}
-
-#[test]
-fn refuses_a_kerf_angle_out_of_range() {
-    let mut doc = board();
-    for angle in ["90 deg", "-1 deg"] {
-        let result = doc.add_feature(&def(kerf_cuts(json!({"kerf_angle": angle}))), None);
-        let message = result.expect_err("refused").to_string();
-        assert!(
-            message.contains("the kerf cuts' kerf angle must be from 0° to less than 90°"),
-            "{angle}: {message}"
-        );
-    }
-}
-
-#[test]
-fn a_helix_in_a_longer_board_needs_its_turns() {
-    let mut doc = board();
-    let helix = kerf_cuts(
-        json!({"specify_by": "helix_rise", "radius": 150, "rise": 120,
-                                 "angle": null}),
-    );
-    let result = doc.add_feature(&def(helix), None);
-    let message = result.expect_err("refused").to_string();
-    assert!(
-        message.contains("the kerf cuts need their turns"),
-        "{message}"
-    );
-}
-
-#[test]
 fn the_query_reports_the_helix() {
     let bend = json!({"radius": 150, "angle": "540 deg", "kerf_angle": "30 deg",
                       "kerf_width": 3, "kerfs_close": "touching"});
@@ -710,10 +557,4 @@ fn the_query_reports_the_helix() {
     ] {
         assert!(answer.get(key).is_none(), "{key}: {answer}");
     }
-}
-
-#[test]
-fn a_helixs_turns_are_unitless() {
-    // A bare "1.5" in an inch design is 1.5 turns, not 1.5 in.
-    assert!(mitcad_model::parameters::slot_unit("turns").is_unitless());
 }

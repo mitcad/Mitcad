@@ -14,6 +14,11 @@ rod of the same size both ways as one line of the parts list; the choice kept
 over another size and a saved design opened again; a copy's own thread
 feature; a washer refused.
 
+A stud whose thread stays M10x1.5 in its size M8 (mitcad#7715): the answers
+of `mount_preview` before placing and of `insert_component`, linked and as a
+copy, say that one thread stays cosmetic, and why in words; in the size M10
+the preview has the volume of the body placed, with its grooves.
+
   python3 library-modeled-threads-test.py --cli <mitcad-cli> --git <git> --work <folder>
 """
 
@@ -96,7 +101,11 @@ DESIGNS = {
     "nut": parameters() + [BLOCK, cylinder(f"d - {1.25 * math.sin(math.radians(60.0)):.10f} * P", HIGH, "cut"),
                            thread("F2:side0"), sizes()],
     "washer": parameters() + [cylinder(20, 2, "new_body"), cylinder("d", 2, "cut"), sizes()],
+    "stud": parameters() + [cylinder("d", LONG, "new_body"), {"cmd": "add_feature", "name": "Thread", "def": {
+        "type": "thread", "faces": [{"body": "F1.b0", "face": "F1:side0"}], "thread": {"designation": "M10x1.5"},
+        "modeled": False}}, sizes()],
 }
+KEPT = "A thread of this component cannot be modeled in this size, so it stays cosmetic"
 
 
 class Runner:
@@ -146,7 +155,7 @@ def make_library(run):
     index = run.read(os.path.join("library", "mitcad-library-index.json"))["designs"]
     threads = {os.path.basename(path): entry.get("threads", {}) for path, entry in index.items()}
     check("the index", {name: t.get("any") for name, t in threads.items()}
-          == {"rod.mitcad": True, "nut.mitcad": True, "washer.mitcad": False}, threads)
+          == {"rod.mitcad": True, "nut.mitcad": True, "washer.mitcad": False, "stud.mitcad": True}, threads)
     if not os.path.isdir(os.path.join(run.work, "library", ".git")):
         run.git("init", "-q")
     run.git("add", "-A")
@@ -155,11 +164,17 @@ def make_library(run):
     run.call([run.cli, "library", "fetch", os.path.join(run.work, "library")], "library fetch")
 
 
-def insert(run, component, z=0.0, **extra):
+def insert(run, component, z=0.0, config="M10", **extra):
     url = os.path.join(run.work, "library").replace("\\", "/")
     return dict({"cmd": "insert_component", "transform": {"translation": [0, 0, z]},
                  "library": {"id": "test-threads", "url": url, "rev": "v1.0.0", "component": component,
-                             "config": "M10"}}, **extra)
+                             "config": config}}, **extra)
+
+
+def preview(run, component, config, modeled):
+    """The `mount_preview` of what `insert` places."""
+    return {"query": "mount_preview", "library": insert(run, component, config=config)["library"],
+            "modeled_threads": modeled, "properties": True}
 
 
 LINKED = {"query": "threads", "linked": True}
@@ -260,6 +275,31 @@ def copies_and_refusals(run):
     print("ok   a copy has its own modeled thread; a washer offers none")
 
 
+def told_before_placing(run, turned):
+    """The threads that stay cosmetic, told by the preview and the insert."""
+    asked = [preview(run, "stud", "M8", True), preview(run, "stud", "M10", True), preview(run, "stud", "M10", False)]
+    steps, (small, fits, plain, bodies) = run.ask("told", [
+        insert(run, "stud", config="M8", modeled_threads=True),
+        insert(run, "stud", 30.0, config="M8", link=False, modeled_threads=True),
+        insert(run, "stud", 60.0, modeled_threads=True)], asked + [VOLUMES])
+
+    def told(answer):
+        return answer.get("cosmetic_threads"), answer.get("cosmetic_threads_message")
+
+    check("the preview of M8", told(small) == (1, KEPT), small)
+    check("the insert of M8, linked and copied", [told(step) for step in steps[:2]] == [(1, KEPT)] * 2, steps)
+    check("the preview and the insert of M10", [told(fits), told(steps[2])] == [(0, None)] * 2, (fits, steps[2]))
+    check("the preview without the choice", "cosmetic_threads" not in plain, plain)
+    placed = sorted(volumes(bodies))
+    whole = rod_volume("M8")
+    check("the bodies placed", len(placed) == 3 and close(placed[0], whole) and close(placed[1], whole)
+          and close(placed[2], turned), placed)
+    check("the previews' volumes", close(small["volume"], whole) and close(fits["volume"], placed[2])
+          and close(plain["volume"], rod_volume("M10")), (small, fits, plain))
+    print(f"ok   a stud of M8 with an M10 thread: told before and after placing; M10 previewed with "
+          f"{placed[2]:.3f} mm3")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -286,6 +326,7 @@ def main():
     turned = both_ways(run)
     one_part(run, turned)
     copies_and_refusals(run)
+    told_before_placing(run, turned)
     print("library modeled threads: passed")
     return 0
 

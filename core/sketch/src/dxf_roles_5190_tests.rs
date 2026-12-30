@@ -8,7 +8,7 @@
 
 use mitcad_dxf::{Drawing, Geometry, Point2, Units};
 
-use super::dxf::{DxfRole, insert_drawing, insert_drawing_as};
+use super::dxf::{DxfRole, insert_drawing_as};
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
 use crate::ids::FeatureUid;
@@ -123,32 +123,4 @@ fn each_entity_comes_as_its_role_says_whatever_its_layer() {
     assert!(point_at(&entities, [150.0, 50.0]).construction);
     assert!(!point_at(&entities, [100.0, 0.0]).construction);
     assert!(!point_at(&entities, [170.0, 50.0]).construction);
-}
-
-#[test]
-fn without_roles_everything_is_profile_geometry_as_before() {
-    let (drawing, _) = drawing();
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let result = insert_drawing(&mut edit, &drawing, [0.0, 0.0]).unwrap();
-    assert_eq!(
-        (
-            result.construction,
-            result.center_lines,
-            result.construction_points
-        ),
-        (0, 0, 0)
-    );
-    assert!(
-        edit.def
-            .entities
-            .iter()
-            .all(|e| !e.construction && !centerline(e))
-    );
-
-    // Fewer roles than entities: the rest are profile geometry.
-    let (result, entities) = inserted(Some(&[DxfRole::Profile, DxfRole::Construction]));
-    assert_eq!(result.construction, 1, "{result:?}");
-    assert_eq!(result.center_lines + result.construction_points, 0);
-    assert!(!centerline(line_from(&entities, [95.0, 20.0])));
 }

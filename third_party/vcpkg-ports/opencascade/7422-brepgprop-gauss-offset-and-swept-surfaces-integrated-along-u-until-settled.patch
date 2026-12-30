@@ -1,0 +1,696 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepGProp_Gauss: a face on an offset surface, or on a surface of revolution or
+extrusion, integrated along u between the knots of what the surface is made
+from, and until it settles (mitcad#7422, follow-up of mitcad#7339).
+
+The case: a lofted bottle with a wall of 2 mm. Its volume was 116213 mm3 asked
+for 1e-6, 96567 for 1e-9 and 114140 for 1e-11. Its two large inner faces are
+offset by -2 from a B-spline surface of degree 9 by 3 with 195 knots along v;
+one of them measured 23723 mm2 asked for 1e-7, 26083 for 1e-8 and 26127 for
+1e-11. It has 25342.4559 mm2 and the bottle 117342.3317 mm3, asked for any of
+them; the volume of the bottle's mesh goes towards that (117237, 117299 and
+117326 at deflections of 0.02, 0.01 and 0.005).
+
+The cause: Compute halves the parts of an edge until they settle, and has the
+same loop for the integral along u at each point of the edge. That one never
+halves anything: it goes on only while EpsU is not 0, and EpsU is set only in
+the loop's own end after it went on. So the integral along u is what its first
+points give, and their number is SIntOrder's, by the degree of the surface.
+For a surface that is no plane, quadric, torus, Bezier or B-spline surface that
+is 2, over one span: 5 points across the whole face up to 1e-7, 6 up to 1e-9, 7
+at 1e-11, where the areas above change. The difference between the two sets of
+points went into the error of the edge's part instead, where halving the edge
+does not make it smaller.
+
+For such a surface the integral along u now runs between the knots of what the
+surface is made from (KnotsAlong: the surface an offset is taken from, the curve
+of a surface of extrusion), with the points the degree there asks for, and each
+part is halved until its two sets of points agree. The tolerance is a hundredth
+of the precision asked for, relative to the size of the integrand along u, so
+that the edge's integral cannot see what is left. Along v an edge is taken in
+parts between the knots too, as mitcad#7339 does for B-spline surfaces, each to
+a tenth of the precision, not nine: the errors of as many parts add up.
+
+Where the surface beneath an offset runs back on itself (the first span of a
+fitted rounding of the same bottle) its normal
+turns over, the offset jumps by twice its distance and its derivatives grow
+without bound towards the line. Halving closes in on the jump, and what it
+measures nearer than some 1e-8 is rounding divided by next to nothing: it took
+minutes and did not settle. A part is therefore not halved once it is narrower
+on the surface beneath than Precision::Confusion(), 1e-7, the distance at which
+OCCT takes two points for one; one along the edge that has not settled by then
+holds nothing, which leaves out a strip of that width at most. How wide a part
+of an edge is, is how far it goes along v there and back, at the points it is
+measured with, not how far apart its ends are: an edge may turn and come back to
+the v it started from, with an area between. A point that comes
+to lie on the line itself has no derivatives (Geom_UndefinedDerivative, the one
+exception caught, at the one call): it holds nothing, and where that is more than
+the tolerance the two sets of points disagree and the part is halved.
+
+The limits, and what each comes from (mitcad#7841):
+
+- What the difference of the two sets says. Where the integrand is smooth, the
+  error of n points goes as r^-2n, so the larger set's error is the difference
+  to the power n / m, for sets of n and m points: 1.33 to 1.5 for the sets
+  here (worked out for 1 / (c - s) over [-1, 1], c from 1.5 to 3: 1.34 to 1.52).
+  N parts that each differ by d of the whole then leave (N d)^1.33 to
+  (N d)^1.5 of it. Where it steps, the error is as large as the difference.
+- A tenth of the precision for a part of an edge. N parts at that limit, all at
+  once, leave less than what was asked for up to 316 to 1000 parts asked for
+  1e-6, 562 to 2154 for 1e-7 and 1778 or more for 1e-9. With nine tenths it
+  would be 35 to 111 for 1e-6: fewer than the 195 spans of the bottle's faces.
+  Of places where the integrand steps, ten may stand at the limit. Measured on two
+  such bottles, 92 to 235 parts an edge, 1e-6 to 1e-11: the differences of all the
+  parts of a face together come to 1.7 times the precision at most, as much as 17
+  parts at the limit.
+- A hundredth of it along u. The edge compares two sums of integrals along u,
+  and what these leave must stay under its tenth: at most half of it in each.
+  By the same count N parts along u do so up to 334 to 1357 parts asked for
+  1e-6; with a tenth along u it would be 33 to 136. Measured: all the parts of one
+  integral together differ by 17 tolerances at most in the bottles, and by 32 in a
+  plate with a cusp in each of its 40 spans.
+- Not below 1e-14, which a precision under 1e-12 would ask for. It is 45 times
+  the spacing of the numbers at 1 (2.2e-16): the two sets add up to 61 and 41
+  products of a point, a normal and a weight, each rounded a few times. Below it
+  the halving would follow the rounding.
+- Three points more than the 1.5 d that are exact for the volume under a span of
+  degree d, whose integrand is of degree 3 d - 1. The second set, two thirds as
+  many, must be exact as well, or the part is halved for nothing: with three it is
+  up to degree 5 (11 points and 8), with two at degree 5 no more (10 and 7). A
+  higher degree, or an integrand that is no polynomial, costs parts, not the
+  result.
+- 64 halvings for each span between two knots. They close in on a place where the
+  integrand steps, one a level, and the difference halves with the part: from
+  the whole to the tolerance that is log2(100 / precision), 27 levels asked for
+  1e-6, 37 for 1e-9 and 47 at the lowest tolerance, 1e-14. So one such place in a
+  span always settles, with a margin of 17, and two do asked for 1e-7. Measured:
+  the bottle's fold takes 34 asked for 1e-9 and 42 for 1e-11. The first form of the
+  patch had 64 for all the spans together; the plate with 40 cusps takes 280 of
+  them asked for 1e-6, 7 a span, and 640 for 1e-11. Its area was 0.09 % off at
+  1e-6 to 1e-9 and 0.18 % at 1e-11, and the error given back said 4e-16 at most.
+- What has not settled when the halvings are used up, or in a part along u too
+  narrow to halve, counts in the error Compute gives back, added up over the
+  face. It does not count in the error of the edge's part: halving the edge does
+  not make it smaller.
+- At most 975 knots along v inside a whole face, one without edges: 976 parts. The
+  integration has room for 1952 (61 times 32), so each can still be halved once,
+  as with an edge's (7339). With more it is taken as one part. That one could be
+  halved into 33 only; it has all the room there is now, as an edge has.
+- The least width, 1e-7, is above: ten times the 1e-8 below which the bottle's
+  fold measured nothing but rounding. Along v the ways of both sets of points
+  are added up, so a part there holds nothing from half that width on. That strip
+  is in no error: what the points measure in it is no area.
+
+An edge that is put off (mitcad#7339) left the errors of its parts behind, and
+the next edge cleared only as many as it could have parts itself, 33 for a line
+on such a surface. The part to halve is the one with the largest error in the
+whole array, so an edge could go on halving a part of the one before. All of
+them are cleared now.
+
+Not changed: planes, quadrics, tori, Bezier and B-spline surfaces, whose spans
+and degree BRepGProp_Face knows, and the integration without a precision.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7422.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
+index 53407312..e0cf6eb0 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
+@@ -20,7 +20,18 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <BRep_Tool.hxx>
++#include <Geom_BezierCurve.hxx>
++#include <Geom_BezierSurface.hxx>
++#include <Geom_BSplineCurve.hxx>
++#include <Geom_BSplineSurface.hxx>
+ #include <Geom_Curve.hxx>
++#include <Geom_OffsetCurve.hxx>
++#include <Geom_OffsetSurface.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_SurfaceOfLinearExtrusion.hxx>
++#include <Geom_SurfaceOfRevolution.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <Geom_UndefinedDerivative.hxx>
+ #include <GeomAbs_Shape.hxx>
+ #include <TopLoc_Location.hxx>
+ #include <Geom2d_Curve.hxx>
+@@ -686,39 +697,163 @@ static void RibbonNodes(const BRepGProp_Face& theSurface, std::vector<StripNode>
+   }
+ }
+ 
+-// MitCad (mitcad#7339): the knots along v of a B-spline surface within the
+-// face's bounds, none for a surface of another kind. The integrand along an
+-// edge is smooth only between them.
+-static NCollection_DynamicArray<double> KnotsAlongV(const BRepGProp_Face& theSurface)
++// MitCad (mitcad#7422): whether BRepGProp_Face takes the face's surface as one
++// span of degree 2 whatever it is made from: an offset surface, a surface of
++// revolution or of extrusion, and any kind it does not know.
++static bool IsTakenAsOneSpan(const BRepGProp_Face& theSurface)
+ {
+-  NCollection_DynamicArray<double> aKnots;
+-  const TopoDS_Face&               aFace = theSurface.GetFace();
+-  if (aFace.IsNull() || theSurface.SVIntSubs() < 2)
++  const TopoDS_Face& aFace = theSurface.GetFace();
++  if (aFace.IsNull())
+   {
+-    return aKnots;
++    return false;
+   }
+   const occ::handle<Geom_Surface> aGeometry = BRep_Tool::Surface(aFace);
+   if (aGeometry.IsNull())
++  {
++    return false;
++  }
++  switch (GeomAdaptor_Surface(aGeometry).GetType())
++  {
++    case GeomAbs_SurfaceOfRevolution:
++    case GeomAbs_SurfaceOfExtrusion:
++    case GeomAbs_OffsetSurface:
++    case GeomAbs_OtherSurface:
++      return true;
++    default:
++      return false;
++  }
++}
++
++// MitCad (mitcad#7422): the surface an offset or trimmed surface is made from,
++// any other surface itself.
++static occ::handle<Geom_Surface> SurfaceBeneath(occ::handle<Geom_Surface> theSurface)
++{
++  for (;;)
++  {
++    const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed =
++      occ::down_cast<Geom_RectangularTrimmedSurface>(theSurface);
++    const occ::handle<Geom_OffsetSurface> anOffset = occ::down_cast<Geom_OffsetSurface>(theSurface);
++    if (!aTrimmed.IsNull())
++    {
++      theSurface = aTrimmed->BasisSurface();
++    }
++    else if (!anOffset.IsNull())
++    {
++      theSurface = anOffset->BasisSurface();
++    }
++    else
++    {
++      return theSurface;
++    }
++  }
++}
++
++// MitCad (mitcad#7339, mitcad#7422): the knots along u or v of the face's
++// surface within the face's bounds, ascending, and the degree between them. A
++// B-spline surface has its own, an offset surface those of the surface it is
++// offset from, a surface of extrusion (along u) or of revolution (along v)
++// those of its curve; none for a surface of another kind. The integrand is
++// smooth only between them.
++static NCollection_DynamicArray<double> KnotsAlong(const BRepGProp_Face& theSurface,
++                                                   const bool            theIsAlongU,
++                                                   int&                  theDegree)
++{
++  NCollection_DynamicArray<double> aKnots;
++  theDegree                = 2;
++  const TopoDS_Face& aFace = theSurface.GetFace();
++  if (aFace.IsNull())
+   {
+     return aKnots;
+   }
+-  const GeomAdaptor_Surface aSurface(aGeometry);
+-  if (aSurface.GetType() != GeomAbs_BSplineSurface)
++  const occ::handle<Geom_Surface> aSurface = SurfaceBeneath(BRep_Tool::Surface(aFace));
++
++  occ::handle<Geom_Curve>                           aCurve;
++  const occ::handle<Geom_SurfaceOfLinearExtrusion> anExtrusion =
++    occ::down_cast<Geom_SurfaceOfLinearExtrusion>(aSurface);
++  const occ::handle<Geom_SurfaceOfRevolution> aRevolution =
++    occ::down_cast<Geom_SurfaceOfRevolution>(aSurface);
++  if (theIsAlongU && !anExtrusion.IsNull())
++  {
++    aCurve = anExtrusion->BasisCurve();
++  }
++  else if (!theIsAlongU && !aRevolution.IsNull())
++  {
++    aCurve = aRevolution->BasisCurve();
++  }
++  for (;;)
++  {
++    const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(aCurve);
++    const occ::handle<Geom_OffsetCurve>  anOffset = occ::down_cast<Geom_OffsetCurve>(aCurve);
++    if (!aTrimmed.IsNull())
++    {
++      aCurve = aTrimmed->BasisCurve();
++    }
++    else if (!anOffset.IsNull())
++    {
++      aCurve = anOffset->BasisCurve();
++    }
++    else
++    {
++      break;
++    }
++  }
++
++  const occ::handle<Geom_BSplineSurface> aSplineSurface =
++    occ::down_cast<Geom_BSplineSurface>(aSurface);
++  const occ::handle<Geom_BezierSurface> aBezierSurface =
++    occ::down_cast<Geom_BezierSurface>(aSurface);
++  const occ::handle<Geom_BSplineCurve> aSplineCurve = occ::down_cast<Geom_BSplineCurve>(aCurve);
++  const occ::handle<Geom_BezierCurve>  aBezierCurve = occ::down_cast<Geom_BezierCurve>(aCurve);
++  const NCollection_Array1<double>*    aSource      = nullptr;
++  double                               aPeriod      = 0.0;
++  if (!aSplineSurface.IsNull())
++  {
++    theDegree = theIsAlongU ? aSplineSurface->UDegree() : aSplineSurface->VDegree();
++    aSource   = theIsAlongU ? &aSplineSurface->UKnots() : &aSplineSurface->VKnots();
++    if (theIsAlongU ? aSplineSurface->IsUPeriodic() : aSplineSurface->IsVPeriodic())
++    {
++      aPeriod = theIsAlongU ? aSplineSurface->UPeriod() : aSplineSurface->VPeriod();
++    }
++  }
++  else if (!aBezierSurface.IsNull())
++  {
++    theDegree = theIsAlongU ? aBezierSurface->UDegree() : aBezierSurface->VDegree();
++  }
++  else if (!aSplineCurve.IsNull())
++  {
++    theDegree = aSplineCurve->Degree();
++    aSource   = &aSplineCurve->Knots();
++    if (aSplineCurve->IsPeriodic())
++    {
++      aPeriod = aSplineCurve->Period();
++    }
++  }
++  else if (!aBezierCurve.IsNull())
++  {
++    theDegree = aBezierCurve->Degree();
++  }
++  if (aSource == nullptr)
+   {
+     return aKnots;
+   }
++
+   double aU1, aU2, aV1, aV2;
+   theSurface.Bounds(aU1, aU2, aV1, aV2);
+-  NCollection_Array1<double> aSurfaceKnots(1, theSurface.SVIntSubs() + 1);
+-  theSurface.VKnots(aSurfaceKnots);
+-  // A face on a periodic surface may lie a period beside its knots.
+-  const double aPeriod = aSurface.IsVPeriodic() ? aSurface.VPeriod() : 0.0;
+-  for (int aTurn = (aPeriod > 0.0 ? -1 : 0); aTurn <= (aPeriod > 0.0 ? 1 : 0); ++aTurn)
++  const double aLow  = theIsAlongU ? aU1 : aV1;
++  const double aHigh = theIsAlongU ? aU2 : aV2;
++  // A face on a periodic surface may lie some periods beside its knots.
++  int aFirstTurn = 0, aLastTurn = 0;
++  if (aPeriod > 0.0 && !Precision::IsInfinite(aLow) && !Precision::IsInfinite(aHigh))
+   {
+-    for (int i = aSurfaceKnots.Lower(); i <= aSurfaceKnots.Upper(); ++i)
++    aFirstTurn = RealToInt(std::floor((aLow - aSource->Last()) / aPeriod));
++    aLastTurn  = RealToInt(std::ceil((aHigh - aSource->First()) / aPeriod));
++  }
++  for (int aTurn = aFirstTurn; aTurn <= aLastTurn; ++aTurn)
++  {
++    for (const double aSourceKnot : *aSource)
+     {
+-      const double aKnot = aSurfaceKnots(i) + aTurn * aPeriod;
+-      if (aKnot > aV1 && aKnot < aV2)
++      const double aKnot = aSourceKnot + aTurn * aPeriod;
++      if (aKnot > aLow && aKnot < aHigh)
+       {
+         aKnots.Append(aKnot);
+       }
+@@ -1288,7 +1423,28 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+   double ErrorU, ErrorL, ErrorLMax = 0.0, Eps = 0.0, EpsL = 0.0, EpsU = 0.0;
+   iGLEnd = isErrorCalculation ? 2 : 1;
+ 
++  // MitCad (mitcad#7422): the integral along u is taken with a number of points
++  // that follows from the surface's kind and the precision, and never refined
++  // (the loop below halves its parts only for an EpsU that nothing sets). That
++  // holds where BRepGProp_Face knows the surface's spans and degree. A surface it
++  // takes as one span of degree 2 is integrated along u between the knots of
++  // what it is made from, with the points its degree asks for, and each part is
++  // halved until it settles.
++  const bool isSettledAlongU = isVerifyComputation && IsTakenAsOneSpan(theSurface)
++                               && !Precision::IsInfinite(BU1) && !Precision::IsInfinite(BU2)
++                               && !Precision::IsInfinite(BV1) && !Precision::IsInfinite(BV2);
++  int                              aDegreeU = 2, aDegreeV = 2;
++  NCollection_DynamicArray<double> anOwnUKnots;
++
+   NbUGaussP[0] = theSurface.SIntOrder(anEpsilon);
++  if (isSettledAlongU)
++  {
++    anOwnUKnots = KnotsAlong(theSurface, true, aDegreeU);
++    // The volume's integrand between two knots is of degree 3 * aDegreeU - 1
++    // (exact with 1.5 * aDegreeU points) but for the offset's part. Three more, so
++    // that the second set, two thirds as many, is exact as well up to degree 5.
++    NbUGaussP[0] = std::min(GPM, std::max(NbUGaussP[0], (3 * aDegreeU + 1) / 2 + 3));
++  }
+   NbUGaussP[1] = RealToInt(std::ceil(ERROR_ALGEBR_RATIO * NbUGaussP[0]));
+ 
+   math::GaussPoints(NbUGaussP[0], *UGaussP[0]);
+@@ -1305,10 +1461,183 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+   // to the largest integral met so far, and an edge before it, one that runs
+   // along u and holds next to nothing, was halved down to the rounding.
+   NCollection_DynamicArray<double> aVKnots;
+-  if (!isNaturalRestriction)
++  if (!isNaturalRestriction || isSettledAlongU)
++  {
++    aVKnots = KnotsAlong(theSurface, false, aDegreeV);
++  }
++
++  // MitCad (mitcad#7422): the integral along u from the face's lowest u to theTo
++  // at theV, for a surface isSettledAlongU. Its parts start at the knots, and
++  // each is halved until the two sets of points agree on it within a hundredth
++  // of the precision asked for (not below 1e-14, which is rounding), relative
++  // to the integral of the integrand's size along the whole of it: so what is
++  // left of its error is nothing the integration along the edge could see, and
++  // does not count as an error of the edge's part, which halving the edge would
++  // not make smaller. Each span between two knots may be halved THE_HALVINGS_U
++  // times: enough to close in on one place where the surface is singular, at any
++  // precision (the patch's header). The errors of the parts that have not settled
++  // when that is used up, or when they are narrow, are added to theUnsettled
++  // (mitcad#7841).
++  constexpr int THE_HALVINGS_U = 64;
++  struct PartAlongU
++  {
++    int     Span  = 0;
++    double  From  = 0.0;
++    double  To    = 0.0;
++    double  Error = 0.0;
++    double  Size  = 0.0;
++    Inertia Sum;
++  };
++  NCollection_DynamicArray<PartAlongU> aPartsU;
++  NCollection_DynamicArray<int>        aHalvingsU;
++
++  // Whether a part of the face, theWidth wide in the parameter, is narrow on the
++  // surface beneath an offset: between two values of u (theIsAlongU) at
++  // theOtherFrom = theOtherTo, or of v over the u between the two. How wide it is
++  // there: the derivative across the part, at most, times theWidth.
++  // Where that surface runs back on itself it stands still, its normal turns
++  // over and the offset's derivatives grow without bound towards the line: what
++  // the points measure there is no area of the surface, and does not settle. So
++  // no part is halved that is narrower than two points OCCT takes for one
++  // (1e-7), and one along the edge that has not settled by then holds nothing.
++  GeomAdaptor_Surface aBeneath;
++  if (isSettledAlongU)
+   {
+-    aVKnots = KnotsAlongV(theSurface);
++    aBeneath.Load(SurfaceBeneath(BRep_Tool::Surface(aF)));
+   }
++  auto isNarrow = [&](const bool   theIsAlongU,
++                      const double theFrom,
++                      const double theTo,
++                      const double theWidth,
++                      const double theOtherFrom,
++                      const double theOtherTo) {
++    const int aNbOther = theOtherTo > theOtherFrom ? 4 : 0;
++    double    aSpeed   = 0.0;
++    for (int i1 = 0; i1 <= 2; ++i1)
++    {
++      const double aT = theFrom + (theTo - theFrom) * i1 / 2.0;
++      for (int i2 = 0; i2 <= aNbOther; ++i2)
++      {
++        const double anOther = theOtherFrom + (theOtherTo - theOtherFrom) * i2 / 4.0;
++        gp_Pnt       aPoint;
++        gp_Vec       aDU, aDV;
++        aBeneath.D1(theIsAlongU ? aT : anOther, theIsAlongU ? anOther : aT, aPoint, aDU, aDV);
++        aSpeed = std::max(aSpeed, (theIsAlongU ? aDU : aDV).Magnitude());
++      }
++    }
++    return aSpeed * theWidth <= Precision::Confusion();
++  };
++
++  auto measurePartAlongU = [&](const double theFrom, const double theTo, const double theV) {
++    PartAlongU aPart;
++    aPart.From           = theFrom;
++    aPart.To             = theTo;
++    const double aMiddle = 0.5 * (theFrom + theTo);
++    const double aHalf   = 0.5 * (theTo - theFrom);
++    Inertia      aSums[2];
++    gp_Pnt       aPoint;
++    gp_Vec       aNormal;
++    for (int aSet = 0; aSet < 2; ++aSet)
++    {
++      for (int aNode = 1; aNode <= NbUGaussP[aSet]; ++aNode)
++      {
++        const double aWeight = UGaussW[aSet]->Value(aNode) * aHalf;
++        // Where a surface runs back on itself its normal turns over, and its
++        // offset has no derivatives on that line. The halving closes in on the
++        // line until a point comes to lie on it. It has no width there and holds
++        // nothing; where that leaves out more than the tolerance, the two sets of
++        // points do not agree and the part is halved, here or along the edge.
++        try
++        {
++          theSurface.Normal(aMiddle + aHalf * UGaussP[aSet]->Value(aNode), theV, aPoint, aNormal);
++        }
++        catch (const Geom_UndefinedDerivative&)
++        {
++          continue;
++        }
++        double aSize = aNormal.Magnitude() * aWeight;
++        if (myType == Vinert)
++        {
++          computeVInertiaOfElementaryPart(aPoint,
++                                          aNormal,
++                                          theLocation,
++                                          aWeight,
++                                          theCoeff,
++                                          theIsByPoint,
++                                          aSums[aSet]);
++          aSize *= aPoint.Distance(theLocation) + (theIsByPoint ? 0.0 : std::abs(theCoeff[3]));
++        }
++        else
++        {
++          computeSInertiaOfElementaryPart(aPoint, aNormal, theLocation, aWeight, aSums[aSet]);
++        }
++        if (aSet == 0)
++        {
++          aPart.Size += aSize;
++        }
++      }
++    }
++    aPart.Sum   = aSums[0];
++    aPart.Error = std::abs(aSums[1].Mass - aSums[0].Mass);
++    return aPart;
++  };
++
++  auto integrateAlongU = [&](const double theTo, const double theV, double& theUnsettled) {
++    aPartsU.Clear();
++    aHalvingsU.Clear();
++    double aSize = 0.0;
++    double aFrom = BU1;
++    for (int aKnot = 0; aKnot <= anOwnUKnots.Length() && aFrom < theTo; ++aKnot)
++    {
++      const double anEnd =
++        aKnot < anOwnUKnots.Length() ? std::min(anOwnUKnots(aKnot), theTo) : theTo;
++      if (anEnd - aFrom < EPS_PARAM && anEnd < theTo)
++      {
++        continue;
++      }
++      aPartsU.Append(measurePartAlongU(aFrom, anEnd, theV));
++      aPartsU.ChangeLast().Span = aHalvingsU.Length();
++      aHalvingsU.Append(THE_HALVINGS_U);
++      aSize += aPartsU.Last().Size;
++      aFrom = anEnd;
++    }
++
++    const double aTolerance = std::max(0.01 * anEpsilon, 1.e-14) * aSize;
++    Inertia      aSum;
++    for (int aPart = 0; aPart < aPartsU.Length(); ++aPart)
++    {
++      const int aSpan = aPartsU(aPart).Span;
++      while (aPartsU(aPart).Error > aTolerance && aHalvingsU(aSpan) > 0
++             && aPartsU(aPart).To - aPartsU(aPart).From > EPS_PARAM
++             && !isNarrow(true,
++                          aPartsU(aPart).From,
++                          aPartsU(aPart).To,
++                          aPartsU(aPart).To - aPartsU(aPart).From,
++                          theV,
++                          theV))
++      {
++        --aHalvingsU(aSpan);
++        const double aStart = aPartsU(aPart).From;
++        const double anEnd  = aPartsU(aPart).To;
++        const double aMid   = 0.5 * (aStart + anEnd);
++        aPartsU(aPart)      = measurePartAlongU(aStart, aMid, theV);
++        aPartsU.Append(measurePartAlongU(aMid, anEnd, theV));
++        aPartsU(aPart).Span       = aSpan;
++        aPartsU.ChangeLast().Span = aSpan;
++      }
++      if (aPartsU(aPart).Error > aTolerance)
++      {
++        theUnsettled += aPartsU(aPart).Error;
++      }
++      addAndRestoreInertia(aPartsU(aPart).Sum, aSum);
++    }
++    return aSum;
++  };
++
++  // MitCad (mitcad#7841): what the integrals along u of all the edges' parts have
++  // left unsettled, in the integral's own measure.
++  double aLeftAlongU = 0.0;
++
+   NCollection_List<TopoDS_Edge> aPutOff;
+ 
+   while (isNaturalRestriction || theDomain.More() || !aPutOff.IsEmpty())
+@@ -1338,6 +1667,14 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+       theSurface.VKnots(LKnots);
+       l1 = BV1;
+       l2 = BV2;
++      if (isSettledAlongU && !aVKnots.IsEmpty() && aVKnots.Length() < SM / 2) // mitcad#7422
++      {
++        LKnots.Resize(1, aVKnots.Length(), false);
++        for (int aKnot = 0; aKnot < aVKnots.Length(); ++aKnot)
++        {
++          LKnots(aKnot + 1) = aVKnots(aKnot);
++        }
++      }
+     }
+     else
+     {
+@@ -1383,9 +1720,13 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+       // own curve's spans alone. A straight pcurve has one span, 33 parts, also
+       // where it runs over many of the surface's spans along v, and where they
+       // crowd at the surface's end the integral stopped before it had settled.
+-      if (!isNaturalRestriction)
++      // MitCad (mitcad#7841): a whole face isSettledAlongU as well. It has as many
++      // parts as knots, unless they are too many and it is taken as one.
++      if (!isNaturalRestriction || isSettledAlongU)
+       {
+-        LMaxSubs = std::max(LMaxSubs, BRepGProp_Gauss::MaxSubs(theSurface.SVIntSubs()));
++        LMaxSubs = std::max(
++          LMaxSubs,
++          BRepGProp_Gauss::MaxSubs(std::max(theSurface.SVIntSubs(), aVKnots.Length() + 1)));
+       }
+ 
+       if (LMaxSubs > SM)
+@@ -1394,8 +1735,11 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+       }
+ 
+       BRepGProp_Gauss::InitMass(0.0, 1, LMaxSubs, anInertiaL);
+-      BRepGProp_Gauss::Init(ErrL, 0.0, 1, LMaxSubs);
+-      BRepGProp_Gauss::Init(ErrUL, 0.0, 1, LMaxSubs);
++      // MitCad (mitcad#7422): all of them. The part to halve is the one with the
++      // largest error in the whole array, and an edge put off (mitcad#7339) leaves
++      // errors above the tolerance behind, in more parts than the next edge may have.
++      ErrL->Init(0.0);
++      ErrUL->Init(0.0);
+ 
+       do // while: L
+       {
+@@ -1437,6 +1781,11 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+ 
+             CIx = CIy = CIz = CIxy = CIxz = CIyz = 0.0;
+ 
++            // MitCad (mitcad#7422): how far the part goes along v, there and back,
++            // and between which v, at the points it is measured with.
++            double aTravelV = 0.0, aLowV = BV2, aHighV = BV1;
++            double anUnsettledU = 0.0; // mitcad#7841, along v too
++
+             for (iGL = 0; iGL < iGLEnd; ++iGL)
+             {
+               CDim[iGL] = CIxx[iGL] = CIyy[iGL] = CIzz[iGL] = 0.0;
+@@ -1483,6 +1832,10 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+                   }
+                 }
+ 
++                aTravelV += std::abs(Dul * lr);
++                aLowV  = std::min(aLowV, v);
++                aHighV = std::max(aHighV, v);
++
+                 ErrUL->Value(iLS) = 0.0;
+                 kUEnd             = 1;
+                 JU                = 0;
+@@ -1492,6 +1845,31 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+                   continue;
+                 }
+ 
++                if (isSettledAlongU) // mitcad#7422
++                {
++                  double        aLeft = 0.0;
++                  const Inertia aSum  = integrateAlongU(u2, v, aLeft);
++                  if (iGL == 0)
++                  {
++                    anUnsettledU += aLeft * std::abs(Dul);
++                  }
++
++                  CDim[iGL] = add(CDim[iGL], mult(aSum.Mass, Dul));
++                  CIxx[iGL] = add(CIxx[iGL], mult(aSum.Ixx, Dul));
++                  CIyy[iGL] = add(CIyy[iGL], mult(aSum.Iyy, Dul));
++                  CIzz[iGL] = add(CIzz[iGL], mult(aSum.Izz, Dul));
++                  if (iGL == 0)
++                  {
++                    CIx  = add(CIx, mult(aSum.Ix, Dul));
++                    CIy  = add(CIy, mult(aSum.Iy, Dul));
++                    CIz  = add(CIz, mult(aSum.Iz, Dul));
++                    CIxy = add(CIxy, mult(aSum.Ixy, Dul));
++                    CIxz = add(CIxz, mult(aSum.Ixz, Dul));
++                    CIyz = add(CIyz, mult(aSum.Iyz, Dul));
++                  }
++                  continue;
++                }
++
+                 NCollection_Handle<math_Vector> aDummy;
+                 iUSubEnd =
+                   FillIntervalBounds(u1, u2, UKnots, NumSubs, anInertiaU, U1, U2, ErrU, aDummy);
+@@ -1722,6 +2100,24 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+             aLI.Ixy = mult(CIxy, lr);
+             aLI.Ixz = mult(CIxz, lr);
+             aLI.Iyz = mult(CIyz, lr);
++
++            // MitCad (mitcad#7422): the width of the strip is what the part goes along
++            // v, not how far its ends are apart: a curve may turn and come back to
++            // the v it started from, with an area between. (Both sets of points are
++            // in the sum: it is twice the width, or more where they disagree.)
++            if (isSettledAlongU && JL > iLSubEnd && ErrL->Value(iLS) > EpsL
++                && isNarrow(false, aLowV, aHighV, aTravelV, BU1, BU2))
++            {
++              aLI.Reset();
++              ErrL->Value(iLS) = 0.0;
++              anUnsettledU     = 0.0;
++            }
++            // MitCad (mitcad#7841): kept apart from the part's own error, which
++            // halving the edge makes smaller and this one not.
++            if (isSettledAlongU)
++            {
++              ErrUL->Value(iLS) = anUnsettledU * lr;
++            }
+           } // for: (kL)iLS
+         }
+ 
+@@ -1760,8 +2156,10 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+ 
+           if (DDim > Eps)
+           {
+-            Eps  = DDim;
+-            EpsL = 0.9 * Eps;
++            Eps = DDim;
++            // MitCad (mitcad#7422): the tolerance is each part's, and the errors of
++            // many parts add up; an offset face has as many as its knots.
++            EpsL = (isSettledAlongU ? 0.1 : 0.9) * Eps;
+           }
+         }
+         if (kLEnd == 2)
+@@ -1785,6 +2183,10 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+         for (i = 1; i <= JL; i++)
+         {
+           addAndRestoreInertia(anInertiaL->Value(i), anInertia);
++          if (isSettledAlongU) // mitcad#7841
++          {
++            aLeftAlongU += ErrUL->Value(i);
++          }
+         }
+ 
+         ErrorLMax = std::max(ErrorLMax, ErrorL);
+@@ -1859,6 +2261,7 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+ 
+   if (iGLEnd == 2)
+   {
++    ErrorLMax += aLeftAlongU; // mitcad#7841
+     if (theOutMass != 0.0)
+     {
+       Eps = ErrorLMax / std::abs(theOutMass);

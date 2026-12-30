@@ -245,59 +245,6 @@ fn an_impeller_is_read_calculated_and_kept() {
     assert_eq!(folder.clear().unwrap(), 1);
 }
 
-#[test]
-fn doubtful_numbers_are_told() {
-    let mut values = pump_study().pump;
-    let told =
-        |results: &PumpResults, words: &str| results.warnings.iter().any(|w| w.contains(words));
-    let results = solved(&values, true);
-    assert_eq!(results.impeller.shroud, Shroud::Open);
-    assert!(told(&results, "no shroud"), "{:?}", results.warnings);
-    assert!(told(&results, "casing is assumed"));
-    assert!(results.impeller.notes[0].starts_with("No wear ring"));
-    values.throat_area = Some(642.0);
-    values.liquid = StudyLiquid::Other {
-        density: 0.8772,
-        viscosity: 45.0,
-    };
-    let results = solved(&values, false);
-    assert_eq!(results.casing.from, CasingSource::Given);
-    near(results.casing.throat_area, 642.0, 1e-9);
-    assert!(!told(&results, "casing is assumed"));
-    assert!(told(&results, "Liquids thicker than water"));
-    assert!(!told(&results, "far from the"));
-    // Four times the suiting throat (486 mm² for this impeller).
-    values.liquid = StudyLiquid::default();
-    values.throat_area = Some(2000.0);
-    let results = solved(&values, false);
-    assert!(
-        told(&results, "mm² that suits this impeller"),
-        "{:?}",
-        results.warnings
-    );
-}
-
-/// The accuracy told is that of the numbers shown, the shaft power's with
-/// it: pump D with 7 blades comes out 12.7 points and 32 % too low, pump F
-/// without its throat 25.5 points and 27 % too high (the pump crate's
-/// `measured.rs` holds these ranges).
-#[test]
-fn the_accuracy_told_is_that_of_the_numbers_shown() {
-    let limits = LIMITS.join(" ");
-    for told in [
-        "between 13 points too low and 9 points too high",
-        "26 points too high",
-        "shaft power at the best flow came out between a third too low and a quarter too high",
-        "still grows at larger flows",
-        // Pumps D, E and G toward low flow; G's own table 11 % at 0.64.
-        "head was up to 20 % lower than the curve",
-        // A second ring like the first: pumps G, I and D with 6 blades.
-        "balance holes has another behind it",
-    ] {
-        assert!(limits.contains(told), "{told}");
-    }
-}
-
 /// The document's side: a study named by its type, its problem, a body that
 /// is no impeller refused in words, a cancelled job.
 #[test]

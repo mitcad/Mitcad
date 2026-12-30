@@ -5,13 +5,11 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/invert-selection.mitcad-ui tools/ui-scripts/invert-selection.json
 # Invert Selection (mitcad#2647) through the real UI: the shared input
-# script tools/ui-scripts/invert-selection.mitcad-ui (also run by
-# tools/ui-windows-invert-selection-test.ps1 and
-# tools/ui-macos-invert-selection-test.sh) on a design that mitcad-cli makes
-# (tools/ui-scripts/invert-selection.json): two blocks shown and one hidden,
-# and a sketch's rectangle. F7 bound in Keyboard Shortcuts; bodies inverted
-# (the hidden one not taken), the faces of an isolated body, the
-# rectangle's lines in the sketch (by the key and the view's context menu),
+# script tools/ui-scripts/invert-selection.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/invert-selection.json): two blocks shown
+# and one hidden, and a sketch's rectangle. F7 bound in Keyboard Shortcuts;
+# bodies inverted (the hidden one not taken), the faces of an isolated body,
+# the rectangle's lines in the sketch (by the key and the view's context menu),
 # and Interference's Bodies input.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-invert-selection.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-invert-selection.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/invert-selection.mitcad-ui

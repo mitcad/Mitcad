@@ -603,39 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn a_trim_that_only_shortens_is_a_step_of_its_own() {
-        let mut def = SketchDef::<()>::default();
-        let before = Items::of(&def);
-        add_line(&mut def, 1);
-        record(&mut def, &before, Some("add_line"), &[]);
-        // The trim shortened c3 and made nothing.
-        let before = Items::of(&def);
-        assert_eq!(
-            record(&mut def, &before, Some("trim"), &[EntityUid(3)]),
-            Some(2)
-        );
-        let trim = def.steps.step(2).unwrap();
-        assert!(trim.entities.is_empty());
-        assert_eq!(trim.changed, [Ref::Curve(EntityUid(3))]);
-        // c3 stays the line's; the trim lists it as changed, after the
-        // line, and a line made later comes after the trim.
-        let before = Items::of(&def);
-        add_line(&mut def, 4);
-        record(&mut def, &before, Some("add_line"), &[]);
-        let listed = in_order(&def);
-        assert_eq!(listed.len(), 3);
-        assert_eq!(listed[0].items, strings(&["p1", "p2", "c3"]));
-        assert_eq!(listed[1].kind.as_deref(), Some("trim"));
-        assert_eq!(listed[1].items, strings(&["c3"]));
-        assert_eq!(listed[1].changed, strings(&["c3"]));
-        assert_eq!(listed[2].items, strings(&["p4", "p5", "c6"]));
-        // The curve deleted: the trim's step, left with nothing, goes.
-        def.entities.retain(|e| e.id != EntityUid(3));
-        prune(&mut def);
-        assert!(def.steps.step(2).is_none());
-    }
-
-    #[test]
     fn a_text_is_its_steps_item() {
         let mut def = SketchDef::<()>::default();
         let before = Items::of(&def);

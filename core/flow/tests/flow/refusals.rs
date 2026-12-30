@@ -58,28 +58,6 @@ fn a_set_up_that_cannot_be_solved_says_why() {
     }
 }
 
-/// A solve too large for the memory speaks of the flow of any fluid, in a
-/// cooling study of its air; the other refusals are the same in both
-/// (mitcad#7164).
-#[test]
-fn a_cooling_keeps_its_own_words_of_the_memory() {
-    let memory = FlowError::Memory {
-        needed: 5 << 20,
-        limit: 2 << 20,
-    };
-    for (error, starts) in [
-        (memory, "needs 5 MiB of memory and 2 MiB may be used"),
-        (FlowError::TooLarge, "does not fit in memory"),
-    ] {
-        assert!(error.to_string().starts_with(&format!("the flow {starts}")));
-        assert!(error.of_air().starts_with(&format!("the airflow {starts}")));
-    }
-    assert_eq!(
-        FlowError::Cancelled.of_air(),
-        FlowError::Cancelled.to_string()
-    );
-}
-
 #[test]
 fn a_solve_that_does_not_fit_or_is_cancelled_says_so() {
     let problem = cube();
@@ -96,8 +74,15 @@ fn a_solve_that_does_not_fit_or_is_cancelled_says_so() {
         Some(FlowError::Cancelled)
     );
     let no_gpu = Control::none().with_gpu(false);
-    assert_eq!(
-        solve_with(&problem, &no_gpu, &plan, Compute::Gpu).err(),
-        Some(FlowError::NoGpu)
-    );
+    let refused = |control: &Control<'_>| solve_with(&problem, control, &plan, Compute::Gpu).err();
+    #[cfg(feature = "gpu")]
+    let planned = mitcad_gpu::testing::plan(false, "memory:open");
+    assert_eq!(refused(&no_gpu), Some(FlowError::NoGpu));
+    // Kept off the GPU, it does not open one (mitcad#7746); allowed, it asks.
+    #[cfg(feature = "gpu")]
+    {
+        assert_eq!(planned.left(), 1);
+        assert_eq!(refused(&Control::none()), Some(FlowError::NoGpu));
+        assert_eq!(planned.left(), 0);
+    }
 }

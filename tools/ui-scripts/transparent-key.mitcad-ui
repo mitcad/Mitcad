@@ -14,8 +14,7 @@
 #   4. Nothing selected, then the sketch alone: the design stays as it is.
 #   5. F8 given in Keyboard Shortcuts: Ctrl+T does nothing, F8 does it.
 # transparent-key-restart.mitcad-ui goes on after a restart. Run by
-# tools/ui-transparent-key-test.sh (Linux),
-# tools/ui-windows-transparent-key-test.ps1 (Windows) and
+# tools/ui-transparent-key-test.sh (Linux) and
 # tools/ui-macos-transparent-key-test.sh (macOS).
 wait-idle 30
 command view.iso

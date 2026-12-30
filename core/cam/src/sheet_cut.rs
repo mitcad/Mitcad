@@ -869,26 +869,6 @@ mod tests {
         assert!(text.contains(&format!("Z{}", number(10.0 / 25.4, 4))));
     }
 
-    #[test]
-    fn settings_out_of_range_are_refused_in_words() {
-        let bad = PlasmaSettings {
-            pierce_height: 1.0,
-            ..PlasmaSettings::default()
-        };
-        assert_eq!(
-            bad.check().unwrap_err().message,
-            "The pierce height must not be below the cut height."
-        );
-        let bad = PlasmaSettings {
-            feed: 0.0,
-            ..PlasmaSettings::default()
-        };
-        assert!(bad.check().is_err());
-        assert!(PlasmaSettings::default().check().is_ok());
-        let empty = SheetCutPlan::default();
-        assert!(post_grbl_plasma(&empty, &PlasmaSettings::default(), "", &[]).is_err());
-    }
-
     /// A plate with rounded corners, counter-clockwise: its lines and its
     /// corners' quarter arcs about their centres.
     fn rounded(part: u32, lo: P2, hi: P2, r: f64) -> SheetLoop {

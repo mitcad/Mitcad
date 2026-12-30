@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Smooth wheel zoom (mitcad#3367, mitcad#3487) on a dense design that draws
-# slowly, run by tools/ui-wheel-zoom-glide-test.sh (a made design) and
-# tools/ui-wheel-zoom-glide-reported-test.sh (the large design of the
-# private test files; never committed) with the system's reduced motion off
-# and the glide's own clock (no fixed frame time): a frame drawn slowly takes
-# a larger share of the glide, all of it after about a quarter of a second,
-# so a glide here takes few frames, often one. The end is the same as on a
-# small design:
+# slowly, run by tools/ui-wheel-zoom-glide-test.sh (a made design) with the
+# system's reduced motion off and the glide's own clock (no fixed frame time):
+# a frame drawn slowly takes a larger share of the glide, all of it after about
+# a quarter of a second, so a glide here takes few frames, often one. The end
+# is the same as on a small design:
 #   - two notches out at a place off the middle of the view keep the model
 #     point under the cursor where it is (Zoom about the cursor, the
 #     default), at the zoom of the two (1 / 1.3);

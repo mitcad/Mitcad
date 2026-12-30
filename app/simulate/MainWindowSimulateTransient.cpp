@@ -505,6 +505,7 @@ void MainWindow::showSimulationTimePicture() {
     mesh.showMarkers = m_simulationMarkers;
     mesh.bands = m_simulationShown.bands;
     mesh.colorScale = m_simulationShown.colorScale;
+    mesh.verticalBar = m_simulationShown.verticalBar;
     mesh.fixedRange = true;
     mesh.rangeMin = m_simulationTimeLow;
     mesh.rangeMax = m_simulationTimeHigh;

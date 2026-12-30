@@ -16,9 +16,6 @@
 #   4. A multiline text over the line given a background mask (the
 #      Properties palette's Background Mask, set as its command does): the
 #      line's ink is hidden under the mask and shows beside it.
-# Run by tools/ui-windows-drafting-mtext-rich-test.ps1 (Windows),
-# tools/ui-drafting-mtext-rich-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-mtext-rich-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

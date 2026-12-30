@@ -24,6 +24,10 @@
 #      render entries in the same list; a moved style chosen from
 #      either is the check of both and the bar's tooltip. The run ends in
 #      the default style, which the next runs keep.
+#   8. The ☰ menu (mitcad#7914, GitHub mitcad/Mitcad#2087): Alt alone shows
+#      its menus, Alt+V its View and the ☰ button's View the nested Visual
+#      Style from A to Z, a moved style chosen there runs; Alt+F shows the
+#      title row's File sorted too, and Tools › Libraries.
 # The runner (tools/ui-sort-menus-test.sh) checks the logged orders.
 expect-ever 'View area'
 wait-idle
@@ -169,5 +173,39 @@ wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
 wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10
+wait-idle
+
+# 8. The ☰ menu, its menus and File from A to Z (mitcad#7914).
+mark
+key alt
+wait-log '^Menus by the keys [(]Alt[)]: ☰$'
+wait-log '^Context menu: Edit [|] File [|] Help [|] Tools [|] View [|] Window$'
+key Escape
+wait-idle
+mark
+key alt+v
+wait-log '^Context menu View: (.* [|] )?Annotations… [|] (.* [|] )?Fit [|] (.* [|] )?Zoom to Scale…( [|] .*)?$'
+key Escape
+key Escape
+wait-idle
+mark
+click-logged '^Menu bar button at '
+wait-log '^Context menu: Edit [|] File [|] Help [|] Tools [|] View [|] Window$'
+popup 'View/Visual Style/Shaded with Hidden Edges'
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+mark
+click-logged '^Menu bar button at '
+popup 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+mark
+key alt+f
+wait-log '^File menu: (.* [|] )?Close [|] (.* [|] )?Exit [|] (.* [|] )?New Design [|] New Project [|] '
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: Components in This Design… [|] '
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

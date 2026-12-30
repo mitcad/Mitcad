@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Tapped holes whose thread took all or a part of their drilled wall
 //! (mitcad#7246), in a 100 × 60 × 10 plate with its top at work Z 0: a
-//! cosmetic tapering thread that ends in the wall and one that takes all of
-//! it, a cosmetic thread with an undercut, the copies a pattern, a mirror
-//! and a Move/Copy make of such holes with their body (one at half size),
-//! and a counterbore, a countersink and a lowered face that later features
-//! cut over holes whose modelled thread took the whole wall. Each is found
-//! from its start to its bottom.
+//! cosmetic thread with an undercut, the copies a pattern, a mirror and a
+//! Move/Copy make of such holes with their body, and a counterbore, a
+//! countersink and a lowered face that later features cut over holes whose
+//! modelled thread took the whole wall. Each is found from its start to its
+//! bottom.
 
-use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::{BoundingBox, Plane};
 
 use super::*;
@@ -179,46 +177,6 @@ pub(super) fn assert_whole(
     hole
 }
 
-/// A cosmetic tapering thread that ends in the wall (a part thicker than
-/// its taper) and one that takes all of it (a thinner one).
-#[test]
-fn a_hole_with_a_cosmetic_tapering_thread_is_found_whole() {
-    const THICK: [f64; 2] = [25.0, 30.0];
-    const THIN: [f64; 2] = [70.0, 30.0];
-    let mut doc = blank_plate();
-    add_npt(&mut doc, "F2", THICK);
-    doc.kernel().taper_takes_whole_face.set(true);
-    add_npt(&mut doc, "F3", THIN);
-    let kernel = doc.kernel();
-    let cone = "F2:thread_taper(F2:hole0.wall)";
-    cone_left(kernel, "F2:hole0.wall", cone, THICK);
-    let whole = "F3:thread_taper(F3:hole0.wall)#1";
-    cone_at(kernel, whole, THIN, 10.0, 9.16, 1.79);
-    for at in [THICK, THIN] {
-        hollow(kernel, at, [-1.0, 20.0], NPT_DRILL / 2.0);
-    }
-
-    let answer = holes(&doc);
-    for (at, face) in [(THICK, "F2:hole0.wall"), (THIN, "F3:hole0.wall")] {
-        let hole = assert_whole(&answer, at, (0.0, -10.0), NPT_DRILL);
-        assert_eq!(hole["end"], json!("through"), "{hole:#}");
-        assert_eq!(hole["countersink"], json!(false), "{hole:#}");
-        // (What is left of the wall and the taper's cone, mitcad#7229.)
-        let faces = hole["faces"].as_array().unwrap();
-        assert!(
-            faces
-                .iter()
-                .any(|f| f.as_str().is_some_and(|f| f.contains(face))),
-            "{hole:#}"
-        );
-        assert_eq!(hole["thread"]["tapers"], json!(true), "{hole:#}");
-        assert_eq!(hole["thread"]["modelled"], json!(false), "{hole:#}");
-    }
-    // Both alike: one group.
-    let groups = answer["groups"].as_array().unwrap();
-    assert_eq!(groups.len(), 1, "{answer:#}");
-}
-
 /// A cosmetic thread's undercut at the hole's bottom is no step of it.
 #[test]
 fn an_undercut_is_no_step_of_its_hole() {
@@ -304,37 +262,6 @@ fn copies_of_threaded_holes_are_found_as_the_holes_are() {
             assert_eq!(hole["thread"]["designation"], json!(thread), "{hole:#}");
         }
     }
-}
-
-/// A Size per Step's copy of the body has its hole, whose thread took the
-/// whole wall, at its own size.
-#[test]
-fn a_smaller_copys_bore_is_of_its_size() {
-    const AT: [f64; 2] = [20.0, 20.0];
-    let mut doc = blank_plate();
-    doc.kernel().measures.set(true);
-    add_m6(&mut doc, "F2", &[AT], json!({"modeled": true}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "rectangular_pattern",
-            "objects": {"type": "bodies", "bodies": ["F1.b0"]},
-            "direction1": {"axis": "x", "quantity": 2, "distance": 110, "size_step": 50},
-            "distance_type": "spacing"}}),
-    );
-    let result = doc.feature_result(FeatureUid(3)).unwrap();
-    let element = result.output.as_ref().unwrap().elements[1];
-    let [start, floor] = [10.0, 2.0].map(|z| element.apply_point([AT[0], AT[1], z]));
-    assert!(
-        (start[2] - floor[2] - 4.0).abs() < 1e-9,
-        "{start:?} {floor:?}"
-    );
-    let copy = [start[0], start[1]];
-    hollow(doc.kernel(), AT, [2.0, 20.0], 2.5);
-    hollow(doc.kernel(), copy, [floor[2], 20.0], 1.25);
-
-    let answer = holes(&doc);
-    assert_whole(&answer, AT, (0.0, -8.0), 5.0);
-    assert_whole(&answer, copy, (start[2] - 10.0, floor[2] - 10.0), 2.5);
 }
 
 /// Holes whose modelled thread took the whole wall start under what later

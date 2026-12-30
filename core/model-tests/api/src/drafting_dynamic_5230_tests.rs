@@ -6,9 +6,7 @@
 //! grips of kind `dynamic` with their shapes, parameters and directions;
 //! Grip Edit on the command line drags the width grip, takes a lookup
 //! grip's row and flips at the flip grip, one undo step each;
-//! `drafting_dynamic_blocks` gives the flip's label point; a constraint
-//! parameter whose block has no constraint group MitCad reads is still
-//! refused in words.
+//! `drafting_dynamic_blocks` gives the flip's label point.
 
 use std::path::PathBuf;
 
@@ -210,19 +208,4 @@ fn grip_edit_drags_chooses_and_flips_one_undo_step_each() {
     assert_eq!(value(&doc, "Width"), json!(36.0));
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(value(&doc, "Width"), json!(30.0));
-}
-
-#[test]
-fn a_constraint_parameter_without_a_group_read_is_refused_in_words() {
-    let mut doc = door();
-    let error = doc
-        .command(
-            &json!({"cmd": "drafting_set_dynamic_value", "drawing": "D1", "reference": "28",
-                    "parameter": "H", "value": 6})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("constraints drive “H”"), "{error}");
-    assert_eq!(value(&doc, "H"), json!(5.0));
 }

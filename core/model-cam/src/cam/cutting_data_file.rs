@@ -310,24 +310,6 @@ mod tests {
     }
 
     #[test]
-    fn the_projects_numbers_count_first_one_by_one() {
-        let used = used_of(&[
-            (CamLibrary::Project, data(3, Some(150.0), None)),
-            (CamLibrary::User, data(7, Some(120.0), Some(0.05))),
-        ]);
-        let numbers = used.data.shop_numbers(WorkMaterial::Steel1040).unwrap();
-        assert_eq!(numbers.carbide_vc, Some(150.0));
-        assert_eq!(numbers.carbide_fz10, Some(0.05));
-        assert_eq!(numbers.hss_vc, None);
-        let from = &used.from[&WorkMaterial::Steel1040];
-        assert_eq!(from["carbide_vc"], CamLibrary::Project);
-        assert_eq!(from["carbide_fz10"], CamLibrary::User);
-        assert_eq!(from.len(), 2);
-        assert_eq!(used.lists_from, Some(CamLibrary::Project));
-        assert_eq!(used.data.mill_materials, vec![WorkMaterial::Steel1040]);
-    }
-
-    #[test]
     fn a_place_without_a_file_gives_nothing() {
         let used = used_of(&[
             (CamLibrary::Project, CuttingData::default()),

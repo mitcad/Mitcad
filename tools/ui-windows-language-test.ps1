@@ -12,8 +12,8 @@
 # preferences workflow and its start checks, and the test build's
 # pseudo-language, which checks the ribbon for clipped captions.
 #
-# With -Language <code> (app.ui-windows-language-<code>, one for each other
-# registered language): one start of MitCad in the language runs the start's
+# With -Language <code> (app.ui-windows-language-<code>, German and Japanese;
+# any other registered language by hand): one start of MitCad in the language runs the start's
 # steps (ui-scripts/language-start.mitcad-ui, mitcad#2793: every menu filled,
 # Qt's own file dialog opened with its labels from Qt's catalogue of the
 # language) and then the language's own (ui-scripts/language-<code>.mitcad-ui:

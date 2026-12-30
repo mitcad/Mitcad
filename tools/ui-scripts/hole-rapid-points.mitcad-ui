@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Many sketch points picked quickly for one Hole (mitcad#7526, cloud report
+# #2648) on hole-rapid-points.json, seen from the top. The model's previews
+# are held by the test's worker gate, so that no preview can end between the
+# clicks: a pick that waited for one would not show before the gate opens.
+#   1. The first point has its preview at once. With the previews held, the
+#      second point's preview starts after the pause; the clicks that follow
+#      (a point over the thin half, a circle by its rim, a circle's center, a
+#      point over the rail) stop it and are all taken while the gate is still
+#      shut. One preview then shows the six holes: what each body loses is
+#      that of the exact holes there.
+#   2. A click on a picked point takes it out, and Enter at once after it:
+#      nothing is added before the exact preview of the five points; then one
+#      Hole of 5 holes, one undo step, the bodies' volumes those of the
+#      preview; saved.
+#   3. The Hole edited: Diameter 4 mm changes the hole at every point.
+#   4. Both undone: the bodies whole again.
+#   5. A new Hole, a click while its preview is held, then Esc: no hole.
+# Run by tools/ui-hole-rapid-points-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+expect-model-bodies 3 49000
+
+# 1. Six picks, one preview for the last five.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+mark
+click-view-point 10,10,20
+wait-log '^Panel Hole selecting points: .*[(]1( selected)?[)]$' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+hold-model-preview true
+click-view-point-now 30,10,20
+wait-log '^Panel Hole selecting points: .*[(]2( selected)?[)]$' 30
+wait-log '^Preview Hole: waits for a pause in the picks$' 10
+wait-log '^Computing preview started$' 30
+expect-model-busy true
+click-view-point-now 60,20,20
+wait-log '^Preview Hole: gives way to the next pick$' 10
+click-view-point-now 33,30,20
+click-view-point-now 70,30,20
+click-view-point-now 20,50,20
+wait-log '^Panel Hole selecting points: .*[(]6( selected)?[)]$' 30
+expect-no-log-now '^Preview Hole: (ok|cancelled|failed)|^Computing preview done'
+mark
+hold-model-preview false
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-log '^Preview Hole removes: .*F1[.]b0 in O1 1238[.]489 '
+expect-log '^Preview Hole removes: .*F3[.]b0 in O2 226[.]195 '
+expect-no-log '^Preview Hole removes: .*F4[.]b0'
+
+# 2. One taken out, and Enter at once.
+mark
+hold-model-preview true
+click-view-point-now 30,10,20
+key-now Return
+wait-log '^Panel Hole selecting points: .*[(]5( selected)?[)]$' 30
+wait-log '^Computing preview started$' 30
+expect-no-log-now '^Added |^Preview Hole: ok'
+hold-model-preview false
+wait-log '^Preview Hole: ok' 60
+wait-log '^Added 5 hole[(]s[)]' 60
+wait-idle 60
+expect-no-log '^Hole: OK refused'
+expect-undo-depth ${start} 1
+expect-model-bodies 3 47835.04877718944
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+
+# 3. Diameter changes every hole.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+type-in '^Panel Hole input diameter at ' '4 mm'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+key Return
+wait-log '^Edited F' 60
+wait-idle 60
+expect-model-bodies 3 48487.27765912394
+
+# 4. Undone.
+mark
+key ctrl+z
+wait-idle 60
+expect-model-bodies 3 47835.04877718944
+key ctrl+z
+wait-idle 60
+expect-undo-depth ${start} 0
+expect-model-bodies 3 49000
+
+# 5. Cancel with a click that waits.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+mark
+hold-model-preview true
+click-view-point-now 10,10,20
+wait-log '^Computing preview started$' 30
+click-view-point-now 60,20,20
+key-now Escape
+hold-model-preview false
+wait-log '^Command Hole cancelled$' 30
+wait-idle 30
+expect-no-log '^Added '
+expect-undo-depth ${start} 0
+expect-model-bodies 3 49000
+expect-never 'The document was read while a job computes it|Recompute failed|TestDriver: FAIL'

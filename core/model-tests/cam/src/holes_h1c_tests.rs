@@ -282,51 +282,6 @@ fn an_oversize_drill_is_a_post_warning_until_accepted() {
         "{posted:#}"
     );
 }
-/// A drilling drills at its plunge feed and its panel hides the feed: a
-/// Spot with a spindle speed and a plunge feed, its tool without speeds,
-/// posts.
-#[test]
-fn a_drilling_needs_no_feed_only_its_plunge_feed() {
-    let mut doc = tapped_plate();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 9, "name": "4 mm chamfer mill", "shape": {"kind": "chamfer", "angle": 90},
-            "diameter": 4, "flute_length": 6, "length": 50}}),
-    );
-    let id = command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "name": "Spot", "kind": {"type": "drill", "cycle": "spot"}, "tool": 9,
-            "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F10:hole0.wall"}}],
-            "depths": {"bottom": -1},
-            "cutting": {"spindle_rpm": 1000, "plunge_feed": 39}}}),
-    )["operation"]
-        .clone();
-    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let text = posted["text"].as_str().unwrap_or_default();
-    assert!(text.contains("F39"), "{posted:#}");
-    // Every cycle, with a twist drill without speeds too.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 10, "name": "5 mm drill", "shape": {"kind": "drill", "point_angle": 118},
-            "diameter": 5, "flute_length": 40, "length": 60}}),
-    );
-    for cycle in ["auto", "drill", "spot", "dwell", "peck", "chip_break"] {
-        for tool in [9, 10] {
-            command(
-                &mut doc,
-                json!({"cmd": "cam_operation_edit", "operation": id, "changes": {
-                    "kind": {"type": "drill", "cycle": cycle, "dwell": 1}, "tool": tool}}),
-            );
-            let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
-            let text = posted["text"].as_str().unwrap_or_default();
-            assert!(text.contains("F39"), "{cycle} T{tool}: {posted:#}");
-        }
-    }
-}
-
 /// Make Hole Operations (HR2a): the tapped plate's holes in groups, each
 /// with its drill (the M6 holes their 5 mm tap drill), and the
 /// operations that drill them: one Spot for all (a spot drill at hand,
@@ -412,6 +367,26 @@ fn make_hole_operations_plans_a_spot_and_a_drill_a_group() {
         posted["text"].as_str().unwrap().contains("T7"),
         "{posted:#}"
     );
+    // A drilling needs its plunge feed alone, its tool without speeds: the
+    // panel shows no other feed.
+    let mut doc = tapped_plate();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
+            "number": 9, "name": "4 mm chamfer mill", "shape": {"kind": "chamfer", "angle": 90},
+            "diameter": 4, "flute_length": 6, "length": 50}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "name": "Spot", "kind": {"type": "drill", "cycle": "spot"}, "tool": 9,
+            "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F10:hole0.wall"}}],
+            "depths": {"bottom": -1},
+            "cutting": {"spindle_rpm": 1000, "plunge_feed": 39}}}),
+    );
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = posted["text"].as_str().unwrap_or_default();
+    assert!(text.contains("F39"), "{posted:#}");
 }
 
 /// Make Hole Operations without a fitting drill (HR2a): the plan puts one
@@ -500,39 +475,6 @@ fn make_hole_operations_makes_a_drill_none_fits() {
             .map(|o| json!({"cmd": "cam_operation_add", "setup": 1, "operation": o})),
     );
     command(&mut doc, Value::Array(batch));
-}
-
-/// Make Hole Operations' spot tool (HR2a): a spot drill at hand before a
-/// chamfer mill at hand; a chamfer mill at hand before a library's spot
-/// drill; its depth from its cone.
-#[test]
-fn the_spot_tool_is_a_spot_drill_at_hand_first() {
-    let mut doc = tapped_plate();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 8, "name": "10 mm chamfer mill", "shape": {"kind": "chamfer", "angle": 90, "tip_diameter": 0.5},
-            "diameter": 10, "flute_length": 10, "length": 50}}),
-    );
-    let plan = query(
-        &doc,
-        json!({"query": "cam_hole_plan", "setup": 1, "spot_diameter": 4.5}),
-    );
-    assert_eq!(plan["spot"]["number"], json!(8), "{plan:#}");
-    // (4.5 - 0.5) / 2 / tan 45°.
-    assert_eq!(plan["spot"]["depth"], json!(2.0), "{plan:#}");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 9, "name": "8 mm spot drill", "shape": {"kind": "spot_drill", "point_angle": 90},
-            "diameter": 8, "flute_length": 10, "length": 50}}),
-    );
-    let plan = query(
-        &doc,
-        json!({"query": "cam_hole_plan", "setup": 1, "spot_diameter": 4.5}),
-    );
-    assert_eq!(plan["spot"]["number"], json!(9), "{plan:#}");
-    assert_eq!(plan["spot"]["depth"], json!(2.25), "{plan:#}");
 }
 
 /// Make Hole Operations taps the tapped groups after their drills (H7a): a Tap

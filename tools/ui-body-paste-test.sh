@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/body-paste.mitcad-ui tools/ui-scripts/body-paste-library.json
 # check-all sources: tools/ui-scripts/body-paste-plate.json
 # Copy and Paste of bodies between designs (mitcad#4094) through the real
-# UI, the shared input script tools/ui-scripts/body-paste.mitcad-ui (also
-# run by tools/ui-windows-body-paste-test.ps1), in the Floating and the
-# Docked layout: a screw body and a nut's occurrence copied in one design
-# window paste into another window's active component as two bodies at the
-# same relative placement, Move/Copy places them, Combine cuts with them,
-# Undo takes the paste back in one step and the design copied from does not
-# change; an occurrence copied alone pastes as its body.
+# UI, the shared input script tools/ui-scripts/body-paste.mitcad-ui, in the
+# Floating and the Docked layout: a screw body and a nut's occurrence copied in
+# one design window paste into another window's active component as two bodies
+# at the same relative placement, Move/Copy places them, Combine cuts with
+# them, Undo takes the paste back in one step and the design copied from does
+# not change; an occurrence copied alone pastes as its body.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-body-paste-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-body-paste.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-body-paste.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/body-paste.mitcad-ui
 ui_start_display
@@ -53,7 +52,10 @@ body_paste() {
   ui_expect_log 'TestDriver: quit' "$name: every step ran"
 }
 
-body_paste "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  body_paste "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   body_paste "Docked" --chrome=docked
 fi

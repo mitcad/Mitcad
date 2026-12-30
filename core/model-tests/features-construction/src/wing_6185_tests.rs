@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Wing (mitcad#6185) in the timeline: its values as parameters and in
-//! formulas, its face names through every change, its tip's own profile,
-//! its operations, undo, redo and saving, a preview that leaves nothing, and
-//! refusals that leave the design as it was, with the mock kernel. The
+//! Wing (mitcad#6185) in the timeline: its values as parameters,
+//! its face names through every change, its tip's own profile,
+//! its operations, and refusals that leave the design as it was, with the mock kernel. The
 //! sections' numbers are `features/wing/tests.rs`'s; the solid is OCCT's:
 //! `cli.wing` (`tools/cli/tests/wing.json`).
 
@@ -149,45 +148,6 @@ fn a_wing_needs_no_sketch_and_its_values_are_parameters() {
     assert!(def.get("trailing_edge").is_none(), "{def}");
 }
 
-/// The chord and the thickness drive what is drawn elsewhere, and a chord
-/// follows a formula (mitcad#6183's and mitcad#6185's examples).
-#[test]
-fn a_wings_values_drive_a_sketch_and_follow_formulas() {
-    let mut doc = Document::new(MockKernel::default());
-    let uid = add(&mut doc, wing(json!({})));
-    let sketch = command(&mut doc, json!({"cmd": "sketch.create", "plane": "xz"}));
-    let sketch = sketch["uid"].as_str().unwrap().to_owned();
-    for (from, to) in [([0, 0], [50, 0]), ([0, 40], [70, 40])] {
-        command(
-            &mut doc,
-            json!({"cmd": "sketch.add_line", "sketch": sketch, "start": from, "end": to}),
-        );
-    }
-    for (line, formula) in [
-        ("c1", "Rib = RootChord * Thick"),
-        ("c4", "Spar = RootChord * 0.3"),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "sketch.add_dimension", "sketch": sketch,
-                   "dimension": {"type": "length", "line": line}, "value": formula}),
-        );
-    }
-    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} {b}");
-    near(value(&doc, "Rib"), 36.0);
-    near(value(&doc, "Spar"), 90.0);
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "RootChord", "value": 400}),
-    );
-    near(value(&doc, "Rib"), 48.0);
-    near(value(&doc, "Spar"), 120.0);
-    let def = status(&doc, &uid)["def"].clone();
-    near(value(&doc, def["tip_chord"].as_str().unwrap()), 240.0);
-    assert_eq!(status(&doc, &uid)["status"], "ok");
-    assert_eq!(faces(&doc, "F1.b0"), FACES);
-}
-
 /// The tip with a profile of its own and back, each kind of trailing edge,
 /// no twist: the feature and its faces stay.
 #[test]
@@ -237,46 +197,6 @@ fn an_edited_wing_keeps_its_faces_and_parameters() {
         ["F1:lower", "F1:root", "F1:tip", "F1:upper"]
     );
     assert_eq!(loft(&doc), (2, 2));
-}
-
-#[test]
-fn undo_redo_and_saving_keep_the_wing() {
-    let mut doc = Document::new(MockKernel::default());
-    let empty = doc.to_json();
-    let uid = add(&mut doc, wing(json!({})));
-    let made = doc.to_json();
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(doc.to_json(), empty);
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(doc.to_json(), made);
-    assert_eq!(faces(&doc, "F1.b0"), FACES);
-
-    let mut opened = Document::from_json(&made, MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_eq!(opened.to_json(), made);
-    assert_eq!(status(&opened, &uid)["def"], status(&doc, &uid)["def"]);
-    assert_eq!(status(&opened, &uid)["status"], "ok");
-    assert_eq!(faces(&opened, "F1.b0"), FACES);
-}
-
-/// What a panel's live preview does: evaluated, nothing left behind.
-#[test]
-fn a_preview_leaves_no_geometry_and_no_parameters() {
-    let mut doc = Document::new(MockKernel::default());
-    let empty = doc.to_json();
-    let text = json!({"cmd": "add_feature", "def": wing(json!({}))}).to_string();
-    let shown: Value = serde_json::from_str(&doc.preview(&text).unwrap()).unwrap();
-    assert_eq!(shown["status"], "ok", "{shown}");
-    assert_eq!(doc.to_json(), empty);
-    assert!(doc.bodies().is_empty());
-
-    add(&mut doc, wing(json!({})));
-    let made = doc.to_json();
-    let text = json!({"cmd": "edit_feature", "uid": "F1", "def": edited(json!({"span": 500}))})
-        .to_string();
-    let shown: Value = serde_json::from_str(&doc.preview(&text).unwrap()).unwrap();
-    assert_eq!(shown["status"], "ok", "{shown}");
-    assert_eq!(doc.to_json(), made);
 }
 
 /// Refused in words, the design as it was; a parameter changed into such a

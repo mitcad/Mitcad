@@ -26,7 +26,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-print-material-picker.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-print-material-picker.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/boxes.mitcad
 # The user's library of materials and profiles in the test's own folder.

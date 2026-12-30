@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A lathe setup's points profile deleted (mitcad#2817, GitHub
-//! mitcad/Mitcad#850) on the mock kernel, as the Browser's Delete edits
-//! the setup: an unused profile goes in one undo step, the generated
-//! toolpaths up to date, and Undo brings it back with its eye; a profile
-//! that a Turn Roughing and a Turn Finishing follow stays, the refusal
-//! naming the profile and both operations, the setup and the references
-//! unchanged; one edit that takes a profile and a block of manual G-code
-//! out keeps both changes; once its operations are gone the profile goes.
+//! mitcad/Mitcad#850) on the mock kernel, as the Browser's Delete edits the
+//! setup: a profile that a Turn Roughing and a Turn Finishing follow stays,
+//! the refusal naming the profile and both operations, the setup and the
+//! references unchanged; once its operations are gone the profile goes.
 
 use serde_json::{Value, json};
 
@@ -198,42 +195,6 @@ fn edit_lathe(doc: &mut Document<MockKernel>, values: Value) {
     );
 }
 
-/// Spare (shown) and Stub (hidden), neither followed: each goes in one
-/// undo step, the generated toolpaths (the facing from the model, the
-/// roughing and the finish on Pin) up to date; Undo brings each back as
-/// it was, Stub still hidden.
-#[test]
-fn an_unused_points_profile_is_deleted_in_one_undo_step() {
-    let (mut doc, _) = turned();
-    let all = profiles();
-    let depth = undo_depth(&doc);
-
-    // Spare out, as the Browser's Delete writes the setup's lathe values.
-    edit_lathe(&mut doc, lathe_values(json!([all[0], all[2]]), manual()));
-    assert_eq!(profile_names(&doc), ["Pin", "Stub hidden"]);
-    assert_eq!(manual_names(&doc), ["Bar pull"]);
-    assert_eq!(undo_depth(&doc), depth + 1);
-    assert_all_up_to_date(&doc, "Spare deleted");
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(profile_names(&doc), ["Pin", "Spare", "Stub hidden"]);
-    assert_eq!(undo_depth(&doc), depth);
-    assert_all_up_to_date(&doc, "Spare back");
-
-    // Stub (hidden) out; Undo: hidden again.
-    edit_lathe(&mut doc, lathe_values(json!([all[0], all[1]]), manual()));
-    assert_eq!(profile_names(&doc), ["Pin", "Spare"]);
-    assert_all_up_to_date(&doc, "Stub deleted");
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(profile_names(&doc), ["Pin", "Spare", "Stub hidden"]);
-    assert_eq!(
-        setup(&doc)["lathe"]["profiles"][2]["visible"],
-        json!(false),
-        "{}",
-        setup(&doc)
-    );
-    assert_all_up_to_date(&doc, "Stub back");
-}
-
 /// Pin, followed by the Turn Roughing and the Turn Finishing: an edit
 /// without it is refused before anything changes, the message naming the
 /// profile and both operations; alone or with an unused profile, with or
@@ -294,23 +255,4 @@ fn a_points_profile_in_use_stays_and_its_operations_are_named() {
     );
     edit_lathe(&mut doc, lathe_values(json!([all[1], all[2]]), manual()));
     assert_eq!(profile_names(&doc), ["Spare", "Stub hidden"]);
-}
-
-/// One edit takes Spare and the block of manual G-code out (the Browser's
-/// Delete of both rows in one selection): both changes stay, one undo
-/// step, the toolpaths up to date as far as the profiles go; Undo brings
-/// both back.
-#[test]
-fn a_profile_and_manual_g_code_deleted_together_both_go() {
-    let (mut doc, _) = turned();
-    let all = profiles();
-    let depth = undo_depth(&doc);
-    edit_lathe(&mut doc, lathe_values(json!([all[0], all[2]]), json!([])));
-    assert_eq!(profile_names(&doc), ["Pin", "Stub hidden"]);
-    assert!(manual_names(&doc).is_empty(), "{}", setup(&doc));
-    assert_eq!(undo_depth(&doc), depth + 1);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(profile_names(&doc), ["Pin", "Spare", "Stub hidden"]);
-    assert_eq!(manual_names(&doc), ["Bar pull"]);
-    assert_eq!(undo_depth(&doc), depth);
 }

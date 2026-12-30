@@ -46,6 +46,7 @@
 #include "../framework/UserText.hpp"
 #include "../mcp/LogNames.hpp"
 #include "CamMessages.hpp"
+#include "CamPanelTabs.hpp"
 #include "CamPatterns.hpp"
 #include "CamStock.hpp"
 #include "CamTabPositions.hpp"
@@ -682,6 +683,7 @@ CommandDef MainWindow::camPatternCommand() {
   };
   def.accept = [this](const CommandState& state, const CommandContext&) { return acceptCamPattern(state); };
   def.ended = [this](bool) { drawCamScene(); };
+  cam::tabPatternPanel(def);
   return def;
 }
 

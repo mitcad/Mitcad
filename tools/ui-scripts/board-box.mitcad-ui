@@ -21,9 +21,9 @@
 #      another style there is
 #      refused by the model in words in the panel's own message area, the
 #      panel open and the box kept (mitcad#2285).
-# Run by tools/ui-board-box-test.sh (Linux),
-# tools/ui-windows-board-box-test.ps1 (Windows) and
-# tools/ui-macos-board-box-test.sh (macOS).
+# Kept in the tests' cleanup: no other test tells what Standard Box and its
+# edit do in the UI.
+# Run by tools/ui-board-box-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

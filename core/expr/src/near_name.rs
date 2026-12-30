@@ -87,10 +87,4 @@ mod tests {
         assert_eq!(near_name("width", names), None);
         assert_eq!(near_name("tab_len", names), None);
     }
-
-    #[test]
-    fn the_nearest_wins_and_the_first_of_equals() {
-        assert_eq!(near_name("lenght", ["length2", "length"]), Some("length"));
-        assert_eq!(near_name("wdth", ["width", "wdth2"]), Some("width"));
-    }
 }

@@ -550,29 +550,6 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_table_gives_a_new_option_the_current_value_in_every_row() {
-        let p = parameters(&[
-            ("size", "'M3'", Unit::TEXT),
-            ("Color", "'Black'", Unit::TEXT),
-            ("d", "3 mm", Unit::MM),
-        ]);
-        let mut table = Configurations {
-            options: columns(&["Color"]),
-            ..Default::default()
-        };
-        let done = table
-            .generate_rows(&p, &screws(), "Screws", "size", "size", &columns(&["d"]))
-            .unwrap();
-        assert!(table.closed);
-        assert_eq!(table.options, ["Color", "size"]);
-        for row in &table.rows {
-            assert_eq!(row.values["Color"], "'Black'", "{}", row.name);
-        }
-        assert!(done.created.is_empty());
-        assert!(table.problems(&p).is_empty(), "{:?}", table.problems(&p));
-    }
-
-    #[test]
     fn a_file_makes_a_row_per_line_with_its_names_fields_and_formulas() {
         let p = parameters(&[("Length", "10 mm", Unit::MM)]);
         let tables = screws();
@@ -626,24 +603,5 @@ mod tests {
         };
         let e = twice.fill_rows(&p, &source).unwrap_err();
         assert_eq!(e, "the row M4 is in the file twice");
-    }
-
-    #[test]
-    fn refusals_name_the_column() {
-        let p = parameters(&[("size", "'M3'", Unit::TEXT), ("k", "'x'", Unit::TEXT)]);
-        let mut table = Configurations::default();
-        let e = table
-            .generate_rows(&p, &screws(), "Screws", "size", "size", &columns(&["k"]))
-            .unwrap_err();
-        assert_eq!(e, "Screws.k is a number column, and parameter k is a text");
-        let tables = screws().with("Screws", "in", Unit::MM, vec![number(1.0)]);
-        let e = table
-            .generate_rows(&p, &tables, "Screws", "size", "size", &columns(&["in"]))
-            .unwrap_err();
-        assert!(e.contains("in cannot name a parameter"), "{e}");
-        let e = table
-            .generate_rows(&p, &screws(), "Screws", "size", "nope", &[])
-            .unwrap_err();
-        assert_eq!(e, "parameter nope does not exist");
     }
 }

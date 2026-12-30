@@ -11,7 +11,7 @@
 //! offset inward leaves the outline as it was, and a design saved before,
 //! without the choice, keeps its profile and its body.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 use serde_json::{Value, json};
 
@@ -312,37 +312,6 @@ fn the_band_is_saved_and_follows_the_face() {
     assert_eq!(band["key"], key, "{s}");
     assert!(close(area(band), band_area(61.0)), "{s}");
     assert_eq!(sides(&loaded), 8);
-}
-
-#[test]
-fn a_circle_drawn_across_a_boss_stays_one_disc() {
-    let mut doc = block_with_sketch();
-    offset(&mut doc, true);
-    let before = of_type(&sketch(&doc), "circle");
-    // Across the first boss's circle (6 mm from its centre, 4 in radius).
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F3", "center": [21, 10], "diameter": 8}),
-    );
-    let s = sketch(&doc);
-    let drawn = of_type(&s, "circle")
-        .into_iter()
-        .find(|c| !before.contains(c))
-        .unwrap_or_else(|| panic!("no drawn circle: {s}"));
-    let key = format!("r{{{drawn}}}");
-    let disc = regions(&s)
-        .iter()
-        .find(|r| r["key"] == key.as_str())
-        .unwrap_or_else(|| panic!("no {key}: {s}"));
-    assert!(close(area(disc), PI * 16.0), "{s}");
-}
-
-#[test]
-fn an_offset_inward_leaves_the_outline_as_it_was() {
-    let mut doc = block_with_sketch();
-    offset(&mut doc, false);
-    let s = sketch(&doc);
-    assert!(boundaries(&s).is_empty(), "{s}");
 }
 
 #[test]

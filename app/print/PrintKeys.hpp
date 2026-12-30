@@ -19,6 +19,17 @@ struct PrintRange {
   double high = std::numeric_limits<double>::infinity();
 };
 
+// What 100 % sparse infill asks of its pattern (mitcad#7719), as the
+// pattern's key gives it (`full_infill`): the key of the density, the
+// patterns that work at 100 %, the one that stands in for another, and the
+// slicers held to it.
+struct PrintFullInfill {
+  QString density;
+  QStringList choices;
+  QString standIn;
+  QStringList dialects;
+};
+
 // One key of the print key map (mitcad#640, mitcad#655: the `print_keys`
 // query): its plain name, its kind of value and unit, its choices with
 // plain names, and where the settings form shows it (its category, its
@@ -53,6 +64,14 @@ struct PrintKey {
     return kind == Kind::NumberOrPercent && (dialect.isEmpty() || percentDialects.contains(dialect));
   }
 
+  // The sparse infill's pattern only (mitcad#7719); without choices for any
+  // other key.
+  PrintFullInfill fullInfill;
+  // Whether the pattern is limited at 100 % infill for a slicer (empty: any).
+  bool fullInfillLimits(const QString& dialect) const {
+    return !fullInfill.choices.isEmpty() && (dialect.isEmpty() || fullInfill.dialects.contains(dialect));
+  }
+
   // A choice's plain name; the value itself when it has none.
   QString choiceName(const QString& value) const;
 };
@@ -79,6 +98,8 @@ public:
 
   bool isEmpty() const { return m_keys.isEmpty(); }
   const PrintKey* find(const QString& key) const;
+  // The key that 100 % infill limits (PrintKey::fullInfill); null without.
+  const PrintKey* fullInfillPattern() const;
   // The keys of a set in display order.
   QVector<const PrintKey*> keys(const QString& set) const;
   // The set's categories with their groups, in order.
@@ -135,5 +156,28 @@ PrintRange printRange(const PrintKey& key, const QString& dialect = QString());
 // `dialect` (printRange).
 QJsonValue printValueOf(const PrintKey& key, const QString& text, QString* error = nullptr,
                         const QString& dialect = QString());
+
+// 100 % sparse infill (mitcad#7719): not every pattern works at it. The rule
+// is the model's (PrintKey::fullInfill, `pattern` below); these are what the
+// fields, the Make card and the settings form say and set by it.
+
+// Whether an infill density is 100 %.
+bool isFullInfill(const QJsonValue& density);
+// Whether a body has an Infill Zone of 100 %, from its `print_settings`.
+bool hasFullInfillZone(const QJsonObject& printSettings);
+// The patterns that do not work at 100 %, which its drop-down grays.
+QStringList fullInfillGrayed(const PrintKey& pattern);
+// Why they are grayed, their tooltip.
+QString fullInfillReason();
+// The pattern to set beside `value` of `key`: the stand-in when that makes
+// the density 100 % and the pattern in effect, `current`, does not work at it
+// or is not known (null or undefined: the slicer's default); else undefined.
+QJsonValue fullInfillStandIn(const PrintKey& pattern, const QString& key, const QJsonValue& value,
+                             const QJsonValue& current, const QString& dialect);
+// The message that says so once it is set.
+QString fullInfillNote(const PrintKey& pattern, const QJsonValue& before);
+// What to do about the pattern in effect at 100 %, of the body or (`zone`) of
+// an Infill Zone of it alone; empty when it works.
+QString fullInfillWarning(const PrintKey& pattern, const QJsonValue& current, bool zone = false);
 
 } // namespace mitcad

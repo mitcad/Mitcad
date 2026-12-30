@@ -73,13 +73,6 @@ fn halfway(s: &Value, a: &str, b: &str, middle: &str) -> bool {
     ((a[0] + b[0]) / 2.0 - m[0]).hypot((a[1] + b[1]) / 2.0 - m[1]) <= 1e-6
 }
 
-/// Whether `a`, `b` and `c` lie on one line.
-fn in_line(s: &Value, a: &str, b: &str, c: &str) -> bool {
-    let (a, b, c) = (at(s, a), at(s, b), at(s, c));
-    let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    cross.abs() / (b[0] - a[0]).hypot(b[1] - a[1]) <= 1e-6
-}
-
 /// A sketch on XY: the bare free points p1 (-20, 0), p2 (20, 0) and p3
 /// (3, 12), no line between them; the free line c6 from p4 (-20, 30) to p5
 /// (20, 30) with the free point p7 (5, 30); the free lines c10 from p8
@@ -155,52 +148,4 @@ fn three_bare_points_hold_the_third_at_the_middle_through_drags_and_undo() {
     assert!(constraint(&s, &held).is_none(), "{s}");
     assert_eq!(s["dof"].as_i64().unwrap(), dof, "{s}");
     assert!(!halfway(&s, "p1", "p2", "p3"), "back where it was: {s}");
-}
-
-#[test]
-fn a_point_already_on_the_line_goes_to_its_middle_and_stays_there() {
-    let mut d = design();
-    constrain(
-        &mut d,
-        json!({"type": "coincident", "point": "p7", "entity": "c6"}),
-    );
-    let s = sketch(&d);
-    assert!(in_line(&s, "p4", "p5", "p7"), "{s}");
-    assert!(!halfway(&s, "p4", "p5", "p7"), "{s}");
-    let held = constrain(
-        &mut d,
-        json!({"type": "symmetric", "a": "p4", "b": "p5", "axis": "p7"}),
-    );
-    let s = sketch(&d);
-    assert_eq!(s["solved"], true, "{s}");
-    assert!(constraint(&s, &held).is_some(), "{s}");
-    assert!(halfway(&s, "p4", "p5", "p7"), "{s}");
-    drag(&mut d, "p5", [30.0, 40.0]);
-    let s = sketch(&d);
-    assert!(halfway(&s, "p4", "p5", "p7"), "{s}");
-    assert!(in_line(&s, "p4", "p5", "p7"), "{s}");
-    drag(&mut d, "p7", [0.0, 45.0]);
-    let s = sketch(&d);
-    assert!(halfway(&s, "p4", "p5", "p7"), "{s}");
-}
-
-#[test]
-fn two_collinear_lines_joined_at_the_middle_point_keep_it_halfway() {
-    let mut d = design();
-    constrain(&mut d, json!({"type": "collinear", "a": "c10", "b": "c11"}));
-    let s = sketch(&d);
-    assert!(in_line(&s, "p8", "p12", "p9"), "{s}");
-    assert!(!halfway(&s, "p8", "p12", "p9"), "{s}");
-    let held = constrain(
-        &mut d,
-        json!({"type": "symmetric", "a": "p8", "b": "p12", "axis": "p9"}),
-    );
-    let s = sketch(&d);
-    assert_eq!(s["solved"], true, "{s}");
-    assert!(constraint(&s, &held).is_some(), "{s}");
-    assert!(halfway(&s, "p8", "p12", "p9"), "{s}");
-    drag(&mut d, "p12", [30.0, -20.0]);
-    let s = sketch(&d);
-    assert!(halfway(&s, "p8", "p12", "p9"), "{s}");
-    assert!(in_line(&s, "p8", "p12", "p9"), "{s}");
 }

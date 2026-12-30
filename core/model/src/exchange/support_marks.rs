@@ -18,7 +18,7 @@
 
 use crate::document::{BodyView, Document};
 use crate::exchange::TriangleMesh;
-use crate::features::renamed::faces_found;
+use crate::features::cut_walls::{FaceFinder, OwnNames};
 use crate::features::{FeatureDef, SupportRegionsDef};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -83,13 +83,15 @@ impl<K: Kernel> Document<K> {
             .into_iter()
             .map(|face| face.names.iter().filter_map(|n| n.parse().ok()).collect())
             .collect();
+        let walls = OwnNames::of(self.cut_walls_on(body.uid));
+        let finder = FaceFinder::new(&names, &walls);
         let mut regions = Vec::new();
         let mut gone = false;
         for def in features {
             for region in &def.regions {
                 let mut picked: Vec<u32> = Vec::new();
                 for name in &region.faces {
-                    let found = faces_found(&names, name);
+                    let found = finder.found(name);
                     gone |= found.is_empty();
                     picked.extend(found.into_iter().map(|(i, _)| i as u32));
                 }

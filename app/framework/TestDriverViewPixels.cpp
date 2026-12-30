@@ -268,6 +268,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // colour (mitcad#6848).
     {"stain-drawn-looks", 2, 2, TestDriver::kIdle},
     {"expect-drawn-looks-differ", 2, 2, TestDriver::kIdle},
+    // The axes' letters at the orientation cube, drawn (mitcad#7300).
+    {"expect-axis-letters", 1, 3, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -2060,22 +2062,25 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
         });
   } else if (name == QLatin1String("expect-view-area")) {
     // expect-view-area near <colour> <most> <x,y,z> <x,y,z> <x,y,z> […] |
-    // expect-view-area no-bluer <most> <x,y,z> <x,y,z> <x,y,z> […]
+    // expect-view-area no-bluer <most> <x,y,z> <x,y,z> <x,y,z> […] |
+    // expect-view-area bluer <least> <x,y,z> <x,y,z> <x,y,z> […]
     // (mitcad#7104): in the view's own frame, every device pixel whose
     // centre lies inside the polygon the model points make on the screen (in
     // their order; its part inside the frame) is off the colour by at most
     // <most> (the three channels' differences added up), or has its blue
-    // above its red by at most <most>. A selection or an edge that shows
+    // above its red by at most <most>, or by at least <least> (mitcad#7107: a
+    // blue fill without gaps). A selection or an edge that shows
     // through a face covers a sample or two of a pixel here and there, which
     // one probed pixel can miss; the selection's blue adds 30 and more to a
     // pixel's blue over its red with one sample of four, the grey faces and
     // their edges stay under 20.
     const bool byColor = a.at(0) == QLatin1String("near");
+    const bool bluer = a.at(0) == QLatin1String("bluer");
     const int numberAt = byColor ? 2 : 1;
     const QColor color = byColor ? namedViewColor(a.at(1)) : QColor(Qt::black);
     std::vector<gp_Pnt> corners;
     double most = 0.0;
-    bool parsed = (byColor || a.at(0) == QLatin1String("no-bluer")) && color.isValid() &&
+    bool parsed = (byColor || bluer || a.at(0) == QLatin1String("no-bluer")) && color.isValid() &&
                   toNumber(a.at(numberAt), most) && most >= 0.0;
     for (int i = numberAt + 1; parsed && i < a.size(); ++i) {
       gp_Pnt point;
@@ -2083,12 +2088,12 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
       corners.push_back(point);
     }
     if (!parsed || corners.size() < 3) {
-      fail(line, QStringLiteral("expect-view-area near <colour> <most> | no-bluer <most>, "
+      fail(line, QStringLiteral("expect-view-area near <colour> <most> | no-bluer <most> | bluer <least>, "
                                 "<x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]"));
       return;
     }
     whenReady(
-        [this, byColor, color, most, corners] {
+        [this, byColor, bluer, color, most = bluer ? -most : most, corners] {
           auto* view = qobject_cast<OcctViewer*>(viewer());
           if (view == nullptr || m_main.isNull()) {
             m_waitDetail = QStringLiteral("no 3D view");
@@ -2120,6 +2125,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
               const QColor seen = frame.pixelColor(x, y);
               const int off = byColor ? std::abs(seen.red() - color.red()) + std::abs(seen.green() - color.green()) +
                                             std::abs(seen.blue() - color.blue())
+                              : bluer ? seen.red() - seen.blue()
                                       : seen.blue() - seen.red();
               over += off > most ? 1 : 0;
               if (off > worst) {
@@ -2141,6 +2147,60 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
         },
         6, QStringLiteral("the view's pixels inside the polygon are not %1 %2").arg(a.at(0), a.at(numberAt)),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: view area: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("expect-axis-letters")) {
+    // expect-axis-letters X|Y|Z … (mitcad#7300): in the view's own frame,
+    // where each of the orientation cube's axis letters is written
+    // (OcctViewer::cubeAxisLetterBoxes, two pixels more on every side), at
+    // least kLeast device pixels are in the axis' color or near it (the
+    // three channels' differences adding up to at most kNear: a letter's
+    // strokes are a pixel or two wide, their edges blended with what lies
+    // behind). The axis itself ends before its letter.
+    static const QHash<QString, ColorRole> roles{{QStringLiteral("X"), ColorRole::AxisX},
+                                                 {QStringLiteral("Y"), ColorRole::AxisY},
+                                                 {QStringLiteral("Z"), ColorRole::AxisZ}};
+    if (!std::all_of(a.begin(), a.end(), [](const QString& letter) { return roles.contains(letter); })) {
+      fail(line, QStringLiteral("expect-axis-letters X|Y|Z …"));
+      return;
+    }
+    whenReady(
+        [this, letters = a] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          constexpr int kNear = 120;
+          constexpr int kLeast = 8;
+          int drawn = 0;
+          QStringList counts;
+          for (const auto& [letter, box] : view->cubeAxisLetterBoxes()) {
+            if (!letters.contains(letter)) {
+              continue;
+            }
+            const QColor color = viewColor(roles.value(letter), false);
+            const QRectF around = box.adjusted(-2.0, -2.0, 2.0, 2.0);
+            const QRect area =
+                QRectF(around.topLeft() * ratio, around.size() * ratio).toAlignedRect().intersected(frame.rect());
+            int found = 0;
+            for (int y = area.top(); y <= area.bottom(); ++y) {
+              for (int x = area.left(); x <= area.right(); ++x) {
+                const QColor seen = frame.pixelColor(x, y);
+                const int off = std::abs(seen.red() - color.red()) + std::abs(seen.green() - color.green()) +
+                                std::abs(seen.blue() - color.blue());
+                found += off <= kNear ? 1 : 0;
+              }
+            }
+            drawn += found >= kLeast ? 1 : 0;
+            counts << QStringLiteral("%1 %2 pixels").arg(letter).arg(found);
+          }
+          m_waitDetail = counts.isEmpty() ? QStringLiteral("no orientation cube") : counts.join(QStringLiteral(", "));
+          return drawn == letters.size();
+        },
+        6, QStringLiteral("the axes' letters %1 are not drawn at the orientation cube").arg(a.join(QLatin1Char(' '))),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: axis letters: %1").arg(m_waitDetail); });
   }
 }
 

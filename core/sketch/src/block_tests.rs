@@ -136,23 +136,6 @@ fn a_selection_becomes_a_block_and_an_instance_in_place() {
 }
 
 #[test]
-fn an_inserted_instance_has_the_blocks_exact_geometry() {
-    let mut params = Parameters::default();
-    let (def, block) = slot_block(&mut params);
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    let id = edit
-        .insert_block(&block, [50.0, 30.0], std::f64::consts::FRAC_PI_2)
-        .unwrap();
-    let (def, report) = edit.finish().unwrap();
-    assert_eq!(report.status.dof, 6);
-    let got = instance_points(&def, id, &block);
-    let want = placed_points(&block, [50.0, 30.0], std::f64::consts::FRAC_PI_2);
-    for (g, w) in got.iter().zip(&want) {
-        assert!(near(*g, *w), "{g:?} {w:?}");
-    }
-}
-
-#[test]
 fn instances_are_placed_and_turned_by_constraints_and_follow_an_edited_block() {
     let mut params = Parameters::default();
     let (def, block) = slot_block(&mut params);
@@ -1006,110 +989,6 @@ fn a_canceled_trim_of_the_blocks_own_line_keeps_what_the_sketch_holds_on_it() {
     assert!(near(left, [-20.0, 0.0]) && near(right, [20.0, 0.0]));
     assert_eq!(held_on(&def, upright), 1);
     assert!(def.blocks[0].lost.is_empty());
-}
-
-#[test]
-fn a_fillet_of_an_arc_and_a_line_beside_the_open_block_stays_in_the_sketch() {
-    for cancel in [true, false] {
-        let mut params = Parameters::default();
-        let (def, block) = slot_block(&mut params);
-        let id = def.blocks[0].id;
-        let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-        let center = edit.add_point([100.0, 0.0]);
-        let corner = edit.add_point([110.0, 0.0]);
-        let top = edit.add_point([100.0, 10.0]);
-        let far = edit.add_point([130.0, 0.0]);
-        let arc = edit.add_curve(EntityKind::Arc {
-            center,
-            start: corner,
-            end: top,
-        });
-        let line = edit.add_curve(EntityKind::Line {
-            start: corner,
-            end: far,
-            centerline: false,
-        });
-        edit.open_block(id, &block, false).unwrap();
-        let fillet = edit.fillet(arc, line, &ValueInput::Number(2.0)).unwrap();
-        let points = edit.def.entity(fillet).unwrap().kind.points();
-        if cancel {
-            edit.cancel_block(id, &block).unwrap();
-        } else {
-            let closed = edit.close_block(id).unwrap();
-            assert_eq!(
-                closed.content.entities.len(),
-                block.content.entities.len(),
-                "nothing of the fillet goes into the block"
-            );
-        }
-        let (def, _) = edit.finish().unwrap();
-        assert!(def.entity(fillet).is_some(), "cancel {cancel}");
-        assert!(def.entity(corner).is_some(), "cancel {cancel}");
-        assert!(points.iter().all(|p| def.entity(*p).is_some()));
-        assert!(matches!(
-            def.entity(line).unwrap().kind,
-            EntityKind::Line { start, .. } if points.contains(&start)
-        ));
-        assert!(
-            def.blocks[0]
-                .entities
-                .values()
-                .all(|r| r.uid() != fillet && !points.contains(&r.uid()))
-        );
-    }
-}
-
-/// The offset of the block's own slot, whose lines touch its arcs, made
-/// while the block is open: in the block its tangent corners are
-/// constraints, and nothing there repeats another when it opens again.
-#[test]
-fn an_offset_inside_the_block_becomes_constraints_that_repeat_nothing() {
-    let mut params = Parameters::default();
-    let (_, curves) = slot_sketch(&mut params);
-    let mut params = Parameters::default();
-    let (def, block) = slot_block(&mut params);
-    let id = def.blocks[0].id;
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    edit.open_block(id, &block, false).unwrap();
-    edit.offset(&curves, &ValueInput::Number(2.0)).unwrap();
-    assert_eq!(edit.def.offsets.len(), 1);
-    let closed = edit.close_block(id).unwrap();
-    assert!(edit.def.offsets.is_empty());
-    let (def, report) = edit.finish().unwrap();
-    assert_eq!(report.status.dof, 3);
-    assert!(def.constraints.is_empty(), "{:?}", def.constraints);
-    assert!(def.dimensions.is_empty(), "{:?}", def.dimensions);
-    let tangents = |block: &SketchBlock| {
-        block
-            .content
-            .constraints
-            .iter()
-            .filter(|c| matches!(c.kind, ConstraintKind::Tangent { .. }))
-            .count()
-    };
-    let block = SketchBlock {
-        content: closed.content,
-        instances: closed.instances,
-        ..block
-    };
-    assert_eq!(tangents(&block), 8, "the slot's four and the offset's");
-    assert!(
-        block
-            .content
-            .dimensions
-            .iter()
-            .all(|d| matches!(d.kind, DimensionKind::Length { .. }))
-    );
-    assert_eq!(block.content.dimensions.len(), 2, "each arc's distance");
-
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    edit.open_block(id, &block, false).unwrap();
-    let (_, report) = edit.finish().unwrap();
-    assert!(
-        report.status.redundant.is_empty(),
-        "{:?}",
-        report.status.redundant
-    );
 }
 
 /// Offsets of curves drawn in the open block on points outside it

@@ -148,6 +148,8 @@ ui_expect_new "Preview Constraint Set: ok" "previewed"
 ui_mark
 ui_step "add a row"                      ui_click_logged "Panel Constraint Set add rows"
 ui_expect_new "Constraint Set: added rows row 2" "a second row, without closing the panel"
+ui_expect_new "Preview Constraint Set without its incomplete rows (rows row 2: Select Geometry 1.): ok" \
+  "the empty row left out, row 1 still previewed"
 ui_expect_new "Panel Constraint Set input rows.1.a at" "its inputs shown"
 ui_mark
 ui_step "remove it"                      ui_click_logged "Panel Constraint Set remove rows.1"

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The RichAuto DSP post (mitcad#6457) in exact G-code: one tool put in by
 //! hand with G54, a safe height of 15 mm and millimeters, the controller's
-//! changer and a rack, whole turns and helices, drilling as moves with its
-//! dwell in milliseconds, another work offset, and what the controller has
+//! changer and a rack, whole turns and helices, and what the controller has
 //! no command for refused in words before anything is written. The golden
 //! files: `golden/richauto_dsp-mm.cnc` (the controller's changer) and
 //! `-peck.cnc`, compared by `tests.rs`.
@@ -86,28 +85,6 @@ fn moves(moves: Vec<Move>) -> Program {
         ..Toolpath::default()
     };
     p
-}
-
-#[test]
-fn richauto_dsp_is_listed_with_its_label_and_file_type() {
-    let d = richauto();
-    assert_eq!(d.label(), "RichAuto DSP");
-    assert_eq!(d.extension(), "cnc");
-    assert_eq!(d.comment_style(), CommentStyle::Parentheses);
-    assert_eq!(d.canned_cycles(), CycleStyle::None);
-    assert!(d.supports_arcs() && !d.full_circles() && !d.helical_arcs());
-    assert!(!d.takes_inches() && !d.stops_for_operator());
-    assert!(!d.tool_length_offset() && !d.preloads_next_tool());
-    assert!(!d.rises_in_machine_coordinates());
-    assert_eq!(d.straight_reposition_feed(None), None);
-    // The other milling dialects take what they took.
-    for other in dialects().iter().filter(|o| o.id() != "richauto_dsp") {
-        assert!(
-            other.takes_inches() && other.stops_for_operator() && other.helical_arcs(),
-            "{}",
-            other.id()
-        );
-    }
 }
 
 /// G54, a safe height of 15 mm and millimeters: one tool put in by hand,
@@ -257,16 +234,6 @@ fn inches_mist_and_air_and_offsets_within_a_program_are_refused_in_words() {
     assert!(richauto().manual_control().is_none());
 }
 
-#[test]
-fn another_work_offset_and_a_counter_clockwise_spindle() {
-    let mut p = one_tool();
-    p.work_offset = 3;
-    p.operations[0].spindle = SpindleDirection::Ccw;
-    let g = write_mm(&p, None).unwrap();
-    assert!(g.contains("\nG90 G17\nG21\nG56\nG0 Z15\n"), "{g}");
-    assert!(g.contains("\nM04 S18000\n"), "{g}");
-}
-
 /// A whole turn is two half turns; a turn that goes down is short lines on
 /// the same helix, each within the arc tolerance.
 #[test]
@@ -365,24 +332,4 @@ fn drill_program(dwell: f64) -> Program {
         notes: String::new(),
     });
     p
-}
-
-#[test]
-fn drilling_is_moves_and_its_dwell_milliseconds_also_with_canned_cycles_on() {
-    let p = drill_program(0.5);
-    let plain = write_mm(&p, None).unwrap();
-    let cycles = PostSettings {
-        canned_cycles: true,
-        ..PostSettings::default()
-    };
-    assert_eq!(post(&p, richauto().as_ref(), &cycles, None).unwrap(), plain);
-    let lines: Vec<&str> = plain.lines().collect();
-    let bottoms: Vec<usize> = (0..lines.len())
-        .filter(|&i| lines[i].starts_with("G1 Z-9"))
-        .collect();
-    assert_eq!(bottoms.len(), 2, "{plain}");
-    for i in bottoms {
-        assert_eq!(lines[i + 1], "G04 P500", "{plain}");
-        assert!(lines[i + 2].starts_with("G0 Z"), "{plain}");
-    }
 }

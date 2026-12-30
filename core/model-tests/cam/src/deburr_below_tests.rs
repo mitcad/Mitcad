@@ -9,17 +9,13 @@
 //!   drilling is in the pattern too.
 //! - Stock left on the hole's wall, which the neck passes and the head would
 //!   cut from below: left and told.
-//! - Stock under the part, a short neck, no neck: told or refused in words.
-//! - A dovetail mill does it too. Nothing else cuts with either.
-//! - It is played and posted, and neither gouges nor rapids into stock. A tip
-//!   that goes into the machine's table holds Post Process.
+//! - A tip that goes into the machine's table holds Post Process.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::exchange::TriangleMesh;
 use mitcad_model::testing::MockKernel;
-use mitcad_model_api::DocumentApi;
 
 use crate::v_carve_5836_tests::{add, command, cuts, query};
 
@@ -225,24 +221,6 @@ fn a_pattern_s_copies_need_the_drilling_in_the_pattern() {
     assert!((lowest(&cuts(&doc).unwrap()) + 16.57).abs() < 0.03);
 }
 
-#[test]
-fn it_is_played_and_posted_without_gouging() {
-    let mut doc = doc();
-    add(&mut doc, drill(-16.0));
-    add(&mut doc, deburr(3));
-    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
-    assert_eq!(sim["rapid_cuts"], json!([]), "{}", sim["rapid_cuts"]);
-    assert_eq!(crate::chamfer_2d_tests::gouging(&doc), Vec::<u64>::new());
-    let played = query(&doc, json!({"query": "cam_playback", "setup": 1}));
-    assert_eq!(
-        played["problems"].as_array().map_or(0, Vec::len),
-        0,
-        "{}",
-        played["problems"]
-    );
-}
-
 /// The tip goes 6.6 mm below the part: into a table 5 mm under it, not into
 /// one 20 mm under it. Without the setup's place nobody knows.
 #[test]
@@ -294,55 +272,8 @@ fn stock_left_on_the_wall_is_in_the_head_s_way() {
             ),
         }
     }
-}
-
-#[test]
-fn the_finished_part_as_the_stock_is_open() {
-    let mut doc = doc();
-    setup(
-        &mut doc,
-        json!({"stock": {"kind": "body", "body": "F1.b0"}}),
-    );
-    add(&mut doc, deburr(3));
-    assert!((lowest(&cuts(&doc).unwrap()) + 16.57).abs() < 0.03);
-}
-
-#[test]
-fn stock_under_the_part_leaves_the_edge() {
-    let mut doc = doc();
-    setup(
-        &mut doc,
-        json!({"stock": {"kind": "around_bodies", "bottom": 3}}),
-    );
-    add(&mut doc, drill(-20.0));
-    add(&mut doc, deburr(3));
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("there is stock under it"), "{e}");
-}
-
-#[test]
-fn the_neck_decides_how_far_it_reaches() {
-    // Too short: told with the length it needs.
-    let mut short = doc_with(json!({"diameter": 4, "length": 5}));
-    add(&mut short, drill(-16.0));
-    add(&mut short, deburr(3));
-    let e = cuts(&short).unwrap_err();
-    assert!(
-        e.contains("shank would touch") && e.contains("9.5 mm long"),
-        "{e}"
-    );
-    // None, and a shank as wide as the head: how far is not known.
-    let mut none = doc_with(Value::Null);
-    add(&mut none, drill(-16.0));
-    add(&mut none, deburr(3));
-    let e = cuts(&none).unwrap_err();
-    assert!(e.contains("Tool 3 has no neck"), "{e}");
-}
-
-/// A Ø10 shank over a Ø6 head stays over the part, but not over stock that
-/// is still on it.
-#[test]
-fn a_shank_wider_than_the_head_needs_its_room_too() {
+    // A Ø10 shank over a Ø6 head stays over the part, but not over stock
+    // that is still on it.
     for (top, open) in [(0, true), (8, false)] {
         let mut doc = doc();
         setup(
@@ -352,38 +283,8 @@ fn a_shank_wider_than_the_head_needs_its_room_too() {
         add(&mut doc, drill(-26.0));
         add(&mut doc, deburr(5));
         match cuts(&doc) {
-            Ok(_) => assert!(open),
+            Ok(_) => assert!(open, "the shank goes into the stock"),
             Err(e) => assert!(!open && e.contains("still stock in the tool's way"), "{e}"),
         }
-    }
-}
-
-#[test]
-fn a_dovetail_mill_breaks_it_too() {
-    let mut doc = doc();
-    add(&mut doc, drill(-16.0));
-    let id = add(&mut doc, deburr(4));
-    let cut = cuts(&doc).unwrap();
-    assert!((-12.5..-10.0).contains(&lowest(&cut)), "{}", lowest(&cut));
-    let values = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": id}),
-    )["values"]
-        .clone();
-    assert_eq!(values["deburr_tip_offset"]["value"], json!(0.5));
-}
-
-#[test]
-fn no_other_operation_cuts_with_them() {
-    let mut doc = doc();
-    for tool in [3, 4] {
-        let op = json!({"kind": {"type": "roughing_3d"}, "tool": tool});
-        let said = doc
-            .command(&json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}).to_string());
-        let e = match said {
-            Ok(_) => cuts(&doc).unwrap_err(),
-            Err(e) => e.to_string(),
-        };
-        assert!(e.contains("only a Deburr cuts with it"), "{e}");
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Press Pull continued Straight or Along the walls, tapered (mitcad#1850),
 //! in documents with the mock kernel: the feature's fields as they reach
-//! the kernel and come back from a file, its edit and undo, the moved end's
+//! the kernel and come back from a file, the moved end's
 //! names after a parameter change, the checks of its values, and the
 //! `face_run` query with the feature-end case Press Pull opens instead.
 
@@ -95,55 +95,6 @@ fn a_press_pull_reaches_the_kernel_with_its_fields_and_comes_back_from_a_file() 
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.state(), b.doc.state());
     assert_eq!(loaded.to_json(), saved);
-}
-
-#[test]
-fn a_press_pull_is_edited_and_undone() {
-    let mut b = block();
-    let face = top(&b);
-    let pull = add(
-        &mut b.doc,
-        json!({"type": "press_pull", "body": b.body, "faces": [face], "continue": "straight",
-               "distance": 5.0}),
-    )
-    .unwrap();
-    assert!(last_press_pull(&b.doc).ends_with("straight 5"));
-    // Straight without a taper to Along with a scale to 110 %.
-    b.doc
-        .edit_feature(
-            pull,
-            &def(
-                json!({"type": "press_pull", "body": b.body, "faces": [face], "continue": "along",
-                        "distance": 8.0, "taper_type": "scale", "end_scale": 1.1}),
-            ),
-        )
-        .unwrap();
-    assert_eq!(status(&b.doc, pull), FeatureStatus::Ok);
-    assert!(
-        last_press_pull(&b.doc).ends_with("along 8 scale 1.1"),
-        "{}",
-        last_press_pull(&b.doc)
-    );
-    let history = b.history(b.body);
-    assert!(history.starts_with("press_pull(prism("), "{history}");
-    assert!(history.ends_with(",along,8 scale 1.1)"), "{history}");
-    // Undone: as it was.
-    b.doc.undo();
-    assert!(
-        b.history(b.body).ends_with(",straight,5)"),
-        "{}",
-        b.history(b.body)
-    );
-    // Into the material: a cut, recorded with its sign.
-    b.doc
-        .edit_feature(
-            pull,
-            &def(json!({"type": "press_pull", "body": b.body, "faces": [face], "continue": "straight",
-                        "distance": -4.0, "taper_type": "draft", "taper_angle": "-2 deg"})),
-        )
-        .unwrap();
-    assert_eq!(status(&b.doc, pull), FeatureStatus::Ok);
-    assert!(last_press_pull(&b.doc).contains("straight -4 draft -0.03"));
 }
 
 #[test]

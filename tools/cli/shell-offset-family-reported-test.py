@@ -19,8 +19,11 @@ only), of its volume, with the shell's warnings in words and the faces they
 paint (WALLS).
 
 The 2 mm wall, once refused only after some 50 s, is previewed with the
-shell's trace on: each step of a second or more is printed, and what the
-kernel's offsets spent their time on.
+shell's trace on: each step of a second or more is printed, what the kernel's
+offsets spent their time on, and which of the cavity's ways was tried on
+which faces and why its offset was not used. The bodies the shell gives the
+kernel are written into sharp-2-dump of the work folder, for the OCCT lab
+(mitcad#6807).
 
 Skipped when the folder or the design is not there.
 
@@ -48,19 +51,19 @@ SAME_AREA = 1e-3  # relative
 PLANE = 1e-4  # mm: a face in a removed face's plane
 
 # By the wall (mm), the volume (mm3) and the shell's warnings with the faces
-# painted. The 1 mm wall runs past the two crescent slivers only. The 2 mm
-# wall is built on the body without its slivers and without the step round
-# the loft's foot (the plate's sides), and says that it is thinner than 2 mm
-# beside those (mitcad#6807: a wall of the full 2 mm exists).
+# painted. Both walls run past the two crescent slivers only, and are as thick
+# as asked everywhere else. (mitcad#6807: until then the 2 mm wall was built
+# on the body without the plate's sides too, 13190.123 mm3, and warned that it
+# was thinner than 2 mm beside 7 faces, down to 1.08 mm. The volume of the wall
+# now is the OCCT lab's, on the bodies the shell gives the kernel: 13144.8 by
+# the kernel's adaptive integration, which gives the wall before as MitCad
+# does, and 13145.7 on a mesh.)
 SLIVERS = ["F99:end(r{c2})#0", "F99:end(r{c2})#1"]
-FOOT = ["F30:side(c10[c7,c12])", "F30:side(c15[c12,c17])", "F30:side(c17[c20,c15])", "F30:side(c20[c17,c21])",
-        "F30:side(c5[c21,c7])", "F30:side(c7[c5,c10])", "F92:side(c2[c7,c7])#1"]
 RUNS_PAST = ("the inside of the wall runs past {} faces, which are too small or too tightly curved for it "
              "to follow")
 WALLS = {
     1.0: (6747.852, [(RUNS_PAST.format(2), SLIVERS)]),
-    2.0: (13190.123, [(RUNS_PAST.format(9), FOOT + SLIVERS),
-                      ("the wall is thinner than 2 mm beside 7 faces: down to 1.08 mm (0.92 mm less)", FOOT)]),
+    2.0: (13144.8, [(RUNS_PAST.format(2), SLIVERS)]),
 }
 SAME_VOLUME = 1e-3  # relative (the offset of the loft's surface is integrated roughly)
 TRACED = 2.0  # mm, the wall previewed with the shell's trace on
@@ -72,6 +75,9 @@ KEPT = re.compile(r"shell trace: kept in this shell: (\d+) bodies without faces 
 # the steps that took longest.
 OFFSET_STEPS = "; its steps by time"
 OFFSET_STEPS_WIDTH = 700  # characters of each
+# The trace's lines of the cavity's ways (mitcad#6807).
+CAVITY_LINE = "shell trace: cavity: "
+CAVITY_LINE_WIDTH = 500  # characters of each
 
 
 def centre(face):
@@ -102,17 +108,24 @@ def same_plane(a, b):
 
 def traced_preview(cli, work, design, case, command):
     """`command` previewed with the shell's trace on, its steps of a second or
-    more printed (timed_run) and the kernel's offsets' (OFFSET_STEPS)."""
+    more printed (timed_run), the kernel's offsets' (OFFSET_STEPS) and the
+    cavity's ways (CAVITY_LINE). The bodies given to the kernel go into
+    <case>-dump of the work folder."""
+    dump = os.path.join(work, f"{case}-dump")
+    os.makedirs(dump, exist_ok=True)
     paths = {name: os.path.join(work, f"{case}-traced-{name}.json") for name in ("script", "asked", "answer")}
     for name, content in (("script", []), ("asked", command), ("answer", None)):
         with open(paths[name], "w", encoding="utf-8") as f:
             json.dump(content, f)
     done = timed_run(f"{case}-traced", [cli, "run", paths["script"], "--open", design, "--preview", paths["asked"],
-                                        paths["answer"]], env=dict(os.environ, MITCAD_SHELL_TRACE="1"))
+                                        paths["answer"]], env=dict(os.environ, MITCAD_SHELL_TRACE="1",
+                                                                  MITCAD_SHELL_DUMP=dump))
     check_ended(case, done.returncode, f"{done.stdout}{done.stderr}")
     for line in done.stderr.splitlines():
         if OFFSET_STEPS in line:
             print(f"   {line[:OFFSET_STEPS_WIDTH]}")
+        elif line.startswith(CAVITY_LINE):
+            print(f"   {line[:CAVITY_LINE_WIDTH]}")
     kept = KEPT.search(done.stderr)
     check(kept, f"{case}: the shell's trace does not say what it kept")
     print(f"   {case}: {kept.group(0)}")

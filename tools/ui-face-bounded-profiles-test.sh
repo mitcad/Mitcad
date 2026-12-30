@@ -8,7 +8,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 fixture=${UI_FACE_PROFILE_FIXTURE:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/test_face_profiles}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-face-profiles.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-face-profiles.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 "$fixture" --write-fixture "$WORK" "$here/ui-scripts" || exit 1

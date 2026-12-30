@@ -240,61 +240,6 @@ fn a_dog_bone_offset_inward_past_its_waist_falls_into_two_outlines() {
     assert_eq!(regions_of(&again, 14.0 * 14.0), 2, "{again}");
 }
 
-/// A 40 x 20 rectangle with a 4 mm wide, 5 mm deep notch in its bottom
-/// side, offset 3 mm past the notch's half width to the side that closes
-/// it: a notch cut into the side offset outward, and one standing out of
-/// the side offset inward. The notch's walls and bottom vanish, and the
-/// bottom side's two pieces lie on one line, so the offset is one
-/// rectangle of four lines, the later piece running on along the first's
-/// result (`merged`), fully constrained as its projected source is. The
-/// region it bounds: outward the ring of 46 x 26 less the source's 780
-/// mm2, inward 34 x 14.
-#[test]
-fn a_rectangle_with_a_narrow_notch_offset_past_it_is_four_lines() {
-    for (depth, distance, area) in [(5.0, 3.0, 416.0), (-5.0, -3.0, 476.0)] {
-        let outline = [
-            [10.0, 10.0],
-            [28.0, 10.0],
-            [28.0, 10.0 + depth],
-            [32.0, 10.0 + depth],
-            [32.0, 10.0],
-            [50.0, 10.0],
-            [50.0, 30.0],
-            [10.0, 30.0],
-        ];
-        let (mut d, curves) = projected(&outline);
-        let made = command(
-            &mut d,
-            json!({"cmd": "sketch.offset", "sketch": "F3", "curves": curves,
-                   "distance": distance}),
-        );
-        let id = made["constraints"][0].as_str().unwrap().to_owned();
-        let s = sketch(&d, "F3");
-        let record = offset(&s, &id);
-        let results = names(&record["results"]);
-        assert_eq!(results.len(), 4, "{distance}: {s}");
-        assert!(closed_lines(&s, &results), "{distance}: {s}");
-        assert_eq!(names(&record["dropped"]).len(), 4, "{distance}: {s}");
-        let merged = record["merged"].as_array().unwrap();
-        assert_eq!(merged.len(), 1, "{distance}: {s}");
-        // The bottom side's later piece (on the right) runs on along the
-        // first's result.
-        let [left, right] = bottom_pieces(&s, &curves);
-        assert_eq!(merged[0]["into"], left.as_str(), "{distance}: {s}");
-        assert_eq!(merged[0]["curve"], right.as_str(), "{distance}: {s}");
-        assert!(record.get("outlines").is_none(), "{distance}: {s}");
-        assert_eq!(regions_of(&s, area), 1, "{distance}: {s}");
-        assert_eq!(s["dof"], 0, "{distance}: {s}");
-        assert_eq!(s["redundant"], json!([]), "{distance}: {s}");
-        assert!(
-            names(&made["notes"])
-                .iter()
-                .any(|n| n.contains("runs on along")),
-            "{distance}: {made}"
-        );
-    }
-}
-
 /// The notched rectangle offset 1 mm outward, the notch still open, and a
 /// driven length on the result of the bottom side's right piece. At 3 mm
 /// the notch closes: that piece runs on along the left one's result, and

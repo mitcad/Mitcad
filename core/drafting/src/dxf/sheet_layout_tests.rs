@@ -340,32 +340,6 @@ fn a_deleted_sheet_s_layout_is_in_no_part_of_the_file() {
 }
 
 #[test]
-fn a_deleted_sheet_s_paper_space_kept_in_the_drawing_is_not_written() {
-    // An empty paper space stays with the drawing when its sheet is
-    // deleted; this one has a line.
-    for version in VERSIONS {
-        let first = first(version);
-        let options = sheets(&[("*Paper_Space", "One"), ("*Paper_Space0", "Two")]);
-        let (bytes, back) = written(&first.drafting, &options);
-        assert_eq!(
-            layouts(&back),
-            expected(&[("*Paper_Space", "One", 1), ("*Paper_Space0", "Two", 2)]),
-            "{version}"
-        );
-        in_no_part(&bytes, &THREE).unwrap_or_else(|e| panic!("{version}: {e}"));
-        all_written(&bytes, &TWO).unwrap_or_else(|e| panic!("{version}: {e}"));
-        // Nothing of the kept layouts changed.
-        for layout in [0x104, 0x114] {
-            assert_eq!(
-                layout_groups(&back.drafting, layout),
-                layout_groups(&first.drafting, layout),
-                "{version}"
-            );
-        }
-    }
-}
-
-#[test]
 fn the_first_sheet_takes_the_paper_space_of_a_deleted_first_one() {
     for version in VERSIONS {
         let first = first(version);

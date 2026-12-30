@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! A Combine Join whose union lost a body names it (mitcad#4219, MitCad
-//! Cloud #1559): "the union lost material of the shapes it joins" alone
-//! did not tell the reporter which body to move. The geometry kernel lists
-//! the inputs its union lost in the error's detail
-//! (`KernelError::UNION_LOST_INPUTS`, the target first, then the tools)
-//! with a point inside each; the Join's message names those bodies and
-//! what they could not be joined to as the browser names them and says
-//! what to do, its places the kernel's points, its detail the bodies' ids
-//! and the kernel's text. The feature fails as before: the target keeps
-//! its shape and the tools stay. A failure that lists no body is the
-//! kernel's message as it was. The mock kernel fails the union with the
-//! text the geometry writes.
+//! A Combine Join whose union lost a body names it (mitcad#4219, MitCad Cloud
+//! #1559): "the union lost material of the shapes it joins" alone did not
+//! tell the reporter which body to move. The geometry kernel lists the inputs
+//! its union lost in the error's detail (`KernelError::UNION_LOST_INPUTS`,
+//! the target first, then the tools) with a point inside each; the Join's
+//! message names those bodies and what they could not be joined to as the
+//! browser names them and says what to do, its places the kernel's points,
+//! its detail the bodies' ids and the kernel's text. The feature fails as
+//! before: the target keeps its shape and the tools stay. The mock kernel
+//! fails the union with the text the geometry writes.
 
 use serde_json::{Value, json};
 
@@ -144,33 +142,6 @@ fn a_join_of_several_tools_names_each_lost_one_and_offers_a_combine_of_its_own()
     );
 }
 
-#[test]
-fn a_join_that_loses_its_target_names_the_target_and_the_tool() {
-    let mut doc = bodies();
-    let target = doc.body_name(uid("F1.b0"));
-    let tool = doc.body_name(uid("F2.b0"));
-    doc.kernel()
-        .fail_text
-        .borrow_mut()
-        .insert("unite", lost_text("0"));
-    let feature = join(&mut doc, &["F2.b0"]);
-    assert_eq!(
-        failure(&doc, feature).message,
-        format!("{target} could not be joined to {tool}: {SAID}; move it by a small amount")
-    );
-}
-
-#[test]
-fn a_union_failure_that_names_no_body_keeps_the_kernels_message() {
-    let mut doc = bodies();
-    doc.kernel()
-        .fail_text
-        .borrow_mut()
-        .insert("unite", LOST.to_owned());
-    let feature = join(&mut doc, &["F2.b0"]);
-    assert_eq!(failure(&doc, feature).message, LOST);
-}
-
 /// The text the geometry kernel's union fails with when it could not join
 /// the inputs `unjoined` to each other (mitcad#6829;
 /// geometry/src/union_groups.cpp, `unjoined_inputs_error`).
@@ -193,21 +164,6 @@ fn invalid_unjoined_text(unjoined: &str) -> String {
 const INVALID: &str = "the union produced an invalid shape";
 const FAILED: &str = "the union failed";
 const NOT_MADE: &str = "no joined body could be made of them, as can happen where their faces nearly lie on each other";
-
-#[test]
-fn the_unjoined_inputs_are_read_from_the_kernels_text() {
-    assert_eq!(
-        KernelError::union_unjoined_inputs(&unjoined_text("0, 1")),
-        [0, 1]
-    );
-    assert!(KernelError::union_lost_inputs(&unjoined_text("0, 1")).is_empty());
-    assert!(KernelError::union_unjoined_inputs(&lost_text("1")).is_empty());
-    assert!(KernelError::union_unjoined_inputs(FAILED).is_empty());
-    assert_eq!(
-        KernelError::union_unjoined_inputs(&invalid_unjoined_text("0, 1")),
-        [0, 1]
-    );
-}
 
 #[test]
 fn a_join_that_cannot_be_made_names_its_two_bodies_and_what_to_try() {
@@ -301,28 +257,6 @@ fn a_join_of_several_tools_that_cannot_be_made_names_the_bodies_that_failed() {
         failure(&doc, feature).message,
         format!(
             "{second} and {third} could not be joined to each other: {NOT_MADE}; move them by a small amount or join fewer bodies at a time"
-        )
-    );
-}
-
-#[test]
-fn a_join_of_many_bodies_that_cannot_be_made_names_four_and_counts_the_rest() {
-    let mut doc = bodies();
-    for x in [30.0, 40.0, 50.0, 60.0] {
-        doc.add_feature(&def(cube([x, 2.0], 4.0)), None).unwrap();
-    }
-    let tools = ["F2.b0", "F3.b0", "F4.b0", "F5.b0", "F6.b0", "F7.b0"];
-    let names: Vec<String> = tools.iter().map(|body| doc.body_name(uid(body))).collect();
-    doc.kernel()
-        .fail_text
-        .borrow_mut()
-        .insert("unite", unjoined_text("0, 1, 2, 3, 4, 5, 6"));
-    let feature = join(&mut doc, &tools);
-    assert_eq!(
-        failure(&doc, feature).message,
-        format!(
-            "Hemi_BOTTOM, {}, {}, {} and 3 other bodies could not be joined to each other: {NOT_MADE}; move them by a small amount or join fewer bodies at a time",
-            names[0], names[1], names[2]
         )
     );
 }

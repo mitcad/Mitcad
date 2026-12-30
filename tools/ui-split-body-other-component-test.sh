@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/split-body-other-component.mitcad-ui tools/ui-scripts/split-body-other-component.json
 # Split Body with a face of another component as the Splitting Tool
 # (mitcad#2299, GitHub mitcad/Mitcad#588) through the real UI, the shared
-# input script tools/ui-scripts/split-body-other-component.mitcad-ui (also
-# run by tools/ui-windows-split-body-other-component-test.ps1 and
-# tools/ui-macos-split-body-other-component-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/split-body-other-component.json): with
-# B active, B's block split by the top face of A's block, picked where A:1
-# shows it, builds in B without an activation; Undo takes it back; an edit
-# shows the tool face where A:1 shows it; moving A:1 moves the cut.
+# input script tools/ui-scripts/split-body-other-component.mitcad-ui on a
+# design that mitcad-cli makes
+# (tools/ui-scripts/split-body-other-component.json): with B active, B's block
+# split by the top face of A's block, picked where A:1 shows it, builds in B
+# without an activation; Undo takes it back; an edit shows the tool face where
+# A:1 shows it; moving A:1 moves the cut.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-split-body-other-component-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-split-body-other-component.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-split-body-other-component.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/split-body-other-component.mitcad-ui

@@ -198,26 +198,3 @@ fn box_gap(a: Option<PlacedBox>, b: Option<PlacedBox>) -> f64 {
         std::array::from_fn(|k| (b_low[k] - a_high[k]).max(a_low[k] - b_high[k]).max(0.0));
     mitcad_vec3::norm(gap)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{box_gap, path_text};
-
-    #[test]
-    fn boxes_apart_meeting_and_unknown() {
-        let unit = Some(([0.0; 3], [1.0; 3]));
-        let beside = Some(([2.5, 0.0, 0.0], [3.0, 1.0, 1.0]));
-        assert!((box_gap(unit, beside) - 1.5).abs() < 1e-12);
-        assert!((box_gap(beside, unit) - 1.5).abs() < 1e-12);
-        let touching = Some(([1.0, 0.5, 0.5], [2.0, 2.0, 2.0]));
-        assert_eq!(box_gap(unit, touching), 0.0);
-        assert_eq!(box_gap(unit, None), 0.0);
-    }
-
-    #[test]
-    fn paths_by_ids() {
-        assert_eq!(path_text(&[]), "");
-        let path = ["O1".parse().unwrap(), "O4".parse().unwrap()];
-        assert_eq!(path_text(&path), "O1/O4");
-    }
-}

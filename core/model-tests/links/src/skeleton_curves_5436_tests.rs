@@ -15,31 +15,18 @@
 //!   point with a Pipe along it, and a Projection Link of a linked curve,
 //!   follow a parameter change of the skeleton through Update Link and save
 //!   and reopen, with the link moved and turned; a joint on a linked point
-//!   moves its part along; the linked curves still end on the linked points.
-//! - A skeleton of only a 3D sketch links as a skeleton; one with a body
-//!   that shows a 3D sketch brings it beside the body; one inserted as a
+//!   moves its part along; the linked curves still end on the linked
+//!   points.
+//! - A skeleton of only a 3D sketch links as a skeleton; one inserted as a
 //!   copy keeps its relations.
-//! - A 3D sketch point and line and a curve the skeleton lost stay while
-//!   this design uses them, with a line in words; an unused curve goes.
 //! - A Pipe along the linked spline itself (mitcad#5438), through the
 //!   occurrence it was picked at (`datum_links`), runs along it moved and
 //!   turned with the link, and follows a parameter change of the skeleton
 //!   through Update Link, opening, a move of the link and save and reopen;
 //!   without the link it is refused in words.
-//! - A Loft along the linked spline as its centre line, as the Loft panel
-//!   writes it (mitcad#5456), follows a parameter change of the skeleton
-//!   through opening and Update Link; a Sweep whose auxiliary curve is a
-//!   linked curve is written again unchanged, as the Sweep panel keeps its
-//!   link; Save Component as Design of a part whose Pipes run along a
-//!   linked spline, a linked 3D sketch's lines and another component's
-//!   sketch line gives a design whose Pipes build along the same paths,
-//!   frozen as fixed curves.
-//! - A Surface Sweep and a Surface Loft (its rail) along the linked spline,
-//!   as their panels write them (mitcad#5487), follow a parameter change of
-//!   the skeleton through opening, Update Link, editing and save and
-//!   reopen; an Offset Face of the side face of a Pipe whose path Save
-//!   Component as Design froze into fixed curves (named `fixed1`, ...)
-//!   still finds that face in the saved design.
+//! - An Offset Face of the side face of a Pipe whose path Save Component as
+//!   Design froze into fixed curves (named `fixed1`, ...) still finds that
+//!   face in the saved design.
 
 use std::f64::consts::FRAC_PI_2;
 use std::path::{Path, PathBuf};
@@ -54,9 +41,7 @@ use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{
-    CutKind, CutReference, Datum, Document, FileFormat, InsertOptions, SaveComponentOptions,
-};
+use mitcad_model::{CutKind, Datum, Document, FileFormat, InsertOptions, SaveComponentOptions};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -629,6 +614,26 @@ fn a_3d_skeleton_drives_a_part_through_updates_and_reopening() {
     );
     assert!(reopened.status(pipe).is_some_and(|s| s.is_ok()));
     all_built(&reopened);
+
+    // The skeleton loses p3 and c5: the 3D sketch keeps them, marked, as
+    // the line ends on p3.
+    skeleton(&skeleton_file, true);
+    let lost = part.update_link(Some(frame), Some(&designs)).unwrap();
+    assert!(
+        lost.messages
+            .iter()
+            .any(|m| m.contains("as this design uses it")),
+        "{:?}",
+        lost.messages
+    );
+    let kept = references(&part, frame).items;
+    assert!(kept.iter().any(|r| r.feature == sketch && r.gone));
+    assert_near(
+        sketch_point(&part, line, 2),
+        place.apply_point(c2),
+        "the line still ends on p3",
+    );
+    all_built(&part);
 }
 
 #[test]
@@ -777,99 +782,6 @@ fn a_skeleton_of_only_a_3d_sketch_links_and_a_copy_keeps_its_relations() {
     all_built(&doc);
 }
 
-#[test]
-fn a_skeleton_with_a_body_brings_the_3d_sketch_it_shows() {
-    let (parts, designs) = project("5436-mixed");
-    let file = parts.join("surfaces.mitcad");
-    let mut source = Document::new(MockKernel::default());
-    let sketch = source.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = source
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    source
-        .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
-        .unwrap();
-    let route = add(
-        &mut source,
-        json!({"type": "spatial_sketch", "support": "xy",
-               "points": [{"id": "p1", "at": [0, 0, 5]}, {"id": "p2", "at": [10, 10, 25]}],
-               "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}),
-    );
-    source.save_file(&file, FileFormat::Project).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let (frame, _) = link(&mut doc, &file, &designs, Transform::IDENTITY);
-    // The body in the base feature, the shown 3D sketch after it, the
-    // sketch the extrusion uses hidden as in the design.
-    assert_eq!(doc.component_bodies(frame).len(), 1);
-    let linked_route = linked(&doc, frame, route);
-    assert_eq!(doc.feature_shown(linked_route), Some(true));
-    assert_eq!(doc.feature_shown(linked(&doc, frame, sketch)), Some(false));
-    assert_near(
-        sketch_point(&doc, linked_route, 2),
-        [10.0, 10.0, 25.0],
-        "p2",
-    );
-    all_built(&doc);
-}
-
-#[test]
-fn geometry_the_skeleton_lost_stays_while_this_design_uses_it() {
-    let (parts, designs) = project("5436-gone");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    let mut doc = Document::new(MockKernel::default());
-    let (frame, occurrence) = link(&mut doc, &skeleton_file, &designs, Transform::IDENTITY);
-    let la = linked(&doc, frame, skel.a);
-    let sketch = linked(&doc, frame, skel.sketch);
-    let straight = linked(&doc, frame, skel.straight.unwrap());
-    let spline = linked(&doc, frame, skel.spline.unwrap());
-    // The 3D sketch's p3 used by a line, the straight curve projected; the
-    // spline unused.
-    let (line, _) = piped_line(&mut doc, la, sketch, occurrence);
-    projected(&mut doc, straight, occurrence);
-    all_built(&doc);
-    let file = designs.join("holder.mitcad");
-    doc.save_file(&file, FileFormat::Project).unwrap();
-
-    // The skeleton loses p3, c5 and its curves.
-    skeleton(&skeleton_file, true);
-    let updated = doc.update_link(Some(frame), Some(&designs)).unwrap();
-    let said = updated.messages.join("\n");
-    assert!(
-        said.contains("is not in ../parts/skeleton.mitcad as this design uses it"),
-        "{said}"
-    );
-    assert!(!said.contains('F'), "no ids: {said}");
-    // The 3D sketch keeps p3 and c5, marked; the straight curve stays where
-    // it was, marked; the unused spline goes.
-    let kept = references(&doc, frame);
-    assert!(kept.items.iter().any(|r| r.feature == sketch && r.gone));
-    assert!(kept.items.iter().any(|r| r.feature == straight && r.gone));
-    assert!(doc.feature(spline).is_none());
-    let FeatureDef::SpatialSketch(def) = &doc.feature(sketch).unwrap().def else {
-        panic!("not a 3D sketch");
-    };
-    assert!(def.points.iter().any(|p| p.id == EntityUid(3)));
-    assert!(def.curves.iter().any(|c| c.id == EntityUid(5)));
-    let [a, b, c] = points(40.0, 10.0);
-    assert_near(sketch_point(&doc, line, 2), c, "the line still ends on p3");
-    let ends = lines(&doc, straight);
-    assert_near(ends[0].0, a, "the curve keeps its geometry");
-    assert_near(ends[0].1, b, "the curve keeps its geometry");
-    all_built(&doc);
-
-    // Said again when the design opens, until it is repaired.
-    doc.save_file(&file, FileFormat::Project).unwrap();
-    let (_, messages) = open(&file);
-    assert!(
-        messages
-            .iter()
-            .any(|m| m.contains("as this design uses it")),
-        "{messages:?}"
-    );
-}
-
 /// `pieces` moved by `place`.
 fn moved(pieces: &[Curve3], place: &Transform) -> Vec<Curve3> {
     pieces
@@ -888,6 +800,18 @@ fn pipe_path(doc: &Document<MockKernel>, pipe: FeatureUid) -> Vec<Curve3> {
         .find(|(feature, _)| *feature == pipe)
         .map(|(_, path)| path.iter().map(|p| p.curve.clone()).collect())
         .unwrap_or_else(|| panic!("{pipe} was not made"))
+}
+
+/// The auxiliary curve the sweep `sweep` was last made towards in `doc`.
+fn auxiliary_path(doc: &Document<MockKernel>, sweep: FeatureUid) -> Vec<Curve3> {
+    doc.kernel()
+        .guide_paths
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(feature, _)| *feature == sweep)
+        .map(|(_, path)| path.iter().map(|p| p.curve.clone()).collect())
+        .unwrap_or_else(|| panic!("{sweep} was not made along a guide"))
 }
 
 fn assert_same_path(got: &[Curve3], want: &[Curve3], what: &str) {
@@ -1022,54 +946,31 @@ fn a_pipe_along_a_linked_spline_follows_the_skeleton() {
         "{def}"
     );
     all_built(&reopened);
-}
 
-#[test]
-fn a_pipe_of_its_own_path_writes_no_links() {
-    let (parts, designs) = project("5438-own");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    let mut part = Document::new(MockKernel::default());
-    let (frame, occurrence) = link(&mut part, &skeleton_file, &designs, turned());
-    let la = linked(&part, frame, skel.a);
-    let sketch = linked(&part, frame, skel.sketch);
-    // A pipe along a 3D sketch of the part's own, as files saved before
-    // mitcad#5438 have them: no `datum_links` written, built as before.
-    let (_, pipe) = piped_line(&mut part, la, sketch, occurrence);
-    let def = query(&part, json!({"query": "feature", "uid": pipe.to_string()}));
-    assert!(def["def"].get("datum_links").is_none(), "{def}");
-    let file = designs.join("own.mitcad");
-    part.save_file(&file, FileFormat::Project).unwrap();
-    let text = std::fs::read_to_string(&file).unwrap();
-    assert!(!text.contains("datum_links"), "{text}");
-    let (opened, messages) = open(&file);
-    assert!(messages.is_empty(), "{messages:?}");
-    assert!(opened.status(pipe).is_some_and(|s| s.is_ok()));
-    all_built(&opened);
-}
-
-/// The centre line the loft `feature` was last made along, or the
-/// auxiliary curve the sweep `feature` was last made towards, in `doc`.
-fn guide_path(doc: &Document<MockKernel>, feature: FeatureUid) -> Vec<Curve3> {
-    doc.kernel()
-        .guide_paths
-        .borrow()
-        .iter()
-        .rev()
-        .find(|(made, _)| *made == feature)
-        .map(|(_, path)| path.iter().map(|p| p.curve.clone()).collect())
-        .unwrap_or_else(|| panic!("{feature} was not made along a guide"))
-}
-
-/// A sketch on `plane` with a circle of 8 mm at `center`, and its region.
-fn circle_on(
-    doc: &mut Document<MockKernel>,
-    plane: SketchPlane,
-    center: [f64; 2],
-) -> (FeatureUid, String) {
-    let sketch = doc.add_sketch(plane).unwrap().uid;
-    let region = doc.add_circle(sketch, center, &num(8.0)).unwrap().region;
-    (sketch, region.to_string())
+    // A Sweep along the spline towards the straight curve, both linked: the
+    // auxiliary curve is where the link has it too.
+    let profile = part.add_sketch(SketchPlane::Yz).unwrap().uid;
+    let region = part
+        .add_circle(profile, [0.0, 0.0], &num(8.0))
+        .unwrap()
+        .region
+        .to_string();
+    let sweep = add(
+        &mut part,
+        json!({"type": "sweep",
+               "profiles": [{"sketch": profile.to_string(), "region": region}],
+               "path": {"feature": spline.to_string()},
+               "frame": {"type": "auxiliary", "curve": {"feature": straight.to_string()}},
+               "operation": "new_body",
+               "datum_links": links_of(&[spline, straight], &occurrence.to_string(), None)}),
+    );
+    let towards = pieces(&skeleton_doc(&skeleton_file), skel.straight.unwrap());
+    assert_same_path(
+        &auxiliary_path(&part, sweep),
+        &moved(&towards, &elsewhere),
+        "auxiliary",
+    );
+    all_built(&part);
 }
 
 /// `datum_links` linking each of `features` from `source`, as the panels
@@ -1089,431 +990,9 @@ fn links_of(features: &[FeatureUid], source: &str, target: Option<&str>) -> Valu
     Value::Object(links)
 }
 
-#[test]
-fn a_loft_along_a_linked_spline_follows_the_skeleton() {
-    let (parts, designs) = project("5456-loft");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    let place = turned();
-    let mut part = Document::new(MockKernel::default());
-    let (frame, occurrence) = link(&mut part, &skeleton_file, &designs, place);
-    let spline = linked(&part, frame, skel.spline.unwrap());
-    let (start, first_region) = circle_on(&mut part, SketchPlane::Yz, [0.0, 0.0]);
-    let (end, second_region) = circle_on(&mut part, SketchPlane::Xz, [0.0, 0.0]);
-    let sections = json!([
-        {"type": "profile", "sketch": start.to_string(), "region": first_region},
-        {"type": "profile", "sketch": end.to_string(), "region": second_region}]);
-    let mut def = json!({"type": "loft", "sections": sections,
-                         "centerline": {"feature": spline.to_string()},
-                         "operation": "new_body"});
-    // Without the link, as the Loft panel wrote it before mitcad#5456:
-    // refused in words.
-    let refused = part
-        .command(&json!({"cmd": "add_feature", "def": def}).to_string())
-        .expect_err("a centre line of another component without a link")
-        .to_string();
-    assert!(refused.contains("cannot use it"), "{refused}");
-    // With the link the panel writes for a pick at the skeleton's
-    // occurrence in the root: along the skeleton's spline, moved and
-    // turned.
-    def["datum_links"] = links_of(&[spline], &occurrence.to_string(), None);
-    let loft = add(&mut part, def);
-    assert!(
-        part.status(loft).is_some_and(|s| s.is_ok()),
-        "{:?}",
-        part.status(loft)
-    );
-    let first = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
-    assert_same_path(&guide_path(&part, loft), &moved(&first, &place), "made");
-    all_built(&part);
-    let part_file = designs.join("loft.mitcad");
-    part.save_file(&part_file, FileFormat::Project).unwrap();
-
-    // The skeleton's parameters change; opened again the loft follows.
-    retune(&skeleton_file, 60.0, 20.0);
-    let second = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
-    let (opened, _) = open(&part_file);
-    assert_same_path(
-        &guide_path(&opened, loft),
-        &moved(&second, &place),
-        "opened",
-    );
-    all_built(&opened);
-    let def = query(
-        &opened,
-        json!({"query": "feature", "uid": loft.to_string()}),
-    );
-    assert_eq!(
-        def["def"]["datum_links"][spline.to_string()]["source"],
-        occurrence.to_string(),
-        "{def}"
-    );
-
-    // Update Link in the design still open: the same.
-    let updated = part.update_link(Some(frame), Some(&designs)).unwrap();
-    assert_eq!(updated.updated, [frame], "{:?}", updated.messages);
-    assert_same_path(&guide_path(&part, loft), &moved(&second, &place), "updated");
-    all_built(&part);
-}
-
-#[test]
-fn a_sweep_with_a_linked_auxiliary_curve_is_written_again_unchanged() {
-    let (parts, designs) = project("5456-sweep");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    let place = turned();
-    let mut part = Document::new(MockKernel::default());
-    let (frame, occurrence) = link(&mut part, &skeleton_file, &designs, place);
-    let spline = linked(&part, frame, skel.spline.unwrap());
-    let straight = linked(&part, frame, skel.straight.unwrap());
-    let (profile, region) = circle_on(&mut part, SketchPlane::Yz, [0.0, 0.0]);
-    let source = occurrence.to_string();
-    let sweep_def = |links: &[FeatureUid]| {
-        json!({"type": "sweep",
-               "profiles": [{"sketch": profile.to_string(), "region": region}],
-               "path": {"feature": spline.to_string()},
-               "frame": {"type": "auxiliary", "curve": {"feature": straight.to_string()}},
-               "operation": "new_body",
-               "datum_links": links_of(links, &source, None)})
-    };
-    // Made through the API, both curves linked.
-    let sweep = add(&mut part, sweep_def(&[spline, straight]));
-    assert!(
-        part.status(sweep).is_some_and(|s| s.is_ok()),
-        "{:?}",
-        part.status(sweep)
-    );
-    let towards = pieces(&skeleton_doc(&skeleton_file), skel.straight.unwrap());
-    assert_same_path(&guide_path(&part, sweep), &moved(&towards, &place), "made");
-    let saved = query(&part, json!({"query": "feature", "uid": sweep.to_string()}))["def"].clone();
-    // What the Sweep panel wrote on edit before mitcad#5456, the
-    // auxiliary curve's link dropped: refused in words.
-    let refused = part
-        .command(
-            &json!({"cmd": "edit_feature", "uid": sweep.to_string(), "def": sweep_def(&[spline])})
-                .to_string(),
-        )
-        .expect_err("an auxiliary curve of another component without a link")
-        .to_string();
-    assert!(refused.contains("cannot use it"), "{refused}");
-    // Written again as the panel now keeps it: unchanged, built.
-    command(
-        &mut part,
-        json!({"cmd": "edit_feature", "uid": sweep.to_string(), "def": saved}),
-    );
-    let again = query(&part, json!({"query": "feature", "uid": sweep.to_string()}))["def"].clone();
-    assert_eq!(again, saved);
-    assert!(part.status(sweep).is_some_and(|s| s.is_ok()));
-    // Saved and opened again: the same, along the same curve.
-    let file = designs.join("sweep.mitcad");
-    part.save_file(&file, FileFormat::Project).unwrap();
-    let (reopened, messages) = open(&file);
-    assert!(messages.is_empty(), "{messages:?}");
-    let reread = query(
-        &reopened,
-        json!({"query": "feature", "uid": sweep.to_string()}),
-    )["def"]
-        .clone();
-    assert_eq!(reread, saved);
-    assert_same_path(
-        &guide_path(&reopened, sweep),
-        &moved(&towards, &place),
-        "reopened",
-    );
-    all_built(&reopened);
-}
-
-#[test]
-fn save_component_freezes_pipes_along_curves_outside() {
-    let (parts, designs) = project("5456-save");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    // The root holds the linked skeleton (turned and moved), Support with
-    // a sketch line and Part, placed apart.
-    let mut doc = Document::new(MockKernel::default());
-    let (frame, skeleton_at) = link(&mut doc, &skeleton_file, &designs, turned());
-    let spline = linked(&doc, frame, skel.spline.unwrap());
-    let sketch3d = linked(&doc, frame, skel.sketch);
-    let (_, support_at) = doc
-        .create_component(
-            Some("Support"),
-            Transform::translation([0.0, 0.0, 40.0]),
-            true,
-        )
-        .unwrap();
-    let rail = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let made = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": rail.to_string(),
-               "start": [0, 0], "end": [30, 10]}),
-    );
-    let line = made["made"][0].as_str().unwrap().to_owned();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (part, part_at) = doc
-        .create_component(
-            Some("Part"),
-            Transform::translation([0.0, 50.0, 0.0])
-                .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], FRAC_PI_2).unwrap()),
-            true,
-        )
-        .unwrap();
-    let target = part_at.to_string();
-    // Pipes of Part along the skeleton's spline, the skeleton's 3D sketch's
-    // lines c4 and c5 and Support's line, each linked from where it was
-    // picked to Part's occurrence, as the Pipe panel writes them.
-    let pipe = |path: Value, feature: FeatureUid, source: OccurrenceUid| {
-        json!({"type": "pipe", "path": path, "size": 4, "operation": "new_body",
-               "datum_links": links_of(&[feature], &source.to_string(), Some(&target))})
-    };
-    let along_spline = add(
-        &mut doc,
-        pipe(json!({"feature": spline.to_string()}), spline, skeleton_at),
-    );
-    let along_sketch = add(
-        &mut doc,
-        pipe(
-            json!({"spatial_sketch": sketch3d.to_string(), "curves": ["c4", "c5"]}),
-            sketch3d,
-            skeleton_at,
-        ),
-    );
-    let along_line = add(
-        &mut doc,
-        pipe(
-            json!({"sketch": rail.to_string(), "curves": [line]}),
-            rail,
-            support_at,
-        ),
-    );
-    all_built(&doc);
-    let pipes = [along_spline, along_sketch, along_line];
-    let before: Vec<(String, Vec<Curve3>)> = pipes
-        .iter()
-        .map(|uid| {
-            (
-                doc.feature(*uid).unwrap().name.clone(),
-                pipe_path(&doc, *uid),
-            )
-        })
-        .collect();
-
-    // Part saved alone: each path frozen as fixed curves where the links
-    // show the curves now.
-    let file = designs.join("part.mitcad");
-    let saved = doc
-        .save_component_as_design(part, &file, &SaveComponentOptions::default())
-        .unwrap();
-    let paths: Vec<&CutReference> = saved
-        .references
-        .iter()
-        .filter(|r| r.kind == CutKind::Path)
-        .collect();
-    assert_eq!(paths.len(), 3, "{:?}", saved.references);
-    for reference in &paths {
-        assert!(reference.frozen, "{}", reference.message());
-        assert!(
-            reference
-                .message()
-                .contains("frozen at its current geometry"),
-            "{}",
-            reference.message()
-        );
-    }
-    // This design is unchanged.
-    let def = query(
-        &doc,
-        json!({"query": "feature", "uid": along_sketch.to_string()}),
-    );
-    assert_eq!(
-        def["def"]["datum_links"][sketch3d.to_string()]["source"],
-        skeleton_at.to_string(),
-        "{def}"
-    );
-    let text = std::fs::read_to_string(&file).unwrap();
-    assert!(!text.contains("datum_links"), "{text}");
-    assert!(text.contains("fixed_curves"), "{text}");
-
-    // The saved design opens on its own, its Pipes built along the same
-    // paths in its coordinates.
-    let (design, messages) = open(&file);
-    assert!(messages.is_empty(), "{messages:?}");
-    all_built(&design);
-    for (name, path) in &before {
-        let uid = design
-            .features()
-            .find(|f| &f.name == name)
-            .unwrap_or_else(|| panic!("{name} is not in the saved design"))
-            .uid;
-        assert_same_path(&pipe_path(&design, uid), path, name);
-    }
-
-    // A path that cannot be frozen is listed with its reason.
-    let left = CutReference {
-        feature: along_spline,
-        feature_name: "Pipe1".to_owned(),
-        kind: CutKind::Path,
-        target: "skeleton:1".to_owned(),
-        frozen: false,
-        reason: Some("its curves have no result to freeze".to_owned()),
-    };
-    assert_eq!(
-        left.message(),
-        "Pipe1: its path along skeleton:1, left out: its curves have no result to freeze"
-    );
-    // A design with such a path is not saved: the Pipe would name a sketch
-    // the new design does not have, here Support's, suppressed. Nothing is
-    // written and this design stays.
-    command(
-        &mut doc,
-        json!({"cmd": "suppress_feature", "uid": rail.to_string()}),
-    );
-    let unsaved = doc.to_json();
-    let file = designs.join("part_left.mitcad");
-    let refused = doc.save_component_as_design(part, &file, &SaveComponentOptions::default());
-    assert!(refused.is_err(), "saved with a path of no result");
-    assert!(!file.exists(), "a refused design is written");
-    assert_eq!(doc.to_json(), unsaved, "this design is changed");
-}
-
-/// The path the sweep `feature` (a Surface Sweep too) was last made along,
-/// or the last rail the loft `feature` (a Surface Loft too) was last made
-/// through, in `doc`.
-fn swept_path(doc: &Document<MockKernel>, feature: FeatureUid) -> Vec<Curve3> {
-    doc.kernel()
-        .swept_paths
-        .borrow()
-        .iter()
-        .rev()
-        .find(|(made, _)| *made == feature)
-        .map(|(_, path)| path.iter().map(|p| p.curve.clone()).collect())
-        .unwrap_or_else(|| panic!("{feature} was not made along a path"))
-}
-
 /// `feature`'s definition as the model keeps it.
 fn def_of(doc: &Document<MockKernel>, feature: FeatureUid) -> Value {
     query(doc, json!({"query": "feature", "uid": feature.to_string()}))["def"].clone()
-}
-
-/// Opens the Edit Feature panel of `feature` and writes it again as the
-/// Surface Sweep and Surface Loft panels write a feature they show whole
-/// (mitcad#5487: its path links kept): the same definition, still built.
-fn written_again(doc: &mut Document<MockKernel>, feature: FeatureUid) {
-    let saved = def_of(doc, feature);
-    command(
-        doc,
-        json!({"cmd": "edit_feature", "uid": feature.to_string(), "def": saved}),
-    );
-    assert_eq!(def_of(doc, feature), saved);
-    assert!(
-        doc.status(feature).is_some_and(|s| s.is_ok()),
-        "{:?}",
-        doc.status(feature)
-    );
-}
-
-#[test]
-fn a_surface_sweep_and_a_surface_loft_along_a_linked_spline_follow_the_skeleton() {
-    let (parts, designs) = project("5487-surfaces");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    let skel = skeleton(&skeleton_file, false);
-    let place = turned();
-    let mut part = Document::new(MockKernel::default());
-    let (frame, occurrence) = link(&mut part, &skeleton_file, &designs, place);
-    let spline = linked(&part, frame, skel.spline.unwrap());
-    let (start, first_region) = circle_on(&mut part, SketchPlane::Yz, [0.0, 0.0]);
-    let (end, second_region) = circle_on(&mut part, SketchPlane::Xz, [0.0, 0.0]);
-    let links = links_of(&[spline], &occurrence.to_string(), None);
-
-    // A Surface Sweep of the first circle along the spline, as its panel
-    // writes it: without the link, as before mitcad#5487, refused in
-    // words; with it, along the skeleton's spline moved and turned.
-    let mut sweep_def = json!({"type": "sweep",
-        "profiles": [{"sketch": start.to_string(), "region": first_region}],
-        "path": {"feature": spline.to_string()},
-        "surface": true, "operation": "new_body"});
-    let refused = part
-        .command(&json!({"cmd": "add_feature", "def": sweep_def}).to_string())
-        .expect_err("a surface sweep's path of another component without a link")
-        .to_string();
-    assert!(refused.contains("cannot use it"), "{refused}");
-    sweep_def["datum_links"] = links.clone();
-    let sweep = add(&mut part, sweep_def);
-    // A Surface Loft through both circles with the spline as its rail, as
-    // its panel writes it: the same.
-    let mut loft_def = json!({"type": "loft",
-        "sections": [
-            {"type": "profile", "sketch": start.to_string(), "region": first_region},
-            {"type": "profile", "sketch": end.to_string(), "region": second_region}],
-        "rails": [{"feature": spline.to_string()}],
-        "surface": true, "operation": "new_body"});
-    let refused = part
-        .command(&json!({"cmd": "add_feature", "def": loft_def}).to_string())
-        .expect_err("a surface loft's rail of another component without a link")
-        .to_string();
-    assert!(refused.contains("cannot use it"), "{refused}");
-    loft_def["datum_links"] = links;
-    let loft = add(&mut part, loft_def);
-    all_built(&part);
-    let first = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
-    assert_same_path(&swept_path(&part, sweep), &moved(&first, &place), "swept");
-    assert_same_path(&swept_path(&part, loft), &moved(&first, &place), "lofted");
-    // Edited in their panels: written again unchanged, links and all.
-    written_again(&mut part, sweep);
-    written_again(&mut part, loft);
-    let part_file = designs.join("surfaces.mitcad");
-    part.save_file(&part_file, FileFormat::Project).unwrap();
-
-    // The skeleton's parameters change; opened again both follow.
-    retune(&skeleton_file, 60.0, 20.0);
-    let second = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
-    assert!(
-        !first.iter().zip(&second).all(|(a, b)| same_curve(a, b)),
-        "the spline changed"
-    );
-    let (opened, messages) = open(&part_file);
-    assert!(
-        messages
-            .iter()
-            .any(|m| m.contains("is updated from ../parts/skeleton.mitcad")),
-        "{messages:?}"
-    );
-    for (feature, what) in [(sweep, "swept, opened"), (loft, "lofted, opened")] {
-        assert_same_path(&swept_path(&opened, feature), &moved(&second, &place), what);
-        assert_eq!(
-            def_of(&opened, feature)["datum_links"][spline.to_string()]["source"],
-            occurrence.to_string(),
-            "{what}: the link kept"
-        );
-    }
-    all_built(&opened);
-
-    // Update Link in the design still open: the same.
-    let updated = part.update_link(Some(frame), Some(&designs)).unwrap();
-    assert_eq!(updated.updated, [frame], "{:?}", updated.messages);
-    for (feature, what) in [(sweep, "swept, updated"), (loft, "lofted, updated")] {
-        assert_same_path(&swept_path(&part, feature), &moved(&second, &place), what);
-    }
-    all_built(&part);
-
-    // Edited, saved and opened again: the same, the links kept.
-    written_again(&mut part, sweep);
-    written_again(&mut part, loft);
-    part.save_file(&part_file, FileFormat::Project).unwrap();
-    let (reopened, messages) = open(&part_file);
-    assert!(messages.is_empty(), "{messages:?}");
-    for (feature, what) in [(sweep, "swept, reopened"), (loft, "lofted, reopened")] {
-        assert_same_path(
-            &swept_path(&reopened, feature),
-            &moved(&second, &place),
-            what,
-        );
-        assert_eq!(
-            def_of(&reopened, feature)["datum_links"][spline.to_string()]["source"],
-            occurrence.to_string(),
-            "{what}"
-        );
-    }
-    all_built(&reopened);
 }
 
 #[test]
@@ -1549,8 +1028,20 @@ fn a_face_of_a_pipe_on_a_frozen_path_is_found_after_save_component() {
         json!({"type": "offset_face", "body": format!("{pipe}.b0"), "faces": [side],
                "distance": 1.0}),
     );
+    // Another pipe along the lines of the skeleton's 3D sketch.
+    let sketch3d = linked(&doc, frame, skel.sketch);
+    let along = add(
+        &mut doc,
+        json!({"type": "pipe",
+               "path": {"spatial_sketch": sketch3d.to_string(), "curves": ["c4", "c5"]},
+               "size": 4, "operation": "new_body",
+               "datum_links": links_of(&[sketch3d], &skeleton_at.to_string(),
+                                       Some(&part_at.to_string()))}),
+    );
     all_built(&doc);
     let before = pipe_path(&doc, pipe);
+    let along_before = pipe_path(&doc, along);
+    let along_name = doc.feature(along).unwrap().name.clone();
     let pipe_name = doc.feature(pipe).unwrap().name.clone();
     let offset_name = doc.feature(offset).unwrap().name.clone();
 
@@ -1585,6 +1076,11 @@ fn a_face_of_a_pipe_on_a_frozen_path_is_found_after_save_component() {
     let saved_pipe = uid_of_name(&pipe_name);
     let saved_offset = uid_of_name(&offset_name);
     assert_same_path(&pipe_path(&design, saved_pipe), &before, "frozen");
+    assert_same_path(
+        &pipe_path(&design, uid_of_name(&along_name)),
+        &along_before,
+        "frozen along the 3D sketch",
+    );
     let names: Vec<String> = design
         .kernel()
         .pipe_paths

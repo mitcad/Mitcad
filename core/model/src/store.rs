@@ -363,6 +363,8 @@ enum StoredRead {
     Available(OccurrenceUid, bool),
     Structure(Hex),
     RigidGroups(ComponentUid, Hex),
+    // The density of a body's material (mitcad#7785).
+    Density(Box<crate::features::wing_values::DensityOf>, u64),
 }
 
 impl StoredRead {
@@ -423,6 +425,7 @@ impl StoredRead {
             Read::Available(uid, there) => Self::Available(*uid, *there),
             Read::Structure(key) => Self::Structure(Hex(*key)),
             Read::RigidGroups(component, key) => Self::RigidGroups(*component, Hex(*key)),
+            Read::Density(of, bits) => Self::Density(of.clone(), *bits),
         }
     }
 
@@ -493,6 +496,7 @@ impl StoredRead {
             Self::Available(uid, there) => Read::Available(*uid, *there),
             Self::Structure(key) => Read::Structure(key.0),
             Self::RigidGroups(component, key) => Read::RigidGroups(*component, key.0),
+            Self::Density(of, bits) => Read::Density(of.clone(), *bits),
         })
     }
 }

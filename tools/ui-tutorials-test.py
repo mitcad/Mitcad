@@ -101,7 +101,10 @@ there (nothing held back), centred again for the review when the step is
 done, then at the right for the next step. Each move animated (250 ms), or
 at once with reduced motion; Leave Tutorial visible in every place; the
 page never loaded again (its count of moves goes on); Leave Tutorial puts
-the pane back at the left, hidden.
+the pane back at the left, hidden. In the animated Floating run the pane at
+the right stands beside a drawing opened there (mitcad#7743): right of the
+drawing's bar in a wide window, under the Drawings card in a narrow one,
+over neither; Leave Tutorial takes it off the drawing.
 
 With hints (mitcad#2366, a test of its own): a tutorial of the test's own,
 in a run whose settings choose Alt + left to orbit: its page reads the
@@ -124,7 +127,7 @@ closed panel), and the part is finished from there. After its end, the
 page's Back to Tutorials leaves the tutorial and shows the list, where the
 card says Done; Start Again starts it at its first step in a design of its
 own, with no offer to continue. On Linux the run's many small files are in
-the temporary folder, not in the output folder (resume_files, mitcad#7525).
+the temporary folder, not in the output folder (local_files, mitcad#7525).
 
 With old-windows (mitcad#2802, GitHub mitcad/Mitcad#867, a test of its own on
 Windows): Windows' version as Chromium reads it given as Windows 8's
@@ -237,6 +240,8 @@ import ui_web_profile
 # No helper process of the web browser ended on a signal
 # (tools/ui_web_helpers.py, mitcad#6810).
 import ui_web_helpers
+# Not the user's session logs (tools/ui_own_folders.py, mitcad#7812).
+from ui_own_folders import own_folders
 
 # The example tutorials repository (docs/tutorials.md).
 EXAMPLE = Path(__file__).resolve().parent.parent / "docs" / "examples" / "tutorials"
@@ -554,6 +559,32 @@ def remove(path):
     elif path.exists() or path.is_symlink():
         os.chmod(path, stat.S_IWRITE)
         path.unlink()
+
+
+@contextlib.contextmanager
+def local_files(directory, name):
+    """The folder of a run's many small files (the source's git
+    repositories, the browser's profile, the settings, the cache and the
+    installed tutorials: over 600 files). On Linux one in the temporary
+    folder, gone after the run: a node of the test cluster reaches the build
+    tree over the network, where making and removing them took seconds
+    whenever the network was busy (mitcad#7525, mitcad#7870). Elsewhere
+    `directory`, on the machine's own disk (and see settings_folder for
+    Windows' temporary folders). The logs and the driver's steps stay in
+    `directory` (beside_log)."""
+    if sys.platform != "linux":
+        yield directory
+        return
+    with tempfile.TemporaryDirectory(prefix="mitcad-tutorials-%s-" % name, ignore_cleanup_errors=True) as temporary:
+        yield Path(temporary).resolve()
+
+
+def beside_log(script, directory):
+    """The driver's steps `script` in `directory` too, where the run's log
+    goes: a failed step names its line."""
+    kept = directory / script.name
+    if script != kept:
+        shutil.copyfile(script, kept)
 
 
 def prepare(directory, example=None):
@@ -1261,12 +1292,15 @@ def re_text(text):
     return "".join("\\" + c if c in ".^$*+?()[]{}|\\" else c for c in text)
 
 
-def environment_for(directory, temporary, qt_bin=None, component=None):
+def environment_for(directory, temporary, qt_bin=None, component=None, output=None):
+    """The variables of a run with its files in `directory`, its settings in
+    `temporary` and its session logs in `output` (`directory` without it)."""
     environment = dict(os.environ)
     if qt_bin:
         environment["PATH"] = qt_bin + os.pathsep + environment.get("PATH", "")
     for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
         environment["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
+    own_folders(environment, temporary, output or directory)
     environment.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0",
                        MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
                        MITCAD_REMEMBER_PANEL_VALUES="0", MITCAD_LOG_TYPED_TEXT="1",
@@ -1361,7 +1395,7 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
             files=None):
     """The application with the driver's steps (<name>.mitcad-ui unless
     `script` is given), its sources and folders those of `directory` (of
-    `files` when given, `directory` then only has the steps and the log), the
+    `files` when given, `directory` then only has the steps and the logs), the
     Start page at launch by `start_page` (MITCAD_START_PAGE), the variables
     of `extra_environment` and its settings file `settings` (INI text) when
     given, the test's tutorials allowed without the browser's sandbox unless
@@ -1373,7 +1407,7 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
     script = script or directory / (name + ".mitcad-ui")
     files = files or directory
     with settings_folder(files) as temporary:
-        environment = environment_for(files, temporary, qt_bin, component)
+        environment = environment_for(files, temporary, qt_bin, component, directory)
         if not allow_unsandboxed:
             environment.pop("MITCAD_TEST_UNSANDBOXED_TUTORIALS", None)
         if settings:
@@ -1498,8 +1532,17 @@ def other_source_workflow(source, sandboxed):
 
 def run(app, cli, directory, qt_bin=None, component=None, example=None):
     del cli  # the same arguments as the other UI tests; nothing to build here
-    directory = prepare(directory, example)
-    text = run_app(app, directory, "tutorials", qt_bin, component)
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    with local_files(directory, "run") as files:
+        run_in(app, directory, prepare(files, example), qt_bin, component)
+
+
+def run_in(app, directory, files, qt_bin, component):
+    """run()'s runs of the application, prepared in `files`; their logs and
+    steps in `directory`."""
+    beside_log(files / "tutorials.mitcad-ui", directory)
+    text = run_app(app, directory, "tutorials", qt_bin, component, files=files)
     # The same tutorial without the test's allowance (mitcad#2679): opened
     # with the sandbox; without it refused until the user trusts its
     # source after the warning, then opened.
@@ -1507,14 +1550,16 @@ def run(app, cli, directory, qt_bin=None, component=None, example=None):
     if state is None:
         raise RuntimeError("the tutorials' run did not log the web browser's sandbox: %s"
                            % (directory / "tutorials.log"))
-    source = (directory / "source.git").as_posix()
+    source = (files / "source.git").as_posix()
     (directory / "other-source.mitcad-ui").write_text(other_source_workflow(source, state == "on"),
                                                       encoding="utf-8")
-    run_app(app, directory, "other-source", qt_bin, component, allow_unsandboxed=False)
-    run_app(app, directory / EXAMPLE_RUN, "example", qt_bin, component)
-    reading_themes(run_app(app, directory / READING_RUN, "reading", qt_bin, component),
-                   directory / READING_RUN / "reading.log")
-    verify(directory)
+    run_app(app, directory, "other-source", qt_bin, component, allow_unsandboxed=False, files=files)
+    beside_log(files / EXAMPLE_RUN / "example.mitcad-ui", directory)
+    run_app(app, directory, "example", qt_bin, component, files=files / EXAMPLE_RUN)
+    beside_log(files / READING_RUN / "reading.mitcad-ui", directory)
+    reading_themes(run_app(app, directory, "reading", qt_bin, component, files=files / READING_RUN),
+                   directory / "reading.log")
+    verify(files)
     print("PASS: Tutorials: listed and opened from Help > Tutorials..., the bridge's steps, a command refused, "
           "the steps completed with their events, no bridge outside the tutorial, Leave Tutorial frees the input; "
           "the example tutorial's steps done to its end; a page that reads the design tells a free square from "
@@ -1668,27 +1713,36 @@ def run_quit(app, cli, directory, qt_bin=None, component=None, example=None):
     window and its tutorial pane go, and the run must end with exit code 0
     and no fatal check of the browser component in its log (run_app)."""
     del cli  # the same arguments as the other UI tests; nothing to build here
-    directory = prepare_start_page(directory, example)
-    manifest = json.loads((directory / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    with local_files(directory, "quit") as files:
+        remove(files / "source")
+        prepare_example(files / "source", example)
+        quit_runs(app, directory, files, qt_bin, component)
+    print("PASS: Tutorials at quit: MitCad quits with the example tutorial's page open (Floating) and with the "
+          "Start page shown over it (Docked); CEF ends before the window goes, exit code 0, no fatal check")
+
+
+def quit_runs(app, directory, files, qt_bin, component):
+    """run_quit's runs, their source and folders in `files`, their logs and
+    steps in `directory`."""
+    manifest = json.loads((files / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
                           .read_text(encoding="utf-8"))
-    source = (directory / "source" / "source.git").as_posix()
+    source = (files / "source" / "source.git").as_posix()
     for layout, start_page_again in QUIT_CASES.items():
         name = "quit-" + layout
-        run_directory = directory / name
-        remove(run_directory)
-        run_directory.mkdir()
-        script = run_directory / (name + ".mitcad-ui")
-        script.write_text(quit_workflow(source, manifest, start_page_again), encoding="utf-8")
-        text = run_app(app, run_directory, name, qt_bin, component, script=script,
-                       arguments=("--chrome=" + layout,), start_page="1")
+        run_files = files / name
+        remove(run_files)
+        run_files.mkdir()
+        (directory / (name + ".mitcad-ui")).write_text(quit_workflow(source, manifest, start_page_again),
+                                                       encoding="utf-8")
+        text = run_app(app, directory, name, qt_bin, component, arguments=("--chrome=" + layout,), start_page="1",
+                       files=run_files)
         # The order the crash needed: CEF ended first, the window (and its
         # tutorial pane) went after it.
         ended = text.find("Component browser: CEF ended")
         if ended < 0 or not re.search(r"^Shutdown: window manager: \S+ destroyed", text[ended:], re.MULTILINE):
-            raise RuntimeError("the run did not end CEF before the window went: %s"
-                               % (run_directory / (name + ".log")))
-    print("PASS: Tutorials at quit: MitCad quits with the example tutorial's page open (Floating) and with the "
-          "Start page shown over it (Docked); CEF ends before the window goes, exit code 0, no fatal check")
+            raise RuntimeError("the run did not end CEF before the window went: %s" % (directory / (name + ".log")))
 
 
 # The old-Windows run (mitcad#2802, GitHub mitcad/Mitcad#867): Windows'
@@ -2162,10 +2216,10 @@ def prepare_placement(directory):
     git(course, "commit", "-q", "-m", "Places")
     source = directory / "source.git"
     git(directory, "clone", "-q", "--bare", str(course), str(source))
-    for name, (_layout, reduced) in PLACEMENT_RUNS.items():
+    for name, (layout, reduced) in PLACEMENT_RUNS.items():
         (directory / name).mkdir()
-        (directory / name / (name + ".mitcad-ui")).write_text(placement_workflow(source.as_posix(), reduced),
-                                                               encoding="utf-8")
+        steps = placement_workflow(source.as_posix(), reduced, drawing=layout == "floating" and not reduced)
+        (directory / name / (name + ".mitcad-ui")).write_text(steps, encoding="utf-8")
     return directory
 
 
@@ -2185,12 +2239,31 @@ def placed(place, move, how):
     ]
 
 
-def placement_workflow(source, reduced):
+def placement_beside_drawing():
+    """The pane at the right beside an open drawing (mitcad#7743), in a wide
+    window and in one too narrow for the Drawings card, the drawing and the
+    pane side by side."""
+    clear = ["wait-idle",
+             "expect-widget-property tutorialLeave visible true",
+             "expect-widgets-disjoint tutorialDock drawingBar",
+             "expect-widgets-disjoint tutorialDock drawingsDock",
+             "expect-widgets-disjoint drawingsDock drawingBar"]
+    return [
+        "window-resize 1280 860",
+        "model-command '%s'" % json.dumps({"cmd": "add_drawing", "size": "A3", "template": "iso"}),
+        "wait-idle",
+        "mark",
+        "dblclick-logged '^Browser Root/Drawings/Drawing1 at '",
+        "wait-log '^Drawing opened: D1 Drawing1'",
+    ] + clear + ["fit-main-frame 820 760 least"] + clear
+
+
+def placement_workflow(source, reduced, drawing=False):
     """The driver's steps of a placement run (mitcad#2367): the test's
     tutorial started from its card, its page placing the pane centred, at
     the left, at the right (its step's Browser row clicked and picked
-    there), centred for the review and at the right for the next step; then
-    Leave Tutorial."""
+    there), centred for the review and at the right for the next step, with
+    `drawing` beside an open drawing too; then Leave Tutorial."""
     how = "at once" if reduced else "animated 250 ms"
     block = {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
                                            "corner": [0, 0], "length": 30, "width": 20, "height": 10,
@@ -2263,6 +2336,7 @@ def placement_workflow(source, reduced):
         "expect-less 50 ${middle}",
         "expect-log '^Guide: view free$' 10",
         "wait-idle",
+    ] + (placement_beside_drawing() if drawing else []) + [
         # Leave Tutorial: the pane closes, back at the left (hidden), where
         # the next tutorial opens.
         "mark",
@@ -2567,22 +2641,6 @@ def resume_workflow(source, manifest):
     return "\n".join(lines + ["quit"]) + "\n"
 
 
-@contextlib.contextmanager
-def resume_files(directory):
-    """The folder of the resume run's many small files (the source's git
-    repositories, the browser's profile, the cache and the installed
-    tutorials: over 600 files). On Linux one in the temporary folder, gone
-    after the run: a node of the test cluster reaches the build tree over
-    the network, where making and removing them took seconds whenever the
-    network was busy (mitcad#7525). Elsewhere `directory`, on the machine's
-    own disk (and see settings_folder for Windows' temporary folders)."""
-    if sys.platform != "linux":
-        yield directory
-        return
-    with tempfile.TemporaryDirectory(prefix="mitcad-tutorials-resume-", ignore_cleanup_errors=True) as temporary:
-        yield Path(temporary).resolve()
-
-
 def prepare_resume(directory, files, example=None):
     """The resume run (mitcad#2610): the example's repository as the source
     (source/ in `files`), the driver's steps (resume.mitcad-ui in
@@ -2604,7 +2662,7 @@ def run_resume(app, cli, directory, qt_bin=None, component=None, example=None):
     del cli  # the same arguments as the other UI tests; nothing to build here
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    with resume_files(directory) as files:
+    with local_files(directory, "resume") as files:
         prepare_resume(directory, files, example)
         run_app(app, directory, RESUME_RUN, qt_bin, component, files=files / RESUME_RUN)
     print("PASS: Tutorials continued: the example left after its sketch and again during its Extrude, each time "
@@ -3189,10 +3247,15 @@ def run_hold_commit(app, cli, directory, qt_bin=None, component=None):
     checked the panel, in the Floating and the Docked layout, each in a run
     of its own."""
     del cli  # the same arguments as the other UI tests; nothing to build here
-    directory = prepare_hold_commit(directory)
-    for layout in HOLD_COMMIT_LAYOUTS:
-        text = run_app(app, directory / layout, layout, qt_bin, component, arguments=("--chrome=" + layout,))
-        check_hold_commit_places(text, layout, directory / layout / (layout + ".log"))
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    with local_files(directory, "hold-commit") as files:
+        prepare_hold_commit(files)
+        for layout in HOLD_COMMIT_LAYOUTS:
+            beside_log(files / layout / (layout + ".mitcad-ui"), directory)
+            text = run_app(app, directory, layout, qt_bin, component, arguments=("--chrome=" + layout,),
+                           files=files / layout)
+            check_hold_commit_places(text, layout, directory / (layout + ".log"))
     print("PASS: Tutorial with a held OK: the page reads Extrude's Distance, Extent and Operation before OK, OK "
           "and Enter with Join held without a change to the design or its undo history, Esc clears the hold, the "
           "outline on OK and the callout apart after a resize, the page's release alone makes nothing and the "

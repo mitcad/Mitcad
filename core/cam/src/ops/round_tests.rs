@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Round finishing over a hemisphere (mitcad#6017): the spiral one pass
 //! with even turns, the radial passes spaced at the rim and thinned near
-//! the center, a center off the boundary's, an island, a slope limit.
+//! the center, a square boundary, a slope limit.
 
 use super::*;
 use crate::ops::raster::tests::{ball, cutting, hemisphere};
@@ -192,21 +192,6 @@ fn the_direction_and_the_order_turn_the_spiral() {
 }
 
 #[test]
-fn an_island_round_the_center_starts_the_spiral() {
-    // A wheel round its hub: from the hub's edge to the rim in one pass.
-    let hub = 6.0;
-    let found = passes(&RoundOp {
-        boundary: circle([0.0; 2], RIM, vec![Contour::circle([0.0; 2], hub)]),
-        ..op(RoundPattern::Spiral)
-    });
-    assert_eq!(found.len(), 1);
-    let turned = turned(&found[0]);
-    assert!(turned.iter().all(|p| p.1 >= hub - 1e-6));
-    let first_turn = radius_at(&turned, turned[0].0 + TAU - 1e-6);
-    assert!((first_turn - hub).abs() < 0.01, "{first_turn}");
-}
-
-#[test]
 fn radial_passes_are_spaced_at_the_rim_and_thinned_at_the_center() {
     let found = passes(&op(RoundPattern::Radial));
     // 57 radii are 2 mm apart at the rim; the next number that halves
@@ -252,55 +237,17 @@ fn radial_passes_are_spaced_at_the_rim_and_thinned_at_the_center() {
     }
     let nearest = rays.iter().map(|r| r.1).fold(f64::INFINITY, f64::min);
     assert!(nearest < STEPOVER / 2.0, "{nearest}");
-}
-
-#[test]
-fn the_radii_run_and_turn_as_asked() {
-    for (direction, outside_in, ccw) in [
-        (Direction::Climb, false, false),
-        (Direction::Conventional, false, true),
-        (Direction::Climb, true, true),
-        (Direction::Conventional, true, false),
-    ] {
-        // The stepover measured halfway out: half the radii.
-        let found = passes(&RoundOp {
-            direction,
-            outside_in,
-            stepover_radius: Some(RIM / 2.0),
-            ..op(RoundPattern::Radial)
-        });
-        assert_eq!(found.len(), 32);
-        for p in &found {
-            let inward = radius(p[0]) > radius(*p.last().unwrap());
-            assert_eq!(inward, outside_in);
-        }
-        // The second radius beside the first, on work X.
-        let rim = |k: usize| {
-            let p = &found[k];
-            if outside_in { p[0] } else { *p.last().unwrap() }
-        };
-        assert!(rim(0)[1].abs() < 1e-9);
-        assert_eq!(rim(1)[1] > 0.0, ccw, "{direction:?}, {outside_in}");
+    // Climbing outwards the second radius lies clockwise of the first;
+    // outside in every pass comes from the rim and the turn is the other.
+    assert!(found[1].last().unwrap()[1] < 0.0);
+    let inward = passes(&RoundOp {
+        outside_in: true,
+        ..op(RoundPattern::Radial)
+    });
+    for p in &inward {
+        assert!(radius(p[0]) > radius(*p.last().unwrap()));
     }
-}
-
-#[test]
-fn a_picked_center_off_the_boundarys_center_covers_the_boundary() {
-    let center = [5.0, 3.0];
-    for pattern in [RoundPattern::Spiral, RoundPattern::Radial] {
-        let found = passes(&RoundOp {
-            center: Some(center),
-            ..op(pattern)
-        });
-        let start = found[0][0];
-        let from = (start[0] - center[0]).hypot(start[1] - center[1]);
-        assert!(from < STEPOVER / 2.0, "{pattern:?} starts at {start:?}");
-        for p in found.iter().flatten() {
-            assert!(radius(*p) <= RIM + 1e-6, "outside the boundary at {p:?}");
-        }
-        let far = farthest_from(&found, |p| p[0].hypot(p[1]) <= RIM - STEPOVER);
-        assert!(far <= STEPOVER / 2.0 + 0.02, "{pattern:?}: {far}");
-    }
+    assert!(inward[1][0][1] > 0.0);
 }
 
 #[test]

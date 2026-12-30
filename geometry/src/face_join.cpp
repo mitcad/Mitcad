@@ -841,7 +841,8 @@ static bool valid_but_outline_crossings(const TopoDS_Shape& faces) {
   return true;
 }
 
-static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces, bool rational, bool pieces_checked) {
+static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces, bool rational, bool pieces_checked,
+                            const std::vector<std::pair<int, int>>& apart) {
   const auto start = std::chrono::steady_clock::now();
   // The faces by their surfaces, in groups connected through their edges.
   std::vector<std::vector<int>> groups;
@@ -862,7 +863,9 @@ static ShapePtr join_pieces(const Shape& body, const std::vector<int>& faces, bo
           for (const TopoDS_Shape& neighbour : edge_faces.FindFromKey(e.Current())) {
             const int n = body.face_index(neighbour);
             const auto it = std::find(left.begin(), left.end(), n);
-            if (it == left.end()) {
+            if (it == left.end() || std::any_of(apart.begin(), apart.end(), [&](const std::pair<int, int>& pair) {
+                  return pair == std::make_pair(group[g], n) || pair == std::make_pair(n, group[g]);
+                })) {
               continue;
             }
             TopLoc_Location ln;
@@ -1182,7 +1185,8 @@ occ::handle<Geom_Surface> one_surface(const std::vector<occ::handle<Geom_Surface
   return joined;
 }
 
-ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational, bool pieces_checked) {
+ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational, bool pieces_checked,
+                             const std::vector<std::pair<int, int>>& apart) {
   if (faces.size() < 2) {
     return std::make_shared<Shape>(body);
   }
@@ -1196,11 +1200,16 @@ ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, b
     }
   }
   const ShapePtr own = namer.shape();
+  const auto image = [&](int f) { return own->face_index(copy.of(body.face(f))); };
   std::vector<int> mapped;
   for (const int f : faces) {
-    mapped.push_back(own->face_index(copy.of(body.face(f))));
+    mapped.push_back(image(f));
   }
-  return join_pieces(*own, mapped, rational, pieces_checked);
+  std::vector<std::pair<int, int>> mapped_apart;
+  for (const auto& [a, b] : apart) {
+    mapped_apart.emplace_back(image(a), image(b));
+  }
+  return join_pieces(*own, mapped, rational, pieces_checked, mapped_apart);
 }
 
 namespace {

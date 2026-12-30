@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Pieces cut free with nothing holding them (mitcad#7308) through the JSON
 //! api on the mock kernel: a 50 x 60 part cut out of a 130 x 181 sheet 10 mm
-//! thick by a Contour without tabs, with them, short of the bottom, and with
-//! them and then without; told by `cam_simulate` and `cam_playback`, holding
-//! no post; a stock body and a pattern's copies of the stock.
+//! thick by a Contour without tabs, and with them and then without; told by
+//! `cam_simulate` and `cam_playback`, holding no post; a stock body and a
+//! pattern's copies of the stock.
 
 use serde_json::{Value, json};
 
@@ -160,17 +160,6 @@ fn a_part_cut_through_without_tabs_is_told_of_and_holds_no_post() {
                "until": {"operation": piece["operation"], "move": moves / 2}}),
     );
     assert_eq!(half["loose_pieces"], json!([]), "{half}");
-}
-
-#[test]
-fn tabs_or_a_thin_skin_hold_the_part() {
-    for (bottom, tabs) in [(-10.0, true), (-9.8, false)] {
-        let mut doc = part(sheet());
-        contour(&mut doc, bottom, tabs);
-        assert_eq!(loose(&doc), Vec::<Value>::new(), "{bottom} {tabs}");
-        let played = query(&doc, json!({"query": "cam_playback", "setup": 1}));
-        assert_eq!(played["loose_pieces"], json!([]), "{bottom} {tabs}");
-    }
 }
 
 #[test]

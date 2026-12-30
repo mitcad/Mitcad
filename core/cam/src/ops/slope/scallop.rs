@@ -493,19 +493,50 @@ impl<'a> Rings<'a> {
                 ground.overlap
             }
         };
-        let own: Vec<bool> = {
+        // Whether they run there, and whether they would with a stepover more
+        // of overlap.
+        let reached: Vec<[bool; 2]> = {
             let rows = spread(grid.ny, |j| {
                 (j * grid.nx..(j + 1) * grid.nx)
                     .map(|k| {
-                        !on_edge(k)
-                            && ground.to_loops[k] <= over(k)
+                        let past = ground.to_loops[k] - over(k);
+                        let soon = !on_edge(k)
+                            && past <= step
                             && ground.sides[k] != Side::Kept
-                            && area.is_none_or(|a| a.contains(field.at(k)))
+                            && area.is_none_or(|a| a.contains(field.at(k)));
+                        [soon && past <= 0.0, soon]
                     })
-                    .collect::<Vec<bool>>()
+                    .collect::<Vec<[bool; 2]>>()
             })?;
             rows.into_iter().flatten().collect()
         };
+        let mut own: Vec<bool> = reached.iter().map(|r| r[0]).collect();
+        // Where the loops from two sides nearly meet they run on through the
+        // strip between: ground just past the overlap, or an edge just too
+        // steep for them, that a step across it climbs like the ground they
+        // run on. It came apart into specks, each with a loop of its own.
+        let bridged = |k: usize| {
+            let usable = !on_edge(k)
+                && !matches!(ground.sides[k], Side::Kept | Side::Void)
+                && area.is_none_or(|a| a.contains(field.at(k)));
+            usable
+                && [1, grid.nx, grid.nx + 1, grid.nx - 1].iter().any(|d| {
+                    let (a, b) = (k - d, k + d);
+                    reached[a][0]
+                        && reached[b][0]
+                        && ground.climbs(z[b] - z[a], dist2(field.at(a), field.at(b)))
+                })
+        };
+        let mut seen = own.clone();
+        for start in 0..n {
+            if !seen[start] {
+                let strip = super::patch(grid, start, &mut seen, |k| !reached[k][0]);
+                if strip.iter().all(|&k| reached[k][1] || bridged(k)) {
+                    strip.into_iter().for_each(|k| own[k] = true);
+                }
+            }
+        }
+        let own = own;
         // Where the outline crosses from a node of it to one outside: at
         // the boundary, or the overlap over the border.
         let crosses = |k: usize, n: usize| {

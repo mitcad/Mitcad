@@ -35,8 +35,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use super::components::{digest, file_label, resolve_path};
+use super::components::{file_label, resolve_path};
+use super::design_digest::digest_now;
 use super::given_facts::GivenFacts;
+use super::linked_component_names::twin_naming;
 use super::mounts::SourceMount;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{EnvelopeFrame, ExternalLink, LinkPart, LinkTop, LinkTree, TreeEnvelope};
@@ -77,13 +79,15 @@ impl<K: Kernel> Document<K> {
         } else {
             crate::joints::path_component(assembly, component, &envelope.occurrence.0).ok()?
         };
-        let mut sources: Vec<(bool, BodyUid)> = if envelope.bodies.is_empty() {
+        // Listed: with the bodies the picked faces, edges and vertices are
+        // on (mitcad#7911).
+        let mut sources: Vec<(bool, BodyUid)> = if envelope.is_listed() {
+            envelope.source_bodies().map(|b| (false, b)).collect()
+        } else {
             self.bodies_where(|c| c == at || assembly.contains(at, c))
                 .iter()
                 .map(|b| (self.body_component(b.uid) != Some(at), b.uid))
                 .collect()
-        } else {
-            envelope.bodies.iter().map(|b| (false, *b)).collect()
         };
         // The source's own bodies first, each group in its order.
         sources.sort_by_key(|(nested, _)| *nested);
@@ -301,11 +305,11 @@ impl<K: Kernel> Document<K> {
         // changed one too (mitcad#6600).
         let mut policy = None;
         let mut read_policy = |text: &str, source: &DocState| {
-            let changed = digest(text) != link.digest;
+            let changed = digest_now(&link.digest, text) != link.digest;
             policy = super::linked_policy::policy_to_take(source, component, &link, changed);
         };
         // What another reading left there.
-        let _ = self.take_unbuilt_bodies();
+        let _ = self.take_failed_features();
         let (own, made): (Option<LinkParts>, Option<LinkParts>) = match plan {
             Plan::Move { .. } => (None, None),
             Plan::Switch => {
@@ -324,7 +328,7 @@ impl<K: Kernel> Document<K> {
                     (bodies, mounts, None)
                 };
                 let given = file_facts(&link, &source);
-                (Some((parts, digest(&text), given)), None)
+                (Some((parts, digest_now(&link.digest, &text), given)), None)
             }
             Plan::Twin => {
                 let (text, source) = self.read_link(&link, base)?;
@@ -338,7 +342,11 @@ impl<K: Kernel> Document<K> {
                 let given = file_facts(&link, &source);
                 (
                     None,
-                    Some(((bodies, mounts, Some(used)), digest(&text), given)),
+                    Some((
+                        (bodies, mounts, Some(used)),
+                        digest_now(&link.digest, &text),
+                        given,
+                    )),
                 )
             }
             Plan::Split { to } => {
@@ -355,15 +363,28 @@ impl<K: Kernel> Document<K> {
                             link.parts.as_deref(),
                         )?;
                         let given = file_facts(&link, &source);
-                        Some(((bodies, mounts, Some(used)), digest(&text), given))
+                        Some((
+                            (bodies, mounts, Some(used)),
+                            digest_now(&link.digest, &text),
+                            given,
+                        ))
                     }
                 };
                 let given = file_facts(&link, &source);
-                (Some(((bodies, mounts, None), digest(&text), given)), made)
+                (
+                    Some((
+                        (bodies, mounts, None),
+                        digest_now(&link.digest, &text),
+                        given,
+                    )),
+                    made,
+                )
             }
         };
-        // The bodies the design shows that could not be built (mitcad#7200).
-        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
+        // What failed in the design, when it was read (mitcad#7200,
+        // mitcad#7658).
+        let failures = self.take_link_failures(link.parts.as_deref());
+        let read = failures.is_some();
         let shown = self.apply(|state| {
             let mut read = Vec::new();
             if let Some(parts) = own {
@@ -375,6 +396,9 @@ impl<K: Kernel> Document<K> {
                 None => None,
             };
             read.extend(twin);
+            for component in &read {
+                state.keep_link_failures(*component, failures.as_deref());
+            }
             if let Some(policy) = &policy {
                 state.take_linked_policies(read.into_iter().map(|c| policy.of(c)));
             }
@@ -407,10 +431,7 @@ impl<K: Kernel> Document<K> {
                     // made for envelopes.
                     let current = state.assembly.name(component);
                     if unnumbered(&current).ends_with(&format!(" {TWIN_SUFFIX}")) {
-                        let name = state.free_component_name(plain_name(&current));
-                        if let Some(c) = state.assembly.component_mut(component) {
-                            c.name = name;
-                        }
+                        state.name_by_model(component, plain_name(&current));
                     }
                     component
                 }
@@ -429,7 +450,9 @@ impl<K: Kernel> Document<K> {
                 },
             ))
         })?;
-        self.say_unbuilt(shown.component, &unbuilt);
+        if read {
+            self.say_failures(shown.component);
+        }
         Ok(shown)
     }
 
@@ -488,7 +511,7 @@ impl<K: Kernel> Document<K> {
         let reuse =
             wanted.and_then(|detail| tree.envelopes.iter().position(|e| e.detail == detail));
         // What another reading left there.
-        let _ = self.take_unbuilt_bodies();
+        let _ = self.take_failed_features();
         let prepared = if show && reuse.is_none() {
             let (_, source) = self.read_link(link, base)?;
             // In its options when it has them (mitcad#2695).
@@ -509,8 +532,10 @@ impl<K: Kernel> Document<K> {
         } else {
             format!("Show {name} in Full")
         };
-        // The bodies the design shows that could not be built (mitcad#7200).
-        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
+        // What failed in the design, when it was read (mitcad#7200,
+        // mitcad#7658).
+        let failures = self.take_link_failures(link.parts.as_deref());
+        let read = failures.is_some();
         let shown = self.apply(|state| {
             for envelope in &mut tree.envelopes {
                 envelope.occurrences.retain(|id| {
@@ -563,6 +588,7 @@ impl<K: Kernel> Document<K> {
             {
                 link.tree = Some(tree);
             }
+            state.keep_link_failures(component, failures.as_deref());
             Ok((
                 label,
                 LinkEnvelope {
@@ -572,7 +598,9 @@ impl<K: Kernel> Document<K> {
                 },
             ))
         })?;
-        self.say_unbuilt(shown.component, &unbuilt);
+        if read {
+            self.say_failures(shown.component);
+        }
         Ok(shown)
     }
 
@@ -839,10 +867,8 @@ impl DocState {
         parts: LinkParts,
     ) -> Result<ComponentUid, ModelError> {
         let ((bodies, mounts, envelope), digest, given) = parts;
-        let name = self.free_component_name(&format!(
-            "{} {TWIN_SUFFIX}",
-            plain_name(&self.assembly.name(of))
-        ));
+        let named = |name: &str| format!("{} {TWIN_SUFFIX}", plain_name(name));
+        let name = self.free_component_name(&named(&self.assembly.name(of)));
         let made = self.assembly.create(Some(&name), None);
         let policy = self.assembly.policy(of);
         self.assembly.set_policy(made, policy);
@@ -865,8 +891,9 @@ impl DocState {
             envelope,
             frames: Vec::new(),
             // Shown in full later, its next `update_links` gives its bodies
-            // their materials (mitcad#1923).
+            // their materials (mitcad#1923) and grain directions.
             looks: false,
+            grain: false,
             given: Vec::new(),
             // The same parts of the design (mitcad#2130).
             parts: link.parts.clone(),
@@ -877,6 +904,9 @@ impl DocState {
             // It has the policy of `of` (mitcad#6600).
             policy: link.policy,
             overlaps: link.overlaps.clone(),
+            failures: link.failures.clone(),
+            // It follows the design's name when `of` does (mitcad#7917).
+            naming: twin_naming(link, named),
         });
         // The design's purchased items, as `of` lists them (mitcad#2950).
         self.assembly

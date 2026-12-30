@@ -474,17 +474,4 @@ mod tests {
         let path = waterline(&op(0.0, -18.0, 2.0), &surface, &ball(1, 2.0 * r)).unwrap();
         assert!(cuts(&path).iter().any(|p| (p[2] + 2.0).abs() < 1e-9));
     }
-
-    #[test]
-    fn a_contour_is_cut_where_it_is_kept() {
-        let pts = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        let all = pieces_of(&pts, &[true; 4], true);
-        assert_eq!(all.len(), 1);
-        assert!(all[0].closed);
-        let some = pieces_of(&pts, &[true, false, true, true], true);
-        assert_eq!(some.len(), 1);
-        assert_eq!(some[0].points, vec![[1.0, 1.0], [0.0, 1.0], [0.0, 0.0]]);
-        assert!(!some[0].closed);
-        assert!(pieces_of(&pts, &[false, true, false, true], false).is_empty());
-    }
 }

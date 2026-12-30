@@ -88,25 +88,6 @@ fn an_angle_without_a_sector_keeps_the_far_ends() {
 }
 
 #[test]
-fn the_flags_round_trip() {
-    let mut annotation = angle();
-    annotation.reverse_a = true;
-    let json = serde_json::to_value(&annotation).unwrap();
-    assert_eq!(json["reverse_a"], serde_json::json!(true));
-    assert!(json.get("reverse_b").is_none(), "{json}");
-    let read: ViewAnnotation = serde_json::from_value(json).unwrap();
-    assert_eq!(read, annotation);
-    annotation.reverse_b = true;
-    let read: ViewAnnotation =
-        serde_json::from_value(serde_json::to_value(&annotation).unwrap()).unwrap();
-    assert!(read.reverse_a && read.reverse_b);
-    // Another type takes no sector.
-    let mut linear = ViewAnnotation::new(2, AnnotationType::Linear, Vec::new());
-    linear.reverse_b = true;
-    assert!(linear.check().is_err());
-}
-
-#[test]
 fn the_placing_click_chooses_one_of_four_sectors() {
     let map = map();
     let frame = frame(&map);

@@ -10,8 +10,7 @@
 #      dark on both sides of it.
 #   2. The letter's face selected, at the same levels: the letter is in the
 #      selection's blue on both sides, both halves of the opening as before.
-# Run by tools/ui-letter-opening-test.sh, tools/ui-windows-letter-opening-test.ps1
-# and tools/ui-macos-letter-opening-test.sh, Floating and Docked.
+# Run by tools/ui-letter-opening-test.sh, Floating and Docked.
 wait-log '^Imported letter\.step as ' 120
 expect-ever 'View area'
 wait-idle 60

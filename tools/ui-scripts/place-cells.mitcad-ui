@@ -19,8 +19,7 @@
 #   5. A click on the free cell (3, 1), then Fill Free Cells: the other
 #      free cells chosen in rows, the taken ones skipped; Place: the seven
 #      in one more undo step.
-# Run by tools/ui-place-cells-test.sh (Linux) and
-# tools/ui-macos-place-cells-test.sh (macOS).
+# Run by tools/ui-place-cells-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.top

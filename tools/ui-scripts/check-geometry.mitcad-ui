@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Check Geometry (mitcad#3113, GitHub mitcad/Mitcad#951), the shared input
 # script of tools/ui-check-geometry-test.sh (Linux),
-# tools/ui-windows-check-geometry-test.ps1 (Windows) and
-# tools/ui-macos-check-geometry-test.sh (macOS), on check-geometry.json
-# saved as open-box.mitcad in the work folder: a native surface model with
-# a missing face, Body1, a 20 x 10 x 5 mm box whose top face was unstitched
-# and deleted (an open shell of five faces, one opening 60 mm round). The
-# runners set MITCAD_LOG_PICKS. ASCII only: the Windows runner copies it as
-# ASCII.
+# on check-geometry.json saved as open-box.mitcad in the work folder: a native
+# surface model with a missing face, Body1, a 20 x 10 x 5 mm box whose top face
+# was unstitched and deleted (an open shell of five faces, one opening 60 mm
+# round). The runners set MITCAD_LOG_PICKS. ASCII only: the Windows runner
+# copies it as ASCII.
 #   1. Inspect > Check Geometry waits for a body; Body1 picked in the
 #      browser: one opening, the boundary a surface body is expected to
 #      have, nothing invalid.

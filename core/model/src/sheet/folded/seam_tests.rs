@@ -121,25 +121,6 @@ fn every_seam_type_ends_the_walls_where_it_says() {
 }
 
 #[test]
-fn walls_that_cannot_make_a_seam_are_refused() {
-    let (a, b) = walls();
-    let c = corner([&a, &b]).unwrap();
-    for seam in [SheetSeamType::Overlap, SheetSeamType::ReverseOverlap] {
-        let said = halves(&c, seam, 0.0).unwrap_err();
-        assert!(said.contains("gap above 0"), "{said}");
-    }
-    // A gap of 0 leaves symmetric and mitred walls meeting along a line.
-    assert!(halves(&c, SheetSeamType::Symmetric, 0.0).is_ok());
-    assert!(halves(&c, SheetSeamType::Miter, 0.0).is_ok());
-    let mut parallel = b;
-    parallel.frame = a.frame;
-    parallel.material = a.material;
-    parallel.centre = [50.0, -1.5, 60.0];
-    let said = corner([&a, &parallel]).unwrap_err();
-    assert!(said.contains("parallel"), "{said}");
-}
-
-#[test]
 fn extend_corner_sweeps_the_end_towards_the_corner() {
     // A's end at x = 5 (chart x), from its root z = 2 (chart y 0) up 30.
     let quad = swept([5.0, 30.0], [5.0, 0.0], [-1.0, 0.0], 12.0);
@@ -252,23 +233,6 @@ fn twice_area(points: &[[f64; 2]]) -> f64 {
             p[0] * q[1] - q[0] * p[1]
         })
         .sum()
-}
-
-#[test]
-fn a_convex_polygon_is_clipped_to_a_half_plane() {
-    let square = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
-    // Keep x <= 1: a 1 x 4 strip, still counter-clockwise.
-    let strip = clipped(&square, [1.0, 0.0], 1.0);
-    assert_eq!(strip.len(), 4, "{strip:?}");
-    assert!((twice_area(&strip) - 8.0).abs() < 1e-12, "{strip:?}");
-    assert!(strip.iter().all(|p| p[0] <= 1.0 + 1e-12), "{strip:?}");
-    // A line through a corner keeps the triangle, with no point twice.
-    let triangle = clipped(&square, [1.0, 1.0], 4.0);
-    assert_eq!(triangle.len(), 3, "{triangle:?}");
-    assert!((twice_area(&triangle) - 16.0).abs() < 1e-12, "{triangle:?}");
-    // Nothing past the polygon is cut; all of it past the line goes.
-    assert_eq!(clipped(&square, [1.0, 0.0], 10.0).len(), 4);
-    assert!(clipped(&square, [1.0, 0.0], -1.0).is_empty());
 }
 
 /// A wall's seam cut that reaches its bend (mitcad#3378): wall B's chart

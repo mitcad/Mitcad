@@ -6,17 +6,14 @@
 # check-all sources: core/model-api/src/min_distance.rs core/model-api/src/analysis.rs
 # check-all sources: tools/ui-scripts/minimum-distance.mitcad-ui tools/ui-scripts/minimum-distance.json tools/cli
 # Minimum Distance (mitcad#2519) through the real UI, the shared input
-# script tools/ui-scripts/minimum-distance.mitcad-ui (also run by
-# tools/ui-windows-minimum-distance-test.ps1 and
-# tools/ui-macos-minimum-distance-test.sh) on the two blocks mitcad-cli makes
-# of tools/ui-scripts/minimum-distance.json. Inspect > Minimum Distance
-# between Body1 and Body2 picked in the browser gives 5 mm, marked closer
-# than a 6 mm clearance and clear of a 4 mm one; OK keeps it as
-# MinDistance1, which is measured again when the blocks' parameter changes
-# (3 mm, then touching), edited and saved (checked in the file here). The
-# view's pictures of the line stay in the work folder
-# (build/ui-minimum-distance, overwritten by the next run; a picture is
-# copied to the path given).
+# script tools/ui-scripts/minimum-distance.mitcad-ui on the two blocks
+# mitcad-cli makes of tools/ui-scripts/minimum-distance.json. Inspect >
+# Minimum Distance between Body1 and Body2 picked in the browser gives 5 mm,
+# marked closer than a 6 mm clearance and clear of a 4 mm one; OK keeps it as
+# MinDistance1, which is measured again when the blocks' parameter changes (3
+# mm, then touching), edited and saved (checked in the file here). The view's
+# pictures of the line stay in the work folder (build/ui-minimum-distance,
+# overwritten by the next run; a picture is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-minimum-distance-test.sh [screenshot.png]
@@ -26,6 +23,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-minimum-distance
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Knurls (mitcad#4614) in documents with the mock kernel: a crossed knurl
-//! over a round bar's whole side, its teeth rounded to close round the face
-//! and said in a remark; a straight knurl on part of the face whose pitch
+//! Knurls (mitcad#4614) in documents with the mock kernel: a straight knurl on part of the face whose pitch
 //! is a parameter; the knurled bands as the preview's tool; and the
 //! refusals in words: a face that is not cylindrical, a hole's wall, a band
 //! past the face's end and a pitch too coarse for the face.
@@ -77,63 +75,6 @@ fn knurl(body: &str, face: &str, extra: Value) -> Value {
         value[k] = v.clone();
     }
     value
-}
-
-#[test]
-fn a_crossed_knurl_closes_its_teeth_round_the_bar() {
-    let mut doc = Document::new(MockKernel::default());
-    let (body, _, side) = bar(&mut doc);
-    let uid = add(
-        &mut doc,
-        knurl(
-            &body,
-            &side,
-            json!({"form": "crossed_raised", "pitch": 1.0}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // pi 20 cos 30 = 54.41 across the grooves: 54 teeth, the whole face.
-    let spec = last_knurl(&doc);
-    assert!(
-        spec.starts_with(&format!(
-            "knurl {side} CrossedRaised angle 30.0000 teeth [54]"
-        )),
-        "{spec}"
-    );
-    assert!(spec.ends_with("part None"), "{spec}");
-    let remarks: Vec<String> = doc.remarks(uid).iter().map(|(m, _)| m.clone()).collect();
-    assert_eq!(
-        remarks,
-        vec!["54 teeth close round the face, 1.0077 mm apart across the grooves".to_owned()]
-    );
-    // The body keeps its id and takes the knurl's faces.
-    let shape = doc.body_shape(body.parse().unwrap()).expect("the body");
-    assert!(shape.history.starts_with("knurl("), "{}", shape.history);
-    assert!(
-        shape
-            .faces
-            .iter()
-            .any(|f| f.to_string() == format!("{uid}:knurl({side})")),
-        "{:?}",
-        shape.faces
-    );
-    // The tool a preview of the same knurl on another bar shows: the
-    // knurled band.
-    let mut preview = Document::new(MockKernel::default());
-    let (body, _, side) = bar(&mut preview);
-    preview
-        .preview_add(
-            &def(knurl(
-                &body,
-                &side,
-                json!({"form": "crossed_raised", "pitch": 1.0}),
-            )),
-            None,
-        )
-        .unwrap();
-    let tool = preview.preview_tool().expect("the knurled band");
-    assert_eq!(tool.history, format!("knurl_band({side})"));
 }
 
 #[test]

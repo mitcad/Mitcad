@@ -3,10 +3,8 @@
 # over the results (mitcad#6728, app/COMMANDS.md "Simulate: glyphs as they
 # are made, and what is drawn over the results"), the input script of
 # tools/ui-simulate-overlays-test.sh,
-# tools/ui-windows-simulate-overlays-test.ps1 and
-# tools/ui-macos-simulate-overlays-test.sh, on
-# tools/ui-scripts/simulate-overlays.json (a block and a cube beside it) in a
-# 1280 x 800 window:
+# on tools/ui-scripts/simulate-overlays.json (a block and a cube beside it) in
+# a 1280 x 800 window:
 #
 #   1. New Study without a study: no body in Bodies; the block's row clicked
 #      in the Browser goes into it;
@@ -16,9 +14,12 @@
 #      study's forces;
 #   4. solved; Results: Animate starts and stops without a moment of the
 #      Min and Max marks or a new legend;
-#   5. Color Scale, Mesh Edges, Grid with its size, Supports and Loads; the
-#      report's view has the scale; kept for the study when Results opens
-#      again;
+#   5. Palette, Mesh Edges, Grid with its size, Supports and Loads; the
+#      report's view has the palette, drawn with the loads over it, and is
+#      saved with a color bar that stands in files of its own, kept when the
+#      question to replace them is answered No and written with Yes, and
+#      printed (mitcad#7830);
+#      the choices kept for the study when Results opens again;
 #   6. Show Mesh kept with OK, taken off by Hide Results;
 #   7. Preferences: Simulation Glyphs Shaded and Lines;
 #   8. New Study again: the current study's body in Bodies, the cube added
@@ -152,8 +153,8 @@ expect-no-log '^Simulation markers: none$|^Simulation legend: '
 
 # 5. The scale and what is drawn over the results.
 mark
-qt-choice input_colors 'Green to Red'
-wait-log '^Simulation legend: .*colors: Green to Red'
+qt-choice input_colors 'Traffic Palette'
+wait-log '^Simulation legend: .*palette: Traffic Palette'
 wait-log '^Simulation view options: Static1 colors green_to_red$'
 mark
 click-logged '^Panel Results input glyphs at '
@@ -180,8 +181,72 @@ wait-idle
 mark
 command simulate.add_report_view
 wait-log '^Command Add View to Report started'
+qt-choice input_orientation 'Vertical'
+click-logged '^Panel Add View to Report input separate_bar at '
+button '^OK$'
+wait-log '^Simulation report picture of Static1 as drawings: [0-9]+ x [0-9]+, [1-9][0-9]+ color patch[(]es[)], with an image over them$'
+wait-log '^Simulation report picture of Static1: mesh edges, color bar lower_left 100% vertical, separate color bar, min and max; '
+wait-log '^Simulation report view added: Static1, 1 view[(]s[)]: Simulation legend: .*palette: Traffic Palette'
+wait-idle
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+qt-choice fileTypeCombo 'PDF document, and each view as PDF and SVG (*.pdf)'
+focus-widget fileNameEdit
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/loads.pdf'
 key Return
-wait-log '^Simulation report view added: Static1, 1 view[(]s[)]: Simulation legend: .*colors: Green to Red'
+focus-main
+wait-log '^Simulation report pages: [2-9]$' 30
+wait-log '^Simulation report saved: Static1, pdf, 1 picture[(]s[)]$' 30
+wait-log '^Simulation report views saved: 1 as PDF and SVG$' 30
+wait-log '^Simulation report color bars saved: 1 as PDF and SVG$' 30
+expect-file '${MITCAD_TEST_WORK}/loads-view-1.pdf'
+expect-file '${MITCAD_TEST_WORK}/loads-view-1-color-bar.pdf'
+wait-idle
+# The question counts the color bar's files too; No keeps all four.
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+qt-choice fileTypeCombo 'Web page, and each view as PDF and SVG (*.html)'
+focus-widget fileNameEdit
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/loads.html'
+key Return
+wait-log '^Simulation report saved: Static1, html, 1 picture[(]s[)]$' 30
+focus-dialog '^Save Report$'
+button '^No$'
+focus-main
+wait-log '^Simulation report views not saved: 4 file[(]s[)] kept$'
+expect-no-log '^Simulation report views saved: '
+wait-idle
+# Yes writes them all again; a file dialog closed with Escape writes nothing.
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+qt-choice fileTypeCombo 'Web page, and each view as PDF and SVG (*.html)'
+focus-widget fileNameEdit
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/loads.htm'
+key Return
+wait-log '^Simulation report saved: Static1, html, 1 picture[(]s[)]$' 30
+focus-dialog '^Save Report$'
+button '^Yes$'
+focus-main
+wait-log '^Simulation report views saved: 1 as PDF and SVG$' 30
+wait-log '^Simulation report color bars saved: 1 as PDF and SVG$' 30
+wait-idle
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Simulation report (saved|views saved|pages): '
+mark
+command simulate.print_report
+wait-log '^Simulation report printed: Static1, [2-9] page[(]s[)] to ' 60
+wait-idle
 command simulate.clear_report_views
 wait-log '^Simulation report views cleared: Static1, 1 view[(]s[)]$'
 command simulate.hide_results
@@ -194,7 +259,13 @@ wait-log '^Simulation view options: Static1 mesh edges [1-9][0-9]+, grid ${fives
 expect-input-text grid_size '^5 mm$'
 mark
 qt-choice input_colors 'Thermal'
-wait-log '^Simulation legend: .*colors: Thermal'
+wait-log '^Simulation legend: .*palette: Thermal'
+# The bar stands in the view.
+mark
+qt-choice input_orientation 'Vertical'
+wait-log '^Simulation view options: Static1 .*colors thermal, vertical color bar$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-overlays-vertical-bar.png'
 # They move with the shape, and no mark is shown while they do.
 mark
 click-logged '^Panel Results input animate at '

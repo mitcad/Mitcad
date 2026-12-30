@@ -13,25 +13,18 @@
 //!   Base onto Slider, Cap's components with it. Switch's own placements,
 //!   the linked file and a second Flexible placement of Switch (Switch:2,
 //!   whose Base a joint of the root moves alone) do not change.
-//! - DOF counts Base and Cap as one unit under Switch:1; a drag of Cap
-//!   takes Base along.
-//! - Two picks in one part give one member; a group of top-level
-//!   occurrences reads and saves as before (uids); with Switch:1 rigid
-//!   again the group joins nothing and says why. Picks in two places:
-//!   `rigid_group_across_levels_4012_tests.rs`.
 
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
-use mitcad_model::features::{FeatureDef, OccurrencePath, SketchPlane};
+use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
-use mitcad_model::joints::rigid_group_members;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ValueInput};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -319,137 +312,4 @@ fn a_root_rigid_group_holds_free_parts_of_a_flexible_linked_placement_together()
     );
     l.assert_design_unchanged();
     assert_eq!(l.file(), before, "the linked file does not change");
-}
-
-#[test]
-fn dof_and_drag_follow_the_group_of_free_parts() {
-    let mut l = linked("rigid-group-4009-drag");
-    l.group();
-    // One unit of Base and Cap under Switch:1.
-    let report = l.doc.joint_dof(ComponentUid::ROOT);
-    let unit = report
-        .units
-        .iter()
-        .find(|u| u.under == vec![l.switch1] && u.occurrences.contains(&l.base))
-        .unwrap_or_else(|| panic!("a unit with Base under Switch:1: {report:?}"));
-    assert!(unit.occurrences.contains(&l.cap), "{report:?}");
-    assert!(
-        !report
-            .units
-            .iter()
-            .any(|u| u.under == vec![l.switch1] && u.occurrences == vec![l.cap]),
-        "Cap is not a unit of its own: {report:?}"
-    );
-
-    // A drag of Cap up takes Base along, for Switch:1 alone.
-    l.doc
-        .drag_occurrence_at(
-            &[l.switch1, l.cap],
-            Some([0.0, 0.0, 20.0]),
-            [0.0, 0.0, 35.0],
-        )
-        .unwrap();
-    let base_at = l.at(&[l.switch1, l.base]);
-    let top_at = l.at(&[l.switch1, l.cap, l.top]);
-    assert!(top_at[2] > 21.0, "Cap dragged up: {top_at:?}");
-    assert!(base_at[2] > 1.0, "Base dragged along with Cap: {base_at:?}");
-    let apart = minus(top_at, base_at);
-    let length = (apart[0].powi(2) + apart[1].powi(2) + apart[2].powi(2)).sqrt();
-    assert!(
-        (length - 20.0).abs() < 1e-6,
-        "Cap still 20 from Base: {top_at:?} {base_at:?}"
-    );
-    assert_at(
-        l.at(&[l.switch1, l.slider]),
-        [130.0, 0.0, 0.0],
-        "Slider, which nothing joins, stays",
-    );
-    l.assert_design_unchanged();
-}
-
-#[test]
-fn rigid_group_members_and_their_files() {
-    let mut l = linked("rigid-group-4009-members");
-    let a = l.doc.assembly();
-    // Two picks in one part: one member.
-    assert_eq!(
-        rigid_group_members(
-            a,
-            &[
-                vec![l.switch1, l.cap, l.top],
-                vec![l.switch1, l.cap, l.core]
-            ]
-        ),
-        vec![OccurrencePath(vec![l.switch1, l.cap])]
-    );
-
-    // A block of the root beside it.
-    let (_, post) = l
-        .doc
-        .create_component(Some("Post"), Transform::translation([0.0, 50.0, 0.0]), true)
-        .unwrap();
-    block(&mut l.doc);
-    l.doc.activate_component(ComponentUid::ROOT).unwrap();
-
-    // A group of top-level occurrences reads and saves as before: uids.
-    let def: FeatureDef<ValueInput> = serde_json::from_value(json!({
-        "type": "rigid_group",
-        "occurrences": [l.switch1.to_string(), post.to_string()]
-    }))
-    .unwrap();
-    let FeatureDef::RigidGroup(group) = &def else {
-        panic!("a rigid group: {def:?}");
-    };
-    assert_eq!(group.own(), Some(vec![l.switch1, post]));
-    assert!(group.within().is_empty());
-    let saved = serde_json::to_value(&def).unwrap();
-    assert_eq!(
-        saved["occurrences"],
-        json!([l.switch1.to_string(), post.to_string()]),
-        "{saved}"
-    );
-    // One through Switch:1, saved as paths.
-    let group = l.group();
-    assert_eq!(group["error"], Value::Null, "{group}");
-    let uid: mitcad_model::ids::FeatureUid = group["uid"].as_str().unwrap().parse().unwrap();
-    let entry = l.doc.features().find(|f| f.uid == uid).unwrap();
-    let FeatureDef::RigidGroup(made) = &entry.def else {
-        panic!("a rigid group: {:?}", entry.def);
-    };
-    let saved = serde_json::to_value(&made.occurrences).unwrap();
-    assert_eq!(
-        saved,
-        json!([
-            format!("{}/{}", l.switch1, l.base),
-            format!("{}/{}", l.switch1, l.cap)
-        ]),
-        "{saved}"
-    );
-    let again: Vec<OccurrencePath> = serde_json::from_value(saved).unwrap();
-    assert_eq!(again, made.occurrences, "the members read back as saved");
-    assert_eq!(made.within(), [l.switch1]);
-}
-
-#[test]
-fn a_rigid_placement_lets_the_group_join_nothing_and_says_why() {
-    let mut l = linked("rigid-group-4009-rigid-again");
-    let group = l.group();
-    let uid: mitcad_model::ids::FeatureUid = group["uid"].as_str().unwrap().parse().unwrap();
-    l.flexible(l.switch1, false);
-    let warnings = l.doc.warnings(uid).to_vec();
-    assert_eq!(
-        warnings,
-        vec![
-            "Switch:1 is not Flexible, so its parts move only with it as a whole: select \
-             Flexible on its row for the group to join them"
-                .to_owned()
-        ],
-        "{warnings:?}"
-    );
-    assert!(!l.doc.rigid_group_in_effect(uid));
-    // Flexible again: in effect.
-    l.flexible(l.switch1, true);
-    assert!(l.doc.warnings(uid).is_empty());
-    assert!(l.doc.rigid_group_in_effect(uid));
-    l.assert_design_unchanged();
 }

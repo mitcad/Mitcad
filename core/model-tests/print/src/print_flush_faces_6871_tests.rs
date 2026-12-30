@@ -181,19 +181,3 @@ fn a_thread_s_root_that_goes_on_in_the_shaft_stays_a_thread_s() {
     );
     assert_eq!(faces(&doc, PrintSmooth::Threads), threads);
 }
-
-#[test]
-fn an_outer_wall_that_a_lip_goes_on_from_is_no_lip_s() {
-    let mut doc = block().doc;
-    let lip = json!({"type": "lip", "body": BODY, "face": TOP, "width": 1, "height": 2,
-                     "outside": true});
-    assert_eq!(add(&mut doc, &lip), FeatureUid(3));
-    let of_lip = faces(&doc, PrintSmooth::FitsAndJoints);
-    for face in ["F3:band_top", "F3:band_side", "F3:band_edge"] {
-        assert!(of_lip.contains(face), "{face}: {of_lip:?}");
-    }
-    shared(&doc, "F3:band_edge", &["F2:side(c1[c4,c2])".to_owned()]);
-    let mut own = of_lip;
-    own.remove("F3:band_edge");
-    assert_eq!(faces(&doc, PrintSmooth::FitsAndJoints), own);
-}

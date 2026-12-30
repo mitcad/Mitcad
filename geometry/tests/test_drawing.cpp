@@ -2097,10 +2097,11 @@ ShapePtr hollowed_crotch() {
 // The hollowed crotch from (1, -1, 1) on the quick path as a view at 1:1
 // takes it, hidden edges drawn and Tangent Edges off (mitcad#7031): inside,
 // beside the point where the crotch's inner face runs out, the polygonal
-// algorithm pushes a point of that face's boundary 0.17 mm off it, and the
+// algorithm pushed a point of that face's boundary 0.17 mm off it, and the
 // chords on both sides of the point stayed flagged as outline: a hidden
-// sharp line of 0.8 mm along a tangent edge. Every other check of such
-// views is check_hidden_edges'.
+// sharp line of 0.8 mm along a tangent edge. With Tangent Edges on the edge
+// was drawn through the pushed point (mitcad#7426). Every other check of
+// such views is check_hidden_edges'.
 void test_a_tangent_edge_pushed_aside_at_its_tip() {
   const ShapePtr y = hollowed_crotch();
   CHECK(y != nullptr);
@@ -2134,6 +2135,51 @@ void test_a_tangent_edge_pushed_aside_at_its_tip() {
   std::printf("hollowed crotch: %d hidden lines, %d lines along tangent edges\n", hidden, along_tangent);
   CHECK(hidden > 0);
   CHECK(along_tangent == 0);
+
+  // The same view with Tangent Edges on, and one along the wall beside the
+  // tips, where a pushed point lies farther off its edge: each of the
+  // tangent edges' lines lies on the edges, beside the tips and where the
+  // view's outline crosses an edge (port patch 7426).
+  spec.smooth = true;
+  for (const gp_Dir& eye : {spec.toward_eye, gp_Dir(1.0, 0.2, 0.1)}) {
+    spec.x_axis = gp::DZ().Crossed(eye);
+    spec.toward_eye = eye;
+    std::vector<std::vector<Point2>> tangent;
+    for (const EdgeLine& edge : edges) {
+      if (edge.smooth) {
+        tangent.emplace_back();
+        for (const gp_Pnt& p : edge.points) {
+          tangent.back().push_back(projected(p, spec));
+        }
+      }
+    }
+    int lines = 0;
+    double farthest = 0.0;
+    Point2 at{0.0, 0.0};
+    for (const DrawnCurve& c : project_view({y}, spec).curves) {
+      if (c.kind != DrawnKind::Smooth) {
+        continue;
+      }
+      ++lines;
+      for (const Point2& p : samples(c)) {
+        double nearest = 1e300;
+        for (const std::vector<Point2>& edge : tangent) {
+          for (std::size_t k = 0; k + 1 < edge.size(); ++k) {
+            nearest = std::min(nearest, segment_distance(p, edge[k], edge[k + 1]));
+          }
+        }
+        if (nearest > farthest) {
+          farthest = nearest;
+          at = p;
+        }
+      }
+    }
+    std::printf("hollowed crotch from (%.2f, %.2f, %.2f): %d tangent edges' lines, up to %.4f off their edges at "
+                "(%.3f, %.3f)\n",
+                eye.X(), eye.Y(), eye.Z(), lines, farthest, at[0], at[1]);
+    CHECK(lines > 0);
+    CHECK(farthest <= spec.quick_deviation);
+  }
 }
 
 // The reported design of mitcad#1438 (a bearing block with fillets), its

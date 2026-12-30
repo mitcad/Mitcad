@@ -12,8 +12,7 @@
 #   4. Changed again; the file damaged, then deleted: Revert says that it
 #      could not, and the changes and their undo stay.
 #   5. The file there again: Revert works.
-# Run by tools/ui-revert-test.sh (Linux), tools/ui-windows-revert-test.ps1
-# (Windows) and tools/ui-macos-revert-test.sh (macOS).
+# Run by tools/ui-revert-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

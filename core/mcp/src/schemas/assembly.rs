@@ -42,6 +42,12 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_occurrence_folder",
     "rename_occurrence_folder",
     "rename_body_folder",
+    // Folders of a component's Sketches and Construction folders
+    // (mitcad#7754).
+    "set_sketch_folder",
+    "rename_sketch_folder",
+    "set_construction_folder",
+    "rename_construction_folder",
     // An occurrence's place among its siblings (mitcad#2104).
     "reorder_occurrence",
     // A library's component in its model form (mitcad#2691).
@@ -57,6 +63,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "reattach_feature",
     // Keep as Placement (mitcad#6688).
     "fold_occurrence_move",
+    // Replace Component without a design file (mitcad#7465).
+    "replace_component",
 ];
 
 /// MCP's form of `insert_component` (`command_class_with` in
@@ -330,6 +338,46 @@ fn components(name: &str) -> Option<Value> {
             "required": ["component", "folder", "name"],
             "examples": [{"cmd": "rename_body_folder", "component": "C0", "folder": "Glass", "name": "Panes"}]
         }),
+        // Folders of a component's Sketches and Construction folders
+        // (mitcad#7754): organization only, nothing recomputed.
+        "set_sketch_folder" => json!({
+            "description": "Lists a sketch or 3D sketch in a folder of its component's Sketches folder in the browser (organization only; a folder is a name the sketches in it share, gone when none has it), or in the Sketches folder itself. Result: folder.",
+            "properties": {
+                "uid": feature_uid("The sketch or 3D sketch"),
+                "folder": {"type": ["string", "null"], "description": "The folder's name; null or left out: the Sketches folder itself"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_sketch_folder", "uid": "F1", "folder": "Wing"}]
+        }),
+        "rename_sketch_folder" => json!({
+            "description": "Renames a folder of a component's Sketches folder in the browser: every sketch in it takes the new name. Refused when another of its folders has the name. Result: folder.",
+            "properties": {
+                "component": component(),
+                "folder": text("The folder's name"),
+                "name": text("Its new name")
+            },
+            "required": ["component", "folder", "name"],
+            "examples": [{"cmd": "rename_sketch_folder", "component": "C0", "folder": "Wing", "name": "Left Wing"}]
+        }),
+        "set_construction_folder" => json!({
+            "description": "Lists construction geometry (a plane, axis, point, coordinate system or curve feature) in a folder of its component's Construction folder in the browser (organization only), or in the Construction folder itself. Result: folder.",
+            "properties": {
+                "uid": feature_uid("The construction feature"),
+                "folder": {"type": ["string", "null"], "description": "The folder's name; null or left out: the Construction folder itself"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_construction_folder", "uid": "F1", "folder": "Ribs"}]
+        }),
+        "rename_construction_folder" => json!({
+            "description": "Renames a folder of a component's Construction folder in the browser: everything in it takes the new name. Refused when another of its folders has the name. Result: folder.",
+            "properties": {
+                "component": component(),
+                "folder": text("The folder's name"),
+                "name": text("Its new name")
+            },
+            "required": ["component", "folder", "name"],
+            "examples": [{"cmd": "rename_construction_folder", "component": "C0", "folder": "Ribs", "name": "Rib Planes"}]
+        }),
         // An occurrence's place among its siblings (mitcad#2104).
         "reorder_occurrence" => json!({
             "description": "Moves an occurrence (with `with`, several of the same parent, in that order) to a place among the occurrences of its parent: the order the browser and the queries list them in, kept in the design. Nothing is recomputed; placements, joints and the timeline stay. Refused: an index past the end, a parent linked from another file. Result: index.",
@@ -371,7 +419,7 @@ fn components(name: &str) -> Option<Value> {
                 "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config"),
                 "show_origins": {"type": "boolean", "description": "The new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's"},
                 "ground_first": flag(false, "As the application's own inserts: a free placement (no mount) into an active component with no occurrences yet is grounded as the base, in the insert's undo step; the answer's grounded names it"),
-                "modeled_threads": flag(false, "A library component's threads modeled in its bodies instead of thread data only (Modeled Threads); refused for a component without a cosmetic thread, which configure's modeled_threads: null says. A thread that cannot be modeled stays cosmetic, and a warning of its feature or the answer's link_messages says so")
+                "modeled_threads": flag(false, "A library component's threads modeled in its bodies instead of thread data only (Modeled Threads); refused for a component without a cosmetic thread, which configure's modeled_threads: null says. A thread that cannot be modeled stays cosmetic: the answer's cosmetic_threads counts them, cosmetic_threads_message says it")
             },
             "required": [],
             "examples": [
@@ -503,6 +551,46 @@ fn others(name: &str) -> Option<Value> {
             "required": [],
             "examples": [{"cmd": "reorient_design", "axis": "x", "degrees": 90}, {"cmd": "reorient_design", "plane": "xz"}],
             "restrictions": ["axis with degrees, or plane alone."]
+        }),
+        "replace_component" => json!({
+            "description": "Replaces a component with a library's component or with another component of the design, in all its occurrences or the one picked: the occurrences keep their ids, places and joints, and what named the old component's geometry goes to the replacement's. A placed Build profile replaced with a library's profile cut to length is changed as build_edit with part changes it, and stays a Build part; with anything else it is no Build part and leaves the cut list (the answer's build_part and warnings). One undo step. Result: component, name, replaced, removed, occurrences, references (what was re-pointed, and to what), unmatched, warnings. model_reference {\"section\": \"Replace Component\"}.",
+            "properties": {
+                "occurrence": occurrence(),
+                "component": id("Instead of occurrence: the component to replace (uid or name), its first occurrence"),
+                "library": {
+                    "type": "object",
+                    "description": "The replacement from a library: the library's id, its version and the component's id (as installed_libraries lists them), and a configuration row",
+                    "properties": {
+                        "id": text("The library's id"),
+                        "url": text("The library's address; left out: any installed library of that id"),
+                        "rev": text("A version: a tag or a commit; left out: the newest installed"),
+                        "component": text("The component's id in the library"),
+                        "config": text("The configuration row to start from; left out: the design's default row"),
+                        "standard": text("The standard the part is named by when its row names several")
+                    },
+                    "required": ["id", "component"],
+                    "additionalProperties": false
+                },
+                "with": id("The replacement: another component of the design (uid or name)"),
+                "parameters": {"type": "object", "additionalProperties": {"type": ["number", "string", "boolean"]}, "description": "With library: its options by name, as insert_component's"},
+                "link": flag(true, "With library: linked (read only), or false: a copy of its design with its history"),
+                "all": flag(true, "Every occurrence of the component; false: the one picked"),
+                "name": text("The inserted replacement's name; left out: its own"),
+                "modeled_threads": flag(false, "With library: its threads modeled in its bodies, as insert_component's"),
+                "mount_setup": {"type": ["string", "object"], "description": "A mounted component's replacement without a mount setup: \"later\" leaves the mount to be set up, or the setup's picks {\"face\", \"holes\", \"name\"} as build_mount_setup's"},
+                "path": text("A design file instead of library (refused through MCP)"),
+                "base": text("The folder of a relative path (refused through MCP)"),
+                "structure": {"type": "string", "enum": ["components", "base"], "description": "How a STEP file's assembly comes in (refused through MCP, as path)"}
+            },
+            "required": [],
+            "examples": [
+                {"cmd": "replace_component", "component": "C2", "library": {"id": "example-profiles", "component": "p20x20"}},
+                {"cmd": "replace_component", "occurrence": "O3", "with": "C5", "all": false}
+            ],
+            "restrictions": [
+                "occurrence or component, one of them; library or with, one of them.",
+                "MCP runs it only with library, a component of a library installed in MitCad (read from this computer, never fetched), or with another component of the design; path and base read a design file and are refused, and a library that is not installed is refused: install it in MitCad first."
+            ]
         }),
         "convert_derived_part" => json!({
             "description": "Convert to Features: a derived part becomes features of its own. Result: check, component, features (uid, name), history, bodies, rewritten.",

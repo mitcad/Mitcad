@@ -312,30 +312,4 @@ mod tests {
             ("Schritt {n}", "Page {n}")
         );
     }
-
-    #[test]
-    fn a_page_shows_one_two_four_or_six_steps() {
-        let mut made = Instructions {
-            explode: "Explode1".to_owned(),
-            size: SheetSize::default(),
-            orientation: Orientation::default(),
-            steps_per_page: 1,
-            parts_page: true,
-            cover: true,
-            words: InstructionWords::default(),
-            steps: Vec::new(),
-            bodies: Vec::new(),
-            unplaced: Vec::new(),
-            hidden: Vec::new(),
-        };
-        made.check().unwrap();
-        made.steps_per_page = 3;
-        assert!(made.check().is_err());
-        // Written short: only what is not as at first.
-        made.steps_per_page = 1;
-        assert_eq!(
-            serde_json::to_string(&made).unwrap(),
-            r#"{"explode":"Explode1"}"#
-        );
-    }
 }

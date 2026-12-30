@@ -71,6 +71,8 @@ pub use document::KeptSlotParameter;
 pub use document::SourceParameter;
 // What a linked skeleton's parameter follows (mitcad#6566).
 pub use document::LinkedParameter;
+// What New Bodies and New Components made of each area (mitcad#7513).
+pub use document::MadeArea;
 // How a pattern built its copy of a hole (mitcad#6723).
 pub use document::{CopiedHole, thread_words};
 // A drag's pose taken back or made again (mitcad#7378).
@@ -188,6 +190,9 @@ pub mod library;
 pub use configurations::{ConfigurationRow, ConfigurationRule, Configurations, RuleAction};
 pub use document::{ConfigurationsSet, LibraryChange, LibraryPart, PartsListRow};
 pub use library::{LibraryRef, LibraryRequest, LibrarySource, LinkResolver, set_link_resolver};
+// The region a standard is of, and the one a Build part is named by
+// (mitcad#7938).
+pub mod standards_region;
 
 // Geometry of other components in sketches (mitcad#100).
 pub mod links;
@@ -276,8 +281,8 @@ pub mod reorient;
 pub use document::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 pub use document::{
-    EdgePlace, GridPlace, GridZones, GroovePlace, Inserted, MountAt, MountFrame, MountInput,
-    MountOptions, MountPlan, MountPreview, MountSource, PlacedLook,
+    EdgePlace, GridPlace, GridZones, GroovePlace, Inserted, MountAim, MountAt, MountFrame,
+    MountInput, MountOptions, MountPlan, MountPreview, MountSource, PlacedLook,
 };
 pub use features::joint::{MountKind, MountSpec, MountText, MountValue};
 // Extrude: a planar body face as the profile (mitcad#535).
@@ -398,7 +403,8 @@ pub use document::{REPEATED_PARTS_TOLERANCE, RepeatedPart, RepeatedParts};
 // rows' part numbers (mitcad#950).
 pub use mitcad_model_leaves::supplier_shops;
 // Linked designs' files: which changed, and read again (mitcad#1416).
-pub use document::{BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated};
+pub use document::{BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated, UnreadLinkFile};
+pub use document::{LinkPathChange, LinkPathCheck, LinkPathsSet, MissingLink};
 // Preview images of the design without a GPU or a display, the MCP tool
 // model_render (mitcad#1486).
 pub mod preview;
@@ -539,7 +545,7 @@ pub use document::{
 pub use mitcad_model_leaves::accessibility;
 // Replace Component (mitcad#2640).
 pub use document::{
-    ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
+    PartShape, ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
     is_import_replacement_path,
 };
 // Interference checks kept in the document (mitcad#2664).
@@ -591,6 +597,12 @@ pub use document::{
 pub use document::{
     FatigueProgress, FatigueReport, FatigueSession, FatigueSolveJob, PreparedFatigue,
 };
+// Loudspeaker studies (mitcad#7998), calculated by the crate mitcad-acoustics.
+pub use document::{
+    LoudspeakerProgress, LoudspeakerReport, LoudspeakerSolveJob, LoudspeakerStage,
+    PreparedLoudspeaker, ResponsePage, StudyBox, Tuned,
+};
+pub use mitcad_acoustics as acoustics;
 // Printed circuit boards linked from their .kicad_pcb files (mitcad#2648).
 pub use document::{BoardInsert, BoardInserted, is_board_path};
 // Trace Image: an image reference traced into a sketch's curves, its
@@ -646,7 +658,7 @@ pub use document::{
 // Flexible placements between it and the active component (mitcad#4005).
 pub use document::{FlexRoute, HolderReach, linked_owner};
 // Copy and Paste of bodies between designs (mitcad#4094).
-pub use document::{CopiedBodies, CopiedBody, PastedBodies};
+pub use document::{CopiedBodies, CopiedBody, CopiedFaceMaterial, PastedBodies};
 // Mount setup of any component (mitcad#4345).
 pub use document::{
     MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
@@ -659,8 +671,6 @@ pub use document::{MountShaft, SHAFT_FACE, ShaftHole};
 // A mount frame at the marker below a component, as `frames_under` lists
 // them (Build's Mount Component reads them, mitcad#4345).
 pub use document::FrameAt;
-// The face and the holes a component is mounted by (mitcad#6095).
-pub use document::mount_frames_used;
 // Topology studies' optimised shapes made bodies of the design
 // (mitcad#3281).
 pub use document::{TopologyBody, topology_stopped};
@@ -689,6 +699,8 @@ pub use document::ProfileHashKind;
 
 // View › Show's kinds and Display States (mitcad#5530).
 pub use document::{DisplayStateUsers, HiddenFolders, HiddenKinds, SavedDisplay, ShowKind};
+// The display, which a comparison of two designs tells of (mitcad#7679).
+pub use document::DisplayState;
 
 // The design sketch's commands on a drawing sketch (mitcad#5837).
 pub use document::SketchRedirect;
@@ -873,7 +885,7 @@ pub mod flow_data;
 pub use document::{FlowData, FlowOrigin, GivenFacts};
 pub use mitcad_pipe_flow as pipe_flow;
 // The design's pipe ends and what a placed piping component is (mitcad#7161).
-pub use document::{EndPick, PlacedEnd, PlacedPiping};
+pub use document::{EndPick, EndSides, PlacedEnd, PlacedPiping};
 
 // Tolerance stacks kept in the document, their calculation and ISO 2768-1
 // general tolerances (mitcad#7237).
@@ -896,9 +908,36 @@ pub use mitcad_model_leaves::overlap_extent;
 // What deleting a selection of features takes, and what stays because this
 // design cannot change it (mitcad#7409).
 pub use document::{DeletePlan, KeptFeature, Protection};
+// Where joints' parts are held while a set of things goes (mitcad#7845).
+pub use document::HeldSides;
 
 // A 3D sketch's closed flat profile out of its sketch plane (mitcad#7383).
 pub use features::curve_loop::spatial_loops::SpatialLoop;
 
 // The bolts, nuts and washers of the component libraries (mitcad#7429).
 pub mod fasteners;
+
+// Many bodies' visibility, appearances and materials in one command, for an
+// import (mitcad#6827).
+pub use document::BodyLooks;
+
+// A flat face's outline and middle, for a component placed on it, and the
+// face read for Mount Component (mitcad#6892).
+mod face_outline;
+pub use document::{FaceEdge, FaceFit, FaceHole, FaceHoleThread, TargetFace};
+
+// The features of a placed part's or linked design's source that failed
+// while other geometry of it remains (mitcad#7658).
+pub mod source_failures;
+// Folders of a component's Sketches and Construction folders in the
+// browser (mitcad#7754).
+pub use document::FeatureFolderKind;
+// The design's solids that are plates, and those made sheet parts.
+pub use document::{PlateCandidate, PlateLimits, PlateState, SheetPartsConverted};
+
+// Loudspeaker drivers' data of components (mitcad#7998).
+pub mod driver_data;
+/// The unfinished features only `--experimental` shows.
+pub use mitcad_appinfo::unfinished;
+pub mod driver_values;
+pub use document::{ConePick, DriverData};

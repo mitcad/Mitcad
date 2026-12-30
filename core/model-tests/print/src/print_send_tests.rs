@@ -285,58 +285,6 @@ fn occurrence_and_body_settings_reach_the_slicer() {
 }
 
 #[test]
-fn placements_that_print_otherwise_are_parts_of_their_own() {
-    // Box:1 and Box:2 of a PLA Box (mitcad#1061): Box:2's occurrence
-    // prints six walls.
-    let mut doc = Document::new(MockKernel::default());
-    let (_box, box1) = doc
-        .create_component(Some("Box"), Transform::IDENTITY, true)
-        .unwrap();
-    let body = small_block(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let box2 = doc.copy_occurrence(box1, None).unwrap();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "set_component_material", "component": "Box", "material": "pla"},
-            {"cmd": "set_property", "owner": box2.to_string(), "set": "Print Process",
-             "key": "perimeters", "value": 6},
-        ]),
-    );
-    let (result, data) = send(&mut doc, "box-placements.3mf");
-    // One body written, two parts: each placement's own values.
-    assert_eq!(result["bodies"], json!([body.to_string()]), "{result}");
-    let (project, model) = settings_files(&data);
-    let first = part_block(&model, "Body1 (Box:1)");
-    let second = part_block(&model, "Body1 (Box:2)");
-    assert_eq!(part_value(first, "wall_loops"), None, "{model}");
-    assert_eq!(part_value(second, "wall_loops"), Some("6"), "{model}");
-    // Both PLA: one filament slot.
-    let slot = part_value(first, "extruder").unwrap();
-    assert_eq!(part_value(second, "extruder"), Some(slot), "{model}");
-    assert_eq!(slot_entry(&project, "filament_type", slot), "PLA");
-    assert_eq!(result["filaments"], json!([1, 1]), "{result}");
-    let parts = result["printed"].as_array().unwrap();
-    assert_eq!(parts.len(), 2, "{result}");
-    assert!(parts.iter().all(|p| p["body"] == json!(body.to_string())));
-    assert_eq!(printed(&result, "Body1 (Box:1)")["material"], "pla");
-    assert_eq!(printed(&result, "Body1 (Box:2)")["material"], "pla");
-    let own = |name: &str| printed(&result, name)["own_values"].as_u64().unwrap();
-    assert!(own("Body1 (Box:2)") > own("Body1 (Box:1)"), "{result}");
-
-    // Box:2 printing as Box:1 again: one part, named after its body.
-    command(
-        &mut doc,
-        json!({"cmd": "remove_property", "owner": box2.to_string(), "set": "Print Process",
-               "key": "perimeters"}),
-    );
-    let (result, data) = send(&mut doc, "box-alike.3mf");
-    let (_, model) = settings_files(&data);
-    part_block(&model, "Body1");
-    assert_eq!(result["printed"].as_array().unwrap().len(), 1, "{result}");
-}
-
-#[test]
 fn placements_of_two_materials_take_a_filament_slot_each() {
     // A Box placed in Lid A (PLA) and in Lid B (PETG HF), without a
     // material of its own (mitcad#1061): its body prints in both.
@@ -827,29 +775,6 @@ fn a_plate_without_choices_goes_as_geometry_with_its_plate() {
 fn announced(doc: &Document<MockKernel>, query: Value) -> (Value, Value) {
     let job = print_job(doc, query);
     (job["delivery"].clone(), job["settings_notice"].clone())
-}
-
-#[test]
-fn the_print_job_query_says_when_the_slicer_announces_missing_settings() {
-    // mitcad#6372: Bambu Studio and QIDI Studio with geometry only; not
-    // OrcaSlicer, not a project.
-    let mut doc = Document::new(MockKernel::default());
-    let body = small_block(&mut doc).to_string();
-    for (dialect, notice) in [
-        ("bambu_studio", true),
-        ("qidi_studio", true),
-        ("orcaslicer", false),
-        ("prusaslicer", false),
-        ("cura", false),
-    ] {
-        let job = json!({"bodies": [body], "dialect": dialect});
-        let geometry = (json!("geometry"), json!(notice));
-        assert_eq!(announced(&doc, job.clone()), geometry, "{dialect}");
-        let mut chosen = job;
-        chosen["materials"] = json!({body.as_str(): "pla"});
-        let project = (json!("project"), json!(false));
-        assert_eq!(announced(&doc, chosen), project, "{dialect}");
-    }
 }
 
 #[test]

@@ -26,12 +26,9 @@
 #     timestamp alone, so a move from the old edge stamped after the one
 #     that jumped would undo the jump and fail here; noted is how often the
 #     server still had moves to carry out when it jumped).
-# Runs at device pixel ratio 1 (UI_SCALE, QT_SCALE_FACTOR). At ratio 2
-# it is tools/ui-orbit-screens-ratio2-test.sh, a test of the twice-daily
-# category (tools/test-categories.tsv; mitcad#5989: its window of four
-# times the pixels, drawn in software, made the test take 123 s of a
-# bundle check), which runs this script with UI_SCALE=2 and only what the
-# ratio changes: the orbit over the shared edge, onto the right screen
+# Runs at device pixel ratio 1 (UI_SCALE, QT_SCALE_FACTOR). By hand with
+# UI_SCALE=2 it runs only what the ratio changes: the orbit over the shared
+# edge, onto the right screen
 # whose global positions start at 3200, and the bursts; the outer edge,
 # the top and the cursor put back are edges of the left screen, at the
 # origin, where both ratios take the same route (OrbitWrap's jump in the
@@ -48,7 +45,7 @@ if ! command -v xrandr > /dev/null; then
   exit 0
 fi
 
-# Ratio 1 here; the twice-daily ratio-2 test sets UI_SCALE=2.
+# Ratio 1 unless UI_SCALE says otherwise.
 UI_SCALE=${UI_SCALE:-1}
 
 # Two screens' width, split below.
@@ -130,7 +127,7 @@ press_ly=$((press_y / S))
 # Its key 7 (mitcad#5989: through the command search, typed, and a second's
 # pause after it, it took some 3 s of each of the 20 orbits; the search
 # runs Isometric View in tools/ui-sketch-select-test.sh and
-# tools/ui-joint-drag-follow-test.sh, the key in cube-hidden.mitcad-ui), and
+# tools/ui-joint-drag-follow-test.sh), and
 # the view's turn to it ended (its "View navigation timing: animation"
 # line, logged also when the view was isometric already); the sync of
 # ui_focus_main then waits for the camera at rest.

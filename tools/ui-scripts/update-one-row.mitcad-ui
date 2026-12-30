@@ -19,8 +19,7 @@
 #      "downloaded" there.
 # The runner checks the log's order: the progress after the first window
 # closed, and no cancelled download. Run by tools/ui-update-one-row-test.sh
-# (Linux), tools/ui-windows-update-one-row-test.ps1 (Windows) and
-# tools/ui-macos-update-one-row-test.sh (macOS).
+# (Linux) and tools/ui-windows-update-one-row-test.ps1 (Windows).
 expect-ever 'View area'
 wait-idle
 update-fake-offer 40

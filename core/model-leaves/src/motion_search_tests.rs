@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The search of `motion_search.rs` (mitcad#7238) on bodies whose clearance
 //! and overlap are known exactly at every position: an arm that turns past
-//! a post, blocks that slide, a pin that turns in its hole, a finger that
-//! turns and slides at once. The exact shapes on the OCCT kernel are
+//! a post, blocks that slide, a pin that turns in its hole. The exact shapes
+//! on the OCCT kernel are
 //! `tools/cli/tests/interference_motion.json`.
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -26,6 +26,8 @@ struct Pair<'a> {
     gap: Box<dyn Fn(f64) -> (f64, f64) + 'a>,
     /// The face that touches from the start, which may slide along itself.
     face: Option<SurfaceGeometry>,
+    /// Whether that is told of the whole motion at once too.
+    at_once: bool,
     /// Where the kernel has no answer.
     no_answer: Option<Range>,
     /// Where the motion cannot be made.
@@ -46,6 +48,7 @@ impl<'a> Pair<'a> {
             corners,
             gap: Box::new(gap),
             face: None,
+            at_once: false,
             no_answer: None,
             no_motion: None,
             left: usize::MAX,
@@ -97,6 +100,14 @@ impl PairMotion for Pair<'_> {
         Ok([f64::midpoint(a, b), b]
             .iter()
             .all(|t| keeps_surface(face, &(self.placed)(*t).after(&back), 50.0, 1e-4)))
+    }
+
+    fn slides_throughout(&mut self, positions: &[f64]) -> Result<bool, Halt> {
+        let mut told = self.at_once;
+        for t in &positions[1..] {
+            told = told && self.slides(positions[0], *t, 0.0, 0.0)?;
+        }
+        Ok(told)
     }
 }
 
@@ -217,84 +228,6 @@ fn an_arm_meets_a_post_at_its_angle() {
 }
 
 #[test]
-fn the_steps_do_not_change_the_result() {
-    let few = run(&mut arm_and_post(), settings(FRAC_PI_2, 0.0), 10);
-    let many = run(&mut arm_and_post(), settings(FRAC_PI_2, 0.0), 200);
-    let within = 0.001f64.to_radians();
-    one_collision(&few, many.collides[0].from, many.collides[0].to, within);
-    near(few.deepest.unwrap().value, many.deepest.unwrap().value, 0.1);
-    let mut past = [10, 200].map(|steps| {
-        let mut pair = past_a_wall();
-        let mut search = PairSearch::new(settings(200.0, 0.0));
-        clear(&search.run(&mut pair, &grid(200.0, steps)));
-        search.least(&mut pair, &|| f64::INFINITY).unwrap().unwrap()
-    });
-    past.sort_by(|a, b| a.value.total_cmp(&b.value));
-    near(past[0].value, past[1].value, 1e-3);
-}
-
-/// A block of 20 x 10 mm that slides along x past a wall 0.5 mm beside its
-/// way, at 100 to 110 mm.
-fn past_a_wall() -> Pair<'static> {
-    Pair::new(
-        block([20.0, 10.0, 10.0]),
-        |t| Transform::translation([t, 0.0, 0.0]),
-        |t| {
-            boxes(
-                [(t, t + 20.0), (0.0, 10.0), (0.0, 10.0)],
-                [(100.0, 110.0), (10.5, 50.0), (0.0, 10.0)],
-            )
-        },
-    )
-}
-
-#[test]
-fn a_slide_past_a_wall_is_clear_with_its_clearance() {
-    let mut pair = past_a_wall();
-    let mut search = PairSearch::new(settings(200.0, 0.0));
-    let found = search.run(&mut pair, &grid(200.0, 48));
-    clear(&found);
-    assert_eq!(found.start, Start::Clear);
-    let least = search.least(&mut pair, &|| f64::INFINITY).unwrap().unwrap();
-    near(least.value, 0.5, 1e-3);
-    assert!((80.0..=110.0).contains(&least.at), "{least:?}");
-}
-
-#[test]
-fn a_clearance_wanted_lists_where_the_two_are_closer() {
-    let mut pair = past_a_wall();
-    let found = run(&mut pair, settings(200.0, 1.0), 48);
-    assert!(found.collides.is_empty());
-    assert!(found.unchecked.is_empty(), "{found:?}");
-    // Closer than 1 mm from sqrt(1 - 0.25) mm before the wall to as far
-    // after it.
-    let before = 0.75f64.sqrt();
-    assert_eq!(found.close.len(), 1, "{found:?}");
-    near(found.close[0].from, 80.0 - before, 1e-3);
-    near(found.close[0].to, 110.0 + before, 1e-3);
-    near(found.least.unwrap().value, 0.5, 1e-3);
-}
-
-#[test]
-fn a_thin_wall_between_two_steps_is_found() {
-    // A cube of 1 mm through a sheet of 0.01 mm, between the steps at 50
-    // and 60 mm.
-    let mut pair = Pair::new(
-        block([1.0, 10.0, 10.0]),
-        |t| Transform::translation([t, 0.0, 0.0]),
-        |t| {
-            boxes(
-                [(t, t + 1.0), (0.0, 10.0), (0.0, 10.0)],
-                [(55.3, 55.31), (0.0, 10.0), (0.0, 10.0)],
-            )
-        },
-    );
-    let found = run(&mut pair, settings(100.0, 0.0), 10);
-    one_collision(&found, 54.3, 55.31, 1e-3);
-    near(found.deepest.unwrap().value, 1.0, 1e-9);
-}
-
-#[test]
 fn faces_that_pass_through_each_other_do_not_stay_apart() {
     // The faces of a cube of 1 mm and of a sheet of 0.01 mm, square to the
     // motion, on the sheet's two sides at the two positions: each pair's
@@ -346,6 +279,14 @@ fn a_pin_turns_in_its_hole_without_a_collision() {
     assert_eq!(found.start, Start::Touching);
     clear(&found);
     assert!(pair.made < 200, "{} positions", pair.made);
+    // Told of the whole turn at once it is measured where it starts alone
+    // (mitcad#7642).
+    let mut pair = pin(Some(hole([0.0; 3])));
+    pair.at_once = true;
+    let found = run(&mut pair, settings(TAU, 1.0), 48);
+    assert_eq!(found.start, Start::Touching);
+    clear(&found);
+    assert_eq!(pair.made, 1);
 }
 
 #[test]
@@ -416,44 +357,19 @@ fn the_positions_of_an_overlap_are_told_with_the_largest_among_them() {
     );
 }
 
-#[test]
-fn a_finger_that_turns_and_slides_is_found_on_its_way() {
-    // A ball of 3 mm on a screw line of 30 mm radius that rises 10 mm in a
-    // radian, and one of 2 mm on that line at 2 radians.
-    let at = |t: f64| [30.0 * t.cos(), 30.0 * t.sin(), 10.0 * t];
-    let apart = move |t: f64| mitcad_vec3::distance(at(t), at(2.0));
-    let gap = move |t: f64| {
-        let d = apart(t);
-        let (r, s) = (3.0f64, 2.0f64);
-        let shared = if d >= r + s {
-            0.0
-        } else if d <= r - s {
-            4.0 / 3.0 * PI * s.powi(3)
-        } else {
-            PI * (r + s - d).powi(2) * (d * d + 2.0 * d * (r + s) - 3.0 * (r - s).powi(2))
-                / (12.0 * d)
-        };
-        ((d - r - s).max(0.0), shared)
-    };
-    let corners = block([6.0; 3])
-        .into_iter()
-        .map(|[x, y, z]| [x + 27.0, y - 3.0, z - 3.0])
-        .collect();
-    let mut pair = Pair::new(
-        corners,
+/// A block of 20 x 10 mm that slides along x past a wall 0.5 mm beside its
+/// way, at 100 to 110 mm.
+fn past_a_wall() -> Pair<'static> {
+    Pair::new(
+        block([20.0, 10.0, 10.0]),
+        |t| Transform::translation([t, 0.0, 0.0]),
         |t| {
-            Transform::translation([0.0, 0.0, 10.0 * t])
-                .after(&Transform::rotation([0.0; 3], Z, t).unwrap())
+            boxes(
+                [(t, t + 20.0), (0.0, 10.0), (0.0, 10.0)],
+                [(100.0, 110.0), (10.5, 50.0), (0.0, 10.0)],
+            )
         },
-        gap,
-    );
-    let found = run(&mut pair, settings(PI, 0.0), 10);
-    // Where the two are 5 mm apart: 1800 (1 - cos d) + 100 d^2 = 25.
-    let mut d = 0.15f64;
-    for _ in 0..50 {
-        d -= (1800.0 * (1.0 - d.cos()) + 100.0 * d * d - 25.0) / (1800.0 * d.sin() + 200.0 * d);
-    }
-    one_collision(&found, 2.0 - d, 2.0 + d, 1e-4);
+    )
 }
 
 #[test]

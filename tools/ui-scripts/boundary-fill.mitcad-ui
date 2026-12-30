@@ -12,9 +12,7 @@
 #      8000 -> 4000 mm3.
 #   3. Undo takes the cut back; BoundaryFill1 edited from the timeline
 #      opens the panel with its cell (Cells 1, its preview); Escape.
-# Run by tools/ui-boundary-fill-test.sh (Linux),
-# tools/ui-windows-boundary-fill-test.ps1 (Windows) and
-# tools/ui-macos-boundary-fill-test.sh (macOS).
+# Run by tools/ui-boundary-fill-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

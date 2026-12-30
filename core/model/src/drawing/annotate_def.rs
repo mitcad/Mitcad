@@ -601,7 +601,9 @@ pub struct ViewPick {
     /// Which side of a torus face's axis it is picked on (mitcad#1694: a
     /// fillet round a turned part seen from the side, whose outline is an
     /// arc of its tube either side of the axis): a direction from the axis
-    /// that way, in its body's coordinates. The pick is then that arc.
+    /// that way, in its body's coordinates. The pick is then that arc. Of a
+    /// round face with a `crossing` (mitcad#7745) the side of the outline
+    /// that crosses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<[f64; 3]>,
     /// A silhouette of a curved face (mitcad#1909): the outline a view
@@ -628,7 +630,8 @@ pub struct ViewPick {
     pub bend: Option<BendLinePick>,
     /// Where this pick's edge and a second edge the view draws cross
     /// (mitcad#4626, [`EdgeCrossing`]): the pick is then that point, its
-    /// edge (picked whole) the first of the two. Found again on every draw
+    /// edge (picked whole) the first of the two, or a round face with the
+    /// `side` its outline lies on (mitcad#7745). Found again on every draw
     /// from both edges, so it follows the model; broken when they no
     /// longer cross so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -650,20 +653,70 @@ pub struct ViewPick {
     /// is given), the first leg that does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leg: Option<u32>,
+    /// The near or the far side of a circle, an arc or a round face
+    /// (mitcad#7829, [`TangentPick`]): the rest of the pick names it whole.
+    /// A linear dimension to another circle, arc or round face then runs
+    /// from its contact point that way along the dimension's direction,
+    /// found again whenever that direction, the model or the view changes.
+    /// A tangent point against a straight edge or a corner is an `extreme`
+    /// point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tangent: Option<TangentPick>,
+}
+
+/// Which side of a round a linear dimension between two of them runs to
+/// (mitcad#7829, [`ViewPick::tangent`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TangentPick {
+    pub side: TangentSide,
+    /// Where on it was clicked: a direction from its centre, in its body's
+    /// coordinates. While neither round's centre lies before the other's
+    /// along the dimension's direction (concentric circles), this side is
+    /// the near one.
+    pub toward: [f64; 3],
+}
+
+/// The side of a round toward the other pick of a dimension, or away from
+/// it (mitcad#7829).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TangentSide {
+    Near,
+    Far,
+}
+
+impl TangentSide {
+    /// The word an answer and a file give it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Near => "near",
+            Self::Far => "far",
+        }
+    }
 }
 
 /// The second edge of a pick where two edges a view draws cross
 /// (mitcad#4626, [`ViewPick::crossing`]): its body (in its occurrence) and
 /// its name, and which of the points where the two cross as the view sees
 /// them it is. Straight edges and circles or arcs, as the view draws them
-/// (a circle seen end on, or from the side as a line).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// (a circle seen end on, or from the side as a line), and the outlines of
+/// round faces seen from the side (mitcad#7745).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeCrossing {
     pub body: BodyUid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<OccurrencePath>,
-    pub edge: EdgeName,
+    /// Its edge; none for a round face's outline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<EdgeName>,
+    /// The round face whose outline it is (mitcad#7745), with the side of
+    /// its axis that lies on, a direction in its body's coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<[f64; 3]>,
     /// Which way the second edge crosses the first there, each followed
     /// from its start as the view sees it (an arc counter-clockwise): 1
     /// from the first's right to its left, -1 from its left to its right,
@@ -793,17 +846,30 @@ impl ViewPick {
     }
 
     /// Whether a pick where two edges cross (mitcad#4626) is one: its first
-    /// edge whole and a second edge, nothing more (Ok for any other pick).
-    /// A pick is resolved before its annotation's check, which asks it too.
+    /// edge whole and a second edge, either of them a round face's outline
+    /// by the face and its side (mitcad#7745), nothing more (Ok for any
+    /// other pick). A pick is resolved before its annotation's check, which
+    /// asks it too.
     pub fn check_crossing(&self) -> Result<(), String> {
         if let Some(crossing) = &self.crossing {
-            if self.edge.is_none()
-                || self.face.is_some()
+            // A line of the view: an edge, or a round face's outline.
+            let line = |edge: bool, face: bool, side: Option<[f64; 3]>| {
+                edge != face
+                    && face == side.is_some()
+                    && side.is_none_or(|d| {
+                        d.iter().all(|v| v.is_finite()) && d.iter().any(|v| *v != 0.0)
+                    })
+            };
+            if !line(self.edge.is_some(), self.face.is_some(), self.side)
+                || !line(
+                    crossing.edge.is_some(),
+                    crossing.face.is_some(),
+                    crossing.side,
+                )
                 || self.point.is_some()
                 || self.on_face.is_some()
                 || self.on_cut.is_some()
                 || self.drawn.is_some()
-                || self.side.is_some()
                 || self.outline.is_some()
                 || self.extreme.is_some()
                 || self.bend.is_some()
@@ -812,7 +878,8 @@ impl ViewPick {
             }
             if crossing.body == self.body
                 && crossing.path() == self.path()
-                && self.edge.as_ref() == Some(&crossing.edge)
+                && self.edge == crossing.edge
+                && self.face == crossing.face
             {
                 return Err("where two edges cross is picked by two different edges".to_owned());
             }
@@ -858,7 +925,38 @@ impl ViewPick {
         Ok(())
     }
 
+    /// This pick without its near or far side (mitcad#7829): the circle, the
+    /// arc or the round face whole.
+    #[must_use]
+    pub fn without_side(&self) -> Self {
+        Self {
+            tangent: None,
+            ..self.clone()
+        }
+    }
+
     fn check(&self) -> Result<(), String> {
+        // The near or the far side of a round (mitcad#7829): the round
+        // picked whole.
+        if let Some(tangent) = self.tangent {
+            if self.point.is_some()
+                || self.extreme.is_some()
+                || self.on_face.is_some()
+                || self.along.is_some()
+                || self.crossing.is_some()
+            {
+                return Err(
+                    "a near or a far side is of a circle, an arc or a round face picked whole"
+                        .to_owned(),
+                );
+            }
+            if tangent.toward.iter().any(|v| !v.is_finite())
+                || tangent.toward.iter().all(|v| *v == 0.0)
+            {
+                return Err("where a near or a far side was clicked is three numbers".to_owned());
+            }
+            return self.without_side().check();
+        }
         // Where two edges cross (mitcad#4626): the first edge whole and
         // the second, nothing more.
         if self.crossing.is_some() {
@@ -1767,6 +1865,11 @@ pub struct ViewAnnotation {
     /// neighbors on a part of it). False (older files): not written.
     #[serde(default, skip_serializing_if = "is_false")]
     pub angular_spacing: bool,
+    /// Inspection outline (mitcad#7749): a rounded capsule drawn around a
+    /// dimension's value, its tolerance and its own texts, whatever the
+    /// drawing's inspection balloons. False (older files): none.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inspection_outline: bool,
 }
 
 impl ViewAnnotation {
@@ -1804,6 +1907,7 @@ impl ViewAnnotation {
                     || reference.crossing.is_some()
                     || reference.drawn.is_some()
                     || reference.extreme.is_some()
+                    || reference.tangent.is_some()
                 {
                     return Err(
                         "the reference edge is a straight edge of the model, picked whole"
@@ -1893,6 +1997,9 @@ pub const HIDE_END_TAKEN: &str = "only a linear or a diameter dimension, or a ra
 /// Why an annotation has no line of a pitch circle (mitcad#6706): its type.
 pub const HOLE_CIRCLE_TAKEN: &str =
     "only a hole callout writes the pitch circle and the angular spacing of its holes";
+
+/// Why an annotation has no inspection outline (mitcad#7749): its type.
+pub const OUTLINE_TAKEN: &str = "only a dimension has an inspection outline around its value";
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
 /// extension lines or a circle's rim, pointing out, or outside them,
@@ -2242,7 +2349,14 @@ impl ViewAnnotation {
             reference: None,
             pitch_circle: false,
             angular_spacing: false,
+            inspection_outline: false,
         }
+    }
+
+    /// Whether its value has an inspection outline (mitcad#7749), where its
+    /// kind shows a measured value.
+    pub fn outlined(&self) -> bool {
+        self.inspection_outline && self.kind.is_dimension()
     }
 
     /// The end it hides (mitcad#5481), where its kind takes one.
@@ -2380,6 +2494,10 @@ impl ViewAnnotation {
         if (self.pitch_circle || self.angular_spacing) && kind != AnnotationType::HoleCallout {
             return Err(HOLE_CIRCLE_TAKEN.to_owned());
         }
+        // An outline around its value (mitcad#7749).
+        if self.inspection_outline && !kind.is_dimension() {
+            return Err(OUTLINE_TAKEN.to_owned());
+        }
         // An angle's sector (mitcad#4500).
         if (self.reverse_a || self.reverse_b) && kind != AnnotationType::Angle {
             return Err("only an angle dimension measures another corner of its lines".to_owned());
@@ -2462,6 +2580,15 @@ impl ViewAnnotation {
         }
         for pick in &self.picks {
             pick.check()?;
+        }
+        // The near or the far side of a round (mitcad#7829) follows the
+        // direction a linear dimension measures along.
+        if kind != AnnotationType::Linear && self.picks.iter().any(|p| p.tangent.is_some()) {
+            return Err(
+                "a near or a far side of a circle, an arc or a round face is measured by a \
+                 linear dimension between two picks"
+                    .to_owned(),
+            );
         }
         if !kind.takes_drawn() && self.picks.iter().any(|p| p.drawn.is_some()) {
             return Err(

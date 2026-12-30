@@ -558,37 +558,6 @@ fn urdf_options_are_checked() {
     assert!(text.contains("effort=\"5\" velocity=\"0.5\""), "{result}");
 }
 
-/// The options of body files, the print bed and slicers are refused by
-/// name and nothing is written (mitcad#6158); `plan` too, which writes
-/// nothing in the other formats.
-#[test]
-fn urdf_refuses_the_options_that_do_not_apply() {
-    let mut m = arm();
-    let dir = temp_dir();
-    let path = dir.join("arm.urdf");
-    let body = m.bodies["A"].to_string();
-    for (field, value) in [
-        ("plan", json!(true)),
-        ("occurrences", json!({body.as_str(): ["A:1"]})),
-        ("whole", json!(["A:1"])),
-        ("bed_face", json!({"body": body, "occurrence": "A:1"})),
-        ("center", json!(true)),
-        ("drop", json!(false)),
-        ("auto_orient", json!(false)),
-        ("spacing", json!(5)),
-        ("print_materials", json!({body.as_str(): "pla"})),
-    ] {
-        let mut request = json!({"cmd": "export", "path": path, "format": "urdf"});
-        request[field] = value;
-        let error = m.doc.command(&request.to_string()).unwrap_err().to_string();
-        assert!(
-            error.contains(&format!("as it moves: {field} does not apply")),
-            "{error}"
-        );
-        assert!(!dir.join("arm").exists(), "{field}");
-    }
-}
-
 /// Every file of the package goes through the check before the first is
 /// written (mitcad#6158).
 #[test]

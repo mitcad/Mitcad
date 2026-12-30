@@ -13,9 +13,7 @@
 # RectangularPattern1's Direction 1 field, of one pick, draws its axis in
 # the field's colour until it leaves (mitcad#4636). All geometry is
 # synthetic.
-# Run by tools/ui-input-picks-test.sh (Linux),
-# tools/ui-windows-input-picks-test.ps1 (Windows) and
-# tools/ui-macos-input-picks-test.sh (macOS).
+# Run by tools/ui-input-picks-test.sh (Linux).
 wait-idle
 window-resize 1400 990
 command view.fit

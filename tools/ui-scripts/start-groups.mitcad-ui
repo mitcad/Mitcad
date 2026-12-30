@@ -27,8 +27,7 @@
 #   9. The Projects group folded and unfolded, remembered.
 #  10. Add Project's ways New, Clone and Open keep Location and the buttons
 #      in the same place.
-# Run by tools/ui-start-groups-test.sh (Linux),
-# tools/ui-windows-start-groups-test.ps1 (Windows) and
+# Run by tools/ui-start-groups-test.sh (Linux) and
 # tools/ui-macos-start-groups-test.sh (macOS).
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30

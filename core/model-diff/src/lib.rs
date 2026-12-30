@@ -42,8 +42,9 @@
 //! - **Geometry** (optional, [`DesignDiff::add_geometry`]): the volume and
 //!   area of each body of two computed documents.
 //!
-//! The display state (the Origin folder, Isolate) is per user and not
-//! compared. Base features' B-rep data is compared by SHA-256, so the
+//! What is hidden or shown (mitcad#7679) is one line naming what of it
+//! changed (`display: the folders' eyes, View › Show`); Isolate is per user
+//! and not compared. Base features' B-rep data is compared by SHA-256, so the
 //! references of version 3 files need no store. Every change has a `text`
 //! for people; [`DesignDiff::to_text`] lists them by section.
 //!
@@ -68,7 +69,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::file::load_state;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{DocState, Document};
+use mitcad_model::{DisplayState, DocState, Document};
 
 /// How an item differs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -317,7 +318,7 @@ pub struct DesignDiff {
     pub identical: bool,
     /// One line for people: `d3 20 mm -> 25 mm, +1 feature`.
     pub summary: String,
-    /// Units, the timeline marker, the active component.
+    /// Units, the timeline marker, the active component, the display.
     pub document: Vec<FieldChange>,
     pub parameters: Vec<ParameterChange>,
     /// In `to`'s timeline order, deleted features where they were.
@@ -907,6 +908,9 @@ struct Feature {
     display_size: Option<f64>,
     /// Drawn at a size on the screen (Keep Screen Size, mitcad#4634).
     screen_size: bool,
+    /// The folder of the Sketches or Construction folder it is in
+    /// (mitcad#7754).
+    folder: Option<String>,
     /// Its definition in the file form without `type`: parameters by name
     /// (through `rename`), B-rep data by SHA-256 and size.
     def: Value,
@@ -950,6 +954,7 @@ fn features(state: &DocState, rename: &dyn Fn(String) -> String) -> Vec<Feature>
                 visible: state.feature_visibility.get(&entry.uid).copied(),
                 display_size: state.datum_display_sizes.get(&entry.uid).copied(),
                 screen_size: state.datum_screen_sizes.contains(&entry.uid),
+                folder: state.feature_folder(entry).map(str::to_owned),
                 def: value,
             }
         })
@@ -1051,6 +1056,9 @@ fn feature_changes(a: &Side, b: &Side, xs: &[Feature], ys: &[Feature]) -> Vec<Fe
                         json!(x.screen_size),
                         json!(y.screen_size),
                     ));
+                }
+                if x.folder != y.folder {
+                    fields.push(field_change("folder", json!(x.folder), json!(y.folder)));
                 }
                 let mut sketch = None;
                 if x.type_name != y.type_name {
@@ -1389,7 +1397,53 @@ fn document_changes(a: &DocState, b: &DocState) -> Vec<FieldChange> {
             ),
         });
     }
+    out.extend(display_change(&a.display, &b.display));
     out
+}
+
+/// What is hidden or shown (mitcad#7679), in one line that names what of it
+/// changed; Isolate, which is each user's own, left out.
+fn display_change(a: &DisplayState, b: &DisplayState) -> Option<FieldChange> {
+    let changed: Vec<&str> = [
+        ("the Origin folder", a.origin != b.origin),
+        ("Center of Mass", a.center_of_mass != b.center_of_mass),
+        ("View › Show", a.hidden != b.hidden || a.scoped != b.scoped),
+        ("the folders' eyes", a.folders != b.folders),
+        (
+            "Show Dimensions",
+            a.sketch_dimensions != b.sketch_dimensions,
+        ),
+        ("Selectable", a.unselectable != b.unselectable),
+        ("the joints' eyes", a.shown_joints != b.shown_joints),
+        (
+            "the components' Origin folders",
+            a.occurrence_origins != b.occurrence_origins,
+        ),
+        (
+            "where sketches were made",
+            a.sketch_places != b.sketch_places,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, differs)| *differs)
+    .map(|(what, _)| what)
+    .collect();
+    if changed.is_empty() {
+        return None;
+    }
+    let kept = |display: &DisplayState| {
+        let mut value = json!(display);
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("isolated");
+        }
+        value
+    };
+    Some(FieldChange {
+        field: "display".to_owned(),
+        from: kept(a),
+        to: kept(b),
+        text: format!("display: {}", changed.join(", ")),
+    })
 }
 
 /// Compares items by key: `from` and `to` in order with their names and
@@ -1467,13 +1521,14 @@ fn component_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
         );
         std::iter::once(root)
             .chain(assembly.components.iter().map(|c| {
-                (
-                    c.uid,
-                    c.name.clone(),
-                    json!({"name": c.name, "created_by": c.created_by, "link": c.link,
-                           "library": c.library, "policy": c.policy,
-                           "material": material(c.uid)}),
-                )
+                let mut value = json!({"name": c.name, "created_by": c.created_by,
+                                       "link": c.link, "library": c.library,
+                                       "policy": c.policy, "material": material(c.uid)});
+                // One of New Components' (mitcad#7513): its area.
+                if let Some(area) = c.created_for {
+                    value["created_for"] = json!(area);
+                }
+                (c.uid, c.name.clone(), value)
             }))
             .collect()
     };

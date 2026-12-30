@@ -1,9 +1,25 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/sketch-point-alignment.mitcad-ui (mitcad#4282): Sketch1 (F1) on XY with a slanted line c1 from (10, 10) to (30, 20) (points p2, p3); free points p4 at (50, 40) and p5 at (70, 15), whose guides cross at (70, 40) and (50, 15); a free point p6 at (110, 90) that keeps those places away from the view's top right corner (the orientation cube) after a fit."},
+  {"comment": "A design for tools/ui-scripts/sketch-point-alignment.mitcad-ui (mitcad#4282): Sketch1 (F1) on XY with a slanted line c1 from (10, 10) to (30, 20) (points p2, p3); free points p4 at (50, 40) and p5 at (70, 15), whose guides cross at (70, 40) and (50, 15); a free point p6 at (110, 90) that keeps those places away from the view's top right corner (the orientation cube) after a fit. Sketch2 (F2) on XY, for the Line tool's directions on the guides (mitcad#7599): p1 at (10, 10) and p2 at (110, 90) for the same fit; the lines' start points p3, p5, p7, p9 and p11 to p15; the points p4, p6, p8 and p10 whose guides they end on."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_line", "sketch": "F1", "start": [10, 10], "end": [30, 20]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [50, 40]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [70, 15]},
-  {"cmd": "sketch.add_point", "sketch": "F1", "at": [110, 90]}
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [110, 90]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [10, 10]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [110, 90]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [20, 70]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [40, 50]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [60, 20]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [80, 40]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [20, 30]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [40, 20]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [50, 60]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [70, 70]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [55, 30.15]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [20, 45]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [15, 58]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [15, 64]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [15, 76]}
 ]

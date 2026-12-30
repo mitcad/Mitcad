@@ -977,7 +977,6 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
       choiceInput(extent, name.isEmpty() ? QObject::tr("Extent") : QObject::tr("Extent %1").arg(name),
                   kExtents, kDistance)
           .withChoiceIcons(kExtentIcons)
-          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr("How far it goes; To Next stops at the first face ahead, without a pick"))
           .withVisible(extentShown)
           // The first side's negative Distance kept as Flip (mitcad#4566).
@@ -1100,7 +1099,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
   // No tooltip: the panel's row is its copy below, which gets its own.
   const InputDef startOffset = valueInput(kStartOffset, QObject::tr("Offset"), ValueKind::Length,
                                          QStringLiteral("0 mm"));
-  auto operations = operationInputs();
+  auto operations = areaOperationInputs(hasProfileFace);
   operations[0].onChange = [](CommandState& state, const CommandContext& model) {
     // A Cut in a sheet metal face starts with the sketch's cutouts
     // (mitcad#7363).
@@ -1177,7 +1176,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
                    {QStringLiteral("thin"), QStringLiteral("Thin Extrude")}},
                   QStringLiteral("solid"))
           .withChoiceIcons(kTypeIcons)
-          .withDropDownPreference() // mitcad#6089, as Start, Direction and Extent
           .withTooltip(QObject::tr("A solid of the profiles, or walls along their curves"))
           .withVisible(unlessCurvedAt(QStringLiteral("type"), QStringLiteral("solid"))),
       // A thin extrusion also takes sketch curves, open chains as well as
@@ -1224,6 +1222,9 @@ CommandDef extrudeCommand(const CommandContext& context) {
             followCurvedProfile(state, model, true);
             // Start drops Object for a body face or edges (mitcad#4784).
             keepOfferedStart(state);
+            // Operation drops New Bodies and New Components for a body face
+            // (mitcad#7513).
+            keepOfferedOperation(state, hasProfileFace(state));
           })
           .withMissingText([](const CommandState& state, const CommandContext& model) {
             const QString manual = manualProfilesNote(state);
@@ -1321,7 +1322,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("start"), QObject::tr("Start"), kStarts, QStringLiteral("profile_plane"))
           .withChoices(startChoices)
           .withChoiceIcons(kStartIcons)
-          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr(
               "Start away from the sketch plane, for example a solid on one side that does not touch the sketch"))
           .withVisible(unlessCurvedAt(QStringLiteral("start"), QStringLiteral("profile_plane")))
@@ -1400,7 +1400,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
       }(),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withChoiceIcons(kDirectionIcons)
-          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr("One Side, Two Sides with an extent each, or Symmetric: the same both ways"))
           .withVisible(unlessCurvedAt(QStringLiteral("direction"), kOneSide)),
       // Wrapped onto a cylinder or a cone (mitcad#473), as an emboss.
@@ -2203,7 +2202,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
                                                          : QString();
     return QStringLiteral("Added %1extrude (%2), distance %3%4%5%6%7")
         .arg(thinType ? QStringLiteral("thin ") : QString(),
-             label(kOperations, state.choice(QStringLiteral("operation"))), extent, wrapped, ofFace, offset, along);
+             label(kAreaOperations, state.choice(QStringLiteral("operation"))), extent, wrapped, ofFace, offset, along);
   };
   // A dragged distance or start offset shows the tool changed at once
   // while its exact preview computes (mitcad#636, ExtrudeDragProxy.hpp).
@@ -2253,7 +2252,7 @@ CommandDef revolveCommand(const CommandContext& context) {
   // occurrence of a linked or multiply placed component there only. A
   // revolution of a face, and a Cut saved without a scope, cut the bodies of
   // their own component (Local Bodies).
-  auto operations = operationInputs();
+  auto operations = areaOperationInputs(hasProfileFace);
   operations[0].onChange = [](CommandState& state, const CommandContext& model) {
     if (state.choice(QStringLiteral("operation")) == QStringLiteral("cut") &&
         !state.checked(QStringLiteral("cut_scope_legacy"))) {
@@ -2317,6 +2316,11 @@ CommandDef revolveCommand(const CommandContext& context) {
                 keepCurvesOrProfiles(state, picked, QStringLiteral("Revolve"));
               },
               false)
+          // Operation drops New Bodies and New Components for a body face
+          // (mitcad#7513).
+          .withOnChange([](CommandState& state, const CommandContext&) {
+            keepOfferedOperation(state, hasProfileFace(state));
+          })
           .withMissingText(crossingNote)
           .withWholeTexts() // mitcad#7368
           // A face alone, or profiles or curves (mitcad#868, ProfilePicks);
@@ -2739,7 +2743,7 @@ CommandDef revolveCommand(const CommandContext& context) {
     const QString offset =
         hasProfileFace(state) || hasProfileEdges(state) || ofCurves ? QString() : profileOffsetText(state);
     return QStringLiteral("Added revolve (%1), %2%3%4")
-        .arg(label(kOperations, state.choice(QStringLiteral("operation"))), extent, ofFace, offset);
+        .arg(label(kAreaOperations, state.choice(QStringLiteral("operation"))), extent, ofFace, offset);
   };
   return def;
 }

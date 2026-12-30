@@ -129,7 +129,9 @@ private:
   QString project() const { return m_host->projectFolder(); }
   void rebuildList();
   void showCurrent();
-  void edit(const QJsonObject& change, const QString& what, const QString& field = QString());
+  // `note`: what the window says once it is done (mitcad#7719).
+  void edit(const QJsonObject& change, const QString& what, const QString& field = QString(),
+            const QString& note = QString());
   // Asks where a new item goes (New, Duplicate); empty when not chosen.
   QString askWhere(QPushButton* anchor, const QString& what);
   // Selects the item `id` made in `place` and gives its Name the keyboard.

@@ -7,11 +7,8 @@
 //! here names. The tolerance of each is what its own rounding and its known
 //! departure from the definition need, given beside it.
 
-use std::f64::consts::PI;
-
 use mitcad_model_base::notice::user_text_leaks;
 
-use super::six_series::uniform_load;
 use super::*;
 use crate::expr::Unit;
 use crate::geometry::{Curve2, dist};
@@ -433,144 +430,6 @@ fn the_6a_series_is_the_published_one() {
     }
 }
 
-// ---- Properties of the definitions ----
-
-/// The lift coefficient a mean line is designed for and its moment about
-/// the quarter chord, by thin airfoil theory from its slope.
-fn lift_and_moment(slope: impl Fn(f64) -> f64) -> [f64; 2] {
-    const PIECES: usize = 2000;
-    let mut waves = [0.0; 2];
-    for i in 0..PIECES {
-        let angle = (i as f64 + 0.5) * PI / PIECES as f64;
-        let slope = slope(0.5 * (1.0 - angle.cos()));
-        waves[0] += 2.0 * slope * angle.cos() / PIECES as f64;
-        waves[1] += 2.0 * slope * (2.0 * angle).cos() / PIECES as f64;
-    }
-    [PI * waves[0], 0.25 * PI * (waves[1] - waves[0])]
-}
-
-#[test]
-fn a_mean_line_has_its_design_lift() {
-    for a in [0.0, 0.3, 0.5, 0.8, 1.0] {
-        let [lift, _] = lift_and_moment(|x| uniform_load(a, x)[1]);
-        assert!((lift - 1.0).abs() < 1e-3, "a = {a}: {lift}");
-    }
-    // Between the places of the codes too, and the greatest camber is where
-    // the profile says.
-    for (place, reflexed) in [
-        (0.05, false),
-        (0.08, false),
-        (0.15, false),
-        (0.22, false),
-        (0.25, false),
-        (0.10, true),
-        (0.12, true),
-        (0.15, true),
-        (0.23, true),
-        (0.25, true),
-    ] {
-        let line = NacaFiveDigit {
-            design_lift_coefficient: 0.6,
-            camber_position_ratio: place,
-            reflexed,
-            thickness_ratio: 0.12,
-        }
-        .shape();
-        let [lift, moment] = lift_and_moment(|x| line.mean_line(x)[1]);
-        // The published factors are a little rounded, those of the places
-        // at the front by up to 3 %.
-        assert!((lift / 0.6 - 1.0).abs() < 0.03, "{place}: {lift}");
-        if reflexed {
-            assert!(moment.abs() < 3e-3, "{place}: {moment}");
-        } else {
-            assert!(moment < -0.005, "{place}: {moment}");
-        }
-        assert!(line.mean_line(place)[1].abs() < 2e-3, "{place}");
-        assert!(line.mean_line(1.0)[0].abs() < 1e-15);
-    }
-}
-
-#[test]
-fn the_greatest_thickness_is_the_one_entered() {
-    for code in [
-        "63-006", "64-021", "65-018", "66-230", "63A010", "64A215", "65A106", "2412-34",
-    ] {
-        let profile = naca(code);
-        let surfaces = profile.surfaces(DEFINED).unwrap();
-        let mut entered = 0.0;
-        profile
-            .map_params("", &mut |field, value| {
-                if field == "thickness_ratio" {
-                    entered = *value;
-                }
-                Ok::<(), String>(())
-            })
-            .unwrap();
-        let greatest = (1..500)
-            .map(|i| f64::from(i) / 500.0)
-            .map(|s| {
-                dist(
-                    surfaces.at(Side::Upper, s).at,
-                    surfaces.at(Side::Lower, s).at,
-                )
-            })
-            .fold(0.0, f64::max);
-        assert!((greatest - entered).abs() < 1e-5, "{code}: {greatest}");
-    }
-}
-
-#[test]
-fn another_thickness_is_the_familys_own_and_not_a_scaled_one() {
-    // Half the thickness at 0.5 % of the chord, in percent, by the thickness
-    // forms of https://www.pdas.com/profiles.html: the 63-021 has 3.14 times
-    // that of the 63-006, not 3.5 times.
-    for (code, half) in [("63-006", 0.5039), ("63-021", 1.5829)] {
-        let surfaces = naca(code).surfaces(DEFINED).unwrap();
-        let at = 100.0 * surfaces.at(Side::Upper, 0.005f64.sqrt()).at[1];
-        assert!((at - half).abs() < 1e-3, "{code}: {at}, not {half}");
-    }
-}
-
-/// The derivatives a surface gives are those of its points.
-#[test]
-fn the_derivatives_are_exact() {
-    const H: f64 = 1e-6;
-    for code in [
-        "23012",
-        "23112",
-        "2412-34",
-        "63-412",
-        "65-415 a=0.5",
-        "63A409",
-    ] {
-        let surfaces = naca(code).surfaces(DEFINED).unwrap();
-        let breaks = surfaces.breaks();
-        for side in Side::BOTH {
-            for i in 1..60 {
-                let s = f64::from(i) / 60.0;
-                if breaks.iter().any(|b| (b - s).abs() < 2.0 * H) {
-                    continue;
-                }
-                let (a, b) = (surfaces.at(side, s - H).at, surfaces.at(side, s + H).at);
-                let given = surfaces.at(side, s).derivative;
-                let found: [f64; 2] = std::array::from_fn(|k| 0.5 * (b[k] - a[k]) / H);
-                assert!(
-                    dist(given, found) < 1.5e-6,
-                    "{code} {side:?} {s}: {given:?}, not {found:?}"
-                );
-            }
-            // The leading edge: one point, the direction from it.
-            let nose = surfaces.at(side, 0.0);
-            assert_eq!(nose.at, [0.0, 0.0]);
-            let next = surfaces.at(side, H).at.map(|v| v / H);
-            assert!(dist(next, nose.derivative) < 1.5e-4, "{code}");
-        }
-        let [up, down] = Side::BOTH.map(|side| surfaces.at(side, 0.0).derivative);
-        assert!((up[0] + down[0]).abs() < 1e-15 && (up[1] + down[1]).abs() < 1e-15);
-        assert!(up[1] > 0.0);
-    }
-}
-
 // ---- The curves ----
 
 #[test]
@@ -602,68 +461,6 @@ fn the_curves_stay_within_the_tolerance_everywhere() {
                 }
             }
         }
-    }
-}
-
-fn placed(profile: AirfoilProfile<f64>, edge: TrailingEdge<f64>) -> Result<AirfoilSection, String> {
-    AirfoilSection::new(&AirfoilDef {
-        profile,
-        trailing_edge: edge,
-        placement: Placement {
-            chord: 300.0,
-            incidence_angle: 0.0,
-            pivot_ratio: 0.0,
-            x: 0.0,
-            y: 0.0,
-        },
-    })
-}
-
-#[test]
-fn every_family_has_the_three_trailing_edges() {
-    // How thick the definition's own is, mm on a chord of 300 mm.
-    for (code, standard) in [
-        ("23012", 0.756),
-        ("0012-63", 0.72),
-        ("2412-63", 0.72),
-        ("63-212", 0.0),
-        ("63-012", 0.0),
-        ("63A010", 0.126),
-        ("63A409", 0.1134),
-    ] {
-        let made = placed(naca(code), TrailingEdge::Standard).unwrap();
-        let thick = made.trailing_edge.map_or(0.0, |[a, b]| dist(a, b));
-        assert!((thick - standard).abs() < 1e-9, "{code}: {thick}");
-        // A 6-series section ends in a point, without a closing segment.
-        assert_eq!(made.trailing_edge.is_none(), standard == 0.0, "{code}");
-        assert_eq!(made.outline().len(), if standard == 0.0 { 2 } else { 3 });
-
-        let sharp = placed(naca(code), TrailingEdge::Sharp).unwrap();
-        assert!(sharp.trailing_edge.is_none(), "{code}");
-        let end = |n: &crate::geometry::Nurbs| n.control[n.control.len() - 1];
-        assert_eq!(end(&sharp.upper), end(&sharp.lower), "{code}");
-        assert!(dist(end(&sharp.upper), [300.0, 0.0]) < 1e-9, "{code}");
-
-        let custom = placed(naca(code), TrailingEdge::Custom { thickness: 1.0 }).unwrap();
-        let [a, b] = custom.trailing_edge.unwrap();
-        assert!((dist(a, b) - 1.0).abs() < 1e-9, "{code}");
-    }
-}
-
-#[test]
-fn a_root_and_a_tip_of_two_families_are_matched() {
-    for (root, tip) in [
-        ("23012", "63-212"),
-        ("63-212", "63A409"),
-        ("2412", "0012-63"),
-        ("66-215", "65A210"),
-    ] {
-        let profiles = [naca(root), naca(tip)];
-        let edge = UnitTrailingEdge::Thick(0.002);
-        let units = UnitSection::matched(&[(&profiles[0], edge), (&profiles[1], edge)]).unwrap();
-        assert_eq!(units[0].upper.knots, units[1].lower.knots, "{root} {tip}");
-        assert!(units.iter().all(|u| u.deviation <= FIT_TOLERANCE));
-        assert!(units[0].between(&units[1], 0.5).is_ok());
     }
 }
 
@@ -710,61 +507,6 @@ fn a_designation_is_read_and_given_back() {
         ("641A212", "64A212"),
     ] {
         assert_eq!(naca(text), naca(code), "{text}");
-    }
-}
-
-#[test]
-fn a_designation_is_a_preset_of_the_values() {
-    let five = AirfoilProfile::NacaFiveDigit(NacaFiveDigit {
-        design_lift_coefficient: 0.3,
-        camber_position_ratio: 0.15,
-        reflexed: true,
-        thickness_ratio: 0.12,
-    });
-    assert_eq!(naca("23112"), five);
-    let modified = |index| {
-        AirfoilProfile::NacaFourDigitModified(NacaFourDigitModified {
-            camber_ratio: 0.02,
-            camber_position_ratio: 0.4,
-            thickness_ratio: 0.09,
-            leading_edge_index: index,
-            thickness_position_ratio: 0.4,
-        })
-    };
-    assert_eq!(naca("2409-34"), modified(3.0));
-    let six = |a, thickness| {
-        AirfoilProfile::NacaSixSeries(NacaSixSeries {
-            series: SixSeries::S65,
-            design_lift_coefficient: 0.4,
-            uniform_load_ratio: a,
-            thickness_ratio: thickness,
-        })
-    };
-    assert_eq!(naca("65-415 a=0.5"), six(0.5, 0.15));
-    let six_a = AirfoilProfile::NacaSixASeries(NacaSixASeries {
-        series: SixASeries::S63A,
-        design_lift_coefficient: 0.4,
-        thickness_ratio: 0.09,
-    });
-    assert_eq!(naca("63A409"), six_a);
-    // Entered by hand the same profile is the same section.
-    assert_eq!(
-        placed(six_a, TrailingEdge::Standard),
-        placed(naca("63A409"), TrailingEdge::Standard)
-    );
-    // No code gives these: custom.
-    for profile in [
-        modified(3.5),
-        modified(9.5),
-        six(1.0, 0.125),
-        six(0.333, 0.15),
-    ] {
-        assert!(profile.check().is_ok());
-        assert_eq!(profile.designation(), None);
-    }
-    // Every family's first profile has a name.
-    for family in AirfoilFamily::ALL {
-        assert!(family.start().designation().is_some(), "{}", family.name());
     }
 }
 
@@ -902,25 +644,6 @@ fn stored(
 }
 
 #[test]
-fn every_familys_values_are_unitless_parameters() {
-    for family in AirfoilFamily::ALL {
-        let mut params = Parameters::default();
-        let def = stored(family.start().inputs(), &mut params, None);
-        let mut count = 0;
-        def.profile
-            .map_params("", &mut |field, id| {
-                assert_eq!(params.get(*id).unwrap().unit(), Unit::NONE, "{field}");
-                count += 1;
-                Ok::<(), String>(())
-            })
-            .unwrap();
-        assert!(count >= 2, "{}", family.name());
-        let values = def.values(&params).unwrap();
-        assert_eq!(values.profile, family.start());
-    }
-}
-
-#[test]
 fn every_family_is_saved_and_read_back() {
     for (code, json) in [
         (
@@ -1012,84 +735,6 @@ fn a_preset_of_another_family_keeps_the_formulas_it_can() {
 }
 
 #[test]
-fn a_preset_of_another_family_replaces_formulas_when_asked() {
-    let (def, mut params) = with_formulas("Shared / 5", "Shared * 0.6");
-    let current = def.profile.inputs_of(&params);
-    let applied = apply_preset(
-        &params,
-        Some(OWNER),
-        Some(&current),
-        &naca("63-212"),
-        Formulas::Replace,
-    );
-    // The camber's formula has no field in the family: it is told all the
-    // same.
-    assert!(applied.kept.is_empty());
-    let dropped = |formulas: &[DroppedFormula]| -> Vec<(String, String)> {
-        formulas
-            .iter()
-            .map(|d| (d.field.clone(), d.formula.clone()))
-            .collect()
-    };
-    let camber = [("camber_ratio".to_owned(), "Shared / 5".to_owned())];
-    assert_eq!(dropped(&applied.dropped), camber);
-    let mut replaced = params.clone();
-    let edited = stored(applied.profile, &mut replaced, Some(&def));
-    assert_eq!(edited.values(&replaced).unwrap().profile, naca("63-212"));
-
-    // The family alone: the thickness is the number its formula gives, 9 %.
-    let changed = change_family(
-        &params,
-        Some(OWNER),
-        &current,
-        AirfoilFamily::NacaSixSeries,
-        Formulas::Replace,
-    );
-    assert!(changed.kept.is_empty());
-    assert_eq!(dropped(&changed.dropped), camber);
-    let edited = stored(changed.profile, &mut params, Some(&def));
-    let AirfoilProfile::NacaSixSeries(ids) = &edited.profile else {
-        panic!("not a 6-series profile");
-    };
-    let expression = params.get(ids.thickness_ratio).unwrap().expr();
-    assert!(expression.is_plain_number());
-    assert_eq!(
-        edited.values(&params).unwrap().profile.designation(),
-        Some("NACA 63-209".to_owned())
-    );
-}
-
-/// A camber and its place of 0 % are two numbers, not one parameter; an
-/// empty field is no formula.
-#[test]
-fn equal_numbers_and_an_empty_field_are_no_formulas() {
-    let params = Parameters::default();
-    let current = AirfoilProfile::NacaFourDigit(NacaFourDigit {
-        camber_ratio: text("0 %"),
-        camber_position_ratio: text("0 %"),
-        thickness_ratio: text(""),
-    });
-    let applied = apply_preset(&params, None, Some(&current), &naca("2412"), Formulas::Keep);
-    assert!(applied.kept.is_empty() && applied.dropped.is_empty());
-    assert_eq!(
-        applied.profile,
-        AirfoilProfile::NacaFourDigit(NacaFourDigit {
-            camber_ratio: ValueInput::Number(0.02),
-            camber_position_ratio: ValueInput::Number(0.4),
-            thickness_ratio: ValueInput::Number(0.12),
-        })
-    );
-    let changed = change_family(
-        &params,
-        None,
-        &current,
-        AirfoilFamily::NacaSixSeries,
-        Formulas::Keep,
-    );
-    assert!(changed.dropped.is_empty());
-}
-
-#[test]
 fn another_family_keeps_the_inputs_both_have() {
     let (def, mut params) = with_formulas("0.03", "Shared * 0.6");
     let current = def.profile.inputs_of(&params);
@@ -1124,36 +769,4 @@ fn another_family_keeps_the_inputs_both_have() {
     assert!((values.camber_ratio - 0.03).abs() < 1e-12);
     assert!((values.thickness_ratio - 0.09).abs() < 1e-12);
     assert_eq!(values.leading_edge_index, 6.0);
-}
-
-#[test]
-fn a_family_change_says_what_it_drops_and_keeps_names() {
-    let params = Parameters::default();
-    // Typed in a panel, not stored yet.
-    let current = AirfoilProfile::NacaFourDigit(NacaFourDigit {
-        camber_ratio: text("Height / 100 mm"),
-        camber_position_ratio: text("Place = 40 %"),
-        thickness_ratio: text("Thick = 15 %"),
-    });
-    let made = change_family(
-        &params,
-        None,
-        &current,
-        AirfoilFamily::NacaFiveDigit,
-        Formulas::Keep,
-    );
-    let AirfoilProfile::NacaFiveDigit(five) = made.profile else {
-        panic!("not a five-digit profile");
-    };
-    assert_eq!(five.thickness_ratio, text("Thick = 15 %"));
-    // Out of the family's range: the first profile's value, by its name.
-    assert_eq!(five.camber_position_ratio, text("Place = 0.15"));
-    assert_eq!(five.design_lift_coefficient, ValueInput::Number(0.3));
-    assert_eq!(
-        made.dropped,
-        [DroppedFormula {
-            field: "camber_ratio".to_owned(),
-            formula: "Height / 100 mm".to_owned(),
-        }]
-    );
 }

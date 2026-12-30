@@ -271,8 +271,13 @@ impl<K: Kernel> Document<K> {
                     })
                     .map(|(uid, shape)| (*uid, shape.value.clone()))
                     .collect();
-                let found = crate::features::sketch::sketch_face(&self.kernel, face, shapes)
-                    .map_err(fail)?;
+                let found = crate::features::sketch::sketch_face(
+                    &self.kernel,
+                    crate::features::cut_walls::CutWalls::of(Some(&self.result.sheets)),
+                    face,
+                    shapes,
+                )
+                .map_err(fail)?;
                 let datum = self
                     .resolve_plane(&GeomRef::Face {
                         body: found.body,

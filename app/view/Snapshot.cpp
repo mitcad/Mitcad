@@ -262,8 +262,12 @@ QImage OcctViewer::snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, con
   if (direction != nullptr) {
     *direction = m_view->Camera()->Direction();
   }
+  // Drawn about the group the frame's camera looks at, as a frame of the
+  // view is (mitcad#7100): the view may look at another one.
+  followViewGroup();
   QImage image = snapshot(size, false, false);
   m_view->Camera()->Copy(own);
+  followViewGroup();
   m_view->Invalidate();
   update();
   return image;

@@ -52,6 +52,9 @@ struct OrderLeftOut {
   QString partNumber;
   QString why; // in words
   QStringList parts;
+  // The machining codes a profile cut to length is ordered with
+  // (mitcad#7472): "4 × D17", one each.
+  QStringList codes;
 };
 
 struct OrderSupplierChoice {

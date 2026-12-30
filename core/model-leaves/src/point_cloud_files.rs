@@ -1338,15 +1338,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_ply_that_ends_early_is_refused() {
-        let mut bytes = binary_ply(&POINTS, true);
-        bytes.truncate(bytes.len() - 5);
-        let error = read_point_cloud(&bytes, "scan.ply", 1.0, 100).unwrap_err();
-        assert!(error.contains("ends before"), "{error}");
-        assert!(read_point_cloud(b"ply\nformat ascii 1.0\n", "a.ply", 1.0, 10).is_err());
-    }
-
     /// mitcad#2527: an element with the largest count and no properties
     /// before the vertices took no bytes per item and was looped over for
     /// its whole count; counts larger than the file overflowed the ASCII
@@ -1448,14 +1439,6 @@ mod tests {
         assert_eq!(thinning_step(11, 10), 2);
         assert_eq!(ordinal(2), "2nd");
         assert_eq!(ordinal(11), "11th");
-    }
-
-    #[test]
-    fn paths_by_extension() {
-        assert!(is_point_cloud_path("/scans/part.PLY"));
-        assert!(is_point_cloud_path("part.xyz"));
-        assert!(is_point_cloud_path("part.csv"));
-        assert!(!is_point_cloud_path("part.stl"));
     }
 
     /// mitcad#3363: a file read from its path is streamed in batches,

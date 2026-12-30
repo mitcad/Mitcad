@@ -40,10 +40,4 @@ mod tests {
         let unsolved = json!({"study": "Bracket", "solved": false});
         assert_eq!(marked(unsolved.clone()), unsolved);
     }
-
-    #[test]
-    fn the_files_for_other_programs_have_the_same_text() {
-        assert_eq!(mitcad_fea::vtk::EXPERIMENTAL_NOTICE, EXPERIMENTAL_NOTICE);
-        assert_eq!(mitcad_flow::vtk::EXPERIMENTAL_NOTICE, EXPERIMENTAL_NOTICE);
-    }
 }

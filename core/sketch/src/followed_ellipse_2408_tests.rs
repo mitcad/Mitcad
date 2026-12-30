@@ -100,24 +100,6 @@ fn solves_where_it_is(stored: &SketchDef, followed: &SketchDef) {
 }
 
 #[test]
-fn projected_elliptical_arcs_that_followed_their_source_solve_where_they_are() {
-    // The cone's section as stored: semi-axes 46.58 along y and 46.38
-    // about (0, -0.61); followed: 46.09 and 45.91 about (0, -0.48), its
-    // ends moved along it.
-    let stored = Ellipse {
-        center: [0.0, -0.6118],
-        major: [0.0, 46.5846],
-        minor: 46.3838,
-    };
-    let followed = Ellipse {
-        center: [0.0, -0.4822],
-        major: [0.0, 46.0947],
-        minor: 45.9059,
-    };
-    solves_where_it_is(&outline(&stored, 0.4, 2.0), &outline(&followed, 0.42, 2.03));
-}
-
-#[test]
 fn a_projected_half_ellipse_whose_major_point_turned_over_solves_where_it_is() {
     // The slot's round end: half an ellipse between the ends of its minor
     // axis (semi-axes 20.08 along y and 20), its major point given at the

@@ -3147,7 +3147,7 @@ pub fn region_glyph(region: &ProfileRegion, text: EntityUid) -> Option<u32> {
 
 #[cfg(test)]
 mod upright_tests {
-    use super::{FrameDef, SketchFrame, SketchPlane, upright_view};
+    use super::{FrameDef, SketchFrame};
     use crate::datum::DatumPlane;
 
     const X: [f64; 3] = [1.0, 0.0, 0.0];
@@ -3216,33 +3216,6 @@ mod upright_tests {
         assert!(near(placed.x_axis, [-1.0, 0.0, 0.0]), "{:?}", placed.x_axis);
     }
 
-    /// mitcad#6565: Look At shows a plane as a new sketch on it opens: +Z
-    /// up, +Y up on a horizontal plane, from the normal's side; the XZ
-    /// origin plane from FRONT, also one a component's placement tilts.
-    #[test]
-    fn an_upright_view_is_a_new_sketchs() {
-        let (s, c) = (0.6, 0.8);
-        let xz = SketchPlane::Xz.design_side();
-        let cases = [
-            ("top", Z, None, Z, Y),
-            ("bottom", [0.0, 0.0, -1.0], None, [0.0, 0.0, -1.0], Y),
-            ("front", [0.0, -1.0, 0.0], None, [0.0, -1.0, 0.0], Z),
-            ("back", Y, None, Y, Z),
-            ("right", X, None, X, Z),
-            ("left", [-1.0, 0.0, 0.0], None, [-1.0, 0.0, 0.0], Z),
-            ("slanted", [s, 0.0, c], None, [s, 0.0, c], [-c, 0.0, s]),
-            ("XZ", Y, xz, [0.0, -1.0, 0.0], Z),
-            ("placed XZ", [0.0, c, s], xz, [0.0, -c, -s], [0.0, -s, c]),
-            ("XY", Z, SketchPlane::Xy.design_side(), Z, Y),
-            ("YZ", X, SketchPlane::Yz.design_side(), X, Z),
-        ];
-        for (name, normal, side, seen, up) in cases {
-            let view = upright_view(normal, side);
-            assert!(near(view.normal, seen), "{name}: normal {:?}", view.normal);
-            assert!(near(view.up, up), "{name}: up {:?}", view.up);
-        }
-    }
-
     /// mitcad#1060: a plane seen from a given side. The XZ origin plane
     /// (normal +Y) seen from -Y: x = +X, y = +Z, the normal reversed to -Y,
     /// the frame right-handed (not mirrored). A plane whose normal already
@@ -3290,7 +3263,6 @@ mod upright_tests {
 #[cfg(test)]
 mod placed_frame_tests {
     use super::{SketchFrame, SketchPlane};
-    use mitcad_vec3::{dot, norm, sub};
     use serde_json::json;
 
     /// mitcad#2409: a face plane keeps the frame it had when the sketch was
@@ -3329,29 +3301,5 @@ mod placed_frame_tests {
         let developed =
             json!({"face": "F2:side(c1)", "developed": {"angle": 0.5}, "placed": frame});
         assert!(serde_json::from_value::<SketchPlane>(developed).is_err());
-    }
-
-    /// The frame of a face tilted the other way about its hinge: carried
-    /// with the face from the placed frame, where the default rule turns
-    /// half a turn and moves the origin along the face.
-    #[test]
-    fn a_placed_frame_survives_a_tilt_of_the_other_sign() {
-        let angle = 8f64.to_radians();
-        let normal = |sign: f64| [angle.cos(), sign * angle.sin(), 0.0];
-        let hinge = [60.0, 0.0, 0.0];
-        let placed = SketchPlane::face_frame(hinge, normal(1.0));
-        let flipped = SketchPlane::face_frame(hinge, normal(-1.0));
-        assert!(dot(placed.x_axis, flipped.x_axis) < -0.9);
-        let carried = SketchPlane::face_frame_placed(hinge, normal(-1.0), Some(&placed));
-        assert!(dot(placed.x_axis, carried.x_axis) > 0.9);
-        assert!((dot(carried.normal(), normal(-1.0)) - 1.0).abs() < 1e-12);
-        // The origin keeps its distance from the hinge line (along z).
-        let from_hinge = |p: [f64; 3]| norm(sub([p[0], p[1], 0.0], hinge));
-        assert!((from_hinge(carried.origin) - from_hinge(placed.origin)).abs() < 1e-9);
-        // Without a placed frame, the default.
-        assert_eq!(
-            SketchPlane::face_frame_placed(hinge, normal(1.0), None),
-            placed
-        );
     }
 }

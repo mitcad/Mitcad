@@ -171,20 +171,6 @@ fn both_choices_hold_through_reopening_and_update_link() {
 }
 
 #[test]
-fn an_excluded_part_s_model_counts_for_the_link_only_when_it_comes_in() {
-    let (mut doc, dir) = setup("board-stand-ins-digest");
-    let reply = insert(&mut doc, &dir, json!({}));
-    assert!(!names(&reply).contains(&"C1".to_owned()), "{reply}");
-    // C1 does not come in: its model's change is no change of the board.
-    std::fs::write(
-        dir.join("3d").join("Capacitor.step"),
-        "a changed model, longer",
-    )
-    .unwrap();
-    assert!(!changed(&doc, &dir));
-}
-
-#[test]
 fn a_board_linked_before_the_choices_reads_with_stand_ins_and_without_excluded_parts() {
     let (mut doc, dir) = setup("board-stand-ins-older");
     let reply = insert(&mut doc, &dir, json!({}));

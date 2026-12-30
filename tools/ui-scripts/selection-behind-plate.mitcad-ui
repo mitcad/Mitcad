@@ -243,12 +243,15 @@ timeline-leave
 expect-timeline-hover none
 wait-idle
 
-# 5. The hover of a step whose faces are on two bodies: no one body's number
-# for its lines, its tint in sight takes part as that of one body (the log's
+# 5. The hover of a step whose faces are on two bodies: its lines take part
+# by each body's own number (mitcad#7107; its x-ray's opaque outline lies over
+# them, so the log tells), its tint in sight as that of one body (the log's
 # line; none did before), and lies over the first of its bodies from below.
 mark
 hover-logged '^Timeline Extrude3 at '
 wait-log '^Timeline hover highlighted: F6 ' 20
+wait-log '^View highlights on bodies: F6[.]b0, F6[.]b1$' 20
+wait-log '^View highlight lines against other bodies: at the faces. own depth$' 20
 wait-log '^View fills against other bodies: at the faces. own depth$' 20
 wait-idle
 expect-view-point-pixel 1000,1200,-50 share '${belowTwo}' Hover 0.4 1.1

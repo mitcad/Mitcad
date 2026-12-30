@@ -16,7 +16,7 @@
 # from Plane or Face (its Offset kept) and Coordinate System do the same
 # (mitcad#5784), and Cancel in the run they opened keeps what was added; an
 # edit offers no Shift-click, and Points from Coordinates keeps OK's plain
-# tooltip. In the Docked layout, then in the Floating one.
+# tooltip. In the Floating layout (Docked in this test's twin).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construct-batch-test.sh
@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-construct-batch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-construct-batch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/construct-batch.mitcad-ui
@@ -60,5 +60,8 @@ run() {
 if ui_layout_part docked; then
   run docked
 fi
-run floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run floating --chrome=floating
+fi
 ui_finish 'UI construction batches'

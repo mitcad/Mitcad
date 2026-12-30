@@ -92,6 +92,7 @@ impl<K: Kernel> Document<K> {
         // Not the saved file's: modified until saved, also after an undo
         // back to the state that was saved.
         self.saved_revision = None;
+        self.opened_renamed = None;
         self.state_changed();
         Ok(true)
     }

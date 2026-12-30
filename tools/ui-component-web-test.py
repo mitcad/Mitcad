@@ -16,7 +16,10 @@ MitCad at rest (mitcad#5745): its processor time over 3 s without the
 driver's ticks, the main thread's and the process's, before the browser's
 first opening, on its start page and with its window closed (twice)
 stays under REST_MAIN_LIMIT_MS and REST_PROCESS_LIMIT_MS; the check's log
-prints each rest and the browser loop's wake-ups and main loop turns.
+prints each rest and the browser loop's wake-ups and main loop turns. The
+message band's message is closed before a rest (quiet_band, mitcad#8078).
+A run that fails says how MitCad ended, the steps that failed and the same
+rests in the check's log, which a second run of the test leaves as it is.
 
 With tutorial, a test of its own: a tutorial beside Component from Web
 (tutorial_workflow).
@@ -48,6 +51,12 @@ import ui_web_profile
 # No helper process of the web browser ended on a signal
 # (tools/ui_web_helpers.py, mitcad#6810).
 import ui_web_helpers
+# The run's files on the test's own host, the logs copied to the output
+# folder (tools/ui_web_work.py, mitcad#7595).
+import ui_web_work
+# Not the user's session logs and libraries (tools/ui_own_folders.py,
+# mitcad#7812).
+from ui_own_folders import own_folders
 
 STEP = "6494K13_NO THREADS_Bearing.step"
 PINS = ("PA100_pin.step", "PB200_pin.step")
@@ -78,7 +87,12 @@ LOOP_REGULAR = "[0-9]+ work call\\(s\\) in [0-9]+ ms \\([0-9]+ asked for, ([0-9]
 # deferred work of its own (LOOP_REST_MS's note) and stay far under a
 # whole core. On Linux fourteen rests in two checks used 1 to 67 ms of the
 # main thread and 1 to 542 ms of the process; the other platforms keep wider
-# limits, their values not collected yet.
+# limits, their values not collected yet. The process's limit is for threads
+# of MitCad and the engine that work on their own, so nothing may be drawn
+# during a rest (quiet_band): the rests in which nothing was drawn used 5 to
+# 72 ms, and one with a single frame of the 3D view 438, 1088 and 1474 ms in
+# three runs, nearly all of it in the software renderer's threads
+# (mitcad#8078).
 REST_MAIN_LIMIT_MS = 400 if sys.platform.startswith("linux") else 1200
 REST_PROCESS_LIMIT_MS = 1200 if sys.platform.startswith("linux") else 2400
 # The tutorial beside Component from Web (tutorial_workflow): a page of the
@@ -102,7 +116,8 @@ console.log('mitcad:tutorial:beside the web loaded');
 # settle too, on every host. The steps wait for the log's lines, the widgets
 # and the model; the "nothing happens" windows (sleep) and the rests (rest)
 # are steps of their own and as long as before. The tests that take
-# environment_for() keep the driver's default; the caller's own values win.
+# environment_for() keep the driver's default, except the installation's
+# (ui-component-web-update-test.py install); the caller's own values win.
 PACING = {"MITCAD_TEST_STEP_MS": "10", "MITCAD_TEST_SETTLE_MS": "50"}
 # A new untitled design in a window of its own (the open one is modified):
 # New Design asks for the preset every time in the test's fresh profile.
@@ -219,6 +234,23 @@ def start_server(directory):
     return server
 
 
+def quiet_band():
+    """The message shown in the message band closed with its close button,
+    and the view drawn without it (mitcad#8078). A message goes by itself
+    after 6 s, which lays the window out again and draws the whole 3D view
+    once: "Command canceled." of the last download's Move went in the middle
+    of the second closed window's rest in all three runs read, and the software
+    renderer's threads, one a core, used up to 1.4 s for that frame. The
+    steps go to the main window. With no message shown they do nothing."""
+    return [
+        "invoke-widget messageBandClose click",
+        "expect-widget-property messageBandClose visible false",
+        # The layout and the frame: they were done 0.3 s after the message
+        # had gone.
+        "sleep 1000",
+    ]
+
+
 def rest(name):
     """MitCad at rest over LOOP_REST_MS without the driver's ticks
     (mitcad#5745): its processor time, the main thread's and the whole
@@ -241,6 +273,7 @@ def workflow(port):
         "wait-idle",
         "capture-undo-depth before",
         # The design at rest before the browser's first opening (mitcad#5745).
+        *quiet_band(),
         *rest("beforeopen"),
         "mark",
         "command insert.component_web",
@@ -404,7 +437,8 @@ def rest_and_reopen(port):
     host = "http://127\\.0\\.0\\.1:%d" % port
     address = "http://127.0.0.1:%d/index.html" % port
     step = STEP.replace(".", "\\.")
-    lines = []
+    # The message of the Move cancelled last, before both rests below.
+    lines = quiet_band()
     for _ in range(2):
         lines += [
             "focus-dialog '^Component from Web$'",
@@ -563,6 +597,7 @@ def tutorial_workflow(port, source):
         "mark",
         "invoke-widget tutorialPage clickLink 'Say hello'",
         "expect-log '^Tutorial page says: hello 1$' 30",
+        *quiet_band(),
         *rest("besidetutorial"),
         "mark",
         "invoke-widget tutorialPage clickLink 'Say hello'",
@@ -619,6 +654,7 @@ def tutorial_workflow(port, source):
         "invoke-widget componentBrowser close",
         "expect-log '^Component browser loop \\(window open\\): ' 10",
         "focus-main",
+        *quiet_band(),
         *rest("lastclosed"),
         "quit",
     ]
@@ -628,13 +664,15 @@ def tutorial_workflow(port, source):
 PROCESS_TIME = re.compile(r"^TestDriver: process time ([a-z]+): ([0-9]+) ms in ([0-9]+) ms, main thread ([0-9]+) ms$")
 LOOP_TURNS = re.compile(r"^Component browser loop \(([^)]*)\): .*?MitCad's processor time ([0-9]+|unknown)"
                         r"(?: ms)?; .*?Qt's main event loop woken ([0-9]+) time\(s\)"
-                        r"(?:; Qt's main loop turned ([0-9]+) time\(s\))?")
+                        r"(?:; Qt's main loop turned ([0-9]+) time\(s\))?"
+                        r"(?:; the busiest threads: ([^;]*))?")
 
 
 def rest_summary(text, run_name):
     """The rests' processor times and the browser loop's reports' wake-ups
     and main loop turns (mitcad#5745), printed for the check's log: the
-    before and after of the busy main loop. The driver's own lines of the
+    before and after of the busy main loop, and the threads that used the
+    most of the time (Linux, mitcad#8078). The driver's own lines of the
     steps over 1 s too, as they are: the check's table of slow steps
     (tools/testrun/src/slow_steps.rs) and so the check history read them
     (mitcad#7275)."""
@@ -649,21 +687,29 @@ def rest_summary(text, run_name):
             continue
         match = LOOP_TURNS.match(line)
         if match:
-            print("%s: browser loop (%s): MitCad %s ms, Qt's main loop woken %s times, turned %s times"
-                  % (run_name, match.group(1), match.group(2), match.group(3), match.group(4) or "(not counted)"))
+            print("%s: browser loop (%s): MitCad %s ms, Qt's main loop woken %s times, turned %s times%s"
+                  % (run_name, match.group(1), match.group(2), match.group(3), match.group(4) or "(not counted)",
+                     "; the busiest threads: " + match.group(5) if match.group(5) else ""))
     for line in text.splitlines():
         if line.startswith("Component browser: main loop: "):
             print("%s: %s" % (run_name, line))
 
 
-def run_tutorial(app, directory, port, qt_bin=None, component=None):
-    """The run of tutorial_workflow, with a browsing profile, downloads and
-    settings of its own in <output>/with-tutorial and the page server of
-    `tutorial`."""
-    folder = directory / "with-tutorial"
-    folder.mkdir(exist_ok=True)
-    ui_web_profile.fresh(folder / "profile")
-    shutil.rmtree(folder / "downloads", ignore_errors=True)
+def check_end(code, text, run_name, log_path):
+    """An error when the run did not come to its quit with exit code 0 and
+    no failed step: it says how MitCad ended and which steps failed, after
+    the rests (mitcad#8078). The run's log alone does not keep them: the
+    test runner may run a failed test once more, and that run's log takes
+    its place."""
+    failed = ui_web_helpers.failure(code, text)
+    if failed:
+        rest_summary(text, run_name)
+        raise RuntimeError("%s: the UI workflow failed: %s (%s)" % (run_name, failed, log_path))
+
+
+def run_tutorial(app, folder, output, port, qt_bin=None, component=None):
+    """The run of tutorial_workflow with its files in `folder`, on the page
+    server of `tutorial`; its log is copied to `output`."""
     with tempfile.TemporaryDirectory(prefix="tutorial-", dir=folder) as temporary:
         temporary = Path(temporary)
         source = prepare_tutorial(temporary)
@@ -684,12 +730,10 @@ def run_tutorial(app, directory, port, qt_bin=None, component=None):
             result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
                                     env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=360)
         text = log_path.read_text(encoding="utf-8", errors="replace")
-        if (result.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
-                or "TestDriver: quit" not in text):
-            raise RuntimeError("Component from Web beside a tutorial failed: " + str(log_path))
+        check_end(result.returncode, text, "Component from Web beside a tutorial", output / log_path.name)
         check_clean_end(text)
         rest_summary(text, "beside a tutorial")
-        ui_web_helpers.check(text, started, log_path)
+        ui_web_helpers.check(text, started, output / log_path.name)
     downloads = folder / "downloads"
     left = [str(path) for path in downloads.rglob("*")] if downloads.exists() else []
     if left:
@@ -778,6 +822,7 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
         environment["PATH"] = qt_bin + os.pathsep + environment.get("PATH", "")
     for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
         environment["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
+    own_folders(environment, temporary, directory)
     environment.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en",
                        MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
                        # The browser loop's reports name the main thread's
@@ -797,10 +842,9 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
     return environment
 
 
-def run(app, cli, directory, qt_bin=None, component=None):
-    directory = Path(directory).resolve()
+def run_in(app, cli, directory, output, qt_bin, component):
+    """The run with its files in `directory`; its log is copied to `output`."""
     prepare(cli, directory, environment_for(directory, directory, qt_bin))
-    (directory / "server.log").unlink(missing_ok=True)
     server = start_server(directory)
     try:
         script = directory / "web.mitcad-ui"
@@ -814,15 +858,19 @@ def run(app, cli, directory, qt_bin=None, component=None):
                 result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
                                         env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=360)
             text = log_path.read_text(encoding="utf-8", errors="replace")
-            if (result.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
-                    or "TestDriver: quit" not in text):
-                raise RuntimeError("Component from Web UI workflow failed: " + str(log_path))
+            check_end(result.returncode, text, "Component from Web", output / log_path.name)
             check_clean_end(text)
             check_loop_at_rest(text)
             rest_summary(text, "Component from Web")
     finally:
         server.shutdown()
     verify(directory)
+
+
+def run(app, cli, directory, qt_bin=None, component=None):
+    output = Path(directory).resolve()
+    with ui_web_work.work_folder(output, ("setup.log", "server.log", "web.log", "profile/cef.log")) as work:
+        run_in(app, cli, work, output, qt_bin, component)
     print("PASS: Component from Web: a STEP as a numbered component in Move, a zip's two checked files with one Move, "
           "a PDF refused, a broken-off download failed with its reason in words, "
           "waiting while Extrude is open, temporary files removed; CEF's loop quiet on the start page and while "
@@ -833,14 +881,14 @@ def run(app, cli, directory, qt_bin=None, component=None):
 
 def tutorial(app, cli, directory, qt_bin=None, component=None):
     """The run beside a tutorial, on a site and a page server of its own."""
-    directory = Path(directory).resolve()
-    prepare(cli, directory, environment_for(directory, directory, qt_bin))
-    (directory / "server.log").unlink(missing_ok=True)
-    server = start_server(directory)
-    try:
-        run_tutorial(app, directory, server.server_address[1], qt_bin, component)
-    finally:
-        server.shutdown()
+    output = Path(directory).resolve()
+    with ui_web_work.work_folder(output, ("setup.log", "server.log", "tutorial.log", "profile/cef.log")) as work:
+        prepare(cli, work, environment_for(work, work, qt_bin))
+        server = start_server(work)
+        try:
+            run_tutorial(app, work, output, server.server_address[1], qt_bin, component)
+        finally:
+            server.shutdown()
     print("PASS: Component from Web beside a tutorial: the browser's window closed while the tutorial answers, "
           "MitCad at rest, a download in once, the tutorial left while the browser goes on, and a clean end")
 

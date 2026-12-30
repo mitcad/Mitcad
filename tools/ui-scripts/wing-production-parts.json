@@ -1,0 +1,21 @@
+[
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "wing_structure", "source": "F1",
+    "ribs": [{"id": "r1", "distribution": {"type": "max_spacing", "spacing": "100 mm"}, "thickness": "2 mm", "material": "wood_balsa"}],
+    "spars": [
+      {"id": "s1", "name": "Main Spar", "section": {"type": "tube", "diameter": "10 mm", "wall": "1 mm"},
+       "start": {"panel": "p1", "at_ratio": "0 %", "chord_ratio": "30 %"}, "end": {"panel": "p2", "at_ratio": "100 %", "chord_ratio": "30 %"},
+       "path": {"type": "per_panel"}, "clearance": "0.1 mm", "material": "carbon_fiber"},
+      {"id": "s2", "name": "Rear Spar", "section": {"type": "rectangle", "width": "3 mm", "height": "6 mm"},
+       "start": {"panel": "p1", "at_ratio": "0 %", "chord_ratio": "65 %"}, "end": {"panel": "p2", "at_ratio": "100 %", "chord_ratio": "65 %"},
+       "path": {"type": "per_panel"}, "clearance": "0.1 mm", "material": "wood_spruce"}],
+    "edges": [{"id": "e1", "side": "trailing", "section": {"type": "triangular", "width": "20 mm"},
+      "start": {"panel": "p1", "at_ratio": "0 %"}, "end": {"panel": "p2", "at_ratio": "100 %"}, "clearance": "0.1 mm", "material": "wood_balsa"}],
+    "skins": [{"id": "k1", "name": "D-Box", "end": {"spar": "s1"}, "thickness": "1 mm", "material": "wood_balsa"}],
+    "lightening": [{"id": "l1", "shape": {"type": "round"}, "edge_width": "5 mm", "web_width": "6 mm"}],
+    "joints": [{"id": "j1", "at": "p1", "section": {"type": "rod", "diameter": "6 mm"}, "form": "angled", "chord_ratio": "45 %",
+      "inner_depth": "50 mm", "outer_depth": "50 mm", "clearance": "0.1 mm", "material": "steel"}],
+    "controls": [{"id": "c1", "kind": "aileron", "start": {"panel": "p2", "at_ratio": "20 %"}, "end": {"panel": "p2", "at_ratio": "90 %"},
+      "hinge_ratio": "75 %", "gap": "1 mm", "end_clearance": "2 mm", "material": "wood_balsa"}]}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"},
+    "explain": [{"query": "timeline"}]}}
+]

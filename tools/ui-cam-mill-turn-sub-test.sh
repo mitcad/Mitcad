@@ -7,24 +7,21 @@
 # sub-spindle's codes in Machines and Tools…, the sub-spindle's travel in
 # the lathe check (mitcad#2375, app/COMMANDS.md "Live tools on a lathe"),
 # the shared input script tools/ui-scripts/cam-mill-turn-sub.mitcad-ui
-# (also run by tools/ui-windows-cam-mill-turn-sub-test.ps1 and
-# tools/ui-macos-cam-mill-turn-sub-test.sh) on a block turned on a lathe
-# with every axis (tools/ui-scripts/cam-mill-turn-sub.json): Edit Machine…
-# with the B head's clamp, the sub-spindle's speed, travel, chuck, axis,
-# stop and C axis; a lathe setup handing over to the sub-spindle; the back
-# faced, drilled from the Drill panel and milled with the Y axis on the
-# sub-spindle; Generate; Simulate; Post Process… to the Fanuc turning
-# dialect: the sub-spindle stopped with its own code, its own C axis on,
-# clamped and off, G19 for the flat, its axis E for the hand-over; the
-# lathe check's finding when it cannot reach the part. The sub-spindle's
-# body, a zone moving with it and a control that mirrors only Z on it, and
-# an operation on the main spindle after the sub-spindle's (mitcad#2392).
-# The sub-spindle's profile and the turret's body in Edit Machine…, the
-# turret running into the sub-spindle's chuck, Simulate drawing the
-# sub-spindle where it waits and at the grip (mitcad#2405). A fixed zone
+# on a block turned on a lathe with every axis
+# (tools/ui-scripts/cam-mill-turn-sub.json): Edit Machine… with the B head's
+# clamp, the sub-spindle's speed, travel, chuck, axis, stop and C axis; a lathe
+# setup handing over to the sub-spindle; the back faced, drilled from the Drill
+# panel and milled with the Y axis on the sub-spindle; Generate; Simulate; Post
+# Process… to the Fanuc turning dialect: the sub-spindle stopped with its own
+# code, its own C axis on, clamped and off, G19 for the flat, its axis E for
+# the hand-over; the lathe check's finding when it cannot reach the part. The
+# sub-spindle's body, a zone moving with it and a control that mirrors only Z
+# on it, and an operation on the main spindle after the sub-spindle's
+# (mitcad#2392). The sub-spindle's profile and the turret's body in Edit
+# Machine…, the turret running into the sub-spindle's chuck, Simulate drawing
+# the sub-spindle where it waits and at the grip (mitcad#2405). A fixed zone
 # with its Y, the Turret page with a station's own body, the turret running
-# into the fixed zone, Simulate drawing the zones and the turret
-# (mitcad#2412).
+# into the fixed zone, Simulate drawing the zones and the turret (mitcad#2412).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-mill-turn-sub-test.sh
@@ -34,7 +31,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-mill-turn-sub.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-mill-turn-sub.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-mill-turn-sub.mitcad-ui

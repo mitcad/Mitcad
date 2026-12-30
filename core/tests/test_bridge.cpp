@@ -66,6 +66,7 @@
 #include "bridge/memory.hpp"
 #include "bridge/point_clouds.hpp"
 #include "bridge/surface_quality.hpp"
+#include "mitcad_bridge/kernel/analysis.h"
 #include "mitcad_bridge/kernel/surface_quality.h"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/geometry.hpp"
@@ -960,6 +961,47 @@ void test_prepared_section_analysis() {
   }
 }
 
+// Says to stop once it was asked `answers` times.
+class StopAfter final : public mitcad::geometry::CancelSource {
+public:
+  explicit StopAfter(int answers) : m_answers(answers) {}
+  bool cancel_requested() const noexcept override { return ++m_asked > m_answers; }
+  int asked() const { return m_asked; }
+
+private:
+  int m_answers;
+  mutable std::atomic<int> m_asked{0};
+};
+
+// The measure of a body stops where the thread's operations are asked to
+// (mitcad#7910: the selection card's reads held every menu until the whole
+// body was measured), and the next one goes on with the faces left.
+void test_body_measure_stopped_goes_on() {
+  const TopoDS_Shape block = BRepPrimAPI_MakeBox(30.0, 20.0, 10.0).Shape();
+  const auto measure = [](const mitcad::geometry::Shape& body, const StopAfter& source) {
+    const mitcad::geometry::CancelScope scope(source);
+    return mitcad::bridge::analysis_measure(body, rust::Str());
+  };
+  constexpr int kNever = 1000000;
+  const StopAfter none(kNever);
+  const auto whole = measure(mitcad::geometry::Shape(block), none);
+  CHECK(near(whole.volume, 6000.0) && near(whole.area, 2200.0));
+
+  const mitcad::geometry::Shape body(block);
+  const StopAfter soon(none.asked() / 2);
+  std::string error;
+  try {
+    measure(body, soon);
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  CHECK(contains(error, "cancel"));
+  const StopAfter rest(kNever);
+  const auto found = measure(body, rest);
+  CHECK(rest.asked() < none.asked());
+  CHECK(found.volume == whole.volume && found.area == whole.area);
+}
+
 // Section Analysis' copies of the bodies kept (mitcad#3086): a body the
 // plane crosses is copied once, with copies of its meshes, and each later
 // distance's round reads that copy instead of a new one made on the UI
@@ -1502,10 +1544,10 @@ void test_booleans_given_up() {
 }
 
 // Check Geometry's kernel calls are given up too (mitcad#7139, GitHub
-// mitcad/Mitcad#2008: a check went on for over 20 minutes after its Cancel):
-// OCCT's checker has no progress range, and its self-interference check
-// looks at its own only between two pairs of faces. With the test hang (deaf
-// to every cancel) the job's Cancel ends the query within a second with the
+// mitcad/Mitcad#2008: a check went on for over 20 minutes after its Cancel).
+// OCCT's own checks stop at the cancel by themselves (mitcad#7907,
+// geometry.geometry_check); here a call that does not. With the test hang
+// (deaf to every cancel) the job's Cancel ends the query within a second with the
 // cancel alone; one cancelled before it calls no kernel; a job that is not
 // cancelled answers as the query without one, for one body and for two.
 void test_geometry_check_given_up() {
@@ -4501,6 +4543,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_clips_together();
   test_prepared_section_analysis();
   test_section_copies_kept();
+  test_body_measure_stopped_goes_on();
   test_job_cancelled_from_another_thread();
   test_jobs_handed_between_threads();
   test_kernel_operation_cancelled_inside();

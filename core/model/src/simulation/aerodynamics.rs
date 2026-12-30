@@ -30,9 +30,12 @@ use serde::{Deserialize, Serialize};
 
 use super::cache::SOURCE;
 use super::light_results::LightResults;
+use super::linked_wing::{LinkedPart, LinkedWing};
 use super::{BodyNames, SimulationStudy, StudyBody, StudyKind};
 use crate::analysis::PhysicalProperties;
+use crate::features::OccurrencePath;
 use crate::fingerprint::Fingerprint;
+use crate::ids::FeatureUid;
 use crate::transform::Transform;
 
 /// The ending of the results files.
@@ -78,7 +81,12 @@ pub struct StudySurface {
     pub name: String,
     pub role: Role,
     /// Its bodies, all of them the study's.
+    #[serde(default)]
     pub bodies: Vec<StudyBody>,
+    /// The wing whose evaluated shape it has instead of the one read off
+    /// its bodies (mitcad#7785).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wing: Option<StudyWing>,
     /// Only one half is modelled: the other one is its mirror image.
     #[serde(default, skip_serializing_if = "is_no")]
     pub mirror: bool,
@@ -93,6 +101,34 @@ pub struct StudySurface {
     /// source of its role ([`usual_source`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_source: Option<Source>,
+}
+
+/// The Wing a surface is linked to (mitcad#7785): its stations, twist,
+/// dihedral and sections are the evaluated wing's. The bodies that are the
+/// wing now, the parts of its structure when a Wing Structure is named,
+/// are the surface's beside its own ([`StudySurface::bodies`]), whichever
+/// they are after an edit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudyWing {
+    /// A Wing or a Wing Structure of the timeline.
+    pub feature: FeatureUid,
+    /// The occurrence that places its component; empty: the first one.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub occurrence: OccurrencePath,
+    /// Whether the control surfaces of the Wing Structure are the
+    /// aircraft's; one of the study's with the same name takes its place
+    /// value by value.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub controls: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
 }
 
 /// The source of the sections' data unless a surface names one: for each
@@ -288,6 +324,12 @@ impl StudyAerodynamics {
         *self == Self::default()
     }
 
+    /// Whether a surface is linked to a Wing, whose bodies the study then
+    /// has without naming them.
+    pub fn is_linked(&self) -> bool {
+        self.surfaces.iter().any(|s| s.wing.is_some())
+    }
+
     /// Why a study cannot keep the values, if it cannot.
     pub fn check(&self, study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &study.name;
@@ -373,7 +415,11 @@ impl StudyAerodynamics {
             }
             take(label, &control.bodies)?;
             let given = [control.from, control.to, control.hinge];
-            if control.bodies.is_empty() && given.iter().any(Option::is_none) {
+            // (What is left out of one on a linked wing is the wing's.)
+            if surface.wing.is_none()
+                && control.bodies.is_empty()
+                && given.iter().any(Option::is_none)
+            {
                 return Err(format!(
                     "{label}: it needs a body, or its two ends and its hinge"
                 ));
@@ -463,7 +509,8 @@ impl StudyAerodynamics {
         }
         for surface in &self.surfaces {
             let own = |c: &StudyControl| c.surface == surface.name && !c.bodies.is_empty();
-            if surface.bodies.is_empty() && !self.controls.iter().any(own) {
+            if surface.wing.is_none() && surface.bodies.is_empty() && !self.controls.iter().any(own)
+            {
                 problems.push(format!("{} has no body", surface.name));
             }
         }
@@ -635,6 +682,9 @@ pub struct AircraftBody {
     /// With its material's density; none when it has no volume.
     pub properties: Option<PhysicalProperties>,
     pub has_material: bool,
+    /// It only shows where a wing's structure is, which stands in its place
+    /// (mitcad#7196): its shape may be a surface's, its mass is not counted.
+    pub reference: bool,
 }
 
 /// The aircraft as read off the bodies, with the values typed over them.
@@ -694,13 +744,122 @@ fn station_at(surface: &mut Surface, typed: &mut Vec<[bool; 2]>, at: f64) -> usi
     i
 }
 
+/// The place along `right` (mm) of the plane of symmetry of an aircraft
+/// with linked surfaces: the root of a wing with both its halves; for half
+/// a wing the middle of what is there whole, else its root.
+fn linked_middle(
+    values: &StudyAerodynamics,
+    inputs: &[SurfaceInput],
+    links: &[Option<LinkedWing>],
+    right: Vec3,
+) -> f64 {
+    let linked = |wing: bool| {
+        links
+            .iter()
+            .zip(&values.surfaces)
+            .filter(move |(_, s)| (s.role == Role::Wing) == wing)
+            .filter_map(|(link, _)| link.as_ref())
+    };
+    if let Some(whole) = linked(true).find(|link| link.is_whole()) {
+        return whole.root(right);
+    }
+    let Some(half) = linked(true).next() else {
+        return symmetry_plane(inputs, right);
+    };
+    if let Some(tail) = linked(false).find(|link| link.is_whole()) {
+        return tail.root(right);
+    }
+    // The middle of the surfaces read off whole bodies.
+    let whole: Vec<SurfaceInput> = inputs
+        .iter()
+        .filter(|input| !input.half && !input.solids.is_empty())
+        .map(|input| SurfaceInput {
+            name: input.name,
+            role: Role::Wing,
+            solids: input.solids.clone(),
+            half: false,
+            controls: Vec::new(),
+        })
+        .collect();
+    if whole.is_empty() {
+        half.root(right)
+    } else {
+        symmetry_plane(&whole, right)
+    }
+}
+
+/// The control surfaces of a linked surface, the `k`th: the wing's own with
+/// what the study types over them, then the study's others, which need
+/// their place.
+fn linked_controls(
+    k: usize,
+    given: &StudySurface,
+    parts: Vec<LinkedPart>,
+    typed: &[&StudyControl],
+) -> Result<Vec<ControlSurface>, String> {
+    let mut found: Vec<ControlSurface> = parts
+        .into_iter()
+        .map(|part| {
+            let own = typed.iter().find(|c| c.name == part.name);
+            ControlSurface {
+                kind: own.map_or(part.kind, |c| c.kind),
+                surface: k,
+                from: own.and_then(|c| c.from).unwrap_or(part.from),
+                to: own.and_then(|c| c.to).unwrap_or(part.to),
+                hinge: own.and_then(|c| c.hinge).unwrap_or(part.hinge),
+                name: part.name,
+            }
+        })
+        .collect();
+    for control in typed {
+        if found.iter().any(|c| c.name == control.name) {
+            continue;
+        }
+        let place = control.from.zip(control.to).zip(control.hinge);
+        let Some(((from, to), hinge)) = place else {
+            return Err(format!(
+                "{}: the wing {} is linked to has no control surface of this name: it needs its two ends and its hinge",
+                control.name, given.name
+            ));
+        };
+        found.push(ControlSurface {
+            name: control.name.clone(),
+            kind: control.kind,
+            surface: k,
+            from,
+            to,
+            hinge,
+        });
+    }
+    if let Some(turned) = found.iter().find(|c| c.from >= c.to) {
+        return Err(format!(
+            "{}: it must end farther out than it begins",
+            turned.name
+        ));
+    }
+    Ok(found)
+}
+
 /// Reads the aircraft off the bodies (in the study's order).
 pub fn read_aircraft(
     study: &SimulationStudy,
     bodies: &[AircraftBody],
     control: &Control,
 ) -> Result<ReadAircraft, String> {
+    read_linked_aircraft(study, bodies, &[], control)
+}
+
+/// [`read_aircraft`] with the wings its surfaces are linked to, in the
+/// surfaces' order (mitcad#7785); a surface without one is read off its
+/// bodies.
+pub fn read_linked_aircraft(
+    study: &SimulationStudy,
+    bodies: &[AircraftBody],
+    links: &[Option<LinkedWing>],
+    control: &Control,
+) -> Result<ReadAircraft, String> {
     let values = &study.aerodynamics;
+    let link = |k: usize| links.get(k).and_then(Option::as_ref);
     let solids = |named: &[StudyBody]| -> Vec<&Solid> {
         named
             .iter()
@@ -720,24 +879,45 @@ pub fn read_aircraft(
     let inputs: Vec<SurfaceInput> = values
         .surfaces
         .iter()
-        .map(|surface| SurfaceInput {
-            name: &surface.name,
-            role: surface.role,
-            solids: solids(&surface.bodies),
-            half: surface.mirror,
-            controls: on(surface).flat_map(|(_, c)| solids(&c.bodies)).collect(),
+        .enumerate()
+        .map(|(k, surface)| {
+            let read = link(k).is_none();
+            SurfaceInput {
+                name: &surface.name,
+                role: surface.role,
+                solids: if read {
+                    solids(&surface.bodies)
+                } else {
+                    Vec::new()
+                },
+                half: surface.mirror,
+                controls: on(surface)
+                    .filter(|_| read)
+                    .flat_map(|(_, c)| solids(&c.bodies))
+                    .collect(),
+            }
         })
         .collect();
     let words = |e: mitcad_aero::AeroError| e.to_string();
     let (forward, up) = match (values.forward, values.up) {
         (Some(forward), Some(up)) => (forward, up),
         (forward, up) => {
-            let found = find_directions(&inputs).map_err(words)?;
+            // A linked wing says which way its nose and its upper side are.
+            let known = values
+                .surfaces
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.role == Role::Wing)
+                .find_map(|(k, _)| link(k)?.directions());
+            let found = match known {
+                Some(found) => found,
+                None => find_directions(&inputs).map_err(words)?,
+            };
             (forward.unwrap_or(found.0), up.unwrap_or(found.1))
         }
     };
     let turned = Frame::new([0.0; 3], forward, up).map_err(words)?;
-    let beside = symmetry_plane(&inputs, turned.right);
+    let beside = linked_middle(values, &inputs, links, turned.right);
     let frame = Frame {
         origin: v3::scale(turned.right, beside),
         ..turned
@@ -746,7 +926,13 @@ pub fn read_aircraft(
     let mut all_typed = Vec::with_capacity(inputs.len());
     let mut controls = Vec::with_capacity(values.controls.len());
     for (k, (input, given)) in inputs.iter().zip(&values.surfaces).enumerate() {
-        let mut read = read_surface(input, &frame, control).map_err(words)?;
+        let (mut read, parts) = match link(k) {
+            Some(link) => {
+                let found = link.read(&given.name, given.role, given.mirror, &frame)?;
+                (found.read, Some(found.controls))
+            }
+            None => (read_surface(input, &frame, control).map_err(words)?, None),
+        };
         let mut typed = vec![[false; 2]; read.surface.stations.len()];
         for station in &given.stations {
             let i = station_at(&mut read.surface, &mut typed, station.at);
@@ -787,8 +973,13 @@ pub fn read_aircraft(
                 ));
             }
         }
+        let is_read = parts.is_none();
+        if let Some(parts) = parts {
+            let typed: Vec<&StudyControl> = on(given).map(|(_, c)| c).collect();
+            controls.extend(linked_controls(k, given, parts, &typed)?);
+        }
         let mut next = 0;
-        for (_, control) in on(given) {
+        for (_, control) in on(given).filter(|_| is_read) {
             // Several bodies of one control are its left and right one.
             let own = &read.controls[next..next + control.bodies.len()];
             next += control.bodies.len();
@@ -819,8 +1010,12 @@ pub fn read_aircraft(
         surfaces.push(read);
         all_typed.push(typed);
     }
-    // In the study's order, as the user sees them.
-    controls.sort_by_key(|c| values.controls.iter().position(|own| own.name == c.name));
+    // In the study's order, as the user sees them; a linked wing's after
+    // them.
+    controls.sort_by_key(|c| {
+        let place = values.controls.iter().position(|own| own.name == c.name);
+        place.unwrap_or(usize::MAX)
+    });
     let fuselage = if values.fuselage.is_empty() {
         None
     } else {
@@ -890,6 +1085,13 @@ pub fn balance(
     let mut own = Vec::new();
     let surfaces = values.surface_of_bodies(study);
     for (body, surface) in bodies.iter().zip(surfaces) {
+        if body.reference {
+            notes.push(format!(
+                "Body {} is the wing that a wing structure is made in: only the structure's parts are counted.",
+                body.name
+            ));
+            continue;
+        }
         let Some(properties) = body.properties.filter(|p| p.mass > 0.0) else {
             notes.push(format!(
                 "Body {} has no volume or no density: its mass is not counted.",

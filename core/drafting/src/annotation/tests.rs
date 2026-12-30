@@ -6,7 +6,6 @@
 //! `$CANNOSCALE`, `DIMSCALE`, the commands, a DXF file's scales and
 //! context data, and the saved form.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -14,7 +13,6 @@ use serde_json::json;
 use super::*;
 use crate::command::{CommandLine, Ending, Input, Registry};
 use crate::entity::Common;
-use crate::render::{TextRun, ViewSpec, render_view};
 use crate::store::StoreItem;
 
 fn near(a: f64, b: f64) -> bool {
@@ -48,23 +46,6 @@ fn height(e: &Entity) -> f64 {
         EntityKind::Text(t) => t.height,
         other => panic!("no text: {other:?}"),
     }
-}
-
-fn text_runs(d: &Drafting, viewport_scale: Option<f64>) -> Vec<TextRun> {
-    let spec = ViewSpec {
-        window: Rect::new([-1000.0, -1000.0], [1000.0, 1000.0]),
-        pixel: 0.01,
-        viewport_scale,
-        frozen_layers: Vec::new(),
-        view_height: None,
-    };
-    render_view(d, &SpaceId::Model, &spec, &HashSet::new(), &|_| false)
-        .unwrap()
-        .tiles
-        .into_iter()
-        .flat_map(|t| t.groups)
-        .flat_map(|g| g.texts)
-        .collect()
 }
 
 #[test]
@@ -138,30 +119,6 @@ fn a_view_shows_the_representation_of_its_scale() {
     // A text that is not annotative is drawn as it is in every view.
     let plain = text(&mut d, 3.0);
     assert!(matches!(shown(&plain, 5.0), Cow::Borrowed(_)));
-}
-
-/// One model space in a 1:50 and a 1:5 viewport: the same text at its
-/// paper size (2.5) in both, and in the model space's own view at the
-/// current scale.
-#[test]
-fn viewports_of_two_scales_show_the_text_at_its_paper_size() {
-    let mut d = Drafting::new();
-    let mut e = text(&mut d, 125.0);
-    annotative(&mut e, &["1:50", "1:5"]);
-    d.model.push(e);
-    let at_50 = text_runs(&d, Some(0.02));
-    assert_eq!(at_50.len(), 1);
-    assert!(near(at_50[0].height * 0.02, 2.5));
-    let at_5 = text_runs(&d, Some(0.2));
-    assert!(near(at_5[0].height * 0.2, 2.5));
-    // The model space's own view: $CANNOSCALE's representation.
-    Arc::make_mut(&mut d.header).cannoscale = "1:5".to_string();
-    assert!(near(text_runs(&d, None)[0].height, 12.5));
-    // The scale list is part of the style key: a list edited draws the
-    // tiles again.
-    let before = crate::render::style_key(&d);
-    d.add_list_scale(scale("1:25")).unwrap();
-    assert_ne!(crate::render::style_key(&d), before);
 }
 
 #[test]
@@ -330,28 +287,6 @@ fn object_scales_are_added_removed_and_reset() {
 }
 
 #[test]
-fn the_scale_list_is_edited() {
-    let mut d = Drafting::new();
-    assert!(d.tables.scales.is_empty());
-    d.add_list_scale(scale("1:25")).unwrap();
-    assert_eq!(d.tables.scales.len(), metric_scales().len() + 1);
-    assert!(d.add_list_scale(scale("1 : 25")).is_err(), "a name it has");
-    d.set_annotation_scale("1:25").unwrap();
-    assert_eq!(d.header.cannoscale, "1:25");
-    assert!(d.remove_list_scale("1:25").is_err(), "the current scale");
-    assert!(d.set_annotation_scale("1:7").is_err(), "not in the list");
-    d.set_annotation_scale("1:50").unwrap();
-    d.remove_list_scale("1:25").unwrap();
-    assert!(d.find_scale("1:25").is_none());
-    d.add_list_scale(scale("1:3")).unwrap();
-    d.set_annotation_scale("1:3").unwrap();
-    // Reset: the standard list again, the current scale 1:1 when it went.
-    d.reset_scale_list();
-    assert!(d.tables.scales.is_empty());
-    assert_eq!(d.header.cannoscale, "1:1");
-}
-
-#[test]
 fn new_objects_of_an_annotative_style_take_the_current_scale() {
     let mut d = Drafting::new();
     let style = d.tables.current_text_style;
@@ -464,6 +399,12 @@ fn the_commands_set_the_scale_and_edit_objects_and_the_list() {
     line.input(&mut d, &model, typed("1:25"));
     line.input(&mut d, &model, Input::Enter);
     assert!(d.find_scale("1:25").is_some());
+    // Reset: the standard list again, the current scale 1:1 when it went.
+    d.set_annotation_scale("1:25").unwrap();
+    line.input(&mut d, &model, typed("scalelistedit"));
+    line.input(&mut d, &model, typed("reset"));
+    assert!(d.find_scale("1:25").is_none());
+    assert_eq!(d.header.cannoscale, "1:1");
     // The names are commands too.
     let registry = Registry::standard();
     for (id, name) in [

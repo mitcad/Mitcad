@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The European grades of the bundled material dataset (mitcad#7235) through
-# the real Qt controls; shared by tools/ui-european-materials-test.sh (Linux,
-# Xvfb), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh. The
+# the real Qt controls, run by tools/ui-european-materials-test.sh. The
 # design is european-materials.json: one box of the default material. Pictures
 # go to ${MITCAD_TEST_WORK}.
 #   1. A search for the number 1.0577 in the Materials window finds no
@@ -18,7 +17,7 @@
 #   4. The dataset opened again: the grades chosen last are remembered.
 #   5. The Material tool: its picker lists the dataset only while searching;
 #      1.4301 is found, which OK makes and gives Body1 in one undo step.
-# The dark pictures are european-materials-dark.mitcad-ui's (Linux).
+# The dark pictures are european-materials-dark.mitcad-ui's.
 wait-idle
 window-resize 1280 860
 focus-main
@@ -67,7 +66,7 @@ expect-log '^Material dataset grades: American, 112 shown$'
 wait-idle
 mark
 qt-choice materialDatasetRegion 'All'
-expect-log '^Material dataset grades: All, 192 shown$'
+expect-log '^Material dataset grades: All, 193 shown$'
 wait-idle
 mark
 qt-choice materialDatasetRegion 'European'
@@ -127,7 +126,7 @@ focus-dialog '^Material Dataset$'
 wait-idle
 mark
 qt-choice materialDatasetRegion 'All'
-expect-log '^Material dataset grades: All, 192 shown$'
+expect-log '^Material dataset grades: All, 193 shown$'
 wait-idle
 key Escape
 focus-dialog '^Materials$'

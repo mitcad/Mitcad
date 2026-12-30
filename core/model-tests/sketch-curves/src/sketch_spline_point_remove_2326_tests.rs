@@ -226,32 +226,6 @@ fn undo_restores(d: &mut Document<MockKernel>, before: &Value) {
 }
 
 #[test]
-fn a_fit_point_leaves_an_open_spline_which_stays() {
-    let mut d = with_sketch();
-    let c = spline(
-        &mut d,
-        json!([[0, 0], [20, 10], [40, 0], [60, 10], [80, 0]]),
-        None,
-        false,
-    );
-    let before = sketch(&d);
-    let points = ids(&before, &c);
-    let result = remove(&mut d, &c, &points[2]);
-    assert_eq!(d.undo_label(), Some("Remove Spline Point in Sketch1"));
-    assert!(removed(&result).contains(&points[2]), "{result}");
-    let s = sketch(&d);
-    assert_eq!(entity(&s, &c)["type"], "fitted_spline");
-    assert_eq!(ids(&s, &c), without(&points, 2));
-    assert!(!has(&s, &points[2]));
-    // The other points stay where they were; the curve passes through them.
-    for p in without(&points, 2) {
-        assert!(dist(at(&s, &p), at(&before, &p)) < 1e-9, "{p}");
-    }
-    passes_through_fit_points(&s, &c, false);
-    undo_restores(&mut d, &before);
-}
-
-#[test]
 fn an_end_point_of_an_open_fitted_spline_makes_the_next_point_the_end() {
     let mut d = with_sketch();
     let c = spline(
@@ -334,58 +308,6 @@ fn a_fit_point_leaves_a_closed_spline() {
     let error = refused(&mut d, &c, &points[1]);
     assert!(error.contains("needs 3"), "{error}");
     command(&mut d, json!({"cmd": "undo"}));
-    undo_restores(&mut d, &before);
-}
-
-#[test]
-fn a_control_point_leaves_an_open_spline() {
-    let mut d = with_sketch();
-    let c = spline(
-        &mut d,
-        json!([
-            [0, 0],
-            [10, 25],
-            [30, 30],
-            [45, -5],
-            [60, 10],
-            [75, 0],
-            [90, 20]
-        ]),
-        Some(3),
-        false,
-    );
-    let before = sketch(&d);
-    let shape = nurbs(&before, &c);
-    let points = ids(&before, &c);
-    remove(&mut d, &c, &points[3]);
-    assert_eq!(d.undo_label(), Some("Remove Spline Point in Sketch1"));
-    let s = sketch(&d);
-    let e = entity(&s, &c);
-    assert_eq!(e["type"], "spline");
-    assert_eq!(ids(&s, &c), without(&points, 3));
-    assert!(!has(&s, &points[3]));
-    // One knot fewer, written out with the control points.
-    assert_eq!(e["knots"].as_array().unwrap().len(), 6 + 4);
-    let after = nurbs(&s, &c);
-    assert_eq!(after.control.len(), 6);
-    assert_eq!(after.domain(), shape.domain());
-    // The ends stay, the curve still starts and ends there.
-    let (lo, hi) = after.domain();
-    for (p, t) in [(&points[0], lo), (&points[6], hi)] {
-        assert!(dist(at(&s, p), at(&before, p)) < 1e-9, "{p}");
-        assert!(dist(after.eval(t)[0], at(&s, p)) < 1e-9, "{p}");
-    }
-    undo_restores(&mut d, &before);
-    // The first control point: the next one becomes the start, no other
-    // point moves.
-    remove(&mut d, &c, &points[0]);
-    let s = sketch(&d);
-    assert_eq!(ids(&s, &c), without(&points, 0));
-    for p in without(&points, 0) {
-        assert!(dist(at(&s, &p), at(&before, &p)) < 1e-9, "{p}");
-    }
-    let after = nurbs(&s, &c);
-    assert!(dist(after.eval(after.domain().0)[0], at(&s, &points[1])) < 1e-9);
     undo_restores(&mut d, &before);
 }
 

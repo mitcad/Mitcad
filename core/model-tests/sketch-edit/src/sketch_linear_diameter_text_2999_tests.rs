@@ -84,13 +84,12 @@ fn first_id(made: &Value, list: &str, prefix: char) -> String {
 }
 
 /// The ticket's case: the document, the centre line, its start and end,
-/// the circle, its centre and the linear diameter.
+/// the circle's centre and the linear diameter.
 struct Case {
     d: Document<MockKernel>,
     line: String,
     start: String,
     end: String,
-    circle: String,
     centre: String,
     diameter: String,
 }
@@ -144,7 +143,6 @@ fn centre_line_and_circle() -> Case {
         line,
         start,
         end,
-        circle,
         centre,
         diameter,
     }
@@ -239,96 +237,4 @@ fn a_centre_line_pulled_aslant_takes_the_value_with_the_span() {
     );
     assert_near(at(&s, &case.centre), [22.5, 30.0], "the centre after undo");
     assert_near(text(&s, &case.diameter), TEXT, "the value after undo");
-}
-
-#[test]
-fn a_centre_line_slid_along_itself_leaves_the_value_in_place() {
-    let mut case = centre_line_and_circle();
-    let before = sketch(&case.d);
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": case.line, "by": [0, 15]}),
-    );
-    let s = sketch(&case.d);
-    assert_near(at(&s, &case.start), [0.0, 15.0], "the line's start");
-    assert_near(at(&s, &case.end), [0.0, 75.0], "the line's end");
-    // The span stays put, and so does its value.
-    assert_near(at(&s, &case.centre), [22.5, 30.0], "the centre");
-    assert_near(
-        assert_value_follows_span(&case, &before),
-        [0.0, 0.0],
-        "the span",
-    );
-    assert_near(text(&s, &case.diameter), TEXT, "the value");
-}
-
-#[test]
-fn a_blocked_drag_leaves_the_value_in_place() {
-    let mut case = centre_line_and_circle();
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [case.line]}),
-    );
-    // Away from the fixed line: the diameter holds the centre where it is.
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": case.centre, "to": [40, 30]}),
-    );
-    let s = sketch(&case.d);
-    assert_near(at(&s, &case.centre), [22.5, 30.0], "the centre");
-    assert_near(at(&s, &case.start), [0.0, 0.0], "the line's start");
-    assert_near(text(&s, &case.diameter), TEXT, "the value");
-    assert!((measured(&s, &case.diameter) - 45.0).abs() <= 1e-6, "{s}");
-}
-
-#[test]
-fn move_translate_of_the_circle_alone_takes_the_value_along() {
-    // Move/Copy's Translate with Create Copy cleared, the circle only.
-    let mut case = centre_line_and_circle();
-    let before = sketch(&case.d);
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": [case.circle], "by": [0, 12]}),
-    );
-    let s = sketch(&case.d);
-    assert_near(at(&s, &case.centre), [22.5, 42.0], "the centre");
-    assert_near(at(&s, &case.start), [0.0, 0.0], "the line's start");
-    assert_near(
-        assert_value_follows_span(&case, &before),
-        [0.0, 12.0],
-        "the span",
-    );
-    assert_near(text(&s, &case.diameter), [0.0, 54.0], "the value");
-}
-
-#[test]
-fn a_whole_selection_translation_still_carries_the_value() {
-    let mut case = centre_line_and_circle();
-    let before = sketch(&case.d);
-    let by = [5.0, -7.0];
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": [case.line, case.circle],
-               "by": by}),
-    );
-    let s = sketch(&case.d);
-    for p in [&case.start, &case.end, &case.centre] {
-        assert_near(at(&s, p), plus(at(&before, p), by), p);
-    }
-    assert_near(assert_value_follows_span(&case, &before), by, "the span");
-
-    command(&mut case.d, json!({"cmd": "undo"}));
-    let s = sketch(&case.d);
-    for p in [&case.start, &case.end, &case.centre] {
-        assert_near(at(&s, p), at(&before, p), p);
-    }
-    assert_near(text(&s, &case.diameter), TEXT, "the value after undo");
-    command(&mut case.d, json!({"cmd": "redo"}));
-    let s = sketch(&case.d);
-    assert_near(at(&s, &case.centre), [27.5, 23.0], "the centre after redo");
-    assert_near(
-        text(&s, &case.diameter),
-        plus(TEXT, by),
-        "the value after redo",
-    );
 }

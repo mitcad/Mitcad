@@ -12,7 +12,7 @@
 #   5. Extrude's Distance field has the keyboard: R types the letter and
 #      opens nothing.
 #   6. In Sketch1 R starts 2-Point Rectangle; Recent Commands can open there
-#      by Ctrl+R (mitcad#4127, tools/ui-recent-commands-sketch-test.sh).
+#      by Ctrl+R (mitcad#4127).
 #   7. After the sketch R lists Extrude first: the sketch's own starts
 #      (2-Point Rectangle, Finish Sketch) are not recorded.
 # The Pinned and Recent grids (mitcad#3803):

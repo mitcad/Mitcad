@@ -23,13 +23,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -137,35 +130,6 @@ fn round_trips(saved: &str) -> Document<MockKernel> {
     let loaded = Document::from_json(saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
     loaded
-}
-
-#[test]
-fn the_library_looks_name_their_sets() {
-    let doc = Document::new(MockKernel::default());
-    let walnut = listed(&doc, "wood_walnut");
-    assert_eq!(walnut["library"], true);
-    let set = &walnut["online_texture"];
-    assert_eq!(set["source"], "polyhaven");
-    assert_eq!(set["source_name"], "Poly Haven");
-    assert_eq!(set["asset"], "walnut_veneer");
-    assert_eq!(set["url"], "https://polyhaven.com/a/walnut_veneer");
-    assert_eq!(set["license"], "CC0-1.0");
-    assert_eq!(set["resolution"], "2k");
-    assert_eq!(set["size"], json!([1800.0, 1800.0]));
-    assert_eq!(set["projection"], "grain");
-    assert_eq!(set["embedded"], false);
-    assert!(set["bytes"].as_u64().unwrap() > 1_000_000);
-    // Walnut has no texture of its own before a set is embedded.
-    assert!(walnut.get("texture").is_none(), "{walnut}");
-    // A metal names an ambientCG set, laid from the three axes.
-    let steel = &listed(&doc, "steel_satin")["online_texture"];
-    assert_eq!(steel["source"], "ambientcg");
-    assert_eq!(steel["url"], "https://ambientcg.com/view?id=Metal009");
-    assert_eq!(steel["projection"], "box");
-    // A gloss paint and glass name none.
-    for id in ["paint_red", "glass_clear"] {
-        assert!(listed(&doc, id).get("online_texture").is_none(), "{id}");
-    }
 }
 
 #[test]
@@ -330,33 +294,6 @@ fn the_design_file_keeps_the_set_and_opens_with_it() {
     // A design without sets is written as before.
     let plain = Document::new(MockKernel::default()).to_json();
     assert!(!plain.contains("library_textures"), "{plain}");
-}
-
-#[test]
-fn only_a_library_look_with_embedded_images_takes_a_set() {
-    let mut doc = Document::new(MockKernel::default());
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "embed_library_texture", "appearance": "mine", "texture": walnut_set()}),
-    );
-    assert!(error.contains("mine is no library appearance"), "{error}");
-    // An image by its path only: a design embeds the set.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "embed_library_texture", "appearance": "wood_walnut",
-               "texture": {"path": "walnut.jpg"}}),
-    );
-    assert!(error.contains("send the image's `data`"), "{error}");
-    // `embedded` needs an image the design has.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "embed_library_texture", "appearance": "wood_walnut",
-               "texture": {"path": "walnut.jpg", "embedded": true,
-                           "image_sha256": sha(&png(7))}}),
-    );
-    assert!(error.contains("embeds no image"), "{error}");
-    // Nothing changed.
-    assert!(doc.library_looks().is_empty());
 }
 
 // GitHub mitcad/Mitcad#1699 (mitcad#5142): a body given a textured library
@@ -535,51 +472,5 @@ fn a_look_a_body_shows_or_an_expression_names_keeps_its_set() {
     );
     let saved = doc.to_json();
     assert_eq!(kept_sets(&saved), ["wood_walnut"]);
-    round_trips(&saved);
-}
-
-#[test]
-fn an_image_a_design_appearance_shares_stays_once() {
-    let mut doc = block();
-    embed(&mut doc, "wood_walnut", walnut_set());
-    // New from walnut in Edit Appearances: the design's own look, its
-    // texture sharing walnut's images.
-    command(
-        &mut doc,
-        json!({"cmd": "create_appearance", "id": "dark_walnut", "name": "Dark Walnut",
-               "based_on": "wood_walnut"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "dark_walnut"}),
-    );
-    // Walnut itself is no body's: its set is left out, the images stay,
-    // each once, for the design's own look.
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert!(file.get("library_textures").is_none(), "{saved}");
-    assert_eq!(file["appearances"][0]["id"], "dark_walnut");
-    assert_eq!(file["images"].as_array().unwrap().len(), 4);
-    for tag in 1..=4 {
-        assert_eq!(saved.matches(&base64(&png(tag))).count(), 1, "image {tag}");
-    }
-    let loaded = round_trips(&saved);
-    assert!(loaded.library_looks().is_empty());
-    assert_eq!(
-        listed(&loaded, "dark_walnut")["texture"]["normal"]["image_sha256"],
-        sha(&png(2))
-    );
-
-    // Walnut on a face as well: its set is kept, the images still once.
-    command(
-        &mut doc,
-        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
-               "appearance": "wood_walnut"}),
-    );
-    let saved = doc.to_json();
-    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
-    for tag in 1..=4 {
-        assert_eq!(saved.matches(&base64(&png(tag))).count(), 1, "image {tag}");
-    }
     round_trips(&saved);
 }

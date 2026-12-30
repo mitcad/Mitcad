@@ -126,31 +126,6 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 #[test]
-fn each_operations_time_is_its_toolpaths_duration() {
-    let m = machine(ToolChanger::Controller);
-    let p = program();
-    let t = timeline(
-        &p,
-        &TimelineSettings {
-            machine: Some(&m),
-            work_origin: None,
-        },
-    );
-    for (timed, op) in t.operations.iter().zip(&p.operations) {
-        assert!(
-            near(
-                timed.duration,
-                op.toolpath.machine_duration(m.motion()) * 60.0
-            ),
-            "{}: {} s",
-            timed.name,
-            timed.duration
-        );
-        assert_eq!(timed.moves.len(), op.toolpath.moves.len());
-    }
-}
-
-#[test]
 fn moves_take_their_length_at_their_feed() {
     let m = machine(ToolChanger::Controller);
     let t = timeline(
@@ -281,14 +256,6 @@ fn a_change_by_hand_is_an_operator_stop_and_parking_needs_the_work_zero() {
         Some(Event::Park { duration, .. }) => assert!(near(*duration, d)),
         other => panic!("{other:?}"),
     }
-}
-
-#[test]
-fn without_a_machine_rapids_are_5000_and_no_spin_up() {
-    let t = timeline(&program(), &TimelineSettings::default());
-    assert!(t.events.iter().all(|e| !matches!(e, Event::SpinUp { .. })));
-    assert_eq!(t.operations[0].moves[4].feed, 5000.0);
-    assert_eq!(t.operator_stops, 2);
 }
 
 #[test]

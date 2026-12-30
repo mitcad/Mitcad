@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/hidden-parent-insert-part.json
 # Inserting into a component under a hidden parent (mitcad#1995, GitHub
 # mitcad/Mitcad#430) through the real UI, the shared input script
-# tools/ui-scripts/hidden-parent-insert.mitcad-ui (also run by
-# tools/ui-windows-hidden-parent-insert-test.ps1 and
-# tools/ui-macos-hidden-parent-insert-test.sh). mitcad-cli writes the design
-# to insert (a box) and the design the app opens: Fairlead:1 with a body
-# and Post:1, empty, in it. Fairlead:1 hidden, the rows in it have the
-# dimmed closed eye; with Post:1 active, an insert and New Component show
-# Fairlead:1 in their undo step and say so in the status bar; a click on
-# Post:1's dimmed eye shows Fairlead:1.
+# tools/ui-scripts/hidden-parent-insert.mitcad-ui. mitcad-cli writes the design
+# to insert (a box) and the design the app opens: Fairlead:1 with a body and
+# Post:1, empty, in it. Fairlead:1 hidden, the rows in it have the dimmed
+# closed eye; with Post:1 active, an insert and New Component show Fairlead:1
+# in their undo step and say so in the status bar; a click on Post:1's dimmed
+# eye shows Fairlead:1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hidden-parent-insert-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-hidden-parent-insert.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-hidden-parent-insert.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/hidden-parent-insert-part.json" --save "$work/part.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design to insert"; exit 1; }

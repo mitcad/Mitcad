@@ -3,9 +3,12 @@
 
 The shared model of an airfoil (mitcad#6183): one definition, one evaluator
 and one set of rules for every tool that has an airfoil, the sketch's
-airfoil and the wing's root and tip. It is for those who write such a tool
-or add a family of profiles. The wing's own document is
-[solid-features.md](../core/model-api/src/reference/solid-features.md#wing-a-solid-panel-from-two-airfoils).
+airfoil, the wing's root and tip and the propeller's stations. It is for
+those who write such a tool or add a family of profiles. The wing's own
+document is
+[solid-features.md](../core/model-api/src/reference/solid-features.md#wing-a-solid-panel-from-two-airfoils),
+and the propeller's (mitcad#7254) is
+[there too](../core/model-api/src/reference/solid-features.md#propeller-a-hub-and-equal-blades).
 
 The sketch's Airfoil (mitcad#6184) uses it:
 `core/sketch/src/sketch_airfoil.rs` keeps `AirfoilDef` in the sketch and

@@ -643,11 +643,21 @@ ends on the middle of another (a T) and, in a sketch on a face, a line
 that ends on the face's edge are joined; a point, a construction curve
 and a closed curve such as a circle have no ends to show. Should an
 outline ever bound no region although all its ends meet, the joins where
-it breaks are marked and counted too. It works
-whatever *Points* and *Profiles* say, and changes nothing in the sketch:
-joining is up to you. The box is off at first and then stays as you last
-set it: for the next sketch you edit, in every open design and after you
-restart MitCad.
+it breaks are marked and counted too.
+
+A hollow red circle marks an end that touches a curve but is not
+attached: the two do not share a point, and no constraint such as
+Coincident holds the end there. An arc drawn onto a line without its
+Coincident looks like this. The region is closed and Extrude can take it,
+so the circle is not counted in **Open ends: N**, but the next drag may
+pull the end off. Add a Coincident constraint between the end and the
+curve, or drag the end onto the curve with *Add constraints while drawing*
+on, and the circle goes.
+
+*Open Ends* works whatever *Points* and *Profiles* say, and changes
+nothing in the sketch: joining is up to you. The box is off at first and
+then stays as you last set it: for the next sketch you edit, in every open
+design and after you restart MitCad.
 
 For a curvature comb in a sketch, start Inspect › *Curvature Comb* while
 you edit it: its panel opens over the sketch, and the kept comb follows
@@ -1195,9 +1205,12 @@ that you click on geometry stay on it.
 
 **Center Point Arc.** Click the center, then the start (or type the
 Radius and press Enter), then the end (or type the Angle and press
-Enter). A typed Radius becomes the arc's radius dimension. A typed Angle
-becomes the arc's angle dimension, its sweep from the start to the end,
-so that you can change it later, also to 180° or more and back.
+Enter). The last click sets the direction of the end, and the radius
+stays. When you click on a line or another curve and the end of the arc
+lies on it, the end stays on it. A typed Radius becomes the arc's radius
+dimension. A typed Angle becomes the arc's angle dimension, its sweep
+from the start to the end, so that you can change it later, also to 180°
+or more and back.
 
 A polygon (Circumscribed, Inscribed or Edge Polygon) stays regular. Its
 construction circles keep the sides equal and the corners evenly
@@ -2038,17 +2051,17 @@ can change them. Corners at the inside of a bend stay sharp.
 
 **Direction** chooses where the copies go. **One Side** (the default)
 copies the chain to the side **Flip** picks. **Two Sides** copies it to
-both sides at once: **Offset Position** on the side Flip picks and
-**Offset Position 2** on the other side, each a distance or an expression
+both sides at once: **Offset Distance** on the side Flip picks and
+**Offset Distance 2** on the other side, each a distance or an expression
 of its own. **Symmetric** copies it to both sides by one distance:
-**Offset Position** is the distance from the chain to each copy. The
+**Offset Distance** is the distance from the chain to each copy. The
 preview shows both copies, OK makes them in one step and one Undo takes
 both back. If one side cannot be made, for example a circle offset inward
 by more than its radius, the panel says whether it is the first or the
 second side, and nothing is made. Both copies follow the chain and use the
 same Corners. **Edit Offset** on a curve of either copy opens the two
-together: Offset Position is the distance of the copy you picked and
-Offset Position 2 the other copy's, so changing one leaves the other as it
+together: Offset Distance is the distance of the copy you picked and
+Offset Distance 2 the other copy's, so changing one leaves the other as it
 is; a Symmetric offset shows one distance and changes both. Edit Offset
 can switch the two between Two Sides and Symmetric, and Flip swaps the
 sides. Its Direction also offers One Side, which keeps the copy you picked
@@ -2100,7 +2113,7 @@ in sketch mode, with Show Dimensions on the finished sketch and on the
 printed sketch, and it is the label you click to use the distance in
 another command's value field.
 Double-click it to type a new distance: the whole offset follows, as
-Offset Position in Edit Offset changes it (both sides of a Symmetric
+Offset Distance in Edit Offset changes it (both sides of a Symmetric
 offset). The other dimensions of the offset stay in the sketch and keep
 it solved; they are not drawn. Dimensions you add yourself are drawn
 each with its own label, also when they use the same value or
@@ -2565,7 +2578,10 @@ that direction crosses the other line. A click there keeps both: the end
 stays on the other line, and the new line gets the constraint the
 symbol shows. When that direction does not cross the other line near
 the pointer, the end stays where it snapped, and the line tool shows
-the symbol only when the line already has that direction exactly.
+the symbol only when the line already has that direction exactly. The
+same holds when you end the line on an existing point or another marked
+place: the end stays there, and a symbol shows only for a direction the
+line has exactly.
 When you finish a line, an arc, a rectangle or a slot, MitCad also adds the
 constraints that the drawing already satisfies:
 
@@ -2659,6 +2675,19 @@ same undo step as the new entity. The new constraint's symbol is
 highlighted for half a second, also when the palette does not show the
 constraints, so that you see what was added. You can delete it alone
 like any other constraint.
+
+**A line that ends on a guide:** when the line tool shows that a line
+ending on a guide is horizontal, vertical, perpendicular, parallel or
+tangent, the end goes to where that direction crosses the guide. For
+example, start a line to the left of a point and a little above it, rest
+on the point, then follow its vertical guide up to the height of the
+start. The Horizontal symbol shows, and a click gives the line its
+Horizontal constraint and its end the Vertical constraint with the
+point. The Length and Angle values and the pointer's place already show
+that end before you click. Where two guides cross, or a guide crosses a
+curve, the end stays at the crossing, and the symbol shows only when the
+line has the direction exactly. A typed Length or Angle goes first: the
+end then leaves the guide unless the typed value puts it there.
 
 At most two points are acquired: a third one releases the oldest. Rest
 the pointer on an acquired point again to release it. Esc, the end of
@@ -2818,7 +2847,10 @@ polygon, a tangent arc).
 Sketch Dimension (D) makes a dimension of the selected geometry. The
 value fields that show while you draw also make dimensions (refer to
 [Sketch mode](#sketch-mode)). Near a panel over the view or the edge of the
-view, a value field moves aside so that you see all of it.
+view, a value field moves aside so that you see all of it. It also moves
+aside from the marks and the dashed guides of *Point Alignment*, and a thin
+dashed line then joins it to the place of its value. Where there is no room
+to clear both, the mark of the acquired point stays visible.
 
 **The second entity stays visible:** while you place a value, the point
 or the curve under the pointer that your next click would select as the
@@ -3610,6 +3642,12 @@ Projected geometry obeys these rules:
   its axis gives only its circles. With *Projection Link* on, the outline
   follows the face, for example when you change the radius of the
   cylinder.
+- The round rim of a hole comes in as a circle and a straight edge as a
+  line, also on a sheet metal part that a Sheet Cut or another sheet
+  command built again. A linked circle stays a circle, with its
+  dimensions, when you add such a command before the sketch. A sketch
+  that you saved with a spline for such a rim keeps the spline and what
+  is on it.
 - **Convert to Unlinked Sketch Geometry** makes projected geometry ordinary,
   editable sketch geometry that no longer follows its source, also the
   projected outline of a selected profile
@@ -4590,6 +4628,28 @@ command search starts the same command with **3D** chosen, also on a
 plane that you selected first. A face of another component is not
 linked into a 3D sketch: activate that component first.
 
+**Start with the curve.** To draw a curve in space without making the
+sketch first, open **3D Curves** in one of the two Curves menus: the Solid
+tab's Create › Curves › **3D Curves**, or the Surface tab's Curves ›
+**3D Curves**. It lists **Line**, **3-Point Arc**, **Center Point Arc**,
+**Tangent Arc**, **Fit Point Spline** and **Control Point Spline**, the
+tools of a 3D sketch.
+
+1. Choose the curve. If you selected a plane or a planar face first, its 3D
+   sketch opens on it at once.
+2. Otherwise click a plane or a planar face. The banner over the view names
+   the curve while MitCad waits.
+3. Click the curve's first point: the tool is already on, and the **3D
+   Sketch** palette shows its fields and where the next point goes (see
+   *Draw in a 3D sketch* below).
+4. Draw on with this tool or any other tool of the sketch, and click
+   **Finish Sketch**. The result is an ordinary 3D sketch: edit it again
+   with a double-click, or use it as the path of a Pipe or a Sweep.
+
+Esc while MitCad waits for the plane ends the command. Esc before you have
+drawn anything leaves the tool and the empty sketch with it, and nothing is
+added to the design.
+
 **Edit a 3D sketch.** A 3D sketch opens as a sketch does: double-click
 it in the Browser or the Timeline, or select **Edit Sketch** in its
 context menu. Editing a sketch earlier in the Timeline rolls the
@@ -4639,6 +4699,36 @@ Timeline back to it until you finish. While you edit a 3D sketch:
   *Profiles of a 3D sketch* below).
 - Esc clears the selection. It does not leave the sketch: **Finish
   Sketch** does. Undo and Redo work as in a 2D sketch.
+
+**See a 3D sketch from four sides.** While you edit a 3D sketch, View ›
+**Multiple Viewports** divides the view into four viewports: **Top View
+(XY Plane)**, **Front View (XZ Plane)**, **Right View (YZ Plane)** and
+**Isometric View (3D Perspective)**. The first three are orthographic. They
+look along the design's axes, also when the sketch lies on a turned plane.
+You start with one view each time you open a 3D sketch.
+
+- All four show the same sketch. Draw, select, snap and drag in any of
+  them: what you have started, a dragged point and each finished edit show
+  in the other viewports at once. The palette, the selection and Undo and
+  Redo are one for all of them.
+- The viewport under the pointer is the active one; its title has the
+  accent color. A drag stays in the viewport where it began, also when the
+  pointer crosses into another. **Next Viewport** in the View menu makes
+  the next viewport active without the pointer; give it a key in Tools ›
+  Keyboard Shortcuts.
+- You can start a line in one viewport and end it in another. Two points
+  that lie behind each other in one viewport are apart in another: snap to
+  the one you want there.
+- **Plane** and **Place** stay as you set them in every viewport. Front
+  View looks along the XY plane, for example, so choose **ZX** to draw
+  there. Until you do, the tool keeps the last place and tells you why.
+- Orbit, pan, zoom, the standard views and the camera commands change the
+  active viewport only. The title of a viewport that you turned says
+  **Turned View**. The camera setting of your other views stays as it was.
+  The orientation cube is in the active viewport when there is room for it;
+  in small viewports it is hidden, so that it covers nothing you draw.
+- Select **Multiple Viewports** again to go back to one view. The view that
+  you had before comes back, also when you finish the sketch.
 
 **Draw in a 3D sketch.** Select **Point**, **Line** (L), **3-Point
 Arc**, **Center Point Arc**, **Tangent Arc**, **Fit Point Spline** or
@@ -4746,9 +4836,10 @@ before it are only shown, so that Esc leaves nothing behind. Each line,
 arc, spline or point is one undo step, with its dimensions and
 relations. A line continues from its end: click the next end, or
 double-click to stop. **Tangent Arc** starts at the end of a line, an
-arc or a spline that you click. A spline is made when you press Enter or
-double-click; a click on the first point of a fit point spline closes
-it.
+arc or a spline that you click. When the sketch has none yet, click the
+start and the end of a line first: the arc continues that line. A spline
+is made when you press Enter or double-click; a click on the first point
+of a fit point spline closes it.
 
 Esc goes back one step at a time: first the value in a field, then the
 points that are not made yet, then the tool. Esc does not remove what

@@ -77,6 +77,9 @@ struct PropertiesUnits {
   // (mitcad#7415).
   PropertiesMassUnit mass = PropertiesMassUnit::Kilograms;
   PropertiesDensityUnit density = PropertiesDensityUnit::GramsPerCubicCentimetre;
+  // The values with ordinary spaces, for the clipboard; the window keeps a
+  // number and its unit on one line with nonbreaking ones (mitcad#7582).
+  bool plainSpaces = false;
 };
 
 // The largest number of decimals a design's precision takes (the model's
@@ -90,6 +93,9 @@ constexpr int kPropertiesMaxDecimals = 6;
 PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
                                 PropertiesSystem designSystem);
 
+// The texts below have a nonbreaking space before the unit, inside "kg mm²"
+// and around a size's "×" (mitcad#7582, docs/ui/words.md "Values and keys").
+//
 // The three below take the design's decimals (mitcad#3189): given, the
 // number has exactly that many, rounded in the unit shown ("1.20 kg",
 // "8.00 cm³"); none, the automatic texts described with each.
@@ -265,10 +271,10 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
 
 // What Copy puts on the clipboard, tab-separated lines joined by "\n":
 // several bodies' summary (label, value), an empty line and the table with
-// its headings; one body's groups' rows.
+// its headings; one body's groups' rows. Its spaces are ordinary ones.
 QString propertiesCopyText(const PropertiesReport& report, const PropertiesUnits& units);
 
-// A text for the log: "×" as "x", "³" as "3", "²" as "2".
+// A text for the log: "×" as "x", "³" as "3", "²" as "2", ordinary spaces.
 QString propertiesLogText(QString text);
 
 } // namespace mitcad

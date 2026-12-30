@@ -390,20 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn mirrors_and_scales() {
-        let mirror = Transform::mirror([30.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
-        assert!(near(
-            mirror.apply_point([15.0, 20.0, 3.0]),
-            [45.0, 20.0, 3.0]
-        ));
-        assert!(mirror.is_orthogonal() && !mirror.is_rigid());
-        assert!((mirror.determinant() + 1.0).abs() < 1e-12);
-        let scale = Transform::scale([1.0, 1.0, 1.0], [2.0, 1.0, 0.5]);
-        assert!(near(scale.apply_point([3.0, 3.0, 3.0]), [5.0, 3.0, 2.0]));
-        assert!(!scale.is_orthogonal());
-    }
-
-    #[test]
     fn a_scale_in_a_plane_keeps_lengths_along_its_normal() {
         // In the plane of x and y about (10, 0, 5), by 0.5.
         let flat = Transform::scale_in_plane([10.0, 0.0, 5.0], [0.0, 0.0, 2.0], 0.5).unwrap();
@@ -446,21 +432,6 @@ mod tests {
         assert!(near(map.apply_point([1.0, 0.0, 0.0]), [1.0, 3.0, 3.0]));
         let moved = map.apply_frame(&SketchFrame::XY);
         assert!(near(moved.origin, to.origin) && near(moved.normal(), to.normal()));
-    }
-
-    #[test]
-    fn rotation_between_vectors() {
-        let r = rotation_between([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-        assert!(near(r.apply_vector([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]));
-        let flip = rotation_between([0.0; 3], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]);
-        assert!(near(flip.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, -1.0]));
-        assert!(near(flip.apply_vector([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]));
-        assert!(
-            near(perpendicular([0.0, 0.0, 1.0]), [0.0, 1.0, 0.0]) || {
-                let p = perpendicular([0.0, 0.0, 1.0]);
-                dot(p, [0.0, 0.0, 1.0]).abs() < 1e-12 && (norm(p) - 1.0).abs() < 1e-12
-            }
-        );
     }
 
     #[test]

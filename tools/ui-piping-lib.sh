@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The test library of Piping and the design that uses it (mitcad#7161), for
 # the tests that source this (tools/ui-build-piping-test.sh,
-# tools/ui-macos-build-piping-test.sh, tools/ui-build-piping-look.sh).
+# tools/ui-build-piping-look.sh).
 
 # piping_design <mitcad-cli> <tools/ui-scripts> <folder>: the library of
 # <ui-scripts>/piping in <folder>/test-piping, tagged v1.0.0, its licence that

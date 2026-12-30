@@ -8,8 +8,11 @@
 //! design's coordinates, with its name and with what the design gives it:
 //! its material and appearance (its own, else what its components give it,
 //! as a linked design's body takes them, `linked_looks.rs`) and the
-//! appearances painted on its faces, and its print appearance
-//! (mitcad#6169). The design does not change. The
+//! appearances its faces show (`face_looks.rs`) with the filament materials
+//! that painted faces have of their own (mitcad#7699), its print appearance
+//! (mitcad#6169), its own grain direction and its print orientation
+//! (mitcad#7670; a direction is turned as the shape is placed, never moved).
+//! The design does not change. The
 //! result ([`CopiedBodies`]) holds the shapes' data, so that it can be kept
 //! on a clipboard and pasted into any design, also after the design copied
 //! from has changed or closed.
@@ -20,7 +23,8 @@
 //! others (the copied design's coordinates are the active component's), its
 //! name, and its material and appearances, brought into the design as a
 //! linked design's are (the same definition is reused, another one gets a
-//! free id and name). The design copied from is never read again.
+//! free id and name), its grain direction and its print orientation. The
+//! design copied from is never read again.
 //!
 //! A wing that a Wing Structure stands in the place of is only a reference
 //! ([`Document::is_reference_body`]). Pasted with a body of that structure it
@@ -33,13 +37,13 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use super::copy::CopySource;
-use super::linked_looks::{SourceLook, add_face_looks, linked_face, source_look};
+use super::linked_looks::{FaceFilament, SourceLook, add_face_looks, linked_face, source_look};
 use super::print_appearance::{PrintAppearance, add_print_appearance};
-use super::{Document, ModelError, invalid};
+use super::{Document, ModelError, PrintDown, invalid};
 use crate::appearance::Appearance;
 use crate::assembly::Instance;
 use crate::exchange::BodyKind;
-use crate::features::{BaseBody, BaseDef, Brep, FeatureDef, ValueInput, is_false};
+use crate::features::{BaseBody, BaseDef, Brep, FeatureDef, ValueInput, face_numbers, is_false};
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::material::Material;
@@ -69,12 +73,38 @@ pub struct CopiedBody {
     pub appearance: Option<Appearance>,
     /// The appearances painted on its faces, by the face's place among the
     /// body's faces (in the order the kernel reads them from `brep`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "face_numbers"
+    )]
     pub face_appearances: BTreeMap<u32, Appearance>,
+    /// The filament materials of their own that those of them have
+    /// (mitcad#7699), by the same places.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "face_numbers"
+    )]
+    pub face_materials: BTreeMap<u32, CopiedFaceMaterial>,
     /// Its print appearance (mitcad#6169), a face named by its place among
     /// the body's faces (`F0:import(<place>)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_appearance: Option<PrintAppearance>,
+    /// Its own grain direction (mitcad#7670), a unit vector in the
+    /// coordinates `brep` is in. None without one, and in what a version
+    /// before mitcad#7670 copied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<[f64; 3]>,
+    /// How it lies on the print bed (mitcad#7670), one of the two at most:
+    /// the planar face on the bed, by its place among the body's faces, or
+    /// the direction down onto the bed, a unit vector in the coordinates
+    /// `brep` is in. A face stays one, so that it follows the pasted body
+    /// through later features as it does there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_bed_face: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_down: Option<[f64; 3]>,
     /// The outer shape of a wing whose structure was copied with it: only a
     /// reference there, and here when it is pasted with that structure
     /// (mitcad#7391).
@@ -84,6 +114,16 @@ pub struct CopiedBody {
     /// None for a body of neither, and where only one of them was copied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wing: Option<u32>,
+}
+
+/// The filament material of a copied body's face (mitcad#7699).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopiedFaceMaterial {
+    pub material: Material,
+    /// The material's default appearance in the design copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_appearance: Option<Appearance>,
 }
 
 /// What Copy took of a design ([`Document::copy_bodies`]): the bodies, in
@@ -209,7 +249,7 @@ impl<K: Kernel> Document<K> {
                 visible: view.visible,
             };
             let mut look = source_look(source, &made, &instance, &origin);
-            add_face_looks(kernel, &self.state, view.body, shape, &origin, &mut look);
+            add_face_looks(&self.face_looks(), view.body, &origin, &mut look);
             // Its print appearance (mitcad#6169), the faces by their place.
             add_print_appearance(
                 kernel,
@@ -229,6 +269,16 @@ impl<K: Kernel> Document<K> {
             let data = kernel
                 .brep_data(&placed)
                 .map_err(|e| invalid(format!("a body could not be copied: {e}")))?;
+            // A direction turns with the shape and does not move (mitcad#7670).
+            let turned = |direction: [f64; 3]| {
+                PrintDown::of(view.transform.apply_vector(direction)).map(|turned| turned.0)
+            };
+            let (print_bed_face, print_down) = match self.print_bed_down(view.body) {
+                Some(Ok(bed)) if bed.face.is_some() => (self.print_bed_face_place(view.body), None),
+                Some(Ok(bed)) => (None, turned(bed.down)),
+                // None, or one the body cannot lie by.
+                _ => (None, None),
+            };
             marks.push(
                 super::wing_structures::wing_mark(&self.state, &self.result, view.body, &view.path)
                     .map(|mark| (mark.wing, mark.reference)),
@@ -241,9 +291,23 @@ impl<K: Kernel> Document<K> {
                 material_appearance: look.material_look,
                 appearance: look.appearance,
                 face_appearances: look.face_looks,
+                face_materials: look
+                    .face_materials
+                    .into_iter()
+                    .map(|(face, given)| {
+                        let copied = CopiedFaceMaterial {
+                            material: given.material,
+                            material_appearance: given.look,
+                        };
+                        (face, copied)
+                    })
+                    .collect(),
                 print_appearance: look
                     .print_appearance
                     .map(|print| print.named(|face| Some(linked_face(FeatureUid(0), face)))),
+                grain: self.body_own_grain(view.body).and_then(turned),
+                print_bed_face,
+                print_down,
                 reference: false,
                 wing: None,
             });
@@ -335,6 +399,8 @@ impl<K: Kernel> Document<K> {
                     material: None,
                     appearance: None,
                     face_appearances: BTreeMap::new(),
+                    grain: None,
+                    face_materials: BTreeMap::new(),
                     source: None,
                     reference: b.reference && wing.is_some(),
                     wing: wing.map(|wing| wing.to_string()),
@@ -362,24 +428,45 @@ impl<K: Kernel> Document<K> {
                     appearance: body.appearance.clone(),
                     print_down: None,
                     root_print_down: None,
+                    grain: None,
                     print_appearance: None,
                     faces: *count,
-                    face_looks: BTreeMap::new(),
-                    named_looks: Vec::new(),
+                    face_looks: body
+                        .face_appearances
+                        .range(..*count)
+                        .map(|(face, look)| (*face, look.clone()))
+                        .collect(),
+                    face_materials: body
+                        .face_materials
+                        .range(..*count)
+                        .map(|(face, given)| {
+                            let filament = FaceFilament {
+                                material: given.material.clone(),
+                                look: given.material_appearance.clone(),
+                            };
+                            (*face, filament)
+                        })
+                        .collect(),
+                    part_faces: BTreeMap::new(),
                     made_at: None,
                 };
                 let (material, appearance) = state.take_source_look(&given);
                 let mut attributes = state.body_attributes.get(&uid).cloned().unwrap_or_default();
                 attributes.material = material;
                 attributes.appearance = appearance;
-                for (face, look) in &body.face_appearances {
-                    if face < count {
-                        let id = state.take_look(look);
-                        attributes
-                            .face_appearances
-                            .insert(linked_face(added.uid, next_face.saturating_add(*face)), id);
-                    }
-                }
+                let (face_looks, face_materials) = state.take_face_looks(&given);
+                let named = |ids: BTreeMap<u32, String>| -> BTreeMap<String, String> {
+                    ids.into_iter()
+                        .map(|(face, id)| {
+                            (linked_face(added.uid, next_face.saturating_add(face)), id)
+                        })
+                        .collect()
+                };
+                attributes.face_appearances = named(face_looks);
+                attributes.face_materials = named(face_materials);
+                // Only a face with an appearance has a filament material
+                // (checked as it comes from outside).
+                attributes.retain_face_materials();
                 // The print appearance (mitcad#6169), checked as it comes
                 // from outside.
                 attributes.print_appearance =
@@ -395,6 +482,17 @@ impl<K: Kernel> Document<K> {
                             }),
                         )
                     });
+                // The grain direction and the print orientation (mitcad#7670):
+                // the copied design's coordinates are the component's, so a
+                // direction is as it was copied.
+                attributes.grain = body.grain.and_then(PrintDown::of);
+                attributes.print_bed_face = body
+                    .print_bed_face
+                    .filter(|face| face < count)
+                    .and_then(|face| Some(linked_face(added.uid, next_face.checked_add(face)?)));
+                if attributes.print_bed_face.is_none() {
+                    attributes.print_down = body.print_down.and_then(PrintDown::of);
+                }
                 next_face = next_face.saturating_add(*count);
                 if !attributes.is_default() {
                     state.body_attributes.insert(uid, attributes);

@@ -23,9 +23,12 @@
 
 #include "../forms/ParameterForm.hpp"
 #include "../framework/Diagnostics.hpp"
+#include "../framework/PanelIcons.hpp"
 #include "../framework/ParameterField.hpp"
 #include "../framework/TestSync.hpp"
 #include "../mcp/LogNames.hpp"
+#include "KeptThreads.hpp"
+#include "KeptThreadsNote.hpp"
 #include "OptionChooser.hpp"
 #include "../framework/InputTurn.hpp"
 
@@ -234,7 +237,35 @@ bool EditOptionsPanel::offerThreads(const QJsonObject& answer) {
   });
   qInfo().noquote() << QStringLiteral("Edit Options modeled threads: offered, %1")
                            .arg(own ? QStringLiteral("on") : QStringLiteral("off"));
+  m_threadsNote = new KeptThreadsNote;
+  m_threadsNote->setObjectName(QStringLiteral("editOptionsThreadsKept"));
+  m_box->addWidget(m_threadsNote);
+  m_ownKept = keptThreadsText(answer);
+  m_threadsNote->say(m_ownKept);
+  // Back at what the card opened with nothing is previewed.
+  connect(this, &EditOptionsPanel::changed, this, [this] { previewed(QJsonObject()); });
   return true;
+}
+
+void EditOptionsPanel::previewed(const QJsonObject& answer) {
+  if (m_threadsNote == nullptr) {
+    return;
+  }
+  QString kept;
+  if (m_modeledThreads->isChecked()) {
+    if (!answer.isEmpty()) {
+      kept = keptThreadsText(answer);
+    } else if (commands().isEmpty()) {
+      kept = m_ownKept;
+    } else {
+      return; // as it was until the size chosen now is previewed
+    }
+  }
+  if (m_threadsNote->say(kept)) {
+    qInfo().noquote() << QStringLiteral("Edit Options threads: %1")
+                             .arg(kept.isEmpty() ? QStringLiteral("none stays cosmetic") : logname::text(kept));
+    placesLater();
+  }
 }
 
 bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& libraryTable) {
@@ -265,6 +296,7 @@ bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& l
     afterEventWhenReadable(this, [this] { takePending(); });
   });
   m_form->setObjectName(QStringLiteral("editOptionsForm"));
+  markPanelIcons(m_form); // its icons at the panel's size (mitcad#7665)
   // A tool card is narrow: the compact form, as the Published Parameters
   // card's (docs/ui-conventions.md, "A parameter form").
   m_form->setCompact(true);
@@ -529,6 +561,7 @@ void EditOptionsPanel::fillExpressions() {
     for (const QString& option : std::as_const(m_order)) {
       auto* edit = new QLineEdit;
       edit->setObjectName(QStringLiteral("optionExpression%1").arg(m_expressions.size()));
+      markPanelIcons(edit); // its fx is drawn before it is in the panel (mitcad#7665)
       ParameterFieldOptions fieldOptions;
       fieldOptions.anyKind = true;
       fieldOptions.label = tr("Option %1").arg(option);

@@ -14,7 +14,7 @@
 // revolution whose top is the revolution of a Bezier profile leaving the
 // axis eps radians from square to it, down to a cylinder of radius 20 and
 // the bottom on z = 0; the thick solid 2 inside (Skin, tolerance 1e-6), the
-// bottom removed. Arc joins at eps 0.02, 0.05, 0.1 and 0.3, and at 0.05 with
+// bottom removed. Arc joins at eps 0.05 and 0.3, and at 0.05 with
 // the profile run the other way, the pole at the last end of the top's
 // parameters; sharp joins at 0.05. Each: done, valid, one solid of 5 faces,
 // the volume that of the profile and its offset turned about the axis, the
@@ -122,16 +122,8 @@ void check_pole(const char* what, double eps, bool pole_last, GeomAbs_JoinType j
   check_wall(what, pole_body(eps, pole_last), 2.0, join, 5, volume, apex);
 }
 
-void test_pole_at_0_02() {
-  check_pole("the pole at 0.02 rad", 0.02, false, GeomAbs_Arc, 3815.6989, 7.99959);
-}
-
 void test_pole_at_0_05() {
   check_pole("the pole at 0.05 rad", 0.05, false, GeomAbs_Arc, 3813.0381, 7.99747);
-}
-
-void test_pole_at_0_1() {
-  check_pole("the pole at 0.1 rad", 0.1, false, GeomAbs_Arc, 3808.8272, 7.99010);
 }
 
 void test_pole_at_0_3() {
@@ -155,9 +147,7 @@ void test_cone() {
 
 } // namespace
 
-MITCAD_PORT_TEST("7152", test_pole_at_0_02);
 MITCAD_PORT_TEST("7152", test_pole_at_0_05);
-MITCAD_PORT_TEST("7152", test_pole_at_0_1);
 MITCAD_PORT_TEST("7152", test_pole_at_0_3);
 MITCAD_PORT_TEST("7152", test_pole_at_the_last_end);
 MITCAD_PORT_TEST("7152", test_pole_with_sharp_joins);

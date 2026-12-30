@@ -15,8 +15,7 @@
 #      Profile opens the same sketch (nothing added: it lies on the wall),
 #      Finish Sketch leaves it unchanged and the panel comes back; Esc
 #      cancels the command. (Esc leaves no sketch by default, mitcad#1623.)
-# Run by tools/ui-sheet-flange-profile-test.sh (Linux) and
-# tools/ui-windows-sheet-flange-profile-test.ps1 (Windows).
+# Run by tools/ui-sheet-flange-profile-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

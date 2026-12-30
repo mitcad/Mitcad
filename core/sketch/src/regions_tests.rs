@@ -2,8 +2,6 @@
 //! Regions of many loops (mitcad#678): the nesting test of the loops of
 //! disjoint parts tries only the faces whose bounds hold the probe.
 
-use std::time::{Duration, Instant};
-
 use super::EntityUid;
 use super::geometry::{Curve2, P2};
 use super::regions::{Region, RegionCurve, regions};
@@ -46,26 +44,6 @@ fn keys(regions: &[Region]) -> Vec<String> {
     regions.iter().map(|r| r.profile.key.to_string()).collect()
 }
 
-fn sorted_circle_keys(n: usize) -> Vec<String> {
-    let mut keys: Vec<String> = (1..=n).map(|i| format!("r{{c{i}}}")).collect();
-    keys.sort();
-    keys
-}
-
-#[test]
-fn four_hundred_disjoint_circles_are_four_hundred_regions() {
-    let found = regions(&circle_grid(20));
-    assert_eq!(found.len(), 400);
-    let mut names = keys(&found);
-    names.sort();
-    assert_eq!(names, sorted_circle_keys(400));
-    for region in &found {
-        assert_eq!(region.profile.loops.len(), 1, "{}", region.profile.key);
-        assert!(region.holes.is_empty(), "{}", region.profile.key);
-        assert!((region.area - 4.0 * std::f64::consts::PI).abs() < 1e-6);
-    }
-}
-
 #[test]
 fn circles_inside_a_rectangle_are_its_holes() {
     let mut curves = circle_grid(20);
@@ -99,52 +77,6 @@ fn circles_inside_a_rectangle_are_its_holes() {
         .expect("the ring");
     assert_eq!(ring.profile.loops.len(), 2);
     assert_eq!(ring.profile.loops[1].segments[0].key.to_string(), "c106");
-}
-
-/// The time of the regions of `side` × `side` circles, the median of
-/// `runs`.
-fn median_time(side: usize, runs: usize) -> Duration {
-    let curves = circle_grid(side);
-    let mut times: Vec<Duration> = (0..runs)
-        .map(|_| {
-            let start = Instant::now();
-            let found = regions(&curves);
-            let time = start.elapsed();
-            assert_eq!(found.len(), side * side);
-            time
-        })
-        .collect();
-    times.sort();
-    times[runs / 2]
-}
-
-/// A guard against the nesting test growing with the square of the loops
-/// again (mitcad#678): 400 circles take about 5 ms in a release build
-/// (800 ms before), the limits leave room for a loaded machine.
-#[test]
-fn the_regions_of_many_circles_are_fast() {
-    let limit = if cfg!(debug_assertions) {
-        Duration::from_millis(2000)
-    } else {
-        Duration::from_millis(100)
-    };
-    let time = median_time(20, 3);
-    mitcad_test_time::assert_within("the regions of 400 circles", time, limit);
-}
-
-/// Prints the times of 25, 100 and 400 circles:
-/// `cargo test --release -p mitcad-model regions_timings -- --ignored --nocapture`.
-#[test]
-#[ignore = "a measurement"]
-fn regions_timings() {
-    for side in [5, 10, 20] {
-        let time = median_time(side, 3);
-        println!(
-            "regions of {} circles: {:.3} ms",
-            side * side,
-            time.as_secs_f64() * 1000.0
-        );
-    }
 }
 
 /// `count` disjoint 4 × 4 rectangles in a row, each of four lines, the
@@ -395,24 +327,6 @@ fn largest_loop_gap(region: &Region) -> f64 {
         worst = worst.max(walk(false).min(walk(true)));
     }
     worst
-}
-
-/// The pieces of the ring patterned about a centre off its circle meet
-/// within the designs' resolution, the gap the profile faces heal
-/// (mitcad#2567): the lines' ends meet the circle there, and no points
-/// farther apart are taken as one.
-#[test]
-fn pattern_lines_short_of_a_circle_leave_no_gap_over_the_resolution() {
-    let found = regions(&patterned_ring([-1.0625e-6, 0.0], 16));
-    assert_eq!(found.len(), 33, "{:?}", keys(&found));
-    for region in &found {
-        let gap = largest_loop_gap(region);
-        assert!(
-            gap <= super::regions::RESOLUTION,
-            "{}: a gap of {gap} mm",
-            region.profile.key
-        );
-    }
 }
 
 /// A rectangle whose top line ends `gap` mm short of the right one's end

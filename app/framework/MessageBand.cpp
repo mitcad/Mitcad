@@ -2,9 +2,11 @@
 #include "MessageBand.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDateTime>
 #include <QEvent>
 #include <QFont>
@@ -17,6 +19,8 @@
 #include <QLayout>
 #include <QMargins>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPointer>
 #include <QScreen>
 #include <QLocale>
 #include <QPixmap>
@@ -39,10 +43,14 @@
 #include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "Icons.hpp"
+#include "KeyPosition.hpp"
+#include "MessageMenu.hpp"
+#include "MessageText.hpp"
 #include "PlaceWatcher.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
+#include "WindowStyle.hpp"
 
 namespace mitcad {
 namespace {
@@ -86,7 +94,19 @@ QString fitLines(const QString& text, const QFont& font, int width, int lines) {
 // pointer.
 class HistoryRow : public QToolButton {
 public:
-  explicit HistoryRow(bool clickable) : m_clickable(clickable) {}
+  explicit HistoryRow(NoticeLevel level) : m_level(level) {}
+
+  void setClickable(bool clickable) { m_clickable = clickable; }
+  // The lines of the whole message (mitcad#7827); empty for the row on one
+  // line. The button's own text has them too, for its size: the style would
+  // elide several lines.
+  void setWholeText(const QString& lines) {
+    m_whole = lines;
+    update();
+  }
+  // Takes a key before the button does; what the keyboard's arrival does.
+  std::function<bool(const QKeyEvent&)> onKey;
+  std::function<void()> onFocus;
 
   // No width of its own at the least (mitcad#5787): a row never makes the
   // list wider than its scroll area, whose bar stays within the panel; its
@@ -94,19 +114,82 @@ public:
   QSize minimumSizeHint() const override { return QSize(0, QToolButton::minimumSizeHint().height()); }
 
 protected:
+  void keyPressEvent(QKeyEvent* event) override {
+    if (onKey && onKey(*event)) {
+      event->accept();
+      return;
+    }
+    QToolButton::keyPressEvent(event);
+  }
+
+  void focusInEvent(QFocusEvent* event) override {
+    QToolButton::focusInEvent(event);
+    if (onFocus) {
+      onFocus();
+    }
+  }
+
   void paintEvent(QPaintEvent*) override {
     QStylePainter painter(this);
     QStyleOptionToolButton option;
     initStyleOption(&option);
+    // The current row shows as its band (HistoryRows), without a frame.
+    option.state &= ~QStyle::State_HasFocus;
     if (!m_clickable) {
       option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken | QStyle::State_On | QStyle::State_Raised);
       option.activeSubControls = QStyle::SC_None;
     }
+    if (m_whole.isEmpty()) {
+      painter.drawComplexControl(QStyle::CC_ToolButton, option);
+      return;
+    }
+    const QIcon icon = option.icon;
+    option.icon = QIcon();
+    option.text.clear();
     painter.drawComplexControl(QStyle::CC_ToolButton, option);
+    // Where the style has a one-line row's icon and text, the icon beside
+    // the first line.
+    const int frame = style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, this);
+    const int side = iconSize().height();
+    const QRect lines = rect().adjusted(frame + iconSize().width() + 4, 0, 0, 0);
+    const int tall = fontMetrics().size(0, m_whole).height();
+    const int top = (height() - tall) / 2 + (fontMetrics().height() - side) / 2;
+    icon.paint(&painter, QRect(QPoint(frame + 2, top), iconSize()));
+    const QPalette surface = surfacePalette(this);
+    painter.setPen(isProblem(m_level) ? noticeColor(m_level, surface) : palette().color(QPalette::ButtonText));
+    painter.drawText(lines, Qt::AlignLeft | Qt::AlignVCenter, m_whole);
   }
 
 private:
-  bool m_clickable;
+  NoticeLevel m_level;
+  bool m_clickable = false;
+  QString m_whole;
+};
+
+// The history's rows, the current one's band behind it across their whole
+// width (mitcad#7827; docs/ui-reference/states.md, Selected row).
+class HistoryRows : public QWidget {
+public:
+  void setCurrent(const QWidget* row) {
+    m_current = row;
+    update();
+  }
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    if (m_current == nullptr) {
+      return;
+    }
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRect row = m_current->geometry();
+    paintRowBand(&painter,
+                 QRectF(panel::kRowInset, row.top() + 1, std::max(0, width() - 2 * panel::kRowInset), row.height() - 2),
+                 isActiveWindow());
+  }
+
+private:
+  QPointer<const QWidget> m_current;
 };
 
 void styleForLevel(QWidget* widget, NoticeLevel level) {
@@ -175,7 +258,7 @@ MessageCenter::MessageCenter(QObject* parent) : QObject(parent) {
 
 void MessageCenter::post(const QString& text, NoticeLevel level, const QString& feature, const QString& source,
                          const QString& subject, const QJsonArray& places, const MessageDetails& details,
-                         bool notice, bool refusal) {
+                         bool notice, bool refusal, const QStringList& files) {
   if (text.isEmpty()) {
     const bool full = m_log.shown() == MessageLog::Shown::Full;
     m_log.add(text, level, feature, QDateTime::currentDateTime());
@@ -197,7 +280,7 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
   }
   const bool wasFull = m_log.shown() == MessageLog::Shown::Full;
   const bool full = m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject,
-                              places, details, notice, refusal);
+                              places, details, notice, refusal, files);
   if (!repeated) {
     logEntryNumber();
   }
@@ -596,6 +679,19 @@ bool MessageBand::eventFilter(QObject* watched, QEvent* event) {
   return QWidget::eventFilter(watched, event);
 }
 
+void MessageBand::contextMenuEvent(QContextMenuEvent* event) {
+  const MessageLog& log = m_center.log();
+  const MessageEntry* shown = log.full() != nullptr ? log.full() : log.stub();
+  if (shown == nullptr) {
+    QWidget::contextMenuEvent(event);
+    return;
+  }
+  event->accept();
+  MessageMenu menu;
+  menu.message = *shown;
+  execMessageMenu(this, event->globalPos(), menu);
+}
+
 void MessageBand::updateNoticeHover() {
   // The feature of the message under the pointer: the one shown now, also
   // when it took the hovered one's place (mitcad#1609); none when it is
@@ -831,7 +927,7 @@ MessageHistory::MessageHistory(const MessageCenter& center, QWidget* window, Sco
   m_scroll->setFrameShape(QFrame::NoFrame);
   m_scroll->setWidgetResizable(true);
   m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  m_rows = new QWidget;
+  m_rows = new HistoryRows;
   m_rowsLayout = new QVBoxLayout(m_rows);
   m_rowsLayout->setContentsMargins(0, 0, 0, 0);
   m_rowsLayout->setSpacing(0);
@@ -878,6 +974,9 @@ int MessageHistory::fittedHeight(int most) const {
 
 void MessageHistory::open(const QRect& anchor, QWidget* opener) {
   m_opener = opener;
+  if (QWidget* now = QApplication::focusWidget(); now != this && !isAncestorOf(now)) {
+    m_keyboardBefore = now;
+  }
   // Within the window's part of its display (mitcad#5787): a window taller
   // than its display, or lower than the list, cuts no part of it off.
   const QRect area = usableArea();
@@ -895,7 +994,7 @@ void MessageHistory::open(const QRect& anchor, QWidget* opener) {
   setGeometry(x, y, wide, tall);
   show();
   raise();
-  setFocus(Qt::PopupFocusReason);
+  takeKeyboard();
   qApp->installEventFilter(this);
   qDebug().noquote() << QStringLiteral("%1: %2 entries").arg(logName()).arg(static_cast<int>(listed().size()));
   // The rows' places once they are laid out.
@@ -961,7 +1060,7 @@ void MessageHistory::present(int x, int y, int wide) {
   if (isWindow()) {
     activateWindow(); // for Esc
   }
-  setFocus(Qt::PopupFocusReason);
+  takeKeyboard();
   qApp->installEventFilter(this);
   qDebug().noquote() << QStringLiteral("%1: %2 entries at %3,%4 %5x%6")
                             .arg(logName())
@@ -1026,11 +1125,281 @@ void MessageHistory::dismiss() {
     return;
   }
   qApp->removeEventFilter(this);
+  returnKeyboard();
   hide();
   qDebug().noquote() << QStringLiteral("%1: closed").arg(logName());
 }
 
+void MessageHistory::takeKeyboard() {
+  if (m_shown.empty()) {
+    setFocus(Qt::PopupFocusReason);
+  } else {
+    setCurrent(0, false); // the newest message, at the top
+  }
+}
+
+void MessageHistory::returnKeyboard() {
+  // The warning history's window gives it back to the window by itself.
+  const QWidget* now = QApplication::focusWidget();
+  if (!isWindow() && m_keyboardBefore != nullptr && now != nullptr && (now == this || isAncestorOf(now)) &&
+      m_keyboardBefore->isVisible() && m_keyboardBefore->isEnabled()) {
+    m_keyboardBefore->setFocus(Qt::PopupFocusReason);
+  }
+  m_keyboardBefore = nullptr;
+}
+
+void MessageHistory::setCurrent(int index, bool intoView) {
+  if (index < 0 || index >= static_cast<int>(m_shown.size())) {
+    return;
+  }
+  m_current = index;
+  QToolButton* row = m_shown[static_cast<std::size_t>(index)].button;
+  static_cast<HistoryRows*>(m_rows)->setCurrent(row);
+  if (!row->hasFocus()) {
+    row->setFocus(Qt::PopupFocusReason);
+  }
+  if (intoView) {
+    reveal(row);
+  }
+}
+
+void MessageHistory::reveal(const QWidget* row) {
+  QScrollBar* bar = m_scroll->verticalScrollBar();
+  const int room = m_scroll->viewport()->height();
+  const int top = row->y();
+  const int bottom = top + row->height();
+  if (top < bar->value() || row->height() >= room) {
+    bar->setValue(top);
+  } else if (bottom > bar->value() + room) {
+    bar->setValue(bottom - room);
+  }
+}
+
+void MessageHistory::activateRow(int index) {
+  if (index < 0 || index >= static_cast<int>(m_shown.size())) {
+    return;
+  }
+  setCurrent(index, false);
+  // A copy: what it opens may open the history again.
+  const MessageEntry entry = m_shown[static_cast<std::size_t>(index)].entry;
+  if (!entry.details.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Message history: details of entry %1").arg(entry.number);
+    dismiss();
+    emit detailsChosen(entry.details);
+  } else if (!entry.feature.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Message history: selected %1").arg(entry.feature);
+    dismiss();
+    emit featureChosen(entry.feature);
+  } else {
+    toggleWhole(index);
+  }
+}
+
+void MessageHistory::toggleWhole(int index) {
+  if (index < 0 || index >= static_cast<int>(m_shown.size()) || !m_shown[static_cast<std::size_t>(index)].foldable) {
+    return;
+  }
+  Row& row = m_shown[static_cast<std::size_t>(index)];
+  row.whole = !row.whole;
+  showRowText(row);
+  refit();
+  if (row.whole) {
+    qDebug().noquote() << QStringLiteral("%1 row %2 unfolded: %3 lines")
+                              .arg(logName())
+                              .arg(index + 1)
+                              .arg(row.button->text().count(QLatin1Char('\n')) + 1);
+  } else {
+    qDebug().noquote() << QStringLiteral("%1 row %2 folded").arg(logName()).arg(index + 1);
+  }
+  // Once the rows are laid out.
+  const QPointer<QToolButton> button = row.button;
+  TestSync::singleShot(0, this, [this, button] {
+    if (button != nullptr && isVisible()) {
+      reveal(button);
+      m_rows->update(); // the current row's band at its new place
+      logRows();
+    }
+  });
+}
+
+void MessageHistory::refit() {
+  const QRect area = usableArea();
+  const int room = std::max(1, area.height() - 2 * kHistoryMargin);
+  const int tall = std::min(room, fittedHeight(std::max(120, area.height() * 3 / 5)));
+  const int wanted = isWindow() ? y() : y() + height() - tall;
+  const int top = std::clamp(wanted, area.top() + kHistoryMargin,
+                             std::max(area.top() + kHistoryMargin, area.bottom() + 1 - tall - kHistoryMargin));
+  setGeometry(x(), top, width(), tall);
+}
+
+bool MessageHistory::takesKey(const QKeyEvent& key) const {
+  // Esc closes it rather than cancelling what the window would cancel; Copy
+  // is the current message's, never the design's components (mitcad#7827).
+  if (key.key() == Qt::Key_Escape || matchesByPosition(key, QKeySequence::Copy)) {
+    return true;
+  }
+  if ((key.modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier || m_shown.empty()) {
+    return false;
+  }
+  switch (key.key()) {
+  case Qt::Key_Up:
+  case Qt::Key_Down:
+  case Qt::Key_Left:
+  case Qt::Key_Right:
+  case Qt::Key_Home:
+  case Qt::Key_End:
+  case Qt::Key_PageUp:
+  case Qt::Key_PageDown:
+  case Qt::Key_Return:
+  case Qt::Key_Enter:
+  case Qt::Key_Space:
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool MessageHistory::handleKey(const QKeyEvent& key) {
+  if (!takesKey(key) || key.key() == Qt::Key_Space) {
+    return false; // Space presses the row as any button
+  }
+  if (key.key() == Qt::Key_Escape) {
+    dismiss();
+    return true;
+  }
+  const int last = static_cast<int>(m_shown.size()) - 1;
+  if (matchesByPosition(key, QKeySequence::Copy)) {
+    if (m_current >= 0 && m_current <= last && !key.isAutoRepeat()) {
+      copyMessage(m_shown[static_cast<std::size_t>(m_current)].entry);
+    }
+    return true;
+  }
+  int to = std::max(0, m_current);
+  // Rows of one line in the list's height, one of them kept in sight.
+  const int page = std::max(1, m_scroll->viewport()->height() / std::max(1, m_shown.front().button->height()) - 1);
+  switch (key.key()) {
+  case Qt::Key_Up:
+    --to;
+    break;
+  case Qt::Key_Down:
+    ++to;
+    break;
+  case Qt::Key_Home:
+    to = 0;
+    break;
+  case Qt::Key_End:
+    to = last;
+    break;
+  case Qt::Key_PageUp:
+    to -= page;
+    break;
+  case Qt::Key_PageDown:
+    to += page;
+    break;
+  case Qt::Key_Return:
+  case Qt::Key_Enter:
+    if (!key.isAutoRepeat()) {
+      activateRow(m_current);
+    }
+    return true;
+  default:
+    return true; // Left and Right would leave the list
+  }
+  to = std::clamp(to, 0, last);
+  if (to != m_current) {
+    setCurrent(to, true);
+    qDebug().noquote() << QStringLiteral("%1 current row: %2").arg(logName()).arg(to + 1);
+  }
+  return true;
+}
+
+void MessageHistory::contextMenuEvent(QContextMenuEvent* event) {
+  event->accept();
+  int index = -1;
+  QPoint at = event->globalPos();
+  if (event->reason() == QContextMenuEvent::Keyboard) {
+    index = m_current;
+    if (index >= 0) {
+      const QToolButton* row = m_shown[static_cast<std::size_t>(index)].button;
+      at = row->mapToGlobal(QPoint(row->iconSize().width(), row->height()));
+    }
+  } else if (m_scroll->viewport()->rect().contains(m_scroll->viewport()->mapFromGlobal(at))) {
+    // The row at that height, also right of its text.
+    const int y = m_rows->mapFromGlobal(at).y();
+    for (std::size_t i = 0; i < m_shown.size(); ++i) {
+      const QRect row = m_shown[i].button->geometry();
+      if (y >= row.top() && y <= row.bottom()) {
+        index = static_cast<int>(i);
+        break;
+      }
+    }
+  }
+  MessageMenu menu;
+  if (index >= 0) {
+    setCurrent(index, false);
+    const Row& row = m_shown[static_cast<std::size_t>(index)];
+    menu.message = row.entry;
+    menu.foldable = row.foldable;
+    menu.whole = row.whole;
+    menu.copyKey = true;
+  }
+  for (const Row& row : m_shown) {
+    menu.all.push_back(row.entry);
+  }
+  const QPointer<MessageHistory> self(this);
+  const bool toggled = execMessageMenu(this, at, menu);
+  if (self != nullptr && toggled && isVisible()) {
+    toggleWhole(index);
+  }
+}
+
+void MessageHistory::showRowText(const Row& row) {
+  const MessageEntry& entry = row.entry;
+  const bool details = !entry.details.isEmpty();
+  const QFontMetrics metrics = row.button->fontMetrics();
+  const QString more = details ? tr("Details…") : QString();
+  const QString start = messageTimeText(entry) + QStringLiteral("   ");
+  QString whole;
+  QString text;
+  if (row.whole) {
+    QStringList lines;
+    for (const QString& paragraph : (start + messageWholeText(entry)).split(QLatin1Char('\n'))) {
+      lines << fitLines(paragraph, row.button->font(), row.room, std::numeric_limits<int>::max());
+    }
+    if (details) {
+      lines << more;
+    }
+    whole = lines.join(QLatin1Char('\n'));
+    text = whole;
+  } else {
+    // Details… stays whole after the text, which gives way to it.
+    const QString end = details ? QStringLiteral("   ") + more : QString();
+    text = metrics.elidedText(start + oneLine(messageWholeText(entry)), Qt::ElideRight,
+                              std::max(40, row.room - metrics.horizontalAdvance(end))) +
+           end;
+  }
+  // An & of the message is no underlined letter.
+  row.button->setText(text.replace(QLatin1Char('&'), QStringLiteral("&&")));
+  static_cast<HistoryRow*>(row.button)->setWholeText(whole);
+  QString tip = noticeLevelText(entry.level, entry.text);
+  if (details) {
+    tip += QLatin1Char('\n') + tr("Click to see the details");
+  } else if (!entry.feature.isEmpty()) {
+    tip += QLatin1Char('\n') + tr("Click to select the feature");
+  } else if (row.foldable) {
+    tip += QLatin1Char('\n') + (row.whole ? tr("Click to show it on one line") : tr("Click to show the whole message"));
+  }
+  // Where the log has it (mitcad#4011): its line "Message log entry <n>".
+  if (entry.number > 0) {
+    tip += QLatin1Char('\n') + tr("Log entry %1").arg(entry.number);
+  }
+  row.button->setToolTip(tip);
+}
+
 void MessageHistory::fill() {
+  m_shown.clear();
+  m_current = -1;
+  static_cast<HistoryRows*>(m_rows)->setCurrent(nullptr);
   while (QLayoutItem* item = m_rowsLayout->takeAt(0)) {
     delete item->widget();
     delete item;
@@ -1064,10 +1433,12 @@ void MessageHistory::fill() {
     ++index;
     // A message with details (mitcad#4397: a send's warnings) opens them.
     const bool details = !entry.details.isEmpty();
-    auto* row = new HistoryRow(!entry.feature.isEmpty() || details);
+    auto* row = new HistoryRow(entry.level);
     row->setObjectName(QStringLiteral("messageHistoryRow"));
     row->setAutoRaise(true);
-    row->setFocusPolicy(Qt::NoFocus);
+    // By a click, the arrow keys and as the history opens; Tab does not stop
+    // at each of them (mitcad#7827).
+    row->setFocusPolicy(Qt::ClickFocus);
     row->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     row->setIcon(QIcon(levelPixmap(entry.level, side, ratio, true)));
@@ -1079,60 +1450,37 @@ void MessageHistory::fill() {
     const QString probe = QStringLiteral("M");
     row->setText(probe);
     const int padding = std::max(0, row->sizeHint().width() - row->fontMetrics().horizontalAdvance(probe));
-    const int room = rowRoom - padding - 2;
-    QString text = oneLine(noticeLevelText(entry.level, entry.text));
-    if (entry.count > 1) {
-      text += QStringLiteral(" (%1%2)").arg(QChar(0x00D7)).arg(entry.count);
-    }
-    if (entry.resolved) {
-      // Its cause was put right since (mitcad#2181).
-      text += QLatin1Char(' ') + tr("(put right)");
-    }
-    const QString time = QLocale().toString(entry.time.time(), QStringLiteral("HH:mm:ss"));
-    // Details… stays whole after the text, which gives way to it.
-    const QString more = details ? QStringLiteral("   ") + tr("Details…") : QString();
-    row->setText(row->fontMetrics().elidedText(QStringLiteral("%1   %2").arg(time, text), Qt::ElideRight,
-                                               std::max(40, room - row->fontMetrics().horizontalAdvance(more))) +
-                 more);
-    QString tip = noticeLevelText(entry.level, entry.text);
-    if (details) {
-      tip += QLatin1Char('\n') + tr("Click to see the details.");
-      row->setCursor(Qt::PointingHandCursor);
-    } else if (!entry.feature.isEmpty()) {
-      tip += QLatin1Char('\n') + tr("Click to select the feature.");
+    Row shown;
+    shown.button = row;
+    shown.entry = entry;
+    shown.room = rowRoom - padding - 2;
+    const QString line = messageTimeText(entry) + QStringLiteral("   ") + oneLine(messageWholeText(entry)) +
+                         (details ? QStringLiteral("   ") + tr("Details…") : QString());
+    shown.foldable = row->fontMetrics().horizontalAdvance(line) > shown.room;
+    const bool clickable = details || !entry.feature.isEmpty() || shown.foldable;
+    row->setClickable(clickable);
+    if (clickable) {
       row->setCursor(Qt::PointingHandCursor);
     }
-    // Where the log has it (mitcad#4011): its line "Message log entry <n>".
-    if (entry.number > 0) {
-      tip += QLatin1Char('\n') + tr("Log entry %1").arg(entry.number);
-    }
-    row->setToolTip(tip);
+    // Whole for a screen reader, also while the row elides it.
+    row->setAccessibleName(line);
+    showRowText(shown);
     row->setProperty("historyLine", QStringLiteral("%1 row %2: %3 %4%5%6")
                                         .arg(logName())
                                         .arg(index)
                                         .arg(noticeLevelName(entry.level), logname::text(oneLine(entry.text)),
                                              entry.resolved ? QStringLiteral(" (put right)") : QString(),
                                              details ? QStringLiteral(" (details)") : QString()));
-    const QString feature = entry.feature;
-    if (details) {
-      const MessageDetails shown = entry.details;
-      const int number = entry.number;
-      connect(row, &QToolButton::clicked, this, [this, shown, number] {
-        qDebug().noquote() << QStringLiteral("Message history: details of entry %1").arg(number);
-        dismiss();
-        emit detailsChosen(shown);
-      });
-      m_rowsLayout->addWidget(row, 0, Qt::AlignLeft);
-      continue;
-    }
-    connect(row, &QToolButton::clicked, this, [this, feature] {
-      if (feature.isEmpty()) {
-        return; // a message about no feature: nothing to select
+    const int at = index - 1; // in m_shown
+    row->onKey = [this](const QKeyEvent& key) { return handleKey(key); };
+    row->onFocus = [this, at] {
+      if (at < static_cast<int>(m_shown.size())) {
+        m_current = at;
+        static_cast<HistoryRows*>(m_rows)->setCurrent(m_shown[static_cast<std::size_t>(at)].button);
       }
-      qDebug().noquote() << QStringLiteral("Message history: selected %1").arg(feature);
-      dismiss();
-      emit featureChosen(feature);
-    });
+    };
+    connect(row, &QToolButton::clicked, this, [this, at] { activateRow(at); });
+    m_shown.push_back(std::move(shown));
     // At the left edge as a list reads: a wide tool button centres its
     // icon and text.
     m_rowsLayout->addWidget(row, 0, Qt::AlignLeft);
@@ -1219,8 +1567,8 @@ void MessageHistory::logScrollBar(int tries) {
 }
 
 bool MessageHistory::event(QEvent* event) {
-  // Esc closes it rather than cancelling what the window would cancel.
-  if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+  // Its own keys, before a shortcut of the window has them.
+  if (event->type() == QEvent::ShortcutOverride && takesKey(*static_cast<QKeyEvent*>(event))) {
     event->accept();
     return true;
   }
@@ -1232,7 +1580,8 @@ bool MessageHistory::event(QEvent* event) {
   // click in MitCad's own windows closes it through eventFilter.
   if (event->type() == QEvent::WindowDeactivate && isWindow() && isVisible() && m_dragOffset == std::nullopt) {
     TestSync::singleShot(kHistoryDeactivateMs, this, [this] {
-      if (isVisible() && !m_dragOffset && QApplication::activeWindow() == nullptr) {
+      if (isVisible() && !m_dragOffset && QApplication::activeWindow() == nullptr &&
+          QApplication::activePopupWidget() == nullptr) {
         dismiss();
       }
     });
@@ -1241,8 +1590,7 @@ bool MessageHistory::event(QEvent* event) {
 }
 
 void MessageHistory::keyPressEvent(QKeyEvent* event) {
-  if (event->key() == Qt::Key_Escape) {
-    dismiss();
+  if (handleKey(*event)) {
     event->accept();
     return;
   }
@@ -1252,7 +1600,11 @@ void MessageHistory::keyPressEvent(QKeyEvent* event) {
 bool MessageHistory::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() == QEvent::MouseButtonPress && isVisible()) {
     auto* widget = qobject_cast<QWidget*>(watched);
-    const bool inside = widget != nullptr && (widget == this || isAncestorOf(widget));
+    // Its own menu too (mitcad#7827), a window whose parent it is.
+    bool inside = false;
+    for (const QWidget* up = widget; up != nullptr && !inside; up = up->parentWidget()) {
+      inside = up == this;
+    }
     const bool opener =
         widget != nullptr && m_opener != nullptr && (widget == m_opener || m_opener->isAncestorOf(widget));
     if (widget != nullptr && !inside && !opener) {

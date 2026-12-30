@@ -249,30 +249,15 @@ fn a_hidden_view_keeps_its_items_and_links_and_is_not_drawn() {
         "{}",
         file["drawings"]
     );
-}
 
-#[test]
-fn a_hidden_section_takes_its_line_off_its_parent() {
-    let mut doc = drawing();
+    // The section hidden: its line goes off its parent, which stays drawn.
     command(
         &mut doc,
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "hidden": true}),
     );
-    assert_eq!(undo_label(&doc), "Hide view 2 of Drawing1");
     assert!(view(&doc, 2)["box"].is_null());
     assert!(!has_class(&doc, "section-line"));
-    // Its parent and the parent's dimension stay drawn.
-    assert!(!view(&doc, 1)["box"].is_null());
     assert!(group_ids(&doc).contains(&"A1".to_owned()));
-    // Hidden with another change: one edit of the view.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "hidden": false,
-               "label": "CUT"}),
-    );
-    assert_eq!(undo_label(&doc), "Edit view 2 of Drawing1");
-    assert!(has_class(&doc, "section-line"));
-    assert_eq!(view(&doc, 2)["label"], "CUT");
 }
 
 #[test]

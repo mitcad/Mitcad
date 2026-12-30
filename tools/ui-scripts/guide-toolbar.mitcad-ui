@@ -93,7 +93,7 @@ key Down
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: MAKE$'
-wait-log '^Ribbon workspace: MAKE [(]tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC[)]$'
+wait-log '^Ribbon workspace: MAKE [(]tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC[)]$'
 wait-log '^Guide: step make done: the workspace MAKE chosen$'
 wait-idle
 mark

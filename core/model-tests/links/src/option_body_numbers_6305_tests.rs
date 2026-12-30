@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: MIT
-//! What names a body of a component linked with options means the same
-//! body of its design when a value takes another body away or brings it
-//! back (mitcad#6305), with the mock kernel. The source is a pipe flange
-//! with the bodies Flange, Gasket and Bolt, of different heights, and the
-//! option Seal: the Gasket is suppressed while Seal is 'No'. In the
-//! assembly each body can have a name of its own, a mass override, a
-//! Combine that cuts a block of the assembly with it, and a place in a
-//! selection set.
+//! What names a body of a component linked with options means the same body
+//! of its design when a value takes another body away or brings it back
+//! (mitcad#6305), with the mock kernel. The source is a pipe flange with
+//! the bodies Flange, Gasket and Bolt, of different heights, and the option
+//! Seal: the Gasket is suppressed while Seal is 'No'. In the assembly each
+//! body can have a name of its own, a mass override, a Combine that cuts a
+//! block of the assembly with it, and a place in a selection set.
 //!
 //! - A parameter of the assembly that Seal uses takes the Gasket away and
 //!   brings it back: what names the Bolt means the Bolt, what names the
 //!   Gasket takes no other body and is the Gasket's again; undo, redo,
 //!   saving and opening keep it.
-//! - The value itself changed with `set_component_parameters`, the
-//!   Gasket shown only later, a name given by a formula.
+//! - The value itself changed with `set_component_parameters`, the Gasket
+//!   shown only later, a name given by a formula.
 //! - A design saved before the link recorded which body is which.
-//! - Convert to Features while the Gasket is away.
 //! - A design file replaced by one made anew numbers its bodies by their
 //!   places, as before.
 
@@ -381,29 +379,6 @@ fn a_design_saved_before_keeps_its_bodies_numbers() {
 }
 
 #[test]
-fn converted_to_features_while_a_body_is_away_the_others_stay_themselves() {
-    let mut a = Assembly::new("6305-convert", flange(0, false), "Yes", "Sealed");
-    let bolt = a.use_body("Bolt", 0.75);
-    a.seal("No");
-    let reply = run(
-        &mut a.doc,
-        json!({"cmd": "convert_derived_part", "component": a.component.to_string()}),
-    );
-    let made: BodyUid = reply["bodies"][bolt.body.to_string()]
-        .as_str()
-        .unwrap_or_else(|| panic!("{reply}"))
-        .parse()
-        .unwrap();
-    assert_eq!(a.doc.body_name(made), bolt.name);
-    let status = a.doc.status(bolt.combine).unwrap();
-    assert!(status.is_ok(), "{status:?}");
-    let tool = a.doc.body_shape(made).unwrap().history.clone();
-    let cut = &a.doc.body_shape(bolt.target).unwrap().history;
-    assert!(cut.starts_with("cut(") && cut.contains(&tool), "{cut}");
-    a.finish();
-}
-
-#[test]
 fn a_design_made_anew_numbers_its_bodies_by_their_places() {
     // Its bodies have none of the ids there were: with a material, which
     // the update asks the design for, and without.
@@ -423,6 +398,22 @@ fn a_design_made_anew_numbers_its_bodies_by_their_places() {
         a.seal("No");
         assert_eq!(a.shown(), LEFT);
         a.check("Bolt", &bolt, 0.75, true);
+        // Converted to features while the Gasket is away, the Bolt stays
+        // the Bolt, and the Combine cuts with it.
+        let reply = run(
+            &mut a.doc,
+            json!({"cmd": "convert_derived_part", "component": a.component.to_string()}),
+        );
+        let made: BodyUid = reply["bodies"][bolt.body.to_string()]
+            .as_str()
+            .unwrap_or_else(|| panic!("{reply}"))
+            .parse()
+            .unwrap();
+        assert_eq!(a.doc.body_name(made), bolt.name);
+        assert!(a.doc.status(bolt.combine).unwrap().is_ok());
+        let tool = &a.doc.body_shape(made).unwrap().history;
+        let cut = &a.doc.body_shape(bolt.target).unwrap().history;
+        assert!(cut.starts_with("cut(") && cut.contains(tool), "{cut}");
         a.finish();
     }
 }

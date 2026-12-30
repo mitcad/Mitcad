@@ -142,7 +142,9 @@ pub enum Folder {
     Annotations,
     /// The component's origin and its joint origins (mitcad#3997: a
     /// library component's mount frames), hidden for it alone; what Place
-    /// Component and Joint use of them works hidden too.
+    /// Component and Joint use of them works hidden too. A component from a
+    /// library has them hidden until the user shows them (mitcad#7679,
+    /// `library_origins.rs`).
     Origins,
     /// The component's joints and as-built joints drawn in the view by
     /// their frames (mitcad#4351). Unlike the other folders it is off until
@@ -171,9 +173,13 @@ pub struct HiddenFolders {
     /// The design's annotations (mitcad#2041): the root's only.
     #[serde(default, skip_serializing_if = "is_false")]
     pub annotations: bool,
-    /// The component's origin and joint origins (mitcad#3997).
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub origins: bool,
+    /// The component's origin and joint origins (mitcad#3997): hidden or
+    /// shown by the user's choice. None: hidden for a component from a
+    /// library, shown for another (mitcad#7679, `library_origins.rs`). A
+    /// shown one is `false` in the file, which a MitCad before that reads as
+    /// it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origins: Option<bool>,
     /// The component's Joints folder shown by its eye (mitcad#4351): the
     /// one folder that is hidden until the user shows it, so a design saved
     /// before it draws no joint.
@@ -186,25 +192,15 @@ impl HiddenFolders {
         *self == Self::default()
     }
 
-    /// Whether the folder is hidden.
-    pub fn hides(&self, folder: Folder) -> bool {
-        match folder {
-            Folder::Bodies => self.bodies,
-            Folder::Sketches => self.sketches,
-            Folder::Construction => self.construction,
-            Folder::Annotations => self.annotations,
-            Folder::Origins => self.origins,
-            Folder::Joints => !self.joints_shown,
-        }
-    }
-
+    /// Hides or shows the folder; the origins by the user's choice
+    /// ([`DocState::show_origins`] keeps one only where it says something).
     fn set(&mut self, folder: Folder, hidden: bool) {
         match folder {
             Folder::Bodies => self.bodies = hidden,
             Folder::Sketches => self.sketches = hidden,
             Folder::Construction => self.construction = hidden,
             Folder::Annotations => self.annotations = hidden,
-            Folder::Origins => self.origins = hidden,
+            Folder::Origins => self.origins = Some(hidden),
             Folder::Joints => self.joints_shown = !hidden,
         }
     }
@@ -421,6 +417,22 @@ impl ShowKind {
     }
 }
 
+/// Changes what is kept of one component's folders; an entry that says
+/// nothing any more goes.
+pub(super) fn change_folders(
+    folders: &mut BTreeMap<ComponentUid, HiddenFolders>,
+    component: ComponentUid,
+    change: impl FnOnce(&mut HiddenFolders),
+) {
+    let mut kept = folders.get(&component).copied().unwrap_or_default();
+    change(&mut kept);
+    if kept.is_default() {
+        folders.remove(&component);
+    } else {
+        folders.insert(component, kept);
+    }
+}
+
 impl HiddenKinds {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
@@ -504,16 +516,19 @@ impl DisplayState {
         *self == Self::default()
     }
 
-    /// Whether a component's folder is shown by its eye (mitcad#1771):
-    /// every folder is until the user hides it, but the Joints folder,
-    /// which is hidden until the user shows it (mitcad#4351).
-    pub fn folder_shown(&self, component: ComponentUid, folder: Folder) -> bool {
-        !self
-            .folders
-            .get(&component)
-            .copied()
-            .unwrap_or_default()
-            .hides(folder)
+    /// Whether a component's Bodies folder is shown by its eye
+    /// (mitcad#1771); every folder: [`DocState::folder_shown`].
+    pub fn bodies_shown(&self, component: ComponentUid) -> bool {
+        self.folders.get(&component).is_none_or(|f| !f.bodies)
+    }
+
+    /// The display as a project's design file has it (mitcad#7679):
+    /// everything but Isolate, which stays with the user.
+    pub(crate) fn without_isolation(&self) -> Self {
+        Self {
+            isolated: Vec::new(),
+            ..self.clone()
+        }
     }
 
     /// What View › Show hides at an occurrence path (empty for the root's
@@ -540,6 +555,27 @@ impl DisplayState {
 }
 
 impl DocState {
+    /// Whether a component's folder is shown by its eye (mitcad#1771):
+    /// every folder is until the user hides it, but the Joints folder,
+    /// which is hidden until the user shows it (mitcad#4351), and the
+    /// origins of a component from a library, which are too (mitcad#7679).
+    pub fn folder_shown(&self, component: ComponentUid, folder: Folder) -> bool {
+        let kept = self
+            .display
+            .folders
+            .get(&component)
+            .copied()
+            .unwrap_or_default();
+        !match folder {
+            Folder::Bodies => kept.bodies,
+            Folder::Sketches => kept.sketches,
+            Folder::Construction => kept.construction,
+            Folder::Annotations => kept.annotations,
+            Folder::Origins => self.origins_hidden(&self.display.folders, component),
+            Folder::Joints => !kept.joints_shown,
+        }
+    }
+
     /// The items the view is isolated to, the display's and the Display
     /// States', as `change` changes them; it tells whether it did
     /// (mitcad#6508: the moves of features and bodies).
@@ -970,7 +1006,8 @@ impl<K: Kernel> Document<K> {
     // step that recomputes nothing.
 
     /// Shows or hides a component's folder by its eye (`Hide Sketches`,
-    /// `Show Bodies`, `Hide Annotations`) unless nothing changes. No item's
+    /// `Show Bodies`, `Hide Annotations`, `Hide Origins of Elbow`) unless
+    /// nothing changes. No item's
     /// own light bulb changes: a hidden folder leaves its items out of the
     /// view, a shown one lets each follow its own light bulb (and a body its
     /// Show When). The Annotations folder is the root's only: another
@@ -987,65 +1024,40 @@ impl<K: Kernel> Document<K> {
         if folder == Folder::Annotations && component != ComponentUid::ROOT {
             return Err(invalid("only the root has an Annotations folder"));
         }
-        if self.state.display.folder_shown(component, folder) == visible {
+        if self.state.folder_shown(component, folder) == visible {
             return Ok(());
         }
+        // Whole labels, each a message of its own (mitcad#1284).
         let label = match (folder, visible) {
-            (Folder::Bodies, true) => "Show Bodies",
-            (Folder::Bodies, false) => "Hide Bodies",
-            (Folder::Sketches, true) => "Show Sketches",
-            (Folder::Sketches, false) => "Hide Sketches",
-            (Folder::Construction, true) => "Show Construction",
-            (Folder::Construction, false) => "Hide Construction",
-            (Folder::Annotations, true) => "Show Annotations",
-            (Folder::Annotations, false) => "Hide Annotations",
-            (Folder::Origins, true) => "Show Origins",
-            (Folder::Origins, false) => "Hide Origins",
-            (Folder::Joints, true) => "Show Joints",
-            (Folder::Joints, false) => "Hide Joints",
+            // Which component's (mitcad#7679): the version's description
+            // has the label.
+            (Folder::Origins, _) if !component.is_root() => {
+                let name = self.assembly().name(component);
+                if visible {
+                    format!("Show Origins of {name}")
+                } else {
+                    format!("Hide Origins of {name}")
+                }
+            }
+            _ => folder_label(folder, visible).to_owned(),
         };
         self.apply_with(|state| {
-            let mut hidden = state
-                .display
-                .folders
-                .get(&component)
-                .copied()
-                .unwrap_or_default();
-            hidden.set(folder, !visible);
-            if hidden.is_default() {
-                state.display.folders.remove(&component);
+            if folder == Folder::Origins {
+                state.show_origins(component, visible);
             } else {
-                state.display.folders.insert(component, hidden);
+                change_folders(&mut state.display.folders, component, |kept| {
+                    kept.set(folder, !visible);
+                });
             }
-            Ok((label.to_owned(), (), false))
+            Ok((label, (), false))
         })
     }
 
-    /// Whether a component's folder is shown by its eye (mitcad#1771).
+    /// Whether a component's folder is shown by its eye (mitcad#1771). The
+    /// origins of a library's component are hidden until the user shows
+    /// them, also in a design whose display state is not there.
     pub fn folder_shown(&self, component: ComponentUid, folder: Folder) -> bool {
-        self.state.display.folder_shown(component, folder)
-    }
-
-    /// The origins of components an insert just made hidden or shown
-    /// (mitcad#3997), as part of the insert's own undo step: the state is
-    /// changed in place, no step of its own. A library component's are
-    /// hidden unless asked for; see [`super::InsertOptions::show_origins`].
-    pub(crate) fn set_inserted_origins(&mut self, components: &[ComponentUid], shown: bool) {
-        for component in components {
-            let mut hidden = self
-                .state
-                .display
-                .folders
-                .get(component)
-                .copied()
-                .unwrap_or_default();
-            hidden.set(Folder::Origins, !shown);
-            if hidden.is_default() {
-                self.state.display.folders.remove(component);
-            } else {
-                self.state.display.folders.insert(*component, hidden);
-            }
-        }
+        self.state.folder_shown(component, folder)
     }
 
     // Show Dimensions of a sketch's row (mitcad#1772): display state as View
@@ -1166,11 +1178,26 @@ impl<K: Kernel> Document<K> {
             has_joint_eye(&entry.def)
                 && !self.state.display.hidden.joints
                 && (self.state.display.shown_joints.contains(&joint)
-                    || self
-                        .state
-                        .display
-                        .folder_shown(entry.component, Folder::Joints))
+                    || self.state.folder_shown(entry.component, Folder::Joints))
         })
+    }
+}
+
+/// The undo label of a folder shown or hidden by its eye.
+fn folder_label(folder: Folder, visible: bool) -> &'static str {
+    match (folder, visible) {
+        (Folder::Bodies, true) => "Show Bodies",
+        (Folder::Bodies, false) => "Hide Bodies",
+        (Folder::Sketches, true) => "Show Sketches",
+        (Folder::Sketches, false) => "Hide Sketches",
+        (Folder::Construction, true) => "Show Construction",
+        (Folder::Construction, false) => "Hide Construction",
+        (Folder::Annotations, true) => "Show Annotations",
+        (Folder::Annotations, false) => "Hide Annotations",
+        (Folder::Origins, true) => "Show Origins",
+        (Folder::Origins, false) => "Hide Origins",
+        (Folder::Joints, true) => "Show Joints",
+        (Folder::Joints, false) => "Hide Joints",
     }
 }
 

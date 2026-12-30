@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-face-zoom.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-face-zoom.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_ORIENTATION_CUBE=1
 # The Preferences dialog keeps its changes with OK, its default button.

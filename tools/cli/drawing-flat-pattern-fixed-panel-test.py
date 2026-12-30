@@ -37,6 +37,10 @@ through both its ends). Undo takes them back with the fixed panel, redo
 brings them again. A Flat Pattern view has no views projected or cut from
 it (mitcad#2280), so the view and its detail are all that follow.
 
+The same once more with the L in a component inside another, both turned
+and far from the design's origin, and the view in the design's own drawing
+(mitcad#7661): everything lies at the same places on the sheet.
+
   python3 drawing-flat-pattern-fixed-panel-test.py --cli <mitcad-cli> --work <folder>
 """
 
@@ -345,21 +349,29 @@ def check_seen_from(design):
     print("ok   with either panel fixed the blanks are the same way round")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cli", required=True)
-    ap.add_argument("--work", required=True)
-    args = ap.parse_args()
-    work = os.path.abspath(args.work)
-    os.makedirs(work, exist_ok=True)
+def in_components(design):
+    """Bracket inside Frame, both turned and far from the design's origin;
+    Bracket active: what is made next is its own. Its occurrence's path from
+    the root, where Frame is made: a new design's own Component1 (O1) is
+    active at first."""
+    design.command({"cmd": "activate_component", "component": "C0"})
+    frame = design.command({"cmd": "create_component", "name": "Frame", "transform": {
+        "translation": [900, -400, 250], "rotation": {"axis": [0, 0, 1], "angle": 0.6}}})
+    bracket = design.command({"cmd": "create_component", "name": "Bracket", "transform": {
+        "translation": [30, 700, 0], "rotation": {"axis": [1, 0, 0], "angle": 1.1}}})
+    return f"{frame['occurrence']}/{bracket['occurrence']}"
 
-    session = Session(args.cli, work)
-    check_seen_from(Design(session))
-    design = Design(session)
-    flat = build(design)
+
+def check_fixed_face(design, flat, occurrence):
+    """Another fixed panel carries what the view keeps, for a body given
+    alone and for one in `occurrence` (mitcad#7661), whose view looks in the
+    body's own coordinates: everything lies at the same places."""
+    subject = {"type": "flat_pattern", "body": BODY}
+    if occurrence:
+        subject["occurrence"] = occurrence
     design.command({"cmd": "add_drawing", "size": "A3"})
     design.command({"cmd": "add_drawing_view", "drawing": DRAWING, "type": "base",
-                    "subject": {"type": "flat_pattern", "body": BODY}, "at": PLACE, "scale": "1:1"})
+                    "subject": subject, "at": PLACE, "scale": "1:1"})
     design.command({"cmd": "edit_drawing_view", "drawing": DRAWING, "view": VIEW, "place": PLACE})
 
     # The hole's centre where the view draws it, seen from below: (165, 160),
@@ -401,6 +413,24 @@ def main():
     centre = check_on_features(design, redone, "redone")
     check(distance(centre, after) <= NEAR, f"redone: the hole at {centre}, not at {after}")
     print("ok   undo and redo take them along")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cli", required=True)
+    ap.add_argument("--work", required=True)
+    args = ap.parse_args()
+    work = os.path.abspath(args.work)
+    os.makedirs(work, exist_ok=True)
+
+    session = Session(args.cli, work)
+    check_seen_from(Design(session))
+    design = Design(session)
+    check_fixed_face(design, build(design), None)
+    print("--- the L in a component inside another")
+    design = Design(session)
+    occurrence = in_components(design)
+    check_fixed_face(design, build(design), occurrence)
 
     session.close()
     print("PASS")

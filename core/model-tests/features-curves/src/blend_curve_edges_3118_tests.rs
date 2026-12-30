@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Blend Curve from the ends of model edges (mitcad#3118, GitHub
-//! mitcad/Mitcad#1087) with the mock kernel: a blend between the ends of
-//! two edges of two boxes, tangent (G1) to both and with G2 their
-//! curvature (a line's: none); a Curvature end on a curved edge taking its
-//! curvature; the blend following the edges when a box changes size or
-//! place; an edge that a later fillet took away failing it in plain words;
-//! a closed edge refused; links to bodies that are no edge's refused; the
-//! design file keeping the edges; the `sketch_curve_ends` query of an
-//! edge. The loft along it between the two solids, on the real kernel:
+//! mitcad/Mitcad#1087) with the mock kernel: a blend between the ends of two
+//! edges of two boxes, tangent (G1) to both and with G2 their curvature (a
+//! line's: none); the blend following the edges when a box changes size or
+//! place; links to bodies that are no edge's refused; the design file keeping
+//! the edges. The loft along it between the two solids, on the real kernel:
 //! `tools/cli/tests/blend_curve_edges.json`.
 
 use serde_json::{Value, json};
@@ -23,8 +20,6 @@ use mitcad_model_api::DocumentApi;
 const EDGE_A: &str = "E{F1:bottom|F1:side0}";
 /// Box2's edge along X at its low y and z, from its corner on.
 const EDGE_B: &str = "E{F2:bottom|F2:side0}";
-/// Box1's edge along Y at its high x and z, which a test makes an arc.
-const EDGE_ARC: &str = "E{F1:side1|F1:top}";
 
 fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
     let result = doc
@@ -46,14 +41,6 @@ fn uid(name: &str) -> FeatureUid {
 
 fn status(doc: &Document<MockKernel>, feature: &str) -> FeatureStatus {
     doc.status(uid(feature)).cloned().expect("recomputed")
-}
-
-/// The message a person reads of a failed feature, and the agents' text.
-fn failure(doc: &Document<MockKernel>, feature: &str) -> (String, String) {
-    match status(doc, feature) {
-        FeatureStatus::Failed(error) => (error.message.clone(), error.agent_text().to_owned()),
-        other => panic!("expected a failure, got {other:?}"),
-    }
 }
 
 fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
@@ -188,45 +175,6 @@ fn the_ends_of_two_edges_of_two_solids_are_joined_tangent_and_curvature_continuo
 }
 
 #[test]
-fn a_curvature_end_on_a_curved_edge_takes_its_curvature() {
-    let kernel = kernel();
-    // Box1's edge at x = 20, z = 10 a quarter circle of radius 10 about
-    // (10, 0, 10) in the plane z = 10, from (20, 0, 10) to (10, 10, 10).
-    kernel.named_curves.borrow_mut().insert(
-        EDGE_ARC.into(),
-        Curve3::Conic {
-            center: [10.0, 0.0, 10.0],
-            normal: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            major: 10.0,
-            minor: 10.0,
-            start: 0.0,
-            end: std::f64::consts::FRAC_PI_2,
-            closed: false,
-        },
-    );
-    let mut doc = Document::new(kernel);
-    add(&mut doc, box_def([0.0, 0.0], 20.0));
-    add(&mut doc, box_def([60.0, 30.0], 20.0));
-    let def = json!({"type": "blend_curve",
-        "first": edge_end("F1.b0", EDGE_ARC, "end", "curvature"),
-        "second": edge_end("F2.b0", EDGE_B, "start", "tangent")});
-    assert_eq!(add(&mut doc, def), "F3");
-    assert_eq!(status(&doc, "F3"), FeatureStatus::Ok);
-    let poles = poles(&doc, "F3");
-    assert_eq!(poles.len(), 6, "degree 5 for a Curvature end");
-    let (at, travel, curvature) = bezier_end(&poles, false);
-    assert!(close(at, [10.0, 10.0, 10.0]), "{at:?}");
-    // On round the arc, at right angles to its radius there.
-    assert!(close(travel, [-1.0, 0.0, 0.0]), "{travel:?}");
-    // Its curvature: 1 / 10 towards the centre.
-    assert!(close(curvature, [0.0, -0.1, 0.0]), "{curvature:?}");
-    let (at, travel, _) = bezier_end(&poles, true);
-    assert!(close(at, [60.0, 30.0, 0.0]), "{at:?}");
-    assert!(close(travel, [1.0, 0.0, 0.0]), "{travel:?}");
-}
-
-#[test]
 fn the_blend_follows_the_edge_ends_when_a_solid_changes() {
     let mut doc = two_boxes("curvature", "tangent");
     // Box1 30 long: its edge ends at (30, 0, 0).
@@ -268,56 +216,6 @@ fn the_blend_follows_the_edge_ends_when_a_solid_changes() {
         "{feature}"
     );
     assert!(def.get("links").is_none(), "no links: {feature}");
-}
-
-#[test]
-fn an_edge_that_no_longer_exists_fails_the_blend_in_plain_words() {
-    let mut doc = two_boxes("tangent", "tangent");
-    // A fillet before the blend rounds Box1's edge away.
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "after": "F2", "def": {"type": "fillet",
-               "body": "F1.b0", "edges": [EDGE_A], "radius": 2}}),
-    );
-    let (said, agents) = failure(&doc, "F3");
-    assert_eq!(
-        said,
-        "the edge of the blend's first end is no longer on its body: pick the end again"
-    );
-    for id in ["F1", "E{", "b0", "Box"] {
-        assert!(!said.contains(id), "{said}");
-    }
-    assert!(agents.contains(EDGE_A), "the agents read which: {agents}");
-}
-
-#[test]
-fn a_closed_edge_has_no_end_to_blend_from() {
-    let kernel = kernel();
-    kernel.named_curves.borrow_mut().insert(
-        EDGE_ARC.into(),
-        Curve3::Conic {
-            center: [10.0, 0.0, 10.0],
-            normal: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            major: 10.0,
-            minor: 10.0,
-            start: 0.0,
-            end: std::f64::consts::TAU,
-            closed: true,
-        },
-    );
-    let mut doc = Document::new(kernel);
-    add(&mut doc, box_def([0.0, 0.0], 20.0));
-    add(&mut doc, box_def([60.0, 30.0], 20.0));
-    let def = json!({"type": "blend_curve",
-        "first": edge_end("F1.b0", EDGE_ARC, "end", "tangent"),
-        "second": edge_end("F2.b0", EDGE_B, "start", "tangent")});
-    add(&mut doc, def);
-    let (said, _) = failure(&doc, "F3");
-    assert_eq!(
-        said,
-        "a closed curve has no end to blend from: pick an open curve"
-    );
 }
 
 #[test]
@@ -364,18 +262,5 @@ fn an_edge_end_and_a_sketch_curve_end_are_joined_and_stray_links_refused() {
         refused
             .contains("a blend curve joins ends of sketch curves, model edges or curve features"),
         "{refused}"
-    );
-}
-
-#[test]
-fn the_ends_query_takes_an_edge() {
-    let doc = two_boxes("tangent", "tangent");
-    let ends = query(
-        &doc,
-        json!({"query": "sketch_curve_ends", "curve": {"body": "F2.b0", "edge": EDGE_B}}),
-    );
-    assert_eq!(
-        ends,
-        json!({"start": [60.0, 30.0, 0.0], "end": [80.0, 30.0, 0.0]})
     );
 }

@@ -27,9 +27,7 @@
 #      Carrier's own body (only that body a ghost) and Origin B on Pin. Then
 #      As-Built Joint's Component A on Pin and B on Bush, and one Assembly
 #      Constraint row from Pin to Bush: the same ghost and question.
-# Run by tools/ui-joint-holder-test.sh (Linux),
-# tools/ui-windows-joint-holder-test.ps1 (Windows) and
-# tools/ui-macos-joint-holder-test.sh (macOS).
+# Run by tools/ui-joint-holder-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting assembly/jointComponent ask

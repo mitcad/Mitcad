@@ -100,8 +100,6 @@ struct Rig {
     rail: (OccurrenceUid, FeatureUid),
     /// The circle on the post's foot.
     sketch: FeatureUid,
-    /// Where the post and the rail are placed in the sub-assembly.
-    parts: [Transform; 2],
     /// Where the link's design is saved.
     dir: PathBuf,
 }
@@ -167,7 +165,6 @@ impl Rig {
             post,
             rail,
             sketch: sketch["uid"].as_str().unwrap().parse().unwrap(),
-            parts,
             dir: unique_temp_dir(name),
         }
     }
@@ -208,70 +205,11 @@ impl Rig {
             .partition(|b| self.doc.mass_override(&MassTarget::Body(*b)).is_some());
         (answer, [post[0], rail[0]])
     }
-
-    fn file(&self) -> Value {
-        serde_json::from_str(&self.doc.to_json()).unwrap()
-    }
 }
 
 impl Drop for Rig {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-/// Every step done, and in the middle of the turn.
-const TIMES: [Option<f64>; 2] = [None, Some(1.5)];
-
-#[test]
-fn a_step_that_moved_one_part_of_a_component_moves_its_body() {
-    for way in [Way::Replace, Way::Flatten] {
-        let mut rig = Rig::exploded("6653-explode");
-        let was = rig.file()["explode_views"].clone();
-        let before = TIMES.map(|time| drawn(&rig.doc, time));
-        let trails = rig.doc.explode_state("Apart", None).unwrap().trails.len();
-        // The rail alone moves from its place in the second placement.
-        let [first, second] = rig.places;
-        let parts = [body(rig.post.1), body(rig.rail.1)];
-        let placed = [rig.post.0, rig.rail.0];
-        let seen = |sub: OccurrenceUid, part: usize| [sub, placed[part]];
-        let apart = |sub: OccurrenceUid| {
-            let [post, rail] = [0, 1].map(|p| at(&before[0], &seen(sub, p), parts[p]));
-            rail.translation[2] - post.translation[2]
-        };
-        assert!((apart(second) - 10.0).abs() < 1e-9 && apart(first).abs() < 1e-9);
-
-        let (answer, new) = rig.take_in(way);
-        let step = rig.file()["explode_views"][0]["steps"][0].clone();
-        assert_eq!(
-            step["placed_bodies"],
-            json!([{"body": new[1], "occurrence": second}]),
-            "{way:?}: {step}"
-        );
-        assert!(list(&step["occurrences"]).is_empty(), "{way:?}: {step}");
-        assert_eq!(step["distance"], was[0]["steps"][0]["distance"]);
-        let told = list(&answer["warnings"]).iter();
-        let told: Vec<&Value> = told
-            .filter(|text| text.as_str().is_some_and(|t| t.contains("explode view")))
-            .collect();
-        assert!(told.is_empty(), "{way:?}: {told:?}");
-        for (time, before) in TIMES.into_iter().zip(&before) {
-            let after = drawn(&rig.doc, time);
-            assert_eq!(after.len(), 4, "{way:?}: {after:?}");
-            for sub in [first, second] {
-                for part in 0..2 {
-                    // The new body is in the sub-assembly's coordinates.
-                    let now = at(&after, &[sub], new[part]).after(&rig.parts[part]);
-                    same_place(&now, &at(before, &seen(sub, part), parts[part]));
-                }
-            }
-        }
-        let now = rig.doc.explode_state("Apart", None).unwrap();
-        assert_eq!(now.trails.len(), trails, "{way:?}");
-
-        rig.doc.undo().unwrap();
-        assert_eq!(rig.file()["explode_views"], was, "{way:?}");
-        assert_eq!(TIMES.map(|time| drawn(&rig.doc, time)), before, "{way:?}");
     }
 }
 

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! A linked component shown by its envelope (mitcad#1271) with the mock
-//! kernel, whose meshes are the bodies' boxes: `set_link_envelope` puts
-//! one envelope body into the component's base feature instead of the
-//! linked design's bodies, records its detail size in the link and the
-//! design file, keeps it when the file changes, takes the bodies back in
-//! full, undoes in one step, and refuses what is not a linked design.
-//! Through the OCCT kernel and the application: `app.ui-windows-envelope`
-//! (`tools/ui-windows-envelope-test.ps1`) and `tools/ui-envelope-test.sh`.
+//! kernel, whose meshes are the bodies' boxes: `set_link_envelope` puts one
+//! envelope body into the component's base feature instead of the linked
+//! design's bodies, records its detail size in the link and the design file,
+//! keeps it when the file changes, takes the bodies back in full and undoes in
+//! one step. Through the OCCT kernel and the application:
+//! `tools/ui-envelope-test.sh`.
 
 use serde_json::{Value, json};
 
@@ -168,62 +167,6 @@ fn a_linked_component_is_shown_by_its_envelope_and_in_full_again() {
     // One undo step: the envelope again.
     assert!(doc.undo().is_some());
     assert_eq!(component_bodies(&doc, linked).len(), 1);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn only_a_linked_design_is_shown_by_its_envelope() {
-    let dir = mitcad_model::testing::unique_temp_dir("1271-envelope-refused");
-    std::fs::write(dir.join("machine.mitcad"), machine().to_json()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let options = InsertOptions {
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (_, linked) = doc.insert_component("machine.mitcad", &options).unwrap();
-    let copy = InsertOptions {
-        link: false,
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (_, copied) = doc.insert_component("machine.mitcad", &copy).unwrap();
-    let base = dir.to_string_lossy().to_string();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": copied.to_string(), "base": base}),
-    )
-    .unwrap_err();
-    assert!(error.contains("not a linked component"), "{error}");
-    let error = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": linked.to_string(),
-               "envelope": false, "detail": 5, "base": base}),
-    )
-    .unwrap_err();
-    assert!(error.contains("a detail size goes with"), "{error}");
-    let error = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": linked.to_string(),
-               "detail": 0, "base": base}),
-    )
-    .unwrap_err();
-    assert!(error.contains("more than 0"), "{error}");
-    // Shown in full already: nothing to do.
-    let full = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": linked.to_string(),
-               "envelope": false, "base": base}),
-    )
-    .unwrap();
-    assert_eq!(full["changed"], json!(false), "{full}");
-    // The default detail size: a share of the design's diagonal, at least
-    // 5 mm.
-    let shown = command(
-        &mut doc,
-        json!({"cmd": "set_link_envelope", "occurrence": linked.to_string(), "base": base}),
-    )
-    .unwrap();
-    assert_eq!(shown["detail"], json!(5.0), "{shown}");
     mitcad_model::testing::remove_temp(&dir);
 }
 

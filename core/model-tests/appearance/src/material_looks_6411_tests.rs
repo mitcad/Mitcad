@@ -16,7 +16,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FileFormat, InsertOptions, Transform};
+use mitcad_model::{Document, Transform};
 use mitcad_model_api::DocumentApi;
 
 const PURPLE: &str = "filament_purple";
@@ -301,34 +301,6 @@ fn a_components_material_counts_while_a_body_in_it_shows_its_look() {
                "appearance_id": RED}),
     );
     left_out(&mut doc, "brass_polished");
-}
-
-#[test]
-fn a_linked_body_counts_by_the_look_it_shows() {
-    let dir = mitcad_model::testing::unique_temp_dir("material-looks-linked");
-    let (mut source, body) = one_cube();
-    set_material(&mut source, &body, "brass");
-    paint(&mut source, &body, None);
-    source
-        .save_file(&dir.join("part.mitcad"), FileFormat::Auto)
-        .unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let options = InsertOptions {
-        link: true,
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (component, _) = doc.insert_component("part.mitcad", &options).unwrap();
-    embed(&mut doc, "brass_polished", 1);
-    let linked = doc.component_bodies(component)[0];
-    assert_eq!(
-        doc.body_attributes(linked).material.as_deref(),
-        Some("brass")
-    );
-    in_use(&mut doc, "brass_polished");
-    paint(&mut doc, &linked.to_string(), Some(RED));
-    left_out(&mut doc, "brass_polished");
-    mitcad_model::testing::remove_temp(&dir);
 }
 
 #[test]

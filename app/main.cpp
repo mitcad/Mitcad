@@ -83,6 +83,8 @@
 #include "framework/InterfaceSize.hpp"
 #include "framework/OutsideProgram.hpp"
 #include "framework/UiSizes.hpp"
+#include "framework/Unfinished.hpp"
+#include "framework/UnfinishedStart.hpp"
 #include "framework/StartupPreferences.hpp"
 #include "framework/IconSizeStyle.hpp"
 #include "framework/Language.hpp"
@@ -102,6 +104,7 @@
 #include "mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 #include "platform/GpuPreference.hpp"
+#include "platform/MacAccessibility.hpp"
 #include "platform/MacChrome.hpp"
 #include "platform/MacTestApplication.hpp"
 #include "platform/PresentDiagnostics.hpp"
@@ -667,6 +670,11 @@ int runApplication(int argc, char* argv[]) {
   const QCommandLineOption noMcpOption(QStringLiteral("no-mcp"),
                                       QStringLiteral("Disable the local MCP connection to this application."));
   parser.addOption(noMcpOption);
+  // The unfinished features (mitcad#7998, docs/experimental.md).
+  const QCommandLineOption experimentalOption(
+      QStringLiteral("experimental"),
+      QStringLiteral("Show the features that are not finished yet, for this run; the window's title says so."));
+  parser.addOption(experimentalOption);
   // Folders for designs for this run only (mitcad#402), besides those of
   // Preferences > AI Assistants; repeatable.
   const QCommandLineOption mcpFolderOption(
@@ -737,6 +745,9 @@ int runApplication(int argc, char* argv[]) {
   QApplication::setApplicationName(mitcad::programName());
   parser.process(arguments);
   QApplication::setApplicationName(mitcad::storedApplicationName());
+  // Before anything asks what this run offers: the layout, the commands, the
+  // first design and the agents' connection.
+  mitcad::unfinished::start(parser.isSet(experimentalOption));
   // The AppImage's TLS (mitcad#1208): the system's OpenSSL configuration,
   // or the AppImage's own where the bundled OpenSSL cannot load it; before
   // anything uses TLS, and after --version and --help, which print only
@@ -745,6 +756,11 @@ int runApplication(int argc, char* argv[]) {
   // The interface language (mitcad#1460): its catalogues installed before
   // any window or command definition takes its texts.
   mitcad::startInterfaceLanguage(parser.value(languageOption));
+  // A scripted UI test can pin numeric formatting without changing the
+  // user's system locale or the language used by the interface.
+  if (!qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT") && qEnvironmentVariableIntValue("MITCAD_TEST_C_LOCALE") == 1) {
+    QLocale::setDefault(QLocale::c());
+  }
   // Names written as raw bytes of a legacy code page in STEP files
   // (mitcad#5274): the code page of the system's language is tried first
   // (on Linux the environment's says UTF-8 and nothing of the language).
@@ -919,7 +935,7 @@ int runApplication(int argc, char* argv[]) {
     if (parser.isSet(cloudServiceOption)) {
       kept << QStringLiteral("--cloud-service=%1").arg(parser.value(cloudServiceOption));
     }
-    for (const QCommandLineOption* flag : {&qtDialogsOption, &noRecoveryOption, &noGlassOption, &noMcpOption}) {
+    for (const QCommandLineOption* flag : {&qtDialogsOption, &noRecoveryOption, &noGlassOption, &noMcpOption, &experimentalOption}) {
       if (parser.isSet(*flag)) {
         kept << QStringLiteral("--") + flag->names().constFirst();
       }
@@ -962,11 +978,13 @@ int runApplication(int argc, char* argv[]) {
   // A MitCad link (mitcad#2403, cloud/CloudLinks.hpp), as the system starts
   // MitCad for a clicked mitcad:// link on Windows and Linux: never a file.
   // A running MitCad of this user takes it (and comes to the front), and
-  // this start ends; else this one opens it once its window is ready.
+  // this start ends; else this one opens it once its window is ready. Not
+  // with --experimental: the running MitCad may hide what the option shows,
+  // so this start opens the link itself, as it opens a file.
   QString startLink;
   if (hasStartFile && mitcad::links::isLink(startFile)) {
     QString why;
-    if (mitcad::forwardLink(startFile, &why)) {
+    if (!mitcad::unfinished::experimental() && mitcad::forwardLink(startFile, &why)) {
       return 0;
     }
     if (!why.isEmpty()) {
@@ -1010,6 +1028,8 @@ int runApplication(int argc, char* argv[]) {
   // Who reads the window through UI Automation, in the log (mitcad#2227):
   // before the first window's accessible interface is made.
   mitcad::installAccessibilityClientLog();
+  // macOS: Qt's native elements for those readers corrected (mitcad#7362).
+  mitcad::mac::guardAccessibilityElements();
 
   // A screenshot run offers no crash reports either (mitcad#62).
   mitcad::ReportCenter::setOfferEarlierCrashes(!parser.isSet(screenshotOption));

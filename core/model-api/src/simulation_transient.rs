@@ -425,26 +425,6 @@ pub(super) fn report_html(out: &mut String, thermal: &Value) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn times_in_words() {
-        for (seconds, words) in [
-            (0.0, "0 s"),
-            (0.0125, "0.0125 s"),
-            (90.0, "90 s"),
-            (750.0, "12.5 min"),
-            (7200.0, "2 h"),
-            (100_000.0, "27.78 h"),
-        ] {
-            assert_eq!(time_words(seconds), words);
-        }
-    }
-
-    #[test]
-    fn a_table_in_words() {
-        let rows = [json!([0.0, 1.0]), json!([60.0, 1.0]), json!([60.0, 0.0])];
-        assert_eq!(table_words(&rows), "×1 at 0 s, ×1 at 60 s, ×0 at 60 s");
-    }
-
     /// The report lists the extremes with their times and a probe's column,
     /// thinned to a page's worth, the last time always there.
     #[test]

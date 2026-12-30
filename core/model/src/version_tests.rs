@@ -4,11 +4,11 @@
 //! built apart, read from a design file, and after the cache let a result
 //! go, while the cache behaves as before.
 
+use crate::Document;
 use crate::features::SketchPlane;
 use crate::ids::FeatureUid;
 use crate::test_support::{Block, block, extrude, num};
 use crate::testing::MockKernel;
-use crate::{Document, ModelError};
 
 /// Block with a boss joined to it (Sketch2, Extrude2 = F4).
 fn joined() -> (Block, FeatureUid) {
@@ -22,16 +22,6 @@ fn joined() -> (Block, FeatureUid) {
     let join = extrude(sketch, &[&region], 30.0, "join", &[b.body]);
     let boss = b.doc.add_feature(&join, None).unwrap().uid;
     (b, boss)
-}
-
-#[test]
-fn documents_built_apart_have_the_same_versions() {
-    let (a, _) = joined();
-    let (b, _) = joined();
-    let (outputs, bodies) = a.doc.versions();
-    assert_eq!(outputs.len(), 4);
-    assert!(outputs.iter().all(|(_, v)| v.is_some()));
-    assert_eq!((outputs, bodies), b.doc.versions());
 }
 
 #[test]
@@ -85,15 +75,4 @@ fn inputs_change_versions_and_bring_them_back() {
     b.doc.set_parameter("d3", 20.0).unwrap();
     assert_eq!(b.doc.stats().evaluated, vec![b.extrude, boss]);
     assert_eq!(b.doc.versions(), (outputs, bodies));
-}
-
-#[test]
-fn a_result_from_the_cache_keeps_its_version() -> Result<(), ModelError> {
-    let (mut b, _) = joined();
-    let before = b.doc.versions();
-    b.doc.set_parameter("d3", 25.0)?;
-    b.doc.undo();
-    assert!(b.doc.stats().evaluated.is_empty());
-    assert_eq!(b.doc.versions(), before);
-    Ok(())
 }

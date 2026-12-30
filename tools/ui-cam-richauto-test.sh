@@ -3,13 +3,11 @@
 # check-all sources: app/cam core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-api/src/cam.rs core/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-richauto.mitcad-ui tools/ui-scripts/cam-richauto.json
 # The RichAuto DSP controller (mitcad#6457, docs/cam.md "Post-processors"),
-# the shared input script tools/ui-scripts/cam-richauto.mitcad-ui (also run
-# by tools/ui-windows-cam-richauto-test.ps1 and
-# tools/ui-macos-cam-richauto-test.sh) on a router with two tools changed
-# by hand (tools/ui-scripts/cam-richauto.json), in the Floating and the
-# Docked layout: chosen for a setup and for the machine, Post Process… of
-# the setup refused in words, of one operation and of the setup with a
-# tool changer written, and Save as My Post's copy writing the same
+# the shared input script tools/ui-scripts/cam-richauto.mitcad-ui on a router
+# with two tools changed by hand (tools/ui-scripts/cam-richauto.json), in the
+# Floating and the Docked layout: chosen for a setup and for the machine, Post
+# Process… of the setup refused in words, of one operation and of the setup
+# with a tool changer written, and Save as My Post's copy writing the same
 # program.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -20,7 +18,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-richauto.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-richauto.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-richauto.mitcad-ui
 ui_start_display

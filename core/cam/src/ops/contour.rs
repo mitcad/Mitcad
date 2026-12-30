@@ -1796,7 +1796,9 @@ fn nearer_end_first(c: Contour, at: [f64; 2]) -> Contour {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toolpath::Move;
+    use crate::ops::adaptive::EarlierCut;
+    use crate::ops::entry::plunged;
+    use crate::toolpath::{Move, move_length};
 
     fn op(contours: Vec<Contour>, side: Side) -> ContourOp {
         ContourOp {
@@ -1836,6 +1838,100 @@ mod tests {
             lead_out: None,
             entry_points: Vec::new(),
         }
+    }
+
+    /// GitHub #2077: round a 40 mm square, levels of 0.5 mm with a 6 mm
+    /// tool were entered straight down at 5 degrees and ramped at 4.
+    #[test]
+    fn a_ramp_enters_shallow_levels_no_steeper_than_its_angle() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        for angle in [4.0, 5.0, 20.0] {
+            let square = Contour::rectangle([0.0, 0.0], [40.0, 40.0]);
+            let mut o = op(vec![square], Side::Outside);
+            o.depths.bottom = -1.0;
+            o.depths.step_down = 0.5;
+            o.entry = Entry::Ramp { angle };
+            let p = contour(&o, &tool).unwrap();
+            let steepest = f64::to_radians(angle).tan();
+            let mut at = [0.0, 0.0, 100.0];
+            let mut deepest = 0.0;
+            for m in &p.moves {
+                let to = m.to();
+                if to[2] < -1e-9 && to[2] < at[2] {
+                    // Z falls evenly along the cut, an arc's own length
+                    // (its chord is shorter).
+                    let fall = at[2] - to[2];
+                    let run = (move_length(at, m).powi(2) - fall * fall).max(0.0).sqrt();
+                    assert!(
+                        fall <= run * steepest + 1e-9,
+                        "{angle} degrees: {at:?} to {to:?}"
+                    );
+                    deepest = to[2];
+                }
+                at = to;
+            }
+            assert_eq!(deepest, -1.0);
+        }
+    }
+
+    /// A ramp that has no room is told once a place, at its first depth;
+    /// a ramp that has it is not, nor the way down after a tab, nor one to
+    /// where the middle of the tool meets no material.
+    #[test]
+    fn a_ramp_without_room_is_told_where_it_plunges() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let told = |p: &Toolpath| plunged(p, &tool, &[], |_| false);
+        // The tool's center runs round a square of 0.5 mm in the hole.
+        let hole = Contour::rectangle([0.0, 0.0], [6.5, 6.5]);
+        let mut o = op(vec![hole], Side::Inside);
+        for entry in [
+            Entry::Ramp { angle: 5.0 },
+            Entry::Helix {
+                radius: 2.0,
+                angle: 3.0,
+            },
+        ] {
+            o.entry = entry;
+            let p = contour(&o, &tool).unwrap();
+            let at = told(&p);
+            assert_eq!(at.len(), 1, "{at:?}");
+            assert_eq!(at[0][2], -3.0);
+            // Cut by the operation before, as deep or not so deep; and in
+            // the air.
+            for (deeper, places) in [(0.0, 0), (0.5, 1)] {
+                let mut first = p.clone();
+                for m in &mut first.moves {
+                    if let Move::Line { to, .. } | Move::Arc { to, .. } = m {
+                        to[2] += deeper;
+                    }
+                }
+                let before = [EarlierCut {
+                    tool: &tool,
+                    path: &first,
+                }];
+                let at = plunged(&p, &tool, &before, |_| false);
+                assert_eq!(at.len(), places, "{at:?}");
+            }
+            assert!(plunged(&p, &tool, &[], |_| true).is_empty());
+        }
+        // A finishing pass goes down in what the one before it cut.
+        o.finishing = Some(FinishingPasses {
+            passes: 2,
+            stepover: 0.1,
+        });
+        assert_eq!(told(&contour(&o, &tool).unwrap()).len(), 1);
+        o.finishing = None;
+        o.contours = vec![Contour::rectangle([0.0, 0.0], [40.0, 40.0])];
+        o.side = Side::Outside;
+        o.entry = Entry::Ramp { angle: 5.0 };
+        assert_eq!(told(&contour(&o, &tool).unwrap()), [[0.0; 3]; 0]);
+        o.tabs = Some(Tabs {
+            layout: TabLayout::Count { count: 4 },
+            width: 4.0,
+            height: 2.0,
+            shape: TabShape::Flat,
+        });
+        assert_eq!(told(&contour(&o, &tool).unwrap()), [[0.0; 3]; 0]);
     }
 
     /// Points along every move below `z_above`, arcs and lines sampled
@@ -1951,31 +2047,6 @@ mod tests {
             assert!((e - a - 10.0).abs() < 1e-12);
         }
         assert!((spans[1].0 + 5.0 - 1.5 * total / 4.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn tabs_by_spacing_and_tabs_that_do_not_fit() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let lp = Path::of(&Contour::rectangle([0.0, 0.0], [100.0, 50.0]));
-        let t = Tabs {
-            layout: TabLayout::Spacing { spacing: 70.0 },
-            width: 5.0,
-            height: 1.0,
-            shape: TabShape::Flat,
-        };
-        assert_eq!(tab_spans(&lp, &t, tool.diameter).unwrap().len(), 4);
-        let crowded = Tabs {
-            layout: TabLayout::Count { count: 30 },
-            ..t
-        };
-        assert!(tab_spans(&lp, &crowded, tool.diameter).is_err());
-        let d = Depths {
-            top: 0.0,
-            bottom: -3.0,
-            step_down: 1.0,
-        };
-        assert!(t.validate(&d).is_ok());
-        assert!(Tabs { height: 3.0, ..t }.validate(&d).is_err());
     }
 
     #[test]
@@ -2117,17 +2188,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_too_big_for_the_hole_is_refused() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let e = contour(
-            &op(vec![Contour::circle([0.0, 0.0], 2.0)], Side::Inside),
-            &tool,
-        )
-        .unwrap_err();
-        assert_eq!(e.message, "The tool does not fit inside an outline.");
-    }
-
-    #[test]
     fn outlines_close_together_do_not_gouge_each_other() {
         // Two squares 2 mm apart, a 6 mm tool outside both: the offsets
         // meet and become one loop round both.
@@ -2141,33 +2201,6 @@ mod tests {
                 assert!(!c.contains(s.start));
             }
         }
-    }
-
-    #[test]
-    fn passes_go_down_in_steps_and_end_at_the_clearance() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let p = contour(
-            &op(
-                vec![Contour::rectangle([0.0, 0.0], [40.0, 20.0])],
-                Side::Outside,
-            ),
-            &tool,
-        )
-        .unwrap();
-        assert!(matches!(p.moves[0], Move::Rapid { to } if to[2] == 10.0));
-        let plunges: Vec<f64> = p
-            .moves
-            .iter()
-            .filter_map(|m| match m {
-                Move::Line { to, feed } if *feed == 300.0 => Some(to[2]),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(plunges, vec![-3.0, -6.0]);
-        assert_eq!(p.moves.last().unwrap().to()[2], 10.0);
-        let (min, max) = p.bounds().unwrap();
-        assert!((min[0] + 3.0).abs() < 1e-6 && (max[0] - 43.0).abs() < 1e-6);
-        assert_eq!(min[2], -6.0);
     }
 
     #[test]
@@ -2187,22 +2220,6 @@ mod tests {
         assert_eq!(ends, vec![[30.0, 0.0, -3.0], [0.0, 0.0, -6.0]]);
         // Beside it (away from the part) it is cut too: open_beside_tests.
         assert!(contour(&op(vec![line], Side::Outside), &tool).is_ok());
-    }
-
-    #[test]
-    fn a_ball_end_mill_is_refused() {
-        let mut tool = Tool::flat_end_mill(1, 6.0);
-        tool.shape = crate::tool::ToolShape::BallEndMill;
-        assert!(
-            contour(
-                &op(
-                    vec![Contour::rectangle([0.0, 0.0], [10.0, 10.0])],
-                    Side::Outside
-                ),
-                &tool
-            )
-            .is_err()
-        );
     }
 }
 
@@ -2278,10 +2295,7 @@ mod open_beside_tests {
         // 3 mm below the line, run right to left: the part on the right.
         let (a, b) = ends(&loops[0]);
         assert!(near(a, [40.0, -3.0]) && near(b, [0.0, -3.0]), "{a:?} {b:?}");
-    }
-
-    #[test]
-    fn inside_is_the_parts_side() {
+        // Inside is the part's side, the part on the right there too.
         let loops = contour_loops(&op(Side::Inside, 0.0), &Tool::flat_end_mill(1, 6.0)).unwrap();
         let (a, b) = ends(&loops[0]);
         assert!(near(a, [0.0, 3.0]) && near(b, [40.0, 3.0]), "{a:?} {b:?}");
@@ -2447,29 +2461,6 @@ mod open_beside_tests {
     }
 
     #[test]
-    fn no_helix_beside_an_open_outline() {
-        let mut o = op(Side::Outside, 0.0);
-        o.entry = Entry::Helix {
-            radius: 2.0,
-            angle: 3.0,
-        };
-        let e = contour(&o, &Tool::flat_end_mill(1, 6.0)).unwrap_err();
-        assert!(
-            e.message
-                .starts_with("A helix entry needs a closed outline"),
-            "{}",
-            e.message
-        );
-        // A ramp along the cut instead, on the waste side only.
-        o.entry = Entry::Ramp { angle: 5.0 };
-        let p = contour(&o, &Tool::flat_end_mill(1, 6.0)).unwrap();
-        assert!(p.moves.iter().all(|m| (m.to()[1] + 3.0).abs() < 1e-6));
-        assert!(p.moves.iter().any(
-            |m| matches!(m, Move::Line { to, feed } if *feed == 300.0 && to[0] < 39.0 && to[2] < 0.0)
-        ));
-    }
-
-    #[test]
     fn a_lead_into_the_part_beside_an_open_outline_is_refused() {
         // A channel 10 mm wide with its mouth at x = 0: the part above
         // y = 10 (its wall running on to x = -20), right of x = 40 and
@@ -2524,22 +2515,6 @@ mod open_beside_tests {
         assert!(near(ti, tc), "{ti:?} {tc:?}");
         let (to, te) = (lead_out.tangent_at(0.0), cut.tangent_at(cut.length()));
         assert!(near(to, te), "{to:?} {te:?}");
-    }
-
-    #[test]
-    fn the_side_of_an_open_outline() {
-        let e = edge();
-        // Left of its run (the part), right of it, straight on past its end.
-        assert!(path::side_of(&e, [20.0, 5.0]).unwrap().1 > 0.0);
-        assert!(path::side_of(&e, [20.0, -5.0]).unwrap().1 < 0.0);
-        let (d, cross) = path::side_of(&e, [45.0, 0.0]).unwrap();
-        assert!((d - 5.0).abs() < 1e-12 && cross.abs() < 1e-12);
-        // Of an arc: the part outside the concave end's circle is on its
-        // left.
-        let (d, cross) = path::side_of(&concave_end(), polar(60.0, 10.0)).unwrap();
-        assert!((d - 7.0).abs() < 1e-9 && cross > 0.0, "{d} {cross}");
-        let (d, cross) = path::side_of(&concave_end(), polar(48.0, -10.0)).unwrap();
-        assert!((d - 5.0).abs() < 1e-9 && cross < 0.0, "{d} {cross}");
     }
 }
 

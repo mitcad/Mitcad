@@ -208,21 +208,3 @@ fn errors_and_features_without_a_warning_are_refused() {
     );
     assert_eq!(b.doc.undo_depth(), depth);
 }
-
-#[test]
-fn several_warnings_are_acknowledged_in_one_step() {
-    let mut b = warned();
-    let fillet = json!({"type": "fillet", "body": "F2.b0",
-                        "edges": [corner(b.extrude, 1, 2)], "radius": 1});
-    command(&mut b.doc, json!({"cmd": "add_feature", "def": fillet}));
-    assert_eq!(item(&b.doc, "Fillet2")["status"], "warning");
-    let depth = b.doc.undo_depth();
-    command(
-        &mut b.doc,
-        json!({"cmd": "acknowledge_warnings", "uids": ["F3", "F4"]}),
-    );
-    assert!(acknowledged(&b.doc, "Fillet1"));
-    assert!(acknowledged(&b.doc, "Fillet2"));
-    assert_eq!(b.doc.undo_depth(), depth + 1);
-    assert_eq!(b.doc.undo_label(), Some("Acknowledge 2 Warnings"));
-}

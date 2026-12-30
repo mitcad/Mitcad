@@ -5890,9 +5890,10 @@ The narrow tests `cli.f3d_plate_feet_rounding.<content id>`
 (`tools/cli/f3d-plate-feet-rounding-test.cmake`, one test per design since mitcad#4838) import the two designs and
 ask for:
 
-- Fillet3 and Fillet1 parametric and verified;
+- Fillet3 and Fillet1 parametric and verified, and OffsetFaces1 since
+  mitcad#7740;
 - no retry on the file's state;
-- nothing else falling back or coming in partly, apart from OffsetFaces1.
+- nothing falling back or coming in partly.
 
 ## The hook's step end the same from either end of the rounding (mitcad#4469)
 

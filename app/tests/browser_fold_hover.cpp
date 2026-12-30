@@ -93,6 +93,7 @@ QRect difference(const QImage& a, const QImage& b) {
 }
 
 void foldHoverTests(ChromeStyle style, bool rows, const char* layout) {
+  const int failuresBefore = failures;
   const ChromeStyle was = chromeStyle();
   setChromeStyle(style);
   {
@@ -118,6 +119,9 @@ void foldHoverTests(ChromeStyle style, bool rows, const char* layout) {
     if (folder == nullptr) {
       fail(layout, "no folder row with the body under it");
     } else {
+      // Scrolled into sight: the rows the Browser has above the folder grow
+      // with its features, and a row cut by the panel's edge is painted in
+      // part only (mitcad#7621).
       tree->scrollToItem(folder);
       QCoreApplication::processEvents();
       const QRect cell = tree->visualItemRect(folder);
@@ -147,7 +151,7 @@ void foldHoverTests(ChromeStyle style, bool rows, const char* layout) {
         } else if (painted.width() < clicked.width() - edge || painted.height() < clicked.height() - 2 * edge) {
           fail(layout, "the control is painted smaller than its click area");
         }
-        if (!painted.isEmpty() && !clicked.contains(painted)) {
+        if (failures > failuresBefore) {
           std::fprintf(stderr, "  painted %d,%d %d x %d, clicked %d,%d %d x %d\n", painted.left(), painted.top(),
                        painted.width(), painted.height(), clicked.left(), clicked.top(), clicked.width(),
                        clicked.height());

@@ -62,6 +62,16 @@ fn right_handed(e1: V3, e2: V3, e3: V3, r3: [f64; 2]) -> (V3, [f64; 2]) {
     }
 }
 
+/// The undo step's words, one whole label per kind (mitcad#7920): the kind's
+/// identifier is no text for a person. `plan_joinery` has refused any other.
+fn connect_label(kind: &str) -> &'static str {
+    match kind {
+        "housing" => "Connect housing",
+        "notch" => "Connect notch",
+        _ => "Connect half-lap",
+    }
+}
+
 /// The overlap of two ranges.
 fn overlap(p: (f64, f64), q: (f64, f64)) -> [f64; 2] {
     [p.0.max(q.0), p.1.min(q.1)]
@@ -118,10 +128,10 @@ impl<K: Kernel> JoineryBuild<K> for Document<K> {
         match joint.kind.as_str() {
             "housing" => {
                 if !matches!(junction.a.at.as_str(), "end_a" | "end_b") {
-                    return Err(refuse(format!(
-                        "a housing takes an end on a side ({} is {})",
-                        junction.id, junction.kind
-                    )));
+                    // Only crossing members have no end at their junction.
+                    return Err(refuse(
+                        "a housing takes an end on a side: these members cross",
+                    ));
                 }
                 let end = host.after(&junction.a.frame);
                 let into_a = scale(z_axis(&end), -1.0);
@@ -143,10 +153,11 @@ impl<K: Kernel> JoineryBuild<K> for Document<K> {
             }
             "notch" | "half_lap" => {
                 let n = unit(cross(a.axis(), b.axis())).ok_or_else(|| {
-                    refuse(format!(
-                        "the members of {} run along one axis: no {} there",
-                        junction.id, joint.kind
-                    ))
+                    refuse(if joint.kind == "notch" {
+                        "the members run along one axis: no notch there"
+                    } else {
+                        "the members run along one axis: no half-lap there"
+                    })
                 })?;
                 let u = a.axis();
                 let v = unit(cross(n, u)).expect("square to n");
@@ -323,7 +334,7 @@ impl<K: Kernel> JoineryCrateOps<K> for Document<K> {
     fn build_joinery(&mut self, input: &crate::ConnectInput) -> Result<crate::Placed, ModelError> {
         let joint = input.joint.clone().unwrap_or_default();
         let (cuts, warnings) = self.plan_joinery(&input.junction, &joint)?;
-        let label = format!("Connect {}", joint.kind);
+        let label = connect_label(&joint.kind).to_owned();
         self.apply(|state| {
             let mut features = Vec::new();
             for c in &cuts {

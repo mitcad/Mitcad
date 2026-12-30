@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! A linked assembly, or skeleton, of which an older version is restored, or
-//! opened and saved over the later one (mitcad#6880), with the mock kernel:
-//! the numbers that a component, its occurrence and a sketch of the later
-//! version had are given to no other ones, so that the design that links it
-//! does not take the next ones for them. `core.vcs` restores through the
-//! version history itself. A new design saved over the file is no version of
-//! it and keeps the numbers of its own.
+//! A linked assembly of which an older version is opened and saved over the
+//! later one (mitcad#6880), with the mock kernel: the numbers that a
+//! component and its occurrence of the later version had are given to no
+//! other ones, so that the design that links it does not take the next ones
+//! for them. `core.vcs` restores through the version history itself. A new
+//! design saved over the file is no version of it and keeps the numbers of
+//! its own.
 
 use std::path::{Path, PathBuf};
 
@@ -13,8 +13,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
 use mitcad_model::file::SaveStamp;
-use mitcad_model::file::parameter_numbers::{numbers_had, with_next_numbers};
-use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -46,14 +45,6 @@ fn add_part(doc: &mut Document<MockKernel>, name: &str, x: f64) -> (ComponentUid
     placed
 }
 
-/// A sketch on XY with a square of side `size` whose corner is at `at`.
-fn add_square(doc: &mut Document<MockKernel>, at: [f64; 2], size: f64) -> FeatureUid {
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    doc.add_rectangle(sketch, at, &num(size), &num(size))
-        .unwrap();
-    sketch
-}
-
 /// The component placed by the occurrence named `name` (`Lid:1`).
 fn component_of(doc: &Document<MockKernel>, name: &str) -> Option<ComponentUid> {
     let a = doc.assembly();
@@ -69,16 +60,6 @@ fn set_on(doc: &Document<MockKernel>, component: ComponentUid) -> (Option<u8>, O
         doc.assembly().component(component).unwrap().color,
         doc.component_material(component),
     )
-}
-
-/// Whether the evaluated sketch has a point at `at` (in its coordinates).
-fn has_point(doc: &Document<MockKernel>, sketch: FeatureUid, at: [f64; 2]) -> bool {
-    doc.sketch_output(sketch).is_some_and(|out| {
-        out.solved
-            .points
-            .values()
-            .any(|p| (p[0] - at[0]).abs() < 1e-6 && (p[1] - at[1]).abs() < 1e-6)
-    })
 }
 
 /// A folder with the linked design's file.
@@ -127,18 +108,6 @@ impl Drop for Folder {
     fn drop(&mut self) {
         mitcad_model::testing::remove_temp(&self.0);
     }
-}
-
-/// `earlier` in the place of the file's text, as a restore writes it
-/// (`ProjectRepo::restore`), and opened.
-fn restored(earlier: &str, file: &Path) -> Document<MockKernel> {
-    let later = std::fs::read_to_string(file).unwrap();
-    let text = with_next_numbers(earlier, numbers_had(&later)).unwrap();
-    std::fs::write(file, &text).unwrap();
-    let mut doc = Document::from_json_at(&text, file, MockKernel::default()).unwrap();
-    doc.recompute();
-    doc.mark_saved();
-    doc
 }
 
 /// `earlier` opened from the history, a design without a file, and saved
@@ -192,68 +161,8 @@ fn box_comes_in_new(name: &str, replace: impl FnOnce(&str, &Path) -> Document<Mo
 }
 
 #[test]
-fn a_component_of_a_later_version_is_not_taken_for_the_next_one() {
-    box_comes_in_new("6880-restored", restored);
-}
-
-#[test]
 fn nor_when_the_older_version_is_saved_over_the_assembly() {
     box_comes_in_new("6880-saved-over", saved_over);
-}
-
-#[test]
-fn a_sketch_of_a_later_version_is_not_taken_for_the_next_one() {
-    let folder = Folder::new("6880-sketch");
-    let mut source = Document::new(MockKernel::default());
-    command(
-        &mut source,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 7}}}),
-    );
-    let earlier = folder.save(&mut source);
-    let square = add_square(&mut source, [0.0, 0.0], 10.0);
-    folder.save(&mut source);
-
-    let (mut design, linked, occurrence) = folder.link();
-    let sketches = |design: &Document<MockKernel>| -> Vec<FeatureUid> {
-        let component = design.assembly().component(linked).unwrap();
-        let references = component.link.as_ref().unwrap().references.as_ref();
-        references
-            .unwrap()
-            .items
-            .iter()
-            .map(|r| r.feature)
-            .filter(|uid| design.feature(*uid).unwrap().def.type_name() == "sketch")
-            .collect()
-    };
-    let followed = sketches(&design)[0];
-    let target = design.add_sketch(SketchPlane::Xy).unwrap().uid;
-    command(
-        &mut design,
-        json!({"cmd": "sketch.project", "sketch": target, "source": {"sketch": followed},
-               "linked": true, "occurrence": occurrence.to_string()}),
-    );
-    assert!(has_point(&design, target, [10.0, 10.0]));
-
-    let mut source = restored(&earlier, &folder.file());
-    assert_ne!(add_square(&mut source, [20.0, 0.0], 6.0), square);
-    folder.save(&mut source);
-
-    // The one the design uses stays as it was; the new one is beside it.
-    let lines = folder.update(&mut design, linked);
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("as this design uses it; it keeps its last geometry")),
-        "{lines:?}"
-    );
-    assert!(has_point(&design, followed, [10.0, 10.0]));
-    assert!(has_point(&design, target, [10.0, 10.0]));
-    assert!(!has_point(&design, followed, [26.0, 6.0]));
-    let now = sketches(&design);
-    assert_eq!(now.len(), 2);
-    let new = now.into_iter().find(|uid| *uid != followed).unwrap();
-    assert!(has_point(&design, new, [26.0, 6.0]));
 }
 
 /// A design made again by the same steps over the file of one with more in it

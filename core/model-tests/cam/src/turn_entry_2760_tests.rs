@@ -5,12 +5,11 @@
 //! design's Z: 20 mm from the axis, the stock 22).
 //!
 //! With Don't plunge the tool goes down into the stock at `limit_from` no
-//! steeper than its insert's back angle less 2 degrees. A tool without
-//! its insert and holder has no known room behind its nose: Turn Roughing
-//! and Turn Finishing refuse it there in words, before any path, rather
-//! than send it straight down. The same tool given its insert ramps in no
-//! steeper than its back angle allows; Free goes straight down as asked;
-//! a limit that needs no entry into the stock is not refused.
+//! steeper than its insert's back angle less 2 degrees. A tool without its
+//! insert and holder has no known room behind its nose: Turn Roughing and
+//! Turn Finishing refuse it there in words, before any path, rather than
+//! send it straight down. The same tool given its insert ramps in no
+//! steeper than its back angle allows.
 
 use serde_json::{Value, json};
 
@@ -202,10 +201,19 @@ fn a_tool_without_its_insert_is_refused_at_the_limit_towards_the_face() {
         1,
         json!({"limit_from": FROM, "limit_to": -7}),
     );
+    let to_chuck = add(
+        &mut doc,
+        json!({"type": "turn_rough", "side": "outside"}),
+        1,
+        json!({"limit_to": -7}),
+    );
     // Don't plunge, and nothing says how steeply the tool can go down:
-    // both are refused in words, with no path.
+    // both are refused in words, with no path; not a limit towards the
+    // chuck alone, where it never goes down into the stock.
     let ops = generate(&mut doc);
-    assert_eq!(ops[0]["state"], json!("up_to_date"), "{}", ops[0]);
+    for i in [0, to_chuck] {
+        assert_eq!(ops[i]["state"], json!("up_to_date"), "{}", ops[i]);
+    }
     let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
     for i in [rough, finish] {
         assert_eq!(ops[i]["state"], json!("failed"), "{}", ops[i]);
@@ -248,111 +256,15 @@ fn a_tool_without_its_insert_is_refused_at_the_limit_towards_the_face() {
     }
     let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
     assert!(post["text"].as_str().is_some_and(|t| !t.is_empty()));
-}
-
-#[test]
-fn the_other_plunge_modes_keep_their_entry() {
-    let mut doc = lathe();
-    let limited = |doc: &mut Document<MockKernel>, kind: &str, plunge: &str, tool: u32| {
-        let turning = if kind == "turn_finish" {
-            json!({"limit_from": FROM, "limit_to": -7})
-        } else {
-            json!({"limit_from": FROM})
-        };
-        add(
-            doc,
-            json!({"type": kind, "side": "outside", "plunge": plunge}),
-            tool,
-            turning,
-        )
-    };
-    // Free: straight down at the limit, as asked, without the insert.
-    let free = [
-        limited(&mut doc, "turn_rough", "free", 1),
-        limited(&mut doc, "turn_finish", "free", 1),
-    ];
-    // Tool geometry with the insert: in at its angle.
-    let geometry = [
-        limited(&mut doc, "turn_rough", "tool", 2),
-        limited(&mut doc, "turn_finish", "tool", 2),
-    ];
-    // Don't plunge with the insert: in at its angle too.
-    let none = [
-        add(
-            &mut doc,
-            json!({"type": "turn_rough", "side": "outside"}),
-            2,
-            json!({"limit_from": FROM}),
-        ),
-        add(
-            &mut doc,
-            json!({"type": "turn_finish", "side": "outside"}),
-            2,
-            json!({"limit_from": FROM, "limit_to": -7}),
-        ),
-    ];
+    // By Tool geometry it goes in no steeper either.
+    let geometry = add(
+        &mut doc,
+        json!({"type": "turn_finish", "side": "outside", "plunge": "tool"}),
+        2,
+        json!({"limit_from": FROM, "limit_to": -7}),
+    );
     let ops = generate(&mut doc);
-    for op in &ops {
-        assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    }
-    for i in free {
-        let points = feeds(&doc, i);
-        stays_behind_the_limit(&points);
-        assert!(straight_down(&points), "{points:?}");
-    }
-    for i in geometry.into_iter().chain(none) {
-        let points = feeds(&doc, i);
-        stays_behind_the_limit(&points);
-        over_the_ramp(&points, ENTRY);
-        assert!(!straight_down(&points), "{points:?}");
-        // Further in, it cuts down to the diameter (and the roughing's
-        // stock to leave).
-        assert!(points.iter().any(|p| p[0] < 20.2 + 1e-6), "{points:?}");
-    }
-}
-
-#[test]
-fn a_limit_that_needs_no_entry_is_not_refused() {
-    let mut doc = lathe();
-    // In front of the part's face (inside the stock's front) and towards
-    // the chuck alone: the tool never goes down into the stock at a limit,
-    // so a tool without its insert works as before.
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let face = setups["setups"][0]["work"]["turning"]["part"]["outside"][0]["z"]
-        .as_f64()
-        .unwrap();
-    let front = face + 0.5;
-    let indices = [
-        add(
-            &mut doc,
-            json!({"type": "turn_rough", "side": "outside"}),
-            1,
-            json!({"limit_from": front}),
-        ),
-        add(
-            &mut doc,
-            json!({"type": "turn_rough", "side": "outside"}),
-            1,
-            json!({"limit_to": -7}),
-        ),
-        add(
-            &mut doc,
-            json!({"type": "turn_finish", "side": "outside"}),
-            1,
-            json!({"limit_from": front, "limit_to": -7}),
-        ),
-        add(
-            &mut doc,
-            json!({"type": "turn_finish", "side": "outside"}),
-            1,
-            json!({"limit_to": -7}),
-        ),
-    ];
-    let ops = generate(&mut doc);
-    for i in indices {
-        assert_eq!(ops[i]["state"], json!("up_to_date"), "{}", ops[i]);
-        // It cuts the side from its face.
-        let points = feeds(&doc, i);
-        assert!(points.iter().any(|p| p[0] < 20.2 + 1e-6), "{points:?}");
-    }
+    let state = &ops[geometry];
+    assert_eq!(state["state"], json!("up_to_date"), "{state}");
+    over_the_ramp(&feeds(&doc, geometry), ENTRY);
 }

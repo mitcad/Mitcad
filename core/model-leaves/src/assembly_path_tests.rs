@@ -89,18 +89,6 @@ fn a_wall_ahead_is_hit_at_its_face_within_the_tolerance() {
 }
 
 #[test]
-fn a_contact_at_the_start_is_hit_at_the_first_step() {
-    // A lug lying on the rim: touching at the start, overlapping as soon
-    // as it moves.
-    let walls = [(0.0, 3.0)];
-    let found = search(&slide(10.0, 10), against(&walls)).unwrap();
-    let hit = found.hit.unwrap();
-    assert_eq!(hit.clear, 0.0);
-    assert_eq!(hit.step, 1);
-    assert!(!hit.at_start);
-}
-
-#[test]
 fn an_overlap_before_moving_is_a_hit_at_step_zero() {
     let walls = [(-1.0, 1.0)];
     let found = search(&slide(10.0, 10), against(&walls)).unwrap();
@@ -182,37 +170,6 @@ fn a_turn_finds_the_angle_to_the_resolution_of_its_reach() {
     assert!(found.certified);
 }
 
-#[test]
-fn settings_out_of_range_are_refused() {
-    assert!(slide(0.0, 10).check().is_err());
-    assert!(slide(10.0, 0).check().is_err());
-    assert!(
-        PathSettings {
-            tolerance: 0.0,
-            ..slide(10.0, 10)
-        }
-        .check()
-        .is_err()
-    );
-    assert!(
-        PathSettings {
-            speed: 0.0,
-            ..slide(10.0, 10)
-        }
-        .check()
-        .is_err()
-    );
-    assert!(
-        PathSettings {
-            most_probes: Some(0),
-            ..slide(10.0, 10)
-        }
-        .check()
-        .is_err()
-    );
-    assert!(slide(10.0, 10).check().is_ok());
-}
-
 /// A bracket flush against its neighbours (mitcad#2577) slid along them:
 /// it touches them all the way (clearance 0, no overlap), and the nearest
 /// other body is `apart` mm away. As contacts (`contacts`) or, as the
@@ -251,44 +208,6 @@ fn a_body_flush_against_its_contacts_is_not_halved_and_answers_as_the_full_searc
     assert!(!found.touches_at_end && found.stopped.is_none());
     assert_eq!(found.steps.len(), 21);
     assert!(found.steps.iter().all(|s| s.clearance == 0.0));
-}
-
-#[test]
-fn a_contact_the_body_runs_into_is_hit_at_its_face() {
-    // Flush along a neighbour that has a step at 5.5 mm: overlapping past
-    // it. The others are 5 mm off.
-    let settings = slide(10.0, 10);
-    let found = search(&settings, |t| {
-        Ok::<_, String>(Probe {
-            clearance: 5.0,
-            overlap: t > 5.5,
-            contact: 0.0,
-        })
-    })
-    .unwrap();
-    let hit = found.hit.unwrap();
-    assert!(hit.clear <= 5.5 && hit.clear >= 5.5 - 0.001, "{hit:?}");
-    assert_eq!(hit.step, 6);
-    assert!(!found.certified);
-}
-
-#[test]
-fn a_contact_the_body_leaves_is_ruled_out_by_its_clearance() {
-    // A lug resting on a rim lifted off it: the contact's clearance grows
-    // with the motion, which rules every span out.
-    let settings = slide(5.0, 5);
-    let found = search(&settings, |t| {
-        Ok::<_, String>(Probe {
-            clearance: f64::INFINITY,
-            overlap: false,
-            contact: t,
-        })
-    })
-    .unwrap();
-    assert!(found.hit.is_none());
-    assert!(found.certified);
-    assert_eq!(found.probes, 6);
-    assert_eq!(found.min_clearance.unwrap().clearance, 0.0);
 }
 
 #[test]

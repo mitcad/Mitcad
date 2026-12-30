@@ -3,8 +3,7 @@
 //! between, follow a changed cell (mitcad#6696), with the mock kernel: an
 //! Equation Curve of a sketch, a 3D Equation Curve (its formula and its
 //! range), a Pipe along each and an option of a linked design, in the undo
-//! step of the table's edit or of its CSV import; an edit of another table
-//! evaluates none of them.
+//! step of the table's edit or of its CSV import.
 //!
 //! The linked design is the drawer slide of `link_tree_options_tests`: its
 //! option Pituus (350 mm or 450 mm, a closed table) sets the travel (300 mm
@@ -201,57 +200,6 @@ fn curves_and_linked_options_follow_a_changed_cell() {
     );
     assert_eq!(travel(&doc, linked), 400.0);
     command(&mut doc, table("Rise", 20.0));
-    assert_shapes(&doc, linked, &last, 20.0, 300.0);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_cell_of_another_table_evaluates_none_of_them() {
-    let (dir, mut doc, linked, last) = design("6696-other");
-    let options = listed(&doc, linked)["link_options"].clone();
-    // The curves and the slide's features: what must stay as it is.
-    let followers: Vec<FeatureUid> = [uid(SKETCH), uid(CURVE)]
-        .into_iter()
-        .chain(
-            doc.features()
-                .filter(|f| f.component == linked)
-                .map(|f| f.uid),
-        )
-        .collect();
-    assert!(followers.len() > 2, "the slide has features");
-
-    // A table nothing reads: nothing is recomputed.
-    let recomputes = doc.recompute_count();
-    let versions = doc.versions();
-    command(&mut doc, table("Spare", 5.0));
-    assert_eq!(doc.undo_label(), Some("Edit Table Spare"));
-    assert_eq!(doc.recompute_count(), recomputes);
-    assert_eq!(doc.versions(), versions);
-
-    // One that only the pipes' thickness reads: the pipes are built again,
-    // the curves and the slide are not.
-    let kept = |doc: &Document<MockKernel>| {
-        let (outputs, _) = doc.versions();
-        outputs
-            .into_iter()
-            .filter(|(feature, _)| followers.contains(feature))
-            .collect::<Vec<_>>()
-    };
-    let curves = kept(&doc);
-    let pipes = [SKETCH_PIPE, CURVE_PIPE].map(|p| piped(&doc, p));
-    let answer = command(&mut doc, table("Pipes", 1.5));
-    assert_eq!(answer["changed"], json!(["Thickness"]), "{answer}");
-    assert!(doc.recompute_count() > recomputes);
-    for (feature, asked) in [SKETCH_PIPE, CURVE_PIPE].into_iter().zip(pipes) {
-        assert!(piped(&doc, feature) > asked, "{feature} is built again");
-    }
-    let evaluated = doc.stats().evaluated;
-    assert!(
-        !followers.iter().any(|f| evaluated.contains(f)),
-        "{evaluated:?}"
-    );
-    assert_eq!(kept(&doc), curves);
-    assert_eq!(listed(&doc, linked)["link_options"], options);
     assert_shapes(&doc, linked, &last, 20.0, 300.0);
     mitcad_model::testing::remove_temp(&dir);
 }

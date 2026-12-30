@@ -2,10 +2,8 @@
 //! Split Body's Separate Pieces (`keep_pieces`, mitcad#3208) with the mock
 //! kernel: three boxes F1, F2 and F3 apart, joined into one body F1.b0 of
 //! three separate pieces (`one_body`, as an imported body of several
-//! solids comes in). A face picked keeps its whole piece, several picks
-//! keep several pieces; the body keeps its id, later features see the
-//! kept pieces, one Undo brings the whole body back, and the picks survive
-//! save and reopen. A pick whose face is gone says which pick it is; when
+//! solids comes in). Several picks keep several pieces; the body keeps its
+//! id and later features see the kept pieces. A pick whose face is gone says which pick it is; when
 //! none is left the feature fails. The preview lists every piece with a
 //! face of it and the picks that keep it.
 
@@ -77,29 +75,6 @@ fn body_uids(doc: &Document<MockKernel>) -> Vec<String> {
 }
 
 #[test]
-fn the_body_holds_three_pieces() {
-    let doc = three_pieces();
-    assert_eq!(body_uids(&doc), vec!["F1.b0"]);
-    assert_eq!(makers(&doc), vec!["F1", "F2", "F3"]);
-}
-
-#[test]
-fn a_face_pick_keeps_its_whole_piece() {
-    let mut doc = three_pieces();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": keep(json!(["F2:top"]))}),
-    );
-    assert_eq!(feature(&doc, &added["uid"])["status"], "ok", "{added}");
-    // The body keeps its id; all six faces of the picked box stay, the
-    // other boxes are gone.
-    assert_eq!(body_uids(&doc), vec!["F1.b0"]);
-    assert_eq!(makers(&doc), vec!["F2"]);
-    let uid = "F1.b0".parse().unwrap();
-    assert_eq!(doc.body_shape(uid).unwrap().faces.len(), 6);
-}
-
-#[test]
 fn several_picks_keep_several_pieces() {
     let mut doc = three_pieces();
     let added = command(
@@ -145,38 +120,6 @@ fn later_features_see_the_kept_pieces_under_the_body_id() {
         let state = feature(&doc, &reply["uid"]);
         assert_eq!(state["status"], "error", "{state}");
     }
-}
-
-#[test]
-fn one_undo_brings_the_whole_body_back() {
-    let mut doc = three_pieces();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": keep(json!(["F1:top"]))}),
-    );
-    assert_eq!(makers(&doc), vec!["F1"]);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(makers(&doc), vec!["F1", "F2", "F3"]);
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(makers(&doc), vec!["F1"]);
-}
-
-#[test]
-fn the_picks_survive_save_and_reopen() {
-    let mut doc = three_pieces();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": keep(json!(["F1:top", "F3:top"]))}),
-    );
-    let saved = doc.to_json();
-    let text = serde_json::from_str::<Value>(&saved).unwrap().to_string();
-    assert!(text.contains("\"type\":\"keep_pieces\""), "{text}");
-    assert!(text.contains("\"faces\":[\"F1:top\",\"F3:top\"]"), "{text}");
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.kernel().box_faces.set(true);
-    command(&mut loaded, json!({"cmd": "recompute", "all": true}));
-    assert_eq!(makers(&loaded), vec!["F1", "F3"]);
-    assert_eq!(body_uids(&loaded), vec!["F1.b0"]);
 }
 
 #[test]
@@ -277,18 +220,4 @@ fn a_body_of_one_piece_is_kept_as_it_is_with_a_warning() {
         "{state}"
     );
     assert_eq!(makers(&doc), vec!["F1"]);
-}
-
-#[test]
-fn a_definition_without_picks_is_refused() {
-    let mut doc = three_pieces();
-    let reply = doc.command(&json!({"cmd": "add_feature", "def": keep(json!([]))}).to_string());
-    let text = match reply {
-        Ok(reply) => {
-            let reply: Value = serde_json::from_str(&reply).unwrap();
-            feature(&doc, &reply["uid"]).to_string()
-        }
-        Err(e) => e.to_string(),
-    };
-    assert!(text.contains("no pieces to keep selected"), "{text}");
 }

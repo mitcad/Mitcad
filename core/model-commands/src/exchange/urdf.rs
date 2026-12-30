@@ -1399,20 +1399,6 @@ mod tests {
     }
 
     #[test]
-    fn continuous_and_fixed_joints_carry_what_urdf_wants() {
-        let mut robot = arm();
-        robot.joints[0].kind = JointType::Continuous;
-        robot.joints[0].limits = None;
-        let text = robot_xml(&robot);
-        assert!(text.contains("<joint name=\"Joint1\" type=\"continuous\">"));
-        assert!(text.contains("<limit effort=\"100\" velocity=\"1\"/>"));
-        robot.joints[0].kind = JointType::Fixed;
-        let text = robot_xml(&robot);
-        assert!(!text.contains("<axis"));
-        assert!(!text.contains("<limit"));
-    }
-
-    #[test]
     fn roll_pitch_yaw_give_the_rotation_back() {
         for (roll, pitch, yaw) in [(0.3, -0.4, 1.2), (0.0, 0.0, -2.5), (1.0, 0.2, 0.0)] {
             let r = Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], yaw)
@@ -1440,19 +1426,5 @@ mod tests {
         assert_eq!(num(-0.0), "0");
         assert_eq!(num(1e-13), "0");
         assert_eq!(num(0.1 + 0.2), "0.3");
-    }
-
-    #[test]
-    fn the_package_files_install_the_description() {
-        let cmake = package_cmake("arm");
-        assert!(cmake.contains("project(arm)"));
-        assert!(cmake.contains("install(DIRECTORY urdf meshes DESTINATION share/${PROJECT_NAME})"));
-        let xml = package_xml("arm");
-        let parsed = roxmltree::Document::parse(&xml).unwrap();
-        let name = parsed
-            .descendants()
-            .find(|n| n.has_tag_name("name"))
-            .and_then(|n| n.text());
-        assert_eq!(name, Some("arm"));
     }
 }

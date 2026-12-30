@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <utility>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -52,6 +53,9 @@ QString loggedPosition(MotionUnit unit, double position) {
   return plainDecimal(unit == MotionUnit::Angle ? position * kDegrees : position, 3);
 }
 
+// A step of a motion study, its number as a person reads it.
+QString stepNumber(double position) { return plainDecimal(position, 2); }
+
 QJsonObject warning(const QString& message) {
   return {{QStringLiteral("level"), QStringLiteral("warning")},
           {QStringLiteral("message"), message},
@@ -69,11 +73,16 @@ public:
 
   MotionUnit unit() const { return m_unit; }
   QString position(double at) const { return motionPositionText(m_unit, at, m_view.lengthUnit); }
+  // In a sentence or a tooltip: the number stays with its unit at the end of
+  // a line (mitcad#7579).
+  QString positionToRead(double at) const { return keptOnOneLine(position(at)); }
   QString between(const QJsonObject& range) const {
-    const double from = range.value(QStringLiteral("from")).toDouble();
-    const double to = range.value(QStringLiteral("to")).toDouble();
-    return position(from) == position(to) ? QObject::tr("at %1", "a position of a motion").arg(position(from))
-                                          : QObject::tr("%1 to %2", "positions of a motion").arg(position(from), position(to));
+    return span(position(range.value(QStringLiteral("from")).toDouble()),
+                position(range.value(QStringLiteral("to")).toDouble()));
+  }
+  QString betweenToRead(const QJsonObject& range) const {
+    return span(positionToRead(range.value(QStringLiteral("from")).toDouble()),
+                positionToRead(range.value(QStringLiteral("to")).toDouble()));
   }
 
   // What every row of a pair has: its name, its bodies, and its position,
@@ -105,12 +114,15 @@ public:
     if (grown.isEmpty()) {
       return QString();
     }
-    const QString detail = grownDetail(
-        grown, interferenceVolume(pair.value(QStringLiteral("volume")).toDouble(), m_view.lengthUnit), m_view.lengthUnit);
     const double at = grown.value(QStringLiteral("at")).toDouble();
-    return sameMotionPosition(m_unit, at, pair.value(QStringLiteral("at")).toDouble())
-               ? detail
-               : detail + QStringLiteral("; ") + QObject::tr("at %1", "a position of a motion").arg(position(at));
+    std::optional<GrownPosition> where;
+    if (!sameMotionPosition(m_unit, at, pair.value(QStringLiteral("at")).toDouble())) {
+      const bool step = m_unit == MotionUnit::Step;
+      where = GrownPosition{step ? stepNumber(at) : position(at), step};
+    }
+    return grownDetail(grown,
+                       interferenceVolume(pair.value(QStringLiteral("volume")).toDouble(), m_view.lengthUnit),
+                       m_view.lengthUnit, where);
   }
 
   bool shows(const QJsonObject& pair) const {
@@ -165,6 +177,11 @@ public:
   }
 
 private:
+  static QString span(const QString& from, const QString& to) {
+    return from == to ? QObject::tr("at %1", "a position of a motion").arg(from)
+                      : QObject::tr("%1 to %2", "positions of a motion").arg(from, to);
+  }
+
   const InterferenceMotionView& m_view;
   MotionUnit m_unit;
   BRep_Builder m_builder;
@@ -207,7 +224,7 @@ QString motionPositionText(MotionUnit unit, double position, const QString& leng
   case MotionUnit::Step:
     break;
   }
-  return QObject::tr("step %1", "of a motion study").arg(plainDecimal(position, 2));
+  return QObject::tr("step %1", "of a motion study").arg(stepNumber(position));
 }
 
 QString motionPositionField(MotionUnit unit, double position, const QString& lengthUnit) {
@@ -311,13 +328,13 @@ Inspection interferenceMotionInspection(const QJsonObject& answer, const Interfe
                     .arg(worst, rows.position(at));
     QStringList every;
     for (const QJsonValue& range : ranges) {
-      every << rows.between(range.toObject());
+      every << rows.betweenToRead(range.toObject());
     }
-    row.tip = hits ? QObject::tr("First contact at %1. Overlaps: %2").arg(rows.position(first), every.join(QStringLiteral(", ")))
-                   : QObject::tr("First closer at %1. Closer: %2").arg(rows.position(first), every.join(QStringLiteral(", ")));
+    row.tip = (hits ? QObject::tr("First contact at %1. Overlaps: %2") : QObject::tr("First closer at %1. Closer: %2"))
+                  .arg(rows.positionToRead(first), every.join(QStringLiteral(", ")));
     if (const QJsonValue before = pair.value(QStringLiteral("volume_at_start")); before.isDouble()) {
       row.tip += QLatin1Char('\n') + QObject::tr("The two overlap by %1 from the start, and more on the way")
-                                         .arg(interferenceVolume(before.toDouble(), view.lengthUnit));
+                                         .arg(keptOnOneLine(interferenceVolume(before.toDouble(), view.lengthUnit)));
     }
     row.detail = rows.grown(pair);
     noteDiagnostics(pair, both);

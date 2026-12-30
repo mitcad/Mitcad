@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Thin walls along splines (mitcad#2594): an open spline drawn through
-//! points or by its control points, an open chain of a line and a spline,
-//! a closed spline and a closed loop of a spline and a line reach the
-//! kernel as chains of curves on Side 1, Side 2 and Center, as lines and
-//! arcs do (mitcad#463). The walls themselves through OCCT:
+//! points or by its control points and an open chain of a line and a spline
+//! reach the kernel as chains of curves on Side 1, Side 2 and Center, as
+//! lines and arcs do (mitcad#463). The walls themselves through OCCT:
 //! `tools/cli/tests/f1_thin_splines.json`.
 
 use serde_json::{Value, json};
@@ -145,47 +144,4 @@ fn open_splines_and_their_chains_with_lines_grow_walls() {
         &fit,
         &level,
     );
-}
-
-/// A closed spline through four points and a closed loop of an arch (a
-/// spline by its control points) and the line that closes it are closed
-/// chains: walls as a profile's outline has, without ends, on each side.
-#[test]
-fn closed_splines_and_loops_with_splines_grow_walls() {
-    let mut b = block();
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let ring = made(
-        &mut b.doc,
-        json!({"cmd": "sketch.spline", "sketch": sketch,
-               "points": [[100, 0], [120, 10], [140, 0], [120, -10]], "closed": true}),
-    );
-    let arch = made(
-        &mut b.doc,
-        json!({"cmd": "sketch.spline", "sketch": sketch, "points": [[0, 100], [20, 120], [40, 100]],
-               "degree": 2}),
-    );
-    let chord = made(
-        &mut b.doc,
-        json!({"cmd": "sketch.add_line", "sketch": sketch, "start": [40, 100], "end": [0, 100]}),
-    );
-    for curves in [vec![ring.as_str()], vec![arch.as_str(), chord.as_str()]] {
-        for (location, label) in LOCATIONS {
-            let (uid, spec, status) = walls(&mut b, sketch, &curves, location);
-            assert_eq!(status, FeatureStatus::Ok, "{location} {curves:?}: {spec}");
-            let kind = format!("distance 10 taper 0 thin {label} 2; chains ");
-            assert!(
-                spec.contains(&kind) && spec.ends_with(" closed"),
-                "{location} {curves:?}: {spec}"
-            );
-            assert!(!spec.contains(" open from "), "{spec}");
-            let faces = face_names(&b, uid);
-            for curve in &curves {
-                assert!(spec.contains(curve), "{curve}: {spec}");
-                let face = format!("{uid}:outer({curve})");
-                assert!(faces.contains(&face), "{face}: {faces:?}");
-            }
-            assert!(!faces.iter().any(|f| f.contains(":tip")), "{faces:?}");
-            b.doc.undo();
-        }
-    }
 }

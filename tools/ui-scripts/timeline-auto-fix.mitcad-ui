@@ -11,8 +11,7 @@
 #   3. One undo brings the warning back, and Auto Fix with it.
 #   4. The warnings badge's menu offers Auto Fix too (mitcad#1677), and it
 #      fixes the warning as the timeline's did.
-# Run by tools/ui-timeline-auto-fix-test.sh (Linux) and
-# tools/ui-windows-timeline-auto-fix-test.ps1 (Windows).
+# Run by tools/ui-timeline-auto-fix-test.sh (Linux).
 wait-idle
 capture-undo-depth baseline
 capture-model-number volumeBefore '{"query":"properties"}' total.volume

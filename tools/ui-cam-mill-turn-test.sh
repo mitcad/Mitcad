@@ -5,16 +5,14 @@
 # check-all sources: tools/ui-scripts/cam-mill-turn.mitcad-ui tools/ui-scripts/cam-mill-turn.json
 # CAM mill-turn in the CNC group (mitcad#2067, app/COMMANDS.md "Live tools
 # on a lathe"), the shared input script
-# tools/ui-scripts/cam-mill-turn.mitcad-ui (also run by
-# tools/ui-windows-cam-mill-turn-test.ps1 and
-# tools/ui-macos-cam-mill-turn-test.sh) on a block turned on a lathe with a
-# C axis and live tools (tools/ui-scripts/cam-mill-turn.json): a lathe
-# setup; Turn Facing and a Drill on the face from their panels, a pocket on
-# the face and a cross hole on the diameter; Generate; Simulate (the turned
-# section and the live tools' cuts in words); Post Process… to the Fanuc
-# turning dialect: the file written with the four operations and whole, M30
-# and the tape mark at its end. The program's codes are the model's, tested
-# in core/model-tests/cam/src/live_tests.rs and
+# tools/ui-scripts/cam-mill-turn.mitcad-ui on a block turned on a lathe with a
+# C axis and live tools (tools/ui-scripts/cam-mill-turn.json): a lathe setup;
+# Turn Facing and a Drill on the face from their panels, a pocket on the face
+# and a cross hole on the diameter; Generate; Simulate (the turned section and
+# the live tools' cuts in words); Post Process… to the Fanuc turning dialect:
+# the file written with the four operations and whole, M30 and the tape mark
+# at its end. The program's codes are the model's, tested in
+# core/model-tests/cam/src/live_tests.rs and
 # core/cam/src/turning/live_tests.rs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -25,7 +23,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-mill-turn.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-mill-turn.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-mill-turn.mitcad-ui

@@ -10,8 +10,7 @@
 #      what changed (Sketch2's dimension) and offers Keep the Hole; OK adds
 #      the thread and the fit as one undo step.
 #   3. One undo takes back both: the hole's dimension is 5 again.
-# Run by tools/ui-thread-fit-test.sh (Linux) and
-# tools/ui-windows-thread-fit-test.ps1 (Windows).
+# Run by tools/ui-thread-fit-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

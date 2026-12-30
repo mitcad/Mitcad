@@ -2,13 +2,12 @@
 //! Edit Spline's work (mitcad#5220): each change of the fit data and of
 //! the control data, the shape kept where it must be (points of the old
 //! and the new curve within 0.000 001 of the drawing's unit), the fit
-//! points' grips, transforms of the fit data and the DXF round trip of
-//! every change.
+//! points' grips and transforms of the fit data. The DXF round trip is in
+//! `drafting_spline_5220_tests.rs` of the api tests.
 
 use mitcad_geom2d::geometry::{Curve2, P2};
 
 use super::*;
-use crate::dxf::{DxfVersion, WriteOptions, read, write_bytes};
 use crate::entity::{Common, Line};
 use crate::grips::{GripKind, grips, stretch};
 use crate::outline::spline_curve;
@@ -101,20 +100,6 @@ fn unit_of(v: P2) -> P2 {
 }
 
 #[test]
-fn a_fit_spline_runs_through_its_points_free_of_bend_at_its_ends() {
-    let s = wave();
-    assert_eq!(s.degree, 3);
-    assert_eq!(s.control.len(), 6);
-    assert_through_fit_points(&s);
-    let n = nurbs::of(&s).unwrap();
-    let (lo, hi) = n.domain();
-    for t in [lo, hi] {
-        let second = n.eval(t)[2];
-        assert!(second[0].hypot(second[1]) < 1e-9, "{second:?}");
-    }
-}
-
-#[test]
 fn closed_the_fit_spline_is_one_smooth_curve_round() {
     let s = apply(&wave(), &SplineEdit::Close).unwrap();
     assert!(s.closed);
@@ -143,6 +128,10 @@ fn closed_the_fit_spline_is_one_smooth_curve_round() {
 #[test]
 fn fit_points_are_added_deleted_and_moved_and_the_spline_fitted_again() {
     let s = wave();
+    // As a polyline: three knot spans of four steps and the end, on it.
+    let p = polyline_of(&s, 4).unwrap();
+    assert_eq!(p.vertices.len(), 13);
+    assert!(p.vertices.iter().all(|v| off(&s, v.at) <= 1e-9));
     let added = apply(
         &s,
         &SplineEdit::AddFit {
@@ -301,6 +290,25 @@ fn a_tolerance_takes_fewer_control_points_within_it() {
     assert!(apply(&s, &SplineEdit::Tolerance(-1.0)).is_err());
     let exact = apply(&loose, &SplineEdit::Tolerance(0.0)).unwrap();
     assert_same_shape(&exact, &s);
+    // Typed in Properties: the same spline.
+    let mut e = Entity::new(
+        Handle(0x20),
+        Common::on(Handle(0x10)),
+        EntityKind::Spline(s.clone()),
+    );
+    crate::properties::palette::set_row(
+        &Drafting::new(),
+        &SpaceId::Model,
+        &mut e,
+        "fit_tolerance",
+        "0.2",
+        &crate::units::DrawingUnits::default(),
+    )
+    .unwrap();
+    let EntityKind::Spline(typed) = &e.kind else {
+        panic!("no spline")
+    };
+    assert_eq!(typed.control, loose.control);
 }
 
 #[test]
@@ -433,6 +441,19 @@ fn a_spline_of_control_points_closes_periodic_and_opens_again() {
     let added = apply(&closed, &SplineEdit::AddControl { at: [20.0, 5.0] }).unwrap();
     assert!(added.closed);
     assert_same_shape(&added, &closed);
+    // Written to DXF and read back it is closed still.
+    let mut d = Drafting::new();
+    let common = d.new_common();
+    let h = d
+        .add(&SpaceId::Model, common, EntityKind::Spline(closed.clone()))
+        .unwrap();
+    let bytes = crate::dxf::write_bytes(&d, &crate::dxf::WriteOptions::default());
+    let back = crate::dxf::read(&bytes).unwrap().drafting;
+    let EntityKind::Spline(s) = &back.model.get(h).unwrap().kind else {
+        panic!("no spline");
+    };
+    assert!(s.closed && s.periodic);
+    assert_eq!((&s.knots, &s.control), (&closed.knots, &closed.control));
 }
 
 #[test]
@@ -462,41 +483,6 @@ fn reverse_keeps_the_shape_and_runs_the_other_way() {
     let mut refitted = r.clone();
     refit(&mut refitted).unwrap();
     assert_same_shape(&refitted, &r);
-}
-
-#[test]
-fn convert_to_polyline_puts_points_of_the_spline_in_its_place() {
-    let mut d = Drafting::new();
-    let s = wave();
-    let common = d.new_common();
-    let h = d
-        .add(&SpaceId::Model, common, EntityKind::Spline(s.clone()))
-        .unwrap();
-    let done = edit_spline(
-        &mut d,
-        &SpaceId::Model,
-        h,
-        &SplineEdit::ToPolyline { precision: 4 },
-    )
-    .unwrap();
-    assert_eq!(done.kind, "LWPOLYLINE");
-    let EntityKind::Polyline(p) = &d.model.get(h).unwrap().kind else {
-        panic!("no polyline");
-    };
-    // Three knot spans of four steps, and the end.
-    assert_eq!(p.vertices.len(), 13);
-    for v in &p.vertices {
-        assert!(off(&s, v.at) <= 1e-9);
-    }
-    assert!(
-        edit_spline(
-            &mut d,
-            &SpaceId::Model,
-            h,
-            &SplineEdit::ToPolyline { precision: 4 }
-        )
-        .is_err()
-    );
 }
 
 #[test]
@@ -630,115 +616,4 @@ fn a_transform_turns_the_tangents_and_scales_the_tolerance() {
     };
     assert!(near(t.start_tangent.unwrap(), [0.0, 1.0], 1e-12));
     assert!((t.fit_tolerance - 1.0).abs() < 1e-12);
-}
-
-/// A drawing with one spline, written in every version and read back: the
-/// spline read is the one written.
-fn round_trip(s: &Spline) {
-    let mut d = Drafting::new();
-    let common = d.new_common();
-    d.add(&SpaceId::Model, common, EntityKind::Spline(s.clone()))
-        .unwrap();
-    for v in DxfVersion::ALL {
-        let options = WriteOptions {
-            version: Some(v),
-            ..WriteOptions::default()
-        };
-        let bytes = write_bytes(&d, &options);
-        let back = read(&bytes)
-            .unwrap_or_else(|e| panic!("{e}\n{}", String::from_utf8_lossy(&bytes)))
-            .drafting;
-        let read_back = back
-            .model
-            .iter()
-            .find_map(|e| match &e.kind {
-                EntityKind::Spline(s) => Some(s.clone()),
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("{}: no spline read", v.name()));
-        assert_eq!(read_back.degree, s.degree, "{}", v.name());
-        assert_eq!(read_back.knots, s.knots, "{}", v.name());
-        assert_eq!(read_back.control, s.control, "{}", v.name());
-        assert_eq!(read_back.weights, s.weights, "{}", v.name());
-        assert_eq!(read_back.fit, s.fit, "{}", v.name());
-        assert_eq!(
-            (read_back.closed, read_back.periodic),
-            (s.closed, s.periodic)
-        );
-        assert_eq!(read_back.fit_tolerance, s.fit_tolerance, "{}", v.name());
-        assert_eq!(read_back.kinks, s.kinks, "{}", v.name());
-        for (a, b) in [
-            (read_back.start_tangent, s.start_tangent),
-            (read_back.end_tangent, s.end_tangent),
-        ] {
-            match (a, b) {
-                (Some(a), Some(b)) => assert!(near(a, b, 1e-12), "{}", v.name()),
-                (a, b) => assert_eq!(a, b, "{}", v.name()),
-            }
-        }
-    }
-}
-
-#[test]
-fn every_change_is_written_to_dxf_and_read_back_the_same() {
-    let wave = wave();
-    let c = control_spline();
-    let changes: Vec<Spline> = vec![
-        wave.clone(),
-        apply(&wave, &SplineEdit::Close).unwrap(),
-        apply(
-            &wave,
-            &SplineEdit::AddFit {
-                index: 1,
-                before: false,
-                at: [15.0, 6.0],
-            },
-        )
-        .unwrap(),
-        apply(&wave, &SplineEdit::DeleteFit { index: 1 }).unwrap(),
-        apply(&wave, &SplineEdit::Kink { at: [10.0, 8.0] }).unwrap(),
-        apply(
-            &wave,
-            &SplineEdit::MoveFit {
-                index: 0,
-                to: [1.0, 1.0],
-            },
-        )
-        .unwrap(),
-        apply(&wave, &SplineEdit::PurgeFit).unwrap(),
-        apply(
-            &wave,
-            &SplineEdit::Tangents {
-                start: Some([0.0, 1.0]),
-                end: Some([1.0, 1.0]),
-            },
-        )
-        .unwrap(),
-        apply(&wave, &SplineEdit::Tolerance(0.5)).unwrap(),
-        apply(&c, &SplineEdit::AddControl { at: [15.0, 8.0] }).unwrap(),
-        apply(&c, &SplineEdit::DeleteControl { index: 2 }).unwrap(),
-        apply(&c, &SplineEdit::ElevateOrder(5)).unwrap(),
-        apply(
-            &c,
-            &SplineEdit::MoveControl {
-                index: 1,
-                to: [4.0, 9.0],
-            },
-        )
-        .unwrap(),
-        apply(
-            &c,
-            &SplineEdit::Weight {
-                index: 3,
-                weight: 2.5,
-            },
-        )
-        .unwrap(),
-        apply(&c, &SplineEdit::Close).unwrap(),
-        apply(&wave, &SplineEdit::Reverse).unwrap(),
-        apply(&c, &SplineEdit::ToFit).unwrap(),
-    ];
-    for s in &changes {
-        round_trip(s);
-    }
 }

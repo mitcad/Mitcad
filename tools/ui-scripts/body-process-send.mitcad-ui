@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Send to Slicer's Process row shows the process set on the body
 # (mitcad#1799), the shared input script of
-# tools/ui-body-process-send-test.sh (Linux) and
-# tools/ui-windows-body-process-send-test.ps1, on
+# tools/ui-body-process-send-test.sh (Linux), on
 # tools/ui-scripts/body-process-send.json (Body1 and Body2, the design's
 # processes Fixture Fine and Fixture Draft, none chosen on the root):
 #   1. Body1's Make card sets Fixture Fine on Body1; Send to Slicer with
@@ -127,6 +126,34 @@ command make.print3d
 wait-log '^Command Send to Slicer started'
 wait-log '^3D Print process per body: .*Fixture Draft: Body2'
 wait-log '^Panel Send to Slicer input process shows: Per body$'
+key Escape
+wait-log '^Command Send to Slicer cancelled$'
+wait-idle
+
+# 4b. Merge into One Part (mitcad#5564): both bodies sent as one part; off
+# again for the steps below.
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print merge: off$'
+wait-log '^Panel Send to Slicer input merge at [0-9]+,[0-9]+$'
+mark
+click-logged '^Panel Send to Slicer input merge at '
+wait-log '^3D Print merge: on$'
+wait-idle
+mark
+key Return
+wait-log '^3D Print merged: .*; joined: .*; as they are: none$'
+wait-log '^3D Print: 2 bodies as 3mf \(.*\) to .*; one part$'
+wait-idle
+mark
+command make.print3d
+wait-log '^Command Send to Slicer started'
+wait-log '^3D Print merge: on$'
+wait-log '^Panel Send to Slicer input merge at [0-9]+,[0-9]+$'
+mark
+click-logged '^Panel Send to Slicer input merge at '
+wait-log '^3D Print merge: off$'
 key Escape
 wait-log '^Command Send to Slicer cancelled$'
 wait-idle

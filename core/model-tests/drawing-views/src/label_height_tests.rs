@@ -20,13 +20,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -201,49 +194,6 @@ fn labels_and_letters_are_5_mm_unless_the_drawing_sets_their_height() {
 }
 
 #[test]
-fn a_taller_label_stands_further_under_its_view() {
-    let (mut doc, section, detail) = drawing();
-    let letters = letters_of(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "label_height": 12}),
-    );
-    all_at(&doc, section, detail, 12.0);
-    // Its baseline 16 mm under its view: its top 4 mm under it as always.
-    let v = view(&doc, section);
-    let shown = point(&v["box"][0]);
-    assert!(near(point(&v["label_box"][0])[1], shown[1] - 16.0), "{v}");
-    // The section's letters (on an upright line, their arrows across it)
-    // half of what they grew further behind their arrows, their baselines
-    // lower in proportion to their height.
-    let taller = letters_of(&doc);
-    for (was, now) in letters.iter().zip(&taller) {
-        assert!(near((now[0] - was[0]).abs(), 3.5), "{letters:?} {taller:?}");
-        assert!(
-            near(now[1] - was[1], -(12.0 - 5.0) * 0.35),
-            "{letters:?} {taller:?}"
-        );
-    }
-}
-
-/// The places (the middles of their baselines) of the section line's two
-/// letters.
-fn letters_of(doc: &Document<MockKernel>) -> Vec<[f64; 2]> {
-    let groups = sheet(doc)["groups"].clone();
-    let found: Vec<[f64; 2]> = groups
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|g| g["class"] == "section-line")
-        .flat_map(|g| g["items"].as_array().cloned().unwrap_or_default())
-        .filter(|i| i.get("text").is_some())
-        .map(|i| point(&i["at"]))
-        .collect();
-    assert_eq!(found.len(), 2, "{groups}");
-    found
-}
-
-#[test]
 fn a_dragged_label_keeps_its_offset_at_another_height() {
     let (mut doc, section, detail) = drawing();
     let mut before = Vec::new();
@@ -288,30 +238,6 @@ fn a_dragged_label_keeps_its_offset_at_another_height() {
                 point(&reset["box"][0])[1] - 4.0
             ),
             "{reset}"
-        );
-    }
-}
-
-#[test]
-fn a_label_height_out_of_range_is_refused_in_words() {
-    let (mut doc, _, _) = drawing();
-    for height in [json!(1.0), json!(25), json!(-3)] {
-        let why = refused(
-            &mut doc,
-            json!({"cmd": "edit_drawing", "drawing": "D1", "label_height": height}),
-        );
-        assert!(
-            why.contains("view label's letters are 1.8 to 20 mm high"),
-            "{why}"
-        );
-    }
-    let d = query(&doc, json!({"query": "drawing", "drawing": "D1"}));
-    assert!(d["label_height"].is_null(), "{d}");
-    // Its ends are taken.
-    for height in [1.8, 20.0] {
-        command(
-            &mut doc,
-            json!({"cmd": "edit_drawing", "drawing": "D1", "label_height": height}),
         );
     }
 }

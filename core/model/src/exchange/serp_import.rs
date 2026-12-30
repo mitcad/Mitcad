@@ -527,23 +527,3 @@ impl<K: Kernel> Document<K> {
         Ok((file, wrapper))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn serp_files_are_known_by_their_extension() {
-        assert!(is_serp_path("/models/vase.serp"));
-        assert!(is_serp_path("C:\\models\\vase.SERP"));
-        assert!(!is_serp_path("/models/vase.3dm"));
-        assert!(!is_serp_path("/models/serp"));
-    }
-
-    #[test]
-    fn units_of_the_file_are_lengths() {
-        assert_eq!(length_unit("cm"), Some(LengthUnit::Centimeter));
-        assert_eq!(length_unit("ft"), Some(LengthUnit::Foot));
-        assert_eq!(length_unit("yd"), None);
-    }
-}

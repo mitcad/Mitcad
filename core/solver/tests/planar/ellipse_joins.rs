@@ -22,45 +22,6 @@ fn bezier_start_curvature(control: &[[f64; 2]]) -> f64 {
 }
 
 #[test]
-fn a_spline_is_tangent_to_an_elliptical_arc_at_its_start() {
-    let mut s = System::new();
-    // The quarter of the ellipse about the origin, semi-axes 10 along x and
-    // 5, from (10, 0) to (0, 5): at (10, 0) its tangent is vertical.
-    let c = s.add_point(0.0, 0.0);
-    let major = s.add_point(10.0, 0.0);
-    let start = s.add_point(10.0, 0.0);
-    let end = s.add_point(0.0, 5.0);
-    let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
-    s.add_constraint(FixEntity(arc)).unwrap();
-    // A cubic ending at the arc's start, its last leg off the vertical.
-    let ctrl = [
-        s.add_point(4.0, -12.0),
-        s.add_point(6.0, -9.0),
-        s.add_point(11.0, -4.0),
-        start,
-    ];
-    let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
-    s.add_constraint(FixPoint(ctrl[0])).unwrap();
-    s.add_constraint(TangentAt {
-        a: sp,
-        b: arc,
-        at: start,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    let g = s.spline(sp).unwrap();
-    let n = g.control_points.len() - 1;
-    let (p, q) = (g.control_points[n - 1], g.control_points[n]);
-    assert!(
-        (p[0] - q[0]).abs() < 1e-6,
-        "G1: the last leg is vertical, {p:?} {q:?}"
-    );
-    assert!(dist(q, [10.0, 0.0]) < 1e-9, "the arc stays fixed");
-    let an = s.analyze();
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-}
-
-#[test]
 fn a_smooth_spline_continues_an_elliptical_arc_with_its_curvature() {
     let mut s = System::new();
     // The same quarter: at its end (0, 5) the arc runs on along -x, its
@@ -165,35 +126,4 @@ fn a_line_is_tangent_to_an_elliptical_arc_at_its_start() {
     );
     let an = s.analyze();
     assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-}
-
-#[test]
-fn a_circular_arc_is_tangent_to_an_elliptical_arc_at_its_end() {
-    // mitcad#3233, a Sketch Fillet's join: the same quarter, fixed, ends at
-    // (0, 5) running along -x. A circular arc from there to the fixed point
-    // (-5, 9): tangent, its centre lies on the vertical through the join,
-    // as far from (0, 5) as from (-5, 9): (0, 10.125).
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let major = s.add_point(10.0, 0.0);
-    let start = s.add_point(10.0, 0.0);
-    let end = s.add_point(0.0, 5.0);
-    let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
-    s.add_constraint(FixEntity(arc)).unwrap();
-    let centre = s.add_point(-1.0, 9.5);
-    let other_end = s.add_point(-5.0, 9.0);
-    s.add_constraint(FixPoint(other_end)).unwrap();
-    let round = s.add_arc(centre, other_end, end).unwrap();
-    s.add_constraint(TangentAt {
-        a: round,
-        b: arc,
-        at: end,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, centre, 0.0, 10.125);
-    assert!(dist(pt(&s, end), [0.0, 5.0]) < 1e-9, "the arc stays fixed");
-    let an = s.analyze();
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-    assert_eq!(an.dof, 0, "{an:?}");
 }

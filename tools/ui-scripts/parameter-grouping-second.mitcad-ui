@@ -4,9 +4,7 @@
 # after parameter-grouping.mitcad-ui left the first one grouped by model
 # location with all parameters, starts with its own choice, Standard view,
 # and is grouped by parameter name, user parameters. Run by
-# tools/ui-parameter-grouping-test.sh (Linux),
-# tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
-# tools/ui-macos-parameter-grouping-test.sh (macOS) before
+# tools/ui-parameter-grouping-test.sh (Linux) before
 # parameter-grouping-reopen.mitcad-ui.
 expect-ever 'View area'
 wait-idle

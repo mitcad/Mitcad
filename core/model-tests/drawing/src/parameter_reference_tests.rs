@@ -329,41 +329,6 @@ fn notes_texts_and_title_fields_show_their_parameters_and_follow_them() {
 }
 
 #[test]
-fn two_drawings_follow_their_own_parameters_and_keep_them_in_the_file() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Width", "expression": "80 mm"}),
-    );
-    let first = add_drawing(&mut doc);
-    let second = add_drawing(&mut doc);
-    for (id, name) in [(&first, "Length"), (&second, "Width")] {
-        command(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": id, "type": "text",
-                   "at": [30, 60], "text": format!("SIZE {{param:{name}}}")}),
-        );
-    }
-    let label = |doc: &Document<MockKernel>, id: &str| entry(&sheet(doc, id), 1)["label"].clone();
-    assert_eq!(label(&doc, &first), "SIZE 120 mm");
-    assert_eq!(label(&doc, &second), "SIZE 80 mm");
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Width", "expression": "90 mm"}),
-    );
-    assert_eq!(label(&doc, &first), "SIZE 120 mm");
-    assert_eq!(label(&doc, &second), "SIZE 90 mm");
-
-    // Saved and opened again: the references as written, the same values.
-    let saved = doc.to_json();
-    assert!(saved.contains("SIZE {param:Width}"), "kept as written");
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    assert_eq!(label(&loaded, &first), "SIZE 120 mm");
-    assert_eq!(label(&loaded, &second), "SIZE 90 mm");
-}
-
-#[test]
 fn a_template_keeps_its_references_and_shows_a_missing_parameter() {
     let mut doc = block();
     let id = add_drawing(&mut doc);

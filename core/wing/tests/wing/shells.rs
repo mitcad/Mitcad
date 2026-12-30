@@ -15,7 +15,7 @@ const ROUNDED: TipSpec = TipSpec::Rounded { extension: None };
 #[test]
 fn the_panels_close_with_the_computed_volumes() {
     for tip in [TipSpec::Flat, ROUNDED] {
-        let wing = wing(reference(), tip);
+        let wing = wing(reference(), tip.clone());
         let outer = if tip == TipSpec::Flat {
             Role::Tip
         } else {

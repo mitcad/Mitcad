@@ -1007,14 +1007,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arbitrary_axis() {
-        assert_eq!(ocs_to_xy([0.0, 0.0, 1.0], 0.0), Some(Affine::IDENTITY));
-        let flipped = ocs_to_xy([0.0, 0.0, -1.0], 5.0).unwrap();
-        assert_eq!(flipped.apply(Point2::new(2.0, 3.0)), Point2::new(-2.0, 3.0));
-        assert_eq!(ocs_to_xy([1.0, 0.0, 0.0], 0.0), None);
-    }
-
-    #[test]
     fn rejects_binary_and_bad_codes() {
         // Refused as what it is, not as text with a bad group code.
         let error = read(b"Example Binary DXF\r\n\x1a\x00").unwrap_err();

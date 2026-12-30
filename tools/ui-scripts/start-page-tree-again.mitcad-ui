@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
-# The Start page's Tree / Cards toggle (mitcad#2093), after a restart
-# (start-page-tree.mitcad-ui chose Tree at Shop/parts/sub):
+# The Start page's Tree / Cards choice (mitcad#2093), after a restart in
+# the Docked layout with the text at 150 % (start-page-tree.mitcad-ui left
+# Tree at Shop/parts/sub and saved the text size):
 #   1. The Start page at launch shows Shop in Tree at parts/sub.
-#   2. The keyboard: Left on parts/sub goes to parts, Left again folds it,
-#      Right unfolds it; Enter goes into parts' cards and Enter on gear's
-#      card opens it.
+#   2. The keyboard on Cards and on Tree in a narrow window: Space chooses
+#      each, the folder stays.
+#   3. The keyboard on the tree: Left on parts/sub goes to parts, Left again
+#      folds it, Right unfolds it; Enter goes into parts' cards and Enter on
+#      gear's card opens it.
 # Run with MITCAD_START_PAGE=1 by tools/ui-start-page-tree-test.sh (Linux),
 # tools/ui-windows-start-page-tree-test.ps1 (Windows) and
 # tools/ui-macos-start-page-tree-test.sh (macOS).
@@ -13,14 +16,39 @@ expect-ever '^Start page shown$' 30
 wait-idle
 
 # 1. The view, the project and the folder remembered.
+expect-setting appearance/textSize 150
 expect-setting start/browseView tree
 expect-ever '^Start page browse view: tree$' 30
+expect-never '^Start page browse view: cards$'
 expect-ever '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$' 10
 expect-ever '^Start page tree: Shop \| Shop/parts/ \| Shop/parts/sub/ \(current Shop/parts/sub/\)$' 10
-expect-ever '^Start page tree folder Shop/parts/sub/ at ' 10
+expect-accessible-name startPageTreeView '^Tree$'
+expect-accessible-name startPageFolderView '^Cards$'
+
+# 2. Cards and Tree again by the keyboard, in a narrow window.
+window-resize 900 600
+wait-idle
+mark
+focus-widget startPageFolderView
+key Space
+expect-log '^Start page browse view: cards$'
+expect-log '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$'
+expect-focus-widget startPageFolderView
+mark
+focus-widget startPageTreeView
+key Space
+expect-log '^Start page browse view: tree$'
+expect-log '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$'
+expect-focus-widget startPageTreeView
 wait-idle
 
-# 2. The keyboard on the tree.
+# 3. The keyboard on the tree, in a wide window.
+window-resize 1280 800
+wait-idle
+reveal-widget startPageTree
+expect-ever '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-idle
+sleep 300
 mark
 click-logged '^Start page tree folder Shop/parts/sub/ at '
 wait-idle

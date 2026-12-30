@@ -125,6 +125,12 @@ public:
   // points acquired for their alignment. 0 for a tool that commits at each
   // click.
   virtual int pointsHeld() const { return 0; }
+  // Where the click goes when the cursor snapped at `snap` onto an acquired
+  // point's guide (mitcad#7599): the snap itself, or one the tool moved
+  // along the guide to meet a direction it infers (the Line tool); off the
+  // guide (Snap::aligned false) when what the tool places leaves it. The
+  // overlay draws the guide and the marker there.
+  virtual Snap placedSnap(const Snap& snap) const { return snap; }
   // Drawing tools snap the cursor; picking tools do not.
   virtual bool snaps() const { return true; }
   // Snapping also to body vertices, edge midpoints and edges in the sketch

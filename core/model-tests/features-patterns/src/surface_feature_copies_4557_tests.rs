@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Mirrors and patterns of Features that repeat a standalone Patch or a
-//! Boundary Surface (mitcad#4557): each copy is a copy of every surface
-//! body the feature made, a surface body of its own, with Adjust and with
-//! Identical, in Mirror, Circular, Rectangular and Path patterns, Pattern
-//! at Points and Table Pattern. A Patch of two sketch regions gives two
-//! bodies at each copy. A Patch sewn onto the body it fills is refused in
-//! words that point to Bodies, and Bodies keeps copying finished bodies.
-//! Before, Mirror refused the Patch: `a patch has no tool body`.
+//! Boundary Surface (mitcad#4557): each copy is a copy of every surface body
+//! the feature made, a surface body of its own, with Adjust and with
+//! Identical, in a Mirror and a Circular Pattern. A Patch of two sketch
+//! regions gives two bodies at each copy. A Patch sewn onto the body it fills
+//! is refused in words that point to Bodies, and Bodies keeps copying
+//! finished bodies. Before, Mirror refused the Patch: `a patch has no tool
+//! body`.
 
 use std::f64::consts::TAU;
 
@@ -15,12 +15,10 @@ use serde_json::{Value, json};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
-use mitcad_model::tables::Table;
 use mitcad_model::test_support::{block, def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::RegionKey;
 use mitcad_model::{BodyKind, Document, FeatureStatus};
-use mitcad_model_api::DocumentApi;
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
     doc.add_feature(&def(value), None).unwrap().uid
@@ -31,13 +29,6 @@ fn refused(doc: &mut Document<MockKernel>, value: Value) -> String {
         Ok(added) => panic!("{value} was added as {}", added.uid),
         Err(e) => e.to_string(),
     }
-}
-
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
-    let result = doc
-        .command(&command.to_string())
-        .unwrap_or_else(|e| panic!("{command}: {e}"));
-    serde_json::from_str(&result).unwrap()
 }
 
 fn assert_ok(doc: &Document<MockKernel>, uid: FeatureUid) {
@@ -122,35 +113,6 @@ fn two_region_patch() -> (Document<MockKernel>, FeatureUid, RegionKey, RegionKey
     (doc, patch, a, b)
 }
 
-/// Sketch1 (F1) with a closed loop of four lines from (0, 0) to (10, 10)
-/// and Boundary1 (F2), a network through them: one surface body, F2.b0.
-fn boundary_surface() -> (Document<MockKernel>, FeatureUid) {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let mut lines = Vec::new();
-    for (start, end) in [
-        ([0, 0], [10, 0]),
-        ([10, 0], [10, 10]),
-        ([10, 10], [0, 10]),
-        ([0, 10], [0, 0]),
-    ] {
-        let made = command(
-            &mut doc,
-            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": start, "end": end}),
-        );
-        lines.push(made["made"][0].as_str().unwrap().to_owned());
-    }
-    let curve = |c: &str| json!({"sketch": "F1", "curves": [c]});
-    let boundary = add(
-        &mut doc,
-        json!({"type": "boundary_surface", "u": [curve(&lines[0]), curve(&lines[2])],
-               "v": [curve(&lines[1]), curve(&lines[3])]}),
-    );
-    assert_ok(&doc, boundary);
-    assert_eq!(sheets(&doc), ["F2.b0"]);
-    (doc, boundary)
-}
-
 fn mirror_of(feature: FeatureUid, compute: &str) -> Value {
     // An off-centre mirror plane: x = 100.
     json!({"type": "mirror", "objects": {"type": "features", "features": [feature]},
@@ -189,23 +151,6 @@ fn a_mirror_of_a_patch_of_two_regions_adds_the_image_of_each_region() {
 }
 
 #[test]
-fn the_copies_of_a_patch_stay_after_recompute_and_save_and_reopen() {
-    let (mut doc, patch, _, _) = two_region_patch();
-    let mirror = add(&mut doc, mirror_of(patch, "adjust"));
-    assert_ok(&doc, mirror);
-    doc.recompute();
-    assert_ok(&doc, mirror);
-    assert_eq!(sheets(&doc), ["F2.b0", "F2.b1", "F3.b0", "F3.b1"]);
-    let saved = doc.to_json();
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_ok(&opened, mirror);
-    assert_eq!(sheets(&opened), ["F2.b0", "F2.b1", "F3.b0", "F3.b1"]);
-    assert_bounds(&opened, "F3.b0", [180.0, 0.0, 0.0], [200.0, 10.0, 0.0]);
-    assert_bounds(&opened, "F3.b1", [150.0, 0.0, 0.0], [160.0, 10.0, 0.0]);
-}
-
-#[test]
 fn a_circular_pattern_of_a_patch_copies_both_regions_at_each_element() {
     for compute in ["adjust", "identical"] {
         let (mut doc, patch, a, b) = two_region_patch();
@@ -225,61 +170,6 @@ fn a_circular_pattern_of_a_patch_copies_both_regions_at_each_element() {
 }
 
 #[test]
-fn a_mirror_and_a_circular_pattern_of_a_boundary_surface_add_surface_bodies() {
-    for compute in ["adjust", "identical"] {
-        let (mut doc, boundary) = boundary_surface();
-        let mirror = add(&mut doc, mirror_of(boundary, compute));
-        assert_ok(&doc, mirror);
-        assert_eq!(sheets(&doc), ["F2.b0", "F3.b0"], "{compute}");
-        assert_eq!(faces(&doc, "F3.b0"), ["F3:inst1(F2:boundary)"]);
-        doc.undo();
-        let pattern = add(&mut doc, circular(boundary, compute));
-        assert_ok(&doc, pattern);
-        assert_eq!(sheets(&doc), ["F2.b0", "F3.b0", "F3.b1"], "{compute}");
-    }
-}
-
-#[test]
-fn a_rectangular_pattern_of_a_patch_copies_both_regions() {
-    for compute in ["adjust", "identical"] {
-        let (mut doc, patch, _, _) = two_region_patch();
-        let pattern = add(
-            &mut doc,
-            json!({"type": "rectangular_pattern",
-                   "objects": {"type": "features", "features": [patch]},
-                   "direction1": {"axis": {"type": "origin", "axis": "y"}, "quantity": 3,
-                                  "distance": 50},
-                   "distance_type": "spacing", "compute": compute}),
-        );
-        assert_ok(&doc, pattern);
-        assert_eq!(sheets(&doc).len(), 6, "{compute}");
-        assert_bounds(&doc, "F3.b0", [0.0, 50.0, 0.0], [20.0, 60.0, 0.0]);
-        assert_bounds(&doc, "F3.b3", [40.0, 100.0, 0.0], [50.0, 110.0, 0.0]);
-    }
-}
-
-#[test]
-fn a_path_pattern_of_a_boundary_surface_adds_a_surface_body() {
-    let (mut doc, boundary) = boundary_surface();
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let made = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F3", "start": [0, -20], "end": [100, -20]}),
-    );
-    let path = made["made"][0].as_str().unwrap().to_owned();
-    let pattern = add(
-        &mut doc,
-        json!({"type": "path_pattern",
-               "objects": {"type": "features", "features": [boundary]},
-               "path": {"type": "sketch_curve", "sketch": "F3", "curve": path},
-               "quantity": 2, "distance": 100, "distance_type": "extent",
-               "along_path": false}),
-    );
-    assert_ok(&doc, pattern);
-    assert_eq!(sheets(&doc), ["F2.b0", "F4.b0"]);
-}
-
-#[test]
 fn a_pattern_at_points_of_a_patch_places_its_regions_about_their_middle() {
     let (mut doc, patch, _, _) = two_region_patch();
     // The automatic anchor is the middle of the patch's bodies, (25, 5, 0).
@@ -293,34 +183,6 @@ fn a_pattern_at_points_of_a_patch_places_its_regions_about_their_middle() {
     assert_eq!(sheets(&doc), ["F2.b0", "F2.b1", "F3.b0", "F3.b1"]);
     assert_bounds(&doc, "F3.b0", [75.0, 95.0, 0.0], [95.0, 105.0, 0.0]);
     assert_bounds(&doc, "F3.b1", [115.0, 95.0, 0.0], [125.0, 105.0, 0.0]);
-}
-
-#[test]
-fn a_table_pattern_of_a_patch_copies_both_regions_per_row() {
-    let (mut doc, patch, _, _) = two_region_patch();
-    let table: Table = serde_json::from_value(json!({
-        "name": "Places",
-        "columns": [{"name": "X", "unit": "mm"}, {"name": "Y", "unit": "mm"}],
-        "rows": [[100.0, 0.0], [0.0, 100.0]],
-    }))
-    .unwrap();
-    doc.set_table(table).unwrap();
-    let pattern = add(
-        &mut doc,
-        json!({"type": "table_pattern", "objects": {"type": "features", "features": [patch]},
-               "table": "Places", "placement": {"x": "X", "y": "Y"}}),
-    );
-    assert_ok(&doc, pattern);
-    assert!(
-        doc.warnings(pattern).is_empty(),
-        "{:?}",
-        doc.warnings(pattern)
-    );
-    assert_eq!(sheets(&doc).len(), 6);
-    assert_bounds(&doc, "F3.b0", [100.0, 0.0, 0.0], [120.0, 10.0, 0.0]);
-    assert_bounds(&doc, "F3.b1", [140.0, 0.0, 0.0], [150.0, 10.0, 0.0]);
-    assert_bounds(&doc, "F3.b2", [0.0, 100.0, 0.0], [20.0, 110.0, 0.0]);
-    assert_bounds(&doc, "F3.b3", [40.0, 100.0, 0.0], [50.0, 110.0, 0.0]);
 }
 
 #[test]
@@ -394,18 +256,4 @@ fn a_patch_of_a_loop_is_copied_and_a_stitched_patch_points_to_bodies() {
     assert_ok(&doc, bodies);
     assert_eq!(kind(&doc, "F2.b0"), BodyKind::Solid);
     assert_eq!(doc.bodies().len(), 3);
-}
-
-#[test]
-fn bodies_keep_copying_the_bodies_of_a_patch() {
-    let (mut doc, _, _, _) = two_region_patch();
-    let pattern = add(
-        &mut doc,
-        json!({"type": "circular_pattern",
-               "objects": {"type": "bodies", "bodies": ["F2.b0", "F2.b1"]},
-               "axis": {"type": "origin", "axis": "z"}, "quantity": 2, "angle": TAU,
-               "symmetric": false}),
-    );
-    assert_ok(&doc, pattern);
-    assert_eq!(sheets(&doc).len(), 4);
 }

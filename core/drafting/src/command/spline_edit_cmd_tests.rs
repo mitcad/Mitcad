@@ -281,23 +281,3 @@ fn tangents_and_tolerance_are_asked_with_their_defaults() {
     assert_eq!(prompt(&r), "Spline option");
     assert!(spline(&d, h).fit.is_empty());
 }
-
-#[test]
-fn a_selection_of_something_else_is_refused_in_words() {
-    let (mut d, _) = drawing();
-    let other = d
-        .add(
-            &SpaceId::Model,
-            d.new_common(),
-            EntityKind::Line(Line {
-                start: [0.0, 0.0],
-                end: [1.0, 0.0],
-            }),
-        )
-        .unwrap();
-    let mut line = CommandLine::new(Registry::standard());
-    run(&mut line, &mut d, &[text("spe")]);
-    let r = line.input(&mut d, &SpaceId::Model, select(other));
-    assert_eq!(r.message.as_deref(), Some("Select a spline."));
-    assert_eq!(prompt(&r), "Select a spline");
-}

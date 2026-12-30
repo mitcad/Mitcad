@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A command panel value that uses the field's own parameter keeps that
 # parameter as a user parameter (mitcad#1536), as a sketch dimension's
-# does (sketch-own-parameter.mitcad-ui, mitcad#1535), on
+# does (mitcad#1535), on
 # feature-own-parameter.json (Extrude1: a 20 x 10 rectangle extruded by
 # its own distance parameter depth = 10 mm):
 #   Edit Extrude1; in Distance `dep` lists depth as this field's value,
@@ -9,8 +9,7 @@
 #   say that depth becomes a user parameter; OK gives the distance a new
 #   parameter depth * 2 (20 mm, 4000 mm3), and depth stays, 10 mm, a user
 #   parameter, as the status bar says.
-# Run by tools/ui-feature-own-parameter-test.sh (Linux) and
-# tools/ui-windows-feature-own-parameter-test.ps1 (Windows).
+# Run by tools/ui-feature-own-parameter-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-model-parameter depth 10 model

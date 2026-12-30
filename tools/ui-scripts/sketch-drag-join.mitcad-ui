@@ -15,8 +15,7 @@
 #      reason is a warning (mitcad#6322; before, a hint).
 # The clicks stay within x -30..30 mm, y -25..25 mm: the free part of the
 # view after the fit also in session 0's 1024x768 window on Windows.
-# Run by tools/ui-sketch-drag-join-test.sh (Linux) and
-# tools/ui-windows-sketch-drag-join-test.ps1 (Windows).
+# Run by tools/ui-sketch-drag-join-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark

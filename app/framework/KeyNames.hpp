@@ -16,7 +16,17 @@ namespace mitcad {
 // keys' signs. The main Enter key is "Enter" on Windows and Linux
 // (enterKeyTranslator, Language.hpp). A command's own key comes from its
 // registry instead (CommandRegistry::shortcutHint, CommandKeyTexts.hpp).
-inline QString nativeKeyText(const QKeySequence& keys) { return keys.toString(QKeySequence::NativeText); }
+inline QString nativeKeyText(const QKeySequence& keys) {
+  const QString text = keys.toString(QKeySequence::NativeText);
+#ifdef Q_OS_MACOS
+  // Keep the plain Return sign used in command button hints when Qt uses
+  // the alternate hooked arrow. Other shortcuts keep their native text.
+  if (keys.count() == 1 && keys[0] == QKeyCombination(Qt::Key_Return) && text == QChar(0x21B5)) {
+    return QString(QChar(0x21A9));
+  }
+#endif
+  return text;
+}
 inline QString nativeKeyText(Qt::Key key) { return nativeKeyText(QKeySequence(key)); }
 
 // The names of several keys that do the same, in their order, each name

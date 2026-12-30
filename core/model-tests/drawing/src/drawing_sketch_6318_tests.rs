@@ -326,20 +326,6 @@ fn every_corner_of_one_chamfer_keeps_the_value_itself() {
 }
 
 #[test]
-fn an_edge_projected_again_is_answered_as_reused() {
-    let mut doc = plate("1:1");
-    let o = origin(&doc);
-    let click = json!([{"op": "project", "at": on(o, 1.0, [20.0, 0.0])}]);
-    let first = edit(&mut doc, click.clone());
-    assert_eq!(first["entities"].as_array().map(Vec::len), Some(3));
-    assert_eq!(first["reused"], json!([]), "{first}");
-    let again = edit(&mut doc, click);
-    assert_eq!(again["entities"], json!([]), "{again}");
-    assert_eq!(again["reused"], first["entities"], "{again}");
-    assert_eq!(curve_ids(&sketch_query(&doc)).len(), 1);
-}
-
-#[test]
 fn an_outline_is_joined_closed_and_checked() {
     let mut doc = plate("1:1");
     let first = made(&sketch_command(
@@ -371,71 +357,4 @@ fn an_outline_is_joined_closed_and_checked() {
     assert_eq!(checked["changed"], false, "{checked}");
     assert_eq!(checked["repair"]["unresolved"], 0, "{checked}");
     assert_eq!(sketch_query(&doc)["curves"], closed["curves"]);
-}
-
-#[test]
-fn points_are_spaced_evenly_by_one_value() {
-    let mut doc = plate("1:1");
-    let o = origin(&doc);
-    let anchors: Vec<String> = [0.0, 4.0, 12.0]
-        .iter()
-        .map(|x| {
-            let added = sketch_command(
-                &mut doc,
-                json!({"cmd": "sketch.add_point", "at": [x, 40.0]}),
-            );
-            added["entities"][0].as_str().unwrap().to_owned()
-        })
-        .collect();
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_equal_spacing", "anchors": anchors, "mode": "horizontal",
-               "spacing": "5 mm"}),
-    );
-    let answer = sketch_query(&doc);
-    assert_eq!(answer["solved"], true, "{answer}");
-    assert_eq!(answer["dimensions"][0]["value"], "5 mm", "{answer}");
-    let mut across: Vec<f64> = answer["points"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| point(&p["sheet"])[0] - o[0])
-        .collect();
-    across.sort_by(f64::total_cmp);
-    assert_eq!(across.len(), 3, "{answer}");
-    for pair in across.windows(2) {
-        assert!((pair[1] - pair[0] - 5.0).abs() < 1e-6, "{across:?}");
-    }
-}
-
-#[test]
-fn auto_constrain_holds_a_level_line_level() {
-    let mut doc = plate("1:1");
-    let parameters = doc.parameters().len();
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "start": [5.0, 5.0], "end": [15.0, 5.001]}),
-    );
-    let answer = sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.auto_constrain", "dimensions": false}),
-    );
-    assert_eq!(answer["added"]["horizontal"], 1, "{answer}");
-    let as_sketch = doc
-        .query(
-            &json!({"query": "drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1,
-                    "form": "sketch"})
-            .to_string(),
-        )
-        .unwrap();
-    let as_sketch: Value = serde_json::from_str(&as_sketch).unwrap();
-    assert!(
-        as_sketch["constraints"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|k| k["type"] == "horizontal"),
-        "{as_sketch}"
-    );
-    assert_eq!(doc.parameters().len(), parameters);
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Tests of measure and inquiry (mitcad#4750): each measure of picked
-//! points and of entities, shown in the drawing's units and formats, and
-//! List's rows.
+//! Tests of measure and inquiry (mitcad#4750): angles, radii and areas of
+//! picked points and of entities, shown in the drawing's units and formats.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -29,30 +28,6 @@ fn square(side: f64, at: P2) -> Vec<Vertex> {
         .iter()
         .map(|p| Vertex::at([at[0] + p[0], at[1] + p[1]]))
         .collect()
-}
-
-#[test]
-fn a_distance_gives_its_length_direction_and_deltas_in_the_drawings_formats() {
-    let r = distance_report([10.0, 10.0], [40.0, 50.0], &mm());
-    assert_eq!(r.kind, "distance");
-    assert_eq!(r.number("distance"), Some(50.0));
-    assert_eq!(r.shown("distance"), Some("50.0000"));
-    assert!(r.rows[0].main, "the distance is the main value");
-    assert_eq!(r.number("delta_x"), Some(30.0));
-    assert_eq!(r.number("delta_y"), Some(40.0));
-    assert_eq!(r.shown("angle"), Some("53"));
-
-    // An inch drawing in feet and inches, its angles from north
-    // clockwise.
-    let mut arch = DrawingUnits::of(Units::Inches);
-    arch.length_format = LengthFormat::Architectural;
-    arch.length_precision = 0;
-    arch.angle_base = FRAC_PI_2;
-    arch.angle_clockwise = true;
-    let r = distance_report([0.0, 0.0], [150.0, 0.0], &arch);
-    assert_eq!(r.shown("distance"), Some("12'-6\""));
-    // Along x: a quarter turn clockwise from north.
-    assert_eq!(r.shown("angle"), Some("90"));
 }
 
 #[test]

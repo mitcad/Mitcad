@@ -275,7 +275,7 @@ void keyListTests() {
       {"point_clouds", nullptr},      {"decals", nullptr},           {"explode_views", nullptr},
       {"construction_sets", nullptr}, {"cam_setups", "setups"},      {"cam_setups", "machines"},
       {"build_mounts", "mounts"},     {"display_states", nullptr},   {"purchased_items", "items"},
-      {"simulation_studies", nullptr},
+      {"simulation_studies", nullptr}, {"build_piping_cells", "cells"},
   };
   for (const List& list : kLists) {
     const auto answer = [&list](const QJsonArray& items) {

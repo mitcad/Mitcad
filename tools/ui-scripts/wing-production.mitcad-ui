@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: MIT
+# What a wing has round its ribs and spars, made in the Wing Structure panel,
+# and its list of parts (mitcad#7785;
+# app/command-notes/wing-structure-parts.md), in the Floating layout, on the
+# saved design of wing-production.json: a half wing of two panels with eight
+# ribs and two spars.
+#   1. The panel is as it was for a structure without the new parts: their
+#      lists are folded and the check tells of none. Edge stock is added and
+#      canceled.
+#   2. A joint whose joiner is in the main spar: the check tells it, its line
+#      highlights the joint, and a place farther back suits it. A triangular
+#      trailing edge, a skin to the main spar, openings and an aileron. The
+#      view Without Skins. OK.
+#   3. Wing Parts: the list, the files, the warning before files are written
+#      over, answered with Cancel, its default, and with Replace (mitcad#7926),
+#      and a nest for the flat parts.
+#   4. Undo takes the nests back, then the parts; Redo, save, close, open:
+#      the panel shows the same values.
+# Run by tools/ui-wing-production-test.sh (Linux),
+# tools/ui-windows-wing-production-test.ps1 (Windows) and
+# tools/ui-macos-wing-production-test.sh (macOS).
+expect-ever '^Timeline Wing Structure1 at ' 60
+wait-idle
+command view.fit
+wait-idle
+expect-model-text '{"query":"bodies"}' '12.uid' '^F2[.]b'
+expect-model-text '{"query":"bodies"}' '13' '^null$'
+
+# 1. None of the parts, and Cancel.
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure check: 8 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-no-log '^Wing Structure parts: '
+expect-log '^Panel Wing Structure section Edge stock folded at the start$' 10
+expect-log '^Panel Wing Structure section Control surfaces folded at the start$' 10
+expect-no-log '^Panel Wing Structure input (edge|cover|light|joint|control)_[a-z_]+ at -?[0-9]+,-?[0-9]+$'
+mark
+button '^Edge stock$' headingButton_edges
+wait-log '^Panel Wing Structure section Edge stock shown$' 10
+wait-idle
+reveal-widget input_edges_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action edges_actions[.]0 at '
+wait-log '^Wing Structure: edges row 1 of 1$' 30
+wait-log '^Wing Structure highlighted part:e1: [1-9][0-9]* lines$' 60
+wait-log '^Wing Structure parts: 1 edge stock; 2 bodies, 0 openings$' 30
+wait-idle
+expect-choice-text edge_side '^Leading Edge$'
+expect-choice-text edge_type '^Fitted to the Wing$'
+screenshot '${MITCAD_TEST_WORK}/wing-production-edge.png'
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.edges' '^null$'
+expect-model-text '{"query":"bodies"}' '13' '^null$'
+
+# 2. The parts.
+capture-undo-depth depth
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure check: 8 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+button '^Joints$' headingButton_joints
+wait-idle
+reveal-widget input_joints_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action joints_actions[.]0 at '
+wait-log '^Wing Structure: joints row 1 of 1$' 30
+wait-log '^Wing Structure parts: 1 joints; 1 bodies, 0 openings$' 60
+expect-log '^Wing Structure check: 9 ribs, 2 spars, [1-9][0-9]* findings, 0 unresolved$' 10
+expect-log '^Panel Wing Structure options findings: .*J1' 10
+wait-idle
+expect-choice-text joint_place '^End of Inner$'
+expect-choice-text joint_type '^Round Rod$'
+reveal-widget input_findings
+wait-idle
+mark
+click-logged '^Panel Wing Structure input findings=1 at '
+wait-log '^Wing Structure highlighted (part:j1|rib:[^ ]+|spar:s1): [1-9][0-9]* lines$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-production-joint.png'
+qt-choice input_joint_form 'Angled'
+mark
+type-in '^Panel Wing Structure input joint_chord_ratio at ' '45 %'
+wait-log '^Wing Structure check: 9 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+button '^Edge stock$' headingButton_edges
+wait-idle
+reveal-widget input_edges_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action edges_actions[.]0 at '
+wait-log '^Wing Structure: edges row 1 of 1$' 30
+wait-idle
+qt-choice input_edge_side 'Trailing Edge'
+wait-idle
+mark
+qt-choice input_edge_type 'Triangular'
+wait-log '^Preview Wing Structure: ok' 60
+mark
+type-in '^Panel Wing Structure input edge_width at ' '20 mm'
+wait-log '^Panel Wing Structure options edges: .*E1, Trailing Edge, Triangle, 20 mm' 30
+wait-log '^Wing Structure parts: 1 edge stock, 1 joints; 3 bodies, 0 openings$' 60
+wait-idle
+button '^Skins$' headingButton_skins
+wait-idle
+reveal-widget input_skins_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action skins_actions[.]0 at '
+wait-log '^Wing Structure: skins row 1 of 1$' 30
+wait-idle
+type-in '^Panel Wing Structure input cover_thickness at ' '1 mm'
+mark
+qt-choice input_cover_end_limit 'At a Spar'
+wait-log '^Panel Wing Structure input cover_end_spar at -?[0-9]+,-?[0-9]+$' 10
+wait-log '^Preview Wing Structure: ok' 60
+wait-idle
+expect-choice-text cover_end_spar '^S1'
+button '^Lightening openings$' headingButton_lightening
+wait-idle
+reveal-widget input_lightening_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action lightening_actions[.]0 at '
+wait-log '^Wing Structure: lightening row 1 of 1$' 30
+wait-log '^Wing Structure parts: 1 edge stock, 1 skins, 1 lightening openings, 1 joints; 5 bodies, [1-9][0-9]* openings$' 60
+wait-idle
+button '^Control surfaces$' headingButton_controls
+wait-idle
+reveal-widget input_controls_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action controls_actions[.]0 at '
+wait-log '^Wing Structure: controls row 1 of 1$' 30
+wait-log '^Wing Structure parts: 1 edge stock, 1 skins, 1 lightening openings, 1 joints, 1 control surfaces; 6 bodies, [1-9][0-9]* openings$' 60
+wait-log '^Wing Structure highlighted part:c1: [1-9][0-9]* lines$' 10
+wait-idle
+expect-choice-text control_kind '^Aileron$'
+expect-choice-text control_start_panel '^Outer$'
+expect-input-text control_hinge_ratio '^75([.]0+)? ?%$'
+screenshot '${MITCAD_TEST_WORK}/wing-production-aileron.png'
+mark
+qt-choice input_view 'Without Skins'
+wait-log '^Preview Wing Structure shows: Without Skins$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-production-without-skins.png'
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle
+expect-undo-depth ${depth} 1
+expect-model-text '{"query":"bodies"}' '19.uid' '^F2[.]b'
+expect-model-text '{"query":"bodies"}' '20' '^null$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.edges.0.section.type' '^triangular$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.skins.0.end.spar' '^s1$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.joints.0.at' '^p1$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.controls.0.start.panel' '^p2$'
+
+# 3. The list of the parts, their files and nests.
+mark
+command solid.wing_parts
+wait-log '^Wing Parts listed: 19 parts, [1-9][0-9]* sheets, [1-9][0-9]* stock, [0-9]+ left out$' 60
+focus-dialog '^Wing Parts$'
+expect-log '^Wing Parts part: K1-P1-L, Sheet 1 mm, STEP$' 10
+expect-log '^Wing Parts part: J1-JOINER(-L)?, Rod 8 mm, STEP$' 10
+screenshot-dialog '${MITCAD_TEST_WORK}/wing-production-parts.png'
+focus-widget wingPartsFolder
+key ctrl+a
+type '${MITCAD_TEST_WORK}/parts'
+mark
+button '.*' wingPartsExport
+wait-log '^Wing Parts exported: 20 files, 0 stale$' 60
+expect-files '${MITCAD_TEST_WORK}/parts' 'Wing Structure1 *' 20
+expect-file '${MITCAD_TEST_WORK}/parts/Wing Structure1 Parts.csv'
+mark
+button '.*' wingPartsExport
+focus-dialog '^Replace Files$|^Replace the files ' 20
+expect-widget-property wingPartsReplaceWarning icon Warning
+expect-widget-property wingPartsReplaceCancel default true
+button '^Cancel$'
+focus-dialog '^Wing Parts$'
+wait-log '^Wing Parts not exported: canceled$' 10
+expect-no-log '^Wing Parts exported: '
+mark
+button '.*' wingPartsExport
+focus-dialog '^Replace Files$|^Replace the files ' 20
+button '^Replace$' wingPartsReplace
+focus-dialog '^Wing Parts$'
+wait-log '^Wing Parts exported: 20 files, 0 stale$' 60
+capture-undo-depth nested
+mark
+button '.*' wingPartsNest
+focus-dialog '^Nest Wing Parts$' 20
+screenshot-dialog '${MITCAD_TEST_WORK}/wing-production-sheets.png'
+button '^Nest$' wingNestOk
+focus-dialog '^Wing Parts$'
+wait-log '^Wing Parts nested: [1-9][0-9]* nests, [1-9][0-9]* sheets, [0-9]+ warnings, 0 removed$' 60
+expect-undo-depth ${nested} 1
+key Escape
+expect-dialog-gone '^Wing Parts$'
+focus-main
+wait-idle
+
+# 4. Back, forth, and the file.
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${depth} 0
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.edges' '^null$'
+expect-model-text '{"query":"bodies"}' '13' '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"bodies"}' '19.uid' '^F2[.]b'
+mark
+command file.save
+wait-log '^Saved .*wing-production[.]mitcad$' 30
+wait-idle
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/wing-production.mitcad'
+wait-log '^Opened .*wing-production[.]mitcad$' 60
+# The Timeline tells a cell's place only when it changes, but what it shows
+# each time a design is opened.
+wait-log '^Timeline filter: .*: 2 of 2 features$' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure parts: 1 edge stock, 1 skins, 1 lightening openings, 1 joints, 1 control surfaces; 6 bodies, [1-9][0-9]* openings$' 60
+wait-idle
+expect-choice-text edge_type '^Triangular$'
+expect-input-text edge_width '^20([.]0+)? ?mm$'
+expect-input-text cover_thickness '^1([.]0+)? ?mm$'
+expect-choice-text cover_end_limit '^At a Spar$'
+expect-choice-text joint_form '^Angled$'
+expect-input-text joint_chord_ratio '^45([.]0+)? ?%$'
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

@@ -19,8 +19,7 @@
 #     the user closes and shows again while the command is open stays as
 #     the user left it.
 # expect-dock checks the dock and its View > Panels entry's check mark together.
-# Run by tools/ui-docked-panels-test.sh (Linux) and
-# tools/ui-windows-docked-panels-test.ps1 (Windows), both Docked.
+# Run by tools/ui-docked-panels-test.sh (Linux), both Docked.
 expect-ever 'View area' 30
 wait-idle
 window-resize 1280 800

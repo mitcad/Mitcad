@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Beech UI test (mitcad#7578, tools/ui-scripts/wood-beech.mitcad-ui): three boards 800 x 240 x 20 mm beside each other along y, F1.b0 without a material, F2.b0 of steel and F3.b0 without a material in a copy of Wood - Beech without its texture, what a board without grain looks like."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 800, "width": 240, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 280],
+    "length": 800, "width": 240, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 560],
+    "length": 800, "width": 240, "height": 20, "operation": "new_body"}},
+  {"cmd": "set_body_material", "uid": "F2.b0", "material": "steel"},
+  {"cmd": "create_appearance", "id": "plain_board", "name": "Plain Board", "based_on": "wood_beech", "texture": null},
+  {"cmd": "set_body_appearance", "uid": "F3.b0", "appearance": "plain_board"}
+]

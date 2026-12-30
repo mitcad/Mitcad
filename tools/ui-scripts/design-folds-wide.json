@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of design-folds.json with a long name (mitcad#7577), tools/ui-design-folds-test.sh: the component Frame renamed, so that the Browser is wider than its least width with the Rows background. All geometry is synthetic."},
+  {"cmd": "rename_component", "component": "Frame", "name": "Bracket-for-the-left-side-motor-unit"}
+]

@@ -11,8 +11,9 @@
 # (tools/ui-scripts/library-form.mitcad-ui, the same script as the Linux
 # test's), with a library of one synthetic cable box made here and fetched
 # from a local git repository: the form on the card, Length typed
-# and placed, the same values inserted again reusing the component, and
-# Edit Options changing one occurrence only.
+# and placed, the same values inserted again reusing the component,
+# Edit Options changing one occurrence only, and a box placed unchanged
+# named after its length by each Edit Options (mitcad#7601).
 # Usage: tools/ui-macos-library-form-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -32,7 +33,7 @@ g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev
 setup() {
   "$2" library init "$lib" --id test-forms --name "Test forms" --license MIT &&
     "$2" run "$here/ui-scripts/library-form-cable-box.json" --save "$files/cable-box.mitcad" &&
-    "$2" library add "$lib" "$files/cable-box.mitcad" --id cable-box --name "Cable box" --designation "Cable box" \
+    "$2" library add "$lib" "$files/cable-box.mitcad" --id cable-box --name "Cable box" --designation "Cable box {Length}" \
       --category boxes &&
     g "$lib" add -A && g "$lib" commit -q -m 'Test design' && g "$lib" tag v1.0.0 &&
     "$2" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR" &&

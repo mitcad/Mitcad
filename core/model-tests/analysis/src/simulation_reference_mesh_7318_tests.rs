@@ -22,21 +22,22 @@ fn solved_on(name: &str, mesh: &Value) -> Result<Value, String> {
     let file = folder.join("body.mesh.json");
     std::fs::write(&file, mesh.to_string()).expect("a mesh file");
     let query = json!({"query": "simulation_mesh_body", "mesh": {"max_size": 2.5},
-                       "reference_mesh": file.to_str().expect("a path")});
+                       "reference_mesh": file.to_str().expect("a path"),
+                       "split_elements": 7_000});
     doc.query(&query.to_string())
         .map(|answer| serde_json::from_str(&answer).expect("JSON"))
         .map_err(|e| e.to_string())
 }
 
-/// The block as 16 x 4 x 4 boxes of six tets each.
+/// The block as 8 x 4 x 4 boxes of six tets each.
 fn bar() -> Value {
-    let (nx, n) = (16, 4);
+    let (nx, n) = (8, 4);
     let index = |i: usize, j: usize, k: usize| (k * (n + 1) + j) * (nx + 1) + i;
     let mut nodes = Vec::new();
     for k in 0..=n {
         for j in 0..=n {
             for i in 0..=nx {
-                nodes.push(json!([i as f64 * 2.5, j as f64 * 2.5, k as f64 * 2.5]));
+                nodes.push(json!([i as f64 * 5.0, j as f64 * 2.5, k as f64 * 2.5]));
             }
         }
     }
@@ -68,7 +69,10 @@ fn the_study_is_solved_on_the_stored_mesh_alone() {
     let answer = solved_on("reference_mesh_7318", &bar()).expect("results");
     let results = &answer["reference_results"];
     assert_eq!(results["study"]["axis"], "x");
-    assert_eq!(results["elements"], json!(16 * 4 * 4 * 6));
+    assert_eq!(results["elements"], json!(8 * 4 * 4 * 6));
+    // Its values are of the mesh split once (mitcad#7358).
+    assert_eq!(results["splits"], 1);
+    assert!(results["study"]["bed"].as_f64().expect("a number") > 0.0);
     assert!(results["max_displacement"].as_f64().expect("a number") > 0.0);
     assert!(!results["points"].as_array().expect("points").is_empty());
     // Nothing of a mesh of MitCad's own.
@@ -104,4 +108,12 @@ fn a_body_that_lies_flat_on_no_side_is_refused_in_words() {
     )
     .expect_err("no side to hold");
     assert!(why.contains("flat on no side"), "{why}");
+}
+
+#[test]
+fn a_mesh_too_large_to_split_is_refused_in_words() {
+    let mesh = json!({"nodes": [[0, 0, 0], [5, 0, 0], [0, 5, 0], [0, 0, 5]],
+                      "tets": vec![json!([0, 1, 2, 3]); 1000]});
+    let why = solved_on("reference_mesh_large_7358", &mesh).expect_err("8 000 pieces");
+    assert!(why.contains("too many to split (7000 at most)"), "{why}");
 }

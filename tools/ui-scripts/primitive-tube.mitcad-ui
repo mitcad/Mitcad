@@ -11,9 +11,7 @@
 #      on the panel; 12 mm makes the wall thicker, 1920 pi mm3.
 #   3. Undo and Redo go back to the first tube and to the thicker one.
 # The volumes and face counts are logged (MITCAD_LOG_VOLUMES=1 and the
-# captured numbers). Run by tools/ui-primitive-tube-test.sh (Linux),
-# tools/ui-windows-primitive-tube-test.ps1 (Windows) and
-# tools/ui-macos-primitive-tube-test.sh (macOS).
+# captured numbers). Run by tools/ui-primitive-tube-test.sh (Linux).
 expect-ever 'Browser arrow Root/Origin at' 30
 expect-ever '^Ribbon SOLID/CREATE at ' 30
 wait-idle

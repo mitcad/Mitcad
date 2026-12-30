@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp app/library/OptionChooser.cpp
+# check-all sources: app/library/PartFilters.cpp app/library/PartPicker.cpp
 # check-all sources: app/cloud/MainWindowCloudLinks.cpp app/cloud/CloudLinkData.cpp app/cloud/CloudLibraryData.cpp
 # check-all sources: core/cloud core/ffi/src/cloud.rs tools/cli tools/ui-scripts/library-link.mitcad-ui
 # The web page's insert links (mitcad#6182) on Xvfb, against the stand-in
@@ -13,7 +14,8 @@
 # design; Insert from Library opens on the Hex bolt at 1.0.0 with nothing
 # fetched; Download gets it, Insert places it; a link to it again chooses 1.0.0 on
 # this computer; the copy form with a size opens on the Spacer, whose size
-# is chosen once its library is here, and places a copy; a version the
+# is chosen once its library is here, and places a copy; a link to the Hex
+# bolt past a kept Supplier filter that hides it; a version the
 # service does not have, and a hostile link, are refused in words.
 #
 # git's configuration, HOME and the caches are the test's own.
@@ -79,7 +81,12 @@ manifest = {
     "format": "mitcad-library", "version": 1, "id": "example-spacers", "name": "Example spacers",
     "license": "MIT", "library_version": "1.0.0",
     "categories": [{"id": "spacers", "name": "Spacers"}],
-    "components": [{"id": "spacer", "path": "spacers/spacer.mitcad", "name": "Spacer", "category": "spacers"}],
+    "components": [{"id": "spacer", "path": "spacers/spacer.mitcad", "name": "Spacer", "category": "spacers",
+                    # Inch and Japanese, which the grid hides in millimetres (mitcad#7713) and in
+                    # Europe (mitcad#7833): a link shows it all the same.
+                    "unit_system": "inch", "standards_regions": ["japan"],
+                    # For the Supplier filter, which then hides the Hex bolt.
+                    "supplier": "Acme"}],
 }
 json.dump({"manifest": manifest, "design": spacer}, sys.stdout)
 PY
@@ -103,6 +110,7 @@ export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
 export MITCAD_TEST_INPUT=$here/ui-scripts/library-link.mitcad-ui
+export MITCAD_STANDARDS_REGION=europe
 # From the Start page, as MitCad starts for a link clicked on the web.
 export MITCAD_START_PAGE=1
 ui_start_display

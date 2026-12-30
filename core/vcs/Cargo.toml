@@ -33,6 +33,9 @@ mitcad-model-diff = { path = "../model-diff" }
 mitcad-appinfo = { path = "../appinfo" }
 serde.workspace = true
 serde_json.workspace = true
+# A component search takes the user's words without their accents (mitcad#7930;
+# MIT OR Apache-2.0, in the tree already through gix).
+unicode-normalization = "0.1.25"
 
 # Live updates (mitcad#89, remote/mqtt.rs): TLS in Rust, with ring as the
 # crypto provider (the default aws-lc-rs needs CMake and NASM to build) and

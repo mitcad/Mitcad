@@ -34,6 +34,12 @@ pub enum BodySetting {
     Bolt,
     /// A surface, a control surface or the fuselage of an aircraft.
     AircraftPart,
+    /// Its heat or the temperature it is held at, in a cooling study.
+    Heat,
+    /// Its own emissivity, in a cooling study.
+    Emissivity,
+    /// That it is damping material, in a loudspeaker study.
+    Damping,
 }
 
 /// A setting that goes with its body.
@@ -185,6 +191,34 @@ pub fn take_settings_off(
         let gone = edit.placement_gone(&placed);
         if gone {
             went(placed, BodySetting::Bolt, Some(&bolt.name));
+        }
+        !gone
+    });
+    // A heat's placement is the one the study's bodies name, as the study's
+    // own check and the solver read it.
+    study.cooling.heat.retain(|heat| {
+        let has = |bodies: &[StudyBody]| bodies.iter().any(|body| heat.is_of(body));
+        let gone = has(before) && !has(&now);
+        if gone {
+            let placed = StudyBody {
+                body: heat.body,
+                occurrence: heat.occurrence.clone(),
+            };
+            went(placed, BodySetting::Heat, None);
+        }
+        !gone
+    });
+    study.cooling.emissivities.retain(|own| {
+        let gone = edit.gone(own.body);
+        if gone {
+            went(anywhere(own.body), BodySetting::Emissivity, None);
+        }
+        !gone
+    });
+    study.loudspeaker.damping.retain(|own| {
+        let gone = edit.placement_gone(&own.body);
+        if gone {
+            went(own.body.clone(), BodySetting::Damping, None);
         }
         !gone
     });

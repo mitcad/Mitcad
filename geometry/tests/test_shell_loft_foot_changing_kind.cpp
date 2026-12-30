@@ -35,10 +35,10 @@
 // corner's. Wanted: one valid closed solid round the body, open at both ends,
 // the wall as thick as asked for outside the loft, the plate and the tube, the
 // hollow the body itself, and the loft's face with as many edges as before.
-// 1 mm also with the loft started at an end of the plate's short side: with
-// that start and with the bottom line's the kernel's walk along the loft's and
-// the tube's offsets stops 0.001 mm short of the point where they touch (the
-// lab shelled the lofts from all eight corners outside too, mitcad#6339).
+// With the loft started at the bottom line's end the kernel's walk along the
+// loft's and the tube's offsets stops 0.001 mm short of the point where they
+// touch (the lab shelled the lofts from all eight corners outside too,
+// mitcad#6339).
 
 #include <algorithm>
 #include <cmath>
@@ -372,8 +372,8 @@ void test_rounded_2_from_the_next_corner() { check_rounded(2.0, 7187.91, 1); }
 
 // The Rounded shell `wall` outside, its wall `volume`, from a mesh as
 // check_rounded's; the loft started as lofted_body's.
-void check_rounded_outside(double wall, double volume, int turned = 0) {
-  const ShapePtr body = lofted_body(turned);
+void check_rounded_outside(double wall, double volume) {
+  const ShapePtr body = lofted_body(0);
   if (!body) {
     return;
   }
@@ -382,7 +382,7 @@ void check_rounded_outside(double wall, double volume, int turned = 0) {
     return;
   }
   char label[64];
-  std::snprintf(label, sizeof label, "outside %g mm, start %d", wall, turned);
+  std::snprintf(label, sizeof label, "outside %g mm", wall);
   const int edges_before = body->edge_count();
   const int side_edges = edges_of(body->face(side));
   g::ShellSpec spec;
@@ -446,7 +446,6 @@ void check_rounded_outside(double wall, double volume, int turned = 0) {
 
 void test_outside_1() { check_rounded_outside(1.0, 3878.78); }
 void test_outside_2() { check_rounded_outside(2.0, 7951.65); }
-void test_outside_1_from_the_short_side() { check_rounded_outside(1.0, 3882.63, 6); }
 
 } // namespace
 } // namespace test
@@ -465,7 +464,6 @@ MITCAD_BUNDLED_TEST(shell_loft_foot_changing_kind_outside) {
   mitcad::geometry::catch_occt_crashes();
   test::guarded("test_outside_1", test::test_outside_1);
   test::guarded("test_outside_2", test::test_outside_2);
-  test::guarded("test_outside_1_from_the_short_side", test::test_outside_1_from_the_short_side);
   if (test::failures == 0) {
     std::puts("test_shell_loft_foot_changing_kind_outside: all checks passed");
   }

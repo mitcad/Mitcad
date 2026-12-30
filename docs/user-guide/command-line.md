@@ -25,6 +25,11 @@ The application is `mitcad`, on Windows `mitcad.exe`. Its options:
 - `--language en|fi|hu`: the language of the interface for this run. The
   default is the Language selected in Preferences › General
   ([Language](preferences-and-diagnostics.md#language)).
+- `--experimental`: also shows the features that are not finished yet, for
+  this run. They can change, and their results can be wrong. The title of the
+  window then says *Experimental*. When MitCad is already running, the new
+  window has these features and the open ones stay as they are. On macOS, start
+  a second MitCad for it: `open -n -a MitCad --args --experimental`.
 
 Environment variables:
 
@@ -45,6 +50,8 @@ Variables for tests: [development.md](../development.md).
 lists all commands and options, `mitcad-cli --version` prints its
 version. Each command below runs as `mitcad-cli <command>`. In the Linux
 AppImage, `MitCad.AppImage cli <command>` runs it.
+`mitcad-cli --experimental <command>` runs a command with the features that are
+not finished yet.
 
 - `info part.mitcad [--json] [--properties]`: computes the design. Then
   it prints the timeline with its states, and the bodies with their
@@ -83,8 +90,16 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
     are still compared with the file's (`--no-compare` turns that off).
   - `--no-fallback` leaves out the items that fail. They are not replaced
     by the file's bodies, so the result may not have the file's geometry.
-  - Without these options, and in **File › Open** and Import, the import
-    uses the history and the fallbacks.
+  - `--preserve-history` keeps the items that fail in the timeline, with
+    their inputs and errors, and the features after them. The file's
+    bodies do not take their place, so the geometry may be incomplete
+    until you repair them ([Preserve geometry or Preserve parametric
+    history](import-and-export.md#preserve-geometry-or-preserve-parametric-history)).
+    It does not go with `--no-fallback` or `--bodies-only`. `import-ipt`,
+    `import-iam`, `import-sldprt`, `import-fcstd` and
+    `import-solidcraft` take it too.
+  - Without these options, and with **Preserve geometry** in **File ›
+    Open** and Import, the import uses the history and the fallbacks.
   - `--bodies-only` imports the bodies only, the mesh bodies with their
     materials and appearances among them
   - `--json` prints the reports as JSON
@@ -145,7 +160,8 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
   [--transparent] [--no-denoise]`: renders the visible bodies as Render
   Image does, with the design's render settings. `--view` is a named
   view, or front, back, left, right, top, bottom or iso. The default is
-  the design's Home view, else iso.
+  the design's Home view, else iso. Components placed so far away that
+  Fit leaves them out are left out of the standard views too.
 - `project init folder [--author "Name <email>"] [--no-history]`: makes
   a project folder with version history. The author is `--author`, else
   git's `user.name` and `user.email`. `--no-history` makes the folder

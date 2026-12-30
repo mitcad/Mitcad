@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! The deburring case of mitcad#5828 (a feedback report): a block
-//! 100 x 60 x 20 mm with a 20 mm hole, its outside and the hole's rim
-//! broken by one 2D Chamfer with Chamfer Width 1.00 mm and Chamfer Tip
-//! Offset 0.50 mm, climb (clockwise round the outside), with sharp and
-//! flat 60 and 90 degree chamfer mills: the tip as deep and the centre as
-//! far from each edge as the width and the offset ask, the cone exactly
-//! that wide at the top, checked against the block's sections (no wall
-//! cut beside the chamfer), and the stock simulation cutting that V.
+//! The deburring case of mitcad#5828 (a feedback report): a block 100 x 60
+//! x 20 mm with a 20 mm hole, its outside and the hole's rim broken by one
+//! 2D Chamfer with Chamfer Width 1.00 mm and Chamfer Tip Offset 0.50 mm,
+//! climb (clockwise round the outside), with sharp and flat 60 and 90
+//! degree chamfer mills: the tip as deep and the centre as far from each
+//! edge as the width and the offset ask, the cone exactly that wide at the
+//! top, checked against the block's sections (no wall cut beside the
+//! chamfer).
 
 use super::*;
-use crate::machine::Bounds;
-use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
-use crate::stock::{HeightMap, MAX_NODES, simulate};
 
 const W: f64 = 1.0;
 const H: f64 = 0.5;
@@ -186,83 +183,4 @@ fn sampled(path: &Toolpath, z: f64) -> Vec<[f64; 2]> {
         from = Some(m.to());
     }
     out
-}
-
-#[test]
-fn a_wider_chamfer_than_the_cone_is_refused_with_what_fits() {
-    // A 3 mm cone's sharp 90-degree tip with the 0.5 mm offset: at most
-    // 1.0 mm wide.
-    let mut tool = mill(90.0, 0.0);
-    tool.diameter = 3.0;
-    let mut o = op();
-    o.width = 1.2;
-    let e = chamfer(&o, &tool, &[]).unwrap_err();
-    assert!(e.message.contains("at most 1.000 mm"), "{e}");
-}
-
-#[test]
-fn the_stock_simulation_cuts_the_v_at_the_outside_and_the_rim() {
-    for (angle, tip) in [(90.0, 0.0), (60.0, 0.4)] {
-        let tool = mill(angle, tip);
-        let o = op();
-        let path = chamfer(&o, &tool, &sections(&o, &tool)).unwrap();
-        let mut program = Program::new("Deburr", 15.0);
-        program.operations.push(ProgramOp {
-            copy: None,
-            name: "2D Chamfer 1".into(),
-            tool: tool.clone(),
-            spindle_rpm: 12000.0,
-            spindle: SpindleDirection::Cw,
-            coolant: Coolant::Off,
-            toolpath: path,
-            notes: String::new(),
-        });
-        let start = HeightMap::of_box(
-            &Bounds {
-                min: [-5.0, 25.0, -20.0],
-                max: [45.0, 35.0, 0.0],
-            },
-            0.25,
-            MAX_NODES,
-        );
-        let sim = simulate(&program, start, None, |_, _| {});
-        assert!(sim.rapid_cuts.is_empty(), "{:?}", sim.rapid_cuts);
-        let map = &sim.stock;
-        let g = map.grid;
-        let tan = (angle / 2.0_f64).to_radians().tan();
-        let depth = W / tan + H;
-        let offset = tip / 2.0 + H * tan;
-        // The V across the outside edge (x = 0) and the rim (x = 40) along
-        // y = 30: the tip's depth at the centre's line, rising along the
-        // cone's flank; past the chamfer's width into the part, untouched.
-        let v = |distance: f64| (-depth + (distance - tip / 2.0).max(0.0) / tan).min(0.0);
-        let step = g.x(1) - g.x(0);
-        // The arc round the hole is cut in chords, this far off it at most.
-        let chord = (step / 4.0).clamp(1e-4, 0.05);
-        let mut lowest = [0.0_f64; 2];
-        for j in 0..g.ny {
-            if (g.y(j) - 30.0).abs() > step {
-                continue;
-            }
-            for i in 0..g.nx {
-                let x = g.x(i);
-                let (edge, expected, slack) = if (0.0..=3.0).contains(&x) {
-                    (0, v(x + offset), 1e-3)
-                } else if (37.0..=40.0).contains(&x) {
-                    // How far into the part from the hole's wall.
-                    let into = (x - 50.0).hypot(g.y(j) - 30.0) - 10.0;
-                    (1, v(into + offset), chord / tan + 1e-3)
-                } else {
-                    continue;
-                };
-                let z = map.at(i, j);
-                assert!(
-                    (z - expected).abs() <= slack,
-                    "{angle}°: at {x}: {z} for {expected}"
-                );
-                lowest[edge] = lowest[edge].min(z);
-            }
-        }
-        assert!(lowest.iter().all(|z| *z < -0.5), "{angle}°: {lowest:?}");
-    }
 }

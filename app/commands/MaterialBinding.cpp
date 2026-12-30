@@ -213,7 +213,42 @@ BindingTable bindingTableOf(const QJsonObject& json) {
   return table;
 }
 
+namespace {
+
+// "Component Bracket: Steel", "Body1 in Bracket: Steel"; empty for a target
+// without a name.
+QString targetNamed(const TargetState& target) {
+  if (target.name.isEmpty()) {
+    return QString();
+  }
+  const QString name =
+      target.component      ? QCoreApplication::translate("MaterialTool", "Component %1").arg(target.name)
+      : target.in.isEmpty() ? target.name
+                            : QCoreApplication::translate("MaterialTool", "%1 in %2").arg(target.name, target.in);
+  return QCoreApplication::translate("MaterialTool", "%1: %2").arg(name, target.what);
+}
+
+} // namespace
+
+QStringList targetsListed(const QVector<TargetState>& targets) {
+  QStringList lines;
+  if (targets.size() < 2) {
+    return lines;
+  }
+  for (const TargetState& target : targets) {
+    if (const QString line = targetNamed(target); !line.isEmpty()) {
+      lines << line;
+    }
+  }
+  return lines;
+}
+
 QString targetsSummary(const QVector<TargetState>& targets) {
+  if (targets.size() == 1) {
+    if (const QString named = targetNamed(targets.first()); !named.isEmpty()) {
+      return named;
+    }
+  }
   struct Group {
     QString what;
     int bodies = 0;

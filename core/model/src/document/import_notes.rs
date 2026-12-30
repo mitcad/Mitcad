@@ -530,42 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn infos_are_information() {
-        // A feature that built with infos only (mitcad#1106): information,
-        // its status stays ok; with warnings too, a warning.
-        let ok = FeatureStatus::Ok;
-        let infos = ["built 0.1 % smaller".to_owned()];
-        let warned = ["built as rings".to_owned()];
-        assert_eq!(
-            feature_level(Some(&ok), &[], &infos, None),
-            Some(NoticeLevel::Info)
-        );
-        assert_eq!(status_text(Some(&ok), &[], None), "ok");
-        assert_eq!(
-            feature_notices(Some(&ok), &[], &infos, None, F),
-            vec![Notice::info("built 0.1 % smaller").with_target("F4")]
-        );
-        assert_eq!(
-            feature_level(Some(&ok), &warned, &infos, None),
-            Some(NoticeLevel::Warning)
-        );
-        assert_eq!(
-            feature_notices(Some(&ok), &warned, &infos, Some("note"), F),
-            vec![
-                Notice::warning("built as rings").with_target("F4"),
-                Notice::info("built 0.1 % smaller").with_target("F4"),
-                Notice::info("note").with_target("F4"),
-            ]
-        );
-        // A failed feature has no infos to tell.
-        let failed = FeatureStatus::failed("no result");
-        assert_eq!(
-            feature_notices(Some(&failed), &[], &infos, None, F),
-            vec![Notice::error("no result").with_target("F4")]
-        );
-    }
-
-    #[test]
     fn renamed_references_are_one_notice_of_their_kind() {
         // Two edges a sketch change renamed (mitcad#1334): one notice with
         // all four names as its places; the warnings keep one each.

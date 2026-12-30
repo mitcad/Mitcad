@@ -60,6 +60,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QObject>
+#include <QPointer>
 #include <QPointF>
 #include <QString>
 #include <QStringList>
@@ -76,6 +77,7 @@
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dFillet.hpp"
 #include "Sketch3dModel.hpp"
+#include "Sketch3dPane.hpp"
 #include "WaitingPresses.hpp"
 
 class QEvent;
@@ -271,6 +273,12 @@ public:
   // A point of the design in the sketch's local coordinates.
   Xyz localPoint(const gp_Pnt& design) const;
   const OcctViewer& viewer() const { return m_viewer; }
+  // Multiple Viewports (mitcad#7663, view/ViewPanes.hpp): the overlay is
+  // drawn over each of these panes too, by its own camera; none for the one
+  // view. The view lies over the active pane, so that picks, snaps and drags
+  // are its as before; paneChanged: it lies over another one.
+  void setPanes(const std::vector<Sketch3dPane*>& panes);
+  void paneChanged();
   const QPointF& pointer() const { return m_pointer; }
   bool pointerInView() const { return m_pointerInView; }
 
@@ -312,7 +320,9 @@ public:
   const QString& planeHeldPoint() const { return m_planeHeldPoint; }
   // Release from Plane of the point the problem names (one undo step).
   void releaseHeldPoint();
-  Sketch3dPreview preview() const;
+  // `pane`: as a pane of Multiple Viewports shows it, the manipulator as
+  // large there as in the view; null for the view.
+  Sketch3dPreview preview(const Sketch3dPane* pane = nullptr) const;
 
   // The temporary manipulator and the tool's options.
   const Placement& placement() const { return m_place; }
@@ -580,6 +590,8 @@ protected:
 
 private:
   void logPlaces();
+  // Where the points and what is pending show in the panes, for UI tests.
+  void logPanes();
   // The overlay drawn again (its class is Sketch3dController.cpp's).
   void updateOverlay();
   // Where the overlay draws a badge of `text` beside the sketch's point
@@ -623,6 +635,9 @@ private:
   int splineDegree() const;
   void afterCommit(const QString& endPoint);
   PlacedPoint fromPoint() const;
+  // Tangent Arc in a sketch without a curve to continue (mitcad#7918): its
+  // first two points draw the line that the arc then continues.
+  bool drawsLeadLine() const;
   bool usesOffsets() const;
   QString computeProblem();
   PlacedPoint fromPointOfChain() const;
@@ -635,6 +650,7 @@ private:
   void toolLog(const QString& text) const;
   std::optional<Ray3> rayAt(const QPointF& position) const;
   QPointF onScreen(const Xyz& local) const;
+  QPointF onScreen(const Xyz& local, const Sketch3dPane* pane) const;
   int undoDepth() const;
   // The undo steps made from now on (mitcad#6469).
   UndoSteps undoSteps();
@@ -647,8 +663,8 @@ private:
   ShapePlane shapePlane() const { return ShapePlane(m_place.plane, m_place.frame); }
   // The manipulator's size (mm) for its plane's half side on the screen at
   // `anchor`, whatever the zoom; the rings are a little larger.
-  double manipulatorSize(const Xyz& anchor) const;
-  double ringRadius(const Xyz& anchor) const;
+  double manipulatorSize(const Xyz& anchor, const Sketch3dPane* pane = nullptr) const;
+  double ringRadius(const Xyz& anchor, const Sketch3dPane* pane = nullptr) const;
   // The rotation handle within a few pixels of `position`; none when the
   // handles are hidden, not offered or not near.
   std::optional<Axis3> ringAt(const QPointF& position) const;
@@ -762,6 +778,14 @@ private:
   Sketch3dModel m_model;
   gp_Trsf m_placement;
   Sketch3dOverlay* m_overlay = nullptr;
+  // Over the panes of Multiple Viewports (mitcad#7663).
+  struct PaneOverlay {
+    Sketch3dPane* pane = nullptr;
+    QPointer<QWidget> overlay;
+  };
+  std::vector<PaneOverlay> m_paneOverlays;
+  QString m_loggedPanes;
+  bool m_panesPending = false; // a tool's or a drag's place was in them (the log)
   QString m_hoverText;
   QString m_hoverPoint; // mitcad#3625
   // The control polygon segments picked in the view and the one under the

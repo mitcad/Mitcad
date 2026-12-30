@@ -10,8 +10,6 @@
 # and 230 px no list shows a sideways scroll bar; the current-layer
 # choice, the New Entities rows (Color, Line Weight, Text Height), the
 # Properties header's type filter, Quick Select and Select Objects.
-# Also run by tools/ui-windows-drafting-panel-5543-test.ps1 and
-# tools/ui-macos-drafting-panel-5543-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-panel-5543-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-panel-5543.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-panel-5543.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-panel-5543.json" --save "$work/panel.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

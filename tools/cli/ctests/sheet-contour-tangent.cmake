@@ -8,15 +8,9 @@
 # an edge: a two-line section with no Position and with each one, a line of
 # its own reading, two edges, a thickness edit and refusals that leave the
 # plate as it was (tests/sheet_contour_flange_tangent.json). Analytic
-# volumes, boxes and Flat Patterns; each saved and opened again.
+# volumes, boxes and Flat Patterns. That a saved definition is read back is
+# core.model.sheet's.
 foreach(tangent_case sheet_contour_tangent sheet_contour_flange_tangent)
-  set(tangent_file "${CMAKE_CURRENT_BINARY_DIR}/${tangent_case}.mitcad")
   add_test(NAME cli.${tangent_case}
-    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${tangent_case}.json"
-            --save "${tangent_file}")
-  set_tests_properties(cli.${tangent_case} PROPERTIES FIXTURES_SETUP cli_${tangent_case})
-  add_test(NAME cli.${tangent_case}_reopen
-    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${tangent_case}_reopen.json"
-            --open "${tangent_file}")
-  set_tests_properties(cli.${tangent_case}_reopen PROPERTIES FIXTURES_REQUIRED cli_${tangent_case})
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${tangent_case}.json")
 endforeach()

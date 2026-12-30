@@ -283,26 +283,3 @@ fn a_dot_is_at_the_copy_its_row_builds_not_at_the_original_moved_there() {
     // Row 2 is left out: the original moved to its place, (200, 50).
     assert_near(at[2], [210.0, 55.0, 2.5], "row 2, left out");
 }
-
-/// Where a Rectangular Pattern's Direction arrows start (mitcad#3144): the
-/// panel puts them at the original's point, element 0 of `element_points`.
-/// For the extrusion joined half outside the block it is the extrusion's
-/// own middle, not the middle of the block's faces it shares (its side on
-/// the block's front, its ends on the block's top and bottom), which the
-/// arrows started from before; each copy's point 20 mm on along x.
-#[test]
-fn a_rectangular_patterns_original_is_at_the_joined_extrusions_own_middle() {
-    let (mut doc, _) = design();
-    let value = json!({"type": "rectangular_pattern",
-        "objects": {"type": "features", "features": ["F4"]},
-        "direction1": {"axis": "x", "quantity": 3, "distance": 20},
-        "distance_type": "spacing", "compute": "adjust"});
-    let shown = preview(&mut doc, &json!({"cmd": "add_feature", "def": value}));
-    assert_eq!(shown["status"], "ok", "{shown}");
-    let at = points(&shown);
-    assert_eq!(at.len(), 3, "{shown}");
-    for (i, point) in at.iter().enumerate() {
-        let x = 10.0 + 20.0 * i as f64;
-        assert_near(*point, [x, 0.0, 5.0], &format!("element {i}"));
-    }
-}

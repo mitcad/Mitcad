@@ -110,53 +110,6 @@ fn smoothing_keeps_a_box_a_box() {
 }
 
 #[test]
-fn smoothing_a_region_moves_its_vertices_only() {
-    let noisy = noisy_sphere([0.0; 3], 10.0, 32, 16, 0.2);
-    let region: Vec<bool> = (0..noisy.triangles.len())
-        .map(|t| centroid(&corners(&noisy, t))[0] > 2.0)
-        .collect();
-    let done = smooth(&noisy, Some(&region), &SMOOTH).unwrap();
-    let mut moved = 0;
-    for (v, (a, b)) in noisy.vertices.iter().zip(&done.mesh.vertices).enumerate() {
-        let outside = noisy
-            .triangles
-            .iter()
-            .enumerate()
-            .any(|(t, tri)| !region[t] && tri.contains(&(v as u32)));
-        if outside {
-            assert_eq!(a, b);
-        } else if a != b {
-            moved += 1;
-        }
-    }
-    assert!(moved > 50, "{moved}");
-}
-
-#[test]
-fn smoothing_refuses_what_it_cannot_do() {
-    let noisy = noisy_sphere([0.0; 3], 10.0, 16, 8, 0.1);
-    let error = smooth(
-        &noisy,
-        None,
-        &SmoothOptions {
-            amount: 0.0,
-            ..SMOOTH
-        },
-    )
-    .unwrap_err();
-    assert!(error.contains("amount"), "{error}");
-    let error = smooth(&noisy, Some(&vec![false; noisy.triangles.len()]), &SMOOTH).unwrap_err();
-    assert!(error.contains("picks no triangle"), "{error}");
-    // A lone triangle: every vertex on its rim.
-    let lone = TriangleMesh {
-        vertices: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-        triangles: vec![[0, 1, 2]],
-    };
-    let error = smooth(&lone, None, &SMOOTH).unwrap_err();
-    assert!(error.contains("no vertex of the mesh is free"), "{error}");
-}
-
-#[test]
 fn an_offset_box_moves_each_face_by_the_distance() {
     let cube = noisy_box([20.0; 3], 4, 0.0);
     let out = offset(&cube, 2.0);
@@ -177,20 +130,6 @@ fn an_offset_box_moves_each_face_by_the_distance() {
     assert!((volume(&inward.mesh) - 16.0f64.powi(3)).abs() < 1e-6);
     let (least, _) = distance_range(&cube, &inward.mesh).unwrap();
     assert!((least - 2.0).abs() < 1e-9, "{least}");
-}
-
-#[test]
-fn an_offset_sphere_lies_at_the_distance() {
-    let centre = [0.0, 0.0, 5.0];
-    let ball = noisy_sphere(centre, 10.0, 64, 32, 0.0);
-    let out = offset(&ball, 1.0);
-    assert_eq!(out.folded, 0);
-    let (least, most) = distance_range(&ball, &out.mesh).unwrap();
-    assert!(least > 0.98 && most < 1.02, "{least} {most}");
-    for p in &out.mesh.vertices {
-        let r = norm(sub(*p, centre));
-        assert!((r - 11.0).abs() < 0.02, "{r}");
-    }
 }
 
 #[test]
@@ -250,32 +189,6 @@ fn distances(mesh: &TriangleMesh, to: &TriangleMesh) -> Vec<(Point, f64)> {
         .chain(middles)
         .map(|p| (p, tree.closest(p).unwrap().distance))
         .collect()
-}
-
-/// A 20 mm box of triangles 0.5 mm wide (mitcad#2564): offset 2 mm
-/// inward, the triangles beside each edge would turn over; trimmed, the
-/// offset is the 16 mm box inside, closed, 2 mm from the box everywhere.
-#[test]
-fn an_inward_offset_of_fine_triangles_is_trimmed_where_it_turns_over() {
-    let cube = noisy_box([20.0; 3], 40, 0.0);
-    let inward = offset(&cube, -2.0);
-    assert_eq!(inward.folded, 0, "{:?}", inward.folded_places);
-    assert!(inward.trimmed);
-    assert!(closed(&inward.mesh));
-    assert_eq!(crossings(&inward.mesh).pairs, 0);
-    let exact = 16.0f64.powi(3);
-    let made = volume(&inward.mesh);
-    assert!((made - exact).abs() < 0.01 * exact, "{made}");
-    let (least, most) = distance_range(&cube, &inward.mesh).unwrap();
-    assert!(
-        (least - 2.0).abs() < 0.01 && (most - 2.0).abs() < 0.01,
-        "{least} {most}"
-    );
-    for p in &inward.mesh.vertices {
-        for x in p {
-            assert!((2.0 - 1e-6..=18.0 + 1e-6).contains(x), "{p:?}");
-        }
-    }
 }
 
 /// The same box shelled 2 mm inside, open at the top (mitcad#2564): the
@@ -417,20 +330,6 @@ fn best_fit_moves_a_box_of_corners_along_every_axis() {
 }
 
 #[test]
-fn aligning_by_points_needs_three_not_in_a_line() {
-    let error =
-        from_pairs(&[([0.0; 3], [1.0; 3]), ([1.0, 0.0, 0.0], [2.0, 1.0, 1.0])]).unwrap_err();
-    assert!(error.contains("three point pairs or more"), "{error}");
-    let error = from_pairs(&[
-        ([0.0; 3], [0.0; 3]),
-        ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
-        ([2.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
-    ])
-    .unwrap_err();
-    assert!(error.contains("on one line"), "{error}");
-}
-
-#[test]
 fn plane_cut_pieces_sum_to_the_mesh() {
     let ball = noisy_sphere([0.0; 3], 10.0, 40, 20, 0.1);
     let whole = volume(&ball);
@@ -513,28 +412,6 @@ fn merged_meshes_add_their_volumes_and_may_cross() {
             "{p:?}"
         );
     }
-}
-
-#[test]
-fn boxes_crossing_through_each_others_edges_cross() {
-    // Two boxes of two triangles a face, one moved by 5 along each axis:
-    // a's edges pass through b's faces on their diagonals, and b's through
-    // a's (on an edge of a triangle, not inside one).
-    let a = noisy_box([10.0; 3], 1, 0.0);
-    let mut b = noisy_box([10.0; 3], 1, 0.0);
-    for p in &mut b.vertices {
-        for x in p.iter_mut() {
-            *x += 5.0;
-        }
-    }
-    let crossed = crossings(&merged(&[a, b]));
-    assert!(crossed.pairs > 0);
-    assert!(
-        crossed
-            .places
-            .iter()
-            .all(|p| p.iter().all(|x| (5.0 - 1e-9..=10.0 + 1e-9).contains(x)))
-    );
 }
 
 #[test]

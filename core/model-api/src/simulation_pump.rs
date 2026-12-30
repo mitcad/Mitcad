@@ -2,7 +2,7 @@
 //! Pump studies in the API (mitcad#6075): the `simulation_impeller` query
 //! (the impeller's numbers as MitCad reads them off the study's bodies),
 //! the `simulation_results` of a pump study, its solve, and its part of the
-//! report. See `reference/simulation.md`, "Simulation studies: pump performance".
+//! report. See `reference/simulation.md`, "Simulation: pump performance".
 
 use serde_json::{Value, json};
 

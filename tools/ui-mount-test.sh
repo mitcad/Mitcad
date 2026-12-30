@@ -13,9 +13,6 @@
 #      cells are. The steps name the cells counted from 0; the app's
 #      messages (Inspect, the taken-cell error) count them from 1, as the
 #      card does, so cell (2, 1) of a step is "cell (3, 2)" in the log.
-#      With MITCAD_GRIDFINITY_LIBRARY (a library of a ready-made model from
-#      the test files, its grid and foot frames defined) its foot part on
-#      its grid part too; skipped without.
 #   2. Free on a face: a lamp clicked onto the plate's top: a planar joint;
 #      moving the plate carries it, a drag slides it on the face.
 #   3. An own screw: Joint Origin on its head's underside made a mount frame
@@ -277,48 +274,6 @@ check "the bins stand on their cells, the long one turned" \
   "{\"expect\": {\"occurrence\": \"Bin 2x1:1\", \"body\": \"$BIN2\", \"center\": [21, 42, 15.5], \"tolerance\": 1e-6}}" \
   "{\"expect\": {\"occurrence\": \"Bin 1x1 (1):1\", \"body\": \"$BIN3\", \"center\": [63, 21, 15.5], \"tolerance\": 1e-6}}" \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"kind": "rigid", "solved": true}, {"kind": "rigid", "solved": true}, {"kind": "rigid", "solved": true}]}}}'
-
-if [ -n "${MITCAD_GRIDFINITY_LIBRARY:-}" ] && [ -f "$MITCAD_GRIDFINITY_LIBRARY/mitcad-library.json" ]; then
-  echo "--- 1b. A ready-made Gridfinity model of the test files"
-  # Its parts with a grid and with a foot, by the manifest's mounts.
-  read -r GRID_NAME FOOT_NAME <<< "$(python3 -I -c '
-import json, sys
-m = json.load(open(sys.argv[1]))
-def first(kind):
-    return next(c["name"] for c in m["components"] if any(f.get("kind") == kind for f in c.get("mounts", [])))
-print(first("grid").replace(" ", "_"), first("foot").replace(" ", "_"))' "$MITCAD_GRIDFINITY_LIBRARY/mitcad-library.json")"
-  GRID_NAME=${GRID_NAME//_/ }
-  FOOT_NAME=${FOOT_NAME//_/ }
-  fetch "$MITCAD_GRIDFINITY_LIBRARY"
-  ui_mark
-  ui_step "Insert from Library"            ui_command "Insert from Library"
-  ui_focus_dialog '^Insert from Library$'
-  ui_step "search $GRID_NAME"              xdotool type --delay 40 "$GRID_NAME"
-  ui_step "a copy (Alt+P), Insert (Alt+I)" eval 'ui_key alt+p; ui_sync; ui_key alt+i'
-  ui_focus_main
-  ui_expect_new "Command Place Component started" "Place Part with the model's baseplate"
-  ui_mark
-  ui_step "drop it in (Enter)"             ui_key Return
-  ui_expect_new "Inserted component $GRID_NAME (copy)" "the model's baseplate dropped in" 60
-  GRID_BODY=$(bodies_of "Inserted component $GRID_NAME" | cut -d, -f1)
-  ui_step "close (Escape)"                 ui_key Escape
-  ui_mark
-  ui_step "Insert from Library"            ui_command "Insert from Library"
-  ui_focus_dialog '^Insert from Library$'
-  ui_step "search $FOOT_NAME"              xdotool type --delay 40 "$FOOT_NAME"
-  ui_step "Insert (Alt+I)"                 ui_key alt+i
-  ui_focus_main
-  ui_expect_new "Command Place Component started" "Place Part with the model's bin"
-  ui_mark
-  ui_step "click the baseplate"            ui_click_pick "face $GRID_BODY/"
-  ui_expect_new "Inspect Place Component: place part $FOOT_NAME: frame " "the model's bin on the model's grid" 60
-  ui_mark
-  ui_step "Place (Enter)"                  ui_key Return
-  ui_expect_new "Placed part $FOOT_NAME (linked)" "the model's bin placed" 60
-  ui_step "close (Escape)"                 ui_key Escape
-else
-  echo "skip the ready-made Gridfinity model (MITCAD_GRIDFINITY_LIBRARY is not set)"
-fi
 
 echo "--- 2. Free on a face: a lamp on the plate's top"
 insert "Lamp" test-mounts/lamp

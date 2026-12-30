@@ -36,6 +36,9 @@ fn listed() -> Vocabulary {
 }
 
 fn main() -> ExitCode {
+    // As MitCad is without --experimental: the published reference has no
+    // unfinished feature (docs/experimental.md).
+    mitcad_model::unfinished::start(false);
     let mut arguments = std::env::args_os().skip(1);
     let Some(folder) = arguments.next().map(PathBuf::from) else {
         eprintln!("usage: api_reference <folder> [<report file>]");

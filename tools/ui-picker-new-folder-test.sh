@@ -3,10 +3,9 @@
 # check-all sources: app/projects app/files app/MainWindow.cpp app/framework/TestDriver.cpp
 # check-all sources: app/framework/AppSettings.cpp core/vcs core/ffi/src/vcs.rs core/ffi/src/projects.rs tools/cli
 # The project picker's New Folder (mitcad#1649) through the real UI, by the
-# shared driver script tools/ui-scripts/picker-new-folder.mitcad-ui (the
-# Windows counterpart is tools/ui-windows-picker-new-folder-test.ps1). A
-# Local project of the projects folder with a recorded design, and a loose
-# design in no project, opened:
+# shared driver script tools/ui-scripts/picker-new-folder.mitcad-ui. A Local
+# project of the projects folder with a recorded design, and a loose design in
+# no project, opened:
 #   1. Save to Project: the project selected, New Folder, a name typed and
 #      Enter make the folder as a version, selected in the picker.
 #   2. The same name again: the refusal in words below the name, the editor

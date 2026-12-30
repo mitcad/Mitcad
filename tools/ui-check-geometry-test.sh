@@ -7,16 +7,14 @@
 # check-all sources: tools/ui-scripts/check-geometry.mitcad-ui tools/ui-scripts/check-geometry.json tools/cli
 # Check Geometry (mitcad#3113, GitHub mitcad/Mitcad#951) through the real
 # UI, the shared input script tools/ui-scripts/check-geometry.mitcad-ui
-# (also run by tools/ui-windows-check-geometry-test.ps1 and
-# tools/ui-macos-check-geometry-test.sh) on the open box mitcad-cli makes
-# of tools/ui-scripts/check-geometry.json (a native surface model whose top
-# face is missing). Inspect > Check Geometry on the surface body finds its
-# opening, expected of a surface body; the pointer over its row paints its
-# free edges and a click frames them; Escape keeps nothing and the design
-# is as it was; Surface > Patch takes the opening and closes the box; the
-# check then finds nothing on the solid. The view's pictures stay in the
-# work folder (build/ui-check-geometry, overwritten by the next run; a
-# picture is copied to the path given).
+# on the open box mitcad-cli makes of tools/ui-scripts/check-geometry.json (a
+# native surface model whose top face is missing). Inspect > Check Geometry on
+# the surface body finds its opening, expected of a surface body; the pointer
+# over its row paints its free edges and a click frames them; Escape keeps
+# nothing and the design is as it was; Surface > Patch takes the opening and
+# closes the box; the check then finds nothing on the solid. The view's
+# pictures stay in the work folder (build/ui-check-geometry, overwritten by the
+# next run; a picture is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-check-geometry-test.sh [screenshot.png]
@@ -26,6 +24,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-check-geometry
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

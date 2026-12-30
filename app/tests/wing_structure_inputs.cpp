@@ -432,7 +432,7 @@ void actionTests() {
 
   // A cap has no height and no rotation: what the fields had is not written.
   act(panel, state, "spars_actions", 0);
-  CHECK(state.text(kSparId) == q("s2") && panel.rows().back()->nameOf(state, 0) == q("S2 (Spar)"));
+  CHECK(state.text(kSparId) == q("s2") && panel.rows().at(2)->nameOf(state, 0) == q("S2 (Spar)"));
   state.setText(kSparOffset, q("4 mm"));
   state.setText(kSparRotation, q("5 deg"));
   state.setChoice(kSparVertical, q("upper"));
@@ -603,7 +603,7 @@ void failureTests() {
   state.setText(kMarked, q("group:r1"));
   CHECK(panel.marked(state).empty() && panel.rows().at(1)->nameOf(state, 0) == q("Rib 1 (root)"));
 
-  const auto spars = panel.rows().back();
+  const auto spars = panel.rows().at(2);
   const QJsonObject wall{{q("error"), q("the wall does not fit")}, {q("spars"), strings({"s1"})}};
   panel.tellInfo(state, wall, q("The wall does not fit."));
   CHECK(shared.infoError == q("S1 (Main): The wall does not fit."));
@@ -753,7 +753,7 @@ void markTests() {
   CHECK(marks(kSpars).isEmpty());
   // The mark stays with its spar when the one before goes.
   state.setChoice(kView, q("all"));
-  panel.rows().back()->choose(state, 0);
+  panel.rows().at(2)->choose(state, 0);
   act(panel, state, "spars_actions", 2);
   CHECK(marks(kSpars) == QStringList({q("0 S2 507")}));
 
@@ -900,7 +900,9 @@ void sectionTests() {
       }
     }
   }
-  CHECK(lists == 11);
+  // The ribs' and spars' own eleven; five tables and six lists in their
+  // entries and in a single rib's for the other parts (mitcad#7785).
+  CHECK(lists == 22);
 
   // The tables' cells, short enough for four columns.
   act(panel, state, "spars_actions", 0);

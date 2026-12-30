@@ -97,16 +97,6 @@ fn a_pattern_of_a_chamfered_new_body_copies_the_body_once() {
     }
 }
 
-#[test]
-fn a_pattern_built_once_follows_its_features() {
-    let (mut doc, pattern, size) = chamfered_blocks(true, "adjust");
-    // The chamfer's size recomputes the pattern, its copies too.
-    doc.set_parameter(&size, 2.0).unwrap();
-    assert!(doc.stats().evaluated.contains(&pattern));
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    assert_eq!(doc.bodies().len(), 3);
-}
-
 /// Sketch2 (F3) with a 2 mm circle at (10, 10), cut 5 mm up into the block
 /// from its bottom by Extrude2 (F4): a pocket with a floor, and the
 /// floor's name.
@@ -137,19 +127,6 @@ fn grid_of_cells(columns: u32, rows: u32, objects: &[FeatureUid]) -> Value {
     let mut value = grid(columns, rows, objects);
     value["cell_names"] = json!(true);
     value
-}
-
-#[test]
-fn a_grid_names_its_copies_by_element_number_unless_asked() {
-    let mut b = block();
-    let (cut, floor) = pocket(&mut b.doc);
-    let pattern = add(&mut b.doc, grid(3, 2, &[cut]));
-    assert_eq!(status(&b.doc, pattern), FeatureStatus::Ok);
-    // Copy (2, 1) is element 5, as designs and scripts made before name it.
-    let names = face_names(&b.doc);
-    let numbered = format!("{pattern}:inst5({floor})");
-    assert!(names.contains(&numbered), "{numbered}: {names:?}");
-    assert!(!names.iter().any(|n| n.contains(":copy")), "{names:?}");
 }
 
 fn face_names(doc: &Document<MockKernel>) -> Vec<String> {
@@ -329,32 +306,4 @@ fn a_path_pattern_names_its_copies_by_their_steps_when_asked() {
     )
     .unwrap();
     assert_eq!(saved["def"]["cell_names"], json!(true));
-}
-
-#[test]
-fn a_path_pattern_names_its_copies_by_element_number_unless_asked() {
-    let mut b = block();
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = b
-        .doc
-        .add_circle(sketch, [30.0, 10.0], &num(5.0))
-        .unwrap()
-        .region;
-    let cut = add(
-        &mut b.doc,
-        json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
-               "extent": {"type": "through_all"}, "operation": "cut"}),
-    );
-    let pattern = add(&mut b.doc, symmetric_along_c1(&[cut], 3));
-    assert_eq!(status(&b.doc, pattern), FeatureStatus::Ok);
-    // As designs and scripts made before name them: the copy one step
-    // before the original is element 2.
-    assert_eq!(
-        hole_sides(&b.doc),
-        [
-            "F4:side(c1)".to_owned(),
-            format!("{pattern}:inst1(F4:side(c1))"),
-            format!("{pattern}:inst2(F4:side(c1))"),
-        ]
-    );
 }

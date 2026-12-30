@@ -62,7 +62,8 @@ void activateFirstEntry(QMenu& menu);
 // The ☰ button of the title row (Floating) and the Docked toolbar, shown
 // while the menu bar is hidden (MainWindow shows it, wanted()): its menu
 // has the window's menu bar's menus as submenus, the same menus (the same
-// actions, made when it opens). Logs "Menu bar button at x,y" (in the
+// actions, made when it opens), in the bar's order or, with Sort menus
+// alphabetically on, from A to Z (mitcad#7914). Logs "Menu bar button at x,y" (in the
 // window) as it shows or moves, "Context menu: File | Edit | …" as its
 // menu opens and "Context menu File: …" as one of the submenus opens from
 // it (ui_menu_choose). An open submenu stays open when the pointer leaves

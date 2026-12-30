@@ -23,8 +23,6 @@
 #      linked point (the snap names it) and paints it; a click there and
 #      one on Point6 make a line whose ends follow the two points (the
 #      sources {"datum": ...}); Finish.
-# Run by tools/ui-construct-points-test.sh in the Docked and the Floating
-# layout, and by tools/ui-windows-construct-points-test.ps1.
 expect-ever 'View area'
 wait-idle
 expect-model-bodies 2 57424.77796

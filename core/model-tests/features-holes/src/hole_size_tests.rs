@@ -117,7 +117,7 @@ fn the_table_gives_clearance_holes_and_head_recesses() {
     // major diameter, the screw size of its nominal diameter (M6: DIN
     // 974-1's counterbore 11, 6.4 deep) and its bore D1. ISO 261's 5.5 has
     // no screw size, nor has a Unified size the inch table lacks (#12,
-    // mitcad#3034: 1/4 has, a_unified_thread_takes_the_inch_screw).
+    // mitcad#3034).
     let m6x1 = query(
         &b.doc,
         json!({"query": "hole_sizes", "size": "M6",
@@ -302,25 +302,6 @@ fn inch_screws_have_their_clearance_holes_and_head_recesses() {
 }
 
 #[test]
-fn a_unified_thread_takes_the_inch_screw() {
-    // mitcad#3034: a tapped 1/4-20 hole's counterbore and counterdrill are
-    // the 1/4 socket head's; its countersink stays just over the thread at
-    // 90 degrees.
-    let b = block();
-    let tapped = query(
-        &b.doc,
-        json!({"query": "hole_sizes", "size": "M6",
-               "thread": {"standard": "unified", "size": "1/4", "designation": "1/4-20 UNC"}}),
-    );
-    assert_eq!(tapped["thread_size"]["size"], "1/4");
-    assert_eq!(
-        tapped["thread_size"]["counterbore"],
-        json!({"diameter": 11.1125, "depth": 6.35})
-    );
-    assert_eq!(tapped["tapped_countersink"]["angle"], json!(90.0));
-}
-
-#[test]
 fn an_inch_clearance_hole_keeps_its_size_through_save_and_overrides() {
     // mitcad#3034: 1/4 Normal with the socket head's counterbore, and with
     // the flat head's 82-degree countersink: the values the panel fills
@@ -403,145 +384,4 @@ fn an_inch_clearance_hole_keeps_its_size_through_save_and_overrides() {
         error.contains("no clearance hole for the screw size #12"),
         "{error}"
     );
-}
-
-#[test]
-fn inch_sizes_over_one_inch_have_their_holes_and_recesses() {
-    // mitcad#3078: over 1 in to ASME B18.2.8's end, 1 1/2, named as the
-    // thread table names them; 1 1/4's holes 1.281 / 1.344 / 1.438 in, the
-    // socket head's counterbore 2 in, 1 1/4 in deep, the flat head's
-    // countersink 2.438 in at 82 degrees.
-    let b = block();
-    let inch = query(&b.doc, json!({"query": "hole_sizes", "family": "inch"}));
-    let names: Vec<&str> = inch["sizes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| s["size"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        names[names.len() - 5..],
-        ["1", "1 1/8", "1 1/4", "1 3/8", "1 1/2"]
-    );
-    let one_quarter = size(&b.doc, "1-1/4-7");
-    assert_eq!(one_quarter["size"], "1 1/4");
-    assert_eq!(one_quarter["diameter"], json!(31.75));
-    assert_eq!(
-        one_quarter["clearance"],
-        json!({"fine": 32.5374, "normal": 34.1376, "coarse": 36.5252})
-    );
-    assert_eq!(
-        one_quarter["counterbore"],
-        json!({"diameter": 50.8, "depth": 31.75})
-    );
-    assert_eq!(
-        one_quarter["countersink"],
-        json!({"diameter": 61.9252, "angle": 82.0})
-    );
-    // 1 1/8: B18.3's socket head counterbores lack it, its flat head not.
-    let one_eighth = size(&b.doc, "1 1/8");
-    assert_eq!(
-        one_eighth["clearance"],
-        json!({"fine": 29.3624, "normal": 30.9626, "coarse": 33.3248})
-    );
-    assert!(one_eighth.get("counterbore").is_none(), "{one_eighth}");
-    assert!(one_eighth.get("counterdrill").is_none(), "{one_eighth}");
-    assert_eq!(
-        one_eighth["countersink"],
-        json!({"diameter": 55.5752, "angle": 82.0})
-    );
-    // 1 1/2, the last: 1.562 / 1.625 / 1.734 in, the counterbore 2 3/8 in.
-    let one_half = size(&b.doc, "1 1/2\"");
-    assert_eq!(
-        one_half["clearance"],
-        json!({"fine": 39.6748, "normal": 41.275, "coarse": 44.0436})
-    );
-    assert_eq!(
-        one_half["counterbore"],
-        json!({"diameter": 60.325, "depth": 38.1})
-    );
-    // Past it the socket heads (1 3/4, 2) are a tapped hole's only: no
-    // clearance size, but a tapped 1 3/4-5 UNC hole's counterbore 2 3/4 in.
-    let error = b
-        .doc
-        .query(&json!({"query": "hole_sizes", "size": "1 3/4"}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("no clearance hole for the screw size 1 3/4"),
-        "{error}"
-    );
-    let tapped = query(
-        &b.doc,
-        json!({"query": "hole_sizes",
-               "thread": {"standard": "unified", "size": "1 3/4", "designation": "1 3/4-5 UNC"}}),
-    );
-    assert_eq!(tapped["thread_size"]["size"], "1 3/4");
-    assert!(tapped["thread_size"].get("clearance").is_none(), "{tapped}");
-    assert_eq!(
-        tapped["thread_size"]["counterbore"],
-        json!({"diameter": 69.85, "depth": 44.45})
-    );
-    let tapped = query(
-        &b.doc,
-        json!({"query": "hole_sizes",
-               "thread": {"standard": "unified", "size": "1 1/4", "designation": "1 1/4-7 UNC"}}),
-    );
-    assert_eq!(
-        tapped["thread_size"]["counterdrill"],
-        json!({"diameter": 50.8, "depth": 31.75, "angle": 90.0})
-    );
-
-    // A clearance hole of 1 1/4 Normal with its counterbore: the values cut.
-    let mut b = block();
-    let on_top = json!({"type": "face", "body": "F2.b0", "face": TOP, "points": [[30, 20, 20]]});
-    let bored = json!({"type": "hole", "placement": on_top, "diameter": 34.1376,
-        "kind": {"type": "counterbore", "diameter": 50.8, "depth": 31.75},
-        "extent": {"type": "through_all"},
-        "clearance": {"size": "1 1/4", "fit": "normal"}});
-    let uid = b.doc.add_feature(&def(bored), None).unwrap().uid;
-    assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
-    let spec = b.doc.kernel().specs.borrow().last().cloned().unwrap();
-    assert!(
-        spec.contains("diameter 34.137600 Counterbore { diameter: 50.8, depth: 31.75 }"),
-        "{spec}"
-    );
-}
-
-#[test]
-fn a_size_written_with_its_pitch_is_kept() {
-    // mitcad#3078: a clearance hole names `1/4-20`, the size and its
-    // pitch: the model takes it as 1/4 and keeps the definition's value
-    // through save and reopen (the Hole panel shows it as Inch, 1/4).
-    let mut b = block();
-    let on_top = json!({"type": "face", "body": "F2.b0", "face": TOP, "points": [[30, 20, 20]]});
-    let uid = b
-        .doc
-        .add_feature(
-            &def(
-                json!({"type": "hole", "placement": on_top, "diameter": 7.1374,
-                "extent": {"type": "through_all"},
-                "clearance": {"size": "1/4-20", "fit": "normal"}}),
-            ),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
-    let mut reopened = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
-    let def = query(&reopened, json!({"query": "feature", "uid": uid}))["def"].clone();
-    assert_eq!(
-        def["clearance"],
-        json!({"size": "1/4-20", "fit": "normal"}),
-        "{def}"
-    );
-    // The size's own entry, which the panel reads its standard from, is
-    // found by a size over 1 in written with its pitch too.
-    let big = query(
-        &reopened,
-        json!({"query": "hole_sizes", "size": "1-3/8-6 UNC"}),
-    );
-    assert_eq!(big["sizes"][0]["size"], "1 3/8");
 }

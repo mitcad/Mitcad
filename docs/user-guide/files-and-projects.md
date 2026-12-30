@@ -40,6 +40,13 @@ design that you have not saved yet and for a design that is open
 read-only. To go back to an older version of a design in a project, use
 **Version History…** (refer to [Versions](#versions)).
 
+**Save when the folder is gone.** If the folder of the open design was
+renamed, moved or deleted outside MitCad, Save writes nothing and does not
+make the folder again. MitCad says that it could not save the design, and
+why. Your changes stay unsaved: the mark stays, MitCad still asks when you
+close the design, and it keeps the recovery data. Use **Save As…** to save
+the design in another folder, for example in the renamed one.
+
 **Save when the file changed outside MitCad.** Another program or another
 MitCad can change the file of a design while you have it open, for example
 in a shared or a synced folder. MitCad then says so once: "part.mitcad
@@ -146,6 +153,19 @@ where it was. **Open Project…**, **Open from Project…**, **Open
 Read-Only…**, **Open from MitCad Cloud…** and **Save to Project…** stay
 in the command search and keep their shortcuts. They go straight to
 their own dialogs.
+
+**Follow the initial folder.** Save As on this computer starts in the
+folder that Open and Save As used last, and Export in the folder of the
+last export. To keep the files of a design together, turn on **Follow the
+initial folder** in **Tools › Preferences › Files and Saving**. Save As,
+**File › Export** and the kinds of file that Export offers then start in
+the folder where the design was first saved, also after you saved or
+exported it somewhere else and after a restart. You can still choose any
+other folder. MitCad remembers the first folder on this computer only; the
+design does not contain it. A design that MitCad has not seen saved for
+the first time starts in the folder that it is in. A new design that is
+not saved yet, a design from MitCad Cloud and a design whose first folder
+is gone start as if the preference were off.
 
 ### Export on Save
 
@@ -436,8 +456,12 @@ Every **Save** (Ctrl+S) of a design in a project records a version.
 MitCad names the version after what you did since the last save, for
 example `Save bracket.mitcad: Add Fillet1, Change d3`. **File › Save
 with Description…** (Ctrl+Alt+S) records a version with a description
-that you type. A save without a change records no version. A save after
-a change of only the view (Origin folder shown, Isolate) records no
+that you type. A save without a change records no version. What is
+hidden or shown is part of the design: the eyes, **View › Show**, the
+folders' eyes and the hidden origins of a component. So a save after such
+a change records a version, for example `Save bracket.mitcad: Hide
+Sketches`, and the others in the project see the same. Only **Isolate** is
+yours alone: it stays on this computer, and a save after it records no
 version. Autosave never records a version.
 
 **New Project.** **File › New Project…** makes a project. The Start
@@ -570,6 +594,9 @@ settings:
   and how often MitCad checks the remote. Preferences › Git gives the
   defaults.
 
+If the screen is too low for all the settings, scroll them. **Close**
+stays in view below them.
+
 A change of the **Storage** changes where the versions are:
 
 - **Local → Git** shows the Git Remote section and **Share** (refer to
@@ -625,7 +652,8 @@ the view as it was saved on this computer. Below the list, MitCad
 compares the selected version with the version before it, or with the
 open design. The open design includes its unsaved changes. The
 comparison lists parameters, timeline features, sketches, components and
-bodies. Under **CNC** it lists the setups with the operations and the
+bodies, and in one line what changed of what is hidden or shown. Under
+**CNC** it lists the setups with the operations and the
 toolpath patterns that changed, for example `Pocket 2: Feed 800 mm/min ->
 1000 mm/min`, and the machines, tools and nests. Click a setup, an operation
 or a pattern there to select it in the browser. New toolpaths and a posted
@@ -1160,7 +1188,9 @@ keys to your `~/.ssh/known_hosts`.
   becomes theirs, and MitCad keeps yours next to it as `bracket
   (conflict copy Your Name 2026-10-05 14.03).mitcad`. **Compare** lists
   what differs. MitCad never merges designs, and nothing is lost. The
-  versions that are left out stay in a backup of the history.
+  versions that are left out stay in a backup of the history. When one of
+  you changed only what is hidden or shown, MitCad does not ask: it takes
+  the design of the other.
 - **Project Settings** shows the address with **Change…** and **Open in
   Browser**. Change… accepts a new address of the same repository, when
   the repository moved. It refuses another repository. Project Settings
@@ -1650,7 +1680,9 @@ history), take theirs (yours is kept as a copy), or save yours as a new
 file "… (mine)". A new file is offered only where the project can take
 one: not for the project's own settings file, a file shared with you alone
 or a project you can only read. The status bar then says where your version
-is kept. MitCad never merges two versions of a design.
+is kept. MitCad never merges two versions of a design. When one of you
+changed only what is hidden or shown, MitCad takes the design of the other
+without asking.
 
 **Edit locks:** opening a design you may edit takes its edit lock, as in
 a Git project. When someone else is editing it, the bar under the

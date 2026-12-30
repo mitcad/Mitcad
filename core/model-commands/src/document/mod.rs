@@ -78,6 +78,8 @@ pub mod midsurface;
 // Folders of a component's occurrences in the browser, and the rename of
 // a folder of a Bodies folder (mitcad#2103).
 pub mod occurrence_folders;
+// Folders of a component's Sketches and Construction folders (mitcad#7754).
+pub mod feature_folders;
 // The order of a component's occurrences among their siblings (mitcad#2104).
 pub mod occurrence_order;
 // A Bill of Materials' parts as an order list counts them (mitcad#6166):
@@ -274,10 +276,14 @@ pub(crate) mod properties {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::document::properties::PART_NUMBER_KEY;
 }
+pub(crate) mod made_names {
+    #[allow(unused_imports)]
+    pub(crate) use mitcad_model::internal::for_model_commands::document::made_names::MadeNames;
+}
 pub(crate) mod save_component {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::document::save_component::{
-        Renames, edit_def, occurrence_path, relink, subtree,
+        CameIn, Renames, edit_def, occurrence_path, relink, subtree,
     };
 }
 pub(crate) mod setback_refusal {

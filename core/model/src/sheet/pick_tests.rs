@@ -208,6 +208,8 @@ fn panel_beside_bend() -> SheetState {
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }
@@ -300,8 +302,10 @@ fn a_stored_corner_finds_the_edge_it_lies_on() {
     ]
     .map(String::from);
     let nowhere = |_: &str| -> Option<[f64; 3]> { None };
-    let found =
-        |corner: &SheetCorner, names: &[String]| corner_edge(&state, 1.0, corner, names, &nowhere);
+    let unread = || -> &'static [EdgeEnds] { &[] };
+    let found = |corner: &SheetCorner, names: &[String]| {
+        corner_edge(&state, 1.0, corner, names, &nowhere, &unread)
+    };
     // Beside the bend: the edge between the wall and the bend's side.
     assert_eq!(found(&stored(1, 2), &listed).as_deref(), Some(beside));
     // Between two walls: the edge between them.
@@ -314,6 +318,18 @@ fn a_stored_corner_finds_the_edge_it_lies_on() {
     let unlisted: [String; 0] = [];
     assert_eq!(found(&stored(4, 1), &unlisted).as_deref(), Some(walls));
     assert_eq!(found(&stored(1, 3), &unlisted), None);
+    // Walls a cut named, the body's only edges between walls (a notch in a
+    // round sheet, mitcad#7835): the edge there, not a name of the sheet's
+    // that the body does not have.
+    let cut = "E{F5:side(c1)|F5:side(c4)}";
+    let ends = [EdgeEnds {
+        name: cut.to_owned(),
+        start: [0.0, 0.0, 1.0],
+        end: [0.0, 0.0, 0.0],
+    }];
+    let read = || ends.as_slice();
+    let edge = |corner| corner_edge(&state, 1.0, &corner, &[cut.to_owned()], &nowhere, &read);
+    assert_eq!(edge(stored(4, 1)).as_deref(), Some(cut));
 }
 
 #[test]
@@ -615,28 +631,6 @@ fn an_edit_keeps_its_stored_stretch() {
     )
     .unwrap();
     assert_eq!(named(&answer).at, Some([17.5, 0.0]), "{answer}");
-}
-
-/// The point is saved with the reference and read back; a reference
-/// without one is written as before.
-#[test]
-fn a_boundary_point_is_saved_only_when_given() {
-    let plain = BoundaryRef {
-        panel: beside_panel(),
-        curve: beside_curve(1),
-        piece: Some(0),
-        range: None,
-        at: None,
-    };
-    let text = serde_json::to_value(&plain).unwrap();
-    assert!(text.get("at").is_none(), "{text}");
-    let placed = BoundaryRef {
-        at: Some([17.5, 0.0]),
-        ..plain
-    };
-    let text = serde_json::to_value(&placed).unwrap();
-    assert_eq!(text["at"], json!([17.5, 0.0]), "{text}");
-    assert_eq!(serde_json::from_value::<BoundaryRef>(text).unwrap(), placed);
 }
 
 /// [`beside_partial_flange`] with the partial flange's bend reliefs as

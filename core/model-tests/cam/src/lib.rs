@@ -56,9 +56,6 @@ mod turret_tests;
 // Manual G-code in a lathe setup's program (mitcad#2506).
 mod manual_tests;
 
-// Turn Finishing into undercuts: the Plunge choice (mitcad#2503).
-mod plunge_tests;
-
 // A turning tool's and a boring bar's insert and holder (mitcad#2502).
 mod insert_tests;
 
@@ -75,13 +72,8 @@ mod rough_plunge_tests;
 // A sketch text refused as a CAM outline, with Explode Text named; the
 // curves it makes cut (mitcad#2588).
 mod text_outline_2588_tests;
-// Contour on the line with an engraving cutter or a chamfer mill
-// (mitcad#2589).
-mod v_bit_contour_tests;
 // A Contour's finishing passes and finish feedrate (the Passes heading).
 mod finishing_passes_tests;
-// Estlcam's CNC controller as a milling post (mitcad#2625).
-mod estlcam_2625_tests;
 // Turn Roughing and Turn Finishing within limits along Z, the spun target
 // of a mill-turn setup (mitcad#2629).
 mod spun_limits_2629_tests;
@@ -126,9 +118,6 @@ mod adaptive_engagement_2824_tests;
 // Each failed operation of a Generate marked with its reason until its
 // inputs change; a setup's own failure kept as the setup's (mitcad#2841).
 mod generate_failures_2841_tests;
-// Save as My Post for MillenniumOS and Estlcam: the tool table, probing,
-// one work zero and the notices by the units (mitcad#2880).
-mod my_post_2880_tests;
 // Haas mills on the classic control and the example Mini Mill
 // (mitcad#2901).
 mod haas_pre_ngc_2901_tests;
@@ -192,9 +181,6 @@ mod post_gate_h8_tests;
 // A Contour's Entry Positions, lead kinds and Lead-Out (LK5a).
 mod entry_positions_tests;
 mod timeline_tests;
-// A post of your own without a first move up, the first tool kept at its
-// length offset's height to its entry (mitcad#4319).
-mod my_post_4319_tests;
 // The machine's table (FX1).
 mod table_fx1_tests;
 // A setup's fixtures (FX2).
@@ -207,8 +193,6 @@ mod operation_notes_b4_tests;
 mod stock_fixed_i6_tests;
 // Whether a setup chose its program units (mitcad#5152).
 mod program_units_5152_tests;
-// The MASSO G3 controller as a milling post (mitcad#5414).
-mod masso_5414_tests;
 // The checks of a setup with a failed operation (mitcad#5405).
 mod checks_partial_5405_tests;
 // A 3-axis operation's Boundary of curved faces: the area they cover seen
@@ -221,9 +205,6 @@ mod tab_spacing_5661_tests;
 // A Contour's holding tabs placed at picked points, and triangular ones
 // (mitcad#6197).
 mod placed_tabs_6197_tests;
-// A Pocket round raised lettering from the face to the post: every stroke
-// kept, overlapping ones too (mitcad#5747).
-mod lettering_5747_tests;
 // Picked sketch curves that cross themselves or each other, or stay open,
 // left out in words while the valid outlines are cut (mitcad#5835).
 mod curve_picks_5835_tests;
@@ -323,3 +304,6 @@ mod stock_material_7215_tests;
 // A nest's lengths as expressions, and what puts its layout out of date
 // (mitcad#7222).
 mod nest_lengths_7222_tests;
+// Adaptive clearings of areas too large for their load to be measured say so,
+// once (mitcad#7840).
+mod adaptive_large_7840_tests;

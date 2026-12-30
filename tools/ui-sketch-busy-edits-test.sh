@@ -12,9 +12,8 @@
 # dimension, wait for the job instead of reading the document (which ended
 # the application on macOS), then each is done in one undo step that one
 # Undo takes back; a click of Horizontal/Vertical on a line waits so too
-# and adds one constraint (mitcad#6114). The steps are tools/ui-scripts/sketch-busy-edits.mitcad-ui,
-# which tools/ui-windows-sketch-busy-edits-test.ps1 runs on Windows and
-# tools/ui-macos-sketch-busy-edits-test.sh on macOS.
+# and adds one constraint (mitcad#6114). The steps are
+# tools/ui-scripts/sketch-busy-edits.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-busy-edits-test.sh
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-busy-edits.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-busy-edits.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-busy-edits.mitcad-ui

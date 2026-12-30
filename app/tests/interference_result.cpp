@@ -286,7 +286,7 @@ void partlyThreadedTests() {
   CHECK(result.values.size() == 1 && result.groups.empty());
   if (result.values.size() == 1) {
     CHECK(result.values[0].value == s("70.307 mm³"));
-    CHECK(result.values[0].tip.contains(s("46.871 mm³")) && result.values[0].tip.contains(s("M10x1.5 6g")));
+    CHECK(result.values[0].tip.contains(s("46.871\u00a0mm³")) && result.values[0].tip.contains(s("M10x1.5 6g")));
   }
   CHECK(result.log == s("Body1 x Body2: 70.307 (threads 46.871)"));
 }

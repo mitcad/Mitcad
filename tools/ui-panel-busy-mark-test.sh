@@ -6,17 +6,15 @@
 # check-all sources: tools/ui-scripts/panel-busy-mark.mitcad-ui tools/ui-scripts/panel-message-top.json tools/cli
 # A preview being computed shown without resizing the panel (mitcad#1907,
 # GitHub mitcad/Mitcad#361) through the real UI, the shared input script
-# tools/ui-scripts/panel-busy-mark.mitcad-ui (also run by
-# tools/ui-windows-panel-busy-mark-test.ps1 and
-# tools/ui-macos-panel-busy-mark-test.sh) on a cube that mitcad-cli makes
-# (tools/ui-scripts/panel-message-top.json), every feature a preview
-# evaluates slowed to 1 s, in the Docked layout and then in the Floating
-# one: Extrude1 edited, its distance arrow dragged up; the previews outlast
-# the busy mark's delay, so the mark beside OK and Cancel shows and then
-# hides, the message line stays hidden, and every busy line from the
-# edit's first preview on gives the panel the same size and needed height
-# ("Panel Extrude busy …, panel WxH, needs H"). (The "Computing preview…"
-# message line made the panel grow and shrink with each preview.)
+# tools/ui-scripts/panel-busy-mark.mitcad-ui on a cube that mitcad-cli makes
+# (tools/ui-scripts/panel-message-top.json), every feature a preview evaluates
+# slowed to 1 s, in the Docked layout and then in the Floating one: Extrude1
+# edited, its distance arrow dragged up; the previews outlast the busy mark's
+# delay, so the mark beside OK and Cancel shows and then hides, the message
+# line stays hidden, and every busy line from the edit's first preview on gives
+# the panel the same size and needed height ("Panel Extrude busy …, panel WxH,
+# needs H"). (The "Computing preview…" message line made the panel grow and
+# shrink with each preview.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-panel-busy-mark-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-panel-busy-mark.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-panel-busy-mark.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_RECOMPUTE_DELAY_MS=0,preview=1000

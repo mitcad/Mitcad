@@ -8,12 +8,21 @@
 // its subtree; the stars of groups that moved, mitcad#6930) and the
 // design's used library parts read from the model's
 // `library_usage` answer (core/model-tests/links/src/library_tests.rs and
-// build/source_tests.rs check the model's side), and the grid's Supplier
-// filter (mitcad#949).
+// build/source_tests.rs check the model's side), the grid's Supplier
+// filter (mitcad#949), its Units filter (mitcad#7713) and its Standards
+// filter (mitcad#7833), the License list and what an empty list says and
+// offers (mitcad#7929), and what a search asks for in the interface's
+// language (mitcad#7930; core/vcs/src/tests/library/own_words_7930.rs checks
+// what it finds).
 #include "UnitTests.hpp"
+#include "library/EmptyList.hpp"
+#include "library/LicenseChoices.hpp"
 #include "library/PartFavourites.hpp"
 #include "library/PartGroups.hpp"
+#include "library/PartRegions.hpp"
+#include "library/PartSearch.hpp"
 #include "library/PartSuppliers.hpp"
+#include "library/PartUnits.hpp"
 #include "library/UsedParts.hpp"
 
 #include <cstdio>
@@ -22,6 +31,7 @@
 
 #include <QCoreApplication>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
 #include <QString>
@@ -597,6 +607,244 @@ void supplierFilterTests() {
   CHECK(preferredShops().isEmpty() && savedSupplierFilter().isEmpty());
 }
 
+// The grid's Units filter (mitcad#7713): metric or inch components by the
+// unit of new designs until the user chooses; what gives no system and what
+// is of both always there; how many are hidden, and the groups' counts.
+// (core/vcs/src/tests/library_units_7713.rs: which component is which.)
+void unitsFilterTests() {
+  struct Listed {
+    QString name;
+    QString system;
+    QStringList group;
+  };
+  const QString screws = QStringLiteral("Screws");
+  const QList<Listed> list{
+      {QStringLiteral("ISO 10642 screw"), QStringLiteral("metric"), {QStringLiteral("Fasteners"), screws}},
+      {QStringLiteral("ASME screw"), QStringLiteral("inch"), {QStringLiteral("Fasteners"), screws}},
+      {QStringLiteral("ASME nut"), QStringLiteral("inch"), {QStringLiteral("Fasteners"), QStringLiteral("Nuts")}},
+      {QStringLiteral("Hinge"), QString(), {QStringLiteral("Hardware")}},
+      {QStringLiteral("G 1/2 elbow"), QStringLiteral("both"), {QStringLiteral("Piping")}}};
+  QStringList systems;
+  for (const Listed& one : list) {
+    systems << one.system;
+  }
+  const auto counts = [&list](const PartsListing& listing) {
+    QList<QList<PartGroupPath>> grouped;
+    for (const int at : listing.shown) {
+      PartGroupPath path;
+      path.names = list.at(at).group;
+      path.order = QList<int>(path.names.size(), 0);
+      grouped.append(QList<PartGroupPath>{path});
+    }
+    return groupCounts(grouped);
+  };
+  const QString fasteners = QStringLiteral("fasteners");
+  // Millimetres: the metric ones; the inch screw and the inch nut hidden.
+  const UnitsShown metric = savedUnits(QStringLiteral("mm"));
+  CHECK(metric == UnitsShown::Metric && unitsOfDesigns(QStringLiteral("m")) == UnitsShown::Metric);
+  const PartsListing inMetric = underFilters(systems, {}, metric, StandardsShown::All);
+  CHECK(inMetric.shown == (QList<int>{0, 3, 4}));
+  CHECK(inMetric.hidden == 2);
+  CHECK(counts(inMetric).value(fasteners) == 1 && !counts(inMetric).contains(QStringLiteral("fasteners/nuts")));
+  CHECK(counts(inMetric).value(QStringLiteral("piping")) == 1);
+  // Inches and feet: the other way round.
+  const UnitsShown inch = savedUnits(QStringLiteral("in"));
+  CHECK(inch == UnitsShown::Inch && savedUnits(QStringLiteral("ft")) == UnitsShown::Inch);
+  const PartsListing inInch = underFilters(systems, {}, inch, StandardsShown::All);
+  CHECK(inInch.shown == (QList<int>{1, 2, 3, 4}));
+  CHECK(inInch.hidden == 1);
+  CHECK(counts(inInch).value(fasteners) == 2);
+  // Both: all of them.
+  const PartsListing inBoth = underFilters(systems, {}, UnitsShown::Both, StandardsShown::All);
+  CHECK(inBoth.shown.size() == list.size() && inBoth.hidden == 0);
+  CHECK(counts(inBoth).value(fasteners) == 3);
+  // The user's choice, both too, wins over the unit from then on.
+  saveUnits(UnitsShown::Inch);
+  CHECK(savedUnits(QStringLiteral("mm")) == UnitsShown::Inch);
+  saveUnits(UnitsShown::Both);
+  CHECK(savedUnits(QStringLiteral("mm")) == UnitsShown::Both);
+}
+
+// The grid's Standards filter (mitcad#7833): the components of a region's
+// standards, by the system's country until the user chooses; beside Units,
+// what either hides counted once. And the name a new placement starts with.
+// (core/vcs/src/tests/library_regions_7833.rs: which component is which.)
+void standardsFilterTests() {
+  struct Listed {
+    QString name;
+    QString system;
+    QStringList regions;
+    QStringList group;
+  };
+  const QString europe = QStringLiteral("europe");
+  const QString america = QStringLiteral("north_america");
+  const QString metric = QStringLiteral("metric");
+  const QString inch = QStringLiteral("inch");
+  const QString piping = QStringLiteral("Piping");
+  const QList<Listed> list{
+      {QStringLiteral("EN flange"), QStringLiteral("both"), {europe}, {piping, QStringLiteral("Flanges")}},
+      {QStringLiteral("ISO screw"), metric, {QStringLiteral("international")}, {QStringLiteral("Fasteners")}},
+      {QStringLiteral("Hinge"), QString(), {}, {QStringLiteral("Hardware")}},
+      {QStringLiteral("ASME flange"), QStringLiteral("both"), {america}, {piping, QStringLiteral("Flanges")}},
+      {QStringLiteral("NEMA motor"), inch, {america}, {QStringLiteral("Motors"), QStringLiteral("NEMA")}},
+      {QStringLiteral("Hub"), inch, {}, {QStringLiteral("Hardware")}}};
+  QStringList systems;
+  QList<QStringList> regions;
+  for (const Listed& one : list) {
+    systems << one.system;
+    regions << one.regions;
+  }
+  const auto shown = [&](UnitsShown units, StandardsShown standards) {
+    return underFilters(systems, regions, units, standards).shown;
+  };
+  CHECK(shown(UnitsShown::Both, StandardsShown::Europe) == (QList<int>{0, 1, 2, 5}));
+  CHECK(shown(UnitsShown::Both, StandardsShown::NorthAmerica) == (QList<int>{1, 2, 3, 4, 5}));
+  CHECK(shown(UnitsShown::Both, StandardsShown::All).size() == list.size());
+  // Metric for Europe: the hub by its units, the flange by its region and
+  // the motor by both, once.
+  const PartsListing both = underFilters(systems, regions, UnitsShown::Metric, StandardsShown::Europe);
+  CHECK(both.shown == (QList<int>{0, 1, 2}));
+  CHECK(both.hidden == 3 && both.byUnits == 2 && both.byStandards == 2);
+  // Units alone hides.
+  const PartsListing units = underFilters(systems, regions, UnitsShown::Metric, StandardsShown::All);
+  CHECK(units.hidden == 2 && units.byStandards == 0);
+  // The groups' numbers under both; Motors has nothing left for Europe.
+  QList<QList<PartGroupPath>> grouped;
+  for (const int at : both.shown) {
+    PartGroupPath path;
+    path.names = list.at(at).group;
+    path.order = QList<int>(path.names.size(), 0);
+    grouped.append(QList<PartGroupPath>{path});
+  }
+  const QHash<QString, int> counts = groupCounts(grouped);
+  CHECK(counts.value(QStringLiteral("piping")) == 1 && counts.value(QStringLiteral("hardware")) == 1);
+  CHECK(!counts.contains(QStringLiteral("motors")));
+  // Only the regions there are, the one in use and All.
+  CHECK(standardsOffered(regions, StandardsShown::Korea) ==
+        (QList<StandardsShown>{StandardsShown::Europe, StandardsShown::NorthAmerica, StandardsShown::Korea,
+                               StandardsShown::All}));
+  // The country's until the user chooses, then theirs, also when it is the
+  // one shown already.
+  CHECK(standardsOfCountry(QStringLiteral("fi_FI")) == StandardsShown::Europe);
+  CHECK(standardsOfCountry(QStringLiteral("sr_Cyrl_RS.UTF-8")) == StandardsShown::Europe);
+  CHECK(standardsOfCountry(QStringLiteral("en_US")) == StandardsShown::NorthAmerica);
+  CHECK(standardsOfCountry(QStringLiteral("ko_KR")) == StandardsShown::Korea);
+  CHECK(standardsOfCountry(QStringLiteral("pt_BR")) == StandardsShown::All);
+  CHECK(standardsOfCountry(QStringLiteral("C")) == StandardsShown::All);
+  CHECK(savedStandards(StandardsShown::Europe) == StandardsShown::Europe);
+  CHECK(saveStandards(StandardsShown::Europe) && !saveStandards(StandardsShown::Europe));
+  CHECK(savedStandards(StandardsShown::Korea) == StandardsShown::Europe);
+  saveStandards(StandardsShown::All);
+  CHECK(savedStandards(StandardsShown::Korea) == StandardsShown::All);
+  // A pin's name in each region; a size without one of the region, and
+  // Europe and All, keep the component's own order.
+  const QJsonObject pin = QJsonDocument::fromJson(R"({
+    "configurations": {"rows": [
+      {"name": "6x20", "standards": ["ISO 2338", "GB/T 119.1", "JIS B 1354", "IS 2393"]},
+      {"name": "7x20", "standards": ["ISO 2338"]}, {"name": "Odd"}]},
+    "regions_by_standard": {"ISO 2338": ["international"], "GB/T 119.1": ["china"], "JIS B 1354": ["japan"],
+                            "IS 2393": ["india"]}})")
+                              .object();
+  const QString size = QStringLiteral("6x20");
+  CHECK(regionStandardOfRow(pin, size, StandardsShown::Japan) == QStringLiteral("JIS B 1354"));
+  CHECK(regionStandardOfRow(pin, size, StandardsShown::China) == QStringLiteral("GB/T 119.1"));
+  CHECK(regionStandardOfRow(pin, size, StandardsShown::Korea).isEmpty());
+  CHECK(regionStandardOfRow(pin, size, StandardsShown::Europe).isEmpty());
+  CHECK(regionStandardOfRow(pin, size, StandardsShown::All).isEmpty());
+  CHECK(regionStandardOfRow(pin, QStringLiteral("7x20"), StandardsShown::Japan).isEmpty());
+  CHECK(regionStandardOfRow(pin, QStringLiteral("Odd"), StandardsShown::Japan).isEmpty());
+}
+
+// The License list (mitcad#7929): All first and showing everything, No
+// license last and showing only components without one.
+void licenseListTests() {
+  const QString mit = QStringLiteral("MIT");
+  const QString own = QStringLiteral("My-License");
+  CHECK(licenseChoices({QStringLiteral("CC0-1.0"), mit}, {QString(), own, QStringLiteral("mit"), own}, QString()) ==
+        (QStringList{QString(), QStringLiteral("CC0-1.0"), mit, own, noLicense()}));
+  // The one chosen stays, though no component listed has it.
+  CHECK(licenseChoices({mit}, {}, own).contains(own));
+  CHECK(licenseShows(QString(), mit) && licenseShows(QString(), QString()));
+  CHECK(licenseShows(mit, QStringLiteral("mit")) && !licenseShows(mit, own) && !licenseShows(mit, QString()));
+  CHECK(licenseShows(noLicense(), QString()) && !licenseShows(noLicense(), mit));
+}
+
+// What an empty list says and which button helps (mitcad#7929).
+void emptyListTests() {
+  const auto said = [](const EmptyFacts& facts, EmptyAction action, const char* words) {
+    const EmptyText text = emptyList(facts);
+    return text.action == action && text.button.isEmpty() == (action == EmptyAction::None) &&
+           text.text.contains(QLatin1String(words));
+  };
+  EmptyFacts wood;
+  wood.search = QStringLiteral("M5x20");
+  wood.group = QStringLiteral("Wood");
+  wood.all = false;
+  CHECK(said(wood, EmptyAction::None, "\"M5x20\""));
+  wood.elsewhere = 12;
+  CHECK(said(wood, EmptyAction::AllComponents, "Nothing in Wood. 12 in all components"));
+  // Its own hidden ones before those elsewhere.
+  wood.hiddenHere = 3;
+  CHECK(said(wood, EmptyAction::ShowAll, "3 hidden"));
+  wood.hiddenHere = 0;
+  wood.elsewhere = 0;
+  wood.hiddenElsewhere = 4;
+  CHECK(said(wood, EmptyAction::ShowAll, "4 in all components"));
+  EmptyFacts all;
+  all.group = QStringLiteral("All components");
+  CHECK(said(all, EmptyAction::None, "No components"));
+  all.notReached = true;
+  CHECK(said(all, EmptyAction::TryAgain, "could not be reached"));
+  // The installed ones that Source hides say nothing of MitCad Cloud's.
+  all.communityOnly = true;
+  all.hiddenHere = 200;
+  CHECK(said(all, EmptyAction::TryAgain, "could not be reached"));
+  all.reading = true;
+  CHECK(said(all, EmptyAction::None, "Reading"));
+  // Without a library Update is what helps, whatever the search.
+  EmptyFacts fresh;
+  fresh.group = all.group;
+  fresh.noLibrary = true;
+  CHECK(said(fresh, EmptyAction::Update, "No component library"));
+  fresh.search = QStringLiteral("hinge");
+  CHECK(said(fresh, EmptyAction::Update, "No component library"));
+  EmptyFacts stars;
+  stars.favorites = true;
+  stars.all = false;
+  CHECK(said(stars, EmptyAction::None, "Star a component"));
+}
+
+// The window's search and the grid's own ask in the interface's language;
+// MitCad Cloud is asked for the user's words and for their English ones.
+void searchLanguageTests() {
+  const QString text = QStringLiteral("kuusiomutteri M8");
+  const QJsonObject question = searchQuestion("library_match", text, QStringLiteral("fi"));
+  CHECK(question.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_match"));
+  CHECK(question.value(QStringLiteral("text")).toString() == text);
+  CHECK(question.value(QStringLiteral("language")).toString() == QStringLiteral("fi"));
+  // Without one said, the interface's own.
+  CHECK(!interfaceLanguage().isEmpty());
+  CHECK(searchQuestion("library_search", text).value(QStringLiteral("language")).toString() == interfaceLanguage());
+
+  const auto searchesOf = [](const char* answer) {
+    return cloudSearches(QJsonDocument::fromJson(QByteArray(answer)).object());
+  };
+  const CloudSearches finnish = searchesOf(
+      R"({"cloud_text": "kuusiomutteri m8", "corrected": null, "cloud_texts": ["kuusiomutteri m8", "hex nut m8"]})");
+  CHECK(finnish.text == QStringLiteral("kuusiomutteri m8"));
+  CHECK(finnish.english == QStringList{QStringLiteral("hex nut m8")});
+  const CloudSearches corrected = searchesOf(
+      R"({"cloud_text": "muteri", "corrected": {"text": "mutteri", "cloud_text": "mutteri"},
+          "cloud_texts": ["mutteri", "nut"]})");
+  CHECK(corrected.text == QStringLiteral("mutteri"));
+  CHECK(corrected.english == QStringList{QStringLiteral("nut")});
+  // English words are English already.
+  const CloudSearches english = searchesOf(R"({"cloud_text": "hex nut", "corrected": null})");
+  CHECK(english.text == QStringLiteral("hex nut"));
+  CHECK(english.english.isEmpty());
+  CHECK(cloudSearches({}).text.isEmpty());
+}
+
 } // namespace
 
 int partPickerDataTests() {
@@ -617,6 +865,11 @@ int partPickerDataTests() {
   groupTreeTests();
   movedGroupStarTests();
   supplierFilterTests();
+  unitsFilterTests();
+  standardsFilterTests();
+  licenseListTests();
+  emptyListTests();
+  searchLanguageTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

@@ -15,6 +15,7 @@ use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::{ParamId, Parameters};
 use crate::part_options::{self, PartValue};
+use crate::standards_region::{ChosenStandard, StandardsRegion};
 use crate::transform::Transform;
 
 /// A BUILD part as the rules see it.
@@ -136,18 +137,50 @@ impl PartInfo {
 /// `{standard}` (the row's own, mitcad#6281), `{name}`, `{config}` (empty
 /// when the combination is no row), the options' values and the part's
 /// parameters (`{L}`, in millimetres) replaced; without a pattern the name
-/// and the row.
+/// and the row. A row of several standards is named by the one `chosen`
+/// (mitcad#7938, [`LibraryRow::standard_by`]).
+///
+/// [`LibraryRow::standard_by`]: crate::library::LibraryRow::standard_by
 pub fn designation(
     source: &LibrarySourceDef,
     config: Option<&str>,
     values: &BTreeMap<String, PartValue>,
+    chosen: Option<&ChosenStandard>,
 ) -> String {
-    let values: Vec<(String, PartValue)> = values
+    let (values, pinned) = given(values);
+    designation_of(source, config, &values, &pinned, chosen)
+}
+
+/// The values given, in a list, and their names, which bind them.
+fn given(values: &BTreeMap<String, PartValue>) -> (Vec<(String, PartValue)>, BTreeSet<String>) {
+    let list = values
         .iter()
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
-    let pinned = values.iter().map(|(name, _)| name.clone()).collect();
-    designation_of(source, config, &values, &pinned)
+    (list, values.keys().cloned().collect())
+}
+
+/// What a part placed for a region's standards is named by (mitcad#7938),
+/// for its record: the first standard of the region that the row of its
+/// combination has. None without a region.
+pub fn chosen_standard(
+    source: &LibrarySourceDef,
+    config: Option<&str>,
+    values: &BTreeMap<String, PartValue>,
+    region: Option<StandardsRegion>,
+) -> Option<ChosenStandard> {
+    let region = region?;
+    let (values, pinned) = given(values);
+    let (_, row) = named_in_row(source, config, &values, &pinned, None);
+    let name = row
+        .and_then(|row| source.rows.get(&row))
+        .and_then(|row| row.standard_of(region))
+        .unwrap_or_default()
+        .to_owned();
+    Some(ChosenStandard {
+        name,
+        region: Some(region),
+    })
 }
 
 /// [`designation`] of a part with its values, numbers and texts, and the
@@ -158,8 +191,9 @@ pub(crate) fn designation_of(
     config: Option<&str>,
     values: &[(String, PartValue)],
     pinned: &BTreeSet<String>,
+    chosen: Option<&ChosenStandard>,
 ) -> String {
-    named_in_row(source, config, values, pinned).0
+    named_in_row(source, config, values, pinned, chosen).0
 }
 
 /// [`designation_of`], and the name of the row that the part's values
@@ -170,6 +204,7 @@ fn named_in_row(
     config: Option<&str>,
     values: &[(String, PartValue)],
     pinned: &BTreeSet<String>,
+    chosen: Option<&ChosenStandard>,
 ) -> (String, Option<String>) {
     let state = source.design.state().ok();
     let named = state.as_ref().and_then(|s| {
@@ -214,7 +249,7 @@ fn named_in_row(
     let standard = row
         .as_ref()
         .and_then(|r| source.rows.get(&r.name))
-        .and_then(|r| r.named_standard(""));
+        .and_then(|r| r.standard_by(chosen));
     let (pattern, non_standard) =
         crate::library::standard_in_pattern(pattern, &source.standard, standard);
     let mut text = pattern
@@ -245,8 +280,26 @@ impl PartInfo {
         self.designation_and_row(params).map(|(text, _)| text)
     }
 
+    /// Its designation when the standard it was placed with (mitcad#7938)
+    /// makes it another than its row's first standard does: a cut list's
+    /// row of such parts is one of its own.
+    pub fn designation_by_standard(&self, params: &Parameters) -> Option<String> {
+        self.record.standard.as_ref()?;
+        let (own, _) = self.designation_and_row(params)?;
+        let (first, _) = self.designation_with(params, None)?;
+        (own != first).then_some(own)
+    }
+
     /// Its designation, and the row its values match ([`named_in_row`]).
     fn designation_and_row(&self, params: &Parameters) -> Option<(String, Option<String>)> {
+        self.designation_with(params, self.record.standard.as_ref())
+    }
+
+    fn designation_with(
+        &self,
+        params: &Parameters,
+        chosen: Option<&ChosenStandard>,
+    ) -> Option<(String, Option<String>)> {
         let (source, def, part) = (self.source.as_ref()?, self.def.as_ref()?, self.part?);
         let (values, pinned) = part_options::part_values(def, params, part);
         Some(named_in_row(
@@ -254,6 +307,7 @@ impl PartInfo {
             def.config.as_deref(),
             &values,
             &pinned,
+            chosen,
         ))
     }
 }
@@ -464,7 +518,7 @@ impl<K: Kernel> Document<K> {
     pub fn part_info(&self, component: ComponentUid) -> Option<PartInfo> {
         let state = self.state();
         let def = state.assembly.component(component)?;
-        let record = def.build.clone()?;
+        let mut record = def.build.clone()?;
         // In the row its options choose (mitcad#6281), which its metadata,
         // its lists and its edits go by.
         let part_def = record.part.and_then(|uid| match &state.entry(uid)?.def {
@@ -474,6 +528,10 @@ impl<K: Kernel> Document<K> {
             }),
             _ => None,
         });
+        // What it is made from is what its derived part is (mitcad#7465).
+        if let Some(part) = &part_def {
+            record.source = Some(part.source);
+        }
         let source = record
             .source
             .and_then(|id| state.library_sources.get(id).cloned());
@@ -544,7 +602,7 @@ impl<K: Kernel> Document<K> {
         library.standard = row
             .as_deref()
             .and_then(|name| source.rows.get(name))
-            .and_then(|r| r.named_standard(""))
+            .and_then(|r| r.standard_by(info.record.standard.as_ref()))
             .unwrap_or_default()
             .to_owned();
         library.supplier_parts = source.row_supplier_parts(row.as_deref());

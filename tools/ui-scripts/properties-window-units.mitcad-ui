@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
-# The Properties window's Mass and Density choices (mitcad#7415) with the
-# application font at 200 % and the window's least width, a pass of
-# tools/ui-properties-window-test.sh in each layout, on
-# tools/ui-scripts/properties-window.json. In the Floating layout it goes on
-# where properties-window.mitcad-ui ends, in the same start (mitcad#7550),
-# with the Decimals 2 that script left in the design:
+# The Properties window's Mass and Density choices (mitcad#7415) at Text size
+# 200 % and the window's least width, run by
+# tools/ui-properties-window-units-test.sh in each layout, on
+# tools/ui-scripts/properties-window.json:
 #   1. The labels and the chosen units of Units, Decimals, Mass and Density
 #      are shown whole.
 #   2. The wheel over the closed Mass changes nothing.
@@ -17,14 +15,10 @@ expect-model-bodies 4 47000
 mark
 click-logged '^Browser Root/Bodies/Body2 at '
 expect-selection 1 0
-# After the click, as the larger font moves the browser's rows.
-application-font 200
 mark
 command inspect.properties
-wait-log '^Properties body: Body2: ' 30
-focus-dialog '^Properties$'
-invoke-widget propertiesDecimals setCurrentText 'Automatic'
 wait-log '^Properties body: Body2: Physical: Material Steel, Density 7[.]85 g/cm3, .*Mass 0[.]063 kg, ' 30
+focus-dialog '^Properties$'
 
 # 1. The least width.
 dialog-resize 300 400

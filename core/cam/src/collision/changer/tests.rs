@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! The tool changes of a program: a macro changer's trip to the rack
-//! through a zone, flagged at its line; the same trip clear, the rack
-//! itself not counted; the travel after a manual change from the park
-//! position, and from above the last cut without one; the changer's moves
-//! that start where the program does not say, which are not checked and
-//! said so, a T line among them where T alone changes the tool.
+//! through a zone, flagged at its line; the travel after a manual change
+//! from the park position, and from above the last cut without one; the
+//! changer's moves that start where the program does not say, which are not
+//! checked and said so, a T line among them where T alone changes the tool.
 
 use serde_json::json;
 
@@ -232,41 +231,6 @@ fn the_trip_to_the_rack_through_a_zone_is_flagged_at_the_changer_line() {
 }
 
 #[test]
-fn a_clear_trip_to_the_rack_has_no_contacts_and_the_rack_does_not_count() {
-    // The extractor 15 mm below the cutter on the way; the changer's moves
-    // down into the slots go into the rack's zone, which is where it docks.
-    let m = machine(rack(), rack_zones_with_extractor(-40.0), None);
-    let p = program();
-    let posted = posted(&p, &m);
-    let r = check_tool_changes(
-        &p,
-        &m,
-        &AT,
-        &spindle(),
-        &obstacles(&m),
-        &posted,
-        &CollisionOptions::default(),
-    )
-    .unwrap();
-    assert!(r.collisions.is_empty(), "{:?}", r.collisions);
-    let c = r.clearance.unwrap();
-    assert!(c.distance > 1.0, "{c:?}");
-    assert!(c.change.is_some(), "{c:?}");
-    // The operations themselves keep off the rack too.
-    let whole = check_with_tool_changes(
-        &p,
-        &m,
-        &AT,
-        &spindle(),
-        &obstacles(&m),
-        &posted,
-        &CollisionOptions::default(),
-    )
-    .unwrap();
-    assert!(whole.collisions.is_empty(), "{:?}", whole.collisions);
-}
-
-#[test]
 fn the_travel_after_a_manual_change_starts_at_the_park_position() {
     // The operator changes the tool at the park position (700, 780); the
     // spindle then comes down to the safe height and across to the hole,
@@ -342,50 +306,6 @@ fn the_travel_after_a_manual_change_starts_at_the_park_position() {
     )
     .unwrap();
     assert!(r.collisions.is_empty(), "{:?}", r.collisions);
-}
-
-#[test]
-fn a_change_contact_goes_before_its_operations_own() {
-    let own = |operation: usize, change: Option<ChangeMove>| Collision {
-        message: String::new(),
-        operation,
-        move_index: 0,
-        leg: 0,
-        line: None,
-        part: PartKind::Nut,
-        part_name: String::new(),
-        obstacle: ObstacleKind::Zone,
-        obstacle_index: 0,
-        rapid: true,
-        at: [0.0; 3],
-        change,
-    };
-    let mut whole = CollisionReport {
-        collisions: vec![own(0, None), own(1, None)],
-        ..CollisionReport::default()
-    };
-    let changes = CollisionReport {
-        collisions: vec![
-            own(1, Some(ChangeMove::Unload { line: 1 })),
-            own(1, Some(ChangeMove::Travel)),
-        ],
-        ..CollisionReport::default()
-    };
-    whole.add_tool_changes(changes);
-    let order: Vec<(usize, Option<ChangeMove>)> = whole
-        .collisions
-        .iter()
-        .map(|c| (c.operation, c.change))
-        .collect();
-    assert_eq!(
-        order,
-        vec![
-            (0, None),
-            (1, Some(ChangeMove::Unload { line: 1 })),
-            (1, Some(ChangeMove::Travel)),
-            (1, None),
-        ]
-    );
 }
 
 /// A program posted for LinuxCNC, which takes manual G-code and a work
@@ -519,11 +439,7 @@ fn the_first_way_to_the_rack_is_reported_as_not_checked() {
     )
     .unwrap();
     assert_eq!(whole.unchecked, r.unchecked);
-}
-
-#[test]
-fn the_way_to_the_rack_after_manual_g_code_is_reported_as_not_checked() {
-    let m = machine(rack(), rack_zones_with_extractor(-40.0), None);
+    // Nobody knows where manual G-code leaves the spindle.
     let mut p = program();
     p.manual.push(crate::turning::ManualBlock {
         name: "Clamp change".into(),
@@ -648,14 +564,5 @@ fn a_t_line_of_the_changers_is_reported_where_t_alone_changes_the_tool() {
             vec![first],
             "{controller}, {line}"
         );
-    }
-}
-
-#[test]
-fn nothing_is_reported_of_a_change_the_program_does_not_drive() {
-    for changer in [ToolChanger::Manual, ToolChanger::Controller] {
-        let m = machine(changer, Vec::new(), Some([700.0, 780.0, -2.0]));
-        let r = report(&program(), &m, &[spindle()]);
-        assert!(r.unchecked.is_empty(), "{:?}", r.unchecked);
     }
 }

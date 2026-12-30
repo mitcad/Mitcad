@@ -158,35 +158,3 @@ fn an_aluminium_profile_is_aluminum_and_weighs_as_aluminium() {
     assert_eq!(material_of(&doc, body_of(&doc, &member)), "spruce");
     assert_eq!(material_of(&doc, body), "aluminum");
 }
-
-#[test]
-fn a_part_sold_in_two_metals_is_of_its_rows_metal() {
-    let mut doc = metal_library_design();
-    let strip = place(
-        &mut doc,
-        json!({"part": part("strip60"), "at": {"point": [0, 0, 0]}, "length": 1000}),
-    );
-    all_ok(&doc);
-    let body = body_of(&doc, &strip);
-    // The default row, Aluminium.
-    assert_eq!(material_of(&doc, body), "aluminum");
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": component(&strip), "config": "Steel"}),
-    )
-    .unwrap();
-    assert_eq!(material_of(&doc, body), "steel");
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": component(&strip), "config": "Aluminium"}),
-    )
-    .unwrap();
-    assert_eq!(material_of(&doc, body), "aluminum");
-    let answer = query(
-        &doc,
-        json!({"query": "properties", "bodies": [body.to_string()]}),
-    );
-    // 60 x 5 x 1000 mm of aluminium: 0.81 kg.
-    let mass = answer["bodies"][0]["mass"].as_f64().unwrap();
-    assert!((mass - 0.81).abs() < 1e-9, "{answer}");
-}

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design saved by tools/ui-scripts/drawing-flat-pattern-component.mitcad-ui, opened again (mitcad#7661): both Flat Pattern views of Bracket:1's Plate on Sheet2, of the longer blank, the first with its dimension on the bend line."},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "sheet": 1, "geometry": false}, "result": {"sheets": [
+    {"name": "Sheet1"},
+    {"name": "Sheet2",
+     "views": [
+      {"id": 2, "frame": "component", "subject": {"type": "flat_pattern", "body": "F3.b0", "occurrence": "O1"}, "flat_pattern": {"occurrence": "O1", "size": [60.654866776461628, 20], "bends": 1}},
+      {"id": 3, "frame": "component", "subject": {"type": "flat_pattern", "body": "F3.b0", "occurrence": "O1"}, "flat_pattern": {"occurrence": "O1", "size": [60.654866776461628, 20], "bends": 1}}],
+     "annotations": [{"id": 1, "broken": false, "value": 20}]}]}}}
+]

@@ -490,13 +490,7 @@ public:
           !changes.added.empty() || !changes.changed.empty() || !changes.moved.empty() || !changes.removed.empty();
       if (bodiesChanged || update.ground != m_sceneGround) {
         // The ground again only when the bodies' bounds changed.
-        ccl::BoundBox bounds = ccl::BoundBox::empty;
-        for (const auto& [id, body] : m_bodies) {
-          const ccl::BoundBox& local = m_meshes.at(body.mesh).bounds;
-          if (local.valid()) {
-            bounds.grow(local.transformed(&body.object->get_tfm()));
-          }
-        }
+        const ccl::BoundBox bounds = bodiesBounds();
         const bool sameBounds = bounds.valid() == m_bounds.valid() &&
                                 (!bounds.valid() || (ccl::len(bounds.min - m_bounds.min) == 0.0f &&
                                                      ccl::len(bounds.max - m_bounds.max) == 0.0f));
@@ -568,6 +562,8 @@ public:
       const ccl::thread_scoped_lock lock(m_session->scene->mutex);
       noteSceneBuilt(*m_session->scene);
       ccl::Camera& camera = *m_session->scene->camera;
+      // A view that frames only some of the bodies, or no longer does.
+      const bool otherBodies = view.bounds.has_value() || m_viewData.bounds.has_value();
       m_viewData = view;
       m_hasView = true;
       const ccl::float3 eye = float3Of(view.eye);
@@ -600,8 +596,11 @@ public:
       m_width = view.width;
       m_height = view.height;
       m_view = view.sequence;
-      if (groundFromBelow() != m_groundFromBelow) {
-        buildGround(*m_session->scene); // the camera went through the ground's plane
+      if (otherBodies) {
+        m_bounds = bodiesBounds();
+      }
+      if (otherBodies || groundFromBelow() != m_groundFromBelow) {
+        buildGround(*m_session->scene); // under those bodies, or the camera went through the ground's plane
       }
       placeCamera(*m_session->scene);
       // Lights relative to the camera follow it.
@@ -825,10 +824,12 @@ private:
     ccl::Object* object = nullptr;
     std::string mesh;
     std::string lookKey; // the materials of the body and its faces
-    std::array<float, 12> transform{};
+    std::array<double, 12> transform{};
   };
 
-  static ccl::Transform transformOf(const std::array<float, 12>& t) {
+  static ccl::Transform transformOf(const std::array<double, 12>& placed) {
+    std::array<float, 12> t{};
+    std::transform(placed.begin(), placed.end(), t.begin(), [](double value) { return static_cast<float>(value); });
     return ccl::make_transform(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11]);
   }
 
@@ -836,6 +837,34 @@ private:
     ccl::BoundBox bounds = ccl::BoundBox::empty;
     for (std::size_t v = 0; v + 2 < data.positions.size(); v += 3) {
       bounds.grow(ccl::make_float3(data.positions[v], data.positions[v + 1], data.positions[v + 2]));
+    }
+    return bounds;
+  }
+
+  // The bounds of the bodies as placed: of those that reach into the box of
+  // the bodies the view frames, when it names one (ViewData::bounds,
+  // mitcad#7847).
+  ccl::BoundBox bodiesBounds() const {
+    const auto reaches = [](const ccl::BoundBox& body, const ViewBounds& box) {
+      const std::array<float, 3> low{body.min.x, body.min.y, body.min.z};
+      const std::array<float, 3> high{body.max.x, body.max.y, body.max.z};
+      for (std::size_t k = 0; k < 3; ++k) {
+        if (static_cast<double>(low[k]) > box.high[k] || static_cast<double>(high[k]) < box.low[k]) {
+          return false;
+        }
+      }
+      return true;
+    };
+    ccl::BoundBox bounds = ccl::BoundBox::empty;
+    for (const auto& [id, body] : m_bodies) {
+      const ccl::BoundBox& local = m_meshes.at(body.mesh).bounds;
+      if (!local.valid()) {
+        continue;
+      }
+      const ccl::BoundBox placed = local.transformed(&body.object->get_tfm());
+      if (!m_viewData.bounds || reaches(placed, *m_viewData.bounds)) {
+        bounds.grow(placed);
+      }
     }
     return bounds;
   }

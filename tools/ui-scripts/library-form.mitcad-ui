@@ -17,6 +17,10 @@
 #      occurrences / Only this occurrence; Lid Hinged lid for this
 #      occurrence only; OK sends one set_component_parameters with that
 #      occurrence, one undo step.
+#   6. A cable box placed with the card as it opened (Cable box 120), its
+#      Length changed twice in Edit Options: the Browser's row, the body and
+#      the parts list have the new length in their name after each OK
+#      (mitcad#7601), and Undo brings the name before back.
 # Run by tools/ui-library-form-test.sh (Linux) and
 # tools/ui-macos-library-form-test.sh (macOS).
 expect-ever 'View area'
@@ -119,3 +123,70 @@ wait-log "^Edit Options accepted: Lid = 'hinged' \(only O[0-9]+\)$"
 wait-log "^Edit Options of .*: Lid = 'hinged' \(only O[0-9]+\)$"
 wait-idle
 expect-undo-depth ${start} 3
+
+# 6. Placed unchanged, then Edit Options twice (mitcad#7601).
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Cable box'
+wait-log "^Library search 'Cable box': 1 components, 0 hidden by the licence$"
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Placing options form of test-forms/cable-box$'
+wait-log '^Parameter form: row Standard; '
+wait-idle
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component Cable box 120 \(linked\) from test-forms '
+wait-idle
+expect-undo-depth ${start} 4
+
+mark
+context-menu-logged '^Browser Root/Cable box 120:1 at ' 'Edit Options…'
+wait-log '^Edit Options form of Cable box 120$'
+wait-log '^Parameter form Length at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Length
+key ctrl+a
+type 130
+key Tab
+wait-log '^Edit Options tried: Length = 130 mm'
+wait-log '^Preview Edit Options: ok'
+wait-idle
+click-logged '^Panel Edit Options OK at '
+wait-log '^Edit Options of Cable box 120: Length = 130 mm'
+wait-idle
+expect-undo-depth ${start} 5
+expect-model-text '{"query":"components"}' 'components.name=Cable box 130.has_options' '^true$'
+expect-model-text '{"query":"components"}' 'components.name=Cable box 120.uid' '^null$'
+expect-model-text '{"query":"bodies"}' 'name=Cable box 130.uid' '^F'
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Cable box 130.quantity' '^1$'
+
+# The row under its new name takes the next change.
+mark
+context-menu-logged '^Browser Root/Cable box 130:1 at ' 'Edit Options…'
+wait-log '^Edit Options form of Cable box 130$'
+wait-log '^Parameter form Length at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Length
+key ctrl+a
+type 160
+key Tab
+wait-log '^Edit Options tried: Length = 160 mm'
+wait-log '^Preview Edit Options: ok'
+wait-idle
+click-logged '^Panel Edit Options OK at '
+wait-log '^Edit Options of Cable box 130: Length = 160 mm'
+wait-idle
+expect-undo-depth ${start} 6
+expect-model-text '{"query":"components"}' 'components.name=Cable box 160.has_options' '^true$'
+expect-model-text '{"query":"bodies"}' 'name=Cable box 160.uid' '^F'
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Cable box 160.quantity' '^1$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"components"}' 'components.name=Cable box 130.has_options' '^true$'
+expect-model-text '{"query":"components"}' 'components.name=Cable box 160.uid' '^null$'

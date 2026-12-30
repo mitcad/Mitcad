@@ -13,19 +13,16 @@
 # finished construction plane selected, or hovered in the view or the
 # Browser, not while a command runs nor for a hidden plane.
 #
-# Its files stay in build/ui-plane-normal-marker, written over by the next
-# run. Runs headless on Xvfb (see ui-test-lib.sh).
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-plane-normal-marker-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-plane-normal-marker
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap ui_cleanup EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-plane-normal-marker.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # Qt's GTK platform theme gives the palettes: the generic one has no dark
 # scheme and ignores the script's color-scheme request, so that the view,
 # whose background follows the theme, stays light.

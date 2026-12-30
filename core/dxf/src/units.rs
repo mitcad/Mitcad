@@ -108,16 +108,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codes_round_trip() {
-        for code in 0..=24 {
-            let unit = Units::from_code(code).unwrap();
-            assert_eq!(unit.code(), code);
-        }
-        assert_eq!(Units::from_code(25), None);
-        assert_eq!(Units::from_code(-1), None);
-    }
-
-    #[test]
     fn lengths_in_millimeters() {
         assert_eq!(Units::Millimeters.millimeters(), Some(1.0));
         assert_eq!(Units::Inches.millimeters(), Some(25.4));

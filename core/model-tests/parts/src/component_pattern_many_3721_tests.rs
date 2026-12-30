@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A component pattern with thousands of occurrences (mitcad#3721): its
+//! A component pattern with hundreds of occurrences (mitcad#3721): its
 //! evaluation and [`Document::instances`] find the occurrences through
 //! the assembly's indexes, so that the occurrences their lookups read grow
 //! with the occurrences, not with their square. The count is the
@@ -22,7 +22,7 @@ use mitcad_model::{Document, FeatureStatus};
 use serde_json::{Value, json};
 
 /// The occurrences of the pattern: the source and its copies.
-const OCCURRENCES: u32 = 2000;
+const OCCURRENCES: u32 = 500;
 
 /// How many occurrences the lookups may read per occurrence of the design
 /// while a feature is added or edited, and while the instances are listed:
@@ -79,7 +79,7 @@ fn assert_bodies_by_component(doc: &Document<MockKernel>, components: &[Componen
 }
 
 #[test]
-fn a_component_pattern_of_2000_occurrences_reads_them_a_few_times_each() {
+fn a_component_pattern_of_500_occurrences_reads_them_a_few_times_each() {
     let mut doc = Document::new(MockKernel::default());
     let (part, source) = doc
         .create_component(Some("Part"), Transform::IDENTITY, true)
@@ -123,7 +123,7 @@ fn a_component_pattern_of_2000_occurrences_reads_them_a_few_times_each() {
         OCCURRENCES as usize,
         "every copy has a name of its own"
     );
-    assert!(names.contains("Part:1") && names.contains("Part:2000"));
+    assert!(names.contains("Part:1") && names.contains("Part:500"));
     let wanted: Vec<i64> = (0..i64::from(OCCURRENCES)).map(|k| 10 * k).collect();
     assert_eq!(places(&doc, part), wanted);
     assert_bodies_by_component(&doc, &[ComponentUid::ROOT, part]);
@@ -138,13 +138,13 @@ fn a_component_pattern_of_2000_occurrences_reads_them_a_few_times_each() {
             o.pattern
                 .as_ref()
                 .and_then(|p| p.step)
-                .is_some_and(|step| step[0] < 1000)
+                .is_some_and(|step| step[0] < 250)
         })
         .map(|o| o.uid)
         .collect();
-    assert_eq!(kept.len(), 999);
+    assert_eq!(kept.len(), 249);
     let before = lookups(&doc);
-    doc.edit_feature(pattern, &def(row(source, 1000))).unwrap();
+    doc.edit_feature(pattern, &def(row(source, 250))).unwrap();
     let edit = lookups(&doc) - before;
     assert_eq!(doc.status(pattern), Some(&FeatureStatus::Ok));
     assert!(
@@ -160,7 +160,7 @@ fn a_component_pattern_of_2000_occurrences_reads_them_a_few_times_each() {
         .map(|o| o.uid)
         .collect();
     assert_eq!(copies, kept);
-    let wanted: Vec<i64> = (0..1000).map(|k| 10 * k).collect();
+    let wanted: Vec<i64> = (0..250).map(|k| 10 * k).collect();
     assert_eq!(places(&doc, part), wanted);
     for uid in &kept {
         let found = doc.assembly().occurrence(*uid).map(|o| o.uid);

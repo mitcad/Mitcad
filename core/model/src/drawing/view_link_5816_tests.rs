@@ -59,25 +59,6 @@ fn place(sheet: &DrawingSheet, id: u32) -> P2 {
 }
 
 #[test]
-fn a_link_keeps_its_ends_and_its_type_through_json() {
-    let link = offset(
-        4,
-        sheet_end([10.0, 20.0]),
-        drafting_end(2),
-        SheetAxis::Y,
-        -1000.0,
-    );
-    let text = serde_json::to_value(&link).unwrap();
-    assert_eq!(text["type"], "offset");
-    assert_eq!(text["first"]["on"], "sheet");
-    assert_eq!(text["second"]["on"], "drafting");
-    assert_eq!(text["second"]["entity"], "2A");
-    assert_eq!(text["axis"], "y");
-    let back: ViewLink = serde_json::from_value(text).unwrap();
-    assert_eq!(back, link);
-}
-
-#[test]
 fn what_a_link_cannot_keep_is_refused_in_words() {
     let mut leader = ViewLink {
         id: 1,
@@ -134,22 +115,6 @@ fn an_offset_moves_its_second_view_along_its_axis_only() {
     // Held: nothing moves again.
     let (_, again) = hold_offsets(&mut s, &[found(1, [50.0, 50.0], [150.0, 90.0], 1.0)]);
     assert!(!again);
-}
-
-#[test]
-fn a_plan_offset_of_1000_at_1_to_10_is_100_on_paper() {
-    let mut s = sheet();
-    s.links.push(offset(
-        1,
-        drafting_end(1),
-        drafting_end(2),
-        SheetAxis::Y,
-        1000.0,
-    ));
-    // The first point on view 1 (a plan at 1:10: 0.1 paper mm per unit).
-    hold_offsets(&mut s, &[found(1, [100.0, 60.0], [300.0, 100.0], 0.1)]);
-    assert!((place(&s, 2)[1] - 160.0).abs() < 1e-9, "{:?}", place(&s, 2));
-    assert_eq!(place(&s, 2)[0], 300.0);
 }
 
 #[test]

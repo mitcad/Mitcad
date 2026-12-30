@@ -118,54 +118,8 @@ fn text_takes_a_style_and_a_justification() {
     assert!(near(t[0].rotation, FRAC_PI_2));
 }
 
-/// Multiline Text: a box, then paragraphs, the editor's lines among them.
-#[test]
-fn mtext_writes_paragraphs_in_its_box() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    let r = line.input(&mut d, &model, typed("T"));
-    assert_eq!(r.command.as_deref(), Some("mtext"));
-    assert_eq!(prompt(&r), "First corner");
-    line.input(&mut d, &model, typed("0,0"));
-    let r = line.input(&mut d, &model, typed("0,5"));
-    assert!(r.message.is_some(), "a box without a width");
-    let r = line.input(&mut d, &model, typed("30,10"));
-    assert_eq!(prompt(&r), "Text");
-    line.input(&mut d, &model, typed("Line one"));
-    let r = line.input(&mut d, &model, typed("two\nthree"));
-    assert_eq!(prompt(&r), "Next line");
-    let r = line.input(&mut d, &model, Input::Enter);
-    assert_eq!(r.ended, Some(Ending::Finished));
-    let m = mtexts(&d);
-    assert_eq!(m.len(), 1);
-    assert_eq!(m[0].text, "Line one\\Ptwo\\Pthree");
-    assert_eq!(m[0].at, [0.0, 10.0]);
-    assert!(near(m[0].width, 30.0) && near(m[0].height, 2.5));
-    assert_eq!(m[0].attachment, 1);
-}
-
-/// Multiline Text's Height option.
-#[test]
-fn mtext_takes_a_height() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    line.input(&mut d, &model, typed("mtext"));
-    let r = line.input(&mut d, &model, typed("h"));
-    assert_eq!(prompt(&r), "Height");
-    line.input(&mut d, &model, typed("7"));
-    line.input(&mut d, &model, typed("0,0"));
-    line.input(&mut d, &model, typed("20,-10"));
-    line.input(&mut d, &model, typed("Big"));
-    line.input(&mut d, &model, Input::Enter);
-    let m = mtexts(&d);
-    assert!(near(m[0].height, 7.0));
-    assert_eq!(m[0].at, [0.0, 0.0]);
-}
-
-/// Multiline Text's options at the corners (mitcad#5222): Justify, Line
-/// spacing, Rotation and Width; its text asked for the editor's
+/// Multiline Text's options at the corners (mitcad#5222): Justify, Height,
+/// Line spacing, Rotation and Width; its text asked for the editor's
 /// formatting.
 #[test]
 fn mtext_takes_its_options() {
@@ -196,6 +150,9 @@ fn mtext_takes_its_options() {
     let r = line.input(&mut d, &model, typed("j"));
     assert_eq!(prompt(&r), "Justification");
     line.input(&mut d, &model, typed("mc"));
+    let r = line.input(&mut d, &model, typed("h"));
+    assert_eq!(prompt(&r), "Height");
+    line.input(&mut d, &model, typed("7"));
     let r = line.input(&mut d, &model, typed("l"));
     assert_eq!(prompt(&r), "Line spacing type");
     let r = line.input(&mut d, &model, typed("e"));
@@ -220,6 +177,7 @@ fn mtext_takes_its_options() {
     line.input(&mut d, &model, Input::Enter);
     let m = &mtexts(&d)[0];
     assert_eq!(m.attachment, 5);
+    assert!(near(m.height, 7.0));
     assert!(near(m.rotation, FRAC_PI_2));
     assert!(near(m.line_spacing, 1.5));
     assert_eq!(m.spacing_style, SpacingStyle::Exactly);

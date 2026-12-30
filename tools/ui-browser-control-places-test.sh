@@ -10,14 +10,13 @@
 # GitHub mitcad/Mitcad#508) through the real UI, the shared input scripts
 # tools/ui-scripts/browser-control-places.mitcad-ui (the Floating layout,
 # Rows and Card) and browser-control-places-docked.mitcad-ui (the Docked
-# layout), also run by tools/ui-windows-browser-control-places-test.ps1 and
-# tools/ui-macos-browser-control-places-test.sh, on a design that mitcad-cli
-# makes (tools/ui-scripts/browser-control-places.json): with the defaults
-# the radio buttons follow the names; with Activate on Right every radio
-# button's centre has the same x at the visible right edge and a click
-# activates its component; with the eye on Right too every eye's centre has
-# the same x left of them and a click toggles its row; a long name is
-# elided before them; Restore Defaults puts both back.
+# layout), on a design that mitcad-cli makes
+# (tools/ui-scripts/browser-control-places.json): with the defaults the radio
+# buttons follow the names; with Activate on Right every radio button's centre
+# has the same x at the visible right edge and a click activates its component;
+# with the eye on Right too every eye's centre has the same x left of them and
+# a click toggles its row; a long name is elided before them; Restore Defaults
+# puts both back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-control-places-test.sh
@@ -27,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-browser-control-places.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-browser-control-places.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/browser-control-places.json" --save "$work/browser-control-places.mitcad" || exit 1

@@ -24,18 +24,14 @@
 //
 // Wanted: the offset is one closed shell, one valid solid, for 1 and 2. Its
 // volume is that of the same waist without the 0.3 (a surface of revolution,
-// integrated here; the 0.3 adds a ten-thousandth) within a thousandth. The
-// same body without the ball's top has no pole and is unwound: one closed
-// shell as well.
+// integrated here; the 0.3 adds a ten-thousandth) within a thousandth.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
-#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <gp_Ax2.hxx>
@@ -52,18 +48,13 @@ constexpr double kShift = 0.3;
 
 double ball_height() { return std::sqrt(kBall * kBall - kNeck * kNeck); }
 
-// The cone with the ball in it, whole or cut off flat at z = 12 (without its
-// pole then; the lower one lies inside the cone).
-TopoDS_Shape waist(bool flat_top) {
+// The cone with the ball in it, whose lower pole lies inside the cone.
+TopoDS_Shape waist() {
   const gp_Ax2 foot(gp_Pnt(0, 0, -kDepth), gp_Dir(0, 0, 1));
   const TopoDS_Shape cone = BRepPrimAPI_MakeCone(foot, kNeck + kDepth, kNeck, kDepth).Shape();
   // (the ball's seam along -x, see the top)
   const gp_Ax2 turned(gp_Pnt(kShift, 0, ball_height()), gp_Dir(0, 0, 1), gp_Dir(-1, 0, 0));
-  TopoDS_Shape ball = BRepPrimAPI_MakeSphere(turned, kBall).Shape();
-  if (flat_top) {
-    const TopoDS_Shape below = BRepPrimAPI_MakeBox(gp_Pnt(-30, -30, -30), gp_Pnt(30, 30, 12)).Shape();
-    ball = BRepAlgoAPI_Common(ball, below).Shape();
-  }
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(turned, kBall).Shape();
   const TopoDS_Shape joined = BRepAlgoAPI_Fuse(cone, ball).Shape();
   TopExp_Explorer solid(joined, TopAbs_SOLID);
   return solid.More() ? solid.Current() : TopoDS_Shape();
@@ -125,16 +116,16 @@ double waist_volume(double offset) {
   return sum * (to - from) / kSteps;
 }
 
-void check_offset(bool flat_top, double offset, double wanted_volume, const char* what) {
+void check_offset(double offset, double wanted_volume, const char* what) {
   // (A fresh body each time: the offset widens the tolerances of its input.)
-  const TopoDS_Shape body = waist(flat_top);
+  const TopoDS_Shape body = waist();
   CHECK(!body.IsNull() && port::valid(body));
   if (body.IsNull()) {
     return;
   }
-  // the cone's side and foot, the crescent and the ball (and its flat top)
-  CHECK(port::count_of(body, TopAbs_FACE) == (flat_top ? 5 : 4));
-  CHECK(poles(body) == (flat_top ? 0 : 1));
+  // the cone's side and foot, the crescent and the ball
+  CHECK(port::count_of(body, TopAbs_FACE) == 4);
+  CHECK(poles(body) == 1);
   CHECK(crescents(body) == 1);
   CHECK(common_edges(body) >= 1);
   std::printf("%s, offset %g: the body's faces have", what, offset);
@@ -170,24 +161,15 @@ void check_offset(bool flat_top, double offset, double wanted_volume, const char
   CHECK(open == 0);
   CHECK(result.ShapeType() == TopAbs_SOLID);
   CHECK(port::valid(result));
-  if (wanted_volume > 0.0) {
-    CHECK(std::abs(volume - wanted_volume) < 1e-3 * wanted_volume);
-  }
+  CHECK(std::abs(volume - wanted_volume) < 1e-3 * wanted_volume);
 }
 
 void test_no_loose_tubes_beside_slivers_under_a_ball() {
   for (const double offset : {1.0, 2.0}) {
-    check_offset(false, offset, waist_volume(offset), "a ball in a cone");
-  }
-}
-
-void test_slivers_under_a_ball_cut_off_flat() {
-  for (const double offset : {1.0, 2.0}) {
-    check_offset(true, offset, 0.0, "a ball cut off flat in a cone");
+    check_offset(offset, waist_volume(offset), "a ball in a cone");
   }
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("6517", test_no_loose_tubes_beside_slivers_under_a_ball);
-MITCAD_PORT_TEST("6517", test_slivers_under_a_ball_cut_off_flat);

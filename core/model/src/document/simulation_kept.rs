@@ -69,7 +69,7 @@ impl<K: Kernel> Document<K> {
         let study = self.simulation_study(name)?;
         if !kept::compares(study.kind) {
             return Err(invalid(format!(
-                "{name} is not a propeller, pump, external flow or aircraft study: only these list the design's parameters and keep results"
+                "{name}: a study of this type does not list the design's parameters and keeps no results to compare"
             )));
         }
         Ok(study)
@@ -168,7 +168,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// One undo step that changes a flow study and recomputes nothing.
-    fn change_flow_study(
+    pub(super) fn change_flow_study(
         &mut self,
         name: &str,
         label: String,
@@ -280,6 +280,9 @@ impl<K: Kernel> Document<K> {
                 }
                 found.map(|r| (r.key == key).then(|| Snapshot::of(&*r.results)))
             }
+            // Box Response follows the design at once: it is never out of
+            // date (mitcad#7998).
+            StudyKind::Loudspeaker => self.loudspeaker_snapshot(study).map(Some),
             _ => None,
         };
         Ok(match found {

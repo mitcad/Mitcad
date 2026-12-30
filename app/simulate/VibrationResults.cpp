@@ -215,7 +215,7 @@ NoteChart responseChart(const QJsonObject& curve, const QString& quantity, const
   return chart;
 }
 
-NoteTable usualDamping() {
+NoteTable usualDamping(const QJsonArray& materials) {
   // As core/model's simulation::vibration::USUAL_DAMPING and the user
   // guide's table.
   const auto range = [](const QString& low, const QString& high) {
@@ -228,6 +228,20 @@ NoteTable usualDamping() {
           {range(QStringLiteral("2"), QStringLiteral("5"))});
   addLine(table, QCoreApplication::translate("SimulationVibration", "Printed or molded plastic"),
           {range(QStringLiteral("1"), QStringLiteral("4"))});
+  QStringList shown;
+  for (const QJsonValue& value : materials) {
+    const QJsonObject material = value.toObject();
+    const QString id = material.value(QStringLiteral("material")).toString();
+    const double loss = material.value(QStringLiteral("loss_factor")).toDouble();
+    if (!(loss > 0.0) || shown.contains(id)) {
+      continue;
+    }
+    shown << id;
+    addLine(table,
+            QCoreApplication::translate("SimulationVibration", "%1, the bare material")
+                .arg(material.value(QStringLiteral("material_name")).toString()),
+            {legendValue(50.0 * loss, QStringLiteral("%"))});
+  }
   return table;
 }
 

@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# A stored Wing Structure with edge stock, a skin, openings, a joint and an
+# aileron edited in its panel (mitcad#7785;
+# app/command-notes/wing-structure-parts.md), after wing-production.mitcad-ui,
+# in the Docked layout, on the design of wing-production.json with
+# wing-production-parts.json:
+#   1. It opens with its values. Another section of the edge stock shows its
+#      own sizes only. A skin that leaves no room for the ribs is told by its
+#      name. Cancel leaves the structure as it was.
+#   2. The skin renamed and thicker, the aileron removed, OK, and Undo.
+#   3. Wing Parts lists what the structure has then.
+expect-ever '^Timeline Wing Structure1 at ' 60
+wait-idle
+command view.fit
+wait-idle
+expect-model-text '{"query":"bodies"}' '19.uid' '^F2[.]b'
+
+# 1. Looked at, changed, canceled.
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure parts: 1 edge stock, 1 skins, 1 lightening openings, 1 joints, 1 control surfaces; 6 bodies, [1-9][0-9]* openings$' 60
+wait-idle
+expect-choice-text edge_side '^Trailing Edge$'
+expect-choice-text edge_type '^Triangular$'
+expect-input-text cover_name '^D-Box$'
+expect-choice-text cover_end_limit '^At a Spar$'
+expect-choice-text light_type '^Round$'
+expect-input-text joint_diameter '^6([.]0+)? ?mm$'
+expect-input-text control_gap '^1([.]0+)? ?mm$'
+screenshot '${MITCAD_TEST_WORK}/wing-production-loaded.png'
+expect-no-log '^Panel Wing Structure input edge_height at -?[0-9]+,-?[0-9]+$'
+mark
+qt-choice input_edge_type 'Rectangular'
+wait-log '^Panel Wing Structure input edge_height at -?[0-9]+,-?[0-9]+$' 10
+wait-log '^Preview Wing Structure: ok' 60
+wait-idle
+expect-log '^Panel Wing Structure input edge_end_width at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing Structure options edges: .*E1, Trailing Edge, Bar' 10
+mark
+type-in '^Panel Wing Structure input cover_thickness at ' '25 mm'
+wait-log '^Wing Structure not checked: ' 60
+wait-log '^Panel Wing Structure note check: .*K1 [(]D-Box[)]' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-production-refused.png'
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.edges.0.section.type' '^triangular$'
+expect-model-text '{"query":"bodies"}' '19.uid' '^F2[.]b'
+
+# 2. An edit that stays, and Undo.
+capture-undo-depth depth
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure parts: ' 60
+wait-idle
+type-in '^Panel Wing Structure input cover_name at ' 'Nose'
+type-in '^Panel Wing Structure input cover_thickness at ' '1.5 mm'
+wait-log '^Panel Wing Structure options skins: .*K1, Nose, Both, 1[.]5 mm' 30
+wait-idle
+reveal-widget input_controls_actions
+wait-idle
+mark
+click-logged '^Panel Wing Structure action controls_actions[.]2 at '
+wait-log '^Wing Structure parts: 1 edge stock, 1 skins, 1 lightening openings, 1 joints; 5 bodies, [1-9][0-9]* openings$' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.skins.0.name' '^Nose$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.controls' '^null$'
+expect-model-text '{"query":"bodies"}' '19' '^null$'
+command edit.undo
+wait-idle
+expect-undo-depth ${depth} 0
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.controls.0.id' '^c1$'
+expect-model-text '{"query":"bodies"}' '19.uid' '^F2[.]b'
+
+# 3. The list.
+mark
+command solid.wing_parts
+wait-log '^Wing Parts listed: 19 parts, [1-9][0-9]* sheets, [1-9][0-9]* stock, [0-9]+ left out$' 60
+focus-dialog '^Wing Parts$'
+expect-dialog-fits
+screenshot-dialog '${MITCAD_TEST_WORK}/wing-production-parts-docked.png'
+key Escape
+expect-dialog-gone '^Wing Parts$'
+focus-main
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

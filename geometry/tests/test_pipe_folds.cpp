@@ -23,7 +23,8 @@
 //   torus.
 // Each as a pipe and as a sweep of a sketch profile. A pipe whose corner
 // turns right back on itself is refused in words, with the corner as its
-// place.
+// place. (mitcad#7739) A flat strip that comes back beside itself, touching
+// edge to edge, does not pass through itself.
 //
 // (mitcad#1708) Cases #1697 left, each as a pipe and as a sweep, solid
 // and with a 1 mm wall:
@@ -283,9 +284,9 @@ ShapePtr a_pipe(Path path, PipeSection section, double size) {
   return pipe(spec);
 }
 
-// A sweep of a circle (or a square of that half side) about the path's
-// start, square to its first direction `along` (x or y).
-ShapePtr a_sweep(Path path, bool square, double r, bool along_y) {
+// A sweep of the region about the path's start, square to its first
+// direction (x or y).
+ShapePtr a_sweep(Path path, Region region, bool along_y) {
   SweepSpec spec;
   spec.feature = "F3";
   const ModelCurve& first = path.front().curve;
@@ -300,7 +301,6 @@ ShapePtr a_sweep(Path path, bool square, double r, bool along_y) {
     spec.frame.x_axis = gp_Dir(0, 1, 0);
     spec.frame.y_axis = gp_Dir(0, 0, 1);
   }
-  Region region = square ? rectangle_region(-r, -r, 2 * r, 2 * r) : circle_region(0, 0, r);
   region.name = "r1";
   for (std::size_t i = 0; i < region.loops[0].segments.size(); ++i) {
     region.loops[0].segments[i].name = "c" + std::to_string(10 + i);
@@ -308,6 +308,11 @@ ShapePtr a_sweep(Path path, bool square, double r, bool along_y) {
   spec.regions = {region};
   spec.path = std::move(path);
   return sweep(spec);
+}
+
+// The same of a circle, or of a square of that half side.
+ShapePtr a_sweep(Path path, bool square, double r, bool along_y) {
+  return a_sweep(std::move(path), square ? rectangle_region(-r, -r, 2 * r, 2 * r) : circle_region(0, 0, r), along_y);
 }
 
 void test_tight_arc() {
@@ -341,6 +346,24 @@ void test_loop_back() {
   check_resolved(a_sweep(loop_back(), false, 4, false), expected, "sweep, loop back");
   std::printf("loop back: faces-crossing checks run %zu\n", detail::faces_crossing_checks() - checks);
   CHECK(detail::faces_crossing_checks() == checks);
+}
+
+// (mitcad#7739) A flat strip, 10 wide and 1 thick, that comes back beside
+// itself edge to edge. Its corners reach 0.025 farther from the path than its
+// edges, so the path's stretches are nearer than twice that reach; the points
+// sampled along them are not (they lie 1.25 offset). The strip only touches
+// itself: it is swept in one piece, without the check of its faces.
+void test_strip_beside_itself() {
+  const std::vector<gp_Pnt> p{{0, 0, 0}, {40, 0, 0}, {40, -30, 0}, {-30.625, -30, 0}, {-30.625, 10, 0}, {38.75, 10, 0}};
+  Path path;
+  for (std::size_t i = 0; i + 1 < p.size(); ++i) {
+    path.push_back({"c" + std::to_string(i + 1), line3(p[i], p[i + 1])});
+  }
+  const std::size_t checks = detail::faces_crossing_checks();
+  const ShapePtr strip = a_sweep(path, rectangle_region(-5, -0.5, 10, 1), false);
+  CHECK(detail::faces_crossing_checks() == checks);
+  CHECK(BRepCheck_Analyzer(strip->occt()).IsValid());
+  CHECK_NEAR_TOL(volume_of(strip->occt()), 2500.0, 1e-6);
 }
 
 void test_turning_back_refused() {
@@ -1058,6 +1081,7 @@ MITCAD_BUNDLED_TEST(pipe_folds) {
   test::guarded("tight bend", test::test_tight_bend);
   test::guarded("short chamfer", test::test_short_chamfer);
   test::guarded("loop back", test::test_loop_back);
+  test::guarded("strip beside itself", test::test_strip_beside_itself);
   test::guarded("turning back refused", test::test_turning_back_refused);
   if (test::failures == 0) {
     std::puts("test_pipe_folds: all checks passed");

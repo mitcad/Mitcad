@@ -27,9 +27,7 @@
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. The clicks stay within x -15..25 mm, y 5..18 mm, clear of
 # the origin and the orientation cube. Run by
-# tools/ui-sketch-separate-joint-test.sh (Linux),
-# tools/ui-windows-sketch-separate-joint-test.ps1 (Windows) and
-# tools/ui-macos-sketch-separate-joint-test.sh (macOS).
+# tools/ui-sketch-separate-joint-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

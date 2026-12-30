@@ -95,6 +95,51 @@ inline const QString kSparGiven = QStringLiteral("spar_vertical_given"); // no i
 inline const QString kSparCutout = QStringLiteral("spar_cutout");
 inline const QString kSparClearance = QStringLiteral("spar_clearance");
 
+// The parts beside ribs and spars (mitcad#7785; WingStructureParts.hpp). An
+// entry's inputs start with its list's word: edge_, cover_ (a skin), light_
+// (lightening openings), joint_, control_.
+inline const QString kEdges = QStringLiteral("edges");
+inline const QString kEdgePrefix = QStringLiteral("edge_");
+inline const QString kSkins = QStringLiteral("skins");
+inline const QString kSkinPrefix = QStringLiteral("cover_");
+inline const QString kLightening = QStringLiteral("lightening");
+inline const QString kLightPrefix = QStringLiteral("light_");
+inline const QString kJoints = QStringLiteral("joints");
+inline const QString kJointPrefix = QStringLiteral("joint_");
+inline const QString kControls = QStringLiteral("controls");
+inline const QString kControlPrefix = QStringLiteral("control_");
+// After such a word. The other values have the definition's own names.
+inline const QString kPartId = QStringLiteral("id");           // no input
+inline const QString kPartGiven = QStringLiteral("given");     // no input: the stored one's choices, "form grain"
+inline const QString kPartName = QStringLiteral("name");
+inline const QString kPartType = QStringLiteral("type");       // of a section, a shape
+inline const QString kPartProfile = QStringLiteral("profile"); // the picked sketch profile of it
+inline const QString kPartStart = QStringLiteral("start_");    // a place's inputs: panel, at, at_ratio, at_distance
+inline const QString kPartEnd = QStringLiteral("end_");
+inline const QString kGrain = QStringLiteral("grain");
+inline const QString kSide = QStringLiteral("side");
+inline const QString kForm = QStringLiteral("form");
+inline const QString kLimit = QStringLiteral("limit");         // a skin's start_ and end_: by, ratio, distance, spar
+inline const QString kSkinPanelsUse = QStringLiteral("cover_panels_use");
+inline const QString kSkinPanels = QStringLiteral("cover_panels");
+inline const QString kLightRibsUse = QStringLiteral("light_ribs_use");
+inline const QString kLightRibs = QStringLiteral("light_ribs");
+inline const QString kGroup = QStringLiteral("group");
+inline const QString kLightExclude = QStringLiteral("light_exclude");
+inline const QString kLightKept = QStringLiteral("light_kept");
+inline const QString kKeptStart = QStringLiteral("start_ratio");
+inline const QString kKeptEnd = QStringLiteral("end_ratio");
+inline const QString kJointAt = QStringLiteral("joint_place");
+inline const QString kJointSleeve = QStringLiteral("joint_sleeve");
+inline const QString kJointPins = QStringLiteral("joint_pins");
+inline const QString kControlKind = QStringLiteral("control_kind");
+inline const QString kControlHinged = QStringLiteral("control_hinged");
+inline const QString kHingePrefix = QStringLiteral("control_hinge_"); // the hinges' count, width, …
+inline const QString kRibGrain = QStringLiteral("rib_grain");
+// A single rib's own openings.
+inline const QString kOwnOpenings = QStringLiteral("own_openings");
+inline const QString kOpening = QStringLiteral("opening");
+
 inline const QString kSkinUpper = QStringLiteral("skin_upper");
 inline const QString kSkinLower = QStringLiteral("skin_lower");
 inline const QString kOutput = QStringLiteral("output");
@@ -107,7 +152,8 @@ inline const QString kView = QStringLiteral("view");
 inline const QString kViewPanel = QStringLiteral("view_panel");
 inline const QString kViewRib = QStringLiteral("view_rib");
 
-// What is highlighted, no input: "group:r1", "rib:r1:p1.3|6" or "spar:s1".
+// What is highlighted, no input: "group:r1", "rib:r1:p1.3|6", "spar:s1" or
+// "part:e1" (an entry of the lists of WingStructureParts.hpp).
 inline const QString kMarked = QStringLiteral("marked");
 // Not empty while a line of Findings highlights it, no input.
 inline const QString kMarkedFinding = QStringLiteral("marked_finding");

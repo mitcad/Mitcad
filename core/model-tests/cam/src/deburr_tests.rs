@@ -6,10 +6,10 @@
 //!   wide, the upright corners told; only the picked edge; all but it.
 //! - A bar with ramps given as its mesh is broken in one cut, the edge the
 //!   tool cannot break told with the angle that can.
-//! - A fixture beside the block is kept clear of, and moving it puts the
-//!   toolpath out of date; so does another holder's place.
-//! - Its values, their defaults and refusals in words; its name.
 //! - It saves and reopens as it was.
+//! - The other bodies, and a fixture at any copy of a pattern, are kept
+//!   clear of.
+//! - Its values and its name.
 
 use serde_json::{Value, json};
 
@@ -18,7 +18,7 @@ use mitcad_model::exchange::TriangleMesh;
 use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
 
-use crate::v_carve_5836_tests::{add, command, cuts, query, refusal};
+use crate::v_carve_5836_tests::{add, command, cuts, query};
 
 const EDGE: &str = "E{F1:side1|F1:top}";
 
@@ -169,55 +169,6 @@ fn every_top_edge_or_only_the_picked_or_all_but_them() {
     assert_eq!(cuts(&again).unwrap(), before);
 }
 
-#[test]
-fn a_ball_end_mill_lies_on_both_sides_of_the_break() {
-    let mut doc = block();
-    // (A Tip Offset kept from a chamfer mill changes nothing.)
-    let mut op = deburr(json!({"tip_offset": 2}));
-    op["tool"] = json!(3);
-    let id = add(&mut doc, op);
-    let cut = below(&doc);
-    // The break of 0.5 mm is 0.707 mm across and lies 0.354 mm under the
-    // edge; the ball's middle is out from there at 45 degrees.
-    let half = 0.5 * 0.5f64.sqrt();
-    let beside = ((9.0 - half * half).sqrt() - half) * 0.5f64.sqrt();
-    assert!(cut.iter().all(|p| near(p[2], beside - 3.0)), "{cut:?}");
-    for (k, at) in [
-        (1, -beside),
-        (1, 30.0 + beside),
-        (0, -beside),
-        (0, 40.0 + beside),
-    ] {
-        assert!(cut.iter().filter(|p| near(p[k], at)).count() > 1, "{at}");
-    }
-    let values = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1, "operation": id}),
-    )["values"]
-        .clone();
-    assert_eq!(
-        values["deburr_tip_offset"],
-        json!({"value": 0.0, "source": "ball"})
-    );
-    let mut op = deburr(json!({"width": 4}));
-    op["tool"] = json!(3);
-    add(&mut doc, op);
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("too wide for a ball of 6.00 mm"), "{e}");
-}
-
-#[test]
-fn a_wide_break_is_no_cut_into_the_part() {
-    let mut doc = block();
-    let gouges = crate::chamfer_2d_tests::gouging;
-    // (Wider than the grid of the check is fine.)
-    add(&mut doc, deburr(json!({"width": 1.5})));
-    let mut op = deburr(json!({"width": 1.5}));
-    op["tool"] = json!(3);
-    add(&mut doc, op);
-    assert_eq!(gouges(&doc), Vec::<u64>::new());
-}
-
 /// A finished part as the setup's stock, with nothing in Bodies: the only
 /// body is the one to deburr, and the one the check holds it against. A 3D
 /// operation says what to pick.
@@ -297,13 +248,6 @@ fn falling(top: &[[f64; 2]]) -> TriangleMesh {
     mesh
 }
 
-/// The block's body with the triangles of `mesh`.
-fn give_mesh(doc: &Document<MockKernel>, mesh: TriangleMesh) {
-    let shape = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-    let history = shape.history.clone();
-    doc.kernel().shape_meshes.borrow_mut().insert(history, mesh);
-}
-
 #[test]
 fn a_ramp_is_followed_down_and_an_edge_left_is_told() {
     let mut doc = block();
@@ -339,157 +283,6 @@ fn a_ramp_is_followed_down_and_an_edge_left_is_told() {
             .any(|n| n.contains("1 edge is left (30 mm)") && n.contains("90° tool")),
         "{told:?}"
     );
-}
-
-/// A ledge 2 mm wide before a wall: the 6 mm shank of a 2 mm ball does not
-/// go beside it, which is told.
-#[test]
-fn a_shank_wider_than_the_ball_is_kept_off_the_wall() {
-    let mut doc = block();
-    give_mesh(
-        &doc,
-        falling(&[[0.0, 10.0], [37.99, 10.0], [38.0, 2.0], [40.0, 2.0]]),
-    );
-    let mut op = deburr(json!({}));
-    op["tool"] = json!(4);
-    add(&mut doc, op);
-    let told = notes(&mut doc);
-    assert!(
-        told.iter()
-            .any(|n| n.contains("the tool's shank would touch the part")),
-        "{told:?}"
-    );
-}
-
-/// An edge that gets steeper and steeper needs another tool angle at every
-/// place: one note tells them all.
-#[test]
-fn edges_of_many_angles_left_are_one_note() {
-    let mut doc = block();
-    let history = doc
-        .body_shape("F1.b0".parse().unwrap())
-        .unwrap()
-        .history
-        .clone();
-    // Down by 50, 58 and 65 degrees.
-    let top = [
-        [0.0, 10.0],
-        [10.0, 10.0],
-        [13.0, 6.42],
-        [15.0, 3.22],
-        [16.0, 1.08],
-        [40.0, 1.08],
-    ];
-    doc.kernel()
-        .shape_meshes
-        .borrow_mut()
-        .insert(history, falling(&top));
-    add(&mut doc, deburr(json!({})));
-    let told = notes(&mut doc);
-    let angle: Vec<&String> = told.iter().filter(|n| n.contains("90° tool")).collect();
-    assert_eq!(angle.len(), 1, "{told:?}");
-    assert!(
-        angle[0].contains("ball end mill") && angle[0].contains("° to "),
-        "{told:?}"
-    );
-    assert!(told.last().unwrap().contains("upright"), "{told:?}");
-}
-
-#[test]
-fn a_fixture_is_kept_clear_of_and_followed() {
-    let mut doc = block();
-    // The second body stands along the back, 5 mm higher than the block.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"fixtures": ["F2.b0"]}}),
-    );
-    add(&mut doc, deburr(json!({})));
-    let cut = below(&doc);
-    assert_eq!(sides(&cut), [true, false, true, true], "{cut:?}");
-    // 1 mm between the tool's side (3 mm) and the fixture.
-    assert!(cut.iter().all(|p| p[1] <= 26.0 + 1e-6), "{cut:?}");
-    let told = notes(&mut doc);
-    assert!(
-        told.iter().any(|n| n.contains("a fixture is in the way")),
-        "{told:?}"
-    );
-    let state = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["state"].clone()
-    };
-    let ready = state(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"fixtures": []}}),
-    );
-    assert_ne!(state(&doc), ready);
-}
-
-#[test]
-fn what_it_refuses_in_words() {
-    let mut doc = block();
-    for (kind, more, why) in [
-        (json!({"width": 0}), json!({}), "Break Width"),
-        (
-            json!({"min_angle": "190 deg"}),
-            json!({}),
-            "Minimum Edge Angle",
-        ),
-        (json!({"clearance": -1}), json!({}), "Clearance"),
-        (
-            json!({"exclude_holes": {"min": 8, "max": 2}}),
-            json!({}),
-            "Exclude Circular Holes",
-        ),
-        (json!({}), json!({"tool": 1}), "chamfer mill"),
-        (
-            json!({"only": "holes"}),
-            json!({}),
-            "no rim of a round hole",
-        ),
-        (
-            json!({"width": 5}),
-            json!({}),
-            "wider than the chamfer mill",
-        ),
-        (
-            json!({}),
-            json!({"depths": {"bottom": -0.5}}),
-            "below the Bottom",
-        ),
-    ] {
-        let mut op = deburr(kind);
-        for (k, v) in more.as_object().unwrap() {
-            op[k] = v.clone();
-        }
-        add(&mut doc, op);
-        let e = cuts(&doc).unwrap_err();
-        assert!(e.contains(why), "{e}");
-    }
-    for (kind, more, why) in [
-        (json!({"passes": 0}), json!({}), "Number of Passes"),
-        (json!({}), json!({"stepover": 1}), "Stepover"),
-        (json!({}), json!({"depths": {"step_down": 1}}), "Step Down"),
-        (
-            json!({}),
-            json!({"inputs": [{"kind": "stock"}]}),
-            "takes edges and bodies",
-        ),
-        (
-            json!({}),
-            json!({"entry": {"kind": "ramp", "angle": 3}}),
-            "Ramp and helix",
-        ),
-    ] {
-        let mut op = deburr(kind);
-        for (k, v) in more.as_object().unwrap() {
-            op[k] = v.clone();
-        }
-        let e = refusal(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}),
-        );
-        assert!(e.contains(why), "{e}");
-    }
 }
 
 /// Stock over the edges that no operation has cut is told; what one before

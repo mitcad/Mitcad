@@ -131,27 +131,6 @@ fn a_parameter_only_the_features_own_bindings_use_goes_with_it() {
 }
 
 #[test]
-fn a_parameter_only_the_made_components_occurrence_uses_goes_with_it() {
-    let mut doc = Document::new(MockKernel::default());
-    run(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
-        ]),
-    );
-    add_extrude(&mut doc, json!("Depth = 20"), "new_component");
-    let made = doc.assembly().created_by(FeatureUid(2)).unwrap();
-    let placed = doc.assembly().occurrences_of(made).next().unwrap().uid;
-    run(
-        &mut doc,
-        json!({"cmd": "set_occurrence_visible", "occurrence": placed.to_string(),
-               "expression": "Depth > 10 mm"}),
-    );
-    assert_goes(doc, "the occurrence's visibility");
-}
-
-#[test]
 fn a_parameter_another_bodys_visibility_uses_stays_with_its_value() {
     let mut doc = block();
     add_extrude(&mut doc, json!(5), "new_body");

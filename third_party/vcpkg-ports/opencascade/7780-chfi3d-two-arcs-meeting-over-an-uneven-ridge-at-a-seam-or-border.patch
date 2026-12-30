@@ -1,0 +1,652 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two arcs rounded that meet over a ridge between two uneven slopes, where the
+seam of the round wall beside them lies, or the border between two faces of that
+wall (mitcad#7780).
+
+A round boss across the straight ridge between two flat slopes, both arcs of its
+foot rounded, or a round post that ends in such a ridge, both arcs of its rim.
+Where the slopes differ the two blends meet beside the ridge, up to 0.08 mm along
+a wall of radius 10. With the wall's seam at the ridge's end the body was not
+valid across 3 and 8 or 20 and 21 degrees, nor the post's under any two uneven
+slopes; with the borders of two half faces there no boss's was. Three causes:
+
+- The wall's contact ended at the border, or the walk went on past the seam in a
+  piece of its own: the seam and the border are edges of the face as any other.
+  On the post the wall's contact comes to the seam before the slope's reaches the
+  ridge, and the contacts met on the piece before the last one; on the boss with
+  borders they met past the end of a contact's curve, and a plate was made.
+  ChFi3d_FilBuilder::ExtentOverFaceJoint, new, finds such corners: two edges both
+  convex or both concave, a joint of the wall and an edge between the other two
+  faces at one vertex. Both stripes are walked over the wall's surface without its
+  edges, as mitcad#3163 walks two chamfers past a corner of tangent edges, and
+  the corner splits the contact that crosses: ChFi3d_CrossSeamAtCorner
+  (mitcad#6953) at a seam, PerformTwoCornerOverFaceJoint (mitcad#7710) at a
+  border. At a seam between concave edges and a convex ridge the slope's contact
+  ends first and the stripe is walked as before.
+- That surface's own seam, where it turns round, lies across from the stripe's
+  middle (ChFi3d_PeriodAbout): at the edge walked over it would end the walk as
+  that edge does. BRepLib_MakeFace may move the bounds by whole turns; the start
+  goes into the turn it made and the contact comes back from it.
+  ChFi3d_ContactInFaceBetweenEnds keeps the walk where the contact, out of its own
+  face, lies on the face across the border: under a rim that falls away from the
+  corner it gets there before the plane across the edge's end.
+- PerformTwoCornerbyInter, the blends' ends apart on the ridge: the farther one is
+  cut by the slope between the two ends. The ends of blends of radius r a distance
+  d apart lie d * d / (2 r) from one another, 9e-7 mm at 3 and 8 degrees, d =
+  0.0016 mm: the slope's intersection was looked for on a piece of it that long,
+  none was found, and the corner filled between the blends knew no seam. Where the
+  nearer end lies on the farther blend within a tenth of the corner's tolerance
+  (1e-5 mm; a contact leaves its surface no farther between the ends than at
+  them) the cut is the ridge's own piece between them (ChFi3d_CutAlongPivot).
+  Past that the intersection is found as before (15 and 25 degrees: 4e-5 mm).
+
+StdFail_NotDone fails this corner alone, as PerformTwoCorner's others do: a ridge
+without a curve on the slope.
+
+It needs 3163, 6953 and 7710 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7780.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index aa1ea2ae..f3f92749 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -18095,6 +18095,7 @@ void ChFi3d_Builder::Reset()
+   myTangentCornerStripes.Clear();
+   myTangentCornerEnds.Clear();
+   myTangentCornerFaces.Clear();
++  myTangentCornerBeyond.Clear();
+   myChamferBridgePieces.Clear();
+   myChamferBridgeEndInside = false;
+   myRollEndEdgeSpines[0].Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 47d9f7b1..609813e6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1139,10 +1139,14 @@ protected:
+   //! faces meeting at an edge there (ChFi3d_ChBuilder::ExtentTwoCorner): the
+   //! stripe, its end (1 first, 2 last) and the common face, in parallel
+   //! lists. Each walks on over the common face's surface past the vertex
+-  //! (mitcad#3163).
++  //! (mitcad#3163). Also the ends of roundings that meet beside the border of
++  //! two faces of one surface, each with its own of the two
++  //! (ChFi3d_FilBuilder::ExtentOverFaceJoint, mitcad#7780); the fourth list
++  //! holds the other one, null where there is none.
+   NCollection_List<occ::handle<ChFiDS_Stripe>> myTangentCornerStripes;
+   NCollection_List<int>                        myTangentCornerEnds;
+   NCollection_List<TopoDS_Shape>               myTangentCornerFaces;
++  NCollection_List<TopoDS_Shape>               myTangentCornerBeyond;
+   //! The pieces of chamfers run on over a hole or a cut-out of their face
+   //! and cut by the face beyond (WalkedBridgeOverGap): their contact comes
+   //! back into that face across an edge of the face beyond, and the walk
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index ceec51f6..9052034b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -7156,6 +7156,49 @@ static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theS
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_PeriodAbout
++// purpose  : The bounds theUV (u1, u2, v1, v2) of the surface theSurf of face
++//            theFace, one whole turn about the middle of the spine theSpine
++//            along each parameter that turns round, in the turn the face lies
++//            in. False where neither parameter does.
++//=======================================================================
++
++static bool ChFi3d_PeriodAbout(const occ::handle<Geom_Surface>& theSurf,
++                               const TopoDS_Face&               theFace,
++                               const occ::handle<ChFiDS_Spine>& theSpine,
++                               double (&theUV)[4])
++{
++  if (!theSurf->IsUPeriodic() && !theSurf->IsVPeriodic())
++  {
++    return false;
++  }
++  gp_Pnt aMiddle;
++  gp_Vec aTangent;
++  theSpine->D1(0.5 * (theSpine->FirstParameter(1) + theSpine->LastParameter(theSpine->NbEdges())), aMiddle, aTangent);
++  GeomAPI_ProjectPointOnSurf aProj(aMiddle, theSurf);
++  if (aProj.NbPoints() == 0)
++  {
++    return false;
++  }
++  double aAt[2] = {0., 0.}, aFaceUV[4] = {0., 0., 0., 0.};
++  aProj.LowerDistanceParameters(aAt[0], aAt[1]);
++  BRepTools::UVBounds(theFace, aFaceUV[0], aFaceUV[1], aFaceUV[2], aFaceUV[3]);
++  theSurf->Bounds(theUV[0], theUV[1], theUV[2], theUV[3]);
++  for (int d = 0; d < 2; d++)
++  {
++    if (d == 0 ? !theSurf->IsUPeriodic() : !theSurf->IsVPeriodic())
++    {
++      continue;
++    }
++    const double aT = d == 0 ? theSurf->UPeriod() : theSurf->VPeriod();
++    aAt[d] += aT * std::ceil((aFaceUV[2 * d] - Precision::PConfusion() - aAt[d]) / aT);
++    theUV[2 * d]     = aAt[d] - 0.5 * aT;
++    theUV[2 * d + 1] = aAt[d] + 0.5 * aT;
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_ContactInFaceBetweenEnds
+ // purpose  : Whether the contact on side k of the pieces SeqSD, walked
+@@ -7164,7 +7207,10 @@ static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theS
+ //            first end theP0, the spine's tangent there theT0, if
+ //            theFirst; the last one theP1, theT1, if theLast): a chamfer
+ //            walked on past the corner of two chamfers across tangent
+-//            edges leaves the face only there (mitcad#3163).
++//            edges leaves the face only there (mitcad#3163). Or it lies on one
++//            of the faces theBeyond, which go on from the face over a border at
++//            such an end: under a rim that falls away from the corner the
++//            contact comes to the border before the end (mitcad#7780).
+ //=======================================================================
+ 
+ static bool ChFi3d_ContactInFaceBetweenEnds(const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqSD,
+@@ -7176,8 +7222,27 @@ static bool ChFi3d_ContactInFaceBetweenEnds(const NCollection_Sequence<occ::hand
+                                             const bool                                                theLast,
+                                             const gp_Pnt&                                             theP1,
+                                             const gp_Vec&                                             theT1,
++                                            const NCollection_List<TopoDS_Shape>&                     theBeyond,
+                                             const double                                              theTol)
+ {
++  const auto isBeyond = [&](const gp_Pnt& theP) {
++    for (const TopoDS_Shape& aShape : theBeyond)
++    {
++      const TopoDS_Face          aF = TopoDS::Face(aShape.Oriented(TopAbs_FORWARD));
++      GeomAPI_ProjectPointOnSurf aProj(theP, BRep_Tool::Surface(aF));
++      double                     u = 0., v = 0.;
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > theTol)
++      {
++        continue;
++      }
++      aProj.LowerDistanceParameters(u, v);
++      if (BRepTopAdaptor_FClass2d(aF, Precision::PConfusion()).Perform(gp_Pnt2d(u, v)) != TopAbs_OUT)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
+   TopoDS_Face aFace = theFace;
+   aFace.Orientation(TopAbs_FORWARD);
+   const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aFace);
+@@ -7206,7 +7271,7 @@ static bool ChFi3d_ContactInFaceBetweenEnds(const NCollection_Sequence<occ::hand
+       const gp_Pnt aP    = aSurf->Value(aUV.X(), aUV.Y());
+       const bool   aPast = (theFirst && gp_Vec(theP0, aP).Dot(theT0) < theTol)
+                          || (theLast && gp_Vec(theP1, aP).Dot(theT1) > -theTol);
+-      if (!aPast)
++      if (!aPast && !isBeyond(aP))
+       {
+         return false;
+       }
+@@ -9721,6 +9786,9 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       // the face along the edge, the stripe is walked within the face, as
+       // without such corners.)
+       occ::handle<BRepAdaptor_Surface> aUnbounded;
++      gp_Vec2d                         aTurned(0., 0.); // (from this face's turn to that one's)
++      gp_Pnt2d                         aFreeStart;
++      NCollection_List<TopoDS_Shape>   aBeyond;
+       int                              aCommonSide = 0;
+       bool                             aCornerFirst = false, aCornerLast = false;
+       {
+@@ -9729,10 +9797,15 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myTangentCornerStripes);
+         NCollection_List<int>::Iterator                        itE(myTangentCornerEnds);
+         NCollection_List<TopoDS_Shape>::Iterator               itF(myTangentCornerFaces);
+-        for (; itS.More() && itE.More() && itF.More(); itS.Next(), itE.Next(), itF.Next())
++        NCollection_List<TopoDS_Shape>::Iterator               itB(myTangentCornerBeyond);
++        for (; itS.More() && itE.More() && itF.More() && itB.More(); itS.Next(), itE.Next(), itF.Next(), itB.Next())
+         {
+           if (itS.Value() == Stripe)
+           {
++            if (!itB.Value().IsNull())
++            {
++              aBeyond.Append(itB.Value());
++            }
+             aOne    = aOne && (aCommon.IsNull() || aCommon.IsSame(itF.Value()));
+             aCommon = itF.Value();
+             (itE.Value() == 1 ? aCornerFirst : aCornerLast) = true;
+@@ -9746,15 +9819,42 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         {
+           const TopoDS_Face&              aFace = (aCommonSide == 1 ? HS1 : HS2)->Face();
+           const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aFace);
++          double aUV[4] = {0., 0., 0., 0.};
+           TopoDS_Face                     aFree;
+           if (!aSurf.IsNull())
+           {
+-            aFree = BRepLib_MakeFace(aSurf, Precision::Confusion());
++            // (On a surface that closes round, this face's own seam away from
++            // the stripe, across from its middle: at the edge the stripe runs
++            // over it would end the walk as that edge does, mitcad#7780.)
++            if (ChFi3d_PeriodAbout(aSurf, aFace, Spine, aUV))
++            {
++              aFree = BRepLib_MakeFace(aSurf, aUV[0], aUV[1], aUV[2], aUV[3], Precision::Confusion());
++            }
++            else
++            {
++              aFree = BRepLib_MakeFace(aSurf, Precision::Confusion());
++            }
+           }
+           if (!aFree.IsNull())
+           {
+             aFree.Orientation(aFace.Orientation());
+             aUnbounded = new BRepAdaptor_Surface(aFree);
++            // (The start in that turn, and the turns BRepLib_MakeFace has
++            // moved the bounds by.)
++            aFreeStart = aCommonSide == 1 ? pp1 : pp2;
++            for (int d = 0; d < 2; d++)
++            {
++              if (aUV[2 * d + 1] <= aUV[2 * d] || (d == 0 ? !aSurf->IsUPeriodic() : !aSurf->IsVPeriodic()))
++              {
++                continue;
++              }
++              const double aT    = d == 0 ? aSurf->UPeriod() : aSurf->VPeriod();
++              const double aLow  = d == 0 ? aUnbounded->FirstUParameter() : aUnbounded->FirstVParameter();
++              const double aMove = aT * std::round((aLow - aUV[2 * d]) / aT);
++              const double aC    = aFreeStart.Coord(d + 1);
++              aFreeStart.SetCoord(d + 1, aC - aT * std::floor((aC - aUV[2 * d]) / aT) + aMove);
++              aTurned.SetCoord(d + 1, aMove);
++            }
+           }
+         }
+       }
+@@ -9764,9 +9864,11 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       for (int aTry = aUnbounded.IsNull() ? 1 : 0; aTry < 2; aTry++)
+       {
+         occ::handle<BRepAdaptor_Surface> aWalkHS1 = HS1, aWalkHS2 = HS2;
++        gp_Pnt2d aStart1 = pp1, aStart2 = pp2;
+         if (aTry == 0)
+         {
+           (aCommonSide == 1 ? aWalkHS1 : aWalkHS2) = aUnbounded;
++          (aCommonSide == 1 ? aStart1 : aStart2)   = aFreeStart;
+         }
+         else if (!aUnbounded.IsNull())
+         {
+@@ -9789,12 +9891,12 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                           Spine,
+                           aWalkHS1,
+                           HS3,
+-                          pp1,
++                          aStart1,
+                           pp3,
+                           aTT1,
+                           aWalkHS2,
+                           HS4,
+-                          pp2,
++                          aStart2,
+                           pp4,
+                           aTT2,
+                           MaxStep,
+@@ -9837,6 +9939,14 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         if (aTry == 0)
+         {
+           bool aKept = done && !SD.IsNull();
++          for (int i = 1; aKept && aTurned.Magnitude() > Precision::PConfusion() && i <= SeqSD.Length(); i++)
++          {
++            ChFiDS_FaceInterference& aFI = SeqSD(i)->ChangeInterference(aCommonSide);
++            if (!aFI.PCurveOnFace().IsNull())
++            {
++              aFI.ChangePCurveOnFace() = occ::down_cast<Geom2d_Curve>(aFI.PCurveOnFace()->Translated(aTurned.Reversed()));
++            }
++          }
+           if (aKept && !Simul)
+           {
+             gp_Pnt aP0, aP1;
+@@ -9853,6 +9963,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                                                        aCornerLast,
+                                                        aP1,
+                                                        aT1.Normalized(),
++                                                       aBeyond,
+                                                        10. * tolapp3d);
+           }
+           if (!aKept)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index e2bd62ba..de44de27 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -94,9 +94,12 @@
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
++#include <Geom2d_BSplineCurve.hxx>
++#include <Geom2dConvert.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom_BoundedSurface.hxx>
+ #include <GeomProjLib.hxx>
++#include <StdFail_NotDone.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ 
+@@ -1550,6 +1553,83 @@ static bool ChFi3d_FirstCrossing(const occ::handle<GeomAdaptor_Surface>& theS,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_LiesOnSurface
++// purpose  : Whether theP lies on the surface theS within theTol; theUV: a
++//            place on it near the point, the point's own on return.
++//=======================================================================
++
++static bool ChFi3d_LiesOnSurface(const occ::handle<GeomAdaptor_Surface>& theS,
++                                 const gp_Pnt&                           theP,
++                                 const double                            theTol,
++                                 gp_Pnt2d&                               theUV)
++{
++  Extrema_GenLocateExtPS aFoot(*theS, Precision::PConfusion(), Precision::PConfusion());
++  aFoot.Perform(theP, theUV.X(), theUV.Y());
++  if (!aFoot.IsDone() || aFoot.SquareDistance() > theTol * theTol)
++  {
++    return false;
++  }
++  double u = 0., v = 0.;
++  aFoot.Point().Parameter(u, v);
++  theUV.SetCoord(u, v);
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_CutAlongPivot
++// purpose  : The piece of the edge thePivot of face theFace from its parameter
++//            theFrom to theTo as a curve that runs that way, theC, with its
++//            curves on the face, thePC, and on a surface it lies on, thePCOn,
++//            from theUVFrom to theUVTo there: straight, the piece as short as
++//            two contacts' ends that lie on one another's surfaces.
++//=======================================================================
++
++static void ChFi3d_CutAlongPivot(const TopoDS_Edge&         thePivot,
++                                 const TopoDS_Face&         theFace,
++                                 const double               theFrom,
++                                 const double               theTo,
++                                 const gp_Pnt2d&            theUVFrom,
++                                 const gp_Pnt2d&            theUVTo,
++                                 occ::handle<Geom_Curve>&   theC,
++                                 occ::handle<Geom2d_Curve>& thePC,
++                                 occ::handle<Geom2d_Curve>& thePCOn)
++{
++  double                    f = 0., l = 0.;
++  occ::handle<Geom_Curve>   aC  = BRep_Tool::Curve(thePivot, f, l);
++  occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(thePivot, theFace, f, l);
++  if (aC.IsNull() || aPC.IsNull())
++  {
++    throw StdFail_NotDone("TwoCorner : the pivot has no curve on the face at the end");
++  }
++  if (theFrom < theTo)
++  {
++    theC  = new Geom_TrimmedCurve(aC, theFrom, theTo);
++    thePC = new Geom2d_TrimmedCurve(aPC, theFrom, theTo);
++  }
++  else
++  {
++    theC  = new Geom_TrimmedCurve(aC->Reversed(), aC->ReversedParameter(theFrom), aC->ReversedParameter(theTo));
++    thePC = new Geom2d_TrimmedCurve(aPC->Reversed(), aPC->ReversedParameter(theFrom), aPC->ReversedParameter(theTo));
++    // (Turned round, a circle and its straight curve on a cylinder have
++    // parameters a turn apart.)
++    if (std::abs(thePC->FirstParameter() - theC->FirstParameter()) > Precision::PConfusion())
++    {
++      thePC = Geom2dConvert::CurveToBSplineCurve(thePC);
++      ChFi3d_ReparamPcurv(theC->FirstParameter(), theC->LastParameter(), thePC);
++    }
++  }
++  NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++  NCollection_Array1<double>   aKnots(1, 2);
++  NCollection_Array1<int>      aMults(1, 2);
++  aPoles(1) = theUVFrom;
++  aPoles(2) = theUVTo;
++  aKnots(1) = theC->FirstParameter();
++  aKnots(2) = theC->LastParameter();
++  aMults.Init(2);
++  thePCOn = new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++}
++
+ //=======================================================================
+ // function : ChFi3d_BevelPastContact
+ // purpose  : The surface of a chamfer (theFd) that was walked, a B-spline
+@@ -2378,11 +2458,29 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+       Reduce(UIntPCSma, UIntPCBig, SmaHS, BigHS);
+       Reduce(UIntPCSma, UIntPCBig, Hctg);
+     }
++    // (Two roundings whose contacts end close together on the pivot, the
++    // slopes beside it nearly alike: the small's contact ends there on the
++    // big's surface already. A distance d apart on the pivot it lies
++    // d * d / (2 r) from it, 9e-7 mm at 3 and 8 degrees and r = 1.5. The end
++    // is the crossing then, within a tenth of the tolerance the corner's points
++    // have at least, and the face at the end cuts the big along the pivot,
++    // mitcad#7780.)
++    gp_Pnt2d   aUVEnd = BigFD->Interference(IFaArcBig).PCurveOnSurf()->Value(
++      BigFD->Interference(IFaArcBig).Parameter(isfirstBig));
++    const bool aEndsOnBig = !aNearRunsOver && !aOffArc && SmaFD->Surf() != BigFD->Surf()
++                            && SmaCD->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine))
++                            && BigCD->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine))
++                            && ChFi3d_LiesOnSurface(BigHS, ctg->Value(aWEnd), 0.1 * tolapp3d, aUVEnd);
+     if (aNearRunsOver)
+     {
+       UVi = aUVCross;
+       wi  = aWCross;
+     }
++    else if (aEndsOnBig)
++    {
++      UVi = aUVEnd;
++      wi  = aWEnd;
++    }
+     else if (!ChFi3d_IntCS(BigHS, Hctg, UVi, wi))
+     {
+ #ifdef OCCT_DEBUG
+@@ -2530,6 +2628,11 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+         return done;
+       }
+     }
++    else if (aEndsOnBig)
++    {
++      UVi = aUVEnd;
++      wi  = aWEnd;
++    }
+     else if (!ChFi3d_IntCS(BigHS, Hconsf, UVi, wi))
+     {
+ #ifdef OCCT_DEBUG
+@@ -2588,7 +2691,23 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     // not to limit it.
+     ChFi3d_BoundFac(*HF, uu1, uu2, vv1, vv2, true);
+ 
+-    if (!ChFi3d_ComputeCurves(HF,
++    if (aEndsOnBig)
++    {
++      // (The face at the end cuts the big along the pivot, no farther from it
++      // than at the small's end: their intersection was looked for on a piece
++      // of the face as long, 0.0016 mm at 3 and 8 degrees, and not found.)
++      ChFi3d_CutAlongPivot(etest,
++                           F,
++                           isSecondBig ? parCP1 : parCP2,
++                           isSecondBig ? parCP2 : parCP1,
++                           gp_Pnt2d(Pardeb(3), Pardeb(4)),
++                           gp_Pnt2d(Parfin(3), Parfin(4)),
++                           Gc,
++                           PGc1,
++                           PGc2);
++      tolreached = std::max(tolapp3d, ChFi3d_EvalTolReached(HF, PGc1, BigHS, PGc2, Gc));
++    }
++    else if (!ChFi3d_ComputeCurves(HF,
+                               BigHS,
+                               Pardeb,
+                               Parfin,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+index 7cd5de61..fa669db0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -2415,6 +2415,7 @@ void ChFi3d_ChBuilder::ExtentTwoCorner(const TopoDS_Vertex&
+         myTangentCornerStripes.Append(Stripe[i]);
+         myTangentCornerEnds.Append(isfirst[i] ? 1 : 2);
+         myTangentCornerFaces.Append(Fc);
++        myTangentCornerBeyond.Append(TopoDS_Shape());
+       }
+       ExtentSpineOnCommonFace(Spine[0], Spine[1], V, dis[0], dis[1], isfirst[0], isfirst[1]);
+       return;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 6c2259a9..38519380 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -36,6 +36,7 @@
+ #include <BRepBlend_Walking.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_BallChart.hxx>
++#include <ChFi3d_FaceJoint.hxx>
+ #include <ChFi3d_Builder_0.hxx>
+ #include <ChFi3d_FilBuilder.hxx>
+ #include <ChFi3d_SearchSing.hxx>
+@@ -4089,6 +4090,125 @@ void ChFi3d_FilBuilder::ExtentOneCorner(const TopoDS_Vertex& V, const occ::handl
+   }
+ }
+ 
++//=======================================================================
++// function : ExtentOverFaceJoint
++// purpose  : Two edges rounded, both convex or both concave, that meet at V
++//            beside a wall whose seam ends there, or the border between two
++//            faces of one surface, and an edge between their other faces: a boss
++//            across the ridge between two slopes, or a post under one. The wall
++//            goes on across the seam or border, and where the slopes differ the
++//            blends meet beside it; but a walk ends there, the seam an edge of
++//            the face as any other. A contact stopped at a border did not reach
++//            that place. On the post the wall's contact comes to the seam before
++//            the slope's reaches the ridge, so the walk went on in a piece of its
++//            own, and the contacts met on the piece before the last. Both are
++//            walked over the wall's surface, as two chamfers past a corner of
++//            tangent edges are (mitcad#3163): one piece up to the ridge, whose
++//            contact PerformTwoCornerbyInter splits at the seam and
++//            PerformTwoCornerOverFaceJoint at a border (mitcad#7780). At a seam
++//            between edges of another kind than the third the slope's contact
++//            comes to its end first, and the walk needs nothing.
++//=======================================================================
++
++void ChFi3d_FilBuilder::ExtentOverFaceJoint(const TopoDS_Vertex&                                V,
++                                            const NCollection_List<occ::handle<ChFiDS_Stripe>>& LS)
++{
++  if (LS.Extent() != 2 || LS.First() == LS.Last() || !myVEMap.Contains(V))
++  {
++    return;
++  }
++  const occ::handle<ChFiDS_Stripe> aStripe[2] = {LS.First(), LS.Last()};
++  bool                             isFirst[2] = {false, false};
++  TopoDS_Face                      aFace[2][2];
++  for (int k = 0; k < 2; k++)
++  {
++    const occ::handle<ChFiDS_Spine>& aSpine = aStripe[k]->Spine();
++    int                              aSens  = 0;
++    ChFi3d_IndexOfSurfData(V, aStripe[k], aSens);
++    isFirst[k] = aSens == 1;
++    if (aSpine->IsPeriodic())
++    {
++      return;
++    }
++    ChFi3d_conexfaces(aSpine->Edges(isFirst[k] ? 1 : aSpine->NbEdges()), aFace[k][0], aFace[k][1], myEFMap);
++    if (aFace[k][0].IsNull() || aFace[k][1].IsNull())
++    {
++      return;
++    }
++  }
++  const ChFiDS_TypeOfConcavity aType = aStripe[0]->Spine()->GetTypeOfConcavity();
++  if (aStripe[1]->Spine()->GetTypeOfConcavity() != aType || (aType != ChFiDS_Concave && aType != ChFiDS_Convex))
++  {
++    return;
++  }
++  // The wall: one face with a seam at V, or two with a border there.
++  int  aSide[2] = {-1, -1};
++  bool isSeam   = false;
++  for (int i = 0; i < 2 && !isSeam; i++)
++  {
++    for (int j = 0; j < 2 && !isSeam; j++)
++    {
++      ChFi3d_FaceJoint aJoint;
++      if (aFace[0][i].IsSame(aFace[1][j]))
++      {
++        for (const TopoDS_Shape& aShape : myVEMap(V))
++        {
++          isSeam = isSeam
++                   || (!BRep_Tool::Degenerated(TopoDS::Edge(aShape))
++                       && BRepTools::IsReallyClosed(TopoDS::Edge(aShape), aFace[0][i]));
++        }
++        if (!isSeam)
++        {
++          return; // (they meet on it)
++        }
++      }
++      else if (aSide[0] >= 0
++               || !ChFi3d_FindFaceJoint(aFace[0][i],
++                                        BRep_Tool::Parameters(V, aFace[0][i]),
++                                        aFace[1][j],
++                                        BRep_Tool::Parameters(V, aFace[1][j]),
++                                        V,
++                                        myVEMap,
++                                        aJoint))
++      {
++        continue;
++      }
++      aSide[0] = i;
++      aSide[1] = j;
++    }
++  }
++  if (aSide[0] < 0)
++  {
++    return;
++  }
++  const TopoDS_Face& anOther0 = aFace[0][1 - aSide[0]];
++  const TopoDS_Face& anOther1 = aFace[1][1 - aSide[1]];
++  for (const TopoDS_Shape& aShape : myVEMap(V))
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(aShape);
++    if (BRep_Tool::Degenerated(anE) || !myEFMap.Contains(anE))
++    {
++      continue;
++    }
++    TopoDS_Face aF1, aF2;
++    ChFi3d_conexfaces(anE, aF1, aF2, myEFMap);
++    if (aF2.IsNull()
++        || !((aF1.IsSame(anOther0) && aF2.IsSame(anOther1)) || (aF1.IsSame(anOther1) && aF2.IsSame(anOther0)))
++        || (isSeam && ChFi3d::DefineConnectType(anE, aF1, aF2, 1.e-5, true) != aType))
++    {
++      continue;
++    }
++    for (int k = 0; k < 2; k++)
++    {
++      myTangentCornerStripes.Append(aStripe[k]);
++      myTangentCornerEnds.Append(isFirst[k] ? 1 : 2);
++      myTangentCornerFaces.Append(aFace[k][aSide[k]]);
++      myTangentCornerBeyond.Append(isSeam ? TopoDS_Shape() : TopoDS_Shape(aFace[1 - k][aSide[1 - k]]));
++    }
++    return;
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_FilBuilder::ExtentTwoCorner(const TopoDS_Vertex&                                V,
+@@ -4134,6 +4254,8 @@ void ChFi3d_FilBuilder::ExtentTwoCorner(const TopoDS_Vertex&
+     }
+   }
+ 
++  ExtentOverFaceJoint(V, LS);
++
+   // One applies
+   for (itel.Initialize(LS); itel.More(); itel.Next())
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.hxx
+index 354a7f8b..b5e4c7ca 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.hxx
+@@ -402,6 +402,12 @@ protected:
+   //! corner is not of that kind or the blends do not meet so.
+   Standard_EXPORT bool PerformTwoCornerOverFaceJoint(const int Index);
+ 
++  //! Two stripes LS that meet at V beside the border of two faces of one
++  //! surface, over an edge between their other faces: each is walked on over
++  //! its face's surface past V (mitcad#7780), up to where the two meet.
++  Standard_EXPORT void ExtentOverFaceJoint(const TopoDS_Vertex&                                V,
++                                           const NCollection_List<occ::handle<ChFiDS_Stripe>>& LS);
++
+   Standard_EXPORT void PerformThreeCorner(const int Index) override;
+ 
+   Standard_EXPORT void ExtentOneCorner(const TopoDS_Vertex&              V,

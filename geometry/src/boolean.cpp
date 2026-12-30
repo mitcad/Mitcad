@@ -99,6 +99,7 @@
 #include "history.hpp"
 #include "invalid_result.hpp"
 #include "local_boolean.hpp"
+#include "measured_distance.hpp"
 #include "moved_seams.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/contact.hpp"
@@ -1141,12 +1142,16 @@ TopoDS_Compound faces_of(const TopoDS_Shape& shape) {
 }
 
 // The distance of a point to `faces`; 0 when it cannot be measured.
-double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
+double distance_to(const gp_Pnt& point, detail::DistanceTo& faces) {
   detail::Interrupt interrupt;
-  BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(point).Vertex(), faces, Extrema_ExtFlag_MIN,
-                                     Extrema_ExtAlgo_Grad, interrupt.range());
+  const BRepExtrema_DistShapeShape& measure = faces.measure(point, interrupt.range());
   throw_if_cancelled();
   return measure.IsDone() && measure.NbSolution() > 0 ? measure.Value() : 0.0;
+}
+
+double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
+  detail::DistanceTo to_faces(faces, Extrema_ExtFlag_MIN);
+  return distance_to(point, to_faces);
 }
 
 // (mitcad#4589) The part of a face's parameter range [u1, u2] x [v1, v2]
@@ -1299,8 +1304,8 @@ bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Sha
   };
   std::size_t classified = 0;
   int probes = 0;
-  std::optional<TopoDS_Compound> from_faces;
-  std::optional<TopoDS_Compound> into_faces;
+  std::optional<detail::DistanceTo> from_faces;
+  std::optional<detail::DistanceTo> into_faces;
   for (std::size_t k = 0; k < count && probes < kOverlapProbes; ++k) {
     if (k == classified) {
       if (workers < 2) {
@@ -1337,7 +1342,7 @@ bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Sha
     }
     ++probes;
     if (!into_faces) {
-      into_faces = faces_of(into);
+      into_faces.emplace(faces_of(into), Extrema_ExtFlag_MIN);
     }
     const double half = 0.5 * distance_to(tried.point, *into_faces);
     const gp_Pnt centre = tried.point.Translated(tried.outward * (-half / length));
@@ -1345,7 +1350,7 @@ bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Sha
       continue;
     }
     if (!from_faces) {
-      from_faces = faces_of(from);
+      from_faces.emplace(faces_of(from), Extrema_ExtFlag_MIN);
     }
     const double radius = std::min(half, distance_to(centre, *from_faces));
     if (kBallVolume * radius * radius * radius > least) {
@@ -1384,7 +1389,7 @@ bool overlaps(const Shape& target, const Shape& tool) {
 }
 
 // Whether `point` lies inside a solid of the classifiers' tool or within
-// `reach` of its boundary, `tool_faces` (faces_of the tool). (mitcad#5505)
+// `reach` of its boundary, `tool_faces` (to faces_of the tool). (mitcad#5505)
 // The classifier's tolerance does not make every point that near the
 // boundary ON: six vertices of a stored body at its tapped bores' rims,
 // 0.00014 mm outside the replay's body (the stored bores 0.0001 mm wider),
@@ -1393,7 +1398,7 @@ bool overlaps(const Shape& target, const Shape& tool) {
 // the classifiers put outside is measured to the tool's faces; one that
 // cannot be measured is not within reach.
 bool within_reach(std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>>& tool_solids,
-                  const TopoDS_Shape& tool_faces, const gp_Pnt& point, double reach) {
+                  detail::DistanceTo& tool_faces, const gp_Pnt& point, double reach) {
   for (const auto& classifier : tool_solids) {
     classifier->Perform(point, reach);
     if (classifier->State() == TopAbs_IN || classifier->State() == TopAbs_ON) {
@@ -1401,8 +1406,7 @@ bool within_reach(std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>>& too
     }
   }
   detail::Interrupt interrupt;
-  BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(point).Vertex(), tool_faces, Extrema_ExtFlag_MIN,
-                                     Extrema_ExtAlgo_Grad, interrupt.range());
+  const BRepExtrema_DistShapeShape& measure = tool_faces.measure(point, interrupt.range());
   throw_if_cancelled();
   return measure.IsDone() && measure.NbSolution() > 0 && measure.Value() <= reach;
 }
@@ -1473,7 +1477,7 @@ bool detail::lies_within(const Shape& target, const Shape& tool) {
   for (TopExp_Explorer solid(tool.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
     tool_solids.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid.Current()));
   }
-  const TopoDS_Compound tool_faces = faces_of(tool.occt());
+  detail::DistanceTo tool_faces(faces_of(tool.occt()), Extrema_ExtFlag_MIN);
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   TopExp::MapShapes(target.occt(), TopAbs_VERTEX, vertices);
   for (int i = 1; i <= vertices.Extent(); ++i) {
@@ -2316,6 +2320,13 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     }
     detail::trace_failed_boolean(*operation);
     throw std::runtime_error("the boolean operation failed");
+  }
+  if (tracing()) {
+    // (mitcad#7254) What the kernel warned of, whatever the caller asks: a
+    // join that gave its target back without the tool said nothing here.
+    for (const occ::handle<Message_Alert>& alert : operation->GetReport()->GetAlerts(Message_Warning)) {
+      trace.note(std::string("warning=") + alert->DynamicType()->Name());
+    }
   }
   if (unused != nullptr) {
     *unused = false;
@@ -3593,6 +3604,7 @@ std::optional<FaceProbe> probe_face(const TopoDS_Face& face) {
 // at.
 bool thin_wall_along_tool(const TopoDS_Shape& piece, const TopoDS_Shape& faces, Bnd_Box box, double within) {
   box.Enlarge(within);
+  detail::DistanceTo to_faces(faces, Extrema_ExtFlag_MIN);
   std::vector<FaceProbe> along;
   for (TopExp_Explorer it(piece, TopAbs_FACE); it.More(); it.Next()) {
     throw_if_cancelled();
@@ -3603,7 +3615,7 @@ bool thin_wall_along_tool(const TopoDS_Shape& piece, const TopoDS_Shape& faces, 
       continue;
     }
     const std::optional<FaceProbe> probe = probe_face(face);
-    if (probe && !box.IsOut(probe->point) && distance_to(probe->point, faces) <= within) {
+    if (probe && !box.IsOut(probe->point) && distance_to(probe->point, to_faces) <= within) {
       along.push_back(*probe);
     }
   }
@@ -3762,6 +3774,7 @@ bool slit_along_tool(const TopoDS_Shape& piece, const TopoDS_Shape& faces, Bnd_B
     face_box.Enlarge(kNearContact);
     planar.push_back(Planar{face, plane, normal, face_box, middle, size});
   }
+  detail::DistanceTo to_faces(faces, Extrema_ExtFlag_MIN);
   for (const Planar& a : planar) {
     // The points inside `a` (slit_points) and whether each lies along the
     // tool, found once for the first pair the planes allow.
@@ -3795,7 +3808,7 @@ bool slit_along_tool(const TopoDS_Shape& piece, const TopoDS_Shape& faces, Bnd_B
         }
         in_box = true;
         if (!along[k]) {
-          along[k] = distance_to(point, faces) <= kNearContact;
+          along[k] = distance_to(point, to_faces) <= kNearContact;
         }
         if (!*along[k]) {
           continue;
@@ -3924,6 +3937,45 @@ bool detail::shapes_touch_within(const Shape& a, const Shape& b, double distance
 // The proof that a cut or an intersection the kernel left without the
 // common material is wrong (mitcad#2860, mitcad#4589), for its tests.
 bool detail::shapes_overlap(const Shape& target, const Shape& tool) { return overlaps(target, tool); }
+
+bool detail::comes_loose(const Shape& target, const Shape& piece, const Shape& tool, double reach) {
+  int solids = 0;
+  for (TopExp_Explorer it(target.occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  if (solids != 1 || shapes_touch_within(piece, tool, reach)) {
+    return false;
+  }
+  // The faces of each shell reached from its first one over edges between
+  // two faces.
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndUniqueAncestors(target.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  for (TopExp_Explorer shell(target.occt(), TopAbs_SHELL); shell.More(); shell.Next()) {
+    ShapeMap all;
+    TopExp::MapShapes(shell.Current(), TopAbs_FACE, all);
+    if (all.IsEmpty()) {
+      continue;
+    }
+    ShapeMap reached;
+    reached.Add(all(1));
+    for (int i = 1; i <= reached.Extent(); ++i) {
+      const TopoDS_Shape face = reached(i);
+      for (TopExp_Explorer edge(face, TopAbs_EDGE); edge.More(); edge.Next()) {
+        const NCollection_List<TopoDS_Shape>& around = faces_of.FindFromKey(edge.Current());
+        if (around.Extent() != 2) {
+          continue;
+        }
+        for (const TopoDS_Shape& next : around) {
+          reached.Add(next);
+        }
+      }
+    }
+    if (reached.Extent() < all.Extent()) {
+      return false;
+    }
+  }
+  return true;
+}
 
 namespace {
 
@@ -5115,6 +5167,20 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             "the cut leaves nothing of a body that the tool does not enclose: the geometry kernel lost the "
             "body's faces where the tool meets them");
       }
+      // (mitcad#7895) A piece without a face of the tool that does not touch
+      // it either came off where the cut is not (comes_loose): the result is
+      // wrong however valid its pieces are, and the cut fails in words.
+      if (op == BooleanOp::Cut && solids.size() > 1) {
+        for (const detail::FaceNamer::Piece& piece : solids) {
+          if (piece.sources.count(tool_tag) == 0 &&
+              detail::comes_loose(*targets[i], *piece.shape, tool, std::max(kNearContact, within))) {
+            trace.note("a piece came off away from the tool");
+            throw std::runtime_error(
+                "the cut takes the body apart where the cutting shape does not reach: the geometry kernel lost "
+                "faces that hold the body together; move, turn or resize the cutting shape a little and try again");
+          }
+        }
+      }
       if (!changed) {
         continue;
       }
@@ -5395,6 +5461,16 @@ std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bo
     }
     trace.mark("same_surfaces");
     return std::optional<BooleanResult>(std::move(result));
+  });
+}
+
+ShapePtr own_surfaces(const Shape& shape) {
+  return detail::run("own surfaces", [&] {
+    ShapePtr own = on_own_surfaces(shape);
+    if (!own) {
+      throw std::runtime_error("the body could not be copied face by face");
+    }
+    return own;
   });
 }
 

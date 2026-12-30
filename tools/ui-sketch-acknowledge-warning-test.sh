@@ -6,15 +6,13 @@
 # check-all sources: tools/ui-scripts/project-again-successor.json tools/ui-scripts/sketch-acknowledge-warning.mitcad-ui
 # Acknowledge Warning in the Sketch Palette (mitcad#3956, GitHub
 # mitcad/Mitcad#1358) through the real UI, the shared input script
-# tools/ui-scripts/sketch-acknowledge-warning.mitcad-ui (also run by
-# tools/ui-windows-sketch-acknowledge-warning-test.ps1 and
-# tools/ui-macos-sketch-acknowledge-warning-test.sh) on a design that
+# tools/ui-scripts/sketch-acknowledge-warning.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/project-again-successor.json), in the
-# Floating and the Docked layout: Sketch3's lost linked projection warns;
-# in Edit Sketch the palette's button acknowledges it, its right-click
-# menu shows it again, Undo, Redo and Cancel Sketch take the sketch edit's
-# way, the warnings badge and the Timeline follow, and the saved design
-# keeps the acknowledgement.
+# Floating and the Docked layout: Sketch3's lost linked projection warns; in
+# Edit Sketch the palette's button acknowledges it, its right-click menu shows
+# it again, Undo, Redo and Cancel Sketch take the sketch edit's way, the
+# warnings badge and the Timeline follow, and the saved design keeps the
+# acknowledgement.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-acknowledge-warning-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-acknowledge-warning.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-acknowledge-warning.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-acknowledge-warning.mitcad-ui
 ui_start_display
@@ -67,7 +65,10 @@ EOF
   echo "ok   $name: the saved design keeps the acknowledgement"
 }
 
-acknowledge "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  acknowledge "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   acknowledge "Docked" --chrome=docked
 fi

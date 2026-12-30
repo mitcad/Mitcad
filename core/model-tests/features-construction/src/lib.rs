@@ -63,3 +63,10 @@ mod wing_7196_tips_tests;
 mod wing_structure_7196_tests;
 // A wing copied and pasted with and without its structure (mitcad#7391).
 mod wing_7391_tests;
+// A wing's values in parameters, a study linked to a wing (mitcad#7785).
+mod measured_wing_7785_tests;
+// Guided wingtips, winglets and transitions between panels (mitcad#7785).
+mod wing_7785_tips_tests;
+// Propeller: a hub and equal blades from stations along the radius
+// (mitcad#7254).
+mod propeller_7254_tests;

@@ -79,8 +79,9 @@ double top_at(const Slopes& slopes, double y) {
   return kRidge - std::abs(y) * std::tan((y < 0.0 ? slopes.front : slopes.back) * kDegree);
 }
 
-// The roof with its boss, the boss's seam at `seam` degrees from the ridge.
-TopoDS_Shape roof_with_boss(const Slopes& slopes, double seam) {
+// The roof with its boss, the boss's seam at `seam` degrees from the ridge, its
+// radius `wider` than kBoss.
+TopoDS_Shape roof_with_boss(const Slopes& slopes, double seam, double wider) {
   BRepBuilderAPI_MakePolygon  outline;
   outline.Add(gp_Pnt(-kHalf, -kHalf, 0.0));
   outline.Add(gp_Pnt(-kHalf, kHalf, 0.0));
@@ -92,7 +93,7 @@ TopoDS_Shape roof_with_boss(const Slopes& slopes, double seam) {
     BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(2.0 * kHalf, 0.0, 0.0)).Shape();
   const gp_Dir from(std::cos(seam * kDegree), std::sin(seam * kDegree), 0.0);
   const gp_Ax2 axis(gp_Pnt(0.0, 0.0, 2.0), gp_Dir(0.0, 0.0, 1.0), from);
-  return BRepAlgoAPI_Fuse(roof, BRepPrimAPI_MakeCylinder(axis, kBoss, 33.0).Shape()).Shape();
+  return BRepAlgoAPI_Fuse(roof, BRepPrimAPI_MakeCylinder(axis, kBoss + wider, 33.0).Shape()).Shape();
 }
 
 // The body cut at x = 0 and joined again, the edges left as they are cut.
@@ -143,9 +144,9 @@ TopoDS_Shape dressed(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& f
 
 // The volume the foot's rounding (or chamfer) of `size` adds; 0 where it does
 // not give one valid solid. (A seam between the arcs splits one of them.)
-// `quartered`: each arc in two edges.
-double added(const Slopes& slopes, double seam, double size, bool round, bool quartered = false) {
-  const TopoDS_Shape             whole = roof_with_boss(slopes, seam);
+// `quartered`: each arc in two edges. `wider`: roof_with_boss.
+double added(const Slopes& slopes, double seam, double size, bool round, bool quartered = false, double wider = 0.0) {
+  const TopoDS_Shape             whole = roof_with_boss(slopes, seam, wider);
   const TopoDS_Shape             body  = quartered ? cut_and_joined(whole) : whole;
   const std::vector<TopoDS_Edge> foot = foot_of(body, slopes);
   CHECK(port::valid(body));
@@ -195,6 +196,16 @@ void test_arcs_in_two_edges() {
   const Slopes slopes{3.0, 3.0};
   const double plain = added(slopes, 0.0, 2.0, false);
   CHECK(std::abs(added(slopes, 0.0, 2.0, false, true) - plain) < 2e-5 * plain);
+}
+
+// (Where the line between the two blends turns off near its end hangs on the
+// last digits: the boss's radius moved by them, some of these left a vertex of
+// 0.020, which the unmoved one did on Windows alone, mitcad#7651.)
+void test_radius_moved_by_last_digits() {
+  for (const double wider : {-1e-13, 1e-12, -1e-11, 1e-10, -1e-9}) {
+    const double volume = added({1.0, 1.0}, 0.0, 2.0, true, true, wider);
+    CHECK(std::abs(volume - 107.44136) < 2e-4 * 107.44136);
+  }
 }
 
 void test_rounded_over_a_slight_ridge() {
@@ -312,3 +323,4 @@ MITCAD_PORT_TEST("6953", test_rounded_between_uneven_slopes);
 MITCAD_PORT_TEST("6953", test_one_arc_given_runs_round);
 MITCAD_PORT_TEST("6953", test_fitted_walls_creases_are_no_ridge);
 MITCAD_PORT_TEST("6953", test_chamfered);
+MITCAD_PORT_TEST("6953", test_radius_moved_by_last_digits);

@@ -11,26 +11,37 @@
 //! half has the same numbers. Millimetres and radians.
 
 pub mod checks;
+pub mod controls;
 mod cut;
+pub mod edges;
 pub mod envelope;
 mod fit;
+mod flow;
+mod guided;
+pub mod joints;
 pub mod keys;
 mod law;
 pub mod layout;
+pub mod level;
+pub mod lightening;
+mod loft;
 pub mod measure;
 pub mod openings;
 mod planar;
 mod rake;
 mod refusal;
 pub mod shell;
+pub mod skins;
 pub mod spars;
 pub mod spec;
 mod spline;
 mod tips;
 pub mod wing;
+mod winglet;
 
 pub use refusal::Refusal;
 pub use shell::{Cap, Patch, Piece, Role, Shell};
 pub use spec::*;
 pub use tips::TipAlignment;
 pub use wing::{ChordPoint, Panel, SplitStation, StationPlace, SurfacePoint, Wing};
+pub use winglet::{Winglet, WingletStation};

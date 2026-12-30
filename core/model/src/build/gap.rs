@@ -127,7 +127,7 @@ impl DocState {
         let FeatureDef::DerivedPart(def) = &self.entry(part)?.def else {
             return None;
         };
-        let source = self.library_sources.get(record.source?)?;
+        let source = self.library_sources.get(def.source)?;
         let meta =
             BuildMeta::read_row(source.build.as_ref()?, self.part_row(part).as_deref()).ok()?;
         let id = *def.parameters.get(&meta.length.as_ref()?.parameter)?;

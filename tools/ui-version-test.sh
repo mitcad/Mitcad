@@ -8,9 +8,8 @@
 #      project picker (mitcad#174); the first version has the undo steps'
 #      names as its message, git's author and Mitcad's trailers, and git
 #      status is clean. Without a change Save is disabled (mitcad#1090)
-#      and Ctrl+S records no version; a change of the display state only
-#      (the Origin shown, kept apart in .mitcad/local) is saved without a
-#      version.
+#      and Ctrl+S records no version; what is isolated, which is the
+#      user's own (.mitcad/local), is saved without a version.
 #   2. Autosave writes the changed design to the recovery folder but
 #      records no version and leaves the file. Save with Description
 #      (Ctrl+Alt+S, mitcad#175) records one with the description typed.
@@ -21,8 +20,8 @@
 #      Version builds on it.
 #   4. Project Settings, the author: versions by the name and email there
 #      (the project's repository's) instead of git's.
-#   5. A file renamed outside MitCad: opened, its display state follows,
-#      and Save records the rename as a version of its own, then the change.
+#   5. A file renamed outside MitCad: opened, what is isolated in it
+#      follows, and Save records the rename as a version of its own, then the change.
 #   6. Version History (P12e; each Save above kept a preview): the renamed
 #      file's ten versions newest first with what each changed, the latest
 #      with its preview compared with the one before; an older one compared
@@ -33,6 +32,9 @@
 #      has the restore as a new version, the file is the old version's,
 #      and Save asks nothing after it; Open of an older version as an
 #      untitled design, which Save As keeps in its project (the picker).
+#   7. Hide Origins of a component (mitcad#7679): Save records a version
+#      whose description names it, and a clone of the project, which has no
+#      .mitcad/local, opens with them hidden.
 # Save to Project of files outside projects and the author asked for are in
 # tools/ui-version-save-to-project-test.sh, versions that cannot be recorded
 # in tools/ui-version-preservation-test.sh (mitcad#6064).
@@ -104,7 +106,13 @@ block.mitcad" "the versioned files"
 expect_clean "$PROJECT" "git status is clean"
 expect_git "$PROJECT" "config user.name" "Git Test" "the author in the project's repository"
 
-echo "--- No change, or only the display state: no version"
+# isolate_body: Isolate on Body1's row.
+isolate_body() {
+  ui_step "right-click Body1's row"      ui_click_logged "Browser Root/Bodies/Body1" 3
+  ui_step "choose Isolate"               ui_menu_choose "Isolate"
+}
+
+echo "--- No change, or only Isolate: no version"
 # Save is disabled while nothing changed (mitcad#1090): Ctrl+S does nothing.
 ui_save_state disabled "nothing changed: Save has nothing to do"
 ui_mark
@@ -113,21 +121,21 @@ ui_sync
 no_new_since "Version recorded" "nothing changed: no version"
 no_new_since "Version author dialog" "the author is not asked"
 ui_mark
-ui_step "show the origin"                ui_click_logged "Browser eye Root/Origin"
-ui_expect_new "Visibility Root/Origin: shown" "origin shown"
-# The display state is kept by Save (in .mitcad/local), so Save is enabled.
-ui_save_state enabled "the display state changed: Save has it to keep"
+isolate_body
+ui_expect_new "Isolated body " "the body isolated"
+# Save keeps it (in .mitcad/local), so Save is enabled.
+ui_save_state enabled "something isolated: Save has it to keep"
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
-ui_expect_new "Version unchanged: block.mitcad (v1)" "the display state is not versioned"
-[ -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "no display state in .mitcad/local"
-echo "ok   the display state is kept in .mitcad/local"
+ui_expect_new "Version unchanged: block.mitcad (v1)" "what is isolated is not versioned"
+[ -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "nothing isolated in .mitcad/local"
+echo "ok   what is isolated is kept in .mitcad/local"
 expect_commits "$PROJECT" 2 "still two versions"
 expect_clean "$PROJECT" "git status is clean"
 
 echo "--- Autosave records no version; Save with Description"
 checksum=$(sha256sum "$FILE")
 ui_mark
-ui_step "undo Show Origin (Ctrl+Z)"      ui_key ctrl+z
+ui_step "undo Isolate (Ctrl+Z)"          ui_key ctrl+z
 ui_step "undo the fillet (Ctrl+Z)"       ui_key ctrl+z
 ui_expect_new "Autosaved block.mitcad: " "the change autosaved" 10
 expect_commits "$PROJECT" 2 "autosave recorded no version"
@@ -137,7 +145,7 @@ expect_clean "$PROJECT" "git status is clean"
 ui_mark
 ui_step "save with description (Ctrl+Alt+S)" ui_key ctrl+alt+s
 ui_expect_new "Save with Description dialog: Save block.mitcad: Undo Add Fillet1" \
-  "the dialog offers the automatic message, without the display state's step"
+  "the dialog offers the automatic message, without Isolate's step"
 ui_focus_dialog '^Save with Description$'
 ui_step "type the description's summary" xdotool type --delay 20 "No fillet"
 ui_step "a new line (Enter)"             ui_key Return
@@ -152,8 +160,8 @@ The plate without its rounding.
 Mitcad-Version: $(in_git "$PROJECT" log -1 --format=%B | sed -n 's/^Mitcad-Version: //p')
 Mitcad-Format: 3" "the whole description"
 expect_commits "$PROJECT" 3 "three versions"
-[ ! -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "the default display state is still kept"
-echo "ok   the display state back at its default: nothing kept"
+[ ! -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "something isolated is still kept"
+echo "ok   nothing isolated any more: nothing kept"
 ui_key ctrl+q # exit
 expect_exit "exited"
 
@@ -237,11 +245,11 @@ ui_expect_new "Version author: Settings Author <settings@example.invalid> (git)"
 ui_expect_new "Version recorded: block.mitcad " "recorded"
 expect_git "$PROJECT" "log -1 --format=%an|%ae" "Settings Author|settings@example.invalid" "by the settings' author"
 ui_mark
-ui_step "show the origin"                ui_click_logged "Browser eye Root/Origin"
-ui_save_state enabled "the display state changed: Save has it to keep"
+isolate_body
+ui_save_state enabled "something isolated: Save has it to keep"
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
-ui_expect_new "Version unchanged: block.mitcad" "the display state kept, no version"
-[ -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "no display state in .mitcad/local"
+ui_expect_new "Version unchanged: block.mitcad" "what is isolated kept, no version"
+[ -f "$PROJECT/.mitcad/local/display/block.mitcad.json" ] || ui_fail "nothing isolated in .mitcad/local"
 ui_key ctrl+q # exit
 expect_exit "exited"
 
@@ -253,8 +261,8 @@ ui_start_app --open "$FILE" --set d3=33 --no-native-dialogs
 ui_expect_log "Renamed from block.mitcad: its display state moved along" "the rename is found"
 ui_expect_log "Opened $FILE" "opened"
 [ -f "$PROJECT/.mitcad/local/display/plate.mitcad.json" ] && [ ! -e "$PROJECT/.mitcad/local/display/block.mitcad.json" ] ||
-  ui_fail "the display state did not follow the file"
-echo "ok   the display state followed the file"
+  ui_fail "what is isolated did not follow the file"
+echo "ok   what is isolated followed the file"
 ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_new "Version recorded: plate.mitcad " "recorded"
@@ -406,6 +414,43 @@ ui_expect_new "Version recorded: plate-v11.mitcad " "a file of its own in the pr
 echo "ok   it is v11's design"
 expect_git "$PROJECT" "log -1 --format=%s" "Save plate-v11.mitcad" "recorded"
 expect_clean "$PROJECT" "git status is clean"
+ui_key ctrl+q # exit
+expect_exit "exited"
+
+echo "--- What is hidden is versioned with the design"
+cat > "$WORK/parts.json" << 'EOF'
+[
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"}
+]
+EOF
+"$CLI" run "$WORK/parts.json" --save "$PROJECT/parts.mitcad" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+in_git "$PROJECT" add parts.mitcad
+in_git "$PROJECT" commit -qm "Parts"
+ui_start_app --open "$PROJECT/parts.mitcad" --no-native-dialogs
+ui_expect_log "Opened $PROJECT/parts.mitcad" "opened"
+ui_mark
+ui_step "right-click Part:1's row"       ui_click_logged "Browser Root/Part:1" 3
+ui_step "choose Hide Origins"            ui_menu_choose "In the View" "Hide Origins"
+ui_expect_new "Hide Origins of Part" "its origins hidden"
+ui_save_state enabled "a change of the design"
+ui_step "save (Ctrl+S)"                  ui_key ctrl+s
+ui_expect_new "Version recorded: parts.mitcad " "a version recorded"
+expect_git "$PROJECT" "log -1 --format=%s" "Save parts.mitcad: Hide Origins of Part" "named after what was hidden"
+expect_clean "$PROJECT" "git status is clean"
+ui_key ctrl+q # exit
+expect_exit "exited"
+in_git "$WORK" clone -q "$PROJECT" "$WORK/clone"
+[ ! -e "$WORK/clone/.mitcad/local" ] || ui_fail "the clone has the user's own state"
+ui_start_app --open "$WORK/clone/parts.mitcad" --no-native-dialogs
+ui_expect_log "Opened $WORK/clone/parts.mitcad" "the clone's design opened"
+ui_mark
+ui_step "right-click Part:1's row"       ui_click_logged "Browser Root/Part:1" 3
+ui_expect_new "| Selectable | Show Origins" "the origins are hidden there too"
+ui_step "close the menu (Esc)"           ui_key Escape
 ui_key ctrl+q # exit
 expect_exit "exited"
 

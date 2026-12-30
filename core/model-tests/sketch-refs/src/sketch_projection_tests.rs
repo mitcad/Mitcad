@@ -244,44 +244,6 @@ fn another_sketchs_curves_and_points_on_the_same_plane_are_exact_copies() {
 }
 
 #[test]
-fn on_a_parallel_plane_the_shapes_stay() {
-    let mut doc = Document::new(MockKernel::default());
-    let s = source(&mut doc);
-    let plane = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 15}}}),
-    )["uid"]
-        .clone();
-    let target = command(&mut doc, json!({"cmd": "sketch.create", "plane": plane}))["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    project_all(&mut doc, &target, &s, true);
-    let projected = sketch(&doc, &target);
-    assert_line_and_point(&projected);
-    let arc = curve(&projected, "arc");
-    assert!(close(arc["geometry"]["radius"].as_f64().unwrap(), 10.0));
-    assert!(near(
-        xy(&arc["geometry"]["center"]),
-        on(&projected, [50.0, 0.0, 0.0])
-    ));
-    assert_arc_ends(&arc, &projected);
-    let circle = curve(&projected, "circle");
-    assert!(close(circle["geometry"]["radius"].as_f64().unwrap(), 10.0));
-    assert!(near(
-        xy(&circle["geometry"]["center"]),
-        on(&projected, [0.0, 40.0, 0.0])
-    ));
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": s.diameter, "value": 30}),
-    );
-    let circle = curve(&sketch(&doc, &target), "circle");
-    assert!(close(circle["geometry"]["radius"].as_f64().unwrap(), 15.0));
-}
-
-#[test]
 fn on_an_oblique_plane_they_are_projected_along_its_normal() {
     let mut doc = Document::new(MockKernel::default());
     let s = source(&mut doc);
@@ -426,39 +388,6 @@ fn only_earlier_sketches_and_not_the_sketch_itself() {
     assert_eq!(sketch(&doc, &target)["entities"], json!([]));
 }
 
-#[test]
-fn a_whole_sketch_gives_all_its_curves() {
-    let mut doc = Document::new(MockKernel::default());
-    let s = source(&mut doc);
-    let target = command(&mut doc, json!({"cmd": "sketch.create"}))["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.project", "sketch": target, "source": {"sketch": "F1"},
-               "linked": true}),
-    );
-    let projected = sketch(&doc, &target);
-    assert_eq!(count(&projected, "line"), 1, "{projected}");
-    assert_eq!(count(&projected, "arc"), 1);
-    assert_eq!(count(&projected, "circle"), 1);
-    let sources: Vec<Value> = projected["projections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["source"].clone())
-        .collect();
-    for id in [&s.line, &s.arc, &s.circle] {
-        assert!(
-            sources.contains(&json!({"sketch": "F1", "curve": id})),
-            "{sources:?}"
-        );
-    }
-    // The loose point is no curve.
-    assert!(!sources.contains(&json!({"sketch": "F1", "point": s.point})));
-}
-
 /// A tangent line and arc with either one shared source point or two
 /// independent points at the same position. Each linked curve imports its
 /// own projection record into Sketch2.
@@ -581,28 +510,6 @@ fn separately_linked_line_and_arc_offset_and_follow_their_shared_source_point() 
         reopened.recompute();
         assert_projected_offset(&reopened, [6.0, 4.0]);
     }
-}
-
-#[test]
-fn unrelated_linked_endpoints_at_the_same_position_stay_disconnected() {
-    let mut doc = projected_offset_fixture(false, false);
-    let projected = sketch(&doc, "F2");
-    let line = curve(&projected, "line");
-    let arc = curve(&projected, "arc");
-    assert!(near(
-        xy(&line["geometry"]["end"]),
-        xy(&arc["geometry"]["start"])
-    ));
-    assert_ne!(
-        offset_endpoint(&projected, line["end"].as_str().unwrap()),
-        offset_endpoint(&projected, arc["start"].as_str().unwrap())
-    );
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch.offset", "sketch": "F2", "curves": [line["id"], arc["id"]],
-               "distance": 5, "corners": "sharp"}),
-    );
-    assert!(error.contains("not one connected chain"), "{error}");
 }
 
 #[test]

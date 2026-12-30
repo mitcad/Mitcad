@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The BUILD lists as text (mitcad#1641), tools/ui-build-lists-text-test.sh: three components of one box each beside the root, Bracket (10 x 10 x 10), Plate (20 x 10 x 2) and one with a long name (30 x 10 x 10); 4400 mm3 in all. No BUILD parts: the cut list's own tables are empty and the three are its other components."},
+  {"comment": "The BUILD lists as text (mitcad#1641), tools/ui-scripts/build-lists-text.mitcad-ui: three components of one box each beside the root, Bracket (10 x 10 x 10), Plate (20 x 10 x 2) and one with a long name (30 x 10 x 10); 4400 mm3 in all. No BUILD parts: the cut list's own tables are empty and the three are its other components."},
   {"cmd": "create_component", "name": "Bracket"},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [0, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}},

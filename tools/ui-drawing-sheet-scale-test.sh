@@ -8,7 +8,7 @@
 # the real UI, the input script tools/ui-scripts/drawing-sheet-scale.mitcad-ui
 # on a design that mitcad-cli makes (tools/ui-scripts/drawing-sheet-scale.json:
 # a drawing with one base view at 1:1 and a rectangle in its model space),
-# run twice: in the Docked layout and in the Floating one. A second base view
+# run in the Floating layout (Docked in this test's twin). A second base view
 # and a model space view start at The Sheet's (1:1); one set to 1:2 is
 # labelled SCALE 1:2 until it is back at the sheet's; the first base view set
 # to 1:2 takes both along.
@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-scale.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-scale.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-scale.mitcad-ui
@@ -50,9 +50,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing sheet scale'

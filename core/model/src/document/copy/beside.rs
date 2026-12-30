@@ -790,10 +790,13 @@ impl DocState {
             .collect();
         // View › Show per occurrence, the Display States' too.
         self.lead_shown_scopes(&|path| beside.lead(path));
-        // The Display States' light bulbs and folders (mitcad#6508).
+        // The Display States' light bulbs and folders (mitcad#6508), then
+        // the origins hidden without a choice (mitcad#7679): the folders
+        // copied take the place of a copy's whole entry.
         for saved in &mut self.display_states {
             saved.keep_for_copy(beside.copy, beside.components);
         }
+        self.copy_saved_origins(beside.components);
         // Simulation studies (mitcad#6512).
         self.follow_studies(&beside.standing.studies, &|about, names, path| {
             let seen = beside.seen(root, Some(&*path), about);

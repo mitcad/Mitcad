@@ -61,9 +61,14 @@ endif()
 
 # Runs mitcad-cli run with ARGN, its features' and script steps' times of 1 s
 # or more printed (slow-steps.cmake, mitcad#6052) and its whole standard error
-# and output in WORK/steps-<name>.log.
+# and output in WORK/steps-<name>.log, with a line per boolean
+# (MITCAD_BOOLEAN_TRACE) that names its shapes in WORK/booleans
+# (MITCAD_BOOLEAN_DUMP): the last cut of Weld1 there is its bead
+# (mitcad#7449).
 function(timed_run name)
   mitcad_slow_steps_env(traced)
+  file(MAKE_DIRECTORY "${WORK}/booleans")
+  list(APPEND traced MITCAD_BOOLEAN_TRACE=1 "MITCAD_BOOLEAN_DUMP=${WORK}/booleans")
   set(log "${WORK}/steps-${name}.log")
   string(TIMESTAMP began "%s" UTC)
   execute_process(COMMAND ${traced} "${CLI}" run ${ARGN} --timings

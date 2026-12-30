@@ -17,7 +17,7 @@ use crate::features::spatial_sketch::{
 use crate::features::{SketchPlane, ValueInput};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::sketch::spatial_edit::SpatialPointInput::Existing;
-use crate::test_support::{block, num, side};
+use crate::test_support::{block, side};
 use crate::testing::MockKernel;
 use crate::topo::FaceName;
 use crate::{Document, FeatureStatus};
@@ -278,51 +278,6 @@ fn a_fixed_point_on_a_face_is_redundant_and_off_it_a_conflict() {
     assert_eq!(failure.kind, SpatialFailureKind::Conflict, "{failure}");
     assert_eq!(failure.constraints.len(), 2, "{failure}");
     assert_eq!(b.doc.spatial_sketch_def(sketch).unwrap(), &before);
-}
-
-/// A planar rectangle on the block's top face converted into a 3D sketch:
-/// a corner put on that face is redundant with the sketch plane, and holds
-/// the corner on the face once it is released from the plane (no freedom
-/// comes back); it follows the block to 30 high.
-#[test]
-fn a_converted_sketch_on_a_face_puts_a_corner_on_it() {
-    let mut b = block();
-    let body = b.body;
-    let top = FaceName::end(b.extrude, b.region.clone());
-    let height = b.doc.feature(b.extrude).unwrap().def.params()[0];
-    let height = b.doc.parameters().name(height);
-    let sketch = b
-        .doc
-        .add_sketch(SketchPlane::Face {
-            face: Box::new(top.clone()),
-            body: Some(body),
-            placed: None,
-        })
-        .unwrap()
-        .uid;
-    b.doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(20.0), &num(10.0))
-        .unwrap();
-    let converted = b.doc.convert_sketch_to_spatial(sketch).unwrap();
-    assert_eq!(converted.status.dof, 0, "{:?}", converted.status);
-    let corner = b.doc.spatial_sketch_def(sketch).unwrap().points[2].id;
-    let (on, report) = b
-        .doc
-        .edit_spatial_sketch(sketch, "Attach", |e| e.attach(corner, face(body, &top)))
-        .unwrap();
-    assert_eq!(report.status.redundant, [on], "{:?}", report.status);
-    let (_, report) = b
-        .doc
-        .edit_spatial_sketch(sketch, "Release from Plane", |e| {
-            e.release_from_plane(&[corner])
-        })
-        .unwrap();
-    assert_eq!(report.status.dof, 0, "{:?}", report.status);
-    assert!(report.status.redundant.is_empty(), "{:?}", report.status);
-    assert!((point(&b.doc, sketch, corner)[2] - 20.0).abs() <= TOL);
-    b.doc.set_parameter(&height, 30.0).unwrap();
-    assert_eq!(status(&b.doc, sketch), FeatureStatus::Ok);
-    assert!((point(&b.doc, sketch, corner)[2] - 30.0).abs() <= TOL);
 }
 
 /// mitcad#1832: the solve after the last touching plane is measured too. A

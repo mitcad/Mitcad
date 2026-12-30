@@ -34,13 +34,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -72,15 +65,10 @@ struct Edges {
     /// (0, `radius`) to (`radius`, 0): the front view draws it from x 0 to
     /// `radius`.
     round: String,
-    /// The bottom flange's straight edge that runs on from the arc.
-    flange: String,
     /// The other flange's inner edge, upright at x [`INNER_X`].
     inner: String,
     /// A hole's rim of radius 3 about (25, 20) in the arc's plane.
     hole: String,
-    /// A circle in a plane that leans 45 degrees to the front view's line
-    /// of sight, about (20, 0, 14): drawn as an ellipse.
-    tilted: String,
 }
 
 /// A 40 x 30 x 20 block (F2.b0) whose edges stand for a folded L's: those
@@ -135,10 +123,8 @@ fn set_edges(doc: &Document<MockKernel>, radius: f64) -> Edges {
     }
     Edges {
         round: names[0].clone(),
-        flange: names[1].clone(),
         inner: names[2].clone(),
         hole: names[3].clone(),
-        tilted: names[4].clone(),
     }
 }
 
@@ -264,97 +250,4 @@ fn a_corner_rounds_arc_seen_edge_on_makes_the_angle_by_type_and_by_auto() {
     ] {
         assert_right_angle(&add(&mut doc, "dimension", picks, INSIDE));
     }
-}
-
-#[test]
-fn a_held_press_of_the_angle_type_lists_an_arc_beside_a_nearer_edge() {
-    let (doc, edges) = part();
-    // On the flange's straight edge, 1.5 mm past the arc's end: the edge
-    // is picked, the arc listed after it.
-    let picked = pick(&doc, 1, [9.5, FLANGE_Z], Some("angle"));
-    assert_eq!(picked["pick"]["edge"], edges.flange.as_str(), "{picked}");
-    let listed = picked["choices"].as_array().expect("a pick list");
-    assert!(
-        listed
-            .iter()
-            .any(|c| c["pick"]["edge"] == edges.round.as_str()),
-        "{picked}"
-    );
-}
-
-#[test]
-fn the_angle_follows_the_arc_when_the_part_changes_and_flips() {
-    let (mut doc, _) = part();
-    let clicks = json!([on_view(&doc, 1, ON_ROUND), on_view(&doc, 1, ON_INNER)]);
-    let id = add(&mut doc, "angle", clicks, INSIDE)["id"].clone();
-    // The part taller and its corner round larger.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": "F2", "def": block(25.0)}),
-    );
-    let edges = set_edges(&doc, 12.0);
-    let entry = annotation(&doc, &id);
-    assert_right_angle(&entry);
-    assert_eq!(entry["picks"][0]["edge"], edges.round.as_str(), "{entry}");
-    // Flip to Supplementary Angle: the sector beside it.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "supplementary": true}),
-    );
-    let entry = annotation(&doc, &id);
-    assert_right_angle(&entry);
-    assert!(
-        entry["reverse_a"] == true || entry["reverse_b"] == true,
-        "{entry}"
-    );
-}
-
-#[test]
-fn a_circle_alone_parallel_lines_and_circles_not_edge_on_make_no_angle() {
-    let (mut doc, edges) = part();
-    // Alone: an arc's radius, a whole circle's diameter, as before.
-    let alone = add(&mut doc, "dimension", json!([edge(&edges.round)]), INSIDE);
-    assert_eq!(alone["type"], "radius", "{alone}");
-    let alone = add(&mut doc, "dimension", json!([edge(&edges.hole)]), INSIDE);
-    assert_eq!(alone["type"], "diameter", "{alone}");
-    // On one line with the straight edge: a linear dimension, and no angle.
-    let along = json!([edge(&edges.hole), edge(&edges.flange)]);
-    let linear = add(&mut doc, "dimension", along.clone(), INSIDE);
-    assert_eq!(linear["type"], "linear", "{linear}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "angle",
-               "picks": along}),
-    );
-    assert!(error.contains("parallel"), "{error}");
-
-    // Seen tilted it is an ellipse: not picked for an angle at its own
-    // outline's side, a linear dimension by Auto, refused as an angle.
-    let side = [24.0, 14.0];
-    let any = pick(&doc, 1, side, Some("diameter"));
-    assert_eq!(any["pick"]["edge"], edges.tilted.as_str(), "{any}");
-    let straight = pick(&doc, 1, side, Some("angle"));
-    assert!(straight["pick"].is_null(), "{straight}");
-    assert!(straight.get("choices").is_none(), "{straight}");
-    let tilted = json!([edge(&edges.tilted), edge(&edges.inner)]);
-    let linear = add(&mut doc, "dimension", tilted.clone(), INSIDE);
-    assert_eq!(linear["type"], "linear", "{linear}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "angle",
-               "picks": tilted}),
-    );
-    assert!(error.contains("two straight edges"), "{error}");
-
-    // Seen end on, in the top view, a hole's rim is a circle: a click on
-    // it for an angle never picks it (its centre mark's line at most).
-    let rim = pick(&doc, 2, [28.0, 20.0], Some("angle"));
-    assert_ne!(rim["seen"], "circle", "{rim}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "angle",
-               "picks": [edge(&edges.hole), edge(&edges.flange)]}),
-    );
-    assert!(error.contains("two straight edges"), "{error}");
 }

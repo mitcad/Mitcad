@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::sketch::{SketchPlane, topo_features};
 use super::spatial_sketch::{SpatialSource, sources_of, sources_of_mut};
-use super::{FeatureDef, LoftSectionDef, PatternBoundary};
+use super::{FeatureDef, GeomRef, LoftSectionDef, PatternBoundary, References};
 use crate::datum::OriginDatum;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::links::OccurrenceLink;
@@ -133,6 +133,13 @@ pub(crate) fn plane_features(plane: &SketchPlane) -> BTreeSet<FeatureUid> {
 
 fn plane_key(plane: &SketchPlane) -> LinkKey {
     LinkKey::Geometry(plane_features(plane))
+}
+
+/// Any geometry a feature refers to.
+fn geometry_key(geometry: &GeomRef) -> LinkKey {
+    let mut references = References::default();
+    geometry.add_to(&mut references);
+    LinkKey::Geometry(references.features)
 }
 
 fn projection_key(projection: &Projection) -> LinkKey {
@@ -342,6 +349,17 @@ macro_rules! link_places {
                 bodies!(d.links);
                 out.extend($one(Reference, LinkKey::Body(d.other), d.other_link.$get()));
             }
+            // A frame plate's members and its level's plane, a plate cut's
+            // members and those a coped end meets (mitcad#7286).
+            D::FramePlate(d) => {
+                bodies!(d.links);
+                if let Some(plane) = &d.plane {
+                    let key = geometry_key(plane);
+                    out.extend($one(Reference, key, d.plane_link.$get()));
+                }
+            }
+            D::PlateCut(d) => bodies!(d.links),
+            D::Cope(d) => bodies!(d.links),
             D::ReferenceFaces(d) => {
                 let kind = if d.detached.is_some() { Remembered } else { Reference };
                 for source in d.sources.$iter() {
@@ -369,6 +387,7 @@ macro_rules! link_places {
             D::Tube(d) => bodies!(d.links),
             // Placed as they are (mitcad#6185).
             D::Wing(d) => bodies!(d.links),
+            D::Propeller(d) => bodies!(d.links),
             // No links.
             D::Align(_)
             | D::AsBuiltJoint(_)
@@ -500,7 +519,9 @@ macro_rules! link_places {
             | D::Web(_)
             | D::WingStructure(_)
             | D::WoodJoint(_)
-            | D::WrapBody(_) => {}
+            | D::WrapBody(_)
+            | D::LinearDimension(_)
+            | D::RadialDimension(_) => {}
         }
         out
     }};

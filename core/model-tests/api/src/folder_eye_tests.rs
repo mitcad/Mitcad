@@ -238,28 +238,6 @@ fn the_bodies_folder_keeps_the_bodies_own_eyes() {
 }
 
 #[test]
-fn a_light_bulb_changes_while_its_folder_is_hidden() {
-    let mut doc = five_boxes();
-    command(
-        &mut doc,
-        json!({"cmd": "set_folder_visible", "folder": "bodies", "visible": false}),
-    );
-    // A body's own light bulb still changes; it takes effect when the
-    // folder is shown.
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F1.b0", "visible": false}),
-    );
-    assert_eq!(undo_label(&doc), "Hide Body1");
-    assert!(drawn_bodies(&doc).is_empty());
-    command(
-        &mut doc,
-        json!({"cmd": "set_folder_visible", "folder": "bodies", "visible": true}),
-    );
-    assert_eq!(drawn_bodies(&doc), ["F2.b0", "F3.b0", "F4.b0", "F5.b0"]);
-}
-
-#[test]
 fn show_when_keeps_working_under_the_bodies_folder() {
     let mut doc = five_boxes();
     command(

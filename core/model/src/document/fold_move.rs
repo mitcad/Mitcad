@@ -68,7 +68,8 @@ fn uses_place(
     if let Some(scope) = def.active_cut_scope() {
         let bounded = match def {
             FeatureDef::Extrude(extrude) => extrude.to_next(),
-            FeatureDef::Hole(_) => true,
+            // (A mount's reads only what its scope names, mitcad#6892.)
+            FeatureDef::Hole(_) => !scope.follows,
             _ => false,
         };
         return scope.uses_place(assembly, bounded, reads, uid);

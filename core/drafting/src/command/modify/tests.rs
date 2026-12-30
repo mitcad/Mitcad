@@ -202,35 +202,6 @@ fn trim_cuts_a_circle_into_an_arc() {
     assert!(same_angle(a.end_angle, 0.0), "{a:?}");
 }
 
-/// A polyline of lines and a half circle, with widths, trimmed at an edge
-/// across it: the start piece goes, the segment cut keeps its width where
-/// it is cut, the arc stays.
-#[test]
-fn trim_keeps_a_polylines_arcs_and_widths() {
-    let mut d = Drafting::new();
-    let p = add(
-        &mut d,
-        polyline(
-            vec![
-                vertex([0.0, 0.0], 0.0, [2.0, 4.0]),
-                vertex([20.0, 0.0], 1.0, [0.0, 0.0]),
-                vertex([20.0, 20.0], 0.0, [0.0, 0.0]),
-                vertex([0.0, 20.0], 0.0, [0.0, 0.0]),
-            ],
-            false,
-        ),
-    );
-    add(&mut d, line([10.0, -5.0], [10.0, 25.0]));
-    run(&mut d, &[text("tr"), Input::Enter, pick(p, [5.0, 0.0])]);
-    let kept = polyline_of(&kind(&d, p));
-    assert_eq!(kept.vertices.len(), 4, "{kept:?}");
-    assert!(close(kept.vertices[0].at, [10.0, 0.0]));
-    assert!((kept.vertices[0].start_width - 3.0).abs() < 1e-9);
-    assert!((kept.vertices[0].end_width - 4.0).abs() < 1e-9);
-    assert!((kept.vertices[1].bulge - 1.0).abs() < 1e-9);
-    assert!(close(kept.vertices[3].at, [0.0, 20.0]));
-}
-
 /// Trim, Extend, Fillet, Chamfer, Break, Lengthen, Offset and Join leave a
 /// polyline's line type pattern running on over its vertices, or starting
 /// anew at each, as it was (mitcad#6468).

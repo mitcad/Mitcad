@@ -29,8 +29,7 @@
 # its edges and of its seam at +X, and on its outer circle (radius 141.637,
 # z = 40); the pointer waits before the disc, on the background, or with the
 # half there shown on the small disc inside the groove.
-# Run by tools/ui-section-selected-face-test.sh (Linux) and
-# tools/ui-windows-section-selected-face-test.ps1 (Windows).
+# Run by tools/ui-section-selected-face-test.sh (Linux).
 wait-idle 60
 expect-ever '^Section caps: [1-9][0-9]* face' 60
 command view.home

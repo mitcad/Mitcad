@@ -3,13 +3,11 @@
 # check-all sources: app/commands/SweepCommands.cpp core/model/src/features/isoparametric_curve.rs geometry/src/iso_curve.cpp app/framework/ModelShapes.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/isoparametric-curve.mitcad-ui tools/ui-scripts/isoparametric-curve.json
 # Isoparametric Curve (mitcad#2522) through the real UI: the shared input
-# script tools/ui-scripts/isoparametric-curve.mitcad-ui (also run by
-# tools/ui-windows-isoparametric-curve-test.ps1 and
-# tools/ui-macos-isoparametric-curve-test.sh) on a cylinder that mitcad-cli
-# makes (tools/ui-scripts/isoparametric-curve.json). The u curve through
-# the clicked side face, a line along the axis; three v curves evenly
-# spaced; the cylinder made taller and the first curve following it; the
-# first curve reopened with its point.
+# script tools/ui-scripts/isoparametric-curve.mitcad-ui on a cylinder that
+# mitcad-cli makes (tools/ui-scripts/isoparametric-curve.json). The u curve
+# through the clicked side face, a line along the axis; three v curves evenly
+# spaced; the cylinder made taller and the first curve following it; the first
+# curve reopened with its point.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-isoparametric-curve-test.sh
@@ -19,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-isoparametric-curve.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-isoparametric-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/isoparametric-curve.mitcad-ui

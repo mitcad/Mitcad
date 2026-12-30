@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# The design that wood-beech.mitcad-ui saved (mitcad#7578), opened again by
+# tools/ui-wood-beech-test.sh: Body1 has its beech, its mass and its texture
+# along its longer side, Body2 is steel in the beech's look with its own
+# grain along y.
+expect-ever 'View area'
+wait-idle
+expect-ever '^View textured body F1\.b0: 1 textured looks, grain offset ' 60
+expect-never '^View textured body F1\.b0: grain along '
+expect-ever '^View textured body F2\.b0: 1 textured looks, grain offset ' 60
+expect-ever '^View textured body F2\.b0: grain along -?0\.000 -?1\.000 -?0\.000$' 60
+expect-model-text '{"query":"properties","bodies":["F1.b0"]}' 'bodies.0.mass' '^2[.]726(4|39999)'
+expect-model-text '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.mass' '^30[.]14(4|39999)'
+expect-model-text '{"query":"bodies"}' '1.appearance' '^wood_beech$'
+expect-never 'Recompute failed|Texture request'

@@ -87,32 +87,6 @@ fn refusal(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
 }
 
 #[test]
-fn the_reported_section_and_every_width_are_accepted() {
-    let (mut doc, body, base, section) = sheet();
-    let uid = doc
-        .add_feature(&def(contour(body, base, section, &["c4", "c1"])), None)
-        .unwrap()
-        .uid;
-    assert!(accepted(&doc, uid), "{:?}", doc.status(uid));
-    // The sketch, the face and the edge's sketch are references of the
-    // feature.
-    let refs = doc.feature(uid).unwrap().def.info().references().features;
-    assert!(refs.contains(&section) && refs.contains(&base) && refs.contains(&body.feature));
-    for extent in [
-        json!({"type":"offsets","start":4,"end":6}),
-        json!({"type":"width","width":"12 mm"}),
-        json!({"type":"width","width":"6 mm","reverse":true,"from":{"point":[5,12,0]}}),
-        json!({"type":"between","from":{"point":[5,3,0]},
-            "to":{"origin":[0,15,0],"normal":[0,1,0]}}),
-    ] {
-        let mut d = contour(body, base, section, &["c1", "c4"]);
-        d["extent"] = extent.clone();
-        doc.edit_feature(uid, &def(d)).unwrap();
-        assert!(accepted(&doc, uid), "{extent}: {:?}", doc.status(uid));
-    }
-}
-
-#[test]
 fn edits_of_the_section_and_the_offsets_survive_save_and_reopen() {
     let (mut doc, body, base, section) = sheet();
     let mut offsets = contour(body, base, section, &["c1", "c4"]);

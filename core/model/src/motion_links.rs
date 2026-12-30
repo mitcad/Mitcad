@@ -158,7 +158,7 @@ impl<R: Resolver, F: FnMut(ComponentUid) -> R> LinkGeo<'_, R, F> {
         let radius = match geometry {
             GeomRef::Face { body, face } => {
                 let shape = r.shape(*body)?;
-                let face = crate::features::renamed::face_for(&mut r, &shape, face)?;
+                let face = crate::features::renamed::face_for(&mut r, (*body, &shape), face)?;
                 match r.kernel().face_geometry(&shape, &face).map_err(|e| {
                     crate::notice::about_place(
                         crate::notice::NoticePlace::face(face.to_string()),
@@ -179,7 +179,7 @@ impl<R: Resolver, F: FnMut(ComponentUid) -> R> LinkGeo<'_, R, F> {
             }
             GeomRef::Edge { body, edge } => {
                 let shape = r.shape(*body)?;
-                let edge = crate::features::renamed::edge_for(&mut r, &shape, edge)?;
+                let edge = crate::features::renamed::edge_for(&mut r, (*body, &shape), edge)?;
                 match r.kernel().edge_geometry(&shape, &edge).map_err(|e| {
                     crate::notice::about_place(
                         crate::notice::NoticePlace::edge(edge.to_string()),
@@ -280,7 +280,7 @@ impl<R: Resolver, F: FnMut(ComponentUid) -> R> LinkGeo<'_, R, F> {
             }
             GeomRef::Face { body, face } => {
                 let shape = r.shape(*body)?;
-                let face = crate::features::renamed::face_for(&mut r, &shape, face)?;
+                let face = crate::features::renamed::face_for(&mut r, (*body, &shape), face)?;
                 let curves = r
                     .kernel()
                     .curves_of(&shape, &TopoName::Face(face.clone()))
@@ -876,6 +876,7 @@ pub(crate) fn apply<K: Kernel>(
         let datums = &done.datums;
         let sketches = &done.sketches;
         let history = &done.results;
+        let sheets = &done.sheets;
         let mut geo = LinkGeo {
             assembly: &state.assembly,
             component,
@@ -890,6 +891,7 @@ pub(crate) fn apply<K: Kernel>(
                 sketches,
                 features: &state.features,
                 history,
+                sheets,
                 renamed: Vec::new(),
             },
         };

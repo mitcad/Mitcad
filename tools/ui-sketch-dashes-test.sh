@@ -33,7 +33,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-sketch-dashes.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-dashes.XXXXXX") || exit 2
 FILE=$WORK/dashes.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

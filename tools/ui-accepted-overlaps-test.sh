@@ -4,13 +4,14 @@
 # check-all sources: app/framework/ResultRows.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
 # check-all sources: core/model/src/document/accepted_overlaps.rs core/model-leaves/src/overlap_extent.rs
 # check-all sources: core/model-api/src/accepted_overlaps.rs core/model-api/src/analysis.rs
+# check-all sources: app/MainWindowPanelHelp.cpp
 # check-all sources: tools/ui-scripts/accepted-overlaps.json tools/ui-scripts/accepted-overlaps.mitcad-ui
 # Overlaps accepted in the Interference panel (mitcad#7242), through the real
-# UI: the shared steps tools/ui-scripts/accepted-overlaps.mitcad-ui (also run
-# by tools/ui-windows-accepted-overlaps-test.ps1 and
-# tools/ui-macos-accepted-overlaps-test.sh) on the four blocks mitcad-cli
-# makes of tools/ui-scripts/accepted-overlaps.json. A pin's overlap accepted
-# with a note by the button under the rows, the group Accepted opened,
+# UI: the steps tools/ui-scripts/accepted-overlaps.mitcad-ui on the four
+# blocks mitcad-cli makes of tools/ui-scripts/accepted-overlaps.json. First a pair accepted and
+# no longer accepted from the keyboard alone (mitcad#7579). Then a pin's
+# overlap accepted with a note by the button under the rows, the group
+# Accepted opened,
 # another pair accepted by its context menu, the pin's pair listed again as
 # Grown once it goes deeper, accepted by wider limits, and Stop Accepting;
 # saved (checked in the file here). The pictures of the panel, light and
@@ -25,6 +26,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-accepted-overlaps
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
@@ -50,6 +53,7 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the driver failed"; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'TestDriver: done' 'the shared steps'
 ui_expect_log 'Panel Interference result command Accept Overlap…: Body1 × Body2' 'accepted by the button'
+ui_expect_log 'Panel Interference result command Stop Accepting: 1 Body1 × Body2' 'no longer accepted, from the keyboard'
 ui_expect_log 'Inspect Interference: Body1 x Body2: 600 (grown, accepted 400)' 'the pin deeper: grown'
 ui_expect_log 'Panel Interference result command Stop Accepting: 1 Body3 × Body4' 'no longer accepted'
 jq -e '.accepted_overlaps | length == 1 and .[0].note == "H7/p6 press fit"

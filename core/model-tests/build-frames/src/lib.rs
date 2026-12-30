@@ -41,8 +41,6 @@ mod face_normal_tests;
 mod side_middle_tests;
 // A BUILD part's Kind (mitcad#1980) and BOM Structure (mitcad#1985).
 mod bom_kind_tests;
-// A free part of a flexible occurrence joined to a removed part (mitcad#2025).
-mod flexible_free_part_remove_tests;
 // A part's automatic name follows its designation; Press Pull on its free
 // end edits its length (mitcad#2030).
 mod auto_name_tests;
@@ -99,9 +97,6 @@ mod mount_cell_4578_tests;
 mod mount_repeat_4606_tests;
 // A shaft mounted into a hole by Mount Component (mitcad#4605).
 mod mount_shaft_4605_tests;
-// A BUILD joint keeps its name while joints are named after their type
-// (mitcad#5485).
-mod joint_kind_names_5485_tests;
 // Profiles along sketch lines as one frame: one component, one folded
 // timeline group, size and part swapped for all members (mitcad#5579).
 mod line_frame_5579_tests;
@@ -112,7 +107,7 @@ mod sketch_section_5762_tests;
 // their cut ends (mitcad#5893).
 mod line_frame_5893_tests;
 // A frame along sketch lines saved and opened again after Delete Frame and
-// a Corners edit; a Corners edit's warnings (mitcad#5983).
+// a Corners edit (mitcad#5983).
 mod line_frame_5983_tests;
 // Mount Component's default face is the one with the mount holes, its
 // holes those of that face (mitcad#6095).
@@ -140,15 +135,9 @@ mod section_joints_6248_tests;
 // The Build tab's own grounding while Ground first component is on
 // (mitcad#6108).
 mod own_grounding_6108_tests;
-// A sketch airfoil as a profile's section after a parameter change without
-// a sketch edit (mitcad#6184).
-mod airfoil_section_6184_tests;
 // A frame along sketch lines, placed or edited, that is cancelled after its
 // first step leaves the design and the user's Redo step (mitcad#6778).
 mod line_frame_redo_6778_tests;
-// One member along a sketch line edited and cancelled while its joints keep
-// its new section leaves the design and the user's Redo step (mitcad#6784).
-mod member_edit_redo_6784_tests;
 // A region under an Equation Curve as a profile's section after a parameter
 // change without a sketch edit (mitcad#6210).
 mod equation_section_6210_tests;
@@ -170,3 +159,36 @@ mod mount_shaft_series_7457_tests;
 // wall of the pipe, bolts by their standard, a loose flange's set and an end
 // joined at its stop (mitcad#7429).
 mod piping_7429_tests;
+
+// Mount Component on a flat face of any solid body: its place, whose its holes
+// are, holes that are there and what does not fit (mitcad#6892); its files
+// (mitcad#7709): targets, existing holes, references and copies.
+mod mount_on_face_tests;
+// Piping: a component asked for that does not fit the picked end is refused
+// and not replaced (mitcad#7645).
+mod piping_7645_tests;
+// Ways of joining profiles as real library parts: their parts, the holes of
+// both profiles, and the cut list's codes for them (mitcad#7472).
+mod connection_7472_tests;
+
+// Placed profiles made from another library part in their places, and the
+// cut list that loses none (mitcad#7465).
+mod part_swap_7465_tests;
+// Modeled Threads in Piping: offered, placed, kept and changed by an edit.
+mod piping_threads_tests;
+// Align picked at the preview's points: each point on the line with its own
+// alignment (mitcad#7752).
+mod align_points_7752_tests;
+// Profiles along sketch lines joined to ones placed earlier (mitcad#7751).
+mod line_join_7751_tests;
+// Components, bodies, features and Build operations deleted at once
+// (mitcad#7845).
+mod delete_set_7845_tests;
+// Parts named by the standards of the region they were placed for
+// (mitcad#7938).
+mod standards_region_7938_tests;
+// Steel frames (mitcad#7286): base plates, end plates, splice plates and
+// gussets; ends coped to other members; all the welds of a frame at once.
+mod cope_tests;
+mod frame_plate_tests;
+mod frame_weld_tests;

@@ -763,6 +763,60 @@ void foldersTests() {
   }
 }
 
+// Folders of the Sketches and Construction folders (mitcad#7754): Airfoil
+// (F2) and Tip (F4) in the sketches' folder Wing, Outline (F1) in none, the
+// plane Rib (F3) in the construction folder Wing; Tip in the construction
+// set Guides, whose row lists it alone. A folder's eye is off and its row
+// greyed while nothing it lists is shown.
+void featureFoldersTests() {
+  DocumentSnapshot snapshot;
+  snapshot.components.append(component(QStringLiteral("C0"), QStringLiteral("Root"), QString()));
+  snapshot.components.first().bodies.clear();
+  snapshot.activeComponent = QStringLiteral("C0");
+  const char* const features[][4] = {{"F1", "Outline", "sketch", ""},
+                                     {"F2", "Airfoil", "sketch", "Wing"},
+                                     {"F3", "Rib", "construction_plane", "Wing"},
+                                     {"F4", "Tip", "sketch", "Wing"}};
+  for (const auto& entry : features) {
+    DocumentSnapshot::Feature made;
+    made.uid = QString::fromLatin1(entry[0]);
+    made.name = QString::fromLatin1(entry[1]);
+    made.type = QString::fromLatin1(entry[2]);
+    made.folder = QString::fromLatin1(entry[3]);
+    made.component = QStringLiteral("C0");
+    made.status = QStringLiteral("ok");
+    made.index = static_cast<int>(snapshot.features.size());
+    snapshot.featureShown.insert(made.uid, made.uid != QStringLiteral("F2"));
+    snapshot.featureIndex.insert(made.uid, snapshot.features.size());
+    snapshot.features.append(made);
+  }
+  snapshot.constructionSets = QJsonArray{QJsonObject{
+      {QStringLiteral("name"), QStringLiteral("Guides")},
+      {QStringLiteral("component"), QStringLiteral("C0")},
+      {QStringLiteral("active"), false},
+      {QStringLiteral("members"), QJsonArray{QJsonObject{{QStringLiteral("feature"), QStringLiteral("F4")},
+                                                         {QStringLiteral("name"), QStringLiteral("Tip")}}}}}};
+  BrowserPanel panel;
+  panel.rebuild(snapshot, false);
+  QStringList paths;
+  QHash<QString, BrowserPanel::PresentationRow> rows;
+  for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+    rows.insert(row.node.path, row);
+    if (row.node.type == BrowserNode::Type::Sketch || row.node.type == BrowserNode::Type::Datum ||
+        row.node.type == BrowserNode::Type::SketchFolder || row.node.type == BrowserNode::Type::ConstructionFolder) {
+      paths << row.node.path;
+    }
+  }
+  CHECK(paths == QStringList({QStringLiteral("Root/Guides/Tip"), QStringLiteral("Root/Sketches/Wing"),
+                              QStringLiteral("Root/Sketches/Wing/Airfoil"), QStringLiteral("Root/Sketches/Outline"),
+                              QStringLiteral("Root/Construction/Wing"), QStringLiteral("Root/Construction/Wing/Rib")}));
+  // Airfoil is hidden, and Tip, shown, is not listed in the folder.
+  const BrowserPanel::PresentationRow sketches = rows.value(QStringLiteral("Root/Sketches/Wing"));
+  CHECK(!sketches.eyeOn && sketches.tone == QStringLiteral("dimmed") && !sketches.expanded);
+  const BrowserPanel::PresentationRow planes = rows.value(QStringLiteral("Root/Construction/Wing"));
+  CHECK(planes.eyeOn && planes.tone.isEmpty());
+}
+
 // The rows in the model's order of the occurrences (mitcad#2104): after a
 // reorder, Panel:1 before Rail:1 in Frame and Post:1 after them; Frame
 // keeps its place before the rows in no folder.
@@ -878,6 +932,7 @@ int browserRolesTests() {
   annotationsFolderEyeTests();
   originsFolderEyeTests();
   foldersTests();
+  featureFoldersTests();
   reorderedRowsTests();
   camReasonTests();
   return failures;

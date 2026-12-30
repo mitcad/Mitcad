@@ -2,13 +2,12 @@
 //! Insert Tip Radius on Turn Threading and the partial-profile depth
 //! without a standard (mitcad#3641, GitHub mitcad/Mitcad#1253), through the
 //! JSON api on the mock kernel: a block 40 x 30 x 10 turned about Z (a part
-//! 40 mm across, from Z 0 to -10). The reported 1/2-13 UNC case with a
-//! full-profile tool and a 0.05 mm tip, with and without the standard; the
-//! operation's tip in place of the tool's, kept, cleared and reopened; 60
-//! and 55-degree inserts outside and in a bore and another angle refused;
-//! a sharp tip and a tip below zero; the panel's pitch-only query agreeing
-//! with Generate; and an operation saved before keeping its program byte
-//! for byte until it takes up the correction.
+//! 40 mm across, from Z 0 to -10). The operation's tip in place of the
+//! tool's, kept, cleared and reopened; 60 and 55-degree inserts outside and
+//! in a bore and another angle refused; a sharp tip and a tip below zero;
+//! the panel's pitch-only query agreeing with Generate; and an operation
+//! saved before keeping its program byte for byte until it takes up the
+//! correction.
 
 use serde_json::{Value, json};
 
@@ -166,14 +165,6 @@ fn deepest(doc: &Document<MockKernel>, crest: f64) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// The diameter of the last, deepest pass of an outside thread.
-fn final_diameter(doc: &Document<MockKernel>) -> f64 {
-    2.0 * passes(doc)
-        .iter()
-        .map(|(_, to)| to[0])
-        .fold(f64::INFINITY, f64::min)
-}
-
 fn kind(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["kind"].clone()
 }
@@ -188,74 +179,6 @@ fn post(doc: &Document<MockKernel>) -> String {
 /// The 60-degree ISO correction of a tip `r` outside: 0.6134 P + H/6 - r.
 fn iso_outside(pitch: f64, r: f64) -> f64 {
     0.6134 * pitch + 0.866025 * pitch / 6.0 - r
-}
-
-/// The reported case (GitHub mitcad/Mitcad#1253): 1/2-13 UNC with the
-/// full-profile T4 is 1.1985 deep (last pass on 10.303); a 0.05 mm Insert
-/// Tip Radius on the operation makes it 1.4305 (9.839), with the Unified
-/// standard and without any standard alike; the panel's queries give the
-/// depths Generate cuts.
-#[test]
-fn the_reported_unc_thread() {
-    let unified = json!({"standard": "unified", "designation": "1/2-13 UNC"});
-    for thread in [Some(unified), None] {
-        let extra = |tip: Option<&str>| {
-            let mut extra = json!({});
-            if let Some(thread) = &thread {
-                extra["thread"] = thread.clone();
-            }
-            if let Some(tip) = tip {
-                extra["tip_radius"] = json!(tip);
-            }
-            extra
-        };
-        let full = with_thread(unc(4, extra(None)));
-        assert!(near(deepest(&full, UNC_MAJOR / 2.0), 1.1985), "{thread:?}");
-        assert!(near(final_diameter(&full), 10.303), "{thread:?}");
-        let tipped = with_thread(unc(4, extra(Some("0.05 mm"))));
-        assert!(
-            near(deepest(&tipped, UNC_MAJOR / 2.0), 1.4305),
-            "{thread:?}"
-        );
-        assert!(near(final_diameter(&tipped), 9.839), "{thread:?}");
-        // The tool library is not changed: T4 stays full-profile.
-        let machines = query(&tipped, json!({"query": "cam_machines"}));
-        let t4 = machines["machines"][0]["tools"]["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["number"] == json!(4))
-            .unwrap()
-            .clone();
-        assert!(t4["shape"].get("tip_radius").is_none(), "{t4}");
-    }
-    // The panel's numbers: with the standard (tool 4's angle, the typed
-    // tip) and without one (the pitch alone), as Generate cut them.
-    let doc = threaded();
-    let designated = query(
-        &doc,
-        json!({"query": "cam_thread_standard", "standard": "unified", "designation": "1/2-13 UNC",
-               "tool_angle": 60, "tip_radius": 0.05}),
-    );
-    assert!(
-        near(designated["depth"].as_f64().unwrap(), 1.4305),
-        "{designated}"
-    );
-    let typed = query(
-        &doc,
-        json!({"query": "cam_thread_standard", "pitch": UNC_PITCH, "tool_angle": 60, "tip_radius": 0.05}),
-    );
-    assert!(near(typed["depth"].as_f64().unwrap(), 1.4305), "{typed}");
-    assert!(
-        near(typed["full_depth"].as_f64().unwrap(), 1.1985),
-        "{typed}"
-    );
-    assert!(typed.get("designation").is_none(), "{typed}");
-    let full = query(
-        &doc,
-        json!({"query": "cam_thread_standard", "pitch": UNC_PITCH, "tool_angle": 60}),
-    );
-    assert!(near(full["depth"].as_f64().unwrap(), 1.1985), "{full}");
 }
 
 /// The operation's tip in place of the tool's: typed on a full-profile

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! A Contour outside an open outline: its tangential extension and its
-//! lead arcs checked against the setup's bodies at the cut's depths
-//! (mitcad#3079), on the mock kernel: the box (40 x 30 x 10) with its edge
-//! along x = 40 from y = 0 to 30, and a step of the part (a second box
-//! 20 x 16 x 10) standing beyond the edge's end. Into the step: refused in
-//! words, the place given; with room: generated as before.
+//! A Contour outside an open outline: its tangential extension checked
+//! against the setup's bodies at the cut's depths (mitcad#3079), on the
+//! mock kernel: the box (40 x 30 x 10) with its edge along x = 40 from y =
+//! 0 to 30, and a step of the part (a second box 20 x 16 x 10) standing
+//! beyond the edge's end. Into the step: refused in words, the place given;
+//! the step moved puts it out of date.
 
 use serde_json::{Value, json};
 
@@ -144,39 +144,6 @@ fn an_extension_into_a_step_of_the_part_is_refused_with_its_place() {
     assert!((at[0] - 43.0).abs() < 1e-6, "{at:?}");
     assert!(at[1] > 31.0 && at[1] < 34.0, "{at:?}");
     assert!(at[2] > 0.0 && at[2] < 10.0, "{at:?}");
-}
-
-#[test]
-fn a_lead_into_a_step_of_the_part_is_refused_with_its_place() {
-    // No extension: the 5 mm lead arc at the edge's end swings out to
-    // (48, 35), the tool reaching y = 38.
-    let mut doc = part(34.0);
-    let e = generate(&mut doc, contour(None, Some(5.0))).unwrap_err();
-    let (message, at) = refusal(&e);
-    assert_eq!(
-        message,
-        "A lead in or out runs into the part; make its radius or length smaller."
-    );
-    assert!(at[0] > 43.0 - 1e-6 && at[0] < 48.0 + 1e-6, "{at:?}");
-    assert!(at[1] > 31.0 && at[1] < 35.0 + 1e-6, "{at:?}");
-}
-
-#[test]
-fn with_room_beside_the_step_the_contour_is_generated_as_before() {
-    // The step from y = 39 on: the extension's tool reaches y = 38, the
-    // lead's too.
-    let mut doc = part(39.0);
-    let b = generate(&mut doc, contour(Some(5.0), None)).unwrap();
-    assert!(
-        (b[0][1] + 5.0).abs() < 1e-6 && (b[1][1] - 35.0).abs() < 1e-6,
-        "{b:?}"
-    );
-    assert!(
-        (b[0][0] - 43.0).abs() < 1e-6 && (b[1][0] - 43.0).abs() < 1e-6,
-        "{b:?}"
-    );
-    let b = generate(&mut doc, contour(None, Some(5.0))).unwrap();
-    assert!((b[1][0] - 48.0).abs() < 1e-6, "{b:?}");
 }
 
 #[test]

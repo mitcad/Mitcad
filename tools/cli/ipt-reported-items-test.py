@@ -39,7 +39,10 @@ read from the file, not tried (mitcad#6193), and the inputs of each item of
 differ in and of faces left apart are printed; with `--matching` the
 replay's own bodies must match the file's too, face for face. With
 `--last-item` the replay stops after that item (a long timeline whose later
-items are not asked about). No timing is asserted.
+items are not asked about). With `--kernel-trace` the geometry kernel's
+roundings are traced (MITCAD_TRACE_FILLET_WALK, MITCAD_DRESSUP_TRACE), and
+an item that is not parametric prints those lines: each try, and what the
+kernel raised (mitcad#6218). No timing is asserted.
 
 Skipped when the folder or the part is not there.
 
@@ -61,6 +64,7 @@ FOLDER = "cloud-1634"
 HANG_LIMIT = 90
 TIMEOUT = test_time_scale.limit(1800)
 TRACE_LINES = 30  # of each item that is not parametric
+KERNEL_LINES = 200  # of the geometry kernel's trace, with --kernel-trace
 
 
 def fail(label, message):
@@ -129,6 +133,7 @@ def main():
     parser.add_argument("--read", default="", help="the items whose inputs are all read")
     parser.add_argument("--matching", action="store_true")
     parser.add_argument("--last-item", type=int)
+    parser.add_argument("--kernel-trace", action="store_true")
     options = parser.parse_args()
     label = options.label
     wanted = [int(i) for i in options.items.split(",") if i.strip()]
@@ -141,6 +146,8 @@ def main():
         with open(report_path, "w", encoding="utf-8") as f:
             f.write("")
     env = dict(os.environ, MITCAD_IMPORT_TRACE="1", MITCAD_SHELL_TRACE="1")
+    if options.kernel_trace:
+        env.update(MITCAD_TRACE_FILLET_WALK="1", MITCAD_DRESSUP_TRACE="1")
     command = [options.cli, "import-ipt", part, "--hang-limit", str(HANG_LIMIT),
                "--report", report_path]
     if options.last_item is not None:
@@ -190,6 +197,12 @@ def main():
         if by_index[i].get("type") == "MoveFaceFeature":
             lines += [line for line in trace if "shell trace: move faces: " in line]
         print("\n".join(shortened(line) for line in lines[-TRACE_LINES:]))
+    if off and options.kernel_trace:
+        # Where the kernel's roundings stopped: the first tries are the item
+        # as the file has it.
+        kernel = [line for line in trace if "fillet walk:" in line or "dressup-trace:" in line]
+        print(f"the geometry kernel's trace ({len(kernel)} lines):")
+        print("\n".join(line[:600] for line in kernel[:KERNEL_LINES]))
     if off:
         # The `.ipt` decoder's slots of the holes and patterns it does not
         # decode in full (mitcad#6020), to read what the file stores.

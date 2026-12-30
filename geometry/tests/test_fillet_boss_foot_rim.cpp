@@ -11,8 +11,9 @@
 // rim's contact. Without the patch the stripes' check took the common
 // contact for a clash and the fillet failed. The cylinder's seam lies at an
 // end of the foot (where the rim's closed contact starts, as on the reported
-// design's boss, mitcad#1385) or below the top (the foot's contact running
-// over it in two pieces).
+// design's boss, mitcad#1385), below the top (the foot's contact running
+// over it in two pieces), or beside an end of the foot, in the stretch where
+// the bar's wall cuts the foot's ball (mitcad#7535).
 
 #include <cmath>
 #include <cstdio>
@@ -184,12 +185,22 @@ void test_seam_below_the_top() {
   check_boss(2.5, 2.5);
 }
 
+// The seam 10 degrees below an end of the foot, where the bar's end face no
+// longer reaches the ball's contact: the wall cuts the ball's torus on both
+// sides of the seam, and the foot's contact ends inside the cylinder. Before
+// port patch 7535 the bodies were not valid or not built, or 0.13 mm3 short.
+void test_seam_beside_the_foot_end() {
+  check_boss(2., kPi * 100. / 180.);
+  check_boss(2., kPi * 260. / 180.);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_boss_foot_rim) {
   test::guarded("test_seam_at_the_foot_end", test::test_seam_at_the_foot_end);
   test::guarded("test_seam_below_the_top", test::test_seam_below_the_top);
+  test::guarded("test_seam_beside_the_foot_end", test::test_seam_beside_the_foot_end);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

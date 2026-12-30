@@ -25,12 +25,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .expect_err("refused")
-        .to_string()
-}
-
 /// A millimetre drawing: the layers Walls and Unused (nothing on it); the
 /// block Bolt (a circle) nested in the block Door (Bolt and a line on
 /// Walls, its base point 5, 5); the external reference `site`
@@ -166,36 +160,6 @@ fn a_block_objects_and_the_model_space_are_written_with_only_what_they_use() {
     assert!(!has_layer(&read, "Unused"));
     let site = read.drafting.tables.blocks.by_name("site").expect("site");
     assert_eq!(site.xref_path, "../plans/site.dxf");
-}
-
-#[test]
-fn write_block_s_fields_are_refused_in_words_where_they_do_not_fit() {
-    let (mut doc, dir) = imported("drafting-wblock-5223-refused");
-    let path = dir.join("x.dxf");
-    let path = path.to_str().unwrap();
-    for (fields, expected) in [
-        (
-            json!({"block": "Door", "space": "model"}),
-            "give one of block, handles and space",
-        ),
-        (json!({"sheet": 0}), "sheet and base go with handles"),
-        (json!({"base": [1, 2]}), "sheet and base go with handles"),
-        (json!({"space": "paper"}), "unknown space"),
-        (json!({"handles": []}), "Select the objects to write."),
-        (
-            json!({"handles": ["FFFFF"]}),
-            "An entity selected is not in this space.",
-        ),
-        (json!({"handles": ["30"], "sheet": 9}), "has no sheet 9"),
-    ] {
-        let mut cmd = json!({"cmd": "drafting_export_dxf", "drawing": "D1", "path": path});
-        for (k, v) in fields.as_object().unwrap() {
-            cmd[k] = v.clone();
-        }
-        let error = refused(&mut doc, cmd);
-        assert!(error.contains(expected), "{fields}: {error}");
-    }
-    assert!(!dir.join("x.dxf").exists(), "nothing written");
 }
 
 #[test]

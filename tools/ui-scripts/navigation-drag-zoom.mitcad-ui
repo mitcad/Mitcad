@@ -5,9 +5,7 @@
 # away, sideways alone keeps the zoom, and an upward drag that wobbles
 # sideways comes closer at every step. Run by
 # tools/ui-navigation-drag-zoom-test.sh (Linux),
-# tools/ui-windows-navigation-drag-zoom-test.ps1 (Windows) and
-# tools/ui-macos-navigation-drag-zoom-test.sh (macOS), in the Floating and
-# the Docked layout.
+# in the Floating and the Docked layout.
 wait-idle
 expect-viewport
 view-navigation middle-orbit

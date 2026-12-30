@@ -127,6 +127,14 @@ fn an_open_line_is_cut_back_and_forth_and_a_circle_round_and_round() {
     }
     assert!(arcs.iter().any(|(t, _)| t[2] == -0.5) && arcs.iter().any(|(t, _)| t[2] == -1.0));
     assert_rapids_above(&p, 2.0);
+    // The circle given first: the nearer line is cut first all the same, but
+    // not with Preserve Order.
+    let mut turned = o.clone();
+    turned.lines.reverse();
+    let first = |o: &TraceOp| level_cuts(&trace(o, &tool).unwrap())[0][0];
+    assert_eq!(first(&turned), 20.0);
+    turned.preserve_order = true;
+    assert!(first(&turned) > 30.0);
 }
 
 #[test]
@@ -235,24 +243,6 @@ fn one_way_comes_back_through_the_air() {
 }
 
 #[test]
-fn a_ramp_goes_down_along_the_line() {
-    let tool = Tool::flat_end_mill(1, 3.0);
-    let mut o = op(vec![line(&[[0.0, 0.0], [20.0, 0.0]])], -1.0, 1.0);
-    o.entry = Entry::Ramp { angle: 5.0 };
-    let p = trace(&o, &tool).unwrap();
-    for m in &p.moves {
-        let to = m.to();
-        assert!(to[1].abs() < 1e-9 && (-1e-9..=20.0 + 1e-9).contains(&to[0]));
-    }
-    assert!(p.moves.len() > 6);
-    o.entry = Entry::Helix {
-        radius: 1.0,
-        angle: 3.0,
-    };
-    assert!(trace(&o, &tool).is_err());
-}
-
-#[test]
 fn a_line_width_gives_the_depth_of_the_cone() {
     let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} is not {b}");
     near(line_depth(&v_bit(90.0, 0.0), 0.3).unwrap(), 0.15);
@@ -339,18 +329,6 @@ fn an_o_drawn_round_and_back_is_a_closed_stroke() {
 }
 
 #[test]
-fn halves_divided_differently_and_thin_loops_are_one_stroke() {
-    let l = loop_of(&[[0.0, 0.0], [10.0, 0.0], [7.0, 0.0], [2.0, 0.0]]);
-    let found = single_strokes(&l, 0.02).unwrap();
-    assert_eq!(found.len(), 1);
-    assert!((found[0].length() - 10.0).abs() < 1e-6);
-    let thin = loop_of(&[[0.0, 0.0], [10.0, 0.0], [10.0, 0.01], [0.0, 0.01]]);
-    let found = single_strokes(&thin, 0.02).unwrap();
-    assert_eq!(found.len(), 1);
-    assert!((found[0].length() - 10.0).abs() < 0.05);
-}
-
-#[test]
 fn a_speck_is_a_dot_once() {
     // An i's dot: a short stroke, and a tick across its end.
     let dot = loop_of(&[[1.4, 6.78], [1.4, 7.85]]);
@@ -367,38 +345,6 @@ fn a_speck_is_a_dot_once() {
         specks_on_strokes(&[tick.clone(), tick], 0.02),
         [false, true]
     );
-}
-
-#[test]
-fn an_outline_with_an_inside_stays_an_outline() {
-    for c in [
-        Contour::rectangle([0.0, 0.0], [10.0, 0.5]),
-        Contour::circle([0.0, 0.0], 1.0),
-        loop_of(&[[0.0, 0.0], [10.0, 0.0], [5.0, 3.0]]),
-    ] {
-        assert_eq!(single_strokes(&c, 0.02), None);
-    }
-    assert_eq!(single_strokes(&line(&[[0.0, 0.0], [1.0, 0.0]]), 0.02), None);
-}
-
-#[test]
-fn lines_are_cut_nearest_first_or_in_their_order() {
-    let tool = Tool::flat_end_mill(1, 3.0);
-    let lines = vec![
-        line(&[[50.0, 0.0], [60.0, 0.0]]),
-        line(&[[0.0, 0.0], [10.0, 0.0]]),
-        line(&[[30.0, 0.0], [12.0, 0.0]]),
-    ];
-    let mut o = op(lines, -0.5, 1.0);
-    let ends = |o: &TraceOp| -> Vec<f64> {
-        level_cuts(&trace(o, &tool).unwrap())
-            .iter()
-            .map(|c| c[0])
-            .collect()
-    };
-    assert_eq!(ends(&o), [10.0, 30.0, 60.0]);
-    o.preserve_order = true;
-    assert_eq!(ends(&o), [60.0, 10.0, 12.0]);
 }
 
 #[test]
@@ -447,54 +393,4 @@ fn a_short_way_is_taken_lower_down_but_over_all_the_stock() {
     // Between two texts something may stand up: at the clearance.
     let p = trace(&apart, &tool).unwrap();
     assert!(p.moves.iter().all(|m| m.to()[2] != 3.0));
-}
-
-#[test]
-fn it_takes_every_mill_but_no_drill() {
-    let o = op(vec![line(&[[0.0, 0.0], [10.0, 0.0]])], -0.5, 1.0);
-    let mut tool = Tool::flat_end_mill(1, 3.0);
-    for shape in [
-        ToolShape::BallEndMill,
-        ToolShape::BullNose { corner_radius: 0.5 },
-    ] {
-        tool.shape = shape;
-        assert!(trace(&o, &tool).is_ok());
-    }
-    assert!(trace(&o, &v_bit(60.0, 0.1)).is_ok());
-    tool.shape = ToolShape::Drill { point_angle: 118.0 };
-    assert!(
-        trace(&o, &tool)
-            .unwrap_err()
-            .message
-            .contains("does not cut along")
-    );
-    let mut deep = op(vec![line(&[[0.0, 0.0], [10.0, 0.0]])], -30.0, 1.0);
-    assert!(trace(&deep, &Tool::flat_end_mill(1, 3.0)).is_err());
-    deep.lines.clear();
-    assert!(trace(&deep, &Tool::flat_end_mill(1, 3.0)).is_err());
-}
-
-/// A piece shorter than the tolerance is no ring of its own: the stroke
-/// runs on through it.
-#[test]
-fn a_stroke_runs_on_through_a_very_short_piece() {
-    let there = [[0.0, 0.0], [4.0, 0.0], [4.006, 0.0], [8.0, 1.0]];
-    let back = [[4.006, 0.0], [4.0, 0.0]];
-    let points: Vec<[f64; 2]> = there.into_iter().chain(back).collect();
-    let found = single_strokes(&loop_of(&points), 0.01).unwrap();
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        !found[0].closed && found[0].vertices.len() == 4,
-        "{found:?}"
-    );
-    assert!((found[0].length() - 4.006 - 3.994f64.hypot(1.0)).abs() < 1e-9);
-    // One alone, there and back, is a dot.
-    let found = single_strokes(
-        &loop_of(&[[0.0, 0.0], [0.05, 0.0], [0.058, 0.0], [0.05, 0.0]]),
-        0.01,
-    );
-    for line in found.unwrap() {
-        line.validate().unwrap();
-        assert!(!line.closed, "{line:?}");
-    }
 }

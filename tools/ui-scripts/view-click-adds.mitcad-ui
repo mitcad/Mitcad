@@ -25,11 +25,9 @@
 #      Ctrl+click adds A; a click on empty space clears.
 #   7. Off again: a plain click on A, then on B, leaves only B.
 # Run by tools/ui-view-click-adds-test.sh (Linux),
-# tools/ui-windows-view-click-adds-test.ps1 (Windows) and
-# tools/ui-macos-view-click-adds-test.sh (macOS), where Preferences is the
-# Settings window: MITCAD_TEST_PREFERENCES_DONE is the key that closes
-# Preferences keeping the changes (Return for OK, ctrl+w for the Settings
-# window).
+# where Preferences is the Settings window: MITCAD_TEST_PREFERENCES_DONE is the
+# key that closes Preferences keeping the changes (Return for OK, ctrl+w for
+# the Settings window).
 expect-ever 'View area'
 wait-idle
 command view.iso

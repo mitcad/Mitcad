@@ -135,7 +135,7 @@ impl<K: Kernel> Document<K> {
         self.apply_checked(
             |state| {
                 state.edit_feature_keeping(uid, &def)?;
-                state.place_made_beside(uid, made, beside);
+                state.place_made_beside(uid, &made, beside);
                 let name = state.entry(uid).expect("edited").name.clone();
                 Ok((format!("Edit {name}"), ()))
             },

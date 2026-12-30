@@ -219,9 +219,13 @@ staged=()
 for package in $DEB $RPM $OLDER_DEB $OLDER_RPM; do
   staged+=("${package##*/}")
 done
+# Searched as a whole text, never through a pipe into grep -q: that fails
+# under pipefail when printf still writes after the match (SIGPIPE), and
+# this run's package would be called another run's (mitcad#7772).
+staged_names=$(printf '%s\n' "${staged[@]}")
 for package in "$OUT"/mitcad_*.deb "$OUT"/mitcad-*.rpm; do
   [ -e "$package" ] || continue
-  printf '%s\n' "${staged[@]}" | grep -qxF "${package##*/}" ||
+  grep -qxF "${package##*/}" <<< "$staged_names" ||
     fail "$OUT holds $package of another run: give the check a new folder"
 done
 for package in $DEB $RPM $OLDER_DEB $OLDER_RPM; do

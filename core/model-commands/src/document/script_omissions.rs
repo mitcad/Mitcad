@@ -55,6 +55,15 @@ impl ScriptOmissionsStateCommands for DocState {
         count("property forms", self.property_forms.len());
         count("purchased items", self.purchased_items.len());
         count("flow data", self.flow_data_count());
+        // Of an unfinished feature (mitcad#7998): named only where it shows.
+        count(
+            if mitcad_model::unfinished::is_hidden("loudspeaker") {
+                "data this version of MitCad cannot show"
+            } else {
+                "driver data"
+            },
+            self.driver_data_count(),
+        );
         count("flat patterns", self.flat_patterns.len());
         count("print profiles", self.print_profiles.len());
         count("print plates", self.print_plates.len());

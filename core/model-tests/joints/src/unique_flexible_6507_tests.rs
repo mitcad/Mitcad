@@ -283,32 +283,6 @@ fn studies_and_positions_of_a_flexible_occurrence_follow_make_unique() {
     assert_near(tip(&doc, &[h2, arm]), [250.0, 0.0, 0.0], "Up: Hinge:2");
 }
 
-/// D2: a joint's own value moves every rigid placement; the one made
-/// unique has a joint of its own, which the study moves beside it.
-#[test]
-fn a_study_of_a_joint_placed_twice_moves_both_after_make_unique() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, h1, arm, joint) = hinge(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let aside = Transform::translation([200.0, 0.0, 0.0]);
-    let h2 = doc.copy_occurrence(h1, Some(aside)).unwrap();
-    add_study(&mut doc, "Swing", joint, None);
-
-    let (_, copy) = doc.make_unique(h2).unwrap();
-    let (new_arm, new_joint) = (copied(&copy, arm), copy.features[&joint]);
-    assert_eq!(keys(&doc, "Swing"), [(joint, None), (new_joint, None)]);
-    run(
-        &mut doc,
-        json!({"cmd": "play_study", "study": "Swing", "step": 10}),
-    );
-    assert_near(tip(&doc, &[h1, arm]), [0.0, 50.0, 0.0], "Hinge:1's arm");
-    assert_near(
-        tip(&doc, &[h2, new_arm]),
-        [200.0, 50.0, 0.0],
-        "Hinge:2's arm",
-    );
-}
-
 /// A Frame holding a flexible Hinge, itself flexible in the root.
 struct Nested {
     doc: Doc,

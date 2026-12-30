@@ -2,8 +2,7 @@
 # The User Guide in a translated interface language (mitcad#4011,
 # mitcad#6129): user-guide.mitcad-ui's steps with --language ko, each
 # opening the start of the Korean guide, docs/user-guide.ko.md. The Docked
-# run of tools/ui-user-guide-test.sh and
-# tools/ui-windows-user-guide-test.ps1, with MITCAD_START_PAGE=1.
+# run of tools/ui-user-guide-test.sh, with MITCAD_START_PAGE=1.
 expect-ever '^Language: ko [(]--language[)]$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

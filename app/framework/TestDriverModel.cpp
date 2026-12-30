@@ -133,6 +133,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"native-history-drag-on-job", 2, 2, TestDriver::kIdle},
     {"fail-next-recovery-command", 1, 1, TestDriver::kIdle},
     {"expect-picking-on-job", 1, 1, TestDriver::kIdle},
+    // Two faces picked one after the other as a job starts (mitcad#7748).
+    {"pick-faces-on-job", 1, 1, TestDriver::kIdle},
     {"expect-model-busy", 1, 1, TestDriver::kPlain},
     {"hold-model-preview", 1, 1, TestDriver::kPlain},
     {"hold-model-edit", 1, 1, TestDriver::kPlain},
@@ -165,6 +167,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The geometry kernel's calls that may not return wait this many
     // seconds first, deaf to any cancel (0: none; mitcad#4673), from now.
     {"kernel-hang", 1, 1, TestDriver::kPlain},
+    // A read waited for with the window running held until released or
+    // cancelled (true|false, mitcad#7849).
+    {"hold-model-read", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -284,6 +289,45 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
             fail(line, QStringLiteral("a model item remained pickable during a job")); return;
           }
           qInfo().noquote() << QStringLiteral("Picking suspended during %1 (busy)").arg(label);
+        });
+  } else if (name == QLatin1String("pick-faces-on-job")) {
+    // Two picks of the view (OcctViewer::picked, which the window queues)
+    // already waiting in the event queue when the first of them reads the
+    // model that a job holds (mitcad#7748). The view picks nothing during a
+    // job, so the faces are looked up now.
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    auto* session = window ? window->findChild<DocumentSession*>() : nullptr;
+    if (!session || window->modelBusy() || !m_jobPickLabel.isEmpty()) {
+      fail(line, QStringLiteral("pick-faces-on-job requires an idle document and no armed pick")); return;
+    }
+    auto& viewer = window->viewer();
+    Selection faces;
+    for (const auto& candidate : viewer.pickPoints(SelectKind::Face)) {
+      if (faces.size() < 2 && candidate.first.kind == SelectKind::Face && !faces.contains(candidate.first)) {
+        faces.append(candidate.first);
+      }
+    }
+    if (faces.size() < 2) {
+      fail(line, QStringLiteral("pick-faces-on-job requires two pickable faces in the view")); return;
+    }
+    const QString label = a.at(0);
+    m_jobPickLabel = label;
+    m_jobPickLine = line;
+    const QPointer<MainWindow> guard(window);
+    m_jobPickConnection = connect(session, &DocumentSession::jobStarted, this,
+        [this, guard, faces, label, line](const QString& started, const QString&) {
+          if (started != label) return;
+          QObject::disconnect(m_jobPickConnection);
+          m_jobPickLabel.clear();
+          if (!guard) {
+            fail(line, QStringLiteral("the document vanished before its armed picks")); return;
+          }
+          for (const SelectionItem& face : faces) {
+            emit guard->viewer().picked(Selection{face}, Qt::NoModifier, false, 0);
+          }
+          // Not a "TestDriver: " line: the script's wait-log reads it.
+          qInfo().noquote() << QStringLiteral("Two faces picked as %1 started: %2 then %3")
+              .arg(label, faces.first().logDescription(), faces.last().logDescription());
         });
   } else if (name == QLatin1String("cancel-model-job")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);
@@ -575,7 +619,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     }
     window->documentSession().m_testHoldQuery->store(a.at(0) == QStringLiteral("true"));
   } else if (name == QLatin1String("hold-model-preview") || name == QLatin1String("hold-model-edit") ||
-             name == QLatin1String("hold-model-display")) {
+             name == QLatin1String("hold-model-display") || name == QLatin1String("hold-model-read")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     if (!window || (a.at(0) != QStringLiteral("true") && a.at(0) != QStringLiteral("false"))) {
       fail(line, QStringLiteral("%1 true|false requires a document window").arg(name)); return;
@@ -583,6 +627,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     auto& session = window->documentSession();
     const auto gate = name == QLatin1String("hold-model-preview") ? session.m_testHoldPreview
                       : name == QLatin1String("hold-model-edit")  ? session.m_testHoldEdit
+                      : name == QLatin1String("hold-model-read")  ? session.m_testHoldRead
                                                                    : session.m_testHoldDisplay;
     gate->store(a.at(0) == QStringLiteral("true"));
   } else if (name == QLatin1String("kernel-hang")) {

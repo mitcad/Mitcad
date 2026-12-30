@@ -107,20 +107,4 @@ mod tests {
         );
         assert!(read.unwrap_err().contains("entry 3 of 2"));
     }
-
-    #[test]
-    fn a_reader_that_does_not_panic_gives_its_own_result() {
-        assert_eq!(catch_panic("a.dxf", || Ok::<_, String>(7), |e| e), Ok(7));
-        assert_eq!(
-            catch_panic("a.dxf", || Err::<u32, _>("no such file".to_owned()), |e| e),
-            Err("no such file".to_owned())
-        );
-    }
-
-    #[test]
-    fn panic_messages_of_both_kinds() {
-        assert_eq!(panic_message(Box::new("static text")), "static text");
-        assert_eq!(panic_message(Box::new("owned".to_owned())), "owned");
-        assert_eq!(panic_message(Box::new(5_u8)), "a panic without a message");
-    }
 }

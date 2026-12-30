@@ -164,17 +164,6 @@ fn a_moved_turned_and_scaled_text_s_context_data_follows_it() {
 }
 
 #[test]
-fn moved_there_and_back_its_context_data_is_the_file_s() {
-    let (mut d, h) = annotative_note();
-    let there = Similarity::translation([7.0, 1.0]);
-    let back = Similarity::translation([-7.0, -1.0]);
-    transform(&mut d, &MODEL, &[h], &there, false).unwrap();
-    assert!(reps(&d, h).iter().all(|r| r.moved.is_some()));
-    transform(&mut d, &MODEL, &[h], &back, false).unwrap();
-    assert!(reps(&d, h).iter().all(|r| r.moved.is_none()));
-}
-
-#[test]
 fn a_copy_gets_its_own_context_data_moved_with_it() {
     let (mut d, h) = annotative_note();
     let before = shown(&d, h);

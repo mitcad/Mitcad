@@ -10,8 +10,7 @@
 # highlight lies on the polyline the body is drawn with, and a sketch
 # curve's highlight on the curve, zoomed in far, 200 mm from the origin.
 # Through the real UI, the input script tools/ui-scripts/edge-mesh.mitcad-ui
-# (also run by tools/ui-windows-edge-mesh-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/edge-mesh.json).
+# on a design that mitcad-cli makes (tools/ui-scripts/edge-mesh.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-edge-mesh-test.sh
@@ -21,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-edge-mesh.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-edge-mesh.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=20
 export MITCAD_TEST_INPUT=$here/ui-scripts/edge-mesh.mitcad-ui

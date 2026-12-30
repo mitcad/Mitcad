@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Optional constraints of a drawing's 2D drafting (mitcad#4753;
-//! `reference/drafting.md` "2D drafting: constraints"): the commands
+//! `reference/drafting.md` "Drafting constraints"): the commands
 //! `drafting_add_constraint`, `drafting_edit_constraint`,
 //! `drafting_delete_constraints` and `drafting_convert_dimensions`, each
 //! one undo step, and the query `drafting_constraints`. The work is the

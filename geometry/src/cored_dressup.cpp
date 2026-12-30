@@ -1071,10 +1071,11 @@ CoredFillet cored_along(const std::string& feature, const Shape& body, const std
   }
   if (any_flat || any_concave) {
     // The result lies within the body: no corner of it outside.
+    BRepClass3d_SolidClassifier classifier(body.occt());
     for (TopExp_Explorer it(result, TopAbs_VERTEX); it.More(); it.Next()) {
       const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
       const double within = std::max(1.0e-5 * std::max(1.0, r), 10.0 * BRep_Tool::Tolerance(vertex));
-      BRepClass3d_SolidClassifier classifier(body.occt(), BRep_Tool::Pnt(vertex), within);
+      classifier.Perform(BRep_Tool::Pnt(vertex), within);
       if (classifier.State() == TopAbs_OUT) {
         return out;
       }

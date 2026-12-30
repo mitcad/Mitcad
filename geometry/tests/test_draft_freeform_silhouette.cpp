@@ -419,8 +419,8 @@ void test_a_thin_ring_is_measured() {
   const Drafted made = drafted_with_trace(*body, spec);
   // "region: a cell of volume <quick> by the quick integration has <precise>"
   const std::string told = " by the quick integration has ";
-  // for the ring and for the cell further up, which is added: the ring is the
-  // smaller one.
+  // for the ring; should the cell further up, which is added, be measured so
+  // too, the ring is the smaller one.
   double measured = 0.0;
   for (const std::string& line : made.trace) {
     const std::size_t at = line.find(told);

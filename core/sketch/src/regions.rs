@@ -31,6 +31,7 @@ use super::geometry::{
     scale, sub,
 };
 use super::intersect::intersections_with_contact;
+use crate::ids::EntityUid;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry};
 use crate::topo::{CurveId, RegionKey, SegmentKey};
 
@@ -308,9 +309,13 @@ fn arranged(curves: &[RegionCurve], bounds: Vec<(P2, P2)>) -> (Vec<Region>, Layo
     // pruning works inwards from them, and what it drops later ends at
     // joins, not at open ends.
     let open_ends = arrangement.open_ends();
+    // The ends that meet something, while every curve still has its pieces
+    // (mitcad#7657).
+    let end_joins = arrangement.end_joins();
     let loop_breaks = arrangement.clean();
     let (regions, mut layout) = arrangement.regions();
     layout.open_ends = open_ends;
+    layout.end_joins = end_joins;
     layout.loop_breaks = loop_breaks;
     (regions, layout)
 }
@@ -397,6 +402,7 @@ fn side_by_side(parts: Vec<(Vec<Region>, Layout)>) -> (Vec<Region>, Layout) {
         whole.crossings.extend(layout.crossings);
         whole.automatic.extend(layout.automatic);
         whole.open_ends.extend(layout.open_ends);
+        whole.end_joins.extend(layout.end_joins);
         whole.loop_breaks.extend(layout.loop_breaks);
     }
     (regions.into_iter().map(|(_, _, r)| r).collect(), whole)
@@ -536,6 +542,11 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
     layout
         .open_ends
         .retain(|end| !automatic_ids.contains(&end.curve));
+    layout.end_joins.retain_mut(|join| {
+        join.ends
+            .retain(|end| !automatic_ids.contains(&CurveId::Curve(end.curve)));
+        !join.ends.is_empty()
+    });
     layout.loop_breaks.retain_mut(|found| {
         found.curves.retain(|curve| !automatic_ids.contains(curve));
         !found.curves.is_empty()
@@ -1389,6 +1400,55 @@ impl<'a> Arrangement<'a> {
             }
         }
         ends
+    }
+
+    /// The vertices where an end of one of the sketch's own curves meets
+    /// something (mitcad#7657): every end that [`Arrangement::open_ends`]
+    /// does not list, with all the curves there. Found before any piece is
+    /// dropped, while the pieces lie curve by curve and along each curve; a
+    /// piece left out for another's that it repeats still tells that its
+    /// curve is there. In the order of the vertices.
+    fn end_joins(&self) -> Vec<EndJoin> {
+        let degree = self.degrees();
+        let mut curves_at: Vec<Vec<usize>> = vec![Vec::new(); self.vertices.len()];
+        let mut ends_at: Vec<Vec<CurveEnd>> = vec![Vec::new(); self.vertices.len()];
+        for pieces in self.edges.chunk_by(|a, b| a.curve == b.curve) {
+            let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
+                continue;
+            };
+            let curve = first.curve;
+            for v in pieces.iter().flat_map(|e| [e.v0, e.v1]).flatten() {
+                if curves_at[v].last() != Some(&curve) {
+                    curves_at[v].push(curve);
+                }
+            }
+            let own = &self.curves[curve];
+            let Some(uid) = own.uid.entity().filter(|_| !own.curve.is_closed()) else {
+                continue;
+            };
+            for (v, start) in [(first.v0, true), (last.v1, false)] {
+                if let Some(v) = v {
+                    ends_at[v].push(CurveEnd { curve: uid, start });
+                }
+            }
+        }
+        ends_at
+            .into_iter()
+            .enumerate()
+            .filter(|(v, ends)| !ends.is_empty() && degree[*v] > 1)
+            .map(|(v, ends)| {
+                let mut curves: Vec<CurveId> = curves_at[v]
+                    .iter()
+                    .map(|&c| self.curves[c].uid.clone())
+                    .collect();
+                curves.sort();
+                EndJoin {
+                    point: self.vertices[v],
+                    curves,
+                    ends,
+                }
+            })
+            .collect()
     }
 
     /// Removes pieces with a free end, repeatedly.
@@ -2404,6 +2464,7 @@ impl<'a> Arrangement<'a> {
             crossings: self.crossings(side),
             automatic: BTreeSet::new(),
             open_ends: Vec::new(),
+            end_joins: Vec::new(),
             loop_breaks: Vec::new(),
         }
     }
@@ -2435,6 +2496,9 @@ pub struct Layout {
     /// The open ends of the sketch's curves (mitcad#5753,
     /// [`Layout::open_ends`]).
     open_ends: Vec<OpenEnd>,
+    /// Where the ends of the sketch's curves meet something (mitcad#7657,
+    /// [`Layout::end_joins`]).
+    end_joins: Vec<EndJoin>,
     /// Where closed loops bound no region (mitcad#7298,
     /// [`Layout::loop_breaks`]).
     loop_breaks: Vec<LoopBreak>,
@@ -2449,6 +2513,29 @@ pub struct OpenEnd {
     pub curve: CurveId,
     /// Where (sketch coordinates): the curve's own end point.
     pub point: P2,
+}
+
+/// An end of one of the sketch's own curves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CurveEnd {
+    pub curve: EntityUid,
+    /// Its start, else its end.
+    pub start: bool,
+}
+
+/// A place where at least one end of the sketch's curves meets something
+/// (mitcad#7657): what the regions take as joined, whether or not the
+/// sketch holds it together
+/// ([`touching_ends`](crate::touching_ends::touching_ends)).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndJoin {
+    /// Where (sketch coordinates).
+    pub point: P2,
+    /// Every curve that ends there or passes through, sorted, each once.
+    pub curves: Vec<CurveId>,
+    /// The ends of the sketch's own curves there, at least one; a curve
+    /// whose two ends meet has both.
+    pub ends: Vec<CurveEnd>,
 }
 
 /// A join at which a closed loop with no open end is lost to the regions
@@ -2521,6 +2608,14 @@ impl Layout {
     /// every end meets another.
     pub fn open_ends(&self) -> &[OpenEnd] {
         &self.open_ends
+    }
+
+    /// The places where the ends of the sketch's curves meet something
+    /// (mitcad#7657): every end that is not among [`Layout::open_ends`],
+    /// with the same cuts and tolerances. Like those without the ends of
+    /// automatic boundaries, which are still among the curves met.
+    pub fn end_joins(&self) -> &[EndJoin] {
+        &self.end_joins
     }
 
     /// The joins at which closed loops are lost although nothing is open

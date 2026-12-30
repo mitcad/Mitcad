@@ -40,7 +40,9 @@ void MainWindow::createLocks() {
   host.project = [this] { return m_project; };
   host.session = [this] { return m_autosave != nullptr ? m_autosave->session() : QString(); };
   // While a job computes the document it is not read: taken as changed.
-  host.modified = [this] { return modelBusy() || isModified(); };
+  // Names the opening took from linked designs are no edit to save or keep
+  // before the lock goes (mitcad#7823).
+  host.modified = [this] { return modelBusy() || hasOwnChanges(); };
   host.autosaveOn = [] { return GeneralSettings::load().autosave; };
   host.canSaveNow = [this] { return m_mode == Mode::Idle && !m_session && !modelBusy(); };
   host.saveVersion = [this](const QString& message) {
@@ -73,7 +75,7 @@ void MainWindow::createLocks() {
     showStatus(message, warning ? NoticeLevel::Warning : NoticeLevel::Information);
   };
   host.readAgain = [this](QString& error) {
-    if (m_filePath.isEmpty() || modelBusy() || m_mode != Mode::Idle || isModified() || titleBlockChanged() ||
+    if (m_filePath.isEmpty() || modelBusy() || m_mode != Mode::Idle || hasOwnChanges() || titleBlockChanged() ||
         diskStateOf(m_filePath, m_autosave->baseDigest()) != DiskState::Changed) {
       return false;
     }
@@ -152,6 +154,8 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       // Export Drawing Pack reads the project's saved designs, never this
       // window's (mitcad#3493).
       QStringLiteral("file.export_drawing_pack"),
+      // Wing Parts lists and writes files; its Nest… is off (mitcad#7785).
+      QStringLiteral("solid.wing_parts"),
       // A pose keeps nothing (mitcad#5279): Pose Component…, and the Mode,
       // the window's own state, whose Joints and Full say how to start
       // editing.
@@ -227,6 +231,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("drafting_export_dxf"),
       // Bodies packed for a manufacturing service (mitcad#2043).
       QStringLiteral("export_quote_package"),
+      // A wing's parts written into a folder (mitcad#7785).
+      QStringLiteral("export_wing_production"),
   };
   return allowed.contains(name);
 }

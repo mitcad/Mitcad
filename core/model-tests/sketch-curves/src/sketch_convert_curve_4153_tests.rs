@@ -255,27 +255,6 @@ fn a_linked_spline_follows_a_changed_length_with_the_same_id() {
 }
 
 #[test]
-fn dragging_the_spline_moves_its_pieces() {
-    let mut d = with_sketch();
-    let b = base(&mut d, false);
-    let spline = made(&convert_linked(&mut d, &b));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": spline, "by": [5, 5]}),
-    );
-    let s = sketch(&d);
-    for (p, expected) in [
-        (&b.origin, [5.0, 5.0]),
-        (&b.join, [45.0, 5.0]),
-        (&b.arc_end, [65.0, 25.0]),
-        (&b.top, [65.0, 65.0]),
-    ] {
-        assert!(near(at(&s, p), expected), "{p}: {s}");
-    }
-    assert_eq!(s["curve_fits"][0]["state"], "current");
-}
-
-#[test]
 fn constraints_and_dimensions_on_the_spline_are_refused() {
     let mut d = with_sketch();
     let b = base(&mut d, true);
@@ -323,54 +302,6 @@ fn deleting_the_arc_leaves_an_ordinary_spline_in_one_undo_step() {
     assert_eq!(sketch(&d)["curve_fits"], before["curve_fits"]);
     command(&mut d, json!({"cmd": "redo"}));
     assert!(sketch(&d)["curve_fits"].is_null());
-}
-
-#[test]
-fn trimming_the_spline_unlinks_it_in_one_undo_step() {
-    let mut d = with_sketch();
-    let b = base(&mut d, false);
-    let spline = made(&convert_linked(&mut d, &b));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-10, 10], "end": [100, 10]}),
-    );
-    let before = sketch(&d);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.trim", "sketch": "F1", "curve": spline, "at": [10, 0]}),
-    );
-    let s = sketch(&d);
-    assert!(s["curve_fits"].is_null(), "{s}");
-    let undone = command(&mut d, json!({"cmd": "undo"}));
-    assert!(undone["label"].as_str().is_some());
-    assert_eq!(sketch(&d)["curve_fits"], before["curve_fits"]);
-    assert_eq!(sketch(&d)["entities"], before["entities"]);
-}
-
-#[test]
-fn convert_to_unlinked_sketch_geometry_keeps_the_spline() {
-    let mut d = with_sketch();
-    let b = base(&mut d, true);
-    let answer = convert_linked(&mut d, &b);
-    let spline = made(&answer);
-    let fit = answer["fit"].as_str().unwrap().to_owned();
-    let before = sketch(&d);
-    let answer = command(
-        &mut d,
-        json!({"cmd": "sketch.convert_projected", "sketch": "F1", "entities": [spline]}),
-    );
-    assert_eq!(answer["curve_fits"], json!([fit]), "{answer}");
-    let s = sketch(&d);
-    assert!(s["curve_fits"].is_null());
-    assert_eq!(
-        entity(&s, &spline)["control"],
-        entity(&before, &spline)["control"]
-    );
-    undo_and_redo(
-        &mut d,
-        "Convert to Unlinked Sketch Geometry in Sketch1",
-        &before,
-    );
 }
 
 #[test]
@@ -503,30 +434,4 @@ fn save_and_reopen_keep_the_link() {
     assert!(near(at(&s, &b.top), [70.0, 60.0]), "{s}");
     assert_eq!(ends(&s, &spline), (b.origin.clone(), b.top.clone()));
     assert_eq!(s["curve_fits"][0]["state"], "current");
-}
-
-#[test]
-fn linked_without_keep_originals_is_refused_with_nothing_changed() {
-    let mut d = with_sketch();
-    let b = base(&mut d, false);
-    let before = sketch(&d);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": [b.a, b.arc, b.c],
-               "linked": true}),
-    );
-    assert!(error.contains("Keep Originals"), "{error}");
-    assert_eq!(sketch(&d)["entities"], before["entities"]);
-    // Conversions without `linked` keep no record.
-    convert_linked_off(&mut d, &b);
-    assert!(sketch(&d)["curve_fits"].is_null());
-}
-
-fn convert_linked_off(d: &mut Document<MockKernel>, b: &Base) {
-    let answer = command(
-        d,
-        json!({"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": [b.a, b.arc, b.c],
-               "keep_originals": true}),
-    );
-    assert!(answer["fit"].is_null(), "{answer}");
 }

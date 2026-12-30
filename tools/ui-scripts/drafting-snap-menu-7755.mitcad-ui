@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: MIT
+# The Object snap menu of 2D drafting (mitcad#7755) on
+# drafting-snap-menu-7755.json: Drawing1's sheet and model space hold lines
+# whose middles no other point is near; Midpoint is not among its running
+# snaps. Drawing2 is empty.
+#   1. As it was: MID typed takes one pick, the next one is free; a plain
+#      right click ends the command.
+#   2. Shift + right-click at Line's point prompt: the menu; Esc closes it
+#      and the prompt stays, the menu key opens it too. Midpoint checked once
+#      gives two middles and an end; END typed takes one pick alone, then a
+#      middle again. No undo step for the choice.
+#   3. The next command with F3 off: nothing snaps and Midpoint stays
+#      checked; on again it snaps.
+#   4. The Model tab: another command snaps to a middle there; unchecked in
+#      the menu there, the middle is free and an end still snaps.
+#   5. Drawing2 has none of it, and Drawing1 opened again has its saved
+#      snaps; Mid Between 2 Points chosen there gives one point of two ends.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. MID typed, and the plain right click.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type mid
+key Return
+wait-log '^Drafting command line: (?=.*"snap":"midpoint")(?=.*"prompt":"First point")'
+drawing-sheet-click 70.4 60.4
+wait-log '^Drafting snap click: midpoint at 70,60( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"base":.70,60.)(?=.*"prompt":"Next point")'
+drawing-sheet-click 210.4 90.4
+wait-log '^Drafting snap click: free at '
+wait-idle
+mark
+drawing-sheet-click 150 200 right
+wait-log '^Drawing right-click: Esc of the drafting command$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+expect-no-log '^Object snap menu opened'
+wait-idle
+capture-undo-depth baseline
+
+# 2. The menu on the sheet.
+mark
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+context-menu-key
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, Intersection on, Apparent Intersection off, Extension on, Center on, Quadrant off, Tangent off, Perpendicular off, Parallel off, Node off, Insertion off, Nearest off, Origin on$'
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+mark
+drawing-sheet-click 150 200 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+expect-no-log '^Drawing right-click: Esc'
+expect-no-log '^Drafting command line: .*"ended"'
+mark
+drawing-sheet-click 150 200 right shift
+wait-log '^Object snap menu opened: '
+popup Midpoint
+wait-log '^Object snap menu: midpoint on$'
+wait-idle
+expect-undo-depth ${baseline} 0
+mark
+drawing-sheet-click 70.4 140.4
+wait-log '^Drafting snap click: midpoint at 70,140( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"base":.70,140.)(?=.*"prompt":"Next point")'
+drawing-sheet-click 210.4 170.4
+wait-log '^Drafting snap click: midpoint at 210,170( \([0-9]+ acquired\))?$'
+drawing-sheet-click 360.3 120.3
+wait-log '^Drafting snap click: endpoint at 360,120( \([0-9]+ acquired\))?$'
+wait-idle
+mark
+focus-widget draft_command_field
+type end
+key Return
+wait-log '^Drafting command line: (?=.*"snap":"endpoint")(?=.*"prompt":"Next point")'
+drawing-sheet-click 330.4 220.4
+wait-log '^Drafting snap click: free at '
+wait-idle
+mark
+drawing-sheet-click 330.4 120.4
+wait-log '^Drafting snap click: midpoint at 330,120( \([0-9]+ acquired\))?$'
+wait-idle
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-undo-depth ${baseline} 1
+
+# 3. F3 is the master switch.
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+key F3
+wait-log '^Drafting snap toggles: Snaps off, '
+wait-idle
+drawing-sheet-click 150 200 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+drawing-sheet-click 70.4 220.4
+wait-log '^Drafting snap click: free at '
+wait-idle
+mark
+focus-widget draft_command_field
+key F3
+wait-log '^Drafting snap toggles: Snaps on, '
+wait-idle
+drawing-sheet-click 210.4 240.4
+wait-log '^Drafting snap click: midpoint at 210,240( \([0-9]+ acquired\))?$'
+wait-idle
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+
+# 4. The Model tab.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view origin '
+wait-idle
+focus-widget draft_command_field
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+drafting-click 50.4 0.4
+wait-log '^Drafting snap click: midpoint at 50,0( \([0-9]+ acquired\))?$'
+wait-idle
+focus-widget draft_command_field
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+drafting-click 150 90 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+popup Midpoint
+wait-log '^Object snap menu: midpoint off$'
+wait-idle
+drafting-click 250.4 60.4
+wait-log '^Drafting snap click: free at '
+drafting-click 0.3 120.3
+wait-log '^Drafting snap click: endpoint at 0,120( \([0-9]+ acquired\))?$'
+wait-idle
+mark
+drafting-click 150 90 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, '
+popup Midpoint
+wait-log '^Object snap menu: midpoint on$'
+wait-idle
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+
+# 5. The other drawing, and this one opened again.
+mark
+click-logged '^Drawings card Drawing2/Sheet1 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-idle
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+drawing-sheet-click 150 200 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+drawing-sheet-click 150 200 right
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+drawing-sheet-click 150 200 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, '
+popup 'Mid Between 2 Points'
+wait-log '^Object snap menu: typed m2p$'
+wait-idle
+mark
+drawing-sheet-click 40.3 60.3
+wait-log '^Drafting snap click: endpoint at 40,60( \([0-9]+ acquired\))?$'
+drawing-sheet-click 100.3 60.3
+wait-log '^Drafting snap click: endpoint at 100,60( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"base":.70,60.)(?=.*"prompt":"Next point")'
+wait-idle
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

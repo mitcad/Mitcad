@@ -956,7 +956,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
         let kept = next
             .assembly
             .component(component)
-            .map(|c| (c.policy, c.created_by));
+            .map(|c| (c.policy, c.created_by, c.created_for));
         let mut sources: HashMap<String, String> = HashMap::new();
         let mut plain_faces: Option<HashMap<String, FaceName>> = None;
         let mut mounts = BTreeMap::new();
@@ -1055,6 +1055,8 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                     material: None,
                     appearance: None,
                     face_appearances: BTreeMap::new(),
+                    grain: None,
+                    face_materials: BTreeMap::new(),
                     source: None,
                     // As it is in the part (mitcad#7196).
                     reference: mark.as_ref().is_some_and(|mark| mark.reference),
@@ -1102,11 +1104,12 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
             plain_faces = Some(faces);
             itself = base;
         }
-        if let (Some((policy, created_by)), Some(c)) =
+        if let (Some((policy, created_by, created_for)), Some(c)) =
             (kept, next.assembly.component_mut(component))
         {
             c.policy = policy;
             c.created_by = created_by.filter(|f| *f != part);
+            c.created_for = created_for.filter(|_| c.created_by.is_some());
         }
         if let Some(c) = next.assembly.component_mut(component) {
             c.take_given_copy(given);
@@ -1454,7 +1457,10 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                 next.body_names.insert(*new, name);
                 next.name_formulas.bodies.remove(new);
             }
-            if let Some(attributes) = next.body_attributes.remove(&old) {
+            if let Some(mut attributes) = next.body_attributes.remove(&old) {
+                // Its directions as they are on it, whatever the part's own
+                // features move it by (mitcad#7673).
+                self.lay_directions(old, &mut attributes);
                 next.body_attributes.insert(*new, attributes);
             }
             if let Some(sets) = next.properties.owners.remove(&PropertyOwner::Body(old)) {

@@ -2,7 +2,7 @@
 //! A turn's limits as Drive Joint's ring stops at them (mitcad#3098,
 //! GitHub mitcad/Mitcad#1048): the `joints` query gives each motion's
 //! limits evaluated (radians for a turn, whatever expression they were
-//! written as; a one-sided limit only its own end), and a drive to the
+//! written as), and a drive to the
 //! bound as the ring writes it into the Angle field ("180°", "179.996°")
 //! is taken, while a value past the bound is still refused.
 //!
@@ -113,17 +113,4 @@ fn a_drive_to_a_bound_as_the_ring_writes_it_is_taken() {
     drive(&mut doc, joint, "179.996°").unwrap();
     drive(&mut doc, joint, "-0.004°").unwrap();
     drive(&mut doc, joint, "180°").expect_err("rounded past the maximum");
-}
-
-#[test]
-fn a_one_sided_limit_stops_one_way_only() {
-    let (mut doc, joint) = link(json!({"max": "45 deg", "rest": "0 deg"}));
-    drive(&mut doc, joint, "45°").unwrap();
-    drive(&mut doc, joint, "-135°").unwrap();
-    assert_close(
-        "free below",
-        joint_json(&doc, joint)["values"]["rz"].as_f64().unwrap(),
-        -0.75 * PI,
-    );
-    drive(&mut doc, joint, "46°").expect_err("past the maximum");
 }

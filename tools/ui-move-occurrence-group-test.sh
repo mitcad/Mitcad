@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/move-occurrence-group.mitcad-ui tools/ui-scripts/move-occurrence-group.json
 # Move to Component on a rigid group joined to a shaft (mitcad#1847,
 # GitHub mitcad/Mitcad#334) through the real UI, the shared input script
-# tools/ui-scripts/move-occurrence-group.mitcad-ui (also run by
-# tools/ui-windows-move-occurrence-group-test.ps1 and
-# tools/ui-macos-move-occurrence-group-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/move-occurrence-group.json): on two
-# selected occurrences every parent they cannot go into says why under
-# it, the joint to the shaft with what to do; on one of them the rest of
-# its rigid group is offered; with the shaft selected too, all three go
-# into the empty component in one step, and one Undo puts them back.
+# tools/ui-scripts/move-occurrence-group.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/move-occurrence-group.json): on two selected
+# occurrences every parent they cannot go into says why under it, the joint to
+# the shaft with what to do; on one of them the rest of its rigid group is
+# offered; with the shaft selected too, all three go into the empty component
+# in one step, and one Undo puts them back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-occurrence-group-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-move-occurrence-group.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-occurrence-group.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-occurrence-group.mitcad-ui

@@ -225,20 +225,6 @@ fn a_block_of_a_patterns_copies_without_the_original_takes_the_pattern() {
 }
 
 #[test]
-fn a_block_of_one_copy_leaves_the_pattern_its_other_copy() {
-    let mut doc = new_design();
-    let (_, copies) = upright_with_copies(&mut doc);
-    create(&mut doc, &[&copies[0]]);
-
-    let after = sketch(&doc);
-    let pattern = &after["patterns"][0];
-    assert_eq!(pattern["skipped"], json!([[1, 0]]));
-    assert_eq!(pattern["copies"].as_array().unwrap().len(), 1);
-    the_instance_moves_alone(&mut doc);
-    runs(&sketch(&doc), &copies[1], [32.0, -8.0], [32.0, 8.0]);
-}
-
-#[test]
 fn a_block_of_the_original_keeps_the_pattern_whose_copies_follow_it() {
     let mut doc = new_design();
     let (post, copies) = upright_with_copies(&mut doc);

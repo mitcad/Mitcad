@@ -29,6 +29,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../mcp/LogNames.hpp"
+#include "CamPanelTabs.hpp"
 #include "CamToolpaths.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -356,6 +357,7 @@ CommandDef MainWindow::camRouterEdgeCommand() {
     m_camEditedOperation = 0;
     drawCamScene();
   };
+  cam::tabRouterEdgePanel(def);
   return def;
 }
 

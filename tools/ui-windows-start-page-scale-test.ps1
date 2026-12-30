@@ -5,10 +5,9 @@
 # check-all sources: tools/ui-scripts/start-page-scale.mitcad-ui tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/cli
 # The Start page at a display scale other than 100 % (mitcad#2975, GitHub
 # mitcad/Mitcad#979: at 125 % the welcome area stayed white) in the build
-# VM, as tools/ui-start-page-scale-test.sh on Linux: two designs that
-# mitcad-cli makes, put in the recent list by
-# start-page-open-fixture.mitcad-ui, then MitCad on the Start tab with
-# those settings at each scale (QT_SCALE_FACTOR) and layout:
+# VM: two designs that mitcad-cli makes, put in the recent list by
+# start-page-open-fixture.mitcad-ui, then MitCad on the Start tab with those
+# settings at each scale (QT_SCALE_FACTOR) and layout:
 #   - Floating at 1.25 in German (the reporter's locale);
 #   - Docked at 1.25.
 # The scales 1 and 1.5 are the Linux test's.

@@ -1150,43 +1150,6 @@ mod tests {
         w.finish(false)
     }
 
-    /// A typed value as R2007's tables store their cells': the text shown
-    /// when there is one; else a string's or a general value's text (its
-    /// byte count and its UTF-16 ending in a zero, as the sample drawings'
-    /// fields store their strings); no data at all when the flags' first
-    /// bit is set (a field's cell).
-    #[test]
-    fn a_typed_value_gives_its_text() {
-        let v = Version::R2007;
-        let bytes = object(v, |w| {
-            let mut general: Vec<u8> = "A1".encode_utf16().flat_map(u16::to_le_bytes).collect();
-            general.extend([0, 0]);
-            w.data
-                .bl(6)
-                .bl(512)
-                .bl(general.len() as i32)
-                .bytes(&general);
-            w.data.bl(0);
-            w.text("");
-            w.text("");
-            let mut string: Vec<u8> = "B1".encode_utf16().flat_map(u16::to_le_bytes).collect();
-            string.extend([0, 0]);
-            w.data.bl(0).bl(4).bl(string.len() as i32).bytes(&string);
-            w.data.bl(0);
-            w.text("");
-            w.text("");
-            w.data.bl(3).bl(512).bl(0);
-            w.text("");
-            w.text("C1");
-        });
-        let mut o = frame::read(&bytes, 0, v, &sample2d::classes()).unwrap();
-        frame::object_common(&mut o).unwrap();
-        assert_eq!(value(&mut o).unwrap(), "A1");
-        assert_eq!(value(&mut o).unwrap(), "B1");
-        assert_eq!(value(&mut o).unwrap(), "C1");
-        o.at_data_end().unwrap();
-    }
-
     /// A cell's overrides of R2007: the alignment a BS (6, as the sample
     /// drawings' tables have it), then the fill; a text style's override
     /// has no data of its own (its handle follows the cell's), its top

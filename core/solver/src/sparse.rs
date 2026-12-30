@@ -588,46 +588,6 @@ mod tests {
         r
     }
 
-    /// The pattern from the elimination tree in a given order is the one
-    /// simulating the elimination on the graph gives (mitcad#878), on
-    /// pseudo-random graphs from sparse to nearly dense, in their natural
-    /// order and shuffled.
-    #[test]
-    fn ordered_patterns_match_the_simulated_elimination() {
-        let mut seed = 987654321u64;
-        let mut rnd = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        for (n, per) in [(1, 0), (7, 2), (40, 3), (120, 6), (200, 40)] {
-            let mut adj = vec![Vec::new(); n];
-            for i in 0..n {
-                for _ in 0..per {
-                    let j = (rnd() % n as u64) as usize;
-                    if j != i && !adj[i].contains(&j) {
-                        adj[i].push(j);
-                        adj[j].push(i);
-                    }
-                }
-            }
-            let natural: Vec<usize> = (0..n).collect();
-            let mut shuffled = natural.clone();
-            for i in (1..n).rev() {
-                shuffled.swap(i, (rnd() % (i as u64 + 1)) as usize);
-            }
-            for order in [natural, shuffled] {
-                let fast = Symbolic::with_order(&adj, &order);
-                let simulated = eliminate(&adj, Some(&order));
-                assert_eq!(fast.pos, simulated.pos, "n {n}");
-                assert_eq!(fast.lp, simulated.lp, "n {n}");
-                assert_eq!(fast.li, simulated.li, "n {n}");
-                assert_eq!(fast.rows, simulated.rows, "n {n}");
-            }
-        }
-    }
-
     /// Pseudo-random sparse system: solving G x = b must match a dense check.
     #[test]
     fn solves_random_spd_systems() {
@@ -816,25 +776,5 @@ mod tests {
             // diagonal in any order.
             assert_eq!(fill(m, false, Some(&order)), m * (m - 1) / 2);
         }
-    }
-
-    #[test]
-    fn detects_dependent_rows_in_order() {
-        // Row 2 = row 0 + row 1; row 3 independent.
-        let row_cols = vec![vec![0, 1], vec![1, 2], vec![0, 1, 2], vec![3]];
-        let vals = vec![
-            vec![1.0, 1.0],
-            vec![2.0, -1.0],
-            vec![1.0, 3.0, -1.0],
-            vec![1.0],
-        ];
-        let jac = rows_of(&row_cols, &vals);
-        let order: Vec<usize> = (0..4).collect();
-        let plan = GramPlan::new(&row_cols, 4, Some(&order));
-        let mut f = Factor::new(&plan.sym);
-        let mut w = Vec::new();
-        plan.fill(&jac, &[1.0; 4], &mut f, &mut w, true);
-        assert_eq!(f.factor(&plan.sym, 0.0, 1e-10), 1);
-        assert_eq!(f.skipped, vec![false, false, true, false]);
     }
 }

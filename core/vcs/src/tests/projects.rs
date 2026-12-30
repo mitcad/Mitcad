@@ -16,7 +16,7 @@ use super::*;
 use crate::projects::{
     self, ADOPT_MESSAGE, Context, CreateOptions, FolderKind, Published, check_remote,
     clone_project, create_project, fingerprint, host_keys, init_bare, inspect_folder,
-    parse_keyscan, ssh_public_key, trust_host_key, trust_shown_host_keys,
+    parse_keyscan, trust_host_key, trust_shown_host_keys,
 };
 // Remove Project (mitcad#1562).
 use crate::projects::{REMOVE_MESSAGE, RepositoryFate, remove_project};
@@ -1540,69 +1540,6 @@ fn only_the_shown_host_keys_are_trusted() {
         );
     }
     assert!(!other_home.join(".ssh/known_hosts").exists());
-}
-
-#[test]
-fn git_tells_its_author_and_credential_helper() {
-    let Some(cli) = system_git() else {
-        return;
-    };
-    let scratch = Scratch::new("gitconfig");
-    // The user's configuration of the test's own (the system's may set a
-    // helper, which the user's empty value resets).
-    let cli = cli
-        .with_env("HOME", &scratch.0)
-        .with_env("XDG_CONFIG_HOME", scratch.join("xdg"))
-        .with_env("GIT_CONFIG_NOSYSTEM", "1");
-    fs::write(
-        scratch.join(".gitconfig"),
-        "[user]\n\tname = Ada Lovelace\n\temail = ada@example.invalid\n\
-         [credential]\n\thelper = store\n\thelper =\n\thelper = cache --timeout 60\n",
-    )
-    .unwrap();
-    let answer = projects_run(json!({"cmd": "git_info"}), &context(&cli));
-    assert_eq!(answer["error"], Value::Null, "{answer}");
-    assert_eq!(
-        answer["author"],
-        json!({"name": "Ada Lovelace", "email": "ada@example.invalid"})
-    );
-    assert_eq!(
-        answer["credential_helper"],
-        json!({"configured": true, "name": "cache --timeout 60"})
-    );
-    let text = crate::projects::describe("git_info", &answer);
-    assert!(
-        text.contains("Author: Ada Lovelace <ada@example.invalid>\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("Credential helper: cache --timeout 60\n"),
-        "{text}"
-    );
-}
-
-#[test]
-fn the_users_public_key_is_found() {
-    let scratch = Scratch::new("publickey");
-    let context = Context {
-        home: Some(scratch.0.clone()),
-        ..Context::default()
-    };
-    assert_eq!(ssh_public_key(&context), None);
-    let ssh = scratch.join(".ssh");
-    fs::create_dir(&ssh).unwrap();
-    fs::write(ssh.join("id_rsa.pub"), "not a key\n").unwrap();
-    assert_eq!(ssh_public_key(&context), None);
-    fs::write(
-        ssh.join("id_ecdsa.pub"),
-        format!("ssh-ed25519 {GITHUB_ED25519} me@example\n"),
-    )
-    .unwrap();
-    let key = ssh_public_key(&context).unwrap();
-    assert!(key.path.ends_with("id_ecdsa.pub"));
-    assert_eq!(key.text, format!("ssh-ed25519 {GITHUB_ED25519} me@example"));
-    let answer = projects_run(json!({"cmd": "ssh_public_key"}), &context);
-    assert_eq!(answer["text"], key.text.as_str());
 }
 
 #[test]

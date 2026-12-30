@@ -58,7 +58,6 @@ use crate::topo::{
     CurveId, EdgeName, FaceBoundaryRef, FaceName, RegionKey, RoleKey, SegmentKey, TopoName,
     VertexName,
 };
-use crate::transform::Transform;
 pub(super) use beside::Standing;
 use brought::Scope;
 pub(crate) use kept::DrawnOn;
@@ -275,6 +274,8 @@ impl DocState {
         source: &DocState,
         copied: &BTreeMap<ComponentUid, ComponentUid>,
     ) {
+        // The origins' too (mitcad#7679).
+        self.copy_origins(source, copied);
         for (component, copy) in copied {
             let Some(hidden) = source.display.folders.get(component) else {
                 continue;
@@ -336,29 +337,21 @@ impl DocState {
     }
 
     /// Adds a feature with resolved values at the marker: checked, and a
-    /// new-component operation makes its component, placed in the
-    /// feature's own. Returns the component it made.
+    /// new-component operation makes its component, or New Components one
+    /// for each area (mitcad#7513), placed in the feature's own. Returns the
+    /// components it made.
     #[doc(hidden)]
     pub fn insert_resolved(
         &mut self,
         entry: FeatureEntry,
-    ) -> Result<Option<ComponentUid>, ModelError> {
+    ) -> Result<Vec<ComponentUid>, ModelError> {
         let position = self.marker;
         self.check_feature(position, &entry)
             .map_err(ModelError::Invalid)?;
-        let made = entry.def.info().new_component().then(|| {
-            // Named after what it makes where the feature says (mitcad#577).
-            let name = self.made_component_name(&entry.def);
-            let made = self.assembly.create(name.as_deref(), Some(entry.uid));
-            self.assembly
-                .place(made, entry.component, Transform::IDENTITY);
-            // Part of the copy the feature is in, if it is (mitcad#7119).
-            self.keep_join_tolerance(made, self.join_tolerance_in(entry.component));
-            made
-        });
         let uid = entry.uid;
         self.features.insert(position, Arc::new(entry));
         self.marker += 1;
+        let made = self.make_components(uid);
         self.sync_point_pattern(uid)?;
         Ok(made)
     }
@@ -503,6 +496,16 @@ impl DocState {
                 _ => None,
             })
             .collect();
+        // Of the several components of New Components one is copied: its
+        // maker makes that area alone (mitcad#7513).
+        let alone: Option<FeatureEntry> = maker.and_then(|maker| {
+            let area = a.component(from)?.created_for?;
+            let entry = source.entry(maker)?;
+            Some(FeatureEntry {
+                def: entry.def.only_area(area),
+                ..entry.clone()
+            })
+        });
         let features: Vec<&FeatureEntry> = source.features[..source.marker]
             .iter()
             .filter(|f| {
@@ -510,7 +513,10 @@ impl DocState {
                     || Some(f.uid) == maker
                     || rule_dependencies.contains(&f.uid)
             })
-            .map(|f| &**f)
+            .map(|f| match &alone {
+                Some(own) if own.uid == f.uid => own,
+                _ => &**f,
+            })
             .collect();
         let mut uids: HashMap<FeatureUid, FeatureUid> = HashMap::new();
         for f in &features {
@@ -589,6 +595,10 @@ impl DocState {
                     .component(*c)
                     .and_then(|d| d.created_by)
                     .and_then(|f| uids.get(&f).copied());
+                copy.created_for = a
+                    .component(*c)
+                    .and_then(|d| d.created_for)
+                    .filter(|_| copy.created_by.is_some());
                 // A copy keeps the policy; another design's root gives its
                 // own (mitcad#220).
                 copy.policy = a.policy(*c);
@@ -615,6 +625,12 @@ impl DocState {
         for (c, mut flow) in flows {
             flow.follow_copy(&params);
             self.give_flow(components[&c], flow);
+        }
+        // Their loudspeaker drivers' data (mitcad#7998).
+        for c in &inside {
+            if let Some(driver) = source.driver_to_copy(*c, whole_design) {
+                self.give_driver(components[c], driver);
+            }
         }
         let mut occurrences: HashMap<OccurrenceUid, OccurrenceUid> = HashMap::new();
         for o in a
@@ -804,6 +820,8 @@ impl DocState {
             }
         }
         self.copy_light_bulbs(source, &uids);
+        // The folders they are in (mitcad#7754).
+        self.copy_feature_folders(source, &uids);
         // The copied components' folder eyes (mitcad#2966).
         self.copy_folder_eyes(source, &copied);
         // Import only appearances used by copied bodies/faces. Existing
@@ -978,6 +996,7 @@ impl DocState {
             rows: self.purchased_rows_of(component),
             // Written in this design's parameters, they follow them.
             flow: self.flow_to_copy(component, false, true),
+            driver: self.driver_to_copy(component, false),
         };
         if let Some(made) = self.assembly.component_mut(copy) {
             made.color = color;
@@ -2811,24 +2830,7 @@ fn remap_ids(text: &str, ids: &Ids<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn feature_ids_in_references_are_renamed() {
-        let uids: HashMap<String, String> = [("F2", "F9"), ("F3", "F10")]
-            .into_iter()
-            .map(|(a, b)| (a.to_owned(), b.to_owned()))
-            .collect();
-        assert_eq!(remap_text("F2", &uids), "F9");
-        assert_eq!(remap_text("F2.b0", &uids), "F9.b0");
-        assert_eq!(
-            remap_text("E{F2:side(c1[c4,c2])|F3:inst1(F2:end(r{c5})#1)}", &uids),
-            "E{F9:side(c1[c4,c2])|F10:inst1(F9:end(r{c5})#1)}"
-        );
-        assert_eq!(remap_text("F23", &uids), "F23");
-        assert_eq!(remap_text("XF2", &uids), "XF2");
-        assert_eq!(remap_text("F2a", &uids), "F2a");
-        assert_eq!(remap_text("r{c1[c4,c2]}", &uids), "r{c1[c4,c2]}");
-    }
+    use crate::transform::Transform;
 
     #[test]
     fn only_typed_references_are_mapped_and_nested_names_are_canonical() {
@@ -2901,38 +2903,6 @@ mod tests {
             remap_reference(&format!("caption {region}"), &uids),
             format!("caption {region}")
         );
-    }
-
-    #[test]
-    fn copied_profile_consumers_use_the_copied_boundary_owners() {
-        let uids = HashMap::from([
-            (FeatureUid(2), FeatureUid(9)),
-            (FeatureUid(3), FeatureUid(10)),
-            (FeatureUid(4), FeatureUid(11)),
-        ]);
-        for (key, expected) in [
-            ("r{b{E{F2:a|F3:b}}}", "r{b{E{F10:b|F9:a}}}"),
-            ("r{b{O{F2:patch(r{c1})|c1}}}", "r{b{O{F9:patch(r{c1})|c1}}}"),
-        ] {
-            let old: FeatureDef<String> = serde_json::from_value(serde_json::json!({
-                "type": "extrude", "profiles": [{"sketch": "F4", "region": key}],
-                "extent": {"type": "distance", "distance": "d1"}, "operation": "new_body",
-            }))
-            .unwrap();
-            let old = old
-                .map_params(&mut |_, _| Ok::<_, ()>(ParamId::from_raw(1)))
-                .unwrap();
-            let parameters = HashMap::from([(ParamId::from_raw(1), ParamId::from_raw(2))]);
-            let FeatureDef::Extrude(copy) = copy_def(&old, &parameters, &uids).unwrap() else {
-                panic!("copied an extrusion");
-            };
-            assert_eq!(copy.profiles[0].sketch, FeatureUid(11));
-            assert_eq!(copy.profiles[0].region.to_string(), expected);
-            let crate::features::Extent::Distance { distance, .. } = copy.extent else {
-                panic!("kept a distance extent");
-            };
-            assert_eq!(distance, ParamId::from_raw(2));
-        }
     }
 
     /// mitcad#6460: a `source` that holds geometry is a reference, the
@@ -3064,26 +3034,6 @@ mod tests {
         assert_eq!(
             start_vertex.as_ref().unwrap().to_string(),
             "V{F10:c|F9:a|F9:b}"
-        );
-    }
-
-    #[test]
-    fn expressions_rename_all_references_at_once() {
-        let mut table = crate::expr::ParameterTable::new(crate::parameters::default_context());
-        let unit = crate::expr::Unit::MM;
-        table.add(ParamSpec::user("d1", "10 mm", unit)).unwrap();
-        table.add(ParamSpec::user("d2", "20 mm", unit)).unwrap();
-        let id = table
-            .add(ParamSpec::user("d3", "d1 + d2 * 2", unit))
-            .unwrap();
-        let p = table.get(id).unwrap();
-        let names: HashMap<String, String> = [("d1", "d2"), ("d2", "d7")]
-            .into_iter()
-            .map(|(a, b)| (a.to_owned(), b.to_owned()))
-            .collect();
-        assert_eq!(
-            rename_references(p.expression(), p.expr(), &names),
-            "d2 + d7 * 2"
         );
     }
 

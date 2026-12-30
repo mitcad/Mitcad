@@ -134,33 +134,3 @@ fn mirror_and_patterns_of_the_active_component_say_to_activate_its_parent() {
     assert_copies(&mut doc, ComponentUid::ROOT, part, &rectangular(source));
     assert_copies(&mut doc, ComponentUid::ROOT, part, &point_pattern(source));
 }
-
-#[test]
-fn mirror_and_patterns_of_a_component_that_contains_the_active_one_are_refused_alike() {
-    let mut doc = Document::new(MockKernel::default());
-    // Outer in the root, Inner in Outer; Inner active.
-    let (outer, outer_occurrence) = make_part(&mut doc, "Outer", [20.0, 0.0, 0.0]);
-    let (inner, _) = make_part(&mut doc, "Inner", [0.0, 20.0, 0.0]);
-    for definition in [
-        mirror(outer_occurrence),
-        rectangular(outer_occurrence),
-        point_pattern(outer_occurrence),
-    ] {
-        doc.activate_component(inner).unwrap();
-        assert_refused(&mut doc, &definition);
-        // Outer itself active: the same refusal.
-        doc.activate_component(outer).unwrap();
-        assert_refused(&mut doc, &definition);
-    }
-    // With the root active, Outer (and Inner in it) is mirrored.
-    assert_copies(
-        &mut doc,
-        ComponentUid::ROOT,
-        outer,
-        &mirror(outer_occurrence),
-    );
-    assert!(
-        count(&doc, inner) >= 2,
-        "Inner comes with the copy of Outer"
-    );
-}

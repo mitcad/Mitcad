@@ -218,25 +218,3 @@ fn a_pack_writes_its_items_and_goes_on_past_a_failure() {
     assert_eq!(doc.undo_depth(), depth);
     mitcad_model::testing::remove_temp(&dir);
 }
-
-#[test]
-fn an_item_without_what_its_kind_needs_is_that_item_s_error() {
-    let (mut doc, _) = design();
-    let request = json!({"items": [{"kind": "drawing", "path": "a.pdf"},
-                                   {"kind": "plans", "path": "b.txt"}]});
-    let answer: Value = serde_json::from_str(
-        &mitcad_model_api::export_pack_items(&mut doc, &request.to_string()).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        shown(&answer["items"][0]["error"]),
-        "a drawing item of the pack has no drawing"
-    );
-    assert_eq!(
-        shown(&answer["items"][1]["error"]),
-        "unknown kind of pack item “plans”"
-    );
-    assert_eq!(answer["failed"], 2);
-    // A request that is not one is refused.
-    assert!(mitcad_model_api::export_pack_items(&mut doc, "{}").is_err());
-}

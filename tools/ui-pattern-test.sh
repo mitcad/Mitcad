@@ -55,7 +55,8 @@ ui_expect_log "Rectangular Pattern Objects: 1 feature [feature F4]" "the cut pic
 ui_step "the direction input"              ui_click_logged "Panel Rectangular Pattern input direction1"
 # The origin's axes in the view as its light bulb shows them (mitcad#1030).
 ui_show_origin
-ui_step "pick the X axis"                  ui_click_logged "Datum x"
+# By its Browser row: a block's edge covers the axis in the view, and is picked there (mitcad#7716).
+ui_pick_origin_row X
 ui_step "quantity 2"                       ui_type_in "Panel Rectangular Pattern input quantity1" "2"
 ui_step "distance 10"                      ui_type_in "Panel Rectangular Pattern input distance1" "10"
 ui_expect_log "Preview Rectangular Pattern: ok" "previewed"
@@ -71,7 +72,7 @@ ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
 ui_expect_log "Rectangular Pattern Objects: 1 body [body F2.b0]" "body picked"
 ui_step "the direction input"              ui_click_logged "Panel Rectangular Pattern input direction1"
 ui_mark
-ui_step "pick the X axis"                  ui_click_logged "Datum x"
+ui_pick_origin_row X
 ui_expect_log "Manipulator Rectangular Pattern distance1 at" "the distance has an arrow"
 ui_step "distance 30"                      ui_type_in "Panel Rectangular Pattern input distance1" "30"
 ui_expect_new "Preview Rectangular Pattern: ok" "previewed"
@@ -93,7 +94,7 @@ echo "--- The body about Z: 4 in a full turn"
 ui_step "circular pattern (search)"        ui_command "Circular Pattern"
 ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
 ui_step "the axis input"                   ui_click_logged "Panel Circular Pattern input axis"
-ui_step "pick the Z axis"                  ui_click_logged "Datum z"
+ui_pick_origin_row Z
 ui_expect_log "Circular Pattern Axis: 1 axis [axis z]" "Z picked"
 ui_expect_log "Preview Circular Pattern: ok" "previewed"
 # A dot at each instance (P9): a click suppresses the second.

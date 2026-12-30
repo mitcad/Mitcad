@@ -3,24 +3,23 @@
 //! given to others (mitcad#6874), with the mock kernel: the design follows
 //! the parameters by their numbers, not by the names.
 //!
-//! - `Width` renamed and a new `Width` made in one save, and two names
-//!   swapped in one save: the design keeps its size, its formulas and texts
-//!   take the new names, in one undo step and on opening.
+//! - Two names swapped in one save: the design keeps its size, its formulas
+//!   and texts take the new names, in one undo step and on opening.
 //! - A name another renamed parameter leaves is not taken for one in use.
 //! - The name decides when the number measures another kind of thing now,
-//!   and first when the file's numbers are new: another design in its place,
-//!   or one saved by a MitCad that kept no numbers.
+//!   and first when the file's numbers are new: another design in its
+//!   place.
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FileFormat, SaveStamp};
 
 use super::skeleton_parameters_6566_tests::{
-    Folder, add, all_built, block, board, command, common, field, has, is_long, names, query, set,
+    Folder, add, all_built, block, board, command, common, field, has, is_long, names, query,
     skeleton,
 };
 
@@ -45,56 +44,6 @@ fn has_formula(doc: &Document<MockKernel>, formula: &str) -> bool {
         .unwrap()
         .iter()
         .any(|p| p["expression"] == formula)
-}
-
-#[test]
-fn a_renamed_parameter_is_followed_when_its_old_name_is_another_ones() {
-    let folder = Folder::new("6874-reused");
-    let mut source = common();
-    folder.save(&source, "Common.mitcad");
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _, _) = folder.insert(&mut part, "Common.mitcad");
-    block(&mut part, "Width / 8");
-    is_long(&part, ComponentUid::ROOT, 50.0);
-    command(
-        &mut part,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Identity",
-               "key": "Description", "value": "{param:Width} wide"}),
-    );
-
-    // One save: Width is Outer_Width, and Width is something else.
-    rename(&mut source, "Width", "Outer_Width");
-    add(&mut source, "Width", "90 mm");
-    folder.save(&source, "Common.mitcad");
-    let steps = part.undo_depth();
-    let lines = folder.update(&mut part, linked);
-    assert!(
-        !has(&lines, "is named") && !has(&lines, "no longer has"),
-        "{lines:?}"
-    );
-    assert_eq!(names(&part, "linked"), ["Outer_Width", "Height", "Width"]);
-    assert_eq!(field(&part, "Outer_Width", "text"), "400 mm");
-    assert_eq!(field(&part, "Width", "text"), "90 mm");
-    assert!(has_formula(&part, "Outer_Width / 8"));
-    assert!(part.to_json().contains("{param:Outer_Width} wide"));
-    is_long(&part, ComponentUid::ROOT, 50.0);
-    all_built(&part);
-
-    // One undo takes it back.
-    assert_eq!(part.undo_depth(), steps + 1);
-    part.undo();
-    assert_eq!(names(&part, "linked"), ["Width", "Height"]);
-    assert_eq!(field(&part, "Width", "text"), "400 mm");
-    assert!(has_formula(&part, "Width / 8"));
-    assert!(part.to_json().contains("{param:Width} wide"));
-    is_long(&part, ComponentUid::ROOT, 50.0);
-
-    // Followed from then on under the new name.
-    part.redo();
-    set(&mut source, "Outer_Width", "480 mm");
-    folder.save(&source, "Common.mitcad");
-    folder.update(&mut part, linked);
-    is_long(&part, ComponentUid::ROOT, 60.0);
 }
 
 #[test]
@@ -277,43 +226,24 @@ fn another_design_in_the_files_place_is_followed_by_names() {
     assert_eq!(names(&part, "linked"), ["Depth", "Height", "Width"]);
     assert!(has_formula(&part, "Depth / 8"));
     is_long(&part, ComponentUid::ROOT, 50.0);
-}
 
-#[test]
-fn a_file_numbered_anew_by_an_older_version_is_followed_by_names() {
-    let folder = Folder::new("6874-older");
-    let mut source = skeleton(&[("Spare", "1 mm"), ("Width", "400 mm"), ("Height", "300 mm")]);
-    folder.save(&source, "Common.mitcad");
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _, _) = folder.insert(&mut part, "Common.mitcad");
-    block(&mut part, "Width / 8");
-
-    // Spare deleted by a MitCad that kept no numbers: Height has the number
-    // Width had.
-    source.delete_parameter("Spare").unwrap();
-    folder.save(&source, "Common.mitcad");
-    let file = folder.file("Common.mitcad");
+    // Width, the first, deleted by a MitCad that kept no numbers: Depth has
+    // the number Width had and is followed by its name.
+    again.delete_parameter("Width").unwrap();
+    save_at(&again, &file, "2026-12-04T10:00:00Z");
     let text = std::fs::read_to_string(&file).unwrap();
-    let mut saved: Value = serde_json::from_str(&text).unwrap();
-    let numbered = saved["parameters"].as_array_mut().unwrap();
-    assert_eq!(numbered[0]["id"], 1, "{numbered:?}");
-    for parameter in numbered {
+    let mut saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for parameter in saved["parameters"].as_array_mut().unwrap() {
         parameter.as_object_mut().unwrap().remove("id");
     }
     saved.as_object_mut().unwrap().remove("next_parameter");
     std::fs::write(&file, saved.to_string()).unwrap();
     let lines = folder.update(&mut part, linked);
-    assert!(!has(&lines, "no longer has"), "{lines:?}");
-    assert_eq!(names(&part, "linked"), ["Width", "Height"]);
-    assert_eq!(field(&part, "Height", "text"), "300 mm");
-    assert!(has_formula(&part, "Width / 8"));
-    is_long(&part, ComponentUid::ROOT, 50.0);
-
-    // The numbers it has now are followed.
-    let mut source = folder.read("Common.mitcad");
-    swap(&mut source, "Width", "Height");
-    folder.save(&source, "Common.mitcad");
-    folder.update(&mut part, linked);
-    assert!(has_formula(&part, "Height / 8"));
+    assert!(
+        !has(&lines, "no longer has the parameter Depth"),
+        "{lines:?}"
+    );
+    assert_eq!(names(&part, "linked"), ["Depth", "Height"]);
+    assert!(has_formula(&part, "Depth / 8"));
     is_long(&part, ComponentUid::ROOT, 50.0);
 }

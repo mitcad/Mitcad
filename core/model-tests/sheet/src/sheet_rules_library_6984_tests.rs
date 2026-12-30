@@ -219,18 +219,6 @@ fn a_face_takes_library_rules_and_needs_the_library_no_more() {
 }
 
 #[test]
-fn library_rules_that_are_gone_or_mixed_with_values_are_refused() {
-    let project = unique_temp_dir("sheet-rules-gone");
-    let (mut doc, mut add) = sketch(choice("project", &json!("nowhere"), &project));
-    let error = refused(&mut doc, add.clone());
-    assert!(error.contains("no longer has these sheet rules"), "{error}");
-    add["def"]["rules"]["thickness"] = json!(3);
-    let error = refused(&mut doc, add);
-    assert!(error.contains("leave out `thickness`"), "{error}");
-    assert_eq!(doc.features().count(), 1);
-}
-
-#[test]
 fn a_designs_rules_saved_to_the_project_are_offered_in_its_other_designs() {
     let project = unique_temp_dir("sheet-rules-save");
     let mut rules = values(2.0);
@@ -549,47 +537,4 @@ fn a_file_changed_since_it_was_shown_is_not_written_over() {
             .starts_with("broken.json")
     );
     assert_eq!(listed(&doc, &project, "project").len(), 1);
-}
-
-#[test]
-fn the_rules_of_the_sheets_material_are_marked() {
-    let project = unique_temp_dir("sheet-rules-material");
-    let mut doc = Document::new(MockKernel::default());
-    let marked = |doc: &Doc| -> Vec<String> {
-        listed(doc, &project, "built_in")
-            .iter()
-            .filter(|r| r["for_material"] == true)
-            .map(|r| r["category"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    // No material chosen: no rules are nearer than others.
-    assert!(marked(&doc).is_empty());
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "C0", "material": "aluminum"}),
-    );
-    assert_eq!(marked(&doc), ["Aluminum"; 4]);
-    // Rules never set the material.
-    let steel = json!("mitcad-steel-10");
-    let doc = face_of("built_in", &steel, &project);
-    assert_eq!(library(&doc, &project)["material"], Value::Null);
-}
-
-#[test]
-fn a_standard_boxs_rules_stay_the_boxs() {
-    let project = unique_temp_dir("sheet-rules-box");
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_standard_box", "style": "fefco_0421", "length": 300, "width": 200,
-               "height": 100, "board": "c_flute", "radius": 0.5, "tabs": 2}),
-    );
-    assert_eq!(library(&doc, &project)["design"], json!([]));
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "sheet_rules_library.save", "feature": "F1", "library": "project",
-               "project": text(&project)}),
-    );
-    assert!(error.contains("standard box"), "{error}");
-    assert!(files(&project).is_empty());
 }

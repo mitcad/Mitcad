@@ -9,8 +9,7 @@
 #   2. Fillet on the boss's top edge: its preview fails with the crash, the
 #      error is in the panel, OK stays off; Escape cancels the command and
 #      the application goes on.
-# Run by tools/ui-fillet-boss-tangent-test.sh (Linux) and
-# tools/ui-windows-fillet-boss-tangent-test.ps1 (Windows).
+# Run by tools/ui-fillet-boss-tangent-test.sh (Linux).
 expect-ever 'View area'
 # The crash is offered as an error report (the application's own, not the
 # operating system's); the test declines it and turns the offers off.

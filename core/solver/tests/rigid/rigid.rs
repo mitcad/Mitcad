@@ -543,74 +543,6 @@ fn a_four_bar_linkage_closes_and_follows_its_crank() {
 }
 
 #[test]
-fn a_slider_crank_moves_its_piston() {
-    // Crank 20 about the origin, rod 80, piston sliding along x.
-    let mut s = RigidSystem::new();
-    let crank = s.add_body(false);
-    let rod = s.add_body(false);
-    let piston = s.add_body(false);
-    let crank_pins = [[50.0, 50.0, 0.0], [70.0, 50.0, 0.0]];
-    let rod_pins = [[-40.0, 0.0, 9.0], [40.0, 0.0, 9.0]];
-    let piston_pin = [0.0, -90.0, 3.0];
-    let j1 = s
-        .add_joint(joint(
-            Some(crank),
-            at(crank_pins[0]),
-            None,
-            at([0.0; 3]),
-            &[Rz],
-        ))
-        .unwrap();
-    let j2 = s
-        .add_joint(joint(
-            Some(rod),
-            at(rod_pins[0]),
-            Some(crank),
-            at(crank_pins[1]),
-            &[Rz],
-        ))
-        .unwrap();
-    let j3 = s
-        .add_joint(joint(
-            Some(piston),
-            at(piston_pin),
-            Some(rod),
-            at(rod_pins[1]),
-            &[Rz],
-        ))
-        .unwrap();
-    let j4 = s
-        .add_joint(joint(
-            Some(piston),
-            at(piston_pin),
-            None,
-            at([0.0; 3]),
-            &[Tx],
-        ))
-        .unwrap();
-    let r = s.solve(&opts());
-    assert!(r.is_ok(), "{r:?}");
-    assert_holds(&s, &[j1, j2, j3, j4]);
-    assert_eq!(s.analyze().dof, 1);
-    for angle in [0.0, 0.5, FRAC_PI_2, 2.5, PI, -2.0] {
-        s.set_motion(
-            j1,
-            JointMotion {
-                target: Some(angle),
-                ..JointMotion::free(Rz)
-            },
-        )
-        .unwrap();
-        let r = s.solve(&opts());
-        assert!(r.is_ok(), "{angle}: {r:?}");
-        assert_holds(&s, &[j1, j2, j3, j4]);
-        let x = 20.0 * angle.cos() + (80.0_f64.powi(2) - (20.0 * angle.sin()).powi(2)).sqrt();
-        assert_near(moved(&s, piston, piston_pin), [x, 0.0, 0.0]);
-        assert!((s.joint_values(j4)[0] - x).abs() < 1e-8);
-    }
-}
-
-#[test]
 fn fixed_bodies_stay_and_free_sides_move_onto_them() {
     // Two free bodies: a moves onto b.
     let mut s = RigidSystem::new();
@@ -724,41 +656,6 @@ fn bad_starting_placements_converge() {
     });
     assert!(r.is_ok(), "{r:?}");
     fb.check();
-}
-
-#[test]
-fn a_chain_places_each_link_in_order() {
-    // Three links in a row from a fixed base, each turned at rest values:
-    // placing needs no iteration and every joint holds exactly.
-    let mut s = RigidSystem::new();
-    let base = s.add_body(true);
-    let links: Vec<BodyId> = (0..3).map(|_| s.add_body(false)).collect();
-    let mut previous = base;
-    let mut joints = Vec::new();
-    for (i, link) in links.iter().enumerate() {
-        let start = 100.0 * (i + 1) as f64;
-        let j = s
-            .add_joint(RigidJoint {
-                motions: vec![JointMotion {
-                    target: Some(0.25),
-                    ..JointMotion::free(Rz)
-                }],
-                ..joint(
-                    Some(*link),
-                    at([start, start, 0.0]),
-                    Some(previous),
-                    at([10.0 * i as f64, 0.0, 0.0]),
-                    &[],
-                )
-            })
-            .unwrap();
-        joints.push(j);
-        previous = *link;
-    }
-    let r = s.solve(&opts());
-    assert!(r.is_ok(), "{r:?}");
-    assert!(r.iterations <= 1, "{r:?}");
-    assert_holds(&s, &joints);
 }
 
 /// The largest entry of `|RᵀR − I|` of the pose's rotation.

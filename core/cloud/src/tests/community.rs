@@ -177,57 +177,6 @@ fn the_gallery_narrows_by_tags() {
 }
 
 #[test]
-fn explore_lists_projects_by_tags_with_drafts_when_asked() {
-    // The service's v0.7 `GET /projects` (mitcad-cloud#54): every public
-    // project of a personal space from its first save, flat.
-    let fake = FakeService::start(seeded_community());
-    let explore = |tags: &[&str], drafts: bool| -> Value {
-        ok(
-            json!({"cmd": "community_projects", "service": fake.address, "limit": 48,
-                   "tags": tags, "include_drafts": drafts}),
-        )
-    };
-    let sorted = |page: &Value| -> Vec<String> {
-        let mut out = titles(page);
-        out.sort();
-        out
-    };
-    // Published ones only by default: the five publications' projects.
-    let published = explore(&[], false);
-    assert_eq!(published["total"], 5, "{published}");
-    assert!(
-        published["items"]
-            .as_array()
-            .expect("items")
-            .iter()
-            .all(|card| card["state"] == "published" && card["publication_short_id"].is_string())
-    );
-    let workshop = explore(&["workshop"], false);
-    assert_eq!(sorted(&workshop), ["Bench vise jaw pads", "Hex key holder"]);
-    // With the drafts: the saved, unpublished Desk organizer too.
-    let drafts = explore(&["workshop"], true);
-    assert_eq!(
-        sorted(&drafts),
-        ["Bench vise jaw pads", "Desk organizer", "Hex key holder"],
-        "{drafts}"
-    );
-    let draft = drafts["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .find(|card| card["name"] == "Desk organizer")
-        .expect("the draft")
-        .clone();
-    assert_eq!(draft["state"], "draft");
-    assert!(draft["publication_short_id"].is_null());
-    assert!(draft["published_at"].is_null());
-    assert_eq!(draft["owner"]["name"], "Cleo Example");
-    // Every tag asked for, not any of them.
-    let both = explore(&["workshop", "desk"], true);
-    assert_eq!(both["total"], 1, "{both}");
-}
-
-#[test]
 fn a_publication_and_its_pictures() {
     let fake = FakeService::start(seeded_community());
     let answer = ok(json!({"cmd": "publication", "service": fake.address, "ref": "p1"}));

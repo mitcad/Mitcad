@@ -937,6 +937,7 @@ ShapePtr rolled_on_rim(const std::string& feature, const Shape& body, int edge, 
   // beyond must leave it room: its centre, inside its arc, and inside it
   // past the far edge in the section (a convex ball may stand out of a thin
   // wall behind it, which does not touch the rounding).
+  BRepClass3d_SolidClassifier in_body(body.occt());
   for (const double share : {0.25, 0.5, 0.75}) {
     const std::optional<Station> at = station_at(strip, ta + share * (tb - ta));
     if (!at) {
@@ -956,7 +957,8 @@ ShapePtr rolled_on_rim(const std::string& feature, const Shape& body, int edge, 
       probes.push_back(at->centre.Translated(from.Rotated(axis, past) * 0.9));
     }
     for (const gp_Pnt& probe : probes) {
-      const TopAbs_State state = BRepClass3d_SolidClassifier(body.occt(), probe, tolerance).State();
+      in_body.Perform(probe, tolerance);
+      const TopAbs_State state = in_body.State();
       if (state != (strip.side > 0.0 ? TopAbs_OUT : TopAbs_IN)) {
         return nullptr;
       }

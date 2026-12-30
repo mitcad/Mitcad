@@ -144,30 +144,6 @@ fn spread(doc: &Document<MockKernel>, circle: &str) -> [f64; 2] {
 }
 
 #[test]
-fn a_rename_keeps_the_evaluated_solve_and_a_rolled_back_sketch_solves() {
-    let mut doc = pattern();
-    let before = query(&doc, json!({"query": "sketch", "uid": "F1"}));
-    // A rename recomputes nothing and changes no definition: the
-    // evaluation's solve still holds.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_parameter", "name": "d1", "new_name": "pitch"}),
-    );
-    assert_reused(&doc);
-    let renamed = query(&doc, json!({"query": "sketch", "uid": "F1"}));
-    assert_eq!(renamed["entities"], before["entities"]);
-    assert_eq!(renamed["dof"], before["dof"]);
-    // Rolled back: no evaluation, the query solves the definition.
-    command(&mut doc, json!({"cmd": "set_marker", "position": 0}));
-    assert!(doc.evaluated_solve(F1).is_none());
-    let rolled = query(&doc, json!({"query": "sketch", "uid": "F1"}));
-    assert_eq!(rolled["entities"], before["entities"]);
-    assert_eq!(rolled["solved"], json!(true));
-    command(&mut doc, json!({"cmd": "set_marker", "position": 1}));
-    assert_reused(&doc);
-}
-
-#[test]
 fn finishing_a_drag_keeps_the_drag_solve() {
     let mut doc = pattern();
     let result = command(

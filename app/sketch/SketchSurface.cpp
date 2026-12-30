@@ -386,6 +386,11 @@ TopoDS_Shape wrappedFace(const TopoDS_Shape& flat, const SketchSurface& surface)
           new Poly_Triangulation(source->NbTriangles() * nodesPer, source->NbTriangles() * trianglesPer, false);
       int node = 0;
       int triangle = 0;
+      // How far the pieces lie from the face: measured at the middles of the
+      // three sides of the piece in each corner (the same everywhere on a
+      // cylinder). The view allows its fill as much over the body's own mesh
+      // (mitcad#7107).
+      double deviation = 0.0;
       for (int t = 1; t <= source->NbTriangles(); ++t) {
         int n[3] = {0, 0, 0};
         source->Triangle(t).Get(n[0], n[1], n[2]);
@@ -401,15 +406,26 @@ TopoDS_Shape wrappedFace(const TopoDS_Shape& flat, const SketchSurface& surface)
           // Rows before i hold (pieces + 1) + pieces + ... nodes.
           return first + i * (pieces + 1) - i * (i - 1) / 2 + j;
         };
+        const auto laid = [&](double i, double j) {
+          const gp_XYZ at = a + (b - a) * (i / pieces) + (c - a) * (j / pieces);
+          // Its sketch point: where it lies in the carrier plane.
+          const gp_XYZ off = at - frame.origin.XYZ();
+          return surface.point(V2{off.Dot(frame.x_axis.XYZ()), off.Dot(frame.y_axis.XYZ())});
+        };
         for (int i = 0; i <= pieces; ++i) {
           for (int j = 0; i + j <= pieces; ++j) {
-            const gp_XYZ at =
-                a + (b - a) * (static_cast<double>(i) / pieces) + (c - a) * (static_cast<double>(j) / pieces);
-            // Its sketch point: where it lies in the carrier plane.
-            const gp_XYZ off = at - frame.origin.XYZ();
-            const V2 uv{off.Dot(frame.x_axis.XYZ()), off.Dot(frame.y_axis.XYZ())};
-            wrapped->SetNode(++node, surface.point(uv));
+            wrapped->SetNode(++node, laid(i, j));
           }
+        }
+        const auto measure = [&](int i, int j, int k, int l) {
+          const gp_XYZ middle = (wrapped->Node(index(i, j)).XYZ() + wrapped->Node(index(k, l)).XYZ()) * 0.5;
+          deviation = std::max(deviation, laid((i + k) * 0.5, (j + l) * 0.5).Distance(gp_Pnt(middle)));
+        };
+        for (const auto& [i, j] : {std::pair<int, int>(0, 0), std::pair<int, int>(pieces - 1, 0),
+                                   std::pair<int, int>(0, pieces - 1)}) {
+          measure(i, j, i + 1, j);
+          measure(i, j, i, j + 1);
+          measure(i + 1, j, i, j + 1);
         }
         for (int i = 0; i < pieces; ++i) {
           for (int j = 0; i + j < pieces; ++j) {
@@ -421,6 +437,7 @@ TopoDS_Shape wrappedFace(const TopoDS_Shape& flat, const SketchSurface& surface)
           }
         }
       }
+      wrapped->Deflection(deviation);
       TopoDS_Face onFace;
       builder.MakeFace(onFace, wrapped);
       builder.Add(compound, onFace);

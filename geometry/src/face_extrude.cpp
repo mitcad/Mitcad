@@ -215,8 +215,9 @@ ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec) {
     }
 
     // One side goes toward its object (mitcad#6987); a curved face keeps its
-    // direction, as a sketch profile's extrusion from a curved face does.
-    if (!two && spec.target1 && planar) {
+    // direction, as a sketch profile's extrusion from a curved face does, and
+    // so does one of a design saved before that (mitcad#7495).
+    if (!two && spec.target1 && planar && !spec.direction_by_offset) {
       gp_Trsf to_start;
       to_start.SetTranslation(gp_Vec(normal) * spec.start_offset);
       if (turns_to_target(*spec.target1, along, normal, TopoDS::Face(sweep.face.Moved(TopLoc_Location(to_start))))) {

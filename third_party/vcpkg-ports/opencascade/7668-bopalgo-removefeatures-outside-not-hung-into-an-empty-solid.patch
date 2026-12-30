@@ -1,0 +1,427 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Taking faces away (BOPAlgo_RemoveFeatures): a face's piece kept twice, the
+outside of the body hung into a solid with nothing in it, and a valid body
+without a part of a face (mitcad#7668).
+
+A reported joint of a plate, a loft, a ball and a tube came back valid and
+657 mm3 short of 58428.4 without the plate's sides, its corners and a narrow
+piece of the ball. Three faults, one after the other:
+
+- FillGap::TrimFace: a grown face's splits are trimmed as faces of their own.
+  One of 0.0003 mm at the loft's tip, no larger than its vertices'
+  tolerances, was also cut out of the split beside it, and so was there
+  twice. Of the pieces that have the same edges in the same directions one is
+  kept now (RemoveSamePieces): on one surface they bound the same region.
+  (Trimming the splits as one argument, not intersected with each other,
+  makes no copy either, but other removals need that intersection: the sides
+  of a plate under a loft were refused.)
+- BOPAlgo_BuilderSolid::PerformAreas: which solid a hole is in was settled by
+  one point. The two copies make a solid with nothing in it, and so do two
+  copies of a face whose outlines differ within the edges' tolerances: a line
+  through it meets both faces in one place, and the state is that of
+  whichever comes first. The outside of the whole body was found in it. A
+  hole now also has to have room there (HasRoomFor): it is refused where its
+  volume is more than twice the solid's. A hole is never larger than the
+  solid it is in; the factor is a margin for the fixed-order integration, so
+  that a hollow box with walls of 0.0001 keeps its cavity. The volumes are
+  integrated only for a hole found inside a solid.
+- SimplifyResult: with the first try lost, a later one closed the gap with
+  vertices up to 15 mm wide (0.55 mm in the input). The merge of the faces on
+  one surface draws an edge it makes of several from the vertex's point, not
+  from their end: the ball's face went from 779.8 to 687.8 mm2, with no face
+  there that cuts it. A merged face must have the area of its pieces now
+  (AreasBeforeMerge, IsMergeWhole); where it has not, nothing is removed: the
+  input shape, with the warning BOPAlgo_AlertUnableToRemoveTheFeature for
+  each feature. Allowed are a hundredth of the area (the fixed-order
+  integration was 0.5 % off on that ball), what the edges' own tolerances
+  cover along them, and what the vertices do with at most the widest
+  tolerance of the input's. Looked at only where a vertex is wider than any
+  of the input. The areas are taken before the merge, which moves the 2D
+  curves of edges it shares with the old faces by a period, in place.
+
+No exception is caught and nothing is tried again.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7668.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BuilderSolid.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BuilderSolid.cxx
+index ef1f0ac1..83c9026d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BuilderSolid.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BuilderSolid.cxx
+@@ -27,6 +27,8 @@
+ #include <BRep_Tool.hxx>
+ #include <BRepBndLib.hxx>
+ #include <BRepClass3d_SolidClassifier.hxx>
++#include <BRepGProp.hxx>
++#include <GProp_GProps.hxx>
+ #include <IntTools_Context.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_List.hxx>
+@@ -44,6 +46,9 @@
+ #include <NCollection_IndexedDataMap.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Map.hxx>
++#include <Precision.hxx>
++
++#include <cmath>
+ 
+ //
+ static bool IsGrowthShell(const TopoDS_Shape&,
+@@ -54,6 +59,10 @@ static bool IsInside(const TopoDS_Shape&,
+                      const TopoDS_Shape&,
+                      occ::handle<IntTools_Context>&,
+                      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&);
++static bool HasRoomFor(const TopoDS_Shape&,
++                       const TopoDS_Shape&,
++                       const occ::handle<IntTools_Context>&,
++                       NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>&);
+ static void MakeInternalShells(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&,
+                                NCollection_List<TopoDS_Shape>&);
+ 
+@@ -483,6 +492,8 @@ void BOPAlgo_BuilderSolid::PerformAreas(const Message_ProgressRange& theRange)
+ 
+   // Find outer growth shell that is most close to each hole shell
+   NCollection_IndexedDataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aHoleSolidMap;
++  // The room of the holes and solids compared (HasRoomFor)
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aRooms;
+ 
+   Message_ProgressScope aPSH(aMainScope.Next(4), "Adding holes", aNewSolids.Extent());
+   NCollection_List<TopoDS_Shape>::Iterator aItLS(aNewSolids);
+@@ -516,7 +527,8 @@ void BOPAlgo_BuilderSolid::PerformAreas(const Message_ProgressRange& theRange)
+       int                 k     = aItLI.Value();
+       const TopoDS_Shape& aHole = aHoleShells(k);
+       // Check if it is inside
+-      if (!IsInside(aHole, aSolid, myContext, aSolidBounds))
++      if (!IsInside(aHole, aSolid, myContext, aSolidBounds)
++          || !HasRoomFor(aSolid, aHole, myContext, aRooms))
+       {
+         continue;
+       }
+@@ -884,6 +896,55 @@ bool IsInside(const TopoDS_Shape&                                            the
+ 
+ //=================================================================================================
+ 
++// The size of the volume a closed shell or a solid encloses, computed once;
++// infinite where one of its faces is.
++static double RoomOf(const TopoDS_Shape&                                                 theS,
++                     const occ::handle<IntTools_Context>&                                theContext,
++                     NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theRooms)
++{
++  if (const double* pRoom = theRooms.Seek(theS))
++  {
++    return *pRoom;
++  }
++  double aRoom = -1.;
++  for (TopExp_Explorer aExp(theS, TopAbs_FACE); aExp.More() && aRoom < 0.; aExp.Next())
++  {
++    if (theContext->IsInfiniteFace(TopoDS::Face(aExp.Current())))
++    {
++      aRoom = Precision::Infinite();
++    }
++  }
++  if (aRoom < 0.)
++  {
++    GProp_GProps aProps;
++    BRepGProp::VolumeProperties(theS, aProps);
++    aRoom = std::abs(aProps.Mass());
++  }
++  theRooms.Bind(theS, aRoom);
++  return aRoom;
++}
++
++//=================================================================================================
++
++// Whether the solid is large enough to hold the hole (mitcad#7668). A solid
++// that is empty (two faces with the same edges) or thinner than its own
++// tolerances (two copies of a face whose edges have wide vertices) has no
++// inside a point could be classified against: a line that crosses it meets
++// both faces in one place, and the state is that of whichever comes first,
++// also for a point far from it. The outside of the whole shape was found
++// inside such a solid, and hung into it. A hole is smaller than the solid it
++// is in; here one is refused only from twice its size on, so that no error
++// of the integration takes a hole out of a solid with thin walls.
++bool HasRoomFor(const TopoDS_Shape&                                                 theSolid,
++                const TopoDS_Shape&                                                 theHole,
++                const occ::handle<IntTools_Context>&                                theContext,
++                NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theRooms)
++{
++  return RoomOf(theHole, theContext, theRooms) <= 2. * RoomOf(theSolid, theContext, theRooms);
++}
++
++//=================================================================================================
++
+ bool IsGrowthShell(const TopoDS_Shape&                                                  theShell,
+                    const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theMHF)
+ {
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index e96adb7d..8baa008d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -68,6 +68,7 @@
+ #include <gp_Lin.hxx>
+ #include <gp_Sphere.hxx>
+ #include <gp_Torus.hxx>
++#include <gp_XY.hxx>
+ 
+ #include <Precision.hxx>
+ 
+@@ -88,6 +89,7 @@
+ #include <NCollection_IndexedDataMap.hxx>
+ 
+ #include <algorithm>
++#include <cmath>
+ 
+ //=======================================================================
+ // static methods declaration
+@@ -104,6 +106,8 @@ static void FindInternals(const TopoDS_Shape& theS, NCollection_List<TopoDS_Shap
+ static void RemoveInternalWires(const NCollection_List<TopoDS_Shape>& theShapes,
+                                 NCollection_List<TopoDS_Shape>*       theRemoved = nullptr);
+ 
++static void RemoveSamePieces(NCollection_List<TopoDS_Shape>& thePieces);
++
+ static void GetOriginalFaces(
+   const TopoDS_Shape&                                                  theShape,
+   const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theSolids,
+@@ -1363,6 +1367,8 @@ private: //! @name Private methods performing the operation
+       }
+     }
+ 
++    RemoveSamePieces(aLFTrimmed);
++
+     if (aLFTrimmed.Extent() > 1)
+     {
+       // Chose the correct faces - the ones that contains edges with proper
+@@ -2990,6 +2996,135 @@ static TopoDS_Shape JoinPieces(
+   return aResult;
+ }
+ 
++// The area of a face: fixed-order, or to the relative error theEps.
++static double AreaOf(const TopoDS_Shape& theFace, const double theEps = 0.)
++{
++  GProp_GProps aProps;
++  if (theEps > 0.)
++  {
++    BRepGProp::SurfaceProperties(theFace, aProps, theEps);
++  }
++  else
++  {
++    BRepGProp::SurfaceProperties(theFace, aProps);
++  }
++  return std::abs(aProps.Mass());
++}
++
++//=================================================================================================
++
++// The areas of the faces before the faces on one surface are merged, and how
++// far off each may be (mitcad#7668). A merged face covers its pieces, no more
++// and no less. Where the removal closed a gap with a vertex millimetres wide,
++// the merge drew the edge it made of two from that vertex's point instead of
++// from their end: a ball's face lost 92 of 780 mm2, with no face there that
++// cuts it, and the solid was valid.
++// Taken only where a vertex is wider than the widest of the input
++// (theMaxTolV), and before the merge: that moves the curves of the edges it
++// shares with the old faces on a periodic surface by a period, in place.
++// An area may be off by a hundredth (the fixed-order integration, 0.5 % on
++// that ball; a face with such a vertex is integrated to 1e-3), by what the
++// edges' own tolerances cover along them, and by what the vertices do; a
++// vertex counts with no more than theMaxTolV, as a wider one is the fault
++// looked for.
++static void AreasBeforeMerge(
++  const TopoDS_Shape&                                                 theShape,
++  const double                                                        theMaxTolV,
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theAreas,
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theAllowed)
++{
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aShapes;
++  TopExp::MapShapes(theShape, TopAbs_VERTEX, aShapes);
++  bool isWide = false;
++  for (int i = 1; i <= aShapes.Extent() && !isWide; ++i)
++  {
++    isWide = BRep_Tool::Tolerance(TopoDS::Vertex(aShapes(i))) > theMaxTolV;
++  }
++  if (!isWide)
++  {
++    return;
++  }
++
++  aShapes.Clear();
++  TopExp::MapShapes(theShape, TopAbs_FACE, aShapes);
++  for (int i = 1; i <= aShapes.Extent(); ++i)
++  {
++    double                                                        aCovered = 0.;
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aBounds;
++    TopExp::MapShapes(aShapes(i), TopAbs_EDGE, aBounds);
++    for (int j = 1; j <= aBounds.Extent(); ++j)
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aBounds(j));
++      if (!BRep_Tool::Degenerated(aE))
++      {
++        GProp_GProps aProps;
++        BRepGProp::LinearProperties(aE, aProps);
++        aCovered += aProps.Mass() * BRep_Tool::Tolerance(aE);
++      }
++    }
++    aBounds.Clear();
++    TopExp::MapShapes(aShapes(i), TopAbs_VERTEX, aBounds);
++    isWide = false;
++    for (int j = 1; j <= aBounds.Extent(); ++j)
++    {
++      const double aTol = BRep_Tool::Tolerance(TopoDS::Vertex(aBounds(j)));
++      isWide            = isWide || aTol > theMaxTolV;
++      aCovered += M_PI * std::min(theMaxTolV, aTol) * std::min(theMaxTolV, aTol);
++    }
++    const double anArea = AreaOf(aShapes(i), isWide ? 1.e-3 : 0.);
++    theAreas.Bind(aShapes(i), anArea);
++    theAllowed.Bind(aShapes(i), 0.01 * anArea + aCovered);
++  }
++}
++
++//=================================================================================================
++
++// Whether every merged face has the area of its pieces (AreasBeforeMerge).
++static bool IsMergeWhole(
++  const occ::handle<BRepTools_History>&                                     theHistory,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theAreas,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theAllowed)
++{
++  if (theHistory.IsNull())
++  {
++    return true;
++  }
++  // The area of each merged face's pieces, and how far off it may be
++  NCollection_IndexedDataMap<TopoDS_Shape, gp_XY, TopTools_ShapeMapHasher> aMerged;
++  for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator itA(theAreas);
++       itA.More();
++       itA.Next())
++  {
++    const NCollection_List<TopoDS_Shape>& aLIm = theHistory->Modified(itA.Key());
++    if (aLIm.Extent() != 1)
++    {
++      continue;
++    }
++    const gp_XY aPiece(itA.Value(), theAllowed.Find(itA.Key()));
++    if (gp_XY* pSum = aMerged.ChangeSeek(aLIm.First()))
++    {
++      pSum->Add(aPiece);
++    }
++    else
++    {
++      aMerged.Add(aLIm.First(), aPiece);
++    }
++  }
++  for (int i = 1; i <= aMerged.Extent(); ++i)
++  {
++    const TopoDS_Shape& aF   = aMerged.FindKey(i);
++    const gp_XY&        aSum = aMerged(i);
++    if (std::abs(AreaOf(aF) - aSum.X()) > aSum.Y()
++        && std::abs(AreaOf(aF, 1.e-3) - aSum.X()) > aSum.Y())
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++
+ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRange)
+ {
+   if (myShape.IsSame(myInputShape))
+@@ -3030,6 +3165,18 @@ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRang
+     }
+   }
+ 
++  // The faces' areas, for IsMergeWhole
++  double aMaxTolV = Precision::Confusion();
++  for (int i = 1; i <= aNbS; ++i)
++  {
++    if (myInputsMap(i).ShapeType() == TopAbs_VERTEX)
++    {
++      aMaxTolV = std::max(aMaxTolV, BRep_Tool::Tolerance(TopoDS::Vertex(myInputsMap(i))));
++    }
++  }
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> anAreas, anAllowed;
++  AreasBeforeMerge(myShape, aMaxTolV, anAreas, anAllowed);
++
+   // Perform unification
+   occ::handle<ShapeUpgrade_UnifySameDomain> aSDTool = UnifyKeeping(myShape, aKeep);
+ 
+@@ -3106,6 +3253,21 @@ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRang
+     }
+     aSDTool = UnifyKeeping(myShape, aKeep);
+   }
++  // Where the merge takes a part of a face away, the gap was not closed by
++  // the faces beside it, but by the tolerances: nothing is removed then.
++  if (!IsMergeWhole(aSDTool->History(), anAreas, anAllowed))
++  {
++    for (NCollection_List<TopoDS_Shape>::Iterator itFt(myFeatures); itFt.More(); itFt.Next())
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(itFt.Value()));
++    }
++    myShape = myInputShape;
++    if (HasHistory())
++    {
++      myHistory = new BRepTools_History();
++    }
++    return;
++  }
+   aPSOuter.Next();
+   myShape = aSDTool->Shape();
+   if (HasHistory())
+@@ -3254,6 +3416,52 @@ void RemoveInternalWires(const NCollection_List<TopoDS_Shape>& theShapes,
+   }
+ }
+ 
++//=======================================================================
++// function: RemoveSamePieces
++// purpose: (mitcad#7668) Keeps one of the pieces of a face that have the
++//          same edges in the same directions: on one surface they bound the
++//          same region (the two caps of a sphere share a circle, but have it
++//          in opposite directions). The splits of a grown face are trimmed as
++//          faces of their own, and one no larger than the tolerances of its
++//          vertices (0.0003 mm, at the tip of a loft) was also cut out of the
++//          split beside it.
++//=======================================================================
++void RemoveSamePieces(NCollection_List<TopoDS_Shape>& thePieces)
++{
++  // (These maps tell a shape from the same one reversed)
++  NCollection_List<NCollection_Map<TopoDS_Shape>> aKept;
++  NCollection_List<TopoDS_Shape>::Iterator        itP(thePieces);
++  while (itP.More())
++  {
++    NCollection_Map<TopoDS_Shape> aEdges;
++    for (TopExp_Explorer anExpE(itP.Value().Oriented(TopAbs_FORWARD), TopAbs_EDGE); anExpE.More();
++         anExpE.Next())
++    {
++      aEdges.Add(anExpE.Current());
++    }
++    bool isKept = false;
++    for (NCollection_List<NCollection_Map<TopoDS_Shape>>::Iterator itK(aKept);
++         itK.More() && !isKept && !aEdges.IsEmpty();
++         itK.Next())
++    {
++      isKept = itK.Value().Extent() == aEdges.Extent();
++      for (NCollection_Map<TopoDS_Shape>::Iterator itE(aEdges); itE.More() && isKept; itE.Next())
++      {
++        isKept = itK.Value().Contains(itE.Value());
++      }
++    }
++    if (isKept)
++    {
++      thePieces.Remove(itP);
++    }
++    else
++    {
++      aKept.Append(aEdges);
++      itP.Next();
++    }
++  }
++}
++
+ //=======================================================================
+ // function: GetOriginalFaces
+ // purpose: Get original faces from my face

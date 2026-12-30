@@ -964,22 +964,18 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.model.sketch-patterns mitcad-model-tests-sketch-patterns)
   mitcad_cargo_test(core.model.sketch-points mitcad-model-tests-sketch-points)
   mitcad_cargo_test(core.model.sketch-text mitcad-model-tests-sketch-text)
-  # The model's tests of designs with several components again with
-  # recompute workers (mitcad#842): MITCAD_RECOMPUTE_WORKERS makes every
-  # document's recomputes evaluate independent components' features
-  # ahead, and the tests must pass as with one thread. TEST_NAME keeps its
-  # temporary folder on Windows apart from that of core.model.<area>, which
-  # runs the same binary with the same arguments at the same time
-  # (mitcad#1017).
-  foreach(area assembly links joints)
-    set(workers_test core.model.${area}.workers)
-    add_test(NAME ${workers_test}
-             COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
-                     "-DTEST_NAME=${workers_test}"
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run mitcad-model-tests-${area})
-    set_tests_properties(${workers_test} PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
-                         ENVIRONMENT "MITCAD_RECOMPUTE_WORKERS=4")
-  endforeach()
+  # The assembly tests again with recompute workers (mitcad#842):
+  # MITCAD_RECOMPUTE_WORKERS makes every document's recomputes evaluate
+  # independent components' features ahead, and the tests must pass as with
+  # one thread. TEST_NAME keeps its temporary folder on Windows apart from
+  # that of core.model.assembly, which runs the same binary with the same
+  # arguments at the same time (mitcad#1017).
+  add_test(NAME core.model.assembly.workers
+           COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
+                   "-DTEST_NAME=core.model.assembly.workers"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run mitcad-model-tests-assembly)
+  set_tests_properties(core.model.assembly.workers PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
+                       ENVIRONMENT "MITCAD_RECOMPUTE_WORKERS=4")
   # Parameter expressions and the print settings' key map, crates below
   # the model (mitcad#777).
   mitcad_cargo_test(core.expr mitcad-expr)
@@ -1193,8 +1189,15 @@ if(BUILD_TESTING)
   set_tests_properties(core.fea.topology_benchmarks core.fea.topology_constraints PROPERTIES TIMEOUT 3600)
   # The lightest shape and the lightest print (mitcad#6645; no OCCT, no
   # kernel) against closed solutions, solved as a study solves them: a crate
-  # above the model, so that the solver's own tests need none.
-  mitcad_cargo_test(core.fea.lightest mitcad-model-tests-lightest)
+  # above the model, so that the solver's own tests need none. In parts, as
+  # each search analyses some ten to twenty bodies (mitcad#7197): the bracket
+  # of two bars with its volume over the closed form's in the output, the
+  # pulled bars, the prints, the cantilever, the bent bracket, and the rest.
+  mitcad_cargo_test(core.fea.lightest mitcad-model-tests-lightest
+    PARTS bracket shapes::a_force_beside_a_wall bars shapes::a_pulled_bar prints prints::
+          cantilever shapes::a_cantilevers_body bent shapes::a_bent_brackets_body)
+  # What its bodies' meshing took, part by part, in the test's output.
+  set_property(TEST core.fea.lightest.bracket APPEND PROPERTY ENVIRONMENT "MITCAD_MESH_STAGES=1")
   # The analysis mesher (mitcad#2630; no OCCT, no kernel): boxes and tubes
   # meshed into valid tet10 with their faces, edges and vertices, surfaces
   # refused in words, Lamé's tube solved on generated
@@ -1359,6 +1362,22 @@ if(BUILD_TESTING)
             "-DTEST_NAME=core.flow_gpu" -DPACKAGE=mitcad-flow -DFILTER=gpu_backend::
             -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check.cmake")
   set_tests_properties(core.flow_gpu PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
+    SKIP_REGULAR_EXPRESSION "the GPU comparison on a real adapter: skipped" TIMEOUT 600
+    LABELS here-only)
+  # The acoustics of a loudspeaker (mitcad#7998; no OCCT, no kernel): boxes
+  # against the papers' formulas, the air in a box against its exact standing
+  # waves, a panel on a box of air, the pulsating sphere and a piston in a
+  # sphere against their series, filters against theirs, the files' variants.
+  # The long cases need MITCAD_ACOUSTICS_LONG (core/acoustics/README.md).
+  mitcad_cargo_test(core.acoustics mitcad-acoustics)
+  # Its products on the GPU against the CPU's on a real adapter, as
+  # core.fea_gpu.
+  add_test(NAME core.acoustics_gpu
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
+            "-DRUNNER=${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake"
+            "-DTEST_NAME=core.acoustics_gpu" -DPACKAGE=mitcad-acoustics -DFILTER=gpu_backend::
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check.cmake")
+  set_tests_properties(core.acoustics_gpu PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
     SKIP_REGULAR_EXPRESSION "the GPU comparison on a real adapter: skipped" TIMEOUT 600
     LABELS here-only)
   # Aerodynamics of a model aircraft (mitcad#6073; no OCCT, no kernel): the

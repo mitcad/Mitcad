@@ -18,8 +18,7 @@
 # lying in the corner as the design shows it; another design's window and
 # another design installed in the first design's own window (New Design with
 # Open in the current window on, mitcad#6049) show the same body
-# (mitcad#6379) until Restore Orientation Cube clears it in both. Its
-# colours and the restarts: tools/ui-cube-body-kept-test.sh.
+# (mitcad#6379) until Restore Orientation Cube clears it in both.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cube-body-test.sh
@@ -27,10 +26,9 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-# The test's files stay in the git-ignored build folder.
-work=$root/build/ui-cube-body${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-cube-body.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver's pacing (mitcad#6429): a 10 ms tick and a 60 ms settle after an
 # input, in place of 50 and 250 ms at each of the script's 330 steps; the
 # script waits for what each step shows, not for a time.

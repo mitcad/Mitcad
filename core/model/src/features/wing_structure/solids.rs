@@ -15,6 +15,13 @@
 //! and the others of a member with corners; the same in both modes of a
 //! rib); a member's `start(…)`, `end(…)`, `side(…)`, `upper(…)`, …, a run
 //! after the first with the run's number behind the role (`side2(…)`).
+//! `hole1_2_…(…)` is the second lightening opening of the definition 1,
+//! `seat1_…(…)` a rib's notch round the rod 1. The other parts are
+//! [`parts`]'.
+
+/// Edge stock, skins, joints and control surfaces.
+mod parts;
+pub use parts::Tools;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +30,7 @@ use mitcad_vec3::{add_scaled, cross, dot, norm, scale, sub, unit};
 use mitcad_wing::Wing;
 use mitcad_wing::envelope::{RibSolid, RibSurface, conforming};
 use mitcad_wing::keys::BodyOf;
+use mitcad_wing::lightening::Hole;
 use mitcad_wing::openings::Opening;
 use mitcad_wing::spars::{Member, Run, RunSection};
 use mitcad_wing::spec::RibMode;
@@ -303,21 +311,39 @@ impl<K: Kernel> Maker<'_, K> {
             let prefix = format!("opening{}_", opening.spar);
             self.named(&opening.outline, [&prefix, ""], body)
         };
+        let hole = |hole: &Hole| {
+            let prefix = format!("hole{}_{}_", hole.of, hole.n);
+            self.named(&hole.outline, [&prefix, ""], body)
+        };
         let mut shape = if flat {
             let mut loops = vec![self.named(&rib.outline.segments, ["", ""], body)];
             loops.extend(rib.openings.iter().filter(|o| o.inside).map(opening));
+            loops.extend(rib.holes.iter().map(hole));
             self.prism(frame, loops, outwards, [-half, half], caps())?
         } else {
             self.conforming(&conforming(wing, &rib.seat, &rib.shape)?, body)?
         };
-        for one in rib.openings.iter().filter(|o| !(flat && o.inside)) {
+        let reach = half + REACH;
+        let through = |one: Loop| self.prism(frame, vec![one], outwards, [-reach, reach], caps());
+        if !flat {
+            for one in &rib.holes {
+                shape = self.cut(shape, &through(hole(one))?)?;
+            }
+        }
+        // Rods in the rib's own edge, and what is open to it.
+        let rods = rib.seats.rods.iter().map(|one| (one, "seat"));
+        let cuts = rib
+            .openings
+            .iter()
+            .filter(|o| !(flat && o.inside))
+            .map(|one| (one, "opening"))
+            .chain(rods);
+        for (one, role) in cuts {
+            let prefix = format!("{role}{}_", one.spar);
             if one.volume.is_empty() {
-                let reach = half + REACH;
-                let tool =
-                    self.prism(frame, vec![opening(one)], outwards, [-reach, reach], caps())?;
+                let tool = through(self.named(&one.outline, [&prefix, ""], body))?;
                 shape = self.cut(shape, &tool)?;
             } else {
-                let prefix = format!("opening{}_", one.spar);
                 for (i, run) in one.volume.iter().enumerate() {
                     let tool = self.run(run, &prefix, &run_suffix(i), body)?;
                     shape = self.cut(shape, &tool)?;
@@ -342,6 +368,7 @@ impl<K: Kernel> Maker<'_, K> {
                     patches: &patches,
                     closed: false,
                     tolerance,
+                    flat_as_planes: false,
                 })
                 .map_err(kernel_error)?,
         ];
@@ -488,6 +515,7 @@ impl<K: Kernel> Maker<'_, K> {
                 end_scale: 1.0,
                 path_frame: None,
                 tips: [None, None],
+                older_start: false,
             })
             .map_err(kernel_error)?;
         self.renamed(
@@ -668,6 +696,16 @@ impl<K: Kernel> Maker<'_, K> {
     fn lofted(
         &self,
         run: &Run,
+        loops: [Vec<Loop>; 2],
+        caps: [FaceName; 2],
+    ) -> Result<K::Shape, String> {
+        self.ruled(run.ends.map(|plane| self.site.frame(&plane)), loops, caps)
+    }
+
+    /// Straight lines from the loops on one plane to those on another.
+    fn ruled(
+        &self,
+        frames: [SketchFrame; 2],
         [from, to]: [Vec<Loop>; 2],
         caps: [FaceName; 2],
     ) -> Result<K::Shape, String> {
@@ -676,12 +714,11 @@ impl<K: Kernel> Maker<'_, K> {
             .kernel
             .loft(&LoftSpec {
                 feature: self.feature,
-                sections: run
-                    .ends
-                    .iter()
+                sections: frames
+                    .into_iter()
                     .zip(&ends)
-                    .map(|(plane, end)| LoftSection::Region {
-                        frame: self.site.frame(plane),
+                    .map(|(frame, end)| LoftSection::Region {
+                        frame,
                         region: &end.region,
                     })
                     .collect(),
@@ -708,7 +745,12 @@ impl<K: Kernel> Maker<'_, K> {
 
     /// The solids of all parts: what touches is one, the rest stay apart.
     /// The order of the parts and of the kernel's solids does not matter.
-    pub fn joined(&self, shapes: &[K::Shape]) -> Result<Vec<Joined<K::Shape>>, String> {
+    /// `first_one`: the solid with the lowest number is the structure's one body.
+    pub fn joined(
+        &self,
+        shapes: &[K::Shape],
+        first_one: bool,
+    ) -> Result<Vec<Joined<K::Shape>>, String> {
         const LOST: &str = "the joined wing structure does not tell its parts apart";
         let whole = match shapes {
             [one] => one.clone(),
@@ -744,7 +786,7 @@ impl<K: Kernel> Maker<'_, K> {
                     self.united(&solids)?
                 };
                 Ok(Joined {
-                    body: if i == 0 {
+                    body: if i == 0 && first_one {
                         BodyOf::Joined.number()?
                     } else {
                         first

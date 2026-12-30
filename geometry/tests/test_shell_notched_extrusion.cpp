@@ -26,8 +26,11 @@
 // (detail::closed_opening_error): a block 100 x 80 x 50, its top removed,
 // against the block itself as the wall: refused in words; against its
 // right wall 5 thick: no refusal; each body against its wall: no refusal.
+// Points the kernel's classifier puts in a right wall by mistake do not
+// refuse it (mitcad#7190).
 
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <set>
 #include <string>
@@ -65,6 +68,18 @@ namespace test {
 namespace {
 
 using namespace mitcad::geometry;
+
+void set_environment(const char* name, const char* value) {
+#ifdef _WIN32
+  _putenv_s(name, value);
+#else
+  if (value[0] == '\0') {
+    unsetenv(name);
+  } else {
+    setenv(name, value, 1);
+  }
+#endif
+}
 
 constexpr double kWall = 10.0;
 constexpr double kHeight = 1000.0;
@@ -221,6 +236,33 @@ void test_closed_opening_refused() {
   CHECK(detail::closed_opening_error(*block, removed, 5.0, cut.Shape()).empty());
 }
 
+// A block 200 x 200 x 50, its wall 5 thick, every point under the opening taken
+// for one in the wall (MITCAD_TEST_OCCT_REFUSES="opening points out of the
+// wall", as the kernel's classifier does where its line slips between two faces
+// of a wall of hundreds; mitcad#7190): no face of the wall is near them, so the
+// right wall is not refused; the block itself, closed over its top, is.
+void test_misjudged_points_do_not_count() {
+  const ShapePtr block = named(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 200.0, 200.0, 50.0).Shape());
+  const int top = face_at_height(*block, 50.0);
+  CHECK(top >= 0);
+  const TopoDS_Shape inside = BRepPrimAPI_MakeBox(gp_Pnt(5, 5, 5), 190.0, 190.0, 46.0).Shape();
+  BRepAlgoAPI_Cut cut(block->occt(), inside);
+  CHECK(cut.IsDone() && !cut.HasErrors());
+  set_environment("MITCAD_TEST_OCCT_REFUSES", "opening points out of the wall");
+  std::vector<std::string> trace;
+  std::string right;
+  {
+    const detail::ShellTraceCapture capture;
+    right = detail::closed_opening_error(*block, {top}, 5.0, cut.Shape());
+    trace = capture.lines();
+  }
+  const std::string closed = detail::closed_opening_error(*block, {top}, 5.0, block->occt());
+  set_environment("MITCAD_TEST_OCCT_REFUSES", "");
+  CHECK(right.empty());
+  CHECK(!trace.empty() && trace.back().find("25 points under the removed faces") == 0);
+  CHECK(!closed.empty());
+}
+
 void test_elliptic_wall_not_refused() {
   const ShapePtr body = notched(ellipse());
   const int top = face_at_height(*body, kHeight);
@@ -250,6 +292,7 @@ MITCAD_BUNDLED_TEST(shell_notched_extrusion) {
   test::guarded("test_elliptic_prism", test::test_elliptic_prism);
   test::guarded("test_spline_extrusion", test::test_spline_extrusion);
   test::guarded("test_closed_opening_refused", test::test_closed_opening_refused);
+  test::guarded("test_misjudged_points_do_not_count", test::test_misjudged_points_do_not_count);
   test::guarded("test_elliptic_wall_not_refused", test::test_elliptic_wall_not_refused);
   if (test::failures == 0) {
     std::puts("test_shell_notched_extrusion: all checks passed");

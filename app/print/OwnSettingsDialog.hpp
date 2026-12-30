@@ -39,8 +39,9 @@ public:
   ~OwnSettingsDialog() override;
 
   // Whose settings: the owner's uid (a body, an occurrence, a component)
-  // and its name as the design shows it.
-  void setOwner(const QString& owner, const QString& name);
+  // and its name as the design shows it; `occurrence` the path of the
+  // occurrence a body is shown in, or of the occurrence (printSettingsQuery).
+  void setOwner(const QString& owner, const QString& name, const QString& occurrence = QString());
   QString owner() const { return m_owner; }
   // A print plate's own settings instead (mitcad#1050, Plates…): the
   // plate's id and name, the window titled "Vase · Plate settings". Its
@@ -65,6 +66,8 @@ private:
   // The `print_settings` query of the owner.
   QJsonObject query() const;
   void edit(const QString& key, const QJsonValue& value);
+  // The line under the form: a refusal, or what was set besides.
+  void say(const QString& message, bool error);
   void refreshNozzles();
   void assignNozzles(const QJsonArray& nozzles);
   void scheduleLogPlaces();
@@ -73,6 +76,7 @@ private:
   DocumentHost& m_host;
   PrintKeyTable m_keys;
   QString m_owner;
+  QString m_occurrence; // the owner's path (setOwner)
   QString m_plate; // a print plate's id (setPlate); empty for an owner
   bool m_build = false; // the one print of a design without plates (setPlate)
   QString m_name;

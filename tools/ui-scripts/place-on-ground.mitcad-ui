@@ -14,8 +14,7 @@
 #   4. Place: the bin on the XY plane at the click, 2 x 1 cells (84 x 42 x
 #      21, 74088 mm3), one undo step.
 #   5. Insert from Library again: the browser opens where it was left.
-# Run by tools/ui-place-on-ground-test.sh (Linux),
-# tools/ui-windows-place-on-ground-test.ps1 (Windows) and
+# Run by tools/ui-place-on-ground-test.sh (Linux) and
 # tools/ui-macos-place-on-ground-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

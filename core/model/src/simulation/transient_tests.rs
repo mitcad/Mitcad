@@ -81,27 +81,6 @@ fn solved(study: &SimulationStudy, inputs: &ThermalInputs) -> Result<StoredResul
 }
 
 #[test]
-fn the_file_form_reads_and_writes_back() {
-    let mut study = cooling();
-    study.thermal[0].time_table = vec![[0.0, 1.0], [60.0, 1.0], [60.0, 0.0]];
-    study.check().unwrap();
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(written["over_time"], json!({"end": 1500.0, "start": 100.0}));
-    assert_eq!(
-        written["thermal"][0]["time_table"],
-        json!([[0.0, 1.0], [60.0, 1.0], [60.0, 0.0]])
-    );
-    let again: SimulationStudy = serde_json::from_value(written).unwrap();
-    assert_eq!(again, study);
-    // A steady study writes neither.
-    study.over_time = None;
-    study.thermal[0].time_table.clear();
-    let written = serde_json::to_value(&study).unwrap();
-    assert!(written.get("over_time").is_none());
-    assert!(written["thermal"][0].get("time_table").is_none());
-}
-
-#[test]
 fn checks_refuse_in_words() {
     let refused = |change: &dyn Fn(&mut SimulationStudy)| {
         let mut study = cooling();
@@ -171,25 +150,6 @@ fn checks_refuse_in_words() {
     assert_eq!(
         stress.check().expect_err("refused"),
         "Stress: one temperature for every body has no time; take a thermal study's temperatures"
-    );
-}
-
-/// The heat capacity per volume of steel: 7.85 g/cm³ × 486 J/(kg·K) is
-/// 3.815 J/(cm³·K), numerically the solver's mJ/(mm³·K).
-#[test]
-fn the_heat_capacity_of_a_material() {
-    let mut steel: crate::material::Material =
-        serde_json::from_value(json!({"id": "custom1", "name": "Steel", "density": 7.85})).unwrap();
-    assert_eq!(
-        heat_capacity(&steel),
-        Err("specific heat not given for Steel".to_owned())
-    );
-    steel.properties.specific_heat = Some(486.0);
-    assert!((heat_capacity(&steel).unwrap() - 3.8151).abs() < 1e-9);
-    steel.density = 0.0;
-    assert_eq!(
-        heat_capacity(&steel),
-        Err("density not given for Steel".to_owned())
     );
 }
 

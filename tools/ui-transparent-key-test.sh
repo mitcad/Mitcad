@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-transparent-key.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-transparent-key.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/transparent-key.json" --save "$work/key.mitcad" || exit 1
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"

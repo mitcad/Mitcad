@@ -1149,6 +1149,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             let heights = sketch::lift::lifted_points(detail, &parts.ids);
                             let mut flattened = false;
                             if !heights.is_empty() {
+                                self.edited_in_trial();
                                 match self.lift_sketch(uid, &heights, &parts) {
                                     Ok(()) => notes.push(format!(
                                         "a 3D sketch: {} of its points off its plane where the \
@@ -1318,6 +1319,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             {
                 replace_text(v, &placeholder, &text);
             }
+        }
+        if !made.is_empty() {
+            // (Parameters of the design, which a trial takes back.)
+            self.edited_in_trial();
         }
         made
     }
@@ -2836,7 +2841,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 | "AlignFeature"
                 | "ScaleFeature"),
             ) => self.translate_op(t, item),
-            (None, t) => Err(format!("{t}: no details decoded")),
+            // (A feature the reader does not translate says why itself,
+            // mitcad#7372.)
+            (None, t) => Err(item
+                .props
+                .as_ref()
+                .and_then(|p| p.get("notTranslated"))
+                .and_then(Value::as_str)
+                .map_or_else(|| format!("{t}: no details decoded"), str::to_owned)),
             (_, t) => Err(format!("{t} is not supported yet")),
         }
     }
@@ -7104,6 +7116,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// face of another component through its occurrence, placed once).
     fn project_faces(&mut self, uid: FeatureUid, faces: &[(BodyUid, FaceName, f64)]) -> Option<()> {
         let component = self.doc.feature(uid)?.component;
+        self.edited_in_trial();
         for (body, face, _) in faces {
             let owner = self.doc.body_component(*body)?;
             // The occurrence the file's reference found the face in
@@ -10000,6 +10013,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             .unwrap_or_else(|| self.match_dressup_edge(replay, fp))
                         {
                             Ok(edges) => edges,
+                            // (Kept as a lost pick, mitcad#7372.)
+                            Err(_) if self.preserve.lost.get() => self.lost_pick()?,
                             Err(e @ refs::DressupEdgeFailure::MissingInReplay) => {
                                 missing.push((found_by_set.len(), *fp, error(e)));
                                 Vec::new()
@@ -10007,18 +10022,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             Err(e) => return Err(error(e)),
                         }
                     }
-                    _ => refs::resolve_edge(self.doc, fp)
-                        .map(|(body, name)| {
-                            vec![refs::FoundEdge {
-                                body,
-                                name,
-                                mid: [0.0; 3],
-                                direction: None,
-                                chosen_from_multiple: false,
-                                sliver_twin: false,
-                            }]
-                        })
-                        .ok_or("an edge was not found in the replay")?,
+                    _ => match refs::resolve_edge(self.doc, fp) {
+                        Some((body, name)) => vec![refs::FoundEdge {
+                            body,
+                            name,
+                            mid: [0.0; 3],
+                            direction: None,
+                            chosen_from_multiple: false,
+                            sliver_twin: false,
+                        }],
+                        // (Kept as a lost pick, mitcad#7372.)
+                        None if self.preserve.lost.get() => self.lost_pick()?,
+                        None => return Err("an edge was not found in the replay".to_owned()),
+                    },
                 };
                 if crate::tracing() {
                     let names: Vec<String> = edges.iter().map(|e| e.name.to_string()).collect();

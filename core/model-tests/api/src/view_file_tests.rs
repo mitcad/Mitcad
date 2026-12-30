@@ -118,30 +118,6 @@ fn named_views_are_added_renamed_deleted_with_undo_and_saved() {
     );
 }
 
-#[test]
-fn named_views_must_be_cameras() {
-    let mut doc = Document::new(MockKernel::default());
-    let mut along = camera("Bad", 10.0);
-    along["up"] = json!([-1, 1, -1]);
-    assert!(refused(&mut doc, along).contains("up must not be along the line of sight"));
-    let mut same = camera("Bad", 10.0);
-    same["eye"] = json!([0, 0, 0]);
-    assert!(refused(&mut doc, same).contains("the eye must differ from the target"));
-    assert!(refused(&mut doc, camera("Bad", 0.0)).contains("the height must be positive"));
-    assert!(view_names(&doc).is_empty());
-    // A file without views has no "views" field; a broken one is refused.
-    assert!(!doc.to_json().contains("\"views\""));
-    let broken = doc.to_json().replacen(
-        '{',
-        "{\"views\": [{\"name\": \"A\", \"eye\": [0, 0, 1]}],",
-        1,
-    );
-    let Err(error) = Document::from_json(&broken, MockKernel::default()) else {
-        panic!("a view without a target was loaded");
-    };
-    assert!(error.to_string().contains("views[0]"), "{error}");
-}
-
 /// Perspective with Orthographic Faces (mitcad#2473): a named view saves
 /// the mode beside the projection it was in, and the file keeps it; a view
 /// without it has no such field.

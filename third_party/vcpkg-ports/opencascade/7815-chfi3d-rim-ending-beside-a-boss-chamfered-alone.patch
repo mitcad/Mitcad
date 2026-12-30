@@ -1,0 +1,168 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rim chamfered alone up to a boss that the bevel runs past (mitcad#7815).
+
+A strip's rim ends at a round boss that reaches 1 mm into the strip and goes
+on beyond it as the next rim, whose wall lies in one plane with the first's.
+Rounded alone with 1.5 either rim ends at the boss's foot where that is
+nearest to the rounding's contact (7758); chamfered alone it was refused. Where
+the next rim's wall lies on another surface the bevel was built already.
+
+The walk is not at fault: the bevel is computed, and its corner refused before
+7758's end is asked for. ChFi3d_EndPastCutWall (3972) stands first in
+PerformOneCorner. It takes the wall C at a chamfer's end for that of a cut
+where C breaks the edge's loop, the loop going on beyond it on the surface of
+the bevel's own face, and refuses the end where the other contact meets C
+nowhere: no face at the vertex closes it. A boss at the rim breaks the loop in
+the same way, but its foot does close the end.
+
+- ChFi3d_WallStandsAtEnd, new: C's edge with the other face at the vertex is
+  concave, C stands on that face. A cut's wall goes down from it, convex.
+- PerformOneCorner: a chamfer's end that ChFi3d_EndPastCutWall would refuse at
+  such a wall is given ChFi3d_CapAtNarrowestFoot first. Where that finds no
+  end, and at every cut, it is refused as before.
+- ChFi3d_CapAtNarrowestFoot: the bevel's plane is cut within its strip between
+  the contacts too, a quarter of the strip's size wider on each side, as the
+  periodic blends' surfaces are. A round boss cuts the whole plane along a
+  closed ellipse. The arc wanted ends at the ellipse's vertex, where the
+  ellipse may start and end; then it was found the other way round the boss
+  for one of the two rims, and that end refused.
+- ChFi3d_CutBetween's lines (gapInterLine): a p-curve that is a whole conic
+  has the range of one turn from its own start, and an arc over that start
+  runs on past it. It was taken for a p-curve too short for its line, and the
+  line dropped: no cut where the boss's seam lies off the middle of the foot.
+  A periodic p-curve is no longer held to its own range.
+
+No tolerance is added. Not covered: both rims in one chamfer with the boss's
+seam between them, which fails as their rounding does (mitcad#7814).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7815.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 6810f1a6..40301037 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -15102,9 +15102,12 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+ 
+   // The blend's surface about its strip between the contacts: C cuts a whole
+   // tube along a closed line, of which only the arc in the strip is the
+-  // blend's end (the other way round goes behind the tube).
++  // blend's end (the other way round goes behind the tube). So it cuts the
++  // whole plane of a bevel, a round boss along an ellipse, which starts and
++  // ends anywhere on it, at Q too (mitcad#7815).
+   occ::handle<Geom_Surface> aStrip = S;
+-  if (S->IsUPeriodic() || S->IsVPeriodic())
++  const bool                isPlane = GeomAdaptor_Surface(S).GetType() == GeomAbs_Plane;
++  if (S->IsUPeriodic() || S->IsVPeriodic() || isPlane)
+   {
+     double b[2][2] = {{RealLast(), RealFirst()}, {RealLast(), RealFirst()}};
+     for (const ChFiDS_FaceInterference* FI : {&FiS, &FiO})
+@@ -15139,7 +15142,13 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+     {
+       about(b[1], S->VPeriod(), v1, v2);
+     }
+-    if (S->IsUPeriodic() && S->IsVPeriodic())
++    if (isPlane)
++    {
++      // (A quarter of the strip's own size on each side.)
++      const double du = 0.25 * (b[0][1] - b[0][0]), dv = 0.25 * (b[1][1] - b[1][0]);
++      aStrip = new Geom_RectangularTrimmedSurface(S, b[0][0] - du, b[0][1] + du, b[1][0] - dv, b[1][1] + dv);
++    }
++    else if (S->IsUPeriodic() && S->IsVPeriodic())
+     {
+       aStrip = new Geom_RectangularTrimmedSurface(S, u1, u2, v1, v2);
+     }
+@@ -17273,6 +17282,49 @@ static bool ChFi3d_EndPastCutWall(const TopOpeBRepDS_DataStructure&   DStr,
+   return gp_Vec(PV, Q).Dot(aU) / L > L + tol;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_WallStandsAtEnd
++// purpose  : Whether the wall a chamfer's end is past (ChFi3d_EndPastCutWall)
++//           stands on the chamfer's other face Fo there, a boss at the rim,
++//           where a cut's wall goes down from it: its edge with Fo at the
++//           vertex is concave (mitcad#7815).
++//=======================================================================
++
++static bool ChFi3d_WallStandsAtEnd(const TopOpeBRepDS_DataStructure&   DStr,
++                                   const occ::handle<ChFiDS_Spine>&    Spine,
++                                   const occ::handle<ChFiDS_SurfData>& Fd,
++                                   const bool                          isfirst,
++                                   const TopoDS_Vertex&                Vtx,
++                                   const ChFiDS_Map&                   EFMap,
++                                   const ChFiDS_Map&                   VEMap)
++{
++  int         ons = 0;
++  TopoDS_Face C, Fo;
++  if (!VEMap.Contains(Vtx) || !ChFi3d_EndAtCutWall(DStr, Spine, Fd, isfirst, Vtx, EFMap, ons, C, Fo))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(Vtx)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++    if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E))
++    {
++      continue;
++    }
++    bool onC = false, onFo = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++    {
++      onC  = onC || itF.Value().IsSame(C);
++      onFo = onFo || itF.Value().IsSame(Fo);
++    }
++    if (onC && onFo)
++    {
++      return ChFi3d::DefineConnectType(E, C, Fo, 1.e-4, false) == ChFiDS_Concave;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : ChFi3d_RideEdgeFree
+ // purpose  : Whether the prolonged edge Arcprol at the end of a ride, from
+@@ -18082,6 +18134,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       && ChFi3d_EndPastCutWall(DStr, spine, SeqFil.Value(num), isfirst, Vtx, myEFMap, myVEMap, myVDataMap,
+                                10. * tolapp3d))
+   {
++    // (The wall of a boss, not of a cut: the bevel ends where the boss's foot
++    // is nearest to its other contact, as a rounding does, mitcad#7815.)
++    if (ChFi3d_WallStandsAtEnd(DStr, spine, SeqFil.Value(num), isfirst, Vtx, myEFMap, myVEMap))
++    {
++      bool                             isJoined = false;
++      const occ::handle<ChFiDS_Stripe> aCorner =
++        ChFi3d_CapAtNarrowestFoot(DStr, stripe, SeqFil.Value(num), isfirst, Vtx, myEFMap, myVEMap, tolapp3d, isJoined);
++      if (!aCorner.IsNull())
++      {
++        myListStripe.Append(aCorner);
++      }
++      if (!aCorner.IsNull() || isJoined)
++      {
++        return;
++      }
++    }
+     throw Standard_Failure("OneCorner : the bevel runs on past the wall of the cut it ends at");
+   }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
+index fa8ba2ee..3fbcd4ef 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
+@@ -243,8 +243,11 @@ bool gapInterLine(const GeomInt_IntSS&             Inter,
+   L = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(L, a, b));
+   for (occ::handle<Geom2d_Curve>* P : {&L1, &L2})
+   {
+-    if (std::abs((*P)->FirstParameter() - a) > Precision::PConfusion()
+-        || std::abs((*P)->LastParameter() - b) > Precision::PConfusion())
++    // (A closed conic's own range bounds nothing: an arc of an ellipse over
++    // its start runs on past its period, mitcad#7815.)
++    if (!(*P)->IsPeriodic()
++        && (std::abs((*P)->FirstParameter() - a) > Precision::PConfusion()
++            || std::abs((*P)->LastParameter() - b) > Precision::PConfusion()))
+     {
+       if ((*P)->FirstParameter() > a + Precision::PConfusion() || (*P)->LastParameter() < b - Precision::PConfusion())
+       {

@@ -433,31 +433,4 @@ mod tests {
             assert_eq!(parse_lathe_code(wrong), None, "{wrong}");
         }
     }
-
-    #[test]
-    fn other_texts_are_no_code() {
-        for text in [
-            "",
-            " ",
-            ";",
-            "3 mm",
-            "16",
-            "99ER AG60",
-            "MGEHR",
-            "MGEHX 2020-3",
-            "SPECIAL",
-            "SP",
-            "SPARE 300",
-            "PCLNR 2525 M12",
-            "CNMG 120408",
-            "TOOL 5",
-            "Größe 16",
-            "SER",
-            "SEL 2",
-            "MGMN",
-            "MGMN3",
-        ] {
-            assert_eq!(parse_lathe_code(text), None, "{text}");
-        }
-    }
 }

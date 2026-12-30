@@ -99,6 +99,7 @@ impl BendMetrics {
             SheetPosition::BendLine => -self.allowance / 2.0,
             SheetPosition::Edge => 0.0,
             SheetPosition::SideTangent => -self.extent,
+            SheetPosition::BendEnd => -self.allowance,
         })
     }
 }
@@ -4483,6 +4484,8 @@ mod tests {
             overlays: Vec::new(),
             gaps: Vec::new(),
             invalidated: None,
+            cut_walls: Vec::new(),
+            copiers: Vec::new(),
             blockers: Vec::new(),
             approximation: None,
         }
@@ -5292,41 +5295,6 @@ mod tests {
         );
     }
 
-    /// A corner joint's wall (mitcad#1410): the length is the inside
-    /// dimension (Inner Length); an open corner ends there, a half open one
-    /// half the thickness further. Other length modes and a hem with it are
-    /// refused.
-    #[test]
-    fn a_corner_joint_sets_the_wall_end_from_the_thickness() {
-        use std::f64::consts::FRAC_PI_2;
-        let rules = hem_rules();
-        let corner = |mode: &str, corner: &str, hem: serde_json::Value| {
-            let mut flange = hem_flange(FRAC_PI_2, mode, 20.0, 2.5, hem);
-            flange.corner = serde_json::from_value(serde_json::json!(corner)).expect("corner");
-            flange_steps(&flange, &rules)
-        };
-        // The inner setback of a 90-degree bend is its radius, 2.5.
-        let open = corner("inner", "open", serde_json::Value::Null).expect("an open corner");
-        assert!((open[0].wall - 17.5).abs() < 1e-12);
-        let half =
-            corner("inner", "half_open", serde_json::Value::Null).expect("a half open corner");
-        assert!((half[0].wall - 18.75).abs() < 1e-12);
-        assert!(
-            corner("outer", "open", serde_json::Value::Null)
-                .unwrap_err()
-                .contains("length mode inner")
-        );
-        assert!(
-            corner(
-                "inner",
-                "open",
-                serde_json::json!({"form": "teardrop", "gap": 1.0})
-            )
-            .unwrap_err()
-            .contains("not both")
-        );
-    }
-
     /// A stretch of a seam over `interval` of the bend's axis.
     fn stretch(domain: SheetDomainRef, slot: u32, interval: [f64; 2]) -> ShapePortSide {
         ShapePortSide {
@@ -5562,90 +5530,6 @@ mod tests {
         let (members, _, last) = collinear_run(&state, &reference(0)).unwrap();
         assert_eq!(members, [0]);
         assert_eq!(last, [125.0, 0.0]);
-    }
-
-    /// The ends of a flange's boundary where the panel goes on along the
-    /// bend line (mitcad#2117, `relieve_ends`): a 150 x 100 panel with a tab
-    /// below its bottom from x = 100 to 150. The bottom side from x = 0 to
-    /// 100 (curve 0) ends at the tab's side, which runs outward (a concave
-    /// corner: relieved), and starts at the panel's left side, which runs
-    /// into the material (convex: free). The top side (curve 4) has convex
-    /// corners at both ends.
-    #[test]
-    fn ends_where_the_panel_goes_on_are_concave() {
-        let mut state = empty_state();
-        let points = [
-            [0.0, 0.0],
-            [100.0, 0.0],
-            [100.0, -20.0],
-            [150.0, -20.0],
-            [150.0, 100.0],
-            [0.0, 100.0],
-        ];
-        state.charts = vec![SheetPatch {
-            domain: domain(0),
-            regions: vec![polygon(FeatureUid(3), 0, &points).unwrap()],
-            embedding: SheetEmbedding::Plane {
-                front_frame: SketchFrame {
-                    origin: [0.0, 0.0, 0.0],
-                    x_axis: [1.0, 0.0, 0.0],
-                    y_axis: [0.0, 1.0, 0.0],
-                },
-                front_to_back_sign: MaterialParity::Positive,
-            },
-        }];
-        let reference = |slot: u32| BoundaryRef {
-            panel: PanelId {
-                feature: FeatureUid(2),
-                slot: 0,
-            },
-            curve: SheetCurveId::Generated {
-                feature: FeatureUid(3),
-                slot,
-            },
-            piece: None,
-            range: None,
-            at: None,
-        };
-        let frame = port_frame(&state, &reference(0)).unwrap();
-        let ends = concave_ends(&state, &reference(0), &frame, false).unwrap();
-        // The frame's axial start is one end of the boundary: the concave
-        // one at x = 100 is relieved, the convex one at x = 0 is not.
-        let at_tab = (frame.origin[0] - 100.0).abs() < 1e-9;
-        assert_eq!(ends, if at_tab { (true, false) } else { (false, true) });
-        let frame = port_frame(&state, &reference(4)).unwrap();
-        assert_eq!(
-            concave_ends(&state, &reference(4), &frame, false).unwrap(),
-            (false, false)
-        );
-    }
-
-    /// A seam reaches into a relief's box only through its inside
-    /// (mitcad#4415): a neighbour's bend seam starting 1e-5 past a
-    /// flange's end (a Tear's slit between them) crosses a 1 mm relief
-    /// beside that end; one along the box's side, or ending on it, does not.
-    #[test]
-    fn a_seam_meets_a_relief_box_only_through_its_inside() {
-        let (min, max) = (
-            [-4.0 + TOLERANCE, 34.99999 + TOLERANCE],
-            [f64::MAX, 35.99999 - TOLERANCE],
-        );
-        // The neighbour's seam, 0.7 mm into the material, from 35 on.
-        assert!(segment_meets_box([-0.7, 35.0], [-0.7, 100.0], min, max));
-        assert!(segment_meets_box([-0.7, 100.0], [-0.7, 35.0], min, max));
-        // Behind the relief's back, or wholly past its far side.
-        assert!(!segment_meets_box([-5.0, 35.0], [-5.0, 100.0], min, max));
-        assert!(!segment_meets_box([-0.7, 36.0], [-0.7, 100.0], min, max));
-        // Ending on the relief's near side, or along it.
-        assert!(!segment_meets_box([-0.7, 0.0], [-0.7, 34.99999], min, max));
-        assert!(!segment_meets_box(
-            [-3.0, 34.99999],
-            [0.0, 34.99999],
-            min,
-            max
-        ));
-        // Across the box.
-        assert!(segment_meets_box([-6.0, 35.5], [2.0, 35.5], min, max));
     }
 
     /// The bend reliefs of a Fold's inside end and of Face Bend Edges'

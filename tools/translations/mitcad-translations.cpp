@@ -9,8 +9,10 @@
 //       beside the list and every mitcad_*.ts there is listed; no obsolete
 //       or vanished entries; each finished translation keeps its source's
 //       placeholders (%1, %L2, %n) and its accelerator (&), splits no number
-//       of the source with a space ("0. 01") and has no ordinary space
-//       between a quotation mark and a placeholder; and the count of
+//       of the source with a space ("0. 01"), has no ordinary space
+//       between a quotation mark and a placeholder and keeps a file
+//       filter's patterns ("(*.stl *.obj)"); no Turkish one has a machine
+//       translation's leftovers ("NGC", "NED"); and the count of
 //       unfinished entries is the language's baseline in the list, which
 //       only goes down as the language is completed (a lower count asks for
 //       the lower baseline, a higher one fails)
@@ -41,6 +43,10 @@
 // A language's model_<code>.ts (the model's messages, mitcad#1284) is
 // checked with its mitcad_<code>.ts and counted in its baseline.
 //
+// The words that a component search takes in each language (mitcad#7930) are
+// search_<code>.ts, for the things that search_en.ts lists: check names each
+// thing without words in a language.
+//
 // English, the source language, has mitcad_en.ts too (mitcad#1756): only
 // the plural messages (%n), with English's two forms, so that the English
 // interface says "1 degree of freedom" and "17 degrees of freedom" where
@@ -53,6 +59,7 @@
 // references and lupdate's <byte value="..."/>), plain C++17.
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -472,6 +479,46 @@ bool hasLooseQuotes(const std::string& text) {
   return false;
 }
 
+// The patterns of a file filter's text, each in its brackets:
+// "(*.json)" and "(*.txt)" of "JSON (*.json);;Text (*.txt)", "(*)" of
+// "All files (*)" (mitcad#7874).
+std::vector<std::string> filterPatterns(const std::string& text) {
+  std::vector<std::string> found;
+  for (std::size_t at = text.find("(*"); at != std::string::npos; at = text.find("(*", at + 1)) {
+    const std::size_t next = at + 2;
+    if (next >= text.size() || (text[next] != '.' && text[next] != ')')) continue;
+    const std::size_t close = text.find(')', next);
+    if (close == std::string::npos) break;
+    found.push_back(text.substr(at, close + 1 - at));
+  }
+  return found;
+}
+
+// What a machine translation left in a Turkish text that its source does not
+// have: a star catalogue's name or "(in English)" (mitcad#7874). Empty when
+// there is nothing.
+std::string machineLeftover(const std::string& source, const std::string& text) {
+  // Whether `in` has the word on its own, not inside a longer one; a byte of
+  // a letter outside ASCII counts as a letter.
+  const auto hasWord = [](const std::string& in, const std::string& word) {
+    const auto letter = [](char c) {
+      return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+             static_cast<unsigned char>(c) >= 0x80;
+    };
+    for (std::size_t at = in.find(word); at != std::string::npos; at = in.find(word, at + 1)) {
+      const std::size_t end = at + word.size();
+      if ((at == 0 || !letter(in[at - 1])) && (end == in.size() || !letter(in[end]))) return true;
+    }
+    return false;
+  };
+  for (const char* word : {"NGC", "NED"}) {
+    if (hasWord(text, word) && !hasWord(source, word)) return word;
+  }
+  const std::string english = "(\xc4\xb0ngilizce)";
+  if (text.find(english) != std::string::npos && source.find("(English)") == std::string::npos) return english;
+  return std::string();
+}
+
 struct Counts {
   int unfinished = 0;
   int finished = 0;
@@ -481,6 +528,7 @@ struct Counts {
 
 Counts examine(const Catalogue& catalogue) {
   Counts counts;
+  const bool turkish = catalogue.language == "tr";
   for (const Context& context : catalogue.contexts) {
     if (context.name == kAnyContext) {
       counts.problems.push_back("the build's own context " + std::string(kAnyContext) + " in the source file");
@@ -524,6 +572,16 @@ Counts examine(const Catalogue& catalogue) {
                                     "\" has a space between a quotation mark and a placeholder (French: a no-break "
                                     "space, &#xa0;)");
         }
+        if (filterPatterns(text) != filterPatterns(message.source)) {
+          counts.problems.push_back(where + ": the file filter patterns of \"" + text + "\" differ from the source's");
+        }
+        if (turkish) {
+          const std::string leftover = machineLeftover(message.source, text);
+          if (!leftover.empty()) {
+            counts.problems.push_back(where + ": \"" + text + "\" has " + leftover +
+                                      ", left over from a machine translation");
+          }
+        }
       }
     }
   }
@@ -560,6 +618,60 @@ std::vector<std::string> pluralCatalogueProblems(const Catalogue& catalogue) {
         }
       }
     }
+  }
+  return problems;
+}
+
+// What a language's words of the component search (search_<code>.ts,
+// mitcad#7930) lack or have wrong against the things of search_en.ts: a
+// thing without words, words that are not finished, an empty word between
+// two commas, a word twice, a thing that is not in the list. The entries in
+// brackets are no things: the language's small words, the letters between
+// the parts of its compounds, and English's other words.
+std::vector<std::string> searchWordProblems(const Catalogue& english, const Catalogue& language) {
+  const auto isThing = [](const Message& message) { return message.source.rfind("(", 0) != 0; };
+  std::set<std::string> things;
+  for (const Context& context : english.contexts) {
+    for (const Message& message : context.messages) {
+      if (isThing(message)) things.insert(message.source);
+    }
+  }
+  std::vector<std::string> problems;
+  std::set<std::string> had;
+  for (const Context& context : language.contexts) {
+    for (const Message& message : context.messages) {
+      const std::string where = "\"" + message.source + "\"";
+      if (!had.insert(message.source).second) {
+        problems.push_back(where + " is there twice");
+        continue;
+      }
+      if (isThing(message) ? things.count(message.source) == 0
+                           : message.source != "(small-words)" && message.source != "(joining-letters)") {
+        problems.push_back(where + " is none of the things of search_en.ts");
+        continue;
+      }
+      if (!message.type.empty() || !translated(message)) {
+        problems.push_back(where + " has no words");
+        continue;
+      }
+      std::set<std::string> words;
+      std::istringstream list(message.translations.front() + ",");
+      std::string word;
+      while (std::getline(list, word, ',')) {
+        const std::size_t first = word.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) {
+          problems.push_back(where + " has an empty word between its commas");
+          break;
+        }
+        word = word.substr(first, word.find_last_not_of(" \t\r\n") - first + 1);
+        if (!words.insert(word).second) {
+          problems.push_back(where + " has \"" + word + "\" twice");
+        }
+      }
+    }
+  }
+  for (const std::string& thing : things) {
+    if (had.count(thing) == 0) problems.push_back("\"" + thing + "\" is missing");
   }
   return problems;
 }
@@ -731,6 +843,32 @@ int checkLanguages(const fs::path& list, bool write) {
       std::cout << result.out;
       problems += result.problems;
       if (result.counted) counts[listed[i].code] = result.unfinished;
+    }
+  }
+  // Each language's words of the component search (mitcad#7930), where the
+  // folder has the list of things.
+  const fs::path thingsFile = folder / "search_en.ts";
+  if (fs::exists(thingsFile)) {
+    const auto readCatalogue = [&problems](const fs::path& file, Catalogue& catalogue) {
+      bool read = false;
+      std::string parseError;
+      const std::string ts = readFile(file, read);
+      if (read && parse(ts, catalogue, parseError)) return true;
+      std::cerr << file.string() << ": " << (read ? parseError : std::string("missing")) << "\n";
+      ++problems;
+      return false;
+    };
+    Catalogue things;
+    if (readCatalogue(thingsFile, things)) {
+      for (const Listed& entry : listed) {
+        const fs::path file = folder / ("search_" + entry.code + ".ts");
+        Catalogue words;
+        if (entry.code == "en" || !readCatalogue(file, words)) continue;
+        for (const std::string& problem : searchWordProblems(things, words)) {
+          std::cerr << file.string() << ": " << problem << "\n";
+          ++problems;
+        }
+      }
     }
   }
   std::error_code walkError;
@@ -1351,12 +1489,35 @@ std::set<std::string> scanCore(const fs::path& root, int& files, std::set<std::s
     if (scannedSource(relative)) sources.push_back(relative);
   }
   std::sort(sources.begin(), sources.end());
-  for (const std::string& relative : sources) {
+  // Read some at a time, scanned in their order: on a machine that has the
+  // tree over the network each file read alone is a wait of its own, and
+  // repo.model-messages waited 6 to 44 s for 1 s of processor time
+  // (mitcad#7610).
+  struct Source {
     bool ok = false;
-    const std::string text = readFile(root / relative, ok);
-    if (!ok) continue;
-    ++files;
-    scanRust(text, found, plurals);
+    std::string text;
+  };
+  constexpr std::size_t readers = 16;
+  constexpr std::size_t ahead = 256; // so many texts are held at once
+  for (std::size_t first = 0; first < sources.size(); first += ahead) {
+    std::vector<Source> texts(std::min(ahead, sources.size() - first));
+    std::atomic<std::size_t> next{0};
+    const auto read = [&] {
+      for (std::size_t i = next++; i < texts.size(); i = next++) {
+        texts[i].text = readFile(root / sources[first + i], texts[i].ok);
+      }
+    };
+    std::vector<std::future<void>> tasks;
+    for (std::size_t i = 1; i < std::min(readers, texts.size()); ++i) {
+      tasks.push_back(std::async(std::launch::async, read));
+    }
+    read();
+    for (std::future<void>& task : tasks) task.get();
+    for (const Source& source : texts) {
+      if (!source.ok) continue;
+      ++files;
+      scanRust(source.text, found, plurals);
+    }
   }
   return found;
 }
@@ -2002,6 +2163,26 @@ int selfTest() {
       ++failures;
     }
   };
+  // A language's words of the component search against the things.
+  {
+    const auto wordsOf = [&expect](const std::vector<std::pair<std::string, std::string>>& entries) {
+      std::string ts = "<TS version=\"2.1\" language=\"fr\">\n<context>\n<name>ComponentSearch</name>\n";
+      for (const auto& [source, words] : entries) {
+        ts += "<message>\n<source>" + source + "</source>\n<translation>" + words + "</translation>\n</message>\n";
+      }
+      Catalogue catalogue;
+      std::string error;
+      expect(parse(ts + "</context>\n</TS>\n", catalogue, error), "the search words: " + error);
+      return catalogue;
+    };
+    const Catalogue things = wordsOf({{"nut", "nut"}, {"pin", "pin"}, {"(other-words)", "hub"}});
+    const Catalogue whole = wordsOf({{"nut", "un"}, {"pin", "deux, trois"}, {"(small-words)", "et"}});
+    expect(searchWordProblems(things, whole).empty(), "whole search words have no problem");
+    const std::vector<std::string> problems =
+        searchWordProblems(things, wordsOf({{"nut", ""}, {"bolt", "un"}, {"(small-words)", "et,, ou, et"}}));
+    expect(problems.size() == 4, "search words: one empty, one unknown, an empty word, one missing (" +
+                                     std::to_string(problems.size()) + ")");
+  }
   const std::string ts =
       "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE TS>\n<TS version=\"2.1\" language=\"fi\" "
       "sourcelanguage=\"en\">\n<context>\n    <name>QObject</name>\n"
@@ -2084,6 +2265,28 @@ int selfTest() {
     expect(found.size() == 2 && found[0].find("inside the number 0.001") != std::string::npos &&
                found[1].find("between a quotation mark and a placeholder") != std::string::npos,
            "two problems (a split number, spaced quotes), not " + std::to_string(found.size()));
+  }
+  // A file filter that lost its pattern and a machine translation's leftovers
+  // (mitcad#7874), beside texts that keep theirs.
+  {
+    const auto message = [](const std::string& source, const std::string& text) {
+      return "    <message>\n        <source>" + source + "</source>\n        <translation>" + text +
+             "</translation>\n    </message>\n";
+    };
+    Catalogue left;
+    expect(parse("<TS version=\"2.1\" language=\"tr\">\n<context>\n    <name>Export</name>\n" +
+                     message("STEP (*.step *.stp);;All files (*)", "STEP (*.step *.stp);;T\xc3\xbcm dosyalar (*)") +
+                     message("Names to list (* for all)", "Listelenecek adlar (hepsi i\xc3\xa7in *)") +
+                     message("Haas pre-NGC", "Haas NGC \xc3\xb6ncesi") +
+                     message("BRep (*.brep)", "BRep (Bkz.*.brep)") + message("Text of %1", "NGC %1 metni") +
+                     message("Computing %1", "%1 (\xc4\xb0ngilizce).") + "</context>\n</TS>\n",
+                 left, error),
+           "the catalogue with leftovers parses: " + error);
+    const std::vector<std::string> found = examine(left).problems;
+    expect(found.size() == 3 && found[0].find("the file filter patterns") != std::string::npos &&
+               found[1].find("has NGC, left over") != std::string::npos &&
+               found[2].find("ngilizce), left over") != std::string::npos,
+           "three problems (a filter's pattern, two leftovers), not " + std::to_string(found.size()));
   }
   // The English catalogue's plural forms (mitcad#1756): the planted one's
   // non-plural messages are problems, its forms have no bracketed plural.

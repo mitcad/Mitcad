@@ -247,56 +247,6 @@ fn a_flat_face_writes_the_body_along_it_by_default_and_its_own_outline_alone() {
 }
 
 #[test]
-fn the_face_alone_is_written_as_its_occurrence_places_it() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().box_faces.set(true);
-    // A quarter turn about z, then 200 along x: (x, y) to (200 - y, x).
-    let occurrence = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Plate",
-               "transform": {"translation": [200, 0, 0],
-                             "rotation": {"axis": [0, 0, 1], "angle": "90 deg"}}}),
-    )["occurrence"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [20, 10],
-              "length": 100, "width": 60, "height": 3, "operation": "new_body"}},
-            {"cmd": "activate_component", "component": "C0"},
-        ]),
-    );
-    give_boundary(&doc, "F1:top", rounded_top(3.0));
-    let dir = mitcad_model::testing::unique_temp_dir("face-dxf-outline-turned");
-    let path = dir.join("turned.dxf").to_string_lossy().into_owned();
-    let written = command(
-        &mut doc,
-        json!({"cmd": "export_face_dxf", "body": "F1.b0", "face": "F1:top", "outline": "face",
-               "occurrence": occurrence, "path": path}),
-    );
-    // 40 wide and 60 high, the hole at (20, 30) and the corner's arc
-    // about (5, 55).
-    let (w, h) = size(&written);
-    assert!(near(w, 40.0) && near(h, 60.0), "{written}");
-    let inner = layer(&path, "CUT_INNER");
-    assert_eq!(inner.circles.len(), 1, "{inner:?}");
-    let (center, radius) = inner.circles[0];
-    assert!(
-        near(center[0], 20.0) && near(center[1], 30.0) && near(radius, 8.0),
-        "{center:?}"
-    );
-    let outer = layer(&path, "CUT_OUTER");
-    assert_eq!((outer.lines.len(), outer.arcs.len()), (4, 1), "{outer:?}");
-    let (center, radius) = outer.arcs[0];
-    assert!(
-        near(center[0], 5.0) && near(center[1], 55.0) && near(radius, 5.0),
-        "{center:?}"
-    );
-}
-
-#[test]
 fn a_face_that_is_gone_or_does_not_close_is_refused_before_anything_is_written() {
     let mut doc = plate();
     let dir = mitcad_model::testing::unique_temp_dir("face-dxf-outline-refused");

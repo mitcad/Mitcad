@@ -11,9 +11,7 @@
 # split, Cancel, OK, Undo; an elliptical panel split). The selected
 # row and its lines in the view go together, and the camera rests through
 # the previews. The shared steps are tools/ui-scripts/wing-sections.mitcad-ui
-# and wing-sections-edit.mitcad-ui; the Windows twin is
-# tools/ui-windows-wing-sections-test.ps1, the macOS one
-# tools/ui-macos-wing-sections-test.sh.
+# and wing-sections-edit.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wing-sections-test.sh
@@ -22,7 +20,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-wing-sections.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-wing-sections.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50
 ui_start_display
@@ -45,8 +43,11 @@ sections() {
   ui_expect_log 'TestDriver: done' "$name: $message"
 }
 
-sections "Floating" wing-sections.mitcad-ui \
-  "a wing of three sections built in the panel is the one of its definition" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  sections "Floating" wing-sections.mitcad-ui \
+    "a wing of three sections built in the panel is the one of its definition" --chrome=floating
+fi
 if ui_layout_part docked; then
   sections "Docked" wing-sections-edit.mitcad-ui \
     "its sections inserted, split, copied, renamed, moved and removed, canceled and kept" --chrome=docked

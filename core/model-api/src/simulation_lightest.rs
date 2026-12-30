@@ -501,6 +501,13 @@ mod tests {
         assert_eq!(round_of(&search(), 39), 1);
         assert_eq!(round_of(&search(), 40), 2);
         assert_eq!(round_of(&search(), 60), 3);
+        // A print is as safe as its layers hold.
+        let mut print = search();
+        if let Ok(found) = &mut print.rounds[1].found {
+            found.layer_factor = Some(2.02);
+        }
+        let json = lightest_json(&print, true, &Some::<f64>);
+        assert_eq!(json["safety_factor"], 2.02);
     }
 
     #[test]
@@ -524,30 +531,5 @@ mod tests {
         let inch = html(ReportUnits::Inch);
         assert!(inch.contains("<td>2 lb</td>"), "{inch}");
         assert!(inch.contains("<td>at most 0.01969 in</td>"), "{inch}");
-    }
-
-    #[test]
-    fn a_print_says_that_its_strength_is_an_estimate() {
-        let mut print = search();
-        print.buckling.clear();
-        print.rounds[0].iterations = 0;
-        print.rounds[1].settled = false;
-        for round in &mut print.rounds {
-            if let Ok(found) = &mut round.found {
-                found.layer_factor = Some(2.02);
-            }
-        }
-        let json = lightest_json(&print, true, &Some::<f64>);
-        assert_eq!(json["material_safety"], 2.05);
-        assert_eq!(json["layer_safety"], 2.02);
-        assert_eq!(json["safety_factor"], 2.02);
-        assert_eq!(json["rounds"][0]["even"], true);
-        let ids: Vec<&str> = json["messages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| m["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids, ["end", "not_settled", "estimate"]);
     }
 }

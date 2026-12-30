@@ -348,7 +348,7 @@ int formAreaMinimumHeight(int formHeight, int rowHeight, int headingHeight, int 
 
 QJsonObject libraryFormQuery(const LibraryEdit& edit, const forms::Form* form) {
   QJsonObject library;
-  for (const char* name : {"id", "rev", "component"}) {
+  for (const char* name : {"id", "rev", "component", "standard"}) {
     const QString value = edit.library.value(key(name)).toString();
     if (!value.isEmpty()) {
       library.insert(key(name), value);
@@ -359,6 +359,25 @@ QJsonObject libraryFormQuery(const LibraryEdit& edit, const forms::Form* form) {
   }
   const QJsonObject values = form != nullptr ? insertParameters(edit, *form) : edit.values;
   return {{key("query"), key("form")}, {key("library"), library}, {key("values"), values}};
+}
+
+QJsonObject askForm(LibraryEdit& edit, const forms::Form* form,
+                    const std::function<QJsonObject(const QJsonObject&)>& query,
+                    const std::function<QString(const QString& row)>& standardOf) {
+  const QJsonObject answer = query(libraryFormQuery(edit, form));
+  if (failed(answer)) {
+    return answer;
+  }
+  const QString named = standardOf(forms::readForm(answer).row);
+  if (named == edit.library.value(key("standard")).toString()) {
+    return answer;
+  }
+  if (named.isEmpty()) {
+    edit.library.remove(key("standard"));
+  } else {
+    edit.library.insert(key("standard"), named);
+  }
+  return query(libraryFormQuery(edit, form));
 }
 
 bool take(LibraryEdit& edit, const QJsonObject& made) {

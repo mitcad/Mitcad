@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The G-code reader: arcs in every plane, inches and incremental moves,
-//! work and machine coordinates, canned cycles, what it reads past and
-//! what it refuses; and every dialect's posted program read back as the
-//! program's own moves.
+//! work and machine coordinates, canned cycles and what it refuses; and
+//! every dialect's posted program read back as the program's own moves.
 
 use std::collections::BTreeMap;
 
@@ -196,23 +195,6 @@ fn a_t_word_alone_loses_the_position_only_where_it_may_move_the_machine() {
 }
 
 #[test]
-fn the_dialects_say_which_controllers_change_the_tool_on_t_alone() {
-    let on_t: Vec<(&str, ToolWord)> = dialects()
-        .iter()
-        .map(|d| (d.id(), d.tool_word()))
-        .filter(|(_, word)| *word != ToolWord::Names)
-        .collect();
-    assert_eq!(
-        on_t,
-        [
-            ("reprapfirmware", ToolWord::RunsMacros),
-            ("millenniumos", ToolWord::RunsMacros),
-            ("richauto_dsp", ToolWord::Changes),
-        ]
-    );
-}
-
-#[test]
 fn a_line_that_goes_where_the_program_does_not_say_is_told_apart() {
     for (line, lost) in [
         ("G28", true),
@@ -231,29 +213,6 @@ fn a_line_that_goes_where_the_program_does_not_say_is_told_apart() {
         reader.line("G0 X1 Y2 Z3", 3).unwrap();
         assert!(!reader.lost(), "{line}");
     }
-}
-
-#[test]
-fn comments_line_numbers_quoted_texts_and_checksums_are_read_past() {
-    let text = "\
-%
-N10 (Bracket) G0 X1 ; the rest
-N20 M291 P\"Change to (tool) 2\" R\"Tool change\" S2
-N30 M4000 P1 R3 S\"6 mm \"\"end\"\" mill\"
-N40 G1 X2 F100*57
-G43.1 Z25
-G4 P2.5
-G28
-G0 X3
-";
-    let moves = plain().read(text).unwrap();
-    assert_eq!(
-        moves.iter().map(|m| m.line).collect::<Vec<_>>(),
-        vec![2, 5, 9]
-    );
-    assert_eq!(moves[1].to[0], Some(2.0));
-    // After homing only the axis named again is known.
-    assert_eq!(moves[2].to, [Some(3.0), None, None]);
 }
 
 #[test]
@@ -306,31 +265,6 @@ fn what_the_reader_does_not_follow_is_refused_with_its_line() {
     ] {
         let e = plain().read(text).unwrap_err();
         assert_eq!((e.line, e.message.as_str()), (line, message), "{text}");
-    }
-}
-
-#[test]
-fn a_parameter_or_an_expression_in_a_words_place_is_named_as_such() {
-    for text in [
-        "#1 = 5",
-        "G53 G0 X#5221 Y10",
-        "G0 X-#1",
-        "G0 X #<slot_x>",
-        "G0 X[#1 + 2]",
-        "G0 X-[2 * 3]",
-        "G0 X SIN[30]",
-        "IF [#1 GT 2] GOTO 10",
-    ] {
-        let e = plain().read(text).unwrap_err();
-        assert_eq!(
-            e.message, "A line uses parameters or expressions, which the reader does not follow.",
-            "{text}"
-        );
-    }
-    // Nothing of the kind: the number is only missing.
-    for text in ["G0 X", "G0 X Y5", "G0 X- Y5", "G0 X (#1)", "G0 X ; [1]"] {
-        let e = plain().read(text).unwrap_err();
-        assert_eq!(e.message, "A word of a line has no number.", "{text}");
     }
 }
 

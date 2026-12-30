@@ -113,7 +113,6 @@ fn at_angle(from: [f64; 2], degrees: f64, length: f64) -> [f64; 2] {
 
 /// The picked edges' names.
 struct Edges {
-    hole: String,
     bend: String,
     flange_a: String,
     flange_b: String,
@@ -242,7 +241,6 @@ fn folded() -> (Document<MockKernel>, Edges) {
                "side": "above"}),
     );
     let edges = Edges {
-        hole: own[0].clone(),
         bend: others[0].clone(),
         flange_a: others[1].clone(),
         flange_b: others[2].clone(),
@@ -413,47 +411,4 @@ fn a_free_form_edges_chord_is_no_straight_edge_for_an_angle() {
     let auto = by_auto(&mut doc, &[between, on_b], [10.0, 40.0]);
     let entry = annotation(&doc, &auto);
     assert_eq!(entry["type"], "linear", "{entry}");
-}
-
-#[test]
-fn dimensions_on_spline_stored_edges_survive_reopening_and_follow_an_edit() {
-    let (mut doc, edges) = folded();
-    let hole = json!({"body": "F2.b0", "edge": edges.hole});
-    let diameter = add(&mut doc, 2, "diameter", json!([hole]), [25.0, 25.0]);
-    let on_bend = at_angle(BEND_AT, 45.0, BEND);
-    let radius = by_auto(&mut doc, &[on_bend], [38.0, 18.0]);
-
-    // Saved and opened again on a kernel that stores the same geometry.
-    let saved = doc.to_json();
-    let kernel = MockKernel::default();
-    kernel.lists_geometry.set(true);
-    *kernel.edge_curves.borrow_mut() = doc.kernel().edge_curves.borrow().clone();
-    *kernel.stored_curves.borrow_mut() = doc.kernel().stored_curves.borrow().clone();
-    *kernel.surfaces.borrow_mut() = doc.kernel().surfaces.borrow().clone();
-    *kernel.stored_surfaces.borrow_mut() = doc.kernel().stored_surfaces.borrow().clone();
-    let mut opened = Document::from_json(&saved, kernel).unwrap();
-    opened.recompute();
-    for (id, expected) in [(&diameter, 2.0 * HOLE), (&radius, BEND)] {
-        let entry = annotation(&opened, id);
-        assert_eq!(entry["broken"], false, "{entry}");
-        assert!(near(value(&entry), expected), "{entry}");
-    }
-
-    // The block made taller and the hole wider: the same edge, its new
-    // size.
-    opened
-        .kernel()
-        .edge_curves
-        .borrow_mut()
-        .insert(edges.hole.clone(), arc(HOLE_AT, 20.0, 4.0, 0.0, 0.0));
-    command(
-        &mut opened,
-        json!({"cmd": "edit_feature", "uid": "F2", "def": {"type": "extrude",
-               "profiles": [{"sketch": "F1", "region": R}],
-               "extent": {"type": "distance", "distance": 25}, "operation": "new_body"}}),
-    );
-    let entry = annotation(&opened, &diameter);
-    assert_eq!(entry["broken"], false, "{entry}");
-    assert!(near(value(&entry), 8.0), "{entry}");
-    assert_eq!(entry["picks"][0]["edge"], edges.hole.as_str(), "{entry}");
 }

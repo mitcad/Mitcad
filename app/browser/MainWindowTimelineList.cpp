@@ -119,7 +119,7 @@ void MainWindow::applyTimelinePresentation() {
       // As wide as the Browser's card (its width follows its rows or the
       // user's drag).
       if (auto* browser = findChild<GlassCard*>(QStringLiteral("browserDock"))) {
-        sizing.widthFor = [browser = QPointer<GlassCard>(browser)](int) {
+        sizing.widthFor = [browser = QPointer<GlassCard>(browser)](int, int) {
           return browser != nullptr && browser->isShown() ? browser->slot().width() : 0;
         };
       }

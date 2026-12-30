@@ -12,8 +12,7 @@
 #      the pieces in two alternating tones and the pins in a third; the
 #      heading opens the section; Dovetail renames Pins per Cut and Pin
 #      Diameter. Escape.
-# Run by tools/ui-command-panel-sections-test.sh (Linux) and
-# tools/ui-macos-command-panel-sections-test.sh (macOS).
+# Run by tools/ui-command-panel-sections-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -54,6 +53,15 @@ wait-log '^Panel Table Pattern section Placement shown$' 10
 wait-idle
 expect-widget-property input_x visible true
 expect-choice-text x '^X$'
+# A line of Row values: its drop-downs have no labels beside them and say
+# what they are for all the same, for screen readers (mitcad#7923; on Linux
+# by a label of their own).
+mark
+button '.*' add_variables
+wait-log '^Table Pattern: added variables row 1$' 30
+wait-idle
+expect-accessible-name input_variables.0.column '^Column$' labelled
+expect-accessible-name input_variables.0.parameter '^Parameter$' labelled
 mark
 key Escape
 wait-log '^Command Table Pattern cancelled' 30
@@ -87,6 +95,9 @@ qt-choice input_connector 'Dovetail'
 wait-log '^Panel Split for Print Bed label count: Dovetails per Cut$' 30
 wait-log '^Panel Split for Print Bed label size: Dovetail Depth$' 30
 wait-idle 60
+# The fields are named by their new labels, for screen readers (mitcad#7921).
+expect-accessible-name input_count '^Dovetails per Cut$'
+expect-accessible-name input_size '^Dovetail Depth$'
 mark
 key Escape
 wait-log '^Command Split for Print Bed cancelled' 30

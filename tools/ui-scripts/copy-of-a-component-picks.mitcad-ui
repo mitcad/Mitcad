@@ -3,6 +3,11 @@
 # copy-of-a-component-picks.json: Frame active, Frame:1 (O1) hidden 100 mm
 # above the root's origin, Frame:2 (O6) shown, turned a quarter, so that
 # Frame's X is the design's Y there and its (x, y, z) is (-y, x + 60, z).
+#   0. The timeline's hover of the box tints its top in sight at the shown
+#      copy: filled from the body's own faces with its placement
+#      (mitcad#7905), so a wrong placement would leave it bare or tint it
+#      beside. More than half way to Hover: the faint copy through the
+#      bodies alone goes less.
 #   1. Joint, Rigid Group and Joint Origin edited: their loaded picks and
 #      handles at the shown copy (before, at the hidden one); the stored
 #      paths stay.
@@ -21,6 +26,17 @@ wait-idle
 command view.fit
 wait-idle
 expect-shown-body F4.b0 O6/O4 500 -10 85 0 0 95 5
+
+# 0. (17, 8, 5) in Frame, clear of Seat1's origin at the top's middle.
+capture-view-point-pixel boxTop -8,77,5
+mark
+hover-logged '^Timeline Box1 at '
+wait-log '^Timeline hover highlighted: F1 ' 20
+wait-idle
+expect-view-point-pixel -8,77,5 nearer Hover '${boxTop}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
 
 # 1a. Slide1: its ring at the middle of Base's top, (45, 5, 5) in Frame.
 mark

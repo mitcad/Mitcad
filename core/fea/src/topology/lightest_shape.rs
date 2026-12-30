@@ -26,9 +26,45 @@
 //!   multipliers it has, from half the largest β: at the largest a design
 //!   whose voxels are full or empty has no slopes left to move along. The
 //!   steeper the projection, the shorter the steps ([`MOVE_BY_BETA`]).
+//! - **When β grows** (mitcad#7197): in the first round not before the design has
+//!   settled at the β it has ([`formed`]), as a steeper projection keeps the
+//!   members there are. By a count of iterations alone β grew while the volume
+//!   still fell by a hundredth with every one: a bracket of two bars was left with
+//!   two more between them, half formed, which broke in the first body and had the
+//!   whole shape made thicker for their sake. So the first round takes up to as
+//!   many iterations again as it is given. That is less work than a further round:
+//!   a body's analysis takes as long as some forty iterations.
+//! - **Few members first** (mitcad#7197): by the closed form several thin
+//!   members side by side weigh as much as one that carries what they do
+//!   together (beside Michell's two bars at 45° any lattice of such lines does),
+//!   but as bodies they weigh more: each has ends that bend and joints. So the
+//!   first round's flatter projections, where the members form, filter with
+//!   [`EARLY_RADIUS`] times the smallest member's radius, with which a thin
+//!   member costs as much as a thicker one; the steeper ones
+//!   ([`EARLY_BETA`]) filter with the radius itself and slim what is there. A
+//!   voxel emptied by then has no slope to come back by.
+//! - **Formed by their energy** (mitcad#7197): a bar that bends a little where it is
+//!   held has its highest stress at its edge, and under a limit for every voxel
+//!   members that only brace it against that pay for themselves, the more so the
+//!   thicker the wider filter makes it. When the bars are slimmed the bending
+//!   goes and the braces stay, with joints where the body is weak. So while the
+//!   members form each load case's energy has a limit too: that of a design whose
+//!   mean stress lies halfway, as the logarithm, between the full design space's and the
+//!   allowed one ([`halfway`]). Bending adds the square of its share to an energy,
+//!   and at such a mean the highest stresses of a bent bar stay under their own
+//!   limits, which still keep members off a sharp inner corner. The steeper
+//!   projections take the bars from there to the allowed stress.
 //! - **Settled:** at the largest β, every limit kept within 5 %, one of them
 //!   used up ([`SLACK`]), and the design changing by less than the tolerance
 //!   or its volume by less than a thousandth over ten iterations.
+//! - **Straight and full** (mitcad#7197): the projection asks no more of a voxel
+//!   once its filtered density is about two thirds, and whole voxels make a slanted
+//!   member crooked. So before a design's first body each voxel gets as full as the
+//!   shape fills it ([`super::design::Pipeline::refilled`]), and the members' voxels
+//!   are evened out along them ([`super::slender`]), as every step of the surface is
+//!   after that. A design that stopped early may not hang together where it is cut:
+//!   filled so, it has lost what lay below the cut, and no level brings it back. Then
+//!   the design goes on as it was optimised, and a lower level joins it.
 //! - **The body** is cut from the filtered densities at a level of their own
 //!   ([`super::design::Pipeline::at_level`]), ½ first; when it is too weak or
 //!   has too much, at a lower or a higher one
@@ -39,23 +75,27 @@
 //!   one that does not lie on either side of them; then those between the two
 //!   are tried. The lightest of these bodies that holds is the round's. When
 //!   it is still off its limits it is made evenly thicker or thinner once more,
-//!   unless one hardly lighter does not hold ([`AS_LIGHT`]).
+//!   by its volume ([`HEAVIER`]), unless one hardly lighter does not hold
+//!   ([`AS_LIGHT`]).
 //!   The result's densities are those of its level.
 
 use mitcad_vec3::{self as v3, Vec3};
 
 use super::growth::{self, Growth};
+use super::iso::iso_surface_within;
 use super::lightest::{
     self, AIM, Candidates, Checked, Found, LightestEnd, MAX_ROUNDS, OBJECTIVE, OVER, Steering,
     Thickness, Wanted, better, displacement, farthest, on_the_limits, onto_the_limits, too_weak,
     uses_there,
 };
 use super::local_limits::{self, Judged, Multipliers};
+use super::slender::Slender;
 use super::stiffen::{self, Movement};
 use super::{
     PENALTY, Role, SETTLE_ITERATIONS, SETTLE_SPREAD, TopologyIteration, TopologyResult,
     TopologySettings, TopologySnapshot, TopologyStatus, UpdateMethod, VOID_MODULUS, VoxelModel,
-    anchor_cells, cell_couplings, design, hex, mma, multigrid, steps_per_beta, stress,
+    anchor_cells, cell_couplings, cell_energies, design, hex, mma, multigrid, steps_per_beta,
+    stress,
 };
 use crate::control::{Control, Stage};
 use crate::error::FeaError;
@@ -82,6 +122,14 @@ const LATER_BETA: f64 = 0.5;
 /// The move limit is at most this over the projection's β: with a steep one
 /// a small change of a variable empties or fills its voxels.
 const MOVE_BY_BETA: f64 = 0.4;
+/// The filter's radius while the members form, over the smallest member's, and
+/// up to which β they do, as a share of the largest: at 1 and 2 of 16.
+const EARLY_RADIUS: f64 = 2.0;
+const EARLY_BETA: f64 = 0.125;
+/// The share by which the volume may still change over [`SETTLE_ITERATIONS`] at
+/// one β for the next, steeper one to begin. Where members still give way to
+/// others it falls by ten times as much.
+const FORMED_SPREAD: f64 = 0.01;
 /// How far a limit may be passed by a design that has settled: the
 /// multipliers hold it within a few percent, and the body is brought onto it.
 const SETTLED_WITHIN: f64 = 1.05;
@@ -104,6 +152,14 @@ const THICKNESS: Thickness = Thickness {
     enough: [LOOSE, 0.2],
     apart: LOOSE,
 };
+/// How much lighter and heavier the body whose surface has grown is made evenly at
+/// the most, by the logarithm of its volume (mitcad#7197): a pulled member gets as much
+/// stronger as heavier. A step of the level says little there, as the growth's
+/// steps can leave the densities flat beside the surface: one meant for a twentieth
+/// more gave a fifth.
+const HEAVIER: [f64; 2] = [-0.3, 0.7];
+/// The halvings that find the level of a volume.
+const HALVINGS: usize = 14;
 /// What a body has over what is wanted, as the logarithm, when its members no
 /// longer hang together.
 const LOOSE: f64 = -1.2;
@@ -176,6 +232,10 @@ struct Analysed {
     /// The displacement's constraint (≤ 0), the logarithm of how much of its
     /// limit is used, with its derivatives by the variables; none without one.
     moved: Option<(f64, Vec<f64>)>,
+    /// Per load case the logarithm of its energy over that of the same volume at
+    /// the allowed stress, with its derivatives by the variables; only while the
+    /// members form.
+    energies: Vec<(f64, Vec<f64>)>,
     /// Every corner's limit, for the multipliers.
     limits: Vec<Vec<[f64; 8]>>,
     compliance: f64,
@@ -194,6 +254,8 @@ struct Search<'a, 'b, T> {
     /// The stress of the wanted factor.
     allowed: f64,
     pipeline: design::Pipeline,
+    /// The same with the filter of [`EARLY_RADIUS`].
+    early: design::Pipeline,
     /// The filter's radius.
     member: f64,
     k0: hex::HexMatrix,
@@ -242,16 +304,19 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
             .filter(|(d, _)| settings.symmetry.iter().any(|(a, _)| a == d))
             .collect();
         let member = settings.filter_radius.unwrap_or(1.5 * grid.size);
-        let pipeline = design::Pipeline::new(
-            grid,
-            model.roles.clone(),
-            &mirrors,
-            settings.extrusion,
-            settings.milling,
-            settings.overhang,
-            member,
-            multigrid::thread_count(),
-        );
+        let filtering = |radius: f64| {
+            design::Pipeline::new(
+                grid,
+                model.roles.clone(),
+                &mirrors,
+                settings.extrusion,
+                settings.milling,
+                settings.overhang,
+                radius,
+                multigrid::thread_count(),
+            )
+        };
+        let pipeline = filtering(member);
         let count = |wanted: Role| model.roles.iter().filter(|r| **r == wanted).count();
         if pipeline.variables() == 0 {
             return Err(FeaError::Setup(
@@ -283,6 +348,7 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
             closed: false,
             x: vec![1.0; pipeline.variables()],
             pipeline,
+            early: filtering(EARLY_RADIUS * member),
             member,
             displacements: at_rest(),
             adjoints: [at_rest(), at_rest()],
@@ -292,16 +358,37 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
         })
     }
 
+    /// Whether the members form at the projection's `beta`.
+    fn forms(&self, beta: f64) -> bool {
+        beta > 0.0 && beta <= EARLY_BETA * self.settings.beta_max
+    }
+
+    /// What the design of the variables goes through with the projection's
+    /// `beta`: with the wider filter while the members form.
+    fn filtering(&self, beta: f64) -> &design::Pipeline {
+        if self.forms(beta) {
+            &self.early
+        } else {
+            &self.pipeline
+        }
+    }
+
     /// Analyses the design of the variables with the projection's `beta`
-    /// against `limits`, the share of what is wanted that the voxels may use.
-    fn analyse(&mut self, beta: f64, limits: [f64; 2]) -> Result<Analysed, FeaError> {
+    /// against `limits`, the share of what is wanted that the voxels may use;
+    /// its load cases' energies too when `by_energy`.
+    fn analyse(
+        &mut self,
+        beta: f64,
+        limits: [f64; 2],
+        by_energy: bool,
+    ) -> Result<Analysed, FeaError> {
         let model = self.model;
         let control = self.control;
         let grid = &model.plan.grid;
         let threads = multigrid::thread_count();
         let (e0, e_min) = (model.youngs, VOID_MODULUS * model.youngs);
         let tolerance = self.settings.solver_tolerance;
-        let densities = self.pipeline.forward(&self.x, beta);
+        let densities = self.filtering(beta).forward(&self.x, beta);
         let physical = &densities.physical;
         let modulus: Vec<f64> = physical
             .iter()
@@ -320,13 +407,13 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
             e0 * self.k0[0][0],
             control,
         )?;
-        let mut compliance = 0.0;
+        let mut works = Vec::with_capacity(model.forces.len());
         let mut solver_iterations = 0;
         for (f, u) in model.forces.iter().zip(self.displacements.iter_mut()) {
             let mut b = f.clone();
             model.supports.project(&mut b);
             solver_iterations += hierarchy.solve(&b, u, tolerance, 2000, control)?;
-            compliance += multigrid::dot(&b, u);
+            works.push(multigrid::dot(&b, u));
         }
         let [for_stress, for_displacement] = &mut self.adjoints;
         let analysis = stress::Analysis {
@@ -395,6 +482,11 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
             let value = (scale * norm / (limit * limits[1])).ln();
             moved = Some((value, by_density));
         }
+        let energies = if by_energy {
+            self.energies(physical, &works, self.allowed * limits[0])
+        } else {
+            Vec::new()
+        };
         let designed = self.designed();
         let mut volume = 0.0;
         for ((slot, &rho), role) in slope.iter_mut().zip(physical).zip(&model.roles) {
@@ -403,8 +495,14 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
                 *slot += 1.0 / designed;
             }
         }
-        let slope = self.pipeline.backward(&densities, &slope);
-        let moved = moved.map(|(value, slope)| (value, self.pipeline.backward(&densities, &slope)));
+        let filtering = self.filtering(beta);
+        let slope = filtering.backward(&densities, &slope);
+        let by_variables = |(value, slope): (f64, Vec<f64>)| {
+            let slope = filtering.backward(&densities, &slope);
+            (value, slope)
+        };
+        let moved = moved.map(by_variables);
+        let energies = energies.into_iter().map(by_variables).collect();
         self.density.clone_from(physical);
         self.used = used;
         Ok(Analysed {
@@ -412,11 +510,55 @@ impl<'a, 'b, T> Search<'a, 'b, T> {
             volume,
             slope,
             moved,
+            energies,
             limits: stresses.limits,
-            compliance,
+            compliance: works.iter().sum(),
             stress: used[0] * self.allowed,
             solver_iterations,
         })
+    }
+
+    /// Per load case, whose forces do `works` along its displacements, the
+    /// logarithm of that over what the volume of the physical densities would take
+    /// up at the stress `allowed` everywhere (`V·σ²/E`), with its derivatives by
+    /// the physical densities.
+    fn energies(&self, physical: &[f64], works: &[f64], allowed: f64) -> Vec<(f64, Vec<f64>)> {
+        let model = self.model;
+        let grid = &model.plan.grid;
+        let threads = multigrid::thread_count();
+        let cell = grid.size.powi(3);
+        let volume = cell
+            * physical
+                .iter()
+                .zip(&model.roles)
+                .filter(|(_, role)| **role != Role::Void)
+                .map(|(rho, _)| rho)
+                .sum::<f64>();
+        let most = volume * allowed * allowed / model.youngs;
+        let stiffer = (1.0 - VOID_MODULUS) * model.youngs;
+        works
+            .iter()
+            .zip(&self.displacements)
+            .map(|(&work, u)| {
+                // Forces on what is held do no work and ask for nothing.
+                if work <= 0.0 || most <= 0.0 {
+                    return (-1.0, vec![0.0; physical.len()]);
+                }
+                let slope = cell_energies(grid, &self.k0, u, &model.roles, threads)
+                    .into_iter()
+                    .zip(physical)
+                    .zip(&model.roles)
+                    .map(|((energy, &rho), role)| {
+                        if *role != Role::Design {
+                            return 0.0;
+                        }
+                        let softer = PENALTY * rho.clamp(0.0, 1.0).powf(PENALTY - 1.0) * stiffer;
+                        -softer * energy / work - cell / volume
+                    })
+                    .collect();
+                ((work / most).ln(), slope)
+            })
+            .collect()
     }
 
     /// The voxels the optimisation may take away.
@@ -618,6 +760,77 @@ impl<T> Search<'_, '_, T> {
         Ok(held)
     }
 
+    /// The volume of the variables' shape cut at `level`.
+    fn volume_at(&self, level: f64) -> f64 {
+        let density = self.pipeline.at_level(&self.x, level);
+        let space: Vec<bool> = self
+            .model
+            .roles
+            .iter()
+            .map(|role| *role != Role::Void)
+            .collect();
+        iso_surface_within(&self.model.plan.grid, &density, 0.5, 0, &space).volume()
+    }
+
+    /// The level at which the variables' shape has the volume `wanted`; the
+    /// nearest of those a design may be cut at where none has.
+    fn level_of(&self, wanted: f64) -> f64 {
+        let [thinnest, thickest] = THICKNESS.range;
+        let (mut heavy, mut light) = (1.0 - thickest, 1.0 - thinnest);
+        for _ in 0..HALVINGS {
+            let level = 0.5 * (heavy + light);
+            if self.volume_at(level) > wanted {
+                heavy = level;
+            } else {
+                light = level;
+            }
+        }
+        0.5 * (heavy + light)
+    }
+
+    /// The members of the design with the filtered densities `filtered`.
+    fn slender(&self, filtered: &[f64]) -> Slender<'_> {
+        let grid = &self.model.plan.grid;
+        Slender::new(grid, &self.model.roles, filtered, self.member / grid.size)
+    }
+
+    /// The variables of the same shape, full inside ([`design::Pipeline::refilled`])
+    /// and its members straight ([`super::slender`]).
+    fn straightened(&self) -> Vec<f64> {
+        let full = self.pipeline.refilled(&self.x);
+        let values: Vec<Option<f64>> = (0..self.model.roles.len())
+            .map(|cell| Some(full[self.pipeline.variable_of(cell)?]))
+            .collect();
+        let filtered = self.pipeline.forward(&full, 0.0).filtered;
+        let evened = self.slender(&filtered).evened(&values);
+        let evened: Vec<f64> = evened.into_iter().map(Option::unwrap_or_default).collect();
+        self.pipeline.means(&evened)
+    }
+
+    /// The design's body at the level at which it is nearest to its limits, of the
+    /// variables straightened ([`Search::straightened`]); of the variables as they
+    /// are when none of those bodies can be analysed.
+    fn made_even(&mut self, status: TopologyStatus) -> Result<Checked<Body<T>>, FeaError> {
+        let straight = self.straightened();
+        let optimised = std::mem::replace(&mut self.x, straight);
+        let even = self.levelled(status)?;
+        if even.found.is_ok() {
+            return Ok(even);
+        }
+        self.x = optimised;
+        self.levelled(status)
+    }
+
+    /// The same of the variables as they are.
+    fn levelled(&mut self, status: TopologyStatus) -> Result<Checked<Body<T>>, FeaError> {
+        let wanted = self.wanted;
+        onto_the_limits(&wanted, THICKNESS, None, &mut |thickness| {
+            let body = self.body(1.0 - thickness, status)?;
+            let found = body.found.clone();
+            Ok((body, found))
+        })
+    }
+
     /// The filtered densities of the variables.
     fn filtered(&self) -> Vec<f64> {
         self.pipeline.forward(&self.x, 0.0).filtered
@@ -646,6 +859,9 @@ impl<T> Search<'_, '_, T> {
         let has = self.wanted.used(found).map(|used| -used.ln());
         let filtered = self.filtered();
         let asked = growth.step(&body.uses, &filtered, has);
+        // Along a member alike: a step at one place of a slender one would leave
+        // a wave.
+        let asked = self.slender(&filtered).evened(&asked);
         let asked = self.by_variable(asked.into_iter());
         let Some(limit) = self.wanted.max_displacement else {
             return Ok(asked);
@@ -789,24 +1005,40 @@ impl<T> Candidates for Search<'_, '_, T> {
         let largest = settings.beta_max;
         let mut beta = if settings.projection { first_beta } else { 0.0 };
         let steps = steps_per_beta(settings, beta, iterations);
+        // A first round goes on with a design that has not settled: a later one
+        // starts too steep to change its members, and with a body to analyse.
+        let mut spare = if moved.is_none() { iterations } else { 0 };
+        let most = iterations + spare;
         let voxels = self.designed();
         let constraints = usize::from(self.wanted.max_displacement.is_some());
         let mut method =
             mma::Mma::new(self.x.len(), constraints).with_convexity(OBJECTIVE / voxels);
         let mut since_beta = 0;
+        // What each load case's energy may be while the members form, by the
+        // first design's.
+        let mut energy_limits: Option<Vec<f64>> = None;
         let first = self.history.len();
-        for iteration in 0..iterations {
+        for iteration in 0..most {
             self.control.check()?;
-            let within = iteration as f64 / iterations as f64;
+            let within = iteration as f64 / most as f64;
             self.control.report(
                 Stage::Optimise,
                 ((round - 1) as f64 + within) / MAX_ROUNDS as f64,
             );
-            let last = iteration + 1 == iterations;
+            let last = iteration + 1 == most;
             if settings.projection && last {
                 beta = largest;
             }
-            let at = self.analyse(beta, limits)?;
+            let by_energy = moved.is_none() && self.forms(beta);
+            let at = self.analyse(beta, limits, by_energy)?;
+            // Each over its limit, as the logarithm.
+            let energies: Vec<(f64, &[f64])> = {
+                let limits = energy_limits
+                    .get_or_insert_with(|| at.energies.iter().map(|at| halfway(at.0)).collect());
+                let over = at.energies.iter().zip(limits.iter());
+                over.map(|((value, slope), limit)| (value - limit, slope.as_slice()))
+                    .collect()
+            };
             let worst = (at.used[0] / limits[0]).max(at.used[1] / limits[1]);
             let at_largest = !settings.projection || beta >= largest;
             let move_limit = if beta > 0.0 {
@@ -818,10 +1050,9 @@ impl<T> Candidates for Search<'_, '_, T> {
             let constraints: Vec<mma::Function> = at
                 .moved
                 .iter()
-                .map(|(value, gradient)| mma::Function {
-                    value: *value,
-                    gradient,
-                })
+                .map(|(value, slope)| (*value, slope.as_slice()))
+                .chain(energies.iter().copied())
+                .map(|(value, gradient)| mma::Function { value, gradient })
                 .collect();
             let next = method.update(
                 &self.x,
@@ -859,7 +1090,8 @@ impl<T> Candidates for Search<'_, '_, T> {
                 && since_beta >= SETTLE_ITERATIONS
                 && worst <= SETTLED_WITHIN
                 && (worst >= SLACK || at.volume <= NOTHING_LEFT)
-                && (change < settings.tolerance || flat(&self.history[first..], since_beta))
+                && (change < settings.tolerance
+                    || flat(&self.history[first..], since_beta, SETTLE_SPREAD))
             {
                 // The design analysed is the one kept.
                 return Ok(true);
@@ -874,8 +1106,14 @@ impl<T> Candidates for Search<'_, '_, T> {
                 self.x = next;
             }
             if !at_largest && since_beta >= steps {
-                beta = (beta * 2.0).min(largest);
-                since_beta = 0;
+                if since_beta > steps {
+                    spare = spare.saturating_sub(1);
+                }
+                let worst = energies.iter().fold(worst, |most, at| most.max(at.0.exp()));
+                if spare == 0 || formed(&self.history[first..], since_beta, worst) {
+                    beta = (beta * 2.0).min(largest);
+                    since_beta = 0;
+                }
             }
         }
         Ok(false)
@@ -917,11 +1155,7 @@ impl<T> Candidates for Search<'_, '_, T> {
             TopologyStatus::IterationLimit
         };
         let wanted = self.wanted;
-        let even = onto_the_limits(&wanted, THICKNESS, None, &mut |thickness| {
-            let body = self.body(1.0 - thickness, status)?;
-            let found = body.found.clone();
-            Ok((body, found))
-        })?;
+        let even = self.made_even(status)?;
         let mut body = self.grown(even.design, status)?;
         let [least, most] = on_the_limits();
         if !self.closed
@@ -930,16 +1164,24 @@ impl<T> Candidates for Search<'_, '_, T> {
                 !(least..=most).contains(&has)
             })
         {
-            // What is still missing or too much, evenly.
+            // What is still missing or too much, evenly, as far as the levels go.
+            let volume = self.volume_at(body.level);
+            let [lightest, heaviest] = THICKNESS
+                .range
+                .map(|thick| (self.volume_at(1.0 - thick) / volume).ln());
+            let [least, most] = HEAVIER;
             let thickness = Thickness {
-                start: 1.0 - body.level,
+                start: 0.0,
+                range: [least.max(lightest).min(0.0), most.min(heaviest).max(0.0)],
+                slope: 1.0,
                 enough: on_the_limits(),
-                ..THICKNESS
+                apart: LOOSE,
             };
             let found = body.found.clone();
             let known = Some((body, found));
-            let even = onto_the_limits(&wanted, thickness, known, &mut |thickness| {
-                let body = self.body(1.0 - thickness, status)?;
+            let even = onto_the_limits(&wanted, thickness, known, &mut |heavier: f64| {
+                let level = self.level_of(volume * heavier.exp());
+                let body = self.body(level, status)?;
                 let found = body.found.clone();
                 Ok((body, found))
             })?;
@@ -962,9 +1204,25 @@ impl<T> Candidates for Search<'_, '_, T> {
     }
 }
 
+/// The limit of a load case's energy while the members form, by the full design
+/// space's, both as the logarithm of what the volume takes up at the allowed
+/// stress: halfway between the two, so that there is always something to take
+/// away and always enough left; a space that is over it already keeps what it has.
+fn halfway(full: f64) -> f64 {
+    (0.5 * full).max(full)
+}
+
+/// Whether a design's members have formed after `since_beta` iterations at the
+/// current β, so that a steeper projection may keep them: no limit passed by more
+/// than a settled design's is (`worst`, the most of one that is used), and the
+/// volume hardly changing any more.
+fn formed(history: &[TopologyIteration], since_beta: usize, worst: f64) -> bool {
+    worst <= SETTLED_WITHIN && flat(history, since_beta, FORMED_SPREAD)
+}
+
 /// Whether the last [`SETTLE_ITERATIONS`] volumes, all at the current β, lie
-/// within [`SETTLE_SPREAD`] of the largest.
-fn flat(history: &[TopologyIteration], since_beta: usize) -> bool {
+/// within the share `spread` of the largest.
+fn flat(history: &[TopologyIteration], since_beta: usize, spread: f64) -> bool {
     if since_beta < SETTLE_ITERATIONS || history.len() < SETTLE_ITERATIONS {
         return false;
     }
@@ -973,7 +1231,7 @@ fn flat(history: &[TopologyIteration], since_beta: usize) -> bool {
         .map(|s| s.volume_fraction);
     let low = volumes.clone().fold(f64::INFINITY, f64::min);
     let high = volumes.fold(0.0, f64::max);
-    high - low <= SETTLE_SPREAD * high
+    high - low <= spread * high
 }
 
 /// The lightest shape of a voxel model that holds `wanted` (see the
@@ -999,7 +1257,7 @@ pub fn optimise_lightest<T>(
         0.0
     };
     // The full design space: nothing lighter carries what it does not.
-    search.analyse(full_beta, steering.limits())?;
+    search.analyse(full_beta, steering.limits(), false)?;
     if search.used.iter().any(|used| *used > 1.0) {
         let full = search.result(TopologyStatus::Converged);
         match (search.checker)(&full) {
@@ -1034,11 +1292,15 @@ mod tests {
     /// Runs `of` on the search for a cantilever's lightest shape, its variables
     /// at uneven values.
     fn searching(of: impl FnOnce(&mut Search<()>)) {
-        let model = yielding_cantilever(1.0);
         let settings = TopologySettings {
             solver_tolerance: 1e-12,
             ..TopologySettings::default()
         };
+        searching_with(settings, of);
+    }
+
+    fn searching_with(settings: TopologySettings, of: impl FnOnce(&mut Search<()>)) {
+        let model = yielding_cantilever(1.0);
         let wanted = Wanted {
             safety_factor: 2.0,
             max_displacement: Some(LIMIT),
@@ -1064,6 +1326,78 @@ mod tests {
             uses: Vec::new(),
             moved,
             kept: None,
+        }
+    }
+
+    #[test]
+    fn a_shape_is_cut_at_its_volume() {
+        searching(|search| {
+            // Less and less dense upwards: a level is a height.
+            let grid = search.model.plan.grid;
+            for cell in 0..grid.cell_count() {
+                if let Some(variable) = search.pipeline.variable_of(cell) {
+                    search.x[variable] = [1.0, 0.9, 0.1, 0.0][grid.cell_coords(cell)[1]];
+                }
+            }
+            let half = search.volume_at(0.5);
+            assert!(half > 0.0);
+            // A lower level, a heavier shape.
+            assert!(search.volume_at(0.45) > half);
+            for share in [0.9, 1.0, 1.1] {
+                let volume = search.volume_at(search.level_of(share * half));
+                assert!(
+                    (volume - share * half).abs() < 0.01 * half,
+                    "{share}: {volume} of {half}"
+                );
+            }
+            // Within the levels a design may be cut at.
+            let [thinnest, thickest] = THICKNESS.range;
+            assert!((search.level_of(1e9) - (1.0 - thickest)).abs() < 1e-3);
+            assert!((search.level_of(-1.0) - (1.0 - thinnest)).abs() < 1e-3);
+        });
+    }
+
+    #[test]
+    fn a_design_that_comes_apart_where_it_is_cut_still_gets_a_body() {
+        let model = yielding_cantilever(1.0);
+        let settings = TopologySettings::default();
+        let wanted = Wanted {
+            safety_factor: 2.0,
+            max_displacement: None,
+        };
+        let control = Control::none();
+        let loaded = model.plan.grid.cell_index([11, 0, 0]);
+        // A body that is on its limits, if it reaches from the wall to the load.
+        let mut check = |result: &TopologyResult| {
+            if result.load_path(0.5)[loaded] <= 0.5 {
+                return Err(FeaError::Setup("nothing under the load".to_owned()));
+            }
+            Ok(AnalysedShape {
+                found: Found {
+                    amount: 1.0,
+                    factor: 2.0 * AIM,
+                    layer_factor: None,
+                    kept_factor: None,
+                    displacement: 0.0,
+                },
+                nodes: Vec::new(),
+                factors: Vec::new(),
+                moved: Vec::new(),
+                kept: (),
+            })
+        };
+        // Whole at a half it is filled; below it, it stays as it is, for a lower
+        // level to join.
+        for (value, after) in [(0.7, 1.0), (0.4, 0.4)] {
+            let mut search =
+                Search::new(&model, &settings, wanted, &control, None, &mut check).unwrap();
+            search.x.fill(value);
+            let checked = search.check(false).unwrap();
+            assert!(checked.found.is_ok(), "{value}: {:?}", checked.found);
+            assert_eq!(search.bodies == 1, value > 0.5, "{}", search.bodies);
+            for x in &search.x {
+                assert!((x - after).abs() < 1e-9, "{value}: {x}");
+            }
         }
     }
 
@@ -1119,6 +1453,123 @@ mod tests {
                     );
                 }
             }
+        });
+    }
+
+    #[test]
+    fn the_members_form_under_a_wider_filter() {
+        searching(|search| {
+            let largest = search.settings.beta_max;
+            assert_eq!(largest, 16.0);
+            // One variable full: how many voxels it reaches.
+            search.x.fill(0.0);
+            let middle = search.x.len() / 2;
+            search.x[middle] = 1.0;
+            let reached = |beta: f64| -> usize {
+                let densities = search.filtering(beta).forward(&search.x, beta);
+                let designed = densities.filtered.iter().zip(&search.model.roles);
+                designed
+                    .filter(|(value, role)| **role == Role::Design && **value > 0.0)
+                    .count()
+            };
+            let asked = reached(largest);
+            assert!(asked > 1);
+            assert!(reached(1.0) > asked && reached(1.0) == reached(2.0));
+            for beta in [0.0, 4.0, 8.0] {
+                assert_eq!(reached(beta), asked, "{beta}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_load_cases_energy_has_its_slopes_and_its_limit() {
+        searching(|search| {
+            let x = search.x.clone();
+            let mut energy = |x: &[f64]| -> (f64, Vec<f64>) {
+                search.x.copy_from_slice(x);
+                let at = search.analyse(1.0, [1.0; 2], true).unwrap();
+                let [energy] = <[_; 1]>::try_from(at.energies).expect("one load case");
+                energy
+            };
+            let (_, slope) = energy(&x);
+            let largest = slope
+                .iter()
+                .fold(0.0f64, |most, slope| most.max(slope.abs()));
+            assert!(largest > 0.0);
+            for variable in [0, 7, 19, 33, 52, 70] {
+                let step = 1e-3;
+                let mut at = |step: f64| {
+                    let mut x = x.clone();
+                    x[variable] += step;
+                    energy(&x).0
+                };
+                let numeric = (at(step) - at(-step)) / (2.0 * step);
+                assert!(
+                    (numeric - slope[variable]).abs() < 1e-3 * largest,
+                    "variable {variable}: {} against {numeric}",
+                    slope[variable]
+                );
+            }
+        });
+        // A full space with a hundredth of the energy: a tenth, which a mean
+        // stress of 0.32 of the allowed one has.
+        assert!((halfway(0.01f64.ln()) - 0.1f64.ln()).abs() < 1e-12);
+        // One that has too much as it is may keep it.
+        assert_eq!(halfway(0.3), 0.3);
+    }
+
+    #[test]
+    fn the_energies_hold_only_while_the_members_form() {
+        searching(|search| {
+            assert!(search.forms(1.0) && search.forms(2.0));
+            assert!(!search.forms(0.0) && !search.forms(4.0) && !search.forms(16.0));
+            let at = search.analyse(4.0, [1.0; 2], false).unwrap();
+            assert!(at.energies.is_empty() && at.compliance > 0.0);
+        });
+    }
+
+    #[test]
+    fn a_steeper_projection_waits_until_the_members_have_formed() {
+        // Its volume falling by the share `by` with every iteration.
+        let falling = |by: f64| -> Vec<TopologyIteration> {
+            (0..12)
+                .map(|i| TopologyIteration {
+                    compliance: 1.0,
+                    volume_fraction: 0.4 * (1.0 - by).powi(i),
+                    change: 0.2,
+                    beta: 1.0,
+                    solver_iterations: 1,
+                    stress: 1.0,
+                })
+                .collect()
+        };
+        assert!(!formed(&falling(0.012), 12, 1.0));
+        assert!(formed(&falling(0.0008), 12, 1.0));
+        // Flat, but too short a time at this β, or over a limit.
+        assert!(!formed(&falling(0.0), SETTLE_ITERATIONS - 1, 1.0));
+        assert!(!formed(&falling(0.0), 12, 1.1));
+        // Which is not yet settled at the largest β.
+        assert!(!flat(&falling(0.0008), 12, SETTLE_SPREAD));
+    }
+
+    #[test]
+    fn a_first_round_takes_as_many_iterations_again_at_the_most() {
+        let settings = TopologySettings {
+            max_iterations: 10,
+            ..TopologySettings::default()
+        };
+        searching_with(settings, |search| {
+            search.x.fill(1.0);
+            // Too few to settle in: by their count β would grow after two.
+            assert!(!search.optimise([1.0; 2], None, 1).unwrap());
+            let betas: Vec<f64> = search.history.iter().map(|at| at.beta).collect();
+            assert_eq!(betas.len(), 20);
+            assert!(betas[..SETTLE_ITERATIONS].iter().all(|beta| *beta == 1.0));
+            assert!(betas.is_sorted(), "{betas:?}");
+            assert_eq!(betas[19], search.settings.beta_max);
+            // A later round takes half as many and none again.
+            assert!(!search.optimise([1.0; 2], Some(1.1), 2).unwrap());
+            assert_eq!(search.history.len(), 25);
         });
     }
 }

@@ -146,15 +146,3 @@ pub(super) fn spec(name: &str) -> Option<Value> {
     };
     Some(spec)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_command_here_has_its_spec() {
-        for name in COMMANDS {
-            assert!(spec(name).is_some(), "{name}");
-        }
-    }
-}

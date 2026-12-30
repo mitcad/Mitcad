@@ -24,9 +24,9 @@
 #      fetched, its articles' table (mitcad#979); v1.1.0 chosen, Show Changes names the wider head, Update:
 #      the new volume; then another size (M6x20): renamed, its volume; the
 #      parts list with the designations and licences.
-#   5. Community Library (MitCad Cloud off: All sources, mitcad#4070): the
-#      library without a licence hidden until asked for; its component
-#      inserted with no licence named.
+#   5. Community Library (MitCad Cloud off: every source, mitcad#4070): the
+#      library without a licence listed with the others (mitcad#7929); its
+#      component inserted with no licence named.
 #   6. A source that is no library, added in Insert from Library's Library
 #      Sources...: Fetch All there and Update in the browser fetch the
 #      others and report it in one warning; Update
@@ -42,7 +42,7 @@
 #      Favorites, Wood folded and still folded when the browser opens
 #      again, then unfolded. Each group with its count; Supplier Würth
 #      on: the counts under it, Wood and Slot profile (no part of
-#      Würth's) hidden, shown again with All suppliers (mitcad#1015).
+#      Würth's) hidden, shown again with every supplier (mitcad#1015).
 #   9. The Standard filter, on Place Component's card (mitcad#949, mitcad#6923):
 #      DIN 912 on the socket head cap screw narrows its lengths (M6x8 offered, the non-standard
 #      M6x6 not), and the part inserted is named DIN 912 M6x8. The fields
@@ -398,7 +398,10 @@ ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $LIB; v
 ui_expect_new "Library fetched: library Test brackets (test-brackets) from $OTHER" "the brackets fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures"
 ui_library_updated "report: Updated: Mitcad parts 1.1.0 Test brackets "
-ui_expect_new "Library browser selected mitcad-parts/" "the results list the library's parts"
+# In the libraries' order, the one without a licence too (mitcad#7929).
+ui_expect_new "Part picker tiles: test-brackets/boss-bracket, mitcad-parts/iso4762, mitcad-parts/iso4032" \
+  "the results list both libraries' parts"
+ui_expect_new "Library browser selected test-brackets/boss-bracket: version " "the first one selected"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^Library search '': [1-9][0-9]* components" ||
   ui_fail "no components listed after Update"
 echo "ok   the search ran again with the parts"
@@ -507,14 +510,14 @@ echo "--- 5. Community Library"
 ui_mark
 ui_step "Community Library (command search)" ui_command "Community Library"
 ui_focus_dialog '^Insert from Library$'
-# MitCad Cloud is off: the Source is All sources (mitcad#4070).
-ui_expect_new "Library browser source: all" "All sources while MitCad Cloud is off"
-ui_expect_new "Library search '': 2 components, 1 hidden by the licence" "the unlicensed library hidden"
-ui_step "with items without a licence (Alt+W)" ui_key alt+w
-ui_expect_new "Library search '': 3 components, 0 hidden by the licence" "shown when asked"
+# MitCad Cloud is off: the Source is All (mitcad#4070).
+ui_expect_new "Library browser source: all" "every source while MitCad Cloud is off"
+ui_expect_new "Library search '': 3 components, 0 hidden by the licence" "the unlicensed library's too (mitcad#7929)"
 ui_step "search bracket"                   eval 'ui_key alt+s; ui_type_text "bracket"'
 ui_expect_new "Library browser selected test-brackets/boss-bracket: version " "its component"
 ui_expect_new "licence none" "no licence named"
+ui_expect_log "Library browser details license: none; Its author has not said how it may be used. " \
+  "the details say what that means for sharing"
 ui_mark
 ui_step "Insert (Alt+I)"                   ui_key alt+i
 ui_focus_main
@@ -647,14 +650,14 @@ ui_expect_new "Part picker group Wood: 2 parts" "Wood lists its subgroups' parts
 # The Supplier filter (mitcad#1015): the counts under it, the groups with
 # none of the supplier's parts hidden (the test libraries' Slot profile
 # and Wood's subgroups: their parts have no supplier), the fasteners'
-# kept; the chosen Wood stays with (0), and the details say why it is
-# empty; All suppliers shows them again.
+# kept; the chosen Wood stays with (0), and the list says why it is
+# empty; All shows them again.
 ui_mark
 ui_step "Supplier Würth (Alt+R, W)"        eval 'ui_key alt+r; ui_sync; ui_type_ahead "W"'
 ui_expect_new "Part picker supplier wurth" "the Supplier filter on Würth"
 ui_expect_new "Part picker groups: " "the groups with their counts under the filter"
-ui_expect_new "Library browser empty: No components in Wood with this search and these filters." \
-  "the empty Wood: no parts with these filters, not 'nothing fetched'"
+ui_expect_new "Library browser empty: 2 hidden by the filters in Wood" \
+  "the empty Wood: its two parts hidden, not 'nothing fetched'"
 GROUPS_FILTERED=$(grep "^Part picker groups: " "$UI_LOG" | tail -1 | sed 's/^Part picker groups: //')
 for group in "Favorites (1)" "Wood (0)" "General fasteners (2)" "General fasteners/Screws (1)" \
              "General fasteners/Nuts (1)"; do
@@ -665,14 +668,14 @@ for group in "Wood/Beams" "Wood/Sheets" "Slot profile"; do
 done
 echo "ok   the groups under Würth: $GROUPS_FILTERED"
 ui_mark
-ui_step "All suppliers (Alt+R, All)"       eval 'ui_key alt+r; ui_sync; ui_type_ahead "All"'
+ui_step "every supplier (Alt+R, All)"      eval 'ui_key alt+r; ui_sync; ui_type_ahead "All"'
 ui_expect_new "Part picker supplier all" "the Supplier filter off"
 ui_expect_new ", Wood (2), Wood/" "Wood and its subgroups shown again"
 ui_expect_new "Part picker group Wood: 2 parts" "Wood's tiles again"
 ui_mark
 # Typed apart from the W above (ui_type_ahead): Qt would look for "WSlot".
 ui_step "Slot profile's Screws (Alt+O, Slot, Down)" \
-  eval 'ui_key alt+o; ui_sync; ui_type_ahead "Slot"; ui_key Down'
+  eval 'ui_key Escape; ui_sync; ui_key alt+o; ui_sync; ui_type_ahead "Slot"; ui_key Down'
 ui_expect_new "Part picker group Slot profile/Screws: 1 parts, first test-wood/slot-screw" \
   "the slot screw in Slot profile"
 ui_mark

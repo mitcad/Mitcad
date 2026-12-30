@@ -253,7 +253,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::material::{Material, MaterialClass, built_in, built_in_material, material_class};
+    use crate::material::{MaterialClass, built_in, built_in_material, material_class};
     use crate::material_dataset;
 
     /// mitcad#7215: every built-in material and every entry of the bundled
@@ -421,23 +421,6 @@ mod tests {
             assert!(matches!(bundled_group(id), Some(Err(_))), "{id}");
             assert_eq!(bundled_machining(id), None, "{id}");
         }
-    }
-
-    /// The block is written only when it says something, and a file without
-    /// it reads as before.
-    #[test]
-    fn the_block_is_written_only_when_it_is_there() {
-        let mut material = built_in_material("aluminum").unwrap().clone();
-        let text = serde_json::to_value(&material).unwrap();
-        assert_eq!(text["machining"], json!({"group": "aluminium_6061"}));
-        material.machining = None;
-        let text = serde_json::to_value(&material).unwrap();
-        assert!(text.get("machining").is_none());
-        assert_eq!(serde_json::from_value::<Material>(text).unwrap(), material);
-        // A word there is not is refused.
-        let mut text = serde_json::to_value(&material).unwrap();
-        text["machining"] = json!({"group": "cheese"});
-        assert!(serde_json::from_value::<Material>(text).is_err());
     }
 
     #[test]

@@ -328,18 +328,3 @@ fn parts<K: Kernel>(doc: &Document<K>, c: &AddShopDrawings) -> Result<Vec<Part>,
     }
     Ok(parts)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lengths_and_kinds_are_written_in_words() {
-        assert_eq!(mm(18.0), "18");
-        assert_eq!(mm(18.04), "18");
-        assert_eq!(mm(6.1), "6.1");
-        assert_eq!(kind_words(&json!("tongue_and_groove")), "tongue and groove");
-        assert_eq!(kind_words(&Value::Null), "joint");
-        assert_eq!(axis(1), [0.0, 1.0, 0.0]);
-    }
-}

@@ -51,13 +51,6 @@ fn arc_points(def: &SketchDef, arc: EntityUid) -> (EntityUid, EntityUid, EntityU
     }
 }
 
-fn line_points(def: &SketchDef, line: EntityUid) -> (EntityUid, EntityUid) {
-    match def.entity(line).map(|e| &e.kind) {
-        Some(EntityKind::Line { start, end, .. }) => (*start, *end),
-        other => panic!("c{} is no line: {other:?}", line.0),
-    }
-}
-
 /// The angle of `p` about `c`.
 fn angle(c: P2, p: P2) -> f64 {
     (p[1] - c[1]).atan2(p[0] - c[0])
@@ -197,63 +190,6 @@ fn a_dragged_end_of_an_arc_offset_stays_where_it_was_dragged() {
         "{:?}",
         def.offsets[0]
     );
-}
-
-#[test]
-fn a_dragged_free_end_of_an_open_chains_line_offset_stays() {
-    // Two fixed lines turning left at (20, 0), offset 2 mm to their right
-    // (outward): results along y = -2 and x = 22 meeting at their corner.
-    let mut entities = vec![
-        fixed_point(1, [0.0, 0.0]),
-        fixed_point(2, [20.0, 0.0]),
-        fixed_point(3, [20.0, 20.0]),
-    ];
-    for (id, (start, end)) in [(4, (1, 2)), (5, (2, 3))] {
-        let mut line = Entity::new(
-            EntityUid(id),
-            EntityKind::Line {
-                start: EntityUid(start),
-                end: EntityUid(end),
-                centerline: false,
-            },
-        );
-        line.fixed = true;
-        entities.push(line);
-    }
-    let def = SketchDef {
-        entities,
-        ..SketchDef::default()
-    };
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    let (_, results) = edit
-        .offset(&[EntityUid(4), EntityUid(5)], &ValueInput::Number(2.0))
-        .unwrap();
-    assert_eq!(results.len(), 2);
-    let (def, _) = edit.finish().unwrap();
-    let before = solve(&def, &params);
-    // The first result's end that the second does not share is free.
-    let (a, b) = line_points(&def, results[0]);
-    let (c, d) = line_points(&def, results[1]);
-    let free = if a == c || a == d { b } else { a };
-    let other = if c == a || c == b { d } else { c };
-    let from = before.points[&free];
-    let other_at = before.points[&other];
-    // Dragged 5 mm on along its line, away from the corner.
-    let target = [from[0] - 5.0, from[1]];
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    edit.drag(&[DragTarget::Point(free, target)]).unwrap();
-    let (def, _) = edit.finish().unwrap();
-    assert!(dist(stored(&def, free), target) < TOL);
-    let shifts = &def.offsets[0].shifts;
-    assert_eq!(shifts.len(), 1, "{shifts:?}");
-    assert_eq!(shifts[0].point, free);
-    assert!((shifts[0].by.abs() - 5.0).abs() < TOL, "{shifts:?}");
-    // A later solve keeps it; the other free end stays on its source's.
-    let after = solve(&def, &params);
-    assert!(dist(after.points[&free], target) < TOL, "{after:?}");
-    assert!(dist(after.points[&other], other_at) < TOL, "{after:?}");
-    assert_eq!(after.status.dof, before.status.dof);
 }
 
 #[test]

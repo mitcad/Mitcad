@@ -6,17 +6,15 @@
 # check-all sources: tools/ui-scripts/double-click-edit.mitcad-ui tools/ui-scripts/double-click-edit.json tools/cli
 # A double-click in the 3D view edits the feature that made the item
 # (mitcad#4143) through the real UI, the shared input script
-# tools/ui-scripts/double-click-edit.mitcad-ui (also run by
-# tools/ui-windows-double-click-edit-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/double-click-edit.json): a box extruded from a
-# sketch with a fillet on one edge and a Flex item beside it. A single
-# click on the box's top face only selects it; a double-click there opens
-# Extrude's edit panel, one on the fillet's face Fillet's, and Esc closes
-# each with the model unchanged; a double-click on the Flex item still
-# opens its own edit session. Shift+double-click opens the sketch of the
-# feature that made a face (mitcad#5089): Sketch1 from the top face, a
-# menu of the sweep's two sketches, nothing from the fillet's face; the
-# context menu offers Edit Sketch on them.
+# tools/ui-scripts/double-click-edit.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/double-click-edit.json): a box extruded from a sketch
+# with a fillet on one edge and a Flex item beside it. A single click on the
+# box's top face only selects it; a double-click there opens Extrude's edit
+# panel, one on the fillet's face Fillet's, and Esc closes each with the model
+# unchanged; a double-click on the Flex item still opens its own edit session.
+# Shift+double-click opens the sketch of the feature that made a face
+# (mitcad#5089): Sketch1 from the top face, a menu of the sweep's two sketches,
+# nothing from the fillet's face; the context menu offers Edit Sketch on them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-double-click-edit-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-double-click-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-double-click-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/double-click-edit.mitcad-ui

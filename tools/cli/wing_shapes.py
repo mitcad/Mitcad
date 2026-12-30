@@ -20,8 +20,11 @@ import json
 import math
 import os
 import re
+import sys
+import traceback
 from decimal import Decimal, getcontext
 
+import reported_designs
 from reported_designs import check, load, timed_run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -425,7 +428,7 @@ class Steps:
     """A script of mitcad-cli run whose answers are looked up by name."""
 
     def __init__(self):
-        self.steps, self.names = [], {}
+        self.steps, self.names, self.states = [], {}, []
 
     def cmd(self, name, /, **fields):
         self.steps.append({"cmd": name, **fields})
@@ -452,7 +455,10 @@ class Steps:
         self.steps.append({"expect": fields})
 
     def good(self, uid):
-        self.expect(feature=uid, status="ok")
+        """The feature is there without a warning; one that is not is told
+        when the script has run to its end."""
+        self.states.append((len(self.steps), uid))
+        self.steps.append({"query": {"query": "timeline"}})
 
     def volume(self, body, volume, tolerance=VOLUME, **fields):
         self.expect(body=body, volume=round(volume, 4), tolerance=tolerance, **fields)
@@ -504,10 +510,14 @@ class Steps:
         arguments += ["--open", design] if design else []
         arguments += ["--save", save] if save else []
         done = timed_run(name, arguments, cwd=work)
-        check(done.returncode == 0,
-              f"{name} ({done.returncode}):\n{done.stdout[-3000:]}{done.stderr[-3000:]}")
+        if done.returncode != 0:
+            raise RuntimeError(f"{name} ({done.returncode}):\n{done.stdout[-3000:]}{done.stderr[-3000:]}")
         got = load(answers)
         check(len(got) == len(self.steps), f"{name}: {len(got)} answers of {len(self.steps)} steps")
+        for i, uid in self.states:
+            row = next((f for f in got[i]["features"] if uid in (f["uid"], f["name"])), None)
+            check(row and row["status"] == "ok",
+                  f"{name}: after step {i} {uid} is {row and (row['status'], row['error'])}, not ok")
         return {key: got[i] for key, i in self.names.items()}
 
 
@@ -534,9 +544,25 @@ def edge_ends(answer, name):
 
 
 def run_cases(cases, args):
-    """Runs the test's cases in order, or the ones named, and tells each."""
+    """Runs the test's cases in order, or the ones named, and tells each. A
+    wrong value ends neither its case nor the test, so that one run tells
+    everything that is wrong; a script that did not run ends its case."""
+    wrong = []
+
+    def told(message):
+        wrong.append(message)
+        print(f"FAIL: {message}", flush=True)
+    reported_designs.fail = told
     os.makedirs(args.work, exist_ok=True)
     known = {case.__name__: case for case in cases}
     for name in args.case or known:
-        known[name](args.cli, os.path.abspath(args.work))
-        print(f"{name}: ok", flush=True)
+        before = len(wrong)
+        try:
+            known[name](args.cli, os.path.abspath(args.work))
+        except Exception as error:
+            # After a wrong value what is read next may not be there.
+            told(f"{name}: {type(error).__name__}: {error}")
+            traceback.print_exc(limit=-3)
+        print(f"{name}: {'ok' if len(wrong) == before else 'failed'}", flush=True)
+    if wrong:
+        sys.exit(f"FAIL: {len(wrong)} wrong")

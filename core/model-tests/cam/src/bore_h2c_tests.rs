@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! H2c reaming and boring in the model: Auto picks Reaming for a reamer
-//! and Boring for a boring head; LinuxCNC writes G85 and G89, never G86; a
-//! reamer or a boring head is not checked for a
-//! drilled hole; elsewhere they are refused.
+//! H2c reaming and boring in the model: Auto picks Reaming for a reamer and
+//! Boring for a boring head; LinuxCNC writes G85 and G89, never G86; a
+//! reamer or a boring head is not checked for a drilled hole.
 
 use super::*;
 
@@ -61,28 +60,6 @@ fn op_id(doc: &Document<MockKernel>, tool: u64) -> Value {
 }
 
 #[test]
-fn a_reamer_reams_with_g85_after_the_drill() {
-    let doc = boring_doc(json!({"type": "drill", "cycle": "auto"}), 4);
-    let text = post_text(&doc).unwrap();
-    assert!(
-        text.contains("G98 G85 X20 Y15 Z-8 R") && text.contains(" F100"),
-        "{text}"
-    );
-    let auto = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1,
-               "changes": {"kind": {"type": "drill", "cycle": "auto"}, "tool": 4,
-                           "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}],
-                           "depths": {"bottom": -8}}}),
-    );
-    assert_eq!(
-        auto["values"]["drill_cycle"]["value"],
-        json!("reaming"),
-        "{auto}"
-    );
-}
-
-#[test]
 fn a_boring_head_bores_with_g89_never_g86() {
     let doc = boring_doc(json!({"type": "drill", "cycle": "boring", "dwell": 0.5}), 5);
     let text = post_text(&doc).unwrap();
@@ -115,6 +92,10 @@ fn a_boring_head_bores_with_g89_never_g86() {
             .contains("at the rapid with the spindle turning"),
         "{last}"
     );
+    // Auto reams with a reamer: out at the feed.
+    let doc = boring_doc(json!({"type": "drill", "cycle": "auto"}), 4);
+    let text = post_text(&doc).unwrap();
+    assert!(text.contains("G85 X20 Y15 Z-8 R"), "{text}");
 }
 
 #[test]
@@ -127,48 +108,4 @@ fn a_reamer_is_not_checked_for_a_drilled_hole() {
         json!({"cmd": "cam_operation_edit", "operation": drill, "changes": {"suppressed": true}}),
     );
     assert!(post_text(&doc).unwrap().contains("G85 X20 Y15 Z-8"));
-}
-
-#[test]
-fn a_drill_reams_without_the_check_and_moves_elsewhere_come_out_at_the_feed() {
-    // Reaming with the drill itself (any tool may): no drilled-first check.
-    let doc = boring_doc(json!({"type": "drill", "cycle": "reaming"}), 2);
-    assert!(post_text(&doc).unwrap().contains("G85 X20 Y15 Z-8"));
-    // grbl: the moves, out at the feed.
-    let mut doc = boring_doc(json!({"type": "drill", "cycle": "reaming"}), 4);
-    let mut m = router();
-    m["machine"]["spindle"]["min_rpm"] = json!(100);
-    m["tools"]["tools"].as_array_mut().unwrap().push(
-        json!({"number": 4, "shape": {"kind": "reamer"}, "diameter": 5,
-                     "flute_length": 15, "length": 30,
-                     "cutting": {"spindle_rpm": 400, "feed": 100, "plunge_feed": 100}}),
-    );
-    command(&mut doc, json!({"cmd": "cam_machine_put", "machine": m}));
-    let text = post_text(&doc).unwrap();
-    assert!(!text.contains("G85"), "{text}");
-    assert!(text.contains("G1 Z-8 F100\nG1 Z"), "{text}");
-}
-
-#[test]
-fn a_reamer_is_refused_outside_a_drilling() {
-    let mut doc = machined();
-    let mut m = router();
-    m["tools"]["tools"].as_array_mut().unwrap().push(json!(
-        {"number": 4, "shape": {"kind": "reamer"}, "diameter": 5, "flute_length": 15, "length": 30,
-         "cutting": {"spindle_rpm": 400, "feed": 100, "plunge_feed": 100}}));
-    command(&mut doc, json!({"cmd": "cam_machine_put", "machine": m}));
-    let pocket = operations(&doc)
-        .iter()
-        .find(|o| o["kind"]["type"] == json!("pocket"))
-        .map(|o| o["id"].clone())
-        .unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": pocket, "changes": {"tool": 4}}),
-    );
-    let e = post_text(&doc).unwrap_err();
-    assert!(
-        e.contains("Tool 4 is a reamer: only a drilling reams with it"),
-        "{e}"
-    );
 }

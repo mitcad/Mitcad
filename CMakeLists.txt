@@ -70,7 +70,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.98.0
+  VERSION 0.99.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -175,7 +175,8 @@ endif()
 # mold for the C++ links (2.12.2026, the check pipeline's flow: GNU ld took
 # 15-67 s for each of the dozen programs that link the 3.2 GB Rust static
 # library). MITCAD_CXX_LINKER=mold (the configure's environment or the
-# cache; a machine's check slots set it, the release builds do not): the same
+# cache; a machine's check slots and the release's ARM package set it, the
+# other release builds do not): the same
 # ld.mold the crates' test builds use (core/CMakeLists.txt,
 # tools/dev-env/install-mold.sh). mold resolves symbols in archives in any
 # order, so the Rust library is then linked by its file only
@@ -335,6 +336,8 @@ FetchContent_Declare(Corrosion
   URL https://github.com/corrosion-rs/corrosion/archive/refs/tags/v0.6.1.tar.gz
   URL_HASH SHA256=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3)
 FetchContent_MakeAvailable(Corrosion)
+# Its copy of the Rust library is a link (mitcad#7757).
+include(cmake/RustLibraryLink.cmake)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets Network)
 qt_standard_project_setup()
@@ -474,6 +477,20 @@ target_compile_options(mitcad_warnings INTERFACE
 include(cmake/Utf8CodePage.cmake)
 # The C++ test bundles (mitcad_add_test_bundle, mitcad#2497).
 include(cmake/TestBundles.cmake)
+# MitCad's own C++ with AddressSanitizer, to look for uses of freed memory
+# (mitcad#7809, cmake/AddressSanitizer.cmake, docs/development.md "A build
+# with AddressSanitizer"). In a build folder of its own; off by default, and
+# refused for a release. Here, before the folders whose targets it is for.
+option(MITCAD_ADDRESS_SANITIZER "Build MitCad's own C++ with AddressSanitizer (GCC, Clang; never a release)" OFF)
+include(cmake/AddressSanitizer.cmake)
+mitcad_address_sanitizer_problem("${MITCAD_ADDRESS_SANITIZER}" "${CMAKE_SYSTEM_NAME}" "${CMAKE_CXX_COMPILER_ID}"
+                                 "${MITCAD_SHARED_CORE}" "${mitcad_required_devices}" mitcad_problem)
+if(mitcad_problem)
+  message(FATAL_ERROR "MITCAD_ADDRESS_SANITIZER is on, but ${mitcad_problem}")
+endif()
+if(MITCAD_ADDRESS_SANITIZER)
+  mitcad_use_address_sanitizer()
+endif()
 add_subdirectory(geometry)
 add_subdirectory(core)
 add_subdirectory(app)
@@ -549,7 +566,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME repo.render_optix_gate
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/render-optix-gate-test.cmake")
-  # A release's render prefix has the devices it names (mitcad#7165).
+  # A release's render prefix has CUDA, HIP and oneAPI (mitcad#7165).
   add_test(NAME repo.render_devices_gate
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/render-devices-gate-test.cmake")
   # Every tooltip of the app is one short line (tools/tooltip-check).
@@ -687,11 +704,12 @@ if(BUILD_TESTING)
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;UI_BROWSER_WAITS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-browser-waits-self-test"
       REQUIRED_FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-browser-test.sh;${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-test-lib.sh")
+    # The priority and number of the root-compile row's compilers (mitcad#7560).
     # Which of OCCT's files check-all's root-compile row takes for a changed
-    # port patch, and that one its compiler refuses fails it (mitcad#7334);
-    # its compilers' priority and number (mitcad#7560): a small port with a
-    # stand-in build root. The row itself runs the same
-    # test's other case with the root's GCC.
+    # port patch, that one its compiler refuses fails it (mitcad#7334), and
+    # that a file finds the includes the port's own build finds
+    # (mitcad#7617): a small port with a stand-in build root. The row itself
+    # runs the same test's other cases with the root's GCC.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_test(NAME repo.root-compile-port
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_root_compile.py" StandInRoot)
@@ -713,6 +731,18 @@ if(BUILD_TESTING)
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/mac-linker-signature-test.cmake")
   set_tests_properties(repo.mac_linker_signature PROPERTIES REQUIRED_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt;${CMAKE_CURRENT_SOURCE_DIR}/cmake/MacLinkerSignature.cmake")
+  # AddressSanitizer (mitcad#7809, cmake/AddressSanitizer.cmake): which
+  # configures refuse it, on made-up values, and that a build with the option
+  # off compiles nothing with it (Ninja's compile commands).
+  set(mitcad_compile_commands "")
+  if(CMAKE_EXPORT_COMPILE_COMMANDS AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
+    set(mitcad_compile_commands "-DCOMMANDS=${CMAKE_BINARY_DIR}/compile_commands.json")
+  endif()
+  add_test(NAME repo.address_sanitizer_rules
+           COMMAND "${CMAKE_COMMAND}" ${mitcad_compile_commands} "-DENABLED=${MITCAD_ADDRESS_SANITIZER}"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/address-sanitizer-rules-test.cmake")
+  set_tests_properties(repo.address_sanitizer_rules PROPERTIES REQUIRED_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AddressSanitizer.cmake")
   # What the build made of it: the programs without a copy of the core of
   # their own, the application without the library, only the core's names
   # exported.
@@ -839,12 +869,23 @@ include(cmake/RustLinkPool.cmake)
 # The shared core's programs first: they no longer link the Rust library.
 mitcad_use_shared_core()
 mitcad_pool_rust_links()
+if(MITCAD_ADDRESS_SANITIZER)
+  mitcad_address_sanitizer_defaults()
+endif()
 if(BUILD_TESTING)
   # How many at once in which configure, on made-up values.
   add_test(NAME repo.rust_link_pool_rules
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/rust-link-pool-rules-test.cmake")
   set_tests_properties(repo.rust_link_pool_rules PROPERTIES REQUIRED_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RustLinkPool.cmake")
+  if(NOT CMAKE_HOST_WIN32)
+    # The library's link in the build folder, on small files.
+    add_test(NAME repo.rust_library_link
+             COMMAND "${CMAKE_COMMAND}" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/rust-library-link"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/rust-library-link-test.cmake")
+    set_tests_properties(repo.rust_library_link PROPERTIES REQUIRED_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/LinkOrCopy.cmake")
+  endif()
 endif()
 
 # The time scale of a slower machine (mitcad#2683): every ctest's timeout

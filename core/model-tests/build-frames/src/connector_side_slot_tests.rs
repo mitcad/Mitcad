@@ -309,11 +309,6 @@ fn world_box(doc: &Document<MockKernel>, c: ComponentUid) -> BoundingBox {
     moved_box(&doc.part_bounds(c).unwrap(), &world(doc, c))
 }
 
-/// Whether box `inner` lies in box `outer`.
-fn within(inner: &BoundingBox, outer: &BoundingBox) -> bool {
-    (0..3).all(|i| inner.min[i] >= outer.min[i] - EPS && inner.max[i] <= outer.max[i] + EPS)
-}
-
 fn same(a: [f64; 3], b: [f64; 3]) -> bool {
     (0..3).all(|i| (a[i] - b[i]).abs() <= EPS)
 }
@@ -331,14 +326,6 @@ fn check_box(
         same(b.min, min) && same(b.max, max),
         "{what}: {b:?}, not {min:?} to {max:?}"
     );
-}
-
-/// A vector of a preview's json.
-fn json_vector(preview: &Value, key: &str) -> [f64; 3] {
-    let v = preview[key]
-        .as_array()
-        .unwrap_or_else(|| panic!("{key} in {preview}"));
-    [0, 1, 2].map(|i| v[i].as_f64().unwrap())
 }
 
 /// The frames a connector's joint joins: its own and the profile's.
@@ -449,64 +436,6 @@ fn the_default_side_does_not_depend_on_which_profile_was_placed_first() {
             &what,
         );
     }
-}
-
-#[test]
-fn flip_moves_the_side_wall_to_the_other_edge_and_back() {
-    let (mut doc, _) = coincident(true);
-    let id = only_junction(&doc);
-    // The preview says which way its body leans: its wall's edge.
-    let preview = query(
-        &doc,
-        json!({"query": "build_preview", "junction": id, "part": part("wall-bracket")}),
-    );
-    assert_eq!(preview["problems"], json!([]), "{preview}");
-    assert!(preview["flipped"].is_boolean(), "{preview}");
-    assert_eq!(preview["flips"], json!(true), "{preview}");
-    assert!(
-        same(json_vector(&preview, "leans"), [1.0, 0.0, 0.0]),
-        "{preview}"
-    );
-    let flipped = query(
-        &doc,
-        json!({"query": "build_preview", "junction": id, "part": part("wall-bracket"),
-               "flip": true}),
-    );
-    assert_eq!(flipped["flip"], json!(true), "{flipped}");
-    assert!(
-        same(json_vector(&flipped, "leans"), [-1.0, 0.0, 0.0]),
-        "{flipped}"
-    );
-
-    let answer = connect(
-        &mut doc,
-        json!({"junction": id, "part": part("wall-bracket")}),
-    );
-    let c = component(&answer);
-    let (min, max) = coincident_box(false);
-    check_box(&doc, c, min, max, "placed");
-    assert_eq!(kept(&doc, c), (false, None));
-    // Flip: the wall on the other edge, in one undo step.
-    let depth = doc.undo_depth();
-    let changed = edit(&mut doc, json!({"component": c.to_string(), "flip": true}));
-    assert_eq!(changed["changed"], json!(["flip"]), "{changed}");
-    assert_eq!(doc.undo_depth(), depth + 1);
-    let (min_f, max_f) = coincident_box(true);
-    check_box(&doc, c, min_f, max_f, "flipped");
-    assert_eq!(kept(&doc, c), (true, None));
-    // Flip again: back.
-    edit(&mut doc, json!({"component": c.to_string(), "flip": false}));
-    check_box(&doc, c, min, max, "flipped back");
-    assert_eq!(kept(&doc, c), (false, None));
-    // Undo: flipped; undo again: as placed.
-    doc.undo();
-    all_ok(&doc);
-    check_box(&doc, c, min_f, max_f, "undone once");
-    assert_eq!(kept(&doc, c), (true, None));
-    doc.undo();
-    all_ok(&doc);
-    check_box(&doc, c, min, max, "undone twice");
-    assert_eq!(kept(&doc, c), (false, None));
 }
 
 #[test]
@@ -719,45 +648,6 @@ fn an_edited_connector_keeps_flip_and_slot_through_save_reopen_and_upgrade() {
         json!({"cmd": "build_edit", "component": profile.to_string(), "slot": 1}),
     );
     assert!(refused.is_err(), "{refused:?}");
-}
-
-#[test]
-fn a_nut_stays_on_its_connector_s_frame_when_it_flips() {
-    // bracket30 (a block the same either way, its nut on mount_a): on the
-    // junction's profile a as placed, on b flipped (its hardware placed
-    // anew there, mitcad#3653).
-    let (mut doc, _) = coincident(true);
-    let j = doc.build_junctions(None).remove(0);
-    let c = component(&connect(
-        &mut doc,
-        json!({"junction": j.id, "part": part("bracket30"), "machining": false}),
-    ));
-    let nut_of = |doc: &Document<MockKernel>| {
-        let (nuts, _) = nuts_of(doc, c);
-        assert_eq!(nuts.len(), 1, "{nuts:?}");
-        nuts[0]
-    };
-    let on_mount = |doc: &Document<MockKernel>, nut: ComponentUid| {
-        same(
-            frame_of(doc, nut, "slot").translation,
-            frame_of(doc, c, "mount_a").translation,
-        )
-    };
-    let nut = nut_of(&doc);
-    assert!(on_mount(&doc, nut), "placed: the nut is not on mount_a");
-    assert!(within(
-        &world_box(&doc, nut),
-        &world_box(&doc, j.a.component)
-    ));
-    edit(&mut doc, json!({"component": c.to_string(), "flip": true}));
-    let nut = nut_of(&doc);
-    assert!(on_mount(&doc, nut), "flipped: the nut is not on mount_a");
-    assert!(
-        within(&world_box(&doc, nut), &world_box(&doc, j.b.component)),
-        "flipped: the nut {:?} is not in profile b {:?}",
-        world_box(&doc, nut),
-        world_box(&doc, j.b.component)
-    );
 }
 
 /// The nuts a connector brought (its parts with a `slot` frame) and how

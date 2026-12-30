@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Inspection balloons, fiducials and inspection tables (mitcad#6963;
-//! reference/drawing-annotations.md, "Inspection balloons, fiducials and
-//! inspection tables"): the commands `add_inspection_balloons`,
+//! reference/drawing-annotations.md, "Inspection balloons and
+//! tables"): the commands `add_inspection_balloons`,
 //! `renumber_inspection_balloons`, `add_fiducial` and
 //! `add_inspection_table`, their edits through `edit_drawing_annotation`,
 //! and how a sheet draws them.
@@ -926,6 +926,7 @@ impl EditAnnotationCommand {
             || self.hide_end.is_some()
             || self.sets_sector()
             || self.sets_hole_circle()
+            || self.inspection_outline.is_some()
             || self.rectangle.is_some()
             || self.style.is_some()
             || self.custom_table_edit.is_some()

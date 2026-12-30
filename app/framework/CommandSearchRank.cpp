@@ -12,6 +12,7 @@
 #include <QSettings>
 
 #include "CommandLayout.hpp"
+#include "Unfinished.hpp"
 
 namespace mitcad::search {
 namespace {
@@ -129,7 +130,9 @@ Listing list(const std::vector<Candidate>& candidates, const QString& text, cons
     }
     const int place = candidate.id.isEmpty() ? -1 : static_cast<int>(recent.indexOf(candidate.id));
     matches.push_back({i, rank, place < 0 ? INT_MAX : place});
-    if (candidates[static_cast<size_t>(i)].enabled) {
+    // The 3D Curves' Line does not stand in for the sketch's Line, whose
+    // hint stays (mitcad#7918).
+    if (candidate.enabled && !candidate.startsSketchTool) {
       bestEnabled = std::min(bestEnabled, rank);
     }
   }
@@ -153,8 +156,10 @@ Listing list(const std::vector<Candidate>& candidates, const QString& text, cons
     const QString& nameB = candidates[static_cast<size_t>(b.index)].shown;
     const int otherA = candidates[static_cast<size_t>(a.index)].ofOpenMode ? 0 : 1;
     const int otherB = candidates[static_cast<size_t>(b.index)].ofOpenMode ? 0 : 1;
-    return std::tie(tierA, a.rank, a.recency, nameA, otherA, a.index) <
-           std::tie(tierB, b.rank, b.recency, nameB, otherB, b.index);
+    const bool startsA = candidates[static_cast<size_t>(a.index)].startsSketchTool;
+    const bool startsB = candidates[static_cast<size_t>(b.index)].startsSketchTool;
+    return std::tie(tierA, a.rank, startsA, a.recency, nameA, otherA, a.index) <
+           std::tie(tierB, b.rank, startsB, b.recency, nameB, otherB, b.index);
   });
   Listing listing;
   for (const Match& match : matches) {
@@ -208,7 +213,7 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
       }
       return std::pair<QString, QStringList>(QString::fromLatin1(id), list);
     };
-    return std::vector<std::pair<QString, QStringList>>{
+    std::vector<std::pair<QString, QStringList>> rows{
         // Solid
         row("solid.parameters", {"change parameters", "parameter table", "variables"}),
         row("solid.configurations", {"design table", "family table", "variants"}),
@@ -271,6 +276,11 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         // a study's own commands by its own.
         row("simulate.new_study", {"aircraft", "aerodynamics", "drop test", "impact", "topology optimization",
                                    "harmonic response", "random vibration"}),
+        // A loudspeaker study's by the words of its field (mitcad#7998).
+        row("simulate.driver_data", {"thiele small", "woofer", "tweeter", "speaker unit"}),
+        row("simulate.loudspeaker_box", {"bass reflex", "port", "enclosure", "cabinet", "speaker box"}),
+        row("simulate.loudspeaker_crossover", {"filter", "dividing network"}),
+        row("simulate.loudspeaker_results", {"frequency response", "directivity", "group delay", "standing waves"}),
         row("simulate.aircraft_surfaces", {"aircraft", "aerodynamics"}),
         row("simulate.aircraft_controls", {"aircraft", "aerodynamics"}),
         row("simulate.aircraft_balance", {"aircraft", "aerodynamics"}),
@@ -283,6 +293,17 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         row("simulate.topology_shape", {"topology optimization"}),
         row("simulate.topology_body", {"topology optimization"}),
     };
+    // New Study also by a loudspeaker's words, where it makes such a study
+    // (mitcad#7998).
+    if (!unfinished::studyKindHidden(QStringLiteral("loudspeaker"))) {
+      for (auto& [id, words] : rows) {
+        if (id == QLatin1String("simulate.new_study")) {
+          words << QStringLiteral("loudspeaker") << QStringLiteral("speaker box") << QStringLiteral("enclosure")
+                << QStringLiteral("crossover");
+        }
+      }
+    }
+    return rows;
   }();
   return names;
 }

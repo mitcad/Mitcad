@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/InspectCommands.cpp app/commands/MeasureHistory.cpp core/model-api/src/analysis.rs tools/cli
 # Measure's Distance between two fixed points (mitcad#3611): the shared
-# tools/ui-scripts/measure-points.mitcad-ui, as tools/ui-measure-points-test.sh
-# runs it on Linux.
+# tools/ui-scripts/measure-points.mitcad-ui.
 param(
   [string]$App,
   [string]$Cli,

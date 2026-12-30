@@ -243,6 +243,14 @@ impl<K: Kernel> Document<K> {
                 "no free edge of the opening is near the point".to_owned(),
             ));
         }
+        // An edge stored as a spline as the circle or line it runs on
+        // (mitcad#7442).
+        let curves = crate::features::sketch::curves_to_project(
+            &self.kernel,
+            curves,
+            to_sketch.as_ref(),
+            &frame,
+        );
         let groups = vec![SourceCurves {
             source: Some(ProjectionSource::FreeEdge(Box::new(free.clone()))),
             chain: Vec::new(),

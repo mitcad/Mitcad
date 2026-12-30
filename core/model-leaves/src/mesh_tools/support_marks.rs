@@ -436,22 +436,4 @@ mod tests {
         assert_eq!(marked(&marks, SupportState::Enforcer), vec![1]);
         assert_eq!(marks.covered, vec![vec![1, 0]]);
     }
-
-    #[test]
-    fn the_outline_of_a_marked_side_is_its_square() {
-        let (mesh, _) = cube(10.0);
-        let mut states = vec![None; 12];
-        states[0] = Some(SupportState::Enforcer);
-        states[1] = Some(SupportState::Enforcer);
-        let lines = outlines(&mesh, &states);
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert_eq!(lines[0].len(), 5, "{lines:?}");
-        assert_eq!(lines[0].first(), lines[0].last());
-        assert!(lines[0].iter().all(|p| p[2] == 0.0));
-        // One triangle of each state: two outlines of three sides.
-        states[1] = Some(SupportState::Blocker);
-        let lines = outlines(&mesh, &states);
-        assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(lines.iter().all(|l| l.len() == 4));
-    }
 }

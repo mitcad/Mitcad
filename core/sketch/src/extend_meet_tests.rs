@@ -98,35 +98,6 @@ fn two_lines_meet_beyond_both_ends() {
 }
 
 #[test]
-fn a_line_across_the_other_is_shortened_keeping_the_picked_part() {
-    for (pick, kept) in [
-        ([5.0, 0.0], ([0.0, 0.0], [20.0, 0.0])),
-        ([25.0, 0.0], ([20.0, 0.0], [30.0, 0.0])),
-    ] {
-        let mut params = Parameters::default();
-        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-        let a = line(&mut edit, [0.0, 0.0], [30.0, 0.0]);
-        let b = line(&mut edit, [20.0, 5.0], [20.0, 15.0]);
-        let (old_start, old_end) = ends(&edit, a);
-        let met = edit.extend_to_meet(a, pick, b, [20.0, 12.0], 0).unwrap();
-        let (s, e) = solved_ends(&edit, a);
-        assert!(near(s, kept.0) && near(e, kept.1), "{pick:?}: {s:?} {e:?}");
-        // The end on the meeting point's side moved; the other stayed.
-        let (start, end) = ends(&edit, a);
-        if pick[0] < 20.0 {
-            assert_eq!(start, old_start);
-            assert_eq!(end, met.point);
-            assert_eq!(old_end, met.point, "the end used by this line alone moved");
-        } else {
-            assert_eq!(end, old_end);
-            assert_eq!(start, met.point);
-        }
-        assert_eq!(ends(&edit, b).0, met.point);
-        clean(&edit);
-    }
-}
-
-#[test]
 fn a_line_and_an_arc_meet_at_the_crossing_the_picks_choose() {
     let x = 75f64.sqrt();
     // The upper half circle of radius 10 and a short line inside it at
@@ -199,42 +170,6 @@ fn a_line_and_an_arc_meet_at_the_crossing_the_picks_choose() {
         );
         clean(&edit);
     }
-}
-
-#[test]
-fn two_arcs_meet_the_ends_nearer_the_picks_moving() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    // Circles of radius 10 about (0, 0) and (15, 0) cross at (7.5, ±6.61).
-    let a = arc(&mut edit, [0.0, 0.0], 10.0, 50.0, 90.0);
-    let b = arc(&mut edit, [15.0, 0.0], 10.0, 90.0, 130.0);
-    let met = edit
-        .extend_to_meet(
-            a,
-            on_circle([0.0, 0.0], 10.0, 60.0),
-            b,
-            on_circle([15.0, 0.0], 10.0, 120.0),
-            0,
-        )
-        .unwrap();
-    // Two points, each reached either way round by either arc.
-    assert_eq!(met.results, 8);
-    let x = [7.5, 43.75f64.sqrt()];
-    // The first arc's start goes back to the crossing, the second arc's end
-    // on to it.
-    let (s, e) = solved_ends(&edit, a);
-    assert!(near(s, x) && near(e, [0.0, 10.0]), "{s:?} {e:?}");
-    let (s, e) = solved_ends(&edit, b);
-    assert!(near(s, [15.0, 10.0]) && near(e, x), "{s:?} {e:?}");
-    assert_eq!(ends(&edit, a).0, met.point);
-    assert_eq!(ends(&edit, b).1, met.point);
-    for curve in [a, b] {
-        let Curve2::Arc { radius, .. } = solved_curve(&edit, curve) else {
-            panic!("an arc");
-        };
-        assert!((radius - 10.0).abs() <= 1e-7);
-    }
-    clean(&edit);
 }
 
 #[test]

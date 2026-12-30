@@ -4,12 +4,14 @@
 //! own occurrence), and an occurrence moved to another parent takes the
 //! Envelopes that read it along, as other occurrence paths are
 //! (`joints::remap_occurrences`, `reparent.rs`); a move that would take
-//! the source out of the Envelope's component is refused.
+//! the source out of the Envelope's component is refused. A box's picked
+//! geometry (mitcad#7911) is read where the occurrence places it and names
+//! the copy's once Make Unique gives the occurrence one.
 
 use serde_json::json;
 
-use mitcad_model::features::{FeatureDef, SketchPlane};
-use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::features::{FeatureDef, GeomRef, SketchPlane};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{def, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -118,27 +120,82 @@ fn a_reparented_occurrence_takes_its_envelope_along() {
     // One undo step each.
     assert!(doc.undo().is_some());
     assert_eq!(source(&doc, root_envelope), format!("{cell}/{inner}"));
-}
-
-#[test]
-fn an_occurrence_does_not_leave_the_component_of_its_envelope() {
-    let mut doc = Document::new(MockKernel::default());
-    // Cell:1 (O1) holds Machine:1 and an Envelope of it.
-    let (cell_component, cell) = doc
-        .create_component(Some("Cell"), Transform::IDENTITY, true)
-        .unwrap();
-    let inner = machine(&mut doc, "Machine", 100.0);
+    // Not out of the component of an Envelope of it, which would lose it.
+    doc.activate_component(cell_component).unwrap();
     let cell_envelope = envelope(&mut doc, &inner.to_string());
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    // Out of Cell:1 into the root: the Envelope would lose its source.
     let error = doc
         .reparent_occurrence(&[cell, inner], &[])
         .unwrap_err()
         .to_string();
     assert!(error.contains("Envelope"), "{error}");
-    assert_eq!(
-        doc.assembly().occurrence(inner).unwrap().parent,
-        cell_component
-    );
     assert_eq!(source(&doc, cell_envelope), inner.to_string());
+}
+
+#[test]
+fn a_boxs_picks_are_the_occurrences_and_follow_its_own_copy() {
+    let mut doc = Document::new(MockKernel::default());
+    // Machine:1 at x 100 and Machine:2 at (100, 50) with a 10 x 10
+    // rectangle; a box round Machine:2's in the root.
+    let (_, first) = doc
+        .create_component(
+            Some("Machine"),
+            Transform::translation([100.0, 0.0, 0.0]),
+            true,
+        )
+        .unwrap();
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let curves = doc
+        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
+        .unwrap()
+        .curves;
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let second = doc
+        .copy_occurrence(first, Some(Transform::translation([100.0, 50.0, 0.0])))
+        .unwrap();
+    let picks: Vec<serde_json::Value> = curves
+        .iter()
+        .map(|c| json!({"sketch": sketch.to_string(), "curve": c.curve_name()}))
+        .collect();
+    let held = doc
+        .add_feature(
+            &def(json!({"type": "envelope", "shape": "box", "offset": 5,
+                        "occurrence": second.to_string(), "geometry": picks})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let check = |doc: &Document<MockKernel>| {
+        assert_eq!(doc.status(held), Some(&FeatureStatus::Ok));
+        let bounds = doc
+            .body_shape(BodyUid::new(held, 0))
+            .and_then(|shape| shape.bounds)
+            .expect("the box");
+        let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-9);
+        assert!(
+            near(bounds.min, [95.0, 45.0, -5.0]) && near(bounds.max, [115.0, 65.0, 5.0]),
+            "{bounds:?}"
+        );
+    };
+    check(&doc);
+
+    let (copy, _) = doc.make_unique(second).unwrap();
+    let copied = doc
+        .features()
+        .find(|f| f.component == copy)
+        .map(|f| f.uid)
+        .expect("the copy's sketch");
+    assert_ne!(copied, sketch);
+    let FeatureDef::Envelope(envelope) = &doc.feature(held).unwrap().def else {
+        panic!("{held} is not an envelope");
+    };
+    assert_eq!(envelope.geometry.len(), curves.len());
+    assert!(
+        envelope
+            .geometry
+            .iter()
+            .all(|g| matches!(g, GeomRef::SketchCurves { sketch, .. } if *sketch == copied)),
+        "{:?}",
+        envelope.geometry
+    );
+    check(&doc);
 }

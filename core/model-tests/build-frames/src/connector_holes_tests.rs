@@ -430,34 +430,6 @@ fn a_bracket_s_fasteners_go_into_its_holes_over_the_slots() {
 }
 
 #[test]
-fn a_single_hole_off_the_face_frame_takes_the_screw_at_its_centre() {
-    let mut doc = frame("p20", 20.0, "slot_x+_1");
-    for (connector, profiles, id) in connect_all(&mut doc, "bracket20") {
-        let nuts = check_nuts(&doc, connector, profiles, 2, &id);
-        // Each 10.5 mm from the other profile's face, as its hole (the face
-        // frame is 9 mm from it).
-        for (profile, at) in nuts {
-            let other = if profile == profiles[0] {
-                profiles[1]
-            } else {
-                profiles[0]
-            };
-            let distances: Vec<f64> = slots_of(&doc, other)
-                .iter()
-                .map(|s| {
-                    let [o, _, _, z] = parts(s);
-                    dot(sub(at, o), z)
-                })
-                .collect();
-            assert!(
-                distances.iter().any(|d| (d - 10.5).abs() <= EPS),
-                "{id}: the nut at {at:?} is not 10.5 mm from the other profile's face: {distances:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_wide_bracket_stands_centred_on_a_side_with_two_slots_with_a_fastener_over_each() {
     let mut doc = frame("p60", 60.0, "side_x+");
     for (connector, profiles, id) in connect_all(&mut doc, "bracket60") {

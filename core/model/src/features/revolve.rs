@@ -3,15 +3,17 @@
 //! turned about an axis into a tool body, with the operations of an
 //! extrusion.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::areas::{self, AreaDef, Pick};
 use super::curve_loop::{self, ProfileCurves};
 use super::effects::names_participants;
 use super::extrude::{
     EdgeProfile, Operation, ProfileRef, REVOLVE_SURFACE_ONLY, apply_operation, check_participants,
-    participant_bodies, profile_references, profile_regions,
+    is_zero, participant_bodies, profile_references, profile_regions, refuse_curved,
 };
 use super::geom_ref::AxisRef;
 use super::path;
@@ -140,6 +142,16 @@ pub struct RevolveDef<P = ParamId> {
     /// operations bring no other body's faces.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_appearances: bool,
+    /// New Bodies and New Components of picked curves or body edges
+    /// (mitcad#7513), as an extrusion's `areas`: the number of the area each
+    /// belongs to, in the order `profile_curves` or `profile_edges` list
+    /// them. Given by the document; empty for profiles and other
+    /// operations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<u32>,
+    /// The number the next new area gets, as an extrusion's `next_area`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub next_area: u32,
 }
 
 impl<P> RevolveDef<P> {
@@ -195,6 +207,8 @@ impl<P> RevolveDef<P> {
             sheet_walls: self.sheet_walls,
             profile_edges: self.profile_edges.clone(),
             keep_appearances: self.keep_appearances,
+            areas: self.areas.clone(),
+            next_area: self.next_area,
         })
     }
 
@@ -205,6 +219,42 @@ impl<P> RevolveDef<P> {
             .map(|p| p.sketch)
             .or_else(|| self.curves.as_ref().and_then(SheetCurves::sketch))
             .or_else(|| self.profile_curves.first().map(|c| c.sketch))
+    }
+}
+
+impl<P> AreaDef for RevolveDef<P> {
+    fn area_operation(&self) -> Operation {
+        self.operation
+    }
+
+    fn area_profiles(&self) -> &[ProfileRef] {
+        &self.profiles
+    }
+
+    fn area_profiles_mut(&mut self) -> &mut Vec<ProfileRef> {
+        &mut self.profiles
+    }
+
+    fn picks(&self) -> Vec<Pick<'_>> {
+        match &self.profile_edges {
+            Some(edges) => Pick::of_edges(edges),
+            None => Pick::of_curves(&self.profile_curves),
+        }
+    }
+
+    fn retain_picks(&mut self, stays: &mut dyn FnMut() -> bool) {
+        match &mut self.profile_edges {
+            Some(edges) => edges.edges.retain(|_| stays()),
+            None => areas::retain_curves(&mut self.profile_curves, stays),
+        }
+    }
+
+    fn area_store(&self) -> (&[u32], u32) {
+        (&self.areas, self.next_area)
+    }
+
+    fn area_store_mut(&mut self) -> (&mut Vec<u32>, &mut u32) {
+        (&mut self.areas, &mut self.next_area)
     }
 }
 
@@ -236,6 +286,9 @@ impl FeatureInfo for RevolveDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.operation.per_area() {
+            areas::check(self.surface, self.profile_face.is_some())?;
+        }
         // Sheet Walls (mitcad#3377): a cut's choice, as an extrusion's.
         if self.sheet_walls.is_some() && self.operation != Operation::Cut {
             return Err("only a cut chooses the walls it leaves in sheet metal".to_owned());
@@ -333,7 +386,11 @@ impl FeatureInfo for RevolveDef {
     }
 
     fn new_component(&self) -> bool {
-        self.operation == Operation::NewComponent
+        self.operation.makes_components()
+    }
+
+    fn component_areas(&self) -> Option<Vec<u32>> {
+        areas::component_areas(self)
     }
 
     fn tool_use(&self) -> Option<ToolUse> {
@@ -403,8 +460,18 @@ fn check_angles(extent: &RevolveExtent, value: &dyn Fn(ParamId) -> f64) -> Resul
     Ok(())
 }
 
-impl<K: Kernel> Evaluate<K> for RevolveDef {
-    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+impl RevolveDef {
+    /// The revolution's bodies, by the ids the evaluation gives them.
+    fn evaluate_bodies<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<FeatureOutput<K::Shape>, String> {
+        // Each area by itself (mitcad#7513).
+        if self.operation.per_area() {
+            let uid = ctx.uid;
+            let (made, labels) = self.area_tools(ctx, uid, &Transform::IDENTITY)?;
+            return areas::output(ctx, made, labels);
+        }
         // A Cut with a scope finds its bodies across components
         // (mitcad#2131), as an extrusion's does.
         let scope = self.active_cut_scope();
@@ -526,6 +593,18 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
         }
         apply_operation(ctx, self.operation, participants, tool, "revolution")
     }
+}
+
+impl<K: Kernel> Evaluate<K> for RevolveDef {
+    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let output = self.evaluate_bodies(ctx)?;
+        // A New Body that was New Bodies keeps its bodies' ids (mitcad#7513).
+        Ok(if self.surface {
+            output
+        } else {
+            areas::own_ids(ctx, self, output)
+        })
+    }
 
     /// Only a table pattern's row builds the revolution again
     /// (mitcad#2691), with the row's values; other patterns move the
@@ -547,6 +626,11 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
         {
             return None;
         }
+        // Each area by itself, as the original's (mitcad#7513).
+        if self.operation.per_area() {
+            let made = self.area_tools(ctx, feature, placement);
+            return Some(made.and_then(|(made, _)| areas::together(ctx.kernel, made)));
+        }
         Some(self.placed_solid(ctx, feature, placement))
     }
 }
@@ -562,6 +646,55 @@ struct Revolution<S> {
 }
 
 impl RevolveDef {
+    /// The solid each selected area turns into about the one axis
+    /// (mitcad#7513), its faces named after `feature`; for a table
+    /// pattern's copy moved by `placement`. And for picks without numbers
+    /// the areas they make.
+    fn area_tools<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Result<areas::AreaTools<K::Shape>, String> {
+        let (plane, regions, labels) = if let Some(edges) = &self.profile_edges {
+            let body = ctx.surface_body(edges.body)?;
+            areas::edge_areas(ctx, self, edges, &body, REVOLVE_SURFACE_ONLY)?
+        } else if self.profile_curves.is_empty() {
+            let (sketch, regions) = areas::profile_areas(ctx, self)?;
+            refuse_curved(ctx, &self.profiles, &sketch)?;
+            (sketch.frame, regions, Vec::new())
+        } else {
+            let (sketch, regions, labels) = areas::curve_areas(ctx, self, &self.profile_curves)?;
+            (sketch.frame, regions, labels)
+        };
+        let turn = self.revolution(ctx, &plane)?;
+        let axis = Axis {
+            origin: placement.apply_point(turn.axis.origin),
+            direction: placement.apply_vector(turn.axis.direction),
+        };
+        let made = areas::make_each(ctx, regions, |ctx, regions| {
+            let regions = match &self.profile_offset {
+                None => Cow::Borrowed(regions),
+                Some(offset) => {
+                    let moved = areas::offset_regions(ctx, &plane, regions, offset)?;
+                    super::profile_offset::check_revolve_axis(&plane, &turn.axis, regions, &moved)?;
+                    Cow::Owned(moved)
+                }
+            };
+            let spec = RevolveSpec {
+                feature,
+                frame: placement.apply_frame(&turn.frame),
+                regions: &regions,
+                axis,
+                angle1: turn.angle1,
+                angle2: turn.angle2,
+                target: turn.target.clone(),
+            };
+            ctx.kernel.revolve(&spec).map_err(|e| e.to_string())
+        })?;
+        Ok((made, labels))
+    }
+
     /// The revolution of profiles in the frame `sketch` (their sketch's).
     fn revolution<K: Kernel>(
         &self,

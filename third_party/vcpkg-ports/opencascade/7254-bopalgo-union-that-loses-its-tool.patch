@@ -1,0 +1,42 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo: a reversed solid in a compound keeps its splits right side out
+(mitcad#7254).
+
+A solid may be a reversed one whose shell is turned the other way: its
+material is inside all the same (BRepLib::OrientClosedSolid makes such
+solids). The splits of a solid are built by BOPAlgo_BuilderSolid with their
+material inside. BOPAlgo_Builder::FillImagesCompound gave them the
+orientation the solid has in its compound, so the splits of a reversed one
+were inside out. BOPAlgo_BOP::BuildSolid, the union's last step, matches the
+faces of the splits by their orientation: the face shared by the two parts of
+the reversed solid stayed, the part outside the other solid no longer closed,
+and the union gave the other solid back alone, valid and without an error.
+
+The splits of a solid now keep their own orientation in the compound's image,
+as they do for a solid that is an argument itself.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7254.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_1.cxx
+index 0e37bac0..f70886f9 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_1.cxx
+@@ -326,7 +326,14 @@ void BOPAlgo_Builder::FillImagesCompound(
+       for (; aItIm.More(); aItIm.Next())
+       {
+         TopoDS_Shape aSXIm = aItIm.Value();
+-        aSXIm.Orientation(aOrX);
++        // mitcad#7254: the splits of a solid are built with their material
++        // inside, whatever the solid's own orientation is. A reversed solid's
++        // splits turned as the solid is were inside out, and a union with one
++        // in a compound lost it.
++        if (aSX.ShapeType() != TopAbs_SOLID)
++        {
++          aSXIm.Orientation(aOrX);
++        }
+         aBB.Add(aCIm, aSXIm);
+       }
+     }

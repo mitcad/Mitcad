@@ -29,6 +29,7 @@ use serde_json::Value;
 
 use super::accepted_overlaps::follow_overlaps;
 use super::analysis_references::{AnalysisChange, MovedAnalysis, follow_analysis};
+use super::copy::Standing;
 use super::follow_paths::renamed;
 use super::follow_studies::StudyStanding;
 use super::image_references::moved_place;
@@ -159,13 +160,16 @@ impl DocState {
     /// Features and bodies went into another component: what names one of
     /// them at a path of the source has the path `to` gives for it (None:
     /// it is not the source's), as the selection sets' members
-    /// ([`DocState::follow_set_members`]).
+    /// ([`DocState::follow_set_members`]). `standing` is where the bodies
+    /// stood before: it tells which of them a study's fan is on
+    /// (mitcad#7701).
     #[doc(hidden)]
     pub fn follow_placed_moved(
         &mut self,
         features: &BTreeSet<FeatureUid>,
         bodies: &[BodyUid],
         to: &dyn Fn(&OccurrencePath) -> Option<OccurrencePath>,
+        standing: &Standing,
     ) {
         for mut reference in self.placed_references_mut() {
             if !reference
@@ -190,7 +194,7 @@ impl DocState {
             other => other,
         });
         // Simulation studies (mitcad#6512).
-        self.follow_studies(&StudyStanding::default(), &|about, _, path| {
+        self.follow_studies(&standing.studies, &|about, _, path| {
             if about.is_some_and(|about| about.is_among(features, bodies))
                 && let Some(new) = to(path)
             {

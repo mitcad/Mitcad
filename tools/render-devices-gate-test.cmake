@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The release gate of the render worker's GPU devices (mitcad#7165,
 # cmake/RenderDevices.cmake), on made-up device, kernel and library lists: a
-# release configure needs exactly the devices that it names
-# (MITCAD_RENDER_REQUIRED_DEVICES, CPU;CUDA in the release builds) with their
-# kernels and runtime, and stops on a prefix that lost one of them; a
-# development configure takes any prefix.
+# release configure (MITCAD_RENDER_REQUIRED_DEVICES naming CUDA) also needs
+# HIP and oneAPI with their kernels and runtime, and stops on a prefix that
+# lost one of them; a development configure takes any prefix.
 #
 #   cmake -P tools/render-devices-gate-test.cmake
 #
@@ -15,10 +14,22 @@ cmake_minimum_required(VERSION 3.24)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/RenderDevices.cmake")
 
 set(failures 0)
+# expect_devices(required, expected): what a configure must find.
+function(expect_devices required expected)
+  mitcad_render_release_devices("${required}" devices)
+  if("${devices}" STREQUAL "${expected}")
+    message("ok   '${required}' asks for '${devices}'")
+  else()
+    message("FAIL: '${required}' asks for '${devices}', not '${expected}'")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  set(failures ${failures} PARENT_SCOPE)
+endfunction()
 # expect(description, devices, kernels, oneapi, required, reason): the reason
 # to stop; empty when the configure goes on.
 function(expect description devices kernels oneapi required reason)
-  mitcad_render_devices_problem("${devices}" "${kernels}" "${oneapi}" "${required}" problem)
+  mitcad_render_release_devices("${required}" needed)
+  mitcad_render_devices_problem("${devices}" "${kernels}" "${oneapi}" "${needed}" problem)
   if(problem STREQUAL reason)
     message("ok   ${description}: '${problem}'")
   else()
@@ -27,6 +38,11 @@ function(expect description devices kernels oneapi required reason)
   endif()
   set(failures ${failures} PARENT_SCOPE)
 endfunction()
+
+expect_devices("" "")
+expect_devices("CPU" "CPU")
+expect_devices("CPU;CUDA" "CPU;CUDA;HIP;ONEAPI")
+expect_devices("CPU;CUDA;HIP;ONEAPI" "CPU;CUDA;HIP;ONEAPI")
 
 set(all "CPU;CUDA;HIP;ONEAPI")
 set(lib "/prefix/install/cycles/kernels/lib")
@@ -38,26 +54,21 @@ set(linux "${dir}/libcycles_kernel_oneapi_jit.so;${dir}/libsycl.so.8;${dir}/libu
 set(windows "C:${dir}/cycles_kernel_oneapi_jit.dll;C:${dir}/sycl8.dll;C:${dir}/ur_adapter_level_zero.dll"
             "C:${dir}/ur_loader.dll;C:${dir}/ur_win_proxy_loader.dll")
 
-# The release builds' CPU;CUDA: a prefix of --cuda alone does, a full one too.
-expect("a release on a prefix of --cuda alone" "CPU;CUDA" "${cuda}" "" "CPU;CUDA" "")
-expect("a release on a full prefix" "${all}" "${cuda};${hip}" "${linux}" "CPU;CUDA" "")
-expect("a release on a prefix for the CPU" "CPU" "" "" "CPU;CUDA" "has the devices CPU, without CUDA")
+expect("a Linux release with everything" "${all}" "${cuda};${hip}" "${linux}" "CPU;CUDA" "")
+expect("a Windows release with everything" "${all}" "${cuda};${hip}" "${windows}" "CPU;CUDA" "")
+expect("a release on a prefix of --cuda alone" "CPU;CUDA" "${cuda}" "" "CPU;CUDA"
+       "has the devices CPU, CUDA, without HIP")
+expect("a release without oneAPI" "CPU;CUDA;HIP" "${cuda};${hip}" "" "CPU;CUDA"
+       "has the devices CPU, CUDA, HIP, without ONEAPI")
 expect("a release without CUDA" "CPU;HIP;ONEAPI" "${hip}" "${linux}" "CPU;CUDA"
        "has the devices CPU, HIP, ONEAPI, without CUDA")
-expect("a release that lost the CUDA kernels" "CPU;CUDA" "" "" "CPU;CUDA" "has no CUDA kernels")
-expect("a release with HIP's kernels only" "${all}" "${hip}" "${linux}" "CPU;CUDA" "has no CUDA kernels")
-# HIP and oneAPI, when a configure names them.
-expect("everything named, on Linux" "${all}" "${cuda};${hip}" "${linux}" "${all}" "")
-expect("everything named, on Windows" "${all}" "${cuda};${hip}" "${windows}" "${all}" "")
-expect("HIP named, --cuda alone" "CPU;CUDA" "${cuda}" "" "${all}" "has the devices CPU, CUDA, without HIP")
-expect("oneAPI named, without it" "CPU;CUDA;HIP" "${cuda};${hip}" "" "${all}"
-       "has the devices CPU, CUDA, HIP, without ONEAPI")
-expect("HIP named, its kernels lost" "${all}" "${cuda}" "${linux}" "${all}" "has no HIP kernels")
-expect("oneAPI named, its libraries lost" "${all}" "${cuda};${hip}" "" "${all}"
+expect("a release that lost the HIP kernels" "${all}" "${cuda}" "${linux}" "CPU;CUDA" "has no HIP kernels")
+expect("a release that lost the CUDA kernels" "${all}" "${hip}" "${linux}" "CPU;CUDA" "has no CUDA kernels")
+expect("a release that lost oneAPI's libraries" "${all}" "${cuda};${hip}" "" "CPU;CUDA"
        "has no cycles_kernel_oneapi library for oneAPI")
 set(no_adapters ${linux})
 list(FILTER no_adapters EXCLUDE REGEX "adapter")
-expect("oneAPI named, the Level Zero adapters lost" "${all}" "${cuda};${hip}" "${no_adapters}" "${all}"
+expect("a release that lost the Level Zero adapters" "${all}" "${cuda};${hip}" "${no_adapters}" "CPU;CUDA"
        "has no ur_adapter_level_zero library for oneAPI")
 expect("a CPU-only release check" "CPU" "" "" "CPU" "")
 expect("a development build with CUDA alone" "CPU;CUDA" "${cuda}" "" "" "")
@@ -66,4 +77,4 @@ expect("a development build for the CPU" "CPU" "" "" "" "")
 if(failures GREATER 0)
   message(FATAL_ERROR "${failures} checks of the render devices' gate failed")
 endif()
-message("PASS: a release's render prefix is checked for the devices it names")
+message("PASS: a release's render prefix is checked for CUDA, HIP and oneAPI")

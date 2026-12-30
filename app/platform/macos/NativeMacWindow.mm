@@ -4169,6 +4169,33 @@ bool NativeMacWindow::editModelRow(const QString& key) {
   return true;
 }
 
+bool NativeMacWindow::focusModelRow(const QString& key) {
+  NSOutlineView* tree = m_state->tree;
+  if (m_state->closing || m_state->nativeModalBlocked() || tree == nil || tree.hiddenOrHasHiddenAncestor) return false;
+  MITCADTreeNode* node = m_state->treeNodes[ns(key)];
+  if (node == nil) return false;
+  // The shared panel has opened the parents already; the outline follows at
+  // its next refresh, and here at once, to have a row to select.
+  QStringList parents;
+  for (const auto* item = m_state->treeItem(node.key);
+       item != nullptr && !item->parentId.isEmpty() && !parents.contains(item->parentId);
+       item = m_state->treeItem(ns(item->parentId))) {
+    parents.prepend(item->parentId);
+  }
+  const bool previous = m_state->updatingSelection;
+  m_state->updatingSelection = true;
+  for (const QString& parent : parents) {
+    if (MITCADTreeNode* above = m_state->treeNodes[ns(parent)]) [tree expandItem:above];
+  }
+  const NSInteger row = [tree rowForItem:node];
+  if (row >= 0) {
+    [tree selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
+    [tree scrollRowToVisible:row];
+  }
+  m_state->updatingSelection = previous;
+  return row >= 0 && [m_state->window makeFirstResponder:tree];
+}
+
 void NativeMacWindow::setBrowserIssues(const QString& failures, const QString& failureDetails,
                                       const QString& warnings, const QString& warningDetails) {
   const QStringList labels = {failures, warnings};

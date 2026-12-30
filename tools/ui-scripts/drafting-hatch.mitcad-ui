@@ -11,9 +11,6 @@
 #      by MITCAD_DRAFTING_PATTERNS, mitcad#5015): read with the command
 #      line, chosen by Hatch's Pattern option and the circle hatched with
 #      it.
-# Run by tools/ui-windows-drafting-hatch-test.ps1 (Windows),
-# tools/ui-drafting-hatch-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-hatch-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

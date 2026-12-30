@@ -16,9 +16,7 @@
 #   4. The drill made 8: the callout follows, its own texts kept.
 # A separate drag in each direction holds the pointer before release and
 # compares the preview arrow to the settled one (mitcad#2253).
-# Run by tools/ui-drawing-hole-callout-test.sh (Linux),
-# tools/ui-windows-drawing-hole-callout-test.ps1 (Windows) and
-# tools/ui-macos-drawing-hole-callout-test.sh (macOS).
+# Run by tools/ui-drawing-hole-callout-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

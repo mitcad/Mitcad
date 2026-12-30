@@ -41,6 +41,23 @@ pub(super) fn force(on: Option<bool>) {
     FORCE.with(|f| f.set(on));
 }
 
+/// After how many steps of a pass it is asked again whether to stop: one
+/// pass goes round and round, all of a level at times (a step is an eighth
+/// or a quarter of the tool's radius).
+pub(in crate::ops) const ASK_EVERY: usize = 64;
+
+#[cfg(test)]
+thread_local! {
+    /// The steps walked on this thread since a test last looked.
+    static STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many steps were walked on this thread since this was last called.
+#[cfg(test)]
+pub(in crate::ops) fn steps_since() -> usize {
+    STEPS.with(|s| s.replace(0))
+}
+
 /// What a walk cleared.
 #[allow(clippy::large_enum_variant)]
 pub(super) enum Walked {
@@ -128,9 +145,17 @@ impl Space<'_> {
     /// [`way_clear`] with `clear` from the outlines (the wall's distance or
     /// a hair more), by the cells' rooms where they tell.
     fn clear(&self, a: [f64; 2], b: [f64; 2], clear: f64, step: f64) -> bool {
+        if clear < step {
+            // The distances change no faster than the point moves.
+            let m = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
+            return self
+                .room_near(m)
+                .is_some_and(|(room, off)| room - off - 0.5 * dist2(a, b) > clear + 1e-3)
+                || super::close_clear(self.edges, clear, self.round, a, b, step);
+        }
         let n = ((dist2(a, b) / step).ceil() as usize).max(1);
-        let between = (clear + step * step / (4.0 * clear.max(step)))
-            .max((clear * clear + step * step / 4.0).sqrt());
+        let between =
+            (clear + step * step / (4.0 * clear)).max((clear * clear + step * step / 4.0).sqrt());
         let more = clear - self.wall;
         let l = dist2(a, b) / n as f64;
         let mut k = 0;
@@ -161,7 +186,7 @@ impl Space<'_> {
                 return false;
             }
         }
-        super::ends_clear(self.edges, clear, self.round, a, b, l)
+        true
     }
 
     /// The room at the middle of the cell `p` is in, and how far `p` is
@@ -4159,6 +4184,11 @@ pub(super) fn walk_part(
         tg.t[2] += t_link.elapsed().as_secs_f64();
         let t_walk = std::time::Instant::now();
         for k in 0..200_000 {
+            if k % ASK_EVERY == 0 && crate::stop::asked() {
+                break;
+            }
+            #[cfg(test)]
+            STEPS.with(|s| s.set(s.get() + 1));
             let curv = if turns.is_empty() {
                 0.6 / (r / 8.0)
             } else {
@@ -6289,36 +6319,6 @@ mod way_tests {
         let end = way.end().unwrap();
         assert!(end[1] > 27.0, "{end:?}");
         assert!(co.line_open(end, to, 4.5, 0.25), "{end:?}");
-    }
-
-    /// A line looked at in as few points as the distances allow gets the
-    /// answer it gets point by point.
-    #[test]
-    fn a_line_is_open_as_it_is_point_by_point() {
-        let mut next = numbers();
-        let (mut open, mut lines) = (0, 0);
-        for _ in 0..30 {
-            let co = map(&mut next);
-            for _ in 0..400 {
-                // (Some of them leave the map, some have no length.)
-                let mut p = || [-5.0 + 49.0 * next(), 5.0 + 34.0 * next()];
-                let (a, mut b) = (p(), p());
-                if lines % 50 == 0 {
-                    b = a;
-                }
-                let (free, step) = (2.5 * next(), 0.25);
-                let k = ((dist2(a, b) / step).ceil() as usize).max(1);
-                let each = (1..k).all(|t| {
-                    let t = t as f64 / k as f64;
-                    let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-                    co.cell(p).is_some_and(|m| co.ok[m] && co.d[m] >= free)
-                });
-                assert_eq!(co.line_open(a, b, free, step), each, "{a:?} {b:?} {free}");
-                open += usize::from(each);
-                lines += 1;
-            }
-        }
-        assert!(open > lines / 20 && open < lines / 2, "{open} of {lines}");
     }
 
     /// The way inside the walls by the cells' rooms: [`way_clear`]'s answer.

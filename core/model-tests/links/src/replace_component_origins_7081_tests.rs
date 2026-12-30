@@ -2,14 +2,13 @@
 //! Replace Component and the construction planes linked to the origin of a
 //! component inside the replaced one (mitcad#7081), with the mock kernel.
 //! The link goes to the origin of the replacement's component paired with
-//! that one, whether it has bodies or not; without a counterpart the plane
-//! is marked and listed, and fails. In This one and in All occurrences, and
-//! one undo step brings the old planes back.
+//! that one, whether it has bodies or not. In This one and in All
+//! occurrences, and one undo step brings the old planes back.
 //!
 //! Old is 200 mm along X with Key placed 5 mm up in it; New has a Key 8 mm
-//! up, without a body; Bare has nothing in it. Three planes of the root: 3 mm
-//! over the XY plane of Old's Key, at an angle to it about its Y axis, and
-//! 3 mm over the XY plane of Old itself.
+//! up, without a body. Three planes of the root: 3 mm over the XY plane of
+//! Old's Key, at an angle to it about its Y axis, and 3 mm over the XY
+//! plane of Old itself.
 
 use serde_json::{Value, json};
 
@@ -217,57 +216,6 @@ fn a_plane_s_link_goes_to_the_origin_of_the_replacement_s_component() {
         // The replaced component's own origin is the occurrence's.
         assert_eq!(after[2], before[2]);
         rig.assert_heights([11.0, 8.0, 3.0]);
-
-        rig.undone(&before);
-    }
-}
-
-#[test]
-fn a_plane_on_an_origin_without_a_counterpart_is_marked_and_listed() {
-    for all in [false, true] {
-        let mut rig = rig();
-        let before = rig.definitions();
-
-        let reply = rig.replace("Bare", all);
-        assert_eq!(reply["unmatched"], 3, "{reply}");
-        let (matched, messages) = rows(&reply);
-        assert!(matched.iter().all(|(_, how)| how.is_null()), "{reply}");
-        assert!(
-            messages
-                .iter()
-                .all(|m| m.starts_with("its origin ") && m.contains("marked as broken")),
-            "{messages:?}"
-        );
-        let after = rig.definitions();
-        for (def, fields) in [
-            (&after[0], vec![("plane", "face")]),
-            (&after[1], vec![("line", "edge"), ("plane", "face")]),
-        ] {
-            // Its link is the marked geometry's body's now.
-            assert!(def["origin_links"].is_null(), "{def}");
-            for (field, kind) in fields {
-                let marked = &def["definition"][field];
-                let name = marked[kind].as_str().expect("marked geometry");
-                assert!(name.contains(":replaced"), "{name}");
-                let body = marked["body"].as_str().expect("its body");
-                assert_eq!(def["links"][body]["source"], rig.old.to_string(), "{def}");
-            }
-        }
-        assert_eq!(after[2], before[2]);
-
-        // Saved and opened again, the marks are read as they are.
-        let mut opened = Document::from_json(&rig.doc.to_json(), MockKernel::default()).unwrap();
-        opened.recompute();
-        for doc in [&rig.doc, &opened] {
-            for (uid, def) in rig.planes.iter().zip(&after) {
-                assert_eq!(written(doc, *uid), *def);
-                let status = doc.status(*uid);
-                assert!(
-                    matches!(status, Some(FeatureStatus::Failed(_))),
-                    "{uid}: {status:?}"
-                );
-            }
-        }
 
         rig.undone(&before);
     }

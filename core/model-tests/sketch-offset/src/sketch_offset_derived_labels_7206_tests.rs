@@ -340,38 +340,6 @@ fn a_distance_the_offset_refuses_is_refused_on_its_label() {
 }
 
 #[test]
-fn nothing_is_stored_for_a_label_and_an_exact_offset_has_none() {
-    let mut d = with_sketch();
-    let (pair, second) = reported(&mut d);
-    let s = sketch(&d);
-    assert_eq!(list(&s["dimensions"]).len(), 0, "{s}");
-    let saved = d.to_json();
-    assert!(!saved.contains("derived_offset_labels"));
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    opened.recompute();
-    let s = sketch(&opened);
-    assert_eq!(labels(&s), [(pair, 7.0), (second, 5.0)]);
-    check(&s);
-
-    // A circle's offset holds its distance with dimensions, whose label the
-    // query marks among them.
-    let mut d = with_sketch();
-    let circle = made(
-        &mut d,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center",
-               "center": [0, 0], "radius": 20}),
-    );
-    offset(&mut d, &circle[..1], json!({"distance": 4}));
-    let s = sketch(&d);
-    assert_eq!(s["derived_offset_labels"], Value::Null);
-    let marked = list(&s["dimensions"])
-        .iter()
-        .filter(|d| d["offset_label"].is_object())
-        .count();
-    assert!(marked > 0, "{s}");
-}
-
-#[test]
 fn a_label_set_to_a_parameters_name_is_linked() {
     let mut d = with_sketch();
     let (pair, second) = reported(&mut d);

@@ -89,6 +89,9 @@ mitcad-flight = { path = "../flight" }
 # The flow data of components: the evaluated block's reader and what a path
 # drops (mitcad#7193), below the model.
 mitcad-pipe-flow = { path = "../pipe-flow" }
+# The acoustics of loudspeakers: drivers' values, boxes, radiation and
+# crossovers (mitcad#7998), below the model.
+mitcad-acoustics = { path = "../acoustics" }
 
 [dev-dependencies]
 # Its test readers, for the model's own unit tests.
@@ -105,4 +108,6 @@ mitcad-appinfo = { path = "../appinfo", features = ["testing"] }
 # The mock geometry kernel (`mitcad_model::testing`, the crate
 # mitcad-model-testkit) and the shared test fixtures
 # (`mitcad_model::test_support`) for other crates' tests.
-testing = ["dep:mitcad-model-testkit", "mitcad-model-leaves/testing"]
+# And a part of a test run with or without `--experimental`
+# (`mitcad_model::unfinished::testing`).
+testing = ["dep:mitcad-model-testkit", "mitcad-model-leaves/testing", "mitcad-appinfo/testing"]

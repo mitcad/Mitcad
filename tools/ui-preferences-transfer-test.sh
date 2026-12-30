@@ -7,17 +7,15 @@
 # check-all sources: tools/ui-scripts/preferences-transfer.mitcad-ui app/files/OwnDesignPresets.cpp
 # Preferences › Export Settings and Import Settings (mitcad#1889, GitHub
 # mitcad/Mitcad#357) through the real UI, the shared input script
-# tools/ui-scripts/preferences-transfer.mitcad-ui (also run by
-# tools/ui-windows-preferences-transfer-test.ps1 and
-# tools/ui-macos-preferences-transfer-test.sh) on a new design: a
-# preference on 3D View, a keyboard shortcut and a navigation bar pin
-# changed; Export Settings… with the default groups to a file; Restore
-# Defaults › All Settings and the shortcut and pins back to their
-# defaults; Import Settings… of the file brings all three back, shown,
-# saved and in force (the pin on the bar, the key turning the view). An
-# own design preset named as a built-in preset comes in under its new name,
-# which the import's message says as information (mitcad#6189). The file is
-# then checked as text: the header, LF line ends, no recent files.
+# tools/ui-scripts/preferences-transfer.mitcad-ui on a new design: a preference
+# on 3D View, a keyboard shortcut and a navigation bar pin changed; Export
+# Settings… with the default groups to a file; Restore Defaults › All Settings
+# and the shortcut and pins back to their defaults; Import Settings… of the
+# file brings all three back, shown, saved and in force (the pin on the bar,
+# the key turning the view). An own design preset named as a built-in preset
+# comes in under its new name, which the import's message says as information
+# (mitcad#6189). The file is then checked as text: the header, LF line ends, no
+# recent files.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-transfer-test.sh
@@ -26,7 +24,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-preferences-transfer.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-preferences-transfer.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/preferences-transfer.mitcad-ui

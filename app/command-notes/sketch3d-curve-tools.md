@@ -6,7 +6,7 @@ In a 3D sketch the SKETCH tab's Modify commands `sketch.trim` (T),
 the 3D sketch's own tools (`Sketch3dController::toolForCommand`), with the
 planar commands' names, icons and keys. They send `sketch3d.trim`, `.extend`,
 `.break` and `.offset`
-([the reference](../../core/model-api/src/reference/sketch-3d.md#trim-extend-break-and-offset-in-a-3d-sketch)).
+([the reference](../../core/model-api/src/reference/sketch-3d.md#editing-curves-in-a-3d-sketch)).
 Code: `app/sketch/Sketch3dCutTool.cpp`; the commands' JSON, the previews read,
 the crossings of a drag and Offset's chain are the plain
 `app/sketch/Sketch3dCut.cpp`.

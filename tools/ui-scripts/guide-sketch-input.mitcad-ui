@@ -11,9 +11,7 @@
 #      width typed and Enter with another width are held back; the width
 #      typed completes it, and Enter then adds the rectangle 40 wide from
 #      the origin.
-# Run by tools/ui-guide-sketch-input-test.sh (Linux),
-# tools/ui-windows-guide-sketch-input-test.ps1 (Windows) and
-# tools/ui-macos-guide-sketch-input-test.sh (macOS).
+# Run by tools/ui-guide-sketch-input-test.sh (Linux).
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 
@@ -88,4 +86,25 @@ wait-log '^Added rectangle 40 x [0-9.]+ mm at '
 wait-idle
 key Escape
 wait-idle
+
+# An exact side of the rectangle: outlined, and no other side completes it.
+mark
+sketch-click 40 5
+wait-log '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of F[0-9]+( in [^\]]+)?\]$'
+capture right '^Selected: 1 sketch curve \[sketch curve (c[0-9]+) of F[0-9]+( in [^\]]+)?\]$'
+sketch-click 0 5
+wait-idle
+mark
+guide-step '{"id": "right", "text": "Select the right side of the rectangle.", "target": {"entity": {"sketch": "Sketch1", "curve": "${right}"}}, "done": {"pick": true}}'
+expect-log '^Guide: step right started: target sketch curve ${right:re} of Sketch1, navigation free$' 20
+wait-log '^Guide: step right entity at -?[0-9]+,-?[0-9]+$'
+expect-widget-property guideHighlight visible true
+mark
+sketch-click 20 20
+expect-log '^Guide: step right pick sketch curve c[0-9]+ of F[0-9]+( in [^,]+)?, not its sketch curve ${right:re} of Sketch1$' 20
+wait-idle
+expect-no-log '^Guide: step right (done|left)'
+mark
+click-logged '^Guide: step right entity at '
+expect-log '^Guide: step right done: sketch curve ${right:re} of Sketch1 picked$' 20
 expect-never '^(TestDriver: FAIL|OCCT view event failed)'

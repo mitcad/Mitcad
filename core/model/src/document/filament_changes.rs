@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use super::print_settings::{filament_presets, hex_color};
 use super::{Document, EffectivePrint, ModelError, PrintFrom, PrintTarget, invalid};
 use crate::exchange::{Exported, MeshTolerance};
+use crate::features::cut_walls::{FaceFinder, OwnNames};
 use crate::features::geom_ref::GeomRef;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -1256,6 +1257,13 @@ impl<K: Kernel> Document<K> {
     /// the one face its stored name finds, under another name; none when it
     /// is found as stored, is gone or is ambiguous.
     pub(crate) fn renamed_change_face(&self, change: &FilamentChange) -> Option<FaceName> {
+        self.change_face_now(change).map(|(found, _)| found)
+    }
+
+    /// [`Self::renamed_change_face`], and whether an edit renamed the face:
+    /// not the wall of a hole cut into a sheet, which a sheet feature named
+    /// otherwise (mitcad#7450).
+    fn change_face_now(&self, change: &FilamentChange) -> Option<(FaceName, bool)> {
         let Some(GeomRef::Face { body, face }) = &change.at else {
             return None;
         };
@@ -1273,8 +1281,13 @@ impl<K: Kernel> Document<K> {
         if names.iter().flatten().any(|n| n.matches(face)) {
             return None;
         }
-        match crate::features::renamed::faces_found(&names, face).as_slice() {
-            [(_, found)] => Some((*found).clone()),
+        let walls = OwnNames::of(self.cut_walls_on(*body));
+        let finder = FaceFinder::new(&names, &walls);
+        match finder.found(face).as_slice() {
+            [(_, found)] => {
+                let edited = !walls.own(found).matches(&walls.meant(face));
+                Some(((*found).clone(), edited))
+            }
             _ => None,
         }
     }
@@ -1287,7 +1300,7 @@ impl<K: Kernel> Document<K> {
         let mut out = Vec::new();
         for (s, schedule) in self.state.filament_changes.iter().enumerate() {
             for (e, change) in schedule.changes.iter().enumerate() {
-                if let Some(found) = self.renamed_change_face(change) {
+                if let Some((found, true)) = self.change_face_now(change) {
                     out.push((s, e, found));
                 }
             }

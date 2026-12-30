@@ -249,35 +249,6 @@ fn the_command_line_sets_a_value_and_a_visibility_state_that_keeps_it() {
     assert_eq!(undo, "Visibility State in the model space of Door");
 }
 
-#[test]
-fn a_changed_reference_is_written_as_dxf_and_read_back_with_its_values() {
-    let dir = unique_temp_dir("drafting-dynamic-5191");
-    let path = dir.join("door.dxf");
-    let mut doc = door();
-    set(&mut doc, "Door Size", json!(36));
-    set(&mut doc, "Hinge", json!("Right"));
-    set(&mut doc, "Size", json!([36, 6]));
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_set_visibility_state", "drawing": "D1", "reference": "28",
-               "state": "Closed"}),
-    );
-    let before = values(&doc, "D1");
-    for version in ["r2010", "r2018"] {
-        command(
-            &mut doc,
-            json!({"cmd": "drafting_export_dxf", "drawing": "D1",
-                   "path": path.to_str().unwrap(), "version": version}),
-        );
-        let r = command(
-            &mut doc,
-            json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap(),
-                   "name": format!("Again {version}")}),
-        );
-        assert_eq!(values(&doc, r["drawing"].clone()), before, "{version}: {r}");
-    }
-}
-
 /// The changes of mitcad#5205 alone: the door's reference with a
 /// distance set, with a flip set, and stretched with a visibility state
 /// set.

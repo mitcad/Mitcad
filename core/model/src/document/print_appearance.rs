@@ -20,7 +20,10 @@
 //!   those it kept with its result (`Output::placed_threads`, mitcad#6744).
 //!   What a repeated thread makes at a copy is named by the pattern or
 //!   mirror and tells of the thread by its role (mitcad#6746), as what a
-//!   repeated fillet or chamfer makes tells of that (mitcad#6749). A modelled
+//!   repeated fillet or chamfer makes tells of that (mitcad#6749). A sheet
+//!   and its copy may have walls of one name: a cosmetic thread counts on the
+//!   wall of the body it was put on, and on the copies made of that
+//!   (mitcad#7886). A modelled
 //!   thread's crests may be pieces of the face it is cut into, with its name:
 //!   they are found on the print's mesh (`mesh_tools/thread_crests.rs`,
 //!   mitcad#6749), beside the grooves these kinds tell.
@@ -29,9 +32,11 @@
 //!   feature's kind ([`shared_kinds`], mitcad#6871).
 //! - **Copies.** A body made from another (a pattern's copy) without a
 //!   setting of its own prints as that one, as it takes its appearance
-//!   (`made_from.rs`). A linked design's body takes its source's until one
-//!   is set on it here; its features stay in the source, so what they made
-//!   comes along by face ([`PrintAppearance::kinds`]).
+//!   (`made_from.rs`), on the same faces, also where a sheet feature built
+//!   the sheet it is a copy of again (mitcad#7885). A linked design's body
+//!   takes its source's until one is set on it here; its features stay in the
+//!   source, so what they made comes along by face
+//!   ([`PrintAppearance::kinds`]).
 //! - A depth of 0 is no relief; it is kept only where the body would take
 //!   another's relief without it.
 
@@ -42,13 +47,15 @@ use serde::{Deserialize, Serialize};
 
 use super::copied_holes::{carry_placed, carry_thread};
 use super::linked_looks::{PartFace, SourceLook};
-use super::{DocState, Document, ModelError, invalid};
+use super::{DocState, Document, ModelError, invalid, wall_under_thread};
+use crate::body_history::{BodyHistory, BodySteps, Copier, WallsBefore};
 use crate::copied_faces::{
     copied, copied_objects, copies_between, made_by_rounding, made_by_thread, same_face,
 };
 use crate::exchange::BodyKind;
 use crate::features::FeatureDef;
-use crate::features::renamed::faces_found;
+use crate::features::cut_walls::{CutWalls, FaceFinder, OwnNames};
+use crate::features::thread::PlacedThread;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::recompute::Recomputed;
@@ -322,8 +329,26 @@ fn flat_of(faces: &[crate::kernel::FaceInfo]) -> Vec<bool> {
 
 /// The names with, for a copy's faces, those of the faces they were copied
 /// from: a copy that prints as the body it was made from finds that body's
-/// faces so.
-fn with_originals(names: &FaceNames) -> FaceNames {
+/// faces so. `since` are the bodies from this one on to that body, itself left
+/// out, each made from the next. A wall of a cut in a sheet (`walls`, read for
+/// this body) has the cut's own name of it on that body too, by which the
+/// setting keeps it: a sheet feature that built that body again before it was
+/// copied, or the copy since, names the wall by the sheet's curve
+/// (mitcad#7885).
+fn with_originals(names: &FaceNames, walls: &OwnNames, since: &[BodyUid]) -> FaceNames {
+    // (No deeper: in a sheet joined with its copy the wall under a copy's is
+    // another wall of that body.)
+    let on_original = |name: &FaceName| {
+        let mut own = walls.own(name);
+        for body in since {
+            if own.feature == body.feature
+                && let Some(inner) = copied(&own).cloned()
+            {
+                own = inner;
+            }
+        }
+        own
+    };
     names
         .iter()
         .map(|names| {
@@ -334,6 +359,9 @@ fn with_originals(names: &FaceNames) -> FaceNames {
                     all.push(inner.clone());
                     at = inner;
                 }
+                if !walls.is_empty() {
+                    all.push(on_original(name));
+                }
             }
             all
         })
@@ -342,13 +370,13 @@ fn with_originals(names: &FaceNames) -> FaceNames {
 
 /// The faces patterns and mirrors put cosmetic Thread features on by their
 /// places, each with the pattern or mirror (mitcad#6742).
-fn placed_threads<S>(result: &Recomputed<S>) -> Vec<(FeatureUid, &FaceName)> {
+fn placed_threads<S>(result: &Recomputed<S>) -> Vec<(FeatureUid, &PlacedThread)> {
     result
         .results
         .iter()
         .filter(|made| made.status.is_ok())
         .filter_map(|made| Some((made.uid, made.output.as_deref()?)))
-        .flat_map(|(by, output)| output.placed_threads.iter().map(move |p| (by, &p.face)))
+        .flat_map(|(by, output)| output.placed_threads.iter().map(move |put| (by, put)))
         .collect()
 }
 
@@ -383,37 +411,96 @@ fn shared_kinds(told: &[BTreeSet<PrintSmooth>], flat: bool) -> BTreeSet<PrintSmo
         .collect()
 }
 
-/// What made each face, by its names and the features of `state`, evaluated
-/// as `result`: the kind of the feature that made it or the face it is a
-/// copy of, and Threads for a face with a cosmetic thread and the copies
+/// A face with a cosmetic thread: what put it there (the Thread feature, or a
+/// pattern or mirror of it), the body it was put on and the face's name there,
+/// a cut's wall in a sheet by the cut's own.
+type Threaded = (FeatureUid, BodyUid, FaceName);
+
+/// What made each face of `body`, by its `names` and the features of `state`,
+/// evaluated as `result`: the kind of the feature that made it or the face it
+/// is a copy of, and Threads for a face with a cosmetic thread and the copies
 /// that carry it; of a face several features share, [`shared_kinds`].
 /// `flat`: whether each face is a plane.
-fn name_kinds<S>(
+///
+/// The names of cuts' walls in sheets are read for the body they are on, a
+/// thread's for the one it was put on (mitcad#7886): a sheet and its copy, once
+/// built again, have walls of one name, and so have two sheets that one cut
+/// went through. Where no sheet tells the walls of `body` apart
+/// ([`BodyHistory::told_by_sheet`]) they are read for none.
+fn name_kinds<K: Kernel>(
+    kernel: &K,
     state: &DocState,
-    result: &Recomputed<S>,
+    (result, body): (&Recomputed<K::Shape>, BodyUid),
     names: &FaceNames,
     flat: &[bool],
 ) -> Vec<BTreeSet<PrintSmooth>> {
     let def = |uid: FeatureUid| state.entry(uid).map(|entry| &entry.def);
+    let steps = BodySteps::of(&state.features, &result.results);
+    let history = BodyHistory {
+        kernel,
+        features: &state.features,
+        results: &result.results,
+        steps: &steps,
+    };
+    let here = history.own_on(body);
+    let listed: FaceNames;
+    let names = if here.is_empty() {
+        names
+    } else {
+        listed = here.listed(names);
+        &listed
+    };
+    let sheet = history.told_by_sheet(body);
+    let walls_on = |on: BodyUid| {
+        if sheet {
+            history.own_on(on)
+        } else {
+            history.own().clone()
+        }
+    };
     // The faces cosmetic threads are on, by the thread.
-    let mut threaded: Vec<(FeatureUid, &FaceName)> = Vec::new();
+    let mut threaded: Vec<Threaded> = Vec::new();
     for entry in state.features.iter().take(state.marker) {
         if let FeatureDef::Thread(thread) = &entry.def
             && !thread.modeled
             && !entry.suppressed
         {
-            threaded.extend(thread.faces.iter().map(|f| (entry.uid, &f.face)));
+            threaded.extend(
+                thread
+                    .faces
+                    .iter()
+                    .map(|f| (entry.uid, f.body, walls_on(f.body).meant(&f.face))),
+            );
         }
     }
-    let placed = placed_threads(result);
-    // Whether a pattern or mirror put a thread on the face, or on the one it
-    // is a copy of (mitcad#6744).
-    let put_on = |name: &FaceName| {
-        placed.iter().any(|(by, on)| {
-            same_face(name, on)
-                || copies_between(name, on).is_some_and(|copies| carry_placed(state, &copies, *by))
-        })
-    };
+    // Those a pattern or mirror put a thread on (mitcad#6744).
+    let placed: Vec<Threaded> = placed_threads(result)
+        .into_iter()
+        .map(|(by, put)| (by, put.body, walls_on(put.body).own(&put.face)))
+        .collect();
+    // Whether the face is one of `on` or a copy of it that `carry` tells has
+    // its thread; on a sheet not one of the same cut in another body.
+    let before = WallsBefore::default();
+    let has_thread =
+        |name: &FaceName, on: &[Threaded], carry: fn(&DocState, &[Copier], FeatureUid) -> bool| {
+            on.iter().any(|(by, from, face)| {
+                let copies = if same_face(name, face) {
+                    Vec::new()
+                } else {
+                    match copies_between(name, face) {
+                        Some(copies) if carry(state, &copies, *by) => copies,
+                        _ => return false,
+                    }
+                };
+                if !sheet || (copies.is_empty() && *from == body) {
+                    return true;
+                }
+                let wall = wall_under_thread(face);
+                let ways = history.ways(*by, body, &copies, &wall, &before);
+                // (None where a copier kept no copy of it on this body.)
+                ways.is_empty() || ways.iter().any(|way| way.body == *from)
+            })
+        };
     // The kind of a face that a pattern or mirror made by repeating a thread,
     // a modelled one or a cosmetic one, with the feature that made its face or
     // alone (mitcad#6746): it threads the copy of the face itself, and the
@@ -442,12 +529,7 @@ fn name_kinds<S>(
             kinds.extend(made_there(face));
             at = copied(face);
         }
-        let carried = threaded.iter().any(|(thread, original)| {
-            same_face(name, original)
-                || copies_between(name, original)
-                    .is_some_and(|copies| carry_thread(state, &copies, *thread))
-        });
-        if carried || put_on(name) {
+        if has_thread(name, &threaded, carry_thread) || has_thread(name, &placed, carry_placed) {
             kinds.insert(PrintSmooth::Threads);
         }
     };
@@ -468,31 +550,32 @@ fn name_kinds<S>(
         .collect()
 }
 
-/// Which faces a setting names, and what made each face: by the features
-/// of `state`, evaluated as `result`, and by what the setting knows of
-/// features left behind. `flat`: whether each face is a plane.
-fn faces_of<S>(
+/// Which faces of `body` a setting names, and what made each face: by the
+/// features of `state`, evaluated as `result`, and by what the setting knows
+/// of features left behind. `flat`: whether each face is a plane. The wall of
+/// a hole cut into a sheet is the cut's by either of its names
+/// (mitcad#7450). `since`: the bodies from `body` on to the one the setting is
+/// of, itself left out ([`with_originals`]); none when it is the body's own.
+fn faces_of<K: Kernel>(
+    kernel: &K,
     state: &DocState,
-    result: &Recomputed<S>,
+    (result, body): (&Recomputed<K::Shape>, BodyUid),
     setting: &PrintAppearance,
     names: &FaceNames,
     flat: &[bool],
-    inherited: bool,
+    since: &[BodyUid],
 ) -> (BTreeSet<usize>, Vec<BTreeSet<PrintSmooth>>) {
-    let originals = inherited.then(|| with_originals(names));
+    let walls = OwnNames::of(CutWalls::of(Some(&result.sheets)).on(body));
+    let originals = (!since.is_empty()).then(|| with_originals(names, &walls, since));
     let find = originals.as_ref().unwrap_or(names);
+    let finder = FaceFinder::new(find, &walls);
     let found = |face: &String| -> Vec<usize> {
         FaceName::from_str(face)
-            .map(|name| {
-                faces_found(find, &name)
-                    .into_iter()
-                    .map(|(i, _)| i)
-                    .collect()
-            })
+            .map(|name| finder.found(&name).into_iter().map(|(i, _)| i).collect())
             .unwrap_or_default()
     };
     let named = setting.faces.iter().flat_map(found).collect();
-    let mut kinds = name_kinds(state, result, names, flat);
+    let mut kinds = name_kinds(kernel, state, (result, body), names, flat);
     for (face, known) in &setting.kinds {
         for i in found(face) {
             kinds[i].extend(known);
@@ -521,7 +604,16 @@ fn placed<K: Kernel>(
     let listed = kernel.faces(shape).ok()?;
     let names = names_of(&listed);
     let flat = flat_of(&listed);
-    let (named, kinds) = faces_of(state, result, setting, &names, &flat, at > 0);
+    let since = &chain[..at];
+    let (named, kinds) = faces_of(
+        kernel,
+        state,
+        (result, chain[0]),
+        setting,
+        &names,
+        &flat,
+        since,
+    );
     let place = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
     let faces: BTreeSet<u32> = named.into_iter().map(place).collect();
     let kinds: BTreeMap<u32, BTreeSet<PrintSmooth>> = kinds
@@ -657,6 +749,19 @@ impl<K: Kernel> Document<K> {
             .filter(|(setting, _)| setting.is_on())
     }
 
+    /// The bodies from this one on to the nearest it was made from that has a
+    /// print appearance, itself left out, each made from the next.
+    fn since_print_appearance(&self, uid: BodyUid) -> Vec<BodyUid> {
+        let mut chain = self.made_chain(uid);
+        let has_one = |body: &BodyUid| {
+            let attributes = self.state.body_attributes.get(body);
+            attributes.is_some_and(|a| a.print_appearance.is_some())
+        };
+        let at = chain.iter().skip(1).position(has_one);
+        chain.truncate(at.map_or(chain.len(), |at| at + 1));
+        chain
+    }
+
     /// The faces of a body `setting` is for at the marker; `inherited`: the
     /// setting is that of a body this one was made from.
     pub fn print_appearance_faces(
@@ -687,13 +792,19 @@ impl<K: Kernel> Document<K> {
             }
         }
         let flat = flat_of(&listed);
+        let since = if inherited {
+            self.since_print_appearance(uid)
+        } else {
+            Vec::new()
+        };
         let (named, kinds) = faces_of(
+            self.kernel(),
             &self.state,
-            &self.result,
+            (&self.result, uid),
             &setting,
             &names,
             &flat,
-            inherited,
+            &since,
         );
         let picked = (0..names.len())
             .map(|i| named.contains(&i) == (setting.scope == PrintFaceScope::Only))
@@ -738,15 +849,22 @@ impl<K: Kernel> Document<K> {
                     .faces(shape)
                     .map_err(|e| invalid(format!("{}: {e}", self.body_name(uid))))?;
                 let names = names_of(&listed);
+                let walls = OwnNames::of(self.cut_walls_on(uid));
+                let finder = FaceFinder::new(&names, &walls);
+                let mut faces = BTreeSet::new();
                 for face in &setting.faces {
                     let name = FaceName::from_str(face).map_err(|e| invalid(e.to_string()))?;
-                    if faces_found(&names, &name).is_empty() {
+                    if finder.found(&name).is_empty() {
                         return Err(invalid(format!(
                             "a face picked for the print appearance is not on {}",
                             self.body_name(uid)
                         )));
                     }
+                    // (A cut's wall in a sheet by the cut's own name.)
+                    let kept = finder.kept_name(&name, true).filter(|kept| *kept != name);
+                    faces.insert(kept.map_or_else(|| face.clone(), |kept| kept.to_string()));
                 }
+                setting.faces = faces;
                 attributes.print_appearance = Some(setting);
             } else {
                 // Kept off where the body would take another's relief.
@@ -788,6 +906,73 @@ impl<K: Kernel> Document<K> {
             &self.made_chain(uid),
             shape,
         )
+    }
+
+    /// The print appearance of a copy of the body `uid` as a feature before
+    /// the marker left it (mitcad#7681): `faces` are the copy's, which may be
+    /// others than the body's now and in other places. `walls` are the cuts'
+    /// own names of the walls in the sheets, read for the body (mitcad#7884);
+    /// what made the faces is told as [`faces_of`] tells it ([`name_kinds`],
+    /// mitcad#7886). `names` gives the copy's names of the faces
+    /// the body's own setting names, `number` its name of a face by its
+    /// place. What made each face comes along, as the features may stay
+    /// behind. A setting taken from a body this one was made from is the
+    /// copy's own, for the faces found on it.
+    pub(super) fn copied_print_appearance(
+        &self,
+        uid: BodyUid,
+        faces: &[crate::kernel::FaceInfo],
+        walls: &OwnNames,
+        names: &dyn Fn(&str) -> Vec<String>,
+        number: &dyn Fn(u32) -> Option<String>,
+    ) -> Option<PrintAppearance> {
+        let (setting, inherited) = self.print_appearance(uid)?;
+        let there = names_of(faces);
+        let originals =
+            inherited.then(|| with_originals(&there, walls, &self.since_print_appearance(uid)));
+        let finder = originals
+            .as_ref()
+            .map(|originals| FaceFinder::new(originals, walls));
+        let copies = |face: &str| -> Vec<String> {
+            let Some(finder) = &finder else {
+                return names(face);
+            };
+            let Ok(name) = FaceName::from_str(face) else {
+                return Vec::new();
+            };
+            finder
+                .found(&name)
+                .into_iter()
+                .filter_map(|(i, _)| number(u32::try_from(i).ok()?))
+                .collect()
+        };
+        let mut kinds: BTreeMap<String, BTreeSet<PrintSmooth>> = BTreeMap::new();
+        for (face, known) in &setting.kinds {
+            for name in copies(face) {
+                kinds.entry(name).or_default().extend(known);
+            }
+        }
+        let flat = flat_of(faces);
+        let made = name_kinds(
+            self.kernel(),
+            &self.state,
+            (&self.result, uid),
+            &there,
+            &flat,
+        );
+        for (made, i) in made.into_iter().zip(0u32..) {
+            if !made.is_empty()
+                && let Some(name) = number(i)
+            {
+                kinds.entry(name).or_default().extend(made);
+            }
+        }
+        Some(PrintAppearance {
+            faces: setting.faces.iter().flat_map(|f| copies(f)).collect(),
+            kinds,
+            linked: false,
+            ..setting.clone()
+        })
     }
 }
 

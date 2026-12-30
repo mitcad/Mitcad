@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Point pairs on bodies of a placed component (mitcad#2566), the shared
 # input script of tools/ui-point-cloud-pairs-placed-test.sh (Linux),
-# tools/ui-windows-point-cloud-pairs-placed-test.ps1 (Windows) and
-# tools/ui-macos-point-cloud-pairs-placed-test.sh (macOS), on
-# point-cloud-pairs-placed.json saved as point-cloud-pairs-placed.mitcad in
+# on point-cloud-pairs-placed.json saved as point-cloud-pairs-placed.mitcad in
 # the work folder: the component Body1, its occurrence Body1:1 turned 90
-# degrees about Z and moved by (-10, 40, 0), holds the block Body1 (F1.b0,
-# 20 x 20 x 10 mm from its origin; in the design from (-30, 40, 0) to (-10,
-# 60, 10)) and a mesh block 30 mm along its X (F4.b0; in the design from
-# (-30, 70, 0) to (-10, 90, 10)); the point cloud Scan in the root, 306
-# points on the block's faces turned 30 degrees about Z and moved 20 mm
-# along X. Body1 is active. The view gives a click on a body in its
-# component's coordinates (SelectionItem::at).
+# degrees about Z and moved by (-10, 40, 0), holds the block Body1 (F1.b0, 20 x
+# 20 x 10 mm from its origin; in the design from (-30, 40, 0) to (-10, 60, 10))
+# and a mesh block 30 mm along its X (F4.b0; in the design from (-30, 70, 0) to
+# (-10, 90, 10)); the point cloud Scan in the root, 306 points on the block's
+# faces turned 30 degrees about Z and moved 20 mm along X. Body1 is active. The
+# view gives a click on a body in its component's coordinates
+# (SelectionItem::at).
 #   1. Align Point Cloud with the Start Point Pairs: three pairs, each a
 #      shown point of Scan's top face, then where it belongs on Body1's top
 #      face as the view shows it. Align Point Cloud's pairs are in the

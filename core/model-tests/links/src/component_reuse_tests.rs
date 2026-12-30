@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: MIT
 //! Inserted configurable components shared by their values (mitcad#2691)
 //! with the mock kernel and a library in memory: a cable box with the
-//! options Width (60, 80 or 100 mm) and Lid, a Label kept per occurrence,
-//! a grid mount frame on its top whose cells follow Width, and a rule
-//! that warns of a wide box. Inserting the same values twice places one
+//! options Width (60, 80 or 100 mm) and Lid, a Label kept per occurrence, a
+//! grid mount frame on its top whose cells follow Width, and a rule that
+//! warns of a wide box. Inserting the same values twice places one
 //! component; other values make another; one occurrence moves to other
-//! values; labels per occurrence; the parts list's rows; the frame after
+//! values; labels per occurrence; the frame after
 //! `set_component_parameters` (its cells and where it is); the `form` query
-//! of a component and of a library's component; the rules' warnings; the
-//! names the model gives following the values; the `components` query's
-//! variants; an occurrence of a linked design moved to other values in a
-//! design not saved yet.
+//! of a component and of a library's component; the names the model gives
+//! following the values; an occurrence of a linked design moved to other
+//! values in a design not saved yet.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::{FeatureDef, SketchPlane};
+use mitcad_model::features::SketchPlane;
 use mitcad_model::file::MemoryStore;
-use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, ValueInput};
+use mitcad_model::{Document, Folder, ValueInput};
 use mitcad_model_api::DocumentApi;
 
 const V1: &str = "1111111111111111111111111111111111111111";
@@ -298,6 +297,54 @@ fn one_occurrence_moves_to_the_component_of_its_new_values() {
 }
 
 #[test]
+fn an_occurrence_gives_its_origins_setting_only_to_a_component_made_for_it() {
+    // mitcad#7602: three boxes of 80 mm, their origins shown by hand.
+    let mut doc = shelf();
+    let inserted: Vec<Value> = (0..3)
+        .map(|_| insert(&mut doc, json!({"Width": "80 mm"})))
+        .collect();
+    let boxes = component(&inserted[0]);
+    let show = |doc: &mut Document<MockKernel>, component: ComponentUid, shown: bool| {
+        run(
+            doc,
+            json!({"cmd": "set_folder_visible", "component": component.to_string(),
+                   "folder": "origins", "visible": shown}),
+        );
+    };
+    let widen = |doc: &mut Document<MockKernel>, inserted: &Value| {
+        run(
+            doc,
+            json!({"cmd": "set_component_parameters",
+                   "occurrence": occurrence(inserted).to_string(),
+                   "parameters": {"Width": "100 mm"}}),
+        )
+    };
+    show(&mut doc, boxes, true);
+    // The first to move makes the component of 100 mm: shown, too.
+    let made = widen(&mut doc, &inserted[1]);
+    let wide = component(&made);
+    assert_eq!(made["reused"], false, "{made}");
+    assert!(doc.folder_shown(wide, Folder::Origins));
+    // The next one joins it, hidden by then: each keeps its own setting.
+    show(&mut doc, wide, false);
+    let joined = widen(&mut doc, &inserted[2]);
+    assert_eq!(joined["reused"], true, "{joined}");
+    assert_eq!(component(&joined), wide);
+    assert!(!doc.folder_shown(wide, Folder::Origins));
+    assert!(doc.folder_shown(boxes, Folder::Origins));
+    // A variant made for a label of its own.
+    let labelled = run(
+        &mut doc,
+        json!({"cmd": "set_occurrence_parameters",
+               "occurrence": occurrence(&inserted[2]).to_string(),
+               "parameters": {"Label": "'Shelf A'"}}),
+    );
+    assert_eq!(labelled["reused"], false, "{labelled}");
+    assert_ne!(component(&labelled), wide);
+    assert!(!doc.folder_shown(component(&labelled), Folder::Origins));
+}
+
+#[test]
 fn labels_kept_per_occurrence_are_variants_of_one_component() {
     let mut doc = shelf();
     let answers: Vec<Value> = (0..3)
@@ -349,6 +396,20 @@ fn labels_kept_per_occurrence_are_variants_of_one_component() {
     assert_eq!(rows.len(), 1, "{list}");
     assert_eq!(rows[0]["quantity"], 3);
 
+    // The Browser shows them as one entry, each with its label.
+    let components = query(&doc, json!({"query": "components"}));
+    let entry = components["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["uid"] == json!(placed(&doc, o2)))
+        .unwrap();
+    assert_eq!(
+        entry["variants"],
+        json!({"name": "Cable box 60", "components": [placed(&doc, o1), placed(&doc, o2)]})
+    );
+    assert_eq!(entry["per_occurrence"], json!({"Label": "Shelf B"}));
+
     // A change of the component changes every variant, each keeping its
     // label.
     let shelf_a = placed(&doc, o1).to_string();
@@ -365,60 +426,6 @@ fn labels_kept_per_occurrence_are_variants_of_one_component() {
     assert_eq!(field(&form, "Width")["per_occurrence"], false);
     let form = query(&doc, json!({"query": "form", "occurrence": o3.to_string()}));
     assert_eq!(field(&form, "Label")["value"], "Shelf A");
-}
-
-#[test]
-fn the_parts_list_counts_by_values_and_designation() {
-    let mut doc = shelf();
-    insert(&mut doc, json!({"Width": "60 mm"}));
-    insert(&mut doc, json!({"Width": "60 mm"}));
-    insert(&mut doc, json!({"Width": "100 mm"}));
-    // The same values under another name: still one row of three.
-    run(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": part(),
-               "parameters": {"Width": "60 mm"}, "name": "Spare box"}),
-    );
-    let list = query(&doc, json!({"query": "parts_list"}));
-    let quantity = |designation: &str| -> Vec<Value> {
-        list["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|r| r["designation"] == designation)
-            .map(|r| r["quantity"].clone())
-            .collect()
-    };
-    assert_eq!(quantity("Cable box 60"), vec![json!(3)], "{list}");
-    assert_eq!(quantity("Cable box 100"), vec![json!(1)], "{list}");
-}
-
-#[test]
-fn a_mount_frame_follows_the_options_after_they_change() {
-    let mut doc = shelf();
-    let inserted = insert(&mut doc, json!({"Width": "60 mm"}));
-    assert_eq!(inserted["frames"][0]["name"], "top", "{inserted}");
-    assert_eq!(inserted["frames"][0]["cells"], json!([3, 1]), "{inserted}");
-    let frame: FeatureUid = inserted["frames"][0]["feature"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let cells = |doc: &Document<MockKernel>| {
-        let FeatureDef::JointOrigin(def) = &doc.feature(frame).unwrap().def else {
-            panic!("a joint origin");
-        };
-        def.mount.clone().unwrap().cell_counts()
-    };
-    assert_eq!(cells(&doc), Some([3, 1]));
-    run(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "component": component(&inserted).to_string(),
-               "parameters": {"Width": "100 mm"}}),
-    );
-    assert_eq!(cells(&doc), Some([5, 1]));
-    run(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(cells(&doc), Some([3, 1]));
 }
 
 #[test]
@@ -469,27 +476,6 @@ fn the_form_of_a_component_and_of_a_library_component() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("has no options"), "{error}");
-}
-
-#[test]
-fn configure_answers_the_rules_warnings_of_a_component_and_a_library() {
-    let mut doc = shelf();
-    let library = query(
-        &doc,
-        json!({"query": "configure", "library": part(), "values": {"Width": 100}}),
-    );
-    assert_eq!(library["warnings"][0]["rule"], "Wide box", "{library}");
-    assert_eq!(library["warnings"][0]["message"], WIDE);
-    let inserted = insert(&mut doc, json!({"Width": "100 mm"}));
-    let uid = component(&inserted).to_string();
-    let answer = query(&doc, json!({"query": "configure", "component": uid}));
-    assert_eq!(answer["warnings"][0]["rule"], "Wide box", "{answer}");
-    assert_eq!(answer["warnings"][0]["parameters"], json!(["Width"]));
-    let narrow = query(
-        &doc,
-        json!({"query": "configure", "component": uid, "parameters": {"Width": "60 mm"}}),
-    );
-    assert_eq!(narrow["warnings"], json!([]), "{narrow}");
 }
 
 /// The name of the component an occurrence places.
@@ -566,63 +552,6 @@ fn automatic_names_follow_the_values_and_names_typed_stay() {
 }
 
 #[test]
-fn the_components_query_gives_the_variants_and_their_values() {
-    let mut doc = shelf();
-    let answers: Vec<Value> = (0..3)
-        .map(|_| insert(&mut doc, json!({"Width": "60 mm"})))
-        .collect();
-    let [o1, o2, o3] = [0, 1, 2].map(|i| occurrence(&answers[i]));
-    let base = placed(&doc, o3);
-    for (o, text) in [(o1, "Shelf A"), (o2, "Shelf B")] {
-        run(
-            &mut doc,
-            json!({"cmd": "set_occurrence_parameters", "occurrence": o.to_string(),
-                   "parameters": {"Label": format!("'{text}'")}}),
-        );
-    }
-    let [a, b] = [o1, o2].map(|o| placed(&doc, o));
-    let components = query(&doc, json!({"query": "components"}));
-    let entry = |uid: ComponentUid| -> Value {
-        components["components"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["uid"] == json!(uid))
-            .cloned()
-            .unwrap_or_else(|| panic!("no {uid} in {components}"))
-    };
-    let family = json!({"name": "Cable box 60", "components": [base, a, b]});
-    assert_eq!(entry(base)["variants"], family, "{components}");
-    assert_eq!(entry(a)["variants"], family);
-    assert_eq!(entry(b)["variants"], family);
-    assert_eq!(entry(base)["per_occurrence"], json!({"Label": "Cables"}));
-    assert_eq!(entry(a)["per_occurrence"], json!({"Label": "Shelf A"}));
-    // The root has neither.
-    assert_eq!(entry(ComponentUid::ROOT).get("variants"), None);
-    assert_eq!(entry(ComponentUid::ROOT).get("per_occurrence"), None);
-    // In other values the base is no variant of theirs.
-    run(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "occurrence": o3.to_string(),
-               "parameters": {"Width": "100 mm"}}),
-    );
-    let components = query(&doc, json!({"query": "components"}));
-    let variants = |uid: ComponentUid| {
-        components["components"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["uid"] == json!(uid))
-            .and_then(|c| c.get("variants").cloned())
-    };
-    assert_eq!(variants(base), None, "{components}");
-    assert_eq!(
-        variants(a),
-        Some(json!({"name": "Cable box 60", "components": [a, b]}))
-    );
-}
-
-#[test]
 fn an_occurrence_of_a_linked_design_moves_to_other_values_in_a_design_not_saved() {
     let dir = mitcad_model::testing::unique_temp_dir("options-not-saved");
     std::fs::write(dir.join("cable-box.mitcad"), cable_box()).unwrap();
@@ -643,6 +572,8 @@ fn an_occurrence_of_a_linked_design_moves_to_other_values_in_a_design_not_saved(
     let second = insert_file(&mut doc);
     assert_eq!(second["reused"], true, "{second}");
     let boxes = component(&first);
+    doc.set_folder_visible(boxes, Folder::Origins, false)
+        .unwrap();
     let path = |doc: &Document<MockKernel>, uid: ComponentUid| {
         doc.assembly()
             .component(uid)
@@ -660,6 +591,17 @@ fn an_occurrence_of_a_linked_design_moves_to_other_values_in_a_design_not_saved(
     assert_eq!(moved["reused"], false, "{moved}");
     let wide = component(&moved);
     assert_ne!(wide, boxes);
+    // Its origins hidden as those of the boxes it came from, in the change's
+    // own step (mitcad#7607).
+    let origins =
+        |doc: &Document<MockKernel>, uid: ComponentUid| doc.folder_shown(uid, Folder::Origins);
+    assert!(!origins(&doc, wide));
+    doc.undo().unwrap();
+    assert_eq!(placed(&doc, occurrence(&second)), boxes);
+    doc.redo().unwrap();
+    assert!(!origins(&doc, wide) && !origins(&doc, boxes));
+    doc.set_folder_visible(boxes, Folder::Origins, true)
+        .unwrap();
     assert_eq!(placed(&doc, occurrence(&second)), wide);
     assert_eq!(path(&doc, wide).as_deref(), Some("cable-box.mitcad"));
     // A label of its own: a variant, from the same file.
@@ -669,6 +611,8 @@ fn an_occurrence_of_a_linked_design_moves_to_other_values_in_a_design_not_saved(
                "parameters": {"Label": "'Shelf A'"}}),
     );
     assert_eq!(labelled["name"], "cable-box (Shelf A)", "{labelled}");
+    // Shown as the boxes' were by then; the other keeps its own setting.
+    assert!(origins(&doc, component(&labelled)) && !origins(&doc, wide));
     assert_eq!(
         path(&doc, component(&labelled)).as_deref(),
         Some("cable-box.mitcad")

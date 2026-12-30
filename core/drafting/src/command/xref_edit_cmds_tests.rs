@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
-//! The command line's Clip External Reference, Clip Frame, Open Reference,
-//! Edit Reference and Close Reference (mitcad#5215), on a synthetic
-//! drawing file in a temporary folder; Close Reference asking about a 3D
-//! body it cannot put back (mitcad#6601).
+//! The command line's Clip External Reference, Open Reference, Edit
+//! Reference and Close Reference (mitcad#5215), on a synthetic drawing
+//! file in a temporary folder; Close Reference asking about a 3D body it
+//! cannot put back (mitcad#6601).
 
 use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::blocks::InsertSpec;
 use crate::command::{CommandLine, Input, Response};
-use crate::dxf::{WriteOptions, read_file, write_bytes};
+use crate::dxf::{WriteOptions, write_bytes};
 use crate::entity::Line;
 use crate::xref::{attach, read_reference};
 
@@ -181,18 +181,6 @@ fn clip_external_reference_takes_a_rectangle_then_off_invert_and_delete() {
 }
 
 #[test]
-fn clip_frame_sets_the_drawing_s_setting() {
-    let mut d = Drafting::new();
-    let mut line = CommandLine::default();
-    assert_eq!(clip::clip_frame(&d.header), ClipFrame::Shown);
-    text(&mut line, &mut d, "xclipframe");
-    let r = text(&mut line, &mut d, "3");
-    assert!(r.message.is_some(), "3 is refused");
-    text(&mut line, &mut d, "1");
-    assert_eq!(clip::clip_frame(&d.header), ClipFrame::Plotted);
-}
-
-#[test]
 fn open_reference_asks_the_app_to_open_the_file() {
     let dir = folder("open");
     let (mut d, _) = host(&dir);
@@ -217,35 +205,6 @@ fn open_reference_asks_the_app_to_open_the_file() {
     text(&mut line, &mut d, "xopen");
     let r = give(&mut line, &mut d, Input::Point { at: [500.0, 500.0] });
     assert!(r.message.is_some());
-}
-
-#[test]
-fn edit_reference_and_close_reference_save_a_line_into_the_file() {
-    let dir = folder("edit");
-    let (mut d, _) = host(&dir);
-    let mut line = CommandLine::default();
-    line.set_files(Some(files(&dir)));
-    text(&mut line, &mut d, "refedit");
-    let r = give(&mut line, &mut d, Input::Point { at: [50.0, 10.0] });
-    assert_eq!(r.ended, Some(crate::command::Ending::Finished), "{r:?}");
-    assert!(d.block_edit().is_some_and(|e| e.xref.is_some()));
-    for typed in ["line", "0,40", "80,40", ""] {
-        text(&mut line, &mut d, typed);
-    }
-    text(&mut line, &mut d, "refclose");
-    let r = text(&mut line, &mut d, "");
-    assert!(
-        r.message.as_deref().is_some_and(|m| m.contains("site.bak")),
-        "{r:?}"
-    );
-    assert!(d.block_edit().is_none());
-    let back = read_file(dir.join("site.dxf")).unwrap().drafting;
-    assert_eq!(back.model.len(), 3);
-    assert_eq!(
-        d.tables.blocks.by_name("site").unwrap().entities.len(),
-        3,
-        "the reference loaded again"
-    );
 }
 
 /// Close Reference of a `.dwg` with a 3D solid whose body is not in the

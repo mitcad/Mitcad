@@ -11,9 +11,7 @@
 #      and the tube together where they were.
 #   3. 8 mm typed: the preview raises both by 3 mm; OK commits it, and the
 #      design has them there.
-# Run by tools/ui-joint-edit-empty-offset-test.sh (Linux),
-# tools/ui-windows-joint-edit-empty-offset-test.ps1 (Windows) and
-# tools/ui-macos-joint-edit-empty-offset-test.sh (macOS).
+# Run by tools/ui-joint-edit-empty-offset-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990
@@ -39,6 +37,7 @@ expect-shown-body F3.b0 O3 1000 25 0 25 35 10 35
 expect-widget-property label_x_offset text 'X Offset'
 expect-widget-property label_y_offset text 'Y Offset'
 expect-widget-property label_offset text 'Z Offset (d10)'
+expect-accessible-name input_offset '^Z Offset [(]d10[)]$'
 expect-widgets-in-order label_x_offset label_y_offset label_offset
 expect-input-text x_offset '^0( mm)?$'
 expect-input-text y_offset '^0( mm)?$'

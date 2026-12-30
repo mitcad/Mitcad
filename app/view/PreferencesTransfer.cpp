@@ -47,6 +47,7 @@
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/ToolVariants.hpp" // mitcad#5804
+#include "../framework/ChoiceDropDowns.hpp"
 #include "../framework/CompactView.hpp"
 #include "../framework/DocumentSession.hpp"
 #include "../mcp/LogNames.hpp"
@@ -409,6 +410,7 @@ void ViewController::importSettings(QWidget* parent) {
   // What takes effect at the next start, as when it is chosen.
   const QStringList atStart = {QStringLiteral("interface/language"),  QStringLiteral("appearance/interfaceSize"),
                                QStringLiteral("appearance/textSize"),  QStringLiteral("appearance/iconSize"),
+                               QStringLiteral("appearance/commandPanelIconSize"),
                                QStringLiteral("appearance/fontFamily"), QStringLiteral("appearance/layout")};
   QStringList restart;
   for (const QString& key : atStart) {
@@ -680,6 +682,10 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     // How long the message band shows a message (mitcad#6253): the same.
     through<MessageBandTime>(before, {messageBandTimeKey()}, [] { return savedMessageBandTime(); },
                              [](const MessageBandTime& time) { saveMessageBandTime(time); });
+    // The command panels' choices as lists or icon buttons (mitcad#7660):
+    // every open panel follows.
+    through<bool>(before, {QString::fromLatin1(kChoiceDropDownsSetting)}, [] { return choiceDropDownsPreferred(); },
+                  [](const bool& on) { saveChoiceDropDownsPreferred(on); });
     // The selection card's lines (mitcad#4624): every window's card follows.
     through<SelectionCardFields>(before, selectionCardFieldKeys(), [] { return savedSelectionCardFields(); },
                                  [](const SelectionCardFields& fields) { saveSelectionCardFields(fields); });

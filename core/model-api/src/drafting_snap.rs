@@ -22,8 +22,12 @@
 //! middle, a circle's centre and quadrants), and lands on the drawing's
 //! grid while its Snap to Grid is on and no object snap holds; `free`
 //! (Shift or Alt held) leaves it where the pointer is.
+//!
+//! `running_changes` turns object snaps on or off over the drawing's running
+//! ones for the query alone (mitcad#7755: the application's Object snap menu,
+//! whose choices last while the drawing is open and are not saved).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Deserialize;
@@ -114,6 +118,11 @@ pub(crate) struct DraftingSnapQuery {
     /// Entities not snapped to (mitcad#7453): those a drag moves.
     #[serde(default)]
     except: Vec<Handle>,
+    /// Object snaps turned on (`true`) or off over the drawing's running
+    /// ones, for this query alone (mitcad#7755). One turned off is not taken
+    /// from a view either.
+    #[serde(default)]
+    running_changes: BTreeMap<SnapKind, bool>,
 }
 
 /// The acquired points of each space's pointer (a drawing and a sheet,
@@ -228,6 +237,13 @@ pub(crate) fn snap_query<K: Kernel>(
         .get()
         .map(|d| d.header.snaps.clone())
         .unwrap_or_default();
+    // The changed kinds as the query has them; `object_snaps` stays the
+    // master switch of all of them.
+    settings
+        .running
+        .retain(|kind| !query.running_changes.contains_key(kind));
+    let turned_on = query.running_changes.iter().filter(|(_, on)| **on);
+    settings.running.extend(turned_on.map(|(kind, _)| *kind));
     if query.free {
         settings.object_snaps = false;
         settings.tracking = false;
@@ -350,7 +366,8 @@ pub(crate) fn snap_query<K: Kernel>(
 /// mitcad#7453), within the aperture, and its view: an edge's end, a
 /// straight edge's middle, the centre or a quadrant of a circle or an arc.
 /// With an override typed the nearest point of that kind, whatever else is
-/// nearer, else the nearest one while the running snaps are on.
+/// nearer, else the nearest one while the running snaps are on, passing over
+/// the kinds the query turns off (mitcad#7755).
 fn view_point<K: Kernel>(
     doc: &Document<K>,
     drawing: &Drawing,
@@ -364,6 +381,19 @@ fn view_point<K: Kernel>(
         None | Some(SnapOverride::Tracking) => return None,
         Some(o) => Some(SnapKind::of_override(o)?),
     };
+    let turned_off =
+        |kind: SnapKind| wanted.is_none() && query.running_changes.get(&kind) == Some(&false);
+    // With some kinds passed over the nearest of the others: all the points
+    // within reach asked for, not the nearest alone.
+    let listed = wanted.is_some()
+        || [
+            SnapKind::Endpoint,
+            SnapKind::Midpoint,
+            SnapKind::Center,
+            SnapKind::Quadrant,
+        ]
+        .into_iter()
+        .any(turned_off);
     if drawing.sheets.get(sheet)?.views.iter().all(|v| v.hidden) {
         return None;
     }
@@ -375,7 +405,7 @@ fn view_point<K: Kernel>(
         doc.drawing_pick_json(&asked).ok()
     };
     let found = ask(json!({"at": query.at, "want": "snap", "quadrants": true,
-                           "choices": wanted.is_some()}))?;
+                           "choices": listed}))?;
     let view = found["view"].as_u64()?;
     // A pick's distance from the pointer and its point, when it is one.
     let point_of = |answer: &Value| -> Option<(f64, Snapped)> {
@@ -389,7 +419,7 @@ fn view_point<K: Kernel>(
             return None;
         }
         let kind = point_kind(&ask, view, answer, at)?;
-        if wanted.is_some_and(|w| w != kind) {
+        if wanted.is_some_and(|w| w != kind) || turned_off(kind) {
             return None;
         }
         let point = Snapped {
@@ -398,13 +428,14 @@ fn view_point<K: Kernel>(
         };
         Some((away, point))
     };
-    let (_, point) = match wanted {
-        None => point_of(&found)?,
-        Some(_) => found["choices"]
+    let (_, point) = if listed {
+        found["choices"]
             .as_array()?
             .iter()
             .filter_map(point_of)
-            .min_by(|a, b| a.0.total_cmp(&b.0))?,
+            .min_by(|a, b| a.0.total_cmp(&b.0))?
+    } else {
+        point_of(&found)?
     };
     Some((view, point))
 }
@@ -418,6 +449,14 @@ fn point_kind(
     at: [f64; 2],
 ) -> Option<SnapKind> {
     let mut pick = answer["pick"].as_object()?.clone();
+    // The end or the middle of the straight line the view draws for a circle
+    // seen edge on or a round face seen from the side (mitcad#7745).
+    if answer["corner"] == true {
+        return Some(SnapKind::Endpoint);
+    }
+    if answer["middle"] == true {
+        return Some(SnapKind::Midpoint);
+    }
     // A circle's or an arc's point farthest along the view's axes.
     if pick.contains_key("extreme") {
         return Some(SnapKind::Quadrant);

@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-origin-plane-names.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-origin-plane-names.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=30
 export MITCAD_TEST_PREFERENCES_DONE=Return # OK of the Preferences dialog

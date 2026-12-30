@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Plastic Feature's Snap Fit (mitcad#6982, GitHub mitcad/Mitcad#1963), the
 # shared input script of tools/ui-snap-fit-test.sh (Linux),
-# tools/ui-windows-snap-fit-test.ps1 (Windows) and
-# tools/ui-macos-snap-fit-test.sh (macOS), in the Floating and the Docked
-# layout, on snap-fit.json (its first comment says what is there). ASCII
-# only: the Windows runner copies it as ASCII.
+# in the Floating and the Docked layout, on snap-fit.json (its first comment
+# says what is there). ASCII only: the Windows runner copies it as ASCII.
 #   1. A click on the turned plate near its wall at 30 degrees: the figure
 #      of the sizes, in light and dark; Catch Toward chooses Square to a
 #      Face by itself, square to that wall. The arm 12 long and its catch

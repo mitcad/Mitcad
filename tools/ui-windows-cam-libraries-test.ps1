@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamLibrariesDialog.cpp app/cam/CamLibraryPanel.cpp app/cam/CamLibraryItems.cpp app/cam/CamToolLibraryDialog.cpp
-# check-all sources: app/print/LibraryPlaceList.cpp app/commands/CutterChoice.cpp core/model-cam/src/document/cam tools/cli
+# check-all sources: app/print/LibraryPlaceList.cpp core/model-cam/src/document/cam tools/cli
 # The CNC libraries' UI tests (mitcad#7226) in the build VM: the input
 # script tools/ui-scripts/<Name>.mitcad-ui that the Linux test
 # tools/ui-<Name>-test.sh runs (each says what it does), on the design and
 # the library mitcad-cli makes:
 #   cam-libraries            cam-libraries.json, in a project
 #   cam-libraries-no-design  the library of cam-libraries.json, no design open
-#   cutter-choice            cutter-choice.json
 # Each is registered by cmake/ui-tests/windows/ui-windows-<Name>.cmake. The
 # pictures go to the output folder.
 #
@@ -29,13 +28,11 @@ New-Item -ItemType Directory -Force $env:MITCAD_CAM_LIBRARY_DIR | Out-Null
 # No tool libraries of MitCad's own beside the test's.
 $env:MITCAD_DEFAULT_TOOL_LIBRARIES = '0'
 $design = Join-Path $work 'part.mitcad'
-$model = $Name
-if ($Name -ne 'cutter-choice') { $model = 'cam-libraries' }
 if ($Name -eq 'cam-libraries') {
   Set-Content -Encoding ascii (Join-Path $project '.mitcad/project.json') '{"format":"mitcad-project","version":1}'
   $design = Join-Path $project 'part.mitcad'
 }
-& $Cli run (Join-Path $PSScriptRoot "ui-scripts/$model.json") --save $design
+& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/cam-libraries.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "the design of $Name was not made" }
 $env:MITCAD_TEST_WORK = $script:UiOut
 $env:MITCAD_TEST_COLOR_SCHEME = 'light'

@@ -80,6 +80,13 @@ const Choices kMoveAlong = {{QStringLiteral("all"), QStringLiteral("All: the who
                             {QStringLiteral("x"), QStringLiteral("X: along X only")},
                             {QStringLiteral("y"), QStringLiteral("Y: along Y only")},
                             {QStringLiteral("z"), QStringLiteral("Z: along Z only")}};
+// The labels above explain the icons; the names they go by in a drop-down list
+// (InputDef::choiceListNames, mitcad#7660).
+const QHash<QString, QString> kMoveAlongNames = {
+    {QStringLiteral("all"), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "All"))},
+    {QStringLiteral("x"), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "X"))},
+    {QStringLiteral("y"), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Y"))},
+    {QStringLiteral("z"), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Z"))}};
 const QHash<QString, QString> kMoveAlongIcons = {{QStringLiteral("all"), QStringLiteral("move-along-all")},
                                                  {QStringLiteral("x"), QStringLiteral("move-along-x")},
                                                  {QStringLiteral("y"), QStringLiteral("move-along-y")},
@@ -1760,6 +1767,7 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
       // sideways.
       << choiceInput(QStringLiteral("along"), QObject::tr("Along"), kMoveAlong, QStringLiteral("all"))
              .withChoiceIcons(kMoveAlongIcons)
+             .withChoiceListNames(kMoveAlongNames)
              .withTooltip(QObject::tr("The whole way to the Target Point, or only along X, Y or Z"))
              .withVisible(type("point_to_point"))
       // Point to Position
@@ -2844,7 +2852,7 @@ CommandDef combineCommand(const CommandContext& context) {
                    {QStringLiteral("cut"), QStringLiteral("Cut")},
                    {QStringLiteral("intersect"), QStringLiteral("Intersect")}},
                   QStringLiteral("join"))
-          .withTooltip(QObject::tr("Join: adds the tools; Cut: removes them; Intersect: keeps only what they share")),
+          .withTooltip(QObject::tr("Join: adds the tools; Cut: removes them; Intersect: keeps the volume solid bodies share")),
       // A cut across the components of an assembly (mitcad#3176).
       // Bodies (mitcad#3230) wherever the row is; Components in an
       // assembly. Bodies starts from the one Target Body picked.

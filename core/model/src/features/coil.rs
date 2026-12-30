@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::geom_ref::{GeomRef, Want};
-use super::helix::HelixEnd;
+use super::helix::{EndAngle, HelixEnd};
 use super::place_at::{PlaceAt, map_at};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
@@ -229,38 +229,58 @@ pub fn is_unsure_name(warning: &str) -> bool {
     super::coil_sides::is_unsure(warning)
 }
 
+/// The values that must be above zero.
+#[derive(Debug, Clone, Copy)]
+enum Positive {
+    Revolutions,
+    Height,
+    Pitch,
+    Diameter,
+    SectionSize,
+}
+
+/// A value that must be above zero; one whole message for each, as a word
+/// put into a message stays English in the translated one (mitcad#7834).
+fn above_zero(v: f64, which: Positive) -> Result<f64, String> {
+    if v > 0.0 && v.is_finite() {
+        return Ok(v);
+    }
+    Err(match which {
+        Positive::Revolutions => {
+            format!("the coil's revolutions must be greater than zero, got {v}")
+        }
+        Positive::Height => format!("the coil's height must be greater than zero, got {v}"),
+        Positive::Pitch => format!("the coil's pitch must be greater than zero, got {v}"),
+        Positive::Diameter => format!("the coil's diameter must be greater than zero, got {v}"),
+        Positive::SectionSize => {
+            format!("the coil's section size must be greater than zero, got {v}")
+        }
+    })
+}
+
 /// Revolutions, pitch and whether it is a spiral, from the helix's values.
 fn turns(helix: &Helix, value: &dyn Fn(ParamId) -> f64) -> Result<(f64, f64, bool), String> {
-    let positive = |id: ParamId, what: &str| {
-        let v = value(id);
-        if v > 0.0 && v.is_finite() {
-            Ok(v)
-        } else {
-            Err(format!(
-                "the coil's {what} must be greater than zero, got {v}"
-            ))
-        }
-    };
+    let positive = |id: ParamId, which: Positive| above_zero(value(id), which);
     Ok(match helix {
         Helix::RevolutionsAndHeight {
             revolutions,
             height,
         } => {
-            let n = positive(*revolutions, "revolutions")?;
-            (n, positive(*height, "height")? / n, false)
+            let n = positive(*revolutions, Positive::Revolutions)?;
+            (n, positive(*height, Positive::Height)? / n, false)
         }
         Helix::RevolutionsAndPitch { revolutions, pitch } => (
-            positive(*revolutions, "revolutions")?,
-            positive(*pitch, "pitch")?,
+            positive(*revolutions, Positive::Revolutions)?,
+            positive(*pitch, Positive::Pitch)?,
             false,
         ),
         Helix::HeightAndPitch { height, pitch } => {
-            let p = positive(*pitch, "pitch")?;
-            (positive(*height, "height")? / p, p, false)
+            let p = positive(*pitch, Positive::Pitch)?;
+            (positive(*height, Positive::Height)? / p, p, false)
         }
         Helix::Spiral { revolutions, pitch } => (
-            positive(*revolutions, "revolutions")?,
-            positive(*pitch, "pitch")?,
+            positive(*revolutions, Positive::Revolutions)?,
+            positive(*pitch, Positive::Pitch)?,
             true,
         ),
     })
@@ -268,17 +288,8 @@ fn turns(helix: &Helix, value: &dyn Fn(ParamId) -> f64) -> Result<(f64, f64, boo
 
 fn check_values(def: &CoilDef, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
     let (_, _, spiral) = turns(&def.helix, value)?;
-    for (id, what) in [
-        (def.diameter, "diameter"),
-        (def.section_size, "section size"),
-    ] {
-        let v = value(id);
-        if !(v > 0.0 && v.is_finite()) {
-            return Err(format!(
-                "the coil's {what} must be greater than zero, got {v}"
-            ));
-        }
-    }
+    above_zero(value(def.diameter), Positive::Diameter)?;
+    above_zero(value(def.section_size), Positive::SectionSize)?;
     if let Some(id) = def.angle {
         let angle = value(id);
         if spiral && angle != 0.0 {
@@ -294,6 +305,20 @@ fn check_values(def: &CoilDef, value: &dyn Fn(ParamId) -> f64) -> Result<(), Str
     Ok(())
 }
 
+/// An end's angle, zero or more; one whole message for each.
+fn end_angle(v: f64, which: EndAngle) -> Result<f64, String> {
+    if v >= 0.0 && v.is_finite() {
+        return Ok(v);
+    }
+    Err(match which {
+        EndAngle::StartFlat => "the coil's flat start must be an angle of zero or more",
+        EndAngle::StartTransition => "the coil's start transition must be an angle of zero or more",
+        EndAngle::EndTransition => "the coil's end transition must be an angle of zero or more",
+        EndAngle::EndFlat => "the coil's flat end must be an angle of zero or more",
+    }
+    .to_owned())
+}
+
 /// The angles of the ends as [`CoilSpec::ends`] takes them (mitcad#3361):
 /// the start's flat part and transition, the end's transition and flat part
 /// (zero where there is none). Each is zero or more; a flat part is less
@@ -303,34 +328,31 @@ fn end_angles(
     value: &dyn Fn(ParamId) -> f64,
     spiral: bool,
 ) -> Result<[f64; 4], String> {
-    let angle = |id: ParamId, what: &str| {
-        let v = value(id);
-        if v >= 0.0 && v.is_finite() {
-            Ok(v)
-        } else {
-            Err(format!(
-                "the coil's {what} must be an angle of zero or more"
-            ))
-        }
-    };
+    let angle = |id: ParamId, which: EndAngle| end_angle(value(id), which);
     let mut ends = [0.0; 4];
     if let Some(e) = &def.start {
-        ends[0] = angle(e.flat_angle, "flat start")?;
-        ends[1] = angle(e.transition_angle, "start transition")?;
+        ends[0] = angle(e.flat_angle, EndAngle::StartFlat)?;
+        ends[1] = angle(e.transition_angle, EndAngle::StartTransition)?;
     }
     if let Some(e) = &def.end {
-        ends[2] = angle(e.transition_angle, "end transition")?;
-        ends[3] = angle(e.flat_angle, "flat end")?;
+        ends[2] = angle(e.transition_angle, EndAngle::EndTransition)?;
+        ends[3] = angle(e.flat_angle, EndAngle::EndFlat)?;
     }
     if spiral && ends.iter().any(|a| *a > 0.0) {
         return Err("a spiral coil has no flat ends".to_owned());
     }
-    for (flat, what) in [(ends[0], "flat start"), (ends[3], "flat end")] {
-        if flat >= std::f64::consts::TAU - 1e-12 {
-            return Err(format!(
-                "the coil's {what} must be less than a full turn, or the coil lies on itself"
-            ));
-        }
+    let full_turn = std::f64::consts::TAU - 1e-12;
+    if ends[0] >= full_turn {
+        return Err(
+            "the coil's flat start must be less than a full turn, or the coil lies on itself"
+                .to_owned(),
+        );
+    }
+    if ends[3] >= full_turn {
+        return Err(
+            "the coil's flat end must be less than a full turn, or the coil lies on itself"
+                .to_owned(),
+        );
     }
     Ok(ends)
 }

@@ -650,9 +650,9 @@ double length(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
-double area(const TopoDS_Shape& shape) {
+double area(const TopoDS_Shape& shape, const StopAsked& stop) {
   require(shape);
-  return surface_properties(shape, true).Mass();
+  return surface_properties(shape, true, stop).Mass();
 }
 
 double boundary_length(const TopoDS_Shape& shape) {

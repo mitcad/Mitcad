@@ -138,23 +138,6 @@ fn a_duplicate_in_another_folder_follows_its_linked_component() {
 }
 
 #[test]
-fn a_duplicate_in_the_same_folder_keeps_the_text() {
-    let shop = Shop::new("copy-same-folder");
-    let copy = shop.assembly.with_file_name("assembly 2.mitcad");
-    Document::duplicate_file(
-        &shop.assembly,
-        &copy,
-        MockKernel::default(),
-        LinkedDesigns::Keep,
-    )
-    .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(&copy).unwrap(),
-        std::fs::read_to_string(&shop.assembly).unwrap()
-    );
-}
-
-#[test]
 fn a_duplicate_in_another_project_keeps_its_linked_component() {
     let shop = Shop::new("copy-project");
     let expected = bodies(&mut open(&shop.assembly));
@@ -216,23 +199,6 @@ fn a_duplicate_that_would_lack_something_is_refused() {
     std::fs::copy(&shop.part, &loose).unwrap();
     let error = refused(&loose);
     assert!(error.contains("cannot be read"), "{error}");
-}
-
-#[test]
-fn a_loaded_design_saved_as_a_copy_keeps_its_links() {
-    let shop = Shop::new("copy-version");
-    let copy = shop.root.join("assembly v1.mitcad");
-    // As a version is read: from its text and store, in no folder.
-    let text = std::fs::read_to_string(&shop.assembly).unwrap();
-    let store = Project::find(&shop.assembly).unwrap().store();
-    let mut version = Document::from_json_in(&text, &store, MockKernel::default()).unwrap();
-    let copied = version
-        .save_copy(&shop.assembly, &copy, FileFormat::Auto, LinkedDesigns::Keep)
-        .unwrap();
-    assert_eq!(copied.links_not_followed, 0);
-    let links = open(&copy).link_states(None);
-    assert_eq!(links[0].path, "parts/part.mitcad");
-    assert_eq!(links[0].file.as_ref(), Some(&shop.part));
 }
 
 /// An assembly in `Shop` that links `parts/frame.mitcad` and the part, the

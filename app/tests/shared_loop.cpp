@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // sharedLoop (framework/SharedLoop.hpp, mitcad#6489): every item is taken
 // once, a loop ends while none of its helpers gets a thread, a helper that
-// starts after its loop has ended does nothing, and a task's exception
-// reaches the caller.
+// starts after its loop has ended does nothing, a task's exception reaches
+// the caller, and a process ends while a helper of its first loop is still
+// starting (mitcad#6402).
 #include "framework/SharedLoop.hpp"
 
 #include <atomic>
@@ -106,4 +107,12 @@ MITCAD_BUNDLED_TEST(shared_loop) {
   }
   std::printf("shared loop: ok\n");
   return 0;
+}
+
+// The process's first loop, and then its end at once: the helper is most
+// likely still starting while the exit functions run. That the process ends
+// is the check, by the test's time limit (on Windows it did not).
+MITCAD_BUNDLED_TEST(shared_loop_at_exit) {
+  CHECK(eachOnce(2, 1));
+  return failures == 0 ? 0 : 1;
 }

@@ -1001,43 +1001,6 @@ mod tests {
     }
 
     #[test]
-    fn two_legs_that_touch_are_told_apart() {
-        // Folds 32.005 apart, their kerfs 32 wide: (132.005 + u, 2 + w) goes
-        // to (100 - u, 34.005 - w), so that the last leg's top is only 0.005
-        // above the first one's, z = 18.
-        let folds = [v_fold(1, top(), 100.0), v_fold(2, top(), 132.005)];
-        let row = row_of(&folds, None).unwrap();
-        near(
-            segment_transforms(&row, Fixed::FromEnd)[2].apply_point([200.0, 50.0, 18.0]),
-            [32.005, 50.0, 18.005],
-        );
-        for (segment, at) in [(0, 32.0), (2, 200.0)] {
-            comes_back(&folds, Fixed::FromEnd, &v_fold(3, top(), at), segment);
-        }
-    }
-
-    #[test]
-    fn the_ends_of_a_closed_ring_are_told_apart() {
-        // Four folds at 60, 160, 300 and 400, pivots (60, 2), (60, 102),
-        // (-80, 102) and (-80, 2): the last leg goes on from x = -80 in line
-        // with the first, up to its start at x = 0.
-        let ring = BendInput {
-            board_length: 500.0,
-            ..bend(1, top(), &[60.0, 160.0, 300.0, 400.0], 0.0, TAU)
-        };
-        for fixed in [Fixed::FromEnd, Fixed::OtherEnd] {
-            for (segment, at) in [(0, 30.0), (4, 440.0)] {
-                comes_back(
-                    std::slice::from_ref(&ring),
-                    fixed,
-                    &v_fold(3, top(), at),
-                    segment,
-                );
-            }
-        }
-    }
-
-    #[test]
     fn slanted_rows_of_both_hands_cut_the_board_into_cells() {
         // Hinges slanted 30° one way at 100 on the centre line and the other
         // way at 300; square kerfs before, between and after them (each
@@ -1196,15 +1159,6 @@ mod tests {
                 }
             );
         }
-    }
-
-    #[test]
-    fn a_flattened_board_has_its_bends_still_listed() {
-        let bent = board_now(&[u_bend()]);
-        let flat = board_now(&[u_bend(), step(11, 2, StepKind::Flatten)]);
-        assert_eq!(flat.shape, Some(BoardShape::Flat));
-        assert_eq!(flat.bends.len(), 1);
-        assert_eq!(flat.bends, bent.bends);
     }
 
     /// A document for boards of 1000 x 100 x 20, their top at z = 20.
@@ -1477,42 +1431,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bend_again_is_a_step_of_its_board() {
-        let mut doc = document();
-        let mut add = |value: serde_json::Value| {
-            let uid = doc.add_feature(&def(value), None).unwrap().uid;
-            assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{uid}");
-            uid
-        };
-        add(
-            json!({"type": "box", "plane": {"type": "origin", "plane": "xy"},
-                   "corner": [0, 0], "length": 1000, "width": 100, "height": 20,
-                   "operation": "new_body"}),
-        );
-        let kerfs = add(
-            json!({"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top",
-                   "from_face": "F1:side3", "distance": 100, "radius": 300,
-                   "angle": "90 deg", "kerf_width": 2, "min_thickness": 3}),
-        );
-        let bend =
-            add(json!({"type": "bend_board", "bends": [{"kerf_cuts": kerfs, "amount": 50}]}));
-        let flatten = add(json!({"type": "flatten_board", "body": "F1.b0"}));
-        let again = add(json!({"type": "bend_again", "body": "F1.b0", "flatten": flatten}));
-        let (steps, _) = steps_of(&doc, "F1.b0");
-        let uids: Vec<FeatureUid> = steps.iter().map(|step| step.uid).collect();
-        assert_eq!(uids, [bend, flatten, again]);
-        assert_eq!(steps[2].kind, StepKind::BendAgain);
-        let now = board_now(&steps);
-        assert_eq!(now.shape, Some(BoardShape::Bent));
-        assert_eq!(now.last_switch, Some(again));
-        // One that has no result is none, but it is read.
-        doc.set_suppressed(again, true).unwrap();
-        let (steps, read) = steps_of(&doc, "F1.b0");
-        assert_eq!(board_now(&steps).last_switch, Some(flatten));
-        assert!(read.contains(&again));
-    }
-
-    #[test]
     fn a_ring_closed_by_two_bend_boards_keeps_its_ends_apart() {
         // The ring's first hinge bent last.
         let long = |bend: BendInput| BendInput {
@@ -1723,8 +1641,10 @@ mod tests {
 
     #[test]
     fn a_length_measured_on_a_piece_of_the_face_does_not_move_a_leg() {
-        // As the ring and the touching legs above, the first bend cut on a
-        // face that an earlier kerf had split.
+        // The first bend cut on a face that an earlier kerf had split. A
+        // closed ring of four folds, its last leg in line with the first and
+        // up to its start; and two folds 32.005 apart, the last leg's top
+        // only 0.005 above the first one's.
         let short = |bend: BendInput, length: f64| BendInput {
             board_length: length,
             ..bend

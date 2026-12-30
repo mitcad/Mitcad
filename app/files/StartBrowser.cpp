@@ -98,7 +98,10 @@ void saveRow(const Row& row) {
 QString viewKey() { return QStringLiteral("start/browseView"); }
 
 View loadView() {
-  return QSettings().value(viewKey()).toString() == QLatin1String("tree") ? View::Tree : View::Cards;
+  const QSettings settings;
+  return !settings.contains(viewKey()) || settings.value(viewKey()).toString() == QLatin1String("tree")
+             ? View::Tree
+             : View::Cards;
 }
 
 void saveView(View view) { QSettings().setValue(viewKey(), viewWord(view)); }
@@ -182,20 +185,37 @@ Card projectCard(const BrowserEntry& entry, const QStringList& pinned) {
   card.type = recent::typeText(entry.path);
   card.location = locationText(entry);
   card.key = entry.key();
+  card.inProject = true;
+  card.projectRoot = entry.root;
+  card.projectPath = entry.path;
+  if (entry.kind == BrowserEntry::Kind::File) {
+    card.kind = Card::Kind::File;
+    card.when = entry.file.modified;
+    return card; // only designs are pinned
+  }
   card.when = entry.design.modified.isValid()   ? entry.design.modified
               : entry.design.versionTime > 0 ? QDateTime::fromSecsSinceEpoch(entry.design.versionTime)
                                              : QDateTime();
   card.pinned = holdsPath(pinned, card.path);
-  card.inProject = true;
-  card.projectRoot = entry.root;
-  card.projectPath = entry.path;
   return card;
 }
 
-QVector<Card> placeCards(const QVector<BrowserEntry>& entries, const QStringList& pinned) {
+Card folderCard(const ProjectRow& project, const QString& projectKey, const QString& folder) {
+  Card card;
+  card.kind = Card::Kind::Folder;
+  card.path = cleaned(QDir(project.root).filePath(folder));
+  card.name = lastPart(folder);
+  card.key = placeKey(projectKey, folder);
+  card.inProject = true;
+  card.projectRoot = project.root;
+  card.projectPath = folder;
+  return card;
+}
+
+QVector<Card> placeCards(const QVector<BrowserEntry>& entries, const QStringList& pinned, bool withFiles) {
   QVector<Card> cards;
   for (const BrowserEntry& entry : entries) {
-    if (entry.kind == BrowserEntry::Kind::Design) {
+    if (entry.kind == BrowserEntry::Kind::Design || (withFiles && entry.kind == BrowserEntry::Kind::File)) {
       cards << projectCard(entry, pinned);
     }
   }
@@ -216,7 +236,7 @@ void findLocally(Card* card) {
   if (card == nullptr || card->missing || card->path.isEmpty()) {
     return;
   }
-  if (card->preview.isEmpty()) {
+  if (card->preview.isEmpty() && card->kind == Card::Kind::Design) {
     const QString preview = recent::designPreviewPath(card->path);
     if (!preview.isEmpty() && QFileInfo(preview).isFile()) {
       card->preview = preview;
@@ -269,17 +289,25 @@ QString projectsLine(const QVector<ProjectRow>& projects) {
 QString placeLine(const QString& placeKey, const QVector<BrowserEntry>& entries) {
   int folders = 0;
   int designs = 0;
+  int files = 0;
   for (const BrowserEntry& entry : entries) {
-    if (entry.kind == BrowserEntry::Kind::Folder) {
+    switch (entry.kind) {
+    case BrowserEntry::Kind::Folder:
       ++folders;
-    } else {
+      break;
+    case BrowserEntry::Kind::Design:
       ++designs;
+      break;
+    case BrowserEntry::Kind::File:
+      ++files;
+      break;
     }
   }
-  return QStringLiteral("Start page place: %1 (%2 folders, %3 designs)")
+  return QStringLiteral("Start page place: %1 (%2 folders, %3 designs%4)")
       .arg(logname::file(placeKey))
       .arg(folders)
-      .arg(designs);
+      .arg(designs)
+      .arg(files > 0 ? QStringLiteral(", %1 files").arg(files) : QString());
 }
 
 QString searchLine(const QVector<Card>& cards) {
@@ -333,20 +361,29 @@ QString renamedDesignPath(const Card& card, const QString& typed) {
   return folder.isEmpty() ? name + kDesignSuffix : folder + QLatin1Char('/') + name + kDesignSuffix;
 }
 
-QString movedDesignPath(const Card& card, const QString& root, const QString& folder,
-                        const QVector<ProjectRow>& projects) {
+QString movedPath(const Card& card, const QString& root, const QString& folder, const QVector<ProjectRow>& projects) {
   if (!designEditable(card, projects) || !samePath(card.projectRoot, root) ||
       !placeExists(projects, {card.projectRoot, folder})) {
     return {};
   }
   const ProjectRow* project = findProject(projects, card.projectRoot);
-  const bool listed = std::any_of(project->designs.cbegin(), project->designs.cend(),
-                                  [&card](const ProjectDesignRow& design) { return design.path == card.projectPath; });
-  if (!listed || card.projectPath.section(QLatin1Char('/'), 0, -2) == folder) {
+  const auto here = [&card](const auto& row) { return row.path == card.projectPath; };
+  bool listed = false;
+  switch (card.kind) {
+  case Card::Kind::Design:
+    listed = std::any_of(project->designs.cbegin(), project->designs.cend(), here);
+    break;
+  case Card::Kind::File:
+    listed = std::any_of(project->files.cbegin(), project->files.cend(), here);
+    break;
+  case Card::Kind::Folder:
+    listed = allFolders(*project).contains(card.projectPath);
+    break;
+  }
+  if (!listed || !movesInto(card.projectPath, card.kind == Card::Kind::Folder, folder)) {
     return {};
   }
-  const QString name = lastPart(card.projectPath);
-  return folder.isEmpty() ? name : folder + QLatin1Char('/') + name;
+  return joinPath(folder, lastPart(card.projectPath));
 }
 
 bool foldersEditable(const QString& root, const QVector<ProjectRow>& projects) {

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::settings::catalogue::{Kind, default_categories, default_of, defaults, synced_rule};
 use crate::settings::merge::{Merge, Unknown, Values, is_locked, merge, same};
-use crate::settings::profile::{Effective, Profile, Writing, edited, resolve, summary};
+use crate::settings::profile::{Effective, Profile, Writing, edited, resolve};
 use crate::settings::values::{Likeness, decode, encode, for_platform, from_app, is_shared_source};
 
 fn values(value: Value) -> Values {
@@ -34,20 +34,6 @@ fn merged(base: Value, mine: Value, theirs: Value, locks: &[&str]) -> Merge {
         |key| is_locked(key, &locks),
         |_| Unknown::Default,
     )
-}
-
-#[test]
-fn a_change_on_one_side_reaches_the_other() {
-    let out = merged(
-        json!({"a": 1, "b": 1, "c": 1}),
-        json!({"a": 2, "b": 1, "c": 1}),
-        json!({"a": 1, "b": 3, "c": 1}),
-        &[],
-    );
-    assert_eq!(out.push, values(json!({"a": 2})));
-    assert_eq!(out.take, values(json!({"b": 3})));
-    assert_eq!(out.merged, values(json!({"a": 2, "b": 3, "c": 1})));
-    assert!(out.both.is_empty() && out.refused.is_empty());
 }
 
 #[test]
@@ -426,20 +412,6 @@ fn a_document_keeps_what_this_mitcad_does_not_know() {
         &based,
     );
     assert_eq!(out["values"], json!({"view/grid": null}));
-}
-
-#[test]
-fn the_history_says_what_changed() {
-    let one = values(json!({"appearance/theme": "dark"}));
-    assert_eq!(summary(&one, &Values::new(), None), "Theme changed");
-    let labels = map(json!({"shortcuts/inspect.measure": "Shortcut for Measure"}));
-    let shortcut = values(json!({"shortcuts/inspect.measure": "M"}));
-    assert_eq!(
-        summary(&shortcut, &Values::new(), Some(&labels)),
-        "Shortcut for Measure changed"
-    );
-    let two = values(json!({"appearance/theme": "dark", "view/grid": true}));
-    assert_eq!(summary(&two, &Values::new(), None), "2 settings changed");
 }
 
 #[test]

@@ -17,10 +17,7 @@ the loft and the cylinder, kept to their natural ends, overlap (by up to
 BRepOffset_MakeOffset::SplitTurningEdges (new, called by MakeOffsetShape
 before the analysis, for the arc join without the complete intersection and
 not for a thickened shell) splits each edge between two faces left, of the
-same offset, at the points where it turns. The turns are the changes of sign
-of the angle between the faces' normals along the edge, found by bisection,
-where the faces are tangent; pieces that hardly leave tangency (a sine under
-0.01 at their middle) are left with the pieces beside them. The split is made
+same offset, at the points where it turns (TurnsOfEdge). The split is made
 in stand-ins of the faces (myFacePlanfaceMap, which IsPlanar uses for faces
 made planar): the initial shape is not changed, and the outside of a thick
 solid keeps its faces and whole edges. Each piece then has its own kind; at a
@@ -32,8 +29,7 @@ such an edge is offset as before.
 BRepOffset_Inter3d::TurnsByArc (new, after ConnexIntByArc) gives the section,
 at each turn, the vertex in which the tube closes: the two run on into each
 other tangentially, and the intersection in 2D missed that point or found it
-beside it. The section's end may stop short of the point by up to a hundredth
-of the offset, where the gap lies on both offsets.
+beside it.
 
 BRepOffset_Inter3d::SectionsAcrossTurns (new, called by TurnsByArc): with a
 thin wall that section is a flat sliver over the borders of both offsets,
@@ -46,13 +42,11 @@ without a tube are kept. Copies of the offsets are enlarged:
 BRepOffset_Tool::EnLargeFace changes the face it is given too, and the
 sections of that offset with others, found before, would lose their curves.
 
-GeomFill_CircularBlendFunc (the tube of the arc join) measured its angle at
-points chosen by the bend of its curves, on straight ones at the ends alone.
-A piece between two turns closes in a point at both: the angle was 0, the
-section got no span and one pole, and GetTolerance wrote beside its array (a
-double free; three joined bodies with a plate's straight side). A pipe closed
-at all those points is measured between its ends now, and GeomFill::GetShape
-gives a section one span at least.
+The tube of the arc join on a piece between two turns closes in a point at
+both ends: GeomFill::GetShape gives a section one span at least (the angle
+measured at the ends alone was 0, the section got one pole, and
+GeomFill_CircularBlendFunc::GetTolerance wrote beside its array: a double free
+with three joined bodies and a plate's straight side).
 
 BRepOffset_Inter3d::CuspTipsByArc (patch 5510) also takes a face that
 vanishes to a point at a vertex between faces it joins smoothly
@@ -62,6 +56,78 @@ cylinder's offset (0.66 mm at 5 mm), which cuts the tip off along an edge
 0.118 mm long; without it no loop of the four offsets there closed. Such a
 face may vanish at both its ends against the same face: each tip takes the
 edge of the intersection nearest to it.
+
+The limits (mitcad#7333), t the edge's tolerance and at least the confusion
+(1e-7), w the offset. What each is derived from, and the case of the port test
+on either side of it, where a body reaches it:
+
+- No least sine. The patch's first form left a piece whole whose faces are
+  under 0.01 apart in angle at its middle, a number of its own. Left whole, a
+  piece gets the join of the piece beside it, which is wrong however little it
+  leaves tangency: the offsets pass through each other. Each turn is taken now.
+  Cases: a rim that turns by a sine of 1e-6 and one of 1e-4, a middle that
+  goes past tangency for 0.12 mm of 60.
+- Where the turns are looked for. The sine of the angle is taken at 33 points,
+  and between them the least of it is searched (golden section), so that a
+  piece past a turn and back between two points is found: only one shorter
+  than the resolution of the edge's parameters (1e-9) is not, and its ends are
+  one point by the rule below. The search goes on to the edge's own ends. It
+  ended at the last point with a sine: where the crease fades out at a corner
+  the sine there is exactly zero, and a turn in the last 32nd of the edge was
+  missed. The edge stayed whole, and a wall of 3 mm was not built. Case: the
+  turn 0.35 mm before that corner, 20 mm of edge.
+- A change of sign is a turn where the offsets of both faces meet in one point:
+  the sine times w is within the confusion there. The bisection ends at the
+  zero itself (under 1e-13) where the faces are smooth. It is more only
+  where the normals jump at a knot of a face, through tangency from one side to
+  the other, and there by the size of the jump. No body has a jump that the
+  confusion divides: one of 1e-7 over w is under what the modeller tells from
+  a smooth joint. The number is the confusion's, not a choice.
+- Two turns, or a turn and the edge's end, within 2 t are one point: the
+  vertices put there, with the tolerance t each, are the same one to the
+  modeller. The piece between goes with those beside it.
+- A turn beside an end of the edge, two cases by the sine at the end:
+  - The offsets do not meet in one point at the end (the sine there times w is
+    over the confusion). A stitched edge's faces meet within t only, so the
+    crease is known to t over the sine of the angle, and the turn may be the
+    end's, moved. It is where the largest sine between the two times the way
+    between them is within t. Cases: a block's edge that turns 1.2 mm before
+    its end, that product 0.0072, with a tolerance of 0.0076 (left with the
+    end) and of 0.0068 (split).
+  - They do (a crease that fades out at a corner): the end has a tangency of
+    its own, and a turn beside it is another. It is left out only where the
+    offsets do not show it: the largest sine between the two, times w or the
+    way if that is longer, is within the confusion. The piece between then
+    passes by the offsets as one point does. Cases: a turn 0.13 mm before the
+    corner where the crease fades out (left) and one 0.21 mm before it (split);
+    on faces 0.0002 apart, 1 and 5 mm before it (split: the tolerance does not
+    count here, which had left the turn 1 mm before it).
+- An end of the edge that lies in the wall of a third face, nearer to it than
+  its offset, both offsets of the faces from the turn to the end: nothing of
+  it is left in the result, and the edge is not split there. Cases: a turn 1.2
+  mm from the block's corner, shelled 1 (split) and 2 (in the side's wall).
+- An edge along which the analysis takes the faces for tangent all the way
+  (ChFi3d::IsTangentFaces) is not split: none of its pieces would have a kind.
+- A piece that a turn was left in has the kind of the largest angle along it
+  (myTurnKinds), and not that at its middle, which may lie in the part left.
+- The section's end and the tube's point (TurnsByArc). The offsets part so
+  slowly beside a turn that the walk along them ends before the tangency
+  (0.0054 mm on the port test's cone shelled 2 outside). The patch's first form
+  widened the point's vertex over the gap, up to a hundredth of the wall, a
+  number of its own. There is no limit on the gap now: where both offsets lie
+  on each other all along it, within the tolerance of the section or the
+  point, any line there is their section, however long it is, and the section
+  is computed again on to the point (BRepOffset_Tool::SectionOnToTouch, with
+  patch 6146's ExactPiece), and on to the one at its other end where the edge
+  turns there too. Where they do not, or it cannot be computed, the section was
+  not found and is not joined: none of the turns of the lab's cases for this
+  patch and 7333 gets there. A section within that tolerance of the point ends
+  in it. The tolerance is the edge's own, not a choice.
+  Case: that cone; its widest vertex is 0.00003 mm, and was the gap.
+- The angle of 0.001 under which GeomFill_CircularBlendFunc took a tube for
+  closed and measured it between its ends is gone: patch 5367 takes 21 points
+  along such a pipe (Discret), and what is measured no longer decides whether
+  the section has a span.
 
 With MITCAD_TRACE_OFFSET_CREASE set, the turns are said on the standard
 error.
@@ -86,39 +152,8 @@ index 4e4c8e00..2614d51a 100644
        NbPoles    = 2 * NbSpan + 1;
        NbKnots    = NbSpan + 1;
        Degree     = 2;
-diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_CircularBlendFunc.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_CircularBlendFunc.cxx
-index f1e8badc..b183097c 100644
---- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_CircularBlendFunc.cxx
-+++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_CircularBlendFunc.cxx
-@@ -123,6 +123,26 @@ GeomFill_CircularBlendFunc::GeomFill_CircularBlendFunc(const occ::handle<Adaptor
-   // Estimations numeriques
-   Discret();
- 
-+  // (mitcad#6761) The angle was measured at points chosen by the bend of the
-+  // curves: on straight ones at their two ends alone. Where the pipe closes
-+  // in a point at both, it was 0 there, and the section got no span and one
-+  // pole. Such a pipe is measured between its ends.
-+  if (maxang < 1.e-3)
-+  {
-+    constexpr int aNbBetween = 32;
-+    const double  aTFirst = myPath->FirstParameter(), aTLast = myPath->LastParameter();
-+    for (int i = 1; i < aNbBetween; ++i)
-+    {
-+      const double aT = aTFirst + (aTLast - aTFirst) * i / aNbBetween;
-+      const gp_Pnt aCenter = myPath->Value(aT);
-+      const gp_Vec aN1(myCurve1->Value(aT), aCenter), aN2(myCurve2->Value(aT), aCenter);
-+      if (aN1.Magnitude() > gp::Resolution() && aN2.Magnitude() > gp::Resolution())
-+      {
-+        maxang = std::max(maxang, aN1.Angle(aN2));
-+      }
-+    }
-+  }
-+
-   // Type de convertion ?
-   if (Polynomial)
-   {
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
-index 68721e27..6fbd3abb 100644
+index 77abed2f..3c43b27b 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 @@ -29,6 +29,7 @@
@@ -153,7 +188,7 @@ index 68721e27..6fbd3abb 100644
  #include <cmath>
  #include <utility>
  #include <vector>
-@@ -1281,6 +1286,44 @@ static bool PutTipVertex(const occ::handle<BRepAlgo_AsDes>& theAsDes,
+@@ -1376,6 +1381,44 @@ static bool PutTipVertex(const occ::handle<BRepAlgo_AsDes>& theAsDes,
    return true;
  }
  
@@ -198,7 +233,7 @@ index 68721e27..6fbd3abb 100644
  //=======================================================================
  // function : CuspTipsByArc
  // purpose  : (mitcad#5510) The arc join's offsets at the tip of a cusp:
-@@ -1303,6 +1346,10 @@ static bool PutTipVertex(const occ::handle<BRepAlgo_AsDes>& theAsDes,
+@@ -1398,6 +1441,10 @@ static bool PutTipVertex(const occ::handle<BRepAlgo_AsDes>& theAsDes,
  //            the sections only touch the new edge and the offsets of
  //            theFS's edges there, tangentially, which the 2D intersection
  //            misses or finds a little apart.
@@ -209,7 +244,7 @@ index 68721e27..6fbd3abb 100644
  //=======================================================================
  void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
                                         const BRepOffset_Analyse& theAnalyse,
-@@ -1345,6 +1392,9 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1440,6 +1487,9 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
        pL->Append(k == 0 ? theE2 : theE1);
      }
    };
@@ -219,7 +254,7 @@ index 68721e27..6fbd3abb 100644
    for (int iV = 1; iV <= aVF.Extent(); ++iV)
    {
      const TopoDS_Vertex& aV = TopoDS::Vertex(aVF.FindKey(iV));
-@@ -1357,7 +1407,12 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1452,7 +1502,12 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
      for (NCollection_List<TopoDS_Shape>::Iterator itS(aLF); itS.More(); itS.Next())
      {
        const TopoDS_Shape& aFS = itS.Value();
@@ -233,7 +268,7 @@ index 68721e27..6fbd3abb 100644
        {
          continue;
        }
-@@ -1365,13 +1420,21 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1460,13 +1515,21 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
        {
          const TopoDS_Shape& aFA = itA.Value();
          if (aFA.IsSame(aFS) || !theInitOffsetFace.HasImage(aFA) || !StepPair(aFS, aFA)
@@ -257,7 +292,7 @@ index 68721e27..6fbd3abb 100644
          {
            continue;
          }
-@@ -1412,6 +1475,13 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1507,6 +1570,13 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
          {
            continue;
          }
@@ -271,7 +306,7 @@ index 68721e27..6fbd3abb 100644
          NCollection_List<TopoDS_Shape> aLInt1, aLInt2;
          BRepOffset_Tool::Inter3D(aOFS, aOFA, aLInt1, aLInt2, mySide, aNullEdge, aNullFace, aNullFace);
          // The edge of the intersection running from the one side to the
-@@ -1421,6 +1491,7 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1516,6 +1586,7 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
          TopoDS_Edge   aTipSmooth[2], aTipSec[2];
          bool          aSecAtFirst[2] = {false, false};
          bool          aAmbiguous     = false;
@@ -279,7 +314,7 @@ index 68721e27..6fbd3abb 100644
          for (NCollection_List<TopoDS_Shape>::Iterator it1(aLInt1), it2(aLInt2); it1.More() && it2.More();
               it1.Next(), it2.Next())
          {
-@@ -1433,6 +1504,11 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1528,6 +1599,11 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
            }
            const gp_Pnt aNP[2] = {BRep_Tool::Pnt(aNV[0]), BRep_Tool::Pnt(aNV[1])};
            const double aLen   = aNP[0].Distance(aNP[1]);
@@ -291,7 +326,7 @@ index 68721e27..6fbd3abb 100644
            if (aLen <= Precision::Confusion())
            {
              continue;
-@@ -1473,12 +1549,24 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1568,12 +1644,24 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
              {
                continue;
              }
@@ -319,7 +354,7 @@ index 68721e27..6fbd3abb 100644
              aKept2 = it2.Value();
              for (int k = 0; k < 2; ++k)
              {
-@@ -1520,6 +1608,18 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1615,6 +1703,18 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
          aL1.Append(aKept1);
          aL2.Append(aKept2);
          Store(aOFS, aOFA, aL1, aL2);
@@ -338,15 +373,32 @@ index 68721e27..6fbd3abb 100644
          for (int k = 0; k < 2; ++k)
          {
            aGiven(aTipSmooth[k], aTipSec[k]);
-@@ -1531,6 +1631,318 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1626,6 +1726,471 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
    }
  }
  
-+//! (mitcad#6761) The distance of theP from theF's surface.
-+static double PointToSurface(const gp_Pnt& theP, const TopoDS_Face& theF)
++//! (mitcad#6761) How far the surfaces of theF1 and theF2 are apart along the
++//! straight way from theP to theQ: the largest distance between the points of
++//! both nearest to it, at its quarters. Infinite where one has none.
++static double SurfacesApartAlong(const gp_Pnt&      theP,
++                                 const gp_Pnt&      theQ,
++                                 const TopoDS_Face& theF1,
++                                 const TopoDS_Face& theF2)
 +{
-+  GeomAPI_ProjectPointOnSurf aOn(theP, BRep_Tool::Surface(theF));
-+  return aOn.IsDone() && aOn.NbPoints() > 0 ? aOn.LowerDistance() : RealLast();
++  const occ::handle<Geom_Surface> aS1  = BRep_Tool::Surface(theF1);
++  const occ::handle<Geom_Surface> aS2  = BRep_Tool::Surface(theF2);
++  double                          aMax = 0.;
++  for (int i = 0; i <= 4; ++i)
++  {
++    const gp_Pnt               aP(theP.XYZ() + 0.25 * i * (theQ.XYZ() - theP.XYZ()));
++    GeomAPI_ProjectPointOnSurf aOn1(aP, aS1), aOn2(aP, aS2);
++    if (!aOn1.IsDone() || aOn1.NbPoints() == 0 || !aOn2.IsDone() || aOn2.NbPoints() == 0)
++    {
++      return RealLast();
++    }
++    aMax = std::max(aMax, aOn1.NearestPoint().Distance(aOn2.NearestPoint()));
++  }
++  return aMax;
 +}
 +
 +//=======================================================================
@@ -393,10 +445,12 @@ index 68721e27..6fbd3abb 100644
 +    const TopoDS_Face              aOF1 = TopoDS::Face(theInitOffsetFace.Image(aF1).First());
 +    const TopoDS_Face              aOF2 = TopoDS::Face(theInitOffsetFace.Image(aF2).First());
 +    NCollection_List<TopoDS_Shape> aLE;
-+    if (myAsDes->HasDescendant(aOF1) && myAsDes->HasDescendant(aOF2) && myAsDes->HasCommonDescendant(aOF1, aOF2, aLE)
-+        && !aLE.IsEmpty())
++    if (myAsDes->HasDescendant(aOF1) && myAsDes->HasDescendant(aOF2))
 +    {
-+      // (found, or got here with another edge of the two faces)
++      myAsDes->HasCommonDescendant(aOF1, aOF2, aLE);
++    }
++    if (!aLE.IsEmpty() && !BRep_Tool::IsClosed(aE))
++    {
 +      continue;
 +    }
 +    // (Copies of the offsets are enlarged: EnLargeFace gives the face it is
@@ -481,6 +535,35 @@ index 68721e27..6fbd3abb 100644
 +      {
 +        continue;
 +      }
++      if (!aLE.IsEmpty())
++      {
++        // For a closed crease, a section already found on one side of the
++        // seam can leave the other side missing. Add only a continuation
++        // that meets the existing section at exactly one end.
++        bool joinsFirst = false;
++        bool joinsLast = false;
++        bool covered = false;
++        const gp_Pnt aStart = aC->Value(aCF), aEnd = aC->Value(aCL);
++        for (NCollection_List<TopoDS_Shape>::Iterator aOld(aLE); aOld.More(); aOld.Next())
++        {
++          const TopoDS_Edge anOldEdge = TopoDS::Edge(aOld.Value());
++          double anOF = 0., anOL = 0.;
++          const auto anOldCurve = BRep_Tool::Curve(anOldEdge, anOF, anOL);
++          if (anOldCurve.IsNull())
++          {
++            continue;
++          }
++          const double aTol = std::max({10. * Precision::Confusion(), BRep_Tool::Tolerance(anOldEdge), BRep_Tool::Tolerance(aNE)});
++          const gp_Pnt anOldStart = anOldCurve->Value(anOF), anOldEnd = anOldCurve->Value(anOL);
++          joinsFirst = joinsFirst || std::min(aStart.Distance(anOldStart), aStart.Distance(anOldEnd)) <= aTol;
++          joinsLast = joinsLast || std::min(aEnd.Distance(anOldStart), aEnd.Distance(anOldEnd)) <= aTol;
++          covered = covered || PointToEdge(aPM, anOldEdge) <= aTol;
++        }
++        if (joinsFirst == joinsLast || covered)
++        {
++          continue;
++        }
++      }
 +      // (the offsets themselves, not enlarged, carry it)
 +      BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aNE, aOF1);
 +      BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aNE, aOF2);
@@ -496,6 +579,68 @@ index 68721e27..6fbd3abb 100644
 +}
 +
 +//=======================================================================
++// function : ReplaceSection
++// purpose  : (mitcad#7333) theNew in the place of theOld, a section stored.
++//=======================================================================
++void BRepOffset_Inter3d::ReplaceSection(const TopoDS_Edge& theOld, const TopoDS_Edge& theNew)
++{
++  myAsDes->Replace(theOld, theNew);
++  const int aIndex = myNewEdges.FindIndex(theOld);
++  if (aIndex > 0)
++  {
++    myNewEdges.Substitute(aIndex, theNew);
++  }
++  // the meetings given to it at its other end
++  if (myGivenMeetings.IsBound(theOld))
++  {
++    const NCollection_List<TopoDS_Shape> aWith = myGivenMeetings.Find(theOld);
++    myGivenMeetings.UnBind(theOld);
++    myGivenMeetings.Bind(theNew, aWith);
++    for (NCollection_List<TopoDS_Shape>::Iterator it(aWith); it.More(); it.Next())
++    {
++      NCollection_List<TopoDS_Shape>* pL = myGivenMeetings.ChangeSeek(it.Value());
++      if (pL == nullptr)
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itL(*pL); itL.More(); itL.Next())
++      {
++        if (itL.Value().IsSame(theOld))
++        {
++          itL.ChangeValue() = theNew.Oriented(itL.Value().Orientation());
++        }
++      }
++    }
++  }
++}
++
++//! (mitcad#7333) The point the tube theOT closes in at the offset of theP, a
++//! turn of the edge it runs along: the vertex of its degenerated edge there.
++//! Null where it closes in none.
++static TopoDS_Vertex TubePointAt(const TopoDS_Shape& theOT, const gp_Pnt& theP)
++{
++  TopoDS_Vertex aVT;
++  double        aDT = RealLast();
++  for (TopExp_Explorer aExp(theOT, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    TopoDS_Vertex      aE1, aE2;
++    TopExp::Vertices(aE, aE1, aE2);
++    if (!BRep_Tool::Degenerated(aE) || aE1.IsNull() || !aE1.IsSame(aE2))
++    {
++      continue;
++    }
++    const double aD = BRep_Tool::Pnt(aE1).Distance(theP);
++    if (aD < aDT)
++    {
++      aDT = aD;
++      aVT = aE1;
++    }
++  }
++  return aVT;
++}
++
++//=======================================================================
 +// function : TurnsByArc
 +// purpose  : (mitcad#6761) At a vertex where an edge was split as it turns
 +//            from concave to convex, the offsets of its two faces are
@@ -505,8 +650,9 @@ index 68721e27..6fbd3abb 100644
 +//            The 2D intersection missed that point or found it a micron or
 +//            more off, by the thickness (a thin wall's section may stop some
 +//            microns short of it, SectionsAcrossTurns). The vertex is given
-+//            to the section, kept whole from there; the tube's edges end in it
-+//            already.
++//            to the section, computed on to it (BRepOffset_Tool::
++//            SectionOnToTouch) and kept whole from there; the tube's edges end
++//            in it already.
 +//=======================================================================
 +void BRepOffset_Inter3d::TurnsByArc(
 +  const NCollection_List<TopoDS_Shape>&                                                             theTurns,
@@ -524,13 +670,17 @@ index 68721e27..6fbd3abb 100644
 +    {
 +      continue;
 +    }
-+    // the part with a tube
-+    TopoDS_Edge aET;
++    // the part with a tube, and the one without
++    TopoDS_Edge aET, aEN;
 +    for (NCollection_List<TopoDS_Shape>::Iterator itE(theAnalyse.Ancestors(aV)); itE.More(); itE.Next())
 +    {
 +      if (theInitOffsetFace.HasImage(itE.Value()))
 +      {
 +        aET = TopoDS::Edge(itE.Value());
++      }
++      else
++      {
++        aEN = TopoDS::Edge(itE.Value());
 +      }
 +    }
 +    if (aET.IsNull() || theAnalyse.Ancestors(aET).Extent() != 2)
@@ -551,25 +701,8 @@ index 68721e27..6fbd3abb 100644
 +      continue;
 +    }
 +    // the point the tube closes in there
-+    const gp_Pnt  aPV = BRep_Tool::Pnt(TopoDS::Vertex(aV));
-+    TopoDS_Vertex aVT;
-+    double        aDT = RealLast();
-+    for (TopExp_Explorer aExp(aOT, TopAbs_EDGE); aExp.More(); aExp.Next())
-+    {
-+      const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
-+      TopoDS_Vertex      aE1, aE2;
-+      TopExp::Vertices(aE, aE1, aE2);
-+      if (!BRep_Tool::Degenerated(aE) || aE1.IsNull() || !aE1.IsSame(aE2))
-+      {
-+        continue;
-+      }
-+      const double aD = BRep_Tool::Pnt(aE1).Distance(aPV);
-+      if (aD < aDT)
-+      {
-+        aDT = aD;
-+        aVT = aE1;
-+      }
-+    }
++    const gp_Pnt        aPV = BRep_Tool::Pnt(TopoDS::Vertex(aV));
++    const TopoDS_Vertex aVT = TubePointAt(aOT, aPV);
 +    if (aVT.IsNull())
 +    {
 +      if (isTraced)
@@ -587,13 +720,9 @@ index 68721e27..6fbd3abb 100644
 +      aOn2.Add(it.Value());
 +    }
 +    TopoDS_Edge aSec;
++    gp_Pnt      aPSec;
 +    bool        isAtFirst = false;
-+    // (Near the tangency the offsets are nearer to each other than the
-+    // intersection's tolerance, and the section may stop short of the point:
-+    // up to a hundredth of the offset is taken where the gap, straight, lies
-+    // on both offsets.)
-+    const double aSure = 10. * BRep_Tool::Tolerance(aVT);
-+    double       aDS   = std::max(aSure, 1.e-2 * aDT);
++    double      aDS       = RealLast();
 +    for (NCollection_List<TopoDS_Shape>::Iterator it(myAsDes->Descendant(aOF1)); it.More(); it.Next())
 +    {
 +      const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
@@ -608,17 +737,76 @@ index 68721e27..6fbd3abb 100644
 +      const double aDE = std::min(aD1, aD2);
 +      if (aDE < aDS)
 +      {
-+        const gp_Pnt aPE = aC->Value(aD1 <= aD2 ? aF : aL);
-+        const gp_Pnt aPG(0.5 * (aPE.XYZ() + aPT.XYZ()));
-+        if (aDE > aSure
-+            && std::max(PointToSurface(aPG, TopoDS::Face(aOF1)), PointToSurface(aPG, TopoDS::Face(aOF2)))
-+                 > 10. * Precision::Confusion())
-+        {
-+          continue;
-+        }
 +        aDS       = aDE;
 +        aSec      = aE;
 +        isAtFirst = aD1 <= aD2;
++        aPSec     = aC->Value(isAtFirst ? aF : aL);
++      }
++    }
++    // (Near the tangency the offsets are nearer to each other than the
++    // section's tolerance, where the intersection cannot tell them apart, and
++    // the section may stop short of the point. Where they lie on each other
++    // within that tolerance all along the gap, any line there is their
++    // section: it is computed on to the point, however long the gap is, along
++    // the part of the edge that has it.)
++    if (!aSec.IsNull())
++    {
++      const double aApart = SurfacesApartAlong(aPSec, aPT, TopoDS::Face(aOF1), TopoDS::Face(aOF2));
++      const double aTolV  = std::max(BRep_Tool::Tolerance(aSec), BRep_Tool::Tolerance(aVT));
++      TopoDS_Edge  aOnTo;
++      if (aApart <= aTolV && aDS > aTolV && !aEN.IsNull())
++      {
++        double                        aF = 0., aL = 0.;
++        const occ::handle<Geom_Curve> aC   = BRep_Tool::Curve(aSec, aF, aL);
++        const gp_Pnt                  aMid = aC->Value(0.5 * (aF + aL));
++        if (PointToEdge(aMid, aEN) < PointToEdge(aMid, aET))
++        {
++          const NCollection_List<TopoDS_Shape> aOnIt =
++            myAsDes->HasDescendant(aSec) ? myAsDes->Descendant(aSec) : NCollection_List<TopoDS_Shape>();
++          // (the part's other end may be a turn too, the section short of it
++          // as well)
++          TopoDS_Vertex aFar;
++          TopoDS_Vertex aEV[2];
++          TopExp::Vertices(aEN, aEV[0], aEV[1]);
++          const TopoDS_Vertex& aV2 = aV.IsSame(aEV[0]) ? aEV[1] : aEV[0];
++          bool                 isTurn = false;
++          for (NCollection_List<TopoDS_Shape>::Iterator itT(theTurns); itT.More(); itT.Next())
++          {
++            isTurn = isTurn || itT.Value().IsSame(aV2);
++          }
++          if (isTurn && theAnalyse.HasAncestor(aV2))
++          {
++            for (NCollection_List<TopoDS_Shape>::Iterator itE(theAnalyse.Ancestors(aV2)); itE.More(); itE.Next())
++            {
++              if (theInitOffsetFace.HasImage(itE.Value()))
++              {
++                aFar = TubePointAt(theInitOffsetFace.Image(itE.Value()).First(), BRep_Tool::Pnt(aV2));
++              }
++            }
++          }
++          if (!aFar.IsNull()
++              && SurfacesApartAlong(aC->Value(isAtFirst ? aL : aF), BRep_Tool::Pnt(aFar), TopoDS::Face(aOF1), TopoDS::Face(aOF2))
++                   > aTolV)
++          {
++            aFar.Nullify();
++          }
++          aOnTo =
++            BRepOffset_Tool::SectionOnToTouch(aSec, TopoDS::Face(aOF1), TopoDS::Face(aOF2), aVT, aFar, isAtFirst, aOnIt);
++        }
++      }
++      if (isTraced)
++      {
++        std::fprintf(stderr, "offset crease: the nearest section ends %.3g off, the offsets %.3g apart along the gap (its tolerance %.3g)%s\n",
++                     aDS, aApart, aTolV, aOnTo.IsNull() ? "" : ", computed on to it");
++      }
++      if (!aOnTo.IsNull())
++      {
++        ReplaceSection(aSec, aOnTo);
++        aSec = aOnTo;
++      }
++      else if (aApart > aTolV || aDS > aTolV)
++      {
++        aSec.Nullify();
 +      }
 +    }
 +    if (isTraced)
@@ -658,10 +846,10 @@ index 68721e27..6fbd3abb 100644
  // function : OrientationIn
  // purpose  : The orientation of the edge among the descendants of the
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
-index 03e72ca9..83b3f272 100644
+index 84d6c800..894561f8 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
-@@ -277,14 +277,40 @@ public:
+@@ -292,14 +292,44 @@ public:
                                       const BRepOffset_Analyse& theAnalyse,
                                       const BRepAlgo_Image&     theInitOffsetFace);
  
@@ -701,11 +889,15 @@ index 03e72ca9..83b3f272 100644
 +    const BRepOffset_Analyse&                                                                         theAnalyse,
 +    const BRepAlgo_Image& theInitOffsetFace);
 +
++  //! (mitcad#7333) Puts theNew in the place of theOld, a section stored
++  //! before, with the faces and vertices it has and the meetings given to it.
++  Standard_EXPORT void ReplaceSection(const TopoDS_Edge& theOld, const TopoDS_Edge& theNew);
++
  private:
    occ::handle<BRepAlgo_AsDes>                                   myAsDes;
    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myTouched;
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
-index 65bbde14..966c9e1c 100644
+index 3b2c0f1d..61b18e62 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
 @@ -120,6 +120,7 @@
@@ -716,7 +908,25 @@ index 65bbde14..966c9e1c 100644
  #include <cstdio>
  #include <utility>
  #include <vector>
-@@ -3530,6 +3531,15 @@ void BRepOffset_MakeOffset::Clear()
+@@ -338,6 +339,12 @@ static bool TrimEdges(
+ 
+ static void AppendToList(NCollection_List<TopoDS_Shape>& theL, const TopoDS_Shape& theS);
+ 
++static bool SignedCrease(const TopoDS_Edge& theE,
++                         const TopoDS_Face& theF1,
++                         const TopoDS_Face& theF2,
++                         const double       theT,
++                         double&            theSine);
++
+ static void FindVanishingFaces(
+   const TopoDS_Shape&                                                       theShape,
+   const BRepOffset_Analyse&                                                 theAnalyse,
+@@ -3615,9 +3622,20 @@ void BRepOffset_MakeOffset::Clear()
+   myCapSections.Clear();
+   // (the faces whose offsets lie past a cap, mitcad#4431)
+   myFacesPastCaps.Clear();
++  // (the kinds of the edges with a turn left in them, mitcad#7333)
++  myTurnKinds.Clear();
    // (the caps met smoothly along some edges, mitcad#6287)
    myMixedCapEdges.Clear();
    myMixedCorners.Clear();
@@ -732,10 +942,11 @@ index 65bbde14..966c9e1c 100644
  }
  
  //=================================================================================================
-@@ -4214,9 +4224,23 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+@@ -4302,9 +4320,24 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
    myDone = false;
    //
  
++  myTurnKinds.Clear();
 +  // (the stand-ins of an earlier run, mitcad#6761)
 +  for (NCollection_List<TopoDS_Shape>::Iterator aItT(myTurnFaces); aItT.More(); aItT.Next())
 +  {
@@ -756,7 +967,31 @@ index 65bbde14..966c9e1c 100644
    SetFaces();
    SetFacesWithOffset();
  
-@@ -8013,6 +8037,297 @@ void BRepOffset_MakeOffset::ReplaceRoots()
+@@ -4390,6 +4423,23 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   if (myJoin == GeomAbs_Arc)
+   {
+     GiveSlightPiecesTheirKind(myFaceComp, myAnalyse);
++    // (mitcad#7333) an edge with a turn left in it: its own kind, not that of
++    // the slight piece its middle may lie in
++    for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator aItK(myTurnKinds); aItK.More();
++         aItK.Next())
++    {
++      const TopoDS_Edge&           aE    = TopoDS::Edge(aItK.Key());
++      const ChFiDS_TypeOfConcavity aKind = static_cast<ChFiDS_TypeOfConcavity>(aItK.Value());
++      if (!myAnalyse.HasAncestor(aE) || myAnalyse.Type(aE).IsEmpty())
++      {
++        continue;
++      }
++      const ChFiDS_TypeOfConcavity aTaken = myAnalyse.Type(aE).First().Type();
++      if (aTaken != aKind && (aTaken == ChFiDS_Convex || aTaken == ChFiDS_Concave))
++      {
++        myAnalyse.SetType(aE, aKind);
++      }
++    }
+   }
+   TopExp_Explorer anEExp(myFaceComp, TopAbs_EDGE);
+   for (; anEExp.More(); anEExp.Next())
+@@ -8237,6 +8287,525 @@ void BRepOffset_MakeOffset::ReplaceRoots()
    }
  }
  
@@ -815,22 +1050,30 @@ index 65bbde14..966c9e1c 100644
 +// function : TurnsOfEdge
 +// purpose  : (mitcad#6761) The parameters inside <theE> where it turns from
 +//            concave to convex or back between <theF1> and <theF2>, tangent
-+//            there: found between samples by bisection. Only turns between
-+//            pieces that stand at an angle at their middle, where the
-+//            analysis takes a piece's kind, are given: an edge that waves
-+//            about tangency within that angle is left whole.
++//            there: found between samples by bisection. Turns that no offset
++//            shows are left out: at an end of the edge that lies in the wall
++//            of another face as far as past the turn (theVanishes: from a
++//            parameter to the edge's first or last end); beside an end where
++//            the faces are tangent, a turn that is that end's own; and two
++//            that are one point. Where one is, <theIsLeft>. <theFrom>,
++//            <theTo>: the range of the edge without ends in a wall.
 +//=======================================================================
-+static void TurnsOfEdge(const TopoDS_Edge& theE,
-+                        const TopoDS_Face& theF1,
-+                        const TopoDS_Face& theF2,
-+                        std::vector<double>& theTurns)
++template <class Vanishes>
++static void TurnsOfEdge(const TopoDS_Edge&   theE,
++                        const TopoDS_Face&   theF1,
++                        const TopoDS_Face&   theF2,
++                        const double         theOffset,
++                        const bool           theIsClosed,
++                        const Vanishes&      theVanishes,
++                        const bool           theIsTraced,
++                        std::vector<double>& theTurns,
++                        double&              theFrom,
++                        double&              theTo,
++                        bool&                theIsLeft)
 +{
 +  theTurns.clear();
-+  // The least sine of the angle at the middle of a piece: the offsets of its
-+  // faces, kept to their natural ends, would overlap by that part of the
-+  // offset.
-+  constexpr double THE_LEAST_SINE = 1.e-2;
-+  constexpr int    THE_NB_SAMPLES = 32;
++  theIsLeft                    = false;
++  constexpr int THE_NB_SAMPLES = 32;
 +
 +  const BRepAdaptor_Surface aS1(theF1, false), aS2(theF2, false);
 +  if (aS1.GetType() == GeomAbs_Plane && aS2.GetType() == GeomAbs_Plane)
@@ -854,15 +1097,71 @@ index 65bbde14..966c9e1c 100644
 +  const auto aTurnAt = [&](const double theT, double& theSin, double& theDot) {
 +    return TurnOfCrease(aCurve, aC1, aC2, aS1, aS2, isRev1, isRev2, theT, theSin, theDot);
 +  };
-+  double aPrevT = aF, aPrevSin = 0.;
++  theFrom = aF;
++  theTo   = aL;
++  // The sine along the edge.
++  std::vector<std::pair<double, double>> aSines;
 +  for (int i = 0; i <= THE_NB_SAMPLES; ++i)
 +  {
 +    const double aT = aF + (aL - aF) * i / THE_NB_SAMPLES;
 +    double       aSin = 0., aDot = 0.;
-+    if (!aTurnAt(aT, aSin, aDot) || aSin == 0.)
++    if (aTurnAt(aT, aSin, aDot) && aSin != 0.)
++    {
++      aSines.emplace_back(aT, aSin);
++    }
++  }
++  // Where it comes nearest to zero between two samples it may go past it and
++  // come back, two turns nearer to each other than the samples: the least of
++  // it there (golden section, ended at the first point past zero). Up to the
++  // edge's own ends: a sample that is zero, as at a corner where the crease
++  // fades out, is not among them, and a turn beside it would be missed.
++  const std::size_t aNbSines = aSines.size();
++  for (std::size_t i = 0; i < aNbSines; ++i)
++  {
++    const std::pair<double, double> aHere  = aSines[i];
++    const double                    aSide  = aHere.second > 0. ? 1. : -1.;
++    const double                    aLeast = aHere.second * aSide;
++    if ((i > 0 && aSines[i - 1].second * aSide < aLeast) || (i + 1 < aNbSines && aSines[i + 1].second * aSide < aLeast))
 +    {
 +      continue;
 +    }
++    double       aA    = i > 0 ? aSines[i - 1].first : aF;
++    double       aB    = i + 1 < aNbSines ? aSines[i + 1].first : aL;
++    const double aGold = 0.5 * (std::sqrt(5.) - 1.);
++    double       aT[2] = {aB - aGold * (aB - aA), aA + aGold * (aB - aA)};
++    double       aS[2] = {0., 0.}, aDot = 0.;
++    bool         isOn  = aTurnAt(aT[0], aS[0], aDot) && aTurnAt(aT[1], aS[1], aDot);
++    for (; isOn && aB - aA > Precision::PConfusion();)
++    {
++      const int aPast = aS[0] * aSide < 0. ? 0 : (aS[1] * aSide < 0. ? 1 : -1);
++      if (aPast >= 0)
++      {
++        aSines.emplace_back(aT[aPast], aS[aPast]);
++        break;
++      }
++      if (aS[0] * aSide <= aS[1] * aSide)
++      {
++        aB    = aT[1];
++        aT[1] = aT[0];
++        aS[1] = aS[0];
++        aT[0] = aB - aGold * (aB - aA);
++        isOn  = aTurnAt(aT[0], aS[0], aDot);
++      }
++      else
++      {
++        aA    = aT[0];
++        aT[0] = aT[1];
++        aS[0] = aS[1];
++        aT[1] = aA + aGold * (aB - aA);
++        isOn  = aTurnAt(aT[1], aS[1], aDot);
++      }
++    }
++  }
++  std::sort(aSines.begin(), aSines.end());
++  double aPrevT = aF, aPrevSin = 0.;
++  for (const std::pair<double, double>& aSine : aSines)
++  {
++    const double aT = aSine.first, aSin = aSine.second;
 +    if (aPrevSin != 0. && (aSin > 0.) != (aPrevSin > 0.))
 +    {
 +      double aA = aPrevT, aB = aT;
@@ -878,9 +1177,10 @@ index 65bbde14..966c9e1c 100644
 +      }
 +      const double aRoot = 0.5 * (aA + aB);
 +      double       aSR = 0., aDR = 0.;
-+      if (!aTurnAt(aRoot, aSR, aDR) || aDR <= 0. || std::abs(aSR) > 1.e-4)
++      if (!aTurnAt(aRoot, aSR, aDR) || aDR <= 0. || std::abs(aSR * theOffset) > Precision::Confusion())
 +      {
-+        // (the faces fold back there, or the normals jump: no tangency)
++        // (the faces fold back there, or the normals jump: the offsets at the
++        // turn, the sine times the offset apart, are not one point)
 +        return;
 +      }
 +      theTurns.push_back(aRoot);
@@ -888,32 +1188,113 @@ index 65bbde14..966c9e1c 100644
 +    aPrevT   = aT;
 +    aPrevSin = aSin;
 +  }
-+  // Pieces that hardly leave tangency go with the pieces beside them.
++  // The ends in another face's wall.
++  std::size_t aNbFirst = theTurns.size(), aNbLast = theTurns.size();
++  for (; !theIsClosed && aNbFirst > 0 && !theVanishes(theTurns[aNbFirst - 1], true); --aNbFirst)
++  {
++  }
++  for (; !theIsClosed && aNbLast > 0 && !theVanishes(theTurns[theTurns.size() - aNbLast], false); --aNbLast)
++  {
++  }
++  if (!theIsClosed && (aNbFirst > 0 || aNbLast > 0))
++  {
++    if (aNbFirst + aNbLast > theTurns.size())
++    {
++      // (nothing of the edge is left between them)
++      theTurns.clear();
++      return;
++    }
++    theIsLeft = true;
++    theFrom = aNbFirst > 0 ? theTurns[aNbFirst - 1] : aF;
++    theTo   = aNbLast > 0 ? theTurns[theTurns.size() - aNbLast] : aL;
++    theTurns.erase(theTurns.end() - static_cast<std::ptrdiff_t>(aNbLast), theTurns.end());
++    theTurns.erase(theTurns.begin(), theTurns.begin() + static_cast<std::ptrdiff_t>(aNbFirst));
++    if (theIsTraced)
++    {
++      std::fprintf(stderr, "offset crease: %d turns at the first and %d at the last end of an edge lie in another face's wall: left whole there\n",
++                   static_cast<int>(aNbFirst), static_cast<int>(aNbLast));
++    }
++  }
++  // The tolerance the vertices of the pieces get (SplitTurningEdges).
++  const double aTolV = std::max(BRep_Tool::Tolerance(theE), Precision::Confusion());
++  // An edge that ends where its faces are tangent (a crease that fades out at
++  // a corner) turns there. Its faces meet only within its tolerance, which
++  // moves that turn along the edge: the crease is known to the tolerance over
++  // the sine of the angle there. Where the faces are not tangent at the end, a
++  // turn beside it is that same one, moved, where that is more than the way
++  // between the two, by the largest sine there. Where they are (the offsets
++  // meet in one point there), the end has its own, and a turn beside it is
++  // another. It is left out only where the offsets do not show it: with the
++  // piece beside it, that between the two passes by the sine times the offset.
++  const auto isTurnOfEnd = [&](const double theT, const double theEnd) {
++    if (theIsClosed)
++    {
++      return false;
++    }
++    double aLargest = 0., aSin = 0.;
++    for (int k = 1; k <= 8; ++k)
++    {
++      double aDot = 0.;
++      if (!aTurnAt(theT + 0.125 * k * (theEnd - theT), aSin, aDot) || aDot <= 0.)
++      {
++        return false;
++      }
++      aLargest = std::max(aLargest, std::abs(aSin));
++    }
++    const double aWay   = aCurve.Value(theT).Distance(aCurve.Value(theEnd));
++    const double aBy    = std::abs(theOffset);
++    const bool   isOwn  = std::abs(aSin) * aBy <= Precision::Confusion(); // (the sine at the end)
++    const bool   isSame = isOwn ? aLargest * std::max(aWay, aBy) <= Precision::Confusion() : aLargest * aWay <= aTolV;
++    if (theIsTraced)
++    {
++      std::fprintf(stderr,
++                   "offset crease: a turn %.3g from the edge's end, the largest sine between them %.3g, %.3g at the "
++                   "end, the edge's tolerance %.3g: %s\n",
++                   aWay, aLargest, std::abs(aSin), aTolV, isSame ? "the end's own turn" : "a turn of its own");
++    }
++    return isSame;
++  };
++  while (!theTurns.empty() && theFrom == aF && isTurnOfEnd(theTurns.front(), aF))
++  {
++    theTurns.erase(theTurns.begin());
++    theIsLeft = true;
++  }
++  while (!theTurns.empty() && theTo == aL && isTurnOfEnd(theTurns.back(), aL))
++  {
++    theTurns.pop_back();
++    theIsLeft = true;
++  }
++  // Two turns, or a turn and the edge's end, that are one point (the vertices
++  // would be): the piece between goes with those beside it.
 +  for (bool isChanged = true; isChanged && !theTurns.empty();)
 +  {
 +    isChanged = false;
-+    for (std::size_t i = 0; i <= theTurns.size(); ++i)
++    for (std::size_t i = theIsClosed ? 1 : 0; i <= theTurns.size() && !isChanged; ++i)
 +    {
-+      const double aA = i == 0 ? aF : theTurns[i - 1];
-+      const double aB = i == theTurns.size() ? aL : theTurns[i];
-+      double       aSin = 0., aDot = 0.;
-+      if (aB - aA > 1.e-3 * (aL - aF) && aTurnAt(0.5 * (aA + aB), aSin, aDot) && std::abs(aSin) >= THE_LEAST_SINE)
++      const bool isFirst = i == 0, isLast = i == theTurns.size();
++      if (theIsClosed && isLast)
++      {
++        break;
++      }
++      const double aA = isFirst ? theFrom : theTurns[i - 1];
++      const double aB = isLast ? theTo : theTurns[i];
++      const gp_Pnt aPA = aCurve.Value(aA), aPB = aCurve.Value(aB), aPM = aCurve.Value(0.5 * (aA + aB));
++      if (aPA.Distance(aPB) > 2. * aTolV || aPM.Distance(aPA) > 2. * aTolV)
 +      {
 +        continue;
 +      }
-+      // (both its ends inside the edge: the pieces beside it are of one kind)
-+      if (i == theTurns.size())
++      if (isLast)
 +      {
 +        theTurns.pop_back();
 +      }
 +      else
 +      {
-+        const std::size_t aFrom = i == 0 ? 0 : i - 1;
++        const std::size_t aFrom = isFirst ? 0 : i - 1;
 +        theTurns.erase(theTurns.begin() + static_cast<std::ptrdiff_t>(aFrom),
 +                       theTurns.begin() + static_cast<std::ptrdiff_t>(i + 1));
 +      }
 +      isChanged = true;
-+      break;
++      theIsLeft = true;
 +    }
 +  }
 +}
@@ -941,7 +1322,7 @@ index 65bbde14..966c9e1c 100644
 +  const bool isTraced = !OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty();
 +  // The faces left, as the offset takes them.
 +  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFaces;
-+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aEF;
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aEF, aVF;
 +  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aOffsetOf;
 +  for (TopExp_Explorer aExpF(myShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
 +  {
@@ -953,6 +1334,7 @@ index 65bbde14..966c9e1c 100644
 +    const TopoDS_Shape* pStand = myFacePlanfaceMap.Seek(aF);
 +    const TopoDS_Shape  aTaken = pStand != nullptr ? pStand->Oriented(aF.Orientation()) : aF;
 +    TopExp::MapShapesAndUniqueAncestors(aTaken, TopAbs_EDGE, TopAbs_FACE, aEF);
++    TopExp::MapShapesAndUniqueAncestors(aTaken, TopAbs_VERTEX, TopAbs_FACE, aVF);
 +    const double* pOff = myFaceOffset.Seek(aF);
 +    // (a removed face: none)
 +    if (!myOriginalFaces.Contains(aF))
@@ -982,24 +1364,97 @@ index 65bbde14..966c9e1c 100644
 +    {
 +      continue;
 +    }
-+    TurnsOfEdge(aE, aF1, aF2, aTurns);
++    // (faces the analysis takes for tangent all along the edge: none of its
++    // pieces would have a kind)
++    if (ChFi3d::IsTangentFaces(aE, aF1, aF2))
++    {
++      continue;
++    }
++    TopoDS_Vertex aVFirst, aVLast;
++    TopExp::Vertices(aE, aVFirst, aVLast);
++    if (aVFirst.IsNull() || aVLast.IsNull())
++    {
++      continue;
++    }
++    // Whether the offsets of both faces along the edge, from a parameter to its
++    // end, lie nearer to a third face at that end than its own offset does.
++    const auto aVanishes = [&](const double theT, const bool theIsFirst) {
++      double aB[2];
++      BRep_Tool::Range(aE, aB[0], aB[1]);
++      const TopoDS_Vertex& aV = theIsFirst ? aVFirst : aVLast;
++      for (NCollection_List<TopoDS_Shape>::Iterator itF(aVF.FindFromKey(aV)); itF.More(); itF.Next())
++      {
++        const double* pOff = aOffsetOf.Seek(itF.Value());
++        if (pOff == nullptr || itF.Value().IsSame(aF1) || itF.Value().IsSame(aF2) || *pOff * *pOff1 <= 0.)
++        {
++          continue;
++        }
++        bool isInWall = true;
++        for (int k = 0; k <= 8 && isInWall; ++k)
++        {
++          const double aT = theT + 0.125 * k * (aB[theIsFirst ? 0 : 1] - theT);
++          for (int aSide = 0; aSide < 2 && isInWall; ++aSide)
++          {
++            const TopoDS_Face&              aFace = aSide == 0 ? aF1 : aF2;
++            double                          aF2d = 0., aL2d = 0.;
++            const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, aFace, aF2d, aL2d);
++            const gp_Pnt2d                  aUV  = aC2d->Value(aT);
++            gp_Pnt                          aP;
++            gp_Vec                          aDU, aDV;
++            BRep_Tool::Surface(aFace)->D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++            gp_Vec aN = aDU.Crossed(aDV);
++            if (aN.Magnitude() <= gp::Resolution())
++            {
++              isInWall = false;
++              break;
++            }
++            aN = aN.Normalized() * (aFace.Orientation() == TopAbs_REVERSED ? -*pOff1 : *pOff1);
++            const BRepExtrema_DistShapeShape aDist(BRepLib_MakeVertex(aP.Translated(aN)).Vertex(), itF.Value());
++            isInWall = aDist.IsDone() && aDist.NbSolution() > 0
++                       && aDist.Value() < std::abs(*pOff) - Precision::Confusion();
++          }
++        }
++        if (isInWall)
++        {
++          return true;
++        }
++      }
++      return false;
++    };
++    double aFrom = 0., aTo = 0.;
++    bool   isLeft = false;
++    TurnsOfEdge(aE, aF1, aF2, *pOff1, aVFirst.IsSame(aVLast), aVanishes, isTraced, aTurns, aFrom, aTo, isLeft);
++    // The kind of a piece of it that a turn was left in, by the largest angle
++    // along it.
++    const auto aKindOf = [&](const double theA, const double theB) {
++      double aLargest = 0.;
++      for (int k = 0; k <= 32; ++k)
++      {
++        double aSine = 0.;
++        if (SignedCrease(aE, aF1, aF2, theA + (theB - theA) * k / 32., aSine) && std::abs(aSine) > std::abs(aLargest))
++        {
++          aLargest = aSine;
++        }
++      }
++      return aLargest > 0. ? ChFiDS_Convex : (aLargest < 0. ? ChFiDS_Concave : ChFiDS_Other);
++    };
 +    if (aTurns.empty())
 +    {
++      const ChFiDS_TypeOfConcavity aKind = isLeft && aTo > aFrom ? aKindOf(aFrom, aTo) : ChFiDS_Other;
++      if (aKind != ChFiDS_Other)
++      {
++        myTurnKinds.Bind(aE, aKind);
++      }
 +      continue;
 +    }
-+    TopoDS_Vertex aVF, aVL;
-+    TopExp::Vertices(aE, aVF, aVL);
-+    if (aVF.IsNull() || aVL.IsNull())
-+    {
-+      continue;
-+    }
++    const TopoDS_Vertex aVF1 = aVFirst, aVL = aVLast;
 +    double aF, aL;
 +    BRep_Tool::Range(aE, aF, aL);
 +    const BRepAdaptor_Curve        aCurve(aE);
 +    TopoDS_Compound                aPieces;
 +    NCollection_List<TopoDS_Shape> aLP;
 +    aBB.MakeCompound(aPieces);
-+    TopoDS_Vertex aV0 = aVF;
++    TopoDS_Vertex aV0 = aVF1;
 +    double        aT0 = aF;
 +    for (std::size_t k = 0; k <= aTurns.size(); ++k)
 +    {
@@ -1025,6 +1480,14 @@ index 65bbde14..966c9e1c 100644
 +      aPiece.Closed(false);
 +      aBB.Add(aPieces, aPiece);
 +      aLP.Append(aPiece);
++      if (isLeft)
++      {
++        const ChFiDS_TypeOfConcavity aKind = aKindOf(k == 0 ? aFrom : aT0, isLast ? aTo : aT1);
++        if (aKind != ChFiDS_Other)
++        {
++          myTurnKinds.Bind(aPiece, aKind);
++        }
++      }
 +      aV0 = aV1;
 +      aT0 = aT1;
 +    }
@@ -1054,7 +1517,7 @@ index 65bbde14..966c9e1c 100644
  //=======================================================================
  // function : BuildFaceComp
  // purpose  : Make a compound containing actual faces (including planar faces instead of their
-@@ -9708,6 +10023,8 @@ void BRepOffset_MakeOffset::Intersection3D(
+@@ -10163,6 +10732,8 @@ void BRepOffset_MakeOffset::Intersection3D(
      }
      if (myJoin == GeomAbs_Arc)
      {
@@ -1063,7 +1526,7 @@ index 65bbde14..966c9e1c 100644
        // and at the tips of cusps, between faces met only there (mitcad#5510)
        Inter.CuspTipsByArc(myFaceComp, myAnalyse, myInitOffsetFace);
      }
-@@ -13901,6 +14218,20 @@ bool BuildShellsCompleteInter(const NCollection_List<TopoDS_Shape>& theLF,
+@@ -14404,6 +14975,20 @@ bool BuildShellsCompleteInter(const NCollection_List<TopoDS_Shape>& theLF,
  
  const NCollection_List<TopoDS_Shape>& BRepOffset_MakeOffset::Generated(const TopoDS_Shape& theS)
  {
@@ -1085,10 +1548,10 @@ index 65bbde14..966c9e1c 100644
    const TopAbs_ShapeEnum aType = theS.ShapeType();
    switch (aType)
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
-index 6c0964f4..894c538f 100644
+index be0e427c..30b90ecf 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
-@@ -173,6 +173,13 @@ private:
+@@ -174,6 +174,13 @@ private:
  
    Standard_EXPORT void BuildFaceComp();
  
@@ -1102,10 +1565,13 @@ index 6c0964f4..894c538f 100644
    //! theVanished: the faces whose offset vanishes (they get no offset);
    //! theAcross: the faces on both sides of them (see BuildOffsetByInter).
    Standard_EXPORT void BuildOffsetByArc(
-@@ -385,6 +392,14 @@ private:
+@@ -389,6 +396,17 @@ private:
    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myFacesWithoutLoop;
    // (mitcad#6514) Whether one of them is in the offset.
    bool myLeftUntrimmed = false;
++  //! (mitcad#7333) The edges and pieces that go on across a turn left whole,
++  //! with their kind: a ChFiDS_TypeOfConcavity.
++  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> myTurnKinds;
 +  // (mitcad#6761) The pieces of each edge split where it turns
 +  // (SplitTurningEdges), the faces that got a stand-in with them and the
 +  // vertices at the turns.
@@ -1117,3 +1583,131 @@ index 6c0964f4..894c538f 100644
  };
  
  #endif // _BRepOffset_MakeOffset_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index b8ac9629..31c42d1c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4605,6 +4605,95 @@ static TopoDS_Edge PieceOnToTouches(const TopoDS_Edge& theE,
+   return aPiece;
+ }
+ 
++//=================================================================================================
++
++TopoDS_Edge BRepOffset_Tool::SectionOnToTouch(const TopoDS_Edge&                    theSection,
++                                              const TopoDS_Face&                    theF1,
++                                              const TopoDS_Face&                    theF2,
++                                              const TopoDS_Vertex&                  theTouch,
++                                              const TopoDS_Vertex&                  theFar,
++                                              const bool                            theAtFirst,
++                                              const NCollection_List<TopoDS_Shape>& theOnIt)
++{
++  const TopoDS_Edge             aNone;
++  const TopoDS_Edge             aSection = TopoDS::Edge(theSection.Oriented(TopAbs_FORWARD));
++  double                        aT[2]    = {0., 0.};
++  const occ::handle<Geom_Curve> aC       = BRep_Tool::Curve(aSection, aT[0], aT[1]);
++  TopoDS_Vertex                 aV[2];
++  TopExp::Vertices(aSection, aV[0], aV[1]);
++  if (aC.IsNull() || aV[0].IsNull() || aV[1].IsNull())
++  {
++    return aNone;
++  }
++  const int     aEnd     = theAtFirst ? 0 : 1;
++  const int     aFar     = 1 - aEnd;
++  bool          isTo[2]  = {false, false};
++  TopoDS_Vertex aTo[2]   = {aV[0], aV[1]};
++  gp_Pnt        aAt[2]   = {aC->Value(aT[0]), aC->Value(aT[1])};
++  isTo[aEnd]             = true;
++  aTo[aEnd]              = theTouch;
++  if (!theFar.IsNull())
++  {
++    isTo[aFar] = true;
++    aTo[aFar]  = theFar;
++  }
++  if (aTo[0].IsSame(aTo[1]))
++  {
++    return aNone;
++  }
++  gp_XY aOn[2][2];
++  for (int k = 0; k < 2; k++)
++  {
++    if (!isTo[k])
++    {
++      continue;
++    }
++    aAt[k] = BRep_Tool::Pnt(aTo[k]);
++    for (int aSide = 0; aSide < 2; aSide++)
++    {
++      GeomAPI_ProjectPointOnSurf aProj(aAt[k], BRep_Tool::Surface(aSide == 0 ? theF1 : theF2));
++      if (!aProj.IsDone() || aProj.NbPoints() == 0)
++      {
++        return aNone;
++      }
++      double aU, aVP;
++      aProj.LowerDistanceParameters(aU, aVP);
++      aOn[k][aSide] = gp_XY(aU, aVP);
++    }
++  }
++  bool              isMoved[2];
++  gp_Pnt            aMoved[2];
++  const TopoDS_Edge aNew =
++    ExactPiece(aSection, theF1, theF2, isTo[0], isTo[1], aAt, aOn, aTo[0], aTo[1], 0.1, 0.05, isMoved, aMoved);
++  if (aNew.IsNull())
++  {
++    return aNone;
++  }
++  BRep_Builder aBB;
++  if (!isTo[aFar] && isMoved[aFar])
++  {
++    aBB.UpdateVertex(aTo[aFar], 1.01 * BRep_Tool::Pnt(aTo[aFar]).Distance(aMoved[aFar]) + Precision::Confusion());
++  }
++  // the vertices put on it before, at their places on the new curve
++  double                        aNF, aNL;
++  const occ::handle<Geom_Curve> aNewC = BRep_Tool::Curve(aNew, aNF, aNL);
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theOnIt); it.More(); it.Next())
++  {
++    const TopoDS_Vertex         aPut  = TopoDS::Vertex(it.Value().Oriented(TopAbs_INTERNAL));
++    const gp_Pnt                aP    = BRep_Tool::Pnt(aPut);
++    double                      aPar  = aP.Distance(aNewC->Value(aNF)) <= aP.Distance(aNewC->Value(aNL)) ? aNF : aNL;
++    double                      aDist = aP.Distance(aNewC->Value(aPar));
++    GeomAPI_ProjectPointOnCurve aProj(aP, aNewC, aNF, aNL);
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aDist)
++    {
++      aPar  = aProj.LowerDistanceParameter();
++      aDist = aProj.LowerDistance();
++    }
++    aBB.UpdateVertex(aPut, aPar, aNew, std::max(BRep_Tool::Tolerance(aPut), aDist));
++  }
++  return aNew;
++}
++
+ //=======================================================================
+ // function : PiecesOnToTouches
+ // purpose  : (mitcad#7260) PieceOnToTouches for the walk's pieces of a pair
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 66e9f609..af7f2b40 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -253,6 +253,23 @@ public:
+     const TopoDS_Face&                                      theCap,
+     const BRepOffset_Analyse&                               theAnalyse,
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
++
++  //! Returns <theSection>, a section of the offsets <theF1> and <theF2> whose
++  //! end (the first one with <theAtFirst>) stops short of <theTouch>, a point
++  //! where they touch, computed again on to it: its points put on both
++  //! faces, and straight on from the last of them. That stretch is not
++  //! looked at: the caller knows that the offsets lie on each other along it.
++  //! <theFar>: the touch at its other end, null where that is none.
++  //! <theOnIt>: the vertices put on the section before, put on the new edge
++  //! too. Null where the section cannot be computed (mitcad#7333).
++  Standard_EXPORT static TopoDS_Edge SectionOnToTouch(
++    const TopoDS_Edge&                    theSection,
++    const TopoDS_Face&                    theF1,
++    const TopoDS_Face&                    theF2,
++    const TopoDS_Vertex&                  theTouch,
++    const TopoDS_Vertex&                  theFar,
++    const bool                            theAtFirst,
++    const NCollection_List<TopoDS_Shape>& theOnIt);
+ };
+ 
+ #endif // _BRepOffset_Tool_HeaderFile

@@ -26,9 +26,7 @@
 #      corner: from above, step 6's circle in Sketch1 lies on the edge and
 #      the point snaps to it, a curve of its own component, attached.
 # "Edited sketch F2 in the design" is logged when either place changes.
-# Run by tools/ui-jointed-component-sketch-test.sh (Linux),
-# tools/ui-windows-jointed-component-sketch-test.ps1 and
-# tools/ui-macos-jointed-component-sketch-test.sh.
+# Run by tools/ui-jointed-component-sketch-test.sh (Linux).
 wait-idle 30
 expect-ever '^Timeline Sketch1 at ' 30
 

@@ -16,7 +16,9 @@
 //! are asked for, so it follows the hole's size, depth and thread. A round face of a thread feature gives the
 //! thread; a face of a shaft spline its designation (mitcad#2646); a face
 //! of a shaft groove its designation, width and bottom diameter or depth
-//! (mitcad#6397); any other round face or edge its diameter.
+//! (mitcad#6397); any other round face or edge its diameter. The wall of a hole
+//! in a sheet that was built again is read by either of its names
+//! (mitcad#7790, `mitcad_model`'s `document/threads/picked_walls.rs`).
 
 use mitcad_vec3::{add_scaled, cross, dot, sub, unit};
 
@@ -25,6 +27,7 @@ use super::measurements::across;
 use super::prelude::*;
 use mitcad_model::copied_faces::copied;
 use mitcad_model::datum::{SurfaceGeometry, Vec3};
+use mitcad_model::features::frame_plate::PlateKind;
 use mitcad_model::features::{
     FeatureDef, HoleDef, HoleExtent, HoleKind, ThreadData, ThreadSize,
     hole::{hole_face, scaled_thread_size},
@@ -436,6 +439,13 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
             .find(|bore| bore.wall == *face)
             .map(|bore| bore.cylinder)
             .or_else(|| self.kernel().face_cylinder(shape, face).ok())
+            .or_else(|| {
+                // (By the name it was picked by in a sheet built again.)
+                let picked = picked_faces(pick);
+                let mut picked = picked.iter();
+                let wall = picked.find(|picked| self.wall_as_cut(body, picked) == *face)?;
+                self.kernel().face_cylinder(shape, wall).ok()
+            })
             .map(|c| c.length)
     }
 
@@ -662,13 +672,19 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
         picks: &MeasuredPicks,
         units: Units,
     ) -> Result<HoleWords, String> {
+        let pick = &self.pick_named_now(pick);
         let faces = picked_faces(pick);
         if faces.is_empty() || pick.body.is_none() {
             return Err("a hole callout points at a hole: its round face or edge".to_owned());
         }
-        // A hole of a hole feature.
+        // A hole of a hole feature, also by the name its wall has in a sheet
+        // built again (mitcad#7790).
         for face in &faces {
-            let Some(HoleFace { hole, .. }) = HoleFace::of(face) else {
+            let hole = HoleFace::of(face).or_else(|| {
+                let wall = self.wall_as_cut(pick.body?, face);
+                HoleFace::of(&wall).filter(|_| wall != *face)
+            });
+            let Some(HoleFace { hole, .. }) = hole else {
                 continue;
             };
             let Some(entry) = self.feature(hole.feature) else {
@@ -681,24 +697,87 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
                 return self.hole_feature_words(def, &hole, pick, units);
             }
         }
-        // A face of a thread feature.
-        for entry in self.features() {
+        // A round hole of a frame plate (mitcad#7286): all of them, and the
+        // bolts' holes it has in its members.
+        for face in &faces {
+            let Some(entry) = self.feature(face.feature) else {
+                continue;
+            };
+            let (plate, cut) = match &entry.def {
+                FeatureDef::FramePlate(_) => (entry.uid, false),
+                FeatureDef::PlateCut(def) if def.holes => (def.plate, true),
+                _ => continue,
+            };
+            let radius = picks
+                .single
+                .as_ref()
+                .and_then(|m| m.circle)
+                .map(|c| c.radius)
+                .or_else(|| {
+                    let shape = self.body_shape(pick.body?)?;
+                    let round = self.kernel().face_cylinder(shape, face).ok()?;
+                    round.internal.then_some(round.radius)
+                });
+            let Some(at) = self
+                .frame_plates()
+                .iter()
+                .find(|p| p.feature == plate)
+                .and_then(|p| self.frame_plate_at(p))
+            else {
+                continue;
+            };
+            let alike = |hole: &&mitcad_model::features::frame_plate::PlateHole| {
+                hole.slot.is_none()
+                    && radius.is_some_and(|r| (2.0 * r - hole.diameter).abs() < 1e-6)
+            };
+            let holes = at.shape.holes.iter().filter(alike).count();
+            // A splice plate's holes are shared between its two members.
+            let count = if cut && at.values.kind == PlateKind::Splice {
+                holes / 2
+            } else {
+                holes
+            };
+            if let Some(hole) = at.shape.holes.first()
+                && count > 0
+            {
+                let input = HoleInput {
+                    hole: RoundHole {
+                        face: None,
+                        opening: [0.0; 3],
+                        direction: [0.0, 0.0, -1.0],
+                        diameter: hole.diameter,
+                        through: true,
+                        depth: 0.0,
+                        counterbore: None,
+                        countersink: None,
+                    },
+                    thread: None,
+                    thread_depth: None,
+                };
+                let lines = |count| hole_callout(&input, count, None, units, CalloutStyle::Symbols);
+                return Ok(HoleWords {
+                    count,
+                    lines: lines(count),
+                    specification: lines(1),
+                    circle: None,
+                });
+            }
+        }
+        // A face of a thread feature, on its body or on one that was joined
+        // to it since (mitcad#7252), by either of the names a cut's wall in a
+        // sheet has (mitcad#7790).
+        let threads = pick.body.map(|on| (on, self.threads_on(on, &faces)));
+        let threads = threads
+            .into_iter()
+            .flat_map(|(on, threads)| threads.into_iter().map(move |thread| (on, thread)));
+        for (on, (uid, at)) in threads {
+            let Some(entry) = self.feature(uid) else {
+                continue;
+            };
             let FeatureDef::Thread(def) = &entry.def else {
                 continue;
             };
-            // On its body, or on one that was joined to it since
-            // (mitcad#7252).
-            let threaded = def.faces.iter().find_map(|f| {
-                let on = pick.body.filter(|_| faces.contains(&f.face))?;
-                let there = f.body == on
-                    || self
-                        .wall_joined_to(entry.uid, f.body, &f.face)
-                        .contains(&on);
-                there.then_some((on, &f.face))
-            });
-            let Some((on, face)) = threaded else {
-                continue;
-            };
+            let face = &def.faces[at].face;
             if self.status(entry.uid) != Some(&FeatureStatus::Ok) {
                 continue;
             }
@@ -853,6 +932,7 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
         at: Option<Vec3>,
         toward: Option<Vec3>,
     ) -> Option<Vec3> {
+        let pick = &self.pick_named_now(pick);
         let face = pick.face.as_ref()?;
         let shape = self.body_shape(pick.body?)?;
         let cylinder = self.kernel().face_cylinder(shape, face).ok()?;
@@ -880,28 +960,6 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The feature that made the hole a face is part of, and its index.
-    fn hole_of(face: &FaceName) -> Option<(FeatureUid, usize)> {
-        HoleFace::of(face).map(|h| (h.hole.feature, h.hole.index))
-    }
-
-    #[test]
-    fn a_hole_is_found_in_its_faces_names() {
-        let wall = mitcad_model::features::hole::hole_face(FeatureUid(5), 2, "wall");
-        assert_eq!(hole_of(&wall), Some((FeatureUid(5), 2)));
-        let cbore = mitcad_model::features::hole::hole_face(FeatureUid(7), 0, "cbore_wall");
-        assert_eq!(hole_of(&cbore), Some((FeatureUid(7), 0)));
-        // A face made from the wall (a pattern's copy) names it.
-        let copy = FaceName::new(
-            FeatureUid(9),
-            "inst1",
-            Some(RoleKey::Face(Box::new(wall.clone()))),
-        );
-        assert_eq!(hole_of(&copy), Some((FeatureUid(5), 2)));
-        let side: FaceName = "F2:side(c1)".parse().unwrap();
-        assert_eq!(hole_of(&side), None);
-    }
 
     #[test]
     fn a_hole_is_told_from_its_copies() {

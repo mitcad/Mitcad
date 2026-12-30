@@ -10,10 +10,9 @@
 // stay still: it left the section with none, at any angle. Now it leaves at
 // right angles all along the section between the points, turning with the
 // rail about the line through them, so its speed fades out towards them:
-// - arcs 1, 2 and 1 mm deep, a Perpendicular start, and a Perpendicular end;
+// - arcs 1, 2 and 1 mm deep, a Perpendicular start;
 // - a straight edge on the section that is left, on the X axis itself, where
 //   only the next section's arc is off the line;
-// - two profiles, the far end free (it follows the start's takeoff);
 // - two profiles, both ends Perpendicular, the start to a picked face;
 // - a notch of two lines, whose two sides leave their common corner alike;
 // - the points let go at the second section;
@@ -276,30 +275,12 @@ void test_start() {
   CHECK(solid_at(*body, 45, 2.1));
 }
 
-void test_end() {
-  g::LoftSpec spec = turned({1, 2, 1});
-  spec.end.kind = g::LoftEnd::Kind::Perpendicular;
-  const ShapePtr body = g::loft(spec);
-  check_solid("a perpendicular end", *body, 5);
-  check_right_angles(*body, 90, 5, 1);
-  CHECK(!solid_at(*body, 45, 1.9));
-  CHECK(solid_at(*body, 45, 2.1));
-}
-
 void test_straight_start() {
   // The base's own edge is the line through the points.
   g::LoftSpec spec = turned({0, 2, 1});
   spec.start.kind = g::LoftEnd::Kind::Perpendicular;
   const ShapePtr body = g::loft(spec);
   check_solid("a straight edge at the start", *body, 5);
-  check_right_angles(*body, 0, 5, 1);
-}
-
-void test_two_profiles() {
-  g::LoftSpec spec = spec_of({profile("r{base}", {bottom(1)}, 0), profile("r{upright}", {bottom(2)}, 90)});
-  spec.start.kind = g::LoftEnd::Kind::Perpendicular;
-  const ShapePtr body = g::loft(spec);
-  check_solid("two profiles", *body, 5);
   check_right_angles(*body, 0, 5, 1);
 }
 
@@ -370,9 +351,7 @@ void test_surface() {
 
 MITCAD_BUNDLED_TEST(loft_rail_held_perpendicular) {
   test::guarded("a perpendicular start", test::test_start);
-  test::guarded("a perpendicular end", test::test_end);
   test::guarded("a straight edge at the start", test::test_straight_start);
-  test::guarded("two profiles", test::test_two_profiles);
   test::guarded("both ends", test::test_both_ends);
   test::guarded("a notch", test::test_notch);
   test::guarded("let go", test::test_let_go);

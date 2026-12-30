@@ -33,9 +33,7 @@
 #      stand-in's copy).
 # Screenshots of every step go to ${MITCAD_FEEDBACK_SHOTS} for the
 # reviewer of the journeys (a15-*, w37-*, w46-*).
-# Run by tools/ui-feedback-cloud-test.sh (Linux),
-# tools/ui-windows-feedback-cloud-test.ps1 (Windows) and
-# tools/ui-macos-feedback-cloud-test.sh (macOS).
+# Run by tools/ui-feedback-cloud-test.sh (Linux).
 wait-idle
 
 # 1. A design.

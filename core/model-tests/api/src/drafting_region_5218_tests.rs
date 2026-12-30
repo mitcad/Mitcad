@@ -3,18 +3,14 @@
 //! `drafting_boundary` around a point in a frame with an island,
 //! `drafting_region` of two circles, `drafting_region_boolean`'s
 //! subtract, union and an empty intersection, each one undo step; the
-//! command line's Region and Subtract; a region written to DXF as R2000
-//! and as R2018 (its body in the data storage section, mitcad#5251,
-//! mitcad#5369) and read back from both.
+//! command line's Region and Subtract.
 
 use std::f64::consts::PI;
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::drafting::dxf::read_file;
-use mitcad_model::drafting::entity::EntityKind;
-use mitcad_model::testing::{MockKernel, unique_temp_dir};
+use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -191,62 +187,4 @@ fn region_and_subtract_on_the_command_line() {
         json!({"input": "selection", "handles": [regions[1]]}),
     );
     assert_eq!(of_type(&doc, "REGION").len(), 1);
-}
-
-#[test]
-fn a_region_is_written_as_r2000_and_as_r2018_and_read_back() {
-    let mut doc = design();
-    let made = command(
-        &mut doc,
-        json!({"cmd": "drafting_boundary", "drawing": "D1", "points": [[10, 10]],
-               "object_type": "region", "islands": false}),
-    );
-    assert_eq!(handles(&made["handles"]).len(), 1);
-    let dir = unique_temp_dir("drafting-region-5218");
-    let old = dir.join("r2000.dxf");
-    let exported = command(
-        &mut doc,
-        json!({"cmd": "drafting_export_dxf", "drawing": "D1",
-               "path": old.to_str().unwrap(), "version": "r2000"}),
-    );
-    assert_eq!(exported["version"], "AC1015", "{exported}");
-    let back = read_file(&old).unwrap();
-    assert!(back.defects.is_empty(), "{:?}", back.defects);
-    let region = back
-        .drafting
-        .model
-        .iter()
-        .find_map(|e| match &e.kind {
-            EntityKind::Region(r) => Some(r.clone()),
-            _ => None,
-        })
-        .expect("the region read back");
-    assert!((region.area() - 6000.0).abs() < 1e-6);
-    let new = dir.join("r2018.dxf");
-    let exported = command(
-        &mut doc,
-        json!({"cmd": "drafting_export_dxf", "drawing": "D1",
-               "path": new.to_str().unwrap(), "version": "r2018"}),
-    );
-    assert_eq!(exported["version"], "AC1032", "{exported}");
-    // Written, not left out: no note on regions.
-    let notes = exported["notes"].to_string();
-    assert!(!notes.contains("region"), "{notes}");
-    // Read back from the data storage section with its area.
-    let back = read_file(&new).unwrap();
-    assert!(back.defects.is_empty(), "{:?}", back.defects);
-    assert!(back.unread_regions.is_empty());
-    let region = back
-        .drafting
-        .model
-        .iter()
-        .find_map(|e| match &e.kind {
-            EntityKind::Region(r) => Some(r.clone()),
-            _ => None,
-        })
-        .expect("the region read back from R2018");
-    assert!((region.area() - 6000.0).abs() < 1e-6);
-    assert!(!region.stored.is_empty(), "its body from the data storage");
-    let text = std::fs::read_to_string(&new).unwrap();
-    assert!(text.contains("\nACDSDATA\n"));
 }

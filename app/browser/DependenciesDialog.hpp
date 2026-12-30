@@ -204,6 +204,7 @@ private:
   void choose(QTreeWidgetItem* item);
   bool chooseRow(const QStringList& path);
   bool isFitKey(const QKeyEvent* key) const;
+  void showTitle(); // with m_name (mitcad#7662)
   QTreeWidgetItem* addBranch(QTreeWidgetItem* under, const QJsonObject& branch);
 
   DependencySource m_source;

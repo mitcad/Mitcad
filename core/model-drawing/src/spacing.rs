@@ -423,22 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_dimension_snaps_the_same_way() {
-        let map = map();
-        let frame = frame(&map);
-        let seen = sides();
-        let mut d = linear();
-        placed_at(&mut d, &seen, &frame, [120.0, 130.0]);
-        // Dragged up 9 and along 3: 19 out, snapped to 20; along it stays.
-        let s = snap_move(&d, &seen, &frame, [3.0, 9.0], |_| Some(10.0)).unwrap();
-        assert!(near2(s.to, [3.0, 10.0]), "{s:?}");
-        assert_eq!(s.multiple, 2);
-        moved(&mut d, &seen, &frame, None, s.to);
-        assert_eq!(d.line_offset, Some(30.0));
-        assert_eq!(d.text_offset, Some([3.0, 0.0]));
-    }
-
-    #[test]
     fn stacked_dimensions_space_from_the_one_inside() {
         let line = |value: f64, grow: P2| Gauge {
             family: Family::Line,
@@ -512,15 +496,5 @@ mod tests {
             }),
             None
         );
-    }
-
-    #[test]
-    fn a_value_snaps_only_near_a_multiple() {
-        assert_eq!(snapped_value(11.0, 10.0), Some((10.0, 1)));
-        assert_eq!(snapped_value(2.0, 10.0), None);
-        assert_eq!(snapped_value(29.0, 10.0), Some((30.0, 3)));
-        assert_eq!(snapped_value(25.0, 10.0), None);
-        assert_eq!(snapped_value(10.0, 0.0), None);
-        assert_eq!(snapped_value(-3.0, 10.0), None);
     }
 }

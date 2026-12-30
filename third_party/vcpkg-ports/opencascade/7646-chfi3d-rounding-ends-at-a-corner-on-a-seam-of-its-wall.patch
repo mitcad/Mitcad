@@ -1,0 +1,885 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Roundings that end at a corner where the seam of the wall beside them lies, or
+the border between two faces of that wall (mitcad#7646).
+
+Two round posts joined (the body of OCCT's own blend/simple/P7), the taller
+one's foot on the lower one's top rounded, alone or with that top's rim and the
+upright line between the posts. With the taller post's seam at the corner the
+three edges run to, a third of the body was missing; with its side in two half
+faces that meet there, the body was not valid, 19676 mm3 too large, or there
+was none. The wall goes on smoothly across such a seam or border, and an end
+that starts on one side of it lies on the other. Four places took the two sides
+for one, or for two different walls:
+
+- ChFi3d_FilBuilder::PerformThreeCorner: the corner's contact on the wall runs
+  over the seam or border a little beside the vertex. At a seam it was one curve
+  out of the face's period, at a border "several base faces" went to a plate.
+  The corner is now made on the first face's surface run on across, and its
+  contact split where it crosses: the part beyond goes on the other face, or a
+  period on, and the seam or border is cut there, as 3304 does along a rounding.
+  A contact that does not cross the edge there is an error.
+- PerformOneCorner, the end cut along a border (cutArcop): taken only where the
+  walk had put the contact's end on that border. Where the walk stopped short of
+  it, the end is found on it all the same (ChFi3d_JointAtPoint new); and the
+  curve to it, on a face that begins at the vertex, went round the axis the long
+  way (the 19676 mm3), its end now taken in the prolonged edge's period.
+- PerformOneCorner, the face at the end's edge prolonged past the vertex to the
+  contact's end (the upright line's ends): at a seam the prolongation lay on the
+  prolonged edge's side, out of the face's period, and the wire was open; it lies
+  on the contact's side now. At a border the opposite face does not hold the
+  prolonged edge and there was no curve to start from; the start is that of the
+  face beyond the border, in the opposite face's parameters.
+- PerformTwoCorner, an OnSame and an OnDiff end: where the corner's end curve
+  crosses the line of a seam that ends at the vertex, past that end, the build
+  lost the wall beyond. The body was not valid only for the fault above; the
+  corner is refused now, with a message; making it is mitcad#7710. At a border,
+  where the OnDiff end's edge lies on the face beyond it only, 7470 makes the
+  corner (the line's other end needs the fix above). Where 7470 finds no such face, the edge's curve on the OnSame end's
+  face, which there is none of, was read all the same: a crash (OCCT's own test
+  for it stands in a loop where it is never true). That is refused too.
+
+New: ChFi3d_FaceJoint, the seam or border at a vertex with the movement from
+one side's parameters to the other's: a period, or for two surfaces of one kind
+that lie on each other the rigid movement of the plane between them. It is asked
+for from the faces and the vertex, not from the reported body.
+
+It needs 3304, 6309 and 7470 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7646.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index ab3d01a5..e829513f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5563,12 +5563,26 @@ static void ChFi3d_SplitContactAtSeam(TopOpeBRepDS_DataStructure&         DStr,
+   LC.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, IC, IP, w, Pb.IsVertex()));
+   LB.Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, IB, IP, w, Pb.IsVertex()));
+   SCI->PCurve(aMoved(PC, Fd->SeamCrossingShift(true)));
+-  LS.Append(ChFi3d_FilCurveInDS(IB, Ishape, aMoved(PC, Fd->SeamCrossingShift(false)), Fi.Transition()));
++  // (On from there on another face of the same surface, at a joint of the
++  // two, mitcad#7646.)
++  const int  Iafter      = Fd->FaceAfterCrossing() > 0 ? Fd->FaceAfterCrossing() : Ishape;
++  const bool isOnAnother = Iafter != Ishape;
++  if (isOnAnother)
++  {
++    const TopAbs_Orientation anOr = DStr.Shape(Iafter).Orientation() == DStr.Shape(Ishape).Orientation()
++                                      ? Fi.Transition()
++                                      : TopAbs::Reverse(Fi.Transition());
++    DStr.ChangeShapeInterferences(Iafter).Append(ChFi3d_FilCurveInDS(IB, Iafter, Fd->PCurveAfterCrossing(), anOr));
++  }
++  else
++  {
++    LS.Append(ChFi3d_FilCurveInDS(IB, Ishape, aMoved(PC, Fd->SeamCrossingShift(false)), Fi.Transition()));
++  }
+   DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(IB, Isurf, Fi.PCurveOnSurf(), TraFil));
+   ChFiDS_Regul aRegul;
+   aRegul.SetCurve(IB);
+   aRegul.SetS1(Isurf, false);
+-  aRegul.SetS2(Ishape, isOnFace);
++  aRegul.SetS2(Iafter, isOnFace);
+   reglist.Append(aRegul);
+   // The seam cut at the point, as by the end of a piece on it and the start
+   // of the next where their transitions differ.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 02ddcfec..33a27326 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -37,6 +37,7 @@
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <ChFi3d_FaceJoint.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+@@ -2915,6 +2916,62 @@ static bool ChFi3d_ContactEndsPastProlongedEdge(const TopoDS_Edge&   E,
+   return isFound && ChFi3d_ContactEndsOnProlongedEdge(En, aFar, P, Tol, W);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_JointAtPoint
++// purpose  : The edge at the corner's vertex V across which the face Fop goes
++//            on smoothly in the other face of the edge E (not the face at the
++//            end Fv), where the point P lies on it; null where there is none.
++//=======================================================================
++
++static TopoDS_Edge ChFi3d_JointAtPoint(const TopoDS_Face&   Fop,
++                                       const TopoDS_Edge&   E,
++                                       const TopoDS_Face&   Fv,
++                                       const TopoDS_Vertex& V,
++                                       const ChFiDS_Map&    EFMap,
++                                       const gp_Pnt&        P,
++                                       const double         Tol)
++{
++  if (E.IsNull() || !EFMap.Contains(E))
++  {
++    return TopoDS_Edge();
++  }
++  for (const TopoDS_Shape& aBeyond : EFMap(E))
++  {
++    if (aBeyond.IsSame(Fv) || aBeyond.IsSame(Fop))
++    {
++      continue;
++    }
++    for (TopExp_Explorer ex(aBeyond, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      const TopoDS_Edge& aJoint = TopoDS::Edge(ex.Current());
++      TopoDS_Vertex      V1, V2;
++      TopExp::Vertices(aJoint, V1, V2);
++      if (aJoint.IsSame(E) || BRep_Tool::Degenerated(aJoint) || (!V.IsSame(V1) && !V.IsSame(V2))
++          || !EFMap.Contains(aJoint))
++      {
++        continue;
++      }
++      bool onFop = false;
++      for (const TopoDS_Shape& aF : EFMap(aJoint))
++      {
++        onFop = onFop || aF.IsSame(Fop);
++      }
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> C = BRep_Tool::Curve(aJoint, f, l);
++      if (!onFop || C.IsNull() || !ChFi3d::IsTangentFaces(aJoint, Fop, TopoDS::Face(aBeyond)))
++      {
++        continue;
++      }
++      GeomAPI_ProjectPointOnCurve aProj(P, C, f, l);
++      if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol)
++      {
++        return aJoint;
++      }
++    }
++  }
++  return TopoDS_Edge();
++}
++
+ //=======================================================================
+ // function : ChFi3d_SeamRunOnAlongEdge
+ // purpose  : Where E, cut at W where an OnSame stripe's opposite contact
+@@ -19960,6 +20017,13 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       }
+       return false;
+     };
++    // (The walk may have stopped the opposite contact short of such an edge,
++    // where the other one left its face: the contact, run on to the face at
++    // the end, ends on the edge all the same, mitcad#7646.)
++    if (!hasEdge(Fop, Arcprol) && (ArcopEnd.IsNull() || !hasEdge(Fop, ArcopEnd)))
++    {
++      ArcopEnd = ChFi3d_JointAtPoint(Fop, Arcprol, Fv, Vtx, myEFMap, Fd->Vertex(isfirst, IFopArc).Point(), 10 * tolapp3d);
++    }
+     if (!ArcopEnd.IsNull() && !hasEdge(Fop, Arcprol) && hasEdge(Fop, ArcopEnd)
+         && !ArcopEnd.IsSame(Arcprol))
+     {
+@@ -19994,6 +20058,43 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+         Bop.Initialize(Fzob);
+       }
+     }
++    // (Where a joint of the wall ends at the corner's vertex, the prolonged
++    // edge lies on one side of it and the opposite contact ends on the other,
++    // mitcad#7646. With the wall in two faces there the opposite face does not
++    // hold the edge, and the missing end starts on it where the face beyond
++    // the joint does: that face's parameters moved across.)
++    ChFi3d_FaceJoint aJoint;
++    bool             isPastJoint = false;
++    const gp_Pnt2d   uvContact   = Fiop.PCurveOnFace()->Value(Fiop.Parameter(isfirst));
++    if (!cutArcop)
++    {
++      const bool isOnFop = hasEdge(Fop, Arcprol);
++      for (const TopoDS_Shape& aShape : myEFMap(Arcprol))
++      {
++        const TopoDS_Face aFrom = TopoDS::Face(aShape.Oriented(TopAbs_FORWARD));
++        if (isPastJoint || aFrom.IsSame(Fv) || aFrom.IsSame(Fop) != isOnFop)
++        {
++          continue;
++        }
++        for (ex.Init(aFrom, TopAbs_EDGE); ex.More() && !isPastJoint; ex.Next())
++        {
++          if (!Arcprol.IsSame(ex.Current()))
++          {
++            continue;
++          }
++          const occ::handle<Geom2d_Curve> aPc = BRep_Tool::CurveOnSurface(TopoDS::Edge(ex.Current()), aFrom, Ubid, Ubid);
++          isPastJoint = !aPc.IsNull()
++                        && ChFi3d_FindFaceJoint(aFrom, aPc->Value(parVtx), Fop, uvContact, VtxProl, myVEMap, aJoint);
++          if (isPastJoint && !aJoint.IsSeam())
++          {
++            pop1       = aPc->Value(parVtx).Transformed(aJoint.Move);
++            OArcprolop = aJoint.Move.IsNegative() ? TopAbs::Reverse(ex.Current().Orientation()) : ex.Current().Orientation();
++          }
++        }
++      }
++    }
++    if (!isPastJoint || aJoint.IsSeam())
++    {
+     // (On Fzob the p-curve of the prolonged edge as Fzob uses it: an edge
+     // left from a seam, used once, keeps both its p-curves.)
+     Hc = BRep_Tool::CurveOnSurface(TopoDS::Edge(Arcprol.Oriented(OArcprolop)), Fzob, Ubid, Ubid);
+@@ -20002,7 +20103,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       throw Standard_ConstructionError("Failed to get p-curve of edge");
+     }
+     pop1 = Hc->Value(parVtx);
+-    pop2 = Fiop.PCurveOnFace()->Value(Fiop.Parameter(isfirst));
++    }
++    pop2 = uvContact;
+     if (cutArcop)
+     {
+       // The end of the contact on Fprol0's surface.
+@@ -20015,6 +20117,10 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       double aU = 0., aV = 0.;
+       aProj.LowerDistanceParameters(aU, aV);
+       pop2.SetCoord(aU, aV);
++      // (In the period of the prolonged edge, whatever part of a turn the face
++      // is: beside a face that starts at the arc the projection may give the
++      // end a turn on, and the curve ran round the axis, mitcad#7646.)
++      ChFi3d_Recale(Bop, pop1, pop2, true);
+     }
+     // The prolongation's ends on a periodic opposite face in one period:
+     // across the face's seam they lay a period apart, and the intersection's
+@@ -20382,6 +20488,21 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+         ChFi3d_FilCurveInDS(IZob, IShape, zob2dv, Et);
+       DStr.ChangeShapeInterferences(IShape).Append(InterFv);
+       Et = TopAbs::Reverse(TopAbs::Compose(OVtx, OArcprolop));
++      // (From a vertex on the seam to a contact beside it: the curve lies on
++      // the contact's side of the seam, not on the prolonged edge's, where it
++      // ran out of the face's period and the face's wire stayed open,
++      // mitcad#7646. A curve along the seam takes the seam's place on the
++      // prolonged edge's side, see below.)
++      if (isPastJoint && aJoint.IsSeam() && !isWholeProl)
++      {
++        double                        fs = 0., ls = 0.;
++        const occ::handle<Geom_Curve> aSeamC = BRep_Tool::Curve(aJoint.Edge, fs, ls);
++        GeomAPI_ProjectPointOnCurve   aProjS(zob3d->Value(Ufin), aSeamC);
++        if (aProjS.NbPoints() == 0 || aProjS.LowerDistance() > tolapp3d)
++        {
++          zob2dop = occ::down_cast<Geom2d_Curve>(zob2dop->Transformed(aJoint.Move));
++        }
++      }
+       int                                                Iop = DStr.AddShape(Fzob);
+       occ::handle<TopOpeBRepDS_SurfaceCurveInterference> Interfop =
+         ChFi3d_FilCurveInDS(IZob, Iop, zob2dop, Et);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.cxx
+new file mode 100644
+index 00000000..4d774216
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.cxx
+@@ -0,0 +1,305 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++//
++// Alternatively, this file may be used under the terms of Open CASCADE
++// commercial license or contractual agreement.
++
++#include <ChFi3d_FaceJoint.hxx>
++
++#include <BRepAdaptor_Surface.hxx>
++#include <BRepTools.hxx>
++#include <BRep_Tool.hxx>
++#include <ChFi3d.hxx>
++#include <ElSLib.hxx>
++#include <GeomAPI_ExtremaCurveCurve.hxx>
++#include <GeomAdaptor_Curve.hxx>
++#include <Geom_Curve.hxx>
++#include <Geom_Surface.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <OSD_Environment.hxx>
++#include <Precision.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopOpeBRepDS_Curve.hxx>
++#include <TopOpeBRepDS_DataStructure.hxx>
++#include <TopoDS.hxx>
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++
++namespace
++{
++//! The parameters of theP on an elementary surface; false for another one.
++bool parametersOn(const BRepAdaptor_Surface& theS, const gp_Pnt& theP, gp_Pnt2d& theUV)
++{
++  double u = 0., v = 0.;
++  switch (theS.GetType())
++  {
++    case GeomAbs_Plane:
++      ElSLib::Parameters(theS.Plane(), theP, u, v);
++      break;
++    case GeomAbs_Cylinder:
++      ElSLib::Parameters(theS.Cylinder(), theP, u, v);
++      break;
++    case GeomAbs_Cone:
++      ElSLib::Parameters(theS.Cone(), theP, u, v);
++      break;
++    case GeomAbs_Sphere:
++      ElSLib::Parameters(theS.Sphere(), theP, u, v);
++      break;
++    case GeomAbs_Torus:
++      ElSLib::Parameters(theS.Torus(), theP, u, v);
++      break;
++    default:
++      return false;
++  }
++  theUV.SetCoord(u, v);
++  return true;
++}
++
++//! theUV moved by whole periods of theS next to theRef.
++gp_Pnt2d nextTo(const BRepAdaptor_Surface& theS, const gp_Pnt2d& theUV, const gp_Pnt2d& theRef)
++{
++  gp_Pnt2d aUV = theUV;
++  if (theS.IsUPeriodic())
++  {
++    aUV.SetX(aUV.X() + theS.UPeriod() * std::round((theRef.X() - aUV.X()) / theS.UPeriod()));
++  }
++  if (theS.IsVPeriodic())
++  {
++    aUV.SetY(aUV.Y() + theS.VPeriod() * std::round((theRef.Y() - aUV.Y()) / theS.VPeriod()));
++  }
++  return aUV;
++}
++
++//! Whether both faces have one surface object at one place.
++bool haveOneSurface(const TopoDS_Face& theA, const TopoDS_Face& theB)
++{
++  TopLoc_Location                 aLA, aLB;
++  const occ::handle<Geom_Surface> aSA = BRep_Tool::Surface(theA, aLA);
++  const occ::handle<Geom_Surface> aSB = BRep_Tool::Surface(theB, aLB);
++  return !aSA.IsNull() && aSA == aSB && aLA == aLB;
++}
++
++bool holds(const TopoDS_Face& theF, const TopoDS_Edge& theE)
++{
++  for (TopExp_Explorer ex(theF, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    if (ex.Current().IsSame(theE))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//! The curve without its bounds, where another one lies under it.
++occ::handle<Geom_Curve> untrimmed(const occ::handle<Geom_Curve>& theC)
++{
++  const occ::handle<Geom_TrimmedCurve> aT = occ::down_cast<Geom_TrimmedCurve>(theC);
++  return aT.IsNull() ? theC : aT->BasisCurve();
++}
++} // namespace
++
++//=================================================================================================
++
++bool ChFi3d_FindFaceJoint(const TopoDS_Face&   theFrom,
++                          const gp_Pnt2d&      theUVFrom,
++                          const TopoDS_Face&   theOnto,
++                          const gp_Pnt2d&      theUVOnto,
++                          const TopoDS_Vertex& theV,
++                          const ChFiDS_Map&    theVEMap,
++                          ChFi3d_FaceJoint&    theJoint)
++{
++  if (!theVEMap.Contains(theV))
++  {
++    return false;
++  }
++  const TopoDS_Face aFrom   = TopoDS::Face(theFrom.Oriented(TopAbs_FORWARD));
++  const TopoDS_Face anOnto  = TopoDS::Face(theOnto.Oriented(TopAbs_FORWARD));
++  const bool        isOne   = aFrom.IsSame(anOnto);
++  TopoDS_Edge       aJoint;
++  for (const TopoDS_Shape& aShape : theVEMap(theV))
++  {
++    const TopoDS_Edge anE = TopoDS::Edge(aShape.Oriented(TopAbs_FORWARD));
++    TopoDS_Vertex     aV1, aV2;
++    TopExp::Vertices(anE, aV1, aV2);
++    if (BRep_Tool::Degenerated(anE) || aV1.IsNull() || aV2.IsNull() || aV1.IsSame(aV2))
++    {
++      continue;
++    }
++    if (isOne ? BRepTools::IsReallyClosed(anE, aFrom)
++              : holds(aFrom, anE) && holds(anOnto, anE) && ChFi3d::IsTangentFaces(anE, theFrom, theOnto))
++    {
++      aJoint = anE;
++      break;
++    }
++  }
++  if (aJoint.IsNull())
++  {
++    return false;
++  }
++
++  // From's parameters, run on across the joint, and Onto's: a movement of the
++  // plane, found from four points.
++  const BRepAdaptor_Surface aSF(aFrom, false), aSO(anOnto, false);
++  gp_Trsf2d                 aMove;
++  if (isOne || haveOneSurface(aFrom, anOnto))
++  {
++    const gp_Vec2d aShift(nextTo(aSF, theUVOnto, theUVFrom), theUVOnto);
++    if (isOne && aShift.Magnitude() <= Precision::PConfusion())
++    {
++      return false; // (both on one side of the seam)
++    }
++    aMove.SetTranslation(aShift);
++  }
++  else
++  {
++    gp_Pnt2d aP0;
++    if (aSF.GetType() != aSO.GetType() || !parametersOn(aSF, aSO.Value(theUVOnto.X(), theUVOnto.Y()), aP0))
++    {
++      return false;
++    }
++    aP0 = nextTo(aSF, aP0, theUVFrom);
++    // (Far enough apart to tell one surface from another of its kind.)
++    constexpr double aStep = 0.5;
++    const gp_Pnt2d   aP[4] = {aP0, aP0.Translated(gp_Vec2d(aStep, 0.)), aP0.Translated(gp_Vec2d(0., aStep)),
++                              aP0.Translated(gp_Vec2d(aStep, aStep))};
++    gp_Pnt2d         aQ[4];
++    for (int i = 0; i < 4; i++)
++    {
++      const gp_Pnt aPnt = aSF.Value(aP[i].X(), aP[i].Y());
++      if (!parametersOn(aSO, aPnt, aQ[i]))
++      {
++        return false;
++      }
++      aQ[i] = nextTo(aSO, aQ[i], i == 0 ? theUVOnto : aQ[0]);
++      if (aSO.Value(aQ[i].X(), aQ[i].Y()).Distance(aPnt) > Precision::Confusion())
++      {
++        return false;
++      }
++    }
++    const gp_Vec2d aU = gp_Vec2d(aQ[0], aQ[1]) / aStep, aV = gp_Vec2d(aQ[0], aQ[2]) / aStep;
++    const gp_Vec2d aBoth = gp_Vec2d(aQ[0], aQ[3]) / aStep;
++    constexpr double aNear = 1.e-6;
++    if (std::abs(aU.Magnitude() - 1.) > aNear || std::abs(aV.Magnitude() - 1.) > aNear || std::abs(aU.Dot(aV)) > aNear
++        || (aBoth - aU - aV).Magnitude() > aNear)
++    {
++      return false;
++    }
++    aMove.SetValues(aU.X(), aV.X(), aQ[0].X() - aU.X() * aP0.X() - aV.X() * aP0.Y(),
++                    aU.Y(), aV.Y(), aQ[0].Y() - aU.Y() * aP0.X() - aV.Y() * aP0.Y());
++  }
++  theJoint.Edge   = aJoint;
++  theJoint.Vertex = theV;
++  theJoint.From   = theFrom;
++  theJoint.Onto   = theOnto;
++  theJoint.Move   = aMove;
++  return true;
++}
++
++//=================================================================================================
++
++bool ChFi3d_CrossFaceJoint(TopOpeBRepDS_DataStructure&         theDS,
++                           const occ::handle<ChFiDS_SurfData>& theData,
++                           const int                           theS,
++                           const ChFi3d_FaceJoint&             theJoint,
++                           const int                           theIOnto,
++                           const double                        theTol)
++{
++  const ChFiDS_FaceInterference& aFi = theData->Interference(theS);
++  if (aFi.LineIndex() <= 0 || aFi.PCurveOnFace().IsNull() || theData->SeamCrossingSide() != 0)
++  {
++    return false;
++  }
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aContact = theDS.Curve(aFi.LineIndex()).Curve();
++  const occ::handle<Geom_Curve> anEdgeC  = BRep_Tool::Curve(theJoint.Edge, aF, aL);
++  if (aContact.IsNull() || anEdgeC.IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve> aLine = untrimmed(anEdgeC);
++  const double                  t1    = std::min(aFi.FirstParameter(), aFi.LastParameter());
++  const double                  t2    = std::max(aFi.FirstParameter(), aFi.LastParameter());
++  const double                  wV    = BRep_Tool::Parameter(theJoint.Vertex, theJoint.Edge);
++  const gp_Pnt                  aPV   = BRep_Tool::Pnt(theJoint.Vertex);
++  // The joint's curve about the vertex, as far as the contact reaches.
++  const double aReach = GeomAdaptor_Curve(aLine).Resolution(
++    2. * std::max(aPV.Distance(aContact->Value(t1)), aPV.Distance(aContact->Value(t2))));
++  double w1 = wV - aReach, w2 = wV + aReach;
++  if (aLine->IsPeriodic())
++  {
++    w1 = std::max(w1, wV - 0.25 * aLine->Period());
++    w2 = std::min(w2, wV + 0.25 * aLine->Period());
++  }
++  else
++  {
++    w1 = std::max(w1, aLine->FirstParameter());
++    w2 = std::min(w2, aLine->LastParameter());
++  }
++  if (w2 - w1 <= Precision::PConfusion())
++  {
++    return false;
++  }
++  GeomAPI_ExtremaCurveCurve anExt(aContact, aLine, t1, t2, w1, w2);
++  const double              aNear = std::max(10. * theTol, BRep_Tool::Tolerance(theJoint.Edge));
++  double                    aBest = RealLast(), t = 0., w = 0.;
++  gp_Pnt                    aP;
++  for (int i = 1; i <= anExt.NbExtrema(); i++)
++  {
++    gp_Pnt aPc, aPl;
++    double tI = 0., wI = 0.;
++    anExt.Points(i, aPc, aPl);
++    anExt.Parameters(i, tI, wI);
++    if (aPc.Distance(aPl) <= aNear && tI - t1 > Precision::PConfusion() && t2 - tI > Precision::PConfusion()
++        && aPl.Distance(aPV) < aBest)
++    {
++      aBest = aPl.Distance(aPV);
++      t     = tI;
++      w     = wI;
++      aP    = aPl;
++    }
++  }
++  if (aBest == RealLast() || std::abs(w - wV) <= Precision::PConfusion())
++  {
++    return false;
++  }
++  // (Past the edge's end there is no joint to cut.)
++  const bool isFromFirst = std::abs(wV - aF) <= std::abs(wV - aL);
++  if (isFromFirst ? w < aF : w > aL)
++  {
++    return false;
++  }
++  ChFiDS_CommonPoint aOn;
++  aOn.SetPoint(aP);
++  aOn.SetParameter(t);
++  aOn.SetArc(std::max(theTol, aP.Distance(aContact->Value(t))),
++             theJoint.Edge,
++             w,
++             isFromFirst ? TopAbs_FORWARD : TopAbs_REVERSED);
++  const gp_XY    aMoved = theJoint.Move.TranslationPart();
++  const gp_Vec2d aNone(0., 0.);
++  theData->SetSeamCrossing(theS, t, aOn, aOn, aNone, theJoint.IsSeam() ? gp_Vec2d(aMoved) : aNone);
++  if (!theJoint.IsSeam())
++  {
++    const occ::handle<Geom2d_Curve> aBeyond =
++      occ::down_cast<Geom2d_Curve>(aFi.PCurveOnFace()->Transformed(theJoint.Move));
++    theData->SetBeyondCrossing(theIOnto, aBeyond);
++  }
++  if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++  {
++    std::fprintf(stderr,
++                 "fillet corner: the contact crosses the %s at (%.6f %.6f %.6f), %.6f from its vertex\n",
++                 theJoint.IsSeam() ? "seam" : "joint of two faces",
++                 aP.X(), aP.Y(), aP.Z(), aBest);
++  }
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.hxx
+new file mode 100644
+index 00000000..20b526f1
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FaceJoint.hxx
+@@ -0,0 +1,63 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++//
++// Alternatively, this file may be used under the terms of Open CASCADE
++// commercial license or contractual agreement.
++
++#ifndef _ChFi3d_FaceJoint_HeaderFile
++#define _ChFi3d_FaceJoint_HeaderFile
++
++#include <ChFiDS_Map.hxx>
++#include <ChFiDS_SurfData.hxx>
++#include <Geom2d_Curve.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Face.hxx>
++#include <TopoDS_Vertex.hxx>
++#include <gp_Pnt2d.hxx>
++#include <gp_Trsf2d.hxx>
++
++class TopOpeBRepDS_DataStructure;
++
++//! A joint at a corner's vertex: an edge that ends there and across which a
++//! face goes on smoothly on the same surface, into another face or, at its
++//! seam, into itself a period on (mitcad#7646).
++struct ChFi3d_FaceJoint
++{
++  TopoDS_Edge   Edge;
++  TopoDS_Vertex Vertex;
++  TopoDS_Face   From;
++  TopoDS_Face   Onto; //!< (From itself at a seam.)
++  gp_Trsf2d     Move; //!< From's parameters, run on across the joint, to those of Onto.
++
++  bool IsSeam() const { return From.IsSame(Onto); }
++};
++
++//! The joint at V between theFrom, at its point theUVFrom, and theOnto, at its
++//! point theUVOnto. False where there is none, and at a seam where both points
++//! lie on the same side of it.
++bool ChFi3d_FindFaceJoint(const TopoDS_Face&   theFrom,
++                          const gp_Pnt2d&      theUVFrom,
++                          const TopoDS_Face&   theOnto,
++                          const gp_Pnt2d&      theUVOnto,
++                          const TopoDS_Vertex& theV,
++                          const ChFiDS_Map&    theVEMap,
++                          ChFi3d_FaceJoint&    theJoint);
++
++//! The contact of theData on its side theS runs from the joint's face From, on
++//! whose parameters its curve is given, across the joint onto Onto (index
++//! theIOnto): it is to be split there (ChFiDS_SurfData::SetSeamCrossing) and
++//! the joint's edge cut. False where the contact does not cross that edge
++//! beside the vertex.
++bool ChFi3d_CrossFaceJoint(TopOpeBRepDS_DataStructure&         theDS,
++                           const occ::handle<ChFiDS_SurfData>& theData,
++                           const int                           theS,
++                           const ChFi3d_FaceJoint&             theJoint,
++                           const int                           theIOnto,
++                           const double                        theTol);
++
++#endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+index d33f9ea7..53a79d2e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+@@ -22,6 +22,7 @@
+ #include <BSplCLib.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <ChFi3d_FaceJoint.hxx>
+ #include <ChFi3d_FilBuilder.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+@@ -1091,8 +1092,33 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+       else
+       {
+         BRepAdaptor_Curve2d PCArcFac(Arcopdif, Fopsam);
++        // (No edge of this face, nor of one across a smooth edge that ends at
++        // the vertex: it has no curve here, and reading it was a crash,
++        // mitcad#7646.)
++        if (PCArcFac.Curve().IsNull())
++        {
++          throw Standard_Failure("TwoCorner : the arc of the end OnDiff is not on the base face of the one OnSame");
++        }
+         PCArcFac.D0(cpopdif.ParameterOnArc(), ppfacdif);
+       }
++      // (The corner's end curve on this face is one curve. Where the face's seam
++      // ends at the vertex between its two ends it crosses the seam's line past
++      // the seam's end, and the build lost the face beyond the vertex, in a body
++      // that passed for valid, mitcad#7646: no corner, rather than that one.)
++      ChFi3d_FaceJoint aJoint;
++      if (ChFi3d_FindFaceJoint(Fopsam, ppfacsam, Fopsam, ppfacdif, Vtx, myVEMap, aJoint))
++      {
++        double                        fs = 0., ls = 0.;
++        const occ::handle<Geom_Curve> aSeamC = BRep_Tool::Curve(aJoint.Edge, fs, ls);
++        const auto                    isOff  = [&](const gp_Pnt& theP) {
++          GeomAPI_ProjectPointOnCurve aProj(theP, aSeamC);
++          return aProj.NbPoints() > 0 && aProj.LowerDistance() > tolapp3d;
++        };
++        if (isOff(PPfacsam) && isOff(cpopdif.Point()))
++        {
++          throw Standard_Failure("TwoCorner : the corner's end crosses a seam of the face that ends at the vertex");
++        }
++      }
+       // jgv for OCC26173
+       BRepAdaptor_Surface SurFopsam(Fopsam);
+       if (SurFopsam.IsUClosed())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C3.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C3.cxx
+index b507d947..3005f491 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C3.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C3.cxx
+@@ -26,6 +26,7 @@
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <ChFi3d_FaceJoint.hxx>
+ #include <ChFi3d_FilBuilder.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+@@ -1236,7 +1237,38 @@ void ChFi3d_FilBuilder::PerformThreeCorner(const int Jndex)
+   int ifacdeb, ifacfin;
+   ifacdeb = CD[deb]->ChangeSetOfSurfData()->Value(i[deb][pivot])->Index(3 - jf[deb][pivot]);
+   ifacfin = CD[fin]->ChangeSetOfSurfData()->Value(i[fin][pivot])->Index(3 - jf[fin][pivot]);
+-  if (ifacfin != ifacdeb)
++  // (The base face of the two may go on smoothly across an edge that ends at
++  // the vertex, in another face of one surface or, at its seam, in itself a
++  // period on: the corner is made on that surface, and its contact split
++  // where it crosses the edge's line, mitcad#7646.)
++  ChFi3d_FaceJoint aJoint;
++  bool             isAcrossJoint = false;
++  if (pivdif && ifacdeb > 0 && ifacfin > 0 && DStr.Shape(ifacdeb).ShapeType() == TopAbs_FACE
++      && DStr.Shape(ifacfin).ShapeType() == TopAbs_FACE)
++  {
++    const auto onBase = [&](const int s) {
++      return CD[s]
++        ->SetOfSurfData()
++        ->Value(i[s][pivot])
++        ->Interference(3 - jf[s][pivot])
++        .PCurveOnFace()
++        ->Value(p[s][pivot]);
++    };
++    isAcrossJoint = ChFi3d_FindFaceJoint(TopoDS::Face(DStr.Shape(ifacdeb)),
++                                         onBase(deb),
++                                         TopoDS::Face(DStr.Shape(ifacfin)),
++                                         onBase(fin),
++                                         Vtx,
++                                         myVEMap,
++                                         aJoint);
++  }
++  if (isAcrossJoint)
++  {
++    jf[deb][fin] = 3 - jf[deb][pivot];
++    jf[fin][deb] = 3 - jf[fin][pivot];
++    face[pivot]  = aJoint.From;
++  }
++  if (ifacfin != ifacdeb && !isAcrossJoint)
+   {
+ #ifdef OCCT_DEBUG
+     std::cout << "several base faces, plate is called" << std::endl;
+@@ -1441,7 +1473,6 @@ void ChFi3d_FilBuilder::PerformThreeCorner(const int Jndex)
+   // Try to not classify on the face for cases of reentering fillets which naturally depass
+   // the border.
+   occ::handle<GeomAdaptor_Surface> bidsurf = new GeomAdaptor_Surface(Fac->GeomSurfaceOriginal());
+-  occ::handle<Adaptor3d_TopolTool> IFac    = new Adaptor3d_TopolTool(bidsurf);
+   // end of the attempt.
+   occ::handle<Adaptor3d_TopolTool> ISurf  = new Adaptor3d_TopolTool(Surf);
+   occ::handle<ChFiDS_Stripe>       corner = new ChFiDS_Stripe();
+@@ -1503,6 +1534,28 @@ void ChFi3d_FilBuilder::PerformThreeCorner(const int Jndex)
+     ->Interference(jf[fin][deb])
+     .PCurveOnFace()
+     ->D1(p[fin][pivot], pfac2, vfac2);
++  if (isAcrossJoint)
++  {
++    // The end on the face beyond the joint, on the surface of the first one
++    // run on across it; a turn of that surface about the two ends.
++    const gp_Trsf2d aBack = aJoint.Move.Inverted();
++    pfac2.Transform(aBack);
++    vfac2.Transform(aBack);
++    double u1 = bidsurf->FirstUParameter(), u2 = bidsurf->LastUParameter();
++    double v1 = bidsurf->FirstVParameter(), v2 = bidsurf->LastVParameter();
++    if (bidsurf->IsUPeriodic())
++    {
++      u1 = 0.5 * (pfac1.X() + pfac2.X() - bidsurf->UPeriod());
++      u2 = u1 + bidsurf->UPeriod();
++    }
++    if (bidsurf->IsVPeriodic())
++    {
++      v1 = 0.5 * (pfac1.Y() + pfac2.Y() - bidsurf->VPeriod());
++      v2 = v1 + bidsurf->VPeriod();
++    }
++    bidsurf = new GeomAdaptor_Surface(Fac->GeomSurfaceOriginal(), u1, u2, v1, v2);
++  }
++  occ::handle<Adaptor3d_TopolTool> IFac = new Adaptor3d_TopolTool(bidsurf);
+   psurf1 = CD[pivot]
+              ->SetOfSurfData()
+              ->Value(i[pivot][deb])
+@@ -2004,6 +2057,11 @@ void ChFi3d_FilBuilder::PerformThreeCorner(const int Jndex)
+       coin->ChangeIndexOfS1(DStr.AddShape(face[pivot]));
+     }
+     coin->ChangeIndexOfS2(-fdpiv->Surf());
++    if (isAcrossJoint
++        && !ChFi3d_CrossFaceJoint(DStr, coin, 1, aJoint, ifacfin, tolapp3d))
++    {
++      throw StdFail_NotDone("ThreeCorner : the corner's contact does not cross the joint of its two faces");
++    }
+ 
+     occ::handle<Geom_Curve> C3d;
+     double                  tolreached;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+index a83ec3a4..f5260f5b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+@@ -35,6 +35,8 @@ set(OCCT_ChFi3d_FILES
+   ChFi3d_FilletShape.hxx
+   ChFi3d_SearchSing.cxx
+   ChFi3d_SearchSing.hxx
++  ChFi3d_FaceJoint.cxx
++  ChFi3d_FaceJoint.hxx
+   ChFi3d_SeamSide.cxx
+   ChFi3d_SeamSide.hxx
+   ChFi3d_BallChart.cxx
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+index fe2267dd..5d1e8e51 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+@@ -76,6 +76,8 @@ void ChFiDS_SurfData::Copy(const occ::handle<ChFiDS_SurfData>& Other)
+   seamCrossAfter  = Other->seamCrossAfter;
+   seamCrossShiftBefore = Other->seamCrossShiftBefore;
+   seamCrossShiftAfter  = Other->seamCrossShiftAfter;
++  crossFaceAfter       = Other->crossFaceAfter;
++  crossPCurveAfter     = Other->crossPCurveAfter;
+   myLastSection        = Other->myLastSection;
+ }
+ 
+@@ -94,6 +96,31 @@ void ChFiDS_SurfData::SetSeamCrossing(const int                 OnS,
+   seamCrossAfter       = After;
+   seamCrossShiftBefore = ShiftBefore;
+   seamCrossShiftAfter  = ShiftAfter;
++  crossFaceAfter       = 0;
++  crossPCurveAfter.Nullify();
++}
++
++//=================================================================================================
++
++void ChFiDS_SurfData::SetBeyondCrossing(const int                        FaceAfter,
++                                        const occ::handle<Geom2d_Curve>& PCurveAfter)
++{
++  crossFaceAfter   = FaceAfter;
++  crossPCurveAfter = PCurveAfter;
++}
++
++//=================================================================================================
++
++int ChFiDS_SurfData::FaceAfterCrossing() const
++{
++  return crossFaceAfter;
++}
++
++//=================================================================================================
++
++const occ::handle<Geom2d_Curve>& ChFiDS_SurfData::PCurveAfterCrossing() const
++{
++  return crossPCurveAfter;
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+index aa989700..e017dc9a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+@@ -23,6 +23,7 @@
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec2d.hxx>
++#include <Geom2d_Curve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Standard_Real.hxx>
+ #include <Standard_Integer.hxx>
+@@ -178,6 +179,17 @@ public:
+   //! face's period.
+   Standard_EXPORT const gp_Vec2d& SeamCrossingShift(const bool Before) const;
+ 
++  //! The crossing (SetSeamCrossing) lies on no seam but on the joint of two
++  //! faces of one surface (mitcad#7646): FaceAfter, the index of the face the
++  //! contact goes on to, with PCurveAfter its curve there.
++  Standard_EXPORT void SetBeyondCrossing(const int                        FaceAfter,
++                                         const occ::handle<Geom2d_Curve>& PCurveAfter);
++
++  //! (0 at a seam.)
++  Standard_EXPORT int FaceAfterCrossing() const;
++
++  Standard_EXPORT const occ::handle<Geom2d_Curve>& PCurveAfterCrossing() const;
++
+   //! The curve this piece ends on, where it is no section of its surface
+   //! between its last points but the curve where it meets the next piece's
+   //! surface (mitcad#4460); null for a plain section.
+@@ -219,6 +231,8 @@ private:
+   ChFiDS_CommonPoint              seamCrossAfter;
+   gp_Vec2d                        seamCrossShiftBefore;
+   gp_Vec2d                        seamCrossShiftAfter;
++  int                             crossFaceAfter = 0;
++  occ::handle<Geom2d_Curve>       crossPCurveAfter;
+   occ::handle<Geom_Curve>         myLastSection;
+ };
+ 

@@ -24,6 +24,7 @@
 
 #include "Diagnostics.hpp"
 #include "Icons.hpp"
+#include "MenuSort.hpp"
 #include "SubmenuKeeper.hpp"
 #include "TestSync.hpp"
 
@@ -250,7 +251,11 @@ void MenuBarButton::fillMenu() {
   if (m_bar == nullptr) {
     return;
   }
-  for (QAction* action : menuActions(*m_bar)) {
+  // From A to Z while Sort menus alphabetically is on (mitcad#7914), as each
+  // of them sorts its own entries (orderMenuWhenShown); the bar keeps its
+  // order.
+  const QList<QAction*> menus = menuActions(*m_bar);
+  for (QAction* action : sortMenus() ? sortedMenuActions(menus) : menus) {
     m_menu->addAction(action);
     QMenu* submenu = action->menu();
     const QString name = plainText(*action);
@@ -259,7 +264,7 @@ void MenuBarButton::fillMenu() {
                                 .arg(name, menuEntries(*submenu).join(QStringLiteral(" | ")));
     }));
   }
-  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(menuBarEntries(*m_bar).join(QStringLiteral(" | ")));
+  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(menuEntries(*m_menu).join(QStringLiteral(" | ")));
 }
 
 void MenuBarButton::showEvent(QShowEvent* event) {

@@ -31,9 +31,7 @@
 # view after the fit also in session 0's 1024x768 window on Windows. The
 # Replace button is clicked where it is logged: the Floating band's or the
 # Docked status bar's, both logged `Message band action Replace at x,y`.
-# Run by tools/ui-sketch-conflict-test.sh (Linux),
-# tools/ui-windows-sketch-conflict-test.ps1 (Windows) and
-# tools/ui-macos-sketch-conflict-test.sh (macOS).
+# Run by tools/ui-sketch-conflict-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '

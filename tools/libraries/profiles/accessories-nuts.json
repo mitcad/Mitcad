@@ -269,8 +269,12 @@
     "rows": [],
     "build": {
       "role": "fastener",
-      "systems": [{"type":"B","slot":10}]
-    }
+      "systems": [{"type":"B","slot":10}],
+      "frames": [{"name":"seat","kind":"shaft"}]
+    },
+    "frames": [
+      {"name":"seat","origin":[0,0,0],"z":[1,0,0],"x":[0,1,0],"kind":"shaft"}
+    ]
   },
   {
     "id": "central-screw-m12x30-t50-b10",
@@ -318,8 +322,12 @@
     "rows": [],
     "build": {
       "role": "fastener",
-      "systems": [{"type":"I","slot":8}]
-    }
+      "systems": [{"type":"I","slot":8}],
+      "frames": [{"name":"seat","kind":"shaft"}]
+    },
+    "frames": [
+      {"name":"seat","origin":[0,25,0],"z":[0,-1,0],"x":[1,0,0],"kind":"shaft"}
+    ]
   },
   {
     "id": "auto-connector-screw-m4x30-i5",

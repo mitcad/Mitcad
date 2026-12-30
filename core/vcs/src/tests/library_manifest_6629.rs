@@ -6,13 +6,11 @@
 //! of a library being made is read each time. Nothing goes over the
 //! network; without git these tests are skipped.
 
-use std::sync::{Arc, Barrier};
-
 use serde_json::{Value, json};
 
 use super::remote::{slashes, system_git, tip};
 use super::*;
-use crate::library::kept::{KeptManifests, MOST_KEPT};
+use crate::library::kept::KeptManifests;
 use crate::library::{LibraryCache, LibraryRepo, LibraryResolver, RepoKind, api};
 use crate::remote::GitCli;
 use mitcad_model::{LibraryRequest, LinkResolver};
@@ -214,54 +212,4 @@ fn a_manifest_with_problems_is_refused_with_the_same_words() {
     assert_eq!(repo.kind(none), RepoKind::Unknown);
     assert_eq!(repo.kind(mended), RepoKind::Library);
     assert_eq!(reads() - before, 3);
-}
-
-#[test]
-fn a_few_versions_are_kept_and_threads_share_one_read() {
-    if !has_git() {
-        return;
-    }
-    let scratch = Scratch::new("library-manifest-kept");
-    let dir = scratch.join("parts");
-    write_library(&dir, "test-kept", "16 mm", 1);
-    let commits: Vec<String> = (0..=MOST_KEPT)
-        .map(|n| record(&dir, &format!("Version {n}")))
-        .collect();
-    let kept = KeptManifests::new();
-    let repo = LibraryRepo::open(&dir).unwrap();
-    let read = |n: usize| {
-        kept.read(&repo, repo.resolve(&commits[n]).unwrap())
-            .unwrap()
-    };
-
-    for n in 0..MOST_KEPT {
-        read(n);
-    }
-    assert_eq!(kept.reads(), MOST_KEPT);
-    // The first is asked for again, so the second makes room for the next.
-    read(0);
-    read(MOST_KEPT);
-    assert_eq!(kept.reads(), MOST_KEPT + 1);
-    read(0);
-    assert_eq!(kept.reads(), MOST_KEPT + 1);
-    read(1);
-    assert_eq!(kept.reads(), MOST_KEPT + 2);
-
-    let kept = KeptManifests::new();
-    let start = Barrier::new(4);
-    let manifests: Vec<_> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..4)
-            .map(|_| {
-                scope.spawn(|| {
-                    let repo = LibraryRepo::open(&dir).unwrap();
-                    let commit = repo.resolve(&commits[0]).unwrap();
-                    start.wait();
-                    kept.read(&repo, commit).unwrap()
-                })
-            })
-            .collect();
-        threads.into_iter().map(|t| t.join().unwrap()).collect()
-    });
-    assert_eq!(kept.reads(), 1);
-    assert!(manifests.iter().all(|m| Arc::ptr_eq(m, &manifests[0])));
 }

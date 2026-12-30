@@ -495,7 +495,9 @@ public:
   // says of them (mitcad#7161: Piping without a piping library for
   // subscribers at hand); a group or a submenu left without commands is not
   // shown.
-  // defaults() and the layer keep them. changed() follows a change.
+  // defaults() and the layer keep them. changed() follows a change. The
+  // unfinished features' commands and tabs are left out the same way for the
+  // whole run (Unfinished.hpp, mitcad#7998).
   void setWithheld(const QStringList& ids);
   const QStringList& withheld() const { return m_withheld; }
 

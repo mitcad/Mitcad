@@ -34,7 +34,6 @@
 #      pointer reaches the Timeline's tooltip on every platform): with
 #      Flex1's session open, Flex2's hover text leaves the session's types
 #      and end ports as it read them (mitcad#1971).
-# The Windows test is tools/ui-windows-flex-edit-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-flex-edit-test.sh
@@ -44,7 +43,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-flex-edit.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-flex-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/hose.mitcad
 

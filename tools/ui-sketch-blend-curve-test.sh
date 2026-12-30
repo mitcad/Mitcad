@@ -4,11 +4,9 @@
 # check-all sources: app/framework/TestDriver.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-blend-curve.mitcad-ui tools/ui-scripts/sketch-blend-curve.json
 # Blend Curve (mitcad#2107), the shared input script
-# tools/ui-scripts/sketch-blend-curve.mitcad-ui (also run by
-# tools/ui-windows-sketch-blend-curve-test.ps1 and
-# tools/ui-macos-sketch-blend-curve-test.sh): two lines blended with
-# Tangent and two arcs with Curvature, each previewed and held by its two
-# constraints, then a line's length dimensioned and the blend still joined.
+# tools/ui-scripts/sketch-blend-curve.mitcad-ui: two lines blended with Tangent
+# and two arcs with Curvature, each previewed and held by its two constraints,
+# then a line's length dimensioned and the blend still joined.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-blend-curve-test.sh
@@ -18,7 +16,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-blend-curve.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-blend-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

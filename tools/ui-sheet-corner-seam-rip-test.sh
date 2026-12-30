@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/sheet-corner-seam-rip.mitcad-ui tools/ui-scripts/sheet-corner-seam-rip.json
 # Corner Seam and Rip (mitcad#3378) through their panels in the real UI,
 # the shared input script tools/ui-scripts/sheet-corner-seam-rip.mitcad-ui
-# (also run by tools/ui-windows-sheet-corner-seam-rip-test.ps1) on a design
-# that mitcad-cli makes (tools/ui-scripts/sheet-corner-seam-rip.json): a
-# Corner Seam of two walls picked in the view, opened again for each seam
-# type and for a wider gap that trims a wall's bend; a Face Extents rip
-# along a sketch line, and a Single Point rip at a sketch point opened again
-# for a point clicked on its edge.
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/sheet-corner-seam-rip.json): a Corner Seam of two walls
+# picked in the view, opened again for each seam type and for a wider gap that
+# trims a wall's bend; a Face Extents rip along a sketch line, and a Single
+# Point rip at a sketch point opened again for a point clicked on its edge.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-corner-seam-rip-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-corner-seam-rip.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-corner-seam-rip.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-corner-seam-rip.mitcad-ui

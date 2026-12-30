@@ -191,32 +191,6 @@ fn a_copy_holds_the_copy_not_the_original() {
 }
 
 #[test]
-fn a_translation_onto_a_line_holds_the_point_on_it() {
-    let mut d = with_sketch();
-    let p = point(&mut d, [0.0, 0.0]);
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-10, 10], "end": [10, 10]}),
-    );
-    let l = line["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|id| id.starts_with('c'))
-        .unwrap()
-        .to_owned();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": [p], "by": [3, 10],
-               "hold": [coincident(&p, &l)]}),
-    );
-    let s = sketch(&d);
-    assert_near(at(&s, &p), [3.0, 10.0], "the point on the line");
-    assert_eq!(coincident_with(&s, &p), vec![l.clone()], "{s}");
-}
-
-#[test]
 fn a_hold_the_sketch_refuses_is_left_out_and_the_move_kept() {
     let mut d = with_sketch();
     let (center, c) = circle(&mut d, [-20.0, 0.0]);

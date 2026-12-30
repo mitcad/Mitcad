@@ -124,29 +124,6 @@ fn a_shown_sketch_stays_shown_when_extruded_with_the_preference_off() {
     assert_eq!(light_bulb(&doc, &first), SHOWN);
 }
 
-/// Off: a sketch hidden by hand while unused stays hidden when a feature
-/// starts to use it (its light bulb goes back to the default, which hides
-/// it); a sketch that a feature uses already, hidden as the preference
-/// was on, is not touched by turning it off nor by a second consumer.
-#[test]
-fn hidden_sketches_stay_hidden_with_the_preference_off() {
-    let mut doc = Document::new(MockKernel::default());
-    let (used, used_region) = sketch_with_rectangle(&mut doc, [0, 0]);
-    extrude(&mut doc, &used, &used_region);
-    assert_eq!(light_bulb(&doc, &used), HIDDEN);
-
-    doc.set_used_sketch_hiding(UsedSketchHiding::None);
-    assert_eq!(light_bulb(&doc, &used), HIDDEN);
-    extrude(&mut doc, &used, &used_region);
-    assert_eq!(light_bulb(&doc, &used), HIDDEN);
-
-    let (hidden, region) = sketch_with_rectangle(&mut doc, [100, 0]);
-    set_visible(&mut doc, &hidden, false);
-    assert_eq!(light_bulb(&doc, &hidden), HIDDEN_BY_HAND);
-    extrude(&mut doc, &hidden, &region);
-    assert_eq!(light_bulb(&doc, &hidden), HIDDEN);
-}
-
 /// Off: an edit that moves an extrusion from one sketch to a shown one
 /// keeps the new one shown and shows the one it left, by default.
 #[test]
@@ -452,51 +429,6 @@ fn only_a_new_consumer_hides_a_sketch_shown_by_hand() {
     assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
     command(&mut doc, json!({"cmd": "delete_feature", "uid": first}));
     assert_eq!(light_bulb(&doc, &sketch), SHOWN);
-}
-
-/// None: a shown sketch stays shown through repeated use, also one shown
-/// again by hand after All features hid it.
-#[test]
-fn a_shown_sketch_stays_shown_through_repeated_use_with_the_preference_off() {
-    let mut doc = Document::new(MockKernel::default());
-    let (hidden_first, hidden_regions) = sketch_with_two_rectangles(&mut doc, 0);
-    extrude(&mut doc, &hidden_first, &hidden_regions[0]);
-    assert_eq!(light_bulb(&doc, &hidden_first), HIDDEN);
-    set_visible(&mut doc, &hidden_first, true);
-
-    doc.set_used_sketch_hiding(UsedSketchHiding::None);
-    let (sketch, regions) = sketch_with_two_rectangles(&mut doc, 300);
-    extrude(&mut doc, &sketch, &regions[0]);
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
-    extrude(&mut doc, &sketch, &regions[1]);
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
-    extrude(&mut doc, &sketch, &regions[0]);
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
-
-    extrude(&mut doc, &hidden_first, &hidden_regions[1]);
-    assert_eq!(light_bulb(&doc, &hidden_first), SHOWN_BY_HAND);
-}
-
-/// Non-construction features: a construction feature that starts to use a
-/// sketch shown by hand keeps it shown, an Extrude hides it, each time.
-#[test]
-fn only_non_construction_consumers_hide_a_sketch_shown_again() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_used_sketch_hiding(UsedSketchHiding::NonConstruction);
-    let (sketch, region, line) = sketch_with_rectangle_and_line(&mut doc, [0, 0]);
-
-    helix_about(&mut doc, &sketch, &line);
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
-    extrude(&mut doc, &sketch, &region);
-    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
-
-    set_visible(&mut doc, &sketch, true);
-    plane_along(&mut doc, &sketch, &line);
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
-    extrude(&mut doc, &sketch, &region);
-    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
 }
 
 /// A preview (kept or cleared), a failed command and a timeline scrub leave

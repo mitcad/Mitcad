@@ -43,6 +43,7 @@
 #include "framework/CommandRegistry.hpp"
 #include "framework/CommandSession.hpp"
 #include "framework/GlassCard.hpp"
+#include "framework/Unfinished.hpp"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/DialogWatch.hpp"
 #include "mcp/EndpointLimits.hpp"
@@ -400,6 +401,9 @@ QJsonObject MainWindow::mcpDialog(const QJsonObject& arguments) {
     if (def == nullptr) {
       refuse(QStringLiteral("No command %1 in the command registry. %2")
                  .arg(mcp::echoed(open), mcp::nearestCommandsText(*m_registry, open)));
+    }
+    if (unfinished::commandHidden(open)) { // mitcad#7998
+      refuse(QStringLiteral("%1 is not available in this version of MitCad.").arg(open));
     }
     if (const QString why = mcp::dialogViewRefusal(open); !why.isEmpty()) {
       refuse(QStringLiteral("ui_dialog does not open %1: %2.").arg(def->name, why));

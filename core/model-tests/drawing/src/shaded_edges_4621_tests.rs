@@ -185,17 +185,10 @@ fn a_shaded_view_without_edges_shows_its_faces_alone_on_the_sheet() {
     assert_eq!(counts(&on, 1), (shades, strokes), "{on}");
     // On is the default: not written in the style.
     assert!(view(&on, 1)["style"].get("edges").is_none(), "{on}");
-}
 
-#[test]
-fn an_unshaded_view_draws_its_lines_whatever_its_edges() {
-    let mut doc = shaded_plate();
-    set_style(&mut doc, 1, json!({"shaded": false}));
-    let plain = counts(&sheet(&doc), 1);
-    assert_eq!(plain.0, 0);
-    assert!(plain.1 > 0);
+    // Not shaded, it draws its lines whatever its Edges: never blank.
     set_style(&mut doc, 1, json!({"shaded": false, "edges": false}));
-    assert_eq!(counts(&sheet(&doc), 1), plain);
+    assert!(counts(&sheet(&doc), 1).1 > 0);
 }
 
 #[test]

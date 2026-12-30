@@ -38,5 +38,5 @@ parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#
 # text's profile curve takes each edge of the file's letters as its
 # Bézier pieces, no longer as one curve of a higher degree. Its
 # check time is that of `d03dcc34`, the same items state by state.
-check time: 85
+check time: 28
 file size: 5377479

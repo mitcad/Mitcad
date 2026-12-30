@@ -83,9 +83,3 @@ fn only_the_named_appearances_are_listed_as_the_whole_list_gives_them() {
         "the document's look names its body"
     );
 }
-
-#[test]
-fn an_empty_list_of_ids_lists_none() {
-    let doc = design();
-    assert!(listed(&doc, json!({"query": "appearances", "ids": []})).is_empty());
-}

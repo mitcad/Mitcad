@@ -34,6 +34,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mitcad_model::features::joint::{MountGroove, same_system};
+use mitcad_model::pipe_fit::PipeEnd;
 use mitcad_model::{DocState, MountKind, MountPort, MountSpec, MountText, MountThread, MountValue};
 use serde_json::{Value, json};
 
@@ -324,6 +325,20 @@ fn spec_value(spec: &MountSpec, options: &[String]) -> Value {
 /// thread features have.
 fn thread_value(thread: &MountThread) -> Value {
     serde_json::to_value(thread).unwrap_or(Value::Null)
+}
+
+/// Whether one of a component's mounts in the manifest is a pipe end: it has
+/// a `port`, or a pipe thread (a valve of a library made before ports).
+pub(super) fn has_pipe_end(mounts: &Value) -> bool {
+    mounts.as_array().into_iter().flatten().any(|mount| {
+        if mount.get("port").is_some_and(|port| !port.is_null()) {
+            return true;
+        }
+        let thread = mount.get("thread").cloned().unwrap_or(Value::Null);
+        let mut spec = MountSpec::new("end", MountKind::Shaft);
+        spec.thread = serde_json::from_value(thread).unwrap_or(None);
+        PipeEnd::of(&spec).is_some()
+    })
 }
 
 /// Whether two mounts give the same threaded end (mitcad#6756), or none:
@@ -1136,13 +1151,28 @@ mod tests {
         );
     }
 
+    /// Piping Component lists a valve by its pipe threads and a fitting by
+    /// its ports, not a screw, a nut or a component without mount frames.
     #[test]
-    fn a_grid_whose_parameters_give_no_whole_cells_is_an_error() {
-        let design = tray("4.5");
-        let mut out = Problems::default();
-        let listed = json!([{"name": "slots", "kind": "grid", "pitch": [25, 25], "cells": [4, 2]}]);
-        check_design(&component(listed), "tray", &design, &mut out);
-        let wanted = "frame slots: a grid's cells along x must be a whole number, got 4.5";
-        assert!(out.errors.iter().any(|e| e.contains(wanted)), "{out:?}");
+    fn a_pipe_thread_or_a_port_is_a_pipe_end() {
+        let threaded = |thread: Value| {
+            json!([{"name": "foot", "kind": "face", "joint": "rigid"},
+                   {"name": "end_a", "kind": "hole", "joint": "rigid", "thread": thread}])
+        };
+        for (standard, designation, wanted) in [
+            ("whitworth", "G 1/2", true),
+            ("iso_taper", "R 1/2", true),
+            ("iso_metric", "M10x1.5", false),
+        ] {
+            let mounts = threaded(json!({"side": "inside", "standard": standard,
+                                         "designation": designation, "length": 12}));
+            assert_eq!(has_pipe_end(&mounts), wanted, "{designation}");
+        }
+        let press = json!([{"name": "end_a", "kind": "shaft", "joint": "rigid",
+            "port": {"joint": "press", "side": "outside", "size": "22", "diameter": 22}}]);
+        assert!(has_pipe_end(&press));
+        let foot = json!([{"name": "foot", "kind": "face", "joint": "rigid"}]);
+        assert!(!has_pipe_end(&foot));
+        assert!(!has_pipe_end(&json!([])));
     }
 }

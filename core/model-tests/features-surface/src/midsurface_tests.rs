@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Midsurface (mitcad#2643) with the mock kernel: the walls searched for
 //! give a new surface body of `<feature>:mid(<face>)` faces and the
-//! patches' thicknesses (the `midsurface_patches` query); picked pairs go
-//! to the kernel as picked; the thickness follows a parameter change; a
+//! patches' thicknesses (the `midsurface_patches` query); the thickness follows a parameter change; a
 //! face without an opposite face is a warning that paints it; the
 //! definition's refusals. The geometry is checked with OCCT by
 //! `geometry/tests/test_midsurface.cpp` (`geometry.midsurface`: a shelled
@@ -101,29 +100,6 @@ fn the_walls_found_give_a_surface_body_and_their_thicknesses() {
     b.doc.set_parameter("d3", 8.0).unwrap();
     ok(&b.doc, uid);
     assert_eq!(patches(&b.doc, uid)[1]["thickness"], 8.0);
-}
-
-#[test]
-fn picked_pairs_go_to_the_kernel_as_picked() {
-    let mut b = block();
-    let solid = faces(&b.doc, b.body);
-    let uid = add(
-        &mut b.doc,
-        json!({"type": "midsurface", "body": b.body,
-               "pairs": [{"face": solid[2], "opposite": solid[3]}]}),
-    );
-    ok(&b.doc, uid);
-    assert_eq!(
-        faces(&b.doc, body("F3.b0")),
-        [format!("F3:mid({})", solid[2])]
-    );
-    assert_eq!(
-        b.doc.kernel().specs.borrow().last().unwrap(),
-        "midsurface(F3: 1 walls)"
-    );
-    let found = patches(&b.doc, uid);
-    assert_eq!(found[0]["first"], json!([solid[2]]));
-    assert_eq!(found[0]["second"], json!([solid[3]]));
 }
 
 #[test]

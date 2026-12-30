@@ -136,6 +136,8 @@ fn deflection(strip: &StudyStrip, kind: ControlKind, raises: f64) -> [f64; 3] {
         // The trailing edge goes to the right, away from a side that looks
         // to the left.
         ControlKind::Rudder => [0.0, 0.0, full(strip.up[1] < 0.0)],
+        // No stick moves a flap.
+        ControlKind::Flap => [0.0; 3],
     }
 }
 

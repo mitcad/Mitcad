@@ -4,11 +4,9 @@
 # check-all sources: core/model/src/features/fill_cavity.rs geometry/src/fill_cavity.cpp tools/cli
 # check-all sources: tools/ui-scripts/fill-cavity.mitcad-ui tools/ui-scripts/fill-cavity.json
 # Fill Cavity (mitcad#1818) through the real UI, the shared steps
-# tools/ui-scripts/fill-cavity.mitcad-ui (also run by
-# tools/ui-windows-fill-cavity-test.ps1 and tools/ui-macos-fill-cavity-test.sh)
-# on the design mitcad-cli makes (tools/ui-scripts/fill-cavity.json): a
-# blind slit filled up to a plane, its volume added, and an open groove as
-# the seed refused in words.
+# tools/ui-scripts/fill-cavity.mitcad-ui on the design mitcad-cli makes
+# (tools/ui-scripts/fill-cavity.json): a blind slit filled up to a plane, its
+# volume added, and an open groove as the seed refused in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fill-cavity-test.sh
@@ -18,7 +16,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fill-cavity.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fill-cavity.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fill-cavity.mitcad-ui

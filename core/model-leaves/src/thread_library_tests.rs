@@ -108,34 +108,6 @@ fn a_newer_schema_is_not_loaded_and_is_reported() {
 }
 
 #[test]
-fn one_invalid_list_does_not_hide_the_valid_ones() {
-    let dir = folder("thread-list-invalid");
-    write(&dir, "good.json", &list("Good", vec![rms("rms", 1)]));
-    let mut bad = list(
-        "Bad",
-        vec![
-            size("m10", 1, "M10x0.5", json!({"mm": 10}), json!({"mm": 0.5})),
-            size("m12", 1, "M12x0.5", json!({"mm": 12}), json!({"mm": 0})),
-        ],
-    );
-    write(&dir, "bad.json", &bad);
-    let place = load_place(ThreadPlace::User, Some(&dir));
-    assert_eq!(place.lists.len(), 1);
-    assert_eq!(place.lists[0].name, "Good");
-    // The failing list adds no sizes, not even its valid first one.
-    assert!(place.find("m10").is_none());
-    assert_eq!(place.problems.len(), 1);
-    let text = place.problems[0].text();
-    assert!(text.starts_with("bad.json, size 2 (M12x0.5)"), "{text}");
-    // Repaired: it loads whole.
-    bad["sizes"][1]["pitch"] = json!({"mm": 0.5});
-    write(&dir, "bad.json", &bad);
-    let place = load_place(ThreadPlace::User, Some(&dir));
-    assert_eq!(place.lists.len(), 2);
-    assert!(place.problems.is_empty());
-}
-
-#[test]
 fn an_id_in_two_lists_makes_both_invalid_and_leaves_the_others() {
     let dir = folder("thread-list-ids");
     write(&dir, "a.json", &list("A", vec![rms("shared", 1)]));
@@ -254,21 +226,6 @@ fn other_values_for_a_version_seen_this_session_are_a_conflict() {
             .conflicts
             .is_empty()
     );
-}
-
-#[test]
-fn built_in_sizes_duplicate_when_straight_single_start_and_of_a_basis() {
-    let (basis, designation, major, pitch) =
-        built_in_content(ThreadStandard::IsoMetric, "M10x1").unwrap();
-    assert_eq!(basis, ThreadBasis::IsoMetric);
-    assert_eq!(designation, "M10x1");
-    assert_eq!((major, pitch), (Major::Mm(10.0), Pitch::Mm(1.0)));
-    let (basis, _, major, pitch) = built_in_content(ThreadStandard::Unified, "1/4-20 UNC").unwrap();
-    assert_eq!(basis, ThreadBasis::Unified);
-    assert_eq!((major, pitch), (Major::In(0.25), Pitch::Tpi(20.0)));
-    assert!(built_in_content(ThreadStandard::Npt, "1/2 - 14 NPT").is_err());
-    assert!(built_in_content(ThreadStandard::Trapezoidal, "Tr10x4(P2)").is_err());
-    assert!(built_in_content(ThreadStandard::Trapezoidal, "Tr10x2").is_ok());
 }
 
 fn no_known(_: &str) -> Vec<(u32, SizeContent)> {

@@ -9,9 +9,10 @@
 #   1. Bracket's mount opened by one of its holes (a double-click on the
 #      hole's wall): OK's tooltip tells of the copy. Shift + click on Mount
 #      asks for a side with nothing changed and Upright's bracket in sight
-#      again; Enter without a side and a click or a Shift + click on Post's
-#      end face make nothing, though a side out of sight lies behind it;
-#      Esc closes, no mount and no undo step more.
+#      again; Enter without a side makes nothing. A click on Post's end
+#      face takes the end, not a side out of sight behind it: the face is
+#      20 wide, so a mount hole is past its edge and Mount stays off
+#      (mitcad#6892). Esc closes, no mount and no undo step more.
 #   2. The same mount opened by its joint in the Browser: Shift + click on
 #      Mount, a click on Post's x+ side previews the copy at the card's
 #      Offset, another Shift + click on Mount mounts it and asks for the
@@ -25,7 +26,7 @@
 #   5. The copied set edited with a plain Mount, then undone, and the copy
 #      undone: Upright and its mounts stay as they were all along.
 # Run in the Docked and the Floating layout by
-# tools/ui-build-mount-copy-test.sh and its Windows and macOS twins.
+# tools/ui-build-mount-copy-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990
@@ -84,17 +85,13 @@ key Return
 wait-log '^Mount Component: OK refused: ' 30
 wait-idle
 mark
-click-view-point 0,120,300
-wait-log '^Mount Component Profile Side: face .*:end_b of F2[.]b0.* not taken: ' 30
+# Clear of the edge that the end shares with the x+ side: the view takes a
+# click within some 6 pixels of that edge for the side, which is nearer.
+click-view-point -5,134,300
+wait-log '^Mount Component Place On: 1 face .*:end_b of F2[.]b0' 30
+wait-log '^Mount Component: on a flat face, measured from edges: ' 30
+wait-log '^Inspect Mount Component: failed: a mount hole is past the edge of the face' 30
 wait-idle
-expect-no-log '^Mount Component Profile Side: 1 face '
-expect-no-log '^Inspect Mount Component: mount '
-sleep 800
-mark
-click-view-point 0,120,300 left shift
-wait-log '^Mount Component Profile Side: face .*:end_b of F2[.]b0.* not taken: ' 30
-wait-idle
-expect-no-log '^Mount Component Profile Side: 1 face '
 expect-no-log '^Inspect Mount Component: mount '
 expect-widget-property commandOk enabled false
 expect-model-text '{"query": "build_mounts"}' 'count' '^4$'

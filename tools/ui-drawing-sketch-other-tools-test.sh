@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sketch-other-tools.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sketch-other-tools.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drawing-sketch-other-tools.json" --save "$work/other-tools.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

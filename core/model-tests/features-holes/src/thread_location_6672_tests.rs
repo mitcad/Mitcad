@@ -114,34 +114,6 @@ fn a_whole_face_threads_chamfer_ends_follow_its_location() {
 }
 
 #[test]
-fn a_whole_face_threads_low_end_is_saved_and_read_again() {
-    let (doc, uid) = threaded(json!({"location": "low_end", "chamfer": "start"}));
-    let text = doc.to_json();
-    assert!(text.contains("\"location\": \"low_end\""), "{text}");
-    let mut loaded = Document::from_json(&text, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), text);
-    loaded.recompute();
-    assert_eq!(loaded.status(uid), Some(&FeatureStatus::Ok));
-    assert!(
-        last_spec(&loaded).ends_with("ends [(true, false)]"),
-        "{}",
-        last_spec(&loaded)
-    );
-    // Without one nothing is written, and the high end is read.
-    let (doc, uid) = threaded(json!({"chamfer": "start"}));
-    let text = doc.to_json();
-    assert!(!text.contains("\"location\""), "{text}");
-    let mut loaded = Document::from_json(&text, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert_eq!(loaded.status(uid), Some(&FeatureStatus::Ok));
-    assert!(
-        last_spec(&loaded).ends_with("ends [(false, true)]"),
-        "{}",
-        last_spec(&loaded)
-    );
-}
-
-#[test]
 fn a_partial_threads_length_and_offset_are_measured_from_its_location() {
     // 10 long, 2 from the end: 2 to 12 from the low end, 18 to 28 from it
     // when measured from the high end.

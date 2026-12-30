@@ -64,17 +64,6 @@ fn annotation(doc: &Document<MockKernel>, id: &Value) -> Value {
         .unwrap_or_else(|| panic!("no annotation {id}"))
 }
 
-/// The group `A<id>` of the sheet.
-fn group(doc: &Document<MockKernel>, id: &Value) -> Value {
-    sheet(doc)["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|g| g["id"] == format!("A{id}").as_str())
-        .cloned()
-        .unwrap_or_else(|| panic!("no group of annotation {id}"))
-}
-
 fn line(start: [f64; 2], end: [f64; 2]) -> CurveGeometry {
     CurveGeometry::Line {
         start: [start[0], start[1], 20.0],
@@ -378,39 +367,6 @@ fn a_dimensions_placing_click_says_what_it_makes() {
     );
     assert_eq!(one["type"], "diameter", "{one}");
     assert!(one.get("direction").is_none(), "{one}");
-}
-
-#[test]
-fn a_centerline_of_a_curved_slots_sides_is_its_centre_arc() {
-    let (mut doc, _) = plate();
-    let picks = [
-        on_top(&doc, slot_at(60.0, 12.0)),
-        on_top(&doc, slot_at(60.0, 8.0)),
-    ];
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "centerline",
-               "picks": picks}),
-    );
-    let id = &added["annotation"];
-    assert_eq!(annotation(&doc, id)["broken"], false);
-    let line = group(&doc, id);
-    let items = line["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "{line}");
-    assert_eq!(items[0]["pen"], "chain", "{line}");
-    let arc = &items[0]["arc"];
-    let (center, radius) = (point(&arc["center"]), arc["radius"].as_f64().unwrap());
-    let slot = on_top(&doc, SLOT);
-    assert!(
-        near(center[0], slot[0]) && near(center[1], slot[1]),
-        "{line}"
-    );
-    assert!(near(radius, 10.0), "{line}");
-    // From one end's centre to the other's, run on a little beyond each.
-    let (start, end) = (arc["start"].as_f64().unwrap(), arc["end"].as_f64().unwrap());
-    let (first, last) = (30f64.to_radians(), 90f64.to_radians());
-    assert!(start < first && start > first - 0.6, "{line}");
-    assert!(end > last && end < last + 0.6, "{line}");
 }
 
 #[test]

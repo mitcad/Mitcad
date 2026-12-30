@@ -36,7 +36,10 @@ import's time limit of … s was over when it ran again"). Before, each
 document's import and each try started the limit again: a large package
 with `--time-limit 900` ran for more than two hours and ended without a
 result. The limit, a stop and the hang limit also end the reading of the
-file (mitcad#6090, *The reading of a large package*).
+file (mitcad#6090, *The reading of a large package*). The documents take at
+most half of the time left when their imports start, and the item being tried
+ends with the limit; what comes after the limit, and how long, is in
+*After the last item of a large package* (mitcad#6827).
 
 **Item time.** An item's definitions are tried for `item_seconds` (60 s, or
 the seconds of `mitcad-cli import-f3d --item-time`, mitcad#7056;
@@ -252,7 +255,11 @@ states at once in the next try, with the same note
 (`Options::failed_items`): a pattern of a thousand copies took minutes in
 every try. A hang while comparing the final bodies makes
 the next try compare volumes only; a hang elsewhere brings in the stored
-bodies without the timeline. A hang before the first item once the time
+bodies without the timeline. A hang after the bodies are in (their names,
+appearances and light bulbs, the positions inside other documents, the turn
+to stand on Z up) starts no other try: the design comes in as it was before
+that step (`KeepDesign`, mitcad#6827). The comparison of one body has a time
+of its own and is given up alone past it. A hang before the first item once the time
 limit is over first runs the timeline again with every modelling item
 taking its state (mitcad#5892): an assembly whose bodies are all in the
 documents it refers to has nothing in its stored bodies alone ("the
@@ -288,7 +295,8 @@ import worker then end with `std::_Exit` once their output is written.
 `MITCAD_IMPORT_STALL=compare` simulates a hang for the tests
 (`core/tests/test_f3d_import.cpp`, also under a tight `RLIMIT_AS` on
 Linux); `start` before the first item of every try with a timeline,
-`first` of the first try only; `MITCAD_IMPORT_STALL=busy` makes every try build the file's
+`first` of the first try only; `dressing` once the bodies are in
+(mitcad#6827); `MITCAD_IMPORT_STALL=busy` makes every try build the file's
 bodies over and over without progress, so that the import ends hung
 while the threads given up are in the kernel
 (`cli.import_f3d_hang_exit`, `tools/cli/hang-exit-test.cmake`). A
@@ -5532,10 +5540,8 @@ hours found faults that would have spoiled those runs:
 | Desktop | The application's memory before the import counted: a small package, imported between two measurements, had its peak before the import's first line and no phase (mitcad#6557) | Measured from the import's first line on, and also when the import asks about its bodies |
 | Desktop | The peak's line counted as a try when its phase was a try's start: one try read as two (mitcad#6557) | Only the lines of the tries count |
 
-Tests: `cli.f3d_package_memory_script` and
-`tools/ui-package-memory-desktop-test.sh` run the two scripts on the
-synthetic package of `test_exchange` (an assembly of two documents), and
-app.unit's `importItemProgressTests` reads the trace's lines. The reported
+Tests: `cli.f3d_package_memory_script`, and app.unit's
+`importItemProgressTests`, which reads the trace's lines. The reported
 package's own figures come from its runs only.
 
 ## A fillet's next guesses found while the one before them runs (mitcad#6804)
@@ -5791,3 +5797,82 @@ import, so they do not bring the whole import to 100 s.
 Test: `the_distance_of_a_spline_that_turns_back_is_the_whole_curve_s`
 (`mitcad-import-replay`); the edges found are checked by the existing tests of
 `linked::chains` and by the designs' tests.
+
+## After the last item of a large package (mitcad#6827)
+
+The reported package (34 linked designs) was imported with the command line
+on 28.12.2026 in both configurations of *The import's peak memory and the
+package's diagnosis runs*. Both ended by themselves, and both lost the
+assembly:
+
+| | capped (2 threads, limit 300 s) | default (limit 900 s) |
+|---|---|---|
+| Time | 2463 s | 2990 s |
+| Peak memory | 10.3 GiB, reading the file | 11.2 GiB |
+| The file read | at 185 s | at 130 s |
+| Try 1 starts | at 355 s | at 562 s |
+| Tries | 3 | 3 |
+| Items that fell back | 207 | 17 |
+| Saved design opened again | 2983 of 2983 bodies, 100 s | 102 s |
+
+The third try brought the stored bodies in without the timeline: 2983 loose
+bodies, no component and no occurrence. The causes, each with what it does
+now:
+
+- **The steps after the bodies were taken for a hang of the comparison.** The
+  try said "the comparison of the final bodies" for everything after its last
+  item. What stood still was the bodies' looks: hiding a body or giving it an
+  appearance was a command of its own that recomputed the design, up to four
+  commands a body for some 3000 bodies, and none of it was progress.
+  - The looks of all bodies are one command that recomputes nothing
+    (`BodyLooks`, `Document::set_body_looks`), as are the light bulbs
+    (`Document::set_features_visible`). Each body is progress.
+  - The stages have names of their own (`Progress::DRESSING`,
+    `Progress::TURNING`), and the trace has a line after each step.
+- **A try given up threw finished work away.** Once the timeline is replayed
+  and the bodies are in, the try hands its watchdog a copy of the design
+  (`KeepDesign`; the results are shared, not copied), and another one before
+  the turn to stand on Z up. A step that does not return costs that step: the
+  design comes in as it was kept, in one undo step, and a warning says what
+  may be missing. A hang inside the timeline runs the import again as before.
+- **One comparison that does not return.** The kernel looks at the seconds of
+  a comparison between its steps only. It now runs on a thread of its own
+  (`Kernel::compare_shapes`) and is given up 20 s past them; its body is
+  reported as not measured. Until then it is progress
+  (`Progress::bounded_call`), also under a shorter hang limit.
+- **The documents took the design's time.** The gap before try 1 was their
+  imports; their trace lines named the package's label, so the script left them
+  out. They now carry the design's name. The documents get at most half of the
+  time left when they start (`ImportDeadline::share`), and theirs in turn half
+  of that.
+- **Memory low for a hundred items** (`ITEMS_LOW_ON_MEMORY`) ended the walk
+  although a hundred sketches can pass between two measurements. The import now
+  lets go of what it can once more and waits up to 2 s for the memory to
+  recover; recovered, the walk goes on.
+
+What happens once the time limit is over, and its bound:
+
+| Step | Bound |
+|---|---|
+| The item being tried | ends with the limit, as soon as the kernel stops (`Importer::time_to_try`); a definition that gave the state already may be taken again. Where a definition was cut short, the item's note says "the import's time limit was reached", also when another one after it missed the state, and a try run again does not count the item as failed |
+| The last state's bodies built for the items left | on all of the import's threads; their number and size decide |
+| The replay's bodies matched with the file's by distance | 30 s, for the last state and again for the stored design; a body not reached is replaced by the file's own |
+| The comparison of the final bodies | by volume only |
+| Names, appearances, light bulbs | one command each |
+| Faces with an appearance of their own looked up | 30 s; those left are listed as gaps |
+| The turn to stand on Z up | a recompute of the design, only where the file is modeled otherwise |
+| Saving | not part of the import |
+
+So the matching and the faces take 90 s at most together. The bodies built and
+the turn have no limit, as the design would be incomplete without them; both
+show progress. The package has not been imported with these changes yet.
+
+`tools/cli/f3d-reported-package-memory.py` said "ok" for both runs. It now
+fails when the opened design comes in without its timeline.
+
+Tests: `core/import/src/tests/closing_stages_6827_tests.rs` (as many
+recomputes for twelve bodies' looks as for two, the item ended with the limit,
+memory that recovers late), `core.f3d_import` (`dressing`: one try and the
+features kept; a comparison that does not return, given up alone with
+`MITCAD_TEST_COMPARE_LIMIT=1` in place of its own seconds and 20 s), and
+`mitcad-import-base`'s tests of the share and of a call with its own limit.

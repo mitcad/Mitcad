@@ -7,11 +7,9 @@
 # check-all sources: tools/ui-scripts/convert-features.mitcad-ui tools/ui-scripts/convert-features.json
 # check-all sources: tools/ui-scripts/convert-features-member.json tools/ui-scripts/convert-features-library.json
 # Convert to Features (mitcad#1815) through the real UI, the shared input
-# script tools/ui-scripts/convert-features.mitcad-ui (also run by
-# tools/ui-windows-convert-features-test.ps1 and
-# tools/ui-macos-convert-features-test.sh): a library of one synthetic
-# timber member made here with mitcad-cli and fetched from a local git
-# repository (no supplier's files), the member placed from it and joined to
+# script tools/ui-scripts/convert-features.mitcad-ui: a library of one
+# synthetic timber member made here with mitcad-cli and fetched from a local
+# git repository (no supplier's files), the member placed from it and joined to
 # a grounded plate (tools/ui-scripts/convert-features.json); Convert to
 # Features from the member's row menu, its sketch and extrusion in the
 # timeline, the section's width changed, the joint holding.

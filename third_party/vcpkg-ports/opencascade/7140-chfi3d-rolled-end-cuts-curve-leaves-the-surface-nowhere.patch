@@ -1,0 +1,217 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the curve of a rounding's cut past its end leaves the rounding's
+surface nowhere, and stays as near to the cut as it was (mitcad#7140, after
+7070 and 7105).
+
+A cylinder of radius 8 with a crescent groove cut from above by a cylinder of
+5.5, the floor's edge with the wall rounded: past the groove's lips the
+cylinder's side cuts the rounding (RolledCutToEnd, ChFi3d_KPartCutCurve). At
+some radii an edge of that cut still failed the exact check, the usual one
+finding the body valid. Two faults:
+
+- 2.5: the cut projected on the rounding strayed 5.3e-4 past the end of its
+  surface, 2.4e5 mm off the cut there and 1.6e-4 with its places moved onto
+  the surface's bounds: more than the rounding's tolerance, so that 7070 left
+  it. The curve that the intersection made along with the cut is within 1.0e-6
+  measured so, but was made on the surface extended, and ran 2.3e-6 past the
+  end. ChFi3d_TakeIntersectionsPCurve (7105) measured only the projected one
+  on the bounds, read 8.3e3 mm for the other and did not take it. Now each is
+  measured on the bounds and past them, and the smaller distance counts (past
+  them where a cut truly runs on over a surface that goes on smoothly);
+  ChFi3d_KeepOnSurface puts the one taken on the bounds.
+- 2.55: the projected curve left the surface nowhere and lay within 7.3e-6 of
+  the cut, but some of its poles lie past the surface's end. 7070 moved them
+  onto it, which bends the curve over all the spans a pole belongs to: 8.0e-5
+  off, less than the rounding's tolerance and more than the edge's own.
+  ChFi3d_KeepOnSurface now inserts knots into the spans with poles on both
+  sides of a bound, which leaves the curve as it is and brings its poles
+  closer to it. When none is past the bounds any more, the curve is not
+  either, and stays as it was; else the poles are moved once that leaves the
+  curve as near to the cut as its places, moved one by one, are.
+
+The limits (mitcad#7762), measured in the OCCT lab on 390 cuts of this body and
+others like it, 0.02 to 20 times the size.
+- As near to the cut as its places are: 1.1 times their distance and
+  Precision::Confusion() more. An edge's tolerance is 1.5 times the largest
+  distance at even places along it, and Precision::Confusion() at least
+  (ChFi3d_EvalTolReached, BRepLib::SameParameter). Of the 1.5, 1.1 goes to the
+  moved poles and leaves 1.36 for what lies between the even places; below
+  Precision::Confusion() two places are one. The curve at fault, 8.0e-5 for
+  7.3e-6, was 11 times as far. Bodies lie on both sides: rounded with 1.96 a cut's
+  curve comes 0.4 % within the limit, with 2.2 2.6 % past it, and on a body 50
+  times smaller, where the distances are of the size of Precision::Confusion(),
+  the two of one rounding 5 % within and 10 % past it.
+- The shortest span that gets another knot is 4 times Precision::PConfusion():
+  each half is then twice what makes two parameters one. The curves run over a
+  range of 1 or a little less, and the shortest span made was 1e-5, 2500 times as
+  long. A curve can bring one of its own near the limit (4.1e-9, rounded with
+  2.34), but none that needed a knot.
+- 20 rounds of knots. A round halves the spans, and a pole's distance from its
+  curve goes with the square of the span: what the moved poles bend the curve by
+  went down 5.5 times a round in the middle of those measured, and 1.9 times at
+  the slowest over three rounds and more. The most they bent one by was 0.0039. At
+  the slowest that takes 16 rounds down to Precision::Confusion(), and four are to
+  spare; none took more than 6. So no body comes near it: it would have to be bent
+  by 0.05 and at the slowest rate throughout, or by 5e7 at the middle one. What is
+  taken after them has to be within the rounding's tolerance as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7140.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 5cbcaedc..1d07b4a0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -10115,9 +10115,15 @@ double ChFi3d_FarthestAlong(const occ::handle<Geom_Curve>&   C,
+ //            crowd towards it, and the projection of a cut into that point
+ //            (its points searched one by one from a curve through 61 of
+ //            them) strayed 8.7e-5 to 7e-4 off the cut there; the
+-//            intersection's own kept within 1.6e-5. (Where P leaves S's
+-//            bounds it is measured on them: S runs on past them as its end
+-//            spans' polynomials, which is no measure of P.)
++//            intersection's own kept within 1.6e-5. (Where a curve leaves
++//            S's bounds, S goes on past them as its end spans' polynomials. It
++//            is measured there and on the bounds, and the smaller counts,
++//            mitcad#7140: where the spans crowd, the intersection's own, made
++//            on S extended, read 8.3e3 off 2.3e-6 past the end and 1.0e-6 on
++//            the bounds, and a projected one 1.6e-4 off was kept; where S goes
++//            on smoothly and the cut runs on over it, a curve 3.0e-5 off reads
++//            0.045 on the bounds. ChFi3d_KeepOnSurface puts the first kind on
++//            the bounds.)
+ //=======================================================================
+ 
+ static void ChFi3d_TakeIntersectionsPCurve(occ::handle<Geom2d_Curve>&       P,
+@@ -10135,8 +10141,12 @@ static void ChFi3d_TakeIntersectionsPCurve(occ::handle<Geom2d_Curve>&       P,
+   {
+     return;
+   }
+-  const double anOff = ChFi3d_FarthestAlong(C, P, S, gp_Trsf(), f, l, true);
+-  if (anOff > 0.5 * Tol && 2. * ChFi3d_FarthestAlong(C, Own, S, gp_Trsf(), f, l) < anOff)
++  const auto anOffOf = [&](const occ::handle<Geom2d_Curve>& thePC) {
++    return std::min(ChFi3d_FarthestAlong(C, thePC, S, gp_Trsf(), f, l, true),
++                    ChFi3d_FarthestAlong(C, thePC, S, gp_Trsf(), f, l, false));
++  };
++  const double anOff = anOffOf(P);
++  if (anOff > 0.5 * Tol && 2. * anOffOf(Own) < anOff)
+   {
+     P = Own;
+   }
+@@ -10240,6 +10250,14 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
+ //            and a B-spline runs within its poles' hull. Kept where the
+ //            curve then stays within Tol of C; a cut that truly runs on past
+ //            the surface stays as it is (ChFi3d_KeepCutInPiece looks at that).
++//            (mitcad#7140) A pole moved bends the curve over all the spans it
++//            belongs to, also where the curve was on the surface: one that left
++//            it nowhere, 7e-6 off its cut, came out 8e-5 off. So knots are
++//            inserted into the spans with poles on both sides of a bound: the
++//            curve stays the same and its poles come closer to it, until they
++//            are all on the surface (then so is the curve, and P stays as it
++//            was) or moving them leaves the curve as near to C as its places,
++//            moved one by one, are.
+ //=======================================================================
+ 
+ static void ChFi3d_KeepOnSurface(occ::handle<Geom2d_Curve>&       P,
+@@ -10262,34 +10280,78 @@ static void ChFi3d_KeepOnSurface(occ::handle<Geom2d_Curve>&       P,
+   }
+   double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
+   S->Bounds(u1, u2, v1, v2);
+-  aB           = occ::down_cast<Geom2d_BSplineCurve>(aB->Copy());
+-  bool isMoved = false;
+-  for (int i = 1; i <= aB->NbPoles(); i++)
++  const auto onBounds = [&](const gp_Pnt2d& p) {
++    return gp_Pnt2d(std::min(std::max(p.X(), u1), u2), std::min(std::max(p.Y(), v1), v2));
++  };
++  double anOff = -1.;
++  // (The curve as it is, with more knots each time.)
++  occ::handle<Geom2d_BSplineCurve> aFine = occ::down_cast<Geom2d_BSplineCurve>(aB->Copy());
++  for (int aRound = 0;; aRound++)
+   {
+-    const gp_Pnt2d p = aB->Pole(i);
+-    const gp_Pnt2d q(std::min(std::max(p.X(), u1), u2), std::min(std::max(p.Y(), v1), v2));
+-    if (q.X() != p.X() || q.Y() != p.Y())
++    aB           = occ::down_cast<Geom2d_BSplineCurve>(aFine->Copy());
++    bool isMoved = false;
++    for (int i = 1; i <= aB->NbPoles(); i++)
+     {
+-      aB->SetPole(i, q);
+-      isMoved = true;
++      const gp_Pnt2d p = aB->Pole(i), q = onBounds(p);
++      if (q.X() != p.X() || q.Y() != p.Y())
++      {
++        aB->SetPole(i, q);
++        isMoved = true;
++      }
+     }
+-  }
+-  if (!isMoved)
+-  {
+-    return;
+-  }
+-  for (int k = 1; k < aB->NbKnots(); k++)
+-  {
+-    const double a = std::max(f, aB->Knot(k)), b = std::min(l, aB->Knot(k + 1));
+-    const int    n = 2 * aB->Degree();
+-    for (int i = 0; i <= n && a < b; i++)
++    if (!isMoved)
++    {
++      return;
++    }
++    if (anOff < 0.)
+     {
+-      const double   t  = a + (b - a) * i / n;
+-      const gp_Pnt2d uv = aB->Value(t);
+-      if (S->Value(uv.X(), uv.Y()).Distance(C->Value(t)) > Tol)
++      anOff = ChFi3d_FarthestAlong(C, P, S, gp_Trsf(), f, l, true);
++    }
++    if (anOff > Tol)
++    {
++      return;
++    }
++    const double aMovedOff = ChFi3d_FarthestAlong(C, aB, S, gp_Trsf(), f, l);
++    if (aMovedOff <= 1.1 * anOff + Precision::Confusion())
++    {
++      break;
++    }
++    // The spans with a pole past a bound and one that is not.
++    NCollection_Sequence<double> aMiddles;
++    int                          aLast = 0;
++    for (int k = 1; k < aFine->NbKnots(); k++)
++    {
++      aLast += aFine->Multiplicity(k);
++      int       aPast[4] = {0, 0, 0, 0}, aCount = 0;
++      const int aFrom = std::max(1, aLast - aFine->Degree()), aTo = std::min(aLast, aFine->NbPoles());
++      for (int i = aFrom; i <= aTo; i++)
++      {
++        const gp_Pnt2d p = aFine->Pole(i);
++        aPast[0] += p.X() < u1 ? 1 : 0;
++        aPast[1] += p.X() > u2 ? 1 : 0;
++        aPast[2] += p.Y() < v1 ? 1 : 0;
++        aPast[3] += p.Y() > v2 ? 1 : 0;
++        aCount++;
++      }
++      const double a = aFine->Knot(k), b = aFine->Knot(k + 1);
++      const bool   isAcross =
++        std::any_of(aPast, aPast + 4, [&](const int n) { return n > 0 && n < aCount; });
++      if (isAcross && b > f && a < l && b - a > 4. * Precision::PConfusion())
++      {
++        aMiddles.Append(0.5 * (a + b));
++      }
++    }
++    if (aMiddles.IsEmpty() || aRound == 20)
++    {
++      if (aMovedOff > Tol)
+       {
+         return;
+       }
++      break;
++    }
++    for (const double t : aMiddles)
++    {
++      aFine->InsertKnot(t);
+     }
+   }
+   if (aTrim.IsNull())

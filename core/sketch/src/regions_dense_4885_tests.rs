@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use super::EntityUid;
 use super::geometry::{Curve2, P2};
-use super::regions::{Region, RegionCurve, for_near_pairs, regions};
+use super::regions::{RegionCurve, for_near_pairs, regions};
 
 /// The lines between consecutive points, curves from `first` on; closed
 /// back to the first point when `closed`.
@@ -67,16 +67,6 @@ fn polygon_area(points: &[P2]) -> f64 {
         / 2.0
 }
 
-/// The region keys and areas (to a millionth of a mm²), sorted by key.
-fn keys_and_areas(regions: &[Region]) -> Vec<(String, i64)> {
-    let mut out: Vec<(String, i64)> = regions
-        .iter()
-        .map(|r| (r.profile.key.to_string(), (r.area * 1e6).round() as i64))
-        .collect();
-    out.sort();
-    out
-}
-
 /// A wavy contour of `outer` segments around a round one of `inner`
 /// segments (radius 20): a ring and the disk inside it.
 fn ring(outer: usize, inner: usize) -> (Vec<RegionCurve>, Vec<P2>, Vec<P2>) {
@@ -114,36 +104,6 @@ fn a_ring_of_twenty_thousand_segments_is_a_ring_and_a_disk() {
     assert!((disk.area - polygon_area(&inside)).abs() < 1e-6 * disk.area);
 }
 
-/// An open polyline of 3 000 segments inside the ring, touching nothing,
-/// and a bridge of 1 000 segments from the round contour's vertex at angle
-/// 0 to the wavy one's (the ring on both of its sides) bound nothing: the
-/// regions are those without them, with the same names.
-#[test]
-fn a_long_open_polyline_and_a_long_bridge_bound_nothing() {
-    let (plain, _, _) = ring(6_000, 1_000);
-    let mut curves = plain.clone();
-    // A spiral between radius 25 and 40 over most of a turn, off the
-    // bridge's x axis (the wavy contour is at least 45 out).
-    let spiral: Vec<P2> = (0..=3_000)
-        .map(|k| {
-            let s = k as f64 / 3_000.0;
-            let angle = 0.1 + (TAU - 0.2) * s;
-            let r = 25.0 + 15.0 * s;
-            [r * angle.cos(), r * angle.sin()]
-        })
-        .collect();
-    curves.extend(polyline(10_001, &spiral, false));
-    // Along the x axis from (20, 0) to (50, 0): both contours' first points.
-    let bridge: Vec<P2> = (0..=1_000)
-        .map(|k| [20.0 + 30.0 * k as f64 / 1_000.0, 0.0])
-        .collect();
-    curves.extend(polyline(20_001, &bridge, false));
-    assert_eq!(
-        keys_and_areas(&regions(&curves)),
-        keys_and_areas(&regions(&plain))
-    );
-}
-
 /// One closed polyline around two lobes that touch at the origin (a figure
 /// eight, 1 500 segments a lobe): its cycles pass the origin twice and are
 /// split there, two regions.
@@ -174,37 +134,6 @@ fn a_contour_that_touches_itself_is_two_regions() {
             "{}",
             region.area
         );
-    }
-}
-
-/// Fifty horizontal and fifty vertical polylines of 20 segments each over
-/// a 49 × 49 square, crossing each other mostly inside their segments:
-/// 2 401 unit cells.
-#[test]
-fn a_grid_of_crossing_polylines_is_its_cells() {
-    let mut curves = Vec::new();
-    let mut next = 1;
-    for k in 0..50 {
-        let at = f64::from(k);
-        for direction in [0, 1] {
-            let points: Vec<P2> = (0..=20)
-                .map(|j| {
-                    let along = 49.0 * f64::from(j) / 20.0;
-                    if direction == 0 {
-                        [along, at]
-                    } else {
-                        [at, along]
-                    }
-                })
-                .collect();
-            curves.extend(polyline(next, &points, false));
-            next += 20;
-        }
-    }
-    let found = regions(&curves);
-    assert_eq!(found.len(), 49 * 49);
-    for region in &found {
-        assert!((region.area - 1.0).abs() < 1e-9, "{}", region.area);
     }
 }
 

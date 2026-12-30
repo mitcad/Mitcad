@@ -7,15 +7,14 @@
 # check-all sources: tools/ui-scripts/place-cells.mitcad-ui tools/ui-scripts/place-cells.json
 # check-all sources: tools/ui-scripts/place-cells-bin.json
 # Several cells at once in Place Component (mitcad#3997) through the real
-# UI, the shared input script tools/ui-scripts/place-cells.mitcad-ui (also
-# run by tools/ui-macos-place-cells-test.sh), with a library of one
-# synthetic 1 x 1 bin made here (mitcad-cli) and fetched from a local git
-# repository: on a grounded baseplate of 4 x 3 cells, the preview follows
-# the pointer over the grid, also over a hole, clicks toggle cells, the
-# pointer's cell shows where the next one goes, a drag over the grid holds
-# the block of cells along it and chooses its free cells, Place places them
-# all in one undo step, and Fill Free Cells chooses the other free cells,
-# the taken ones skipped.
+# UI, the shared input script tools/ui-scripts/place-cells.mitcad-ui, with a
+# library of one synthetic 1 x 1 bin made here (mitcad-cli) and fetched from a
+# local git repository: on a grounded baseplate of 4 x 3 cells, the preview
+# follows the pointer over the grid, also over a hole, clicks toggle cells, the
+# pointer's cell shows where the next one goes, a drag over the grid holds the
+# block of cells along it and chooses its free cells, Place places them all in
+# one undo step, and Fill Free Cells chooses the other free cells, the taken
+# ones skipped.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-place-cells-test.sh

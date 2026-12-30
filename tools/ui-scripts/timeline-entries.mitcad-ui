@@ -17,9 +17,7 @@
 #      Block's entries alone, Block:1's still in the group while the
 #      group's Sketch1 before it is hidden: it folds with the group.
 #   5. Saved, for timeline-entries-reopen.mitcad-ui (the Docked layout).
-# Run by tools/ui-timeline-entries-test.sh (Linux),
-# tools/ui-windows-timeline-entries-test.ps1 (Windows) and
-# tools/ui-macos-timeline-entries-test.sh (macOS).
+# Run by tools/ui-timeline-entries-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

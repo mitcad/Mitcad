@@ -24,28 +24,63 @@ fn read(text: &str) -> FeatureError {
 #[test]
 fn each_way_straight_down_is_a_place_of_its_note() {
     assert_eq!(goes_straight_down(&[], -4.0, &FRAME), None);
-    let one = read(&goes_straight_down(&[[1.0, 2.03125]], -4.0, &FRAME).unwrap());
-    assert_eq!(
-        one.message,
-        "The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
-    );
-    assert_eq!(
-        one.detail,
-        "The tool goes straight down into the material at X1 Y2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
-    );
-    assert_eq!(one.places, [NoticePlace::point([11.0, 24.0, 32.03125])]);
+    let places = [[1.0, 2.03125], [3.0, 2.0], [5.0, 2.0]];
+    let in_the_view = [
+        [11.0, 24.0, 32.03125],
+        [13.0, 24.0, 32.0],
+        [15.0, 24.0, 32.0],
+    ];
+    for (n, message, detail) in [
+        (
+            1,
+            "The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+            "The tool goes straight down into the material at X1 Y2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+        ),
+        (
+            2,
+            "The tool goes straight down into the material in 2 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+            "The tool goes straight down into the material at X1 Y2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+        ),
+        (
+            3,
+            "The tool goes straight down into the material in 3 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+            "The tool goes straight down into the material at X1 Y2 and 2 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
+        ),
+    ] {
+        let note = read(&goes_straight_down(&places[..n], -4.0, &FRAME).unwrap());
+        assert_eq!(note.message, message);
+        assert_eq!(note.detail, detail);
+        assert_eq!(note.places, in_the_view.map(NoticePlace::point)[..n]);
+    }
+}
 
-    let three = [[1.0, 2.0], [3.0, 2.0], [5.0, 2.0]];
-    let three = read(&goes_straight_down(&three, -4.0, &FRAME).unwrap());
-    assert!(three.message.contains(" in 3 places: "), "{three:?}");
-    assert!(
-        three.detail.contains(" at X1 Y2 and 2 more places: "),
-        "{three:?}"
-    );
-    assert_eq!(
-        three.places,
-        [11.0, 13.0, 15.0].map(|x| NoticePlace::point([x, 24.0, 32.0]))
-    );
+#[test]
+fn each_place_too_short_to_ramp_is_a_place_of_its_note() {
+    assert_eq!(too_short_to_ramp(&[], &FRAME), None);
+    let places = [[1.0, 2.03125, -4.0], [3.0, 2.0, -4.0], [5.0, 2.0, -4.0]];
+    for (n, message, detail) in [
+        (
+            1,
+            "The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+            "The tool goes straight down at X1 Y2: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+        ),
+        (
+            2,
+            "The tool goes straight down in 2 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+            "The tool goes straight down at X1 Y2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+        ),
+        (
+            3,
+            "The tool goes straight down in 3 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+            "The tool goes straight down at X1 Y2 and 2 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.",
+        ),
+    ] {
+        let note = read(&too_short_to_ramp(&places[..n], &FRAME).unwrap());
+        assert_eq!(note.message, message);
+        assert_eq!(note.detail, detail);
+        assert_eq!(note.places.len(), n);
+        assert_eq!(note.places[0], NoticePlace::point([11.0, 24.0, 32.03125]));
+    }
 }
 
 #[test]

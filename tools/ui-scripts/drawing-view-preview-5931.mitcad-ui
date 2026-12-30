@@ -18,9 +18,6 @@
 # sheet points it gives (and the places that follow them) are those within
 # a pixel: the places are checked to the millimetre, the sizes and scales
 # exactly.
-# Run by tools/ui-drawing-view-preview-5931-test.sh (Linux, the Docked and
-# the Floating layout), tools/ui-windows-drawing-view-preview-5931-test.ps1
-# (Windows) and tools/ui-macos-drawing-view-preview-5931-test.sh (macOS).
 set Q '{"query":"drawing","drawing":"D1","geometry":false}'
 wait-idle
 mark

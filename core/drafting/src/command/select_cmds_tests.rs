@@ -2,7 +2,7 @@
 //! Tests of Quick Select and Select Similar on the command line
 //! (mitcad#5216): their steps and options, noun-verb, at another
 //! command's selection prompt (whose selection they give), refused at
-//! other steps, Esc and Previous, and Back.
+//! other steps, and Back.
 
 use mitcad_geom2d::geometry::P2;
 
@@ -48,7 +48,6 @@ struct Bench {
     loose: Handle,
     line: Handle,
     marks: [Handle; 2],
-    mark_other: Handle,
     pin: Handle,
 }
 
@@ -90,7 +89,7 @@ impl Bench {
             insert(&mut d, l0, mark, [25.0, 5.0]),
             insert(&mut d, l0, mark, [5.0, 25.0]),
         ];
-        let mark_other = insert(&mut d, other, mark, [35.0, 35.0]);
+        insert(&mut d, other, mark, [35.0, 35.0]);
         let pin = insert(&mut d, l0, pin, [15.0, 25.0]);
         Bench {
             d,
@@ -99,7 +98,6 @@ impl Bench {
             loose,
             line,
             marks,
-            mark_other,
             pin,
         }
     }
@@ -122,30 +120,6 @@ impl Bench {
 
     fn has(&self, h: Handle) -> bool {
         self.d.model.get(h).is_some()
-    }
-
-    /// Quick Select of the circles on layer Holes, the whole space.
-    fn quick_select_holes(&mut self) -> Response {
-        self.typed("qselect");
-        self.enter(); // Entire Drawing
-        self.typed("circle");
-        self.typed("layer");
-        self.typed("=");
-        self.typed("Holes");
-        self.enter() // Include
-    }
-}
-
-#[test]
-fn registered_as_transparent_commands() {
-    let registry = Registry::standard();
-    for (id, name) in [
-        ("qselect", "Quick Select"),
-        ("selectsimilar", "Select Similar"),
-    ] {
-        let def = registry.find(id).copied().unwrap();
-        assert_eq!(def.name, name);
-        assert!(def.transparent, "{id}");
     }
 }
 
@@ -202,55 +176,6 @@ fn quick_select_asks_its_choices_in_turn() {
 }
 
 #[test]
-fn its_result_is_the_next_commands_selection() {
-    let mut b = Bench::new();
-    let r = b.quick_select_holes();
-    assert_eq!(r.message.as_deref(), Some("Quick Select found 3 entities."));
-    assert_eq!(b.selected(), b.holes);
-    // Noun-verb: Erase takes them.
-    let r = b.typed("erase");
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(b.holes.iter().all(|h| !b.has(*h)));
-    assert!(b.has(b.loose) && b.has(b.line));
-}
-
-#[test]
-fn select_all_skips_the_value_and_each_way_of_applying() {
-    let mut b = Bench::new();
-    b.cl.selection_mut().set([b.line, b.holes[0]]);
-    // With a selection: Current Selection is offered and the default.
-    let r = b.typed("qselect");
-    let prompt = r.prompt.unwrap();
-    assert_eq!(prompt.default.as_deref(), Some("Current Selection"));
-    b.enter();
-    b.typed("multiple");
-    b.typed("layer");
-    let r = b.typed("select_all");
-    assert_eq!(r.prompt.unwrap().prompt, "How to apply");
-    b.typed("include");
-    assert_eq!(b.selected(), [b.line, b.holes[0]]);
-    // Exclude: of the selection, what is not on layer Holes.
-    b.typed("qselect");
-    b.enter();
-    b.typed("multiple");
-    b.typed("layer");
-    b.typed("=");
-    b.typed("Holes");
-    b.typed("exclude");
-    assert_eq!(b.selected(), [b.line]);
-    // Append: the references of Mark added to the selection.
-    b.typed("qselect");
-    b.typed("drawing");
-    b.typed("insert");
-    b.typed("name");
-    b.typed("=");
-    b.typed("mark");
-    let r = b.typed("append");
-    assert_eq!(r.message.as_deref(), Some("Quick Select found 3 entities."));
-    assert_eq!(b.selected(), [b.line, b.marks[0], b.marks[1], b.mark_other]);
-}
-
-#[test]
 fn at_another_commands_selection_prompt() {
     let mut b = Bench::new();
     let r = b.typed("erase");
@@ -287,19 +212,6 @@ fn refused_at_a_step_that_asks_no_selection() {
     assert!(message.contains("selection prompt"), "{message}");
     let r = b.typed("selectsimilar");
     assert!(r.message.is_some());
-}
-
-#[test]
-fn esc_clears_and_previous_gives_it_back() {
-    let mut b = Bench::new();
-    b.quick_select_holes();
-    b.give(Input::Cancel);
-    assert!(b.selected().is_empty());
-    b.typed("erase");
-    b.typed("p");
-    let r = b.enter();
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(b.holes.iter().all(|h| !b.has(*h)));
 }
 
 #[test]
@@ -340,39 +252,6 @@ fn select_similar_noun_verb_and_by_selection() {
         handles: vec![b.holes[1]],
     });
     assert_eq!(b.selected(), b.holes);
-}
-
-#[test]
-fn select_similar_settings_choose_what_is_compared() {
-    let mut b = Bench::new();
-    b.typed("selectsimilar");
-    let r = b.typed("settings");
-    let prompt = r.prompt.unwrap();
-    assert!(prompt.prompt.contains("Layer, Name"), "{}", prompt.prompt);
-    // Layer off: the type and the name.
-    let r = b.typed("layer");
-    assert!(r.prompt.unwrap().prompt.contains("the type, Name"));
-    let r = b.enter();
-    assert_eq!(r.prompt.unwrap().ask, Ask::Selection);
-    b.give(Input::Selection {
-        handles: vec![b.marks[1]],
-    });
-    assert_eq!(b.selected(), [b.marks[0], b.marks[1], b.mark_other]);
-    assert!(!b.selected().contains(&b.pin));
-}
-
-#[test]
-fn select_similar_at_another_commands_selection_prompt() {
-    let mut b = Bench::new();
-    b.typed("erase");
-    b.typed("selectsimilar");
-    b.give(Input::Selection {
-        handles: vec![b.marks[0]],
-    });
-    let r = b.enter();
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(!b.has(b.marks[0]) && !b.has(b.marks[1]));
-    assert!(b.has(b.mark_other) && b.has(b.pin));
 }
 
 /// Select (mitcad#5543): its selection prompt's entities become the

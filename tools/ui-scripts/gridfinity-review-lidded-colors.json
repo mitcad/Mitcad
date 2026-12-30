@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library's Gridfinity Lidded Bin (mitcad#7933) with its bin blue and its lid orange, so that the hinge's and the latch's sides tell apart in the pictures: run by tools/ui-gridfinity-review-look.sh on a copy of the look's library design, which gridfinity-review-lidded.json then places."},
+  {"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "plastic_blue"},
+  {"cmd": "set_body_appearance", "uid": "F48.b0", "appearance": "plastic_orange"}
+]

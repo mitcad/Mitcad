@@ -26,9 +26,8 @@ occurrence moves. The sources stay where they are.
 - `from_component`: the component every body is copied from, in its own
   coordinates: no placement moves the copies, so they lie in the derive's
   component as they lie in theirs (a Mirror of components' mirrored
-  component copies its source's bodies so, [Mirrored components of
-  asymmetric
-  components](solid-features.md#mirrored-components-of-asymmetric-components));
+  component copies its source's bodies so, [Mirrored asymmetric
+  components](solid-features.md#mirrored-asymmetric-components));
   not with `links` (`bodies copied in their component's own coordinates
   take no links`).
 - Refused: an empty list (`no bodies selected`), a body listed twice
@@ -478,8 +477,8 @@ order) carries the referenced key, so that the faces made from it keep
 their names (`F2:end(r{…})`); the other pieces carry their own keys. The
 feature keeps its definition and succeeds with a warning, shown in the
 `timeline` (status `warning`) and the `feature` query's `warnings`, as
-renamed faces do ([Faces, edges and vertices a sketch change
-renamed](core.md#faces-edges-and-vertices-a-sketch-change-renamed)): `region
+renamed faces do ([Names after a sketch
+change](core.md#names-after-a-sketch-change)): `region
 r{c5[c11,c13],c11[c5,c12],…} found as r{c3[c11,c13],…} + r{c3[c11,c13],…}
 after a change in Sketch1` (the current keys, the main one first); its
 notice reads "a region found again after a change in Sketch1. MitCad
@@ -615,9 +614,7 @@ with and without the automatic outline, overlapping circles on a face),
 hole inside a face, the outline alone, a line across the face),
 `core/model-tests/api/src/outline_set_2194_tests.rs` (the queries'
 fields), `core/model-tests/sketch-refs/src/outline_set_face_2903_tests.rs`
-(a circle inside a block's face, with and without the outline), and
-`tools/ui-extrude-cut-intersect-test.sh` (Cut and Intersect through the
-panel on that case, previewed, committed and reopened).
+(a circle inside a block's face, with and without the outline).
 
 ### Profile Boundary
 
@@ -720,7 +717,7 @@ and timeline changes. Keys are current exact identities, not cached or
 best-matched references; `profiles` lists the current identities of all
 evaluated sketches when pruning stale application selection.
 
-### Portions of sketch curves and profiles assembled across sketches
+### Curve portions and profiles across sketches
 
 Sketch curves may join where an end of one lies on another curve, not only
 end to end, and a profile may be drawn in several sketches
@@ -813,9 +810,8 @@ plane), each with `chain` and `portions` as above:
 - `profile_curves` go alone: no `profiles`, `curves`, `profile_face`,
   `wrap` or thin walls along curves (`a profile of curves goes alone: …`);
   a surface sweep of them takes a twist, a taper, guide rails and guide
-  surfaces, but no frame, as one of `curves` does ([Surface sweeps of curves
-  with a sweep's
-  options](sweeps-surfaces.md#surface-sweeps-of-curves-with-a-sweeps-options)).
+  surfaces, but no frame, as one of `curves` does ([Surface sweeps with sweep
+  options](sweeps-surfaces.md#surface-sweeps-with-sweep-options)).
 - A `loft` section `{"type": "profile_curves", "entries": [...]}` is the
   area of one closed profile of such curves (`a loft section of curves is
   one closed profile of them`), as a `profile` section, its holes too.
@@ -831,21 +827,21 @@ as picked, unchained, without `portions`; a loft's section of curves as
 
 Code: `core/model/src/features/curve_loop.rs` (`cut_at_joins`, `assemble`,
 `Assembled::regions`, `Assembled::chains`), `boundary_surface.rs`
-(`read_cut_loop`), `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`.
-Tests: `cargo test -p mitcad-model curve_loop` (the arc ending inside a
-longer line, curves not cut, the chord across a circle with its portions, a
-line longer than an arc at both ends, a B-spline cut, the portions'
-check), `core/model-tests/features-surface/src/curve_portions_3212_tests.rs`
-(the reported case with its join moved and opened, the chord's portion
-saved, reopened and edited, an extrusion of two sketches' rectangle against
-one sketch's, a surface extrusion of an open chain across two sketches, a
+(`read_cut_loop`), `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`. Tests:
+`cargo test -p mitcad-model curve_loop` (the arc ending inside a longer line,
+curves not cut, the chord across a circle with its portions, a line longer
+than an arc at both ends, a B-spline cut, the portions' check),
+`core/model-tests/features-surface/src/curve_portions_3212_tests.rs` (the
+reported case with its join moved and opened, the chord's portion saved,
+reopened and edited, an extrusion of two sketches' rectangle against one
+sketch's, a surface extrusion of an open chain across two sketches, a
 revolution and a loft section), `cargo test -p mitcad-model-base topo` (the
-names), `core/model-tests/features-sweep/src/profile_curves_3447_tests.rs`
-(a revolution, a sweep and a loft section of the rectangle drawn in two
-sketches against the same rectangle in one: the same kernel request, as
-many faces, the revolution's walls the same cylinders).
+names), `core/model-tests/features-sweep/src/profile_curves_3447_tests.rs` (a
+revolution of the rectangle drawn in two sketches against the same rectangle
+in one: the same kernel request, as many faces, the revolution's walls the
+same cylinders).
 
-### A curve touching another tangentially at a shared end
+### Curves tangent at a shared end
 
 A sketch's profile regions (and every face, split and cut made from them)
 do not cut a curve near a point where it only touches another curve
@@ -1091,11 +1087,9 @@ Model: `Document::project_face_outline` takes the flag
 (`the_automatic_outline_is_saved_and_read_again`, for both curve types:
 saved, read again, the circle across the face's edge one disc) and
 `face_outline_on_create_tests`
-(`a_construction_outline_comes_in_the_sketchs_undo_step`,
-`a_construction_outline_follows_the_face`,
-`the_construction_field_alone_adds_no_outline`).
+(`a_construction_outline_comes_in_the_sketchs_undo_step`).
 
-### Projecting another sketch's curves and points
+### Projecting another sketch
 
 `sketch.project` takes a curve or a point of an earlier sketch as its
 `source`, in the form the [references to
@@ -1197,7 +1191,7 @@ plane cuts a face (`source`, a face name; every face of a name without
   with `"section": true` whose source is the edge, and its points follow
   the fresh crossings.
 - Another sketch's curve or point: `source` as in [Projecting another
-  sketch's curves and points](#projecting-another-sketchs-curves-and-points),
+  sketch](#projecting-another-sketch),
   without `body`; the entities are the points where the plane crosses the
   curve where its sketch solved it (`sketch::project::plane_crossings`:
   lines and conics exactly, splines and helices by sign changes refined by
@@ -1412,7 +1406,7 @@ projected point by a Coincident stays; a line using it as its start keeps
 it as an ordinary point; removed with the line it goes; a projected edge's
 end a line uses: the edge goes, the line keeps the point).
 
-### Projection Link of projected geometry, and what a projection reused
+### Projection Link and reused geometry
 
 A Project result's link to its source can be turned off and on again, and
 the application's Project applies each pick at once (app/COMMANDS.md,
@@ -1630,8 +1624,7 @@ follows on its own; an outline whose arc in two pieces comes back as one
 arc, in place and moved, follows with its offset ring),
 `core/sketch/src/project_turned_7154_tests.rs` (a square turned about its
 corner keeps its four corners, each line its own at 90 degrees),
-`tools/ui-project-again-test.sh` (Linux) and
-`tools/ui-windows-projections-test.ps1` (Windows).
+`tools/ui-project-again-test.sh` (Linux).
 
 ### Project Sketch Again
 
@@ -1764,8 +1757,8 @@ whether its curve is closed and whether it lies in one plane (for a rib or
 a web) by it too. The other features that chain paths (sweeps, pipes, ribs
 of sketch curves, lofts, boundary surfaces, 3D sketch paths) join by
 `curves::join_tolerance` (in [sketch-3d.md](sketch-3d.md): "Path features
-far from the origin"; [Sketch curves in loops and chains far from the
-origin](sketch-geometry.md#sketch-curves-in-loops-and-chains-far-from-the-origin)).
+far from the origin"; [Loops and chains far from the
+origin](sketch-geometry.md#loops-and-chains-far-from-the-origin)).
 
 Tests:
 
@@ -1791,9 +1784,9 @@ Tests:
 - `app/tests/body_projection_far.cpp` (`app.unit`): the application's match
   of a corner, an edge and a round edge at the origin and 215 km away,
   nothing 0.1 mm or 10 mm off taken for them.
-- `intersection_curve::tests::pieces_far_from_the_origin_join_by_their_size`
-  (`core.model`): three 10 mm pieces at the origin and 215 km away join
-  into one open curve.
+- `intersection_curve::tests::pieces_join_as_a_path_features_do`
+  (`core.model`): the pieces of a square 200 km away join, those with a
+  gap of 0.05 mm do not.
 
 ## Geometry of other components
 
@@ -1867,8 +1860,8 @@ feature's component (the active one for `add_feature`), the sketch in its
 own. Without `link` a profile is its own component's, and a sketch of
 another component is refused (`Sketch1 is in Support; a feature of Avant
 cannot use it`); only a Sweep's or a Loft's region beside a path linked to
-the same sketch gets the path's link ([Paths along curves of another
-component](linked-designs.md#paths-along-curves-of-another-component)). The
+the same sketch gets the path's link ([Paths on another
+component](linked-designs.md#paths-on-another-component)). The
 `feature` query and the design file keep the link as given.
 
 - Where: `profiles` of Extrude, Revolve, Sweep, Patch, Emboss, Helix, Cell
@@ -1944,7 +1937,7 @@ the design shows the regions:
   out: a sketch on a curved face cannot be copied"). What a Sweep or a
   Loft takes of a sketch its path runs along is copied with it ([Paths
   along other components'
-  curves](linked-designs.md#paths-along-curves-of-another-component)).
+  curves](linked-designs.md#paths-on-another-component)).
   Regions bounded by the face the sketch lies on are not carried by the
   copy. A sketch inside the saved component keeps its link, by the new
   design's paths.
@@ -2138,7 +2131,8 @@ made from it. The answer is an array:
   the sketch reference that component's geometry. The sketch's own
   component's bodies come once, without `occurrence`.
 - `kind`: `vertex` (`geometry.at`), or the sketch entity type the edge
-  projects to, `line`, `circle`, `arc`, `ellipse`, `elliptical_arc` or
+  projects to ([Projected edges stored as
+  splines](#projected-edges-stored-as-splines)), `line`, `circle`, `arc`, `ellipse`, `elliptical_arc` or
   `spline`, with `geometry` as the `sketch` query gives a curve's (a
   circle's or an arc's `center` is where a centre pick lies).
 - An edge counts when every point of it is in the plane within the model's
@@ -2157,13 +2151,16 @@ made from it. The answer is an array:
   tolerance needs no tight box, which the kernel works out at a cost on
   first use (seconds for an assembly of hundreds of bodies); the answer is
   the same, since the tight box lies inside it (`cli.plane_geometry_bodies`
-  compares both forms).
+  compares both forms). For a body the plane may cross, the tight box, whose
+  size the tolerance grows with, is asked for only by an edge or vertex
+  farther from the plane than a 1 mm body's tolerance and no farther than
+  the enclosing box's.
 - Visibility is the model's (the body and every occurrence on its path
   shown, as the `instances` query's `visible`); the Sketch Palette's Above
   Sketch, cleared, only cuts what the view draws, so the edges in the
   plane stay in the answer.
-- A sketch on a cylindrical or conical face ([Sketches on cylindrical and
-  conical faces](sketch-geometry.md#sketches-on-cylindrical-and-conical-faces)):
+- A sketch on a cylindrical or conical face ([Sketches on round
+  faces](sketch-geometry.md#sketches-on-round-faces)):
   its face is its plane. An edge counts when its points (a line's ends and
   seven points between them, 25 points of another curve) lie on the face's
   (unbounded) surface within 1e-5 of the body's size, a vertex when its
@@ -2337,3 +2334,38 @@ Code: `Document::moved_link_transform` in
 `core/model/src/document/held_placements.rs`, read by
 `Document::projection_target` and `Document::plane_geometry`. Tests:
 `core/model-tests/joints/src/moved_projection_6140_tests.rs`.
+
+## Projected edges stored as splines
+
+A body may store an edge that is a circle, an arc or a straight line as a
+B-spline: a sheet that a later sheet feature builds again from its regions
+stores the rims of its holes and its straight sides so. A sketch takes such
+an edge as what it is:
+
+- `sketch.project` of an edge, a face or an open edge gives a `circle`, an
+  `arc` (with the edge's own ends) or a `line` for an edge that runs on one
+  within 1e-6 mm, whatever the body stores, as the `edges` query with
+  `geometry` reads it. `plane_geometry` lists it with that `kind`.
+- A linked projection follows it so: a hole's projected rim stays the same
+  `circle`, with its dimensions and constraints, when a Sheet Cut put before
+  the sketch builds the sheet again, and when Update Link takes a plate with
+  one.
+- A projection saved with a `spline` for such an edge keeps it: the spline
+  follows the edge as the body stores it, with no warning, and what is
+  constrained to it stays. In one projection each entity follows the form it
+  has. Projecting the edge anew gives the circle.
+- As they are stored come the edges of an import's projection with `chain`
+  (joined into one spline) or `part` (fractions of the stored curve),
+  section curves, another sketch's curves, a curve feature's curve and a 3D
+  sketch's reference curves. Paths, rails and other features that take
+  edges are unchanged.
+
+An edge of the sketch's own face that a curve of the sketch lies on in this
+way is one profile boundary with it.
+
+Code: `recognised_curve` in `geometry/src/sketch_ref.cpp`
+(`Kernel::recognised_curves`), `read_curves` in `core/sketch/src/project.rs`,
+`found_source` in `core/model/src/features/sketch.rs`. Tests:
+`tools/cli/project-sheet-rim-test.py`,
+`core/sketch/src/project_recognised_7442_tests.rs`,
+`geometry/tests/test_section_curves.cpp`.

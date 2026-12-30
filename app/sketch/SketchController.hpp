@@ -184,6 +184,20 @@ public:
     done(error.isEmpty(), error);
     return true;
   }
+  // A query the caller waits for and that may take long (mitcad#7744: the
+  // body edges in the sketch plane): off the UI thread as the job `label`,
+  // the window drawing and answering the system meanwhile, with a progress
+  // dialog that says `stage` after a moment and whose Cancel stops it.
+  // `read` gets the answer on the model's worker. False when the user
+  // cancelled it; throws as query() does, and ModelBusy when the model
+  // computes. The default reads in place.
+  virtual bool queryKeepingWindow(const QString& label, const QString& stage, const QJsonObject& query,
+                                  const BackgroundRead& read) {
+    Q_UNUSED(label);
+    Q_UNUSED(stage);
+    read(this->query(query));
+    return true;
+  }
   // A click on a dimension of the edited sketch while a value field of a
   // command's panel has the keyboard (mitcad#5999): whether such a field
   // takes a parameter name now (the rule of the labels over other
@@ -208,6 +222,7 @@ namespace sketch {
 class SketchOverlay;
 class SketchTool;
 struct FieldRoom;
+struct AlignmentCues;
 struct ToolMenuEntry;
 
 // A value typed in the view while drawing (heads-up input).
@@ -818,6 +833,12 @@ public:
   // snapped() without them (no position, no marker, no constraint from
   // the guide). Kind None when no guide is near or the setting is on.
   const Snap& guideOnlySnap() const { return m_guideOnlySnap; }
+  // Point Alignment's cues as the view shows them now (view pixels,
+  // mitcad#7600): the acquired points' marks while a tool runs, and the
+  // dashed guides, of a snap or only shown (guideOnlySnap), while the
+  // pointer is in the view. The overlay draws them and placeFields keeps
+  // the value fields off them (FieldClearance.hpp).
+  AlignmentCues alignmentCues() const;
   // A sketch action ended with a change in the undo history
   // (SketchOp::commit): a point a click placed counts as accepted for the
   // release of the acquired points (mitcad#5755).
@@ -1066,6 +1087,9 @@ public:
   // within that tolerance at the click's zoom; none without one.
   std::optional<V2> clickPlace(const QString& curve, const V2& pickedAt) const;
   const Snap& snapped() const { return m_snap; }
+  // snapped(), and on an acquired point's guide where the running tool puts
+  // its point (SketchTool::placedSnap, mitcad#7599), which the overlay marks.
+  Snap placedSnap() const;
   // Whether the snap is a command input's (mitcad#1563: Point to Point's
   // points, the drag of Move/Copy's handle), which the overlay marks as a
   // tool's.
@@ -1457,8 +1481,9 @@ public:
   void setHoverAnnotation(const QString& id);
   // Body edges and vertices in the sketch plane (mitcad#256, mitcad#258), for
   // the tool that picks or snaps to them: the model's plane_geometry query,
-  // read once per tool session and again after the bodies it reads changed
-  // (the model's plane_geometry_key, mitcad#1646). With `outOfPlane` (the
+  // read once while the bodies it reads stay (the model's
+  // plane_geometry_key, mitcad#1646), with the window's events running
+  // while it is waited for (mitcad#7744). With `outOfPlane` (the
   // Dimension tool, mitcad#866) also the others, as what they project to:
   // read once while that key stays, not after each dimension added.
   // With `outOfPlane` the items out of the plane are read off the UI thread
@@ -1837,6 +1862,8 @@ private:
   // `decimals` places when given (a log line's fixed ones).
   QString pointerTextAt(const V2& at, int decimals = -1) const;
   void setPointerText(const QString& text);
+  // The pointer's place as the tool puts it on a guide (placedSnap()).
+  void showPlacedSnap();
   void logPointer();
   // Lines acquired for their extensions (mitcad#2035): resting the pointer
   // on a line for the dwell (about 0.4 s; MITCAD_TEST_DWELL_MS for UI tests)
@@ -2056,8 +2083,8 @@ private:
   // Simplify Spline's original behind its preview (mitcad#5550).
   std::optional<Curve2> m_previewOriginal;
 
-  // Body edges and vertices in the sketch plane (mitcad#256): what was read,
-  // for which sketch, geometry key and tool session.
+  // Body edges and vertices in the sketch plane (mitcad#256): what the tools
+  // have, and the sketch, geometry key and tool session they last looked for.
   BodyGeometry m_body;
   QString m_bodyKey;
   // The model's plane_geometry_key (mitcad#1646), read once per document
@@ -2066,9 +2093,16 @@ private:
   QString geometryKey();
   QString m_geometryRevision;
   QString m_geometryKey;
-  // The items in the plane (per tool session) and out of it (mitcad#866:
-  // per geometry key), and whether m_body has the latter.
+  // The items in the plane, the sketch and geometry key they were read for
+  // (none: not read, or cancelled) and the log's line of them; reads them
+  // for `key` unless they are those already (mitcad#7744). False when the
+  // sketch was left meanwhile or the model computes.
   std::vector<BodyItem> m_inPlaneItems;
+  QString m_inPlaneKey;
+  QString m_inPlaneText;
+  bool readInPlane(const QString& key);
+  // Those out of it (mitcad#866: per geometry key), and whether m_body has
+  // them.
   std::vector<BodyItem> m_outOfPlaneItems;
   QString m_outOfPlaneKey;
   bool m_bodyOutOfPlane = false;

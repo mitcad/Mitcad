@@ -3167,7 +3167,7 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
         // (mitcad#1401), not a wall's.
         if typed_from == Some(SideFrom::Gap) {
             return Err(refuse(
-                "a wall starts from end A, end B or the middle of the wall it is on",
+                "a wall starts from End A, End B or the middle of the wall it is on",
             ));
         }
         let (snap, auto_end) = (def.snap.take(), def.auto_end.take());
@@ -3337,7 +3337,7 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
                     };
                     if typed {
                         warnings.push(format!(
-                            "{name}: flush with {}'s end {} instead",
+                            "{name}: flush with {}'s End {} instead",
                             x.name,
                             if flush == SideFrom::A { "A" } else { "B" }
                         ));
@@ -3597,7 +3597,7 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
                 };
                 if typed {
                     warnings.push(format!(
-                        "{name}: flush with the end {} of the face of {label} instead",
+                        "{name}: flush with End {} of the face of {label} instead",
                         if flush == SideFrom::A { "A" } else { "B" }
                     ));
                 }
@@ -3886,6 +3886,16 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
     fn edited_def(&self, before: &FrameInput, edit: &FrameInput) -> Result<FrameInput, ModelError> {
         let mut def = before.merged(edit);
         def.kind = before.kind;
+        for (part, was) in [
+            (&mut def.part, &before.part),
+            (&mut def.plate, &before.plate),
+            (&mut def.header, &before.header),
+            (&mut def.rim, &before.rim),
+            (&mut def.ridge, &before.ridge),
+            (&mut def.fastener, &before.fastener),
+        ] {
+            crate::place::keep_region(self.state(), part, was.as_ref());
+        }
         if let (Some(length), Some(start), Some(end)) = (&edit.length, def.start, def.end) {
             let l = value_in(self, length, Unit::MM)?;
             if l <= EPS {
@@ -4172,6 +4182,7 @@ fn apply_frame(
     let as_source = |which: Which, input: &PartInput| PartInput {
         source: Some(ids[&which]),
         config: input.config.clone(),
+        standards_region: input.standards_region,
         ..PartInput::default()
     };
     let mut def = plan.def.clone();

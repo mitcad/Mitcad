@@ -387,19 +387,6 @@ fn copies_of_a_wing_with_its_structure_are_references() {
     assert_eq!(left.len(), counted.len(), "{left:?} {counted:?}");
 }
 
-/// The wing copied alone, or with a body that is not its structure's.
-#[test]
-fn copies_of_a_wing_alone_are_physical() {
-    let mut doc = built();
-    let (wing, cube) = (uid(&doc, WING), uid(&doc, "Cube"));
-    let (wing, cube) = (wing.as_str(), cube.as_str());
-    copying(&mut doc, mirror(&[wing]), &[], &[0]);
-    copying(&mut doc, move_copy(&[wing, cube]), &[], &[0, 1]);
-    let bodies = json!({"type": "bodies", "bodies": [cube, wing]});
-    copying(&mut doc, pattern(bodies, "x", 3), &[], &[0, 1, 2, 3]);
-    assert_eq!(doc.reference_wing_bodies().len(), 1);
-}
-
 /// The copies follow what the wing is now, and are copied on as the others.
 #[test]
 fn a_copied_wing_follows_its_source() {

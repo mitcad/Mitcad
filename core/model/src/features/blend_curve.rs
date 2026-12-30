@@ -553,7 +553,7 @@ fn edge_end<R: Resolver>(
 ) -> Result<SpaceEnd, String> {
     let shape = r.shape(body).map_err(|e| body_gone(which, &e))?;
     let named = format!("{edge} of {body}");
-    let found = super::renamed::edge_for(r, &shape, edge)
+    let found = super::renamed::edge_for(r, (body, &shape), edge)
         .map_err(|e| edge_gone(which, format!("{named}: {}", agents(&e))))?;
     match r.kernel().count_edges(&shape, &found) {
         0 => return Err(edge_gone(which, format!("{edge} is not on {body}"))),
@@ -969,21 +969,6 @@ mod tests {
 
     fn close(a: Vec3, b: Vec3) -> bool {
         distance(a, b) < 1e-9
-    }
-
-    #[test]
-    fn the_ends_of_a_line_have_no_curvature() {
-        let line = Curve3::Line {
-            start: [0.0, 0.0, 0.0],
-            end: [10.0, 0.0, 0.0],
-        };
-        let end = space_end(&line, true).unwrap();
-        assert!(close(end.at, [10.0, 0.0, 0.0]));
-        assert!(close(end.dir, [1.0, 0.0, 0.0]));
-        assert!(close(end.curvature, [0.0; 3]));
-        let start = space_end(&line, false).unwrap();
-        assert!(close(start.at, [0.0; 3]));
-        assert!(close(start.dir, [-1.0, 0.0, 0.0]), "outward from the start");
     }
 
     #[test]

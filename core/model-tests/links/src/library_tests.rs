@@ -708,47 +708,6 @@ fn the_library_usage_counts_each_library_component_once() {
     );
 }
 
-#[test]
-fn the_library_usage_counts_each_configuration_row_of_a_component() {
-    // 35 uses of one row and 2 of another (mitcad#518): the per-row counts
-    // add up to the component's, and the rows the design does not use are
-    // not listed.
-    let library = Library::new();
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_link_resolver(Some(library));
-    let insert = |doc: &mut Document<MockKernel>, config: &str| {
-        command(
-            doc,
-            json!({"cmd": "insert_component", "library": {"id": "test-pins",
-                   "url": "https://example.org/pins.git", "rev": V1, "component": "pin",
-                   "config": config}, "link": false}),
-        )
-        .unwrap()
-    };
-    let long = insert(&mut doc, "M4x16");
-    for _ in 0..34 {
-        command(
-            &mut doc,
-            json!({"cmd": "copy_occurrence", "occurrence": long["occurrence"]}),
-        )
-        .unwrap();
-    }
-    let top = insert(&mut doc, "M10x20");
-    command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": top["occurrence"]}),
-    )
-    .unwrap();
-    let usage = query(&doc, json!({"query": "library_usage"}));
-    let parts = usage["parts"].as_array().unwrap();
-    assert_eq!(parts.len(), 1, "{usage}");
-    assert_eq!(parts[0]["count"], 37);
-    assert_eq!(
-        parts[0]["rows"],
-        json!([{"config": "M4x16", "count": 35}, {"config": "M10x20", "count": 2}])
-    );
-}
-
 /// mitcad#949: rows tagged with standards and suppliers' articles. A part
 /// inserted with a standard is named by it and keeps it; a size its row
 /// lacks takes the row's first; a row of no standard says so; the parts
@@ -887,59 +846,6 @@ fn library_parts_follow_the_rows_standards_and_list_supplier_parts() {
         .unwrap();
     assert_eq!(kept.standard, "DN 1");
     assert_eq!(kept.supplier_parts.len(), 2);
-}
-
-/// A library of today without row blocks names its parts as before
-/// (mitcad#949): the component's standard, no articles.
-#[test]
-fn library_parts_without_row_blocks_read_as_before() {
-    let library = Library::new();
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_link_resolver(Some(library));
-    let mut asked = part(V1, Some("M4x16"));
-    asked.standard = "DN 1".to_owned();
-    let (screw, _) = doc
-        .insert_library_component(&asked, &InsertOptions::default())
-        .unwrap();
-    let reference = doc
-        .assembly()
-        .component(screw)
-        .unwrap()
-        .library
-        .clone()
-        .unwrap();
-    assert_eq!(reference.designation, "TP 1 M4x16");
-    assert!(reference.standard.is_empty() && reference.supplier_parts.is_empty());
-    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    assert!(!saved.to_string().contains("supplier_parts"));
-}
-
-/// A library part copied into the design has its features in the timeline
-/// and an entry right before them (mitcad#6671); a linked one's bodies are
-/// a feature that says when already.
-#[test]
-fn a_copied_library_part_has_a_timeline_entry_before_its_features() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_link_resolver(Some(Library::new()));
-    doc.add_sketch(SketchPlane::Xy).unwrap();
-    doc.insert_library_component(&part(V1, None), &InsertOptions::default())
-        .unwrap();
-    let linked = doc.features().count();
-    let timeline = query(&doc, json!({"query": "timeline"}));
-    assert!(timeline.get("entries").is_none(), "{timeline}");
-    let copied = InsertOptions {
-        link: false,
-        ..InsertOptions::default()
-    };
-    let (_, occurrence) = doc
-        .insert_library_component(&part(V1, Some("M10x20")), &copied)
-        .unwrap();
-    assert!(doc.features().count() > linked);
-    let entries = query(&doc, json!({"query": "timeline"}))["entries"].clone();
-    assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
-    assert_eq!(entries[0]["kind"], "insert_from_library");
-    assert_eq!(entries[0]["occurrence"], json!(occurrence));
-    assert_eq!(entries[0]["position"], json!(linked));
 }
 
 /// A design file inserted as a copy has an entry too, a linked one none

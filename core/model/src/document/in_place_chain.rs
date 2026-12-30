@@ -25,7 +25,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::components::{NotFollowed, digest, file_label, followed_link, normalized};
+use super::components::{NotFollowed, file_label, followed_link, normalized};
+use super::design_digest::digest_now;
 use super::link_updates::LinkRead;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::ExternalLink;
@@ -578,7 +579,7 @@ impl<K: Kernel> Document<K> {
     /// the component's name) in place of a line that says the component is
     /// updated from its file.
     pub(super) fn plan_taken_design(
-        &self,
+        &mut self,
         components: &[ComponentUid],
         resolved: &Path,
         text: &str,
@@ -600,7 +601,7 @@ impl<K: Kernel> Document<K> {
             };
             let name = self.state.assembly.name(component);
             let updated_from = format!("{name} is updated from {}", link.path);
-            let digest = digest(text);
+            let digest = digest_now(&link.digest, text);
             if let Ok(design) = &source {
                 // The design's properties as edited (mitcad#4504): its
                 // root's, or its one component's.
@@ -654,8 +655,9 @@ impl<K: Kernel> Document<K> {
         next = next.with_linked_parameters(given, &mut more);
         next.prune_library_sources(&self.state);
         // The references to the linked bodies' faces stay on their faces
-        // (mitcad#3087).
-        more.extend(self.follow_linked_faces(&self.state, &mut next)?);
+        // (mitcad#3087), and what the joints on those that are gone placed
+        // stays where it is (mitcad#7945).
+        more.extend(self.follow_linked_faces_holding(&mut next)?.messages);
         Ok(Some((next, more)))
     }
 }

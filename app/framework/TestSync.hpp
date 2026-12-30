@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include <cstdint>
+#include <functional>
 #include <utility>
 
 class QWidget;
@@ -48,7 +49,11 @@ public:
   // A timer whose timeout logs something UI tests read next: the sync waits
   // while it runs. Also kept while the in-process test driver runs
   // (MITCAD_TEST_INPUT, macOS's ui-macos tests), for `settling`.
-  static void watch(QTimer* timer);
+  // `canLog`, when given: whether the timer can come to its log now. While
+  // it cannot, nothing waits for it: the camera's rest starts again for as
+  // long as a mouse button is down, and a sync asked for in a held drag
+  // waited its whole 5 s for it (mitcad#7669).
+  static void watch(QTimer* timer, std::function<bool()> canLog = {});
   // Whether a watched timer runs now: what it logs (a panel's places that
   // moved, mitcad#528) is not logged yet. The in-process test driver waits
   // for it before it clicks a logged place, as the Linux and Windows steps

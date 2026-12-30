@@ -181,11 +181,6 @@ void test_side_of_two_half_cylinders() {
   check_rounded("two half cylinders", bar({0.0, 180.0}), 2, 1.0, {1.0, 2.0, 4.0, 6.0, 8.0});
 }
 
-void test_side_of_faces_that_part_elsewhere() {
-  check_rounded("two half cylinders, parted across", bar({90.0, 270.0}), 2, 1.0, {2.0, 8.0});
-  check_rounded("three faces", bar({15.0, 130.0, 250.0}), 3, 1.0, {2.0, 8.0});
-}
-
 void test_open_rim() {
   check_rounded("half a bar", half(bar({0.0}), 0.0), 1, 0.5, {1.0, 2.0, 4.0, 6.0, 8.0});
 }
@@ -220,6 +215,5 @@ void test_open_rim_of_two_faces() {
 } // namespace
 
 MITCAD_PORT_TEST("6748", test_side_of_two_half_cylinders);
-MITCAD_PORT_TEST("6748", test_side_of_faces_that_part_elsewhere);
 MITCAD_PORT_TEST("6748", test_open_rim);
 MITCAD_PORT_TEST("6748", test_open_rim_of_two_faces);

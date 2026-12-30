@@ -112,7 +112,7 @@ pub(crate) fn resolve_geo(r: &mut impl Resolver, origin: &JointOrigin) -> Result
         GeomRef::Datum(uid) => (datum_kind(r.datum(*uid)?), 0.0),
         GeomRef::Face { body, face } => {
             let shape = r.shape(*body)?;
-            let face = &crate::features::renamed::face_for(r, &shape, face)?;
+            let face = &crate::features::renamed::face_for(r, (*body, &shape), face)?;
             match r.kernel().face_geometry(&shape, face).map_err(|e| {
                 crate::notice::about_place(
                     crate::notice::NoticePlace::face(face.to_string()),
@@ -137,7 +137,7 @@ pub(crate) fn resolve_geo(r: &mut impl Resolver, origin: &JointOrigin) -> Result
         }
         GeomRef::Edge { body, edge } => {
             let shape = r.shape(*body)?;
-            let edge = &crate::features::renamed::edge_for(r, &shape, edge)?;
+            let edge = &crate::features::renamed::edge_for(r, (*body, &shape), edge)?;
             match r.kernel().edge_geometry(&shape, edge).map_err(|e| {
                 crate::notice::about_place(
                     crate::notice::NoticePlace::edge(edge.to_string()),

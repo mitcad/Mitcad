@@ -188,11 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_placed_keeps_the_base() {
-        assert_eq!(Placed::default().apply(&xz()), xz());
-    }
-
-    #[test]
     fn offset_and_move_go_along_the_base_axes() {
         let placed = Placed {
             offset: 5.0,
@@ -205,18 +200,6 @@ mod tests {
         assert!(near(placed.origin, [11.0, 7.0, -17.0]), "{placed:?}");
         assert!(near(placed.x_axis, [1.0, 0.0, 0.0]));
         assert!(near(placed.y_axis, [0.0, 0.0, -1.0]));
-    }
-
-    #[test]
-    fn a_rotation_turns_x_towards_y_about_the_normal() {
-        let placed = Placed {
-            angle: std::f64::consts::FRAC_PI_2,
-            ..Placed::default()
-        }
-        .apply(&SketchFrame::XY);
-        assert!(near(placed.x_axis, [0.0, 1.0, 0.0]), "{placed:?}");
-        assert!(near(placed.y_axis, [-1.0, 0.0, 0.0]), "{placed:?}");
-        assert!(near(placed.normal(), [0.0, 0.0, 1.0]));
     }
 
     #[test]

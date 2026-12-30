@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# A thread that does not fit its shaft, said whole in the interface language
+# (mitcad#7742), MitCad started with --language zh_CN on
+# thread-fit-language.json: two shafts of 8, the first without a dimension.
+#   1. Thread M6x1 on the first: the panel's message says in Chinese that the
+#      face is 2 mm larger than the thread's major diameter, that the shaft
+#      has to be changed by hand, and why.
+#   2. OK: the saved feature's warning, in the timeline's tooltip, says the
+#      same.
+#   3. Thread M6x1 on the second: the warning without the manual clause, and
+#      once fitted the note says in Chinese what was changed.
+# The app's log has the command's name in the language and the model's
+# warnings in English. The panel's message as shown is captured here and
+# compared by the test's shell script, as the driver's log steps do not see
+# the driver's own lines.
+# Run by tools/ui-thread-fit-language-test.sh (Linux).
+expect-ever '^Language: zh_CN [(]--language[)]$' 30
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 1. The shaft no dimension sets.
+mark
+command solid.thread
+wait-log '^Command .+ started$' 20
+wait-log '^Pick places:' 20
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log '^Preview .+: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel .+ input size at '
+key Up Up Return
+wait-log '^Preview .+: ok, warning: M6x1 [(].6 mm[)] on face F2:side[(]c1[)] [(].8 mm[)]: the face.s diameter is 2.mm larger than the thread.s major diameter; the shaft has to be changed by hand ' 30
+wait-idle 30
+capture-widget-property byhand commandMessage plainText
+
+# 2. The feature saved with it.
+mark
+button '.*' commandOk
+wait-log '^Added cosmetic thread M6x1 ' 60
+wait-idle 60
+expect-undo-depth ${baseline} 1
+hover-logged '^Timeline Thread1 at '
+expect-timeline-tooltip 'M6x1 [(]Ø6 mm[)]，所在面 [(]Ø8 mm[)]：面的直径比螺纹大径大 2 mm；必须手动修改该轴（Sketch1 的尺寸均未设定该面的直径）'
+
+# 3. The shaft its dimension sets, then fitted.
+mark
+command solid.thread
+wait-log '^Command .+ started$' 20
+wait-log '^Pick places:' 20
+click-pick 'face F4[.]b0/F4:side[(]c1[)]'
+wait-log '^Preview .+: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel .+ input size at '
+key Up Up Return
+wait-log '^Preview .+: ok, warning: M6x1 [(].6 mm[)] on face F4:side[(]c1[)] [(].8 mm[)]: the face.s diameter is 2.mm larger than the thread.s major diameter' 30
+wait-idle 30
+expect-no-log '^Preview .+has to be changed by hand'
+capture-widget-property fixable commandMessage plainText
+mark
+click-logged '^Panel .+ action fit_note[.]0 at '
+wait-log '^Panel .+ note: 轴已适配螺纹：Sketch2 的尺寸 8( mm)? 现在为 6( mm)?[.]$' 30
+wait-idle 30
+button '.*' commandCancel
+wait-idle 30
+expect-undo-depth ${baseline} 1
+expect-never 'TestDriver: FAIL'

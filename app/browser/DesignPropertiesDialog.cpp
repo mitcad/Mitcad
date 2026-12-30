@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -16,17 +18,18 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../framework/Theme.hpp"
 #include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
 DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& session, bool editable, QWidget* parent)
-    : QDialog(parent), m_session(session) {
+    : QDialog(parent), m_query(std::move(query)), m_session(session) {
   setObjectName(QStringLiteral("designPropertiesDialog"));
   setWindowTitle(tr("Design Properties"));
   QJsonObject answer;
   try {
-    answer = query({{QStringLiteral("query"), QStringLiteral("design_properties")}});
+    answer = m_query({{QStringLiteral("query"), QStringLiteral("design_properties")}});
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Design Properties: %1").arg(logname::text(QString::fromUtf8(e.what())));
   }
@@ -47,6 +50,29 @@ DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& s
     edit->setReadOnly(!editable);
     return edit;
   };
+  // The root component's name, beside the title but no part of the set.
+  const QJsonObject named = answer.value(QStringLiteral("component_name")).toObject();
+  m_savedName = named.value(QStringLiteral("name")).toString();
+  const QString formula = named.value(QStringLiteral("formula")).toString();
+  const QString file = named.value(QStringLiteral("file_name")).toString();
+  m_componentName = new QLineEdit(m_savedName);
+  m_componentName->setObjectName(QStringLiteral("designProperties_componentName"));
+  m_componentName->setMinimumWidth(320);
+  m_componentName->setReadOnly(!editable || !formula.isEmpty());
+  m_componentName->setPlaceholderText(file.isEmpty() ? tr("The file's name") : tr("%1 (the file's name)").arg(file));
+  m_nameProblem = new QLabel;
+  m_nameProblem->setObjectName(QStringLiteral("designProperties_nameProblem"));
+  m_nameProblem->setWordWrap(true);
+  setErrorStyleSheet(m_nameProblem);
+  m_nameProblem->hide();
+  auto* nameNote = new QLabel(
+      formula.isEmpty()
+          ? tr("What the assemblies that link this design call it. Leave it empty to use the file's name. The title is "
+               "separate.")
+          : tr("What the assemblies that link this design call it. It follows a formula: change it with Rename on the "
+               "design's row in the Browser."));
+  nameNote->setWordWrap(true);
+  connect(m_componentName, &QLineEdit::textEdited, this, [this] { showNameProblem(QString()); });
   m_title = line("title");
   m_subject = line("subject");
   m_author = line("author");
@@ -57,13 +83,16 @@ DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& s
   m_comments->setTabChangesFocus(true);
   m_comments->setMinimumHeight(90);
   m_comments->setReadOnly(!editable);
+  summaryForm->addRow(tr("Component &name:"), m_componentName);
+  summaryForm->addRow(QString(), m_nameProblem);
+  summaryForm->addRow(QString(), nameNote);
   summaryForm->addRow(tr("&Title:"), m_title);
   summaryForm->addRow(tr("&Subject:"), m_subject);
   summaryForm->addRow(tr("&Author:"), m_author);
   summaryForm->addRow(tr("&Keywords:"), m_keywords);
   summaryForm->addRow(tr("&Comments:"), m_comments);
-  auto* note = new QLabel(tr("Kept with the design as the root component's property set Summary; drawing title "
-                             "blocks show its title, author and comments."));
+  auto* note = new QLabel(tr("The fields from the title on are kept with the design as the root component's property "
+                             "set Summary; drawing title blocks show its title, author and comments."));
   note->setWordWrap(true);
   summaryForm->addRow(note);
   tabs->addTab(summaryPage, tr("Summary"));
@@ -121,14 +150,50 @@ DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& s
       editable ? QDialogButtonBox::StandardButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel)
                : QDialogButtonBox::StandardButtons(QDialogButtonBox::Close);
   auto* buttons = new QDialogButtonBox(shown, this);
-  connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::accepted, this, &DesignPropertiesDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   layout->addWidget(buttons);
   m_title->setFocus();
 }
 
+void DesignPropertiesDialog::showNameProblem(const QString& problem) {
+  m_nameProblem->setText(problem);
+  m_nameProblem->setVisible(!problem.isEmpty());
+  m_componentName->setAccessibleDescription(problem);
+}
+
+void DesignPropertiesDialog::accept() {
+  const QString name = m_componentName->text().trimmed();
+  if (!name.isEmpty() && name != m_savedName) {
+    QJsonObject answer;
+    try {
+      answer = m_query({{QStringLiteral("query"), QStringLiteral("components")}});
+    } catch (const std::exception& e) {
+      // The command refuses a name that is taken as well.
+      qWarning().noquote() << QStringLiteral("Design Properties: %1").arg(logname::text(QString::fromUtf8(e.what())));
+    }
+    const QJsonArray components = answer.value(QStringLiteral("components")).toArray();
+    const bool taken = std::any_of(components.cbegin(), components.cend(), [&name](const QJsonValue& value) {
+      const QJsonObject component = value.toObject();
+      return component.value(QStringLiteral("uid")).toString() != QStringLiteral("C0") &&
+             component.value(QStringLiteral("name")).toString() == name;
+    });
+    if (taken) {
+      showNameProblem(tr("Another component of this design already has this name. Enter another one."));
+      m_componentName->setFocus();
+      m_componentName->selectAll();
+      qDebug() << "Design Properties: the component name is taken";
+      return;
+    }
+  }
+  QDialog::accept();
+}
+
 QJsonObject DesignPropertiesDialog::changes() const {
   QJsonObject changed;
+  if (const QString name = m_componentName->text().trimmed(); name != m_savedName) {
+    changed.insert(QStringLiteral("component_name"), name);
+  }
   const auto compare = [this, &changed](const char* key, const QString& text) {
     const QString name = QString::fromLatin1(key);
     if (text != m_summary.value(name).toString()) {

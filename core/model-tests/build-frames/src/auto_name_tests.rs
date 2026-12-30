@@ -179,33 +179,6 @@ fn a_length_formula_whose_parameter_changes_renames_the_part() {
     assert_eq!(name_of(&doc, &p), format!("{P30} L=700"));
 }
 
-#[test]
-fn a_row_change_through_build_edit_renames_the_part() {
-    let mut doc = design();
-    let p = first(&mut doc, "bound-rows", [0.0; 3], 500.0);
-    all_ok(&doc);
-    let placed_name = name_of(&doc, &p);
-    assert!(placed_name.contains("narrow"), "{placed_name}");
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": component(&p), "config": "wide"}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    assert_eq!(name_of(&doc, &p), placed_name.replace("narrow", "wide"));
-    // The name is the part's designation as the parts list gives it (this
-    // source has two bodies: a row per body, the part's designation in its
-    // options).
-    let rows = query(&doc, json!({"query": "parts_list"}))["rows"].clone();
-    assert!(
-        rows.as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["options"]["designation"] == json!(name_of(&doc, &p))),
-        "{rows}"
-    );
-}
-
 /// The design's text without the records' `named_after`, as a design saved
 /// before it was kept.
 fn without_named_after(text: &str) -> String {

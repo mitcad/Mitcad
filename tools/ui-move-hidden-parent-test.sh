@@ -5,14 +5,11 @@
 # check-all sources: tools/ui-scripts/move-hidden-parent.mitcad-ui
 # Move on a component hidden with its parent (mitcad#1995, GitHub
 # mitcad/Mitcad#430), through the real UI: the shared input script
-# tools/ui-scripts/move-hidden-parent.mitcad-ui (also run by
-# tools/ui-windows-move-hidden-parent-test.ps1 and
-# tools/ui-macos-move-hidden-parent-test.sh) on the reported design of the
+# tools/ui-scripts/move-hidden-parent.mitcad-ui on the reported design of the
 # private test files (MITCAD_MITCAD_REPORTED, github-430; never committed),
-# unpacked into the test's own folder: the component inserted under the
-# hidden Fairlead:1, picked in the Browser, is moved 40 mm along X by
-# Move/Copy, whose panel once said "Select what moves." for it. Skipped
-# without the design.
+# unpacked into the test's own folder: the component inserted under the hidden
+# Fairlead:1, picked in the Browser, is moved 40 mm along X by Move/Copy, whose
+# panel once said "Select what moves." for it. Skipped without the design.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-hidden-parent-test.sh
@@ -26,7 +23,7 @@ if [ -z "$zip" ] || ! command -v unzip > /dev/null; then
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-move-hidden-parent.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-hidden-parent.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-hidden-parent.mitcad-ui

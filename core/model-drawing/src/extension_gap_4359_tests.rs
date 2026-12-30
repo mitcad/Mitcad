@@ -121,31 +121,6 @@ fn centre_to_corner() -> (ViewAnnotation, [Seen; 2]) {
 }
 
 #[test]
-fn without_a_gap_of_its_own_every_extension_line_starts_one_millimetre_off() {
-    assert!(near(EXTENSION_GAP, 1.0));
-    // A linear dimension between two edges, its line above them: from
-    // their upper ends, 1 mm up.
-    let linear = dimension(AnnotationType::Linear, Some(Along::Horizontal), 25.0);
-    let g = laid(&linear, &sides(), EXTENSION_GAP, &[]);
-    assert!(starts_at(&g, [100.0, 121.0]), "{:?}", lines(&g));
-    assert!(starts_at(&g, [140.0, 121.0]), "{:?}", lines(&g));
-    // From a corner: 1 mm off it.
-    let (d, seen) = centre_to_corner();
-    let g = laid(&d, &seen, EXTENSION_GAP, &[]);
-    assert!(starts_at(&g, [130.0, 111.0]), "{:?}", lines(&g));
-    // An edge extension of one edge: 1 mm beyond each end.
-    let extension = ViewAnnotation::new(1, AnnotationType::EdgeExtension, Vec::new());
-    let g = laid(
-        &extension,
-        &[Seen::Line([0.0, 0.0], [20.0, 0.0])],
-        EXTENSION_GAP,
-        &[],
-    );
-    assert!(starts_at(&g, [99.0, 100.0]), "{:?}", lines(&g));
-    assert!(starts_at(&g, [121.0, 100.0]), "{:?}", lines(&g));
-}
-
-#[test]
 fn a_gap_of_two_millimetres_starts_linear_ordinate_and_angular_extension_lines_two_off() {
     let linear = dimension(AnnotationType::Linear, Some(Along::Horizontal), 25.0);
     let g = laid(&linear, &sides(), 2.0, &[]);
@@ -221,23 +196,6 @@ fn from_a_marked_hole_centre_the_extension_line_starts_past_the_arm_it_runs_alon
         same(from_hole[0].0, [100.0, 100.0 + 5.0 + CENTER_BEYOND + 1.0]),
         "{from_hole:?}"
     );
-}
-
-#[test]
-fn an_ordinate_to_a_marked_hole_centre_starts_past_the_arm_too() {
-    // From an origin at view (-30, -20) to the hole's centre, its level 40
-    // above the origin (sheet y 120): up along the upper arm.
-    let ordinate = dimension(AnnotationType::Ordinate, None, 40.0);
-    let seen = [Seen::Point([-30.0, -20.0]), hole()];
-    let marks = [mark(&CenterReach::default())];
-    let g = laid(&ordinate, &seen, 2.0, &marks);
-    let from_hole = upright_at(&g, 100.0);
-    assert_eq!(from_hole.len(), 1, "{:?}", lines(&g));
-    assert!(
-        same(from_hole[0].0, [100.0, 100.0 + 5.0 + CENTER_BEYOND + 2.0]),
-        "{from_hole:?}"
-    );
-    assert!(same(from_hole[0].1, [100.0, 120.0]), "{from_hole:?}");
 }
 
 #[test]

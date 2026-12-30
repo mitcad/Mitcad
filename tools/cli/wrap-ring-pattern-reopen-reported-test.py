@@ -5,9 +5,9 @@ each stage of the open (mitcad#5803, mitcad#5829; the design never
 committed), built by the real kernel.
 
 Report 2267 sent a design that opened with many feature errors on Windows
-and took long to open on Linux. Its design is not among the test files;
-this test rebuilds its last features, as the ticket describes them, on the
-reporter's earlier design of report 2249 (`cloud-2249/` under
+and took long to open on Linux. twice-wrapped-ring-reported-test.py opens
+that design as it was sent; this test makes its second wrap and pattern on
+the reporter's earlier design of report 2249 (`cloud-2249/` under
 MITCAD_MITCAD_REPORTED, found by its content id or its zip's and copied
 into the work folder): Body8 (F51.b1) is a ring about x, a circular
 pattern of a wrapped tile joined into one body, with a 0.0001 mm thin
@@ -22,8 +22,16 @@ later design adds:
 - a Circular Pattern of the bent Body8 round z, 63 times over 360 degrees,
   as new bodies: a woven torus of 63 rings.
 
-(The later design's 19 mm symmetric cut is left out: its profile is not
-known without the design.)
+(The later design's 19 mm symmetric cut is in
+twice-wrapped-ring-reported-test.py.)
+
+Body8 has 174 faces. The lowest pipe dips 0.000015 mm into the slab at each
+end, so the slab's narrow side there and the pipe's end are one face. Until
+port patch 7656 it had 178 (mitcad#7871): two edges 0.012 mm apart, a straight
+and a curved one, were taken for one, which cut the slab's side in two at both
+ends and left an edge there on more than two faces. Until port patch 7122 it
+had 176: a vertex 0.0023 mm wide was left of it. The slab's faces and the edges on more than two faces are
+printed, so a number that differs shows where.
 
 The checks, in two mitcad-cli runs, each opening the design once
 (mitcad#6594: the picks were a run of their own, a third opening):
@@ -107,7 +115,7 @@ TOLERANCE = 1e-5  # relative, of volumes
 PLACE = 1e-3  # mm: a copy's centre where the turn puts it
 JOIN = "F67"  # Combine2, the join of the eleven wrapped tiles
 VOLUME = 998.606663  # mm3: Body8 of the design as it is
-FACES = 178
+FACES = 174  # 178 until port patch 7656, 176 until port patch 7122 (above)
 SAME = 1e-7  # relative: Body8's volume the same body's
 REOPENED = 1e-6  # relative: the bent Body8's volume after reopening
 SHOWN = 500.0  # ms: a feature's evaluation or a script's step printed from this long on
@@ -360,6 +368,11 @@ def checked(answer):
     return found[0].get("kind"), found[0].get("valid")
 
 
+def slab_faces(planes):
+    """Extrude3's of the flat faces `planes`."""
+    return [f for f in planes or [] if any(n.startswith(SLAB) for n in f.get("names") or [])]
+
+
 def statuses(answer):
     """The statuses of the features LATER in a timeline's answer."""
     features = answer.get("features", answer) if isinstance(answer, dict) else answer
@@ -419,7 +432,7 @@ def main():
     pattern = {"type": "circular_pattern", "objects": {"type": "bodies", "bodies": [BODY]}, "axis": AXIS,
                "quantity": QUANTITY, "angle": 2.0 * math.pi, "combine": False}
     steps = [
-        {"expect": {"body": BODY, "volume": VOLUME, "faces": FACES, "tolerance": SAME}},
+        {"expect": {"body": BODY, "volume": VOLUME, "faces": FACES, "tolerance": SAME, "explain": [PLANES]}},
         {"expect": {"body": BODY, "has_face": NEUTRAL, "explain": [PLANES]}},
         {"query": BODIES}, {"query": FACE_LIST}, {"query": PLANES}, {"query": CHECK}, {"query": TIMELINE},
         {"preview": {"cmd": "add_feature", "def": wrap}},
@@ -449,8 +462,7 @@ def main():
     for _, line in failed:
         print(f"     in error as the design is: {line}")
     planes = planes.get("faces", []) if isinstance(planes, dict) else planes
-    slab = [f for f in planes or [] if any(n.startswith(SLAB) for n in f.get("names") or [])
-            and "normal" in f and abs(abs(f["normal"][1]) - 1.0) <= SQUARE]
+    slab = [f for f in slab_faces(planes) if "normal" in f and abs(abs(f["normal"][1]) - 1.0) <= SQUARE]
     if not slab:
         listed = [(f.get("names"), f.get("normal")) for f in planes or [] if "normal" in f]
         fail(f"Body8 has no planar face of Extrude3 square to y; its planar faces: {str(listed)[:1500]}")
@@ -458,6 +470,12 @@ def main():
     check(NEUTRAL in neutral["names"], f"the largest face of Extrude3 square to y is {neutral['names']}, "
                                        f"not {NEUTRAL}")
     level = neutral["origin"][1]
+    for f in slab_faces(planes):
+        name = next(n for n in f["names"] if n.startswith(SLAB))
+        print(f"     the face {name}: {f.get('area', 0.0):.7f} mm2, {json.dumps(f.get('bbox'))}")
+    for f in plain_check.get("findings") or []:
+        if f.get("kind") == "non_manifold_edge":
+            print(f"     an edge on more than two faces at {f.get('at')}")
     print(f"ok   the design: {features} features, {features - len(before)} ok, Body8 {body['faces']} faces, "
           f"valid {valid}; the neutral face {NEUTRAL} at y = {level:.6f}, the axis {AXIS}")
 

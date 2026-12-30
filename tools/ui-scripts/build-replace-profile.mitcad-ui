@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Replace Component on a placed profile (mitcad#7465) through the real
+# window, on build-replace-profile.json: a 30 mm slot profile 600 long and
+# another 300 long standing on its side, and a library of one 40 mm slot
+# profile (build-replace-profile-library.json).
+#   1. Replace Component... from the browser row of the one on the side,
+#      the 40 mm profile chosen from the library: it is made of that in its
+#      place and at its length, its name following (612 x 600 + 1312 x 300 =
+#      760800 mm3), in one undo step.
+#   2. The Cut List shows the new profile at its length beside the other.
+#   3. Undo brings the old one back.
+# Run by tools/ui-build-replace-profile-test.sh (Linux),
+# tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+expect-ever 'View area'
+wait-idle
+wait-log '^Browser Root/Slot profile 30 L=300:1 at ' 30
+capture-undo-depth start
+
+# 1. The 40 mm profile from the library in its place.
+mark
+context-menu-logged '^Browser Root/Slot profile 30 L=300:1 at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: Slot profile 30 L=300:1, 1 occurrences$' 30
+focus-dialog '^Replace Slot profile 30 L=300:1$' 20
+button '^Choose$'
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Slot profile'
+wait-log '^Library browser selected test-slot-profiles/slot40: version '
+wait-idle
+button '^Insert$' libraryPrimary
+wait-log '^Replace Component: library part test-slot-profiles/slot40 chosen$'
+focus-dialog '^Replace Slot profile 30 L=300:1$' 20
+wait-log '^Replace Component preview: .*, all occurrences: occurrences 1, references 0, unmatched 0$' 60
+wait-idle
+button '^OK$'
+wait-log '^Replace Component: Slot profile 30 L=300 replaced by Slot profile 40 L=300 in 1 occurrences, 0 unmatched$' 30
+wait-log '^Replace Component: Slot profile 40 L=300 stays in the cut list$' 10
+focus-main
+wait-log '^Browser Root/Slot profile 40 L=300:1 at ' 30
+wait-idle
+expect-model-bodies 2 760800
+expect-undo-depth ${start} 1
+
+# 2. The Cut List.
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log '^Cut list: .* kerf 3 mm$' 30
+expect-log '^Cut list stock: Slot profile 30, 6000[.]0 mm stock x 1, pieces 600[.]0, offcut 5397[.]0$'
+expect-log '^Cut list stock: Slot profile 40, 6000[.]0 mm stock x 1, pieces 300[.]0, offcut 5697[.]0$'
+expect-widget-property cutListStock rowCount 2
+key Escape
+expect-dialog-gone '^Cut List$'
+focus-main
+
+# 3. Undo.
+mark
+key ctrl+z
+wait-log '^Browser Root/Slot profile 30 L=300:1 at ' 30
+wait-idle
+expect-model-bodies 2 550800
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

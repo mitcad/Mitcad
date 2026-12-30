@@ -1,0 +1,768 @@
+# SPDX-License-Identifier: MIT
+# Multiple Viewports of a 3D sketch (mitcad#7663,
+# app/command-notes/multiple-viewports.md), on sketch3d-viewports.json:
+# 3DSketch1 (F1) with c3 from the fixed p1 (-40, 0, 0) to p2 (-10, 0, 0),
+# 30 long, and p4 (30, -30, 0) and p5 (30, -30, 40), at one place in the
+# Top view; 3DSketch2 (F3) on a plane turned 30 degrees about X.
+#   1. The command is there only while a 3D sketch is edited. On: four
+#      viewports, the isometric one active, each showing the points by the
+#      design's axes. They are too small for the orientation cube, which
+#      would cover points of the sketch; one view has it again.
+#   2. The viewports keep their size as a tool's hint fades. A line from p4,
+#      picked in Front where p5 is not in the way, to (10, 20, 30) typed:
+#      (10, 20), (10, 30) and (20, 30) in the three projections, before the
+#      click takes it and after.
+#   3. In Right, Front, Top and Isometric a point, a line and an arc are
+#      drawn; a placement plane seen edge-on keeps the setting and the last
+#      place and says so.
+#   4. A line from Front to Top, one undo step; a line canceled in another
+#      viewport than it began in.
+#   5. p2 dragged from Top over the divider into Front: it stays 30 from p1
+#      and the drag stays Top's; one undo step, Undo and Redo in all four.
+#      In Front the drag plane XY is edge-on and nothing moves; then a line's
+#      end dragged in Front, Right and Isometric, in the other projections
+#      during the drag and after it.
+#   6. Move/Copy with its points picked in two viewports; canceled, then
+#      kept as one undo step.
+#   7. Zoom, a projection and Next Viewport change one viewport.
+#   8. A narrow and a wide window; Finish Sketch gives the view back.
+#   9. 3DSketch2 opens in one view; its turned frame in the four; off again.
+# Run by tools/ui-sketch3d-viewports-test.sh (Linux, Floating and Docked),
+# tools/ui-windows-sketch3d-viewports-test.ps1 and
+# tools/ui-macos-sketch3d-viewports-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. Only in a 3D sketch.
+expect-command-enabled view.multiple_viewports false
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F1 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F1/c3 at '
+wait-idle
+command view.perspective
+wait-idle
+command view.home
+wait-idle
+command view.fit
+wait-idle
+expect-command-enabled view.multiple_viewports true
+expect-command-checked view.multiple_viewports false
+expect-command-enabled view.next_viewport false
+capture-view-orientation before
+capture-view-height heightBefore
+mark
+command view.multiple_viewports
+wait-log '^Multiple Viewports on$'
+wait-log '^Viewport top at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+: Top View [(]XY Plane[)]$'
+wait-log '^Viewport front at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+: Front View [(]XZ Plane[)]$'
+wait-log '^Viewport right at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+: Right View [(]YZ Plane[)]$'
+wait-log '^Viewport isometric at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+, active: Isometric View [(]3D Perspective[)]$'
+wait-log '^3D sketch viewport top p5 at [-0-9]+,[-0-9]+: 30[.]00, -30[.]00$'
+wait-log '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: 30[.]00, 40[.]00$'
+wait-log '^3D sketch viewport right p5 at [-0-9]+,[-0-9]+: -30[.]00, 40[.]00$'
+wait-log '^3D sketch viewport isometric p5 at [-0-9]+,[-0-9]+: in space$'
+wait-idle
+capture together '^3D sketch viewport top p5 at ([-0-9]+,[-0-9]+): '
+expect-log '^3D sketch viewport top p4 at ${together}: 30[.]00, -30[.]00$'
+expect-command-checked view.multiple_viewports true
+expect-command-enabled view.next_viewport true
+expect-view-projection perspective
+expect-cube-shown false
+capture paneSize '^Viewport top at [-0-9]+,[-0-9]+ size ([0-9]+x[0-9]+): '
+
+# 2. The rotation handles could lie under a click.
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-log '^3D sketch control Show Handles at '
+wait-idle
+mark
+click-logged '^3D sketch control Show Handles at '
+wait-log '^3D sketch manipulator: rotation handles hidden'
+# The tool's hint goes and its row is free: the viewports stay as they are.
+wait-log '^Message band freed: hint Line: '
+wait-idle
+# Over p4 and p5 in Top, then each by itself in Front.
+hover-logged '^3D sketch viewport top p4 at '
+wait-log '^Active viewport: top [(]the pointer[)]$'
+wait-log '^3D sketch snap: Point: p[45] at [(]30[.]000, -30[.]000, '
+wait-idle
+hover-logged '^3D sketch viewport front p4 at '
+wait-log '^Active viewport: front [(]the pointer[)]$'
+wait-idle
+mark
+hover-logged '^3D sketch viewport front p5 at '
+wait-log '^3D sketch snap: Point: p5 at [(]30[.]000, -30[.]000, 40[.]000[)]$'
+wait-idle
+capture-undo-depth lineUndo
+mark
+click-logged '^3D sketch viewport front p4 at '
+wait-log '^3D sketch Line: pending point 1 at [(]30[.]000, -30[.]000, 0[.]000[)] [(]Point: p4[)]$'
+wait-log '^3D sketch field dx at '
+wait-idle
+click-logged '^3D sketch field dx at '
+type -20
+wait-log '^3D sketch field dx: -20$'
+key Tab
+wait-log '^3D sketch field focus: dy$'
+type 50
+wait-log '^3D sketch field dy: 50$'
+key Tab
+wait-log '^3D sketch field focus: dz$'
+type 30
+wait-log '^3D sketch field dz: 30$'
+wait-log '^3D sketch viewport top next point at [-0-9]+,[-0-9]+: 10[.]00, 20[.]00$'
+wait-log '^3D sketch viewport front next point at [-0-9]+,[-0-9]+: 10[.]00, 30[.]00$'
+wait-log '^3D sketch viewport right next point at [-0-9]+,[-0-9]+: 20[.]00, 30[.]00$'
+screenshot '${MITCAD_TEST_WORK}/viewports-pending.png'
+mark
+key Return
+wait-log '^3D sketch Line: made c[0-9]+ from p4 to p[0-9]+$'
+capture made '^3D sketch Line: made c[0-9]+ from p4 to (p[0-9]+)$'
+wait-log '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: 10[.]00, 20[.]00$'
+wait-log '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: 10[.]00, 30[.]00$'
+wait-log '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: 20[.]00, 30[.]00$'
+wait-idle
+expect-undo-depth ${lineUndo} 1
+expect-never '^Viewport [a-z]+ at [-0-9]+,[-0-9]+ size (?!${paneSize}[,:])'
+
+# 3. Right, with the plane seen face-on there. The pointer comes from Front.
+mark
+command sketch.point
+wait-log '^3D sketch tool Point: started; on the XY plane'
+wait-idle
+click-logged '^3D sketch control Plane ZX at '
+wait-log '^3D sketch placement: on the ZX plane$'
+wait-idle
+mark
+pointer-logged move '^Viewport right at ' none -30 30
+wait-log '^Active viewport: right [(]the pointer[)]$'
+wait-log '^3D Sketch tool hint: Point: .*on the ZX plane seen edge-on'
+wait-idle
+mark
+click-logged '^3D sketch control Plane YZ at '
+wait-log '^3D sketch placement: on the YZ plane$'
+wait-idle
+mark
+pointer-logged press '^Viewport right at ' left -30 30
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch Point: made p[0-9]+$'
+capture made '^3D sketch Point: made (p[0-9]+)$'
+wait-log '^3D sketch viewport isometric ${made} at '
+wait-idle
+capture topX '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightY '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightZ '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture-model-number modelX '{"query": "sketch3d", "uid": "F1"}' points.id=${made}.at.0
+capture-model-number modelY '{"query": "sketch3d", "uid": "F1"}' points.id=${made}.at.1
+capture-model-number modelZ '{"query": "sketch3d", "uid": "F1"}' points.id=${made}.at.2
+expect-near ${topX} ${modelX} 0 0.02
+expect-near ${frontX} ${modelX} 0 0.02
+expect-near ${topY} ${modelY} 0 0.02
+expect-near ${rightY} ${modelY} 0 0.02
+expect-near ${frontZ} ${modelZ} 0 0.02
+expect-near ${rightZ} ${modelZ} 0 0.02
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the YZ plane'
+wait-idle
+pointer-logged press '^Viewport right at ' left -60 -10
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch Line: pending point 1 at '
+pointer-logged move '^Viewport right at ' none 10 45
+wait-log '^3D sketch viewport isometric next point at '
+pointer-logged press '^Viewport right at ' left 10 45
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+capture rightEnd '^3D sketch Line: made c[0-9]+ from p[0-9]+ to (p[0-9]+)$'
+wait-log '^3D sketch viewport top ${rightEnd} at '
+wait-log '^3D sketch viewport front ${rightEnd} at '
+wait-idle
+mark
+command sketch.arc
+wait-log '^3D sketch tool 3-Point Arc: started; on the YZ plane'
+wait-idle
+pointer-logged press '^Viewport right at ' left -55 15
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 1 at '
+pointer-logged press '^Viewport right at ' left 0 18
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 2 at '
+pointer-logged press '^Viewport right at ' left -22 40
+pointer-logged release '^Viewport right at ' left
+wait-log '^3D sketch 3-Point Arc: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+capture made '^3D sketch 3-Point Arc: made c[0-9]+ from p[0-9]+ to (p[0-9]+)$'
+wait-log '^3D sketch viewport top ${made} at '
+wait-log '^3D sketch viewport front ${made} at '
+wait-idle
+
+# Front, on ZX: the point's X in Top and its Z in Right. The line ends right
+# of the origin and below it: in the small viewports of a 1024 pixel wide
+# window a place 10, 45 off the middle is 5 pixels from the origin, which
+# takes it (a snap reaches 10), and an end on the origin is not dragged in 5.
+mark
+click-logged '^3D sketch control Plane ZX at '
+wait-log '^3D sketch placement: on the ZX plane$'
+command sketch.point
+wait-log '^3D sketch tool Point: started; on the ZX plane'
+wait-idle
+mark
+pointer-logged press '^Viewport front at ' left -30 30
+pointer-logged release '^Viewport front at ' left
+wait-log '^Active viewport: front [(]the pointer[)]$'
+wait-log '^3D sketch Point: made p[0-9]+$'
+capture made '^3D sketch Point: made (p[0-9]+)$'
+wait-log '^3D sketch viewport isometric ${made} at '
+wait-idle
+capture topX '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontX '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightZ '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${rightZ} ${frontZ} 0 0.02
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the ZX plane'
+wait-idle
+pointer-logged press '^Viewport front at ' left -60 -10
+pointer-logged release '^Viewport front at ' left
+wait-log '^3D sketch Line: pending point 1 at '
+pointer-logged press '^Viewport front at ' left 45 68
+pointer-logged release '^Viewport front at ' left
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+capture frontEnd '^3D sketch Line: made c[0-9]+ from p[0-9]+ to (p[0-9]+)$'
+wait-idle
+mark
+command sketch.arc
+wait-log '^3D sketch tool 3-Point Arc: started; on the ZX plane'
+wait-idle
+pointer-logged press '^Viewport front at ' left -55 15
+pointer-logged release '^Viewport front at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 1 at '
+pointer-logged press '^Viewport front at ' left 0 18
+pointer-logged release '^Viewport front at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 2 at '
+pointer-logged press '^Viewport front at ' left -22 40
+pointer-logged release '^Viewport front at ' left
+wait-log '^3D sketch 3-Point Arc: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+wait-idle
+
+# Top, on XY.
+mark
+click-logged '^3D sketch control Plane XY at '
+wait-log '^3D sketch placement: on the XY plane$'
+command sketch.point
+wait-log '^3D sketch tool Point: started; on the XY plane'
+wait-idle
+mark
+pointer-logged press '^Viewport top at ' left -30 30
+pointer-logged release '^Viewport top at ' left
+wait-log '^Active viewport: top [(]the pointer[)]$'
+wait-log '^3D sketch Point: made p[0-9]+$'
+capture made '^3D sketch Point: made (p[0-9]+)$'
+wait-log '^3D sketch viewport isometric ${made} at '
+wait-idle
+capture topX '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightY '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${topY} ${rightY} 0 0.02
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+pointer-logged press '^Viewport top at ' left -60 -10
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch Line: pending point 1 at '
+pointer-logged press '^Viewport top at ' left 10 45
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+wait-idle
+mark
+command sketch.arc
+wait-log '^3D sketch tool 3-Point Arc: started; on the XY plane'
+wait-idle
+pointer-logged press '^Viewport top at ' left -55 15
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 1 at '
+pointer-logged press '^Viewport top at ' left 0 18
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 2 at '
+pointer-logged press '^Viewport top at ' left -22 40
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch 3-Point Arc: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+wait-idle
+
+# Isometric, on XY.
+mark
+command sketch.point
+wait-log '^3D sketch tool Point: started; on the XY plane'
+wait-idle
+pointer-logged press '^Viewport isometric at ' left -30 30
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^Active viewport: isometric [(]the pointer[)]$'
+wait-log '^3D sketch Point: made p[0-9]+$'
+capture made '^3D sketch Point: made (p[0-9]+)$'
+wait-log '^3D sketch viewport top ${made} at '
+wait-log '^3D sketch viewport front ${made} at '
+wait-log '^3D sketch viewport right ${made} at '
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+pointer-logged press '^Viewport isometric at ' left -60 -10
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^3D sketch Line: pending point 1 at '
+pointer-logged press '^Viewport isometric at ' left 10 45
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+capture isoEnd '^3D sketch Line: made c[0-9]+ from p[0-9]+ to (p[0-9]+)$'
+wait-idle
+mark
+command sketch.arc
+wait-log '^3D sketch tool 3-Point Arc: started; on the XY plane'
+wait-idle
+pointer-logged press '^Viewport isometric at ' left -55 15
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 1 at '
+pointer-logged press '^Viewport isometric at ' left 0 18
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^3D sketch 3-Point Arc: pending point 2 at '
+pointer-logged press '^Viewport isometric at ' left -22 40
+pointer-logged release '^Viewport isometric at ' left
+wait-log '^3D sketch 3-Point Arc: made c[0-9]+ from p[0-9]+ to p[0-9]+$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/viewports-drawn.png'
+
+# 4. From one viewport to another, one undo step.
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+capture-undo-depth crossUndo
+click-logged '^3D sketch viewport front p5 at '
+wait-log '^3D sketch Line: pending point 1 at .* [(]Point: p5[)]$'
+wait-idle
+click-logged '^3D sketch viewport top p2 at '
+wait-log '^3D sketch Line: made c[0-9]+ from p5 to p2$'
+wait-idle
+expect-undo-depth ${crossUndo} 1
+# Begun in Top, canceled in Right.
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; '
+wait-idle
+capture-undo-depth cancelUndo
+pointer-logged press '^Viewport top at ' left -60 -10
+pointer-logged release '^Viewport top at ' left
+wait-log '^3D sketch Line: pending point 1 at '
+mark
+pointer-logged move '^Viewport right at ' none -30 30
+wait-log '^Active viewport: right [(]the pointer[)]$'
+wait-idle
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped$'
+key Escape
+wait-log '^3D sketch tool Line: stopped$'
+wait-log '^3D sketch viewports: nothing pending$'
+wait-idle
+expect-undo-depth ${cancelUndo} 0
+# The line to p2 goes, which a drag of p2 would pull along.
+mark
+command edit.undo
+wait-log 'Undo: Add Line in 3DSketch1'
+wait-idle
+
+# 5. Down from Top over the divider.
+capture-undo-depth dragUndo
+mark
+pointer-logged press '^3D sketch viewport top p2 at ' left
+wait-log '^Active viewport: top [(]the pointer[)]$'
+mark
+pointer-logged move '^3D sketch viewport top p2 at ' left 0 60
+wait-log '^3D sketch drag: started p2 on the XY plane$'
+pointer-logged move '^3D sketch viewport top p2 at ' left 0 320
+wait-log '^3D sketch drag preview: short of the pointer$'
+wait-log '^3D sketch viewport top dragged place at '
+wait-log '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, 0[.]00$'
+wait-log '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, 0[.]00$'
+wait-log '^3D sketch viewport isometric dragged place at '
+expect-no-log-now '^Active viewport: '
+screenshot '${MITCAD_TEST_WORK}/viewports-drag.png'
+mark
+pointer-logged release '^3D sketch viewport top p2 at ' left 0 320
+wait-log '^3D sketch drag: p2 taken; p2 at '
+wait-log '^3D sketch viewports: nothing pending$'
+wait-log '^3D sketch viewport top p2 at '
+wait-log '^3D sketch viewport right p2 at '
+wait-idle
+expect-undo-depth ${dragUndo} 1
+capture topX '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), 0[.]00$'
+capture rightY '^3D sketch viewport right p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), 0[.]00$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${topY} ${rightY} 0 0.02
+expect-less ${topY} -5
+mark
+command edit.undo
+wait-log 'Undo: Drag in 3DSketch1'
+wait-log '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: -10[.]00, 0[.]00$'
+wait-log '^3D sketch viewport front p2 at [-0-9]+,[-0-9]+: -10[.]00, 0[.]00$'
+wait-log '^3D sketch viewport right p2 at [-0-9]+,[-0-9]+: 0[.]00, 0[.]00$'
+wait-log '^3D sketch viewport isometric p2 at '
+wait-idle
+mark
+command edit.redo
+wait-log 'Redo: Drag in 3DSketch1'
+wait-log '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: ${topX}, ${topY}$'
+wait-log '^3D sketch viewport front p2 at [-0-9]+,[-0-9]+: ${topX}, 0[.]00$'
+wait-log '^3D sketch viewport right p2 at [-0-9]+,[-0-9]+: ${topY}, 0[.]00$'
+wait-log '^3D sketch viewport isometric p2 at '
+wait-idle
+# The drag plane XY is edge-on in Front: nothing moves.
+capture-undo-depth edgeUndo
+mark
+pointer-logged press '^3D sketch viewport front p5 at ' left
+pointer-logged move '^3D sketch viewport front p5 at ' left 0 30
+wait-log '^3D sketch drag: started p5 on the XY plane$'
+pointer-logged release '^3D sketch viewport front p5 at ' left 0 30
+wait-log '^3D sketch drag: nothing taken, nothing changed$'
+wait-idle
+expect-undo-depth ${edgeUndo} 0
+# The ends of the lines drawn in Front, Right and Isometric, each dragged there
+# on a plane it sees: the same place in the other projections while the
+# button is held and after.
+mark
+reveal-widget 'sketch3dEdit drag ZX'
+click-logged '^3D sketch edit control drag ZX at '
+wait-log '^3D sketch drag on: on the ZX plane$'
+wait-idle
+capture-undo-depth endUndo
+mark
+pointer-logged press '^3D sketch viewport front ${frontEnd} at ' left
+pointer-logged move '^3D sketch viewport front ${frontEnd} at ' left -25 -25
+wait-log '^3D sketch drag: started ${frontEnd} on the ZX plane$'
+wait-log '^3D sketch viewport isometric dragged place at '
+capture topX '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightY '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightZ '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${topY} ${rightY} 0 0.02
+expect-near ${frontZ} ${rightZ} 0 0.02
+mark
+pointer-logged release '^3D sketch viewport front ${frontEnd} at ' left -25 -25
+wait-log '^3D sketch drag: ${frontEnd} taken; ${frontEnd} at '
+wait-log '^3D sketch viewport top ${frontEnd} at '
+wait-log '^3D sketch viewport front ${frontEnd} at '
+wait-log '^3D sketch viewport right ${frontEnd} at '
+wait-log '^3D sketch viewport isometric ${frontEnd} at '
+wait-idle
+expect-undo-depth ${endUndo} 1
+capture endTopX '^3D sketch viewport top ${frontEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endTopY '^3D sketch viewport top ${frontEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endFrontX '^3D sketch viewport front ${frontEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endFrontZ '^3D sketch viewport front ${frontEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endRightY '^3D sketch viewport right ${frontEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endRightZ '^3D sketch viewport right ${frontEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${endTopX} ${topX} 0 0.02
+expect-near ${endTopY} ${topY} 0 0.02
+expect-near ${endFrontX} ${frontX} 0 0.02
+expect-near ${endFrontZ} ${frontZ} 0 0.02
+expect-near ${endRightY} ${rightY} 0 0.02
+expect-near ${endRightZ} ${rightZ} 0 0.02
+# The same in Right.
+mark
+reveal-widget 'sketch3dEdit drag YZ'
+click-logged '^3D sketch edit control drag YZ at '
+wait-log '^3D sketch drag on: on the YZ plane$'
+wait-idle
+capture-undo-depth endUndo
+mark
+pointer-logged press '^3D sketch viewport right ${rightEnd} at ' left
+pointer-logged move '^3D sketch viewport right ${rightEnd} at ' left -25 -25
+wait-log '^3D sketch drag: started ${rightEnd} on the YZ plane$'
+wait-log '^3D sketch viewport isometric dragged place at '
+capture topX '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightY '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightZ '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${topY} ${rightY} 0 0.02
+expect-near ${frontZ} ${rightZ} 0 0.02
+mark
+pointer-logged release '^3D sketch viewport right ${rightEnd} at ' left -25 -25
+wait-log '^3D sketch drag: ${rightEnd} taken; ${rightEnd} at '
+wait-log '^3D sketch viewport top ${rightEnd} at '
+wait-log '^3D sketch viewport front ${rightEnd} at '
+wait-log '^3D sketch viewport right ${rightEnd} at '
+wait-log '^3D sketch viewport isometric ${rightEnd} at '
+wait-idle
+expect-undo-depth ${endUndo} 1
+capture endTopX '^3D sketch viewport top ${rightEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endTopY '^3D sketch viewport top ${rightEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endFrontX '^3D sketch viewport front ${rightEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endFrontZ '^3D sketch viewport front ${rightEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endRightY '^3D sketch viewport right ${rightEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endRightZ '^3D sketch viewport right ${rightEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${endTopX} ${topX} 0 0.02
+expect-near ${endTopY} ${topY} 0 0.02
+expect-near ${endFrontX} ${frontX} 0 0.02
+expect-near ${endFrontZ} ${frontZ} 0 0.02
+expect-near ${endRightY} ${rightY} 0 0.02
+expect-near ${endRightZ} ${rightZ} 0 0.02
+# The same in Isometric.
+mark
+reveal-widget 'sketch3dEdit drag XY'
+click-logged '^3D sketch edit control drag XY at '
+wait-log '^3D sketch drag on: on the XY plane$'
+wait-idle
+capture-undo-depth endUndo
+mark
+pointer-logged press '^3D sketch viewport isometric ${isoEnd} at ' left
+pointer-logged move '^3D sketch viewport isometric ${isoEnd} at ' left -25 -25
+wait-log '^3D sketch drag: started ${isoEnd} on the XY plane$'
+wait-log '^3D sketch viewport isometric dragged place at '
+capture topX '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightY '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightZ '^3D sketch viewport right dragged place at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${topX} ${frontX} 0 0.02
+expect-near ${topY} ${rightY} 0 0.02
+expect-near ${frontZ} ${rightZ} 0 0.02
+mark
+pointer-logged release '^3D sketch viewport isometric ${isoEnd} at ' left -25 -25
+wait-log '^3D sketch drag: ${isoEnd} taken; ${isoEnd} at '
+wait-log '^3D sketch viewport top ${isoEnd} at '
+wait-log '^3D sketch viewport front ${isoEnd} at '
+wait-log '^3D sketch viewport right ${isoEnd} at '
+wait-log '^3D sketch viewport isometric ${isoEnd} at '
+wait-idle
+expect-undo-depth ${endUndo} 1
+capture endTopX '^3D sketch viewport top ${isoEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endTopY '^3D sketch viewport top ${isoEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endFrontX '^3D sketch viewport front ${isoEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endFrontZ '^3D sketch viewport front ${isoEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture endRightY '^3D sketch viewport right ${isoEnd} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture endRightZ '^3D sketch viewport right ${isoEnd} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${endTopX} ${topX} 0 0.02
+expect-near ${endTopY} ${topY} 0 0.02
+expect-near ${endFrontX} ${frontX} 0 0.02
+expect-near ${endFrontZ} ${frontZ} 0 0.02
+expect-near ${endRightY} ${rightY} 0 0.02
+expect-near ${endRightZ} ${rightZ} 0 0.02
+
+# 6. p5 to p4: from in Front, to in Right.
+capture-undo-depth moveUndo
+mark
+click-logged '^3D sketch viewport front p5 at '
+wait-log '(\[|; )sketch point p5 of F1(\]|;)'
+wait-idle
+mark
+key m
+wait-log '^Command Move/Copy started'
+wait-log '^Move/Copy Objects: 1 sketch point'
+wait-idle
+mark
+type-in '^Panel Move/Copy input dz at ' '10'
+wait-log '^Preview Move/Copy positions in the 3D sketch: p5 \(30[.]000, -30[.]000, 50[.]000\)$'
+wait-log '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: 30[.]00, 50[.]00$'
+wait-log '^3D sketch viewport right p5 at [-0-9]+,[-0-9]+: -30[.]00, 50[.]00$'
+wait-log '^Viewport pictures drawn$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled'
+wait-log '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: 30[.]00, 40[.]00$'
+wait-log '^3D sketch viewport right p5 at [-0-9]+,[-0-9]+: -30[.]00, 40[.]00$'
+wait-log '^Viewport pictures drawn$'
+wait-idle
+expect-undo-depth ${moveUndo} 0
+mark
+click-logged '^3D sketch viewport front p5 at '
+wait-log '(\[|; )sketch point p5 of F1(\]|;)'
+wait-idle
+mark
+key m
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_type 'Point to Point'
+wait-idle
+mark
+click-logged '^3D sketch viewport front p5 at '
+wait-log '^3D sketch point picked for the command: p5, '
+wait-log '^Move/Copy Origin Point: 1 '
+wait-idle
+# Where p4 is by now: the line drawn in Right ends on c7, the line from p4
+# (Point on Curve), and the drag of that end took c7 and p4 along.
+capture-model-number targetX '{"query": "sketch3d", "uid": "F1"}' 'points.id=p4.at.0'
+capture-model-number targetY '{"query": "sketch3d", "uid": "F1"}' 'points.id=p4.at.1'
+capture-model-number targetZ '{"query": "sketch3d", "uid": "F1"}' 'points.id=p4.at.2'
+mark
+click-logged '^3D sketch viewport right p4 at '
+wait-log '^Active viewport: right [(]the pointer[)]$'
+wait-log '^3D sketch point picked for the command: p4, '
+capture shownX '^Preview Move/Copy positions in the 3D sketch: p5 \(([-0-9.]+), [-0-9.]+, [-0-9.]+\)$'
+capture shownY '^Preview Move/Copy positions in the 3D sketch: p5 \([-0-9.]+, ([-0-9.]+), [-0-9.]+\)$'
+capture shownZ '^Preview Move/Copy positions in the 3D sketch: p5 \([-0-9.]+, [-0-9.]+, ([-0-9.]+)\)$'
+expect-near ${shownX} ${targetX} 0 0.002
+expect-near ${shownY} ${targetY} 0 0.002
+expect-near ${shownZ} ${targetZ} 0 0.002
+wait-idle
+# OK keeps the preview as the edit: p5 stays where the viewports showed it,
+# so that its last places since the pick are read, not new ones.
+button '^OK$'
+wait-log '^Moved 1 object[(]s[)] of the 3D sketch$'
+wait-idle
+expect-undo-depth ${moveUndo} 1
+capture-model-number movedX '{"query": "sketch3d", "uid": "F1"}' 'points.id=p5.at.0'
+capture-model-number movedY '{"query": "sketch3d", "uid": "F1"}' 'points.id=p5.at.1'
+capture-model-number movedZ '{"query": "sketch3d", "uid": "F1"}' 'points.id=p5.at.2'
+expect-near ${movedX} ${targetX} 0 0.002
+expect-near ${movedY} ${targetY} 0 0.002
+expect-near ${movedZ} ${targetZ} 0 0.002
+capture shownX '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture shownZ '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture shownY '^3D sketch viewport right p5 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+expect-near ${shownX} ${movedX} 0 0.02
+expect-near ${shownY} ${movedY} 0 0.02
+expect-near ${shownZ} ${movedZ} 0 0.02
+mark
+command edit.undo
+wait-log 'Undo: Move in 3DSketch1'
+wait-log '^3D sketch viewport front p5 at [-0-9]+,[-0-9]+: 30[.]00, 40[.]00$'
+wait-log '^3D sketch viewport right p5 at [-0-9]+,[-0-9]+: -30[.]00, 40[.]00$'
+wait-idle
+
+# 7. One viewport's camera.
+pointer-logged move '^Viewport right at ' none -30 30
+wait-idle
+mark
+wheel 40 65 2
+wait-log '^3D sketch viewport right p5 at '
+wait-idle
+expect-no-log '^3D sketch viewport (top|front|isometric) '
+mark
+command view.next_viewport
+wait-log '^Active viewport: isometric [(]Next Viewport[)]$'
+wait-idle
+expect-view-projection perspective
+command view.orthographic
+wait-log '^Viewport camera '
+wait-log '^Viewport isometric at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+, active: Isometric View [(]3D Orthographic[)]$'
+wait-idle
+expect-view-projection orthographic
+expect-setting view/perspective true
+
+# 8. Narrow and wide.
+mark
+window-resize 1024 700
+wait-log '^Viewport top at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+: Top View [(]XY Plane[)]$'
+wait-log '^3D sketch viewport right p5 at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/viewports-narrow.png'
+mark
+window-resize 1440 900
+wait-log '^Viewport top at [-0-9]+,[-0-9]+ size [0-9]+x[0-9]+: Top View [(]XY Plane[)]$'
+wait-log '^3D sketch viewport right p5 at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/viewports-wide.png'
+mark
+command sketch.finish
+wait-log '^Multiple Viewports off: the view before them is back$'
+wait-log '^Sketch finished'
+wait-idle
+expect-view-orientation ${before} unchanged
+expect-view-zoom ${heightBefore} unchanged
+expect-view-projection perspective
+expect-command-checked view.multiple_viewports false
+expect-command-enabled view.multiple_viewports false
+expect-cube-shown true
+
+# 9. The next 3D sketch starts in one view.
+mark
+dblclick-logged '^Timeline 3DSketch2 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch2[)]'
+wait-idle
+expect-no-log '^Multiple Viewports on$'
+expect-command-checked view.multiple_viewports false
+expect-command-enabled view.multiple_viewports true
+mark
+command view.multiple_viewports
+wait-log '^Multiple Viewports on$'
+wait-log '^3D sketch viewport right p2 at '
+wait-idle
+capture-model-number modelX '{"query": "sketch3d", "uid": "F3"}' 'points.id=p2.position.0'
+capture-model-number modelY '{"query": "sketch3d", "uid": "F3"}' 'points.id=p2.position.1'
+capture-model-number modelZ '{"query": "sketch3d", "uid": "F3"}' 'points.id=p2.position.2'
+capture topX '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture topY '^3D sketch viewport top p2 at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture frontX '^3D sketch viewport front p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture frontZ '^3D sketch viewport front p2 at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture rightY '^3D sketch viewport right p2 at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture rightZ '^3D sketch viewport right p2 at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+expect-near ${topX} ${modelX} 0 0.02
+expect-near ${frontX} ${modelX} 0 0.02
+expect-near ${topY} ${modelY} 0 0.02
+expect-near ${rightY} ${modelY} 0 0.02
+expect-near ${frontZ} ${modelZ} 0 0.02
+expect-near ${rightZ} ${modelZ} 0 0.02
+# A line from p2, snapped in Front, along the turned frame. The click's own
+# move brings the view over Front; the pointer then goes straight to the
+# palette and must leave the view, or the end keeps the snap to the line
+# that ends at p2 and the model refuses it.
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; '
+wait-idle
+click-logged '^3D sketch viewport front p2 at '
+wait-log '^3D sketch Line: pending point 1 at [(]50[.]000, 20[.]000, 10[.]000[)] [(]Point: p2[)]$'
+wait-log '^3D sketch field dz at '
+wait-idle
+click-logged '^3D sketch field dz at '
+type 15
+wait-log '^3D sketch field dz: 15$'
+click-logged '^3D sketch field dx at '
+type 0
+wait-log '^3D sketch field dx: 0$'
+click-logged '^3D sketch field dy at '
+type 0
+wait-log '^3D sketch field dy: 0$'
+mark
+key Return
+wait-log '^3D sketch Line: made c[0-9]+ from p2 to p[0-9]+$'
+capture made '^3D sketch Line: made c[0-9]+ from p2 to (p[0-9]+)$'
+wait-idle
+# 15 along the frame's normal, 30 degrees from the design's Z: 7.5 against
+# the design's Y and 12.99 along its Z.
+capture lineTopY '^3D sketch viewport top ${made} at [-0-9]+,[-0-9]+: [-0-9.]+, ([-0-9.]+)$'
+capture lineRightY '^3D sketch viewport right ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+capture lineFrontX '^3D sketch viewport front ${made} at [-0-9]+,[-0-9]+: ([-0-9.]+), [-0-9.]+$'
+expect-near ${lineTopY} ${lineRightY} 0 0.02
+expect-near ${lineFrontX} 50 0 0.02
+capture-model-number lineY '{"query": "sketch3d", "uid": "F3"}' points.id=${made}.position.1
+expect-near ${lineTopY} ${lineY} 0 0.02
+mark
+command view.multiple_viewports
+wait-log '^Multiple Viewports off: the view before them is back$'
+wait-idle
+expect-command-checked view.multiple_viewports false
+expect-view-orientation ${before} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

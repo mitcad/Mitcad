@@ -66,13 +66,14 @@ void saveBrowserRowsShare(int percent);
 int savedBrowserCardWidth();
 void saveBrowserCardWidth(int width);
 
-// The card's width for a view `viewWidth` wide (FloatingLayout::Sizing::
-// widthFor): with Rows, as wide as its widest row in sight with its whole
-// name (BrowserPanel::rowsWidth), at least kBrowserCardWidth, at most the
-// share of the view (savedBrowserRowsShare); 0 with Card (the width the
-// layout keeps, as dragged). Logs "Browser rows width <w> (widest row <n>,
+// The card's width for a view `viewWidth` wide and `contentHeight` for the
+// panel (FloatingLayout::Sizing::widthFor), the same while the card is
+// collapsed as when it opens: with Rows, as wide as its widest row in sight
+// with its whole name (BrowserPanel::rowsWidth), at least kBrowserCardWidth,
+// at most the share of the view (savedBrowserRowsShare); 0 with Card (the
+// width the layout keeps, as dragged). Logs "Browser rows width <w> (widest row <n>,
 // at most <p>% of <view>: <limit>)" when it changed.
-int browserCardWidthFor(GlassCard* card, BrowserPanel* browser, int viewWidth);
+int browserCardWidthFor(GlassCard* card, BrowserPanel* browser, int viewWidth, int contentHeight);
 
 // The card that holds the browser follows the saved choice now and whenever
 // it is saved again: with Rows the card is bare (GlassCard::setBare), takes

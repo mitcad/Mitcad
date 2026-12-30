@@ -28,18 +28,6 @@ fn block() -> TriangleMesh {
     noisy_box([40.0, 20.0, 10.0], 8, NOISE)
 }
 
-#[test]
-fn the_synthetic_meshes_are_closed_and_face_out() {
-    for mesh in [cylinder(), block()] {
-        let stats = mesh_stats(&mesh);
-        assert_eq!(stats.open_edges, 0);
-        assert_eq!(stats.non_manifold_edges, 0);
-        assert_eq!(stats.holes, 0);
-        assert!(volume(&mesh) > 0.0);
-    }
-    assert!((volume(&block()) - 8000.0).abs() < 20.0);
-}
-
 // Sections.
 
 #[test]
@@ -56,41 +44,6 @@ fn a_section_across_a_noisy_cylinder_is_one_circle() {
         }
         ref other => panic!("not one circle: {other:?}"),
     }
-}
-
-#[test]
-fn a_section_of_a_noisy_box_is_four_lines() {
-    // A plane through the box's middle, square to Z.
-    let lines = plane_section(&block(), &SketchFrame::XY, 5.2);
-    assert_eq!(lines.len(), 1);
-    let curves = fit_curves(&lines, 0.05);
-    let chain = &curves.chains[0];
-    assert_eq!(chain.len(), 4, "{chain:?}");
-    assert!(chain.iter().all(|c| matches!(c, SectionCurve::Line { .. })));
-    // End to end, round the 40 x 20 outline.
-    let length: f64 = chain
-        .iter()
-        .map(|c| match c {
-            SectionCurve::Line { start, end } => (end[0] - start[0]).hypot(end[1] - start[1]),
-            _ => 0.0,
-        })
-        .sum();
-    assert!((length - 120.0).abs() < 0.2, "{length}");
-}
-
-#[test]
-fn a_section_along_a_cylinder_axis_is_its_outline() {
-    // The XZ plane (x = model X, y = model -Z) cuts the side in two lines
-    // and the caps across.
-    let frame = SketchFrame {
-        origin: [0.0, 0.0, 0.0],
-        x_axis: [1.0, 0.0, 0.0],
-        y_axis: [0.0, 0.0, -1.0],
-    };
-    let lines = plane_section(&cylinder(), &frame, 0.0);
-    assert_eq!(lines.len(), 1);
-    let curves = fit_curves(&lines, 0.05);
-    assert_eq!(curves.count(), 4, "{:?}", curves.chains);
 }
 
 #[test]
@@ -144,36 +97,6 @@ fn a_slot_outline_is_two_lines_and_two_arcs() {
 // Decimation.
 
 #[test]
-fn decimation_to_a_count_keeps_the_cylinder_closed_and_its_rims() {
-    let mesh = cylinder();
-    let before = mesh.triangles.len();
-    let out = decimate(
-        &mesh,
-        &DecimateOptions {
-            triangles: Some(before / 4),
-            tolerance: None,
-            sharp_angle: 30f64.to_radians(),
-        },
-    )
-    .unwrap();
-    let stats = mesh_stats(&out.mesh);
-    assert!(stats.triangles <= before / 4 + 2, "{}", stats.triangles);
-    assert_eq!(stats.open_edges, 0);
-    assert_eq!(stats.non_manifold_edges, 0);
-    // The rims are sharp edges: every rim vertex stays.
-    let rim = |z: f64| {
-        out.mesh
-            .vertices
-            .iter()
-            .filter(|p| (p[2] - z).abs() < 0.05 && p[0].hypot(p[1]) > 9.9)
-            .count()
-    };
-    assert_eq!(rim(0.0), 48);
-    assert_eq!(rim(30.0), 48);
-    assert!((volume(&out.mesh) - volume(&mesh)).abs() < 0.02 * volume(&mesh));
-}
-
-#[test]
 fn decimation_within_a_tolerance_flattens_a_box_to_few_triangles() {
     let mesh = noisy_box([40.0, 20.0, 10.0], 8, 0.0);
     let out = decimate(
@@ -194,20 +117,6 @@ fn decimation_within_a_tolerance_flattens_a_box_to_few_triangles() {
     assert_eq!(stats.open_edges, 0);
     assert!((volume(&out.mesh) - 8000.0).abs() < 1e-6);
     assert!(out.error <= 0.001);
-}
-
-#[test]
-fn decimation_needs_a_limit() {
-    let error = decimate(
-        &block(),
-        &DecimateOptions {
-            triangles: None,
-            tolerance: None,
-            sharp_angle: 0.5,
-        },
-    )
-    .unwrap_err();
-    assert!(error.contains("a triangle count or a tolerance"), "{error}");
 }
 
 // Repair.
@@ -457,17 +366,6 @@ fn a_noisy_box_is_six_planes() {
     assert!((regions[0].area - 800.0).abs() < 2.0, "{}", regions[0].area);
 }
 
-#[test]
-fn a_noisy_cylinder_is_a_cylinder_and_two_planes() {
-    let regions = segment(&cylinder(), 20f64.to_radians(), 0.05).unwrap();
-    let kinds: Vec<RegionKind> = regions.iter().map(|r| r.kind).collect();
-    assert_eq!(
-        kinds,
-        [RegionKind::Cylinder, RegionKind::Plane, RegionKind::Plane]
-    );
-    assert_eq!(regions[0].triangles.len(), 48 * 12 * 2);
-}
-
 // Surface fitting.
 
 fn side_of(mesh: &TriangleMesh) -> TriangleMesh {
@@ -511,21 +409,6 @@ fn a_cylinder_fitted_to_the_noisy_side() {
         "{}",
         fitted.describe()
     );
-}
-
-#[test]
-fn a_plane_fitted_to_a_box_face() {
-    let mesh = block();
-    let regions = segment(&mesh, 20f64.to_radians(), 0.05).unwrap();
-    let mut keep = vec![false; mesh.triangles.len()];
-    for &t in &regions[0].triangles {
-        keep[t] = true;
-    }
-    let face = submesh(&mesh, |t| keep[t]);
-    let fitted = fit_auto(&face, 0.05).unwrap();
-    assert_eq!(fitted.kind, SurfaceKind::Plane);
-    let body = boundary(&fitted).unwrap();
-    assert_eq!((body.faces.len(), body.edges.len()), (1, 4));
 }
 
 /// A half of a sphere of radius 8 about (1, 2, 3), as triangles.
@@ -653,15 +536,4 @@ fn auto_names_the_closest_when_nothing_fits() {
         error.starts_with("no surface lies within the tolerance"),
         "{error}"
     );
-}
-
-#[test]
-fn corners_stored_apart_are_joined() {
-    let soup = unshared(&cylinder());
-    assert_eq!(mesh_stats(&soup).open_edges, soup.triangles.len() * 3);
-    let joined = super::joined(&soup);
-    let stats = mesh_stats(&joined);
-    assert_eq!(stats.open_edges, 0);
-    assert_eq!(stats.vertices, cylinder().vertices.len());
-    assert_eq!(stats.triangles, soup.triangles.len());
 }

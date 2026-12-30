@@ -321,7 +321,7 @@ fn direction() -> Value {
 fn frame() -> Value {
     choice(
         &["component", "assembly"],
-        "What a base view is oriented in: component (the shown occurrence's own origin and axes, so it keeps its orientation when the occurrence moves or turns; only for an occurrence subject) or assembly (the drawing's component's); the default is component for an occurrence subject and assembly otherwise. Its direction's axes are this frame's",
+        "What a base view is oriented in: component (the shown occurrence's own origin and axes, so it keeps its orientation when the occurrence moves or turns; only for an occurrence subject or a flat_pattern with its occurrence) or assembly (the drawing's component's); the default is component for those and assembly otherwise. Its direction's axes are this frame's",
     )
 }
 
@@ -462,7 +462,7 @@ fn break_input() -> Value {
 fn part_bodies(description: &str) -> Value {
     json!({
         "type": "array",
-        "description": format!("{description}: each a body's uid or name, or {{\"body\", \"occurrence\", \"count\", \"grain\"}} with the occurrence path that places it, how many of it (the command's count when left out) and its grain (length, width or free; a BUILD panel's own, else free, when left out)"),
+        "description": format!("{description}: each a body's uid or name, or {{\"body\", \"occurrence\", \"count\", \"grain\", \"coped\"}} with the occurrence path that places it, how many of it (the command's count when left out), its grain (length, width or free; a BUILD panel's own, else free, when left out) and, for the template of a coped tube end to wrap round the tube, the end (a or b)"),
         "items": {"type": ["string", "object"]}
     })
 }
@@ -787,6 +787,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the center's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"}),
                 "pitch_circle": flag(false, "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME), worked out on every draw"),
                 "angular_spacing": flag(false, "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"),
+                "inspection_outline": flag(false, "A rounded outline around a dimension's value, its tolerance and its own texts, whatever the inspection balloons"),
                 "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "Its own color; null: Auto, the sheet's ink. Left out: a dimension takes the drawing's dimension_color, anything else is Auto. A line, an arc, a hatch or a text drawn in a view takes none"})
             },
             "required": ["drawing", "type"],
@@ -842,11 +843,12 @@ fn drawings(name: &str) -> Option<Value> {
                 "rectangle": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "Given on any side of a rectangle drawn with type rectangle: its first and third corner on the sheet, mm; all four sides drawn anew along the sheet's axes in one step, each keeping its id and pen; with refs alone (four, one per corner, in a view)"},
                 "style": json!({"type": ["object", "null"], "description": "A text's or a note's Bold, Italic and Underline as a whole (bold, italic, underline: true); null: Normal (model_reference {\"section\": \"Text styles and custom tables on drawings\"})"}),
                 "custom_table_edit": described("A custom table's change in one undo step: insert_row, insert_column, remove_row or remove_column (one, by index), then columns [{index, width, align}], rows [{index, height}] and cells [{row, column, text, align (null: the column's), style (null: Normal)}]", "Text styles and custom tables on drawings"),
-                "inspection": described("An inspection balloon's cells typed in the tables by the columns' keys ({name: Shaft bore}; null clears one: name, dimension and tolerance where the annotation writes none, own:<column>); or an inspection table's own_columns (all their names) and sign_off (the final sign-off row)", "Inspection balloons, fiducials and inspection tables"),
+                "inspection": described("An inspection balloon's cells typed in the tables by the columns' keys ({name: Shaft bore}; null clears one: name, dimension and tolerance where the annotation writes none, own:<column>); or an inspection table's own_columns (all their names) and sign_off (the final sign-off row)", "Inspection balloons and tables"),
                 "reference": reference(true),
                 "hide_end": json!({"type": ["string", "null"], "enum": ["first", "second", null], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (the drawing query's end_names names them as the sheet shows them); null: both shown again"}),
                 "on_grid": flag(false, "With move, at or picks: while the drawing's Snap to Grid and Center Dimension Text are on, a linear dimension keeps its text in the middle between its extension lines, the middle of its line on its view's grid; a move clearly beyond an extension line keeps the text there"),
                 "center_text": flag(false, "Center Text: a linear dimension's text back in the middle between its extension lines, and the middle of its line on the grid while Snap to Grid and Center Dimension Text are on"),
+                "inspection_outline": json!({"type": "boolean", "description": "A rounded outline around a dimension's value, its tolerance and its own texts, whatever the inspection balloons"}),
                 "pitch_circle": json!({"type": "boolean", "description": "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME)"}),
                 "angular_spacing": json!({"type": "boolean", "description": "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"})
             },
@@ -1194,7 +1196,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "drawing": drawing(),
                 "sheet": json!({"type": "integer", "minimum": 0, "default": 0, "description": "The sheet by its index"}),
                 "at": p2("Its upper left corner"),
-                "table": described("Its settings: columns (item, name, dimension, tolerance, fiducial, inspected_value, inspection_date, inspector, own:<name>), sort, descending, title, column_formats, row_height, header_row, header_style, split_rows, dock", "Inspection balloons, fiducials and inspection tables"),
+                "table": described("Its settings: columns (item, name, dimension, tolerance, fiducial, inspected_value, inspection_date, inspector, own:<name>), sort, descending, title, column_formats, row_height, header_row, header_style, split_rows, dock", "Inspection balloons and tables"),
                 "own_columns": {"type": "array", "items": {"type": "string"}, "description": "The names of its own columns"},
                 "sign_off": flag(true, "The final sign-off row: Serial Number, Purchase Order, Company Name, Signatory, Date-Time, Signature")
             },

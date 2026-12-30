@@ -8,14 +8,12 @@
 # check-all sources: tools/ui-scripts/build-end-cap.mitcad-ui tools/ui-scripts/build-end-cap.json
 # check-all sources: tools/ui-scripts/build-end-cap-profile.json tools/ui-scripts/build-end-cap-library.json
 # End Cap (mitcad#2243) through the real UI, the shared input script
-# tools/ui-scripts/build-end-cap.mitcad-ui (also run by
-# tools/ui-windows-build-end-cap-test.ps1 and
-# tools/ui-macos-build-end-cap-test.sh), with a library of one synthetic
-# steel tube made here (mitcad-cli; no supplier's files), fetched from a
-# local git repository, and a design of one tube placed by BUILD: a click
-# near each end chooses it, both ends are capped outward in one undo step,
-# one is switched to Inward (the tube cut back in the cut list), and the
-# lists' window shows the plates.
+# tools/ui-scripts/build-end-cap.mitcad-ui, with a library of one synthetic
+# steel tube made here (mitcad-cli; no supplier's files), fetched from a local
+# git repository, and a design of one tube placed by BUILD: a click near each
+# end chooses it, both ends are capped outward in one undo step, one is
+# switched to Inward (the tube cut back in the cut list), and the lists' window
+# shows the plates.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-end-cap-test.sh

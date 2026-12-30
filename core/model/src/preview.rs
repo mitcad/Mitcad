@@ -50,6 +50,9 @@ use crate::transform::Transform;
 // The overlay's analyses (mitcad#1488).
 mod overlay;
 
+// Bodies absurdly far apart (mitcad#7853).
+mod far;
+
 // Line art as SVG (mitcad#1736): the edges seen, hidden lines removed.
 mod lines;
 
@@ -116,6 +119,9 @@ pub struct PreviewPlan {
     pub warnings: Vec<String>,
     /// The placements drawn.
     pub instances: Vec<InstanceView>,
+    /// Which of them lie absurdly far from what the camera looks at
+    /// (mitcad#7853); empty where none does, as in nearly every design.
+    pub apart: Vec<bool>,
 }
 
 /// One encoded picture.
@@ -245,27 +251,25 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
+    /// The bounding box of a placement, in the design's coordinates.
+    fn instance_box(&self, instance: &InstanceView) -> Option<Aabb> {
+        let shape = self.body_shape(instance.body)?;
+        let b = self.kernel().bounding_box(shape).ok()??;
+        Aabb::of_points(b.corners().map(|c| instance.transform.apply_point(c)))
+    }
+
     /// The bounding box of placements, in the design's coordinates.
     fn instances_box(&self, instances: &[&InstanceView]) -> Option<Aabb> {
-        let mut found: Option<Aabb> = None;
-        for instance in instances {
-            let Some(shape) = self.body_shape(instance.body) else {
-                continue;
-            };
-            let Ok(Some(b)) = self.kernel().bounding_box(shape) else {
-                continue;
-            };
-            let placed = Aabb::of_points(b.corners().map(|c| instance.transform.apply_point(c)));
-            found = match (found, placed) {
-                (Some(f), Some(p)) => Some(f.union(p)),
-                (f, p) => f.or(p),
-            };
-        }
-        found
+        instances
+            .iter()
+            .filter_map(|instance| self.instance_box(instance))
+            .reduce(Aabb::union)
     }
 
     /// `model_render`'s camera and bodies, without drawing: what every
-    /// quality frames (the ray traced picture of mitcad#1489 too).
+    /// quality frames (the ray traced picture of mitcad#1489 too). Where
+    /// the bodies are in groups absurdly far apart, "all" of them are those
+    /// of the group the application's Fit frames (mitcad#7853).
     pub fn preview_camera(&self, args: &RenderArgs) -> Result<PreviewPlan, ModelError> {
         let all = self.preview_instances();
         let isolation = self.isolation();
@@ -315,15 +319,18 @@ impl<K: Kernel> Document<K> {
         if instances.is_empty() {
             warnings.push("no body is drawn".to_owned());
         }
+        // The bodies drawn in groups absurdly far apart: worked out when
+        // they are framed, or drawn with an orthographic depth.
+        let groups: std::cell::OnceCell<far::FarGroups> = std::cell::OnceCell::new();
+        let grouped = || {
+            groups.get_or_init(|| {
+                let boxes = instances.iter().map(|i| self.instance_box(i)).collect();
+                far::FarGroups::new(boxes, args.size)
+            })
+        };
         let (bounds, explicit) = match &args.fit {
-            Fit::Default => (
-                self.instances_box(&instances.iter().collect::<Vec<_>>()),
-                false,
-            ),
-            Fit::All => (
-                self.instances_box(&instances.iter().collect::<Vec<_>>()),
-                true,
-            ),
+            Fit::Default => (grouped().framed(), false),
+            Fit::All => (grouped().framed(), true),
             Fit::Items(ids) => {
                 let mask = self.named_mask(ids, &all)?;
                 let named: Vec<&InstanceView> = all
@@ -357,10 +364,15 @@ impl<K: Kernel> Document<K> {
         )
         .map_err(invalid)?;
         warnings.extend(more);
+        let apart = match camera.projection {
+            Projection::Orthographic => grouped().apart(&camera),
+            Projection::Perspective => Vec::new(),
+        };
         Ok(PreviewPlan {
             camera,
             warnings,
             instances,
+            apart,
         })
     }
 
@@ -401,6 +413,7 @@ impl<K: Kernel> Document<K> {
         instances: &[InstanceView],
         looks: &inspect::Looks,
         print_colors: bool,
+        apart: &[bool],
         warnings: &mut Vec<String>,
     ) -> Result<(Scene, Vec<BodyUid>), ModelError> {
         struct Meshed {
@@ -456,6 +469,7 @@ impl<K: Kernel> Document<K> {
                     transparent,
                     double_sided: body.kind == BodyKind::Sheet,
                     faceted: body.kind == BodyKind::Mesh,
+                    apart: apart.get(index).copied().unwrap_or(false),
                     ..Mesh::default()
                 },
             );
@@ -674,6 +688,7 @@ impl<K: Kernel> Document<K> {
             &plan.instances,
             &looks,
             args.inspect.print_colors,
+            &plan.apart,
             &mut warnings,
         )?;
         // What an analysis finds, over the bodies drawn (mitcad#1488).

@@ -188,6 +188,40 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
       "the chamfer leaves 2 small pieces of a face it takes away, which could not be removed: check the result",
       "the start of the rib's curves has no bodies to be continued to; it stays where it is drawn",
       "the item is shown in straight pieces here: its solid could not be made smooth along the route",
+      // mitcad#7742: a thread that does not fit its face ("larger", "minor" and "the hole's" were values): a shaft and
+      // a hole, too large and too small, with and without what to change by hand (the first the reported one), a design
+      // in inches, a custom thread, the wall it cuts through; and the warnings put together the same way.
+      "M6x1 (Ø6 mm) on a face (Ø8 mm): the face's diameter is 2 mm larger than the thread's major diameter; the shaft "
+      "has to be changed by hand (the face's curve is in none of the feature's sketches)",
+      "M6x1 (Ø6 mm) on a face (Ø8 mm): the face's diameter is 2 mm larger than the thread's major diameter",
+      "M6x1 (Ø6 mm) on a face (Ø4 mm): the face's diameter is 2 mm smaller than the thread's major diameter; the shaft "
+      "has to be changed by hand (the face was made by Gear1, not from a dimension)",
+      "M6x1 (Ø0.2362 in) on a face (Ø0.1575 in): the face's diameter is 0.0787 in smaller than the thread's major "
+      "diameter",
+      "M8x1.25 (Ø8 mm, minor Ø6.647 mm) on a face (Ø9 mm): the hole's diameter is 2.353 mm larger than the thread's "
+      "minor diameter; the hole has to be changed by hand (the face's diameter comes from several dimensions of S1)",
+      "M8x1.25 (Ø8 mm, minor Ø6.647 mm) on a face (Ø9 mm): the hole's diameter is 2.353 mm larger than the thread's "
+      "minor diameter",
+      "M8x1.25 (Ø8 mm, minor Ø6.647 mm) on a face (Ø5 mm): the hole's diameter is 1.647 mm smaller than the thread's "
+      "minor diameter; the hole has to be changed by hand (no dimension of S1 sets the face's diameter)",
+      "M8x1.25 (Ø8 mm, minor Ø6.647 mm) on a face (Ø5 mm): the hole's diameter is 1.647 mm smaller than the thread's "
+      "minor diameter",
+      "custom 12x3 (Ø12 mm, minor Ø8.752 mm) on a face (Ø5 mm): the hole's diameter is 3.752 mm smaller than the "
+      "thread's minor diameter",
+      "M10x1.5 (Ø10 mm, minor Ø8.376 mm) on a face (Ø8.5 mm): the thread cut through the 0.65 mm wall behind the face",
+      "custom 12x3: the thread left nothing of a body",
+      "the shaft fitted to the thread: S1's dimension 8 mm is now 6 mm",
+      "change the shaft by hand (the face's curve is in none of the feature's sketches)",
+      "the snap fit's arm 1 mm is thinner than the smallest wall of ABS, 1.2 mm",
+      // mitcad#7900: a joinery cut's three messages name the cut in words.
+      "the half-lap cut does not meet the component",
+      "the half-lap cut leaves nothing of the component",
+      "the half-lap cut: the boolean operation failed",
+      // mitcad#7920: joinery's other texts name the joint in words.
+      "the half-lap cut's size must be greater than zero",
+      "the members run along one axis: no half-lap there",
+      "a housing takes an end on a side: these members cross",
+      "Connect half-lap",
   };
   // The English words of these messages (the values kept as they are,
   // Extrude2 and 0.005, are no words of these).
@@ -243,6 +277,24 @@ void wholeMessagesHaveNoEnglishWord(const mitcad::ModelMessageCatalogue& all, co
       QStringLiteral("thickness"),  QStringLiteral("thinner"),      QStringLiteral("tightly"),
       QStringLiteral("too"),        QStringLiteral("under"),        QStringLiteral("wall"),
       QStringLiteral("where"),      QStringLiteral("which"),
+      // mitcad#7742.
+      QStringLiteral("arm"),        QStringLiteral("behind"),       QStringLiteral("changed"),
+      QStringLiteral("comes"),      QStringLiteral("custom"),
+      QStringLiteral("diameter"),   QStringLiteral("feature"),      QStringLiteral("hand"),
+      QStringLiteral("has"),        QStringLiteral("hole"),         QStringLiteral("larger"),
+      QStringLiteral("made"),       QStringLiteral("major"),        QStringLiteral("minor"),
+      QStringLiteral("none"),       QStringLiteral("nothing"),      QStringLiteral("shaft"),
+      QStringLiteral("sketches"),   QStringLiteral("smaller"),      QStringLiteral("smallest"),
+      QStringLiteral("thread"),     QStringLiteral("through"),
+      // mitcad#7900.
+      QStringLiteral("boolean"),    QStringLiteral("component"),    QStringLiteral("half"),
+      QStringLiteral("lap"),        QStringLiteral("meet"),         QStringLiteral("operation"),
+      // mitcad#7920.
+      QStringLiteral("connect"),    QStringLiteral("cross"),        QStringLiteral("greater"),
+      QStringLiteral("half"),       QStringLiteral("housing"),      QStringLiteral("lap"),
+      QStringLiteral("members"),    QStringLiteral("must"),         QStringLiteral("run"),
+      QStringLiteral("side"),       QStringLiteral("size"),         QStringLiteral("these"),
+      QStringLiteral("zero"),
   };
   const QRegularExpression notLetters(QStringLiteral("[^\\p{L}]+"));
   for (const char* message : messages) {
@@ -909,6 +961,23 @@ int modelMessageTests() {
           }
         }
       }
+    }
+    // mitcad#7742: the reported thread's warning in every language, whole
+    // and with its size and diameters; two faces' warnings line by line, as
+    // the panel shows them.
+    const QString unfit = QStringLiteral(
+        "M6x1 (Ø6 mm) on a face (Ø8 mm): the face's diameter is 2 mm larger than the thread's major diameter; the "
+        "shaft has to be changed by hand (the face's curve is in none of the feature's sketches)");
+    const QString tooThin = QStringLiteral(
+        "M6x1 (Ø6 mm) on a face (Ø4 mm): the face's diameter is 2 mm smaller than the thread's major diameter");
+    const QString unfitShown = translated(unfit);
+    CHECK(translated(unfit + QLatin1Char('\n') + tooThin) == unfitShown + QLatin1Char('\n') + translated(tooThin));
+    for (const char* kept : {"M6x1", "Ø6 mm", "Ø8 mm", "2 mm"}) {
+      CHECK(unfitShown.contains(QString::fromUtf8(kept)));
+    }
+    if (std::strcmp(language.file, "mitcad_zh_CN.qm") == 0) {
+      CHECK(unfitShown == QStringLiteral("M6x1 (Ø6 mm)，所在面 (Ø8 mm)：面的直径比螺纹大径大 2 mm；必须手动修改该轴"
+                                         "（该特征的所有草图均不包含此面的曲线）"));
     }
     // mitcad#1650: messages whose topological name was a positional value,
     // its kind put in ("of the pieces of a region", "the projection of an

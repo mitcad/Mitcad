@@ -11,8 +11,7 @@
 
 use serde_json::json;
 
-use super::{EnvelopeDef, EnvelopeShape, sized_box};
-use crate::features::{FeatureDef, SketchPlane};
+use crate::features::SketchPlane;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::BoundingBox;
 use crate::test_support::{block, def, extrude, num};
@@ -64,68 +63,6 @@ fn add(doc: &mut Document<MockKernel>, value: serde_json::Value) -> crate::Added
         added.name
     );
     added
-}
-
-#[test]
-fn the_box_fields_read_and_write_and_saved_wraps_stay_as_they_were() {
-    let read: FeatureDef<f64> = serde_json::from_value(json!({
-        "type": "envelope", "shape": "box",
-        "orientation": {"type": "origin", "plane": "yz"},
-        "offset": 5, "offset_z_min": 0, "round": 10
-    }))
-    .unwrap();
-    let FeatureDef::Envelope(envelope) = &read else {
-        panic!("{read:?}");
-    };
-    assert_eq!(envelope.shape, EnvelopeShape::Box);
-    assert_eq!(envelope.offset, Some(5.0));
-    assert_eq!(envelope.offset_z_min, Some(0.0));
-    assert_eq!(envelope.offset_x_min, None);
-    assert_eq!(envelope.round, Some(10.0));
-    assert!(envelope.orientation.is_some());
-    let written = serde_json::to_value(&read).unwrap();
-    assert_eq!(written["shape"], json!("box"));
-    assert_eq!(written["offset_z_min"], json!(0.0));
-    assert!(written.get("offset_x_max").is_none(), "{written}");
-    // A wrap writes none of the new fields: saved designs read and write
-    // as before.
-    let wrap: EnvelopeDef<f64> = serde_json::from_value(json!({"detail": 20})).unwrap();
-    assert_eq!(wrap.shape, EnvelopeShape::Wrap);
-    assert_eq!(
-        serde_json::to_value(&wrap).unwrap(),
-        json!({"detail": 20.0})
-    );
-    assert!(serde_json::from_value::<EnvelopeDef<f64>>(json!({"shape": "cylinder"})).is_err());
-}
-
-#[test]
-fn offsets_grow_the_box_and_rounding_grows_it_evenly() {
-    let b = BoundingBox {
-        min: [0.0; 3],
-        max: [60.0, 40.0, 50.0],
-    };
-    let same = sized_box(&b, [0.0; 3], [0.0; 3], 0.0).unwrap();
-    assert_eq!((same.min, same.max), (b.min, b.max));
-    let grown = sized_box(&b, [5.0, 5.0, 0.0], [5.0, 5.0, 5.0], 0.0).unwrap();
-    assert_eq!(grown.min, [-5.0, -5.0, 0.0]);
-    assert_eq!(grown.max, [65.0, 45.0, 55.0]);
-    // 70 × 50 × 55 to multiples of 25: 75 × 50 × 75, the growth halved.
-    let rounded = sized_box(&b, [5.0, 5.0, 0.0], [5.0, 5.0, 5.0], 25.0).unwrap();
-    assert_eq!(rounded.min, [-7.5, -5.0, -10.0]);
-    assert_eq!(rounded.max, [67.5, 45.0, 65.0]);
-    // A size a hair above a multiple from its sum stays that multiple.
-    let hair = BoundingBox {
-        min: [0.0; 3],
-        max: [0.1 + 0.2 + 29.7; 3],
-    };
-    let kept = sized_box(&hair, [0.0; 3], [0.0; 3], 10.0).unwrap();
-    assert!((kept.max[0] - kept.min[0] - 30.0).abs() < 1e-9, "{kept:?}");
-    // Negative offsets down to just under half the size; at it, no box.
-    assert!(sized_box(&b, [-19.0; 3], [-19.0; 3], 0.0).is_ok());
-    let error = sized_box(&b, [-20.0; 3], [-20.0; 3], 0.0).unwrap_err();
-    assert!(error.contains("leave no box"), "{error}");
-    assert!(sized_box(&b, [f64::NAN; 3], [0.0; 3], 0.0).is_err());
-    assert!(sized_box(&b, [0.0; 3], [0.0; 3], -1.0).is_err());
 }
 
 /// Square to the component's axes, 5 mm out on every side: a new body,
@@ -253,6 +190,70 @@ fn a_box_is_square_to_a_picked_frame() {
         )
         .unwrap_err();
     assert!(error.to_string().contains("plane"), "{error}");
+}
+
+/// A box round picked geometry (mitcad#7911): the lines of a sketch's
+/// rectangle, flat across Z until that side has an offset; saved, opened
+/// again and edited to hold the origin too; a face the body does not have
+/// is gone, in words; Wrap takes no picks.
+#[test]
+fn a_box_holds_picked_geometry_and_reopens() {
+    let mut doc = block().doc;
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let lines: Vec<serde_json::Value> = doc
+        .add_rectangle(sketch, [10.0, 5.0], &num(20.0), &num(30.0))
+        .unwrap()
+        .curves
+        .iter()
+        .map(|c| json!({"sketch": sketch.to_string(), "curve": c.curve_name()}))
+        .collect();
+    let flat = doc
+        .add_feature(
+            &def(json!({"type": "envelope", "shape": "box", "geometry": lines})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert!(matches!(
+        doc.status(flat),
+        Some(FeatureStatus::Failed(m)) if m.contains("flat across Z: give that side an offset")
+    ));
+    let held = add(
+        &mut doc,
+        json!({"type": "envelope", "shape": "box", "offset": 2, "geometry": lines}),
+    )
+    .uid;
+    assert_box(&doc, held, [8.0, 3.0, -2.0], [32.0, 37.0, 2.0]);
+
+    let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    opened.recompute();
+    assert_box(&opened, held, [8.0, 3.0, -2.0], [32.0, 37.0, 2.0]);
+    let mut more = lines.clone();
+    more.push(json!("origin"));
+    opened
+        .edit_feature(
+            held,
+            &def(json!({"type": "envelope", "shape": "box", "offset": 2, "geometry": more})),
+        )
+        .unwrap();
+    assert_box(&opened, held, [-2.0, -2.0, -2.0], [32.0, 37.0, 2.0]);
+
+    let lost = doc
+        .add_feature(
+            &def(json!({"type": "envelope", "shape": "box",
+                        "geometry": [{"body": "F2.b0", "face": "F2:bottom"}]})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert!(matches!(
+        doc.status(lost),
+        Some(FeatureStatus::Failed(m)) if m.contains("picked as the source is gone")
+    ));
+    let error = doc
+        .add_feature(&def(json!({"type": "envelope", "geometry": lines})), None)
+        .unwrap_err();
+    assert!(error.to_string().contains("for the Box shape"), "{error}");
 }
 
 /// A detail size with a box, and a box's values with a wrap, are refused

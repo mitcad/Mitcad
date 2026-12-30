@@ -85,7 +85,7 @@ impl<K: Kernel> Document<K> {
         let kernel = self.kernel();
         self.bodies_set_by(by).into_iter().find_map(|body| {
             let before = self.body_before(by, body)?;
-            let found = find_face(kernel, before, face)?;
+            let found = find_face(kernel, before, self.cut_walls_on(body), face)?;
             kernel.face_cylinder(before, &found).ok()
         })
     }

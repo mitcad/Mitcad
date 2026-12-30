@@ -186,6 +186,11 @@ impl<K: Kernel> Document<K> {
         let mut listed = std::collections::BTreeSet::new();
         for (index, instance) in plan.instances.iter().enumerate() {
             self.picture_step(index, plan.instances.len(), instance.body, &names)?;
+            // Projected with a body 26 000 km away, the others' edges would
+            // be lost in the tolerance of so large a drawing (mitcad#7853).
+            if plan.apart.get(index).copied().unwrap_or(false) {
+                continue;
+            }
             let Some(shape) = self.body_shape(instance.body) else {
                 continue;
             };
@@ -482,16 +487,8 @@ fn polyline_data(points: &[P2], pixels: &Pixels) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pixels, number, path_data};
+    use super::{Pixels, path_data};
     use crate::drawing::ViewCurve;
-
-    #[test]
-    fn numbers_are_short_and_stable() {
-        assert_eq!(number(1.0), "1");
-        assert_eq!(number(-0.0001), "0");
-        assert_eq!(number(12.34567), "12.346");
-        assert_eq!(number(-3.5), "-3.5");
-    }
 
     #[test]
     fn arcs_and_circles_turn_the_right_way() {

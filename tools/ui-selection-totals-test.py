@@ -36,6 +36,7 @@ import tempfile
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import gui_lock, headless_executable
+from ui_own_folders import own_folders
 
 
 def support_module():
@@ -77,6 +78,7 @@ def _run_case(app, cli, out, qt_bin, gui_options, chrome, part):
                             ("MITCAD_PROJECTS_DIR", "projects"), ("MITCAD_THUMBNAIL_DIR", "thumbnails"),
                             ("MITCAD_CRASH_DIR", "crashes"), ("MITCAD_MCP_DISCOVERY_DIR", "discovery")):
             env[key] = str(work / folder)
+        own_folders(env, work, out)
         env.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0",
                    MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
                    MITCAD_SELECTION_WORK=str(work))
@@ -110,9 +112,17 @@ def _run_case(app, cli, out, qt_bin, gui_options, chrome, part):
             ]
         script = "expect-ever 'View area'\n"
         script += "expect-file '${MITCAD_SELECTION_WORK}/framed' 60\nwait-idle 30\n"
+        # The log has ordinary spaces where the card's masses have nonbreaking
+        # ones (mitcad#7582).
+        logged = {} if part == "totals" else {
+            "body": "^Idle card measurements: .*Mass: 0[.]016 kg ",
+            "bodies": "^Idle card totals: .*Total mass: 0[.]03[0-9]* kg",
+        }
         for name, expected in cases:
             script += "expect-file '${MITCAD_SELECTION_WORK}/" + name + "' 60\n"
             script += "expect-selection-info '" + expected + "'\n"
+            if name in logged:
+                script += "wait-log '" + logged[name] + "' 10\n"
         script += "expect-file '${MITCAD_SELECTION_WORK}/finish' 60\nquit\n"
         step_count = len(script.splitlines())
         executable = headless_executable(app, work, env)
@@ -121,8 +131,12 @@ def _run_case(app, cli, out, qt_bin, gui_options, chrome, part):
         bridge = None
         try:
             discovery = Path(env["MITCAD_MCP_DISCOVERY_DIR"])
+            # As long as the script's own steps wait: the first UI test on a
+            # test node reads the newly linked application over the network,
+            # and a run there can stand still for about 30 s
+            # (docs/development.md); the shared 20 s ended such a start.
             MCP.wait_for(lambda: discovery.exists() and bool(list(discovery.glob("*.json"))),
-                         "selection GUI endpoint", gui)
+                         "selection GUI endpoint", gui, timeout=60)
             bridge = MCP.Bridge(cli, env, out, name + "-bridge")
             bridge.initialize()
             document = bridge.tool("document_list", {})["documents"][0]["document"]

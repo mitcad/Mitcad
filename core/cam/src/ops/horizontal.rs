@@ -267,6 +267,7 @@ impl Finish<'_> {
             width: self.tool.flat_width(),
             rest: None,
             left: None,
+            unmeasured: None,
         };
         Ok(Piece {
             loops: loops_in(&pocket, self.tool, room)?,

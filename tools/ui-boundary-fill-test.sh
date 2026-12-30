@@ -4,12 +4,10 @@
 # check-all sources: core/model/src/features/boundary_fill.rs geometry/src/boundary_fill.cpp core/model-api/src/boundary_regions.rs
 # check-all sources: tools/ui-scripts/boundary-fill.mitcad-ui tools/ui-scripts/boundary-fill.json
 # Boundary Fill (mitcad#2149) through the real UI, the shared steps
-# tools/ui-scripts/boundary-fill.mitcad-ui (also run by
-# tools/ui-windows-boundary-fill-test.ps1 and tools/ui-macos-boundary-fill-test.sh)
-# on the design mitcad-cli makes (tools/ui-scripts/boundary-fill.json):
-# four surfaces and two planes picked, their one closed region taken at
-# once and filled as a new body; a clicked cell cut from a block; Undo,
-# and the first fill edited with its cell.
+# tools/ui-scripts/boundary-fill.mitcad-ui on the design mitcad-cli makes
+# (tools/ui-scripts/boundary-fill.json): four surfaces and two planes picked,
+# their one closed region taken at once and filled as a new body; a clicked
+# cell cut from a block; Undo, and the first fill edited with its cell.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-boundary-fill-test.sh
@@ -19,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-boundary-fill.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-boundary-fill.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/boundary-fill.mitcad-ui

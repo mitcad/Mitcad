@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# A joint's broken origin given another edge by a plain click (mitcad#7366,
+# GitHub mitcad/Mitcad#2034), on the design joint-repick-design.py makes: a
+# linked part (Board:1) read again without the holes that two joints were on.
+# OnFirst's origin B names a body that is not there now, OnSecond's origin A an
+# edge that is not; the holes at (45, 20) and (115, 20) are left, their top
+# rims at z = 10. The view from the top at a quarter of a millimetre a pixel,
+# each click on the rim's point at the smallest x (the rim's own vertex, which
+# a click there would pick instead, is at the largest).
+#   1. OnFirst edited: the panel says that the body picked for Origin B is not
+#      here, and a click on the rim, with no row clicked before, is Origin B
+#      (Origin A, on the peg, takes nothing on B's component). Cancel leaves
+#      the design as it was.
+#   2. Edited again, the rim clicked and OK: solved there, one undo step;
+#      undone and made again.
+#   3. OnSecond by Re-attach…, which opens it at once as nothing is proposed:
+#      the panel says that the edge of Origin A is gone, a click on the other
+#      rim is Origin A, OK.
+#   4. Both opened again build as they are. Saved for the runner's check.
+# Run by tools/ui-joint-repick-test.sh in the Floating and the Docked layout.
+wait-idle
+command view.top
+wait-idle
+capture-undo-depth start
+
+# 1. Origin B, whose body is gone, and Cancel.
+mark
+dblclick-logged '^Timeline OnFirst at '
+wait-log '^Editing F[0-9]+ with Joint' 30
+wait-log '^Joint Origin B: 1 of 1 pick[(]s[)] gone: ' 30
+wait-log '^Panel Joint error: .*The body picked for Origin B is not here now: pick it again' 30
+wait-idle 30
+view-scale 0.25 41,20,10
+wait-idle
+mark
+click-view-point 41,20,10
+wait-log '^Joint Origin B: 1 edge \[edge .* in O1\]$' 30
+wait-log '^Preview Joint: ok' 30
+wait-idle 30
+expect-no-log '^Joint Origin A: [0-9]+ '
+screenshot '${MITCAD_TEST_WORK}/origin-b.png'
+button '^Cancel$'
+wait-idle 30
+expect-undo-depth ${start} 0
+
+# 2. Again, and OK.
+mark
+dblclick-logged '^Timeline OnFirst at '
+wait-log '^Joint Origin B: 1 of 1 pick[(]s[)] gone: ' 30
+wait-idle 30
+view-scale 0.25 41,20,10
+wait-idle
+mark
+click-view-point 41,20,10
+wait-log '^Joint Origin B: 1 edge \[edge .* in O1\]$' 30
+wait-log '^Preview Joint: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F[0-9]+' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x '{"query": "joints"}' joints.0.frames.b.origin.0
+expect-near ${x} 45
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+command edit.redo
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x '{"query": "joints"}' joints.0.frames.b.origin.0
+expect-near ${x} 45
+
+# 3. Origin A, whose edge is gone, by Re-attach….
+mark
+context-menu-logged '^Timeline OnSecond at ' 'Re-attach…'
+wait-log '^Re-attach OnSecond [(]F[0-9]+[)]: 0 proposed$' 30
+wait-log '^Editing F[0-9]+ with Joint' 30
+wait-log '^Joint Origin A: 1 of 1 pick[(]s[)] gone: ' 30
+wait-log '^Panel Joint error: .*An edge of Origin A is gone: pick it again' 30
+wait-idle 30
+view-scale 0.25 111,20,10
+wait-idle
+mark
+click-view-point 111,20,10
+wait-log '^Joint Origin A: 1 edge \[edge .* in O1\]$' 30
+wait-log '^Preview Joint: ok' 30
+wait-idle 30
+expect-no-log '^Joint Origin B: [0-9]+ '
+mark
+button '^OK$'
+wait-log '^Edited F[0-9]+' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+capture-model-number x '{"query": "joints"}' joints.1.frames.a.origin.0
+expect-near ${x} 115
+
+# 4. Both opened again: nothing is gone.
+mark
+dblclick-logged '^Timeline OnFirst at '
+wait-log '^Preview Joint: ok' 30
+wait-idle 30
+expect-no-log 'pick[(]s[)] gone: '
+button '^Cancel$'
+wait-idle 30
+mark
+dblclick-logged '^Timeline OnSecond at '
+wait-log '^Preview Joint: ok' 30
+wait-idle 30
+expect-no-log 'pick[(]s[)] gone: '
+button '^Cancel$'
+wait-idle 30
+expect-undo-depth ${start} 2
+mark
+command file.save
+wait-log 'Saved .*holder[.]mitcad' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

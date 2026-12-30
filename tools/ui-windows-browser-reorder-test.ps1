@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser app/framework/TestDriver.cpp core/model-commands/src/document/occurrence_order.rs tools/cli tools/ui-scripts/browser-reorder.mitcad-ui
-# The order of components in the Browser (mitcad#2104) in the build VM, as
-# tools/ui-browser-reorder-test.sh on Linux: the shared steps
-# tools/ui-scripts/browser-reorder.mitcad-ui on the design that mitcad-cli
-# makes (tools/ui-scripts/browser-reorder.json): the third component dragged
-# before the first, Move Down, Undo once, a drop onto another component's
-# folder refused; the saved design opened again and checked with
+# The order of components in the Browser (mitcad#2104) in the build VM: the
+# shared steps tools/ui-scripts/browser-reorder.mitcad-ui on the design that
+# mitcad-cli makes (tools/ui-scripts/browser-reorder.json): the third component
+# dragged before the first, Move Down, Undo once, a drop onto another
+# component's folder refused; the saved design opened again and checked with
 # browser-reorder-check.json.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-browser-reorder-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]

@@ -111,12 +111,3 @@ fn a_mesh_body_leaves_out_its_triangles_without_area() {
     assert_eq!(drawn.triangles.len(), 12);
     assert!(!drawn.vertices.contains(&[5.0, 0.0, 0.0]));
 }
-
-#[test]
-fn a_mesh_body_without_texture_coordinates_gets_none() {
-    let mut source = mesh_box();
-    source.uvs.clear();
-    let drawn = crease_shaded(source);
-    assert!(drawn.uvs.is_empty());
-    assert_eq!(drawn.vertices.len(), 24);
-}

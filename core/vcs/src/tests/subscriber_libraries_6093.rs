@@ -12,7 +12,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::library::manifest::{PART_LIBRARY_LICENSE, PART_LIBRARY_LICENSE_NAME};
+use crate::library::manifest::PART_LIBRARY_LICENSE;
 use crate::library::{LibraryCache, LibraryResolver, api};
 use mitcad_model_api::{DocumentApi, classes};
 
@@ -71,58 +71,6 @@ fn keep_with(cache: &LibraryCache, version: &str, component_license: Option<&str
         .keep_snapshot(URL, version, 1_766_448_000, &files)
         .unwrap()
         .rev
-}
-
-#[test]
-fn the_part_library_licence_is_known_but_offered_for_no_library() {
-    assert_eq!(PART_LIBRARY_LICENSE, "LicenseRef-MitCad-Part-Library-1.0");
-    let scratch = Scratch::new("part-library-licence");
-    let cache = LibraryCache::new(scratch.join("cache"));
-    let answer = command(&cache, json!({"cmd": "licenses"}));
-    let licenses = answer["licenses"].as_array().unwrap();
-    let (known, offered): (Vec<&Value>, Vec<&Value>) =
-        licenses.iter().partition(|l| l["offered"] == false);
-    assert_eq!(known.len(), 1, "{answer}");
-    assert_eq!(known[0]["id"], PART_LIBRARY_LICENSE);
-    assert_eq!(known[0]["name"], PART_LIBRARY_LICENSE_NAME);
-    assert_eq!(
-        known[0]["note"],
-        "Use the components in your designs with no conditions; do not pass on the library, or its \
-         components on their own.",
-        "{answer}"
-    );
-    assert!(
-        offered
-            .iter()
-            .any(|l| l["id"] == "MIT" && l["name"] == "MIT")
-    );
-
-    // `library check`: no complaint about the licence itself, only where
-    // the two kinds of library mix.
-    let dir = scratch.join("precision-pins");
-    fs::create_dir_all(dir.join("pins")).unwrap();
-    fs::write(dir.join("pins/dowel-pin.mitcad"), block()).unwrap();
-    fs::write(dir.join("LICENSE"), "See the licence's page.\n").unwrap();
-    let warnings = |license: &str, component: Option<&str>| {
-        fs::write(
-            dir.join("mitcad-library.json"),
-            manifest(license, component).to_string(),
-        )
-        .unwrap();
-        let checked = command(&cache, json!({"cmd": "library_check", "dir": dir}));
-        assert_eq!(checked["ok"], true, "{checked}");
-        checked["warnings"].to_string()
-    };
-    assert!(!warnings(PART_LIBRARY_LICENSE, None).contains("license"));
-    assert!(!warnings(PART_LIBRARY_LICENSE, Some("MIT")).contains("license"));
-    assert!(
-        warnings(PART_LIBRARY_LICENSE, Some("CC-BY-SA-4.0"))
-            .contains("takes no component under the license CC-BY-SA-4.0")
-    );
-    assert!(
-        warnings("MIT", Some(PART_LIBRARY_LICENSE))
-            .contains("only a library under the MitCad Part Library Licence")
-    );
 }
 
 #[test]

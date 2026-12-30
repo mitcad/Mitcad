@@ -11,11 +11,13 @@
 // joined to it by a leader. View pixels throughout. Plain Qt Core: the
 // app's unit tests take this file alone.
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <vector>
 
 #include <QLineF>
+#include <QList>
 #include <QPointF>
 #include <QRectF>
 
@@ -128,5 +130,46 @@ constexpr int kFieldGrowth = 320;
 // (mitcad#1724), in a narrow view kFieldGrowth, and never wider than
 // `widest`, the widest place it has (widestPlace).
 int grownFieldLimit(int viewWidth, int widest);
+
+// Point Alignment's cues in the view (mitcad#7600, GitHub
+// mitcad/Mitcad#2055), as the overlay draws them and as the value fields
+// keep off them (SketchController::alignmentCues): where the acquired
+// points are marked, and the dashed guides, each a run of straight pieces.
+// Only what shows: a released point or a guide no longer drawn is none.
+struct AlignmentCues {
+  std::vector<QPointF> sources;
+  std::vector<QList<QPointF>> guides;
+
+  bool empty() const { return sources.empty() && guides.empty(); }
+};
+
+// An acquired point's mark: a level and a plumb stroke through it, from
+// kSourceGap (the point's own marker stays clear) to kSourceArm off it.
+constexpr double kSourceArm = 9.0;
+constexpr double kSourceGap = 4.0;
+std::array<QLineF, 4> sourceStrokes(const QPointF& at);
+
+// What a field keeps clear of to leave the marks readable (each the square
+// its strokes span), and the marks and the guides.
+PreviewInk sourceInk(const AlignmentCues& cues);
+PreviewInk cueInk(const AlignmentCues& cues);
+
+// clearOfInk off the preview and the cues: the nearest place along
+// `outward` clear of `preview`, the marks and the guides, else of `preview`
+// and the marks, else clearOfInk's for `preview` alone.
+QRectF clearOfInkAndCues(const QRectF& shown, const QPointF& outward, const PreviewInk& preview,
+                         const AlignmentCues& cues, double padding, double limit);
+
+// A field's last check, once the view's edge, the other fields, the pointer
+// and the cards have placed it: `placed` itself when it is off the cues;
+// else the nearest place (by moveCost, whole pixels) in the room, not
+// `taken` (the pointer, the other fields) and off the cues. It crosses the
+// preview only where `placed` does and no place off it is found. Where no
+// place is clear of the marks and the guides, one clear of the marks; none
+// either: `placed`. At most `limit` from `onValue` (the field on its
+// value), or from `placed` when the rules before took it further than that.
+QRectF recheckedOffCues(const QRectF& onValue, const QRectF& placed, const QPointF& away, const FieldRoom& room,
+                        const PlaceTaken& taken, const PreviewInk& preview, const AlignmentCues& cues,
+                        double limit);
 
 } // namespace mitcad::sketch

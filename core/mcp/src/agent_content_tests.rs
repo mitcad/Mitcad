@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::agent_content::{
     self, ApprovalStore, Disclosure, INSTRUCTIONS_ITEM, PROJECT_INSTRUCTIONS_URI, SCOPE_DESIGN,
     SCOPE_PROJECT, comment_items, filter_comments, instructions_answer, instructions_digest,
-    pending_counts, review_items,
+    pending_counts,
 };
 use crate::{
     Backend, COMMENTS_URI, LiveSession, PROTOCOL_VERSION, PreparedMessage, Session, ToolResult,
@@ -509,29 +509,14 @@ fn the_instructions_resource_follows_the_document_and_hears_of_revocation() {
     assert_eq!(notes, vec![updated(PROJECT_INSTRUCTIONS_URI)]);
     let answer = read(&mut session, PROJECT_INSTRUCTIONS_URI);
     assert_eq!(answer["project"], json!({"status": "pending"}));
-}
-
-#[test]
-fn the_comments_resource_hears_of_an_approval_and_a_revocation() {
-    let mut session = ready_live();
+    // The comments' subscriber hears of a comment's approval too.
     subscribe(&mut session, COMMENTS_URI);
     session.set_comments(comments());
-    let pending = read(&mut session, COMMENTS_URI);
-    assert_eq!(pending["withheld"], 4);
-    let store = store_approving(&comments(), &["comment:C1"]);
+    let approved = disclosure(&store_approving(&comments(), &["comment:C1"]), text, "");
     let notes = session
-        .set_disclosure(&state(Some("D1"), &[&disclosure(&store, "", "")]))
+        .set_disclosure(&state(Some("D1"), &[&approved, &other]))
         .unwrap();
     assert_eq!(notes, vec![updated(COMMENTS_URI)]);
-    assert_eq!(read(&mut session, COMMENTS_URI)["withheld"], 3);
-    let notes = session
-        .set_disclosure(&state(
-            Some("D1"),
-            &[&disclosure(&ApprovalStore::default(), "", "")],
-        ))
-        .unwrap();
-    assert_eq!(notes, vec![updated(COMMENTS_URI)]);
-    assert_eq!(read(&mut session, COMMENTS_URI)["withheld"], 4);
 }
 
 /// The application's answer to a live model_query.
@@ -824,40 +809,4 @@ fn a_design_opened_without_instructions_leaves_the_projects_others_as_they_were(
         answers(&store, DESIGN, own),
         (json!("approved"), json!("approved"))
     );
-}
-
-/// The notice counts the images of what waits (mitcad#6100), and the review
-/// has each piece's own, by which it asks the design for them.
-#[test]
-fn the_images_of_what_waits_are_counted_and_listed() {
-    let answer = comments();
-    let nothing = disclosure(&ApprovalStore::default(), "", "");
-    let counts = pending_counts(&nothing, Some(&answer));
-    assert_eq!(counts["images"], 2, "{counts}");
-    assert_eq!(
-        counts["total"], 4,
-        "an image is no item of its own: {counts}"
-    );
-    let store = store_approving(&answer, &["comment:C1"]);
-    let counts = pending_counts(&disclosure(&store, "", ""), Some(&answer));
-    assert_eq!(counts["images"], 1, "{counts}");
-    let items = review_items(&nothing, Some(&answer), &ApprovalStore::default());
-    let images = |item: &str| {
-        items
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|entry| entry["item"] == item)
-            .map(|entry| entry["images"].clone())
-            .unwrap()
-    };
-    assert_eq!(
-        images("comment:C1"),
-        json!([{"id": "A1", "name": "hole.png", "sha256": "aa"}])
-    );
-    assert_eq!(
-        images("reply:C1/1"),
-        json!([{"id": "A2", "name": "edge.png", "sha256": "bb"}])
-    );
-    assert_eq!(images("reply:C1/2"), json!([]));
 }

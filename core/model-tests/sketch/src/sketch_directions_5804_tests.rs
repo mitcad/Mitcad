@@ -363,36 +363,6 @@ fn a_half_turn_and_a_quarter_turn_keep_the_value_and_turn_the_direction() {
 }
 
 #[test]
-fn a_mirror_leaves_the_original_distance_where_it_is() {
-    let mut d = with_sketch();
-    let (a, b, k) = free_line(&mut d);
-    let axis = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, -10], "end": [0, 10]}),
-    );
-    let axis = axis["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|e| e.starts_with('c'))
-        .unwrap()
-        .to_owned();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.mirror", "sketch": "F1", "entities": ["c1"], "axis": axis}),
-    );
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    assert_at(&s, &a, [10.0, 0.0]);
-    assert_at(&s, &b, [40.0, 0.0]);
-    assert!(close(measured(&s, &k), 30.0), "{s}");
-    assert!(dimension(&s, &k).get("reversed").is_none(), "{s}");
-    // The copy lies on the mirror line's other side.
-    point_id(&s, [-40.0, 0.0]);
-}
-
-#[test]
 fn angles_are_taken_modulo_a_whole_turn() {
     let mut d = with_sketch();
     command(

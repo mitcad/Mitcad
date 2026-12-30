@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <functional>
 #include <numeric>
 #include <optional>
 #include <utility>
@@ -1075,7 +1076,7 @@ bool box_holds_face(const TopoDS_Face& face) {
   }
 }
 
-Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured) {
+Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured, const std::function<bool()>& stop) {
   std::vector<TopoDS_Face> faces;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
     faces.push_back(TopoDS::Face(it.Current()));
@@ -1091,6 +1092,9 @@ Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured) {
         0, static_cast<int>(which.size()),
         [&](int i) {
           const auto at = static_cast<std::size_t>(i);
+          if (stop && stop()) {
+            return;
+          }
           try {
             boxes[at] = trimmed_face_box(faces[which[at]]);
           } catch (...) {
@@ -1128,6 +1132,9 @@ Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured) {
     measure(unknown);
     left = std::move(known);
     for (std::size_t most = kFirstMeasured; !left.empty(); most *= 2) {
+      if (stop && stop()) {
+        return box;
+      }
       if (!box.IsVoid()) {
         const Sides found = sides_of(box);
         left.erase(std::remove_if(left.begin(), left.end(), [&](std::size_t k) { return holds(found, *quick[k]); }),

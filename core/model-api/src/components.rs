@@ -20,7 +20,7 @@ use mitcad_model::features::ValueInput;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, InsertOptions, OptionsOnce, VariantFamily};
+use mitcad_model::{Document, FeatureFolderKind, InsertOptions, OptionsOnce, VariantFamily};
 
 /// `replace_component`'s `mount_setup` (mitcad#4374): a mounted
 /// component's replacement without a mount setup set up later, or by these
@@ -528,6 +528,37 @@ named_enum! {
             folder: String,
             name: String,
         },
+        // Folders of a component's Sketches and Construction folders in the
+        // browser (mitcad#7754): organization only.
+        "set_sketch_folder" => SetSketchFolder {
+            /// A sketch or a 3D sketch.
+            uid: FeatureUid,
+            /// The folder's name; null or left out: the Sketches folder
+            /// itself.
+            #[serde(default)]
+            folder: Option<String>,
+        },
+        "rename_sketch_folder" => RenameSketchFolder {
+            /// The component whose sketches are in it (uid or name).
+            component: String,
+            folder: String,
+            name: String,
+        },
+        "set_construction_folder" => SetConstructionFolder {
+            /// A feature of the Construction folder.
+            uid: FeatureUid,
+            /// The folder's name; null or left out: the Construction folder
+            /// itself.
+            #[serde(default)]
+            folder: Option<String>,
+        },
+        "rename_construction_folder" => RenameConstructionFolder {
+            /// The component whose construction geometry is in it (uid or
+            /// name).
+            component: String,
+            folder: String,
+            name: String,
+        },
         // An occurrence's place among its siblings (mitcad#2104).
         "reorder_occurrence" => ReorderOccurrence {
             occurrence: String,
@@ -551,6 +582,29 @@ named_enum! {
             /// file's.
             #[serde(default)]
             base: Option<String>,
+        },
+        // A link's file set in place (mitcad#7826): Locate Missing File and
+        // Resolve Missing Links, one undo step.
+        "set_link_path" => SetLinkPath {
+            /// The linked component (uid or name).
+            component: String,
+            /// Its file: absolute, or relative to `base`.
+            path: String,
+            /// Other linked components with their files, in the same step.
+            #[serde(default)]
+            with: Vec<LinkPathInput>,
+            /// The folder of relative link paths; left out: the design
+            /// file's.
+            #[serde(default)]
+            base: Option<String>,
+            /// The open design's file: a file that is it or links back to
+            /// it is refused.
+            #[serde(default)]
+            design: Option<String>,
+            /// Not made when it would leave items broken, as
+            /// `update_link`'s.
+            #[serde(default)]
+            hold_if_breaking: bool,
         },
         // Replace Component (mitcad#2640): a component swapped for a
         // design file, a library part or another component, its joints
@@ -647,6 +701,16 @@ named_enum! {
             /// The Move (a `move_occurrence` feature).
             feature: FeatureUid,
         },
+        // Use Source Name (mitcad#7917): a component linked from a design
+        // file is called as that design is, and follows it again.
+        "use_source_name" => UseSourceName {
+            /// The linked component (uid or name).
+            component: String,
+            /// The folder of relative link paths; left out: the design
+            /// file's.
+            #[serde(default)]
+            base: Option<String>,
+        },
     }
 }
 
@@ -712,6 +776,7 @@ pub(crate) fn link_update_preview_json<K: Kernel>(
     let done = doc.link_update_preview(component, base.as_deref())?;
     Ok(json!({"updated": done.updated, "messages": done.messages,
               "layers_left_out": layers_left_out_json(doc, &done.layers_left_out),
+              "unread_files": unread_files_json(&done.unread_files),
               "broken": broken_by_link_json(&done.broken)}))
 }
 
@@ -784,10 +849,69 @@ pub(crate) fn links_json<K: Kernel>(doc: &Document<K>, base: Option<&str>) -> Va
         .map(|l| {
             json!({"component": l.component, "name": l.name, "path": l.path,
                    "file": l.file.as_ref().map(|f| f.to_string_lossy().into_owned()),
-                   "options": l.options, "changed": l.changed, "problem": l.problem})
+                   "options": l.options, "changed": l.changed, "problem": l.problem,
+                   "missing": l.missing})
         })
         .collect();
     json!({"links": links})
+}
+
+/// A linked component and the file its link gets (`set_link_path`'s
+/// `with`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LinkPathInput {
+    /// The linked component (uid or name).
+    component: String,
+    path: String,
+}
+
+/// The `missing_links` query (mitcad#7826): the linked components whose
+/// file is not there; with `used_by` also the linked designs that link the
+/// same file.
+pub(crate) fn missing_links_json<K: Kernel>(
+    doc: &Document<K>,
+    base: Option<&str>,
+    used_by: bool,
+) -> Value {
+    let base = base.map(PathBuf::from);
+    let missing = doc.missing_links(base.as_deref());
+    let users = used_by.then(|| {
+        let files: Vec<PathBuf> = missing.iter().map(|l| l.file.clone()).collect();
+        doc.linked_designs_using(&files, base.as_deref())
+    });
+    let links: Vec<Value> = missing
+        .iter()
+        .map(|l| {
+            let mut link = json!({"component": l.component, "name": l.name, "path": l.path,
+                                  "file": l.file.to_string_lossy()});
+            if let Some(users) = &users {
+                let files: Vec<_> = users
+                    .get(&l.file)
+                    .into_iter()
+                    .flatten()
+                    .map(|f| f.to_string_lossy())
+                    .collect();
+                link["used_by"] = json!(files);
+            }
+            link
+        })
+        .collect();
+    json!({ "links": links })
+}
+
+/// The `link_path_check` query (mitcad#7826): whether a linked component
+/// can take a file, and the path its link would record.
+pub(crate) fn link_path_check_json<K: Kernel>(
+    doc: &Document<K>,
+    component: &str,
+    path: &str,
+    base: Option<&str>,
+    design: Option<&str>,
+) -> Result<Value, ApiError> {
+    let component = doc.component_ref(component)?;
+    let check = doc.check_link_path(component, path, base.map(Path::new), design.map(Path::new))?;
+    Ok(json!({"file": check.file.to_string_lossy(), "path": check.path}))
 }
 
 /// Insert Component's copy into the project (mitcad#1719): for a linked
@@ -895,6 +1019,18 @@ fn layers_left_out_json<K: Kernel>(
     )
 }
 
+/// The linked files that were not read, as `update_link` and `update_links`
+/// answer them (mitcad#7827): each one's line in `messages` and its absolute
+/// path.
+fn unread_files_json(files: &[mitcad_model::UnreadLinkFile]) -> Value {
+    Value::Array(
+        files
+            .iter()
+            .map(|f| json!({"message": f.message, "path": f.path.to_string_lossy()}))
+            .collect(),
+    )
+}
+
 /// What evaluating the linked designs read took, as `update_links` answers
 /// it (mitcad#6131).
 fn linked_work_json(work: &mitcad_model::LinkedWork) -> Value {
@@ -905,7 +1041,8 @@ fn linked_work_json(work: &mitcad_model::LinkedWork) -> Value {
 
 /// The items an Update Link leaves broken, as its answer lists them
 /// (mitcad#3643): each with its kind and name; a feature's uid, a drawing's
-/// annotation with its drawing, sheet, number and type.
+/// annotation with its drawing, sheet, number and type; one whose geometry
+/// may be on another body now with that reason (mitcad#7366).
 fn broken_by_link_json(broken: &[mitcad_model::BrokenByLink]) -> Value {
     Value::Array(
         broken
@@ -919,6 +1056,9 @@ fn broken_by_link_json(broken: &[mitcad_model::BrokenByLink]) -> Value {
                     item["type"] = json!(b.annotation_type);
                 } else if let Some(id) = &b.id {
                     item["feature"] = json!(id);
+                }
+                if b.owner_changed {
+                    item["reason"] = json!("owner_changed");
                 }
                 item
             })
@@ -1243,13 +1383,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 ground_first,
                 modeled_threads,
             } => {
-                if modeled_threads && library.is_none() {
-                    return Err(ApiError(
-                        "`modeled_threads` is a choice of library components: the threads of a \
-                         design file are changed in the file"
-                            .to_owned(),
-                    ));
-                }
+                super::mounts::check_threads_of_library(modeled_threads, library.is_some())?;
                 if config.is_some() && library.is_some() {
                     return Err(ApiError(
                         "a library part's row is its `library.config`; `config` is a linked \
@@ -1327,6 +1461,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     _ => None,
                 };
                 let mut reply = super::mounts::inserted_json(self, &inserted);
+                // Its threads that stay cosmetic (mitcad#7715).
+                if modeled_threads {
+                    let kept = self.threads_left_cosmetic(inserted.component);
+                    super::mounts::tell_cosmetic_threads(&mut reply, Some(kept));
+                }
                 if first.is_some() {
                     reply["first"] = json!(true);
                 }
@@ -1413,6 +1552,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let done = self.update_links_done(base.as_deref())?;
                 json!({"updated": done.updated, "messages": done.messages,
                        "layers_left_out": layers_left_out_json(self, &done.layers_left_out),
+                       "unread_files": unread_files_json(&done.unread_files),
+                       "names_replaced": done.names_replaced,
                        "linked_designs": linked_work_json(&done.work)})
             }
             ComponentCommand::ReparentOccurrence {
@@ -1502,6 +1643,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let done = self.update_link_checked(uid, base.as_deref(), hold_if_breaking)?;
                 json!({"updated": done.updated, "messages": done.messages,
                        "layers_left_out": layers_left_out_json(self, &done.layers_left_out),
+                       "unread_files": unread_files_json(&done.unread_files),
                        "broken": broken_by_link_json(&done.broken), "held": done.held})
             }
             // Re-attach (mitcad#3643): the feature with its proposed faces.
@@ -1538,6 +1680,32 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             } => {
                 let uid = self.component_ref(&component)?;
                 self.rename_body_folder(uid, &folder, &name)?;
+                json!({"folder": name.trim()})
+            }
+            ComponentCommand::SetSketchFolder { uid, folder } => {
+                self.set_feature_folder(uid, FeatureFolderKind::Sketches, folder.as_deref())?;
+                json!({"folder": feature_folder(self, uid)})
+            }
+            ComponentCommand::RenameSketchFolder {
+                component,
+                folder,
+                name,
+            } => {
+                let uid = self.component_ref(&component)?;
+                self.rename_feature_folder(uid, FeatureFolderKind::Sketches, &folder, &name)?;
+                json!({"folder": name.trim()})
+            }
+            ComponentCommand::SetConstructionFolder { uid, folder } => {
+                self.set_feature_folder(uid, FeatureFolderKind::Construction, folder.as_deref())?;
+                json!({"folder": feature_folder(self, uid)})
+            }
+            ComponentCommand::RenameConstructionFolder {
+                component,
+                folder,
+                name,
+            } => {
+                let uid = self.component_ref(&component)?;
+                self.rename_feature_folder(uid, FeatureFolderKind::Construction, &folder, &name)?;
                 json!({"folder": name.trim()})
             }
             ComponentCommand::ReorderOccurrence {
@@ -1583,6 +1751,45 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                        "parts": link_parts_value(set.parts.as_deref()),
                        "messages": set.messages,
                        "bodies": bodies})
+            }
+            ComponentCommand::SetLinkPath {
+                component,
+                path,
+                with,
+                base,
+                design,
+                hold_if_breaking,
+            } => {
+                let first = LinkPathInput { component, path };
+                let changes = std::iter::once(first)
+                    .chain(with)
+                    .map(|link| {
+                        Ok(mitcad_model::LinkPathChange {
+                            component: self.component_ref(&link.component)?,
+                            path: link.path,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ApiError>>()?;
+                let set = self.set_link_paths(
+                    &changes,
+                    base.as_deref().map(Path::new),
+                    design.as_deref().map(Path::new),
+                    hold_if_breaking,
+                )?;
+                let links: Vec<Value> = set
+                    .links
+                    .iter()
+                    .map(|(component, path)| json!({"component": component, "path": path}))
+                    .collect();
+                let done = set.done;
+                json!({"links": links, "updated": done.updated, "messages": done.messages,
+                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out),
+                       "broken": broken_by_link_json(&done.broken), "held": done.held})
+            }
+            ComponentCommand::UseSourceName { component, base } => {
+                let uid = self.component_ref(&component)?;
+                let name = self.use_source_name(uid, base.as_deref().map(Path::new))?;
+                json!({"component": uid, "name": name})
             }
             ComponentCommand::ReplaceComponent {
                 occurrence,
@@ -1679,10 +1886,44 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                         path,
                         link: link.unwrap_or(true),
                     },
-                    (None, Some(library), None) => mitcad_model::ReplaceWith::Library {
-                        part: library.part(),
-                        link: link.unwrap_or(true),
-                    },
+                    (None, Some(library), None) => {
+                        // A Build profile by a library's profile cut to
+                        // length (mitcad#7465): made from it in its place.
+                        let part = library.part();
+                        let replaced = self.assembly().occurrence(occurrence).map(|o| o.component);
+                        let other = mitcad_model_build::PartInput {
+                            library: Some(part.library.clone()),
+                            url: part.url.clone(),
+                            rev: Some(part.rev.clone()),
+                            component: Some(part.component.clone()),
+                            config: part.config.clone(),
+                            parameters: parameters.clone().unwrap_or_default(),
+                            ..mitcad_model_build::PartInput::default()
+                        };
+                        let named = name.clone();
+                        let made = self.as_one_step(|doc| {
+                            let made = mitcad_model_build::replace_build_part(
+                                doc,
+                                occurrence,
+                                all,
+                                &other,
+                                &part.standard,
+                            )?;
+                            if let (Some((component, _)), Some(name)) = (&made, &named) {
+                                doc.rename_component(*component, name)?;
+                            }
+                            Ok(made)
+                        })?;
+                        if let (Some((component, done)), Some(replaced)) = (made, replaced) {
+                            return Ok(super::build::replaced_part_json(
+                                self, replaced, component, &done,
+                            ));
+                        }
+                        mitcad_model::ReplaceWith::Library {
+                            part,
+                            link: link.unwrap_or(true),
+                        }
+                    }
                     (None, None, Some(with)) => {
                         mitcad_model::ReplaceWith::Component(self.component_ref(&with)?)
                     }
@@ -1723,8 +1964,14 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     r.role == mitcad_model_build::BuildRole::Mounted
                         && !mitcad_model_build::is_shaft_mount(r)
                 });
+                // A profile's replacement that is no profile of a library is
+                // no Build part (mitcad#7465): said also when other places
+                // of the profile stay.
+                let profile = record
+                    .as_ref()
+                    .is_some_and(|r| r.role == mitcad_model_build::BuildRole::Profile);
                 let mut setup_needed = false;
-                let (done, warnings) = self.as_one_step(|doc| {
+                let (done, mut warnings) = self.as_one_step(|doc| {
                     use mitcad_model_build::MountBuild;
                     // A mount reads the replacement's frames: after it.
                     // A replacement of the design without a mount setup
@@ -1774,6 +2021,24 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     Ok((done, warnings))
                 })?;
                 let mut answer = replaced_json(&done);
+                // Its threads that stay cosmetic (mitcad#7715).
+                if modeled_threads {
+                    let kept = self.threads_left_cosmetic(done.component);
+                    super::mounts::tell_cosmetic_threads(&mut answer, Some(kept));
+                }
+                if profile {
+                    let is_part = self
+                        .assembly()
+                        .component(done.component)
+                        .is_some_and(|c| c.build.is_some());
+                    answer["build_part"] = json!(is_part);
+                    if !is_part && !done.removed {
+                        warnings.push(format!(
+                            "{} is no Build part: it is not in the cut list any more",
+                            done.name
+                        ));
+                    }
+                }
                 if !warnings.is_empty() {
                     answer["warnings"] = json!(warnings);
                 }
@@ -2021,6 +2286,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 // Design policy (mitcad#220).
                 "policy": super::policy::policy_json(&a.policy(uid)),
             });
+            // Where the name of one linked from a design file is from
+            // (mitcad#7917).
+            if let Some(from) = def.and_then(mitcad_model::assembly::ComponentDef::name_from) {
+                value["name_from"] = json!(from);
+            }
             // A linked component shown by its envelope: its detail size
             // (mitcad#1271).
             if let Some(detail) = def.and_then(|d| d.link.as_ref()).and_then(|l| l.envelope) {
@@ -2107,6 +2377,16 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // the Browser's gear on its row.
             if self.component_has_options(uid) {
                 value["has_options"] = json!(true);
+            }
+            // The features of its source that failed while others of its
+            // bodies are here, and the feature that warns of them
+            // (mitcad#7658: the Browser marks its row).
+            if let Some(found) = self.source_failures(uid) {
+                value["source_failures"] = json!({
+                    "source": found.source,
+                    "feature": self.source_feature(uid),
+                    "failures": found.failures,
+                });
             }
             value
         };
@@ -2363,4 +2643,11 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
             })
             .collect()
     }
+}
+
+/// The folder of its component's Sketches or Construction folder a feature
+/// is in, if any (mitcad#7754): what the queries list as `"folder"`.
+pub(crate) fn feature_folder<K: Kernel>(doc: &Document<K>, uid: FeatureUid) -> Option<&str> {
+    doc.feature(uid)
+        .and_then(|entry| doc.state().feature_folder(entry))
 }

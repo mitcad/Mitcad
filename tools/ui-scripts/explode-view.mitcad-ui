@@ -25,9 +25,7 @@
 #   5. The drawing: a base view placed with Exploded View Explode1, its
 #      projection with the trail lines as thin phantom lines.
 #   6. Saved (the wrapper checks the file with explode-view-check.json).
-# Run by tools/ui-explode-view-test.sh (Linux),
-# tools/ui-windows-explode-view-test.ps1 (Windows) and
-# tools/ui-macos-explode-view-test.sh (macOS).
+# Run by tools/ui-explode-view-test.sh (Linux).
 wait-idle
 command view.fit
 wait-idle

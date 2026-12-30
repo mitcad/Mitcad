@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/drawing-home.mitcad-ui tools/ui-scripts/drawing-home.json
 # Home while a drawing or a cut sheet is open (mitcad#6381, GitHub
 # mitcad/Mitcad#1890) through the real UI, the shared input script
-# tools/ui-scripts/drawing-home.mitcad-ui (also run by
-# tools/ui-windows-drawing-home-test.ps1) on a design that mitcad-cli makes
-# (tools/ui-scripts/drawing-home.json), in the Floating and the Docked
-# layout, which put the cards and the docks away in ways of their own: Home
-# closes the drawing and shows the Start page, the design's tab leads back
-# to the 3D view. In the Docked layout the Browser's dock, which shares its
-# column with the Drawings dock while a drawing is open, has its size again
-# afterwards.
+# tools/ui-scripts/drawing-home.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/drawing-home.json), in the Floating and the Docked layout,
+# which put the cards and the docks away in ways of their own: Home closes the
+# drawing and shows the Start page, the design's tab leads back to the 3D view.
+# In the Docked layout the Browser's dock, which shares its column with the
+# Drawings dock while a drawing is open, has its size again afterwards.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-home-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-home.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-home.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-home.mitcad-ui
 "$cli" run "$here/ui-scripts/drawing-home.json" --save "$work/home.mitcad" || exit 1

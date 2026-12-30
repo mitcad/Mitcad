@@ -232,10 +232,21 @@ struct Grain {
     fibres: f64,
     streaks: f64,
     flecks: f64,
+    fleck_figure: Flecks,
     /// The pore grooves' depth (mm) and the latewood's step (mm).
     groove: f64,
     step: f64,
 }
+
+/// The flecks' size, as the noise's cells along and across the grain, and
+/// the noise value they start at (the lower, the more of them).
+struct Flecks {
+    cells: (i64, i64),
+    from: f64,
+}
+
+/// A few long flecks, as the birch's and the cherry's.
+const FLECKS: Flecks = Flecks { cells: (24, 160), from: 0.5 };
 
 fn grain(fields: &mut Fields, seed: u64, g: &Grain) {
     let rings = g.rings as i64;
@@ -268,7 +279,9 @@ fn grain(fields: &mut Fields, seed: u64, g: &Grain) {
             let pore = smoothstep(0.3, 0.6, fbm(u, v, 48, 448, 2, 0.5, seed + 37));
             let streak = fbm(u, v, 2, 10, 3, 0.5, seed + 41);
             let fleck = if g.flecks > 0.0 {
-                smoothstep(0.5, 0.7, fbm(u, v, 24, 160, 2, 0.5, seed + 43))
+                let (along, across) = g.fleck_figure.cells;
+                let from = g.fleck_figure.from;
+                smoothstep(from, from + 0.2, fbm(u, v, along, across, 2, 0.5, seed + 43))
             } else {
                 0.0
             };
@@ -284,31 +297,41 @@ fn grain(fields: &mut Fields, seed: u64, g: &Grain) {
     }
 }
 
+/// European beech: faint rings on a pale, slightly pink wood, strewn with
+/// the short brown flecks of its rays.
+fn beech(fields: &mut Fields, seed: u64) {
+    grain(fields, seed, &Grain {
+        rings: 44.0, wave: 0.9, wave_cells: (2, 2), late: 0.2, contrast: 0.26, sharp: 0.35,
+        fibres: 0.2, streaks: 0.25, flecks: 0.6, fleck_figure: Flecks { cells: (72, 360), from: 0.3 },
+        groove: 0.012, step: 0.008,
+    });
+}
+
 fn birch(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 40.0, wave: 1.0, wave_cells: (2, 2), late: 0.2, contrast: 0.3, sharp: 0.3,
-        fibres: 0.3, streaks: 0.25, flecks: 0.15, groove: 0.02, step: 0.01,
+        fibres: 0.3, streaks: 0.25, flecks: 0.15, fleck_figure: FLECKS, groove: 0.02, step: 0.01,
     });
 }
 
 fn cedar(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 48.0, wave: 1.2, wave_cells: (2, 2), late: 0.3, contrast: 0.7, sharp: 0.15,
-        fibres: 0.3, streaks: 0.6, flecks: 0.0, groove: 0.03, step: 0.02,
+        fibres: 0.3, streaks: 0.6, flecks: 0.0, fleck_figure: FLECKS, groove: 0.03, step: 0.02,
     });
 }
 
 fn cherry(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 44.0, wave: 1.0, wave_cells: (2, 2), late: 0.25, contrast: 0.35, sharp: 0.3,
-        fibres: 0.25, streaks: 0.35, flecks: 0.12, groove: 0.015, step: 0.01,
+        fibres: 0.25, streaks: 0.35, flecks: 0.12, fleck_figure: FLECKS, groove: 0.015, step: 0.01,
     });
 }
 
 fn douglas_fir(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 56.0, wave: 1.3, wave_cells: (2, 2), late: 0.3, contrast: 1.0, sharp: 0.06,
-        fibres: 0.2, streaks: 0.3, flecks: 0.0, groove: 0.02, step: 0.04,
+        fibres: 0.2, streaks: 0.3, flecks: 0.0, fleck_figure: FLECKS, groove: 0.02, step: 0.04,
     });
 }
 
@@ -316,21 +339,21 @@ fn eucalyptus(fields: &mut Fields, seed: u64) {
     // Interlocked grain: ribbons of light and dark along the grain.
     grain(fields, seed, &Grain {
         rings: 64.0, wave: 0.8, wave_cells: (3, 2), late: 0.4, contrast: 0.4, sharp: 0.35,
-        fibres: 0.4, streaks: 0.55, flecks: 0.0, groove: 0.025, step: 0.01,
+        fibres: 0.4, streaks: 0.55, flecks: 0.0, fleck_figure: FLECKS, groove: 0.025, step: 0.01,
     });
 }
 
 fn pine(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 44.0, wave: 1.5, wave_cells: (2, 2), late: 0.25, contrast: 0.9, sharp: 0.1,
-        fibres: 0.18, streaks: 0.3, flecks: 0.0, groove: 0.015, step: 0.035,
+        fibres: 0.18, streaks: 0.3, flecks: 0.0, fleck_figure: FLECKS, groove: 0.015, step: 0.035,
     });
 }
 
 fn teak(fields: &mut Fields, seed: u64) {
     grain(fields, seed, &Grain {
         rings: 52.0, wave: 0.9, wave_cells: (2, 2), late: 0.3, contrast: 0.5, sharp: 0.25,
-        fibres: 0.45, streaks: 0.7, flecks: 0.0, groove: 0.035, step: 0.015,
+        fibres: 0.45, streaks: 0.7, flecks: 0.0, fleck_figure: FLECKS, groove: 0.035, step: 0.015,
     });
 }
 
@@ -339,7 +362,7 @@ fn teak(fields: &mut Fields, seed: u64) {
 fn veneer(fields: &mut Fields, seed: u64, contrast: f64, fibres: f64) {
     grain(fields, seed, &Grain {
         rings: 26.0, wave: 2.0, wave_cells: (1, 1), late: 0.3, contrast, sharp: 0.2,
-        fibres, streaks: 0.35, flecks: 0.0, groove: 0.015, step: 0.02,
+        fibres, streaks: 0.35, flecks: 0.0, fleck_figure: FLECKS, groove: 0.015, step: 0.02,
     });
 }
 
@@ -486,6 +509,7 @@ fn mdf(fields: &mut Fields, seed: u64) {
 /// (core/model-base/src/appearance.rs) and the repeat their textures have
 /// there.
 const LOOKS: &[Look] = &[
+    Look { id: "wood_beech", rgb: 0xdab48e, roughness: 0.55, depth: 0.5, warmth: 0.3, relief: 8.0, repeat_mm: 800.0, make: beech, seed: 115 },
     Look { id: "wood_birch", rgb: 0xe0c49a, roughness: 0.55, depth: 0.55, warmth: 0.35, relief: 8.0, repeat_mm: 800.0, make: birch, seed: 101 },
     Look { id: "wood_cedar", rgb: 0xa8643c, roughness: 0.55, depth: 0.6, warmth: 0.3, relief: 8.0, repeat_mm: 800.0, make: cedar, seed: 102 },
     Look { id: "wood_cherry", rgb: 0x9a4f2c, roughness: 0.5, depth: 0.5, warmth: 0.25, relief: 8.0, repeat_mm: 800.0, make: cherry, seed: 103 },

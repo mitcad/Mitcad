@@ -31,8 +31,10 @@ coordinates in the message) with the faces that stop it placed on the body
 (MUST_BUILD). In v4 the kernel's offset of the body closes up with port patch
 5367, and the edge where the walls of the ball and the loft meet, at the
 vertex where the ball meets the loft at 1.7 degrees, is same-parameter within
-that vertex's tolerance. In v4b, v5 and v6 the loft is one face whose foot on
-the plate and circle turn from an inside to an outside corner along an edge:
+that vertex's tolerance. Since port patch 7243 that vertex is 0.002 mm wide,
+not 0.55, and the wall closes at the plate's corners by its own sections.
+In v4b, v5 and v6 the loft is one face whose foot on the plate
+and circle turn from an inside to an outside corner along an edge:
 the shell splits those edges there (geometry/src/changing_edges.hpp). In v5
 and v6 the ball stands a fraction of a millimetre off the circle it is joined
 to, so the joined body keeps crescent-shaped slivers of that circle's flat
@@ -118,9 +120,11 @@ PROBED_ONLY = {"v4b": {(2.0, False, True)}, "v5": {(1.0, False, True), (2.0, Fal
 # loft runs on along the loft's circle takes the end edge of the tube before
 # it, whose section at their common vertex of tolerance 0.55 is not its
 # own); in the OCCT lab, on the kernel input the timed probe dumped, that
-# wall is valid, 6129.7 mm3. v4b's, v5's and v6's Rounded walls since the
-# patch's third round, on the body with the edges split where they turn from
-# an inside to an outside corner; in the lab, on the bodies the timed probes
+# wall is valid, 6129.7 mm3. With the accurate joint of port patch 7243 (its
+# widest vertex 0.002) 1 and 2 mm are 6127 and 11929 mm3 there.
+# v4b's, v5's and v6's Rounded walls since the patch's third round, on the
+# body with the edges split where they turn from an inside to an outside
+# corner; in the lab, on the bodies the timed probes
 # dumped, 1 and 2 mm, measured on meshes: v4b 6779 and 13196 mm3, v5 6747 and
 # 13135, v6 7754 and 15091.
 ROUNDED = {(1.0, True, True), (2.0, True, True)}
@@ -128,14 +132,17 @@ MUST_BUILD = {"v4": ROUNDED, "v4b": ROUNDED, "v5": ROUNDED, "v6": ROUNDED}
 
 # The faces the inside of a Rounded wall runs past, each narrower than the
 # wall, which the shell's one warning names: v5's and v6's two slivers beside
-# the ball, 0.004 to 0.008 mm2, and v4b's flat lens beside the tube, 0.43 mm
-# wide. The wall is built and right; the warning says where it does not follow
-# the body.
+# the ball, 0.004 to 0.008 mm2. The wall is built and right; the warning says
+# where it does not follow the body.
 RUN_PAST = {
-    "v4b": ["F100:start(r{c2})"],
     "v5": ["F99:end(r{c2})#0", "F99:end(r{c2})#1"],
     "v6": ["F100:end(r{c2})#0", "F100:end(r{c2})#1"],
 }
+# Faces a joint must not have: v4b's flat lens beside the tube, 3.0 mm2 of the
+# cylinder's end left bare where the join lost the ball's bulge over it. Since
+# port patch 7243 the ball's own face is there, 10.8 mm2, and the wall follows
+# it, so v4b's walls are built without a warning.
+LOST_BULGE = {"v4b": "F100:start(r{c2})"}
 RUNS_PAST = re.compile(r"the inside of the wall runs past (?:a face|\d+ faces), which (?:is|are) too small or too "
                        r"tightly curved for it to follow")
 
@@ -440,6 +447,9 @@ def main():
     print(f"ok   opened {args.part}: {len(before)} faces, kept area {kept_area:.3f} mm2; removed "
           f"{opened[0]['names'][0]} ({opened[0]['area']:.3f} mm2) and {opened[1]['names'][0]} "
           f"({opened[1]['area']:.3f} mm2)")
+    bare = LOST_BULGE.get(args.part)
+    check(bare is None or not any(bare in (f.get("names") or []) for f in before),
+          f"the joint has the flat face {bare}: the ball's bulge over it is lost (port patch 7243)")
     if args.timed is not None:
         check(args.dump, "--timed needs --dump")
         timed_probe(args.cli, work, design, opened, args.timed, not args.sharp, args.dump, args.budget)

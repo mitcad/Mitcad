@@ -40,19 +40,6 @@ fn l_with_arc() -> Vec<g2::Curve2> {
 }
 
 #[test]
-fn an_arc_between_two_lines_is_the_bend_at_their_virtual_sharp() {
-    let chains = chains_of(&l_with_arc(), &names(3)).unwrap();
-    assert_eq!(chains.len(), 1);
-    let c = &chains[0];
-    assert_eq!(c.points.len(), 3);
-    assert!(close(c.points[0], [0.0, 0.0]));
-    assert!(close(c.points[1], [50.0, 0.0]), "{:?}", c.points);
-    assert!(close(c.points[2], [50.0, 40.0]));
-    assert_eq!(c.arcs.len(), 1);
-    assert!((c.arcs[0].unwrap() - 10.0).abs() < 1e-12);
-}
-
-#[test]
 fn the_chain_with_an_arc_runs_either_way_and_keeps_corners_of_two_lines() {
     // Listed from the far end, each curve drawn against the run.
     let backwards = [

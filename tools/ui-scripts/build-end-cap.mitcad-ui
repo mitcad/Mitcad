@@ -10,9 +10,7 @@
 #      cut back to 595 in the cut list, still two plates.
 #   3. The lists' window: the plates in the cut list and in the bill of
 #      materials.
-# Run by tools/ui-build-end-cap-test.sh (Linux),
-# tools/ui-windows-build-end-cap-test.ps1 (Windows) and
-# tools/ui-macos-build-end-cap-test.sh (macOS).
+# Run by tools/ui-build-end-cap-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

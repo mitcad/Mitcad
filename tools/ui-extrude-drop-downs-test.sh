@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/framework/Command.cpp app/framework/Command.hpp
+# check-all sources: app/framework/ChoiceDropDowns.cpp app/view/PreferencePages.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp app/view/ViewController.cpp
 # check-all sources: tools/ui-scripts/extrude-drop-downs.mitcad-ui tools/ui-scripts/extrude-drop-downs-edit.mitcad-ui
 # check-all sources: tools/ui-scripts/extrude-icon-rows.json
 # check-all sources: tools/ui-scripts/extrude-drop-downs-look.mitcad-ui
 # check-all sources: app/framework/AppTheme.cpp app/framework/Theme.cpp app/framework/UiSizes.hpp
-# Preferences › Display › Use drop-down lists for Extrude options
+# Preferences › Design › Use drop-down lists for command options
 # (mitcad#5705, GitHub mitcad/Mitcad#1787) through the real UI, in the
 # Docked and the Floating layout, on the block with a free rectangle beside
 # it of tools/ui-scripts/extrude-icon-rows.json:
 #   - off by default (the first layout starts without the setting; the icon
 #     buttons then: tools/ui-extrude-icon-rows-test.sh);
-#   - switched on in Preferences › Display: a new Extrude's Start,
+#   - switched on in Preferences › Design: a new Extrude's Start,
 #     Direction, Extent and Extent 2 are drop-downs named by their labels,
 #     chosen by the keyboard (Tab, the arrow keys) and the mouse, with
 #     their dependent rows (the To Object picks) and Start's options for a
@@ -38,7 +39,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-drop-downs.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-drop-downs.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 
@@ -67,12 +68,12 @@ for layout in docked floating; do
   "$cli" run "$here/ui-scripts/extrude-icon-rows.json" --save "$design" > "$work/cli.log" 2>&1 ||
     { cat "$work/cli.log"; ui_fail 'mitcad-cli: the block'; }
   run extrude-drop-downs.mitcad-ui "$design" "$layout" "switched on, a new Extrude's drop-downs"
-  ui_expect_log 'Preferences: Extrude drop-down lists on' 'the preference switched on'
+  ui_expect_log 'Preferences: drop-down lists for command options on' 'the preference switched on'
   ui_expect_log 'Panel Extrude Tab: start -> direction' 'Tab from Start to Direction'
   ui_expect_log 'Extrude: Start set back to Profile Plane' 'a body face sets Start back'
   # The app started again on the saved design: the setting kept.
   run extrude-drop-downs-edit.mitcad-ui "$design" "$layout" "after a restart, the edits"
-  ui_expect_log 'Preferences: Extrude drop-down lists off' 'the preference switched off'
+  ui_expect_log 'Preferences: drop-down lists for command options off' 'the preference switched off'
 done
 
 # expect_narrow <layout>: Extrude's panel never wider than its page, and the

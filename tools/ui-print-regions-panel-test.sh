@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/print-regions-panel.mitcad-ui tools/ui-scripts/print-regions-panel.json
 # The Print Regions panel (mitcad#4002, follow-up of mitcad#3837) through
 # the real UI, the shared steps tools/ui-scripts/print-regions-panel.mitcad-ui
-# (also run by tools/ui-windows-print-regions-panel-test.ps1) on the design
-# mitcad-cli makes (tools/ui-scripts/print-regions-panel.json, run in the
-# work folder, where it writes its STL file), in the Floating and then the
-# Docked layout: Cancel writes nothing; a height band split into three
-# closed pieces; three regions painted by an angle growth, a kept height
-# band, lassos and brush clicks added and taken out, the third merged into
-# the second, and OK's feature read back with the regions' colors and picks.
+# on the design mitcad-cli makes (tools/ui-scripts/print-regions-panel.json,
+# run in the work folder, where it writes its STL file), in the Floating and
+# then the Docked layout: Cancel writes nothing; a height band split into three
+# closed pieces; three regions painted by an angle growth, a kept height band,
+# lassos and brush clicks added and taken out, the third merged into the
+# second, and OK's feature read back with the regions' colors and picks.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-print-regions-panel-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-print-regions-panel.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-print-regions-panel.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/print-regions-panel.mitcad-ui
 ui_start_display

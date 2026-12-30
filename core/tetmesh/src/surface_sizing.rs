@@ -26,6 +26,15 @@
 //! bound of isotropic remeshing (M. Botsch and L. Kobbelt, *A remeshing
 //! approach to multiresolution modeling*, SGP 2004).
 //!
+//! An edge inside a face whose middle lies right beside a corner facing it
+//! waits for the flips ([`Work::crowded`], mitcad#7364). Of the two long
+//! edges of a needle one is split; the flips then turn the other to the new
+//! point, or it is split once nothing else changes. With both split at once
+//! every round made three needles of one where its half length asks for two:
+//! the roundings along a tube of 950 mm came to nearly twenty times the
+//! triangles their size asked for, and the tetrahedralisation of the body to
+//! more points than it may add.
+//!
 //! The surface keeps its shape within the triangulation's own tolerance. A
 //! new point is the middle of an edge of the triangulation, so it lies on
 //! the face's facets (on the edge between two faces for an edge there). An
@@ -33,7 +42,8 @@
 //! one plane always (which changes how the plane is divided and not the
 //! surface), two on a curved face only when the new pair lies within half
 //! the triangulation's deviation of the old one and turns from it by less
-//! than its angle ([`SurfaceTolerance`]). Without those flips a curved
+//! than its angle ([`SurfaceTolerance`]), crosses no other triangle and
+//! leaves the next sheet its room ([`Work::no_room`]). Without those flips a curved
 //! face kept the kernel's needles (a strip along a fillet, three corners
 //! nearly in line at a trim), split into more needles, and the
 //! tetrahedralisation added points along them. Edges between faces and
@@ -60,7 +70,11 @@
 //! triangles would meet another triangle of the surface (the other side
 //! of a wall thinner than the size, found through a grid of the triangles'
 //! boxes and FieldCraft's exact triangle test) is not made, so the sheets of
-//! a thin wall keep apart. Where one triangle fills a narrow tip of a face,
+//! a thin wall keep apart; nor is a collapse or a flip that takes a facet of
+//! a curved face so far under its exact surface that the next sheet is no
+//! farther beyond it than it went (mitcad#7364: each step is small against
+//! the last one's facets, and many of them made one facet of a whole rounding,
+//! which on a tube lay in the plane of the one inside it). Where one triangle fills a narrow tip of a face,
 //! its two points beside the corner are kept at the same distance from it
 //! ([`Work::level`], mitcad#5949). After the rounds every point still off its
 //! face's exact surface or its edge's curve (a split's middle whose
@@ -87,6 +101,8 @@ use crate::field::{FieldSettings, size_field};
 use crate::hash::{IdMap, IdSet};
 use crate::sizes::SurfaceTolerance;
 use crate::stages;
+
+mod sweep;
 
 /// An edge longer than this times the field's size at its middle is
 /// split.
@@ -168,14 +184,19 @@ const FLIPS_PER_EDGE: usize = 8;
 /// The edges whose sizes one task looks up ([`Work::ratios`]).
 const LOOK_UPS: usize = 512;
 
-/// The short edges or the points one task tries ([`Work::may_collapse`],
+/// The short edges or the points one task tries ([`Work::find_collapses`],
 /// [`Work::sweep`]).
 const TRIES: usize = 64;
 
-/// The points whose moves are found at once ([`Work::sweep`]): more, and
-/// more of them have a neighbour moved before their turn and are found
-/// again; fewer, and the threads wait for each other more often.
-const AT_ONCE: usize = 2048;
+/// A triangle whose box overlaps more cells of the grid than this is listed
+/// apart, asked about wherever one looks ([`Near`]): the surface as the
+/// kernel gives it has triangles as long as the body beside those of its
+/// smallest faces.
+const WIDE: f64 = 4096.0;
+
+/// A facet at most this much deeper under its exact surface, relative to the
+/// deepest it replaces, is as deep ([`Work::no_room`]).
+const AS_DEEP: f64 = 1e-6;
 
 /// No triangle: a free slot of an edge's pair.
 const NONE: u32 = u32::MAX;
@@ -284,6 +305,35 @@ fn middle(a: Vec3, b: Vec3) -> Vec3 {
     v3::scale(v3::add(a, b), 0.5)
 }
 
+/// The edges `edges` of a surface of `points` points, once each, in order: by
+/// their first points, then each point's few by their second.
+fn in_order(edges: &[(u32, u32)], points: usize) -> Vec<(u32, u32)> {
+    let mut from = vec![0usize; points + 1];
+    for &(a, _) in edges {
+        from[a as usize + 1] += 1;
+    }
+    for i in 1..from.len() {
+        from[i] += from[i - 1];
+    }
+    let mut next = from.clone();
+    let mut ends = vec![0; edges.len()];
+    for &(a, b) in edges {
+        ends[next[a as usize]] = b;
+        next[a as usize] += 1;
+    }
+    let mut out: Vec<(u32, u32)> = Vec::with_capacity(edges.len());
+    for (a, range) in from.windows(2).enumerate() {
+        let ends = &mut ends[range[0]..range[1]];
+        ends.sort_unstable();
+        for (i, &b) in ends.iter().enumerate() {
+            if i == 0 || ends[i - 1] != b {
+                out.push((a as u32, b));
+            }
+        }
+    }
+    out
+}
+
 /// The angle at `c` between the directions to `a` and to `b` (radians).
 fn angle_at(c: Vec3, a: Vec3, b: Vec3) -> f64 {
     let (u, w) = (v3::sub(a, c), v3::sub(b, c));
@@ -329,11 +379,17 @@ struct Work {
     changed: Vec<(u32, u32)>,
     /// Which faces are planes, by tag (faces past its end are not).
     plane: Vec<bool>,
+    /// The faces' exact surfaces, by tag (none for a free-form face, and past
+    /// its end).
+    exact: Vec<Option<AnalyticSurface>>,
     planar_cos: f64,
     /// How far a flip on a curved face may move the surface (mm), and the
     /// cosine of how far it may turn a facet.
     gap: f64,
     turn_cos: f64,
+    /// The grid of the triangles ([`Work::take_grid`]), once one was asked
+    /// for: every change of a triangle lists it where it is then.
+    grid: Option<Near>,
 }
 
 /// The distance between the lines through `a`–`b` and `c`–`d`: how far
@@ -355,6 +411,9 @@ pub fn smallest_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
         .min(angle_at(b, c, a))
         .min(angle_at(c, a, b))
 }
+
+/// The triangles of an edge that was flipped and the edges round them.
+type Flipped = ([u32; 2], [(u32, u32); 4]);
 
 impl Work {
     fn point(&self, v: u32) -> Vec3 {
@@ -444,6 +503,14 @@ impl Work {
         for t in [t1, t2, n1, n2] {
             self.link(t);
         }
+        // The two halves that keep their triangles' numbers lie in boxes
+        // listed already.
+        if let Some(mut grid) = self.grid.take() {
+            for t in [n1, n2] {
+                grid.insert(t, &self.triangle(t).map(|v| self.point(v)));
+            }
+            self.grid = Some(grid);
+        }
         if self.fixed.remove(&key(a, b)) {
             self.fixed.insert(key(a, m));
             self.fixed.insert(key(m, b));
@@ -460,31 +527,28 @@ impl Work {
         }
     }
 
-    /// Flip edge `a`–`b` to the other diagonal of its two triangles when
-    /// they lie on one face, the other diagonal is not an edge yet, the
-    /// angles facing `a`–`b` add up to more than π (the Delaunay
-    /// criterion), and the new pair keeps the surface: both new triangles
-    /// have area and face the old pair's way (the quadrilateral is convex),
-    /// in the old pair's plane when it is one, else within the gap and the
-    /// turn the surface's tolerance allows ([`size_surface`]). Returns the
-    /// four edges round it when it flipped.
-    fn flip(&mut self, a: u32, b: u32) -> Option<[(u32, u32); 4]> {
-        if self.fixed.contains(&key(a, b)) {
-            return None;
-        }
-        let (t1, c) = self.along(a, b)?;
-        let (t2, d) = self.along(b, a)?;
-        if c == d || self.face_of(t1) != self.face_of(t2) || self.edges.contains_key(&key(c, d)) {
-            return None;
+    /// The two triangles along the edge `a`–`b`, each with its corner facing
+    /// it.
+    fn sides(&self, a: u32, b: u32) -> Option<[(u32, u32); 2]> {
+        Some([self.along(a, b)?, self.along(b, a)?])
+    }
+
+    /// Whether the edge `a`–`b` is worth a flip by its two triangles, `sides`,
+    /// alone ([`Self::flip`]): they lie on one face, the angles facing the
+    /// edge add up to more than π, and the new pair keeps the surface.
+    fn turns(&self, a: u32, b: u32, sides: [(u32, u32); 2]) -> bool {
+        let [(t1, c), (t2, d)] = sides;
+        if c == d || self.face_of(t1) != self.face_of(t2) {
+            return false;
         }
         let (pa, pb, pc, pd) = (self.point(a), self.point(b), self.point(c), self.point(d));
         if angle_at(pc, pa, pb) + angle_at(pd, pb, pa) <= std::f64::consts::PI + DELAUNAY_SLACK {
-            return None;
+            return false;
         }
         // The quadrilateral a, d, b, c counterclockwise: a→d→c and d→b→c.
         let (m1, m2) = (normal(pa, pd, pc), normal(pd, pb, pc));
         let (n1, n2) = (normal(pa, pb, pc), normal(pb, pa, pd));
-        let keeps = if self.same_plane(n1, n2) {
+        if self.same_plane(n1, n2) {
             self.same_plane(n1, m1) && self.same_plane(n1, m2)
         } else {
             // The old pair's way, weighted by area, so that a needle's
@@ -498,17 +562,54 @@ impl Work {
                 m.is_some_and(|m| length > 0.0 && v3::dot(m, way) >= self.turn_cos * length)
             };
             turns_within(m1) && turns_within(m2) && diagonal_gap(pa, pb, pc, pd) <= self.gap
-        };
-        if !keeps {
+        }
+    }
+
+    /// Flip edge `a`–`b` to the other diagonal of its two triangles when
+    /// they lie on one face, the other diagonal is not an edge yet, the
+    /// angles facing `a`–`b` add up to more than π (the Delaunay
+    /// criterion), and the new pair keeps the surface: both new triangles
+    /// have area and face the old pair's way (the quadrilateral is convex),
+    /// in the old pair's plane when it is one, else within the gap and the
+    /// turn the surface's tolerance allows ([`size_surface`]), where they
+    /// cross no other triangle ([`Self::crosses`]) and leave the next sheet
+    /// its room ([`Self::no_room`]). `near` is the grid of the triangles, made
+    /// when the first flip on a face that is no plane asks for it. Returns the
+    /// two triangles and the four edges round them when it flipped.
+    fn flip(&mut self, a: u32, b: u32, near: &mut Option<Near>) -> Option<Flipped> {
+        if self.fixed.contains(&key(a, b)) {
             return None;
+        }
+        let sides = self.sides(a, b)?;
+        let [(t1, c), (t2, d)] = sides;
+        if self.edges.contains_key(&key(c, d)) || !self.turns(a, b, sides) {
+            return None;
+        }
+        let (old, new) = ([t1, t2], [[a, d, c], [d, b, c]]);
+        let made = new.map(|tri| (tri, tri.map(|v| self.point(v))));
+        let face = self.face_of(t1);
+        if !self.in_plane(face) {
+            let near = near.get_or_insert_with(|| self.near());
+            if self.crosses(near, &made, &old)
+                || made
+                    .iter()
+                    .any(|(_, corners)| self.no_room(near, corners, face, &old))
+            {
+                return None;
+            }
+        }
+        if let Some(near) = near {
+            for (t, (_, corners)) in old.into_iter().zip(&made) {
+                near.moved(t, &self.triangle(t).map(|v| self.point(v)), corners);
+            }
         }
         self.unlink(t1);
         self.unlink(t2);
-        self.set(t1, [a, d, c]);
-        self.set(t2, [d, b, c]);
+        self.set(t1, new[0]);
+        self.set(t2, new[1]);
         self.link(t1);
         self.link(t2);
-        Some([key(a, d), key(d, b), key(b, c), key(c, a)])
+        Some((old, [key(a, d), key(d, b), key(b, c), key(c, a)]))
     }
 
     /// The edges of the triangles `ring`, whose corners moved, are looked
@@ -527,31 +628,60 @@ impl Work {
     /// is flipped depends on its two triangles alone, so the others stay as
     /// they were left: looking at every edge of the surface again after each
     /// round of splits, collapses and moves was most of the flips' time
-    /// (mitcad#5585).
+    /// (mitcad#5585). Those not worth one by their triangles are found
+    /// beforehand, in parallel, and looked at in their turn only where a flip
+    /// changed one of the two (mitcad#7201).
     fn delaunay(&mut self) -> Result<usize, fieldcraft_mesh::Error> {
         let _piece = stages::piece("flips");
-        let mut queue = std::mem::take(&mut self.changed);
-        queue.sort_unstable();
-        queue.dedup();
-        queue.retain(|e| !self.fixed.contains(e) && self.edges.contains_key(e));
+        let edges = in_order(&std::mem::take(&mut self.changed), self.points.len());
+        let found = {
+            let work = &*self;
+            fieldcraft_parallel::map_grained(edges.len(), LOOK_UPS, |i| {
+                let (a, b) = edges[i];
+                if work.fixed.contains(&(a, b)) || !work.edges.contains_key(&(a, b)) {
+                    return None;
+                }
+                // The triangles by which it is not worth a flip.
+                let stays = work
+                    .sides(a, b)
+                    .filter(|&sides| !work.turns(a, b, sides))
+                    .map(|sides| sides.map(|(t, _)| t));
+                Some(((a, b), stays))
+            })
+        };
+        let mut found = found.into_iter().flatten();
+        let mut turned = vec![false; self.triangles.len()];
         let cap = FLIPS_PER_EDGE.saturating_mul(self.edges.len());
-        let mut queue: VecDeque<(u32, u32)> = queue.into();
+        // The edges round the flips, after all of those.
+        let mut queue: VecDeque<(u32, u32)> = VecDeque::new();
         let mut flips = 0usize;
-        while let Some((a, b)) = queue.pop_front() {
-            if flips >= cap {
-                break;
-            }
-            if let Some(round) = self.flip(a, b) {
+        let triangles = self.triangles.len();
+        let mut near = self.grid.take().filter(|near| near.fits(triangles));
+        while flips < cap {
+            let (a, b) = match found.next() {
+                Some((_, Some(pair))) if pair.iter().all(|&t| !turned[t as usize]) => continue,
+                Some((edge, _)) => edge,
+                None => match queue.pop_front() {
+                    Some(edge) => edge,
+                    None => break,
+                },
+            };
+            if let Some((pair, round)) = self.flip(a, b, &mut near) {
                 flips += 1;
                 if flips.is_multiple_of(4096) {
                     progress::check()?;
                 }
+                for t in pair {
+                    turned[t as usize] = true;
+                }
                 queue.extend(round);
             }
         }
+        self.grid = near;
         // The flips' own triangles were looked at above; what the cap left
         // is for the next ones.
         self.changed.clear();
+        self.changed.extend(found.map(|(edge, _)| edge));
         self.changed.extend(queue);
         Ok(flips)
     }
@@ -571,8 +701,17 @@ impl Work {
     /// read in parallel: each value is one look-up's own, the same on any
     /// number of threads.
     fn ratios(&self, field: &(dyn SizeField + Sync)) -> Vec<(f64, u32, u32)> {
-        let _piece = stages::piece("look-ups");
         let edges: Vec<(u32, u32)> = self.edges.keys().copied().collect();
+        self.ratios_of(&edges, field)
+    }
+
+    /// [`Self::ratios`] of the edges `edges`, in their order.
+    fn ratios_of(
+        &self,
+        edges: &[(u32, u32)],
+        field: &(dyn SizeField + Sync),
+    ) -> Vec<(f64, u32, u32)> {
+        let _piece = stages::piece("look-ups");
         fieldcraft_parallel::map_grained(edges.len(), LOOK_UPS, |i| {
             let (a, b) = edges[i];
             let (pa, pb) = (self.point(a), self.point(b));
@@ -586,10 +725,28 @@ impl Work {
         })
     }
 
+    /// Whether the middle of the edge `a`–`b`, `ratio` times as long as the
+    /// size there, lies nearer to a corner facing it than an edge may be
+    /// short ([`COLLAPSE`]): a point there would be one too many
+    /// (mitcad#7364).
+    fn crowded(&self, a: u32, b: u32, ratio: f64) -> bool {
+        let (pa, pb) = (self.point(a), self.point(b));
+        let (at, least) = (middle(pa, pb), COLLAPSE * v3::distance(pa, pb) / ratio);
+        [self.along(a, b), self.along(b, a)]
+            .into_iter()
+            .flatten()
+            .any(|(_, c)| v3::distance(self.point(c), at) < least)
+    }
+
     /// The edges longer than [`SPLIT`] times the field's size at their
     /// middles, the longest against its size first.
     fn too_long(&self, field: &(dyn SizeField + Sync)) -> Vec<(f64, u32, u32)> {
-        let mut out = self.ratios(field);
+        Self::longest_first(self.ratios(field))
+    }
+
+    /// Those of `out`, edges with their ratios, that are too long
+    /// ([`Self::too_long`]).
+    fn longest_first(mut out: Vec<(f64, u32, u32)>) -> Vec<(f64, u32, u32)> {
         out.retain(|&(ratio, ..)| ratio > SPLIT);
         out.sort_unstable_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
         out
@@ -607,6 +764,13 @@ impl Work {
 struct Near {
     cell: f64,
     cells: IdMap<[i64; 3], Vec<u32>>,
+    /// The triangles over more than [`WIDE`] cells, in none of them.
+    wide: Vec<u32>,
+    /// The surface's triangles when it was made, the times it listed one then
+    /// and those it has since.
+    triangles: usize,
+    first: usize,
+    listings: usize,
 }
 
 /// The box of three corners.
@@ -708,7 +872,51 @@ type Goes<'a> = &'a (dyn Fn(&Work, u32) -> Option<(Vec3, bool)> + Sync);
 /// The cells of a box, by axis.
 type Cells = [std::ops::RangeInclusive<i64>; 3];
 
+/// Whether there are more than [`WIDE`] of them.
+fn wide(cells: &Cells) -> bool {
+    let count: f64 = cells
+        .iter()
+        .map(|along| *along.end() as f64 - *along.start() as f64 + 1.0)
+        .product();
+    count > WIDE
+}
+
+/// Whether the segment from `p` to `q` meets the triangle `t`, not lying in
+/// its plane (T. Moeller and B. Trumbore, *Fast, minimum storage ray-triangle
+/// intersection*, Journal of Graphics Tools 2(1):21–28, 1997).
+fn segment_meets(p: Vec3, q: Vec3, t: &[Vec3; 3]) -> bool {
+    let (way, u, w) = (v3::sub(q, p), v3::sub(t[1], t[0]), v3::sub(t[2], t[0]));
+    let h = v3::cross(way, w);
+    let volume = v3::dot(u, h);
+    let from = v3::sub(p, t[0]);
+    let k = v3::cross(from, u);
+    // Not numbers, and so nowhere in the triangle, in its plane.
+    let (x, y) = (v3::dot(from, h) / volume, v3::dot(way, k) / volume);
+    let along = v3::dot(w, k) / volume;
+    x >= 0.0 && y >= 0.0 && x + y <= 1.0 && (0.0..=1.0).contains(&along)
+}
+
 impl Near {
+    /// One of no triangles.
+    fn empty(cell: f64) -> Self {
+        Self {
+            cell,
+            cells: IdMap::default(),
+            wide: Vec::new(),
+            triangles: 0,
+            first: 0,
+            listings: 0,
+        }
+    }
+
+    /// Whether it still serves a surface of `triangles` triangles: one of
+    /// twice as many has smaller ones than its cells are for, and one that
+    /// lists each twice has them in cells they left. What is found is the
+    /// same with any.
+    fn fits(&self, triangles: usize) -> bool {
+        triangles <= 2 * self.triangles && self.listings <= 2 * self.first
+    }
+
     /// The cells a box overlaps, none when it is not finite.
     fn cells_of(&self, (lo, hi): (Vec3, Vec3)) -> Option<Cells> {
         let index = |x: f64| {
@@ -724,7 +932,7 @@ impl Near {
 
     /// Lists triangle `t` in the cells its box overlaps.
     fn insert(&mut self, t: u32, corners: &[Vec3; 3]) {
-        self.list(t, corners, None);
+        self.list(t, corner_box(corners), None);
     }
 
     /// Lists triangle `t`, listed with the corners `was`, in the cells its
@@ -732,14 +940,38 @@ impl Near {
     /// cell had each triangle several times (mitcad#6539).
     fn moved(&mut self, t: u32, was: &[Vec3; 3], corners: &[Vec3; 3]) {
         let listed = self.cells_of(corner_box(was));
-        self.list(t, corners, listed);
+        self.list(t, corner_box(corners), listed);
     }
 
-    /// Lists triangle `t` in the cells its box overlaps but those `listed`.
-    fn list(&mut self, t: u32, corners: &[Vec3; 3], listed: Option<Cells>) {
-        let Some([xs, ys, zs]) = self.cells_of(corner_box(corners)) else {
+    /// Lists triangle `t`, listed with the corners `was`, wherever it is as
+    /// its corners go to `corners` one after another: in the cells the box
+    /// round both overlaps.
+    fn spread(&mut self, t: u32, was: &[Vec3; 3], corners: &[Vec3; 3]) {
+        let from = corner_box(was);
+        let to = corner_box(corners);
+        let both = (
+            [0, 1, 2].map(|k| from.0[k].min(to.0[k])),
+            [0, 1, 2].map(|k| from.1[k].max(to.1[k])),
+        );
+        let listed = self.cells_of(from);
+        self.list(t, both, listed);
+    }
+
+    /// Lists triangle `t` in the cells the box `area` overlaps but those
+    /// `listed`. One listed as [`wide`] once is found from everywhere.
+    fn list(&mut self, t: u32, area: (Vec3, Vec3), listed: Option<Cells>) {
+        if listed.as_ref().is_some_and(wide) {
+            return;
+        }
+        let Some(cells) = self.cells_of(area) else {
             return;
         };
+        if wide(&cells) {
+            self.listings += 1;
+            self.wide.push(t);
+            return;
+        }
+        let [xs, ys, zs] = cells;
         for x in xs {
             for y in ys.clone() {
                 for z in zs.clone() {
@@ -747,6 +979,7 @@ impl Near {
                         a.contains(&x) && b.contains(&y) && c.contains(&z)
                     });
                     if !already {
+                        self.listings += 1;
                         self.cells.entry([x, y, z]).or_default().push(t);
                     }
                 }
@@ -755,11 +988,19 @@ impl Near {
     }
 
     /// Whether `test` holds for a triangle listed in the cells a box
-    /// overlaps, one in several of them asked about again.
+    /// overlaps, one in several of them asked about again, or for one that is
+    /// [`wide`]. In a box that is wide itself every triangle is asked about.
     fn any(&self, area: (Vec3, Vec3), mut test: impl FnMut(u32) -> bool) -> bool {
-        let Some([xs, ys, zs]) = self.cells_of(area) else {
+        let Some(cells) = self.cells_of(area) else {
             return false;
         };
+        if self.wide.iter().any(|&t| test(t)) {
+            return true;
+        }
+        if wide(&cells) {
+            return self.cells.values().flatten().any(|&t| test(t));
+        }
+        let [xs, ys, zs] = cells;
         for x in xs {
             for y in ys.clone() {
                 for z in zs.clone() {
@@ -792,20 +1033,31 @@ impl Work {
             count += 1;
         }
         let cell = total / count.max(1) as f64;
-        let mut near = Near {
-            cell: if cell > 0.0 && cell.is_finite() {
-                cell
-            } else {
-                1.0
-            },
-            cells: IdMap::default(),
-        };
+        let mut near = Near::empty(if cell > 0.0 && cell.is_finite() {
+            cell
+        } else {
+            1.0
+        });
         for (t, &tri) in self.triangles.iter().enumerate() {
             if let (false, Ok(t)) = (tri[0] == NONE, u32::try_from(t)) {
                 near.insert(t, &tri.map(|w| self.point(w)));
             }
         }
+        near.triangles = self.triangles.len();
+        near.first = near.listings;
         near
+    }
+
+    /// The grid kept from the last change of the surface, or a new one where
+    /// there is none or it no longer fits. Whoever takes it lists the
+    /// triangles it changes and puts it back: made again for each of the five
+    /// steps of a round, it was a large part of the sizing's time
+    /// (mitcad#7201).
+    fn take_grid(&mut self) -> Near {
+        match self.grid.take() {
+            Some(near) if near.fits(self.triangles.len()) => near,
+            _ => self.near(),
+        }
     }
 
     /// Whether triangles `new` (their corners' ids and places) would meet
@@ -813,29 +1065,36 @@ impl Work {
     /// in the corners and edges they share (FieldCraft's exact test, the
     /// one the volume mesher's surface check makes).
     fn crosses(&self, near: &Near, new: &[([u32; 3], [Vec3; 3])], replaced: &[u32]) -> bool {
-        self.crosses_among(near, new, replaced, |_| true)
+        self.crossed(near, new, replaced, |w| self.point(w), |_| true)
+            .is_some()
     }
 
-    /// [`Self::crosses`] for the surface's triangles `among` holds for.
-    fn crosses_among(
+    /// A triangle [`Self::crosses`] finds, of the surface's triangles `among`
+    /// holds for, their corners where `at` says.
+    fn crossed(
         &self,
         near: &Near,
         new: &[([u32; 3], [Vec3; 3])],
         replaced: &[u32],
+        at: impl Fn(u32) -> Vec3,
         among: impl Fn(u32) -> bool,
-    ) -> bool {
+    ) -> Option<u32> {
         // The triangles tested against the one at hand.
         let mut seen: Vec<u32> = Vec::new();
-        new.iter().any(|(ids, corners)| {
+        new.iter().find_map(|(ids, corners)| {
             let mut own = None;
+            let mut met = None;
             let area = corner_box(corners);
             seen.clear();
             near.any(area, |u| {
-                let tri = self.triangle(u);
-                if tri[0] == NONE || !among(u) {
+                if !among(u) {
                     return false;
                 }
-                let other = tri.map(|w| self.point(w));
+                let tri = self.triangle(u);
+                if tri[0] == NONE {
+                    return false;
+                }
+                let other = tri.map(&at);
                 if !boxes_meet(area, corner_box(&other))
                     || replaced.contains(&u)
                     || seen.contains(&u)
@@ -853,14 +1112,21 @@ impl Work {
                 if own.is_none() {
                     own = exact(corners);
                 }
-                let Some(s) = &own else {
-                    return true;
+                let crosses = match (&own, exact(&other)) {
+                    (None, _) => true,
+                    (_, None) => false,
+                    (Some(s), Some(t)) => surface_pair_intersects(
+                        [*ids, tri],
+                        [&s[0], &s[1], &s[2]],
+                        [&t[0], &t[1], &t[2]],
+                    ),
                 };
-                let Some(t) = exact(&other) else {
-                    return false;
-                };
-                surface_pair_intersects([*ids, tri], [&s[0], &s[1], &s[2]], [&t[0], &t[1], &t[2]])
-            })
+                if crosses {
+                    met = Some(u);
+                }
+                crosses
+            });
+            met
         })
     }
 
@@ -870,7 +1136,84 @@ impl Work {
     /// covered before, so they can cross no other triangle and need no test
     /// for it.
     fn stays_in_plane(&self, role: Role) -> bool {
-        matches!(role, Role::Face(f) if self.plane.get(f as usize).copied().unwrap_or(false))
+        matches!(role, Role::Face(f) if self.in_plane(f))
+    }
+
+    /// Whether face `f` is a plane.
+    fn in_plane(&self, f: u32) -> bool {
+        self.plane.get(f as usize).copied().unwrap_or(false)
+    }
+
+    /// The point of the exact surface of face `f` at the middle of a triangle
+    /// on it, and the way from there to that middle; none for a free-form
+    /// face.
+    fn under(&self, corners: &[Vec3; 3], f: u32) -> Option<(Vec3, Vec3)> {
+        let surface = self.exact.get(f as usize)?.as_ref()?;
+        let [a, b, c] = *corners;
+        let mid = v3::scale(v3::add(v3::add(a, b), c), 1.0 / 3.0);
+        let on = surface.project(mid)?;
+        Some((on, v3::sub(mid, on)))
+    }
+
+    /// Whether a triangle on face `f` would leave the next sheet of the
+    /// surface too little room (mitcad#7364): its middle lies deeper under the
+    /// face's exact surface than those of the triangles `replaced`, and
+    /// another triangle lies between that surface and twice the depth.
+    ///
+    /// A flip or a collapse is judged against the triangles it replaces, so a
+    /// row of them could take a facet any way from its surface, each a small
+    /// one. The roundings of a tube, 4.5 mm outside and 1.5 mm inside a wall
+    /// of 1.5 mm, came to one facet each over their quarter turn, and those
+    /// two lie in one plane: no wall was left between them. A facet that is
+    /// no deeper than the ones it replaces is not asked, as the two sides of
+    /// a thin tube lie equally deep under their surfaces from the start.
+    fn no_room(&self, near: &Near, corners: &[Vec3; 3], f: u32, replaced: &[u32]) -> bool {
+        self.next_sheet(near, corners, f, replaced, |_| true)
+            .is_some()
+    }
+
+    /// The triangle that lies too near ([`Self::no_room`]), of those `among`
+    /// holds for.
+    fn next_sheet(
+        &self,
+        near: &Near,
+        corners: &[Vec3; 3],
+        f: u32,
+        replaced: &[u32],
+        among: impl Fn(u32) -> bool,
+    ) -> Option<u32> {
+        if self.in_plane(f) {
+            return None;
+        }
+        let (on, way) = self.under(corners, f)?;
+        let deepest = replaced
+            .iter()
+            .filter(|&&t| self.face_of(t) == f)
+            .filter_map(|&t| self.under(&self.triangle(t).map(|v| self.point(v)), f))
+            .map(|(_, way)| v3::norm(way))
+            .fold(0.0, f64::max);
+        if v3::norm(way) <= deepest * (1.0 + AS_DEEP) {
+            return None;
+        }
+        let end = v3::add_scaled(on, way, 2.0);
+        let area = corner_box(&[on, end, end]);
+        let mut met = None;
+        near.any(area, |u| {
+            if !among(u) || replaced.contains(&u) {
+                return false;
+            }
+            let tri = self.triangle(u);
+            if tri[0] == NONE {
+                return false;
+            }
+            let other = tri.map(|v| self.point(v));
+            let meets = boxes_meet(area, corner_box(&other)) && segment_meets(on, end, &other);
+            if meets {
+                met = Some(u);
+            }
+            meets
+        });
+        met
     }
 
     /// The triangles `ring` with point `v` at `at`: their corners' ids and
@@ -894,6 +1237,24 @@ struct Collapse {
     kept: Vec<u32>,
     /// The points next to it.
     around: Vec<u32>,
+}
+
+/// What is known of a collapse before its turn ([`Work::find_collapses`]).
+enum Found {
+    /// Nothing: it is asked in its turn.
+    Unasked,
+    /// It may not be ([`Work::collapsible`]).
+    No,
+    /// It may be, but this triangle is in its way ([`Work::blocked`]).
+    Blocked(Collapse, u32),
+    /// It may be, and nothing is in its way.
+    Clear(Collapse),
+}
+
+/// Each point's triangles and what it may do ([`Work::around`]).
+struct Around {
+    rings: Vec<Vec<u32>>,
+    roles: Vec<Role>,
 }
 
 /// What a point of the working surface may do while it is relaxed
@@ -925,7 +1286,10 @@ struct Tip {
 impl Work {
     /// Each point's triangles.
     fn rings(&self) -> Vec<Vec<u32>> {
-        let mut rings = vec![Vec::new(); self.points.len()];
+        // Six round most points, and few more than eight.
+        let mut rings: Vec<Vec<u32>> = (0..self.points.len())
+            .map(|_| Vec::with_capacity(8))
+            .collect();
         for (t, tri) in self.triangles.iter().enumerate() {
             if tri[0] == NONE {
                 continue;
@@ -937,6 +1301,13 @@ impl Work {
             }
         }
         rings
+    }
+
+    /// Each point's triangles and what it may do.
+    fn around(&self) -> Around {
+        let rings = self.rings();
+        let roles = self.roles(&rings);
+        Around { rings, roles }
     }
 
     /// The faces on either side of edge `a`–`b`, in order.
@@ -1109,34 +1480,50 @@ impl Work {
         })
     }
 
-    /// Collapse point `b` into `a` along their edge when it may be
-    /// ([`Self::collapsible`]) and the triangles that take `a` cross no
-    /// other triangle of the surface ([`Self::crosses`]). Returns the points
-    /// that were next to `b` when it collapsed.
+    /// A triangle in the way of the collapse `plan` of point `b` into `a`, of
+    /// those `among` holds for: one that the triangles that take `a` would
+    /// cross ([`Self::crosses`]) or that they leave no room
+    /// ([`Self::no_room`]).
+    fn blocked(
+        &self,
+        near: &Near,
+        (a, b): (u32, u32),
+        plan: &Collapse,
+        Around { rings, roles }: &Around,
+        among: impl Fn(u32) -> bool + Copy,
+    ) -> Option<u32> {
+        let ring = &rings[b as usize];
+        let new: Vec<([u32; 3], [Vec3; 3])> = self
+            .moved(b, self.point(a), &plan.kept)
+            .into_iter()
+            .map(|(tri, corners)| (tri.map(|w| if w == b { a } else { w }), corners))
+            .collect();
+        if !self.stays_in_plane(roles[b as usize])
+            && let Some(by) = self.crossed(near, &new, ring, |w| self.point(w), among)
+        {
+            return Some(by);
+        }
+        plan.kept.iter().zip(&new).find_map(|(&t, (_, corners))| {
+            self.next_sheet(near, corners, self.face_of(t), ring, among)
+        })
+    }
+
+    /// Collapse point `b` into `a` along their edge as `plan` says
+    /// ([`Self::collapsible`]). Returns the points that were next to `b`.
     fn collapse(
         &mut self,
-        a: u32,
-        b: u32,
-        rings: &mut [Vec<u32>],
-        roles: &mut [Role],
-        field: &(dyn SizeField + Sync),
+        (a, b): (u32, u32),
+        plan: Collapse,
+        Around { rings, roles }: &mut Around,
         near: &mut Near,
-    ) -> Option<Vec<u32>> {
+    ) -> Vec<u32> {
         let Collapse {
             gone,
             facing,
             kept,
             around,
-        } = self.collapsible(a, b, rings, roles, field)?;
-        let new: Vec<([u32; 3], [Vec3; 3])> = self
-            .moved(b, self.point(a), &kept)
-            .into_iter()
-            .map(|(tri, corners)| (tri.map(|w| if w == b { a } else { w }), corners))
-            .collect();
-        if !self.stays_in_plane(roles[b as usize]) && self.crosses(near, &new, &rings[b as usize]) {
-            return None;
-        }
-        // Apply: the two triangles on the edge go, the others take `a`.
+        } = plan;
+        // The two triangles on the edge go, the others take `a`.
         for &t in &rings[b as usize] {
             self.unlink(t);
         }
@@ -1174,54 +1561,90 @@ impl Work {
             rings[w as usize].retain(|&u| u != t);
         }
         roles[b as usize] = Role::Gone;
-        Some(around)
+        around
     }
 
     /// Whether each of the edges `short` may be collapsed into its first
-    /// point and into its second ([`Self::collapsible`]), found in parallel.
-    fn may_collapse(
+    /// point and, where that is not so, into its second
+    /// ([`Self::collapsible`]), and what is in its way ([`Self::blocked`]),
+    /// found in parallel.
+    fn find_collapses(
         &self,
         short: &[(f64, u32, u32)],
-        rings: &[Vec<u32>],
-        roles: &[Role],
+        around: &Around,
         field: &(dyn SizeField + Sync),
-    ) -> Vec<[bool; 2]> {
+        near: &Near,
+    ) -> Vec<[Found; 2]> {
+        let find = |a: u32, b: u32| {
+            let Some(plan) = self.collapsible(a, b, &around.rings, &around.roles, field) else {
+                return Found::No;
+            };
+            match self.blocked(near, (a, b), &plan, around, |_| true) {
+                Some(by) => Found::Blocked(plan, by),
+                None => Found::Clear(plan),
+            }
+        };
         fieldcraft_parallel::map_grained(short.len(), TRIES, |i| {
             let (_, a, b) = short[i];
-            [(a, b), (b, a)].map(|(a, b)| self.collapsible(a, b, rings, roles, field).is_some())
+            match find(a, b) {
+                clear @ Found::Clear(_) => [clear, Found::Unasked],
+                other => [other, find(b, a)],
+            }
         })
     }
 
     /// The edges `short` collapsed in their order where they may be
-    /// ([`Self::collapse`]). `may` says which may be on the surface as it is
-    /// now ([`Self::may_collapse`]): one refused there is tried again only
-    /// when a collapse before it changed a triangle of one of its points,
-    /// as nothing else can change the answer. Returns the collapses.
+    /// ([`Self::collapsible`], [`Self::blocked`]). `found` says so of the
+    /// surface as it is now ([`Self::find_collapses`]). Whether an edge may be
+    /// is asked again only when a collapse before it changed a triangle of one
+    /// of its points, as nothing else can change the answer; what is in its
+    /// way, of the triangles changed since alone, and where one was, only once
+    /// that one has changed (mitcad#7201). Returns the collapses.
     fn collapse_each(
         &mut self,
         short: &[(f64, u32, u32)],
-        may: &[[bool; 2]],
-        rings: &mut [Vec<u32>],
-        roles: &mut [Role],
+        found: Vec<[Found; 2]>,
+        round: &mut Around,
         field: &(dyn SizeField + Sync),
+        near: &mut Near,
     ) -> usize {
-        let mut near = self.near();
-        // The points a triangle of which changed since `may` was found.
+        // The points a triangle of which changed since `found`, and the
+        // triangles.
         let mut touched = vec![false; self.points.len()];
+        let mut changed = vec![false; self.triangles.len()];
         let mut done = 0;
-        for (&(_, a, b), may) in short.iter().zip(may) {
+        for (&(_, a, b), found) in short.iter().zip(found) {
             if !self.edges.contains_key(&(a, b)) {
                 continue;
             }
             let as_found = !touched[a as usize] && !touched[b as usize];
-            for ((a, b), may) in [(a, b), (b, a)].into_iter().zip(may) {
-                if as_found && !may {
-                    continue;
-                }
-                if let Some(around) = self.collapse(a, b, rings, roles, field, &mut near) {
-                    for w in around.into_iter().chain([b]) {
+            for ((a, b), found) in [(a, b), (b, a)].into_iter().zip(found) {
+                let clear_of_all =
+                    |plan: &Collapse| self.blocked(near, (a, b), plan, round, |_| true).is_none();
+                let found = if as_found { found } else { Found::Unasked };
+                let plan = match found {
+                    Found::No => None,
+                    Found::Blocked(plan, by) => {
+                        (changed[by as usize] && clear_of_all(&plan)).then_some(plan)
+                    }
+                    Found::Clear(plan) => {
+                        let since = |t: u32| changed[t as usize];
+                        self.blocked(near, (a, b), &plan, round, since)
+                            .is_none()
+                            .then_some(plan)
+                    }
+                    Found::Unasked => self
+                        .collapsible(a, b, &round.rings, &round.roles, field)
+                        .filter(clear_of_all),
+                };
+                if let Some(plan) = plan {
+                    for &t in &round.rings[b as usize] {
+                        changed[t as usize] = true;
+                    }
+                    for w in self.collapse((a, b), plan, round, near) {
                         touched[w as usize] = true;
                     }
+                    touched[b as usize] = true;
                     done += 1;
                     break;
                 }
@@ -1230,20 +1653,41 @@ impl Work {
         done
     }
 
-    /// The edges shorter than [`COLLAPSE`] times the size collapsed where
-    /// they may be ([`Self::collapse`]), the shortest against its size
-    /// first. Returns the collapses. Most of the short edges of a settled
-    /// surface may not be, and asking each of them again one after another in
-    /// every round was most of the sizing's time (mitcad#6539).
-    fn collapse_short(&mut self, field: &(dyn SizeField + Sync)) -> usize {
-        let _piece = stages::piece("collapses");
-        let mut rings = self.rings();
-        let mut roles = self.roles(&rings);
-        let mut short = self.ratios(field);
+    /// The edges `ratios`, each with its length against the size, that are
+    /// shorter than [`COLLAPSE`] times the size, the shortest first.
+    fn shortest_first(ratios: &[(f64, u32, u32)]) -> Vec<(f64, u32, u32)> {
+        let mut short = ratios.to_vec();
         short.retain(|&(ratio, ..)| ratio < COLLAPSE);
         short.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
-        let may = self.may_collapse(&short, &rings, &roles, field);
-        self.collapse_each(&short, &may, &mut rings, &mut roles, field)
+        short
+    }
+
+    /// The edges shorter than [`COLLAPSE`] times the size collapsed where
+    /// they may be ([`Self::collapse_each`]), the shortest against its size
+    /// first. Returns the collapses and the edges that may now be longer than
+    /// [`SPLIT`] times the size: those that were, and those of the triangles
+    /// changed. Most of the short edges of a settled
+    /// surface may not be, and asking each of them again one after another in
+    /// every round was most of the sizing's time (mitcad#6539).
+    fn collapse_short(&mut self, field: &(dyn SizeField + Sync)) -> (usize, Vec<(u32, u32)>) {
+        let _piece = stages::piece("collapses");
+        let mut around = self.around();
+        let ratios = self.ratios(field);
+        let short = Self::shortest_first(&ratios);
+        let mut near = self.take_grid();
+        let found = self.find_collapses(&short, &around, field, &near);
+        let before = self.changed.len();
+        let done = self.collapse_each(&short, found, &mut around, field, &mut near);
+        self.grid = Some(near);
+        let mut long: Vec<(u32, u32)> = ratios
+            .iter()
+            .filter(|(ratio, ..)| *ratio > SPLIT)
+            .map(|&(_, a, b)| (a, b))
+            .collect();
+        long.extend_from_slice(&self.changed[before..]);
+        let mut long = in_order(&long, self.points.len());
+        long.retain(|e| self.edges.contains_key(e));
+        (done, long)
     }
 
     /// The narrow tips of the faces ([`Tip`]).
@@ -1253,10 +1697,12 @@ impl Work {
             if tri[0] == NONE {
                 continue;
             }
-            let fixed = [0, 1, 2].map(|k| self.fixed.contains(&key(tri[k], tri[(k + 1) % 3])));
             for k in 0..3 {
                 let [corner, a, b] = [0, 1, 2].map(|j| tri[(k + j) % 3]);
-                if !(fixed[k] && fixed[(k + 2) % 3]) || roles[corner as usize] != Role::Corner {
+                if roles[corner as usize] != Role::Corner
+                    || !self.fixed.contains(&key(corner, a))
+                    || !self.fixed.contains(&key(corner, b))
+                {
                     continue;
                 }
                 let [pc, pa, pb] = [corner, a, b].map(|v| self.point(v));
@@ -1287,7 +1733,8 @@ impl Work {
     /// it (mitcad#5949): the nearer one is slid out along its edge towards the
     /// farther one's distance, as far as the worst triangle round it gets
     /// better, its edge stays within [`SPLIT`] times the size and no other
-    /// triangle is crossed. Returns the points moved.
+    /// triangle is crossed. `around` is the surface's ([`Self::around`]).
+    /// Returns the points moved.
     ///
     /// The two edges are divided apart, each by its own length and size, and
     /// one triangle fills the tip: at 1.21 and 1.71 mm from a corner between a
@@ -1295,15 +1742,14 @@ impl Work {
     /// on such a triangle has a radius ratio above 0.30. As far out as the
     /// farther point it allows 0.53. Outward, as the tip of 0° between two
     /// curves that touch is the wider the farther out.
-    fn level(&mut self, geometry: &Tessellation, field: &dyn SizeField) -> usize {
+    fn level(&mut self, geometry: &Tessellation, field: &dyn SizeField, around: &Around) -> usize {
         let _piece = stages::piece("narrow-tips");
-        let rings = self.rings();
-        let roles = self.roles(&rings);
-        let tips = self.tips(&roles);
+        let Around { rings, roles } = around;
+        let tips = self.tips(roles);
         if tips.is_empty() {
             return 0;
         }
-        let mut grid = self.near();
+        let mut grid = self.take_grid();
         let mut moved = 0;
         for Tip { corner, near, far } in tips {
             let Role::Curve(pair) = roles[near as usize] else {
@@ -1351,6 +1797,7 @@ impl Work {
             self.touch(ring);
             moved += 1;
         }
+        self.grid = Some(grid);
         moved
     }
 
@@ -1364,18 +1811,11 @@ impl Work {
     /// other triangle of the surface ([`Self::crosses`]). The nearer point
     /// beside a narrow tip's corner stays: it goes by the farther one
     /// ([`Self::level`]), and the middle of its neighbours would pull it back.
-    /// Returns the moves.
-    fn smooth(&mut self, geometry: &Tessellation) -> usize {
-        self.smooth_by(geometry, AT_ONCE)
-    }
-
-    /// [`Self::smooth`], `at_once` points found at once ([`Self::sweep`]).
-    fn smooth_by(&mut self, geometry: &Tessellation, at_once: usize) -> usize {
+    /// `around` is the surface's ([`Self::around`]). Returns the moves.
+    fn smooth(&mut self, geometry: &Tessellation, Around { rings, roles }: &Around) -> usize {
         let _piece = stages::piece("smoothing");
-        let rings = self.rings();
-        let roles = self.roles(&rings);
-        let held: IdSet<u32> = self.tips(&roles).iter().map(|tip| tip.near).collect();
-        self.sweep(&rings, at_once, &|work, v| {
+        let held: IdSet<u32> = self.tips(roles).iter().map(|tip| tip.near).collect();
+        self.sweep(rings, &|work, v| {
             if held.contains(&v) {
                 return None;
             }
@@ -1383,82 +1823,6 @@ impl Work {
             let to = work.smoothed(v, &rings[v as usize], role, geometry)?;
             Some((to, !work.stays_in_plane(role)))
         })
-    }
-
-    /// Moves the points in the order of their numbers where `goes` says (the
-    /// place, and whether the triangles must be asked if they cross others),
-    /// each where its triangles, `rings`, cross no other; the points moved.
-    ///
-    /// For `at_once` points at a time the place and the crossing are found in
-    /// parallel, on the surface as the points before left it; they then move
-    /// one after another. `goes` reads the point and its neighbours only: a
-    /// point whose neighbour has moved in between is found again
-    /// (mitcad#6539). A move that crossed nothing can since only cross a
-    /// triangle that has changed, so it is asked about those alone, and one
-    /// that crossed something about all (mitcad#7201). The surface is the same
-    /// for any number at once.
-    fn sweep(&mut self, rings: &[Vec<u32>], at_once: usize, goes: Goes<'_>) -> usize {
-        let mut near = self.near();
-        // A place, whether to ask what it crosses, and whether that is known
-        // to be nothing.
-        let find = |work: &Self, near: &Near, v: u32| {
-            let (to, ask) = goes(work, v)?;
-            let ring = &rings[v as usize];
-            let clear = !ask || !work.crosses(near, &work.moved(v, to, ring), ring);
-            Some((to, ask, clear))
-        };
-        let count = u32::try_from(self.points.len()).unwrap_or(NONE);
-        let mut moved = 0;
-        // The last lot in which each point had a neighbour moved, and each
-        // triangle a corner, from 1.
-        let mut touched = vec![0u32; self.points.len()];
-        let mut changed = vec![0u32; self.triangles.len()];
-        let mut first = 0;
-        let mut lot = 0;
-        while first < count {
-            lot += 1;
-            let size = at_once.clamp(1, (count - first) as usize);
-            let found = {
-                let (work, near) = (&*self, &near);
-                fieldcraft_parallel::map_grained(size, TRIES, |i| {
-                    find(work, near, first + i as u32)
-                })
-            };
-            for (v, found) in (first..).zip(found) {
-                let again = touched[v as usize] == lot;
-                let found = if again { find(self, &near, v) } else { found };
-                let Some((to, ask, clear)) = found else {
-                    continue;
-                };
-                let ring = &rings[v as usize];
-                let crosses = match (ask, again, clear) {
-                    (false, ..) => false,
-                    (true, true, clear) => !clear,
-                    (true, false, true) => {
-                        let among = |t: u32| changed[t as usize] == lot;
-                        self.crosses_among(&near, &self.moved(v, to, ring), ring, among)
-                    }
-                    (true, false, false) => self.crosses(&near, &self.moved(v, to, ring), ring),
-                };
-                if crosses {
-                    continue;
-                }
-                let from = std::mem::replace(&mut self.points[v as usize], to);
-                for &t in ring {
-                    let tri = self.triangle(t);
-                    let was = tri.map(|w| if w == v { from } else { self.point(w) });
-                    near.moved(t, &was, &tri.map(|w| self.point(w)));
-                    changed[t as usize] = lot;
-                    for w in tri {
-                        touched[w as usize] = lot;
-                    }
-                }
-                self.touch(ring);
-                moved += 1;
-            }
-            first += size as u32;
-        }
-        moved
     }
 
     /// Where the smoothing moves point `v`, of role `role` and with the
@@ -1570,19 +1934,9 @@ impl Work {
     /// there, where its triangles keep their way and cross no other
     /// triangle of the surface; returns the points moved.
     fn put_onto(&mut self, target: &(dyn Fn(Role, Vec3) -> Option<Vec3> + Sync)) -> usize {
-        self.put_onto_by(target, AT_ONCE)
-    }
-
-    /// [`Self::put_onto`], `at_once` points found at once ([`Self::sweep`]).
-    fn put_onto_by(
-        &mut self,
-        target: &(dyn Fn(Role, Vec3) -> Option<Vec3> + Sync),
-        at_once: usize,
-    ) -> usize {
         let _piece = stages::piece("snapping");
-        let rings = self.rings();
-        let roles = self.roles(&rings);
-        self.sweep(&rings, at_once, &|work, v| {
+        let Around { rings, roles } = self.around();
+        self.sweep(&rings, &|work, v| {
             let p = work.point(v);
             let to = target(roles[v as usize], p)?;
             let goes = to.iter().all(|x| x.is_finite())
@@ -1618,6 +1972,7 @@ impl Work {
         self.points = points;
         self.triangles = triangles;
         self.face = face;
+        self.grid = None;
     }
 }
 
@@ -1644,10 +1999,10 @@ fn relax(
 ) -> Result<(), fieldcraft_mesh::Error> {
     for _ in 0..RELAX_ROUNDS {
         progress::check()?;
-        let collapsed = work.collapse_short(field);
+        let (collapsed, long) = work.collapse_short(field);
         report.collapses += collapsed;
         let mut split = 0usize;
-        for (_, a, b) in work.too_long(field) {
+        for (_, a, b) in Work::longest_first(work.ratios_of(&long, field)) {
             if work.points.len() >= MAX_POINTS {
                 break;
             }
@@ -1657,7 +2012,8 @@ fn relax(
         }
         report.splits += split;
         report.flips += work.delaunay()?;
-        let moved = work.smooth(geometry) + work.level(geometry, field);
+        let around = work.around();
+        let moved = work.smooth(geometry, &around) + work.level(geometry, field, &around);
         report.moves += moved;
         report.flips += work.delaunay()?;
         if collapsed + split + moved == 0 {
@@ -1696,15 +2052,22 @@ pub fn size_surface_on(
     tolerance: &SurfaceTolerance,
     geometry: Option<&Tessellation>,
 ) -> Result<SizedSurface, fieldcraft_mesh::Error> {
-    size_surface_with(boundary, field, tolerance, geometry, None)
+    let faces = boundary.tri_face().iter().max();
+    let exact: Vec<Option<AnalyticSurface>> = (0..faces.map_or(0, |f| f.saturating_add(1)))
+        .map(|f| geometry.and_then(|g| g.analytic(f).copied()))
+        .collect();
+    size_surface_with(boundary, field, tolerance, &exact, geometry, None)
 }
 
-/// [`size_surface_on`], the points on free-form faces then put onto their
-/// finer reference triangulation with `onto` ([`Work::lift`]).
+/// [`size_surface_on`] with the faces' exact surfaces `exact`, by tag, also
+/// where the remeshing is left out (no `geometry`); the points on free-form
+/// faces are then put onto their finer reference triangulation with `onto`
+/// ([`Work::lift`]).
 fn size_surface_with(
     boundary: &BoundarySurface,
     field: &(dyn SizeField + Sync),
     tolerance: &SurfaceTolerance,
+    exact: &[Option<AnalyticSurface>],
     geometry: Option<&Tessellation>,
     onto: Option<Onto<'_>>,
 ) -> Result<SizedSurface, fieldcraft_mesh::Error> {
@@ -1718,20 +2081,19 @@ fn size_surface_with(
         edges: IdMap::default(),
         fixed: IdSet::default(),
         changed: Vec::new(),
-        plane: Vec::new(),
+        plane: exact
+            .iter()
+            .map(|s| matches!(s, Some(AnalyticSurface::Plane { .. })))
+            .collect(),
+        exact: exact.to_vec(),
         planar_cos: PLANAR_TURN.cos(),
         gap: (tolerance.deviation / 2.0).max(0.0),
         turn_cos: tolerance
             .angle
             .clamp(0.0, std::f64::consts::FRAC_PI_2)
             .cos(),
+        grid: None,
     };
-    if let Some(geometry) = geometry {
-        let faces = work.face.iter().max().map_or(0, |f| f.saturating_add(1));
-        work.plane = (0..faces)
-            .map(|f| matches!(geometry.analytic(f), Some(AnalyticSurface::Plane { .. })))
-            .collect();
-    }
     let mut report = SurfaceSizing {
         given_points: work.points.len(),
         given_triangles: work.triangles.len(),
@@ -1757,6 +2119,8 @@ fn size_surface_with(
             .map(|e| key(e.vertices[0], e.vertices[1])),
     );
     report.flips += work.delaunay()?;
+    // Whether the crowded edges are split too: when nothing else changed.
+    let mut every = false;
     loop {
         let long = work.too_long(field);
         if long.is_empty() {
@@ -1772,9 +2136,14 @@ fn size_surface_with(
         report.rounds += 1;
         progress::check()?;
         let mut split = 0usize;
-        for (_, a, b) in long {
+        let mut left = 0usize;
+        for (ratio, a, b) in long {
             if work.points.len() >= MAX_POINTS {
                 break;
+            }
+            if !every && !work.fixed.contains(&(a, b)) && work.crowded(a, b, ratio) {
+                left += 1;
+                continue;
             }
             if work.edges.contains_key(&(a, b)) && work.split(a, b) {
                 split += 1;
@@ -1784,17 +2153,19 @@ fn size_surface_with(
             }
         }
         report.splits += split;
-        report.flips += work.delaunay()?;
+        let flips = work.delaunay()?;
+        report.flips += flips;
         if work.points.len() >= MAX_POINTS {
             report.stopped = Some(format!(
                 "the surface reached {MAX_POINTS} points with edges still longer than the size"
             ));
             break;
         }
-        if split == 0 {
+        if split == 0 && left == 0 {
             report.stopped = Some("edges longer than the size could not be split".to_owned());
             break;
         }
+        every = split == 0 && flips == 0;
     }
     let split_seconds = started.elapsed().as_secs_f64();
     let relaxing = Instant::now();
@@ -1870,6 +2241,7 @@ pub(crate) fn sized_boundary(
             &boundary,
             &field,
             tolerance,
+            canonical,
             relaxing.then_some(&exact),
             onto,
         )?;
@@ -1879,7 +2251,7 @@ pub(crate) fn sized_boundary(
             // The remeshing moved a point through a thin wall or folded a
             // triangle over: this pass and the rest without it.
             relaxing = false;
-            sized = size_surface_with(&boundary, &field, tolerance, None, onto)?;
+            sized = size_surface_with(&boundary, &field, tolerance, canonical, None, onto)?;
             seconds.add(&sized.seconds);
             sized.report.unrelaxed = true;
             made = surface(&sized, &mut seconds);
@@ -2115,7 +2487,8 @@ mod tests {
         let before = work.points.clone();
         let of_tip = |work: &Work| shape(work.point(0), work.point(1), work.point(4));
         assert!((of_tip(&work) - 0.223).abs() < 1e-3, "{}", of_tip(&work));
-        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 2.0), 2);
+        let around = work.around();
+        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 2.0, &around), 2);
         assert!((of_tip(&work) - 0.428).abs() < 1e-3, "{}", of_tip(&work));
         for (v, was) in before.iter().enumerate() {
             let expected = match v {
@@ -2126,7 +2499,7 @@ mod tests {
             assert!(v3::distance(p, expected) < 1e-9, "{v}: {p:?}");
         }
         // Level: nothing more to do.
-        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 2.0), 0);
+        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 2.0, &around), 0);
     }
 
     /// No farther out than the longest edge the size allows, 4/3 mm at a size
@@ -2134,7 +2507,8 @@ mod tests {
     #[test]
     fn a_point_beside_a_tip_keeps_its_edge_within_the_size() {
         let (mut work, geometry) = tip_prism();
-        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 1.0), 2);
+        let around = work.around();
+        assert_eq!(work.level(&geometry, &|_: [f64; 3]| 1.0, &around), 2);
         for v in [4, 9] {
             let p = work.points[v];
             assert!((p[1] - 1.325).abs() < 1e-9, "{p:?}");
@@ -2146,11 +2520,12 @@ mod tests {
     #[test]
     fn the_smoothing_leaves_the_nearer_point_beside_a_tip() {
         let (mut work, geometry) = tip_prism();
-        let tips = work.tips(&work.roles(&work.rings()));
+        let around = work.around();
+        let tips = work.tips(&around.roles);
         let tip = |corner, near, far| Tip { corner, near, far };
         assert_eq!(tips, vec![tip(0, 4, 1), tip(5, 9, 6)]);
         let before = work.points.clone();
-        work.smooth(&geometry);
+        work.smooth(&geometry, &around);
         for v in [4, 9] {
             assert_eq!(work.points[v], before[v]);
         }
@@ -2187,14 +2562,117 @@ mod tests {
     fn a_flip_across_a_facet_is_made_within_the_tolerance_only() {
         // A bend of 0.02 mm: the diagonals 0.01 mm apart.
         let mut within = bent_pair(0.02, 0.02);
-        assert!(within.flip(0, 1).is_some());
+        assert!(within.flip(0, 1, &mut None).is_some());
         assert!(within.edges.contains_key(&(2, 3)));
         assert!(!within.edges.contains_key(&(0, 1)));
-        assert!(bent_pair(0.02, 0.0).flip(0, 1).is_none());
+        assert!(bent_pair(0.02, 0.0).flip(0, 1, &mut None).is_none());
         // A bend of 0.1 mm: 0.05 mm apart, beyond the gap.
-        assert!(bent_pair(0.1, 0.02).flip(0, 1).is_none());
+        assert!(bent_pair(0.1, 0.02).flip(0, 1, &mut None).is_none());
         // The same pair flat flips as a plane, whatever the gap.
-        assert!(bent_pair(0.0, 0.0).flip(0, 1).is_some());
+        assert!(bent_pair(0.0, 0.0).flip(0, 1, &mut None).is_some());
+    }
+
+    /// The flip of [`bent_pair`] within its tolerance, with a triangle of
+    /// another sheet over the pair: refused where the new pair would cross it,
+    /// made where it lies clear above both (mitcad#7364).
+    #[test]
+    fn a_flip_through_another_sheet_is_refused() {
+        // The new pair rises from the ends of the edge to 0.01 mm at its
+        // middle, 0.005 mm half way.
+        for (height, made) in [(0.005, false), (0.03, true)] {
+            let mut work = bent_pair(0.02, 0.02);
+            work.points.extend([
+                [-0.05, -0.55, height],
+                [0.05, -0.55, height],
+                [0.0, -0.45, height],
+            ]);
+            work.triangles.push([4, 5, 6]);
+            work.face.push(1);
+            work.link(2);
+            assert_eq!(work.flip(0, 1, &mut None).is_some(), made, "{height}");
+            assert_eq!(work.edges.contains_key(&(2, 3)), made, "{height}");
+        }
+    }
+
+    /// One facet over the quarter turn of a rounding of 4.5 mm, its middle
+    /// 1.15 mm under the exact surface, in place of one over half of it: it
+    /// has no room with another sheet 2 mm under the surface, though it
+    /// crosses nothing, and has it with the sheet 3 mm under it. A facet that
+    /// was as deep already is not asked (mitcad#7364).
+    #[test]
+    fn a_facet_over_a_whole_rounding_needs_room_under_it() {
+        let on = |degrees: f64, z: f64| {
+            let a = degrees.to_radians();
+            [4.5 * a.cos(), 4.5 * a.sin(), z]
+        };
+        for (under, no_room) in [(2.0, true), (3.0, false)] {
+            // The other sheet: a triangle square to the rounding's middle.
+            let half = std::f64::consts::FRAC_1_SQRT_2;
+            let at = |along: f64, z: f64| {
+                let r = 4.5 - under;
+                [half * (r - along), half * (r + along), z]
+            };
+            let mut work = Work {
+                points: vec![
+                    on(0.0, 0.0),
+                    on(45.0, 0.0),
+                    on(45.0, 10.0),
+                    on(90.0, 0.0),
+                    on(90.0, 10.0),
+                    at(-20.0, -20.0),
+                    at(20.0, -20.0),
+                    at(0.0, 40.0),
+                ],
+                triangles: vec![[0, 1, 2], [5, 7, 6], [0, 3, 4]],
+                face: vec![0, 1, 0],
+                exact: vec![Some(AnalyticSurface::Cylinder {
+                    origin: [0.0; 3],
+                    axis: [0.0, 0.0, 1.0],
+                    radius: 4.5,
+                })],
+                ..Work::default()
+            };
+            let whole = work.triangle(2).map(|v| work.point(v));
+            let (_, way) = work.under(&whole, 0).expect("a cylinder's facet");
+            assert!((v3::norm(way) - 1.146).abs() < 1e-3, "{way:?}");
+            // In place of one as deep: not asked.
+            assert!(!work.no_room(&work.near(), &whole, 0, &[2]));
+            work.triangles.truncate(2);
+            work.face.truncate(2);
+            let near = work.near();
+            assert!(!work.crosses(&near, &[([0, 3, 4], whole)], &[0]));
+            assert_eq!(work.no_room(&near, &whole, 0, &[0]), no_room, "{under}");
+        }
+    }
+
+    /// A triangle as long as a body among those of its smallest faces is
+    /// listed apart and found from anywhere, and a box as long finds every
+    /// triangle (mitcad#7364).
+    #[test]
+    fn a_triangle_over_very_many_cells_is_listed_apart() {
+        let mut work = two_sheets();
+        for i in 0..2000u32 {
+            let x = f64::from(i);
+            work.points
+                .extend([[x, 5.0, 0.0], [x + 0.5, 5.0, 0.0], [x, 5.5, 0.0]]);
+            work.triangles.push([6 + 3 * i, 7 + 3 * i, 8 + 3 * i]);
+            work.face.push(2);
+        }
+        let long = [
+            [0.0, 6.0, 0.0],
+            [2000.0, 900.0, 900.0],
+            [2000.0, 901.0, 900.0],
+        ];
+        let first = work.points.len() as u32;
+        work.points.extend(long);
+        work.triangles.push([first, first + 1, first + 2]);
+        work.face.push(3);
+        let near = work.near();
+        assert_eq!(near.wide, vec![2002]);
+        assert_eq!(listed(&near, &[[0.2, 0.2, 0.0]; 3]), vec![0, 1, 2002]);
+        let mut all = listed(&near, &long);
+        all.dedup();
+        assert_eq!(all.len(), work.triangles.len());
     }
 
     /// A triangle bounded by edges between faces on all three sides is the
@@ -2309,32 +2787,153 @@ mod tests {
         (work, Tessellation::new(&boundary, surfaces))
     }
 
-    /// The collapses with the refusals found beforehand are those of asking
-    /// every short edge again in its turn, although each collapse changes what
-    /// was found for the edges round it (mitcad#6539).
+    /// Two sheets of 6 x 6 squares, 0.15 of a square apart, each square of
+    /// four triangles round a point in it, every other corner 0.3 higher. In
+    /// two squares of three the lower sheet's point hangs below its corners,
+    /// nearer a high one, and the upper one's stands above them, nearer a low
+    /// one: gone into those corners the two sheets' new diagonals cross. In the
+    /// third both stand above their corners, the upper one's higher.
+    fn two_quilts() -> Work {
+        const SIDE: u32 = 7;
+        const GAP: f64 = 0.15;
+        let mut work = Work {
+            planar_cos: PLANAR_TURN.cos(),
+            turn_cos: 0.01,
+            ..Work::default()
+        };
+        let high = |i: u32, j: u32| 0.3 * f64::from((i + j) % 2);
+        for sheet in 0..2u32 {
+            let first = work.points.len() as u32;
+            let up = GAP * f64::from(sheet);
+            for (i, j) in (0..SIDE).flat_map(|i| (0..SIDE).map(move |j| (i, j))) {
+                work.points
+                    .push([f64::from(i), f64::from(j), up + high(i, j)]);
+            }
+            for (i, j) in (0..SIDE - 1).flat_map(|i| (0..SIDE - 1).map(move |j| (i, j))) {
+                let hangs = (i + 2 * j) % 3 != 0;
+                // The corner it is nearer to: this one, or the next along x.
+                let (to_high, z) = match (hangs, sheet) {
+                    (true, 0) => (true, -0.1),
+                    (true, _) => (false, up + 0.4),
+                    (false, 0) => (false, 0.5),
+                    (false, _) => (false, up + 0.55),
+                };
+                let own = to_high == ((i + j) % 2 == 1);
+                let (x, y) = if own { (0.4, 0.4) } else { (0.6, 0.4) };
+                let centre = work.points.len() as u32;
+                work.points.push([f64::from(i) + x, f64::from(j) + y, z]);
+                let ring =
+                    [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| first + (i + x) * SIDE + j + y);
+                for k in 0..4 {
+                    work.triangles.push([ring[k], ring[(k + 1) % 4], centre]);
+                    work.face.push(sheet);
+                }
+            }
+        }
+        for t in 0..work.triangles.len() as u32 {
+            work.link(t);
+        }
+        work
+    }
+
+    /// The collapses with their answers found beforehand are those of asking
+    /// every short edge in its turn, although each collapse changes what was
+    /// found for the edges round it (mitcad#6539) and may take a triangle out
+    /// of another's way or put one into it, in another sheet (mitcad#7201).
     #[test]
     fn collapses_refused_beforehand_are_those_refused_in_their_turn() {
-        let size = |_: [f64; 3]| 2.2;
-        let (mut work, _) = uneven_cube();
+        for (make, size) in [
+            ((|| uneven_cube().0) as fn() -> Work, 2.2),
+            (two_quilts as fn() -> Work, 1.1),
+        ] {
+            let size = move |_: [f64; 3]| size;
+            let (mut work, mut plain) = (make(), make());
+            let short = Work::shortest_first(&plain.ratios(&size));
+            let mut around = plain.around();
+            let mut near = plain.near();
+            let found = plain.find_collapses(&short, &around, &size, &near);
+            let refused = found
+                .iter()
+                .filter(|[first, _]| !matches!(first, Found::Clear(_)))
+                .count();
+            assert!(refused > 0 && refused < short.len(), "{refused}");
+            let (done, long) = work.collapse_short(&size);
+            let unasked: Vec<[Found; 2]> = short
+                .iter()
+                .map(|_| [Found::Unasked, Found::Unasked])
+                .collect();
+            let one_by_one = plain.collapse_each(&short, unasked, &mut around, &size, &mut near);
+            assert!(done > 1, "{done}");
+            assert_eq!(done, one_by_one);
+            assert_eq!(work.triangles, plain.triangles);
+            assert_eq!(work.fixed, plain.fixed);
+            // No edge that is too long is left out.
+            assert_eq!(
+                Work::longest_first(work.ratios_of(&long, &size)),
+                work.too_long(&size)
+            );
+        }
+        let quilts = two_quilts();
+        let short = Work::shortest_first(&quilts.ratios(&|_: [f64; 3]| 1.1));
+        let found =
+            quilts.find_collapses(&short, &quilts.around(), &|_: [f64; 3]| 1.1, &quilts.near());
+        let blocked = |found: &[Found; 2]| matches!(found[0], Found::Blocked(..));
+        assert!(found.iter().any(blocked));
+    }
+
+    /// The flips are those of looking at every edge in its turn, and the grid
+    /// kept through splits, flips, collapses and moves finds what one made
+    /// anew does (mitcad#7201).
+    #[test]
+    fn the_flips_and_the_grid_are_those_made_anew() {
+        let size = |_: [f64; 3]| 0.9;
+        let (mut work, geometry) = uneven_cube();
         let (mut plain, _) = uneven_cube();
-        let done = work.collapse_short(&size);
-        let mut rings = plain.rings();
-        let mut roles = plain.roles(&rings);
-        let mut short = plain.ratios(&size);
-        short.retain(|&(ratio, ..)| ratio < COLLAPSE);
-        short.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
-        let refused = plain
-            .may_collapse(&short, &rings, &roles, &size)
-            .iter()
-            .filter(|may| **may == [false; 2])
-            .count();
-        assert!(refused > 0 && refused < short.len(), "{refused}");
-        let every = vec![[true; 2]; short.len()];
-        let one_by_one = plain.collapse_each(&short, &every, &mut rings, &mut roles, &size);
-        assert!(done > 1, "{done}");
-        assert_eq!(done, one_by_one);
+        for work in [&mut work, &mut plain] {
+            work.gap = 0.05;
+        }
+        let mut queue: VecDeque<(u32, u32)> = plain.edges.keys().copied().collect();
+        queue.make_contiguous().sort_unstable();
+        let mut flips = 0;
+        while let Some((a, b)) = queue.pop_front() {
+            if let Some((_, round)) = plain.flip(a, b, &mut None) {
+                flips += 1;
+                queue.extend(round);
+            }
+        }
+        assert!(flips > 1, "{flips}");
+        assert_eq!(work.delaunay().expect("not stopped"), flips);
         assert_eq!(work.triangles, plain.triangles);
-        assert_eq!(work.fixed, plain.fixed);
+        let listed = |near: &Near, work: &Work, corners: &[Vec3; 3]| {
+            let mut out = listed(near, corners);
+            out.dedup();
+            let area = corner_box(corners);
+            out.retain(|&t| {
+                let tri = work.triangle(t);
+                tri[0] != NONE && boxes_meet(area, corner_box(&tri.map(|w| work.point(w))))
+            });
+            out
+        };
+        let mut report = SurfaceSizing::default();
+        for round in 0..3 {
+            let (_, long) = work.collapse_short(&size);
+            for (_, a, b) in Work::longest_first(work.ratios_of(&long, &size)) {
+                work.split(a, b);
+            }
+            report.flips += work.delaunay().expect("not stopped");
+            let around = work.around();
+            report.moves += work.smooth(&geometry, &around);
+            let kept = work.grid.as_ref().expect("a grid");
+            let anew = work.near();
+            for tri in &work.triangles {
+                if tri[0] != NONE {
+                    let corners = tri.map(|w| work.point(w));
+                    let found = listed(kept, &work, &corners);
+                    assert_eq!(found, listed(&anew, &work, &corners), "{round}");
+                }
+            }
+        }
+        assert!(report.flips > 0 && report.moves > 0, "{report:?}");
     }
 
     /// Two sheets of 12 x 12 squares 0.3 of a square apart, the points of
@@ -2369,29 +2968,39 @@ mod tests {
     }
 
     /// Of moves that would take points of one sheet through the other, those
-    /// are made that are made one after another, whether what they cross is
-    /// found for one at a time or for many at once: a point another has made
-    /// way for may go, and one may not that another went before
-    /// (mitcad#7201).
+    /// are made that are made one after another: a point another has made way
+    /// for may go, one may not that another went before, and where one goes
+    /// depends on whether its neighbours went (mitcad#7201).
     #[test]
     fn moves_that_cross_are_refused_as_one_after_another() {
+        let rings = two_grids().rings();
         let goes = |work: &Work, v: u32| {
             let [x, y, z] = work.point(v);
+            let around = work.neighbours(v, &rings[v as usize]);
+            let mean = around.iter().map(|&w| work.point(w)[2]).sum::<f64>() / around.len() as f64;
             let part = f64::from(v * 7919 % 101) / 101.0;
-            Some(([x, y, z + 0.9 * part - 0.45], true))
+            Some(([x, y, z + 0.9 * part - 0.45 + 0.1 * (mean - z)], true))
         };
-        let run = |at_once: usize| {
-            let mut work = two_grids();
-            let rings = work.rings();
-            let moved: Vec<usize> = (0..3).map(|_| work.sweep(&rings, at_once, &goes)).collect();
-            (moved, work.points)
-        };
-        let (moved, points) = run(1);
-        for &moved in &moved {
-            assert!(moved > 20 && moved < points.len() - 20, "{moved}");
-        }
-        for at_once in [7, 100, AT_ONCE] {
-            assert!(run(at_once) == (moved.clone(), points.clone()), "{at_once}");
+        let (mut work, mut plain) = (two_grids(), two_grids());
+        for _ in 0..3 {
+            let mut near = plain.near();
+            let mut moved = 0;
+            for v in 0..plain.points.len() as u32 {
+                let ring = &rings[v as usize];
+                let (to, _) = goes(&plain, v).expect("every point goes");
+                let new = plain.moved(v, to, ring);
+                if plain.crosses(&near, &new, ring) {
+                    continue;
+                }
+                for (&t, (tri, corners)) in ring.iter().zip(&new) {
+                    near.moved(t, &tri.map(|w| plain.point(w)), corners);
+                }
+                plain.points[v as usize] = to;
+                moved += 1;
+            }
+            assert!(moved > 20 && moved < plain.points.len() - 20, "{moved}");
+            assert_eq!(work.sweep(&rings, &goes), moved);
+            assert!(work.points == plain.points);
         }
     }
 

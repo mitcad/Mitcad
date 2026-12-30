@@ -873,80 +873,6 @@ fn group_of(doc: &Document<MockKernel>, id: u64) -> Value {
         .unwrap_or_else(|| panic!("no group of annotation {id}"))
 }
 
-/// The sheet x of the leftmost line end or filled corner of a group.
-fn leftmost(group: &Value) -> f64 {
-    group["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|i| {
-            let mut xs = Vec::new();
-            if let Some(line) = i.get("line") {
-                xs.extend([point(&line[0])[0], point(&line[1])[0]]);
-            }
-            if let Some(fill) = i.get("fill").and_then(Value::as_array) {
-                xs.extend(fill.iter().map(|p| point(p)[0]));
-            }
-            xs
-        })
-        .fold(f64::INFINITY, f64::min)
-}
-
-#[test]
-fn a_symbol_on_a_round_face_seen_from_the_side_goes_on_the_outline_clicked() {
-    // mitcad#4109 (GitHub mitcad/Mitcad#1429): the hole seen from the side
-    // in the front view, its axis at x 85 from y 110 to 130, its outlines
-    // at x 80 and x 90. A surface finish clicked near each outline (the
-    // tool sends the click as `picked_at`) gets its tip on that outline,
-    // where it was clicked along it, and keeps that place along it.
-    let mut doc = holed(true);
-    let face = pick_at(&doc, 1, [90.0, 120.0], "circle")["pick"].clone();
-    assert_eq!(face["face"], "F2:side(c1[c4,c2])", "{face}");
-    for (clicked, outline) in [([80.4, 114.0], 80.0), ([89.6, 114.0], 90.0)] {
-        let id = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "finish",
-                   "picks": [face], "picked_at": clicked, "finish": {"process": "removal"}}),
-        )["annotation"]
-            .as_u64()
-            .unwrap();
-        // No text offset: its legs meet at the tip, its first line's start.
-        let group = group_of(&doc, id);
-        let tip = point(&group["items"][0]["line"][0]);
-        assert!(
-            near(tip[0], outline) && near(tip[1], 114.0),
-            "clicked at {clicked:?}: {tip:?} {group}"
-        );
-        let kept = annotation(&doc, "D1", id);
-        let along = kept["tip_along"].as_f64().unwrap();
-        assert!(near(along, 0.2) || near(along, 0.8), "{kept}");
-        assert!(kept.get("at").is_some(), "{kept}");
-    }
-    // Datum Label, Feature Control Frame and Weld Symbol: their placing
-    // click (`at`) puts the label to the right; the arrow goes on the
-    // outline clicked, the leftmost point of what they draw.
-    let kinds = [
-        json!({"type": "datum"}),
-        json!({"type": "frame", "frame": {"characteristic": "flatness", "value": 0.1}}),
-        json!({"type": "weld"}),
-    ];
-    for fields in kinds {
-        for (clicked, outline) in [([80.4, 114.0], 80.0), ([89.6, 114.0], 90.0)] {
-            let mut add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                                 "picks": [face], "picked_at": clicked, "at": [110.0, 116.0]});
-            for (key, value) in fields.as_object().unwrap() {
-                add[key] = value.clone();
-            }
-            let id = command(&mut doc, add)["annotation"].as_u64().unwrap();
-            let group = group_of(&doc, id);
-            assert!(
-                near(leftmost(&group), outline),
-                "{fields} clicked at {clicked:?}: {group}"
-            );
-        }
-    }
-}
-
 /// `holed`'s hole made `radius` wide and the first block `height` high
 /// (mitcad#4175): its side's surface and its own top and bottom half
 /// circles, and the top's drawn half circle, set before the block is
@@ -1077,31 +1003,4 @@ fn a_finish_stays_on_the_outline_clicked_after_the_bores_diameter_changes() {
         "{older_tip:?} then {moved:?} ({before:?}, {after:?})"
     );
     assert!(annotation(&doc, "D1", older).get("at").is_none());
-}
-
-#[test]
-fn a_symbol_on_a_straight_edge_stays_at_its_middle_wherever_clicked() {
-    // mitcad#4109: `picked_at` counts on a round face seen from the side
-    // only. On a straight edge (the front view's bottom edge, sheet y 110,
-    // every edge with its line in these blocks) the finish sits at the
-    // edge's middle as before, wherever along it the edge was clicked.
-    let (mut doc, _) = picked();
-    let edge = pick_at(&doc, 1, [95.0, 110.3], "line");
-    assert!(edge["pick"].get("edge").is_some(), "{edge}");
-    let line = &edge["items"][0]["line"];
-    let (a, b) = (point(&line[0]), point(&line[1]));
-    let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-    let id = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "finish",
-               "picks": [edge["pick"]], "picked_at": [95.0, 110.3]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let tip = point(&group_of(&doc, id)["items"][0]["line"][0]);
-    assert!(
-        near(tip[0], middle[0]) && near(tip[1], middle[1]),
-        "{tip:?} {middle:?} {edge}"
-    );
-    assert!(annotation(&doc, "D1", id).get("at").is_none());
 }

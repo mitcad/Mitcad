@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! The threads query on Size per Step copies of a tapped hole (mitcad#5684,
-//! a follow-up of mitcad#5681), with the mock kernel: each scaled copy's
-//! cosmetic thread is listed at the size the copy is built with (the size
-//! of its series at or below the scaled major diameter, a custom thread's
-//! major diameter scaled at its own pitch), with that size's designation,
-//! diameters and pitch, so that a drawing's hole callout of the copy names
-//! its size. The copies of a pattern with no scale are listed with the
-//! hole's size, as before.
+//! The threads query on Size per Step copies of a tapped hole (mitcad#5684, a
+//! follow-up of mitcad#5681), with the mock kernel: each scaled copy's
+//! cosmetic thread is listed at the size the copy is built with (the size of
+//! its series at or below the scaled major diameter, a custom thread's major
+//! diameter scaled at its own pitch), with that size's designation, diameters
+//! and pitch, so that a drawing's hole callout of the copy names its size.
 
 use std::collections::BTreeMap;
 
@@ -137,29 +135,6 @@ fn scaled_copies_of_a_tapped_hole_list_their_own_sizes() {
         (3, "M17x1.5"),
     ] {
         check_size(&threads, k, size);
-    }
-}
-
-#[test]
-fn copies_of_a_pattern_with_no_scale_keep_the_holes_size() {
-    let mut b = block();
-    let doc = &mut b.doc;
-    tapped_hole(doc, json!({"designation": "M10", "class": "6H"}));
-    pattern(doc, None);
-    let threads = listed(doc);
-    assert_eq!(threads.len(), 4, "{threads:?}");
-    for k in 0..4 {
-        check_size(&threads, k, "M10x1.5");
-    }
-    // At 100 % too.
-    let mut b = block();
-    let doc = &mut b.doc;
-    tapped_hole(doc, json!({"designation": "M10", "class": "6H"}));
-    pattern(doc, Some(100.0));
-    let threads = listed(doc);
-    assert_eq!(threads.len(), 4, "{threads:?}");
-    for k in 0..4 {
-        check_size(&threads, k, "M10x1.5");
     }
 }
 

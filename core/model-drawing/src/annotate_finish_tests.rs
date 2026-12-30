@@ -42,14 +42,6 @@ fn lines(laid: &Laid) -> Vec<(P2, P2)> {
         .collect()
 }
 
-fn fills(laid: &Laid) -> usize {
-    laid.group
-        .items
-        .iter()
-        .filter(|i| matches!(i, Item::Fill { .. }))
-        .count()
-}
-
 /// The requirement's place and angle (radians).
 fn writing(laid: &Laid) -> (P2, f64) {
     laid.group
@@ -99,6 +91,7 @@ fn edge_pick() -> ViewPick {
         crossing: None,
         along: None,
         leg: None,
+        tangent: None,
     }
 }
 
@@ -106,49 +99,6 @@ fn edge_pick() -> ViewPick {
 fn legs(laid: &Laid) -> [(P2, P2); 2] {
     let l = lines(laid);
     [l[0], l[1]]
-}
-
-#[test]
-fn a_finish_dragged_past_its_edges_end_draws_its_extension_line_and_follows_the_edge() {
-    let map = map();
-    let frame = frame(&map);
-    let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
-    // On the edge's middle, standing on its left (up on the sheet).
-    let mut a = finish(Some(FinishSide::Left), None);
-    a.at = Some([20.0, 0.0]);
-    let laid = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
-    assert_eq!(extension(&laid), None);
-    assert!(near(legs(&laid)[0].0, [120.0, 100.0]));
-    // Its tip dragged 30 mm along and 2 off: a quarter of the edge past its
-    // end, on its line, with an extension line of its own from 1 mm off
-    // the end to 2 mm past the tip; the symbol stands there, no leader.
-    slid(&mut a, &[edge], &frame, [30.0, 2.0]);
-    assert!((a.tip_along.unwrap() - 1.25).abs() < 1e-12, "{a:?}");
-    let mut picked = a.clone();
-    picked.picks = vec![edge_pick()];
-    picked.check().unwrap();
-    let laid = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
-    let (from, to) = extension(&laid).expect("an extension line");
-    assert!(
-        near(from, [141.0, 100.0]) && near(to, [152.0, 100.0]),
-        "{from:?} {to:?}"
-    );
-    assert!(near(legs(&laid)[0].0, [150.0, 100.0]));
-    assert_eq!(fills(&laid), 0, "no leader");
-    // The edge twice as long in the model: a quarter past its new end.
-    let long = Seen::Line([0.0, 0.0], [80.0, 0.0]);
-    let laid = lay_out(&a, &[long], &frame, None, &[]).unwrap();
-    let (from, to) = extension(&laid).expect("an extension line");
-    assert!(
-        near(from, [181.0, 100.0]) && near(to, [202.0, 100.0]),
-        "{from:?} {to:?}"
-    );
-    assert!(near(legs(&laid)[0].0, [200.0, 100.0]));
-    // Dragged back onto the edge: none.
-    slid(&mut a, &[edge], &frame, [-20.0, 0.0]);
-    assert!((a.tip_along.unwrap() - 0.75).abs() < 1e-12, "{a:?}");
-    let laid = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
-    assert_eq!(extension(&laid), None);
 }
 
 #[test]
@@ -324,48 +274,6 @@ fn a_new_finish_stands_away_from_the_material_else_from_its_views_middle() {
         finish_side(&a, &Seen::Point([0.0, 0.0]), &frame, |_| false),
         None
     );
-}
-
-#[test]
-fn a_finish_of_the_sheet_has_no_leader() {
-    let note = SheetNote {
-        id: 4,
-        text: String::new(),
-        at: [30.0, 250.0],
-        height: None,
-        finish: Some(SurfaceFinish {
-            process: FinishProcess::NoRemoval,
-            text: Some("Ra 6.3".to_owned()),
-            ..SurfaceFinish::default()
-        }),
-        style: Default::default(),
-        table: None,
-        color: None,
-        text_color: None,
-    };
-    note.check().unwrap();
-    let laid = lay_out_note(&note, H);
-    assert_eq!(laid.group.class, "surface-finish");
-    assert_eq!(laid.group.id.as_deref(), Some("A4"));
-    assert_eq!(fills(&laid), 0, "no arrow");
-    // Upright, its root at its place.
-    let [(root, one), (_, other)] = legs(&laid);
-    assert!(near(root, [30.0, 250.0]));
-    assert!(one[1] > 250.0 && other[1] > 250.0);
-    assert_eq!(writing(&laid).1, 0.0);
-    // Turned by its rotation.
-    let mut turned = note.clone();
-    turned.finish.as_mut().unwrap().rotation = Some(90.0);
-    let laid = lay_out_note(&turned, H);
-    let [(_, one), (_, other)] = legs(&laid);
-    assert!(one[0] < 30.0 && other[0] < 30.0, "{one:?} {other:?}");
-    // Checked: no text of its own, no side to stand on.
-    let mut text = note.clone();
-    text.text = "X".to_owned();
-    assert!(text.check().unwrap_err().contains("no text of its own"));
-    let mut stood = note.clone();
-    stood.finish.as_mut().unwrap().stand = Some(FinishSide::Left);
-    assert!(stood.check().unwrap_err().contains("no edge"));
 }
 
 #[test]

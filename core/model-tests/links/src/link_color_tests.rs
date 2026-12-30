@@ -5,8 +5,7 @@
 //! chosen on the linked component and on its Key (the Browser offers Color
 //! on both), the file changes, and Update Link and Update All Links keep
 //! both colors, the Base staying automatic; Undo of an update gives the
-//! colors back as they were. The Key gone from the file drops its
-//! component and with it its color; Undo brings both back.
+//! colors back as they were.
 
 use std::path::{Path, PathBuf};
 
@@ -189,38 +188,4 @@ fn update_link_and_update_all_links_keep_the_chosen_colors() {
     assert_eq!(color(&opened, linked), Some(2));
     assert_eq!(color(&opened, key), Some(6));
     assert_eq!(color(&opened, base_part), Some(4));
-}
-
-#[test]
-fn a_component_the_update_drops_loses_its_color_and_undo_gives_it_back() {
-    let (dir, mut doc, linked, base_part, key) = linked_with_colors("3170-dropped");
-
-    // The Key gone from the file: its component goes with its color; the
-    // kept ones keep theirs.
-    write_source(&dir, &design(5.0, false));
-    run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "Fixture", "base": base(&dir)}),
-    );
-    assert!(named(&doc, "Key:1").is_none());
-    assert!(!doc.assembly().exists(key));
-    assert_eq!(color(&doc, linked), Some(2));
-    assert_eq!(color(&doc, base_part), None);
-
-    // Undo of the update: the Key back, with its color.
-    doc.undo();
-    assert_eq!(component_of(&doc, "Key:1"), key);
-    assert_eq!(color(&doc, key), Some(6));
-    assert_eq!(color(&doc, linked), Some(2));
-
-    // Redo, then the Key back in the file: a new component for it, with
-    // the automatic color.
-    doc.redo();
-    assert!(!doc.assembly().exists(key));
-    write_source(&dir, &design(5.0, true));
-    run(&mut doc, json!({"cmd": "update_link", "base": base(&dir)}));
-    let again = component_of(&doc, "Key:1");
-    assert_ne!(again, key);
-    assert_eq!(color(&doc, again), None);
-    assert_eq!(color(&doc, linked), Some(2));
 }

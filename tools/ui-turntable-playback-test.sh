@@ -7,16 +7,14 @@
 # check-all sources: tools/ui-scripts/turntable-playback.mitcad-ui tools/ui-scripts/turntable-playback.json
 # View › Turntable while an assembly plays (mitcad#3568, GitHub
 # mitcad/Mitcad#1208) through the real UI: the shared input script
-# tools/ui-scripts/turntable-playback.mitcad-ui (also run by
-# tools/ui-windows-turntable-playback-test.ps1 and
-# tools/ui-macos-turntable-playback-test.sh) on the linkage that mitcad-cli
+# tools/ui-scripts/turntable-playback.mitcad-ui on the linkage that mitcad-cli
 # makes (tools/ui-scripts/turntable-playback.json), in the Floating and then
 # the Docked layout, each with settings of its own: Animate Joint then the
 # navigation bar's Turntable (the reported sequence), Turntable then Animate
 # Joint, a Joint panel's Animate, a Motion Study's playback and an exploded
-# view's playback each with the view turning on through the frames and the
-# pose shown again after them, stopped by its own control while the other
-# goes on, the design's revision unchanged.
+# view's playback each with the view turning on through the frames and the pose
+# shown again after them, stopped by its own control while the other goes on,
+# the design's revision unchanged.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-turntable-playback-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-turntable-playback.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-turntable-playback.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/turntable-playback.mitcad-ui

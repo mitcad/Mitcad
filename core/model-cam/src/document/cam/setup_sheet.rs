@@ -237,12 +237,6 @@ fn job_summary(title: &str, head: &SheetHead, sections: &[SheetSection], w: &Wor
 pub(crate) struct Words<'a>(Option<&'a Map<String, Value>>);
 
 impl Words<'_> {
-    /// The words as they are, for a test.
-    #[cfg(test)]
-    pub(super) fn english() -> Self {
-        Words(None)
-    }
-
     pub(super) fn t(&self, english: &str) -> String {
         debug_assert!(SHEET_LABELS.contains(&english), "{english}");
         self.0

@@ -61,7 +61,7 @@ context-menu-logged '^Timeline Sketch2 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Sketch2: .*; children Pocket 1 in Setup 1 [(]Input[)]$'
 # Used By's first row (the tree's rows: Made From, Sketch2, Used By).
 mark
@@ -77,7 +77,7 @@ context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' keep-open
 wait-log '^Context menu: .*Add Comment….*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Pocket 1 in Setup 1: 2 parent[(]s[)], 0 child[(]ren[)]: '
 wait-log '^Dependencies of Pocket 1 in Setup 1: .*Sketch2 [(]Input[)]'
 wait-log '^Dependencies of Pocket 1 in Setup 1: .*Setup 1 [(]Setup[)]'

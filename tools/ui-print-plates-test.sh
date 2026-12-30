@@ -26,7 +26,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-print-plates.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-print-plates.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/print-plates.mitcad-ui
@@ -35,9 +35,11 @@ export TMPDIR=$WORK/tmp
 mkdir -p "$TMPDIR" "$XDG_CONFIG_HOME/Mitcad"
 ui_start_display
 for run in floating docked; do
-  ui_layout_part "$run" || continue
+  ui_layout_pass "$run" || continue
   "$CLI" run "$here/ui-scripts/print-plates.json" --save "$WORK/plates.mitcad" > "$WORK/cli.log" 2>&1 ||
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
+  # The other layout's exported files, which would ask to be replaced.
+  rm -f -- "$WORK/each.3mf" "$WORK/each - Plate 1.3mf" "$WORK/each - Plate 2.3mf"
   # A slicer that does nothing: the 3MF stays where it was written.
   printf '[print]\nslicerName=Fixture slicer\nslicerProgram=%s\nformat=3mf\nreuseWindow=false\n' \
     "$(command -v true)" > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"

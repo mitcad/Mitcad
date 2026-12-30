@@ -3,7 +3,7 @@
 # and a refused refinement, kept, edited and saved; the classes in their
 # legend's colors, shaded, with the bodies' own edges over them in the visual
 # styles, on a dark and a light background, Docked and Floating.
-# The Linux test's shared input scripts (tools/ui-draft-analysis-look-test.sh).
+# The Linux test's shared input scripts.
 add_test(NAME app.ui-windows-draft-analysis-look
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-draft-analysis-look-test.ps1"

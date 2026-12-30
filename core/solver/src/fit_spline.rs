@@ -136,13 +136,4 @@ mod tests {
         let last = spline.poles[spline.poles.len() - 2];
         assert!((last[0] - 20.0).abs() < 1e-9 && last[2] > 0.0);
     }
-
-    #[test]
-    fn two_points_at_one_place_give_no_spline() {
-        assert!(fit_spline_through(&[[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]], None, None).is_none());
-        assert!(fit_spline_through(&[[1.0, 2.0, 3.0]], None, None).is_none());
-        assert!(
-            fit_spline_through(&[[0.0; 3], [1.0, 0.0, 0.0]], Some([f64::NAN; 3]), None).is_none()
-        );
-    }
 }

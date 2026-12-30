@@ -8,9 +8,7 @@
 #      in words; 10 mm again previews.
 #   3. OK makes the pair in one undo step; the model's drive has the ratio
 #      1.5.
-# Run by tools/ui-build-gear-drive-test.sh (Linux),
-# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
-# tools/ui-macos-build-gear-drive-test.sh (macOS).
+# Run by tools/ui-build-gear-drive-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

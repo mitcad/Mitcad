@@ -24,9 +24,14 @@ spline faces had control points half a metre from a castor 70 mm across.
 3. Sheets that lie in the ground's plane (the .3dm test writer's three
    plane surfaces at z 0) are lit from above: the ground is a hair under
    the lowest bodies, in their plane it leaves them black (mitcad#1738).
+4. An assembly with a part 26 000 km from the rest (mitcad#7852;
+   mitcad_ipt::testassembly::far_assembly, three 10 mm cubes near each
+   other): the front view frames the near cubes and shows them, and so does
+   the right view, along the line to the far one.
 
     python3 render-framing-test.py --cli <mitcad-cli> [--worker <mitcad-render>]
-        --libraries <tools/libraries> --script <render_far_control_points.json> --work <folder>
+        --libraries <tools/libraries> --script <render_far_control_points.json>
+        --far <far.iam> --work <folder>
 """
 
 import argparse
@@ -117,12 +122,32 @@ def check_sheets(cli, worker, work, previews):
         fail(f"sheets in the ground's plane are dark from above: {lit} of {len(lumas)} pixels lit, {dark} dark")
 
 
+def check_far_part(cli, worker, work, previews, assembly):
+    """The cubes near each other fill a standard view, whatever lies far away."""
+    design = os.path.join(work, "far.mitcad")
+    run([cli, "import-iam", assembly, "--save", design], "the far part's import")
+    # The view is about 76 mm high. From the front two cubes are seen, 27 mm
+    # wide and 30 mm high together; from the right all three, 60 mm wide. The
+    # least pixels are more than one cube fewer gives.
+    for view, width, height, share in (("front", 0.3, 0.33, 0.025), ("right", 0.7, 0.33, 0.042)):
+        image = os.path.join(work, f"far-{view}.png")
+        run([cli, "render", design, "-o", image, "--view", view, "--size", "200x200", "--samples", "4",
+             "--device", "cpu", "--worker", worker], f"the {view} render")
+        with open(image, "rb") as f:
+            shown = previews.drawn_extent(f.read())
+        print(f"far part, {view}: the near cubes span {shown['width_share']:.0%} x {shown['height_share']:.0%} "
+              f"of the picture, on {shown['share']:.1%} of its pixels")
+        if shown["width_share"] < width or shown["height_share"] < height or shown["share"] < share:
+            fail(f"the {view} view of an assembly with a part far away does not show its near parts")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--worker", default="")
     parser.add_argument("--libraries", required=True, help="tools/libraries")
     parser.add_argument("--script", required=True, help="tests/render_far_control_points.json")
+    parser.add_argument("--far", required=True, help="far.iam of test_exchange --write-iam")
     parser.add_argument("--work", required=True)
     args = parser.parse_args()
     sys.path.insert(0, os.path.abspath(args.libraries))
@@ -158,6 +183,7 @@ def main():
     if problem:
         fail(f"the generator's check finds the picture framed wrongly: {problem}")
     check_sheets(args.cli, worker, work, previews)
+    check_far_part(args.cli, worker, work, previews, args.far)
     print("render framing: passed")
 
 

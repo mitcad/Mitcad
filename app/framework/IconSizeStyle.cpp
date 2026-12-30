@@ -25,6 +25,7 @@
 #include <QVariant>
 #include <QWidget>
 
+#include "framework/PanelIcons.hpp"
 #include "framework/Theme.hpp"
 #include "framework/UiSizes.hpp"
 #include "framework/WindowStyle.hpp"
@@ -34,13 +35,18 @@ namespace mitcad {
 IconSizeStyle::IconSizeStyle(QStyle* base) : QProxyStyle(base) {}
 
 int IconSizeStyle::pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const {
-  if (m_depth > 0 || !iconSizeMetric(metric) || ui_sizes_detail::iconPercent == kDefaultUiSize) {
+  if (m_depth > 0 || !iconSizeMetric(metric)) {
+    return QProxyStyle::pixelMetric(metric, option, widget);
+  }
+  // A command's panel at its own size (mitcad#7665).
+  const int percent = iconPercentIn(widget);
+  if (percent == kDefaultUiSize) {
     return QProxyStyle::pixelMetric(metric, option, widget);
   }
   ++m_depth;
   const int pixels = QProxyStyle::pixelMetric(metric, option, widget);
   --m_depth;
-  return pixels > 0 ? iconSizeScaled(pixels) : pixels;
+  return pixels > 0 ? ui_sizes_detail::atPercent(pixels, percent) : pixels;
 }
 
 namespace {
@@ -573,8 +579,6 @@ bool iconSizeMetric(QStyle::PixelMetric metric) {
     return false;
   }
 }
-
-int iconSizeScaled(int pixels) { return uiIconSize(pixels); }
 
 QString styleKey(const QStyle* style) {
   // A proxy's base is made on demand (Qt's default) when it has none.

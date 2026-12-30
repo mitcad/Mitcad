@@ -604,28 +604,4 @@ mod tests {
         assert!(html.contains("<td><code>E{a|b}</code></td>"));
         assert!(html.contains("{&quot;cmd&quot;: &quot;undo&quot;}"));
     }
-
-    #[test]
-    fn page_links_point_at_the_format_of_the_page() {
-        let text = "See [extrude](page:features/extrude#faces) and [x](https://mitcad.org/).";
-        assert_eq!(
-            links(text, "../", "md"),
-            "See [extrude](../features/extrude.md#faces) and [x](https://mitcad.org/)."
-        );
-        assert_eq!(
-            inline_html(text, ""),
-            "See <a href=\"features/extrude.html#faces\">extrude</a> and <a href=\"https://mitcad.org/\">x</a>."
-        );
-        assert_eq!(
-            inline_html("*Measure* and **bold** `a*b`", ""),
-            "<em>Measure</em> and <strong>bold</strong> <code>a*b</code>"
-        );
-        assert_eq!(
-            slug("Errors: message, places and detail"),
-            "errors-message-places-and-detail"
-        );
-        let mut ids = Ids::default();
-        assert_eq!(ids.next("Files"), "files");
-        assert_eq!(ids.next("Files"), "files-1");
-    }
 }

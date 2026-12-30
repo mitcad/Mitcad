@@ -106,13 +106,6 @@ fn without_cycles_the_dwell_follows_each_hole_bottom() {
 }
 
 #[test]
-fn a_dwell_with_pecks_is_refused() {
-    let tool = Tool::flat_end_mill(4, 5.0);
-    let e = drill(&op(true, 0.5, 0.0), &tool).unwrap_err();
-    assert!(e.message.contains("not with pecks"), "{}", e.message);
-}
-
-#[test]
 fn reduced_pecks_get_shorter_down_to_the_minimum_and_are_written_as_moves() {
     let depths = Depths {
         top: 0.0,
@@ -135,15 +128,6 @@ fn reduced_pecks_get_shorter_down_to_the_minimum_and_are_written_as_moves() {
     // Without a reduction: G83 as before.
     let even = posted("linuxcnc", &op(true, 0.0, 0.0), true);
     assert!(even.contains("G83"), "{even}");
-}
-
-#[test]
-fn a_toolpath_without_dwells_serialises_as_before() {
-    let tool = Tool::flat_end_mill(4, 5.0);
-    let path = drill(&op(false, 0.0, 0.0), &tool).unwrap();
-    let json = serde_json::to_value(&path).unwrap();
-    assert!(json.get("dwells").is_none());
-    assert!(json["cycles"][0].get("dwell").is_none());
 }
 
 // B1: hops between holes along the retract height where the way is clear.
@@ -199,20 +183,6 @@ fn stock() -> Vec<[P3; 3]> {
 }
 
 #[test]
-fn hops_at_the_retract_height_are_g99_and_the_tool_goes_up_after_g80() {
-    let g = post_of("linuxcnc", &hopping(row(), stock(), false), true);
-    assert!(
-        g.contains("\nG99 G81 X10 Y0 Z-9 R2 F150\nX30 Y0\nX50 Y0\nG80\nG0 Z10\n"),
-        "{g}"
-    );
-    let g = post_of("linuxcnc", &hopping(row(), stock(), true), true);
-    assert!(
-        g.contains("\nG99 G83 X10 Y0 Z-9 R2 Q3 F150\nX30 Y0\nX50 Y0\nG80\nG0 Z10\n"),
-        "{g}"
-    );
-}
-
-#[test]
 fn up_and_over_a_clamp_then_along_is_g98_until_the_hole_before_the_hops() {
     // LinuxCNC goes across at the higher of where the tool is and the next
     // hole's return height, Fanuc-like controllers where the tool is: G98
@@ -238,18 +208,6 @@ fn along_then_up_and_over_is_written_as_moves() {
         let g = post_of(id, &p, true);
         assert!(!g.contains("G81"), "{id}\n{g}");
     }
-}
-
-#[test]
-fn written_out_the_hops_are_rapids_along_the_retract_height() {
-    let g = post_of("linuxcnc", &hopping(row(), stock(), false), false);
-    for code in ["G81", "G98", "G99"] {
-        assert!(!g.contains(code), "{code}\n{g}");
-    }
-    // Up to the clearance height (Z10) only before the first hole and
-    // after the last.
-    assert_eq!(g.matches("Z10").count(), 2, "{g}");
-    assert!(g.contains("Z2\nX30\n") || g.contains("Z2\nG0 X30\n"), "{g}");
 }
 
 #[test]

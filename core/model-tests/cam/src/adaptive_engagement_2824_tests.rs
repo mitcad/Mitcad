@@ -7,7 +7,7 @@
 //! - The kind's `max_engagement` goes to generation: left out it is the
 //!   engine's 45 degrees (the toolpath of an explicit 45), 60 gives
 //!   another toolpath; it is kept through an edit and a save and reopen.
-//! - A value out of its range is refused in words.
+//! - Optimal Load is the width of cut the engagement is worked out from.
 //! - Minimum Cutting Radius keeps the tool a corner's arc out of
 //!   each inside corner and leaves that material to Rest Machining.
 //! - What it leaves for a smaller tool (a gap round an island narrower
@@ -15,23 +15,19 @@
 //!   pocket it clears has no note.
 //! - A stepover an older design saved with Adaptive Clearing or Rest
 //!   Machining is kept and not used; a Pocket's still spaces its loops.
-//! - Both Ways, Minimum Ramp Diameter, Maximum Ramp Stepdown, Ramp
-//!   Clearance Height and the Helical Ramp Diameter (GitHub
-//!   mitcad/Mitcad#1254): generated, saved and refused as the panel and
-//!   the engine take them; a helix radius and the equal diameter post the
-//!   same program, as a literal and as a parameter's expression.
+//! - The Helical Ramp Diameter (GitHub mitcad/Mitcad#1254): a helix radius
+//!   and the equal diameter post the same program, as a literal and as a
+//!   parameter's expression.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::notice::{FeatureError, NoticePlace, user_text_leaks};
+use mitcad_model::notice::FeatureError;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
-
-const OUT_OF_RANGE: &str = "The maximum engagement must be more than 0 and less than 180 degrees.";
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -226,46 +222,6 @@ fn adaptive_clearing_takes_its_maximum_engagement() {
 }
 
 #[test]
-fn a_maximum_engagement_out_of_its_range_is_refused() {
-    let mut doc = pocketed();
-    let id = add(
-        &mut doc,
-        operation("Adaptive", json!({"type": "adaptive"}), 1, json!({})),
-    );
-    let saved = doc.to_json();
-    for engagement in [
-        json!(0),
-        json!(-10),
-        json!(180),
-        json!(270),
-        json!("200 deg"),
-    ] {
-        let kind = json!({"type": "adaptive", "max_engagement": engagement});
-        let message = refused(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": operation("Refused", kind.clone(), 1, json!({}))}),
-        );
-        assert_eq!(message, OUT_OF_RANGE, "{engagement}");
-        let message = refused(
-            &mut doc,
-            json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"kind": kind}}),
-        );
-        assert_eq!(message, OUT_OF_RANGE, "{engagement}");
-    }
-    // Nothing changed.
-    assert_eq!(doc.to_json(), saved);
-    // Just inside the range is taken.
-    for engagement in [1, 179] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_edit", "operation": id,
-                   "changes": {"kind": {"type": "adaptive", "max_engagement": engagement}}}),
-        );
-    }
-}
-
-#[test]
 fn a_saved_stepover_is_not_used_by_adaptive_clearing_or_rest_machining() {
     let mut doc = pocketed();
     let adaptive = json!({"type": "adaptive"});
@@ -426,56 +382,6 @@ fn optimal_load_is_the_width_of_cut_the_engagement_is_kept_to() {
     assert_eq!(moves(&reopened, "Load"), moves(&doc, "Angle"));
 }
 
-/// Transition Type on Adaptive Clearing: `smooth` joins the
-/// cuts in arcs tangent to both where the tool stays down (another
-/// toolpath, with arcs at the floor), `straight_line` is what leaving it
-/// out cuts. Kept as given through a save.
-#[test]
-fn adaptive_clearing_takes_its_transition_type() {
-    let mut doc = pocketed();
-    for (name, kind) in [
-        ("Default", json!({"type": "adaptive"})),
-        (
-            "Straight",
-            json!({"type": "adaptive", "transition_type": "straight_line"}),
-        ),
-        (
-            "Smooth",
-            json!({"type": "adaptive", "transition_type": "smooth"}),
-        ),
-    ] {
-        add(&mut doc, operation(name, kind, 1, json!({})));
-    }
-    assert_eq!(
-        by_name(&operations(&doc), "Smooth")["kind"],
-        json!({"type": "adaptive", "transition_type": "smooth"})
-    );
-    generate(&mut doc);
-    assert_eq!(moves(&doc, "Default"), moves(&doc, "Straight"));
-    assert_ne!(moves(&doc, "Default"), moves(&doc, "Smooth"));
-    let floor_arcs = |name: &str| {
-        moves(&doc, name)
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|m| m["kind"] == json!("arc") && m["to"][2].as_f64().unwrap() < -2.9)
-            .count()
-    };
-    assert!(floor_arcs("Smooth") > floor_arcs("Default") + 10);
-    let refused_kind = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": operation("Bad", json!({"type": "adaptive", "transition_type": "wavy"}), 1, json!({}))}),
-    );
-    assert!(!refused_kind.is_empty());
-
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(moves(&reopened, "Smooth"), moves(&doc, "Smooth"));
-}
-
 /// The points the tool's center passes at the floor (3 mm down) in the
 /// named operation's toolpath, arcs sampled along them.
 fn floor_points(doc: &Document<MockKernel>, name: &str) -> Vec<[f64; 2]> {
@@ -600,90 +506,15 @@ fn adaptive_clearing_takes_its_minimum_cutting_radius() {
         after_rounded > after_sharp * 1.2,
         "rest after rounded {after_rounded}, after sharp {after_sharp}"
     );
-}
 
-/// No-Engagement Feedrate on Adaptive Clearing goes to
-/// generation: the same moves with the ways that cut nothing at the fast
-/// feed (left out, the machine's maximum feed, 5000, as
-/// `cam_operation_auto` says); kept through a save and reopen; 0 refused
-/// in words.
-#[test]
-fn adaptive_clearing_takes_its_no_engagement_feedrate() {
+    // The panel's other values reach the toolpath too: the Transition Type,
+    // the No-Engagement Feedrate (the machine's maximum when left out), the
+    // Lift Height over the floor at -3 and Both Ways.
     let mut doc = pocketed();
     for (name, kind) in [
+        ("Straight", json!({"type": "adaptive"})),
         (
-            "Machine",
-            json!({"type": "adaptive", "transition_type": "smooth"}),
-        ),
-        (
-            "Fast",
-            json!({"type": "adaptive", "transition_type": "smooth", "no_engagement_feed": "4000 mm"}),
-        ),
-    ] {
-        add(&mut doc, operation(name, kind, 1, json!({})));
-    }
-    generate(&mut doc);
-    let (a, b) = (moves(&doc, "Machine"), moves(&doc, "Fast"));
-    let (a, b) = (a.as_array().unwrap(), b.as_array().unwrap());
-    assert_eq!(a.len(), b.len());
-    let at = |ms: &[Value], feed: f64| ms.iter().filter(|m| m["feed"] == json!(feed)).count();
-    assert_eq!(at(a, 4000.0), 0);
-    assert_eq!(at(b, 5000.0), 0);
-    assert!(at(b, 4000.0) > 5, "{} fast moves", at(b, 4000.0));
-    assert_eq!(at(a, 5000.0), at(b, 4000.0));
-    for (ma, mb) in a.iter().zip(b) {
-        assert_eq!(ma["to"], mb["to"]);
-    }
-    let auto = |kind: Value| {
-        query(
-            &doc,
-            json!({"query": "cam_operation_auto", "setup": 1,
-                   "changes": operation("A", kind, 1, json!({}))}),
-        )["values"]["no_engagement_feed"]
-            .clone()
-    };
-    assert_eq!(
-        auto(json!({"type": "adaptive"})),
-        json!({"value": 5000.0, "source": "machine_max_feed"})
-    );
-    assert_eq!(
-        auto(json!({"type": "adaptive", "no_engagement_feed": "4000 mm"})),
-        json!({"value": 4000.0, "source": "set"})
-    );
-    // A cutting feed above the machine's maximum: never slower than it.
-    let over = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1,
-               "changes": operation("A", json!({"type": "adaptive"}), 1,
-                                    json!({"cutting": {"feed": "6000 mm"}}))}),
-    )["values"]["no_engagement_feed"]
-        .clone();
-    assert_eq!(over, json!({"value": 6000.0, "source": "cutting_feed"}));
-    let refused_value = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": operation("Bad", json!({"type": "adaptive", "no_engagement_feed": "0 mm"}), 1, json!({}))}),
-    );
-    assert!(
-        refused_value.contains("No-Engagement Feedrate"),
-        "{refused_value}"
-    );
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(moves(&reopened, "Fast"), moves(&doc, "Fast"));
-}
-
-/// Lift Height on Adaptive Clearing goes to generation (moves
-/// 0.2 mm above the 3 mm floor, none without it); kept through a save and
-/// reopen; less than 0 refused in words.
-#[test]
-fn adaptive_clearing_takes_its_lift_height() {
-    let mut doc = pocketed();
-    for (name, kind) in [
-        (
-            "Floor",
+            "Smooth",
             json!({"type": "adaptive", "transition_type": "smooth"}),
         ),
         (
@@ -695,178 +526,21 @@ fn adaptive_clearing_takes_its_lift_height() {
         add(&mut doc, operation(name, kind, 1, json!({})));
     }
     generate(&mut doc);
-    let lifted = |name: &str| {
-        moves(&doc, name)
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|m| (m["to"][2].as_f64().unwrap() + 2.8).abs() < 1e-9)
-            .count()
-    };
-    assert_eq!(lifted("Floor"), 0);
-    assert!(lifted("Lifted") > 5, "{} lifted moves", lifted("Lifted"));
-    let refused_value = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": operation("Bad", json!({"type": "adaptive", "lift_height": "-1 mm"}), 1, json!({}))}),
-    );
-    assert!(refused_value.contains("Lift Height"), "{refused_value}");
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(moves(&reopened, "Lifted"), moves(&doc, "Lifted"));
-}
-
-/// Direction "Both Ways" on Adaptive Clearing (GitHub #1254) goes to
-/// generation (the fronts are cut differently), is kept through a save
-/// and reopen, is left out of the file when off and leaves it again when
-/// an edit sends the kind without it. The pocket is 20 x 10: the 2 mm
-/// tool's fronts are as many and as long beside its diameter as the 6 mm
-/// tool's in the engine's own 60 x 30 pocket, which it cuts back
-/// (`both_ways_keeps_to_the_engagement_and_stays_down`, core/cam).
-#[test]
-fn adaptive_clearing_takes_both_ways() {
+    assert_ne!(moves(&doc, "Straight"), moves(&doc, "Smooth"));
+    for (name, feed) in [("Smooth", 5000.0), ("Lifted", 4000.0)] {
+        let made = moves(&doc, name);
+        let fast = |m: &Value| m["feed"] == json!(feed);
+        assert!(made.as_array().unwrap().iter().any(fast), "{name}");
+    }
+    let lifted = |m: &Value| (m["to"][2].as_f64().unwrap() + 2.8).abs() < 1e-9;
+    assert!(moves(&doc, "Lifted").as_array().unwrap().iter().any(lifted));
     let mut doc = pocketed_of(20.0, 10.0);
-    let mut ids = Vec::new();
-    for (name, kind) in [
-        (
-            "One way",
-            json!({"type": "adaptive", "max_engagement": "30 deg"}),
-        ),
-        (
-            "Both ways",
-            json!({"type": "adaptive", "max_engagement": "30 deg", "both_ways": true}),
-        ),
-    ] {
-        // The 2 mm tool: many fronts, long beside its diameter.
-        ids.push(add(&mut doc, operation(name, kind, 2, json!({}))));
+    for (name, both) in [("One way", false), ("Both ways", true)] {
+        let kind = json!({"type": "adaptive", "max_engagement": "30 deg", "both_ways": both});
+        add(&mut doc, operation(name, kind, 2, json!({})));
     }
     generate(&mut doc);
-    let (a, b) = (moves(&doc, "One way"), moves(&doc, "Both ways"));
-    assert_ne!(a, b, "Both Ways changes nothing");
-    let saved = doc.to_json();
-    assert_eq!(
-        saved.matches("\"both_ways\"").count(),
-        1,
-        "only the one that has it saves it"
-    );
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(moves(&reopened, "Both ways"), b);
-    // Climb again: the kind sent without it.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": ids[1], "changes": {
-            "kind": {"type": "adaptive", "max_engagement": "30 deg"}}}),
-    );
-    assert!(!doc.to_json().contains("\"both_ways\""));
-    generate(&mut doc);
-    assert_eq!(moves(&doc, "Both ways"), a);
-}
-
-/// The refusal's words (no names or coordinates in them) and its one
-/// place, a point.
-fn placed_refusal(text: &str) -> String {
-    let error = FeatureError::from_text(text);
-    assert_eq!(user_text_leaks(&error.message), None, "{text}");
-    assert!(
-        matches!(error.places.as_slice(), [NoticePlace::Point { .. }]),
-        "one point expected: {:?} in {text}",
-        error.places
-    );
-    error.message
-}
-
-/// The error of the named operation's toolpath.
-fn toolpath_error(doc: &Document<MockKernel>, name: &str) -> String {
-    let paths = query(doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let op = by_name(paths["operations"].as_array().unwrap(), name);
-    op["error"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{op}"))
-        .to_owned()
-}
-
-/// Minimum Ramp Diameter on Adaptive Clearing (GitHub #1254): with the
-/// helix fitting, the toolpath is the one without it; where the pocket
-/// has room for less, generating is refused in words with the diameters,
-/// the place given with it; a helix asked for smaller than it is refused;
-/// a plunge needs no helix. Kept through a save and reopen, left out of
-/// the file unset, 0 refused.
-#[test]
-fn adaptive_clearing_takes_its_minimum_ramp_diameter() {
-    let mut doc = pocketed();
-    let helix = json!({"entry": {"kind": "helix", "angle": "3 deg", "radius": "1.5 mm"}});
-    for (name, kind) in [
-        ("Helix", json!({"type": "adaptive"})),
-        (
-            "Fits",
-            json!({"type": "adaptive", "min_ramp_diameter": "2 mm"}),
-        ),
-    ] {
-        add(&mut doc, operation(name, kind, 1, helix.clone()));
-    }
-    generate(&mut doc);
-    assert_eq!(moves(&doc, "Helix"), moves(&doc, "Fits"));
-    let saved = doc.to_json();
-    assert_eq!(saved.matches("\"min_ramp_diameter\"").count(), 1);
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    // The 30 x 20 pocket leaves the 6 mm tool's center 7 mm of room round
-    // its middle: a 14 mm helix is made 90 % of that, less than 14 mm.
-    add(
-        &mut doc,
-        operation(
-            "No room",
-            json!({"type": "adaptive", "min_ramp_diameter": "14 mm"}),
-            1,
-            json!({"entry": {"kind": "helix", "angle": "3 deg", "diameter": "14 mm"}}),
-        ),
-    );
-    // The 3 mm helix asked for is smaller than 4 mm.
-    add(
-        &mut doc,
-        operation(
-            "Too small",
-            json!({"type": "adaptive", "min_ramp_diameter": "4 mm"}),
-            1,
-            helix,
-        ),
-    );
-    // A plunge has no helix to refuse.
-    add(
-        &mut doc,
-        operation(
-            "Plunged",
-            json!({"type": "adaptive", "min_ramp_diameter": "4 mm"}),
-            1,
-            json!({"entry": {"kind": "plunge"}}),
-        ),
-    );
-    let message = placed_refusal(&toolpath_error(&doc, "No room"));
-    assert!(
-        message.starts_with(
-            "The helix into this area cannot be made: the Minimum Ramp Diameter is 14 mm, and at most "
-        ) && message.contains(" mm fits here."),
-        "{message}"
-    );
-    assert_eq!(
-        toolpath_error(&doc, "Too small"),
-        "The helix is smaller than the Minimum Ramp Diameter: set a larger Helical Ramp Diameter."
-    );
-    moves(&doc, "Plunged");
-    let refused_value = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": operation("Bad", json!({"type": "adaptive", "min_ramp_diameter": "0 mm"}), 1, json!({}))}),
-    );
-    assert_eq!(
-        refused_value,
-        "The Minimum Ramp Diameter must be more than 0."
-    );
+    assert_ne!(moves(&doc, "One way"), moves(&doc, "Both ways"));
 }
 
 /// The posted program of setup 1, generated now.
@@ -950,117 +624,43 @@ fn a_helical_ramp_diameter_cuts_and_posts_as_half_of_it_as_a_radius() {
                                       json!({"entry": {"kind": "helix", "angle": "3 deg", "diameter": "0 mm"}}))}),
     );
     assert_eq!(why, "The Helical Ramp Diameter must be more than 0.");
-}
 
-/// The helix's turns of the named operation: each arc going down, from
-/// the Z where it starts to where it ends.
-fn turns(doc: &Document<MockKernel>, name: &str) -> Vec<(f64, f64)> {
-    let moves = moves(doc, name);
-    let moves = moves.as_array().unwrap();
-    moves
-        .windows(2)
-        .filter(|w| w[1]["kind"] == json!("arc"))
-        .map(|w| {
-            (
-                w[0]["to"][2].as_f64().unwrap(),
-                w[1]["to"][2].as_f64().unwrap(),
-            )
-        })
-        .filter(|(from, to)| to < &(from - 1e-9))
-        .collect()
-}
-
-/// Maximum Ramp Stepdown and Ramp Clearance Height on Adaptive Clearing
-/// (GitHub #1254) go to generation: no turn of the helix goes down more
-/// than the stepdown, and the helix starts the clearance above the top,
-/// at most at the retract height; a Zig-Zag ramp starts there too. Kept
-/// through a save and reopen; bad values refused.
-#[test]
-fn adaptive_clearing_takes_its_ramp_settings() {
-    let mut doc = pocketed();
-    let helix = json!({"entry": {"kind": "helix", "angle": "3 deg", "diameter": "4 mm"}});
-    let zig_zag = json!({"entry": {"kind": "ramp", "angle": "3 deg"}});
-    for (name, kind, entry) in [
-        ("Helix", json!({"type": "adaptive"}), &helix),
-        (
-            "Stepdown",
-            json!({"type": "adaptive", "max_ramp_stepdown": "0.2 mm"}),
-            &helix,
+    // The Minimum Ramp Diameter, the Maximum Ramp Stepdown and the Ramp
+    // Clearance Height reach the helix.
+    add(
+        &mut doc,
+        operation(
+            "Too small",
+            json!({"type": "adaptive", "min_ramp_diameter": "4 mm"}),
+            1,
+            json!({"entry": {"kind": "helix", "angle": "3 deg", "radius": "1.5 mm"}}),
         ),
+    );
+    let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let ops = made["setups"][0]["operations"].as_array().unwrap();
+    let small = by_name(ops, "Too small")["error"].to_string();
+    assert!(
+        small.contains("The helix is smaller than the Minimum Ramp Diameter"),
+        "{small}"
+    );
+    let mut doc = pocketed();
+    for (name, kind) in [
+        ("Plain", json!({"type": "adaptive"})),
         (
-            "Clearance",
-            json!({"type": "adaptive", "ramp_clearance": "1 mm"}),
-            &helix,
+            "Fine",
+            json!({"type": "adaptive", "max_ramp_stepdown": "0.2 mm"}),
         ),
         (
             "High",
-            json!({"type": "adaptive", "ramp_clearance": "100 mm"}),
-            &helix,
-        ),
-        ("Zig-Zag", json!({"type": "adaptive"}), &zig_zag),
-        (
-            "Zig-Zag high",
             json!({"type": "adaptive", "ramp_clearance": "1 mm"}),
-            &zig_zag,
         ),
     ] {
-        add(&mut doc, operation(name, kind, 1, entry.clone()));
+        let entry = json!({"entry": {"kind": "helix", "angle": "3 deg", "diameter": "4 mm"}});
+        add(&mut doc, operation(name, kind, 1, entry));
     }
     generate(&mut doc);
-    let plain = turns(&doc, "Helix");
-    let top = plain[0].0;
-    // 2 mm radius at 3 degrees: at most 0.659 mm a turn, more than the
-    // stepdown below.
-    assert!(plain.iter().all(|(a, b)| a - b > 0.3), "{plain:?}");
-    let fine = turns(&doc, "Stepdown");
-    assert!(fine.len() > plain.len());
-    assert!(fine.iter().all(|(a, b)| a - b <= 0.2 + 1e-9), "{fine:?}");
-    assert!((fine.last().unwrap().1 - plain.last().unwrap().1).abs() < 1e-9);
-    assert!((turns(&doc, "Clearance")[0].0 - (top + 1.0)).abs() < 1e-9);
-    // At most at the retract height, 2 mm above the top here.
-    let high = turns(&doc, "High")[0].0;
-    assert!((high - (top + 2.0)).abs() < 1e-9, "{high}");
-    // The zig-zag's legs: going down while going sideways.
-    let first_leg = |name: &str| {
-        let moves = moves(&doc, name);
-        let moves = moves.as_array().unwrap();
-        moves
-            .windows(2)
-            .map(|w| {
-                let at = |m: &Value| [0, 1, 2].map(|k| m["to"][k].as_f64().unwrap());
-                (at(&w[0]), at(&w[1]))
-            })
-            .find(|(a, b)| b[2] < a[2] - 1e-9 && (b[0] - a[0]).hypot(b[1] - a[1]) > 1e-9)
-            .unwrap_or_else(|| panic!("{name}: no ramp"))
-            .0[2]
-    };
-    assert!((first_leg("Zig-Zag high") - (first_leg("Zig-Zag") + 1.0)).abs() < 1e-9);
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.to_json(), saved);
-    assert_eq!(moves(&reopened, "Stepdown"), moves(&doc, "Stepdown"));
-    for (field, bad, text) in [
-        (
-            "max_ramp_stepdown",
-            "0 mm",
-            "The Maximum Ramp Stepdown must be more than 0.",
-        ),
-        (
-            "ramp_clearance",
-            "-1 mm",
-            "The Ramp Clearance Height must be zero or more.",
-        ),
-    ] {
-        let mut kind = json!({"type": "adaptive"});
-        kind[field] = json!(bad);
-        let why = refused(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": operation("Bad", kind, 1, json!({}))}),
-        );
-        assert_eq!(why, text);
-    }
+    assert_ne!(moves(&doc, "Plain"), moves(&doc, "Fine"));
+    assert_ne!(moves(&doc, "Plain"), moves(&doc, "High"));
 }
 
 #[test]

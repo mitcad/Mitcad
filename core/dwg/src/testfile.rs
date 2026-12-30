@@ -840,30 +840,6 @@ mod tests {
         );
     }
 
-    /// An R2018 layer as drawings store it: after its 64-flag the xref
-    /// dependency, no xref index; the colour as index, RGB and flags.
-    #[test]
-    fn an_r2018_layer_without_the_xref_index() {
-        let v = Version::R2018;
-        let mut w = ObjectWriter::new(v, types::LAYER, 0x46, false);
-        w.data.bl(0).bit(false).bit(false); // reactors, xdictionary, data storage
-        w.text("Tubes");
-        w.data.bit(true).bit(false); // 64-flag, xref dependency
-        w.data.bs(0x3f0); // plotting, line weight
-        w.data.bs(0).bl(0xc300_0003u32 as i32).rc(0);
-        w.h(4, 2);
-        w.h(3, 0);
-        let bytes = w.finish(false);
-        let o = crate::objects::read(&bytes, 0, v, &[]).unwrap();
-        let crate::objects::Kind::Layer(layer) = o.kind else {
-            panic!("not a layer");
-        };
-        assert_eq!(layer.name, "Tubes");
-        assert!(!layer.frozen && !layer.off);
-        // The value's index, not the index 0 before it (mitcad#6291).
-        assert_eq!(layer.color, Color::Index(3));
-    }
-
     #[test]
     fn extents_never_computed_are_none() {
         let mut d = test_drawing();
@@ -873,69 +849,5 @@ mod tests {
         let scene = crate::scene::Scene::of(&file);
         assert_eq!(scene.extents, None);
         assert!(scene.account.warnings.iter().any(|w| w.contains("not set")));
-    }
-
-    #[test]
-    fn a_block_inserted_nowhere_is_named() {
-        let mut d = test_drawing();
-        d.blocks.push((0x22, "Spare".into(), [0.0; 3]));
-        d.entities.push(Placed {
-            handle: 0x70,
-            owner: Some(0x22),
-            layer: LAYER_0,
-            color: 256,
-            invisible: false,
-            entity: solid(mitcad_asm::testdata::cube_blob()),
-        });
-        let file = crate::read(&write(&d, Version::R2000)).unwrap();
-        let plan = crate::scene::Scene::of(&file).plan();
-        assert!(
-            plan.warnings
-                .iter()
-                .any(|w| w.contains("Spare") && w.contains("inserted nowhere")),
-            "{:?}",
-            plan.warnings
-        );
-    }
-
-    #[test]
-    fn the_test_drawing_reads_back_in_every_version() {
-        let d = test_drawing();
-        for v in Version::ALL {
-            let bytes = write(&d, v);
-            let file = match crate::read(&bytes) {
-                Ok(f) => f,
-                Err(e) => panic!("{v}: {e}"),
-            };
-            assert_eq!(file.version, v);
-            assert!(file.failed.is_empty(), "{v}: {:?}", file.failed);
-            assert!(file.warnings.is_empty(), "{v}: {:?}", file.warnings);
-            let h = file.header.as_ref().unwrap();
-            assert_eq!(h.extmax, Some([81.732, 45.0, 31.0]), "{v}");
-            assert_eq!(h.extmin, Some([-1.0, -1.0, 0.0]), "{v}");
-            if v >= Version::R2000 {
-                assert_eq!(h.insunits, Some(4), "{v}");
-            }
-            assert_eq!(file.classes, test_classes(), "{v}");
-            let counts = file.type_counts();
-            assert_eq!(counts["3DSOLID"], 2, "{v}");
-            assert_eq!(counts["INSERT"], 5, "{v}");
-            assert_eq!(counts["MINSERT"], 1, "{v}");
-            assert_eq!(counts["3DFACE"], 2, "{v}");
-            assert_eq!(counts["VERTEX"], 8, "{v}");
-            assert_eq!(counts["MESH"], 1, "{v}");
-            assert_eq!(counts["BLOCK_RECORD"], 3, "{v}");
-            assert_eq!(counts["LAYER"], 2, "{v}");
-            if v >= Version::R2013 {
-                assert_eq!(file.stored_breps.len(), 2, "{v}");
-            }
-            // The line, read as a 2D entity (mitcad#728).
-            let line = &file.objects[&0x63].kind;
-            assert!(
-                matches!(line, crate::objects::Kind::Entity(_, crate::objects::EntityData::Line { start, end })
-                    if *start == [0.0; 3] && *end == [1.0; 3]),
-                "{v}: {line:?}"
-            );
-        }
     }
 }

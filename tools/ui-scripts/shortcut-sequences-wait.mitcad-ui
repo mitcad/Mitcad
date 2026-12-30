@@ -19,10 +19,9 @@
 #      shortcut); in a text field the letter is typed.
 #   10. D and a pause: Sketch Dimension only, after the pause; D, F: Sketch
 #      Fillet only.
-# Run by tools/ui-shortcut-sequences-test.sh (Linux),
-# tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
-# tools/ui-macos-shortcut-sequences-test.sh (macOS), each after a restart
-# that follows the shared steps of shortcut-sequences.mitcad-ui.
+# Run by tools/ui-shortcut-sequences-test.sh (Linux) and
+# tools/ui-macos-shortcut-sequences-test.sh (macOS), each after a restart that
+# follows the shared steps of shortcut-sequences.mitcad-ui.
 wait-idle 30
 command view.fit
 wait-idle

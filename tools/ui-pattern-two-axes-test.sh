@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
 # check-all sources: core/model/src/features/pattern.rs tools/cli
-# Circular Pattern's Axis 2 (mitcad#1588) through the real UI, as
-# tools/ui-windows-pattern-two-axes-test.ps1 does in the Windows VM:
+# Circular Pattern's Axis 2 (mitcad#1588) through the real UI:
 #   - on a 20 x 20 x 10 block at the origin (Body1, F2.b0; its centre
 #     (10, 10, 5)): Circular Pattern of Body1 about X, 3 over 180 degrees,
 #     Symmetric; Axis 2's rows hidden until its axis is picked, then about
@@ -102,7 +101,8 @@ expect_hidden "Panel Circular Pattern input symmetric2" "Symmetric 2 hidden with
 ui_step "the axis input"                   ui_click_logged "Panel Circular Pattern input axis"
 # The origin's axes in the view as its light bulb shows them (mitcad#1030).
 ui_show_origin
-ui_step "pick the X axis"                  ui_click_logged "Datum x"
+# By its Browser row: a block's edge covers the axis in the view, and is picked there (mitcad#7716).
+ui_pick_origin_row X
 ui_expect_new "Circular Pattern Axis: 1 axis [axis x]" "X picked"
 ui_step "quantity 3"                       ui_type_in "Panel Circular Pattern input quantity" "3"
 ui_step "angle 180"                        ui_type_in "Panel Circular Pattern input angle" "180"
@@ -115,7 +115,7 @@ ui_expect_new "Preview Circular Pattern elements: 3" "3 elements in the preview"
 echo "--- Axis 2 about Z, 4 over 360 degrees"
 ui_mark
 ui_step "the second axis input"            ui_click_logged "Panel Circular Pattern input axis2"
-ui_step "pick the Z axis"                  ui_click_logged "Datum z"
+ui_pick_origin_row Z
 ui_expect_new "Circular Pattern Axis 2: 1 axis [axis z]" "Z picked as Axis 2"
 expect_shown "Panel Circular Pattern input quantity2" "Quantity 2 shown"
 expect_shown "Panel Circular Pattern input angle2" "Total Angle 2 shown"

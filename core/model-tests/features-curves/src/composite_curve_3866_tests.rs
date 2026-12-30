@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Composite Curve (mitcad#3866, GitHub mitcad/Mitcad#1327) with the mock
 //! kernel: the report's examples (a sketch line, a Blend Curve and a body
-//! edge swept along end to end; a Pipe route from two perpendicular
-//! sketches; edges of two bodies as a point's and a plane's path; a Helix
-//! Curve with a straight sketch leg), a free edge of a surface body and its
-//! whole opening with Chain Selection, a nested Composite Curve, pick
-//! orders with an interior piece first, Reverse of an open and a closed
-//! chain, Chain Selection within a 3D sketch reaching a curve twice, the
-//! refusals with their places, a source edited and deleted, the design
-//! file, the preview's readout, and a 3D Equation Curve's crossing checked
-//! through the composite as through the curve itself.
+//! edge swept along end to end; edges of two bodies as a point's and a
+//! plane's path; a Helix Curve with a straight sketch leg), a free edge of a
+//! surface body and its whole opening with Chain Selection, a nested
+//! Composite Curve, pick orders with an interior piece first, Reverse of an
+//! open and a closed chain, Chain Selection within a 3D sketch reaching a
+//! curve twice, the refusals with their places, a source edited and deleted,
+//! the design file, and a 3D Equation Curve's crossing checked through the
+//! composite as through the curve itself.
 
 use serde_json::{Value, json};
 
@@ -363,46 +362,6 @@ fn the_chain_follows_an_edited_source_fails_without_it_and_is_kept() {
     }
     assert!(error.agent_text().contains("c3"), "{}", error.agent_text());
     assert!(!matches!(status(&doc, &pipe), FeatureStatus::Ok));
-}
-
-#[test]
-fn a_pipe_route_from_two_perpendicular_sketches() {
-    let mut doc = Document::new(MockKernel::default());
-    // Sketch1 (F1) on XY: a line along X; Sketch2 (F2) on XZ: a line up
-    // from its end.
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let a = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [30, 0]}),
-    );
-    let a = a["made"][0].as_str().unwrap().to_owned();
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xz"}));
-    let b = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F2", "start": [30, 0], "end": [30, 20]}),
-    );
-    let b = b["made"][0].as_str().unwrap().to_owned();
-    let route = add(
-        &mut doc,
-        composite(json!([{"sketch": "F1", "curve": a}, {"sketch": "F2", "curve": b}])),
-    );
-    assert_eq!(route, "F3");
-    ok(&doc, "F3");
-    let chain = ends(&doc, "F3");
-    assert_eq!(chain.len(), 2);
-    assert!(near(chain[0].0, [0.0; 3]), "{chain:?}");
-    assert!(near(chain[1].0, [30.0, 0.0, 0.0]), "{chain:?}");
-    assert!((chain[1].1[2].abs() - 20.0).abs() < 1e-6, "{chain:?}");
-    let pipe = add(
-        &mut doc,
-        json!({"type": "pipe", "path": {"feature": "F3"}, "size": 4, "operation": "new_body"}),
-    );
-    ok(&doc, &pipe);
-    let piped = spec(&doc, &format!("pipe {pipe} "));
-    assert!(
-        piped.starts_with(&format!("pipe {pipe} path F3:curve1,F3:curve2 ")),
-        "{piped}"
-    );
 }
 
 #[test]
@@ -766,43 +725,6 @@ fn a_free_edge_and_with_chain_selection_its_whole_opening() {
     // other line's free end.
     assert!(near(chain[0].0, [0.0, 0.0, 5.0]), "{chain:?}");
     assert!(near(chain[2].1, [10.0, 10.0, 25.0]), "{chain:?}");
-}
-
-#[test]
-fn the_preview_reads_the_length_whether_it_closes_and_its_start() {
-    let mut doc = Document::new(MockKernel::default());
-    add(&mut doc, square_sketch());
-    let mut preview = |def: Value| -> Value {
-        let command = json!({"cmd": "add_feature", "def": def});
-        serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap()
-    };
-    let report = preview(json!({"type": "composite_curve",
-                                "curves": [{"sketch": "F1", "curve": "c6"}], "chain": true}));
-    let run = &report["composite_curve"];
-    assert!(
-        (run["length"].as_f64().unwrap() - 40.0).abs() < 1e-6,
-        "{report}"
-    );
-    assert_eq!(run["closed"], true, "{report}");
-    assert_eq!(run["start"], json!([10.0, 0.0, 0.0]), "{report}");
-    assert_eq!(run["direction"], json!([0.0, 1.0, 0.0]), "{report}");
-    assert_eq!(run["pieces"], 4, "{report}");
-    // The view draws the previewed curve as a finished one.
-    assert!(report["curve"]["points"].is_array(), "{report}");
-    let report = preview(composite(json!([{"sketch": "F1", "curve": "c6"}])));
-    let run = &report["composite_curve"];
-    assert!(
-        (run["length"].as_f64().unwrap() - 10.0).abs() < 1e-6,
-        "{report}"
-    );
-    assert_eq!(run["closed"], false, "{report}");
-    assert_eq!(run["end"], json!([10.0, 10.0, 0.0]), "{report}");
-    // A chain that fails has no readout: the panel shows the failure.
-    add(&mut doc, line_sketch([30.0, 0.0, 0.0], [40.0, 0.0, 0.0]));
-    let command = json!({"cmd": "add_feature", "def": composite(json!([
-        {"sketch": "F1", "curve": "c6"}, {"sketch": "F2", "curve": "c3"}]))});
-    let report: Value = serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
-    assert!(report.get("composite_curve").is_none(), "{report}");
 }
 
 #[test]

@@ -1,0 +1,707 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: two offset faces are not intersected where the section along their
+crease is found without it, nor again for each edge that they share
+(mitcad#7807; after 6146 and 7352).
+
+The case: port patch 6146's body, a tube, a loft from its end to a stadium and
+the stadium extruded on, shelled with both ends open. Nearly all of the
+offset's time was in the pave filler, which BRepOffset_Tool::Inter3D runs on
+the two enlarged offset faces of an edge:
+
+- first, and only then did Inter3D look along the crease
+  (SectionOfFadingCrease, and JoinCreaseAcrossInnerTangency's first part).
+  What is found there is computed from the crease and the two offset surfaces
+  alone, and none of the filler's pieces is used with it;
+- once for each edge of a crease. The edges of a rim that is split at its
+  turns, or at a seam, have the same two offset faces, and each edge takes its
+  part of the same section: with arcs, 10 runs on 3 pairs of faces.
+
+BRepOffset_Tool.cxx:
+
+1. Inter3D looks along the crease first, by the same functions with the same
+   arguments, and returns with what they find. The faces are intersected only
+   where they find nothing: no turn near, an edge of the crease not reached, a
+   point not found.
+2. JoinCreaseAcrossInnerTangency has the walk's pieces as a pointer: without
+   one it does its first part (the whole section along the crease), with one
+   the second (the pieces joined across the tangencies), so nothing is
+   computed twice.
+3. A section found along the crease that has no curve on one of the faces is
+   refused as before, and the walk's pieces are then taken uncut, as before.
+4. Within one offset (BRepOffset_Tool::PairsKept, in MakeOffsetShape) a run of
+   the filler is kept, and taken again for the same two faces (Intersected).
+   Its conditions: everything the filler reads of the faces is the same, not
+   within a tolerance but identical (FacesState: the surfaces, the edges and
+   vertices, their curves, ranges, points and tolerances), and the run had
+   changed nothing of that itself. A run that widened the faces' tolerances is
+   not kept, so the next one starts from the wider ones as before. The filler
+   run again would give the same.
+5. Inter3D gives the section's edges curves on the faces and wider tolerances,
+   so each use has vertices and edges of its own (FillerRun::Renew), on the
+   same geometry, as each run had.
+
+BOPDS_DS::ReplaceShape (new) puts such a copy in the place of a new shape.
+BRepOffset_Tool::ThreadWorkCounts (new) counts the calling thread's creases
+asked for and walked, and the pairs of faces asked for and intersected.
+
+No limit or tolerance is added, and no result is meant to change.
+
+The patch's test: third_party/vcpkg-ports/docs/repeated-work.md, section 7807.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+index be032071..e544bcb4 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+@@ -273,6 +273,16 @@ const TopoDS_Shape& BOPDS_DS::Shape(const int theIndex) const
+ 
+ //=================================================================================================
+ 
++void BOPDS_DS::ReplaceShape(const int theIndex, const TopoDS_Shape& theShape)
++{
++  BOPDS_ShapeInfo& anInfo = myLines(theIndex);
++  myMapShapeIndex.UnBind(anInfo.Shape());
++  anInfo.SetShape(theShape);
++  myMapShapeIndex.Bind(theShape, theIndex);
++}
++
++//=================================================================================================
++
+ int BOPDS_DS::Index(const TopoDS_Shape& theShape) const
+ {
+   int anIndex = -1;
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+index b52481dc..88dabf62 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+@@ -139,6 +139,11 @@ public:
+   //! with index theIndex
+   Standard_EXPORT BOPDS_ShapeInfo& ChangeShapeInfo(const int theIndex);
+ 
++  //! Puts theShape in the place of the new shape with index theIndex, which is
++  //! found by theShape from now on (mitcad#7807: a copy, where the structure is
++  //! read again).
++  Standard_EXPORT void ReplaceShape(const int theIndex, const TopoDS_Shape& theShape);
++
+   //! Selector
+   //! Returns the shape
+   //! with index theIndex
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 239e9c29..1091bcc2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -4820,6 +4820,8 @@ static bool LostWithOpenLoop(const TopoDS_Shape&       theShape,
+ 
+ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRange)
+ {
++  // (mitcad#7807)
++  const BRepOffset_Tool::PairsKept aPairsKept;
+   myDone = false;
+   //
+ 
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 3368df53..c2f77649 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -143,6 +143,271 @@ static bool TracingCrease()
+   return !OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty();
+ }
+ 
++//=================================================================================================
++
++BRepOffset_Tool::WorkCounts& BRepOffset_Tool::ThreadWorkCounts()
++{
++  static thread_local WorkCounts aCounts;
++  return aCounts;
++}
++
++namespace
++{
++
++//! (mitcad#7807) What the pave filler reads of two faces: their geometry, and
++//! the tolerances, ranges and points of their edges and vertices.
++struct FacesState
++{
++  NCollection_Sequence<double>                          Numbers;
++  NCollection_Sequence<occ::handle<Standard_Transient>> Geometry;
++
++  FacesState(const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++  {
++    for (const TopoDS_Face* aFace : {&theF1, &theF2})
++    {
++      TopLoc_Location aLoc;
++      Geometry.Append(BRep_Tool::Surface(*aFace, aLoc));
++      Numbers.Append(BRep_Tool::Tolerance(*aFace));
++      for (TopExp_Explorer anExp(*aFace, TopAbs_EDGE); anExp.More(); anExp.Next())
++      {
++        const occ::handle<BRep_TEdge>& aTEdge = occ::down_cast<BRep_TEdge>(anExp.Current().TShape());
++        double                         aFirst, aLast;
++        BRep_Tool::Range(TopoDS::Edge(anExp.Current()), aFirst, aLast);
++        Geometry.Append(aTEdge);
++        for (const double aValue : {aTEdge->Tolerance(), aFirst, aLast, aTEdge->SameParameter() ? 1. : 0.})
++        {
++          Numbers.Append(aValue);
++        }
++        for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator aIt(aTEdge->Curves()); aIt.More();
++             aIt.Next())
++        {
++          const occ::handle<BRep_CurveRepresentation>& aCurve = aIt.Value();
++          if (aCurve->IsCurve3D())
++          {
++            Geometry.Append(aCurve->Curve3D());
++          }
++          if (aCurve->IsCurveOnSurface())
++          {
++            Geometry.Append(aCurve->PCurve());
++          }
++          if (aCurve->IsCurveOnClosedSurface())
++          {
++            Geometry.Append(aCurve->PCurve2());
++          }
++        }
++      }
++      for (TopExp_Explorer anExp(*aFace, TopAbs_VERTEX); anExp.More(); anExp.Next())
++      {
++        const TopoDS_Vertex& aV = TopoDS::Vertex(anExp.Current());
++        const gp_Pnt         aP = BRep_Tool::Pnt(aV);
++        Geometry.Append(aV.TShape());
++        for (const double aValue : {BRep_Tool::Tolerance(aV), aP.X(), aP.Y(), aP.Z()})
++        {
++          Numbers.Append(aValue);
++        }
++      }
++    }
++  }
++
++  bool IsSame(const FacesState& theOther) const
++  {
++    if (Numbers.Length() != theOther.Numbers.Length() || Geometry.Length() != theOther.Geometry.Length())
++    {
++      return false;
++    }
++    for (int i = 1; i <= Numbers.Length(); i++)
++    {
++      if (Numbers(i) != theOther.Numbers(i))
++      {
++        return false;
++      }
++    }
++    for (int i = 1; i <= Geometry.Length(); i++)
++    {
++      if (Geometry(i) != theOther.Geometry(i))
++      {
++        return false;
++      }
++    }
++    return true;
++  }
++};
++
++//! (mitcad#7807) A run of the pave filler on two faces. Kept, it holds copies
++//! of the vertices and edges it made: Inter3D gives them curves on the faces
++//! and wider tolerances, and each edge of the faces gets some of its own.
++class FillerRun : public Standard_Transient
++{
++public:
++  BOPAlgo_PaveFiller Filler;
++  TopoDS_Face        Faces[2];
++
++  //! Sets copies of the new vertices and edges aside. False where there is
++  //! another new shape, or a vertex that the filler does not know.
++  bool SetAside()
++  {
++    BOPDS_DS& aDS = *Filler.PDS();
++    myFirst       = aDS.NbSourceShapes();
++    NCollection_Sequence<TopoDS_Shape> aNew;
++    for (int i = myFirst; i < aDS.NbShapes(); i++)
++    {
++      const TopoDS_Shape& aS = aDS.Shape(i);
++      if (aS.IsNull() || (aS.ShapeType() != TopAbs_VERTEX && aS.ShapeType() != TopAbs_EDGE)
++          || (aS.ShapeType() == TopAbs_VERTEX && !occ::down_cast<BRep_TVertex>(aS.TShape())->Points().IsEmpty()))
++      {
++        return false;
++      }
++      for (TopoDS_Iterator aIt(aS); aIt.More(); aIt.Next())
++      {
++        if (aDS.Index(aIt.Value()) < 0)
++        {
++          return false;
++        }
++      }
++      aNew.Append(aS);
++    }
++    myNew = CopiesOf(aNew);
++    return true;
++  }
++
++  //! Puts new copies of them in the filler's structure, for another edge.
++  void Renew()
++  {
++    const NCollection_Sequence<TopoDS_Shape> aCopies = CopiesOf(myNew);
++    for (int i = 1; i <= aCopies.Length(); i++)
++    {
++      Filler.PDS()->ReplaceShape(myFirst + i - 1, aCopies(i));
++    }
++  }
++
++private:
++  //! The vertices, and the edges on the copied vertices and on those of the
++  //! faces, with the same geometry.
++  static NCollection_Sequence<TopoDS_Shape> CopiesOf(const NCollection_Sequence<TopoDS_Shape>& theShapes)
++  {
++    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aCopyOf;
++    for (int i = 1; i <= theShapes.Length(); i++)
++    {
++      if (!aCopyOf.IsBound(theShapes(i)))
++      {
++        aCopyOf.Bind(theShapes(i), theShapes(i).Oriented(TopAbs_FORWARD).EmptyCopied());
++      }
++    }
++    BRep_Builder                       aBB;
++    NCollection_Sequence<TopoDS_Shape> aCopies;
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aDone;
++    for (int i = 1; i <= theShapes.Length(); i++)
++    {
++      TopoDS_Shape aCopy = aCopyOf(theShapes(i));
++      if (aDone.Add(aCopy))
++      {
++        for (TopoDS_Iterator aIt(theShapes(i), false, false); aIt.More(); aIt.Next())
++        {
++          const TopoDS_Shape* aV = aCopyOf.Seek(aIt.Value());
++          aBB.Add(aCopy, aV == nullptr ? aIt.Value() : aV->Oriented(aIt.Value().Orientation()));
++        }
++        aCopy.Closed(theShapes(i).Closed());
++      }
++      aCopies.Append(aCopy.Oriented(theShapes(i).Orientation()));
++    }
++    return aCopies;
++  }
++
++  int                                myFirst = 0;
++  NCollection_Sequence<TopoDS_Shape> myNew;
++};
++
++//! (mitcad#7807) The runs of the pave filler that one offset keeps.
++class FillerRuns : public Standard_Transient
++{
++public:
++  struct Kept
++  {
++    FacesState             State;
++    occ::handle<FillerRun> Run;
++  };
++
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<Kept>, TopTools_ShapeMapHasher> OfFace;
++  size_t                                                                             NbAsked = 0;
++  size_t                                                                             NbMade  = 0;
++};
++
++//! Those of the offset that runs on this thread, null outside one
++//! (BRepOffset_Tool::PairsKept).
++occ::handle<FillerRuns>& ThreadRuns()
++{
++  static thread_local occ::handle<FillerRuns> aRuns;
++  return aRuns;
++}
++
++//! The two faces intersected by the pave filler. A run on the same faces is
++//! taken again where nothing that the filler reads of them has changed since,
++//! and it changed nothing of that itself (it may widen their tolerances).
++occ::handle<FillerRun> Intersected(const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++{
++  const occ::handle<FillerRuns> aRuns = ThreadRuns();
++  const FacesState              aState(theF1, theF2);
++  if (!aRuns.IsNull())
++  {
++    aRuns->NbAsked++;
++    if (const NCollection_List<FillerRuns::Kept>* aKept = aRuns->OfFace.Seek(theF1))
++    {
++      for (NCollection_List<FillerRuns::Kept>::Iterator aIt(*aKept); aIt.More(); aIt.Next())
++      {
++        const occ::handle<FillerRun>& aRun = aIt.Value().Run;
++        if (aRun->Faces[0].IsEqual(theF1) && aRun->Faces[1].IsEqual(theF2) && aIt.Value().State.IsSame(aState))
++        {
++          aRun->Renew();
++          return aRun;
++        }
++      }
++    }
++    aRuns->NbMade++;
++  }
++  occ::handle<FillerRun> aRun = new FillerRun();
++  aRun->Faces[0]              = theF1;
++  aRun->Faces[1]              = theF2;
++  NCollection_List<TopoDS_Shape> aLS;
++  aLS.Append(theF1);
++  aLS.Append(theF2);
++  aRun->Filler.SetArguments(aLS);
++  //
++  aRun->Filler.Perform();
++  if (!aRuns.IsNull() && !aRun->Filler.HasErrors() && FacesState(theF1, theF2).IsSame(aState) && aRun->SetAside())
++  {
++    if (!aRuns->OfFace.IsBound(theF1))
++    {
++      aRuns->OfFace.Bind(theF1, NCollection_List<FillerRuns::Kept>());
++    }
++    aRuns->OfFace.ChangeFind(theF1).Append(FillerRuns::Kept{aState, aRun});
++  }
++  return aRun;
++}
++
++} // namespace
++
++//=================================================================================================
++
++BRepOffset_Tool::PairsKept::PairsKept()
++    : myOuter(ThreadRuns())
++{
++  ThreadRuns() = new FillerRuns();
++}
++
++//=================================================================================================
++
++BRepOffset_Tool::PairsKept::~PairsKept()
++{
++  ThreadWorkCounts().PairsAsked += ThreadRuns()->NbAsked;
++  ThreadWorkCounts().PairsMade += ThreadRuns()->NbMade;
++  if (TracingCrease())
++  {
++    std::fprintf(stderr, "offset crease: %zu pairs of faces to intersect, %zu of them different\n", ThreadRuns()->NbAsked,
++                 ThreadRuns()->NbMade);
++  }
++  ThreadRuns() = occ::down_cast<FillerRuns>(myOuter);
++}
++
+ //=======================================================================
+ // function : TraceEdges
+ // purpose  : The ends of each edge of the map, for TracingCrease.
+@@ -4961,12 +5226,16 @@ static void PiecesOnToTouches(const TopoDS_Face&              theF1,
+ //            pieces at it are not one branch along the crease on each side
+ //            and crossing ones, nothing changes (theJoined empty).
+ //            With MITCAD_TRACE_OFFSET_CREASE set it says what it found.
++//            (mitcad#7807) theWalked: the pieces of the walk of both offsets;
++//            null before there is a walk: then only the whole section found
++//            along the crease, which needs none of them. With pieces that
++//            has been looked for already, and only they are joined.
+ //=======================================================================
+ static void JoinCreaseAcrossInnerTangency(
+   const TopoDS_Edge&                                                   RefEdge,
+   const TopoDS_Face&                                                   RefFace1,
+   const TopoDS_Face&                                                   RefFace2,
+-  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& AllEdges,
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>* theWalked,
+   const TopoDS_Face&                                                   OffsetFace1,
+   const TopoDS_Face&                                                   OffsetFace2,
+   NCollection_List<TopoDS_Shape>&                                      theJoined,
+@@ -4974,7 +5243,8 @@ static void JoinCreaseAcrossInnerTangency(
+ {
+   theJoined.Clear();
+   theOtherKind.Clear();
+-  if (RefEdge.IsNull() || RefFace1.IsNull() || RefFace2.IsNull() || BRep_Tool::Degenerated(RefEdge))
++  if (RefEdge.IsNull() || RefFace1.IsNull() || RefFace2.IsNull() || BRep_Tool::Degenerated(RefEdge)
++      || (theWalked != nullptr && theWalked->Extent() < 2))
+   {
+     return;
+   }
+@@ -5381,7 +5651,7 @@ static void JoinCreaseAcrossInnerTangency(
+   // which of them there are, and where they end, depends on the last digits
+   // of the faces (a rim's section left out for 11 mm beside a corner, or in
+   // slivers of 75 microns at a seam).
+-  if (aNbInner > 0 && aNbInner == aTangency.Length())
++  if (theWalked == nullptr && aNbInner > 0 && aNbInner == aTangency.Length())
+   {
+     NCollection_Sequence<TopoDS_Vertex> aAt;
+     for (int k = 1; k <= aNbInner; k++)
+@@ -5470,10 +5740,11 @@ static void JoinCreaseAcrossInnerTangency(
+       return;
+     }
+   }
+-  if (AllEdges.Extent() < 2)
++  if (theWalked == nullptr)
+   {
+     return;
+   }
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& AllEdges = *theWalked;
+   // An edge on a piece's curve between two of its parameters, with the
+   // given vertices and the piece's curves on both offset faces (null where
+   // the piece lies on a face's seam).
+@@ -7378,13 +7649,114 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   UpdateVertexTolerances(F1);
+   UpdateVertexTolerances(F2);
+ 
+-  BOPAlgo_PaveFiller             aPF;
+-  NCollection_List<TopoDS_Shape> aLS;
+-  aLS.Append(F1);
+-  aLS.Append(F2);
+-  aPF.SetArguments(aLS);
+-  //
+-  aPF.Perform();
++  // The edges of a section found along the crease or cut at its tangencies
++  // (theCut; theOtherKind those past a turn), with their curves on both offset
++  // faces, as the result. False, and nothing taken, where a curve cannot be
++  // built.
++  const auto isCutTaken = [&](const NCollection_List<TopoDS_Shape>&                         theCut,
++                              const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theOtherKind,
++                              const occ::handle<IntTools_Context>&                          theContext) {
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(theCut); aIt.More(); aIt.Next())
++    {
++      const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
++      double             aF2d, aL2d;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aPiece, F1, theContext);
++        BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aPiece, F2, theContext);
++      }
++      catch (const Standard_Failure&)
++      {
++      }
++      if (TracingCrease())
++      {
++        // The ends of its curves on both offset faces (which side of a
++        // periodic face's seam they lie on).
++        for (int aSide = 0; aSide < 2; aSide++)
++        {
++          const TopoDS_Face&              aOF = aSide == 0 ? F1 : F2;
++          double                          aPF, aPL;
++          const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(aPiece, aOF, aPF, aPL);
++          if (aPC.IsNull())
++          {
++            std::fprintf(stderr, "offset crease: piece on face %d: no curve\n", aSide + 1);
++            continue;
++          }
++          const gp_Pnt2d aS = aPC->Value(aPF);
++          const gp_Pnt2d aE = aPC->Value(aPL);
++          std::fprintf(stderr, "offset crease: piece on face %d: uv (%.6f %.6f) to (%.6f %.6f), range %.6g..%.6g\n",
++                       aSide + 1, aS.X(), aS.Y(), aE.X(), aE.Y(), aPF, aPL);
++        }
++      }
++      if (BRep_Tool::CurveOnSurface(aPiece, F1, aF2d, aL2d).IsNull()
++          || BRep_Tool::CurveOnSurface(aPiece, F2, aF2d, aL2d).IsNull())
++      {
++        if (TracingCrease())
++        {
++          std::fprintf(stderr, "offset crease: a cut piece has no curve on a face: the cut is not taken\n");
++        }
++        return false;
++      }
++    }
++    // The branch's edges cut at the tangencies, with their curves on both
++    // offset faces.
++    L1.Clear();
++    L2.Clear();
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(theCut); aIt.More(); aIt.Next())
++    {
++      const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
++      BRepLib::SameParameter(aPiece, Precision::Confusion(), true);
++      TopAbs_Orientation aO1, aO2;
++      OrientSection(aPiece, F1, F2, aO1, aO2);
++      if ((Side == TopAbs_OUT) != theOtherKind.Contains(aPiece))
++      {
++        aO1 = TopAbs::Reverse(aO1);
++        aO2 = TopAbs::Reverse(aO2);
++      }
++      L1.Append(aPiece.Oriented(aO1));
++      L2.Append(aPiece.Oriented(aO2));
++    }
++    return true;
++  };
++  // (mitcad#7807) The whole section found along the crease, where that turns
++  // or runs on into one that turns, before the walk: it takes nothing from it.
++  // Along two offsets that touch the walk creeps, and it took most of the time
++  // of an offset whose every such section was found without it.
++  bool isAlongRefused = false;
++  if (!RefEdge.IsNull())
++  {
++    ThreadWorkCounts().CreasesAsked++;
++    NCollection_List<TopoDS_Shape>                         aAlong;
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOtherKind;
++    // (mitcad#7260) That of a crease that turns just past an end, in the
++    // crease next to it.
++    if (FadesIntoATurn(RefEdge, theRefFace1, theRefFace2, theAnalyse))
++    {
++      SectionOfFadingCrease(RefEdge, theRefFace1, theRefFace2, F1, F2, aAlong);
++    }
++    if (aAlong.IsEmpty())
++    {
++      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, nullptr, F1, F2, aAlong, aOtherKind);
++    }
++    if (!aAlong.IsEmpty())
++    {
++      if (isCutTaken(aAlong, aOtherKind, new IntTools_Context()))
++      {
++        return;
++      }
++      isAlongRefused = true;
++    }
++    ThreadWorkCounts().CreasesWalked++;
++    if (TracingCrease())
++    {
++      std::fprintf(stderr, "offset crease: no whole section along it, the offsets are intersected\n");
++    }
++  }
++
++  // (mitcad#7807: the same two faces come again for each edge they share)
++  const occ::handle<FillerRun> aRunOfFaces = Intersected(F1, F2);
++  BOPAlgo_PaveFiller&          aPF         = aRunOfFaces->Filler;
+ 
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> TrueEdges;
+   // The section of a stretch of the crease between two touches, found along
+@@ -7445,95 +7817,26 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     // its edges, the branch along it joined across the turn; the pieces
+     // past it oriented as of the other kind.
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOtherKind;
+-    // (mitcad#7260) That of a crease that turns just past an end, in the
+-    // crease next to it.
+-    if (FadesIntoATurn(RefEdge, theRefFace1, theRefFace2, theAnalyse))
+-    {
+-      SectionOfFadingCrease(RefEdge, theRefFace1, theRefFace2, F1, F2, aCut);
+-    }
+-    if (aCut.IsEmpty())
+-    {
+-      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, aAllEdges, F1, F2, aCut, aOtherKind);
+-    }
+-    if (aCut.IsEmpty())
++    // (mitcad#7807: one found along the crease was refused above for want of a
++    // curve on a face; then no branch is cut, as where that befalls a cut one)
++    if (!isAlongRefused)
+     {
+-      DropCrossingsPastTangentEnd(RefEdge, theRefFace1, theRefFace2, TrueEdges, aAllEdges, F1, F2, aMerged, aCut,
+-                                  theAnalyse);
+-      if (aMerged.IsNull() && aCut.IsEmpty())
++      JoinCreaseAcrossInnerTangency(RefEdge, theRefFace1, theRefFace2, &aAllEdges, F1, F2, aCut, aOtherKind);
++      if (aCut.IsEmpty())
+       {
+-        // (mitcad#2462)
+-        DropBranchesAtTangentEnd(RefEdge, theRefFace1, theRefFace2, F1, F2, TrueEdges);
+-      }
+-    }
+-    // (The pieces' curves on both offset faces first: where one cannot be
+-    // built, the cut is not taken, and the branch is kept whole.)
+-    if (!aCut.IsEmpty())
+-    {
+-      const occ::handle<IntTools_Context>& aCtx = aPF.Context();
+-      for (NCollection_List<TopoDS_Shape>::Iterator aIt(aCut); aIt.More() && !aCut.IsEmpty(); aIt.Next())
+-      {
+-        const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
+-        double             aF2d, aL2d;
+-        try
+-        {
+-          OCC_CATCH_SIGNALS
+-          BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aPiece, F1, aCtx);
+-          BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aPiece, F2, aCtx);
+-        }
+-        catch (const Standard_Failure&)
+-        {
+-        }
+-        if (TracingCrease())
++        DropCrossingsPastTangentEnd(RefEdge, theRefFace1, theRefFace2, TrueEdges, aAllEdges, F1, F2, aMerged, aCut,
++                                    theAnalyse);
++        if (aMerged.IsNull() && aCut.IsEmpty())
+         {
+-          // The ends of its curves on both offset faces (which side of a
+-          // periodic face's seam they lie on).
+-          for (int aSide = 0; aSide < 2; aSide++)
+-          {
+-            const TopoDS_Face&              aOF = aSide == 0 ? F1 : F2;
+-            double                          aPF, aPL;
+-            const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(aPiece, aOF, aPF, aPL);
+-            if (aPC.IsNull())
+-            {
+-              std::fprintf(stderr, "offset crease: piece on face %d: no curve\n", aSide + 1);
+-              continue;
+-            }
+-            const gp_Pnt2d aS = aPC->Value(aPF);
+-            const gp_Pnt2d aE = aPC->Value(aPL);
+-            std::fprintf(stderr, "offset crease: piece on face %d: uv (%.6f %.6f) to (%.6f %.6f), range %.6g..%.6g\n",
+-                         aSide + 1, aS.X(), aS.Y(), aE.X(), aE.Y(), aPF, aPL);
+-          }
+-        }
+-        if (BRep_Tool::CurveOnSurface(aPiece, F1, aF2d, aL2d).IsNull()
+-            || BRep_Tool::CurveOnSurface(aPiece, F2, aF2d, aL2d).IsNull())
+-        {
+-          if (TracingCrease())
+-          {
+-            std::fprintf(stderr, "offset crease: a cut piece has no curve on a face: the cut is not taken\n");
+-          }
+-          aCut.Clear();
++          // (mitcad#2462)
++          DropBranchesAtTangentEnd(RefEdge, theRefFace1, theRefFace2, F1, F2, TrueEdges);
+         }
+       }
+     }
+-    if (!aCut.IsEmpty())
++    // (The pieces' curves on both offset faces first: where one cannot be
++    // built, the cut is not taken, and the branch is kept whole.)
++    if (!aCut.IsEmpty() && isCutTaken(aCut, aOtherKind, aPF.Context()))
+     {
+-      // The branch's edges cut at the tangencies, with their curves on both
+-      // offset faces.
+-      L1.Clear();
+-      L2.Clear();
+-      for (NCollection_List<TopoDS_Shape>::Iterator aIt(aCut); aIt.More(); aIt.Next())
+-      {
+-        const TopoDS_Edge& aPiece = TopoDS::Edge(aIt.Value());
+-        BRepLib::SameParameter(aPiece, Precision::Confusion(), true);
+-        TopAbs_Orientation aO1, aO2;
+-        OrientSection(aPiece, F1, F2, aO1, aO2);
+-        if ((Side == TopAbs_OUT) != aOtherKind.Contains(aPiece))
+-        {
+-          aO1 = TopAbs::Reverse(aO1);
+-          aO2 = TopAbs::Reverse(aO2);
+-        }
+-        L1.Append(aPiece.Oriented(aO1));
+-        L2.Append(aPiece.Oriented(aO2));
+-      }
+       return;
+     }
+     if (!aMerged.IsNull())
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index e3841cf4..c9613fea 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -26,6 +26,7 @@
+ #include <NCollection_List.hxx>
+ #include <TopAbs_State.hxx>
+ #include <Standard_Real.hxx>
++#include <Standard_Transient.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_Map.hxx>
+@@ -48,6 +49,35 @@ class BRepOffset_Tool
+ public:
+   DEFINE_STANDARD_ALLOC
+ 
++  //! The work of Inter3D for the offsets of the faces of an edge (mitcad#7807):
++  //! a test holds the pairs intersected to a number that the pairs asked for,
++  //! with a section found along the edge, do not raise.
++  struct WorkCounts
++  {
++    size_t CreasesAsked  = 0; //!< the offsets of an edge's two faces
++    size_t CreasesWalked = 0; //!< those whose faces were intersected
++    size_t PairsAsked    = 0; //!< pairs of offsets given to the pave filler by an offset
++    size_t PairsMade     = 0; //!< those intersected, the others kept from before
++  };
++
++  //! The calling thread's counts, for the caller to read and to set to zero.
++  Standard_EXPORT static WorkCounts& ThreadWorkCounts();
++
++  //! While it lives, Inter3D on this thread keeps the intersection of a pair of
++  //! faces for the next edge they share: one offset has one.
++  class PairsKept
++  {
++  public:
++    Standard_EXPORT PairsKept();
++    Standard_EXPORT ~PairsKept();
++
++    PairsKept(const PairsKept&)            = delete;
++    PairsKept& operator=(const PairsKept&) = delete;
++
++  private:
++    occ::handle<Standard_Transient> myOuter;
++  };
++
+   //! <V1> is the FirstVertex ,<V2> is the Last Vertex of <Edge>
+   //! taking account the orientation of Edge.
+   Standard_EXPORT static void EdgeVertices(const TopoDS_Edge& E,

@@ -23,7 +23,7 @@
 #      group with its count (mitcad#1015).
 #   6. The grid's Supplier filter on Acme (mitcad#1015): the groups'
 #      counts under it, the groups with none of its parts hidden, shown
-#      again with All suppliers.
+#      again with every supplier.
 #      The Standard filter (mitcad#949), on Place Component's card, where
 #      Insert leads (mitcad#6923): a socket head cap screw whose rows
 #      name their standards; Standard = DIN 912 narrows the lengths of M6 to
@@ -394,11 +394,11 @@ foreach ($group in @('Wood', 'Slot profile', 'Blocks', 'Favorites')) {
 }
 Write-Host "ok   the groups under Acme: $groupsFiltered"
 Ui-Mark
-Ui-Step 'All suppliers (Alt+R, All)'     { Ui-Key 'alt+r'; Type-Ahead 'All' }
+Ui-Step 'every supplier (Alt+R, All)'    { Ui-Key 'alt+r'; Type-Ahead 'All' }
 Ui-ExpectNew 'Part picker supplier all' 'the Supplier filter off'
 Ui-ExpectNew ', Wood (2), ' 'Wood shown again with its parts'
 Ui-Mark
-Ui-Step 'search the screw (Alt+S)'       { Ui-Key 'alt+s'; Ui-Type 'socket head' }
+Ui-Step 'search the screw (Escape, Alt+S)' { Ui-Key 'Escape'; Ui-Key 'alt+s'; Ui-Type 'socket head' }
 Ui-ExpectNew 'Library browser selected test-screws/iso4762: version ' 'the socket head cap screw'
 Ui-Mark
 Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }

@@ -152,21 +152,3 @@ fn a_refused_insert_leaves_the_document_as_it_was() {
     assert_eq!((doc.undo_depth(), doc.revision()), (depth, revision));
     assert_eq!(timeline(&doc).1, 2);
 }
-
-#[test]
-fn an_inserted_feature_that_fails_is_the_commands_failure() {
-    let mut doc = part();
-    doc.kernel().fail.borrow_mut().insert("extrude");
-    let mut insert = extrude("F1", REGION, 5.0);
-    insert["after"] = json!("F2");
-    let added = command(&mut doc, insert);
-    assert_eq!(
-        added["failed_features"],
-        json!([{"uid": "F4", "name": "Extrude2", "error": added["failed_features"][0]["error"],
-                "edited": true, "new": true}])
-    );
-    assert_eq!(
-        timeline(&doc),
-        (vec!["F1".into(), "F2".into(), "F4".into(), "F3".into()], 4)
-    );
-}

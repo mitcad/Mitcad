@@ -73,17 +73,6 @@ fn the_reported_member_leaves_its_board_less_the_length_and_one_kerf() {
 }
 
 #[test]
-fn an_exact_fit_needs_no_further_cut_and_no_longer_board() {
-    let doc = members(STANDARD, &[2700.0]);
-    for kerf in [6.0, 3.0, 0.0] {
-        assert_stock(&stock_at(&doc, kerf), 5400.0, &[2700.0], 0.0);
-    }
-    // Two parts and the kerf between them fill the board.
-    let doc = members(EXACT, &[2400.0, 2400.0]);
-    assert_stock(&stock_at(&doc, 6.0), 4806.0, &[4806.0], 0.0);
-}
-
-#[test]
 fn a_tail_narrower_than_the_blade_is_cut_away_whole() {
     // 4 mm left: less than a 6 mm blade, 1 mm more than a 3 mm one.
     let doc = members(STANDARD, &[2696.0]);

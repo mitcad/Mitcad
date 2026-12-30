@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <utility>
@@ -45,6 +46,7 @@
 #include "Command.hpp"
 #include "FlowLayout.hpp"
 #include "Icons.hpp"
+#include "PanelIcons.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
 
@@ -189,12 +191,15 @@ protected:
     const auto tickText = [&axes](double tick, double step) {
       return axes.logarithmic ? chartLogTickText(tick) : chartTickText(tick, step);
     };
+    const auto xText = [&axes, &tickText](double tick, double step) {
+      return axes.frequencies ? chartFrequencyText(tick) : tickText(tick, step);
+    };
     int labelWidth = 0;
     for (const double tick : axes.y) {
       labelWidth = std::max(labelWidth, metrics.horizontalAdvance(tickText(tick, yStep)));
     }
     const int line = metrics.height();
-    const int lastLabel = metrics.horizontalAdvance(tickText(axes.x.back(), xStep));
+    const int lastLabel = metrics.horizontalAdvance(xText(axes.x.back(), xStep));
     const QRectF plot(QPointF(labelWidth + 6, line + 6),
                       QPointF(width() - 1 - lastLabel / 2.0 - 2, height() - legendHeight() - 1 - 2 * line - 6));
     if (plot.width() < 10 || plot.height() < 10) {
@@ -205,13 +210,22 @@ protected:
     const QColor curveColor = themeColor(ColorRole::Text, palette());
     // The grid and the numbers.
     painter.setFont(font());
+    drawMap(painter, axes, plot);
+    double free = -std::numeric_limits<double>::infinity(); // the end of the last name of an axis of frequencies
     for (const double tick : axes.x) {
       const double x = chartPlace(QPointF(tick, axes.y.front()), axes, plot).x();
       painter.setPen(QPen(gridColor, 1.0));
       painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
       painter.setPen(inkColor);
-      const QString text = tickText(tick, xStep);
+      const QString text = xText(tick, xStep);
       const double half = metrics.horizontalAdvance(text) / 2.0;
+      if (axes.frequencies) {
+        // All its lines, and the names that have room.
+        if (x - half < free) {
+          continue;
+        }
+        free = x + half + 6.0;
+      }
       painter.drawText(QRectF(x - half - 2, plot.bottom() + 3, 2 * half + 4, line), Qt::AlignCenter, text);
     }
     for (const double tick : axes.y) {
@@ -252,16 +266,25 @@ protected:
     QStringList markNames;
     for (std::size_t i = 0; i < m_chart.series.size(); ++i) {
       const NoteChartSeries& series = m_chart.series[i];
+      const QPen pen = seriesPen(i, curveColor);
+      painter.setBrush(Qt::NoBrush);
+      painter.setPen(pen);
+      // What lies outside a range that is given is cut off.
+      painter.save();
+      if (m_chart.yRange.second > m_chart.yRange.first) {
+        painter.setClipRect(plot);
+      }
       QPolygonF lineOf;
       for (const QPointF& point : series.points) {
         if (std::isfinite(point.x()) && std::isfinite(point.y())) {
           lineOf << chartPlace(point, axes, plot);
+        } else if (m_chart.frequencies) {
+          painter.drawPolyline(lineOf);
+          lineOf.clear();
         }
       }
-      const QPen pen = seriesPen(i, curveColor);
-      painter.setBrush(Qt::NoBrush);
-      painter.setPen(pen);
       painter.drawPolyline(lineOf);
+      painter.restore();
       painter.setPen(QPen(curveColor, 1.5));
       for (std::size_t k = 0; k < series.marks.size(); ++k) {
         const QPointF& mark = series.marks[k];
@@ -274,7 +297,7 @@ protected:
       if (series.name.isEmpty()) {
         continue;
       }
-      const double y = height() - legendHeight() + (named + 0.5) * line + 2.0;
+      const double y = height() - legendHeight() + barHeight() + (named + 0.5) * line + 2.0;
       const double sample = 28.0;
       if (series.points.empty() && !series.marks.empty()) {
         painter.drawEllipse(QPointF(plot.left() + sample / 2.0, y), 4.0, 4.0);
@@ -304,11 +327,73 @@ protected:
   }
 
 private:
-  // The room of the curves' names under the chart, a line each.
+  // The cells of a map, each to halfway to its neighbors, and the bar of
+  // their colors under the chart (mitcad#7998).
+  void drawMap(QPainter& painter, const ChartAxes& axes, const QRectF& plot) const {
+    const NoteChartMap& map = m_chart.map;
+    if (map.isEmpty()) {
+      return;
+    }
+    const bool dark = isDarkPalette(palette());
+    const auto edges = [](const std::vector<double>& at) {
+      std::vector<double> out{at.front()};
+      for (std::size_t i = 1; i < at.size(); ++i) {
+        out.push_back((at[i - 1] + at[i]) / 2.0);
+      }
+      out.push_back(at.back());
+      return out;
+    };
+    std::vector<double> across;
+    std::vector<double> up;
+    for (const double x : map.x) {
+      across.push_back(chartPlace(QPointF(x, axes.y.front()), axes, plot).x());
+    }
+    for (const double y : map.y) {
+      up.push_back(chartPlace(QPointF(axes.x.front(), y), axes, plot).y());
+    }
+    const std::vector<double> xs = edges(across);
+    const std::vector<double> ys = edges(up);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setClipRect(plot);
+    for (std::size_t j = 0; j < map.y.size(); ++j) {
+      for (std::size_t i = 0; i < map.x.size(); ++i) {
+        const QColor color = map.color(map.values[j * map.x.size() + i], dark);
+        if (color.isValid()) {
+          painter.fillRect(QRectF(QPointF(xs[i], ys[j]), QPointF(xs[i + 1], ys[j + 1])).normalized().adjusted(0, 0, 1, 1),
+                           color);
+        }
+      }
+    }
+    painter.setClipping(false);
+    const QFontMetrics metrics(font());
+    const int line = metrics.height();
+    const double top = height() - legendHeight() + 4.0;
+    const int lowWidth = metrics.horizontalAdvance(map.lowText);
+    const int highWidth = metrics.horizontalAdvance(map.highText);
+    const QRectF bar(plot.left() + lowWidth + 6.0, top + 2.0,
+                     std::max(0.0, plot.width() - lowWidth - highWidth - 12.0), line - 4.0);
+    const int steps = std::max(1, static_cast<int>(bar.width()));
+    for (int k = 0; k < steps; ++k) {
+      const double value = map.low + (map.high - map.low) * (k + 0.5) / steps;
+      painter.fillRect(QRectF(bar.left() + k, bar.top(), 1.0, bar.height()), map.color(value, dark));
+    }
+    painter.setPen(themeColor(ColorRole::Text, palette()));
+    painter.drawText(QRectF(plot.left(), top, lowWidth + 2.0, line), Qt::AlignLeft | Qt::AlignVCenter, map.lowText);
+    painter.drawText(QRectF(bar.right() + 6.0, top, highWidth + 2.0, line), Qt::AlignLeft | Qt::AlignVCenter,
+                     map.highText);
+    painter.restore();
+  }
+
+  // The room of a map's color bar under the chart.
+  int barHeight() const { return m_chart.map.isEmpty() ? 0 : QFontMetrics(font()).height() + 6; }
+
+  // The room under the chart: a map's color bar, then the curves' names, a
+  // line each.
   int legendHeight() const {
     const auto named = std::count_if(m_chart.series.begin(), m_chart.series.end(),
                                      [](const NoteChartSeries& series) { return !series.name.isEmpty(); });
-    return named == 0 ? 0 : static_cast<int>(named) * QFontMetrics(font()).height() + 4;
+    return barHeight() + (named == 0 ? 0 : static_cast<int>(named) * QFontMetrics(font()).height() + 4);
   }
 
   QPen seriesPen(std::size_t index, const QColor& color) const {
@@ -664,7 +749,7 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
       } else {
         // A small icon on the text's line, the action its tooltip.
         button->setIcon(themeIcon(icon));
-        button->setIconSize(uiIconSize(16, 16));
+        button->setIconSize(iconSizeIn(this, 16, 16)); // a panel's note at its size (mitcad#7665)
         button->setFlat(true);
         button->setToolTip(actions.at(i));
         button->setAccessibleName(actions.at(i));

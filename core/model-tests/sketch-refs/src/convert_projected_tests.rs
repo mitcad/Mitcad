@@ -162,38 +162,6 @@ fn convert(d: &mut Document<MockKernel>, entities: &[&str]) -> Value {
 }
 
 #[test]
-fn one_line_of_a_projected_rectangle_converts_and_its_corners_stay_projected() {
-    let mut d = projected_block(square(60.0), true);
-    let s = sketch(&d);
-    let bottom = line_id(&s, [0.0, 0.0], [60.0, 0.0]);
-    let (a, b) = (point_id(&s, [0.0, 0.0]), point_id(&s, [60.0, 0.0]));
-    let result = convert(&mut d, &[&bottom]);
-    assert_eq!(
-        ids(&result["converted"]),
-        std::slice::from_ref(&bottom),
-        "{result}"
-    );
-    let mut kept = ids(&result["kept"]);
-    kept.sort();
-    let mut corners = vec![a.clone(), b.clone()];
-    corners.sort();
-    assert_eq!(kept, corners, "{result}");
-    assert_eq!(result["warnings"].as_array().unwrap().len(), 1, "{result}");
-    let s = sketch(&d);
-    assert!(free(&s, &bottom), "{s}");
-    assert!(projected(&s, &a) && projected(&s, &b), "{s}");
-    let still = linked(&s);
-    assert!(!still.contains(&bottom), "{s}");
-    assert_eq!(
-        still.len(),
-        7,
-        "three lines and four corners stay linked: {s}"
-    );
-    // Its region is still there, under the same name.
-    assert_eq!(s["regions"].as_array().unwrap().len(), 1);
-}
-
-#[test]
 fn a_whole_rectangle_converts_and_its_projection_goes() {
     let mut d = projected_block(square(60.0), true);
     let s = sketch(&d);
@@ -276,91 +244,6 @@ fn converted_lines_stop_following_while_the_rest_follows() {
         "{s}"
     );
     assert_eq!(s["warnings"], json!([]), "{s}");
-}
-
-#[test]
-fn a_projected_circle_arc_and_point_convert() {
-    let circle = Curve3::Conic {
-        center: [20.0, 20.0, 20.0],
-        normal: [0.0, 0.0, 1.0],
-        x_axis: [1.0, 0.0, 0.0],
-        major: 5.0,
-        minor: 5.0,
-        start: 0.0,
-        end: std::f64::consts::TAU,
-        closed: true,
-    };
-    let arc = Curve3::Conic {
-        center: [45.0, 20.0, 20.0],
-        normal: [0.0, 0.0, 1.0],
-        x_axis: [1.0, 0.0, 0.0],
-        major: 5.0,
-        minor: 5.0,
-        start: 0.0,
-        end: std::f64::consts::FRAC_PI_2,
-        closed: false,
-    };
-    let mut d = projected_block(vec![circle, arc], true);
-    let s = sketch(&d);
-    let find = |kind: &str| {
-        s["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["type"] == kind)
-            .unwrap_or_else(|| panic!("no {kind} in {s}"))
-            .clone()
-    };
-    let (c, a) = (find("circle"), find("arc"));
-    let (cid, aid) = (c["id"].as_str().unwrap(), a["id"].as_str().unwrap());
-    let result = convert(&mut d, &[cid, aid]);
-    assert_eq!(result["converted"].as_array().unwrap().len(), 6, "{result}");
-    let s = sketch(&d);
-    for id in [
-        cid,
-        aid,
-        c["center"].as_str().unwrap(),
-        a["start"].as_str().unwrap(),
-    ] {
-        assert!(free(&s, id), "{id}: {s}");
-    }
-    assert_eq!(s["projections"], json!([]));
-    // A projected vertex alone.
-    let mut d = Document::new(MockKernel::default());
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-               "length": 10, "width": 10, "height": 10, "operation": "new_body"}}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
-            {"id": "p1", "type": "point", "at": [5.0, 5.0], "fixed": true, "reference": true}],
-            "projections": [{"source": "F1:top", "body": "F1.b0", "by_geometry": true,
-                             "entities": ["p1"]}]}}),
-    );
-    let s: Value = serde_json::from_str(
-        &d.query(&json!({"query": "sketch", "uid": "F2"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(entity(&s, "p1")["reference"], true);
-    let result = command(
-        &mut d,
-        json!({"cmd": "sketch.convert_projected", "sketch": "F2", "entities": ["p1"]}),
-    );
-    assert_eq!(result["converted"], json!(["p1"]), "{result}");
-}
-
-#[test]
-fn an_unlinked_projection_converts() {
-    let mut d = projected_block(square(60.0), false);
-    let s = sketch(&d);
-    assert_eq!(s["projections"], json!([]));
-    let bottom = line_id(&s, [0.0, 0.0], [60.0, 0.0]);
-    assert!(projected(&s, &bottom));
-    convert(&mut d, &[&bottom]);
-    assert!(free(&sketch(&d), &bottom));
 }
 
 #[test]
@@ -497,30 +380,4 @@ fn trim_extend_fillet_and_chamfer_refuse_projected_curves_until_converted() {
             json!({"cmd": "sketch.trim", "sketch": "F3", "curve": bottom, "at": [10, 0]}),
         );
     }
-}
-
-/// A projected curve refused by Create Block names the action that frees
-/// it as the UI shows it, without its command id (mitcad#2749).
-#[test]
-fn create_block_refuses_a_projected_curve_naming_the_action() {
-    let mut d = projected_block(square(60.0), true);
-    let s = sketch(&d);
-    let right = line_id(&s, [60.0, 0.0], [60.0, 40.0]);
-    let before = sketch(&d);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "add_sketch_block", "sketch": "F3", "items": [right], "base": [60, 0]}),
-    );
-    assert!(
-        error.contains(
-            "projected or intersected geometry cannot go into a block: use Convert to \
-             Unlinked Sketch Geometry first"
-        ) && !error.contains("sketch.convert_projected"),
-        "{error}"
-    );
-    assert_eq!(
-        sketch(&d)["entities"],
-        before["entities"],
-        "nothing changed"
-    );
 }

@@ -15,6 +15,12 @@
 //! What does not fit is a warning with its places; what cannot be made is an
 //! error, and the design stays as it was.
 
+/// Edge stock, skins, joints and control surfaces on the evaluated wing.
+pub mod assembly;
+/// Their definitions, with the lightening openings'.
+pub mod built;
+/// Their values in the crate's terms.
+pub mod built_settings;
 /// The structure on the evaluated wing, without a kernel.
 pub mod fit;
 /// The ids, and what the definition names by them.
@@ -33,15 +39,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use mitcad_vec3::{cross, norm, sub};
-use mitcad_wing::Wing;
+use mitcad_wing::joints::JointPart;
 use mitcad_wing::spars::Member;
+use mitcad_wing::{Boundary, RibOrigin, Wing};
 use serde::{Deserialize, Serialize};
 
+use super::extrude::{check_profiles, profile_references, profile_regions};
 use super::mapping::map_params;
 use super::path::{self, CurvePath};
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
-    References,
+    ProfileRef, References,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -49,14 +57,20 @@ use crate::notice::NoticePlace;
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
 use crate::sweeps::PathCurve;
+use assembly::Named;
+use built::{
+    ControlDef, EdgeSectionDef, EdgeStockDef, HoleShapeDef, JointDef, LighteningDef, SkinPartDef,
+    map_controls, map_edges, map_joints, map_lightening, map_skins,
+};
+use built_settings::outline_of;
 use fit::{Fit, STOPPED, Structure};
 use parts::{
     RibGroupDef, RibOverrideDef, SkinAllowance, SourceUse, SparDef, SparPathDef, StructureOutput,
     StructureSides, map_overrides, map_ribs, map_skin, map_spars,
 };
-use record::{PartKind, PathRecord, StructurePart, WingStructureRecord};
+use record::{PartKind, PartSide, PathRecord, StockForm, StructurePart, WingStructureRecord};
 use settings::Settings;
-use solids::{Joined, Maker, mirrored_path};
+use solids::{Joined, Maker, Tools, mirrored_path};
 use source::{Site, Source};
 
 /// How far the line through the points of a spar's own path is from its
@@ -100,6 +114,20 @@ pub struct WingStructureDef<P = ParamId> {
     pub minimum_material: Option<P>,
     #[serde(default, skip_serializing_if = "StructureOutput::is_bodies")]
     pub output: StructureOutput,
+    /// Leading and trailing edge stock.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<EdgeStockDef<P>>,
+    /// Sheeting, D-boxes and hollow shells; `skin` only keeps room.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub skins: Vec<SkinPartDef<P>>,
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub lightening: Vec<LighteningDef<P>>,
+    /// Where the wing comes apart.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<JointDef<P>>,
+    /// Ailerons and flaps.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<ControlDef<P>>,
 }
 
 impl<P> WingStructureDef<P> {
@@ -118,7 +146,25 @@ impl<P> WingStructureDef<P> {
             spars: with(map_spars),
             minimum_material: option,
             output: copy,
+            edges: with(map_edges),
+            skins: with(map_skins),
+            lightening: with(map_lightening),
+            joints: with(map_joints),
+            controls: with(map_controls),
         }
+    }
+
+    /// The profiles of sketches that edge stock and openings have.
+    pub fn sketch_profiles(&self) -> impl Iterator<Item = &ProfileRef> {
+        let sections = self.edges.iter().filter_map(|edge| match &edge.section {
+            EdgeSectionDef::Sketch { profile } => Some(profile),
+            _ => None,
+        });
+        let openings = self.lightening.iter().filter_map(|one| match &one.shape {
+            HoleShapeDef::Sketch { profile } => Some(profile),
+            _ => None,
+        });
+        sections.chain(openings)
     }
 
     /// The spars' own paths, with the spar's number.
@@ -146,6 +192,9 @@ impl FeatureInfo for WingStructureDef {
         for (_, path) in self.custom_paths() {
             path.add_references(&mut references);
         }
+        for profile in self.sketch_profiles() {
+            profile_references(std::slice::from_ref(profile), &mut references);
+        }
         references
     }
 
@@ -158,16 +207,30 @@ impl FeatureInfo for WingStructureDef {
         for (_, path) in self.custom_paths() {
             path.check(ctx)?;
         }
+        for profile in self.sketch_profiles() {
+            if profile.link.is_some() {
+                return Err(
+                    "a section or an opening of a wing structure is drawn in a sketch of the \
+                     wing's own component: choose one"
+                        .to_owned(),
+                );
+            }
+            check_profiles(ctx, std::slice::from_ref(profile))?;
+        }
         Ok(())
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         let values = self.map_params(&mut |_, id| Ok::<f64, String>(value(*id)))?;
         // The wing's own panels are `DocState::settle_structure`'s; the
-        // paths have no points before they are evaluated.
-        Settings::new(&values, &ids::named_panels(&values), &mut |_, _| {
-            Ok(Vec::new())
-        })?;
+        // paths have no points and the profiles no outline before they are
+        // evaluated.
+        Settings::new(
+            &values,
+            &ids::named_panels(&values),
+            &mut |_, _| Ok(Vec::new()),
+            &mut |_| Ok(Vec::new()),
+        )?;
         Ok(())
     }
 
@@ -312,12 +375,20 @@ impl<K: Kernel> Evaluate<K> for WingStructureDef {
             let curves = path.resolve(ctx)?;
             paths.insert(spar, SparCurve::new(&source.frame, path, curves));
         }
-        let settings = Settings::new(&values, &source.panels, &mut |spar, _| {
-            paths
-                .get(&spar)
-                .map(|path| path.record.points.clone())
-                .ok_or_else(|| "a spar's own path is not there".to_owned())
-        })?;
+        let settings = Settings::new(
+            &values,
+            &source.panels,
+            &mut |spar, _| {
+                paths
+                    .get(&spar)
+                    .map(|path| path.record.points.clone())
+                    .ok_or_else(|| "a spar's own path is not there".to_owned())
+            },
+            &mut |profile| {
+                let (_, regions) = profile_regions(ctx, std::slice::from_ref(profile))?;
+                outline_of(&regions)
+            },
+        )?;
         let wing = fit::evaluated(&source.spec)?;
         let kernel = ctx.kernel;
         let halves: Vec<_> = source.sides.iter().map(|side| side.half).collect();
@@ -335,12 +406,13 @@ impl<K: Kernel> Evaluate<K> for WingStructureDef {
                     against: side.against,
                 },
             };
-            self.half(&maker, &wing, half, &paths, &mut made)?;
+            let shapes = self.half(&maker, &wing, half, (&settings, &paths), &mut made)?;
+            self.others(&maker, &wing, half, (&settings, &shapes), &mut made)?;
         }
         if made.is_empty() {
             return Err(
-                "the wing structure has no ribs and no spars: add a rib or a spar, or leave \
-                 fewer ribs out"
+                "the wing structure has no parts: add a rib, a spar, a skin or edge stock, or \
+                 leave fewer ribs out"
                     .to_owned(),
             );
         }
@@ -403,27 +475,26 @@ impl WingStructureDef {
         }
     }
 
-    /// The solids of one half: its ribs from the root, then its spars.
+    /// The solids of one half: its ribs from the root, then its spars. What
+    /// the other parts need of them is given back.
     fn half<K: Kernel>(
         &self,
         maker: &Maker<'_, K>,
         wing: &Wing,
         half: &Fit,
-        paths: &BTreeMap<u32, SparCurve>,
+        (settings, paths): (&Settings, &BTreeMap<u32, SparCurve>),
         made: &mut Vec<Made<K::Shape>>,
-    ) -> Result<(), String> {
-        let stopped = || {
-            if maker.kernel.stop_requested() {
-                Err(STOPPED.to_owned())
-            } else {
-                Ok(())
-            }
-        };
+    ) -> Result<Tools<K::Shape>, String> {
+        let tools = maker.tools(half)?;
         for rib in &half.ribs {
-            stopped()?;
+            stopped(maker)?;
+            let boundary = matches!(
+                rib.place.key.origin,
+                RibOrigin::Boundary(Boundary::Root | Boundary::Tip)
+            );
             made.push(Made {
                 shape: maker
-                    .rib(wing, rib)
+                    .rib_with_seats(wing, rib, (half, settings, &tools))
                     .map_err(|e| format!("{}: {e}", rib.name))?,
                 part: StructurePart {
                     body: BodyUid::new(maker.feature, rib.place.body),
@@ -432,20 +503,31 @@ impl WingStructureDef {
                     name: rib.name.clone(),
                     material: rib.material.clone(),
                     thickness: Some(rib.seat.thickness),
+                    panel: wing
+                        .panels()
+                        .get(rib.place.panel)
+                        .filter(|_| !boundary)
+                        .map(|panel| panel.number),
+                    mirrored: half.half.mirrored,
+                    side: maker.site.side(rib.seat.shared),
+                    section: half.section(rib.seat.at[2]),
+                    stock: Some(rib.stock.clone()),
                 },
             });
         }
         for spar in &half.spars {
-            stopped()?;
+            stopped(maker)?;
             let member = &spar.member;
             let path = paths
                 .get(&member.spar)
                 .filter(|_| member.swept)
                 .map(|path| path.on(&maker.site.root, maker.site.against))
                 .transpose()?;
+            let [from, to] = member.span();
             made.push(Made {
                 shape: maker
                     .member(member, spar.body, path.as_deref())
+                    .and_then(|shape| maker.spar_with_recesses(shape, member, &tools))
                     .map_err(|e| format!("{}: {e}", spar.name))?,
                 part: StructurePart {
                     body: BodyUid::new(maker.feature, spar.body),
@@ -454,9 +536,114 @@ impl WingStructureDef {
                     name: spar.name.clone(),
                     material: spar.material.clone(),
                     thickness: None,
+                    panel: (member.panel != 0).then_some(member.panel),
+                    mirrored: half.half.mirrored,
+                    side: maker.site.side(false),
+                    section: half.section(0.5 * (from + to)),
+                    stock: Some(spar.stock.clone()),
                 },
             });
         }
+        Ok(tools)
+    }
+
+    /// The solids of one half that are neither ribs nor spars.
+    fn others<K: Kernel>(
+        &self,
+        maker: &Maker<'_, K>,
+        wing: &Wing,
+        half: &Fit,
+        (settings, tools): (&Settings, &Tools<K::Shape>),
+        made: &mut Vec<Made<K::Shape>>,
+    ) -> Result<(), String> {
+        let with = (half, settings, tools);
+        let part = |kind: PartKind, named: &Named, panel: Option<u32>, middle: f64| StructurePart {
+            body: BodyUid::new(maker.feature, named.body),
+            kind,
+            key: named.key.clone(),
+            name: named.name.clone(),
+            material: named.material.clone(),
+            thickness: named
+                .stock
+                .thickness
+                .filter(|_| named.stock.form == StockForm::Sheet),
+            panel,
+            mirrored: half.half.mirrored,
+            side: maker.site.side(false),
+            section: half.section(middle),
+            stock: Some(named.stock.clone()),
+        };
+        for one in &half.parts.edges {
+            stopped(maker)?;
+            let piece = &one.piece;
+            let section = settings.built.sections.get(&piece.edge).map(Vec::as_slice);
+            let shape = maker
+                .edge(wing, one, section, with)
+                .map_err(|e| format!("{}: {e}", one.named.name))?;
+            let middle = 0.5 * (piece.from + piece.to);
+            made.extend(shape.map(|shape| Made {
+                part: part(PartKind::Edge, &one.named, Some(piece.panel), middle),
+                shape,
+            }));
+        }
+        for one in &half.parts.skins {
+            stopped(maker)?;
+            let piece = &one.piece;
+            let shape = maker
+                .skin(one, with)
+                .map_err(|e| format!("{}: {e}", one.named.name))?;
+            let middle = 0.5 * (piece.from + piece.to);
+            made.extend(shape.map(|shape| Made {
+                part: part(PartKind::Skin, &one.named, Some(piece.panel), middle),
+                shape,
+            }));
+        }
+        for one in &half.parts.joint_bodies {
+            stopped(maker)?;
+            let mut part = part(PartKind::Joint, &one.named, None, one.member.span()[0]);
+            let joint = half.parts.joints.iter().find(|j| j.number == one.joint);
+            let through = matches!(one.part, JointPart::Joiner | JointPart::Pin(_));
+            part.side = maker
+                .site
+                .side(through && joint.is_some_and(|joint| joint.shared));
+            made.push(Made {
+                shape: maker
+                    .member(&one.member, one.named.body, None)
+                    .map_err(|e| format!("{}: {e}", one.named.name))?,
+                part,
+            });
+        }
+        for one in &half.parts.controls {
+            stopped(maker)?;
+            let control = &one.control;
+            let middle = 0.5 * (control.span[0] + control.span[1]);
+            made.push(Made {
+                shape: maker
+                    .control(one)
+                    .map_err(|e| format!("{}: {e}", one.named.name))?,
+                part: part(PartKind::Control, &one.named, Some(control.panel), middle),
+            });
+            for (hinge, names) in control.hinges.iter().zip(&one.hinges) {
+                let shapes = maker
+                    .hinge(one, hinge, [0, 1, 2].map(|i: usize| names[i].body))
+                    .map_err(|e| format!("{}: {e}", names[0].name))?;
+                for (shape, named) in shapes.into_iter().zip(names) {
+                    made.push(Made {
+                        part: part(PartKind::Hinge, named, Some(control.panel), hinge.at[2]),
+                        shape,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Gives up when nobody wants the result any more.
+fn stopped<K: Kernel>(maker: &Maker<'_, K>) -> Result<(), String> {
+    if maker.kernel.stop_requested() {
+        Err(STOPPED.to_owned())
+    } else {
         Ok(())
     }
 }
@@ -464,14 +651,45 @@ impl WingStructureDef {
 /// What several joined parts are called.
 const JOINED_NAME: &str = "Ribs and Spars";
 
-/// The parts made one where they touch.
+/// The parts made one where they touch, each piece the wing comes apart into
+/// by itself. What moves or comes off stays a body of its own.
 fn joined<K: Kernel>(
     maker: &Maker<'_, K>,
     made: Vec<Made<K::Shape>>,
 ) -> Result<Vec<Made<K::Shape>>, String> {
+    let mut apart = Vec::new();
+    let mut sections: BTreeMap<u32, Vec<Made<K::Shape>>> = BTreeMap::new();
+    for one in made {
+        if one.part.kind.apart() {
+            apart.push(one);
+        } else {
+            sections.entry(one.part.section).or_default().push(one);
+        }
+    }
+    let several = sections.len() > 1;
+    let mut out = Vec::new();
+    for (i, (_, section)) in sections.into_iter().enumerate() {
+        let mut solids = joined_section(maker, section, i == 0)?;
+        if several {
+            for one in &mut solids {
+                one.part.name = format!("{} (section {})", one.part.name, i + 1);
+            }
+        }
+        out.extend(solids);
+    }
+    out.extend(apart);
+    Ok(out)
+}
+
+/// `first`: its first solid is the structure's one body.
+fn joined_section<K: Kernel>(
+    maker: &Maker<'_, K>,
+    made: Vec<Made<K::Shape>>,
+    first: bool,
+) -> Result<Vec<Made<K::Shape>>, String> {
     let (parts, shapes): (Vec<StructurePart>, Vec<K::Shape>) =
         made.into_iter().map(|one| (one.part, one.shape)).unzip();
-    let solids = maker.joined(&shapes)?;
+    let solids = maker.joined(&shapes, first)?;
     let several = solids.iter().filter(|solid| solid.parts.len() > 1).count() > 1;
     let mut count = 0;
     solids
@@ -510,6 +728,15 @@ fn joined<K: Kernel>(
                     name,
                     material: first.material.clone().filter(|_| materials.len() == 1),
                     thickness: first.thickness.filter(|_| own.len() == 1),
+                    panel: first.panel.filter(|_| own.len() == 1),
+                    mirrored: own.iter().all(|part| part.mirrored),
+                    side: if own.iter().all(|part| part.side == first.side) {
+                        first.side
+                    } else {
+                        PartSide::Both
+                    },
+                    section: first.section,
+                    stock: first.stock.clone().filter(|_| own.len() == 1),
                 },
                 shape,
             })

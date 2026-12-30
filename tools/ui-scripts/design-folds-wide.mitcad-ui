@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# The History list's width after a restart with only the Browser collapsed
+# (mitcad#7577, GitHub mitcad/Mitcad#2049), the start after
+# design-folds-restart.mitcad-ui, with wide.mitcad open and the Rows
+# background. MITCAD_TEST_LIST_WIDTH: the list's width as MitCad ended.
+#   1. Before either card is touched the list and the collapsed Browser are
+#      as wide as they were, also after more layouts (the window resized).
+#   2. The Browser opened: neither card changes its width.
+# Run by tools/ui-design-folds-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1260 960
+wait-idle
+
+# 1. As left.
+expect-ever '^Browser background: rows$'
+expect-ever '^Browser card: collapsed \(remembered\)$' 30
+expect-never '^Timeline card: collapsed'
+expect-ever '^History list: Base, ' 30
+mark
+window-resize 1260 900
+wait-idle
+window-resize 1260 960
+wait-idle
+wait-log '^Floating cards: .*browserDock -?[0-9]+,-?[0-9]+ ${MITCAD_TEST_LIST_WIDTH}x.*timelineDock -?[0-9]+,-?[0-9]+ ${MITCAD_TEST_LIST_WIDTH}x'
+expect-no-log '^Floating cards: .*(browserDock|timelineDock) -?[0-9]+,-?[0-9]+ (?!${MITCAD_TEST_LIST_WIDTH}x)'
+
+# 2. The Browser opened.
+mark
+collapse-card browserDock false
+wait-log '^Browser card: expanded, remembered$'
+wait-log '^Browser Root/Bracket-for-the-left-side-motor-unit:1/Bodies at '
+wait-idle
+expect-log '^Floating cards: .*browserDock -?[0-9]+,-?[0-9]+ ${MITCAD_TEST_LIST_WIDTH}x.*timelineDock -?[0-9]+,-?[0-9]+ ${MITCAD_TEST_LIST_WIDTH}x'
+expect-no-log '^Floating cards: .*(browserDock|timelineDock) -?[0-9]+,-?[0-9]+ (?!${MITCAD_TEST_LIST_WIDTH}x)'
+expect-never 'Recompute failed|TestDriver: FAIL'

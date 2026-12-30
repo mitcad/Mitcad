@@ -19,11 +19,8 @@
 #      Monochrome, OK: one undo step.
 #   7. pdfadjust again, cancelled at once: no undo step.
 #   8. -qselect typed: the command line's steps, no dialog.
-# Run by tools/ui-windows-drafting-dialogs-test.ps1 (Windows),
-# tools/ui-drafting-dialogs-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-dialogs-test.sh (macOS); in both themes, for the
-# pictures, by tools/ui-windows-drafting-look-test.ps1 (so the script sets
-# no color scheme of its own).
+# Run by tools/ui-drafting-dialogs-test.sh (Linux, hidden Xvfb; the script
+# sets no color scheme of its own).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

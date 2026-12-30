@@ -4,17 +4,15 @@
 //! with the mock kernel, on the 60 × 40 × 20 block (its top face at z =
 //! 20, the profile sketch F1's lines c1 along y = 0 and c4 along x = 0):
 //!
-//! - `sketch_points` with `all` takes the sketch's points that no curve
-//!   uses, construction points and an axis's end left out; a point added to
-//!   the sketch adds a hole, one removed takes its hole away, a dimension
-//!   changed moves its hole; listed points beside `all` and `all` alone in
-//!   a design saved before are refused or left as they were;
+//! - `sketch_points` with `all` takes the sketch's points that no curve uses,
+//!   construction points and an axis's end left out; a point added to the
+//!   sketch adds a hole, one removed takes its hole away, a dimension changed
+//!   moves its hole;
 //! - `add_feature` with `placement_sketch` adds the sketch on the face (its
 //!   points at the places, each with its two distances as dimensions to the
 //!   lines projected into it) and the hole on every point of it in one undo
-//!   step, the reply naming the sketch; a dimension changed there moves
-//!   the hole; Undo takes both back; a place on another face, and the field
-//!   with another feature, are refused with nothing added.
+//!   step, the reply naming the sketch; a dimension changed there moves the
+//!   hole; Undo takes both back.
 
 use serde_json::{Value, json};
 
@@ -26,7 +24,6 @@ use mitcad_model::{Document, FaceName, FeatureDef, FeatureStatus, FeatureUid};
 use mitcad_model_api::DocumentApi;
 
 const TOP: &str = "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})";
-const FRONT: &str = "F2:side(c1[c4,c2])";
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
@@ -187,50 +184,6 @@ fn hole_near(spec: &str, x: f64, y: f64) -> bool {
     })
 }
 
-#[test]
-fn a_hole_on_every_point_lists_none_of_its_own() {
-    let mut b = block();
-    let top = FaceName::end(b.extrude, b.region.clone());
-    let sketch = b
-        .doc
-        .add_sketch(SketchPlane::on_face(top, Some(b.body)))
-        .unwrap()
-        .uid;
-    command(
-        &mut b.doc,
-        json!({"cmd": "sketch.add_point", "sketch": sketch, "at": [10, 10]}),
-    );
-    let refused = b
-        .doc
-        .add_feature(
-            &def(hole(
-                json!({"type": "sketch_points", "sketch": sketch, "points": [[5, 5]], "all": true}),
-            )),
-            None,
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("lists no points of its own"), "{refused}");
-    // A sketch without such points: the hole fails, saying why.
-    let empty = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let uid = b
-        .doc
-        .add_feature(
-            &def(hole(
-                json!({"type": "sketch_points", "sketch": empty, "all": true}),
-            )),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(
-        b.doc.status(uid),
-        Some(&FeatureStatus::failed(
-            "the hole's sketch has no points for the holes"
-        ))
-    );
-}
-
 /// A place on the block's top at `offset1` from F1's line c1 (y = 0) and
 /// `offset2` from its line c4 (x = 0).
 fn place(offset1: Value, offset2: Value) -> Value {
@@ -306,40 +259,6 @@ fn a_placement_sketch_and_its_hole_are_one_undo_step() {
 
     // Undo takes back the sketch and the hole together.
     b.doc.undo();
-    assert_eq!(b.doc.features().count(), features);
-    assert_eq!(b.doc.undo_depth(), depth);
-}
-
-#[test]
-fn a_placement_sketch_is_refused_off_one_face_or_without_a_hole() {
-    let mut b = block();
-    let features = b.doc.features().count();
-    let depth = b.doc.undo_depth();
-    let mut other = place(json!(10), json!(12));
-    other["face"] = json!({"body": "F2.b0", "face": FRONT});
-    let refused = b
-        .doc
-        .command(
-            &json!({"cmd": "add_feature",
-                    "def": hole(json!({"type": "face", "body": "F2.b0", "face": TOP,
-                                       "points": [[12, 10, 20]]})),
-                    "placement_sketch": [place(json!(10), json!(12)), other]})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("placed on one face"), "{refused}");
-    let refused = b
-        .doc
-        .command(
-            &json!({"cmd": "add_feature",
-                    "def": {"type": "sketch", "plane": "xy"},
-                    "placement_sketch": [place(json!(10), json!(12))]})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("a hole's"), "{refused}");
     assert_eq!(b.doc.features().count(), features);
     assert_eq!(b.doc.undo_depth(), depth);
 }

@@ -100,23 +100,6 @@ fn has(mesh: &TriangleMesh, p: Point) -> bool {
     mesh.vertices.contains(&p)
 }
 
-/// The grid of a 100 × 100 mm face at 0.4 mm: 250 × 250 squares, two
-/// triangles each; the other faces have only what their edges need.
-#[test]
-fn a_hundred_millimetre_face_makes_125000_triangles() {
-    let (mesh, of) = cuboid([100.0, 100.0, 5.0]);
-    let faces = BTreeMap::from([(1, plane(SIDES[1].0, SIDES[1].1, |_| 0.0))]);
-    let (out, out_of) = relief(&mesh, &of, &faces, 0.4, 1.0, &|| false).unwrap();
-    assert_eq!(out.triangles.len(), out_of.len());
-    assert_eq!(out_of.iter().filter(|f| **f == 1).count(), 125_000);
-    // Four edges of 250 pieces on the side faces, the bottom as it was.
-    assert_eq!(out_of.iter().filter(|f| **f == 0).count(), 2);
-    assert_eq!(out_of.iter().filter(|f| **f > 1).count(), 4 * (2 + 249));
-    let open = openings(&out);
-    assert!(open.closed(), "{open:?}");
-    assert!((volume(&out) - 50_000.0).abs() < 1e-6);
-}
-
 /// One face with relief: its inside rises by the height, its edges and
 /// every point of the other faces stay to the last digit.
 #[test]

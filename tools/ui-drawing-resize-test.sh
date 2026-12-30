@@ -7,13 +7,13 @@
 # check-all sources: tools/ui-scripts/drawing-resize.mitcad-ui tools/ui-scripts/drawing-blank-sheet.json
 # The window resized while a drawing is open (mitcad#6380) through the real
 # UI, the shared input script tools/ui-scripts/drawing-resize.mitcad-ui
-# (also run by tools/ui-windows-drawing-resize-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/drawing-blank-sheet.json), in the
-# Floating and the Docked layout, whose rows and docks place the view's
-# controls in ways of their own: none of the orientation cube's controls
-# comes above the drawing while the window is resized, maximized and
-# restored, the version watermark stays above the sheet, the controls work
-# after Close Drawing, and a drawing made from the Start page opens.
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/drawing-blank-sheet.json), in the Floating and the Docked
+# layout, whose rows and docks place the view's controls in ways of their own:
+# none of the orientation cube's controls comes above the drawing while the
+# window is resized, maximized and restored, the version watermark stays above
+# the sheet, the controls work after Close Drawing, and a drawing made from the
+# Start page opens.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-resize-test.sh
@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-resize.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-resize.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-resize.mitcad-ui
 "$cli" run "$here/ui-scripts/drawing-blank-sheet.json" --save "$work/resize.mitcad" || exit 1

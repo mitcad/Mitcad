@@ -453,6 +453,11 @@ function Ui-Init([string]$App, [string]$Out, [string]$QtBin = '', [hashtable]$Sh
     if (-not $groups.Contains($group)) { $groups[$group] = @() }
     $groups[$group] = @($groups[$group]) + "$key=$($entry.Value)"
   }
+  # The CAM panels in one long list, as the tests were written, and a new
+  # profile's own Ctrl+Tab order, which it is given as long as it is empty:
+  # as ui_start_app in tools/ui-test-lib.sh.
+  if (-not $groups.Contains('panelTabs')) { $groups['panelTabs'] = @('on=false') }
+  if ($Shortcuts.Count -eq 0) { $groups['documents'] = @('designSwitchOrder=recent') }
   $ini = @(foreach ($group in $groups.Keys) { "[$group]"; $groups[$group] })
   Set-Content -Encoding ascii (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini') $ini
   # Autosave's recovery folder of the test's own: a killed app leaves its
@@ -462,6 +467,9 @@ function Ui-Init([string]$App, [string]$Out, [string]$QtBin = '', [hashtable]$Sh
   # The store of computed results of the test's own (P7d), empty at the start.
   $script:UiResults = Join-Path $script:UiOut 'results'
   Remove-Item -Recurse -Force $script:UiResults -ErrorAction SilentlyContinue
+  # Component libraries of the test's own (mitcad#7812), none at the start.
+  $script:UiLibraries = Join-Path $script:UiOut 'libraries'
+  Remove-Item -Recurse -Force $script:UiLibraries -ErrorAction SilentlyContinue
   # Versions' previews of the test's own (P12e), not the user's local data.
   $script:UiThumbnails = Join-Path $script:UiOut 'thumbnails'
   Remove-Item -Recurse -Force $script:UiThumbnails -ErrorAction SilentlyContinue
@@ -536,8 +544,7 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # as before mitcad#3593: a drop-down's list closes as soon as it opens in
   # session 0. The Linux tests keep the wheel from choosing and check it
   # (tools/ui-extrude-curved-profile-test.sh).
-  # A test of the product's rule sets $script:UiWheelScrolls first
-  # (tools/ui-windows-preferences-wheel-test.ps1).
+  # A test of the product's rule sets $script:UiWheelScrolls first.
   if ($script:UiWheelScrolls) { Remove-Item Env:MITCAD_TEST_WHEEL_CHOOSES -ErrorAction SilentlyContinue }
   else { $env:MITCAD_TEST_WHEEL_CHOOSES = '1' }
   # Settings in an INI file of the test's own, not the user's registry.
@@ -579,6 +586,9 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # the Linux tests: the tests read English texts. A test of the language
   # passes --language, which comes first.
   $env:MITCAD_LANGUAGE = 'en'
+  # The component picker's Standards filter starts on All whatever the VM's
+  # country (mitcad#7833), as in the Linux tests.
+  if (-not $env:MITCAD_STANDARDS_REGION) { $env:MITCAD_STANDARDS_REGION = 'all' }
   # A test with a recovery folder of its own sets $script:UiAutosave (or
   # $script:UiThumbnails below) after Ui-Init: a variable this function sets
   # whatever it was is written over (mitcad#6347; checked by
@@ -586,6 +596,11 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   $env:MITCAD_AUTOSAVE_DIR = $script:UiAutosave
   # Crash reports of the test's own (mitcad#62): none offered from the user's.
   $env:MITCAD_CRASH_DIR = Join-Path $script:UiOut 'crashes'
+  # Session logs of the test's own (mitcad#7812): in the user's folder they
+  # would push the user's own out. A test of the logs sets its folder first.
+  if (-not $env:MITCAD_DEBUG_LOG_DIR) { $env:MITCAD_DEBUG_LOG_DIR = Join-Path $script:UiOut 'session-logs' }
+  # Its libraries too, unless the test has a folder with some.
+  if (-not $env:MITCAD_LIBRARIES_DIR) { $env:MITCAD_LIBRARIES_DIR = $script:UiLibraries }
   # A picture of the screen at a failed test driver step (mitcad#5742) or
   # at a failure of the test's own (Ui-FailurePicture):
   # screen.fail-<script line>.png in the test's output folder.
@@ -600,25 +615,7 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   $options = @()
   if (-not $NativeDialogs) { $options += '--no-native-dialogs' }
   if (-not $Recovery) { $options += '--no-recovery' }
-  # A look review's run (tools/ui-windows-drafting-look-test.ps1,
-  # mitcad#5347): the layout and the theme it asks for, the toolbar as it
-  # is by default (its labels), and the pictures of the `look` steps.
-  if ($env:MITCAD_TEST_LOOK_THEME -and (Test-Path (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'))) {
-    $iniFile = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
-    if (-not (Select-String -Path $iniFile -Pattern '^\[appearance\]' -Quiet)) {
-      Add-Content -Encoding ascii $iniFile @('[appearance]', "theme=$($env:MITCAD_TEST_LOOK_THEME)")
-    }
-    # A test whose ink checks read black ink on white (drafting-images'
-    # image and PDF page, black by their files): the Model tab's drawing
-    # area white whatever the theme (Preferences > Display's choice).
-    if ($env:MITCAD_TEST_LOOK_MODEL_BACKGROUND -and
-        -not (Select-String -Path $iniFile -Pattern '^\[drafting\]' -Quiet)) {
-      Add-Content -Encoding ascii $iniFile @('[drafting]', "background\model=$($env:MITCAD_TEST_LOOK_MODEL_BACKGROUND)")
-    }
-  }
-  if ($env:MITCAD_TEST_LOOK_CHROME -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
-    $options += "--chrome=$($env:MITCAD_TEST_LOOK_CHROME)"
-  } elseif ($Docked -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
+  if ($Docked -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
     $options += '--chrome=docked'
     Ui-IconsOnly
   }
@@ -1296,11 +1293,6 @@ function Ui-ViewAt([double]$Px, [double]$Py) {
   return @($x, $y)
 }
 
-function Ui-ViewClick([double]$Px, [double]$Py, [int]$Button = 1) {
-  $at = Ui-ViewAt $Px $Py
-  Ui-Click $at[0] $at[1] $Button
-}
-
 # Ui-PlaceLine "text": the last line about "<text>": the one that gives its
 # place ("<text> at x,y") or the one that says the thing left it ("<text>
 # out of sight": a row of the browser scrolled away, folded or gone,
@@ -1936,23 +1928,6 @@ function Ui-ExpectVolume([string]$Pattern, [double]$Expected, [string]$Descripti
   Write-Host "ok   ${Description}: $v mm3"
 }
 
-# Places a part that waits for a pick (mitcad#656: Pulley, Gear, Bearing)
-# on the XY plane at the origin: a click on the plane while Place On takes
-# picks, then both distances 0 in the panel.
-function Ui-PlaceOnXy([string]$Command) {
-  Ui-ShowOrigin
-  Ui-Mark
-  Ui-Step 'Place On: the XY plane' { Ui-ClickLogged 'Datum xy' }
-  Ui-ExpectNew "Place ${Command}: face plane xy, " 'placed on the XY plane' 30
-  $first = "Panel $Command input at_offset1"
-  $second = "Panel $Command input at_offset2"
-  Ui-Step 'Distance 1: 0' { Ui-TypeIn $first '0' }
-  Ui-Step 'Distance 2: 0' { Ui-TypeIn $second '0' }
-  Ui-ExpectNew "$Command Distance 1: 0 = 0 mm" 'Distance 1 typed' 30
-  Ui-ExpectNew "$Command Distance 2: 0 = 0 mm" 'Distance 2 typed' 30
-  Ui-ExpectNew "Preview ${Command}: ok" 'previewed at the origin' 30
-}
-
 # Ui-QuickAccessPlace "description" "line": in a "Floating cards: " or
 # "Docked top bar: " line, the title row's one
 # left group (titleQuickAccess, mitcad#2129) is there at the row's left
@@ -2044,11 +2019,4 @@ function Ui-SheetClick([double]$X, [double]$Y) {
   $at = Ui-SheetAt $X $Y
   [UiInput]::Button($script:UiWindow, $b[1], $at[0], $at[1], 0)
   Ui-Sync
-}
-
-# Ui-SheetFrom x y dx dy: the window point dx, dy sheet mm (y up) from a
-# window point (a logged place's).
-function Ui-SheetFrom([double]$X, [double]$Y, [double]$Dx, [double]$Dy) {
-  $p = Ui-SheetPlace
-  return @([int][Math]::Round($X + $Dx * $p[2]), [int][Math]::Round($Y - $Dy * $p[2]))
 }

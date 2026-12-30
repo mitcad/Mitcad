@@ -1121,6 +1121,34 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
         if let Some(name) = &command.drawing
             && self.find_drawing(name)?.cut_sheet.is_some()
         {
+            // A saw plan's pages are a PDF, or an SVG file each.
+            let drawing = self.find_drawing(name)?;
+            if drawing.cut_sheet.as_ref().is_some_and(|c| c.saw.is_some()) {
+                let format = command.format.clone().or_else(|| {
+                    std::path::Path::new(&command.path)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(str::to_owned)
+                });
+                let svg = match format.as_deref().and_then(Format::of) {
+                    Some(Format::Pdf) => false,
+                    Some(Format::Svg) => true,
+                    _ => {
+                        return Err(ApiError(format!(
+                            "{} is a saw plan: it is written as PDF or SVG",
+                            drawing.name
+                        )));
+                    }
+                };
+                return super::cut_sheets::saw::export(
+                    self,
+                    drawing,
+                    command.sheet,
+                    &command.path,
+                    svg,
+                    &check,
+                );
+            }
             if command.sheet.is_some_and(|s| s > 0) {
                 return Err(ApiError(format!("{name} has one sheet")));
             }
@@ -1396,7 +1424,7 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
 }
 
 /// `part.svg` as `part-2.svg`.
-fn numbered(path: &str, n: usize) -> String {
+pub(crate) fn numbered(path: &str, n: usize) -> String {
     let p = std::path::Path::new(path);
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("drawing");
     let name = match p.extension().and_then(|e| e.to_str()) {

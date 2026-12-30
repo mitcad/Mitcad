@@ -6,4 +6,4 @@
 # Run by tools/ui-language-test.sh (Linux).
 expect-ever '^Language: en [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser Saw CNC Manage

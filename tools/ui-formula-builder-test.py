@@ -13,6 +13,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import run_gui
 from ui_design_locks import fresh_folder, leave_stopped_run_lock
+from ui_own_folders import own_folders
 
 
 def main():
@@ -38,6 +39,7 @@ def main():
             env = dict(environment)
             for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
                 env["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
+            own_folders(env, temporary, out)
             env.update(MITCAD_TEST_INPUT=str(Path(__file__).with_name("ui-scripts") / "formula-builder.mitcad-ui"),
                        MITCAD_RESULT_STORE="off",
                        MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1",

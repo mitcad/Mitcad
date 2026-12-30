@@ -364,7 +364,7 @@ fn render_tool() -> Value {
             "document": document,
             "view": {"type": ["string", "object"], "description": "A view name (home, iso, front, back, left, right, top, bottom, or a named view of the design), {\"azimuth\": deg, \"elevation\": deg} (azimuth about Z from the front, 90 from the right), or a camera {\"eye\": [x,y,z], \"target\": [x,y,z], \"up\": [x,y,z]} in mm with optional height, fov and projection, as the result's camera gives it. Default home"},
             "projection": {"type": "string", "enum": ["perspective", "orthographic"], "description": "Default: the view's own, else perspective"},
-            "fit": {"type": ["string", "array", "object"], "description": "\"all\": the bodies drawn (the default for a view name or angles; a camera stays as given unless fit is given); a list of body, feature, component or occurrence ids or body names; or a box {\"min\": [x,y,z], \"max\": [x,y,z]} in mm", "items": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS}, "minItems": 1, "maxItems": 10000},
+            "fit": {"type": ["string", "array", "object"], "description": "\"all\": the bodies drawn, without any placed so far away that the rest would be too small to see (the default for a view name or angles; a camera stays as given unless fit is given); a list of body, feature, component or occurrence ids or body names; or a box {\"min\": [x,y,z], \"max\": [x,y,z]} in mm", "items": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS}, "minItems": 1, "maxItems": 10000},
             "bodies": {"type": ["string", "array"], "description": "\"visible\" (default: what the design shows), \"all\" (hidden bodies too), or a list of ids as for fit: only these", "items": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS}, "minItems": 1, "maxItems": 10000},
             "hidden": ids,
             "size": {"type": "array", "items": {"type": "integer", "minimum": 16, "maximum": 4096}, "minItems": 2, "maxItems": 2, "default": [1024, 768], "description": "[width, height] in pixels"},
@@ -397,15 +397,17 @@ fn reference_tool() -> Value {
     tool(
         "model_reference",
         "Look up the model API reference: commands, queries, feature definitions, values and units, identities. Give at most one of these:\n\
-No arguments: the contents (the sections' headings), the names of every query, command and feature type this server permits, and the commands with a JSON Schema (schemas).\n\
+No arguments: the contents (the topics, each with its sections' headings) and the names of every query, command and feature type this server permits.\n\
+topic: a topic's title from the contents (\"Sheet metal\"): its sections' headings with their subsections' headings.\n\
 section: a heading or a name it lists (\"Values\", \"split_body\", \"Sketch commands\"). feature: a feature type's section with an example definition. Both come in brief: the fields and tables without nested details.\n\
 query, command: its entry, its table rows or the section that describes it in prose (section, path); a command also its JSON Schema (schema) where one exists, with this server's restrictions.\n\
 search: the sections and excerpts that contain a text.\n\
 guide (how to model well in MitCad rather than what exists): \"index\" lists the topics with when to read each, as the contents' guides do; read the topic that fits the task; \"bug-reporting\" after an unexpected result.\n\
-Size: extended: true gives the whole text (for a query or a command also what other sections say of it). brief: true says an answer was shortened on purpose; truncated: true that it was cut at 64 kB: pass its next_offset as offset for the rest.\n\
+Size: extended: true gives the whole text (for a query or a command also what other sections say of it). brief: true says an answer was shortened on purpose; truncated: true that it was cut for size (at most 64 kB): pass its next_offset as offset for the rest.\n\
 Resources: mitcad://reference/commands is the whole reference (about 1 MB), and mitcad://guide/<id> each guide.",
         json!({
-            "section": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A section's heading, or a name its heading lists, e.g. \"Values\", \"split_body\" or \"Sketch commands\""},
+            "topic": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A topic's title as the contents list it, e.g. \"Sheet metal\": the headings of its sections and their subsections"},
+            "section": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A section's or a subsection's heading, a name its heading lists, or its path as search gives it, whole or its last parts, also after its topic's title, e.g. \"Values\", \"split_body\", \"BUILD: profile assemblies > Commands\" or \"Solid features > Commands\""},
             "query": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A query's name, e.g. \"bodies\" or \"faces\""},
             "command": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A command's name (its cmd), e.g. \"add_feature\" or \"sketch.add_line\": its entry, and its JSON Schema where one exists"},
             "feature": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A feature type (a definition's type), e.g. \"extrude\" or \"construction_plane\""},

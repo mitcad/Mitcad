@@ -203,6 +203,62 @@ impl Run {
         }
     }
 
+    /// What of the run is on one side of a plane parallel to the root: 0
+    /// nearer the root, 1 farther out. Its bore stays. None where nothing is,
+    /// or where the run goes along the plane.
+    pub(crate) fn side(&self, plane: &Plane, side: usize) -> Option<Self> {
+        const NONE: f64 = 1e-6;
+        let z = plane.origin[2];
+        // Which end is the outer one: a path of its own may run inwards.
+        let outer = usize::from(self.to[2] >= self.from[2]);
+        let ends = [self.from[2], self.to[2]];
+        let (low, high) = (ends[1 - outer], ends[outer]);
+        let whole = if side == 0 {
+            high <= z + NONE
+        } else {
+            low >= z - NONE
+        };
+        if whole {
+            return Some(*self);
+        }
+        let gone = if side == 0 {
+            low >= z - NONE
+        } else {
+            high <= z + NONE
+        };
+        if gone {
+            return None;
+        }
+        let end = if side == 0 { outer } else { 1 - outer };
+        let mut planes = self.ends;
+        planes[end] = *plane;
+        match &self.section {
+            RunSection::Round { .. } => {
+                let mut axis = [self.from, self.to];
+                let share = (z - self.from[2]) / (self.to[2] - self.from[2]);
+                axis[end] = add_scaled(self.from, sub(self.to, self.from), share);
+                Some(Self {
+                    from: axis[0],
+                    to: axis[1],
+                    ends: planes,
+                    ..*self
+                })
+            }
+            RunSection::Corners { outer, bore, .. } => {
+                let cut = |corners: &[Corners; 2]| -> Option<[Corners; 2]> {
+                    let mut cut = *corners;
+                    cut[end] = corners_at(corners, plane)?;
+                    Some(cut)
+                };
+                let bore = match bore {
+                    Some(bore) => Some(cut(bore)?),
+                    None => None,
+                };
+                Some(corner_run(planes, cut(outer)?, bore))
+            }
+        }
+    }
+
     /// The same run on the other half of the wing, from its outer end to its
     /// inner one.
     pub(crate) fn mirrored(&self) -> Self {
@@ -260,6 +316,31 @@ impl Run {
                     [r[0].min(at), r[1].max(at)]
                 }),
         }
+    }
+
+    /// From where to where it is along z, its whole section.
+    pub fn span(&self) -> [f64; 2] {
+        const OUT: Vec3 = [0.0, 0.0, 1.0];
+        let [a, b] = [0, 1].map(|end| self.extent(end, OUT));
+        [a[0].min(b[0]), a[1].max(b[1])]
+    }
+
+    /// The point of the section parallel to the root at `z` that reaches
+    /// farthest along a vector; None when the run goes along that plane.
+    pub(crate) fn nearest_along(&self, z: f64, along: Vec3) -> Option<Vec3> {
+        let plane = crate::level::level(z);
+        let way = plane.along(along);
+        let p = match self.cut(&plane)? {
+            Flat::Round(ellipse) => ellipse.point(ellipse.farthest(way[1].atan2(way[0]))),
+            Flat::Corners([first, others @ ..]) => others.into_iter().fold(first, |best, p| {
+                if vec2::dot(p, way) > vec2::dot(best, way) {
+                    p
+                } else {
+                    best
+                }
+            }),
+        };
+        Some(plane.point(p))
     }
 
     /// The point of the section in the plane of an end that reaches farthest
@@ -452,6 +533,11 @@ pub(crate) fn rim_excess(axes: [Vec3; 2], plane: &Plane) -> f64 {
     past(p, q).max(past(q, p))
 }
 
+/// The points where the four edges, gone on, go through a plane.
+pub(crate) fn corners_at(outer: &[Corners; 2], plane: &Plane) -> Option<Corners> {
+    corners_in(outer, plane).map(|corners| corners.map(|p| plane.point(p)))
+}
+
 /// Where the four edges go through a plane.
 fn corners_in(outer: &[Corners; 2], plane: &Plane) -> Option<[Vec2; 4]> {
     let normal = plane.normal();
@@ -562,6 +648,47 @@ pub(crate) enum Against {
     Web,
 }
 
+impl Member {
+    /// What clears it by `by` on every side, without its bore: cut from what
+    /// it goes through.
+    pub fn cleared(&self, by: f64) -> Vec<Run> {
+        let runs: Vec<&Run> = self.runs.iter().collect();
+        grown(&runs, by)
+    }
+
+    /// From where to where it goes along z.
+    pub fn span(&self) -> [f64; 2] {
+        self.runs
+            .iter()
+            .flat_map(|run| [run.from[2], run.to[2]])
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], z| {
+                [low.min(z), high.max(z)]
+            })
+    }
+
+    /// The length of its axis.
+    pub fn length(&self) -> f64 {
+        self.runs
+            .iter()
+            .map(|run| norm(sub(run.to, run.from)))
+            .sum()
+    }
+
+    /// How far the cuts at its start and its end lean from square to its
+    /// axis, radians.
+    pub fn end_angles(&self) -> [f64; 2] {
+        let lean = |run: Option<&Run>, end: usize| {
+            run.map_or(0.0, |run| {
+                dot(run.axis(), run.ends[end].normal())
+                    .abs()
+                    .clamp(0.0, 1.0)
+                    .acos()
+            })
+        };
+        [lean(self.runs.first(), 0), lean(self.runs.last(), 1)]
+    }
+}
+
 /// A size that has to be longer than nothing.
 fn size(value: f64, message: &str) -> Result<f64, String> {
     if value.is_finite() && value > 0.0 {
@@ -573,7 +700,7 @@ fn size(value: f64, message: &str) -> Result<f64, String> {
 
 /// Half the sizes of a section square to its axis: the outer ones and the
 /// bore's.
-enum Solid {
+pub(crate) enum Solid {
     Round(f64, Option<f64>),
     Box([f64; 2], Option<[f64; 2]>),
     /// Against the wing's surfaces.
@@ -783,7 +910,7 @@ fn parallel(outer: &[Corners; 2]) -> bool {
     (1..4).all(|i| distance(way(i), first) <= 1e-9)
 }
 
-fn corner_run(ends: [Plane; 2], outer: [Corners; 2], bore: Option<[Corners; 2]>) -> Run {
+pub(crate) fn corner_run(ends: [Plane; 2], outer: [Corners; 2], bore: Option<[Corners; 2]>) -> Run {
     let middle =
         |corners: &Corners| scale(corners.iter().fold([0.0; 3], |sum, p| add(sum, *p)), 0.25);
     Run {
@@ -807,7 +934,7 @@ const NO_ROOM: &str = "a spar cap or web does not fit into the wing's section at
 /// the first and the last plane; between two runs it is the one halfway, in
 /// which both have the same section. `chords` is the section's direction at
 /// each point.
-fn chain(
+pub(crate) fn chain(
     solid: &Solid,
     points: &[Vec3],
     ends: [Option<Vec3>; 2],
@@ -944,7 +1071,8 @@ fn against(
         Solid::Web(thickness, margins) => {
             let half = 0.5 * thickness / square([1.0, 0.0]);
             let heights = |side: Side| -> Result<[f64; 2], String> {
-                let curve = SideCurve::new(level, side, skin.of(side) + margins.of(side))?;
+                let depth = skin.of(side) + margins.of(side);
+                let curve = SideCurve::behind(level, side, depth, x - half)?;
                 Ok([
                     curve.height(x - half).ok_or_else(no_room)?,
                     curve.height(x + half).ok_or_else(no_room)?,

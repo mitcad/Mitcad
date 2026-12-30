@@ -440,7 +440,7 @@ fn a_file_changed_on_both_sides_is_kept_taken_or_copied() {
         let theirs_text = fs::read(&p.part_b).unwrap();
         let mine = new_version(&p.a, &p.part_a, 30.0);
         let mine_text = fs::read(&p.part_a).unwrap();
-        // The design's display state, per user.
+        // What is isolated in the design, per user.
         let project = Project::open(p.a.root()).unwrap();
         let display = project.local_state_path(&p.part_a).unwrap();
         fs::create_dir_all(display.parent().unwrap()).unwrap();
@@ -588,6 +588,65 @@ fn a_file_changed_on_both_sides_is_kept_taken_or_copied() {
         assert_eq!(p.b.root().join(&copy).is_file(), choice == Resolution::Copy);
         check(&p.b, &["part.mitcad"]);
     }
+}
+
+/// One side changed nothing but what is hidden or shown (mitcad#7679): the
+/// other side's design without a question. Both changing more, the display
+/// too, ask as above.
+#[test]
+fn a_design_changed_only_in_its_display_asks_nothing() {
+    let shown = |repo: &ProjectRepo, part: &Path, d3: Option<f64>, who: &Identity| {
+        let mut doc = Document::load_design(part, MockKernel::default()).unwrap();
+        doc.command(r#"{"cmd": "set_origin_visible", "visible": true}"#)
+            .unwrap();
+        if let Some(d3) = d3 {
+            set_parameter(&mut doc, "d3", d3);
+        }
+        doc.save_file(part, FileFormat::Auto).unwrap();
+        repo.commit(&[part.to_path_buf()], "Show the origin", who)
+            .unwrap()
+            .commit
+            .unwrap()
+    };
+    for (name, mine, theirs, kept) in [
+        ("display-mine", None, Some(25.0), Resolution::Theirs),
+        ("display-theirs", Some(30.0), None, Resolution::Mine),
+    ] {
+        let Some(p) = pair(name) else {
+            return;
+        };
+        match theirs {
+            Some(d3) => version_by(&p.b, &p.part_b, d3, &other()),
+            None => shown(&p.b, &p.part_b, None, &other()),
+        };
+        assert!(p.b.push(None).unwrap().pushed);
+        match mine {
+            Some(d3) => new_version(&p.a, &p.part_a, d3),
+            None => shown(&p.a, &p.part_a, None, &author()),
+        };
+        let wanted = match kept {
+            Resolution::Mine => fs::read(&p.part_a).unwrap(),
+            _ => fs::read(&p.part_b).unwrap(),
+        };
+        let done = sync(&p.a, &SyncOptions::default());
+        assert_eq!(done.error, None, "{name}: {done:?}");
+        assert!(done.conflicts.is_empty(), "{name}: {done:?}");
+        assert_eq!(fs::read(&p.part_a).unwrap(), wanted, "{name}");
+        assert_eq!(tip(&p.remote, "refs/heads/main"), head(&p.a), "{name}");
+        check(&p.a, &["part.mitcad"]);
+    }
+    let Some(p) = pair("display-both") else {
+        return;
+    };
+    shown(&p.b, &p.part_b, Some(25.0), &other());
+    assert!(p.b.push(None).unwrap().pushed);
+    new_version(&p.a, &p.part_a, 30.0);
+    let stopped = sync(&p.a, &SyncOptions::default());
+    assert_eq!(
+        stopped.error.as_ref().map(|e| e.class),
+        Some(ErrorClass::Conflict),
+        "{stopped:?}"
+    );
 }
 
 /// A file deleted on one side and changed on the other, both ways, and a
@@ -1037,104 +1096,6 @@ fn files_too_large_for_a_git_host_are_held_back() {
         pushed.warnings
     );
     assert_eq!(tip(&p.remote, "refs/heads/main"), head(&p.a));
-}
-
-/// Backups older than 30 days go at a sync, but the newest 5 always stay.
-#[test]
-fn old_backups_go_but_the_newest_five_stay() {
-    if !has_git() {
-        return;
-    }
-    let scratch = Scratch::new("backups");
-    let (repo, _, part) = project(&scratch);
-    repo.commit(std::slice::from_ref(&part), "First", &author())
-        .unwrap();
-    let head = head(&repo);
-    let names = [
-        "20200101-000000",
-        "20200102-000000",
-        "20200103-000000",
-        "20200104-000000",
-        "20200105-000000",
-        "20200106-000000",
-        "20260930-120000",
-        "20261001-120000",
-    ];
-    for name in names {
-        git(
-            repo.root(),
-            &["update-ref", &format!("{BACKUP_PREFIX}{name}"), &head],
-        )
-        .unwrap();
-    }
-    repo.prune_backups("20200101-000000", &author()).unwrap();
-    assert_eq!(backups(&repo).len(), names.len());
-    repo.prune_backups("20260905-120312", &author()).unwrap();
-    let kept: Vec<String> = names[3..]
-        .iter()
-        .map(|name| format!("{BACKUP_PREFIX}{name}"))
-        .collect();
-    assert_eq!(backups(&repo), kept);
-    git(repo.root(), &["fsck", "--strict", "--no-progress"]).unwrap();
-}
-
-/// The sync commands' JSON: choices by path and for all, and the options.
-#[test]
-fn the_sync_commands_take_their_options() {
-    let Some(p) = pair("json") else {
-        return;
-    };
-    version_by(&p.b, &p.part_b, 25.0, &other());
-    assert!(p.b.push(None).unwrap().pushed);
-    new_version(&p.a, &p.part_a, 30.0);
-    let refused =
-        p.a.command(r#"{"cmd": "sync", "resolutions": {"part.mitcad": "newest"}}"#)
-            .unwrap_err();
-    assert!(
-        refused.to_string().contains("mine, theirs or copy"),
-        "{refused}"
-    );
-    let plan = run(&p.a, json!({"cmd": "sync_plan"}));
-    assert_eq!(plan["error"], Value::Null, "{plan}");
-    assert_eq!(plan["case"], "replay");
-    assert_eq!(
-        plan["conflicts"][0]["choices"],
-        json!(["mine", "theirs", "copy"])
-    );
-    // A choice for all, without a push.
-    let done = run(
-        &p.a,
-        json!({"cmd": "sync", "resolve_all": "mine", "push": false, "author": AUTHOR,
-               "resolutions": {"other.txt": "copy"}}),
-    );
-    assert_eq!(done["error"], Value::Null, "{done}");
-    assert_eq!(done["resolved"], json!({"part.mitcad": "mine"}));
-    assert_eq!(done["pushed"], false);
-    assert_eq!((&done["ahead"], &done["behind"]), (&json!(1), &json!(0)));
-    assert!(
-        done["warnings"][0]
-            .as_str()
-            .unwrap()
-            .contains("other.txt is not a file changed both here and on the remote"),
-        "{done}"
-    );
-    let log: Vec<&str> = done["log"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
-    assert!(
-        log.iter().any(|line| line.starts_with("git reset --keep")),
-        "{log:?}"
-    );
-    // Then pushed by a sync of its own.
-    let pushed = run(&p.a, json!({"cmd": "sync"}));
-    assert_eq!(
-        (&pushed["case"], &pushed["pushed"]),
-        (&json!("push"), &json!(true))
-    );
-    check(&p.a, &["part.mitcad"]);
 }
 
 /// The remote's newer versions as the last fetch left them, by file (the

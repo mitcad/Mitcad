@@ -225,7 +225,8 @@ method on both surfaces finds it to the last digits (`OnBothInPlane`). In
   over its open ends or broken: with the turns in the round ends (radius 50
   and 60), not with them on the straight sides (40).
 - Where every edge of the crease is reached so, these edges are the section,
-  and none of the walk's pieces is used. Where not, the stretches between
+  and none of the walk's pieces is used; since port patch 7807 the walk is not
+  made then ([repeated work](repeated-work.md#7807-the-section-along-a-crease-that-turns)). Where not, the stretches between
   two turns are taken so and the rest from the walk's pieces: the offsets
   may touch again just past the crease's end, where the next crease turns
   within hundredths of a millimetre of the corner.
@@ -426,6 +427,28 @@ the piece's length. Now an end where the offsets are tangent, to the sine of
 1e-3 that tells a touch, is computed on to the touch within the last 0.05 mm,
 the stretch that `ExactPiece` replaces in any case.
 
-Known limit: with the centres 45 from the axis and a tube of radius 45 or 50
-the Rounded walls are still not valid. No section stops short of a touch there
-(mitcad#7352).
+### Round an end cut by the loft's seam
+
+mitcad#7352, port patch 7352. With the centres 45 from the axis and a tube of
+radius 45 or 50 the Rounded walls, 1 and 2 mm, were still not valid. No section
+stopped short of a touch there: the walk gave none at all round the stadium's
+ends, since the offsets part so slowly. Round the undivided end the section was
+found along the edge from touch to touch (`SectionFromTouchToTouch`, mitcad#7260;
+with radius 45 and 2 mm the walk gave that one). The other end is cut in two by
+the loft's seam, each half has a touch at one end only, and neither was taken:
+the inside of that round end was the first face without a closed wire. Now the
+edge is followed, at an end that is no touch, into the one other common edge
+that goes on from there, up to a touch at either end. The section is computed
+along all of them and split at the seam, as the walk's own is.
+
+The search also replaces pieces of the walk that do not lead from the one touch
+to the other (`RunFromTouchToTouch`). How near to a touch the walk comes depends
+on its steps, so a change of the walk elsewhere moved the fault from wall to
+wall: the section along the tube's end stopped 0.037 mm short of the touch, under
+a vertex the pave filler had widened to 0.074, and counted as reached. The bound
+is now that of `SectionBetweenTouches`: ten times the piece's own tolerance, or a
+ten-thousandth of its length.
+
+Not where the two offsets share an edge along that stretch already: the Sharp
+join cuts them to each other, and then each pair is intersected once more. A
+second section there, microns beside the first, left the wall not done.

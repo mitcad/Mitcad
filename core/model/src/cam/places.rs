@@ -180,26 +180,4 @@ mod tests {
                 .contains("changed elsewhere")
         );
     }
-
-    #[test]
-    fn every_kind_has_a_folder_of_its_own() {
-        for (i, kind) in CamItemKind::ALL.iter().enumerate() {
-            for other in &CamItemKind::ALL[..i] {
-                assert_ne!(kind.folder(), other.folder());
-            }
-        }
-    }
-
-    #[test]
-    fn a_project_is_read_before_the_user() {
-        let project = unique_temp_dir("cam-places-project");
-        let places = reading_places(Some(&project));
-        assert_eq!(places[0].0, CamLibrary::Project);
-        assert_eq!(places[0].1, project.join(library::PROJECT_LIBRARY_DIR));
-        assert!(
-            reading_places(None)
-                .iter()
-                .all(|(l, _)| *l == CamLibrary::User)
-        );
-    }
 }

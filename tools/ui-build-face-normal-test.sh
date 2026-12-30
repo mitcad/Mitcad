@@ -8,15 +8,13 @@
 # check-all sources: tools/ui-scripts/build-end-meets-profile.json tools/ui-scripts/build-end-meets-library.json
 # A BUILD profile started on a face (mitcad#2000, GitHub mitcad/Mitcad#427)
 # through the real UI, the shared input script
-# tools/ui-scripts/build-face-normal.mitcad-ui (also run by
-# tools/ui-windows-build-face-normal-test.ps1 and
-# tools/ui-macos-build-face-normal-test.sh), with the library of one
+# tools/ui-scripts/build-face-normal.mitcad-ui, with the library of one
 # synthetic BUILD profile of the mitering test made here (mitcad-cli; no
-# supplier's files), fetched from a local git repository, and a design of a
-# box standing for an imported machine's leg: a profile on its bottom face
-# runs along the face's normal (Direction Face normal), down, from the
-# face's centre, its sides along the face's longest edge, Rotate offered
-# there; on the XY plane Direction -Z runs it down.
+# supplier's files), fetched from a local git repository, and a design of a box
+# standing for an imported machine's leg: a profile on its bottom face runs
+# along the face's normal (Direction Face normal), down, from the face's
+# centre, its sides along the face's longest edge, Rotate offered there; on the
+# XY plane Direction -Z runs it down.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-face-normal-test.sh

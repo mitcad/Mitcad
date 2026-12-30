@@ -61,6 +61,9 @@ const ANALYSES: usize = 5;
 /// How much the limits are tightened after a body that could not be
 /// analysed (one that fell apart carries nothing).
 const AFTER_A_BROKEN_ONE: f64 = 0.8;
+/// By how much less than a thinner one, as the logarithm, a body has whose mesh
+/// has an unlucky place: a design thicker everywhere is not that much weaker.
+const UNLUCKY: f64 = 0.1;
 /// The objective's size, so that the limits' multipliers stay far below what
 /// the method lets a limit be passed for.
 pub(super) const OBJECTIVE: f64 = 10.0;
@@ -458,6 +461,8 @@ pub(super) fn onto_the_limits<D>(
     points.push((at, has(&found)));
     // Such a one never has enough.
     let mut analysed = margin(&found).is_some();
+    // Those that could be judged.
+    let mut judged: Vec<(f64, f64)> = margin(&found).map(|has| (at, has)).into_iter().collect();
     let mut best = (design, found);
     while points.len() < ANALYSES {
         let last = points[points.len() - 1].1;
@@ -471,8 +476,15 @@ pub(super) fn onto_the_limits<D>(
         }
         at = next;
         let (design, found) = analyse(at)?;
-        points.push((at, has(&found)));
-        analysed = margin(&found).is_some();
+        // An unlucky mesh says nothing of how much thicker it has to be: taken
+        // for as strong as the thinner one, it does not send the next far off.
+        let thinner = judged.iter().filter(|p| p.0 < at).map(|p| p.1);
+        let least = thinner
+            .reduce(f64::max)
+            .filter(|least| has(&found) < least - UNLUCKY);
+        points.push((at, least.unwrap_or_else(|| has(&found))));
+        analysed = margin(&found).is_some() && least.is_none();
+        judged.extend(margin(&found).map(|has| (at, has)));
         if better(wanted, &found, &best.1) {
             best = (design, found);
         }
@@ -1278,6 +1290,18 @@ mod tests {
         let factor = checked.found.as_ref().unwrap().factor;
         assert!((2.0..=2.1).contains(&factor), "{seen:?}, {factor}");
         assert!((checked.own.unwrap()[0] - 2.0 / 1.8).abs() < 1e-12);
+        // One unlucky mesh on the way does not send the next design far off.
+        let (seen, checked) = brought(&|at| {
+            Ok(if (0.52..0.53).contains(&at) {
+                1.6
+            } else {
+                1.99 + (at - 0.5)
+            })
+        });
+        assert!((0.52..0.53).contains(&seen[1]), "{seen:?}");
+        assert!(seen.iter().all(|at| *at < 0.62), "{seen:?}");
+        let factor = checked.found.as_ref().unwrap().factor;
+        assert!((2.0..=2.1).contains(&factor), "{seen:?}, {factor}");
         // Never strong enough: the nearest, and no end without a new design.
         let (seen, checked) = brought(&|at| Ok(1.0 + 0.1 * at));
         assert!(seen.len() <= ANALYSES);

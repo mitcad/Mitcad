@@ -9,8 +9,7 @@
 # linked design edited with Edit in Place, an Extrude Cut through all of
 # them, a Hole, a Revolve Cut and a Combine Cut, each with a component
 # checked and unchecked under Affected components, the Hole with a body
-# left out too (tools/ui-scripts/cut-preview-scope.mitcad-ui, also run by
-# tools/ui-windows-cut-preview-scope-test.ps1 in the Docked layout).
+# left out too (tools/ui-scripts/cut-preview-scope.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cut-preview-scope-test.sh

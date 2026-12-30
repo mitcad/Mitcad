@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 export MITCAD_LOG_TIMING=1
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sketch-drag-reads.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sketch-drag-reads.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drawing-sketch-drag-reads.json" --save "$work/drag.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

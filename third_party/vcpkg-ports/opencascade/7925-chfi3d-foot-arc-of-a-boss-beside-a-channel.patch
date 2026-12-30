@@ -1,0 +1,289 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot arc of a boss beside a channel (mitcad#7925).
+
+A boss stands on a web that a channel cuts up to the boss: it meets the web's
+top in two arcs, one on each side of the channel. One arc rounded alone did
+not end where the boss is a cone, wherever its seam lies. On a round boss it
+was refused where the seam ends at the arc's end at the channel or a little
+before the arc, and built but not valid in the mirrored arc.
+
+- Extrema_GGenExtCC::Perform: the extrema of two curves over a given range were
+  looked for over the curves' own intervals, and what lies outside the range
+  left out afterwards. The channel's wall cuts the cone in a hyperbola, whose
+  curve is unbounded: its intervals reach to 2.e+100, the points there are no
+  numbers, and math_GlobOptMin stepped on by no number without end. A curve
+  without an end where the range has one is now taken over the range
+  (Extrema_GGenExtCC_InRange new). Curves with ends are searched as before, and
+  so are lines, whose points are numbers that far out: over the range two
+  parallel ones were told parallel, which ChFi3d_CrossingOfFaceJoint does not
+  look for (it crashed; the lab's case 7646-two-of-three-edges-...).
+- ChFi3d_Builder::SplitKPart (SeamOppositeEdge new): the boss's contact is a
+  closed line round its side, cut there by nothing but the side's seam. Its one
+  domain ran from the seam round to the seam. The contact on the web's top runs
+  on past the arc's end, up to the channel; where the seam lies there, that
+  stretch met the boss's domain only at its other end, a period away. It was
+  taken for the blend's end and the piece along the arc was dropped ("Corner
+  OnSame : no point on arc"). The seam is no end of the contact: where it lies
+  at the end of the spine or past it and the other contact runs on across its
+  place, the domain runs as far one way from the edge as the other, as with the
+  seam opposite the arc.
+- ChFi3d_Builder::PerformOneCorner, after 7646: where the boss's side is in two
+  faces at the corner (the channel's end a face of its own) and the seam of the
+  upper one runs up from there, the edge that closes the end lies along the
+  seam. It takes the seam's place on the side of the prolonged edge, as 7646
+  has it where the side is one face; it was put on the contact's side, a period
+  off, and the face's wire stayed open. And that edge's curve on the upper face,
+  projected there from the prolonged edge's own, is taken in the period the
+  vertex has on that face (a seam 15 degrees past the arc's end).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7925.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index c296868f..a2fc6310 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -20252,6 +20252,26 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+           {
+             pop1       = aPc->Value(parVtx).Transformed(aJoint.Move);
+             OArcprolop = aJoint.Move.IsNegative() ? TopAbs::Reverse(ex.Current().Orientation()) : ex.Current().Orientation();
++            // (mitcad#7925) Where the opposite face's seam runs on from the
++            // vertex as well and the contact ends on it, the missing end lies
++            // along the seam, and takes its place on the joint's side, as
++            // below where the wall is one face. The contact may lie on the
++            // other side, a period off: the curve was put there, and the
++            // face's wire stayed open.
++            const occ::handle<Geom2d_Curve> aPcJ = BRep_Tool::CurveOnSurface(aJoint.Edge, Fop, Ubid, Ubid);
++            ChFi3d_FaceJoint                aSeam;
++            if (!aPcJ.IsNull())
++            {
++              const gp_Pnt2d uvJ = aPcJ->Value(BRep_Tool::Parameter(VtxProl, aJoint.Edge));
++              double         aWs = 0.;
++              bool           isPastSeam = false;
++              if (ChFi3d_FindFaceJoint(Fop, uvJ, Fop, uvContact, VtxProl, myVEMap, aSeam)
++                  && ChFi3d_PointOnFaceJoint(Fd->Vertex(isfirst, IFopArc).Point(), aSeam, tolapp3d, aWs, isPastSeam)
++                  && !isPastSeam)
++              {
++                pop1 = uvJ;
++              }
++            }
+           }
+         }
+       }
+@@ -20387,6 +20407,25 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     {
+       throw Standard_Failure("OneCorner : echec calcul intersection");
+     }
++    if (isCurveProlonged && isPastJoint && !aJoint.IsSeam())
++    {
++      // (mitcad#7925) The edge's own curve, projected onto the opposite face
++      // that does not hold the edge: in the period of the vertex there.
++      const gp_Pnt2d uv0 = zob2dop->Value(zob3d->FirstParameter());
++      gp_Vec2d       aMove(0., 0.);
++      if (Bop.IsUPeriodic())
++      {
++        aMove.SetX(Bop.UPeriod() * std::round((pop1.X() - uv0.X()) / Bop.UPeriod()));
++      }
++      if (Bop.IsVPeriodic())
++      {
++        aMove.SetY(Bop.VPeriod() * std::round((pop1.Y() - uv0.Y()) / Bop.VPeriod()));
++      }
++      if (aMove.Magnitude() > Precision::PConfusion())
++      {
++        zob2dop = occ::down_cast<Geom2d_Curve>(zob2dop->Translated(aMove));
++      }
++    }
+ 
+     // The prolonged edge is made whole below only where it is left to this
+     // end (ChFi3d_RideEdgeFree): where another blend ends at its other
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index 80875a9b..6ed31b65 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -1796,6 +1796,122 @@ static void DomainsIntoPeriod(Geom2dHatch_Hatcher&                  H,
+   FI.ChangePCurveOnFace() = C;
+ }
+ 
++//=======================================================================
++// function : SeamOppositeEdge
++// purpose  : (mitcad#7925) The contact line C of a blend along edge Iedge of
++//            an open spine, closed round its face and cut there by nothing
++//            but the face's seam (a boss's side), has the one domain from the
++//            seam round to the seam. Where that seam lies at the spine's end
++//            or past it, and the other contact (hatching iHo of Ho) runs on
++//            across the seam's place, the blend was split there: the piece
++//            past the end, which the face at the end cuts, got parameters a
++//            period away, at the domain's other end. It was taken for the
++//            blend's end and the piece along the edge was dropped: a boss's
++//            foot arc beside a channel, the seam ending where the arc does,
++//            was refused. The seam is no end of the line: its domain runs as
++//            far from the edge's middle one way as the other, as where the
++//            seam lies opposite the edge.
++//=======================================================================
++
++static void SeamOppositeEdge(const Geom2dHatch_Hatcher&                                      H,
++                             const int                                                       iH,
++                             const int                                                       Nb,
++                             const NCollection_DataMap<int, occ::handle<Adaptor2d_Curve2d>>& M,
++                             const occ::handle<Geom2d_Curve>&                                C,
++                             const occ::handle<Adaptor3d_Surface>&                           S,
++                             const Geom2dHatch_Hatcher&                                      Ho,
++                             const int                                                       iHo,
++                             const int                                                       Nbo,
++                             const occ::handle<ChFiDS_Spine>&                                Spine,
++                             const int                                                       Iedge,
++                             const double                                                    Tol)
++{
++  const BRepAdaptor_Curve& ed = Spine->CurrentElementarySpine(Iedge);
++  if (Nb != 1 || ed.GetType() != GeomAbs_Circle || occ::down_cast<Geom2d_Line>(C).IsNull())
++  {
++    return;
++  }
++  const HatchGen_Domain& aDom = H.Domain(iH, 1);
++  if (!aDom.HasFirstPoint() || !aDom.HasSecondPoint())
++  {
++    return;
++  }
++  // The domain: once round the face, from its seam to its seam, the edge
++  // (whose parameters on the contacts run from 0) within it.
++  const double aPeriod = 2. * M_PI;
++  const double aFrom   = aDom.FirstPoint().Parameter();
++  const double aTo     = aDom.SecondPoint().Parameter();
++  const double aLen    = ed.LastParameter() - ed.FirstParameter();
++  if (std::abs(aTo - aFrom - aPeriod) > Tol || aFrom > Tol || aTo < aLen - Tol)
++  {
++    return;
++  }
++  const gp_Vec2d aV(C->Value(aFrom), C->Value(aTo));
++  const bool     aRoundU = S->IsUPeriodic() && std::abs(std::abs(aV.X()) - S->UPeriod()) <= Tol && std::abs(aV.Y()) <= Tol;
++  const bool     aRoundV = S->IsVPeriodic() && std::abs(std::abs(aV.Y()) - S->VPeriod()) <= Tol && std::abs(aV.X()) <= Tol;
++  if (!aRoundU && !aRoundV)
++  {
++    return;
++  }
++  for (const HatchGen_PointOnHatching* aP : {&aDom.FirstPoint(), &aDom.SecondPoint()})
++  {
++    for (int i = 1; i <= aP->NbPoints(); i++)
++    {
++      const occ::handle<BRepAdaptor_Curve2d> aC = occ::down_cast<BRepAdaptor_Curve2d>(M(aP->Point(i).Index()));
++      if (aC.IsNull() || !BRep_Tool::IsClosed(aC->Edge(), aC->Face()))
++      {
++        return;
++      }
++    }
++  }
++  // The end of the spine's edge the seam is nearer to: the spine's own end,
++  // not the next edge's start.
++  const bool   isFirst = -aFrom <= aTo - aLen;
++  const double aSeam   = isFirst ? aFrom : aTo;
++  if (Iedge != (isFirst ? 1 : Spine->NbEdges()))
++  {
++    return;
++  }
++  // The other contact, with no end from the edge's middle to the seam's
++  // place, and inside its face there.
++  const double aGap     = std::abs(0.5 * aLen - aSeam);
++  bool         isAcross = false;
++  for (int i = 1; i <= Nbo; i++)
++  {
++    const HatchGen_Domain& aDo = Ho.Domain(iHo, i);
++    for (const bool isLow : {true, false})
++    {
++      if (isLow ? !aDo.HasFirstPoint() : !aDo.HasSecondPoint())
++      {
++        continue;
++      }
++      const double aP = isLow ? aDo.FirstPoint().Parameter() : aDo.SecondPoint().Parameter();
++      // (How far from the seam towards the edge.)
++      const double d = ElCLib::InPeriod(isFirst ? aP - aSeam : aSeam - aP, -Tol, aPeriod - Tol);
++      if (d <= aGap)
++      {
++        return;
++      }
++    }
++    // (Its hatching runs over one period from the line's start; a domain
++    // open there goes on over it.)
++    const double aLow = aDo.HasFirstPoint() ? aDo.FirstPoint().Parameter() : Ho.HatchingCurve(iHo).FirstParameter();
++    const double aUpp = aDo.HasSecondPoint() ? aDo.SecondPoint().Parameter() : Ho.HatchingCurve(iHo).LastParameter();
++    const double aT   = ElCLib::InPeriod(aSeam, aLow - Tol, aLow - Tol + aPeriod);
++    isAcross          = isAcross || aT <= aUpp + Tol;
++  }
++  if (!isAcross)
++  {
++    return;
++  }
++  HatchGen_Domain*         aD = (HatchGen_Domain*)(void*)&aDom;
++  HatchGen_PointOnHatching aP1(aDom.FirstPoint());
++  HatchGen_PointOnHatching aP2(aDom.SecondPoint());
++  aP1.SetParameter(0.5 * (aLen - aPeriod));
++  aP2.SetParameter(0.5 * (aLen + aPeriod));
++  aD->SetPoints(aP1, aP2);
++}
++
+ //=======================================================================
+ // function : HatchLostACrossing
+ // purpose  : Whether a domain of the hatching iH along the contact line C ends
+@@ -2071,6 +2187,11 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+       DomainsIntoPeriod(H2, iH2, Nb2, Data->ChangeInterferenceOnS2(), C2, S2, aFirst, aPeriod, pitol);
+     }
+   }
++  else if (!Spine->IsPeriodic() && !C1.IsNull() && !C2.IsNull())
++  {
++    SeamOppositeEdge(H1, iH1, Nb1, M1, C1, S1, H2, iH2, Nb2, Spine, Iedge, pitol);
++    SeamOppositeEdge(H2, iH2, Nb2, M2, C2, S2, H1, iH1, Nb1, Spine, Iedge, pitol);
++  }
+ 
+   // Return start and end vertexes of the Spine
+   TopoDS_Vertex            bout1, bout2, boutemp;
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+index 99ef39cc..a07d5394 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+@@ -245,6 +245,30 @@ private:
+   bool   myIsFind;
+ };
+ 
++// (mitcad#7925) A curve without an end where the search was asked for a range
++// that has one: the curve over that range, null for any other curve. The
++// search goes over the curve's own intervals. On an unbounded conic these
++// reach to 2.e+100, where a hyperbola's points are no numbers: the search
++// stepped on by no number and never ended. A line's points are numbers that far
++// out too (their squares are): its search stays as it was.
++template <typename TheCurve>
++auto Extrema_GGenExtCC_InRange(const TheCurve& theC, const double theInf, const double theSup)
++  -> decltype(theC.Trim(theInf, theSup, Precision::PConfusion()))
++{
++  const double aFirst = theC.FirstParameter();
++  const double aLast  = theC.LastParameter();
++  const double anInf  = std::max(aFirst, theInf);
++  const double aSup   = std::min(aLast, theSup);
++  const bool   isCut  = (Precision::IsInfinite(aFirst) && !Precision::IsInfinite(anInf))
++                     || (Precision::IsInfinite(aLast) && !Precision::IsInfinite(aSup));
++  decltype(theC.Trim(theInf, theSup, Precision::PConfusion())) aPart;
++  if (isCut && theC.GetType() != GeomAbs_Line && aSup - anInf > Precision::PConfusion())
++  {
++    aPart = theC.Trim(anInf, aSup, Precision::PConfusion());
++  }
++  return aPart;
++}
++
+ template <typename TheCurve, typename TheExtPCType, typename ThePointType>
+ double Extrema_GGenExtCC_ProjPOnC(const ThePointType& theP, TheExtPCType& theProjTool)
+ {
+@@ -455,8 +479,12 @@ void Extrema_GGenExtCC<TheCurve1,
+   myDone     = false;
+   myParallel = false;
+ 
+-  TheCurve1& C1 = *(TheCurve1*)myC[0];
+-  TheCurve2& C2 = *(TheCurve2*)myC[1];
++  const auto aPart1 =
++    Extrema_GGenExtCC_InRange(*(const TheCurve1*)myC[0], myLowBorder(1), myUppBorder(1));
++  const auto aPart2 =
++    Extrema_GGenExtCC_InRange(*(const TheCurve2*)myC[1], myLowBorder(2), myUppBorder(2));
++  const TheCurve1& C1 = aPart1.IsNull() ? *(const TheCurve1*)myC[0] : *aPart1;
++  const TheCurve2& C2 = aPart2.IsNull() ? *(const TheCurve2*)myC[1] : *aPart2;
+ 
+   int           aNbInter[2];
+   GeomAbs_Shape aContinuity = GeomAbs_C2;

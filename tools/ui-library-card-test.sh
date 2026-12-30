@@ -8,11 +8,12 @@
 # check-all sources: tools/ui-scripts/library-card-library.sh
 # Insert from Library without options (mitcad#6923) through the real UI, the
 # input script tools/ui-scripts/library-card.mitcad-ui, with a library of
-# two synthetic components without mount frames made here (mitcad-cli) and
+# three synthetic components without mount frames made here (mitcad-cli) and
 # fetched from a local git repository: the size chosen on Place Component's
 # card, placed at the origin in one undo step, the card closed; a component
 # without options, a copy, a size found by its article number, the window's
-# size kept, and Replace Component choosing the size in the window.
+# size kept, and Replace Component choosing the size in the window, whose
+# Standards filter names it (mitcad#7833).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-card-test.sh
@@ -42,5 +43,6 @@ ui_expect_log 'test-card/spacer has no mount frame: dropped in at the origin' 'p
 ui_expect_log 'Library browser start size Long from the search' "the size of an article's number"
 ui_expect_log 'Library browser window opened at 1240x760 (kept size)' "the window's size kept"
 ui_expect_log 'Replace Component: library part test-card/spacer chosen' 'Replace Component chose in the window'
+ui_expect_log 'Library browser row Short: designation JIS B 1354 S' "the size named by the region chosen there"
 ui_expect_log 'TestDriver: done' 'every step of the card without a mount frame passed'
 ui_finish 'UI Insert from Library and its card'

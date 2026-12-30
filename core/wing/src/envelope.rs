@@ -416,7 +416,7 @@ struct Rows {
 
 /// What a cubic through four points at even places has as control points; a
 /// line has its ends.
-fn bezier(row: &[Vec3]) -> Vec<Vec3> {
+pub(crate) fn bezier(row: &[Vec3]) -> Vec<Vec3> {
     let [a, b, c, d] = row else {
         return row.to_vec();
     };
@@ -434,7 +434,7 @@ fn bezier(row: &[Vec3]) -> Vec<Vec3> {
 }
 
 /// The point at `share` of a row of sections' points.
-fn between(row: &[Vec2], share: f64) -> Vec2 {
+pub(crate) fn between(row: &[Vec2], share: f64) -> Vec2 {
     let n = row.len() - 1;
     let at = |i: usize| i as f64 / n as f64;
     let mut sum = [0.0; 2];

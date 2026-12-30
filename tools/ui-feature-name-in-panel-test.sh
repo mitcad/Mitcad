@@ -26,7 +26,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The designs and the screenshots, written again by each run.
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-feature-name-in-panel${UI_PASS_SUFFIX-}
 mkdir -p "$work/floating" "$work/docked" "$UI_CONFIG/Mitcad"
 export MITCAD_TEST_INPUT=$here/ui-scripts/feature-name-in-panel.mitcad-ui

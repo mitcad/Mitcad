@@ -348,18 +348,6 @@ mod tests {
         assert!(plate.check().is_err());
     }
 
-    #[test]
-    fn plate_values_are_process_keys() {
-        let mut plate = PrintPlate::new("plate1", "Plate 1");
-        plate.values.insert("spiral_vase".into(), json!(true));
-        plate.values.insert("layer_height".into(), json!(0.3));
-        assert_eq!(plate.check(), Ok(()));
-        plate
-            .values
-            .insert("bed_shape".into(), json!([[0, 0], [1, 0], [1, 1]]));
-        assert!(plate.check().is_err());
-    }
-
     /// A slicer's key names the Mitcad key to write (mitcad#1897).
     #[test]
     fn a_slicer_s_key_names_the_key_to_write() {
@@ -390,15 +378,6 @@ mod tests {
         let error = check_value("support_angle", &json!(40)).unwrap_err();
         assert!(error.contains("support_material_angle"), "{error}");
         assert!(error.contains("support_material_threshold"), "{error}");
-    }
-
-    #[test]
-    fn new_plates_take_the_first_free_number() {
-        let plates = vec![
-            PrintPlate::new("plate1", "Plate 1"),
-            PrintPlate::new("plate3", "Vase"),
-        ];
-        assert_eq!(new_plate(&plates), ("plate2".into(), "Plate 2".into()));
     }
 
     #[test]

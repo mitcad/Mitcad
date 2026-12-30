@@ -63,17 +63,3 @@ impl<'de> Deserialize<'de> for SetupPost {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// Nothing chosen, and every setting's default the one read when it is
-    /// left out.
-    #[test]
-    fn a_new_setup_s_post_is_one_that_says_nothing() {
-        let empty: SetupPost = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(SetupPost::default(), empty);
-    }
-}

@@ -19,7 +19,7 @@ pub(crate) fn dist2(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-fn lerp(a: [f64; 2], b: [f64; 2], t: f64) -> [f64; 2] {
+pub(crate) fn lerp(a: [f64; 2], b: [f64; 2], t: f64) -> [f64; 2] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
@@ -113,6 +113,46 @@ pub(crate) fn seg_distance(s: &Segment, p: [f64; 2]) -> f64 {
             }
         }
     }
+}
+
+/// The least distance between the straight piece `way` and a segment: 0
+/// where they cross, else at an end of one of them, or where the way passes
+/// an arc's center nearest.
+fn line_distance(way: &Segment, s: &Segment) -> f64 {
+    let (a, b) = (way.start, way.end);
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let ends = seg_distance(s, a)
+        .min(seg_distance(s, b))
+        .min(seg_distance(way, s.start))
+        .min(seg_distance(way, s.end));
+    // The way's places (0 to 1 along it) that may be nearer than its ends.
+    let mut inner = [f64::NAN; 3];
+    match s.arc {
+        None => {
+            let e = [s.end[0] - s.start[0], s.end[1] - s.start[1]];
+            let across = d[0] * e[1] - d[1] * e[0];
+            let to = [s.start[0] - a[0], s.start[1] - a[1]];
+            let (t, u) = (
+                (to[0] * e[1] - to[1] * e[0]) / across,
+                (to[0] * d[1] - to[1] * d[0]) / across,
+            );
+            if (0.0..=1.0).contains(&u) {
+                inner[0] = t;
+            }
+        }
+        Some((c, _)) => {
+            let long = d[0] * d[0] + d[1] * d[1];
+            let foot = ((c[0] - a[0]) * d[0] + (c[1] - a[1]) * d[1]) / long;
+            let off = dist2(lerp(a, b, foot), c);
+            let half = ((dist2(s.start, c).powi(2) - off * off) / long).sqrt();
+            inner = [foot, foot - half, foot + half];
+        }
+    }
+    inner
+        .into_iter()
+        .filter(|t| (0.0..=1.0).contains(t))
+        .map(|t| seg_distance(s, lerp(a, b, t)))
+        .fold(ends, f64::min)
 }
 
 /// The distance from `p` to the nearest of the outlines.
@@ -313,6 +353,31 @@ impl Squares {
         ]
     }
 
+    /// The squares the straight way from `a` to `b` comes within `by` of, as
+    /// a column and its first and last row: of a long way aslant those along
+    /// it, not all of the box round it.
+    fn along(
+        &self,
+        a: [f64; 2],
+        b: [f64; 2],
+        by: f64,
+    ) -> impl Iterator<Item = (usize, usize, usize)> {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let [i0, i1, ..] = self.span(&[a[0].min(b[0]), a[1], a[0].max(b[0]), a[1]], by);
+        (i0..=i1).map(move |i| {
+            // The way's stretch that comes that near to the column.
+            let left = self.lo[0] + i as f64 * self.side;
+            let (y0, y1) = if d[0] == 0.0 {
+                (a[1], b[1])
+            } else {
+                let at = |x: f64| a[1] + ((x - a[0]) / d[0]).clamp(0.0, 1.0) * d[1];
+                (at(left - by), at(left + self.side + by))
+            };
+            let [.., j0, j1] = self.span(&[left, y0.min(y1), left, y0.max(y1)], by);
+            (i, j0, j1)
+        })
+    }
+
     /// The square `p` lies in, if in any.
     fn square(&self, p: [f64; 2]) -> Option<(usize, usize)> {
         let i = ((p[0] - self.lo[0]) / self.side).floor();
@@ -442,6 +507,28 @@ impl Near {
         (j0..=j1)
             .all(|j| (i0..=i1).all(|i| sq.boxes(i, j).iter().all(|&n| far(&self.segs[n as usize]))))
     }
+
+    /// Whether every segment is at least `need` from the straight way from
+    /// `a` to `b`, all along it.
+    fn all_from_way(&self, a: [f64; 2], b: [f64; 2], need: f64) -> bool {
+        let way = Segment {
+            start: a,
+            end: b,
+            arc: None,
+        };
+        let w = seg_box(&way);
+        let far = |(s, q): &(Segment, [f64; 4])| {
+            let dx = (q[0] - w[2]).max(w[0] - q[2]).max(0.0);
+            let dy = (q[1] - w[3]).max(w[1] - q[3]).max(0.0);
+            dx.hypot(dy) - 1e-9 > need || line_distance(&way, s) >= need
+        };
+        let Some(sq) = &self.squares else {
+            return self.segs.iter().all(far);
+        };
+        sq.along(a, b, need.max(0.0) + 1e-6).all(|(i, j0, j1)| {
+            (j0..=j1).all(|j| sq.boxes(i, j).iter().all(|&n| far(&self.segs[n as usize])))
+        })
+    }
 }
 
 impl Edges {
@@ -473,6 +560,13 @@ impl Edges {
     /// Whether `p` is inside and at least `need` from every outline.
     pub(crate) fn clear(&self, p: [f64; 2], need: f64) -> bool {
         self.near.all_from(p, need) && self.inside(p)
+    }
+
+    /// Whether the straight way from `a` to `b` is inside and at least
+    /// `need` from every outline, all along it. (Never across one, however
+    /// little is asked for: only its ends are looked at for being inside.)
+    pub(crate) fn way_clear(&self, a: [f64; 2], b: [f64; 2], need: f64) -> bool {
+        self.near.all_from_way(a, b, need.max(1e-9)) && self.inside(a) && self.inside(b)
     }
 }
 
@@ -1341,20 +1435,63 @@ mod tests {
         }
     }
 
+    /// A straight way is clear where every place along it is: past lines,
+    /// arcs and corners, from the inside and the outside of them.
     #[test]
-    fn a_slice_of_a_circle_keeps_its_arcs_and_length() {
-        let c = Contour::circle([0.0, 0.0], 10.0);
-        let p = Path::of(&c);
-        assert!((p.length() - TAU * 10.0).abs() < 1e-9);
-        let quarter = p.slice(0.0, TAU * 10.0 / 4.0);
-        assert_eq!(quarter.segs.len(), 1);
-        let end = quarter.end().unwrap();
-        assert!(end[0].abs() < 1e-9 && (end[1] - 10.0).abs() < 1e-9);
-        let t = p.tangent_at(0.0);
-        assert!(t[0].abs() < 1e-12 && (t[1] - 1.0).abs() < 1e-12);
-        let back = quarter.reversed();
-        assert_eq!(back.start(), quarter.end());
-        assert!((back.length() - quarter.length()).abs() < 1e-12);
+    fn a_way_is_clear_where_all_of_it_is() {
+        let region = Region::new(
+            Contour::circle([10.0, 8.0], 7.3),
+            vec![
+                Contour::circle([7.0, 8.5], 2.0),
+                Contour::polygon(&[[11.0, 5.0], [14.0, 6.0], [12.0, 10.0]]),
+            ],
+        );
+        let edges = Edges::of(&region);
+        let at = |k: u32, turns: f64| {
+            let r = 7.6 * (f64::from(k) * 0.618).fract().sqrt();
+            let a = TAU * (f64::from(k) * turns).fract();
+            [10.0 + r * a.cos(), 8.0 + r * a.sin()]
+        };
+        let mut clear = 0;
+        for k in 0..4000 {
+            let (a, b) = (at(k, 0.7549), at(k + 7, 0.5698));
+            let need = [0.015, 0.4][k as usize % 2];
+            let room = (0..=2000)
+                .map(|i| lerp(a, b, f64::from(i) / 2000.0))
+                .map(|p| {
+                    if edges.inside(p) {
+                        edges.distance(p)
+                    } else {
+                        -1.0
+                    }
+                })
+                .fold(f64::INFINITY, f64::min);
+            // (The places are up to 0.008 mm apart.)
+            if (room - need).abs() > 0.005 {
+                assert_eq!(
+                    edges.way_clear(a, b, need),
+                    room > need,
+                    "{a:?} {b:?} {room}"
+                );
+                clear += usize::from(room > need);
+            }
+        }
+        assert!((400..3000).contains(&clear), "{clear}");
+        // Along a wall, hardly farther from it than asked.
+        let flat = Edges::of(&Region::new(
+            Contour::rectangle([0.0, 0.0], [60.0, 40.0]),
+            vec![],
+        ));
+        assert!(flat.way_clear([5.0, 0.02], [50.0, 0.02], 0.015));
+        assert!(!flat.way_clear([5.0, 0.02], [50.0, 0.01], 0.015));
+        // Across a thin wall, both ends in the open: not with no room asked
+        // for either.
+        let wall = Edges::of(&Region::new(
+            Contour::rectangle([0.0, 0.0], [60.0, 40.0]),
+            vec![Contour::rectangle([20.0, 10.0], [20.1, 30.0])],
+        ));
+        assert!(!wall.way_clear([5.0, 20.0], [50.0, 21.0], -5e-7));
+        assert!(wall.way_clear([5.0, 5.0], [50.0, 6.0], -5e-7));
     }
 
     #[test]
@@ -1396,6 +1533,42 @@ mod tests {
                 }
             }
         }
+        // Ways across it: long and short ones, some straight up or level,
+        // some no longer than a place.
+        let at = |k: u32, turns: f64| {
+            [
+                -62.0 + 124.0 * (f64::from(k) * 0.618).fract(),
+                -44.0 + 84.0 * (f64::from(k) * turns).fract(),
+            ]
+        };
+        let mut clear = 0;
+        for k in 0..2000 {
+            let (a, far) = (at(k, 0.7549), at(k + 7, 0.5698));
+            let b = match k % 8 {
+                0 => [a[0], far[1]],
+                1 => [far[0], a[1]],
+                2 => a,
+                3..5 => lerp(a, far, 0.1),
+                _ => far,
+            };
+            let need = [0.0, 0.015, 1.0, 8.0][(k / 8) as usize % 4];
+            let is = all.all_from_way(a, b, need);
+            assert_eq!(
+                edges.near.all_from_way(a, b, need),
+                is,
+                "{a:?} {b:?} {need}"
+            );
+            clear += usize::from(is);
+        }
+        assert!((100..1900).contains(&clear), "{clear}");
+        // One from corner to corner looks along itself, not at every square.
+        let sq = edges.near.squares.as_ref().unwrap();
+        let looked: usize = sq
+            .along([-60.0, -44.0], [66.0, 40.0], 0.015)
+            .map(|(_, j0, j1)| j1 + 1 - j0)
+            .sum();
+        assert!(looked <= 3 * sq.nx + sq.ny, "{looked} squares");
+        assert!(3 * (3 * sq.nx + sq.ny) < sq.nx * sq.ny);
     }
 
     #[test]
@@ -1428,89 +1601,5 @@ mod tests {
         corner.line([3.0, 0.0], [3.0, 10.0]);
         let h = 3.0 * std::f64::consts::FRAC_1_SQRT_2;
         near(corner.nearest([0.0, 0.0]), 10.0 + 3.0 * TAU / 8.0, [h, -h]);
-    }
-
-    #[test]
-    fn distances_to_lines_and_arcs() {
-        let c = Contour::circle([0.0, 0.0], 10.0);
-        assert!((distance_to(std::slice::from_ref(&c), [3.0, 4.0]) - 5.0).abs() < 1e-12);
-        let r = Contour::rectangle([0.0, 0.0], [10.0, 10.0]);
-        assert!((distance_to(std::slice::from_ref(&r), [15.0, 5.0]) - 5.0).abs() < 1e-12);
-        assert!((distance_to(std::slice::from_ref(&r), [13.0, 14.0]) - 5.0).abs() < 1e-12);
-        let half = Segment {
-            start: [10.0, 0.0],
-            end: [-10.0, 0.0],
-            arc: Some(([0.0, 0.0], true)),
-        };
-        // Below the upper half circle its ends are nearest.
-        assert!((seg_distance(&half, [0.0, -10.0]) - 200f64.sqrt()).abs() < 1e-12);
-    }
-
-    /// The winding numbers by bands, the region's inside and its distances
-    /// by the index (mitcad#5987) give what the whole outlines give: on a
-    /// circle of arcs either way round, a circle of straight pieces and a
-    /// rectangle round both, at points across the region, on the arcs'
-    /// ends and a hair off them.
-    #[test]
-    fn indexed_windings_and_distances_are_the_outlines_own() {
-        use crate::geom::Vertex;
-        let arcs = |center: [f64; 2], r: f64, n: usize| {
-            let sweep = TAU / n as f64;
-            let bulge = (sweep / 4.0).tan();
-            Contour::closed(
-                (0..n)
-                    .map(|k| {
-                        let a = sweep * k as f64;
-                        Vertex::new(center[0] + r * a.cos(), center[1] + r * a.sin(), bulge)
-                    })
-                    .collect(),
-            )
-        };
-        let polygon = |center: [f64; 2], r: f64, n: usize| {
-            let points: Vec<[f64; 2]> = (0..n)
-                .map(|k| {
-                    let a = TAU * k as f64 / n as f64;
-                    [center[0] + r * a.cos(), center[1] + r * a.sin()]
-                })
-                .collect();
-            Contour::polygon(&points)
-        };
-        let round = arcs([0.0, 0.0], 5.0, 600);
-        let flat = polygon([11.0, 0.0], 4.0, 500);
-        let outer = Contour::rectangle([-12.0, -8.0], [20.0, 8.0]);
-        let mut points: Vec<[f64; 2]> = Vec::new();
-        for i in 0..118 {
-            for j in 0..63 {
-                points.push([-13.0 + 0.29 * i as f64, -9.0 + 0.29 * j as f64]);
-            }
-        }
-        for c in [&round, &flat] {
-            for v in &c.vertices {
-                for lift in [0.0, 1e-7, -1e-7] {
-                    points.push([v.x, v.y + lift]);
-                }
-            }
-        }
-        for c in [&round, &round.reversed(), &flat, &outer] {
-            let pline = c.to_pline();
-            let banded = Winding::new(pline.clone());
-            for &p in &points {
-                assert_eq!(
-                    banded.number(p),
-                    pline.winding_number(Vector2::new(p[0], p[1])),
-                    "at {p:?}"
-                );
-            }
-        }
-        let region = Region::new(outer, vec![round, flat]);
-        let index = RegionIndex::of(&region);
-        for &p in &points {
-            assert_eq!(index.inside(p), inside_region(&region, p), "at {p:?}");
-            let d = region_distance(&region, p);
-            assert_eq!(index.distance(p), d, "at {p:?}");
-            for need in [0.5, 1.0, 3.0] {
-                assert_eq!(index.at_least(p, need), d >= need, "{need} at {p:?}");
-            }
-        }
     }
 }

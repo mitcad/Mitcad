@@ -45,8 +45,7 @@
 # 940 px, and nothing scrolled. Each layout has its own height now: Docked
 # 720 px (a page of about 387 px: more than the field and the box together,
 # about 240 px, and well under the 548 px), Floating 940 px as before.
-# Run by tools/ui-panel-message-reveal-test.sh (Linux) and
-# tools/ui-windows-panel-message-reveal-test.ps1 (Windows).
+# Run by tools/ui-panel-message-reveal-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1280 ${MITCAD_TEST_WINDOW_HEIGHT}

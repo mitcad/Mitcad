@@ -413,7 +413,7 @@ fn items_the_kernel_hung_on_take_their_states_and_progress_is_shared() {
     use std::sync::atomic::Ordering;
     assert_eq!(
         progress.item.load(Ordering::Relaxed),
-        crate::Progress::FINISHING
+        crate::Progress::DRESSING
     );
     assert!(progress.step.load(Ordering::Relaxed) >= 4);
 }

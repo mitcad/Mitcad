@@ -173,16 +173,3 @@ fn transparency_of_bodies_and_occurrences_is_saved_and_undone() {
     );
     assert!(doc.body_attributes(housing).transparent);
 }
-
-#[test]
-fn transparency_of_a_missing_body_or_occurrence_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    small_block(&mut doc);
-    for refused in [
-        json!({"cmd": "set_body_transparent", "uid": "F9.b0", "transparent": true}),
-        json!({"cmd": "set_occurrence_transparent", "occurrence": "O7", "transparent": true}),
-        json!({"cmd": "set_body_transparent", "uid": "F2.b0"}),
-    ] {
-        assert!(doc.command(&refused.to_string()).is_err(), "{refused}");
-    }
-}

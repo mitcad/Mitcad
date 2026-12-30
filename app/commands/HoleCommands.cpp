@@ -37,6 +37,7 @@
 #include "../browser/DocumentHost.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/KeyNames.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -435,6 +436,8 @@ struct ThreadStandard {
   QHash<QString, double> tapDrills;
   // The major diameter by size (mitcad#903: a tapped hole's countersink).
   QHash<QString, double> majors;
+  // The sizes without a coarse pitch (mitcad#7866: M65x2 and its like).
+  QSet<QString> withoutCoarse;
   QStringList external;
   QStringList internal;
   QString defaultExternal;
@@ -484,6 +487,9 @@ const QVector<ThreadStandard>& threadTable(const CommandContext& context) {
       }
       if (sized.contains(QStringLiteral("major_diameter"))) {
         entry.majors.insert(str(sized, "size"), sized.value(QStringLiteral("major_diameter")).toDouble());
+      }
+      if (sized.value(QStringLiteral("pitch_required")).toBool()) {
+        entry.withoutCoarse.insert(str(sized, "size"));
       }
     }
     entry.external = strings(standard.value(QStringLiteral("classes_external")));
@@ -1936,6 +1942,8 @@ double isoCrest(double major, double pitch, bool internal) { return internal ? m
 // whose crest diameter is the nearest to the face's, at its coarse pitch
 // (the table's first designation), the class kept when it is one of the
 // face's side, else the side's default (6H in a hole, 6g on a shaft). A
+// size without a coarse pitch (M65, M135: mitcad#7866) is suggested only
+// when it fits the face and the nearest of the others does not. A
 // custom thread's Major Diameter is a shaft's own (mitcad#893); nothing for
 // another standard or another surface.
 void suggestSize(const SelectionItem& item, CommandState& state, const CommandContext& model) {
@@ -1973,8 +1981,14 @@ void suggestSize(const SelectionItem& item, CommandState& state, const CommandCo
     qDebug().noquote() << QStringLiteral("Thread size kept: %1 fits the face (%2)").arg(sizeText(state), face);
     return;
   }
-  const QPair<QString, QStringList>* best = nullptr;
-  double nearest = std::numeric_limits<double>::infinity();
+  // The nearest of the sizes with a coarse pitch, and of the others.
+  struct Nearest {
+    const QPair<QString, QStringList>* size = nullptr;
+    double off = std::numeric_limits<double>::infinity();
+    bool fits = false;
+  };
+  Nearest withCoarse;
+  Nearest other;
   for (const auto& entry : standard->sizes) {
     const double coarse = entry.second.isEmpty() ? std::numeric_limits<double>::quiet_NaN()
                                                  : isoPitch(entry.second.first());
@@ -1982,11 +1996,12 @@ void suggestSize(const SelectionItem& item, CommandState& state, const CommandCo
       continue;
     }
     const double off = std::abs(isoCrest(standard->majors.value(entry.first), coarse, internal) - diameter);
-    if (off < nearest) {
-      nearest = off;
-      best = &entry;
+    Nearest& nearest = standard->withoutCoarse.contains(entry.first) ? other : withCoarse;
+    if (off < nearest.off) {
+      nearest = {&entry, off, off <= fitAllowance(coarse, clearance)};
     }
   }
+  const QPair<QString, QStringList>* best = other.fits && !withCoarse.fits ? other.size : withCoarse.size;
   if (best == nullptr) {
     return;
   }
@@ -2436,18 +2451,20 @@ bool crushRibs(const CommandState& state) {
   return pressFit(state) && state.choice(kPressShape) == QStringLiteral("crush_ribs");
 }
 
-// The press fit's inputs, shown for Hole Tap Type Press Fit.
+// The press fit's inputs, shown for Hole Tap Type Press Fit. Interference
+// and Ribs are texts of their own (mitcad#7947): not the inspection's
+// overlap, nor a wing's or a boss's ribs.
 QVector<InputDef> pressFitInputs() {
   return {
       choiceInput(kPressShape, QObject::tr("Press Fit Shape"), kPressShapes, QStringLiteral("hex"))
           .withTooltip(QObject::tr("Hex or Square: flats grip the pin; Crush Ribs: ribs the pin crushes, for parts assembled once"))
           .withVisible(pressFit),
-      valueInput(kInterference, QObject::tr("Interference"), ValueKind::Length, QStringLiteral("0.1 mm"))
+      valueInput(kInterference, QObject::tr("Interference", "press fit"), ValueKind::Length, QStringLiteral("0.1 mm"))
           .withPrintedFit(QStringLiteral("hole"))
           .withTooltip(QObject::tr("How much smaller than the Diameter, on the diameter, the flats or the ribs' "
                                    "tips are"))
           .withVisible(pressFit),
-      valueInput(kRibs, QObject::tr("Ribs"), ValueKind::Unitless, QStringLiteral("3"))
+      valueInput(kRibs, QObject::tr("Ribs", "crush ribs"), ValueKind::Unitless, QStringLiteral("3"))
           .withStepMinimum(3.0)
           .withTooltip(QObject::tr("The number of crush ribs, evenly spaced round the bore"))
           .withVisible(crushRibs),
@@ -2595,6 +2612,9 @@ void fitNoteAction(int, const CommandState& state, const CommandContext& context
 // was changed (the model's words), and why a face was not fitted. Before
 // the fit the model's warning says in words what the face's diameter and
 // the thread's are (the panel's message) and the note row offers the fit.
+// Each of the model's texts is translated as the model gave it: with its
+// capital and full stop, or inside "Not fitted", it matches no template
+// (mitcad#7742).
 QString fitText(const CommandState& state, const CommandContext&) {
   if (!fitting(state)) {
     return QString();
@@ -2602,14 +2622,14 @@ QString fitText(const CommandState& state, const CommandContext&) {
   const QJsonObject kept = state.object(kFitReport);
   QStringList lines;
   for (const QJsonValue& fit : kept.value(QStringLiteral("fitted")).toArray()) {
-    QString message = fit.toObject().value(QStringLiteral("message")).toString();
+    QString message = modelMessage(fit.toObject().value(QStringLiteral("message")).toString());
     if (!message.isEmpty()) {
       message[0] = message[0].toUpper();
       lines.append(message + QLatin1Char('.'));
     }
   }
   for (const QJsonValue& value : kept.value(QStringLiteral("fit_left")).toArray()) {
-    const QString reason = value.toObject().value(QStringLiteral("reason")).toString();
+    const QString reason = modelMessage(value.toObject().value(QStringLiteral("reason")).toString());
     if (!reason.isEmpty()) {
       lines.append(QObject::tr("Not fitted: %1.").arg(reason));
     }
@@ -3264,6 +3284,7 @@ CommandDef holeCommand(const CommandContext& context) {
             return item.kind == SelectKind::SketchPoint || isCircular(item) ||
                    item.geometry == QStringLiteral("ellipse");
           })
+          .withPreviewOnPause() // (mitcad#7526)
           .withVisible(choiceIs(QStringLiteral("placement"), QStringLiteral("sketch"))),
       // Where the holes start (mitcad#6134): a sketch below the bodies
       // places holes on the face picked, one Hole per face.

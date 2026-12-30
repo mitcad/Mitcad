@@ -3,12 +3,14 @@
 
 #include <cstddef>
 #include <memory>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include <AIS_DisplayMode.hxx>
+#include <AIS_Shape.hxx>
 #include <Poly_Polygon3D.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_LineAspect.hxx>
@@ -261,6 +263,17 @@ protected:
 // The faces at them and the whole shape stay pickable there.
 void dropSmoothSeams(const occ::handle<SelectMgr_Selection>& selection, const ViewEdges& edges);
 
+// The picks of a large body's faces, edges or vertices (`mode`, one of
+// AIS_Shape's) made on all cores (mitcad#6402): those AIS_Shape makes, by
+// OCCT's own calls, in its order, with what dropSmoothSeams and
+// drawOwnersFrom then change of them. A raise of a dense drawing's regions
+// has 28 700 faces and 84 482 edges, whose picks took the window's thread
+// nearly a second at the end of each edit. False, with nothing added, for any
+// other mode, a body of fewer edges, one OCCT would mesh for its picks, or
+// when a pick could not be made: AIS_Shape's then.
+bool partPicksOnAllCores(const occ::handle<SelectMgr_Selection>& selection, const occ::handle<AIS_Shape>& object,
+                         int mode, const std::shared_ptr<const ViewEdges>& edges);
+
 // An interactive shape (AIS_Shape, AIS_ColoredShape) drawn as FineLines,
 // whose faces' and edges' hover is drawn so too (drawOwnersFrom). Picking
 // and selection stay the model's faces and edges, but for its smooth
@@ -272,6 +285,11 @@ public:
 
 protected:
   void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override {
+    if constexpr (std::is_same_v<Base, AIS_Shape>) {
+      if (partPicksOnAllCores(selection, this, mode, this->m_edges)) {
+        return;
+      }
+    }
     Base::ComputeSelection(selection, mode);
     if (this->m_edges) {
       dropSmoothSeams(selection, *this->m_edges);

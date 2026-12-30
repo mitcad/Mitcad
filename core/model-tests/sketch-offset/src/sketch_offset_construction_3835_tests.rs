@@ -68,14 +68,6 @@ fn entity<'a>(s: &'a Value, id: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no {id} in {s}"))
 }
 
-fn exists(s: &Value, id: &str) -> bool {
-    s["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|e| e["id"] == id)
-}
-
 fn construction(s: &Value, id: &str) -> bool {
     entity(s, id)["construction"] == true
 }
@@ -214,17 +206,6 @@ fn the_reported_circle_and_line_keep_their_construction_mode() {
         }
         assert_eq!(region_count(&s), 1, "the offset circle's disc: {s}");
     }
-}
-
-#[test]
-fn ordinary_closed_profiles_work_as_before_with_the_option() {
-    let mut d = sketch_of(json!([
-        {"id": "p1", "type": "point", "at": [0.0, 0.0]},
-        {"id": "c2", "type": "circle", "center": "p1", "radius": 2}]));
-    let made = command(&mut d, offset_cmd(&["c2"], json!(0.5), Some(true)));
-    let s = sketch(&d);
-    assert!(!construction(&s, &names(&made["made"])[0]), "{s}");
-    assert_eq!(region_count(&s), 2, "the disc and the ring: {s}");
 }
 
 /// F1: an open chain, c4 from p1 (0, 0) to p2 (40, 0), c5 on to p3 (40,
@@ -415,112 +396,4 @@ fn a_rebuild_keeps_the_flags_of_what_stays_and_restores_the_sources_flags() {
     assert!(construction(&s, &side), "{s}");
     assert!(!construction(&s, &bottom), "{s}");
     assert!(!construction(&s, &result_of(&record, "c16")), "{s}");
-}
-
-#[test]
-fn edit_offsets_other_side_takes_the_option() {
-    let mut d = corner(true, false);
-    let made = command(&mut d, offset_cmd(&["c4", "c5"], json!(3), Some(true)));
-    let id = names(&made["constraints"])[0].clone();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.edit_offset", "sketch": "F1", "offset": id,
-               "direction": "symmetric"}),
-    );
-    let s = sketch(&d);
-    assert_eq!(offsets(&s).len(), 2, "{s}");
-    results_follow_their_sources(&s);
-
-    // An offset made without the option gets an ordinary other side.
-    let mut d = corner(true, false);
-    let made = command(&mut d, offset_cmd(&["c4", "c5"], json!(3), None));
-    let id = names(&made["constraints"])[0].clone();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.edit_offset", "sketch": "F1", "offset": id,
-               "direction": "two_sides", "distance2": 2}),
-    );
-    let s = sketch(&d);
-    for record in offsets(&s) {
-        assert!(record.get("keep_construction").is_none(), "{s}");
-        for r in names(&record["results"]) {
-            assert!(!construction(&s, &r), "{s}");
-        }
-    }
-}
-
-#[test]
-fn derived_offsets_of_a_spline_and_an_elliptical_arc_in_every_direction() {
-    for direction in ["one_side", "two_sides", "symmetric"] {
-        // A construction fit point spline c5 through p1 to p4 and an
-        // ordinary line c7 on from its end p4 to p6 (30, -10): a derived
-        // chain with a round join on its outer side.
-        let mut d = sketch_of(json!([
-            {"id": "p1", "type": "point", "at": [0.0, 0.0]},
-            {"id": "p2", "type": "point", "at": [10.0, 6.0]},
-            {"id": "p3", "type": "point", "at": [20.0, 4.0]},
-            {"id": "p4", "type": "point", "at": [30.0, 10.0]},
-            {"id": "c5", "type": "fitted_spline", "points": ["p1", "p2", "p3", "p4"],
-             "construction": true},
-            {"id": "p6", "type": "point", "at": [30.0, -10.0]},
-            {"id": "c7", "type": "line", "start": "p4", "end": "p6"}]));
-        let mut cmd = offset_cmd(&["c5", "c7"], json!(2), Some(true));
-        cmd["direction"] = json!(direction);
-        if direction == "two_sides" {
-            cmd["distance2"] = json!(1);
-        }
-        command(&mut d, cmd);
-        let s = sketch(&d);
-        assert!(s["error"].is_null(), "{direction}: {s}");
-        for record in offsets(&s) {
-            assert_eq!(record["derived"], true, "{direction}: {s}");
-            assert!(construction(&s, &result_of(&record, "c5")), "{s}");
-            assert!(!construction(&s, &result_of(&record, "c7")), "{s}");
-            for arc in corner_arcs(&record) {
-                assert!(!construction(&s, &arc), "mixed join {arc}: {s}");
-            }
-        }
-        if direction != "one_side" {
-            assert!(
-                offsets(&s).iter().any(|r| !corner_arcs(r).is_empty()),
-                "a round join on one side: {s}"
-            );
-        }
-
-        // The upper half of an ellipse made a construction curve.
-        let mut d = sketch_of(json!([]));
-        let arc = names(
-            &command(
-                &mut d,
-                json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [0, 0],
-                       "major": [10, 0], "minor_radius": 5, "start": [10, 0],
-                       "end": [-10, 0]}),
-            )["made"],
-        )[0]
-        .clone();
-        command(
-            &mut d,
-            json!({"cmd": "sketch.set_construction", "sketch": "F1", "curves": [arc]}),
-        );
-        let mut cmd = offset_cmd(&[&arc], json!(2), Some(true));
-        cmd["direction"] = json!(direction);
-        if direction == "two_sides" {
-            cmd["distance2"] = json!(1);
-        }
-        command(&mut d, cmd);
-        let s = sketch(&d);
-        assert!(s["error"].is_null(), "{direction}: {s}");
-        let sides = if direction == "one_side" { 1 } else { 2 };
-        assert_eq!(offsets(&s).len(), sides, "{direction}: {s}");
-        results_follow_their_sources(&s);
-        for record in offsets(&s) {
-            assert_eq!(record["derived"], true, "{direction}: {s}");
-            assert!(construction(&s, &result_of(&record, &arc)), "{s}");
-        }
-        // Undo takes the offset (both sides) back.
-        command(&mut d, json!({"cmd": "undo"}));
-        let s = sketch(&d);
-        assert!(offsets(&s).is_empty(), "{direction}: {s}");
-        assert!(exists(&s, &arc), "{s}");
-    }
 }

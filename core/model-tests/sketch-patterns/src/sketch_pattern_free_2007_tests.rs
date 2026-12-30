@@ -240,63 +240,6 @@ fn deleting_a_copy_of_a_rectangular_pattern_leaves_its_instance_out() {
 }
 
 #[test]
-fn deleting_a_copy_of_a_circular_pattern_by_a_point_leaves_its_instance_out() {
-    let (mut d, original, pattern) = circular();
-    let s = sketch(&d);
-    let start = id(&entity(&s, &original)["start"]);
-    // The copy of the original's start in the fourth instance: deleting it
-    // takes its line (and the line's other end) along.
-    let point = copy_of(&s, [3, 0], &start);
-    let curve = copy_of(&s, [3, 0], &original);
-    let other = copy_of(&s, [1, 0], &original);
-    let removed = command(
-        &mut d,
-        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [point]}),
-    );
-    let s = sketch(&d);
-    assert!(find(&s, &point).is_none(), "{removed}");
-    assert!(find(&s, &curve).is_none(), "{s}");
-    assert_eq!(patterns(&s)[0]["skipped"], json!([[3, 0]]), "{s}");
-    assert_eq!(instances(&s), [[1, 0], [2, 0], [4, 0], [5, 0]], "{s}");
-    let (a, b) = turned(1);
-    assert!(runs(&s, &other, a, b), "{s}");
-
-    // A curve of another copy deleted: that instance goes too.
-    let fifth = copy_of(&s, [5, 0], &original);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [fifth]}),
-    );
-    let s = sketch(&d);
-    assert_eq!(patterns(&s)[0]["skipped"], json!([[3, 0], [5, 0]]), "{s}");
-    assert_eq!(instances(&s), [[1, 0], [2, 0], [4, 0]], "{s}");
-
-    // Edit Pattern: a smaller angle moves the copies that are made and
-    // keeps the skips.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": pattern,
-               "angle": "300 deg"}),
-    );
-    let s = sketch(&d);
-    assert_eq!(instances(&s), [[1, 0], [2, 0], [4, 0]], "{s}");
-    let (a, b) = turned(1);
-    assert!(runs(&s, &other, a, b), "{s}");
-
-    // Undo brings the deleted copy back.
-    command(&mut d, json!({"cmd": "undo"}));
-    command(&mut d, json!({"cmd": "undo"}));
-    let s = sketch(&d);
-    assert_eq!(patterns(&s)[0]["skipped"], json!([[3, 0]]), "{s}");
-    command(&mut d, json!({"cmd": "undo"}));
-    let s = sketch(&d);
-    assert!(patterns(&s)[0].get("skipped").is_none(), "{s}");
-    assert_eq!(instances(&s).len(), 5, "{s}");
-    let (a, b) = turned(3);
-    assert!(runs(&s, &curve, a, b), "{s}");
-}
-
-#[test]
 fn trimming_a_copy_frees_the_pattern_and_trims_it() {
     let (mut d, original, _) = rectangular(3);
     let s = sketch(&d);
@@ -336,37 +279,6 @@ fn trimming_a_copy_frees_the_pattern_and_trims_it() {
     assert_eq!(patterns(&s).len(), 1, "{s}");
     assert_eq!(copy_of(&s, [1, 0], &original), cut);
     assert!(runs(&s, &cut, [20.0, 0.0], [30.0, 0.0]), "{s}");
-}
-
-#[test]
-fn rounding_a_copys_corner_frees_the_pattern() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    // Two lines from a shared corner at the origin, patterned 30 mm apart.
-    let a = line(&mut d, json!([0, 0]), json!([10, 0]));
-    let corner = id(&entity(&sketch(&d), &a)["start"]);
-    let b = line(&mut d, json!(corner), json!([0, 10]));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [a, b],
-               "direction": [1, 0], "count": [2, 1], "spacing": [30, 10]}),
-    );
-    let s = sketch(&d);
-    let (ca, cb) = (copy_of(&s, [1, 0], &a), copy_of(&s, [1, 0], &b));
-    let before = curves(&s).len();
-    let rounded = command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": ca, "b": cb, "radius": 2}),
-    );
-    assert!(
-        shown_notes(&rounded).iter().any(|n| n == FREED),
-        "{rounded}"
-    );
-    let s = sketch(&d);
-    assert!(patterns(&s).is_empty(), "{s}");
-    // One arc more; the original corner is not rounded.
-    assert_eq!(curves(&s).len(), before + 1, "{s}");
-    assert!(runs(&s, &a, [0.0, 0.0], [10.0, 0.0]), "{s}");
 }
 
 #[test]

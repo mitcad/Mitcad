@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! 2D drafting in a drawing's spaces (mitcad#4734; `reference/drafting.md` "2D
-//! drafting: a drawing's model space and its sheets' paper spaces"): the
+//! 2D drafting in a drawing's spaces (mitcad#4734; `reference/drafting.md` "Model
+//! space and paper spaces"): the
 //! commands `drafting_add`, `drafting_modify` and `drafting_erase`, one
 //! undo step each, and the queries `drafting_pick` and `drafting_query`.
 //! A command names the model space of a drawing, or with `sheet` that

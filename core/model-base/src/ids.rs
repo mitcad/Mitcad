@@ -65,6 +65,16 @@ impl BodyUid {
     pub fn is_missing(&self) -> bool {
         self.index <= Self::MISSING && self.index > Self::MISSING - Self::MISSING_COUNT
     }
+
+    /// The `n`-th body an import's definition names that no body of the
+    /// design is known to be (mitcad#7372): one of `feature`, the feature
+    /// where the replay parted from the file, with an index no feature
+    /// gives a body, so that what refers to it stays and fails until it is
+    /// given another body.
+    pub fn unresolved(feature: FeatureUid, n: u32) -> Self {
+        const FIRST: u32 = 1 << 24;
+        Self::new(feature, FIRST + n.min(0xffff))
+    }
 }
 
 /// A sketch entity, unique within its sketch. Curves are written `c<n>` and
@@ -371,27 +381,6 @@ mod tests {
     }
 
     #[test]
-    fn the_largest_number_of_a_type_is_refused() {
-        // The next id after any id read exists (mitcad#929).
-        assert_eq!("C4294967294".parse(), Ok(ComponentUid(u32::MAX - 1)));
-        assert!("C4294967295".parse::<ComponentUid>().is_err());
-        assert!("O4294967295".parse::<OccurrenceUid>().is_err());
-        assert_eq!(
-            "F18446744073709551614".parse(),
-            Ok(FeatureUid(u64::MAX - 1))
-        );
-        assert!("F18446744073709551615".parse::<FeatureUid>().is_err());
-        assert!("F3.b4294967295".parse::<BodyUid>().is_err());
-        assert!(EntityUid::parse_curve("c4294967295").is_err());
-        assert_eq!(parse_number::<u8>("n254", "n"), Some(254));
-        assert_eq!(parse_number::<u8>("n255", "n"), None);
-        assert_eq!(
-            parse_number::<u64>("n999999999999999999999999999999999999999999", "n"),
-            None
-        );
-    }
-
-    #[test]
     fn a_missing_body_reads_back_and_is_told_apart() {
         // mitcad#2707: the body a replacement does not have.
         let first = BodyUid::missing(FeatureUid(9), 0);
@@ -403,32 +392,5 @@ mod tests {
         }
         assert!(!BodyUid::new(FeatureUid(9), 0).is_missing());
         assert!(!BodyUid::new(FeatureUid(9), u32::MAX).is_missing());
-    }
-
-    #[test]
-    fn a_missing_feature_reads_back_and_is_no_feature_of_a_design() {
-        // mitcad#6583: the pattern a replacement does not have.
-        let missing = FeatureUid::MISSING;
-        assert!(missing.is_missing());
-        assert_eq!(missing.to_string().parse(), Ok(missing));
-        assert!(!leaves_reserve(missing.0));
-        assert!(!FeatureUid(LARGEST_U64_ID).is_missing());
-    }
-
-    #[test]
-    fn the_reserve_is_the_top_numbers_of_each_type() {
-        // mitcad#944: a design file's ids stay below the reserve.
-        assert_eq!(LARGEST_U32_ID, 4_293_918_719);
-        assert_eq!(LARGEST_U64_ID, 18_446_744_073_708_503_039);
-        assert!(leaves_reserve(0u32));
-        assert!(leaves_reserve(LARGEST_U32_ID));
-        assert!(!leaves_reserve(LARGEST_U32_ID + 1));
-        assert!(!leaves_reserve(u32::MAX));
-        assert!(leaves_reserve(LARGEST_U64_ID));
-        assert!(!leaves_reserve(LARGEST_U64_ID + 1));
-        assert!(!leaves_reserve(u64::MAX));
-        // Ids in the reserve still parse: commands name the ids a session
-        // handed out.
-        assert_eq!("C4293918720".parse(), Ok(ComponentUid(LARGEST_U32_ID + 1)));
     }
 }

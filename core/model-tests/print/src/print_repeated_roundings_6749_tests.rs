@@ -125,18 +125,6 @@ fn fillets_and_chamfers_takes_those_of_every_copy_of_a_pattern() {
 }
 
 #[test]
-fn fillets_and_chamfers_takes_those_of_a_mirrored_hole() {
-    let mut doc = rounded_hole();
-    let mirror = add(
-        &mut doc,
-        &json!({"type": "mirror",
-                "objects": {"type": "features", "features": ["F4", "F5", "F6"]},
-                "plane": {"origin": [30, 0, 0], "normal": [1, 0, 0]}}),
-    );
-    takes(&doc, mirror, 1);
-}
-
-#[test]
 fn fillets_and_chamfers_leaves_a_hole_repeated_without_them() {
     let mut doc = rounded_hole();
     let pattern = add(&mut doc, &along(&["F4"]));

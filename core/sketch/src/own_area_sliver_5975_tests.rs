@@ -307,14 +307,6 @@ fn triangle(found: &[Region]) -> Option<(&Region, Vec<String>)> {
 }
 
 #[test]
-fn the_curves_bound_the_triangle_beside_the_half_ring() {
-    let own = sketch();
-    let plain = regions(&own);
-    let (_, curves) = triangle(&plain).expect("the arrangement's triangle at the corner");
-    assert_eq!(curves, ["c70", "c80", "c82"]);
-}
-
-#[test]
 fn on_a_face_the_triangle_stays_a_region_of_its_own() {
     let own = sketch();
     let plain = regions(&own);

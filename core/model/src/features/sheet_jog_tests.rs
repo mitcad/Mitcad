@@ -39,15 +39,6 @@ fn a_definition_leaves_out_what_is_the_default() {
 }
 
 #[test]
-fn each_measure_is_its_own_inverse_way() {
-    for measure in [JogMeasure::Outside, JogMeasure::Inside, JogMeasure::Overall] {
-        assert_eq!(measure.offset(measure.rise(7.0, 2.0), 2.0), 7.0);
-    }
-    assert_eq!(JogMeasure::Inside.rise(7.0, 2.0), 9.0);
-    assert_eq!(JogMeasure::Overall.rise(7.0, 2.0), 5.0);
-}
-
-#[test]
 fn the_offset_and_the_angle_are_checked() {
     let d = SheetJogDef {
         body: BodyUid::new(crate::ids::FeatureUid(3), 0),

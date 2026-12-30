@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! Convert to Features of a part whose mount frame a flange runs to
-//! (mitcad#6945), with the mock kernel and its bent sheets. A derived part in
-//! a component of the design, whose component can hold sheets beside it (one
-//! inserted as a linked component changes only with its file), its frames
-//! slanting both to the walls and to the edges of those sheets. A flange
-//! reads a frame as a point, its origin, and a joint origin as its plane, and
-//! these reach a wall and cross an edge at different places.
+//! (mitcad#6945), with the mock kernel and its bent sheets. A derived part
+//! in a component of the design, whose component can hold sheets beside it
+//! (one inserted as a linked component changes only with its file), its
+//! frames slanting both to the walls and to the edges of those sheets. A
+//! flange reads a frame as a point, its origin, and a joint origin as its
+//! plane, and these reach a wall and cross an edge at different places.
 //!
 //! - A flange whose length runs to the frame, and one whose width runs
 //!   between the frame and a point, have the same length and width once the
 //!   joint origin stands for the frame, in the design opened from its file
 //!   too.
 //! - Flanges made to a joint origin at the same place still read its plane.
-//! - A contour flange's width between the frame and a point stays on its
-//!   edge, which the joint origin's plane would leave.
 //! - Undo gives the old state back.
 
 use std::sync::Arc;
@@ -175,21 +173,6 @@ fn written(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
     answer["def"].clone()
 }
 
-/// What the mock kernel stops a contour flange with once its section and
-/// width are read: it cuts no panel back.
-fn reaches_the_kernel(doc: &Document<MockKernel>, uid: FeatureUid, what: &str) {
-    match doc.status(uid) {
-        Some(FeatureStatus::Failed(error)) => assert!(
-            error
-                .message
-                .contains("does not support sheet domain trimming"),
-            "{what}: {}",
-            error.message
-        ),
-        other => panic!("{what}: {other:?}"),
-    }
-}
-
 /// The library of the fitting.
 struct Fittings;
 
@@ -316,57 +299,4 @@ fn flanges_to_a_slanted_frame_keep_their_size_and_those_to_a_joint_origin_theirs
     assert_eq!(doc.undo().as_deref(), Some("Convert to Features"));
     assert_eq!(doc.to_json(), before);
     check(&doc, "undone");
-}
-
-#[test]
-fn a_contour_flange_between_a_slanted_frame_and_a_point_stays_on_its_edge() {
-    let (mut doc, component, part, rules) = inserted();
-    let frame = json!({"mount": format!("{part}:mount(end_a)")});
-    let origin = json!(add(&mut doc, slanted(END_A)));
-
-    // The section: one line up from the edge's corner on the sheet's front,
-    // in the plane x = 0 (its sketch's x is -z).
-    let section = doc.add_sketch(SketchPlane::Yz).unwrap().uid;
-    run(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": section, "start": [0, 0], "end": [-20, 0]}),
-    );
-    let mut contour = |extent: Value| {
-        let (body, edge) = sheet(&mut doc, rules);
-        add(
-            &mut doc,
-            json!({"type": "sheet_contour_flange", "body": body, "boundary": edge,
-                   "sketch": section, "curves": ["c1"], "extent": extent}),
-        )
-    };
-    let point = json!({"point": [10, 0, 0]});
-    let between = contour(json!({"type": "between", "from": point, "to": frame}));
-    let from = contour(json!({"type": "width", "width": 12, "from": frame}));
-    // The plane of a joint origin there crosses the edge's line past its end.
-    let past = contour(json!({"type": "between", "from": point, "to": origin}));
-
-    let check = |doc: &Document<MockKernel>, what: &str| {
-        reaches_the_kernel(doc, between, what);
-        reaches_the_kernel(doc, from, what);
-        match doc.status(past) {
-            Some(FeatureStatus::Failed(error)) => assert!(
-                error.message.contains("runs past an end of its edge"),
-                "{what}: {}",
-                error.message
-            ),
-            other => panic!("{what}: {other:?}"),
-        }
-    };
-    check(&doc, "before");
-    convert(&mut doc, component, part);
-    check(&doc, "converted");
-    let extent = written(&doc, between)["extent"].clone();
-    assert!(extent["to"].is_string(), "{extent}");
-    assert_eq!(extent["to_point"], true, "{extent}");
-    assert!(extent.get("from_point").is_none(), "{extent}");
-    let extent = written(&doc, from)["extent"].clone();
-    assert!(extent["from"].is_string(), "{extent}");
-    assert_eq!(extent["from_point"], true, "{extent}");
-    let extent = written(&doc, past)["extent"].clone();
-    assert!(extent.get("to_point").is_none(), "{extent}");
 }

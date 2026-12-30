@@ -13,7 +13,7 @@
 #      over the arc, Tangent Near: the arc's end nearest its near side, 50.
 #   3. The bottom side kept with Enter, Tangent Far: 60, to the arc.
 #   4. A right click over the arc while pick 1 is asked: Near and Far are
-#      disabled; Cancel is Re-attach's Esc.
+#      offered too (mitcad#7829); Cancel is Re-attach's Esc.
 #   5. Parallel to Edge while pick 1 is asked, both picks kept with Enter;
 #      a right click over the arc while the edge is asked cancels.
 #   6. The panel's Type starts the picks again; with Linear the menu is
@@ -145,7 +145,7 @@ command edit.undo
 wait-idle
 expect-undo-depth ${start} 0
 
-# 4. Over the arc while pick 1 is asked: nothing to measure from yet.
+# 4. Over the arc while pick 1 is asked: its side can be chosen first.
 mark
 click-logged '^Drawing annotation 1 at '
 wait-idle
@@ -155,7 +155,7 @@ wait-log '^Drawing Re-attach marks: made none, asked 1$'
 wait-idle
 mark
 drawing-sheet-click 247.07 177.07 right
-wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [(]disabled[)] [|] Tangent Far [(]disabled[)] [|] Cancel$'
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
 expect-no-log '^Drawing Re-attach ended'
 popup 'Cancel'
 wait-log '^Drawing Re-attach ended: annotation 1$'

@@ -11,18 +11,16 @@
 # check-all sources: tools/ui-scripts/favorite-parameters-close-docked.mitcad-ui
 # Favorite Parameters (mitcad#2203, GitHub mitcad/Mitcad#547) through the
 # real UI, the shared input script tools/ui-scripts/favorite-parameters.mitcad-ui
-# (also run by tools/ui-windows-favorite-parameters-test.ps1 and
-# tools/ui-macos-favorite-parameters-test.sh) on the design mitcad-cli makes
-# of tools/ui-scripts/favorite-parameters.json, in the Floating layout and
-# then in the Docked one: MANAGE > Favorite Parameters shows the empty
-# card, its Open Parameters... the Parameters window where two parameters
-# are starred (one a slider, one by its formula); the card shows them as
-# the design's form does (mitcad#2691); a value typed (one undo step), the
-# slider dragged (the field shows the value at the handle, the model takes
-# it on release), a value above the strict maximum refused (the old value
-# kept, the reason in the form's notice), undo followed, a
-# favorite unstarred (its row goes), the empty state again; the toggle
-# hides and shows it. After each layout's run a second start finds the
+# on the design mitcad-cli makes of tools/ui-scripts/favorite-parameters.json,
+# in the Floating layout and then in the Docked one: MANAGE > Favorite
+# Parameters shows the empty card, its Open Parameters... the Parameters
+# window where two parameters are starred (one a slider, one by its formula);
+# the card shows them as the design's form does (mitcad#2691); a value typed
+# (one undo step), the slider dragged (the field shows the value at the
+# handle, the model takes it on release), a value above the strict maximum
+# refused (the old value kept, the reason in the form's notice), undo
+# followed, a favorite unstarred (its row goes), the empty state again; the
+# toggle hides and shows it. After each layout's run a second start finds the
 # card shown as chosen and its own close button hides it
 # (favorite-parameters-close-floating.mitcad-ui, -close-docked.mitcad-ui).
 #
@@ -33,11 +31,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-favorite-parameters${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-favorite-parameters.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/favorite-parameters.mitcad
 "$cli" run "$here/ui-scripts/favorite-parameters.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }

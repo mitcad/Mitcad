@@ -65,19 +65,24 @@
   a body face or body edges, and shows it again for a sketch profile);
   when the chosen option is no longer offered, the command sets it back
   to the first one offered. A row keeps Right-click › Make Default, as a
-  drop-down does. The icon row stays the default; the one opt-in
-  exception (mitcad#5705, GitHub mitcad/Mitcad#1787) is Preferences ›
-  Display › *Use drop-down lists for Extrude options* (sentence case, as
-  every check box in Preferences, chapter 2), off by default: with it on,
-  the rows marked `withDropDownPreference()` (Extrude's Type, Start,
-  Direction, Extent and Extent 2) are drop-downs of the same options,
-  chosen when the panel is made, for people who need to read the options'
-  names. Such a drop-down shows the chosen option's name, is reached by
-  Tab and named by its row's label for screen readers; a click on it leaves the
-  keyboard where it was, as other drop-downs in a panel do. The options,
-  their translated labels, the options offered (`withChoices`), Make
-  Default and the tooltips stay the same; no other choice follows the
-  setting.
+  drop-down does. The icon row stays the default; the one opt-in exception
+  (mitcad#5705, mitcad#7660) is Preferences › Design › *Use drop-down
+  lists for command options* (sentence case, as every check box in
+  Preferences, chapter 2), off by default: with it on, every command
+  panel's row of icon buttons, and every choice shown as named tiles, is a
+  drop-down of the same options, for people who need to read the options'
+  names. A card with such a choice and no other setting of its own opens
+  it from its title row's settings button. An open card follows a change
+  at once and keeps its values. Such a drop-down shows the chosen option's
+  name, is reached by Tab and named by its row's label for screen readers;
+  a click on it leaves the keyboard where it was, as other drop-downs in a
+  panel do. Where a label is a sentence that explains the icon, the
+  drop-down shows a short name and the label is its tooltip. An option
+  that a tile shows as refused is in the list, disabled, with the reason
+  as its tooltip; an option the state does not offer is left out. A list
+  with no options is hidden (Joint's Animate for a type of one motion
+  shows only Play). The options, Make Default and the values they set stay
+  the same.
   In both themes, at every Text size and Icon size and in the
   narrowest Docked panel or Floating card (mitcad#5716), such a
   drop-down shows its option whole in the theme's text color (no color

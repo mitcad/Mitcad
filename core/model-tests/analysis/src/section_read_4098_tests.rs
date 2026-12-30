@@ -177,7 +177,8 @@ fn a_section_stopped_inside_by_the_cancel_is_not_kept() {
     let answer = doc.query(&section_request(&sketch));
     assert!(answer.is_err(), "a cancelled read answered {answer:?}");
     assert_eq!(sections(&doc), before + 1);
-    assert_eq!(doc.kernel().count("interruptible"), interruptible + 1);
+    // The two blocks' boxes (mitcad#7744) and the one section.
+    assert_eq!(doc.kernel().count("interruptible"), interruptible + 3);
     doc.kernel().cancel_on.borrow_mut().take();
     doc.kernel().stop_on_cancel.set(false);
     doc.set_monitor(None);

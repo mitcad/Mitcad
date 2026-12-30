@@ -46,6 +46,7 @@
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
 #include "framework/Language.hpp"
+#include "framework/PanelTabRail.hpp"
 #include "framework/PlaceWatcher.hpp"
 #include "framework/PreferenceLinks.hpp"
 #include "framework/TestSync.hpp"
@@ -142,7 +143,43 @@ private:
   QPointer<OcctViewer> m_viewer;
 };
 
+// Tab from the 3D view to the rows of an inspection's answer that have
+// commands (mitcad#7579: Interference's pairs): right after the view's own
+// stops, as the Selection card's button above, and for the same reasons.
+// The panel's own Tab goes on from there. Without such rows the key is left
+// alone.
+class ResultRowsTab : public QObject {
+public:
+  ResultRowsTab(CommandPanel* panel, OcctViewer* viewer) : QObject(panel), m_panel(panel), m_viewer(viewer) {
+    viewer->installEventFilter(this);
+    if (QWidget* handle = viewer->cubeHandle()) {
+      handle->installEventFilter(this);
+    }
+  }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::KeyPress && !m_viewer.isNull()) {
+      const auto* key = static_cast<const QKeyEvent*>(event);
+      const QWidget* home = m_viewer->homeButton();
+      const bool homeNext = watched == m_viewer.data() && home != nullptr && home->isVisible() &&
+                            QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusAllControls;
+      if (key->key() == Qt::Key_Tab && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier && !homeNext &&
+          m_panel->focusResultRows()) {
+        return true;
+      }
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  CommandPanel* m_panel; // the parent
+  QPointer<OcctViewer> m_viewer;
+};
+
 } // namespace
+
+void MainWindow::addResultRowsTab(CommandPanel& panel) { new ResultRowsTab(&panel, m_viewer); }
 
 // (The paused AppKit frontend's command form, MITCAD_MACOS_NATIVE_UI, has
 // no Help button yet: macOS shows the shared Qt panel.)
@@ -171,6 +208,39 @@ void MainWindow::addSettingsButton(CommandPanel& panel, const CommandDef& def) {
   // Named "commandHeader_settings".
   panel.addHeaderStop(button, QStringLiteral("settings"));
   qDebug().noquote() << QStringLiteral("Panel %1 settings button: %2").arg(def.name, id);
+}
+
+void MainWindow::addTabsButton(CommandPanel& panel) {
+  if (!panel.hasTabs()) {
+    return;
+  }
+  // Named "commandHeader_tabs"; Tab reaches it after the fields.
+  panel.addHeaderStop(new PanelTabsButton(panel), QStringLiteral("tabs"));
+}
+
+void MainWindow::addPanelTabs(CommandPanel& panel, QWidget& page) {
+  if (!panel.hasTabs()) {
+    return;
+  }
+  page.layout()->addWidget(new PanelTabStrip(panel));
+  // The keyboard leaves the fields before they are hidden, so that a value
+  // being typed is taken first.
+  auto* rail = new PanelTabRail(panel, page, [this] { m_viewer->setFocus(); });
+  rail->moved = [view = QPointer<OcctViewer>(m_viewer)](const QRect& global) {
+    if (view) {
+      view->setTabsRect(global.isEmpty() ? QRect() : QRect(view->mapFromGlobal(global.topLeft()), global.size()));
+    }
+  };
+  if (m_floating == nullptr) {
+    // Docked, the orientation cube stands in the view's corner: beside the
+    // tabs, not under them. (Floating, it stands above the card.)
+    // The window closed with the panel open, the view goes first.
+    rail->viewCovered = [view = QPointer<OcctViewer>(m_viewer)](int width) {
+      if (view) {
+        view->setOverlayInsets(QMargins(0, 0, width, 0));
+      }
+    };
+  }
 }
 
 // The Selection card's settings button (mitcad#6009): the card is no

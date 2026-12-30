@@ -4,15 +4,14 @@
 # check-all sources: tools/ui-scripts/living-hinge.mitcad-ui tools/ui-scripts/living-hinge.json
 # Living Hinge (mitcad#7214) through the real UI, in the Floating and the
 # Docked layout: the shared input script tools/ui-scripts/living-hinge.mitcad-ui
-# (also run by tools/ui-windows-living-hinge-test.ps1 and
-# tools/ui-macos-living-hinge-test.sh) on a design that mitcad-cli makes
+# on a design that mitcad-cli makes
 # (tools/ui-scripts/living-hinge.json). A rectangle sketched across a plate,
 # Living Hinge on it with its angle set along the longer side, the count and
 # where the slits close in the message, each Edge Slits choice, a refused Row
 # Pitch, the hinge edited from the timeline and undone, with the volumes the
 # script works out.
 #
-# Its files stay in build/ui-living-hinge${UI_PASS_SUFFIX-}, overwritten by the next run.
+# Its pictures stay in build/ui-living-hinge${UI_PASS_SUFFIX-}, overwritten by the next run.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-living-hinge-test.sh
 set -uo pipefail
@@ -29,6 +28,8 @@ ui_start_display
 # design in a folder of its own.
 hinge() {
   echo "=== Living Hinge, $1"
+  # Work folder in the build tree, read after the run: its pictures are for a
+  # person to look at.
   local work=$root/build/ui-living-hinge${UI_PASS_SUFFIX-}/$1
   mkdir -p "$work"
   ui_clear_design_locks "$work"

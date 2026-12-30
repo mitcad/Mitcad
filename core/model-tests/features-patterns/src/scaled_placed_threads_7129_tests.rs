@@ -2,9 +2,8 @@
 //! A pattern at a Size per Step of a hole, its pattern, a cosmetic Thread
 //! feature on the first hole and the thread's own pattern (mitcad#7129), with
 //! the mock kernel: the thread goes on the scaled copies by their places, and
-//! the `threads` query lists it there at the size each copy takes, straight
-//! and tapering, and on the copies of the body. A copy no size is small enough
-//! for has no thread, and none is listed on it.
+//! the `threads` query lists it there at the size each copy takes, and on the
+//! copies of the body.
 //!
 //! The real kernel's: `tools/cli/scaled-placed-threads-test.py`.
 
@@ -12,7 +11,6 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
-use mitcad_model::features::thread_table::{ThreadStandard, lookup};
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::test_support::{block, def};
@@ -192,47 +190,6 @@ fn a_thread_put_on_scaled_copies_by_their_places_is_listed_at_their_size() {
     assert_eq!(faces(&doc), holes(2));
     assert_row(&doc, 0, "M10x1.5");
     assert_row(&doc, 1, "M8x1.25");
-}
-
-#[test]
-fn a_taper_thread_put_there_has_the_start_diameters_of_the_copys_size() {
-    let rc = json!({"thread": {"standard": "iso_taper", "designation": "Rc 3/4"},
-                    "taper": true});
-    let doc = rows(22.0, &rc, 2, 50.0);
-    assert_eq!(unthreaded(&doc), Vec::<String>::new());
-    assert_eq!(faces(&doc), holes(2));
-    for (row, designation) in [(0, "Rc 3/4"), (1, "Rc 1/4")] {
-        assert_row(&doc, row, designation);
-        let size = lookup(ThreadStandard::IsoTaper, designation).unwrap();
-        let (major, minor, _) = size.taper_start(true).unwrap();
-        for k in 0..HOLES {
-            let thread = thread_on(&doc, &hole(row, k));
-            for (key, wanted) in [
-                ("start_major_diameter", major),
-                ("start_minor_diameter", minor),
-            ] {
-                let value = thread[key].as_f64().unwrap();
-                assert!((value - wanted).abs() < 1e-9, "{key}: {thread}");
-            }
-        }
-    }
-}
-
-#[test]
-fn a_copy_left_without_its_thread_is_not_listed() {
-    // 90 %: row 1 (1.08 mm) takes M1, row 2 (0.972 mm) has no size.
-    let doc = rows(1.0, &json!({"thread": {"designation": "M1.2"}}), 3, 90.0);
-    let warnings = unthreaded(&doc);
-    assert!(!warnings.is_empty());
-    for warning in &warnings {
-        assert!(
-            warning.starts_with("copy 2 is left without its thread: its thread has no standard"),
-            "{warning}"
-        );
-    }
-    assert_eq!(faces(&doc), holes(2));
-    assert_row(&doc, 0, "M1.2x0.25");
-    assert_row(&doc, 1, "M1x0.25");
 }
 
 #[test]

@@ -7,18 +7,16 @@
 # check-all sources: tools/ui-scripts/sketch-origin-picks.mitcad-ui tools/ui-scripts/sketch-origin-picks.json
 # A sketch's origin chosen on its plane (mitcad#3445, follow-up of
 # mitcad#3204) through the real UI: the shared input script
-# tools/ui-scripts/sketch-origin-picks.mitcad-ui (also run by
-# tools/ui-windows-sketch-origin-picks-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/sketch-origin-picks.json): a block
-# whose top face lies away from the design's origin, a hole through it.
-# Create Sketch with the face and a corner selected starts the sketch at
-# the corner, with the face and the hole's rim at the rim's center; Create
-# Sketch at Face Center from the face's context menu at the face's center,
-# where the sketch's Mirror about its y axis and Circular Pattern's default
-# center work; Redefine Sketch Plane's Face Center on and off and an Origin
-# picked on the face (the rim, then a corner) move the previewed origin
-# there, the picks going to Origin, not Plane; in the Floating layout and
-# in the Docked one.
+# tools/ui-scripts/sketch-origin-picks.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/sketch-origin-picks.json): a block whose top face
+# lies away from the design's origin, a hole through it. Create Sketch with the
+# face and a corner selected starts the sketch at the corner, with the face and
+# the hole's rim at the rim's center; Create Sketch at Face Center from the
+# face's context menu at the face's center, where the sketch's Mirror about its
+# y axis and Circular Pattern's default center work; Redefine Sketch Plane's
+# Face Center on and off and an Origin picked on the face (the rim, then a
+# corner) move the previewed origin there, the picks going to Origin, not
+# Plane; in the Floating layout and in the Docked one.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-origin-picks-test.sh
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-origin-picks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-origin-picks.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-origin-picks.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-origin-picks.json" --save "$work/sketch-origin-picks.mitcad" || exit 1

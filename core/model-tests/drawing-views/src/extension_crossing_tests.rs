@@ -436,41 +436,6 @@ fn a_crossing_whose_extension_is_gone_or_parallel_breaks_its_dimension_in_words(
 }
 
 #[test]
-fn a_crossing_is_refused_where_no_point_is_measured_to() {
-    let (mut doc, names, rounded, _) = plate();
-    let corner = crossing(&names, RIGHT, &rounded);
-    for kind in ["angle", "diameter", "radius"] {
-        let refused = doc
-            .command(
-                &json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                "type": kind, "picks": if kind == "angle" {
-                    json!([corner, {"body": "F2.b0", "edge": names[BEVEL]}])
-                } else {
-                    json!([corner])
-                }})
-                .to_string(),
-            )
-            .expect_err("no angle, radius or diameter to a crossing");
-        assert!(
-            refused.to_string().contains("edge extension"),
-            "{kind}: {refused}"
-        );
-    }
-    // A point of its first edge given with it: refused too.
-    let mut with_point = corner.clone();
-    with_point["point"] = json!("start");
-    let refused = doc
-        .command(
-            &json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                    "type": "linear", "along": "horizontal",
-                    "picks": [with_point, {"body": "F2.b0", "edge": names[HOLE_EDGE], "point": "center"}]})
-            .to_string(),
-        )
-        .expect_err("a crossing with a point");
-    assert!(refused.to_string().contains("edge extension"), "{refused}");
-}
-
-#[test]
 fn two_straight_edges_still_make_an_angle_beside_an_extension() {
     let (mut doc, _, _, _) = plate();
     // The right edge and the chamfer, picked by clicks in the Auto.

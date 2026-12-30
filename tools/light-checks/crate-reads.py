@@ -56,12 +56,10 @@ def crates(root):
     text = lclib.read_text(root, "core/Cargo.toml")
     members = re.search(r"^members\s*=\s*\[(.*?)\]", text, re.DOTALL | re.MULTILINE)
     out = {}
-    for member in re.findall(r'"([^"]+)"', members.group(1) if members else ""):
-        folder = posixpath.normpath(posixpath.join("core", member))
-        try:
-            manifest = lclib.read_text(root, folder + "/Cargo.toml")
-        except OSError:
-            continue
+    folders = [posixpath.normpath(posixpath.join("core", member))
+               for member in re.findall(r'"([^"]+)"', members.group(1) if members else "")]
+    for path, manifest in lclib.read_texts(root, [folder + "/Cargo.toml" for folder in folders], missing=True):
+        folder = posixpath.dirname(path)
         name = re.search(r'^name\s*=\s*"([^"]+)"', manifest, re.MULTILINE)
         if name:
             out[folder] = name.group(1)
@@ -146,10 +144,7 @@ def main():
     else:
         files = selection.files(rust, every)
     findings = []
-    for name in files:
-        if name in COVERED:
-            continue
-        text = lclib.read_text(root, name)
+    for name, text in lclib.read_texts(root, [name for name in files if name not in COVERED]):
         if "CARGO_MANIFEST_DIR" not in text:
             continue
         folder = crate_of(name)

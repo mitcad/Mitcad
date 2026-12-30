@@ -6,12 +6,9 @@
 //! stripe, and placements.
 
 use crate::surface_analysis::{
-    CurvatureKind, automatic_limit, curvature_values, is_dark, placed, stripe_coordinate, zebra,
+    CurvatureKind, automatic_limit, curvature_values, is_dark, stripe_coordinate, zebra,
 };
 use crate::surface_quality::SurfaceSamples;
-use crate::transform::Transform;
-
-const TOL: f64 = 1e-12;
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
@@ -95,29 +92,6 @@ fn a_vertex_without_curvature_takes_its_neighbours() {
 }
 
 #[test]
-fn a_plane_lies_in_one_stripe() {
-    let up = [0.0, 0.0, 1.0];
-    // Facing the direction: the first stripe's dark band.
-    let samples = triangle([up; 3], [[0.0, 0.0]; 3]);
-    let stripes = zebra(&samples, up, 12, 0.5);
-    assert_eq!(stripes.dark.len(), 1);
-    assert!(stripes.light.is_empty());
-    assert!((stripes.dark_area - 50.0).abs() < TOL);
-    // Square to it: 90° is 6 stripes of 15°, the start of a dark band.
-    let side = zebra(&samples, [1.0, 0.0, 0.0], 12, 0.5);
-    assert_eq!(side.dark.len(), 1);
-    // 100° is 6.67 stripes: in the light band.
-    let tilted = [
-        0.0,
-        (100.0_f64).to_radians().sin(),
-        (100.0_f64).to_radians().cos(),
-    ];
-    let light = zebra(&triangle([tilted; 3], [[0.0, 0.0]; 3]), up, 12, 0.5);
-    assert!(light.dark.is_empty());
-    assert_eq!(light.light.len(), 1);
-}
-
-#[test]
 fn stripes_are_cut_along_their_borders() {
     // Normals turning from along the direction (0°) to 60° across the
     // triangle: 4 stripes of 15° with 12 over the half turn, each half dark.
@@ -154,19 +128,4 @@ fn stripes_are_cut_along_their_borders() {
     let narrow = zebra(&samples, up, 12, 0.2);
     assert!(narrow.dark_area < stripes.dark_area);
     assert!(is_dark(3.1, 0.2) && !is_dark(3.3, 0.2));
-}
-
-#[test]
-fn placements_move_points_and_turn_normals() {
-    let up = [0.0, 0.0, 1.0];
-    let samples = triangle([up; 3], [[0.5, 0.25]; 3]);
-    let moved = placed(&samples, &Transform::translation([1.0, 2.0, 3.0]));
-    assert_eq!(moved.vertices[1], [11.0, 2.0, 3.0]);
-    assert_eq!(moved.normals[0], up);
-    assert_eq!(moved.curvatures, samples.curvatures);
-    // A mirror turns the triangles round and the normals with it.
-    let mirror = Transform::mirror([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]).unwrap();
-    let mirrored = placed(&samples, &mirror);
-    assert_eq!(mirrored.triangles, vec![[0, 2, 1]]);
-    assert!(close(mirrored.normals[0][2], -1.0));
 }

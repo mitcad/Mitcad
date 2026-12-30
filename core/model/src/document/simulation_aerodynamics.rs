@@ -5,6 +5,7 @@
 //! their materials, the study's calculation as a job of its own, and its
 //! results in the session and in the results folder.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,11 +21,12 @@ use crate::kernel::Kernel;
 use crate::monitor::RecomputeMonitor;
 use crate::simulation::aerodynamics::{
     AerodynamicsResults, AircraftBody, Balance, KeyedBody, ReadAircraft, aerodynamics_key,
-    aircraft_model, balance, live_aircraft, read_aircraft, solve_aerodynamics, surfaces_key,
+    aircraft_model, balance, live_aircraft, read_linked_aircraft, solve_aerodynamics, surfaces_key,
 };
 use crate::simulation::blades::{ANGLE, DEVIATION_SHARE};
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::light_results::SessionResults;
+use crate::simulation::linked_wing::LinkedWing;
 use crate::simulation::{SimulationStudy, StudyBody, StudyKind, mesher};
 
 /// The fuselage's and the results view's triangulation follow the surface
@@ -87,6 +89,11 @@ struct Taken {
     /// Reads the outsides (mitcad#6426), each with its place in `bodies`;
     /// none when the aircraft is read already.
     outsides: Option<JobReading<Vec<(usize, Solid)>>>,
+    /// The wings the surfaces are linked to (mitcad#7785); empty when the
+    /// aircraft is read already.
+    links: Vec<Option<LinkedWing>>,
+    /// Said with a surface that cannot be read.
+    hint: Option<String>,
     known: Option<Arc<ReadAircraft>>,
     /// Of the aircraft read.
     key: String,
@@ -110,7 +117,12 @@ impl Taken {
                         bodies[place].solid = solid;
                     }
                 }
-                let read = Arc::new(read_aircraft(&self.study, &bodies, control)?);
+                let read = read_linked_aircraft(&self.study, &bodies, &self.links, control)
+                    .map_err(|e| match &self.hint {
+                        Some(hint) => format!("{e}. {hint}"),
+                        None => e,
+                    })?;
+                let read = Arc::new(read);
                 let keyed = KeyedAircraft {
                     key: self.key.clone(),
                     read: Arc::clone(&read),
@@ -274,13 +286,15 @@ impl AircraftSkin {
 }
 
 impl<K: Kernel> Document<K> {
-    /// An aerodynamics study by name; one of another kind is refused.
-    fn aerodynamics_study(&self, name: &str) -> Result<&SimulationStudy, ModelError> {
+    /// An aerodynamics study by name, with the bodies its linked wings are
+    /// now ([`Document::with_linked_wings`]); one of another kind is
+    /// refused.
+    pub fn aerodynamics_study(&self, name: &str) -> Result<Cow<'_, SimulationStudy>, ModelError> {
         let study = self.simulation_study(name)?;
         if study.kind != StudyKind::Aerodynamics {
             return Err(invalid(format!("{name} is not an aircraft study")));
         }
-        Ok(study)
+        Ok(self.with_linked_wings(study))
     }
 
     /// The material a study's body has, and whether anything sets it.
@@ -299,7 +313,13 @@ impl<K: Kernel> Document<K> {
             .bodies
             .iter()
             .map(|body| {
-                let (density, has_material) = self.aerodynamics_density(study, body);
+                // A structure's reference weighs nothing, whatever its
+                // material (mitcad#7785).
+                let (density, has_material) = if self.is_reference_body(body.body) {
+                    (0.0, false)
+                } else {
+                    self.aerodynamics_density(study, body)
+                };
                 KeyedBody {
                     version: self.body_version(body.body).unwrap_or(0),
                     placement: self.simulation_body_placement(body),
@@ -312,7 +332,9 @@ impl<K: Kernel> Document<K> {
 
     /// The key of an aerodynamics study's results.
     pub(super) fn aerodynamics_study_key(&self, study: &SimulationStudy) -> String {
-        aerodynamics_key(&study.aerodynamics, &self.aerodynamics_bodies(study))
+        let study = self.with_linked_wings(study);
+        let key = aerodynamics_key(&study.aerodynamics, &self.aerodynamics_bodies(&study));
+        self.key_with_links(&study, key)
     }
 
     /// A study body triangulated where the design places it, to within a
@@ -349,13 +371,19 @@ impl<K: Kernel> Document<K> {
     fn take_aircraft(&self, study: &SimulationStudy) -> Result<Taken, ModelError> {
         let values = &study.aerodynamics;
         let keyed = self.aerodynamics_bodies(study);
-        let key = surfaces_key(values, &keyed);
+        let key = self.key_with_links(study, surfaces_key(values, &keyed));
         let aircraft = self.side_cache::<AircraftSession>();
         let known = aircraft
             .get(study.identity.id())
             .filter(|kept| kept.key == key)
             .map(|kept| Arc::clone(&kept.read));
+        let links = match known {
+            Some(_) => Vec::new(),
+            None => self.linked_wings(self.simulation_study(&study.name)?)?,
+        };
         let surfaces = values.surface_of_bodies(study);
+        // A linked surface has the wing's shape: its bodies only weigh.
+        let is_read = |k: usize| values.surfaces[k].wing.is_none();
         let fuselage = values.is_fuselage(study);
         let mut bodies = Vec::with_capacity(study.bodies.len());
         // Those with an outside: each one's place, name and share.
@@ -363,7 +391,7 @@ impl<K: Kernel> Document<K> {
         for (i, body) in study.bodies.iter().enumerate() {
             let name = self.simulation_body_label(study, body);
             let shape = self.aerodynamics_shape(study, body)?;
-            let share = if surfaces[i].is_some() {
+            let share = if surfaces[i].is_some_and(is_read) {
                 Some(DEVIATION_SHARE)
             } else if fuselage[i] {
                 Some(COARSE)
@@ -387,6 +415,7 @@ impl<K: Kernel> Document<K> {
                     .physical_properties(&shape, keyed[i].density)
                     .ok(),
                 has_material: keyed[i].has_material,
+                reference: self.is_reference_body(body.body),
             });
         }
         let outsides = known.is_none().then(|| {
@@ -405,6 +434,8 @@ impl<K: Kernel> Document<K> {
             study: study.clone(),
             bodies,
             outsides,
+            links,
+            hint: self.structure_hint(study),
             known,
             key,
             aircraft,
@@ -418,8 +449,8 @@ impl<K: Kernel> Document<K> {
     /// are no aircraft.
     pub fn simulation_surfaces(&self, name: &str) -> Result<StudyAircraft, ModelError> {
         let study = self.aerodynamics_study(name)?;
-        self.refuse_aerodynamics(study)?;
-        self.take_aircraft(study)?
+        self.refuse_aerodynamics(&study)?;
+        self.take_aircraft(&study)?
             .read(&Control::none(), &Arc::new(RecomputeMonitor::new()))
             .map_err(|e| invalid(format!("{name}: {e}")))
     }
@@ -428,9 +459,9 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#6077).
     pub fn simulation_aircraft_model(&self, name: &str) -> Result<Model, ModelError> {
         let aircraft = self.simulation_surfaces(name)?;
-        let values = &self.aerodynamics_study(name)?.aerodynamics;
+        let study = self.aerodynamics_study(name)?;
         aircraft_model(
-            values,
+            &study.aerodynamics,
             &aircraft.read,
             aircraft.balance.mass,
             &Control::none(),
@@ -449,8 +480,8 @@ impl<K: Kernel> Document<K> {
         let study = self.aerodynamics_study(name)?;
         let values = &study.aerodynamics;
         let mut skins = Vec::with_capacity(study.bodies.len());
-        for (body, surface) in study.bodies.iter().zip(values.surface_of_bodies(study)) {
-            let mut solid = self.aerodynamics_solid(study, body, COARSE)?;
+        for (body, surface) in study.bodies.iter().zip(values.surface_of_bodies(&study)) {
+            let mut solid = self.aerodynamics_solid(&study, body, COARSE)?;
             let mut triangles = solid.triangles;
             if surface.is_some() {
                 let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -481,8 +512,10 @@ impl<K: Kernel> Document<K> {
     /// is wrong with the shapes themselves is told when they are read
     /// ([`Document::simulation_surfaces`], the solve).
     pub(super) fn aerodynamics_problems(&self, study: &SimulationStudy) -> Vec<String> {
-        let mut problems = self.gone_simulation_bodies(study);
+        let study = self.with_linked_wings(study);
+        let mut problems = self.gone_simulation_bodies(&study);
         problems.extend(study.aerodynamics.problems());
+        problems.extend(self.link_problems(&study));
         problems
     }
 
@@ -517,7 +550,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Option<Arc<AerodynamicsResults>>, ModelError> {
         let study = self.aerodynamics_study(name)?;
         let had = self.aerodynamics_results(name).is_some();
-        self.solved_aerodynamics_results(name, Self::readable_results(study, had, folder))
+        self.solved_aerodynamics_results(name, Self::readable_results(&study, had, folder))
     }
 
     /// The same for the study's solve, which reads `folder` for any study.
@@ -527,7 +560,7 @@ impl<K: Kernel> Document<K> {
         folder: Option<&ResultsFolder>,
     ) -> Result<Option<Arc<AerodynamicsResults>>, ModelError> {
         let study = self.aerodynamics_study(name)?;
-        let key = self.aerodynamics_study_key(study);
+        let key = self.aerodynamics_study_key(&study);
         if let Some(results) = self.aerodynamics_results(name).filter(|r| r.key == key) {
             return Ok(Some(results));
         }
@@ -588,7 +621,7 @@ impl<K: Kernel> Document<K> {
         folder: Option<&ResultsFolder>,
     ) -> Result<PreparedAerodynamics, ModelError> {
         let study = self.aerodynamics_study(name)?;
-        self.refuse_aerodynamics(study)?;
+        self.refuse_aerodynamics(&study)?;
         if let Some(results) = self.solved_aerodynamics_results(name, folder)? {
             return Ok(PreparedAerodynamics::Current(AerodynamicsReport {
                 results,
@@ -598,9 +631,9 @@ impl<K: Kernel> Document<K> {
         }
         Ok(PreparedAerodynamics::Job(Box::new(AerodynamicsSolveJob {
             taken: self
-                .take_aircraft(study)
+                .take_aircraft(&study)
                 .map_err(|e| invalid(format!("{name}: {e}")))?,
-            key: self.aerodynamics_study_key(study),
+            key: self.aerodynamics_study_key(&study),
             folder: folder.cloned(),
             results: self.side_cache::<AerodynamicsSession>(),
             live: self.side_cache::<LiveSession>(),

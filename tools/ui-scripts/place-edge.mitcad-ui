@@ -17,8 +17,7 @@
 #   4. Place: a rigid joint, the board where the preview showed it, fronts
 #      flush (its origin at x = 280, z = 0), one undo step; its origin and
 #      mount frames hidden (Show Origins off).
-# Run by tools/ui-place-edge-test.sh (Linux) and
-# tools/ui-macos-place-edge-test.sh (macOS).
+# Run by tools/ui-place-edge-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

@@ -7,9 +7,8 @@
 # check-all sources: tools/ui-scripts/named-view-angles-uses.mitcad-ui tools/ui-scripts/named-view-angles.json
 # check-all sources: tools/ui-scripts/named-view-angles-uses.json tools/cli
 # Edit Named View… (mitcad#5476, Cloud report #2111) through the real UI,
-# the shared input scripts (mitcad#5507; also run by
-# tools/ui-windows-named-view-angles-test.ps1) on a 60 x 40 x 20 mm block
-# with a named view Detail that looks at the front, which mitcad-cli makes
+# the shared input scripts (mitcad#5507) on a 60 x 40 x 20 mm block with a
+# named view Detail that looks at the front, which mitcad-cli makes
 # (tools/ui-scripts/named-view-angles.json):
 #   - tools/ui-scripts/named-view-angles.mitcad-ui: a named view's Browser
 #     menu has Edit Named View… after Update with Current View; it opens the
@@ -44,7 +43,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-named-view-angles.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-named-view-angles.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/views.mitcad
 "$cli" run "$here/ui-scripts/named-view-angles.json" --save "$file" > "$work/cli.log" 2>&1 ||

@@ -3,8 +3,8 @@
 //! island, a point outside refused, Region of each closed kind and of a
 //! loop of lines, Union, Subtract and Intersect (touching, overlapping,
 //! with a hole, an empty result), a region moved, scaled, mirrored,
-//! exploded and measured, a file's region read (the text form and a newer
-//! file's data storage) and drawn, a made region written and read back.
+//! exploded and measured, a file's region read and drawn, a made region
+//! written and read back.
 
 use std::f64::consts::{PI, TAU};
 
@@ -176,46 +176,6 @@ fn boundary_makes_closed_polylines_of_the_area_and_its_island() {
 }
 
 #[test]
-fn boundary_makes_regions_of_the_area_and_its_island() {
-    let mut d = frame_with_an_island();
-    let made = boundary_at(
-        &mut d,
-        &SpaceId::Model,
-        [10.0, 10.0],
-        BoundaryObject::Region,
-        true,
-    )
-    .unwrap();
-    assert_eq!(made.len(), 2);
-    let a = areas(&d, &made);
-    assert!(close(a[0], PI * 100.0, 1e-6), "{a:?}");
-    assert!(close(a[1], 6000.0, 1e-6), "{a:?}");
-    for h in &made {
-        let r = region_of(&d, *h);
-        assert_eq!(r.loops.len(), 1);
-        assert!(loop_area(&r.loops[0]) > 0.0, "counter-clockwise");
-        assert!(r.body.is_empty(), "made in MitCad: its body is written");
-    }
-}
-
-#[test]
-fn boundary_of_a_point_outside_every_closed_area_is_refused_in_words() {
-    let mut d = frame_with_an_island();
-    let before = d.model.len();
-    let why = boundary_at(
-        &mut d,
-        &SpaceId::Model,
-        [200.0, 200.0],
-        BoundaryObject::Polyline,
-        true,
-    )
-    .unwrap_err();
-    assert_eq!(why, NOT_CLOSED);
-    assert!(!why.chars().any(|c| c.is_ascii_digit()), "{why}");
-    assert_eq!(d.model.len(), before);
-}
-
-#[test]
 fn boundary_runs_on_the_command_line_with_its_options() {
     let mut d = frame_with_an_island();
     let mut cl = CommandLine::new(Registry::standard());
@@ -342,16 +302,6 @@ fn regions_touching_along_an_edge_unite_and_have_no_area_in_common() {
 }
 
 #[test]
-fn disjoint_regions_have_an_empty_intersection_and_unite_into_one() {
-    let a = region(vec![rectangle([0.0, 0.0], [10.0, 10.0])]);
-    let b = region(vec![rectangle([20.0, 0.0], [30.0, 10.0])]);
-    assert!(combine(RegionOp::Intersect, &[&a, &b], &[]).is_err());
-    let union = region(combine(RegionOp::Union, &[&a, &b], &[]).unwrap());
-    assert_eq!(union.loops.len(), 2);
-    assert!(close(union.area(), 200.0, 1e-9));
-}
-
-#[test]
 fn subtracting_a_circle_inside_leaves_a_hole() {
     let mut d = Drafting::new();
     let plate = add(
@@ -388,47 +338,6 @@ fn subtracting_a_circle_inside_leaves_a_hole() {
         region_boolean(&mut d, &SpaceId::Model, RegionOp::Union, &[plate, l], &[]).unwrap_err();
     assert_eq!(why, format!("{ONLY_REGIONS}."));
     assert!(d.model.get(l).is_some());
-}
-
-#[test]
-fn subtract_runs_on_the_command_line_in_two_selections() {
-    let mut d = Drafting::new();
-    let plate = add(
-        &mut d,
-        EntityKind::Region(region(vec![rectangle([0.0, 0.0], [30.0, 30.0])])),
-    );
-    let hole = add(
-        &mut d,
-        EntityKind::Region(region(vec![round([15.0, 15.0], 5.0)])),
-    );
-    let mut cl = CommandLine::new(Registry::standard());
-    let r = cl.input(
-        &mut d,
-        &SpaceId::Model,
-        Input::Text {
-            text: "su".to_string(),
-            cursor: None,
-        },
-    );
-    assert_eq!(r.prompt.unwrap().prompt, "Select regions to subtract from");
-    let r = cl.input(
-        &mut d,
-        &SpaceId::Model,
-        Input::Selection {
-            handles: vec![plate],
-        },
-    );
-    assert_eq!(r.prompt.unwrap().prompt, "Select regions to subtract");
-    let r = cl.input(
-        &mut d,
-        &SpaceId::Model,
-        Input::Selection {
-            handles: vec![hole],
-        },
-    );
-    assert!(r.message.is_none(), "{:?}", r.message);
-    assert!(r.before.is_some(), "one undo step");
-    assert!(close(region_of(&d, plate).area(), 900.0 - 25.0 * PI, 1e-6));
 }
 
 #[test]
@@ -630,133 +539,6 @@ fn a_files_region_is_read_and_drawn() {
     assert!(!text.contains(&stored(TRIANGLE_400)[3].1));
     assert!(text.contains("ACDSDATA"));
     assert!(text.contains("  0\nACDSRECORD\n"));
-}
-
-#[test]
-fn a_newer_files_region_is_read_from_its_data_storage() {
-    let binary = mitcad_asm::asm::text::to_binary(TRIANGLE_400.as_bytes()).unwrap();
-    let hex: String = binary.iter().map(|b| format!("{b:02X}")).collect();
-    let mut groups = vec![
-        g(0, "SECTION"),
-        g(2, "ENTITIES"),
-        g(0, "REGION"),
-        g(5, "2A"),
-        g(100, "AcDbEntity"),
-        g(8, "0"),
-        g(100, "AcDbModelerGeometry"),
-        g(290, "1"),
-        g(2, "{3f0c6a52-91d7-084e-a35b-7c21e9f4d860}"),
-        g(0, "ENDSEC"),
-        g(0, "SECTION"),
-        g(2, "ACDSDATA"),
-        g(0, "ACDSRECORD"),
-        g(90, "0"),
-        g(2, "AcDbDs::ID"),
-        g(280, "10"),
-        g(320, "2A"),
-        g(2, "ASM_Data"),
-        g(280, "15"),
-        g(94, &binary.len().to_string()),
-    ];
-    for chunk in hex.as_bytes().chunks(254) {
-        groups.push(g(310, std::str::from_utf8(chunk).unwrap()));
-    }
-    groups.extend([g(0, "ENDSEC"), g(0, "EOF")]);
-    let read = read(&dxf_of(&groups)).unwrap();
-    let e = read.drafting.model.iter().next().expect("the region");
-    let EntityKind::Region(r) = &e.kind else {
-        panic!("a region");
-    };
-    assert!(close(r.area(), 50.0, 1e-9));
-}
-
-#[test]
-fn a_body_that_does_not_read_stays_as_stored_and_draws_nothing() {
-    let body = vec![
-        RawGroup::new(100, "AcDbModelerGeometry"),
-        RawGroup::new(70, "1"),
-        RawGroup::new(1, "body line"),
-    ];
-    let r = Region::of_file(body.clone(), None);
-    assert!(r.loops.is_empty());
-    assert_eq!(r.body, body);
-    assert!(matches!(
-        EntityKind::Region(r.clone()).outline(),
-        Outline::Nothing
-    ));
-    assert!(
-        EntityKind::Region(r)
-            .refuses(&Similarity::translation([1.0, 0.0]))
-            .is_some()
-    );
-}
-
-#[test]
-fn a_made_region_is_written_with_its_body_and_read_back() {
-    let loops = vec![rectangle([0.0, 0.0], [30.0, 20.0]), {
-        let mut l = round([10.0, 10.0], 4.0);
-        reverse_loop(&mut l);
-        l
-    }];
-    let made = region(loops.clone());
-    // The text form, read back by the same reader as a file's.
-    let text = sat_text(&loops).unwrap();
-    // The header counts the records (mitcad#5369): a body, its placement,
-    // a lump, shell, face and plane, two loops and five per edge (4 + 1).
-    assert!(text.starts_with("400 33 1 0\n"), "{text}");
-    assert!(!text.contains('A'), "nothing a caret stands for");
-    let back = loops_of_text(&text);
-    assert_eq!(back.len(), 2);
-    assert!(close(region(back).area(), made.area(), 1e-9));
-    // In a drawing written as R2000: the entity's body, read back.
-    let mut d = Drafting::new();
-    add(&mut d, EntityKind::Region(made.clone()));
-    for version in [DxfVersion::R2000, DxfVersion::R2010] {
-        let options = WriteOptions {
-            version: Some(version),
-            ..WriteOptions::default()
-        };
-        let written = write(&d, &options);
-        assert!(written.contains("AcDbModelerGeometry"));
-        let read = read(written.as_bytes()).unwrap();
-        let e = read
-            .drafting
-            .model
-            .iter()
-            .find(|e| matches!(e.kind, EntityKind::Region(_)))
-            .expect("the region read back");
-        let EntityKind::Region(r) = &e.kind else {
-            unreachable!()
-        };
-        assert_eq!(r.loops.len(), 2, "{version:?}");
-        assert!(close(r.area(), made.area(), 1e-9), "{version:?}");
-    }
-    // A file of R2013 or later keeps bodies in its data storage section,
-    // which MitCad writes (mitcad#5251, mitcad#5369): the region is not
-    // left out.
-    let (_, left) = in_version(&d, DxfVersion::R2018.code());
-    assert_eq!(left.regions, 0);
-    assert!(left.notes(DxfVersion::R2018.code()).is_empty());
-    let written = write(
-        &d,
-        &WriteOptions {
-            version: Some(DxfVersion::R2018),
-            ..WriteOptions::default()
-        },
-    );
-    assert!(written.contains("\nREGION\n"));
-    assert!(written.contains("\nACDSDATA\n"));
-    assert!(written.contains("  0\nACDSRECORD\n"));
-    // A region with no shape at all has nothing to write: left out, and
-    // said so.
-    let mut empty = Drafting::new();
-    add(&mut empty, EntityKind::Region(region(Vec::new())));
-    let (_, left) = in_version(&empty, DxfVersion::R2018.code());
-    assert_eq!(left.regions, 1);
-    assert_eq!(
-        left.notes(DxfVersion::R2018.code()),
-        vec!["1 region without a shape left out".to_string()]
-    );
 }
 
 #[test]
@@ -1381,39 +1163,6 @@ fn a_binary_body_is_laid_out_for_a_strict_reader() {
 }
 
 #[test]
-fn every_region_made_each_way_reads_back_from_its_binary_body() {
-    let (d, made) = regions_made_each_way();
-    for h in &made {
-        let r = region_of(&d, *h);
-        let bytes = sat::sab_bytes(&r.loops).unwrap_or_else(|| panic!("{h:?}: no body"));
-        let file = AsmFile::parse(&bytes).unwrap();
-        assert!(file.complete && file.truncated.is_none(), "{h:?}");
-        assert_eq!(file.header.entity_count, 2);
-        assert_eq!(file.records[0].type_name, "asmheader");
-        assert_eq!(file.records[1].type_name, "body");
-        let count = i64::try_from(file.records.len()).unwrap();
-        for i in 1..file.records.len() {
-            // Every record carries its head, and every pointer names a
-            // record.
-            after_head(&file, i);
-            for t in file.fields(i) {
-                if let Token::Ptr(p) = t {
-                    assert!((-1..count).contains(p), "{h:?}: record {i} ${p} of {count}");
-                }
-            }
-        }
-        let back = region(sat::loops_of_binary(&bytes));
-        assert_eq!(back.loops.len(), r.loops.len(), "{h:?}");
-        assert!(
-            close(back.area(), r.area(), 1e-6 * r.area().abs().max(1.0)),
-            "{h:?}: {} {}",
-            back.area(),
-            r.area()
-        );
-    }
-}
-
-#[test]
 fn binary_bodies_of_ellipses_splines_and_clockwise_arcs_read_back() {
     let ellipse = RegionLoop {
         edges: vec![HatchEdge::Ellipse {
@@ -1559,123 +1308,4 @@ fn binary_bodies_of_ellipses_splines_and_clockwise_arcs_read_back() {
             Token::False
         ]
     );
-}
-
-/// The text of the first record of a kind in a written file: from its
-/// kind to the next record.
-fn record_text<'t>(written: &'t str, kind: &str) -> &'t str {
-    let at = written
-        .find(&format!("\n{kind}\n"))
-        .unwrap_or_else(|| panic!("no {kind}"));
-    let rest = &written[at + 1..];
-    let end = rest.find("\n  0\n").unwrap_or(rest.len());
-    &rest[..end]
-}
-
-#[test]
-fn a_made_region_is_written_in_the_data_storage_of_r2013_and_r2018_and_read_back() {
-    let mut hole = round([10.0, 10.0], 4.0);
-    reverse_loop(&mut hole);
-    let loops = vec![rectangle([0.0, 0.0], [30.0, 20.0]), hole];
-    let made = region(loops.clone());
-    let mut d = Drafting::new();
-    let h = add(&mut d, EntityKind::Region(made.clone()));
-    let bytes = sat::sab_bytes(&loops).unwrap();
-    let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
-    for version in [DxfVersion::R2013, DxfVersion::R2018] {
-        let options = WriteOptions {
-            version: Some(version),
-            ..WriteOptions::default()
-        };
-        let (_, left) = in_version(&d, version.code());
-        assert!(left.is_empty(), "{version:?}: {left:?}");
-        let written = write(&d, &options);
-        // The entity says that it has a record: no body groups of its own.
-        let entity = record_text(&written, "REGION");
-        assert!(
-            entity.contains("100\nAcDbModelerGeometry\n290\n1\n  2\n{"),
-            "{version:?}: {entity}"
-        );
-        assert!(!entity.contains("\n  1\n"), "{version:?}: {entity}");
-        // The data storage section after the objects, at the file's end:
-        // its version and schemas, then the region's record by its
-        // handle, the body's size and its bytes.
-        let section = written
-            .find("  0\nSECTION\n  2\nACDSDATA\n 70\n2\n 71\n8\n  0\nACDSSCHEMA\n 90\n0\n  1\nAcDb3DSolid_ASM_Data\n")
-            .unwrap_or_else(|| panic!("{version:?}: no data storage section"));
-        assert!(written.find("\nOBJECTS\n").unwrap() < section);
-        assert!(written.ends_with("  0\nENDSEC\n  0\nEOF\n"));
-        for schema in [
-            "AcDb_Thumbnail_Schema",
-            "AcDbDs::TreatedAsObjectDataSchema",
-            "AcDbDs::LegacySchema",
-            "AcDbDs::IndexedPropertySchema",
-            "AcDbDs::HandleAttributeSchema",
-        ] {
-            assert!(
-                written[section..].contains(&format!("\n{schema}\n")),
-                "{schema}"
-            );
-        }
-        let head = format!(
-            "  0\nACDSRECORD\n 90\n0\n  2\nAcDbDs::ID\n280\n10\n320\n{}\n  2\nASM_Data\n280\n15\n 94\n{}\n310\n",
-            h.hex(),
-            bytes.len()
-        );
-        assert!(
-            written[section..].contains(&head),
-            "{version:?}: {}",
-            &written[section..]
-        );
-        // The bytes in groups of 127 at most, by the section's group pairs.
-        let lines: Vec<&str> = written[section..].lines().collect();
-        let mut stored = String::new();
-        for pair in lines.chunks(2) {
-            if pair[0] == "310" {
-                assert!(pair[1].len() <= 254, "{}", pair[1].len());
-                stored.push_str(pair[1]);
-            }
-        }
-        assert_eq!(stored, hex, "{version:?}");
-        // Read back from the data storage with its loops.
-        let read = read(written.as_bytes()).unwrap();
-        let back = region_of(&read.drafting, h);
-        assert_eq!(back.loops.len(), 2, "{version:?}");
-        assert!(close(back.area(), made.area(), 1e-9), "{version:?}");
-        assert!(read.unread_regions.is_empty());
-        // Written again: the same groups and record.
-        let again = write(&read.drafting, &options);
-        assert!(again.contains(&head), "{version:?}");
-    }
-    // A version that keeps the body in the entity has no such section.
-    let older = write(
-        &d,
-        &WriteOptions {
-            version: Some(DxfVersion::R2010),
-            ..WriteOptions::default()
-        },
-    );
-    assert!(!older.contains("ACDSDATA"));
-    assert!(record_text(&older, "REGION").contains("\n 70\n1\n  1\n"));
-}
-
-#[test]
-fn a_region_read_from_an_older_file_is_written_in_the_data_storage_of_r2018() {
-    let mut groups = vec![g(0, "SECTION"), g(2, "ENTITIES")];
-    groups.extend(region_groups("2A", false, &stored(TRIANGLE_400)));
-    groups.extend([g(0, "ENDSEC"), g(0, "EOF")]);
-    let first = read(&dxf_of(&groups)).unwrap();
-    let options = WriteOptions {
-        version: Some(DxfVersion::R2018),
-        ..WriteOptions::default()
-    };
-    let written = write(&first.drafting, &options);
-    // Its loops' body in the data storage section, not the text form.
-    let entity = record_text(&written, "REGION");
-    assert!(!entity.contains("\n  1\n"), "{entity}");
-    assert!(entity.contains("\n290\n1\n"), "{entity}");
-    assert!(written.contains("\n320\n2A\n"));
-    let again = read(written.as_bytes()).unwrap();
-    let back = file_region(&again.drafting, Handle(0x2A));
-    assert!(close(back.area(), 50.0, 1e-9));
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Shared helpers of the Windows UI tests that run mitcad.exe to its end and
 # read its log and its screenshots: tools/ui-windows-test.ps1,
-# ui-windows-cube-projection-test.ps1, ui-windows-open-store-test.ps1,
+# ui-windows-open-store-test.ps1,
 # ui-windows-crash-reports-test.ps1, ui-windows-rendered-view-test.ps1 and
 # ui-windows-hide-above-test.ps1. Dot-source this file after the test's
 # param block, whose $App, $Out and $QtBin it takes; it is not a script. (The
@@ -197,6 +197,10 @@ function Invoke-Mitcad([string]$Name, [string[]]$Arguments, [hashtable]$Environm
   $info.EnvironmentVariables['MITCAD_AUTOSAVE_DIR'] = Join-Path $Out 'autosave'
   # Crash reports of the test's own (mitcad#62): none offered from the user's.
   $info.EnvironmentVariables['MITCAD_CRASH_DIR'] = Join-Path $Out 'crashes'
+  # Session logs and component libraries of the test's own (mitcad#7812): its
+  # logs in the user's folder would push the user's own out.
+  $info.EnvironmentVariables['MITCAD_DEBUG_LOG_DIR'] = Join-Path $Out 'session-logs'
+  $info.EnvironmentVariables['MITCAD_LIBRARIES_DIR'] = Join-Path $Out 'libraries'
   # The store of computed results (P7d) off, unless the run turns it on.
   $info.EnvironmentVariables['MITCAD_RESULT_STORE'] = 'off'
   # No update checks (mitcad#9): the tests make no network requests.

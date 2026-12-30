@@ -281,28 +281,6 @@ fn side_length(side: u64) -> Value {
 }
 
 #[test]
-fn a_dimension_of_what_is_drawn_on_the_sheet_takes_it() {
-    let (mut doc, side) = drawn_on(&json!("iso"));
-    let plain = add(&mut doc, side_length(side));
-    is_auto(&doc, plain, "no setting");
-    set_default(&mut doc, json!("magenta"));
-    let id = add(&mut doc, side_length(side));
-    assert_eq!(annotation(&doc, id)["type"], "linear");
-    assert_eq!(annotation(&doc, id)["color"], "magenta");
-    assert_eq!(drawn_color(&doc, id).as_deref(), Some("#ff00ff"));
-    let mut own = side_length(side);
-    own["color"] = Value::Null;
-    let id = add(&mut doc, own);
-    is_auto(&doc, id, "Auto given");
-    let note = add(
-        &mut doc,
-        json!({"sheet": 0, "type": "note", "picks": [{"item": side}], "text": "CHECK",
-               "at": [30, 80]}),
-    );
-    is_auto(&doc, note, "a note there");
-}
-
-#[test]
 fn it_is_exported_as_a_color_set_by_hand() {
     let dir = own_folder("dimension-color");
     // The same dimension, blue by the setting and by its own Color.

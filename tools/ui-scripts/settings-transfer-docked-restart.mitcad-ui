@@ -9,8 +9,7 @@
 # The runner then compares the arrangement kept when MitCad ends with the
 # file's, panel by panel.
 # Run by tools/ui-settings-transfer-docked-test.sh (Linux),
-# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
-# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+# all Docked.
 expect-ever '^Dock state imported: (.*, )?projectsDock left, .*\bbrowserDock right, commandDock right(, |$).*\btimelineDock bottom hidden([,;]|$)' 20
 expect-ever 'View area' 30
 expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30

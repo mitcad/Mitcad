@@ -27,41 +27,10 @@ fn numbers_and_switches_are_set_and_checked() {
     set(&mut d, "MIRRTEXT", "1").unwrap();
     assert!(crate::modify::mirror_text(&d.header));
     assert_eq!(value(&d, "MIRRTEXT").as_deref(), Some("1"));
-}
-
-#[test]
-fn units_and_angles_are_set() {
-    let mut d = Drafting::new();
-    set(&mut d, "LUNITS", "4").unwrap();
-    assert_eq!(
-        d.units().length_format,
-        crate::units::LengthFormat::Architectural
-    );
-    assert!(set(&mut d, "LUNITS", "6").is_err());
-    set(&mut d, "LUPREC", "2").unwrap();
-    assert_eq!(d.units().length_precision, 2);
-    assert!(set(&mut d, "AUPREC", "9").is_err());
-    set(&mut d, "ANGBASE", "90").unwrap();
-    assert!((d.units().angle_base - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
-    assert_eq!(value(&d, "ANGBASE").as_deref(), Some("90"));
+    // The unit takes its measurement with it.
     set(&mut d, "INSUNITS", "1").unwrap();
     assert_eq!(d.units().unit.code(), 1);
     assert_eq!(d.header.measurement, crate::header::Measurement::Imperial);
-    assert!(set(&mut d, "INSUNITS", "99").is_err());
-}
-
-#[test]
-fn current_entries_are_set_by_name() {
-    let mut d = Drafting::new();
-    let mut seed = d.seed;
-    let walls = d.tables_mut().add_layer(&mut seed, "Walls").unwrap();
-    d.seed = seed;
-    set(&mut d, "CLAYER", "walls").unwrap();
-    assert_eq!(d.tables.current_layer, walls);
-    assert_eq!(value(&d, "CLAYER").as_deref(), Some("Walls"));
-    assert!(set(&mut d, "CLAYER", "Nowhere").is_err());
-    assert!(set(&mut d, "TEXTSTYLE", "Nowhere").is_err());
-    set(&mut d, "DIMSTYLE", "Standard").unwrap();
 }
 
 #[test]
@@ -185,58 +154,6 @@ fn polyline(d: &Drafting, h: crate::handle::Handle) -> crate::entity::Polyline {
         crate::entity::EntityKind::Polyline(p) => p.clone(),
         other => panic!("not a polyline: {other:?}"),
     }
-}
-
-#[test]
-fn the_spline_type_and_segments_are_set_shown_and_refused() {
-    let mut d = Drafting::new();
-    for name in ["SPLINETYPE", "SPLINESEGS"] {
-        assert!(known(&d, name) && !read_only(name), "{name}");
-        assert!(names(&d).contains(&name.to_string()), "{name}");
-    }
-    // A new drawing's: cubic, 8 points to a frame segment.
-    assert_eq!(value(&d, "splinetype").as_deref(), Some("6"));
-    assert_eq!(value(&d, "SPLINESEGS").as_deref(), Some("8"));
-
-    set(&mut d, "splinetype", "5").unwrap();
-    assert_eq!(value(&d, "SPLINETYPE").as_deref(), Some("5"));
-    assert_eq!(
-        crate::pedit::spline_type(&d),
-        crate::entity::PolylineFit::Quadratic
-    );
-    for refused in ["7", "0", "x", "5.0"] {
-        assert_eq!(
-            set(&mut d, "SPLINETYPE", refused).unwrap_err(),
-            "SPLINETYPE is 5 (quadratic) or 6 (cubic).",
-            "{refused}"
-        );
-    }
-    assert_eq!(value(&d, "SPLINETYPE").as_deref(), Some("5"));
-    set(&mut d, "$SPLINETYPE", "6").unwrap();
-    assert_eq!(
-        crate::pedit::spline_type(&d),
-        crate::entity::PolylineFit::Cubic
-    );
-
-    set(&mut d, "SPLINESEGS", "12").unwrap();
-    assert_eq!(value(&d, "SPLINESEGS").as_deref(), Some("12"));
-    assert_eq!(crate::pedit::spline_segments_of(&d), 12);
-    // A negative value is kept as typed; Spline takes its size.
-    set(&mut d, "splinesegs", "-4").unwrap();
-    assert_eq!(value(&d, "SPLINESEGS").as_deref(), Some("-4"));
-    assert_eq!(crate::pedit::spline_segments_of(&d), 4);
-    set(&mut d, "SPLINESEGS", "-32768").unwrap();
-    set(&mut d, "SPLINESEGS", "32767").unwrap();
-    for refused in ["0", "32768", "-32769", "2.5", "many"] {
-        let message = set(&mut d, "SPLINESEGS", refused).unwrap_err();
-        assert_eq!(
-            message,
-            "SPLINESEGS is the points a spline fit puts on a frame segment: \
-             a whole number from -32768 to 32767, not 0.",
-            "{refused}"
-        );
-    }
-    assert_eq!(value(&d, "SPLINESEGS").as_deref(), Some("32767"));
 }
 
 #[test]

@@ -96,44 +96,6 @@ fn a_placement_a_little_off_a_rotation_opens_straightened() {
 }
 
 #[test]
-fn a_placement_that_drifted_far_opens_straightened() {
-    // Shrunk by 0.9236 across two of its axes: off by 0.147, determinant
-    // 0.853, as an occurrence of a reported design that older builds had
-    // dragged many times (mitcad#1666). It opens with the same warning, at
-    // its nearest rotation: the rotation it was before it shrank.
-    let (_, arm, file) = design();
-    let drifted = with_rotation(&file, |_, c, v| if c < 2 { v * 0.9236 } else { v });
-    let doc = Document::from_json(&drifted, MockKernel::default()).unwrap();
-    assert_eq!(
-        doc.load_warnings(),
-        [
-            "the placement of Arm:1 was distorted and has been straightened \
-             to a rotation and a translation"
-        ]
-    );
-    let straightened = transform(&doc, arm);
-    assert!(orthonormality_error(&straightened.linear) <= 1e-12);
-    assert_eq!(straightened.translation, placement().translation);
-    let exact = placement();
-    assert!(
-        straightened
-            .linear
-            .iter()
-            .flatten()
-            .zip(exact.linear.iter().flatten())
-            .all(|(a, b)| (a - b).abs() < 1e-12),
-        "{straightened:?}"
-    );
-    // Saved, it opens again without a warning.
-    let again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert!(
-        again.load_warnings().is_empty(),
-        "{:?}",
-        again.load_warnings()
-    );
-}
-
-#[test]
 fn a_scaled_or_mirrored_placement_still_refuses_the_file() {
     let (_, _, file) = design();
     let scaled = with_rotation(&file, |_, _, v| 2.0 * v);

@@ -461,6 +461,12 @@ QJsonObject dimension(const QString& drawing, int /*sheet*/, const ToolPicks& pi
   if (type == QStringLiteral("aligned")) {
     command.insert(QStringLiteral("along"), QStringLiteral("aligned"));
   }
+  // Horizontal or Vertical chosen by a right click for two rounds' sides
+  // (mitcad#7829), before the Type's own direction.
+  const QString axis = options.value(QLatin1String(kPlacingAxisOption));
+  if (!axis.isEmpty()) {
+    command.insert(QStringLiteral("along"), axis);
+  }
   // Parallel to Edge or Perpendicular to Edge (mitcad#5429): its two
   // picks measured, its third the reference edge.
   if (dimensionByEdge(type) && picks.picks.size() == 3) {
@@ -1783,14 +1789,92 @@ QList<QPair<QString, QString>> subjectChoices(const QString& component, const QS
       out.append({QStringLiteral("body:") + uid, bodyName.isEmpty() ? uid : bodyName});
     }
   }
-  // Each sheet-metal body's Flat Pattern (mitcad#2280), in the bodies'
-  // order.
-  out.append(flatPatternChoices(component, bodies, sheetBodies));
+  // Each sheet-metal body's Flat Pattern (mitcad#2280): its own in the
+  // bodies' order, then its occurrences' (mitcad#7661).
+  out.append(flatPatternChoices(component, components, bodies, sheetBodies));
   return out;
 }
 
-QList<QPair<QString, QString>> flatPatternChoices(const QString& component, const QJsonArray& bodies,
-                                                  const QJsonArray& sheetBodies) {
+namespace {
+
+// Sheet-metal bodies (uid, name) by the component that owns them.
+using SheetsByComponent = QHash<QString, QList<QPair<QString, QString>>>;
+
+// The Flat Patterns of the bodies `left` in an occurrence tree, depth first
+// (mitcad#7661): each body at the first occurrence that shows it, and taken
+// out of `left` there. An occurrence that assembly cuts machine shows pieces
+// in place of the bodies cut (its `machined`), which are listed at the next
+// one that shows them.
+void addFlatPatterns(const QJsonArray& tree, const QString& uids, const QString& names, SheetsByComponent& left,
+                     QList<QPair<QString, QString>>& out) {
+  for (const QJsonValue& value : tree) {
+    if (left.isEmpty()) {
+      return;
+    }
+    const QJsonObject occurrence = value.toObject();
+    const QString uid = occurrence.value(QStringLiteral("uid")).toString();
+    if (uid.isEmpty()) {
+      continue;
+    }
+    const QString path = uids.isEmpty() ? uid : uids + QLatin1Char('/') + uid;
+    const QString name = occurrence.value(QStringLiteral("name")).toString();
+    const QString named = names.isEmpty() ? name : names + QLatin1Char('/') + name;
+    const QString component = occurrence.value(QStringLiteral("component")).toString();
+    const QJsonArray cut =
+        occurrence.value(QStringLiteral("machined")).toObject().value(QStringLiteral("bodies")).toArray();
+    QList<QPair<QString, QString>> later;
+    for (const auto& body : left.take(component)) {
+      if (cut.contains(QJsonValue(body.first))) {
+        later.append(body);
+        continue;
+      }
+      out.append({QStringLiteral("flat:%1@%2").arg(body.first, path),
+                  flatPatternLabel(named + QLatin1Char('/') + body.second)});
+    }
+    if (!later.isEmpty()) {
+      left.insert(component, later);
+    }
+    addFlatPatterns(occurrence.value(QStringLiteral("children")).toArray(), path, named, left, out);
+  }
+}
+
+// The occurrences in a drawing's component: the design's tree for the
+// root's ("C0" or empty).
+QJsonArray occurrencesIn(const QString& component, const QJsonObject& components) {
+  const QJsonArray tree = components.value(QStringLiteral("occurrences")).toArray();
+  if (component.isEmpty() || component == QStringLiteral("C0")) {
+    return tree;
+  }
+  bool found = false;
+  return childrenOf(tree, component, &found);
+}
+
+} // namespace
+
+QString occurrenceNames(const QString& component, const QJsonObject& components, const QString& path) {
+  QJsonArray tree = occurrencesIn(component, components);
+  QStringList names;
+  for (const QString& uid : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+    bool found = false;
+    for (const QJsonValue& value : std::as_const(tree)) {
+      const QJsonObject occurrence = value.toObject();
+      if (occurrence.value(QStringLiteral("uid")).toString() == uid) {
+        names << occurrence.value(QStringLiteral("name")).toString();
+        const QJsonArray children = occurrence.value(QStringLiteral("children")).toArray();
+        tree = children;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      return {};
+    }
+  }
+  return names.join(QLatin1Char('/'));
+}
+
+QList<QPair<QString, QString>> flatPatternChoices(const QString& component, const QJsonObject& components,
+                                                  const QJsonArray& bodies, const QJsonArray& sheetBodies) {
   const bool root = component.isEmpty() || component == QStringLiteral("C0");
   QSet<QString> sheets;
   for (const QJsonValue& value : sheetBodies) {
@@ -1800,16 +1884,24 @@ QList<QPair<QString, QString>> flatPatternChoices(const QString& component, cons
   if (sheets.isEmpty()) {
     return out;
   }
+  SheetsByComponent others;
   for (const QJsonValue& value : bodies) {
     const QJsonObject body = value.toObject();
     const QString owner = body.value(QStringLiteral("component")).toString();
     const bool mine = root ? owner.isEmpty() || owner == QStringLiteral("C0") : owner == component;
     const QString uid = body.value(QStringLiteral("uid")).toString();
-    if (mine && !uid.isEmpty() && sheets.contains(uid)) {
-      const QString bodyName = body.value(QStringLiteral("name")).toString();
-      out.append({QStringLiteral("flat:") + uid, flatPatternLabel(bodyName.isEmpty() ? uid : bodyName)});
+    if (uid.isEmpty() || !sheets.contains(uid)) {
+      continue;
+    }
+    const QString bodyName = body.value(QStringLiteral("name")).toString();
+    const QString named = bodyName.isEmpty() ? uid : bodyName;
+    if (mine) {
+      out.append({QStringLiteral("flat:") + uid, flatPatternLabel(named)});
+    } else {
+      others[owner].append({uid, named});
     }
   }
+  addFlatPatterns(occurrencesIn(component, components), QString(), QString(), others, out);
   return out;
 }
 
@@ -1924,8 +2016,15 @@ QJsonObject subjectOf(const QString& choice) {
     return QJsonDocument::fromJson(choice.mid(QStringLiteral("selection:").size()).toUtf8()).object();
   }
   if (choice.startsWith(QStringLiteral("flat:"))) {
-    return {{QStringLiteral("type"), QStringLiteral("flat_pattern")},
-            {QStringLiteral("body"), choice.mid(QStringLiteral("flat:").size())}};
+    // The body, and for one in an occurrence its path (mitcad#7661).
+    const QString of = choice.mid(QStringLiteral("flat:").size());
+    const QString path = of.section(QLatin1Char('@'), 1);
+    QJsonObject subject{{QStringLiteral("type"), QStringLiteral("flat_pattern")},
+                        {QStringLiteral("body"), of.section(QLatin1Char('@'), 0, 0)}};
+    if (!path.isEmpty()) {
+      subject.insert(QStringLiteral("occurrence"), path);
+    }
+    return subject;
   }
   if (choice.startsWith(QStringLiteral("occurrence:"))) {
     return {{QStringLiteral("type"), QStringLiteral("occurrence")},
@@ -1947,11 +2046,12 @@ QString subjectChoice(const QJsonObject& subject) {
   if (type == QStringLiteral("occurrence")) {
     return QStringLiteral("occurrence:") + subject.value(QStringLiteral("occurrence")).toString();
   }
-  // A Flat Pattern of the component's own body (mitcad#2280).
+  // A Flat Pattern (mitcad#2280), of a body in an occurrence by its path
+  // (mitcad#7661).
   if (type == QStringLiteral("flat_pattern")) {
-    return subject.contains(QStringLiteral("occurrence"))
-               ? QString()
-               : QStringLiteral("flat:") + subject.value(QStringLiteral("body")).toString();
+    const QString path = subject.value(QStringLiteral("occurrence")).toString();
+    const QString choice = QStringLiteral("flat:") + subject.value(QStringLiteral("body")).toString();
+    return path.isEmpty() ? choice : choice + QLatin1Char('@') + path;
   }
   const QJsonArray bodies = subject.value(QStringLiteral("bodies")).toArray();
   if (type == QStringLiteral("bodies") && bodies.size() == 1) {
@@ -2207,6 +2307,22 @@ QString dimensionTangentSide(const QString& type) {
     return QStringLiteral("near");
   }
   return type == QStringLiteral("tangent_far") ? QStringLiteral("far") : QString();
+}
+
+QString pickSide(const QJsonValue& pick) {
+  return pick.toObject().value(QStringLiteral("tangent")).toObject().value(QStringLiteral("side")).toString();
+}
+
+bool hasPick(const QJsonArray& picks, const QJsonValue& pick) {
+  const auto whole = [](const QJsonValue& value) {
+    QJsonObject out = value.toObject();
+    out.remove(QStringLiteral("tangent"));
+    return out;
+  };
+  const QJsonObject wanted = whole(pick);
+  return pick.isObject() && std::any_of(picks.begin(), picks.end(), [&](const QJsonValue& made) {
+           return made.isObject() && whole(made) == wanted;
+         });
 }
 
 QString sheetScaleLabel(const QString& sheet) {
@@ -2504,8 +2620,10 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
     const QString replace = value.trimmed();
     command.insert(QStringLiteral("format"),
                    QJsonObject{{field, replace.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(replace)}});
-  } else if (field == QStringLiteral("pitch_circle") || field == QStringLiteral("angular_spacing")) {
-    // A hole callout's line of the circle its holes lie on (mitcad#6706).
+  } else if (field == QStringLiteral("pitch_circle") || field == QStringLiteral("angular_spacing") ||
+             field == QStringLiteral("inspection_outline")) {
+    // A hole callout's line of the circle its holes lie on (mitcad#6706);
+    // the outline around a dimension's value (mitcad#7749).
     command.insert(field, yes(value));
   } else if (field == QStringLiteral("length_display") || field == QStringLiteral("alternate_units")) {
     // A length's own Length Display and its alternate units (mitcad#5022);
@@ -4012,7 +4130,8 @@ bool selectionRowTakes(const QString& row, const QString& type, bool view) {
   if (row == QStringLiteral("prefix")) {
     return type == QStringLiteral("linear") || type == QStringLiteral("radius") || type == QStringLiteral("diameter");
   }
-  if (row == QStringLiteral("tolerance") || row == QStringLiteral("decimals")) {
+  if (row == QStringLiteral("tolerance") || row == QStringLiteral("inspection_outline") ||
+      row == QStringLiteral("decimals")) {
     return isDimensionType(type);
   }
   if (row == QStringLiteral("before") || row == QStringLiteral("after")) {
@@ -4055,7 +4174,8 @@ QStringList selectionRows(const QStringList& viewTypes, const QStringList& annot
                                         QStringLiteral("hidden_lines"),  QStringLiteral("tangent_edges"),
                                         QStringLiteral("shaded"),        QStringLiteral("center_marks")};
   static const QStringList kAnnotationRows = {
-      QStringLiteral("prefix"),     QStringLiteral("tolerance"),       QStringLiteral("decimals"),
+      QStringLiteral("prefix"),     QStringLiteral("tolerance"),       QStringLiteral("inspection_outline"),
+      QStringLiteral("decimals"),
       QStringLiteral("before"),     QStringLiteral("after"),           QStringLiteral("terminator"),
       QStringLiteral("process"),    QStringLiteral("finish_text"),     QStringLiteral("finish_rotation"),
       QStringLiteral("weld"),       QStringLiteral("arrows"),          QStringLiteral("height"),

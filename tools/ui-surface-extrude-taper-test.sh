@@ -9,8 +9,7 @@
 # spline): a profile and a curve extruded at 3 degrees, reopened from the
 # timeline with the taper shown, and the curve's extrusion edited to Two
 # Sides with a taper of its own on side two. The steps are
-# tools/ui-scripts/surface-extrude-taper.mitcad-ui, which
-# tools/ui-windows-surface-extrude-taper-test.ps1 runs on Windows.
+# tools/ui-scripts/surface-extrude-taper.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-extrude-taper-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-extrude-taper.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-extrude-taper.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_STEP_MS=50

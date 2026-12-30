@@ -40,8 +40,8 @@ void addDecals(SceneUpdate& scene, const std::vector<DecalShown>& decals, const 
 
 } // namespace
 
-bool writeShownScene(const OcctViewer& viewer, const QString& folder, const QString& scenePath, ShownScene& written,
-                     std::string& error) {
+ShownScene readShownScene(const OcctViewer& viewer, const QString& folder) {
+  ShownScene read;
   std::vector<SceneBody> bodies;
   const std::vector<BodyDisplay> shown = viewer.shownBodies();
   std::vector<const Appearance*> looks;
@@ -65,16 +65,17 @@ bool writeShownScene(const OcctViewer& viewer, const QString& folder, const QStr
   }
   // Textures whose images are missing show their base colour (mitcad#53);
   // missing maps are left out (mitcad#314).
-  written.missingTextures = missingTextures(looks);
-  written.bodies = bodies.size();
-  SceneUpdate scene = sceneOf(bodies);
-  addDecals(scene, viewer.drawnDecals(), viewer.drawnDecalImages(), folder);
-  return writeSceneFile(scene, QDir::toNativeSeparators(scenePath).toStdString(), error);
+  read.missingTextures = missingTextures(looks);
+  read.bodies = bodies.size();
+  read.groups = viewer.shownGroups();
+  read.scene = sceneOf(bodies);
+  read.box = sceneBox(read.scene);
+  addDecals(read.scene, viewer.drawnDecals(), viewer.drawnDecalImages(), folder);
+  return read;
 }
 
-bool writeDisplayStateScene(const CommandContext& model, const OcctViewer& viewer, const QString& state,
-                            const QString& designFolder, const QString& folder, const QString& scenePath,
-                            ShownScene& written, std::string& error) {
+bool readDisplayStateScene(const CommandContext& model, const OcctViewer& viewer, const QString& state,
+                           const QString& designFolder, const QString& folder, ShownScene& read, std::string& error) {
   // The placements the state shows, worked out by the model without
   // applying it (mitcad#5538).
   QJsonArray instances;
@@ -91,9 +92,11 @@ bool writeDisplayStateScene(const CommandContext& model, const OcctViewer& viewe
   reader.query = [&model](const QJsonObject& request) { return model.query(request); };
   reader.bodyShape = [&model](const QString& uid) { return model.bodyShape(uid); };
   const DocumentScene bodies = documentScene(reader, designFolder, instances);
-  written.missingTextures = bodies.missingTextures;
-  written.bodies = bodies.bodies.size();
-  SceneUpdate scene = sceneOf(bodies.bodies);
+  read.missingTextures = bodies.missingTextures;
+  read.bodies = bodies.bodies.size();
+  read.groups = sceneGroups(bodies, std::max(viewer.width(), viewer.height()) * viewer.devicePixelRatioF());
+  read.scene = sceneOf(bodies.bodies);
+  read.box = sceneBox(read.scene);
   // The view's decals on the bodies the state shows, where the view draws
   // them; a decal is on a body by its uid and its occurrence's path.
   QSet<QString> placed;
@@ -117,8 +120,12 @@ bool writeDisplayStateScene(const CommandContext& model, const OcctViewer& viewe
       decals.push_back(decal);
     }
   }
-  addDecals(scene, decals, viewer.drawnDecalImages(), folder);
-  return writeSceneFile(scene, QDir::toNativeSeparators(scenePath).toStdString(), error);
+  addDecals(read.scene, decals, viewer.drawnDecalImages(), folder);
+  return true;
+}
+
+bool writeShownScene(const ShownScene& shown, const Origin& origin, const QString& scenePath, std::string& error) {
+  return writeSceneFile(shown.scene, QDir::toNativeSeparators(scenePath).toStdString(), error, origin);
 }
 
 } // namespace mitcad::render

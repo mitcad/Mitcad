@@ -9,7 +9,8 @@
 # it shows ("Ribbon menu tooltip SOLID/MODIFY solid.fillet: Fillet: ...");
 # it is the command's own tooltip, the one its toolbar button shows (the
 # same action), with the shortcut, or its reason while it cannot run.
-# In the Docked and the Floating layout:
+# In the Floating layout (in the Docked one in the test's Docked run,
+# ui-group-menu-tooltips-docked):
 #   - Solid › Modify ˅: the Fillet row, "Fillet: Rounds edges, each set of
 #     edges with its own radius (F)";
 #   - a sketch's Circles split button's arrow menu: the Center Diameter
@@ -17,9 +18,9 @@
 #   - Create › Project / Intersect (opened with the keys) › Trace Image,
 #     which cannot run while no image reference lies on the sketch's
 #     plane: its reason, as on a button (mitcad#2446).
-# Floating also: in a narrow window the » menu's first group's menu shows
+# Floating only: in a narrow window the » menu's first group's menu shows
 # its command rows' tooltips (the same group menus).
-# The Render workspace's groups (mitcad#5582), in both layouts: the Output
+# The Render workspace's groups (mitcad#5582), in either layout: the Output
 # stage's Output ˅ menu, a plain menu of the workspace's, shows the Check
 # Now row's tooltip, its toolbar button's (the same action); the menu logs
 # it as the group menus do ("Ribbon menu tooltip renderOutput
@@ -159,14 +160,21 @@ check_render() {
 }
 
 ui_start_display
-# check_menus last: it ends in a sketch, where the workspace cannot change.
-ui_start_app
-check_render "Docked"
-check_menus "Docked"
-ui_stop_app
-ui_start_app --chrome=floating
-more_menu
-check_render "Floating"
-check_menus "Floating"
+# One pass a run: Floating in the test's own, Docked in its Docked run; the
+# start leaves the layout to the run (ui_start_app). With a start for each
+# layout the test's own run checked Floating twice, once under Docked's name
+# (mitcad#7882), so each pass checks which layout it got.
+for layout in Docked Floating; do
+  ui_layout_pass "$layout" || continue
+  ui_start_app
+  ui_expect_log "Chrome: ${layout,,}" "$layout: the window in that layout"
+  if [ "$layout" = Floating ]; then
+    more_menu
+  fi
+  check_render "$layout"
+  # Last: it ends in a sketch, where the workspace cannot change.
+  check_menus "$layout"
+  ui_stop_app
+done
 
 ui_finish "UI group menu tooltips test"

@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: MIT
+# A project's other files and its folders in the Start page's Tree
+# (mitcad#7844). One Local project, Shop, with plate and notes.txt at its
+# top, docs with datasheet.pdf alone, parts with gear, notes.txt and sub/pin,
+# and a folder in a folder, both with long names (made by the test); the
+# Start page at launch, 1280 x 800:
+#   1. Other files after the designs, each with its type's icon; docs, which
+#      has no design, shows its PDF.
+#   2. The PDF opens with the system's app; its menu, in the compact list.
+#   3. Add Files… of docs's row: cancelled, then spec.txt added.
+#   4. Rename… of spec.txt: a taken name is refused and asked again,
+#      cancelled; then drive typed over the name alone.
+#   5. drive.txt dragged onto parts; the top's notes.txt is refused there.
+#   6. The folder parts/sub, whose pin is open, dragged onto docs: the open
+#      design follows it. docs dragged onto its own sub stays.
+#   7. Delete of drive.txt: cancelled, then done.
+#   8. The long path in a narrow window: Tree and Cards as icons, both
+#      working; at the top in a wide window with their names again.
+# Five versions: added, renamed, moved, the folder moved, deleted.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-files-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page project Shop at ' 30
+window-resize 1280 800
+wait-idle
+
+# 1. The top, and the folder without a design.
+mark
+click-logged '^Start page project Shop at '
+expect-log '^Start page browse view: tree$'
+expect-log '^Start page place: Shop \(3 folders, 1 designs, 1 files\)$'
+wait-log '^Start page cards: Shop/plate\.mitcad \(no preview\) \| Shop/notes\.txt \(type icon\)$' 10
+wait-log '^Start page tree folder Shop/docs/ at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/docs/ at '
+expect-log '^Start page place: Shop/docs/ \(0 folders, 0 designs, 1 files\)$'
+wait-log '^Start page cards: Shop/docs/datasheet\.pdf \(type icon\)$' 10
+wait-log '^Start page file Shop/docs/datasheet\.pdf at ' 10
+wait-idle
+
+# 2. Opened outside, and its menu.
+mark
+click-logged '^Start page file Shop/docs/datasheet\.pdf at '
+wait-log '^Start page chosen: open file Shop/docs/datasheet\.pdf$' 10
+wait-log '^Open file with the system.s app \(test, not opened\): .*/Shop/docs/datasheet\.pdf$' 10
+wait-idle
+expect-no-log '^Opened '
+expect-no-log '^Start page hidden$'
+sleep 300
+mark
+click-logged '^Start page view List at '
+expect-log '^Start page view: list$'
+wait-log '^Start page file Shop/docs/datasheet\.pdf at ' 10
+wait-idle
+mark
+context-menu-logged '^Start page file Shop/docs/datasheet\.pdf at ' cancel
+wait-log '^Context menu: Open \| Show in Folder \| Rename… \| Delete$' 10
+wait-idle
+
+# 3. Add Files….
+mark
+context-menu-logged '^Start page tree folder Shop/docs/ at ' 'Add Files…'
+wait-log '^Context menu: New Folder… \| Add Files… \| Rename… \| Delete$' 10
+wait-log '^Start page chosen: add files to Shop/docs/$' 10
+focus-dialog '^Add Files$'
+key Escape
+focus-main
+wait-log '^Add Files cancelled$' 10
+wait-idle
+expect-no-log '^Projects panel: add_files '
+expect-no-log '^Start page files added: '
+mark
+context-menu-logged '^Start page tree folder Shop/docs/ at ' 'Add Files…'
+focus-dialog '^Add Files$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/outside/spec.txt"
+expect-widget-property fileNameEdit text "${MITCAD_TEST_WORK}/outside/spec.txt"
+key Return
+focus-main
+wait-log '^Projects panel: add_files recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page files added: Shop/docs/$' 10
+wait-log '^Start page place: Shop/docs/ \(0 folders, 0 designs, 2 files\)$' 30
+wait-log '^Start page file Shop/docs/spec\.txt at ' 10
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/docs/spec.txt'
+wait-idle
+
+# 4. Rename….
+mark
+context-menu-logged '^Start page file Shop/docs/spec\.txt at ' 'Rename…'
+focus-dialog '^Rename File$'
+wait-log '^Start page rename file dialog: Shop/docs/spec\.txt$' 10
+key ctrl+a
+type 'datasheet.pdf'
+key Return
+wait-log '^Projects panel: move refused \(exists\): ' 30
+wait-log '^Start page rename file dialog: Shop/docs/spec\.txt \(asked again\)$' 10
+focus-dialog '^Rename File$'
+key Escape
+focus-main
+wait-log '^Start page rename file cancelled: Shop/docs/spec\.txt$' 10
+wait-idle
+expect-no-log '^Projects panel: move recorded'
+expect-no-log '^Start page file renamed: '
+mark
+context-menu-logged '^Start page file Shop/docs/spec\.txt at ' 'Rename…'
+focus-dialog '^Rename File$'
+wait-log '^Start page rename file dialog: Shop/docs/spec\.txt$' 10
+expect-text-selection startRenameFileName 'spec.txt' 'spec'
+type 'drive'
+key Return
+focus-main
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page file renamed: Shop/docs/spec\.txt to drive\.txt$' 10
+wait-log '^Start page file Shop/docs/drive\.txt at ' 30
+wait-idle
+
+# 5. A file onto another folder; one whose name is taken there.
+sleep 300
+mark
+drag-logged '^Start page file Shop/docs/drive\.txt at ' '^Start page tree folder Shop/parts/ at '
+wait-log '^Start page dragging Shop/docs/drive\.txt$' 10
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page moved: Shop/docs/drive\.txt to Shop/parts/drive\.txt$' 10
+wait-log '^Start page place: Shop/docs/ \(0 folders, 0 designs, 1 files\)$' 30
+expect-no-log '^Start page chosen: open file '
+wait-idle
+sleep 300
+mark
+click-logged '^Start page tree folder Shop at '
+expect-log '^Start page place: Shop \(3 folders, 1 designs, 1 files\)$'
+wait-log '^Start page file Shop/notes\.txt at ' 10
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page file Shop/notes\.txt at ' '^Start page tree folder Shop/parts/ at '
+wait-log '^Projects panel: move refused \(exists\): ' 30
+focus-dialog '^Move$|is there already'
+key Return
+focus-main
+wait-log '^Start page projects: all read in ' 30
+wait-idle
+expect-no-log '^Start page moved: '
+expect-no-log '^Projects panel: move recorded'
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/notes.txt'
+
+# 6. A folder with an open design; a folder onto one below it.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/ at '
+expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs, 2 files\)$'
+wait-log '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/sub/ at '
+expect-log '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$'
+wait-log '^Start page card Shop/parts/sub/pin\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Shop/parts/sub/pin\.mitcad at '
+wait-log '^Opened .*/Shop/parts/sub/pin\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-log '^Start page projects: all read in ' 30
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page tree folder Shop/parts/sub/ at ' '^Start page tree folder Shop/docs/ at '
+wait-log '^Start page dragging Shop/parts/sub/$' 10
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Projects panel: the open design follows: .*/Shop/parts/sub/pin\.mitcad -> .*/Shop/docs/sub/pin\.mitcad$' 10
+wait-log '^Start page moved: Shop/parts/sub/ to Shop/docs/sub/$' 10
+wait-log '^Start page place: Shop/docs/sub/ \(0 folders, 1 designs\)$' 30
+wait-log '^Start page tree folder Shop/docs/sub/ at ' 10
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/docs/sub/pin.mitcad'
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page tree folder Shop/docs/ at ' '^Start page tree folder Shop/docs/sub/ at '
+wait-log '^Start page drop refused: Shop/docs/ on Shop/docs/sub/$' 10
+wait-idle
+expect-no-log '^Start page drag: '
+expect-no-log '^Projects panel: move '
+
+# 7. Delete.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/ at '
+expect-log '^Start page place: Shop/parts/ \(0 folders, 1 designs, 2 files\)$'
+wait-log '^Start page file Shop/parts/drive\.txt at ' 10
+wait-idle
+mark
+context-menu-logged '^Start page file Shop/parts/drive\.txt at ' 'Delete'
+focus-dialog '^Delete$'
+wait-log '^Delete dialog: parts/drive\.txt \(0 designs\)$' 10
+key Escape
+focus-main
+wait-log '^Delete cancelled$' 10
+wait-idle
+expect-no-log '^Start page file deleted: '
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/parts/drive.txt'
+mark
+context-menu-logged '^Start page file Shop/parts/drive\.txt at ' 'Delete'
+focus-dialog '^Delete$'
+wait-log '^Delete dialog: ' 10
+button '^Delete$'
+focus-main
+wait-log '^Projects panel: delete recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page file deleted: Shop/parts/drive\.txt$' 10
+wait-log '^Start page place: Shop/parts/ \(0 folders, 1 designs, 1 files\)$' 30
+wait-idle
+
+# 8. The long path.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/Machine housings and covers/ at '
+wait-log '^Start page tree folder Shop/Machine housings and covers/Second stage with the drive shaft/ at ' 10
+wait-idle
+sleep 300
+click-logged '^Start page tree folder Shop/Machine housings and covers/Second stage with the drive shaft/ at '
+wait-log '^Start page cards: Shop/Machine housings and covers/Second stage with the drive shaft/cover\.txt \(type icon\)$' 10
+window-resize 900 600
+wait-log '^Start page browse choices: icons$' 10
+wait-idle
+expect-accessible-name startPageTreeView '^Tree$'
+expect-accessible-name startPageFolderView '^Cards$'
+reveal-widget startPageFolderView
+wait-idle
+sleep 300
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
+reveal-widget startPageTreeView
+wait-idle
+sleep 300
+click-logged '^Start page browse Tree at '
+expect-setting start/browseView tree
+expect-setting start/browseFolder 'Machine housings and covers/Second stage with the drive shaft'
+wait-idle
+mark
+window-resize 1280 800
+wait-idle
+reveal-widget startPageTree
+wait-idle
+sleep 300
+click-logged '^Start page tree folder Shop at '
+wait-log '^Start page browse choices: names$' 10
+wait-idle
+expect-never 'TestDriver: FAIL'

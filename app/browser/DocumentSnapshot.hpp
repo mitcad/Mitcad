@@ -54,8 +54,12 @@ struct DocumentSnapshot {
     // The component a new-component operation makes, which its bodies are
     // in (mitcad#2185: the timeline's `made_component`); empty for others.
     QString madeComponent;
+    // All the components it makes (the timeline's `made_components`): New
+    // Components' one for each selected area (mitcad#7513), whose
+    // `madeComponent` is empty.
+    QStringList madeComponents;
     // The component its timeline mark is coloured by: the one it makes,
-    // else its own.
+    // else (none, or several) its own.
     const QString& markComponent() const { return madeComponent.isEmpty() ? component : madeComponent; }
     int index = 0;
     // A sketch's degrees of freedom (P9: 0 is fully constrained); -1 when
@@ -67,6 +71,9 @@ struct DocumentSnapshot {
     // the user set it (set_feature_visible) or it follows that default.
     bool visible = true;
     bool visibleSet = false;
+    // The folder of its component's Sketches or Construction folder a
+    // sketch or construction feature is in (mitcad#7754); empty: none.
+    QString folder;
     // The sketches it uses (profiles, paths, curves, points), in timeline
     // order: the browser lists it under each (mitcad#177).
     QStringList sketches;
@@ -253,12 +260,24 @@ struct DocumentSnapshot {
     // fields (mitcad#2865, the `components` query's `has_options`): the
     // gear on its Browser row.
     bool hasOptions = false;
+    // Features of its source failed while others of its bodies are here
+    // (mitcad#7658, the `components` query's `source_failures`): the
+    // feature that warns of them, the source's name and each failed
+    // feature with its reason. Empty for any other component.
+    QString failedSourceFeature;
+    QString failedSource;
+    QStringList sourceFailures;
     // A linked design shown by its envelope (mitcad#1271): its detail size
     // in mm; 0 when shown in full.
     double envelope = 0;
     // The link's path as the design saves it (mitcad#1416); empty when not
     // linked.
     QString link;
+    // Where the name of a component linked from a design file is from
+    // (mitcad#7917, the `components` query's `name_from`): "source" (it
+    // follows its design's), "own" (given in this design) or "unknown"
+    // (linked before that was recorded); empty for any other component.
+    QString nameFrom;
     // A design linked with its components, joints and grounding, read only.
     bool linkTree = false;
     // A component of such a design: the linked component it is part of
@@ -290,6 +309,11 @@ struct DocumentSnapshot {
     // find: the file's path as saved (mitcad#2658, Locate Missing File…);
     // empty for any other component.
     QString missingFile;
+    // The file its link names is not there (mitcad#7826): where it is
+    // expected, absolute; empty: it is there, or not linked. Put in by the
+    // window (MainWindow::markMissingLinks), not read from the model's
+    // `components`.
+    QString missingLinkFile;
     // A circuit board linked from its .kicad_pcb file (the `components`
     // query's `board`, mitcad#2847): Board Options… changes how it is read.
     bool board = false;
@@ -564,13 +588,18 @@ struct DocumentSnapshot {
   // studies (their file form with `body_names`), and what keeps each one
   // from being solved (`simulation_check`'s problems, by the study's
   // name; none: ready). A study by name (an empty object when none).
+  // Without those that this run cannot open (`available` false,
+  // mitcad#7998), which stay in the design: `unavailableStudies`, each with
+  // its `name` and `why`.
   QJsonArray simulationStudies;
+  QJsonArray unavailableStudies;
   QHash<QString, QStringList> simulationProblems;
   // What the check says besides the problems (`simulation_check`'s notes,
   // mitcad#3896: a support or load on a body placed more than once
   // applies in each placement), by the study's name; not a problem.
   QHash<QString, QStringList> simulationNotes;
   QJsonObject simulationStudy(const QString& name) const;
+  bool studyUnavailable(const QString& name) const;
   QJsonObject camOperation(int id, QJsonObject* setup = nullptr) const;
   // Saved in the document (P9): the root's Origin folder shown, and what
   // the view is isolated to (bodies and occurrences; none: everything).
@@ -772,6 +801,10 @@ struct DocumentSnapshot {
   // The path from the root to an occurrence ("O1/O4" for O4), depth first;
   // empty when it is not placed.
   QString occurrencePath(const QString& occurrence) const;
+  // The same in the branch of the occurrence path `place` (mitcad#7598): of
+  // the places of an occurrence whose parent is placed several times, the
+  // one whose parent is `place` or the closest above it, else the first.
+  QString occurrencePathNear(const QString& occurrence, const QString& place) const;
   // Whether an occurrence path and every occurrence above it are shown.
   bool isOccurrenceShown(const QString& path) const;
   // The component an occurrence path leads to (the root's for ""), or

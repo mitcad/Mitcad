@@ -188,9 +188,9 @@ void placementClearOfControls() {
 // mitcad#5664: a callout keeps off the shown bodies where there is room.
 // A body's outline beside the anchor, on the way off the part: the callout
 // goes another way instead of over the body; an anchor on a body (a pick
-// on its face): the callout beside the body, farther out; a body over all
-// the view: placed as without it; a kept offset stays where a body turned
-// under it.
+// on its face): the callout beside the body, farther out, not a pixel over
+// its corner; a body over all the view: placed as without it; a kept offset
+// stays where a body turned under it.
 void placementOffBodies() {
   const QRectF view(0, 0, 700, 500);
   const QHash<QString, QPointF> none;
@@ -224,6 +224,20 @@ void placementOffBodies() {
   QHash<QString, QPointF> onFaceUnaware;
   const std::vector<QRectF> onIt = mitcad::placeCallouts(boxes, view, QPointF(100, 250), onFaceUnaware, none);
   CHECK(mitcad::areaOver(onIt[0], under) > 0.0);
+
+  // A pick on a round body's face, as in Measure's picture of two of them
+  // (mitcad#7613): up and left the callout cut the corner of the body's
+  // outline by a pixel, and one ring farther out there is room.
+  const std::vector<mitcad::CalloutBox> pick{{QStringLiteral("pick2"), QPointF(828, 611), QSizeF(148, 52)}};
+  const QPolygonF picked =
+      mitcad::screenOutline({QPointF(856, 521), QPointF(916, 555.6), QPointF(916, 694.4), QPointF(856, 729),
+                             QPointF(796, 694.4), QPointF(796, 555.6)});
+  QHash<QString, QPointF> onPicked;
+  const std::vector<QRectF> clear = mitcad::placeCallouts(pick, QRectF(272, 164, 696, 1101), QPointF(645, 712),
+                                                          onPicked, none, controls, {picked});
+  CHECK(clear.size() == 1);
+  CHECK(mitcad::areaOver(clear[0], picked) == 0.0);
+  CHECK(std::hypot(clear[0].center().x() - 828.0, clear[0].center().y() - 611.0) < 200.0);
 
   // A body over all the view: no room off it, placed as without it.
   const QPolygonF all =

@@ -796,6 +796,8 @@ pub(super) fn chain_sheet<K: Kernel>(
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     };

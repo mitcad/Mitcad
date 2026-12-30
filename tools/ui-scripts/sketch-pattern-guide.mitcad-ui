@@ -24,9 +24,7 @@
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation and runs the steps in the Floating and the Docked layout. The
 # clicks stay within x -30..30 mm, y -25..27 mm. Run by
-# tools/ui-sketch-pattern-guide-test.sh (Linux),
-# tools/ui-windows-sketch-pattern-guide-test.ps1 (Windows) and
-# tools/ui-macos-sketch-pattern-guide-test.sh (macOS).
+# tools/ui-sketch-pattern-guide-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

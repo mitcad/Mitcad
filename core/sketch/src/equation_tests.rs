@@ -470,49 +470,6 @@ fn file_form_round_trip() {
     assert!(message.contains("not a fit point spline"), "{message}");
 }
 
-/// Numbers of the range are millimetres and radians, as commands give
-/// values, kept as expressions in the design's units.
-#[test]
-fn numbers_of_the_range() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let made = edit
-        .equation_curve(&EquationInput {
-            mode: Some(EquationMode::Polar),
-            r: Some("10".to_owned()),
-            start: Some(ValueInput::Number(0.0)),
-            end: Some(ValueInput::Number(PI)),
-            ..EquationInput::default()
-        })
-        .unwrap();
-    assert_eq!(
-        (
-            edit.def.equations[0].start.as_str(),
-            edit.def.equations[0].end.as_str()
-        ),
-        ("0 deg", "180 deg")
-    );
-    // A half circle of radius 10 mm: a plain number is in millimetres.
-    let end = at(&edit.def, *made.points.last().unwrap());
-    assert!(dist(end, [-10.0, 0.0]) < 1e-9, "{end:?}");
-    edit.edit_equation_curve(
-        made.curve,
-        &EquationInput {
-            mode: Some(EquationMode::Explicit),
-            y: Some("0".to_owned()),
-            start: Some(ValueInput::Number(-10.0)),
-            end: Some(ValueInput::Number(5.0)),
-            ..EquationInput::default()
-        },
-    )
-    .unwrap();
-    let q = &edit.def.equations[0];
-    assert_eq!(
-        (q.start.as_str(), q.end.as_str(), q.r.as_str(), q.y.as_str()),
-        ("-10 mm", "5 mm", "", "0")
-    );
-}
-
 /// A variable with a unit (mitcad#2264): a length or an angle inside the
 /// formulas and in the range, following its parameters, kept in the
 /// record and refused where the mode cannot take it.

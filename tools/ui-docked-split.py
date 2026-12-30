@@ -26,7 +26,10 @@ whole):
   in each run. A loop whose items name a layout among other things
   ("docked light", reverse-pan-restored:docked) gets
   `ui_layout_part "$run" || continue`: the plain run leaves its Docked
-  items out, the twin makes them all.
+  items out, the twin makes them all. A loop whose items have become the
+  layouts alone since it was split gets ui_layout_pass in place of its
+  ui_layout_part, which would run the Floating pass in the twin too
+  (mitcad#7727).
 - A top-level call that runs a Docked pass (a function of the script, or
   ui_start_app, given --chrome=docked, chrome=docked before it, or Docked
   as its first argument: `hole_on_top "Docked" --chrome=docked`) is
@@ -110,6 +113,45 @@ LIBRARY_PASSES = re.compile(r'^\s*ui_language_part\b', re.M)
 LANGUAGE_PART = re.compile(r'^\s*ui_language_part\s+([A-Za-z_]+)\s*$', re.M)
 
 
+class Tree:
+    """The UI test scripts and libraries in tools/ as one run finds them:
+    the folder is listed once, and each file is read, and each library's
+    functions are found, once and only when asked for (mitcad#7627: the
+    bundle checks' nodes wait for every file they open, and there are
+    thousands of scripts)."""
+
+    def __init__(self, root):
+        self.root = root
+        self.tools = os.path.join(root, 'tools')
+        self.entries = sorted(e for e in os.listdir(self.tools) if e.startswith('ui-') and e.endswith('.sh'))
+        self._known = set(self.entries)
+        self._texts = {}
+        self._bodies = {}
+
+    def text(self, entry):
+        """The file's text, None when there is no such file."""
+        if entry not in self._known:
+            return None
+        if entry not in self._texts:
+            with open(os.path.join(self.tools, entry), encoding='utf-8') as f:
+                self._texts[entry] = f.read()
+        return self._texts[entry]
+
+    def bodies(self, entry):
+        """The functions of a library: name -> text."""
+        if entry not in self._bodies:
+            self._bodies[entry] = function_bodies(statements(Lines(self.text(entry))))
+        return self._bodies[entry]
+
+    def tests(self):
+        """The names of the files that can be UI tests (plan leaves out the
+        empty ones)."""
+        return [entry[len('ui-'):-len('-test.sh')] for entry in self.entries if entry.endswith('-test.sh')]
+
+    def test_text(self, name):
+        return self.text('ui-%s-test.sh' % name)
+
+
 def floating_only_language(root, text):
     m = LANGUAGE_PART.search(text)
     if not m:
@@ -126,6 +168,9 @@ LEAVE = {
     # the plain run would test another thing.
     'body-edge-look': "the Floating wireframe run checks the edge color and width the Docked run saved",
     'sketch-offset-construction': "the last Floating run starts from the check the Docked run turned off",
+    # A twice-daily test as a whole: its loop reads pictures one run of the
+    # look took in both layouts.
+    'gridfinity-review-pictures-all': "every picture of both layouts from one run of the look",
 }
 # Families whose members check-all finds by their name's start (the
 # command walk's parts, tools/ui-command-walk-*-test.sh): a twin would join
@@ -133,10 +178,7 @@ LEAVE = {
 LEAVE_FAMILIES = ('command-walk-',)
 # Scripts that choose their Docked work by the run's name themselves, with
 # the twin this tool writes: name -> what the twin runs. Not split.
-OWN_TWIN = {
-    'gridfinity-review-pictures': ("the look's Docked narrow pictures (REVIEW_VARIANTS by UI_PASS_SUFFIX, "
-                                   'mitcad#5989); the plain run takes the Floating ones'),
-}
+OWN_TWIN = {}
 # A script that reads UI_LAYOUT_PASS itself made its own split, with a
 # Docked twin of its own that sets UI_LAYOUT_PASS=docked (mitcad#6063,
 # mitcad#6235): left as it is.
@@ -154,6 +196,13 @@ FINISH = re.compile(r'\bui_finish\b')
 APP_USE = re.compile(r'\bui_(?!finish\b|start_display\b|cleanup\b|icons_only\b|open_in_current_window\b|'
                      r'origin_in_millimeters\b|fail[a-z_]*\b)[a-z0-9_]+|\$\{?UI_(LOG|RUNNER|WINDOW|MARK)\b|'
                      r'\bUI_RUNNER=')
+
+
+# The words a function's name can be (FUNCTION): a name is called in a text
+# when it is one of the text's words as a whole.
+WORD = re.compile(r'[A-Za-z0-9_-]+')
+# Quoting the shell takes out of a word.
+QUOTING = str.maketrans('', '', '\'"\\')
 
 
 def word_re(name):
@@ -233,7 +282,7 @@ def leaves_layout(lines, bodies):
             continue
         if START.search(line) and not given.search(line.split('ui_start_app', 1)[1]):
             return True
-        if any(word_re(name).search(line) for name in passing):
+        if passing and not set(WORD.findall(line)).isdisjoint(passing):
             return True
     return False
 
@@ -247,6 +296,12 @@ def layout_of(text):
     if 'floating' in low:
         return 'floating'
     return None
+
+
+# What can change the quoting (or start a comment) in code and inside a
+# "..." string; everything between two of them is taken as it is.
+CODE_MARK = re.compile(r'[\'"\\#$()]')
+STRING_MARK = re.compile(r'["\\$]')
 
 
 class Lines:
@@ -280,7 +335,7 @@ class Lines:
             if quote is None:
                 # The code keeps the line's columns: the word after a << that
                 # is code, read from the line itself (it may be quoted).
-                for m in re.finditer(r'(?<!<)<<(?!<)', code):
+                for m in re.finditer(r'(?<!<)<<(?!<)', code) if '<<' in code else ():
                     word = HEREDOC.match(line, m.start())
                     if word:
                         pending.append((word.group(1) == '-', word.group(3)))
@@ -304,13 +359,26 @@ class Lines:
         i = 0
         n = len(line)
         while i < n:
-            c = line[i]
             top = stack[-1] if stack else None
             if top == "'":
-                if c == "'":
-                    stack.pop()
-                out.append(' ')
-            elif top == '"':
+                end = line.find("'", i)
+                if end < 0:
+                    out.append(' ' * (n - i))
+                    break
+                stack.pop()
+                out.append(' ' * (end + 1 - i))
+                i = end + 1
+                continue
+            # On to the next character that means something here.
+            mark = (STRING_MARK if top == '"' else CODE_MARK).search(line, i)
+            at = mark.start() if mark else n
+            if at > i:
+                out.append(' ' * (at - i) if top == '"' else line[i:at])
+                i = at
+                if i == n:
+                    break
+            c = line[i]
+            if top == '"':
                 if c == '\\' and i + 1 < n:
                     out.append('  ')
                     i += 2
@@ -401,7 +469,8 @@ class Functions:
         self._closes = {}
 
     def calls(self, text):
-        return [name for name in self.bodies if word_re(name).search(text)]
+        words = set(WORD.findall(text))
+        return [name for name in self.bodies if name in words]
 
     def is_start(self, statement):
         """The top-level statement starts an app (a pass's call too)."""
@@ -453,25 +522,18 @@ class Functions:
         return self._closes[name]
 
 
-def function_bodies(text):
-    lines = Lines(text)
-    bodies = {}
-    for st in statements(lines):
-        if st.function:
-            bodies[st.function] = st.text
-    return bodies
+def function_bodies(sts):
+    """The functions among a script's statements: name -> text."""
+    return {st.function: st.text for st in sts if st.function}
 
 
-def library_functions(root, text):
+def library_functions(tree, text):
     bodies = {}
-    tools = os.path.join(root, 'tools')
-    for name in sorted(os.listdir(tools)):
-        if not (name.startswith('ui-') and name.endswith('-lib.sh')) or name in ('ui-test-lib.sh', 'ui-macos-lib.sh'):
+    for name in tree.entries:
+        if not name.endswith('-lib.sh') or name in ('ui-test-lib.sh', 'ui-macos-lib.sh'):
             continue
-        if name not in text:
-            continue
-        with open(os.path.join(tools, name), encoding='utf-8') as f:
-            bodies.update(function_bodies(f.read()))
+        if name in text:
+            bodies.update(tree.bodies(name))
     return bodies
 
 
@@ -507,8 +569,8 @@ def pass_layout(words, functions):
 class Split:
     """What the split makes of one script."""
 
-    def __init__(self, root, name, text):
-        self.root = root
+    def __init__(self, tree, name, text):
+        self.tree = tree
         self.name = name
         self.text = text
         self.new_text = text
@@ -522,11 +584,13 @@ class Split:
         if not lines.balanced:
             self.warnings.append('quotes or here-documents not closed as this tool reads them: left alone')
             return self
-        own = function_bodies(self.text)
-        bodies = library_functions(self.root, self.text)
+        sts = statements(lines)
+        own = function_bodies(sts)
+        bodies = library_functions(self.tree, self.text)
         bodies.update(own)
         functions = Functions(bodies)
         inserts = {}   # line index -> lines inserted before it
+        replaced = {}  # line index -> the line in its place
         wraps = []     # (first, last inclusive, layout)
         out = lines.lines
         # Loops over layouts.
@@ -558,7 +622,14 @@ class Split:
                 j += 1
             if j < len(out) and re.match(r'^ui_layout_(pass|part) "\$%s" \|\| continue$' % m.group(2),
                                          out[j].strip()):
-                self.passes.append((i + 1, 'both', 'loop (split before)'))
+                # Split when its items named other things too, the layouts
+                # alone now: the twin would make the Floating pass again
+                # (mitcad#7727). A loop over a variable keeps its guard.
+                if pure and not by_name and out[j].strip() != guard:
+                    replaced[j] = re.match(r'\s*', out[j]).group(0) + guard
+                    self.passes.append((i + 1, 'both', 'loop over %s, one pass in each run' % ' '.join(items)))
+                else:
+                    self.passes.append((i + 1, 'both', 'loop (split before)'))
                 continue
             body_indent = re.match(r'\s*', out[j]).group(0) if j < len(out) else m.group(1) + '  '
             if len(body_indent) <= len(m.group(1)):
@@ -568,11 +639,12 @@ class Split:
         # Top-level Docked passes. The Floating ones stay in both runs: a
         # Docked pass may build on the one before it (presets saved, a place
         # kept for the next start).
-        sts = statements(lines)
         k = 0
         while k < len(sts):
             st = sts[k]
-            words = None if st.function else st.words()
+            # Splitting into words is slow: only where Docked is named.
+            named = not st.function and 'docked' in st.text.translate(QUOTING).lower()
+            words = st.words() if named else None
             layout = pass_layout(words, functions) if words else None
             if layout != 'docked':
                 k += 1
@@ -595,7 +667,7 @@ class Split:
         # Parts split by an earlier run.
         split_before = []
         for i, line in enumerate(out):
-            if re.match(r'^if ui_layout_part docked; then$', line) and not lines.heredoc[i]:
+            if line == 'if ui_layout_part docked; then' and not lines.heredoc[i]:
                 self.passes.append((i + 1, 'docked', 'part (split before)'))
                 end = i + 1
                 while end < len(out) and (out[end] != 'fi' or lines.heredoc[end]):
@@ -606,11 +678,11 @@ class Split:
         has_docked = any(layout in ('docked', 'both') for _, layout, _ in self.passes)
         if self.docked_only:
             self.twin = True
-            inserts, wraps = {}, []
+            inserts, replaced, wraps = {}, {}, []
             self.passes = [(0, 'docked', 'all of it (%s)' % DOCKED_ONLY[self.name])]
         elif has_docked:
             self.twin = True
-        elif LIBRARY_PASSES.search(self.text) and not floating_only_language(self.root, self.text):
+        elif LIBRARY_PASSES.search(self.text) and not floating_only_language(self.tree.root, self.text):
             self.twin = True
             self.passes.append((0, 'docked', "the test library's Docked run"))
         elif (not self.passes and CHROME_NAME.search(self.name) and not NOT_CHROME.search(self.name)
@@ -631,12 +703,12 @@ class Split:
         for first, last in split_before:
             covered.update(range(first, last + 1))
         for i, line in enumerate(out):
-            if self.docked_only or lines.heredoc[i] or i in covered or LOOP.match(line):
+            if 'docked' not in line or self.docked_only or lines.heredoc[i] or i in covered or LOOP.match(line):
                 continue
             code = Lines._scan(line, None)[1] if not lines.in_quote[i] else ''
             if re.search(r'--chrome[= ]docked', code):
                 self.warnings.append('line %d: a Docked start outside the passes this tool found' % (i + 1))
-        self.new_text = self._apply(lines, inserts, wraps)
+        self.new_text = self._apply(lines, inserts, replaced, wraps)
         return self
 
     @staticmethod
@@ -709,15 +781,10 @@ class Split:
     def _uses_library(self):
         if 'ui-test-lib.sh' in self.text:
             return True
-        for name in re.findall(r'ui-[a-z0-9-]+-lib\.sh', self.text):
-            path = os.path.join(self.root, 'tools', name)
-            if os.path.exists(path):
-                with open(path, encoding='utf-8') as f:
-                    if 'ui-test-lib.sh' in f.read():
-                        return True
-        return False
+        return any('ui-test-lib.sh' in (self.tree.text(name) or '')
+                   for name in re.findall(r'ui-[a-z0-9-]+-lib\.sh', self.text))
 
-    def _apply(self, lines, inserts, wraps):
+    def _apply(self, lines, inserts, replaced, wraps):
         out = []
         starts = {first: (last, layout) for first, last, layout in wraps}
         i = 0
@@ -737,7 +804,7 @@ class Split:
                 out.append('fi')
                 i = last + 1
                 continue
-            out.append(src[i])
+            out.append(replaced.get(i, src[i]))
             i += 1
         text = '\n'.join(out)
         if self.docked_only and 'ui_layout_only docked' not in text:
@@ -790,40 +857,28 @@ def retired_text(name):
     ])
 
 
-def ui_tests(root):
-    tools = os.path.join(root, 'tools')
-    for entry in sorted(os.listdir(tools)):
-        path = os.path.join(tools, entry)
-        # An empty file is no test: the self-test blanks the twins an earlier
-        # run left in its work folder instead of removing them.
-        if entry.startswith('ui-') and entry.endswith('-test.sh') and os.path.getsize(path) > 0:
-            yield entry[len('ui-'):-len('-test.sh')], path
-
-
 def is_executable(path):
     """The file's executable bit. Windows files have none (git keeps it in its
     index), so every script counts as executable there."""
     return os.name == 'nt' or bool(os.stat(path).st_mode & stat.S_IXUSR)
 
 
-def is_twin(path):
-    with open(path, encoding='utf-8') as f:
-        return TWIN_MARK in f.read()
-
-
 def has_docked_word(name):
     return 'docked' in name.split('-')
 
 
-def plan(root):
+def plan(tree):
     """(splits, twins wanted {name: text}, category names wanted)."""
     splits = []
     twins = {}
     docked_tests = []
-    for name, path in ui_tests(root):
+    for name in tree.tests():
         if name.startswith('macos'):
             continue
-        if is_twin(path):
+        text = tree.test_text(name)
+        # An empty file is no test: the self-test blanks the twins an earlier
+        # run left in its work folder instead of removing them.
+        if not text or TWIN_MARK in text:
             continue
         if has_docked_word(name):
             docked_tests.append(name)
@@ -833,11 +888,9 @@ def plan(root):
         if name in OWN_TWIN:
             twins[name + '-docked'] = twin_text(name)
             continue
-        with open(path, encoding='utf-8') as f:
-            text = f.read()
         if OWN_SPLIT.search(text):
             continue
-        split = Split(root, name, text).run()
+        split = Split(tree, name, text).run()
         splits.append(split)
         if split.twin:
             twins[name + '-docked'] = twin_text(name)
@@ -859,7 +912,8 @@ def run(root, write, out=sys.stdout):
     categories; pending is a split not made yet (a script's Docked passes,
     its new twin and that twin's line), which a branch that adds or changes
     a test with Docked passes leaves to the next run of this tool."""
-    splits, twins, wanted = plan(root)
+    tree = Tree(root)
+    splits, twins, wanted = plan(tree)
     broken = 0
     pending = 0
     written_twins = set()
@@ -875,11 +929,8 @@ def run(root, write, out=sys.stdout):
                     f.write(split.new_text)
     for name, text in sorted(twins.items()):
         path = os.path.join(root, 'tools', 'ui-%s-test.sh' % name)
-        old = None
-        if os.path.exists(path):
-            with open(path, encoding='utf-8') as f:
-                old = f.read()
-        executable = os.path.exists(path) and is_executable(path)
+        old = tree.test_text(name)
+        executable = old is not None and is_executable(path)
         if old:
             written_twins.add(name)
         if old != text or not executable:
@@ -894,13 +945,15 @@ def run(root, write, out=sys.stdout):
                 os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     # A twin whose script no longer has Docked passes: retired (it skips)
     # until it is deleted.
-    for name, path in ui_tests(root):
-        if is_twin(path) and name not in twins and name.endswith('-docked'):
+    for name in tree.tests():
+        if not name.endswith('-docked') or name in twins:
+            continue
+        old = tree.test_text(name)
+        if TWIN_MARK in old:
+            path = os.path.join(root, 'tools', 'ui-%s-test.sh' % name)
             print('warning: tools/ui-%s-test.sh: its script has no Docked pass any more: delete it and its '
                   'line in tools/test-categories.tsv' % name, file=out)
             retired = retired_text(name[:-len('-docked')])
-            with open(path, encoding='utf-8') as f:
-                old = f.read()
             if old != retired:
                 pending += 1
                 print('tools/ui-%s-test.sh: retired' % name, file=out)
@@ -935,6 +988,13 @@ SELF_TEST_TESTS = {
              '  ui_start_app --chrome=${run#*:}\n'
              '  ui_stop_app\n'
              'done\n'),
+    # Split when its items named the theme too; the layouts alone now.
+    'once-themed': ('. "$here/ui-test-lib.sh"\n'
+                    'for run in floating docked; do\n'
+                    '  ui_layout_part "$run" || continue\n'
+                    '  ui_start_app --chrome=$run\n'
+                    '  ui_stop_app\n'
+                    'done\n'),
     'calls': ('. "$here/ui-test-lib.sh"\n'
               'work=$root/build/ui-calls\n'
               'part() {\n'
@@ -1004,6 +1064,12 @@ SELF_TEST_EXPECT = {
              '  ui_start_app --chrome=${run#*:}\n'
              '  ui_stop_app\n'
              'done\n'),
+    'once-themed': ('. "$here/ui-test-lib.sh"\n'
+                    'for run in floating docked; do\n'
+                    '  ui_layout_pass "$run" || continue\n'
+                    '  ui_start_app --chrome=$run\n'
+                    '  ui_stop_app\n'
+                    'done\n'),
     'calls': ('. "$here/ui-test-lib.sh"\n'
               'work=$root/build/ui-calls${UI_PASS_SUFFIX-}\n'
               'part() {\n'
@@ -1092,7 +1158,7 @@ def self_test(work):
         if got != want:
             failures.append('ui-%s-test.sh split as\n%s\nnot as\n%s' % (name, got, want))
     for name, wanted in (('loop', True), ('calls', True), ('kept', False), ('checks', True), ('plain', False),
-                         ('browser-rows', True), ('browser-floating', False)):
+                         ('once-themed', True), ('browser-rows', True), ('browser-floating', False)):
         path = os.path.join(tools, 'ui-%s-docked-test.sh' % name)
         exists = os.path.exists(path) and os.path.getsize(path) > 0
         if exists != wanted:
@@ -1111,8 +1177,9 @@ def self_test(work):
     with open(os.path.join(tools, 'test-categories.tsv'), encoding='utf-8') as f:
         lines = f.read().split('\n')
     want_lines = ['ui-%s\t%s\t%s\t%s' % (n, CATEGORY, SINCE, REASON)
-                  for n in ('browser-rows-docked', 'calls-docked', 'checks-docked', 'docked-thing')]
-    if lines[2:6] != want_lines or lines.count('ui-loop-docked\ttwice-daily\t2026-12-22\tlisted before') != 1:
+                  for n in ('browser-rows-docked', 'calls-docked', 'checks-docked', 'docked-thing',
+                            'once-themed-docked')]
+    if lines[2:7] != want_lines or lines.count('ui-loop-docked\ttwice-daily\t2026-12-22\tlisted before') != 1:
         failures.append('test-categories.tsv:\n' + '\n'.join(lines))
     again = Sink()
     if sum(run(work, True, again)):

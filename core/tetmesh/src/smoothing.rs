@@ -6,12 +6,13 @@
 //! place that depends on the elements round it alone. A point therefore
 //! waits only for its neighbours of a lower number: the points whose such
 //! neighbours have all had their turn are found at the same time ([`Turns`]).
-//! Where they go is worked out on places beside the mesh; the moves are then
-//! made in the order of the numbers, where the mesh also checks its skin
-//! against itself. A move the skin refuses is met by finding that point, and
-//! any that follows from it, again on the mesh as it is. So the mesh is the
-//! same to the bit as after `smooth::odt_pass` or the improvement's own
-//! pass, on any number of threads.
+//! Where they go is worked out on places beside the mesh, and then for all of
+//! them at once whether the mesh's skin would meet itself there ([`Skin`]).
+//! Nearly always it does not anywhere, and the points are put there. A move
+//! the skin refuses is met by finding that point, and any that follows from
+//! it, again on the mesh as it is in its turn. So the mesh is the same to the
+//! bit as after `smooth::odt_pass`, the improvement's own pass or a sweep of
+//! `snap_to_geometry`, on any number of threads.
 //!
 //! [`Around`] is `third_party/fieldcraft/crates/mesh/src/tet/smooth.rs` of
 //! the vendored FieldCraft (MIT OR Apache-2.0, used under MIT, Copyright (c)
@@ -23,10 +24,10 @@
 //! hold them to the same mesh.
 
 use fieldcraft_mesh::Result;
-use fieldcraft_mesh::predicates::{Point3, Sign, tet_volume_sign};
+use fieldcraft_mesh::predicates::{Point3, Sign, snap_to_domain, tet_volume_sign};
 use fieldcraft_mesh::size::SizeField;
 use fieldcraft_mesh::tet::complex::{
-    ADMISSIBLE_MARGIN, NONE, TetComplex, VertexKind, face_toward, turns_over,
+    ADMISSIBLE_MARGIN, NONE, Step, TetComplex, VertexKind, face_toward, turns_over,
 };
 use fieldcraft_mesh::tet::geometry::{BoundaryGeometry, Tessellation};
 use fieldcraft_mesh::tet::measure;
@@ -34,6 +35,8 @@ use fieldcraft_mesh::tet::refine::Context;
 use fieldcraft_model::{normalized_jacobian, progress, tet4_jacobian};
 use mitcad_vec3::{self as v3, Vec3};
 
+use self::skin::Skin;
+use crate::boxes::{Area, NOWHERE, holding, overlap};
 use crate::field::Field;
 
 /// The step of a difference, against the length of the point's edges.
@@ -46,12 +49,29 @@ const FLOOR: f64 = 0.3;
 /// The parts of its way a point tries.
 const PARTS: [f64; 3] = [1.0, 0.5, 0.25];
 
-/// The points one task finds, and the elements one measures.
+/// The parts of its way onto its surface a point tries when the whole is
+/// refused.
+const SNAP_STEPS: [f64; 3] = [0.5, 0.25, 0.125];
+
+/// A point's move onto its surface may not take the elements round it below
+/// this quality (the sine of 17.5°), or below what they had.
+const SNAP_QUALITY: f64 = 0.3;
+
+/// The most points one task finds, and the elements one measures.
 const POINTS: usize = 16;
 const ELEMENTS: usize = 1024;
 
 /// The points moved between two looks at a cancel.
 const MOVES: usize = 1 << 13;
+
+/// A pass that moves more points than this leaves the index of the skin out
+/// and has it made again ([`Moving`]).
+const UNLISTED: usize = 1 << 12;
+
+/// Past this many points that did not go where they were found to, the skin
+/// is asked in every later point's turn: comparing with each of them would
+/// take as long.
+const STRAYS: usize = 256;
 
 /// The boundary while the mesh is refined and improved: the faces' points
 /// on the triangles, the curves' on the exact ones (FieldCraft's
@@ -78,6 +98,8 @@ pub(crate) struct Ground<'a> {
     pub controls: Option<&'a Field>,
     pub boundary: Boundary<'a>,
     pub curve_faces: &'a [[u32; 2]],
+    /// The size the mesh's skin is indexed by (`TetComplex::index_skin`).
+    pub cell: f64,
 }
 
 impl Ground<'_> {
@@ -270,13 +292,14 @@ struct Around {
 
 impl Around {
     /// The point `v` in the elements `star` (by slot), each point at its
-    /// place in `places`, or in the mesh without them. None for one that
-    /// may not move.
+    /// place in `places`, or in the mesh without them, its way `held` to its
+    /// plane or line or free. None for one that may not move.
     fn new(
         cx: &TetComplex,
         places: Option<&[Point3]>,
         v: u32,
         star: &[u32],
+        held: bool,
     ) -> Result<Option<Self>> {
         let kind = cx.kind(v);
         if star.is_empty() || kind == VertexKind::Corner {
@@ -298,6 +321,7 @@ impl Around {
             });
         }
         let freedom = match kind {
+            _ if !held => Some(Freedom::Free),
             VertexKind::Corner => None,
             VertexKind::Interior => Some(Freedom::Free),
             VertexKind::Face(_) => normal(&elements).map(Freedom::Plane),
@@ -403,6 +427,28 @@ impl Around {
             let to = p.coords();
             let good = |e: &Element| measure::quality(&e.with(to)) >= floor;
             if to != self.x && self.elements.iter().all(good) && self.valid(&p) && taken(p)? {
+                return Ok(Some(p));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The first place on the way to `target` that its elements and `taken`
+    /// allow: the whole of it, or a part ([`SNAP_STEPS`]).
+    fn onto(
+        &self,
+        target: Point3,
+        mut taken: impl FnMut(Point3) -> Result<bool>,
+    ) -> Result<Option<Point3>> {
+        let floor = self.worst(self.x).min(SNAP_QUALITY);
+        let way = v3::sub(target.coords(), self.x);
+        let parts = SNAP_STEPS.iter().filter_map(|&part| {
+            let to = v3::add_scaled(self.x, way, part);
+            Point3::try_from(to.map(snap_to_domain)).ok()
+        });
+        for p in std::iter::once(target).chain(parts) {
+            let to = p.coords();
+            if to != self.x && self.worst(to) >= floor && self.valid(&p) && taken(p)? {
                 return Ok(Some(p));
             }
         }
@@ -551,40 +597,58 @@ fn shortest_in_hull(ways: &[Vec3]) -> Vec3 {
     d
 }
 
-/// A smoothing pass.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pass {
+/// A pass over the points.
+#[derive(Clone, Copy)]
+enum Pass<'a> {
     /// Towards the optimal Delaunay triangulation.
     Delaunay,
     /// For the worst element round each point.
     Worst,
+    /// Onto the surfaces: each point's place there, by its number.
+    Onto(&'a [Option<Point3>]),
 }
 
-impl Pass {
-    /// Where a point goes, the skin aside.
-    fn find(self, around: &Around, context: &Context<'_>) -> Result<Option<Point3>> {
+impl Pass<'_> {
+    /// Whether a point's way is held to its plane or line.
+    fn is_held(self) -> bool {
+        !matches!(self, Pass::Onto(_))
+    }
+
+    /// Where the point `v` goes, the skin aside.
+    fn find(self, around: &Around, context: &Context<'_>, v: u32) -> Result<Option<Point3>> {
+        self.find_taken(around, context, v, |_| Ok(true))
+    }
+
+    /// Where the point `v` goes: the first of the places it tries that its
+    /// elements and `taken` allow; for the worst element there is one only.
+    fn find_taken(
+        self,
+        around: &Around,
+        context: &Context<'_>,
+        v: u32,
+        mut taken: impl FnMut(Point3) -> Result<bool>,
+    ) -> Result<Option<Point3>> {
         match self {
-            Pass::Delaunay => around.by_delaunay(context, |_| Ok(true)),
-            Pass::Worst => Ok(around.by_worst(context)),
+            Pass::Delaunay => around.by_delaunay(context, taken),
+            Pass::Worst => match around.by_worst(context) {
+                Some(p) => Ok(taken(p)?.then_some(p)),
+                None => Ok(None),
+            },
+            Pass::Onto(places) => match places[v as usize] {
+                Some(place) => around.onto(place, taken),
+                None => Ok(None),
+            },
         }
     }
 
     /// Moves the point `v` on the mesh as it is; whether it moved.
     fn apply(self, cx: &mut TetComplex, context: &Context<'_>, v: u32) -> Result<bool> {
         let star = cx.star(v)?;
-        let Some(around) = Around::new(cx, None, v, &star)? else {
+        let Some(around) = Around::new(cx, None, v, &star, self.is_held())? else {
             return Ok(false);
         };
-        match self {
-            Pass::Delaunay => {
-                let to = around.by_delaunay(context, |p| cx.try_move(v, p))?;
-                Ok(to.is_some())
-            }
-            Pass::Worst => match around.by_worst(context) {
-                Some(p) => cx.try_move(v, p),
-                None => Ok(false),
-            },
-        }
+        let to = self.find_taken(&around, context, v, |p| cx.try_move(v, p))?;
+        Ok(to.is_some())
     }
 }
 
@@ -597,11 +661,20 @@ pub(crate) fn smooth_vertex(cx: &mut TetComplex, context: &Context<'_>, v: u32) 
     Pass::Worst.apply(cx, context, v)
 }
 
-/// One pass towards the optimal Delaunay triangulation, as FieldCraft's
+/// Passes towards the optimal Delaunay triangulation, each as FieldCraft's
 /// `odt_pass`; the points moved.
-pub(crate) fn delaunay_pass(cx: &mut TetComplex, ground: &Ground<'_>) -> Result<usize> {
-    let wanted = vec![true; cx.point_count()];
-    run(cx, ground, Pass::Delaunay, &wanted)
+pub(crate) fn delaunay_passes(
+    cx: &mut TetComplex,
+    ground: &Ground<'_>,
+    passes: usize,
+) -> Result<usize> {
+    let mut moving = Moving::new(cx, ground, |_| true)?;
+    let mut moved = 0;
+    for _ in 0..passes {
+        moved += moving.run(Pass::Delaunay)?;
+    }
+    moving.finish()?;
+    Ok(moved)
 }
 
 /// Smooths every point of an element below `good`, as the first step of a
@@ -621,72 +694,227 @@ pub(crate) fn worst_pass(
             }
         }
     }
-    run(cx, ground, Pass::Worst, &wanted)
-}
-
-/// A pass over the points `wanted` that may move (see the module).
-fn run(cx: &mut TetComplex, ground: &Ground<'_>, pass: Pass, wanted: &[bool]) -> Result<usize> {
-    let listed: Vec<u32> = (0..cx.point_count() as u32)
-        .filter(|&v| wanted[v as usize] && cx.is_used(v) && cx.kind(v) != VertexKind::Corner)
-        .collect();
-    let stars = Stars::new(cx);
-    let turns = Turns::new(cx, &stars, &listed)?;
-    let mut places = (0..cx.point_count() as u32)
-        .map(|v| cx.point(v))
-        .collect::<Result<Vec<_>>>()?;
-    let mut goes = vec![false; places.len()];
-    for group in turns.groups() {
-        progress::check()?;
-        let found = {
-            let (cx, places) = (&*cx, places.as_slice());
-            fieldcraft_parallel::map_grained(group.len(), POINTS, |i| {
-                let v = group[i];
-                match Around::new(cx, Some(places), v, stars.of(v))? {
-                    Some(around) => pass.find(&around, &ground.context()),
-                    None => Ok(None),
-                }
-            })
-        };
-        for (&v, to) in group.iter().zip(found) {
-            if let Some(to) = to? {
-                places[v as usize] = to;
-                goes[v as usize] = true;
-            }
-        }
-    }
-    let context = ground.context();
-    let mut moved = 0;
-    // The points that did not go where they were found to.
-    let mut astray = vec![false; places.len()];
-    let mut any = false;
-    for (i, &v) in listed.iter().enumerate() {
-        if i.is_multiple_of(MOVES) {
-            progress::check()?;
-        }
-        let at = v as usize;
-        let mut follows = false;
-        if any {
-            for &tet in stars.of(v) {
-                follows |= cx.tet(tet)?.iter().any(|&u| astray[u as usize]);
-            }
-        }
-        let done = if follows {
-            pass.apply(cx, &context, v)?
-        } else if !goes[at] {
-            false
-        } else {
-            // Refused by the skin, the first pass tries a shorter way.
-            cx.try_move(v, places[at])?
-                || (pass == Pass::Delaunay && pass.apply(cx, &context, v)?)
-        };
-        moved += usize::from(done);
-        if cx.point(v)? != places[at] {
-            astray[at] = true;
-            any = true;
-        }
-    }
+    let mut moving = Moving::new(cx, ground, |v| wanted[v as usize])?;
+    let moved = moving.run(Pass::Worst)?;
+    moving.finish()?;
     Ok(moved)
 }
+
+/// Moves the points towards their places on the surfaces, `places` by their
+/// numbers, all the way or the first of [`SNAP_STEPS`] of it that takes no
+/// element round them below [`SNAP_QUALITY`] or below what they had, as a
+/// sweep of FieldCraft's `snap_to_geometry`; the points moved.
+pub(crate) fn onto_pass(
+    cx: &mut TetComplex,
+    ground: &Ground<'_>,
+    places: &[Option<Point3>],
+) -> Result<usize> {
+    let mut moving = Moving::new(cx, ground, |v| places[v as usize].is_some())?;
+    let moved = moving.run(Pass::Onto(places))?;
+    moving.finish()?;
+    Ok(moved)
+}
+
+/// Moves the points in `moves` on the mesh, known to be allowed there.
+///
+/// `TetComplex::try_move` would work all of that out again, one point after
+/// another. The mesh puts a point anywhere unasked in one case, when a
+/// recorded move is taken back: so the moves are written into its journal the
+/// other way round and rolled back. No pass runs while the journal records.
+fn commit(cx: &mut TetComplex, moves: &mut Vec<(u32, Point3)>) -> Result<()> {
+    let before = cx.journal.steps.len();
+    let steps = moves.drain(..).rev();
+    cx.journal
+        .steps
+        .extend(steps.map(|(v, from)| Step::Moved { v, from }));
+    cx.rollback(before)
+}
+
+/// A mesh whose points move in passes and whose elements stay.
+struct Moving<'a> {
+    cx: &'a mut TetComplex,
+    ground: &'a Ground<'a>,
+    stars: Stars,
+    /// The points that may move, in ascending order.
+    listed: Vec<u32>,
+    turns: Turns,
+    /// Whether the mesh has the index of its skin. A pass that needs none
+    /// leaves it out: made once at the end it takes a small part of the time
+    /// of listing every face again as each of its corners moves.
+    indexed: bool,
+}
+
+impl<'a> Moving<'a> {
+    fn new(
+        cx: &'a mut TetComplex,
+        ground: &'a Ground<'a>,
+        wanted: impl Fn(u32) -> bool,
+    ) -> Result<Self> {
+        let listed: Vec<u32> = (0..cx.point_count() as u32)
+            .filter(|&v| wanted(v) && cx.is_used(v) && cx.kind(v) != VertexKind::Corner)
+            .collect();
+        let stars = Stars::new(cx);
+        let turns = Turns::new(cx, &stars, &listed)?;
+        Ok(Self {
+            cx,
+            ground,
+            stars,
+            listed,
+            turns,
+            indexed: true,
+        })
+    }
+
+    /// Makes the index of the skin where a pass left it out.
+    fn finish(&mut self) -> Result<()> {
+        if !self.indexed {
+            self.cx.index_skin(self.ground.cell)?;
+            self.indexed = true;
+        }
+        Ok(())
+    }
+
+    /// A pass over the points (see the module): how many moved.
+    fn run(&mut self, pass: Pass<'_>) -> Result<usize> {
+        let before = (0..self.cx.point_count() as u32)
+            .map(|v| self.cx.point(v))
+            .collect::<Result<Vec<_>>>()?;
+        let (places, goes) = self.found(pass, &before)?;
+        progress::check()?;
+        let held = self.held(&before, &places, &goes)?;
+        let mut due: Vec<(u32, Point3)> = Vec::new();
+        if !held.contains(&true) {
+            let going = self.listed.iter().filter(|&&v| goes[v as usize]);
+            due.extend(going.map(|&v| (v, places[v as usize])));
+            let moved = due.len();
+            if self.indexed && moved > UNLISTED {
+                self.cx.index_skin(0.0)?;
+                self.indexed = false;
+            }
+            commit(self.cx, &mut due)?;
+            return Ok(moved);
+        }
+        self.finish()?;
+        let (cx, stars) = (&mut *self.cx, &self.stars);
+        let context = self.ground.context();
+        let mut moved = 0;
+        // The points that did not go where they were found to, and the boxes
+        // round their elements wherever those were or are.
+        let mut astray = vec![false; places.len()];
+        let mut strays: Vec<Area> = Vec::new();
+        // The box round a point's elements at their places of the pass, and
+        // where they are now if `now`.
+        let around = |cx: &TetComplex, v: u32, now: bool| -> Result<Area> {
+            let mut area = NOWHERE;
+            for &tet in stars.of(v) {
+                for u in cx.tet(tet)? {
+                    area = holding(area, before[u as usize].coords());
+                    area = holding(area, places[u as usize].coords());
+                    if now {
+                        area = holding(area, cx.xyz(u)?);
+                    }
+                }
+            }
+            Ok(area)
+        };
+        for (i, &v) in self.listed.iter().enumerate() {
+            if i.is_multiple_of(MOVES) {
+                progress::check()?;
+            }
+            let at = v as usize;
+            let mut follows = false;
+            // Whether the skin has to be asked in its turn.
+            let mut ask = held[at];
+            if !strays.is_empty() {
+                for &tet in stars.of(v) {
+                    follows |= cx.tet(tet)?.iter().any(|&u| astray[u as usize]);
+                }
+                if !follows && goes[at] && cx.kind(v) != VertexKind::Interior {
+                    ask |= strays.len() > STRAYS || {
+                        let own = around(cx, v, false)?;
+                        strays.iter().any(|stray| overlap(stray, &own))
+                    };
+                }
+            }
+            if !follows && !ask {
+                if goes[at] {
+                    due.push((v, places[at]));
+                    moved += 1;
+                }
+                continue;
+            }
+            // The mesh as it is in this point's turn.
+            commit(cx, &mut due)?;
+            let done = if follows {
+                pass.apply(cx, &context, v)?
+            } else {
+                // Refused by the skin, a shorter way is tried but by the pass
+                // for the worst element.
+                cx.try_move(v, places[at])?
+                    || (!matches!(pass, Pass::Worst) && pass.apply(cx, &context, v)?)
+            };
+            moved += usize::from(done);
+            if cx.point(v)? != places[at] {
+                astray[at] = true;
+                strays.push(around(cx, v, true)?);
+            }
+        }
+        commit(cx, &mut due)?;
+        Ok(moved)
+    }
+
+    /// Where each point goes, the skin aside, and whether it does: the groups
+    /// one after another, the points of each at the same time.
+    fn found(&self, pass: Pass<'_>, before: &[Point3]) -> Result<(Vec<Point3>, Vec<bool>)> {
+        let (cx, ground, stars) = (&*self.cx, self.ground, &self.stars);
+        let mut places = before.to_vec();
+        let mut goes = vec![false; places.len()];
+        let threads = fieldcraft_parallel::current_threads();
+        for group in self.turns.groups() {
+            progress::check()?;
+            // A group of a few points still has work for as many threads.
+            let grain = (group.len() / (4 * threads)).clamp(1, POINTS);
+            let found = {
+                let places = places.as_slice();
+                fieldcraft_parallel::map_grained(group.len(), grain, |i| {
+                    let v = group[i];
+                    match Around::new(cx, Some(places), v, stars.of(v), pass.is_held())? {
+                        Some(around) => pass.find(&around, &ground.context(), v),
+                        None => Ok(None),
+                    }
+                })
+            };
+            for (&v, to) in group.iter().zip(found) {
+                if let Some(to) = to? {
+                    places[v as usize] = to;
+                    goes[v as usize] = true;
+                }
+            }
+        }
+        Ok((places, goes))
+    }
+
+    /// Which of the points that go the skin holds back, by their numbers, as
+    /// long as every other goes ([`Skin`]).
+    fn held(&self, before: &[Point3], places: &[Point3], goes: &[bool]) -> Result<Vec<bool>> {
+        let mut held = vec![false; goes.len()];
+        let on_skin = |v: &u32| goes[*v as usize] && self.cx.kind(*v) != VertexKind::Interior;
+        let asked: Vec<u32> = self.listed.iter().copied().filter(on_skin).collect();
+        if asked.is_empty() {
+            return Ok(held);
+        }
+        let skin = Skin::new(self.cx, before, places)?;
+        let met = fieldcraft_parallel::map_grained(asked.len(), POINTS, |i| {
+            skin.meets(asked[i], self.stars.of(asked[i]))
+        });
+        for (v, met) in asked.into_iter().zip(met) {
+            held[v as usize] = met?;
+        }
+        Ok(held)
+    }
+}
+
+mod skin;
 
 #[cfg(test)]
 pub(crate) mod tests;

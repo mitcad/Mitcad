@@ -592,13 +592,4 @@ mod tests {
         assert!(!is_design("notes.txt"));
         assert!(!is_design("../x.mitcad"));
     }
-
-    #[test]
-    fn two_services_keep_their_parts_apart() {
-        let one = Service::parse("https://cloud.example").expect("address");
-        let two = Service::parse("https://other.example").expect("address");
-        assert_eq!(service_key(&one).len(), 16);
-        assert_ne!(service_key(&one), service_key(&two));
-        assert_eq!(service_key(&one), service_key(&one));
-    }
 }

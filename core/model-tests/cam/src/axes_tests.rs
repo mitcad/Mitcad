@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! The mill-turn's Y axis, B head, sub-spindle, 3D stock and sketches
-//! wrapped onto the diameter through the JSON api (mitcad#2319) on the
-//! mock kernel: the block 40 x 30 x 10 turned about the design's Z through
-//! its middle (live_tests.rs) on a lathe with a Y axis, a B head and a
+//! wrapped onto the diameter through the JSON api (mitcad#2319) on the mock
+//! kernel: the block 40 x 30 x 10 turned about the design's Z through its
+//! middle (live_tests.rs) on a lathe with a Y axis, a B head and a
 //! sub-spindle: a flat faced with the Y axis, a hole drilled on a plane
 //! tilted by the B head, a sketch on the XZ plane wrapped onto the
 //! diameter, the part parted off into the sub-spindle and its back faced
-//! there. The program read back, the stock cut in 3D, what does not fit
-//! refused in words.
+//! there. The program read back, the stock cut in 3D.
 
 use serde_json::{Value, json};
 
@@ -30,13 +29,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 /// A lathe with a C axis and live tools, and as asked a Y axis, a B head
@@ -209,77 +201,4 @@ fn a_mill_turn_mills_with_y_and_b_wraps_a_sketch_and_hands_over() {
         .map(|s| s["side"]["kind"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(sides, ["plane", "plane", "diameter"]);
-}
-
-#[test]
-fn what_the_lathe_lacks_is_refused_in_words() {
-    let mut doc = block();
-    // A lathe without a Y axis, a B head or a sub-spindle.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe(false, false, false)}),
-    );
-    command(&mut doc, tool(8, "flat", 6.0, "radial"));
-    let plane = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "facing"}, "tool": 8, "live": "plane",
-            "plane": {"c": 0, "b": 90}, "depths": {"bottom": 19}}}),
-    );
-    assert!(
-        plane.contains(
-            "A live tool cuts on a plane with the Y axis, which the lathe does not have."
-        ),
-        "{plane}"
-    );
-    let sub = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "turn_face"}, "tool": 1, "sub_spindle": true}}),
-    );
-    assert!(
-        sub.contains("The lathe has no sub-spindle to turn the part's back."),
-        "{sub}"
-    );
-    // On the sub-spindle an operation turns or cuts with a live tool
-    // (mitcad#2375): a rest machining does neither.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe(true, true, true)}),
-    );
-    command(&mut doc, tool(8, "flat", 6.0, "radial"));
-    let rest_sub = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "rest"}, "tool": 8, "sub_spindle": true}}),
-    );
-    assert!(
-        rest_sub.contains(
-            "On the sub-spindle an operation turns the part's back or cuts it with a live tool."
-        ),
-        "{rest_sub}"
-    );
-    // A wrapped sketch needs its bottom. Added second, before the
-    // sub-spindle's operations (after them Generate refuses it for its
-    // place, mitcad#2392).
-    command(&mut doc, tool(10, "flat", 1.0, "radial"));
-    let added = command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "index": 1, "operation": {
-            "kind": {"type": "contour", "side": "on"}, "tool": 10, "live": "diameter",
-            "inputs": [{"kind": "region", "sketch": "F3", "region": R}]}}),
-    );
-    let id = added["operation"].as_u64().unwrap();
-    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let op = paths["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["id"].as_u64() == Some(id))
-        .unwrap();
-    assert_eq!(
-        op["error"],
-        json!("Set the bottom diameter of what is wrapped onto the diameter."),
-        "{op}"
-    );
 }

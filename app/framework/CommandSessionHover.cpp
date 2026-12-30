@@ -89,6 +89,12 @@ void CommandSession::hovered(const SelectionItem& item) {
 
 void CommandSession::hoverMoved(const SelectionItem& item) {
   updateHoverMarker(item);
+  // What is there may depend on where on it the pointer is (mitcad#7845: an
+  // end's treatment near that end).
+  if (const InputDef* input = activeInput(); !m_done && input != nullptr && input->wholeThings && item.isValid()) {
+    m_hovered = item;
+    showWholeThing(*input, item);
+  }
   // A live light preview ends where the pointer stopped: the last item
   // under it once the model is idle, as pointerMoved does (mitcad#1952: the
   // route under way is of a place the pointer has left).
@@ -478,6 +484,7 @@ void CommandSession::pointerPreview() {
   // The feature's own preview once the pointer rests: each move starts
   // the wait again.
   m_refineTimer.stop();
+  m_previewPauses = false;
   m_previewTimer.start(kPointerRestMs);
   if (m_host.modelBusy() || m_asyncPending) {
     return; // the next move, or the rest, shows it
@@ -716,6 +723,10 @@ void CommandSession::updateHoverChain() {
   }
   const InputDef* input = activeInput();
   const SelectionItem& item = m_hovered;
+  if (input != nullptr && input->wholeThings) {
+    showWholeThing(*input, item); // mitcad#7845
+    return;
+  }
   // A free edge with Whole Opening on (mitcad#1955): the hover shows the
   // whole opening a click takes, the edge under the pointer the view's own.
   if (input != nullptr && isFreeEdge(item) && input->takesWholeOpenings(m_state)) {

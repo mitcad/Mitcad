@@ -8,9 +8,7 @@
 # defaults is one body of 1080 pi mm3 with four faces; edited, its values
 # come back, an Inner Diameter not below Outer Diameter is refused in words
 # and 12 mm makes it 1920 pi mm3; Undo and Redo go back and forth. The
-# shared steps are tools/ui-scripts/primitive-tube.mitcad-ui; the Windows
-# twin is tools/ui-windows-primitive-tube-test.ps1, the macOS one
-# tools/ui-macos-primitive-tube-test.sh.
+# shared steps are tools/ui-scripts/primitive-tube.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-primitive-tube-test.sh
@@ -19,7 +17,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-primitive-tube.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-primitive-tube.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_VOLUMES=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/primitive-tube.mitcad-ui

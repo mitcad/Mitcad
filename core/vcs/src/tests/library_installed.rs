@@ -117,7 +117,10 @@ fn the_installed_libraries_are_listed_with_their_components() {
     // The model's query, and an insert of what it names.
     let mut doc = Document::new(MockKernel::default());
     doc.set_link_resolver(Some(Arc::new(resolver)));
-    let answer = query(&doc, json!({"query": "installed_libraries"}));
+    let answer = query(
+        &doc,
+        json!({"query": "installed_libraries", "detail": true}),
+    );
     let listed = &answer["libraries"][0];
     assert_eq!(listed["id"], "test-boxes", "{answer}");
     assert_eq!(listed["components"][0]["configurable"], true, "{answer}");

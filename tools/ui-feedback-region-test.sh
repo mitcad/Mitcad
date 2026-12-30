@@ -3,15 +3,13 @@
 # check-all sources: app/report app/framework/TestDriver.cpp app/platform/MacChrome.hpp tools/cli
 # check-all sources: tools/ui-scripts/feedback-region.mitcad-ui tools/ui-scripts/feedback-region.json
 # Send Feedback on a Region (mitcad#2616), the shared input script
-# tools/ui-scripts/feedback-region.mitcad-ui (also run by
-# tools/ui-windows-feedback-region-test.ps1 and
-# tools/ui-macos-feedback-region-test.sh): F9 pressed once, then a drag
-# from the 3D view to a browser row on the overlay, which the view does not
-# see; Send Feedback's form opens with Bug, the region's screenshot at its
-# size and private, the description with the keyboard; Esc and a click
-# without a drag cancel with no form; F9 held and released after the drag
-# takes the region. Here the screen's device pixel ratio is 1: the
-# picture's size is the region's.
+# tools/ui-scripts/feedback-region.mitcad-ui: F9 pressed once, then a drag from
+# the 3D view to a browser row on the overlay, which the view does not see;
+# Send Feedback's form opens with Bug, the region's screenshot at its size and
+# private, the description with the keyboard; Esc and a click without a drag
+# cancel with no form; F9 held and released after the drag takes the region.
+# Here the screen's device pixel ratio is 1: the picture's size is the
+# region's.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feedback-region-test.sh
@@ -23,7 +21,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-feedback-region.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-feedback-region.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/feedback-region.mitcad-ui
@@ -61,7 +59,7 @@ sources=$(grep -o "Feedback region image: [0-9]*x[0-9]* $source_re\$" "$UI_LOG" 
 echo "ok   the pictures at the regions' sizes: $(tr '\n' ' ' <<< "$images")($(paste -sd ';' <<< "$sources"))"
 # MITCAD_FEEDBACK_REGION_DUMP=<path.png> (test only, mitcad#3961): the app
 # writes each region's picture there (the second to <path>-2.png), to look at
-# after a visible run. Put it outside build/ui-feedback-region.*, which is
+# after a visible run. Put it outside the test's work folder, which is
 # removed at the end.
 if [ -n "${MITCAD_FEEDBACK_REGION_DUMP:-}" ]; then
   written=$(grep -o 'Feedback region image written: .*$' "$UI_LOG" | sed 's/^Feedback region image written: //')

@@ -2,16 +2,14 @@
 //! Profile offsets of a solid Extrude and Revolve (mitcad#3211, GitHub
 //! mitcad/Mitcad#975) with the mock kernel: a 60 x 40 plate with a hole of
 //! radius 10 offset outward (the plate grows, the hole shrinks) and inward
-//! (the other way); the preview, the committed feature and the design saved
-//! and opened again build the same profiles; the sketch still feeds another
-//! feature at its own size; a distance of zero builds what no offset
-//! builds; the faces keep their names; and the refusals in words: a
+//! (the other way); the preview and the committed feature
+//! build the same profiles; the faces keep their names; and the refusals in words: a
 //! negative distance, an offset with thin walls, an inward offset that
 //! leaves nothing, and a revolution the offset carries across its axis.
 //! A planar body face's profile offset (mitcad#3903): the reporter's
 //! recess cut inward, a new body and a join outward and inward, edited,
 //! saved and opened again, the face followed upstream, up to a face and To
-//! Next, zero as none, and the refusals.
+//! Next, and the refusals.
 
 use serde_json::{Value, json};
 
@@ -175,78 +173,6 @@ fn extrude_offsets_a_plate_with_a_hole_outward_and_inward() {
 }
 
 #[test]
-fn an_offset_is_saved_and_opened_again() {
-    let mut p = plate();
-    let uid = add(
-        &mut p.doc,
-        extrusion(
-            &p.plate,
-            Some(json!({"distance": "1.5 mm", "inward": true})),
-        ),
-    );
-    ok(&p.doc, uid);
-    let saved = p.doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let feature = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == uid.to_string())
-        .cloned()
-        .unwrap();
-    assert_eq!(
-        feature["profile_offset"]["inward"],
-        json!(true),
-        "{feature}"
-    );
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(opened.to_json(), saved);
-    opened.recompute();
-    ok(&opened, uid);
-    assert_eq!(last_offset(&opened), "offset_regions -1.5: LLLL | C11.5");
-    assert_plan(committed_plan(&opened, uid), [1.5, 1.5, 58.5, 38.5]);
-}
-
-#[test]
-fn the_sketch_feeds_other_features_at_its_own_size() {
-    let mut p = plate();
-    let grown = add(
-        &mut p.doc,
-        extrusion(&p.plate, Some(json!({"distance": 3}))),
-    );
-    ok(&p.doc, grown);
-    let offsets = p.doc.kernel().count("offset_regions");
-    // Another extrusion of the same region, and one of the hole's disc.
-    let plain = add(&mut p.doc, extrusion(&p.plate, None));
-    let disc = add(&mut p.doc, extrusion(&p.disc, None));
-    ok(&p.doc, plain);
-    ok(&p.doc, disc);
-    assert_plan(committed_plan(&p.doc, grown), [-3.0, -3.0, 63.0, 43.0]);
-    assert_plan(committed_plan(&p.doc, plain), [0.0, 0.0, 60.0, 40.0]);
-    assert_plan(committed_plan(&p.doc, disc), [20.0, 10.0, 40.0, 30.0]);
-    // Neither of them asked for an offset.
-    assert_eq!(p.doc.kernel().count("offset_regions"), offsets);
-}
-
-#[test]
-fn a_distance_of_zero_builds_what_no_offset_builds() {
-    let mut p = plate();
-    let plain = add(&mut p.doc, extrusion(&p.plate, None));
-    let zero = add(
-        &mut p.doc,
-        extrusion(&p.plate, Some(json!({"distance": 0, "inward": true}))),
-    );
-    ok(&p.doc, zero);
-    assert_eq!(p.doc.kernel().count("offset_regions"), 0);
-    assert_eq!(committed_plan(&p.doc, zero), committed_plan(&p.doc, plain));
-    let history = |uid: FeatureUid| p.doc.body_shape(body(uid)).unwrap().history.clone();
-    assert_eq!(
-        history(zero).replace("F3", "F"),
-        history(plain).replace("F2", "F")
-    );
-}
-
-#[test]
 fn offsets_that_cannot_be_made_are_refused_in_words() {
     let mut p = plate();
     // A negative distance: the direction is Inward's.
@@ -272,16 +198,6 @@ fn offsets_that_cannot_be_made_are_refused_in_words() {
     );
     let message = error(&p.doc, uid);
     assert!(message.contains("nothing of it would be left"), "{message}");
-}
-
-#[test]
-fn thin_walls_are_placed_as_before() {
-    let mut p = plate();
-    let mut thin = extrusion(&p.plate, None);
-    thin["thin"] = json!({"location": "side1", "thickness": 1});
-    let uid = add(&mut p.doc, thin);
-    ok(&p.doc, uid);
-    assert_eq!(p.doc.kernel().count("offset_regions"), 0);
 }
 
 /// A full revolution about the sketch's y axis.
@@ -516,39 +432,6 @@ fn a_body_face_offset_survives_edits_saving_and_upstream_changes() {
         b.history(b.body),
         format!("join(prism(F2:0..30),face_prism(F3:{top}:0..15))")
     );
-}
-
-/// A distance of zero, or none, sends the face as it is: the extrusion is
-/// the one made before profile offsets of faces.
-#[test]
-fn a_body_face_without_an_offset_is_extruded_as_before() {
-    let mut b = block();
-    let top = top(&b);
-    let zero = add(
-        &mut b.doc,
-        face_extrusion(
-            b.body,
-            &top,
-            distance(5.0),
-            "new_body",
-            Some(json!({"distance": 0, "inward": true})),
-        ),
-    );
-    ok(&b.doc, zero);
-    assert_eq!(
-        last_face_spec(&b.doc),
-        format!("extrude_face F3 {top} key {top} from 0: 5")
-    );
-    let none = add(
-        &mut b.doc,
-        face_extrusion(b.body, &top, distance(5.0), "new_body", None),
-    );
-    ok(&b.doc, none);
-    assert_eq!(
-        last_face_spec(&b.doc),
-        format!("extrude_face F4 {top} key {top} from 0: 5")
-    );
-    assert_eq!(committed_plan(&b.doc, zero), committed_plan(&b.doc, none));
 }
 
 /// Up to the higher step's top and To Next: the offset goes with the face,

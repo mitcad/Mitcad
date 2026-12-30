@@ -8,21 +8,26 @@
 #   1. Without the library Build has no Piping; with it, got while the
 #      application runs, the group is there.
 #   2. The panel opens without reading a library's design. Joint and Shape
-#      narrow: tiles the material lacks are dimmed, a choice that is gone
+#      narrow: joints the material lacks are hidden, a choice that is gone
 #      goes to the nearest, Other End, Component and Standard show where
 #      there is more than one.
 #   3. A click on the pipe's end gives the size and the depth; F takes the
 #      component's other end; the angle steps by 45 and 5 degrees; Enter
 #      places in one undo step, and the line goes on from the next end.
 #   4. A pipe to the coupling's end, as long as it is to there.
-#   5. A Shift+click places at the end clicked.
+#   5. A component chosen by hand stays shown at an end that it does not
+#      fit, with the reason (mitcad#7645); a Shift+click places it at the end
+#      clicked.
 #   6. What is chosen by hand stays at another end; a flange with its other
 #      half, gasket and bolts and a weld seam, one undo step.
 #   7. A double-click on the pipe opens its edit: its new length moves the
 #      flange on it; Undo takes both back.
-# Run by tools/ui-build-piping-test.sh (Linux),
-# tools/ui-windows-build-piping-test.ps1 (Windows) and
-# tools/ui-macos-build-piping-test.sh (macOS).
+#   8. With Use drop-down lists for command options on (mitcad#7660), Joint
+#      and Shape are lists of their names: a joint the material lacks is not
+#      in the list, and a choice narrows as with the icon buttons.
+#   9. Piping Component's window lists the components with a pipe end, and
+#      all of them without its filter; Esc places nothing.
+# Run by tools/ui-build-piping-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990
@@ -56,7 +61,7 @@ wait-idle
 mark
 command build.piping
 wait-log '^Piping opened: 2 material[(]s[)], 6 end[(]s[)] in the design, 0 library design[(]s[)] read$' 20
-wait-log '^Panel Piping dimmed joint: Welded [|] Flanged$' 10
+wait-log '^Panel Piping options joint: Threaded [|] Press$' 10
 wait-idle
 mark
 qt-choice input_joint 'Press'
@@ -82,7 +87,7 @@ wait-idle
 mark
 qt-choice input_material 'Steel'
 wait-log '^Piping: moved to the nearest possible: joint' 20
-wait-log '^Panel Piping dimmed joint: Press$' 10
+wait-log '^Panel Piping options joint: .*Welded' 10
 wait-log '^Panel Piping input other_end at .* [(]hidden[)]$' 10
 expect-choice-text joint '^Welded$'
 expect-choice-text shape '^Elbow 90$'
@@ -107,7 +112,7 @@ wait-idle
 mark
 move-view-point 0,0,250
 key F
-wait-log '^Piping: F steps Connected End to end_b$' 10
+wait-log '^Piping: turned round to end_b$' 10
 wait-log '^Inspect Piping: .*: press-elbow of test-piping by end_b on ' 20
 wait-idle
 key F
@@ -136,6 +141,15 @@ mark
 qt-choice input_shape 'Pipe'
 wait-log '^Inspect Piping: .*, pipe, size 22: press-pipe of test-piping by end_a on Press elbow 90.*:1 end_b, rotate 0, insertion_depth 21, length 500[.]000$' 30
 wait-idle
+# To Next finds that end by itself; a typed length takes it off again.
+button '.*' button_length
+wait-log '^Piping To Next: an end at ' 20
+wait-log '^Inspect Piping: .*, length 568[.]000 to an end$' 30
+wait-idle
+type-in '^Panel Piping input length at ' '500'
+wait-log '^Inspect Piping: .*, length 500[.]000$' 30
+wait-idle
+mark
 # (To lies on the lower edge of the panel's view.)
 reveal-widget input_to
 wait-idle
@@ -158,12 +172,31 @@ mark
 qt-choice input_shape 'Coupling'
 wait-log '^Inspect Piping: .*, coupling, size 22: press-coupling' 20
 wait-idle
+reveal-widget input_component
+wait-idle
+mark
+click-logged '^Panel Piping input component at '
+wait-log '^Part picker opened: 2 parts' 30
+wait-log '^Part picker tile test-piping/press-coupling-2.* at ' 30
+focus-dialog '^Component Picker - Component$'
+dialog-click-logged '^Part picker tile test-piping/press-coupling-2.* at '
+wait-log '^Part picker chose test-piping/press-coupling-2' 30
+wait-log '^Inspect Piping: .*, coupling, size 22: press-coupling-2 of test-piping' 20
+key Escape
+focus-main
+wait-idle
+mark
 click-logged '^Panel Piping input connect_to at '
 wait-idle
+click-view-point -400,0,200
+wait-log '^Inspect Piping: failed: The chosen component is not joined the way this end is[.]' 30
+wait-idle
+expect-no-log '^Panel Piping input component at .* [(]hidden[)]$'
+mark
 click-view-point 0,0,0 left shift
 # (Its library names no designation for it, only a standard: the component
 # is named by the standard and the size.)
-wait-log '^Piping placed Standard 1 22.* [(]O6[)]: .*: press-coupling of test-piping by end_a on Press pipe 22:1 end_a, ' 60
+wait-log '^Piping placed Standard 2 22.* [(]O6[)]: .*: press-coupling-2 of test-piping by end_a on Press pipe 22:1 end_a, ' 60
 wait-idle 30
 expect-undo-depth ${start} 3
 
@@ -217,5 +250,54 @@ command edit.undo
 wait-idle 60
 command edit.undo
 wait-idle 60
+expect-undo-depth ${flanges} 0
+
+# 8. The icon buttons as drop-down lists.
+set-setting panels/extrudeDropDowns true
+mark
+command build.piping
+wait-log '^Panel Piping input joint: drop-down [(]preference[)]$' 20
+wait-log '^Panel Piping input shape: drop-down [(]preference[)]$'
+wait-log '^Panel Piping options joint: ' 10
+wait-idle
+expect-no-widget input_joint_press
+expect-widget-property input_joint accessibleName Joint
+qt-choice input_material 'Stainless steel'
+wait-idle
+mark
+qt-choice input_joint 'Press'
+qt-choice input_shape 'Coupling'
+qt-choice input_shape 'Elbow 90'
+wait-log '^Inspect Piping: Stainless steel, press, elbow_90, ' 20
+expect-choice-text joint '^Press$'
+expect-choice-text shape '^Elbow 90$'
+mark
+qt-choice input_material 'Steel'
+wait-log '^Piping: moved to the nearest possible: joint' 20
+wait-log '^Panel Piping options joint: .*Welded' 10
+expect-choice-text joint '^Welded$'
+set-setting panels/extrudeDropDowns false
+focus-main
+key Escape
+wait-idle
+
+# 9. Piping Component: the library's screw and nut only without the filter.
+mark
+command build.piping_component
+focus-dialog '^Piping Component$'
+wait-log '^Part picker opened: 22 parts for Piping Component$' 20
+button '^Filters$' partPickerFilters
+expect-widget-property libraryPipes checked true
+wait-idle
+mark
+button '^Only components for pipes$' libraryPipes
+key Escape
+wait-log '^Library browser: all components$' 10
+wait-log '^Library search .*: 24 components, ' 20
+wait-idle
+focus-dialog '^Piping Component$'
+key Escape
+focus-main
+wait-idle
 expect-undo-depth ${flanges} 0
 expect-never 'TestDriver: FAIL'

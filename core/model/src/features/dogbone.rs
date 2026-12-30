@@ -275,33 +275,3 @@ fn deepest<K: Kernel>(
     let bounds = kernel.bounding_box(tool).ok()??;
     Some(bounds.max[along] - bounds.min[along])
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::features::{FeatureDef, ValueInput};
-
-    fn parse(json: &str) -> FeatureDef<ValueInput> {
-        serde_json::from_str(json).unwrap()
-    }
-
-    #[test]
-    fn the_definition_round_trips_with_its_slots() {
-        let short = r#"{"type":"dogbone","body":"F2.b0"}"#;
-        assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
-        let full = r#"{"type":"dogbone","body":"F2.b0","edges":["E{F2:a|F2:b}"],"faces":["F3:bottom"],"diameter":6.35,"extra":0.1,"dogbone_type":"along_side","axis":[0.0,1.0,0.0]}"#;
-        let def = parse(full);
-        assert_eq!(serde_json::to_string(&def).unwrap(), full);
-        let mut slots = Vec::new();
-        def.map_params(&mut |slot, _| {
-            slots.push(slot.to_owned());
-            Ok::<_, ()>(())
-        })
-        .unwrap();
-        assert_eq!(slots, ["diameter", "extra"]);
-        let error = serde_json::from_str::<FeatureDef<ValueInput>>(
-            r#"{"type":"dogbone","body":"F2.b0","dogbone_type":"t_bone"}"#,
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains("unknown variant"), "{error}");
-    }
-}

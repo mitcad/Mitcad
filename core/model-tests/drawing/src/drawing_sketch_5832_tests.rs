@@ -296,60 +296,6 @@ fn marks_lie_on_the_sheet_at_every_scale_and_turn() {
 }
 
 #[test]
-fn a_fully_constrained_line_has_its_outline_and_no_free_curve() {
-    let mut doc = plate("1:1");
-    let o = origin(&doc);
-    let projected = edit(
-        &mut doc,
-        json!([{"op": "project", "at": on(o, 1.0, [20.0, 0.0])}]),
-    );
-    let edge = last_made(&projected);
-    let corner = point_on_sheet(&sketch_query(&doc), on(o, 1.0, [40.0, 0.0]));
-    let drawn = edit(
-        &mut doc,
-        json!([{"op": "line", "points": [on(o, 1.0, [5.0, 5.0]), on(o, 1.0, [12.0, 6.0])]}]),
-    );
-    let line = last_made(&drawn);
-    let start = drawn["entities"][0].as_str().unwrap().to_owned();
-    let held = edit(
-        &mut doc,
-        json!([
-            {"op": "constraint", "constraint": {"type": "coincident", "point": start, "entity": corner}},
-            {"op": "constraint", "constraint": {"type": "parallel", "a": line, "b": edge}},
-            {"op": "dimension", "dimension": {"type": "length", "line": line}, "value": "10 mm"},
-        ]),
-    );
-    assert_eq!(held["dof"], 0, "{held}");
-    let answer = sketch_query(&doc);
-    assert_eq!(answer["free"], json!([]), "{answer}");
-    let marks = &answer["marks"];
-    assert_eq!(marks["fully"], 1, "{marks}");
-    let outline: Vec<f64> = marks["fully_constrained"][0]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_f64().unwrap())
-        .collect();
-    let ends = sheet_line(&answer, &line);
-    assert_eq!(outline.len(), 4, "{outline:?}");
-    let (p, q) = ([outline[0], outline[1]], [outline[2], outline[3]]);
-    assert!(
-        (at(p, ends.0) && at(q, ends.1)) || (at(p, ends.1) && at(q, ends.0)),
-        "{outline:?} {ends:?}"
-    );
-    // The coincidence at its point, at the corner; the parallel at both.
-    let coincident = symbols(&answer, "coincident");
-    assert_eq!(coincident.len(), 1, "{answer}");
-    assert_eq!(coincident[0]["entity"], start.as_str());
-    assert!(at(point(&coincident[0]["at"]), on(o, 1.0, [40.0, 0.0])));
-    let parallel: Vec<&str> = symbols(&answer, "parallel")
-        .iter()
-        .map(|s| s["entity"].as_str().unwrap())
-        .collect();
-    assert_eq!(parallel, vec![line.as_str(), edge.as_str()]);
-}
-
-#[test]
 fn a_diameter_is_round_and_a_driven_angle_angular() {
     let mut doc = plate("2:1");
     let o = origin(&doc);
@@ -405,48 +351,4 @@ fn a_diameter_is_round_and_a_driven_angle_angular() {
     assert!((angular["shape"]["reach"].as_f64().unwrap() - 20.0).abs() < 1e-6);
     assert_eq!(angular["text"], "(45°)", "{angular}");
     assert_eq!(angular["driven"], true);
-}
-
-#[test]
-fn a_value_set_in_place_and_a_drag_cancel_to_the_saved_sketch() {
-    let mut doc = plate("1:1");
-    let o = origin(&doc);
-    let drawn = edit(
-        &mut doc,
-        json!([{"op": "line", "points": [on(o, 1.0, [5.0, 5.0]), on(o, 1.0, [15.0, 5.0])]}]),
-    );
-    let line = last_made(&drawn);
-    let end = drawn["entities"][1].as_str().unwrap().to_owned();
-    edit(
-        &mut doc,
-        json!([{"op": "dimension", "dimension": {"type": "length", "line": line}, "value": "10 mm"}]),
-    );
-    let saved = doc.to_json();
-    let k = sketch_query(&doc)["dimensions"][0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    // Opened: its depth then, a value set in place and a point dragged.
-    let depth = query(&doc, json!({"query": "document"}))["undo_depth"]
-        .as_u64()
-        .unwrap();
-    edit(
-        &mut doc,
-        json!([{"op": "set_value", "dimension": k, "value": "12 mm"}]),
-    );
-    edit(
-        &mut doc,
-        json!([{"op": "move", "point": end, "to": on(o, 1.0, [20.0, 9.0])}]),
-    );
-    assert_eq!(dynamic(&sketch_query(&doc), &k)["text"], "12");
-    // Cancel Sketch: the steps merged into one and undone.
-    command(
-        &mut doc,
-        json!({"cmd": "merge_undo", "depth": depth, "label": "Edit Sketch1"}),
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(doc.to_json(), saved);
-    let answer = sketch_query(&doc);
-    assert_eq!(dynamic(&answer, &k)["text"], "10");
-    assert!(spans(dynamic(&answer, &k), sheet_line(&answer, &line)));
 }

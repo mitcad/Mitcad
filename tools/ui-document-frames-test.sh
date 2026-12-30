@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-document-frames.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-document-frames.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 # Three synthetic designs of 6000, 120 and 27 mm3.
@@ -69,10 +69,13 @@ expect_line() {
 
 ui_start_display
 hidden_quiet='^TestDriver: hidden document quiet: .*0 frameSwapped events'
-echo "--- Three designs as tabs, floating"
-run frames-floating full --chrome=floating
-expect_line '^TestDriver: (done|quit)' 'floating: the document frame scenario completed'
-expect_line "$hidden_quiet" 'floating: a hidden tab presents no frames'
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  echo "--- Three designs as tabs, floating"
+  run frames-floating full --chrome=floating
+  expect_line '^TestDriver: (done|quit)' 'floating: the document frame scenario completed'
+  expect_line "$hidden_quiet" 'floating: a hidden tab presents no frames'
+fi
 if ui_layout_part docked; then
   echo "--- Three designs as tabs, docked, then Close All from a tab"
   run frames-docked full-close-all --chrome=docked

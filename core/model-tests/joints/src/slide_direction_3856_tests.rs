@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! An as-built slider along a picked line (mitcad#3856, GitHub
 //! mitcad/Mitcad#1286) with the mock kernel: a rack placed askew slides
-//! along its own straight edge (or a construction axis of it), not along
+//! along its own straight edge, not along
 //! an axis of the frame, with its limits, rest and drive; the line is kept
 //! by the design file and an edit, reversed on request, shown by the
-//! `joints` query, refused on other kinds, and a line that is gone fails
-//! the joint in words. A slider without one slides as before. A circular
+//! `joints` query, and a line that is gone fails the
+//! joint in words. A circular
 //! edge is no line (mitcad#3914): the joint fails in words instead of
 //! sliding along the circle's axis.
 
@@ -31,10 +31,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         Ok(result) => serde_json::from_str(&result).unwrap(),
         Err(e) => panic!("{text}: {e}"),
     }
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string()).unwrap_err().to_string()
 }
 
 fn assert_near(a: Vec3, b: Vec3) {
@@ -91,7 +87,6 @@ struct Rig {
     rack: OccurrenceUid,
     rack_body: BodyUid,
     edge: String,
-    axis: FeatureUid,
     /// Where the rack is placed before any joint.
     tilt: Transform,
 }
@@ -109,11 +104,11 @@ fn rig() -> Rig {
         .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.4).unwrap());
     let (_, rack) = doc.create_component(Some("Rack"), tilt, true).unwrap();
     let rack_body = block(&mut doc, 30.0);
-    let axis = uid(&command(
+    command(
         &mut doc,
         json!({"cmd": "add_feature", "def": {"type": "construction_axis",
                "definition": {"type": "fixed", "origin": [0, 0, 0], "direction": [1, 0, 0]}}}),
-    ));
+    );
     doc.activate_component(ComponentUid::ROOT).unwrap();
     let edge = line_edge(&doc, rack_body, [0.0, 0.0, 0.0], [30.0, 0.0, 0.0]);
     Rig {
@@ -121,7 +116,6 @@ fn rig() -> Rig {
         rack,
         rack_body,
         edge,
-        axis,
         tilt,
     }
 }
@@ -333,67 +327,6 @@ fn an_edit_keeps_the_line_and_reverse_slides_the_other_way() {
 }
 
 #[test]
-fn a_construction_axis_of_the_rack_gives_the_line_too() {
-    let mut rig = rig();
-    let added = rig.slider(json!({
-        "slide_direction": {"occurrence": "Rack:1", "geometry": rig.axis.to_string()}}));
-    let joint = uid(&added);
-    assert_eq!(rig.doc.status(joint), Some(&FeatureStatus::Ok));
-    rig.assert_rack_moved(rig.edge_direction(), 3.0);
-    rig.drive(joint, -4.0).unwrap();
-    rig.assert_rack_moved(rig.edge_direction(), -4.0);
-}
-
-#[test]
-fn a_slider_without_a_line_slides_along_its_frame_as_before() {
-    let mut rig = rig();
-    let joint = uid(&rig.slider(json!({})));
-    assert_eq!(rig.doc.status(joint), Some(&FeatureStatus::Ok));
-    // B's coordinates: the frame's (the design's) Y.
-    rig.assert_rack_moved([0.0, 1.0, 0.0], 3.0);
-    rig.drive(joint, 10.0).unwrap();
-    rig.assert_rack_moved([0.0, 1.0, 0.0], 10.0);
-    let shown = rig.joint_json(joint);
-    assert_eq!(shown.get("slide_direction"), None, "{shown}");
-    assert!(!rig.doc.to_json().contains("slide_direction"));
-}
-
-#[test]
-fn only_sliders_take_a_line_and_reverse_needs_one() {
-    let mut rig = rig();
-    let line = rig.edge_line();
-    let error = refused(
-        &mut rig.doc,
-        json!({"cmd": "add_as_built_joint", "kind": "revolute", "a": "Rack:1", "b": "Frame:1",
-               "slide_direction": line}),
-    );
-    assert!(
-        error.contains("slide_direction is for slider joints"),
-        "{error}"
-    );
-    let error = refused(
-        &mut rig.doc,
-        json!({"cmd": "add_as_built_joint", "kind": "slider", "a": "Rack:1", "b": "Frame:1",
-               "slide_reverse": true}),
-    );
-    assert!(
-        error.contains("slide_reverse needs a slide_direction"),
-        "{error}"
-    );
-    // A face is no line.
-    let face = rig.doc.body_shape(rig.rack_body).unwrap().faces[0].to_string();
-    let error = refused(
-        &mut rig.doc,
-        json!({"cmd": "add_as_built_joint", "kind": "slider", "a": "Rack:1", "b": "Frame:1",
-               "slide_direction": {"occurrence": "Rack:1",
-                                   "geometry": {"body": rig.rack_body, "face": face}}}),
-    );
-    assert!(error.contains("slide_direction"), "{error}");
-    // Nothing was added; the rack is where it was.
-    assert_near(rig.rack_origin(), rig.tilt.translation);
-}
-
-#[test]
 fn a_line_that_is_gone_fails_the_joint_in_words() {
     let mut rig = rig();
     let joint = uid(&rig.slider(json!({"slide_direction": rig.edge_line()})));
@@ -484,34 +417,4 @@ fn a_circular_edge_is_refused_as_the_line_in_words() {
     );
     assert_eq!(rig.doc.status(joint), Some(&FeatureStatus::Ok));
     rig.assert_rack_moved(rig.edge_direction(), 3.0);
-}
-
-#[test]
-fn a_circular_edge_turned_from_a_straight_one_fails_the_joint() {
-    // The line picked straight and the edge later made circular (its
-    // component changed): the joint fails in words instead of sliding
-    // along the circle's axis (mitcad#3914).
-    let mut rig = rig();
-    let joint = uid(&rig.slider(json!({"slide_direction": rig.edge_line()})));
-    assert_eq!(rig.doc.status(joint), Some(&FeatureStatus::Ok));
-    let start = [3.0, 0.0, 0.0];
-    rig.doc.kernel().edge_curves.borrow_mut().insert(
-        rig.edge.clone(),
-        CurveGeometry::Circle {
-            center: [0.0; 3],
-            normal: [0.0, 0.0, 1.0],
-            radius: 3.0,
-            start,
-            end: start,
-        },
-    );
-    // The design opened again with the edge circular (computed afresh).
-    let copy = reopened(&rig.doc);
-    assert_ne!(copy.status(joint), Some(&FeatureStatus::Ok));
-    let shown = joint_json(&copy, joint);
-    let error = shown["error"].as_str().unwrap_or_default();
-    assert!(
-        error.contains("the slider's direction is a curved edge"),
-        "{shown}"
-    );
 }

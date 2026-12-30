@@ -173,8 +173,7 @@ void otherBranchTargetTests() {
         QStringLiteral("O1/O2"));
 }
 
-// The reported case of mitcad#3409 (GitHub #1144), as
-// tools/ui-scripts/move-imported-p2p.mitcad-ui builds it: the root places
+// The reported case of mitcad#3409 (GitHub #1144): the root places
 // Stand (C1) twice, O1 and O2; Base (C2, O3) places Cradle (C3, O4); Bay
 // (C4, O5) places the imported plate (C5, O6). With `copy`, the plate is
 // also placed in the root (O7).

@@ -31,9 +31,6 @@
 #      Ball, the first pressed; Play plays. Cancel.
 #   5. As-Built Joint: Type as icon buttons, Slide Along only for Slider.
 #   6. Constraint Set: Animate still a drop-down.
-# Run by tools/ui-joint-face-offsets-test.sh (Linux, the Floating and the
-# Docked layout), tools/ui-windows-joint-face-offsets-test.ps1 (Windows)
-# and tools/ui-macos-joint-face-offsets-test.sh (macOS).
 wait-idle
 command view.top
 wait-idle

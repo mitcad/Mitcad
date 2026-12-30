@@ -3,10 +3,9 @@
 # app/COMMANDS.md "The Simulate workspace: propeller studies" and "The
 # Simulate workspace: flow studies"), the input script of
 # tools/ui-simulate-propeller-test.sh,
-# tools/ui-windows-simulate-propeller-test.ps1 and
-# tools/ui-macos-simulate-propeller-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-propeller.json (a two-bladed
-# propeller whose pitch is the parameter Pitch), in a 1280 x 800 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-propeller.json (a two-bladed propeller whose pitch
+# is the parameter Pitch), in a 1280 x 800 window:
 #
 #   1. the Propeller tab and New Study: Propeller1 of the type propeller,
 #      without supports, loads or a mesh;
@@ -87,7 +86,7 @@ qt-choice input_quantity 'Angle of Attack'
 wait-log '^Simulation results overlay: Propeller1 .*angle_of_attack, [0-9]+ vertices, [0-9]+ triangles, '
 wait-log '^Simulation legend: Angle of attack: '
 mark
-qt-choice input_colors 'Green to Red'
+qt-choice input_colors 'Traffic Palette'
 wait-log '^Simulation view options: Propeller1 colors green_to_red$'
 # Pitch among the study's design parameters, the result kept with it.
 mark

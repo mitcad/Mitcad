@@ -3,8 +3,7 @@
 //! mitcad/Mitcad#1154) with the mock kernel: a rail joined edge to edge
 //! onto a base, slid along the joint's x and y so that it lies on the
 //! base's top face with its front flush with the base's front face (and,
-//! with Offset, its end flush with the base's end); the transform with all
-//! three offsets and Angle; the values kept by the design file, an edit
+//! with Offset, its end flush with the base's end); the values kept by the design file, an edit
 //! and a change of the rail; a joint saved without them opens as before.
 
 use serde_json::{Value, json};
@@ -228,24 +227,18 @@ fn x_offset_and_y_offset_put_the_rail_flush_on_two_faces() {
         );
         assert_eq!(uses["uses"][0]["slot"], field, "{uses}");
     }
-}
-
-#[test]
-fn the_offsets_follow_the_angle_in_the_joint_s_frame() {
-    let mut rig = rig();
-    let added = rig.joint(json!({"x_offset": 6, "y_offset": 4, "offset": -30,
-                                 "angle": "90 deg"}));
-    assert_eq!(added["parameters"].as_array().unwrap().len(), 4, "{added}");
-    // frame_a = frame_b · Rz(90°) · T(6, 4, -30): the base's frame turned a
-    // quarter about its z (+X) has x along +Z and y along -Y, so the
-    // rail's edge middle goes to (50, 0, 5) + 6·Z - 4·Y - 30·X =
-    // (20, -4, 11) with the rail's +Y along +Z and its +Z along -Y.
-    let placed = rig.placement();
-    assert_near(placed.apply_point([20.0, 6.0, 4.0]), [20.0, -4.0, 11.0]);
-    assert_near(placed.apply_vector([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
-    assert_near(placed.apply_vector([0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
-    assert_near(placed.apply_vector([0.0, 0.0, 1.0]), [0.0, -1.0, 0.0]);
-    assert_near(placed.apply_point([0.0; 3]), [0.0, 0.0, 5.0]);
+    // With an Angle they go along the joint's axes as it turned them: the
+    // edge's middle 6 along +Z and 4 along -Y from the base's.
+    let mut def = rig.def(joint);
+    def["angle"] = json!("90 deg");
+    command(
+        &mut rig.doc,
+        json!({"cmd": "edit_feature", "uid": joint.to_string(), "def": def}),
+    );
+    assert_near(
+        rig.placement().apply_point([20.0, 6.0, 4.0]),
+        [20.0, -4.0, 11.0],
+    );
 }
 
 #[test]

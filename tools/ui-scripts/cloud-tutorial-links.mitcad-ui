@@ -24,9 +24,7 @@
 #   4. Preferences › Links › Open MitCad Cloud links off: the message names
 #      the setting.
 #   5. MitCad Cloud off (Sign Out): the message names the setting.
-# Run by tools/ui-cloud-tutorial-links-test.sh (Linux),
-# tools/ui-windows-cloud-tutorial-links-test.ps1 (Windows) and
-# tools/ui-macos-cloud-tutorial-links-test.sh (macOS).
+# Run by tools/ui-cloud-tutorial-links-test.sh (Linux).
 wait-idle
 # No git source: nothing of the network.
 set-setting tutorials/sources '[]'

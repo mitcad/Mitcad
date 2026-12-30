@@ -224,6 +224,60 @@ impl FileSection {
         Ok(made)
     }
 
+    /// The section of a closed profile someone drew (mitcad#7785): `outline`
+    /// are points along it, close together, from one end of the trailing
+    /// edge round the leading edge to the other, which is the same point
+    /// where it is sharp. The chord runs from the point farthest from the
+    /// middle of the trailing edge to that middle; whatever its size, its
+    /// angle and its place, the section is that on a chord of 1.
+    pub fn from_outline(outline: &[P2]) -> Result<Self, String> {
+        let none = || {
+            "the closed profile is no airfoil section: it needs a round leading edge, a trailing \
+             edge that is a corner or a short straight edge, and two surfaces between them that \
+             do not turn back"
+                .to_owned()
+        };
+        let [first, .., last] = outline else {
+            return Err(none());
+        };
+        let tail = [0, 1].map(|k| 0.5 * (first[k] + last[k]));
+        let nose = outline
+            .iter()
+            .copied()
+            .max_by(|a, b| dist(*a, tail).total_cmp(&dist(*b, tail)))
+            .ok_or_else(none)?;
+        let chord = dist(nose, tail);
+        if !(chord.is_finite() && chord > ONE_POINT) {
+            return Err(none());
+        }
+        let along = [0, 1].map(|k| (tail[k] - nose[k]) / chord);
+        // On a chord of 1 from the origin along x.
+        let turned: Vec<P2> = outline
+            .iter()
+            .map(|p| {
+                let (x, y) = ((p[0] - nose[0]) / chord, (p[1] - nose[1]) / chord);
+                [x * along[0] + y * along[1], y * along[0] - x * along[1]]
+            })
+            .collect();
+        let (upper, lower, _) = surfaces_of(&turned).map_err(|_| none())?;
+        if crosses(&closed_outline(&upper, &lower)) || sharp_nose(&upper, &lower) {
+            return Err(none());
+        }
+        let fitted = fit(&upper, &lower, 0.0).map_err(|_| none())?;
+        let made = Self {
+            name: None,
+            points: upper.len() + lower.len() - 1,
+            deviation: fitted.deviation,
+            stations: Vec::new(),
+            upper: fitted.upper,
+            lower: fitted.lower,
+        };
+        FileSurfaces::new(&made, UnitTrailingEdge::AsDefined)?
+            .check()
+            .map_err(|_| none())?;
+        Ok(made)
+    }
+
     /// The knots of the stored curves.
     fn knots(&self) -> Vec<f64> {
         if self.stations.is_empty() {

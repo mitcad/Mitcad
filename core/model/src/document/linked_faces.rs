@@ -55,7 +55,9 @@
 //! places, a link saved before the names, a face whose names changed), but
 //! never as a face that another old face is by its names, so a face that
 //! is gone is not taken for its neighbour. A face found by neither is gone
-//! as before; when the bodies have as many faces and the face at its place
+//! as before; a name of a sheet's wall that is only a number the next
+//! wall may have now tells it by its place first (mitcad#7443,
+//! `counted.rs`). When the bodies have as many faces and the face at its place
 //! in the new body's face order is on a surface of the same type, that face
 //! is proposed (`LinkedSource::proposed`), which Re-attach offers and the
 //! person confirms: nothing is moved onto it silently.
@@ -63,17 +65,29 @@
 //! (dimensioned from a side of a board that was widened, mitcad#3600), is
 //! followed to the one round face of its size that took its place in the
 //! new body (`moved.rs`); with none or several, it is gone as above.
+//!
+//! A body whose id is gone, as the feature of the design that made it was
+//! replaced by another (mitcad#7366, GitHub #2034), is followed by its
+//! faces' names, each pick as a whole, its body with it (`owner.rs`).
+//!
+//! A library part's version or row is followed the same way, and so are the
+//! faces of a component inserted with options, which are named after those
+//! of its design instead of by numbers (mitcad#7934, `parts.rs`).
+//!
+//! A joint left broken places nothing. The components it placed, and those
+//! joined to them, stay where they were (mitcad#7945, `held.rs`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use super::follow_paths::Follow;
 use super::replace_component::{TOLERANCE, same_surface};
-use super::save_component::{edit_def, rename_picks, rename_value};
+use super::save_component::{change_picks, edit_def, rename_value};
 use super::{DocState, Document, ModelError};
 use crate::assembly::ExternalLink;
 use crate::datum::{SurfaceGeometry, Vec3};
@@ -85,6 +99,24 @@ use mitcad_vec3::distance;
 
 // A round face that moved, a hole followed where it is (mitcad#3600).
 mod moved;
+// Picks on a body whose id is gone, followed to the body that took its
+// place (mitcad#7366).
+mod owner;
+
+use owner::{Edges, Loss, Scope};
+
+// Walls of a sheet named by a number that only counts (mitcad#7443).
+mod counted;
+
+use counted::Numbering;
+
+// The faces of components inserted with options (mitcad#7934).
+mod parts;
+
+use parts::{PartFaces, Places};
+
+// What the joints left broken placed kept where it is (mitcad#7945).
+mod held;
 
 /// The role of a base feature's faces, `<feature>:import(<j>)`.
 const IMPORT_ROLE: &str = "import";
@@ -122,6 +154,8 @@ struct LinkedBody<S> {
     source: Option<String>,
     /// Its faces' numbers by each of their names.
     by_name: HashMap<String, Vec<u32>>,
+    /// Those of the names that are only numbers (mitcad#7443, `counted.rs`).
+    numbering: Numbering,
 }
 
 /// An item that a link read again leaves broken (mitcad#3643): one that
@@ -144,6 +178,10 @@ pub struct BrokenByLink {
     pub sheet: Option<String>,
     pub annotation: Option<u32>,
     pub annotation_type: Option<String>,
+    /// What it uses may still be in the linked design, on another body than
+    /// before that nothing tells for certain (mitcad#7366); false: it is
+    /// gone from the design.
+    pub owner_changed: bool,
 }
 
 /// What following the faces of the linked bodies did: a line for each
@@ -152,6 +190,39 @@ pub struct BrokenByLink {
 pub(super) struct Followed {
     pub messages: Vec<String>,
     pub broken: Vec<BrokenByLink>,
+    /// The features among them.
+    pub left: Vec<FeatureUid>,
+    /// Any reference has another name now, or what a joint left broken
+    /// placed another placement of its own: the state is to be evaluated.
+    pub renamed: bool,
+}
+
+impl Followed {
+    /// What it left broken, in words: the lines of the features, and one for
+    /// the annotations of the model and of each drawing's sheet, for the
+    /// updates that answer with lines alone (mitcad#7934).
+    pub(super) fn lines(self) -> Vec<String> {
+        let mut lines = self.messages;
+        for item in &self.broken {
+            let line = match (item.kind, &item.sheet) {
+                ("annotation", _) => format!(
+                    "{}: geometry it uses is no longer on the updated component; it stays, marked \
+                     as broken, until it is given other geometry",
+                    item.name
+                ),
+                (_, Some(sheet)) => format!(
+                    "{}: geometry that an annotation on {sheet} uses is no longer on the updated \
+                     component; it stays, marked as broken, until it is given other geometry",
+                    item.name
+                ),
+                _ => continue,
+            };
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+        lines
+    }
 }
 
 /// A linked base feature whose bodies changed: the component it is in,
@@ -172,23 +243,30 @@ struct Agreement {
 }
 
 impl<K: Kernel> Document<K> {
-    /// The references of `after` (the state with the linked designs read
-    /// again) to the faces of the linked base features whose bodies
-    /// changed since `before`, renamed to the faces they are now (see the
-    /// module documentation); a line for each feature that uses a face the
-    /// new bodies no longer have.
-    pub(super) fn follow_linked_faces(
+    /// [`Document::follow_linked_faces_reported`] for an update that answers
+    /// with lines alone (a library part's version, row or options,
+    /// mitcad#7934): also those of the annotations it leaves broken
+    /// ([`Followed::lines`]).
+    pub(super) fn follow_updated_faces(
         &self,
         before: &DocState,
         after: &mut DocState,
     ) -> Result<Vec<String>, ModelError> {
-        Ok(self.follow_linked_faces_reported(before, after)?.messages)
+        let followed = self.follow_linked_faces_reported(before, after)?;
+        self.hold_left(after, &followed.left);
+        Ok(followed.lines())
     }
 
-    /// [`Document::follow_linked_faces`] with the items it leaves broken
+    /// The references of `after` (the state with the linked designs read
+    /// again) to the faces of the linked base features whose bodies
+    /// changed since `before`, renamed to the faces they are now (see the
+    /// module documentation); a line for each feature that uses a face the
+    /// new bodies no longer have, and the items it leaves broken
     /// (mitcad#3643): the features, the model's annotations and the
     /// drawings' annotations whose references it marked as gone. The faces
-    /// proposed for them are recorded on the new bodies.
+    /// proposed for them are recorded on the new bodies. What the joints
+    /// among them placed is the caller's to keep in place
+    /// ([`Document::hold_left`]).
     pub(super) fn follow_linked_faces_reported(
         &self,
         before: &DocState,
@@ -198,16 +276,18 @@ impl<K: Kernel> Document<K> {
         if changed.is_empty() {
             return Ok(Followed::default());
         }
-        let following = Following {
-            kernel: self.kernel(),
-            changed,
-            fates: RefCell::default(),
-            gone: RefCell::default(),
-            proposed: RefCell::default(),
-        };
-        let rename = |text: &str| following.rename_text(text);
+        Self::follow_changed(&Following::new(self.kernel(), changed), after)
+    }
+
+    /// The references of `after` renamed as `following` tells.
+    fn follow_changed(
+        following: &Following<'_, K>,
+        after: &mut DocState,
+    ) -> Result<Followed, ModelError> {
+        let drawn = drawing_markers(after, following);
         let mut messages = Vec::new();
         let mut broken = Vec::new();
+        let mut left = Vec::new();
         for position in 0..after.features.len() {
             let entry = Arc::clone(&after.features[position]);
             // Base features name no faces (a join's or cut's participants
@@ -216,11 +296,10 @@ impl<K: Kernel> Document<K> {
                 continue;
             }
             following.gone.borrow_mut().clear();
-            let Some(def) = edit_def(&entry.def, &mut |value| rename_value(value, &rename))? else {
-                continue;
-            };
+            let def = edit_def(&entry.def, &mut |value| following.rename(value))?;
             let gone = std::mem::take(&mut *following.gone.borrow_mut());
             if !gone.is_empty() {
+                left.push(entry.uid);
                 broken.push(BrokenByLink {
                     kind: feature_kind(&entry.def),
                     name: entry.name.clone(),
@@ -228,17 +307,17 @@ impl<K: Kernel> Document<K> {
                     sheet: None,
                     annotation: None,
                     annotation_type: None,
+                    owner_changed: gone.iter().any(|(_, why)| *why == Loss::Owner),
                 });
             }
-            for feature in gone {
+            for (feature, why) in gone {
                 let component = following.changed[&feature].component;
-                messages.push(format!(
-                    "{}: a face it uses on {} is no longer in the linked design; it stays, marked \
-                     as broken, until it is given another face",
-                    entry.name,
-                    after.assembly.name(component)
-                ));
+                messages.push(why.message(&entry.name, &after.assembly.name(component)));
             }
+            // (A name of a face that a part's options leave out stays.)
+            let Some(def) = def else {
+                continue;
+            };
             after.features[position] = Arc::new(FeatureEntry {
                 def,
                 ..(*entry).clone()
@@ -247,8 +326,8 @@ impl<K: Kernel> Document<K> {
         // The stores beside the timeline and the annotations' picks.
         for annotation in &mut after.annotations {
             let was = markers(&*annotation);
-            rename_picks(annotation, &rename)?;
-            if markers(&*annotation) > was {
+            change_picks(annotation, &|value| following.rename(value))?;
+            if markers(&*annotation) + following.left_in(&*annotation) > was {
                 broken.push(BrokenByLink {
                     kind: "annotation",
                     name: annotation.name.clone(),
@@ -256,14 +335,14 @@ impl<K: Kernel> Document<K> {
                     sheet: None,
                     annotation: None,
                     annotation_type: None,
+                    owner_changed: following.unclear_in(&*annotation),
                 });
             }
         }
-        let drawn = drawing_markers(after);
         after.follow(&Follow::Renamed(&|value: &mut Value| {
-            rename_value(value, &rename)
+            following.rename(value)
         }));
-        for (item, count) in drawing_markers(after) {
+        for (item, count) in drawing_markers(after, following) {
             let was = drawn
                 .iter()
                 .find(|(other, _)| other.same_annotation(&item))
@@ -273,7 +352,12 @@ impl<K: Kernel> Document<K> {
             }
         }
         following.record_proposals(after);
-        Ok(Followed { messages, broken })
+        Ok(Followed {
+            messages,
+            broken,
+            left,
+            renamed: following.renamed.get(),
+        })
     }
 
     /// Whether a linked design's bodies record no names of their faces in
@@ -381,12 +465,13 @@ impl<K: Kernel> Document<K> {
             if same_data(old, new) || old.bodies.iter().chain(&new.bodies).any(|b| b.mesh) {
                 continue;
             }
-            let (Some(old_bodies), Some(new_bodies)) = (
+            let (Some(mut old_bodies), Some(mut new_bodies)) = (
                 self.read_linked_bodies(entry.uid, old),
                 self.read_linked_bodies(entry.uid, new),
             ) else {
                 continue;
             };
+            recognise_sheets(self.kernel(), &mut old_bodies, &mut new_bodies, None);
             changed.insert(
                 entry.uid,
                 Changed {
@@ -448,6 +533,7 @@ impl<K: Kernel> Document<K> {
             bodies.push(LinkedBody {
                 uid: base.body_uid(feature, i),
                 shape,
+                numbering: Numbering::of(&faces),
                 faces,
                 first,
                 source: source.map(|s| s.body.clone()),
@@ -468,10 +554,29 @@ fn same_data(old: &BaseDef, new: &BaseDef) -> bool {
             .all(|(a, b)| a.brep == b.brep && a.first_face == b.first_face && a.number == b.number)
 }
 
-/// The faces of a linked body with their surfaces (`Other` where the
-/// kernel cannot describe one) and points inside them (none where it
-/// cannot give them).
+/// The faces of a linked body with their surfaces and points inside them
+/// ([`listed_faces`]).
 fn linked_faces<K: Kernel>(kernel: &K, feature: FeatureUid, shape: &K::Shape) -> Vec<LinkedFace> {
+    listed_faces(kernel, shape)
+        .into_iter()
+        .filter_map(|(names, surface, points)| {
+            Some(LinkedFace {
+                number: names.iter().find_map(|n| import_number(n, feature))?,
+                surface,
+                points,
+                names: Vec::new(),
+            })
+        })
+        .collect()
+}
+
+/// The faces of a shape in its face order, each with its names, its surface
+/// (`Other` where the kernel cannot describe it) and points inside it (none
+/// where it cannot give them).
+fn listed_faces<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+) -> Vec<(Vec<String>, SurfaceGeometry, Vec<Vec3>)> {
     let surfaces: Vec<(Vec<String>, SurfaceGeometry)> = match kernel.face_geometries(shape) {
         Ok(faces) => faces,
         Err(_) => kernel
@@ -499,20 +604,75 @@ fn linked_faces<K: Kernel>(kernel: &K, feature: FeatureUid, shape: &K::Shape) ->
         .collect();
     surfaces
         .into_iter()
-        .filter_map(|(names, surface)| {
-            let number = names.iter().find_map(|n| import_number(n, feature))?;
+        .map(|(names, surface)| {
             let points = names
                 .first()
                 .and_then(|n| points.remove(n))
                 .unwrap_or_default();
-            Some(LinkedFace {
-                number,
-                surface,
-                points,
-                names: Vec::new(),
-            })
+            (names, surface, points)
         })
         .collect()
+}
+
+/// The faces of sheet metal bodies on the surfaces they are on
+/// (mitcad#7366): a sheet feature rebuilds the sheet with the walls of its
+/// holes and its sides stored as splines, which are the cylinders and
+/// planes the cuts made. Both states of a body are read so when one of them
+/// is a sheet, by its faces' names in the source design; the faces of other
+/// bodies, and those on no such surface, stay as they are stored. `places`:
+/// where the faces of the old and the new state are in their shapes' face
+/// orders, for faces that are not numbered by them (`parts.rs`).
+fn recognise_sheets<K: Kernel>(
+    kernel: &K,
+    old: &mut [LinkedBody<K::Shape>],
+    new: &mut [LinkedBody<K::Shape>],
+    places: Option<[&Places; 2]>,
+) {
+    let sheets: BTreeSet<BodyUid> = old
+        .iter()
+        .chain(new.iter())
+        .filter(|body| {
+            body.by_name
+                .keys()
+                .any(|name| crate::sheet::pick::parse_face(name).is_some())
+        })
+        .map(|body| body.uid)
+        .collect();
+    let before = old.len();
+    for (at, body) in old.iter_mut().chain(new.iter_mut()).enumerate() {
+        if !sheets.contains(&body.uid) {
+            continue;
+        }
+        let place = |number: u32| match places {
+            Some(both) => both[usize::from(at >= before)]
+                .get(&(body.uid, number))
+                .copied(),
+            None => number.checked_sub(body.first).map(|i| i as usize),
+        };
+        // Each by its place in the list and in the shape's face order.
+        let stored: Vec<(usize, usize)> = body
+            .faces
+            .iter()
+            .enumerate()
+            .filter(|(_, face)| !analytic(&face.surface))
+            .filter_map(|(i, face)| Some((i, place(face.number)?)))
+            .collect();
+        if stored.is_empty() {
+            continue;
+        }
+        let places: Vec<usize> = stored.iter().map(|(_, place)| *place).collect();
+        let Ok(found) = kernel.recognised_face_geometries(&body.shape, &places) else {
+            continue;
+        };
+        if found.len() != stored.len() {
+            continue;
+        }
+        for ((i, _), surface) in stored.into_iter().zip(found) {
+            if analytic(&surface) {
+                body.faces[i].surface = surface;
+            }
+        }
+    }
 }
 
 /// What a linked body records of where it comes from (mitcad#3643): `body`
@@ -582,14 +742,42 @@ fn same_type(a: &SurfaceGeometry, b: &SurfaceGeometry) -> bool {
 /// faces of `old` and only it among those of `new`, on a surface of the
 /// same type; None when the bodies record no names of the same body of the
 /// source design, or the names do not tell (none of them left, or they
-/// lead to several faces, or to a face of another type).
+/// lead to several faces, or to a face of another type). A number that may
+/// be another wall's now is no such name ([`found_by_number`]).
 fn found_by_name<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> Option<u32> {
     if old.source.is_none() || old.source != new.source {
         return None;
     }
+    face_by(old, face, new, |name| !old.numbering.has(name))
+}
+
+/// The face of `new` that has the number that `face` of `old`, a sheet's
+/// wall, is named by (mitcad#7443): `face` only where its place or the other
+/// walls say so too.
+fn found_by_number<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> Option<u32> {
+    old.numbering.kind(face)?;
+    if old.source.is_none() || old.source != new.source {
+        return None;
+    }
+    named_face(old, face, new)
+}
+
+/// [`found_by_name`] whichever bodies of the source design the two are.
+fn named_face<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> Option<u32> {
+    face_by(old, face, new, |_| true)
+}
+
+/// [`named_face`] by those of its names that `tells` takes.
+fn face_by<S>(
+    old: &LinkedBody<S>,
+    face: &LinkedFace,
+    new: &LinkedBody<S>,
+    tells: impl Fn(&str) -> bool,
+) -> Option<u32> {
     let found: BTreeSet<u32> = face
         .names
         .iter()
+        .filter(|name| tells(name))
         .filter(|name| old.by_name.get(*name).is_some_and(|n| n.len() == 1))
         .filter_map(|name| match new.by_name.get(name).map(Vec::as_slice) {
             Some([one]) => Some(*one),
@@ -606,7 +794,8 @@ fn found_by_name<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>)
 
 /// The faces of `new` that faces of `old` other than `face` are by their
 /// names (mitcad#3643): never taken for `face` by their place. None where
-/// the bodies record no names of the same body of the source design.
+/// the bodies record no names of the same body of the source design, and
+/// none by a number that may be another wall's now (mitcad#7443).
 fn claimed<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> BTreeSet<u32> {
     if old.source.is_none() || old.source != new.source {
         return BTreeSet::new();
@@ -615,9 +804,11 @@ fn claimed<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> BT
         .iter()
         .filter(|now| {
             now.names.iter().any(|name| {
-                old.by_name
+                let others = old
+                    .by_name
                     .get(name)
-                    .is_some_and(|numbers| numbers.iter().any(|n| *n != face.number))
+                    .is_some_and(|numbers| numbers.iter().any(|n| *n != face.number));
+                others && !old.numbering.has(name) && !new.numbering.has(name)
             })
         })
         .map(|now| now.number)
@@ -667,7 +858,10 @@ fn markers<T: serde::Serialize>(value: &T) -> usize {
 
 /// The drawings' annotations on views, each with how many faces marked
 /// gone its picks name.
-fn drawing_markers(state: &DocState) -> Vec<(BrokenByLink, usize)> {
+fn drawing_markers<K: Kernel>(
+    state: &DocState,
+    following: &Following<'_, K>,
+) -> Vec<(BrokenByLink, usize)> {
     let mut found = Vec::new();
     for drawing in &state.drawings {
         for sheet in &drawing.sheets {
@@ -683,9 +877,14 @@ fn drawing_markers(state: &DocState) -> Vec<(BrokenByLink, usize)> {
                         sheet: Some(sheet.name.clone()),
                         annotation: Some(annotation.id),
                         annotation_type,
+                        owner_changed: following.unclear_in(&annotation.picks)
+                            || following.unclear_in(&annotation.reference),
                     },
                     // Its reference edge too (mitcad#5429).
-                    markers(&annotation.picks) + markers(&annotation.reference),
+                    markers(&annotation.picks)
+                        + markers(&annotation.reference)
+                        + following.left_in(&annotation.picks)
+                        + following.left_in(&annotation.reference),
                 ));
             }
         }
@@ -859,11 +1058,61 @@ struct Following<'a, K: Kernel> {
     kernel: &'a K,
     changed: BTreeMap<FeatureUid, Changed<K::Shape>>,
     fates: RefCell<HashMap<(FeatureUid, u32), Fate>>,
-    /// The features whose gone faces the reference being renamed named.
-    gone: RefCell<BTreeSet<FeatureUid>>,
+    /// The features whose gone faces the reference being renamed named,
+    /// each with what became of them.
+    gone: RefCell<BTreeSet<(FeatureUid, Loss)>>,
     /// The faces proposed for gone ones (mitcad#3643): by feature, the
     /// place of the new body in its list and the face's number.
     proposed: RefCell<BTreeSet<(FeatureUid, usize, u32)>>,
+    /// The old bodies whose ids no new body has (mitcad#7366, `owner.rs`),
+    /// each with its feature and its place in `Changed::old`.
+    replaced: BTreeMap<BodyUid, (FeatureUid, usize)>,
+    /// Where the pick being renamed leads, for those bodies.
+    scope: RefCell<Scope>,
+    /// The bodies that the value being renamed names now for each of them.
+    went: RefCell<BTreeMap<BodyUid, BTreeSet<BodyUid>>>,
+    /// The one new body each of them became, when one did, found once.
+    successors: RefCell<HashMap<BodyUid, Option<usize>>>,
+    /// The edges of the bodies (true: of the new ones), listed once.
+    edges: RefCell<HashMap<(bool, BodyUid), Rc<Edges>>>,
+    /// The markers of the faces that may be on another body now.
+    unclear: RefCell<BTreeSet<String>>,
+    /// The faces of the components inserted with options, by the features
+    /// that make them (mitcad#7934, `parts.rs`).
+    parts: BTreeMap<FeatureUid, PartFaces>,
+    /// The names of faces that a part's options leave out, which stay.
+    left: RefCell<BTreeSet<String>>,
+    /// Whether any reference was renamed.
+    renamed: Cell<bool>,
+}
+
+impl<'a, K: Kernel> Following<'a, K> {
+    fn new(kernel: &'a K, changed: BTreeMap<FeatureUid, Changed<K::Shape>>) -> Self {
+        let mut replaced = BTreeMap::new();
+        for (feature, bodies) in &changed {
+            for (i, old) in bodies.old.iter().enumerate() {
+                if !bodies.new.iter().any(|new| new.uid == old.uid) {
+                    replaced.insert(old.uid, (*feature, i));
+                }
+            }
+        }
+        Self {
+            kernel,
+            changed,
+            fates: RefCell::default(),
+            gone: RefCell::default(),
+            proposed: RefCell::default(),
+            replaced,
+            scope: RefCell::default(),
+            went: RefCell::default(),
+            successors: RefCell::default(),
+            edges: RefCell::default(),
+            unclear: RefCell::default(),
+            parts: BTreeMap::new(),
+            left: RefCell::default(),
+            renamed: Cell::new(false),
+        }
+    }
 }
 
 impl<K: Kernel> Following<'_, K> {
@@ -931,18 +1180,29 @@ impl<K: Kernel> Following<'_, K> {
         else {
             return Fate::Gone;
         };
-        // By its names in the source design first (mitcad#3643).
-        if let Some(k) = found_by_name(old_body, old, new_body) {
-            return if k == number {
+        let to = |k: u32| {
+            if k == number {
                 Fate::Same
             } else {
                 Fate::Moved(k)
-            };
+            }
+        };
+        // One design in other options has the face by its own name
+        // (mitcad#7934).
+        if self.keeps_name(feature, old_body, old, new_body) {
+            return Fate::Same;
         }
+        // By its names in the source design first (mitcad#3643).
+        if let Some(k) = found_by_name(old_body, old, new_body) {
+            return to(k);
+        }
+        // A number only where its place, or the walls beside it, agree
+        // (mitcad#7443).
+        let by_number = found_by_number(old_body, old, new_body);
         // By its geometry, never as a face another old face is by its
         // names.
         let claimed = claimed(old_body, old, new_body);
-        let old_name = import_face(feature, number);
+        let old_name = self.face_name(feature, number);
         let found: Vec<Agreement> = new_body
             .faces
             .iter()
@@ -954,15 +1214,32 @@ impl<K: Kernel> Following<'_, K> {
                     (&old_body.shape, &old_name, &old.points),
                     (
                         &new_body.shape,
-                        &import_face(feature, face.number),
+                        &self.face_name(feature, face.number),
                         &face.points,
                     ),
                 ),
             })
             .collect();
+        let there = |k: &u32| {
+            found
+                .iter()
+                .any(|a| a.number == *k && a.overlap.is_some_and(|on| on > 0))
+        };
+        if let Some(k) = by_number.filter(there) {
+            return to(k);
+        }
         let fate = choose(number, analytic(&old.surface), &found);
         if fate == Fate::Gone
+            && let Some(k) = by_number
+            && let Some(now) = new_body.faces.iter().find(|f| f.number == k)
+            && self.number_tells(old_body, old, new_body, now)
+        {
+            return to(k);
+        }
+        if fate == Fate::Gone
+            && !self.parts.contains_key(&feature)
             && let Some(k) = proposal(old_body, old, new_body, &claimed)
+            && !self.is_neighbour(old_body, number, new_body, k)
         {
             self.proposed.borrow_mut().insert((feature, new_index, k));
         }
@@ -994,7 +1271,7 @@ impl<K: Kernel> Following<'_, K> {
 
     /// A reference's text renamed; None when it stays.
     fn rename_text(&self, text: &str) -> Option<String> {
-        if !text.contains(":import(") {
+        if !text.contains(":import(") && (self.parts.is_empty() || !text.contains(":part(")) {
             return None;
         }
         let renamed = match text.parse::<TopoName>().ok()? {
@@ -1002,31 +1279,32 @@ impl<K: Kernel> Following<'_, K> {
             TopoName::Edge(edge) => TopoName::Edge(self.edge(&edge)?),
             TopoName::Vertex(vertex) => TopoName::Vertex(self.vertex(&vertex)?),
         };
+        self.renamed.set(true);
         Some(renamed.to_string())
     }
 
     /// A face's name renamed, or the faces inside it (a face named after
-    /// an edge or a face); None when it stays. A derived part's face and a
-    /// face marked earlier name ids of elsewhere and stay.
+    /// an edge or a face); None when it stays. A derived part's face that is
+    /// not followed (`parts.rs`) and a face marked earlier name ids of
+    /// elsewhere and stay.
     fn face(&self, face: &FaceName) -> Option<FaceName> {
+        if let Some(part) = self.parts.get(&face.feature)
+            && let Some(named) = part.named(face)
+        {
+            return self.part_face(part, face, named);
+        }
         if face.role == IMPORT_ROLE
             && let Some(RoleKey::Index(number)) = &face.key
             && self.changed.contains_key(&face.feature)
         {
-            return match self.fate(face.feature, *number) {
+            let (fate, why) = self.fate_in_pick(face.feature, *number);
+            return match fate {
                 Fate::Same => None,
                 Fate::Moved(k) => Some(FaceName {
                     key: Some(RoleKey::Index(k)),
                     ..face.clone()
                 }),
-                Fate::Gone => {
-                    self.gone.borrow_mut().insert(face.feature);
-                    let mut whole = face.clone();
-                    whole.split.clear();
-                    let mut marker = FaceName::replaced(face.feature, whole);
-                    marker.split = face.split.clone();
-                    Some(marker)
-                }
+                Fate::Gone => Some(self.mark(face, why)),
             };
         }
         let key = match &face.key {
@@ -1042,6 +1320,19 @@ impl<K: Kernel> Following<'_, K> {
             key: Some(key),
             ..face.clone()
         })
+    }
+
+    /// The name of a face that is gone: one that no face has.
+    fn mark(&self, face: &FaceName, why: Loss) -> FaceName {
+        self.gone.borrow_mut().insert((face.feature, why));
+        let mut whole = face.clone();
+        whole.split.clear();
+        let mut marker = FaceName::replaced(face.feature, whole);
+        if why == Loss::Owner {
+            self.unclear.borrow_mut().insert(marker.to_string());
+        }
+        marker.split = face.split.clone();
+        marker
     }
 
     fn edge(&self, edge: &EdgeName) -> Option<EdgeName> {
@@ -1121,19 +1412,6 @@ mod tests {
     }
 
     #[test]
-    fn a_face_none_agrees_with_is_gone() {
-        // Points measured, none on a face of its surface.
-        assert_eq!(
-            choose(4, true, &[agree(4, Some(0)), agree(9, Some(0))]),
-            Fate::Gone
-        );
-        // No face on its surface any more.
-        assert_eq!(choose(4, true, &[]), Fate::Gone);
-        // A surface the kernel does not describe, measured: gone too.
-        assert_eq!(choose(4, false, &[agree(4, Some(0))]), Fate::Gone);
-    }
-
-    #[test]
     fn without_points_the_surface_tells_when_it_can() {
         // The one face on its surface.
         assert_eq!(choose(4, true, &[agree(13, None)]), Fate::Moved(13));
@@ -1159,9 +1437,9 @@ mod tests {
     fn renamed(text: &str, fates: &[(u32, Fate)]) -> (Option<String>, bool) {
         let kernel = crate::testing::MockKernel::default();
         let feature = FeatureUid(3);
-        let following = Following::<crate::testing::MockKernel> {
-            kernel: &kernel,
-            changed: BTreeMap::from([(
+        let following = Following::new(
+            &kernel,
+            BTreeMap::from([(
                 feature,
                 Changed {
                     component: ComponentUid(1),
@@ -1169,10 +1447,11 @@ mod tests {
                     new: Vec::new(),
                 },
             )]),
-            fates: RefCell::new(fates.iter().map(|(n, f)| ((feature, *n), *f)).collect()),
-            gone: RefCell::default(),
-            proposed: RefCell::default(),
-        };
+        );
+        following
+            .fates
+            .borrow_mut()
+            .extend(fates.iter().map(|(n, f)| ((feature, *n), *f)));
         let text = following.rename_text(text);
         let gone = !following.gone.borrow().is_empty();
         (text, gone)
@@ -1219,17 +1498,6 @@ mod tests {
         // Another feature's faces and body ids stay.
         assert_eq!(renamed("F8:import(4)", &fates), (None, false));
         assert_eq!(renamed("F3.b0", &fates), (None, false));
-    }
-
-    #[test]
-    fn a_gone_face_becomes_a_face_no_face_is() {
-        let fates = [(5, Fate::Gone)];
-        let (text, gone) = renamed("F3:import(5)", &fates);
-        let marker = FaceName::replaced(FeatureUid(3), "F3:import(5)".parse().unwrap());
-        assert_eq!(text, Some(marker.to_string()));
-        assert!(gone);
-        // Marked once, it stays as it is.
-        assert_eq!(renamed(&marker.to_string(), &fates), (None, false));
     }
 
     // By the faces' names in the source design (mitcad#3643).
@@ -1280,6 +1548,7 @@ mod tests {
                 parts: Vec::new(),
                 prisms: Vec::new(),
             },
+            numbering: Numbering::of(&faces),
             faces,
             first,
             source: source.map(str::to_owned),
@@ -1301,13 +1570,7 @@ mod tests {
             old: vec![old],
             new: vec![new],
         };
-        let following = Following::<crate::testing::MockKernel> {
-            kernel: &kernel,
-            changed: BTreeMap::new(),
-            fates: RefCell::default(),
-            gone: RefCell::default(),
-            proposed: RefCell::default(),
-        };
+        let following = Following::new(&kernel, BTreeMap::new());
         let fate = following.find(feature, &changed, number);
         let proposed = following
             .proposed

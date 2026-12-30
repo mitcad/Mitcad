@@ -21,7 +21,6 @@
 #      the rail's height: three tenons in the middles z = 8, 20 and 32,
 #      each with its mortise in the post, previewed and made: 3 8 6 25 =
 #      3600 mm3 of tenons, 3 8.2 6.2 15.1 = 2303.052 mm3 of mortises.
-# The Windows counterpart is tools/ui-windows-mortise-tenon-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mortise-tenon-test.sh [screenshot.png]

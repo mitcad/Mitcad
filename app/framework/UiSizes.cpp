@@ -12,6 +12,7 @@ namespace {
 
 constexpr const char* kTextKey = "appearance/textSize";
 constexpr const char* kIconKey = "appearance/iconSize";
+constexpr const char* kPanelIconKey = "appearance/commandPanelIconSize"; // mitcad#7665; no key: none chosen
 constexpr const char* kFontKey = "appearance/fontFamily";
 
 bool isUiSize(int percent) {
@@ -37,10 +38,20 @@ int uiSizeFromValue(const QVariant& value) {
   return ok && isUiSize(percent) ? percent : kDefaultUiSize;
 }
 
+int panelIconSizeFromValue(const QVariant& value) {
+  bool ok = false;
+  const int percent = value.toInt(&ok);
+  return ok && isUiSize(percent) ? percent : kPanelIconSizeUnset;
+}
+
 int savedTextSize(const QSettings& settings) { return uiSizeFromValue(settings.value(QLatin1String(kTextKey))); }
 int savedTextSize() { return savedTextSize(QSettings()); }
 int savedIconSize(const QSettings& settings) { return uiSizeFromValue(settings.value(QLatin1String(kIconKey))); }
 int savedIconSize() { return savedIconSize(QSettings()); }
+int savedPanelIconSize(const QSettings& settings) {
+  return panelIconSizeFromValue(settings.value(QLatin1String(kPanelIconKey)));
+}
+int savedPanelIconSize() { return savedPanelIconSize(QSettings()); }
 
 QString savedFontFamily(const QSettings& settings) {
   return settings.value(QLatin1String(kFontKey)).toString().trimmed();
@@ -56,6 +67,21 @@ bool saveIconSize(QSettings& settings, int percent) { return saveSize(settings, 
 bool saveIconSize(int percent) {
   QSettings settings;
   return saveIconSize(settings, percent);
+}
+bool savePanelIconSize(QSettings& settings, int percent) {
+  if (savedPanelIconSize(settings) == percent || (percent != kPanelIconSizeUnset && !isUiSize(percent))) {
+    return false;
+  }
+  if (percent == kPanelIconSizeUnset) {
+    settings.remove(QLatin1String(kPanelIconKey));
+  } else {
+    settings.setValue(QLatin1String(kPanelIconKey), percent);
+  }
+  return true;
+}
+bool savePanelIconSize(int percent) {
+  QSettings settings;
+  return savePanelIconSize(settings, percent);
 }
 
 bool saveFontFamily(QSettings& settings, const QString& family) {
@@ -75,13 +101,16 @@ bool saveFontFamily(const QString& family) {
   return saveFontFamily(settings, family);
 }
 
-TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QString& family) {
+TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QString& family,
+                                     int panelPercent) {
   TextAndIconSize sizes;
   sizes.textPercent = isUiSize(textPercent) ? textPercent : kDefaultUiSize;
   sizes.iconPercent = isUiSize(iconPercent) ? iconPercent : kDefaultUiSize;
+  sizes.panelIconPercent = isUiSize(panelPercent) ? panelPercent : kPanelIconSizeUnset;
   sizes.family = family.trimmed();
   ui_sizes_detail::textPercent = sizes.textPercent;
   ui_sizes_detail::iconPercent = sizes.iconPercent;
+  ui_sizes_detail::panelIconPercent = sizes.panelIconPercent;
 
   QFont font = QApplication::font();
   ui_sizes_detail::platformPointSize = font.pointSizeF() > 0.0 ? font.pointSizeF() : 0.0;
@@ -141,7 +170,8 @@ SystemTextSize applySystemTextSize() {
 
 TextAndIconSize applyTextAndIconSize() {
   const QSettings settings;
-  return applyTextAndIconSize(savedTextSize(settings), savedIconSize(settings), savedFontFamily(settings));
+  return applyTextAndIconSize(savedTextSize(settings), savedIconSize(settings), savedFontFamily(settings),
+                              savedPanelIconSize(settings));
 }
 
 QString textAndIconSizeDescription(const TextAndIconSize& sizes) {
@@ -149,10 +179,13 @@ QString textAndIconSizeDescription(const TextAndIconSize& sizes) {
   if (!sizes.family.isEmpty()) {
     font = sizes.familyInstalled ? sizes.family : QStringLiteral("%1 (not installed; the system's)").arg(sizes.family);
   }
-  return QStringLiteral("Text size %1%, Icon size %2%, Font %3")
-      .arg(sizes.textPercent)
-      .arg(sizes.iconPercent)
-      .arg(font);
+  const QString text = QStringLiteral("Text size %1%, Icon size %2%, Font %3")
+                           .arg(sizes.textPercent)
+                           .arg(sizes.iconPercent)
+                           .arg(font);
+  return sizes.panelIconPercent == kPanelIconSizeUnset
+             ? text
+             : text + QStringLiteral(", Command panel icon size %1%").arg(sizes.panelIconPercent);
 }
 
 QString applicationFontDescription() {

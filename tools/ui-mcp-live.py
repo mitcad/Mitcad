@@ -21,6 +21,8 @@ bridge:
   - ui_screenshot of the view and of the window: PNGs under the limit;
   - ui_command Clean Up Stale Projections (its preview and warning), then
     Finish Sketch;
+  - an array of two set_parameter commands: one rebuild, one undo step
+    (mitcad#7909);
   - document_save to the design's own path;
   - ui_log: the commands' lines, and since a sequence number;
   - ui_guide (mitcad#2012): a tutorial's guide steps shown to the user, a
@@ -504,9 +506,9 @@ def run_flow(bridge, design, say=print):
     row = bridge.tool("model_reference", {"query": "faces"})
     check("| `faces` |" in row["text"] and row["permitted"], "model_reference's row of faces: " + repr(row))
     document = bridge.tool("document_list", {})["documents"][0]["document"]
-    unknown = bridge.tool("model_query", {"document": document, "query": {"query": "bbox"}}, error=True)
-    check("unknown query bbox" in unknown["error"] and "bodies" in unknown["error"],
-          "An unknown query does not list the queries: " + repr(unknown))
+    unknown = bridge.tool("model_query", {"document": document, "query": {"query": "body_box"}}, error=True)
+    check("unknown query body_box" in unknown["error"] and "bodies" in unknown["error"],
+          "An unknown query does not name the nearest ones: " + repr(unknown))
     # The commands an agent may run, and the nearest ids to an unknown one,
     # in a text that names no file (mitcad#1269).
     listed = bridge.tool("ui_command", {"document": document, "search": "stale projections"})
@@ -655,6 +657,28 @@ def run_flow(bridge, design, say=print):
         "cmd": "create_appearance", "id": "wood", "texture": {"path": "/etc/wood.png"}}}, error=True)
     check("/etc/wood.png" in refused["error"], "create_appearance by path: " + repr(refused))
     say("ok   create_appearance without a file ran, a texture by path was refused")
+
+    # Two of the block's sizes in one array: one rebuild, after the last, one
+    # undo step (mitcad#7909).
+    def sizes():
+        rows = bridge.tool("model_query", {"document": document, "query": {"query": "parameters"}})["result"]
+        return {row["name"]: row["value"] for row in rows}
+    known = sizes()
+    width = next(name for name, value in known.items() if value == 40)
+    height = next(name for name, value in known.items() if value == 20)
+    changed = bridge.tool("model_command", {"document": document, "command": [
+        {"cmd": "set_parameter", "name": width, "value": 45}, {"cmd": "set_parameter", "name": height, "value": 25}]})
+    results = changed["results"]
+    check([width in results[0]["changed"], height in results[1]["changed"]] == [True, True],
+          "The entries' changed parameters: " + repr(results)[:2000])
+    check(results[0]["recomputed"] == 0 and results[1]["recomputed"] > 0,
+          "The array of sizes did not rebuild once, after its last entry: " + repr(results)[:2000])
+    check(sizes()[width] == 45 and sizes()[height] == 25, "The array's sizes: " + repr(sizes()))
+    undo = bridge.tool("ui_state", {})["undo"]
+    check(undo == f"Change {height} (agent)", "The array's undo text: " + repr(undo))
+    bridge.tool("model_command", {"document": document, "command": {"cmd": "undo"}})
+    check(sizes() == known, "One undo did not take the array of sizes back: " + repr(sizes()))
+    say("ok   an array of two sizes rebuilt once and is one undo step")
 
     written = os.stat(design).st_mtime_ns
     time.sleep(0.05)

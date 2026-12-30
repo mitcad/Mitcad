@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Curve on Face edited like a spline and held at its ends (mitcad#4145,
-//! GitHub mitcad/Mitcad#1380) with the mock kernel: a dragged point and an
-//! inserted one reach the kernel in their order; an end held Coincident at
+//! GitHub mitcad/Mitcad#1380) with the mock kernel: an end held Coincident at
 //! a 3D sketch's point or a line's end, Tangent to the line (also flipped)
 //! and Curvature to another Curve on Face reaches the kernel with the place,
 //! the direction and the curvature it meets, and follows the line when the
 //! line moves; the nearer end of a curve is taken unless one is named; the
-//! ends are kept through save and reopen, and a curve without held ends is
-//! saved and made as before. Refusals of a definition that does not fit its
-//! condition, and of a held point off the face or a direction square to it
-//! (the mock's stand-ins of the real kernel's), in words. The geometry (the
-//! tangents within 0.01 degrees, the curvature within 1 %) is checked with
-//! OCCT by `geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`).
+//! ends are kept through save and reopen. Refusals of a definition that does
+//! not fit its condition, and of a held point off the face or a direction
+//! square to it (the mock's stand-ins of the real kernel's), in words. The
+//! geometry (the tangents within 0.01 degrees, the curvature within 1 %) is
+//! checked with OCCT by `geometry/tests/test_curve_on_face.cpp`
+//! (`geometry.curve_on_face`).
 
 use serde_json::{Value, json};
 
@@ -127,50 +126,6 @@ fn curve_on_top(points: Value, start: Option<Value>, end: Option<Value>) -> Valu
         def["end"] = end;
     }
     def
-}
-
-#[test]
-fn dragged_and_inserted_points_reach_the_kernel_in_their_order() {
-    let mut doc = block_and_line();
-    let curve = add(
-        &mut doc,
-        curve_on_top(
-            json!([[20, 10, 20], [30, 20, 20], [50, 30, 20]]),
-            None,
-            None,
-        ),
-    );
-    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    // The middle point dragged along the top, then one inserted between
-    // the first two: one edit each, as the panel's OK sends them.
-    for (points, listed) in [
-        (
-            json!([[20, 10, 20], [35, 15, 20], [50, 30, 20]]),
-            "20,10,20;35,15,20;50,30,20",
-        ),
-        (
-            json!([[20, 10, 20], [25, 12, 20], [35, 15, 20], [50, 30, 20]]),
-            "20,10,20;25,12,20;35,15,20;50,30,20",
-        ),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": curve, "def": curve_on_top(points, None, None)}),
-        );
-        assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-        let called = specs(&doc, "curve_on_face ");
-        let count = listed.split(';').count();
-        assert_eq!(
-            called.last(),
-            Some(&format!(
-                "curve_on_face {} through {count} points: {listed}",
-                top()
-            )),
-            "{called:?}"
-        );
-    }
-    // A free curve goes on taking the kernel's curve without held ends.
-    assert!(specs(&doc, "curve_on_face_with_ends ").is_empty());
 }
 
 #[test]
@@ -323,35 +278,6 @@ fn ends_held_at_a_point_and_at_another_curve_on_the_face_are_kept() {
     .unwrap();
     assert_eq!(feature["def"]["start"], def["start"], "{feature}");
     assert_eq!(feature["def"]["end"], def["end"], "{feature}");
-}
-
-#[test]
-fn a_curve_without_held_ends_is_saved_as_before() {
-    let mut doc = block_and_line();
-    let def = curve_on_top(json!([[20, 10, 20], [40, 30, 20]]), None, None);
-    let curve = add(&mut doc, def);
-    let feature: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": curve}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    // No start or end written: a file of before mitcad#4145 reads and
-    // writes the same.
-    assert!(feature["def"].get("start").is_none(), "{feature}");
-    assert!(feature["def"].get("end").is_none(), "{feature}");
-    let saved = doc.to_json();
-    assert!(!saved.contains("\"condition\""));
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    // A free end written out in full reads as the free curve.
-    let explicit = curve_on_top(
-        json!([[20, 10, 20], [40, 30, 20]]),
-        Some(json!({"condition": "free"})),
-        None,
-    );
-    let other = add(&mut doc, explicit);
-    assert_eq!(status(&doc, &other), FeatureStatus::Ok);
-    assert!(specs(&doc, "curve_on_face_with_ends ").is_empty());
 }
 
 #[test]

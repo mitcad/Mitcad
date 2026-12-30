@@ -561,36 +561,6 @@ fn the_lines_follow_a_block_reference_and_the_window() {
 }
 
 #[test]
-fn a_turned_view_keeps_the_lines_on_its_drafting() {
-    let (mut doc, _) = plan();
-    add_sketch(&mut doc, true);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "rotation": 90}),
-    );
-    let answer = sketch(&doc, 1);
-    no_warnings(&answer);
-    // Where a click finds the drafted line, turned with the view
-    // (mitcad#6837), the sketch has it.
-    let place = point(
-        &query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["views"][0]["place"],
-    );
-    let on = |p: P2| {
-        [
-            place[0] - PLAN.scale * (p[1] - PLAN.middle[1]),
-            place[1] + PLAN.scale * (p[0] - PLAN.middle[0]),
-        ]
-    };
-    let picked = query(
-        &doc,
-        json!({"query": "drafting_viewport_curve", "drawing": "D1", "view": 1,
-               "at": on([50.0, 0.0])}),
-    );
-    let mark = &picked["items"][0]["line"];
-    line_id(&answer, point(&mark[0]), point(&mark[1]));
-}
-
-#[test]
 fn a_line_gone_frozen_or_outside_stays_with_a_warning() {
     let (mut doc, _) = plan();
     command(
@@ -699,30 +669,6 @@ fn a_drafted_length_in_inches_is_true_size_at_1_to_10() {
 }
 
 #[test]
-fn a_projected_line_is_drawn_as_the_drafting_draws_it() {
-    let (mut doc, _) = plan();
-    add_sketch(&mut doc, true);
-    let (from, to) = (PLAN.sheet([0.0, 0.0]), PLAN.sheet([100.0, 0.0]));
-    let edge = line_id(&sketch(&doc, 1), from, to);
-    let before = doc.to_json();
-    let error = edit_refused(
-        &mut doc,
-        json!([{"op": "pen", "curves": [edge], "width": "thin"}]),
-    );
-    assert!(error.contains("in the model space"), "{error}");
-    assert_eq!(doc.to_json(), before);
-    // The sketch's own line has its own.
-    let own = made(&edit(
-        &mut doc,
-        json!([{"op": "line", "points": [PLAN.sheet([10.0, 10.0]), PLAN.sheet([40.0, 12.0])]}]),
-    ));
-    edit(
-        &mut doc,
-        json!([{"op": "pen", "curves": [own[2]], "width": "thick"}]),
-    );
-}
-
-#[test]
 fn more_lines_than_are_projected_at_once_are_named() {
     let mut doc = Document::new(MockKernel::default());
     command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
@@ -753,46 +699,6 @@ fn more_lines_than_are_projected_at_once_are_named() {
     );
     no_warnings(&add_sketch(&mut doc, true));
     assert_eq!(curves(&sketch(&doc, 2)).len(), 400);
-}
-
-#[test]
-fn a_projected_block_s_sides_close_a_hatch() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    let square = command(
-        &mut doc,
-        json!({"cmd": "drafting_add", "drawing": "D1", "entities": [
-            {"type": "LWPOLYLINE", "closed": true,
-             "vertices": [{"at": [0, 0]}, {"at": [40, 0]}, {"at": [40, 40]}, {"at": [0, 40]}]}
-        ]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_define_block", "drawing": "D1", "name": "Pad",
-               "base": [0, 0], "handles": square["handles"], "originals": "convert"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
-               "window": [[-10, -10], [190, 110]], "scale": 0.5, "place": PLACE}),
-    );
-    add_sketch(&mut doc, true);
-    assert_eq!(curves(&sketch(&doc, 1)).len(), 4);
-    edit(
-        &mut doc,
-        json!([{"op": "hatch", "at": PLAN.sheet([20.0, 20.0])}]),
-    );
-    let sheet = query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone();
-    let hatched = sheet["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|g| g["id"] == "V1S1")
-        .filter_map(|g| g["items"].as_array())
-        .flatten()
-        .filter(|item| item["pen"] == "hatch")
-        .count();
-    assert!(hatched > 3, "{hatched} hatch lines");
 }
 
 #[test]

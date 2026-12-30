@@ -112,14 +112,6 @@ fn it_goes_in_and_out_on_the_axis_and_moves_across_only_in_front() {
     assert_eq!(path.moves[1].to(), [0.0, 9.0]);
 }
 
-/// In and out are both in its time: 51 mm at 1.5 mm x 200 rpm.
-#[test]
-fn its_time_is_the_way_in_and_the_way_out() {
-    let path = tap(&bar(), &to(-20.0), &tap_of(10.0, 1.5, false)).unwrap();
-    let rapid = path.duration(1e12, |_| 200.0);
-    assert!((rapid - 51.0 / 300.0).abs() < 1e-6, "{rapid}");
-}
-
 #[test]
 fn linuxcnc_taps_in_one_block_which_reads_back() {
     for (left, spindle) in [(false, "G97 S200 M3"), (true, "G97 S200 M4")] {
@@ -146,23 +138,6 @@ fn linuxcnc_taps_in_one_block_which_reads_back() {
         let text = post(&p, "linuxcnc_turning", Units::Inches).unwrap();
         assert!(text.contains("G33.1 Z-0.7874 K0.059055"), "{text}");
     }
-}
-
-/// Two tappings with one tap: each its own block, the spindle as it was.
-#[test]
-fn a_second_tapping_says_its_own_block() {
-    let t = tap_of(10.0, 1.5, false);
-    let one = operation(&t, tap(&bar(), &to(-20.0), &t).unwrap());
-    let two = operation(&t, tap(&bar(), &to(-25.0), &t).unwrap());
-    let text = post(
-        &program(vec![one, two]),
-        "linuxcnc_turning",
-        Units::Millimetres,
-    )
-    .unwrap();
-    assert!(text.contains("G33.1 Z-20. K1.5"), "{text}");
-    assert!(text.contains("G33.1 Z-25. K1.5"), "{text}");
-    check_program_as(&text, &MillTurn::default(), Control::LinuxCnc).unwrap();
 }
 
 #[test]

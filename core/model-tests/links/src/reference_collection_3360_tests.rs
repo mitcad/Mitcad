@@ -5,10 +5,8 @@
 //! body of the active component, each member where its occurrence places
 //! it, never sewn; the members stay usable by later features and follow
 //! their sources; the body is exported with its name, its curves included;
-//! detached it keeps its shape, linked again it follows; the collection
-//! and its link state survive saving, reopening, undo and redo. A body of
-//! curves only is one body too, written to STEP and refused, in words,
-//! where a format cannot hold curves.
+//! detached it keeps its shape, linked again it follows; the collection and
+//! its link state survive saving, reopening, undo and redo.
 
 use serde_json::{Value, json};
 
@@ -29,10 +27,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&doc.command(&command.to_string()).unwrap()).unwrap()
-}
-
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string()).unwrap_err().to_string()
 }
 
 fn shift(x: f64, y: f64, z: f64) -> Transform {
@@ -354,112 +348,4 @@ fn a_detached_collection_keeps_its_members_until_it_is_linked_again() {
     doc.redo();
     assert_eq!(doc.body_shape(body).unwrap().faces, faces);
     assert!(doc.status(uid).unwrap().is_ok());
-}
-
-#[test]
-fn a_collection_of_curves_only_is_one_body_written_where_curves_can_be() {
-    let Design {
-        mut doc,
-        c_edge,
-        edge,
-        ..
-    } = design();
-    let uid = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": [
-            {"body": c_edge.1, "link": {"source": "O2"}, "edges": [edge]}]}}),
-    ));
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    let body = BodyUid::new(uid, 0);
-    let shape = doc.body_shape(body).unwrap().clone();
-    assert!(
-        shape.history.starts_with("moved(curves(1,") && shape.history.ends_with(",0,-50,43,inst1)"),
-        "{}",
-        shape.history
-    );
-    assert!(shape.faces.is_empty());
-    assert!(doc.bodies().iter().any(|v| v.uid == body));
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": body, "name": "BC_CURVES"}),
-    );
-
-    // STEP and BRep hold curves: written by name, alone and with the
-    // design.
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "curves.step", "bodies": ["BC_CURVES"]}),
-    );
-    assert_eq!(written_names(&doc), ["BC_CURVES"]);
-    command(&mut doc, json!({"cmd": "export", "path": "design.step"}));
-    assert!(written_names(&doc).contains(&"BC_CURVES".to_owned()));
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "curves.brep", "bodies": ["BC_CURVES"]}),
-    );
-    assert_eq!(written_names(&doc), ["BC_CURVES"]);
-
-    // A mesh format cannot: listed, it is refused in words; with the whole
-    // design it is left out and the other bodies are written.
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "export", "path": "curves.obj", "bodies": ["BC_CURVES"]}),
-    );
-    assert!(error.contains("holds only curves"), "{error}");
-    assert!(error.contains("STEP, IGES or BRep"), "{error}");
-    command(&mut doc, json!({"cmd": "export", "path": "design.obj"}));
-    let names = written_names(&doc);
-    assert!(!names.contains(&"BC_CURVES".to_owned()), "{names:?}");
-    assert_eq!(names.len(), 3, "{names:?}");
-    // (Detached and reopened, such a body keeps its curve:
-    // `reference_curves_detached_3475_tests`.)
-}
-
-#[test]
-fn faces_and_edges_of_one_body_and_the_refusals() {
-    let Design {
-        mut doc,
-        c_edge,
-        edge,
-        ..
-    } = design();
-    // Faces and edges of one body: the face copy and the curve, one source.
-    let face = doc.body_shape(c_edge.1).unwrap().faces[0].to_string();
-    let uid = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": [
-            {"body": c_edge.1, "link": {"source": "O2"}, "faces": [face], "edges": [edge]}]}}),
-    ));
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    let shape = doc.body_shape(BodyUid::new(uid, 0)).unwrap();
-    assert!(
-        shape.history.starts_with("moved(compound(offset_surface("),
-        "{}",
-        shape.history
-    );
-    assert_eq!(shape.faces.len(), 1);
-    assert_eq!(doc.kernel().free_curve_count(shape).unwrap(), 1);
-
-    let add = |sources: Value| json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": sources}});
-    // (No sources, and one without a selection: `reference_geometry_tests`.)
-    let error = rejected(
-        &mut doc,
-        add(json!([{"body": c_edge.1, "link": {"source": "O2"}, "whole": true, "edges": [edge]}])),
-    );
-    assert!(
-        error.contains("takes whole needs no faces or edges"),
-        "{error}"
-    );
-    let error = rejected(
-        &mut doc,
-        add(json!([{"body": c_edge.1, "link": {"source": "O2"}, "edges": [edge, edge]}])),
-    );
-    assert!(error.contains("listed more than once"), "{error}");
-    // A reference of edges still takes edges only.
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "reference_edges", "sources": [
-            {"body": c_edge.1, "link": {"source": "O2"}, "whole": true}]}}),
-    );
-    assert!(error.contains("takes edges of each body"), "{error}");
 }

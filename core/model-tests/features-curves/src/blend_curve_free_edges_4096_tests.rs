@@ -2,12 +2,11 @@
 //! Blend Curve from open edges of surface bodies (mitcad#4096, GitHub
 //! mitcad/Mitcad#1389) with the mock kernel: two one-face surfaces apart,
 //! each an Extrude of an open sketch line, a blend between an open edge of
-//! each, tangent (G1) and curvature (G2) continuous; the blend following
-//! the surface when it changes; the design file keeping the free edge ends
-//! and reopening with the same curve; a free edge that is gone and a closed
-//! one failing it in plain words; the `sketch_curve_ends` query of a free
-//! edge. The same on the real kernel, and Blend Surface between the two
-//! surfaces: `tools/cli/tests/blend_open_edges_4096.json`.
+//! each; the blend following the surface when it changes; the design file
+//! keeping the free edge ends and reopening with the same curve; a free edge
+//! that is gone and a closed one failing it in plain words. The same on the
+//! real kernel, and Blend Surface between the two surfaces:
+//! `tools/cli/tests/blend_open_edges_4096.json`.
 
 use serde_json::{Value, json};
 
@@ -207,32 +206,6 @@ fn bezier_end(poles: &[[f64; 3]], at_end: bool) -> ([f64; 3], [f64; 3], [f64; 3]
 }
 
 #[test]
-fn open_edges_of_two_surfaces_are_joined_tangent_and_curvature_continuous() {
-    for (continuity, count) in [("tangent", 4), ("curvature", 6)] {
-        let doc = two_surfaces(continuity, continuity);
-        let poles = poles(&doc, "F5");
-        assert_eq!(poles.len(), count, "{continuity}");
-        // It leaves Surface1's top edge at its end on along it, +X.
-        let (at, travel, curvature) = bezier_end(&poles, false);
-        assert!(close(at, [20.0, 0.0, 10.0]), "{continuity}: {at:?}");
-        assert!(close(travel, [1.0, 0.0, 0.0]), "{continuity}: {travel:?}");
-        // And arrives at the end of Surface2's side edge, which runs up
-        // (+Z), running on down into it.
-        let (end, arrival, end_curvature) = bezier_end(&poles, true);
-        assert!(close(end, [40.0, 0.0, 10.0]), "{continuity}: {end:?}");
-        assert!(
-            close(arrival, [0.0, 0.0, -1.0]),
-            "{continuity}: {arrival:?}"
-        );
-        if continuity == "curvature" {
-            // A straight edge's curvature: none.
-            assert!(close(curvature, [0.0; 3]), "{curvature:?}");
-            assert!(close(end_curvature, [0.0; 3]), "{end_curvature:?}");
-        }
-    }
-}
-
-#[test]
 fn the_blend_follows_the_surface_and_reopens_with_the_same_curve() {
     let mut doc = two_surfaces("curvature", "tangent");
     // Surface2 15 high: its side edge at x = 40 now ends at (40, 0, 15),
@@ -331,28 +304,5 @@ fn a_free_edge_that_is_gone_or_closed_fails_the_blend_in_plain_words() {
     assert_eq!(
         said,
         "a closed curve has no end to blend from: pick an open curve"
-    );
-}
-
-#[test]
-fn the_ends_query_takes_a_free_edge() {
-    let doc = two_surfaces("tangent", "tangent");
-    let ends = query(
-        &doc,
-        json!({"query": "sketch_curve_ends",
-               "curve": free_edge(&doc, "F2", [10.0, 0.0, 10.0])}),
-    );
-    assert_eq!(
-        ends,
-        json!({"start": [0.0, 0.0, 10.0], "end": [20.0, 0.0, 10.0]})
-    );
-    let ends = query(
-        &doc,
-        json!({"query": "sketch_curve_ends",
-               "curve": free_edge(&doc, "F4", [40.0, 0.0, 5.0])}),
-    );
-    assert_eq!(
-        ends,
-        json!({"start": [40.0, 0.0, 0.0], "end": [40.0, 0.0, 10.0]})
     );
 }

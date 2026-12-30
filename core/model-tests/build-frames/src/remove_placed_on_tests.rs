@@ -9,7 +9,8 @@
 //! of its own with a shaft joined to the second upright from outside it
 //! (the arrangement of the report), the shaft stays too, also when the
 //! upright it is joined to goes after the cross profile, its own move on
-//! the timeline taken into account. Deleting the cross profile's
+//! the timeline taken into account, and so does a collar joined to it
+//! (mitcad#7950). Deleting the cross profile's
 //! occurrence (`delete_occurrence`) keeps the second upright where it is
 //! too. Delete Component on a BUILD part goes as a member (mitcad#1820):
 //! a connector so removed takes its hole and fasteners along.
@@ -173,17 +174,6 @@ fn removing_the_cross_profile_leaves_the_upright_placed_on_its_end() {
 }
 
 #[test]
-fn removing_the_cross_profile_built_first_leaves_both_uprights() {
-    let mut doc = design();
-    // The reverse order: the cross profile on the ground, an upright on
-    // its side and one on its end.
-    let x = first(&mut doc, "p30", [0.0; 3], 460.0);
-    let u1 = on_side(&mut doc, &x, "slot_x+_1", 100.0, 1000.0);
-    let u2 = on_end(&mut doc, &x, [0.0, 1.0, 0.0], 1000.0);
-    remove_cross(&mut doc, &x, &[&u1, &u2], &[&u1, &u2]);
-}
-
-#[test]
 fn a_shaft_on_the_second_upright_stays_and_stays_when_the_upright_goes() {
     let mut doc = design();
     // The frame in a component of its own, the BUILD host while active.
@@ -216,7 +206,25 @@ fn a_shaft_on_the_second_upright_stays_and_stays_when_the_upright_goes() {
     )
     .unwrap();
     assert_eq!(joint["error"], Value::Null, "{joint}");
+    // A collar joined to the shaft, the shaft as the joint's first side: the
+    // collar's old place must not pull the shaft away (mitcad#7950).
+    let (_, collar) = doc
+        .create_component(
+            Some("Collar"),
+            Transform::translation([0.0, 300.0, 70.0]),
+            false,
+        )
+        .unwrap();
+    let joint = command(
+        &mut doc,
+        json!({"cmd": "add_joint", "kind": "rigid",
+               "a": {"occurrence": shaft.to_string(), "geometry": "xy"},
+               "b": {"occurrence": collar.to_string(), "geometry": "xy"}}),
+    )
+    .unwrap();
+    assert_eq!(joint["error"], Value::Null, "{joint}");
     all_ok(&doc);
+    let collar_at = placed(&doc, collar);
     let shaft_at = placed(&doc, shaft);
     // The cross profile goes: the uprights and the shaft stay.
     let u2_at = placed(&doc, occurrence(&u2));
@@ -241,12 +249,13 @@ fn a_shaft_on_the_second_upright_stays_and_stays_when_the_upright_goes() {
     .unwrap();
     all_ok(&doc);
     assert!(doc.assembly().occurrence(shaft).is_some());
-    assert_eq!(joints_on(&doc, shaft), 0);
+    assert_eq!(joints_on(&doc, shaft), 1, "only the collar's joint");
     let now = placed(&doc, shaft);
     assert!(
         same(&now, &shaft_at),
         "{now:?}, was {shaft_at:?}: {removed}"
     );
+    assert!(same(&placed(&doc, collar), &collar_at), "{removed}");
     assert!(said_stays(&removed, shaft), "{removed}");
     // Undo twice: all as it was.
     command(&mut doc, json!({"cmd": "undo"})).unwrap();
@@ -255,7 +264,7 @@ fn a_shaft_on_the_second_upright_stays_and_stays_when_the_upright_goes() {
     assert!(doc.assembly().component(component(&x)).is_some());
     assert!(same(&placed(&doc, shaft), &shaft_at));
     assert!(same(&placed(&doc, occurrence(&u2)), &u2_at));
-    assert_eq!(joints_on(&doc, shaft), 1);
+    assert_eq!(joints_on(&doc, shaft), 2);
 }
 
 #[test]

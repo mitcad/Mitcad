@@ -13,10 +13,10 @@
 //! (P12, git) needs. Outside projects a design is a single file (version
 //! 2, the data inside).
 //!
-//! The display state (the Origin folder shown, Isolate) is per user and not
-//! versioned: in a project it goes to `.mitcad/local/display/<path in the
-//! project>.json` instead of the design file (`.gitignore` leaves out
-//! `.mitcad/local/`).
+//! What is hidden or shown is the design's and in its file (mitcad#7679),
+//! but for Isolate, which is per user and not versioned: in a project it
+//! goes to `.mitcad/local/display/<path in the project>.json` instead of the
+//! design file (`.gitignore` leaves out `.mitcad/local/`).
 //!
 //! The store is a trait ([`BlobStore`]) so that an older version can be read
 //! from elsewhere, e.g. a commit's tree (P12b). Stores keep and return the

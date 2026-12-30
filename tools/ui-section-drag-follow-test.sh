@@ -49,7 +49,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-section-drag-follow.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-section-drag-follow.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
@@ -340,9 +340,15 @@ follow() {
 }
 
 ui_start_display
-follow "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  follow "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   follow "Docked" --chrome=docked
 fi
-many_bodies
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  many_bodies
+fi
 ui_finish "UI Section Analysis follows a drag"

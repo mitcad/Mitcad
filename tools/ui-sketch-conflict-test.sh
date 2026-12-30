@@ -8,24 +8,21 @@
 # check-all sources: app/framework/MessageBand.cpp app/framework/MessageLog.cpp app/MainWindow.cpp
 # check-all sources: app/files/MainWindowLinks.cpp
 # A Sketch Fillet refused for conflicting constraints (mitcad#1566), the
-# shared input script tools/ui-scripts/sketch-conflict.mitcad-ui (also run
-# by tools/ui-windows-sketch-conflict-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/sketch-conflict.json): an upper line Equal to a
-# 15 mm lower line and a fixed line it meets only where both are extended;
-# Sketch Fillet R 2 at that corner (25 mm up to it) fails,
-# the panel says in one whole message, without ids, that the fillet can't
-# hold with another constraint of the sketch (the log names the Equal), and
-# the Equal's symbol and lines are painted in the view, in the
-# hover's colour while the pointer is over the message; Esc clears them.
-# The screenshot (sketch-conflict.png) shows the painting.
-# Then Replace (mitcad#2090), the shared input script
-# tools/ui-scripts/sketch-conflict-replace.mitcad-ui on
+# shared input script tools/ui-scripts/sketch-conflict.mitcad-ui on a design
+# that mitcad-cli makes (tools/ui-scripts/sketch-conflict.json): an upper line
+# Equal to a 15 mm lower line and a fixed line it meets only where both are
+# extended; Sketch Fillet R 2 at that corner (25 mm up to it) fails, the panel
+# says in one whole message, without ids, that the fillet can't hold with
+# another constraint of the sketch (the log names the Equal), and the Equal's
+# symbol and lines are painted in the view, in the hover's colour while the
+# pointer is over the message; Esc clears them. The screenshot
+# (sketch-conflict.png) shows the painting. Then Replace (mitcad#2090), the
+# shared input script tools/ui-scripts/sketch-conflict-replace.mitcad-ui on
 # tools/ui-scripts/sketch-conflict-replace.json: a constraint or dimension
-# refused for the one item that blocks it offers Replace, which swaps it
-# out in one undo step; Shift at the click or Shift+Enter does so at once;
-# no button when fixed geometry or several items block it; Esc takes it
-# away; an Undo before the press replaces nothing; a constraint key never
-# replaces at once.
+# refused for the one item that blocks it offers Replace, which swaps it out in
+# one undo step; Shift at the click or Shift+Enter does so at once; no button
+# when fixed geometry or several items block it; Esc takes it away; an Undo
+# before the press replaces nothing; a constraint key never replaces at once.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-conflict-test.sh
@@ -35,7 +32,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-conflict.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-conflict.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$WORK}
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-conflict.mitcad-ui

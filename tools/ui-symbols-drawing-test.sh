@@ -8,17 +8,14 @@
 # check-all sources: tools/ui-scripts/symbols-drawing.mitcad-ui tools/ui-scripts/symbols-drawing.json
 # check-all sources: tools/ui-scripts/symbols-drawing-look.mitcad-ui
 # The Symbol Library in a drawing (mitcad#6225) through the real UI, the shared input
-# script tools/ui-scripts/symbols-drawing.mitcad-ui (also run by
-# tools/ui-windows-symbols-drawing-test.ps1 and
-# tools/ui-macos-symbols-drawing-test.sh) on the design that mitcad-cli makes
-# (tools/ui-scripts/symbols-drawing.json), in the Floating and the Docked
-# layout, each with an empty My Library of its own:
-# on the Model tab and on a sheet Export as Symbol with
-# its base point clicked, Add Symbol's card, the command line's SY with the
-# quick search and a tag asked, Update from Library in the right-click menu,
-# and the Symbol Library window over the drawing.
-# My Library's files are there after the app has ended.
-# With MITCAD_TEST_LOOK_DIR the steps' pictures go there, and
+# script tools/ui-scripts/symbols-drawing.mitcad-ui on the design that
+# mitcad-cli makes (tools/ui-scripts/symbols-drawing.json), in the Floating
+# and the Docked layout, each with an empty My Library of its own: on the
+# Model tab and on a sheet Export as Symbol with its base point clicked, Add
+# Symbol's card, the command line's SY with the quick search and a tag asked,
+# Update from Library in the right-click menu, and the Symbol Library window
+# over the drawing. My Library's files are there after the app has ended. With
+# MITCAD_TEST_LOOK_DIR the steps' pictures go there, and
 # tools/ui-scripts/symbols-drawing-look.mitcad-ui adds the dark theme's (Qt's
 # GTK platform theme: the generic one has no dark scheme).
 #

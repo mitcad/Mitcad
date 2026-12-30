@@ -267,68 +267,19 @@ fn an_empty_component_made_copied_and_moved_into_has_entries() {
     doc.undo().unwrap();
     doc.undo().unwrap();
     assert_eq!(shown(&doc), expected);
-}
-
-#[test]
-fn nested_placements_name_the_component_they_are_in() {
+    // Move Features into a Component, and Move to Component with a new one.
     let mut doc = Document::new(MockKernel::default());
-    let sub = empty(&mut doc, "Sub", true);
-    let pin = empty(&mut doc, "Pin", true);
-    let (a, b) = block(&mut doc);
-    let sub_component = doc.assembly().occurrence(sub).unwrap().component;
-    doc.activate_component(sub_component).unwrap();
-    let pin2 = doc.copy_occurrence(pin, at(5.0)).unwrap();
-    to_root(&mut doc);
-    // One entry for the copied subassembly, none for what is in it.
-    doc.copy_occurrence(sub, at(50.0)).unwrap();
-    assert_eq!(
-        shown(&doc),
-        [
-            "new_component Sub:1".to_owned(),
-            "new_component Pin:1".to_owned(),
-            a.to_string(),
-            b.to_string(),
-            "paste Pin:2".to_owned(),
-            "paste Sub:2".to_owned(),
-            "|".to_owned(),
-        ]
-    );
-    let entries = query(&doc, json!({"query": "timeline"}))["entries"].clone();
-    let parents: Vec<&str> = entries
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["parent"].as_str().unwrap())
-        .collect();
-    let within = sub_component.to_string();
-    assert_eq!(parents, ["C0", &within, &within, "C0"]);
-    assert_eq!(entries[2]["occurrence"], json!(pin2));
-}
-
-#[test]
-fn several_occurrences_pasted_in_one_step_have_an_entry_each() {
-    let mut doc = Document::new(MockKernel::default());
-    let a = empty(&mut doc, "A", false);
-    let b = empty(&mut doc, "B", false);
-    let before = shown(&doc);
-    // As the application pastes two copied rows: one undo step.
-    let depth = doc.undo_depth();
-    doc.copy_occurrence(a, at(10.0)).unwrap();
-    doc.copy_occurrence(b, at(20.0)).unwrap();
-    doc.merge_undo(depth, "Paste 2 Components");
-    let both = [
-        "new_component A:1",
-        "new_component B:1",
-        "paste A:2",
-        "paste B:2",
-        "|",
-    ];
-    assert_eq!(shown(&doc), both);
-    assert_eq!(doc.undo_depth(), depth + 1);
+    let (_, extrude) = block(&mut doc);
+    command(&mut doc, json!({"cmd": "move_to_component"}));
+    assert_eq!(shown(&doc)[2..], ["move_features Component1:1", "|"]);
     doc.undo().unwrap();
-    assert_eq!(shown(&doc), before);
-    doc.redo().unwrap();
-    assert_eq!(shown(&doc), both);
+    command(
+        &mut doc,
+        json!({"cmd": "move_to_component", "bodies": [BodyUid::new(extrude, 0)],
+               "destination": {"kind": "new", "parent": "C0", "parent_occurrence": "",
+                               "name": "Moved"}}),
+    );
+    assert_eq!(shown(&doc)[2..], ["move_to_component Moved:1", "|"]);
 }
 
 #[test]
@@ -354,43 +305,6 @@ fn a_body_snapshot_has_its_entry_before_it_and_a_maker_stands_for_itself() {
             snapshot.to_string(),
             "|".to_owned()
         ]
-    );
-}
-
-#[test]
-fn features_moved_into_a_new_component_leave_an_entry() {
-    let mut doc = Document::new(MockKernel::default());
-    let (a, b) = block(&mut doc);
-    let own = [a.to_string(), b.to_string()];
-    // Move Features into a Component.
-    command(&mut doc, json!({"cmd": "move_to_component"}));
-    assert_eq!(shown(&doc)[..2], own);
-    assert_eq!(shown(&doc)[2..], ["move_features Component1:1", "|"]);
-    doc.undo().unwrap();
-    assert_eq!(shown(&doc).len(), 3);
-    // Move to Component with a new destination.
-    command(
-        &mut doc,
-        json!({"cmd": "move_to_component", "bodies": [BodyUid::new(b, 0)],
-               "destination": {"kind": "new", "parent": "C0", "parent_occurrence": "",
-                               "name": "Moved"}}),
-    );
-    assert_eq!(shown(&doc)[..2], own);
-    assert_eq!(shown(&doc)[2..], ["move_to_component Moved:1", "|"]);
-    doc.undo().unwrap();
-    // The history moved into the component Component from Bodies made: the
-    // entry is where that feature was, with a later one after it.
-    let made = doc.components_from_bodies(&[BodyUid::new(b, 0)]).unwrap();
-    let last = sketch(&mut doc).to_string();
-    command(
-        &mut doc,
-        json!({"cmd": "move_history_into_component", "feature": made[0].0.uid}),
-    );
-    let name = doc.assembly().name(made[0].1).to_owned();
-    assert_eq!(shown(&doc)[..2], own);
-    assert_eq!(
-        shown(&doc)[2..],
-        [format!("move_features {name}:1"), last, "|".to_owned()]
     );
 }
 

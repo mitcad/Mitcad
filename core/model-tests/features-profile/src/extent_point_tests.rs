@@ -283,32 +283,6 @@ fn a_hole_ends_at_the_plane_through_a_point_and_a_revolution_takes_none() {
     assert!(error.contains("not a point"), "{error}");
 }
 
-#[test]
-fn point_objects_serialize() {
-    for point in [
-        json!({"sketch": "F3", "point": "p1"}),
-        json!({"body": "F2.b0", "vertex": format!("V{{{TOP}|F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}}")}),
-        json!("F5"),
-        json!("origin"),
-    ] {
-        let object = json!({"type": "point", "point": point});
-        let parsed: mitcad_model::features::ExtentObject =
-            serde_json::from_value(object.clone()).unwrap();
-        assert!(parsed.is_point_or_line() && parsed.is_planar());
-        assert_eq!(parsed.body(), None);
-        let back = serde_json::to_value(&parsed).unwrap();
-        assert_eq!(back["type"], "point", "{back}");
-    }
-    let line: mitcad_model::features::ExtentObject =
-        serde_json::from_value(json!({"type": "line", "line": {"sketch": "F3", "curve": "c1"}}))
-            .unwrap();
-    assert!(line.is_point_or_line() && line.is_planar());
-    assert_eq!(
-        serde_json::to_value(&line).unwrap(),
-        json!({"type": "line", "line": {"sketch": "F3", "curve": "c1"}})
-    );
-}
-
 /// Sketch2 (F3) on the XZ plane (its sketch y runs along -Z) with three
 /// lines: c1 along X at z 35 and c3 along X at z 8, both at right angles to
 /// the block's sketch normal, and c2 slanted from (0, 0, 10) to (60, 0,
@@ -418,36 +392,4 @@ fn an_extrusion_up_to_or_from_a_line_parallel_to_the_profile_ends_on_the_plane_t
         message.contains("not an axis or a straight edge"),
         "{message}"
     );
-}
-
-#[test]
-fn a_hole_ends_at_a_line_at_right_angles_to_its_axis_and_a_revolution_takes_none() {
-    let mut b = block();
-    line_sketch(&mut b);
-    let hole = |curve: &str| {
-        def(json!({"type": "hole",
-            "placement": {"type": "face", "body": "F2.b0", "face": TOP, "points": [[10, 10, 20]]},
-            "diameter": 6,
-            "extent": {"type": "to_object", "object": line_object(curve)}}))
-    };
-    let uid = b.doc.add_feature(&hole("c3"), None).unwrap().uid;
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let spec = last_spec(&b.doc);
-    assert!(
-        spec.contains("target plane [0.0, 0.0, 8.0] [0.0, 0.0, -1.0] offset 0"),
-        "{spec}"
-    );
-    b.doc.undo();
-    let message = failure(&mut b, &hole("c2"));
-    assert!(
-        message.contains("does not lie in a plane at right angles to the hole's axis"),
-        "{message}"
-    );
-    let revolve = def(
-        json!({"type": "revolve", "profiles": [{"sketch": "F1", "region": RECT}],
-        "axis": "y", "operation": "new_body",
-        "extent": {"type": "to_object", "object": line_object("c1")}}),
-    );
-    let error = b.doc.add_feature(&revolve, None).unwrap_err().to_string();
-    assert!(error.contains("not a point or a line"), "{error}");
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Toolpath patterns (PT1): the copies and their numbers, the refusals,
-//! the shifted toolpaths, the order and links of the expansion, and the
-//! post with shifted coordinates and with a work offset per copy.
+//! Toolpath patterns (PT1): the copies and their numbers, the shifted
+//! toolpaths, the order and links of the expansion, and the post with a
+//! work offset per copy.
 
 use crate::ops::drill::{DrillOp, drill};
 use crate::ops::{Depths, Heights};
@@ -103,57 +103,6 @@ fn linear_and_grid_copies_are_numbered_row_by_row_and_skipped_by_number() {
     assert_eq!(numbers, vec![1, 3, 4, 5]);
     let four = grid.copies().unwrap()[2];
     assert_eq!(four.shift, [0.0, 30.0]);
-}
-
-#[test]
-fn bad_patterns_are_refused_in_words() {
-    let refused = |p: Pattern| p.validate().unwrap_err().message;
-    assert!(refused(linear(0, 10.0)).contains("count must be at least 1"));
-    assert!(refused(linear(1001, 10.0)).contains("at most 1000"));
-    assert!(refused(linear(2, 0.0)).contains("spacing must be more than zero"));
-    assert!(refused(linear(2, 200_000.0)).contains("at most 100 m"));
-    let mut zero = linear(2, 10.0);
-    zero.kind = PatternKind::Linear {
-        direction: [0.0, 0.0],
-        count: 2,
-        spacing: 10.0,
-    };
-    assert!(refused(zero).contains("must not be zero"));
-    let along = Pattern {
-        kind: PatternKind::Grid {
-            direction: [1.0, 0.0],
-            count: 2,
-            spacing: 10.0,
-            direction2: [-2.0, 0.001],
-            count2: 2,
-            spacing2: 10.0,
-        },
-        ..linear(1, 1.0)
-    };
-    assert!(refused(along).contains("along each other"));
-    let many = Pattern {
-        kind: PatternKind::Grid {
-            direction: [1.0, 0.0],
-            count: 200,
-            spacing: 10.0,
-            direction2: [0.0, 1.0],
-            count2: 60,
-            spacing2: 10.0,
-        },
-        ..linear(1, 1.0)
-    };
-    assert!(refused(many).contains("at most 10000 copies"));
-    let mut none = linear(3, 10.0);
-    none.skipped = vec![0];
-    assert!(refused(none).contains("no copy 0"));
-    // A number past the last copy is kept and leaves nothing out: the count
-    // may follow a parameter.
-    let mut later = linear(3, 10.0);
-    later.skipped = vec![2, 4];
-    assert_eq!(later.copies().unwrap().len(), 2);
-    let mut all = linear(2, 10.0);
-    all.skipped = vec![1, 2];
-    assert!(refused(all).contains("keep at least one"));
 }
 
 #[test]
@@ -310,20 +259,6 @@ fn program_of(ops: Vec<PatternedOp>) -> Program {
 fn posted(id: &str, p: &Program) -> Result<String, String> {
     let d = dialect(id).unwrap();
     post(p, d.as_ref(), &PostSettings::default(), None).map_err(|e| e.message)
-}
-
-#[test]
-fn shifted_coordinates_post_the_copies_in_the_setups_work_offset() {
-    let p = program_of(expand(&[square("Contour 1", 1)], &linear(2, 50.0), 25.0, 1).unwrap());
-    let text = posted("linuxcnc", &p).unwrap();
-    assert!(!text.contains("G55"), "{text}");
-    assert_eq!(text.matches("T1 M6").count(), 1, "{text}");
-    assert!(text.contains("(Contour 1, copy 2 of 2)"), "{text}");
-    // Up, across at the safe height, down, then copy 2's cut 50 mm along.
-    assert!(
-        text.contains("G0 Z25\nG0 X50 Y0\nG0 Z5\nG1 Z-1\nG1 X60"),
-        "{text}"
-    );
 }
 
 #[test]

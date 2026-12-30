@@ -549,11 +549,9 @@ impl<K: Kernel> Document<K> {
             .body_attributes
             .get(&uid)
             .is_none_or(|b| b.visible)
-            && self.body_component(uid).is_none_or(|component| {
-                self.state
-                    .display
-                    .folder_shown(component, super::display::Folder::Bodies)
-            })
+            && self
+                .body_component(uid)
+                .is_none_or(|component| self.state.display.bodies_shown(component))
     }
 
     /// The `print_plates` query: each plate with its items (their names,

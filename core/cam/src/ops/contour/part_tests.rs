@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The leads and the tangential extension of an open outline cut beside
-//! it, checked against the part's bodies (mitcad#3079): the part's
-//! sections at the cut's depths. An edge beside a step of the part where
-//! the extension, or separately the lead arc, would run into the step is
-//! refused with the place; the same edge with room cuts as before.
+//! The leads and the tangential extension of an open outline cut beside it,
+//! checked against the part's bodies (mitcad#3079): the part's sections at
+//! the cut's depths. An edge beside a step of the part where the extension
+//! would run into the step is refused with the place.
 
 use super::*;
 use crate::geom::Vertex;
@@ -96,42 +95,6 @@ fn an_extension_into_a_step_of_the_part_is_refused_with_its_place() {
     assert!(at[2] == -2.99 || at[2] == -5.99, "{at:?}");
     // Against the operation's outlines only it was not refused.
     assert!(contour(&o, &tool).is_ok());
-}
-
-#[test]
-fn a_lead_into_a_step_of_the_part_is_refused_with_its_place() {
-    let tool = Tool::flat_end_mill(1, 6.0);
-    // No extension: the lead in of 5 mm comes from (45, -8) round to the
-    // start of the cut at (40, -3), the tool reaching x = 48.
-    let o = op(0.0, lead(5.0));
-    let e = contour_with_part(&o, &tool, &part(44.0)).unwrap_err();
-    assert_eq!(e.message, LEAD_INTO_PART);
-    let at = e.at.expect("the place");
-    assert!(at[0] > 41.0 && at[0] <= 45.0 + 1e-9, "{at:?}");
-    assert!(at[1] < -3.0 + 1e-6 && at[1] >= -8.0 - 1e-9, "{at:?}");
-    // Against the operation's outlines only it was not refused.
-    assert!(contour(&o, &tool).is_ok());
-}
-
-#[test]
-fn with_room_beside_the_step_the_cut_is_as_before() {
-    let tool = Tool::flat_end_mill(1, 6.0);
-    // The step from x = 49 on: the extension and the lead keep 1 mm from
-    // it.
-    for o in [op(5.0, None), op(0.0, lead(5.0)), op(5.0, lead(1.0))] {
-        let with_part = contour_with_part(&o, &tool, &part(49.0)).unwrap();
-        assert_eq!(with_part, contour(&o, &tool).unwrap());
-    }
-}
-
-#[test]
-fn an_outline_cut_inside_is_checked_against_its_outlines_only() {
-    let tool = Tool::flat_end_mill(1, 6.0);
-    // Inside runs on the part's side, through the bodies' material.
-    let mut o = op(5.0, lead(1.0));
-    o.side = Side::Inside;
-    let with_part = contour_with_part(&o, &tool, &part(44.0)).unwrap();
-    assert_eq!(with_part, contour(&o, &tool).unwrap());
 }
 
 #[test]

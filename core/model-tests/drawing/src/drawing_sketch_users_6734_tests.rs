@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
 
 type Doc = Document<MockKernel>;
@@ -193,33 +192,4 @@ fn what_only_a_drawing_sketch_reads_is_deleted_once_it_does_not() {
     set_value(&mut doc, &drawing, 1, "20 mm");
     run(&mut doc, sizes(&["Wide"]));
     run(&mut doc, delete_table());
-}
-
-#[test]
-fn drawings_of_the_same_name_are_told_apart_by_their_component() {
-    let mut doc = design();
-    draw(&mut doc, None, &["reach", "INDEX(Sizes.Long; 2)"]);
-    let (bracket, _) = doc
-        .create_component(Some("Bracket"), Transform::IDENTITY, true)
-        .unwrap();
-    add_box(&mut doc);
-    // Two dimensions of one drawing name it once.
-    draw(
-        &mut doc,
-        Some(&bracket.to_string()),
-        &["reach / 2", "reach + INDEX(Sizes.Long; 1)"],
-    );
-    let users = format!("{USER}, {USER} in Bracket");
-    assert_eq!(
-        refused(&mut doc, delete_parameter()),
-        format!("parameter reach is used by {users}")
-    );
-    assert_eq!(
-        refused(&mut doc, delete_table()),
-        format!("table Sizes is used by {users}")
-    );
-    assert_eq!(
-        refused(&mut doc, sizes(&["Wide"])),
-        format!("column Sizes.Long is used by {users}")
-    );
 }

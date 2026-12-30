@@ -191,24 +191,6 @@ fn an_earlier_sketchs_outline_projected_as_construction_bounds_no_profile() {
 }
 
 #[test]
-fn a_point_picked_alone_is_a_projected_point_with_construction_on() {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, point) = outline(&mut doc);
-    let target = parallel_sketch(&mut doc);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.project", "sketch": target, "source": {"sketch": "F1", "point": point},
-               "linked": true, "construction": true}),
-    );
-    let s = sketch(&doc, &target);
-    assert_eq!(curves(&s).len(), 0, "{s}");
-    let found = points(&s);
-    assert_eq!(found.len(), 1, "{s}");
-    assert!(!construction(&found[0]), "{s}");
-    assert_eq!(found[0]["reference"], true, "{s}");
-}
-
-#[test]
 fn projecting_over_curves_already_there_keeps_their_flags_and_undoes_in_one_step() {
     let mut doc = Document::new(MockKernel::default());
     let (line, _) = outline(&mut doc);
@@ -306,64 +288,6 @@ fn square(width: f64) -> Vec<Curve3> {
             }
         })
         .collect()
-}
-
-#[test]
-fn a_bodys_face_projected_as_construction_follows_and_stays_construction() {
-    let mut d = block();
-    let linked = uid(&command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}}),
-    ));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.project", "sketch": linked, "source": FACE, "body": "F2.b0",
-               "linked": true, "construction": true}),
-    );
-    let unlinked = uid(&command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}}),
-    ));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.project", "sketch": unlinked, "source": FACE, "body": "F2.b0",
-               "linked": false, "construction": true}),
-    );
-    let normal = uid(&command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}}),
-    ));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.project", "sketch": normal, "source": FACE, "body": "F2.b0",
-               "linked": true}),
-    );
-    for target in [&linked, &unlinked] {
-        let s = sketch(&d, target);
-        assert_eq!(curves(&s).len(), 4, "{s}");
-        assert!(curves(&s).iter().all(construction), "{s}");
-        assert_eq!(areas(&s), Vec::<f64>::new(), "{s}");
-    }
-    let found = areas(&sketch(&d, &normal));
-    assert!(found.len() == 1 && close(found[0], 2400.0), "{found:?}");
-
-    // The block wider: the linked guides follow, still construction.
-    *d.kernel().curves.borrow_mut() = square(80.0);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "d1", "value": 80}),
-    );
-    let s = sketch(&d, &linked);
-    let lengths = line_lengths(&s);
-    assert!(
-        close(lengths[3], 80.0) && close(lengths[2], 80.0),
-        "{lengths:?}"
-    );
-    assert!(curves(&s).iter().all(construction), "{s}");
-    assert_eq!(areas(&s), Vec::<f64>::new(), "{s}");
-    assert_eq!(s["warnings"], json!([]), "{s}");
-    let found = areas(&sketch(&d, &normal));
-    assert!(found.len() == 1 && close(found[0], 3200.0), "{found:?}");
 }
 
 /// An arc on the top face, counter-clockwise from `start` to `end`

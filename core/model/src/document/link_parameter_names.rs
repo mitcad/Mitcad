@@ -254,7 +254,7 @@ impl<K: Kernel> Document<K> {
             let Ok(text) = std::fs::read_to_string(&resolved) else {
                 continue;
             };
-            if super::components::digest(&text) != digest {
+            if super::design_digest::digest_now(&digest, &text) != digest {
                 continue;
             }
             let Ok((source, _)) = crate::file::load_state_at(&text, &resolved) else {

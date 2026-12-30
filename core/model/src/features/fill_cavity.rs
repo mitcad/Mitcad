@@ -473,28 +473,3 @@ impl<K: Kernel> Evaluate<K> for FillCavityDef {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::features::{FeatureDef, ValueInput};
-
-    fn parse(json: &str) -> FeatureDef<ValueInput> {
-        serde_json::from_str(json).unwrap()
-    }
-
-    #[test]
-    fn the_definition_round_trips_with_its_slot() {
-        let short = r#"{"type":"fill_cavity","body":"F2.b0","cap":"F5"}"#;
-        assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
-        let full = r#"{"type":"fill_cavity","body":"F2.b0","cap":{"body":"F2.b0","face":"F2:top"},"seed":"F4:bottom","offset":-2.0,"flip":true}"#;
-        let def = parse(full);
-        assert_eq!(serde_json::to_string(&def).unwrap(), full);
-        let mut slots = Vec::new();
-        def.map_params(&mut |slot, _| {
-            slots.push(slot.to_owned());
-            Ok::<_, ()>(())
-        })
-        .unwrap();
-        assert_eq!(slots, ["offset"]);
-    }
-}

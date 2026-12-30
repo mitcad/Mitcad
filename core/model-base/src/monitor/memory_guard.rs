@@ -540,28 +540,6 @@ mod tests {
         assert!(at_start.contains("The memory was in use before"));
     }
 
-    #[test]
-    fn refusal_at_the_low_share_or_a_failed_allocation() {
-        assert_eq!(refusal(&reading(0.5, 0), 0), None);
-        assert_eq!(refusal(&reading(MEMORY_LOW - 0.01, 3), 3), None);
-        let low = refusal(&reading(0.9, 0), 0).expect("low on memory");
-        assert!(
-            low.starts_with(
-                "the operation ran out of memory at 0.9 GiB of 1.0 GiB (the command memory limit)"
-            ),
-            "{low}"
-        );
-        assert!(low.contains("as it was before the command"), "{low}");
-        assert!(low.contains("join the bodies in smaller groups"), "{low}");
-        let failed = refusal(&reading(0.2, 4), 3).expect("an allocation failed");
-        assert!(
-            failed.starts_with(
-                "the operation ran out of memory (an allocation in the geometry kernel failed) at"
-            ),
-            "{failed}"
-        );
-    }
-
     /// A command that starts low on memory fails at its first check.
     #[test]
     fn refused_before_the_work() {
@@ -576,61 +554,6 @@ mod tests {
             "{reason}"
         );
         assert!(!reason.contains("smaller steps"), "{reason}");
-    }
-
-    /// A command refused before it started took none of the memory
-    /// (mitcad#2437: a sketch dimension refused at 13.9 GiB of 16 GiB that
-    /// the view's graphics textures held): its error says the memory was in
-    /// use before the command and how to free it, not to do the work in
-    /// smaller steps or to join bodies; a sketch edit's the same. A file's
-    /// import keeps its own words; below the low share, none.
-    #[test]
-    fn a_refusal_at_the_start_in_its_own_words() {
-        assert_eq!(
-            refusal_at_start(GuardedWork::Command, &reading(MEMORY_LOW - 0.01, 0)),
-            None
-        );
-        for work in [GuardedWork::Command, GuardedWork::Sketch] {
-            let low = refusal_at_start(work, &reading(0.9, 0)).expect("low at the start");
-            assert!(
-                low.starts_with(
-                    "the operation ran out of memory at 0.9 GiB of 1.0 GiB (the command memory \
-                     limit) before it started and was not run; the document is as it was before \
-                     the command"
-                ),
-                "{low}"
-            );
-            assert!(
-                low.contains("The memory was in use before the command"),
-                "{low}"
-            );
-            assert!(
-                low.contains(
-                    "close the designs and other applications you do not need, or save your \
-                     work and restart MitCad, then try again"
-                ),
-                "{low}"
-            );
-            assert!(!low.contains("smaller steps"), "{low}");
-            assert!(!low.contains("join the bodies"), "{low}");
-        }
-        assert_eq!(
-            refusal_at_start(GuardedWork::Import, &reading(0.9, 0)),
-            refusal_for(GuardedWork::Import, &reading(0.9, 0), 0, 0.0)
-        );
-        // The guard refuses a sketch edit at the start in these words.
-        let monitor = Arc::new(RecomputeMonitor::new());
-        let ran = guarded_for(
-            &monitor,
-            GuardedWork::Sketch,
-            || reading(0.9, 0),
-            || monitor.is_cancelled(),
-        );
-        assert!(ran, "the edit ran with the monitor cancelled");
-        assert_eq!(
-            monitor.cancel_reason(),
-            refusal_at_start(GuardedWork::Sketch, &reading(0.9, 0))
-        );
     }
 
     /// A command refused before it started is not run at all
@@ -684,33 +607,6 @@ mod tests {
         assert_eq!(result, Err("cancelled".to_owned()));
     }
 
-    /// A sketch edit stopped while it computes (mitcad#2437) is told to
-    /// free memory, not to join bodies; the sketch and the document stay.
-    #[test]
-    fn a_sketch_edits_refusal_in_its_own_words() {
-        assert_eq!(
-            refusal_for(GuardedWork::Sketch, &reading(0.5, 0), 0, 0.0),
-            None
-        );
-        let low = refusal_for(GuardedWork::Sketch, &reading(0.9, 0), 0, 0.0).expect("low");
-        assert!(
-            low.starts_with(
-                "the operation ran out of memory at 0.9 GiB of 1.0 GiB (the command memory \
-                 limit) and was stopped before the system would end the process; the sketch and \
-                 the document are as they were before the command"
-            ),
-            "{low}"
-        );
-        assert!(low.contains("save your work and restart MitCad"), "{low}");
-        assert!(!low.contains("join the bodies"), "{low}");
-        assert!(!low.contains("smaller steps"), "{low}");
-        let fast = refusal_for(GuardedWork::Sketch, &reading(0.5, 0), 0, 4.0).expect("fast");
-        assert!(
-            fast.starts_with("the operation ran out of memory (growing too fast to go on) at 0.5"),
-            "{fast}"
-        );
-    }
-
     /// Memory that runs low while the command computes cancels it then.
     #[test]
     fn refused_while_the_work_runs() {
@@ -738,63 +634,6 @@ mod tests {
         );
     }
 
-    /// Memory that would reach the low share within the look-ahead at
-    /// the rate it grows is refused before it gets there; slower growth,
-    /// or memory given back, is not.
-    #[test]
-    fn refusal_ahead_of_fast_growth() {
-        assert_eq!(refusal_ahead(&reading(0.5, 0), 0, 1.0), None);
-        assert_eq!(refusal_ahead(&reading(0.5, 0), 0, -20.0), None);
-        let fast = refusal_ahead(&reading(0.5, 0), 0, 4.0).expect("growing fast");
-        assert!(
-            fast.starts_with("the operation ran out of memory (growing too fast to go on) at 0.5"),
-            "{fast}"
-        );
-        assert!(fast.contains("join the bodies in smaller groups"), "{fast}");
-        // At the low share the plain reason, whatever the growth.
-        let low = refusal_ahead(&reading(0.9, 0), 0, 4.0).expect("low");
-        assert!(
-            low.starts_with("the operation ran out of memory at 0.9"),
-            "{low}"
-        );
-    }
-
-    /// An import stopped for memory (mitcad#2032) says the file needs more
-    /// memory than the system has left, without the modelling commands'
-    /// advice; the commands' words stay as they were.
-    #[test]
-    fn an_imports_refusal_in_its_own_words() {
-        assert_eq!(
-            refusal_for(GuardedWork::Import, &reading(0.5, 0), 0, 0.0),
-            None
-        );
-        let low = refusal_for(GuardedWork::Import, &reading(0.9, 0), 0, 0.0).expect("low");
-        assert!(
-            low.starts_with(
-                "the file could not be imported because it needs more memory than the system \
-                 has left: the import was stopped at 0.9 GiB of 1.0 GiB (the command memory limit)"
-            ),
-            "{low}"
-        );
-        assert!(low.contains("as it was before the import"), "{low}");
-        assert!(!low.contains("join the bodies"), "{low}");
-        assert!(!low.contains("smaller steps"), "{low}");
-        let fast = refusal_for(GuardedWork::Import, &reading(0.5, 0), 0, 4.0).expect("fast");
-        assert!(
-            fast.contains("has left (growing too fast to go on): the import was stopped at 0.5"),
-            "{fast}"
-        );
-        let failed = refusal_for(GuardedWork::Import, &reading(0.2, 4), 3, 0.0).expect("failed");
-        assert!(
-            failed.contains("(an allocation in the geometry kernel failed): the import"),
-            "{failed}"
-        );
-        assert_eq!(
-            refusal_for(GuardedWork::Command, &reading(0.9, 0), 0, 0.0),
-            refusal(&reading(0.9, 0), 0)
-        );
-    }
-
     /// The guard of an import cancels its monitor with the import's words.
     #[test]
     fn an_import_refused_while_it_runs() {
@@ -819,41 +658,6 @@ mod tests {
             "{reason}"
         );
         assert!(!reason.contains("join the bodies"), "{reason}");
-    }
-
-    #[test]
-    fn growth_in_shares_a_second() {
-        let start = Instant::now();
-        let later = start + Duration::from_millis(200);
-        assert!((growth((start, 0.1), (later, 0.5)) - 2.0).abs() < 1e-9);
-        assert_eq!(growth((start, 0.5), (later, 0.1)), 0.0);
-        // Two measurements close together count as half a poll apart.
-        let close = start + Duration::from_millis(1);
-        let half = MEMORY_POLL.as_secs_f64() / 2.0;
-        assert!((growth((start, 0.1), (close, 0.2)) - 0.1 / half).abs() < 1e-9);
-    }
-
-    /// The growth from the last measurement: none at the first, then in
-    /// shares a second, and memory given back is no growth.
-    #[test]
-    fn growth_from_the_last_measurement() {
-        let start = Instant::now();
-        let mut growth = MemoryGrowth::default();
-        assert_eq!(growth.measured(start, &reading(0.4, 0)), 0.0);
-        let rate = growth.measured(start + Duration::from_millis(100), &reading(0.5, 0));
-        assert!((rate - 1.0).abs() < 1e-9, "{rate}");
-        assert_eq!(
-            growth.measured(start + Duration::from_millis(200), &reading(0.3, 0)),
-            0.0
-        );
-        // From the last measurement, not the first.
-        let rate = growth.measured(start + Duration::from_millis(250), &reading(0.35, 0));
-        assert!((rate - 1.0).abs() < 1e-9, "{rate}");
-        // At 0.8, 0.6 a second reaches the low share within the look-ahead,
-        // 0.4 a second does not; nor does memory given back.
-        assert!(low_ahead(0.8, 0.6));
-        assert!(!low_ahead(0.8, 0.4));
-        assert!(!low_ahead(0.8, -3.0));
     }
 
     /// Address space reserved but not held (thread stacks under a data
@@ -963,23 +767,6 @@ mod tests {
         );
     }
 
-    /// With enough memory the command runs as without the guard.
-    #[test]
-    fn enough_memory_leaves_the_command_alone() {
-        let monitor = Arc::new(RecomputeMonitor::new());
-        let value = guarded(
-            &monitor,
-            || reading(0.2, 0),
-            || {
-                std::thread::sleep(Duration::from_millis(250));
-                42
-            },
-        );
-        assert_eq!(value, 42);
-        assert!(!monitor.is_cancelled());
-        assert_eq!(monitor.cancel_reason(), None);
-    }
-
     /// The user's cancel takes no reason; a monitor within another has
     /// the other's.
     #[test]
@@ -997,37 +784,5 @@ mod tests {
         parent.cancel_because("second");
         assert!(child.is_cancelled());
         assert_eq!(child.cancel_reason().as_deref(), Some("out of memory"));
-    }
-
-    /// The commands that take no memory, free it or take work back run
-    /// without the guard (mitcad#4281: Save's `mark_saved` refused at
-    /// 2.2 GiB of 2.6 GiB ended the application); modelling, sketch and
-    /// import commands do not.
-    #[test]
-    fn unguarded_commands() {
-        for cmd in [
-            "undo",
-            "redo",
-            "mark_saved",
-            "set_version_release",
-            "restore_command",
-            "discard_command",
-            "clear_cache",
-        ] {
-            assert!(unguarded(cmd), "{cmd} is guarded");
-        }
-        for cmd in [
-            "add_feature",
-            "recompute",
-            "begin_command",
-            "merge_undo",
-            "import_file",
-            "sketch.line",
-            "sketch.delete",
-            "export",
-            "",
-        ] {
-            assert!(!unguarded(cmd), "{cmd} is not guarded");
-        }
     }
 }

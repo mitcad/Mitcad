@@ -177,7 +177,7 @@ pub(crate) fn check_profile_curves(
 // --- Points, parameters and pieces of curves
 
 /// The parameter range of a curve; none for a point.
-fn range(curve: &Curve3) -> Option<(f64, f64)> {
+pub(crate) fn range(curve: &Curve3) -> Option<(f64, f64)> {
     match curve {
         Curve3::Point(_) => None,
         Curve3::Line { .. } => Some((0.0, 1.0)),
@@ -196,7 +196,7 @@ fn range(curve: &Curve3) -> Option<(f64, f64)> {
 }
 
 /// The point of a curve at parameter `t`.
-fn point_at(curve: &Curve3, t: f64) -> [f64; 3] {
+pub(crate) fn point_at(curve: &Curve3, t: f64) -> [f64; 3] {
     match curve {
         Curve3::Point(p) => *p,
         Curve3::Line { start, end } => std::array::from_fn(|i| start[i] + t * (end[i] - start[i])),
@@ -226,7 +226,7 @@ fn point_at(curve: &Curve3, t: f64) -> [f64; 3] {
 }
 
 /// The parameter of the curve's point nearest `q`, and its distance.
-fn closest(curve: &Curve3, q: [f64; 3]) -> Option<(f64, f64)> {
+pub(crate) fn closest(curve: &Curve3, q: [f64; 3]) -> Option<(f64, f64)> {
     if let Curve3::Line { start, end } = curve {
         let d = sub(*end, *start);
         let length = dot(d, d);

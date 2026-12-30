@@ -49,20 +49,28 @@ QWidget* ViewController::lightSourcesSection(QWidget* host, QDialog* dialog, con
   preview->setAccessibleName(tr("Preview of the light sources"));
   preview->setToolTip(tr("A sphere and a box lit as the 3D view lights shaded bodies"));
   preview->setBodyColor(viewColor(ColorRole::Body, false));
-  {
+  // Brightness in Dark as the page shows it, and the preview over the view's
+  // background: both follow a theme or a background that changes while
+  // Preferences is open (Apply, mitcad#7750; at once in the Settings window).
+  const auto darkBrightness = std::make_shared<int>(savedDarkShadedBrightness());
+  const auto surround = [this, preview, darkBrightness] {
     QColor top;
     QColor bottom;
     m_viewer.backgroundColors(top, bottom);
     preview->setBackground(top, bottom);
-  }
-  preview->setBrightness(shadedBrightnessFor(isDarkTheme(), savedDarkShadedBrightness()) / 100.0);
+    preview->setBrightness(shadedBrightnessFor(isDarkTheme(), *darkBrightness) / 100.0);
+  };
+  surround();
+  // After ViewController's own answer to the theme, connected first.
+  connect(&m_viewer, &OcctViewer::themeChanged, preview, surround);
   preview->setLighting(*shown);
-  darkBrightnessShown = [preview](int percent) {
+  darkBrightnessShown = [preview, darkBrightness](int percent) {
+    *darkBrightness = percent;
     preview->setBrightness(shadedBrightnessFor(isDarkTheme(), percent) / 100.0);
   };
 
   // A change: the Preview and the view at once; saved at once in the
-  // Settings window, by OK in the dialog.
+  // Settings window, by OK and Apply in the dialog.
   const bool live = dialog == nullptr;
   const auto save = [shown] {
     if (saveViewLighting(*shown)) {
@@ -81,6 +89,8 @@ QWidget* ViewController::lightSourcesSection(QWidget* host, QDialog* dialog, con
   };
   if (!live) {
     connect(dialog, &QDialog::accepted, box, save);
+    // Queued: once the whole save has run, a chosen background with it.
+    connect(dialog, &QDialog::accepted, preview, surround, Qt::QueuedConnection);
   }
 
   // The column headers.

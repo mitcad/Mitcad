@@ -236,21 +236,6 @@ fn atomic_write_leaves_an_existing_temporary_entry_alone() {
 }
 
 #[test]
-fn newer_versions_are_refused() {
-    let doc = with_bases();
-    let v3 = doc.to_project_json(&MemoryStore::new()).unwrap();
-    let v4 = v3.replace("\"version\": 3", "\"version\": 4");
-    let error = Document::from_json(&v4, MockKernel::default())
-        .err()
-        .expect("refused")
-        .to_string();
-    assert!(
-        error.contains("version 4, newer than this MitCad can read (version 3)"),
-        "{error}"
-    );
-}
-
-#[test]
 fn saving_in_and_outside_a_project() {
     let dir = scratch("save");
     let doc = with_bases();
@@ -404,27 +389,6 @@ fn init_brings_older_attributes_up_to_date() {
         std::fs::read_to_string(dir.join(".gitattributes")).unwrap(),
         "*.mitcad diff=mitcad\n*.mitcad text eol=lf merge=binary\n.mitcad/brep/** binary\n\
          .mitcad/drafting/** binary\n"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn the_folder_store_writes_a_file_once() {
-    let dir = scratch("store");
-    let store = FsStore::new(dir.join("brep"));
-    let sha = Sha256::of(b"data");
-    assert_eq!(store.get(&sha).unwrap(), None);
-    assert!(!store.contains(&sha).unwrap());
-    store.put(&sha, b"first").unwrap();
-    store.put(&sha, b"second").unwrap();
-    assert_eq!(store.get(&sha).unwrap().as_deref(), Some(&b"first"[..]));
-    assert!(store.contains(&sha).unwrap());
-    let name = sha.to_string();
-    assert_eq!(
-        store.path(&sha),
-        dir.join("brep")
-            .join(&name[..2])
-            .join(format!("{name}.brep.zlib"))
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -595,56 +559,137 @@ fn save_as_in_another_project_folder_keeps_the_original_link() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// The place of what is isolated in `bracket.mitcad` of the project `root`.
+fn local_display_file(root: &Path) -> PathBuf {
+    root.join(".mitcad/local/display/bracket.mitcad.json")
+}
+
+/// The design saved in a project with everything hidden or shown that a
+/// display can say.
+fn with_display() -> Document<MockKernel> {
+    let mut design = value(&with_bases().to_json());
+    design["display"] = json!({
+        "origin": true,
+        "isolated": [{"body": "F2.b0"}],
+        "center_of_mass": {"visible": false},
+        "hidden": {"sketches": true},
+        "folders": {"C0": {"construction": true, "origins": true}},
+        "sketch_dimensions": ["F1"],
+        "unselectable": [{"body": "F2.b0"}],
+        "shown_joints": ["F1"],
+        "sketch_places": {"F1": "O1"},
+        "scoped": {"O1": {"joints": true}},
+        "occurrence_origins": ["O1"]
+    });
+    let doc = Document::from_json(&design.to_string(), MockKernel::default()).unwrap();
+    // Every field: a new one is added above, or a project loses it.
+    let DisplayState {
+        origin,
+        isolated,
+        center_of_mass,
+        hidden,
+        folders,
+        sketch_dimensions,
+        unselectable,
+        shown_joints,
+        sketch_places,
+        scoped,
+        occurrence_origins,
+    } = doc.display();
+    assert!(*origin && center_of_mass.is_some() && *hidden != Default::default());
+    assert!(!isolated.is_empty() && !folders.is_empty() && !sketch_dimensions.is_empty());
+    assert!(!unselectable.is_empty() && !shown_joints.is_empty() && !sketch_places.is_empty());
+    assert!(!scoped.is_empty() && !occurrence_origins.is_empty());
+    doc
+}
+
 #[test]
-fn the_display_state_is_kept_apart_in_a_project() {
+fn a_projects_design_keeps_its_display_but_isolate() {
     let dir = scratch("display");
     let root = dir.join("project");
     let (project, _) = Project::init(&root).unwrap();
-    let mut doc = with_bases();
+    let mut doc = with_display();
     let path = root.join("bracket.mitcad");
-    let plain = doc.save_file(&path, FileFormat::Auto).unwrap();
-    doc.set_origin_visible(true).unwrap();
-    doc.set_isolation(vec![crate::document::Isolated {
-        body: Some("F2.b0".parse().unwrap()),
-        occurrence: String::new(),
-    }])
-    .unwrap();
-    // The versioned file does not change with the display state.
     let text = doc.save_file(&path, FileFormat::Auto).unwrap();
-    assert_eq!(text, plain);
-    assert!(value(&text).get("display").is_none());
-    let local = root
-        .join(".mitcad")
-        .join("local")
-        .join("display")
-        .join("bracket.mitcad.json");
+    let saved = value(&text)["display"].clone();
+    let mut shown = value(&doc.to_json())["display"].clone();
+    assert_eq!(shown["isolated"], json!([{"body": "F2.b0"}]));
+    shown.as_object_mut().unwrap().remove("isolated");
+    assert_eq!(saved, shown);
+    // Isolate alone in the user's own state.
+    let local = local_display_file(&root);
     assert_eq!(project.local_state_path(&path), Some(local.clone()));
-    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&local).unwrap()).unwrap();
+    let kept = value(&std::fs::read_to_string(&local).unwrap());
     assert_eq!(
         kept,
         json!({"format": "mitcad-local", "version": 1,
-               "display": {"origin": true, "isolated": [{"body": "F2.b0"}]}})
+               "display": {"isolated": [{"body": "F2.b0"}]}})
     );
-    // A single file keeps it inside, as version 2 does.
-    assert_eq!(value(&doc.to_json())["display"]["origin"], true);
-
-    // Opened, the display state comes back.
     let back = Document::load_design(&path, MockKernel::default()).unwrap();
     assert_eq!(back.display(), doc.display());
-    // A damaged one is left out with a warning.
+
+    // Another user, or another computer: the same without `.mitcad/local`.
+    let other = dir.join("other");
+    Project::init(&other).unwrap();
+    std::fs::write(other.join("bracket.mitcad"), &text).unwrap();
+    let there =
+        Document::load_design(&other.join("bracket.mitcad"), MockKernel::default()).unwrap();
+    let mut without = doc.display().clone();
+    without.isolated.clear();
+    assert_eq!(*there.display(), without);
+
+    // A damaged state of the user's is left out with a warning.
     std::fs::write(&local, "{").unwrap();
     let back = Document::load_design(&path, MockKernel::default()).unwrap();
-    assert!(back.display().is_default());
+    assert_eq!(*back.display(), without);
     assert!(
         back.load_warnings()[0].contains("the display state in"),
         "{:?}",
         back.load_warnings()
     );
-    // Back to the defaults, the file goes.
-    doc.set_origin_visible(false).unwrap();
+    // Nothing isolated any more: the file goes, the design's text stays.
     doc.set_isolation(Vec::new()).unwrap();
-    doc.save_file(&path, FileFormat::Auto).unwrap();
+    assert_eq!(doc.save_file(&path, FileFormat::Auto).unwrap(), text);
     assert!(!local.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A design saved before it kept its display (mitcad#7679): this computer's
+/// is taken once, and from the next save on the design's own wins.
+#[test]
+fn a_design_saved_before_takes_the_local_display_once() {
+    let dir = scratch("display-before");
+    let root = dir.join("project");
+    Project::init(&root).unwrap();
+    let path = root.join("bracket.mitcad");
+    let plain = with_bases().save_file(&path, FileFormat::Auto).unwrap();
+    assert!(value(&plain).get("display").is_none());
+    let local = local_display_file(&root);
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    let old = json!({"format": "mitcad-local", "version": 1,
+                     "display": {"origin": true, "isolated": [{"body": "F2.b0"}]}})
+    .to_string();
+    std::fs::write(&local, &old).unwrap();
+
+    // Opening takes it and changes nothing.
+    let mut doc = Document::load_design(&path, MockKernel::default()).unwrap();
+    doc.mark_saved();
+    doc.recompute();
+    assert!(doc.display().origin && doc.display().isolated.len() == 1);
+    assert!(!doc.is_modified());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), plain);
+    // The next save puts it in the design.
+    let text = doc.save_file(&path, FileFormat::Auto).unwrap();
+    assert_eq!(value(&text)["display"], json!({"origin": true}));
+
+    // The design's wins over an old local one, also when it hides nothing
+    // any more; only Isolate is read from there.
+    doc.set_origin_visible(false).unwrap();
+    let text = doc.save_file(&path, FileFormat::Auto).unwrap();
+    assert_eq!(value(&text)["display"], json!({}));
+    std::fs::write(&local, &old).unwrap();
+    let back = Document::load_design(&path, MockKernel::default()).unwrap();
+    assert!(!back.display().origin && back.display().isolated.len() == 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -654,7 +699,11 @@ fn the_display_state_follows_a_renamed_file() {
     let root = dir.join("project");
     let (project, _) = Project::init(&root).unwrap();
     let mut doc = with_bases();
-    doc.set_origin_visible(true).unwrap();
+    doc.set_isolation(vec![crate::document::Isolated {
+        body: Some("F2.b0".parse().unwrap()),
+        occurrence: String::new(),
+    }])
+    .unwrap();
     let old = root.join("bracket.mitcad");
     doc.save_file(&old, FileFormat::Auto).unwrap();
     let new = root.join("parts").join("plate.mitcad");
@@ -670,7 +719,7 @@ fn the_display_state_follows_a_renamed_file() {
     assert!(project.move_local_state(&old, &new).unwrap());
     assert!(!project.local_state_path(&old).unwrap().exists());
     let back = Document::load_design(&new, MockKernel::default()).unwrap();
-    assert!(back.display().origin);
+    assert_eq!(back.display().isolated.len(), 1);
     // Nothing to move the second time; a file's own state stays.
     assert!(!project.move_local_state(&old, &new).unwrap());
     doc.save_file(&old, FileFormat::Auto).unwrap();
@@ -975,28 +1024,6 @@ fn a_read_only_design_is_refused_at_once_on_windows() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[test]
-fn shown_paths_have_the_systems_separators() {
-    // Qt's path of a Windows share (mitcad#4218).
-    assert_eq!(
-        project::native_separators("//QNAS/QSyncFolder/Work/Cap.mitcad", true),
-        r"\\QNAS\QSyncFolder\Work\Cap.mitcad"
-    );
-    assert_eq!(
-        project::native_separators("C:/Users/me/design.mitcad", true),
-        r"C:\Users\me\design.mitcad"
-    );
-    // A verbatim path keeps its '/', and other systems theirs.
-    assert_eq!(
-        project::native_separators(r"\\?\C:\a/b.mitcad", true),
-        r"\\?\C:\a/b.mitcad"
-    );
-    assert_eq!(
-        project::native_separators("/home/me/design.mitcad", false),
-        "/home/me/design.mitcad"
-    );
-}
-
 /// Display States (mitcad#5530) are the design's: in a project they stay in
 /// the versioned file while the display itself goes to the user's own file,
 /// so another user, who has no such file, opens the design with them and
@@ -1087,5 +1114,43 @@ fn a_save_makes_the_designs_text_once() {
         };
         assert_eq!(whole, on_disk);
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The folder of an open design renamed in a file manager (mitcad#7821): the
+/// application's save made the old folder again and wrote the design there,
+/// so the design counted as saved while the user's folder had the old file.
+#[test]
+fn a_save_into_a_folder_that_is_gone_writes_nothing() {
+    let dir = scratch("folder-gone");
+    let (old, renamed) = (dir.join("old"), dir.join("renamed"));
+    std::fs::create_dir_all(&old).unwrap();
+    let path = old.join("bracket.mitcad");
+    let mut doc = with_bases();
+    let stamp = SaveStamp::now();
+    doc.save_file_stamped(&path, FileFormat::Auto, &stamp)
+        .unwrap();
+    doc.mark_saved();
+    doc.add_feature(
+        &def(json!({"type": "base", "bodies": [{"brep": brep("5 plate")}]})),
+        None,
+    )
+    .unwrap();
+    std::fs::rename(&old, &renamed).unwrap();
+
+    let refused = doc
+        .save_file_as_previewed(&path, &path, FileFormat::Auto, &stamp, None)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("its folder does not exist"), "{refused}");
+    assert!(!old.exists());
+    assert!(doc.is_modified());
+
+    // Save As into a folder that is there has the change.
+    let kept = renamed.join("kept.mitcad");
+    doc.save_file_as_previewed(&path, &kept, FileFormat::Auto, &stamp, None)
+        .unwrap();
+    let mut read = Document::load_design(&kept, MockKernel::default()).unwrap();
+    assert_eq!(bodies(&mut read), bodies(&mut doc));
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -14,6 +15,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -72,10 +74,12 @@
 #include <gp_Vec.hxx>
 
 #include "bend_reach.hpp"
+#include "emboss_projection.hpp"
 #include "framed_copies.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "proximity.hpp"
 #include "sweep.hpp"
 #include "util.hpp"
 
@@ -88,6 +92,20 @@ constexpr double kTwoPi = 2.0 * kPi;
 // A corner that turns back further than this (radians) has no miter that
 // can be built.
 constexpr double kTurnBack = kPi * 179.0 / 180.0;
+
+// (mitcad#7243) A joint that turns at least this far (radians) is a corner
+// to OCCT's pipe too (its own angle): a piece whose section is carried
+// through one as it stands leans along the next edge and is too thin. Below
+// it the pieces of a path go on tangentially but for a slight kink.
+constexpr double kCornerTurn = 1.0e-2;
+
+// (mitcad#7739) Two stretches of a path nearer to each other than this share
+// of the profile's width short of it only touch: they do not cross.
+constexpr double kTouching = 1.0e-6;
+
+// No piece of a path that comes back near itself is longer than this share of
+// the shortest stretch between two places that lie near each other.
+constexpr double kLongestPiece = 0.9;
 
 // Points sampled on each edge of a profile's loops.
 constexpr int kProfileSamples = 32;
@@ -112,6 +130,102 @@ struct Joint {
   gp_Dir out;
   double turn = 0.0;
 };
+
+// (mitcad#7739) A stretch of the path inside one of its edges, between two
+// neighbouring points find_return() looks at: where it starts and ends along
+// the path, the edge's curve with the parameters there, the points there, and
+// how far at most the path leaves the chord between them.
+struct Stretch {
+  int edge = 0;
+  double from = 0.0;
+  double to = 0.0;
+  occ::handle<Geom_Curve> curve;
+  double first = 0.0;
+  double last = 0.0;
+  gp_Pnt a;
+  gp_Pnt b;
+  double bulge = 0.0;
+
+  // The point `part` (0 to 1) of the way along it, and how it moves with that.
+  gp_Pnt at(double part, gp_Vec& way) const {
+    gp_Pnt p;
+    curve->D1(first + part * (last - first), p, way);
+    way *= last - first;
+    return p;
+  }
+  gp_Pnt at(double part) const { return curve->Value(first + part * (last - first)); }
+  double along(double part) const { return from + part * (to - from); }
+};
+
+// How far along u and v, within the given ranges, the points nearest to each
+// other of the lines p + x u and q + y v lie; `apart` = p - q. Lines side by
+// side have many such pairs: the one nearest to x = 0.
+std::pair<double, double> nearest_on_lines(const gp_Vec& apart, const gp_Vec& u, double x0, double x1, const gp_Vec& v,
+                                           double y0, double y1) {
+  const double uu = u.SquareMagnitude();
+  const double vv = v.SquareMagnitude();
+  const double uv = u.Dot(v);
+  const double on_u = u.Dot(apart);
+  const double on_v = v.Dot(apart);
+  const double across = uu * vv - uv * uv;
+  double x = across > 1.0e-12 * uu * vv ? (uv * on_v - vv * on_u) / across : 0.0;
+  x = std::clamp(x, x0, x1);
+  double y = vv > 0.0 ? (x * uv + on_v) / vv : 0.0;
+  if (y < y0 || y > y1) {
+    y = std::clamp(y, y0, y1);
+    x = std::clamp(uu > 0.0 ? (y * uv - on_u) / uu : 0.0, x0, x1);
+  }
+  return {x, y};
+}
+
+// The points of two stretches nearest to each other: how far along each (0 to
+// 1) and their distance.
+struct NearestPair {
+  double x = 0.0;
+  double y = 0.0;
+  double apart = 0.0;
+};
+
+// (mitcad#7739) The points of the two stretches nearest to each other; none
+// where those are `wide` apart or more. Their chords tell most pairs, and lines
+// exactly; along curves the lines through the points found, along the path
+// there, lead on to the nearest ones.
+std::optional<NearestPair> nearer_than(const Stretch& one, const Stretch& other, double wide) {
+  const gp_Vec u(one.a, one.b);
+  const gp_Vec v(other.a, other.b);
+  const gp_Vec between(other.a, one.a);
+  NearestPair pair;
+  std::tie(pair.x, pair.y) = nearest_on_lines(between, u, 0.0, 1.0, v, 0.0, 1.0);
+  pair.apart = (between + u * pair.x - v * pair.y).Magnitude();
+  if (pair.apart - one.bulge - other.bulge >= wide) {
+    return std::nullopt;
+  }
+  if (one.bulge > 0.0 || other.bulge > 0.0) {
+    pair.apart = one.at(pair.x).Distance(other.at(pair.y));
+    bool nearer = true;
+    for (int step = 0; step < 12 && nearer; ++step) {
+      gp_Vec along_one;
+      gp_Vec along_other;
+      const gp_Pnt p = one.at(pair.x, along_one);
+      const gp_Pnt q = other.at(pair.y, along_other);
+      const auto [dx, dy] = nearest_on_lines(gp_Vec(q, p), along_one, -pair.x, 1.0 - pair.x, along_other, -pair.y,
+                                             1.0 - pair.y);
+      nearer = false;
+      // (A shorter step where the curves bend away from those lines.)
+      for (double part = 1.0; part > 0.1 && !nearer; part *= 0.5) {
+        NearestPair next;
+        next.x = std::clamp(pair.x + part * dx, 0.0, 1.0);
+        next.y = std::clamp(pair.y + part * dy, 0.0, 1.0);
+        next.apart = one.at(next.x).Distance(other.at(next.y));
+        if (next.apart < pair.apart - 1.0e-9 * wide) {
+          pair = next;
+          nearer = true;
+        }
+      }
+    }
+  }
+  return pair.apart < wide ? std::optional<NearestPair>(pair) : std::nullopt;
+}
 
 // The loops moved by `move` (copies; the names follow their edges).
 std::vector<NamedWire> placed(const std::vector<NamedWire>& loops, const gp_Trsf& move) {
@@ -141,6 +255,38 @@ bool sound(const Shape& shape) {
 
 // How many times self_interfering ran (faces_crossing_checks).
 std::atomic<std::size_t> g_crossing_checks{0};
+
+// (mitcad#7656) Whether a union holds each of its pieces: the point halfway
+// through a piece behind each of its faces lies in it. A boolean that takes
+// one piece for the inside of another it only touches gives a valid solid
+// without it, and the volumes do not tell where the pieces overlap. `clear`:
+// a point nearer than this to a boundary tells nothing.
+bool holds_pieces(const Shape& united, const std::vector<ShapePtr>& pieces, double clear) {
+  PointSide in_united(united.occt());
+  for (const ShapePtr& piece : pieces) {
+    PointSide in_piece(piece->occt());
+    BoundaryRays rays(piece->occt(), Precision::Confusion());
+    const double through = length_through(piece->occt());
+    for (int i = 0; i < piece->face_count(); ++i) {
+      throw_if_cancelled();
+      gp_Pnt on_face;
+      gp_Vec normal;
+      if (!inner_point(piece->face(i), on_face, normal) || !(through > clear)) {
+        continue;
+      }
+      const gp_Dir inward(normal.Reversed());
+      rays.PerformNearest(gp_Lin(on_face, inward), clear, through);
+      if (!rays.IsDone() || rays.NbPnt() == 0) {
+        continue;
+      }
+      const gp_Pnt halfway = on_face.Translated(gp_Vec(inward) * (0.5 * rays.WParameter(1)));
+      if (in_piece.state(halfway, clear) == TopAbs_IN && in_united.state(halfway, clear) == TopAbs_OUT) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 // Whether OCCT's checker finds faces of the shape crossing each other.
 // (mitcad#1788) Stopped on a cancel request, as the booleans are: a
@@ -177,6 +323,8 @@ bool tracing_folds() {
 class FoldTrace {
 public:
   FoldTrace() : m_on(tracing_folds()), m_last(std::chrono::steady_clock::now()) {}
+
+  bool on() const { return m_on; }
 
   void stage(const std::string& what) {
     if (!m_on) {
@@ -2129,12 +2277,12 @@ public:
   }
   bool returns() const { return m_returning < std::numeric_limits<double>::infinity(); }
   // (mitcad#1788) Whether the path comes back closer to itself than twice
-  // the radius of the circle inside the profiles (m_inside), between points
+  // the radius of the circle inside the profiles (m_inside), between places
   // inside it (find_return): the tubes of that circle about the two
   // stretches overlap, so the sweep in one piece has faces crossing each
   // other for certain, and OCCT's check of that (minutes along a helix of
   // four turns) is not needed.
-  bool crosses_for_certain() const { return m_inside > 0.0 && m_nearest < 2.0 * m_inside * (1.0 - 1.0e-6); }
+  bool crosses_for_certain() const { return m_inside > 0.0 && m_nearest < 2.0 * m_inside * (1.0 - kTouching); }
   const gp_Pnt& where() const { return m_where; }
 
   bool has_corner() const {
@@ -2209,13 +2357,26 @@ public:
           continue;
         }
         const TopoDS_Wire wire = m_spine.part(from, to);
+        const bool leaning = std::none_of(m_joints.begin(), m_joints.end(), [&](const Joint& joint) {
+          return joint.turn >= kCornerTurn && joint.s > from + m_eps && joint.s < to - m_eps;
+        });
         const ShapePtr outer =
-            pipe_shell(loops.front(), wire, m_sweep.mode, first, last, m_sweep.tolerance, m_sweep.corners);
+            pipe_shell(loops.front(), wire, m_sweep.mode, first, last, m_sweep.tolerance, m_sweep.corners, leaning);
         std::vector<ShapePtr> holes;
         for (std::size_t l = 1; l < loops.size(); ++l) {
-          holes.push_back(pipe_shell(loops[l], wire, m_sweep.mode, {}, {}, m_sweep.tolerance, m_sweep.corners));
+          holes.push_back(
+              pipe_shell(loops[l], wire, m_sweep.mode, {}, {}, m_sweep.tolerance, m_sweep.corners, leaning));
         }
         parts.push_back(with_holes(outer, holes, m_sweep.what));
+        // (mitcad#7739) Which piece the kernel did not build, for the reason
+        // when their union is not sound.
+        if (trace.on() && !sound(*parts.back())) {
+          const auto corners = std::count_if(m_joints.begin(), m_joints.end(), [&](const Joint& joint) {
+            return sharp(joint) && joint.s > from + m_eps && joint.s < to - m_eps;
+          });
+          trace.stage("piece " + std::to_string(k + 1) + " of " + std::to_string(bounds.size() - 1) + ", with " +
+                      std::to_string(corners) + " corners in it, not sound");
+        }
       }
       for (const Joint& joint : m_joints) {
         if (!sharp(joint) || !(cut_at(cuts, joint.s) || (m_sweep.around && joint.s <= m_eps))) {
@@ -2228,6 +2389,12 @@ public:
       }
     }
     trace.stage(std::to_string(parts.size()) + " pieces swept");
+    // (mitcad#7243) A piece whose corner is built neither mitred nor rounded
+    // comes back as it is, and what the boolean makes of an unsound solid is
+    // any volume, which can pass the checks below. No pieces then.
+    if (!std::all_of(parts.begin(), parts.end(), [](const ShapePtr& part) { return sound(*part); })) {
+      throw std::runtime_error(std::string(m_sweep.what) + ": one of its pieces is not a sound solid");
+    }
     ShapePtr result = fused(parts, m_sweep.what, false, m_sweep.tolerance);
     trace.stage("pieces fused");
     // Sound, and the pieces of a profile one solid.
@@ -2253,6 +2420,11 @@ public:
     BRepGProp::VolumeProperties(result->occt(), props);
     if (props.Mass() < largest * (1.0 - 1.0e-6) || props.Mass() > all * (1.0 + 1.0e-6)) {
       throw std::runtime_error(std::string(m_sweep.what) + ": its pieces' union does not hold them");
+    }
+    // (mitcad#7656) Nor did it lose a piece that touches another along its
+    // side, where the volume of what is left lies between those two.
+    if (!holds_pieces(*result, parts, 10.0 * m_sweep.tolerance)) {
+      throw std::runtime_error(std::string(m_sweep.what) + ": its pieces' union lost one of them");
     }
     trace.stage("union checked");
     // (mitcad#7053) The path one arc, turned: both ends had one name before.
@@ -2895,7 +3067,9 @@ private:
   // Where the path comes back near itself (mitcad#161's overlap_cuts):
   // the shortest stretch of it between two of its points farther apart
   // along it than four reaches of the profile but within two of each
-  // other.
+  // other. (mitcad#7739) First between points sampled along it, then between
+  // the stretches from one point to the next: the points of two stretches side
+  // by side are farther apart than the stretches where they are offset.
   void find_return() {
     const double length = m_length;
     if (m_reach <= 0.0 || length <= 4.0 * m_reach) {
@@ -2903,17 +3077,20 @@ private:
     }
     const double step = std::max(std::min(m_reach / 2.0, length / 16.0), length / 4000.0);
     const int n = static_cast<int>(std::ceil(length / step));
+    std::vector<Spine::EdgeCurve> curves;
+    for (int i = 0; i < m_spine.edge_count(); ++i) {
+      curves.push_back(m_spine.edge_curve(i));
+    }
     std::vector<gp_Pnt> points;
+    std::vector<Station> stations;
+    std::vector<double> parameters;
     for (int i = 0; i <= n; ++i) {
       const Station at = station(length * i / n, true);
-      points.push_back(m_spine.edge_point(at.edge, at.local));
+      stations.push_back(at);
+      parameters.push_back(m_spine.edge_parameter(at.edge, at.local));
+      points.push_back(curves[static_cast<std::size_t>(at.edge)].curve->Value(parameters.back()));
     }
-    // (mitcad#1788) Points far enough from the ends that the tube of
-    // m_inside about the path holds everything within m_inside of them.
-    const auto inner = [&](int i) {
-      const double s = length * i / n;
-      return m_sweep.around || (s >= 2.0 * m_reach && s <= length - 2.0 * m_reach);
-    };
+    const double wide = 2.0 * m_reach * (1.0 - kTouching);
     for (int i = 0; i <= n; ++i) {
       for (int j = i + 1; j <= n; ++j) {
         double along = length * (j - i) / n;
@@ -2924,15 +3101,151 @@ private:
           continue;
         }
         const double apart = points[i].Distance(points[j]);
-        if (along < m_returning && apart < 2.0 * m_reach) {
+        if (along < m_returning && apart < wide) {
           m_returning = along;
           note_where(points[i]);
         }
-        if (apart < m_nearest && inner(i) && inner(j)) {
+        if (apart < m_nearest && inner(length * i / n) && inner(length * j / n)) {
           m_nearest = apart;
         }
       }
     }
+    find_return_between(stretches(curves, stations, parameters, points), wide);
+  }
+
+  // (mitcad#1788) Whether a place is far enough from the path's ends that the
+  // tube of m_inside about the path holds everything within m_inside of it.
+  bool inner(double s) const {
+    return m_sweep.around || (s >= 2.0 * m_reach && s <= m_length - 2.0 * m_reach);
+  }
+
+  // (mitcad#7739) The path between its sampled points (their `stations`, the
+  // `parameters` there of the edges' `curves`), parted at its joints too.
+  std::vector<Stretch> stretches(const std::vector<Spine::EdgeCurve>& curves, const std::vector<Station>& stations,
+                                 const std::vector<double>& parameters, const std::vector<gp_Pnt>& points) const {
+    std::vector<Stretch> out;
+    std::size_t next = 0;
+    for (int e = 0; e < m_spine.edge_count(); ++e) {
+      const Spine::EdgeCurve& curve = curves[static_cast<std::size_t>(e)];
+      const double start = m_spine.edge_start(e);
+      const bool straight = m_spine.edge_straight(e);
+      double s = start;
+      double t = curve.forward ? curve.first : curve.last;
+      gp_Pnt p = curve.curve->Value(t);
+      const auto run_to = [&](double to, double parameter, const gp_Pnt& point) {
+        if (to - s <= m_eps) {
+          return;
+        }
+        // No curve of that length leaves the chord farther (the ellipse about
+        // its ends); the length itself is known within the kernel's precision.
+        const double run = to - s + 10.0 * Precision::Confusion();
+        const double chord = p.Distance(point);
+        const double bulge = straight ? 0.0 : 0.5 * std::sqrt(std::max(0.0, run * run - chord * chord));
+        out.push_back({e, s, to, curve.curve, t, parameter, p, point, bulge});
+        s = to;
+        t = parameter;
+        p = point;
+      };
+      for (; next < stations.size() && stations[next].edge == e; ++next) {
+        run_to(start + stations[next].local, parameters[next], points[next]);
+      }
+      const double end = curve.forward ? curve.last : curve.first;
+      run_to(start + m_spine.edge_length(e), end, curve.curve->Value(end));
+    }
+    return out;
+  }
+
+  // (mitcad#7739) Where two stretches of the path come nearer to each other
+  // than `wide` between the points sampled.
+  void find_return_between(const std::vector<Stretch>& path, double wide) {
+    double longest = 0.0;
+    for (const Stretch& stretch : path) {
+      longest = std::max(longest, stretch.to - stretch.from);
+    }
+    for (std::size_t i = 0; i < path.size(); ++i) {
+      const Stretch& one = path[i];
+      for (std::size_t j = i + 1; j < path.size();) {
+        // Nothing comes near this one before the path has run the way here.
+        const double clear = one.a.Distance(path[j].a) - (one.to - one.from) - longest - wide;
+        if (clear > 0.0) {
+          const auto beyond = std::upper_bound(path.begin() + static_cast<std::ptrdiff_t>(j) + 1, path.end(),
+                                               path[j].from + clear,
+                                               [](double s, const Stretch& stretch) { return s < stretch.from; });
+          j = static_cast<std::size_t>(beyond - path.begin());
+          continue;
+        }
+        look_between(one, path[j], wide);
+        ++j;
+      }
+    }
+  }
+
+  void look_between(const Stretch& one, const Stretch& other, double wide) {
+    // The least and the most path between them, the shorter way round.
+    double least = other.from - one.to;
+    double most = other.to - one.from;
+    if (m_sweep.around) {
+      const double back = m_length - most;
+      most = std::min(most, m_length - least);
+      least = std::min(least, back);
+    }
+    if (most <= 4.0 * m_reach || (crosses_for_certain() && least >= kLongestPiece * m_returning)) {
+      return;
+    }
+    const std::optional<NearestPair> pair = nearer_than(one, other, wide);
+    if (!pair) {
+      return;
+    }
+    const double s = one.along(pair->x);
+    const double t = other.along(pair->y);
+    double along = t - s;
+    const bool round = m_sweep.around && along > 0.5 * m_length;
+    if (round) {
+      along = m_length - along;
+    }
+    // At the end of a stretch with less path between them the next stretch is
+    // as near or nearer, and tells it. So the sides of a sharp corner or of a
+    // tight bend, which only come nearer towards it, are not told here: the
+    // last pair lies within four reaches.
+    const double end = 1.0e-9;
+    const bool nearer_on = round ? pair->x <= end || pair->y >= 1.0 - end : pair->x >= 1.0 - end || pair->y <= end;
+    if (along <= 4.0 * m_reach || nearer_on || passes_beside(one, other, *pair)) {
+      return;
+    }
+    // (Within the longest piece the points gave, no piece holds both.)
+    if (along < kLongestPiece * m_returning) {
+      m_returning = along;
+      note_where(one.at(pair->x));
+    }
+    if (pair->apart < m_nearest && inner(s) && inner(t)) {
+      m_nearest = pair->apart;
+    }
+  }
+
+  // (mitcad#7739) Whether the profile passes beside itself at two points of
+  // the path that lie square across from each other: it reaches no farther
+  // towards the other point from either than they are apart (a flat strip
+  // beside itself, whose corners reach farther than its edges).
+  bool passes_beside(const Stretch& one, const Stretch& other, const NearestPair& pair) const {
+    if (m_round) {
+      return false;
+    }
+    gp_Vec along_one;
+    gp_Vec along_other;
+    gp_Vec across(one.at(pair.x, along_one), other.at(pair.y, along_other));
+    if (across.Magnitude() <= m_slack) {
+      return false;
+    }
+    across.Normalize();
+    const auto square = [&](const gp_Vec& way) { return std::abs(across.Dot(way)) <= 1.0e-4 * way.Magnitude(); };
+    if (!square(along_one) || !square(along_other)) {
+      return false;
+    }
+    const auto reach = [&](const Stretch& stretch, double part, const gp_Vec& way) {
+      return exact_extent({stretch.edge, stretch.along(part) - m_spine.edge_start(stretch.edge)}, way);
+    };
+    const double both = reach(one, pair.x, across) + reach(other, pair.y, across.Reversed());
+    return both * (1.0 - kTouching) <= pair.apart;
   }
 
   // How far from a corner at an end of the edge a cut inside it must lie
@@ -2955,7 +3268,7 @@ private:
   // joints of the path, or inside its edges far enough from their
   // corners. Never inside an arc that is turned in pieces.
   std::vector<double> returning_cuts(const std::vector<double>& cuts) const {
-    const double longest = 0.9 * m_returning;
+    const double longest = kLongestPiece * m_returning;
     std::vector<double> places;
     for (int i = 0; i < m_spine.edge_count(); ++i) {
       const double start = m_spine.edge_start(i);
@@ -3031,12 +3344,13 @@ private:
     if (!wire.IsDone()) {
       throw std::runtime_error(std::string(m_sweep.what) + ": the corner's miter could not be built");
     }
+    const bool leaning = joint.turn < kCornerTurn;
     const ShapePtr outer = pipe_shell(before.front(), wire.Wire(), m_sweep.mode, {}, {}, m_sweep.tolerance,
-                                      PipeCorners::Mitered);
+                                      PipeCorners::Mitered, leaning);
     std::vector<ShapePtr> holes;
     for (std::size_t l = 1; l < before.size(); ++l) {
       holes.push_back(pipe_shell(before[l], wire.Wire(), m_sweep.mode, {}, {}, m_sweep.tolerance,
-                                 PipeCorners::Mitered));
+                                 PipeCorners::Mitered, leaning));
     }
     const ShapePtr miter = with_holes(outer, holes, m_sweep.what);
     BRepAlgoAPI_Common common;
@@ -3089,8 +3403,8 @@ private:
   gp_Pnt m_back;
   double m_returning = std::numeric_limits<double>::infinity();
   // (mitcad#1788) The radius of the circle about the path inside the
-  // profiles (inside_radius), and the least distance between points of the
-  // path farther apart along it than four reaches, both inside it.
+  // profiles (inside_radius), and the least distance found between places of
+  // the path farther apart along it than four reaches, both inside it.
   double m_inside = 0.0;
   double m_nearest = std::numeric_limits<double>::infinity();
   gp_Pnt m_where;
@@ -3240,10 +3554,14 @@ std::optional<PipeMode> same_solid_mode(const FoldedSweep& sweep, const std::vec
   if (!framed.steady && !round) {
     return std::nullopt;
   }
-  if (const std::optional<PipeMode> carried = carried_mode(spine)) {
-    return carried;
+  const std::optional<PipeMode> carried = carried_mode(spine);
+  PipeMode mode = carried ? *carried : perpendicular_mode(spine);
+  // (mitcad#7890) With the room the sweep's own has for the path's turns.
+  if (sweep.mode.fit_within > 0.0) {
+    mode.max_segments = std::max(mode.max_segments, sweep.mode.max_segments);
+    mode.fit_within = sweep.mode.fit_within;
   }
-  return perpendicular_mode(spine);
+  return mode;
 }
 
 // The sweep in the other frame (mitcad#6896), where there is one and it is
@@ -3424,6 +3742,7 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   }
   trace.stage(std::string("path looked at: folds ") + (unfolder->folds() ? "yes" : "no") + ", comes back near itself " +
               (unfolder->returns() ? "yes" : "no") + ", unresolvable " + (unfolder->unresolvable() ? "yes" : "no"));
+  std::vector<double> tried_cuts;
   const auto in_pieces = [&](bool at_corners, std::string& why) -> ShapePtr {
     try {
       if (unfolder->tube_only()) {
@@ -3433,6 +3752,10 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
       }
       const std::vector<double> cuts = unfolder->plan(at_corners);
       trace.stage("planned " + std::to_string(cuts.size()) + " cuts");
+      if (!cuts.empty() && cuts == tried_cuts) {
+        return nullptr; // `why` tells what these failed at.
+      }
+      tried_cuts = cuts;
       return unfolder->pieces_fused(cuts, trace);
     } catch (const Cancelled&) {
       throw;
@@ -3442,6 +3765,17 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
       trace.stage(std::string("not built in pieces: ") + why);
     }
     return nullptr;
+  };
+  // (mitcad#7739) A path that comes back near itself, in pieces: cut only so
+  // that no piece comes back, else at every corner as well, as a sweep that
+  // does not come back is below: a piece may hold several corners (a slight
+  // kink and real ones) that do not build in one sweep.
+  const auto returning_in_pieces = [&](std::string& why) -> ShapePtr {
+    ShapePtr pieces = in_pieces(false, why);
+    if (!pieces && unfolder->has_corner()) {
+      pieces = in_pieces(true, why);
+    }
+    return pieces;
   };
   // The sweep in one piece, traced.
   const auto whole_traced = [&] {
@@ -3492,7 +3826,7 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
     if (unfolder->crosses_for_certain() && !unfolder->unresolvable()) {
       trace.stage("comes back closer than the profile is wide: faces cross, not checked");
       tried = true;
-      if (ShapePtr pieces = in_pieces(false, why)) {
+      if (ShapePtr pieces = returning_in_pieces(why)) {
         return {pieces, true};
       }
     }
@@ -3508,7 +3842,7 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
       }
     }
     if (!unfolder->unresolvable()) {
-      if (ShapePtr pieces = in_pieces(false, why)) {
+      if (ShapePtr pieces = returning_in_pieces(why)) {
         return {pieces, true};
       }
     }

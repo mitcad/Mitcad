@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: MIT
 # mitcad#2428 (GitHub mitcad/Mitcad#561): a design of the Projects panel
 # dragged out of the panel onto the 3D view is inserted there as a
-# component, through Insert Component. The shared input script of
-# tools/ui-project-design-drop-test.sh (Linux, Floating and Docked),
-# tools/ui-windows-project-design-drop-test.ps1 and
-# tools/ui-macos-project-design-drop-test.sh. The runner made the Local
-# project ${MITCAD_TEST_PROJECT} with assembly.mitcad (a 20 mm cube from the
-# origin, its top face at Z 20: tools/ui-scripts/project-design-drop-assembly.json),
+# component, through Insert Component. The runner made the Local project
+# ${MITCAD_TEST_PROJECT} with assembly.mitcad (a 20 mm cube from the origin,
+# its top face at Z 20: tools/ui-scripts/project-design-drop-assembly.json),
 # bracket.mitcad and washer.mitcad (each a 10 x 10 x 5 mm block, 500 mm3:
-# project-design-drop-part.json) and back.mitcad (which links
-# assembly.mitcad: project-design-drop-back.json), and opened
-# assembly.mitcad. All files are synthetic.
+# project-design-drop-part.json) and back.mitcad (which links assembly.mitcad:
+# project-design-drop-back.json), and opened assembly.mitcad. All files are
+# synthetic.
 #   1. bracket.mitcad dragged onto the cube's top face: the cursor says a
 #      drop inserts, Insert Component asks, Enter takes it linked (whole
 #      design); one undo step; the linked component at the point of the

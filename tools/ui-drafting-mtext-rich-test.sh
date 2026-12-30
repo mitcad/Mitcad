@@ -5,13 +5,11 @@
 # check-all sources: core/drafting/src/render core/drafting/src/properties.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-mtext-rich.mitcad-ui tools/ui-scripts/drafting-mtext-rich.json
 # Rich multiline texts of 2D drafting (mitcad#5222) through the real UI, the
-# shared input script tools/ui-scripts/drafting-mtext-rich.mitcad-ui (also
-# run by tools/ui-windows-drafting-mtext-rich-test.ps1 and
-# tools/ui-macos-drafting-mtext-rich-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-mtext-rich.json: Drawing1 with one A3
-# sheet): Multiline Text in two columns takes a numbered list and a stacked
-# fraction in the in-place editor, a double-click edits it shown formatted,
-# and a masked text hides the line under it.
+# shared input script tools/ui-scripts/drafting-mtext-rich.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-mtext-rich.json:
+# Drawing1 with one A3 sheet): Multiline Text in two columns takes a numbered
+# list and a stacked fraction in the in-place editor, a double-click edits it
+# shown formatted, and a masked text hides the line under it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-mtext-rich-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-mtext-rich.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-mtext-rich.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-mtext-rich.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

@@ -15,9 +15,7 @@
 # sketch stays drawn on Bolt:2, also after Unisolate, and Extrude takes the
 # circle's area there. Then (mitcad#4478) a sketch on Bolt's XZ origin
 # plane, drawn at Bolt:2 under Isolate, kept there with the design: after
-# Save, close and Open it is drawn and edited on Bolt:2 again. The same
-# steps run on Windows (tools/ui-windows-isolated-occurrence-sketch-test.ps1)
-# and macOS (tools/ui-macos-isolated-occurrence-sketch-test.sh).
+# Save, close and Open it is drawn and edited on Bolt:2 again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-isolated-occurrence-sketch-test.sh
@@ -27,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-isolated-occurrence-sketch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-isolated-occurrence-sketch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 # Where a click picks the origin's planes (mitcad#4478, as

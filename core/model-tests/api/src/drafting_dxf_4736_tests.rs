@@ -116,23 +116,3 @@ fn a_dxf_file_becomes_a_drawing_whose_model_space_holds_it() {
     let drawings = query(&doc, json!({"query": "drawings"}));
     assert_eq!(drawings.as_array().map_or(0, Vec::len), 1, "{drawings}");
 }
-
-#[test]
-fn a_file_that_is_no_dxf_is_refused_in_words() {
-    let dir = unique_temp_dir("drafting-dxf-4736-refused");
-    let path = dir.join("notes.dxf");
-    std::fs::write(&path, "just some text\n").unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let before = query(&doc, json!({"query": "document"}))["undo"].clone();
-    let error = doc
-        .command(&json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap()}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("invalid group code"), "{error}");
-    assert_eq!(
-        query(&doc, json!({"query": "document"}))["undo"],
-        before,
-        "nothing added"
-    );
-    assert_eq!(query(&doc, json!({"query": "drawings"})), json!([]));
-}

@@ -36,7 +36,8 @@ struct MeetingSide {
 // The loop moved by the screw motion about `axis` that turns once (against
 // the clock about the axis' direction, or with it when `left_handed`) while
 // it rises `pitch` along it, for `revolutions` turns from where it lies. Its
-// edges sweep one face each, named as the loop names them; the caps are
+// edges sweep one face each, with every name the loop gives the edge (two
+// touching profiles' curves on one line are one edge); the caps are
 // named `first` and `last`. With `meeting` the side's turns meet: the side
 // is replaced by the core beyond it (faces named as the side), and the
 // faces either side of it meet in one edge between the turns. The faces are

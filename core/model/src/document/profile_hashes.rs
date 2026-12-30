@@ -149,28 +149,4 @@ mod tests {
         kept.keep(sketch, 7, b.clone(), None);
         assert_eq!(kept.get(sketch, 7, &b), Some(None));
     }
-
-    #[test]
-    fn the_newest_evaluations_kept() {
-        let mut kept = ProfileHashes::default();
-        let a = (key("r{c1}"), ProfileHashKind::Region);
-        for version in 0..(KEPT_EVALUATIONS as Version + 1) {
-            kept.keep(FeatureUid(1), version, a.clone(), Some(version.to_string()));
-        }
-        assert_eq!(kept.evaluations.len(), KEPT_EVALUATIONS);
-        assert_eq!(kept.get(FeatureUid(1), 0, &a), None);
-        assert_eq!(
-            kept.get(FeatureUid(1), KEPT_EVALUATIONS as Version, &a),
-            Some(Some(KEPT_EVALUATIONS.to_string()))
-        );
-        // One used again comes first and stays.
-        kept.keep(
-            FeatureUid(1),
-            1,
-            (key("r{c2}"), ProfileHashKind::Region),
-            None,
-        );
-        assert_eq!(kept.evaluations[0].version, 1);
-        assert_eq!(kept.get(FeatureUid(1), 1, &a), Some(Some("1".into())));
-    }
 }

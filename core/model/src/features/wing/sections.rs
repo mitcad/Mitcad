@@ -15,7 +15,10 @@ use mitcad_model_base::internal::values::split_named;
 use mitcad_wing::{ChordLaw, SplitStation, StationPlace, Wing};
 
 use super::panel::{NO_SPAN, QUARTER};
-use super::{ChordDistribution, SectionId, SectionProfile, TrailingEdge, WingDef, WingSection};
+use super::{
+    ChordDistribution, PanelTransition, SectionId, SectionProfile, TrailingEdge, WingDef,
+    WingSection,
+};
 use crate::expr::{
     Expr, ParamSpec, Unit, format_number_exact, format_value, is_valid_name, value_to_expression,
     with_decimal_points,
@@ -597,7 +600,7 @@ fn check_split(
             .zip(wing.stations())
             .all(|(a, b)| same(a, b));
     let parts = [place, place + 1].map(|i| match split.spec().panels[i].chord_law {
-        ChordLaw::Linear => None,
+        ChordLaw::Linear | ChordLaw::Joined(_) => None,
         ChordLaw::Elliptical { arc } => arc,
     });
     let bent = match arcs {
@@ -832,6 +835,7 @@ pub fn apply(
                 profile: SectionProfile::Previous,
                 // The chord is the same along it.
                 chord_distribution: ChordDistribution::Linear,
+                transition: PanelTransition::Break,
                 ..copy(last, id, inputs)?
             };
             def.sections.push(section);

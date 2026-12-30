@@ -2405,10 +2405,12 @@ fn repeat_body_places<K: Kernel>(
                 )?;
                 let uid = BodyUid::new(ctx.uid, next);
                 let transform = element.transform.after(&at);
+                let inner = place.steps.iter().map(|(_, inner)| *inner);
+                let copies: Vec<Instance> = inner.chain([instance]).collect();
                 let image = sheet
                     .as_ref()
                     .filter(|_| transform.is_orthogonal())
-                    .map(|s| crate::sheet::body_copy::image(s, &transform, uid));
+                    .map(|s| crate::sheet::body_copy::image(s, &transform, uid, &copies));
                 if combine {
                     let target = match merged.iter().find(|(b, _)| *b == body) {
                         Some((_, shape)) => shape.clone(),
@@ -2587,10 +2589,12 @@ fn repeat_body_places_joining_any<K: Kernel>(
                 )?;
                 let uid = BodyUid::new(ctx.uid, next);
                 let transform = element.transform.after(&at);
+                let inner = place.steps.iter().map(|(_, inner)| *inner);
+                let copies: Vec<Instance> = inner.chain([instance]).collect();
                 let image = sheet
                     .as_ref()
                     .filter(|_| transform.is_orthogonal())
-                    .map(|s| crate::sheet::body_copy::image(s, &transform, uid));
+                    .map(|s| crate::sheet::body_copy::image(s, &transform, uid, &copies));
                 let key = crate::sheet::body_copy::copy_key(body, &steps, element.index);
                 let joined = join_any_sheets(
                     ctx,
@@ -4049,7 +4053,7 @@ fn edge_path<K: Kernel>(
 ) -> Result<Vec<crate::sweeps::PathCurve>, String> {
     let shape = ctx.body(body)?;
     let edges = if tangent_chain && !edges.is_empty() {
-        tangent_chained(ctx, &shape, edges)?
+        tangent_chained(ctx, (body, &shape), edges)?
     } else {
         edges.to_vec()
     };
@@ -4063,13 +4067,14 @@ fn edge_path<K: Kernel>(
 /// which the path then finds again.
 fn tangent_chained<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    shape: &K::Shape,
+    (body, shape): (BodyUid, &K::Shape),
     edges: &[EdgeName],
 ) -> Result<Vec<EdgeName>, String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut found = Vec::with_capacity(edges.len());
     for edge in edges {
-        let now = super::renamed::edge_for(ctx, shape, edge).map_err(|e| format!("path: {e}"))?;
+        let now =
+            super::renamed::edge_for(ctx, (body, shape), edge).map_err(|e| format!("path: {e}"))?;
         taken.insert(edge.to_string());
         taken.insert(now.to_string());
         found.push(now.to_string());
@@ -4229,7 +4234,10 @@ fn repeat_inner_elements<K: Kernel>(
                     let image = sheet
                         .as_ref()
                         .filter(|_| element.transform.is_orthogonal())
-                        .map(|s| crate::sheet::body_copy::image(s, &element.transform, uid));
+                        .map(|s| {
+                            let copies = [instance(ctx.uid, element)];
+                            crate::sheet::body_copy::image(s, &element.transform, uid, &copies)
+                        });
                     if combine {
                         let target = merged.as_ref().unwrap_or(&shape);
                         let result = combined(ctx, target, &copy)?;
@@ -4698,7 +4706,7 @@ fn repeat_inner_elements<K: Kernel>(
             // A face a sketch change renamed is found again (mitcad#272).
             let mut found = Vec::with_capacity(faces.len());
             for face in faces {
-                found.push(super::renamed::face_for(ctx, &shape, face)?);
+                found.push(super::renamed::face_for(ctx, (*body, &shape), face)?);
             }
             let (tool, op) = ctx
                 .kernel
@@ -5878,7 +5886,11 @@ impl Copying<'_> {
             clock.step("crossings");
             if one_by_one {
                 reached = cut_each(ctx, set, &participants, &copies)?;
-            } else if boolean_op(tool_use.operation).is_none() && is_sheet(ctx.kernel, stored) {
+            } else if tool_use.operation.per_area()
+                || boolean_op(tool_use.operation).is_none() && is_sheet(ctx.kernel, stored)
+            {
+                // Copies of New Bodies and New Components (mitcad#7513) are
+                // a body of each area again, where they touch too.
                 // Copies of a surface feature (a surface loft, mitcad#4049)
                 // are surface bodies of their own, one per copy, as Adjust
                 // makes them: their union would join sheets that cross into
@@ -6200,7 +6212,7 @@ fn record_copies_source<K: Kernel>(
         .into_iter()
         .filter_map(|(body, shape)| shape.map(|_| body))
         .collect();
-    let Some(source) = set
+    let Some(first) = set
         .iter()
         .find(|b| b.feature == feature)
         .or_else(|| set.first())
@@ -6208,10 +6220,16 @@ fn record_copies_source<K: Kernel>(
     else {
         return;
     };
-    for index in first_new..ctx.next_body {
+    let ids = (first_new..ctx.next_body).filter(|i| !ctx.pieces.reserved.contains(i));
+    let ids: Vec<u32> = ids.collect();
+    // Each copy of New Bodies and New Components made a body of each area,
+    // in the order the feature made them (mitcad#7513).
+    let by_area = operation.per_area() && ids.len().is_multiple_of(set.len());
+    for (i, index) in ids.into_iter().enumerate() {
+        let source = if by_area { set[i % set.len()] } else { first };
         let copy = BodyUid::new(ctx.uid, index);
         // (Ids of remembered pieces the new bodies passed by, mitcad#408.)
-        if copy != source && !ctx.pieces.reserved.contains(&index) {
+        if copy != source {
             ctx.pieces.made_from.insert(copy, source);
         }
     }
@@ -6779,7 +6797,7 @@ fn repeat_bodies_joining_any<K: Kernel>(
             let image = sources[j]
                 .as_ref()
                 .filter(|_| element.transform.is_orthogonal())
-                .map(|s| crate::sheet::body_copy::image(s, &element.transform, uid));
+                .map(|s| crate::sheet::body_copy::image(s, &element.transform, uid, &[instance]));
             let key = crate::sheet::body_copy::copy_key(*body, &[], element.index);
             let joined = join_any_sheets(
                 ctx,

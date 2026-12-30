@@ -22,8 +22,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-open-ends-windows.XXXXXX")
-trap 'ui_cleanup' EXIT
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-open-ends-windows.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-open-ends.json" --save "$work/open-ends.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/sketch-open-ends-other.json" --save "$work/other.mitcad" || exit 1

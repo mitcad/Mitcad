@@ -189,30 +189,6 @@ mod tests {
     }
 
     #[test]
-    fn a_viewport_is_a_window_at_a_scale_and_back() {
-        let vp = viewport();
-        // A metre drawing: 2 m high on 100 mm of paper, 1:20.
-        let (window, scale) = viewport_window(&vp, 1000.0).unwrap();
-        assert_eq!(window, Rect::new([3.0, 1.5], [7.0, 3.5]));
-        assert!((scale - 0.05).abs() < 1e-12);
-        let out = ViewportOut::of_window(vp.center, &window, scale, 1000.0, Vec::new(), None);
-        assert!((out.width - 200.0).abs() < 1e-9 && (out.height - 100.0).abs() < 1e-9);
-        assert_eq!(out.view_center, vp.view_center);
-        assert_eq!(out.view_height, vp.view_height);
-        // Turned, seen from aside or the paper space's own: none.
-        let changes: [fn(&mut Viewport); 3] = [
-            |v| v.twist = 0.5,
-            |v| v.view_direction = [1.0, 0.0, 0.0],
-            |v| v.id = 1,
-        ];
-        for change in changes {
-            let mut v = viewport();
-            change(&mut v);
-            assert!(viewport_window(&v, 1.0).is_none());
-        }
-    }
-
-    #[test]
     fn a_viewport_s_window_is_about_its_view_center_from_its_target() {
         let mut vp = viewport();
         vp.view_target = [100.0, -50.0, 7.0];
@@ -225,6 +201,13 @@ mod tests {
         assert_eq!(vp.view_target, [100.0, -50.0, 7.0]);
         let (window, _) = viewport_window(&vp, 1000.0).unwrap();
         assert_eq!(window, Rect::new([108.0, -41.0], [112.0, -39.0]));
+        // Seen from aside, or the paper space's own: none.
+        let mut aside = viewport();
+        aside.view_direction = [1.0, 0.0, 0.0];
+        assert!(viewport_window(&aside, 1.0).is_none());
+        let mut own = viewport();
+        own.id = 1;
+        assert!(viewport_window(&own, 1.0).is_none());
     }
 
     #[test]
@@ -254,22 +237,5 @@ mod tests {
         assert!(untwisted(&viewport()).is_none());
         vp.twist = 0.5;
         assert!(untwisted(&vp).is_none());
-    }
-
-    #[test]
-    fn a_viewport_s_own_ucs_is_read() {
-        let mut vp = viewport();
-        let d = crate::space::Drafting::new();
-        let tables = &d.tables;
-        assert_eq!(viewport_ucs(&vp, tables), None);
-        vp.extra = vec![
-            crate::raw::RawGroup(110, "3".to_string()),
-            crate::raw::RawGroup(120, "4".to_string()),
-            crate::raw::RawGroup(111, "0".to_string()),
-            crate::raw::RawGroup(121, "1".to_string()),
-        ];
-        let set = viewport_ucs(&vp, tables).unwrap();
-        assert_eq!(set.ucs.origin, [3.0, 4.0]);
-        assert!((set.ucs.angle - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
     }
 }

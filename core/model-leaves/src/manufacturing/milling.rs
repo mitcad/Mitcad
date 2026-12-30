@@ -6,7 +6,7 @@
 //! of coordinates.
 //!
 //! What is reached is Accessibility Analysis'
-//! ([`accessibility::reach_of_no_width`]) with a ball far smaller than any
+//! ([`Analysed::reach_of_no_width`]) with a ball far smaller than any
 //! tool: a wall along the tool counts as reached, as an end mill's side cuts
 //! it, and a floor up to its walls. How wide the tool really is, the
 //! corners and the holes say on their own.
@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use mitcad_vec3::{Vec3, add, cross, dot, norm, scale, sub, unit};
 
 use super::{ALONG, Patch, Round, Surface};
-use crate::accessibility;
+use crate::accessibility::Analysed;
 use crate::monitor::Cancelled;
 
 /// The ball that stands for a straight tool of no width, mm.
@@ -74,18 +74,13 @@ impl Reached {
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<Self, Cancelled> {
         let count = surface.len();
+        let body = Analysed::new(surface.mesh);
         let mut of = Vec::with_capacity(directions.len());
         let mut samples = vec![0u32; count];
         let mut sum = vec![0u32; count];
         for (i, direction) in directions.iter().enumerate() {
             progress(i, directions.len());
-            let found = accessibility::reach_of_no_width(
-                surface.mesh,
-                *direction,
-                BALL,
-                BALL_CUT,
-                cancelled,
-            )?;
+            let found = body.reach_of_no_width(*direction, BALL, BALL_CUT, cancelled)?;
             of.push(
                 found
                     .iter()

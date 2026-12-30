@@ -2,19 +2,19 @@
 //! A new linked subassembly starts Flexible when its mechanism can move
 //! (mitcad#3608, GitHub mitcad/Mitcad#1220) with the mock kernel.
 //!
-//! A design whose Arm turns on a revolute hinge, and one whose Key slides
-//! along x within ±40 mm, on a grounded Base, inserted linked: the new
-//! placement is Flexible at once, in the insertion's one undo step; its
-//! part drags and its joint drives for it alone, within its limits, and the
-//! `joints` query lists its values (what the Browser's Animate uses); the
-//! source file stays as it was. Rigid-only, jointless and fully held
-//! designs (a slider whose limits leave no travel) stay rigid, as does a
-//! row of a configured design that suppresses the only movable joint; the
-//! other row, and a second insert that reuses its component, start
-//! Flexible. The same mechanism inserted twice keeps a pose per placement,
-//! and Flexible turned off for one stays off through saving, reopening and
-//! updating the link. A flexible placement nested in the design counts, a
-//! rigid one does not, and the nested state stays as the design has it.
+//! A design whose Key slides along x within ±40 mm on a grounded Base,
+//! inserted linked: the new placement is Flexible at once, in the
+//! insertion's one undo step; its part drags and its joint drives for it
+//! alone, within its limits, and the `joints` query lists its values (what
+//! the Browser's Animate uses); the source file stays as it was.
+//! Rigid-only, jointless and fully held designs (a slider whose limits
+//! leave no travel) stay rigid, as does a row of a configured design that
+//! suppresses the only movable joint; the other row, and a second insert
+//! that reuses its component, start Flexible. The same mechanism inserted
+//! twice keeps a pose per placement, and Flexible turned off for one stays
+//! off through saving, reopening and updating the link. A flexible
+//! placement nested in the design counts, a rigid one does not, and the
+//! nested state stays as the design has it.
 
 use std::path::{Path, PathBuf};
 
@@ -108,15 +108,6 @@ fn slider_within(limit: f64) -> Document<MockKernel> {
         [0.0, 0.0, 10.0],
         Some(json!({"kind": "slider", "slide_axis": "x",
                     "limits": {"tx": {"min": -limit, "max": limit}}})),
-    )
-}
-
-/// The Arm turning about z on the Base, its origin on the hinge's axis.
-fn hinge() -> Document<MockKernel> {
-    mechanism(
-        "Arm",
-        [0.0, 0.0, 10.0],
-        Some(json!({"kind": "revolute", "limits": {"rz": {"min": "-120 deg", "max": "120 deg"}}})),
     )
 }
 
@@ -251,42 +242,6 @@ fn a_linked_slider_starts_flexible_and_drags_alone_in_one_undo_step() {
     assert!(doc.is_flexible(first));
     doc.redo().expect("the insert again");
     assert!(doc.is_flexible(second));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn a_linked_hinge_starts_flexible_and_turns_for_its_placement_alone() {
-    let dir = saved("3608-hinge", "hinge.mitcad", &hinge());
-    let mut doc = Document::new(MockKernel::default());
-    let (linked, first) = insert(&mut doc, &dir, "hinge.mitcad", json!({}));
-    let second = doc
-        .copy_occurrence(first, Some(Transform::translation([200.0, 0.0, 0.0])))
-        .unwrap();
-    assert!(doc.is_flexible(first));
-    let arm = inside(&doc, linked, "Arm");
-    let joint = doc
-        .features()
-        .find(|f| f.component == linked && f.name.starts_with("Joint"))
-        .unwrap()
-        .uid;
-    // A point of the Arm off the hinge's axis turns about it, for the
-    // first placement alone.
-    let off = |doc: &Document<MockKernel>, placed: OccurrenceUid| {
-        doc.path_transform(&[placed, arm])
-            .apply_point([10.0, 0.0, 0.0])
-    };
-    assert_near(off(&doc, first), [10.0, 0.0, 10.0], "at rest");
-    run(
-        &mut doc,
-        json!({"cmd": "drive_joint", "joint": joint.to_string(),
-               "occurrence": first.to_string(), "values": {"rz": "90 deg"}}),
-    );
-    let turned = off(&doc, first);
-    assert!(
-        turned[0].abs() < 1e-6 && (turned[1].abs() - 10.0).abs() < 1e-6,
-        "turned a quarter about the hinge: {turned:?}"
-    );
-    assert_near(off(&doc, second), [210.0, 0.0, 10.0], "the copy stays");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

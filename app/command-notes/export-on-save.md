@@ -63,6 +63,5 @@ Off in a new design.
   (`app/tests/export_on_save.cpp`), `app.export_on_save_writer` (the slow
   export and two quick saves), `cli.export_on_save` (the same files as
   File › Export's), the model's `export_on_save_7241_tests.rs`, and
-  ui-export-on-save (Linux), app.ui-windows-export-on-save and
-  app.ui-macos-export-on-save, which share `tools/ui-scripts/export-on-save.mitcad-ui`
+  ui-export-on-save (Linux) and app.ui-windows-export-on-save, which share `tools/ui-scripts/export-on-save.mitcad-ui`
   and `export-on-save-closing.mitcad-ui`.

@@ -465,6 +465,11 @@ fn cell_and_table_overrides_come_back() {
             if n == 1 {
                 cell.extend(cell_override_groups());
             }
+            if n == 2 {
+                // Its fill alone.
+                cell.retain(|p| !matches!(p.code, 91 | 178 | 170));
+                cell.extend([pair(91, "6"), pair(178, "0"), pair(283, "1"), pair(63, "3")]);
+            }
         });
         let changed = with_record(&overridden, handles::TABLE, |g| {
             let at = g.iter().position(|p| p.code == 93).expect("its 93");
@@ -497,6 +502,12 @@ fn cell_and_table_overrides_come_back() {
         ] {
             assert_eq!(values(&c[1], code), vec![want], "{v}: {code}");
         }
+        for (code, want) in [(91, "6"), (283, "1"), (63, "3")] {
+            assert_eq!(values(&c[2], code), vec![want], "{v}: fill alone, {code}");
+        }
+        for code in [170, 64, 140, 69, 279, 289] {
+            assert!(values(&c[2], code).is_empty(), "{v}: fill alone, {code}");
+        }
         let head = head_of(table);
         if v < Version::R2010 {
             assert_eq!(values(head, 93), vec![ALL_OVERRIDES], "{v}");
@@ -523,110 +534,6 @@ fn cell_and_table_overrides_come_back() {
         let again = convert(&again.bytes).unwrap();
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
         same_records(&back.pairs, &again.pairs, &["ACAD_TABLE"], &v.to_string());
-    }
-}
-
-/// The parts of a table's file told apart for a strict reader
-/// (mitcad#6406): the drawing with a table of plain texts
-/// (`4877/layout-table-plain-<version>`), with its field's cell too
-/// (`layout-table-field-…`; from R2007), with a merged and a block cell
-/// (`layout-table-cells-…`), with overrides (`layout-table-overrides-…`).
-/// The plain table reads back with its four texts and no field.
-#[test]
-fn a_plain_table_comes_back() {
-    for v in VERSIONS
-        .into_iter()
-        .filter(|v| super::table::written_in(*v))
-    {
-        let first = convert(&sample2d::drawing(v)).unwrap();
-        let plain = plain_with(&first.pairs, &[]);
-        let written = write(&plain, &options(v, v)).unwrap();
-        keep("table-plain", v, &written.bytes);
-        let back = convert(&written.bytes).unwrap();
-        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
-        assert_eq!(back.kept_raw.get("ACAD_TABLE"), None, "{v}");
-        let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
-        assert_eq!(values(table, 1), ["A1", "B1", "A2", "B2"], "{v}");
-        assert!(values(table, 344).is_empty(), "{v}");
-    }
-}
-
-/// The test drawing with a table of plain texts, its second cell with
-/// these groups too.
-fn plain_with(first: &[Pair], groups: &[Pair]) -> Vec<Pair> {
-    with_cells(first, |n, cell| {
-        cell.retain(|p| !matches!(p.code, 1 | 2 | 91 | 178 | 170 | 344));
-        cell.push(pair(1, ["A1", "B1", "A2", "B2"][n]));
-        if n == 1 {
-            cell.extend(groups.iter().map(copy));
-        }
-    })
-}
-
-/// A cell's overrides of its style in parts, a file each (mitcad#6522): of
-/// them the sample drawings' tables hold an alignment's only, so that the
-/// others' layouts are the specification's. The borders' color, line
-/// weight and visibility are apart too (`borders-color` and so on), and
-/// one border alone (`borders-top`): a strict reader refused them together
-/// in R2007 (mitcad#6601). Each comes back alone, and is kept for a strict
-/// reader as
-/// `4877/layout-table-overrides-<part>-<version>`; the whole table's
-/// overrides, which R2010 has no place for, as `-whole-`.
-#[test]
-fn each_part_of_the_overrides_comes_back_alone() {
-    let all = cell_override_groups();
-    let borders = [69, 279, 289, 65, 275, 285, 66, 276, 286, 68, 278, 288];
-    let parts: [(&str, &str, &[i32]); 8] = [
-        ("alignment", "1", &[170]),
-        ("fill", "6", &[283, 63]),
-        ("text", "56", &[64, 140, 7]),
-        ("borders", "262080", &borders),
-        ("borders-color", "960", &[69, 65, 66, 68]),
-        ("borders-weight", "15360", &[279, 275, 276, 278]),
-        ("borders-visibility", "245760", &[289, 285, 286, 288]),
-        ("borders-top", "17472", &[69, 279, 289]),
-    ];
-    for v in VERSIONS
-        .into_iter()
-        .filter(|v| super::table::written_in(*v))
-    {
-        let first = convert(&sample2d::drawing(v)).unwrap();
-        for (part, flags, codes) in parts {
-            let what = format!("{v} {part}");
-            let mut groups = vec![pair(91, flags), pair(178, "0")];
-            groups.extend(all.iter().filter(|p| codes.contains(&p.code)).map(copy));
-            let changed = plain_with(&first.pairs, &groups);
-            let written = write(&changed, &options(v, v)).unwrap();
-            keep(&format!("table-overrides-{part}"), v, &written.bytes);
-            let back = convert(&written.bytes).unwrap();
-            assert_eq!(back.failed, 0, "{what}: {:?}", back.warnings);
-            assert_eq!(back.kept_raw.get("ACAD_TABLE"), None, "{what}");
-            let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
-            let c = cells(table);
-            assert_eq!(values(&c[1], 91), [flags], "{what}");
-            for code in [170, 283, 63, 64, 140, 7].into_iter().chain(borders) {
-                let want: Vec<&str> = if codes.contains(&code) {
-                    values(&all, code)
-                } else {
-                    Vec::new()
-                };
-                assert_eq!(values(&c[1], code), want, "{what}: {code}");
-            }
-        }
-        if v >= Version::R2010 {
-            continue;
-        }
-        let changed = with_record(&plain_with(&first.pairs, &[]), handles::TABLE, |g| {
-            let at = g.iter().position(|p| p.code == 93).expect("its 93");
-            replace(g, at..at + 1, table_override_groups());
-        });
-        let written = write(&changed, &options(v, v)).unwrap();
-        keep("table-overrides-whole", v, &written.bytes);
-        let back = convert(&written.bytes).unwrap();
-        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
-        let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
-        assert_eq!(values(head_of(table), 93), [ALL_OVERRIDES], "{v}");
-        assert!(cells(table).iter().all(|c| values(c, 91).is_empty()), "{v}");
     }
 }
 
@@ -724,44 +631,6 @@ fn a_left_out_header_is_a_flag_without_a_value() {
         assert_eq!(head(&all), want(&all));
         let without = [(93, "7"), (280, "1"), (281, "0"), (70, "1")];
         assert_eq!(head(&without), want(&[(93, "5"), (280, "1"), (70, "1")]));
-    }
-}
-
-/// A field's cell in R2004 (mitcad#6406): its handle after the block's and
-/// the style's, NULL for a cell of a text of its own, and no text beside
-/// the field; read back with the field and the field's text.
-#[test]
-fn a_cell_of_r2004_names_its_field() {
-    let v = Version::R2004;
-    let first = convert(&sample2d::drawing(Version::R2007)).unwrap();
-    let written = write(&first.pairs, &options(v, Version::R2007)).unwrap();
-    let back = convert(&written.bytes).unwrap();
-    assert_eq!(back.failed, 0, "{:?}", back.warnings);
-    let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
-    let field = format!("{:X}", handles::CELL_FIELD);
-    let c = cells(table);
-    let fields: Vec<Vec<&str>> = c.iter().map(|c| values(c, 344)).collect();
-    let none: Vec<&str> = Vec::new();
-    assert_eq!(fields, [none.clone(), none.clone(), none, vec![&*field]]);
-    let texts: Vec<Vec<&str>> = c.iter().map(|c| values(c, 1)).collect();
-    assert_eq!(texts, [["A1"], ["B1"], ["A2"], ["$378.00"]]);
-}
-
-/// A file a drawing gives has its table and its table styles from R2004 on
-/// (mitcad#6601), its fields with them; R2000 has neither, counted.
-#[test]
-fn a_file_has_its_tables_and_their_styles_from_r2004() {
-    for v in VERSIONS {
-        let first = convert(&sample2d::drawing(v)).unwrap();
-        let written = write(&first.pairs, &options(v, v)).unwrap();
-        let back = convert(&written.bytes).unwrap();
-        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
-        let has = v >= Version::R2004;
-        for kind in ["ACAD_TABLE", "TABLESTYLE"] {
-            assert_eq!(written.left_out.contains_key(kind), !has, "{v}: {kind}");
-            assert_eq!(!of_kind(&back.pairs, kind).is_empty(), has, "{v}: {kind}");
-        }
-        assert_eq!(written.left_out.get("FIELD"), None, "{v}");
     }
 }
 

@@ -106,7 +106,7 @@ echo "ok   no profile listed twice"
 
 echo "--- Cut from the block"
 ui_mark
-ui_step "Cut"                            ui_choose "Panel Extrude input operation" 2
+ui_step "Cut"                            ui_choose_text "Panel Extrude input operation" "Cut"
 ui_expect_new "Extrude: Operation = Cut" "cut chosen"
 ui_mark
 ui_step "distance -25"                   ui_type_in "Panel Extrude input distance" "-25"

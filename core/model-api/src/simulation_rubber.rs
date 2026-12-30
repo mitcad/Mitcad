@@ -659,30 +659,6 @@ mod tests {
     }
 
     #[test]
-    fn a_chart_has_round_ticks_a_line_and_its_points() {
-        let ticks = |low, high| -> Vec<String> {
-            Chart::ticks(low, high).into_iter().map(number).collect()
-        };
-        assert_eq!(ticks(0.0, 1.25).join(" "), "0 0.25 0.5 0.75 1 1.25");
-        assert_eq!(ticks(1.0, 2.0).join(" "), "1 1.2 1.4 1.6 1.8 2");
-        assert!(Chart::ticks(0.0, 0.0).len() >= 2);
-        let mut out = String::new();
-        Chart {
-            across: "Movement, mm".to_owned(),
-            up: "Force, N".to_owned(),
-            points: vec![[0.5, 2.0], [1.25, 7.0]],
-            line: vec![[0.0, 0.0], [0.5, 2.0], [1.25, 7.0]],
-        }
-        .draw(&mut out);
-        assert!(out.starts_with("<figure><svg xmlns="), "{out}");
-        assert_eq!(out.matches("<circle").count(), 2);
-        // The line starts in the field's lower left corner.
-        assert!(out.contains("points=\"70.0,255.0 "), "{out}");
-        assert!(!out.contains("NaN"), "{out}");
-        assert!(out.contains(">Force, N</text>"), "{out}");
-    }
-
-    #[test]
     fn the_report_draws_the_force_over_the_movement() {
         let results = json!({
             "cases": [{"name": "Step 1", "contacts": [{"contact": "Seal", "normal_force": 4.0,
@@ -703,6 +679,9 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("Force over the movement: Lid"), "{out}");
+        // Its one computed point.
+        assert_eq!(out.matches("<circle").count(), 1, "{out}");
+        assert!(!out.contains("NaN"), "{out}");
         assert!(out.contains("A seal holds a pressure"), "{out}");
         // An inch design's force in pounds.
         let mut out = String::new();

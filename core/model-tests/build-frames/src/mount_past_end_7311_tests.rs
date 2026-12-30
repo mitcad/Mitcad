@@ -180,7 +180,7 @@ fn the_first_mount_past_an_end_says_so_and_a_hole_beside_the_profile_its_own_wor
     ] {
         assert!(
             refused.starts_with("the hole meets no wall of ")
-                && refused.ends_with(" there: choose Through Profile or a distance"),
+                && refused.ends_with(" there: choose Through or a distance"),
             "{refused}"
         );
     }

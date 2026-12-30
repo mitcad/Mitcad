@@ -1,0 +1,322 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the sections of a rounding that rolls on an edge up to where the ball
+touches the face beyond are solved on the walked ball up to that end
+(mitcad#7115).
+
+A cylinder of radius 8 with a crescent groove cut from above, its wall square
+to the floor, the floor's edge with the wall rounded with 2.8: past the
+groove's lips the ball rolls on on the floor's rim until it touches the
+cylinder's side (RolledCutToEnd). The piece past the last lip was refused, its
+end was made as an ordinary corner, and the body was not valid: a tolerance of
+2.6 and 22.8 mm3 added in place of 4.9. With 2.3, 2.7 and 3 the body was
+valid, but the pieces met the rounding within 0.013 to 0.02 only.
+
+The walk ends there because the sections turn back: the ball above the floor
+and its mirror image below it meet in one double root of the section's
+equations. Near it the height of the contact on the wall goes with the square
+root of the guide's parameter left. The walk was right; the sections that the
+approximation asks for between its points (BRepBlend_AppFuncRoot::SearchPoint)
+were not. The solver stops at a residual, which there says little of the
+contact (0.0134 high, the exact section's 0.0092), and it went over to the
+ball below the floor. The approximation through sections of both balls had an
+error of 6.3 with 2.8, more than the length of the surface's normal, and the
+piece's orientation was not found (ChFi3d_Builder::StoreData). With 2.7 its
+error was 0.015.
+
+The determinant of the equations' derivatives is zero at the double root and
+has opposite signs on the two branches; a walk keeps to one of them.
+KeepToWalkedBranch (new) reads that sign from the walk's points and looks at
+each section of a blend between a surface and an edge: where its sign is the
+other one, or Newton's step from it is longer than the solver's tolerance, the
+same equations are solved again by Newton's method from the walk's point beside
+it that lies farthest from the double root. From there the method runs down to
+the root on that branch and does not cross the double root. Other sections stay
+as they were found, and so do those of a walk whose points have no one sign.
+
+Goes together with 7140: the surface now ends in spans of 1e-8, and a cut whose
+2D curve runs a little past such an end is anywhere there. 7140 keeps it on the
+surface.
+
+The limits (mitcad#7762), measured in the OCCT lab on 2000 walks: this body and
+others like it, 0.02 to 20 times the size and up to 100 m from the origin, and
+the shared cases.
+- A determinant of at most 1e-14 is none (BRepBlend_StepToRoot), so that no step
+  is divided by rounding. It is the triple product of three rows of length 1,
+  whose rounding is at most 1.8e-15 (14 roundings of 1.1e-16, 1.16 times for the
+  sum of the products): five times that. No body has a section near it: the
+  determinant goes with the square root of the guide's parameter left, and at the
+  nearest sections asked for, 1.6e-11 from the end, it was 9e-7. The end itself is
+  not asked for here. The solver sometimes stopped far from any root, at 2e-14 and
+  more; such a section is solved again on either side of the limit.
+- A walk has one sign where the determinants of the other reach no more than
+  0.001 of the greatest (KeepToWalkedBranch). The walk's last point is the double
+  root, where the sign is that of the error. The determinant goes with the
+  contact's distance from the double root there, and that point is known within
+  the solver's tolerance, 5e-7: a thousandth covers every rounding whose contact
+  runs up the wall by 0.0005 or more, five times the tolerance roundings are
+  fitted to. Measured it is no more than 6.4e-13, as the end is found much better
+  than asked for; with a limit of 0 the reported body is not valid again, with
+  1e-9 to 0.1 it is the same. A walk whose last point truly is on the other branch
+  had 0.0024 to 0.0046 (the foot of a web's strip, its circle split in two edges,
+  rounded with 0.8, 1.3 and 1.5), and 0.64 to 0.94 where it is mixed all along. No
+  body tells one side from the other at the limit: between the two it is a jump,
+  not a slope, and those just past it come out the same with the branch kept.
+- Newton's method has arrived at a step of 0.001 of the solver's tolerance, 5e-10.
+  What is left after a step is no more than the step: it halves at worst, at the
+  double root. The surface's slope along the guide goes with 1 over the
+  determinant, so an error of 5e-10 is 0.0006 of it where the determinant is 9e-7,
+  the least there was; one of the whole tolerance would be half of it.
+- Or it has arrived at a step within the tolerance that is no shorter than the one
+  before. The equations' rounding over the determinant is then more than the
+  5e-10, and no further step is nearer. That rounding goes with the distance from
+  the origin: at the origin every section arrives at 5e-10, at 1000 one in 14
+  does not, at 10000 a quarter to a half, all within the tolerance. From 14000 on
+  single sections are not within it either and stay as the solver found them: the
+  tolerance is the solver's own, and a section farther off is none to it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7115.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+index d46d3dec..128974d4 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+@@ -20,8 +20,11 @@
+ #include <BRepBlend_AppFuncRoot.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <gp_Pnt.hxx>
++#include <gp.hxx>
+ #include <gp_Vec2d.hxx>
++#include <gp_XYZ.hxx>
+ #include <math_FunctionSetRoot.hxx>
++#include <math_Matrix.hxx>
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -368,6 +371,179 @@ static bool BRepBlend_HermiteContact(const occ::handle<BRepBlend_Line>& theLine,
+   return true;
+ }
+ 
++//=======================================================================
++// function : BRepBlend_StepToRoot
++// purpose  : (mitcad#7115) Newton's step from theX towards a root of three
++//            equations of three unknowns, at the parameter the function is
++//            set to, and the determinant of their derivatives over the
++//            lengths of its rows (0 where a row vanishes; the step is then
++//            not found and false is returned).
++//=======================================================================
++
++static bool BRepBlend_StepToRoot(Blend_AppFunction& theFunc,
++                                 const math_Vector& theX,
++                                 math_Vector&       theStep,
++                                 double&            theDet)
++{
++  math_Vector aF(1, 3);
++  math_Matrix aD(1, 3, 1, 3);
++  theDet = 0.;
++  if (!theFunc.Values(theX, aF, aD))
++  {
++    return false;
++  }
++  gp_XYZ aRow[3];
++  for (int i = 0; i < 3; i++)
++  {
++    aRow[i].SetCoord(aD(i + 1, 1), aD(i + 1, 2), aD(i + 1, 3));
++    const double aLength = aRow[i].Modulus();
++    if (aLength <= gp::Resolution())
++    {
++      return false;
++    }
++    aRow[i] /= aLength;
++    aF(i + 1) /= aLength;
++  }
++  theDet = aRow[0].Dot(aRow[1].Crossed(aRow[2]));
++  if (std::abs(theDet) <= 1.e-14)
++  {
++    return false;
++  }
++  const gp_XYZ aStep =
++    (aRow[1].Crossed(aRow[2]) * aF(1) + aRow[2].Crossed(aRow[0]) * aF(2) + aRow[0].Crossed(aRow[1]) * aF(3))
++    / -theDet;
++  theStep(1) = aStep.X();
++  theStep(2) = aStep.Y();
++  theStep(3) = aStep.Z();
++  return true;
++}
++
++//=======================================================================
++// function : KeepToWalkedBranch
++// purpose  : (mitcad#7115) A ball rolling on an edge up to where it touches
++//            the face beyond: the walk ends there because the sections turn
++//            back, the equations' solutions on the walked branch and on the
++//            other one (the ball's mirror image across that last section)
++//            meet in one double root. Near it the contact's distance from
++//            that root goes with the square root of the guide's parameter
++//            left. The solver, which stops at a residual, took contacts 0.004
++//            off the section's own there, 2e-5 along the guide from the
++//            end, or went over to the other branch, and the
++//            approximation through both had errors of the size of the ball.
++//            The determinant of the equations' derivatives is zero at the
++//            double root and has opposite signs on the two branches, and a
++//            walk keeps to one of them: that sign tells the branch, and the
++//            length of Newton's step from the solution whether the solver had
++//            reached it. Newton's method from a point of the walked branch
++//            farther from the double root than the solution runs down to the
++//            solution on that branch and does not cross the root.
++//=======================================================================
++
++bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
++                                               const double       Param,
++                                               const int          Index,
++                                               const bool         AtPoint)
++{
++  math_Vector aX(1, 3), aStep(1, 3);
++  double      aDet = 0.;
++  if (!myIsSideKnown)
++  {
++    // (Asked first before any section is inserted into the line: the walk's
++    // own points.)
++    myIsSideKnown = true;
++    double aMin = 0., aMax = 0.;
++    for (int i = 1; i <= myLine->NbPoints(); i++)
++    {
++      Vec(aX, myLine->Point(i));
++      Func.Set(myLine->Point(i).Parameter());
++      BRepBlend_StepToRoot(Func, aX, aStep, aDet);
++      aMin = std::min(aMin, aDet);
++      aMax = std::max(aMax, aDet);
++    }
++    // (Where the walk's last point is a double root its determinant is zero
++    // but for rounding, of either sign.)
++    mySide = -aMin <= 1.e-3 * aMax ? 1 : (aMax <= -1.e-3 * aMin ? -1 : 0);
++    if (aMin == 0. && aMax == 0.)
++    {
++      mySide = 0;
++    }
++  }
++  if (mySide == 0)
++  {
++    Func.Set(Param);
++    return false;
++  }
++  const auto isWithin = [this](const math_Vector& theStep, const double theTimes) {
++    for (int i = 1; i <= 3; i++)
++    {
++      if (std::abs(theStep(i)) > theTimes * myTolerance(i))
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  Func.Set(Param);
++  if (BRepBlend_StepToRoot(Func, Sol, aStep, aDet) && mySide * aDet > 0. && isWithin(aStep, 1.))
++  {
++    return false;
++  }
++  // The walk's point beside Param that lies farthest from the double root.
++  double      aFarthest = 0.;
++  math_Vector aFrom(1, 3);
++  for (int i = std::max(1, AtPoint ? Index - 1 : Index); i <= std::min(Index + 1, myLine->NbPoints()); i++)
++  {
++    Vec(aX, myLine->Point(i));
++    Func.Set(myLine->Point(i).Parameter());
++    BRepBlend_StepToRoot(Func, aX, aStep, aDet);
++    if (mySide * aDet > aFarthest)
++    {
++      aFarthest = mySide * aDet;
++      aFrom     = aX;
++    }
++  }
++  Func.Set(Param);
++  bool isReached = false;
++  if (aFarthest > 0.)
++  {
++    math_Vector aLow(1, 3), aHigh(1, 3);
++    Func.GetBounds(aLow, aHigh);
++    aX            = aFrom;
++    double aBefore = RealLast();
++    for (int k = 0; k < 60 && !isReached; k++)
++    {
++      if (!BRepBlend_StepToRoot(Func, aX, aStep, aDet) || mySide * aDet <= 0.)
++      {
++        break;
++      }
++      // (Nearly at the double root the steps halve, and end at the rounding
++      // of the equations.)
++      const double aLength = aStep.Norm();
++      isReached            = isWithin(aStep, 1.e-3) || (aLength >= aBefore && isWithin(aStep, 1.));
++      aBefore              = aLength;
++      aX += aStep;
++      bool isInside = true;
++      for (int i = 1; i <= 3; i++)
++      {
++        isInside = isInside && aX(i) >= aLow(i) && aX(i) <= aHigh(i);
++      }
++      if (!isInside)
++      {
++        isReached = false;
++        break;
++      }
++    }
++  }
++  if (isReached)
++  {
++    Sol = aX;
++  }
++  // (The function's state is that of the section kept.)
++  math_Vector aF(1, 3);
++  Func.Value(Sol, aF);
++  return isReached;
++}
++
+ //================================================================================
+ //
+ // Function : SearchPoint
+@@ -719,6 +895,15 @@ bool BRepBlend_AppFuncRoot::SearchPoint(Blend_AppFunction& Func,
+     }
+   }
+ 
++  // (The walk's ends are sections found for themselves, as the one where the
++  // ball touches the face beyond.)
++  if (dim == 3 && !(Trouve && (Index == 1 || Index == myLine->NbPoints()))
++      && KeepToWalkedBranch(Func, Param, Index, Trouve))
++  {
++    // (Into the line: the sections beside it start from it.)
++    aNbIter = std::max(aNbIter, 4);
++  }
++
+   // (3) Storage of the point
+   Point(Func, Param, Sol, Pnt);
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+index 1897f9f9..b223e9e8 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+@@ -172,6 +172,13 @@ private:
+                                       const int    LastIndex,
+                                       int&         ParamIndex) const;
+ 
++  //! (mitcad#7115) For a blend with three equations (surface/restriction): Sol
++  //! at Param, beside the line's point Index (at it when AtPoint), where it is
++  //! not on the walked branch or the solver stopped short of it, solved again
++  //! from the walk's point beside it that lies farther from the fold where the
++  //! branches meet. Returns true where Sol was replaced.
++  bool KeepToWalkedBranch(Blend_AppFunction& Func, const double Param, const int Index, const bool AtPoint);
++
+   occ::handle<BRepBlend_Line>           myLine;
+   void*                                 myFunc;
+   math_Vector                           myTolerance;
+@@ -182,6 +189,8 @@ private:
+   math_Vector                           XInit;
+   math_Vector                           Sol;
+   std::unique_ptr<math_FunctionSetRoot> mySolver;
++  bool                                  myIsSideKnown = false; //!< whether mySide is found
++  int mySide = 0; //!< sign of the equations' determinant along the walk, 0 where it has no one sign
+ };
+ 
+ #endif // _BRepBlend_AppFuncRoot_HeaderFile

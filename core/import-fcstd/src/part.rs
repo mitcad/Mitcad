@@ -138,7 +138,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             body: None,
         };
         let (candidates, mitcad) = if problems.is_empty() {
-            self.part_candidates(o, &target, &operands)
+            self.readings(&mut |im| im.part_candidates(o, &target, &operands))
         } else {
             (Err(problems.join("; ")), "")
         };
@@ -218,13 +218,18 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// The Mitcad body holding an operand's result (a Body's, a Part
     /// object's).
     fn operand_body(&self, name: &str) -> Option<BodyUid> {
-        if let Some(bodies) = self.replay.bodies.get(name) {
-            return bodies
+        let there = match self.replay.bodies.get(name) {
+            Some(bodies) => bodies
                 .iter()
                 .copied()
-                .find(|b| self.doc.body_shape(*b).is_some());
+                .find(|b| self.doc.body_shape(*b).is_some()),
+            None => self.body_of_object(name),
+        };
+        if self.preserve {
+            // The body an operand that does not build yet is to give.
+            return there.or_else(|| self.awaited_body(name));
         }
-        self.body_of_object(name)
+        there
     }
 
     /// A copy of a body (a `move` that copies in place).
@@ -236,7 +241,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
     ) -> Result<BodyUid, String> {
         let def = json!({"type": "move", "bodies": [body.to_string()], "copy": true,
                          "transform": {"type": "translate_xyz", "x": 0.0, "y": 0.0, "z": 0.0}});
-        let uid = self.add_named(&def, label, component)?;
+        // A copy of a body that is not there yet waits for it
+        // (mitcad#7372).
+        let uid = if self.preserve {
+            self.keep_def(&def, label, component, false)?
+        } else {
+            self.add_named(&def, label, component)?
+        };
         Ok(BodyUid::new(uid, 0))
     }
 

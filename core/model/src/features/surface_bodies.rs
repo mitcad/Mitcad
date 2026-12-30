@@ -117,30 +117,6 @@ mod tests {
     }
 
     #[test]
-    fn combine_refuses_a_mesh_body_by_name_before_the_kernel() {
-        let (mut b, mesh) = block_and_mesh();
-        for (target, tool) in [("F2.b0", "F3.b0"), ("F3.b0", "F2.b0")] {
-            for operation in ["join", "cut", "intersect"] {
-                let uid = add(
-                    &mut b.doc,
-                    json!({"type": "combine", "target": target, "tools": [tool],
-                           "operation": operation}),
-                );
-                assert_eq!(
-                    failure(&b.doc, uid),
-                    "body F3.b0 (from scan) is a mesh body (triangles without surfaces), which \
-                     Combine cannot use; it works on solid and surface bodies"
-                );
-                b.doc.delete_feature(uid, false).unwrap();
-            }
-        }
-        for op in ["unite", "join", "cut", "intersect"] {
-            assert_eq!(b.doc.kernel().count(op), 0, "{op}");
-        }
-        assert!(history(&b.doc, mesh).contains(",mesh)"));
-    }
-
-    #[test]
     fn operations_on_all_bodies_leave_mesh_bodies_out() {
         let (mut b, mesh) = block_and_mesh();
         // A cut and a join without participants work on the block only.

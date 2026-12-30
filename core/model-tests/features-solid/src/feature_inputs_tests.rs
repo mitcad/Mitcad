@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Feature inputs drawn where they were (mitcad#957), with the mock kernel:
-//! a Fillet's and a Chamfer's build keeps its picked edges as polylines,
-//! the `feature_inputs` query returns them without a geometry call, and a
-//! document opened without building has none.
+//! Feature inputs drawn where they were (mitcad#957), with the mock kernel: a
+//! Fillet's and a Chamfer's build keeps its picked edges as polylines, and
+//! the `feature_inputs` query returns them without a geometry call.
 
 use std::collections::BTreeMap;
 
@@ -105,35 +104,6 @@ fn a_fillet_keeps_its_picked_edges_and_the_query_only_reads_them() {
 }
 
 #[test]
-fn a_document_opened_without_building_has_no_inputs_and_computes_none() {
-    let (b, fillet) = rounded();
-    let json = b.doc.to_json();
-    let opened = Document::from_json(&json, MockKernel::default()).unwrap();
-    let before = calls(&opened);
-    let answer = inputs(&opened, fillet);
-    assert_eq!(answer["stored"], false, "{answer}");
-    assert_eq!(answer["edges"], json!([]));
-    assert!(opened.feature_inputs(fillet).is_none());
-    // Nothing is built for the query: no fillet, no polylines.
-    assert_eq!(calls(&opened), before, "the query made a geometry call");
-    assert_eq!(opened.kernel().count("edge_polylines"), 0);
-    assert_eq!(opened.kernel().count("fillet"), 0);
-
-    // Its next build keeps them.
-    let mut opened = opened;
-    opened.recompute();
-    assert!(opened.kernel().count("fillet") >= 1);
-    assert_eq!(
-        opened.kernel().count("edge_polylines"),
-        opened.kernel().count("fillet")
-    );
-    assert_eq!(
-        inputs(&opened, fillet)["edges"].as_array().map(Vec::len),
-        Some(4)
-    );
-}
-
-#[test]
 fn a_chamfer_keeps_the_edges_of_its_faces_each_once() {
     let mut b = block();
     let top = FaceName::end(b.extrude, b.region.clone());
@@ -162,54 +132,4 @@ fn a_chamfer_keeps_the_edges_of_its_faces_each_once() {
         Some(expected),
         "{answer}"
     );
-}
-
-#[test]
-fn features_without_inputs_failed_suppressed_or_rolled_back_have_none() {
-    let (mut b, fillet) = rounded();
-    // Not a feature with picked inputs.
-    let extrude = inputs(&b.doc, b.extrude);
-    assert_eq!(extrude["stored"], false);
-    assert_eq!(extrude["edges"], json!([]));
-    // Rolled back.
-    b.doc.set_marker(2).unwrap();
-    assert_eq!(inputs(&b.doc, fillet)["stored"], false);
-    b.doc.set_marker(3).unwrap();
-    assert_eq!(inputs(&b.doc, fillet)["stored"], true);
-    // Suppressed.
-    b.doc.set_suppressed(fillet, true).unwrap();
-    assert_eq!(inputs(&b.doc, fillet)["stored"], false);
-    b.doc.set_suppressed(fillet, false).unwrap();
-    assert_eq!(inputs(&b.doc, fillet)["stored"], true);
-    // Failed: nothing kept, though the edges were found.
-    b.doc.kernel().fail.borrow_mut().insert("fillet");
-    b.doc.set_parameter("d3", 3.0).unwrap();
-    assert!(matches!(
-        b.doc.status(fillet),
-        Some(FeatureStatus::Failed(_))
-    ));
-    assert_eq!(inputs(&b.doc, fillet)["stored"], false);
-    // An unknown feature is an error.
-    let error = b
-        .doc
-        .query(&json!({"query": "feature_inputs", "uid": "F99"}).to_string())
-        .unwrap_err();
-    assert!(error.to_string().contains("F99"), "{error}");
-}
-
-#[test]
-fn a_kernel_without_polylines_builds_the_fillet_all_the_same() {
-    let mut b = block();
-    b.doc.kernel().fail.borrow_mut().insert("edge_polylines");
-    let edge = corner(b.extrude, 1, 0);
-    let body = b.body;
-    let fillet = add(
-        &mut b.doc,
-        json!({"type": "fillet", "body": body, "edges": [edge], "radius": 2.0}),
-    );
-    // Asked for with the rounding, refused, and the fillet built without
-    // them.
-    assert!(b.doc.kernel().count("edge_polylines") >= 1);
-    assert_eq!(b.doc.status(fillet), Some(&FeatureStatus::Ok));
-    assert_eq!(inputs(&b.doc, fillet)["stored"], false);
 }

@@ -7,7 +7,7 @@
 // `mitcad-cli render` and the MCP server's ray-traced model_render
 // (tools/cli/render-scene.hpp) render a design through it, and the
 // application renders a render shot that names a Display State through it
-// (render/ShownScene.cpp, writeDisplayStateScene): the state's bodies,
+// (render/ShownScene.cpp, readDisplayStateScene): the state's bodies,
 // which the view does not draw while the state is not applied.
 
 #include <functional>
@@ -41,13 +41,21 @@ struct SceneModel {
 
 // The bodies of `instances` (entries of the `instances` query) as placed,
 // with their appearances and their faces' (mitcad#53), textures with their
-// image files found in `folder` or the design (mitcad#314); their box; and
+// image files found in `folder` or the design (mitcad#314); their box and
+// each one's; and
 // the textures' images that are not drawn (render::missingTextures).
 struct DocumentScene {
   std::vector<SceneBody> bodies;
   Bnd_Box box;
+  std::vector<Bnd_Box> boxes; // of each body that has one
   QStringList missingTextures;
 };
 DocumentScene documentScene(const SceneModel& model, const QString& folder, const QJsonArray& instances);
+
+// The scene's bodies in groups that no picture `pixels` pixels along its
+// longer side can show together (mitcad#7093): their boxes, the one Fit frames
+// first; empty for one group, as nearly every design is. As
+// OcctViewer::shownGroups gives those the 3D view shows (mitcad#7852).
+std::vector<Bnd_Box> sceneGroups(const DocumentScene& scene, double pixels);
 
 } // namespace mitcad::render

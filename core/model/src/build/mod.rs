@@ -61,6 +61,7 @@ use crate::expr::Unit;
 use crate::features::ValueInput;
 use crate::ids::{ComponentUid, FeatureUid, IdError};
 use crate::kernel::Kernel;
+use crate::standards_region::{ChosenStandard, StandardsRegion};
 use mitcad_model_base::internal::ids::{parse_number, string_serde};
 
 /// A library source of the design, written `S<n>`.
@@ -237,6 +238,67 @@ pub struct BuildRecord {
     /// copies), whose own features the timeline's mount cell holds too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copied: bool,
+    // Ways of joining profiles (mitcad#7472).
+    /// The leading part of a connection: which one it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<Box<ConnectionRecord>>,
+    // Standards by region (mitcad#7938).
+    /// The standard its row is named by, chosen when it was placed; None:
+    /// the row's first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standard: Option<ChosenStandard>,
+    // Frame plates (mitcad#7286).
+    /// The first plate's of its place: what `build_frame_plate` was given
+    /// that no feature holds (`bolts`, the hardware; `fit`, the holes'
+    /// clearance; `offset` and `spacing`, two gussets' places), to change
+    /// it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<serde_json::Value>,
+}
+
+impl BuildRecord {
+    /// The region whose standards it was placed for (mitcad#7938).
+    pub fn standards_region(&self) -> Option<StandardsRegion> {
+        self.standard.as_ref()?.region
+    }
+}
+
+/// The connection a part leads (mitcad#7472): the library it came from and
+/// its definition, kept so that it is planned anew without the library.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectionRecord {
+    pub library: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    pub rev: String,
+    pub id: String,
+    /// The library's entry as it was read.
+    pub definition: serde_json::Value,
+    /// Ordered mounted in the profile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mounted: bool,
+    /// Which of the end's core bores it is on, counted from 0.
+    #[serde(default)]
+    pub bore: usize,
+    /// The holes it stands on, each with what stands it on this connection,
+    /// so that one shared with another stays when either goes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<ConnectionHole>,
+    /// The region whose standards its parts are named by (mitcad#7938).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standards_region: Option<StandardsRegion>,
+}
+
+/// A hole of a connection: its feature, and the definitions (in command
+/// form) of its point, its plane and itself as this connection makes them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectionHole {
+    pub hole: FeatureUid,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stands_on: Vec<FeatureUid>,
+    pub definitions: Vec<serde_json::Value>,
 }
 
 /// A panel's edge banding (mitcad#2604, step 5; `build_edit`'s
@@ -349,6 +411,9 @@ pub enum BuildRole {
     /// Any component put on a profile by its mount face and holes, the
     /// holes cut into the profile (mitcad#4345): no library part.
     Mounted,
+    /// A plate of a steel frame: a base, end or splice plate or a gusset
+    /// (mitcad#7286): no library part.
+    FramePlate,
 }
 
 impl BuildRole {
@@ -362,6 +427,7 @@ impl BuildRole {
             Self::Cap => "cap",
             Self::EndCap => "end_cap",
             Self::Mounted => "mounted",
+            Self::FramePlate => "frame_plate",
         }
     }
 }
@@ -389,6 +455,36 @@ impl crate::document::DocState {
                     .filter_map(|c| Some(c.link.as_ref()?.tree.as_ref()?.options.as_ref()?.source)),
             )
             .collect()
+    }
+
+    /// The source of each Build part made by a derived part is the derived
+    /// part's (mitcad#7465): the record of one that names another takes it,
+    /// in the step that changed the derived part, whoever did, and in a
+    /// design saved with the two apart when it is opened. A part without a
+    /// derived part (a fastener linked whole) keeps its own.
+    pub(crate) fn settle_build_sources(&mut self) {
+        let apart: Vec<(usize, SourceId)> = self
+            .assembly
+            .components
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let record = c.build.as_ref()?;
+                match &self.entry(record.part?)?.def {
+                    crate::features::FeatureDef::DerivedPart(def)
+                        if record.source != Some(def.source) =>
+                    {
+                        Some((i, def.source))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        for (i, source) in apart {
+            if let Some(record) = self.assembly.components[i].build.as_mut() {
+                record.source = Some(source);
+            }
+        }
     }
 
     /// Removes the library sources whose last derived part this edit removed:

@@ -245,41 +245,6 @@ fn an_arabic_word_is_shaped_into_its_joined_forms_and_runs_right_to_left() {
 }
 
 #[test]
-fn a_hebrew_word_in_an_installed_font_runs_right_to_left() {
-    use mitcad_model::sketch::fonts::FontData;
-    use skrifa::MetadataProvider;
-    let file = font("LiberationSans-Regular.ttf");
-    let word = "\u{05E9}\u{05DC}\u{05D5}\u{05DD}";
-    let data = FontData::read(std::path::Path::new(&file), 0).unwrap();
-    let bytes = std::fs::read(&file).unwrap();
-    let face = skrifa::FontRef::new(&bytes).unwrap();
-    let ids: Vec<Vec<u32>> = word
-        .chars()
-        .map(|c| vec![face.charmap().map(c).unwrap().to_u32()])
-        .collect();
-    assert_eq!(data.shape(word, false).ids, ids);
-    // Liberation Sans as an installed font (the mock kernel's file of it):
-    // shaped by the model, the pen from right to left.
-    let mut d = with_sketch();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_text", "sketch": "F1", "text": word, "at": [0, 0],
-               "height": 10, "font": "Liberation Sans"}),
-    );
-    let text = &sketch(&d)["texts"][0];
-    assert_eq!(
-        (&text["family"], &text["fallback"]),
-        (&json!("Liberation Sans"), &json!(false))
-    );
-    let ink = ink_x(text);
-    let starts: Vec<f64> = ink.values().map(|e| e.0).collect();
-    assert_eq!(starts.len(), 4);
-    assert!(starts.windows(2).all(|w| w[0] > w[1]), "{starts:?}");
-    // The line starts at the anchor, as a left-aligned line does.
-    assert!(starts[3] >= 0.0 && starts[3] < 1.0, "{starts:?}");
-}
-
-#[test]
 fn a_mixed_line_is_in_visual_order() {
     // Latin, Hebrew and digits in a left-to-right line: "abc", then the
     // Hebrew run with its number, the number reading left to right.

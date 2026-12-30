@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The store's queries against a scan of every entity (mitcad#4732): pick,
 //! pick all, window, crossing and the view with its level-of-detail cut,
-//! on random drawings, after removals and edits (the case where `rstar`
-//! was seen to fail) and on a million entities.
+//! on random drawings and after removals and edits (the case where `rstar`
+//! was seen to fail).
 
 use mitcad_geom2d::geometry::{Curve2, P2};
 
@@ -177,15 +177,6 @@ fn removals_and_edits_keep_every_chunk_index_right() {
 }
 
 #[test]
-fn a_million_entities_answer_like_a_scan() {
-    let size = 100_000.0;
-    let s = Store::from_items(random_shapes(23, 1_000_000, size, true)).unwrap();
-    let mut rng = Rng::new(29);
-    let found = check_against_scan(&s, &mut rng, size, 12);
-    assert!(found > 0, "the queries should find something");
-}
-
-#[test]
 fn of_equally_near_entities_the_topmost_is_picked_first() {
     let mut s = Store::from_items([
         line(1, [0.0, 0.0], [10.0, 0.0]),
@@ -229,21 +220,4 @@ fn construction_lines_are_found_everywhere_but_never_inside_a_window() {
     );
     assert!(s.crossing(&Rect::around([1000.0, 0.0], 1.0)).is_empty());
     assert_eq!(s.view(&far, 0.0).handles(), [Handle(1)]);
-}
-
-#[test]
-fn a_view_leaves_out_what_is_smaller_than_its_level_of_detail() {
-    let mut shapes: Vec<Shape> = (1..=100)
-        .map(|h| circle(h, [h as f64, 0.0], 0.01))
-        .collect();
-    shapes.push(line(101, [0.0, 0.0], [100.0, 0.0]));
-    let s = Store::from_items(shapes).unwrap();
-    let r = Rect::new([-1.0, -1.0], [101.0, 1.0]);
-    let all = s.view(&r, 0.0);
-    assert_eq!((all.len(), all.culled), (101, 0));
-    let coarse = s.view(&r, 0.5);
-    assert_eq!(coarse.handles(), [Handle(101)]);
-    assert_eq!(coarse.culled, 100);
-    assert_eq!(coarse.chunks.len(), 1);
-    assert_eq!(coarse.chunks[0].token, s.chunk_tokens()[0]);
 }

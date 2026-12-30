@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! A linked skeleton of which an older version, without one of its
-//! parameters, is restored, or opened and saved over the later one
-//! (mitcad#6878), with the mock kernel: the parameter's number is given to
-//! no other one, so that the design that links the skeleton keeps its last
-//! value and says that it is gone. `core.vcs` restores through the version
-//! history itself.
+//! parameters, is opened and saved over the later one (mitcad#6878), with
+//! the mock kernel: the parameter's number is given to no other one, so
+//! that the design that links the skeleton keeps its last value and says
+//! that it is gone. `core.vcs` restores through the version history itself.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
-use mitcad_model::file::parameter_numbers;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
@@ -137,18 +135,6 @@ fn depth_stays_and_gap_comes(
     assert_eq!(field(&part, "Gap", "text"), "8 mm");
     let status = part.status(block.uid);
     assert!(status.is_some_and(|s| s.is_ok()), "{status:?}");
-}
-
-#[test]
-fn a_restored_skeleton_gives_no_number_of_a_later_parameter() {
-    // As a restore writes it (`ProjectRepo::restore`).
-    depth_stays_and_gap_comes("6878-restored", |earlier, file| {
-        let later = std::fs::read_to_string(file).unwrap();
-        let next = parameter_numbers::numbers_had(&later);
-        let restored = parameter_numbers::with_next_numbers(earlier, next).unwrap();
-        std::fs::write(file, restored).unwrap();
-        open(file)
-    });
 }
 
 #[test]

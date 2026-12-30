@@ -1,0 +1,626 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Patch 6246's walk over the tip of a surface of revolution: OCCT's containers,
+and limits that are derived (mitcad#6826).
+
+The chart round a tip (ChFi3d_TipChart), the place its contact is given on the
+face (ChFi3d_ContactOverTip) and the edges joined at the tip
+(TopOpeBRepBuild_WireEdgeSet) took limits that nothing said the reason of, and
+held their lists in std::vector. The lists are NCollection_DynamicArray now, and
+each limit is one of those below. What patches 6270, 6309, 6310, 6344 and 6497
+decide there stays theirs: how near a contact lies along a seam or runs over a
+tip, the coordinates round two tips, and which walk is made again.
+
+Two faults came out by it. The distance's first derivative had the wrong sign
+exactly at the tip where the tip is the surface's last side, and its second and
+third were taken for null near it. And the bend of a contact's part at the tip
+was the walked line's, not that of the line moved onto the tip.
+
+The limits. eps is the doubles' 2.2e-16; the chart's scale S is the lesser of
+its reach and the tip's radius of curvature.
+- The chart's functions of c * c are Taylor polynomials nearer the tip than
+  eps^(1/9) S = 0.018 S (THE_NEAR). Their own formulas lose eps / k^n of the
+  n-th derivative at c = k S, the polynomials of the third degree k^(9-n): the
+  two are equal at k^9 = eps for every n. Measured on ellipses from 10 across
+  and 0.2 high to 1 across and 10 high: points within 1e-14, second derivatives
+  within 1e-11. (By the reach alone the second ones were 2e-6 off on a dome 1
+  across and 3 high.) Where the height has a third order t c^3 (a spline's
+  dome), which is no function of c * c, the polynomials leave 1/16 of it at the
+  tip: they begin where that is half of Precision::Confusion, at the cube root
+  of 8 Confusion / t.
+- The chart reaches as far along the profile as c grows: by more than 4 eps c
+  where the profile goes on by Confusion, else V is not told from c. A ball's
+  other pole, where the growth is null but for rounding, lies outside it.
+- The surface is smooth at its tip where those polynomials give its points there
+  within Precision::Confusion. A slope of b at the tip leaves 5/16 of b times
+  the distance they begin at: 4.9e-6 is the most on a dome 3 across and 2 high.
+- Nearer than eps^(1/3) S (THE_AT_TIP) the distance's derivatives by V are the
+  profile's own at the tip: the formulas lose 6 eps / k^2 of the third, the
+  profile's is off by about k; at most 6e-5 of it on either side. The same part
+  of its range is where a contact's part is given by its direction and bend at
+  the tip: its formulas lose eps / k^2 of the turn's derivative, those k.
+- A contact over the tip ends there, and is not taken, where an end of it is
+  within the builder's 3d tolerance (1e-4) of the tip: the corner there takes
+  points as near as that for one. (It was a part of the contact's length, 1e-3.)
+- The contact is followed near a tip down to steps of half of
+  Precision::Confusion: one beside the tip passes it farther off than that.
+- Its place on the face is approximated within Confusion in space, and lies off
+  the walk's line by no more than that line's own tolerance or the builder's,
+  and what it was moved by onto the tip.
+- Edges meet at the tip in TopOpeBRepBuild_WireEdgeSet where their ends are as
+  near as the parameters that move a point of the face by the vertex's
+  tolerance, at least Precision::PConfusion. Measured: ends that meet are within
+  4e-12 in the turn and 2e-10 across it, others at least 3e-5 apart.
+- A point is classified off a seam or the tip's side by three times the
+  tolerance it is asked with: a point within one of the edge is then two away
+  from it, one more than is taken for on it.
+- Bisections end where doubles do (4 eps).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6826.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+index 2df8c4288ce..7892b3f544e 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+@@ -231,11 +231,13 @@ static bool FUN_NeighboursAtTip(const TopoDS_Edge&                    E,
+   {
+     return false;
+   }
+-  double U1 = 0., U2 = 0., V1 = 0., V2 = 0.;
+-  BRep_Tool::Surface(F)->Bounds(U1, U2, V1, V2);
+-  const double TolU  = 1.e-4 * std::min(U2 - U1, 1.e2);
+-  const double TolV  = 1.e-4 * std::min(V2 - V1, 1.e2);
+-  const auto   isMet = [&](const gp_Pnt2d& P, const NCollection_Sequence<gp_Pnt2d>& theEnds) {
++  // (Two ways out of the tip that part on the face by more than its vertex's tolerance are two; derived in
++  // the patch's header, mitcad#6826.)
++  const BRepAdaptor_Surface aS(F, false);
++  const double              aTol = BRep_Tool::Tolerance(V);
++  const double              TolU = std::max(aS.UResolution(aTol), Precision::PConfusion());
++  const double              TolV = std::max(aS.VResolution(aTol), Precision::PConfusion());
++  const auto isMet = [&](const gp_Pnt2d& P, const NCollection_Sequence<gp_Pnt2d>& theEnds) {
+     for (int i = 1; i <= theEnds.Length(); i++)
+     {
+       if (std::abs(P.X() - theEnds(i).X()) < TolU && std::abs(P.Y() - theEnds(i).Y()) < TolV)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+index 9380edbca5b..e54a563324c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+@@ -35,9 +35,13 @@ IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_TipTopolTool, BRepTopAdaptor_TopolTool)
+ 
+ namespace
+ {
+-//! Nearer the tip than this part of the chart's reach its functions are Taylor polynomials of c * c:
+-//! their own formulas divide by c and lose digits there. Their error is of the eighth order in it.
+-constexpr double THE_NEAR = 1.e-2;
++//! (The limits are derived in the header of patch 6826.)
++//! Nearer the tip than this part of the chart's scale its functions are Taylor polynomials of c * c:
++//! their own formulas divide by c, and lose as much there as the polynomials leave out.
++const double THE_NEAR = std::pow(RealEpsilon(), 1. / 9.);
++
++//! Nearer than this part the distance's derivatives by V are taken from the profile at the tip.
++const double THE_AT_TIP = std::cbrt(RealEpsilon());
+ 
+ //! The derivatives by X and Y of a function of q = X * X + Y * Y, from those by q.
+ struct OfXY
+@@ -165,7 +169,9 @@ public:
+     const Geom_Surface::ResD1 aS     = myChart->EvalD1(aP.X(), aP.Y());
+     const double              aSpeed = (aS.D1U * aD.X() + aS.D1V * aD.Y()).Magnitude();
+     const double              aTol   = BRep_Tool::Tolerance(Vertex());
+-    return aSpeed > 1.e-12 ? std::min(aTol / aSpeed, 1.e7) : theArc->Resolution(aTol);
++    // (No more than the whole edge.)
++    const double aRange = theArc->LastParameter() - theArc->FirstParameter();
++    return aTol < aSpeed * aRange ? aTol / aSpeed : aRange;
+   }
+ 
+ private:
+@@ -207,11 +213,16 @@ void ChFi3d_TipChart::Reach(const double theV,
+   double r[4], z[4];
+   profile(theV, r, z);
+   theC = std::hypot(r[0], z[0]);
+-  if (theC < THE_NEAR * THE_NEAR * myCMax)
+-  {
+-    // (c grows as the profile's length does there, up to its third order.)
+-    theC1 = theV < myVTip ? -std::hypot(r[1], z[1]) : std::hypot(r[1], z[1]);
+-    theC2 = theC3 = 0.;
++  if (theC < THE_AT_TIP * myTipScale)
++  {
++    // (c is there the profile's length s from the tip, less k * k * s * s * s / 24, k its curvature.)
++    const double aSpeed  = std::hypot(r[1], z[1]);
++    const double aGrow   = (r[1] * r[2] + z[1] * z[2]) / aSpeed;
++    const double aSquare = r[2] * r[2] + z[2] * z[2] - aGrow * aGrow; // (k * speed * speed, squared)
++    const double aSide   = -mySense;                                  // (of V, away from the tip)
++    theC1                = aSide * aSpeed;
++    theC2                = aSide * aGrow;
++    theC3                = aSide * (r[1] * r[3] + z[1] * z[3] + 0.75 * aSquare) / aSpeed;
+     return;
+   }
+   // From c * c = r * r + z * z.
+@@ -231,27 +242,31 @@ double ChFi3d_TipChart::VAt(const double theC) const
+   {
+     return myVTip;
+   }
+-  size_t i = std::upper_bound(myC.begin(), myC.end(), theC) - myC.begin();
+-  i        = std::min(std::max<size_t>(i, 1), myC.size() - 1);
+-  double lo = myV[i - 1], hi = myV[i];
+-  double v  = lo + (hi - lo) * std::min((theC - myC[i - 1]) / (myC[i] - myC[i - 1]), 1.);
++  int i = 1;
++  while (i < myC.Upper() && myC.Value(i) <= theC)
++  {
++    i++;
++  }
++  double lo = myV.Value(i - 1), hi = myV.Value(i);
++  double v =
++    lo + (hi - lo) * std::min((theC - myC.Value(i - 1)) / (myC.Value(i) - myC.Value(i - 1)), 1.);
+   for (int k = 0; k < 60; k++)
+   {
+     double c = 0., c1 = 0., c2 = 0., c3 = 0.;
+     Reach(v, c, c1, c2, c3);
+     const double f = c - theC;
+-    if (theC <= myC.back())
++    if (theC <= myC.Last())
+     {
+       (f < 0. ? lo : hi) = v;
+     }
+-    double aNext = std::abs(c1) > 1.e-300 ? v - f / c1 : 0.5 * (lo + hi);
+-    if (theC <= myC.back() && (aNext - lo) * (aNext - hi) > 0.)
++    double aNext = c1 != 0. ? v - f / c1 : 0.5 * (lo + hi);
++    if (theC <= myC.Last() && (aNext - lo) * (aNext - hi) > 0.)
+     {
+       aNext = 0.5 * (lo + hi);
+     }
+     const double aStep = std::abs(aNext - v);
+     v                  = aNext;
+-    if (aStep <= 1.e-15 * std::max(1., std::abs(v)))
++    if (aStep <= 4. * RealEpsilon() * std::max(1., std::abs(v))) // (as near as doubles tell)
+     {
+       break;
+     }
+@@ -323,13 +338,11 @@ occ::handle<ChFi3d_TipChart> ChFi3d_TipChart::Make(const occ::handle<Geom_Surfac
+   {
+     return occ::handle<ChFi3d_TipChart>();
+   }
+-  // The side is a point, and the profiles leave it in one plane, each opposite the one half a turn
+-  // on: the surface is smooth there (a cone's apex, a pointed dome's tip is not).
+-  constexpr double             THE_SMOOTH = 1.e-6;
+-  const double                 aSide      = theVFar > theVTip ? 1. : -1.;
+-  occ::handle<ChFi3d_TipChart> aC         = new ChFi3d_TipChart();
+-  aC->mySurface                           = aS;
+-  aC->myVTip                              = theVTip;
++  // The side is a point, and the profiles leave it on their ways.
++  const double                 aSide = theVFar > theVTip ? 1. : -1.;
++  occ::handle<ChFi3d_TipChart> aC    = new ChFi3d_TipChart();
++  aC->mySurface                      = aS;
++  aC->myVTip                         = theVTip;
+   gp_Vec aOut[4];
+   for (int k = 0; k < 4; k++)
+   {
+@@ -339,16 +352,18 @@ occ::handle<ChFi3d_TipChart> ChFi3d_TipChart::Make(const occ::handle<Geom_Surfac
+       aC->myTip = aR.Point;
+     }
+     aOut[k] = aR.D1V * aSide;
+-    if (aR.Point.Distance(aC->myTip) > Precision::Confusion() || aOut[k].Magnitude() < 1.e-9)
++    // (At a speed that brings it no farther over the whole side it has no way there.)
++    if (aR.Point.Distance(aC->myTip) > Precision::Confusion()
++        || aOut[k].Magnitude() * std::abs(theVFar - theVTip) <= Precision::Confusion())
+     {
+       return occ::handle<ChFi3d_TipChart>();
+     }
+     aOut[k].Normalize();
+   }
+-  if ((aOut[0] + aOut[2]).Magnitude() > THE_SMOOTH || (aOut[1] + aOut[3]).Magnitude() > THE_SMOOTH
+-      || std::abs(aOut[0].Dot(aOut[1])) > THE_SMOOTH)
++  if ((aOut[0] - aOut[2]).Magnitude() <= Precision::Angular()
++      || (aOut[1] - aOut[3]).Crossed(aOut[0] - aOut[2]).Magnitude() <= Precision::Angular())
+   {
+-    return occ::handle<ChFi3d_TipChart>();
++    return occ::handle<ChFi3d_TipChart>(); // (they leave it along the axis, or in one plane with it)
+   }
+   // (X, Y and the normal of D1U ^ D1V right-handed: D1U runs to aOut[1] at u = 0, D1V to aSide
+   // times aOut[0].)
+@@ -361,52 +376,76 @@ occ::handle<ChFi3d_TipChart> ChFi3d_TipChart::Make(const occ::handle<Geom_Surfac
+ 
+   // The profile as far as its distance from the tip grows.
+   constexpr int NB = 64;
+-  aC->myV.push_back(theVTip);
+-  aC->myC.push_back(0.);
+-  aC->myCMax = 1.; // (for Reach's own limit, below)
+-  double aWide = 0.;
++  aC->myV.Append(theVTip);
++  aC->myC.Append(0.);
+   for (int k = 1; k <= NB; k++)
+   {
+     const double v = theVTip + (theVFar - theVTip) * k / NB;
+     double       r[4], z[4];
+     aC->profile(v, r, z);
+     const double c = std::hypot(r[0], z[0]);
+-    const double g = aSide * (r[0] * r[1] + z[0] * z[1]);
+-    if (c <= aC->myC.back() || g <= 1.e-3 * c * std::hypot(r[1], z[1]))
++    // (Two points of the profile as far apart as the confusion of points differ in it by more than the
++    // doubles' spacing: not so at a ball's other pole.)
++    const double aGrowth = aSide * (r[0] * r[1] + z[0] * z[1]) / (c * std::hypot(r[1], z[1]));
++    if (c <= aC->myC.Last() || !(aGrowth * Precision::Confusion() > 4. * RealEpsilon() * c))
+     {
+       break;
+     }
+-    aC->myV.push_back(v);
+-    aC->myC.push_back(c);
+-    aWide = std::max(aWide, r[0]);
++    aC->myV.Append(v);
++    aC->myC.Append(c);
++    aC->mySpeed = std::max(aC->mySpeed, std::hypot(r[1], z[1]));
+   }
+-  if (aC->myC.size() < 9 || aC->myC.back() < 1.e3 * Precision::Confusion())
++  if (aC->myC.Last() <= Precision::Confusion())
+   {
+     return occ::handle<ChFi3d_TipChart>();
+   }
+-  aC->myCMax = aC->myC.back();
++  aC->myCMax = aC->myC.Last();
+   // Turned round the axis by its first parameter.
+-  const double aNoise = std::max(Precision::Confusion(), 1.e-9 * aC->myCMax);
+-  for (size_t k = 8; k < aC->myV.size(); k += 14)
++  for (int k = 1; k <= aC->myV.Upper(); k++)
+   {
+     double r[4], z[4];
+-    aC->profile(aC->myV[k], r, z);
++    aC->profile(aC->myV.Value(k), r, z);
+     for (int j = 0; j < 5; j++)
+     {
+       const double u = 0.3 + 1.2 * j;
+       const gp_Pnt aWant =
+         aC->myTip.Translated(aC->myX * (r[0] * std::cos(u)) + aC->myY * (aC->mySense * r[0] * std::sin(u))
+                              + aC->myZ * z[0]);
+-      if (aS->EvalD0(u, aC->myV[k]).Distance(aWant) > aNoise)
++      if (aS->EvalD0(u, aC->myV.Value(k)).Distance(aWant) > Precision::Confusion())
+       {
+         return occ::handle<ChFi3d_TipChart>();
+       }
+     }
+   }
++  // How near the tip the Taylor polynomials begin: by the tip's radius of curvature, and no farther
++  // than where they leave the height's third order in c, which is no function of c * c, by half the
++  // confusion of points.
++  double r[4], z[4];
++  aC->profile(theVTip, r, z);
++  const double aSpeed = std::hypot(r[1], z[1]);
++  const double aTurn  = std::abs(r[1] * z[2] - z[1] * r[2]);
++  const double aCube  = aSpeed * aSpeed * aSpeed;
++  aC->myTipScale      = aTurn * aC->myCMax > aCube ? aCube / aTurn : aC->myCMax;
++  const double aThird = std::abs(aSide * z[3] / 6. - z[2] * r[2] / (2. * aSpeed)) / aCube;
++  double       aNear  = THE_NEAR * aC->myTipScale;
++  if (aThird * aNear * aNear * aNear > 8. * Precision::Confusion())
++  {
++    aNear = std::cbrt(8. * Precision::Confusion() / aThird);
++  }
++  aC->myQNear = aNear * aNear;
+   aC->myQFar  = aC->myCMax * aC->myCMax;
+-  aC->myQNear = THE_NEAR * THE_NEAR * aC->myQFar;
+   aC->radialAt(aC->myQNear, aC->myNearA, aC->myNearB);
+   aC->radialAt(aC->myQFar, aC->myFarA, aC->myFarB);
++  // The surface is smooth at the tip (a cone's apex, a pointed dome's tip is not): the polynomials give
++  // its points there.
++  for (int k = 0; k < 4; k++)
++  {
++    const double c = 0.25 * k * aNear;
++    if (aC->EvalD0(c, 0.).Distance(aS->EvalD0(0., aC->VAt(c))) > Precision::Confusion())
++    {
++      return occ::handle<ChFi3d_TipChart>();
++    }
++  }
+   return aC;
+ }
+ 
+@@ -594,16 +633,18 @@ occ::handle<Geom_Geometry> ChFi3d_TipChart::Copy() const
+ 
+ void ChFi3d_TipChart::Assign(const ChFi3d_TipChart& theOther)
+ {
+-  mySurface = theOther.mySurface;
+-  myVTip    = theOther.myVTip;
+-  mySense   = theOther.mySense;
+-  myCMax    = theOther.myCMax;
+-  myTip     = theOther.myTip;
+-  myX       = theOther.myX;
+-  myY       = theOther.myY;
+-  myZ       = theOther.myZ;
+-  myQNear   = theOther.myQNear;
+-  myQFar    = theOther.myQFar;
++  mySurface  = theOther.mySurface;
++  myVTip     = theOther.myVTip;
++  mySense    = theOther.mySense;
++  myCMax     = theOther.myCMax;
++  myTipScale = theOther.myTipScale;
++  mySpeed    = theOther.mySpeed;
++  myTip      = theOther.myTip;
++  myX        = theOther.myX;
++  myY        = theOther.myY;
++  myZ        = theOther.myZ;
++  myQNear    = theOther.myQNear;
++  myQFar     = theOther.myQFar;
+   for (int k = 0; k < 4; k++)
+   {
+     myNearA[k] = theOther.myNearA[k];
+@@ -690,9 +731,13 @@ TopAbs_State ChFi3d_TipTopolTool::Classify(const gp_Pnt2d& theP, const double th
+     }
+     return aFirst;
+   };
+-  const double aBeside = 10. * std::max(theTol, Precision::PConfusion());
+-  const double aNear   = std::max(1.e-4 * aTip->MaxReach(), aBeside);
+-  if (aC < aBeside)
++  // (On an edge is what lies within the tolerance of it: three away from such a point is off it by one
++  // more than that. The face keeps the first tolerance it was asked with.)
++  myTol                = std::max({myTol, theTol, Precision::PConfusion()});
++  const double aBeside = 3. * myTol;
++  double       aNear = 0., c1 = 0., c2 = 0., c3 = 0.;
++  aTip->Reach(aTip->VTip() - aTip->Sense() * aBeside, aNear, c1, c2, c3);
++  if (aC <= Precision::Confusion()) // (the tip itself)
+   {
+     return aAgree({0.1, 0.9, 1.7, 2.5, 3.3, 4.1, 4.9, 5.7}, aNear);
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+index 20193cfdcbb..c470dc63ccb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+@@ -15,6 +15,7 @@
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <Geom_Surface.hxx>
++#include <NCollection_DynamicArray.hxx>
+ #include <NCollection_List.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+@@ -22,8 +23,6 @@
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+ 
+-#include <vector>
+-
+ //! A surface of revolution round its tip (a dome's, a ball's pole) in coordinates that are regular
+ //! there (mitcad#6246). On the surface itself the tip is a whole side of the parameters: the turn has
+ //! no value at it and jumps by half a turn across it, and the derivative along the turn is null, so
+@@ -69,6 +68,11 @@ public:
+ 
+   double MaxReach() const { return myCMax; }
+ 
++  //! The changes of the surface's turn and of its V that move no point of it by more than theTol.
++  double UResolution(const double theTol) const { return theTol / myCMax; }
++
++  double VResolution(const double theTol) const { return theTol / mySpeed; }
++
+   //! The sign of Y against sin(u).
+   double Sense() const { return mySense; }
+ 
+@@ -129,6 +133,8 @@ protected:
+   double                    myVTip  = 0.;
+   double                    mySense = 1.;
+   double                    myCMax  = 0.;
++  double                    myTipScale = 0.; //!< the lesser of the reach and the tip's radius of curvature
++  double                    mySpeed = 0.; //!< the profile's greatest speed along V
+   gp_Pnt                    myTip;
+   gp_Vec                    myX; //!< from the tip along the profile at u = 0
+   gp_Vec                    myY; //!< at a quarter turn, by the sense
+@@ -136,7 +142,7 @@ protected:
+   double                    myQNear = 0.; //!< nearer the tip a Taylor polynomial from there
+   double                    myQFar  = 0.; //!< farther than the profile reaches, one from its end
+   double                    myNearA[4] = {}, myNearB[4] = {}, myFarA[4] = {}, myFarB[4] = {};
+-  std::vector<double>       myV, myC; //!< the profile's V and its distance from the tip, growing
++  NCollection_DynamicArray<double> myV, myC; //!< the profile's V and its distance from the tip, growing
+ };
+ 
+ //! The domain of a face in its tip chart: its edges with their curves there, without its seams and
+@@ -162,6 +168,7 @@ public:
+ 
+ private:
+   occ::handle<ChFi3d_TipChart>                             myChart;
++  double                                                   myTol = 0.; //!< the widest asked for
+   occ::handle<BRepAdaptor_Curve2d>                         myArc;
+   NCollection_List<occ::handle<BRepAdaptor_Curve2d>>           myArcs;
+   NCollection_List<occ::handle<BRepAdaptor_Curve2d>>::Iterator myIt;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index e2712927bc8..39dbb4f3339 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -40,10 +40,14 @@
+ 
+ #include <algorithm>
+ #include <cmath>
+-#include <vector>
+ 
+ namespace
+ {
++//! (The limits are derived in the header of patch 6826.)
++//! Nearer a tip than this part of its range a contact's part is given by the line's direction and bend
++//! there: its own formulas divide by the distance, and lose as much there as those leave out.
++const double THE_AT_TIP = std::cbrt(RealEpsilon());
++
+ //! Part of a contact line given in a tip chart, on the face's own parameters. Where an end of the part
+ //! is a tip, the turn there is the line's direction from it; the line, which passes the tip within the
+ //! tolerance, is moved onto it there, less and less along the part.
+@@ -87,6 +91,8 @@ public:
+         }
+       }
+       anEnd.Far = (theLast - theFirst) * aNb / NB;
++      // (Of the line moved onto the tip, as EvalD1 moves it.)
++      anEnd.D2 += anEnd.Off * (6. / (anEnd.Far * anEnd.Far));
+     }
+   }
+ 
+@@ -127,7 +133,7 @@ public:
+       }
+     }
+     const double aD = anEnd == nullptr ? 0. : theT - anEnd->At;
+-    if (anEnd != nullptr && std::abs(aD) <= 1.e-5 * aRange)
++    if (anEnd != nullptr && std::abs(aD) <= THE_AT_TIP * aRange)
+     {
+       // From the line's direction and bend at the tip.
+       const double   aSide  = anEnd == &myEnd[0] ? 1. : -1.;
+@@ -227,8 +233,9 @@ struct TipSide
+ {
+   TopoDS_Edge   Edge;
+   TopoDS_Vertex Vertex;
+-  double        At  = 0.; //!< where the contact comes nearest to it
+-  double        Off = 0.; //!< how near
++  double        At    = 0.; //!< where the contact comes nearest to it
++  double        Off   = 0.; //!< how near
++  double        Speed = 0.; //!< the contact's there
+ };
+ 
+ //! Where the contact is cut: at a tip (its number in the chart) or on a seam (0).
+@@ -276,7 +283,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   // The edges the tips are, their vertices, and the seams.
+   const int                   aNbTips = theChart->NbTips();
+   NCollection_Array1<TipSide> aTips(1, aNbTips);
+-  std::vector<SeamSide>       aSeams;
++  NCollection_DynamicArray<SeamSide> aSeams(4);
+   for (TopExp_Explorer anExp(aF, TopAbs_EDGE); anExp.More(); anExp.Next())
+   {
+     SeamSide aS;
+@@ -301,7 +308,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+     else if (BRep_Tool::IsClosed(aS.Edge, aF))
+     {
+       aS.U = aM.X();
+-      aSeams.push_back(aS);
++      aSeams.Append(aS);
+     }
+   }
+ 
+@@ -360,23 +367,23 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+       }
+     }
+     double lo = std::max(t0, aMin - (t1 - t0) / NB), hi = std::min(t1, aMin + (t1 - t0) / NB);
+-    for (int i = 0; i < 100 && hi - lo > 1.e-14 * std::max(1., std::abs(hi)); i++)
++    for (int i = 0; i < 100 && hi - lo > 4. * RealEpsilon() * std::max(1., std::abs(hi)); i++)
+     {
+       const double              t = 0.5 * (lo + hi);
+       const Geom2d_Curve::ResD2 aP = anAt(t);
+       (aP.Point.X() * aP.D1.X() + aP.Point.Y() * aP.D1.Y() < 0. ? lo : hi) = t;
+     }
+-    aTip.At  = 0.5 * (lo + hi);
+-    aTip.Off = aFrom(aTip.At);
++    aTip.At    = 0.5 * (lo + hi);
++    aTip.Off   = aFrom(aTip.At);
++    aTip.Speed = anAt(aTip.At).D1.Magnitude();
+     // (A contact this near to the tip runs over it, as one this near to a seam lies along it, mitcad#6270:
+     // with a wider reach here one beside the seam was cut at the tip but not taken along the seam, with a
+     // narrower one a contact along the seam was taken for one that turns beside the tip.)
+     if (aTip.Off <= std::max(BRep_Tool::Tolerance(aTip.Vertex), anAlong))
+     {
+-      const double anEnd = 1.e-3 * (t1 - t0);
+-      if (aTip.At < t0 + anEnd || aTip.At > t1 - anEnd)
++      if (aFrom(t0) <= theTol || aFrom(t1) <= theTol)
+       {
+-        return false; // (it ends at the tip)
++        return false; // (it ends at the tip: the corner there takes the two for one point)
+       }
+       aCuts.Append({aTip.At, k});
+     }
+@@ -386,21 +393,23 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   };
+   aSorted();
+ 
+-  // The contact followed from its start; near a tip in steps that follow the turn.
+-  std::vector<double> aT;
++  // The contact followed from its start; near a tip in steps that follow the turn. (Down to steps of half
++  // the confusion of points: a contact beside the tip passes it farther off than that, and turns by less
++  // than half a turn in the one step left there.)
++  NCollection_DynamicArray<double> aT;
+   for (int i = 0; i <= NB; i++)
+   {
+-    aT.push_back(t0 + (t1 - t0) * i / NB);
++    aT.Append(t0 + (t1 - t0) * i / NB);
+   }
+   for (const TipSide& aTip : aTips)
+   {
+-    for (double d = (t1 - t0) / NB; d > 1.e-12 * (t1 - t0); d *= 0.8)
++    for (double d = (t1 - t0) / NB; d * aTip.Speed > 0.5 * Precision::Confusion(); d *= 0.8)
+     {
+       for (const double t : {aTip.At - d, aTip.At + d})
+       {
+         if (t > t0 && t < t1)
+         {
+-          aT.push_back(t);
++          aT.Append(t);
+         }
+       }
+     }
+@@ -470,7 +479,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   };
+ 
+   // Where it crosses the seam between the tips it runs over.
+-  if (!aSeams.empty())
++  if (!aSeams.IsEmpty())
+   {
+     NCollection_DynamicArray<ContactCut> aCrossed(16);
+     for (int k = 0; k <= aCuts.Length(); k++)
+@@ -493,7 +502,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+       const occ::handle<TipContactPart> aWhole =
+         aC.IsNull() ? occ::handle<TipContactPart>(new TipContactPart(aLine, theChart, aLoAll, aHiAll, 0, 0)) : aC;
+       const auto aPast = [&](const double t) {
+-        return std::remainder(aWhole->EvalD0(t).X() - aSeams.front().U, 2. * M_PI);
++        return std::remainder(aWhole->EvalD0(t).X() - aSeams.First().U, 2. * M_PI);
+       };
+       NCollection_DynamicArray<double> aTs;
+       aTs.Append(la);
+@@ -521,7 +530,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+         {
+           continue; // (it ends on it)
+         }
+-        for (int j = 0; j < 100 && hi - lo > 1.e-15 * std::max(1., std::abs(hi)); j++)
++        for (int j = 0; j < 100 && hi - lo > 4. * RealEpsilon() * std::max(1., std::abs(hi)); j++)
+         {
+           const double t                = 0.5 * (lo + hi);
+           (aPast(t) * a > 0. ? lo : hi) = t;
+@@ -555,6 +564,16 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   const BRepAdaptor_Surface              aSurf(aF, false);
+   const occ::handle<Geom_Curve>          aLine3d = DStr.Curve(aFi.LineIndex()).Curve();
+   double                                 aWorst  = 0.;
++  // (Approximated within the confusion of points on the face, whichever tip's side a part is on; where it
++  // is farther off, below, that is found in space.)
++  double aTolU = RealLast(), aTolV = RealLast();
++  for (int k = 1; k <= aNbTips; k++)
++  {
++    aTolU = std::min(aTolU, theChart->AtTip(k).UResolution(Precision::Confusion()));
++    aTolV = std::min(aTolV, theChart->AtTip(k).VResolution(Precision::Confusion()));
++  }
++  aTolU = std::max(aTolU, Precision::PConfusion());
++  aTolV = std::max(aTolV, Precision::PConfusion());
+   for (int k = 0; k < aNbParts; k++)
+   {
+     const occ::handle<TipContactPart> aC = aPartOf(k, aSeamOf[k]);
+@@ -564,8 +583,8 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+     }
+     const double a = aC->FirstParameter(), b = aC->LastParameter();
+     const double la = std::max(a, t0), lb = std::min(b, t1);
+-    Approx_Curve2d anApp(new Geom2dAdaptor_Curve(aC, a, b), a, b, 1.e-8, 1.e-8, GeomAbs_C1, 14, 400);
+-    if (!anApp.HasResult() || std::max(anApp.MaxError2dU(), anApp.MaxError2dV()) > 1.e-5)
++    Approx_Curve2d anApp(new Geom2dAdaptor_Curve(aC, a, b), a, b, aTolU, aTolV, GeomAbs_C1, 14, 400);
++    if (!anApp.HasResult())
+     {
+       return false;
+     }
+@@ -584,7 +603,8 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   {
+     aReach = std::max(aReach, BRep_Tool::Tolerance(aTip.Vertex));
+   }
+-  if (aWorst > 10. * std::max(theTol, aReach))
++  // (The walk's two lines of it are as near each other as its tolerance, and it was moved by aReach.)
++  if (aWorst > std::max(theTol, aLineTol) + aReach)
+   {
+     return false;
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+index d5ef464f99d..e81a930e0b6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+@@ -191,7 +191,7 @@ occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChart::Make(const occ::handle<Geom_
+ 
+   // The middle: as far from the one tip as from the other, where the distance from either still grows.
+   const double aWay = theVTip2 - theVTip1;
+-  const double aEnd1 = (aT1.myV.back() - theVTip1) / aWay, aEnd2 = (aT2.myV.back() - theVTip1) / aWay;
++  const double aEnd1 = (aT1.myV.Last() - theVTip1) / aWay, aEnd2 = (aT2.myV.Last() - theVTip1) / aWay;
+   if (aEnd1 - aEnd2 < 1.e-3)
+   {
+     return aNone;

@@ -94,6 +94,8 @@ GeneralSettings GeneralSettings::load() {
   }
   general.quitOnLastClose = settings.value(QStringLiteral("documents/quitOnLastClose"), false).toBool();
   general.lockDesigns = settings.value(kLockDesigns, locksDesignsByDefault()).toBool();
+  general.followInitialFolder =
+      settings.value(QStringLiteral("documents/followInitialFolder"), general.followInitialFolder).toBool();
   general.idleMinutes = std::clamp(settings.value(QStringLiteral("documents/idleMinutes"), general.idleMinutes).toInt(),
                                    kMinIdleMinutes, kMaxIdleMinutes);
   // Another text (an edited settings file) is the question.
@@ -152,6 +154,7 @@ void GeneralSettings::save() const {
   if (settings.contains(kLockDesigns) || lockDesigns != locksDesignsByDefault()) {
     settings.setValue(kLockDesigns, lockDesigns);
   }
+  settings.setValue(QStringLiteral("documents/followInitialFolder"), followInitialFolder);
   settings.setValue(QStringLiteral("documents/idleMinutes"), idleMinutes);
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
   settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);

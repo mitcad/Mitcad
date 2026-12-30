@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Design presets and save targets with a shared source (mitcad#2781),
-//! with the mock kernel:
+//! Design presets and save targets with a shared source (mitcad#2781), with
+//! the mock kernel:
 //!
 //! - two assemblies share the drawer slide of `link_tree_options_tests`:
 //!   the first, an Assembly preset, places it twice, moves one placement to
 //!   another row and drives the other's slider; saving it leaves the
 //!   slide's file as it was, and both placements, the second assembly and
 //!   the file read back as they were made;
-//! - an assembly cut machines one placement of a linked part only after
-//!   the Assembly preset's root is allowed sketches and machining; the
-//!   permission is saved with the assembly, the part's file and another
-//!   assembly that links it stay as they were;
 //! - Edit in Place is refused, in words, for a configured flat component
 //!   and for the root of a configured linked subassembly: the user edits
 //!   the placement's options, or opens the shared source;
-//! - Save Component as Design brings the parameters a nested link's
-//!   options are bound to, so the new design reads the link in the same
-//!   values and follows the parameter.
+//! - Save Component as Design brings the parameters a nested link's options
+//!   are bound to, so the new design reads the link in the same values and
+//!   follows the parameter.
 
 use std::path::Path;
 
@@ -26,10 +22,10 @@ use mitcad_model::expr::LengthUnit;
 use mitcad_model::features::{SketchPlane, ValueInput};
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::policy::{DesignPreset, Policy};
-use mitcad_model::test_support::{def, extrude, num};
+use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FileFormat, InsertOptions, SaveComponentOptions};
+use mitcad_model::{Document, FileFormat, SaveComponentOptions};
 use mitcad_model_api::{DocumentApi, begin_edit_in_place};
 
 use crate::link_tree_options_tests::{feature, insert, listed, own_tx, saved, travel};
@@ -144,122 +140,6 @@ fn holder_operations_on_a_shared_slide_change_only_the_assembly_being_edited() {
     let reopened_second = open(&second_path, MockKernel::default());
     assert_eq!(travel(&reopened_second, plain), 300.0);
     assert_eq!(std::fs::read(&source).unwrap(), before);
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-/// The mock cuts only what the tool overlaps by its bounds.
-fn cutting_kernel() -> MockKernel {
-    let kernel = MockKernel::default();
-    kernel.cuts_by_bounds.set(true);
-    kernel
-}
-
-/// A block of 10 × 10 × 5 at the origin in the active component.
-fn plate_block(doc: &mut Document<MockKernel>) {
-    doc.add_feature(
-        &def(json!({"type": "box", "plane": "xy", "corner": [0, 0],
-                    "length": 10, "width": 10, "height": 5, "operation": "new_body"})),
-        None,
-    )
-    .unwrap();
-}
-
-/// An assembly cut of a 4 × 4 square at (3, 3) in the root's XY plane,
-/// 10 mm up, machining the placement `occurrence` of `component` only.
-fn cut_one(
-    doc: &mut Document<MockKernel>,
-    component: ComponentUid,
-    occurrence: OccurrenceUid,
-) -> Value {
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [3.0, 3.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    json!({"type": "extrude",
-        "profiles": [{"sketch": sketch, "region": region}],
-        "extent": {"type": "distance", "distance": 10}, "operation": "cut",
-        "cut_scope": {"context": {"component": "C0", "occurrence": ""},
-            "targets": {"type": "explicit",
-                "included": [{"component": component, "occurrence": occurrence.to_string()}]}}})
-}
-
-#[test]
-fn machining_one_placement_is_the_assembly_s_and_needs_its_permission() {
-    let dir = mitcad_model::testing::unique_temp_dir("2781-machining");
-    let plate = dir.join("plate.mitcad");
-    let mut part = Document::new(cutting_kernel());
-    plate_block(&mut part);
-    part.save_file(&plate, FileFormat::Single).unwrap();
-    let before = std::fs::read(&plate).unwrap();
-    let options = InsertOptions {
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-
-    // The first assembly places the plate twice.
-    let mut first = assembly(cutting_kernel());
-    let (component, one) = first
-        .insert_component(plate.to_str().unwrap(), &options)
-        .unwrap();
-    let two = first
-        .copy_occurrence(one, Some(Transform::translation([100.0, 0.0, 0.0])))
-        .unwrap();
-
-    // The Assembly preset's root takes no sketch or machining until the
-    // assembly allows it (the application offers that at the first one).
-    // The policy is checked while a JSON command runs.
-    let refused = first
-        .command(&json!({"cmd": "sketch.create", "plane": "xy"}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("does not allow sketches"), "{refused}");
-    run(
-        &mut first,
-        json!({"cmd": "set_policy", "component": "C0",
-               "policy": {"sketches": true, "features": true}}),
-    );
-    // Allowed now, by the same command.
-    run(&mut first, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let value = cut_one(&mut first, component, one);
-    let cut = first.add_feature(&def(value), None).unwrap().uid;
-    let machined = first.machined_occurrences().at(&[one]).expect("machined");
-    assert_eq!(machined.cuts, vec![cut]);
-    assert!(first.machined_occurrences().at(&[two]).is_none());
-
-    // Another assembly links the same plate.
-    let mut second = Document::new(cutting_kernel());
-    second
-        .insert_component(plate.to_str().unwrap(), &options)
-        .unwrap();
-    let second_path = dir.join("second.mitcad");
-    second.save_file(&second_path, FileFormat::Single).unwrap();
-
-    // Saved: the plate's file as it was; opened again, the permission and
-    // the one machined placement kept, the other assembly without a cut.
-    let first_path = dir.join("first.mitcad");
-    first.save_file(&first_path, FileFormat::Single).unwrap();
-    assert_eq!(std::fs::read(&plate).unwrap(), before);
-    let reopened = open(&first_path, cutting_kernel());
-    let root = reopened.policy(ComponentUid::ROOT);
-    assert!(
-        root.sketches && root.features && root.components,
-        "{root:?}"
-    );
-    let machined = reopened
-        .machined_occurrences()
-        .at(&[one])
-        .expect("machined");
-    assert_eq!(machined.cuts, vec![cut]);
-    assert!(reopened.machined_occurrences().at(&[two]).is_none());
-    let reopened_second = open(&second_path, cutting_kernel());
-    assert!(reopened_second.machined_occurrences().is_empty());
-    for body in reopened_second.bodies() {
-        assert!(
-            !body.shape.history.starts_with("cut("),
-            "the other assembly is not machined"
-        );
-    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 

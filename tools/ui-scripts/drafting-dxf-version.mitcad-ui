@@ -10,9 +10,6 @@
 #   2. DXF R2000 chosen: the file is written in R2000, the true color as
 #      an index color (a note in the log), and reads back as R2000 with
 #      its line (Old, D4); Plan itself stays R2018.
-# Run by tools/ui-windows-drafting-dxf-version-test.ps1 (Windows),
-# tools/ui-drafting-dxf-version-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-dxf-version-test.sh (macOS).
 wait-idle
 mark
 model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'

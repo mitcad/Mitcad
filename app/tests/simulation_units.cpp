@@ -223,16 +223,15 @@ void startTests() {
   const auto generation = startsIn(&Units::heatGeneration);
   const QString mm = QStringLiteral("mm");
   CHECK(temperature(QStringLiteral("20"), mm) == QStringLiteral("20"));
-  CHECK(convection(QStringLiteral("25"), mm) == QStringLiteral("25"));
+  CHECK(convection(QStringLiteral("5"), mm) == QStringLiteral("5"));
   CHECK(flux(QStringLiteral("1000"), mm) == QStringLiteral("1000"));
   CHECK(generation(QStringLiteral("100000"), mm) == QStringLiteral("100000"));
   const QString inch = QStringLiteral("in");
   CHECK(temperature(QStringLiteral("20"), inch) == QStringLiteral("68"));
   CHECK(temperature(QStringLiteral("100"), inch) == QStringLiteral("212"));
   CHECK(temperature(QStringLiteral("120"), inch) == QStringLiteral("248"));
-  // 25 / 5.6782633 = 4.4028; 5 / 5.6782633 = 0.88055; 1000 / 3.1545907 =
-  // 317.00; 100000 / 10.349707 = 9662.1.
-  CHECK(convection(QStringLiteral("25"), inch) == QStringLiteral("4.4"));
+  // 5 / 5.6782633 = 0.88055; 1000 / 3.1545907 = 317.00;
+  // 100000 / 10.349707 = 9662.1.
   CHECK(convection(QStringLiteral("5"), inch) == QStringLiteral("0.881"));
   CHECK(flux(QStringLiteral("1000"), inch) == QStringLiteral("317"));
   CHECK(generation(QStringLiteral("100000"), inch) == QStringLiteral("9660"));

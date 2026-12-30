@@ -53,7 +53,7 @@ pub(crate) fn development<K: Kernel>(
         Some(body) => vec![(*body, ctx.body(*body)?)],
         None => ctx.bodies(),
     };
-    let (found_body, shape, found) = face_body(ctx.kernel, face, shapes)?;
+    let (found_body, shape, found) = face_body(ctx.kernel, ctx.cut_walls(), face, shapes)?;
     let found = found.map(|found| super::renamed::taken(ctx, "face", &**face, found));
     let name = found.as_ref().unwrap_or(&**face);
     let place = || NoticePlace::face(face.to_string());
@@ -391,7 +391,7 @@ fn ruled_face<K: Kernel>(
         return Err("the sketch's face is not known".to_owned());
     };
     let shapes = vec![(*body, ctx.body(*body)?)];
-    let (_, shape, renamed) = face_body(ctx.kernel, face, shapes)?;
+    let (_, shape, renamed) = face_body(ctx.kernel, ctx.cut_walls(), face, shapes)?;
     Ok((
         shape,
         renamed.map_or_else(|| face.clone(), |found| found.name),

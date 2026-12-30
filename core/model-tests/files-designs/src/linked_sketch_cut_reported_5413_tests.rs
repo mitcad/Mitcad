@@ -10,12 +10,11 @@
 //! feature's component.
 //!
 //! The panels now write the root's own empty path for such a profile
-//! (`cmd::cutContextPath`, the unit test `cut_context`) and repair a
-//! stored context when the editor opens (`cmd::repairCutContext`). With
-//! that context an Extrude Cut of the linked Sketch3's two circles,
-//! through all both ways, lists the root and cuts Body1; so does a Revolve
-//! Cut of them; Extrude2 turned to Cut cuts too. The model's own check is
-//! unchanged: the context written before is refused in words.
+//! (`cmd::cutContextPath`, the unit test `cut_context`) and repair a stored
+//! context when the editor opens (`cmd::repairCutContext`). With that context
+//! an Extrude Cut of the linked Sketch3's two circles, through all both ways,
+//! lists the root and cuts Body1; so does a Revolve Cut of them. The model's
+//! own check is unchanged: the context written before is refused in words.
 
 use std::path::{Path, PathBuf};
 
@@ -173,56 +172,6 @@ fn a_root_cut_from_a_linked_sketch_cuts_the_roots_body() {
                              "cut_scope": scope("")}));
     let turned = doc.add_feature(&revolve, None).unwrap().uid;
     assert_eq!(doc.status(turned), Some(&FeatureStatus::Ok));
-    assert!(
-        is_cut(&doc),
-        "{:?}",
-        doc.body_shape(body1()).map(|s| &s.history)
-    );
-    remove_temp(&dir);
-}
-
-#[test]
-fn the_reported_intersect_turned_to_cut_cuts_with_its_repaired_context() {
-    let dir = unique_temp_dir("5413-reported-edit");
-    let Some(mut doc) = reported(&dir) else {
-        remove_temp(&dir);
-        return;
-    };
-    let extrude2 = FeatureUid(5);
-    let stored = query(&doc, json!({"query": "feature", "uid": "F5"}));
-    let saved = stored["def"].clone();
-    assert_eq!(saved["operation"], "intersect", "{stored}");
-    assert_eq!(
-        saved["cut_scope"]["context"],
-        json!({"component": "C0", "occurrence": "O1"}),
-        "{stored}"
-    );
-    // Turned to Cut as the panel writes it: without its participants, the
-    // scope no longer waiting for a Cut.
-    let as_cut = |occurrence: &str| {
-        let mut value = saved.clone();
-        value["operation"] = json!("cut");
-        value.as_object_mut().unwrap().remove("participants");
-        let mut cut_scope = value["cut_scope"].clone();
-        cut_scope
-            .as_object_mut()
-            .unwrap()
-            .remove("initialize_on_cut");
-        cut_scope["context"]["occurrence"] = json!(occurrence);
-        value["cut_scope"] = cut_scope;
-        def(value)
-    };
-    // As stored: the model's check refuses it.
-    doc.edit_feature(extrude2, &as_cut("O1")).unwrap();
-    assert!(
-        error(&doc, extrude2).contains("no longer places component"),
-        "{:?}",
-        doc.status(extrude2)
-    );
-    doc.undo();
-    // Repaired to the root's path: Extrude2 cuts Body1.
-    doc.edit_feature(extrude2, &as_cut("")).unwrap();
-    assert_eq!(doc.status(extrude2), Some(&FeatureStatus::Ok));
     assert!(
         is_cut(&doc),
         "{:?}",

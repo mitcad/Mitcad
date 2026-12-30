@@ -13,8 +13,8 @@
 # heights, and a construction plane and three construction axes before it.
 # Each command starts from the SKETCH tab's Create menu, Patterns, on the
 # geometry selected in the view; the plane, the directions and the axis are
-# picked in the view. For each: the preview before OK, Esc leaving the
-# sketch as it was, the copies after OK and one undo step. Edit Pattern from
+# picked in the view. For each: the preview before OK, the copies after OK
+# and one undo step; Esc of Mirror leaves the sketch as it was. Edit Pattern from
 # a copy's context menu shows the stored inputs, previews a new quantity,
 # leaves the pattern as it was on Esc and keeps the change as one undo step
 # on OK.
@@ -27,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch3d-patterns.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch3d-patterns.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=${MITCAD_UI_LOG_DIR:-$work}
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-patterns.mitcad-ui

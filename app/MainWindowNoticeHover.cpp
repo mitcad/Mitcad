@@ -203,9 +203,13 @@ std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
 
 std::vector<HighlightDisplay> MainWindow::noticePlaceHighlights() const {
   std::vector<HighlightDisplay> drawn;
-  if (m_noticeHover.isEmpty()) {
+  // Copies: the shapes' reads may wait with the window's events running
+  // (mitcad#7748, SelectionPasses.hpp).
+  const QJsonArray places = m_noticeHover;
+  if (places.isEmpty()) {
     return drawn;
   }
+  const std::vector<BodyDisplay> previewed = m_noticeHoverBodies;
   const QColor color = viewColor(ColorRole::Hover, false);
   const auto add = [&drawn, &color](const SelectionItem& item, const TopoDS_Shape& shape) {
     if (shape.IsNull()) {
@@ -223,7 +227,7 @@ std::vector<HighlightDisplay> MainWindow::noticePlaceHighlights() const {
   // as it is placed (the first place that names one), unless a point names
   // its own occurrence (mitcad#5965, noticePlaceShape).
   QString noticeBody;
-  for (const QJsonValue& value : m_noticeHover) {
+  for (const QJsonValue& value : places) {
     noticeBody = value.toObject().value(QStringLiteral("body")).toString();
     if (!noticeBody.isEmpty()) {
       break;
@@ -231,7 +235,7 @@ std::vector<HighlightDisplay> MainWindow::noticePlaceHighlights() const {
   }
   const QString placing = noticeBody.isEmpty() ? QString() : bodyOccurrence(noticeBody);
   const TopLoc_Location placed = placing.isEmpty() ? TopLoc_Location() : placementOf(placing);
-  for (const QJsonValue& value : m_noticeHover) {
+  for (const QJsonValue& value : places) {
     const QJsonObject place = value.toObject();
     const QString kind = place.value(QStringLiteral("kind")).toString();
     // A point, a segment (mitcad#1979: a Measure row's distance) or a box:
@@ -366,7 +370,7 @@ std::vector<HighlightDisplay> MainWindow::noticePlaceHighlights() const {
     }
     // A command preview's bodies first: a warning's made faces are there.
     bool found = false;
-    for (const BodyDisplay& shown : m_noticeHoverBodies) {
+    for (const BodyDisplay& shown : previewed) {
       if (!shown.shape || (!body.isEmpty() && QString::fromStdString(shown.uid) != body)) {
         continue;
       }

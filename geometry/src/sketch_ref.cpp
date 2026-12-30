@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -21,14 +23,17 @@
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Vec.hxx>
 
 #include "mitcad/geometry/datum.hpp"
+#include "spine.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -332,6 +337,42 @@ std::vector<std::vector<std::pair<int, bool>>> chains(const std::vector<Piece>& 
   return out;
 }
 
+// How far a curve may run from a line or a circle and still be read as it,
+// mm: datum.cpp's kAnalytic, by which edge_geometry reads edges.
+constexpr double kRecognised = 1e-6;
+
+// The circle of `found`, which `curve` runs on within kRecognised, moved in
+// its plane so that it goes through both ends of the curve: the centre goes
+// to the middle line of the two ends. `found` itself where the curve would
+// then lie further from it (ends close together tell its centre badly).
+gp_Circ through_ends(const gp_Circ& found, const BRepAdaptor_Curve& curve) {
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  const gp_Pnt start = curve.Value(first);
+  const gp_Pnt end = curve.Value(last);
+  const gp_Vec chord(start, end);
+  const double length = chord.Magnitude();
+  if (length <= kRecognised) {
+    return found;
+  }
+  const gp_Pnt middle(0.5 * (start.XYZ() + end.XYZ()));
+  const gp_Vec along = chord / length;
+  const double off = gp_Vec(found.Location(), middle).Dot(along);
+  const gp_Pnt center = found.Location().Translated(off * along);
+  const double radius = center.Distance(start);
+  if (!(radius > kRecognised)) {
+    return found;
+  }
+  const gp_Circ moved(gp_Ax2(center, found.Axis().Direction()), radius);
+  constexpr int kSamples = 9;
+  for (int i = 0; i < kSamples; ++i) {
+    if (!(moved.Distance(curve.Value(first + (last - first) * i / (kSamples - 1))) <= kRecognised)) {
+      return found;
+    }
+  }
+  return moved;
+}
+
 } // namespace
 
 std::vector<ModelCurve> curves_of(const Shape& shape, const std::string& name) {
@@ -611,5 +652,66 @@ std::vector<gp_Pnt> section_points(const Shape& shape, const std::string& name, 
 }
 
 ModelCurve edge_curve(const TopoDS_Edge& edge) { return curve_of(edge); }
+
+ModelCurve recognised_curve(const ModelCurve& stored) {
+  const double unequal = std::abs(stored.major - stored.minor);
+  const bool nearly_round =
+      stored.kind == ModelCurveKind::Conic && unequal > 0.0 && unequal <= kRecognised;
+  if (stored.kind != ModelCurveKind::BSpline && !nearly_round) {
+    return stored;
+  }
+  try {
+    const TopoDS_Edge edge = detail::model_edge(stored);
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt start = curve.Value(curve.FirstParameter());
+    // As edge_geometry reads it: a straight spline is a line first.
+    if (is_straight(edge)) {
+      ModelCurve line;
+      line.kind = ModelCurveKind::Line;
+      line.start = start;
+      line.end = curve.Value(curve.LastParameter());
+      return line;
+    }
+    const std::optional<EdgeCircle> found = edge_circle(edge);
+    if (!found) {
+      return stored;
+    }
+    ModelCurve round;
+    round.kind = ModelCurveKind::Conic;
+    round.closed = found->sweep >= kTwoPi - 1e-9;
+    const gp_Circ circle = round.closed ? found->circle : through_ends(found->circle, curve);
+    // The edge's parameter runs counter-clockwise about the circle's axis:
+    // the angle from its start.
+    const gp_Ax2 axes(circle.Location(), circle.Axis().Direction(), gp_Dir(gp_Vec(circle.Location(), start)));
+    round.center = axes.Location();
+    round.normal = axes.Direction();
+    round.x_axis = axes.XDirection();
+    round.major = round.minor = circle.Radius();
+    round.first = 0.0;
+    round.last = kTwoPi;
+    if (!round.closed) {
+      const gp_Vec to_end(circle.Location(), curve.Value(curve.LastParameter()));
+      const double angle = std::atan2(to_end.Dot(gp_Vec(axes.YDirection())), to_end.Dot(gp_Vec(axes.XDirection())));
+      round.last = angle > 0.0 ? angle : angle + kTwoPi;
+    }
+    return round;
+  } catch (const Standard_Failure&) {
+    return stored;
+  } catch (const std::invalid_argument&) {
+    return stored; // a curve too short for an edge
+  }
+}
+
+std::vector<ModelCurve> recognised_curves(const std::vector<ModelCurve>& stored) {
+  return detail::run("recognized curves", [&] {
+    std::vector<ModelCurve> curves;
+    curves.reserve(stored.size());
+    for (const ModelCurve& curve : stored) {
+      throw_if_cancelled();
+      curves.push_back(recognised_curve(curve));
+    }
+    return curves;
+  });
+}
 
 } // namespace mitcad::geometry

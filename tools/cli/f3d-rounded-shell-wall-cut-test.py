@@ -31,8 +31,17 @@ each cut's time. Fails too when the two bodies are not there or are not the
 walls, or when the trace names no step of the kernel's boolean. Skipped when
 the design is not there.
 
+With --repeat <n> (cli.f3d_rounded_shell_wall_cut_repeated, mitcad#6607: the
+cut ended now and then with a crash while it intersected the edges of one
+body with the faces of the other, on all cores, until port patch 6808) it
+instead runs both cuts'
+intersections up to the end of that step n times, and fails when the program
+crashes, a pair of an edge and a face fails, or a round finds other crossings
+or distances than the first.
+
   python3 f3d-rounded-shell-wall-cut-test.py --cut-probe <test_probe_trace_cut>
           --report <the import's JSON report> --bodies <folder> --log <file>
+          [--repeat <n>]
 """
 
 import argparse
@@ -101,13 +110,38 @@ def not_done(lines):
     return wrong
 
 
+def repeated(probe, pair, rounds):
+    """Runs the cuts' intersections `rounds` times; the test's exit code."""
+    run = subprocess.run([probe, *pair, "--repeat", str(rounds)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         encoding="utf-8", errors="replace")
+    print(run.stdout, end="")
+    failed = []
+    if run.returncode != 0:
+        failed.append(f"the program exited with {run.returncode}")
+    if len(re.findall(rf"(?m)^shape [ab] solids 1 faces {FACES} ", run.stdout)) != 2:
+        failed.append(f"the two bodies are not the walls of {FACES} faces")
+    if re.search(rf"(?m)^repeated {rounds}$", run.stdout) is None:
+        failed.append(f"not all {rounds} rounds ran with the same outcome")
+    # (The walls' edges lie on the other's faces: no crossing, but distances.)
+    if len(re.findall(r"(?m)^first (?:a-b|b-a) done pairs [1-9]\d* crossings \d+ apart [1-9]", run.stdout)) != 2:
+        failed.append("no edge of a body was measured against a face of the other")
+    if failed:
+        print(f"{LABEL}: FAIL: {'; '.join(failed)}")
+        return 1
+    print(f"{LABEL}: ok: {rounds} rounds with the same outcome")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cut-probe", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--bodies", required=True)
-    parser.add_argument("--log", required=True)
+    parser.add_argument("--log")
+    parser.add_argument("--repeat", type=int)
     options = parser.parse_args()
+    if options.log is None and options.repeat is None:
+        parser.error("--log or --repeat")
     if not os.path.exists(options.report):
         print(f"{LABEL}: skipped (no import report: cli.f3d_rounded_shell_wall found no design or has not run)")
         return 0
@@ -119,6 +153,8 @@ def main():
     if missing:
         print(f"{LABEL}: FAIL: not written by the import: {missing}")
         return 1
+    if options.repeat is not None:
+        return repeated(options.cut_probe, pair, options.repeat)
     code, lines = run(options.cut_probe, pair, LIMIT, GIVE_UP, options.log)
     steps = [line[len(STEP):] for line in lines if line.startswith(STEP)]
     long = [line for line in steps if any(float(s) >= 1.0 for s in PIECE.findall(line))]

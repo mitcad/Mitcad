@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use super::construction::datum_kind;
 use super::geom_ref::{GeomRef, Want};
+use super::joint_place::{JointPlace, map_place};
 use super::mapping::map_params;
 use super::mount_port::MountPort;
 use super::mount_thread::{MountThread, MountThreadSide};
@@ -431,7 +432,7 @@ impl OffsetFrom {
 
 /// Checks that a joint origin's geometry can give a frame (only
 /// evaluation can tell whether a face is planar or an edge circular).
-fn check_geometry(ctx: &CheckContext<'_>, geometry: &GeomRef) -> Result<(), String> {
+pub(super) fn check_geometry(ctx: &CheckContext<'_>, geometry: &GeomRef) -> Result<(), String> {
     match geometry {
         GeomRef::Body(_) | GeomRef::FeatureCurve(_) => Err(format!(
             "{geometry} gives no frame for a joint (a face, an edge, a point, a plane or an axis)"
@@ -680,6 +681,57 @@ pub struct JointDef<P = ParamId> {
     /// threaded ends; the ends' default without it. Unused elsewhere.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub gap: Option<P>,
+    /// Where origin B lies on its flat face, measured from the face's
+    /// edges, a circle or its middle (mitcad#6892); a Rigid joint's only.
+    /// Without it origin B is where its geometry puts it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub place: Option<Box<JointPlace<P>>>,
+    /// What the joint's z axis is turned towards from side b's origin: a
+    /// pipe laid straight between two ends that do not quite face each
+    /// other. Without it the joint stands square on side b.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<JointAim>,
+}
+
+/// Where a joint's z axis is aimed ([`JointDef::aim`]): the origin it points
+/// at and the angle allowed at each of the two ends, radians. Past it the
+/// joint still holds, with a warning.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JointAim {
+    pub to: JointOrigin,
+    pub limit: f64,
+}
+
+/// A straight way from the origin of the frame `from` to that of `to`: how
+/// long it is, its direction, and the angles it makes with the z axis `from`
+/// sends out and the one `to` does, both 0 where the two face each other on
+/// one axis. None where the two origins are one.
+#[doc(hidden)]
+pub fn straight_way(from: &Transform, to: &Transform) -> Option<(f64, [f64; 3], [f64; 2])> {
+    let [start, _, _, out] = crate::joints::frame_parts(from);
+    let [end, _, _, back] = crate::joints::frame_parts(to);
+    let way = mitcad_vec3::sub(end, start);
+    let along = mitcad_vec3::unit(way)?;
+    let angle = |a: [f64; 3], b: [f64; 3]| {
+        let across = mitcad_vec3::cross(a, b);
+        mitcad_vec3::dot(across, across)
+            .sqrt()
+            .atan2(mitcad_vec3::dot(a, b))
+    };
+    let length = mitcad_vec3::dot(way, along);
+    Some((
+        length,
+        along,
+        [angle(out, along), angle(back.map(|v| -v), along)],
+    ))
+}
+
+/// The frame `at` turned about its origin, the least there is, so that its z
+/// axis runs along the unit vector `along`.
+#[doc(hidden)]
+pub fn turned_along(at: &Transform, along: [f64; 3]) -> Transform {
+    crate::joints::slide_along(at, SlideAxis::Z, along)
 }
 
 impl<P> JointDef<P> {
@@ -702,15 +754,21 @@ impl<P> JointDef<P> {
             start: clone,
             offset_from: clone,
             gap: option,
+            place: with(map_place),
+            aim: clone,
         }
     }
 
-    /// Its origins and its offsets' references (mitcad#5789): what follows
-    /// the components' geometry when it is replaced, copied or moved.
+    /// Its origins, its offsets' references (mitcad#5789), what its place
+    /// on a face is measured from (mitcad#6892) and what it is aimed at:
+    /// what follows the components' geometry when it is replaced, copied or
+    /// moved.
     pub fn origins_mut(&mut self) -> impl Iterator<Item = &mut JointOrigin> {
         [&mut self.a, &mut self.b]
             .into_iter()
             .chain(self.offset_from.origins_mut())
+            .chain(self.place.iter_mut().flat_map(|p| p.origins_mut()))
+            .chain(self.aim.as_mut().map(|aim| &mut aim.to))
     }
 }
 
@@ -738,6 +796,9 @@ impl FeatureInfo for JointDef {
         self.a.add_references(&mut references);
         self.b.add_references(&mut references);
         self.offset_from.add_references(&mut references);
+        if let Some(place) = &self.place {
+            place.add_references(&mut references);
+        }
         references
     }
 
@@ -747,6 +808,21 @@ impl FeatureInfo for JointDef {
         self.a.check(ctx).map_err(|e| format!("a: {e}"))?;
         self.b.check(ctx).map_err(|e| format!("b: {e}"))?;
         self.offset_from.check(ctx, &self.a, &self.b)?;
+        if let Some(place) = &self.place {
+            if self.kind != JointKind::Rigid {
+                return Err("place is for rigid joints".to_owned());
+            }
+            place.check(ctx, &self.b)?;
+        }
+        if let Some(aim) = &self.aim {
+            // (What it points at may be gone: it then stands square again.)
+            if !(aim.limit.is_finite() && aim.limit >= 0.0) {
+                return Err("The allowed angle is zero or more.".to_owned());
+            }
+            if aim.to.occurrence == self.a.occurrence {
+                return Err("aim: it points at the component the joint places".to_owned());
+            }
+        }
         if self.a.occurrence.is_empty() && self.b.occurrence.is_empty() {
             return Err(
                 "a joint connects occurrences: a and b are both the component's own geometry"
@@ -796,6 +872,11 @@ impl<K: Kernel> Evaluate<K> for JointDef {
             .chain(&self.offset)
             .chain(&self.angle)
             .chain(&self.gap)
+            .chain(
+                self.place
+                    .iter()
+                    .flat_map(|p| p.distance1.iter().chain(&p.distance2)),
+            )
             .copied()
             .collect();
         read_values(ctx, &params, &self.limits, &self.position)?;

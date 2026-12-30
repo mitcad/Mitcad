@@ -498,8 +498,8 @@ coordinate system without limits). The panel:
 #### Display size and Keep Screen Size
 
 How large the application draws a construction plane or axis is its
-display size ([Display size of construction planes and
-axes](app-and-agents.md#display-size-of-construction-planes-and-axes),
+display size ([Display size of planes and
+axes](app-and-agents.md#display-size-of-planes-and-axes),
 `set_datum_display_size`); where it is drawn without one is the `drawn`
 of the [datum queries](#datum-queries-datums-and-datum). The size can be
 given with the feature, in the same undo step, and a plane or axis can be
@@ -826,7 +826,11 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   `flat_outer` and `flat_inner`, its Flat Pattern's boundary length, outer
   and inner, the `measure` query's `boundary_length`,
   `outer_boundary_length` and `inner_boundary_length`. Every one of these
-  is a length.
+  is a length. Of a wing, with `wing` in place of picks, the values under [A
+  wing's values](#a-wings-values).
+- **`wing`**: the Wing or the Wing Structure whose value is kept, a feature
+  before this one in the same component; only for a wing's values, which take
+  no `picks`, `second` or `along`.
 - **`picks`** (Measure's Selection 1) and **`second`** (Selection 2, only
   for `distance`, `minimum_distance`, `angle`, `axis_distance`,
   `maximum_distance`, `dx`, `dy` and `dz`): each `{"geometry",
@@ -922,12 +926,56 @@ bracket's Flat Pattern outer, inner and total following the plate's
 width; a box's top and side with a hole, their boundary, outer and inner
 following the box, the box suppressed; a body that is no sheet) and the
 UI tests `ui-measured-parameter` (Make Parameter… in Measure's panel),
-`ui-measure-main-distance` (the Axis and Maximum distance rows),
-`ui-measure-face-set-parameter` (the Flat Pattern's Outer and five
-tangent faces' Boundary length, Total area and Inner) and
-`ui-measured-parameter-rows` (one face's Total boundary
-length, Outer and Inner, a corner's Z and two corners' Δz from the
-view's callout).
+`ui-measure-main-distance` (the Axis and Maximum distance rows).
+
+#### A wing's values
+
+```json
+{"cmd": "add_feature", "def": {"type": "measured_parameter",
+  "parameter": "wingspan1 = 0", "value": "wingspan", "wing": "F1"}}
+{"cmd": "add_feature", "def": {"type": "measured_parameter",
+  "parameter": "structure_mass1 = 0", "value": "structure_mass", "wing": "F2"}}
+```
+
+| `value` | What it is | Unit |
+|---|---|---|
+| `wingspan` | the projected span with the wingtips, of the halves the wing has: from end to end with both, from the root to the end with one | length |
+| `planform_area` | the panels seen from above, without the wingtips and as if no section were turned, of the halves the wing has | area |
+| `aspect_ratio` | the whole wing's: the span of both halves' panels squared by their area, without the wingtips; the same for one half and for both | none |
+| `mean_aerodynamic_chord` | the integral of the chord squared along the span by that of the chord, over the panels, without the wingtips | length |
+| `rib_count` | the ribs of the halves that have the structure; the root's rib that both halves share is one | none |
+| `spar_length` | the axes of all spars together, of the halves that have the structure | length |
+| `structure_volume` | the structure's bodies | volume |
+| `structure_mass` | the same by their materials, a plain number of kilograms: expressions have no unit of mass | none |
+| `center_of_gravity_x`, `center_of_gravity_y`, `center_of_gravity_z` | of the same bodies, in the coordinates of the wing's component | length |
+
+The first four are given for a Wing and for a Wing Structure, whose wing they
+are of; the others for a Wing Structure only (`a wing alone has no rib count:
+choose a Wing Structure`).
+
+The bodies are those of the structure at the feature's place in the timeline,
+each once: a hole that a feature before it cuts counts, a body it took is gone.
+Neither the wing the structure is made in nor stock or outlines for the
+workshop are among them, and one half is not doubled for the other. A body's
+material is its own, else the one the structure gives it, else its component's
+default, the design's, else steel. Setting a material makes the values that
+count it anew, and the features that use them. A structure without mass has no
+center of gravity: the feature fails in words and its parameter keeps its last
+value.
+
+The order is that of every measured parameter: the wing, the structure and
+whatever else is before it cannot use the value, directly or through other
+parameters (`wingspan1 is what MeasuredParameter1 measures: Wing1, before
+MeasuredParameter1 in the timeline, cannot use it; only features after
+MeasuredParameter1 can`), so nothing depends on itself. The application makes
+them with Inspect › Wing Parameter (`app/command-notes/wing-parameter.md`).
+
+Code: `core/model/src/features/wing_values.rs`. Tests: its own (the planform
+of a half and of a whole wing, the nearest material),
+`core.model.features-construction` (`measured_wing_7785_tests.rs`, mock kernel:
+every value of one half and of both, a later box that follows the wing and a
+material, the refusals), `cli.wing_aircraft_link` (real kernel, against the
+airfoils' formulas).
 
 ## Construction sets
 
@@ -1084,23 +1132,21 @@ Set in the row and view menus (app/COMMANDS.md "Selection Sets"). Code:
 `follow_set_members` and `follow_set_paths`, called by the moves),
 `core/model-api/src/selection_sets.rs`. Tests: `core.model.assembly`
 (`core/model-tests/assembly/src/selection_set_tests.rs`), `app.unit`
-(`browser_selection_sets.cpp`), the UI tests
-`tools/ui-selection-sets-test.sh`, `app.ui-windows-selection-sets` and
-`app.ui-macos-selection-sets`.
+(`browser_selection_sets.cpp`) and the UI tests
+`tools/ui-selection-sets-test.sh`.
 
 ## Datum queries: datums and datum
 
 | Query | Fields | Result |
 |---|---|---|
-| `datums` | `origin` (also the origin datums) | per datum: `uid`, `name`, `type` and its geometry; `display_size` where set; `"screen_size": true` where Keep Screen Size is on; a construction plane's or axis's `drawn` (below) |
+| `datums` | `origin` (also the origin datums) | per datum: `uid`, `name`, `type` and its geometry; `display_size` where set; `"screen_size": true` where Keep Screen Size is on; `folder` where it is in [a folder of the Construction folder](app-and-agents.md#folders-of-sketches-and-construction); a construction plane's or axis's `drawn` (below) |
 | `datum` | `uid` (`F3`, or an origin datum by id or name in any case: `"xy"`, `"XY"`, `"xz"`, `"yz"`, `"x"`, `"y"`, `"z"`, `"origin"`) | `type` `plane`: `origin`, `normal`, `x_axis`, `y_axis`; `axis`: `origin`, `direction`; `point`: `point`; `display_size`, `screen_size` and `drawn` as `datums` gives them |
 
 A coordinate system's or a joint origin's datum is a plane with its frame.
 Where a feature wants a line or a point, a joint origin also gives its z axis
 through its origin, and its origin; a coordinate system does not.
 `display_size` is set by `set_datum_display_size` ([Display size of
-construction planes and
-axes](app-and-agents.md#display-size-of-construction-planes-and-axes))
+planes and axes](app-and-agents.md#display-size-of-planes-and-axes))
 or with the feature, `screen_size` by `set_datum_screen_size` ([Display
 size and Keep Screen Size](#display-size-and-keep-screen-size)).
 
@@ -1374,8 +1420,8 @@ mock kernel's measure of the selections' boxes
 (the offset of two faces and of a face and a construction plane on the
 OCCT kernel); `tools/cli/tests/measure_planar.json` and `geometry.analysis`
 (a synthetic stepped shell's gaps 16/48/58 mm and distinct exact minima);
-the shared `tools/ui-scripts/measure-planar.mitcad-ui` on Linux, Windows
-and macOS Qt (the primary Distance, distinct Minimum distance, the
+the shared `tools/ui-scripts/measure-planar.mitcad-ui` on Windows (the
+primary Distance, distinct Minimum distance, the
 perpendicular dimension and the equal-distance case).
 
 ### Measure in an exploded view
@@ -1470,9 +1516,8 @@ misses, skew axes, circles in two planes, a cone, a plane or an axis; the
 mock's `cylinder_points` and `half_cylinders`),
 `tools/cli/tests/measure_maximum.json` (`cli.measure_maximum`, on the
 OCCT kernel: two parallel holes' walls, their rims, a wall and a rim);
-`tools/ui-measure-test.sh` and
-`tools/ui-windows-measure-test.ps1` (`app.ui-windows-measure`; the
-panel's axis lines, the axis and centre distances, the axes drawn).
+`tools/ui-measure-test.sh` (the panel's axis lines, the axis and centre
+distances, the axes drawn).
 
 ### Boundary lengths of a face
 
@@ -1557,8 +1602,7 @@ its top and bottom faces' three lengths),
 `cli.measure_boundary_split_curved_text`
 (`tools/cli/tests/measure_boundary_split_curved.json`: a quarter tube's
 outer wall with two round holes, alone and as the second pick beside a
-drilled plate's top face) and the UI test
-`ui-measure-boundary-split-test.sh` in `tools/` (parts 4 and 5).
+drilled plate's top face).
 
 ### A sheet body's Flat Pattern boundary
 
@@ -1717,7 +1761,7 @@ Measurements kept in the design are [Annotations](drawing-annotations.md#annotat
 and these commands are their short forms
 (`core/model/src/document/annotations.rs`, `api/measurements.rs`): the
 application's Annotations window. Each has a `name` (`Distance1`, `Angle1`,
-…), a `color` (`#rrggbb`, or `auto`: [Annotations' look](drawing-annotations.md#annotations-look-text-height-auto-colour-and-placement)), a light bulb (`visible`), the `kind` of value
+…), a `color` (`#rrggbb`, or `auto`: [Annotations' look](drawing-annotations.md#annotations-height-colour-and-placement)), a light bulb (`visible`), the `kind` of value
 it shows and one or two picks `a` and `b`, given as the `measure` query's
 selections as fields (`{"body", "face" | "edge" | "vertex",
 "occurrence"}` or `{"datum", "occurrence"}`). The picks refer to
@@ -1840,9 +1884,7 @@ measurement until the marker or an undo brings it back),
 `api::measurements::tests` (the corners and rays of angles between planes,
 lines, an axis and a plane, parallel picks), `document::annotations::tests`
 (colours, kinds, the picks a kind needs), on the mock kernel's measure of
-the picks' boxes (`MockKernel::measures_selections`); `tools/ui-measurement-objects-test.sh`
-and `tools/ui-windows-measurement-objects-test.ps1`
-(`app.ui-windows-measurement-objects`).
+the picks' boxes (`MockKernel::measures_selections`).
 
 ## Physical Properties
 
@@ -2049,8 +2091,8 @@ marker, with a row under the root's Origin folder.
 | `center_of_mass` | | `center_of_mass` (mm, design coordinates; null without bodies of a material), `mass` (kg), `volume` (mm³, of the bodies counted), `bodies` (counted, one per placement), `without_material` (how many placements of bodies without a material were left out), `marker`: `{"visible": bool}`, or null without a marker |
 
 - **Display state**, as the Origin folder is ([Visibility and
-  display](app-and-agents.md#visibility-and-display)): the commands recompute nothing, a
-  project does not version them, and the design file keeps the marker in
+  display](app-and-agents.md#visibility-and-display)): the commands recompute nothing, and
+  the design file keeps the marker, versioned in a project, in
   its display state, `"display": {"center_of_mass": {"visible": false}}`
   (left out without a marker). The `document` query's `display` has
   `center_of_mass` (`{"visible": bool}`) while there is a marker.
@@ -2245,7 +2287,7 @@ there is none:
 | `datum` | `uid` (`F3`, `xy`), `size` (default 100) | a square face, an edge or a vertex |
 | `section` | `plane`, `body`, `occurrence` (optional), `curves` (default false) | the section faces, or curves |
 | `clip` | `plane`, `body`, `occurrence` (optional) | the body without the half-space on the plane's normal side; what is left of its faces, edges and vertices keeps the body's names (picks on the clipped view refer to the body), faces on the plane stay whole, and the caps have no names. A body the plane does not reach is not cut: one behind the plane (touching it at most) is the body's own shape, one wholly on the normal side an empty compound |
-| `interference` | `a`, `b` (each a body uid, its component's only placement, or `{"body", "occurrence"}`) | their overlap where the design places them, in the design's coordinates ([Interference](#interference)); with `"threads": true` what is left of it without the overlap of [mating threads](#threaded-joints-in-the-interference-check) |
+| `interference` | `a`, `b` (each a body uid, its component's only placement, or `{"body", "occurrence"}`) | their overlap where the design places them, in the design's coordinates ([Interference](#interference)); with `"threads": true` what is left of it without the overlap of [mating threads](#interference-of-threaded-joints) |
 
 The `section` and `clip` shape requests accept an optional `occurrence`
 UID path for the **body**. When supplied, their input plane is in design
@@ -2329,7 +2371,7 @@ Both stop when the running thread's geometry is told to
 (`geometry/cancel.hpp`): the bodies not started by then fail as
 cancelled.
 
-### Section Analysis over a feature preview
+### Section Analysis over a preview
 
 A body of the `analysis_clips` and `prepare_clips` requests takes two
 more fields: `"preview": true` clips the body as the previewed command
@@ -2457,8 +2499,7 @@ Analysis"). Code: `core/model/src/document/analyses.rs` (`DraftAnalysis`,
 `core/model-tests/analysis/src/draft_analysis_tests.rs`,
 `core/model-leaves/src/print_analysis_tests.rs` (a box with drafted walls of
 +2°, 0° and −2°, exact areas; a sphere by class), the UI tests
-`tools/ui-draft-analysis-test.sh`, `app.ui-windows-draft-analysis` and
-`app.ui-macos-draft-analysis`.
+`tools/ui-draft-analysis-test.sh`.
 
 ## Minimum radius analysis
 
@@ -2507,7 +2548,7 @@ name.
 
 | Query | Fields | Result |
 |---|---|---|
-| `min_radius_analysis` | `bodies`, `faces` as above (every body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when both are empty or left out), `limit` (mm; none when left out), `deviation` (mm, the marked faces' mesh; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `smallest` (mm, the smallest radius of all, null when no face bends), `at` (where it is, design coordinates), `body`, `body_name`, `face` (its face's name), `limit`, `under_count` and `under_area` (the faces under the limit, their exact area in mm²), `bodies`: [{`body`, `name`, `faces` (how many were analysed), `smallest`, `at`, `face`, `under_count`, `under_faces` (their names), `under_area`, `triangles`: the marked faces' triangles [[x, y, z, x, y, z, x, y, z], …]}] |
+| `min_radius_analysis` | `bodies`, `faces` as above (every body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars) when both are empty or left out), `limit` (mm; none when left out), `deviation` (mm, the marked faces' mesh; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `smallest` (mm, the smallest radius of all, null when no face bends), `at` (where it is, design coordinates), `body`, `body_name`, `face` (its face's name), `limit`, `under_count` and `under_area` (the faces under the limit, their exact area in mm²), `bodies`: [{`body`, `name`, `faces` (how many were analysed), `smallest`, `at`, `face`, `under_count`, `under_faces` (their names), `under_area`, `triangles`: the marked faces' triangles [[x, y, z, x, y, z, x, y, z], …]}] |
 
 A radius equal to the limit is not under it. A body is analysed where
 Print Analysis analyses it (its first shown occurrence, else its first),
@@ -2531,13 +2572,11 @@ Radius"). Code: `core/model/src/document/analyses.rs`
 `core/model-tests/analysis/src/min_radius_tests.rs` (the mock kernel's
 block with sides taken for roundings of 2, 5 and 10 mm: 2 mm at the 2 mm
 one, a limit of 4 mm marking it alone, 6 mm two; a block of planes
-reporting none; saved and read back),
+reporting none; saved and read back) and
 `core/tests/test_bridge.cpp` (`test_minimum_radius_of_a_filleted_block`:
 the real kernel's block with fillets of 2, 5 and 10 mm, the smallest 2 mm
 on the 2 mm fillet, a limit of 4 mm marking that face alone with its
-exact area, the block before its fillets reporting none), the UI tests
-`tools/ui-min-radius-test.sh`, `app.ui-windows-min-radius` and
-`app.ui-macos-min-radius`.
+exact area, the block before its fillets reporting none).
 
 ## Minimum distance
 
@@ -2559,7 +2598,7 @@ names `MinDistance1`, `MinDistance2`, …):
 
 | Field | Value |
 |---|---|
-| `first`, `second` | each at least one pick, as the `measure` query's selections given as fields: `{"body"}` a body, `{"body", "face" \| "edge" \| "vertex"}` a face, edge or vertex of it, each with an optional `"occurrence"` (a path from the root, `"O1/O3"`, for a body of a component placed more than once); or `{"occurrence"}` alone, a component as placed there: every body in that occurrence and in the components inside it (`""` the root: every body of the design), without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) where there is another body. Datums are refused. Faces, edges and vertices follow the model by their topological names |
+| `first`, `second` | each at least one pick, as the `measure` query's selections given as fields: `{"body"}` a body, `{"body", "face" \| "edge" \| "vertex"}` a face, edge or vertex of it, each with an optional `"occurrence"` (a path from the root, `"O1/O3"`, for a body of a component placed more than once); or `{"occurrence"}` alone, a component as placed there: every body in that occurrence and in the components inside it (`""` the root: every body of the design), without a [reference wing](solid-features.md#wing-structure-ribs-and-spars) where there is another body. Datums are refused. Faces, edges and vertices follow the model by their topological names |
 | `clearance` | mm, greater than zero; left out (the default): no clearance checked |
 
 Other fields are refused, in commands and in design files.
@@ -2756,7 +2795,7 @@ An accessibility analysis is kept in the document as an
 | `occurrence` | the direction's or plane's occurrence, as a section's |
 | `flip` | the direction reversed; not with the plane method |
 | `tool_radius` | mm, 0 or more (default 0: a ray) |
-| `obstacles` | picks `{"body"}` (its every placement), `{"body", "occurrence"}` or `{"occurrence"}` (every body it places, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) where there is another; `""` all); empty: only the analysed bodies; left out: every shown body but a reference wing |
+| `obstacles` | picks `{"body"}` (its every placement), `{"body", "occurrence"}` or `{"occurrence"}` (every body it places, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars) where there is another; `""` all); empty: only the analysed bodies; left out: every shown body but a reference wing |
 
 The analysed bodies are always in their own way. Other fields are
 refused; so are no body, a negative tool radius, the plane method without
@@ -2862,10 +2901,8 @@ of 2382 mm² under 2.5 mm, two regions over 4 mm;
 `a_large_triangle_under_a_boss_and_beside_it_is_coloured_in_pieces`),
 `core/model-tests/analysis/src/thickness_analysis_tests.rs` (the limits
 from a Plastic Rule, given or off, edits, undo and redo, saved
-and read back, the query on the mock kernel's plate),
-`core/preview/src/overlay_tests.rs`, the UI tests
-`tools/ui-thickness-analysis-test.sh`, `app.ui-windows-thickness-analysis`
-and `app.ui-macos-thickness-analysis`.
+and read back, the query on the mock kernel's plate) and
+`core/preview/src/overlay_tests.rs`.
 
 ## Symmetry Check
 
@@ -2950,7 +2987,7 @@ Draft Analysis' pull.
 
 | Query | Fields | Result |
 |---|---|---|
-| `symmetry_check` | `bodies` (every solid body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when empty or left out), `mode`, `references`, `occurrences`, `tolerance` as above, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the faces and areas only) | `plane` {`origin`, `normal`}, `tolerance`, `bodies`: [{`body`, `name`, `faces`: [{`face` (its name, or null), `class`, `area`}], `area`, `symmetric_area`, `asymmetric_area`, `unique_area` (mm²), `symmetric_share`, `asymmetric_share`, `unique_share` (0 to 1), `symmetric` (every face `symmetric`), `triangles`: {`symmetric`, `asymmetric`, `unique`: [[x, y, z, x, y, z, x, y, z], …]}}], and `area`, the three areas and shares of all the bodies together (weighted by their areas) and `symmetric` (every body's) |
+| `symmetry_check` | `bodies` (every solid body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars) when empty or left out), `mode`, `references`, `occurrences`, `tolerance` as above, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the faces and areas only) | `plane` {`origin`, `normal`}, `tolerance`, `bodies`: [{`body`, `name`, `faces`: [{`face` (its name, or null), `class`, `area`}], `area`, `symmetric_area`, `asymmetric_area`, `unique_area` (mm²), `symmetric_share`, `asymmetric_share`, `unique_share` (0 to 1), `symmetric` (every face `symmetric`), `triangles`: {`symmetric`, `asymmetric`, `unique`: [[x, y, z, x, y, z, x, y, z], …]}}], and `area`, the three areas and shares of all the bodies together (weighted by their areas) and `symmetric` (every body's) |
 
 Areas are the faces' triangles as Draft Analysis takes them (each body's
 `Kernel::triangle_mesh_faces` at the mesh tolerance), grouped by their
@@ -3144,14 +3181,13 @@ origin, density and scale independence, a line's reading, the kept analysis save
 shown one at a time and red once a curve is removed),
 `core/model-tests/analysis/src/curvature_comb_3702_tests.rs` (still,
 bent and straight splines by their geometry), the app unit test `curvature_comb` and
-the UI tests `tools/ui-curvature-comb-test.sh`,
-`app.ui-windows-curvature-comb` and `app.ui-macos-curvature-comb`.
+the UI tests `tools/ui-curvature-comb-test.sh`.
 
 ## Interference
 
 | Query | Fields | Result |
 |---|---|---|
-| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6), `threads` (whether mating threads are recognised, [Threaded joints in the interference check](#threaded-joints-in-the-interference-check); left out: as the kept check has it, else true), `motion` with its own fields (checked while the design moves: [Interference over a motion](#interference-over-a-motion)) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names), and unless `threads` is false `kind`, `excused_volume`, `remaining_volume` and, where there are any, `threads` and `diagnostics`; `accepted`, only when the design has [accepted overlaps](#accepted-overlaps); `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
+| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6), `threads` (whether mating threads are recognised, [Interference of threaded joints](#interference-of-threaded-joints); left out: as the kept check has it, else true), `motion` with its own fields (checked while the design moves: [Interference over a motion](#interference-over-a-motion)) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names), and unless `threads` is false `kind`, `excused_volume`, `remaining_volume` and, where there are any, `threads` and `diagnostics`; `accepted`, only when the design has [accepted overlaps](#accepted-overlaps); `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-without-a-computed-overlap); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
 
 The `interference` query, a kept interference check and the
 `analysis_shape` request `interference` check each body where the design
@@ -3204,7 +3240,7 @@ checked where they are made, without moved copies.
 "occurrence"}` (a uid: its component's only placement) and gives their
 overlap in the design's coordinates, which the application draws as it is.
 
-### Interference checks kept in the document
+### Kept interference checks
 
 An interference check is the `interference` query's check kept as an
 [analysis](#analyses), so that the same check runs again while the design
@@ -3215,7 +3251,7 @@ changes: `"type": "interference"` (default names `Interference1`,
 every body at the timeline marker when it runs, so bodies added after it
 was kept are checked too. `"threads": false` keeps it without the
 recognition of [mating
-threads](#threaded-joints-in-the-interference-check); left out, as in the
+threads](#interference-of-threaded-joints); left out, as in the
 checks kept before it was there, they are recognised. It changes no body
 and no feature.
 
@@ -3351,10 +3387,8 @@ In the application: Inspect › Continuity Analysis (`app/COMMANDS.md`,
 `core/cpp/bridge/edge_continuity.cpp`,
 `geometry/include/mitcad/geometry/edge_continuity.hpp`. Tests:
 `geometry.edge_continuity` (`geometry/tests/test_edge_continuity.cpp`),
-the settings in `continuity.rs`, the application's
-`app/tests/continuity_analysis.cpp` and the UI tests
-`tools/ui-continuity-analysis-test.sh`,
-`app.ui-windows-continuity-analysis` and `app.ui-macos-continuity-analysis`.
+the settings in `continuity.rs` and the application's
+`app/tests/continuity_analysis.cpp`.
 
 ## Check geometry
 
@@ -3441,7 +3475,8 @@ so that the view paints both edges.
 
 In a model job a cancel ends the query with `the computation was canceled`
 within a moment, wherever the check is, and starts neither the next body
-nor the gaps between bodies; the findings so far are not returned.
+nor the gaps between bodies; the findings so far are not returned, and
+the check stops computing soon after.
 
 A box, a cylinder and a knife edge of 1.7° have no findings. A box's five
 faces as a surface body have one `opening` (`opening`, 40 mm round for a
@@ -3472,15 +3507,13 @@ kernel; two surface patches 0.05 mm apart: a gap between them painting
 both; a cancel before the check, during a body and during the gaps), `core.bridge` (a kernel call deaf
 to the cancel given up), the application's
 `app/tests/check_geometry.cpp` and the UI tests
-`tools/ui-check-geometry-test.sh`,
-`tools/ui-check-geometry-cancel-test.sh`, `app.ui-windows-check-geometry` and
-`app.ui-macos-check-geometry`.
+`tools/ui-check-geometry-test.sh` and `tools/ui-check-geometry-cancel-test.sh`.
 
 ## Comparison of bodies by their surfaces
 
 | Query | Fields | Result |
 |---|---|---|
-| `compare_step` | `file`, `bodies` (all but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when left out, as an export writes them), `step_body` (name or index), `samples`, `fuzzy`, `max_deviation`, `max_relative`, `booleans_above` (mm, default 0: the volume booleans are left out when every point was sampled and none lies farther than this from the other side; of nearly coincident bodies they are slow) | `step_bodies`, `volume`, `step_volume`, `volume_only_mitcad`, `volume_only_step`, `relative_difference`, `max_deviation`, `complete` (every point of both sides measured: with a time limit, `max_deviation` is the largest of the points measured otherwise), `mitcad_to_step` and `step_to_mitcad` {`max`, `rms`, `at`, `samples` (measured), `points` (sampled), `every_face` (each face with a point had one measured)} (exact distances of points sampled on one side's faces from the other side's faces, edges and vertices; each face's projection is set up once for all the points, so that lofted faces of hundreds of spans take seconds, not minutes), `bounds_difference`; with limits `pass` and `exceeded` |
+| `compare_step` | `file`, `bodies` (all but a [reference wing](solid-features.md#wing-structure-ribs-and-spars) when left out, as an export writes them), `step_body` (name or index), `samples`, `fuzzy`, `max_deviation`, `max_relative`, `booleans_above` (mm, default 0: the volume booleans are left out when every point was sampled and none lies farther than this from the other side; of nearly coincident bodies they are slow) | `step_bodies`, `volume`, `step_volume`, `volume_only_mitcad`, `volume_only_step`, `relative_difference`, `max_deviation`, `complete` (every point of both sides measured: with a time limit, `max_deviation` is the largest of the points measured otherwise), `mitcad_to_step` and `step_to_mitcad` {`max`, `rms`, `at`, `samples` (measured), `points` (sampled), `every_face` (each face with a point had one measured)} (exact distances of points sampled on one side's faces from the other side's faces, edges and vertices; each face's projection is set up once for all the points, so that lofted faces of hundreds of spans take seconds, not minutes), `bounds_difference`; with limits `pass` and `exceeded` |
 
 `compare_step`, and the `.f3d` import's comparison of its final bodies
 with the bodies stored in the file (ten seconds a body), compare two
@@ -3571,7 +3604,7 @@ probe, `max_probes`, `time_limit`, `stopped`). Tests: `core.model`
 probe limit), and the UI test `tools/ui-mcp-long-query-test.sh` (part 2:
 the probe ends less than a second after the cancel).
 
-## Another component's origin planes and axes in a construction plane
+## Planes from another component's origin
 
 A construction plane's definition names origin datums (`"xy"`, `"y"`) of
 its own component. `"origin_links"` names those of another component
@@ -3761,7 +3794,7 @@ face references as the surface quality analyses'.
 
 | Query | Fields | Result |
 |---|---|---|
-| `surface_type_analysis` | `bodies` (all at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when empty and no `faces`), `faces`, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `bodies`: [{`body`, `name`, `faces`, `area` (mm²), `classes`: [{`class`, `faces`, `spline_faces`, `area`, `share` (0 to 1)}, … all seven in the order above], `triangles`: {class: [[x, y, z, x, y, z, x, y, z], …], one list per class}}], and `faces`, `area` and `classes` of all of them |
+| `surface_type_analysis` | `bodies` (all at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars) when empty and no `faces`), `faces`, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `bodies`: [{`body`, `name`, `faces`, `area` (mm²), `classes`: [{`class`, `faces`, `spline_faces`, `area`, `share` (0 to 1)}, … all seven in the order above], `triangles`: {class: [[x, y, z, x, y, z, x, y, z], …], one list per class}}], and `faces`, `area` and `classes` of all of them |
 
 Areas are the faces' exact areas (`Kernel::faces`), the triangles those
 of the mesh Print Analysis makes (`Kernel::triangle_mesh_faces`). A body
@@ -3784,11 +3817,9 @@ In the application: Inspect › Surface Type Analysis (app/COMMANDS.md
 `geometry.surface_type`, the app.unit test
 `app/tests/surface_type_analysis.cpp`, `cli.surface_type_reported` (a
 reported pipe along two lines and a Blend Curve) and the UI tests
-`tools/ui-surface-type-analysis-test.sh`,
-`app.ui-windows-surface-type-analysis` and
-`app.ui-macos-surface-type-analysis`.
+`tools/ui-surface-type-analysis-test.sh`.
 
-## Threaded joints in the interference check
+## Interference of threaded joints
 
 A tapped hole is bored at its thread's basic minor diameter, and a rod
 with a cosmetic thread keeps its major diameter, so a screw in its hole
@@ -3876,7 +3907,7 @@ the fields and values it had before.
   the joined body's.
 - **Bodies elsewhere.** A linked design's bodies keep their threads in the
   record of where they come from
-  ([Linked designs](linked-designs.md#faces-of-a-linked-design-followed-when-it-is-read-again)),
+  ([Linked designs](linked-designs.md#linked-faces-followed-on-a-reread)),
   so a linked part, nested or turned, answers as its copy. A part made
   with options answers for its row and values. A tapering thread is known
   there by its cone, which takes the place of the face it was cut from. A
@@ -3984,7 +4015,7 @@ The answer:
 | `unchecked` | what could not be decided: `from`, `to`, `message` and `reason`: `motion` (the assembly cannot be placed there) or `close` (the pair, with its fields, is so close there that a contact cannot be ruled out) |
 | `least` | the least clearance of all with its pair, `distance`, `at` and `points`; only when no pair is listed |
 | `checked`, `of`, `positions` | the pairs checked of all there are; the positions of the motion that were placed |
-| `stopped` | null; else `reason` (`cancelled` or `time`), `checked`, `message`: what was found until then stays in the answer |
+| `stopped` | left out unless the check was halted; then `reason` (`cancelled` or `time`), `checked`, `message`: what was found until then stays in the answer |
 | `check` | the check as a definition for `add_analysis`, with the state it was run on |
 
 - **Nothing is passed over silently.** Between two positions the clearance
@@ -3997,12 +4028,14 @@ The answer:
   rules out, halves and refines with the same functions.
 - **Contacts from the start** are no collisions as long as the overlap does
   not grow. Threads that mate are left out as [without a
-  motion](#threaded-joints-in-the-interference-check).
+  motion](#interference-of-threaded-joints).
 - **Exactness.** The first contact and the ends of a range are found to
   0.0001 mm of movement. An overlap no thicker than 0.000 01 mm over the
   smaller body's faces is a touch.
 - **Speed.** Pairs whose boxes stay apart over the whole motion are left out
-  first; the others are measured beside each other on the processors. The
+  first; the others are measured beside each other on the processors. Two
+  bodies that touch at the start and only slide on each other from there to
+  the end (a pin that turns in its hole) are measured at the start alone. The
   query runs as a [model job](core.md#long-live-queries-as-model-jobs) with
   progress; its cancel answers with what was found so far.
 
@@ -4011,7 +4044,7 @@ and gives the overlap of the two bodies at that position.
 
 **Kept in the document.** `add_analysis` takes `motion` (the joint by its
 uid), `clearance` and `checked` beside `bodies` and `threads` of a [kept
-check](#interference-checks-kept-in-the-document); the query's `check` is
+check](#kept-interference-checks); the query's `check` is
 such a definition, ready to be kept (one kept without `checked` has no
 `changed`, below). The `interference` query by `name` runs
 it over its motion again. `checked` holds the state of the design it was run
@@ -4235,7 +4268,7 @@ of type `manufacturing` with `bodies`, `limits`, `pull`, `occurrence` and
 {"cmd": "add_analysis", "def": {"type": "manufacturing", "bodies": ["F3.b0"], "limits": {"hole_to_bend": 5}}}
 ```
 
-As an [interference check](#interference-checks-kept-in-the-document) it
+As an [interference check](#kept-interference-checks) it
 is not drawn, so `visible` cannot be set; the query with its `name` gives
 the results of the design as it is now.
 
@@ -4283,8 +4316,8 @@ again when it gets worse.
 - **What is accepted** is the overlap of the moment the command runs, which
   measures it: its volume, its greatest depth and its place. What matching
   threads share by design is taken off first
-  ([Threaded joints in the interference
-  check](#threaded-joints-in-the-interference-check)), so only the rest is
+  ([Interference of threaded
+  joints](#interference-of-threaded-joints)), so only the rest is
   accepted; with `"threads": false` the whole overlap is. Bodies that do
   not overlap, that overlap only where their threads mate, or whose overlap
   could not be computed are refused.
@@ -4361,5 +4394,4 @@ give), `Kernel::distances_from_both`. Tests:
 `core/model-tests/analysis/src/accepted_overlaps_7242_tests.rs`, over a
 motion `core/model-tests/joints/src/interference_motion_7238_tests.rs` and
 `cli.interference_motion`, `cli.accepted_overlaps`, the app.unit test
-`accepted_overlaps` and the UI tests `tools/ui-accepted-overlaps-test.sh`,
-`app.ui-windows-accepted-overlaps` and `app.ui-macos-accepted-overlaps`.
+`accepted_overlaps` and the UI test `tools/ui-accepted-overlaps-test.sh`.

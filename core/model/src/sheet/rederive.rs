@@ -705,6 +705,10 @@ fn rederive<K: Kernel>(
 #[path = "rederive_bends.rs"]
 mod bends;
 
+// The walls such a cut leaves, by its own names (mitcad#7766).
+#[path = "rederive_bend_walls.rs"]
+pub(in crate::sheet) mod bend_walls;
+
 // Holes and pockets inside a converted sheet's bends (mitcad#3886).
 pub(super) use bends::{BendHoles, holes_in_bends};
 
@@ -1080,6 +1084,9 @@ fn derive_walls<K: Kernel>(
         }
     }
     let mut slot = 0;
+    // The edges the outline's curves were read from, for the walls they
+    // are the cut's (mitcad#7447).
+    let mut made: Vec<(u32, Curve3)> = Vec::new();
     // What an Extrude Join's material gives up to stay sheet (mitcad#5177):
     // the regions cut from it, each with its plane's chart.
     let join = !square && joins_material(ctx);
@@ -1108,7 +1115,7 @@ fn derive_walls<K: Kernel>(
         };
         let f = front_frame.normal().map(|v| v * front_to_back_sign.sign());
         // The new outline: the result's faces on the front surface.
-        let outline = front_outline(ctx, &faces, shape, &front_frame, f, &mut slot)?;
+        let outline = front_outline(ctx, &faces, shape, &front_frame, f, &mut slot, &mut made)?;
         // The material each chart of the plane lost: against its domains,
         // or, where straight cuts the domains do not hold are on the sheet,
         // against the input's own front outline (so that only this
@@ -1116,7 +1123,15 @@ fn derive_walls<K: Kernel>(
         let mut removed = Vec::new();
         if !state.overlays.is_empty() {
             let before_faces = kernel(ctx.kernel.face_geometries(before))?;
-            let old = front_outline(ctx, &before_faces, before, &front_frame, f, &mut slot)?;
+            let old = front_outline(
+                ctx,
+                &before_faces,
+                before,
+                &front_frame,
+                f,
+                &mut slot,
+                &mut Vec::new(),
+            )?;
             let result = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
                 operation: SheetTrimOperation::Difference,
                 domains: &[TrimDomain {
@@ -1136,7 +1151,9 @@ fn derive_walls<K: Kernel>(
         // lost goes too, so nothing of the sheet stays inside the cutter.
         let back_outline = if square && state.overlays.is_empty() {
             let back = back_frame(&front_frame, f, thickness);
-            Some(front_outline(ctx, &faces, shape, &back, f, &mut slot)?)
+            Some(front_outline(
+                ctx, &faces, shape, &back, f, &mut slot, &mut made,
+            )?)
         } else {
             None
         };
@@ -1224,7 +1241,8 @@ fn derive_walls<K: Kernel>(
             // before, for the rebuild to measure. Its curves only measure,
             // so they take no numbers from the generated curves that stay.)
             let mut scratch = slot;
-            if let Ok(back_outline) = front_outline(ctx, &faces, shape, &back, f, &mut scratch)
+            if let Ok(back_outline) =
+                front_outline(ctx, &faces, shape, &back, f, &mut scratch, &mut Vec::new())
                 && let Ok(kept) =
                     through_thickness(ctx, stationary.domain, &added, &back_outline, &mut scratch)
             {
@@ -1328,6 +1346,7 @@ fn derive_walls<K: Kernel>(
             });
         }
     }
+    keep_cut_walls(ctx, shape, &mut state, &made);
     // The re-derived sheet must be the result.
     let geometry = kernel(ctx.kernel.sheet_shape(
         &SheetShapeSpec {
@@ -1453,7 +1472,8 @@ fn finished(
 /// The material regions of a shape's faces on the front plane of a chart
 /// (`front` its frame, `f` its front-to-back direction), in the chart's
 /// coordinates; each face's loops on their own (faces of one plane may
-/// share edges).
+/// share edges). `made` gets each generated curve's number with the edge it
+/// was read from.
 fn front_outline<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     faces: &[(Vec<String>, crate::datum::SurfaceGeometry)],
@@ -1461,6 +1481,7 @@ fn front_outline<K: Kernel>(
     front: &crate::profile::SketchFrame,
     f: V3,
     slot: &mut u32,
+    made: &mut Vec<(u32, Curve3)>,
 ) -> Result<Vec<MaterialRegion>, Failure> {
     let mut outline = Vec::new();
     for (names, surface) in faces {
@@ -1489,13 +1510,131 @@ fn front_outline<K: Kernel>(
                 .with_detail(format!("the result's face {name} has no usable name"))
                 .text()
         })?;
+        let edges = kernel(ctx.kernel.curves_of(shape, &name))?;
         let mut curves = Vec::new();
-        for curve in kernel(ctx.kernel.curves_of(shape, &name))? {
-            curves.push(planar_curve(&curve, front)?);
+        for curve in &edges {
+            curves.push(planar_curve(curve, front)?);
         }
-        outline.extend(regions(ctx.uid, slot, curves)?);
+        let mut numbers = Vec::new();
+        outline.extend(numbered_regions(ctx.uid, slot, curves, &mut numbers)?);
+        made.extend(
+            numbers
+                .into_iter()
+                .map(|(number, edge)| (number, edges[edge].clone())),
+        );
     }
     Ok(outline)
+}
+
+/// The face of `edge` beside a front or back of the sheet; None for an edge
+/// between two such surfaces or on none.
+fn beside_surface(edge: &crate::topo::EdgeName) -> Option<&crate::topo::FaceName> {
+    use super::pick::{PickedFace, parse_face};
+    let is_surface = |face: &crate::topo::FaceName| {
+        matches!(parse_face(&face.to_string()), Some(PickedFace::Surface(_)))
+    };
+    let [a, b] = edge.faces();
+    match (is_surface(a), is_surface(b)) {
+        (true, false) => Some(b),
+        (false, true) => Some(a),
+        _ => None,
+    }
+}
+
+/// Whether `face` is a wall the sheet itself names by a curve.
+fn is_sheet_wall(face: &crate::topo::FaceName) -> bool {
+    matches!(
+        super::pick::parse_face(&face.to_string()),
+        Some(super::pick::PickedFace::Wall(..))
+    )
+}
+
+/// Records in the re-derived `state` which wall of the feature's result
+/// `shape` each curve the feature gave the sheet was read from
+/// (mitcad#7447): the other face of the edge on the sheet's surface, `made`
+/// each curve's number with that edge. A sheet feature that builds the
+/// sheet again names the wall by the curve, and references find it by
+/// either name (`features/cut_walls.rs`). Nothing where the kernel does not
+/// list its edges: the names are then found as before. (A cut across a
+/// bend: [`bend_walls`].)
+fn keep_cut_walls<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    state: &mut SheetState,
+    made: &[(u32, Curve3)],
+) {
+    use crate::topo::TopoName;
+    let mut curves: Vec<(SheetDomainRef, u32)> = state
+        .charts
+        .iter()
+        .flat_map(|patch| {
+            patch
+                .regions
+                .iter()
+                .flat_map(|r| &r.loops)
+                .flat_map(|l| &l.edges)
+                .filter_map(|edge| match edge.piece.curve {
+                    SheetCurveId::Generated { feature, slot } if feature == ctx.uid => {
+                        Some((patch.domain, slot))
+                    }
+                    _ => None,
+                })
+        })
+        .collect();
+    curves.sort_unstable();
+    curves.dedup();
+    if curves.is_empty() {
+        return;
+    }
+    let Ok(edges) = ctx.kernel.named_edge_curves(shape) else {
+        return;
+    };
+    // The edges by where their curves lie: a perforated sheet has thousands.
+    let place = |curve: &Curve3| -> [u64; 3] {
+        let point = match curve {
+            Curve3::Point(p) => *p,
+            Curve3::Line { start, .. } => *start,
+            Curve3::Conic { center, .. } | Curve3::Helix { center, .. } => *center,
+            Curve3::BSpline { poles, .. } => poles.first().copied().unwrap_or_default(),
+        };
+        point.map(f64::to_bits)
+    };
+    let mut at: std::collections::BTreeMap<[u64; 3], Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (i, (_, curve)) in edges.iter().enumerate() {
+        at.entry(place(curve)).or_default().push(i);
+    }
+    let read: std::collections::BTreeMap<u32, &Curve3> =
+        made.iter().map(|(slot, curve)| (*slot, curve)).collect();
+    for (domain, slot) in curves {
+        let Some(curve) = read.get(&slot).copied() else {
+            continue;
+        };
+        let mut walls = at
+            .get(&place(curve))
+            .into_iter()
+            .flatten()
+            .filter(|&&i| edges[i].1 == *curve)
+            .filter_map(|&i| match &edges[i].0 {
+                TopoName::Edge(edge) => beside_surface(edge),
+                _ => None,
+            });
+        // One edge, or none is told.
+        if let (Some(wall), None) = (walls.next(), walls.next())
+            && !is_sheet_wall(wall)
+        {
+            state.cut_walls.push(CutWall {
+                domain,
+                curve: SheetCurveId::Generated {
+                    feature: ctx.uid,
+                    slot,
+                },
+                face: wall.clone(),
+                copy: None,
+                of: None,
+            });
+        }
+    }
 }
 
 /// A model-space edge on a chart's plane in the chart's coordinates.
@@ -1667,6 +1806,17 @@ pub fn regions(
     slot: &mut u32,
     curves: Vec<SegmentGeometry>,
 ) -> Result<Vec<MaterialRegion>, String> {
+    numbered_regions(feature, slot, curves, &mut Vec::new())
+}
+
+/// [`regions`], which also gives in `numbers` the number of each edge's
+/// generated curve with the edge's index in `curves` (mitcad#7447).
+fn numbered_regions(
+    feature: FeatureUid,
+    slot: &mut u32,
+    curves: Vec<SegmentGeometry>,
+    numbers: &mut Vec<(u32, usize)>,
+) -> Result<Vec<MaterialRegion>, String> {
     let mut edges = Vec::new();
     for geometry in curves {
         let bounded = BoundedCurve2::from_geometry(geometry.clone())?;
@@ -1676,6 +1826,8 @@ pub fn regions(
     // Chain the edges by their ends (closed curves are loops of their own).
     let mut used = vec![false; edges.len()];
     let mut loops: Vec<Vec<SegmentGeometry>> = Vec::new();
+    // The index in `curves` of each loop's edges.
+    let mut sources: Vec<Vec<usize>> = Vec::new();
     for first in 0..edges.len() {
         if used[first] {
             continue;
@@ -1683,6 +1835,7 @@ pub fn regions(
         used[first] = true;
         let (start, mut end) = edges[first].1;
         let mut chain = vec![edges[first].0.clone()];
+        let mut source = vec![first];
         // An edge no longer than the chaining tolerance (a joint bridging
         // a cut's end a few nanometres off the chart's boundary, mitcad#5373)
         // is taken first where it touches the chain's end, also where the
@@ -1716,8 +1869,10 @@ pub fn regions(
                 edges[k].1.0
             };
             chain.push(edges[k].0.clone());
+            source.push(k);
         }
         loops.push(chain);
+        sources.push(source);
     }
     // Nesting: a loop inside an even number of others is an exterior.
     // (Each edge sampled in the direction the chain runs it.)
@@ -1777,16 +1932,17 @@ pub fn regions(
             continue;
         }
         let depth = containers[i].len();
-        let mut region = vec![l.clone()];
+        let mut region = vec![(l.clone(), &sources[i])];
         for (j, hole) in loops.iter().enumerate() {
             if containers[j].len() == depth + 1 && containers[j].contains(&i) {
-                region.push(hole.clone());
+                region.push((hole.clone(), &sources[j]));
             }
         }
         let mut sheet_loops = Vec::new();
-        for l in region {
+        for (l, source) in region {
             let mut segments = Vec::new();
-            for geometry in l {
+            for (geometry, edge) in l.into_iter().zip(source) {
+                numbers.push((*slot, *edge));
                 segments.push(SheetSegment {
                     id: SheetCurveId::Generated {
                         feature,

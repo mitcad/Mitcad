@@ -1,0 +1,597 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: a hole's mouth in a slight straight valley chamfered at
+once, and a slot's round end there rounded (mitcad#7267, after 7191 and 7149).
+
+The cases: a hole down through a straight valley of 3 degrees, its whole mouth
+chamfered as one chain, was not built, not valid, or 28.4 mm3 were taken away
+where 26.2 belong; half such a mouth, the round end of a slot, rounded was not
+built, or 0.05 open under a tolerance of that size.
+
+- GeomLib::AdjustExtremity: the ends of a rational curve get the points and
+  tangents asked for. The deformation was added to its poles without regard to
+  their weights: a guide past the valley began 0.0011 rad off the piece before
+  it, and the ball's turn about the valley did not start. Other curves as before.
+- ChFi3d_PerformElSpine: a chamfer's rational guide too is adjusted near its
+  ends only (ChFi3d_AdjustGuideEndsLocally); adjusted all along, it lay up to
+  0.1 mm off its edge.
+- ChFi3d_AdjustGuideEndsLocally, ChFi3d_PerformElSpine: an end counts as run on
+  past the spine's from 1e-9 on, no more from 1e-12. A guide's own end lay
+  2.2e-12 off by rounding (at a parameter of 50) and was not adjusted, with one
+  of a mouth's edges given first and not with the others: 0.079 open.
+- ChFi3d_TurnGuideAtKinks, new: where a chamfer's guide keeps the angle between
+  two edges it turns there within the chamfer's distance, through the vertex, as
+  at its ends. Its sections jumped there, the contact on the wall by 0.05.
+- ChFi3d_ReachedAnalyticPiece: a rounding's walk does not end at the analytic
+  piece after it while its ball still has to turn about a concave crease.
+- PerformSetOfSurfOnElSpine: the piece of that turn borders the face that lies
+  beside the way its contact went along the crease. It was chosen by the
+  crease's slant to the spine, noise where the two are square.
+- BRepBlend_SurfRstLineBuilder::SetStillTransitions, ChFi3d_FilDS, RollsOnAcross,
+  ChFi3d_LeavesOwnEdgeOnItsFace: a contact that creeps 0.0001 one way along the
+  crease has that way's transition; the piece takes its orientation from its
+  other side; the crease is cut once, at the farthest point the contact reached.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7267.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+index 492ff4e1..01977b04 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+@@ -2456,8 +2456,22 @@ void BRepBlend_SurfRstLineBuilder::SetStillTransitions()
+   {
+     return;
+   }
++  // A contact that crept one way all along the walk is not at one point: the
++  // ball rolling on over the crease of a slight valley from an analytic blend
++  // that ends in it, its contact 0.00015 farther in at the end. That way is
++  // the restriction's transition, as where it moves faster (mitcad#7267; the
++  // last point is held twice, so that equal steps are let through).
++  const int aNbP    = line->NbPoints();
++  bool      isAlong = aNbP > 1
++                 && line->Point(1).PointOnC().Distance(line->Point(aNbP).PointOnC()) > Precision::Confusion();
++  const bool isUp = isAlong && line->Point(aNbP).ParameterOnC() > line->Point(1).ParameterOnC();
++  for (int i = 2; i <= aNbP && isAlong; i++)
++  {
++    const double aStep = line->Point(i).ParameterOnC() - line->Point(i - 1).ParameterOnC();
++    isAlong            = isUp ? aStep >= 0. : aStep <= 0.;
++  }
+   const TopAbs_Orientation Or = domain2->Orientation(rst);
+-  line->Set(stillTras, ConvOrToTra(sens > 0. ? Or : TopAbs::Reverse(Or)));
++  line->Set(stillTras, ConvOrToTra((isAlong ? isUp : sens > 0.) ? Or : TopAbs::Reverse(Or)));
+   comptra = true;
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 8cc743c2..7f67f5c1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5198,7 +5198,11 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+ //            takes Fd's start's transition only, in place of Prev's end's
+ //            (with both, the edge was cut twice there, leaving a piece of no
+ //            length and a face of no area). False where that is not the
+-//            case.
++//            case. Where the edge is cut already so that only its part from
++//            a point beyond goes on (Prev's own start, the contact come back
++//            along the edge from there: the crease of a slight valley under
++//            the ball), it is not cut here: with the contact out and in
++//            again it had two cuts at one place, mitcad#7267.
+ //=======================================================================
+ 
+ static bool ChFi3d_LeavesOwnEdgeOnItsFace(TopOpeBRepDS_DataStructure&         DStr,
+@@ -5231,7 +5235,28 @@ static bool ChFi3d_LeavesOwnEdgeOnItsFace(TopOpeBRepDS_DataStructure&         DS
+       it.Next();
+     }
+   }
+-  LI.Append(ChFi3d_FilPointInDS(CPstart.TransitionOnArc(), Iarc, Ipoin, CPstart.ParameterOnArc(), IsVertex));
++  const TopAbs_Orientation aTr      = CPstart.TransitionOnArc();
++  const double             aW       = CPstart.ParameterOnArc();
++  bool                     isBeyond = false;
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(LI); it.More() && !isBeyond;
++       it.Next())
++  {
++    const occ::handle<TopOpeBRepDS_CurvePointInterference> aCPI =
++      occ::down_cast<TopOpeBRepDS_CurvePointInterference>(it.Value());
++    if (!aCPI.IsNull() && aCPI->Transition().Orientation(TopAbs_IN) == aTr)
++    {
++      const double aStep = aCPI->Parameter() - aW;
++      isBeyond           = (aTr == TopAbs_FORWARD && aStep > Precision::PConfusion())
++                 || (aTr == TopAbs_REVERSED && aStep < -Precision::PConfusion());
++      // (Only the point the piece before came from.)
++      isBeyond = isBeyond
++                 && std::abs(aCPI->Parameter() - Prev->Vertex(true, ons).ParameterOnArc()) < Precision::PConfusion();
++    }
++  }
++  if (!isBeyond)
++  {
++    LI.Append(ChFi3d_FilPointInDS(aTr, Iarc, Ipoin, aW, IsVertex));
++  }
+   return true;
+ }
+ 
+@@ -5242,7 +5267,11 @@ static bool ChFi3d_LeavesOwnEdgeOnItsFace(TopOpeBRepDS_DataStructure&         DS
+ //           the next SurfData rolls on the same edge from there (the other
+ //           contact changed faces). The edge is not cut there: the blend
+ //           runs along it on, and a point on it would split the edge and
+-//           leave its piece beyond twice in the face across it.
++//           leave its piece beyond twice in the face across it. (Not where
++//           the next one borders the edge's other face: the ball turning
++//           about the crease of a slight valley, its contact out along the
++//           crease and, past a seam under it, in again. The crease goes on
++//           from the farthest point, mitcad#7267.)
+ //=======================================================================
+ 
+ static bool RollsOnAcross(const TopOpeBRepDS_DataStructure&                         DStr,
+@@ -5258,7 +5287,7 @@ static bool RollsOnAcross(const TopOpeBRepDS_DataStructure&
+   const occ::handle<ChFiDS_SurfData>& Fd   = SeqFil(j);
+   const occ::handle<ChFiDS_SurfData>& Next = SeqFil(j + 1);
+   return Fd->IsOnCurve(ons) && Next->IsOnCurve(ons) && Next->IndexOfC(ons) == Fd->IndexOfC(ons)
+-         && DStr.Shape(Fd->IndexOfC(ons)).IsSame(CP.Arc());
++         && Next->Index(ons) == Fd->Index(ons) && DStr.Shape(Fd->IndexOfC(ons)).IsSame(CP.Arc());
+ }
+ 
+ //=======================================================================
+@@ -6344,9 +6373,13 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+     V4 = Fd->VertexLastOnS2();
+ 
+     // (A piece whose contact on side 1 is a point, the ball turning about it
+-    // over a sliver: that side's transition tells nothing; side 2's does.)
++    // over a sliver: that side's transition tells nothing; side 2's does.
++    // So too where it creeps along the edge a hundredth as far as side 2's
++    // contact moves or less, out and back over the crease of a slight valley
++    // or in by 0.00015, mitcad#7267.)
+     const bool aPointOn1 = Ishape2 != 0 && Fd->IsOnCurve1() && !Fd->IsOnCurve2()
+-                           && V1.Point().Distance(V3.Point()) <= Precision::Confusion()
++                           && V1.Point().Distance(V3.Point())
++                                <= std::max(Precision::Confusion(), 1.e-2 * V2.Point().Distance(V4.Point()))
+                            && V2.Point().Distance(V4.Point()) > 10. * Precision::Confusion();
+     // (Both sides on no face: each contact a line that another blend rides
+     // on, the faces of both taken away (ChFi3d_Builder::ApplyRides), which
+@@ -10027,9 +10060,15 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+     const double Wend  = atStart ? BS->FirstParameter() : BS->LastParameter();
+     const gp_Pnt& Pref = atStart ? PDeb : PFin;
+     const gp_Vec& Vref = atStart ? VDeb : VFin;
+-    if (!(atStart ? AtDeb : AtFin) || std::abs(W0 - Wend) > 1.e-12 || Vref.Magnitude() <= gp::Resolution())
++    // (An end extended past the spine's end keeps its own tangent. It lies
++    // more than the tolerance on; the guide's own end comes out of its
++    // conversions a few roundings of its parameter off, 2.2e-12 at 50. Told
++    // from it by 1e-12, that end kept its angle to the analytic blend after
++    // it, or not, by which edge of a hole's mouth came first, mitcad#7267.)
++    if (!(atStart ? AtDeb : AtFin) || std::abs(W0 - Wend) > Precision::PConfusion()
++        || Vref.Magnitude() <= gp::Resolution())
+     {
+-      continue; // (an end extended past the spine's end keeps its own tangent)
++      continue;
+     }
+     gp_Pnt P;
+     gp_Vec V;
+@@ -10062,6 +10101,115 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TurnGuideAtKinks
++// purpose  : Where guide BS turns by an angle between two of its edges (the
++//            mouth of a hole across a slight valley whose sides both slope),
++//            gives it the middle tangent there, from both sides, changing it
++//            within Length of the vertex only, which it still goes through:
++//            as ChFi3d_AdjustGuideEndsLocally at its ends. Closed: the vertex
++//            where it closes too (mitcad#7267).
++//=======================================================================
++
++static void ChFi3d_TurnGuideAtKinks(const occ::handle<Geom_BSplineCurve>& BS, const bool Closed, const double Length)
++{
++  const int aDeg = BS->Degree();
++  if (aDeg < 2 || BS->IsPeriodic())
++  {
++    return;
++  }
++  // The vertices where the guide turns (a knot of the full multiplicity).
++  const double         aFirst = BS->FirstParameter(), aLast = BS->LastParameter();
++  const double         aMinAngle = 1.e-3;
++  std::vector<double>  aKinks;
++  gp_Pnt               aP;
++  gp_Vec               aBefore, aAfter;
++  const auto turns = [&]() {
++    return aBefore.Magnitude() > gp::Resolution() && aAfter.Magnitude() > gp::Resolution()
++           && aBefore.Angle(aAfter) > aMinAngle && aBefore.Angle(aAfter) < 0.25 * M_PI;
++  };
++  for (int i = 2; i < BS->NbKnots(); i++)
++  {
++    if (BS->Multiplicity(i) < aDeg)
++    {
++      continue;
++    }
++    BS->LocalD1(BS->Knot(i), i - 1, i, aP, aBefore);
++    BS->LocalD1(BS->Knot(i), i, i + 1, aP, aAfter);
++    if (turns())
++    {
++      aKinks.push_back(BS->Knot(i));
++    }
++  }
++  bool isKinkAtClosure = false;
++  if (Closed && BS->Pole(1).Distance(BS->Pole(BS->NbPoles())) <= Precision::Confusion())
++  {
++    BS->D1(aLast, aP, aBefore);
++    BS->D1(aFirst, aP, aAfter);
++    isKinkAtClosure = turns();
++  }
++  if (aKinks.empty() && !isKinkAtClosure)
++  {
++    return;
++  }
++  // Within Length of each, and within a quarter of the way to the next.
++  std::vector<double> aStops(1, aFirst);
++  aStops.insert(aStops.end(), aKinks.begin(), aKinks.end());
++  aStops.push_back(aLast);
++  double aSpan = Length;
++  for (size_t i = 1; i < aStops.size(); i++)
++  {
++    aSpan = std::min(aSpan, 0.25 * (aStops[i] - aStops[i - 1]));
++  }
++  if (aSpan <= Precision::PConfusion())
++  {
++    return;
++  }
++  // (Knots at 0.3 and 0.6 of it, as at the guide's ends.)
++  if (isKinkAtClosure)
++  {
++    aKinks.push_back(aLast);
++  }
++  for (const double aKink : aKinks)
++  {
++    const bool isClosure = isKinkAtClosure && aKink == aLast;
++    for (const double f : {0.3, 0.6})
++    {
++      BS->InsertKnot(aKink - f * aSpan, 1, Precision::PConfusion(), false);
++      BS->InsertKnot((isClosure ? aFirst : aKink) + f * aSpan, 1, Precision::PConfusion(), false);
++    }
++    // The pole at the vertex (at the closure the last and the first).
++    int aPole = 1, aKnot = 1;
++    while (aKnot < BS->NbKnots() && BS->Knot(aKnot) < aKink - Precision::PConfusion())
++    {
++      aKnot++;
++      aPole += BS->Multiplicity(aKnot);
++    }
++    if (isClosure)
++    {
++      aPole = BS->NbPoles();
++    }
++    const int    iv0 = aPole, iv1 = isClosure ? 1 : aPole;
++    const int    ik1 = isClosure ? 1 : aKnot;
++    const double du0 = BS->Knot(aKnot) - BS->Knot(aKnot - 1);
++    const double du1 = BS->Knot(ik1 + 1) - BS->Knot(ik1);
++    const gp_Pnt aV  = BS->Pole(iv0);
++    aBefore          = gp_Vec(BS->Pole(iv0 - 1), aV);
++    aAfter           = gp_Vec(aV, BS->Pole(iv1 + 1));
++    if (aBefore.Magnitude() <= gp::Resolution() || aAfter.Magnitude() <= gp::Resolution())
++    {
++      continue;
++    }
++    // The same speed on both sides too (its middle).
++    const double aW0    = BS->Weight(iv0 - 1) / BS->Weight(iv0) / du0;
++    const double aW1    = BS->Weight(iv1 + 1) / BS->Weight(iv1) / du1;
++    const double aSpeed = 0.5 * (aBefore.Magnitude() * aW0 + aAfter.Magnitude() * aW1);
++    const gp_Vec aTurn(gp_Dir(aBefore.Normalized() + aAfter.Normalized()));
++    BS->SetPole(iv0 - 1, aV.Translated(aTurn * (-aSpeed / aW0)));
++    BS->SetPole(iv1 + 1, aV.Translated(aTurn * (aSpeed / aW1)));
++  }
++}
++
+ //=================================================================================================
+ 
+ namespace
+@@ -11104,6 +11252,14 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       Bof = BSpline->RemoveKnot(ii, MultMin, std::min(std::abs(WL - WF) * 1.e-4, aMaxDeform));
+     }
+   }
++  // (A chamfer's guide keeps the angles of its edges that way, and its
++  // sections jumped there: across a valley of 3 degrees, both of whose sides
++  // slope, the contact on the wall by 0.05, and the walk on from the valley
++  // dragged. It turns there within the chamfer's distance, as at the ends.)
++  if (aMaxDeform < RealLast())
++  {
++    ChFi3d_TurnGuideAtKinks(BSpline, ES.IsPeriodic(), 100. * aMaxDeform);
++  }
+   // elspine periodic => BSpline Periodic
+   if (ES.IsPeriodic())
+   {
+@@ -11131,7 +11287,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     ES.FirstPointAndTgt(PDeb, VrefDeb);
+     double scaldeb = VrefDeb.Dot(V1);
+     double disdeb  = PDeb.Distance(P1);
+-    if (aPreDeb == 0. && (std::abs(WF - LocalWF) < 1.e-12) && ((scaldeb <= 0.9999999) || disdeb >= tol))
++    if (aPreDeb == 0. && (std::abs(WF - LocalWF) < Precision::PConfusion())
++        && ((scaldeb <= 0.9999999) || disdeb >= tol))
+     {
+       // Yes if there was no extension and the tangent is not the good one.
+       adjust = adjustDeb = true;
+@@ -11141,19 +11298,22 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     ES.LastPointAndTgt(PFin, VrefFin);
+     double scalfin = VrefFin.Dot(V2);
+     double disfin  = PFin.Distance(P2);
+-    if (aPreFin == 0. && (std::abs(WL - LocalWL) < 1.e-12) && ((scalfin <= 0.9999999) || disfin >= tol))
++    if (aPreFin == 0. && (std::abs(WL - LocalWL) < Precision::PConfusion())
++        && ((scalfin <= 0.9999999) || disfin >= tol))
+     {
+       // the same at the end
+       adjust = adjustFin = true;
+     }
+-    if (adjust && aMaxDeform < RealLast() && !BSpline->IsRational())
++    if (adjust && aMaxDeform < RealLast())
+     {
+       // (A chamfer's contacts lie at its distances from the guide: the
+       // guide takes the tangents of the blends before and after it near
+       // its ends only, within its smallest distance of each end, and keeps
+       // to its edges elsewhere. Adjusting the whole curve moved it by up to
+       // half the chamfer off the edges between two edges' analytic blends
+-      // meeting it at a slight angle.)
++      // meeting it at a slight angle. A rational guide too, the half of a
++      // hole's mouth past a slight valley: moved whole by up to 0.1, its
++      // bevel took a tenth too much, mitcad#7267.)
+       ChFi3d_AdjustGuideEndsLocally(BSpline, WF, WL, adjustDeb, PDeb, VrefDeb, adjustFin, PFin, VrefFin, 100. * aMaxDeform);
+     }
+     else if (adjust)
+@@ -11174,8 +11334,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       gp_Vec     aT1 = VrefDeb, aT2 = VrefFin;
+       gp_Pnt     anOwnP;
+       gp_Vec     anOwnT;
+-      const bool aPastDeb = !(aPreDeb == 0. && std::abs(WF - LocalWF) < 1.e-12);
+-      const bool aPastFin = !(aPreFin == 0. && std::abs(WL - LocalWL) < 1.e-12);
++      const bool aPastDeb = !(aPreDeb == 0. && std::abs(WF - LocalWF) < Precision::PConfusion());
++      const bool aPastFin = !(aPreFin == 0. && std::abs(WL - LocalWL) < Precision::PConfusion());
+       if (aPastDeb)
+       {
+         BSpline->D1(BSpline->FirstParameter(), anOwnP, anOwnT);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index f708f58a..c55666cf 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -7128,10 +7128,19 @@ static bool ChFi3d_SeamEndOntoEdge(const occ::handle<ChFiDS_SurfData>& theSD,
+ // that piece's: one contact reaches the piece's face, at its first point,
+ // while the other is still a few micrometres short of it (within a tenth of
+ // the piece's section).
++//
++// Not where that contact stands on the concave crease, of more than theAng,
++// between the pieces' faces and the other lags by more than a few
++// micrometres: the ball of a convex rounding (theTurnDS its shapes, null for
++// other blends) turns about the crease first, and ended here the blend was
++// open by the turn, 0.05 for a ball of 1 in a valley of 3 degrees
++// (mitcad#7267).
+ static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theSD,
+                                         const occ::handle<ChFiDS_SurfData>& theNext,
+                                         const bool                          theFirst,
+-                                        const double                        theTol)
++                                        const double                        theTol,
++                                        const TopOpeBRepDS_DataStructure*   theTurnDS,
++                                        const double                        theAng)
+ {
+   if (theSD.IsNull() || theNext.IsNull() || theSD == theNext)
+   {
+@@ -7146,10 +7155,23 @@ static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theS
+     theNext->Vertex(!theFirst, 1).Point().Distance(theNext->Vertex(!theFirst, 2).Point());
+   for (int k = 1; k <= 2; k++)
+   {
++    const double aLag =
++      theSD->Vertex(theFirst, 3 - k).Point().Distance(theNext->Vertex(!theFirst, 3 - k).Point());
+     if (theSD->Vertex(theFirst, k).Point().Distance(theNext->Vertex(!theFirst, k).Point()) <= theTol
+-        && theSD->Vertex(theFirst, 3 - k).Point().Distance(theNext->Vertex(!theFirst, 3 - k).Point())
+-             <= std::max(theTol, 0.1 * aChord))
++        && aLag <= std::max(theTol, 0.1 * aChord))
+     {
++      const ChFiDS_CommonPoint& aCP = theSD->Vertex(theFirst, k);
++      if (theTurnDS != nullptr && aLag > std::max(theTol, 5.e-3 * aChord) && aCP.IsOnArc() && !aCP.IsVertex()
++          && theSD->Index(k) > 0 && theNext->Index(k) > 0 && theSD->Index(k) != theNext->Index(k))
++      {
++        const TopoDS_Face aF     = TopoDS::Face(theTurnDS->Shape(theSD->Index(k)));
++        const TopoDS_Face aFnext = TopoDS::Face(theTurnDS->Shape(theNext->Index(k)));
++        if (!edgeInFace(aCP.Arc(), aF).IsNull() && !edgeInFace(aCP.Arc(), aFnext).IsNull()
++            && ChFi3d_ConcaveCreaseBeyond(aCP.Arc(), aF, aFnext, theAng))
++        {
++          continue;
++        }
++      }
+       return true;
+     }
+   }
+@@ -8636,6 +8658,13 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+     }
+   };
+   int    intf = 0, intl = 0;
++  // (The face each side left for the crease its ball turns about, StartSol's
++  // turn over a concave crease, while it rolls on that crease.)
++  TopoDS_Face aTurnedFrom[2];
++  const TopOpeBRepDS_DataStructure* const aTurnDS =
++    !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull() && Spine->GetTypeOfConcavity() != ChFiDS_Concave ? &DStr
++                                                                                                       : nullptr;
++  TopoDS_Edge aTurnCrease[2];
+   while (!fini)
+   {
+     // are these the ends (no extension on periodic).
+@@ -8696,6 +8725,8 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       Vref = Spine->LastVertex();
+     }
+     ChFi3d_PivotStartSides = 0;
++    // (The piece this step starts from, StartSol's.)
++    const occ::handle<ChFiDS_SurfData> aStepRef = ref;
+     if (!ref.IsNull())
+     {
+       Ok1 = StartSol(Spine,
+@@ -10051,6 +10082,93 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         }
+         CPr.SetArc(std::max(CPr.Tolerance(), 1.01 * aPe.Distance(CPr.Point())), aSwitchEdge, aSwitchW, aTr);
+       }
++      // The piece of the ball turning about a concave crease borders the face
++      // whose part beside the stretch its contact went along stays: the face
++      // it came from where the contact went away from the spine, the face it
++      // turns to where it went towards it. StartSol takes it by the crease's
++      // slant to the spine, which is no more than noise where the crease
++      // crosses the spine square (the valley under a slot's round end, the
++      // contact 0.0001 out or in): there the way it went tells (mitcad#7267).
++      for (int k = 1; k <= 2 && !Simul; k++)
++      {
++        const occ::handle<BRepAdaptor_Curve2d>& HCk    = k == 1 ? HC1 : HC2;
++        const occ::handle<BRepAdaptor_Surface>& HSk    = k == 1 ? HS1 : HS2;
++        const occ::handle<BRepAdaptor_Surface>& HSrefk = k == 1 ? HSref1 : HSref2;
++        TopoDS_Face&                            aFrom  = aTurnedFrom[k - 1];
++        if (!(k == 1 ? obstacleon1 : obstacleon2) || HCk.IsNull() || HSk.IsNull() || HSrefk.IsNull())
++        {
++          aFrom.Nullify();
++          continue;
++        }
++        if ((ChFi3d_PivotStartSides & k) != 0 && !aStepRef.IsNull() && aStepRef->Index(k) > 0)
++        {
++          aFrom              = TopoDS::Face(DStr.Shape(aStepRef->Index(k)));
++          aTurnCrease[k - 1] = HCk->Edge();
++        }
++        if (aFrom.IsNull() || !HCk->Edge().IsSame(aTurnCrease[k - 1]) || SeqSD.Length() == 0)
++        {
++          aFrom.Nullify();
++          continue;
++        }
++        const occ::handle<ChFiDS_SurfData>& aStart = forward ? SeqSD.First() : SeqSD.Last();
++        const occ::handle<ChFiDS_SurfData>& anEnd  = forward ? SeqSD.Last() : SeqSD.First();
++        const gp_Pnt                        aPc    = aStart->Vertex(forward, k).Point();
++        const gp_Vec                        aWay(aPc, anEnd->Vertex(!forward, k).Point());
++        gp_Pnt                              aPs;
++        gp_Vec                              aTs;
++        Spine->D1(forward ? aStart->FirstSpineParam() : aStart->LastSpineParam(), aPs, aTs);
++        gp_Vec aToSpine(aPc, aPs);
++        if (aWay.Magnitude() <= Precision::Confusion() || aTs.Magnitude() <= gp::Resolution())
++        {
++          continue;
++        }
++        aTs.Normalize();
++        aToSpine -= aTs * aToSpine.Dot(aTs);
++        const TopoDS_Face aBeside = aWay.Dot(aToSpine) < 0. ? aFrom : HSrefk->Face();
++        const TopoDS_Edge aOnIt   = edgeInFace(HCk->Edge(), aBeside);
++        if (aBeside.IsSame(HSk->Face()) || aOnIt.IsNull())
++        {
++          continue;
++        }
++        // (Its curve on that face, and its transition: the crease runs the
++        // other way round it.)
++        bool aHeld = true;
++        for (int aPass = 1; aPass <= 2 && aHeld; aPass++)
++        {
++          for (int i = 1; i <= SeqSD.Length() && aHeld; i++)
++          {
++            ChFiDS_FaceInterference& aFi = SeqSD(i)->ChangeInterference(k);
++            if (aFi.LineIndex() == 0 || DStr.Curve(aFi.LineIndex()).Curve().IsNull())
++            {
++              aHeld = false;
++              break;
++            }
++            double                          aPcTol = tolapp3d;
++            const occ::handle<Geom2d_Curve> aPc =
++              GeomProjLib::Curve2d(DStr.Curve(aFi.LineIndex()).Curve(),
++                                   std::min(aFi.FirstParameter(), aFi.LastParameter()),
++                                   std::max(aFi.FirstParameter(), aFi.LastParameter()),
++                                   BRep_Tool::Surface(aBeside),
++                                   aPcTol);
++            aHeld = !aPc.IsNull();
++            if (aHeld && aPass == 2)
++            {
++              aFi.ChangePCurveOnFace() = aPc;
++              ChFi3d_PCurveInFacePeriod(aFi, aBeside);
++              if (aOnIt.Orientation() != HCk->Edge().Orientation())
++              {
++                aFi.SetTransition(TopAbs::Reverse(aFi.Transition()));
++              }
++            }
++          }
++        }
++        if (!aHeld)
++        {
++          continue;
++        }
++        HSk->Initialize(aBeside);
++        HCk->Initialize(aOnIt, aBeside);
++      }
+       if (forward)
+       {
+         for (ii = 1; ii <= SeqSD.Length(); ii++)
+@@ -10193,7 +10311,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       // guide, short of the guide's end only by the other contact's lag
+       // across a slight kink: a step on to the end would make a piece of a
+       // few micrometres whose faces the result's build cannot join.)
+-      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Next(), false, 10. * tolesp);
++      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Next(), false, 10. * tolesp, aTurnDS, angular);
+       // (Or where the walk stopped at the vertex of the edge it rolls on,
+       // on the face at the end.)
+       fini = fini || aRolledToEnd;
+@@ -10394,7 +10512,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       fini     = ((First - wf) <= 10. * tolesp || (intf && !(obstacleon1 || obstacleon2)));
+       // (Or where a contact reached the end of the analytic piece before the
+       // guide.)
+-      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Previous(), true, 10. * tolesp);
++      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Previous(), true, 10. * tolesp, aTurnDS, angular);
+       // (Or where the walk stopped at the vertex of the edge it rolls on,
+       // on the face at the end.)
+       fini = fini || aRolledToEnd;
+diff --git a/src/ModelingData/TKGeomBase/GeomLib/GeomLib.cxx b/src/ModelingData/TKGeomBase/GeomLib/GeomLib.cxx
+index 656398ba..c66aa3dd 100644
+--- a/src/ModelingData/TKGeomBase/GeomLib/GeomLib.cxx
++++ b/src/ModelingData/TKGeomBase/GeomLib/GeomLib.cxx
+@@ -1195,19 +1195,47 @@ void GeomLib::AdjustExtremity(occ::handle<Geom_BoundedCurve>& Curve,
+   }
+ 
+   // Calculation of deformation constraints
++  // (The deformation is added to the curve's poles. Those of a rational curve
++  // bear on it by their weights: its numerator is deformed, by a cubic that at
++  // each end is the weight function times the deformation wanted, and the pole
++  // moves by the cubic's over its weight. Added as they were, the end tangent
++  // missed the one asked for by the ratio of the first two weights,
++  // mitcad#7267.)
++  const bool isRational = aIn->IsRational();
++  const auto aWeightAt  = [&](const bool atStart, double& theW, double& theDW) {
++    theW  = 1.;
++    theDW = 0.;
++    if (isRational)
++    {
++      const int    n  = aIn->NbPoles();
++      const int    p  = aIn->Degree();
++      const int    k  = aIn->NbKnots();
++      const double w1 = aIn->Weight(atStart ? 1 : n);
++      const double w2 = aIn->Weight(atStart ? 2 : n - 1);
++      theW            = w1;
++      theDW           = atStart ? p * (w2 - w1) / (aIn->Knot(2) - aIn->Knot(1))
++                                : p * (w1 - w2) / (aIn->Knot(k) - aIn->Knot(k - 1));
++    }
++  };
++  double aW = 1., aDW = 0.;
++
+   aIn->D1(Ti(1), P, V);
++  aWeightAt(true, aW, aDW);
+   PolesDef(1).ChangeCoord() = P1.XYZ() - P.XYZ();
+   Vtan                      = T1;
+   Vtan.Normalize();
+   DV                        = Vtan * (Vtan * V) - V;
+-  PolesDef(2).ChangeCoord() = (Ti(4) - Ti(1)) * DV.XYZ();
++  PolesDef(2).ChangeCoord() = (Ti(4) - Ti(1)) * (aW * DV.XYZ() + aDW * PolesDef(1).XYZ());
++  PolesDef(1).ChangeCoord() *= aW;
+ 
+   aIn->D1(Ti(4), P, V);
++  aWeightAt(false, aW, aDW);
+   PolesDef(3).ChangeCoord() = P2.XYZ() - P.XYZ();
+   Vtan                      = T2;
+   Vtan.Normalize();
+   DV                        = Vtan * (Vtan * V) - V;
+-  PolesDef(4).ChangeCoord() = (Ti(4) - Ti(1)) * DV.XYZ();
++  PolesDef(4).ChangeCoord() = (Ti(4) - Ti(1)) * (aW * DV.XYZ() + aDW * PolesDef(3).XYZ());
++  PolesDef(3).ChangeCoord() *= aW;
+ 
+   // Interpolation of constraints
+   math_Matrix Mat(1, 4, 1, 4);
+@@ -1258,7 +1286,7 @@ void GeomLib::AdjustExtremity(occ::handle<Geom_BoundedCurve>& Curve,
+   for (ii = 1; ii <= aDef->NbPoles(); ii++)
+   {
+     P = aIn->Pole(ii);
+-    P.ChangeCoord() += aDef->Pole(ii).XYZ();
++    P.ChangeCoord() += isRational ? aDef->Pole(ii).XYZ() / aIn->Weight(ii) : aDef->Pole(ii).XYZ();
+     aIn->SetPole(ii, P);
+   }
+   Curve = aIn;

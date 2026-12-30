@@ -13,12 +13,14 @@
 # pair of slides) on an empty design, with a component library of a
 # synthetic cup hinge and drawer slide that tools/ui-wood-lib.sh makes with
 # mitcad-cli (no supplier's files) and fetches from a local git repository.
-# The same script runs on Windows (app.ui-windows-casework-hardware) and
-# macOS (app.ui-macos-casework-hardware).
-# Runs headless on Xvfb (see ui-test-lib.sh).
+# The same script runs on Windows and macOS. Runs headless on Xvfb (see
+# ui-test-lib.sh).
 # Usage: tools/ui-casework-hardware-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Its one driver script reads no pixels (mitcad#7633); the library cannot tell,
+# as ui-wood-lib.sh makes the script's name.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 . "$here/ui-test-lib.sh"
 . "$here/ui-wood-lib.sh"
 wood_ui_test casework-hardware "a cabinet's hinges and a drawer's slides placed from the library by their mount frames"

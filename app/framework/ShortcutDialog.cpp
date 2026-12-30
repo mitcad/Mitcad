@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDebug>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -17,14 +18,19 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QPointer>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStyle>
+#ifdef Q_OS_MACOS
+#include <QStyleHints>
+#endif
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolTip>
@@ -38,6 +44,7 @@
 #include "CommandLayout.hpp"
 #include "Diagnostics.hpp"
 #include "Dialogs.hpp"
+#include "FlowLayout.hpp"
 #include "KeyNames.hpp"
 #include "Language.hpp"
 #include "NoticeLevel.hpp"
@@ -85,6 +92,14 @@ constexpr char kShowSetting[] = "keyboardShortcuts/show";
 constexpr char kShowAll[] = "all";
 constexpr char kShowWith[] = "with";
 constexpr char kShowWithout[] = "without";
+// Remember expanded rows (mitcad#7916): whether it is on, and the foldKeys of
+// the rows left open and of those left folded. A row in neither is as at the
+// first opening.
+constexpr char kRememberSetting[] = "keyboardShortcuts/rememberExpanded";
+constexpr char kExpandedSetting[] = "keyboardShortcuts/expandedRows";
+constexpr char kCollapsedSetting[] = "keyboardShortcuts/collapsedRows";
+// What a command's foldKey starts with; no heading's does.
+constexpr char kCommandFold[] = "command:";
 
 bool isHeading(const QTreeWidgetItem* item) {
   return item != nullptr && item->data(kCommandColumn, kHeadingRole).isValid();
@@ -98,7 +113,32 @@ const QTreeWidgetItem* commandOf(const QTreeWidgetItem* item) {
 // What a row's folding is remembered by.
 QString foldKey(const QTreeWidgetItem* item) {
   return isHeading(item) ? item->data(kCommandColumn, kHeadingRole).toString()
-                         : QStringLiteral("command:") + item->data(kCommandColumn, Qt::UserRole).toString();
+                         : QLatin1String(kCommandFold) + item->data(kCommandColumn, Qt::UserRole).toString();
+}
+
+bool foldsRemembered() { return QSettings().value(QLatin1String(kRememberSetting), false).toBool(); }
+
+// The folding saved, by foldKey; empty while it is not remembered.
+QHash<QString, bool> savedFolds() {
+  QHash<QString, bool> folds;
+  if (!foldsRemembered()) return folds;
+  const QSettings settings;
+  const QStringList expanded = settings.value(QLatin1String(kExpandedSetting)).toStringList();
+  const QStringList collapsed = settings.value(QLatin1String(kCollapsedSetting)).toStringList();
+  for (const QString& key : expanded) folds.insert(key, true);
+  for (const QString& key : collapsed) folds.insert(key, false);
+  return folds;
+}
+
+void saveFolds(const QHash<QString, bool>& folds) {
+  QStringList expanded;
+  QStringList collapsed;
+  for (auto it = folds.cbegin(); it != folds.cend(); ++it) (it.value() ? expanded : collapsed).append(it.key());
+  expanded.sort();
+  collapsed.sort();
+  QSettings settings;
+  settings.setValue(QLatin1String(kExpandedSetting), expanded);
+  settings.setValue(QLatin1String(kCollapsedSetting), collapsed);
 }
 
 void collectCommandRows(QTreeWidgetItem* item, QList<QTreeWidgetItem*>& rows) {
@@ -171,12 +211,15 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   auto* setLabel = new QLabel(tr("Shortcut set"));
   m_setChooser = new QComboBox;
   m_setChooser->setObjectName(QStringLiteral("shortcutSetChooser"));
-  m_setChooser->setToolTip(tr("The keyboard shortcuts that OK puts to use"));
+  m_setChooser->setToolTip(tr("The keyboard shortcuts that Apply and OK put to use"));
   // A long name is cut in the closed list, not the window made wider.
   m_setChooser->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   m_setChooser->setMinimumContentsLength(16);
   setLabel->setBuddy(m_setChooser);
   m_setChooser->setAccessibleName(setLabel->text());
+#ifdef Q_OS_MACOS
+  m_setChooser->installEventFilter(this);
+#endif
   auto* saveSetAs = new QPushButton(tr("Save As…"));
   saveSetAs->setObjectName(QStringLiteral("shortcutSetSaveAs"));
   saveSetAs->setToolTip(tr("Saves the shortcuts shown as a new set"));
@@ -224,8 +267,9 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   filters->addWidget(m_showFilter);
   layout->addLayout(filters);
   // The check boxes on a row of their own: beside the two lists they would
-  // leave the search no room.
-  auto* listing = new QHBoxLayout;
+  // leave the search no room. They wrap where a narrow window or a larger
+  // text has no room for them in one line.
+  auto* listing = new FlowLayout(nullptr, 12);
   // The rows whose keys conflict alone (mitcad#3804, GitHub
   // mitcad/Mitcad#1282).
   m_conflictFilter = new QCheckBox(tr("Only conflicting shortcuts"));
@@ -237,7 +281,15 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   m_groupFilter->setToolTip(tr("Lists the commands under the toolbar's tabs and groups"));
   m_groupFilter->setChecked(settings.value(QLatin1String(kGroupSetting), false).toBool());
   listing->addWidget(m_groupFilter);
-  listing->addStretch(1);
+  // The rows open and folded as the user left them (mitcad#7916, GitHub
+  // mitcad/Mitcad#2092); read before the first rows are made.
+  m_rememberFolds = new QCheckBox(tr("Remember expanded rows"));
+  m_rememberFolds->setObjectName(QStringLiteral("shortcutRememberExpanded"));
+  m_rememberFolds->setToolTip(
+      tr("Opens this window with the same tabs, groups and commands expanded, also in other designs"));
+  m_rememberFolds->setChecked(foldsRemembered());
+  m_remembered = savedFolds();
+  listing->addWidget(m_rememberFolds);
   layout->addLayout(listing);
 
   m_tree = new QTreeWidget;
@@ -330,6 +382,7 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   });
   connect(m_showFilter, &QComboBox::currentIndexChanged, this, &ShortcutDialog::showFilterChanged);
   connect(m_groupFilter, &QCheckBox::toggled, this, &ShortcutDialog::groupingChanged);
+  connect(m_rememberFolds, &QCheckBox::toggled, this, &ShortcutDialog::rememberFoldsChanged);
   connect(m_tree, &QTreeWidget::currentItemChanged, this, [this, clearKey, defaultKey](QTreeWidgetItem* current) {
     // A reserved key's row is read-only, and one the organization locks; a
     // heading has no key.
@@ -345,7 +398,7 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
     qDebug().noquote() << QStringLiteral("Keyboard Shortcuts %1: %2")
                               .arg(open ? QStringLiteral("expanded") : QStringLiteral("collapsed"),
                                    item->text(kCommandColumn));
-    if (!m_folding && !(isHeading(item) && searching())) m_folds.insert(foldKey(item), open);
+    if (!m_folding && !(isHeading(item) && searching())) foldedByUser(foldKey(item), open);
   };
   connect(m_tree, &QTreeWidget::itemExpanded, this, [folded](QTreeWidgetItem* item) { folded(item, true); });
   connect(m_tree, &QTreeWidget::itemCollapsed, this, [folded](QTreeWidgetItem* item) { folded(item, false); });
@@ -360,10 +413,16 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
     }
   });
 
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel |
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel |
                                        QDialogButtonBox::RestoreDefaults);
   connect(buttons, &QDialogButtonBox::accepted, this, &ShortcutDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &ShortcutDialog::reject);
+  m_apply = buttons->button(QDialogButtonBox::Apply);
+  m_apply->setObjectName(QStringLiteral("shortcutApply"));
+  m_apply->setToolTip(tr("Saves the shortcuts and keeps this window open"));
+  m_apply->setEnabled(hasPendingEdits());
+  connect(m_apply, &QPushButton::clicked, this, &ShortcutDialog::apply);
+  connect(&m_registry, &CommandRegistry::shortcutsRefreshed, this, &ShortcutDialog::takeSavedChanges);
   m_restoreDefaults = buttons->button(QDialogButtonBox::RestoreDefaults);
   // MitCad Default has them.
   m_restoreDefaults->setEnabled(m_shownSet != 0);
@@ -377,7 +436,8 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   QWidget::setTabOrder(m_tree, m_showFilter);
   QWidget::setTabOrder(m_showFilter, m_conflictFilter);
   QWidget::setTabOrder(m_conflictFilter, m_groupFilter);
-  QWidget::setTabOrder(m_groupFilter, header);
+  QWidget::setTabOrder(m_groupFilter, m_rememberFolds);
+  QWidget::setTabOrder(m_rememberFolds, header);
   mac::styleDialogButtons(buttons, nullptr, true);
   mac::styleDialog(this);
   m_search->setFocus();
@@ -419,6 +479,8 @@ void ShortcutDialog::showCommand(const QString& id) {
     qDebug().noquote() << QStringLiteral("Keyboard Shortcuts at: no command %1").arg(id);
     return;
   }
+  finishRecording(QKeySequence(), false, false);
+  m_conflictFilter->setChecked(false);
   showAllCommands();
   m_search->clear();
   QTreeWidgetItem* item = m_items.value(def->id);
@@ -587,7 +649,7 @@ void ShortcutDialog::addCommandRow(QTreeWidgetItem* heading, const CommandDef& d
       child->setData(kCommandColumn, kContextsRole, it.key());
       child->setText(kContextColumn, contextText(it.key()));
     }
-    top->setExpanded(m_folds.value(foldKey(top), !sameEverywhere(keys)));
+    top->setExpanded(commandOpen(top, !sameEverywhere(keys)));
   }
   m_items.insert(def.id, top);
   showKeys(def.id);
@@ -680,7 +742,7 @@ void ShortcutDialog::addReservedRows(unsigned wanted) {
     QTreeWidgetItem* row = nullptr;
     if (command != nullptr) {
       row = new QTreeWidgetItem(command);
-      command->setExpanded(m_folds.value(foldKey(command), true));
+      command->setExpanded(commandOpen(command, true));
     } else {
       QAction* action = m_registry.action(reserved.id);
       row = general != nullptr ? new QTreeWidgetItem(general) : new QTreeWidgetItem(m_tree);
@@ -906,7 +968,54 @@ bool ShortcutDialog::searching() const {
 }
 
 bool ShortcutDialog::openAtFirst(const QString& heading) const {
-  return !m_tab.isEmpty() && (heading == m_tab || heading.startsWith(m_tab + QLatin1Char('/')));
+  const bool inTab = !m_tab.isEmpty() && (heading == m_tab || heading.startsWith(m_tab + QLatin1Char('/')));
+  return m_remembered.value(heading, inTab);
+}
+
+bool ShortcutDialog::commandOpen(const QTreeWidgetItem* command, bool byDefault) const {
+  const QString key = foldKey(command);
+  return m_folds.value(key, m_remembered.value(key, byDefault));
+}
+
+void ShortcutDialog::foldedByUser(const QString& key, bool open) {
+  m_folds.insert(key, open);
+  if (!m_rememberFolds->isChecked()) return;
+  m_remembered.insert(key, open);
+  // This row alone: another design's window may have saved others since.
+  QHash<QString, bool> folds = savedFolds();
+  folds.insert(key, open);
+  saveFolds(folds);
+}
+
+void ShortcutDialog::rememberFoldsNow() {
+  QHash<QString, bool> folds = savedFolds();
+  // The rows not listed now, by what is known of them.
+  folds.insert(m_remembered);
+  folds.insert(m_folds);
+  // The headings a search has opened, as they are without it.
+  const bool search = searching();
+  for (auto it = m_headings.cbegin(); it != m_headings.cend(); ++it) {
+    folds.insert(it.key(), search ? m_folds.value(it.key(), openAtFirst(it.key())) : it.value()->isExpanded());
+  }
+  for (const QTreeWidgetItem* command : std::as_const(m_items)) {
+    if (command->childCount() > 0) folds.insert(foldKey(command), command->isExpanded());
+  }
+  m_remembered = folds;
+  saveFolds(folds);
+}
+
+void ShortcutDialog::rememberFoldsChanged(bool on) {
+  QSettings settings;
+  settings.setValue(QLatin1String(kRememberSetting), on);
+  if (on) {
+    rememberFoldsNow();
+  } else {
+    // m_remembered stays: the rows of this window do not move.
+    settings.remove(QLatin1String(kExpandedSetting));
+    settings.remove(QLatin1String(kCollapsedSetting));
+  }
+  qDebug().noquote() << QStringLiteral("Keyboard Shortcuts remember expanded rows: %1")
+                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
 void ShortcutDialog::foldHeadings() {
@@ -968,6 +1077,14 @@ void ShortcutDialog::showFilterChanged() {
 void ShortcutDialog::groupingChanged(bool on) {
   QSettings().setValue(QLatin1String(kGroupSetting), on);
   build();
+  if (on && m_rememberFolds->isChecked()) {
+    // Remembered from a list without headings: the headings as they come.
+    const QList<QString> known = savedFolds().keys();
+    const bool headings = std::any_of(known.cbegin(), known.cend(), [](const QString& key) {
+      return !key.startsWith(QLatin1String(kCommandFold));
+    });
+    if (!headings) rememberFoldsNow();
+  }
   showTab();
   qDebug().noquote() << QStringLiteral("Keyboard Shortcuts group by toolbar: %1 (%2)")
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"), shownRows(6));
@@ -1146,6 +1263,22 @@ bool ShortcutDialog::eventFilter(QObject* watched, QEvent* event) {
     const auto* key = static_cast<QKeyEvent*>(event);
     const bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+#ifdef Q_OS_MACOS
+    // QWidget advances to Save As in this dialog even in text-and-list mode.
+    // Keep the chooser and search adjacent when the system skips buttons.
+    if ((watched == m_setChooser || watched == m_search) &&
+        QGuiApplication::styleHints()->tabFocusBehavior() != Qt::TabFocusAllControls) {
+      if (watched == m_setChooser && key->key() == Qt::Key_Tab && plain) {
+        m_search->setFocus(Qt::TabFocusReason);
+        return true;
+      }
+      if (watched == m_search && key->key() == Qt::Key_Backtab &&
+          key->modifiers() == Qt::ShiftModifier) {
+        m_setChooser->setFocus(Qt::BacktabFocusReason);
+        return true;
+      }
+    }
+#endif
     if (watched == m_search && key->key() == Qt::Key_Down && plain) {
       if (QTreeWidgetItem* first = firstRow()) {
         m_tree->setCurrentItem(first);
@@ -1308,8 +1441,11 @@ void ShortcutDialog::updateConflicts() {
                            ? tr("Some saved shortcuts conflict and are disabled. The commands remain in menus. "
                                 "Change these bindings or restore defaults:\n%1")
                                  .arg(list)
-                           : tr("These shortcuts conflict. Change one shortcut of each conflict before you click OK:\n%1").arg(list));
+                           : tr("These shortcuts conflict. Change one shortcut of each conflict before you click "
+                                "Apply or OK:\n%1")
+                                 .arg(list));
   }
+  if (m_apply != nullptr) m_apply->setEnabled(hasPendingEdits());
   const QString logged = words.isEmpty() ? QStringLiteral("none")
                                          : QStringLiteral("%1: %2").arg(words.size()).arg(words.join(QStringLiteral(" | ")));
   if (logged != m_loggedConflicts) {
@@ -1332,6 +1468,7 @@ QString ShortcutDialog::shownRows(qsizetype most) const {
 }
 
 void ShortcutDialog::showConflicts(const QKeySequence& key, unsigned context) {
+  finishRecording(QKeySequence(), false, false);
   showAllCommands();
   m_conflictFilter->setChecked(true);
   const int index = m_contextFilter->findData(context);
@@ -1349,8 +1486,117 @@ void ShortcutDialog::showConflicts(const QKeySequence& key, unsigned context) {
   m_tree->setFocus(Qt::OtherFocusReason);
 }
 
-void ShortcutDialog::accept() {
+bool ShortcutDialog::hasPendingEdits() const {
+  if (m_shownSet < 0) return false;
+  if (m_sets.at(m_shownSet).name != m_savedSets.selected()) return true;
+  // The set shown has its edits in the rows until keepEdits().
+  if (m_keys != m_sets.at(m_shownSet).saved) return true;
+  return std::any_of(m_sets.cbegin(), m_sets.cend(), [this](const EditedSet& set) {
+    return &set == &m_sets.at(m_shownSet) ? set.added : set.changed();
+  });
+}
+
+QSet<QString> ShortcutDialog::takeSavedKeys(EditedSet& set) const {
+  QSet<QString> changed;
+  if (!set.read) return changed; // read once it is shown
+  const QHash<QString, ContextShortcuts> now = m_registry.shortcutsOf(set.from);
+  for (auto it = now.cbegin(); it != now.cend(); ++it) {
+    const QString& id = it.key();
+    const ContextShortcuts& theirs = it.value();
+    ContextShortcuts& mine = set.keys[id];
+    const ContextShortcuts before = std::exchange(set.saved[id], theirs);
+    const ContextShortcuts shown = mine;
+    if (m_locked.contains(id)) {
+      mine = theirs; // the organization's
+    } else {
+      for (auto key = theirs.cbegin(); key != theirs.cend(); ++key) {
+        if (before.value(key.key()) == key.value()) continue; // not changed there
+        if (mine.value(key.key()) == before.value(key.key())) {
+          mine.insert(key.key(), key.value());
+        } else if (mine.value(key.key()) != key.value()) {
+          set.elsewhere.insert(id);
+        }
+      }
+    }
+    if (mine == theirs) {
+      set.edited.removeAll(id);
+      set.elsewhere.remove(id);
+    }
+    if (mine != shown) changed.insert(id);
+  }
+  return changed;
+}
+
+void ShortcutDialog::takeSavedChanges() {
+  if (m_saving || m_shownSet < 0) return;
+  const bool follows = !hasPendingEdits() && m_recorder.isNull();
+  keepEdits();
+  const ShortcutSets now = m_registry.shortcutSets();
+  const QSet<QString> lockedBefore = std::exchange(m_locked, QSet<QString>());
+  for (const auto& def : m_registry.commands()) {
+    if (m_registry.shortcutLocked(def->id)) m_locked.insert(def->id);
+  }
+  for (int i = 0; i < m_sets.size(); ++i) {
+    EditedSet& set = m_sets[i];
+    // One the settings lost meanwhile is as one made here: saved again with
+    // the next save.
+    if (!set.name.isEmpty() && !now.names().contains(set.name)) set.added = true;
+    // A set made here whose name another window has used since: its own one,
+    // under another name.
+    if (!set.added || shortcutSetNameProblem(set.name, now.names()) != ShortcutSetNameProblem::Taken) continue;
+    QStringList taken = now.names();
+    for (const EditedSet& other : std::as_const(m_sets)) taken.append(other.name);
+    const QString name = freeShortcutSetName(set.name, taken);
+    qDebug().noquote() << QStringLiteral("Keyboard Shortcuts set renamed: %1 is %2")
+                              .arg(logname::text(set.name), logname::text(name));
+    set.name = name;
+    m_setChooser->setItemText(i, name);
+  }
+  for (const ShortcutSet& theirs : now.all()) {
+    const auto own = std::find_if(m_sets.begin(), m_sets.end(),
+                                  [&theirs](const EditedSet& set) { return set.name == theirs.name; });
+    if (own == m_sets.end()) {
+      EditedSet added;
+      added.name = theirs.name;
+      added.from = theirs.keys;
+      m_sets.append(added);
+      const QSignalBlocker quiet(m_setChooser);
+      m_setChooser->addItem(added.name);
+      continue;
+    }
+    own->from = theirs.keys;
+  }
+  // The rows shown whose key changed, or its lock.
+  QSet<QString> changed = (lockedBefore - m_locked) + (m_locked - lockedBefore);
+  for (int i = 0; i < m_sets.size(); ++i) {
+    const QSet<QString> keys = takeSavedKeys(m_sets[i]);
+    if (i == m_shownSet) changed += keys;
+  }
+  const bool same = changed.isEmpty() && now.names() == m_savedSets.names() && now.selected() == m_savedSets.selected();
+  m_savedSets = now;
+  m_keys = m_sets.at(m_shownSet).keys;
+  m_edited = m_sets.at(m_shownSet).edited;
+  if (same) return;
+  qDebug().noquote() << QStringLiteral("Keyboard Shortcuts changed in another window: %1 shown").arg(changed.size());
+  const int used = static_cast<int>(now.names().indexOf(now.selected()));
+  const QString wanted = used < 0 ? QString() : now.selected();
+  for (int i = 0; follows && i < m_sets.size(); ++i) {
+    if (m_sets.at(i).name != wanted || i == m_shownSet) continue;
+    showSet(i); // the rows made anew
+    return;
+  }
+  refreshRows(changed);
+}
+
+void ShortcutDialog::refreshRows(const QSet<QString>& ids) {
+  for (const QString& id : ids) showKeys(id);
+  updateConflicts();
+  if (!ids.isEmpty()) filter();
+}
+
+bool ShortcutDialog::save() {
   finishRecording(QKeySequence(), false, false);
+  takeSavedChanges();
   keepEdits();
   // The set to use first, then the others changed here: one that conflicts
   // is shown, with the row to change, and nothing is saved.
@@ -1369,20 +1615,105 @@ void ShortcutDialog::accept() {
     }
     showConflict(conflicts.front());
     sheetWarning(this, windowTitle(), message);
-    return;
+    return false;
   }
+  // Changed here and in another window since: whose key it is to be.
+  QStringList names;
   for (const EditedSet& set : std::as_const(m_sets)) {
-    if (!set.name.isEmpty() && set.changed()) {
-      m_savedSets.put(set.name, m_registry.changedShortcuts(set.from, set.keys));
+    for (const QString& id : set.elsewhere) {
+      const CommandDef* def = m_registry.find(id);
+      const QString command = def != nullptr ? m_registry.shortcutName(*def) : QString();
+      if (!command.isEmpty() && !names.contains(command)) names.append(command);
     }
   }
+  if (!names.isEmpty()) {
+    names.sort(Qt::CaseInsensitive);
+    qDebug().noquote() << QStringLiteral("Keyboard Shortcuts changed elsewhere too: %1").arg(names.join(QStringLiteral(", ")));
+    const QPointer<ShortcutDialog> self(this);
+    const auto answer = sheetQuestion(this, windowTitle(),
+                                      tr("Another window has also changed the shortcuts of these commands: %1.\n\n"
+                                         "Do you want to replace those changes with yours?")
+                                          .arg(names.join(QStringLiteral(", "))),
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (self.isNull() || answer != QMessageBox::Yes) return false;
+    for (EditedSet& set : m_sets) set.elsewhere.clear();
+    return save(); // what came while it was asked is read and checked too
+  }
+  ShortcutSets sets = m_savedSets;
+  for (const EditedSet& set : std::as_const(m_sets)) {
+    if (!set.name.isEmpty() && set.changed()) sets.put(set.name, m_registry.changedShortcuts(set.from, set.keys));
+  }
   const QString name = m_sets.at(m_shownSet).name;
-  m_savedSets.select(name);
-  m_registry.setShortcutSets(m_savedSets);
+  sets.select(name);
+  {
+    const QScopedValueRollback<bool> saving(m_saving, true);
+    m_registry.setShortcutSets(sets);
+  }
+  // What is saved is where the next edits start, and what Cancel leaves.
+  m_savedSets = m_registry.shortcutSets();
+  for (EditedSet& set : m_sets) {
+    set.from = m_savedSets.keys(set.name);
+    set.added = false;
+    set.edited.clear();
+    if (!set.read) continue;
+    set.saved = m_registry.shortcutsOf(set.from);
+    set.keys = set.saved;
+  }
+  const QHash<QString, ContextShortcuts> before = std::exchange(m_keys, m_sets.at(m_shownSet).keys);
+  m_edited.clear();
+  QSet<QString> changed; // a default key that gives way, or comes back
+  for (auto it = m_keys.cbegin(); it != m_keys.cend(); ++it) {
+    if (before.value(it.key()) != it.value()) changed.insert(it.key());
+  }
+  refreshRows(changed);
   qDebug().noquote() << QStringLiteral("Keyboard Shortcuts set in use: %1")
                             .arg(name.isEmpty() ? QStringLiteral("MitCad Default") : logname::text(name));
   qDebug() << "Keyboard Shortcuts saved";
-  QDialog::accept();
+  emit keysSaved();
+  return true;
+}
+
+bool ShortcutDialog::apply() {
+  if (!save()) return false;
+  qDebug() << "Keyboard Shortcuts applied, still open";
+  return true;
+}
+
+void ShortcutDialog::accept() {
+  if (save()) QDialog::accept();
+}
+
+bool ShortcutDialog::event(QEvent* event) {
+  // Switched meanwhile in another design's window.
+  if (event->type() == QEvent::WindowActivate && m_rememberFolds != nullptr) {
+    const QSignalBlocker quiet(m_rememberFolds);
+    m_rememberFolds->setChecked(foldsRemembered());
+  }
+#ifdef Q_OS_MACOS
+  // The system's menu bar would run its command for a key pressed here
+  // (mitcad#7828); Qt asks the window with the keyboard first. The keys with
+  // Command stay the menu bar's, and Delete the rows' own.
+  if (event->type() == QEvent::ShortcutOverride) {
+    const auto* key = static_cast<QKeyEvent*>(event);
+    const bool rows = key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace;
+    if (!rows && (key->modifiers() & Qt::ControlModifier) == Qt::NoModifier) {
+      event->accept();
+      return true;
+    }
+  }
+#endif
+  return QDialog::event(event);
+}
+
+void ShortcutDialog::changeEvent(QEvent* event) {
+  QDialog::changeEvent(event);
+  // Another theme while it is open: the rows have its colours and icons.
+  if (event->type() != QEvent::PaletteChange || !isVisible() || m_recolouring) return;
+  m_recolouring = true;
+  QTimer::singleShot(0, this, [this] {
+    m_recolouring = false;
+    if (m_recorder.isNull()) build();
+  });
 }
 
 } // namespace mitcad

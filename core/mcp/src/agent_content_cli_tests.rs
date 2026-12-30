@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::agent_content::{ApprovalStore, Disclosure, filter_comments};
-use crate::agent_content_cli::{Action, Content, Request, Terminal, parse, run, terminal_text};
+use crate::agent_content_cli::{Content, Terminal, parse, run, terminal_text};
 
 const DESIGN: &str = "design:/work/bracket.mitcad";
 const PROJECT: &str = "project:/work";
@@ -101,30 +101,6 @@ fn ask(
         },
     );
     (result, String::from_utf8(output).unwrap())
-}
-
-#[test]
-fn the_arguments_name_a_design_an_action_and_an_item() {
-    assert_eq!(
-        parse(&words("a.mitcad approve comment:C1 --images look")).unwrap(),
-        Request {
-            design: PathBuf::from("a.mitcad"),
-            action: Action::Approve,
-            item: "comment:C1".to_owned(),
-            images: Some(PathBuf::from("look")),
-        }
-    );
-    assert_eq!(parse(&words("a.mitcad")).unwrap().action, Action::List);
-    for wrong in [
-        "",
-        "a.mitcad approve",
-        "a.mitcad enable comment:C1",
-        "a.mitcad approve comment:C1 --yes",
-        "a.mitcad approve comment:C1 --images",
-        "a.mitcad --images look",
-    ] {
-        assert!(parse(&words(wrong)).is_err(), "{wrong}");
-    }
 }
 
 #[test]

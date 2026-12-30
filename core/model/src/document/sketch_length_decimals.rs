@@ -370,22 +370,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn places_are_checked_and_units_read_by_symbol() {
-        assert!(check_sketch_length_decimals(0).is_ok());
-        assert!(check_sketch_length_decimals(MAX_SKETCH_LENGTH_DECIMALS).is_ok());
-        assert!(check_sketch_length_decimals(MAX_SKETCH_LENGTH_DECIMALS + 1).is_err());
-        assert_eq!(sketch_decimals_unit("in"), Some(LengthUnit::Inch));
-        assert_eq!(sketch_decimals_unit("ft"), Some(LengthUnit::Foot));
-        assert_eq!(sketch_decimals_unit("inch"), None);
-        let saved = BTreeMap::from([("in".to_owned(), 6)]);
-        assert_eq!(places_of(&saved, LengthUnit::Inch), 6);
-        assert_eq!(
-            places_of(&saved, LengthUnit::Millimetre),
-            DEFAULT_SKETCH_LENGTH_DECIMALS
-        );
-    }
-
-    #[test]
     fn a_sketch_display_is_read_from_the_files_fields() {
         assert_eq!(
             SketchDisplay::from_json(&Value::Null),

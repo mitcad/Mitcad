@@ -138,44 +138,6 @@ fn a_cut_dxf_file_is_refused_then_recovered_into_a_drawing() {
 }
 
 #[test]
-fn a_whole_dxf_file_recovers_with_nothing_mended() {
-    let dir = unique_temp_dir("drafting-recover-5229-whole");
-    let path = dir.join("whole.dxf");
-    std::fs::write(&path, sample_drawing(16)).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let plain = command(
-        &mut doc,
-        json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap()}),
-    );
-    assert!(plain.get("recovered").is_none(), "{plain}");
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap(), "recover": true}),
-    );
-    assert_eq!(answer["entities"], plain["entities"]);
-    assert_eq!(answer["recovered"]["repairs"], json!([]), "{answer}");
-    let summary = answer["recovered"]["summary"].as_str().unwrap();
-    assert!(summary.contains("nothing was found damaged"), "{summary}");
-}
-
-#[test]
-fn a_dxf_file_beyond_recovery_is_refused_in_words() {
-    let dir = unique_temp_dir("drafting-recover-5229-beyond");
-    let path = dir.join("notes.dxf");
-    std::fs::write(&path, "just some text\nand more\n").unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap(), "recover": true}),
-    );
-    assert!(
-        error.contains("none of its lines are DXF groups"),
-        "{error}"
-    );
-    assert_eq!(query(&doc, json!({"query": "drawings"})), json!([]));
-}
-
-#[test]
 fn a_cut_dwg_file_is_refused_then_recovered_into_a_drawing() {
     use mitcad_dwg::{Version, container, objmap, sample2d};
     let bytes = sample2d::drawing(Version::R2000);

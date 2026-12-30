@@ -18,9 +18,7 @@
 #     from the isometric view drawn otherwise. In each, the picks inside
 #     the outline, and clicks on a face or an edge turn the view there.
 #   - Each visual style, checked on a screenshot of the view: faces, dark
-#     edges and the body's red where the style draws them. (The hidden
-#     edges' dashes under a pan, an orbit and a zoom, mitcad#2661:
-#     tools/ui-view-hidden-dashes-test.sh.)
+#     edges and the body's red where the style draws them.
 #   - Section Analysis: the cut's caps drawn, flipped, removed.
 #   - Named views: saved in the document and in its file, shown again from
 #     the browser; the environment's background; Preferences' navigation
@@ -314,8 +312,7 @@ cube_projection_part() {
   ui_step "orthographic (F8)"                ui_key F8
   ui_expect_new "(orthographic)" "orthographic again" 8
 
-  # Back to the default; the setting read back at the next start is the
-  # Windows test's (tools/ui-windows-cube-projection-test.ps1).
+  # Back to the default.
   cube_projection follow-view Up Up
   ui_mark
   ui_step "isometric view (7)"               ui_key 7
@@ -586,8 +583,10 @@ shot wireframe-visible wireframe-hidden
 more "the faces are not drawn red" "$((SHADED_WARM / 10))" "$STAT_warm"
 more "the edges in sight are drawn" "$STAT_warm" 500
 more "no dashed edges behind faces" "$HIDDEN_OBJECT" $((STAT_object + 100))
-# (A pan and an orbit that keep the hidden edges' dashes and a zoom that lays
-# them again, mitcad#2661: tools/ui-view-hidden-dashes-test.sh.)
+ui_mark
+ui_step "translucent (search)"             ui_command "Translucent"
+ui_expect_new "Visual style Translucent" "translucent"
+ui_expect_new "View translucent: 1 body at 80%" "the body drawn see-through"
 ui_mark
 ui_step "back to visible edges (Shift+F6)" ui_key shift+F6
 ui_expect_new "Visual style Shaded with Visible Edges Only" "the default style again"

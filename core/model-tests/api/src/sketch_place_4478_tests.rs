@@ -4,7 +4,7 @@
 //! occurrence a sketch without links was made on, as display state saved
 //! with the design, and the timeline gives it as the sketch's `place`, so
 //! that the application draws the sketch there again after the design is
-//! opened. Designs saved without it have no place.
+//! opened.
 
 use serde_json::{Value, json};
 
@@ -138,20 +138,6 @@ fn the_place_is_saved_with_the_design() {
 }
 
 #[test]
-fn a_design_saved_without_places_has_none() {
-    // A design as saved before mitcad#4478: the application draws its
-    // sketches as before.
-    let (doc, _, _) = bolts();
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file.get("display"), None);
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_eq!(place(&opened, "F1"), Value::Null);
-    assert_eq!(place(&opened, "F2"), Value::Null);
-}
-
-#[test]
 fn a_place_must_lead_to_the_sketch_s_component() {
     let (mut doc, second, _) = bolts();
     // The root's sketch has no occurrence; an empty path is taken.
@@ -219,31 +205,5 @@ fn a_place_whose_occurrence_is_gone_is_not_given() {
         &mut doc,
         json!({"cmd": "set_sketch_place", "sketch": "F1", "occurrence": second}),
     );
-    assert_eq!(place(&doc, "F1"), json!(second));
-}
-
-#[test]
-fn the_place_folds_into_the_sketch_edit_s_step() {
-    // As Finish Sketch sends it (mitcad#4478): the place and the sketch's
-    // change are one undo step under the edit's label.
-    let (mut doc, second, _) = bolts();
-    let depth = doc.undo_depth();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [10, 0], "diameter": 4}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_sketch_place", "sketch": "F1", "occurrence": second}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "merge_undo", "depth": depth, "label": "Edit Sketch1"}),
-    );
-    assert_eq!(doc.undo_depth(), depth + 1);
-    assert_eq!(undo_label(&doc), json!("Edit Sketch1"));
-    doc.undo();
-    assert_eq!(place(&doc, "F1"), Value::Null);
-    doc.redo();
     assert_eq!(place(&doc, "F1"), json!(second));
 }

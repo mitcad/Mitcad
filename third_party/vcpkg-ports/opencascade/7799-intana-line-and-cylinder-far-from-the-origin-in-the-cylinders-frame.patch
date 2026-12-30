@@ -1,0 +1,167 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntAna_IntConicQuad, a line and a cylinder: far from the origin the points are
+computed in the cylinder's own frame (mitcad#7799).
+
+Case: a box 40 x 40 x 20 with half a boss of radius 6 on it (cut by a flat through
+its axis), offset 2.5 inside with sharp joins. Unturned it is done; with the body
+turned 5, 20, 33 or 90 degrees about (1, 1, 0), so that the boss's axis is off Z,
+it was not (BRepOffset_CannotExtentEdge). So too a pocket of that form outside, and
+a boss in a wall whose offset still meets the wall's.
+
+Cause: BRepOffset_Tool::Inter3D intersects the two offsets enlarged to 1e7. Both
+lines are found, and each is to end where the plane's far border crosses the
+cylinder. That crossing comes from the cylinder's equation multiplied out in the
+world's frame, a sum of ten terms of up to |P|^2 = 1e14, each rounded: the constant
+term was off by 1/64, and the point 0.00223 beside the cylinder. The edge/face step
+drops it (its tolerance is 3e-7), the line has no vertex at that end, and no section
+edge comes of it. Unturned, the coefficients are 0 and 1 and nothing is rounded.
+
+Change: IntAna_IntConicQuad has a line and a cylinder of its own, which its callers
+for a cylinder now take. The line is put into the cylinder's section, x^2 + y^2 =
+r^2, and solved from its point nearest to the axis: only the distance from the axis
+is squared there, 1e-9 off at 1e7. It is the same intersection of the same line and
+cylinder, not a wider tolerance.
+
+Where: only where the world's equation can leave a point more than 1e-8 off the
+cylinder, a tenth of Precision::Confusion() (as IntStart_SearchOnBoundaries has it
+for a precise point). The bound: ten terms and their coefficients, at most 16
+roundings of |P|^2 together (measured above: 0.7), which move a point by that over
+2 r. For a radius of 3.5 that is from 4.4 m from the origin on. Nearer, the old
+computation, and its results to the last bit.
+
+Not changed: a line and a cone, a sphere or a torus, and the other conics. A line
+square to the axis and far along it, which is what makes the terms large and the
+roots small, meets of these only a cylinder.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7799.
+
+diff --git a/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.cxx b/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.cxx
+index ef52b59c..8ba8f685 100644
+--- a/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.cxx
++++ b/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.cxx
+@@ -25,6 +25,7 @@
+ #include <ElCLib.hxx>
+ #include <gp_Circ.hxx>
+ #include <gp_Circ2d.hxx>
++#include <gp_Cylinder.hxx>
+ #include <gp_Elips.hxx>
+ #include <gp_Hypr.hxx>
+ #include <gp_Lin.hxx>
+@@ -41,6 +42,9 @@
+ #include <IntAna_ResultType.hxx>
+ #include <math_DirectPolynomialRoots.hxx>
+ #include <math_TrigonometricFunctionRoots.hxx>
++#include <Precision.hxx>
++
++#include <algorithm>
+ 
+ static double PIpPI = M_PI + M_PI;
+ 
+@@ -126,6 +130,77 @@ PERFORM(const gp_Lin& L, const IntAna_Quadric& Quad)
+   }
+ }
+ 
++//=============================================================================
++//==                                              L i n e  -   C y l i n d e r
++//==
++CREATE(const gp_Lin& L, const gp_Cylinder& C)
++{
++  Perform(L, C);
++}
++
++// (mitcad#7799) The equation of a cylinder turned off the axes, multiplied out in
++// the world's frame, is a sum of terms as large as the squared distance from the
++// origin, rounded each: 1e7 away (where BRepOffset enlarges its faces to) it is
++// off by 1/64, and the points by 0.002.
++PERFORM(const gp_Lin& L, const gp_Cylinder& C)
++{
++  const gp_XYZ& aP0  = L.Location().XYZ();
++  const gp_XYZ& aLoc = C.Location().XYZ();
++  // The most the ten terms and their coefficients are off by, together, and how
++  // far that takes a point from the cylinder: d(r^2) = 2 r dr.
++  const double aRounding = 16. * RealEpsilon() * std::max(aP0.SquareModulus(), aLoc.SquareModulus());
++  if (aRounding <= 2. * C.Radius() * 0.1 * Precision::Confusion())
++  {
++    Perform(L, IntAna_Quadric(C));
++    return;
++  }
++
++  done = inquadric = parallel = false;
++  nbpts                       = 0;
++
++  // The line in the cylinder's section, x^2 + y^2 = r^2.
++  const gp_XYZ& aD    = L.Direction().XYZ();
++  const gp_XYZ  aRel  = aP0 - aLoc;
++  const gp_XYZ& aXDir = C.Position().XDirection().XYZ();
++  const gp_XYZ& aYDir = C.Position().YDirection().XYZ();
++  const double  aPx   = aRel.Dot(aXDir);
++  const double  aPy   = aRel.Dot(aYDir);
++  const double  aDx   = aD.Dot(aXDir);
++  const double  aDy   = aD.Dot(aYDir);
++  const double  aA2   = aDx * aDx + aDy * aDy;
++  // From its point nearest to the axis, for the same reason; a line along the axis
++  // has none.
++  double aFrom = 0.;
++  double aA1   = 2. * (aPx * aDx + aPy * aDy);
++  double aA0   = aPx * aPx + aPy * aPy - C.Radius() * C.Radius();
++  if (aA2 > Precision::Angular() * Precision::Angular())
++  {
++    const double aCross = aPx * aDy - aPy * aDx;
++    aFrom               = -0.5 * aA1 / aA2;
++    aA1                 = 0.;
++    aA0                 = aCross * aCross / aA2 - C.Radius() * C.Radius();
++  }
++
++  math_DirectPolynomialRoots aRoots(aA2, aA1, aA0);
++  if (!aRoots.IsDone())
++  {
++    return;
++  }
++  done = true;
++  if (aRoots.InfiniteRoots())
++  {
++    inquadric = true;
++    return;
++  }
++  nbpts = aRoots.NbSolutions();
++  for (int i = 1; i <= nbpts; i++)
++  {
++    const double aT = aFrom + aRoots.Value(i);
++    paramonc[i - 1] = aT;
++    pnts[i - 1]     = gp_Pnt(aP0 + aT * aD);
++  }
++}
++
+ //=============================================================================
+ //==                                            C i r c l e   -   Q u a d r i c
+ //==
+diff --git a/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.hxx b/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.hxx
+index d8fd8b65..99f88c6c 100644
+--- a/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.hxx
++++ b/src/ModelingData/TKGeomBase/IntAna/IntAna_IntConicQuad.hxx
+@@ -28,6 +28,7 @@ class gp_Circ;
+ class gp_Elips;
+ class gp_Parab;
+ class gp_Hypr;
++class gp_Cylinder;
+ class gp_Pln;
+ 
+ //! This class provides the analytic intersection between
+@@ -60,6 +61,14 @@ public:
+   //! Intersects a line and a quadric.
+   Standard_EXPORT void Perform(const gp_Lin& L, const IntAna_Quadric& Q);
+ 
++  //! Creates the intersection between a line and a cylinder.
++  Standard_EXPORT IntAna_IntConicQuad(const gp_Lin& L, const gp_Cylinder& C);
++
++  //! Intersects a line and a cylinder. Where the coefficients of the
++  //! cylinder's equation in the world's frame leave the points off it for
++  //! rounding (far from the origin), in the cylinder's own frame.
++  Standard_EXPORT void Perform(const gp_Lin& L, const gp_Cylinder& C);
++
+   //! Creates the intersection between a circle and a quadric.
+   Standard_EXPORT IntAna_IntConicQuad(const gp_Circ& C, const IntAna_Quadric& Q);
+ 

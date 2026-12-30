@@ -68,10 +68,10 @@ bool OcctViewer::startTurntable() {
     m_view->Invalidate();
   }
   // About the design's Z axis through the middle of the shown bodies, as
-  // Export Turntable's default axis; without bodies through the view's
-  // target.
+  // Export Turntable's default axis (without those Fit leaves out as absurdly
+  // far away, mitcad#7100); without bodies through the view's target.
   gp_Pnt centre = camera->Center();
-  const Bnd_Box box = bodiesBox();
+  const Bnd_Box box = framedBodiesBox();
   if (!box.IsVoid()) {
     double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
     box.Get(x0, y0, z0, x1, y1, z1);

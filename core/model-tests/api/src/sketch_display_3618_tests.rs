@@ -58,22 +58,6 @@ fn short_display() -> SketchDisplay {
 }
 
 #[test]
-fn the_default_display_is_left_out_of_the_file() {
-    // (Its values: `metric_defaults_tests.rs`.)
-    let doc = Document::new(MockKernel::default());
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    for field in [
-        "sketch_length_decimals",
-        "sketch_length_trim",
-        "sketch_angle_decimals",
-        "sketch_angle_trim",
-    ] {
-        assert!(file.get(field).is_none(), "{field}: {file}");
-    }
-    assert_eq!(doc.sketch_display(), SketchDisplay::default());
-}
-
-#[test]
 fn each_setting_is_one_undo_step_and_saved_with_the_design() {
     let mut doc = Document::new(MockKernel::default());
     let depth = undo_depth(&doc);

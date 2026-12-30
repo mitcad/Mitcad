@@ -564,7 +564,10 @@ pub(super) fn export(shared: &Shared<'_>, on_plates: bool) -> ExportOutput {
         ),
     );
     // The slicer's own keys: the profiles' and levels' as they are, the
+    // first part's with a warning where the parts differ (mitcad#7722), the
     // materials' as a list of the slots'.
+    out.keyed_warnings.extend(shared.kept_keys_differ());
+    warnings.extend(out.keyed_warnings.iter().map(|k| k.text.clone()));
     let mut per_slot: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
     for slot in 0..slots {
         let settings = shared.slot_settings[slot];

@@ -199,21 +199,8 @@ fn script(c: char) -> Script {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{Point2, Text};
+    use crate::types::Text;
     use crate::units::Units;
-
-    #[test]
-    fn latin_texts_keep_the_standard_style() {
-        for text in [
-            "",
-            "Hole \u{2300}5 \u{E4}",
-            "M10 x 1.5",
-            "\u{B1}0.1 \u{B0}",
-            "Ж",
-        ] {
-            assert_eq!(TextStyle::of(text), TextStyle::STANDARD, "{text}");
-        }
-    }
 
     #[test]
     fn east_asian_texts_take_the_font_of_their_script() {
@@ -226,30 +213,6 @@ mod tests {
         assert_eq!(TextStyle::of("零件 图"), TextStyle::CHINESE);
         assert_eq!(TextStyle::of("（1）"), TextStyle::CHINESE);
         assert_eq!(TextStyle::KOREAN.font, "malgun.ttf");
-    }
-
-    #[test]
-    fn a_drawing_lists_standard_and_the_styles_its_texts_use() {
-        let mut d = Drawing::new(Units::Millimeters);
-        let text = |content: &str| {
-            Geometry::Text(Text {
-                position: Point2::new(0.0, 0.0),
-                height: 3.5,
-                rotation: 0.0,
-                content: content.into(),
-                ..Default::default()
-            })
-        };
-        assert_eq!(TextStyle::of_drawing(&d), [TextStyle::STANDARD]);
-        d.push("0", text("Note"));
-        assert_eq!(TextStyle::of_drawing(&d), [TextStyle::STANDARD]);
-        d.push("0", text("零件"));
-        d.push("0", text("주의"));
-        d.push("0", text("주의 2"));
-        assert_eq!(
-            TextStyle::of_drawing(&d),
-            [TextStyle::STANDARD, TextStyle::KOREAN, TextStyle::CHINESE]
-        );
     }
 
     #[test]

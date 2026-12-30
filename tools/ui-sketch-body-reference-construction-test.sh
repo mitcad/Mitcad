@@ -43,11 +43,11 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-body-reference-construction.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-body-reference-construction.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 # Project the Face's Edges into a Sketch on a Face as a fresh installation
-# has it (on), as tools/ui-sketch-project-settings-test.sh does.
+# has it (on).
 export MITCAD_SKETCH_PROJECT_FACE=1
 ui_start_display
 

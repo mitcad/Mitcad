@@ -69,6 +69,11 @@ public:
     const std::lock_guard<std::mutex> lock(m_mutex);
     m_value = value;
   }
+  // The value, which is not kept any more: for one thread to go on with.
+  std::optional<T> take() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return std::exchange(m_value, std::nullopt);
+  }
 
 private:
   mutable std::mutex m_mutex;
@@ -259,6 +264,17 @@ public:
   std::shared_ptr<void> boundary_index() const { return m_boundaryIndex.get().value_or(nullptr); }
   void set_boundary_index(std::shared_ptr<void> index) const { m_boundaryIndex.set(std::move(index)); }
 
+  // The body's volume and surface integrals as far as they are made
+  // (analysis::BodyIntegrals, which this library does not name; the
+  // bridge's measure and properties, mitcad#7910): a measurement stopped
+  // part way goes on from there, and a body measured once answers at once.
+  // Taken out by the thread that measures and kept again after it, so that
+  // no two threads have them at once and a crash of the kernel in between
+  // leaves none; null then and until the first time. A copy of the Shape
+  // starts without them.
+  std::shared_ptr<void> take_integrals() const { return m_integrals.take().value_or(nullptr); }
+  void keep_integrals(std::shared_ptr<void> integrals) const { m_integrals.set(std::move(integrals)); }
+
   // Contact preparation belongs to this immutable geometry and location,
   // never to a tool/distance or an operation answer. Bounds and planes use the
   // geometry, independent of triangulation quality, keyed also by contact
@@ -304,6 +320,15 @@ public:
   std::shared_ptr<const void> kept_wrap() const { return m_wrap.get().value_or(nullptr); }
   void keep_wrap(std::shared_ptr<const void> wrap) const { m_wrap.set(std::move(wrap)); }
 
+  // The shape's openings and which of them each edge lies on (surfaces.hpp's
+  // open_boundary_index), once worked out: the view names a free edge by its
+  // opening at every pick, and a body of 3 663 free edges had all its 574
+  // openings worked out again for each of them under the pointer
+  // (mitcad#8048). Null until then, and in a copy of the Shape. The type is
+  // surfaces.hpp's.
+  std::shared_ptr<const void> kept_openings() const { return m_openings.get().value_or(nullptr); }
+  void keep_openings(std::shared_ptr<const void> openings) const { m_openings.set(std::move(openings)); }
+
   // Whether OCCT's checker finds the shape valid, once something asked
   // (transforms check their input once instead of every copy they make).
   std::optional<bool> checked_valid() const { return m_valid.get(); }
@@ -317,6 +342,13 @@ public:
   // view would do it on the UI thread (mitcad#589).
   bool display_meshed() const { return m_displayMeshed.get().value_or(false); }
   void set_display_meshed() const { m_displayMeshed.set(true); }
+
+  // Whether a preview's meshing for display left faces of the shape without
+  // a triangulation, for their time or a cancel (mitcad#7825). Not meshed to
+  // the end, so the next job meshes it; until then the view does not mesh
+  // it itself: such a face can take as long there, on the UI thread.
+  bool display_unfinished() const { return m_displayUnfinished.get().value_or(false); }
+  void set_display_unfinished() const { m_displayUnfinished.set(true); }
 
   // The interactive preview tier of the view's meshes (mitcad#635): a
   // preview's body is drawn through a stand-in, an independent_copy of it
@@ -391,7 +423,8 @@ public:
   // same TopoDS_Shape, with other face names), that does not depend on
   // face names: the measures, the box, the face measures and boxes, the
   // edges' curves, the boundary index, the checker's verdict (mitcad#244)
-  // whether it was meshed for display and its section for display. Edge
+  // whether it was meshed for display (or left unfinished by a preview) and
+  // its section for display. Edge
   // middles and the face index carry names; they are
   // worked out anew.
   void keep_measures_of(const Shape& other) const;
@@ -537,14 +570,17 @@ private:
   LazyValue<std::array<double, 6>> m_bounds;
   LazyValue<std::array<double, 6>> m_enclosingBounds;
   LazyValue<std::shared_ptr<void>> m_boundaryIndex;
+  OwnLazyValue<std::shared_ptr<void>> m_integrals; // take_integrals()
   LazyValue<std::shared_ptr<const void>> m_contactFaces;
   LazyValue<std::shared_ptr<const FaceMeasures>> m_faceMeasures;
   LazyValue<std::shared_ptr<const void>> m_edgeMiddles;
   LazyValue<std::shared_ptr<const void>> m_edgeCurves;
   LazyValue<std::shared_ptr<const FaceBoxes>> m_faceBoxes;
   OwnLazyValue<std::shared_ptr<const void>> m_wrap;
+  OwnLazyValue<std::shared_ptr<const void>> m_openings;
   LazyValue<bool> m_valid;
   LazyValue<bool> m_displayMeshed;
+  LazyValue<bool> m_displayUnfinished;
   LazyValue<std::weak_ptr<Shape>> m_displayStandIn;
   LazyValue<std::weak_ptr<Shape>> m_standInFor;
   LazyValue<double> m_displaySection;

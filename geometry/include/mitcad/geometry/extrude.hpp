@@ -108,7 +108,11 @@ struct ExtrudeSide {
 // A side face that a taper bends at the start is two pieces (#0, #1).
 // Regions that fill holes of others are swept as one area (mitcad#6080): its
 // caps hold the names of all of them, and the curves between them sweep no
-// face.
+// face. Regions that share a piece of a curve make the solid the one region
+// of their outline makes, for every extent (mitcad#7819): a cap or a side in
+// one piece holds the names of all its pieces, and where an object ends the
+// regions at different faces each of those holds the names of the regions
+// that end there.
 struct ExtrudeFeatureSpec {
   std::string feature;
   Frame frame;

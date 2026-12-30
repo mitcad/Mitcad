@@ -4,11 +4,10 @@
 # check-all sources: app/framework/TestDriverPointer.cpp tools/ui-scripts/toolbar-disabled-button.mitcad-ui
 # A disabled toolbar button's right-click menu (mitcad#6386, GitHub #1862)
 # through the real UI, the shared input script
-# tools/ui-scripts/toolbar-disabled-button.mitcad-ui (also run by
-# tools/ui-windows-toolbar-disabled-button-test.ps1), in the Floating and
-# the Docked layout of an empty design: Revolve's own button, a pinned
-# Sweep and the Pattern split button open the menu an enabled button has,
-# Reset This Group in it, and Revolve's left click does nothing.
+# tools/ui-scripts/toolbar-disabled-button.mitcad-ui, in the Floating and the
+# Docked layout of an empty design: Revolve's own button, a pinned Sweep and
+# the Pattern split button open the menu an enabled button has, Reset This
+# Group in it, and Revolve's left click does nothing.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-toolbar-disabled-button-test.sh

@@ -17,19 +17,17 @@
 #     taken meanwhile and nothing plays; animated again, each frame after the
 #     first gives the view the disc alone, not both bodies.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). Its files stay in
-# build/ui-assembly-refresh-7018, written over by the next run.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-assembly-refresh-7018-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-WORK=$ROOT/build/ui-assembly-refresh-7018
-mkdir -p "$WORK"
-ui_clear_design_locks "$WORK"
+mkdir -p "$ROOT/build"
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-assembly-refresh-7018.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/drive.mitcad
-trap 'ui_cleanup' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 
 # Plate (O1): F1, F2 (its body); Disc (O2): F3, F4 (its body); Joint1: F5.

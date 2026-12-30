@@ -35,7 +35,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SOURCE="$ROOT/core/model/data/svg/logo.svg"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-svg-place-move.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-svg-place-move.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 cp "$SOURCE" "$WORK/logo.svg"
 
@@ -322,7 +322,10 @@ ui_start_display
 if ui_layout_part docked; then
   on_xy_plane Docked
 fi
-on_xy_plane Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  on_xy_plane Floating --chrome=floating
+fi
 
 echo "=== A model face"
 ui_start_app --no-native-dialogs --open "$WORK/plate.mitcad"

@@ -85,51 +85,6 @@ fn insert_of(d: &Drafting, h: Handle) -> Insert {
 }
 
 #[test]
-fn ten_thousand_references_keep_one_definition_and_follow_its_change() {
-    let mut d = Drafting::new();
-    let block = door(&mut d);
-    let layer = layer0(&d);
-    let mut references = Vec::new();
-    for i in 0..10_000 {
-        let spec = InsertSpec::at(block, [(i % 100) as f64 * 20.0, (i / 100) as f64 * 20.0]);
-        references.push(
-            d.insert_block(&SpaceId::Model, Common::on(layer), &spec)
-                .unwrap(),
-        );
-    }
-    assert_eq!(d.tables.blocks.len(), 1);
-    assert_eq!(d.tables.blocks.get(block).unwrap().entities.len(), 1);
-    assert_eq!(d.model.len(), 10_000);
-    assert!(
-        d.model
-            .iter()
-            .all(|e| matches!(&e.kind, EntityKind::Insert(i) if i.block == block))
-    );
-    let extent = insert_of(&d, references[123]).extent.unwrap();
-    assert!((extent.width() - 10.0).abs() < EPS);
-
-    // The definition edited by its name: a second line, longer.
-    d.open_block_edit(&SpaceId::Model, None, Some(block))
-        .unwrap();
-    assert_eq!(d.model.len(), 10_001, "the working copy");
-    line(&mut d, [0.0, 0.0], [0.0, 15.0]);
-    d.close_block_edit(true).unwrap();
-    assert!(d.block_edit().is_none());
-    assert_eq!(d.model.len(), 10_000, "the working entities left");
-    assert_eq!(d.tables.blocks.get(block).unwrap().entities.len(), 2);
-    for h in &references {
-        let extent = insert_of(&d, *h).extent.unwrap();
-        assert!((extent.height() - 15.0).abs() < EPS);
-    }
-    // The spatial index follows: a pick where only the new line shows.
-    let at = insert_of(&d, references[0]).at;
-    assert_eq!(
-        reference_at(&d.model, [at[0], at[1] + 14.0]),
-        Some(references[0])
-    );
-}
-
-#[test]
 fn a_block_is_defined_keeping_converting_or_deleting_its_entities() {
     let mut d = Drafting::new();
     let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);

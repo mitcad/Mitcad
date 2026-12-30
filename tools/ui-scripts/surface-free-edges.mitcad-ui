@@ -11,9 +11,7 @@
 #   Opening on at first), and the hover shows the whole loop;
 #   Whole Opening turned off takes that single edge again, the preview
 #   extends it, and OK adds the extension of one edge.
-# Run by tools/ui-surface-free-edges-test.sh (Linux),
-# tools/ui-windows-surface-free-edges-test.ps1 (Windows) and
-# tools/ui-macos-surface-free-edges-test.sh (macOS).
+# Run by tools/ui-surface-free-edges-test.sh (Linux).
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -36,6 +34,9 @@ command surface.extend
 wait-log '^Extend Edges: 1 edge [[]edge [{]"faces":\["F13:offset' 20
 expect-no-log ' not taken: '
 wait-log '^Preview Extend: ok' 60
+# The preview's meshes are refined a moment after it, which wait-idle alone
+# can return before: that job takes a hover away (mitcad#7805).
+wait-log '^Preview Extend: display meshes refined$' 30
 wait-idle 60
 # The pointer over a free edge of the loop shows the whole opening.
 wait-log '^Pick edge F13[.]b0/[{]"at":' 20

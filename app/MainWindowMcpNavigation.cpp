@@ -334,7 +334,8 @@ QJsonObject MainWindow::mcpBounds(const QJsonObject& arguments) {
   } else if (of == QStringLiteral("selection")) {
     // The selected entities' shapes are the model's, read while it is idle.
     mcpRefuseBusy();
-    for (const SelectionItem& item : m_selection) {
+    const Selection selection = m_selection; // those reads may wait (mitcad#7748)
+    for (const SelectionItem& item : selection) {
       TopoDS_Shape shape;
       try {
         shape = itemShape(item);

@@ -1,19 +1,38 @@
 # SPDX-License-Identifier: MIT
-# A thumbnail of a Gridfinity design for the usability review's library
+# The thumbnails of the Gridfinity designs for the usability review's library
 # (mitcad#5577), the input script of tools/ui-gridfinity-review-look.sh: the
-# design opened (a copy of the library's), the window resized, the design
-# fitted in the view, and Publish to Library's preview of it saved as
-# REVIEW_THUMBNAIL ("With an image of the view as its preview",
-# PublishLibraryDialog; save-library-preview: the bodies alone, fitted, on a
-# transparent background, without the view's cube, grid, origin and
-# construction planes, mitcad#5612), which tools/libraries/view_preview.py
-# then makes the library's picture of. Nothing is changed. ASCII only.
-expect-ever 'View area' 600
+# four designs (copies of the library's, in REVIEW_THUMBNAIL_DESIGNS) opened
+# one after another in one start of MitCad (mitcad#7640: a start for each took
+# 16 to 19 s in all), the first by the start itself, and Publish to Library's
+# preview of each saved as REVIEW_SHOTS/thumbnail-<design>-preview.png ("With
+# an image of the view as its preview", PublishLibraryDialog;
+# save-library-preview: the bodies alone, fitted, on a transparent background,
+# without the view's cube, grid, origin and construction planes, mitcad#5612),
+# which tools/libraries/view_preview.py then makes the library's picture of.
+# The preview has a size and a fit of its own, so the window is not resized
+# and the view not fitted for it. Nothing is changed. ASCII only.
+expect-ever '^Open thumbnail-gridfinity-bin[.]mitcad: first frame ' 600
 wait-idle 600
-window-resize 900 760
-wait-idle
-key F6
-wait-idle
-sleep 800
-save-library-preview '${REVIEW_THUMBNAIL}'
+save-library-preview '${REVIEW_SHOTS}/thumbnail-gridfinity-bin-preview.png'
+
+mark
+open-file '${REVIEW_THUMBNAIL_DESIGNS}/thumbnail-gridfinity-baseplate.mitcad'
+wait-log '^Open thumbnail-gridfinity-baseplate[.]mitcad: first frame ' 120
+wait-idle 120
+expect-document-windows 2
+save-library-preview '${REVIEW_SHOTS}/thumbnail-gridfinity-baseplate-preview.png'
+
+mark
+open-file '${REVIEW_THUMBNAIL_DESIGNS}/thumbnail-gridfinity-drawer.mitcad'
+wait-log '^Open thumbnail-gridfinity-drawer[.]mitcad: first frame ' 120
+wait-idle 120
+expect-document-windows 3
+save-library-preview '${REVIEW_SHOTS}/thumbnail-gridfinity-drawer-preview.png'
+
+mark
+open-file '${REVIEW_THUMBNAIL_DESIGNS}/thumbnail-gridfinity-lidded-bin.mitcad'
+wait-log '^Open thumbnail-gridfinity-lidded-bin[.]mitcad: first frame ' 120
+wait-idle 120
+expect-document-windows 4
+save-library-preview '${REVIEW_SHOTS}/thumbnail-gridfinity-lidded-bin-preview.png'
 expect-never 'TestDriver: FAIL'

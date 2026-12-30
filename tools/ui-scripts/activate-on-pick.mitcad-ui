@@ -20,8 +20,7 @@
 #   4. Gear (a part placed by a pick, mitcad#1752) on the top face of
 #      Lid's block, Base active: Lid is activated as for Fillet, the panel
 #      says "Gear goes into Lid (now active)."; OK adds the gear in Lid.
-# Run by tools/ui-activate-on-pick-test.sh (Linux) and
-# tools/ui-windows-activate-on-pick-test.ps1 (Windows).
+# Run by tools/ui-activate-on-pick-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

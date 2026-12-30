@@ -10,6 +10,9 @@
 //! - An operation from before it (no `ramp_from_feed` in the file) goes
 //!   down at the plunge feed as it did, and saves as it was.
 //! - `cam_operation_auto` gives the worked value and where it comes from.
+//!
+//! And the entry itself (GitHub #2077): a shallow level is ramped into, and
+//! a cut too short for its ramp or helix is told in the notes.
 
 use serde_json::{Value, json};
 
@@ -297,5 +300,208 @@ fn an_operation_from_before_the_ramp_feedrate_ramps_at_the_plunge_feed() {
         saved["cam"]["setups"][0]["operations"][0]["cutting"]
             .get("ramp_from_feed")
             .is_none()
+    );
+}
+
+/// Where the cut is too short for the ramp or the helix the notes say that
+/// the tool goes straight down, with the place (GitHub #2077).
+#[test]
+fn a_cut_too_short_for_its_ramp_is_told_in_the_notes() {
+    let mut doc = pocketed();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [10, 10], "width": 6.5, "height": 6.5},
+        ]),
+    );
+    let small = json!([{"kind": "region", "sketch": "F4", "region": R}]);
+    let ramp = json!({"kind": "ramp", "angle": "3 deg"});
+    let inside = json!({"type": "contour", "side": "inside"});
+    let mut notes = |kind: &Value, extra: Value| -> Vec<Value> {
+        let id = add(&mut doc, operation("Ramped", kind.clone(), 1, extra));
+        let run = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let made = run["setups"][0]["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["id"] == json!(id))
+            .unwrap_or_else(|| panic!("{run}"));
+        assert!(made.get("error").is_none(), "{made}");
+        made["notes"].as_array().cloned().unwrap_or_default()
+    };
+    let told = |notes: &[Value]| {
+        notes
+            .iter()
+            .filter(|n| n.to_string().contains("too short there for a ramp"))
+            .count()
+    };
+    for kind in [&inside, &json!({"type": "pocket"})] {
+        for entry in [&ramp, &helix()["entry"]] {
+            let short = notes(kind, json!({"inputs": small, "entry": entry}));
+            assert_eq!(told(&short), 1, "{kind} {entry}: {short:?}");
+            assert!(short[0].to_string().contains("in 1 place"), "{short:?}");
+        }
+        let plunge = json!({"inputs": small, "entry": {"kind": "plunge"}});
+        assert_eq!(told(&notes(kind, plunge)), 0, "{kind}");
+    }
+    // Room enough; and the ramp down the contour, which takes no entry.
+    assert_eq!(told(&notes(&inside, json!({"entry": ramp}))), 0);
+    let down = json!({"entry": ramp, "contour_ramp": {"angle": "2 deg"}});
+    assert_eq!(told(&notes(&inside, down)), 0);
+}
+
+/// The operations that clear through the pocket's and the rest's cuts tell
+/// it too; not where the bigger tool cut the place already.
+#[test]
+fn a_rest_a_roughing_and_a_clearance_too_short_for_their_ramp_tell_it() {
+    let mut doc = pocketed();
+    let mill = |number: u32, shape: Value, diameter: f64| {
+        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
+            "number": number, "shape": shape, "diameter": diameter, "flute_length": 6, "length": 25,
+            "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}}})
+    };
+    let flat = json!({"kind": "flat"});
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [10, 10], "width": 6.5, "height": 6.5},
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [20, 10], "width": 5.2, "height": 5.2},
+            mill(3, flat.clone(), 10.0),
+            mill(4, flat, 6.2),
+            mill(5, json!({"kind": "engraver", "angle": 90, "tip_diameter": 0}), 6.0),
+        ]),
+    );
+    let area = |sketch: &str| json!([{"kind": "region", "sketch": sketch, "region": R}]);
+    let ramp = json!({"kind": "ramp", "angle": "3 deg"});
+    let carve = add(
+        &mut doc,
+        json!({"kind": {"type": "v_carve", "flat_depth": 0.1}, "tool": 5,
+               "inputs": area("F4"), "depths": {"top": 0}}),
+    );
+    let rest = |from_tool: u32| {
+        let kind = json!({"type": "rest", "from_tool": from_tool});
+        operation(
+            "Rest",
+            kind,
+            1,
+            json!({"inputs": area("F4"), "entry": ramp}),
+        )
+    };
+    let roughing = operation(
+        "Roughing",
+        json!({"type": "roughing_3d"}),
+        1,
+        json!({"inputs": area("F5"), "entry": ramp, "depths": {"bottom": -0.5}}),
+    );
+    let clearance = json!({"kind": {"type": "v_carve_clearance", "v_carve": carve}, "tool": 1,
+                           "entry": ramp});
+    for (op, told) in [
+        // The bigger tool never got into the hole.
+        (rest(3), true),
+        // It did: only the corners are left, the middle is cut.
+        (rest(4), false),
+        (roughing, true),
+        (clearance, true),
+    ] {
+        // (First, as a clearance comes before its V-Carve.)
+        let id = command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "index": 0, "operation": op}),
+        )["operation"]
+            .clone();
+        let run = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let made = &run["setups"][0]["operations"][0];
+        assert_eq!(made["id"], id, "{run}");
+        assert_eq!(made["state"], json!("up_to_date"), "{made}");
+        let notes = made["notes"].to_string();
+        let words =
+            "The tool goes straight down in 1 place: the cut is too short there for a ramp.";
+        assert_eq!(notes.contains(words), told, "{op}: {notes}");
+    }
+}
+
+/// GitHub #2077, as reported: a Contour round a 40 mm block, a 6 mm tool, two
+/// levels of 0.5 mm, a ramp of 5 degrees. Both levels were entered straight
+/// down, 14.2 mm3 gone at the first feed move.
+#[test]
+fn a_shallow_contour_is_ramped_into_at_both_levels() {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 40},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+            {"cmd": "cam_machine_put", "machine": {"id": "m", "machine": {
+                "name": "M", "controller": "grbl",
+                "travel": {"min": [-300, -300, -150], "max": [0, 0, 0]},
+                "spindle": {"min_rpm": 1000, "max_rpm": 13000, "nose_diameter": 19, "nose_length": 12},
+                "max_feed": 1200, "rapid_feed": 1200}, "tools": {"tools": []}}},
+            {"cmd": "cam_tool_put", "machine": "m", "tool": {
+                "number": 1, "name": "flat 6", "shape": {"kind": "flat"}, "diameter": 6,
+                "flute_length": 20, "length": 30, "flutes": 2,
+                "cutting": {"spindle_rpm": 10000, "feed": 1000, "plunge_feed": 300}}},
+            {"cmd": "cam_setup_add", "setup": {"machine": "m",
+                "stock": {"kind": "around_bodies", "side": 15, "top": 0, "bottom": 0}}},
+        ]),
+    );
+    let id = add(
+        &mut doc,
+        json!({"name": "ramp 5", "kind": {"type": "contour", "side": "outside"}, "tool": 1,
+               "inputs": [{"kind": "region", "sketch": "F1", "region": R}],
+               "depths": {"top": 0, "bottom": -1, "step_down": 0.5},
+               "entry": {"kind": "ramp", "angle": "5 deg"}}),
+    );
+    let run = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let made = &run["setups"][0]["operations"][0];
+    assert_eq!(made["state"], json!("up_to_date"), "{made}");
+    assert!(
+        !made["notes"].to_string().contains("straight down"),
+        "{made}"
+    );
+
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    let moves = paths["operations"][0]["toolpath"]["moves"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let to = |m: &Value| -> [f64; 3] { serde_json::from_value(m["to"].clone()).unwrap() };
+    let mut ramped = [false; 2];
+    for w in moves.windows(2) {
+        let (a, b) = (to(&w[0]), to(&w[1]));
+        if w[1]["kind"] == json!("rapid") || b[2] >= a[2] - 1e-9 {
+            continue;
+        }
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6 {
+            assert!(b[2] > -1e-9, "straight down from {a:?} to {b:?}");
+        } else {
+            for (done, z) in ramped.iter_mut().zip([-0.5, -1.0]) {
+                *done |= (b[2] - z).abs() < 1e-9;
+            }
+        }
+    }
+    assert_eq!(ramped, [true; 2]);
+
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = posted["text"].as_str().unwrap();
+    assert!(text.contains("G1 Z0 F300"), "{text}");
+    assert!(!text.lines().any(|l| l.starts_with("G1 Z-")), "{text}");
+
+    let first = moves
+        .iter()
+        .position(|m| m["kind"] != json!("rapid"))
+        .unwrap();
+    let cut = query(
+        &doc,
+        json!({"query": "cam_simulate", "setup": 1, "until": {"operation": id, "move": first}}),
+    );
+    assert!(
+        cut["removed"].as_f64().unwrap() < 1e-6,
+        "{}",
+        cut["removed"]
     );
 }

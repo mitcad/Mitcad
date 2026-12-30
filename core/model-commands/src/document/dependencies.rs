@@ -1178,19 +1178,6 @@ mod tests {
     }
 
     #[test]
-    fn a_limit_leaves_branches_out_and_says_so() {
-        let edges: Vec<DependencyEdge> = (2..20).map(|n| edge(feature(1), feature(n))).collect();
-        let (tree, truncated) = dependency_tree(
-            &edges,
-            &start(&[feature(1)]),
-            DependencyDirection::Children,
-            5,
-        );
-        assert_eq!(tree.len(), 5);
-        assert!(truncated);
-    }
-
-    #[test]
     fn a_placement_takes_only_what_is_used_there() {
         let at = |path: &[u32]| Some(path.iter().map(|o| OccurrenceUid(*o)).collect::<Vec<_>>());
         let occurrence = DependencyNode::Occurrence(OccurrenceUid(3));

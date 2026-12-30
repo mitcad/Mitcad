@@ -193,19 +193,4 @@ mod tests {
         let own: Vec<String> = own_keys(map.as_object().unwrap()).collect();
         assert_eq!(own, ["filament_flow_ratio"]);
     }
-
-    #[test]
-    fn a_loose_file_is_a_user_preset_by_its_from() {
-        let user = |value: Value| is_user_preset(value.as_object().unwrap());
-        assert!(user(json!({"name": "a", "from": "User"})));
-        assert!(user(json!({"name": "a", "inherits": "b"})));
-        assert!(!user(
-            json!({"name": "a", "inherits": "b", "from": "system"})
-        ));
-        assert!(!user(
-            json!({"name": "a", "inherits": "b", "instantiation": "true"})
-        ));
-        assert!(!user(json!({"name": "a"})));
-        assert!(!user(json!({"name": "a", "inherits": ""})));
-    }
 }

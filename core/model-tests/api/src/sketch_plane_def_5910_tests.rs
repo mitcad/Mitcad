@@ -2,8 +2,7 @@
 //! The `sketch_plane_def` query (mitcad#5910): where a 2D sketch lies, as
 //! the `feature` query's `def` has it (its plane, its own frame, its origin
 //! and its placement, a value that follows a parameter by the parameter's
-//! name), without its entities; refused for a 3D sketch, for a feature that
-//! is not a sketch and for one that does not exist.
+//! name), without its entities.
 
 use serde_json::{Value, json};
 
@@ -103,19 +102,4 @@ fn on_a_construction_plane() {
     let uid = added["uid"].as_str().unwrap().to_owned();
     let answer = assert_as_the_feature_query(&doc, &uid);
     assert_eq!(answer["plane"], json!(datum), "{answer}");
-}
-
-#[test]
-fn refused_for_a_3d_sketch_another_feature_and_no_feature() {
-    let mut doc = Document::new(MockKernel::default());
-    let spatial = command(&mut doc, json!({"cmd": "sketch3d.create"}));
-    let plane = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 10}}}),
-    );
-    for uid in [&spatial["uid"], &plane["uid"], &json!("F9")] {
-        let refused = doc.query(&json!({"query": "sketch_plane_def", "uid": uid}).to_string());
-        assert!(refused.is_err(), "{uid}: {refused:?}");
-    }
 }

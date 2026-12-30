@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A 3D mouse (mitcad#951) and its Lock Rotation (mitcad#1910): the steps
-# tools/ui-scripts/space-mouse.mitcad-ui shares with the Linux test and
-# app.ui-windows-space-mouse, in the Qt frontend (IOKit HID finds no
+# tools/ui-scripts/space-mouse.mitcad-ui shares with the Linux test,
+# in the Qt frontend (IOKit HID finds no
 # device in the VM; the test driver gives the input).
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-space-mouse

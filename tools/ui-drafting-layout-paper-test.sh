@@ -4,12 +4,10 @@
 # check-all sources: core/model-api/src/drafting_dxf.rs core/drafting/src/dxf
 # check-all sources: tools/ui-scripts/drafting-layout-paper.mitcad-ui tools/ui-scripts/drafting-layout-paper.json
 # A DXF layout's paper size (mitcad#5032) through the real UI, the shared
-# input script tools/ui-scripts/drafting-layout-paper.mitcad-ui (also run
-# by tools/ui-windows-drafting-layout-paper-test.ps1 and
-# tools/ui-macos-drafting-layout-paper-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-layout-paper.json) and a DXF
-# file with an A1 layout written here: the drawing read from it opens on
-# an A1 sheet with the layout's line where it lies.
+# input script tools/ui-scripts/drafting-layout-paper.mitcad-ui on the design
+# that mitcad-cli makes (tools/ui-scripts/drafting-layout-paper.json) and a DXF
+# file with an A1 layout written here: the drawing read from it opens on an A1
+# sheet with the layout's line where it lies.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-layout-paper-test.sh
@@ -19,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-layout-paper.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-layout-paper.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-layout-paper.json" --save "$work/drafting.mitcad" || exit 1
 # The layout Plan on A1 paper, a line on its paper space from 300,450 to

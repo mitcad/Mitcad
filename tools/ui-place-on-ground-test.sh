@@ -8,13 +8,12 @@
 # check-all sources: tools/ui-scripts/place-on-ground-bin.json
 # Place Component on the origin's XY plane (mitcad#2868) through the real UI, the
 # shared input script tools/ui-scripts/place-on-ground.mitcad-ui (also run
-# by tools/ui-windows-place-on-ground-test.ps1 and
-# tools/ui-macos-place-on-ground-test.sh), with a library of one synthetic
+# by tools/ui-macos-place-on-ground-test.sh), with a library of one synthetic
 # configurable bin made here (mitcad-cli) and fetched from a local git
-# repository, in an empty design: the card's options form shows every
-# value whole, the bin is previewed at the origin before a pick and
-# follows an option's change, a click where there is no geometry puts it
-# on the origin's XY plane, and Place places it there.
+# repository, in an empty design: the card's options form shows every value
+# whole, the bin is previewed at the origin before a pick and follows an
+# option's change, a click where there is no geometry puts it on the origin's
+# XY plane, and Place places it there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-place-on-ground-test.sh

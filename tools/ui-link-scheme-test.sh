@@ -21,7 +21,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-link-scheme.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-link-scheme.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 SCHEME=$WORK/scheme
 OTHER=$WORK/other/mitcad

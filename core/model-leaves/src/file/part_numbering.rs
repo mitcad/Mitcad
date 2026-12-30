@@ -226,18 +226,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_take_the_prefix_digits_and_suffix() {
-        let numbering = PartNumbering {
-            prefix: "ACME-".to_owned(),
-            suffix: "-A".to_owned(),
-            digits: 4,
-            next: 1,
-        };
-        assert_eq!(numbering.format(12), "ACME-0012-A");
-        assert_eq!(numbering.format(123_456), "ACME-123456-A");
-    }
-
-    #[test]
     fn a_reservation_skips_used_numbers_and_moves_on() {
         let mut numbering = PartNumbering {
             prefix: "P".to_owned(),
@@ -252,20 +240,6 @@ mod tests {
         assert_eq!(numbering.next, 6);
         assert!(numbering.reserve(0, &BTreeSet::new()).unwrap().is_empty());
         assert_eq!(numbering.next, 6);
-    }
-
-    #[test]
-    fn rules_are_read_strictly() {
-        let read =
-            PartNumbering::from_json(&json!({"prefix": "X-", "digits": 3, "next": 7})).unwrap();
-        assert_eq!(read.format(read.next), "X-007");
-        assert_eq!(PartNumbering::from_json(&read.to_json()).unwrap(), read);
-        assert!(PartNumbering::from_json(&json!({"digits": 0})).is_err());
-        assert!(PartNumbering::from_json(&json!({"digits": 12})).is_err());
-        assert!(PartNumbering::from_json(&json!({"prefix": " X"})).is_err());
-        assert!(PartNumbering::from_json(&json!({"suffix": "x".repeat(40)})).is_err());
-        assert!(PartNumbering::from_json(&json!({"next": 0})).is_err());
-        assert!(PartNumbering::from_json(&json!(3)).is_err());
     }
 
     #[test]

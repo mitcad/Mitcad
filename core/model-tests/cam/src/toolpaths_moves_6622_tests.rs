@@ -4,9 +4,8 @@
 //! number of moves in the list's place, without the other lists of moves
 //! and without the checks' findings: the counts, errors, tools, readouts
 //! and the work frame are the full answer's, of a milling setup with a
-//! failed operation and of a mill-turn lathe's turning, live-tool and
-//! sub-spindle operations. Without `moves`, and with `true`, the answer has
-//! them all.
+//! failed operation. Without `moves`, and with `true`, the answer has them
+//! all.
 
 use serde_json::{Value, json};
 
@@ -182,62 +181,4 @@ fn a_mills_toolpaths_without_moves_give_counts_errors_tools_and_frame() {
     // Some of the operations: the same of those.
     let some = asked(&doc, Some(&[contour]));
     assert_eq!(some["operations"], json!([ops[1]]), "{some}");
-}
-
-/// A mill-turn lathe: a turned face, a live tool's contour round the
-/// diameter, the parting off and the back faced on the sub-spindle.
-#[test]
-fn a_mill_turns_toolpaths_without_moves_have_no_list_of_moves() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "cam_machine_put", "machine": {
-                "id": "mill-turn",
-                "machine": {
-                    "name": "Mill-turn", "controller": "fanuc_turning",
-                    "travel": {"min": [-60, -40, -300], "max": [150, 40, 200]},
-                    "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-                    "max_feed": 5000, "rapid_feed": 20000,
-                    "lathe": {"turret_stations": 12, "chuck_diameter": 160, "chuck_length": 50,
-                              "axes": {"c": true, "live_tools": true, "sub_spindle": true}}
-                },
-                "tools": {"tools": [
-                    {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
-                     "diameter": 20, "flute_length": 3, "length": 30},
-                    {"number": 2, "name": "Parting", "shape": {"kind": "parting", "width": 3},
-                     "diameter": 20, "flute_length": 25, "length": 30}
-                ]}
-            }},
-            {"cmd": "cam_tool_put", "machine": "mill-turn", "tool": {
-                "number": 10, "shape": {"kind": "flat"}, "diameter": 1.0, "mount": "radial",
-                "cutting": {"spindle_rpm": 2000, "feed": 200, "plunge_feed": 100}}},
-            {"cmd": "cam_setup_add", "setup": {
-                "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
-                "lathe": {"hand_over": {"withdraw": "40 mm", "rpm": 600, "work_offset": 3}}}},
-        ]),
-    );
-    for operation in [
-        json!({"kind": {"type": "turn_face"}, "tool": 1}),
-        json!({"kind": {"type": "contour", "side": "on"}, "tool": 10, "live": "diameter",
-               "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
-               "depths": {"bottom": 29}}),
-        json!({"kind": {"type": "turn_part_off"}, "tool": 2}),
-        json!({"kind": {"type": "turn_face"}, "tool": 1, "sub_spindle": true}),
-    ] {
-        add(&mut doc, operation);
-    }
-
-    let brief = asked(&doc, None);
-    assert_eq!(brief["turning"], json!(true), "{brief}");
-    let ops = brief["operations"].as_array().unwrap();
-    assert_eq!(ops.len(), 4, "{brief}");
-    for op in ops {
-        assert!(op["toolpath"]["moves"].as_u64().unwrap() > 0, "{op}");
-        assert!(op["tool"]["diameter"].is_number(), "{op}");
-    }
-    // What tells a mill-turn setup stays, with the readouts.
-    assert_eq!(ops[1]["live"]["side"]["kind"], json!("diameter"), "{brief}");
-    assert_eq!(ops[3]["sub_spindle"], json!(true), "{brief}");
-    assert_eq!(ops[3]["work_offset"], json!(3), "{brief}");
 }

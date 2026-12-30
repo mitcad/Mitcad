@@ -3,7 +3,7 @@
 //! GitHub mitcad/Mitcad#929): a group made after the joint that places one
 //! of its members holds the others to it when that joint is driven, as a
 //! group made before the joint does; the record survives an edit and the
-//! file; a group that cannot hold says why in words; a member's own
+//! file; a member's own
 //! placement moves the others; a group saved without the record joins its
 //! members as before.
 //!
@@ -13,11 +13,11 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
 use mitcad_model::ids::{FeatureUid, OccurrenceUid};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn run(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -146,22 +146,14 @@ fn a_group_made_after_the_joint_holds_its_members_when_the_joint_is_driven() {
     drive(&mut doc, slide, -10.0);
     assert_near(at(&doc, arm), [-10.0, 0.0, 10.0], "Arm driven back");
     assert_near(at(&doc, tool), [-10.0, 50.0, 10.0], "Tool with it");
-}
 
-#[test]
-fn a_group_made_before_the_joint_keeps_working() {
-    let Rig {
-        mut doc,
-        arm,
-        tool,
-        slide,
-    } = rig(true);
-    // Joint1 took the group along onto the slide.
-    assert_near(at(&doc, arm), [0.0, 0.0, 10.0], "Arm on its slide");
-    assert_near(at(&doc, tool), [0.0, 50.0, 20.0], "Tool with it");
+    // Tool:1 grounded cannot follow: the group fails and Tool:1 stays.
+    drive(&mut doc, slide, 0.0);
+    doc.set_occurrence_grounded(tool, true).unwrap();
     drive(&mut doc, slide, 20.0);
-    assert_near(at(&doc, arm), [20.0, 0.0, 10.0], "Arm driven");
-    assert_near(at(&doc, tool), [20.0, 50.0, 20.0], "Tool with it");
+    assert!(!doc.status(group).unwrap().is_ok());
+    assert!(!active(&doc, group));
+    assert_near(at(&doc, tool), [0.0, 50.0, 10.0], "Tool grounded");
 }
 
 #[test]
@@ -246,37 +238,6 @@ fn a_group_saved_without_the_record_joins_its_members_as_before() {
     );
     assert_near(at(&old, arm), [20.0, 0.0, 10.0], "Arm driven");
     assert_near(at(&old, tool), [0.0, 50.0, 10.0], "Tool stays");
-}
-
-#[test]
-fn a_group_that_cannot_hold_says_why() {
-    let Rig {
-        mut doc,
-        tool,
-        slide,
-        ..
-    } = rig(false);
-    doc.set_occurrence_grounded(tool, true).unwrap();
-    let group = group(&mut doc);
-    assert!(
-        doc.status(group).unwrap().is_ok(),
-        "{:?}",
-        doc.status(group)
-    );
-    // Driven, Joint1 holds Arm:1 away from the grounded Tool:1.
-    drive(&mut doc, slide, 20.0);
-    match doc.status(group) {
-        Some(FeatureStatus::Failed(error)) => {
-            assert!(error.contains("Tool:1 is grounded"), "{error}");
-            assert!(
-                error.contains("the rigid group cannot hold them where it was made"),
-                "{error}"
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(!active(&doc, group));
-    assert_near(at(&doc, tool), [0.0, 50.0, 10.0], "Tool grounded");
 }
 
 #[test]

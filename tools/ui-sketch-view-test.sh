@@ -738,7 +738,10 @@ centred_round() {
   done
 }
 
-centred_round "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  centred_round "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   centred_round "Docked" --chrome=docked
 fi

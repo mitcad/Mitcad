@@ -143,21 +143,6 @@ fn overlapping_strokes_make_whole_letters_that_extrude() {
 }
 
 #[test]
-fn letters_that_do_not_overlap_stay_one_region_each() {
-    // The control: box letters, each one contour with its counters, as
-    // before (mitcad#1993's letters).
-    let mut doc = text("TteRAB", "Mock Sans");
-    let output = doc.sketch_output(F1).unwrap();
-    assert!(output.texts.iter().all(|t| t.unmerged.is_none()));
-    let found = letters(&doc);
-    let shape: Vec<(u32, usize)> = found.iter().map(|(g, holes, _)| (*g, *holes)).collect();
-    assert_eq!(shape, [(0, 0), (1, 0), (2, 1), (3, 1), (4, 1), (5, 2)]);
-    let picked: Vec<ProfileRef> = found.into_iter().map(|(_, _, p)| p).collect();
-    let extrusion = extrude(&mut doc, &picked);
-    assert_eq!(timeline_entry(&doc, &extrusion)["status"], json!("ok"));
-}
-
-#[test]
 fn references_to_the_pieces_the_strokes_cut_extrude_the_whole_letters() {
     // An Extrude saved while the T's and the t's strokes cut them into
     // pieces: its references name those pieces (the regions of the

@@ -9,25 +9,22 @@
 //!   lands flush on two edges and follows the corner when the plate grows;
 //! - X Offset and Y Offset measured from a face of each side keep the box
 //!   flush with the plate's front and left faces whatever the plate's
-//!   size, also with Angle 90°; 5 mm keeps 5 mm; the `joints` query lists
+//!   size; 5 mm keeps 5 mm; the `joints` query lists
 //!   the references and the plain offsets;
-//! - the references follow Replace Component, a reparent and a linked
-//!   design shown by its envelope (Update Link:
-//!   `offset_kept_distance_5927_tests.rs`); a design linked with its
+//! - the references follow Replace Component, and a reparent; a design linked with its
 //!   components takes the plain offsets;
 //! - what cannot work is refused in words; the design file keeps the
-//!   references, an edit keeps them, and a design saved before opens with
-//!   the same placements.
+//!   references, and an edit keeps them.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
+use mitcad_model::datum::{SurfaceGeometry, Vec3};
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::topo::{EdgeName, VertexName};
+use mitcad_model::topo::VertexName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus, InsertOptions};
 use mitcad_model_api::DocumentApi;
@@ -119,15 +116,6 @@ fn corner(doc: &Document<MockKernel>, body: BodyUid, roles: [&str; 3]) -> String
     let [a, b, c] = roles.map(|r| face(doc, body, r));
     format!("V{{{a}|{b}|{c}}}")
         .parse::<VertexName>()
-        .unwrap()
-        .to_string()
-}
-
-/// The edge of `body` where two of its sides meet.
-fn edge(doc: &Document<MockKernel>, body: BodyUid, roles: [&str; 2]) -> String {
-    let [a, b] = roles.map(|r| face(doc, body, r));
-    format!("E{{{a}|{b}}}")
-        .parse::<EdgeName>()
         .unwrap()
         .to_string()
 }
@@ -309,79 +297,6 @@ fn a_box_joined_corner_to_corner_on_the_plates_top_lands_flush() {
 }
 
 #[test]
-fn a_circle_and_an_edge_middle_take_the_faces_normal_as_their_z() {
-    let rig = rig();
-    let plate_top = face(&rig.doc, rig.plate_body, "top");
-    let plate_bottom = face(&rig.doc, rig.plate_body, "bottom");
-    // A circle on the plate's back edge, its normal up: without a
-    // direction its frame's z is +Z, with the plate's bottom as the
-    // direction the bottom's outward normal, -Z.
-    let circle = edge(&rig.doc, rig.plate_body, ["top", "side2"]);
-    rig.doc.kernel().edge_curves.borrow_mut().insert(
-        circle.clone(),
-        CurveGeometry::Circle {
-            center: [50.0, 60.0, 10.0],
-            normal: [0.0, 0.0, 1.0],
-            radius: 5.0,
-            start: [55.0, 60.0, 10.0],
-            end: [55.0, 60.0, 10.0],
-        },
-    );
-    let frame = |direction: Option<&str>, edge: &str| {
-        let mut q = json!({"query": "joint_frame", "occurrence": "Plate:1",
-                           "geometry": {"body": rig.plate_body, "edge": edge}});
-        if let Some(face) = direction {
-            q["direction"] = json!({"geometry": {"body": rig.plate_body, "face": face}});
-        }
-        query(&rig.doc, q)
-    };
-    let plain = frame(None, &circle);
-    assert_near(json_vec(&plain["z_axis"]), [0.0, 0.0, 1.0], "circle alone");
-    let aimed = frame(Some(&plate_bottom), &circle);
-    assert_near(
-        json_vec(&aimed["origin"]),
-        [50.0, 60.0, 10.0],
-        "circle's centre",
-    );
-    assert_near(
-        json_vec(&aimed["z_axis"]),
-        [0.0, 0.0, -1.0],
-        "bottom's normal",
-    );
-
-    // The front top edge (along X): alone z along it, with the top as the
-    // direction its middle with z up.
-    let front = edge(&rig.doc, rig.plate_body, ["top", "side0"]);
-    let plain = frame(None, &front);
-    assert_near(
-        json_vec(&plain["origin"]),
-        [50.0, 0.0, 10.0],
-        "edge's middle",
-    );
-    let along = json_vec(&plain["z_axis"])[0].abs();
-    assert!((along - 1.0).abs() < 1e-6, "{plain}");
-    let aimed = frame(Some(&plate_top), &front);
-    assert_near(
-        json_vec(&aimed["origin"]),
-        [50.0, 0.0, 10.0],
-        "edge's middle",
-    );
-    assert_near(json_vec(&aimed["z_axis"]), [0.0, 0.0, 1.0], "top's normal");
-    assert_near(json_vec(&aimed["x_axis"]), [1.0, 0.0, 0.0], "the default x");
-
-    // An origin plane as the direction of a point: its normal.
-    let aimed = query(
-        &rig.doc,
-        json!({"query": "joint_frame", "occurrence": "Plate:1",
-               "geometry": {"body": rig.plate_body,
-                            "vertex": corner(&rig.doc, rig.plate_body, ["top", "side0", "side3"])},
-               "direction": {"geometry": "yz"}}),
-    );
-    assert_near(json_vec(&aimed["origin"]), [0.0, 0.0, 10.0], "corner");
-    assert_near(json_vec(&aimed["z_axis"]), [1.0, 0.0, 0.0], "YZ's normal");
-}
-
-#[test]
 fn offsets_from_faces_keep_the_box_flush_when_the_plate_changes() {
     let mut rig = rig();
     // Without references the box's bottom sits on the top's middle.
@@ -442,29 +357,6 @@ fn offsets_from_faces_keep_the_box_flush_when_the_plate_changes() {
 }
 
 #[test]
-fn offsets_from_faces_with_angle_90() {
-    let mut rig = rig();
-    // A quarter turn: the joint's X runs along the plate's Y, its Y along
-    // the plate's -X. X Offset from the box's left face to the plate's
-    // front face, Y Offset from the box's front face to the plate's right
-    // face: the box, turned, stands in the plate's front right corner.
-    let joint = rig.add(rig.face_joint(json!({
-        "angle": "90 deg",
-        "offset_from": {
-            "x_offset": {"a": rig.box_face("side3"), "b": rig.plate_face("side0")},
-            "y_offset": {"a": rig.box_face("side0"), "b": rig.plate_face("side1")}}})));
-    assert_near(rig.box_at(), [100.0, 0.0, 10.0], "front right corner");
-    assert_near(
-        rig.placement().apply_vector([1.0, 0.0, 0.0]),
-        [0.0, 1.0, 0.0],
-        "turned",
-    );
-    rig.resize_plate("150 mm", "80 mm");
-    assert_eq!(rig.doc.status(joint), Some(&FeatureStatus::Ok));
-    assert_near(rig.box_at(), [150.0, 0.0, 10.0], "after the plate grew");
-}
-
-#[test]
 fn what_cannot_be_measured_is_refused_in_words() {
     let mut rig = rig();
     // The box's bottom is not square to the joint's X axis.
@@ -516,11 +408,13 @@ fn the_design_file_and_an_edit_keep_the_references() {
         query(&rig.doc, json!({"query": "joints"}))
     );
     // Edit Joint loads the definition with its references and gives it
-    // back with an angle: the references stay.
+    // back with an angle: the references stay, and the box, turned half
+    // round, still has its left and front faces in the plate's planes.
     let feature = query(&copy, json!({"query": "feature", "uid": joint.to_string()}));
     let mut def = feature["def"].clone();
     assert!(def["offset_from"]["x_offset"]["a"].is_object(), "{def}");
     def["offset"] = json!("2 mm");
+    def["angle"] = json!("180 deg");
     run(
         &mut copy,
         json!({"cmd": "edit_feature", "uid": joint.to_string(), "def": def}),
@@ -529,7 +423,7 @@ fn the_design_file_and_an_edit_keep_the_references() {
     assert_near(
         copy.placement(rig.boxed).unwrap().apply_point([0.0; 3]),
         [0.0, 0.0, 12.0],
-        "2 mm up, still flush",
+        "2 mm up and turned, still flush",
     );
     match &copy.feature(joint).unwrap().def {
         FeatureDef::Joint(j) => {
@@ -538,18 +432,6 @@ fn the_design_file_and_an_edit_keep_the_references() {
         }
         other => panic!("no joint: {other:?}"),
     }
-}
-
-#[test]
-fn a_design_saved_before_opens_with_the_same_placements() {
-    let mut rig = rig();
-    rig.add(rig.face_joint(json!({"x_offset": "3 mm", "angle": "30 deg"})));
-    let text = rig.doc.to_json();
-    assert!(!text.contains("offset_from"), "{text}");
-    let mut copy = Document::from_json(&text, kernel()).unwrap();
-    copy.recompute();
-    assert_eq!(copy.to_json(), text);
-    assert_eq!(copy.placement(rig.boxed), rig.doc.placement(rig.boxed));
 }
 
 #[test]

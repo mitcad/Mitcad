@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Airflow studies in the Simulate workspace (mitcad#6076; app/COMMANDS.md
 // "The Simulate workspace: External Flow"; core/model-api/src/reference/simulation.md
-// "Simulation studies: airflow"), on the flow studies' shared base
+// "Simulation: airflow"), on the flow studies' shared base
 // (FlowStudyPanels.hpp):
 //
 // - Incoming Flow: where the fluid goes to (along an axis, onto a picked face, along a

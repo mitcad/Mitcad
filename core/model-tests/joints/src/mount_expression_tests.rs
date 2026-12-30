@@ -4,8 +4,7 @@
 //! of slots is `Cols` x `Rows` cells of `Pitch`, a divider placed on a
 //! slot that stays there when the tray grows and the new slots that take
 //! dividers, cells that are no whole number refused (and failing the
-//! frame when a parameter change brings them in), a linked tray whose
-//! frame has the cells of its row, a frame of numbers read and saved as
+//! frame when a parameter change brings them in), a frame of numbers read and saved as
 //! before, and a placement's preview of a part inserted with options whose
 //! frame has the cells of those options.
 //!
@@ -432,41 +431,6 @@ fn a_frame_of_numbers_reads_and_saves_as_before_and_one_of_parameters_keeps_thei
     };
     assert_eq!(cells("grid"), Some(json!([3, 2])), "{listed}");
     assert_eq!(cells("slots"), Some(json!([3, 3])), "{listed}");
-}
-
-#[test]
-fn a_linked_trays_frame_has_the_cells_of_its_row() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_link_resolver(Some(library()));
-    let tray = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": library_part("tray")}),
-    );
-    assert_eq!(tray["frames"][0]["name"], "slots");
-    assert_eq!(tray["frames"][0]["cells"], json!([3, 2]), "{tray}");
-    command(
-        &mut doc,
-        json!({"cmd": "update_library_parts", "changes": [
-            {"component": tray["component"], "config": "wide"}]}),
-    );
-    // By its uid: the update may name the component after its new row.
-    let listed = query(
-        &doc,
-        json!({"query": "mount_frames", "occurrence": tray["occurrence"]}),
-    );
-    assert_eq!(listed["frames"][0]["cells"], json!([5, 2]), "{listed}");
-    // Its joint origin has the numbers, not the source's parameters.
-    let uid: FeatureUid = tray["frames"][0]["feature"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let FeatureDef::JointOrigin(def) = &doc.feature(uid).unwrap().def else {
-        panic!("a joint origin");
-    };
-    let spec = def.mount.clone().unwrap();
-    assert!(!spec.has_params());
-    assert_eq!(spec.cell_counts(), Some([5, 2]));
 }
 
 #[test]

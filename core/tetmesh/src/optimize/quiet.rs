@@ -129,8 +129,10 @@ pub(super) fn together(mesh: &VolumeMesh, elements: &[usize]) -> u64 {
 /// Each node's elements' signatures together (by corner; 0 without any).
 fn signatures(mesh: &VolumeMesh) -> Vec<u64> {
     let mut round = vec![0u64; mesh.nodes.len()];
-    for (e, element) in mesh.elements.iter().enumerate() {
-        let own = signature(mesh, e);
+    let all = fieldcraft_parallel::map_grained(mesh.elements.len(), super::FORMS_GRAIN, |e| {
+        signature(mesh, e)
+    });
+    for (element, own) in mesh.elements.iter().zip(all) {
         for &n in &element[..4] {
             round[n] = round[n].wrapping_add(own);
         }

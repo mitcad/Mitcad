@@ -12,9 +12,7 @@
 #      the preview again; Cancel.
 #   5. A curve over two faces (mitcad#4640): the front side, then the top
 #      twice; OK adds CurveOnFace2 from the front over the edge.
-# Run by tools/ui-curve-on-face-test.sh (Linux),
-# tools/ui-windows-curve-on-face-test.ps1 (Windows) and
-# tools/ui-macos-curve-on-face-test.sh (macOS).
+# Run by tools/ui-curve-on-face-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

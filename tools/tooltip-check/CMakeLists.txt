@@ -5,7 +5,9 @@
 # into one (mitcad#7256).
 add_executable(mitcad-check-tooltips check-tooltips.cpp)
 mitcad_utf8_code_page(mitcad-check-tooltips)
-target_link_libraries(mitcad-check-tooltips PRIVATE mitcad_warnings)
+# It reads a dozen files at a time (mitcad#7692).
+find_package(Threads REQUIRED)
+target_link_libraries(mitcad-check-tooltips PRIVATE mitcad_warnings Threads::Threads)
 # Optimized in a Debug build too: it reads every source of the app, and the light checks run the
 # same program (unoptimized the four text checkers took up to 107 s each).
 target_compile_options(mitcad-check-tooltips PRIVATE

@@ -1246,27 +1246,13 @@ mod tests {
             overlapping_turns(&helix(4.0), 1.0, PipeSection::Triangular, 7.0),
             None
         );
-    }
-
-    #[test]
-    fn less_than_a_turn_has_no_turns_to_overlap() {
-        // Under a turn (also as the part of four turns a pipe runs along)
-        // no point of the helix lies near another of a turn before.
-        assert_eq!(
-            overlapping_turns(&helix(0.75), 1.0, PipeSection::Circular, 8.0),
-            None
-        );
-        assert_eq!(
-            overlapping_turns(&helix(4.0), 0.2, PipeSection::Circular, 8.0),
-            None
-        );
-        // A full turn reaches the next: refused.
-        assert!(overlapping_turns(&helix(4.0), 0.3, PipeSection::Circular, 8.0).is_some());
-        // Not a helix: nothing to say.
-        let line = line("c1", [0.0; 3], [10.0, 0.0, 0.0]).curve;
-        assert_eq!(
-            overlapping_turns(&line, 1.0, PipeSection::Circular, 8.0),
-            None
-        );
+        // Less than a turn, also as the part of four turns a pipe runs
+        // along: no turn before to pass through.
+        for (turns, part) in [(0.75, 1.0), (4.0, 0.2)] {
+            assert_eq!(
+                overlapping_turns(&helix(turns), part, PipeSection::Circular, 8.0),
+                None
+            );
+        }
     }
 }

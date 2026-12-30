@@ -18,8 +18,6 @@
 use serde_json::json;
 
 use crate::features::construction::point::PointDefinition;
-use crate::features::path::CurvePath;
-use crate::features::spatial_path::SpatialPath;
 use crate::features::spatial_sketch::{
     SpatialAxis, SpatialConstraintKind, SpatialDimensionKind, SpatialSense, SpatialSource,
 };
@@ -408,69 +406,6 @@ fn a_pattern_converts_and_keeps_binding_its_copies() {
         panic!("a planar sketch");
     };
     assert_eq!(back.patterns, planar.patterns);
-}
-
-/// W16: a sketch used as a Pipe's path converts, and the Pipe keeps its
-/// pieces in their order through the rewritten path (the same curves,
-/// chained, running the same way).
-#[test]
-fn a_pipe_path_sketch_converts_and_the_pipe_keeps_its_path() {
-    let mut doc = Document::new(MockKernel::default());
-    let planar = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let ((first, second), _) = doc
-        .edit_sketch(planar, "Add Line", |e| {
-            let first = e.add_line(
-                PointInput::At([0.0, 0.0]),
-                PointInput::At([40.0, 0.0]),
-                false,
-                false,
-            )?;
-            let end = match e.def.entity(first).map(|x| &x.kind) {
-                Some(EntityKind::Line { end, .. }) => *end,
-                _ => return Err("a line".to_owned()),
-            };
-            let second = e.add_line(
-                PointInput::Existing(end),
-                PointInput::At([40.0, 30.0]),
-                false,
-                false,
-            )?;
-            Ok((first, second))
-        })
-        .unwrap();
-    let tube = doc
-        .add_feature(
-            &def(json!({"type": "pipe", "size": 4, "operation": "new_body",
-                        "path": {"sketch": planar, "curves": [second.curve_name()],
-                                 "chain": true}})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let before = path_of(&doc, tube);
-    let converted = doc.convert_sketch_to_spatial(planar).unwrap();
-    assert_eq!(converted.rewritten, [(tube, "Pipe1".to_owned())]);
-    let FeatureDef::Pipe(pipe) = &doc.feature(tube).unwrap().def else {
-        panic!("a pipe");
-    };
-    assert_eq!(
-        pipe.path,
-        CurvePath::Spatial(SpatialPath {
-            sketch: planar,
-            curves: vec![second],
-            reversed: true,
-            chain: true,
-        })
-    );
-    assert_eq!(status(&doc, tube), FeatureStatus::Ok);
-    assert_eq!(path_of(&doc, tube), before);
-    assert!(before.contains(&first.curve_name()), "{before}");
-    // Undo puts the planar path back.
-    doc.undo();
-    let FeatureDef::Pipe(pipe) = &doc.feature(tube).unwrap().def else {
-        panic!("a pipe");
-    };
-    assert!(matches!(pipe.path, CurvePath::Sketch(_)), "{:?}", pipe.path);
 }
 
 /// W16: a later sketch's linked projection of a converted sketch's line

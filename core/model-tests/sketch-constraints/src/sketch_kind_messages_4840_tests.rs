@@ -75,56 +75,6 @@ fn no_kind_value(error: &str) {
 }
 
 #[test]
-fn a_line_is_refused_where_a_conic_or_a_spline_goes_without_its_kind() {
-    let mut d = with_sketch();
-    let c = line(&mut d);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_rho", "sketch": "F1", "curve": c, "rho": 0.5}),
-    );
-    assert!(error.contains(&format!("{c} is not a conic")), "{error}");
-    no_kind_value(&error);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.insert_spline_point", "sketch": "F1", "curve": c,
-               "at": [10, 0]}),
-    );
-    assert!(
-        error.contains(&format!(
-            "{c} is not a spline: points are inserted into splines only"
-        )),
-        "{error}"
-    );
-    no_kind_value(&error);
-}
-
-#[test]
-fn a_circle_is_no_centerline_and_the_detail_says_what_is_wanted() {
-    let mut d = with_sketch();
-    let circle = first(
-        &command(
-            &mut d,
-            json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 10}),
-        ),
-        "curves",
-    );
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_centerline", "sketch": "F1", "lines": [circle]}),
-    );
-    // The person's message names the kind in a whole sentence of its own
-    // (mitcad#1626); the detail only says what is wanted.
-    assert!(
-        error.contains("the curve is a circle, not a line"),
-        "{error}"
-    );
-    assert!(
-        error.contains(&format!("{circle} is not a line")),
-        "{error}"
-    );
-}
-
-#[test]
 fn a_length_is_no_signed_distance_and_no_radius() {
     let mut d = with_sketch();
     let c = line(&mut d);

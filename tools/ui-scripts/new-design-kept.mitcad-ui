@@ -11,8 +11,7 @@
 #   4. The default units for new designs changed: it starts again in inches
 #      and is kept all the same when open-c is opened.
 #   5. Open in the current window on: open-d takes its place.
-# Run by tools/ui-new-design-kept-test.sh (Linux) and
-# tools/ui-windows-new-design-kept-test.ps1 (Windows), Floating and Docked.
+# Run by tools/ui-new-design-kept-test.sh (Linux), Floating and Docked.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 expect-ever '^Quick access file[.]new_design at ' 30

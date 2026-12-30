@@ -14,9 +14,7 @@
 #      rail's end B (its slide at 380); the rail stays at its Offset.
 #   4. Placement of the carriage reads its Min and Max (the defaults, 20 and
 #      380); Max 300 mm and Offset 100 mm, then a drag up stops it at 300.
-# Run by tools/ui-build-drag-travel-test.sh (Linux),
-# tools/ui-windows-build-drag-travel-test.ps1 (Windows) and
-# tools/ui-macos-build-drag-travel-test.sh (macOS).
+# Run by tools/ui-build-drag-travel-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

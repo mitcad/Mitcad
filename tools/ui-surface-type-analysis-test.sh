@@ -7,16 +7,14 @@
 # check-all sources: geometry/src/surface_type.cpp core/cpp/bridge/surface_types.cpp
 # check-all sources: tools/ui-scripts/surface-type-analysis.mitcad-ui tools/ui-scripts/surface-type-analysis.json tools/cli
 # Surface Type Analysis (mitcad#5960) through the real UI, the shared input
-# script tools/ui-scripts/surface-type-analysis.mitcad-ui (also run by
-# tools/ui-windows-surface-type-analysis-test.ps1 and
-# tools/ui-macos-surface-type-analysis-test.sh) on the five primitives
-# mitcad-cli makes of tools/ui-scripts/surface-type-analysis.json. Inspect >
-# Surface Type Analysis gives each body's classes and the total (10 planar
-# faces, one each cylindrical, conical, spherical and toroidal); OK keeps it
-# as SurfaceType1, which is hidden, shown, edited, saved (checked in the
-# file here), deleted and undone. The view's picture stays in the work
-# folder (build/ui-surface-type-analysis, overwritten by the next run; it
-# is copied to the path given).
+# script tools/ui-scripts/surface-type-analysis.mitcad-ui on the five
+# primitives mitcad-cli makes of tools/ui-scripts/surface-type-analysis.json.
+# Inspect > Surface Type Analysis gives each body's classes and the total (10
+# planar faces, one each cylindrical, conical, spherical and toroidal); OK
+# keeps it as SurfaceType1, which is hidden, shown, edited, saved (checked in
+# the file here), deleted and undone. The view's picture stays in the work
+# folder (build/ui-surface-type-analysis, overwritten by the next run; it is
+# copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-type-analysis-test.sh [screenshot.png]
@@ -26,6 +24,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-surface-type-analysis
 mkdir -p "$work"
 ui_clear_design_locks "$work"

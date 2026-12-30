@@ -44,6 +44,11 @@ DocumentSession::RefreshReads MainWindow::rollReads(const QString& command) {
   for (auto face = m_profileFaces.cbegin(); face != m_profileFaces.cend(); ++face) {
     roll->reads.keptFaces.insert(face.key(), face->hash);
   }
+  for (auto face = m_profileFacesAside.cbegin(); face != m_profileFacesAside.cend(); ++face) {
+    if (!m_profileFaces.contains(face.key())) {
+      roll->reads.keptFaces.insert(face.key(), face->hash); // an edit's sketch shown again (mitcad#6402)
+    }
+  }
   m_rollRefresh = roll;
   DocumentSession::RefreshReads reads;
   reads.besideMeshing = [roll](const Document& document, const QueryAnswer& profiles) {

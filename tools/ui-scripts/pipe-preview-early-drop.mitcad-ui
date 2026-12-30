@@ -15,8 +15,7 @@
 # seconds drops the preview at once (pipe-preview-drop.mitcad-ui); a
 # preview that ends within the two seconds is kept
 # (fillet-wheel-busy.mitcad-ui, mitcad#1407).
-# Run by tools/ui-pipe-preview-early-drop-test.sh (Linux) and
-# tools/ui-windows-pipe-preview-early-drop-test.ps1 (Windows).
+# Run by tools/ui-pipe-preview-early-drop-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

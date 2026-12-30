@@ -720,7 +720,7 @@ def placed(placement, p):
 def stage_extrude(design, contours, text, place, floor_names):
     """The floor's boundary: one closed loop per outline, the y's on the
     font's outline."""
-    edges = design.query({"query": "edges", "body": BODY, "geometry": True})
+    edges = design.query({"query": "edges", "body": BODY, "geometry": True, "most": 100000})
     if isinstance(edges, dict):
         edges = edges.get("edges", [])
     floor_edges = []

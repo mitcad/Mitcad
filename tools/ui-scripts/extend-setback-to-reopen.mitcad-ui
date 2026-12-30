@@ -7,8 +7,7 @@
 # Escape, depth -16 moves the block's top to z = -6 and the wall follows it
 # (840 mm2); saved again (extend-setback-to-reopen-check.json checks it).
 # Run after extend-setback-to.mitcad-ui by tools/ui-extend-setback-to-test.sh
-# (Linux), tools/ui-windows-extend-setback-to-test.ps1 (Windows) and
-# tools/ui-macos-extend-setback-to-test.sh (macOS).
+# (Linux).
 expect-ever 'View area' 60
 wait-idle 60
 command view.fit

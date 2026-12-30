@@ -47,7 +47,6 @@ lines, chart and first picture); the model's *Rubber in nonlinear studies* in
   squeeze: …`, `Panel Results table squeeze: …`, `Panel Results decimal axis
   squeeze: Movement (mm) x <x>, <n> of <n> lines; Force (N) x <x>, …` (one x
   where the column's numbers share it).
-- **Tests:** `tools/ui-simulate-rubber-test.sh` (Linux),
-  `app.ui-windows-simulate-rubber`, `app.ui-macos-simulate-rubber`, in the
-  Floating and the Docked layout on `tools/ui-scripts/simulate-rubber.json`;
+- **Tests:** `tools/ui-simulate-rubber-test.sh` (Linux), in the Floating and
+  the Docked layout on `tools/ui-scripts/simulate-rubber.json`;
   `rubberLawTests` in `app.unit`.

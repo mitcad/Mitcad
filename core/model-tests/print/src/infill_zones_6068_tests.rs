@@ -22,7 +22,6 @@ use mitcad_fea::topology::infill::{
     InfillResults, InfillTrial, InfillZone, OUTSIDE, SHELL, TrialOutcome, UniformInfill,
 };
 use mitcad_fea::{Mesh, Method, StaticResult, StaticSolution, SymTensor, Tet10};
-use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, ModelError, RecomputeMonitor, SimulationResults};
 use mitcad_model_api::DocumentApi;
@@ -77,7 +76,7 @@ fn block() -> Document<MockKernel> {
 }
 
 /// A closed box as a zone of a feature's definition.
-fn zone(density: f64, low: [f64; 3], high: [f64; 3]) -> Value {
+pub(super) fn zone(density: f64, low: [f64; 3], high: [f64; 3]) -> Value {
     let vertices: Vec<[f64; 3]> = (0..8)
         .map(|i| std::array::from_fn(|d| if (i >> d) & 1 == 1 { high[d] } else { low[d] }))
         .collect();
@@ -715,18 +714,26 @@ fn use_in_print_settings_is_one_step_and_keeps_the_results() {
     assert_eq!(study["print"]["wall_loops"], Value::Null);
 }
 
-/// Zones the feature refuses are found when the print settings are set:
-/// those go back, and Redo offers the user's step (mitcad#6778).
+/// One zone that fills the interior, its share a rounding over the whole as
+/// kept results can have it, is taken as the whole (mitcad#7197).
 #[test]
-fn use_in_print_settings_that_fails_leaves_redo() {
+fn one_zone_of_the_whole_interior_is_used() {
     let mut found = optimised();
-    found.zones[1].density = 1.2;
+    found.zones.truncate(1);
+    found.zones[0].share = 1.0 + f64::EPSILON;
+    for level in &mut found.level {
+        if *level == 1 {
+            *level = 0;
+        }
+    }
     let mut doc = solved_with(found);
-    undo_a_step(&mut doc);
-    let error = fails_and_leaves_redo(&mut doc, |doc| {
-        doc.command(&json!({"cmd": "use_simulation_infill", "name": "Print"}).to_string())
-    });
-    assert!(error.contains("infill density must be from 0"), "{error}");
+    let used = command(
+        &mut doc,
+        json!({"cmd": "use_simulation_infill", "name": "Print"}),
+    );
+    let zones = used["zones"].as_array().unwrap();
+    assert_eq!(zones.len(), 1, "{used}");
+    assert_eq!(zones[0]["share"], 1.0, "{used}");
 }
 
 /// Cancelled while its zones are built, after the print settings were set

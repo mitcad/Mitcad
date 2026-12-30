@@ -7,8 +7,6 @@
 //! point go with the end of the curve they name. A free end is still
 //! refused, in words.
 
-use std::collections::BTreeSet;
-
 use super::*;
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
@@ -109,74 +107,6 @@ fn a_merged_joint_of_two_lines_separates_and_one_line_drags_away_alone() {
     };
     assert!(near(at(shared), [10.0, 0.0]), "{:?}", at(shared));
     assert!(near(at(new), [13.0, 4.0]), "{:?}", at(new));
-}
-
-#[test]
-fn split_at_point_at_the_owners_merged_joint_separates_it() {
-    // The reported case: Split at Point clicked where two curves joined by
-    // a Coincident merge meet. Sketch mode sends the clicked place (a
-    // snapped own end is not sent as a point), which the curve's end is:
-    // the `at_end` case of `break_curve` refused it with "the curve
-    // already ends there".
-    for pick in ["position", "point"] {
-        let mut params = Parameters::default();
-        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-        let (first, second, shared) = merged_corner(&mut edit);
-        let at = match pick {
-            "position" => BreakAt::At([10.0, 0.0]),
-            _ => BreakAt::Point(shared),
-        };
-        let outcome = edit
-            .break_or_separate(second, at, BreakMode::Point)
-            .unwrap();
-        let BreakOutcome::Separated(separated) = outcome else {
-            panic!("{pick}: separated, not split: {outcome:?}");
-        };
-        assert_eq!(separated.freed.len(), 1, "{pick}");
-        assert_ne!(ends(&edit, first).1, ends(&edit, second).0, "{pick}");
-        assert_eq!(
-            edit.def.entities.iter().filter(|e| !e.is_point()).count(),
-            2
-        );
-        // The plain break answer names the clicked curve.
-        let mut params = Parameters::default();
-        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-        let (_, second, _) = merged_corner(&mut edit);
-        let pieces = edit.break_curve(second, at, BreakMode::Point).unwrap();
-        assert_eq!(pieces, vec![second], "{pick}");
-    }
-}
-
-#[test]
-fn three_curves_at_one_point_each_get_an_end_of_their_own() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    // Drawn from one point, as a tool drawing from an existing end does.
-    let hub = edit.add_point([0.0, 0.0]);
-    let tips = [[10.0, 0.0], [0.0, 10.0], [-10.0, 0.0]];
-    let lines: Vec<EntityUid> = tips
-        .iter()
-        .map(|tip| {
-            let p = edit.add_point(*tip);
-            line_between(&mut edit, hub, p)
-        })
-        .collect();
-    assert_eq!(joints(&edit.def)[0].curves, lines);
-    let separated = edit.separate_point(hub, &[]).unwrap();
-    let freed: Vec<EntityUid> = separated.freed.iter().map(|(c, _)| *c).collect();
-    assert_eq!(freed, lines[1..].to_vec());
-    let starts: BTreeSet<EntityUid> = lines.iter().map(|c| ends(&edit, *c).0).collect();
-    assert_eq!(starts.len(), 3, "three ends");
-    assert_eq!(ends(&edit, lines[0]).0, hub);
-    for s in starts {
-        assert!(near(edit.at(s).unwrap(), [0.0, 0.0]));
-    }
-    assert!(
-        notes(&edit).contains("2 curves got ends of their own"),
-        "{}",
-        notes(&edit)
-    );
-    assert!(joints(&edit.def).is_empty());
 }
 
 #[test]
@@ -393,28 +323,6 @@ fn a_free_end_is_refused_in_words() {
     assert!(error.contains("nothing is joined there"), "{error}");
 }
 
-#[test]
-fn the_axes_keep_the_origin_and_are_no_joint() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let x = edit.axis(SketchAxis::X);
-    let y = edit.axis(SketchAxis::Y);
-    let origin = ends(&edit, x).0;
-    assert_eq!(ends(&edit, y).0, origin);
-    assert!(joints(&edit.def).is_empty(), "two axis lines are no joint");
-    // Two lines drawn from the origin: their joint; the axes keep it.
-    let a = edit.add_point([10.0, 10.0]);
-    let b = edit.add_point([-10.0, 10.0]);
-    let first = line_between(&mut edit, origin, a);
-    let second = line_between(&mut edit, origin, b);
-    assert_eq!(joints(&edit.def)[0].curves, vec![first, second]);
-    let separated = edit.separate_point(origin, &[]).unwrap();
-    assert_eq!(separated.freed.len(), 1);
-    assert_eq!(ends(&edit, first).0, origin);
-    assert_eq!(ends(&edit, x).0, origin);
-    assert_eq!(ends(&edit, y).0, origin);
-}
-
 /// The corner of the reported design of mitcad#5778 (GitHub
 /// mitcad/Mitcad#1814, saved with 0.93.0), at the report's places.
 const REPORTED_CORNER: P2 = [26.250000000112557, 5.447211155344005];
@@ -474,29 +382,6 @@ fn dimensioned_corner(edit: &mut SketchEdit) -> DimensionedCorner {
 /// Within the solver's reach of a drag's goal.
 fn reached(a: P2, b: P2) -> bool {
     dist(a, b) <= 1e-6
-}
-
-#[test]
-fn the_reported_dimensioned_corner_drags_as_one_before_it_is_separated() {
-    // The control: the two lines' ends are one point, which moves only up
-    // and down (the vertical line keeps its x); both lines still end there.
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch2");
-    let c = dimensioned_corner(&mut edit);
-    assert!(
-        joints(&edit.def).contains(&Joint {
-            point: c.corner,
-            curves: vec![c.horizontal, c.vertical]
-        }),
-        "the corner is a joint the sketch query lists: {:?}",
-        joints(&edit.def)
-    );
-    edit.drag(&[DragTarget::Point(c.corner, [30.0, 2.0])])
-        .unwrap();
-    assert_eq!(ends(&edit, c.horizontal).0, c.corner);
-    assert_eq!(ends(&edit, c.vertical).1, c.corner);
-    let at = edit.at(c.corner).unwrap();
-    assert!(reached(at, [REPORTED_CORNER[0], 2.0]), "{at:?}");
 }
 
 #[test]

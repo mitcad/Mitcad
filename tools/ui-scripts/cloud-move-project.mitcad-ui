@@ -23,9 +23,7 @@
 #      clears it.
 # The wrapper then checks that the stand-in received the design and none of
 # the other files, and that the project keeps the tags.
-# Run by tools/ui-cloud-move-project-test.sh (Linux),
-# tools/ui-windows-cloud-move-project-test.ps1 (Windows) and
-# tools/ui-macos-cloud-move-project-test.sh (macOS).
+# Run by tools/ui-cloud-move-project-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

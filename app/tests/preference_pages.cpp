@@ -110,7 +110,7 @@ void tableTests() {
 
   // The rows the ticket names, where it puts them.
   CHECK(preferencePageOfRow(QStringLiteral("preferencesExtrudeStart")) == QStringLiteral("extrude"));
-  CHECK(preferencePageOfRow(QStringLiteral("extrudeDropDowns")) == QStringLiteral("extrude"));
+  CHECK(preferencePageOfRow(QStringLiteral("extrudeDropDowns")) == QStringLiteral("design")); // mitcad#7660
   CHECK(preferencePageOfRow(QStringLiteral("selectionCardFields")) == QStringLiteral("selection_card"));
   CHECK(preferencePageOfRow(QStringLiteral("preferencesDefaultDistance")) == QStringLiteral("design"));
   CHECK(preferencePageOfRow(QStringLiteral("sketchPenPointer")) == QStringLiteral("sketch"));
@@ -126,6 +126,7 @@ void tableTests() {
   CHECK(preferencePageOfRow(QStringLiteral("timelineDragOut")) == QStringLiteral("browser")); // mitcad#6989
   CHECK(preferencePageOfRow(QStringLiteral("lockDesigns")) == QStringLiteral("files"));
   CHECK(preferencePageOfRow(QStringLiteral("idleMinutes")) == QStringLiteral("files")); // mitcad#6378
+  CHECK(preferencePageOfRow(QStringLiteral("followInitialFolder")) == QStringLiteral("files")); // mitcad#7912
   CHECK(preferencePageOfRow(QStringLiteral("preferencesLanguage")) == QStringLiteral("general"));
   // Ground first component stands beside Default design preset (mitcad#6108).
   CHECK(preferencePageOfRow(QStringLiteral("groundFirstComponent")) == QStringLiteral("design"));
@@ -272,7 +273,7 @@ void composeTests(bool pane) {
   lights->setObjectName(QStringLiteral("preferencesLightSources"));
   displayForm->addRow(lights);
 
-  auto* dropDowns = new QCheckBox(QStringLiteral("Use drop-down lists for Extrude options"));
+  auto* dropDowns = new QCheckBox(QStringLiteral("Use drop-down lists for command options"));
   dropDowns->setObjectName(QStringLiteral("extrudeDropDowns"));
   displayForm->addRow(dropDowns);
 
@@ -332,9 +333,9 @@ void composeTests(bool pane) {
   // A row found by its check box's text.
   CHECK(bodyOf(autosave, bodies) == on("files") && bodyOf(minutes, bodies) == on("files"));
   CHECK(bodyOf(language, bodies) == on("general"));
-  // Extrude's card's page: its two settings and the note about Default
-  // distance.
-  CHECK(bodyOf(extrudeStart, bodies) == on("extrude") && bodyOf(dropDowns, bodies) == on("extrude"));
+  // Extrude's card's page: its setting and the note about those on Design,
+  // the drop-down lists of every command's options among them (mitcad#7660).
+  CHECK(bodyOf(extrudeStart, bodies) == on("extrude") && bodyOf(dropDowns, bodies) == on("design"));
   CHECK(on("extrude") != nullptr && on("extrude")->findChild<QLabel*>(QStringLiteral("preferencesPageNote")) != nullptr);
   // The whole page under its header, without its own title again.
   CHECK(bodyOf(cacheSize, bodies) == on("cache"));

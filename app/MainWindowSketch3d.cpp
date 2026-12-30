@@ -351,6 +351,7 @@ void MainWindow::setUpSketch3d() {
 
 void MainWindow::setSketchKind(bool spatial) {
   m_sketchSpatial = spatial;
+  m_sketchCurve.clear(); // a new start (mitcad#7918: startSketchCurve sets it after)
   if (m_sketchKind2d != nullptr) {
     m_sketchKind2d->setChecked(!spatial);
     m_sketchKind3d->setChecked(spatial);
@@ -363,10 +364,13 @@ void MainWindow::setSketchKind(bool spatial) {
 }
 
 void MainWindow::showSketchKindRow(bool shown) {
-  if (m_sketchKindRow == nullptr || m_sketchKindRow->isHidden() != shown) {
+  if (m_sketchKindRow == nullptr || m_planePickShown == shown) {
     return;
   }
-  m_sketchKindRow->setVisible(shown);
+  m_planePickShown = shown;
+  // A curve of the 3D Curves menus is drawn in a 3D sketch: no choice of
+  // the kind (mitcad#7918). The origin planes are kept clear as always.
+  m_sketchKindRow->setVisible(shown && m_sketchCurve.isEmpty());
   updateCommandCard();
   m_originClearArmed = shown;
   m_originClearMoving = false;
@@ -948,6 +952,7 @@ void MainWindow::switchSketchEditor(bool spatial) {
     m_sketch->leave();
     enterSketch3d(uid, existing, occurrence);
   } else {
+    setMultipleViewports(false); // a 2D sketch has one view (mitcad#7663)
     m_sketch3d->stopTool();
     m_sketch3d->leave();
     enterSketch(uid, existing, occurrence);

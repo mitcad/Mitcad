@@ -217,7 +217,8 @@ def check_part(generator, mcp, wanted, failures):
                   f"its bounds go {what} {found}, not {bound}")
 
         faces = [face for body in bodies
-                 for face in mcp.query(document, {"query": "faces", "body": body["uid"], "geometry": True})
+                 for face in mcp.query(document, {"query": "faces", "body": body["uid"], "geometry": True,
+                                                  "most": 100000})
                  if face["surface"] == "cylinder"]
         for diameter, axis, point in wanted["round"]:
             on = any(abs(2 * face["radius"] - diameter) < 1e-6

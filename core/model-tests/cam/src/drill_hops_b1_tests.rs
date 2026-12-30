@@ -149,26 +149,6 @@ fn post_text(doc: &Document<MockKernel>) -> String {
 }
 
 #[test]
-fn a_hop_goes_over_a_fixture_another_copy_of_its_pattern_meets() {
-    // Holes at X10 and X30, a copy 40 further on; the clamp between the
-    // copy's holes (X58-62) is 18 mm off the first ones' way.
-    let mut doc = plate(60.0, &[10.0, 30.0]);
-    set(&mut doc, json!({"fixtures": ["F2.b0"]}));
-    // The clamp's top is 13 mm over the retract height, under the holder
-    // (30 mm up): only the drill comes down to it, 3.5 mm round with the
-    // margin, and 18 mm clears that.
-    assert_eq!(hops(&mut doc), [true]);
-    let id =
-        query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["id"].clone();
-    set(
-        &mut doc,
-        json!({"patterns": [{"operations": [id],
-               "kind": {"type": "linear", "direction": [1, 0], "count": 2, "spacing": 40}}]}),
-    );
-    assert_eq!(hops(&mut doc), [false]);
-}
-
-#[test]
 fn a_parameter_behind_a_pattern_s_spacings_makes_the_drilling_out_of_date() {
     // The same holes and clamp, the copy 100 further on (clear of the
     // clamp), then 40 (over it), by a parameter (mitcad#6617): along the

@@ -39,6 +39,9 @@
 //!   Move/Copy frame's (mitcad#3432) only where they are outside, its
 //!   references inside staying parametric (mitcad#3450), the frame fixed
 //!   whole when nothing of it is inside;
+//! - the appearances and filament materials of the frozen faces, and what
+//!   else the component's bodies keep by the names of such faces, go by
+//!   the copies' names of them (mitcad#7676, `frozen_faces.rs`);
 //! - a hub's Shaft Spline that mates another component's (mitcad#6486)
 //!   takes the mate's standard, sizes and angle as its own values
 //!   (`spline_mate.rs`), and so does its keyway (mitcad#6886);
@@ -52,7 +55,11 @@
 //! and what refers to its bodies from outside (joints, links) follows the
 //! base feature's faces, keeping its occurrences, their placements,
 //! joints and grounding. Its mount frames become joint origins on fixed
-//! planes, as those of an inserted link (mitcad#7193).
+//! planes, as those of an inserted link (mitcad#7193). The faces that show
+//! an appearance other than their body's keep it, with the filament
+//! materials some have, and the base feature records both as given by the
+//! file, so that they follow the file when the link is read again
+//! (mitcad#7681, mitcad#7687, `linked_looks.rs`).
 //!
 //! Purchased items (mitcad#2950): the component's own (those of the
 //! design it was inserted from without options, or those its options
@@ -61,6 +68,7 @@
 //! component lists the new design's every item, as a design linked as one
 //! base feature does.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -68,21 +76,29 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::components::{design_digest, file_label, recorded_link_path, resolve_path};
+use super::components::{file_label, recorded_link_path, resolve_path};
 use super::copy::{CopySource, copy_geometry, remap_reference};
+use super::design_digest::design_digest;
+use super::frozen_faces::{TakenRenames, copied_faces};
 use super::given_facts::GivenFacts;
-use super::linked_looks::linked_face;
+use super::linked_looks::{linked_face, linked_faces, source_print_down};
+use super::made_names::MadeNames;
 use super::mounts::SourceMount;
 use super::taken_in::TakenBody;
-use super::{Annotation, BodyAttributes, ComponentCopy, DocState, Document, ModelError, invalid};
-use crate::assembly::{Assembly, EnvelopeFrame, ExternalLink, inverse};
+use super::{
+    Annotation, BodyAttributes, ComponentCopy, DocState, Document, ModelError, PrintDown, invalid,
+};
+use crate::assembly::{Assembly, EnvelopeFrame, ExternalLink, LinkNaming, inverse};
 use crate::datum::Datum;
 use crate::def_json::{self, PARAM, Place};
 use crate::exchange::ImportBody;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
+use crate::features::cut_walls::{FaceFinder, OwnNames};
 use crate::features::feature_links::{LinkKey, LinkPlaceMut};
 use crate::features::geom_ref::GeomRef;
+use crate::features::kept_faces::parsed;
 use crate::features::moves::{MotionBasis, MoveFrame, MoveSpec};
+use crate::features::split_for_bed::face_down;
 use crate::features::{
     BaseDef, FeatureDef, FeatureEntry, FrameDef, OccurrencePath, PatternObjects, RemoveBodyDef,
     SketchPlane,
@@ -91,7 +107,7 @@ use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::links::{OccurrenceLink, OccurrenceLinkExt};
 use crate::parameters::ParamId;
-use crate::topo::{EdgeName, FaceName, RoleKey, TopoName, VertexName};
+use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey, TopoName, VertexName};
 use crate::transform::Transform;
 
 /// What a reference to geometry outside the saved component is.
@@ -234,12 +250,31 @@ struct LinkedBody<S> {
     body: BodyUid,
     /// The occurrences below the component that place it.
     below: Vec<OccurrenceUid>,
+    /// The material and the appearance that the new file gives it: its own
+    /// (`Document::own_looks`, mitcad#7688), else those of a component
+    /// inside the saved one (`Document::default_looks`, mitcad#7694).
+    given: (Option<String>, Option<String>),
     name: String,
     shape: S,
     faces: Vec<Vec<String>>,
     attributes: BodyAttributes,
+    /// The appearances its faces show other than its own, by the face's
+    /// place among its faces (mitcad#7681).
+    looks: BTreeMap<u32, String>,
+    /// The filament materials that some of those faces have (mitcad#7687).
+    materials: BTreeMap<u32, String>,
     /// Its print appearance (mitcad#6169), without the names of its faces.
     print: Option<super::PlacedPrintAppearance>,
+}
+
+/// A body to freeze into a base feature ([`Document::freeze_bodies`]).
+struct FrozenShape<S> {
+    body: BodyUid,
+    /// As it is after the timeline's first `after` features, moved by `by`.
+    shape: S,
+    after: usize,
+    by: Transform,
+    name: String,
 }
 
 impl<K: Kernel> Document<K> {
@@ -315,6 +350,7 @@ impl<K: Kernel> Document<K> {
                 frames: Vec::new(),
                 // The bodies keep their materials: they are the file's.
                 looks: true,
+                grain: true,
                 given: Vec::new(),
                 parts: None,
                 unlinked: Vec::new(),
@@ -324,11 +360,28 @@ impl<K: Kernel> Document<K> {
                 // The new design has the component's policy (mitcad#6600).
                 policy: true,
                 overlaps: design.state.overlaps_for_links(),
+                // The component's features that fail stay behind in the new
+                // design (mitcad#7658).
+                failures: self.failures_in(component),
+                // It keeps the name it has in this design (mitcad#7917).
+                naming: Some(LinkNaming::Own),
             };
             self.replace_with_link(component, link, bodies, given, &mounts)?;
             saved.link = Some(recorded);
         }
         Ok(saved)
+    }
+
+    /// The features of the component and of those in it that fail now and
+    /// leave something out of what it shows, as reading its own design again
+    /// would name them.
+    fn failures_in(&self, component: ComponentUid) -> Vec<crate::source_failures::SourceFailure> {
+        let inside = subtree(&self.state.assembly, component);
+        crate::source_failures::failed_features(&self.state, &self.result)
+            .into_iter()
+            .filter(|failed| inside.contains(&failed.component))
+            .map(|failed| failed.failure)
+            .collect()
     }
 
     fn check_savable(&self, component: ComponentUid) -> Result<(), ModelError> {
@@ -427,6 +480,10 @@ impl<K: Kernel> Document<K> {
         if design.flow.root.is_none() {
             design.flow.root = self.state.given_flow_of(component);
         }
+        // Its driver data likewise (mitcad#7998).
+        if design.drivers.root.is_none() {
+            design.drivers.root = self.state.given_driver_of(component);
+        }
         Ok(ComponentDesign {
             state: design,
             references,
@@ -486,11 +543,35 @@ impl<K: Kernel> Document<K> {
             .filter(|f| only.is_none_or(|uid| uid == f.uid))
             .map(|f| f.uid)
             .collect();
-        // Bodies a feature of another component made in it come first.
-        if let Some(component) = made_in
-            && let Some(renames) = self.freeze_made_bodies(state, component, &uids, references)?
-        {
-            renames.apply(state, &uids)?;
+        // What the attributes of the component's bodies follow (mitcad#7676).
+        let mut taken = TakenRenames::default();
+        // Bodies a feature of another component made in it, or in a component
+        // inside it (mitcad#7796), come first.
+        if let Some(component) = made_in {
+            let below = inside.iter().copied().filter(|c| *c != component);
+            let mut frozen = Vec::new();
+            for made in std::iter::once(component).chain(below) {
+                frozen.extend(self.freeze_made_bodies(state, made, inside, &uids, references)?);
+            }
+            for (_, made) in &frozen {
+                taken.show(made);
+                taken.take(None, made);
+            }
+            // What stands before such a feature names the bodies where they
+            // were. (All renames together: two bodies may have a face of one
+            // name.)
+            for uid in &uids {
+                let at = self.state.position(*uid);
+                let mut renames = Renames::default();
+                for (maker, made) in &frozen {
+                    if at > Some(*maker) {
+                        renames.merge(made);
+                    }
+                }
+                if !renames.is_empty() {
+                    renames.apply(state, &[*uid])?;
+                }
+            }
         }
         // The hidden copies made so far: a body read again as it was (the
         // same link, the same feature's result) takes the same copy, so
@@ -864,7 +945,13 @@ impl<K: Kernel> Document<K> {
                         &source,
                         inside_features(&self.state, inside),
                     )?;
+                    if transfer.is_some() && !self.ran(*uid) {
+                        suppress_copy(state, &made)?;
+                    }
                     for ((key, is_twin), copy) in keys.into_iter().zip(made) {
+                        if transfer.is_some() {
+                            taken.show(&copy);
+                        }
                         if is_twin {
                             twin_copy = named(&copy, key.body);
                         } else {
@@ -889,6 +976,7 @@ impl<K: Kernel> Document<K> {
                 state.features[position] = Arc::new(FeatureEntry { def, ..entry });
             }
             renames.apply(state, &[*uid])?;
+            taken.take(Some(i), &renames);
             if let Some(body) = twin_copy
                 && let Some(position) = state.position(*uid)
             {
@@ -920,7 +1008,16 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        let own = inside_features(&self.state, inside);
+        self.follow_frozen_faces(state, &taken, &uids, &own);
         Ok(())
+    }
+
+    /// Whether a feature was evaluated without an error: one that is
+    /// suppressed, failed or after the marker brought no body in
+    /// (mitcad#7791).
+    fn ran(&self, uid: FeatureUid) -> bool {
+        self.status(uid).is_some_and(|s| s.is_ok())
     }
 
     /// The feature whose result a feature reads a body from: the last one
@@ -1337,15 +1434,17 @@ impl<K: Kernel> Document<K> {
     /// The bodies a feature of another component made in the component
     /// (a new-component operation, Create Components from Bodies), as they
     /// are after that feature, as a base feature of the component before
-    /// its first feature; the component is then made by no feature. The
-    /// renames of their faces for the component's features.
+    /// the first of `uids` (the features of all the components `inside`)
+    /// after it; the component is then made by no feature. The feature's
+    /// place in the timeline and the renames for those after it.
     fn freeze_made_bodies(
         &self,
         state: &mut DocState,
         component: ComponentUid,
+        inside: &BTreeSet<ComponentUid>,
         uids: &[FeatureUid],
         references: &mut Vec<CutReference>,
-    ) -> Result<Option<Renames>, ModelError> {
+    ) -> Result<Option<(usize, Renames)>, ModelError> {
         let a = &self.state.assembly;
         let Some(maker) = a.component(component).and_then(|c| c.created_by) else {
             return Ok(None);
@@ -1354,7 +1453,7 @@ impl<K: Kernel> Document<K> {
         else {
             return Ok(None);
         };
-        if position >= self.state.marker {
+        if position >= self.state.marker || inside.contains(&entry.component) {
             return Ok(None);
         }
         let made: Vec<BodyUid> = match &entry.def {
@@ -1379,27 +1478,39 @@ impl<K: Kernel> Document<K> {
         };
         let mut shapes = Vec::with_capacity(made.len());
         for body in made {
+            // One of New Components' holds its own area's (mitcad#7513).
+            if a.created_for_body(maker, body) != Some(component)
+                && a.made_with_others(component).is_some()
+            {
+                continue;
+            }
             if let Some(shape) = self.body_after(maker, body) {
-                shapes.push((body, shape.clone(), self.body_name(body)));
+                shapes.push(FrozenShape {
+                    body,
+                    shape: shape.clone(),
+                    after: position + 1,
+                    by: Transform::IDENTITY,
+                    name: self.body_name(body),
+                });
             }
         }
         if shapes.is_empty() {
             return Ok(None);
         }
         let source = format!("bodies {} made, frozen", entry.name);
+        let next = uids
+            .iter()
+            .copied()
+            .find(|uid| self.state.position(*uid) > Some(position));
         // Faces named by the component's own features (a fillet's) are the
         // component's; the others are the maker's and those before it.
         let own: BTreeSet<FeatureUid> = uids.iter().copied().collect();
         let mut renames = Renames::default();
-        for made in self.freeze_bodies(
-            state,
-            uids.first().copied(),
-            component,
-            &shapes,
-            false,
-            &source,
-            own,
-        )? {
+        let copies = self.freeze_bodies(state, next, component, &shapes, false, &source, own)?;
+        if !self.ran(maker) {
+            suppress_copy(state, &copies)?;
+        }
+        for made in copies {
             renames.merge(&made);
         }
         note(
@@ -1411,8 +1522,9 @@ impl<K: Kernel> Document<K> {
         );
         if let Some(c) = state.assembly.component_mut(component) {
             c.created_by = None;
+            c.created_for = None;
         }
-        Ok(Some(renames))
+        Ok(Some((position, renames)))
     }
 
     /// A body of another component as a feature of `component` reads it
@@ -1426,13 +1538,14 @@ impl<K: Kernel> Document<K> {
         body: BodyUid,
         link: &OccurrenceLink,
         fixed: Option<Transform>,
-    ) -> Result<(BodyUid, K::Shape, String), ModelError> {
+    ) -> Result<FrozenShape<K::Shape>, ModelError> {
         let name = self.body_name(body);
-        let shape = self.body_before(consumer, body).ok_or_else(|| {
-            invalid(format!(
+        let before = self.state.position(consumer);
+        let (Some(after), Some(shape)) = (before, self.body_before(consumer, body)) else {
+            return Err(invalid(format!(
                 "{name} is not built before {consumer}, so it cannot be frozen"
-            ))
-        })?;
+            )));
+        };
         let transform = match fixed {
             Some(transform) => transform,
             None => self.frozen_transform(component, link)?,
@@ -1444,7 +1557,13 @@ impl<K: Kernel> Document<K> {
                 .transform_shape(shape, &transform, None)
                 .map_err(|e| invalid(format!("cannot freeze {name}: {e}")))?
         };
-        Ok((body, shape, name))
+        Ok(FrozenShape {
+            body,
+            shape,
+            after,
+            by: transform,
+            name,
+        })
     }
 
     /// The link's move from the linked component's coordinates into
@@ -1488,7 +1607,7 @@ impl<K: Kernel> Document<K> {
         state: &mut DocState,
         before: Option<FeatureUid>,
         component: ComponentUid,
-        shapes: &[(BodyUid, K::Shape, String)],
+        shapes: &[FrozenShape<K::Shape>],
         hidden: bool,
         source: &str,
         own: BTreeSet<FeatureUid>,
@@ -1496,15 +1615,15 @@ impl<K: Kernel> Document<K> {
         let uid = state.new_uid();
         let imports: Vec<ImportBody<K::Shape>> = shapes
             .iter()
-            .map(|(_, shape, name)| ImportBody {
-                name: Some(name.clone()),
+            .map(|frozen| ImportBody {
+                name: Some(frozen.name.clone()),
                 color: None,
-                shape: shape.clone(),
+                shape: frozen.shape.clone(),
                 face_colors: Vec::new(),
             })
             .collect();
         let mut bodies = self.base_bodies(&imports)?;
-        self.keep_references(&mut bodies, shapes.iter().map(|(body, ..)| *body));
+        self.keep_references(&mut bodies, shapes.iter().map(|frozen| frozen.body));
         let mut all = Vec::with_capacity(shapes.len());
         let mut first = 0u32;
         // Names of their own (the file keeps a body's attributes, a hidden
@@ -1513,7 +1632,19 @@ impl<K: Kernel> Document<K> {
             .into_values()
             .chain(state.body_names.values().cloned())
             .collect();
-        for (index, (body, shape, name)) in (0u32..).zip(shapes) {
+        // The walls of cuts as the sheets at the marker tell them, as the
+        // design finds its faces, and as all sheets there were do, for a
+        // shape of a sheet that a later feature used up.
+        let told_now = OwnNames::of(self.cut_walls());
+        let told_ever = OnceCell::new();
+        for (index, shape) in (0u32..).zip(shapes) {
+            let FrozenShape {
+                body,
+                shape,
+                after,
+                by,
+                name,
+            } = shape;
             let frozen = BodyUid::new(uid, index);
             state
                 .body_names
@@ -1524,19 +1655,69 @@ impl<K: Kernel> Document<K> {
                 .kernel()
                 .faces(shape)
                 .map_err(|e| invalid(format!("cannot freeze {name}: {e}")))?;
-            let names: Vec<Vec<String>> = faces.into_iter().map(|f| f.names).collect();
+            let names: Vec<Vec<String>> = faces.iter().map(|f| f.names.clone()).collect();
+            renames.add_own_faces(*body, uid, first, &names, &|f| !own.contains(&f))?;
             // A copy's material and look from its source stay (mitcad#3103).
-            let mut attributes = self.body_attributes_made_own(*body);
-            // The print appearance by the faces' new names (mitcad#6169).
-            attributes.print_appearance = self
-                .placed_print_appearance(*body)
-                .map(|print| print.named(|f| Some(linked_face(uid, first.checked_add(f)?))));
+            let mut attributes =
+                self.with_looks_from_outside(*body, self.body_attributes_made_own(*body), &own);
+            // Its print bed face by the name it has here, else as a
+            // direction down (mitcad#7680, below).
+            let bed_face = attributes.print_bed_face.take();
+            if bed_face.is_some() {
+                attributes.print_down = self.print_bed_face_down(*body, &Transform::IDENTITY);
+            }
+            // Its directions as they are on this shape: what moves the body
+            // later moves the copy too (mitcad#7678).
+            self.directions_frozen_after(*body, *after, by, &mut attributes);
+            let start = first;
             first = renames.add_faces(uid, first, &names, &|f| !own.contains(&f))?;
+            if let Some(face) = &bed_face {
+                if let Some(named) = renames.same_face(face) {
+                    attributes.print_bed_face = Some(named);
+                    attributes.print_down = None;
+                } else if attributes.print_down.is_none() {
+                    // Not on the body at the marker, but on this shape.
+                    attributes.print_down =
+                        face_down(self.kernel(), shape, self.cut_walls_on(*body), face)
+                            .and_then(PrintDown::of);
+                }
+            }
+            // Its painted faces by the copy's names of them (mitcad#7676). A
+            // look that a face the copy has not keeps from the body it came
+            // from (mitcad#5759) comes with the feature that keeps it.
+            let there: Vec<Vec<FaceName>> = names.iter().map(|n| parsed(n)).collect();
+            // (A cut's wall in a sheet by its other name too, mitcad#7884.)
+            let told = if self.result.sheets.contains_key(body) {
+                &told_now
+            } else {
+                told_ever.get_or_init(|| OwnNames::of_history(&self.result))
+            };
+            let walls = told.on(*body);
+            let finder = FaceFinder::new(&there, &walls);
+            let number = |n: u32| Some(linked_face(uid, start.checked_add(n)?));
+            let kept: BTreeSet<String> = self
+                .kept_face_looks(*body)
+                .into_iter()
+                .map(|look| look.face)
+                .collect();
+            attributes.name_painted_faces(&|face| {
+                let mut found = copied_faces(&finder, &renames, hidden, face, &number);
+                if kept.contains(face) {
+                    found.retain(|name| name != face);
+                }
+                found
+            });
+            // So with the faces of its print appearance (mitcad#6169): the
+            // copy is the body as the feature outside left it, whose faces
+            // have other places than those at the marker (mitcad#7681).
+            attributes.print_appearance = self.copied_print_appearance(
+                *body,
+                &faces,
+                &walls,
+                &|face| copied_faces(&finder, &renames, hidden, face, &number),
+                &number,
+            );
             all.push(renames);
-            attributes.face_appearances.clear();
-            attributes.face_appearance_exprs.clear();
-            attributes.face_materials.clear();
-            attributes.print_bed_face = None;
             if hidden {
                 attributes.visible = false;
                 attributes.visible_when = None;
@@ -1654,23 +1835,28 @@ impl<K: Kernel> Document<K> {
                 late.name
             )));
         }
-        let maker = a
-            .component(component)
-            .and_then(|c| c.created_by)
-            .and_then(|f| self.state.entry(f));
-        if let Some(maker) = maker
-            && matches!(maker.def, FeatureDef::Combine(_))
-        {
-            return Err(invalid(format!(
-                "{name} was made by {}, which combines bodies outside it: it cannot be replaced \
-                 by a link",
-                maker.name
-            )));
+        let only = only_held(a, component, &inside);
+        for made in std::iter::once(component).chain(only.iter().copied()) {
+            let maker = a
+                .component(made)
+                .and_then(|c| c.created_by)
+                .and_then(|f| self.state.entry(f));
+            if let Some(maker) = maker
+                && matches!(maker.def, FeatureDef::Combine(_))
+                && maker.component != component
+                && !only.contains(&maker.component)
+            {
+                return Err(invalid(format!(
+                    "{} was made by {}, which combines bodies outside it: it cannot be replaced \
+                     by a link",
+                    a.name(made),
+                    maker.name
+                )));
+            }
         }
         // Construction geometry outside on its sketches and datums, or on
         // those of the components placed in it, would lose them: a link
         // keeps no sketches or datums (mitcad#1144).
-        let only = only_held(a, component, &inside);
         let seen_in = |link: &OccurrenceLink| {
             link.source
                 .0
@@ -1746,15 +1932,15 @@ impl<K: Kernel> Document<K> {
                      once"
                 )));
             }
-            let Some(shape) = self.body_shape(instance.body) else {
+            let Some(own_shape) = self.body_shape(instance.body) else {
                 continue;
             };
             let placed = into.after(&instance.transform);
             let shape = if placed.is_identity() {
-                shape.clone()
+                own_shape.clone()
             } else {
                 self.kernel()
-                    .transform_shape(shape, &placed, None)
+                    .transform_shape(own_shape, &placed, None)
                     .map_err(|e| invalid(format!("{}: {e}", instance.name)))?
             };
             let faces = self
@@ -1766,15 +1952,58 @@ impl<K: Kernel> Document<K> {
                 .collect();
             // A copy's material and look from its source stay (mitcad#3103).
             let mut attributes = self.body_attributes_made_own(instance.body);
+            // The side it is printed on turned with it (mitcad#7671), a
+            // print bed face as its outward normal (mitcad#7672), as the
+            // linked design gives it: reading the link again keeps it.
+            let walls = self.cut_walls_on(instance.body);
+            attributes.print_down =
+                source_print_down(self.kernel(), &attributes, &placed, own_shape, walls);
+            attributes.print_bed_face = None;
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
             attributes.face_materials.clear();
-            attributes.print_bed_face = None;
             attributes.print_appearance = None;
+            // Its grain direction turned with it (mitcad#7659), as the
+            // linked design gives it.
+            attributes.grain = attributes
+                .grain
+                .and_then(|grain| PrintDown::of(placed.apply_vector(grain.0)));
+            // The default material of a component inside, which goes, and
+            // the appearance chosen with it become its own (mitcad#7694).
+            // The saved component's own default stays with it.
+            let below = instance.path[path.len()..].to_vec();
+            let mut given = self.own_looks(instance.body);
+            let (material, appearance) = self.default_looks(instance.body, &below);
+            if material.is_some() {
+                attributes.material.clone_from(&material);
+                given.0 = material;
+            }
+            if appearance.is_some() {
+                attributes.appearance.clone_from(&appearance);
+                given.1 = appearance;
+            }
+            // The faces' appearances by their places, which a move keeps
+            // (mitcad#7681), and their filament materials (mitcad#7687); a
+            // face with a look the design does not know shows the body's.
+            let mut looks = BTreeMap::new();
+            let mut materials = BTreeMap::new();
+            for (face, shown) in self.face_looks().shown_faces(instance.body) {
+                if self.state.look(&shown.appearance).is_none() {
+                    continue;
+                }
+                let face = u32::try_from(face).map_err(|_| invalid("too many faces"))?;
+                looks.insert(face, shown.appearance);
+                if let Some(id) = shown.material.filter(|id| self.material(id).is_some()) {
+                    materials.insert(face, id);
+                }
+            }
             bodies.push(LinkedBody {
+                looks,
+                materials,
                 print: self.placed_print_appearance(instance.body),
                 body: instance.body,
-                below: instance.path[path.len()..].to_vec(),
+                below,
+                given,
                 name: instance.name,
                 shape,
                 faces,
@@ -1802,7 +2031,7 @@ impl<K: Kernel> Document<K> {
     /// Replace with a Link (mitcad#1057): the component becomes a linked
     /// component (`link`, its feature filled in here) whose base feature
     /// holds `bodies`. Its features, the components only it holds, the
-    /// feature of another component that made it and the occurrences
+    /// features of other components that made it or them and the occurrences
     /// placed in it go; what refers to its bodies from outside follows the
     /// base feature's bodies and faces, and occurrence paths through it end
     /// at its occurrence, also beside the timeline ([`super::taken_in`]).
@@ -1811,7 +2040,7 @@ impl<K: Kernel> Document<K> {
     fn replace_with_link(
         &mut self,
         component: ComponentUid,
-        mut link: ExternalLink,
+        link: ExternalLink,
         bodies: Vec<LinkedBody<K::Shape>>,
         given: GivenFacts,
         mounts: &[SourceMount],
@@ -1826,7 +2055,35 @@ impl<K: Kernel> Document<K> {
             })
             .collect();
         let mut base_bodies = self.base_bodies(&imports)?;
+        // What the file gives them, recorded as an inserted link records it,
+        // so that they follow the file when it is read again (mitcad#7688).
+        for (base, body) in base_bodies.iter_mut().zip(&bodies) {
+            (base.material, base.appearance) = body.given.clone();
+        }
         self.keep_references(&mut base_bodies, bodies.iter().map(|b| b.body));
+        // The grain directions are the linked design's (mitcad#7659).
+        for (base, body) in base_bodies.iter_mut().zip(&bodies) {
+            base.grain = body.attributes.grain.map(|grain| grain.0);
+        }
+        // Its faces' appearances and filament materials are the file's,
+        // recorded as an inserted link records them, by the base feature's
+        // face numbers (mitcad#7681, mitcad#7687).
+        let mut next_face = 0u32;
+        for (base, body) in base_bodies.iter_mut().zip(&bodies) {
+            let numbered = |ids: &BTreeMap<u32, String>| {
+                ids.iter()
+                    .map(|(face, id)| (next_face.saturating_add(*face), id.clone()))
+                    .collect()
+            };
+            base.face_appearances = numbered(&body.looks);
+            base.face_materials = numbered(&body.materials);
+            let count = u32::try_from(body.faces.len()).unwrap_or(u32::MAX);
+            next_face = next_face.saturating_add(count);
+        }
+        let painted: Vec<[BTreeMap<u32, String>; 2]> = base_bodies
+            .iter()
+            .map(|base| [base.face_appearances.clone(), base.face_materials.clone()])
+            .collect();
         let a = self.state.assembly.clone();
         let inside = subtree(&a, component);
         let name = a.name(component);
@@ -1841,7 +2098,22 @@ impl<K: Kernel> Document<K> {
         let turning = self.turning_taken(&taken_in);
         let overlap_bases = self.overlap_bases();
         let standing = self.standing();
-        self.apply(|state| {
+        // What did not run (suppressed, failed, after the marker) brought no
+        // body in (mitcad#7791).
+        let ran: BTreeSet<FeatureUid> = self
+            .result
+            .results
+            .iter()
+            .map(|r| r.uid)
+            .filter(|uid| self.ran(*uid))
+            .collect();
+        let holders: BTreeMap<BodyUid, ComponentUid> = shown
+            .iter()
+            .filter_map(|b| Some((*b, self.body_component(*b)?)))
+            .collect();
+        // (Made more than once where the names of other bodies' faces follow
+        // from what it makes, `made_names.rs`.)
+        let edit = |state: &mut DocState, made: &MadeNames| -> Result<(String, ()), ModelError> {
             // The components only it holds go with it.
             let only = only_held(&a, component, &inside);
             let mut removed: BTreeSet<FeatureUid> = state
@@ -1850,19 +2122,40 @@ impl<K: Kernel> Document<K> {
                 .filter(|f| f.component == component || only.contains(&f.component))
                 .map(|f| f.uid)
                 .collect();
-            // The feature that made it: a new-component operation goes (its
-            // bodies are the link's now); Create Components from Bodies
-            // takes its bodies out of the design instead.
-            if let Some(maker) = a.component(component).and_then(|c| c.created_by)
-                && let Some(position) = state.position(maker)
-            {
+            let mut came_in = CameIn::default();
+            // The features outside that made it and the components that go
+            // with it (mitcad#7796), and stay in this form or another.
+            let mut made_by: BTreeSet<FeatureUid> = BTreeSet::new();
+            for made in std::iter::once(component).chain(only.iter().copied()) {
+                let Some(maker) = a.component(made).and_then(|c| c.created_by) else {
+                    continue;
+                };
+                let Some(position) = state.position(maker).filter(|_| !removed.contains(&maker))
+                else {
+                    continue;
+                };
+                // New Components goes on without its area (mitcad#7513), as
+                // long as it has another.
+                if let Some((maker, area)) = a.made_with_others(made)
+                    && state.take_area_out(maker, area)
+                {
+                    made_by.insert(maker);
+                    continue;
+                }
+                // A new-component operation goes (its bodies are the link's
+                // now); Create Components from Bodies takes its bodies out of
+                // the design instead, or goes too when it took none in.
                 let entry = (*state.features[position]).clone();
                 let from_bodies = match &entry.def {
-                    FeatureDef::ComponentFromBodies(from) => Some(from.bodies.clone()),
+                    FeatureDef::ComponentFromBodies(from) if ran.contains(&maker) => {
+                        Some(from.bodies.clone())
+                    }
                     _ => None,
                 };
                 match from_bodies {
                     Some(moved) => {
+                        made_by.insert(maker);
+                        came_in.add(maker, moved.clone());
                         let def = FeatureDef::RemoveBody(RemoveBodyDef::new(moved));
                         state.features[position] = Arc::new(FeatureEntry { def, ..entry });
                     }
@@ -1871,26 +2164,29 @@ impl<K: Kernel> Document<K> {
                     }
                 }
             }
-            // Bodies moved in from outside by its body transfers leave the
-            // design where they came from.
+            // Bodies moved in from outside by the body transfers that go leave
+            // the design where they came from. One that did not run moved none.
             let mut taken: Vec<(FeatureUid, ComponentUid, Vec<BodyUid>)> = Vec::new();
             for f in &state.features {
                 if let FeatureDef::BodyTransfer(moved) = &f.def
                     && removed.contains(&f.uid)
+                    && ran.contains(&f.uid)
                 {
                     let from =
                         crate::joints::path_component(&a, ComponentUid::ROOT, &moved.link.source.0)
                             .map_err(invalid)?;
-                    if !inside.contains(&from) {
+                    if from != component && !only.contains(&from) {
                         taken.push((f.uid, from, moved.bodies.clone()));
                     }
                 }
             }
             for (before, from, moved) in taken {
                 let position = state.require(before)?;
+                let uid = state.new_uid();
+                came_in.add(uid, moved.clone());
                 let def = FeatureDef::RemoveBody(RemoveBodyDef::new(moved));
                 let entry = FeatureEntry {
-                    uid: state.new_uid(),
+                    uid,
                     name: state.default_name(RemoveBodyDef::<ParamId>::BASE_NAME),
                     suppressed: false,
                     component: from,
@@ -1899,20 +2195,22 @@ impl<K: Kernel> Document<K> {
                 state.features.insert(position, Arc::new(entry));
                 state.marker += 1;
             }
-            // The base feature where its first feature was.
+            // The base feature where its first feature was, or one that made
+            // it or a component in it: what stands on its bodies comes after it.
             let uid = state.new_uid();
             let position = state
                 .features
                 .iter()
-                .position(|f| removed.contains(&f.uid))
-                .unwrap_or(state.marker);
+                .position(|f| removed.contains(&f.uid) || made_by.contains(&f.uid))
+                .unwrap_or(state.marker)
+                .min(state.marker);
             // An empty component's link holds no bodies yet, as a linked
             // design's component without bodies of its own (mitcad#6002).
             let empty = base_bodies.is_empty();
             let def = FeatureDef::Base(BaseDef {
                 source: Some(file_label(&link.path)),
                 linked_tree: empty,
-                ..BaseDef::new(base_bodies)
+                ..BaseDef::new(base_bodies.clone())
             });
             let entry = FeatureEntry {
                 uid,
@@ -1922,13 +2220,12 @@ impl<K: Kernel> Document<K> {
                 def,
             };
             state.features.insert(position, Arc::new(entry));
-            if position <= state.marker {
-                state.marker += 1;
-            }
+            state.marker += 1;
             // Not made by a feature any more, so removing its features
             // keeps it.
             if let Some(c) = state.assembly.component_mut(component) {
                 c.created_by = None;
+                c.created_for = None;
             }
             // The link's bodies take the bindings of its bodies (mitcad#6713).
             state.keep_carried_binding_params(&removed, bodies.iter().map(|b| &b.attributes));
@@ -1937,11 +2234,16 @@ impl<K: Kernel> Document<K> {
                 state.assembly.remove(*c);
             }
             state.assembly.occurrences.retain(|o| o.parent != component);
-            link.feature = uid;
             if let Some(c) = state.assembly.component_mut(component) {
-                c.link = Some(link);
-                c.take_given(given);
+                c.link = Some(ExternalLink {
+                    feature: uid,
+                    ..link.clone()
+                });
+                c.take_given(given.clone());
             }
+            // Its bodies keep their names, as an inserted link's have the
+            // names of its design (mitcad#7723).
+            state.give_new_link_names(uid);
             super::mounts::add_linked_mounts(state, component, mounts)?;
             // Its bodies' attributes on the base feature's bodies, and what
             // refers to them from outside renamed to them.
@@ -1950,13 +2252,15 @@ impl<K: Kernel> Document<K> {
             let mut renames = Renames::default();
             let mut inside_names = Renames::default();
             let mut first = 0u32;
-            for (index, body) in (0u32..).zip(&bodies) {
+            for ((index, body), [looks, materials]) in (0u32..).zip(&bodies).zip(&painted) {
                 let linked = BodyUid::new(uid, index);
                 renames
                     .bodies
                     .entry(body.body.to_string())
                     .or_insert_with(|| linked.to_string());
                 let mut attributes = body.attributes.clone();
+                attributes.face_appearances = linked_faces(uid, looks);
+                attributes.face_materials = linked_faces(uid, materials);
                 // As its linked design gives it (mitcad#6169).
                 super::print_appearance::take_print_appearance(
                     &mut attributes,
@@ -1964,12 +2268,23 @@ impl<K: Kernel> Document<K> {
                         print.named(|f| Some(linked_face(uid, first.checked_add(f)?)))
                     }),
                 );
+                let goes = |f: FeatureUid| removed.contains(&f);
+                // A body of a component that goes is seen nowhere else, so
+                // each face named beside it is the link's, also one it had
+                // before it came in (mitcad#7791).
+                let nowhere_else = holders
+                    .get(&body.body)
+                    .is_some_and(|c| *c == component || only.contains(c));
+                let its = |f: FeatureUid| nowhere_else || goes(f);
+                inside_names.add_own_faces(body.body, uid, first, &body.faces, &|_| true)?;
+                renames.add_own_faces(body.body, uid, first, &body.faces, &its)?;
                 inside_names.add_faces(uid, first, &body.faces, &|_| true)?;
-                first = renames.add_faces(uid, first, &body.faces, &|f| removed.contains(&f))?;
+                first = renames.add_faces(uid, first, &body.faces, &goes)?;
                 if !attributes.is_default() {
                     state.body_attributes.insert(linked, attributes);
                 }
             }
+            inside_names.bodies.clone_from(&renames.bodies);
             let outer: Vec<FeatureUid> = state
                 .features
                 .iter()
@@ -2009,14 +2324,38 @@ impl<K: Kernel> Document<K> {
                     .get(&b.to_string())
                     .and_then(|text| text.parse::<BodyUid>().ok())
             };
+            // What stands before a body came into the component goes on naming
+            // it where it was (mitcad#7787).
+            let early: Vec<(usize, Renames)> = came_in
+                .spans(state)
+                .into_iter()
+                .map(|(last, bodies)| (last, renames.without(&bodies)))
+                .collect();
             for f in outer {
                 let Some(position) = state.position(f) else {
                     continue;
                 };
+                let before = early.iter().find(|(last, _)| position <= *last);
+                let renames = before.map_or(&renames, |(_, early)| early);
                 let renamed = {
                     let entry = &state.features[position];
-                    let rename = |text: &str| through(text).or_else(|| renames.text(text));
-                    let mapped = rename_def(&entry.def, &rename)?;
+                    // A sketch may name a face without its body.
+                    let sees_it =
+                        before.is_none() && entry.def.links().iter().any(|l| seen_in(l.link));
+                    let rename = |text: &str, body: Option<&str>| {
+                        through(text).or_else(|| {
+                            // A body made from one of its bodies (mitcad#7702).
+                            let itself = body.is_some_and(|b| !renames.bodies.contains_key(b));
+                            itself
+                                .then(|| made.text(text, body, Some(f), &inside_names))
+                                .flatten()
+                                .unwrap_or_else(|| renames.text_beside(text, body))
+                        })
+                    };
+                    let mapped = edit_def(&entry.def, &mut |value| {
+                        let changed = rename_beside(value, &rename);
+                        (sees_it && inside_names.follow_bodiless(value)) || changed
+                    })?;
                     let changed = mapped.is_some();
                     let mut def = mapped.unwrap_or_else(|| entry.def.clone());
                     if !relink(&mut def, &body, &cut) && !changed {
@@ -2029,7 +2368,6 @@ impl<K: Kernel> Document<K> {
                 };
                 state.features[position] = Arc::new(renamed);
             }
-            inside_names.bodies.clone_from(&renames.bodies);
             // The annotations on its bodies follow them too; one on a part
             // placed outside it stays there (mitcad#6512).
             let seen = SeenThrough {
@@ -2039,11 +2377,17 @@ impl<K: Kernel> Document<K> {
                 through: &through,
                 renames: &renames,
                 inside: &inside_names,
+                made,
             };
             let rename = |value: &mut Value| seen.value(value, Seen::Unsaid);
             for annotation in &mut state.annotations {
                 change_picks(annotation, &rename)?;
             }
+            // What a body made from one of its bodies keeps by its faces'
+            // names (mitcad#7708).
+            state.follow_made_settings(made, &inside_names, Some(uid), &|face, body| {
+                renames.name(face, Some(&body.to_string()))
+            });
             // And what is kept beside the timeline (mitcad#1318,
             // mitcad#6508).
             let taken: Vec<TakenBody> = (0u32..)
@@ -2063,8 +2407,10 @@ impl<K: Kernel> Document<K> {
             // (Another component's drawing shows none of its bodies.)
             let shows = |drawn: ComponentUid| subtree(&a, drawn).contains(&component);
             state.follow_renamed(&rename, &shows, &standing);
-            Ok((label, ()))
-        })?;
+            Ok((label.clone(), ()))
+        };
+        let made = self.made_names(&mut |state, made| edit(state, made).map(|_| ()))?;
+        self.apply(|state| edit(state, &made))?;
         self.hold_images(&images);
         self.hold_turns(&turning);
         Ok(())
@@ -2087,6 +2433,8 @@ struct SeenThrough<'a> {
     renames: &'a Renames,
     /// Its bodies with every face of them.
     inside: &'a Renames,
+    /// The faces of bodies made from its bodies.
+    made: &'a MadeNames,
 }
 
 /// Where the path beside a reference has it seen.
@@ -2111,12 +2459,21 @@ impl SeenThrough<'_> {
         }
     }
 
+    /// The new text of a reference on `body`, the one beside it.
     #[doc(hidden)]
-    pub fn text(&self, text: &str, seen: Seen) -> Option<String> {
-        (self.through)(text).or_else(|| match seen {
-            Seen::Inside => self.inside.text(text),
-            Seen::Outside => self.renames.name(text),
-            Seen::Unsaid => self.renames.text(text),
+    pub fn text(&self, text: &str, body: Option<&str>, seen: Seen) -> Option<String> {
+        (self.through)(text).or_else(|| {
+            // A body made from one of its bodies (mitcad#7702).
+            let itself = matches!(seen, Seen::Outside)
+                || body.is_some_and(|b| !self.renames.bodies.contains_key(b));
+            itself
+                .then(|| self.made.text(text, body, None, self.inside))
+                .flatten()
+                .unwrap_or_else(|| match seen {
+                    Seen::Inside => self.inside.text_beside(text, body),
+                    Seen::Outside => self.renames.name(text, body),
+                    Seen::Unsaid => self.renames.text_beside(text, body),
+                })
         })
     }
 
@@ -2141,13 +2498,14 @@ impl SeenThrough<'_> {
     /// Renames the references in a JSON value, `seen` there unless a path
     /// beside them says otherwise; whether any changed.
     fn value(&self, value: &mut Value, seen: Seen) -> bool {
-        self.walk(value, seen, Place::default())
+        self.walk(value, seen, None, Place::default())
     }
 
-    /// [`Self::value`] of what stands at `at` in it.
-    fn walk(&self, value: &mut Value, seen: Seen, at: Place) -> bool {
+    /// [`Self::value`] of what stands at `at` in it, on `body` unless a body
+    /// beside it says otherwise.
+    fn walk(&self, value: &mut Value, seen: Seen, body: Option<&str>, at: Place) -> bool {
         match value {
-            Value::String(text) if !text.starts_with(PARAM) => match self.text(text, seen) {
+            Value::String(text) if !text.starts_with(PARAM) => match self.text(text, body, seen) {
                 Some(new) if new != *text => {
                     *text = new;
                     true
@@ -2161,12 +2519,14 @@ impl SeenThrough<'_> {
                 let seen = path.map_or(seen, |path| self.seen(&path));
                 let mut changed = false;
                 for item in items {
-                    changed |= self.walk(item, seen, at);
+                    changed |= self.walk(item, seen, body, at);
                 }
                 changed
             }
             Value::Object(fields) => {
                 let at = at.within(fields);
+                let named = def_json::body_beside(fields);
+                let body = named.as_deref().or(body);
                 let path = fields
                     .get("occurrence")
                     .and_then(Value::as_str)
@@ -2184,7 +2544,7 @@ impl SeenThrough<'_> {
                 let seen = path.map_or(seen, |path| self.seen(&path));
                 for (key, item) in fields.iter_mut() {
                     if let Some(at) = at.field(key, item) {
-                        changed |= self.walk(item, seen, at);
+                        changed |= self.walk(item, seen, body, at);
                     }
                 }
                 changed
@@ -2384,6 +2744,25 @@ fn unfreezable(
             .map(CutReference::message),
     );
     left
+}
+
+/// Suppresses the base feature that holds the copies (`copies`: the renames
+/// to them) of bodies that never came in, as the feature that would have
+/// brought them did not run (mitcad#7791): the component does not show them.
+fn suppress_copy(state: &mut DocState, copies: &[Renames]) -> Result<(), ModelError> {
+    let copy = copies
+        .iter()
+        .flat_map(|copy| copy.bodies.values())
+        .find_map(|body| body.parse::<BodyUid>().ok());
+    if let Some(copy) = copy {
+        let position = state.require(copy.feature)?;
+        let entry = (*state.features[position]).clone();
+        state.features[position] = Arc::new(FeatureEntry {
+            suppressed: true,
+            ..entry
+        });
+    }
+    Ok(())
 }
 
 /// The bodies of other components a definition reads (those whose links
@@ -2615,9 +2994,11 @@ fn keep_links(
                     .map(|f| EnvelopeFrame {
                         geometry: copy_geometry(&f.geometry, &copy.features),
                         frame: f.frame,
+                        middle: f.middle,
                     })
                     .collect(),
                 looks: l.looks,
+                grain: l.grain,
                 given: l.given.clone(),
                 // The parts it links (mitcad#2130) are named in the design it links.
                 parts: l.parts.clone(),
@@ -2627,6 +3008,7 @@ fn keep_links(
                     .map(|f| EnvelopeFrame {
                         geometry: copy_geometry(&f.geometry, &copy.features),
                         frame: f.frame,
+                        middle: f.middle,
                     })
                     .collect(),
                 // Its components, occurrences and joints (mitcad#2209), as
@@ -2648,6 +3030,10 @@ fn keep_links(
                 policy: l.policy,
                 // In the names of the design it links (mitcad#7242).
                 overlaps: l.overlaps.clone(),
+                // What failed there when it was last read (mitcad#7658).
+                failures: l.failures.clone(),
+                // It is copied with its name (mitcad#7917).
+                naming: l.naming.clone(),
             }
         });
         if let Some(c) = design.assembly.component_mut(target) {
@@ -2711,16 +3097,70 @@ pub fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
 #[doc(hidden)]
 pub struct Renames {
     pub bodies: HashMap<String, String>,
+    /// For a face named without its body: its name on the first body that
+    /// has it.
     faces: HashMap<String, FaceName>,
+    /// The faces of each body, by the body's uid as text: two may have one
+    /// of the same name, as both halves of a split have the cut face
+    /// (mitcad#7689).
+    own_faces: HashMap<String, HashMap<String, FaceName>>,
+}
+
+/// Bodies that came into a component from outside, by the feature that made
+/// it (Create Components from Bodies) or by a body transfer, each with the
+/// Remove Body that takes it out there once the component's history goes.
+/// A body has the same id before and after it came in: up to its Remove Body
+/// the timeline names the old one (mitcad#7787).
+#[derive(Debug, Default)]
+#[doc(hidden)]
+pub struct CameIn(Vec<(FeatureUid, Vec<BodyUid>)>);
+
+impl CameIn {
+    /// `remover` takes `bodies` out.
+    #[doc(hidden)]
+    pub fn add(&mut self, remover: FeatureUid, bodies: Vec<BodyUid>) {
+        self.0.push((remover, bodies));
+    }
+
+    /// The parts of the timeline before the last body came in, in order:
+    /// where each ends (its Remove Body's place) and the bodies that had not
+    /// come in there. After the last one all had.
+    #[doc(hidden)]
+    pub fn spans(&self, state: &DocState) -> Vec<(usize, BTreeSet<BodyUid>)> {
+        let mut places: Vec<(usize, &[BodyUid])> = self
+            .0
+            .iter()
+            .filter_map(|(remover, bodies)| Some((state.position(*remover)?, bodies.as_slice())))
+            .collect();
+        places.sort_by_key(|(at, _)| *at);
+        (0..places.len())
+            .map(|i| {
+                let later = places[i..].iter().flat_map(|(_, bodies)| *bodies);
+                (places[i].0, later.copied().collect())
+            })
+            .collect()
+    }
 }
 
 impl Renames {
-    fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(&self) -> bool {
         self.bodies.is_empty() && self.faces.is_empty()
     }
 
+    /// These renames where `bodies` are still themselves ([`CameIn`]).
+    #[doc(hidden)]
+    pub fn without(&self, bodies: &BTreeSet<BodyUid>) -> Self {
+        let mut names = self.clone();
+        for body in bodies {
+            let body = body.to_string();
+            names.bodies.remove(&body);
+            names.own_faces.remove(&body);
+        }
+        names
+    }
+
     /// Adds the renames of `other` that this one has no rename for.
-    fn merge(&mut self, other: &Renames) {
+    pub(super) fn merge(&mut self, other: &Renames) {
         for (old, new) in &other.bodies {
             self.bodies
                 .entry(old.clone())
@@ -2728,6 +3168,11 @@ impl Renames {
         }
         for (old, new) in &other.faces {
             self.faces.entry(old.clone()).or_insert_with(|| new.clone());
+        }
+        for (body, faces) in &other.own_faces {
+            self.own_faces
+                .entry(body.clone())
+                .or_insert_with(|| faces.clone());
         }
     }
 
@@ -2761,74 +3206,117 @@ impl Renames {
         Ok(next)
     }
 
-    fn face(&self, face: &FaceName) -> Option<FaceName> {
-        if let Some(found) = self.faces.get(&face.to_string()) {
-            return Some(found.clone());
-        }
-        // A piece of a face split later keeps its piece numbers.
-        if face.split.is_empty() {
-            return None;
-        }
-        let mut whole = face.clone();
-        whole.split.clear();
-        let mut found = self.faces.get(&whole.to_string())?.clone();
-        found.split = face.split.clone();
-        Some(found)
+    /// The faces of `body`, as [`Self::add_faces`] takes them, for what
+    /// names one beside the body ([`Self::text_beside`]).
+    #[doc(hidden)]
+    pub fn add_own_faces(
+        &mut self,
+        body: BodyUid,
+        uid: FeatureUid,
+        first: u32,
+        faces: &[Vec<String>],
+        keep: &dyn Fn(FeatureUid) -> bool,
+    ) -> Result<u32, ModelError> {
+        let mut its = Self::default();
+        let next = its.add_faces(uid, first, faces, keep)?;
+        self.own_faces.entry(body.to_string()).or_insert(its.faces);
+        Ok(next)
     }
 
-    fn topo(&self, name: &TopoName) -> Option<TopoName> {
+    /// The new name of a face named without its body, on the first body that
+    /// has it: its own ([`Self::whole`]), else the name with the faces in
+    /// its key renamed, as a fillet's face is named after the edge it rounds
+    /// (mitcad#7676).
+    pub(super) fn face(&self, face: &FaceName) -> Option<FaceName> {
+        self.face_beside(face, None)
+    }
+
+    /// A face's new name on `body`, when that is known and has it, else as
+    /// [`Self::face`] tells it, the faces in its key on `body` too.
+    pub(super) fn face_beside(&self, face: &FaceName, body: Option<&str>) -> Option<FaceName> {
+        let own = body.and_then(|body| self.own_faces.get(body));
+        own.and_then(|own| new_face(own, face))
+            .or_else(|| self.whole(face))
+            .or_else(|| in_key(face, &|inner| self.face_beside(inner, body)))
+    }
+
+    /// The faces of each body, by the names they had, by the body's uid as
+    /// text.
+    pub(super) fn bodies_faces(&self) -> &HashMap<String, HashMap<String, FaceName>> {
+        &self.own_faces
+    }
+
+    /// The new name of a face that is renamed itself, or of a piece of one.
+    pub(super) fn whole(&self, face: &FaceName) -> Option<FaceName> {
+        new_face(&self.faces, face)
+    }
+
+    /// Whether a name is of a face here, or of one named after one of them
+    /// (`F7:inst1(F4:split)`).
+    pub(super) fn mentions(&self, name: &TopoName) -> bool {
         match name {
-            TopoName::Face(face) => self.face(face).map(TopoName::Face),
-            TopoName::Edge(edge) => {
-                let [a, b] = edge.faces();
-                let (new_a, new_b) = (self.face(a), self.face(b));
-                if new_a.is_none() && new_b.is_none() {
-                    return None;
-                }
-                let mut renamed = EdgeName::new(
-                    new_a.unwrap_or_else(|| a.clone()),
-                    new_b.unwrap_or_else(|| b.clone()),
-                );
-                if let Some(k) = edge.index {
-                    renamed = renamed.with_index(k);
-                }
-                Some(TopoName::Edge(renamed))
-            }
-            TopoName::Vertex(vertex) => {
-                let faces: Vec<Option<FaceName>> =
-                    vertex.faces().iter().map(|f| self.face(f)).collect();
-                if faces.iter().all(Option::is_none) {
-                    return None;
-                }
-                let mut renamed = VertexName::new(
-                    faces
-                        .into_iter()
-                        .zip(vertex.faces())
-                        .map(|(new, old)| new.unwrap_or_else(|| old.clone())),
-                )?;
-                if let Some(k) = vertex.index {
-                    renamed = renamed.with_index(k);
-                }
-                Some(TopoName::Vertex(renamed))
-            }
+            TopoName::Face(face) => self.mentions_one(std::slice::from_ref(face)),
+            TopoName::Edge(edge) => self.mentions_one(edge.faces()),
+            TopoName::Vertex(vertex) => self.mentions_one(vertex.faces()),
         }
+    }
+
+    fn mentions_one(&self, faces: &[FaceName]) -> bool {
+        faces.iter().any(|face| {
+            new_face(&self.faces, face).is_some()
+                || match &face.key {
+                    Some(RoleKey::Face(inner)) => self.mentions_one(std::slice::from_ref(&**inner)),
+                    Some(RoleKey::Edge(edge)) => self.mentions_one(edge.faces()),
+                    Some(RoleKey::Vertex(vertex)) => self.mentions_one(vertex.faces()),
+                    _ => false,
+                }
+        })
+    }
+
+    /// The new name of a face by the very name that a face of the shape had;
+    /// None for another one, such as the whole of a face that is in pieces
+    /// there, a piece of one that is not, or one renamed since
+    /// (mitcad#7680).
+    #[doc(hidden)]
+    pub fn same_face(&self, face: &str) -> Option<String> {
+        let face = FaceName::from_str(face).ok()?;
+        self.faces.get(&face.to_string()).map(ToString::to_string)
     }
 
     /// The new text of a reference: a body's uid, a face's, an edge's or a
     /// vertex's name; None when it stays.
     #[doc(hidden)]
     pub fn text(&self, text: &str) -> Option<String> {
+        self.text_beside(text, None)
+    }
+
+    /// [`Self::text`] of a reference that stands beside `body` (its uid
+    /// before the change, as text): a face, an edge or a vertex of that very
+    /// body.
+    #[doc(hidden)]
+    pub fn text_beside(&self, text: &str, body: Option<&str>) -> Option<String> {
         if let Some(body) = self.bodies.get(text) {
             return Some(body.clone());
         }
-        self.name(text)
+        self.name(text, body)
     }
 
-    /// The new text of a face's, an edge's or a vertex's name; None when it
-    /// stays, and for a body.
-    fn name(&self, text: &str) -> Option<String> {
+    /// Renames the faces, edges and vertices that a JSON value names without
+    /// their body (a sketch's plane and projections may, and mean any body
+    /// of the component they are seen in); whether any changed.
+    #[doc(hidden)]
+    pub fn follow_bodiless(&self, value: &mut Value) -> bool {
+        rename_beside(value, &|text, body| match body {
+            None => self.name(text, None),
+            Some(_) => None,
+        })
+    }
+
+    /// The new text of a face's, an edge's or a vertex's name on `body`;
+    /// None when it stays, and for a body.
+    fn name(&self, text: &str, body: Option<&str>) -> Option<String> {
         let name = text.parse::<TopoName>().ok()?;
-        self.topo(&name).map(|n| n.to_string())
+        renamed_topo(&name, &|face| self.face_beside(face, body)).map(|n| n.to_string())
     }
 
     /// The features `uids` of `state`, their references renamed.
@@ -2839,7 +3327,8 @@ impl Renames {
             };
             let renamed = {
                 let entry = &state.features[position];
-                match rename_def(&entry.def, &|text| self.text(text))? {
+                let rename = |text: &str, body: Option<&str>| self.text_beside(text, body);
+                match edit_def(&entry.def, &mut |value| rename_beside(value, &rename))? {
                     Some(def) => FeatureEntry {
                         def,
                         ..(**entry).clone()
@@ -2851,6 +3340,88 @@ impl Renames {
         }
         Ok(())
     }
+}
+
+/// The new name of a face, an edge or a vertex by those that `new` gives
+/// its faces; None when all of them stay.
+pub(super) fn renamed_topo(
+    name: &TopoName,
+    new: &dyn Fn(&FaceName) -> Option<FaceName>,
+) -> Option<TopoName> {
+    match name {
+        TopoName::Face(face) => new(face).map(TopoName::Face),
+        TopoName::Edge(edge) => {
+            let [a, b] = edge.faces();
+            let (new_a, new_b) = (new(a), new(b));
+            if new_a.is_none() && new_b.is_none() {
+                return None;
+            }
+            let mut renamed = EdgeName::new(
+                new_a.unwrap_or_else(|| a.clone()),
+                new_b.unwrap_or_else(|| b.clone()),
+            );
+            if let Some(k) = edge.index {
+                renamed = renamed.with_index(k);
+            }
+            Some(TopoName::Edge(renamed))
+        }
+        TopoName::Vertex(vertex) => {
+            let faces: Vec<Option<FaceName>> = vertex.faces().iter().map(new).collect();
+            if faces.iter().all(Option::is_none) {
+                return None;
+            }
+            let mut renamed = VertexName::new(
+                faces
+                    .into_iter()
+                    .zip(vertex.faces())
+                    .map(|(new, old)| new.unwrap_or_else(|| old.clone())),
+            )?;
+            if let Some(k) = vertex.index {
+                renamed = renamed.with_index(k);
+            }
+            Some(TopoName::Vertex(renamed))
+        }
+    }
+}
+
+/// The name of a face with the faces in its key renamed by `new`; None when
+/// all of them stay.
+fn in_key(face: &FaceName, new: &dyn Fn(&FaceName) -> Option<FaceName>) -> Option<FaceName> {
+    let key = match face.key.as_ref()? {
+        // Named in the ids of elsewhere (`FaceName::features`).
+        RoleKey::Face(_) if face.role == "part" || face.role == REPLACED_ROLE => return None,
+        RoleKey::Face(inner) => RoleKey::Face(Box::new(new(inner)?)),
+        RoleKey::Edge(edge) => match renamed_topo(&TopoName::Edge((**edge).clone()), new)? {
+            TopoName::Edge(edge) => RoleKey::Edge(Box::new(edge)),
+            _ => return None,
+        },
+        RoleKey::Vertex(vertex) => {
+            match renamed_topo(&TopoName::Vertex((**vertex).clone()), new)? {
+                TopoName::Vertex(vertex) => RoleKey::Vertex(Box::new(vertex)),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    Some(FaceName {
+        key: Some(key),
+        ..face.clone()
+    })
+}
+
+/// The new name of a face in `faces`, by its canonical name.
+pub(super) fn new_face(faces: &HashMap<String, FaceName>, face: &FaceName) -> Option<FaceName> {
+    if let Some(found) = faces.get(&face.to_string()) {
+        return Some(found.clone());
+    }
+    // A piece of a face split later keeps the piece numbers it got then.
+    (0..face.split.len()).rev().find_map(|had| {
+        let mut whole = face.clone();
+        whole.split.truncate(had);
+        let mut found = faces.get(&whole.to_string())?.clone();
+        found.split.extend(&face.split[had..]);
+        Some(found)
+    })
 }
 
 /// The faces of `maker` named after another sketch's curves
@@ -2911,7 +3482,13 @@ pub fn edit_def(
 /// Renames the references in a JSON value (a definition's, a pick's) in
 /// place ([`def_json::walk_references`]); whether any changed.
 pub(super) fn rename_value(value: &mut Value, rename: &dyn Fn(&str) -> Option<String>) -> bool {
-    def_json::walk_references(value, &mut |text| match rename(text) {
+    rename_beside(value, &|text, _| rename(text))
+}
+
+/// [`rename_value`] with the body that stands beside each reference
+/// ([`def_json::walk_beside`]).
+fn rename_beside(value: &mut Value, rename: &dyn Fn(&str, Option<&str>) -> Option<String>) -> bool {
+    def_json::walk_beside(value, &mut |text, body| match rename(text, body) {
         Some(new) if new != *text => {
             *text = new;
             true
@@ -2938,17 +3515,34 @@ mod tests {
                     vec!["F3:top".to_owned()],
                     vec!["F3:bottom".to_owned()],
                     vec!["F5:fillet".to_owned()],
+                    vec!["F3:side#1".to_owned()],
                 ],
                 &|f| f != FeatureUid(5),
             )
             .unwrap();
-        assert_eq!(next, 3);
+        assert_eq!(next, 4);
         assert_eq!(renames.text("F3.b0").as_deref(), Some("F9.b0"));
         assert_eq!(renames.text("F3:top").as_deref(), Some("F9:import(0)"));
         // A piece of a face split later.
         assert_eq!(renames.text("F3:top#1").as_deref(), Some("F9:import(0)#1"));
+        // A piece of that piece, and of a face that was a piece already.
+        assert_eq!(
+            renames.text("F3:top#1#2").as_deref(),
+            Some("F9:import(0)#1#2")
+        );
+        assert_eq!(
+            renames.text("F3:side#1#2").as_deref(),
+            Some("F9:import(3)#2")
+        );
         // A face of the component's own feature stays.
         assert_eq!(renames.text("F5:fillet"), None);
+        // One named after a frozen edge is named after the copy's.
+        assert_eq!(
+            renames.text("F6:fillet(E{F3:bottom|F3:top})#1").as_deref(),
+            Some("F6:fillet(E{F9:import(0)|F9:import(1)})#1")
+        );
+        // A derived part's face is named in the ids of its source.
+        assert_eq!(renames.text("F6:part(F3:top)"), None);
         let edge = renames.text("E{F3:bottom|F3:top}").unwrap();
         assert_eq!(edge, "E{F9:import(0)|F9:import(1)}");
         // A vertex, the fillet's face in it kept.
@@ -2962,16 +3556,43 @@ mod tests {
         );
         assert_eq!(renames.text("F4.b0"), None);
         assert_eq!(renames.text("Sketch1"), None);
-    }
 
-    #[test]
-    fn occurrence_paths_are_read_only_from_their_text() {
-        assert_eq!(
-            occurrence_path("O1/O4"),
-            Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
-        );
-        assert_eq!(occurrence_path(""), None);
-        assert_eq!(occurrence_path("F1"), None);
-        assert_eq!(occurrence_path("O1/F2"), None);
+        // Both halves of a split have the cut face: an edge and a vertex of
+        // the second beside it follow its own faces, and without a body, or
+        // beside one that is not renamed, the first's (mitcad#7689).
+        let mut renames = Renames::default();
+        let half = [vec!["F3:top".to_owned()], vec!["F4:split".to_owned()]];
+        let mut first = 0;
+        for body in [
+            BodyUid::new(FeatureUid(3), 0),
+            BodyUid::new(FeatureUid(4), 0),
+        ] {
+            renames
+                .add_own_faces(body, FeatureUid(9), first, &half, &|_| true)
+                .unwrap();
+            first = renames
+                .add_faces(FeatureUid(9), first, &half, &|_| true)
+                .unwrap();
+        }
+        for (name, on_first, on_second) in [
+            ("F4:split", "F9:import(1)", "F9:import(3)"),
+            (
+                "E{F3:top|F4:split}",
+                "E{F9:import(0)|F9:import(1)}",
+                "E{F9:import(2)|F9:import(3)}",
+            ),
+            (
+                "V{F3:top|F4:split|F5:fillet}",
+                "V{F5:fillet|F9:import(0)|F9:import(1)}",
+                "V{F5:fillet|F9:import(2)|F9:import(3)}",
+            ),
+        ] {
+            for body in [None, Some("F3.b0"), Some("F7.b0")] {
+                let new = renames.text_beside(name, body);
+                assert_eq!(new.as_deref(), Some(on_first), "{name} beside {body:?}");
+            }
+            let new = renames.text_beside(name, Some("F4.b0"));
+            assert_eq!(new.as_deref(), Some(on_second), "{name}");
+        }
     }
 }

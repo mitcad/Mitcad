@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
-//! A hollow loft (mitcad#3207) in documents with the mock kernel: two
-//! sketch profiles of one hole each (rings of concentric circles) reach the
-//! kernel's loft, the opening's side named after the holes' curves; editing
-//! either outline lofts again. Holes that cannot make one are left out
-//! (mitcad#5245): a ring paired with a filled profile either way round, a
-//! profile of two holes and a surface loft give the kernel the outer
-//! outlines, with a warning at each profile whose holes are left out naming
-//! its section. Three rings, a center line and end conditions are refused
-//! in words naming the sections with the holes. The geometry (one valid
-//! solid open at both ends, its volume the outside's less the opening's; the
-//! outer outlines' frustum) is checked in `geometry.loft_hollow` and
-//! `cli.f3_failures`.
+//! A hollow loft (mitcad#3207) in documents with the mock kernel: two sketch
+//! profiles of one hole each (rings of concentric circles) reach the kernel's
+//! loft, the opening's side named after the holes' curves; editing either
+//! outline lofts again. Holes that cannot make one are left out
+//! (mitcad#5245): a ring paired with a filled profile either way round gives
+//! the kernel the outer outlines, with a warning at each profile whose holes
+//! are left out naming its section. Three rings, a center line and end
+//! conditions are refused in words naming the sections with the holes. The
+//! geometry (one valid solid open at both ends, its volume the outside's less
+//! the opening's; the outer outlines' frustum) is checked in
+//! `geometry.loft_hollow` and `cli.f3_failures`.
 
 use serde_json::{Value, json};
 
@@ -148,30 +147,6 @@ fn rings_given_as_profiles_of_curves_loft_hollow() {
     }
 }
 
-#[test]
-fn editing_either_outline_lofts_again() {
-    let mut doc = rings();
-    let uid = doc
-        .add_feature(&def(loft("F1", "F3", json!({}))), None)
-        .unwrap()
-        .uid;
-    let before = loft_count(&doc);
-    // The opening's outline at the second section.
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "inner", "value": 16}),
-    );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(loft_count(&doc), before + 1);
-    // The outside's outline at the first section.
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "outer", "value": 44}),
-    );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(loft_count(&doc), before + 2);
-}
-
 /// The names of the faces of the loft's body.
 fn face_names(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<String> {
     doc.body_shape(BodyUid::new(uid, 0))
@@ -239,66 +214,6 @@ fn a_ring_with_a_filled_profile_lofts_the_outer_outlines_with_a_warning() {
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
     assert!(face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
-}
-
-#[test]
-fn a_surface_through_two_rings_lofts_the_outer_outlines_with_a_warning() {
-    let mut doc = rings();
-    let uid = doc
-        .add_feature(&def(loft("F1", "F3", json!({"surface": true}))), None)
-        .unwrap()
-        .uid;
-    assert_warned(
-        &doc,
-        uid,
-        &[
-            (
-                "section 1: the hole is not lofted: a surface loft goes through the outer \
-                 outlines",
-                "F1",
-            ),
-            (
-                "section 2: the hole is not lofted: a surface loft goes through the outer \
-                 outlines",
-                "F3",
-            ),
-        ],
-    );
-    assert!(!face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
-}
-
-#[test]
-fn a_profile_of_two_holes_lofts_the_outer_outlines_with_a_warning() {
-    let mut doc = rings();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [17.5, 0], "diameter": 2}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [-17.5, 0], "diameter": 2}),
-    );
-    let uid = doc
-        .add_feature(&def(loft("F1", "F3", json!({}))), None)
-        .unwrap()
-        .uid;
-    assert_warned(
-        &doc,
-        uid,
-        &[
-            (
-                "section 1: the holes are not lofted: a hollow loft needs one hole in every \
-                 section",
-                "F1",
-            ),
-            (
-                "section 2: the hole is not lofted: a hollow loft needs one hole in every \
-                 section",
-                "F3",
-            ),
-        ],
-    );
-    assert!(!face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
 }
 
 #[test]

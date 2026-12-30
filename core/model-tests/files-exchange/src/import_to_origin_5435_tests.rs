@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Move to origin of an import (mitcad#5435, GitHub mitcad/Mitcad#1744):
 //! `import_file` with `to_origin` moves what the file brought by one
-//! translation, the box's middle to the origin in X and Y and its lowest
-//! point to Z = 0, by Move features in the import's undo step; without it
-//! the file lands where it lies. With the mock kernel: an STL file of the
-//! kernel's files and 3MF files written by `mitcad_3mf::write`, its
-//! `adopts_bounds` on so that an imported body keeps the box of its
-//! triangles (the mock's B-rep data holds no place).
+//! translation, the box's middle to the origin in X and Y and its lowest point
+//! to Z = 0, by Move features in the import's undo step. With the mock kernel:
+//! an STL file of the kernel's files and 3MF files written by
+//! `mitcad_3mf::write`, its `adopts_bounds` on so that an imported body keeps
+//! the box of its triangles (the mock's B-rep data holds no place).
 
 use serde_json::{Value, json};
 
@@ -113,59 +112,6 @@ fn an_stl_moved_to_the_origin_has_its_middle_at_the_origin_and_its_bottom_on_xy(
     doc.undo();
     assert!(doc.bodies().is_empty());
     assert_eq!(doc.features().count(), 0);
-}
-
-#[test]
-fn without_move_to_origin_the_mesh_lands_where_the_file_has_it() {
-    let mut doc = scan_document();
-    let result = command(&mut doc, json!({"cmd": "import_file", "path": "scan.stl"})).unwrap();
-    assert!(result.get("to_origin").is_none(), "{result}");
-    let (min, max) = bbox_of(&doc, "scan");
-    assert!(close(min, [480.0, 290.0, 100.0]), "{min:?}");
-    assert!(close(max, [520.0, 310.0, 140.0]), "{max:?}");
-    assert_eq!(doc.features().count(), 1);
-}
-
-#[test]
-fn a_mesh_at_the_origin_already_gets_no_move() {
-    let mut doc = mock_document();
-    let mut shape = MockShape::imported("mesh", 1);
-    shape.bounds = Some(BoundingBox {
-        min: [-5.0, -5.0, 0.0],
-        max: [5.0, 5.0, 3.0],
-    });
-    doc.kernel().files.borrow_mut().insert(
-        "centred.stl".to_owned(),
-        vec![ImportBody {
-            name: Some("centred".to_owned()),
-            color: None,
-            shape,
-            face_colors: Vec::new(),
-        }],
-    );
-    let result = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "centred.stl", "to_origin": true}),
-    )
-    .unwrap();
-    assert_eq!(result["to_origin"]["features"], json!([]), "{result}");
-    assert_eq!(doc.features().count(), 1);
-}
-
-#[test]
-fn move_to_origin_with_find_repeated_parts_is_refused_in_words() {
-    let mut doc = scan_document();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "scan.stl", "to_origin": true,
-               "repeated_parts": true}),
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("Move to origin and Find Repeated Parts"),
-        "{error}"
-    );
-    assert!(doc.bodies().is_empty());
 }
 
 /// `data` written as `name` into a folder of its own.

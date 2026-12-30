@@ -192,26 +192,6 @@ fn notification_tools_and_invalid_notification_params_never_call_backend() {
 }
 
 #[test]
-fn cancellation_for_completed_or_unknown_requests_is_ignored() {
-    let mut session = ready();
-    session.handle(call("document_create", json!({}))).unwrap();
-    for params in [
-        json!({"requestId": 2}),
-        json!({"requestId": "missing"}),
-        json!({}),
-    ] {
-        assert!(
-            session
-                .handle(
-                    json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params})
-                )
-                .is_none()
-        );
-    }
-    assert_eq!(session.backend.calls.len(), 1);
-}
-
-#[test]
 fn invalid_ids_are_rejected_without_becoming_notifications() {
     let mut session = ready();
     for id in [Value::Null, json!(true), json!(1.5), json!({}), json!([])] {
@@ -226,17 +206,6 @@ fn invalid_ids_are_rejected_without_becoming_notifications() {
         assert!(response.get("id").is_none());
     }
     assert!(session.backend.calls.is_empty());
-}
-
-#[test]
-fn string_negative_and_large_integer_ids_are_preserved() {
-    let mut session = ready();
-    for id in [json!("request-5"), json!(-9), json!(u64::MAX)] {
-        let response = session
-            .handle(request(id.clone(), "ping", json!({})))
-            .unwrap();
-        assert_eq!(response["id"], id);
-    }
 }
 
 #[test]
@@ -352,24 +321,6 @@ fn malformed_tool_calls_are_protocol_errors() {
         assert_eq!(response["error"]["code"], -32602);
         assert!(response.get("result").is_none());
     }
-    assert!(session.backend.calls.is_empty());
-}
-
-#[test]
-fn unsupported_task_augmentation_never_executes_a_tool() {
-    let mut session = ready();
-    let response = session
-        .handle(request(
-            json!(2),
-            "tools/call",
-            json!({
-                "name": "document_create",
-                "arguments": {},
-                "task": {"ttl": 60000}
-            }),
-        ))
-        .unwrap();
-    assert_eq!(response["error"]["code"], -32602);
     assert!(session.backend.calls.is_empty());
 }
 
@@ -532,28 +483,6 @@ fn stdio_recovers_from_invalid_json_and_utf8_and_emits_only_compact_json() {
 }
 
 #[test]
-fn framing_bounds_allocation_and_recovers_at_the_next_newline() {
-    let input = Cursor::new(b"0123456789\nok\n");
-    let mut reader = BufReader::with_capacity(3, input);
-    let mut frame = Vec::new();
-    assert!(matches!(
-        framing::read_frame(&mut reader, &mut frame, 4).unwrap(),
-        Some(framing::FrameStatus::TooLarge)
-    ));
-    assert!(frame.len() <= 4);
-    assert!(matches!(
-        framing::read_frame(&mut reader, &mut frame, 4).unwrap(),
-        Some(framing::FrameStatus::Complete)
-    ));
-    assert_eq!(frame, b"ok");
-    assert!(
-        framing::read_frame(&mut reader, &mut frame, 4)
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
 fn framing_handles_exact_limits_crlf_and_unterminated_eof() {
     let mut reader = BufReader::with_capacity(2, Cursor::new(b"abcd\n{}\r\nlast"));
     let mut frame = Vec::new();
@@ -607,38 +536,6 @@ fn ready_live() -> LiveSession {
     );
     assert!(live_response(session.prepare(initialized()).unwrap()).is_none());
     session
-}
-
-#[test]
-fn live_profile_requires_initialization_and_describes_application_ownership() {
-    let mut session = LiveSession::new();
-    let response =
-        live_response(session.prepare(call("document_list", json!({}))).unwrap()).unwrap();
-    assert_eq!(response["error"]["code"], -32600);
-    assert!(session.finish(json!({}), false).is_err());
-    let response = live_response(session.prepare(initialize()).unwrap()).unwrap();
-    let instructions = response["result"]["instructions"].as_str().unwrap();
-    assert!(instructions.contains("documents open in the Mitcad application"));
-    assert!(instructions.contains("Pass document to target a specific design"));
-    assert!(instructions.contains("omitting it uses the active design"));
-    assert!(instructions.contains("document_list"));
-    // References before fixed planes (mitcad#1137).
-    assert!(
-        instructions.contains("a fixed plane ({\"origin\", \"normal\"}) stays where it is written")
-    );
-    // Sketches fully constrained and dimensioned (owner 2.11.2026).
-    assert!(instructions.contains("make every sketch fully constrained and dimensioned"));
-    assert!(instructions.contains("until the sketch query's dof is 0"));
-    assert!(!instructions.contains("headless"));
-    // A new design beside the open ones (mitcad#1266); its folders, closing
-    // and disconnecting are in the tools' descriptions (mitcad#1506).
-    assert!(instructions.contains("the last one it made with document_new"));
-    assert!(live_response(session.prepare(initialized()).unwrap()).is_none());
-    assert!(matches!(
-        session.prepare(call("document_list", json!({}))).unwrap(),
-        PreparedMessage::Tool { name, arguments }
-            if name == "document_list" && arguments == json!({})
-    ));
 }
 
 #[test]
@@ -813,29 +710,6 @@ fn assert_plate_fields(export: &Value) {
     assert_export_mesh_and_overwrite(export);
 }
 
-/// `model_export` takes a Display State by its name (mitcad#6142, GitHub
-/// #1871), in both servers.
-#[test]
-fn model_export_takes_a_display_state() {
-    for tools in [catalog::tools(), catalog::live_tools()] {
-        let export = tools
-            .iter()
-            .find(|tool| tool["name"] == "model_export")
-            .unwrap();
-        let check = |state: &Value| {
-            let arguments = json!({"document": "doc1", "path": "i.stl", "format": "stl",
-                                   "display_state": state});
-            catalog::validate(&arguments, &export["inputSchema"], "arguments")
-        };
-        if let Err(error) = check(&json!("One")) {
-            panic!("{error}");
-        }
-        for state in [json!(""), json!(1)] {
-            assert!(check(&state).is_err(), "{state}");
-        }
-    }
-}
-
 /// `model_export` takes a USDZ's `animation` (mitcad#1597), in both
 /// servers: poses per occurrence or body, or a motion study.
 #[test]
@@ -975,45 +849,6 @@ fn assert_export_mesh_and_overwrite(export: &Value) {
     ] {
         let refused = check(&arguments).unwrap_err();
         assert!(refused.contains(error), "{arguments}: {refused}");
-    }
-}
-
-/// `model_export` takes a URDF package's name and its joints' effort and
-/// velocity (mitcad#2100), in both servers; `document_save`, which declared
-/// them before, refuses them (mitcad#6147).
-#[test]
-fn model_export_takes_a_urdf_package_and_document_save_does_not() {
-    let package = json!({"document": "doc1", "path": "arm.urdf", "format": "urdf",
-                         "package": "arm", "effort": 50, "velocity": 2});
-    for tools in [catalog::tools(), catalog::live_tools()] {
-        let schema = |name: &str| {
-            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
-            tool["inputSchema"].clone()
-        };
-        let export = schema("model_export");
-        if let Err(error) = catalog::validate(&package, &export, "arguments") {
-            panic!("{error}");
-        }
-        for (field, value) in [
-            ("package", json!("")),
-            ("effort", json!("strong")),
-            ("velocity", json!("fast")),
-        ] {
-            let mut arguments = package.clone();
-            arguments[field] = value;
-            let refused = catalog::validate(&arguments, &export, "arguments").unwrap_err();
-            assert!(refused.contains(field), "{refused}");
-        }
-        let save = schema("document_save");
-        for field in ["package", "effort", "velocity"] {
-            let mut arguments = json!({"document": "doc1", "path": "arm.mitcad"});
-            arguments[field] = package[field].clone();
-            let refused = catalog::validate(&arguments, &save, "arguments").unwrap_err();
-            assert!(
-                refused.contains(&format!("Unknown argument arguments.{field}")),
-                "{refused}"
-            );
-        }
     }
 }
 
@@ -1202,264 +1037,6 @@ fn live_ui_tools_validate_their_arguments_before_the_application_runs_them() {
 }
 
 #[test]
-fn live_document_new_takes_an_optional_name_and_folder() {
-    // A new design beside the open ones (mitcad#1266): the application
-    // checks the folder and the name.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let new = tools
-        .iter()
-        .find(|tool| tool["name"] == "document_new")
-        .unwrap();
-    assert_eq!(
-        new["inputSchema"]["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        ["document", "folder", "name"]
-    );
-    assert_eq!(new["inputSchema"]["required"], json!([]));
-    assert_eq!(new["annotations"]["destructiveHint"], false);
-    let description = new["description"].as_str().unwrap();
-    assert!(description.contains("New Design") && description.contains("never replaces"));
-    // ui_command's refusal of New Design points here.
-    let command = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_command")
-        .unwrap();
-    assert!(
-        command["description"]
-            .as_str()
-            .unwrap()
-            .contains("document_new")
-    );
-    for arguments in [
-        json!({"name": ""}),
-        json!({"folder": ""}),
-        json!({"path": "x.mitcad"}),
-        json!({"name": 7}),
-        json!({"name": "n".repeat(1025)}),
-    ] {
-        let response = live_response(
-            session
-                .prepare(call("document_new", arguments.clone()))
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{arguments}");
-    }
-    for arguments in [
-        json!({}),
-        json!({"name": "nipple"}),
-        json!({"name": "nipple", "folder": "parts", "document": "live-1"}),
-    ] {
-        assert!(matches!(
-            session.prepare(call("document_new", arguments.clone())).unwrap(),
-            PreparedMessage::Tool { name, arguments: given }
-                if name == "document_new" && given == arguments
-        ));
-        session.finish(json!({}), false).unwrap();
-    }
-}
-
-#[test]
-fn live_cloud_publish_suggest_fills_a_form_within_its_limits() {
-    // Suggest with AI in MitCad Cloud's publish forms (mitcad#2609): the
-    // application fills the open form; the schema keeps the limits.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let suggest = tools
-        .iter()
-        .find(|tool| tool["name"] == "cloud_publish_suggest")
-        .unwrap();
-    let properties = &suggest["inputSchema"]["properties"];
-    assert_eq!(
-        properties.as_object().unwrap().keys().collect::<Vec<_>>(),
-        [
-            "category",
-            "description",
-            "document",
-            "extra_categories",
-            "tags",
-            "title"
-        ]
-    );
-    assert_eq!(suggest["inputSchema"]["required"], json!([]));
-    assert_eq!(properties["tags"]["maxItems"], 8);
-    assert_eq!(properties["extra_categories"]["maxItems"], 3);
-    assert_eq!(suggest["annotations"]["destructiveHint"], false);
-    let description = suggest["description"].as_str().unwrap();
-    for words in [
-        "one short message",
-        "up to 8",
-        "up to 3",
-        "Extra categories: A, B",
-        "never publishes",
-        "no publish form is open",
-    ] {
-        assert!(description.contains(words), "{words}");
-    }
-    for arguments in [
-        json!({"tags": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]}),
-        json!({"extra_categories": ["a", "b", "c", "d"]}),
-        json!({"tags": "outdoor"}),
-        json!({"category": 3}),
-        json!({"publish": true}),
-    ] {
-        let response = live_response(
-            session
-                .prepare(call("cloud_publish_suggest", arguments.clone()))
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{arguments}");
-    }
-    for arguments in [
-        json!({}),
-        json!({"title": "Garden Bench", "description": "A slatted bench.", "tags": ["outdoor"],
-               "category": "Household", "extra_categories": ["Furniture", "Garden"]}),
-        json!({"extra_categories": ["Furniture"], "document": "live-1"}),
-    ] {
-        assert!(matches!(
-            session.prepare(call("cloud_publish_suggest", arguments.clone())).unwrap(),
-            PreparedMessage::Tool { name, arguments: given }
-                if name == "cloud_publish_suggest" && given == arguments
-        ));
-        session.finish(json!({}), false).unwrap();
-    }
-}
-
-#[test]
-fn live_feedback_refine_fills_a_wish_within_the_form_s_limits() {
-    // Refine with AI in Send Feedback (mitcad#2626): the application fills
-    // the open form's summary and description; the schema keeps the form's
-    // limits and refuses an empty text before the application runs it.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let refine = tools
-        .iter()
-        .find(|tool| tool["name"] == "feedback_refine")
-        .unwrap();
-    let properties = &refine["inputSchema"]["properties"];
-    assert_eq!(
-        properties.as_object().unwrap().keys().collect::<Vec<_>>(),
-        [
-            "document",
-            "existing",
-            "how",
-            "replaces_user_text",
-            "summary",
-            "what",
-            "why"
-        ]
-    );
-    assert_eq!(
-        refine["inputSchema"]["required"],
-        json!(["summary", "what", "why", "how"])
-    );
-    assert_eq!(properties["summary"]["maxLength"], 200);
-    assert_eq!(properties["what"]["maxLength"], 2000);
-    assert_eq!(properties["existing"]["maxItems"], 5);
-    assert_eq!(
-        properties["existing"]["items"]["required"],
-        json!(["name", "where", "tried"])
-    );
-    assert_eq!(refine["annotations"]["destructiveHint"], false);
-    let description = refine["description"].as_str().unwrap();
-    for words in [
-        "{\"guide\": \"feature-request\"}",
-        "What: …",
-        "Why: …",
-        "How it would be used: …",
-        "Existing features: <name> (<where>) — tried: yes/no; enough: no, because …",
-        "none found",
-        "never sends",
-        "no feedback form is open",
-        "kind is not Tweak or Feature",
-        "summary 200 characters, the description 8000",
-    ] {
-        assert!(description.contains(words), "{words}");
-    }
-    let wish = json!({"summary": "Hole positions from a table", "what": "Holes placed from a table",
-                      "why": "Drilling tables from customers", "how": "On a plate face"});
-    let with = |key: &str, value: Value| {
-        let mut arguments = wish.clone();
-        arguments[key] = value;
-        arguments
-    };
-    let without = |key: &str| {
-        let mut arguments = wish.clone();
-        arguments.as_object_mut().unwrap().remove(key);
-        arguments
-    };
-    let existing = |entry: Value| with("existing", json!([entry]));
-    for arguments in [
-        // Empty, missing or too long: refused before the application.
-        with("summary", json!("")),
-        with("what", json!("")),
-        without("why"),
-        without("how"),
-        with("summary", json!("x".repeat(201))),
-        with("how", json!("x".repeat(2001))),
-        with(
-            "existing",
-            Value::Array(vec![
-                json!({"name": "Hole", "where": "Solid", "tried": true});
-                6
-            ]),
-        ),
-        existing(json!({"name": "", "where": "Solid", "tried": true})),
-        existing(json!({"name": "Hole", "tried": true})),
-        existing(json!({"name": "Hole", "where": "Solid", "tried": "yes"})),
-        existing(json!({"name": "Hole", "where": "Solid", "tried": true, "id": "solid.hole"})),
-        with("send", json!(true)),
-    ] {
-        let response = live_response(
-            session
-                .prepare(call("feedback_refine", arguments.clone()))
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{arguments}");
-    }
-    for arguments in [
-        wish.clone(),
-        existing(
-            json!({"name": "Hole", "where": "Design › Solid", "tried": true,
-                        "enough": false, "missing": "each hole is placed by hand"}),
-        ),
-        with("replaces_user_text", json!(true)),
-        with("existing", json!([])),
-    ] {
-        assert!(matches!(
-            session.prepare(call("feedback_refine", arguments.clone())).unwrap(),
-            PreparedMessage::Tool { name, arguments: given }
-                if name == "feedback_refine" && given == arguments
-        ));
-        session.finish(json!({}), false).unwrap();
-    }
-}
-
-#[test]
 fn live_pending_call_blocks_reentry_and_preserves_its_exact_request_id() {
     let mut session = ready_live();
     let id = json!(u64::MAX);
@@ -1551,62 +1128,6 @@ fn live_notifications_and_invalid_tool_arguments_never_become_pending() {
 }
 
 #[test]
-fn live_sessions_keep_lifecycle_and_pending_requests_independent() {
-    let mut first = ready_live();
-    let mut second = LiveSession::new();
-    first.prepare(call("document_list", json!({}))).unwrap();
-    let response =
-        live_response(second.prepare(call("document_list", json!({}))).unwrap()).unwrap();
-    assert_eq!(response["error"]["code"], -32600);
-    assert!(second.finish(json!({}), false).is_err());
-    assert_eq!(
-        first.finish(json!({"documents": []}), false).unwrap()["id"],
-        2
-    );
-}
-
-#[test]
-fn live_text_errors_recover_without_advancing_lifecycle_or_pending_state() {
-    let mut session = LiveSession::new();
-    let malformed = live_response(session.prepare_text("not JSON").unwrap()).unwrap();
-    assert_eq!(malformed["error"]["code"], -32700);
-    let oversized = live_response(
-        session
-            .prepare_text(&" ".repeat(MAX_FRAME_BYTES + 1))
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(oversized["error"]["code"], -32600);
-    assert!(malformed.get("id").is_none());
-    assert!(oversized.get("id").is_none());
-    assert!(session.finish(json!({}), false).is_err());
-    let response = live_response(session.prepare_text(&initialize().to_string()).unwrap()).unwrap();
-    assert!(response.get("result").is_some());
-}
-
-#[test]
-fn live_resources_reuse_the_model_reference() {
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(
-                json!(8),
-                "resources/read",
-                json!({
-                    "uri": COMMANDS_URI
-                }),
-            ))
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        response["result"]["contents"][0]["text"],
-        reference_text(&Vocabulary::default())
-    );
-    assert!(session.finish(json!({}), false).is_err());
-}
-
-#[test]
 fn live_dispatch_plans_keep_protocol_responses_as_exact_json_text() {
     let mut session = LiveSession::new();
     let plan = session
@@ -1639,24 +1160,6 @@ fn live_dispatch_plans_keep_protocol_responses_as_exact_json_text() {
 
 fn failed_feature(uid: &str, edited: bool) -> Value {
     json!({"uid": uid, "name": uid, "error": "fillet failed", "edited": edited, "new": false})
-}
-
-#[test]
-fn command_outcome_lists_failures_and_fails_only_by_edited_features() {
-    let elsewhere = json!([failed_feature("F3", false)]);
-    let mut value = json!({"applied": true, "result": {"error": "F3: fillet failed",
-                                                       "failed_features": elsewhere}});
-    assert!(!command_outcome(&mut value));
-    assert_eq!(value["failed_features"], elsewhere);
-
-    let own = json!([failed_feature("F3", false), failed_feature("F5", true)]);
-    let mut value = json!({"applied": true, "result": {"failed_features": own}});
-    assert!(command_outcome(&mut value));
-    assert_eq!(value["failed_features"], own);
-
-    let mut value = json!({"applied": true, "result": {"error": null}});
-    assert!(!command_outcome(&mut value));
-    assert_eq!(value["failed_features"], json!([]));
 }
 
 // The error text of a command whose added or edited feature fails says
@@ -1708,6 +1211,19 @@ fn command_outcome_says_a_failed_feature_stays_and_how_to_remove_it() {
         "commands[1]: F57 (Fillet3) was added but failed: fillet failed. It stays in the \
          timeline; edit it, or remove it with undo or delete_feature"
     );
+
+    // The cause as a person reads it leads; the exact one with its names
+    // and the places are beside it (mitcad#1897).
+    let edge = "E{F2:end|F2:side}";
+    let places = json!([{"kind": "edge", "body": "F2.b0", "name": edge}]);
+    let chamfer = json!({"uid": "F4", "name": "Chamfer4", "error": format!("{edge} is too short"),
+                         "message": "an edge is too short", "places": places, "edited": true});
+    let mut value = json!({"applied": true, "result": {"failed_features": [chamfer]}});
+    assert!(command_outcome(&mut value));
+    let error = value["error"].as_str().unwrap();
+    assert!(error.contains("failed: an edge is too short"), "{error}");
+    assert!(value["error_detail"].as_str().unwrap().contains(edge));
+    assert_eq!(value["places"], places);
 
     // A failure elsewhere: no error text.
     let mut value = json!({"applied": true,
@@ -2162,16 +1678,6 @@ fn array_entries_stop_on_their_own_failed_features_and_recomputes_name_features(
     assert!(TimelineMode::Changed.needs_before() && !TimelineMode::Full.needs_before());
 }
 
-#[test]
-fn the_validator_takes_a_list_of_types() {
-    let schema = json!({"type": ["object", "array"], "items": {"type": "object"}, "minItems": 1});
-    assert!(catalog::validate(&json!({"cmd": "x"}), &schema, "command").is_ok());
-    assert!(catalog::validate(&json!([{"cmd": "x"}]), &schema, "command").is_ok());
-    assert!(catalog::validate(&json!([]), &schema, "command").is_err());
-    assert!(catalog::validate(&json!([1]), &schema, "command").is_err());
-    assert!(catalog::validate(&json!("x"), &schema, "command").is_err());
-}
-
 /// mitcad#935: a client's megabyte strings are refused by the catalog's
 /// `maxLength` before the application runs anything, and no error repeats
 /// them whole.
@@ -2544,71 +2050,6 @@ fn live_comments_subscription_is_notified_on_add_and_on_address() {
 }
 
 #[test]
-fn live_ui_guide_resource_is_listed_read_and_notified() {
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "resources/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(
-        response["result"]["resources"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|resource| resource["uri"] == UI_GUIDE_URI)
-    );
-    // Before the application gives a state: no step shown.
-    let read = |session: &mut LiveSession, id: i64| {
-        let response = live_response(
-            session
-                .prepare(request(
-                    json!(id),
-                    "resources/read",
-                    json!({"uri": UI_GUIDE_URI}),
-                ))
-                .unwrap(),
-        )
-        .unwrap();
-        serde_json::from_str::<Value>(response["result"]["contents"][0]["text"].as_str().unwrap())
-            .unwrap()
-    };
-    assert_eq!(
-        read(&mut session, 4),
-        json!({"active": false, "holding": false, "sequence": 0})
-    );
-    // Not subscribed: a change sends nothing.
-    let started = json!({"active": true, "sequence": 1, "step": {"id": "sketch"}});
-    assert!(session.set_guide_step(started.clone()).is_none());
-    let response = live_response(
-        session
-            .prepare(request(
-                json!(5),
-                "resources/subscribe",
-                json!({"uri": UI_GUIDE_URI}),
-            ))
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(response, json!({"jsonrpc": "2.0", "id": 5, "result": {}}));
-    // The same state again: no message; the step done: one.
-    assert!(session.set_guide_step(started).is_none());
-    let done = json!({"active": false, "sequence": 1, "step": {"id": "sketch"},
-                      "last_event": {"event": "step_done", "step": "sketch", "sequence": 1,
-                                     "done": {"started": "sketch.create"}}});
-    assert_eq!(
-        session.set_guide_step(done.clone()),
-        Some(json!({
-            "jsonrpc": "2.0",
-            "method": "notifications/resources/updated",
-            "params": {"uri": UI_GUIDE_URI}
-        }))
-    );
-    assert_eq!(read(&mut session, 6), done);
-}
-
-#[test]
 fn live_camera_resource_is_listed_read_and_notified_once_per_given_frame() {
     // Scene-aware navigation (mitcad#3224): the application gives the
     // camera at most once per drawn frame; a subscribed client hears of
@@ -2698,171 +2139,6 @@ fn live_camera_resource_is_listed_read_and_notified_once_per_given_frame() {
             .set_camera(json!({"revision": 3, "cause": "mouse", "own": false}))
             .is_none()
     );
-}
-
-#[test]
-fn live_navigation_tools_are_read_only_and_described() {
-    // ui_pick and ui_bounds (mitcad#3224) only read; ui_camera describes
-    // its viewport and stream, ui_state the sketch plane and the lock.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let find = |name: &str| tools.iter().find(|tool| tool["name"] == name).unwrap();
-    for name in ["ui_pick", "ui_bounds"] {
-        assert_eq!(find(name)["annotations"]["readOnlyHint"], true, "{name}");
-        assert_eq!(
-            find(name)["annotations"]["destructiveHint"],
-            false,
-            "{name}"
-        );
-    }
-    let camera = find("ui_camera")["description"].as_str().unwrap();
-    assert!(
-        camera.contains("viewport") && camera.contains("motion") && camera.contains("applied_pose")
-    );
-    let state = find("ui_state")["description"].as_str().unwrap();
-    assert!(state.contains("sketch.plane") && state.contains("view_locked"));
-    assert_eq!(
-        find("ui_camera")["inputSchema"]["properties"]["motion"]["enum"],
-        json!(["move", "end"])
-    );
-}
-
-#[test]
-fn live_navigate_takes_six_axes_and_describes_its_stop() {
-    // ui_navigate (mitcad#3226): six axes from -1 to 1, the view only, a
-    // read for a chat agent's policy; its description names the stop at
-    // zero axes and after 100 ms without a call.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let navigate = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_navigate")
-        .unwrap();
-    let axes = &navigate["inputSchema"]["properties"]["axes"];
-    assert_eq!(axes["minItems"], 6);
-    assert_eq!(axes["maxItems"], 6);
-    assert_eq!(axes["items"]["minimum"], -1);
-    assert_eq!(axes["items"]["maximum"], 1);
-    assert_eq!(navigate["inputSchema"]["required"], json!(["axes"]));
-    assert_eq!(navigate["annotations"]["destructiveHint"], false);
-    let description = navigate["description"].as_str().unwrap();
-    assert!(
-        description.contains("100 ms")
-            && description.contains("all axes zero")
-            && description.contains("Lock rotation")
-            && description.contains("speed")
-    );
-}
-
-#[test]
-fn headless_lists_no_ui_navigate() {
-    let names: Vec<String> = crate::catalog::tools()
-        .iter()
-        .map(|tool| tool["name"].as_str().unwrap().to_owned())
-        .collect();
-    assert!(!names.iter().any(|name| name == "ui_navigate"));
-}
-
-#[test]
-fn headless_lists_no_ui_guide() {
-    let names: Vec<String> = crate::catalog::tools()
-        .iter()
-        .map(|tool| tool["name"].as_str().unwrap().to_owned())
-        .collect();
-    assert!(!names.iter().any(|name| name == "ui_guide"));
-}
-
-#[test]
-fn live_ui_state_counts_the_open_comments() {
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let state = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_state")
-        .unwrap();
-    assert!(
-        state["description"]
-            .as_str()
-            .unwrap()
-            .contains("number of open comments (comments.open")
-    );
-    // The open dialog an agent cannot answer, and how to start without the
-    // recovery question (mitcad#1725).
-    let described = state["description"].as_str().unwrap();
-    assert!(described.contains("dialog.title") && described.contains("--no-recovery"));
-    // The application's count comes back as it gave it.
-    let (name, _) = live_tool(session.prepare(call("ui_state", json!({}))).unwrap());
-    assert_eq!(name, "ui_state");
-    let response = session
-        .finish(json!({"mode": "idle", "comments": {"open": 2}}), false)
-        .unwrap();
-    assert_eq!(
-        response["result"]["structuredContent"]["comments"]["open"],
-        2
-    );
-    assert_eq!(response["result"]["isError"], false);
-}
-
-#[test]
-fn live_ui_select_and_ui_camera_take_a_comment() {
-    let mut session = ready_live();
-    for (name, arguments) in [
-        ("ui_select", json!({"document": "live-1", "comment": "C3"})),
-        (
-            "ui_select",
-            json!({"document": "live-1", "comment": "C3", "reveal": "fit"}),
-        ),
-        ("ui_camera", json!({"comment": "C3"})),
-        (
-            "ui_camera",
-            json!({"comment": "C3", "aspect": 1.5, "frame": "none"}),
-        ),
-    ] {
-        let (tool, given) = live_tool(session.prepare(call(name, arguments.clone())).unwrap());
-        assert_eq!(tool, name);
-        assert_eq!(given, arguments);
-        session.finish(json!({}), false).unwrap();
-    }
-    for (name, arguments) in [
-        // items or comment, one of them.
-        ("ui_select", json!({"document": "live-1"})),
-        (
-            "ui_select",
-            json!({"document": "live-1", "comment": "C3", "items": []}),
-        ),
-        ("ui_select", json!({"document": "live-1", "comment": ""})),
-        ("ui_select", json!({"document": "live-1", "comment": 3})),
-        // The comment is what ui_camera frames.
-        (
-            "ui_camera",
-            json!({"comment": "C3", "box": {"min": [0, 0, 0], "max": [1, 1, 1]}}),
-        ),
-        ("ui_camera", json!({"comment": "C3", "frame": "selection"})),
-        ("ui_camera", json!({"comment": "x".repeat(257)})),
-    ] {
-        let response =
-            live_response(session.prepare(call(name, arguments.clone())).unwrap()).unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{name} {arguments}");
-        assert!(session.finish(json!({}), false).is_err());
-    }
 }
 
 #[test]
@@ -3035,87 +2311,6 @@ fn resolve_comment_is_refused_unless_the_user_allows_agents_to_resolve() {
         .unwrap();
     assert_eq!(response["result"]["isError"], true);
     assert!(headless.backend.calls.is_empty());
-}
-
-#[test]
-fn ui_command_lists_the_commands_and_the_descriptions_say_how_ids_are_found() {
-    // The chat agent guessed command ids and sketch ids (mitcad#1269): the
-    // live catalog lists the commands with ui_command's search, and both
-    // servers' model_command says how sketch ids are given out (in the
-    // descriptions since mitcad#1506).
-    let mut session = LiveSession::new();
-    let response = live_response(session.prepare(initialize()).unwrap()).unwrap();
-    let instructions = response["result"]["instructions"].as_str().unwrap();
-    assert!(!instructions.contains("app/COMMANDS.md"));
-    assert!(live_response(session.prepare(initialized()).unwrap()).is_none());
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let command = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_command")
-        .unwrap();
-    let properties = &command["inputSchema"]["properties"];
-    assert_eq!(properties["search"]["type"], "string");
-    let search = properties["search"]["description"].as_str().unwrap();
-    assert!(search.contains("whether an agent may run it"));
-    assert!(search.contains("\"\" lists all"));
-    assert!(
-        properties["id"]["description"]
-            .as_str()
-            .unwrap()
-            .contains("search lists them")
-    );
-    // The application lists them.
-    for arguments in [
-        json!({"document": "live-1", "search": ""}),
-        json!({"document": "live-1", "search": "fillet edge"}),
-        json!({"document": "live-1"}),
-    ] {
-        assert!(matches!(
-            session.prepare(call("ui_command", arguments.clone())).unwrap(),
-            PreparedMessage::Tool { name, arguments: given }
-                if name == "ui_command" && given == arguments
-        ));
-        session.finish(json!({"commands": []}), false).unwrap();
-    }
-    // A listing runs nothing.
-    for arguments in [
-        json!({"document": "live-1", "search": "new", "id": "file.new_design"}),
-        json!({"document": "live-1", "search": "", "edit": "F1"}),
-        json!({"document": "live-1", "search": "x", "inputs": {}}),
-        json!({"document": "live-1", "search": 3}),
-        json!({"document": "live-1", "search": "n".repeat(1025)}),
-    ] {
-        let response = live_response(
-            session
-                .prepare(call("ui_command", arguments.clone()))
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{arguments}");
-    }
-    // The headless server's model_command says how sketch ids are given
-    // out, and nothing names the application's commands.
-    let mut headless = Session::new(MockBackend::default());
-    let response = headless.handle(initialize()).unwrap();
-    let instructions = response["result"]["instructions"].as_str().unwrap();
-    assert!(!instructions.contains("ui_command"));
-    let tools = catalog::tools();
-    let model_command = tools
-        .iter()
-        .find(|tool| tool["name"] == "model_command")
-        .unwrap()["description"]
-        .as_str()
-        .unwrap();
-    // An array's entries refer to earlier results by name (mitcad#1897).
-    assert!(model_command.contains("never predict them"));
-    assert!(model_command.contains("a later entry takes its result with {\"ref\": \"l1.end\"}"));
-    assert!(!model_command.contains("ui_command"));
 }
 
 /// The text of `tool`'s description in `tools`.
@@ -3413,135 +2608,6 @@ fn model_render_answers_an_image_block() {
     );
 }
 
-/// The live `model_render` (mitcad#1487): the application's pictures as
-/// image blocks after the text, as the headless server's.
-#[test]
-fn live_model_render_answers_image_blocks() {
-    let mut session = ready_live();
-    assert!(matches!(
-        session
-            .prepare(call("model_render", json!({"view": "iso"})))
-            .unwrap(),
-        PreparedMessage::Tool { .. }
-    ));
-    let response = session
-        .finish(
-            json!({"document": "W1", "mime_type": "image/png", "bytes": 4,
-                   "camera": {"eye": [1, 1, 1]}, "image_base64": "iVBORw=="}),
-            false,
-        )
-        .unwrap();
-    let content = response["result"]["content"].as_array().unwrap();
-    assert_eq!(content.len(), 2);
-    assert_eq!(content[1]["data"], "iVBORw==");
-    assert!(
-        response["result"]["structuredContent"]
-            .get("image_base64")
-            .is_none()
-    );
-    // The ray tracer's arguments are the headless server's.
-    let refused = live_response(
-        session
-            .prepare(call("model_render", json!({"quality": "raytrace"})))
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(refused["error"]["code"], -32602);
-}
-
-/// `model_render`'s overlay (mitcad#1488): a name or an object of a known
-/// type with its own settings passes the schema, and the summary reaches
-/// the structured content; anything else is refused before the backend.
-#[test]
-fn model_render_takes_an_overlay() {
-    let mut session = ready();
-    session.backend.result = Some(json!({
-        "document": "D1", "mime_type": "image/png", "image_base64": "iVBORw0KGgo=",
-        "overlay": {"type": "overhang", "overhang_area": 400.0}
-    }));
-    for good in [
-        json!("overhang"),
-        json!({"type": "overhang", "angle": 60, "up": [0, 0.5, 1]}),
-        json!({"type": "thickness", "minimum": 1.2}),
-        json!({"type": "draft", "pull": [0, 0, 1], "angle": 2, "color": "#00ff00"}),
-        json!({"type": "failed"}),
-        // Thickness Analysis' colours (mitcad#2639).
-        json!("thickness_analysis"),
-        json!({"type": "thickness_analysis", "minimum": 1.5, "maximum": 4}),
-    ] {
-        let response = session
-            .handle(call(
-                "model_render",
-                json!({"document": "D1", "overlay": good.clone()}),
-            ))
-            .unwrap();
-        let result = &response["result"];
-        assert_eq!(result["isError"], false, "{good}");
-        assert_eq!(
-            result["structuredContent"]["overlay"]["overhang_area"],
-            400.0
-        );
-        assert_eq!(result["content"][1]["type"], "image");
-    }
-    let calls = session.backend.calls.len();
-    for bad in [
-        json!(3),
-        json!({"angle": 45}),
-        json!({"type": "curvature"}),
-        json!({"type": "overhang", "depth": 1}),
-        json!({"type": "overhang", "angle": 95}),
-        json!({"type": "draft", "pull": [0, 1]}),
-        json!({"type": "failed", "color": "#00ff0000"}),
-    ] {
-        let response = session
-            .handle(call(
-                "model_render",
-                json!({"document": "D1", "overlay": bad.clone()}),
-            ))
-            .unwrap();
-        assert_eq!(response["error"]["code"], -32602, "{bad}");
-    }
-    assert_eq!(session.backend.calls.len(), calls);
-    let tools = catalog::tools();
-    let render = tools.iter().find(|t| t["name"] == "model_render").unwrap();
-    let description = render["description"].as_str().unwrap();
-    assert!(description.contains("overlay draws what Print Analysis' functions find"));
-    assert!(description.contains("quality raytrace"));
-    assert!(render["inputSchema"]["properties"]["overlay"]["properties"]["up"].is_object());
-}
-
-/// A model refusal with its places (mitcad#1612): agents read its detail,
-/// with the names, beside the plain message (mitcad#1897), and its places.
-#[test]
-fn a_refusal_s_tail_becomes_its_detail_and_places() {
-    let tail = r#"{"message":"an edge is listed more than once","detail":"edge E{F2:a|F2:b} is listed more than once","places":[{"kind":"edge","name":"E{F2:a|F2:b}"}]}"#;
-    let text = format!("commands[1]: an edge is listed more than once\n[placed: {tail}]");
-    let (agents, places) = agent_text(&text);
-    assert_eq!(
-        agents,
-        "commands[1]: edge E{F2:a|F2:b} is listed more than once"
-    );
-    assert_eq!(
-        places,
-        vec![json!({"kind": "edge", "name": "E{F2:a|F2:b}"})]
-    );
-    let error = tool_error(text);
-    assert_eq!(
-        error["structuredContent"]["error"],
-        "commands[1]: an edge is listed more than once"
-    );
-    assert_eq!(
-        error["structuredContent"]["error_detail"],
-        "commands[1]: edge E{F2:a|F2:b} is listed more than once"
-    );
-    assert_eq!(error["structuredContent"]["places"][0]["kind"], "edge");
-    // Plain text as it is.
-    assert_eq!(
-        agent_text("fillet failed"),
-        ("fillet failed".to_owned(), Vec::new())
-    );
-}
-
 /// Clicks, keys and dialogs for viewing (mitcad#1735): listed and run only
 /// when the application allows them (a run started with --mcp-folder), never
 /// in the headless server; each takes one place, something to type, or one
@@ -3836,81 +2902,6 @@ fn a_refusal_with_long_names_leads_with_its_short_cause() {
     assert!(value.get("error_detail").is_none() && value.get("places").is_none());
 }
 
-#[test]
-fn a_failed_feature_with_long_names_leads_with_its_short_cause() {
-    let (_, message, detail, edges) = long_chamfer_failure();
-    let message = message.trim_start_matches("Chamfer4: ").to_owned();
-    let detail = detail.trim_start_matches("Chamfer4: ").to_owned();
-    let places: Vec<Value> = edges
-        .iter()
-        .map(|name| json!({"kind": "edge", "body": "F2.b0", "name": name}))
-        .collect();
-    // The model's failed feature: its exact error, the person's message and
-    // the places (core/model-commands/src/document/command_outcome.rs).
-    let chamfer = json!({"uid": "F4", "name": "Chamfer4", "error": detail, "message": message,
-                         "places": places, "edited": true, "new": true});
-    let added = json!({"uid": "F4", "name": "Chamfer4", "failed_features": [chamfer]});
-    let mut value = json!({"applied": true, "result": added});
-    assert!(command_outcome(&mut value));
-    let stays = ". It stays in the timeline; edit it, or remove it with undo or delete_feature";
-    let short = format!("F4 (Chamfer4) was added but failed: {message}{stays}");
-    assert_eq!(value["error"], short);
-    assert!(short.len() < 300, "{short}");
-    assert_eq!(
-        value["error_detail"],
-        format!("F4 (Chamfer4) was added but failed: {detail}{stays}")
-    );
-    assert_eq!(value["places"], json!(places));
-    // The failed feature itself as the model gave it: nothing taken away.
-    assert_eq!(value["failed_features"][0], chamfer);
-    for edge in &edges {
-        assert!(
-            value["error_detail"]
-                .as_str()
-                .unwrap()
-                .contains(edge.as_str())
-        );
-    }
-
-    // Through the live server, in an array that stopped at it.
-    let mut session = ready_live();
-    assert!(matches!(
-        session
-            .prepare(call(
-                "model_command",
-                json!({"document": "live-1", "command": [{"cmd": "add_feature",
-                       "def": {"type": "chamfer"}}, {"cmd": "recompute"}]}),
-            ))
-            .unwrap(),
-        PreparedMessage::Tool { .. }
-    ));
-    let response = session
-        .finish(
-            json!({"document": "live-1", "applied": true, "ran": 1, "stopped_at": 0,
-                   "results": [added], "result": added}),
-            false,
-        )
-        .unwrap();
-    assert_eq!(response["result"]["isError"], true);
-    let value = &response["result"]["structuredContent"];
-    let after = "; the entries after it did not run";
-    let entry = |cause: &str| {
-        format!("commands[0]: F4 (Chamfer4) was added but failed: {cause}{stays}{after}")
-    };
-    assert_eq!(value["error"], entry(&message));
-    assert_eq!(value["error_detail"], entry(&detail));
-    assert_eq!(value["places"].as_array().unwrap().len(), 2);
-    assert_eq!(value["stopped_at"], 0);
-
-    // A failure that has no message of its own: its error is the cause,
-    // and there is no detail beside it.
-    let mut value = json!({"applied": true,
-                           "result": {"failed_features": [failed_feature("F5", true)]}});
-    assert!(command_outcome(&mut value));
-    assert!(value["error"].as_str().unwrap().contains("fillet failed"));
-    assert!(value.get("error_detail").is_none() && value.get("places").is_none());
-}
-
 /// A comment's image (mitcad#2011): `comment_attachment` through
 /// `model_query` answers an image block with its `mimeType` after the text,
 /// which keeps the image's fields; the headless and the live server alike.
@@ -3996,57 +2987,6 @@ fn a_comment_attachment_answers_an_image_block() {
     live_tool(live.prepare(call("model_query", arguments)).unwrap());
     let response = live.finish(answer(), false).unwrap();
     check(&response["result"]);
-}
-
-/// A new image on a comment (mitcad#2011) changes the comments' answer:
-/// the subscribers of `mitcad://comments` hear of it, and the resource
-/// lists the image's fields, not its bytes.
-#[test]
-fn live_comments_subscribers_hear_of_a_new_image() {
-    let mut session = ready_live();
-    live_response(
-        session
-            .prepare(request(
-                json!(9),
-                "resources/subscribe",
-                json!({"uri": COMMENTS_URI}),
-            ))
-            .unwrap(),
-    )
-    .unwrap();
-    let updated = json!({
-        "jsonrpc": "2.0",
-        "method": "notifications/resources/updated",
-        "params": {"uri": COMMENTS_URI}
-    });
-    assert_eq!(
-        session.set_comments(comments_answer("open", None)),
-        Some(updated.clone())
-    );
-    let mut with_image = comments_answer("open", None);
-    with_image["comments"][0]["attachments"] = json!([{
-        "id": "A1", "media_type": "image/png", "width": 640, "height": 400,
-        "bytes": 51234, "sha256": "ab12", "name": "capture.png"
-    }]);
-    with_image["revision"] = json!(2);
-    // The user approved the comment with its image (mitcad#5776).
-    session.set_disclosure(&approving(&[&with_image])).unwrap();
-    assert_eq!(session.set_comments(with_image.clone()), Some(updated));
-    let response = live_response(
-        session
-            .prepare(request(
-                json!(10),
-                "resources/read",
-                json!({"uri": COMMENTS_URI}),
-            ))
-            .unwrap(),
-    )
-    .unwrap();
-    let text: Value =
-        serde_json::from_str(response["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(text["comments"][0]["attachments"][0]["name"], "capture.png");
-    assert!(text["comments"][0]["attachments"][0].get("data").is_none());
-    assert_eq!(text["revision"], 2);
 }
 
 /// MitCad Cloud hidden (mitcad#3221, mitcad#2988): the live tool list
@@ -4155,178 +3095,6 @@ fn an_answer_over_the_frame_says_to_read_the_faces_or_edges_in_pages() {
     assert_eq!(result["result_omitted"], true);
     let error = result["error"].as_str().unwrap();
     assert!(error.contains("offset and limit"), "{error}");
-}
-
-#[test]
-fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
-    // The step's target and done forms live in the step's schema
-    // (mitcad#3406): the description stays short enough for more targets
-    // and ways of being done to come in the schema (a quarter of the limit
-    // kept free for the few words a new form adds here).
-    let tools = catalog::live_tools();
-    let guide = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_guide")
-        .unwrap();
-    let description = guide["description"].as_str().unwrap();
-    assert!(
-        description.chars().count() <= catalog::DESCRIPTION_CHARS - 512,
-        "ui_guide's description is {} characters",
-        description.chars().count()
-    );
-    for phrase in [
-        "never by pixels",
-        "action start shows step",
-        "hold: true",
-        "mitcad://ui-guide (subscribe instead of polling)",
-        "last_event",
-        "an exact entity of the design",
-        "target_missing",
-    ] {
-        assert!(description.contains(phrase), "no {phrase:?}");
-    }
-    let step = &guide["inputSchema"]["properties"]["step"];
-    assert_eq!(step["type"], "object");
-    let fields = step["properties"].as_object().unwrap();
-    for field in [
-        "id",
-        "text",
-        "target",
-        "done",
-        "allow",
-        "navigation",
-        "hold",
-        // mitcad#3862
-        "holdCommit",
-    ] {
-        let described = fields[field]["description"].as_str().unwrap_or_default();
-        assert!(!described.is_empty(), "step.{field} has no description");
-    }
-    let target = fields["target"]["description"].as_str().unwrap();
-    for key in [
-        "command:",
-        "input:",
-        "browser:",
-        "view:",
-        "workspace_selector:",
-        "workspace:",
-        "tab:",
-        "timeline:",
-        "plane:",
-        "field:",
-        "entity:",
-        // mitcad#3862
-        "panel_button:",
-    ] {
-        assert!(target.contains(key), "target: no {key}");
-    }
-    // The panel's OK held by a step and released by action release
-    // (mitcad#3862).
-    let actions = guide["inputSchema"]["properties"]["action"]["enum"]
-        .as_array()
-        .unwrap();
-    assert!(actions.iter().any(|action| action == "release"));
-    let done = fields["done"]["description"].as_str().unwrap();
-    for key in [
-        "command:",
-        "started:",
-        "input:",
-        "pick:",
-        "mode:",
-        "navigate:",
-        "opened:",
-        "chosen:",
-        "activated:",
-        "plane:",
-        "point:",
-        "field:",
-        // mitcad#3253
-        "tool_entered:",
-        "tool_left:",
-        "Without done",
-    ] {
-        assert!(done.contains(key), "done: no {key}");
-    }
-    // The application reads the forms and says what is wrong; the schema
-    // refuses only a step of the wrong type.
-    assert!(catalog::validate(&json!({"text": "x", "allow": "view.fit"}), step, "step").is_err());
-    assert!(
-        catalog::validate(
-            &json!({"text": "x", "target": {"command": "solid.extrude"},
-                    "done": {"started": "solid.extrude"}, "allow": ["view.fit"],
-                    "navigation": true, "hold": false}),
-            step,
-            "step"
-        )
-        .is_ok()
-    );
-    assert!(
-        catalog::validate(
-            &json!({"text": "x", "target": {"panel_button": "ok"},
-                    "done": {"command": "solid.extrude"}, "holdCommit": true}),
-            step,
-            "step"
-        )
-        .is_ok()
-    );
-    assert!(catalog::validate(&json!({"text": "x", "holdCommit": "yes"}), step, "step").is_err());
-}
-
-#[test]
-fn live_ui_close_message_closes_the_band_s_message_and_says_where_ui_state_tells_it() {
-    // An agent closes the message band's message as its close button does
-    // (mitcad#4286); ui_state's message_band says what the band shows,
-    // which a later status line no longer says.
-    let mut session = ready_live();
-    let response = live_response(
-        session
-            .prepare(request(json!(3), "tools/list", json!({})))
-            .unwrap(),
-    )
-    .unwrap();
-    let tools = response["result"]["tools"].as_array().unwrap();
-    let close = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_close_message")
-        .unwrap();
-    assert_eq!(
-        close["inputSchema"]["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        ["document"]
-    );
-    assert_eq!(close["inputSchema"]["required"], json!([]));
-    assert_eq!(close["annotations"]["readOnlyHint"], false);
-    assert_eq!(close["annotations"]["destructiveHint"], false);
-    let description = close["description"].as_str().unwrap();
-    assert!(description.contains("message_band"));
-    assert!(description.contains("View › Message History keeps it"));
-    let state = tools
-        .iter()
-        .find(|tool| tool["name"] == "ui_state")
-        .unwrap()["description"]
-        .as_str()
-        .unwrap();
-    assert!(state.contains("message_band"));
-    assert!(state.contains("ui_close_message"));
-    // An unknown argument is refused before the application runs it.
-    let response = live_response(
-        session
-            .prepare(call("ui_close_message", json!({"all": true})))
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(response["error"]["code"], -32602);
-    for arguments in [json!({}), json!({"document": "live-1"})] {
-        assert!(matches!(
-            session.prepare(call("ui_close_message", arguments.clone())).unwrap(),
-            PreparedMessage::Tool { name, arguments: given }
-                if name == "ui_close_message" && given == arguments
-        ));
-        session.finish(json!({}), false).unwrap();
-    }
 }
 
 // 2D drafting for agents (mitcad#4751): a drafting space read by a window

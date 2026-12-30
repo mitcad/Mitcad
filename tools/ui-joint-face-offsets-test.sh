@@ -36,7 +36,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-joint-face-offsets.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-joint-face-offsets.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/joint-face-offsets.json" --save "$work/joints.mitcad" || exit 1
 # No multisampling (as mitcad#5989): the test reads logged places, colors by

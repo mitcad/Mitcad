@@ -334,6 +334,8 @@ fn the_least_print_allowed_that_already_holds_is_said() {
     assert!(search.holds());
     assert_eq!(results.zones.len(), 1);
     assert_eq!(results.zones[0].density, 0.1);
+    // The whole interior, not a rounding more: the design takes no more.
+    assert_eq!(results.zones[0].share, 1.0);
     let said = search.message(true);
     assert!(
         said.starts_with("the lowest infill with the fewest wall loops already holds"),

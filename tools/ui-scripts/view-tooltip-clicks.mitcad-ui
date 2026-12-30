@@ -15,12 +15,11 @@
 #   4. The Center of Mass marker: the box's top face under its tip.
 #   5. A measurement readout's row (Measure's dx callout): the press
 #      reaches the view.
-# Run by tools/ui-view-tooltip-clicks-test.sh (Linux; at 1024 x 768
-# tools/ui-view-tooltip-clicks-small-screen-test.sh) and
+# Run by tools/ui-view-tooltip-clicks-test.sh (Linux) and
 # tools/ui-windows-view-tooltip-clicks-test.ps1 (Windows). Where each press
-# went is the driver's own "TestDriver: press under the tooltip at x,y goes
-# to ..." line, which wait-log does not see (the driver keeps its own lines
-# out of what the script reads): those two scripts check the five lines.
+# went is the driver's own "TestDriver: press under the tooltip at x,y goes to
+# ..." line, which wait-log does not see (the driver keeps its own lines out of
+# what the script reads): those two scripts check the five lines.
 expect-ever 'View area'
 wait-idle
 

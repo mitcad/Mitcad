@@ -70,7 +70,7 @@ command -v jq > /dev/null || ui_fail "jq is needed to write the checks of the sa
 command -v pdftotext > /dev/null ||
   ui_fail "pdftotext (apt-get install poppler-utils) is needed to read the printed page's text"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-hangul-text.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-hangul-text.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver's pacing (mitcad#5990): a 10 ms tick and a 60 ms settle after an
 # input, in place of the 100 ms tick and 250 ms settle this test had.

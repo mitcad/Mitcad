@@ -15,8 +15,6 @@
 # layout, shows the common diameter beside d1 and d4 and nothing beside the
 # other rows, and the formula of d3 typed in its cell lists d1 and d4 with
 # the common diameter beside their names (mitcad#5898). The model's side:
-# core/model-tests/files-designs/src/
-# linked_source_parameters_reported_5756_tests.rs (this project) and
 # core/model-tests/links/src/skeleton_links_3537_tests.rs (renames, Update
 # Link, reopening, Projection Link off and on, a lost circle, undo).
 #
@@ -27,7 +25,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameter-linked-source-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameter-linked-source-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 # content_id file: the first 8 hex digits of its SHA-256.
@@ -85,7 +83,10 @@ names() {
   ui_expect_log 'TestDriver: quit' "$name: d1 and d4 name the common diameter, the other rows nothing"
 }
 
-names "Floating" "$part" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  names "Floating" "$part" --chrome=floating
+fi
 if ui_layout_part docked; then
   names "Docked" "$(unpack "$work/docked")" --chrome=docked
 fi

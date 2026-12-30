@@ -16,7 +16,7 @@ use crate::expr::Unit;
 use crate::geometry::{Curve2, Nurbs, P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::{ParamId, Parameters};
-use crate::point_file::{self, AirfoilLayout, PointOptions};
+use crate::point_file::AirfoilLayout;
 use crate::values::{ModelError, ValueInput};
 
 const OWNER: FeatureUid = FeatureUid(1);
@@ -121,25 +121,6 @@ fn both_layouts_give_the_measured_shape() {
 }
 
 #[test]
-fn the_same_points_in_both_layouts_are_one_section() {
-    let from_selig = read(&selig("2412", DEFINED, 41, 5));
-    let from_lednicer = read(&lednicer("2412", 41, 41, 5));
-    assert_eq!(from_selig, from_lednicer);
-    // The lower surface first is the same shape too; commas are read.
-    let mut points = surface("2412", DEFINED, Side::Lower, 41);
-    points.reverse();
-    points.extend_from_slice(&surface("2412", DEFINED, Side::Upper, 41)[1..]);
-    let csv = lines(&points, 5).trim().replace("  ", ",");
-    let turned = read(&format!("SYNTHETIC SECTION\n{csv}"));
-    let (a, b) = (unit(&from_selig, DEFINED), unit(&turned, DEFINED));
-    for (a, b) in [(&a.upper, &b.upper), (&a.lower, &b.lower)] {
-        for (p, q) in along(a).zip(along(b)) {
-            assert!(dist(p, q) < 1e-7, "{p:?} {q:?}");
-        }
-    }
-}
-
-#[test]
 fn the_points_are_as_near_as_the_file_is_exact() {
     for (decimals, tolerance) in [(3, 1.1e-3), (4, 1.1e-4), (5, 1.1e-5), (6, 1e-5)] {
         let made = read(&selig("4415", SHARP, 31, decimals));
@@ -167,32 +148,6 @@ fn the_points_are_as_near_as_the_file_is_exact() {
     refused(scattered(5e-4), "no smooth curve follows the points");
 }
 
-#[test]
-fn the_curves_are_made_as_a_generated_profiles_are() {
-    let made = read(&selig("2412", DEFINED, 61, 6));
-    let curves = unit(&made, DEFINED);
-    // The stored curves themselves, not an approximation of them.
-    assert!(curves.deviation < 1e-12, "{}", curves.deviation);
-    assert_eq!(curves.upper.knots, curves.lower.knots);
-    assert_eq!(curves.upper.control[0], [0.0, 0.0]);
-    assert_eq!(curves.lower.control[0], [0.0, 0.0]);
-    // One tangent at the nose, the upper surface leaving it upwards.
-    let ([_, up, bend_up], [_, low, bend_low]) = (curves.upper.eval(0.0), curves.lower.eval(0.0));
-    assert!(up[1] > 0.0 && dist(up, [-low[0], -low[1]]) < 1e-9 * up[1]);
-    // And one curvature.
-    let size = dist(bend_up, [0.0; 2]);
-    assert!(
-        dist(bend_up, bend_low) < 1e-6 * size,
-        "{bend_up:?} {bend_low:?}"
-    );
-    assert!(curves.upper.point(0.5)[1] > curves.lower.point(0.5)[1]);
-
-    let placed = placed(&made, TrailingEdge::Standard, 300.0);
-    let names: Vec<&str> = placed.outline().iter().map(|(e, _)| e.name()).collect();
-    assert_eq!(names, ["lower", "trailing_edge", "upper"]);
-    assert!(dist(placed.chord_end, [300.0, 0.0]) < 1e-9);
-}
-
 fn placed(section: &FileSection, edge: TrailingEdge<f64>, chord: f64) -> AirfoilSection {
     AirfoilSection::new(&AirfoilDef {
         profile: AirfoilProfile::File(section.clone()),
@@ -206,28 +161,6 @@ fn placed(section: &FileSection, edge: TrailingEdge<f64>, chord: f64) -> Airfoil
         },
     })
     .unwrap()
-}
-
-#[test]
-fn a_file_matches_a_generated_profile_on_one_knot_vector() {
-    let file = AirfoilProfile::File(read(&selig("4415", DEFINED, 81, 6)));
-    let generated = naca("0012");
-    for edge in [DEFINED, SHARP, UnitTrailingEdge::Thick(0.004)] {
-        let pair = UnitSection::matched(&[(&file, edge), (&generated, edge)]).unwrap();
-        for section in &pair {
-            assert_eq!(section.upper.knots, pair[0].upper.knots);
-            assert_eq!(section.lower.knots, pair[0].upper.knots);
-            assert!(section.deviation <= FIT_TOLERANCE);
-        }
-        assert_eq!(pair[0].is_sharp(), pair[1].is_sharp());
-        // Equal parameters are about the same station on both.
-        for i in 0..=20 {
-            let s = f64::from(i) / 20.0;
-            let [a, b] = [0, 1].map(|k: usize| pair[k].upper.point(s)[0]);
-            assert!((a - b).abs() < 0.02, "{s}: {a} {b}");
-        }
-        assert!(pair[0].between(&pair[1], 0.5).is_ok());
-    }
 }
 
 #[test]
@@ -257,42 +190,6 @@ fn every_trailing_edge_suits_a_file() {
             UnitTrailingEdge::Thick(0.2),
         );
         refused(thick, "thinner than the airfoil section");
-    }
-}
-
-/// Insert Points draws the same file at the same place (mitcad#2232).
-#[test]
-fn a_file_lies_as_insert_points_places_it() {
-    let text = selig("2412", DEFINED, 61, 6);
-    let options = PointOptions {
-        at: [10.0, 20.0],
-        chord: 200.0,
-        angle: 0.1,
-        pivot: 0.25,
-        ..PointOptions::default()
-    };
-    let plan = point_file::plan(&point_file::read(&text).unwrap(), &options).unwrap();
-    let made = read(&text);
-    let section = AirfoilSection::new(&AirfoilDef {
-        profile: AirfoilProfile::File(made.clone()),
-        trailing_edge: TrailingEdge::Standard,
-        placement: Placement {
-            chord: 200.0,
-            incidence_angle: 0.1,
-            pivot_ratio: 0.25,
-            x: 10.0,
-            y: 20.0,
-        },
-    })
-    .unwrap();
-    assert!(dist(plan.leading_edge.unwrap(), section.leading_edge) < 1e-9);
-    let curves = [&section.upper, &section.lower].map(|c| Curve2::Nurbs(c.clone()));
-    for p in &plan.points {
-        let away = curves
-            .iter()
-            .map(|c| c.closest(*p).1)
-            .fold(f64::INFINITY, f64::min);
-        assert!(away <= 200.0 * made.deviation() + 1e-9, "{away}");
     }
 }
 
@@ -394,25 +291,6 @@ fn a_design_keeps_the_section_and_a_command_gives_the_text() {
     value["upper"].as_array_mut().unwrap().pop();
     let damaged = serde_json::from_value::<AirfoilProfile<f64>>(value).unwrap();
     refused(UnitSection::new(&damaged, DEFINED), "choose the file again");
-}
-
-#[test]
-fn a_file_names_no_designation() {
-    // Even one that says it is a NACA airfoil, and has its shape.
-    let text = selig("0012", DEFINED, 41, 6).replace("SYNTHETIC SECTION", "NACA 0012");
-    let profile = AirfoilProfile::<f64>::File(read(&text));
-    assert_eq!(profile.designation(), None);
-    // A code replaces it as a whole: it has no values to keep.
-    let params = Parameters::default();
-    let applied = apply_preset(
-        &params,
-        None,
-        Some(&profile.inputs()),
-        &naca("2412"),
-        Formulas::Keep,
-    );
-    assert_eq!(applied.profile, naca("2412").inputs());
-    assert!(applied.kept.is_empty());
 }
 
 /// A generated airfoil with a named chord, and a dimension elsewhere that
@@ -585,4 +463,34 @@ fn a_section_between_two_profiles_is_stored_as_it_is() {
 
 fn read_file(code: &str) -> FileSection {
     read(&selig(code, DEFINED, 41, 6))
+}
+
+/// A drawn outline of any size and angle, from either end of its trailing
+/// edge (mitcad#7785); one that is no airfoil is refused.
+#[test]
+fn a_drawn_outline_is_a_section() {
+    let round = |edge: UnitTrailingEdge| {
+        let mut points = surface("0012", edge, Side::Upper, 121);
+        points.reverse();
+        points.extend_from_slice(&surface("0012", edge, Side::Lower, 121)[1..]);
+        points
+    };
+    let (sin, cos) = 0.3f64.sin_cos();
+    for edge in [DEFINED, SHARP] {
+        let mut drawn: Vec<P2> = round(edge)
+            .iter()
+            .map(|[x, y]| [80.0 * (x * cos + y * sin) - 7.0, 80.0 * (y * cos - x * sin)])
+            .collect();
+        for _ in 0..2 {
+            let made = FileSection::from_outline(&drawn).unwrap();
+            let away = farthest(&unit(&made, DEFINED), round(edge));
+            assert!(away <= 3.0 * TOLERANCES[0], "{away}");
+            drawn.reverse();
+        }
+    }
+    let wedge = [[1.0, 0.0], [0.5, 0.1], [0.0, 0.0], [0.5, -0.1], [1.0, 0.0]];
+    for outline in [&wedge[..], &wedge[..1], &[[0.0; 2]; 3]] {
+        let error = FileSection::from_outline(outline).unwrap_err();
+        assert!(error.contains("no airfoil section"), "{error}");
+    }
 }

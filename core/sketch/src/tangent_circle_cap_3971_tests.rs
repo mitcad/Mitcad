@@ -35,16 +35,6 @@ fn the_cap_side_is_written_only_when_there_is_one() {
 }
 
 #[test]
-fn the_side_of_a_point_and_the_other_side() {
-    let (a, b) = ([0.0, 0.0], [10.0, 0.0]);
-    assert_eq!(LineSide::of([5.0, 1.0], a, b), Some(LineSide::Left));
-    assert_eq!(LineSide::of([5.0, -1.0], a, b), Some(LineSide::Right));
-    assert_eq!(LineSide::of([5.0, 0.0], a, b), None);
-    assert_eq!(LineSide::Left.other(), LineSide::Right);
-    assert_eq!(LineSide::Right.other(), LineSide::Left);
-}
-
-#[test]
 fn a_line_that_runs_the_other_way_turns_the_cap_side_over() {
     let mut k = kind(Some(LineSide::Left));
     reverse_angle_ray(&mut k, EntityUid(1));

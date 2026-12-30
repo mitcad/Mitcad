@@ -1,0 +1,299 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two roundings meeting where a smooth edge between two faces of one surface
+ends (mitcad#7470).
+
+A round boss with a web beside it and a channel cut along the web up to the
+boss: one half of the channel's end can stay a face of its own beside the boss's
+side, on the same surface, the smooth edge between them ending at the channel's
+corner. The channel's rim (convex) and the upright edge at its end (concave)
+rounded together gave a body that is not valid there, its shell open.
+
+ChFi3d_FilBuilder::PerformTwoCorner closes such a corner with a patch from the
+concave rounding to the end of the convex one, bounded by a curve on the face
+beside the concave rounding, up to the arc the convex one ends on. It takes that
+arc for an edge of that face. With the smooth edge at the corner it is an edge of
+the next face. Its curve was read from the shared surface as it lies on that next
+face, maybe a period away, and the piece of the arc from the vertex to the
+rounding's end, which the rounding takes from the web's top, was then no edge of
+either face: both wires were left open.
+
+ChFi3d_FaceAcrossSmoothEdgeAt, new, finds the next face: the arc ends at the
+corner's vertex, and a smooth edge of the two faces does too. The arc's curve on
+the first face is then ChFi3d_ArcOnSameSurface's, in that face's own period, and
+the piece of the arc becomes an edge between the two faces, as
+PerformIntersectionAtEnd makes it for one rounding (its oneintersection1). The
+vertex stays, the smooth edge's end, so the two rounded edges are cut there as at
+every corner that keeps its vertex: the upright one stayed in the face otherwise.
+Where the arc does not lie on the first face's surface, the two only tangent, the
+corner fails with a message. A corner whose arc is an edge of the face itself is
+made as before.
+
+On a conical boss the curve on the boss's side then crossed that arc: it rose 3 mm
+over the web's top and came down again, with the smooth edge and without it, where
+no edge was there to cross and the body passed as valid. ChFi3d_BuildPCurve takes
+the curve's lengths from the surface's resolution, and a cone without bounds has
+none along its circles (GeomAdaptor_Surface: a constant, a radian counted as 100
+mm). The cone's radius at the curve's ends stands there now, 1e10 being
+GeomAdaptor_Surface's own limit for a cone without bounds.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 106af021..ccf8f060 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -98,6 +98,8 @@
+ #include <NCollection_Sequence.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <gp_Ax3.hxx>
++#include <gp_Cone.hxx>
++#include <Precision.hxx>
+ #include <gp_Trsf.hxx>
+ #include <gp_XYZ.hxx>
+ #include <TopAbs.hxx>
+@@ -2556,8 +2558,22 @@ occ::handle<Geom2d_Curve> ChFi3d_BuildPCurve(const occ::handle<Adaptor3d_Surface
+ {
+   gp_Pnt2d     pp1 = p1, pp2 = p2;
+   gp_Vec2d     vv1 = v1, vv2 = v2;
+-  const double ures    = Surf->UResolution(1.);
++  double       ures    = Surf->UResolution(1.);
+   const double vres    = Surf->VResolution(1.);
++  // (A cone without bounds has no resolution along its circles, a constant
++  // stands for it: a radian counted as 100 mm, the curve's poles lay far
++  // past its ends. The cone's radius where the curve runs, mitcad#7470.)
++  if (Surf->GetType() == GeomAbs_Cone && Surf->LastVParameter() - Surf->FirstVParameter() > 1.e10)
++  {
++    const gp_Cone aCone = Surf->Cone();
++    const double  aSin  = std::sin(aCone.SemiAngle());
++    const double  aR    = std::max(std::abs(aCone.RefRadius() + p1.Y() * aSin),
++                                std::abs(aCone.RefRadius() + p2.Y() * aSin));
++    if (aR > Precision::Confusion())
++    {
++      ures = 1. / aR;
++    }
++  }
+   const double invures = 1. / ures;
+   const double invvres = 1. / vres;
+   pp1.SetX(invures * pp1.X());
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 30981088..10e502ef 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -1144,4 +1144,12 @@ bool ChFi3d_FacesRunOnSmoothlyAt(const TopoDS_Vertex& V,
+                                  const double         theSmooth,
+                                  double&              theAngle);
+ 
++//! The curve on face F of an edge E of another face of the same surface,
++//! E's own curve projected on F's surface and parametrized as it, in the
++//! period of F at the vertex V where V is of both, else of F's middle. Null
++//! where E does not lie on F's surface.
++occ::handle<Geom2d_Curve> ChFi3d_ArcOnSameSurface(const TopoDS_Edge&   E,
++                                                  const TopoDS_Face&   F,
++                                                  const TopoDS_Vertex& V);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 9759ae7b..44eaf13a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -1154,9 +1154,9 @@ static void ComputeCurve2d(const occ::handle<Geom_Curve>& Ct,
+ //            within its tolerance.
+ //=======================================================================
+ 
+-static occ::handle<Geom2d_Curve> ChFi3d_ArcOnSameSurface(const TopoDS_Edge&   E,
+-                                                         const TopoDS_Face&   F,
+-                                                         const TopoDS_Vertex& V)
++occ::handle<Geom2d_Curve> ChFi3d_ArcOnSameSurface(const TopoDS_Edge&   E,
++                                                  const TopoDS_Face&   F,
++                                                  const TopoDS_Vertex& V)
+ {
+   double                        f = 0., l = 0.;
+   const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+index d6b0d659..d33f9ea7 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+@@ -97,6 +97,9 @@
+ #include <GeomFill_Pipe.hxx>
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
++#include <Precision.hxx>
++
++#include <utility>
+ 
+ #ifdef OCCT_DEBUG
+   #include <Geom_TrimmedCurve.hxx>
+@@ -172,6 +175,57 @@ static void RemoveSD(occ::handle<ChFiDS_Stripe>& Stripe, const int num1, const i
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_FaceAcrossSmoothEdgeAt
++// purpose  : (mitcad#7470) Where the edge theArc ends at theVtx and is no
++//            edge of theFace: the face of theArc beside theFace there, the
++//            two meeting tangent along an edge that ends at theVtx too.
++//            theFace and theAcross as they lie in the solid. False where
++//            there is none.
++//=======================================================================
++static bool ChFi3d_FaceAcrossSmoothEdgeAt(const TopoDS_Edge&   theArc,
++                                          const TopoDS_Vertex& theVtx,
++                                          const ChFiDS_Map&    theEFMap,
++                                          const ChFiDS_Map&    theVEMap,
++                                          TopoDS_Face&         theFace,
++                                          TopoDS_Face&         theAcross)
++{
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(theArc, aV1, aV2);
++  if (aV1.IsSame(aV2) || (!aV1.IsSame(theVtx) && !aV2.IsSame(theVtx)))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(theVEMap(theVtx)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(itE.Value());
++    if (anE.IsSame(theArc) || BRep_Tool::Degenerated(anE) || !theEFMap.Contains(anE))
++    {
++      continue;
++    }
++    TopoDS_Face aF1, aF2;
++    ChFi3d_edge_common_faces(theEFMap(anE), aF1, aF2);
++    if (aF2.IsSame(theFace))
++    {
++      std::swap(aF1, aF2);
++    }
++    if (!aF1.IsSame(theFace) || aF1.IsSame(aF2) || !ChFi3d::IsTangentFaces(anE, aF1, aF2))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(theEFMap(theArc)); itF.More(); itF.Next())
++    {
++      if (itF.Value().IsSame(aF2))
++      {
++        theFace   = aF1;
++        theAcross = aF2;
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+@@ -989,6 +1043,23 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+           throw Standard_Failure("TwoCorner : No common face to loop the contour");
+         }
+       }
++      // (That arc an edge of the next face, Fopsam ending at the vertex in a
++      // smooth edge between the two: the corner reaches along the arc past
++      // that edge's end. It is closed on Fopsam's surface, and Fopsam grows
++      // up to the arc, from the vertex to the surface ondiff, below. The arc
++      // must lie on that surface: another one, only tangent to it, has
++      // nothing there for the corner to end on, mitcad#7470.)
++      TopoDS_Face               aFaceSam = Fopsam, aFaceAcross;
++      occ::handle<Geom2d_Curve> pcArcOnSam;
++      if (!ex.More()
++          && ChFi3d_FaceAcrossSmoothEdgeAt(Arcopdif, Vtx, myEFMap, myVEMap, aFaceSam, aFaceAcross))
++      {
++        pcArcOnSam = ChFi3d_ArcOnSameSurface(Arcopdif, aFaceSam, Vtx);
++        if (pcArcOnSam.IsNull())
++        {
++          throw Standard_Failure("TwoCorner : the faces beside the corner's smooth edge are not on one surface");
++        }
++      }
+ #ifdef OCCT_DEBUG
+       ChFi3d_InitChron(ch); // init perf filling
+ #endif
+@@ -1013,8 +1084,15 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+       const occ::handle<Geom_Curve>& curvopsam =
+         DStr.Curve(sdsam->Interference(ifaopsam).LineIndex()).Curve();
+       curvopsam->D1(uintpcsam, PPfacsam, VVfacsam);
+-      BRepAdaptor_Curve2d PCArcFac(Arcopdif, Fopsam);
+-      PCArcFac.D0(cpopdif.ParameterOnArc(), ppfacdif);
++      if (!pcArcOnSam.IsNull())
++      {
++        pcArcOnSam->D0(cpopdif.ParameterOnArc(), ppfacdif);
++      }
++      else
++      {
++        BRepAdaptor_Curve2d PCArcFac(Arcopdif, Fopsam);
++        PCArcFac.D0(cpopdif.ParameterOnArc(), ppfacdif);
++      }
+       // jgv for OCC26173
+       BRepAdaptor_Surface SurFopsam(Fopsam);
+       if (SurFopsam.IsUClosed())
+@@ -1123,6 +1201,73 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+         ChFi3d_FilCurveInDS(Icf, IFopsam, pcFopsam, OpcFopsam);
+       DStr.ChangeShapeInterferences(IFopsam).Append(interf);
+ 
++      // The arc from the vertex to the surface ondiff's end, the piece of it
++      // that the rounding takes from its own face: now between Fopsam and the
++      // face across the smooth edge (as PerformIntersectionAtEnd makes it
++      // for one rounding, its oneintersection1), mitcad#7470.
++      const double aWEnd = cpopdif.ParameterOnArc();
++      const double aWVtx = pcArcOnSam.IsNull() ? aWEnd : BRep_Tool::Parameter(Vtx, Arcopdif);
++      if (std::abs(aWEnd - aWVtx) > Precision::PConfusion())
++      {
++        double                        aWf = 0., aWl = 0.;
++        const occ::handle<Geom_Curve> aCArc = BRep_Tool::Curve(Arcopdif, aWf, aWl);
++        const bool                    isFromVtx = aWVtx < aWEnd;
++        const double                  aW1 = std::min(aWVtx, aWEnd), aW2 = std::max(aWVtx, aWEnd);
++        const int                     IVtx = DStr.AddShape(Vtx);
++        const int                     IRun = DStr.AddCurve(
++          TopOpeBRepDS_Curve(new Geom_TrimmedCurve(aCArc, aW1, aW2), BRep_Tool::Tolerance(Arcopdif)));
++        DStr.ChangeCurveInterferences(IRun).Append(
++          ChFi3d_FilPointInDS(TopAbs_FORWARD, IRun, isFromVtx ? IVtx : If2, aW1, isFromVtx || cpopdif.IsVertex()));
++        DStr.ChangeCurveInterferences(IRun).Append(
++          ChFi3d_FilPointInDS(TopAbs_REVERSED, IRun, isFromVtx ? If2 : IVtx, aW2, !isFromVtx || cpopdif.IsVertex()));
++        // (On the face across as the arc lay there, on Fopsam from its other
++        // side.)
++        TopAbs_Orientation anOrAcross = TopAbs_FORWARD;
++        TopoDS_Edge        anArcAcross = Arcopdif;
++        for (ex.Init(aFaceAcross.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++        {
++          if (ex.Current().IsSame(Arcopdif))
++          {
++            anArcAcross = TopoDS::Edge(ex.Current());
++            anOrAcross  = anArcAcross.Orientation();
++            break;
++          }
++        }
++        const TopAbs_Orientation anOrSam =
++          aFaceSam.Orientation() == aFaceAcross.Orientation() ? TopAbs::Reverse(anOrAcross) : anOrAcross;
++        const int                       IFacross = DStr.AddShape(aFaceAcross);
++        const occ::handle<Geom2d_Curve> pcArcAcross =
++          BRep_Tool::CurveOnSurface(anArcAcross, aFaceAcross, aWf, aWl);
++        DStr.ChangeShapeInterferences(IFopsam).Append(
++          ChFi3d_FilCurveInDS(IRun, IFopsam, pcArcOnSam, anOrSam));
++        DStr.ChangeShapeInterferences(IFacross).Append(
++          ChFi3d_FilCurveInDS(IRun, IFacross, pcArcAcross, anOrAcross));
++        ChFiDS_Regul aRegRun;
++        aRegRun.SetCurve(IRun);
++        aRegRun.SetS1(IFopsam, true);
++        aRegRun.SetS2(IFacross, true);
++        myRegul.Append(aRegRun);
++        // (The vertex stays, the smooth edge's end: the edges rounded go from
++        // it on, as at any corner that keeps its vertex. Nothing else cuts
++        // them there, and the upright one would stay whole in Fopsam.)
++        for (const TopoDS_Edge& aSpineEdge : {E1, E2})
++        {
++          const int IESpine = DStr.AddShape(aSpineEdge);
++          for (ex.Init(aSpineEdge.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
++          {
++            if (ex.Current().IsSame(Vtx))
++            {
++              DStr.ChangeShapeInterferences(IESpine).Append(
++                ChFi3d_FilVertexInDS(TopAbs::Reverse(ex.Current().Orientation()),
++                                     IESpine,
++                                     IVtx,
++                                     BRep_Tool::Parameter(Vtx, aSpineEdge)));
++              break;
++            }
++          }
++        }
++      }
++
+       regdeb.SetCurve(Icf);
+       regdeb.SetS1(coin->Surf(), false);
+       regdeb.SetS2(IFopsam, true);

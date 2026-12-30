@@ -121,7 +121,10 @@ right-click empty space in the view and choose **Paste**, or press Ctrl+V.
 A pasted component comes
 in as its visible bodies. The pasted bodies are bodies of one base
 feature: they have no link to the design you copied from and no history.
-They have their names, materials and appearances, and they stay where
+They have their names, materials and appearances, a wood grain direction
+that you set ([Appearances](appearances-and-rendering.md)) and their [print
+orientation](outputs.md#the-print-orientation), and a painted face that
+prints in a filament material of its own keeps it. The bodies stay where
 they were relative to one another. The coordinates of the copied design
 become the coordinates of the active component. Move/Copy opens on the
 bodies so that you can place them. **OK** keeps them where you moved them,
@@ -426,8 +429,9 @@ copy opens and folds as the component you copied.
 
 A design that keeps all its work in one component, as a new design does
 in Component1, comes in as that component: one component named after the
-design, with Component1's bodies, features and the components inside it,
-and no Component1 level in between. It sits where you insert it, moved
+design (its Component name, else its file's name), with Component1's
+bodies, features and the components inside it, and no Component1 level
+in between. It sits where you insert it, moved
 as Component1 was in its own design, so joints and picks on it name its
 parts directly (`bracket:1/Pin:1`). A design with bodies, sketches or
 features in its root, or with two components or more, comes in with its
@@ -462,8 +466,8 @@ in the browser, or the component or one of its bodies in the view, for
 **Open Linked Design**, **Update Link** (read that design's file again now)
 and **Update All Links** (every linked design's); the browser's menu has
 the entries that belong to the link itself (Update Link, Update All
-Links, Choose Linked Parts…, the envelope's entries and a board's Board
-Options…) in its **Link** submenu. Each update is one step
+Links, Use Source Name, Choose Linked Parts…, the envelope's entries and a
+board's Board Options…) in its **Link** submenu. Each update is one step
 that Undo takes back. While the holder is open, MitCad watches the linked
 files: when one changes on disk, or you save it in another tab, the
 message band says "board.mitcad changed" with **Update**. Nothing is
@@ -478,13 +482,37 @@ tab of its own. For a component inside a linked subassembly, the
 subassembly's design opens. When nothing linked is selected, or more than
 one item, MitCad says what to select. It works outside sketches.
 
+**A linked component is called what its design is called.** Give the
+design a name in File › Design Properties…, **Component name**, or rename
+its top row in the Browser. When you insert the design as a link, the
+component gets that name; without one it gets the file's name. When you
+change the Component name and save the design, the next update renames the
+component in your assembly too, with all its occurrences.
+
+A name you give in the assembly stays: rename the component there, or name
+it by a formula, and updates leave it alone. To go back to the design's
+name, right-click the component's row in the Browser and choose
+**Link › Use Source Name**. The component gets the name the design has now
+and follows it again. The entry is there only when the name does not follow
+the design.
+
+- Renaming or moving the file does not rename the component.
+- If another component has the name already, the linked one gets a number,
+  such as *Gearbox (1)*.
+- If MitCad cannot read the design, the component keeps its last name.
+- In an assembly last saved by an older version of MitCad, linked
+  components keep their names. Choose Use Source Name for those that should
+  follow their designs.
+
 **Joints of a linked design keep the names they have there.** Rename a
 joint, a rigid group, a constraint set or a motion link in the linked
 design and save it: the next update gives it the new name in your design
 too. One that you rename in your own design keeps your name. In a design
 last saved by an older version of MitCad, the first update takes the linked
 design's names and tells you each one that changed, so that you can rename
-those you had chosen yourself.
+those you had chosen yourself. When that happens as you open the design, it
+has unsaved changes at once (the `*` in the title): save it to keep the
+names, or MitCad takes them and tells you again the next time.
 
 **Joints on a linked design stay on their faces.** When the linked design
 changes (a flange added to a bracket, a hole cut), its faces may come in
@@ -493,7 +521,8 @@ another feature of yours uses by where it is, so the joint stays on the
 same face and the parts joined to it stay where they were, also when the
 change makes that face larger or smaller. When the face is no longer in
 the linked design, the joint is marked as broken on the timeline and the
-update says so; pick another face for it.
+update says so; pick another face for it. Until then the components stay
+where they were, also when the update happens as you open the design.
 
 **Changing sizes in a linked design keeps your dimensions and joints.**
 When you make a linked board wider or move its holes in its own sketch,
@@ -501,12 +530,65 @@ its faces move. Update Link knows each face by how the linked design made
 it (its feature and sketch line), so drawing dimensions and joints on
 that face stay on it and show the new sizes. Only where the linked design
 cannot tell (a body imported from a STEP file there, a face it no longer
-makes) does MitCad look for the face where it was, as above.
+makes) does MitCad look for the face where it was, as above. The holes of a
+sheet metal part are found where they were too. When you delete one of the
+holes that one cut made, a joint on another stays there, and a joint on the
+deleted hole is marked as broken. When several holes of one cut move at the
+same time, joints on them are marked as broken: pick the holes again.
+
+This also holds when you replace the feature that made the body, for
+example an Extrude Cut across a sheet metal part by a Sheet Cut: joints and
+dimensions on its holes stay on the same holes. When two bodies have the
+hole after the change, MitCad does not choose one for you: the joint is
+marked as broken, and the update says that its geometry may be on another
+body now.
 
 **Before an update breaks something, you are asked.** When Update Link or
 Update All Links would leave drawing dimensions, joints or other items
 broken, a question lists them first: **Update** goes ahead, **Cancel**
 leaves the design as it was, with nothing to undo.
+
+**When a linked design's file is missing.** MitCad cannot find a linked
+design whose file, or its folder, was renamed or moved outside MitCad, for
+example in the system's file manager. (Rename or move it in the Projects
+panel or on the Start page, and the links follow.) The component keeps the
+bodies saved with your design, and its row in the browser has a warning
+until the file is found, also after you save and open the design. Rest the
+pointer on the row to read where the file is expected.
+
+- **One component:** right-click its row in the browser, or the component
+  in the view, and choose **Locate Missing File…**. The dialog's title
+  names the file and the folder it was in. Choose the file where it is now;
+  it may have another name. When other components of the design, or other
+  designs of the project, link the same missing file, MitCad asks whether to
+  repair them too: **Repair All** or **Only This One**.
+- **All of them:** right-click the top row of the browser and choose
+  **Resolve Missing Links…**, or type its name in the command search. Every
+  component with a missing file is listed, with the file, its expected
+  location and the designs that link it. Click **Locate…** on a row, or
+  **Search a Folder…** to look for all the files by name in a folder and its
+  subfolders. **Repair** gives the links the files that were found. Leave
+  **Also repair the project's other designs that link these files** selected
+  to repair closed designs too; the project gets one version for them.
+
+Only the link changes: the component, its places, joints, patterns and
+sketches stay, and nothing is added to the timeline. Undo takes the change
+back in this design; the project's other designs keep theirs. If you choose
+a file with a different design, MitCad reads it as Update Link does and asks
+first when something would break. The file must be a MitCad design (for a
+circuit board, a board) in the same project. Your own design, or one that
+links it, cannot be chosen. To put a different design in the component's
+place, use **Replace Component…**.
+
+**When a piece of a placed part is missing.** A feature of a linked design
+or a library part may fail while the rest of it is built, for example when
+an option makes a head so small that its lobes no longer reach it. MitCad
+places what is built and warns: the message band names each feature with
+the reason, and the component's row in the browser and its feature in the
+timeline show the warning until the part is whole again, also after you
+save and open the design. Rest the pointer on the row to read what failed.
+Change the part's values with **Edit Options…**, or correct its own design
+and use **Update Link**.
 
 From the command line, `mitcad-cli run` and `mitcad-cli info` open a
 design as the application does, taking changed linked files at once. To
@@ -523,11 +605,12 @@ hole callouts, edge breaks, center marks, centerlines and edge
 extensions), healthy or broken, has **Re-attach…** in its panel and its
 right-click menu: click the edge, circle or corner it should use instead,
 and it keeps its format, tolerance, texts and place. An annotation with
-several picks asks for them in turn, starting with a lost one; the pick
-asked for is highlighted with a dashed line and the hint says which it
-is: click to replace it, press Enter to keep it. The picks you have
-clicked or kept stay highlighted with a solid line until you finish or
-cancel. After the last, all are changed in one step
+several picks asks for them in turn, starting with a lost one. Everything
+it is attached to is highlighted in violet from the start; the pick asked
+for has the wider highlight and the hint says which it is: click to
+replace it, press Enter to keep it. The picks you have clicked or kept
+turn orange and stay so until you finish or cancel; a pick you replace
+loses its highlight. After the last, all are changed in one step
 that Undo takes back; Esc stops with nothing changed. While it waits,
 the edge, circle, arc or corner under the pointer is highlighted and
 named as the Dimension tool does. A dimension's panel shows its **Type**,
@@ -558,14 +641,25 @@ faces as before and the one at the same place is of the same kind,
 **Use Proposed** takes that one. For a broken joint, right-click it in
 the browser or the timeline for **Re-attach…**: the proposed face is
 highlighted, **Use Proposed** takes it, **Pick Again…** opens the joint
-to pick its origin again; its offsets and limits stay.
+to pick its origin again; its offsets and limits stay. When no face is
+proposed, **Re-attach…** opens the joint at once, as **Edit Feature** does.
+The broken origin takes the next click: click the face or the edge it should
+use, for example the edge of a hole, and then **OK**.
 
 **Looks of a linked design.** The bodies of a linked component have the
-materials and appearances that the linked design gives them. Faces that
-have an appearance of their own in the linked design show it too. Update
-Link brings changed and removed appearances. A material, appearance or
-face appearance that you set on the linked component in this design
-stays as you set it. When an option of the component removes a body, for
+materials and appearances that the linked design gives them. Its faces
+look as they do in the linked design too: a face with an appearance of its
+own, the faces of a feature with an appearance, and faces that show the
+look of the body they came from (**Keep Appearances**). A face that prints
+in a filament material of its own there does so here. The wood grain of a
+body runs the way you set it in the linked design (**Grain** *Along an Edge
+or Axis* in the Appearance tool), also when you move or turn the component.
+Update Link brings changed and removed appearances, filament materials and
+grain directions. A material, appearance, face appearance or grain
+direction that you set on the linked component in this design stays as you
+set it. A linked component saved by an earlier version takes the grain
+directions of its design the next time you open this design, or at the next
+Update Link. When an option of the component removes a body, for
 example a gasket, the other bodies keep their looks, also those you set.
 Names and measured masses that you gave them, selection sets and the
 features that use them stay with them too. A feature that uses the removed
@@ -1134,10 +1228,11 @@ components stay in this design. This design does not change.
 
 Select **Replace with a link to the new file** (off by default) to make
 the component in this design a linked component of the new file. Its
-occurrences keep their places, joints and grounding. The replacement is
-one step of Undo. A linked component keeps no splines or keyways to mate
-with: if the shaft spline or the keyway of a hub in another component mates
-with a shaft in this component, MitCad names the hub's feature and changes
+occurrences keep their places, joints and grounding, and its bodies keep
+their names. The replacement is one step of Undo. A linked component
+keeps no splines or keyways to mate with: if the shaft spline or the
+keyway of a hub in another component mates with a shaft in this
+component, MitCad names the hub's feature and changes
 nothing. Give that feature its own sizes first. Click **Save…** to choose the file: the
 project and folder as Save As asks, with the component's name as the
 file's name.
@@ -1191,7 +1286,8 @@ Drawing… draws in base and section views as any body.
 the place of a component: a new version of a part saved under another
 name, or a part to try instead. Choose it in the Assemble group with the
 component selected, or on the component's row in the browser, or on the
-component in the view. In the dialog:
+component in the view. The dialog's title names the component it
+replaces. In the dialog:
 
 - **Design file**: type the file's name, or click **Browse…**. Select
   **Linked to the file** (on by default) to link the design, as Insert
@@ -1213,6 +1309,13 @@ component in the view. In the dialog:
   choose them; the dialog shows them after the part's name.
 - **Component of this design**: another component of the design takes
   its place.
+
+A profile you placed with the Build tab stays one when you replace it with
+a library's profile: it keeps its place and its length, and the Cut List
+shows the new profile. See [Change a profile for
+another](build-tab.md#change-a-profile-for-another). Where the replacement
+goes:
+
 - **Replace in**: **All occurrences** (every place of the component) or
   **This one** (the place you chose; the others keep the component).
 - **Name**: the name the component has after the replacement, and
@@ -1361,11 +1464,11 @@ Browser.
 feature that changes a body goes into that body's own component. When the
 first edge, face or body that you pick for Fillet, Chamfer, Shell, Draft,
 Offset Face, Replace Face, Split Face, Split Body, Delete Face, Move Face,
-Thread, Press Pull, Hole, Dogbone or Combine's target belongs to a
-component that is not active, MitCad activates that component without a
-question and the command continues with the same pick. The panel says so:
-"Fillet goes into Lid (now active)." The activation is one step of Undo of
-its own, before the feature: Undo takes back the feature first, then the
+Linear Dimension, Radial Dimension, Thread, Press Pull, Hole, Dogbone or
+Combine's target belongs to a component that is not active, MitCad
+activates that component without a question and the command continues with
+the same pick. The panel says so: "Fillet goes into Lid (now active)." The
+activation is one step of Undo of its own, before the feature: Undo takes back the feature first, then the
 activation. Cancel keeps the activation. If you pick the bodies of two
 components, the panel shows why the feature cannot be made and a button
 **Activate Lid** under it. The button activates that component and keeps
@@ -1418,6 +1521,9 @@ timeline after the parts it cuts.
   lies on each part. When the part moves later with its joints, with
   Drive Joint, in a motion study or when you drag it, the hole moves
   with it.
+- **Mount Component's holes** in a linked part, or in one occurrence of a
+  part, are assembly cuts too. They follow the mounted component: move it
+  on the part, and the holes are cut where it is now.
 - **The Browser** shows the occurrence as machined in the tooltip of its
   row. The selection card says so too.
 - **Open Linked Design** opens the part's own design, without the cuts.
@@ -1896,7 +2002,7 @@ The joint tells you when something does not fit, and is made all the same:
   thread does not fit in it;
 - the two threads differ in size, pitch, hand or starts. A tapered or a
   parallel outside pipe thread (R or G) fits a parallel inside one (Rp) of
-  the same size.
+  the same size, and a tapered one (R) also fits an inside G thread.
 
 When you select the joint, its card shows the Gap.
 
@@ -1973,7 +2079,9 @@ with its origin and every part inside it. The parts keep their places
 in it. Nothing else moves: the other components, the top-level design's
 own bodies and the copies of a pattern stay where they are. The preview
 shows exactly what OK moves. Undo, or deleting the joint, puts it all
-back. To keep the sub-assembly where it is, ground it before you make
+back. When you delete instead what the component is joined to, the joint
+goes with it and the component stays where it is, with everything joined to
+it. To keep the sub-assembly where it is, ground it before you make
 the joint: the joint then moves the other side. Ground keeps a
 component where it is from then on. It does not put back a component
 that a joint has already moved.
@@ -2120,6 +2228,15 @@ tooltip names it. A Revolute or Slider joint has one motion, so Animate
 shows only Play, whose tooltip says what it plays. Constraint Set lists
 its rows' motions in a drop-down. Joint's and As-Built Joint's **Type**
 and **Slide Along** are buttons with pictures too, the chosen one pressed.
+
+**Type, Slide Along and Animate as drop-down lists.** If the pictures are
+hard to tell apart, click the settings button (a gear) in the title row of
+the Joint panel. Preferences opens at **Use drop-down lists for command
+options** (on the Design page). Select it, then click OK. Type, Slide Along
+and Animate are then lists of names: Rigid, Revolute, Slider and so on.
+A joint with one motion still shows only Play in Animate.
+The open panel changes at once and keeps its values. The setting applies to
+every command panel and stays until you change it.
 
 **Limits in the preview.** In the Joint, As-Built Joint and Constraint
 Set panels, the preview shows the moving component at the limit you are
@@ -2459,6 +2576,11 @@ select **Flexible** on its row; that choice stays when you save, reopen
 the design or update the link. Undoing the insert removes the placement
 with its Flexible state.
 
+A part from a component library comes in rigid, also when it can move. To
+turn the **Butt hinge** of MitCad's component library, select **Flexible**
+on its row, then drag a leaf or drive its joint: it goes from folded to
+flat.
+
 In a flexible placement:
 
 - Drag a part inside it in the view. The part moves along the
@@ -2553,6 +2675,10 @@ these places:
 - The browser's menu of a body or a component
 - The view's menu of a picked body or face
 - The command search, for the selection
+
+The window's title names what you opened it for, for example *Property
+Sets of Bracket:1*. The window keeps showing it when you select something
+else; choose **Property Sets…** on another object to show that one.
 
 The window has one section per level: the body's own properties, the
 occurrence's and the component's. The component's properties are the
@@ -2803,9 +2929,18 @@ them, and a drawing's Bill of Materials table can show them as columns.
 
 **Design Properties.** File › Design Properties… shows the design's
 summary and statistics. You do not need to select anything first. The
-**Summary** tab has the Title, Subject, Author, Keywords and Comments
-of the design. Comments can have several lines. OK saves the changes
-as one undo step. MitCad keeps the summary as the root component's
+**Summary** tab has the Component name, Title, Subject, Author, Keywords
+and Comments of the design. Comments can have several lines. OK saves the
+changes as one undo step.
+
+The **Component name** is what assemblies that link the design call it
+([Work with a linked design](#components)). It is the name of the design's
+top row in the Browser, so Rename there changes it too. While it is empty,
+assemblies use the file's name, which the empty field shows. The Title is
+separate: neither changes the other. When the name follows a formula, the
+field is read-only; change it with Rename.
+
+MitCad keeps the rest of the summary as the root component's
 property set `Summary`, so Property Sets… of the root shows it too. An
 `.ipt` or `.iam` file's summary comes into the same set. Drawing title
 blocks show the summary's title, author and comments where the sheet

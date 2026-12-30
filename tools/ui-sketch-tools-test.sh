@@ -239,7 +239,7 @@ ui_step "end the tool (Esc)"             ui_key Escape
 echo "--- 3. A typed major radius goes to the right axis (mitcad#356)"
 ui_mark
 ui_step "ellipse (search)"               ui_command "Ellipse"
-ui_step "centre"                         ui_sketch_click 60 10
+ui_step "center"                         ui_sketch_click 60 10
 ui_step "towards the major end"          xdotool mousemove $(ui_sketch_at 70 10)
 ui_sync
 ui_step "type 10"                        xdotool type --delay 40 "10"
@@ -247,6 +247,39 @@ ui_step "Enter"                          ui_key Return
 ui_step "a point on the ellipse, 20 off the axis" ui_sketch_click 50 30
 ui_expect_new "Added ellipse c" "the ellipse is added"
 ui_expect_new "radii 20 and 10 mm" "its major radius is the larger one"
+ui_step "end the tool (Esc)"             ui_key Escape
+
+echo "--- 3a. A Center Point Arc's typed Radius and Angle are its dimensions (mitcad#3320, mitcad#3389)"
+ui_mark
+ui_step "center point arc (search)"      ui_command "Center Point Arc"
+ui_step "center"                         ui_sketch_click -50 -25
+ui_step "towards the start"              xdotool mousemove $(ui_sketch_at -40 -25)
+ui_sync
+ui_step "type 10"                        xdotool type --delay 40 "10"
+ui_step "Enter"                          ui_key Return
+ui_step "round the center"               xdotool mousemove $(ui_sketch_at -45 -16)
+ui_sync
+ui_step "on to the end"                  xdotool mousemove $(ui_sketch_at -50 -15)
+ui_sync
+ui_step "type 90"                        xdotool type --delay 40 "90"
+ui_step "Enter"                          ui_key Return
+ui_expect_new ", radius 10 mm at " "the arc has the typed radius"
+expect_new_re "Arc c[0-9]+: sweep dimension 90 deg$" "the typed angle is its sweep dimension"
+ui_step "end the tool (Esc)"             ui_key Escape
+
+echo "--- 3b. A first line's typed Angle is its dimension from the x axis (mitcad#3598)"
+ui_mark
+ui_step "line tool (L)"                  ui_key l
+ui_step "start"                          ui_sketch_click 85 -20
+ui_step "up and to the left"             xdotool mousemove $(ui_sketch_at 75 -3)
+ui_sync
+ui_step "to the Angle field (Tab)"       ui_key Tab
+ui_step "type 120"                       xdotool type --delay 40 "120"
+ui_step "Enter"                          ui_key Return
+ui_expect_new "Added line c" "the line is added"
+expect_new_re "Line c[0-9]+: angle dimension 120 deg from the sketch x axis \(120 deg\)$" \
+  "the typed angle is its dimension from the x axis"
+ui_step "end the chain (Esc)"            ui_key Escape
 ui_step "end the tool (Esc)"             ui_key Escape
 
 echo "--- 4. name = value in the Dimension tool (mitcad#352)"
@@ -545,6 +578,10 @@ expect_file '[.features[1].entities[] | select(.type == "ellipse") | .center] as
 expect_file '[.features[1].dimensions[] | select(.type == "minor_radius")] | length' 1 "one minor radius dimension"
 expect_file '[.features[1].dimensions[] | select(.type == "major_radius")] | length' 0 "no major radius dimension"
 expect_file '[.features[1].dimensions[] | select(.type == "minor_radius") | .ellipse] as $d | [.features[1].entities[] | select(.type == "ellipse" and .minor_radius == 10 and ([.id] | inside($d)))] | length' 1 "the dimensioned ellipse has the typed 10 as its minor radius"
+# The arc's typed radius and angle: a dimension each.
+expect_file '[.features[1].dimensions[] | select(.type == "radius" or .type == "arc_angle") | .type] | sort' \
+  '["arc_angle","radius"]' "the arc has its typed radius and sweep as dimensions"
+expect_file '[.features[1].dimensions[] | select(.type == "angle")] | length' 1 "the line has its typed angle as a dimension"
 # w = 40 and h = 25: a dimension each, and the refused h = 30 changed nothing.
 expect_file '[.parameters[] | select(.name == "w")] | length' 1 "the parameter w exists once"
 expect_file '[.features[1].dimensions[] | select(.type == "length") | .value] | sort' '["h","w"]' "one dimension each named w and h, none doubled"

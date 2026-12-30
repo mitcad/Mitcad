@@ -15,15 +15,14 @@
 # tangent_point_distance that moves the free centre to 28; then both
 # circles by their tangent sides and Driven add a driven
 # tangent_circle_distance that measures 13. The steps are
-# tools/ui-scripts/sketch-tangent-dimension.mitcad-ui, which
-# tools/ui-windows-sketch-tangent-dimension-test.ps1 runs on Windows.
-# The tool's prompts name the right-click Driven, and an existing
-# dimension's context menu has Make Driven and Make Driving, each one undo
-# step (mitcad#2055). Tangent Far on the second circle and a line below
-# both preview 30 from the line to the circle's far side, and 32 typed adds
-# a far tangent_distance (mitcad#2451). Tangent Near on the first circle and a
-# short line whose extension cuts it preview the depth 10 - 7 = 3 across the
-# line, and 4 typed adds a driving tangent_distance inside (mitcad#3901).
+# tools/ui-scripts/sketch-tangent-dimension.mitcad-ui. The tool's prompts name
+# the right-click Driven, and an existing dimension's context menu has Make
+# Driven and Make Driving, each one undo step (mitcad#2055). Tangent Far on the
+# second circle and a line below both preview 30 from the line to the circle's
+# far side, and 32 typed adds a far tangent_distance (mitcad#2451). Tangent
+# Near on the first circle and a short line whose extension cuts it preview the
+# depth 10 - 7 = 3 across the line, and 4 typed adds a driving tangent_distance
+# inside (mitcad#3901).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-tangent-dimension-test.sh
@@ -33,7 +32,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-tangent-dimension.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-tangent-dimension.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-tangent-dimension.mitcad-ui

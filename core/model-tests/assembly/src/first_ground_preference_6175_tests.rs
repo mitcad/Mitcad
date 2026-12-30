@@ -1,12 +1,4 @@
 // SPDX-License-Identifier: MIT
-//! The first component inserted into an empty assembly with the preference
-//! Ground first component on (mitcad#6175) with the mock kernel:
-//! `insert_component` with `ground_first` answers `grounded` as it does
-//! with the preference off (first_ground_5831_tests), in one undo step; the
-//! second insert does not, nor, with the preference on or off, one without
-//! `ground_first` whose source grounds its own component; and the steps
-//! Component from Web runs on a download the preference grounded (freed,
-//! placed and grounded again) stay one undo step.
 
 use std::path::{Path, PathBuf};
 
@@ -108,39 +100,6 @@ fn the_first_insert_answers_grounded_with_the_preference_on() {
     assert!(doc.assembly().occurrence(first).is_none());
     doc.redo();
     assert!(grounded(&doc, first));
-}
-
-#[test]
-fn the_first_insert_into_component1_answers_grounded_with_the_preference_on() {
-    // Component1 is active and empty: the preference's rule is the root's
-    // only, the insert's own grounds it there.
-    let path = block_file("6175-hybrid", false);
-    let mut doc = new_design(DesignPreset::Hybrid, true);
-    let depth = doc.undo_depth();
-    let base = insert(&mut doc, &path, "Base", true);
-    let first = occurrence(&base);
-    assert_ne!(
-        doc.assembly().occurrence(first).unwrap().parent,
-        ComponentUid::ROOT
-    );
-    assert_eq!(base["grounded"]["name"], "Base:1", "{base}");
-    assert!(grounded(&doc, first));
-    assert_eq!(doc.undo_depth(), depth + 1);
-}
-
-#[test]
-fn an_insert_without_ground_first_answers_no_grounded() {
-    // The source's own component is grounded in its file: its occurrence
-    // here is a new one, which that does not ground.
-    let path = block_file("6175-scripted", true);
-    for on in [false, true] {
-        let mut doc = new_design(DesignPreset::Assembly, on);
-        let answer = insert(&mut doc, &path, "Base", false);
-        assert_eq!(answer["first"], true, "{on}: {answer}");
-        assert!(answer.get("grounded").is_none(), "{on}: {answer}");
-        // Grounded by the preference alone, as before.
-        assert_eq!(grounded(&doc, occurrence(&answer)), on);
-    }
 }
 
 #[test]

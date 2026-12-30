@@ -105,8 +105,23 @@ pub(super) enum SizedBy {
 
 /// Why a solve failed, in words. One refused as too large for the memory
 /// also says what to change (mitcad#6762): the solver itself knows of no
-/// Mesh Settings.
+/// Mesh Settings. So does one the computer had no memory left for
+/// (mitcad#7364).
 pub(super) fn solve_error(error: FeaError, sized_by: SizedBy) -> String {
+    if error == FeaError::NoMemory {
+        return match sized_by {
+            SizedBy::Elements => {
+                "the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings"
+            }
+            SizedBy::TopologyVoxels => {
+                "the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings"
+            }
+            SizedBy::InfillVoxels => {
+                "the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill"
+            }
+        }
+        .to_owned();
+    }
     if error == FeaError::Gpu(GpuFailure::NeitherFits) {
         // The GPU was full and the computer had no room either
         // (mitcad#7295).

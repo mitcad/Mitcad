@@ -21,8 +21,7 @@
 #      still shows. Each could watch the other, a child of the view too:
 #      they do not raise themselves over each other without end, the page
 #      goes and the drawing is above the controls.
-# Run by tools/ui-drawing-resize-test.sh (Linux) and
-# tools/ui-windows-drawing-resize-test.ps1 (Windows), Floating and Docked.
+# Run by tools/ui-drawing-resize-test.sh (Linux), Floating and Docked.
 
 # 1. The Start page, then the drawing.
 expect-ever '^View home at ' 30

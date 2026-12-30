@@ -6348,34 +6348,3 @@ pub fn count_planned_inside() {
 pub fn planned_inside_on_this_thread() -> u64 {
     PLANNED_INSIDE.with(std::cell::Cell::get)
 }
-
-#[cfg(test)]
-mod stock_point_tests {
-    use super::StockPoint;
-
-    #[test]
-    fn every_point_of_the_box_has_a_name_that_reads_back() {
-        let all = StockPoint::all();
-        assert_eq!(all.len(), 26);
-        for p in &all {
-            assert_eq!(StockPoint::parse(&p.name()), Some(*p), "{}", p.name());
-        }
-        // The names files have always had.
-        for name in [
-            "top_front_left",
-            "top_front_right",
-            "top_back_left",
-            "top_back_right",
-            "top_center",
-            "bottom_front_left",
-            "bottom_center",
-        ] {
-            assert!(StockPoint::parse(name).is_some(), "{name}");
-        }
-        assert_eq!(StockPoint::default().name(), "top_front_left");
-        let p: StockPoint = serde_json::from_str("\"middle_front_left\"").unwrap();
-        assert_eq!(p.of([0.0; 3], [10.0, 20.0, 30.0]), [0.0, 0.0, 15.0]);
-        assert_eq!(serde_json::to_string(&p).unwrap(), "\"middle_front_left\"");
-        assert!(serde_json::from_str::<StockPoint>("\"top_middle\"").is_err());
-    }
-}

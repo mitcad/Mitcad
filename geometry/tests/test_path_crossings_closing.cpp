@@ -41,11 +41,11 @@ ModelCurve arc(double first, double last) {
 
 // The crossings of a circle in two pieces, from the angle `start` round to
 // it again but for `gap` at either end, with the plane y = 0.
-std::vector<double> crossings(double start, double gap) {
+std::vector<double> crossings(double start, double gap, bool closing = true) {
   const Path path = {{"a", arc(start + gap, start + kPi)}, {"b", arc(start + kPi, start + 2.0 * kPi - gap)}};
   const detail::Spine spine(detail::path_wire(path));
   CHECK(spine.closed());
-  return spine.crossings(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), 1e-9 * spine.length());
+  return spine.crossings(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), 1e-9 * spine.length(), closing);
 }
 
 void closing_point_on_the_plane() {
@@ -56,6 +56,13 @@ void closing_point_on_the_plane() {
   if (found.size() == 2) {
     CHECK(found[0] == 0.0);
     CHECK_NEAR(found[1], kPi * kRadius);
+  }
+  // As before MitCad 0.97, for the sweeps of designs saved then
+  // (mitcad#7741): the far crossing alone.
+  const std::vector<double> older = crossings(0.0, 1e-9, false);
+  CHECK(older.size() == 1);
+  if (older.size() == 1) {
+    CHECK_NEAR(older[0], kPi * kRadius);
   }
 }
 

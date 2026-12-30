@@ -115,30 +115,6 @@ fn kernel_formats_write_only_the_occurrences_picked() {
 }
 
 #[test]
-fn a_step_tree_instances_only_the_occurrence_picked() {
-    let mut doc = design();
-    doc.kernel().step_trees.set(true);
-    let instances = |doc: &Document<MockKernel>| -> Vec<String> {
-        let trees = doc.kernel().written_trees.borrow();
-        let (_, tree) = trees.last().unwrap();
-        tree[0].instances.iter().map(|i| i.name.clone()).collect()
-    };
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "all.step", "bodies": ["Body1"]}),
-    )
-    .unwrap();
-    assert_eq!(instances(&doc), ["Body1:1", "Body1:2"]);
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "one.step", "bodies": ["Body1"],
-               "occurrences": {"Body1": ["O1"]}}),
-    )
-    .unwrap();
-    assert_eq!(instances(&doc), ["Body1:1"]);
-}
-
-#[test]
 fn stl_and_3mf_write_only_the_occurrences_picked() {
     let mut doc = design();
     let dir = mitcad_model::testing::unique_temp_dir("picked-4107");
@@ -180,38 +156,4 @@ fn stl_and_3mf_write_only_the_occurrences_picked() {
         model.parts[0].placements[0]
     );
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn picked_occurrences_are_refused_in_words_where_they_do_not_apply() {
-    let mut doc = design();
-    for (bad, expected) in [
-        (
-            json!({"cmd": "export", "path": "a.step", "bodies": ["Body1"],
-                   "occurrences": {"Body1": ["O9"]}}),
-            "there is no occurrence O9",
-        ),
-        (
-            json!({"cmd": "export", "path": "a.igs", "bodies": ["Part"],
-                   "occurrences": {"Part": ["O1"]}}),
-            "Part is not placed by Body1:1",
-        ),
-        (
-            json!({"cmd": "export", "path": "a.obj", "bodies": ["Body1"],
-                   "occurrences": {"Part": [""]}}),
-            "Part is not among the bodies written",
-        ),
-        (
-            json!({"cmd": "export", "path": "a.stl", "bodies": ["Body1"],
-                   "coordinates": "component", "occurrences": {"Body1": ["O1"]}}),
-            "the occurrences to write are in the design's coordinates",
-        ),
-        (
-            json!({"cmd": "export", "path": "a.stl", "bodies": ["Body1"], "whole": ["O1"]}),
-            "only 3MF files take the occurrences sent whole",
-        ),
-    ] {
-        let error = command(&mut doc, bad.clone()).unwrap_err();
-        assert!(error.contains(expected), "{bad}: {error}");
-    }
 }

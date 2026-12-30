@@ -34,7 +34,8 @@ QImage OcctViewer::libraryPreview() {
     return QImage();
   }
   settleCamera(); // a glide or a pending fit made first: the view's direction as it shows
-  const Bnd_Box box = bodiesBox();
+  // Without components absurdly far from the rest, as Fit (mitcad#7847).
+  const Bnd_Box box = framedBodiesBox();
   if (box.IsVoid()) {
     qInfo().noquote() << QStringLiteral("Library preview: no body shown");
     return QImage();
@@ -125,8 +126,10 @@ QImage OcctViewer::libraryPreview() {
   // are swapped for the fitted ones and back, as snapshotFrom does.
   const occ::handle<Graphic3d_Camera> own = new Graphic3d_Camera(m_view->Camera());
   m_view->Camera()->Copy(fitted);
+  followViewGroup(); // drawn about the bodies it frames, wherever the view looks (mitcad#7847)
   QImage image = snapshot(size, true, false);
   m_view->Camera()->Copy(own);
+  followViewGroup();
   for (const occ::handle<AIS_InteractiveObject>& object : hidden) {
     m_context->SetViewAffinity(object, m_view, true);
   }

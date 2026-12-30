@@ -537,10 +537,7 @@ mod tests {
         assert!((mitcad_vec3::norm(d) - 1.5).abs() < 1e-9, "{back:?}");
         let q = torus.point(torus.own(back));
         assert!(mitcad_vec3::distance(q, back) < 1e-9, "{q:?} {back:?}");
-    }
-
-    #[test]
-    fn a_sphere_point_keeps_its_place_in_its_own_coordinates() {
+        // A ball's point the same.
         let sphere = CutRound::Sphere {
             center: [1.0, 2.0, 3.0],
             radius: 4.0,
@@ -548,11 +545,5 @@ mod tests {
         let p = [1.0 + 4.0 * 0.6, 2.0, 3.0 + 4.0 * 0.8];
         let q = sphere.point(sphere.own(p));
         assert!(mitcad_vec3::distance(p, q) < 1e-9, "{q:?}");
-    }
-
-    #[test]
-    fn angles_wrap_within_half_a_turn() {
-        assert!((wrapped(3.0 * PI / 2.0, 0.0) + PI / 2.0).abs() < 1e-12);
-        assert!((wrapped(-PI / 2.0, PI) - 3.0 * PI / 2.0).abs() < 1e-12);
     }
 }

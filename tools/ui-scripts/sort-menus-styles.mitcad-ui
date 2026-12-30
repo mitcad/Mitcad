@@ -11,6 +11,10 @@
 #      either is the check of both and the bar's tooltip.
 #   3. Turned off: both in their configured order again the next time they
 #      open, in the same window.
+# In each part also the ☰ menu (Alt alone), its View (Alt+V) and Tools ›
+# Libraries (mitcad#7914, GitHub mitcad/Mitcad#2087): as configured, from A
+# to Z, also after Sweep moved to another group (the menu bar is filled
+# again when the layout changes), and as configured again.
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -26,6 +30,22 @@ menu 'View/Visual Style/Shaded with Visible Edges Only'
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-idle
 expect-no-log '^Menu (sorted|in configured order) '
+mark
+key alt
+wait-log '^Menus by the keys [(]Alt[)]: ☰$'
+wait-log '^Context menu: File [|] Edit [|] View [|] Tools [|] Window [|] Help$'
+key Escape
+wait-idle
+mark
+key alt+v
+wait-log '^Context menu View: Fit [|] Zoom to Scale… [|] (.* [|] )?Annotations…( [|] .*)?$'
+key Escape
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: Insert from Library… [|] - [|] '
+wait-idle
 
 # 2. Turned on: both menus as one A-to-Z list.
 mark
@@ -53,6 +73,53 @@ wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
 wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10
 wait-idle
+mark
+key alt
+wait-log '^Menus by the keys [(]Alt[)]: ☰$'
+wait-log '^Context menu: Edit [|] File [|] Help [|] Tools [|] View [|] Window$'
+key Escape
+wait-idle
+mark
+key alt+v
+wait-log '^Context menu View: (.* [|] )?Annotations… [|] (.* [|] )?Fit [|] (.* [|] )?Zoom to Scale…( [|] .*)?$'
+key Escape
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: Components in This Design… [|] '
+wait-idle
+# The command layout changed: the menus filled again, sorted as they open.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: '
+row-menu solid.sweep
+wait-log '^Toolbar menu SOLID/CREATE solid.sweep: .*Move to Group'
+popup 'Move to Group'
+focus-dialog '^Move to Group$'
+qt-choice layoutGroupChoice 'Modify'
+key Return
+focus-main
+wait-log '^Layout: moved solid.sweep from SOLID/CREATE to SOLID/MODIFY$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+mark
+key alt+v
+wait-log '^Context menu View: (.* [|] )?Annotations… [|] (.* [|] )?Fit [|] (.* [|] )?Zoom to Scale…( [|] .*)?$'
+key Escape
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: Components in This Design… [|] '
+wait-idle
+# Visual Style is a new menu since the layout changed: sorted as it opens,
+# so that part 3 sees it go back.
+mark
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Hidden Edges on Hover [|] Shaded with Visible Edges Only [|] '
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
 
 # 3. Turned off: the configured order on the next opening.
 mark
@@ -74,4 +141,20 @@ wait-log '^Menu in configured order VIEW/VISUAL STYLE: Shaded [|] Shaded with Vi
 wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-idle
 expect-no-log '^Menu sorted '
+mark
+key alt
+wait-log '^Menus by the keys [(]Alt[)]: ☰$'
+wait-log '^Context menu: File [|] Edit [|] View [|] Tools [|] Window [|] Help$'
+key Escape
+wait-idle
+mark
+key alt+v
+wait-log '^Context menu View: Fit [|] Zoom to Scale… [|] (.* [|] )?Annotations…( [|] .*)?$'
+key Escape
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: Insert from Library… [|] - [|] '
+wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

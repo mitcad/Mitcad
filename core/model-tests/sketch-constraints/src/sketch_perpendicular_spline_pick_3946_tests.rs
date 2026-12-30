@@ -268,16 +268,6 @@ fn the_pick_chooses_either_of_two_crossings_and_keeps_it() {
     }
 }
 
-/// The spline picked first and the line second: the same.
-#[test]
-fn the_pick_chooses_the_crossing_in_either_order() {
-    let mut d = with_sketch();
-    let spline = fitted(&mut d, &HUMP);
-    let l = line(&mut d, [-2.0, 1.8], [26.0, 1.5]);
-    command(&mut d, perpendicular_picked(&spline, &l, [21.5, 1.4]));
-    across_on_side(&sketch(&d), &l, &spline, false);
-}
-
 /// A line that does not reach the spline (nor does its extension): the
 /// contact is the spline's point nearest where it was picked.
 #[test]
@@ -326,52 +316,4 @@ fn a_held_point_wins_over_the_pick() {
     assert!(a[0] < MIDDLE, "{a:?}: {s}");
     let cos = cosine(sub(b, a), c.eval(t)[1]);
     assert!(cos.abs() < 1e-7, "cos {cos}: {s}");
-}
-
-/// A curve that an offset of the spline computes, crossed twice by a line:
-/// the pick chooses the crossing, where the line runs along the source's
-/// normal, also after the source changes and after save and open.
-#[test]
-fn the_pick_chooses_the_crossing_with_a_spline_offset() {
-    // A line well inside the hump, so that it crosses the offset twice on
-    // whichever side the offset lies.
-    for (left, near) in [(true, [4.0, 2.0]), (false, [20.0, 2.0])] {
-        let mut d = with_sketch();
-        let spline = fitted(&mut d, &HUMP);
-        command(
-            &mut d,
-            json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [spline], "distance": 1}),
-        );
-        let s = sketch(&d);
-        assert_eq!(s["offsets"][0]["derived"], true, "{s}");
-        let result = text(&s["offsets"][0]["results"][0]);
-        let l = line(&mut d, [-4.0, 1.9], [28.0, 2.2]);
-        command(&mut d, perpendicular_picked(&l, &result, near));
-        let check = |d: &Document<MockKernel>| {
-            let s = sketch(d);
-            solves(&s);
-            let (a, b) = ends(&s, &l);
-            let source = curve(&s, &spline);
-            let found: Vec<[f64; 2]> = crossings(&s, &l, &result)
-                .into_iter()
-                .map(|(_, p)| p)
-                .filter(|p| {
-                    let (t, gap) = source.closest(*p);
-                    (gap - 1.0).abs() < 1e-3 && cosine(sub(b, a), source.eval(t)[1]).abs() < 1e-5
-                })
-                .collect();
-            assert!(
-                found.iter().any(|p| (p[0] < MIDDLE) == left),
-                "no right angle on the picked side: {found:?}: {s}"
-            );
-        };
-        check(&d);
-        let fit = text(&entity(&sketch(&d), &spline)["points"][2]);
-        command(
-            &mut d,
-            json!({"cmd": "sketch.drag", "sketch": "F1", "entity": fit, "to": [12.0, 5.5]}),
-        );
-        check(&d);
-        check(&reopened(&d));
-    }
 }

@@ -1,0 +1,435 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding rolled up to where the ball touches the face beyond comes
+out far from the origin as at it (mitcad#7816, after 7115 and 7140).
+
+A cylinder of radius 8 with a crescent groove cut from above by a cylinder of
+5.5, the floor's edge with the wall rounded: past the groove's lips the ball
+rolls on until it touches the cylinder's side, and that side cuts the rounding
+down to the point where it does (RolledCutToEnd). Moved 22000 along X and
+rounded with 2.5 the body passed the usual check with a tolerance of 4e5; 30000
+off with 3, and 100000 off with 2.6 to 3, it was not valid.
+
+At that point two things have a double root, so that both are known to the
+square root of the rounding only. Far from the origin that is the rounding of the
+coordinates, 1.5e-11 at 100000.
+
+- The sections (30000, 100000). KeepToWalkedBranch (7115) finds each again by
+  Newton's method and held its last step against the solver's tolerance, 5e-7.
+  Beside the double root the steps stay longer, 6e-7 to 1.2e-5, or take the last
+  one past it. The section was then left where the solver had found it, on the
+  ball's mirror image, 0.005 off. Now the method has arrived also where the
+  equations are solved to within the rounding: no step gets nearer.
+- The cut (22000, 100000). The blend and the face beyond touch at the point.
+  Their intersection's line ran 0.006 past it and came back 0.005 beside it, one
+  curve was made through the fold, and its 2D curve left the rounding's surface,
+  which is anywhere a little past its end: hence the 4e5. At 100000 no line
+  between the cut's ends was found. Now such a cut (ChFi3d_KPartCutEnd::isTouch,
+  set by RolledCutToEnd) is computed with its start at the origin and moved back.
+  The surfaces' parameters stay the same and nothing is approximated.
+  The poles of the rounding's surface were rounded where the walk made them, and
+  that much stays: in 3 of 299 bodies tried the line still ran past the point or
+  was not found. The cut is then found section by section between the same two
+  ends (ChFi3d_CutBySections, there for cuts that start where the surfaces touch).
+  When that fails there is no piece, as before.
+
+The limits, measured in the OCCT lab on 299 bodies up to 124 m from the origin:
+- The equations are solved where none is more than 4 * RealEpsilon() * d off, over
+  the length of its derivatives; d is the walked contacts' largest distance from
+  the origin. The equations are the difference of two products of three terms with
+  coordinates: three roundings of 1.1e-16 d each, one for the difference and one
+  for the point, eight in all. The most that a section kept by it was off is 0.14
+  of the limit, the least that needed it 0.016. It counts only once the steps no
+  longer shrink, so a larger limit would take the same sections; at the origin the
+  steps end within the tolerance and it is not asked.
+- The line is unsound where its curve on the rounding lies more than tol3d, 1e-4,
+  from it. Both are made from the line's points, and tol3d is what the piece may
+  be off its faces. The soundest lines are within 1e-7, the worst that gave a
+  valid body 4.0e-5 off, the two that did not 8.6e-4 and 0.031.
+- The cut by sections is taken up to a tolerance of 10 * tol3d, what
+  ChFi3d_KeepCutInPiece allows the next step to move it by. All three found had
+  1e-4; where the point handed over was wrong it was 1.4 and more.
+
+Only cuts that end where the ball touches the face beyond are computed so: moved
+too, others differed in their last digits.
+
+On the chain with 7535: its second try of a cut, on the torus turned half round,
+is made at the origin too where the ball touches, and how far the line's own curve
+lies from it is measured before 7535 may give the line an even parameter.
+
+Not mended: a groove along an arc in a block's top fails at 40000 and most places
+farther out, with this patch and without (mitcad#7898).
+The walk's last section has a determinant of 5e-11 there in place of 0, and the
+approximation takes a derivative from it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7816.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+index cf438265..fdc38e35 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+@@ -443,17 +443,21 @@ static bool BRepBlend_HermiteContact(const occ::handle<BRepBlend_Line>& theLine,
+ //            equations of three unknowns, at the parameter the function is
+ //            set to, and the determinant of their derivatives over the
+ //            lengths of its rows (0 where a row vanishes; the step is then
+-//            not found and false is returned).
++//            not found and false is returned). theLeft is the largest of the
++//            equations' values over those lengths, how far theX is from
++//            solving them (mitcad#7816).
+ //=======================================================================
+ 
+ static bool BRepBlend_StepToRoot(Blend_AppFunction& theFunc,
+                                  const math_Vector& theX,
+                                  math_Vector&       theStep,
+-                                 double&            theDet)
++                                 double&            theDet,
++                                 double&            theLeft)
+ {
+   math_Vector aF(1, 3);
+   math_Matrix aD(1, 3, 1, 3);
+-  theDet = 0.;
++  theDet  = 0.;
++  theLeft = 0.;
+   if (!theFunc.Values(theX, aF, aD))
+   {
+     return false;
+@@ -469,6 +473,7 @@ static bool BRepBlend_StepToRoot(Blend_AppFunction& theFunc,
+     }
+     aRow[i] /= aLength;
+     aF(i + 1) /= aLength;
++    theLeft = std::max(theLeft, std::abs(aF(i + 1)));
+   }
+   theDet = aRow[0].Dot(aRow[1].Crossed(aRow[2]));
+   if (std::abs(theDet) <= 1.e-14)
+@@ -503,6 +508,11 @@ static bool BRepBlend_StepToRoot(Blend_AppFunction& theFunc,
+ //            reached it. Newton's method from a point of the walked branch
+ //            farther from the double root than the solution runs down to the
+ //            solution on that branch and does not cross the root.
++//            (mitcad#7816) Far from the origin the rounding of the coordinates
++//            keeps its steps longer than the solver's tolerance there, the
++//            longer the nearer to the double root, or takes the last one past
++//            it. The method has arrived all the same where the equations are
++//            solved to within that rounding.
+ //=======================================================================
+ 
+ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+@@ -511,7 +521,7 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+                                                const bool         AtPoint)
+ {
+   math_Vector aX(1, 3), aStep(1, 3);
+-  double      aDet = 0.;
++  double      aDet = 0., aLeft = 0.;
+   if (!myIsSideKnown)
+   {
+     // (Asked first before any section is inserted into the line: the walk's
+@@ -522,9 +532,13 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+     {
+       Vec(aX, myLine->Point(i));
+       Func.Set(myLine->Point(i).Parameter());
+-      BRepBlend_StepToRoot(Func, aX, aStep, aDet);
++      BRepBlend_StepToRoot(Func, aX, aStep, aDet, aLeft);
+       aMin = std::min(aMin, aDet);
+       aMax = std::max(aMax, aDet);
++      for (const gp_Pnt& aPnt : {myLine->Point(i).PointOnS1(), myLine->Point(i).PointOnS2()})
++      {
++        myRounding = std::max(myRounding, 4. * RealEpsilon() * aPnt.XYZ().Modulus());
++      }
+     }
+     // (Where the walk's last point is a double root its determinant is zero
+     // but for rounding, of either sign.)
+@@ -550,7 +564,7 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+     return true;
+   };
+   Func.Set(Param);
+-  if (BRepBlend_StepToRoot(Func, Sol, aStep, aDet) && mySide * aDet > 0. && isWithin(aStep, 1.))
++  if (BRepBlend_StepToRoot(Func, Sol, aStep, aDet, aLeft) && mySide * aDet > 0. && isWithin(aStep, 1.))
+   {
+     return false;
+   }
+@@ -561,7 +575,7 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+   {
+     Vec(aX, myLine->Point(i));
+     Func.Set(myLine->Point(i).Parameter());
+-    BRepBlend_StepToRoot(Func, aX, aStep, aDet);
++    BRepBlend_StepToRoot(Func, aX, aStep, aDet, aLeft);
+     if (mySide * aDet > aFarthest)
+     {
+       aFarthest = mySide * aDet;
+@@ -574,19 +588,30 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+   {
+     math_Vector aLow(1, 3), aHigh(1, 3);
+     Func.GetBounds(aLow, aHigh);
+-    aX            = aFrom;
+-    double aBefore = RealLast();
++    aX              = aFrom;
++    double      aBefore     = RealLast();
++    bool        isSolved    = false; // aLast solves the equations to within the rounding
++    math_Vector aLast(aX);
+     for (int k = 0; k < 60 && !isReached; k++)
+     {
+-      if (!BRepBlend_StepToRoot(Func, aX, aStep, aDet) || mySide * aDet <= 0.)
++      if (!BRepBlend_StepToRoot(Func, aX, aStep, aDet, aLeft) || mySide * aDet <= 0.)
+       {
++        // (Taken past the double root by the rounding alone.)
++        isReached = isSolved;
++        aX        = aLast;
+         break;
+       }
+       // (Nearly at the double root the steps halve, and end at the rounding
+       // of the equations.)
+       const double aLength = aStep.Norm();
+-      isReached            = isWithin(aStep, 1.e-3) || (aLength >= aBefore && isWithin(aStep, 1.));
++      isSolved             = aLeft <= myRounding;
++      aLast                = aX;
++      isReached            = isWithin(aStep, 1.e-3) || (aLength >= aBefore && (isWithin(aStep, 1.) || isSolved));
+       aBefore              = aLength;
++      if (isReached && !isWithin(aStep, 1.))
++      {
++        break;
++      }
+       aX += aStep;
+       bool isInside = true;
+       for (int i = 1; i <= 3; i++)
+@@ -604,6 +629,18 @@ bool BRepBlend_AppFuncRoot::KeepToWalkedBranch(Blend_AppFunction& Func,
+   {
+     Sol = aX;
+   }
++  else if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++  {
++    std::fprintf(stderr,
++                 "fillet walk: the section at w %.12g is not found on the walked branch: last step %.3g, determinant "
++                 "%.3g (the walk's point %.3g), equations %.3g off, rounding %.3g\n",
++                 Param,
++                 aStep.Norm(),
++                 mySide * aDet,
++                 aFarthest,
++                 aLeft,
++                 myRounding);
++  }
+   // (The function's state is that of the section kept.)
+   math_Vector aF(1, 3);
+   Func.Value(Sol, aF);
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+index 49376c81..db1bc650 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+@@ -192,6 +192,7 @@ private:
+   std::unique_ptr<math_FunctionSetRoot> mySolver;
+   bool                                  myIsSideKnown = false; //!< whether mySide is found
+   int mySide = 0; //!< sign of the equations' determinant along the walk, 0 where it has no one sign
++  double                                myRounding = 0.; //!< (mitcad#7816) that of the equations at the walk's points
+ };
+ 
+ #endif // _BRepBlend_AppFuncRoot_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 05f691a8..2c97e6d5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -118,7 +118,9 @@
+ #include <IntCurveSurface_IntersectionPoint.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Trsf.hxx>
+ #include <gp_Vec.hxx>
++#include <TopLoc_Location.hxx>
+ #include <gp_XYZ.hxx>
+ #include <math_Vector.hxx>
+ #include <Message_ThreadUserBreak.hxx>
+@@ -11072,7 +11074,10 @@ static occ::handle<Geom_Curve> ChFi3d_EvenlyRun(const occ::handle<Geom_Curve>& C
+ //            P1 to P2, its p-curves start at the parameters given. Given1
+ //            and Given2: P1 and P2 are given ends, where the cut meets the
+ //            other contact at an open spine's end (mitcad#3996). With Even
+-//            the curve's parameter runs evenly (ChFi3d_EvenlyRun).
++//            the curve's parameter runs evenly (ChFi3d_EvenlyRun). OwnOff,
++//            where asked for, is how far the curve that the intersection made
++//            on S along with the cut lies from the cut (mitcad#7816), 0 where
++//            it made none.
+ //=======================================================================
+ 
+ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -11092,8 +11097,13 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+                                  const double                     ExpectedAlong = RealLast(),
+                                  const bool                       Given1        = false,
+                                  const bool                       Given2        = false,
+-                                 const bool                       Even          = false)
++                                 const bool                       Even          = false,
++                                 double*                          OwnOff        = nullptr)
+ {
++  if (OwnOff != nullptr)
++  {
++    *OwnOff = 0.;
++  }
+   const occ::handle<Geom_Surface> SB = BRep_Tool::Surface(B);
+   if (S.IsNull() || SB.IsNull())
+   {
+@@ -11601,6 +11611,13 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+       {
+         continue;
+       }
++      if (OwnOff != nullptr && !aCandidatesOnS.Value(a).IsNull())
++      {
++        const occ::handle<Geom_Curve>& aLine = aCandidates.Value(a);
++        const double                   f = aLine->FirstParameter(), l = aLine->LastParameter();
++        *OwnOff = std::min(ChFi3d_FarthestAlong(aLine, aCandidatesOnS.Value(a), S, gp_Trsf(), f, l, true),
++                           ChFi3d_FarthestAlong(aLine, aCandidatesOnS.Value(a), S, gp_Trsf(), f, l, false));
++      }
+       const occ::handle<Geom_Curve> aC = Even ? ChFi3d_EvenlyRun(aCandidates.Value(a)) : aCandidates.Value(a);
+       if (aC != aCandidates.Value(a))
+       {
+@@ -12346,6 +12363,7 @@ struct ChFi3d_KPartCutEnd
+   ChFiDS_CommonPoint CPN;     // its point on the side of the face beyond
+   ChFiDS_CommonPoint CPO;     // and on the other side
+   TopoDS_Vertex      V;       // the vertex of the face beyond the cut passes
++  bool               isTouch = false; // the ball touches the face beyond there (mitcad#7816)
+ };
+ 
+ // A piece of the analytic blend Full from spine parameter W1 to W2 whose
+@@ -12521,6 +12539,30 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+         aExpected         = (W2 - W1) * (aCoord == 1 ? p1.X() - p0.X() : p1.Y() - p0.Y()) / h;
+       }
+     }
++    // (mitcad#7816) Where the cut ends in a point at which the ball touches
++    // B, the two surfaces touch there, and their intersection beside it is
++    // known to the square root of the rounding only. Far from the origin that
++    // is the rounding of the coordinates, at every step of every surface's
++    // point: 22000 off, the intersection's line swung 0.006 past the point
++    // and back; 100000 off, it was not found. Such a cut is computed with its
++    // start at the origin and moved back: taking the start from the
++    // coordinates near it loses nothing, and the parameters on both surfaces
++    // stay the same.
++    const bool   isTouch = GivenStart != nullptr && GivenEnd != nullptr && (GivenStart->isTouch || GivenEnd->isTouch);
++    const gp_Vec aThere  = isTouch ? gp_Vec(gp::Origin(), Pend[0]) : gp_Vec(0., 0., 0.);
++    const gp_Vec aHere   = aThere.Reversed();
++    const gp_Pnt aStart  = isTouch ? gp::Origin() : Pend[0];
++    const gp_Pnt anEnd   = isTouch ? Pend[1].Translated(aHere) : Pend[1];
++    occ::handle<Geom_Surface> aSHere = S;
++    TopoDS_Face               aBHere = B;
++    if (isTouch)
++    {
++      gp_Trsf aMove;
++      aMove.SetTranslation(aHere);
++      aSHere = occ::down_cast<Geom_Surface>(S->Transformed(aMove));
++      aBHere = TopoDS::Face(B.Moved(TopLoc_Location(aMove)));
++    }
++    double anOwnOff = 0.;
+     try
+     {
+       OCC_CATCH_SIGNALS
+@@ -12544,12 +12586,12 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+       }
+       else
+       {
+-        computed = ChFi3d_KPartCutCurve(S,
+-                                        B,
+-                                        Pend[0],
++        computed = ChFi3d_KPartCutCurve(aSHere,
++                                        aBHere,
++                                        aStart,
+                                         gp_Pnt2d(Par[0](1), Par[0](2)),
+                                         gp_Pnt2d(Par[0](3), Par[0](4)),
+-                                        Pend[1],
++                                        anEnd,
+                                         aCoord,
+                                         std::min(cO, cN),
+                                         std::max(cO, cN),
+@@ -12567,24 +12609,26 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+                                         // cut runs into lines' ends.)
+                                         GivenOnLines && GivenStart != nullptr && !Spine->IsClosed(),
+                                         GivenOnLines && GivenEnd != nullptr && !Spine->IsClosed(),
+-                                        Even);
++                                        Even,
++                                        isTouch ? &anOwnOff : nullptr);
+         // (An end of the cut on the torus's own closing line, where its edge
+         // starts: the intersection's lines are split there, and one that runs
+         // from it to a point where B touches the torus nearby is lost. The
+         // same torus turned half round closes elsewhere, mitcad#7535.)
+-        const occ::handle<Geom_ToroidalSurface> aTorus = occ::down_cast<Geom_ToroidalSurface>(S);
++        const occ::handle<Geom_ToroidalSurface> aTorus = occ::down_cast<Geom_ToroidalSurface>(aSHere);
+         const auto                              onClosing = [](const double u) {
+           return std::abs(u - 2. * M_PI * std::round(u / (2. * M_PI))) <= Precision::PConfusion();
+         };
+         if (!computed && aCoord == 1 && !aTorus.IsNull() && (onClosing(Par[0](1)) || onClosing(Par[1](1))))
+         {
+-          const occ::handle<Geom_Surface> aTurned = occ::down_cast<Geom_Surface>(S->Rotated(aTorus->Axis(), M_PI));
++          const occ::handle<Geom_Surface> aTurned =
++            occ::down_cast<Geom_Surface>(aSHere->Rotated(aTorus->Axis(), M_PI));
+           computed = ChFi3d_KPartCutCurve(aTurned,
+-                                          B,
+-                                          Pend[0],
++                                          aBHere,
++                                          aStart,
+                                           gp_Pnt2d(Par[0](1) - M_PI, Par[0](2)),
+                                           gp_Pnt2d(Par[0](3), Par[0](4)),
+-                                          Pend[1],
++                                          anEnd,
+                                           aCoord,
+                                           std::min(cO, cN),
+                                           std::max(cO, cN),
+@@ -12596,12 +12640,54 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+                                           aExpected,
+                                           GivenOnLines && GivenStart != nullptr && !Spine->IsClosed(),
+                                           GivenOnLines && GivenEnd != nullptr && !Spine->IsClosed(),
+-                                          Even);
++                                          Even,
++                                          isTouch ? &anOwnOff : nullptr);
+           if (computed && !Ps.IsNull())
+           {
+             Ps = occ::down_cast<Geom2d_Curve>(Ps->Translated(gp_Vec2d(M_PI, 0.)));
+           }
+         }
++        // (The poles of S are rounded where the walk made them, and that much
++        // stays. The line may still run past the point and come back, one
++        // curve made through the fold: then the line and its curve on S, both
++        // made from its points, lie apart; or no line runs from one end to the
++        // other. The cut is then found section by section between the same
++        // ends, from N's contact, which meets B at the piece's end only (the
++        // other contact runs on B's edge). It is taken where it is as near to
++        // both surfaces as a cut kept between its sections has to be,
++        // ChFi3d_KeepCutInPiece below.)
++        if (isTouch && (!computed || anOwnOff > tol3d))
++        {
++          const bool isLineFound = computed;
++          computed = ChFi3d_CutBySections(aSHere,
++                                          aBHere,
++                                          gp_Pnt2d(Par[0](1), Par[0](2)),
++                                          gp_Pnt2d(Par[0](3), Par[0](4)),
++                                          gp_Pnt2d(Par[1](1), Par[1](2)),
++                                          gp_Pnt2d(Par[1](3), Par[1](4)),
++                                          aCoord,
++                                          cN,
++                                          tol3d,
++                                          Cc,
++                                          Ps,
++                                          Pc,
++                                          tolreached);
++          if (ChFi3d_TracingWalkOnSpine())
++          {
++            std::fprintf(stderr,
++                         "fillet rolled end: %s (its curve on the rounding %.3g off it), the cut section by section "
++                         "%s, tolerance %.3g\n",
++                         isLineFound ? "the intersection's line is unsound" : "no line between the ends",
++                         anOwnOff,
++                         computed ? "found" : "not found",
++                         computed ? tolreached : 0.);
++          }
++          computed = computed && tolreached <= 10. * tol3d;
++        }
++        if (isTouch && computed)
++        {
++          Cc = occ::down_cast<Geom_Curve>(Cc->Translated(aThere));
++        }
+       }
+     }
+     catch (Standard_Failure const& anException)
+@@ -24397,6 +24483,7 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+   anEnd.uvB = pcB->Value(wQ);
+   anEnd.tO  = tQ;
+   anEnd.V   = V;
++  anEnd.isTouch = true;
+   // Both contacts end at Q on Er, and Er leaves B's boundary on both sides
+   // of Q: towards the junction the blend's contact on Er bounds B, towards
+   // V the cut part of B.

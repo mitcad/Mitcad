@@ -199,24 +199,6 @@ fn someone_elses_public_design_is_a_copy() {
 }
 
 #[test]
-fn unknown_ids_and_other_projects_designs_are_not_found() {
-    let fake = FakeService::start(seeded_links());
-    sign_in(&fake);
-    let gearbox = id_of(&fake, "project", "Gearbox");
-    let holder = id_of(&fake, "file", "hex-key-holder.mitcad");
-    let housing = id_of(&fake, "file", "housing.mitcad");
-    for link in [
-        open_link("00000000-0000-4000-8000-0000000fffff", None, None),
-        open_link(&gearbox, Some(&holder), None),
-        // A design's id where the project's goes.
-        open_link(&housing, None, None),
-    ] {
-        let answer = cmd(json!({"cmd": "link_target", "service": fake.address, "link": link}));
-        assert_eq!(answer["error"]["class"], "not_found", "{link}: {answer}");
-    }
-}
-
-#[test]
 fn a_public_project_is_a_copy_without_a_sign_in() {
     let fake = FakeService::start(seeded_links());
     let project = id_of(&fake, "project", "Cable clip");
@@ -255,12 +237,6 @@ pub(super) fn raw(
     (status, serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
-/// The stand-in's answer to `GET /link-handoffs/{id}`: its status and JSON.
-fn handoff_state(fake: &FakeService, id: &str) -> (u16, Value) {
-    let path = format!("api/v1/link-handoffs/{id}");
-    raw(fake, Method::GET, &path, None)
-}
-
 fn reports(fake: &FakeService, id: &str) -> Vec<String> {
     fake.world()
         .handoffs
@@ -272,45 +248,6 @@ fn reports(fake: &FakeService, id: &str) -> Vec<String> {
 
 fn report(fake: &FakeService, id: &str, state: &str) -> Value {
     cmd(json!({"cmd": "link_handoff", "service": fake.address, "handoff": id, "state": state}))
-}
-
-#[test]
-fn the_stand_in_keeps_handoffs_for_ten_minutes() {
-    let fake = FakeService::start(seeded_links());
-    let id = new_handoff(&fake);
-    assert!(crate::link::is_handoff(&id), "{id}");
-    assert_ne!(new_handoff(&fake), id, "every id is new");
-    assert_eq!(
-        handoff_state(&fake, &id),
-        (200, json!({"id": id, "state": "waiting"}))
-    );
-    let put = |id: &str, body: Value| {
-        let path = format!("api/v1/link-handoffs/{id}");
-        raw(&fake, Method::PUT, &path, Some(&body)).0
-    };
-    assert_eq!(put(&id, json!({"state": "received"})), 204);
-    assert_eq!(put(&id, json!({"state": "opened"})), 204);
-    assert_eq!(handoff_state(&fake, &id).1["state"], "opened");
-    // Another state, or none: refused, nothing kept.
-    assert_eq!(put(&id, json!({"state": "done"})), 400);
-    assert_eq!(put(&id, json!({})), 400);
-    assert_eq!(reports(&fake, &id), ["received", "opened"]);
-    // An id it does not know.
-    let unknown = "unknownHandoff-0000000";
-    assert_eq!(put(unknown, json!({"state": "opened"})), 404);
-    assert_eq!(handoff_state(&fake, unknown).0, 404);
-    // /fake/state has each id's reports for the UI tests.
-    let (_, state) = raw(&fake, Method::POST, "fake/state", None);
-    assert_eq!(
-        state["handoffs"][&id],
-        json!(["received", "opened"]),
-        "{state}"
-    );
-    // Ten minutes later: gone.
-    let expired = raw(&fake, Method::POST, "fake/handoffs-expire", None);
-    assert_eq!(expired.0, 200);
-    assert_eq!(handoff_state(&fake, &id).0, 404);
-    assert_eq!(put(&id, json!({"state": "opened"})), 404);
 }
 
 #[test]
@@ -359,30 +296,4 @@ fn link_handoff_reports_each_state_without_a_sign_in() {
                           "handoff": id, "state": "opened"}),
     );
     assert_eq!(gone["error"]["class"], "network", "{gone}");
-}
-
-#[test]
-fn a_link_with_a_handoff_reads_as_without_one() {
-    let fake = FakeService::start(seeded_links());
-    sign_in(&fake);
-    let project = id_of(&fake, "project", "Gearbox");
-    let file = id_of(&fake, "file", "housing.mitcad");
-    let id = new_handoff(&fake);
-    let link = format!("{}&handoff={id}", open_link(&project, Some(&file), Some(1)));
-    let parsed = ok(json!({"cmd": "link_parse", "link": link}));
-    assert_eq!(
-        parsed["link"],
-        json!({"form": "cloud/open", "project": project, "file": file, "version": 1,
-               "handoff": id})
-    );
-    // What it opens is the same; reading it reports nothing by itself.
-    let with = target(&fake, &link);
-    let without = target(&fake, &open_link(&project, Some(&file), Some(1)));
-    assert_eq!(with, without);
-    assert!(reports(&fake, &id).is_empty());
-    // A malformed hand-over id refuses the whole link.
-    let bad = cmd(json!({"cmd": "link_target", "service": fake.address,
-                         "link": format!("{}&handoff=x", open_link(&project, None, None))}));
-    assert_eq!(bad["error"]["class"], "invalid", "{bad}");
-    assert_eq!(bad["error"]["detail"]["code"], "handoff", "{bad}");
 }

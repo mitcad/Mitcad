@@ -57,6 +57,7 @@
 #include "FileFormats.hpp"
 #include "IamImport.hpp"
 #include "IamMissingFiles.hpp"
+#include "ImportHistoryChoice.hpp"
 #include "ImportWorkerFailure.hpp"
 #include "MissingFilesDialog.hpp"
 #include "../mcp/LogNames.hpp"
@@ -544,6 +545,11 @@ int runImportWorker(int argc, char* argv[]) {
   if (isIamFile(QString::fromUtf8(path)) && moreOptions.contains(QStringLiteral("history"))) {
     command.insert(QStringLiteral("history"), moreOptions.value(QStringLiteral("history")).toBool());
   }
+  // Preserve parametric history (mitcad#7372; an .f3d design's is in the
+  // options above).
+  if ((freecad || ipt || solidcraft || sldprt) && moreOptions.value(QStringLiteral("preserve_history")).toBool()) {
+    command.insert(QStringLiteral("preserve_history"), true);
+  }
   // Its folders searched and files chosen for missing files (mitcad#2658),
   // a .sldasm's (mitcad#2929) and an .asm's (mitcad#6766) too.
   if (isIamFile(QString::fromUtf8(path)) || isSldasmFile(QString::fromUtf8(path)) ||
@@ -727,6 +733,21 @@ void F3dImport::start() {
     m_process->kill();
   });
 
+  // What becomes of the features that do not rebuild (mitcad#7372): asked
+  // by File > Open and Import, before anything of the file is read.
+  if (!m_preset && m_ask && !m_preserveHistory && importAsksHistoryChoice(m_path)) {
+    const QPointer<F3dImport> self(this);
+    const std::optional<bool> preserve = askImportHistory(m_window, m_path, m_batchCount);
+    if (self == nullptr || m_finished) {
+      return;
+    }
+    if (!preserve) {
+      done(false, QString());
+      return;
+    }
+    m_preserveHistory = preserve;
+  }
+
   if (m_preset) {
     // (Run again with the options of the import before, mitcad#379.)
   } else if (!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) && !isRvtFile(m_path) &&
@@ -747,12 +768,18 @@ void F3dImport::start() {
     // and Import, else as chosen last.
     bool history = iamPartsHistory(QSettings());
     if (m_ask) {
-      const std::optional<bool> chosen = askIamImport(m_window, m_path);
+      const std::optional<IamImportChoice> chosen = askIamImport(m_window, m_path, m_preserveHistory.value_or(false));
       if (!chosen) {
         done(false, QString());
         return;
       }
-      history = *chosen;
+      history = chosen->history;
+      // (The stored bodies only: nothing said for a batch's other files.)
+      if (history) {
+        m_preserveHistory = chosen->preserveHistory;
+      } else {
+        m_preserveHistory.reset();
+      }
     }
     m_options.insert(QStringLiteral("history"), history);
     qInfo().noquote() << QStringLiteral("Import of %1: parts with their design history %2")
@@ -818,9 +845,20 @@ void F3dImport::startWorker(const QStringList& arguments) {
   m_process->start(QCoreApplication::applicationFilePath(), arguments);
 }
 
+bool F3dImport::preservesHistory() const {
+  return m_options.value(QStringLiteral("preserve_history")).toBool();
+}
+
 void F3dImport::startImport() {
   m_phase = Phase::Importing;
   m_listing.clear();
+  if (!m_preset && m_preserveHistory.value_or(false)) {
+    m_options.insert(QStringLiteral("preserve_history"), true);
+  }
+  if (preservesHistory()) {
+    qInfo().noquote() << QStringLiteral("Import of %1: %2").arg(logname::file(QFileInfo(m_path).fileName()),
+                                                                importHistoryChoiceName(true));
+  }
   m_dialog->setStoppable(!isFreeCadFile(m_path) && !isIptFile(m_path) && !isIfcFile(m_path) &&
                          !isRvtFile(m_path) && !isSolidcraftFile(m_path) && !isDwgFile(m_path) &&
                          !isThreeDmFile(m_path) && !isSldprtFile(m_path) && !isXtFile(m_path) &&
@@ -1206,7 +1244,9 @@ void F3dImport::readProgressLines(QByteArray& pending) {
       continue;
     }
     if (line == QStringLiteral("import-stopping")) {
-      qInfo().noquote() << QStringLiteral("Import of %1 stopping: the remaining items take the file's bodies")
+      qInfo().noquote() << (preservesHistory()
+                                ? QStringLiteral("Import of %1 stopping: the remaining items keep their places")
+                                : QStringLiteral("Import of %1 stopping: the remaining items take the file's bodies"))
                                .arg(logname::file(name));
       continue;
     }
@@ -1314,8 +1354,11 @@ void F3dImport::tick() {
                              .arg(shown)
                              .arg(m_parts > 0 ? m_parts : m_progress.items());
   }
-  const QString time = m_stopping ? tr("Stopping: the remaining items come in as the file's bodies (%1 s)").arg(seconds)
-                                  : tr("%1 s elapsed").arg(seconds);
+  const QString time =
+      !m_stopping ? tr("%1 s elapsed").arg(seconds)
+      : preservesHistory()
+          ? tr("Stopping: the remaining items keep their places in the timeline without a result (%1 s)").arg(seconds)
+          : tr("Stopping: the remaining items come in as the file's bodies (%1 s)").arg(seconds);
   // A batch's file (mitcad#1894): which of how many.
   const QString file = m_batchCount > 1 ? tr("Importing %1 (file %2 of %3)")
                                               .arg(QFileInfo(m_path).fileName())

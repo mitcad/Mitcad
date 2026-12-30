@@ -21,6 +21,9 @@ first corner at the origin) or a value typed into a drawing tool's box
 (its width). A pick of another plane, a click elsewhere or another value
 is held back with a note (*Not this plane.*, *Not this place.*, *Not this
 value.*), and you can try again.
+The pane stays in sight in the Drawing workspace too, beside the sheet, so
+that you can follow a lesson on drawings from the Model tab to the sheets
+and back to Design.
 When the callout covers something you need, drag it by its text
 elsewhere in the window; it stays there for that step. Double-click it
 to put it back beside what the step outlines.

@@ -1788,6 +1788,79 @@ fn a_definition_that_does_not_build_falls_back_as_other() {
     assert_eq!(report.fallback_groups(), [0, 0, 1]);
 }
 
+/// Preserve Parametric History (mitcad#7372): extrusions that do not build
+/// and the cut of one by the other stay with their definitions, no stored
+/// shape in their places, and build once the extrusions do.
+#[test]
+fn definitions_that_do_not_build_stay_with_those_that_use_them() {
+    let extrusion =
+        |sketch: &str| part_extrusion(sketch, true, 2, [0.0, 0.0, 1.0], &float("LengthFwd", 5.0));
+    let xml = document(&[
+        (
+            "Sketcher::SketchObject",
+            "Square",
+            rectangle_sketch(0.0, 0.0, 10.0, 10.0),
+        ),
+        ("Part::Extrusion", "Post", extrusion("Square")),
+        (
+            "Sketcher::SketchObject",
+            "Slot",
+            rectangle_sketch(5.0, 0.0, 10.0, 2.0),
+        ),
+        ("Part::Extrusion", "Tool", extrusion("Slot")),
+        (
+            "Part::Cut",
+            "Notched",
+            format!(
+                "{}{}{}",
+                link("Base", "Post"),
+                link("Tool", "Tool"),
+                shape("Notched.brp")
+            ),
+        ),
+    ]);
+    let file = fcstd(
+        &xml,
+        None,
+        &[
+            ("SquareExtrusion.brp", b"6 post"),
+            ("SlotExtrusion.brp", b"6 tool"),
+            ("Notched.brp", b"8 notched"),
+        ],
+    );
+    let kernel = MockKernel::default();
+    kernel.fail.borrow_mut().insert("extrude");
+    let mut doc = Document::new(kernel);
+    let report = import_fcstd_file(
+        &mut doc,
+        file,
+        Path::new("/models/test.FCStd"),
+        &mut |p: &Path| Err(format!("{}: not found", p.display())),
+        &FcstdOptions {
+            preserve_history: true,
+            ..FcstdOptions::default()
+        },
+    )
+    .unwrap();
+    for name in ["Post", "Tool", "Notched"] {
+        let kept = feature(&report, name);
+        assert_eq!(kept.outcome, ObjectOutcome::Failed, "{kept:?}");
+        assert!(!kept.features.is_empty(), "{kept:?}");
+    }
+    let failing = |doc: &Document<MockKernel>| -> Vec<String> {
+        doc.features()
+            .filter(|f| doc.status(f.uid).and_then(|s| s.error()).is_some())
+            .map(|f| f.name.clone())
+            .collect()
+    };
+    assert_eq!(failing(&doc), ["Post", "Tool", "Notched"]);
+    assert!(doc.features().all(|f| f.def.type_name() != "base"));
+    doc.kernel().fail.borrow_mut().clear();
+    doc.try_recompute_all().unwrap();
+    assert_eq!(failing(&doc), Vec::<String>::new());
+    assert_eq!(doc.bodies().len(), 1);
+}
+
 // Part fillets of two radii, face profiles and chosen sketch edges
 // (mitcad#539).
 

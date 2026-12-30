@@ -15,6 +15,7 @@
       "make": "model",
       "data_source": "the minimum dressed dry sizes of the American Softwood Lumber Standard (PS 20) for nominal inch sizes",
       "designation": "Lumber {Size} L={L}",
+      "standards_regions": ["north_america"],
       "description": "Surfaced dry softwood lumber in the US nominal sizes 1x2 to 6x6 (2x4, 2x6, 4x4 and the others), modelled at the actual dressed size: a 2x4 is 1-1/2 x 3-1/2 in.",
       "keywords": ["lumber", "timber", "dimensional", "dimension lumber", "nominal", "inch", "imperial", "framing",
                    "stud", "joist", "rafter", "board", "post", "spruce", "SPF", "S4S", "2x4", "2x6", "2x8",

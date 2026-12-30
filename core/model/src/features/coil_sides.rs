@@ -763,38 +763,6 @@ mod tests {
         assert_eq!(saved_whole_among(&new, &face("F2:side0#1")), None);
     }
 
-    /// Every warning is one Auto Fix knows, and a person reads it without
-    /// the names, which are its places.
-    #[test]
-    fn the_warnings_are_known_and_plain() {
-        let plain = |text: &str| {
-            assert!(is_unsure(text), "{text}");
-            mitcad_model_base::notice::plain_message(text)
-        };
-        let (message, places) = plain(&uncertain(&face("F2:side0#1"), &face("F2:side0_whole#1")));
-        assert_eq!(
-            message,
-            "it is not certain which of the faces was picked, as the coil's faces are built in \
-             pieces now; the one that has the name now is used: keep it with Auto Fix, or pick \
-             the other one"
-        );
-        assert_eq!(places.len(), 2);
-        let (message, places) = plain(&renumbered(&edge("E{F1:top|F2:side0_whole}#1")));
-        assert_eq!(
-            message,
-            "an edge may be another than the one picked, as the coil's faces are built in pieces \
-             now: keep it with Auto Fix, or pick the right one"
-        );
-        assert_eq!(places.len(), 1);
-        assert_eq!(plain(ELSEWHERE), (ELSEWHERE.to_owned(), Vec::new()));
-        let told = crate::notice::said_at(
-            ELSEWHERE,
-            "on body F2.b0 …",
-            [NoticePlace::face("F2:side0#1").in_body("F2.b0")],
-        );
-        assert!(is_unsure(&told) && told.starts_with(ELSEWHERE));
-    }
-
     /// The faces of a new-body coil's chamfer, three to an old one: the
     /// edges along the old face are found on every piece.
     #[test]

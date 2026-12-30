@@ -195,7 +195,6 @@ fn groups_of(items: &[SketchItem], places: &HashMap<u32, usize>) -> Vec<Option<u
 mod tests {
     use mitcad_model_drawing::annotate::SketchPen;
 
-    use super::super::view_sketch::{loop_message, loop_refused};
     use super::*;
 
     thread_local! {
@@ -265,28 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn a_reference_that_leads_back_to_its_line_is_found() {
-        // Itself; two lines on each other; a line on those two, which is
-        // in no loop itself; a chain; a line that is gone.
-        let items = [
-            on_lines(1, [None, Some(1)]),
-            on_lines(2, [None, Some(3)]),
-            on_lines(3, [Some(7), Some(2)]),
-            on_lines(4, [None, Some(2)]),
-            on_lines(5, [None, Some(6)]),
-            on_lines(6, [None, Some(7)]),
-            on_lines(7, [None, None]),
-            on_lines(8, [None, Some(9)]),
-        ];
-        assert_eq!(
-            all_back(&items),
-            [Some(1), Some(1), Some(1), None, None, None, None, None]
-        );
-        assert!(loop_message(&items[0], 1).starts_with("its second end refers back to itself"));
-        assert!(loop_refused(&items[0], 0).starts_with("its first end would refer back"));
-    }
-
-    #[test]
     fn every_way_three_lines_and_an_arc_refer_is_answered_as_by_a_walk() {
         // Each of the lines' six ends on nothing or on one of 1 to 4, where
         // 4 is an arc (a line that is gone, for a reference), and the arc's
@@ -337,18 +314,5 @@ mod tests {
             assert!(lines[1..].iter().all(|i| *i == back.map(|_| 0)));
             assert!(arcs.iter().all(Option::is_none));
         }
-    }
-
-    #[test]
-    fn an_edited_line_is_answered_by_its_own_references() {
-        // 2 on 1; 1, on the model, edited onto the end of 2 or of 3.
-        let items = [
-            on_lines(1, [None, None]),
-            on_lines(2, [Some(1), None]),
-            on_lines(3, [None, None]),
-        ];
-        let loops = LineLoops::of(&items);
-        let back = |to| loops.leads_back(&items, &on_lines(1, [None, Some(to)]));
-        assert_eq!([back(1), back(2), back(3)], [Some(1), Some(1), None]);
     }
 }

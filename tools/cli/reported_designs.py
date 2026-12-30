@@ -73,6 +73,7 @@ SLOWEST_STEPS = 8  # steps printed per run
 TRACE_CAUSE = (": rejected: ", ": not built: ", ": crowded: ")
 TRACE_CAUSES = 16  # such lines printed per run
 TRACE_CAUSE_WIDTH = 400  # characters of each
+ECHO_WIDTH = 400  # characters of a line printed as it comes (timed_run's `echo`)
 
 
 def fail(message):
@@ -218,7 +219,8 @@ def timed_run(case, arguments, **options):
     turns on in `env` (TRACED_STEPS, written as each step begins) that took
     a second or more are printed too (print_slow_steps, mitcad#4915). The
     lines that start with `echo` are printed as they come, so that the log of
-    a run that is killed shows how far it got (mitcad#6829). The
+    a run that is killed shows how far it got (mitcad#6829), each cut to
+    ECHO_WIDTH characters (a shell's trace lists every face it removes). The
     completed process, its stderr without the timing and trace lines, the
     whole of it in `timing` (evaluation_steps) and its lines with when each
     came in `timed_lines` (union_numbering). `steps`: more such prefixes
@@ -239,7 +241,7 @@ def timed_run(case, arguments, **options):
         for line in process.stderr:
             lines.append((time.monotonic(), line))
             if echo and line.startswith(echo):
-                print(f"  {time.monotonic() - started:7.1f} s: {line.rstrip()}", flush=True)
+                print(f"  {time.monotonic() - started:7.1f} s: {line.rstrip()[:ECHO_WIDTH]}", flush=True)
 
     late = threading.Event()
 

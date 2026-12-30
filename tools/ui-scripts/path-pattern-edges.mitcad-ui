@@ -20,9 +20,7 @@
 #   3. The pattern edited: its edge and Tangent Chain loaded; Escape.
 #   4. Saved; the shell checks the copies' places with mitcad-cli
 #      (path-pattern-edges-check.json).
-# Run by tools/ui-path-pattern-edges-test.sh (Linux),
-# tools/ui-windows-path-pattern-edges-test.ps1 (Windows) and
-# tools/ui-macos-path-pattern-edges-test.sh (macOS).
+# Run by tools/ui-path-pattern-edges-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

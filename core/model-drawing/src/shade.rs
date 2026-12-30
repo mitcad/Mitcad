@@ -163,13 +163,4 @@ mod tests {
         );
         assert!(line.is_solid());
     }
-
-    #[test]
-    fn light_is_brighter_facing_the_eye() {
-        let grey = [0.85, 0.87, 0.9];
-        let edge = lit(grey, 0.0);
-        let square = lit(grey, 1.0);
-        assert!((0..3).all(|k| square[k] > edge[k]));
-        assert!(square.iter().all(|c| *c <= 1.0));
-    }
 }

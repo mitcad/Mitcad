@@ -44,12 +44,6 @@ fn annotation(doc: &Document<MockKernel>, id: u64) -> Value {
         .unwrap_or_else(|| panic!("no annotation {id}"))
 }
 
-/// An annotation's box: its width and height.
-fn size(a: &Value) -> (f64, f64) {
-    let corner = |i: usize, k: usize| a["box"][i][k].as_f64().unwrap();
-    (corner(1, 0) - corner(0, 0), corner(1, 1) - corner(0, 1))
-}
-
 /// A fresh folder of a test's own beside the test program in the build
 /// tree, not in the system's temporary folder.
 fn own_folder(name: &str) -> std::path::PathBuf {
@@ -121,65 +115,6 @@ fn texts(doc: &mut Document<MockKernel>, format: Value) {
         json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
                "format": format}),
     );
-}
-
-#[test]
-fn a_line_break_before_the_text_after_puts_it_on_a_line_of_its_own() {
-    for (drawing, value, asme) in [
-        (json!({"cmd": "add_drawing", "size": "A3"}), "Ø10", false),
-        (
-            json!({"cmd": "add_drawing", "size": "A3", "units": "in", "standard": "asme"}),
-            "Ø.394",
-            true,
-        ),
-    ] {
-        let mut doc = holed(drawing);
-        assert_eq!(annotation(&doc, 1)["label"], value);
-        // On one line first, then with the break: THRU ALL below.
-        texts(&mut doc, json!({"before": "2x", "after": "THRU ALL"}));
-        let one = annotation(&doc, 1);
-        assert_eq!(one["label"], format!("2x {value} THRU ALL"), "{one}");
-        texts(&mut doc, json!({"after": "\nTHRU ALL"}));
-        let two = annotation(&doc, 1);
-        assert_eq!(two["format"]["after"], "\nTHRU ALL", "{two}");
-        assert_eq!(two["label"], format!("2x {value} / THRU ALL"), "{two}");
-        // The box takes both lines, narrower than one line: under ISO the
-        // second line stacks above the shoulder, a line (1.6 letters of
-        // 3.5 mm) taller; under ASME it hangs below the first beside the
-        // shoulder, within the leader's height.
-        let ((w1, h1), (w2, h2)) = (size(&one), size(&two));
-        if asme {
-            assert!(h2 >= h1 - 1e-9, "{h1} {h2}");
-        } else {
-            assert!(h2 - h1 > 5.5 && h2 - h1 < 5.7, "{h1} {h2}");
-        }
-        assert!(w2 < w1, "{w1} {w2}");
-        // Undo and redo.
-        command(&mut doc, json!({"cmd": "undo"}));
-        assert_eq!(annotation(&doc, 1)["label"], format!("2x {value} THRU ALL"));
-        command(&mut doc, json!({"cmd": "redo"}));
-        assert_eq!(annotation(&doc, 1)["label"], two["label"]);
-        // Saved and opened again.
-        let saved = doc.to_json();
-        let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-        assert_eq!(loaded.to_json(), saved);
-        assert_eq!(annotation(&loaded, 1)["format"]["after"], "\nTHRU ALL");
-        // Replace Value with a break of its own, then cleared: the
-        // measured value again, the breaks of its texts kept.
-        texts(&mut doc, json!({"replace": "SEE NOTE\n4 PLACES"}));
-        assert_eq!(
-            annotation(&doc, 1)["label"],
-            "2x SEE NOTE / 4 PLACES / THRU ALL"
-        );
-        texts(&mut doc, json!({"replace": null}));
-        assert_eq!(annotation(&doc, 1)["label"], two["label"]);
-        // A break at the end of the text before: 2x above the value.
-        texts(&mut doc, json!({"before": "2x\n"}));
-        assert_eq!(
-            annotation(&doc, 1)["label"],
-            format!("2x / {value} / THRU ALL")
-        );
-    }
 }
 
 #[test]

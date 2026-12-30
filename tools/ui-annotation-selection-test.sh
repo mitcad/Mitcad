@@ -8,11 +8,8 @@
 # check-all sources: tools/ui-scripts/annotation-selection-check.json
 # Annotations selected, deleted and dragged in the view through the real UI
 # (mitcad#6677, GitHub mitcad/Mitcad#1806), the shared input script
-# tools/ui-scripts/annotation-selection.mitcad-ui (also run by
-# tools/ui-windows-annotation-selection-test.ps1 and
-# tools/ui-macos-annotation-selection-test.sh) on a design mitcad-cli makes
-# (annotation-selection.json): the reported ring and a component placed
-# twice.
+# tools/ui-scripts/annotation-selection.mitcad-ui on a design mitcad-cli makes
+# (annotation-selection.json): the reported ring and a component placed twice.
 #   - Floating: what an annotation is attached to is outlined while it is
 #     selected in the view or in the Annotations window, and only that; a
 #     click on empty space takes it away; the ring made 15 mm high takes the
@@ -33,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-annotation-selection.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-annotation-selection.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/annotation-selection.mitcad
 export MITCAD_TEST_WORK=$work

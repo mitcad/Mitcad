@@ -1,0 +1,760 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A wide chamfer beside a narrow one whose section runs through a round boss
+(mitcad#7666). On 7537, whose corner it goes on.
+
+A round boss with a web beside it and a channel cut along the web up to the
+boss: the channel's rim and the upright edge at its end chamfered together, the
+rim much wider than the upright one (3 and 0.5 at a boss of radius 10). 7537
+closes that corner with the plane through the two chamfers' straight sections,
+up to the boss. The rim's section goes from the point on the channel's wall
+where the two chamfers' contacts cross to the arc between the web's top and the
+boss. Where the rim is wide, that line runs through the boss before it comes to
+the arc (0.067 deep there): the plane's border on the boss would cross it, so
+7537 found no plane. With the boss's seam at 0 degrees the corner stayed an
+approximate patch, 0.0037 mm3 off; with it elsewhere, and on a conical boss, the
+chamfer was refused.
+
+The rim's chamfer has two ends there. From the wall to the crossing it ends in
+its straight section, against the corner's plane; from the crossing to the arc
+it ends on the boss, in its own section with it.
+
+- CrossingsOfSection (new) intersects the straight section with the face's
+  surface. One crossing on the way is this case. None is 7537's corner, as
+  before. More than one, or a stretch on the surface, is no such corner.
+- ChamferEndedOnFace (new) computes the chamfer's section with the face from the
+  crossing to the arc, and checks that it lies on the chamfer: beyond the
+  straight section, between the two points. PerformMoreThreeCorner cuts the
+  stripe's end curve at the crossing and adds that section as an edge between
+  the chamfer and the face. The stripe's ends stay its contacts' ends, so the
+  arc is cut where it was.
+- PlaneOfTwoChamfers then gets the crossing in the arc's place. That its border
+  keeps between the two sections was tested by the border's tangents at its
+  ends; now by the crossings themselves and by points of the border, which may
+  lie Precision::Confusion() beyond a section. Its intersection is
+  SectionOnFace now, which ChamferEndedOnFace uses too.
+- EndCurveOrientation is the orientation of a stripe's end curve that the corner
+  computed in place for its first stripe, now for this one as well.
+
+The tolerance is 7537's, ten times tolapp3d (1e-3 mm as MitCad builds). A
+crossing nearer than that to the arc's point is taken for the arc's point: the
+section then lies behind the boss by the sagitta of a chord that short, 1.3e-8
+mm at a radius of 10, which is why the border may lie Precision::Confusion()
+beyond it.
+
+The condition is the general one, for any face beside the arc that the section
+crosses once. Not covered: the upright chamfer's section through the face, and a
+section that crosses it more than once; those corners are as 7537 left them.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, "7666".
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 1115f991..3a4e1551 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -61,6 +61,7 @@
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ElSLib.hxx>
++#include <Geom_Line.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_SphericalSurface.hxx>
+@@ -89,6 +90,7 @@
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <GeomAdaptor_Surface.hxx>
++#include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomInt_IntSS.hxx>
+ #include <GeomLib.hxx>
+@@ -1838,6 +1840,133 @@ static bool SectionsOfChamfersInOnePlane(
+   return aPlanar;
+ }
+ 
++//=======================================================================
++// function : SectionOnFace
++// purpose  : (mitcad#7537, mitcad#7666) The section of theCut, a surface
++//           bounded about the corner, with theSurf, from the point at
++//           theCut1 and thePar1 on the two to the one at theCut2 and
++//           thePar2: theC3d, theCutC2d, theC2d, theReached its tolerance.
++//           theReach bounds theSurf, a round one over its whole turn. False
++//           where no such section is found within theTol.
++//=======================================================================
++
++static bool SectionOnFace(const occ::handle<GeomAdaptor_Surface>& theCut,
++                          const gp_Pnt2d&                         theCut1,
++                          const gp_Pnt2d&                         theCut2,
++                          const occ::handle<Geom_Surface>&        theSurf,
++                          const gp_Pnt2d&                         thePar1,
++                          const gp_Pnt2d&                         thePar2,
++                          const double                            theReach,
++                          const double                            theTol,
++                          const double                            theTol2d,
++                          occ::handle<Geom_Curve>&                theC3d,
++                          occ::handle<Geom2d_Curve>&              theCutC2d,
++                          occ::handle<Geom2d_Curve>&              theC2d,
++                          double&                                 theReached)
++{
++  const gp_Pnt                     aP1   = theSurf->Value(thePar1.X(), thePar1.Y());
++  const gp_Pnt                     aP2   = theSurf->Value(thePar2.X(), thePar2.Y());
++  occ::handle<GeomAdaptor_Surface> aHS   = new GeomAdaptor_Surface(theSurf);
++  const GeomAbs_SurfaceType        aType = aHS->GetType();
++  if (aType == GeomAbs_Cylinder || aType == GeomAbs_Cone)
++  {
++    const double aMid = 0.5 * (thePar1.X() + thePar2.X());
++    aHS               = new GeomAdaptor_Surface(theSurf,
++                                  aMid - M_PI,
++                                  aMid + M_PI,
++                                  std::min(thePar1.Y(), thePar2.Y()) - theReach,
++                                  std::max(thePar1.Y(), thePar2.Y()) + theReach);
++  }
++  NCollection_Array1<double> aDeb(1, 4), aFin(1, 4);
++  aDeb(1) = theCut1.X();
++  aDeb(2) = theCut1.Y();
++  aFin(1) = theCut2.X();
++  aFin(2) = theCut2.Y();
++  aDeb(3) = thePar1.X();
++  aDeb(4) = thePar1.Y();
++  aFin(3) = thePar2.X();
++  aFin(4) = thePar2.Y();
++  if (!ChFi3d_ComputeCurves(theCut, aHS, aDeb, aFin, theC3d, theCutC2d, theC2d, theTol, theTol2d, theReached, false)
++      || theC3d.IsNull() || theCutC2d.IsNull() || theC2d.IsNull())
++  {
++    return false;
++  }
++  // (From the one point to the other, in the period of the two.)
++  const double   f = theC3d->FirstParameter(), l = theC3d->LastParameter();
++  const gp_Pnt2d aUV = theC2d->Value(f);
++  gp_Vec2d       aShift(0., 0.);
++  if (theSurf->IsUPeriodic())
++  {
++    aShift.SetX(theSurf->UPeriod() * std::round((thePar1.X() - aUV.X()) / theSurf->UPeriod()));
++  }
++  if (theSurf->IsVPeriodic())
++  {
++    aShift.SetY(theSurf->VPeriod() * std::round((thePar1.Y() - aUV.Y()) / theSurf->VPeriod()));
++  }
++  theC2d    = new Geom2d_TrimmedCurve(occ::down_cast<Geom2d_Curve>(theC2d->Translated(aShift)), f, l);
++  theCutC2d = new Geom2d_TrimmedCurve(theCutC2d, f, l);
++  if (theReached > theTol)
++  {
++    return false;
++  }
++  for (int k = 0; k < 2; k++)
++  {
++    const double   w   = k == 0 ? f : l;
++    const gp_Pnt&  aP  = k == 0 ? aP1 : aP2;
++    const gp_Pnt2d aOn = theC2d->Value(w), aOnCut = theCutC2d->Value(w);
++    if (theC3d->Value(w).Distance(aP) > theTol || theSurf->Value(aOn.X(), aOn.Y()).Distance(aP) > theTol
++        || theCut->Value(aOnCut.X(), aOnCut.Y()).Distance(aP) > theTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : CrossingsOfSection
++// purpose  : (mitcad#7666) How many times the straight section of a
++//           chamfer from theFrom to theTo, a point of theSurf, runs through
++//           theSurf on its way, farther than theTol from its ends: theAt the
++//           last crossing found, thePar its parameters on theSurf. -1 where
++//           that is not found, or a stretch of it lies on theSurf.
++//=======================================================================
++
++static int CrossingsOfSection(const gp_Pnt&                    theFrom,
++                              const gp_Pnt&                    theTo,
++                              const occ::handle<Geom_Surface>& theSurf,
++                              const double                     theTol,
++                              gp_Pnt&                          theAt,
++                              gp_Pnt2d&                        thePar)
++{
++  const double aLength = theFrom.Distance(theTo);
++  if (aLength <= 2. * theTol)
++  {
++    return 0;
++  }
++  const occ::handle<Geom_Curve> aSection =
++    new Geom_TrimmedCurve(new Geom_Line(theFrom, gp_Dir(gp_Vec(theFrom, theTo))), 0., aLength);
++  GeomAPI_IntCS anInt(aSection, theSurf);
++  if (!anInt.IsDone() || anInt.NbSegments() > 0)
++  {
++    return -1;
++  }
++  int aNb = 0;
++  for (int k = 1; k <= anInt.NbPoints(); k++)
++  {
++    double u = 0., v = 0., w = 0.;
++    anInt.Parameters(k, u, v, w);
++    if (w <= theTol || w >= aLength - theTol || (aNb > 0 && anInt.Point(k).Distance(theAt) <= theTol))
++    {
++      continue;
++    }
++    aNb++;
++    theAt = anInt.Point(k);
++    thePar.SetCoord(u, v);
++  }
++  return aNb;
++}
++
+ //=======================================================================
+ // function : PlaneOfTwoChamfers
+ // purpose  : (mitcad#7537) The corner of two chamfers, OnSame and OnDiff,
+@@ -1848,8 +1977,8 @@ static bool SectionsOfChamfersInOnePlane(
+ //           theSurf, the section of the two from thePar1 to thePar2, points
+ //           of theSurf at the sections' other ends: theC3d, theC2d,
+ //           theReached its tolerance. False where the ends are on one line,
+-//           no such section is found within theTol, or it crosses one of the
+-//           two sections.
++//           no such section is found within theTol, or one of the two
++//           sections runs through theSurf.
+ //=======================================================================
+ 
+ static bool PlaneOfTwoChamfers(const NCollection_Sequence<gp_Pnt>& theEnds,
+@@ -1888,69 +2017,169 @@ static bool PlaneOfTwoChamfers(const NCollection_Sequence<gp_Pnt>& theEnds,
+       return false;
+     }
+   }
+-  // Both about the corner, a round face over its whole turn.
++  // About the corner.
+   const double aReach = 10. * std::max(anApex.Distance(aP1), anApex.Distance(aP2));
+   const occ::handle<GeomAdaptor_Surface> aHP =
+     new GeomAdaptor_Surface(new Geom_Plane(aPln), -aReach, aReach, -aReach, aReach);
+-  occ::handle<GeomAdaptor_Surface> aHS   = new GeomAdaptor_Surface(theSurf);
+-  const GeomAbs_SurfaceType        aType = aHS->GetType();
+-  if (aType == GeomAbs_Cylinder || aType == GeomAbs_Cone)
++  double u1 = 0., v1 = 0., u2 = 0., v2 = 0.;
++  ElSLib::Parameters(aPln, aP1, u1, v1);
++  ElSLib::Parameters(aPln, aP2, u2, v2);
++  occ::handle<Geom2d_Curve> aPcPlane;
++  if (!SectionOnFace(aHP,
++                     gp_Pnt2d(u1, v1),
++                     gp_Pnt2d(u2, v2),
++                     theSurf,
++                     thePar1,
++                     thePar2,
++                     aReach,
++                     theTol,
++                     theTol2d,
++                     theC3d,
++                     aPcPlane,
++                     theC2d,
++                     theReached))
+   {
+-    const double aMid = 0.5 * (thePar1.X() + thePar2.X());
+-    aHS               = new GeomAdaptor_Surface(theSurf,
+-                                  aMid - M_PI,
+-                                  aMid + M_PI,
+-                                  std::min(thePar1.Y(), thePar2.Y()) - aReach,
+-                                  std::max(thePar1.Y(), thePar2.Y()) + aReach);
++    return false;
+   }
+-  NCollection_Array1<double> aDeb(1, 4), aFin(1, 4);
+-  ElSLib::Parameters(aPln, aP1, aDeb(1), aDeb(2));
+-  ElSLib::Parameters(aPln, aP2, aFin(1), aFin(2));
+-  aDeb(3) = thePar1.X();
+-  aDeb(4) = thePar1.Y();
+-  aFin(3) = thePar2.X();
+-  aFin(4) = thePar2.Y();
+-  occ::handle<Geom2d_Curve> aPcPlane;
+-  if (!ChFi3d_ComputeCurves(aHP, aHS, aDeb, aFin, theC3d, aPcPlane, theC2d, theTol, theTol2d, theReached, false)
+-      || theC3d.IsNull() || theC2d.IsNull())
++  // The border keeps between the two sections. One that runs through theSurf
++  // farther than theTol from its end was ended at that crossing by the caller
++  // (mitcad#7666); a crossing nearer to the end leaves the border beyond the
++  // section by less than Precision::Confusion(), the chord's sagitta.
++  gp_Pnt   aCrossing;
++  gp_Pnt2d aCrossingPar;
++  if (CrossingsOfSection(anApex, aP1, theSurf, theTol, aCrossing, aCrossingPar) != 0
++      || CrossingsOfSection(anApex, aP2, theSurf, theTol, aCrossing, aCrossingPar) != 0)
+   {
+     return false;
+   }
+-  // (From the one point to the other, in the period of the two.)
+-  const double   f = theC3d->FirstParameter(), l = theC3d->LastParameter();
+-  const gp_Pnt2d aUV = theC2d->Value(f);
+-  gp_Vec2d       aShift(0., 0.);
+-  if (theSurf->IsUPeriodic())
++  const double f = theC3d->FirstParameter(), l = theC3d->LastParameter();
++  const gp_Dir a1(gp_Vec(anApex, aP1)), a2(gp_Vec(anApex, aP2)), aNormal(aN);
++  bool         isBetween = true;
++  for (int k = 1; k < 32 && isBetween; k++)
+   {
+-    aShift.SetX(theSurf->UPeriod() * std::round((thePar1.X() - aUV.X()) / theSurf->UPeriod()));
++    const gp_Vec aV(anApex, theC3d->Value(f + (l - f) * k / 32.));
++    isBetween = gp_Vec(a1).Crossed(aV).Dot(aNormal) > -Precision::Confusion()
++                && aV.Crossed(a2).Dot(aNormal) > -Precision::Confusion();
+   }
+-  if (theSurf->IsVPeriodic())
++  return isBetween;
++}
++
++//=======================================================================
++// function : EndCurveOrientation
++// purpose  : The orientation, on the surface of theStripe's SurfData theFd,
++//           of the curve that ends it (theIsFirst: its first end) from the
++//           one side of the stripe to the other, as ChFi3d_FilDS writes it.
++//=======================================================================
++
++static TopAbs_Orientation EndCurveOrientation(const TopOpeBRepDS_DataStructure&   theDStr,
++                                              const occ::handle<ChFiDS_Stripe>&   theStripe,
++                                              const occ::handle<ChFiDS_SurfData>& theFd,
++                                              const bool                          theIsFirst)
++{
++  TopAbs_Orientation trafil1 = TopAbs_FORWARD, trafil2 = TopAbs_FORWARD;
++  const int          Ishape1 = theFd->IndexOfS1();
++  const int          Ishape2 = theFd->IndexOfS2();
++  if (Ishape1 != 0)
+   {
+-    aShift.SetY(theSurf->VPeriod() * std::round((thePar1.Y() - aUV.Y()) / theSurf->VPeriod()));
++    if (Ishape1 > 0)
++    {
++      trafil1 = theDStr.Shape(Ishape1).Orientation();
++    }
++    trafil1 = TopAbs::Compose(trafil1, theFd->Orientation());
++    trafil1 = TopAbs::Compose(TopAbs::Reverse(theFd->InterferenceOnS1().Transition()), trafil1);
++  }
++  else
++  {
++    if (Ishape2 > 0)
++    {
++      trafil2 = theDStr.Shape(Ishape2).Orientation();
++    }
++    trafil2 = TopAbs::Compose(trafil2, theFd->Orientation());
++    trafil2 = TopAbs::Compose(TopAbs::Reverse(theFd->InterferenceOnS2().Transition()), trafil2);
++    trafil1 = TopAbs::Reverse(trafil2);
++  }
++  return theIsFirst ? TopAbs::Compose(TopAbs::Reverse(trafil1), theStripe->FirstPCurveOrientation())
++                    : TopAbs::Compose(trafil1, theStripe->LastPCurveOrientation());
++}
++
++//=======================================================================
++// function : ChamferEndedOnFace
++// purpose  : (mitcad#7666) A chamfer whose straight section, from theApex
++//           to its contact's end on the arc, runs through the face theSurf
++//           at theCrossing. Beyond it the chamfer ends on theSurf: its own
++//           section with it from there to the arc. theOnArc, theAtCrossing:
++//           the two points on the chamfer's surface theChamfer; thePar1,
++//           thePar2: the ends of that section on theSurf, isFromArc: the
++//           first of them the arc's. theInto: from the arc's point along the
++//           chamfer, away from the corner. False where that section is not
++//           found, or does not lie on the chamfer, beyond the straight one
++//           and between the two points.
++//=======================================================================
++
++static bool ChamferEndedOnFace(const occ::handle<Geom_Surface>& theChamfer,
++                               const gp_Pnt2d&                  theOnArc,
++                               const gp_Pnt2d&                  theAtCrossing,
++                               const gp_Vec&                    theInto,
++                               const gp_Pnt&                    theApex,
++                               const occ::handle<Geom_Surface>& theSurf,
++                               const gp_Pnt2d&                  thePar1,
++                               const gp_Pnt2d&                  thePar2,
++                               const bool                       isFromArc,
++                               const double                     theTol,
++                               const double                     theTol2d,
++                               occ::handle<Geom_Curve>&         theC3d,
++                               occ::handle<Geom2d_Curve>&       theChamferC2d,
++                               occ::handle<Geom2d_Curve>&       theC2d,
++                               double&                          theReached)
++{
++  const gp_Pnt anArcEnd  = theChamfer->Value(theOnArc.X(), theOnArc.Y());
++  const gp_Pnt aCrossing = theChamfer->Value(theAtCrossing.X(), theAtCrossing.Y());
++  const double aReach    = 10. * theApex.Distance(anArcEnd);
++  occ::handle<GeomAdaptor_Surface> aHC = new GeomAdaptor_Surface(theChamfer);
++  if (aHC->GetType() == GeomAbs_Plane)
++  {
++    aHC = new GeomAdaptor_Surface(theChamfer,
++                                  theAtCrossing.X() - aReach,
++                                  theAtCrossing.X() + aReach,
++                                  theAtCrossing.Y() - aReach,
++                                  theAtCrossing.Y() + aReach);
++  }
++  if (!SectionOnFace(aHC,
++                     isFromArc ? theOnArc : theAtCrossing,
++                     isFromArc ? theAtCrossing : theOnArc,
++                     theSurf,
++                     thePar1,
++                     thePar2,
++                     aReach,
++                     theTol,
++                     theTol2d,
++                     theC3d,
++                     theChamferC2d,
++                     theC2d,
++                     theReached))
++  {
++    return false;
+   }
+-  theC2d = new Geom2d_TrimmedCurve(occ::down_cast<Geom2d_Curve>(theC2d->Translated(aShift)), f, l);
+-  const gp_Pnt2d aUV1 = theC2d->Value(f), aUV2 = theC2d->Value(l);
+-  if (theReached > theTol || theC3d->Value(f).Distance(aP1) > theTol || theC3d->Value(l).Distance(aP2) > theTol
+-      || theSurf->Value(aUV1.X(), aUV1.Y()).Distance(aP1) > theTol
+-      || theSurf->Value(aUV2.X(), aUV2.Y()).Distance(aP2) > theTol)
++  const gp_Dir aAlong(gp_Vec(aCrossing, anArcEnd));
++  const gp_Vec aAcross = theInto - gp_Vec(aAlong) * theInto.Dot(aAlong);
++  const double aLength = aCrossing.Distance(anArcEnd);
++  if (aAcross.Magnitude() <= gp::Resolution())
+   {
+     return false;
+   }
+-  // The border keeps between the two sections, leaving each at its end: a
+-  // section that runs into theSurf (a wide chamfer of the rim beside a small
+-  // boss) crosses it, and bounds no corner with it.
+-  const gp_Vec a1(anApex, aP1), a2(anApex, aP2);
+-  gp_Pnt       aP;
+-  gp_Vec       aD1, aD2;
+-  theC3d->D1(f, aP, aD1);
+-  theC3d->D1(l, aP, aD2);
+-  bool isBetween = a1.Crossed(aD1).Dot(aN) > 0. && a2.Crossed(aD2).Dot(aN) > 0.;
+-  for (int k = 1; k < 32 && isBetween; k++)
++  const gp_Dir aBeyond(aAcross);
++  const double f = theC3d->FirstParameter(), l = theC3d->LastParameter();
++  for (int k = 1; k < 32; k++)
+   {
+-    const gp_Vec aV(anApex, theC3d->Value(f + (l - f) * k / 32.));
+-    isBetween = a1.Crossed(aV).Dot(aN) > 0. && aV.Crossed(a2).Dot(aN) > 0.;
++    const gp_Vec aV(aCrossing, theC3d->Value(f + (l - f) * k / 32.));
++    const double aOn = aV.Dot(aAlong);
++    if (aV.Dot(aBeyond) < -Precision::Confusion() || aOn < -Precision::Confusion()
++        || aOn > aLength + Precision::Confusion())
++    {
++      return false;
++    }
+   }
+-  return isBetween;
++  return true;
+ }
+ 
+ //=======================================================================
+@@ -4377,6 +4606,16 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   // corner is the plane through the two sections, and its border on the face
+   // between the arc and the OnSame chamfer the section of the two,
+   // planeborder: PlaneOfTwoChamfers, mitcad#7537.)
++  // (An OnDiff chamfer much wider than the other one: its section runs
++  // through the face beside the arc, a round boss, on its way to the arc.
++  // Then the plane is the corner only up to that crossing, and from there to
++  // the arc the chamfer itself ends on the face: endedslot the chamfer,
++  // endedpar the crossing on its section, endedcurve and its curves on the
++  // chamfer and on the face, ChamferEndedOnFace, mitcad#7666.)
++  int                       endedslot = -1, endedpoint = 0;
++  double                    endedpar = 0., endedreached = 0.;
++  occ::handle<Geom_Curve>   endedcurve;
++  occ::handle<Geom2d_Curve> endedonchamfer, endedonface;
+   int                       planeborder = -1;
+   occ::handle<Geom_Curve>   planecurve;
+   occ::handle<Geom2d_Curve> planepcurve;
+@@ -4390,8 +4629,9 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     {
+       continue;
+     }
+-    NCollection_Sequence<gp_Pnt> anEnds;
+-    bool                         isStraight = true;
++    NCollection_Sequence<gp_Pnt>   anEnds;
++    NCollection_Sequence<gp_Pnt2d> anEndsOn;
++    bool                           isStraight = true;
+     for (const int k : {ic, icplus})
+     {
+       int kplus = 0, kmoins = 0;
+@@ -4408,6 +4648,8 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+                    && gp_Vec(aPa, aMid).Crossed(aChord).Magnitude() <= tolapp3d * aChord.Magnitude();
+       anEnds.Append(aPa);
+       anEnds.Append(aPb);
++      anEndsOn.Append(a);
++      anEndsOn.Append(b);
+     }
+     if (!isStraight)
+     {
+@@ -4434,10 +4676,95 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     }
+     const gp_Pnt2d anOnArc  = aPCarc->Value(p.Value(icmoins, iOnSame));
+     const gp_Pnt2d anOnSame = aPCsame->Value(p.Value(iOnSame, icmoins));
++    // Where the OnDiff chamfer's section runs through that face.
++    const occ::handle<Geom_Surface> aSF       = BRep_Tool::Surface(aF);
++    const int                       iOnDiff   = iOnSame == ic ? icplus : ic;
++    const int                       aArcEnd   = iOnDiff == ic ? 1 : 4;
++    const int                       aApexEnd  = iOnDiff == ic ? 2 : 3;
++    const gp_Pnt                    anApex    = anEnds.Value(aApexEnd);
++    gp_Pnt2d                        aBorderEnd = anOnArc, aCrossingOn;
++    gp_Pnt                          aCrossing;
++    const int                       aNbCrossings =
++      CrossingsOfSection(anApex, anEnds.Value(aArcEnd), aSF, 10. * tolapp3d, aCrossing, aCrossingOn);
++    if (aNbCrossings < 0 || aNbCrossings > 1)
++    {
++      continue;
++    }
++    if (aNbCrossings == 1)
++    {
++      if (aSF->IsUPeriodic())
++      {
++        const double aT = aSF->UPeriod();
++        aCrossingOn.SetX(aCrossingOn.X() + aT * std::round((anOnArc.X() - aCrossingOn.X()) / aT));
++      }
++      if (aSF->IsVPeriodic())
++      {
++        const double aT = aSF->VPeriod();
++        aCrossingOn.SetY(aCrossingOn.Y() + aT * std::round((anOnArc.Y() - aCrossingOn.Y()) / aT));
++      }
++      // The crossing on the chamfer's section as the stripes' loop below
++      // draws it, a line on its surface from its first end.
++      const gp_Pnt2d&                aOn1 = anEndsOn.Value(iOnDiff == ic ? 1 : 3);
++      const gp_Pnt2d&                aOn2 = anEndsOn.Value(iOnDiff == ic ? 2 : 4);
++      const occ::handle<Geom2d_Line> aLine = new Geom2d_Line(aOn1, gp_Dir2d(gp_Vec2d(aOn1, aOn2)));
++      const int aISurf = SurfIndex(CD, iOnDiff, i.Value(iOnDiff, icmoins), ChFiSURFACE);
++      const occ::handle<Geom_Surface>& aSC = DStr.Surface(aISurf).Surface();
++      const occ::handle<GeomAdaptor_Surface>  aHC = new GeomAdaptor_Surface(aSC);
++      const occ::handle<Geom2dAdaptor_Curve>  aHL =
++        new Geom2dAdaptor_Curve(aLine, 0., aOn1.Distance(aOn2));
++      const Adaptor3d_CurveOnSurface aSection(aHL, aHC);
++      Extrema_ExtPC                  aNear(aCrossing, aSection);
++      double                         aGap = RealLast();
++      for (int k = 1; aNear.IsDone() && k <= aNear.NbExt(); k++)
++      {
++        if (aNear.SquareDistance(k) < aGap)
++        {
++          aGap     = aNear.SquareDistance(k);
++          endedpar = aNear.Point(k).Parameter();
++        }
++      }
++      if (aGap > 100. * tolapp3d * tolapp3d)
++      {
++        continue;
++      }
++      // From the arc's point along the chamfer: its contact there.
++      const occ::handle<ChFiDS_SurfData>& aSD =
++        CD.Value(iOnDiff)->SetOfSurfData()->Value(i.Value(iOnDiff, icmoins));
++      const int aSide = iOnDiff == ic ? 3 - jf.Value(iOnDiff) : jf.Value(iOnDiff);
++      gp_Pnt2d  aC2;
++      gp_Vec2d  aD2;
++      aSD->Interference(aSide).PCurveOnSurf()->D1(p.Value(iOnDiff, icmoins), aC2, aD2);
++      gp_Pnt aC3;
++      gp_Vec aDu, aDv;
++      aSC->D1(aC2.X(), aC2.Y(), aC3, aDu, aDv);
++      const gp_Vec aInto = (aDu * aD2.X() + aDv * aD2.Y()) * (sens.Value(iOnDiff) == 1 ? 1. : -1.);
++      const bool   isFromArc = iFrom == icmoins;
++      if (!ChamferEndedOnFace(aSC,
++                              anEndsOn.Value(aArcEnd),
++                              aLine->Value(endedpar),
++                              aInto,
++                              anApex,
++                              aSF,
++                              isFromArc ? anOnArc : aCrossingOn,
++                              isFromArc ? aCrossingOn : anOnArc,
++                              isFromArc,
++                              10. * tolapp3d,
++                              tol2d,
++                              endedcurve,
++                              endedonchamfer,
++                              endedonface,
++                              endedreached))
++      {
++        continue;
++      }
++      endedslot  = iOnDiff;
++      aBorderEnd = aCrossingOn;
++      anEnds.SetValue(aArcEnd, aCrossing);
++    }
+     if (PlaneOfTwoChamfers(anEnds,
+-                           BRep_Tool::Surface(aF),
+-                           iFrom == icmoins ? anOnArc : anOnSame,
+-                           iFrom == icmoins ? anOnSame : anOnArc,
++                           aSF,
++                           iFrom == icmoins ? aBorderEnd : anOnSame,
++                           iFrom == icmoins ? anOnSame : aBorderEnd,
+                            10. * tolapp3d,
+                            tol2d,
+                            planecurve,
+@@ -4448,6 +4775,10 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       planarcorner = true;
+       sectionends  = anEnds;
+     }
++    else
++    {
++      endedslot = -1;
++    }
+   }
+   if (planarcorner)
+   {
+@@ -4500,7 +4831,12 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       double                                l0 = sqrt(xdir * xdir + ydir * ydir);
+       gp_Dir2d                              dir(xdir, ydir);
+       occ::handle<Geom2d_Line>              l      = new Geom2d_Line(p2d1, dir);
+-      occ::handle<Geom2d_Curve>             pcurve = new Geom2d_TrimmedCurve(l, 0, l0);
++      // (The chamfer that ends on the face from the crossing to the arc: here
++      // its section up to the crossing, the corner's border, mitcad#7666.)
++      const bool isEnded      = ic == endedslot;
++      const bool isEndedFirst = isEnded && sharp.Value(icmoins);
++      occ::handle<Geom2d_Curve>             pcurve =
++        new Geom2d_TrimmedCurve(l, isEndedFirst ? endedpar : 0., isEnded && !isEndedFirst ? endedpar : l0);
+       occ::handle<Geom2dAdaptor_Curve>      Acurv  = new Geom2dAdaptor_Curve(pcurve);
+       Adaptor3d_CurveOnSurface              CurvOnS(Acurv, Asurf);
+       occ::handle<Adaptor3d_CurveOnSurface> HCons = new Adaptor3d_CurveOnSurface(CurvOnS);
+@@ -4525,6 +4861,14 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       gp_Pnt point1, point2;
+       point1 = CurvOnS.Value(CurvOnS.FirstParameter());
+       point2 = CurvOnS.Value(CurvOnS.LastParameter());
++      if (isEnded)
++      {
++        // (The stripe's ends are its contacts', the arc's point among them.)
++        gp_Pnt& aCrossing = isEndedFirst ? point1 : point2;
++        endedpoint        = DStr.AddPoint(TopOpeBRepDS_Point(aCrossing, std::max(maxapp, endedreached)));
++        const gp_Pnt2d& aOnArc = isEndedFirst ? p2d1 : p2d2;
++        aCrossing              = Asurf->Value(aOnArc.X(), aOnArc.Y());
++      }
+ 
+       TopOpeBRepDS_Point tpoint1(point1, maxapp);
+       TopOpeBRepDS_Point tpoint2(point2, maxapp);
+@@ -5087,26 +5431,31 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+             IsVt1 = atvertex.Value(ic);
+             IsVt2 = atvertex.Value(icplus);
+           }
++          // (The corner's border on the face ends at the crossing, not at the
++          // arc's point, where the chamfer ends on the face, mitcad#7666.)
++          const bool isToCrossing = endedslot >= 0 && ic == planeborder;
++          const int  aIPnt1 = isToCrossing && sharp.Value(ic) ? endedpoint : indpoint.Value(ic, 1);
++          const int  aIPnt2 = isToCrossing && sharp.Value(icplus) ? endedpoint : indpoint.Value(icplus, 0);
+           Interfp1 = ChFi3d_FilPointInDS(TopAbs_FORWARD,
+                                          indcurve3d.Value(n3d),
+-                                         indpoint.Value(ic, 1),
++                                         aIPnt1,
+                                          pardeb,
+                                          IsVt1);
+           Interfp2 = ChFi3d_FilPointInDS(TopAbs_REVERSED,
+                                          indcurve3d.Value(n3d),
+-                                         indpoint(icplus, 0),
++                                         aIPnt2,
+                                          parfin,
+                                          IsVt2);
+           DStr.ChangeCurveInterferences(indcurve3d.Value(n3d)).Append(Interfp1);
+           DStr.ChangeCurveInterferences(indcurve3d.Value(n3d)).Append(Interfp2);
+           if (!IsVt1)
+           {
+-            TopOpeBRepDS_Point& tpt1 = DStr.ChangePoint(indpoint(ic, 1));
++            TopOpeBRepDS_Point& tpt1 = DStr.ChangePoint(aIPnt1);
+             tpt1.Tolerance(tpt1.Tolerance() + maxapp1);
+           }
+           if (!IsVt2)
+           {
+-            TopOpeBRepDS_Point& tpt2 = DStr.ChangePoint(indpoint(icplus, 0));
++            TopOpeBRepDS_Point& tpt2 = DStr.ChangePoint(aIPnt2);
+             tpt2.Tolerance(tpt2.Tolerance() + maxapp1);
+           }
+ 
+@@ -5573,42 +5922,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     // calculate orientation orien of pcurves of Plate
+     // the curves from ic to icplus the pcurves of Plate
+     // all have the same orientation
+-    int                Ishape1, Ishape2;
+-    TopAbs_Orientation trafil1 = TopAbs_FORWARD, trafil2 = TopAbs_FORWARD;
+-    Ishape1                            = Fd->IndexOfS1();
+-    Ishape2                            = Fd->IndexOfS2();
+-    const ChFiDS_FaceInterference& Fi1 = Fd->InterferenceOnS1();
+-    const ChFiDS_FaceInterference& Fi2 = Fd->InterferenceOnS2();
+-    if (Ishape1 != 0)
+-    {
+-      if (Ishape1 > 0)
+-      {
+-        trafil1 = DStr.Shape(Ishape1).Orientation();
+-      }
+-      trafil1 = TopAbs::Compose(trafil1, Fd->Orientation());
+-      trafil1 = TopAbs::Compose(TopAbs::Reverse(Fi1.Transition()), trafil1);
+-      trafil2 = TopAbs::Reverse(trafil1);
+-    }
+-    else
+-    {
+-      if (Ishape2 > 0)
+-      {
+-        trafil2 = DStr.Shape(Ishape2).Orientation();
+-      }
+-      trafil2 = TopAbs::Compose(trafil2, Fd->Orientation());
+-      trafil2 = TopAbs::Compose(TopAbs::Reverse(Fi2.Transition()), trafil2);
+-      trafil1 = TopAbs::Reverse(trafil2);
+-    }
+-    if (isfirst)
+-    {
+-      orpcurve = TopAbs::Reverse(trafil1);
+-      orpcurve = TopAbs::Compose(orpcurve, CD.Value(ic0)->FirstPCurveOrientation());
+-    }
+-    else
+-    {
+-      orpcurve = trafil1;
+-      orpcurve = TopAbs::Compose(orpcurve, CD.Value(ic0)->LastPCurveOrientation());
+-    }
++    orpcurve = EndCurveOrientation(DStr, CD.Value(ic0), Fd, isfirst);
+     if (orsurfdata == orplate)
+     {
+       orien = TopAbs::Reverse(orpcurve);
+@@ -5690,11 +6004,14 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         pardeb   = CD.Value(ic)->PCurve(isfirst)->FirstParameter();
+         parfin   = CD.Value(ic)->PCurve(isfirst)->LastParameter();
+ 
+-        Interfp1 =
+-          ChFi3d_FilPointInDS(TopAbs_FORWARD, indcurve3d.Value(n3d), indpoint.Value(ic, 0), pardeb);
++        const bool isEnded = ic == endedslot;
++        Interfp1           = ChFi3d_FilPointInDS(TopAbs_FORWARD,
++                                       indcurve3d.Value(n3d),
++                                       isEnded && sharp.Value(icmoins) ? endedpoint : indpoint.Value(ic, 0),
++                                       pardeb);
+         Interfp2 = ChFi3d_FilPointInDS(TopAbs_REVERSED,
+                                        indcurve3d.Value(n3d),
+-                                       indpoint.Value(ic, 1),
++                                       isEnded && sharp.Value(icplus) ? endedpoint : indpoint.Value(ic, 1),
+                                        parfin);
+         DStr.ChangeCurveInterferences(indcurve3d.Value(n3d)).Append(Interfp1);
+         DStr.ChangeCurveInterferences(indcurve3d.Value(n3d)).Append(Interfp2);
+@@ -5783,6 +6100,49 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       }
+     }
+ 
++    // (The chamfer's end on the face, from the crossing to the arc: an edge
++    // between the two, along the face in the direction of the corner's border
++    // there, which it goes on from or up to, and so along the chamfer against
++    // the direction of its section, mitcad#7666.)
++    if (endedslot >= 0)
++    {
++      const int iFrom = planeborder;
++      Indices(nedge, iFrom, icplus, icmoins);
++      const int iTo     = icplus;
++      const int iArc    = sharp.Value(iFrom) ? iFrom : iTo;
++      const int aIArc   = indpoint.Value(iArc, 0);
++      const int aIFirst = iArc == iFrom ? aIArc : endedpoint;
++      const int aILast  = iArc == iFrom ? endedpoint : aIArc;
++      const int aEnd    = DStr.AddCurve(TopOpeBRepDS_Curve(endedcurve, endedreached));
++      DStr.ChangeCurveInterferences(aEnd).Append(
++        ChFi3d_FilPointInDS(TopAbs_FORWARD, aEnd, aIFirst, endedcurve->FirstParameter()));
++      DStr.ChangeCurveInterferences(aEnd).Append(
++        ChFi3d_FilPointInDS(TopAbs_REVERSED, aEnd, aILast, endedcurve->LastParameter()));
++      for (const int aIPnt : {aIFirst, aILast})
++      {
++        TopOpeBRepDS_Point& aPnt = DStr.ChangePoint(aIPnt);
++        aPnt.Tolerance(aPnt.Tolerance() + endedreached + apperror);
++      }
++      Indices(nedge, endedslot, icplus, icmoins);
++      const occ::handle<ChFiDS_SurfData>& aSD =
++        CD.Value(endedslot)->SetOfSurfData()->Value(i.Value(endedslot, icmoins));
++      const TopAbs_Orientation anOrChamfer = TopAbs::Reverse(
++        EndCurveOrientation(DStr, CD.Value(endedslot), aSD, sens.Value(endedslot) == 1));
++      DStr.ChangeSurfaceInterferences(aSD->Surf())
++        .Append(ChFi3d_FilCurveInDS(aEnd, aSD->Surf(), endedonchamfer, anOrChamfer));
++      TopAbs_Orientation anOrFace = TopAbs_FORWARD;
++      if (iArc == iTo)
++      {
++        OrientationIcNonVive(CD.Value(iFrom), jf.Value(iFrom), i.Value(iFrom, iTo), sens.Value(iFrom), anOrFace);
++      }
++      else
++      {
++        OrientationIcplusNonVive(CD.Value(iTo), jf.Value(iTo), i.Value(iTo, iFrom), sens.Value(iTo), anOrFace);
++      }
++      const int aIFace = numfa.Value(iFrom, iTo);
++      DStr.ChangeShapeInterferences(aIFace).Append(ChFi3d_FilCurveInDS(aEnd, aIFace, endedonface, anOrFace));
++    }
++
+     // (The arc from the vertex to the chamfer's end, which its own face
+     // beside the chamfer loses: now an edge between the two faces of one
+     // surface, aFaceBeside grown up to it. The vertex stays, the smooth

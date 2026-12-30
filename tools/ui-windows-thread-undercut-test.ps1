@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/HoleCommands.cpp core/model/src/features/thread/undercut.rs tools/cli
 # The Undercut controls of Thread and of Hole's tapped threads
-# (mitcad#3137, mitcad#3309) in the build VM, as
-# tools/ui-thread-undercut-test.sh on Linux: the shared steps
+# (mitcad#3137, mitcad#3309) in the build VM: the shared steps
 # tools/ui-scripts/thread-undercut.mitcad-ui on the design that mitcad-cli
-# makes (tools/ui-scripts/thread-undercut.json): an M6x1 thread ending at
-# a shoulder gets a normal undercut and an M10x1.5 tapped hole a short
-# recess; in each, a width typed in Custom stays when the size changes.
+# makes (tools/ui-scripts/thread-undercut.json): an M6x1 thread ending at a
+# shoulder gets a normal undercut and an M10x1.5 tapped hole a short recess; in
+# each, a width typed in Custom stays when the size changes.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-thread-undercut-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

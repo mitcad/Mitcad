@@ -11,8 +11,8 @@
 # (mitcad#7310) through the real UI, the input script
 # tools/ui-scripts/mount-frame-choice.mitcad-ui, with a library of one
 # synthetic fitting made here (mitcad-cli) and fetched from a local git
-# repository: the pointer from a threaded hole's collar to a pipe's end and
-# back turns the preview and changes the card's line; a click on the
+# repository: the pointer over a threaded hole's collar and a pipe's end
+# moves nothing before a click; a click on the
 # collar's outer edge goes into its hole by the threaded end; a frame by
 # hand stays until Automatic; Place is one undo step; Shift + click on the
 # pipe places by the press end. One app start.

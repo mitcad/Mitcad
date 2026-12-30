@@ -6,8 +6,7 @@
 # and its ✕ takes it out: the edit then builds and OK keeps it. Before
 # that, one pick clicked off and another on keeps the list in the new
 # pick's words (mitcad#1844). All geometry is synthetic.
-# Run by tools/ui-gone-pick-edit-test.sh (Linux) and
-# tools/ui-windows-gone-pick-edit-test.ps1 (Windows).
+# Run by tools/ui-gone-pick-edit-test.sh (Linux).
 wait-idle
 window-resize 1400 990
 command view.fit

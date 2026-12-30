@@ -6,12 +6,11 @@
 # (mitcad#1225), and an Overall Slot's typed length its overall length
 # between the far sides of its end arcs (mitcad#2622), through the real UI:
 # the shared input script tools/ui-scripts/sketch-slot-dimensions.mitcad-ui
-# (also run by tools/ui-windows-sketch-slot-dimensions-test.ps1) on two
-# empty sketches that mitcad-cli makes; mitcad-cli then checks the saved
-# design (tools/ui-scripts/sketch-slot-dimensions-check.json): the slots
-# keep only their place free, dimensions that move the first keep its
-# length, and a changed width or overall length of the second keeps its
-# overall length or moves its ends.
+# on two empty sketches that mitcad-cli makes; mitcad-cli then checks the saved
+# design (tools/ui-scripts/sketch-slot-dimensions-check.json): the slots keep
+# only their place free, dimensions that move the first keep its length, and a
+# changed width or overall length of the second keeps its overall length or
+# moves its ends.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-slot-dimensions-test.sh
@@ -21,7 +20,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-slot-dimensions.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-slot-dimensions.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

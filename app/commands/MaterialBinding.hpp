@@ -78,15 +78,22 @@ QJsonObject bindingTableJson(const BindingTable& table);
 BindingTable bindingTableOf(const QJsonObject& json);
 
 // What a picked target has: a body or a component (its default), and the
-// name of what it has ("PLA Basic", "varies with Color").
+// name of what it has ("PLA Basic", "varies with Color"); its own name and,
+// for a body, its component's, as the Browser names them (mitcad#7662).
 struct TargetState {
   bool component = false;
   QString what;
+  QString name;
+  QString in;
 };
-// The targets by what they have, in their order: "3 bodies: PLA Basic, 1
-// body: PETG"; components counted apart ("1 component: Steel"). Empty for
-// no targets.
+// The one target by its name: "Component Bracket: Steel", "Body1 in Bracket:
+// PLA Basic" (mitcad#7662). Several by what they have, in their order: "3
+// bodies: PLA Basic, 1 body: PETG"; components counted apart ("1 component:
+// Steel"). Empty for no targets.
 QString targetsSummary(const QVector<TargetState>& targets);
+// Several targets each by its name, as the one is (the line's tooltip,
+// mitcad#7662); none for one, which the line itself names.
+QStringList targetsListed(const QVector<TargetState>& targets);
 
 // The material a row of the `bodies` query names as its own: its
 // `material`, empty when it has none or takes it from the body it was

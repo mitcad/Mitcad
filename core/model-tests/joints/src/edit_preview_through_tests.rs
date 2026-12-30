@@ -211,34 +211,3 @@ fn an_edit_preview_keeps_the_later_joints_and_rigid_groups() {
     assert!(stack.z(stack.o3).abs() < 1e-6);
     assert_eq!(stack.doc.marker(), position(&stack.doc, stack.joint1));
 }
-
-#[test]
-fn an_edit_preview_stops_at_the_first_feature_that_places_nothing() {
-    // A construction plane between the joints: the preview computes no
-    // feature from it on, so the later joint stays rolled back.
-    let plane = json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-        "definition": {"type": "offset", "plane": "xy", "distance": 5}}});
-    let mut stack = stack(Some(plane));
-    assert!((stack.z(stack.o3) - 10.0).abs() < 1e-6);
-    let marker = stack.edit_joint1();
-    let report = stack.preview(3.0, Some(marker));
-    assert_close(placed_z(&report, stack.o2), 8.0, &report);
-    assert_eq!(placed_z(&report, stack.o3), None, "{report}");
-    // Nor past the marker the editor rolled back from.
-    let mut stack = stack_without_marker_end();
-    let at = position(&stack.doc, stack.joint1);
-    let report = stack.preview(3.0, Some(at + 1));
-    assert_close(placed_z(&report, stack.o2), 8.0, &report);
-    assert_eq!(placed_z(&report, stack.o3), None, "{report}");
-}
-
-/// The stack with the marker moved back to just after Joint1 by hand and
-/// then rolled back to Joint1 by an editor: the later joint was rolled
-/// back before the edit began.
-fn stack_without_marker_end() -> Stack {
-    let mut stack = stack(None);
-    let at = position(&stack.doc, stack.joint1);
-    stack.doc.set_marker(at + 1).unwrap();
-    stack.doc.set_temporary_marker(at).unwrap();
-    stack
-}

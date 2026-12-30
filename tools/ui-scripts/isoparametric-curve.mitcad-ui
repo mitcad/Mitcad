@@ -12,9 +12,7 @@
 #      feature_curves query).
 #   4. IsoparametricCurve1 reopened: At Point loaded, its preview from z 0
 #      to 30; Cancel.
-# Run by tools/ui-isoparametric-curve-test.sh (Linux),
-# tools/ui-windows-isoparametric-curve-test.ps1 (Windows) and
-# tools/ui-macos-isoparametric-curve-test.sh (macOS).
+# Run by tools/ui-isoparametric-curve-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

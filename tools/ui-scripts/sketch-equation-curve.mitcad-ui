@@ -20,9 +20,8 @@
 # session 0's 1024x768 window on Windows the view is 460 x 497 px, and with
 # the earlier frame of (-40, -30) to (40, 30) the fit showed 5 px per mm,
 # so the double-click 1.7 mm (8.5 px) from the curve's points took the end
-# point p17 (8 px reach) instead of the curve. Run by tools/ui-sketch-equation-curve-test.sh (Linux),
-# tools/ui-windows-sketch-equation-curve-test.ps1 (Windows) and
-# tools/ui-macos-sketch-equation-curve-test.sh (macOS).
+# point p17 (8 px reach) instead of the curve. Run by
+# tools/ui-sketch-equation-curve-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

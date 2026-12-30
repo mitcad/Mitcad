@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Curves of a linked sketch as a profile (mitcad#7079) with the mock
-//! kernel: a sweep and a loft of Part take their profile or sections from
-//! the sketch of Frame that their path, center line or rail runs along,
-//! linked in `datum_links`. Both components are moved and turned; what the
-//! kernel is given lies where the design shows the sketch, beside the path,
-//! also after Frame's occurrence moves: the `profile_curves` of a sweep and
-//! of a loft's sections (one of them a loop above the 3D sketch's plane),
-//! their `portions`, a surface sweep's `curves`, a surface loft's sections
-//! of curves and a point section with a rail, the preview's connection
-//! lines, and the round face a linked sketch's curves lie on.
+//! kernel: a sweep of Part takes its profile from the sketch of Frame that
+//! its path runs along, linked in `datum_links`. Both components are moved
+//! and turned; what the kernel is given lies where the design shows the
+//! sketch, beside the path, also after Frame's occurrence moves; and a loft
+//! finds the round face a linked sketch's curves lie on. The other fields:
+//! `swept_curves_7076_tests`.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -215,26 +212,6 @@ fn space(doc: &mut Document<MockKernel>) -> FeatureUid {
     )
 }
 
-/// A sketch on XY: a line of 10 along y at x = 0 (c5) and one at x = 30
-/// (c6), and the line along x from the one's start to the other's (c7).
-fn flat(doc: &mut Document<MockKernel>) -> FeatureUid {
-    add(
-        doc,
-        json!({"type": "sketch", "plane": "xy", "entities": [
-            {"id": "p1", "type": "point", "at": [0, 0]},
-            {"id": "p2", "type": "point", "at": [0, 10]},
-            {"id": "p3", "type": "point", "at": [30, 0]},
-            {"id": "p4", "type": "point", "at": [30, 10]},
-            {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "c6", "type": "line", "start": "p3", "end": "p4"},
-            {"id": "c7", "type": "line", "start": "p1", "end": "p3"}]}),
-    )
-}
-
-const NEAR_LINE: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [0.0, 10.0, 0.0]];
-const FAR_LINE: [[f64; 3]; 2] = [[30.0, 0.0, 0.0], [30.0, 10.0, 0.0]];
-const ACROSS: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [30.0, 0.0, 0.0]];
-
 #[test]
 fn a_sweep_of_profile_curves_starts_where_the_design_shows_them() {
     let mut d = design(space);
@@ -255,137 +232,6 @@ fn a_sweep_of_profile_curves_starts_where_the_design_shows_them() {
             assert_points(&d.path(feature, false), &UP, offset, what);
         }
         assert_up(d.given(solid)[0].normal, "the profile's plane");
-        d.move_frame();
-    }
-}
-
-#[test]
-fn a_loft_of_profile_curves_has_its_sections_where_the_design_shows_them() {
-    let mut d = design(space);
-    let sketch = d.sketch.to_string();
-    let section = |curves: [&str; 4]| json!({"type": "profile_curves", "entries": [{"sketch": sketch, "curves": curves}]});
-    let loft = d.linked(json!({"type": "loft",
-        "sections": [section(["c11", "c12", "c13", "c14"]), section(["c16", "c17", "c18", "c19"])],
-        "centerline": {"spatial_sketch": sketch, "curves": ["c15"]}}));
-    let loft = add(&mut d.doc, loft);
-    for offset in [PLACED, MOVED] {
-        let given = d.given(loft);
-        assert_eq!(given.len(), 2, "{given:?}");
-        for (section, (local, what)) in given
-            .iter()
-            .zip([(&BASE, "section 1"), (&TOP, "section 2")])
-        {
-            assert_points(&section.points, local, offset, what);
-            assert_up(section.normal, what);
-        }
-        assert_points(&d.path(loft, true), &UP, offset, "the center line");
-        d.move_frame();
-    }
-}
-
-/// Two lines from (0, 0) and (20, 0) to an apex at (10, 20) and a line
-/// across them at half their height: the loop closes below and above it.
-/// The portions kept are the lower ones, by points of the sketch where
-/// Frame has it, whatever its occurrence's place.
-#[test]
-fn portions_to_keep_follow_the_linked_curves() {
-    let mut d = design(|doc| {
-        add(
-            doc,
-            json!({"type": "spatial_sketch", "support": "xy",
-                   "points": [
-                       {"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [20, 0, 0]},
-                       {"id": "p3", "at": [10, 20, 0]}, {"id": "p4", "at": [5, 10, 0]},
-                       {"id": "p5", "at": [15, 10, 0]}, {"id": "p6", "at": [10, 5, 0]},
-                       {"id": "p7", "at": [10, 5, 40]}],
-                   "curves": [
-                       {"id": "c8", "type": "line", "start": "p1", "end": "p2"},
-                       {"id": "c9", "type": "line", "start": "p1", "end": "p3"},
-                       {"id": "c10", "type": "line", "start": "p2", "end": "p3"},
-                       {"id": "c11", "type": "line", "start": "p4", "end": "p5"},
-                       {"id": "c12", "type": "line", "start": "p6", "end": "p7"}]}),
-        )
-    });
-    let sketch = d.sketch.to_string();
-    let sweep = d.linked(json!({"type": "sweep",
-        "profile_curves": [{"sketch": sketch, "curves": ["c8", "c9", "c10", "c11"],
-            "portions": [{"curve": "c9", "at": [2.5, 5, 0]},
-                         {"curve": "c10", "at": [17.5, 5, 0]}]}],
-        "path": {"spatial_sketch": sketch, "curves": ["c12"]}}));
-    let sweep = add(&mut d.doc, sweep);
-    let lower = [
-        [0.0, 0.0, 0.0],
-        [20.0, 0.0, 0.0],
-        [15.0, 10.0, 0.0],
-        [5.0, 10.0, 0.0],
-    ];
-    for offset in [PLACED, MOVED] {
-        assert_points(&d.given(sweep)[0].points, &lower, offset, "the lower loop");
-        d.move_frame();
-    }
-}
-
-#[test]
-fn a_surface_sweep_of_curves_starts_where_the_design_shows_them() {
-    let mut d = design(flat);
-    let sketch = d.sketch.to_string();
-    let sweep = d.linked(json!({"type": "sweep", "surface": true,
-        "curves": {"sketch": sketch, "curves": ["c5"]},
-        "path": {"sketch": sketch, "curves": ["c7"]}}));
-    let sweep = add(&mut d.doc, sweep);
-    for offset in [PLACED, MOVED] {
-        let given = d.given(sweep);
-        assert_eq!(given.len(), 1, "{given:?}");
-        assert_points(&given[0].points, &NEAR_LINE, offset, "the swept line");
-        assert_points(&d.path(sweep, false), &ACROSS, offset, "the path");
-        d.move_frame();
-    }
-}
-
-#[test]
-fn a_surface_loft_of_curves_has_its_sections_and_rail_where_the_design_shows_them() {
-    let mut d = design(flat);
-    let sketch = d.sketch.to_string();
-    let near_line = json!({"type": "curves", "sketch": sketch, "curves": ["c5"]});
-    let rails = json!([{"sketch": sketch, "curves": ["c7"]}]);
-    let lines = d.linked(json!({"type": "loft", "surface": true, "rails": rails,
-        "sections": [near_line, {"type": "curves", "sketch": sketch, "curves": ["c6"]}]}));
-    let lines = add(&mut d.doc, lines);
-    // To a point of the sketch at the rail's end.
-    let to_point = d.linked(json!({"type": "loft", "surface": true, "rails": rails,
-        "sections": [near_line, {"type": "point", "point": {"sketch": sketch, "point": "p3"}}]}));
-    // The preview's connection lines run between the same sections (the
-    // mock's: from its own point for a chain to a point section's).
-    let report: Value = serde_json::from_str(
-        &d.doc
-            .preview(&json!({"cmd": "add_feature", "def": to_point}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let tip: [f64; 3] = serde_json::from_value(report["preview_lines"][0][1].clone())
-        .unwrap_or_else(|error| panic!("{error}: {report}"));
-    assert_points(
-        &[part_at().apply_point(tip)],
-        &ACROSS[1..],
-        PLACED,
-        "the preview's tip",
-    );
-    let to_point = add(&mut d.doc, to_point);
-    for offset in [PLACED, MOVED] {
-        let given = d.given(lines);
-        assert_eq!(given.len(), 2, "{given:?}");
-        for (section, (local, what)) in given
-            .iter()
-            .zip([(&NEAR_LINE, "section 1"), (&FAR_LINE, "section 2")])
-        {
-            assert_points(&section.points, local, offset, what);
-            assert_up(section.normal, what);
-        }
-        assert_points(&d.path(lines, false), &ACROSS, offset, "the rail");
-        let given = d.given(to_point);
-        assert_eq!(given.len(), 2, "{given:?}");
-        assert_points(&given[0].points, &NEAR_LINE, offset, "the line");
-        assert_points(&given[1].points, &ACROSS[1..], offset, "the point");
         d.move_frame();
     }
 }

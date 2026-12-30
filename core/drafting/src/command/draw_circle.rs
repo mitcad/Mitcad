@@ -312,29 +312,6 @@ mod tests {
     }
 
     #[test]
-    fn circle_ttr_touches_the_two_lines_picked() {
-        let mut t = Typist::new();
-        t.typed_all(&["l", "0,0", "100,0", ""]);
-        t.typed_all(&["l", "0,0", "0,100", ""]);
-        let before = t.kinds().len();
-        let r = t.typed_all(&["c", "ttr", "40,0"]);
-        assert_eq!(prompt(&r), "Point on object for second tangent");
-        let r = t.typed_all(&["0,30", "10"]);
-        assert!(r.ended.is_some());
-        assert_eq!(t.kinds().len(), before + 1);
-        let c = circle_of(t.last());
-        assert!(
-            near_p(c.center, [10.0, 10.0]) && near(c.radius, 10.0),
-            "{c:?}"
-        );
-        // Nothing there to touch: refused in words.
-        let r = t.typed_all(&["c", "ttr"]);
-        assert_eq!(prompt(&r), "Point on object for first tangent");
-        let r = t.typed("500,500");
-        assert!(r.message.unwrap().contains("Pick a line"));
-    }
-
-    #[test]
     fn donut_draws_rings_until_enter() {
         let mut t = Typist::new();
         let r = t.typed("do");

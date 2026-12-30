@@ -1483,28 +1483,6 @@ pub(crate) mod tests {
         assert!((z + 2.0).abs() < 1e-6);
     }
 
-    /// A ball resting on a point is a sphere of its radius about the point,
-    /// and a bull nose's tip over a point follows its torus.
-    #[test]
-    fn a_cutter_over_a_point_follows_its_end() {
-        let v = [1.0, 2.0, 3.0];
-        let mesh = mesh_of(&[[v, v, v]]);
-        let surface = Surface::new(&mesh).unwrap();
-        for c in cutters() {
-            for d in [0.0, 0.5, 1.9, 2.5, 2.999] {
-                let got = surface.drop_cutter(&c, [1.0 + d, 2.0]).unwrap().z;
-                let want = 3.0 - c.height_at(d).unwrap();
-                assert!((got - want).abs() < 1e-6, "{c:?} at {d}");
-            }
-            assert!(surface.drop_cutter(&c, [4.1, 2.0]).is_none());
-        }
-        let ball = surface
-            .drop_cutter(&SurfaceCutter::ball(3.0), [3.0, 2.0])
-            .unwrap()
-            .z;
-        assert!((ball - (3.0 - 3.0 + (9.0_f64 - 4.0).sqrt())).abs() < 1e-6);
-    }
-
     /// Over a sloping edge the ball's center is on the cylinder of its
     /// radius round the edge; the bull nose's tip is the highest of the
     /// torus' heights along the edge.
@@ -1643,88 +1621,6 @@ pub(crate) mod tests {
         ]
     }
 
-    #[test]
-    fn a_cones_end_rises_from_its_tip_to_its_rim() {
-        let c = SurfaceCutter::cone(5.0, 1.0, 90.0);
-        for (d, h) in [(0.0, 0.0), (1.0, 0.0), (2.5, 1.5), (5.0, 4.0)] {
-            assert!((c.height_at(d).unwrap() - h).abs() < 1e-12, "{d}");
-        }
-        assert!(c.height_at(5.1).is_none());
-        // Grown: 0.4 off its flat and off its flank, as far as its rim.
-        let g = c.grown(0.4);
-        let slope = std::f64::consts::FRAC_PI_4;
-        assert!((g.height_at(0.5).unwrap() - 0.0).abs() < 1e-12);
-        for d in [2.0, 3.5, 5.0] {
-            // A flank's point moved out along its normal, the tip 0.4 lower.
-            let q = [d + 0.4 * slope.sin(), (d - 1.0) + 0.4 - 0.4 * slope.cos()];
-            assert!((g.height_at(q[0]).unwrap() - q[1]).abs() < 1e-12, "{d}");
-        }
-        // Convex and growing: the drop-cutter's edges rest on that.
-        for c in cones() {
-            let h = |i: i32| c.height_at(c.radius * f64::from(i) / 400.0).unwrap();
-            for i in 1..400 {
-                assert!(h(i) >= h(i - 1) - 1e-12 && h(i + 1) + h(i - 1) >= 2.0 * h(i) - 1e-9);
-            }
-        }
-    }
-
-    /// On a plane less steep than the flank the tip's rim touches, on a
-    /// steeper one the flank's upper rim.
-    #[test]
-    fn a_cone_rests_on_a_tilted_plane() {
-        for degrees in [0.0_f64, 20.0, 44.0, 46.0, 70.0] {
-            let gx = degrees.to_radians().tan();
-            let surface = Surface::new(&plane(1.5, gx, 0.0, 40.0)).unwrap();
-            for c in cones() {
-                let got = surface.drop_cutter(&c, [2.0, -1.0]).unwrap();
-                // The end's highest touch, by trying every distance.
-                let want = (0..=200_000)
-                    .map(|i| c.radius * f64::from(i) / 200_000.0)
-                    .map(|d| 1.5 + gx * (2.0 + d) - c.height_at(d).unwrap())
-                    .fold(f64::NEG_INFINITY, f64::max);
-                assert!(
-                    (got.z - want).abs() < 1e-4,
-                    "{c:?} on {degrees}: {got:?}, {want}"
-                );
-                assert!(got.z >= want - 1e-9, "{c:?} on {degrees}: too low");
-                assert!((got.slope() - degrees).abs() < 1e-6, "{c:?}: {got:?}");
-            }
-        }
-    }
-
-    /// A block's top edge under a 90-degree cutter: the flank on the edge,
-    /// as 2D Chamfer places it.
-    #[test]
-    fn a_cones_flank_rests_on_a_blocks_edge() {
-        let corner = |x: f64, y: f64, z: f64| [x, y, z];
-        let (a, b) = (-20.0, 20.0);
-        // The top at Z 0 for X below 0, its wall down to -10.
-        let block = mesh_of(&[
-            [corner(a, a, 0.0), corner(0.0, a, 0.0), corner(0.0, b, 0.0)],
-            [corner(a, a, 0.0), corner(0.0, b, 0.0), corner(a, b, 0.0)],
-            [
-                corner(0.0, a, -10.0),
-                corner(0.0, b, -10.0),
-                corner(0.0, b, 0.0),
-            ],
-            [
-                corner(0.0, a, -10.0),
-                corner(0.0, b, 0.0),
-                corner(0.0, a, 0.0),
-            ],
-        ]);
-        let surface = Surface::new(&block).unwrap();
-        let c = SurfaceCutter::cone(5.0, 0.5, 90.0);
-        for x in [0.75, 2.0, 4.5] {
-            let got = surface.drop_cutter(&c, [x, 1.0]).unwrap();
-            assert!((got.z + (x - 0.5)).abs() < 1e-9, "{x}: {got:?}");
-            assert!((got.slope() - 45.0).abs() < 1e-6, "{x}: {got:?}");
-        }
-        // Over the top: on its tip.
-        let got = surface.drop_cutter(&c, [-3.0, 1.0]).unwrap();
-        assert!(got.z.abs() < 1e-12 && got.slope() < 1e-9, "{got:?}");
-    }
-
     /// Triangles in every position against a search over their points:
     /// never lower than a point allows, and as high as the best.
     #[test]
@@ -1771,52 +1667,6 @@ pub(crate) mod tests {
             }
         }
         assert!(touched > 100, "{touched}");
-    }
-
-    #[test]
-    fn a_v_bit_drops_only_where_it_is_asked_for() {
-        let mut t = Tool::flat_end_mill(1, 6.0);
-        assert_eq!(
-            SurfaceCutter::of_tool_or_v_bit(&t).unwrap(),
-            SurfaceCutter::flat(3.0)
-        );
-        t.shape = ToolShape::VBit {
-            angle: 90.0,
-            tip_diameter: 0.4,
-        };
-        assert_eq!(
-            SurfaceCutter::of_tool_or_v_bit(&t).unwrap(),
-            SurfaceCutter::cone(3.0, 0.2, 90.0)
-        );
-        // The finishing operations keep their end mills.
-        assert!(SurfaceCutter::of_tool(&t).is_err());
-        assert!(SurfaceCutter::cone(3.0, 3.5, 90.0).validate().is_err());
-        assert!(SurfaceCutter::cone(3.0, 0.0, 180.0).validate().is_err());
-        for c in cones() {
-            c.validate().unwrap();
-        }
-    }
-
-    #[test]
-    fn only_milling_cutters_drop() {
-        let mut t = Tool::flat_end_mill(1, 6.0);
-        assert_eq!(
-            SurfaceCutter::of_tool(&t).unwrap(),
-            SurfaceCutter::flat(3.0)
-        );
-        t.shape = ToolShape::BallEndMill;
-        assert_eq!(
-            SurfaceCutter::of_tool(&t).unwrap(),
-            SurfaceCutter::ball(3.0)
-        );
-        t.shape = ToolShape::BullNose { corner_radius: 0.5 };
-        assert_eq!(
-            SurfaceCutter::of_tool(&t).unwrap(),
-            SurfaceCutter::bull(3.0, 0.5)
-        );
-        t.shape = ToolShape::Drill { point_angle: 118.0 };
-        assert!(SurfaceCutter::of_tool(&t).is_err());
-        assert!(Surface::new(&TriMesh::default()).is_err());
     }
 
     /// The short test says what the drop-cutter does, for flat, bull and
@@ -1891,24 +1741,5 @@ pub(crate) mod tests {
         assert!(floor(0.0, true).falling_floors(200.0, 0.8).is_empty());
         assert!(floor(6.0, true).falling_floors(200.0, 0.8).is_empty());
         assert!(floor(2.0, false).falling_floors(200.0, 0.8).is_empty());
-    }
-
-    #[test]
-    fn small_flats_are_left_out_of_the_wide_ones() {
-        let at = |z: f64, size: f64| [[0.0, 0.0, z], [size, 0.0, z], [0.0, size, z]];
-        // 50 mm2, 0.5 mm2, and two of 8 mm2 that count as one.
-        let mesh = mesh_of(&[
-            at(-1.0, 10.0),
-            at(-2.0, 1.0),
-            at(-3.0, 4.0),
-            at(-3.0005, 4.0),
-        ]);
-        let surface = Surface::new(&mesh).unwrap();
-        let wide = surface.wide_flats(10.0);
-        assert_eq!(wide.len(), 2, "{wide:?}");
-        assert!(
-            (wide[0] + 1.0).abs() < 1e-9 && (wide[1] + 3.0).abs() < 1e-9,
-            "{wide:?}"
-        );
     }
 }

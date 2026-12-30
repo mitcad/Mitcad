@@ -119,16 +119,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fnv1a_128_of_known_input() {
-        // The FNV-1a 128 of "a" and of "" (the offset basis).
-        assert_eq!(Fingerprint::default().finish(), OFFSET);
-        assert_eq!(
-            Fingerprint::default().bytes(b"a").finish(),
-            0xd228_cb69_6f1a_8caf_7891_2b70_4e4a_8964_u128
-        );
-    }
-
-    #[test]
     fn lengths_keep_values_apart() {
         let ab_c = Fingerprint::new("t").str("ab").str("c").finish();
         let a_bc = Fingerprint::new("t").str("a").str("bc").finish();

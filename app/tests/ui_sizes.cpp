@@ -13,7 +13,9 @@
 #include <QByteArray>
 #include <QFont>
 #include <QFontDatabase>
+#include <QSettings>
 #include <QStringList>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -54,6 +56,26 @@ void sizeTests() {
   // Text at 200 %: rooms double.
   detail::textPercent = 200;
   CHECK(mitcad::uiRoomSize(26) == 52);
+  // Command panel icon size (mitcad#7665): none chosen, the panel's icons and
+  // their buttons are at Icon size; one chosen takes its place there, larger
+  // or smaller, and the toolbar's icons and the panel's width stay.
+  const int panel = detail::panelIconPercent;
+  detail::panelIconPercent = mitcad::kPanelIconSizeUnset;
+  detail::textPercent = 100;
+  detail::iconPercent = 120;
+  CHECK(mitcad::panelIconSize(20) == 24);
+  CHECK(mitcad::panelRoomSize(30) == mitcad::uiRoomSize(30));
+  detail::iconPercent = 100;
+  detail::panelIconPercent = 150;
+  CHECK(mitcad::panelIconSize(20) == 30);
+  CHECK(mitcad::panelRoomSize(30) == 45);
+  CHECK(mitcad::uiIconSize(30) == 30);
+  CHECK(mitcad::commandPanelMinimumWidth() == 300);
+  detail::iconPercent = 200;
+  detail::panelIconPercent = 80;
+  CHECK(mitcad::panelIconSize(20) == 16);
+  CHECK(mitcad::panelRoomSize(30) == 30);
+  detail::panelIconPercent = panel;
   // The Docked Command panel (mitcad#1825): 300 px at the default sizes and
   // at 80 %, twice that at 200 %; a remembered width below it is raised.
   detail::textPercent = 100;
@@ -192,6 +214,35 @@ void applyTests() {
   CHECK(std::abs(QApplication::font().pointSizeF() - 10.0) < 1e-6);
   CHECK(mitcad::textAndIconSizeDescription(sizes) ==
         QStringLiteral("Text size 100%, Icon size 100%, Font No Such Family 1556 (not installed; the system's)"));
+
+  // Command panel icon size (mitcad#7665): applied beside Icon size, none for
+  // a value off the steps and in settings from before it.
+  const int panel = detail::panelIconPercent;
+  sizes = mitcad::applyTextAndIconSize(100, 100, QString(), 150);
+  CHECK(detail::panelIconPercent == 150);
+  CHECK(mitcad::panelIconSize(20) == 30);
+  CHECK(mitcad::uiIconSize(32) == 32);
+  CHECK(mitcad::textAndIconSizeDescription(sizes).endsWith(QStringLiteral(", Command panel icon size 150%")));
+  mitcad::applyTextAndIconSize(100, 150, QString(), 205);
+  CHECK(detail::panelIconPercent == mitcad::kPanelIconSizeUnset);
+  CHECK(mitcad::panelIconSize(20) == 30);
+  {
+    QTemporaryDir folder;
+    QSettings settings(folder.filePath(QStringLiteral("sizes.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("appearance/iconSize"), 120);
+    CHECK(mitcad::savedPanelIconSize(settings) == mitcad::kPanelIconSizeUnset);
+    CHECK(mitcad::savePanelIconSize(settings, 150));
+    CHECK(!mitcad::savePanelIconSize(settings, 150));
+    CHECK(!mitcad::savePanelIconSize(settings, 151));
+    // Icon size changed leaves it.
+    CHECK(mitcad::saveIconSize(settings, 100));
+    CHECK(mitcad::savedPanelIconSize(settings) == 150);
+    // Taken back: no key.
+    CHECK(mitcad::savePanelIconSize(settings, mitcad::kPanelIconSizeUnset));
+    CHECK(!settings.contains(QStringLiteral("appearance/commandPanelIconSize")));
+    CHECK(mitcad::savedIconSize(settings) == 100);
+  }
+  detail::panelIconPercent = panel;
 
   // An installed family at 200 %: the application font's family and 20 pt.
   const QStringList families = QFontDatabase::families();

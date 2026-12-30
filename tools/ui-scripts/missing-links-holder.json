@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The assembly of tools/ui-missing-links-test.sh (mitcad#7826), run in the project's folder: three linked designs of parts/."},
+  {"cmd": "insert_component", "path": "parts/pin.mitcad", "name": "Pin"},
+  {"cmd": "insert_component", "path": "parts/plate.mitcad", "name": "Plate", "transform": {"translation": [20, 0, 0]}},
+  {"cmd": "insert_component", "path": "parts/nut.mitcad", "name": "Nut", "transform": {"translation": [40, 0, 0]}},
+  {"expect": {"instances": 3}}
+]

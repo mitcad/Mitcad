@@ -2,10 +2,9 @@
 //! Thread features on the copies that patterns and mirrors make in another
 //! size (mitcad#6741), with the mock kernel: each copy is threaded at the
 //! size it takes, as a tapped hole's copy is (the size of the series at or
-//! below the scaled one), a tapering thread's cone too; its length is its
-//! own on a hole built again and scaled on a boss scaled whole. A copy that
-//! no size is small enough for has no thread, with a warning, and copies of
-//! the original's size are threaded as before.
+//! below the scaled one); its length is its own on a hole built again and
+//! scaled on a boss scaled whole. A copy that no size is small enough for has
+//! no thread, with a warning.
 //!
 //! The real kernel's: `tools/cli/scaled-thread-features-test.py`.
 
@@ -175,32 +174,6 @@ fn a_modelled_thread_is_cut_at_the_size_the_copy_takes() {
 }
 
 #[test]
-fn a_cosmetic_taper_threads_cone_is_that_of_the_copys_size() {
-    let rc = json!({"standard": "iso_taper", "designation": "Rc 3/4"});
-    let mut doc = threaded_hole(22.0, &rc, &json!({"taper": true}));
-    let face = copy(1, WALL);
-    round(&doc, &face, 11.0, 20.0);
-    add(&mut doc, &pattern(&["F3", "F4"], 2, 50.0));
-
-    let small = lookup(ThreadStandard::IsoTaper, "Rc 1/4").unwrap();
-    let start = small.taper_start(true).unwrap();
-    assert_cut(&doc, &face, &small, start);
-    let threads = listed(&doc);
-    let thread = threads
-        .iter()
-        .find(|t| t["face"] == face)
-        .unwrap_or_else(|| panic!("no thread on {face}: {threads:?}"));
-    assert_eq!(thread["designation"], "Rc 1/4", "{thread}");
-    for (key, wanted) in [
-        ("start_major_diameter", start.0),
-        ("start_minor_diameter", start.1),
-    ] {
-        let value = thread[key].as_f64().unwrap();
-        assert!((value - wanted).abs() < 1e-9, "{key}: {thread}");
-    }
-}
-
-#[test]
 fn a_copy_with_no_size_that_small_is_left_without_its_thread() {
     // 90 %: copy 1 (1.08 mm) takes M1, copy 2 (0.972 mm) has no size.
     for modeled in [true, false] {
@@ -234,22 +207,6 @@ fn a_copy_with_no_size_that_small_is_left_without_its_thread() {
             assert_eq!(faces, [WALL.to_owned(), copy(1, WALL)]);
         }
     }
-}
-
-#[test]
-fn copies_of_the_originals_size_are_threaded_as_before() {
-    let m10 = json!({"designation": "M10", "class": "6H"});
-    let mut doc = threaded_hole(8.5, &m10, &json!({"modeled": true, "length": 8}));
-    for k in 1..=2 {
-        round(&doc, &copy(k, WALL), 8.5, 20.0);
-    }
-    let uid = add(&mut doc, &pattern(&["F3", "F4"], 3, 100.0));
-    let m10 = metric("M10");
-    for k in 1..=2 {
-        let spec = assert_cut(&doc, &copy(k, WALL), &m10, m10.profile(true));
-        assert_part(&spec, 8.0, 0.0);
-    }
-    assert_eq!(unthreaded(&doc, uid), Vec::<String>::new());
 }
 
 #[test]

@@ -1326,6 +1326,11 @@ impl F3dGeometry {
             return built.clone();
         }
         let file = Arc::clone(&self.file);
+        // (Not built ahead again once this try has taken it.)
+        file.ahead
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|&v| v != variant);
         let shape = match file.claim(variant) {
             Claim::Build => {
                 let mut claimed = Claimed {
@@ -2117,6 +2122,40 @@ impl F3dGeometry {
         }
         file.build_queued(&progress);
     }
+
+    /// Builds the bodies of `variants`, which the replay waits for now, on
+    /// threads of the import's budget beside this one, before those of
+    /// [`F3dGeometry::build_ahead`] (mitcad#6827): once the time limit is
+    /// over, the rest of a large assembly comes in as its last state's
+    /// thousands of bodies, and healing them one after another took
+    /// minutes. The bodies are the same as when this thread builds them.
+    fn build_beside(&self, variants: &[usize]) {
+        let Some(progress) = mitcad_import::current_progress() else {
+            return;
+        };
+        let unbuilt: Vec<usize> = variants
+            .iter()
+            .copied()
+            .filter(|&v| self.built[v].is_none())
+            .collect();
+        // (This thread starts with the first.)
+        let Some(others) = unbuilt.get(1..).filter(|o| !o.is_empty()) else {
+            return;
+        };
+        {
+            let wanted: HashSet<usize> = unbuilt.iter().copied().collect();
+            let mut queue = self
+                .file
+                .ahead
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            queue.retain(|v| !wanted.contains(v));
+            for &v in others.iter().rev() {
+                queue.push_front(v);
+            }
+        }
+        self.file.build_queued(&progress);
+    }
 }
 
 impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
@@ -2223,6 +2262,7 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
             return Err(format!("there is no history state {index}"));
         }
         let variants = self.file.state_variants(index);
+        self.build_beside(&variants);
         self.build_ahead(index);
         match self.bodies(&variants) {
             (bodies, 0) => Ok(bodies),
@@ -2252,6 +2292,7 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
                 .flat_map(|&b| file.blobs[b].states[0].1.iter().copied())
                 .collect(),
         };
+        self.build_beside(&variants);
         Ok(self.bodies(&variants).0)
     }
 
@@ -2388,13 +2429,25 @@ pub struct TimelineOptions {
     /// without them, so the result need not have the file's geometry.
     #[serde(default)]
     pub no_fallback: bool,
+    /// Preserve parametric history (`mitcad_import::Options::preserve_history`,
+    /// mitcad#7372): an item that does not build stays with its definition
+    /// and its error, and so do those that depend on it; one no definition
+    /// is read for is a placeholder. No stored body takes the place of a
+    /// result, not when the import is stopped or run again either. Passed
+    /// on to the documents the design refers to. Not with `no_fallback`.
+    #[serde(default)]
+    pub preserve_history: bool,
     /// Skip the geometric comparison of the final bodies (volumes only).
     #[serde(default)]
     pub no_compare: bool,
     /// Seconds after which the remaining items take the file's bodies without
     /// trying definitions: one limit from the start of the import, for the
     /// design, the documents it refers to and every try the watchdog runs
-    /// again ([`TimelineOptions::deadline`], mitcad#5892).
+    /// again ([`TimelineOptions::deadline`], mitcad#5892). The documents
+    /// take at most half of what is left of it when their imports start
+    /// ([`DOCUMENTS_SHARE`]), the item being tried ends with it, and what
+    /// comes after it takes a short time (mitcad#6827,
+    /// core/import/docs/f3d-performance.md).
     #[serde(default)]
     pub time_limit: Option<f64>,
     /// The last timeline item replayed (mitcad#4951): the modelling items
@@ -2550,6 +2603,30 @@ fn first_unreplayed(options: &TimelineOptions) -> Option<i64> {
     options.last_item.map(|last| last.saturating_add(1))
 }
 
+/// `preserve_history` keeps the items that fail, `no_fallback` leaves them
+/// out: an import takes one of them (mitcad#7372).
+pub(crate) fn one_answer_to_failures(preserve: bool, no_fallback: bool) -> Result<(), ApiError> {
+    if preserve && no_fallback {
+        return Err(ApiError(
+            "preserve_history keeps the features that do not build and no_fallback leaves them \
+             out: give one of them"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// The error of an import with Preserve parametric history whose geometry
+/// kernel did not return outside the timeline's items: what is left is the
+/// stored bodies, which that mode never takes in their place (mitcad#7372).
+pub(crate) fn history_not_preserved(limit: f64) -> ApiError {
+    ApiError(format!(
+        "the parametric history could not be preserved: the geometry kernel did not return for \
+         {limit} s outside the timeline's items. Preserve geometry brings the design's stored \
+         bodies"
+    ))
+}
+
 /// [`TimelineOptions::accept_deviations`].
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
@@ -2646,10 +2723,96 @@ struct Try {
 /// SAFETY: only the document of an import thread and its result cross,
 /// once the thread is done with them (they are sent as its last act). The
 /// document's shapes are C++ objects behind `shared_ptr`s and OCCT handles,
-/// whose reference counts are atomic; nothing else refers to them.
+/// whose reference counts are atomic; nothing else refers to them. A
+/// design a try keeps ([`KeptDesign`]) is a fork of its document, made for
+/// another thread (`mitcad_model::Document::fork`): the try goes on beside it
+/// and shares only results that no operation changes.
 pub(crate) struct Handover<T>(pub(crate) T);
 
 unsafe impl<T> Send for Handover<T> {}
+
+/// The share of the time left of an import's limit that the documents its
+/// design refers to may take (mitcad#6827): the rest is the design's own.
+const DOCUMENTS_SHARE: f64 = 0.5;
+
+/// The design a watched try has finished but for its last steps
+/// ([`mitcad_import::KeepDesign`], mitcad#6827), for the watchdog, when one
+/// of those does not return.
+#[derive(Default)]
+struct KeptDesign(Mutex<Option<Handover<Kept>>>);
+
+/// The document and its design's report.
+type Kept = (
+    mitcad_model::Document<OcctKernel>,
+    mitcad_import::DesignReport,
+);
+
+impl mitcad_import::KeepDesign<OcctKernel> for KeptDesign {
+    fn keep(&self, doc: mitcad_model::Document<OcctKernel>, report: mitcad_import::DesignReport) {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *kept = Some(Handover((doc, report)));
+    }
+}
+
+impl KeptDesign {
+    fn take(&self) -> Option<Kept> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .map(|Handover(kept)| kept)
+    }
+}
+
+/// Whether an import brought nothing in: no feature and no occurrence.
+fn holds_nothing(document: &mitcad_model::Document<OcctKernel>) -> bool {
+    document.features().next().is_none() && document.assembly().occurrences.is_empty()
+}
+
+/// What the import's report says of a design taken as it was before the
+/// step `item` ([`mitcad_import::Progress::item`]) of its last steps, which
+/// made no progress for `limit` seconds; None for the timeline and the
+/// comparison of the bodies, after which there is no design to take yet.
+fn given_up_after(item: i64, limit: f64) -> Option<String> {
+    match item {
+        mitcad_import::Progress::DRESSING => Some(format!(
+            "the geometry kernel did not return for {limit} s on the import's last steps; the \
+             design comes in without them: names, appearances, light bulbs and folders of its \
+             bodies and sketches, and positions inside other documents, may be missing"
+        )),
+        mitcad_import::Progress::TURNING => Some(format!(
+            "the geometry kernel did not return for {limit} s on the turn of the design to stand \
+             on Z up; the design comes in as it was modeled"
+        )),
+        _ => None,
+    }
+}
+
+/// The report of the import of `path` whose design came in as `design` in
+/// `document`: with what became of the documents it refers to and the
+/// package's other designs.
+fn import_report(
+    path: &str,
+    prepared: &Prepared,
+    references: &References,
+    document: &mitcad_model::Document<OcctKernel>,
+    mut design: mitcad_import::DesignReport,
+) -> mitcad_import::ImportReport {
+    references.finish(path, document, &mut design);
+    if !prepared.others.is_empty() {
+        design.warnings.push(format!(
+            "other designs in the package: {}",
+            prepared.others.join(", ")
+        ));
+    }
+    mitcad_import::ImportReport {
+        file: file_name(path).to_owned(),
+        designs: vec![design],
+    }
+}
 
 /// Import threads the hang watchdog gave up that still run (mitcad#82):
 /// see [`abandoned_imports`].
@@ -2856,6 +3019,10 @@ fn traced_item(item: i64) -> String {
     match item {
         mitcad_import::Progress::STARTING => "its start".to_owned(),
         mitcad_import::Progress::FINISHING => "the comparison of the final bodies".to_owned(),
+        mitcad_import::Progress::DRESSING => {
+            "the bodies' names, appearances and positions".to_owned()
+        }
+        mitcad_import::Progress::TURNING => "the turn to stand on Z up".to_owned(),
         i => format!("timeline item {i}"),
     }
 }
@@ -3588,6 +3755,7 @@ impl Document {
         if let Some(accept) = &options.accept_deviations {
             accept.to_import().map_err(ApiError)?;
         }
+        one_answer_to_failures(options.preserve_history, options.no_fallback)?;
         // The choice for retries on the file's exact state (mitcad#283), one
         // for the import, its tries and the documents it refers to.
         let mut options = options.clone();
@@ -3644,8 +3812,14 @@ impl Document {
                             ..Try::default()
                         };
                         trace_phase(&name, "the replay starts", options);
-                        let report =
-                            document.import_try(&prepared, &references, path, options, &attempt);
+                        let report = document.import_try(
+                            &prepared,
+                            &references,
+                            path,
+                            options,
+                            &attempt,
+                            None,
+                        );
                         trace_phase(&name, "the replay ended", options);
                         report
                     })
@@ -3666,7 +3840,10 @@ impl Document {
     /// items before it whose definitions gave no state taking them at once,
     /// without trying their definitions again); hung while
     /// comparing the final bodies, again comparing volumes only; hung
-    /// elsewhere, with the stored bodies as they are. A given-up thread
+    /// elsewhere, with the stored bodies as they are. Hung after its bodies
+    /// are in (their names and appearances, the turn to stand on Z up), it
+    /// is not run again: the design comes in as the try kept it before that
+    /// step ([`KeptDesign`], mitcad#6827). A given-up thread
     /// keeps its processor until its kernel call returns (mitcad#71). A
     /// try that hung after a stop runs again stopped where it stopped
     /// (where it hung, when it had not seen the stop yet).
@@ -3707,11 +3884,19 @@ impl Document {
                 && let Some(deadline) = options.deadline.filter(|d| d.over())
             {
                 said_over = true;
-                warnings.push(format!(
-                    "the import's time limit of {} s was over when it ran again: its modeling \
-                     items took the file's bodies without being tried",
-                    deadline.seconds()
-                ));
+                let seconds = deadline.seconds();
+                // (A whole message each, to be translated.)
+                warnings.push(if options.preserve_history {
+                    format!(
+                        "the import's time limit of {seconds} s was over when it ran again: its \
+                         modeling items kept their places without being tried"
+                    )
+                } else {
+                    format!(
+                        "the import's time limit of {seconds} s was over when it ran again: its \
+                         modeling items took the file's bodies without being tried"
+                    )
+                });
             }
             trace_phase(&name, &format!("try {} starts", number + 1), options);
             let progress = Arc::new(mitcad_import::Progress::new());
@@ -3719,6 +3904,8 @@ impl Document {
             let mut guard = MemoryGuard::new(options);
             guard.check(&progress);
             let (sender, receiver) = std::sync::mpsc::channel();
+            let kept = Arc::new(KeptDesign::default());
+            let keeping = Arc::clone(&kept);
             let (path_owned, options_owned, try_owned, prepared_shared, references_shared) = (
                 path.to_owned(),
                 options.clone(),
@@ -3754,7 +3941,9 @@ impl Document {
                     &path_owned,
                     &options_owned,
                     &try_owned,
+                    Some(&*keeping),
                 );
+                drop(keeping);
                 drop(prepared_shared);
                 drop(references_shared);
                 drop(try_owned);
@@ -3800,10 +3989,7 @@ impl Document {
                         // An assembly can keep all its bodies in other
                         // documents. Retrying without its structure can then
                         // produce an empty design instead of a recovery.
-                        if attempt.bodies_only
-                            && document.0.features().next().is_none()
-                            && document.0.assembly().occurrences.is_empty()
-                        {
+                        if attempt.bodies_only && holds_nothing(&document.0) {
                             return Err(ApiError(
                                 "the import stopped before it could recover the design".to_owned(),
                             ));
@@ -3849,6 +4035,22 @@ impl Document {
                             // so it does not compete with the next one.
                             progress.abandon();
                             thread.abandon();
+                            // (The design is there but for that step: no
+                            // other try, mitcad#6827.)
+                            if let Some(warning) = given_up_after(item, limit)
+                                && let Some((document, design)) = kept.take()
+                                && !(attempt.bodies_only && holds_nothing(&document))
+                            {
+                                trace_phase(&name, "the design kept before that taken", options);
+                                let mut report =
+                                    import_report(path, &prepared, &references, &document, design);
+                                if let Some(design) = report.designs.first_mut() {
+                                    design.warnings.extend(warnings);
+                                    design.warnings.push(warning);
+                                }
+                                *self = Document(document);
+                                return Ok(report);
+                            }
                             // (Its memory freed before the next try, where
                             // its kernel call returns within the limit; a
                             // try that still runs then holds its memory, and
@@ -3887,7 +4089,11 @@ impl Document {
                 }
                 i if i >= 0 && !attempt.hung.contains(&i) && !attempt.bodies_only => {
                     attempt.hung.push(i);
-                    format!("timeline item {i}; it takes the file's bodies")
+                    if options.preserve_history {
+                        format!("timeline item {i}; it keeps its place without a result")
+                    } else {
+                        format!("timeline item {i}; it takes the file's bodies")
+                    }
                 }
                 // Before the first item with the time limit over
                 // (mitcad#5892): once more with the timeline, all its
@@ -3901,10 +4107,19 @@ impl Document {
                         && options.deadline.is_some_and(|d| d.over()) =>
                 {
                     attempt.past_deadline = true;
-                    "the import before its first item; it runs again with the time limit over, \
-                     every modeling item taking the file's bodies"
-                        .to_owned()
+                    if options.preserve_history {
+                        "the import before its first item; it runs again with the time limit \
+                         over, every modeling item keeping its place without a result"
+                            .to_owned()
+                    } else {
+                        "the import before its first item; it runs again with the time limit \
+                         over, every modeling item taking the file's bodies"
+                            .to_owned()
+                    }
                 }
+                // Never the stored bodies in place of the history
+                // (mitcad#7372).
+                _ if options.preserve_history => return Err(history_not_preserved(limit)),
                 _ if !attempt.bodies_only => {
                     attempt.bodies_only = true;
                     "the import; the stored bodies come in without the timeline".to_owned()
@@ -3930,13 +4145,20 @@ impl Document {
     ) -> References {
         match &prepared.dump {
             Some(dump) if !options.no_references => {
-                self.load_references(path, &prepared.label, options, dump)
+                // (The design's own timeline keeps its share of the time.)
+                let options = TimelineOptions {
+                    deadline: options.deadline.map(|d| d.share(DOCUMENTS_SHARE)),
+                    ..options.clone()
+                };
+                self.load_references(path, &prepared.label, &options, dump)
             }
             _ => References::default(),
         }
     }
 
-    /// One try of the import of a prepared file into this document.
+    /// One try of the import of a prepared file into this document; `keep`
+    /// is given the design before its last steps
+    /// ([`mitcad_import::KeepDesign`]).
     fn import_try(
         &mut self,
         prepared: &Prepared,
@@ -3944,6 +4166,7 @@ impl Document {
         path: &str,
         options: &TimelineOptions,
         attempt: &Try,
+        keep: Option<&KeptDesign>,
     ) -> Result<mitcad_import::ImportReport, ApiError> {
         // The import tries many definitions on imported geometry; an OCCT
         // crash in one of them is then an error of that attempt.
@@ -4002,6 +4225,7 @@ impl Document {
         let import_options = mitcad_import::Options {
             verify: !options.no_verify,
             fallback: !options.no_fallback,
+            preserve_history: options.preserve_history,
             compare: !attempt.no_compare,
             undo_label: Some(format!("Import {}", file_name(path))),
             // (What is left of the deadline: 0 once it is over, mitcad#5892.)
@@ -4058,12 +4282,13 @@ impl Document {
         // The documents the design refers to fill its components of other
         // documents before its items are replayed (mitcad#196).
         let sources = references.sources();
-        let mut design = mitcad_import::import_design_with(
+        let design = mitcad_import::import_design_kept(
             &mut self.0,
             dump,
             &mut geometry,
             &import_options,
             references.has_documents().then_some(&sources),
+            keep.map(|k| k as &dyn mitcad_import::KeepDesign<OcctKernel>),
         );
         if mitcad_import::tracing() {
             eprintln!(
@@ -4071,22 +4296,12 @@ impl Document {
                 mitcad_import::trace_clock()
             );
         }
-        references.finish(path, &self.0, &mut design);
+        let report = import_report(path, prepared, references, &self.0, design);
         if mitcad_import::tracing() {
             eprintln!(
                 "import: [{:.2}] the documents' entries finished",
                 mitcad_import::trace_clock()
             );
-        }
-        let mut report = mitcad_import::ImportReport {
-            file: file_name(path).to_owned(),
-            designs: vec![design],
-        };
-        if !prepared.others.is_empty() {
-            report.designs[0].warnings.push(format!(
-                "other designs in the package: {}",
-                prepared.others.join(", ")
-            ));
         }
         Ok(report)
     }

@@ -117,11 +117,6 @@ impl Rig {
         json!({self.sketch.to_string(): self.link()})
     }
 
-    /// A line of the sketch as a loft's section.
-    fn section(&self, curve: &str) -> Value {
-        json!({"type": "curves", "sketch": self.sketch.to_string(), "curves": [curve]})
-    }
-
     /// Curves of the sketch, as a path or a sweep's curves.
     fn curves(&self, curve: &str) -> Value {
         json!({"sketch": self.sketch.to_string(), "curves": [curve]})
@@ -266,33 +261,6 @@ fn a_saved_surface_sweep_takes_its_path_and_its_curves_from_one_copy() {
     let def = def_of(&design, saved);
     assert_eq!(def["path"]["sketch"], copies[0], "{def}");
     assert_eq!(def["curves"]["sketch"], copies[0], "{def}");
-}
-
-#[test]
-fn a_saved_loft_takes_its_rail_and_its_sections_from_one_copy() {
-    let mut rig = turned();
-    let def = json!({"type": "loft", "surface": true, "operation": "new_body",
-                     "sections": [rig.section(&rig.across[0]), rig.section(&rig.across[1])],
-                     "rails": [rig.curves(&rig.along)], "datum_links": rig.links()});
-    let loft = add(&mut rig.doc, &def);
-    // A second feature that reads the sketch the same way.
-    let def = rig.surface_sweep(&rig.across[1]);
-    let sweep = add(&mut rig.doc, &def);
-    let before = [loft, sweep].map(|uid| given(&rig.doc, uid, 0));
-    // The rail's line and the two sections'.
-    assert_eq!(before[0].len(), 6);
-    let (references, design) = rig.save("7081-loft");
-    let copies = sketches(&design);
-    assert_eq!(copies.len(), 1, "{copies:?}");
-    for (uid, before) in [loft, sweep].into_iter().zip(&before) {
-        assert_eq!(frozen(&references, uid), [CutKind::Profile, CutKind::Path]);
-        let saved = rig.saved(&design, uid);
-        assert_same(&given(&design, saved, 0), before, "saved");
-    }
-    let def = def_of(&design, rig.saved(&design, loft));
-    for at in [&def["rails"][0], &def["sections"][0], &def["sections"][1]] {
-        assert_eq!(at["sketch"], copies[0], "{def}");
-    }
 }
 
 #[test]

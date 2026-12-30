@@ -1014,19 +1014,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sketch_on_the_xy_plane_needs_no_turn() {
-        assert_eq!(view_turn(&SketchFrame::XY), 0.0);
-        // On a plane seen from the front (XZ, normal -Y): the cut sheet's x
-        // is the design's X, as the sketch's.
-        let front = SketchFrame {
-            origin: [0.0; 3],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 0.0, 1.0],
-        };
-        assert_eq!(view_turn(&front), 0.0);
-    }
-
-    #[test]
     fn a_sketch_in_a_turned_component_is_turned_back() {
         // The component turned a quarter about Z: its sketch's x runs along
         // the design's Y, and a nest sees the sheet parts from the root.
@@ -1045,5 +1032,13 @@ mod tests {
         // Moved only, no turn.
         let moved = placed_frame(&Transform::translation([5.0, 6.0, 7.0]), &SketchFrame::XY);
         assert_eq!(view_turn(&moved), 0.0);
+        // On a plane seen from the front (XZ): the cut sheet's x is the
+        // design's X, as the sketch's.
+        let front = SketchFrame {
+            origin: [0.0; 3],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        };
+        assert_eq!(view_turn(&front), 0.0);
     }
 }

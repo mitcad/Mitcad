@@ -11,8 +11,7 @@
 # worker freed meshes whose arrays Embree still traced and could crash in
 # rtcIntersect1. The worker runs to the end ("Render worker stopped"
 # never) and renders after the last change.
-# Run by tools/ui-render-section-toggle-test.sh (Linux) and
-# tools/ui-windows-render-section-toggle-test.ps1 (Windows).
+# Run by tools/ui-render-section-toggle-test.sh (Linux).
 wait-idle 600
 command view.rendered
 wait-log '^Render worker ready: Cycles' 120

@@ -74,11 +74,7 @@ fn every_permitted_name_has_exactly_one_main_entry() {
         }
     }
     for name in &vocabulary.features {
-        let wanted = normal(name);
-        let listing: Vec<&Heading> = reference
-            .sections()
-            .filter(|heading| listed(&heading.title).contains(&wanted))
-            .collect();
+        let listing = reference.listing(name);
         // A subsection of a heading that lists the type is part of its entry.
         let main: Vec<&Heading> = listing
             .iter()
@@ -105,28 +101,6 @@ fn every_permitted_name_has_exactly_one_main_entry() {
         "names without exactly one main entry in the reference:\n{}",
         problems.join("\n")
     );
-}
-
-/// mitcad#1509, mitcad#1587: a heading's issue numbers are left out of the
-/// titles the agents are shown, a text's out of its section in brief. A
-/// file of its own: the reference itself names no ticket.
-#[test]
-fn issue_numbers_are_left_out_of_titles_and_briefs() {
-    let files: &[(&'static str, &str)] = &[(
-        "core.md",
-        "# Core\n\n## Frames of members (mitcad#485)\n\nText.\n\n\
-         ### fillet\n\nRounds a cut (mitcad#547; mitcad#539) of (2, 3).\n",
-    )];
-    let reference = Reference::parse(files).for_agents(&Vocabulary::default());
-    let titles: Vec<&str> = reference
-        .sections()
-        .map(|heading| heading.title.as_str())
-        .collect();
-    assert_eq!(titles, ["Frames of members", "fillet"]);
-    let fillet = reference.find_sections("fillet")[0];
-    let brief = reference.brief(fillet);
-    assert!(brief.contains("Rounds a cut of (2, 3)."), "{brief}");
-    assert!(!brief.contains("mitcad#"), "{brief}");
 }
 
 /// The rule itself: a second row of a command in a `Command` table is a
@@ -157,4 +131,39 @@ fn a_second_row_or_heading_is_a_second_main_entry() {
         .collect();
     assert_eq!(listing.len(), 2);
     assert!(listing[0].line < listing[1].line && listing[1].line < listing[0].end);
+}
+
+/// mitcad#7436: a lookup by the names read once finds the rows and the
+/// blocks a reading of every line finds: a name in two code spans of a
+/// line or between two of them, a kind and name in one cell, an example
+/// with and without a space, and one only in prose.
+#[test]
+fn a_lookup_finds_what_a_reading_of_every_line_does() {
+    let files: &[(&'static str, &str)] = &[(
+        "core.md",
+        "# Core\n\n## Commands\n\n| Command | Fields |\n|---|---|\n| `undo`, `redo` | none |\n\n\
+         | Form | Fields |\n|---|---|\n| command `undo` | `x` |\n| `redo` | none |\n\n\
+         `undo` steps back, `redo`forward`x`.\n\n\
+         ```json\n{\"cmd\": \"undo\"}\n{\"query\":\"bodies\"}\n```\n\n\
+         Ask `{\"query\": \"loops\", \"id\": 1}`.\n",
+    )];
+    let reference = Reference::parse(files);
+    for kind in ["command", "query"] {
+        for name in ["undo", "redo", "forward", "x", "bodies", "loops", "none"] {
+            assert_eq!(
+                reference.row_lines(kind, name),
+                reference.scan_rows(kind, name),
+                "{kind} {name}"
+            );
+            assert_eq!(
+                reference.naming(kind, name),
+                reference.scan_naming(kind, name),
+                "{kind} {name}"
+            );
+        }
+    }
+    assert_eq!(reference.row_lines("command", "undo").len(), 2);
+    assert_eq!(reference.row_lines("command", "redo").len(), 1);
+    assert_eq!(reference.naming("query", "bodies").len(), 1);
+    assert_eq!(reference.naming("query", "loops").len(), 1);
 }

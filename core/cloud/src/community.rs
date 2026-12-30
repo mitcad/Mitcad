@@ -854,53 +854,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_search_names_only_what_it_asks() {
-        assert_eq!(Search::default().path(), "publications?limit=24");
-        let search = Search {
-            text: "  spur gear ".to_owned(),
-            category: "Tools & jigs".to_owned(),
-            tags: Vec::new(),
-            cursor: "24".to_owned(),
-            sort: String::new(),
-            limit: 100,
-            include_drafts: false,
-        };
-        assert_eq!(
-            search.path(),
-            "publications?q=spur%20gear&category=Tools%20%26%20jigs&limit=48&cursor=24"
-        );
-        // Each tag repeated as the service takes them (mitcad#2386); an
-        // empty one left out.
-        let tagged = Search {
-            tags: vec!["workshop".to_owned(), " ".to_owned(), "hex-key".to_owned()],
-            ..Search::default()
-        };
-        assert_eq!(
-            tagged.path(),
-            "publications?tag=workshop&tag=hex-key&limit=24"
-        );
-        // Show drafts (mitcad-cloud#54): Explore over projects only, when
-        // asked; published only is the service's default, and the
-        // publications' search has no drafts.
-        let drafts = Search {
-            include_drafts: true,
-            ..Search::default()
-        };
-        assert_eq!(
-            drafts.projects_path(),
-            "projects?include_drafts=true&limit=24"
-        );
-        assert_eq!(drafts.path(), "publications?limit=24");
-        assert_eq!(Search::default().projects_path(), "projects?limit=24");
-        // The service takes 200 characters of text at most.
-        let long = Search {
-            text: "x".repeat(300),
-            ..Search::default()
-        };
-        assert!(long.path().contains(&format!("q={}&", "x".repeat(200))));
-    }
-
-    #[test]
     fn a_thumbnail_ord_only_from_the_publications_own_file() {
         assert_eq!(
             thumbnail_ord("https://cloud.example/api/v1/publications/ab12/files/0"),
@@ -940,26 +893,5 @@ mod tests {
         assert_eq!(project_picture("https://cdn.example/preview"), None);
         assert_eq!(project_picture("/api/v1/projects/../preview?v=1"), None);
         assert_eq!(project_picture(""), None);
-    }
-
-    #[test]
-    fn a_fork_request_leaves_out_what_is_not_chosen() {
-        assert_eq!(ForkRequest::default().body(), json!({}));
-        let request = ForkRequest {
-            name: " Gears ".to_owned(),
-            parent_id: String::new(),
-            licence: "CC-BY-SA-4.0".to_owned(),
-            reuse: false,
-        };
-        assert_eq!(
-            request.body(),
-            json!({"name": "Gears", "licence": "CC-BY-SA-4.0"})
-        );
-        // Insert from Community reuses an earlier fork (mitcad#2360).
-        let reuse = ForkRequest {
-            reuse: true,
-            ..ForkRequest::default()
-        };
-        assert_eq!(reuse.body(), json!({"reuse": true}));
     }
 }

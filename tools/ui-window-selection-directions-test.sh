@@ -13,8 +13,6 @@
 # input. Then a click right behind a window to the left, before the frame
 # that applies it (mitcad#6244): the window keeps the body it crosses.
 # The windows of sketch mode: tools/ui-sketch-window-crossing-test.sh.
-# The design stays in build/ui-window-selection-directions, overwritten by
-# the next run.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-window-selection-directions-test.sh
@@ -24,12 +22,10 @@ source "$(dirname "$0")/ui-test-lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-WORK=$ROOT/build/ui-window-selection-directions
-mkdir -p "$WORK"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$WORK"
+mkdir -p "$ROOT/build"
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-window-selection-directions.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/directions.mitcad
-trap ui_cleanup EXIT
 
 "$CLI" run "$HERE/ui-scripts/window-selection-directions.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }

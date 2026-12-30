@@ -8,14 +8,13 @@
 # check-all sources: app/framework/PreferenceLinks.cpp app/framework/PreferenceLinks.hpp tools/cli
 # The 3D Sketch Palette's rows in words (mitcad#1652) through the real UI,
 # the shared input script tools/ui-scripts/sketch3d-palette-words.mitcad-ui
-# (also run by tools/ui-windows-sketch3d-palette-words-test.ps1) on a design
-# that mitcad-cli makes (tools/ui-scripts/sketch3d-palette-words.json): the
-# reference curve's Linked references row reads "Reference curve 1 (an
-# edge of Box1); included in 3D", no shown text has an id, a topological
-# name or a coordinate, the pointer over the row paints the reference curve
-# and the edge it follows, and leaving the row clears them; the palette's
-# settings button opens Preferences > Sketch over the open 3D sketch
-# (mitcad#6229).
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/sketch3d-palette-words.json): the reference curve's Linked
+# references row reads "Reference curve 1 (an edge of Box1); included in 3D",
+# no shown text has an id, a topological name or a coordinate, the pointer over
+# the row paints the reference curve and the edge it follows, and leaving the
+# row clears them; the palette's settings button opens Preferences > Sketch
+# over the open 3D sketch (mitcad#6229).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-palette-words-test.sh
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch3d-palette-words.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch3d-palette-words.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-palette-words.mitcad-ui

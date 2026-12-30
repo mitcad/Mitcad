@@ -7,13 +7,11 @@
 # The Docked status bar's three items in either layout (mitcad#2864, GitHub
 # mitcad/Mitcad#919) through the real UI, in the Floating and the Docked
 # layout, each with a fresh profile (Open in the current window), running
-# the shared input script tools/ui-scripts/status-items.mitcad-ui (also run
-# by tools/ui-windows-status-items-test.ps1 and
-# tools/ui-macos-status-items-test.sh) on two boxes that mitcad-cli makes:
-# Recompute All's summary in the message band and the history (no feature
-# evaluated too), View › Message History with the band full, faded (the
-# summary, a hint, leaves no stub: mitcad#3203), cleared by another design,
-# and Help › Diagnostics with the renderer the 3D view logged.
+# the shared input script tools/ui-scripts/status-items.mitcad-ui on two boxes
+# that mitcad-cli makes: Recompute All's summary in the message band and the
+# history (no feature evaluated too), View › Message History with the band
+# full, faded (the summary, a hint, leaves no stub: mitcad#3203), cleared by
+# another design, and Help › Diagnostics with the renderer the 3D view logged.
 # Docked: the status bar's history button is still there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-status-items.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-status-items.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/status-items.mitcad-ui

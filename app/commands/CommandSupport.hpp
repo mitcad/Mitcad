@@ -23,6 +23,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
 #include "CutContext.hpp"
+#include "FeatureComponent.hpp"
 #include "OperationFields.hpp"
 #include "PathSources.hpp"
 #include "ProfilePicks.hpp"
@@ -167,6 +168,15 @@ constexpr SelectFilter kStraightLineKinds = SelectKind::Axis | SelectKind::Edge 
 extern const Choices kOperations;
 // The operation choice and the participants ("objects") it works on.
 QVector<InputDef> operationInputs(bool newComponent = true);
+// The same for Extrude and Revolve, which also make a body or a component
+// of each selected area, New Bodies and New Components (mitcad#7513):
+// kAreaOperations, without the two while `oneArea` says that the profile is
+// one (a body face).
+extern const Choices kAreaOperations;
+QVector<InputDef> areaOperationInputs(std::function<bool(const CommandState&)> oneArea);
+// New Bodies and New Components set back to New Body and New Component as
+// the profile becomes one area.
+void keepOfferedOperation(CommandState& state, bool oneArea);
 // addOperation: OperationFields.hpp.
 void loadOperation(const QJsonObject& def, CommandState& state);
 // Keep Appearances of a join (mitcad#5765, as Extrude's, mitcad#5763): a
@@ -563,8 +573,7 @@ Choices savedPositionChoices(const CommandContext& context);
 
 // --- Measured picks read from the feature's component (mitcad#4787)
 
-// The active component ("C0" the root, also when the model cannot say).
-QString activeComponentUid(const CommandContext& context);
+// (The active component: activeComponentUid(), FeatureComponent.hpp.)
 // A pick's occurrence path from the root ("O1/O4", as the view picks it)
 // seen from `component`: `at`, the occurrences that lead to the component
 // (where it is seen), and `inside`, the path from the component to the

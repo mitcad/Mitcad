@@ -359,10 +359,29 @@ impl LibrarySource {
     }
 }
 
+/// A way of joining two profiles as a library lists it (mitcad#7472): the
+/// library, the commit it was read at and the manifest's entry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LibraryConnection {
+    pub library: String,
+    pub url: String,
+    pub rev: String,
+    pub definition: serde_json::Value,
+}
+
 /// Reads library components for the model (the application and
 /// `mitcad-cli` install one that reads git repositories, `mitcad-vcs`).
 pub trait LinkResolver: Send + Sync {
     fn library_source(&self, request: &LibraryRequest) -> Result<LibrarySource, String>;
+
+    /// A connection of a library (mitcad#7472), `request.component` its
+    /// id; resolvers of libraries without them have none.
+    fn library_connection(&self, request: &LibraryRequest) -> Result<LibraryConnection, String> {
+        Err(format!(
+            "the library {} lists no connection {}",
+            request.library, request.component
+        ))
+    }
 
     /// Reads a texture relative to the component's design at the exact
     /// commit returned by `library_source`. Editable copies embed these

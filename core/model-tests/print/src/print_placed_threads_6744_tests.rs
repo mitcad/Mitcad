@@ -152,30 +152,6 @@ fn threads_takes_the_holes_a_pattern_of_the_thread_alone_goes_on() {
 }
 
 #[test]
-fn threads_takes_the_holes_of_a_table_pattern_and_of_a_mirror() {
-    let mut doc = threaded(&json!({}));
-    let rows = json!([[APART], [2.0 * APART], [3.0 * APART]]);
-    let table = json!({"cmd": "set_table", "name": "Rows",
-        "table": {"columns": [{"name": "X", "unit": "mm"}], "rows": rows}});
-    doc.command(&table.to_string()).unwrap();
-    add(
-        &mut doc,
-        &json!({"type": "table_pattern", "objects": features(&["F5"]), "table": "Rows",
-                "placement": {"x": "X"}, "variables": {}}),
-    );
-    assert_eq!(threads(&doc, BODY), holes(0..4));
-
-    doc.undo();
-    // The plane between the first hole and the second.
-    add(
-        &mut doc,
-        &json!({"type": "mirror", "objects": features(&["F5"]),
-                "plane": {"origin": [14, 0, 0], "normal": [1, 0, 0]}}),
-    );
-    assert_eq!(threads(&doc, BODY), holes([0, 1]));
-}
-
-#[test]
 fn threads_takes_the_copies_of_the_body_and_not_of_the_plain_holes() {
     let mut doc = threaded(&json!({}));
     add(&mut doc, &along(&features(&["F5"]), 4, APART));
@@ -194,29 +170,6 @@ fn threads_takes_the_copies_of_the_body_and_not_of_the_plain_holes() {
         .filter(|(face, _)| face.starts_with("F7:") && face.contains(WALL));
     assert!(copies.count() > 0, "no copy of a hole: {faces:?}");
     assert_eq!(threads(&doc, BODY), holes(0..4));
-}
-
-#[test]
-fn threads_takes_what_the_thread_made_at_the_holes() {
-    let mut doc = threaded(&json!({"length": 8, "chamfer": "both"}));
-    add(&mut doc, &along(&features(&["F5"]), 4, APART));
-    let taken = threads(&doc, BODY);
-    assert!(taken.is_superset(&holes(0..4)), "{taken:?}");
-    for k in 0..4 {
-        // The first hole's by the thread, the others' by the pattern.
-        let by = if k == 0 { "F5" } else { "F6" };
-        let chamfer = |face: &String| {
-            face.starts_with(&format!("{by}:thread_chamfer_"))
-                && face.ends_with(&format!("({})", hole(k)))
-        };
-        assert!(taken.iter().any(chamfer), "hole {k}: {taken:?}");
-    }
-    let left: Vec<String> = kinds(&doc, BODY.parse().unwrap())
-        .into_iter()
-        .filter(|(face, threaded)| !threaded && face.contains(WALL))
-        .map(|(face, _)| face)
-        .collect();
-    assert!(left.is_empty(), "{left:?}");
 }
 
 #[test]

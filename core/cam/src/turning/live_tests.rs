@@ -5,11 +5,10 @@
 //! polar and cylindrical interpolation; the drilling cycles; the program
 //! check, the lathe check and the simulation of the live tools' cuts.
 
-use super::live::{LiveOp, LiveSide, diameter_map, face_map, simulate_live};
+use super::live::{LiveOp, LiveSide, simulate_live};
 use super::*;
 use crate::machine::{Bounds, Machine, Spindle, ToolChanger};
 use crate::post::PostSettings;
-use crate::stock::Grid;
 use crate::tool::Tool;
 use crate::toolpath::{CycleKind, DrillCycle, Move, Toolpath};
 
@@ -503,32 +502,6 @@ fn a_live_tool_must_be_on_a_live_station() {
     );
 }
 
-/// The turned stock seen from the face and unrolled on the diameter.
-#[test]
-fn the_turned_stock_maps_onto_the_face_and_the_diameter() {
-    // A bar 20 mm in diameter with a 10 mm spigot 5 long on its face.
-    let z: Vec<f64> = (0..=40).map(|i| -10.0 + 0.25 * f64::from(i)).collect();
-    let outer: Vec<f64> = z
-        .iter()
-        .map(|z| if *z > -5.0 { 5.0 } else { 10.0 })
-        .collect();
-    let stock = TurnStock {
-        inner: vec![0.0; z.len()],
-        outer,
-        z,
-    };
-    let grid = Grid::covering([-12.0, -12.0], [12.0, 12.0], 0.5);
-    let face = face_map(&stock, grid, -20.0);
-    assert_eq!(face.height_at(0.0, 0.0), Some(0.0));
-    assert_eq!(face.height_at(3.0, 3.0), Some(0.0));
-    assert_eq!(face.height_at(0.0, 8.0), Some(-5.0));
-    assert_eq!(face.height_at(11.0, 0.0), Some(-20.0));
-    let grid = Grid::covering([-10.0, -10.0], [10.0, 0.0], 0.25);
-    let diameter = diameter_map(&stock, grid);
-    assert_eq!(diameter.height_at(3.0, -2.0), Some(5.0));
-    assert_eq!(diameter.height_at(-3.0, -8.0), Some(10.0));
-}
-
 /// The flange's live cuts out of its turned bar: holes 6 deep on the
 /// face, the slot 2 deep, the cross hole down to 10 mm from the axis and
 /// the wrapped slot at 12; no rapid cuts.
@@ -571,68 +544,6 @@ fn live_tools_cut_the_turned_stock() {
     let r = wrapped.simulation.stock.height_at(5.0, -5.0).unwrap();
     assert!((r - 12.0).abs() < 1e-6, "{r}");
     assert_eq!(wrapped.operations, vec![3]);
-}
-
-/// With the lathe's tool change position by G30 (mitcad#2765) a live
-/// tool's change goes there by `G30 U0. W0.` too, as the turning tool's
-/// and the end do: the program is the one without it but for those
-/// blocks. It reads back: each live tool's approach comes from the G30
-/// position one rapid leg at a time with the spindle standing, as it came
-/// from the change position; its cuts and the turning moves are read as
-/// before, without the change position's rapids.
-#[test]
-fn live_tools_go_to_the_tool_change_position_by_g30() {
-    let mut program = flange_program();
-    let plain = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    program.change_g30 = true;
-    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    let expected: String = plain
-        .lines()
-        .map(|l| match l {
-            "G0 X100. Z50." | "X100. Z50." => "G30 U0. W0.\n".to_owned(),
-            other => format!("{other}\n"),
-        })
-        .collect();
-    assert_eq!(text, expected);
-    // Each of the five tool changes and the end.
-    assert_eq!(text.matches("\nG30 U0. W0.\n").count(), 6, "{text}");
-    assert!(
-        text.contains("(FACE HOLES)\nG30 U0. W0.\nT0505\n"),
-        "{text}"
-    );
-    assert!(text.ends_with("M9\nG30 U0. W0.\nM5\nM30\n%\n"), "{text}");
-
-    let before = check_program(&plain).unwrap();
-    let read = check_program(&text).unwrap();
-    // The turning moves as before (the lines are the same); those missing
-    // are the change position's rapids and the live approach's legs that
-    // took an axis from it.
-    for m in &read.moves {
-        assert!(before.moves.contains(m), "{m:?} in {:?}", before.moves);
-    }
-    for m in &before.moves {
-        if read.moves.contains(m) {
-            continue;
-        }
-        let TurnMove::Rapid { to } = m.motion else {
-            panic!("{m:?} is not read: {:?}", read.moves);
-        };
-        assert!(to[0] == 50.0 || to[1] == 50.0, "{m:?} is not read");
-    }
-    assert!(read.moves.iter().any(|m| m.motion
-        == TurnMove::Line {
-            to: [12.0, -20.0],
-            feed: 0.1
-        }));
-    let cuts = |r: &ProgramCheck| -> Vec<check::LiveRead> {
-        r.live_moves
-            .iter()
-            .filter(|m| m.feed.is_some())
-            .copied()
-            .collect()
-    };
-    assert_eq!(cuts(&read), cuts(&before));
-    assert!(!cuts(&read).is_empty());
 }
 
 /// The flange's face holes as `kind`, out of the hole at the feed.

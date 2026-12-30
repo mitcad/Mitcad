@@ -20,6 +20,9 @@
 # Usage: tools/ui-timber-cut-list-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Its one driver script reads no pixels (mitcad#7633); the library cannot tell,
+# as ui-wood-lib.sh makes the script's name.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 . "$here/ui-test-lib.sh"
 . "$here/ui-wood-lib.sh"
 root=$(cd "$here/.." && pwd)
@@ -68,7 +71,10 @@ cut_list() {
   echo "ok   $name: the print has the PDF's text"
 }
 
-cut_list Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  cut_list Floating --chrome=floating
+fi
 if ui_layout_part docked; then
   cut_list Docked --chrome=docked
 fi

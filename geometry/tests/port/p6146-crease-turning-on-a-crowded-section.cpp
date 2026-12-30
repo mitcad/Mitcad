@@ -34,6 +34,11 @@
 // turn beside the face, which got no loop). Each shelled 2 mm (46.8: 1 mm) inside with both
 // ends open: one valid solid of the volume of the wall integrated from the
 // sides' offsets (within 1e-5), points under both ends outside it.
+//
+// Port patch 7807 (mitcad#7807): where the section along a crease is found
+// without the walk, the offset faces are not intersected, and two of them are
+// not intersected again for each edge they share
+// (BRepOffset_Tool::ThreadWorkCounts). That was most of a shell's time.
 
 #include <cmath>
 #include <cstdio>
@@ -45,6 +50,7 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffset_MakeOffset.hxx>
+#include <BRepOffset_Tool.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <Bnd_Box.hxx>
@@ -193,7 +199,13 @@ void check_wall(double radius, double half, double thickness, bool down, double 
   add_face_at(body, kTop, open);
   CHECK(open.Extent() == 2);
   BRepOffsetAPI_MakeThickSolid maker;
+  BRepOffset_Tool::ThreadWorkCounts() = BRepOffset_Tool::WorkCounts();
   make_wall(maker, solid.Current(), open, thickness);
+  const BRepOffset_Tool::WorkCounts work = BRepOffset_Tool::ThreadWorkCounts();
+  std::printf("  the offsets of %zu edges' faces, %zu of them walked; %zu pairs to intersect, %zu made\n",
+              work.CreasesAsked, work.CreasesWalked, work.PairsAsked, work.PairsMade);
+  CHECK(work.CreasesWalked < work.CreasesAsked);
+  CHECK(work.PairsMade > 0 && work.PairsMade < work.PairsAsked);
   if (!maker.IsDone() || !port::valid(maker.Shape())) {
     // (Once more with the crease's trace: which wall fails depends on the
     // last digits of the loft's surface, so the log has to show why.)

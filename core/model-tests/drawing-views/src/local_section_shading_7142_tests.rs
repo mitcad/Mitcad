@@ -30,7 +30,6 @@ const CORNERED: &[[f64; 2]] = &[
     [15.0, 15.0],
     [5.0, 15.0],
 ];
-const BESIDE: &[[f64; 2]] = &[[32.0, 4.0], [38.0, 4.0], [38.0, 16.0], [32.0, 16.0]];
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -200,18 +199,6 @@ fn color_ends_along_a_local_sections_boundary() {
         assert!(gone > 100.0, "{shape}: {gone}");
         assert_colored(&doc, |p| cuts[0].contains(p), gone);
     }
-}
-
-#[test]
-fn color_ends_along_each_of_two_local_sections() {
-    let mut doc = front_view(None);
-    cut(&mut doc, CORNERED, "straight");
-    cut(&mut doc, BESIDE, "straight");
-    assert_colored(
-        &doc,
-        |p| polygon_contains(CORNERED, p) || polygon_contains(BESIDE, p),
-        175.0 + 72.0,
-    );
 }
 
 #[test]

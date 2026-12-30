@@ -76,6 +76,8 @@ pub mod ffi {
         start_tip: [f64; 3],
         has_end_tip: bool,
         end_tip: [f64; 3],
+        /// `SweepSpec::older_start` (mitcad#7741).
+        older_start: bool,
     }
 
     /// A loft section: `kind` 0 a region (`index` into the frames and
@@ -518,6 +520,7 @@ pub(crate) fn sweep_input(
         start_tip: spec.tips[0].unwrap_or_default(),
         has_end_tip: spec.tips[1].is_some(),
         end_tip: spec.tips[1].unwrap_or_default(),
+        older_start: spec.older_start,
     };
     Ok((input, bodies))
 }

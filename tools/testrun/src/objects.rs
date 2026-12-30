@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! The program and the libraries of a core dump as gdb loads them
 //! (mitcad#6809, README.md "The memory of a crash's backtrace"): what each
-//! costs gdb (`weigh`), and a folder tree in which gdb finds a large
-//! library's copy without debug information in the library's place (`Tree`).
+//! costs gdb (`weigh`), a large one's copy without debug information
+//! (`copy_without_debug`), and a folder tree in which gdb finds a library's
+//! copy in the library's place (`Tree`).
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::crash::{read_at, u16_at, u32_at, u64_at};
@@ -32,51 +33,152 @@ impl Weight {
     }
 }
 
+/// A section of an ELF file.
+struct Section {
+    name: Vec<u8>,
+    kind: u32,
+    flags: u64,
+    at: u64,
+    size: u64,
+    /// The place of its header, `SECTION_HEADER` bytes.
+    header: u64,
+}
+
+const SECTION_HEADER: usize = 64;
+/// The kind of a section without bytes in the file (`SHT_NOBITS`).
+const NO_BITS: u32 = 8;
+/// The flag of a section that the process has in its memory (`SHF_ALLOC`).
+const LOADED: u64 = 2;
+
+impl Section {
+    /// Debug information that nothing but a debugger reads.
+    fn is_debug(&self) -> bool {
+        let named = self.name.starts_with(b".debug_")
+            || self.name.starts_with(b".zdebug_")
+            || self.name == b".gdb_index";
+        named && self.kind != NO_BITS && self.flags & LOADED == 0
+    }
+}
+
+/// The sections of an ELF file (64-bit, little-endian), None when it is no
+/// such file.
+fn sections(file: &mut File) -> Option<Vec<Section>> {
+    let mut header = [0u8; 64];
+    read_at(file, 0, &mut header)?;
+    if &header[..4] != b"\x7fELF" || header[4] != 2 || header[5] != 1 {
+        return None;
+    }
+    let at = u64_at(&header, 40)?;
+    let size = u64::from(u16_at(&header, 58)?);
+    let count = u64::from(u16_at(&header, 60)?);
+    let names = u64::from(u16_at(&header, 62)?);
+    // The section and where its name starts.
+    let mut section = |n: u64| -> Option<(usize, Section)> {
+        let header = at.checked_add(n * size)?;
+        let mut entry = [0u8; SECTION_HEADER];
+        read_at(file, header, &mut entry)?;
+        let name = usize::try_from(u32_at(&entry, 0)?).ok()?;
+        let section = Section {
+            name: Vec::new(),
+            kind: u32_at(&entry, 4)?,
+            flags: u64_at(&entry, 8)?,
+            at: u64_at(&entry, 24)?,
+            size: u64_at(&entry, 32)?,
+            header,
+        };
+        Some((name, section))
+    };
+    let (_, names) = section(names)?;
+    let found: Vec<_> = (0..count).map_while(&mut section).collect();
+    let mut text = vec![0u8; usize::try_from(names.size.min(1 << 20)).ok()?];
+    read_at(file, names.at, &mut text)?;
+    let named = found.into_iter().map(|(start, section)| {
+        let name = text.get(start..).unwrap_or_default();
+        let name = name.split(|&b| b == 0).next().unwrap_or_default().to_vec();
+        Section { name, ..section }
+    });
+    Some(named.collect())
+}
+
 /// The weight of an ELF file (64-bit, little-endian); nothing when it is no
 /// such file.
 pub fn weigh(path: &Path) -> Weight {
-    let read = || -> Option<Weight> {
-        let mut file = File::open(path).ok()?;
-        let mut header = [0u8; 64];
-        file.read_exact(&mut header).ok()?;
-        if &header[..4] != b"\x7fELF" || header[4] != 2 || header[5] != 1 {
-            return None;
+    let found = File::open(path).ok().and_then(|mut f| sections(&mut f));
+    let mut weight = Weight::default();
+    for section in found.unwrap_or_default() {
+        if section.name == b".debug_info" {
+            weight.debug_info += section.size;
         }
-        let at = u64_at(&header, 40)?;
-        let size = u64::from(u16_at(&header, 58)?);
-        let names = u64::from(u16_at(&header, 62)?);
-        let mut section = |n: u64| -> Option<(usize, u64, u64)> {
-            let mut entry = [0u8; 64];
-            read_at(&mut file, at.checked_add(n * size)?, &mut entry)?;
-            Some((
-                usize::try_from(u32_at(&entry, 0)?).ok()?,
-                u64_at(&entry, 24)?,
-                u64_at(&entry, 32)?,
-            ))
-        };
-        let (_, names_at, names_size) = section(names)?;
-        let sections: Vec<_> = (0..u64::from(u16_at(&header, 60)?))
-            .map_while(&mut section)
-            .collect();
-        let mut text = vec![0u8; usize::try_from(names_size.min(1 << 20)).ok()?];
-        read_at(&mut file, names_at, &mut text)?;
-        let mut weight = Weight::default();
-        for (name, _, size) in sections {
-            let name = text.get(name..).unwrap_or_default();
-            let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())];
-            if name == b".debug_info" {
-                weight.debug_info += size;
-            }
-            if name.starts_with(b".debug_") {
-                weight.debug += size;
-            }
-            if name == b".symtab" || name == b".strtab" {
-                weight.symbols += size;
-            }
+        if section.name.starts_with(b".debug_") {
+            weight.debug += section.size;
         }
-        Some(weight)
-    };
-    read().unwrap_or_default()
+        if section.name == b".symtab" || section.name == b".strtab" {
+            weight.symbols += section.size;
+        }
+    }
+    weight
+}
+
+/// What a copy leaves out it leaves out in whole blocks of this size: a
+/// multiple of a file system's own, so that the copy can share the rest of
+/// the file's blocks.
+const BLOCK: u64 = 1 << 20;
+/// How much is copied between two questions whether to go on.
+const STEP: u64 = 64 * BLOCK;
+
+/// Copies the ELF file `from` to `to` without its debug information
+/// (mitcad#7765): everything else at its own place, the debug sections as
+/// holes and their headers cleared, which a reader of the file takes for
+/// unused ones. The system copies the ranges itself (`io::copy` between two
+/// files): where the file system shares blocks, nothing is read or written,
+/// and on a file server nothing comes over the network. Err when `go_on` says
+/// no.
+pub fn copy_without_debug(from: &Path, to: &Path, go_on: impl Fn() -> bool) -> io::Result<()> {
+    let mut source = File::open(from)?;
+    let len = source.metadata()?.len();
+    let mut debug: Vec<Section> = sections(&mut source)
+        .ok_or_else(|| io::Error::other("its sections cannot be read"))?
+        .into_iter()
+        .filter(Section::is_debug)
+        .filter(|s| s.at.checked_add(s.size).is_some_and(|end| end <= len))
+        .collect();
+    debug.sort_by_key(|section| section.at);
+    // The ranges to copy: between the whole blocks inside a debug section.
+    let mut kept = Vec::new();
+    let mut at = 0;
+    for section in &debug {
+        let start = section.at.next_multiple_of(BLOCK);
+        let end = (section.at + section.size) / BLOCK * BLOCK;
+        if start < end {
+            kept.push((at, start));
+            at = end;
+        }
+    }
+    kept.push((at, len));
+    // In their order, and nothing before them: a file system that shares
+    // blocks takes their size from the first.
+    let mut copy = File::create(to)?;
+    for (start, end) in kept {
+        let mut at = start;
+        while at < end {
+            if !go_on() {
+                return Err(io::Error::other("stopped before its end"));
+            }
+            let step = STEP.min(end - at);
+            source.seek(SeekFrom::Start(at))?;
+            copy.seek(SeekFrom::Start(at))?;
+            if io::copy(&mut (&source).take(step), &mut copy)? != step {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            at += step;
+        }
+    }
+    copy.set_len(len)?;
+    for section in &debug {
+        copy.seek(SeekFrom::Start(section.header))?;
+        copy.write_all(&[0; SECTION_HEADER])?;
+    }
+    Ok(())
 }
 
 /// A file of the crashed process, by its path without links.
@@ -266,6 +368,47 @@ pub(crate) mod tests {
         fs::write(&file, "#!/bin/sh\n").unwrap();
         assert_eq!(weigh(&file), Weight::default());
         assert_eq!(weigh(&dir.join("none")), Weight::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// gdb reads the symbols and the unwind tables of the copy as the
+    /// file's own, and no debug information.
+    #[test]
+    fn a_copy_leaves_out_the_debug_information_alone() {
+        let dir = dir("copy");
+        let (file, copy) = (dir.join("library"), dir.join("copy"));
+        let sizes = [
+            (".text", 3 * MIB / 2),
+            (".debug_info", 3 * MIB),
+            (".debug_line", 2 * MIB + 7),
+            (".strtab", MIB + 5),
+        ];
+        // Each section's bytes behind the table, one value a section.
+        let mut bytes = elf(&sizes);
+        let table = u64_at(&bytes, 40).unwrap() as usize;
+        let mut places = Vec::new();
+        for (n, (_, size)) in sizes.iter().enumerate() {
+            let at = bytes.len();
+            let header = table + (n + 2) * SECTION_HEADER;
+            bytes[header + 24..header + 32].copy_from_slice(&(at as u64).to_le_bytes());
+            bytes.resize(at + *size as usize, n as u8 + 1);
+            places.push(at..bytes.len());
+        }
+        fs::write(&file, &bytes).unwrap();
+        copy_without_debug(&file, &copy, || true).unwrap();
+        let copied = fs::read(&copy).unwrap();
+        assert_eq!(copied.len(), bytes.len());
+        for kept in [&places[0], &places[3]] {
+            assert!(copied[kept.clone()] == bytes[kept.clone()], "{kept:?}");
+        }
+        // The whole blocks inside the two debug sections are left out.
+        let left = copied[places[1].start..places[2].end].iter();
+        assert!(left.filter(|&&b| b == 0).count() as u64 >= 3 * MIB);
+        let weight = weigh(&copy);
+        assert_eq!((weight.debug, weight.symbols), (0, MIB + 5));
+        assert!(fs::read(&file).unwrap() == bytes);
+        // The test that crashed ends: so does its copy.
+        assert!(copy_without_debug(&file, &copy, || false).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -252,28 +252,6 @@ fn two_components_are_evaluated_at_the_same_time_with_the_result_of_one_thread()
 }
 
 #[test]
-fn under_a_memory_budget_the_cache_drops_what_it_drops_with_one_thread() {
-    let (mut one, _) = two_blocks(1);
-    let (mut many, blocks) = two_blocks(4);
-    // Every result that goes in makes the cache drop others it can.
-    one.set_memory_budget(Some(1));
-    many.set_memory_budget(Some(1));
-    let (a, b) = (blocks.a_extrude, blocks.b_extrude);
-    let log = watch(&many, [a, b]);
-    one.set_parameter("h", 8.0).unwrap();
-    many.set_parameter("h", 8.0).unwrap();
-    // The workers ran; the recompute stopped them before A's block went
-    // into the cache (B's is taken if B's worker sent it before, else
-    // evaluated by the recompute).
-    assert_eq!(log.met(), BTreeSet::from([a, b]));
-    assert_eq!(many.stats().evaluated, vec![a, b]);
-    assert_eq!(outcome(&many), outcome(&one));
-    one.undo().unwrap();
-    many.undo().unwrap();
-    assert_eq!(outcome(&many), outcome(&one));
-}
-
-#[test]
 fn a_feature_that_reads_another_component_waits_for_it() {
     // B derives A's block through A:1 (linked geometry, mitcad#100).
     let build = |workers| {

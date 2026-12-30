@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Gridfinity Lidded Bin sent to the slicer (mitcad#7933), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake): a 2x1x6 placed turned on its side in the design and shown For Printing, the component picked and sent whole, laid on the bed by the bin's print orientation. gridfinity-lidded-bin-3mf.py reads the file: one object of two parts, the bin standing on its feet and the lid upright on it, in their places."},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Lidded", "parameters": {"Width": "2", "Depth": "1", "Height": "6", "Shown": "'printing'"},
+   "transform": {"translation": [300, 40, 10], "rotation": {"axis": [1, 0, 0], "angle": "90 deg"}}},
+  {"cmd": "export", "path": "../../gridfinity-lidded-bin.3mf", "on_bed": true, "whole": ["Lidded:1"]}
+]

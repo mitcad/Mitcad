@@ -204,4 +204,109 @@ double widestPlace(double height, const FieldRoom& room) {
 
 int grownFieldLimit(int viewWidth, int widest) { return std::min(std::max(viewWidth / 3, kFieldGrowth), widest); }
 
+std::array<QLineF, 4> sourceStrokes(const QPointF& at) {
+  return {QLineF(at.x() - kSourceArm, at.y(), at.x() - kSourceGap, at.y()),
+          QLineF(at.x() + kSourceGap, at.y(), at.x() + kSourceArm, at.y()),
+          QLineF(at.x(), at.y() - kSourceArm, at.x(), at.y() - kSourceGap),
+          QLineF(at.x(), at.y() + kSourceGap, at.x(), at.y() + kSourceArm)};
+}
+
+PreviewInk sourceInk(const AlignmentCues& cues) {
+  PreviewInk ink;
+  for (const QPointF& at : cues.sources) {
+    ink.points.emplace_back(at.x() - kSourceArm, at.y() - kSourceArm, 2.0 * kSourceArm, 2.0 * kSourceArm);
+  }
+  return ink;
+}
+
+PreviewInk cueInk(const AlignmentCues& cues) {
+  PreviewInk ink = sourceInk(cues);
+  for (const QList<QPointF>& guide : cues.guides) {
+    for (qsizetype i = 1; i < guide.size(); ++i) {
+      ink.segments.emplace_back(guide.at(i - 1), guide.at(i));
+    }
+  }
+  return ink;
+}
+
+namespace {
+
+bool crossesPadded(const QRectF& rect, const PreviewInk& ink, double padding) {
+  return crossesInk(rect.adjusted(-padding, -padding, padding, padding), ink);
+}
+
+PreviewInk joined(PreviewInk ink, const PreviewInk& more) {
+  ink.segments.insert(ink.segments.end(), more.segments.begin(), more.segments.end());
+  ink.points.insert(ink.points.end(), more.points.begin(), more.points.end());
+  return ink;
+}
+
+// Where a widget goes: its corner on a whole pixel.
+QRectF onPixels(const QRectF& rect) {
+  return QRectF(QPointF(std::round(rect.left()), std::round(rect.top())), rect.size());
+}
+
+} // namespace
+
+QRectF clearOfInkAndCues(const QRectF& shown, const QPointF& outward, const PreviewInk& preview,
+                         const AlignmentCues& cues, double padding, double limit) {
+  if (!cues.empty()) {
+    for (const PreviewInk& kept : {cueInk(cues), sourceInk(cues)}) {
+      const PreviewInk ink = joined(preview, kept);
+      const QRectF clear = clearOfInk(shown, outward, ink, padding, limit);
+      if (!crossesPadded(clear, ink, padding)) {
+        return clear;
+      }
+    }
+  }
+  return clearOfInk(shown, outward, preview, padding, limit);
+}
+
+QRectF recheckedOffCues(const QRectF& onValue, const QRectF& placed, const QPointF& away, const FieldRoom& room,
+                        const PlaceTaken& taken, const PreviewInk& preview, const AlignmentCues& cues,
+                        double limit) {
+  // A place found clear with the whole padding lost up to a pixel of it
+  // when it was put on whole pixels: still clear.
+  constexpr double kLeastPadding = kFieldInkPadding - 1.0;
+  const PreviewInk all = cueInk(cues);
+  if (!crossesPadded(placed, all, kLeastPadding)) {
+    return placed;
+  }
+  const PreviewInk sources = sourceInk(cues);
+  const bool overSource = crossesPadded(placed, sources, kLeastPadding);
+  const bool overPreview = crossesPadded(placed, preview, kLeastPadding);
+  const double moved = QLineF(onValue.center(), placed.center()).length();
+  const auto search = [&](const PreviewInk& kept, bool offPreview) -> std::optional<QRectF> {
+    const auto from = [&](const QRectF& row) {
+      return nearestPlace(row, away, room, [&](const QRectF& place) {
+        const QRectF at = onPixels(place);
+        return QLineF(row.center(), at.center()).length() > limit || (taken && taken(at)) ||
+               crossesPadded(at, kept, kFieldInkPadding) ||
+               (offPreview && crossesPadded(at, preview, kFieldInkPadding));
+      });
+    };
+    std::optional<QRectF> found = from(onValue);
+    if (!found && moved > limit + 1.0) {
+      found = from(placed);
+    }
+    return found;
+  };
+  // Off the preview first, as before the cues; over it only where the field
+  // is over it already.
+  for (const bool offPreview : {true, false}) {
+    if (!offPreview && !overPreview) {
+      break;
+    }
+    if (const auto found = search(all, offPreview)) {
+      return onPixels(*found);
+    }
+    if (overSource) {
+      if (const auto found = search(sources, offPreview)) {
+        return onPixels(*found);
+      }
+    }
+  }
+  return placed;
+}
+
 } // namespace mitcad::sketch

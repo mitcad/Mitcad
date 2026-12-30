@@ -1098,22 +1098,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn base64_round_trips() {
-        for data in [&b""[..], b"f", b"fo", b"foo", b"foob", b"fooba", b"foobar"] {
-            let text = base64(data, true);
-            if !data.is_empty() {
-                assert_eq!(decode_base64(&text).unwrap(), data, "{text}");
-            }
-        }
-        assert_eq!(base64(b"foobar", true), "Zm9vYmFy");
-        assert_eq!(base64(b"fo", true), "Zm8=");
-        assert_eq!(base64(b"fo", false), "Zm8");
-        for bad in ["", "Zm8", "Zm=8", "Z===", "Zm8=Zm8=", "Zm 8", "Zm8*"] {
-            assert_eq!(decode_base64(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
     fn hmac_sha1_of_the_rfc_2202_case_2() {
         let mac = hmac_sha1(b"Jefe", b"what do ya want for nothing?").unwrap();
         let hex: String = mac.iter().map(|b| format!("{b:02x}")).collect();

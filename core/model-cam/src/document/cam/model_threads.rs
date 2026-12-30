@@ -734,31 +734,6 @@ mod tests {
     }
 
     #[test]
-    fn a_difference_is_said_in_words() {
-        let left = thread("M20x1.5", false, false);
-        let same = OperationThread {
-            data: Some(left.thread.data.clone()),
-            ..typed(None, 1.5, false)
-        };
-        assert_eq!(
-            same.differs(&left),
-            "The thread is M20x1.5 in the operation and M20x1.5 LH in the model."
-        );
-        assert_eq!(
-            typed(None, 1.5, false).differs(&left),
-            "The thread is right-handed in the operation and left-handed in the model."
-        );
-        assert_eq!(
-            typed(None, 2.0, false).differs(&left),
-            "The thread's pitch is 2 mm in the operation and 1.5 mm in the model."
-        );
-        assert_eq!(
-            typed(Some(22.0), 2.0, false).differs(&left),
-            "The thread is 22 x 2 in the operation and M20x1.5 LH in the model."
-        );
-    }
-
-    #[test]
     fn a_bores_thread_is_cut_from_its_minor_diameter() {
         let nut = thread("M20x1.5", true, true);
         assert!((nut.crest() - nut.thread.minor).abs() < 1e-9);

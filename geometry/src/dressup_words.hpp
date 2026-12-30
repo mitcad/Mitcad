@@ -141,4 +141,13 @@ private:
 std::string refuse_unclean_fillet_result(const Shape& given, const std::vector<FilletSet>& sets,
                                          const Shape& result);
 
+// A fillet's or chamfer's `result` of the sets on `given` that runs out
+// before a slight ridge it ends at (dressup.cpp's short_of_ridge,
+// mitcad#7037): throws the failure in words (std::runtime_error, "fillet
+// failed; " or "chamfer failed; " and the placed error), returns otherwise.
+// The fillet and the chamfer check their results with them; for the tests of
+// those words too, whatever the geometry kernel builds (mitcad#7736).
+void refuse_fillet_short_of_ridge(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result);
+void refuse_chamfer_short_of_ridge(const Shape& given, const std::vector<ChamferSet>& sets, const Shape& result);
+
 } // namespace mitcad::geometry::detail

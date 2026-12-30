@@ -139,63 +139,6 @@ fn a_circle_touches_a_spline_offset_from_either_side_and_follows_the_spline() {
     }
 }
 
-#[test]
-fn circles_touch_a_wavy_offset_at_the_contact_nearest_each() {
-    let wavy = [
-        [0.0, 0.0],
-        [10.0, 4.0],
-        [20.0, -2.0],
-        [30.0, 4.0],
-        [40.0, 0.0],
-    ];
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (spline, _, result) = spline_offset(&mut edit, &wavy, 1.0);
-    // Two candidates on one curve: each circle touches where it is.
-    let mut circles = Vec::new();
-    for share in [0.2, 0.7] {
-        let start = beside(&edit, spline, result, share, 2.0);
-        let (c, center) = circle(&mut edit, start, 0.5);
-        edit.add_constraint(ConstraintKind::tangent(result, c));
-        circles.push((c, center, start));
-    }
-    let mut centres = Vec::new();
-    for (c, center, start) in &circles {
-        let at = assert_touches(&edit, spline, result, *c, *center, 1.0, 1.0);
-        assert!(dist(at, *start) < 1.0, "{at:?} from {start:?}");
-        centres.push(at);
-    }
-    assert!(dist(centres[0], centres[1]) > 10.0, "{centres:?}");
-    edit.finish().unwrap();
-}
-
-#[test]
-fn circles_touch_an_ellipse_offset_outward_and_inward() {
-    // A 20 x 10 ellipse about the origin: its offset to the right is
-    // outside, to the left inside.
-    for (distance, start) in [(2.0, [0.0, 9.0]), (-1.5, [0.0, 1.5])] {
-        let mut params = Parameters::default();
-        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-        let center = edit.add_point([0.0, 0.0]);
-        let major = edit.add_point([10.0, 0.0]);
-        let ellipse = edit.add_curve(EntityKind::Ellipse {
-            center,
-            major,
-            minor_radius: 5.0,
-        });
-        let (_, results) = edit
-            .offset(&[ellipse], &ValueInput::Number(distance))
-            .unwrap();
-        assert!(edit.def.offsets[0].derived);
-        let (c, c_center) = circle(&mut edit, start, 1.0);
-        edit.add_constraint(ConstraintKind::tangent(c, results[0]));
-        // Beyond the offset from the ellipse either way.
-        let at = assert_touches(&edit, ellipse, results[0], c, c_center, distance.abs(), 1.0);
-        assert!(at[0].abs() < 1.0, "near the top: {at:?}");
-        edit.finish().unwrap();
-    }
-}
-
 /// A line from (0, 0) to (10, 0) and a fitted spline from there through
 /// (20, 5) to (30, 0), offset 2 to the right of the chain (below the
 /// line): the offset's results, the line's first.

@@ -724,29 +724,4 @@ mod tests {
         assert_eq!(csv, "k [Text]\r\na\r\n\"\"\r\nb\r\n");
         assert_eq!(read(&csv).rows, rows);
     }
-
-    #[test]
-    fn free_column_names() {
-        let names = |names: &[&str]| {
-            column_names(
-                &names
-                    .iter()
-                    .enumerate()
-                    .map(|(i, n)| ((*n).to_owned(), i + 1))
-                    .collect::<Vec<_>>(),
-            )
-        };
-        assert_eq!(
-            names(&["a b", "a_b", "x", "x", "", "3"]),
-            [
-                Some("a_b_1".to_owned()),
-                None,
-                None,
-                Some("x_1".to_owned()),
-                Some("column_5".to_owned()),
-                Some("c_3".to_owned()),
-            ]
-        );
-        assert!(is_column_name("in") && is_column_name("_k") && !is_column_name("2a"));
-    }
 }

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 # glTF export and import through the real UI (mitcad#1826), the shared
-# input script of tools/ui-gltf-test.sh (Linux),
-# tools/ui-windows-gltf-test.ps1 and tools/ui-macos-gltf-test.sh, on
-# tools/ui-scripts/gltf.json saved as robot.mitcad (Bar and Tile, two
-# components, one body red, one textured):
+# input script of tools/ui-windows-gltf-test.ps1 and
+# tools/ui-macos-gltf-test.sh, on tools/ui-scripts/gltf.json saved as
+# robot.mitcad (Bar and Tile, two components, one body red, one textured):
 #   1. File > Export to robot.glb: the extension chooses glTF binary, the
 #      two bodies (24 triangles) in one file;
 #   2. File > Export to robot.gltf: glTF, its buffer and texture image

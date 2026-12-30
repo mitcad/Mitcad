@@ -26,7 +26,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-surface-extrude-as-drawn.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-surface-extrude-as-drawn.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE="$WORK/as-drawn.mitcad"
 SAVED="$WORK/as-drawn-saved.mitcad"

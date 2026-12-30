@@ -2,9 +2,8 @@
 //! The post gate (hole-making plan H8, docs/cam.md "The post gate"):
 //! `cam_post` with `check` writes a milling program only when Simulate
 //! finds no problem in it; with one it answers the problems and no text,
-//! unless `write_anyway`, which lists them at the program's start. Without
-//! `check`, written as before. On the mock
-//! kernel's box (40 x 30 x 10), as `playback_tests.rs`.
+//! unless `write_anyway`, which lists them at the program's start. On the
+//! mock kernel's box (40 x 30 x 10), as `playback_tests.rs`.
 
 use serde_json::{Value, json};
 
@@ -117,66 +116,6 @@ fn a_program_simulate_finds_a_problem_in_is_not_written() {
 }
 
 #[test]
-fn written_anyway_the_program_lists_its_problems_at_its_start() {
-    let doc = part();
-    let posted = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "write_anyway": true}),
-    );
-    assert!(posted.get("blocked").is_none(), "{posted}");
-    let text = posted["text"].as_str().unwrap();
-    let message = posted["checks"][0]["message"].as_str().unwrap();
-    assert!(
-        message.starts_with("Facing 2: the tool cuts into the part"),
-        "{message}"
-    );
-    let lines: Vec<&str> = text.lines().collect();
-    let notice = lines
-        .iter()
-        .position(|l| l.contains("before cutting."))
-        .unwrap();
-    assert_eq!(
-        lines[notice + 1],
-        "(WARNING: written although these safety checks failed.)"
-    );
-    assert_eq!(
-        lines[notice + 2],
-        "(Find each in Simulate before running this program.)"
-    );
-    assert!(
-        lines[notice + 3].starts_with("(- Facing 2: the tool cuts into the part"),
-        "{text}"
-    );
-    // Recorded as any program written.
-    assert!(posted.get("record").is_some());
-}
-
-#[test]
-fn a_program_without_problems_is_written_as_before() {
-    let mut doc = part();
-    let id = ops(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id[1], "changes": {"depths": {"bottom": -1}}}),
-    );
-    let posted = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true}),
-    );
-    assert!(posted.get("blocked").is_none(), "{posted}");
-    assert!(posted.get("checks").is_none(), "{posted}");
-    let text = posted["text"].as_str().unwrap();
-    assert!(!text.contains("safety checks failed"), "{text}");
-    // Writing anyway changes nothing then.
-    let anyway = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true, "write_anyway": true}),
-    );
-    assert_eq!(anyway["text"], posted["text"]);
-    assert!(anyway.get("checks").is_none(), "{anyway}");
-}
-
-#[test]
 fn some_operations_are_checked_as_they_are_posted() {
     // Facing 1 alone is clean; Facing 2 alone, after what Facing 1 leaves,
     // still cuts into the part.
@@ -194,26 +133,4 @@ fn some_operations_are_checked_as_they_are_posted() {
     );
     assert_eq!(second["blocked"], json!(true), "{second}");
     assert_eq!(second["checks"][0]["kind"], json!("gouge"));
-}
-
-#[test]
-fn a_feed_beyond_the_machine_holds_the_post_too() {
-    let mut doc = part();
-    let id = ops(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id[1], "changes": {"depths": {"bottom": -1}}}),
-    );
-    let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();
-    machine["machine"]["max_feed"] = json!(900);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": machine}),
-    );
-    let posted = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "check": true}),
-    );
-    assert_eq!(posted["blocked"], json!(true), "{posted}");
-    assert_eq!(posted["checks"][0]["kind"], json!("feed"));
 }

@@ -1046,6 +1046,9 @@ fn new_annotation(
     }
     annotation.reverse_a = c.reverse_a.unwrap_or(false);
     annotation.reverse_b = c.reverse_b.unwrap_or(false);
+    // An outline around its value (mitcad#7749); its check refuses one on
+    // what is no dimension.
+    annotation.inspection_outline = c.inspection_outline;
     // A note's text and style, a balloon's number (mitcad#5682); the
     // balloon's next number when none is given is the command's to set.
     if drawn_leader(kind) {
@@ -1422,6 +1425,7 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
         && c.text.is_none()
         && c.style.is_none()
         && !c.sets_sector()
+        && c.inspection_outline.is_none()
         && !c.center_text;
     // Re-attached to other drawn picks: of the same kind.
     if let Some(inputs) = &c.picks {
@@ -1509,6 +1513,11 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
             ));
         }
         annotation.arrows = arrows;
+    }
+    // An outline around its value (mitcad#7749); its check refuses one on
+    // what is no dimension.
+    if let Some(on) = c.inspection_outline {
+        annotation.inspection_outline = on;
     }
     if c.sets_sector() {
         if kind != AnnotationType::Angle {

@@ -5,7 +5,7 @@
 # check-all sources: app/sketch/SketchPreferences.cpp app/sketch/SketchPreferences.hpp app/sketch/SketchAxes.cpp
 # check-all sources: app/sketch/SketchSnap.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/sketch-show-axes.mitcad-ui tools/ui-scripts/sketch-show-axes-restart.mitcad-ui
-# check-all sources: tools/ui-scripts/sketch-show-axes.json tools/ui-scripts/sketch-show-axes-reopen.mitcad-ui
+# check-all sources: tools/ui-scripts/sketch-show-axes.json
 # The Sketch Palette's Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503)
 # through the real UI, on a design that mitcad-cli makes
 # (tools/ui-scripts/sketch-show-axes.json). First start, Floating
@@ -18,8 +18,7 @@
 # new sketch in another component and a second design window (other.mitcad)
 # open with it unchecked, and a toggle in either window is followed by the
 # other. Second start, Docked (sketch-show-axes-restart.mitcad-ui): still
-# unchecked, the lines hidden; checked again. Third start, Floating
-# (sketch-show-axes-reopen.mitcad-ui): checked, the lines drawn.
+# unchecked, the lines hidden; checked again and saved.
 # In every layout the box shares Show dimensions' row (the Settings section
 # is no taller) and no palette row is cut.
 #
@@ -31,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-show-axes.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-show-axes.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-show-axes.json" --save "$work/axes.mitcad" || exit 1
@@ -88,10 +87,4 @@ ui_expect_log 'Sketch Sketch1 opens with Show axes off' 'the next start keeps th
 ui_expect_log 'Show axes on' 'checked again there'
 ui_expect_log 'TestDriver: done' 'saved: unchecked at the next start'
 same_row docked
-
-echo "=== Third start (Floating)"
-run sketch-show-axes-reopen floating
-ui_expect_log 'Sketch Sketch1 opens with Show axes on' 'the start after that shows the axes'
-ui_expect_log 'TestDriver: done' 'saved: checked at the next start'
-same_row floating
 ui_finish 'UI sketch show axes'

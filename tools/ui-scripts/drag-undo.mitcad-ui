@@ -14,8 +14,9 @@
 #   3. Undo and Redo, also with nothing else to undo, go through two drags
 #      and an edit after them in order; the drags change no design.
 #   4. In Play, Undo takes a drag back and not the edit before it.
-# Run by tools/ui-drag-warning-test.sh, ui-windows-drag-undo-test.ps1 and
-# ui-macos-drag-undo-test.sh.
+#   5. A second design in a tab of its own (mitcad#7615): drags, Undo and
+#      Redo in either design leave the other's as they are.
+# Run by tools/ui-drag-warning-test.sh.
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990
@@ -166,4 +167,113 @@ capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
 expect-near ${x} ${x2} 1e-9 1e-6
 expect-command-enabled edit.undo false
 expect-undo-depth ${start} 1
+
+# 5. Two designs. In this one a drag to take back and one to make again.
+mark
+command assemble.mode_full
+wait-log '^Mode: Full ' 10
+wait-idle
+capture-document-window first
+mark
+key ctrl+z
+wait-log '^Undo: ' 30
+wait-idle
+expect-no-log '^Undo: Pose '
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x1} 1e-9 1e-6
+# The second design has none of them.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Document window active: ' 30
+wait-idle
+expect-document-windows 2
+capture-document-window second
+expect-command-enabled edit.undo false
+expect-command-enabled edit.redo false
+mark
+model-command '{"cmd": "activate_component", "component": "Root"}'
+model-command '{"cmd": "create_component", "name": "Other"}'
+model-command '{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 6, "height": 4, "operation": "new_body"}}'
+model-command '{"cmd": "activate_component", "component": "Root"}'
+wait-idle
+command view.fit
+wait-idle
+wait-log '^Body F1[.]b0 in O2 at ' 20
+focus-widget modelView
+capture-undo-depth other
+capture-model-number y0 '{"query":"components"}' occurrences.name=Other:1.world.0.3
+mark
+drag-from '^Body F1[.]b0 in O2 at ' 40 0
+wait-log '^Posed Other:1 by \(' 30
+wait-idle
+capture-model-number y1 '{"query":"components"}' occurrences.name=Other:1.world.0.3
+expect-less ${y0} ${y1}
+mark
+drag-from '^Body F1[.]b0 in O2 at ' 30 0
+wait-log '^Posed Other:1 by \(' 30
+wait-idle
+capture-model-number y2 '{"query":"components"}' occurrences.name=Other:1.world.0.3
+expect-less ${y1} ${y2}
+mark
+key ctrl+z
+wait-log '^Undo: Pose Other:1$' 30
+wait-idle
+# The first: its component, Redo and Undo as they were; then a new drag.
+focus-document-window first
+wait-idle
+focus-widget modelView
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x1} 1e-9 1e-6
+expect-command-enabled edit.undo true
+expect-command-enabled edit.redo true
+mark
+key ctrl+y
+wait-log '^Redo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x2} 1e-9 1e-6
+mark
+drag-from '^Body F3[.]b0 in O3 at ' -30 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+# The second: that drag dropped no Redo here, and Undo ends at its own.
+focus-document-window second
+wait-idle
+focus-widget modelView
+capture-model-number y '{"query":"components"}' occurrences.name=Other:1.world.0.3
+expect-near ${y} ${y1} 1e-9 1e-6
+mark
+key ctrl+y
+wait-log '^Redo: Pose Other:1$' 30
+wait-idle
+capture-model-number y '{"query":"components"}' occurrences.name=Other:1.world.0.3
+expect-near ${y} ${y2} 1e-9 1e-6
+expect-command-enabled edit.redo false
+mark
+key ctrl+z
+wait-log '^Undo: Pose Other:1$' 30
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Pose Other:1$' 30
+wait-idle
+capture-model-number y '{"query":"components"}' occurrences.name=Other:1.world.0.3
+expect-near ${y} ${y0} 1e-9 1e-6
+expect-undo-depth ${other} 0
+# The first again: its last drag is still there to take back.
+focus-document-window first
+wait-idle
+focus-widget modelView
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x2} 1e-9 1e-6
+expect-undo-depth ${start} 0
 expect-never 'TestDriver: FAIL'

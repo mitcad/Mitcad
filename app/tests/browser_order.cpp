@@ -110,6 +110,19 @@ void folderCommandTests() {
   CHECK(commands.size() == 1);
   CHECK(commands.at(0).toObject().value(QStringLiteral("uid")).toString() == QStringLiteral("F2.b0"));
   CHECK(commands.at(0).toObject().value(QStringLiteral("cmd")).toString() == QStringLiteral("set_body_folder"));
+
+  // Sketches and construction geometry (mitcad#7754), each by its command.
+  const QHash<QString, QString> features{{QStringLiteral("F1"), QStringLiteral("Wing")},
+                                         {QStringLiteral("F2"), QString()}};
+  commands = browser_order::featureFolderCommands(true, features, {QStringLiteral("F1"), QStringLiteral("F2")},
+                                                  QStringLiteral("Wing"));
+  CHECK(commands == QJsonArray({QJsonObject({{QStringLiteral("cmd"), QStringLiteral("set_sketch_folder")},
+                                             {QStringLiteral("uid"), QStringLiteral("F2")},
+                                             {QStringLiteral("folder"), QStringLiteral("Wing")}})}));
+  commands = browser_order::featureFolderCommands(false, features, {QStringLiteral("F1"), QStringLiteral("F2")},
+                                                  QString());
+  CHECK(commands == QJsonArray({QJsonObject({{QStringLiteral("cmd"), QStringLiteral("set_construction_folder")},
+                                             {QStringLiteral("uid"), QStringLiteral("F1")}})}));
 }
 
 BrowserNode row(BrowserNode::Type type, const QString& uid, const QString& occurrence, const QString& component,
@@ -169,6 +182,41 @@ void dropTests() {
       row(Type::BodyFolder, QStringLiteral("Glass"), QStringLiteral("O1"), QStringLiteral("C1"));
   CHECK(!BrowserPanel::dropFor({pane}, railGlass, 0.1, &place));
   CHECK(!BrowserPanel::dropFor({}, glass, 0.1, &place));
+
+  // Sketches and construction geometry (mitcad#7754): into a folder of
+  // their own Sketches or Construction folder, out of it onto that folder;
+  // not into the other's, another component's, the Bodies folder's, nor
+  // rows of both kinds; not a row in a construction set or a joint origin.
+  const BrowserNode outline = row(Type::Sketch, QStringLiteral("F5"), QString(), QStringLiteral("C0"));
+  const BrowserNode airfoil = row(Type::Sketch, QStringLiteral("F6"), QString(), QStringLiteral("C0"),
+                                  QStringLiteral("Wing"));
+  const BrowserNode rib = row(Type::Datum, QStringLiteral("F7"), QString(), QStringLiteral("C0"));
+  const BrowserNode spar = row(Type::Datum, QStringLiteral("F8"), QString(), QStringLiteral("C0"),
+                               QStringLiteral("Wing"));
+  const BrowserNode sketches = row(Type::Sketches, QString(), QString(), QStringLiteral("C0"));
+  const BrowserNode construction = row(Type::Construction, QString(), QString(), QStringLiteral("C0"));
+  const BrowserNode wing = row(Type::SketchFolder, QStringLiteral("Wing"), QString(), QStringLiteral("C0"));
+  const BrowserNode wingPlanes =
+      row(Type::ConstructionFolder, QStringLiteral("Wing"), QString(), QStringLiteral("C0"));
+  const BrowserNode railWing =
+      row(Type::SketchFolder, QStringLiteral("Wing"), QStringLiteral("O1"), QStringLiteral("C1"));
+  CHECK(BrowserPanel::dropFor({outline, airfoil}, wing, 0.9, &place) && place == BrowserDrop::Onto);
+  CHECK(!BrowserPanel::dropFor({airfoil}, wing, 0.1, &place));
+  CHECK(BrowserPanel::dropFor({outline, airfoil}, sketches, 0.1, &place) && place == BrowserDrop::Onto);
+  CHECK(!BrowserPanel::dropFor({outline}, sketches, 0.1, &place));
+  CHECK(BrowserPanel::dropFor({rib}, wingPlanes, 0.1, &place));
+  CHECK(BrowserPanel::dropFor({spar}, construction, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({outline}, wingPlanes, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({airfoil}, construction, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({outline}, railWing, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({outline}, glass, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({outline, rib}, wing, 0.1, &place));
+  BrowserNode held = outline;
+  held.constructionSet = QStringLiteral("Guides");
+  CHECK(!BrowserPanel::dropFor({held}, wing, 0.1, &place));
+  BrowserNode looseOrigin = rib;
+  looseOrigin.featureType = QStringLiteral("joint_origin");
+  CHECK(!BrowserPanel::dropFor({looseOrigin}, wingPlanes, 0.1, &place));
 
   // A lathe setup's block of manual G-code (mitcad#2532): within its own
   // setup, below the setup's row, before or after an operation or another

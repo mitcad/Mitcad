@@ -20,9 +20,7 @@
 #      and the rows as at the start.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
-# Run by tools/ui-browser-control-places-test.sh (Linux),
-# tools/ui-windows-browser-control-places-test.ps1 (Windows) and
-# tools/ui-macos-browser-control-places-test.sh (macOS); the Docked layout's
+# Run by tools/ui-browser-control-places-test.sh (Linux); the Docked layout's
 # steps are browser-control-places-docked.mitcad-ui.
 expect-ever 'View area'
 wait-idle

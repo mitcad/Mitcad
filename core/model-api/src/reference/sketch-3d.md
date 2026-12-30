@@ -47,8 +47,8 @@ the last solve left them and where the next one starts:
   added or pasted on a face) stores the face's frame in the support,
   `"support": {"face": …, "body": …, "placed": {…}}`, in the same undo
   step, and later evaluations carry it onto the face as a planar face
-  sketch's plane is carried ([A face sketch keeps its place when the face
-  tilts](core.md#a-face-sketch-keeps-its-place-when-the-face-tilts)), so
+  sketch's plane is carried ([A face sketch on a tilted
+  face](core.md#a-face-sketch-on-a-tilted-face)), so
   its points and curves stay on the same side of a face whose tilt changes
   side. The frame stored is the support's, before the 3D sketch's own
   frame and its placement on the support, which apply on the carried
@@ -95,7 +95,7 @@ the last solve left them and where the next one starts:
   "originals": ["c1"], "copies": [...]}`), left out when there are none.
 - `texts`: the sketch's texts ([Shapes on a frame plane](#shapes-on-a-frame-plane)).
 - `planar`: what a sketch converted from a planar one keeps in the plane
-  ([Turning a planar sketch into a 3D sketch](#turning-a-planar-sketch-into-a-3d-sketch)).
+  ([Planar sketch to 3D sketch](#planar-sketch-to-3d-sketch)).
 
 #### Parameters, history and files of a 3D sketch
 
@@ -420,17 +420,15 @@ evaluates it again, and the features that take it with it.
 
 Tests: `core/model/src/features/intersection_curve.rs` (joining and
 measuring), `core/model-tests/features-curves/src/intersection_curve_tests.rs`
-(the mock kernel: the curve of an arc on XZ and a line on XY, a circle
-swept along it following a dimension of each sketch, construction along
-it, projection, the refusals; a rib and a web grown from it following it,
-a curve off any plane refused, construction along a 1 m curve of a line
-and an arc within 1e-6 mm, a construction point and a section in another
-component through Motor:1; the preview's `curve`, added and edited, as
-`feature_curves` gives it, none for a failure or a sweep),
+(the mock kernel: the curve of an arc on XZ and a line on XY, a circle swept
+along it following a dimension of each sketch, construction along it,
+projection, a branching crossing refused; a rib and a web grown from it
+following it, construction along a 1 m curve of a line and an arc within 1e-6
+mm, a construction point and a section in another component through Motor:1),
 `geometry/tests/test_intersection_curve.cpp` (`geometry.intersection_curve`:
 an arc and a line, two cylinders whose crossing branches),
-`tools/ui-intersection-curve-test.sh` (Project and Intersect take the
-curve, whole sketches as well).
+`tools/ui-intersection-curve-test.sh` (Project and Intersect take the curve,
+whole sketches as well).
 
 #### Two sketches' curves
 
@@ -618,21 +616,20 @@ plane. A helix of surfaces is the Helix feature's (`helix` with `surface`:
 [Surface helices](sweeps-surfaces.md#surface-helices)).
 
 Tests: `core/model/src/features/helix_curve.rs`,
-`core/model-tests/features-curves/src/curve_tools_tests.rs` (the mock
-kernel: a helix curve on a 20 mm cylindrical face, pitch 5 and 4 turns,
-on the face within 1e-6 mm and driving a Pipe, left-handed; about an axis
-with a radius, a start angle and flipped; following a cone; the refusals;
-a helix of a line a surface body; its heights, growth and flat ends
-reaching the kernel and kept; an intersection curve of that surface and a
-body one helix, a face taken by its name, saved and read back, and the
-refusals), `geometry/tests/test_curve_tools.cpp` (`geometry.curve_tools`:
-a growing helix on its cone, a line's helix the helicoid of its area, the
-helicoid and a cylinder meeting in one helix on the cylinder, a missing
-face refused; a growing helicoid's outer edge on its cone within 1e-6 mm, a
-helicoid with flat ends planar at both ends), `tools/cli/tests/curve_tools.json`
-(`cli.curve_tools`: pipes along a helix curve, along the intersection of
-the helicoid and a cylinder and along a growing helix, by their volumes;
-the helicoid's area), the UI test `tools/ui-curve-tools-test.sh`.
+`core/model-tests/features-curves/src/curve_tools_tests.rs` (the mock kernel:
+a helix curve on a 20 mm cylindrical face, pitch 5 and 4 turns, on the face
+within 1e-6 mm and driving a Pipe, left-handed; following a cone; a helix of a
+line a surface body; its heights, growth and flat ends reaching the kernel and
+kept; an intersection curve of that surface and a body one helix, a face taken
+by its name, saved and read back, and the refusals),
+`geometry/tests/test_curve_tools.cpp` (`geometry.curve_tools`: a growing helix
+on its cone, a line's helix the helicoid of its area, the helicoid and a
+cylinder meeting in one helix on the cylinder, a missing face refused; a
+growing helicoid's outer edge on its cone within 1e-6 mm, a helicoid with flat
+ends planar at both ends), `tools/cli/tests/curve_tools.json`
+(`cli.curve_tools`: pipes along a helix curve, along the intersection of the
+helicoid and a cylinder and along a growing helix, by their volumes; the
+helicoid's area), the UI test `tools/ui-curve-tools-test.sh`.
 
 ### equation_curve
 
@@ -728,16 +725,15 @@ and points along a path, Project and Intersect.
   in the Browser's Construction folder and by the `feature_curves` query,
   and its curve is made again rather than kept in the result store.
 
-Code: `core/model/src/features/equation_curve.rs`. Tests: its unit tests
-(a helix within its tolerance, points where the curve bends, a closed curve,
-a figure eight that crosses itself, refusals, renames, numbers as text),
+Code: `core/model/src/features/equation_curve.rs`. Tests: its unit tests (a
+helix within its tolerance, points where the curve bends, a closed curve, a
+figure eight that crosses itself, refusals, renames, numbers as text),
 `core/model-tests/features-curves/src/equation_curve_3222_tests.rs` (the
-spring with flat ends on its cylinder driving a Pipe and following a
-changed pitch, save and reopen, a Coordinate System's frame with a plain
-and an angle `t`, a renamed parameter and a used one not deleted,
-refusals), `cli.equation_curve` (`tools/cli/tests/equation_curve.json`: the
-spring piped with OCCT, a valid solid of its length, again at another
-pitch) and the UI test `tools/ui-equation-curve-3d-test.sh`.
+spring with flat ends on its cylinder driving a Pipe and following a changed
+pitch, a Coordinate System's frame with a plain and an angle `t`, refusals),
+`cli.equation_curve` (`tools/cli/tests/equation_curve.json`: the spring piped
+with OCCT, a valid solid of its length, again at another pitch) and the UI
+test `tools/ui-equation-curve-3d-test.sh`.
 
 #### A self-crossing equation curve as a path or a rail
 
@@ -771,15 +767,15 @@ kernel is asked; everywhere else it only warns.
   ([next](#an-equation-curve-through-a-move-or-a-projection-and-a-pipes-near-pass)),
   and so is a Composite Curve's piece that comes from one.
 
-Code: `core/model/src/features/path.rs` (`refuse_crossing`,
-`CrossingUse`), called by `sweep.rs`, `pipe.rs` and `loft.rs`
-(`resolve_rails`, the center line); `equation_curve.rs`
-(`spline_crossing`, `tolerance_of`, the warning's place). Tests: the unit
-test `the_spline_of_a_figure_eight_crosses_itself_where_its_formulas_do`
-and `core/model-tests/features-curves/src/equation_curve_crossing_3513_tests.rs`
-(the figure-eight x = 10 sin(2t), y = 10 sin(t) alone only warned, its
-place at the origin; a Pipe, a Sweep and a Loft rail along it refused in
-words with that place, no kernel call; a half circle in its place piped).
+Code: `core/model/src/features/path.rs` (`refuse_crossing`, `CrossingUse`),
+called by `sweep.rs`, `pipe.rs` and `loft.rs` (`resolve_rails`, the center
+line); `equation_curve.rs` (`spline_crossing`, `tolerance_of`, the warning's
+place). Tests: the unit test
+`the_spline_of_a_figure_eight_crosses_itself_where_its_formulas_do` and
+`core/model-tests/features-curves/src/equation_curve_crossing_3513_tests.rs`
+(the figure-eight x = 10 sin(2t), y = 10 sin(t) alone only warned, its place
+at the origin; a Pipe along it refused in words with that place, no kernel
+call; a half circle in its place piped).
 
 #### An equation curve through a Move or a projection, and a Pipe's near pass
 
@@ -828,18 +824,15 @@ words with that place, no kernel call; a half circle in its place piped).
   (`partial`) only that part counts
   ([A pipe's near pass](sweeps-surfaces.md#a-pipes-near-pass)).
 
-Code: `core/model/src/features/path.rs` (`equation_sources`,
-`EquationSource`, `refuse_crossing`), `pipe.rs` (`refuse_near_pass`),
-`equation_curve.rs` (`spline_near_pass`, `NearPass`, `spline_line`).
-Tests: the unit test
+Code: `core/model/src/features/path.rs` (`equation_sources`, `EquationSource`,
+`refuse_crossing`), `pipe.rs` (`refuse_near_pass`), `equation_curve.rs`
+(`spline_near_pass`, `NearPass`, `spline_line`). Tests: the unit test
 `a_spline_that_passes_near_itself_is_found_and_a_tight_bend_is_not` and
-`core/model-tests/features-curves/src/equation_curve_paths_3579_tests.rs`
-(a Pipe along a Move's copy of the figure-eight refused at the copy's
-crossing, and piped once the curve does not cross; a curve whose two
-passes over the origin lie 1 mm apart, projected onto XY, refused at the
-origin; the same curve under a 2 mm section refused at its two passes,
-also through a Move's copy, under a 0.5 mm section piped; no kernel call
-for a refusal). The panels: [app/COMMANDS.md](../../../../app/COMMANDS-3.md#a-3d-equation-curve-through-a-move-or-a-projection-and-a-pipe-wider-than-its-near-pass-mitcad3579).
+`core/model-tests/features-curves/src/equation_curve_paths_3579_tests.rs` (a
+Pipe along a Move's copy of the figure-eight refused at the copy's crossing,
+and piped once the curve does not cross; no kernel call for a refusal). The
+panels:
+[app/COMMANDS.md](../../../../app/COMMANDS-3.md#a-3d-equation-curve-through-a-move-or-a-projection-and-a-pipe-wider-than-its-near-pass-mitcad3579).
 
 ### curve_on_face
 
@@ -1002,8 +995,9 @@ Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceEnd`,
 (`curve_space_end`), `core/model/src/document/datums.rs`
 (`preview_curve_on_face_held`), `core/model-base/src/kernel.rs`
 (`Kernel::curve_on_face_with_ends`, `FaceCurveEnd`, `FaceCurveHold`),
-`geometry/src/curve_on_face.cpp` (`curve_on_face` with `CurveOnFaceEnd`s),
-the bridge `curve_on_face_with_ends` (`core/ffi-kernel/src/kernel/intersection_curve.rs`,
+`geometry/src/curve_on_face.cpp` (`curve_on_face` with `CurveOnFaceEnd`s), the
+bridge `curve_on_face_with_ends`
+(`core/ffi-kernel/src/kernel/intersection_curve.rs`,
 `core/cpp/bridge/intersection_curve.cpp`). Tests:
 `geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`: on a
 cylinder's side and on a freeform face a curve held at another curve's end
@@ -1012,10 +1006,9 @@ curvature, the curve through its middle point by projection; held at
 points only it is the free curve; a held point off the face and a
 direction square to it refused),
 `core/model-tests/features-curves/src/curve_on_face_ends_4145_tests.rs`
-(the mock: dragged and inserted points in order, ends at a 3D sketch's
-line and point and at another Curve on Face, following the line, the
-nearer end, flip, save and reopen, a curve without held ends unchanged,
-the refusals), `curve_on_face_held_ends_4413_tests.rs` in
+(the mock: ends at a 3D sketch's line and point and at another Curve on
+Face, following the line, the nearer end, flip, save and reopen, the
+refusals), `curve_on_face_held_ends_4413_tests.rs` in
 `core/model-tests/features-curves` (the preview).
 
 #### Curve on Face's ends at other components' curves
@@ -1067,14 +1060,12 @@ outside is let go, free at its fit point (listed as a cut reference), and
 replacing a component by a link is refused while an end meets a sketch or
 curve in it, as for a construction feature.
 
-Code: `core/model/src/features/curve_on_face.rs` (`datum_links`,
-`end_curve`, `CurveOnFaceEnd::body`, `CurveOnFaceEnd::datum`). Tests:
+Code: `core/model/src/features/curve_on_face.rs` (`datum_links`, `end_curve`,
+`CurveOnFaceEnd::body`, `CurveOnFaceEnd::datum`). Tests:
 `core/model-tests/features-curves/src/curve_on_face_linked_ends_4183_tests.rs`
-(the mock: an end Tangent to a 3D sketch's line in another component
-follows the line's change and its occurrence's move and turn, the
-direction turned with it; an end at another component's Curve on Face
-follows its occurrence; unlinked refused; the stray links refused; save
-and reopen; a curve without links written without them).
+(the mock: an end Tangent to a 3D sketch's line in another component follows
+the line's change and its occurrence's move and turn, the direction turned
+with it; unlinked refused; save and reopen).
 
 #### Curve on Face across several faces
 
@@ -1126,16 +1117,15 @@ Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceDef::faces`,
 `geometry/src/curve_on_face.cpp` (`geometry::curve_on_faces`,
 `crossing_between`, `carried_over`), the bridge
 (`core/cpp/bridge/intersection_curve.cpp`, `curve_on_faces`). Tests:
-`core/model-tests/features-curves/src/curve_on_faces_4640_tests.rs`
-(two and three faces of a block, a Pipe along the curve, save and
-reopen, faces that do not meet, the definition's refusals, one face, a
-placed component's faces by their link),
-`geometry/tests/test_curve_on_faces.cpp` (`geometry.curve_on_faces`: a
-plane between two cylinders meeting it smoothly, G2 along the faces at
-both crossings within 0.01 degrees and 1 %, a pipe along it; two coplanar
-faces, the whole curvature vector within 1 %; a box's sharp edge, the
-fold; the refusals), `tools/ui-curve-on-face-test.sh` (a second curve over
-the block's front and top).
+`core/model-tests/features-curves/src/curve_on_faces_4640_tests.rs` (two and
+three faces of a block, a Pipe along the curve, save and reopen, faces that do
+not meet, a placed component's faces by their link),
+`geometry/tests/test_curve_on_faces.cpp` (`geometry.curve_on_faces`: a plane
+between two cylinders meeting it smoothly, G2 along the faces at both
+crossings within 0.01 degrees and 1 %, a pipe along it; two coplanar faces,
+the whole curvature vector within 1 %; a box's sharp edge, the fold; the
+refusals), `tools/ui-curve-on-face-test.sh` (a second curve over the block's
+front and top).
 
 #### Curve on Face carried through copies, moves, saves and replacements
 
@@ -1321,31 +1311,28 @@ and Project and Intersect in a sketch, each with its own checks.
   and End markers read it.
 
 Code: `core/model/src/features/composite_curve.rs` (`CompositeCurveDef`,
-`compose`, `curve_run`), `core/model/src/features/path.rs`
-(`curve_sources`), `core/model/src/document/datums.rs`
-(`preview_composite_run`).
-Tests: `composite_curve.rs` (the first-piece rule with an interior and a
-last pick first, the same geometry in any order, a closed chain reversed
-at an in-tolerance seam, gaps on both sides of the tolerance, branches,
-overlaps, repeats, a crossing that is no join, ambiguous ends, a closed
-piece, the definition's forms) and
-`core/model-tests/features-curves/src/composite_curve_3866_tests.rs`
-(mock kernel: a sketch line, a Blend Curve and a box edge swept and piped
-along end to end; pick orders and Reverse; a source moved, the design
-file, the source deleted; a pipe route of an XY and an XZ sketch; edges
-of two boxes as a point's and a plane's path and projected in a sketch;
-a Helix Curve with a straight 3D sketch leg piped; a closed 3D sketch
-square by Chain Selection, reached twice, reversed; a nested Composite
-Curve and a repeat through it; the refusals and their places; a free
-edge and its whole opening; the preview's readout; a self-crossing 3D
-Equation Curve refused through the composite as through itself) and
+`compose`, `curve_run`), `core/model/src/features/path.rs` (`curve_sources`),
+`core/model/src/document/datums.rs` (`preview_composite_run`). Tests:
+`composite_curve.rs` (the first-piece rule with an interior and a last pick
+first, the same geometry in any order, a closed chain reversed at an
+in-tolerance seam, gaps on both sides of the tolerance, branches, overlaps,
+repeats, a crossing that is no join, ambiguous ends, a closed piece, the
+definition's forms) and
+`core/model-tests/features-curves/src/composite_curve_3866_tests.rs` (mock
+kernel: a sketch line, a Blend Curve and a box edge swept and piped along end
+to end; pick orders and Reverse; a source moved, the design file, the source
+deleted; edges of two boxes as a point's and a plane's path and projected in a
+sketch; a Helix Curve with a straight 3D sketch leg piped; a closed 3D sketch
+square by Chain Selection, reached twice, reversed; a nested Composite Curve
+and a repeat through it; the refusals and their places; a free edge and its
+whole opening; a self-crossing 3D Equation Curve refused through the composite
+as through itself) and
 `core/model-tests/features-curves/src/composite_curve_consumers_3904_tests.rs`
-(mock kernel: a composite of two bodies' edges as a Loft's center line
-and rail and as Pattern on Path's path, both pieces taken; composites as a
-Sweep's guide rail and second rail; Intersect in a sketch crossing the
-second piece; a gap just inside the join tolerance joined with the pieces
-unmoved and one just outside refused with its two ends marked; a crossing
-inside two pieces that is no join, alone and within a chain; ends too
+(mock kernel: a composite of two bodies' edges as a Loft's center line and
+rail and as Pattern on Path's path, both pieces taken; Intersect in a sketch
+crossing the second piece; a gap just inside the join tolerance joined with
+the pieces unmoved and one just outside refused with its two ends marked; a
+crossing inside two pieces that is no join, alone and within a chain; ends too
 close to tell which join refused in words with the end marked).
 
 ### curve_through_points
@@ -1434,23 +1421,20 @@ Intersect).
 Code: `core/model/src/features/curve_through_points.rs`
 (`CurveThroughPointsDef`, `straight_pieces`), `core/solver/src/fit_spline.rs`
 (`fit_spline_through`), `core/model/src/document/datums.rs`
-(`preview_through_points_run`).
-Tests: `curve_through_points.rs` (sharp corners, an arc in a right-angled
-and a slanted corner meeting both segments tangentially, a radius on a
-straight run, radii that do not fit, overlap, use a segment whole, a
-turn straight back, the radius's checks), `fit_spline.rs` (through every
-point in space, an end direction, points at one place) and
+(`preview_through_points_run`). Tests: `curve_through_points.rs` (sharp
+corners, an arc in a right-angled and a slanted corner meeting both segments
+tangentially, a radius on a straight run, radii that do not fit, overlap, use
+a segment whole, a turn straight back, the radius's checks), `fit_spline.rs`
+(through every point in space, an end direction, points at one place) and
 `core/model-tests/features-curves/src/curve_through_points_4130_tests.rs`
-(mock kernel, no sketch for the route: a spline through four
-construction points not in one plane followed when one moves, its Pipe
-made again; sketch points and fixed points; ends Perpendicular to a box's
-face and to XY, Tangent to a construction plane followed when the plane
-moves, refused off it and with the next point along the normal; a
-straight path with a radius, a sharp corner at 0, a circle swept along
-it, the radius as a parameter made larger, too large and 0; two radii
-that overlap and two that meet; the refusals; the design file, an edit
-in reverse order and its undo keeping the order, the ends and the radii;
-the preview's readout).
+(mock kernel, no sketch for the route: a spline through four construction
+points not in one plane followed when one moves, its Pipe made again; ends
+Perpendicular to a box's face and to XY, Tangent to a construction plane
+followed when the plane moves, refused off it and with the next point along
+the normal; a straight path with a radius, a sharp corner at 0, a circle swept
+along it, the radius as a parameter made larger, too large and 0; the
+refusals; the design file, an edit in reverse order and its undo keeping the
+order, the ends and the radii).
 
 ### isoparametric_curve
 
@@ -1620,10 +1604,7 @@ curves.
 Tests: `core/model/src/features/intersection_curve.rs` (a four-turn
 helix within 4 degrees and 0.001 mm a step, helices of 20, 90 and
 100 000 turns, a line and a short arc, a tapered spiral as a cubic
-B-spline and a circle as a rational one) and
-`core/model-tests/features-curves/src/curve_tools_tests.rs`
-(`a_helix_curve_of_four_turns_is_drawn_smoothly`: the reported Helix
-Curve through the query and its preview, a Pipe along it, a tapered one).
+B-spline and a circle as a rational one).
 
 ### Path features far from the origin
 
@@ -1660,12 +1641,9 @@ Tests:
 - `core/model-tests/features-sweep/src/far_paths_3563_tests.rs` (mock
   kernel), each at the origin and 215 km from it with 10 mm lines: a Sweep
   along a U listed out of order and chained from its first line; a Pipe
-  along it, open (no second fraction); a Rib of it, one open chain; a Loft
-  of two U sections with a rail of three lines; a Boundary Surface of a
-  square as a loop of two runs and as a network; a Pipe along a 3D
-  sketch's U, open.
-- `path::tests::pieces_far_from_the_origin_chain_by_their_size` and
-  `a_gap_far_from_the_origin_stays_a_gap` (`core.model`), and
+  along a 3D sketch's U, open.
+- `path::tests::pieces_far_from_the_origin_chain_by_their_size`
+  (`core.model`), and
   `curves::join_tolerance_tests` (`mitcad-model-base`).
 
 ## 3D sketch commands
@@ -1884,7 +1862,7 @@ box).
 
 | Command | Fields | Result |
 |---|---|---|
-| `sketch3d.add_constraint` | `constraint`: as in the definition without `id`: `coincident` (`a`, `b`: points), `fix` (`point`; `at` left out: where it is now), `attach` (`point`, `source`), `on_face` (`point`, `source` a face), `align` (`line`, `axis`, `sense`), `point_on` (`point`, `curve`: a line between its ends, an arc's full circle, a spline within its range), `midpoint` (`point`, `curve`: a line or an arc), `tangent` (`a`, `b`: curves, `at`: their shared point; `sense` left out: taken from the geometry and then kept), `equal` (two lines' lengths or two arcs' or circles' radii), `normal_align` (`curve`, `axis`, `sense`: an arc's or circle's free normal), `on_sketch_plane` (`points`: their elevation groups join the sketch's one On Sketch Plane relation), the [3D relations](#3d-relations-and-dimensions) `parallel`, `perpendicular`, `symmetric`, `concentric`, `curvature` and `on_plane`, a rotated plane's `align_along` and `normal_along`, and the relations of control polygon segments `segment_align`, `segment_align_along`, `segment_parallel`, `segment_perpendicular`, `segment_equal` ([sketch-constraints.md](sketch-constraints.md), "Constraints and dimensions on control polygon segments") | `made` the relation (the On Sketch Plane relation it joined); `in_plane` and `in_frame` relations are a converted sketch's and the shapes' only and refused; `Add Constraint` |
+| `sketch3d.add_constraint` | `constraint`: as in the definition without `id`: `coincident` (`a`, `b`: points), `fix` (`point`; `at` left out: where it is now), `attach` (`point`, `source`), `on_face` (`point`, `source` a face), `align` (`line`, `axis`, `sense`), `point_on` (`point`, `curve`: a line between its ends, an arc's full circle, a spline within its range), `midpoint` (`point`, `curve`: a line or an arc), `tangent` (`a`, `b`: curves, `at`: their shared point; `sense` left out: taken from the geometry and then kept), `equal` (two lines' lengths or two arcs' or circles' radii), `normal_align` (`curve`, `axis`, `sense`: an arc's or circle's free normal), `on_sketch_plane` (`points`: their elevation groups join the sketch's one On Sketch Plane relation), the [3D relations](#3d-relations-and-dimensions) `parallel`, `perpendicular`, `symmetric`, `concentric`, `curvature` and `on_plane`, a rotated plane's `align_along` and `normal_along`, and the relations of control polygon segments `segment_align`, `segment_align_along`, `segment_parallel`, `segment_perpendicular`, `segment_equal` ([sketch-constraints.md](sketch-constraints.md), "Constraints on control polygon segments") | `made` the relation (the On Sketch Plane relation it joined); `in_plane` and `in_frame` relations are a converted sketch's and the shapes' only and refused; `Add Constraint` |
 | `sketch3d.add_dimension` | `dimension`: as in the definition without `id` and `value`: `length` (`line`), `offset` (`a`, `b`: points, `axis`: the signed `b - a`), `offset_along` (`a`, `b`, `direction`), `radius`, `diameter`, `arc_length` (`curve`), `major_radius`, `minor_radius` (`curve`: an ellipse), `spline_length` (`curve`: driving or driven), `angle` (`a`, `b`: two lines, or a line and an arc or circle whose normal is the direction, or two normals; radians strictly between 0 and pi, a person's value in degrees; no intersection implied), `tangent_magnitude` (`curve`: an open spline, `end`: `start` or `end`; `abs(C'(t))` in its parameter, the stored tangent's length, mm; a fit-point spline's end must be free or held by a tangency or curvature continuity), `segment_length` (`segment`), `segment_angle` (`segment`, `to` as for Parallel); `value` (default: what it measures now), `driven` (default false; a driven one takes no `value`; it gets a read-only reference parameter `d<n>`, [below](#driven-dimensions-of-a-3d-sketch)) | `made` the dimension; a driving one's value is a parameter owned by the sketch, or the named parameter given; `Add Dimension` |
 | `sketch3d.set_dimension` | `dimension` (`k3`), `value` | a number or expression changes its own parameter, a parameter's name binds it to that parameter, `name = expression` renames its parameter and sets it; a value that uses the dimension's own parameter keeps that parameter as a user parameter, and its bare name only moves it there (result `user_parameters` and `notes`, as `sketch.set_dimension`'s; see [Values](core.md#values)); a driven one becomes driving; `Edit Dimension` |
 | `sketch3d.set_driven` | `dimension`, `driven` (default true) | driven: it only measures, its parameter goes when nothing else uses it; driving: at its measured value; `Make Driven` or `Make Driving` |
@@ -2105,10 +2083,10 @@ piped; the cylinder widened, the end and the pipe follow; its face lost).
 | `sketch3d.remove` | `items` (`p3`, `c4`, `t5`, `k5`), `dependents` (default false) | relations and dimensions, then curves (with their own relations; their points stay where another curve or relation uses them), then points; a point that a curve or relation not listed uses is refused naming them, unless `dependents`; a relation that only lists a point in a plane (`on_sketch_plane`, `on_plane`, a plane-bound shape's) is no use of it: the point leaves its list and the others stay. A text goes by its id (its frame stays); a pattern's `k<n>` removes the pattern and leaves its copies, unbound; deleting a pattern's original deletes its copies ([Mirrors and patterns](#mirrors-and-patterns-in-a-3d-sketch)); deleting a curve a later feature's path lists is refused (`Pipe1 would no longer work: ...`); `Delete` |
 | `sketch3d.drag` | `points` [{`point`, `to` [x, y, z]}], `tangents` [{`curve` (an open fit-point spline), `end` (`start` or `end`), `to` [x, y, z]: the wanted end tangent C'(t), the spline's parameter running from 0 to 1}] (a tangent handle's drag, at an end that is free or held by a tangency; a natural end is refused), at least one of the two; `preview` (default false; the command's own field, also inside a script step) | pulls the points and the end tangents toward the targets as far as the relations allow (soft goals: no relation is stored; a tangent reached is kept with the spline as its `tangents`), one undo step `Drag in 3DSketch1`; `preview`: only `points` (every point where it would go), `curves` (each curve's `geometry` as the query gives it, where the drag would take it) and `status`, nothing changes and no step is left |
 | `sketch3d.fillet` | `sketch`; `a`, `b` (two lines that share an end: their corner) and/or `points` (corners: points where exactly two ordinary lines end; construction lines are rounded by naming them); `radius` (value: a number, a parameter's name or an expression) | one undo step `Fillet in 3DSketch1` for all the corners; `made` the arcs, `fillets` [{`corner`, `lines` [first, second], `arc`, `center`, `tangent_points` [on the first line, on the second], `corner_lines` (the two construction lines to the corner), `full_lines` (construction lines that took the lines' segment relations)}], `dimension` (the radius dimension), and the edit's `entities`, `points`, `curves`, `constraints`, `dimensions`, `parameters` and `status` |
-| `sketch3d.trim` | `sketch`; `curve` and `at` ([x, y, z], a place on or near the piece), or `pieces` [{`curve`, `at`}]; `preview` | removes each piece up to the nearest cuts on either side, one undo step `Trim in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
-| `sketch3d.extend` | `sketch`, `curve`, `at` (nearest to the end); `to` (`{"construction": "F3"}`, `{"face": {"body", "face"}}`, `{"sketch": "F4"}` or `{"frame": "z"}`; the next curve when left out); `preview` | `Extend in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
-| `sketch3d.break` | `sketch`, `curve`, `at` ([x, y, z] or a point `p3`); `mode` (`crossings`, the default, or `point`); `preview` | splits it and keeps every piece, `Break in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
-| `sketch3d.offset` | `sketch`, `curves`, `distance` (value); `toward` ([x, y, z]), `corners` (`sharp`, the default, or `round`); `preview` | a copy of a chain in its plane, `Offset in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
+| `sketch3d.trim` | `sketch`; `curve` and `at` ([x, y, z], a place on or near the piece), or `pieces` [{`curve`, `at`}]; `preview` | removes each piece up to the nearest cuts on either side, one undo step `Trim in 3DSketch1`: [Editing curves in a 3D sketch](#editing-curves-in-a-3d-sketch) |
+| `sketch3d.extend` | `sketch`, `curve`, `at` (nearest to the end); `to` (`{"construction": "F3"}`, `{"face": {"body", "face"}}`, `{"sketch": "F4"}` or `{"frame": "z"}`; the next curve when left out); `preview` | `Extend in 3DSketch1`: [Editing curves in a 3D sketch](#editing-curves-in-a-3d-sketch) |
+| `sketch3d.break` | `sketch`, `curve`, `at` ([x, y, z] or a point `p3`); `mode` (`crossings`, the default, or `point`); `preview` | splits it and keeps every piece, `Break in 3DSketch1`: [Editing curves in a 3D sketch](#editing-curves-in-a-3d-sketch) |
+| `sketch3d.offset` | `sketch`, `curves`, `distance` (value); `toward` ([x, y, z]), `corners` (`sharp`, the default, or `round`); `preview` | a copy of a chain in its plane, `Offset in 3DSketch1`: [Editing curves in a 3D sketch](#editing-curves-in-a-3d-sketch) |
 
 Cut is a copy (`sketch_fragment`) and then `sketch3d.remove` of the same
 items ([Copy and paste of 3D sketch
@@ -2420,10 +2398,9 @@ sketches keeping z, relations, dimensions and the origin attachment as one
 undo step; a copy moved to a place with what it left out; a cut's copy
 pasted; a reference left out in words or kept; planar geometry onto the YZ
 plane; a 3D copy refused by a 2D sketch),
-`tools/ui-sketch3d-keys-clipboard-test.sh` and
-`tools/ui-windows-sketch3d-keys-clipboard-test.ps1`.
+`tools/ui-sketch3d-keys-clipboard-test.sh`.
 
-### Turning a planar sketch into a 3D sketch
+### Planar sketch to 3D sketch
 
 `{"cmd": "sketch3d.convert", "sketch": "F3"}` turns the planar sketch F3
 into a 3D sketch in place, as one undo step (`Convert Sketch1 to 3D
@@ -2863,7 +2840,7 @@ two across the seam, solid and hollow), `cli.curve_runs_sweep_6896` and
 `cli.projected_curve_4962` (a circle through both sides of a
 cylinder), ui-curve-keep-point (the panel).
 
-## Trim, Extend, Break and Offset in a 3D sketch
+## Editing curves in a 3D sketch
 
 `sketch3d.trim`, `sketch3d.extend`, `sketch3d.break` and `sketch3d.offset`
 edit the lines, arcs, circles, ellipses, elliptical arcs and splines of a 3D
@@ -3007,7 +2984,7 @@ drawings and Project use, is a query of its own and unchanged.
 Code: `core/model/src/features/silhouette_curve.rs` (`joined`: the runs).
 Tests: the module's own, `silhouette_curve_7003_tests`
 (`model-tests/features-curves`, the mock kernel: what the kernel is asked,
-the names, following an edit, Split Face, the refusals),
+the names, following an edit, Split Face),
 `geometry/tests/test_face_outline.cpp` (a torus as a B-spline face, lying
 cylinders and cones, a sphere, at 0 and 3 degrees), `cli.silhouette_curve_7003`
 (the lines and loops with the real kernel, and Split Face at them),

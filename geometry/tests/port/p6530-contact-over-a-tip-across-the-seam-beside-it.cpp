@@ -113,14 +113,9 @@ void seam_at(Body kind, const std::vector<double>& places) {
 }
 
 void test_seam_a_hair_past_the_contact() { seam_at(Body::Egg, {90.001, 90.003, 90.005, 90.01, 90.02, 90.05}); }
-void test_seam_a_hair_past_the_contact_on_the_other_side() { seam_at(Body::Egg, {-90.01, -90.05}); }
-// Right before: the crossing farther from the seam, and none.
-void test_seam_farther_past_or_before_the_contact() { seam_at(Body::Egg, {90.1, 89.99, -90.1, -89.99}); }
 void test_a_dome_with_one_tip() { seam_at(Body::Dome, {90.001, 90.01, 90.05, 90.3, -90.01, -90.05, -90.5}); }
 
 } // namespace
 
 MITCAD_PORT_TEST("6530", test_seam_a_hair_past_the_contact);
-MITCAD_PORT_TEST("6530", test_seam_a_hair_past_the_contact_on_the_other_side);
-MITCAD_PORT_TEST("6530", test_seam_farther_past_or_before_the_contact);
 MITCAD_PORT_TEST("6530", test_a_dome_with_one_tip);

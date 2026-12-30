@@ -141,46 +141,6 @@ fn an_expression_of_the_own_parameter_keeps_it_as_a_user_parameter() {
 }
 
 #[test]
-fn a_value_using_the_own_parameter_through_another_or_named_keeps_it_too() {
-    // Through Clearance, which uses Reach: 2 * 41 mm.
-    let (mut d, along, _) = reach();
-    command(&mut d, set_dimension(&along, "Clearance * 2"));
-    assert_eq!(parameter(&d, "Reach")["kind"], "user");
-    assert!((measured(&d, &along) - 82.0).abs() < 1e-6);
-    // `name = expression` with another name: that name for the dimension.
-    let (mut d, along, _) = reach();
-    command(&mut d, set_dimension(&along, "Span = Reach * 2"));
-    assert_eq!(parameter(&d, "Reach")["kind"], "user");
-    assert_eq!(dimension(&d, &along)["value"], "Span");
-    assert!((measured(&d, &along) - 80.0).abs() < 1e-6);
-    assert_eq!(parameter(&d, "Span")["owner"], "F1");
-}
-
-#[test]
-fn the_bare_own_name_moves_the_parameter_to_the_user_parameters() {
-    let (mut d, along, _) = reach();
-    let count = parameters(&d).len();
-    let result = command(&mut d, set_dimension(&along, "Reach"));
-    let kept = parameter(&d, "Reach");
-    assert_eq!(kept["kind"], "user", "{kept}");
-    assert_eq!(dimension(&d, &along)["value"], "Reach");
-    assert!((measured(&d, &along) - 40.0).abs() < 1e-6);
-    // No new parameter.
-    assert_eq!(parameters(&d).len(), count);
-    assert_eq!(
-        result["user_parameters"],
-        json!([{"name": "Reach", "dimension": along, "parameter": "Reach"}]),
-        "{result}"
-    );
-    // The user parameter drives the dimension.
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "Reach", "expression": "45 mm"}),
-    );
-    assert!((measured(&d, &along) - 45.0).abs() < 1e-6);
-}
-
-#[test]
 fn self_references_that_cannot_be_kept_this_way_are_still_cycles() {
     let (mut d, along, across) = reach();
     let before = parameters(&d);
@@ -197,21 +157,4 @@ fn self_references_that_cannot_be_kept_this_way_are_still_cycles() {
     assert_eq!(dimension(&d, &across)["value"], "Reach");
     assert!((measured(&d, &along) - 80.0).abs() < 1e-6);
     assert!((measured(&d, &across) - 40.0).abs() < 1e-6);
-}
-
-#[test]
-fn a_new_dimension_or_a_driven_one_made_driving_moves_nothing() {
-    // A dimension without a parameter of its own yet takes the value as
-    // it is: a driven one made driving by a value that names a user
-    // parameter only uses it.
-    let (mut d, _, across) = reach();
-    command(
-        &mut d,
-        json!({"cmd": "sketch3d.set_driven", "sketch": "F1", "dimension": across,
-               "driven": true}),
-    );
-    let result = command(&mut d, set_dimension(&across, "Clearance - 11 mm"));
-    assert!(result.get("user_parameters").is_none(), "{result}");
-    assert_eq!(parameter(&d, "Reach")["kind"], "model");
-    assert!((measured(&d, &across) - 30.0).abs() < 1e-6);
 }

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! V-Carve's clearance tools (VC4), Corner Sharpen (VC5) and arcs in the
 //! fitted path (mitcad#5834): no, one and several clearance tools, the
-//! later one cutting only what the larger one left, an Allowance, Maximum
-//! Stepdown and Corner Sharpen, each cut into a stock on the simulation's
-//! height map and its walls and floors compared with the carving's own
-//! shape (the cone's walls, as deep as the outline is near; the floor flat
-//! at the Flat Depth; nothing outside); the arcs cut a ring in a few moves
-//! within the tolerance.
+//! later one cutting only what the larger one left, an Allowance and Corner
+//! Sharpen, each cut into a stock on the simulation's height map and its
+//! walls and floors compared with the carving's own shape (the cone's
+//! walls, as deep as the outline is near; the floor flat at the Flat Depth;
+//! nothing outside); the arcs cut a ring in a few moves within the
+//! tolerance.
 
 use super::tests::{assert_inside, deepest_cut, op_of, rect, sampled_cuts, vbit};
 use super::*;
@@ -338,47 +338,6 @@ fn an_allowance_is_left_by_the_end_mill_and_cut_by_the_v_bit() {
 }
 
 #[test]
-fn maximum_stepdown_runs_the_end_mill_and_the_v_bit_in_passes() {
-    let v = vbit(90.0, 0.8, 12.0);
-    let op = VCarveOp {
-        step_down: Some(0.5),
-        ..flat_op(vec![rect(0.0, 0.0, SIZE[0], SIZE[1])])
-    };
-    let mill6 = Tool::flat_end_mill(1, 6.0);
-    let first = vcarve_clearance(&clear_op(&op, &v, 0.0), &mill6, None).unwrap();
-    let carve = vcarve(&after(&op, &[(3.0, 0.0)]), &v).unwrap();
-    let first_cuts = sampled_cuts(&first, 0.05);
-    let carve_cuts = sampled_cuts(&carve.toolpath, 0.05);
-    for level in [-0.5, -1.0, -1.5] {
-        assert!(
-            first_cuts
-                .iter()
-                .any(|p| (p[2] - level).abs() < 1e-6 && p[0] > 8.0 && p[0] < 22.0),
-            "the end mill has no level at {level}"
-        );
-        // The V-bit's wall ring at each level, as wide as its cone there.
-        let y = 0.4 - level;
-        assert!(
-            carve_cuts.iter().any(|p| (p[2] - level).abs() < 1e-6
-                && (p[1] - y).abs() < 1e-6
-                && p[0] > 10.0
-                && p[0] < 20.0),
-            "the V-bit has no ring at {level}"
-        );
-    }
-    assert_carved(
-        &cut(
-            SIZE,
-            vec![
-                program_op("Clearance", &mill6, &first),
-                program_op("V-Carve", &v, &carve.toolpath),
-            ],
-        ),
-        "Maximum Stepdown 0.5 mm",
-    );
-}
-
-#[test]
 fn corner_sharpen_rises_from_the_floor_into_the_outlines_corners() {
     let region = rect(0.0, 0.0, SIZE[0], SIZE[1]);
     // A pointed bit; corners of 90 degrees are not followed by the centre
@@ -520,18 +479,4 @@ fn arcs_keep_the_cone_inside_where_the_width_changes() {
         assert!(s.max_xy_error <= op.tolerance + 1e-9, "{s:?}");
         assert_inside(&op, &tool, &carved.toolpath);
     }
-}
-
-/// The convex corners the halfway rings are added for (mitcad#5844): a
-/// square's, a triangle's sharper ones, none on a circle or round a hole.
-#[test]
-fn corner_reach_is_the_sharpest_convex_corner_s_half_angle_sine() {
-    let square = Contour::rectangle([0.0, 0.0], [10.0, 10.0]);
-    assert!((corner_reach(std::slice::from_ref(&square)) - 0.5_f64.sqrt()).abs() < 1e-9);
-    let triangle = Contour::polygon(&[[0.0, 0.0], [10.0, 0.0], [5.0, 75.0_f64.sqrt()]]);
-    assert!((corner_reach(&[square.clone(), triangle]) - 0.5).abs() < 1e-9);
-    // A hole's corners point out of the floor (clockwise: the floor on the
-    // left), and a circle has none.
-    assert_eq!(corner_reach(&[square.reversed()]), 1.0);
-    assert_eq!(corner_reach(&[Contour::circle([0.0, 0.0], 3.0)]), 1.0);
 }

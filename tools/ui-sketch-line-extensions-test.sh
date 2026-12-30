@@ -11,9 +11,7 @@
 # and follows the line when it moves; a rectangle's corner where two
 # acquired lines' extensions meet is held on both; with Snap to line
 # extensions unchecked nothing is acquired. The steps are
-# tools/ui-scripts/sketch-line-extensions.mitcad-ui, which
-# tools/ui-windows-sketch-line-extensions-test.ps1 runs on Windows and
-# tools/ui-macos-sketch-line-extensions-test.sh on macOS.
+# tools/ui-scripts/sketch-line-extensions.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-line-extensions-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-line-extensions.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-line-extensions.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-line-extensions.mitcad-ui

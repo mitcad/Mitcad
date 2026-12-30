@@ -19,7 +19,14 @@
 // Exact, over the thickness: a slice holds 4/3 mm2, and the common, from
 // y = x^2 to 1 - x^2, 2 sqrt(2) / 3. The slices' ends coincide within the
 // tolerance.
+//
+// The rule holds in a face no wider than 4e-5 (mitcad#7606): two slices whose
+// sides are 3.8e-5 and 4.2e-5 wide lie on either side of that. In the wider one
+// an end still reaches 1e-5, so its points lie farther than that from the long
+// edges; in the narrower one they lie nearer. And the rule is no matter of the
+// bar: a belt round a ball, narrow in its latitude, follows it too.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -30,12 +37,14 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass_FClassifier.hxx>
 #include <BRepClass_FaceExplorer.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepTools.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -52,8 +61,10 @@
 #include <TopoDS_Wire.hxx>
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Sphere.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -156,41 +167,108 @@ void check_solids(const char* what, const char* order, const Slice& of, const To
 // ends' vertices do not yet touch, to 24, which was right before too.
 constexpr Slice kSlices[] = {{1.0e-5, 2}, {1.0e-5, 5}, {1.0e-5, 8}, {1.0e-5, 10}, {1.0e-5, 12}, {1.0e-6, 8}};
 
+// The slices whose sides are just narrower and just wider than the limit of 4e-5.
+constexpr double kLimit = 4.0e-5;
+constexpr Slice  kJustInside{1.0e-5, 19};  // 3.8e-5 wide
+constexpr Slice  kJustOutside{1.0e-5, 21}; // 4.2e-5 wide
+
+// The curved side of a slice.
+TopoDS_Face side_of(const TopoDS_Shape& shape) {
+  TopoDS_Face side;
+  int         sides = 0;
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(faces.Current());
+    if (BRepAdaptor_Surface(face).GetType() == GeomAbs_BSplineSurface) {
+      side = face;
+      ++sides;
+    }
+  }
+  CHECK(sides == 1);
+  return side;
+}
+
+// Points of a face that is u from 0 to 1 and v from `low` up by a strip's
+// width, at 19 places along it: each at these heights above `low` told inside,
+// each at those told outside.
+void check_points(const char* what, const TopoDS_Face& face, double low, std::initializer_list<double> within,
+                  std::initializer_list<double> beside) {
+  if (face.IsNull()) {
+    return;
+  }
+  constexpr int          kPlaces = 19;
+  BRepClass_FaceExplorer explorer(face);
+  BRepClass_FClassifier  classifier;
+  int                    inside = 0, outside = 0;
+  for (int i = 1; i <= kPlaces; ++i) {
+    const double u = i / (kPlaces + 1.0);
+    for (const double height : within) {
+      classifier.Perform(explorer, gp_Pnt2d(u, low + height), 1.0e-9);
+      inside += classifier.State() == TopAbs_IN ? 1 : 0;
+    }
+    for (const double height : beside) {
+      classifier.Perform(explorer, gp_Pnt2d(u, low + height), 1.0e-9);
+      outside += classifier.State() == TopAbs_OUT ? 1 : 0;
+    }
+  }
+  const int all_inside  = kPlaces * static_cast<int>(within.size());
+  const int all_outside = kPlaces * static_cast<int>(beside.size());
+  std::printf("%s: %d of %d points inside, %d of %d outside\n", what, inside, all_inside, outside, all_outside);
+  CHECK(inside == all_inside);
+  CHECK(outside == all_outside);
+}
+
+// The face's width as the patch measures it.
+double width_of(const TopoDS_Face& face) {
+  double u_min = 0.0, u_max = 0.0, v_min = 0.0, v_max = 0.0;
+  BRepTools::UVBounds(face, u_min, u_max, v_min, v_max);
+  return std::min(u_max - u_min, v_max - v_min);
+}
+
 void test_points_inside_a_thin_side_are_inside() {
   const TopoDS_Shape body = bar();
   if (body.IsNull()) {
     return;
   }
+  // The side's parameters: u from 0 to 1, v from 0.5 up by the width.
+  const auto width = [](const Slice& of) { return 2.0 * of.tolerance * of.steps / kHeight; };
   for (const Slice& of : kSlices) {
-    // The side's parameters: u from 0 to 1, v from 0.5 up by this.
-    const double width = 2.0 * of.tolerance * of.steps / kHeight;
-    int          sides = 0, inside = 0, outside = 0;
-    for (TopExp_Explorer faces(slice(body, of), TopAbs_FACE); faces.More(); faces.Next()) {
-      const TopoDS_Face& face = TopoDS::Face(faces.Current());
-      if (BRepAdaptor_Surface(face).GetType() != GeomAbs_BSplineSurface) {
-        continue;
-      }
-      ++sides;
-      BRepClass_FaceExplorer explorer(face);
-      BRepClass_FClassifier  classifier;
-      for (int i = 1; i < 20; ++i) {
-        const double u = i / 20.0;
-        for (const double across : {0.3, 0.43, 0.5, 0.57, 0.7}) {
-          classifier.Perform(explorer, gp_Pnt2d(u, 0.5 + width * across), 1.0e-9);
-          inside += classifier.State() == TopAbs_IN ? 1 : 0;
-        }
-        for (const double across : {-0.5, 1.5}) {
-          classifier.Perform(explorer, gp_Pnt2d(u, 0.5 + width * across), 1.0e-9);
-          outside += classifier.State() == TopAbs_OUT ? 1 : 0;
-        }
-      }
-    }
-    std::printf("%.1e mm thick within %.0e: %d of 95 points inside, %d of 38 outside\n",
-                2.0 * of.tolerance * of.steps, of.tolerance, inside, outside);
-    CHECK(sides == 1);
-    CHECK(inside == 95);
-    CHECK(outside == 38);
+    const double w = width(of);
+    char         what[80];
+    std::snprintf(what, sizeof what, "%.1e mm thick within %.0e", w * kHeight, of.tolerance);
+    check_points(what, side_of(slice(body, of)), 0.5, {0.3 * w, 0.43 * w, 0.5 * w, 0.57 * w, 0.7 * w},
+                 {-0.5 * w, 1.5 * w});
   }
+
+  // Just inside the limit, nearer to the long edges than the old 1e-5 (their
+  // vertices' tolerance is about 1e-6 here); just outside it, farther.
+  const TopoDS_Face inside = side_of(slice(body, kJustInside));
+  if (!inside.IsNull()) {
+    const double w = width(kJustInside);
+    CHECK(width_of(inside) > 0.9 * kLimit && width_of(inside) < kLimit);
+    check_points("just inside the limit", inside, 0.5, {4.0e-6, 0.5 * w, w - 4.0e-6}, {-4.0e-6, w + 4.0e-6});
+  }
+  const TopoDS_Face outside = side_of(slice(body, kJustOutside));
+  if (!outside.IsNull()) {
+    const double w = width(kJustOutside);
+    CHECK(width_of(outside) > kLimit && width_of(outside) < 1.1 * kLimit);
+    check_points("just outside the limit", outside, 0.5, {1.2e-5, 0.5 * w, w - 1.2e-5}, {-1.2e-5, w + 1.2e-5});
+  }
+}
+
+// A belt 0.016 mm wide round a part of a ball of 1 m: its longitude runs from 0
+// to 1, its latitude from 0 to 1.6e-5, and its vertices' tolerance is below 1e-9
+// there, so an end is met within the least distance there is, 1e-9.
+void test_points_inside_a_thin_belt_of_a_ball_are_inside() {
+  constexpr double        kWidth = 1.6e-5;
+  const gp_Sphere         ball(gp_Ax3(gp::XOY()), 1000.0);
+  BRepBuilderAPI_MakeFace belt(ball, 0.0, 1.0, 0.0, kWidth);
+  CHECK(belt.IsDone());
+  if (!belt.IsDone()) {
+    return;
+  }
+  CHECK(BRepAdaptor_Surface(belt.Face()).GetType() == GeomAbs_Sphere);
+  check_points("a belt of a ball", belt.Face(), 0.0, {4.0e-6, 0.5 * kWidth, kWidth - 4.0e-6},
+               {-4.0e-6, kWidth + 4.0e-6});
 }
 
 void test_two_slices_a_few_tolerances_thick() {
@@ -223,4 +301,5 @@ void test_two_slices_a_few_tolerances_thick() {
 } // namespace
 
 MITCAD_PORT_TEST("7327", test_points_inside_a_thin_side_are_inside);
+MITCAD_PORT_TEST("7327", test_points_inside_a_thin_belt_of_a_ball_are_inside);
 MITCAD_PORT_TEST("7327", test_two_slices_a_few_tolerances_thick);

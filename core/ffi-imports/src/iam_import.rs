@@ -45,7 +45,8 @@
 //!   keep it up to date.
 //!
 //! - With `history` (mitcad#507), a part whose replay fails comes in as its
-//!   stored bodies (not with `no_fallback`), and so does a part without a
+//!   stored bodies (not with `no_fallback` or `preserve_history`,
+//!   mitcad#7372: its component stays empty), and so does a part without a
 //!   design history; each part's outcome (`replayed` or `bodies`, why) is in
 //!   the report. The referenced files are resolved before any part is
 //!   imported, so that the parts are counted: with `MITCAD_IMPORT_TRACE`
@@ -101,6 +102,12 @@ struct Options {
     /// The parts' features that cannot be replayed are left out.
     #[serde(default)]
     no_fallback: bool,
+    /// Each part with its design, as `history`, and Preserve parametric
+    /// history in it (`import_ipt`'s `preserve_history`, mitcad#7372). A
+    /// part whose replay fails stays empty, with the reason. Not with
+    /// `no_fallback`.
+    #[serde(default)]
+    preserve_history: bool,
     /// The parts' final bodies are compared by volume only.
     #[serde(default)]
     no_compare: bool,
@@ -1009,13 +1016,14 @@ impl<'a> Import<'a> {
     /// Imports a part into a document of its own: the document and the
     /// report's summary. With `history` the part's design is replayed; a
     /// part whose replay fails comes in as its stored bodies (unless
-    /// `no_fallback`), and the summary says why (mitcad#507).
+    /// `no_fallback` or `preserve_history`), and the summary says why
+    /// (mitcad#507).
     fn part(&mut self, path: &Path) -> Result<(Document, Value), String> {
         self.parts_started += 1;
         self.trace_part(path, None);
         let clock = std::time::Instant::now();
         let o = self.options;
-        let (part, report, reason) = if !o.history {
+        let (part, report, reason) = if !o.history && !o.preserve_history {
             let (part, report) = self.import_part(path, true)?;
             (part, report, Some("the stored bodies chosen".to_owned()))
         } else {
@@ -1032,7 +1040,7 @@ impl<'a> Import<'a> {
                     };
                     (part, report, reason)
                 }
-                Err(e) if !o.no_fallback => {
+                Err(e) if !o.no_fallback && !o.preserve_history => {
                     let (part, report) = self
                         .import_part(path, true)
                         .map_err(|b| format!("{e}; its stored bodies: {b}"))?;
@@ -1110,7 +1118,9 @@ impl<'a> Import<'a> {
         }
         let options = json!({
             "bodies_only": bodies_only, "no_verify": o.no_verify,
-            "no_fallback": o.no_fallback, "no_compare": o.no_compare,
+            "no_fallback": o.no_fallback,
+            "preserve_history": o.preserve_history && !bodies_only,
+            "no_compare": o.no_compare,
             "time_limit": o.time_limit, "hang_limit": o.hang_limit,
         });
         let mut part = Document(mitcad_model::Document::new(OcctKernel));
@@ -1465,6 +1475,7 @@ impl Document {
         let top = PathBuf::from(path);
         let name = file_name(&top);
         let fail = |e: &dyn std::fmt::Display| ApiError(format!("{name}: {e}"));
+        crate::f3d_import::one_answer_to_failures(options.preserve_history, options.no_fallback)?;
         let file = mitcad_ipt::IptFile::open(&top).map_err(|e| fail(&e))?;
         if !file.is_assembly() {
             return Err(fail(&"not an assembly file"));
@@ -1713,7 +1724,8 @@ impl Document {
         let doc = &self.0;
         let kernel = doc.kernel();
         // Each body's box in its component, once for all its placements.
-        let mut boxes: HashMap<BodyUid, Option<([f64; 3], [f64; 3])>> = HashMap::new();
+        type Corners = ([f64; 3], [f64; 3]);
+        let mut boxes: HashMap<BodyUid, Option<Corners>> = HashMap::new();
         let mut placed = Vec::new();
         for instance in doc.shown_instances() {
             if instance.path.first().is_none_or(|o| before.contains(o)) {
@@ -1742,9 +1754,9 @@ impl Document {
                         max[k]
                     }
                 }));
-                for k in 0..3 {
-                    body.min[k] = body.min[k].min(at[k]);
-                    body.max[k] = body.max[k].max(at[k]);
+                for (k, value) in at.into_iter().enumerate() {
+                    body.min[k] = body.min[k].min(value);
+                    body.max[k] = body.max[k].max(value);
                 }
             }
             placed.push(body);

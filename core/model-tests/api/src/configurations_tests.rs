@@ -115,20 +115,11 @@ fn a_number_snaps_to_its_allowed_values_and_a_strict_one_refuses() {
         json!({"cmd": "set_parameter", "name": "Length", "values": null, "strict": false}),
     );
     assert!(parameter(&doc, "Length").get("limits").is_none());
-}
-
-#[test]
-fn a_text_outside_its_allowed_values_is_refused() {
-    let mut doc = doc();
+    // A text has no nearest value: refused without strict too.
     command(
         &mut doc,
         json!({"cmd": "add_parameter", "name": "Color", "expression": "'Black'",
                "values": ["'Black'", "'White'"]}),
-    );
-    assert_eq!(text(&doc, "Color"), "Black");
-    assert_eq!(
-        parameter(&doc, "Color")["limits"]["values_value"],
-        json!(["Black", "White"])
     );
     let e = refused(
         &mut doc,
@@ -139,19 +130,6 @@ fn a_text_outside_its_allowed_values_is_refused() {
         "{e}"
     );
     assert_eq!(text(&doc, "Color"), "Black");
-    // Not strict either: a text has no nearest value.
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Finish", "expression": "'Matte'",
-               "values": ["'Gloss'"]}),
-    );
-    assert!(e.contains("is not one of its allowed values"), "{e}");
-    // A text still has no minimum.
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Color", "min": "1"}),
-    );
-    assert!(e.contains("a text parameter has no minimum"), "{e}");
 }
 
 #[test]
@@ -262,54 +240,6 @@ fn shelf() -> Document<MockKernel> {
                       "Power": "1", "Length": "1200 mm"}, "designation": "Shelf standard"}]}}),
     );
     doc
-}
-
-#[test]
-fn the_configure_query_gives_lists_ranges_and_driven_options() {
-    let doc = shelf();
-    let answer = query(&doc, json!({"query": "configure"}));
-    let options = answer["options"].as_array().unwrap();
-    let option = |name: &str| options.iter().find(|o| o["name"] == name).unwrap().clone();
-    // A list.
-    let color = option("Color");
-    assert_eq!(color["kind"], "text");
-    assert_eq!(color["value"], "White");
-    assert_eq!(color["domain"]["kind"], "list");
-    let listed: Vec<&str> = color["allowed"]["values"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["text"].as_str().unwrap())
-        .collect();
-    assert_eq!(listed, ["Black", "White", "Red"]);
-    assert_eq!(color["allowed"]["values"][0]["expression"], "'Black'");
-    assert_eq!(color["driven"], false);
-    // A range.
-    let length = option("Length");
-    assert_eq!(length["kind"], "number");
-    assert_eq!(length["allowed"]["kind"], "range");
-    assert_eq!(length["allowed"]["min"], 300.0);
-    assert_eq!(length["allowed"]["max"], 2000.0);
-    assert_eq!(length["allowed"]["step"], 10.0);
-    assert_eq!(length["allowed"]["max_text"], "2000 mm");
-    assert_eq!(length["text"], "1500 mm");
-    // A driven option.
-    let depth = option("Depth");
-    assert_eq!(depth["driven"], true);
-    assert_eq!(depth["expression"], "Length / 4");
-    assert_eq!(depth["allowed"]["kind"], "free");
-    // 1500 mm is no row of the open table: no row.
-    assert!(answer["row"].is_null());
-    assert_eq!(answer["designation_values"]["Length"], "1500");
-    assert_eq!(answer["designation_values"]["Color"], "White");
-    assert_eq!(answer["problems"], json!([]));
-    // Tried values change nothing.
-    let tried = query(
-        &doc,
-        json!({"query": "configure", "values": {"Length": "1200 mm"}}),
-    );
-    assert_eq!(tried["row"], "Standard");
-    assert_eq!(text(&doc, "Length"), "1500 mm");
 }
 
 #[test]

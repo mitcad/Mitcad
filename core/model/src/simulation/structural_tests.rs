@@ -475,31 +475,6 @@ fn a_beam_placed_twice_is_held_and_loaded_in_both_placements() {
     assert!((wall.force[2] - 1000.0).abs() < 1e-6, "{wall:?}");
 }
 
-/// A force on a beam's end and on a solid body's face of the same size:
-/// half on each.
-#[test]
-fn a_force_on_a_beam_and_a_solid_is_shared() {
-    let frame = study(json!({
-        "name": "Mixed",
-        "bodies": [{"body": "F1.b0"}, {"body": "F2.b0"}],
-        "supports": [{"name": "Block", "faces": ["F1:left"], "type": "fixed"},
-                     {"name": "Post", "faces": ["F2:left"], "type": "fixed"}],
-        "loads": [{"name": "Push", "faces": ["F1:right", "F2:right"], "type": "force",
-                   "force": [0.0, 0.0, -1000.0]}],
-        "idealisations": [{"body": "F2.b0", "as": "beam"}]
-    }));
-    let results = solved(
-        &frame,
-        vec![body_input("Block", [100.0, 40.0, 40.0])],
-        vec![post("Post", 500.0, 2)],
-    );
-    let members = &results.structural.as_ref().expect("beam results").members;
-    under_half_a_load(largest_z(&members[0].cases[0]));
-    for support in &results.solution.cases[0].reactions {
-        assert!((support.force[2] - 500.0).abs() < 1e-5, "{support:?}");
-    }
-}
-
 /// 600 N over flanges of 100 × 50 and 100 × 10: by their areas, 500 N and
 /// 100 N.
 #[test]

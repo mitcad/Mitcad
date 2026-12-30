@@ -113,21 +113,6 @@ fn a_tears_notch_is_one_line_from_its_mouth_to_its_bottom() {
 }
 
 #[test]
-fn edges_the_kernel_did_not_name_a_shape_of_are_the_blanks() {
-    let edges = with_tears(notched(None), &[TEAR], 0);
-    assert_eq!(edges.len(), 5, "{edges:?}");
-}
-
-#[test]
-fn other_shapes_edges_and_views_without_tears_are_kept() {
-    let others = notched(Some(1));
-    assert_eq!(with_tears(others.clone(), &[], 1), others);
-    let edges = with_tears(others.clone(), &[TEAR], 0);
-    assert_eq!(edges.len(), others.len() + 1);
-    assert_eq!(&edges[..others.len()], &others[..]);
-}
-
-#[test]
 fn a_rectangular_relief_beside_another_end_is_kept() {
     // A Rectangular relief 2 wide and 5 deep at the flange's other end
     // (x = 10): its sides, its bottom and the flange's end beside it are

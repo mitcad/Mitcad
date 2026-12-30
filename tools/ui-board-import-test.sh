@@ -18,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-board-import.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-board-import.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 cp "$root/core/pcb/testdata/sample.kicad_pcb" "$work/sample.kicad_pcb" ||

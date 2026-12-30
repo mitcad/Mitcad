@@ -10,20 +10,18 @@
 # check-all sources: app/framework/TypedTextLog.cpp app/framework/TestDriverModel.cpp
 # check-all sources: app/framework/TestDriverViewShapes.cpp app/framework/TestDriverWidgets.cpp
 # A connector's side and slot (mitcad#3654) through the real UI, the shared
-# input script tools/ui-scripts/build-connector-side.mitcad-ui (also run by
-# tools/ui-windows-build-connector-side-test.ps1 and
-# tools/ui-macos-build-connector-side-test.sh), with a library of a
-# synthetic BUILD profile, 20x40 with two slots on each long side, and a
-# bracket with a side wall on one edge, made here (mitcad-cli; no
-# supplier's files), fetched from a local git repository, and a design of
-# two of the profiles meeting in an L: Connector previews the bracket by
-# default on the first slot with its wall towards the side's middle; the
-# panel's Flip and the F key over the view put the wall on the other edge
-# and back; Tab steps Slot to slot 2, connected there; Each Slot connects
-# one on each slot; the Flip command puts the flipped bracket back, turns it
-# and puts it back again (mitcad#6326). mitcad#5001: then F's place with the
-# display's real Russian XKB layout, typed through XTest
-# (ui_keyboard_layout), reverses Flip as F does.
+# input script tools/ui-scripts/build-connector-side.mitcad-ui, with a library
+# of a synthetic BUILD profile, 20x40 with two slots on each long side, and a
+# bracket with a side wall on one edge, made here (mitcad-cli; no supplier's
+# files), fetched from a local git repository, and a design of two of the
+# profiles meeting in an L: Connector previews the bracket by default on the
+# first slot with its wall towards the side's middle; the panel's Flip and the
+# F key over the view put the wall on the other edge and back; Tab steps Slot
+# to slot 2, connected there; Each Slot connects one on each slot; the Flip
+# command puts the flipped bracket back, turns it and puts it back again
+# (mitcad#6326). mitcad#5001: then F's place with the display's real Russian
+# XKB layout, typed through XTest (ui_keyboard_layout), reverses Flip as F
+# does.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-connector-side-test.sh

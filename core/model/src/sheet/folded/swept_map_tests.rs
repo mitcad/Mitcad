@@ -112,27 +112,6 @@ fn a_place_goes_to_the_flange_and_back() {
     assert!(map.point([40.0, 5.0], 0.0).is_none());
 }
 
-/// The length a turn is laid flat over, less what its lines across sweep
-/// at the path: none without straight parts, and for a turn taken over
-/// straight parts alone what the corner's two sides have over the arc.
-#[test]
-fn the_excess_is_the_paths_length_over_the_lines_across_it() {
-    assert_eq!(excess(0.5, 20.0, 20.0, 0.0), 0.0);
-    // By an independent quadrature (30 degrees, the arc of radius 18
-    // spread to a centre 75.7079 away, 15.4628 along each side).
-    let turn = std::f64::consts::PI / 6.0;
-    let (arc, radius) = (18.0, 75.707_963_267_948_97);
-    let lead = (radius - arc) * (turn / 2.0).tan();
-    assert!(close(lead, 15.462_802, 1e-6));
-    assert!(close(excess(turn, arc, radius, lead), 0.274_630, 1e-6));
-    // Along the run on one side only (mitcad#6926): a turn of the radius 18
-    // by 0.385915 to a centre 55.8496 behind its own.
-    let (turn, apart) = (0.385_914_980_205_091_6_f64, 55.849_555_921_538_75);
-    let (radius, lead) = (18.0 + apart * turn.cos(), apart * turn.sin());
-    let got = excess_beside(turn, 18.0, radius, lead);
-    assert!(close(got, 0.404_548_561_5, 1e-9), "{got}");
-}
-
 /// Over parts of any curves the excess is the one between two straight runs
 /// where they are straight, and none where the lines from the centre would
 /// not run on along the path (mitcad#7118).

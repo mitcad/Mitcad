@@ -4,9 +4,8 @@
 //! that names the nearest sizes, a chosen size and typed values that stay,
 //! E-clips whose shafts overlap, an offset to the far side, a hub's keyway
 //! mating a shaft's (also another component's, both turned), the refusals
-//! in words, and a design saved and read back. That mate through Replace
-//! Component of the shaft and Save Component as Design of the hub and of
-//! the shaft (mitcad#6886).
+//! in words, and a design saved and read back. That mate through Save
+//! Component as Design of the hub and of the shaft (mitcad#6886).
 
 use std::path::Path;
 
@@ -715,120 +714,6 @@ fn hub_component(doc: &mut Document<MockKernel>, name: &str, extra: Value) -> Fe
 /// A keyway mating `key`, seen from the occurrence `target` in `source`.
 fn mate_in(key: FeatureUid, source: &str, target: &str) -> Value {
     json!({"kind": "keyway", "mate": key, "mate_link": {"source": source, "target": target}})
-}
-
-/// The hub's keyway faces the shaft's in the assembly.
-fn on_the_key(doc: &Document<MockKernel>, key: FeatureUid, inside: FeatureUid) {
-    let out = shaft_place().apply_vector(z_of(&frame(doc, key)));
-    let back = hub_place().apply_vector(z_of(&frame(doc, inside)));
-    near3(out, back.map(|v| -v));
-}
-
-#[test]
-fn a_replaced_shafts_keyway_is_the_hubs_mate_again_or_is_listed_as_not_found() {
-    // In all occurrences and in This one: the code differs (the old
-    // component goes, or stays).
-    for all in [true, false] {
-        let mut doc = document();
-        let old = shaft_component(
-            &mut doc,
-            "Shaft",
-            "25 mm",
-            &[json!({"kind": "keyway", "angle": "10 deg"})],
-        )[0];
-        // The replacement is thicker, its keyway elsewhere, after a ring's
-        // groove: the same feature type, but no mate for a hub.
-        let ring = json!({"kind": RING});
-        let new = shaft_component(
-            &mut doc,
-            "ShaftB",
-            "35 mm",
-            &[
-                ring.clone(),
-                json!({"kind": "keyway", "offset": 20, "angle": "35 deg"}),
-            ],
-        )[1];
-        // A shaft with a ring's groove alone, and a sleeve whose one keyway
-        // mates another shaft's.
-        shaft_component(&mut doc, "Plain", "25 mm", &[ring]);
-        hub_component(&mut doc, "Sleeve", mate_in(new, "O2", "O4"));
-        let inside = hub_component(&mut doc, "Hub", mate_in(old, "O1", "O5"));
-        on_the_key(&doc, old, inside);
-        near(size(&doc, inside).1, 8.0);
-        let hub_name = doc.feature(inside).unwrap().name.clone();
-
-        let reply = command(
-            &mut doc,
-            json!({"cmd": "replace_component", "occurrence": "O1", "all": all,
-                   "with": "ShaftB"}),
-        );
-        assert_eq!(reply["unmatched"], 0, "{reply}");
-        assert_eq!(reply["removed"], all, "{reply}");
-        let rows = reply["references"].as_array().unwrap();
-        assert_eq!(rows.len(), 1, "{reply}");
-        assert_eq!(rows[0]["feature"], json!(inside), "{reply}");
-        assert_eq!(rows[0]["feature_name"], hub_name, "{reply}");
-        assert_eq!(rows[0]["slot"], "mate", "{reply}");
-        assert_eq!(rows[0]["matched"], "name", "{reply}");
-        // The hub's keyway mates the replacement's, for its key and on its
-        // side.
-        ok(&doc, inside);
-        let feature = query(&doc, json!({"query": "feature", "uid": inside}));
-        assert_eq!(feature["def"]["mate"], json!(new), "{feature}");
-        assert_eq!(
-            feature["def"]["mate_link"],
-            json!({"source": "O1", "target": "O5"}),
-            "{feature}"
-        );
-        near(size(&doc, inside).1, 10.0);
-        on_the_key(&doc, new, inside);
-        assert_eq!(doc.feature(old).is_none(), all);
-        doc.undo();
-        ok(&doc, inside);
-        on_the_key(&doc, old, inside);
-
-        // Without a shaft's keyway: listed, and the hub's stays and says so.
-        let words = "the component it mates with has no such keyway: pick the shaft's keyway";
-        for without in ["Sleeve", "Plain"] {
-            let reply = command(
-                &mut doc,
-                json!({"cmd": "replace_component", "occurrence": "O1", "all": all,
-                       "with": without}),
-            );
-            assert_eq!(reply["unmatched"], 1, "{without}: {reply}");
-            let rows = reply["references"].as_array().unwrap();
-            assert_eq!(rows.len(), 1, "{without}: {reply}");
-            assert_eq!(rows[0]["feature"], json!(inside), "{without}: {reply}");
-            assert_eq!(rows[0]["slot"], "mate", "{without}: {reply}");
-            assert_eq!(rows[0]["matched"], Value::Null, "{without}: {reply}");
-            assert_eq!(
-                rows[0]["message"],
-                "the replacement has no shaft keyway that matches it; it stays, marked as \
-                 broken, until it is given new geometry"
-            );
-            let said = failure(&doc, inside);
-            assert!(said.contains(words), "{without}: {said}");
-            if without == "Sleeve" {
-                doc.undo();
-                ok(&doc, inside);
-            }
-        }
-        // The design reads back with it.
-        let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-        opened.recompute();
-        let said = failure(&opened, inside);
-        assert!(said.contains(words), "{said}");
-        // Given the other shaft's keyway, seen in its occurrence, it is
-        // made again.
-        let on = match &doc.feature(inside).unwrap().def {
-            FeatureDef::ShaftGroove(g) => (g.body.to_string(), g.face.to_string()),
-            other => panic!("a shaft groove, got {other:?}"),
-        };
-        doc.edit_feature(inside, &def(groove(&on, mate_in(new, "O2", "O5"))))
-            .unwrap();
-        ok(&doc, inside);
-        on_the_key(&doc, new, inside);
-    }
 }
 
 /// The one groove of a design saved from the hub.

@@ -8,8 +8,7 @@
 #      pixels for the window's own layout).
 #   2. A sketch: the Sketch Palette's rows whole within the panel again, no
 #      button clipped.
-# Run by tools/ui-docked-command-width-test.sh (Linux) and
-# tools/ui-windows-docked-command-width-test.ps1 (Windows), both Docked.
+# Run by tools/ui-docked-command-width-test.sh (Linux), both Docked.
 expect-ever '^Text and icon size: Text size 200%, Icon size 200%, ' 30
 expect-ever 'View area' 30
 expect-ever '^Command panel: dock width ${MITCAD_TEST_COMMAND_WIDTH} restored$' 20

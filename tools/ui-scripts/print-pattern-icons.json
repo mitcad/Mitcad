@@ -1,7 +1,0 @@
-[
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-10, -10],
-    "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
-  {"cmd": "create_print_profile", "kind": "process", "id": "bench", "name": "Bench",
-   "values": {"layer_height": 0.2, "support_ironing_pattern": "concentric"}},
-  {"cmd": "set_property", "owner": "C0", "set": "Print Process", "key": "profile", "value": "bench"}
-]

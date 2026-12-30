@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The settings of the target Lightest through a script (mitcad#7197): a topology study and an infill optimisation with their safety factor and displacement, which cli.script_round_trip.simulation_lightest_settings exports, replays and compares. Nothing is solved and no body is made from a result; the materials are the library's, which a replay has too."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_simulation_study", "name": "Arm", "kind": "topology", "bodies": ["F1.b0"],
+    "materials": [{"body": "Body1", "material": "steel"}],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Tip", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -1200]}],
+    "topology": {"target": "lightest", "min_safety_factor": 2.3, "max_displacement": 0.35, "voxel_size": 5}},
+  {"cmd": "add_simulation_study", "name": "Print", "kind": "print_strength", "bodies": ["F1.b0"],
+    "materials": [{"body": "Body1", "material": "pla"}],
+    "supports": [{"name": "End", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Push", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -120]}],
+    "infill": {"target": "lightest", "min_safety_factor": 1.7, "max_displacement": 0.45, "wall_loops": [2, 3]}},
+  {"expect": {"query": {"query": "simulation_studies"}, "result": [
+    {"name": "Arm", "topology": {"target": "lightest", "min_safety_factor": 2.3, "max_displacement": 0.35}},
+    {"name": "Print", "infill": {"target": "lightest", "min_safety_factor": 1.7, "max_displacement": 0.45}}]}}
+]

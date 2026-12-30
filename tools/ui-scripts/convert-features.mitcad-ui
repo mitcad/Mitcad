@@ -10,9 +10,7 @@
 # holds. The section's width W (its sketch's dimension) set to 120 mm:
 # the member grows, the joint still holds. All geometry is synthetic.
 # Run by tools/ui-convert-features-test.sh (Linux),
-# tools/ui-windows-convert-features-test.ps1 (Windows) and
-# tools/ui-macos-convert-features-test.sh (macOS), which make the library
-# and the design.
+# which make the library and the design.
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

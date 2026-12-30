@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MIT
+# A line's length given and changed over several bodies (mitcad#7744, MitCad
+# Cloud report #2679), on sketch-length-over-bodies.json (Sketch1 F7 on a
+# block's top face: a rectangle without dimensions and a circle with its
+# diameter; a knurled, a threaded and a plain rod through its plane). The
+# read of the body edges in the plane, which Sketch Dimension waits for, is
+# held by the test's worker gate (hold-model-read) as long as step 1 looks at
+# the window meanwhile, as large bodies make it take long:
+#   1. The tool's first look at a side reads them: the window goes on
+#      meanwhile (the driver's steps run, a frame is presented). The side,
+#      clicked during the read, is picked after it, the value follows the
+#      pointer over the threaded rod, and its length 25 is set. Cancel
+#      Sketch takes it back, as in the report.
+#   2. The sketch opened again: the length 25 placed again, one undo step.
+#   3. That dimension changed to 22: one more undo step, no read of the
+#      edges in the plane. One Undo gives 25 back, the next takes the
+#      dimension away.
+# The wrapper supplies the design, prints the reads' and commands' times and
+# fails when the frames of the placement are slow.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth baseline
+
+# 1. The first placement, then Cancel Sketch.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F7 \(Sketch1\)'
+key F6
+wait-idle
+mark
+hold-model-read true
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click-now 25 10
+wait-log '^Computing sketch plane geometry started$' 20
+expect-model-busy true
+mark
+view-repaint-now
+wait-log '^Timing frame swap: ' 10
+expect-model-busy true
+hold-model-read false
+wait-log '^Computing sketch plane geometry done in ' 30
+wait-log '^Sketch Dimension prompt: click where the value goes' 20
+wait-log '^Sketch body geometry out of the plane: [0-9]{4,} item' 20
+wait-idle 30
+# The value follows the pointer past the block and over the threaded rod,
+# each move waited for until its frame is presented: the frames the wrapper
+# looks at.
+mark
+sketch-move 70 5
+wait-log '^Timing pointer to frame: ' 20
+mark
+sketch-move 100 20
+wait-log '^Timing pointer to frame: ' 20
+wait-idle
+sketch-click 25 4
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 25
+key Return
+wait-log '^Added dimension ' 20
+wait-idle 30
+expect-model-text '{"query":"sketch","uid":"F7"}' dimensions.type=length.measured '^25([.]0+)?$'
+key Escape
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: Sketch1, [1-9][0-9]* step\(s\) taken back$' 30
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 2. Opened again, the length placed.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F7 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth opened
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 25 10
+wait-log '^Sketch Dimension prompt: click where the value goes' 30
+wait-idle 30
+sketch-click 25 4
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 25
+key Return
+wait-log '^Added dimension ' 20
+wait-idle 30
+expect-undo-depth ${opened} 1
+capture-model-text side '{"query":"sketch","uid":"F7"}' dimensions.type=length.id
+key Escape
+wait-idle
+
+# 3. The length changed, and taken back. The value is double-clicked where
+# it was placed: its place in the window is logged only as the view changes.
+mark
+sketch-dblclick 25 4
+wait-log '^Editing dimension ${side} [(]25( mm)?[)]$'
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 22
+key Return
+wait-log '^Dimension ${side} = 22( mm)? [(]d[0-9]+[)]$'
+wait-idle 30
+expect-undo-depth ${opened} 2
+expect-model-text '{"query":"sketch","uid":"F7"}' dimensions.type=length.measured '^(22([.]0|[.]0{6,}[0-9]*)?|21[.]9{6,}[0-9]*)$'
+expect-no-log '^Computing sketch plane geometry started$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F7"}' dimensions.type=length.measured '^25([.]0+)?$'
+command edit.undo
+wait-idle
+expect-undo-depth ${opened} 0

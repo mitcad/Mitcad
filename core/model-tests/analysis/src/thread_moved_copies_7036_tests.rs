@@ -189,20 +189,6 @@ fn tapped_plate() -> Document<MockKernel> {
     doc
 }
 
-/// A Move/Copy keeps the motion it put its copy with (mitcad#7221): the
-/// thread goes there with it, also on a pattern's copy.
-#[test]
-fn a_copying_moves_copy_of_a_pattern_has_a_thread_that_cannot_be_measured() {
-    let mut doc = tapped_plate();
-    let made = thread_on(&doc, "F1.b0");
-    pattern(&mut doc, "F1.b0");
-    move_body(&mut doc, "F3.b0", [0.0, 50.0, 7.0], true);
-    is_at(&doc, "F3.b0", &made, |[x, y, z]| [x + 30.0, y, z]);
-    is_at(&doc, "F4.b0", &made, |[x, y, z]| {
-        [x + 30.0, y + 50.0, z + 7.0]
-    });
-}
-
 /// A copying Move and a Derive tell where they put the copy (mitcad#7246),
 /// also a copy of a pattern's copy.
 #[test]

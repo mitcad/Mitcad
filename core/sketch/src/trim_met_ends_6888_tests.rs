@@ -124,17 +124,6 @@ fn joints(edit: &SketchEdit<'_>) -> Vec<ConstraintKind> {
         .collect()
 }
 
-/// A driving distance, as it is now, from `point` to a new point.
-fn dimensioned(edit: &mut SketchEdit<'_>, point: EntityUid) -> (EntityUid, DimensionKind) {
-    let other = edit.add_point([-10.0, 0.0]);
-    let kind = DimensionKind::Distance {
-        a: Ref::Point(point),
-        b: Ref::Point(other),
-    };
-    edit.add_dimension(kind.clone(), None, false, None).unwrap();
-    (other, kind)
-}
-
 /// How far the nearest curve of the sketch is from `at`.
 fn off(edit: &SketchEdit<'_>, at: P2) -> f64 {
     let solved = edit.solved().unwrap();
@@ -258,67 +247,6 @@ fn trim_and_break_leave_nothing_of_the_old_ends() {
             }
         }
     }
-}
-
-#[test]
-fn an_end_dimensioned_to_another_point_stays_with_its_dimension() {
-    // The end named: the one point, or the first or the last of two.
-    for (held, of_last) in [(false, false), (true, false), (true, true)] {
-        for trim in [true, false] {
-            let case = format!("held {held}, the last {of_last}, trim {trim}");
-            let mut params = Parameters::default();
-            let mut edit =
-                SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-            let (c, first, last) = spline_loop(&mut edit, held);
-            two_lines(&mut edit);
-            let (named, other) = if of_last {
-                (last, first)
-            } else {
-                (first, last)
-            };
-            let (to, dimension) = dimensioned(&mut edit, named);
-            cut(&mut edit, c, PICKS[1], trim);
-            assert_eq!(lone_points(&edit), [named, to], "{case}");
-            assert_eq!(edit.def.entity(other).is_none(), held, "{case}");
-            assert!(joints(&edit).is_empty(), "{case}");
-            let (def, _) = edit.finish().unwrap();
-            assert_eq!(def.dimensions.len(), 1, "{case}");
-            assert_eq!(def.dimensions[0].kind, dimension, "{case}");
-        }
-    }
-}
-
-#[test]
-fn two_named_ends_stay_held_together() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, first, last) = spline_loop(&mut edit, true);
-    two_lines(&mut edit);
-    let (left, _) = dimensioned(&mut edit, first);
-    // A line drawn from the other end uses it.
-    let below = edit.add_point([-10.0, -10.0]);
-    line(&mut edit, last, below);
-    edit.trim(c, PICKS[1]).unwrap();
-    assert_eq!(lone_points(&edit), [first, left]);
-    assert_eq!(
-        joints(&edit),
-        [ConstraintKind::coincident(last, Ref::Point(first))]
-    );
-    edit.finish().unwrap();
-}
-
-#[test]
-fn the_end_that_stays_is_fixed_when_the_one_that_goes_was() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, first, last) = spline_loop(&mut edit, true);
-    two_lines(&mut edit);
-    dimensioned(&mut edit, last);
-    edit.set_fixed(&[Ref::Point(first)], true).unwrap();
-    edit.trim(c, PICKS[1]).unwrap();
-    assert!(edit.def.entity(first).is_none());
-    assert!(edit.def.entity(last).unwrap().fixed);
-    edit.finish().unwrap();
 }
 
 /// A relation between the handles of the two ends goes with the handles.

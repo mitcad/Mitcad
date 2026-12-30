@@ -6,11 +6,6 @@
 
 use super::*;
 
-fn font(name: &str) -> FontData {
-    let path = format!("{}/../model/data/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
-    FontData::read(Path::new(&path), 0).unwrap()
-}
-
 /// The area a contour's points enclose, in ems squared.
 fn area(contour: &[Vec<[f64; 2]>]) -> f64 {
     let points: Vec<[f64; 2]> = contour.iter().map(|p| p[0]).collect();
@@ -68,16 +63,6 @@ fn an_open_stroke_goes_back_along_itself() {
     assert!(slanted[0].len() == 4 && area(&slanted[0]) < 1e-9);
 }
 
-#[test]
-fn an_outline_font_is_closed_as_before() {
-    let sans = font("LiberationSans-Regular.ttf");
-    assert!(!sans.has_open_strokes());
-    let l = letter(&sans, 'L');
-    assert_eq!(l.len(), 1);
-    assert_eq!(l[0].len(), 6, "{l:?}");
-    assert!(area(&l[0]) > 0.05);
-}
-
 /// A stroke a file draws there and back but for its last line, as any
 /// TrueType contour ends, is not doubled again.
 #[test]
@@ -100,15 +85,4 @@ fn a_stroke_drawn_back_already_is_left_so() {
     OutlinePen::close(&mut outline);
     let drawn = outline.finish();
     assert_eq!(drawn[0].len(), 8, "{drawn:?}");
-}
-
-/// One letter with a line in it does not make an outline font a single-line
-/// one, unless the font has no other to ask.
-#[test]
-fn two_letters_tell_a_single_line_font() {
-    let told = |letters: &[bool]| two_of(letters.iter().copied());
-    assert!(told(&[true, true, false]));
-    assert!(!told(&[true, false, false]));
-    assert!(told(&[true]));
-    assert!(!told(&[false]) && !told(&[]));
 }

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The Simulate workspace's thermal studies (mitcad#3277, app/COMMANDS.md "The
-# Simulate workspace"), the input script of tools/ui-simulate-thermal-test.sh and
-# tools/ui-windows-simulate-thermal-test.ps1, on
-# tools/ui-scripts/simulate-thermal.json (a 100 x 20 x 10 block and the
+# Simulate workspace"), the input script of tools/ui-simulate-thermal-test.sh,
+# on tools/ui-scripts/simulate-thermal.json (a 100 x 20 x 10 block and the
 # material Shop steel with its elastic, expansion and conduction values):
 #
 #   1. New Study of the block with the Type Thermal: Thermal1;
@@ -55,7 +54,7 @@ click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
 wait-log '^Selected: 1 face'
 command simulate.convection
 wait-log '^Command Convection started'
-expect-input-text coefficient '^25$'
+expect-input-text coefficient '^5$'
 expect-input-text ambient '^20$'
 key Return
 wait-log '^Simulation thermal condition added in Thermal1: Convection1 convection$'
@@ -158,8 +157,8 @@ mark
 command simulate.check
 wait-log '^Simulation check ThermalStress1: ready$'
 
-# 8. The same panels in an inch design (mitcad#7321): 25 W/(m²·K) is
-# 4.4 BTU/(h·ft²·°F), 20 °C is 68 °F.
+# 8. The same panels in an inch design (mitcad#7321): 5 W/(m²·K) is
+# 0.881 BTU/(h·ft²·°F), 20 °C is 68 °F.
 key Escape
 wait-idle
 model-command '{"cmd": "set_units", "length": "in"}'
@@ -178,7 +177,7 @@ wait-idle
 mark
 command simulate.convection
 wait-log '^Command Convection started'
-expect-input-text coefficient '^4[.]4$'
+expect-input-text coefficient '^0[.]881$'
 expect-input-text ambient '^68$'
 key Escape
 wait-log '^Command Convection cancelled$'

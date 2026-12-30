@@ -21,6 +21,7 @@ use crate::rigid;
 use crate::setup::{LoadCase, StaticProblem};
 use crate::solver::{self, Method, SolverSettings};
 use crate::sparse::CsrMatrix;
+use crate::system_note::SystemNote;
 use crate::tensor::SymTensor;
 
 /// The elements or nodes of the system's pattern between two looks at the
@@ -652,6 +653,10 @@ fn solve_with(
     // component of the nodes it shares an element with (a node a bonded
     // contact ties stands for the nodes it is tied to).
     control.report(Stage::Assembly, 0.0);
+    control.note(SystemNote::Mesh {
+        nodes: mesh.nodes.len(),
+        elements: mesh.elements.len(),
+    });
     let mut neighbours: Vec<Vec<usize>> = vec![Vec::new(); mesh.nodes.len()];
     let mut independent: Vec<usize> = Vec::with_capacity(64);
     // The pattern's loops look at the cancel too (mitcad#6426).
@@ -675,13 +680,22 @@ fn solve_with(
             }
         }
     }
-    let mut rows: Vec<Vec<usize>> = vec![Vec::new(); count];
+    let free = |node: usize| equations[node].iter().flatten().count();
+    let mut entries = 0;
     for (node, list) in neighbours.iter_mut().enumerate() {
         if node % PATTERN_LOOK == 0 {
             control.check()?;
         }
         list.sort_unstable();
         list.dedup();
+        entries += free(node) * list.iter().map(|&other| free(other)).sum::<usize>();
+    }
+    solver::check_size(count, entries, settings)?;
+    let mut rows: Vec<Vec<usize>> = vec![Vec::new(); count];
+    for (node, list) in neighbours.iter().enumerate() {
+        if node % PATTERN_LOOK == 0 {
+            control.check()?;
+        }
         let cols: Vec<usize> = list
             .iter()
             .flat_map(|&other| equations[other].iter().flatten().copied())
@@ -691,7 +705,7 @@ fn solve_with(
         }
     }
     drop(neighbours);
-    let mut matrix = CsrMatrix::from_pattern(rows);
+    let mut matrix = CsrMatrix::try_from_pattern(rows)?;
     control.check()?;
     // The prescribed components' share moved to the right-hand side.
     let mut prescribed = vec![0.0; count];

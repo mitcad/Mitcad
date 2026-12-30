@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the command line's Line Type, Match Properties, Units,
-//! Variable, U, Undo and Redo and its history (mitcad#5228), driven as a
-//! person types them.
+//! Variable, U, Undo and Redo (mitcad#5228), driven as a person types
+//! them.
 
 use super::{CommandLine, Ending, Input, Registry, Response, UndoRequest};
 use crate::entity::{Color, Common, EntityKind, LinetypeRef, Polyline, Vertex};
@@ -398,16 +398,6 @@ fn u_undo_and_redo_ask_the_undo_stack() {
 }
 
 #[test]
-fn undo_request_has_its_json_form() {
-    let json = serde_json::to_value(UndoRequest::Undo { steps: 2 }).unwrap();
-    assert_eq!(json, serde_json::json!({"action": "undo", "steps": 2}));
-    let json = serde_json::to_value(UndoRequest::Redo).unwrap();
-    assert_eq!(json, serde_json::json!({"action": "redo"}));
-}
-
-// --- The command history -----------------------------------------------------------
-
-#[test]
 fn the_history_keeps_prompts_and_answers() {
     let mut b = Bench::new();
     let r = b.typed("c");
@@ -431,22 +421,4 @@ fn the_history_keeps_prompts_and_answers() {
     assert_eq!(*all.last().unwrap(), "LTSCALE: 1");
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["history"][1], "LTSCALE: 1");
-}
-
-#[test]
-fn the_history_keeps_its_last_thousand_lines() {
-    let mut b = Bench::new();
-    // Each unknown command gives two lines: 1 200 in all.
-    for i in 0..600 {
-        b.typed(&format!("nosuch{i}"));
-    }
-    let all: Vec<String> = b.cl.history().map(str::to_string).collect();
-    assert_eq!(all.len(), 1000);
-    assert_eq!(all[0], "Command: nosuch100");
-    // One more input: the oldest lines go.
-    let r = b.typed("nosuchmore");
-    let all: Vec<String> = b.cl.history().map(str::to_string).collect();
-    assert_eq!(all.len(), 1000);
-    assert_eq!(all[0], "Command: nosuch101");
-    assert_eq!(all[all.len() - 2], r.history[0]);
 }

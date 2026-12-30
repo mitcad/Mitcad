@@ -3,9 +3,7 @@
 # The runner opens part.mitcad (a 20 mm cube in ${MITCAD_TEST_WORK}, a loose
 # design: no project) and the steps make a project with New Project; it opens
 # in a new tab beside the design, which stays open. Run by
-# tools/ui-project-keeps-design-test.sh (Linux),
-# tools/ui-windows-project-keeps-design-test.ps1 (Windows) and
-# tools/ui-macos-project-keeps-design-test.sh (macOS).
+# tools/ui-project-keeps-design-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-document-windows 1

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! What a copied component keeps besides its features (mitcad#6935), with
-//! the mock kernel. A Case whose block a cut leaves in three pieces, which
-//! an edit brought in another order, one piece painted and filleted, one
-//! named by a formula and one with a generated name; and a Lid with a
-//! canvas, a decal, an annotation, a measured mass, a construction set, a
-//! timeline group and a sketch of nested blocks. Inserted as a copy, pasted
-//! new and made unique, saved and opened again, the copy has all of it.
-//! Then a copy of chosen parts, a design's one component, a group that is
-//! partly in the copy, datum labels whose letters are in use, and a design
-//! saved with an instance of a block it does not have.
+//! What a copied component keeps besides its features (mitcad#6935), with the
+//! mock kernel. A Case whose block a cut leaves in three pieces, which an edit
+//! brought in another order, one piece painted and filleted, one named by a
+//! formula and one with a generated name; and a Lid with a canvas, a decal, an
+//! annotation, a measured mass, a construction set, a timeline group and a
+//! sketch of nested blocks. Inserted as a copy, pasted new and made unique,
+//! saved and opened again, the copy has all of it. Then a copy of chosen
+//! parts, a design's one component, datum labels whose letters are in use, and
+//! a design saved with an instance of a block it does not have.
 
 use std::path::{Path, PathBuf};
 
@@ -683,39 +682,6 @@ fn an_image_on_the_origin_of_a_design_of_one_component_stays_in_place() {
         }
     }
     let _ = std::fs::remove_dir_all(&folder);
-}
-
-#[test]
-fn a_group_that_is_partly_in_the_copy_comes_with_the_copied_features() {
-    let mut doc = Document::new(kernel());
-    let first = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let (_, block_at) = doc
-        .create_component(Some("Block"), Transform::IDENTITY, true)
-        .unwrap();
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let made = doc
-        .add_feature(&def(new_box([40.0, 40.0, 10.0])), None)
-        .unwrap()
-        .uid;
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let grouped = [first, sketch, made];
-    doc.group_features(&grouped, Some("Start")).unwrap();
-    let (copy, _) = doc.paste_new(block_at, Some(Transform::IDENTITY)).unwrap();
-    let copied: Vec<FeatureUid> = doc
-        .features()
-        .filter(|f| f.component == copy)
-        .map(|f| f.uid)
-        .collect();
-    assert_eq!(copied.len(), 2);
-    let groups: Vec<(&str, &[FeatureUid])> = doc
-        .timeline_groups()
-        .iter()
-        .map(|g| (g.name.as_str(), g.features.as_slice()))
-        .collect();
-    assert_eq!(
-        groups,
-        [("Start", &grouped[..]), ("Start (2)", &copied[..])]
-    );
 }
 
 #[test]

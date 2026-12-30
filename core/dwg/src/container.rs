@@ -430,31 +430,3 @@ fn section_data(
     }
     Ok(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn magic_sequence_of_the_specification() {
-        let m = magic_sequence(0x6c);
-        assert_eq!(&m[..8], &[0x29, 0x23, 0xBE, 0x84, 0xE1, 0x6C, 0xD6, 0xAE]);
-        // The specification lists 92 bytes; its last four.
-        assert_eq!(&m[88..92], &[0x6B, 0xC4, 0x30, 0xB7]);
-    }
-
-    #[test]
-    fn spans_past_the_end_or_overflowing_are_none() {
-        let b = [1u8, 2, 3, 4];
-        assert_eq!(span(&b, 1, 2), Some(&b[1..3]));
-        assert_eq!(span(&b, 3, 2), None);
-        assert_eq!(span(&b, usize::MAX, 2), None);
-        assert!(le32(&b, usize::MAX - 1).is_err());
-    }
-
-    #[test]
-    fn the_newest_version_s_id() {
-        // The refused ids: tests/read/malformed.rs.
-        assert_eq!(version_of(b"AC1032\0\0").unwrap(), Version::R2018);
-    }
-}

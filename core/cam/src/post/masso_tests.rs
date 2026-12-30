@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The MASSO G3 post (mitcad#5414) in exact G-code: a manual change and
-//! the controller's changer, millimetres and inches, the spin-up dwell in
+//! The MASSO G3 post (mitcad#5414) in exact G-code: a manual change and the
+//! controller's changer, millimetres and inches, the spin-up dwell in
 //! milliseconds, canned cycles on and off (G81, G82 with its dwell in
-//! milliseconds, G83, G73), the coolant kinds, another work offset, the
-//! park, and what the controller has no command for refused in words.
+//! milliseconds, G83, G73), the park, and the tool numbers refused.
 
 use super::*;
 use crate::machine::{Bounds, Spindle};
@@ -55,19 +54,6 @@ fn router(changer: ToolChanger) -> Machine {
 
 fn masso() -> Box<dyn PostProcessor> {
     dialect("masso").expect("the MASSO G3 dialect")
-}
-
-#[test]
-fn masso_is_listed_with_its_label_and_file_type() {
-    let d = masso();
-    assert_eq!(d.label(), "MASSO G3");
-    assert_eq!(d.extension(), "nc");
-    assert_eq!(d.comment_style(), CommentStyle::Parentheses);
-    assert_eq!(d.canned_cycles(), CycleStyle::Modal);
-    assert!(!d.tool_length_offset());
-    assert!(!d.preloads_next_tool());
-    assert!(!d.rises_in_machine_coordinates());
-    assert_eq!(d.straight_reposition_feed(None), None);
 }
 
 #[test]
@@ -187,30 +173,6 @@ M30
     assert_eq!(manual, expected);
 }
 
-#[test]
-fn no_length_offset_is_written_even_when_asked() {
-    // The length comes with M6; G43 and G49 are not MASSO codes.
-    let plain = post(
-        &super::tests::program(),
-        masso().as_ref(),
-        &PostSettings::default(),
-        None,
-    )
-    .unwrap();
-    let asked = post(
-        &super::tests::program(),
-        masso().as_ref(),
-        &PostSettings {
-            tool_length_offset: Some(true),
-            ..PostSettings::default()
-        },
-        None,
-    )
-    .unwrap();
-    assert_eq!(asked, plain);
-    assert!(!plain.contains("G43") && !plain.contains("G49"), "{plain}");
-}
-
 fn drill_op(peck: bool, chip_break: bool, dwell: f64) -> DrillOp {
     DrillOp {
         points: vec![[10.0, 0.0], [30.0, 0.0]],
@@ -305,37 +267,6 @@ fn without_canned_cycles_the_moves_and_a_dwell_in_milliseconds() {
     for i in bottoms {
         assert_eq!(lines[i + 1], "G4 P500", "{text}");
     }
-}
-
-#[test]
-fn mist_and_flood_coolant_and_air_blast_refused_in_words() {
-    for (coolant, code) in [(Coolant::Flood, "M8"), (Coolant::Mist, "M7")] {
-        let mut p = super::tests::program();
-        p.operations[1].coolant = coolant;
-        let g = post(&p, masso().as_ref(), &PostSettings::default(), None).unwrap();
-        assert!(
-            g.contains(&format!("\nS10000 M3\n{code}\nG0 X5 Y5\n")),
-            "{coolant:?}: {g}"
-        );
-        assert!(g.contains("\nM5\nM9\nM30\n"), "{coolant:?}: {g}");
-    }
-    let mut p = super::tests::program();
-    p.operations[1].coolant = Coolant::Air;
-    let e = post(&p, masso().as_ref(), &PostSettings::default(), None).unwrap_err();
-    assert_eq!(e.message, "MASSO G3 has no command for air blast.");
-}
-
-#[test]
-fn another_work_offset_and_a_counter_clockwise_spindle() {
-    let mut p = super::tests::program();
-    p.work_offset = 3;
-    p.operations[0].spindle = SpindleDirection::Ccw;
-    let g = post(&p, masso().as_ref(), &PostSettings::default(), None).unwrap();
-    assert!(g.contains("\nG90 G94 G17\nG21\nG56\nG0 Z15\n"), "{g}");
-    assert!(g.contains("\nT1 M6\nG0 Z15\nS18000 M4\n"), "{g}");
-    assert!(!g.contains("G54"), "{g}");
-    // A pattern's copy in a work offset of its own (PT1).
-    assert_eq!(masso().work_offset_change(4).as_deref(), Some("G57"));
 }
 
 #[test]

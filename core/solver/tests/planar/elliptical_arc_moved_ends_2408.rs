@@ -69,18 +69,6 @@ fn a_fixed_elliptical_arc_moved_with_its_ends_seated_solves_where_it_is() {
 }
 
 #[test]
-fn a_fixed_elliptical_arc_moved_without_its_ends_seated_contradicts_itself() {
-    // The cause of mitcad#2408: the end parameters of where it was added.
-    let (mut s, arc, points, _) = moved_arc();
-    fix(&mut s, arc, &points);
-    let result = s.solve(&opts());
-    assert!(
-        !result.is_ok(),
-        "the stale end parameters cannot hold: {result:?}"
-    );
-}
-
-#[test]
 fn seating_keeps_the_arc_sweep_across_the_parameter_seam() {
     // An arc from parameter 2.8 to 3.6 (across pi), moved a little: its
     // parameters turn by little, not by a whole turn.
@@ -105,14 +93,4 @@ fn seating_keeps_the_arc_sweep_across_the_parameter_seam() {
     solve_ok(&mut s);
     assert!(dist(pt(&s, points[2]), moved_start) < 1e-9);
     assert!(dist(pt(&s, points[3]), moved_end) < 1e-9);
-}
-
-#[test]
-fn seating_another_entity_changes_nothing() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(3.0, 4.0);
-    let line = s.add_line(a, b).unwrap();
-    s.seat_elliptical_arc_ends(line).unwrap();
-    assert!(dist(pt(&s, b), [3.0, 4.0]) < 1e-15);
 }

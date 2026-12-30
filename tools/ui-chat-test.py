@@ -165,6 +165,7 @@ import time
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import gui_lock
+from ui_own_folders import own_folders
 
 INSTALL_PAGE = "Open URL (test, not opened): https://code.claude.com/docs/en/setup"
 
@@ -267,6 +268,7 @@ def run(app, name, work, out, chrome, script, extra_args=(), on_log=None, timeou
     for variable in ("MITCAD_SETTINGS_DIR", "MITCAD_AUTOSAVE_DIR", "MITCAD_PROJECTS_DIR", "MITCAD_THUMBNAIL_DIR",
                      "MITCAD_CRASH_DIR", "MITCAD_MCP_DISCOVERY_DIR", "MITCAD_CHAT_DIR", "MITCAD_CHAT_AGENT_DIR"):
         env[variable] = str(work / variable.lower())
+    own_folders(env, work, out)
     env.update(MITCAD_TEST_ASSISTANT_EXECUTABLES=str(work / "clients"), MITCAD_ASSISTANT_TEST_WORK=str(work),
                MITCAD_TEST_CHAT_SAVE_PATH=str(work / "designs" / "chat design.mitcad"),
                MITCAD_TEST_LOG_URLS="1", MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en",

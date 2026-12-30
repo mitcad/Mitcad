@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A dynamic block reference's values of 2D drafting (mitcad#5191;
-//! `reference/drafting.md` "2D drafting: dynamic block values"):
+//! `reference/drafting.md` "Dynamic block values"):
 //! `drafting_set_dynamic_value` sets a reference's value of a parameter
 //! of its dynamic block (a distance, an XY parameter's two, a flip's
 //! state, the visibility state, a lookup row) as one undo step, keeping

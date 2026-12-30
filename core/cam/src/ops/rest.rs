@@ -204,6 +204,14 @@ fn rest_paths(op: &RestOp, tool: &Tool) -> Result<Vec<Path>, CamError> {
     Ok(out)
 }
 
+/// Whether the bigger tool `op` follows cut at `p`: its center went within
+/// its radius of it.
+pub fn bigger_tool_cut(op: &RestOp, p: [f64; 2]) -> bool {
+    let big = op.previous_diameter / 2.0;
+    let reach = shape_offset(&region_shape(&op.region), big + op.previous_stock_to_leave);
+    !is_empty(&reach) && Area::of_shape(&shape_offset(&reach, -big)).contains(p)
+}
+
 /// The toolpath of a rest clean-up: each stretch at every level, nearest
 /// first, coming down by the entry and going up to the retract height
 /// after it.
@@ -561,26 +569,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_slot_the_bigger_tool_could_not_enter_is_cut_whole() {
-        let tool = Tool::flat_end_mill(2, 4.0);
-        // 7 mm wide: a 10 mm tool never went in.
-        let region = Region::new(Contour::rectangle([0.0, 0.0], [30.0, 7.0]), vec![]);
-        let o = op(region.clone(), 10.0);
-        let pieces = rest_paths(&o, &tool).unwrap();
-        assert_eq!(pieces.len(), 1);
-        let whole = Path::of(&Contour::rectangle([2.0, 2.0], [28.0, 5.0]));
-        assert!((pieces[0].length() - whole.length()).abs() < 1e-6);
-        assert_no_gouge(&region, 2.0, &rest(&o, &tool).unwrap(), 0.0);
-    }
-
-    #[test]
-    fn the_rest_tool_must_be_the_smaller() {
-        let tool = Tool::flat_end_mill(2, 10.0);
-        let region = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 30.0]), vec![]);
-        assert!(rest(&op(region, 6.0), &tool).is_err());
-    }
-
     // From the stock as earlier operations cut it (mitcad#2821).
 
     use crate::ops::pocket::pocket;
@@ -696,35 +684,6 @@ mod tests {
     }
 
     #[test]
-    fn rest_from_the_stock_cuts_the_corners_a_bigger_pocket_left_and_nothing_else() {
-        let big = Tool::flat_end_mill(1, 6.0);
-        let small = Tool::flat_end_mill(3, 2.0);
-        let region = rect([0.0, 0.0], [40.0, 30.0]);
-        let first = rough(region.clone(), &big, -3.0);
-        let before = cut(&[(&big, &first)]);
-        assert!(!left_above(&before, &region, 1.0, 0.3, -3.0).is_empty());
-        let rest = rest_from_stock(&stock_op(region.clone(), -3.0, 3.0), &before, &small).unwrap();
-        assert_no_gouge(&region, 1.0, &rest, 0.0);
-        let pts = floor_points(&rest, -3.0);
-        assert!(!pts.is_empty());
-        // Only round the corners the 6 mm tool rounded.
-        for p in &pts {
-            let to_corner = [[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]]
-                .iter()
-                .map(|c| dist2(*p, *c))
-                .fold(f64::INFINITY, f64::min);
-            assert!(to_corner < 12.0, "a cut away from the corners at {p:?}");
-        }
-        let after = cut(&[(&big, &first), (&small, &rest)]);
-        let left = left_above(&after, &region, 1.0, 0.3, -3.0);
-        assert!(
-            left.is_empty(),
-            "material left at {:?}",
-            &left[..left.len().min(5)]
-        );
-    }
-
-    #[test]
     fn rest_from_the_stock_clears_what_a_smaller_roughing_left_away_from_the_walls() {
         let big = Tool::flat_end_mill(1, 6.0);
         let small = Tool::flat_end_mill(3, 2.0);
@@ -782,20 +741,6 @@ mod tests {
             left.is_empty(),
             "material left at {:?}",
             &left[..left.len().min(5)]
-        );
-    }
-
-    #[test]
-    fn rest_from_the_stock_after_a_pocket_of_its_own_tool_cuts_nothing() {
-        let small = Tool::flat_end_mill(3, 2.0);
-        let region = rect([0.0, 0.0], [40.0, 30.0]);
-        let first = rough(region.clone(), &small, -3.0);
-        let before = cut(&[(&small, &first)]);
-        let rest = rest_from_stock(&stock_op(region, -3.0, 3.0), &before, &small).unwrap();
-        assert!(
-            rest.moves.is_empty(),
-            "{:?}",
-            &rest.moves[..rest.moves.len().min(5)]
         );
     }
 

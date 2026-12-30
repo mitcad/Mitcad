@@ -40,12 +40,12 @@
 #      scene headless. A build with Cycles' CUDA device (mitcad#202) has
 #      every GPU kernel of the build folder in bin\cycles\lib and cuew's
 #      licence; a build configured with MITCAD_RENDER_REQUIRED_DEVICES
-#      naming CUDA (a release) must have them. A build with HIP's kernels
-#      has hipew's licence, one with the oneAPI device its DLLs with the
-#      SYCL runtime's licences (mitcad#7165). The installed worker lists
+#      naming CUDA (a release) must have them, and the same for HIP's
+#      kernels with hipew's licence and for the oneAPI device's DLLs with
+#      the SYCL runtime's licences (mitcad#7165). The installed worker lists
 #      its devices (the CPU at least: the GPU drivers are loaded at run
-#      time, and a VM has no such GPU) and, in a release, CUDA among its
-#      GPU types.
+#      time, and a VM has no such GPU) and, in a release, CUDA, HIP and
+#      ONEAPI among its GPU types.
 #   4. with -MesaDir: mitcad.exe --demo --screenshot renders the demo block
 #      (Mesa is copied next to the installed copy, as a VM has no GPU).
 #   5. with -MesaDir, the automatic update (mitcad#9) in each scope: the
@@ -387,10 +387,12 @@ function Test-Programs([string]$Install) {
   # The drivers' loaders' licences, and the oneAPI device: its DLLs next to
   # the worker, as in the build folder, with their licences (mitcad#7165).
   $fatbins = @($builtKernels | Where-Object { $_.Name -like 'kernel_gfx*.fatbin.zst' })
+  if ($requireCuda -and $fatbins.Count -eq 0) { Fail 'the build is a release''s but has no HIP kernels' }
   $gpuLicences = @()
   if ($cubins.Count -gt 0) { $gpuLicences += 'cuew' }
   if ($fatbins.Count -gt 0) { $gpuLicences += 'hipew' }
   $oneApi = $builtWorker -and (Test-Path (Join-Path (Split-Path $builtWorker) 'cycles_kernel_oneapi_jit.dll'))
+  if ($requireCuda -and -not $oneApi) { Fail 'the build is a release''s but has no oneAPI kernels' }
   if ($oneApi) {
     foreach ($dll in 'cycles_kernel_oneapi_jit.dll', 'sycl8.dll', 'ur_loader.dll', 'ur_win_proxy_loader.dll',
                      'ur_adapter_level_zero.dll', 'ur_adapter_level_zero_v2.dll') {
@@ -507,11 +509,12 @@ function Test-Programs([string]$Install) {
   $types = @(try { ($devicesText | ConvertFrom-Json).devices | ForEach-Object { $_.type } } catch { })
   if ($proc.ExitCode -eq 0 -and $types -contains 'CPU') { Pass "mitcad-render.exe --list-devices: $($types -join ', ')" }
   else { Fail "mitcad-render.exe --list-devices exit code $($proc.ExitCode), output '$devicesText'" }
-  # The GPU type a release renders on, CUDA (mitcad#7165), listed without
-  # such a GPU too.
+  # The GPU types a release renders on (mitcad#7165), listed without such a
+  # GPU too.
   $gpuTypes = @(try { ($devicesText | ConvertFrom-Json).gpu_types | ForEach-Object { $_.type } } catch { })
-  if (-not $requireCuda -or $gpuTypes -contains 'CUDA') { Pass "mitcad-render.exe's GPU types: $($gpuTypes -join ', ')" }
-  else { Fail "a release's mitcad-render.exe does not list CUDA among its GPU types: '$devicesText'" }
+  $missingTypes = @(if ($requireCuda) { 'CUDA', 'HIP', 'ONEAPI' | Where-Object { $gpuTypes -notcontains $_ } })
+  if ($missingTypes.Count -eq 0) { Pass "mitcad-render.exe's GPU types: $($gpuTypes -join ', ')" }
+  else { Fail "a release's mitcad-render.exe does not list $($missingTypes -join ', ') among its GPU types: '$devicesText'" }
 
   # 4. Rendering, when a software OpenGL is given (Mesa next to the
   # installed copy, also for the update test; removed before the uninstall).

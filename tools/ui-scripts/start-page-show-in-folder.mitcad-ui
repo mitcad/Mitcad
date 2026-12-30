@@ -58,7 +58,10 @@ wait-log '^Context menu: Open \| Rename… \| Move Project to MitCad Cloud…( \
 expect-log '^Context menu tooltip: Remove from List: Takes the project off this list; its folder and designs stay on this computer$'
 wait-idle
 sleep 300
+# Cards, chosen before the restart (start-page.mitcad-ui), is kept.
+expect-setting start/browseView cards
 click-logged '^Start page project Shop at '
+wait-log '^Start page browse view: cards$' 10
 wait-log '^Start page folder Shop/parts/ at ' 10
 wait-idle
 sleep 300

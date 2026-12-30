@@ -824,11 +824,75 @@ void test_narrow_parts_measured_later() {
   CHECK(!g::detail::narrow_parts_gone(*body, g::detail::NarrowParts()));
 }
 
+// (mitcad#6807) Which narrow faces beside a concave edge a 2 mm Sharp wall
+// runs past whole. The combined body's step (1.5 wide, the plate's sides
+// turning down from its outer edge): it does, and nothing keeps an inside
+// there. The long sides of a plate 2 thick whose loft leans out over them (6
+// in 18) and in over the short ones and the corners, the plate's bottom
+// removed (as in the body of cli.shell_offset_family_reported): it does
+// not, their inside runs on through the opening and up into the corner with
+// the loft's; with the bottom kept it turns away from them there, and the
+// wall, as thick as the plate, runs past them.
+void test_passed_by_sharp_wall() {
+  const ShapePtr combined = combined_body();
+  if (!combined) {
+    return;
+  }
+  const auto indices = [](const g::Shape& body, const std::vector<std::string>& names) {
+    std::set<int> found;
+    for (int f = 0; f < body.face_count(); ++f) {
+      for (const std::string& name : names) {
+        if (named(body, f, name)) {
+          found.insert(f);
+        }
+      }
+    }
+    return found;
+  };
+  const std::set<int> open = indices(*combined, removed_faces());
+  CHECK(open.size() == 2);
+  const std::set<int> step = indices(*combined, {g::face_name("F4", "end", plate_region().name)});
+  CHECK(step.size() == 1);
+  const std::vector<int> narrow_faces = g::detail::narrow_beside_concave_edges(*combined, open, 2.0);
+  const std::vector<int> passed = g::detail::passed_by_sharp_wall(*combined, open, narrow_faces, 2.0);
+  for (const int f : step) {
+    CHECK(std::find(narrow_faces.begin(), narrow_faces.end(), f) != narrow_faces.end());
+    CHECK(std::find(passed.begin(), passed.end(), f) != passed.end());
+  }
+
+  const g::Region outline = rounded_rectangle(1, 32.0, 13.0, 4.0);
+  g::ExtrudeSpec plate;
+  plate.feature = "F1";
+  plate.regions = {outline};
+  plate.end = 2.0;
+  g::LoftSpec loft;
+  loft.feature = "F2";
+  g::LoftSection foot;
+  foot.frame.origin = gp_Pnt(0.0, 0.0, 2.0);
+  foot.region = outline;
+  g::LoftSection top;
+  top.frame.origin = gp_Pnt(0.0, 0.0, 20.0);
+  top.region = rounded_rectangle(11, 24.0, 19.0, 4.0);
+  loft.sections = {foot, top};
+  loft.merge_tangent = true;
+  const ShapePtr standing = joined(g::extrude(plate), g::loft(loft));
+  if (!standing) {
+    CHECK(false);
+    return;
+  }
+  const std::set<int> bottom = indices(*standing, {g::face_name("F1", "start", outline.name)});
+  CHECK(bottom.size() == 1);
+  const std::vector<int> sides = g::detail::narrow_beside_concave_edges(*standing, bottom, 2.0);
+  CHECK(sides.size() == 2);
+  CHECK(g::detail::passed_by_sharp_wall(*standing, bottom, sides, 2.0).empty());
+  CHECK(g::detail::passed_by_sharp_wall(*standing, {}, sides, 2.0) == sides);
+}
+
 } // namespace
 } // namespace test
 
-// One part per ctest: `rounded_2`, `sharp_1` or `narrow_parts_kept`; none
-// runs them all.
+// One part per ctest: `rounded_2`, `sharp_1`, `narrow_parts_kept` or
+// `passed_by_sharp_wall`; none runs them all.
 MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
   mitcad::geometry::catch_occt_crashes();
   const std::string part = argc > 1 ? argv[1] : "";
@@ -842,8 +906,13 @@ MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
     test::guarded("test_narrow_parts_kept", test::test_narrow_parts_kept);
     test::guarded("test_narrow_parts_measured_later", test::test_narrow_parts_measured_later);
   }
-  if (!part.empty() && part != "rounded_2" && part != "sharp_1" && part != "narrow_parts_kept") {
-    std::fprintf(stderr, "unknown part %s (rounded_2, sharp_1 or narrow_parts_kept)\n", part.c_str());
+  if (part.empty() || part == "passed_by_sharp_wall") {
+    test::guarded("test_passed_by_sharp_wall", test::test_passed_by_sharp_wall);
+  }
+  if (!part.empty() && part != "rounded_2" && part != "sharp_1" && part != "narrow_parts_kept" &&
+      part != "passed_by_sharp_wall") {
+    std::fprintf(stderr, "unknown part %s (rounded_2, sharp_1, narrow_parts_kept or passed_by_sharp_wall)\n",
+                 part.c_str());
     return 2;
   }
   if (test::failures == 0) {

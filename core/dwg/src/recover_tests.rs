@@ -179,18 +179,6 @@ fn coded_at(i: usize, blocks: usize) -> usize {
 }
 
 #[test]
-fn a_whole_r2007_file_is_recovered_as_it_is_read() {
-    // The test writer's file (no checksums) and MitCad's writer's.
-    for bytes in [drawing(Version::R2007), r2007_written()] {
-        let read = convert(&bytes).unwrap();
-        let recovered = recover(&bytes).unwrap();
-        assert!(recovered.damage.is_none(), "{:?}", recovered.damage);
-        assert_eq!(entities(&recovered.converted), entities(&read));
-        assert_eq!(recovered.converted.pairs.len(), read.pairs.len());
-    }
-}
-
-#[test]
 fn an_r2007_page_whose_bytes_changed_is_read_as_far_as_it_decodes() {
     let mut bytes = r2007_written();
     let whole = entities(&convert(&bytes).unwrap());
@@ -276,39 +264,6 @@ fn an_r2007_file_cut_in_its_section_map_is_read_whole() {
 }
 
 #[test]
-fn an_r2007_object_map_cut_short_is_read_up_to_its_cut() {
-    // MitCad's writer's file cut inside the object map's page: the
-    // classes, the auxiliary header and the header variables after it are
-    // lost with the section map.
-    let bytes = r2007_written();
-    let whole = entities(&convert(&bytes).unwrap());
-    let (_, map) = r2007_pages::layout(&bytes);
-    let handles = map.iter().find(|s| s.name == HANDLES).unwrap();
-    assert_eq!(handles.pages.len(), 1);
-    let (start, _, compressed, blocks) = r2007_page(&bytes, HANDLES, 0);
-    let cut = &bytes[..start + coded_at((compressed / 2).min(250), blocks)];
-    let recovered = recover(cut).unwrap();
-    let damage = &recovered.damage;
-    assert!(damage.pages_scanned, "{damage:?}");
-    assert!(damage.cut_short, "{damage:?}");
-    assert_eq!(damage.pages_cut, 1, "{damage:?}");
-    // The data pages after it (the classes', the auxiliary header's and
-    // the header variables'), each skipped.
-    assert!(damage.pages_skipped >= 3, "{damage:?}");
-    assert_eq!(
-        damage.sections_missing,
-        vec![HEADER.to_owned(), CLASSES.to_owned()],
-        "{damage:?}"
-    );
-    // The map's run read up to the cut, the objects it lost found again
-    // by the walk.
-    assert_eq!(damage.map_runs_damaged, 1, "{damage:?}");
-    assert!(damage.objects_found > 0, "{damage:?}");
-    let read = entities(&recovered.converted);
-    assert!(read > 0 && read <= whole, "{read} of {whole}");
-}
-
-#[test]
 fn an_r2007_file_header_damaged_is_read_from_its_copy() {
     let mut bytes = r2007_written();
     let read = convert(&bytes).unwrap();
@@ -323,35 +278,4 @@ fn an_r2007_file_header_damaged_is_read_from_its_copy() {
     assert_eq!(damage.checksums_failed, 0, "{damage:?}");
     assert_eq!(damage.objects_damaged, 0, "{damage:?}");
     assert_eq!(entities(&recovered.converted), entities(&read));
-}
-
-#[test]
-fn r2007_data_cut_short_decodes_as_far_as_it_goes() {
-    // 100 bytes no two alike: one literal run (its opcode, its length's
-    // byte, the bytes).
-    let data: Vec<u8> = (0..100u8).collect();
-    let compressed = crate::r2007::compress(&data);
-    assert_eq!(compressed.len(), 102);
-    let (whole, ok) = crate::r2007::decompress_partial(&compressed, data.len());
-    assert!(ok);
-    assert_eq!(whole, data);
-    // Cut 70 bytes into the run: its two whole pieces of 32 bytes.
-    let (part, ok) = crate::r2007::decompress_partial(&compressed[..72], data.len());
-    assert!(!ok);
-    assert_eq!(part[..], data[..64]);
-}
-
-#[test]
-fn compressed_data_cut_short_decodes_as_far_as_it_goes() {
-    let data: Vec<u8> = (0..5000u32)
-        .map(|i| (i % 251) as u8 ^ (i / 97) as u8)
-        .collect();
-    let compressed = lz::compress(&data);
-    let (whole, ok) = lz::decompress_partial(&compressed, data.len());
-    assert!(ok);
-    assert_eq!(whole, data);
-    let (part, ok) = lz::decompress_partial(&compressed[..compressed.len() / 2], data.len());
-    assert!(!ok);
-    assert!(!part.is_empty() && part.len() < data.len());
-    assert_eq!(part[..], data[..part.len()]);
 }

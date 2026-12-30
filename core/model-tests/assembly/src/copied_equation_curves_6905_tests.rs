@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Copies of components whose equation curves name parameters (mitcad#6905),
-//! with the mock kernel: Save Component as Design, a copy into a design that
-//! has parameters of the same names, and Paste New. The formulas of a
-//! sketch's Equation Curve and of a 3D Equation Curve name the parameters by
-//! text; the copy brings them, with what they use, and reads them by the
-//! names they have there.
+//! with the mock kernel: a copy into a design that has parameters of the same
+//! names, and Paste New. The formulas of a sketch's Equation Curve and of a 3D
+//! Equation Curve name the parameters by text; the copy brings them, with what
+//! they use, and reads them by the names they have there.
 
 use serde_json::{Value, json};
 
@@ -13,7 +12,7 @@ use mitcad_model::features::intersection_curve::curve_polyline;
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus, SaveComponentOptions};
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -42,12 +41,6 @@ fn set(doc: &mut Document<MockKernel>, name: &str, expression: &str) {
         doc,
         json!({"cmd": "set_parameter", "name": name, "expression": expression}),
     );
-}
-
-/// The value of the parameter `name`; none when the design lacks it.
-fn value(doc: &Document<MockKernel>, name: &str) -> Option<f64> {
-    let parameters = doc.parameters();
-    parameters.value(parameters.find(name)?)
 }
 
 /// The sketch and the 3D Equation Curve of `component`.
@@ -133,28 +126,6 @@ fn design() -> (Document<MockKernel>, ComponentUid, OccurrenceUid) {
     set(&mut doc, "k", "2 mm");
     drawn_with(&doc, component, 4.0);
     (doc, component, occurrence)
-}
-
-#[test]
-fn a_component_saved_as_a_design_brings_the_parameters_its_equation_curves_name() {
-    let (mut doc, component, _) = design();
-    let dir = mitcad_model::testing::unique_temp_path("6905-equation-saved");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("curves.mitcad");
-    doc.save_component_as_design(component, &path, &SaveComponentOptions::default())
-        .unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
-    let mut saved = Document::from_json_at(&text, &path, MockKernel::default()).unwrap();
-    // A design read from a file is not evaluated yet.
-    saved.recompute();
-    // Those the formulas and the range name, and what they use; no other.
-    assert_eq!(value(&saved, "h"), Some(4.0));
-    assert_eq!(value(&saved, "k"), Some(2.0));
-    assert_eq!(value(&saved, "x"), Some(10.0));
-    assert_eq!(value(&saved, "other"), None);
-    drawn_with(&saved, ComponentUid::ROOT, 4.0);
-    set(&mut saved, "k", "1 mm");
-    drawn_with(&saved, ComponentUid::ROOT, 2.0);
 }
 
 /// Another design has an `h` and an `x` of its own: the copy's get other

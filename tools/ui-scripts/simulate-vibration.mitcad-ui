@@ -167,8 +167,8 @@ qt-choice input_quantity 'Largest acceleration'
 wait-log '^Simulation legend: Largest acceleration: [0-9].*g to 19[0-9] g'
 wait-idle
 mark
-qt-choice input_colors 'Green to Red'
-wait-log '^Simulation legend: Largest acceleration: .*colors: Green to Red'
+qt-choice input_colors 'Traffic Palette'
+wait-log '^Simulation legend: Largest acceleration: .*palette: Traffic Palette'
 wait-idle
 mark
 qt-choice input_colors 'Blue to Violet'

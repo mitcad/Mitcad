@@ -33,9 +33,19 @@ void OcctViewer::setPickListNames(std::function<QString(const SelectionItem&)> n
   m_pickListNames = std::move(names);
 }
 
+void OcctViewer::setPickListThings(std::optional<PickListThings> things) {
+  if (m_pickListThings || things) {
+    closePickList(QStringLiteral("another input"));
+  }
+  m_pickListThings = std::move(things);
+}
+
 bool OcctViewer::pickListOpen() const { return m_pickList != nullptr && m_pickList->isOpen(); }
 
 QString OcctViewer::pickListWords(const SelectionItem& item) const {
+  if (m_pickListThings) {
+    return m_pickListThings->name(item);
+  }
   if (m_pickListNames) {
     const QString words = m_pickListNames(item);
     if (!words.isEmpty()) {
@@ -79,6 +89,7 @@ std::vector<OcctViewer::PickListEntry> OcctViewer::pickListAt(const QPointF& pos
     return entries;
   }
   const NCollection_Vec2<int> pixel = toDevicePixels(position);
+  settleEntityPicks(); // mitcad#6402
   m_context->MoveTo(pixel.x(), pixel.y(), m_view, false);
   // How far each owner lies along the pointer's ray, as the pick found it:
   // the order the list shows, whatever the click's own priorities put
@@ -107,9 +118,9 @@ std::vector<OcctViewer::PickListEntry> OcctViewer::pickListAt(const QPointF& pos
     // The point a click on it takes, for Move/Copy's close-up (mitcad#3544).
     const std::optional<gp_Pnt> point = m_pointPickInput.isEmpty() ? std::nullopt : pointPickAt(owner);
     if (same == entries.end()) {
-      entries.push_back({*item, owner, depth, point});
+      entries.push_back({*item, HeldOwner(owner), depth, point});
     } else if (depth < same->depth) {
-      *same = {*item, owner, depth, point};
+      *same = {*item, HeldOwner(owner), depth, point};
     }
   }
   m_context->ClearDetected(false);
@@ -132,7 +143,21 @@ std::vector<OcctViewer::PickListEntry> OcctViewer::pickListAt(const QPointF& pos
     }
     return a.depth < b.depth;
   });
-  return entries;
+  if (!m_pickListThings) {
+    return entries;
+  }
+  // The whole things at those items instead (mitcad#7845), the nearest
+  // item's first.
+  std::vector<PickListEntry> things;
+  for (const PickListEntry& entry : entries) {
+    for (const SelectionItem& thing : m_pickListThings->at(entry.item)) {
+      if (std::none_of(things.begin(), things.end(),
+                       [&thing](const PickListEntry& listed) { return listed.item == thing; })) {
+        things.push_back({thing, entry.owner, entry.depth, std::nullopt});
+      }
+    }
+  }
+  return things;
 }
 
 void OcctViewer::openPickList() {
@@ -200,7 +225,10 @@ void OcctViewer::closePickList(const QString& why) {
   closePickCloseUp(); // with the list (mitcad#3544)
   m_context->MainPrsMgr()->ClearImmediateDraw();
   m_pickListEntries.clear();
-  m_pickListHovered.Nullify();
+  m_pickListHovered = HeldOwner();
+  if (m_pickListThings) {
+    m_pickListThings->hovered(SelectionItem());
+  }
   requestFrame();
   qDebug().noquote() << QStringLiteral("Pick list closed: %1").arg(why);
 }
@@ -209,14 +237,27 @@ void OcctViewer::hoverPickListRow(int row) {
   // The row's item in the hover's look, as the view's own hover draws it.
   const occ::handle<PrsMgr_PresentationManager>& manager = m_context->MainPrsMgr();
   manager->ClearImmediateDraw();
-  m_pickListHovered.Nullify();
+  m_pickListHovered = HeldOwner();
+  if (m_pickListThings) {
+    const SelectionItem thing = row >= 0 && row < static_cast<int>(m_pickListEntries.size())
+                                    ? m_pickListEntries[static_cast<std::size_t>(row)].item
+                                    : SelectionItem();
+    m_pickListThings->hovered(thing);
+    if (thing.isValid()) {
+      qDebug().noquote() << QStringLiteral("Pick list hover %1").arg(thing.logDescription());
+    }
+    requestFrame();
+    return;
+  }
   if (row >= 0 && row < static_cast<int>(m_pickListEntries.size())) {
     const PickListEntry& entry = m_pickListEntries[static_cast<std::size_t>(row)];
+    // Its object may have left the view since the list opened (mitcad#7824).
+    const occ::handle<SelectMgr_EntityOwner>& owner = entry.owner.owner();
     const occ::handle<AIS_InteractiveObject> object =
-        occ::handle<AIS_InteractiveObject>::DownCast(entry.owner->Selectable());
+        occ::handle<AIS_InteractiveObject>::DownCast(entry.owner.object());
     if (!object.IsNull() && m_context->IsDisplayed(object)) {
       const occ::handle<Prs3d_Drawer>& style = m_context->HighlightStyle(
-          entry.owner->ComesFromDecomposition() ? Prs3d_TypeOfHighlight_LocalDynamic : Prs3d_TypeOfHighlight_Dynamic);
+          owner->ComesFromDecomposition() ? Prs3d_TypeOfHighlight_LocalDynamic : Prs3d_TypeOfHighlight_Dynamic);
       const int mode = style->DisplayMode() >= 0 ? style->DisplayMode()
                        : object->HasHilightMode() ? object->HilightMode()
                        : object->HasDisplayMode() ? object->DisplayMode()
@@ -231,10 +272,10 @@ void OcctViewer::hoverPickListRow(int row) {
       const std::array<occ::handle<Prs3d_Drawer>, 2> looks{{style, hoverThroughStyle(style)}};
       manager->BeginImmediateDraw();
       for (const occ::handle<Prs3d_Drawer>& look : looks) {
-        if (entry.owner->IsAutoHilight()) {
-          entry.owner->HilightWithColor(manager, look, mode);
+        if (owner->IsAutoHilight()) {
+          owner->HilightWithColor(manager, look, mode);
         } else {
-          object->HilightOwnerWithColor(manager, look, entry.owner);
+          object->HilightOwnerWithColor(manager, look, owner);
         }
       }
       manager->EndImmediateDraw(m_viewer);

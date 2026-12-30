@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-reattach-marks.mitcad-ui (mitcad#7753): a block 60 x 30 x 40 (F1.b0) with a hole of 10 through it along y (F2). Drawing1 (D1, A3, mm) has its front view at 1:1 with its middle at (150, 150): the model's (x, z) on the sheet at (120 + x, 130 + z), the left side at x 120, the right side at x 180, the bottom at y 130, the top at y 170, the hole's circle about (140, 150). View 2 is its top view with its middle at (150, 230): the front edge at y 215. Annotation 1: a note on the bottom right corner; 2: a Linear Dimension from the top right corner to the bottom edge, 40; 3: a balloon on the hole's circle; 4: a Linear Dimension between the left and the right side Parallel to Edge, along the bottom edge, 60. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 30, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [20, -5, 20], "normal": [0, 1, 0], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 10, "height": 40, "operation": "cut"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note", "picks": [[180, 130]], "text": "a", "at": [215, 110]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[180, 170], [150, 130]], "at": [205, 150]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon", "picks": [[143.54, 153.54]], "at": [105, 190]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[120, 145], [180, 145]],
+    "along": "parallel_to_edge", "reference": [150, 130], "at": [150, 112]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 230], "scale": "1:1"}
+]

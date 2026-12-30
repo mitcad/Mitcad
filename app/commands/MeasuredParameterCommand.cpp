@@ -6,6 +6,8 @@
 // a total; Selection 2 for a distance or an angle) and the Value kept, and
 // lets them be changed; the parameter's name and its value are shown
 // read-only under them (renamed in Edit Parameters, as any parameter).
+// Wing Parameter (WingParameterCommand.hpp) makes and edits the same feature
+// for a value of a Wing or a Wing Structure.
 #include "MeasuredParameterCommand.hpp"
 
 #include <exception>
@@ -18,6 +20,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/Selection.hpp"
 #include "CommandSupport.hpp"
+#include "WingParameterCommand.hpp"
 
 namespace mitcad {
 namespace {
@@ -230,19 +233,10 @@ CommandDef measuredParameterCommand() {
     state.setText(kOwner, owner);
     state.setItems(kPicks, itemsOfPicks(feature.value(QStringLiteral("picks")).toArray(), at, context));
     state.setItems(kSecond, itemsOfPicks(feature.value(QStringLiteral("second")).toArray(), at, context));
-    // Its value as Edit Parameters shows it.
-    QString shown;
-    for (const QJsonValue& value : context.query({{QStringLiteral("query"), QStringLiteral("parameters")}}).toArray()) {
-      const QJsonObject found = value.toObject();
-      if (found.value(QStringLiteral("name")).toString() == parameter) {
-        shown = found.value(QStringLiteral("text")).toString();
-        break;
-      }
-    }
-    state.setText(kParameterLine,
-                  shown.isEmpty() ? QObject::tr("Parameter %1, read-only").arg(parameter)
-                                  : QObject::tr("Parameter %1 = %2, read-only").arg(parameter, shown));
+    state.setText(kParameterLine, measuredParameterLine(parameter, context));
   };
+  // A value of a wing has no picks: Wing Parameter edits it.
+  def.canEdit = [](const QJsonObject& feature) { return str(feature, "wing").isEmpty(); };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Measured parameter %1: %2 of %3 picks")
         .arg(state.text(kParameter), state.choice(kValue))

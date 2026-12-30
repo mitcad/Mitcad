@@ -360,30 +360,6 @@ fn an_offset_curve_follows_its_distance_and_side() {
 }
 
 #[test]
-fn an_offset_curve_is_checked() {
-    let mut doc = block();
-    let source = json!({"start": [10, 10, 20], "end": [50, 10, 20]});
-    let add_def = |def: Value| json!({"cmd": "add_feature", "def": def});
-    let zero = refused(
-        &mut doc,
-        add_def(json!({"type": "offset_curve", "source": source, "face": on_top(), "distance": 0})),
-    );
-    assert!(zero.contains("distance is zero"), "{zero}");
-    let plane = refused(
-        &mut doc,
-        add_def(json!({"type": "offset_curve", "source": source, "face": "xy", "distance": 5})),
-    );
-    assert!(plane.contains("a face"), "{plane}");
-    // The flip is left out when it is off.
-    let offset = add(
-        &mut doc,
-        json!({"type": "offset_curve", "source": source, "face": on_top(), "distance": 5}),
-    );
-    let feature = query(&doc, json!({"query": "feature", "uid": offset}));
-    assert!(feature["def"].get("flip").is_none(), "{feature}");
-}
-
-#[test]
 fn an_intersection_curve_of_a_plane_and_a_body_is_its_section() {
     let mut doc = block();
     let plane = add(

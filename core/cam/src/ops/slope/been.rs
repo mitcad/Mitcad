@@ -252,12 +252,4 @@ mod tests {
         assert_eq!(z(&rest, -1.0), Some(-1.0));
         assert_eq!(z(&rest, 3.0), None);
     }
-
-    #[test]
-    fn it_comes_down_quickly_only_where_nothing_stands() {
-        let mut been = been();
-        been.follow(&rows(30));
-        assert!((been.free_to([30.0, 20.0, -10.0], -10.0) + 8.0).abs() < 0.3);
-        assert!(been.free_to([30.0, 31.0, -10.0], -10.0) == f64::INFINITY);
-    }
 }

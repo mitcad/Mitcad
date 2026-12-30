@@ -55,6 +55,5 @@ and `hinge`. It bends a board that Kerf Cuts cut around each kerf. Its icon
   50, the result line in inches, OK, the saved bend `turned_deg` 45 and
   `other_way`, editing loads it, the board picked again keeps the rows, a
   second Bend Board lists nothing, and with the marker rolled back the Kerf
-  Cuts after it is not listed) and the Solid tab's `tools/ui-solid-menus-test.sh`
-  (`tools/ui-windows-solid-menus-test.ps1`). No Windows or macOS UI test
-  of its own.
+  Cuts after it is not listed) and the Solid tab's
+  `tools/ui-solid-menus-test.sh`. No Windows or macOS UI test of its own.

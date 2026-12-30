@@ -19,13 +19,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
-use fieldcraft_model::ElementKind;
 use mitcad_fea::element::{NEARLY_FLAT, smallest_jacobian_ratio};
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
+use crate::certified;
 use crate::hash::IdMap;
 use crate::onto::Onto;
 use crate::optimize::SPLIT_BELOW;
@@ -70,9 +69,8 @@ pub(crate) fn boundary_edges(mesh: &VolumeMesh) -> IdMap<(usize, usize), Boundar
 /// certified test.
 fn positive(mesh: &VolumeMesh, element: usize) -> Result<bool, MeshError> {
     let points = mesh.elements[element].map(|n| mesh.nodes[n]);
-    let check = element_validity(ElementKind::Tet10, &points)
-        .map_err(|_| MeshError::Failed("an element's shape could not be checked".to_owned()))?;
-    Ok(check.validity == Validity::Valid)
+    certified::positive(&points)
+        .map_err(|_| MeshError::Failed("an element's shape could not be checked".to_owned()))
 }
 
 /// Whether an element's Jacobian falls below [`NEARLY_FLAT`] of its

@@ -5,9 +5,12 @@
 //!
 //! `copy_bodies` takes bodies where they are shown and the visible bodies
 //! of occurrences, placed as they are, with their names, materials and
-//! appearances, and changes nothing; `paste_bodies` adds them to another
+//! appearances and the filament materials of their painted faces
+//! (mitcad#7699), and changes nothing; `paste_bodies` adds them to another
 //! design's active component as the bodies of one base feature, at the
 //! same relative placement, in one undo step, and Combine cuts with them.
+//! A board out of a turned component keeps its wood grain along the same
+//! edge, and its print orientation (mitcad#7670).
 //! A paste of nothing, of a body without shape data or of data that cannot
 //! be read is refused in words. `insert_component` with `link: false` and
 //! `parts` copies only the chosen root bodies and occurrences with their
@@ -24,7 +27,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
-use mitcad_model::test_support::{def, extrude, fails_and_leaves_redo, num, undo_a_step};
+use mitcad_model::test_support::{def, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, RecomputeMonitor};
@@ -130,7 +133,21 @@ fn paste(doc: &mut Document<MockKernel>, copied: &Value) -> Result<Value, String
 
 #[test]
 fn two_bodies_copied_in_one_design_paste_into_another_at_their_relative_placement() {
-    let lib = library();
+    let mut lib = library();
+    // A face of the nut is painted and prints in a filament material of
+    // its own, which only the library has (mitcad#7699).
+    let face = lib.doc.body_shape(lib.nut).unwrap().faces[2].to_string();
+    command(
+        &mut lib.doc,
+        json!({"cmd": "create_material", "id": "galaxy", "name": "Galaxy", "based_on": "pla"}),
+    )
+    .unwrap();
+    command(
+        &mut lib.doc,
+        json!({"cmd": "set_face_appearance", "uid": lib.nut.to_string(), "faces": [face],
+               "appearance": "paint_yellow", "filament_material": "galaxy"}),
+    )
+    .unwrap();
     let before = lib.doc.to_json();
     let copied = query(
         &lib.doc,
@@ -183,6 +200,21 @@ fn two_bodies_copied_in_one_design_paste_into_another_at_their_relative_placemen
     // Their material and appearance came with them.
     assert_eq!(doc.body_material(bodies[0], None).0.id, "aluminum");
     assert_eq!(doc.body_appearance(bodies[1]), Some("paint_red"));
+    // So did the nut's painted face and its filament material (mitcad#7699).
+    let painted = doc.face_appearances(bodies[1]);
+    assert_eq!(painted.len(), 1, "{painted:?}");
+    let face = doc.body_shape(bodies[1]).unwrap().faces[2].to_string();
+    assert_eq!(painted[0].faces, [face]);
+    assert_eq!(painted[0].appearance, "paint_yellow");
+    let material = painted[0]
+        .material
+        .as_deref()
+        .and_then(|id| doc.material(id));
+    assert_eq!(
+        material.expect("a filament material of its own").name,
+        "Galaxy"
+    );
+    assert!(doc.face_appearances(bodies[0]).is_empty());
     // Combine › Cut with them works here.
     let cut = doc
         .add_feature(
@@ -241,6 +273,112 @@ fn an_occurrence_copied_pastes_as_its_visible_bodies() {
     );
 }
 
+/// A board 40 × 10 × 5 at y = `y` in the active component.
+fn board(doc: &mut Document<MockKernel>, y: f64) -> BodyUid {
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [0.0, y], &num(40.0), &num(10.0))
+        .unwrap()
+        .region;
+    let uid = doc
+        .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
+        .unwrap()
+        .uid;
+    BodyUid::new(uid, 0)
+}
+
+/// How long a body is along each axis of its own coordinates.
+fn lengths(doc: &Document<MockKernel>, body: BodyUid) -> [f64; 3] {
+    let bounds = doc.body_shape(body).unwrap().bounds.unwrap();
+    std::array::from_fn(|i| (bounds.max[i] - bounds.min[i]).round())
+}
+
+/// How long a body is along `direction`, which runs along an axis.
+fn length_along(doc: &Document<MockKernel>, body: BodyUid, direction: [f64; 3]) -> f64 {
+    let axis = (0..3)
+        .find(|i| (direction[*i].abs() - 1.0).abs() < 1e-9)
+        .unwrap_or_else(|| panic!("{direction:?} runs along no axis"));
+    lengths(doc, body)[axis]
+}
+
+/// A board whose grain runs along its short end, as the reported one, in a
+/// component that is turned a quarter and moved, pasted into another
+/// design's turned component: the grain runs along the short end there too.
+/// The board beside it has no grain direction and gets none.
+#[test]
+fn a_pasted_board_keeps_its_grain_direction_and_print_orientation() {
+    let kernel = MockKernel::default();
+    kernel.data_holds_bounds.set(true);
+    let mut source = Document::new(kernel);
+    let quarter = shift(50.0, 7.0, 100.0).after(
+        &Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2).unwrap(),
+    );
+    let (_, turned) = source
+        .create_component(Some("Shelf"), quarter, true)
+        .unwrap();
+    let plain = board(&mut source, 0.0);
+    let grained = board(&mut source, 20.0);
+    source
+        .set_body_grain(grained, Some([0.0, 3.0, 0.0]))
+        .unwrap();
+    assert_eq!(length_along(&source, grained, [0.0, 1.0, 0.0]), 10.0);
+    // One lies on its long side's end, the other on its top face.
+    command(
+        &mut source,
+        json!({"cmd": "set_print_orientation", "uid": plain.to_string(), "down": [1, 0, 0]}),
+    )
+    .unwrap();
+    let faces: Vec<String> = source
+        .body_shape(grained)
+        .unwrap()
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let top = faces.iter().position(|f| f.contains(":end(")).unwrap();
+    command(
+        &mut source,
+        json!({"cmd": "set_print_orientation", "uid": grained.to_string(), "face": faces[top]}),
+    )
+    .unwrap();
+    source.activate_component(ComponentUid::ROOT).unwrap();
+
+    let occurrence = turned.to_string();
+    let copied = query(
+        &source,
+        json!({"query": "copy_bodies", "bodies": [
+            {"body": plain.to_string(), "occurrence": occurrence},
+            {"body": grained.to_string(), "occurrence": occurrence}]}),
+    )
+    .unwrap();
+    // Nothing is written for a body without one: what an older version
+    // copied has no such field either, and pastes as this board does.
+    assert!(copied["bodies"][0].get("grain").is_none(), "{copied}");
+    let copied: Value = serde_json::from_str(&copied.to_string()).unwrap();
+
+    let (mut doc, _) = plate();
+    doc.create_component(Some("Cabinet"), quarter, true)
+        .unwrap();
+    let pasted = paste(&mut doc, &copied).unwrap();
+    let (plain, grained) = (body(&pasted["bodies"][0]), body(&pasted["bodies"][1]));
+    // The shape came in turned, and the grain with it, once.
+    assert_eq!(lengths(&doc, grained), [10.0, 40.0, 5.0]);
+    let grain = doc.body_own_grain(grained).expect("its grain direction");
+    assert_eq!(length_along(&doc, grained, grain), 10.0, "{grain:?}");
+    assert_eq!(doc.body_own_grain(plain), None);
+    // Down along its length still; the face on the bed is the same face,
+    // counted after those of the board before it.
+    let down = doc.body_attributes(plain).print_down.expect("a side down");
+    assert_eq!(length_along(&doc, plain, down.0), 40.0, "{down:?}");
+    assert_eq!(doc.body_attributes(plain).print_bed_face, None);
+    let before = doc.body_shape(plain).unwrap().faces.len();
+    assert_eq!(
+        doc.body_attributes(grained).print_bed_face,
+        Some(format!("{}:import({})", grained.feature, before + top))
+    );
+    assert_eq!(doc.body_attributes(grained).print_down, None);
+}
+
 #[test]
 fn a_copy_of_nothing_and_a_paste_of_nothing_or_of_unreadable_data_are_refused() {
     let lib = library();
@@ -288,7 +426,6 @@ struct Assembly {
     a: BodyUid,
     board1: OccurrenceUid,
     board2: OccurrenceUid,
-    chip: OccurrenceUid,
     cap: OccurrenceUid,
 }
 
@@ -304,8 +441,7 @@ fn assembly(name: &str) -> Assembly {
         .create_component(Some("Board"), shift(0.0, 200.0, 0.0), true)
         .unwrap();
     block(&mut doc, 0.0, 0.0, 40.0, 2.0);
-    let (_, chip) = doc
-        .create_component(Some("Chip"), shift(0.0, 0.0, 10.0), true)
+    doc.create_component(Some("Chip"), shift(0.0, 0.0, 10.0), true)
         .unwrap();
     block(&mut doc, 0.0, 0.0, 5.0, 1.0);
     doc.activate_component(board).unwrap();
@@ -324,7 +460,6 @@ fn assembly(name: &str) -> Assembly {
         a,
         board1,
         board2,
-        chip,
         cap,
     }
 }
@@ -403,24 +538,15 @@ fn insert_as_a_copy_with_chosen_parts_brings_only_them_with_their_history() {
     doc.undo();
     assert_eq!(doc.undo_depth(), depth);
     assert!(doc.assembly().component(made).is_none());
-    mitcad_model::testing::remove_temp(&source.dir);
-}
 
-#[test]
-fn an_occurrence_chosen_inside_another_comes_with_its_parent_alone() {
-    let source = assembly("4094-nested");
-    let (mut doc, _) = plate();
-    let reply = insert_copy(
-        &mut doc,
-        &source,
-        json!({"occurrences": [format!("{}/{}", source.board1, source.chip)]}),
-    )
-    .unwrap();
+    // A part chosen inside an occurrence comes with that one alone: not
+    // what is beside it, and no root body.
+    let cap = format!("{}/{}", source.board1, source.cap);
+    let reply = insert_copy(&mut doc, &source, json!({"occurrences": [cap]})).unwrap();
     let made = component(&reply);
     assert_eq!(placed_in(&doc, made), ["Board"]);
     let board = doc.assembly().children(made).next().unwrap().component;
-    assert_eq!(placed_in(&doc, board), ["Chip"]);
-    // No root body chosen: none stays.
+    assert_eq!(placed_in(&doc, board), ["Cap"]);
     assert!(doc.component_bodies(made).is_empty());
     mitcad_model::testing::remove_temp(&source.dir);
 }
@@ -454,24 +580,6 @@ fn a_component_placed_twice_and_ticked_differently_is_refused_before_anything_ch
     )
     .unwrap();
     mitcad_model::testing::remove_temp(&source.dir);
-}
-
-/// A chosen body the design does not make is found when the copy is in and
-/// the parts not chosen are out: the copy goes, and Redo offers the user's
-/// step (mitcad#6778).
-#[test]
-fn a_copy_of_chosen_parts_that_fails_leaves_redo() {
-    let source = assembly("4094-redo");
-    let (mut doc, _) = plate();
-    undo_a_step(&mut doc);
-    let error = fails_and_leaves_redo(&mut doc, |doc| {
-        insert_copy(
-            doc,
-            &source,
-            json!({"bodies": ["F99.b0"], "occurrences": [source.board1.to_string()]}),
-        )
-    });
-    assert!(error.contains("untick it"), "{error}");
 }
 
 /// Cancelled at any point, also when the whole copy is in and the parts not

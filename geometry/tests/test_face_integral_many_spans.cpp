@@ -5,11 +5,14 @@
 // and boundary with fewer knots, integrated at every point, give the same
 // volume, area, centres and moments. Such a face's integral is kept: the
 // same face in another body, or about another point, takes no surface point
-// more, and a face changed in place is measured anew. Counted, not timed.
+// more, and a face changed in place is measured anew. Asked to stop, the
+// integral stops inside the face and keeps nothing (mitcad#7910). Counted,
+// not timed.
 
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <optional>
 
 #include <BRep_Builder.hxx>
@@ -192,7 +195,21 @@ void test_kept_for_the_same_face() {
   const gp_Pnt beside(1.0, 2.0, -4.0);
   const gp_Pnt away(60.0, -45.0, 30.0);
   IntegralCost cost;
-  const std::optional<FaceIntegrals> first = integrate_face_both(face, beside, &cost);
+  // Stopped at the third question: far from the end, and nothing is kept.
+  int asked = 0;
+  int answers = 2;
+  const mitcad::analysis::StopAsked stop = [&] { return ++asked > answers; };
+  bool stopped = false;
+  try {
+    integrate_face_both(face, beside, nullptr, &stop);
+  } catch (const mitcad::analysis::Stopped&) {
+    stopped = true;
+  }
+  CHECK(stopped && asked == 3);
+  asked = 0;
+  answers = std::numeric_limits<int>::max();
+  const std::optional<FaceIntegrals> first = integrate_face_both(face, beside, &cost, &stop);
+  CHECK(asked > 30);
   CHECK(first.has_value());
   CHECK(cost.evaluations > 0);
   if (!first) {

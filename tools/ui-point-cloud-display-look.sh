@@ -15,13 +15,6 @@
 # and fainter; in the sketch only the points near its plane, and every
 # point again after Show All Points.
 #
-# Then the 1 and 0.5 pixel comparison (mitcad#3761): the point sizes test
-# (ui-point-cloud-point-sizes-test.sh) at device pixel ratio 1 and 2, its
-# frames in <dir>/sizes/ratio-1 and ratio-2 (point-sizes-none, -1, -0.5
-# and -2.png) and its record (the size given to the renderer, the GL
-# context's point size range, each lone point's device and logical pixels,
-# the frames' differences) printed at the end.
-#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-point-cloud-display-look.sh <dir>
 set -uo pipefail
@@ -57,8 +50,4 @@ for layout in floating docked; do
   done
   ui_stop_app
 done
-echo "--- The 1 and 0.5 pixel comparison"
-# Its own Xvfb at each ratio (UI_SCALE), so not with this run's.
-env -u UI_SCALE -u QT_SCALE_FACTOR bash "$here/ui-point-cloud-point-sizes-test.sh" "$DIR/sizes" ||
-  { ui_fail "the point sizes were not recorded"; exit 1; }
 ui_finish "Point Cloud Display look pictures in $DIR"

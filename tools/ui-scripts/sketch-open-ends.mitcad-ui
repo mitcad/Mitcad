@@ -4,8 +4,7 @@
 # line ends at p7 (37, 5), 3 mm short of the right arc's end p4 (40, 5), and
 # two lines on their own):
 #   1. Sketch1 opens with Show Open Ends unchecked: no marks, no count
-#      (nothing saved yet at the first start; at the Docked layout's, left
-#      unchecked by the start before it).
+#      (nothing is saved yet).
 #   2. Checked: six open ends marked and "Open ends: 6" at the row's right.
 #   3. The line's end dragged onto the arc's (a snapped drag joins them):
 #      four, the slot's two marks gone.
@@ -16,14 +15,23 @@
 #   7. Unchecked: no marks, the count hidden; finished and edited again:
 #      still unchecked.
 #   8. Checked and left so for the next start.
+#   9. Sketch2 (mitcad#7657, GitHub mitcad/Mitcad#2050): a line's end on
+#      another line with no constraint has a circle and "Open ends: 0"; the
+#      shared corners and the end held on a line have no mark. A Coincident
+#      takes the circle away, Undo brings it back; dragged off the line, the
+#      end is open: a square and "Open ends: 1"; dragged back onto it, it is
+#      held there: no mark.
+#  10. Sketch3, a V of two lines: a Center Point Arc about its corner drawn
+#      from one line to the other with Add constraints while drawing off: a
+#      circle at each end of the arc before any drag, the lines' far ends
+#      still the two open ends; pictures of both marks on a dark and a light
+#      background, which the Linux wrapper reads.
 # Run by tools/ui-sketch-open-ends-test.sh (Linux),
-# tools/ui-macos-sketch-open-ends-test.sh (macOS) and
-# tools/ui-windows-sketch-open-ends-test.ps1 (Windows), in the Floating and
-# the Docked layout.
+# in the Floating and the Docked layout.
 expect-ever 'View area'
 wait-idle
 
-# 1. Unchecked: nothing saved, or saved so.
+# 1. Unchecked: nothing saved.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
@@ -44,7 +52,6 @@ wait-idle
 expect-widget-property paletteOpenEnds checked true
 expect-widget-property paletteOpenEndsCount visible true
 expect-widget-property paletteOpenEndsCount text 'Open ends: 6'
-screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-six.png'
 
 # 3. The missed join closed: the line's end dragged onto the arc's.
 mark
@@ -54,7 +61,6 @@ wait-log '^Sketch Palette open ends: Open ends: 4$' 30
 wait-log '^Sketch open ends drawn: 4 on a '
 wait-idle
 expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
-screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-four.png'
 
 # 4. Undo and Redo follow.
 mark
@@ -85,7 +91,6 @@ sketch-move -12 -22
 wait-log '^Sketch open ends drawn: 4 on a dark background$' 10
 wait-idle
 expect-widget-property paletteOpenEndsCount text 'Open ends: 4'
-screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-dark.png'
 
 # 6. Finished and edited again: still checked, the marks drawn and counted
 # as the edit opens (mitcad#6296).
@@ -134,6 +139,92 @@ button '^Open Ends$' paletteOpenEnds
 wait-log '^Show Open Ends on, 4 open ends$'
 wait-idle
 expect-setting sketch/showOpenEnds true
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 9. Sketch2: the divider's upper end touches c7 with nothing holding it.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+command view.fit
+wait-log '^Sketch Palette open ends: Open ends: 0$'
+wait-log '^Sketch open ends drawn: none$' 10
+wait-log '^Sketch touching ends drawn: 1 on a dark background$' 10
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 0'
+# Coincident holds it; Undo lets it go.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 5 10
+sketch-click -10 10
+wait-log '^Added constraint coincident k[0-9]+ on p10, c7$' 20
+wait-log '^Sketch touching ends drawn: none$' 10
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+wait-idle
+mark
+command edit.undo
+wait-log '^Sketch touching ends drawn: 1 on a dark background$' 10
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 0'
+# Dragged off the line: an open end. Dragged back: held on it.
+mark
+sketch-drag 5 10 5 5
+wait-log '^Dragged p10 to '
+wait-log '^Sketch Palette open ends: Open ends: 1$' 30
+wait-log '^Sketch open ends drawn: 1 on a dark background$' 10
+wait-log '^Sketch touching ends drawn: none$' 10
+wait-idle
+mark
+sketch-drag 5 5 5 10
+wait-log '^Drag of p10 dropped on .*: held there$' 30
+wait-log '^Sketch Palette open ends: Open ends: 0$' 30
+wait-log '^Sketch open ends drawn: none$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.point=p10.entity '^c7$'
+expect-model-text '{"query": "sketch", "uid": "F2"}' touching_ends.0.end '^null$'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 10. Sketch3: the arc from c6 to c7 about the V's corner, the last click
+# nearer the corner than the arc's end, as reported.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F3 \(Sketch3\)'
+command view.fit
+wait-log '^Sketch Palette open ends: Open ends: 2$'
+wait-log '^Sketch open ends drawn: 2 on a dark background$' 10
+wait-log '^Sketch touching ends drawn: none$' 10
+wait-idle
+set-setting sketch/addConstraintsWhileDrawing false
+mark
+command sketch.arc_center
+sketch-click 0 -20
+sketch-click -18 4
+sketch-move -9 8
+sketch-move 9 8
+sketch-click 9 -8
+wait-log '^Added arc c[0-9]+, radius '
+key Escape
+key Escape
+sketch-move -30 -22
+wait-log '^Sketch touching ends drawn: 2 on a dark background$' 10
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-marks-dark.png'
+mark
+command view.environment.light
+sketch-move -30 -20
+wait-log '^Sketch open ends drawn: 2 on a light background$' 10
+wait-log '^Sketch touching ends drawn: 2 on a light background$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-marks-light.png'
+set-setting sketch/addConstraintsWhileDrawing true
 mark
 command sketch.finish
 wait-log '^Sketch finished$'

@@ -5478,6 +5478,8 @@ ShapePtr finished(const Shape& shape, const char* what) {
   return namer.shape();
 }
 
+gp_Pnt point_inside_face(const TopoDS_Face& face) { return point_in(face); }
+
 gp_Pnt interior_point(const TopoDS_Shape& solid) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(solid, props);

@@ -3,9 +3,9 @@
 # check-all sources: app/commands/SheetProcessCommands.cpp core/model/src/features/flat_pack.rs core/model/src/features/finger_joint.rs core/model-api/src/sheet_process.rs core/model-api/src/cut_sheets.rs app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/flat-pack.mitcad-ui tools/ui-scripts/flat-pack.json
 # Flat Pack (mitcad#1939) through the real UI: the shared input script
-# tools/ui-scripts/flat-pack.mitcad-ui (also run by
-# tools/ui-windows-flat-pack-test.ps1 and tools/ui-macos-flat-pack-test.sh) on a
-# design that mitcad-cli makes (tools/ui-scripts/flat-pack.json). A box picked in the browser becomes six finger-jointed plates on a cut sheet, taken back by one undo.
+# tools/ui-scripts/flat-pack.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/flat-pack.json). A box picked in the browser becomes six
+# finger-jointed plates on a cut sheet, taken back by one undo.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-flat-pack-test.sh
@@ -15,7 +15,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-flat-pack.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-flat-pack.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/flat-pack.mitcad-ui

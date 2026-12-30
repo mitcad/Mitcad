@@ -60,6 +60,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/face_extrude.hpp"
 #include "mitcad/geometry/face_revolve.hpp"
@@ -589,11 +590,12 @@ void check_turn_clear(const Shape& body, int f, const Shape& tool, const std::st
     return;
   }
   std::vector<ErrorPlace> places;
+  detail::DistanceTo to_overlap(common.Shape());
   for (int i = 0; i < body.face_count(); ++i) {
     if (i == f) {
       continue;
     }
-    BRepExtrema_DistShapeShape distance(body.face(i), common.Shape());
+    const BRepExtrema_DistShapeShape& distance = to_overlap.measure(body.face(i));
     if (distance.IsDone() && distance.Value() < kOnFace) {
       places.push_back(face_place(detail::primary_name(body, i)));
     }

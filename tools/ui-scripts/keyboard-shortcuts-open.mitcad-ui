@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: MIT
+# Keyboard Shortcuts stays open beside the work (mitcad#7828, GitHub
+# mitcad/Mitcad#2076), on keyboard-shortcuts-open.json and fresh settings:
+#   1. A set Desk is made and Switch to Design gets a key. The toolbar's
+#      workspaces and tabs change meanwhile; Tools › Keyboard Shortcuts then
+#      raises the same window with its search, set, context and edit.
+#   2. Ctrl-click on Extrude's button while the filters hide its row, and on
+#      Sweep's row of the Create menu under folded headings: the window at
+#      that command, nothing started, the saved filters kept. Both get a key,
+#      the other workspaces and Fixed too, Fixed from its own tab.
+#   3. Apply: the window stays, the keys work in the design.
+#   4. An edit after Apply cancelled: the applied key still works.
+#   5. A second design with the window open in both: what one applies, the
+#      other shows. The second one closes with an edit not saved: Cancel
+#      keeps it open, Discard closes it. Its key of Fixed does nothing, as it
+#      has no study.
+# keyboard-shortcuts-keys.mitcad-ui goes on after a restart with these keys.
+# Run by tools/ui-keyboard-shortcuts-open-test.sh (Linux),
+# tools/ui-macos-keyboard-shortcuts-open-test.sh (macOS) and
+# tools/ui-windows-keyboard-shortcuts-open-test.ps1 (Windows).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+expect-ever '^Ribbon button solid[.]extrude at ' 30
+expect-ever '^Ribbon workspace at ' 30
+capture-document-window first
+
+# 1. One window, whatever tab the toolbar shows.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts opened$'
+expect-widget-property shortcutApply enabled false
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
+focus-widget shortcutSetSaveAs
+key space
+focus-dialog '^Save Shortcut Set As$'
+type Desk
+key Return
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts set: Desk$'
+focus-widget shortcutSearch
+type 'Switch to Design'
+key Down
+key Return
+wait-log '^Keyboard Shortcuts recording: Switch to Design \| '
+key Ctrl+Alt+1 Return
+wait-log '^Keyboard Shortcuts key: Switch to Design \| [^|]+ = Ctrl\+Alt\+1$'
+look-picture keyboard-shortcuts-open dialog
+focus-main
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+ribbon-tab SIMULATE_BUCKLING
+wait-log '^Ribbon tab shown: SIMULATE_BUCKLING$'
+wait-idle
+command tools.shortcuts
+wait-log '^Keyboard Shortcuts raised$'
+focus-dialog '^Keyboard Shortcuts$'
+expect-widget-property shortcutSearch text 'Switch to Design'
+expect-widget-property shortcutSetChooser currentText Desk
+expect-widget-property shortcutContextFilter currentText 'All Contexts'
+expect-widget-property shortcutApply enabled true
+expect-no-log '^Keyboard Shortcuts (opened|set: |row: |context filter: )'
+
+# 2. Ctrl-click with the filters on; a letter typed here starts nothing.
+focus-main
+workspace DESIGN
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+focus-dialog '^Keyboard Shortcuts$'
+focus-widget shortcutSearch
+key Ctrl+a
+type e
+qt-choice shortcutShowFilter 'Without Shortcuts'
+wait-log '^Keyboard Shortcuts show: Without Shortcuts '
+button '^Only conflicting shortcuts$' shortcutConflictFilter
+wait-log '^Keyboard Shortcuts only conflicting: on \(none\)$'
+focus-main
+click-logged '^Ribbon button solid[.]extrude at ' left ctrl
+wait-log '^Ctrl-click on solid[.]extrude: Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts at Extrude$'
+focus-dialog '^Keyboard Shortcuts$'
+expect-widget-property shortcutSearch text ''
+expect-widget-property shortcutConflictFilter checked false
+expect-widget-property shortcutShowFilter currentText 'All Commands'
+expect-widget-property shortcutSetChooser currentText Desk
+expect-setting keyboardShortcuts/show without
+key Return
+wait-log '^Keyboard Shortcuts recording: Extrude \| '
+key Ctrl+Alt+6 Return
+wait-log '^Keyboard Shortcuts key: Extrude \| [^|]+ = Ctrl\+Alt\+6$'
+expect-no-log '^Command Extrude started'
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts group by toolbar: on '
+# Its folding remembered from here on (mitcad#7916), whatever the entries
+# below unfold.
+focus-widget shortcutRememberExpanded
+key space
+wait-log '^Keyboard Shortcuts remember expanded rows: on$'
+expect-widget-whole shortcutRememberExpanded
+focus-widget shortcutSearch
+type Zoom
+focus-main
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: '
+row-click solid.sweep ctrl
+wait-log '^Ctrl-click on solid[.]sweep: Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts at Sweep$'
+expect-no-qt-popup
+focus-dialog '^Keyboard Shortcuts$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Sweep \| '
+key Ctrl+Alt+7 Return
+wait-log '^Keyboard Shortcuts key: Sweep \| [^|]+ = Ctrl\+Alt\+7$'
+expect-no-log '^Command Sweep started'
+# The other workspaces.
+focus-widget shortcutSearch
+type 'Switch to Simulate'
+key Down
+key Return
+wait-log '^Keyboard Shortcuts recording: Switch to Simulate \| '
+key Ctrl+Alt+2 Return
+wait-log '^Keyboard Shortcuts key: Switch to Simulate \| [^|]+ = Ctrl\+Alt\+2$'
+focus-widget shortcutSearch
+key Ctrl+a
+type 'Switch to Render'
+key Down
+key Return
+wait-log '^Keyboard Shortcuts recording: Switch to Render \| '
+key Ctrl+Alt+4 Return
+wait-log '^Keyboard Shortcuts key: Switch to Render \| [^|]+ = Ctrl\+Alt\+4$'
+focus-widget shortcutSearch
+key Ctrl+a
+type 'Switch to Drawing'
+key Down
+key Return
+wait-log '^Keyboard Shortcuts recording: Switch to Drawing \| '
+key Ctrl+Alt+5 Return
+wait-log '^Keyboard Shortcuts key: Switch to Drawing \| [^|]+ = Ctrl\+Alt\+5$'
+# Fixed from its button in Simulate.
+focus-main
+workspace SIMULATE
+wait-idle
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+wait-log '^Ribbon button simulate[.]fixed at '
+click-logged '^Ribbon button simulate[.]fixed at ' left ctrl
+wait-log '^Keyboard Shortcuts at Fixed$'
+focus-dialog '^Keyboard Shortcuts$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Fixed \| '
+key Ctrl+Alt+8 Return
+wait-log '^Keyboard Shortcuts key: Fixed \| [^|]+ = Ctrl\+Alt\+8$'
+expect-no-log '^Command Fixed started'
+
+# 3. Apply, and the key in the design.
+mark
+button '^Apply$' shortcutApply
+wait-log '^Keyboard Shortcuts set in use: Desk$'
+wait-log '^Keyboard Shortcuts applied, still open$'
+expect-widget-property shortcutApply enabled false
+focus-main
+workspace DESIGN
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+focus-widget modelView
+mark
+key Ctrl+Alt+6
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+
+# 4. Cancel takes back the edit since Apply alone.
+mark
+click-logged '^Ribbon button solid[.]extrude at ' left ctrl
+wait-log '^Keyboard Shortcuts at Extrude$'
+focus-dialog '^Keyboard Shortcuts$'
+key Delete
+wait-log '^Keyboard Shortcuts key: Extrude \| [^|]+ = \(none\)$'
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+focus-widget modelView
+mark
+key Ctrl+Alt+6
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+
+# 5. Two designs, the window open in both.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts opened$'
+focus-main
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Windows hidden with their design: keyboard shortcuts ' 10
+wait-log '^New document$' 30
+wait-idle
+expect-dialog-gone '^Keyboard Shortcuts$'
+# No study here: Fixed's key does nothing, no tab changes.
+expect-command-enabled simulate.fixed false
+focus-widget modelView
+mark
+key Ctrl+Alt+8
+sleep 500
+wait-idle
+expect-no-log '^(Command Fixed started|Ribbon tab shown: |Simulation )'
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts opened$'
+qt-choice shortcutContextFilter 'All Contexts'
+qt-choice shortcutShowFilter 'All Commands'
+focus-widget shortcutSearch
+type 'Switch to Make'
+key Down
+key Return
+wait-log '^Keyboard Shortcuts recording: Switch to Make \| '
+key Ctrl+Alt+3 Return
+wait-log '^Keyboard Shortcuts key: Switch to Make \| [^|]+ = Ctrl\+Alt\+3$'
+button '^Apply$' shortcutApply
+wait-log '^Keyboard Shortcuts applied, still open$'
+# The first design's window has the key too.
+wait-log '^Keyboard Shortcuts changed in another window: 1 shown$'
+focus-widget shortcutTree
+mark
+key Delete
+wait-log '^Keyboard Shortcuts key: Switch to Make \| [^|]+ = \(none\)$'
+focus-main
+command file.close
+focus-dialog '^Unsaved Keyboard Shortcuts$|^Keyboard Shortcuts has changes '
+expect-dialog-fits
+button '^Cancel$'
+focus-dialog '^Keyboard Shortcuts$'
+expect-widget-property shortcutApply enabled true
+expect-document-windows 2
+focus-main
+mark
+command file.close
+focus-dialog '^Unsaved Keyboard Shortcuts$|^Keyboard Shortcuts has changes '
+button "^(Discard|Don.t Save)$"
+wait-log '^Keyboard Shortcuts: changes discarded with the window$'
+wait-log '^Windows shown with their design: keyboard shortcuts ' 10
+expect-document-windows 1
+expect-document-window-active first
+focus-dialog '^Keyboard Shortcuts$'
+expect-widget-property shortcutApply enabled false
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+wait-idle
+expect-never 'Conflicting saved shortcuts are disabled|TestDriver: FAIL'

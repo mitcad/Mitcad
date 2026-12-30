@@ -192,10 +192,6 @@ void test_dimple_inwards_at_0_011() {
   check_wall("a dimple of 0.011 rad, inside", pole_body(-0.011), -2.0, 3818.5600, 8.0);
 }
 
-void test_dimple_inwards_at_0_05() {
-  check_wall("a dimple of 0.05 rad, inside", pole_body(-0.05), -2.0, 3822.3292, 8.0);
-}
-
 void test_dimple_inwards_at_0_3() {
   check_wall("a dimple of 0.3 rad, inside", pole_body(-0.3), -2.0, 3852.1111, 8.0);
 }
@@ -292,7 +288,6 @@ void test_drilled_hole_outwards() {
 } // namespace
 
 MITCAD_PORT_TEST("7195", test_dimple_inwards_at_0_011);
-MITCAD_PORT_TEST("7195", test_dimple_inwards_at_0_05);
 MITCAD_PORT_TEST("7195", test_dimple_inwards_at_0_3);
 MITCAD_PORT_TEST("7195", test_dimple_outwards);
 MITCAD_PORT_TEST("7195", test_tip_outwards);

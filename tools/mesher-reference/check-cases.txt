@@ -3,9 +3,10 @@
 # index.json) that the ctest cli.mesher_reference compares in every check
 # (mitcad#4811), one per line; compare-all compares the whole set. Chosen among
 # those with stored finite element results so that the test, four at a time,
-# stays within 100 s (mitcad#7358): estimated at 50 s, how is in README.md, "The
-# ctest's bodies with results". The first six have agreed points, so their
-# stresses are compared; of the last two the largest displacement alone.
+# stays within 100 s (mitcad#7358): the twelve bodies before took 27 s with their
+# solves (README.md, "The ctest's bodies with results"). The first six have
+# agreed points, so their stresses are compared; of the last two the largest
+# displacement alone.
 # Off the list since: cases-cb955806 and models-48880139 (an estimated 85 and
 # 60 s with their solve, no agreed points), parts-a7edd299 (a thin plate like
 # parts-b317ee17, no agreed points) and parts-e57f3bb9 (no stored results).

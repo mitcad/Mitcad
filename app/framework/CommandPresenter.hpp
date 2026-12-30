@@ -154,12 +154,21 @@ public:
   virtual void setActiveSelection(const QString& key) = 0;
   virtual void setInputError(const QString& key, const QString& message) = 0;
   virtual void setValueHint(const QString& key, const QString& hint) = 0;
+  // The tooltip of that line while it is a row note (InputDef::rowNoteTip,
+  // mitcad#7662); empty: none.
+  virtual void setNoteTip(const QString& /*key*/, const QString& /*tip*/) {}
   // What an empty value field shows (InputDef::autoText, mitcad#656).
   virtual void setPlaceholder(const QString& /*key*/, const QString& /*text*/) {}
   // The line a folded section's heading shows (InputDef::headingSummary,
   // mitcad#2691), by its heading input's key; empty: none. A frontend
   // without folding sections shows none.
   virtual void setHeadingSummary(const QString& /*key*/, const QString& /*text*/) {}
+  // The values shown under every tab (CommandDef::tabStrip). A frontend
+  // without tabs shows none.
+  virtual void setTabStrip(const QStringList& /*values*/) {}
+  // Shows the tab input `key` is on (InputDef::tab): what was picked in the
+  // view goes to an input on another tab than the one shown.
+  virtual void showTabOf(const QString& /*key*/) {}
   // Where that value comes from (InputDef::autoSource, mitcad#2813): the
   // field's tooltip; empty: the input's own tooltip again.
   virtual void setAutoSource(const QString& /*key*/, const QString& /*source*/) {}

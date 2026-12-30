@@ -13,9 +13,7 @@
 #   3. Also the Component It Meets is offered; taken, OK makes the shared
 #      miter in one undo step: both ends cut at 45 degrees, the arm run
 #      through the upright to its outer side (320 long, its far end kept).
-# Run by tools/ui-build-end-meets-test.sh (Linux),
-# tools/ui-windows-build-end-meets-test.ps1 (Windows) and
-# tools/ui-macos-build-end-meets-test.sh (macOS).
+# Run by tools/ui-build-end-meets-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

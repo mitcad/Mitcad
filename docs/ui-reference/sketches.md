@@ -68,7 +68,7 @@ drawn in the hover color.
 
 A value the user sets once has one sketch dimension label, also when
 the sketch holds it with several dimensions: an Offset's distance
-(Offset Position) is drawn once per distance, one label for One Side and
+(Offset Distance) is drawn once per distance, one label for One Side and
 Symmetric and two for Two Sides, and editing that label edits the
 Offset (mitcad#3468). Dimensions the user adds always keep a label each,
 also when they share a value or a parameter.

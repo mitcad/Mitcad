@@ -54,6 +54,7 @@ use super::{
     ComponentOptions, DocState, Document, Form, InsertOptions, LibraryPart, ModelError,
     OptionsChange, OptionsChanged, ReplaceOptions, ReplaceWith, invalid,
 };
+use crate::assembly::Occurrence;
 use crate::build::{LibrarySourceDef, SourceId};
 use crate::expr::{DEFAULT_DECIMALS, ParamKind, format_value};
 use crate::features::{FeatureDef, ValueInput};
@@ -159,7 +160,7 @@ pub(super) fn per_occurrence_texts(state: &DocState) -> Vec<String> {
 /// part's designation, else its source's name), followed by its
 /// per-occurrence values when it is a variant named after them
 /// (`Cable box 60 (Shelf A)`).
-fn with_values(base: &str, per: &[String]) -> String {
+pub(super) fn with_values(base: &str, per: &[String]) -> String {
     if per.is_empty() {
         base.to_owned()
     } else {
@@ -645,7 +646,7 @@ impl<K: Kernel> Document<K> {
             None => options.transform,
         };
         let transform = plan.as_ref().map_or(dropped, |p| p.placement);
-        self.apply(|state| {
+        let inserted = self.apply(|state| {
             let occurrence = state.assembly.place(made, parent, transform);
             // Another placement of a linked design whose mechanism can
             // move: Flexible, as a new one is (mitcad#3608).
@@ -682,7 +683,10 @@ impl<K: Kernel> Document<K> {
                 others: Vec::new(),
             };
             Ok((undo, inserted))
-        })
+        })?;
+        // What failed in its design (mitcad#7658), as a new one says it.
+        self.say_failures(made);
+        Ok(inserted)
     }
 
     /// What `change` would make of `component` (its options `options`):
@@ -825,8 +829,9 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The name of a variant of `component` (its options `options`) in the
-    /// values `wanted`: its name without its own per-occurrence values,
-    /// followed by the new ones (`Cable box 60 (Shelf A)`), free.
+    /// values `wanted`, before it is made free: its name without its own
+    /// per-occurrence values, followed by the new ones (`Cable box 60 (Shelf
+    /// A)`).
     fn variant_name(
         &self,
         component: ComponentUid,
@@ -845,19 +850,14 @@ impl<K: Kernel> Document<K> {
             name.strip_suffix(&format!(" ({})", old.join(", ")))
                 .unwrap_or(name.as_str())
         };
-        let new = per_occurrence_texts(&wanted.state);
-        let wanted_name = if new.is_empty() {
-            base.to_owned()
-        } else {
-            format!("{base} ({})", new.join(", "))
-        };
-        self.state.free_component_name(&wanted_name)
+        with_values(base, &per_occurrence_texts(&wanted.state))
     }
 
     /// What the model names a component with options after but for its
     /// per-occurrence values, with its source configured as `state` in the
-    /// row `config`: a library part's designation, else its source's name
-    /// (as an insert names it).
+    /// row `config`: a library part's designation, else what its design
+    /// calls it (mitcad#7917), else its source's name (as an insert names
+    /// it).
     fn automatic_base(
         &self,
         component: ComponentUid,
@@ -882,14 +882,16 @@ impl<K: Kernel> Document<K> {
                 return Some(combination.designation);
             }
         }
-        Some(source.name.clone())
+        let base = self.state.source_name_base(component);
+        Some(base.unwrap_or(&source.name).to_owned())
     }
 
     /// The name of the component an occurrence of `component` (its options
-    /// `options`) moves to in the values `wanted` (mitcad#2691): when the
-    /// model named `component`, the name it gives those values (`Cable box
-    /// 60 (Shelf A)` moved to Width 80: `Cable box 80 (Shelf A)`), free;
-    /// None (the insert's own name) for a name the user typed.
+    /// `options`) moves to in the values `wanted` (mitcad#2691), before it
+    /// is made free: when the model named `component`, the name it gives
+    /// those values (`Cable box 60 (Shelf A)` moved to Width 80: `Cable box
+    /// 80 (Shelf A)`); None (the insert's own name) for a name the user
+    /// typed.
     fn moved_name(
         &self,
         component: ComponentUid,
@@ -913,7 +915,7 @@ impl<K: Kernel> Document<K> {
         let new_per = per_occurrence_texts(&wanted.state);
         let name = self.state.assembly.name(component);
         let (_, to) = automatic_form(&name, (&old_base, &old_per), (&new_base, &new_per))?;
-        Some(self.state.free_component_name(&to))
+        Some(to)
     }
 
     /// Moves the features of `component` (and the components placed in it)
@@ -980,6 +982,25 @@ impl<K: Kernel> Document<K> {
         Ok(Some(component))
     }
 
+    /// The occurrence whose options are to change with those of
+    /// `component`; refused when it places another component.
+    pub(super) fn own_occurrence(
+        &self,
+        component: ComponentUid,
+        occurrence: OccurrenceUid,
+    ) -> Result<&Occurrence, ModelError> {
+        let a = &self.state.assembly;
+        let o = a
+            .occurrence(occurrence)
+            .ok_or_else(|| invalid(format!("occurrence {occurrence} does not exist")))?;
+        if o.component != component {
+            let place = a.occurrence_name(occurrence);
+            let name = a.name(component);
+            return Err(invalid(format!("{place} is not an occurrence of {name}")));
+        }
+        Ok(o)
+    }
+
     /// `set_component_parameters` with `occurrence`, and
     /// `set_occurrence_parameters` (`variant`: the new component, when one
     /// is made, is named as a variant): the occurrence moves to the
@@ -995,15 +1016,10 @@ impl<K: Kernel> Document<K> {
         variant: bool,
     ) -> Result<OptionsChanged, ModelError> {
         let component = change.component;
+        let o = self.own_occurrence(component, occurrence)?;
         let a = &self.state.assembly;
-        let o = a
-            .occurrence(occurrence)
-            .ok_or_else(|| invalid(format!("occurrence {occurrence} does not exist")))?;
         let place = a.occurrence_name(occurrence);
         let name = a.name(component);
-        if o.component != component {
-            return Err(invalid(format!("{place} is not an occurrence of {name}")));
-        }
         if o.pattern.is_some() {
             return Err(invalid(format!(
                 "{place} is a copy a Pattern at Points makes: change the options of {name} in \
@@ -1067,11 +1083,16 @@ impl<K: Kernel> Document<K> {
             .filter(|_| file)
             .and_then(|link| self.link_folder(&link.path));
         // A new component's name: a variant's, or the one its values give.
-        let name = match (target, variant) {
+        let given = match (target, variant) {
             (Some(_), _) => None,
             (None, true) => Some(self.variant_name(component, &options, &wanted)),
             (None, false) => self.moved_name(component, &options, &wanted),
         };
+        let name = given
+            .as_deref()
+            .map(|given| self.state.free_component_name(given));
+        // It is named after its design as this one is (mitcad#7917).
+        let naming = self.state.link_naming(component);
         let replace = match target {
             Some(target) => ReplaceOptions {
                 occurrence,
@@ -1098,11 +1119,23 @@ impl<K: Kernel> Document<K> {
         };
         let label = format!("Change Options of {place}");
         let depth = self.undo_depth();
+        // A linked design's component made for the occurrence has its origins
+        // hidden or shown as the one it came from (mitcad#7607).
+        let there: Option<BTreeSet<ComponentUid>> = (file && target.is_none()).then(|| {
+            let components = &self.state.assembly.components;
+            components.iter().map(|c| c.uid).collect()
+        });
         let (new, removed) = self.as_one_step(|doc| {
             if let Some(target) = target {
                 doc.bring_before(target, component)?;
             }
-            let replaced = doc.replace_component(&replace)?;
+            let replaced = doc.replace_own_options(&replace, None)?;
+            if let Some(there) = &there {
+                doc.take_origins_setting(component, replaced.component, there);
+            }
+            if let Some(given) = given.as_deref().filter(|_| file) {
+                doc.name_as_variant(replaced.component, naming.as_ref(), given)?;
+            }
             let removed = doc.remove_unplaced(component)?;
             Ok((replaced.component, removed))
         })?;
@@ -1256,7 +1289,11 @@ impl<K: Kernel> Document<K> {
             occurrence: Some(occurrence),
             modeled_threads: None,
         };
-        self.set_occurrence_options(&change, occurrence, true)
+        let changed = self.set_occurrence_options(&change, occurrence, true)?;
+        // What failed in its source in those values, also when the design
+        // had their component (mitcad#7202).
+        self.say_failures(changed.component);
+        Ok(changed)
     }
 
     /// The form of an inserted component with options (the `form` query

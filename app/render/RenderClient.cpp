@@ -208,6 +208,9 @@ void RenderClient::start() {
 #ifndef _WIN32
     m_channel.reset();
 #endif
+    if (m_stopping) {
+      return; // nobody waits for it any more
+    }
     qWarning().noquote() << QStringLiteral("Render worker stopped: %1").arg(logname::text(m_lastError));
     if (fallBack(m_lastError)) {
       return;
@@ -253,12 +256,14 @@ void RenderClient::stop() {
 #ifdef __APPLE__
   if (m_native) { m_native->stop(); m_activity.stop(); qInfo().noquote() << QStringLiteral("Render worker ended"); return; }
 #endif
-  m_process->write("{\"cmd\":\"stop\"}\n");
-  m_process->closeWriteChannel();
+  // The waits below read the worker's output and may clear m_process.
+  QProcess* const process = m_process;
+  process->write("{\"cmd\":\"stop\"}\n");
+  process->closeWriteChannel();
   // Cycles stops between samples; a frame of a large view can take a while.
-  if (!m_process->waitForFinished(3000)) {
-    m_process->kill();
-    m_process->waitForFinished(1000);
+  if (!process->waitForFinished(3000) && process == m_process) {
+    process->kill();
+    process->waitForFinished(1000);
   }
 }
 
@@ -436,7 +441,11 @@ void RenderClient::readOutput() {
 }
 
 void RenderClient::handle(const QJsonObject& event) {
-  if (m_incompatible) {
+  // What a worker asked to stop still says is for nobody: stop() reads it
+  // while it waits, also from RenderMode's destructor, when the window is
+  // half gone. A worker stopped while it started says "ready" then
+  // (mitcad#7903). As the embedded macOS worker's stop.
+  if (m_incompatible || m_stopping) {
     return;
   }
   const QString name = event.value(QStringLiteral("event")).toString();

@@ -1,0 +1,244 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A chamfer round a chain of tangent edges whose guide is an ellipse's arc is valid
+again, and a hole's mouth across a slight ridge chamfered at once is right
+(mitcad#7979, after 7267).
+
+7267 bends a chamfer's guide within the chamfer's distance of its ends to the
+tangents of the analytic pieces beside it, not all along. A rational guide, an
+arc's, was bent so everywhere, by its two poles at the end. A chamfer's contact,
+its distance d from the guide on the side it turns to, goes backwards from a
+curvature of 1 / d on.
+
+- ChFi3d_ChainTurnsBeside, new; ChFi3d_PerformElSpine: a rational guide is bent
+  at its ends only where two edges of the chain meet at an angle, over 0.001 rad,
+  within the chamfer's distance of that end. An analytic piece also ends off a
+  guide beside edges that are tangent: it runs on past the vertex, a wall's
+  beside a leaning rounded corner by 0.09, 0.0008 mm and 0.018 rad off the
+  corner's arc. Bent to it at its end the guide had a curvature of 2.36 under a
+  chamfer of 0.6: not valid. The whole guide leads to the piece there, as before
+  7267.
+- ChFi3d_BendRationalGuideEnd, ChFi3d_RationalBendLength, new;
+  ChFi3d_AdjustGuideEndsLocally: the same at a mouth across a ridge, where the
+  guide turns to the contact. Moving the two end poles, as for the other guides,
+  gives a bend whose curvature grows with the degree, 2 at degree 9 for 3 degrees
+  and a chamfer of 1. What is added now is a polynomial over the same length L,
+  of a curvature of 4 a / L for an angle a and 6 m / L^2 for a move m at most; L
+  grows where that is over half of what the guide's own curvature leaves of
+  1 / d, up to half the guide, or 0.9 of it with one end bent.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7979.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index f1396253205..33a5d06f32e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -10247,6 +10247,171 @@ static bool ChFi3d_IsoCurveOfEdge(const TopoDS_Edge&       E,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ChainTurnsBeside
++// purpose  : Whether two edges of Spine meet at an angle (more than a
++//            thousandth of a radian, as ChFi3d_TurnGuideAtKinks takes it) at
++//            a vertex within Reach of its parameter W. Asked of the edges'
++//            own curves: the spine's tangent a little before the vertex where
++//            a closed spine starts is the first edge's.
++//=======================================================================
++
++static bool ChFi3d_ChainTurnsBeside(const occ::handle<ChFiDS_Spine>& Spine, const double W, const double Reach)
++{
++  const int aNbEdges = Spine->NbEdges();
++  for (int i = 1; i <= aNbEdges; i++)
++  {
++    if (i == aNbEdges && !Spine->IsPeriodic())
++    {
++      break;
++    }
++    double aGap = std::abs(W - Spine->LastParameter(i));
++    if (Spine->IsPeriodic())
++    {
++      aGap = std::fmod(aGap, Spine->Period());
++      aGap = std::min(aGap, Spine->Period() - aGap);
++    }
++    if (aGap > Reach)
++    {
++      continue;
++    }
++    gp_Vec aT[2];
++    for (int k = 0; k < 2; k++)
++    {
++      const TopoDS_Edge&      anE        = Spine->Edges(k == 0 ? i : i % aNbEdges + 1);
++      const bool              isReversed = anE.Orientation() == TopAbs_REVERSED;
++      const BRepAdaptor_Curve aC(anE);
++      gp_Pnt                  aP;
++      aC.D1((k == 0) != isReversed ? aC.LastParameter() : aC.FirstParameter(), aP, aT[k]);
++      if (isReversed)
++      {
++        aT[k].Reverse();
++      }
++    }
++    if (aT[0].Magnitude() > gp::Resolution() && aT[1].Magnitude() > gp::Resolution() && aT[0].Angle(aT[1]) > 1.e-3)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ChFi3d_RationalBendLength
++// purpose  : Over what length ChFi3d_BendRationalGuideEnd has to bend an end
++//            of guide BS to the point P and the tangent T for a chamfer of
++//            Distance. A contact that lies Distance from the guide on the side
++//            it turns to goes backwards once the guide's curvature reaches
++//            1 / Distance; the bend may add half of what the guide's own
++//            curvature c leaves of that, so that together they stay below it.
++//            Over the length L a turn by the angle a adds 4 a / L at most
++//            (12 t (1 - t) (3 - 5 t) a / L, 3.94 at its highest) and a move by
++//            d adds 6 d / L^2 (10 / sqrt(3) = 5.77). 0 where the guide itself
++//            is as sharp as that.
++//=======================================================================
++
++static double ChFi3d_RationalBendLength(const occ::handle<Geom_BSplineCurve>& BS,
++                                        const bool                            AtStart,
++                                        const gp_Pnt&                         P,
++                                        const gp_Vec&                         T,
++                                        const double                          Distance)
++{
++  gp_Pnt aP;
++  gp_Vec aV1, aV2;
++  BS->D2(AtStart ? BS->FirstParameter() : BS->LastParameter(), aP, aV1, aV2);
++  const double aSpeed = aV1.Magnitude();
++  const double aRoom  = 0.5 * (1. / Distance - aV1.Crossed(aV2).Magnitude() / (aSpeed * aSpeed * aSpeed));
++  if (aRoom <= Precision::Confusion())
++  {
++    return 0.;
++  }
++  const double aTurn = 4. * aV1.Angle(T);
++  return (aTurn + std::sqrt(aTurn * aTurn + 24. * aRoom * aP.Distance(P))) / (2. * aRoom);
++}
++
++//=======================================================================
++// function : ChFi3d_BendRationalGuideEnd
++// purpose  : Gives rational guide BS the point P and the tangent T at one of
++//            its ends, changing it within Reach of that end only. What is
++//            added is a polynomial of degree 5 that keeps the guide's second
++//            derivative at the end and runs out with its second derivative
++//            zero at Reach: a turn by an angle a adds a curvature of
++//            4 a / Reach at most, whatever the guide's degree is. With the
++//            two poles at the end moved instead it was 5 (degree - 1) a over
++//            the length its knots are laid out in, eight times as much at
++//            degree 9: a hole's mouth chamfered by 1 across a ridge of 3
++//            degrees had a guide of curvature 2 there. Above 1 the contact on
++//            the side the guide turns to goes backwards (mitcad#7979).
++//=======================================================================
++
++static void ChFi3d_BendRationalGuideEnd(const occ::handle<Geom_BSplineCurve>& BS,
++                                        const bool                            AtStart,
++                                        const gp_Pnt&                         P,
++                                        const gp_Vec&                         T,
++                                        const double                          Reach)
++{
++  const int aDefDeg = 5;
++  if (BS->Degree() < aDefDeg)
++  {
++    BS->IncreaseDegree(aDefDeg);
++  }
++  const int    aDeg   = BS->Degree();
++  const double aFirst = BS->FirstParameter(), aLast = BS->LastParameter();
++  double       aStop = AtStart ? aFirst + Reach : aLast - Reach;
++  BS->InsertKnot(aStop, aDeg - 2, Precision::PConfusion(), false);
++  // (The knot itself, where the guide had one there.)
++  for (int i = 2; i < BS->NbKnots(); i++)
++  {
++    if (std::abs(BS->Knot(i) - aStop) <= Precision::PConfusion())
++    {
++      aStop = BS->Knot(i);
++      break;
++    }
++  }
++  // The end pole's move, and the next one's beyond that: the tangent asked
++  // for, its length kept.
++  const int    aNbKnots = BS->NbKnots();
++  const int    i1       = AtStart ? 1 : BS->NbPoles();
++  const int    i2       = AtStart ? 2 : BS->NbPoles() - 1;
++  const double aSpan    = AtStart ? BS->Knot(2) - aFirst : aLast - BS->Knot(aNbKnots - 1);
++  const gp_XYZ aLeg     = BS->Pole(i2).XYZ() - BS->Pole(i1).XYZ();
++  const gp_XYZ aMove    = P.XYZ() - BS->Pole(i1).XYZ();
++  const gp_XYZ aTurn    = gp_Dir(T).XYZ() * (AtStart ? aLeg.Modulus() : -aLeg.Modulus()) - aLeg;
++  // (The added polynomial's slope at the end that moves the second pole so,
++  // for a fifth of its length.)
++  const gp_XYZ aSlope = aTurn * (std::abs(aStop - (AtStart ? aFirst : aLast)) * aDeg / (aSpan * aDefDeg));
++
++  NCollection_Array1<gp_Pnt> aPoles(1, 9);
++  aPoles.Init(gp_Pnt(0., 0., 0.));
++  for (int i = 0; i < 3; i++)
++  {
++    aPoles.ChangeValue(AtStart ? 1 + i : 9 - i).SetXYZ(aMove + aSlope * i);
++  }
++  NCollection_Array1<double> aKnots(1, 3);
++  NCollection_Array1<int>    aMults(1, 3);
++  aKnots(1) = aFirst;
++  aKnots(2) = aStop;
++  aKnots(3) = aLast;
++  aMults(1) = aMults(3) = aDefDeg + 1;
++  aMults(2)             = aDefDeg - 2;
++  // Written with the guide's own knots, its poles are what the guide's move
++  // by; the weights stay.
++  const occ::handle<Geom_BSplineCurve> aDef = new Geom_BSplineCurve(aPoles, aKnots, aMults, aDefDeg);
++  aDef->IncreaseDegree(aDeg);
++  for (int i = 2; i < aNbKnots; i++)
++  {
++    aDef->InsertKnot(BS->Knot(i), BS->Multiplicity(i), 0., false);
++  }
++  if (aDef->NbPoles() != BS->NbPoles())
++  {
++    throw Standard_ConstructionError("ChFi3d_BendRationalGuideEnd: the guide's knots are not the bend's");
++  }
++  for (int i = 1; i <= BS->NbPoles(); i++)
++  {
++    BS->SetPole(i, gp_Pnt(BS->Pole(i).XYZ() + aDef->Pole(i).XYZ()));
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_AdjustGuideEndsLocally
+ // purpose  : Gives guide BS the point and tangent of the blends before
+@@ -10295,6 +10460,17 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+     {
+       continue;
+     }
++    if (BS->IsRational())
++    {
++      // (Over three fifths of the length too, or over as much more as the
++      // bend needs to stay below the curvature at which the chamfer's
++      // contact turns back: where the other end is bent too half the guide at
++      // most, else nearly all of it, the other end left as it is.)
++      const double aMost  = (AtDeb && AtFin ? 0.5 : 0.9) * (WL - WF);
++      const double aReach = std::max(0.6 * aSpan, ChFi3d_RationalBendLength(BS, atStart, Pref, Vref, Length));
++      ChFi3d_BendRationalGuideEnd(BS, atStart, Pref, Vref, std::min(aReach, aMost));
++      continue;
++    }
+     // (The second pole from the end bears on the curve up to the second
+     // knot from the end: knots at 0.3 and 0.6 of the length make the bend
+     // run over three fifths of it at any degree. With the degree's number of
+@@ -11534,7 +11710,15 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       // the same at the end
+       adjust = adjustFin = true;
+     }
+-    if (adjust && aMaxDeform < RealLast())
++    // (A rational guide, an arc's, only where the chain turns there. Beside
++    // edges that go on tangentially an analytic piece ends off them because it
++    // runs on past the vertex, a wall's beside a leaning rounded corner; the
++    // whole guide leads to it then, mitcad#7979.)
++    const bool isAtEnds =
++      adjust && aMaxDeform < RealLast()
++      && (!BSpline->IsRational() || (adjustDeb && ChFi3d_ChainTurnsBeside(Spine, WF, 100. * aMaxDeform))
++          || (adjustFin && ChFi3d_ChainTurnsBeside(Spine, WL, 100. * aMaxDeform)));
++    if (isAtEnds)
+     {
+       // (A chamfer's contacts lie at its distances from the guide: the
+       // guide takes the tangents of the blends before and after it near

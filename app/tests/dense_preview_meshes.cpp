@@ -74,7 +74,8 @@ void denseBodyMeshedOnce() {
   const mitcad::DisplayTier tier = mitcad::previewTier(mitcad::DisplayTier::Interactive, shapes);
   CHECK(tier == mitcad::DisplayTier::Final);
   mitcad::ModelJob job;
-  const mitcad::DisplayMeshing preview = mitcad::meshForDisplay(shapes, job, tier, {}, true);
+  const mitcad::DisplayMeshing preview =
+      mitcad::meshForDisplay(shapes, job, tier, {}, mitcad::DisplayUse::DensePreview);
   CHECK(preview.bodies == 1);
   CHECK(preview.standIns.empty());
   CHECK(preview.faceSeconds == 5.0); // as a stand-in's, not the final tier's 60
@@ -212,7 +213,7 @@ void cancelledBodyIsMeshedLater() {
     job.control().cancel();
   });
   const mitcad::DisplayMeshing cancelled =
-      mitcad::meshForDisplay({body}, job, mitcad::DisplayTier::Final, {}, true);
+      mitcad::meshForDisplay({body}, job, mitcad::DisplayTier::Final, {}, mitcad::DisplayUse::DensePreview);
   cancel.join();
   mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
   mitcad::io::use_fast_plane_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());

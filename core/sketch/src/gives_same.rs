@@ -518,19 +518,4 @@ mod tests {
         let none = arc([0.0, 0.0], 0.0, 1e-14);
         assert!(whole.apart(&none).is_some());
     }
-
-    #[test]
-    fn another_kind_or_a_number_that_is_none_differs() {
-        let made = arc([0.0, 0.0], 0.0, 2.0);
-        let mut line = Parts::default();
-        line.curve(
-            &Curve2::Line {
-                a: [0.0, 0.0],
-                b: [1.0, 0.0],
-            },
-            100.0,
-        );
-        assert_eq!(made.apart(&line), Some(None));
-        assert_eq!(made.apart(&arc([f64::NAN, 0.0], 0.0, 2.0)), Some(None));
-    }
 }

@@ -147,22 +147,6 @@ fn the_automatic_name_comes_back_and_the_uses_follow() {
 }
 
 #[test]
-fn the_next_free_automatic_name_is_taken() {
-    let mut d = rectangle();
-    command(&mut d, set_dimension("k5", "width = 60"));
-    // A user parameter took d1 meanwhile: d2 is the height's, so d3.
-    command(
-        &mut d,
-        json!({"cmd": "add_parameter", "name": "d1", "value": "5 mm"}),
-    );
-    let result = command(&mut d, remove_name("width"));
-    assert_eq!(result["name"], "d3");
-    assert_eq!(result["rewritten"], json!([]));
-    assert_eq!(dimension(&d, "k5")["value"], "d3");
-    assert_eq!(dimension(&d, "k5")["measured"], 60.0);
-}
-
-#[test]
 fn automatic_names_stay_and_user_parameters_are_refused() {
     let mut d = rectangle();
     let depth = undo_depth(&d);

@@ -4,12 +4,10 @@
 # check-all sources: app/framework/TestDriver.cpp core/model-api/src/sketch_dxf_layers.rs
 # check-all sources: core/dxf/src/types.rs tools/ui-scripts/dxf-layer-sketches.mitcad-ui
 # Insert DXF's One sketch per layer (mitcad#5748) through the real UI, the
-# shared input script tools/ui-scripts/dxf-layer-sketches.mitcad-ui (also
-# run by tools/ui-windows-dxf-layer-sketches-test.ps1 and
-# tools/ui-macos-dxf-layer-sketches-test.sh), in the Floating and the Docked
-# layout: File > Import of a layered DXF drawing, One sketch per layer
-# checked in the Insert DXF dialog, a sketch named Outline with the
-# rectangle and one named Notes with the text, one undo step for both.
+# shared input script tools/ui-scripts/dxf-layer-sketches.mitcad-ui, in the
+# Floating and the Docked layout: File > Import of a layered DXF drawing, One
+# sketch per layer checked in the Insert DXF dialog, a sketch named Outline
+# with the rectangle and one named Notes with the text, one undo step for both.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-dxf-layer-sketches-test.sh
@@ -18,7 +16,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-dxf-layer-sketches.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-dxf-layer-sketches.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/dxf-layer-sketches.mitcad-ui
 ui_start_display
@@ -61,7 +59,10 @@ EOF
   ui_expect_log 'TestDriver: done' "$name: File > Import made a sketch of each checked layer"
 }
 
-layer_sketches "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  layer_sketches "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   layer_sketches "Docked" --chrome=docked
 fi

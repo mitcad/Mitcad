@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/envelope-picks.mitcad-ui (mitcad#7911): a 60 x 40 x 20 block (Box1 F1, F1.b0) with its upright edge at (60, 0) rounded by 8 mm (Fillet1 F2)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:side1}"], "radius": 8}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "body": "F1.b0", "volume": 47725.30964914873}}
+]

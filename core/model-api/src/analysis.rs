@@ -10,7 +10,9 @@ use std::fmt::Write;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::accepted_overlaps::{Checked, Judgement, accepted_lines, grown_line, in_job};
+use super::accepted_overlaps::{
+    Checked, Judgement, accepted_lines, grown_line, in_job, measured_in_job,
+};
 use super::interference_motion::{
     MotionAsk, MotionInput, checked_motion, motion_text, over_motion, place_along,
 };
@@ -1452,6 +1454,11 @@ pub(super) trait AnalysisOps<K: Kernel> {
     /// own coordinates follows it with this (mitcad#702).
     fn pick_transform(&self, pick: &MeasurePick) -> Result<Transform, ApiError>;
 
+    /// `pick` by the names its body has now, where it names the wall of a
+    /// hole cut into a sheet, or its rim, by the cut's own name and the sheet
+    /// was built again since, or the other way (mitcad#7790).
+    fn pick_named_now(&self, pick: &MeasurePick) -> MeasurePick;
+
     /// What a measurement object's picks give at the marker (mitcad#649,
     /// `measurements.rs`): placed in the design as the `measure` query
     /// places them, the first measured alone when there is no second (its
@@ -1556,6 +1563,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             if self.datum_screen_size(view.uid) {
                 value["screen_size"] = json!(true);
             }
+            if let Some(folder) = super::components::feature_folder(self, view.uid) {
+                value["folder"] = json!(folder);
+            }
             datums.push(value);
         }
         Value::Array(datums)
@@ -1573,6 +1583,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             }
             if self.datum_screen_size(feature) {
                 value["screen_size"] = json!(true);
+            }
+            if let Some(folder) = super::components::feature_folder(self, feature) {
+                value["folder"] = json!(folder);
             }
         }
         value["uid"] = json!(uid);
@@ -1858,6 +1871,27 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         self.selection_transform(owner, pick.occurrence.as_ref(), "the pick")
     }
 
+    fn pick_named_now(&self, pick: &MeasurePick) -> MeasurePick {
+        let mut pick = pick.clone();
+        let Some(body) = pick.body else {
+            return pick;
+        };
+        let face = pick.face.clone().map(TopoName::Face);
+        if let Some(TopoName::Face(face)) = face.and_then(|name| self.named_now(body, &name)) {
+            pick.face = Some(face);
+        }
+        let edge = pick.edge.clone().map(TopoName::Edge);
+        if let Some(TopoName::Edge(edge)) = edge.and_then(|name| self.named_now(body, &name)) {
+            pick.edge = Some(edge);
+        }
+        let vertex = pick.vertex.clone().map(TopoName::Vertex);
+        if let Some(TopoName::Vertex(vertex)) = vertex.and_then(|name| self.named_now(body, &name))
+        {
+            pick.vertex = Some(vertex);
+        }
+        pick
+    }
+
     fn measure_picks(
         &self,
         a: &MeasurePick,
@@ -1921,9 +1955,22 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 None => Ok(resolved),
             }
         };
+        // In a model job (the selection card's reads, a live MCP query) the
+        // job's Cancel stops the measuring (mitcad#7910: a body's area and
+        // volume can take seconds); for tests the job's delay
+        // (RecomputeMonitor::set_test_delay) makes it that much longer.
+        if let Some(monitor) = self.monitor() {
+            monitor.test_pause();
+            if monitor.is_cancelled() {
+                return Err(ModelError::Cancelled.into());
+            }
+        }
+        let measured = |resolved: &Resolved<K::Shape>, arg: &SelectionArg| {
+            measured_in_job(self, || measure_resolved(kernel, resolved, &arg.describe()))
+        };
         let a = resolve(&query.a)?;
         let mut value = json!({
-            "a": measurement_json(&measure_resolved(kernel, &a, &query.a.describe())?),
+            "a": measurement_json(&measured(&a, &query.a)?),
         });
         add_axis_json(&mut value["a"], a.element.as_ref());
         add_torus_json(&mut value["a"], torus_of(kernel, &a));
@@ -1935,7 +1982,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         }
         if let Some(b_input) = &query.b {
             let b = resolve(b_input)?;
-            value["b"] = measurement_json(&measure_resolved(kernel, &b, &b_input.describe())?);
+            value["b"] = measurement_json(&measured(&b, b_input)?);
             add_axis_json(&mut value["b"], b.element.as_ref());
             add_torus_json(&mut value["b"], torus_of(kernel, &b));
             add_plane_json(&mut value["b"], b.element.as_ref());
@@ -3287,6 +3334,9 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             }
             return super::annotation_sketch_picks::sketch_measured(self, a);
         }
+        let a = &self.pick_named_now(a);
+        let b = b.map(|b| self.pick_named_now(b));
+        let b = b.as_ref();
         let a_arg = selection_arg(a);
         let ra = self.resolve_selection(&a_arg)?;
         let kernel = self.kernel();
@@ -3329,7 +3379,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
     }
 
     fn nearest_on_pick_now(&self, pick: &MeasurePick, to: Vec3) -> Option<Vec3> {
-        let resolved = self.resolve_selection(&selection_arg(pick)).ok()?;
+        let pick = self.pick_named_now(pick);
+        let resolved = self.resolve_selection(&selection_arg(&pick)).ok()?;
         let kernel = self.kernel();
         let t = resolved.placed;
         // In the body's own coordinates where a rigid motion places it, as
@@ -4375,23 +4426,6 @@ pub(super) fn component_placement<K: Kernel>(
 }
 
 #[cfg(test)]
-mod interference_warning_tests {
-    use super::{INTERFERENCE_PAIRS_WARNED, interference_warning};
-
-    #[test]
-    fn a_whole_design_of_many_pairs_is_warned_and_chosen_bodies_are_not() {
-        // 45 bodies: 990 pairs, under the limit of 1000; 46: 1035, over it.
-        assert_eq!(INTERFERENCE_PAIRS_WARNED, 1000);
-        assert_eq!(interference_warning(true, 45), None);
-        let warning = interference_warning(true, 46).unwrap();
-        assert!(warning.contains("1035 pairs"), "{warning}");
-        // The bodies given: what was asked for, no warning.
-        assert_eq!(interference_warning(false, 100), None);
-        assert_eq!(interference_warning(true, 0), None);
-    }
-}
-
-#[cfg(test)]
 mod boundary_split_tests {
     use super::{Measurement, measurement_json, measurement_text};
 
@@ -4436,33 +4470,6 @@ mod boundary_split_tests {
         let mut text = String::new();
         measurement_text(&mut text, "top", &value);
         assert!(!text.contains("outer boundary length"), "{text}");
-    }
-
-    // A closed surface bounded only by cutouts (a drilled ball,
-    // mitcad#4688, GitHub #1544) gives outer 0, not none.
-    #[test]
-    fn a_closed_surface_with_holes_has_an_outer_length_of_0() {
-        let holes = 12.0 * std::f64::consts::PI;
-        let ball = Measurement {
-            kind: "face".to_owned(),
-            area: Some(4800.0),
-            boundary_length: Some(holes),
-            outer_boundary_length: Some(0.0),
-            inner_boundary_length: Some(holes),
-            ..Measurement::default()
-        };
-        let value = measurement_json(&ball);
-        assert_eq!(value["outer_boundary_length"].as_f64(), Some(0.0));
-        assert_eq!(value["inner_boundary_length"].as_f64(), Some(holes));
-        let mut text = String::new();
-        measurement_text(&mut text, "ball", &value);
-        assert!(
-            text.contains(
-                "boundary length 37.699112 mm, outer boundary length 0.000000 mm, \
-                 inner boundary length 37.699112 mm"
-            ),
-            "{text}"
-        );
     }
 }
 

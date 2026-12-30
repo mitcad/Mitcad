@@ -10,9 +10,6 @@
 #   3. CopyBase of the circle with its center as the base point.
 #   4. The drawing closed, in Sketch1 Paste: the drawing's copy shown at
 #      the pointer and placed with a click at (10, -10), one undo step.
-# Run by tools/ui-windows-drafting-sketch-interop-test.ps1 (Windows),
-# tools/ui-drafting-sketch-interop-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-sketch-interop-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 

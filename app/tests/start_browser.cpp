@@ -176,10 +176,15 @@ void placeTests(const QString& top) {
 }
 
 void viewTests(const QString& top) {
-  // Cards when nothing is remembered, or an unknown word.
-  CHECK(start::loadView() == start::View::Cards);
-  QSettings().setValue(start::viewKey(), QStringLiteral("columns"));
-  CHECK(start::loadView() == start::View::Cards);
+  // Tree when nothing is remembered (mitcad#7844), also in an upgraded
+  // MitCad with other Start page choices; Cards for an unknown word or none.
+  QSettings().setValue(QStringLiteral("start/compactList"), true);
+  CHECK(start::loadView() == start::View::Tree);
+  QSettings().remove(QStringLiteral("start/compactList"));
+  for (const char* word : {"columns", ""}) {
+    QSettings().setValue(start::viewKey(), QString::fromUtf8(word));
+    CHECK(start::loadView() == start::View::Cards);
+  }
   // Tree, remembered as its word beside the row's keys.
   start::saveView(start::View::Tree);
   CHECK(start::viewKey() == QStringLiteral("start/browseView"));
@@ -360,14 +365,14 @@ void designEditTests(const QString& top) {
   // A card dropped on a folder (mitcad#7379): deeper, and back to the top,
   // the file's name kept.
   const QString sub = QStringLiteral("parts/sub");
-  CHECK(start::movedDesignPath(gear, shop->root, sub, projects) == QStringLiteral("parts/sub/gear.mitcad"));
-  CHECK(start::movedDesignPath(gear, shop->root, QString(), projects) == QStringLiteral("gear.mitcad"));
+  CHECK(start::movedPath(gear, shop->root, sub, projects) == QStringLiteral("parts/sub/gear.mitcad"));
+  CHECK(start::movedPath(gear, shop->root, QString(), projects) == QStringLiteral("gear.mitcad"));
   // Not the folder it is in, another project's, a folder that is not there,
   // nor a design whose project is not edited here.
-  CHECK(start::movedDesignPath(gear, shop->root, QStringLiteral("parts"), projects).isEmpty());
-  CHECK(start::movedDesignPath(gear, team->root, QStringLiteral("bolts"), projects).isEmpty());
-  CHECK(start::movedDesignPath(gear, shop->root, QStringLiteral("gone"), projects).isEmpty());
-  CHECK(start::movedDesignPath(gear, shop->root, sub, cloudCopy).isEmpty());
+  CHECK(start::movedPath(gear, shop->root, QStringLiteral("parts"), projects).isEmpty());
+  CHECK(start::movedPath(gear, team->root, QStringLiteral("bolts"), projects).isEmpty());
+  CHECK(start::movedPath(gear, shop->root, QStringLiteral("gone"), projects).isEmpty());
+  CHECK(start::movedPath(gear, shop->root, sub, cloudCopy).isEmpty());
   // The projects read again while the card is dragged: the drop goes by what
   // they list then, the design and the folder both.
   HeldRows rows(nullptr, [] {}); // none waits here (tests/held_rows.cpp)
@@ -381,12 +386,12 @@ void designEditTests(const QString& top) {
     row.designs.removeIf([&sub](const ProjectDesignRow& each) { return each.path.startsWith(sub); });
   }
   const std::optional<start::Card> dropped = drag.release();
-  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, sub, readAgain).isEmpty());
-  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, QString(), readAgain) == QStringLiteral("gear.mitcad"));
+  CHECK(dropped && start::movedPath(*dropped, shop->root, sub, readAgain).isEmpty());
+  CHECK(dropped && start::movedPath(*dropped, shop->root, QString(), readAgain) == QStringLiteral("gear.mitcad"));
   for (ProjectRow& row : readAgain) {
     row.designs.removeIf([&gear](const ProjectDesignRow& each) { return each.path == gear.projectPath; });
   }
-  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, QString(), readAgain).isEmpty());
+  CHECK(dropped && start::movedPath(*dropped, shop->root, QString(), readAgain).isEmpty());
   // One drop for a drag, none for a click.
   CHECK(!drag.release());
   drag.press(gear, QPoint(100, 100));

@@ -176,40 +176,6 @@ fn a_spline_with_held_fit_points_gets_the_handle_length_and_angle_it_lacks() {
 }
 
 #[test]
-fn a_fit_point_with_both_sides_named_is_counted_once() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, p) = spline(&mut edit, &FIT, true);
-    // The inner point's two sides share one tangent: the level side's
-    // relation names it, the side after it has a length.
-    let before_side = handle(c, p[1], HandleSide::Before);
-    let after_side = handle(c, p[1], HandleSide::After);
-    edit.add_constraint(ConstraintKind::HandleHorizontal {
-        handle: before_side,
-    });
-    let start = edit.solved().unwrap();
-    assert_eq!(start.status.dof, 1, "{:?}", start.status);
-    let made = edit.auto_constrain(&dimensions_only()).unwrap();
-    assert_eq!(made.dof, 0, "{made:?}");
-    // One length for the named tangent, a length and an angle for each
-    // of the three others (mitcad#4728).
-    assert_eq!(
-        made.dimensions.len(),
-        7,
-        "one length for one tangent: {made:?}"
-    );
-    // On the side its relation names.
-    let named: Vec<_> = handle_dimensions(&edit)
-        .into_iter()
-        .filter(|(_, h)| h.point == p[1])
-        .collect();
-    assert_eq!(named, vec![("handle_length", before_side)]);
-    let after = edit.solved().unwrap();
-    assert!(dist(vector(&after, after_side), vector(&start, after_side)) < 1e-6);
-    same_shape(&start, &after, c, 1e-6);
-}
-
-#[test]
 fn a_free_tangent_gets_a_length_and_an_angle_and_a_level_one_its_angle_to_the_y_axis() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");

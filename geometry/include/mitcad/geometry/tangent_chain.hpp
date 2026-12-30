@@ -18,6 +18,7 @@
 // A chain is grown once per body: every edge (face) of the body belongs to
 // at most one chain, and an edge in none stands alone.
 
+#include <string>
 #include <vector>
 
 #include "mitcad/geometry/shape.hpp"
@@ -32,5 +33,15 @@ std::vector<std::vector<int>> edge_tangent_chains(const Shape& body);
 // The chains of two or more faces (indices of `body.face(i)`, increasing),
 // ordered by their first face.
 std::vector<std::vector<int>> face_tangent_chains(const Shape& body);
+
+// Whether a constant fillet with a tangent chain of any one of `edges`
+// (names) is the fillet of them all (mitcad#7909): they lie in one of the
+// chains above, and the geometry kernel's contour begun at each of them runs
+// through the same edges, all of `edges` among them. Two edges of one chain
+// are not such where the kernel's contour stops between them (a third sharp
+// edge meets the vertex): there one may be rounded alone and the other not.
+// False for fewer than two edges and where the body lacks one. No rounding is
+// built.
+bool one_fillet_contour(const Shape& body, const std::vector<std::string>& edges);
 
 } // namespace mitcad::geometry

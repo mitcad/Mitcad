@@ -83,6 +83,12 @@ impl DesignThreads {
         })
     }
 
+    /// Whether a component of the design offers Modeled Threads in all its
+    /// rows and options; None when they differ in it.
+    pub fn offered(state: &DocState) -> Option<bool> {
+        (!Self::conditional(state)).then(|| Self::of(state).choice)
+    }
+
     fn add(&mut self, cosmetic: bool) {
         self.any = true;
         self.choice |= cosmetic;
@@ -241,6 +247,9 @@ fn mark(state: &mut DocState) -> (Vec<FeatureUid>, Vec<FeatureUid>) {
         match &mut changed.def {
             FeatureDef::Thread(def) if !def.modeled => {
                 def.modeled = true;
+                // A taper pipe thread has no straight modeled form: the
+                // library's straight face gets the thread's cone here.
+                def.taper = def.thread.standard.is_tapered();
                 def.settle_ends(ThreadEnds::RunOut);
             }
             FeatureDef::Hole(def) => {
@@ -279,7 +288,7 @@ const ONE_KEPT: &str =
 
 /// What a person reads when `count` of a component's threads stayed
 /// cosmetic; None when all of them are modeled.
-pub(crate) fn kept_text(count: usize) -> Option<String> {
+pub fn kept_text(count: usize) -> Option<String> {
     match count {
         0 => None,
         1 => Some(ONE_KEPT.to_owned()),
@@ -290,7 +299,7 @@ pub(crate) fn kept_text(count: usize) -> Option<String> {
 }
 
 /// The count a [`kept_text`] says.
-fn kept_count(text: &str) -> Option<usize> {
+pub(crate) fn kept_count(text: &str) -> Option<usize> {
     let count = match text.split_once(' ')? {
         ("A", _) => 1,
         (more, _) => more.parse().ok()?,

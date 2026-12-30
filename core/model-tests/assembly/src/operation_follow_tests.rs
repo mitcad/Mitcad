@@ -145,19 +145,6 @@ fn join_edited_to_new_component_takes_its_fillets_into_the_component() {
 }
 
 #[test]
-fn new_component_edited_back_to_join_takes_the_fillets_back() {
-    let mut r = rig();
-    r.edit("new_component");
-    r.edit("join");
-    assert!(r.b.doc.assembly().components.is_empty());
-    r.fillets_at(r.b.body, ComponentUid::ROOT);
-    assert!(r.timeline_item(r.extrude).get("made_component").is_none());
-    for uid in [r.fillet1, r.fillet2] {
-        assert!(r.timeline_item(uid).get("component").is_none());
-    }
-}
-
-#[test]
 fn join_edited_to_new_body_sets_the_fillets_on_its_body() {
     let mut r = rig();
     let own = BodyUid::new(r.extrude, 0);

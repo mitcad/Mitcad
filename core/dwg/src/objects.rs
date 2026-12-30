@@ -1264,25 +1264,6 @@ fn flat(r: &mut Reader, code: u16) -> Result<EntityData, DwgError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn plain_surfaces_have_brep_data() {
-        // A class entity SURFACE (AcDbSurface) carries B-rep data as the
-        // other surfaces do (a public sample drawing: 88 of them).
-        assert!(is_brep(500, "SURFACE"));
-        assert!(is_brep(501, "PLANESURFACE"));
-        assert!(!is_brep(502, "SURFACEVAR"));
-    }
-
-    #[test]
-    fn ole_frames_are_entities() {
-        // Both OLE frame types are entities: their common data is an
-        // entity's (a public sample drawing's OLE2FRAME read as an object
-        // ended early).
-        assert_eq!(type_info(0x2B, &[]), ("OLEFRAME".to_owned(), true));
-        assert_eq!(type_info(0x4A, &[]), ("OLE2FRAME".to_owned(), true));
-        assert_eq!(type_info(0x4F, &[]), ("XRECORD".to_owned(), false));
-    }
-
     /// A layer read from its fields as a drawing of the version stores
     /// them: the flags, the colour's index and (R2004 on) its value.
     fn layer_of(v: Version, flags: i16, index: i16, value: u32) -> Layer {

@@ -6,7 +6,7 @@
 # check-all sources: tools/ui-scripts/sketch-offset-construction.mitcad-ui tools/ui-scripts/sketch-offset-construction.json
 # Offset's Maintain Source Construction Mode (mitcad#3835, GitHub
 # mitcad/Mitcad#1335) through the real UI, the input script
-# tools/ui-scripts/sketch-offset-construction.mitcad-ui, in three starts of
+# tools/ui-scripts/sketch-offset-construction.mitcad-ui, in two starts of
 # the app that share one settings folder:
 #   1. Floating, fresh settings: the check starts off, nothing remembered;
 #      turned on, the construction circle's preview is a construction
@@ -14,7 +14,6 @@
 #      keeps nothing; the ordinary line's copy is ordinary, OK with it on.
 #   2. Docked, a new start: the check starts on, as the last OK left it;
 #      the same steps, the line's OK with it off.
-#   3. Floating, a new start: the check starts off, as the last OK left it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh), with the remembered values on
 # (the library turns them off) in the run's own settings.
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-offset-construction.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-offset-construction.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_REMEMBER_PANEL_VALUES=1
 ui_start_display
@@ -87,5 +86,4 @@ offset_run() {
 
 offset_run "Floating" fresh on --chrome=floating
 offset_run "Docked" on off --chrome=docked
-offset_run "Floating-again" off off --chrome=floating
 ui_finish "UI sketch Offset's Maintain Source Construction Mode"

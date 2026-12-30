@@ -3,10 +3,9 @@
 # #1939: the shell was built with a broken inside and no warning), the design
 # in github-1939/ under MITCAD_MITCAD_REPORTED, with the real kernel
 # (shell-surface-body-reported-test.py): 1, 2 and 3 mm inside, Sharp, as
-# reported, and 2 mm Rounded, each a wall without faces crossing each other
-# or a refusal in words that paints faces (skipped without the design). One
-# test a thickness: the reporter's kernel took some 10 s for each shell, and
-# the cavity comes after it.
+# reported, and 2 mm Rounded, each a wall every face of which can be drawn,
+# none crossing another (mitcad#7333; skipped without the design). One test a
+# thickness: the reporter's kernel took some 10 s for each shell.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   foreach(case "1:sharp" "2:sharp" "3:sharp" "2:rounded")

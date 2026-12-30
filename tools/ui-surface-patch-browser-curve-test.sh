@@ -10,16 +10,13 @@
 # Patch takes a sketch curve for its boundary in the view (mitcad#1972) and
 # from the Browser (mitcad#1978, GitHub mitcad/Mitcad#407), through the real UI:
 # the shared input script tools/ui-scripts/surface-patch-browser-curve.mitcad-ui
-# (also run by tools/ui-windows-surface-patch-browser-curve-test.ps1 and
-# tools/ui-macos-surface-patch-browser-curve-test.sh) on the reported design
-# of the private test files (MITCAD_MITCAD_REPORTED,
-# github-407/surfacing_bug.zip; never committed), unpacked into the test's
-# own folder: while Patch's boundary is active the Browser lists the
-# sketches' curves; with Whole Opening off Patch takes the wall's top and
-# slanted free edges in the view and the sketch line, there and, taken out
-# again, from its Browser row (its hover paints it), and OK adds the patch
-# of the triangle they close.
-# Skipped (exit 77) without the design.
+# on the reported design of the private test files (MITCAD_MITCAD_REPORTED,
+# github-407/surfacing_bug.zip; never committed), unpacked into the test's own
+# folder: while Patch's boundary is active the Browser lists the sketches'
+# curves; with Whole Opening off Patch takes the wall's top and slanted free
+# edges in the view and the sketch line, there and, taken out again, from its
+# Browser row (its hover paints it), and OK adds the patch of the triangle
+# they close. Skipped (exit 77) without the design.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-patch-browser-curve-test.sh
@@ -33,7 +30,7 @@ if [ -z "${MITCAD_MITCAD_REPORTED:-}" ] || [ ! -f "$zip" ] || ! command -v unzip
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-patch-browser-curve.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-patch-browser-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/surface-patch-browser-curve.mitcad-ui

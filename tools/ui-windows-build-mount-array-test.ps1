@@ -2,7 +2,7 @@
 # check-all sources: app/commands/BuildMountCommand.cpp app/commands/PatternCommands.cpp app/framework/CommandSession.cpp app/framework/Command.hpp app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp core/model-build/src/mount.rs core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-array.mitcad-ui tools/ui-scripts/build-mount.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
 # A mount copied with an array from the UI (mitcad#4606) in the build VM:
 # the shared steps tools/ui-scripts/build-mount-array.mitcad-ui on the Mount
-# Component test's design and library (as ui-windows-build-mount-test.ps1):
+# Component test's design and library (as the Linux ui-build-mount-test.sh):
 # Mount Component with Count and Spacing, each copy its own mount and
 # timeline cell, the set told in a copy's list, the set edited from a copy
 # (Count 4, then 1), a Rectangular Pattern of the mount picked by its cell

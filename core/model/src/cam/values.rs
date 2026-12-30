@@ -22,6 +22,7 @@ use super::{
     PointsProfile, PointsRow, Stock, Tabs, TurningInput, ValueKind,
 };
 use crate::drawing::cut_sheet_def::CutSheet;
+use crate::drawing::saw_plan_def::{SawPlan, SawStock};
 use ValueKind::{Angle, Length, Number};
 
 /// The values found so far: `V` is `&CamValue` or `&mut CamValue`.
@@ -967,12 +968,42 @@ value_lists!(CutSheet, |sheet, out| {
         grain: _,
         offcut: _,
         nested: _,
+        saw,
     } = sheet;
     out.add(Length, [width]);
     out.add(Length, [height]);
     out.add(Length, kerf);
     out.add(Length, spacing);
     out.add(Length, edge);
+    out.list(saw);
+});
+
+value_lists!(SawPlan, |plan, out| {
+    let SawPlan {
+        stocks,
+        kerf,
+        trim,
+        narrow,
+        parts: _,
+        // Measures it was worked out from.
+        sawn: _,
+    } = plan;
+    out.list(stocks);
+    out.add(Length, [kerf]);
+    out.add(Length, [trim]);
+    out.add(Length, [narrow]);
+});
+
+value_lists!(SawStock, |stock, out| {
+    let SawStock {
+        width,
+        height,
+        count: _,
+        thickness,
+    } = stock;
+    out.add(Length, [width]);
+    out.add(Length, [height]);
+    out.add(Length, thickness);
 });
 
 impl CamNest {

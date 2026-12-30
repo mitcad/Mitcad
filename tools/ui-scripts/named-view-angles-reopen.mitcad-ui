@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Edit Named View… (mitcad#5476), the second part of the shared input
-# scripts of tools/ui-named-view-angles-test.sh (Linux) and
-# tools/ui-windows-named-view-angles-test.ps1 (Windows; mitcad#5507): the
-# design named-view-angles.mitcad-ui changed and saved, opened again.
+# scripts of tools/ui-named-view-angles-test.sh (Linux) (Windows; mitcad#5507):
+# the design named-view-angles.mitcad-ui changed and saved, opened again.
 #   1. The named view as saved (the eye 500 mm from the target, its height
 #      as it was); the panel reads 20, -30, 0 again. Pitch 90 shows the view
 #      exactly as the orientation cube's Top face does; Cancel.

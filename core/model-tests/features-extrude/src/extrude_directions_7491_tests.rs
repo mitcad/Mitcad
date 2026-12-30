@@ -4,8 +4,9 @@
 //! mock kernel: which ones are asked of the kernel so, by the program that
 //! saved the file, by the list the file has since, and by a sketch on an
 //! extrusion's end; after an edit, a save and beside new ones. The ends
-//! themselves are the kernel's: geometry.suite.extrude_feature and
-//! cli.extrude_direction_reported.
+//! themselves are the kernel's: geometry.suite.extrude_feature,
+//! geometry.suite.face_extrude, cli.extrude_direction_reported and
+//! cli.extrude_face_direction_saved.
 
 use serde_json::{Value, json};
 
@@ -95,14 +96,15 @@ fn an_older_designs_extrusions_keep_their_direction_beside_new_ones() {
                           "both_sides": true}}),
         json!({"extent": {"type": "two_sides", "side2": {"type": "distance", "distance": 3},
                           "side1": {"type": "to_object", "object": plane, "offset": 46}}}),
-        json!({"profiles": [], "profile_face": {"body": b.body, "face": top}}),
     ]
     .iter()
     .map(|extra| add(&mut b, extra))
     .collect();
-    // Every operation, either way, along a direction and with thin walls.
+    // Every operation, either way, a body face's own (mitcad#7495), along a
+    // direction and with thin walls.
     let older: Vec<FeatureUid> = [
         json!({}),
+        json!({"profiles": [], "profile_face": {"body": b.body, "face": top}}),
         json!({"flip": true}),
         json!({"operation": "join"}),
         json!({"operation": "cut"}),

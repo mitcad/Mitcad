@@ -35,8 +35,7 @@
 #      the corner (mitcad#6379). The setting is turned off again. Restore
 #      Orientation Cube there gives the standard cube in the other window
 #      too, for the next run, which has the same settings.
-# Run by tools/ui-cube-body-test.sh (Linux), tools/ui-windows-cube-body-test.ps1
-# (Windows) and tools/ui-macos-cube-body-test.sh (macOS).
+# Run by tools/ui-cube-body-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Orientation cube front at ' 30

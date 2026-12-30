@@ -47,7 +47,8 @@ struct MessageDetails {
 // error is about, which a later success can put right (mitcad#2181:
 // `parameter/<name>` for a refused command on a parameter,
 // `feature/<uid>` for a failed feature; mitcad#3715: `command/<cmd>/<target>`
-// for another refused model command, commandSubject); empty for none. `resolved`: put
+// for another refused model command, or `command/<cmd>/unreadable` for one
+// the model could not read, refusalSubject); empty for none. `resolved`: put
 // right since (MessageLog::resolve). `places`: what a message about no
 // feature is about, painted while the pointer is over it (mitcad#3273: a
 // CAM operation's refusal, the point where the tool would first cut into
@@ -64,7 +65,9 @@ struct MessageDetails {
 // `refusal`: an action refused because a command or a sketch is open, or
 // the window is read-only (mitcad#4510: blocked Rename from the Browser or
 // the Timeline), which the warning history lists with the warnings
-// (inWarningHistory) though its level is Error.
+// (inWarningHistory) though its level is Error. `files`: the files it is
+// about (mitcad#7827: a linked file that is not there), absolute paths given
+// as data by who raised it, never read from the text; empty for none.
 struct MessageEntry {
   QDateTime time;
   NoticeLevel level = NoticeLevel::Hint;
@@ -80,6 +83,7 @@ struct MessageEntry {
   MessageDetails details;
   bool quiet = false;
   bool refusal = false;
+  QStringList files;
 };
 
 // What the message band shows and the session's message history
@@ -121,6 +125,9 @@ struct MessageEntry {
 //   The history keeps it, marked put right. A refused model command's
 //   error is about the command and its target (mitcad#3715,
 //   commandSubject): only the same command's success on it puts it right.
+//   One the model could not read (an unknown or a missing field,
+//   mitcad#7729) acted on nothing: the same command's next success on any
+//   target puts it right (refusalSubject, subjectsPutRight).
 // - Hints kept out of the band (mitcad#4535, Preferences › Display › Show
 //   hints in the message band off; setHintsShown): a hint without a button
 //   that is not a notice goes to the history only, marked quiet; the band
@@ -172,11 +179,13 @@ public:
   // out of the band (setHintsShown). A hint kept out is recorded quiet
   // (MessageEntry::quiet) and the band does not change.
   // `refusal`: an action refused (MessageEntry::refusal); a message
-  // repeated at once is one once either of them was.
+  // repeated at once is one once either of them was. `files`: the files it
+  // is about (MessageEntry::files), or none; the newest one's.
   bool add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
            const QString& action = QString(), const QString& source = QString(),
            const QString& subject = QString(), const QJsonArray& places = QJsonArray(),
-           const MessageDetails& details = MessageDetails(), bool notice = false, bool refusal = false);
+           const MessageDetails& details = MessageDetails(), bool notice = false, bool refusal = false,
+           const QStringList& files = QStringList());
   // Whether the band shows hints (mitcad#4535; Preferences › Display › Show
   // hints in the message band, on by default). Off, the hints that come
   // after it go to the history only (add); a hint shown in full now stays
@@ -248,6 +257,19 @@ public:
   // `design` for a command on the whole design (`reorient_design`). Empty
   // for a command without `cmd`.
   static QString commandSubject(const QJsonObject& command);
+  // Whether the model refused a command because it could not read it
+  // (mitcad#7729): an unknown or a missing field, a wrong type, an unknown
+  // variant in it. `modelError`: the model's own English text (modelText).
+  static bool commandUnreadable(const QString& modelError);
+  // What the refusal `modelError` of a model command is about: the command
+  // and its target (commandSubject), or `command/<cmd>/unreadable` when the
+  // model could not read it, as the fields it was sent with name no target
+  // then. Empty for a command without `cmd`.
+  static QString refusalSubject(const QJsonObject& command, const QString& modelError);
+  // What a model command's success puts right (resolve): its earlier
+  // refusals on the same target, and those the model could not read,
+  // whatever their fields. Empty for a command without `cmd`.
+  static QStringList subjectsPutRight(const QJsonObject& command);
 
   Shown shown() const;
   // The message shown in full; null unless shown() is Full.
@@ -266,6 +288,9 @@ public:
   int size() const { return static_cast<int>(m_entries.size()); }
 
 private:
+  // `command/<cmd>/unreadable`; empty for a command without `cmd`.
+  static QString unreadableSubject(const QJsonObject& command);
+
   std::deque<MessageEntry> m_entries;
   std::optional<MessageEntry> m_full; // shown in full
   bool m_cleared = false;             // no stub until the next message (clear)

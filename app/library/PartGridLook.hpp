@@ -13,12 +13,10 @@
 // of an inactive list, about 1.5:1. A tile's "used n times" badge is the
 // accent under accentTextColor.
 //
-// The search rows: the search label and field on one row and the filters
-// (Insert from Library's license and "Show items without a license") on a row
-// of their own under it, so that the field keeps room for its text at the
-// grid's smallest width; the grid's minimum width is at least what its
-// rows need (keepMinimumWidth), so that nothing in them is cut.
-
+// The search row: the field as wide as the tiles with the Filters button at
+// its end (PartFilters.hpp, mitcad#7929); the grid's minimum width is at
+// least what its rows need (keepMinimumWidth), so that nothing in them is
+// cut.
 //
 // The Groups list beside the grid (GroupListTree, mitcad#5611): its
 // selected row is the same band as a selected tile's, a row's
@@ -38,7 +36,6 @@
 class QBoxLayout;
 class QFont;
 class QFontMetrics;
-class QLabel;
 class QLineEdit;
 class QModelIndex;
 class QPainter;
@@ -58,19 +55,9 @@ QColor tileSizesColour(const QPalette& palette);
 QColor tileBadgeFill(const QPalette& palette);
 QColor tileBadgeText(const QPalette& palette);
 
-// The search rows: `label` and `search` on the first row, `filters` (a
-// widget whose filters addSearchFilter adds, left-aligned) under it.
+// The search row: `search` over the row's width, `filters` at its end.
 // `search` gets its minimum width (searchFieldMinimumWidth).
-QBoxLayout* makeSearchRows(QLabel* label, QLineEdit* search, QWidget* filters);
-
-// A filter added to the filters' row made by makeSearchRows, after the
-// ones before it.
-void addSearchFilter(QWidget* filters, QWidget* filter);
-
-// A filter on a row of its own under the filters (Insert from Library's
-// "Show Pro and Enterprise libraries", mitcad#6093), in the layout
-// makeSearchRows made: beside the others it would widen the window.
-void addSearchFilterRow(QBoxLayout* rows, QWidget* filter);
+QBoxLayout* makeSearchRow(QLineEdit* search, QWidget* filters);
 
 // The search field's smallest width: room for about 18 characters and its
 // clear button.

@@ -241,3 +241,10 @@ mod guesses_ahead_6804_tests;
 // and a boundary between two sections, as the .sldprt reader gives them
 // (mitcad#6547).
 mod sldprt_surface_ops_6547_tests;
+// Preserve Parametric History: a failed feature and those after it stay
+// with their definitions, the file's bodies in none's place (mitcad#7372).
+mod preserve_history_7372_tests;
+// The end of a large import: the steps after the timeline recompute nothing
+// however many bodies there are, the last item ends with the time limit, and
+// memory that recovers late does not end the walk (mitcad#6827).
+mod closing_stages_6827_tests;

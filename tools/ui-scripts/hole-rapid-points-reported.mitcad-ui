@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Six circle centers picked quickly for one Hole (mitcad#7526) on the design
+# of cloud report #2648, as tools/ui-hole-rapid-points-test.sh opens it when
+# the private test files have it: its last sketch F11 lies on the end face
+# of the first component's body, at x = 306.246, with six circles about
+# points 47.5 mm from the middle: p8 at the top, then p18, p16, p14 (the
+# bottom), p12 and p10 around it.
+#   1. Hole From Sketch as reported (Sketch Plane, Distance 10 mm, Simple,
+#      6 mm, 118 degrees: the defaults): the top center has its preview; the
+#      next five clicks follow at once with the previews held, all are taken
+#      before the gate opens, and one preview shows the six holes.
+#   2. The third one clicked again, which takes it out, and Enter at once:
+#      one Hole of the five left; saved.
+# The test script counts the previews: three in all.
+expect-ever 'View area'
+wait-idle 60
+command view.right
+wait-idle 30
+command view.fit
+wait-idle 30
+# Nearer, about the face's lowest point, which fitting the view puts near its
+# lower edge: the circles are then about 20 pixels wide.
+wheel-view-point 306.246,0,-75 3
+wait-idle 30
+wheel-view-point 306.246,0,-75 3
+wait-idle 30
+
+# 1. Six centers.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_placement 'From Sketch'
+wait-idle 30
+mark
+click-view-point 306.246,0,47.5
+wait-log '^Hole Sketch Points: 1 sketch point [[]sketch point p8 of F11 ' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+hold-model-preview true
+click-view-point-now 306.246,41.136,23.75
+click-view-point-now 306.246,41.136,-23.75
+click-view-point-now 306.246,0,-47.5
+click-view-point-now 306.246,-41.136,-23.75
+click-view-point-now 306.246,-41.136,23.75
+wait-log '^Hole Sketch Points: 6 sketch points ' 30
+expect-no-log-now '^Preview Hole: (ok|cancelled|failed)|^Computing preview done'
+mark
+hold-model-preview false
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-log '^Preview Hole removes: F2[.]b0 in O1 '
+
+# 2. One out, and Enter at once.
+mark
+click-view-point-now 306.246,41.136,-23.75
+key-now Return
+wait-log '^Hole Sketch Points: 5 sketch points ' 30
+wait-log '^Added 5 hole[(]s[)]' 60
+wait-idle 60
+expect-no-log '^Hole: OK refused'
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'The document was read while a job computes it|Recompute failed|TestDriver: FAIL'

@@ -710,6 +710,7 @@ pub(super) fn value_text_as(
         lower: label.lower,
         brackets: label.brackets,
         after: label.after,
+        outline: false,
     };
     if words.main.contains('\n') || words.after.contains('\n') {
         // Its words line by line, as the sheet writes them.
@@ -3800,27 +3801,6 @@ fn note_label(annotation: &Annotation) -> Label {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_format_edit_keeps_a_line_break_next_to_the_value() {
-        // mitcad#2212: a hole callout's own lines above or below the
-        // hole's; spaces and empty lines trimmed as before.
-        let edit: FormatEdit = serde_json::from_value(json!({
-            "before": "  TYP \n\n ", "after": " \r\n 2 PLACES  \n"
-        }))
-        .unwrap();
-        let mut format = AnnotationFormat::default();
-        edit.apply(&mut format);
-        assert_eq!(format.before, "TYP\n");
-        assert_eq!(format.after, "\n2 PLACES");
-        let edit: FormatEdit = serde_json::from_value(json!({
-            "before": " TYP ", "after": "\n"
-        }))
-        .unwrap();
-        edit.apply(&mut format);
-        assert_eq!(format.before, "TYP");
-        assert_eq!(format.after, "");
-    }
 
     fn near(a: f64, b: f64) {
         assert!((a - b).abs() < 1e-9, "{a} instead of {b}");

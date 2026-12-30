@@ -10,8 +10,11 @@ Entry points:
 
 - `mitcad-cli import-f3d part.f3d [--save part.mitcad] [--report
   report.json] [--design <doc>] [--dump dump.json] [--no-verify]
-  [--no-fallback] [--no-compare] [--time-limit S] [--hang-limit S]
-  [--threads N] [--references DIR]... [--no-references] [--json]`;
+  [--preserve-history | --no-fallback] [--no-compare] [--time-limit S]
+  [--hang-limit S] [--threads N] [--references DIR]... [--no-references]
+  [--json]`;
+  `--preserve-history` keeps the items that fail with their definitions
+  ([f3d-fallbacks.md](f3d-fallbacks.md#preserve-parametric-history-mitcad7372));
   `--bodies-only` imports the bodies without the history; `--last-item N`
   replays the timeline up to item N, the items after it taking the file's
   bodies as after a stop (mitcad#4951); `--replay-items 75-79,121`
@@ -571,8 +574,8 @@ reference geometry and the label stayed where it was when the bin grew:
 its cut found nothing and the chamfer after it lost its edges. A linked
 curve that no edge made a projection of now becomes a linked projection of
 an earlier sketch's curve (`{"source": {"sketch": "F15", "curve": "c34"}}`,
-[Projecting another sketch's curves and
-points](../../model-api/src/reference/sketch-projections.md#projecting-another-sketchs-curves-and-points))
+[Projecting another
+sketch](../../model-api/src/reference/sketch-projections.md#projecting-another-sketch))
 when the curve and its points lie where that curve projects (within 1e-6
 mm) and it is the only such curve of the sketches of its component before
 it, their own curves before their reference and construction ones

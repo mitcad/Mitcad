@@ -26,9 +26,6 @@
 # stretched: core/drafting/src/command/dim_cmds_tests.rs.)
 # The drawing's grid snap is on (5), tracking and polar off, so that each
 # click lands on whole units; corners are taken by the endpoint snap.
-# Run by tools/ui-windows-drafting-model-box-test.ps1 (Windows),
-# tools/ui-drafting-model-box-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-model-box-test.sh (macOS).
 wait-idle
 
 # 1. Create Drawing, then its Model tab.

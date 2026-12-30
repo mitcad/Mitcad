@@ -195,6 +195,10 @@ pub(crate) fn opened(
     control: &Control<'_>,
 ) -> Result<Option<std::sync::Arc<crate::gpu::Opened>>, FlowError> {
     use std::sync::mpsc::{RecvTimeoutError, channel};
+    // A test planned that no GPU opens for this solve.
+    if mitcad_gpu::testing::fault_at(mitcad_gpu::testing::OPEN).is_some() {
+        return Ok(None);
+    }
     let (send, receive) = channel();
     let spawned = std::thread::Builder::new()
         .name("flow-gpu".to_owned())

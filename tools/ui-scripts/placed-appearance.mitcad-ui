@@ -12,15 +12,16 @@
 #   1. Slab: before a pick it stands at the origin in its own colours. Place
 #      drops it in: it keeps them, and the next copy is not drawn over it
 #      while the panel stays open.
+#      Its grain direction (mitcad#7659) is the block's, along y, while it
+#      is placed and once it is.
 #   2. Tile on the Slab's top: yellow while it is placed, the Slab still
-#      red; the same after Place.
+#      red; its grain turned with it by Rotate 90 deg; the same after Place.
 #   3. Brick on the Slab's top: red, then green when its Finish is changed
 #      to Brass while it is placed; after Place all three as they were.
 #   4. The Slab's Finish changed to Brass with Edit Options: green, the
 #      other two as they were. Saved, for
 #      placed-appearance-reopened.mitcad-ui.
-# Run by tools/ui-placed-appearance-test.sh (Linux) and
-# tools/ui-windows-placed-appearance-test.ps1 (Windows).
+# Run by tools/ui-placed-appearance-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso
@@ -41,7 +42,7 @@ wait-log '^Part picker chose test-looks/slab$'
 focus-main
 wait-log '^Command Place Component started$'
 wait-log '^Inspect Place Component: place part Slab: no pick, shown at the origin' 30
-wait-log '^View placing look: finish_steel #cc3333, 1 faces mark_paint #9933cc$' 30
+wait-log '^View placing look: finish_steel #cc3333, grain 0 1 0, 1 faces mark_paint #9933cc$' 30
 wait-idle
 expect-view-point-pixel 8,-8,10 nearer '#cc3333' PreviewAdd
 expect-view-point-pixel 8,-8,10 nearer '#cc3333' '#9933cc'
@@ -57,6 +58,8 @@ wait-log '^View placing look: none$'
 expect-no-log '^View placing look: [^n]'
 wait-idle
 expect-undo-depth ${start} 1
+capture-model-number grain '{"query": "bodies"}' 0.grain.1
+expect-near ${grain} 1
 expect-view-point-pixel 8,-8,10 nearer '#cc3333' PreviewAdd
 expect-view-point-pixel 8,-8,10 nearer '#cc3333' '#9933cc'
 expect-view-point-pixel 8,-30,5 nearer '#9933cc' PreviewAdd
@@ -87,7 +90,7 @@ button '^Insert$' libraryPrimary
 wait-log '^Part picker chose test-other/tile$'
 focus-main
 wait-log '^Command Place Component started$'
-wait-log '^View placing look: finish_steel #cccc33, 1 faces mark_paint #9933cc$' 30
+wait-log '^View placing look: finish_steel #cccc33, grain 0 1 0, 1 faces mark_paint #9933cc$' 30
 wait-log '^Pick places:'
 wait-idle
 mark
@@ -100,6 +103,11 @@ expect-view-point-pixel -18,18,20 nearer '#cccc33' PreviewAdd
 # The Slab's right side (its top is the pick, in the input's colour).
 expect-view-point-pixel 30,-20,5 nearer '#cc3333' '#cccc33'
 expect-view-point-pixel 30,-20,5 nearer '#cc3333' PreviewAdd
+# Turned a quarter, its grain turns with it.
+mark
+type-in '^Panel Place Component input rotate at ' '90 deg'
+wait-log '^View placing look: finish_steel #cccc33, grain -?1 0 0, 1 faces mark_paint #9933cc$' 30
+wait-idle
 mark
 click-logged '^Panel Place Component OK at '
 wait-log '^Placed part Tile [(]linked[)] from test-other .* by its frame base on ' 30
@@ -129,7 +137,7 @@ wait-log '^Part picker chose test-looks/brick$'
 focus-main
 wait-log '^Command Place Component started$'
 wait-log '^Placing options form of test-looks/brick$'
-wait-log '^View placing look: finish_steel #cc3333, 1 faces mark_paint #9933cc$' 30
+wait-log '^View placing look: finish_steel #cc3333, grain 0 1 0, 1 faces mark_paint #9933cc$' 30
 wait-log '^Pick places:'
 wait-idle
 mark
@@ -142,7 +150,7 @@ mark
 focus-widget parameterFormField_Finish
 key Down
 wait-log "^Placing options tried: Finish = 'brass'"
-wait-log '^View placing look: finish_brass #339933, 1 faces mark_paint #9933cc$' 30
+wait-log '^View placing look: finish_brass #339933, grain 0 1 0, 1 faces mark_paint #9933cc$' 30
 wait-idle
 expect-view-point-pixel 18,18,20 nearer '#339933' '#cc3333'
 expect-view-point-pixel 18,18,20 nearer '#339933' PreviewAdd

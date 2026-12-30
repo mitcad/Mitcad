@@ -36,6 +36,7 @@
 #include "framework/KindSubmenu.hpp"
 #include "framework/MenuSort.hpp"
 #include "framework/Ribbon.hpp"
+#include "framework/Unfinished.hpp"
 #include "framework/CommandLayout.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -63,7 +64,7 @@ Kind kindOf(const CommandDef& def) {
   if (home.tab == QStringLiteral("BUILD")) {
     return Kind::Build;
   }
-  if (Ribbon::workspaceOfTab(home.tab) == QLatin1String("MAKE")) { // 3D Print, Laser, CNC
+  if (Ribbon::workspaceOfTab(home.tab) == QLatin1String("MAKE")) { // 3D Print, Laser, Saw, CNC
     return Kind::Make;
   }
   if (home.group == QStringLiteral("CONSTRUCT")) {
@@ -676,20 +677,24 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           sets << lead;
         }
       }
-      remove.addCall(members.size() == 1 ? tr("Delete Member") : tr("Delete %1 Members").arg(members.size()),
+      remove.addCall(members.size() == 1 ? tr("Delete Member")
+                                         : tr("Delete %n Members", nullptr, static_cast<int>(members.size())),
                      [this, members] { deleteBuildParts(members, false); });
       if (!sets.isEmpty()) {
-        remove.addCall(sets.size() == 1 ? tr("Delete Spacing Set") : tr("Delete %1 Spacing Sets").arg(sets.size()),
+        remove.addCall(sets.size() == 1 ? tr("Delete Spacing Set")
+                                        : tr("Delete %n Spacing Sets", nullptr, static_cast<int>(sets.size())),
                        [this, sets] { deleteBuildParts(sets, true); });
       }
     }
     if (!bodies.isEmpty()) {
-      remove.addCall(bodies.size() == 1 ? tr("Delete Body") : tr("Delete %1 Bodies").arg(bodies.size()),
+      remove.addCall(bodies.size() == 1 ? tr("Delete Body")
+                                        : tr("Delete %n Bodies", nullptr, static_cast<int>(bodies.size())),
                      [this, selection] { m_controller->deleteBodies(selection); });
     }
     if (!occurrences.isEmpty()) {
       remove.addCall(occurrences.size() == 1 ? tr("Delete Component")
-                                             : tr("Delete %1 Components").arg(occurrences.size()),
+                                             : tr("Delete %n Components", nullptr,
+                                                  static_cast<int>(occurrences.size())),
                      [this, selection] { m_controller->deleteOccurrences(selection); });
     }
     // The feature that made the items, when one did and it is in the
@@ -702,7 +707,8 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       }
     }
     if (parts.isEmpty() && !features.isEmpty()) {
-      remove.addCall(features.size() == 1 ? tr("Delete Feature") : tr("Delete %1 Features").arg(features.size()),
+      remove.addCall(features.size() == 1 ? tr("Delete Feature")
+                                          : tr("Delete %n Features", nullptr, static_cast<int>(features.size())),
                      [this, features] { m_controller->deleteFeatures(features); });
     }
     if (!remove.isEmpty()) {
@@ -711,13 +717,35 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   }
   // Hide Body and Hide Component: the bodies of the faces, edges, vertices
   // and bodies selected, and the occurrences that place them (mitcad#347).
-  if (!bodies.isEmpty()) {
+  // Hide Joint Origin (a library component's mount frame, mitcad#7679), as
+  // its row's eye, and all the origins of its component, as the Browser's
+  // In the View ▸ Hide Origins.
+  const QStringList jointOrigins =
+      m_controller != nullptr ? m_controller->hideableJointOrigins(selection) : QStringList();
+  if (!bodies.isEmpty() || !jointOrigins.isEmpty()) {
     Submenu hide(tr("Hide"), &menu);
-    hide.addCall(bodies.size() == 1 ? tr("Hide Body") : tr("Hide %1 Bodies").arg(bodies.size()),
-                 [this, selection] { m_controller->hideBodies(selection); });
-    if (!occurrences.isEmpty()) {
-      hide.addCall(occurrences.size() == 1 ? tr("Hide Component") : tr("Hide %1 Components").arg(occurrences.size()),
+    if (!bodies.isEmpty()) {
+      hide.addCall(bodies.size() == 1 ? tr("Hide Body")
+                                      : tr("Hide %n Bodies", nullptr, static_cast<int>(bodies.size())),
+                   [this, selection] { m_controller->hideBodies(selection); });
+    }
+    if (!bodies.isEmpty() && !occurrences.isEmpty()) {
+      hide.addCall(occurrences.size() == 1 ? tr("Hide Component")
+                                           : tr("Hide %n Components", nullptr, static_cast<int>(occurrences.size())),
                    [this, selection] { m_controller->hideOccurrences(selection); });
+    }
+    if (!jointOrigins.isEmpty()) {
+      hide.addCall(jointOrigins.size() == 1 ? tr("Hide Joint Origin")
+                                            : tr("Hide %n Joint Origins", nullptr,
+                                                 static_cast<int>(jointOrigins.size())),
+                   [this, selection] { m_controller->hideJointOrigins(selection); });
+      if (const QString component = m_controller->originsComponent(selection); !component.isEmpty()) {
+        // An ampersand of the name is no mnemonic.
+        QString name = m_snapshot.componentName(component);
+        name.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        hide.addCall(tr("Hide Origins of %1").arg(name),
+                     [this, component] { m_controller->setOriginsShown(component, false); });
+      }
     }
     addFolded(hide, QStringLiteral("Hide"));
   }
@@ -816,6 +844,11 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           addCall(QStringLiteral("edit"), tr("Edit in Place"), [this, component] { editInPlace(component); });
           addCall(QStringLiteral("update"), tr("Update Link"), [this, component] { updateLink(component); });
           addCall(QStringLiteral("update"), tr("Update All Links"), [this] { updateLink(QString()); });
+          // Its file is not there (mitcad#7826), as on its Browser row.
+          if (!c.missingLinkFile.isEmpty()) {
+            addCall(QStringLiteral("open"), tr("Locate Missing File…"),
+                    [this, component] { locateMissingFile(component); });
+          }
           // Linked parts of the design (mitcad#2130, mitcad#2252).
           addCall(QStringLiteral("choose-linked-parts"), tr("Choose Linked Parts…"),
                   [this, component] { chooseLinkedParts(component); });
@@ -876,6 +909,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     const QString path = first.occurrence;
     addCall(QStringLiteral("component"), tr("Replace Component…"),
             [this, path] { m_controller->openReplaceComponent(path); });
+    // What it is in a loudspeaker (mitcad#7998), as on its Browser row.
+    if (!unfinished::commandHidden(QStringLiteral("simulate.driver_data"))) {
+      addCall(QStringLiteral("simulate-driver-data"), tr("Driver Data…"), [this, first] { openDriverData(first); });
+    }
   }
   // A component Mount Component mounted (mitcad#7328), picked itself or by
   // its bodies' geometry: its mount taken out of those it was made with, or
@@ -959,22 +996,21 @@ void MainWindow::deleteBuildParts(const QStringList& components, bool sets) {
     showStatus(readOnly.isEmpty() ? changeBlockedReason() : readOnly, NoticeLevel::Error);
     return;
   }
-  QJsonArray commands;
+  // In one delete_set, as the Build tab's Delete and the Browser do
+  // (mitcad#7845): a member by where it is, a set as its operation; the
+  // copies of a mount are a set of their first mount too.
+  QJsonArray gone;
   QStringList names;
   const QVector<build::BuildPart> parts = build::buildParts(model());
   for (const QString& component : components) {
-    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_remove")},
-                        {QStringLiteral("component"), component}};
-    if (sets) {
-      command.insert(QStringLiteral("set"), true);
-    }
-    commands.append(command);
+    gone.append(sets ? QStringLiteral("spacing:") + component : m_snapshot.firstOccurrence(component));
     const auto part = std::find_if(parts.begin(), parts.end(),
                                    [&component](const build::BuildPart& p) { return p.component == component; });
     names << (part != parts.end() ? part->shownName() : component);
   }
-  const QString label = sets ? tr("Delete Spacing Sets") : tr("Delete Members");
-  if (runModelCommands(commands, label)) {
+  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("delete_set")},
+                            {sets ? QStringLiteral("operations") : QStringLiteral("components"), gone}};
+  if (runModelCommands(QJsonArray{command}, sets ? tr("Delete Spacing Sets") : tr("Delete Members"))) {
     qDebug().noquote() << QStringLiteral("Deleted %1 %2")
                               .arg(sets ? QStringLiteral("spacing set of") : QStringLiteral("member"),
                                    names.join(QStringLiteral(", ")));

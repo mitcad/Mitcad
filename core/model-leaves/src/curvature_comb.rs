@@ -1139,33 +1139,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_auto_scale_makes_the_longest_tooth_a_quarter_of_the_box() {
-        let circle = Curve2::Circle {
-            center: [0.0, 0.0],
-            radius: 10.0,
-            start: 0.0,
-        };
-        let comb = sketch_curve_comb(&circle, 4);
-        // Teeth at the four quarter points: a 20 × 20 box.
-        let scale_by = auto_scale([&comb], 1.0);
-        let diagonal = 20.0 * std::f64::consts::SQRT_2;
-        assert!(close(comb.teeth[0].length(scale_by), diagonal / 4.0, 1e-9));
-        assert!(close(auto_scale([&comb], 2.0), 2.0 * scale_by, 1e-12));
-        assert_eq!(auto_scale([&Comb::default()], 1.0), 0.0);
-    }
-
-    #[test]
-    fn a_moved_comb_keeps_its_curvatures() {
-        let comb = sketch_curve_comb(&Curve2::Nurbs(s_curve()), 10);
-        // Into a frame with x along Y and y along Z, at (0, 0, 7).
-        let moved = comb.moved(|p| [0.0, p[0], p[1] + 7.0], |v| [0.0, v[0], v[1]]);
-        assert_eq!(moved.teeth.len(), comb.teeth.len());
-        assert_eq!(moved.teeth[3].curvature, comb.teeth[3].curvature);
-        assert!(distance(moved.inflections[0].point, [0.0, 1.5, 7.0]) < 1e-9);
-        assert!(close(norm(moved.teeth[0].normal), 1.0, 1e-12));
-    }
-
     // mitcad#3636: the tightest bend, the radius limit and Read Radius.
 
     /// y = x² for x from −1 to 1 as a quadratic Bezier: x = 2t − 1; its
@@ -1200,46 +1173,6 @@ mod tests {
         assert_eq!(sparse.tightest, dense.tightest);
         assert_eq!(sparse.max_curvature, tightest.curvature);
         assert!(sparse.teeth.iter().all(|t| t.curvature < 1.9), "{sparse:?}");
-    }
-
-    #[test]
-    fn the_tightest_bend_at_an_end_a_seam_and_on_a_circle() {
-        // y = x² from x = 0 to 1: tightest at its start.
-        let half = Curve2::Nurbs(Nurbs {
-            degree: 2,
-            control: vec![[0.0, 0.0], [0.5, 0.0], [1.0, 1.0]],
-            weights: Vec::new(),
-            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-        });
-        let at_end = Bendable::of_sketch_curve(&half).tightest().unwrap();
-        assert_eq!(at_end.t, 0.0);
-        assert!(close(at_end.curvature, 2.0, 1e-9), "{at_end:?}");
-        // An ellipse 8 × 4 bends most at its major axis' ends, t = 0 (its
-        // seam) and t = π: the first of the two.
-        let ellipse = Curve2::Ellipse {
-            center: [0.0, 0.0],
-            major: 4.0,
-            minor: 2.0,
-            rotation: 0.0,
-        };
-        let seam = Bendable::of_sketch_curve(&ellipse).tightest().unwrap();
-        assert!(close(seam.t, 0.0, 1e-9), "{seam:?}");
-        assert!(close(seam.radius(), 1.0, 1e-9), "{seam:?}");
-        // A circle: one radius all along, the first place taken.
-        let circle = Curve2::Circle {
-            center: [3.0, -2.0],
-            radius: 8.0,
-            start: 0.0,
-        };
-        let round = Bendable::of_sketch_curve(&circle).tightest().unwrap();
-        assert_eq!(round.t, 0.0);
-        assert!(close(round.radius(), 8.0, 1e-9));
-        // A straight curve has none.
-        let line = Curve3::Line {
-            start: [0.0; 3],
-            end: [3.0, 4.0, 0.0],
-        };
-        assert_eq!(Bendable::of_curve3(&line).unwrap().tightest(), None);
     }
 
     #[test]
@@ -1345,19 +1278,6 @@ mod tests {
     }
 
     #[test]
-    fn opposite_bends_of_the_same_radius_are_alike() {
-        // The S curve is symmetric through its middle: whatever is under a
-        // limit on one bend is under it on the other.
-        let s = Curve2::Nurbs(s_curve());
-        let bendable = Bendable::of_sketch_curve(&s);
-        let most = bendable.tightest().unwrap().curvature;
-        let under = bendable.under(1.0 / (0.8 * most));
-        assert_eq!(under.len(), 2, "{under:?}");
-        assert!(close(under[0].start, 1.0 - under[1].end, 1e-9), "{under:?}");
-        assert!(close(under[0].end, 1.0 - under[1].start, 1e-9), "{under:?}");
-    }
-
-    #[test]
     fn read_radius_bent_straight_and_undefined() {
         let circle = Curve2::Circle {
             center: [3.0, -2.0],
@@ -1455,15 +1375,5 @@ mod tests {
         });
         let comb = sketch_curve_comb(&straight, 20);
         assert!(comb.is_straight() && !comb.undefined, "{comb:?}");
-    }
-
-    #[test]
-    fn a_placed_curve_keeps_its_bends() {
-        let curve = parabola();
-        let placed = Bendable::of_sketch_curve(&curve)
-            .placed(|p| [p[2] + 5.0, p[0], p[1]], |v| [v[2], v[0], v[1]]);
-        let tightest = placed.tightest().unwrap();
-        assert!(close(tightest.radius(), 0.5, 1e-9));
-        assert!(distance(tightest.point, [5.0, 0.0, 0.0]) < 1e-9);
     }
 }

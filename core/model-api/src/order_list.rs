@@ -6,6 +6,10 @@
 //! list from rows given to it: those the application's window shows, of
 //! several designs too.
 
+use std::collections::BTreeMap;
+
+use mitcad_model_build::CutListOptions;
+use mitcad_model_build::prelude::*;
 use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -13,9 +17,10 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::libraries::{RowExtras, filter_parts_list};
 use super::prelude::*;
+use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::order_list::{
-    GivenPacks, NamedArticle, OrderPart, OrderRequest, order_list, parts_of_rows,
+    GivenPacks, NamedArticle, OrderCode, OrderPart, OrderRequest, order_list, parts_of_rows,
 };
 use mitcad_model::{BomNeed, BomView, Document, PartsListRow};
 
@@ -79,19 +84,52 @@ pub(crate) fn parts_list_answer<K: Kernel>(
     filter_parts_list(list, kind, bom_structure)
 }
 
+/// The machining codes each profile cut to length is ordered with, one
+/// piece's (mitcad#7472; the cut list's `codes`).
+pub(crate) fn ordered_codes<K: Kernel>(
+    doc: &Document<K>,
+) -> BTreeMap<ComponentUid, Vec<OrderCode>> {
+    let mut out = BTreeMap::new();
+    for row in doc.build_cut_list(CutListOptions::default()).rows {
+        let mut codes: Vec<OrderCode> = Vec::new();
+        for end in row.codes.iter().flatten() {
+            let Some(code) = &end.code else {
+                continue;
+            };
+            match codes.iter_mut().find(|c| &c.code == code) {
+                Some(known) => known.pieces += 1,
+                None => codes.push(OrderCode {
+                    code: code.clone(),
+                    name: end.name.clone(),
+                    pieces: 1,
+                }),
+            }
+        }
+        if !codes.is_empty() {
+            out.extend(row.components.iter().map(|c| (*c, codes.clone())));
+        }
+    }
+    out
+}
+
 /// A row's `order_parts`: the parts it stands for, those placed. `list` is
-/// the design's parts list.
+/// the design's parts list, `codes` its [`ordered_codes`].
 pub(crate) fn order_parts<K: Kernel>(
     doc: &Document<K>,
     needs: &[BomNeed],
     list: &[PartsListRow],
+    codes: &BTreeMap<ComponentUid, Vec<OrderCode>>,
 ) -> Value {
     let parts: Vec<OrderPart> = needs
         .iter()
         .filter(|need| need.quantity > 0)
         .map(|need| {
             let row = list.iter().find(|row| row.component == need.component);
-            doc.order_part(need, row)
+            let mut part = doc.order_part(need, row);
+            if need.body.is_none() {
+                part.codes = codes.get(&need.component).cloned().unwrap_or_default();
+            }
+            part
         })
         .collect();
     json!(parts)

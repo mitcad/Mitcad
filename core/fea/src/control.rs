@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::error::FeaError;
 use crate::kept_steps::StepKeeper;
+use crate::system_note::SystemNote;
 
 /// The stage an analysis is in, for its progress row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -237,6 +238,7 @@ pub struct Control<'a> {
     steps: Option<&'a dyn StepKeeper>,
     rounds: Option<&'a dyn Fn(ContactRound)>,
     direct: Option<&'a DirectTimes>,
+    notes: Option<&'a dyn Fn(SystemNote)>,
     cpu_only: bool,
 }
 
@@ -302,6 +304,13 @@ impl<'a> Control<'a> {
         self
     }
 
+    /// Calls `told` with what becomes known of the system solved, for the log
+    /// (mitcad#7364).
+    pub fn with_notes(mut self, told: &'a dyn Fn(SystemNote)) -> Self {
+        self.notes = Some(told);
+        self
+    }
+
     /// The same cancel flag and device without progress: the steps of an
     /// analysis over time, which reports the time reached itself
     /// (mitcad#6152), and the linear solver inside an analysis' own
@@ -311,6 +320,7 @@ impl<'a> Control<'a> {
         self.loops = None;
         self.steps = None;
         self.rounds = None;
+        self.notes = None;
         self
     }
 
@@ -357,6 +367,13 @@ impl<'a> Control<'a> {
     pub fn report(&self, stage: Stage, fraction: f64) {
         if let Some(progress) = self.progress {
             progress(stage, fraction.clamp(0.0, 1.0));
+        }
+    }
+
+    /// Tells what became known of the system.
+    pub(crate) fn note(&self, note: SystemNote) {
+        if let Some(notes) = self.notes {
+            notes(note);
         }
     }
 

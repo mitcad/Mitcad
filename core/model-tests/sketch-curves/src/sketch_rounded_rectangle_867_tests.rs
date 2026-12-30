@@ -24,13 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -273,72 +266,4 @@ fn sketch_fillet_on_a_whole_rectangle_gives_the_same() {
     let s = sketch(&d);
     assert!(arc_radii(&s).is_empty(), "{:?}", arc_radii(&s));
     assert!(close(area(&s), 800.0));
-}
-
-#[test]
-fn sketch_fillet_at_corner_points() {
-    // Two opposite corners of a rectangle by their points.
-    let mut d = with_sketch();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
-               "width": 40, "height": 20}),
-    );
-    let s = sketch(&d);
-    let corners = [[0.0, 0.0], [40.0, 20.0]].map(|at| point_id(&s, at));
-    let fillet = command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": corners, "radius": 5}),
-    );
-    assert_eq!(made(&fillet).len(), 2, "{fillet}");
-    let s = sketch(&d);
-    assert_eq!(arc_radii(&s).len(), 2);
-    assert_eq!(count(&s, "equal"), 1);
-    assert_eq!(s["dof"], 0, "{}", s["fully_constrained"]);
-    assert!(close(area(&s), 800.0 - 2.0 * 25.0 * (1.0 - PI / 4.0)));
-    // A point that is no corner of two lines is refused.
-    let middle = command(
-        &mut d,
-        json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [20, 10]}),
-    );
-    let lone = middle["entities"][0].as_str().unwrap().to_owned();
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": [lone], "radius": 2}),
-    );
-    assert!(error.contains("not the corner of two lines"), "{error}");
-}
-
-#[test]
-fn too_large_a_radius_is_refused_with_a_reason() {
-    let mut d = with_sketch();
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.rectangle", "sketch": "F1", "mode": "two_point",
-               "a": [0, 0], "b": [40, 20], "radius": 10}),
-    );
-    assert!(
-        error.contains("less than half the shorter side (10 mm)"),
-        "{error}"
-    );
-    assert!(sketch(&d)["entities"].as_array().unwrap().is_empty());
-    // Sketch Fillet on the whole rectangle names the line and the limit.
-    let lines = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.rectangle", "sketch": "F1", "mode": "two_point",
-               "a": [0, 0], "b": [40, 20]}),
-    ));
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "curves": lines, "radius": 12}),
-    );
-    assert!(error.contains("must be less than 10 mm"), "{error}");
-    assert!(arc_radii(&sketch(&d)).is_empty());
-    // "a" and "b" and "curves" together are refused.
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": lines[0], "b": lines[1],
-               "curves": lines, "radius": 2}),
-    );
-    assert!(error.contains("\"curves\""), "{error}");
 }

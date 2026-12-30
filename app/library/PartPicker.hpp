@@ -10,10 +10,13 @@
 // In this design (when it has parts), All parts, then the libraries'
 // categories as a tree of groups (mitcad#527: a click on a group shows its
 // subgroups' parts too; folding is remembered; starred groups first on
-// each level; PartGroups.hpp); above the grid a search, the slot
-// system (BUILD parts), the supplier (mitcad#949, PartSuppliers.hpp: a
-// part none of whose rows it sells is hidden; kept in the settings) and the
-// tiles' size. Hovering a tile shows a larger
+// each level; PartGroups.hpp); above the grid a search with Filters at its
+// end (PartFilters.hpp, mitcad#7929: Units, mitcad#7713, PartUnits.hpp;
+// Standards, mitcad#7833, PartRegions.hpp; Supplier, mitcad#949,
+// PartSuppliers.hpp: a part none of whose rows it sells is hidden; System),
+// and under it those in use, how many they hide and the tiles' size. A
+// search puts the best match first, the starred ones first among equals.
+// Hovering a tile shows a larger
 // picture with the supplier, the part number, the library and the licence.
 //
 // - PartGrid: the groups, filters and grid as a widget; Insert from
@@ -40,6 +43,7 @@
 #include <QDialog>
 #include <QHash>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QPixmap>
@@ -53,11 +57,13 @@
 #include <QVector>
 #include <QWidget>
 
+#include "EmptyList.hpp"
 #include "PartGroups.hpp"
+#include "PartRegions.hpp"
 #include "PartSuppliers.hpp"
+#include "PartUnits.hpp"
 #include "UsedParts.hpp"
 
-class QBoxLayout;
 class QComboBox;
 class QFrame;
 class QLabel;
@@ -71,6 +77,7 @@ class QToolButton;
 namespace mitcad {
 
 class OptionChooser;
+class PartFilters;
 class TypingPause;
 
 namespace build {
@@ -124,6 +131,15 @@ struct PickerPart {
   QString lengthParameter;
   QString refused;      // not choosable: why (greyed, the reason in the tooltip)
   bool refusedVersion = false; // `refused` is a sentence: its library needs a newer MitCad (mitcad#7272)
+  QString unitSystem;   // "metric", "inch", "both", empty when not known (mitcad#7713)
+  // Its standards' regions ("europe", ...), none when not known (mitcad#7833).
+  QStringList standardsRegions;
+  // How well it answers the search, 0 the best (library_search's `match`,
+  // mitcad#7929): with setExternalSearch the caller's search gave it.
+  int match = 0;
+  // A filter of the caller's own (Insert from Library's License and Source)
+  // leaves it out: counted as hidden, else as if it were not there.
+  bool leftOut = false;
 };
 
 // A component of `library_search` or `library_build_candidates` (with
@@ -232,10 +248,13 @@ public:
   // Library reads the Community library page by page): the next setParts
   // makes those groups' rows and adds the numbers to the counts, All
   // components' too, except under a search or a filter, which they are not
-  // known for.
+  // known for. Under the Units and Standards filters, which are on by
+  // themselves, those groups stay with "(…)" for their number until their
+  // components are read, unless it is known how many those show.
   void setMoreInGroups(const QList<PartGroupMore>& more) { m_more = more; }
   const QList<PartGroupMore>& moreInGroups() const { return m_more; }
-  // How many of them the group shown has.
+  // How many of them the group shown has, under the Units and Standards
+  // filters when that is known.
   int moreInGroupShown() const;
   // Only the pictures of the listed parts, by their keys (mitcad#6793:
   // `preview`, `previewFile`, `previewGeneration`): the tiles, the current
@@ -254,8 +273,11 @@ public:
   void setCurrent(const QString& key, bool notify = false);
   // The tile of `key` current and scrolled into sight (mitcad#452): when
   // the group or the search leaves it out, All parts without the search.
-  // Signals nothing; false when no tile shows it.
-  bool reveal(const QString& key);
+  // Signals nothing; false when no tile shows it. One that the Units or the
+  // Standards filter hides: with `anyChoice` that filter shows everything
+  // from now on, in this grid only (the choice kept stays); else nothing
+  // changes.
+  bool reveal(const QString& key, bool anyChoice = false);
   // The first tile shown current (none when nothing is shown).
   void selectFirst(bool notify = false);
   QString currentKey() const { return m_current; }
@@ -278,29 +300,39 @@ public:
   QString supplierFilter() const;
   void setSupplierFilter(const QString& supplier);
   // External: the search text is the caller's to search with
-  // (searchChanged), the grid does not filter by it; else the grid keeps
-  // the parts whose fields have every word.
+  // (searchChanged), whose parts say how well they match
+  // (PickerPart::match); else the grid finds and orders its parts itself, by
+  // the same rules (library_match, mitcad#7929). The Units and Standards
+  // filters are then always there, as the parts come little by little.
   void setExternalSearch(bool external) { m_externalSearch = external; }
   QLineEdit* searchField() const { return m_search; }
+  // The filters: the caller adds its own.
+  PartFilters* filters() const { return m_filters; }
+  // Without an access key for Standards but in the open panel, in a window
+  // whose own control has that key.
+  void dropStandardsKey();
+  // The words searched for in place of misspelled ones, over the tiles; ""
+  // none (an external search's: the grid says its own).
+  void setCorrected(const QString& words);
+  // The Units and Standards filters' choices.
+  UnitsShown unitsShown() const { return m_unitsShown; }
+  StandardsShown standardsShown() const { return m_standardsShown; }
   // The search runs once the typing pauses (TypingPause, mitcad#3997):
   // the grid's refill and searchChanged once per pause, not per key;
   // Return, Up and Down in the field run a waiting one first. flushSearch
   // runs a waiting one now (before an Insert reads the current tile).
   void flushSearch();
-  // A widget beside the search (the browser's licence filter).
-  void addFilter(QWidget* widget);
-  // One on a row of its own under them (mitcad#6093).
-  void addFilterRow(QWidget* widget);
   QListView* view() const { return m_view; }
   // The keys of the tiles shown, in order.
   QStringList shownKeys() const;
   // The keys of those of them in sight, a part of one enough, in order.
   QStringList keysInSight() const;
-  // Why no tile is shown although parts are listed (mitcad#1015): the
-  // group shown has none of them, under the search and the filters while
-  // they are on ("No parts in Wood with this search and these
-  // filters."). Empty while tiles are shown or no part is listed.
-  QString emptyReason() const;
+  // Says over the empty grid why it lists nothing and what helps
+  // (EmptyList.hpp): the caller's own facts with the grid's. For an external
+  // search, whose window knows whether more is to come; else the grid says
+  // it itself. Gone when tiles are listed, and with clearEmpty.
+  EmptyText sayEmpty(EmptyFacts facts);
+  void clearEmpty();
   // Stars the current part, or turns its star off. Only the star changes
   // (mitcad#517): the tiles and the groups stay where they are, the
   // starred-first order applies the next time the list is made again.
@@ -309,7 +341,8 @@ public:
   // turns their stars off; the groups stay where they are as well. The
   // native group list calls it by name (nativeStarMethod, mitcad#813).
   Q_INVOKABLE void toggleGroupStar();
-  // Logs where the search, Star, the groups and the tiles in sight are,
+  // Logs where the search, the current tile's star, the groups and the tiles
+  // in sight are,
   // for UI tests: "Part picker place search at <at(widget, point)>",
   // "Part picker group row <group> at ...", "Part picker place group fold
   // <group> at ..." (a group with subgroups), "Part picker tile
@@ -327,6 +360,11 @@ signals:
   void searchChanged(const QString& text);
   // The Supplier filter changed (its id, empty for All).
   void supplierChanged(const QString& supplier);
+  // The Units or the Standards filter is on another choice; the tiles and
+  // the groups' numbers follow after it.
+  void choiceChanged();
+  // The empty grid's button for what the window does: Update, Try Again.
+  void emptyPressed(mitcad::EmptyAction action);
   // Another tile became current (a click, the arrow keys).
   void currentChanged(const QString& key);
   // A tile clicked (not on its star).
@@ -358,18 +396,50 @@ private:
   // The same from the parts that pass the filters (passing(), mitcad#3997:
   // worked out once per refill, not again for the counts).
   QHash<QString, int> countGroups(const QList<bool>& passing) const;
-  // Whether each part (m_parts' order) passes the Supplier and System
-  // filters and the search.
+  // Whether each part (m_parts' order) answers the search and passes the
+  // Supplier and System filters and the caller's (not the Units and
+  // Standards filters, which some groups leave alone: choicesApply).
   QList<bool> passing() const;
-  // The search's lower-case fields of each part (m_parts' order), made
-  // once when the parts are set rather than on every key.
-  void makeHaystacks();
+  // The parts the search finds and their order (library_match), on the pause
+  // after a key and when the parts are set.
+  void matchSearch();
+  struct Match {
+    int tier = -1; // PickerPart::match, -1 not found
+    int place = 0; // among those of its tier
+  };
+  Match matchOf(qsizetype i) const;
   // The keys of the rows shown with these counts.
   QSet<QString> shownGroups(const QHash<QString, int>& counts) const;
   // A row's name with its count, and the count for the log and the grey.
   void showCount(QTreeWidgetItem* item, const QHash<QString, int>& counts) const;
-  // A search or a filter off its "all" choice: empty groups hide.
+  // A search or a filter off its "all" choice: empty groups hide. Not the
+  // Units and Standards filters, which are on without the user's doing.
   bool filtering() const;
+  // The filters of every window: Units (mitcad#7713), Standards
+  // (mitcad#7833), Supplier (mitcad#949) and System.
+  void makeFilters();
+  // The user changed these fields of them.
+  void takeFilters(const QList<QWidget*>& fields);
+  // The Units and Standards choices and which of the two are offered, for
+  // the parts set.
+  void fillChoices();
+  void showUnits(UnitsShown shown); // the drop-down on it, signalling nothing
+  void showStandards(StandardsShown shown); // likewise, listed when it was not
+  // The user's choice kept, and logged when it was not the one kept.
+  void keepUnits();
+  void keepStandards();
+  // Whether they hide anything or could: one is off its "all" choice.
+  bool choosing() const { return m_unitsShown != UnitsShown::Both || m_standardsShown != StandardsShown::All; }
+  // Whether they apply in the group: not in Favorites and In this design,
+  // whose parts the user has chosen already.
+  static bool choicesApply(const QString& group);
+  // What the filters hide in the group shown: those two and `others`
+  // (logged when it changed).
+  void showHidden(const PartsListing& listing, int others);
+  // How many of a group's components to come the two show, as far as known.
+  int toCome(const PartGroupMore& more) const;
+  // The groups whose number is not known (m_uncounted).
+  void findUncounted();
   void fillSystems();
   // The Supplier filter's choices from the parts (mitcad#949).
   void fillSuppliers();
@@ -380,7 +450,6 @@ private:
   // The stars changed (any grid's): the tiles' and the groups' stars are
   // painted again without moving anything (mitcad#517).
   void refreshStars();
-  void refreshStarButton();
   // "Part picker tiles[ kept]: <tile> [xN], ..." for UI tests: the tiles in
   // their order (the first 24) with their use counts.
   void logTiles(bool kept) const;
@@ -412,9 +481,8 @@ private:
   // Whether the part is listed in the group (kFavourites, ..., or a group's
   // key with its subgroups), before the search and the filters.
   bool inGroupOf(const PickerPart& part, const QString& group) const;
-  // Whether the part passes the Supplier and System filters and the search
-  // (`haystack` its lower-case fields, `words` the search's lower-case words).
-  bool passesFilters(const PickerPart& part, const QString& haystack, const QStringList& words) const;
+  // Whether the part passes the Supplier and System filters and the caller's.
+  bool passesFilters(const PickerPart& part) const;
   // The design's uses of the part: of its configuration row for a tile of
   // one (mitcad#518; the default row's include the uses placed without a
   // row), else of its component.
@@ -422,7 +490,10 @@ private:
 
   QList<PickerPart> m_parts;
   QList<PartGroupMore> m_more; // setMoreInGroups
-  QStringList m_haystacks; // makeHaystacks
+  QJsonArray m_matchItems;  // the parts as library_match reads them, made at the first search
+  QList<Match> m_matches;   // by m_parts' order; none without a search
+  QString m_correctedTo;
+  bool m_partsSet = false;
   TypingPause* m_typing = nullptr;
   UsedCounts m_used;
   QString m_group;
@@ -449,16 +520,30 @@ private:
   QTreeWidget* m_groups = nullptr;
   QLineEdit* m_search = nullptr;
   QComboBox* m_system = nullptr;
-  QLabel* m_systemLabel = nullptr;
   QComboBox* m_supplier = nullptr;
-  QLabel* m_supplierLabel = nullptr;
   QString m_wantedSupplier; // the settings' or the user's, also while no part has it
+  QComboBox* m_units = nullptr;
+  QComboBox* m_standards = nullptr;
+  UnitsShown m_unitsShown = UnitsShown::Both;
+  StandardsShown m_standardsShown = StandardsShown::All;
+  // reveal's `anyChoice`: the choice kept is not read.
+  bool m_anyUnits = false;
+  bool m_anyStandards = false;
+  int m_hiddenParts = 0;     // in the group shown
+  int m_elsewhere = 0;       // shown in All components, for another group
+  int m_hiddenElsewhere = 0; // and hidden there
+  QString m_unitsLogged;
+  QString m_standardsLogged;
+  QString m_filtersLogged;
+  // Groups with components to come of which the Units and Standards filters
+  // hide nobody knows how many yet.
+  QSet<QString> m_uncounted;
   QSlider* m_size = nullptr;
-  QWidget* m_filters = nullptr;
-  QBoxLayout* m_searchRows = nullptr; // the search's and the filters' rows
+  PartFilters* m_filters = nullptr;
+  QLabel* m_corrected = nullptr;
+  EmptyListNote* m_empty = nullptr;
   QListView* m_view = nullptr;
   PartGridModel* m_model = nullptr;
-  QToolButton* m_star = nullptr;
   QFrame* m_hover = nullptr;
   QLabel* m_hoverImage = nullptr;
   QLabel* m_hoverText = nullptr;

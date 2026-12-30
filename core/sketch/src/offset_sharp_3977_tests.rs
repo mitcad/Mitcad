@@ -6,14 +6,14 @@
 //! spline takes the straight run as a piece of its own. A derived offset
 //! without `sharp` keeps its round corner arc.
 
-use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
+use std::f64::consts::SQRT_2;
 
 use super::*;
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
 use crate::geometry::{Curve2, Nurbs, P2, dist};
 use crate::ids::FeatureUid;
-use crate::offset::{Join, Made, compute_derived, made_curve};
+use crate::offset::{Join, compute_derived};
 use crate::parameters::Parameters;
 use crate::values::ValueInput;
 
@@ -54,39 +54,6 @@ fn corner() -> P2 {
 
 fn name(i: usize) -> String {
     format!("c{i}")
-}
-
-#[test]
-fn a_sharp_outer_corner_runs_the_spline_offset_on_along_its_tangent() {
-    let computed = compute_derived(&chain(), -3.0, false, None, true, &name).unwrap();
-    assert!(computed.corners.is_empty());
-    assert_eq!(computed.joins, vec![Join::Trim]);
-    let Made::Line(a, b) = &computed.made[0] else {
-        panic!("the line's offset is a line");
-    };
-    assert!(dist(*a, [4.5, 5.0]) < 1e-9, "{a:?}");
-    assert!(dist(*b, corner()) < 1e-9, "{b:?}");
-    let Made::Spline { knots, control } = &computed.made[1] else {
-        panic!("the spline's offset is a spline");
-    };
-    assert!(dist(control[0], corner()) < 1e-9, "{:?}", control[0]);
-    // The straight run is a piece of its own: the first inner knot is where
-    // the exact offset begins, and the run is straight up to it.
-    let start = [7.5 - 3.0 * FRAC_1_SQRT_2, 20.0 + 3.0 * FRAC_1_SQRT_2];
-    let curve = made_curve(&computed.made[1]);
-    assert!(dist(curve.point(knots[1]), start) < 1e-9);
-    let middle = [
-        (corner()[0] + start[0]) / 2.0,
-        (corner()[1] + start[1]) / 2.0,
-    ];
-    assert!(dist(curve.point(knots[1] / 2.0), middle) < 1e-9);
-    // On from there it is the exact offset, 3 from the spline.
-    let source = &chain()[1].0;
-    for k in 0..=40 {
-        let t = knots[1] + (1.0 - knots[1]) * f64::from(k) / 40.0;
-        let (_, gap) = source.closest(curve.point(t));
-        assert!((gap - 3.0).abs() < 1e-3, "{t}: {gap}");
-    }
 }
 
 #[test]

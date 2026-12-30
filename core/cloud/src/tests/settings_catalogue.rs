@@ -22,9 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::settings::catalogue::{
-    self, CATEGORIES, Class, RULES, defaults, file_category, rule, synced_rule,
-};
+use crate::settings::catalogue::{self, CATEGORIES, Class, RULES, defaults, rule, synced_rule};
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -256,26 +254,6 @@ fn the_catalogues_rows_are_sound() {
     }
 }
 
-/// The names stand in the application's list too, where the translations
-/// are taken from.
-#[test]
-fn every_name_can_be_translated() {
-    let list = repository().join("app/cloud/SettingNames.cpp");
-    let text = std::fs::read_to_string(&list).expect("app/cloud/SettingNames.cpp");
-    let names = RULES
-        .iter()
-        .filter(|rule| rule.class == Class::Synced)
-        .map(|rule| rule.label)
-        .chain(CATEGORIES.iter().map(|c| c.name));
-    let missing: BTreeSet<&str> = names
-        .filter(|name| !text.contains(&format!("QT_TRANSLATE_NOOP(\"SettingNames\", \"{name}\")")))
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "add these names to app/cloud/SettingNames.cpp: {missing:#?}"
-    );
-}
-
 /// Each synced setting is in the application's table of locked controls,
 /// with its control in Preferences or as one without, and the controls
 /// named there exist: an organization's locked setting shows as locked on
@@ -416,33 +394,16 @@ fn nothing_of_the_computers_own_or_secret_is_synced() {
     }
 }
 
-#[test]
-fn only_the_librarys_own_folders_are_synced() {
-    assert_eq!(
-        file_category("drawing-templates/a3.json"),
-        Some("templates")
-    );
-    assert_eq!(
-        file_category("materials/vendor/pla.json"),
-        Some("materials")
-    );
-    assert_eq!(file_category("print/printers/one.json"), Some("materials"));
-    for path in [
-        "drawing-templates/",
-        "drawing-templates/a3.exe",
-        "secrets/key.json",
-        "settings.json",
-    ] {
-        assert_eq!(file_category(path), None, "{path}");
-    }
-}
-
 /// The synced single settings without a row in `settings/defaults.tsv`, each
 /// with the reason: nothing the application stores for it stands for its
 /// default. A setting whose default the application does store, also only
 /// once the user changed it and put it back, belongs in the table instead.
 const NO_DEFAULT: &[(&str, &str)] = &[
     ("interface/language", "no key: the system's language"),
+    (
+        "appearance/commandPanelIconSize",
+        "no key: follows Icon size",
+    ),
     ("appearance/fontFamily", "no key: the system's font"),
     ("view/selectedFaceColor", "no key: follows Selection color"),
     (

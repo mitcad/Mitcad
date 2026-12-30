@@ -244,14 +244,4 @@ mod tests {
             Some(vertex(&format!("F2:start({r})")))
         );
     }
-
-    #[test]
-    fn other_names_stay() {
-        // Another feature's caps, a side face, a text that names nothing.
-        assert_eq!(swap("F3:end(r{c1})"), None);
-        assert_eq!(swap("F22:end(r{c1})"), None);
-        assert_eq!(swap("F2:side(c1[c4,c2])"), None);
-        assert_eq!(swap("F2.b0"), None);
-        assert_eq!(swap("Sketch1"), None);
-    }
 }

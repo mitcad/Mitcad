@@ -57,11 +57,6 @@
 #     (no ceiling on screen); at 5 mm its landing is a text height and a
 #     half as drawn, the bend obtuse; dragged toward its hole along the
 #     text, the landing shortens and the bend stays obtuse.
-# tools/ui-windows-annotations-test.ps1 does the editor (Diameter1's
-# without a Plane row too), the drag, the window's changes, the datum
-# label, both frames and a hole callout with its text heights in the
-# Windows VM (not the picks again: its input reaches the main window's
-# places only).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-annotations-test.sh [screenshot.png] (with it, also
@@ -329,6 +324,17 @@ ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diamet
   "both drawn again"
 ui_step "close the window (Escape)"        ui_key Escape
 ui_focus_main
+
+echo "--- The Annotations folder's eye"
+ui_mark
+ui_step "the Annotations folder's eye"     ui_click_logged "Browser eye Root/Annotations"
+ui_expect_new "Visibility Root/Annotations: hidden" "the folder hidden"
+ui_expect_new "Annotations drawn: none" "no annotation drawn"
+ui_mark
+ui_step "the eye again"                    ui_click_logged "Browser eye Root/Annotations"
+ui_expect_new "Visibility Root/Annotations: shown" "the folder shown"
+ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diameter1 = Ø10.00 H7 (#495057)" \
+  "the same two drawn again"
 
 echo "--- A snapshot of the group Inspect"
 read -r _ _ _ _ vw vh <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"

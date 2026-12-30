@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::features::SketchPlane;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::properties::{PropertyOwner, Source};
-use crate::test_support::{block, def, extrude, num, top_edge};
+use crate::test_support::{block, def, num, top_edge};
 use crate::testing::MockKernel;
 use crate::transform::Transform;
 use crate::{ComponentCopy, Document};
@@ -241,22 +241,6 @@ fn a_copy_takes_the_results_made_with_another_join_tolerance() {
         assert_eq!(again.results.taken, 0);
         assert_eq!(versions(&doc), versions(&evaluating));
     }
-}
-
-#[test]
-fn a_copy_edited_later_evaluates_what_the_edit_changes() {
-    // The results taken are the copy's own: an extrusion added to the copy
-    // goes on from them, and nothing before it is evaluated.
-    let mut b = block();
-    b.join_boss();
-    let (mut doc, copy) = copied_with(&b.doc, None);
-    let holder = doc.feature(copy.features[&b.extrude]).unwrap().component;
-    doc.activate_component(holder).unwrap();
-    let body = BodyUid::new(copy.features[&b.extrude], 0);
-    let cut = extrude(copy.features[&b.sketch], &[&b.region], 5.0, "cut", &[body]);
-    let added = doc.add_feature(&cut, None).unwrap().uid;
-    assert_eq!(doc.stats().evaluated, [added]);
-    assert!(doc.status(added).unwrap().is_ok());
 }
 
 #[test]

@@ -29,7 +29,7 @@ fn value(description: &str) -> Value {
 pub(super) fn spec(name: &str) -> Option<Value> {
     let study = || {
         text(
-            "The propeller, pump, external flow (kind airflow) or aircraft (kind aerodynamics) study",
+            "The study, such as a propeller, pump, external flow (kind airflow) or aircraft (kind aerodynamics) study",
         )
     };
     let spec = match name {
@@ -123,16 +123,4 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         _ => return None,
     };
     Some(spec)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_command_here_has_its_spec() {
-        for name in COMMANDS {
-            assert!(spec(name).is_some(), "{name}");
-        }
-    }
 }

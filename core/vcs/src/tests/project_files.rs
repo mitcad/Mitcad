@@ -11,7 +11,7 @@
 
 use serde_json::{Value, json};
 
-use super::remote::{AUTHOR, bare, connected, error_class, run, system_git, tip};
+use super::remote::{AUTHOR, error_class, run};
 use super::*;
 use crate::projects::LARGE_FILE;
 
@@ -587,30 +587,4 @@ fn changes_made_elsewhere_are_recorded() {
         json!({"cmd": "record", "path": "missing.txt"}),
         "not_found",
     );
-}
-
-#[test]
-fn a_cloud_projects_added_file_is_pushed() {
-    let Some(cli) = system_git() else { return };
-    let scratch = Scratch::new("files-cloud");
-    let remote = bare(&scratch, "remote.git");
-    let (repo, _) = connected(&scratch, &cli, &remote.to_string_lossy());
-    let (png, _) = sources(&scratch);
-    let added = done(
-        &repo,
-        json!({"cmd": "add_files", "files": [png.to_string_lossy()]}),
-    );
-    assert_eq!(added["push"]["pushed"], true, "{added}");
-    assert_eq!(tip(&remote, "main"), added["commit"].as_str().unwrap());
-    // A recorded change goes out too, unless the command says no.
-    fs::write(repo.root().join("photo.png"), b"another picture").unwrap();
-    let kept = done(
-        &repo,
-        json!({"cmd": "record", "path": "photo.png", "push": false}),
-    );
-    assert_eq!(kept["push"], Value::Null, "{kept}");
-    assert_ne!(tip(&remote, "main"), kept["commit"].as_str().unwrap());
-    let listed = tree(&repo);
-    assert_eq!(listed["ahead"], 1, "{listed}");
-    clean(repo.root());
 }

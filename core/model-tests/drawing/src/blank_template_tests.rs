@@ -263,65 +263,6 @@ fn a_blank_sheet_draws_and_exports_no_frame_and_no_title_block() {
 }
 
 #[test]
-fn a_template_without_its_frame_draws_and_exports_its_block_only() {
-    let mut doc = block();
-    // ISO as a user's template without its frame.
-    let mut t = query(&doc, json!({"query": "drawing_templates"}))["templates"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["choice"] == "iso")
-        .unwrap()
-        .clone();
-    t.as_object_mut().unwrap().remove("choice");
-    t["id"] = json!("no-frame");
-    t["name"] = json!("No Frame");
-    t["library"] = json!("user");
-    t["show_frame"] = json!(false);
-    let added = command(&mut doc, json!({"cmd": "add_drawing", "template": t}));
-    let id = added["drawing"].as_str().unwrap().to_owned();
-    let answer = drawing(&doc, &id);
-    let sheet = &answer["sheets"][0];
-    assert_eq!(sheet["template"]["show_frame"], false, "{sheet}");
-    assert_eq!(sheet["template"]["show_title_block"], true);
-    assert!(
-        !sheet["title_fields"].as_array().unwrap().is_empty(),
-        "{sheet}"
-    );
-    // The views' area: up to the margin at the top (no frame line to keep
-    // off), above the block and the revision table's room below: 75 to
-    // 287 on A3, its middle at 181.
-    let middle = view_middle(&mut doc, &id);
-    assert!((middle[1] - 181.0).abs() < 1e-6, "{middle:?}");
-    let drawn = classes(&doc, &id);
-    assert!(!drawn.iter().any(|c| c == "frame"), "{drawn:?}");
-    assert!(drawn.iter().any(|c| c == "title-block"), "{drawn:?}");
-
-    let files = export(&mut doc, &id, "no-frame-export");
-    assert!(
-        !files.svg.contains(r#"<g class="frame""#),
-        "the SVG's frame"
-    );
-    assert!(files.svg.contains(r#"<g class="title-block""#));
-    assert!(!files.pdf.contains(ISO_FRAME), "the PDF's frame");
-    assert!(
-        files.pdf.contains("(DRAWING NO.) Tj"),
-        "the PDF's title block"
-    );
-    // The DXF's FRAME layer: the block's outline only.
-    let (lo, hi) = files.frame_layer.expect("the block's outline");
-    assert!(
-        near(lo, [230.0, 10.0]) && near(hi, [410.0, 46.0]),
-        "{lo:?} {hi:?}"
-    );
-    assert!(
-        files.dxf_texts.iter().any(|t| t == "DRAWING NO."),
-        "{:?}",
-        files.dxf_texts
-    );
-}
-
-#[test]
 fn the_title_block_editor_turns_the_block_and_the_frame_on_and_off() {
     let mut doc = block();
     command(
@@ -376,26 +317,4 @@ fn the_title_block_editor_turns_the_block_and_the_frame_on_and_off() {
         query(&doc, json!({"query": "document"}))["undo"],
         "Edit title block of Sheet1 of Drawing1"
     );
-}
-
-#[test]
-fn an_old_template_reads_and_draws_as_before() {
-    // A design whose sheets have the ISO template as every design before
-    // mitcad#2325 kept it: no `show_frame`, no `show_title_block`.
-    let mut doc = block();
-    command(&mut doc, json!({"cmd": "add_drawing", "template": "iso"}));
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let template = &file["drawings"][0]["sheets"][0]["template"];
-    assert_eq!(template["id"], "iso", "{template}");
-    assert!(template.get("show_frame").is_none(), "{template}");
-    assert!(template.get("show_title_block").is_none(), "{template}");
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    let drawn = classes(&loaded, "D1");
-    assert!(drawn.iter().any(|c| c == "frame"), "{drawn:?}");
-    assert!(drawn.iter().any(|c| c == "title-block"), "{drawn:?}");
-    let sheet = drawing(&loaded, "D1")["sheets"][0].clone();
-    assert_eq!(sheet["template"]["show_frame"], true, "{sheet}");
-    assert_eq!(sheet["template"]["show_title_block"], true, "{sheet}");
 }

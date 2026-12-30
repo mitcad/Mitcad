@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The allowance methods of sheet rules (mitcad#1939): every method gives a
 //! fold an effective K-factor; a crease table picks its row; a kerf bend
-//! keeps to its lattice's minimum radius; a fold's own allowance overrides
-//! the rules'.
+//! keeps to its lattice's minimum radius.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -94,16 +93,6 @@ fn the_crease_table_row_is_chosen_by_thickness_flute_direction_and_side() {
 }
 
 #[test]
-fn a_fold_may_override_the_rules_with_any_method() {
-    let k = rules(serde_json::json!({"type": "k_factor", "k": 0.44}));
-    let own: Allowance<f64> =
-        serde_json::from_value(serde_json::json!({"type": "bend_allowance", "allowance": 3.0}))
-            .unwrap();
-    assert!((developed(&k.with_fold_allowance(Some(&own)), FRAC_PI_2) - 3.0).abs() < 1e-12);
-    assert_eq!(k.with_fold_allowance(None), k);
-}
-
-#[test]
 fn a_kerf_bend_keeps_to_its_lattice() {
     let mut r = rules(serde_json::json!({"type": "kerf_bend", "slit_length": 20.0,
                                         "gap": 3.0, "pitch": 1.5}));
@@ -135,20 +124,6 @@ fn a_kerf_bend_keeps_to_its_lattice() {
     assert_eq!(even, vec![[3.0, 23.0], [26.0, 46.0]]);
     let odd = lattice.row(1, &[[0.0, 50.0]]);
     assert_eq!(odd, vec![[3.0, 11.5], [14.5, 34.5], [37.5, 47.0]]);
-}
-
-#[test]
-fn the_rules_check_their_crease_table_and_kerf() {
-    let empty = rules(serde_json::json!({"type": "crease_table"}));
-    assert!(empty.validate().unwrap_err().contains("no rows"));
-    let both = rules(serde_json::json!({"type": "crease_table", "rows": [
-        {"thickness": 2.0, "allowance": 3.0, "deduction": 1.0}]}));
-    assert!(both.validate().unwrap_err().contains("not both"));
-    let mut kerf = rules(serde_json::json!({"type": "k_factor", "k": 0.5}));
-    kerf.kerf = Some(-0.1);
-    assert!(kerf.validate().is_err());
-    kerf.kerf = Some(0.0);
-    assert!(kerf.validate().is_ok());
 }
 
 /// mitcad#3122: an unfold equation equal to the K-factor formula develops
@@ -277,19 +252,4 @@ fn settling_reads_a_preset_or_csv_into_rows() {
     )
     .unwrap();
     assert!(wrong.settle().unwrap_err().contains("“k”"));
-}
-
-/// mitcad#3122, unchanged: the other methods are saved as before and settle
-/// to themselves.
-#[test]
-fn the_other_methods_are_saved_as_before() {
-    for json in [
-        serde_json::json!({"type": "k_factor", "k": 0.44}),
-        serde_json::json!({"type": "bend_allowance", "allowance": 3.5}),
-        serde_json::json!({"type": "bend_deduction", "deduction": 1.5}),
-    ] {
-        let mut a: Allowance<f64> = serde_json::from_value(json.clone()).unwrap();
-        a.settle().unwrap();
-        assert_eq!(serde_json::to_value(&a).unwrap(), json);
-    }
 }

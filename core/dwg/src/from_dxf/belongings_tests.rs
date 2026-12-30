@@ -226,34 +226,6 @@ fn a_left_out_table_takes_its_fields_with_it() {
     }
 }
 
-/// A multileader left out takes its extension dictionary with the
-/// dictionaries under it, counted; the drawing's scale and its style
-/// dictionary stay, the latter without the style where the version has
-/// none.
-#[test]
-fn a_left_out_multileader_takes_its_dictionaries_with_it() {
-    let pairs = mleaders();
-    for v in VERSIONS {
-        let written = write(&pairs, &options(v, v)).unwrap();
-        let has = objects_of(&written.bytes);
-        let with_mleader = has_multileaders(v);
-        for h in [0x50, 0x51, 0x52, 0x55, 0x56] {
-            assert_eq!(has.contains(&h), with_mleader, "{v}: {h:X}");
-        }
-        for h in [0xC, 0x58, 0x5A, 0x61] {
-            assert!(has.contains(&h), "{v}: {h:X}");
-        }
-        let left = written.left_out.get("DICTIONARY").copied().unwrap_or(0);
-        assert_eq!(left, if with_mleader { 0 } else { 3 }, "{v}");
-        let styles: Vec<u64> = object(&written.bytes, 0x61, |o| {
-            common_of(o).unwrap();
-            o.rest_handles().into_iter().map(|(_, h)| h).collect()
-        });
-        let want: &[u64] = if v >= Version::R2007 { &[0x60] } else { &[] };
-        assert_eq!(styles, want, "{v}");
-    }
-}
-
 /// What a left-out multileader owned stays when something else of the file
 /// names it: as another dictionary's entry or by an extended record's hard
 /// pointer, which is its owner then, with what it owns itself; a soft

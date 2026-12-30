@@ -18,9 +18,6 @@
 #      has the keys: F3 turns the running snaps off, F8 ortho on and F11
 #      tracking off (no Full Screen there); the status button Snaps turns
 #      them on again. Each is the drawing's setting.
-# Run by tools/ui-windows-drafting-snaps-test.ps1 (Windows),
-# tools/ui-drafting-snaps-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-snaps-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

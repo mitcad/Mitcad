@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/extrude-cylinder-face.mitcad-ui tools/ui-scripts/extrude-cylinder-face.json
 # Extrude of a sketch on a cylinder's side with the automatic operation
 # (mitcad#1908, GitHub mitcad/Mitcad#362) through the real UI, the shared
-# input script tools/ui-scripts/extrude-cylinder-face.mitcad-ui (also run by
-# tools/ui-windows-extrude-cylinder-face-test.ps1 and
-# tools/ui-macos-extrude-cylinder-face-test.sh) on a design that mitcad-cli
-# makes as reported (tools/ui-scripts/extrude-cylinder-face.json: a
-# cylinder of radius 150 in a component, a rectangle and a circle sketched
-# on its side): the picked profiles are highlighted on the face, the
-# distance arrow starts there, the automatic Join builds and OK adds it.
-# The same on the reported design:
+# input script tools/ui-scripts/extrude-cylinder-face.mitcad-ui on a design
+# that mitcad-cli makes as reported
+# (tools/ui-scripts/extrude-cylinder-face.json: a cylinder of radius 150 in a
+# component, a rectangle and a circle sketched on its side): the picked
+# profiles are highlighted on the face, the distance arrow starts there, the
+# automatic Join builds and OK adds it. The same on the reported design:
 # tools/ui-extrude-cylinder-face-reported-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -25,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-cylinder-face.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-cylinder-face.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 

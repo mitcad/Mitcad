@@ -10,9 +10,7 @@
 #   3. Automatic again, G2 (curvature), OK: added; reopened from the timeline
 #      with the same readout; saved.
 # The readout's times sign is matched by ".", this file being ASCII. Run by
-# tools/ui-rebuild-surface-test.sh (Linux),
-# tools/ui-windows-rebuild-surface-test.ps1 (Windows) and
-# tools/ui-macos-rebuild-surface-test.sh (macOS).
+# tools/ui-rebuild-surface-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -66,6 +64,17 @@ wait-idle 60
 mark
 button '^Cancel$'
 wait-idle 30
+
+# Measure picks one open edge of a surface body (mitcad#6374).
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Pick edge F2[.]b0/[{]"at":\[72,-?0,10\],"opening":' 20
+click-pick 'edge F2[.]b0/[{]"at":\[72,-?0,10\][^ ]* at '
+wait-log '^Measure Selection 1: 1 edge '
+wait-log '^Panel Measure result Selection 1: straight edge [(]open[)]: Length = 20 mm'
+key Escape
+wait-idle
 
 command file.save
 wait-log '^Saved '

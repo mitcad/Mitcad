@@ -6,15 +6,14 @@
 # check-all sources: tools/ui-scripts/sheet-walls.mitcad-ui tools/ui-scripts/sheet-walls.json tools/cli
 # Sheet Walls of an Extrude cut and Targets and Sheet Walls of a Combine Cut
 # (mitcad#3376, after mitcad#3088 and mitcad#3176) through the real UI, the
-# shared input script tools/ui-scripts/sheet-walls.mitcad-ui (also run by
-# tools/ui-windows-sheet-walls-test.ps1) on a design that mitcad-cli makes
-# (tools/ui-scripts/sheet-walls.json: two sheet components placed in the
-# root, a Form sphere through them, and a bracket with a flange whose
-# Extrude cut was saved before Sheet Walls): the rows shown, their options
-# and choices on a new Extrude and Combine, an Extrude cut set to Square to
-# Sheet and to Cutter's Walls, a Combine Cut across the components with
-# Square to Sheet and then Cutter's Walls, the sheets and Flat Patterns that
-# follow, and each feature opened again with its stored choices.
+# shared input script tools/ui-scripts/sheet-walls.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/sheet-walls.json: two sheet components
+# placed in the root, a Form sphere through them, and a bracket with a flange
+# whose Extrude cut was saved before Sheet Walls): the rows shown, their
+# options and choices on a new Extrude and Combine, an Extrude cut set to
+# Square to Sheet and to Cutter's Walls, a Combine Cut across the components
+# with Square to Sheet and then Cutter's Walls, the sheets and Flat Patterns
+# that follow, and each feature opened again with its stored choices.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-walls-test.sh
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-walls.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-walls.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-walls.mitcad-ui

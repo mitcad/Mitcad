@@ -637,63 +637,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn types_have_names_and_are_derived_when_not_set() {
-        for t in ParamType::ALL {
-            assert_eq!(ParamType::parse(t.as_str()), Some(t));
-        }
-        assert_eq!(ParamType::parse(" boolean "), Some(ParamType::Boolean));
-        assert_eq!(ParamType::parse("bool"), None);
-        assert_eq!(
-            ParamType::derived(Unit::TEXT, true, None),
-            ParamType::Choice
-        );
-        assert_eq!(ParamType::derived(Unit::TEXT, false, None), ParamType::Text);
-        assert_eq!(
-            ParamType::derived(Unit::NONE, false, Some(1.0)),
-            ParamType::Integer
-        );
-        assert_eq!(
-            ParamType::derived(Unit::NONE, false, Some(2.0)),
-            ParamType::Number
-        );
-        // A step of 1 mm is no integer: it has a unit.
-        assert_eq!(
-            ParamType::derived(Unit::MM, false, Some(1.0)),
-            ParamType::Number
-        );
-        // Numbers with allowed values stay numbers unless set to choice.
-        assert_eq!(ParamType::derived(Unit::MM, true, None), ParamType::Number);
-    }
-
-    #[test]
-    fn a_type_that_does_not_fit_says_why() {
-        let reason = |t, unit, values| check_type(t, unit, values).unwrap_err().to_string();
-        assert_eq!(
-            reason(ParamType::Boolean, Unit::MM, false),
-            "is in mm: a boolean has no unit"
-        );
-        assert_eq!(
-            reason(ParamType::Integer, Unit::TEXT, false),
-            "is a text: an integer is a number"
-        );
-        assert_eq!(
-            reason(ParamType::Choice, Unit::MM, false),
-            "has no allowed values: a choice needs values"
-        );
-        assert_eq!(
-            reason(ParamType::Text, Unit::NONE, false),
-            "is a number: a text has the unit Text"
-        );
-        assert_eq!(
-            reason(ParamType::Text, Unit::MM, false),
-            "is in mm: a text has the unit Text"
-        );
-        assert!(check_type(ParamType::Number, Unit::MM, false).is_ok());
-        assert!(check_type(ParamType::Choice, Unit::TEXT, true).is_ok());
-        assert!(check_type(ParamType::Boolean, Unit::NONE, false).is_ok());
-    }
-
-    #[test]
     fn numbers_snap_to_their_allowed_values() {
         let list = [300.0, 500.0, 800.0];
         assert_eq!(

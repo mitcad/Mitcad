@@ -32,7 +32,7 @@ ROOT=$(cd "$here/.." && pwd)
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-show-dimensions.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-show-dimensions.XXXXXX") || exit 2
 FILE=$WORK/sides.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

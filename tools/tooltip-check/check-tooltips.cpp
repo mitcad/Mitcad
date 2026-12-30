@@ -61,15 +61,19 @@
 // a command's key, which the scan cannot tell apart.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1176,29 +1180,118 @@ private:
   std::map<const Source*, std::set<std::size_t>> m_seen;
 };
 
+bool isSource(const std::filesystem::path& path) {
+  const std::string ext = path.extension().string();
+  return ext == ".cpp" || ext == ".hpp" || ext == ".mm";
+}
+
+// How many files or folders are read at a time. On the check nodes app/ is on
+// a network file system: one after another, each file waited for the one
+// before, up to 20 s at 2 s of processor time (mitcad#7692).
+constexpr std::size_t kReaders = 12;
+
+// `work` of each item, in the items' order, on kReaders threads.
+template <typename Item, typename Work>
+auto sideBySide(const std::vector<Item>& items, const Work& work) -> std::vector<decltype(work(items.front()))> {
+  std::vector<decltype(work(items.front()))> results(items.size());
+  std::atomic<std::size_t> next{0};
+  const auto reader = [&items, &work, &results, &next] {
+    for (std::size_t at = next++; at < items.size(); at = next++) {
+      results[at] = work(items[at]);
+    }
+  };
+  std::vector<std::future<void>> readers;
+  for (std::size_t i = 0; i < std::min(kReaders, items.size()); ++i) {
+    readers.push_back(std::async(std::launch::async, reader));
+  }
+  for (std::future<void>& running : readers) {
+    running.get(); // throws what the reader threw
+  }
+  return results;
+}
+
+// The sources under a folder, sorted. An entry's kind comes with the listing,
+// without a look at each.
+std::vector<std::filesystem::path> filesUnder(const std::filesystem::path& root) {
+  namespace fs = std::filesystem;
+  struct Listed {
+    std::vector<fs::path> folders;
+    std::vector<fs::path> files;
+  };
+  const auto list = [](const fs::path& folder) {
+    Listed listed;
+    for (const fs::directory_entry& entry : fs::directory_iterator(folder)) {
+      if (entry.is_directory()) {
+        // A symbolic link to a folder is not followed.
+        if (!entry.is_symlink()) {
+          listed.folders.push_back(entry.path());
+        }
+      } else if (isSource(entry.path()) && entry.is_regular_file()) {
+        listed.files.push_back(entry.path());
+      }
+    }
+    return listed;
+  };
+  std::vector<fs::path> files;
+  std::vector<fs::path> level = {root};
+  while (!level.empty()) {
+    std::vector<fs::path> below;
+    for (const Listed& listed : sideBySide(level, list)) {
+      below.insert(below.end(), listed.folders.begin(), listed.folders.end());
+      files.insert(files.end(), listed.files.begin(), listed.files.end());
+    }
+    level = std::move(below);
+  }
+  std::sort(files.begin(), files.end());
+  return files;
+}
+
 std::vector<Source> read(const std::vector<std::string>& dirs) {
   namespace fs = std::filesystem;
   std::vector<Source> sources;
   for (const std::string& dir : dirs) {
     const fs::path root = fs::path(dir).lexically_normal();
     const fs::path base = root.has_parent_path() ? root.parent_path() : fs::path();
-    std::vector<fs::path> files;
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-      const std::string ext = entry.path().extension().string();
-      if (entry.is_regular_file() && (ext == ".cpp" || ext == ".hpp" || ext == ".mm")) {
-        files.push_back(entry.path());
-      }
-    }
-    std::sort(files.begin(), files.end());
-    for (const fs::path& file : files) {
+    std::vector<Source> under = sideBySide(filesUnder(root), [&base](const fs::path& file) {
       std::ifstream in(file, std::ios::binary);
       std::stringstream text;
       text << in.rdbuf();
       const std::string content = text.str();
-      sources.push_back({file.lexically_relative(base).generic_string(), Lexer(content).run()});
-    }
+      return Source{file.lexically_relative(base).generic_string(), Lexer(content).run()};
+    });
+    std::move(under.begin(), under.end(), std::back_inserter(sources));
   }
   return sources;
+}
+
+// A folder planted in the working folder with more files than are read at a
+// time (mitcad#7692): each source is read once, in the paths' order, and no
+// other file. Returns whether it was.
+bool readsPlantedFolder() {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::current_path() / "mitcad-check-tooltips-self-test";
+  const fs::path app = root / "app";
+  fs::create_directories(app / "nested" / "deeper");
+  // Each holds its own path as its one string.
+  const auto plant = [&root](const std::string& path) {
+    std::ofstream(root / path, std::ios::binary) << '"' << path << "\"\n";
+  };
+  std::vector<std::string> expected;
+  for (std::size_t i = 0; i < 2 * kReaders; ++i) {
+    expected.push_back("app/file-" + std::to_string(10 + i) + ".cpp");
+  }
+  expected.push_back("app/nested/deeper/last.mm");
+  expected.push_back("app/nested/first.hpp");
+  for (const std::string& path : expected) {
+    plant(path);
+  }
+  plant("app/notes.txt");
+  const std::vector<Source> sources = read({app.string()});
+  fs::remove_all(root);
+  return std::equal(sources.begin(), sources.end(), expected.begin(), expected.end(),
+                    [](const Source& source, const std::string& path) {
+                      return source.path == path && source.tokens.size() == 1 && source.tokens.front().text == path;
+                    });
 }
 
 // Planted sources: what the scan must find, and what it must not.
@@ -1448,6 +1541,10 @@ int selfTest() {
       std::cout << " " << line;
     }
     std::cout << "\n";
+    ++failures;
+  }
+  if (!readsPlantedFolder()) {
+    std::cout << "self-test: the sources of a planted folder were not each read once, in order\n";
     ++failures;
   }
   for (const std::string& e : expected) {

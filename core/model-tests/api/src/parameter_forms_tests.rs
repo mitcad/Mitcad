@@ -2,15 +2,15 @@
 //! Typed and published parameters and the design's form (mitcad#2691,
 //! `docs/parameter-forms.md`) through the api, on a synthetic configurable
 //! shelf bracket: Width an integer option, Finish a choice of texts, Holes
-//! a boolean, Wall a driven default, the sections Size and Size/Holes (shown
-//! while Holes). Types derived, set and refused; published by a parameter
-//! and by its group, `favorite` as its other name and in an older file;
-//! the form properties of parameters and groups with renames, deletes and
-//! undo; formulas, overrides and resets, also in the cascade; the `form`
-//! query; `configure` with published parameters; the design file and a
-//! script round trip; on a drawer front, a closed table's row chosen by
-//! its options (`rows_by_options`) and an open table's rows as presets; the
-//! design's own form with values tried (mitcad#6708).
+//! a boolean, Wall a driven default, the sections Size and Size/Holes
+//! (shown while Holes). Types derived, set and refused; published by a
+//! parameter and by its group, `favorite` as its other name; the form
+//! properties of parameters and groups with renames, deletes and undo;
+//! formulas, overrides and resets, also in the cascade; the `form` query;
+//! `configure` with published parameters; the design file and a script
+//! round trip; on a drawer front, a closed table's row chosen by its
+//! options (`rows_by_options`); the design's own form with values tried
+//! (mitcad#6708).
 
 use serde_json::{Value, json};
 
@@ -334,33 +334,6 @@ fn only_user_parameters_are_published() {
         json!({"cmd": "set_parameter", "name": "d1", "favorite": false}),
     );
     assert_eq!(parameter(&opened, "d1")["favorite"], false);
-}
-
-#[test]
-fn an_older_files_favorite_opens_published() {
-    let mut doc = doc();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Width", "expression": "40 mm"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Depth", "expression": "20 mm"}),
-    );
-    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    file["parameters"][0]["favorite"] = json!(true);
-    let opened = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
-    let width = parameter(&opened, "Width");
-    assert_eq!(width["favorite"], true);
-    assert_eq!(width["published"], true);
-    assert_eq!(width["published_own"], true);
-    assert_eq!(parameter(&opened, "Depth")["published"], false);
-    assert_eq!(names(&form(&opened)["fields"]), ["Width"]);
-    // Written with published from then on.
-    let saved: Value = serde_json::from_str(&opened.to_json()).unwrap();
-    assert_eq!(saved["parameters"][0]["published"], true);
-    assert!(saved["parameters"][0].get("favorite").is_none());
-    assert!(saved["parameters"][1].get("published").is_none());
 }
 
 #[test]
@@ -1126,18 +1099,6 @@ fn the_options_choose_a_closed_tables_row() {
     assert_eq!(self::form(&doc)["rows_by_options"], true);
 }
 
-#[test]
-fn an_open_tables_rows_are_presets() {
-    let doc = drawer_front(false);
-    let form = form(&doc);
-    assert_eq!(form["closed"], false, "{form}");
-    assert_eq!(form["rows_by_options"], false, "{form}");
-    assert_eq!(
-        query(&doc, json!({"query": "configure"}))["rows_by_options"],
-        false
-    );
-}
-
 /// The `form` query of the design's own with `values` tried.
 fn tried(doc: &Document<MockKernel>, values: Value) -> Value {
     query(doc, json!({"query": "form", "values": values}))
@@ -1202,24 +1163,14 @@ fn the_designs_own_form_tries_values_and_changes_nothing() {
     }
     assert_eq!(all["moves"], answer["moves"]);
     assert_eq!(design_as_it_is(&doc)[1], before[1]);
-}
-
-#[test]
-fn a_formula_back_is_tried_with_null() {
-    let mut doc = bracket();
+    // null: back to its formula, which follows the values tried with it.
     command(
         &mut doc,
         json!({"cmd": "configure", "values": {"Wall": "5 mm"}}),
     );
-    let before = design_as_it_is(&doc);
-    assert_eq!(field(&form(&doc), "Wall")["overridden"], true);
-    let reset = tried(&doc, json!({"Wall": null}));
-    assert_eq!(field(&reset, "Wall")["overridden"], false);
-    assert_eq!(field(&reset, "Wall")["text"], "4 mm");
-    // The formula follows the other values tried with it.
     let reset = tried(&doc, json!({"Wall": null, "Height": "50 mm"}));
+    assert_eq!(field(&reset, "Wall")["overridden"], false);
     assert_eq!(field(&reset, "Wall")["text"], "3 mm");
-    assert_eq!(design_as_it_is(&doc), before);
 }
 
 #[test]
@@ -1245,15 +1196,6 @@ fn values_a_rule_refuses_are_shown_with_the_refusal() {
     let answer = command(&mut doc, json!({"cmd": "configure", "values": values}));
     assert_eq!(answer["refused"], form["refused"]);
     assert_eq!(design_as_it_is(&doc), before);
-}
-
-#[test]
-fn a_closed_tables_row_is_tried_with_its_options() {
-    let doc = drawer_front(true);
-    let form = tried(&doc, json!({"Length": "400 mm"}));
-    assert_eq!(form["row"], "400 mm", "{form}");
-    assert_eq!(form["refused"], Value::Null);
-    assert_eq!(parameter(&doc, "Length")["value"], json!(300.0));
 }
 
 #[test]

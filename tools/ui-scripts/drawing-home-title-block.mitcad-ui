@@ -15,8 +15,7 @@
 #   4. The width is 180 again: the change never reached the sheet. The frame
 #      turned off, Home, Discard Changes: the Start page, the drawing closed.
 #   5. An unchanged title block editor: Home asks nothing.
-# Run by tools/ui-drawing-home-title-block-test.sh (Linux) and
-# tools/ui-windows-drawing-home-title-block-test.ps1 (Windows), Floating and
+# Run by tools/ui-drawing-home-title-block-test.sh (Linux), Floating and
 # Docked.
 expect-ever '^View home at ' 30
 expect-ever '^Ribbon tab START at ' 30

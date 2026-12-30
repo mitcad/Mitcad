@@ -605,7 +605,12 @@ ShapePtr elbow() {
 // test's time, about 11 of its 12 s (mitcad#7571), where the rounding built
 // takes 0.4 s: it comes after every way past the narrow ring has failed, each
 // on a body or from a start of its own; a build that failed before is not
-// made again (geometry.fillet_failed_build_left_out).
+// made again (geometry.fillet_failed_build_left_out). It cannot be told
+// beforehand from the ball: under the tube (y 0) a ball of 25 would touch the
+// rim's side at x 36, past its end at 27, and the tube at z -41.2, past its
+// end at -30, but its arc between them runs through the space inside both ends,
+// and a rounding cut off by the faces at such ends is one that is built (the
+// block's cut face above).
 void test_ring_narrowing_to_nothing_on_an_elbow() {
   const ShapePtr body = elbow();
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());

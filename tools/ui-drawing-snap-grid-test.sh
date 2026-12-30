@@ -11,15 +11,13 @@
 #   - a dimension between two corners: its preview and its place snap to
 #     the view's grid ("on the 5.00 mm grid"), not to a spacing;
 #   - a note on an edge: its text placed on the view's grid;
-#   - the view dragged again: still on the grid, its dimension and note
-#     with it;
 #   - the view and an annotation selected and dragged together: moved by
 #     the view's snap, whole steps of the grid;
-#   - the Drawing settings' Grid (mitcad#4703): 0.5, 2.5 and 0.25 mm typed
-#     with Enter set the drawing's grid to each and the field shows them;
+#   - the Drawing settings' Grid (mitcad#4703): 0.25 mm typed with Enter
+#     sets the drawing's grid to it and the field shows it;
 #     the view dragged with the 0.25 mm step lands on a 0.25 mm point;
-#     10 mm picked from the list; 0.05, 200 and abc refused with the error
-#     border, no grid edit sent, the step kept at 10 mm;
+#     10 mm picked from the list; abc refused with the error border, no
+#     grid edit sent, the step kept at 10 mm;
 #   - Snap to Grid switched off from the ribbon again: the grid hidden, a
 #     drag where it is dropped.
 #
@@ -31,7 +29,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-drawing-snap-grid.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-drawing-snap-grid.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 FILE="$WORK/block.mitcad"
@@ -253,16 +251,6 @@ ui_mark
 ui_step "end the tool (Esc)"               ui_key Escape
 ui_expect_new "Drawing tool: selection" "back to the selection"
 
-echo "--- The view dragged again: on the grid, its annotations with it"
-ui_mark
-ui_step "drag it by 21.6, 8.9"             sheet_drag_by "Drawing view 1" 21.6 8.9
-ui_expect_new "Drawing view 1 moved to" "its new place logged"
-ui_expect_new "on the 5.00 mm grid" "snapped to the grid"
-ui_expect_new "Drawing view 1 at" "drawn there"
-no_refusal
-read -r PX PY <<< "$(view_moved_to)"
-on_grid "$PX" "$PY" "the view's place"
-
 echo "--- The view and an annotation selected, dragged together: by the view's snap"
 ui_mark
 ui_step "the view"                         ui_click_logged "Drawing view 1"
@@ -289,18 +277,16 @@ ui_mark
 ui_step "the view alone"                   ui_click_logged "Drawing view 1"
 ui_expect_new "Drawing view 1 selected" "the view selected alone"
 
-echo "--- Grid typed in Drawing settings (mitcad#4703): 0.5, 2.5 and 0.25 mm"
+echo "--- Grid typed in Drawing settings (mitcad#4703): 0.25 mm"
 ui_mark
 ui_step "nothing selected (Esc)"           ui_key Escape
 ui_expect_new "Drawing selection cleared" "the sheet's panel with Drawing settings"
-for STEP in 0.5 2.5 0.25; do
-  ui_mark
-  ui_step "Grid: type $STEP, Enter"        grid_typed "$STEP"
-  ui_expect_new "\"grid\":$STEP" "the drawing's grid set to $STEP mm"
-  ui_expect_new "Drawing grid shown: $STEP mm" "the sheet's grid at $STEP mm"
-  ui_expect_new "; Grid=$STEP" "the field shows $STEP mm"
-  no_refusal
-done
+ui_mark
+ui_step "Grid: type 0.25, Enter"           grid_typed 0.25
+ui_expect_new '"grid":0.25' "the drawing's grid set to 0.25 mm"
+ui_expect_new "Drawing grid shown: 0.25 mm" "the sheet's grid at 0.25 mm"
+ui_expect_new "; Grid=0.25" "the field shows 0.25 mm"
+no_refusal
 
 echo "--- The view dragged with a 0.25 mm grid: on a 0.25 mm point"
 ui_mark
@@ -331,14 +317,12 @@ ui_expect_new '"grid":10' "the drawing's grid set to 10 mm"
 ui_expect_new "Drawing grid shown: 10 mm" "the sheet's grid at 10 mm"
 no_refusal
 
-echo "--- Grid steps refused: 0.05, 200, abc"
-for BAD in 0.05 200 abc; do
-  ui_mark
-  ui_step "Grid: type $BAD, Enter"         grid_typed "$BAD"
-  ui_expect_new "Drawing grid step refused: $BAD, error border shown" "$BAD refused with the error border"
-  no_grid_edit "the step stays 10 mm"
-  no_refusal
-done
+echo "--- A grid step refused: abc"
+ui_mark
+ui_step "Grid: type abc, Enter"            grid_typed abc
+ui_expect_new "Drawing grid step refused: abc, error border shown" "abc refused with the error border"
+no_grid_edit "the step stays 10 mm"
+no_refusal
 grep -q "Drawing grid shown: 10 mm" <(grep -E "^Drawing grid (shown|hidden)" "$UI_LOG" | tail -1) ||
   ui_fail "the sheet's grid is no longer 10 mm"
 

@@ -50,6 +50,7 @@
 
 #include "../platform/NativeTestInput.hpp"
 #include "../platform/WindowsFrame.hpp"
+#include "FitToScreen.hpp"
 #include "PickerComboBox.hpp"
 
 namespace mitcad {
@@ -72,7 +73,7 @@ bool dialogFits(QWidget* window, const QSize& most, QString& detail) {
     detail = QStringLiteral("no visible dialog");
     return false;
   }
-  const QRect available = window->screen()->availableGeometry();
+  const QRect available = screenRoomOf(window); // or the step screen-room's
   const QRect frame = window->frameGeometry();
   detail = QStringLiteral("frame %1,%2 %3x%4 in the available %5,%6 %7x%8")
                .arg(frame.x()).arg(frame.y()).arg(frame.width()).arg(frame.height())

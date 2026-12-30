@@ -15,9 +15,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepTools_History.hxx>
 #include <BRep_Tool.hxx>
 #include <ChFi3d.hxx>
@@ -38,6 +36,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "util.hpp"
 
@@ -96,9 +95,11 @@ gp_Pnt middle_of(const TopoDS_Edge& edge) {
   return curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
 }
 
+double distance_to(const gp_Pnt& p, DistanceTo& shape) { return shape.distance(p).value_or(Precision::Infinite()); }
+
 double distance_to(const gp_Pnt& p, const TopoDS_Shape& shape) {
-  BRepExtrema_DistShapeShape measured(BRepBuilderAPI_MakeVertex(p).Vertex(), shape);
-  return measured.IsDone() ? measured.Value() : Precision::Infinite();
+  DistanceTo to_shape(shape);
+  return distance_to(p, to_shape);
 }
 
 // The body's edges and faces as the search below asks for them.
@@ -515,13 +516,14 @@ std::optional<EndingRoundings> filled(const Shape& body, const std::vector<int>&
     }
   }
   const EdgeContinuations continuations(on);
+  DistanceTo to_body(body.occt());
   for (const auto& [image, e] : ended) {
     const int set = owner[static_cast<std::size_t>(e)];
     std::vector<int> run = {image};
     for (std::size_t k = 0; k < run.size(); ++k) {
       for (const int next : continuations.next(run[k])) {
         if (sets[static_cast<std::size_t>(next)] >= 0 ||
-            distance_to(middle_of(TopoDS::Edge(on.edge(next))), body.occt()) <= tolerance) {
+            distance_to(middle_of(TopoDS::Edge(on.edge(next))), to_body) <= tolerance) {
           continue;
         }
         sets[static_cast<std::size_t>(next)] = set;

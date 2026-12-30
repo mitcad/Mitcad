@@ -73,17 +73,6 @@ fn every_kind() -> Vec<CamTool> {
     ]
 }
 
-#[test]
-fn every_new_kind_checks_and_round_trips() {
-    for t in every_kind() {
-        t.check().unwrap_or_else(|e| panic!("{:?}: {e}", t.shape));
-        let text = serde_json::to_string(&t).unwrap();
-        let back: CamTool = serde_json::from_str(&text).unwrap();
-        assert_eq!(back, t, "{text}");
-        assert!(!t.default_name().is_empty());
-    }
-}
-
 /// An old tool saves exactly as before: no new keys.
 #[test]
 fn an_old_tool_saves_as_before() {

@@ -16,6 +16,7 @@
 #include "../files/LibraryAutoUpdate.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../framework/CommandLayout.hpp"
+#include "../framework/Unfinished.hpp"
 #include "CloudCommunity.hpp"
 #include "CloudConsent.hpp"
 
@@ -39,9 +40,9 @@ PipingLibraries& PipingLibraries::instance() {
 PipingLibraries::PipingLibraries(QObject* parent) : QObject(parent) {
   m_here = QSettings().value(kHereKey).toBool();
   m_offered = cloudEnabled() && !QSettings().value(kOfferedKey).toString().isEmpty();
-  m_shown = m_here || m_offered;
+  m_shown = m_here || m_offered || unfinished::shownByOption(QStringLiteral("piping"));
   if (!m_shown) {
-    CommandLayoutStore::instance().setWithheld({commandId()});
+    CommandLayoutStore::instance().setWithheld(commandIds());
   }
   connect(&LibraryAutoUpdate::instance(), &LibraryAutoUpdate::librariesChanged, this, [this] { read(); });
 }
@@ -157,7 +158,7 @@ void PipingLibraries::readDone(const QJsonObject& answer) {
 }
 
 void PipingLibraries::update() {
-  const bool shown = m_here || m_offered;
+  const bool shown = m_here || m_offered || unfinished::shownByOption(QStringLiteral("piping"));
   if (shown == m_shown) {
     return;
   }
@@ -166,7 +167,7 @@ void PipingLibraries::update() {
   // The windows' commands first: the toolbars and menus are made again with
   // the layout.
   emit shownChanged(shown);
-  CommandLayoutStore::instance().setWithheld(shown ? QStringList() : QStringList{commandId()});
+  CommandLayoutStore::instance().setWithheld(shown ? QStringList() : commandIds());
 }
 
 } // namespace mitcad

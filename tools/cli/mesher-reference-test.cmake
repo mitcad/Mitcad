@@ -39,7 +39,8 @@ cmake_minimum_required(VERSION 3.24)
 # does not name is listed only (the ctest's tools/mesher-reference/estimates.txt).
 # KNOWN lists bodies known to be worse, '<body> <ticket>' per line: their
 # failures are listed but do not fail the run (the ctest's
-# tools/mesher-reference/known-worse.txt).
+# tools/mesher-reference/known-worse.txt). '<body> <ticket> results' knows of
+# the finite element results alone.
 #
 # JOBS (default 1) is how many bodies are meshed at the same time
 # (mitcad#6542): the bodies are dealt out to that many workers
@@ -165,7 +166,7 @@ set(workers "")
 foreach(w RANGE 1 ${JOBS})
   list(JOIN bodies_${w} "\n" text)
   file(WRITE "${WORK}/bodies-${w}.txt" "${text}\n")
-  foreach(file failed tolerated improved no-results no-points estimates done)
+  foreach(file failed tolerated improved no-results old-results no-points estimates done)
     file(WRITE "${WORK}/${file}-${w}.txt" "")
   endforeach()
   file(WRITE "${WORK}/results-${w}.tsv" "")
@@ -195,6 +196,7 @@ gather(failed failed_text)
 gather(tolerated tolerated)
 gather(improved improved)
 gather(no-results without_results)
+gather(old-results old_results)
 gather(no-points without_points)
 gather(estimates estimates)
 set(table "name\toutcome\tseconds\telements\tworst radius ratio\treference elements\treference worst radius ratio\tworse\tvolume difference\tnode distance\tstraightened\tunsnapped\tfaces lost\tnotes\testimated elements\n")
@@ -237,6 +239,11 @@ if(NOT without_results STREQUAL "")
   list(JOIN names ", " names)
   message("mesher reference results: ${missing} of ${compared} bodies have no stored results "
           "(the folder was written without --cli, or the study cannot be solved on them): ${names}")
+endif()
+if(NOT old_results STREQUAL "")
+  string(REPLACE "\n  " ", " text "${old_results}")
+  message("mesher reference results: not compared, of the study before mitcad#7358; "
+          "write them again (netgen-reference.py --again): ${text}")
 endif()
 # Which part of criterion 2 this run held (mitcad#7318).
 set(missing 0)

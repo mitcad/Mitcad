@@ -35,7 +35,7 @@
 #      (inches, set by the fixture);
 #   3. start-page-off, MITCAD_START_PAGE=1 again: the kept "off" is not
 #      read, MitCad starts on the Start tab all the same; the quick
-#      actions' tiles, Docked, as in 4;
+#      actions' tiles, as in 4 (Docked in ui-start-page-docked);
 #   4. start-page-actions, Floating: the quick actions' tiles read as their
 #      commands' names (Open…, Open Project…, Import…), New Design as the
 #      page's own (mitcad#5913).
@@ -130,8 +130,14 @@ ui_expect_log 'Start page chosen: open start-c.mitcad' 'a card opens its design'
 ui_expect_log 'TestDriver: setting start/showAtLaunch = false' 'a kept Show start page at launch off written'
 ui_expect_log 'New design in in' 'New Design: an empty design in the default units'
 
-run_script off start-page-off.mitcad-ui
-ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
+# One start in each run, in that run's default layout (ui_start_app): the
+# Docked run reads the quick actions' tiles and the way from the page to the
+# Solid tab Docked.
+for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
+  run_script "off, $layout" start-page-off.mitcad-ui
+  ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
+done
 
 # The quick actions' names in Floating (mitcad#5913): their commands', New
 # Design the page's own. Docked, start-page-off's steps read them.

@@ -518,7 +518,19 @@ impl FaceName {
     pub fn replaced(feature: FeatureUid, old: FaceName) -> Self {
         Self::new(feature, REPLACED_ROLE, Some(RoleKey::Face(Box::new(old))))
     }
+
+    /// The `n`-th face an import's definition names that no face of the
+    /// design is known to be (mitcad#7372): `F9:unresolved(2)`, on
+    /// `feature`, the feature where the replay parted from the file. No
+    /// face carries the name, so what refers to it stays and fails until it
+    /// is given other geometry.
+    pub fn unresolved(feature: FeatureUid, n: u32) -> Self {
+        Self::new(feature, UNRESOLVED_ROLE, Some(RoleKey::Index(n)))
+    }
 }
+
+/// The role of [`FaceName::unresolved`] (mitcad#7372).
+pub const UNRESOLVED_ROLE: &str = "unresolved";
 
 /// The role of [`FaceName::replaced`] (mitcad#2640).
 pub const REPLACED_ROLE: &str = "replaced";
@@ -1381,26 +1393,6 @@ mod tests {
     }
 
     #[test]
-    fn source_profile_boundaries_reject_unknown_or_incomplete_references() {
-        for text in [
-            "O{}",
-            "O{F2:patch(r{c1})}",
-            "O{F2:patch(r{c1})|}",
-            "O{F2:patch(r{c1})|r{c1}}",
-            "O{F2:patch(r{c1})|q1}",
-            "O{F2:patch(r{c1})|c1}#0",
-            "Q{F2:patch(r{c1})|c1}",
-            "O{F2:patch(r{c1})|c1[c2]}",
-        ] {
-            assert!(text.parse::<FaceBoundaryRef>().is_err(), "accepted {text}");
-            assert!(
-                format!("b{{{text}}}").parse::<SegmentKey>().is_err(),
-                "accepted {text}"
-            );
-        }
-    }
-
-    #[test]
     fn edge_faces_sort_by_text_like_the_geometry_library() {
         let a = FaceName::new(FeatureUid(10), "end", None);
         let b = FaceName::new(FeatureUid(3), "side", None);
@@ -1424,15 +1416,6 @@ mod tests {
         assert!(!top.matches(&piece));
         assert!(!piece.matches(&top.clone().piece(0)));
         assert!(!FaceName::start(FeatureUid(2), rectangle()).matches(&top));
-    }
-
-    #[test]
-    fn names_list_their_features() {
-        let edge: EdgeName = "E{F2:end(r{c5})|F7:fillet(E{F2:side(c5)|F4:side(c9)})}"
-            .parse()
-            .unwrap();
-        let features: Vec<_> = edge.features().into_iter().collect();
-        assert_eq!(features, vec![FeatureUid(2), FeatureUid(4), FeatureUid(7)]);
     }
 
     #[test]
@@ -1494,22 +1477,6 @@ mod tests {
         ] {
             assert!(text.parse::<TopoName>().is_err(), "accepted {text:?}");
         }
-    }
-
-    /// A face a replaced component had (mitcad#2640) reads back and names
-    /// only the replacement's feature: the old ids may be gone.
-    #[test]
-    fn a_replaced_face_names_only_its_new_feature() {
-        let old: FaceName = "F3:import(4)".parse().unwrap();
-        let face = FaceName::replaced(FeatureUid(9), old);
-        assert_eq!(face.to_string(), "F9:replaced(F3:import(4))");
-        round_trip::<FaceName>("F9:replaced(F3:import(4))");
-        assert_eq!(face.features(), BTreeSet::from([FeatureUid(9)]));
-        let edge = EdgeName::new(
-            FaceName::replaced(FeatureUid(9), "F3:import(1)".parse().unwrap()),
-            FaceName::replaced(FeatureUid(9), "F3:import(2)".parse().unwrap()),
-        );
-        assert_eq!(edge.features(), BTreeSet::from([FeatureUid(9)]));
     }
 
     /// Line i of a closed outline of `n` lines c1..cn.

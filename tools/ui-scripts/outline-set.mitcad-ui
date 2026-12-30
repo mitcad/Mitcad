@@ -16,8 +16,7 @@
 #   4. Sketch1 selected on its Browser row before Extrude: Profiles are its
 #      outline set; Sketch2's Browser row then adds nothing and the panel
 #      says that its closed curves cross.
-# Run by tools/ui-outline-set-test.sh (Linux) and
-# tools/ui-windows-outline-set-test.ps1 (Windows).
+# Run by tools/ui-outline-set-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

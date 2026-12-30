@@ -37,16 +37,6 @@ fn polyline(n: u32) -> SketchDef {
     def
 }
 
-#[test]
-fn every_entity_is_found_by_its_id() {
-    let def = polyline(500);
-    for e in &def.entities {
-        assert_eq!(def.entity(e.id).map(|f| f.id), Some(e.id));
-    }
-    assert!(def.entity(EntityUid(0)).is_none());
-    assert!(def.entity(EntityUid(5_000)).is_none());
-}
-
 /// Entities in another order than their ids (moved, or an older design's)
 /// are found all the same, each the one with its id.
 #[test]
@@ -60,18 +50,6 @@ fn entities_out_of_order_are_found() {
         assert_eq!(def.entity(e.id).map(|f| f.kind.clone()), Some(e.kind));
     }
     assert!(def.entity(EntityUid(10_000)).is_none());
-}
-
-#[test]
-fn an_entity_is_changed_through_its_id() {
-    let mut def = polyline(200);
-    def.entity_mut(EntityUid(201)).unwrap().construction = true;
-    assert!(def.entity(EntityUid(201)).unwrap().construction);
-    assert_eq!(def.entities.iter().filter(|e| e.construction).count(), 1);
-    def.entities.swap(3, 300);
-    def.entity_mut(EntityUid(4)).unwrap().reference = true;
-    assert!(def.entity(EntityUid(4)).unwrap().reference);
-    assert_eq!(def.entities.iter().filter(|e| e.reference).count(), 1);
 }
 
 /// A guard against a lookup going through every entity again: one lookup

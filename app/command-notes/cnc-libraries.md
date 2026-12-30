@@ -100,6 +100,6 @@ the wood joints and the sheet reliefs ask for no tool.
 
 `tools/ui-cam-libraries-test.sh`, `tools/ui-cam-libraries-no-design-test.sh`
 and `tools/ui-cutter-choice-test.sh`, with the ctests
-`app.ui-windows-cam-libraries`, `app.ui-windows-cam-libraries-no-design` and
-`app.ui-windows-cutter-choice` and their macOS twins; the unit test
+`app.ui-windows-cam-libraries` and `app.ui-windows-cam-libraries-no-design`
+and their macOS twins; the unit test
 `cutter_choice`; the older CNC library tests run in the same window.

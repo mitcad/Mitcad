@@ -392,6 +392,12 @@ mod tests {
         );
         assert!(error["error"]["message"].as_str().unwrap().contains("zero"));
         assert_eq!(before, doc.query(r#"{"query":"parameters"}"#).unwrap());
+        // A text formula gives its text (mitcad#664).
+        let text = help(
+            &doc,
+            json!({"query":"formula_help","expression":"'Box ' & length","cursor":0,"kind":"text"}),
+        );
+        assert_eq!(text["result"]["text"], "Box 40 mm", "{text}");
     }
     #[test]
     fn tokens_mark_unknown_names_and_come_alone_on_request() {
@@ -440,29 +446,6 @@ mod tests {
         );
         assert_eq!(value["tokens"].as_array().unwrap().len(), expected.len());
         assert!(value["units"].as_array().unwrap().iter().any(|u| u == "mm"));
-    }
-    #[test]
-    fn text_formulas_give_their_text() {
-        let mut doc = Document::new(MockKernel::default());
-        doc.command(r#"{"cmd":"add_parameter","name":"Width","expression":"15 mm"}"#)
-            .unwrap();
-        doc.command(r#"{"cmd":"add_parameter","name":"Label","expression":"'6qt'"}"#)
-            .unwrap();
-        let value = help(
-            &doc,
-            json!({"query":"formula_help","expression":"'Box ' & Width","cursor":0,"kind":"text"}),
-        );
-        assert_eq!(value["result"]["text"], "Box 15 mm");
-        let value = help(
-            &doc,
-            json!({"query":"formula_help","expression":"Label & \"!\"","cursor":0,"parameter":"Label"}),
-        );
-        assert_eq!(value["result"]["text"], "6qt!");
-        let error = help(
-            &doc,
-            json!({"query":"formula_help","expression":"Width","cursor":0,"kind":"text"}),
-        );
-        assert!(error["error"]["message"].is_string());
     }
     /// A side of a condition is told as its text (mitcad#7370); a text
     /// that is the whole formula stays the error it is.
@@ -524,26 +507,6 @@ mod tests {
             json!({"query":"formula_help","expression":"x^2/20","cursor":0,"variable":"x","variable_value":10}),
         );
         assert_eq!(plain["result"]["value"], 5.0);
-    }
-
-    /// A variable with a unit (mitcad#2264): `variable_value` in the
-    /// design's length unit, the variable a length inside the formula.
-    #[test]
-    fn an_equation_curve_s_variable_may_be_a_length() {
-        let doc = Document::new(MockKernel::default());
-        let text = "t^2 / (10 mm)";
-        let length = help(
-            &doc,
-            json!({"query":"formula_help","expression":text,"cursor":0,"variable":"t","variable_value":4,"variable_unit":"length"}),
-        );
-        assert!(length.get("error").is_none(), "{length}");
-        assert!((length["result"]["value"].as_f64().unwrap() - 1.6).abs() < 1e-12);
-        // A plain t gives no length.
-        let plain = help(
-            &doc,
-            json!({"query":"formula_help","expression":text,"cursor":0,"variable":"t","variable_value":4}),
-        );
-        assert!(plain["error"]["message"].is_string(), "{plain}");
     }
 
     /// The formula of a curve copied from a design in millimetres

@@ -39,6 +39,12 @@ import time
 # The browsing profile fresh in each run, its marker kept between the two
 # sessions (tools/ui_web_profile.py, mitcad#2876).
 import ui_web_profile
+# The run's files on the test's own host, the logs copied to the output
+# folder (tools/ui_web_work.py, mitcad#7595).
+import ui_web_work
+# Not the user's session logs and libraries (tools/ui_own_folders.py,
+# mitcad#7812).
+from ui_own_folders import own_folders
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>WebGL</title></head>
@@ -262,6 +268,7 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
         environment["PATH"] = qt_bin + os.pathsep + environment.get("PATH", "")
     for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
         environment["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
+    own_folders(environment, temporary, directory)
     environment.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en",
                        MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
                        MITCAD_WEB_DOWNLOADS_DIR=str(directory / "downloads"),
@@ -301,17 +308,17 @@ def run_session(app, directory, session, port, qt_bin=None, component=None):
     return log_path, failed
 
 
-def run(app, directory, qt_bin=None, component=None):
-    directory = Path(directory).resolve()
+def run_in(app, directory, output, qt_bin, component):
+    """Both sessions with their files, the shared profile among them, in
+    `directory`; the logs are copied to `output`."""
     prepare(directory)
-    (directory / "server.log").unlink(missing_ok=True)
     server = start_server(directory)
     failure = None
     try:
         for session in SESSIONS:
             log_path, failed = run_session(app, directory, session, server.server_address[1], qt_bin, component)
             if failed:
-                failure = (session, log_path)
+                failure = (session, output / log_path.name)
                 break
     finally:
         server.shutdown()
@@ -325,6 +332,13 @@ def run(app, directory, qt_bin=None, component=None):
                                % (session, error, log_path))
         raise RuntimeError("Component from Web WebGL workflow failed in session %d: %s" % (session, log_path))
     verify(directory)
+
+
+def run(app, directory, qt_bin=None, component=None):
+    output = Path(directory).resolve()
+    logs = ["server.log", "profile/cef.log"] + ["webgl-%d.log" % session for session in SESSIONS]
+    with ui_web_work.work_folder(output, logs) as work:
+        run_in(app, work, output, qt_bin, component)
     print("PASS: Component from Web: a page's WebGL context made, a triangle drawn and read back; after the GPU's "
           "failure the next start in software only; the feedback diagnostics carry the browser")
 

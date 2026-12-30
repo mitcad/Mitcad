@@ -6,11 +6,10 @@
 # check-all sources: tools/ui-scripts/start-page-resize.mitcad-ui
 # The window resized while the Start page shows (mitcad#6376, GitHub
 # mitcad/Mitcad#1890) through the real UI, the shared input script
-# tools/ui-scripts/start-page-resize.mitcad-ui (also run by
-# tools/ui-windows-start-page-resize-test.ps1), in the Floating and the
-# Docked layout: none of the view's controls (the orientation cube's Home,
-# Pan and Zoom buttons) comes above the page while the window is resized,
-# maximized and restored, and after New Design they show and work.
+# tools/ui-scripts/start-page-resize.mitcad-ui, in the Floating and the Docked
+# layout: none of the view's controls (the orientation cube's Home, Pan and
+# Zoom buttons) comes above the page while the window is resized, maximized and
+# restored, and after New Design they show and work.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-resize-test.sh

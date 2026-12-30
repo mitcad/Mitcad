@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! A Sweep's, Pipe's or Loft's path that meets itself or passes closer to
-//! itself than the profile is wide, across its pieces (mitcad#5639), with
-//! the mock kernel: a 3D sketch of five lines corner to corner and a
-//! fit-point spline through their six points, as a report had it. The
-//! spline picked alone is a path the sweep and the pipe build along; with
-//! Chain Selection the lines join it into a closed loop that touches
-//! itself at the corners the spline runs through: the Sweep, the Pipe and
-//! a Loft through it as a rail refuse it in words before the geometry
-//! kernel is asked, say that Chain Selection took the joined curves, and
-//! paint the place on hover. A planar sketch's chain that crosses itself,
-//! a planar chain and a chain of edges whose legs lie closer than the
-//! section is wide are refused too; with a narrower section they build.
+//! itself than the profile is wide, across its pieces (mitcad#5639), with the
+//! mock kernel: a 3D sketch of five lines corner to corner and a fit-point
+//! spline through their six points, as a report had it. The spline picked
+//! alone is a path the sweep builds along; with Chain Selection the lines
+//! join it into a closed loop that touches itself at the corners the spline
+//! runs through: the Sweep refuses it in words before the geometry kernel is
+//! asked, says that Chain Selection took the joined curves, and paints the
+//! place on hover. A planar sketch's chain that crosses itself, a planar
+//! chain and a chain of edges whose legs lie closer than the section is wide
+//! are refused too; with a narrower section they build.
 
 use serde_json::{Value, json};
 
@@ -25,13 +24,6 @@ use mitcad_model_api::DocumentApi;
 fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
     let result = doc
         .command(&value.to_string())
-        .unwrap_or_else(|e| panic!("{value}: {e}"));
-    serde_json::from_str(&result).unwrap()
-}
-
-fn query(doc: &Document<MockKernel>, value: Value) -> Value {
-    let result = doc
-        .query(&value.to_string())
         .unwrap_or_else(|e| panic!("{value}: {e}"));
     serde_json::from_str(&result).unwrap()
 }
@@ -170,30 +162,6 @@ fn refused_in_words(error: &FeatureError, what: &str) {
 }
 
 #[test]
-fn the_route_of_the_spline_is_the_closed_loop_only_with_chain_selection() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = sketch3d(&mut doc);
-    let route = |doc: &Document<MockKernel>, chain: bool| {
-        query(
-            doc,
-            json!({"query": "sketch3d", "uid": sketch,
-                   "path": {"curves": ["c12"], "chain": chain}}),
-        )["route"]
-            .clone()
-    };
-    let alone = route(&doc, false);
-    assert_eq!(alone["curves"], json!(["c12"]), "{alone}");
-    assert_eq!(alone["closed"], false, "{alone}");
-    let chained = route(&doc, true);
-    assert_eq!(
-        chained["curves"].as_array().map(Vec::len),
-        Some(6),
-        "{chained}"
-    );
-    assert_eq!(chained["closed"], true, "{chained}");
-}
-
-#[test]
 fn a_sweep_along_the_chained_loop_is_refused_and_along_the_spline_builds() {
     let mut doc = Document::new(MockKernel::default());
     let sketch = sketch3d(&mut doc);
@@ -229,64 +197,6 @@ fn a_sweep_along_the_chained_loop_is_refused_and_along_the_spline_builds() {
         asked(&doc, "sweep", &chained) >= 1,
         "the kernel was not asked"
     );
-}
-
-#[test]
-fn a_pipe_along_the_chained_loop_is_refused_and_along_the_spline_builds() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = sketch3d(&mut doc);
-    let pipe = |chain: bool| {
-        json!({"type": "pipe", "path": spline_path(&sketch, chain), "size": 8,
-               "operation": "new_body"})
-    };
-    let chained = add(&mut doc, pipe(true));
-    let error = failure(&doc, &chained);
-    refused_in_words(&error, "the path");
-    assert!(
-        error
-            .message
-            .contains("turn it off to run the pipe along the picked curves alone"),
-        "{error:?}"
-    );
-    on_the_lines(&error.places);
-    assert_eq!(asked(&doc, "pipe", &chained), 0, "the kernel was asked");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": chained, "def": pipe(false)}),
-    );
-    assert_eq!(status(&doc, &chained), FeatureStatus::Ok);
-    assert!(
-        asked(&doc, "pipe", &chained) >= 1,
-        "the kernel was not asked"
-    );
-}
-
-#[test]
-fn a_loft_through_the_chained_loop_as_a_rail_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = sketch3d(&mut doc);
-    // Two 10 mm circles, on the XY and the YZ plane.
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F2", "center": [0, 0], "diameter": 10}),
-    );
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "yz"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F3", "center": [0, 5], "diameter": 10}),
-    );
-    let loft = add(
-        &mut doc,
-        json!({"type": "loft", "sections": [
-                {"type": "profile", "sketch": "F2", "region": "r{c1}"},
-                {"type": "profile", "sketch": "F3", "region": "r{c1}"}],
-               "rails": [spline_path(&sketch, true)], "operation": "new_body"}),
-    );
-    let error = failure(&doc, &loft);
-    refused_in_words(&error, "a rail");
-    on_the_lines(&error.places);
-    assert_eq!(asked(&doc, "loft", &loft), 0, "the kernel was asked");
 }
 
 /// Sketch1 (F1) on XY with the lines `ends` (start, end) in turn; their

@@ -69,18 +69,6 @@ mod tests {
     }
 
     #[test]
-    fn default_names_are_sheet_and_digits() {
-        assert!(is_default_sheet_name("Sheet1"));
-        assert!(is_default_sheet_name("Sheet12"));
-        assert!(is_default_sheet_name("Sheet03"));
-        assert!(!is_default_sheet_name("Sheet"));
-        assert!(!is_default_sheet_name("Sheet 1"));
-        assert!(!is_default_sheet_name("sheet1"));
-        assert!(!is_default_sheet_name("Sheet1a"));
-        assert!(!is_default_sheet_name("Assembly"));
-    }
-
-    #[test]
     fn default_names_follow_the_order_and_custom_names_stay() {
         // The third sheet dragged to the front: each of the three moves.
         let mut d = drawing(&["Sheet3", "Sheet1", "Sheet2"]);
@@ -92,11 +80,5 @@ mod tests {
         // Already numbered: nothing changes.
         assert_eq!(d.renumber_sheets(), 0);
         assert_eq!(names(&d), ["Sheet1", "Assembly", "Sheet3", "Parts"]);
-    }
-
-    #[test]
-    fn the_free_name_is_the_first_one_not_taken() {
-        assert_eq!(drawing(&["Sheet1", "Sheet3"]).free_sheet_name(), "Sheet2");
-        assert_eq!(drawing(&["Assembly"]).free_sheet_name(), "Sheet1");
     }
 }

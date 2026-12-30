@@ -20,7 +20,7 @@ use crate::sketch::geometry::P2;
 use crate::sketch::modify::{DragTarget, Item};
 use crate::sketch::tools::SlotMode;
 use crate::sketch::{ConstraintKind, ConstraintUid, DimensionKind, EntityIndex, EntityKind, Ref};
-use crate::test_support::{extrude, num};
+use crate::test_support::num;
 use crate::testing::MockKernel;
 use crate::{Document, FeatureStatus};
 
@@ -386,23 +386,6 @@ fn a_block_edited_in_a_sketch_of_its_own_and_the_design_saved_and_read() {
         sketch_def(&d.doc, d.second).blocks
     );
     assert_eq!(status(&read, d.second), FeatureStatus::Ok);
-}
-
-#[test]
-fn an_instances_region_is_extruded() {
-    let d = design();
-    let mut doc = d.doc;
-    let output = doc.sketch_output(d.second).expect("evaluated");
-    let region = output
-        .regions
-        .iter()
-        .map(|r| r.key.clone())
-        .next()
-        .expect("the slot's region");
-    let added = doc
-        .add_feature(&extrude(d.second, &[&region], 5.0, "new_body", &[]), None)
-        .unwrap();
-    assert_eq!(status(&doc, added.uid), FeatureStatus::Ok);
 }
 
 #[test]

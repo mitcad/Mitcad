@@ -2,7 +2,8 @@
 # Crash reports in the build VM: with MITCAD_TEST_CRASH=app and model-worker
 # the report's stack starts at the crashing function, named from the PDB file
 # (mitcad#76); with MITCAD_TEST_CRASH=app-exception the report's message names
-# the exception's type and message (mitcad#773).
+# the exception's type and message (mitcad#773); a crash inside the geometry
+# kernel is the feature's error and not MitCad's end (mitcad#1422).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-crash-reports-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -52,5 +53,17 @@ if (-not $report) {
     Pass "app-exception: the report names the exception ($message)"
   } else { Fail "app-exception: the report's message is '$message', not the exception's type and message" }
 }
+
+# A crash inside the geometry kernel (mitcad#1422): the kernel's handlers
+# take it before the application's crash handler ends the process, so the
+# fillet fails with it and the application goes on.
+$crashes = Join-Path $Out 'crashes-kernel'
+$settings = Join-Path $Out 'settings-kernel'
+Remove-Item -Recurse -Force $crashes, $settings -ErrorAction SilentlyContinue
+$log = Invoke-Mitcad 'kernel-crash' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $PSScriptRoot 'cli\tests\v1_boss.mitcad')) @{
+  'MITCAD_TEST_OCCT_CRASH' = 'fillet'; 'MITCAD_CRASH_DIR' = $crashes
+  'MITCAD_SETTINGS_DIR' = $settings
+  'MITCAD_TEST_INPUT' = (Join-Path $PSScriptRoot 'ui-scripts\kernel-crash.mitcad-ui') }
+Expect-Log $log 'TestDriver: done' 'kernel: the crashing fillet is an error, the application goes on'
 
 Finish-Shots 'UI Windows crash reports test'

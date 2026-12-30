@@ -6,14 +6,13 @@
 # New Design and Ctrl+N on the Start page after several returns to it in a
 # project session (mitcad#5067, MitCad Cloud report 1947: the page stayed
 # and nothing could be seen), through the real UI, by the shared driver
-# script tools/ui-scripts/start-page-new-design.mitcad-ui (the Windows
-# counterpart is tools/ui-windows-start-page-new-design-test.ps1). A Local
-# project of the projects folder with Design1 and Design2; Design1 opens at
-# the start. In the Floating layout, then in the Docked one: Design2 opened
-# in a tab of its own, four returns to the page with Home each left by a
-# recent design's card, then New Design on the page and Ctrl+N there: each
-# leaves the page and shows the proposed name Design3 in an editor in sight
-# in the Projects panel; Esc makes nothing, a typed name makes Bracket.
+# script tools/ui-scripts/start-page-new-design.mitcad-ui. A Local project of
+# the projects folder with Design1 and Design2; Design1 opens at the start. In
+# the Floating layout, then in the Docked one: Design2 opened in a tab of its
+# own, four returns to the page with Home each left by a recent design's card,
+# then New Design on the page and Ctrl+N there: each leaves the page and shows
+# the proposed name Design3 in an editor in sight in the Projects panel; Esc
+# makes nothing, a typed name makes Bracket.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).

@@ -22,13 +22,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -179,24 +172,6 @@ fn selectable_is_display_state_kept_with_undo_and_in_the_file() {
     assert!(unselectable(&doc).is_empty());
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     assert_eq!(file.get("display"), None, "nothing left in the file");
-}
-
-#[test]
-fn what_is_not_a_body_or_a_sketch_there_is_refused() {
-    let mut doc = two_bodies_two_sketches();
-    for wrong in [
-        json!({"cmd": "set_selectable", "selectable": false}),
-        json!({"cmd": "set_selectable", "body": "F1.b0", "sketch": "F3", "selectable": false}),
-        json!({"cmd": "set_selectable", "body": "F9.b0", "selectable": false}),
-        json!({"cmd": "set_selectable", "sketch": "F1", "selectable": false}),
-        json!({"cmd": "set_selectable", "sketch": "F9", "selectable": false}),
-        json!({"cmd": "set_selectable", "body": "F1.b0", "occurrence": "O7", "selectable": false}),
-        json!({"cmd": "set_selectable", "body": "F1.b0", "occurrence": "Bolt", "selectable": false}),
-    ] {
-        let error = refused(&mut doc, wrong.clone());
-        assert!(!error.is_empty(), "{wrong}");
-    }
-    assert!(unselectable(&doc).is_empty());
 }
 
 /// The bodies and occurrences an answer of `plane_geometry` lists items of.

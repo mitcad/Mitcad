@@ -1172,8 +1172,13 @@ stock, the fixtures and the keep-out zones along the toolpath
   material over a node is a vertical column there. A part as wide as the
   cutter or wider (the shank, a nut, a holder) comes over any place
   before the cutter does, so the material the move itself cuts away is
-  still there for it. The flutes may be in the stock at a feed; at a
-  rapid they cut it when the simulation takes more than 0.001 mm off it.
+  still there for it. Arcs are cut out of it in chords a quarter of the
+  map's step off at most, and 0.005 mm where the operation's shank goes
+  below the top of the stock (`ARC_CLOSE`): farther off they leave a skin in
+  a round hole that a shank as wide as the cutter would be said to hit.
+  The check asks for a Cancel every 64 moves. The flutes may be in the
+  stock at a feed; at a rapid they cut it when the simulation takes more
+  than 0.001 mm off it.
   Conservatively (`StockModel::BeforeCut`, an option) the stock is taken
   as it is before the cut: the flutes may be in it at a feed, never at a
   rapid, except straight up (through the column the tool fills) or back
@@ -1337,14 +1342,13 @@ it); the step down must fit the flutes and the depth the stick-out.
   side) away, and the tip may not stand in material. Level outlines are
   checked as before. The panel's arrow of a sloped chain stands at its
   height halfway along its longest segment. Tests:
-  `core/cam/src/ops/chamfer_slope_tests.rs` (a rebuilt ramp: the tip
-  along the slope, the width the cone sweeps in the path and in the stock
-  simulation, the ramp as its own chamfer and the run-out past its end,
-  a wall, a rib, a block past the end and a floor refused, the steep
-  refusals, level and sloped edges together, the JSON),
-  `core/model-tests/cam/src/chamfer_2d_tests.rs` (a sloped chain through
-  the API on the mock kernel; the part above a sinking edge refused;
-  Contour still refusing it).
+  `core/cam/src/ops/chamfer_slope_tests.rs` (a rebuilt ramp: the tip along
+  the slope, the width the cone sweeps in the stock simulation, the ramp as
+  its own chamfer, a wall, a rib, a block past the end and a floor refused,
+  the steep
+  refusals, level and sloped edges together),
+  `core/model-tests/cam/src/chamfer_2d_tests.rs` (a sloped chain through the
+  API on the mock kernel; Contour still refusing it).
 - **Pocket (offset):** loops at equal offsets from the walls and
   islands, from the middle outwards, each cutting at most the stepover;
   the last loop is the wall's. A pocket that falls into parts (a waist
@@ -1694,6 +1698,11 @@ section's field opens it. A heading shows while any row of its section
 shows. Only the order and folding changed: the same fields, values and
 defaults.
 
+**Tabs:** the panels of the milling operations, New Setup, New Pattern and
+Router Edge show these sections on tabs (`cam/CamPanelTabs.cpp` says which
+input is on which; `CommandDef::tabs`; app/COMMANDS-3.md, "Tabs of the CAM
+panels"). A new input's section puts it on a tab. Turning panels have none.
+
 **The tool in the operation tree (2026-12-12):** under each operation in
 the browser a row with its tool, `T3 6 mm flat end mill` (from
 `cam_setups`' operation `tool_name`), so the tools are seen without
@@ -1848,10 +1857,14 @@ left out: nearest). The moves between holes are checked as before (B1).
 shank, the holder and the spindle against the stock as cut (S5-2), and so
 Post Process's gate, counts the holder (or the spindle nose) coming
 within **1 mm** of the stock as a problem: "Pocket 1: the collet nut comes
-within 1 mm of the stock." The shank is held to a touch only, as before:
-it is drawn as wide as the cutter, so a clearance flags every cut near the
-flutes' full length. Engine `CollisionOptions.shank_clearance` /
-`holder_clearance` (mm; 0 by default). Fixed for now, not per tool.
+within 1 mm of the stock." The shank gets no clearance: it is drawn as wide
+as the cutter, so one flags every cut near the flutes' full length. It may
+rub: up to **0.02 mm** into the side of the
+stock is not said (`SHANK_RUB`), as a shank as wide as the cutter follows it
+down a deep wall and arcs leave one level that much wider than another at
+the most. That goes for the stock alone; a clamp is no wall the cutter has
+just made. Engine `CollisionOptions.shank_clearance` / `holder_clearance` /
+`shank_rub` (mm; 0 by default). Fixed for now, not per tool.
 
 **Same Thread (idea C6, 2026-12-14).** Drill's Selection Mode has **Same
 Thread**: every hole tapped like a picked hole (the thread the design has on
@@ -2189,12 +2202,19 @@ operations (now with the 3D ones), Router Edge apart.
   clean-up): `plunge` (straight down, a center-cutting end mill), `ramp`
   (down along the cut, back and forth, no steeper than `angle` degrees;
   the legs at most half the length the angle needs, as many as the depth
-  takes) or `helix` (round a circle of the tool center's `radius` beside
-  the cut's start, tangent to it, at most `angle` degrees, then once round
-  at the depth). A helix that does not fit (it would cut a wall, an
-  island or the part) falls back to the ramp, a ramp with less than the
-  tool's radius to run along to the plunge. The tool comes down to the
-  level above in a straight line first (that is air), at the plunge feed.
+  takes, but at least the tool's radius long: a shallow level is ramped
+  at less than `angle`) or `helix` (round a circle of the tool center's
+  `radius` beside the cut's start, tangent to it, at most `angle`
+  degrees, then once round at the depth). A helix that does not fit (it
+  would cut a wall, an island or the part) falls back to the ramp, a ramp
+  along a cut shorter than the tool's radius to the plunge. The
+  operation's notes say so (Contour, Pocket, Rest Machining, 3D Roughing,
+  3D Adaptive Clearing, V-Carve Clearance, and Adaptive Clearing with a
+  ramp; its helix has a note of its own), each such place painted in the
+  view (`plunged`); not where the middle of the tool meets no material
+  (beside the stock, or where this or an earlier cut it follows went as
+  deep). The tool comes down to the level above in a straight line first
+  (that is air), at the plunge feed.
 - **Ramp Feed per Minute** (the operation's `cutting.ramp_feed`, the
   engine's `Cutting.ramp_feed`): the feed of a ramp's legs and a helix's
   turns going down into the material; a plunge, and the straight way down
@@ -2515,12 +2535,22 @@ Machining, and a stepover an older design saved with them is not used.
   (`ops::engagement`); the whole path is measured again at the end and
   made again with a smaller step (0.7 times; a pocket up to seven times,
   a facing up to three) where a stretch is still over the limit; a
-  pocket that cannot be kept within it is refused in words. Pockets too
-  large to measure finely (above six million cells, about 184 mm square
-  with a 6 mm tool) are planned by the
-  step alone and not measured, which the operation's notes say
-  (`too_large_to_measure`). A stretch of the measure never spans a
-  lift: the end of one cut and the start of the next after the tool went
+  pocket that cannot be kept within it is refused in words. The grid has at
+  most six million cells (about 97 mm square with a 3.175 mm tool, 184 mm
+  with a 6 mm one). A larger pocket, 2D or a level of 3D Roughing, is planned
+  and measured in larger cells, as many as there may be, as long as they are
+  no larger than a twentieth of the tool's radius and a sixth of the cut's
+  depth at the load set (`measure_cells`; twice as wide a pocket, less with a
+  light load; the facing keeps to the finest cells). One still larger is
+  planned by the step alone and not measured: neither its load, nor where
+  the tool goes straight down, nor what is left. The operation's notes say
+  so, once however many of its levels are such (`too_large_to_measure`,
+  `Told::unmeasured`). Its fronts are ordered as a measured one's
+  (`schedule_unmeasured`), but the tool stays down only on ways over ground
+  cut just as far as the plan had it there, and comes down where it has cut;
+  Both Ways cuts fronts back on such ways, not with a Lift Height. 3D
+  Adaptive Clearing measures in cells of any size (mitcad#7840). A stretch of
+  the measure never spans a lift: the end of one cut and the start of the next after the tool went
   up are measured apart. The opening spiral after a plunge or a ramp is
   measured as the fronts are and made again, growing slower, while it is
   over the limit.
@@ -2539,7 +2569,10 @@ as before. A Smooth one is walked too (after 0.93.0) and posts
 different G-code then; a Straight line one posts as before. Every walked
 pass is written in arcs where they fit (G2/G3 in place of runs of short
 lines), so every Adaptive Clearing operation whose walk is kept posts
-different G-code.
+different G-code. Since mitcad#7840 an area of more than six million of the
+finest cells, 2D or in 3D Roughing, is walked too, or its fronts are cut one
+side after the other: it posts different, mostly shorter, G-code once
+Generate has made its toolpath again. Areas below that post as before.
 
 The Adaptive Clearing operation's further settings (GitHub #1110; each
 left out of the file when unset, so an older design cuts as before):
@@ -2969,7 +3002,9 @@ flat, ball and bull nose end mills.
   - **Loops:** the distance from the outline of the shallow ground is
     marched over the tool's own heights (`slope/field.rs`); loop `k` runs
     `k s` from it. Where loops from two sides meet, the middle gets a loop
-    of its own when it is more than half a spacing from them. From loop to
+    of its own when it is more than half a spacing from them. Where two
+    sides nearly meet, up to a stepover past the overlap or over an edge
+    just too steep, they run on through the strip between. From loop to
     loop the tool swings over within a few spacings, or all the way round
     (`spiral_shallow`).
   - **Overlap:** each kind of pass runs on over the border, three stepovers
@@ -2979,8 +3014,9 @@ flat, ball and bull nose end mills.
     degrees or more from all of them) is no ground: passes go round a
     sharp edge by the overlap only. A step lower than the tool's radius (a
     raised letter) has no wall the levels could cut: the loops go over its
-    edge. Between two edges the tool lies in a groove too narrow for it,
-    and the shallow passes cut as deep as it goes.
+    edge, and where it is steep under the tool a pass at the height of the
+    floor goes along its foot. Between two edges the tool lies in a groove
+    too narrow for it, and the shallow passes cut as deep as it goes.
   - **Level floors** (`floors`) are left to Horizontal finishing unless
     asked for; a floor's height gets a level of its own round the walls.
   - **Order:** walls and shallow areas by their highest points, or one
@@ -2988,11 +3024,22 @@ flat, ball and bull nose end mills.
     it, so walls far apart are cut one after another and close ones side
     by side (`by_depth`: all level by level).
   - **Links:** arcs of a tenth of the diameter lead in and out. A loop
-    round a wall steps down along the wall to the loop below. The tool
+    round a wall steps down along the wall to the loop below, or goes down
+    all the way round (`spiral_steep`). Beside a wall steeper than some 80
+    degrees it may go into the wall by 0.02 mm (twice the tolerance, as the
+    loops themselves are drawn within it): it would jump to the wall's top
+    and off again from one point to the next (`Ground::rest_by_wall`). The tool
     stays down to the next pass where the way over ground already cut is
     short. Open passes are cut one way, going back 0.5 mm over the pass
     just cut when that is quicker than lifting, or both ways. A way down
     steeper than 45 degrees runs at the plunge feed.
+  - **Arcs** (`slope/arcs.rs`): when the path is whole, one arc (G2, G3, a
+    helix going down) stands for three or more lines at one feed no faster
+    than the cutting feed. It is at most half a turn, of a radius up to
+    1000 mm, passes within 0.005 mm of all their ends in the plane and in
+    height, and bulges past none of them by more than 0.01 mm. Every 0.1 mm
+    along it the tool must be off the part (within the tolerance, as for the
+    lines) and off the faces to avoid; else the lines stay.
   - **Low lifts** (`slope/been.rs`): from cut to cut farther away the tool
     goes up to 2 mm over the part and over what may still stand, and
     across at a feed (the No-Engagement Feedrate, else the machine's
@@ -3005,7 +3052,7 @@ flat, ball and bull nose end mills.
     goes at the retract height too: the map says nothing of a clamp that
     stands in that strip.
   - **Cancel and limits:** the planning asks for a Cancel at every row,
-    loop and level, in the threads `spread` starts too. More than 20,000
+    loop, level and arc, in the threads `spread` starts too. More than 20,000
     levels, more than 25 loops from one node of the grid to the next, and
     loops through more than 40 million of its cells (about 2 GB) are
     refused in words.
@@ -3096,8 +3143,18 @@ those not typed over; an operation being edited keeps its own.
   the passes uneven. The test `the_even_line_costs_no_time` holds its machine
   time against the passes before and against the walk by the load alone.
   A 3D Adaptive Clearing posts different G-code once Generate has made its
-  toolpath again; 2D Adaptive Clearing, 3D Roughing without the fine stepdown
-  and every other operation post as before.
+  toolpath again; 2D Adaptive Clearing and every other operation post as
+  before.
+- **Straight along walls** (`close_clear` in `ops/adaptive.rs`,
+  `Edges::way_clear` in `ops/path.rs`; mitcad#8080): a 3D level's tool center
+  may go up to a hair off the edge of its area, nearer than the places a step
+  was looked at were apart. Those places kept half their distance off the
+  wall, so a pass beside one turned off it and back again and again. The
+  distance from the whole step to the wall's lines and arcs is now measured
+  exactly. 3D Roughing with Adaptive Clearing, with or without the fine
+  stepdown, posts different G-code once Generate has made its toolpath
+  again; 2D Adaptive Clearing keeps its tool's radius off the walls, more
+  than the places are apart, and posts as before.
 - **What is left** is known from the path itself (`Rest`, as Adaptive
   Clearing's Rest Machining). No thicker than the load, it is taken in one
   lap along the wall (`wall_laps`), else cleared adaptively. A lap is
@@ -3803,10 +3860,8 @@ Code: `core/cam/src/my_post/mill.rs` (`MillTemplate::first_retract_disabled`,
 (`a_disabled_first_move_up_keeps_the_first_tool_s_clearance_to_its_entry`:
 the reporter's metric start line by line, the two `G0 Z15` of before
 gone, later changes, inches, no length offset, each setting alone;
-`the_first_move_up_choices_are_kept_and_refused_when_they_do_not_hold_together`;
-`no_built_in_dialect_keeps_a_length_offset_height`) and
-`core/model-tests/cam/src/my_post_4319_tests.rs` (through the JSON api,
-kept in a reopened design). The controller itself was not run: the
+`the_first_move_up_choices_are_kept_and_refused_when_they_do_not_hold_together`).
+The controller itself was not run: the
 order of the lines is checked as text.
 
 **The program last posted.** Post Process keeps the program it wrote to
@@ -3874,8 +3929,8 @@ the stored program, Write Anyway… writing it and advancing the record.
   the LinuxCNC milling post's next tool selected ahead (mitcad#3014,
   `core/cam/tests/sim/linuxcnc_mill_sim.rs`: tools 1, 1 and 2 by the
   controller's changer; tool 1 changed, its offset applied, tool 2
-  selected before the next motion, none after the last change; the same
-  without length offsets, and none with the setting off), and a contour
+  selected before the next motion, none after the last change), and a
+  contour
   with Multiple Finishing Passes (mitcad#3109: three passes 0.5 mm apart
   round a block, Finish Feedrate 300 mm/min, Repeat Finishing Pass and a
   Finishing Overlap; every block accepted, each level cut at the bottom
@@ -4755,10 +4810,10 @@ order on the other order's remap loads another tool.
   no cut into the part). The LinuxCNC dialect (`linuxcnc_tests.rs`): the
   exact program of a reference part (facing, a roughing pass, finishing
   with a corner radius, a thread in two G33 passes, a tool on an offset
-  number of its own) read back move for move, inches with line numbers
-  and a remapped M6, canned cycles asked for and written as moves (a
-  tapping in its one block and what refuses it: `tap_tests.rs`), a
-  tapered thread's K, the refusals, the reading refusing a Fanuc
+  number of its own) read back move for move, inches with line numbers and a
+  remapped M6 (a tapping in its one block and what refuses it:
+  `tap_tests.rs`), a tapered thread's K, the refusals, the reading refusing
+  a Fanuc
   control's codes, and a program whose last operation runs at a constant
   surface speed ending with the spindle stop, G97 and M2 (mitcad#2803).
 - **LinuxCNC's own interpreter** (`core/cam/tests/sim/linuxcnc_lathe_sim.rs`,
@@ -4865,10 +4920,10 @@ lathe's C axis".
   program of a flange (two holes on the face indexed and clamped, a slot
   on the face in polar interpolation, a cross hole on the diameter, a
   wrapped slot in cylindrical interpolation, then a finishing cut) read
-  back; G83 and G87; the program check's refusals; the lathe check; the
-  turned stock's maps and the live cuts simulated.
+  back; G83 and G87; the program check's refusals; the lathe check; the live
+  cuts simulated.
   `core/model-tests/cam/src/live_tests.rs` (the api) and the UI test
-  `tools/ui-cam-mill-turn-test.sh` with its Windows and macOS twins.
+  `tools/ui-cam-mill-turn-test.sh`.
 
 ### The Y axis, the B head and the sub-spindle
 
@@ -4967,14 +5022,12 @@ head and the sub-spindle".
 - **Tests:** `core/cam/src/turning/axes_tests.rs`: the exact Fanuc
   program of a flat at C 30 with the Y axis, an off-center hole on the
   face with Y and a hole on a plane tilted 45 degrees by the B head, read
-  back; G83 with X and Y; the exact program of a pin parted off into the
-  sub-spindle and faced on its back; the program check's refusals; the
+  back; the program check's refusals; the
   lathe check; the turned stock following the part to the sub-spindle;
-  the planes' height maps; the stock cut in 3D (its volumes, the flat's
+  the stock cut in 3D (its volumes, the flat's
   material gone, a closed surface). `core/model-tests/cam/src/axes_tests.rs`
   (the api: a flat, a tilted hole, a wrapped sketch and the hand-over on
-  the mock kernel) and the UI test
-  `tools/ui-cam-mill-turn-axes-test.sh` with its Windows and macOS twins.
+  the mock kernel).
 
 ### Live tools on the sub-spindle
 
@@ -5042,15 +5095,13 @@ lathe check. The API in [reference/manufacturing.md](../core/model-api/src/refer
 - **Tests:** `core/cam/src/turning/sub_live_tests.rs`: the exact Fanuc
   program of a pin parted off into the sub-spindle, its back faced, a
   hole drilled with its C axis indexed and a flat milled with the Y axis,
-  read back; G83; the sub-spindle's own stop code in the check; the codes'
+  read back; the codes'
   and data's refusals; the lathe check of its travel, speeds and chuck
-  and of the turret's travel where it holds the part; its maps and the
-  stock in 3D. `core/model-tests/cam/src/sub_live_tests.rs` (the api: a
+  and of the turret's travel where it holds the part; the stock in 3D.
+  `core/model-tests/cam/src/sub_live_tests.rs` (the api: a
   hole and a flat on the sub-spindle, the program, the toolpaths, the
-  simulation, the travel's finding, the data kept with the machine) and
-  the UI test `tools/ui-cam-mill-turn-sub-test.sh` with its Windows and
-  macOS twins (`app.ui-windows-cam-mill-turn-sub`,
-  `app.ui-macos-cam-mill-turn-sub`).
+  simulation) and
+  the UI test `tools/ui-cam-mill-turn-sub-test.sh`.
 
 ### The sub-spindle's body, its moving zones and a Z-only control
 
@@ -5109,7 +5160,7 @@ body, its moving zones and a Z-only control".
 - **Tests:** `core/cam/src/turning/sub_body_tests.rs`,
   `core/model-tests/cam/src/sub_body_tests.rs`,
   `app/tests/cam_sub_order.cpp` and the UI test
-  `tools/ui-cam-mill-turn-sub-test.sh` with its Windows and macOS twins.
+  `tools/ui-cam-mill-turn-sub-test.sh`.
 - **Done since** (mitcad#2405): a revolved profile of its own, the
   turret's body against its body and zones, and drawing it in *Simulate*
   ([The sub-spindle drawn, the turret's body and the sub-spindle's
@@ -5156,7 +5207,7 @@ drawn in Simulate, the turret's body against it, its own profile".
   hand-over.
 - **Tests:** `core/cam/src/turning/sub_turret_tests.rs`,
   `core/model-tests/cam/src/sub_turret_tests.rs` and the UI test
-  `tools/ui-cam-mill-turn-sub-test.sh` with its Windows and macOS twins.
+  `tools/ui-cam-mill-turn-sub-test.sh`.
 - **Done since** (mitcad#2412): the zones and the turret drawn in
   *Simulate*, the turret's body against the main chuck and the fixed
   zones, a body per station, the zones' Y on a lathe with a Y axis
@@ -5214,7 +5265,7 @@ zones".
   one on the face or the diameter.
 - **Tests:** `core/cam/src/turning/turret_tests.rs`,
   `core/model-tests/cam/src/turret_tests.rs` and the UI test
-  `tools/ui-cam-mill-turn-sub-test.sh` with its Windows and macOS twins.
+  `tools/ui-cam-mill-turn-sub-test.sh`.
 - **Not yet:** the turret's body is a box in X and Z at the tool's Y (no
   depth in Y, not the turret's real shape); *Simulate* draws the zones
   where they are with the C axis at 0: for a live tool at another C the
@@ -5282,9 +5333,9 @@ words. A setup without blocks posts byte-identical.
   the spindle stopped, no limit, where the tool is. A move after a block
   before the units are stated again is refused. The simulation and the
   lathe check do not see the block's moves.
-- **Tests:** `core/cam/src/turning/manual_tests.rs` (the exact Fanuc
-  program with Parting Off last and with an operation after it, line
-  numbers and comments off, LinuxCNC, the sub-spindle, the refusals, the
+- **Tests:** `core/cam/src/turning/manual_tests.rs` (the exact Fanuc program
+  with an operation after the block, LinuxCNC, the sub-spindle, the
+  refusals, the
   read-back across a block), `core/model-tests/cam/src/manual_tests.rs`
   (posted, saved and read back, moved along when its operation is
   deleted, the simulation unchanged, a setup without it as before).
@@ -5648,11 +5699,11 @@ and a sphere's mesh (within 1e-6 mm where it rests on a corner of the
 mesh), a chamfer mill's cone against planes, a block's edge and triangles
 in any position, a raster over a hemisphere leaving the two balls' scallop, a
 waterline round a cylinder at its radius and the tool's, a stepped block
-roughed with its stock to leave; the waterline's Ramp down a cone, a box
-with a draft angle, two bosses that join and a ledge
+roughed with its stock to leave; the waterline's Ramp down a cone, two
+bosses that join and a ledge
 (`waterline/ramp_tests.rs`); the area faces cover seen from above
-(`covered_tests.rs`: overlaps, touching corners, a ring's hole, a bowl
-and its halves, a whole sphere folded over itself) and a bowl's face as
+(`covered_tests.rs`: overlaps, touching corners, a ring's hole, a bowl and
+its halves) and a bowl's face as
 the Boundary in the model (`boundary_faces_5415_tests`).
 
 ## Open questions
@@ -5936,7 +5987,7 @@ V-bit (`cam_operation_auto`'s `vcarve_clearance_tool`). Tests compare the
 walls (the cone's, as deep as the outline is near) and the floors (flat
 at the Flat Depth, nothing deeper, nothing outside, no rapid through the
 stock) in the stock simulation with no, one and two clearance tools, a
-channel only the smaller one fits, an Allowance and Maximum Stepdown
+channel only the smaller one fits and an Allowance
 (`core/cam/src/ops/vcarve_5834_tests.rs`), and run the program of two
 clearance tools and the V-bit through LinuxCNC's `rs274`
 (`core/cam/tests/sim/linuxcnc_vcarve_sim.rs`).

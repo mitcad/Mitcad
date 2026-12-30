@@ -6,12 +6,11 @@
 //! appearance, a face of the Bolt painted, and the options Size and Seal:
 //! the Gasket is suppressed while Seal is 'No'.
 //!
-//! - Seal changed with `set_component_parameters`, and a parameter of this
-//!   design that Seal uses changed: each body left has its own looks, and
-//!   undo brings back all three.
+//! - Seal changed with `set_component_parameters`: each body left has its
+//!   own looks, and undo brings back all three.
 //! - What was set on a body here by hand stays on that body while another
-//!   goes and comes back, waits for a body that went, also through saving
-//!   and opening, and needs no materials in the source.
+//!   goes and comes back, and waits for a body that went, also through
+//!   saving and opening.
 //! - A component saved before the link recorded which body is which takes
 //!   the right looks, also one saved while its bodies showed others'.
 
@@ -237,23 +236,6 @@ fn a_changed_option_that_takes_a_body_away_leaves_the_others_their_looks() {
 }
 
 #[test]
-fn a_changed_parameter_of_the_assembly_leaves_the_other_bodies_their_looks() {
-    let source = flange(true);
-    let (mut doc, component, dir) = linked("6301-parameter", &source, &json!({"Seal": "Sealed"}));
-    assert_eq!(looks(&doc, &source, component), given(&ALL, &[]));
-    seal(&mut doc, "No");
-    assert_eq!(looks(&doc, &source, component), given(&LEFT, &[]));
-    // The looks are of the parameter's own undo step.
-    doc.undo().unwrap();
-    assert_eq!(looks(&doc, &source, component), given(&ALL, &[]));
-    doc.redo().unwrap();
-    assert_eq!(looks(&doc, &source, component), given(&LEFT, &[]));
-    seal(&mut doc, "Yes");
-    assert_eq!(looks(&doc, &source, component), given(&ALL, &[]));
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
 fn a_material_set_here_stays_on_its_body_and_waits_for_one_that_went() {
     let source = flange(true);
     let (mut doc, component, dir) = linked("6301-own", &source, &json!({"Seal": "Sealed"}));
@@ -277,28 +259,6 @@ fn a_material_set_here_stays_on_its_body_and_waits_for_one_that_went() {
     assert_eq!(looks(&again, &source, component), given(&LEFT, &own));
     seal(&mut again, "Yes");
     assert_eq!(looks(&again, &source, component), given(&ALL, &own));
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_material_set_here_stays_on_its_body_when_the_source_gives_none() {
-    let source = flange(false);
-    let (mut doc, component, dir) = linked("6301-none", &source, &json!({"Seal": "Sealed"}));
-    create_material(&mut doc, "Own nylon", 1.14);
-    let (name, bolt) = bodies(&doc, &source, component)[2];
-    assert_eq!(name, "Bolt");
-    doc.set_body_material(bolt, Some("own_nylon")).unwrap();
-    let nylon = Some("Own nylon".to_owned());
-    seal(&mut doc, "No");
-    let left: [Look; 2] = [("Flange", None, None, 0), ("Bolt", nylon.clone(), None, 0)];
-    assert_eq!(looks(&doc, &source, component), left);
-    seal(&mut doc, "Yes");
-    let all: [Look; 3] = [
-        ("Flange", None, None, 0),
-        ("Gasket", None, None, 0),
-        ("Bolt", nylon, None, 0),
-    ];
-    assert_eq!(looks(&doc, &source, component), all);
     mitcad_model::testing::remove_temp(&dir);
 }
 

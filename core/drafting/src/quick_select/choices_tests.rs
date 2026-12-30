@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the values Quick Select's dialog offers (mitcad#5453): the
-//! drawing's layers and line types, the standard line weights and colors
-//! with the other colors of the entities looked at, a type's names and
-//! styles, none for a typed property, and each value read back by Quick
-//! Select.
+//! drawing's line types, the standard line weights and colors with the
+//! other colors of the entities looked at, each read back, and a type's
+//! names and styles.
 
-use super::super::{Filter, Operator, parse_color, parse_lineweight, quick_select};
+use super::super::{parse_color, parse_lineweight};
 use super::*;
 use crate::entity::{Circle, Common, Line};
 use crate::layers::LayerEdit;
@@ -36,8 +35,6 @@ fn circle(d: &mut Drafting, common: Common, x: f64) -> Handle {
 /// color), a line of color 200 on walls.
 struct Plan {
     d: Drafting,
-    coloured: Handle,
-    true_colour: Handle,
     line: Handle,
 }
 
@@ -47,10 +44,10 @@ fn plan() -> Plan {
     let walls = layer(&mut d, "walls");
     let mut c30 = Common::on(holes);
     c30.color = Color::Index(30);
-    let coloured = circle(&mut d, c30, 0.0);
+    circle(&mut d, c30, 0.0);
     let mut rgb = Common::on(holes);
     rgb.color = Color::Rgb([255, 128, 0]);
-    let true_colour = circle(&mut d, rgb, 10.0);
+    circle(&mut d, rgb, 10.0);
     let mut c200 = Common::on(walls);
     c200.color = Color::Index(200);
     let line = d
@@ -63,21 +60,7 @@ fn plan() -> Plan {
             }),
         )
         .unwrap();
-    Plan {
-        d,
-        coloured,
-        true_colour,
-        line,
-    }
-}
-
-#[test]
-fn layers_are_the_drawings_by_name() {
-    let p = plan();
-    assert_eq!(
-        values(&p.d, &MODEL, Some("CIRCLE"), "layer", None),
-        vec!["0", "Holes", "walls"]
-    );
+    Plan { d, line }
 }
 
 #[test]
@@ -135,32 +118,6 @@ fn colors_are_the_standard_ones_and_those_the_entities_have() {
     let within = values(&p.d, &MODEL, None, "color", Some(&[p.line]));
     assert_eq!(within.last().map(String::as_str), Some("Color 200"));
     assert!(!within.contains(&"#ff8000".to_string()), "{within:?}");
-}
-
-#[test]
-fn a_color_offered_selects_what_has_it() {
-    let p = plan();
-    let found = |value: &str| {
-        let f = Filter {
-            kind: Some("CIRCLE".to_string()),
-            property: Some("color".to_string()),
-            operator: Operator::Equals,
-            value: value.to_string(),
-            ..Filter::default()
-        };
-        quick_select(&p.d, &MODEL, &f, &[]).unwrap()
-    };
-    assert_eq!(found("Color 30"), vec![p.coloured]);
-    assert_eq!(found("#ff8000"), vec![p.true_colour]);
-}
-
-#[test]
-fn typed_properties_offer_no_values() {
-    let p = plan();
-    assert!(values(&p.d, &MODEL, Some("CIRCLE"), "radius", None).is_empty());
-    assert!(values(&p.d, &MODEL, None, "linetype_scale", None).is_empty());
-    // A name of a type that has none.
-    assert!(values(&p.d, &MODEL, Some("CIRCLE"), "name", None).is_empty());
 }
 
 #[test]

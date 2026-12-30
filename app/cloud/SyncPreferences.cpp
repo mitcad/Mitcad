@@ -564,6 +564,8 @@ SyncPreferencesBox::NotTurnedOn SyncPreferencesBox::askNotTurnedOn() {
   return box.clickedButton() == off ? NotTurnedOn::LeaveOff : NotTurnedOn::Cancel;
 }
 
+void SyncPreferencesBox::leaveOff() { m_on->setChecked(false); }
+
 void SyncPreferencesBox::turnOnSync() {
   // Not from inside the question; the button is off without a name.
   QTimer::singleShot(0, this, [this] { m_turnOn->click(); });

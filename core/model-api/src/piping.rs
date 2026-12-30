@@ -12,15 +12,16 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use mitcad_model::features::{GeomRef, ValueInput};
-use mitcad_model::ids::ComponentUid;
-use mitcad_model::internal::joints::frame_parts;
+use mitcad_model::ids::{ComponentUid, OccurrenceUid};
+use mitcad_model::internal::joints::{find_path_from, frame_parts};
 use mitcad_model::kernel::Kernel;
+use mitcad_model::pipe_fit::FitNote;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, EndPick, MountAt, PlacedEnd, PlacedPiping};
 use mitcad_model_build::piping_choice::{PipingChoice, Tile, size_name_of};
 use mitcad_model_build::prelude::*;
 use mitcad_model_build::{
-    PipingEdit, PipingEdited, PipingInput, PipingInsert, PipingPlaced, PipingPlan,
+    PipingEdit, PipingEdited, PipingInput, PipingInsert, PipingPlaced, PipingPlan, piping_cells,
 };
 
 /// The `build_piping_choices` query: `build_piping`'s fields, or with
@@ -35,8 +36,10 @@ pub(crate) struct ChoicesQuery {
     depth: Option<ValueInput>,
     length: Option<ValueInput>,
     to: Option<MountAt>,
+    allowed_angle: Option<ValueInput>,
     flange_set: bool,
     weld_seam: bool,
+    modeled_threads: Option<bool>,
 }
 
 /// A frame as the queries give it.
@@ -59,13 +62,16 @@ fn tiles<T: Copy>(tiles: &[Tile<T>], name: fn(T) -> &'static str) -> Vec<Value> 
         .collect()
 }
 
-/// A pipe end of the design.
+/// A pipe end of the design, where it is shown; `above`: the active
+/// component's own path from the root ([`Document::host_path`]).
 fn end_json<K: Kernel>(
     doc: &Document<K>,
     end: &PlacedEnd,
     placed: Option<&PlacedPiping>,
-    host: &Transform,
+    above: &[OccurrenceUid],
 ) -> Value {
+    let seen = [above, end.path.as_slice()].concat();
+    let at = doc.path_transform(&seen).after(&end.local);
     let mut value = json!({
         "occurrence": path_text(&end.path),
         "path_name": doc.assembly().path_name(&end.path),
@@ -74,7 +80,7 @@ fn end_json<K: Kernel>(
         "feature": end.feature,
         "free": end.free,
         "size": size_name_of(&end.spec),
-        "at": frame_json(&host.after(&end.at)),
+        "at": frame_json(&at),
     });
     if let Some(port) = &end.spec.port {
         value["joint"] = json!(port.joint.as_str());
@@ -89,6 +95,14 @@ fn end_json<K: Kernel>(
         value["material"] = json!(placed.material);
     }
     value
+}
+
+/// The notes on a joint that are warnings: a placement's answer has no other.
+fn note_warnings(notes: &[FitNote]) -> impl Iterator<Item = &str> {
+    notes
+        .iter()
+        .filter(|note| note.warns())
+        .map(|note| note.text())
 }
 
 /// The chosen component as `mount_preview` and `insert_component` take it.
@@ -117,13 +131,26 @@ fn insert_json(insert: &PipingInsert) -> Value {
         }
         value["mount"] = json!({"frame": mount.frame, "at": place, "rotate": mount.rotate,
                                 "offset": mount.offset, "gap": mount.gap});
+        if let Some(aim) = &mount.aim {
+            value["mount"]["aim"] = json!({"occurrence": aim.occurrence, "geometry": aim.geometry,
+                                           "limit": aim.limit});
+        }
     }
     value
 }
 
 /// What the choices come to.
 fn plan_json<K: Kernel>(doc: &Document<K>, plan: &PipingPlan) -> Value {
-    let host = doc.host_world();
+    // Where the target is shown (mitcad#7891): `plan.at` is in the active
+    // component's own coordinates.
+    let on = match &plan.target {
+        Some(EndPick::End(end)) => Some(end.path.clone()),
+        _ => plan.place.as_ref().and_then(|at| {
+            let a = doc.assembly();
+            find_path_from(a, a.active, &at.occurrence)
+        }),
+    };
+    let host = doc.host_world_on(&on.unwrap_or_default());
     let chosen = &plan.chosen;
     let components: Vec<Value> = chosen
         .components
@@ -151,12 +178,19 @@ fn plan_json<K: Kernel>(doc: &Document<K>, plan: &PipingPlan) -> Value {
         "choice": chosen.choice,
         "moved": chosen.moved,
         "problem": plan.problem,
-        "notes": chosen.notes.iter().map(|note| note.text()).collect::<Vec<_>>(),
+        "notes": chosen.notes.iter()
+            .map(|note| json!({"level": if note.warns() { "warning" } else { "info" },
+                               "message": note.text()}))
+            .collect::<Vec<_>>(),
         // `base`: where 0 is, from the target's x axis about its z.
         "rotate": {"value": plan.rotate, "base": plan.base, "step": plan.steps.0,
                    "fine": plan.steps.1},
         "depth": null,
         "length": null,
+        "allowed_angle": plan.allowed.map(|(value, default)| {
+            json!({"value": value, "default": default})
+        }),
+        "modeled_threads": plan.modeled_threads,
         "picked": null,
         "target": null,
         "at": plan.at.as_ref().map(|at| frame_json(&host.after(at))),
@@ -179,12 +213,18 @@ fn plan_json<K: Kernel>(doc: &Document<K>, plan: &PipingPlan) -> Value {
                 "value": plan.length, "run": plan.run.is_some(),
                 // From where along the target's z the pipe's length counts.
                 "from": plan.off});
+            // One laid straight to an end aside: how far aside, and the
+            // angles in its two joints.
+            if let Some(aslant) = plan.run.as_ref().and_then(|run| run.aslant) {
+                value["length"]["aside"] = json!(aslant.aside);
+                value["length"]["angles"] = json!(aslant.angles);
+            }
         }
     }
     match &plan.target {
         Some(EndPick::End(end)) => {
             let placed = doc.end_piping(end);
-            value["target"] = end_json(doc, end, placed.as_ref(), &host);
+            value["target"] = end_json(doc, end, placed.as_ref(), &doc.host_path());
             value["target"]["kind"] = json!("end");
         }
         Some(EndPick::Round {
@@ -207,6 +247,7 @@ pub(crate) trait PipingApi<K: Kernel> {
     fn piping_choices_json(&self, query: ChoicesQuery) -> Result<Value, ApiError>;
     fn piping_ends_json(&self) -> Value;
     fn piping_part_json(&self, occurrence: &str) -> Result<Value, ApiError>;
+    fn piping_cells_json(&self) -> Value;
     fn piping_placed_json(&self, made: &PipingPlaced) -> Value;
     fn piping_edited_json(&self, edited: &PipingEdited) -> Value;
 }
@@ -230,6 +271,8 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
                     depth: query.depth,
                     length: query.length,
                     to: query.to,
+                    allowed_angle: query.allowed_angle,
+                    modeled_threads: query.modeled_threads,
                 })?
             }
             None => self.plan_piping(&PipingInput {
@@ -239,8 +282,10 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
                 depth: query.depth,
                 length: query.length,
                 to: query.to,
+                allowed_angle: query.allowed_angle,
                 flange_set: query.flange_set,
                 weld_seam: query.weld_seam,
+                modeled_threads: query.modeled_threads.unwrap_or(false),
             })?,
         };
         Ok(plan_json(self, &plan))
@@ -248,7 +293,7 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
 
     /// The `build_piping_ends` query.
     fn piping_ends_json(&self) -> Value {
-        let host = self.host_world();
+        let above = self.host_path();
         // By the components on the way to an end: each is read once.
         let mut placed: BTreeMap<Vec<ComponentUid>, Option<PlacedPiping>> = BTreeMap::new();
         let a = self.assembly();
@@ -266,7 +311,7 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
                 let of = placed
                     .entry(way(end))
                     .or_insert_with(|| self.end_piping(end));
-                end_json(self, end, of.as_ref(), &host)
+                end_json(self, end, of.as_ref(), &above)
             })
             .collect();
         json!({"ends": ends})
@@ -296,7 +341,47 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
             "depth": now.depth,
             "length": now.length,
             "to": to,
+            "allowed_angle": now.allowed_angle,
+            "modeled_threads": now.modeled_threads,
         }))
+    }
+
+    /// The `build_piping_cells` query.
+    fn piping_cells_json(&self) -> Value {
+        let a = self.assembly();
+        let cells: Vec<Value> = piping_cells(self)
+            .into_iter()
+            .map(|cell| {
+                // Where it is first seen, from the root.
+                let host = a.occurrence(cell.occurrence).map(|o| o.parent);
+                let path = host.and_then(|host| a.paths_to(host).into_iter().next());
+                let path = path.map(|mut path| {
+                    path.push(cell.occurrence);
+                    path_text(&path)
+                });
+                let fasteners: Vec<Value> = cell
+                    .fasteners
+                    .iter()
+                    .map(|f| {
+                        json!({"component": f.component, "name": a.name(f.component),
+                               "occurrences": f.occurrences, "features": f.features})
+                    })
+                    .collect();
+                json!({
+                    "occurrence": cell.occurrence,
+                    "path": path,
+                    "component": cell.component,
+                    "name": a.name(cell.component),
+                    "head": cell.head,
+                    "joint": cell.joint,
+                    "bound_length": cell.run,
+                    "welds": cell.welds,
+                    "component_features": cell.own,
+                    "fasteners": fasteners,
+                })
+            })
+            .collect();
+        json!({"cells": cells})
     }
 
     /// The `build_piping` command's answer.
@@ -311,10 +396,11 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
             })
             .collect();
         let warnings: Vec<&str> = made
-            .left_out
+            .instead
             .iter()
+            .chain(&made.left_out)
             .map(String::as_str)
-            .chain(made.notes.iter().map(|note| note.text()))
+            .chain(note_warnings(&made.notes))
             .collect();
         json!({
             "component": made.component,
@@ -344,7 +430,7 @@ impl<K: Kernel> PipingApi<K> for Document<K> {
             .map(|(name, why)| format!("{name} no longer fits and stays joined. {why}"))
             .collect();
         warnings.extend(edited.seams.iter().cloned());
-        warnings.extend(edited.notes.iter().map(|note| note.text().to_owned()));
+        warnings.extend(note_warnings(&edited.notes).map(str::to_owned));
         json!({
             "component": edited.component,
             "occurrence": edited.occurrence,

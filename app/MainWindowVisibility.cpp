@@ -17,6 +17,7 @@
 #include "drawings/DrawingSketchEditor.hpp"
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/MenuSort.hpp"
 #include "framework/Ribbon.hpp"
 #include "mcp/LogNames.hpp"
 #include "sketch/Sketch3dController.hpp"
@@ -142,7 +143,7 @@ void MainWindow::logSketchPicks() {
   }
   // Not while the view cannot try the faces (a navigation not ended, such
   // as a fit made at once in a window that is not exposed, Windows session
-  // 0): an empty list then hid the faces for good (app.ui-windows-cell-grid).
+  // 0): an empty list then hid the faces for good.
   // The retry after the navigation's end or the next frame logs them.
   m_sketchPicksDeferred = !m_viewer->pickPointsReady();
   if (m_sketchPicksDeferred) {
@@ -174,6 +175,10 @@ void MainWindow::logSketchPicks() {
 }
 
 QString MainWindow::pickPlaneText() const {
+  // The curve chosen in the 3D Curves menus names itself (mitcad#7918).
+  if (const QString curve = sketchCurveName(); !curve.isEmpty()) {
+    return tr("%1: pick a plane or a planar face for its 3D sketch. Esc cancels.").arg(curve);
+  }
   // The kind chosen names itself (mitcad#1524).
   // A 2D sketch also on a cylindrical or conical face (mitcad#1768).
   return m_sketchSpatial
@@ -533,28 +538,29 @@ void MainWindow::registerViewShowCommands() {
   };
   m_registry->add(nested);
   // Hide/Show of the selection by a key (mitcad#2356, GitHub
-  // mitcad/Mitcad#612): the light bulbs of the bodies, components, sketches
-  // and construction geometry selected in the view or the Browser, one undo
-  // step (BrowserController::toggleItemsVisibility); V in the 3D view, as
-  // Keyboard Shortcuts sets it. The Browser row's Hide/Show and the view's
-  // Hide submenu run the same.
+  // mitcad/Mitcad#612): the light bulbs of the bodies, components, sketches,
+  // construction geometry and joint origins selected in the view or the
+  // Browser, one undo step (BrowserController::toggleItemsVisibility); V in
+  // the 3D view, as Keyboard Shortcuts sets it. The Browser row's Hide/Show
+  // and the view's Hide submenu run the same.
   CommandDef toggle;
   toggle.id = QStringLiteral("view.toggle_visibility");
   toggle.name = tr("Hide/Show");
   toggle.icon = QStringLiteral("eye-off");
-  toggle.tooltip = tr("Hides the selected items, or shows them when the first is hidden");
+  toggle.tooltip = tr("Hides or shows the selected bodies, components, sketches and joint origins");
   toggle.kind = CommandDef::Kind::Action;
   toggle.mode = CommandDef::Mode::Model;
   toggle.shortcut = QKeySequence(Qt::Key_V);
   toggle.keywords = {QStringLiteral("hide"),       QStringLiteral("show"),   QStringLiteral("visibility"),
                      QStringLiteral("light bulb"), QStringLiteral("eye"),    QStringLiteral("toggle"),
-                     QStringLiteral("body"),       QStringLiteral("component")};
+                     QStringLiteral("body"),       QStringLiteral("component"),
+                     QStringLiteral("joint origin")};
   toggle.run = [this] {
     if (m_controller == nullptr) {
       return;
     }
     if (!m_controller->toggleItemsVisibility(m_selection)) {
-      const QString message = tr("Select a body, component, sketch or construction geometry to hide or show it");
+      const QString message = tr("Select a body, component, sketch, construction geometry or joint origin to hide or show it");
       showStatus(message, NoticeLevel::Information);
       qDebug().noquote() << QStringLiteral("Hide/Show: nothing to hide or show in %1 item(s)").arg(m_selection.size());
     }
@@ -728,7 +734,7 @@ void MainWindow::syncViewShowChecks() {
   // menu has them, when they change.
   if (const auto* menu = findChild<QMenu*>(QStringLiteral("viewShowMenu"))) {
     QStringList entries;
-    for (const QAction* entry : menu->actions()) {
+    for (const QAction* entry : configuredMenuActions(menu)) {
       if (entry->isSeparator()) {
         continue; // between the groups of kinds (mitcad#5530)
       }

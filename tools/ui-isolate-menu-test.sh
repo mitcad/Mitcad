@@ -24,7 +24,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-isolate-menu.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-isolate-menu.XXXXXX") || exit 2
 FILE=$WORK/design.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
@@ -107,6 +107,33 @@ ui_start_app --open "$FILE"
 ui_step "fit (F6)"                         ui_key F6
 expect_shown "$ALL" "everything shown"
 ui_expect_log "Browser Root/Component1:2/Bodies/Body2 at" "the browser lists Body2 in Component1:2"
+
+echo "--- Set All to Transparent on the root's row: every body see-through, then as before"
+ui_mark
+ui_step "right-click the root's row"      ui_click_logged "Browser Root" 3
+ui_expect_new "Context menu: " "the root's menu"
+ui_step "Set All to Transparent"          ui_menu_choose "Set All to Transparent"
+ui_expect_new "Set All to Transparent on: design" "checked on the root"
+ui_expect_new "View transparent bodies: F2.b0, F3.b0@O1, F3.b0@O2" "every body drawn see-through"
+ui_step "Escape (clear the selection)"    ui_key Escape
+ui_mark
+ui_step "right-click the root's row"      ui_click_logged "Browser Root" 3
+ui_expect_new "Context menu checked: Set All to Transparent" "checked on the menu opened again"
+ui_step "Set All to Transparent"          ui_menu_choose "Set All to Transparent"
+ui_expect_new "Set All to Transparent off: design" "unchecked"
+ui_expect_new "View transparent bodies: none" "every body as before"
+ui_step "Escape (clear the selection)"    ui_key Escape
+
+echo "--- Hide All and Show All on the root's row"
+ui_mark
+ui_step "right-click the root's row"      ui_click_logged "Browser Root" 3
+ui_step "Hide All"                        ui_menu_choose "Hide All"
+ui_expect_new "All Root: hidden (3)" "the root body and both components hidden"
+ui_mark
+ui_step "right-click the root's row"      ui_click_logged "Browser Root" 3
+ui_step "Show All"                        ui_menu_choose "Show All"
+ui_expect_new "All Root: shown (3)" "shown again"
+expect_shown "$ALL" "everything shown again"
 
 echo "--- Nothing isolated: Isolate on a face, no Unisolate"
 ui_mark

@@ -101,8 +101,6 @@
 #     starts and no longer waiting for it as it ends; Finish of the
 #     converted sketch keeps the Home view it was seen from, not the 2D
 #     editor's top view.
-# The Windows test is tools/ui-windows-sketch3d-test.ps1, the macOS one
-# tools/ui-macos-sketch3d-test.sh (tools/ui-scripts/sketch3d.mitcad-ui).
 #
 # Two tests of one script (mitcad#6062, a bundle check's 100 s limit): this
 # one makes everything up to Helix and Extrude after the conversion;
@@ -123,7 +121,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch3d.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch3d.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/route.mitcad
 

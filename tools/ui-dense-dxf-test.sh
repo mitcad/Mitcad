@@ -80,7 +80,7 @@
 # time goes.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). The drawing is written to
-# UI_DENSE_DXF_WORK (build/ui-dense-dxf by default).
+# UI_DENSE_DXF_WORK, which is left, or else to a temporary folder.
 # Usage: tools/ui-dense-dxf-test.sh (UI_DENSE_DXF_GOALS_FAIL=0: the goals
 # printed only, not failed)
 
@@ -135,12 +135,19 @@ export MITCAD_LOG_TIMING=1
 # As a user runs it: without the UI tests' logs of pick places and volumes,
 # which would log every curve.
 unset MITCAD_LOG_PICKS MITCAD_LOG_VOLUMES
-WORK=${UI_DENSE_DXF_WORK:-$here/../build/ui-dense-dxf}
-mkdir -p "$WORK"
+WORK=${UI_DENSE_DXF_WORK:-}
+if [ -n "$WORK" ]; then
+  mkdir -p "$WORK"
+  trap 'ui_cleanup' EXIT
+else
+  root=$(cd "$here/.." && pwd)
+  mkdir -p "$root/build"
+  WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-dense-dxf.XXXXXX") || exit 2
+  trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
+fi
 DXF=$WORK/dense-drawing.dxf
 python3 -I "$here/cli/dense-dxf-timing-test.py" --write-dxf "$DXF" ||
   { echo "FAIL: the drawing was not written"; exit 1; }
-trap 'ui_cleanup' EXIT
 
 FAILURES=()
 now_ms() { echo $(($(date +%s%N) / 1000000)); }

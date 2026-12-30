@@ -6,17 +6,14 @@
 # check-all sources: tools/ui-scripts/point-cloud-pairs-placed.mitcad-ui tools/ui-scripts/point-cloud-pairs-placed.json tools/cli
 # Point pairs on bodies of a placed component (mitcad#2566) through the
 # real UI, the shared input script
-# tools/ui-scripts/point-cloud-pairs-placed.mitcad-ui (also run by
-# tools/ui-windows-point-cloud-pairs-placed-test.ps1 and
-# tools/ui-macos-point-cloud-pairs-placed-test.sh) on the design mitcad-cli
-# makes of tools/ui-scripts/point-cloud-pairs-placed.json in the work
-# folder: a block and a mesh block in a component whose occurrence is
-# turned 90 degrees and moved, and a scan of the block's faces in the root.
-# Align Point Cloud by three point pairs clicked on the placed block takes
-# them into the design and moves the scan onto the block as the view shows
-# it within 0.01 mm RMS; Align Mesh by three pairs keeps them in the
-# component's coordinates and moves the mesh onto the block within 0.01 mm
-# RMS.
+# tools/ui-scripts/point-cloud-pairs-placed.mitcad-ui on the design mitcad-cli
+# makes of tools/ui-scripts/point-cloud-pairs-placed.json in the work folder:
+# a block and a mesh block in a component whose occurrence is turned 90
+# degrees and moved, and a scan of the block's faces in the root. Align Point
+# Cloud by three point pairs clicked on the placed block takes them into the
+# design and moves the scan onto the block as the view shows it within 0.01 mm
+# RMS; Align Mesh by three pairs keeps them in the component's coordinates and
+# moves the mesh onto the block within 0.01 mm RMS.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-point-cloud-pairs-placed-test.sh
@@ -25,11 +22,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-point-cloud-pairs-placed
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-point-cloud-pairs-placed.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/point-cloud-pairs-placed.mitcad
 (cd "$work" && "$cli" run "$here/ui-scripts/point-cloud-pairs-placed.json" --save "$file") > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the placed blocks and the scan"; exit 1; }

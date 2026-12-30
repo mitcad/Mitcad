@@ -325,7 +325,7 @@ $before = View-SheetY 1
 Ui-Mark
 Ui-Step 'Close Drawing'                   { Ui-ClickLogged 'Drawing Close Drawing' }
 Ui-ExpectNew 'Drawing closed' 'the 3D view again'
-Ui-ExpectNew 'Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)' "the model's tabs back, the one it was opened from shown"
+Ui-ExpectNew 'Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown SOLID)' "the model's tabs back, the one it was opened from shown"
 Ui-Mark
 Ui-Step 'edit Extrude1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Extrude1' }
 Ui-ExpectNew ' with Extrude' 'editing Extrude1'
@@ -355,7 +355,7 @@ Write-Host '--- 4. Saved and opened again'
 Ui-Mark
 Ui-Step 'back to the model'               { Ui-ClickLogged 'Drawing Close Drawing' }
 Ui-ExpectNew 'Drawing closed' 'closed'
-Ui-ExpectNew 'Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)' 'back on the Build tab it was opened from'
+Ui-ExpectNew 'Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown BUILD)' 'back on the Build tab it was opened from'
 Ui-Step 'save (Ctrl+S)'                   { Ui-Key 'ctrl+s' }
 Ui-ExpectNew 'Saved ' 'saved'
 if (-not (Select-String -Path $design -Pattern '"drawings"' -Quiet)) { Ui-Fail 'the design file has no drawings' }
@@ -406,8 +406,9 @@ Ui-ExpectNew 'Drawing closed' 'the 3D view again'
 
 Write-Host '--- 6. A parts list and a balloon on an assembly'
 # Component1 (30 x 20 x 5) at the origin and 40 along X, Component2
-# (10 x 10 x 10) at y 30. The front view at 1:1 with its middle at 120, 120:
-# x 0..70 at 85..155, z 0..10 at 115..125 on the sheet.
+# (10 x 10 x 10) at y 30. The front view at 2:1, the scale that fits it on
+# the A3, with its middle at 120, 120: x 0..70 at 50..190, z 0..10 at
+# 110..130 on the sheet, Component1:2 at 130..190 and 110..120.
 $assemblyScript = Join-Path $work 'assembly.json'
 $assembly = Join-Path $work 'assembly.mitcad'
 Set-Content -Encoding ascii $assemblyScript (@'
@@ -457,7 +458,7 @@ Ui-ExpectNew '1 = 1 Component1 x2; 2 Component2 x1' 'sorted, numbered and counte
 Ui-Mark
 Ui-Step 'Balloon (Shift+F7)'              { Ui-Key 'shift+F7' }
 Ui-ExpectNew 'Drawing tool: Balloon' 'the balloon tool is on'
-Ui-Step "Component1:2's right side"       { Sheet-Click 154.8 117.5 }
+Ui-Step "Component1:2's right side"       { Sheet-Click 189.8 115 }
 Expect-Pick 'Drawing picked line (1)' 'its edge picked'
 Ui-ExpectNew 'Drawing placing view' 'its place is clicked next'
 Ui-Step 'where the balloon goes'          { Sheet-Click 175 150 }
@@ -502,7 +503,7 @@ function Type-PartNumber([string]$Occurrence, [string]$Number) {
   Ui-Step "select $Occurrence"            { Ui-ClickLogged "Browser Root/$Occurrence" }
   Ui-Step 'Property Sets (Shift+F5)'      { Ui-Key 'shift+F5' }
   Ui-ExpectNew 'Property sets row: component Identity/Part number =  ()' 'its standing Part number row, empty'
-  Ui-FocusDialog '^Property Sets$'
+  Ui-FocusDialog '^Property Sets of '
   # The list's type-ahead (400 ms in Qt) ends before the next name.
   Start-Sleep -Milliseconds 800
   Ui-Step 'go to Part number (type its name)' { Ui-Type 'Part' }

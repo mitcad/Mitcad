@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/join-mesh-reuse.mitcad-ui tools/ui-scripts/join-mesh-reuse.json
 # A Join made in the Extrude panel draws every face of the joined body
 # (GitHub #126, mitcad#1243) through the real UI, the shared input script
-# tools/ui-scripts/join-mesh-reuse.mitcad-ui (also run by
-# tools/ui-windows-join-mesh-reuse-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/join-mesh-reuse.json): a 177.2 x 25 plate
-# extruded 5 mm, then a 6 x 25 block on its end 12 mm, a Join, refined
-# before OK. All 8 faces of the joined body are meshed where the view
-# draws them, and Create Sketch can pick the plate's top.
+# tools/ui-scripts/join-mesh-reuse.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/join-mesh-reuse.json): a 177.2 x 25 plate extruded 5 mm,
+# then a 6 x 25 block on its end 12 mm, a Join, refined before OK. All 8 faces
+# of the joined body are meshed where the view draws them, and Create Sketch
+# can pick the plate's top.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-join-mesh-reuse-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-join-mesh-reuse.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-join-mesh-reuse.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/join-mesh-reuse.mitcad-ui

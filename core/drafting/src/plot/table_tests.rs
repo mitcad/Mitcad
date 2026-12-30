@@ -140,8 +140,6 @@ fn a_value_ending_in_a_brace_and_the_latin_code_page() {
     assert_eq!(cafe.color, Some([0, 0, 0]));
 }
 
-// --- The corpus -----------------------------------------------------------------
-
 /// Whether a file is a plot style table by its extension.
 fn is_table(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str());

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7824: a 40 x 40 x 10 box of the root (F1), and Nut placed twice, a 10 x 14 x 8 box (F2): Nut:1 (O1) at (60, 0, 0) and Nut:2 (O2) at (90, 0, 0). The root active. Nut is longest along y so that a pick on its front face finds the face's selection highlight before the body (tools/ui-scripts/repeat-move-face.mitcad-ui). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy",
+    "corner": [0, 0], "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Nut", "transform": {"translation": [60, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy",
+    "corner": [0, 0], "length": 10, "width": 14, "height": 8, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "Nut:1", "transform": {"translation": [90, 0, 0]}}
+]

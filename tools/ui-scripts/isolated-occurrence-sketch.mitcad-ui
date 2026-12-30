@@ -23,9 +23,7 @@
 #      place, at Bolt:1).
 #   8. Edit Sketch from the timeline, nothing isolated: Sketch2 is edited
 #      at O2; finished unchanged, nothing new is kept.
-# Run by tools/ui-isolated-occurrence-sketch-test.sh (Linux),
-# tools/ui-windows-isolated-occurrence-sketch-test.ps1 and
-# tools/ui-macos-isolated-occurrence-sketch-test.sh.
+# Run by tools/ui-isolated-occurrence-sketch-test.sh (Linux).
 wait-idle 30
 command view.iso
 wait-idle

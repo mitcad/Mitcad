@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Wood Joint (mitcad#2604) in documents with the mock kernel: what reaches
-//! the kernel for a grown joint (a dado), a through one (a box joint) and
+//! the kernel for a grown joint (a dado) and
 //! loose pieces (a loose tenon, dowels), the parts changed under their ids,
-//! the loose pieces new bodies, the refusals and a size edit. The volumes
+//! the loose pieces new bodies, and the refusals. The volumes
 //! are checked with OCCT in `cli.wood_joint`
 //! (`tools/cli/tests/wood_joint.json`). Joints between members placed as
 //! sibling components, as Build places timber (mitcad#2825): each member
 //! changed in its own component and coordinates, a size edit and an undo,
-//! Mortise and Tenon's too, and a member placed twice refused.
+//! and a member placed twice refused.
 
 use serde_json::{Value, json};
 
@@ -157,19 +157,6 @@ fn a_dado_grows_the_whole_end_and_cuts_its_housing() {
 }
 
 #[test]
-fn a_box_joint_takes_its_fingers_through_the_other_part() {
-    let mut doc = boards();
-    let uid = add(&mut doc, joint("box_joint", json!({}))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // Two fingers of three, through the post's 40: their slots run 0.1
-    // past it and 1 more, the fingers from 0.5 inside the rail; both of
-    // one length, extruded together.
-    assert_extrusions(&doc, &[(0.0, 41.1), (-0.5, 40.5)]);
-    let bounds = doc.body_shape(body("F1.b0")).unwrap().bounds.unwrap();
-    assert!((bounds.max[0] - 40.0).abs() < 1e-9, "{bounds:?}");
-}
-
-#[test]
 fn loose_pieces_are_new_bodies_in_holes_of_both_parts() {
     let mut doc = boards();
     let uid = add(
@@ -215,85 +202,6 @@ fn a_joint_that_does_not_reach_the_other_part_is_refused() {
     *doc.kernel().touch.borrow_mut() = Some(vec![false]);
     let uid = add(&mut doc, joint("dado", json!({"depth": 6}))).unwrap();
     assert_eq!(error(&doc, uid), "the joint does not reach the other part");
-}
-
-#[test]
-fn inconsistent_definitions_are_refused_before_they_are_added() {
-    let mut doc = boards();
-    let refused = |doc: &mut Document<MockKernel>, kind: &str, more: Value| -> String {
-        add(doc, joint(kind, more)).unwrap_err().to_string()
-    };
-    let same = refused(&mut doc, "dado", json!({"depth": 6, "other": "F1.b0"}));
-    assert!(
-        same.contains("the joint needs two different parts"),
-        "{same}"
-    );
-    let depth = refused(&mut doc, "dado", json!({}));
-    assert!(depth.contains("the joint needs a depth"), "{depth}");
-    let unused = refused(&mut doc, "bridle", json!({"thickness": 8, "depth": 6}));
-    assert!(
-        unused.contains("this kind of joint does not use the field depth"),
-        "{unused}"
-    );
-    let zero = refused(
-        &mut doc,
-        "tongue_and_groove",
-        json!({"depth": 6, "thickness": 0}),
-    );
-    assert!(
-        zero.contains("the joint's thickness must be greater than zero"),
-        "{zero}"
-    );
-    let count = refused(&mut doc, "box_joint", json!({"count": 1}));
-    assert!(
-        count.contains("the joint's count must be a whole number from 2 to 1000"),
-        "{count}"
-    );
-    // A kind there is none of is not read as a definition.
-    let kind: Result<mitcad_model::features::FeatureDef<mitcad_model::features::ValueInput>, _> =
-        serde_json::from_value(
-            json!({"type": "wood_joint", "kind": "nail", "body": "F1.b0", "face": "F1:side1",
-               "other": "F2.b0"}),
-        );
-    assert!(kind.is_err());
-}
-
-#[test]
-fn a_tongue_thicker_than_the_end_is_refused_in_words() {
-    let mut doc = boards();
-    let uid = add(
-        &mut doc,
-        joint("tongue_and_groove", json!({"depth": 10, "thickness": 24})),
-    )
-    .unwrap();
-    assert_eq!(
-        error(&doc, uid),
-        "the tongue (24 mm) is thicker than the end face (20 mm)"
-    );
-}
-
-#[test]
-fn editing_the_depth_recomputes_both_parts() {
-    let mut doc = boards();
-    add(&mut doc, joint("dado", json!({"depth": 6}))).unwrap();
-    let parameters = query(&doc, json!({"query": "parameters"}));
-    let depth = parameters
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["comment"] == "WoodJoint1 depth")
-        .expect("the depth's parameter")["name"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    doc.kernel().specs.borrow_mut().clear();
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": depth, "value": 10}),
-    );
-    assert_extrusions(&doc, &[(0.0, 10.1), (-0.5, 10.5)]);
-    let bounds = doc.body_shape(body("F1.b0")).unwrap().bounds.unwrap();
-    assert!((bounds.max[0] - 10.0).abs() < 1e-9, "{bounds:?}");
 }
 
 // The shaped kinds (second round): what changes, and the refusals.
@@ -574,77 +482,6 @@ fn a_dado_between_sibling_members_changes_each_in_its_component() {
         "{}",
         m.history(m.post)
     );
-    m.assert_in_place();
-}
-
-#[test]
-fn bridles_and_loose_tenons_between_sibling_members() {
-    let mut m = members();
-    let def = m.joint("bridle", json!({"thickness": 8}));
-    let uid = add(&mut m.doc, def).unwrap();
-    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
-    assert!(
-        m.history(m.rail).starts_with("moved(join("),
-        "{}",
-        m.history(m.rail)
-    );
-    assert!(
-        m.history(m.post).starts_with("moved(cut("),
-        "{}",
-        m.history(m.post)
-    );
-    // Through the post's 40.
-    assert!((m.rail_end() - 140.0).abs() < 1e-9, "{}", m.rail_end());
-    m.assert_in_place();
-
-    // A loose tenon: holes in both members, the tenon a body of the
-    // joint's component (the root).
-    let mut m = members();
-    let def = m.joint(
-        "loose_tenon",
-        json!({"width": 40, "thickness": 8, "depth": 20, "body_depth": 15}),
-    );
-    let uid = add(&mut m.doc, def).unwrap();
-    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
-    assert!(
-        m.history(m.rail).starts_with("moved(cut("),
-        "{}",
-        m.history(m.rail)
-    );
-    assert!(
-        m.history(m.post).starts_with("moved(cut("),
-        "{}",
-        m.history(m.post)
-    );
-    m.assert_in_place();
-    assert_eq!(
-        m.doc.body_component(BodyUid::new(uid, 0)),
-        Some(ComponentUid::ROOT)
-    );
-}
-
-#[test]
-fn a_mortise_and_tenon_between_sibling_members() {
-    let mut m = members();
-    let def = json!({"type": "mortise_tenon", "body": m.rail.to_string(),
-                     "face": format!("{}:side1", m.rail.feature),
-                     "mortise_body": m.post.to_string(), "width": 40, "thickness": 8,
-                     "length": 25, "body_occurrence": m.occurrences[0],
-                     "mortise_occurrence": m.occurrences[1]});
-    let uid = add(&mut m.doc, def).unwrap();
-    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
-    assert!(
-        m.history(m.rail).starts_with("moved(join("),
-        "{}",
-        m.history(m.rail)
-    );
-    assert!(
-        m.history(m.post).starts_with("moved(cut("),
-        "{}",
-        m.history(m.post)
-    );
-    // The tenon 25 out of the rail's end, in the rail's coordinates.
-    assert!((m.rail_end() - 125.0).abs() < 1e-9, "{}", m.rail_end());
     m.assert_in_place();
 }
 

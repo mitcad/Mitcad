@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: MIT
-# Jog, a step in a sheet (mitcad#7240; app/command-notes/jog.md), the shared
-# input script of tools/ui-sheet-jog-test.sh (Linux),
-# tools/ui-windows-sheet-jog-test.ps1 (Windows) and
-# tools/ui-macos-sheet-jog-test.sh (macOS), in the Floating and the Docked
+# Jog, a step in a sheet (mitcad#7240; app/command-notes/jog.md), the
+# input script of tools/ui-sheet-jog-test.sh (Linux), in the Floating and the Docked
 # layout, on sheet-jog.json saved as sheet-jog.mitcad in the work folder: the
 # 100 x 40 x 2 sheet F3.b0 with the line F4/c1 across it at x = 50 (radius 3,
 # K-factor 0.4: the bends alone rise 8, a step of 8 long starts
-# 3.8 pi / 4 = 2.9845 before the line). ASCII only: the Windows runner copies
-# it as ASCII.
+# 3.8 pi / 4 = 2.9845 before the line).
 #   1. Sheet Parts > Jog: the face and the line picked, the step previews
 #      with its Offset 10 and Angle 90 as dimensions in the view.
 #   2. Measured changed to Inside and Overall: the figure under it changes,

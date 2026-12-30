@@ -9,8 +9,7 @@
 # all its samples on Automatic's device without a worker stop, a renderer
 # thread failure or a CPU fallback; then with the CPU chosen explicitly;
 # then the design is unchanged and pickable. The test prints the render
-# and denoising devices both choices used. Windows twin:
-# tools/ui-windows-render-automatic-fillet-test.ps1.
+# and denoising devices both choices used.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-automatic-fillet-test.sh
@@ -23,7 +22,7 @@ worker_dir=$(cd "$(dirname "$UI_APP")" && pwd) || exit 1
 export MITCAD_RENDER_WORKER=$worker_dir/mitcad-render
 [ -x "$MITCAD_RENDER_WORKER" ] || ui_fail "render worker not executable: $MITCAD_RENDER_WORKER"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-render-automatic-fillet.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-render-automatic-fillet.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/render-automatic-fillet.mitcad-ui

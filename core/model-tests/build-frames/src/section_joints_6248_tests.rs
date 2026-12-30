@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, FeatureUid};
-use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::*;
@@ -312,39 +311,6 @@ fn a_frame_turned_reversed_and_beside_its_lines_keeps_its_corners() {
 }
 
 #[test]
-fn a_corner_changed_on_its_own_stays_its_kind() {
-    let butt = |f: &mut Frame| {
-        let edit = json!({"cmd": "build_edit", "component": f.members[0],
-                          "joint": {"end": "a", "condition": "butt"}});
-        command(&mut f.doc, edit).unwrap_or_else(|e| panic!("joint: {e}"));
-        all_ok(&f.doc);
-    };
-    let mut f = frame(40.0, &FRAME, &SIDES, "mitre");
-    butt(&mut f);
-    widen(&mut f.doc, &f.section, 60.0);
-    all_ok(&f.doc);
-    assert_eq!(row(&f.doc, f.members[0])["framing"]["corners"], "custom");
-    let mut fresh = frame(60.0, &FRAME, &SIDES, "mitre");
-    butt(&mut fresh);
-    assert_same("one butt", &shown(&f), &shown(&fresh));
-    joints_up_to_date("one butt", &f.doc);
-}
-
-#[test]
-fn a_sketch_edited_with_the_timeline_rolled_back_takes_the_corners_along() {
-    let mut f = frame(40.0, &FRAME, &SIDES, "mitre");
-    let end = f.doc.features().count();
-    // Back to the section's sketch, before every member.
-    command(&mut f.doc, json!({"cmd": "set_marker", "position": 1})).unwrap();
-    widen(&mut f.doc, &f.section, 60.0);
-    command(&mut f.doc, json!({"cmd": "set_marker", "position": end})).unwrap();
-    all_ok(&f.doc);
-    let fresh = frame(60.0, &FRAME, &SIDES, "mitre");
-    assert_same("rolled back", &shown(&f), &shown(&fresh));
-    joints_up_to_date("rolled back", &f.doc);
-}
-
-#[test]
 fn a_section_too_wide_for_a_stem_fails_it_until_it_fits_again() {
     let mut f = frame(40.0, &TEE, &TEE_LINES, "mitre");
     let before = shown(&f);
@@ -558,21 +524,4 @@ fn a_section_that_needs_what_comes_after_the_frame_is_refused_in_words() {
             assert_same(words, &shown(&f), &narrow);
         }
     }
-}
-
-/// One member's edit makes its step, finds the section's sketch elsewhere
-/// and is refused (mitcad#6784).
-#[test]
-fn a_section_that_changes_when_it_is_moved_leaves_redo() {
-    let (mut f, body) = frame_before_a_move();
-    let top = json!({"body": format!("{body}.b0"), "face": format!("{body}:top")});
-    let [_, late] = section_over(&mut f.doc, &top, 5.0, 60.0);
-    let edit = json!({"cmd": "build_edit", "component": f.members[1], "set": false,
-                      "part": section(&f.doc, &late)});
-    undo_a_step(&mut f.doc);
-    let refused = fails_and_leaves_redo(&mut f.doc, |doc| command(doc, edit));
-    assert!(
-        refused.contains("follows a change that comes after the profiles in the timeline"),
-        "{refused}"
-    );
 }

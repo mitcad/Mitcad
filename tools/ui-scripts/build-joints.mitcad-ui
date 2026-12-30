@@ -21,9 +21,7 @@
 #      top end applies Far Side there at once (the choice stayed): one undo
 #      step, the middle profile 400 long, through the top one to its outer
 #      side.
-# Run by tools/ui-build-joints-test.sh (Linux),
-# tools/ui-windows-build-joints-test.ps1 (Windows) and
-# tools/ui-macos-build-joints-test.sh (macOS).
+# Run by tools/ui-build-joints-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

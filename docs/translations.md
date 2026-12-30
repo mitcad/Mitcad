@@ -32,7 +32,15 @@ Users choose the language in Preferences › General › Language ([user guide](
   (`QObject`, an edge rounding). Or the second meaning gets a
   disambiguation in the same context (mitcad#7057): a bearing's Flange is
   `QObject::tr("Flange", "bearing")`, apart from the sheet-metal command
-  Flange.
+  Flange. The panels' Pitch (mitcad#7614) is a thread's, a helix's and a
+  coil's without one, and has one where it is something else:
+  `"a roof's slope"`, `"a view's turn up or down"` and
+  `"the spacing of a row"` (welds, holes, a knurl's teeth).
+  The Hole panel's Interference (`"press fit"`) and Ribs (`"crush ribs"`)
+  are apart from the inspection Interference and from a wing's and a
+  boss's Ribs (mitcad#7947). Interference in the context `WhereUsedField`
+  is the Hole panel's field and has its word, not the inspection's
+  (mitcad#7949).
 - **The word of the trade, not the everyday one.** A name translates what
   the command does in its trade, not the English word's commonest sense
   (mitcad#4876): Turn Roughing is rough turning on a lathe, not "rotate";
@@ -210,8 +218,9 @@ Users choose the language in Preferences › General › Language ([user guide](
   `tools/ui-windows-lib.ps1`, `tools/ui-macos-lib.sh`) and the Python UI
   tests set `MITCAD_LANGUAGE=en`: the tests read English texts whatever the
   machine's language. `tools/ui-language-test.sh` (English, Finnish and
-  the pseudo-language) with a test per other language,
-  `tools/ui-language-<code>-test.sh` (mitcad#4802), and
+  the pseudo-language), `tools/ui-language-de-test.sh` and
+  `tools/ui-language-ja-test.sh` on Linux (German for the longest captions,
+  Japanese for a script with glyphs of its own), and
   `app.ui-windows-language` with `app.ui-windows-language-<code>` start
   MitCad in English, in the registered
   interface languages and in the pseudo-language. Each translated
@@ -248,15 +257,10 @@ Users choose the language in Preferences › General › Language ([user guide](
    `tools/check-bundle-macos.sh`, `tools/installer-windows-test.ps1`); a
    start in it (`tools/ui-scripts/language-<code>.mitcad-ui`), which
    `app.ui-windows-language-<code>` and `app.ui-macos-language-<code>` run
-   once the language is in the list, and, on Linux, its own
-   language test `tools/ui-language-<code>-test.sh` (a copy of
-   `ui-language-de-test.sh` with its code, mitcad#4802; its time limit line
-   from the known-good time of a start, as in the copied one);
-   its catalogue in the unit tests (`app/tests/language.cpp`, and
+   once the language is in the list (Linux needs no test of its own for
+   it); its catalogue in the unit tests (`app/tests/language.cpp`, and
    `app/tests/model_messages.cpp`, which checks that every model message
-   template is translated); its start checks, on Linux in the first start
-   of its language test (mitcad#6038; `tools/ui-language-test.sh` fails
-   while a language of the list has no language test). In the script's
+   template is translated). In a language script's
    `expect-ribbon-labels` a tab may be written `tr:<English name>`
    (`tr:Aircraft`): the catalogue's own word for it, so that a better
    translation does not break the test, and a missing one fails it
@@ -278,7 +282,10 @@ Users choose the language in Preferences › General › Language ([user guide](
 5. Build: the catalogue is compiled, installed and listed in Preferences
    with no change of code. Check it with `--language de`, and the layouts
    with the pseudo-language (below).
-6. Optional, the learning content (mitcad#4011, Korean first): the user
+6. The words that people search components by, `app/translations/search_<code>.ts`
+   ([below](#words-of-the-component-search)), and the file's line in `CATALOGUES`
+   (`core/vcs/src/library/own_words.rs`).
+7. Optional, the learning content (mitcad#4011, Korean first): the user
    guide's translation `docs/user-guide.<code>.md` (`user-guide.ko.md`),
    which Help › User Guide opens in that language at the same version
    (`app/CMakeLists.txt` lists the files it finds at configure time,
@@ -370,6 +377,15 @@ Users choose the language in Preferences › General › Language ([user guide](
   or needs its case rephrases around it ("Valittu %1 kuuluu…") rather than
   bracketing it. A list joined in code gets its conjunction from a whole
   translated text (`walls %1 and %2`), never a joined `" and "`.
+- **A timber frame's members** (mitcad#7707) are the model's roles, shown
+  after a count and in the line of spliced plates
+  (`app/build/TimberFrameTexts.cpp`): a name of two words ("king stud") is a
+  model message, one of one word (stud, joist, rafter, header, sill,
+  blocking) is in the context `FrameMember`, since the list of the model's
+  messages takes no text of one word. A new role of one word is added there.
+  The name is in the singular; a language whose word needs another form
+  after a count puts the count last (`%2: %1` for `%1 %2`). The words are
+  those of the glossaries' rows *member (Build)*.
 - **The orientation cube's faces** (context `ViewCube`, mitcad#4264) name
   the side of the object it shows (the back side, not 'return'), one short
   word where the language has one, in capitals. The cube draws every name
@@ -518,8 +534,10 @@ translates what it shows the user, as it shows it (mitcad#1284).
   caller (`%1 is not mounted by Mount Component: there is no mount to
   dissolve` and `… to remove`, not `… to %2`; so do the Build tab's
   warnings for a start or an end, a screw or a nail, a width or a height;
-  mitcad#4616). The same holds for the word of a size, a direction or a
-  mode: the CAM checks name a router bit's diameter or radius, a pattern's
+  mitcad#4616; and a joinery cut's size, a joint its members do not take and
+  the undo step of joining them, which name the joint in words, `half-lap`
+  and not the API's `half_lap`; mitcad#7920). The same holds for the word of
+  a size, a direction or a mode: the CAM checks name a router bit's diameter or radius, a pattern's
   first or second direction, a corner's radius or chamfer, roughing or
   finishing, a lathe code, a post's missing command and the mode a turning
   program is in (`a tool change in polar coordinate interpolation`) each in
@@ -659,11 +677,10 @@ translates what it shows the user, as it shows it (mitcad#1284).
   `GEOMETRY_NOTES` beside the feature that passes it on (`shell.rs`,
   `fillet.rs`, `chamfer.rs`, `rib.rs`, `flex.rs`), one whole message for
   each role, corner type or end and for one and several faces
-  (`{plural_count}`), its test holding it to the geometry's words
-  (`assert_geometry_words` in `core/model/src/test_support.rs`; the tests
+  (`{plural_count}`); the tests
   in `core/model/src/features/geometry_notes_tests.rs` put the notes
-  together from the string literals of the C++ and look for each in its
-  list, mitcad#6130). What the
+  together from the string literals of the C++ and compare them with the
+  list (mitcad#6130). What the
   check of a fillet's or a chamfer's result finds (`dressup_check.cpp`) is
   one to three sentences in one note, each with a count of the other
   places: `DRESSUP_FINDINGS` in `fillet.rs` lists how they are put
@@ -683,6 +700,96 @@ translates what it shows the user, as it shows it (mitcad#1284).
   and is no message of its own: the message stays English, and
   `MITCAD_LOG_UNTRANSLATED=1` logs it. A template without words (`%1: %2`)
   puts none in and is taken as before.
+- **Warnings of sizes** (mitcad#7742). A thread that does not fit its face
+  is one whole message for each case (`ThreadFit` in
+  `core/model/src/features/thread.rs`): a hole or a shaft, too large or too
+  small, with or without what to change by hand, a custom thread's with its
+  word (`custom %1 (Ø%2) on a face …`). The values are the designation, the
+  lengths and the reason, a message of its own. With "larger", "minor" and
+  "the hole's" as values and the manual clause joined on after a `; `, the
+  whole warning stayed English. So are a plastic rule's warnings about a
+  boss's wall, a snap fit's arm and a rest's wall, and a joinery cut that
+  does not meet its component, leaves nothing of it or fails, one for each
+  kind of cut with the cut named in words (`the half-lap cut …`, `cut_misses`
+  and the two after it in `derived_part.rs`; mitcad#7900). The reason that a
+  feature gives its face no dimension names the feature by its name alone
+  (`the face was made by %1, not from a dimension`, `fit_source` in
+  `thread/fit.rs`): a type's or a kind's identifier (`offset_face`,
+  `half_lap`) is in none of these, neither in the English text nor as
+  a value. A panel that puts a capital, a full stop or words of
+  its own round a model message translates the message first (`fitText` in
+  `app/commands/HoleCommands.cpp`): changed, it matches no template.
+
+## Words of the component search
+
+A search for components (Insert from Library, the component picker, `library_search` with a `language`)
+takes the words of the interface's language beside English ones (mitcad#7930): *mutteri* finds nuts, *Sechskantmutter
+M8* the hexagon nuts with a size M8. The components' names stay in English. The words are data:
+
+- **The things.** `app/translations/search_en.ts` lists the things that people search for, 192 of them:
+  the parts, their kinds and their materials. `<source>` is the thing, `<translation>` the English
+  words that are searched for, a comma between them: `hexagon, hex`. They come from the names, the
+  keywords and the groups of the parts library and of MitCad Cloud's libraries, the most frequent first. Each
+  component there has at least one of them (29.12.2026: the 781 of the parts library 2.13.0, the 22
+  of the Community library).
+- **A language's words.** `app/translations/search_<code>.ts` gives each thing the words that the trade uses, the most
+  usual first: `<source>screw</source>` has *ruuvi*, `<source>bolt</source>` *pultti* and *ruuvi*. A word may be in
+  several entries: it then finds all of them. A word may be several words (*roue dentée*).
+- **Two entries in brackets** are no things. `(small-words)` are left out of a search: *vis à bois*. `(joining-letters)`
+  stand between the parts of a compound (German *s, es, n, en*); only a language that writes its words together
+  has them.
+
+These are Qt Linguist files like the others, but MitCad reads them itself: they are built into the
+search (`core/vcs/src/library/own_words.rs`), so a changed file needs a build.
+
+**What is found by itself**, and needs no entry:
+
+- the beginning of a word, from three letters on (one Chinese character, two of Japanese or Korean);
+- another ending: a plural, a case, a gender (up to four letters more, two fewer); give a plural only when
+  its stem changes (*wąż*, *węże*);
+- a compound whose parts have entries (*Kugelhahn*, 六角ナット); give one when its parts say something else
+  (*hammashihna*);
+- a word without its accents, and with *ae*, *oe*, *ue* for the German letters; hiragana for katakana.
+
+**To add or correct a word**, edit the `<translation>` of its thing. Write it in lower case and in the form of a
+dictionary. **To add a thing**, add it to `search_en.ts` where its frequency puts it and to every
+`search_<code>.ts`. An English word of the libraries that is another word in a language (the French
+*coin*, a corner) goes into `(other-words)` of `search_en.ts`: an English search then finds first what it finds in every
+language, and what the language's word means after that.
+
+**The check.** `repo.translations` ([The check](#the-check)) reads the file of every language of `languages.txt`
+and names each thing that it lacks, an entry without words, an empty word between two commas, a word that is
+there twice and an entry that is no thing. The tests of the search are `core.vcs.library`
+(`core/vcs/src/tests/library/own_words_7930.rs`).
+
+A fresh reader checked the words of each language for wrong trade words in mitcad#7930, without a native speaker for
+most of them. Irish and Maltese are the least certain: corrections are welcome.
+
+## Translations a merge dropped
+
+A merge that conflicts in a catalogue and keeps one side whole drops every
+text the other side had changed. Merging the branch again brings nothing, as
+it is an ancestor by then. `tools/translations/restore-texts.py` (mitcad#7720;
+git and Python only) puts them back:
+
+```bash
+python3 -I tools/translations/restore-texts.py <worktree> <tip> <base> [--write] [--list]
+```
+
+- `<tip>` is the branch's tip, `<base>` its merge base with the target before
+  the merge: `git merge-base <merge>^1 <tip>`, where `<merge>` is the commit
+  that merged it.
+- It compares the two and the work tree by context, source and comment. A
+  finished translation the branch changed, and that the work tree still has as
+  at the merge base, gets the branch's text. A text changed since stays as it
+  is, and so does a message the branch added.
+- Without `--write` it only counts, and exits with 1 when texts are lost: run
+  it so after each merge of a branch that changed translations. `--list`
+  prints the texts, also those changed since.
+- When a restored text was unfinished in the work tree, the baselines are
+  written anew (`mitcad-translations baseline app/translations/languages.txt`).
+- The ctest `repo.translation-restore-self-test` runs it on planted
+  catalogues.
 
 ## The check
 
@@ -692,7 +799,10 @@ language of `languages.txt`: its `.ts` file is there and every
 translation keeps its source's placeholders and accelerator, splits no number
 of the source with a space (`0. 01` for `0.01`) and has no ordinary space
 between a quotation mark and a placeholder (`“ %1 ”`; French writes no-break
-spaces inside its quotes, `«&#xa0;%1&#xa0;»`; mitcad#6785); and its count
+spaces inside its quotes, `«&#xa0;%1&#xa0;»`; mitcad#6785), and keeps the
+patterns of a file filter in their brackets (`(*.stl *.obj)`, `(*)`); no
+Turkish text has "NGC", "NED" or "(İngilizce)", which a machine translation
+left in many, where its source has no such word (mitcad#7874); and its count
 of unfinished entries is its baseline. A count above the baseline fails
 (new texts came in without the refresh writing the count); a count below
 it fails too and names the lower baseline to write: the baseline only goes
@@ -773,14 +883,20 @@ record, whatever languages the walks walk.
   quotes: met in a comment (a doc comment that quotes an old tooltip) or
   inside a longer literal, it does not keep a stale lookup failing
   (mitcad#3978). A text the sources write only as pieces of several
-  literals is not found there and counts as stale. The check reads the
+  literals is not found there and counts as stale. The tests' sources
+  (`app/tests`, each crate's `tests/`, `core/model-tests`,
+  `core/model-testkit`) are not read: a text only a test writes is never
+  looked up. The check reads the
   sources once, when the first such text is asked about, and keeps the
   pieces of each file between two quotes as a set (mitcad#6038): a text
   without a quote and a line end is written when it is one of them, and
   only a text with a quote or a line end (a raw literal's) is searched for
   in the sources joined. Searching all 140 MB of the sources twice for
   each stale lookup (about 50 of them) was most of the check's time once
-  the catalogues were parsed side by side (mitcad#5990).
+  the catalogues were parsed side by side (mitcad#5990). The source files
+  are read side by side as well (mitcad#7683): on a cluster node that has
+  not read the tree yet, each file waits for the network. Read one after
+  the other, the check took 39 and 49 s there for 8 s of computing.
   `repo.translation-lookups-self-test` checks it
   on planted catalogues: a text missing in one language, a text marked in
   another context only, another disambiguation, a lookup found without its
@@ -878,8 +994,8 @@ these checks in the Floating and Docked layouts.
 The same layout checks run for a language whose smoke-test script has
 them (`language-es.mitcad-ui`, `language-fr.mitcad-ui`): its Box panel,
 an Extrude choice, the Appearances dialog and Preferences' language
-choice and note, besides the tabs' captions. On Linux, the language's
-test (`tools/ui-language-<code>-test.sh`, `ui_language_floating` of
+choice and note, besides the tabs' captions. On Linux, a language's
+test (German's and Japanese's, `ui_language_floating` of
 `tools/ui-language-lib.sh`) runs such a script, marked by a line
 `# Layouts: Docked and Floating`, once more in the Floating layout with
 the toolbar's labels under the icons, where longer captions have the
@@ -918,11 +1034,11 @@ needs a running MitCad, its start in the language, its menus and Qt's own
 catalogue, is the start test's, and every command opened and closed is
 [the command walk](#the-command-walk)'s, once, in English.
 
-On Linux each language's start checks are made in its language test
-(mitcad#6038): the first start of `tools/ui-language-<code>-test.sh`
-(Finnish's in `tools/ui-language-test.sh`; one for each language of
-`languages.txt` but `en`, English's plural forms) makes them before the
-language's own steps, so that each language starts MitCad once. The start
+On Linux the start checks are made in German, Japanese and Finnish: the
+first start of `tools/ui-language-de-test.sh`, `tools/ui-language-ja-test.sh`
+and `tools/ui-language-test.sh` makes them before the language's own steps
+(mitcad#6038). The other languages take the same path with another
+catalogue, which [the check](#the-check) reads without a run. The start
 tests of their own of mitcad#2793, one more start for each language, are
 removed (mitcad#6092). `app.ui-windows-language-<code>` on Windows
 (Finnish's in `app.ui-windows-language`) and `app.ui-macos-language-<code>`
@@ -3336,6 +3452,7 @@ same English terms as above. Style:
 | drawing symbols | symbole | |
 | drawing dimensions | wymiarowanie | |
 | annotation | adnotacja | |
+| interference (the inspection) | kolizja | Interference: Kolizje; a press fit's interference: wcisk (never *wcisk* for the inspection; mitcad#7949) |
 | note | notatka | |
 | geometric tolerance | tolerancja geometryczna | |
 | comment | komentarz | |
@@ -3717,7 +3834,7 @@ puts an article before it ("a(z) %1") or a colon after it.
 | bead (sheet metal) | merevítőborda (a weld's bead: hegesztési varrat; the router bit's bead profile keeps its word) |
 | wood joint | faipari kötés |
 | Gear Drive | fogaskerékhajtás |
-| interference check | ütközésvizsgálat |
+| interference (the inspection), interference check | ütközés, ütközésvizsgálat; a press fit's interference: túlfedés (never *túlméret* for the inspection; mitcad#7949) |
 | Replace Component | Komponens cseréje |
 | cut sheet (the cut layout), clipboard | szabásterv, vágólap (never the same word, mitcad#4598) |
 | flush, in line (Build's alignments) | egy síkban, egy vonalban |
@@ -3849,11 +3966,14 @@ polite plural imperative ("Изберете ръб"). Qt uses two numerus forms.
 | face | стена |
 | edge | ръб |
 | constraint | ограничение |
+| joint (assembly) | съединение, also Drive Joint, Joint Origin, As-Built Joint: Задвижване на съединение, Начало на съединението, Съединение в текущото положение (never *става*, which is also "becomes"; mitcad#7592) |
+| motion study | изследване на движението |
 | extrude | екструдиране |
 | fillet | закръгляне |
 | chamfer | фаска |
 | drawing | чертеж |
 | annotation | анотация |
+| interference (the inspection) | пресичане: Interference: Пресичания, an interference check: проверка за пресичания; a press fit's interference: стегнатост (never *стегнатост* for the inspection; mitcad#7949) |
 
 ### Romanian (ro)
 
@@ -3883,6 +4003,7 @@ Package and language start checks use the same catalogue name in both cases.
 | chamfer | teșire |
 | drawing | desen |
 | annotation | adnotare |
+| interference (the inspection) | interferență; a press fit's interference: strângere (never *strângere* for the inspection; mitcad#7949) |
 
 ### Croatian (hr)
 
@@ -3894,7 +4015,9 @@ all three Croatian Qt numerus forms, including the exceptions for 11–14.
 | design | model |
 | Normal (a hole's fit, between Fine and Coarse) | Normalno, beside Fino and Grubo (never *Normala*, the normal vector; mitcad#5197) |
 | project | projekt |
-| component | komponenta |
+| component | komponenta; subcomponent: potkomponenta (never *sastavnica*, the bill of materials; mitcad#7592) |
+| bill of materials | sastavnica |
+| motion study | studija gibanja (never *analiza gibanja*; mitcad#7592) |
 | occurrence | instanca |
 | body | tijelo |
 | feature | operacija |
@@ -3907,6 +4030,7 @@ all three Croatian Qt numerus forms, including the exceptions for 11–14.
 | chamfer | skošenje |
 | drawing | crtež |
 | annotation | napomena |
+| interference (the inspection) | preklapanje; a press fit's interference: preklop (never *preklop* for the inspection; mitcad#7949) |
 
 ### Greek (el)
 
@@ -3937,6 +4061,7 @@ Use monotonic Greek, sentence case and polite instructions
 | chamfer | λοξότμηση |
 | drawing | σχέδιο |
 | annotation | σημείωση |
+| Joints folder; As-Built Joint; Animate Joint | Σύνδεσμοι; Σύνδεσμος στην τρέχουσα θέση (its button: Τρέχων); Κίνηση συνδέσμου. *Άρθρωση* is a hinge (a control surface, a fold), never an assembly joint; a wood or weld joint is ένωση or σύνδεση (mitcad#7592) |
 
 
 ### Dutch (nl)
@@ -4039,8 +4164,22 @@ one is available.
 | sketch | sceitse |
 | face | aghaidh |
 | edge | ciumhais |
+| joint (timbers, frame profiles, panels, sheets, welded parts, pipes, threads) | siúnta (an siúnta, an tsiúnta, na siúntaí), apart from the assembly joint, *alt*: Wood Joint: Siúnta adhmaid; Finger Joint: Siúnta méar; Box, Shelf, Corner Joint: Siúnta bosca, seilfe, cúinne; Joint Depth: Doimhneacht an tsiúnta; Joint Edges: Ciumhaiseanna an tsiúnta (never *comhpháirteach*, shared, nor *comhpháirt*, a component; mitcad#7603). The gear drive's Housing Joint is an assembly joint: Alt na cásála |
+| kinds of wood and frame joint | Dado: Eitre trasna; Rabbet: Ráibéad; Tongue and Groove: Teanga agus eitre; Butt: Bunalt; Miter: Mítéar (mitered: mítéaraithe; Miter Spline, Key: Teanga, Eochair mhítéir); Dovetail: Déadalt (Through, Half-Blind, Sliding: treáite, leathcheilte, sleamhnáin; the dovetail bit and mill: giotán, muileann déadach); Half Lap, Cross Lap: Leathalt, Leathalt crosach; Housing: Cuas; Notch: Eang; Bridle: Béalalt; Mortise and Tenon: Moirtís agus tionúr; Loose Tenon: Tionúr scaoilte; Dowel: Dual; Biscuit: Briosca; Pocket Hole: Poll póca; Scarf: Scarbhalt; on the bisector: ar an déroinnteoir (never *Dísle*, a die or a dice, *Rabat*, the city, *rabóid*, *Feiralt*, *Fianán*, *mítir*, *leathfhorluí*, *teanón* or the English word; mitcad#7609, mitcad#7634, mitcad#7728) |
+| weld; weld symbol | táthú (an táthaithe, na táthuithe); siombail táthúcháin; fillet weld: táthú filléadach; butt weld: táthú ceann le ceann (V Butt: Táthú ceann le ceann V); groove, spot, seam, stake weld: táthú eitre, spot-táthú, táthú uama, táthú treáite; plug or slot weld: táthú poill nó sliotáin; back, field weld: táthú cúil, táthú láithreáin; Weld Tolerance: Lamháltas táthaithe (never *weld* or *Geall*, a promise; mitcad#7609) |
+| pitch | céim (an chéim, na céime, céimeanna): of a thread, a helix, a tap, a propeller's blade, a gear's, pulley's or rack's teeth and a row (Row, Spot, Custom Pitch: Céim na sraitheanna, na spotaí, shaincheaptha); pitch diameter, circle, line, angle: trastomhas céime, céimchiorcal, céimlíne, céimuillinn; a roof's: claonadh (Mono-pitch: Claonadh amháin); a view's and an aircraft's: tuargaint (never *páirc*, a field, *pas*, *phíts* or *píosa*; mitcad#7614) |
+| groove; seam | eitre (an eitre, na heitre, eitrí), in turning eitriú, uirlis eitrithe; uaim (an uaim, na huama, uamanna): Corner Seam: Uaim chúinne; Seam Point: Pointe uama; Scarf seam (print settings): Uaim scarbhailt, scarf length, gap, steps: fad, bearna, céimeanna scarbhailt (never *groove*, *grópa*, *seam* or *scarf*; mitcad#7614) |
+| rip; bead (sheet metal) | sracadh (an tsractha; rip edge: ciumhais sractha); iomaire (an t-iomaire, iomairí); the router bit's bead: feirbín (never *rip*, *bead*, *scoilt* for a rip or *coirnín*, a jewel; mitcad#7614) |
+| casework; cabinet | obair chaibinéid (its button: Caibinéid); caibinéad; shelf pin: pionna seilfe; hinge: inse, insí (Living Hinge: Inse Sholúbtha); drawer slide: sleamhnán tarraiceáin (never *cás-obair*, a social worker's, nor *comh-aireacht*, a government's; mitcad#7614) |
 | vertex | rinn |
 | curve | cuar |
+| end mill; its kinds | muileann deiridh (an mhuilinn deiridh, muilte deiridh): flat: comhréidh; ball: liathróide; bull nose: le ga cúinne; in a list: muileann deiridh comhréidh, liathróide nó le ga cúinne (never *muileann deireadh*, *maol*, blunt, nor *srón tairbh*, a bull's nose; mitcad#7631) |
+| the other milling tools | chamfer mill: muileann maolaithe ciumhaise (an mhuilinn mhaolaithe ciumhaise); engraving cutter: gearrthóir greanta; tapered mill: muileann barrchaolaithe; slot mill: muileann sliotán; radius mill: muileann ga; lollipop mill: muileann liathróide le muineál; dovetail mill: muileann déadach (the joint: déadalt); thread mill: muileann snáithe; cutter: gearrthóir, Cutter's Walls: Ballaí an ghearrthóra (never *cutter* or *lollipop*; mitcad#7631) |
+| set screw | scriú socraithe, plural scriúnna socraithe: Set Screw Count, Size, Position: Líon, Méid, Suíomh na scriúnna socraithe (never *Socraigh*, set the …; mitcad#7631) |
+| Side | Taobh: Side 1: Taobh 1; Near, Far Side: Taobh gar, Taobh thall; Sketch Side: Taobh na sceitse; Side Margin: Corrlach taoibh (never *Leathanach*, a page; mitcad#7631) |
+| Start Offset | Fritháireamh Tosaigh (mitcad#7631) |
+| Translate (a move); Translate Along | Bog go líneach; Bog feadh treo (never *Aistrigh*, translate a text; mitcad#7631) |
+| Sketch Fillet; Sketch Chamfer | Slánú sceitse; Maolú sceitse; a message that names the command names it so (never *Comhad Sceitse*, a sketch file; mitcad#7631) |
 | surface | dromchla |
 | plane | plána |
 | axis | ais |
@@ -4050,14 +4189,48 @@ one is available.
 | extrude | easbhrúigh |
 | fillet | slánaigh an chiumhais |
 | chamfer | maolaigh an chiumhais |
+| bend (sheet metal, a board); its fields | lúb (an lúb, na lúibe, lúba, gen. pl. lúb); the command and a field's bend: lúbtha: Bend Line: Líne lúbtha; Bend Radius: Ga lúbtha; Own Bend Radius: Ga lúbtha féin; Bend Edges: Ciumhaiseanna lúbtha; Bend Order: Ord lúbtha; Bend Notes: Nótaí lúbtha; Bend Allowance, Deduction: Liúntas, Asbhaint lúbtha; Bend Table: Tábla lúb (Export Bend Table: Easpórtáil an tábla lúb); Double Bend: Lúb dhúbailte; Across Bends: Trasna na lúb; Trim to Bend: Bearr go dtí an lúb; a formed bend: lúb mhúnlaithe (never *Bend* or *Ga an Chuardaigh*, the search's radius; mitcad#7635) |
+| relief (a sheet's cut at a bend or a corner) | faoiseamh (an faoiseamh, an fhaoisimh, faoisimh): Bend Relief: Faoiseamh lúbtha; Corner Relief: Faoiseamh cúinne (its button: Faoiseamh); Relief Depth, Width, Size: Doimhneacht, Leithead, Méid an fhaoisimh; the raised relief of a print: rilíf (never *Faoiseamh Bend*; mitcad#7635) |
+| lofted flange | feire idir phróifílí (an fheire, na feire idir phróifílí; its button: Feire idir ph.); its facet: faicéad; die formed: múnlaithe le dísle (never *flange lofted*, nor *bás*, death, for a die; mitcad#7635) |
+| hem; Rest Machining | Fáithim (never *Baile*, a town); Meaisíniú fuílligh (its button: Fuílleach) (never *An chuid eile*, the other part; mitcad#7635) |
+| timber framing members | stud: stoda (stodaí); joist: giarsa (an ghiarsa, giarsaí, na ngiarsaí); rafter: rachta (rachtaí); header: lindéar (an lindéir, lindéir), header joist: giarsa lindéir (never *ceanntásc* or *ceannteideal*, a text's header and title); trimmer: the member's name with frámála: stoda frámála, giarsa frámála (never *bearrtha*, which is Trim's); cripple stud: stoda gearr; king stud: rístoda; rim joist: giarsa imill (never *imlíne*, an outline); tail joist: giarsa eireabaill; plate: pláta (pláta bun, pláta barr); blocking: blocáil (sraith bhlocála); ridge board: clár mullaigh; sill: leac; ceiling: síleáil (never *uasteorainn*, an upper limit); load-bearing: ag iompar ualaigh; spliced: scarshiúntaithe; how walls meet: Ceann le ceann (Butt), Plátaí ar rádal (Lapped plates), Díreach (Straight) (mitcad#7703) |
 | drawing | líníocht |
 | annotation | anótáil |
 | assembly | cóimeáil |
+| flange | feire, feminine (an fheire, na feire, feirí, na bhfeirí): Flanges: Feirí; Flange Diameter, Thickness: Trastomhas, Tiús na feire; Flanged Hole: Poll le feire; Contour Flange: Feire chomhrianta; Swept Flange: Feire scuabtha; a base flange: bunfheire; a sheet flange: feire bileoige; Matching Flange, Gasket and Bolts and a bearing's flange are a feire too (never *flange*, *flanse* nor *Feiri*; mitcad#7639) |
+| facet; Faceted Solid | faicéad, plural faicéid: Facets: Faicéid; Facets By: Faicéid de réir; a flat facet: faicéad cothrom; Soladach faicéadach (never *aicearra*, a shortcut, nor *gné*, a feature; mitcad#7639) |
+| counterbore, countersink, counterdrill (a hole's) | frith-tholladh (an fhrith-thollta), frithdhoirteadh (an fhrithdhoirte), frithdhruileáil (na frithdhruileála): Counterbore Depth: Doimhneacht an fhrith-thollta; Countersink Angle: Uillinn an fhrithdhoirte; a countersunk hole: poll frithdhoirte; the cutters: Frith-tholltóir, Frithdhoirteoir (never *cuntarbhore*, *contrapholl* nor *cuasú*; mitcad#7639) |
+| loft | aistriú idir próifílí, in short an t-aistriú; the command: Aistrigh idir próifílí (its button: Idir próifílí); Surface Loft: Aistrigh dromchla idir próifílí (its button: Dromchla ph.); a loft's section: trasghearradh (never *loft*, *áiléar*, an attic, nor *Uasteorainn*, an upper limit; mitcad#7639) |
 | turning (lathe) | deileadh; Turn Facing, Turn Roughing, Turn Finishing: deileadh aghaidhe, garbhdheileadh, deileadh críochnaithe; Grooving: eitriú; Parting Off: scoitheadh; Threading: snáithiú (never *rothlaigh* or *cas*, rotating; mitcad#4876) |
+| hem; unfold; refold; punch (sheet metal) | fáithim (an fháithim, na fáithime, fáithimí), its forms Comhréidh, Oscailte, Deoir, Rollta, Rópa, Dúbailte; Dífhill (an Dífhill; the act: dífhilleadh; unfold equation: cothromóid dífhillte), whose variables `thickness`, `radius` and `angle` stay as typed; Athfhilleadh; Puinseáil (an phuinseáil, na puinseála; punched form: foirm phuinseáilte) (never *Baile*, a home, *hem*, *Unfold*, *Refold* or *punch*; mitcad#7616) |
+| gear; its kinds; mesh | giar (an ghiair, giaranna), apart from *fearas*, an aircraft's landing gear: spur: spoir; helical: héiliciúil; herringbone: cnámh scadáin; bevel: beibhil; crown: corónach; ring: fáinne; lantern: laindéir; cycloidal, hypocycloid: cioglóideach, hipeacioglóideach; driver, follower gear: giar tiomána, tiomáinte; pinion: piniún; rack: raca; mate: comhghiar; mesh: greamaíonn i, the mesh: greamú; backlash: imirt na bhfiacla; profile shift: aistriú próifíle; helix angle: uillinn na héilice (never *mogalra*, a computer's network or a mesh body, *amhrán*, a song, nor *héileacaptar*, a helicopter; mitcad#7616) |
+| worm; worm wheel; starts; lead angle | péist (an phéist, na péiste), the trade's own word; roth péiste; Worm Drive: Tiomáint phéiste; throated: le scornach; Starts: Líon na dtosuithe; uillinn chun cinn (never *worm*, nor *luaidhe*, the metal lead; mitcad#7616) |
+| bearing; raceway; race | imthaca (an t-imthaca, an imthaca, imthacaí); rian rollta; rása (an rása istigh, an rása seachtrach); Bearing Load: Ualach imthaca (never *bearing* or *raceway*; mitcad#7616) |
+| Fixed; Rest | Seasta; a report that is mended: Ceartaithe; the plastic Rest: Taca (rest's: an taca); a joint's or a constraint's: fosadh (Rest Value, Position, Angle: Luach, Suíomh, Uillinn fosaidh) (never *Fágtha*, left over, nor *eile*, other; mitcad#7616) |
+| Router Edge; router bit | Ciumhais an Ródaire (its button: Ródaire; Router Edge Milling: Muilleáil Chiumhais an Ródaire); giotán ródaire (never *Edge Router*; mitcad#7616) |
+| fit clearance; shaft angle; mesh with; mesh angle | Imréiteach oiriúna; Uillinn seafta; Greamaíonn i; Uillinn ghreamaithe (never *Oiriúnaigh*, adjust, nor *mogalra*, a net; mitcad#7622) |
+| rolling circle; eccentricity; lobe; hub | ciorcal rollta: Addendum, Dedendum Rolling Circle: Ciorcal rollta aguisín, fréimhe; éalárnacht (an éalárnacht, na héalárnachta; an eccentric cone: cón éalárnach); lóba, plural lóbaí (Lobes, a count: Líon na lóbaí); mol (an mhoil) (never *eisceachtúlacht*, being exceptional, *dedendum* or *lobes*; mitcad#7622) |
+| contact set | tacar teagmhála, plural tacair teagmhála (its button: Teagmháil) (never *Socraigh Teagmháil*, set a contact; mitcad#7622) |
+| Flip | Iompaigh, with what it turns: Iompaigh X, an taobh, treo 2; flipped: iompaithe; the noun: iompú, iompuithe; a text that quotes the control quotes Iompaigh (never *Smeach*, a flick of the fingers, nor *Smeartha*, smeared; mitcad#7622) |
+| emboss | Cabhradh (an cabhradh, an chabhartha) (never *Cabhraigh* or *cabhrú*, help; mitcad#7622) |
+| Corner Chamfer | Maolú Cúinne (an mhaolaithe cúinne) (never *Bevel Corner*; mitcad#7622) |
+| kerf; Kerf Cuts; Kerf Bend | the width a cut takes away: leithead an ghearrtha (Kerf: Leithead an ghearrtha); the slot cut into a board: scoilt, plural scoilteanna (Kerf Width: Leithead na scoilte; Kerf Angle: Uillinn na Scoilte); Kerf Cuts: Scoilteanna Gearrtha (its button: Scoilteanna); Kerf Bend: Lúb le scoilteanna gearrtha (its button: Lúb scoilte) (never *kerf*; mitcad#7622) |
+| face mill; rest machining | muileann aghaidhe; Meaisíniú fuílligh (its button: Fuílleach), in a sentence an meaisíniú fuílligh (never *an chuid eile*, the other part; mitcad#7622) |
 | shot (Render workspace) | seat, plural seatanna; Pick Up: Tóg an chuma (never *lámhaigh*, a gunshot; mitcad#4876) |
 | orientation cube | ciúb treoshuímh; its faces, in capitals: TOSACH, CÚL, CLÉ, DEIS, BARR, BUN (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 | Fine, Coarse (a hole's fit; Stock Detail) | Mín, Garbh (never *Críochnaithe*, "finished"; mitcad#5195) |
 | Stock Detail (Simulate's Display menu) | Mionsonraí an Stoic (Coarse, Normal, Fine: Garbh, Normálach, Mín); the advice names the menu as Taispeáint ▸ Mionsonraí an Stoic ▸ Mín (mitcad#5198) |
+| As-Built Joint; Animate Joint | Alt mar atá tógtha; Beoigh an t-alt (never *comhpháirteach*, shared; mitcad#7592) |
+| motion; motion study; motion link | gluaiseacht; staidéar gluaiseachta; nasc gluaiseachta (never *tairiscint*, an offer); free motion: gluaiseacht shaor (never *saor in aisce*, free of charge; mitcad#7592) |
+| Kind (a field) | Cineál (never *Mac*, a son, nor *Leanbh*, a child; mitcad#7634) |
+| screw (its fields) | scriú: Screw Standard, Screw Diameter: Caighdeán an scriú, Trastomhas an scriú (the genitive after the noun, never *Scriú Caighdeán*; mitcad#7634) |
+| chamfer (its fields) | maolú: Chamfer Size, Angle, Width, Type: Méid, Uillinn, Leithead, Cineál an mhaolaithe; Chamfer Ends: Foircinn mhaolaithe; Corner Chamfer: Maolú cúinne; 2D Chamfer: Maolú 2T (never *Bevel*; mitcad#7634) |
+| housing (a gear's, a spindle's); Housing Joint | cásáil; Alt na cásála (never *tithíocht*, houses to live in; mitcad#7634) |
+| Tear, Teardrop (sheet metal) | Stróiceadh, Deoir; Legacy Tear Slot: Seansliotán stróicthe (mitcad#7634) |
+| suppress, unsuppress, suppressed | cuir faoi chois, cealaigh an cur faoi chois, faoi chois: Suppress When…: Cuir faoi chois nuair… (never *bain*, remove, *scriosta*, deleted, *bainte*, removed, nor *díchumasaithe*, disabled; mitcad#7634) |
+| a transform's translation and rotation | aistriú agus rothlú (never *aistriúchán*, a text's translation, nor *uainíocht*, taking turns; the translation report of a converted file stays tuarascáil aistriúcháin; mitcad#7634) |
+| trim (Trim, its results and tools) | bearr; the noun bearradh, its genitive bearrtha; trimmed: bearrtha; to be trimmed: le bearradh; Trimming Tool: Uirlis bhearrtha; Trim to Bend: Bearr go dtí an lúb; trailing zeros are removed: Bain na nialais dheiridh (never *Baile Átha Troim*, the town of Trim; mitcad#7695) |
+| flip (Flip, flipped) | iompaigh; the noun iompú; flipped: iompaithe; Flip Side: Iompaigh an taobh (never *smeach*, a flick, which is only the snap fit's: alt smeach; mitcad#7695) |
 
 ### Latvian (lv)
 
@@ -4604,21 +4777,35 @@ Ministry of National Education's
 | Normal (a hole's fit, between Fine and Coarse) | Orta, beside İnce and Kalın (never *Normal*, the label of the Normal direction; mitcad#5197) |
 | project | proje |
 | component | bileşen |
-| occurrence | bileşen örneği |
-| body | gövde |
+| occurrence | bileşen örneği, in every count and message: This Occurrence: Bu bileşen örneği; All Occurrences: Tüm bileşen örnekleri; occurrence path: bileşen örneği yolu; the values `occurrence` and `occurrences` stay as typed (never *olay*, an event, which is a filament change's, *oluşum*, *rastlantı*, a coincidence, nor *tekrar*; mitcad#7860) |
+| body | gövde: Bodies: Gövdeler; All bodies: Tüm gövdeler; Missing body: Eksik gövde; the stored bodies: depolanan gövdeler (never *ceset*, a corpse, in any of its forms; mitcad#7698) |
 | solid body | katı gövde |
 | feature | unsur |
-| sketch | çizim |
+| sketch | çizim, 3D çizim: Create Sketch: Çizim oluştur; Edit, Finish, Cancel Sketch: Çizimi düzenle, bitir, iptal et; Convert to 3D Sketch: 3D çizime dönüştür; Convert to Unlinked Sketch Geometry: Bağlantısız çizim geometrisine dönüştür; Sketch Dimension: Çizim ölçüsü, its Driven: Sürülen; Sketch Palette: Çizim paleti; Sketch Blocks: Çizim blokları (never *skeç*, a comedy sketch, *eskiz*, *taslak*, a draft, *kroki* nor *Sketch*; mitcad#7858) |
 | face | yüz |
 | surface | yüzey |
 | edge | kenar |
 | vertex | köşe noktası |
 | profile | profil |
-| plane | düzlem |
+| plane | düzlem: construction plane: yapı düzlemi; origin plane: orijin düzlemi; On Plane: Düzlemde; On Sketch Plane: Çizim düzleminde; Keep Plane: Düzlemi koru; Release Plane: Düzlemi serbest bırak; Release from Plane: Düzlemden serbest bırak; Redefine Sketch Plane: Çizim düzlemini yeniden tanımla (never *uçak*, an aircraft, which is the Aircraft study's, *uçuş*, a flight, nor *plan*; mitcad#7858) |
 | axis | eksen |
 | constraint | kısıtlama |
-| dimension | ölçü |
+| dimension | ölçü, to dimension: ölçülendirmek: Show Dimensions: Ölçüleri göster; Edit Dimension: Ölçüyü düzenle; Add Dimension: Ölçü ekle; Size Dimension: Boyut ölçüsü; dimensional accuracy: ölçü doğruluğu; boyut is a size, and the dimension of a space (3 boyutlu) or of a NURBS curve (never *boyut* for a dimension of a sketch or a drawing; mitcad#7861) |
+| bend (sheet metal, a board); its fields | büküm, the verb bük: Bend Line: Büküm çizgisi; Bend Radius: Büküm yarıçapı; Own Bend Radius: Özel büküm yarıçapı; Bend Edges: Büküm kenarları; Bend Order: Büküm sırası; Bend Notes: Büküm notları; Bend Allowance, Deduction: Büküm payı, Büküm kesintisi; Bend Table: Büküm tablosu (Export Bend Table: Büküm tablosunu dışa aktar); Double Bend: Çift büküm; Trim to Bend: Büküme kadar buda; a formed bend: şekillendirilmiş büküm; bending under a load (Simulate) stays eğilme (never *Bend*, *eğri*, a curve, *eğme* nor *İhraç Et* alone; mitcad#7635) |
+| relief (a sheet's cut at a bend or a corner) | boşaltma: Bend Relief: Büküm boşaltması; Corner Relief: Köşe boşaltması (its button: Köşe boşalt.); Relief Depth, Width, Shape, Size: Boşaltma derinliği, genişliği, şekli, boyutu; the raised relief of a print: kabartma (never *Relief*, *yardım*, help, *tahliye* nor *rahatlatma*; mitcad#7635) |
+| lofted flange | geçişli flanş; its facet: düz yüzey parçası; die formed: kalıpta şekillendirilmiş (never *yükseltilmiş*, raised; mitcad#7635) |
+| kerf; Kerf Cuts; Kerf Bend | the width a cut takes away: kesim genişliği (Kerf: Kesim genişliği); the slot cut into a board: yarık, plural yarıklar (Kerf Width: Yarık genişliği; Kerf Angle: Yarık açısı); Kerf Cuts: Yarık Kesimleri (its button: Yarıklar); Kerf Bend: Yarıklarla bükme (its button: Yarıklı Bükme) (never *kerf*; mitcad#7635) |
+| tapped (a hole) | kılavuz çekilmiş: Tapped: Kılavuz çekilmiş; a tapped hole: kılavuz çekilmiş delik (never *tıkanmış*, blocked; mitcad#7635) |
+| Straight; Staggered; Radius | Düz; Şaşırtmalı; Yarıçap (Tool Radius: Takım yarıçapı; Control Radii: Kontrol yarıçapları), where a fillet is a radyus (never *Doğru*, correct, *Değişken*, variable, nor *Radius*; mitcad#7635) |
+| hem; rip; unfold; refold; groove; hub; flip | Kenar kıvrımı; Yırtma; Açma; Yeniden katlama (its button: Yeniden katla); Kanal (turned) and Oluk (a weld's type); Göbek; Ters çevir (never *Ev*, a house, *Çıkar*, remove, nor *Kapat*, close; mitcad#7635) |
 | parameter | parametre |
+| driven, driving (a dimension, a motion) | sürülen ölçü, süren ölçü: Make Driven: Sürülen yap; Make Driving: Süren yap; Make Driven in %1: %1 içinde sürülen yap; a motion link's Driver, Follower: Süren, İzleyen; a gear's driver, driven gear stay döndüren, döndürülen dişli (never *sürüklenmiş*, dragged, *yönetilen*, managed, *yürütülen*, *sürücü*, a driver, nor *sürüş*, a drive in a car; mitcad#7860) |
+| construction (geometry); construction set | yapı geometrisi: Construction: Yapı geometrisi; construction plane, axis, point, curve, line: yapı düzlemi, ekseni, noktası, eğrisi, çizgisi; construction feature, reference: yapı unsuru, referansı; yapı seti: New Construction Set: Yeni yapı seti (never *inşaat*, building work, *inşa*, *yapım*, making, nor *yardımcı*, which is the auxiliary view's; mitcad#7860) |
+| projected view; projected geometry; Project | İzdüşüm görünümü; izdüşüm geometrisi; İzdüşüm al (never *tahmin edilen*, guessed; mitcad#7860) |
+| parent | with what it is: a view's: üst görünüm: Its Parent's: Üst görünümünki; Twice Its Parent's: Üst görünümünkinin iki katı; In Line with Its Parent: Üst görünümüyle hizalı; a component's: üst bileşen; a group's, a folder's, a category's: üst grup, üst klasör, üst kategori; Select Parent: Üst Öğeyi Seç (never *anne*, *baba* or *ebeveyn*, a mother and father, nor *ana*; mitcad#7860) |
+| section (what a cut shows, a profile's, a loft's); section line | kesit: Section Analysis: Kesit analizi; the section view: Kesit görünümü; Local, Half, Angled Section: Yerel, Yarım, Açılı kesit; Offset Section: Kademeli kesit; Mesh Section: Ağ kesiti; Section Size, Position, Thickness: Kesit boyutu, konumu, kalınlığı; kesit çizgisi. A stretch of a wing's span, and a section of a form, a file or the guide, is a bölüm (never *bölüm* for a cut, nor *kesim*, the cutting; mitcad#7860) |
+| Fade Bodies; a thread's fade | Gövdeleri soluklaştır (its button: Soluk gövdeler), also in the setting and the texts that name it; diş çıkışı: Fade Ends, Size, Length: Diş çıkışı uçları, boyutu, uzunluğu (never *Boşluklar*, gaps, nor *soyunma*, undressing; mitcad#7860) |
+| pulley; belt; shaft | kasnak; kayış: Belt Drive: Kayış tahrik; Check Belt: Kayışı denetle; Belt Width: Kayış genişliği; timing belt: triger kayışı; mil: Shaft Bore: Mil deliği; Shaft Spline: Kamalı mil; the shaft's spline: milin kaması (never *rulman*, a bearing, *kazık*, a pile, *kemer*, a belt to wear, *şaft*, nor *eksen* for the shaft itself; mitcad#7860) |
 | extrude | ekstrüzyon |
 | revolve | döndürme |
 | sweep | süpürme |
@@ -4626,15 +4813,90 @@ Ministry of National Education's
 | fillet | radyus |
 | chamfer | pah |
 | shell | kabuk |
-| drawing | teknik resim |
+| drawing | teknik resim, in every text and file filter, an imported DXF or DWG drawing too: Create Drawing: Teknik resim oluştur (its button: Resim oluştur); Close Drawing: Teknik resmi kapat; Insert Drawing View: Teknik resim görünümü ekle; Drawing Book: Teknik resim kitabı (its button: Resim kitabı); Edit in Source Drawing: Kaynak teknik resimde düzenle; Shop Drawings: Atölye teknik resimleri; the title block's DRAWING NO.: TEKNİK RESİM NO.; an SVG drawing brought into a sketch: SVG dosyası; the act of drawing: çizim (never *çizim* for the document, which is a sketch, *çizme*, a boot, nor *çekim*, a shot; mitcad#7856) |
+| snapshot; turntable | anlık görüntü: Snapshot saved as: Anlık görüntü … olarak kaydedildi; Quick Snapshot, short of room under its icon: Hızlı Görüntü; döner tabla: Turntable speed: Döner tabla hızı (never *fotoğraf*, a photo, *snapshot*, *Turntable*, *döngü tahtası* nor *döner masa*; mitcad#7856) |
+| Freeze Projection; Freeze in Place | Projeksiyonu dondur; Yerinde dondur (never *dondurun*, *Dondur Projeksiyonu* nor *Yerinde dur*, stay in place; mitcad#7856) |
+| Extend to Meet | Kesişime uzat; its errors say kesişmek for the curves (never *buluşmak için*, to meet up, *toplantı*, a meeting of people; mitcad#7856) |
+| taper (an extrusion's, a hole's, a thread's); tapered | koniklik; konik: Taper Angle: Koniklik açısı; Taper Edges: Koniklik kenarları, the field with its edges, Tapered Edges: Konik kenarlar; Taper Type: Koniklik tipi; Taper By: Koniklik tanımı; Tapered: Konik; taper pipe thread: konik boru dişi; a spindle's taper: koni (ISO Taper: ISO konisi); a wing's: sivrilme; grooves that taper out: incelerek bitmek (never *Taper*, *kavisli*, curved, nor *kalınlaşma*, thickening; mitcad#7856) |
+| nut; rivet nut; slot nut; nut pocket | somun; perçin somun; kanal somunu; somun cebi (never *çekirdek*, a core or the geometry kernel, *mantar*, a mushroom, *çubuk*, a rod, nor *maya*, yeast; mitcad#7856) |
+| Outer, Inner | Dış, İç: Outer, then inner: Önce dış, sonra iç (never *Dışarıda*, outside as a place; mitcad#7856) |
+| Count (a field) | Adet, also in a text that quotes the field: By Count: Adede göre; the count of something: … sayısı (Tab Count: Tab sayısı) (never *Sayma* nor *sayım*, the act of counting; mitcad#7856) |
+| Fit the Hole, the Shaft to the Thread | Deliği dişe uydur; Mili dişe uydur; done: dişe uydurulan delik, mil (never *tel*, a wire, *şeftali*, a peach, nor *ip*, a rope; mitcad#7856) |
 | annotation | açıklama |
 | sheet metal | sac metal |
 | flat pattern | sac açınımı |
+| import | the verb içe aktar, the noun içe aktarma, imported: içe aktarılan (what was imported), içe aktarıldı (it was): Import…: İçe aktar…; Import Machine: Makineyi içe aktar; Import from Library…: Kütüphaneden içe aktar…; Import from Slicer: Dilimleyiciden içe aktar; Import Report: İçe aktarma raporu; Import Tolerance: İçe aktarma toleransı (never *İhraç Et* or *ihracat*, which are export, nor *ithal*, *ithalat*, goods brought into a country; mitcad#7639) |
+| allowance (a bend's, a thread's, a skin's) | pay: Allowance per 90°: 90° başına pay; Upper, Lower Allowance: Üst, Alt pay; Skin allowance: Kaplama payı; an assistant's usage allowance: kullanım hakkı (never *yardım*, help, nor *izin*, a permission; mitcad#7639) |
+| Aligned (a dimension, a flange's extension) | Hizalı; aligned to: … ile hizalı, hizalandı (never *Doğrulanmış*, verified; mitcad#7639) |
+| crease (board); Crease, Uncrease (a Form's edges) | katlama çizgisi: Crease Table: Katlama çizgisi tablosu; Crease Deduction: Katlama çizgisi kesintisi; flute: flüt; blank: açınım; the Form commands: Keskinleştir, Keskinliği kaldır, a creased edge: keskin kenar, its Sharpness: Keskinlik; a break inside a surface: kırık (never *Tablosunu Kapat*, close its table, *Karşılaştırma*, a comparison, nor *kat izi*; mitcad#7639) |
+| Vertices; Start Vertex | Köşe noktaları; Başlangıç köşe noktası: a vertex is a köşe noktası in every text and count; köşe alone is a corner, and the vertex of an angle (only the button of Point at Vertex, short of room, reads Köşede nokta) (never *Vertex*, *nokta* alone, nor *köşegen*, a diagonal; mitcad#7639) |
+| Diagonal (a corner's shape, a knurl) | Çapraz; the diagonal of a box: köşegen (never *Diyagonal*; mitcad#7639) |
+| counterbore, countersink, counterdrill (a hole's) | silindirik havşa, konik havşa, konik tabanlı havşa (its wide cylinder has a conical floor): Counterbore Depth: Silindirik havşa derinliği; Countersink Angle: Konik havşa açısı; a countersunk hole: konik havşalı delik; a countersunk screw head: havşa baş; the cutters: Silindirik havşa matkabı, Havşa matkabı (never *karşı delik*, an opposite hole; mitcad#7639) |
+| hem; unfold; refold; punch (sheet metal) | kenar kıvrımı, its forms Düz, Açık, Göz yaşı, Kıvrık, İp, İkili; Açma (its feature: Açma unsuru; unfold equation: açma denklemi), whose variables `thickness`, `radius` and `angle` stay as typed; Yeniden katlama (its button: Yeniden katla); Zımbalama, the tool: zımba, a punched form: zımba formu (never *Ev*, a house, *kenar*, an edge, *Kapat*, close, for either command, *yumruk*, a fist, nor *delik*, a hole, for a punch; mitcad#7616) |
+| gear; its kinds; mesh | dişli: spur: düz; helical: helisel; herringbone: balıksırtı; bevel: konik; crown: taç; ring: iç; lantern: fener; cycloidal, hypocycloid: sikloid, hiposikloid; Gear Drive: Dişli tahrik; Gear Train: Dişli dizisi; driver, follower gear: döndüren, döndürülen dişli; planet, sun: gezegen, güneş dişlisi; Bevel Pair: Konik dişli çifti; Crown Drive: Taç dişli düzeni; pinion: pinyon; rack: kremayer; mesh: kavramak, the mesh: kavrama; backlash: diş boşluğu; undercut: alttan oyulma; profile shift: profil kaydırma; helix angle: helis açısı; hand: helis yönü (never *tekerlek*, a vehicle's wheel, *fren*, a brake, *vites*, a car's gear, *ağ*, a net, nor *konveks*; mitcad#7616) |
+| worm; worm wheel; starts; lead angle | sonsuz vida; sonsuz vida çarkı (the wheel: çark); Worm Drive: Sonsuz vida düzeni; throated: boğazlı; Starts: Ağız sayısı; adım açısı (never *solucan*, the animal, nor *ön açı*, a front angle; mitcad#7616) |
+| bearing; raceway; race | rulman; yuvarlanma yolu; bilezik (iç, dış bilezik); a load's support stays yatak: Bearing Load: Yatak yükü (never *tekerlek*, *yastık*, a pillow, *yarış pisti*, a race track, nor *yarış*, a race that is run; mitcad#7616) |
+| lathe | torna; lathe tool: torna takımı; live tool: tahrikli takım; turret: taret; chuck: ayna; turning post: tornalama son işlemcisi; a mill: freze (never *direksiyon*, a steering wheel, *testere*, a saw, *direk*, a post, *değirmen*, a grain mill, nor *tekerlekli sandalye*, a wheelchair; mitcad#7616) |
+| Fixed; Rest | Sabit; the sketch's Fix, Unfix: Sabitle, Serbest bırak; to fix what fails: düzelt; a report that is mended: Düzeltildi; the plastic Rest: Dayanak; a joint's or a constraint's: dinlenme konumu, değeri, açısı; Rest From: Kalan malzeme kaynağı (never *Doğrulandı*, verified, *süslü*, fancy, *tamir edildi*, repaired, nor *Dinlen*, have a rest; mitcad#7616) |
+| free cell | boş hücre: Fill Free Cells: Boş Hücreleri Doldur; Clear Cells: Hücreleri Sil (never *bedava* or *ücretsiz*, free of charge; mitcad#7616) |
+| Router Edge; router bit | Kenar frezeleme (its button: Kenar Freze), the feature: Kenar frezeleme unsuru, the operation: Kenar frezeleme operasyonu; freze ucu (never *yönlendirici*, a network's router; mitcad#7616) |
+| Sheet Cut; Convert to Sheet Metal | Sac kesme, in a sentence too: orada Sac kesme gibi; Sac metale dönüştür (never *Sac Kesimi*, a second name for the command, nor *Yazı*, a text; mitcad#7616, mitcad#7854) |
+| fit clearance; shaft angle; mesh with; mesh angle | Geçme boşluğu; Mil açısı; Kavradığı dişli; Kavrama yönü (never *Uzunluk*, a length, *ağ*, a net, nor *kavrama açısı*, the pressure angle's other name; mitcad#7622) |
+| rolling circle; eccentricity; lobe; hub | yuvarlanma dairesi: Addendum, Dedendum Rolling Circle: Diş başı, Diş tabanı yuvarlanma dairesi; eksantriklik; lob (Lobes, a count: Lob sayısı); göbek (never *ekleme*, adding, *eğrilik*, curvature, *eksensizlik*, having no axis, nor *hub*; mitcad#7622) |
+| contact set | temas seti, plural temas setleri (never *kişi*, a person; mitcad#7622) |
+| Flip | Ters çevir, with what it turns: X'i ters çevir, Tarafı ters çevir, Yön 2'yi ters çevir; flipped: ters çevrilmiş; a text that quotes the control quotes Ters çevir (never *Flip*, *Çevir*, turn or translate, nor *dönüştür*, convert; mitcad#7622) |
+| datum | referans, plural referanslar: Datum Label: Referans etiketi (its button: Referans); Datum Elevation: Referans yüksekliği; origin datum: orijin referansı; datum plane: referans düzlemi; height, length datum: yükseklik, uzunluk referansı; to refer to a datum: bir referansa başvurmak; the API's `"datum"` stays as typed (never *tarih*, a calendar date, *veri*, data, nor *datum*; mitcad#7865) |
+| helix; helical | helis; helisel: Helix Curve: Helis eğrisi; Surface Helix: Yüzey helisi; Helix Angle, Radius, Height: Helis açısı, yarıçapı, yüksekliği; Helical Teeth: Helisel dişler; Spur or Helical: Düz veya helisel; Helical Ramp Diameter: Helisel rampa çapı; Helical Bore: Helisel frezeleme (its button: Helisel); helicoid: helikoit; a flat spiral: spiral; the coil has its own word (never *sarmal* nor *Spor*, a sport, for spur; mitcad#7865) |
+| ironing (print settings) | ütüleme: Ironing speed, flow, pattern: Ütüleme hızı, akışı, deseni; Ironing inset: Ütüleme iç payı; Support ironing: Destek ütüleme, with its settings: Destek ütüleme yönü, akışı, hızı (never *demirleme*, anchoring a ship, *demircilik*, a smith's trade, nor *dikiş*, a seam; mitcad#7865) |
+| extent | uzanım: Extent (how far a feature or a pattern goes): Uzanım; Fit to Extent: Uzanıma sığdır; Body Extent: Gövde uzanımı; Face Extents: Yüz uzanımları; width extent: genişlik uzanımı; has no extent: uzanımı yok; a drawing's extents (its drawn area): kapsam (never *boyut*, a size, *genişlik*, a width, nor *uzantı*, an extension; mitcad#7865) |
+| 3D; 2D | 3B; 2B, declined as 3B'ye, 3B'nin: 3D Sketch: 3B çizim; Create, Convert to 3D Sketch: 3B çizim oluştur, 3B çizime dönüştür; 3D view: 3B görünüm; 3D model: 3B model; 3D Print, 3D printing: 3B baskı; 3D mouse: 3B fare; 2D Sketch: 2B çizim; Anaglyph 3D: Anaglyph 3B (never *3D*, *3 boyutlu*, *2D* nor *2 boyutlu*; mitcad#7865) |
+| emboss | Kabartma; to emboss: kabartmak (never *Baskı*, a print; mitcad#7622) |
+| pattern (of features, components, sketch curves, holes, toolpaths) | çoğaltma, to pattern: çoğaltmak, patterned: çoğaltılan: Rectangular Pattern: Dikdörtgen çoğaltma; Circular Pattern: Dairesel çoğaltma (its button: Dairesel çoğalt); Pattern on Path: Yol boyunca çoğaltma (Yolda çoğalt); Pattern at Points: Noktalarda çoğaltma (Noktada çoğalt); Table Pattern: Tablolu çoğaltma (Tablolu çoğalt); Edit Pattern: Çoğaltmayı düzenle (Çoğalt. düzenle); Follow Pattern: Çoğaltmayı izle; Pattern Type: Çoğaltma türü; Center Pattern: Merkez çoğaltması; toolpath pattern: takım yolu çoğaltması; an instance of it is an örnek, an array a dizilim (never *model*, *motif*, *patern*, *örüntü* nor *örnek*, an example, for the pattern; mitcad#7861) |
+| pattern (drawn: a line's, a hatch's, an infill's); a cutting pattern | desen: Line Pattern: Çizgi deseni; Infill Pattern: Dolgu deseni; Support pattern: Destek deseni; the Pattern of Round Finishing (its path): Yol biçimi; the outline a sheet is cut to: açınım (never *örnek* nor *motif*; mitcad#7861) |
+| projection; projected; to project (geometry) | izdüşüm; izdüşümünü almak: Projection Link: İzdüşüm bağlantısı (its button: İzdüşüm bağı); Freeze Projection: İzdüşümü dondur; Project Again: Yeniden izdüşüm al; Projected Curve: İzdüşüm eğrisi; Projected Sketch: İzdüşümü alınan çizim; Clean Up (Stale) Projections: İzdüşümleri temizle, Eski izdüşümleri temizle; Update, Repair Assembly Projections: Montaj izdüşümlerini güncelle, onar (never *projeksiyon*, *yansıtma*, which is a mirror's, *projelendirme*, planning a project, nor *proje*, a project; mitcad#7861) |
+| thread (a screw's) | diş; vida dişi where a gear's or a cutter's tooth could be meant: Thread Size: Diş boyutu; Cosmetic Thread: Kozmetik diş; threaded: dişli; threaded joint: dişli birleşim; Threading: Diş açma; starts: ağız; a program's thread: iş parçacığı (never *iplik*, yarn, *ip*, a rope, *tel*, a wire, nor *konu*, a topic; mitcad#7861) |
+| undercut | a thread's: boşaltma kanalı (the group: Diş boşaltma kanalı): Undercut Size, Width, Diameter, Radius, Angle, Ends: Boşaltma kanalı boyutu, genişliği, çapı, yarıçapı, açısı, uçları; a gear tooth's: alttan oyulma; a turned profile's, a mold's and an edge symbol's: alt kesim (never *alt kesme* nor *aşağı kesme*, cutting downwards; mitcad#7861) |
+| coil (the Coil command) | helezon; an electric one: bobin (never *sıvı*, a liquid, *sarkaç*, a pendulum, nor *bobin* for the body; mitcad#7861) |
+| rigid | rijit: Rigid Group: Rijit grup; Rigid (a joint's kind): Rijit; Leave It Rigid: Rijit bırak; Rigidity: Rijitlik; rigid motion: rijit hareket (never *katı*, a solid, nor *sert*, hard; mitcad#7861) |
+| Corner Chamfer | Köşe Pahı (never *çizgi*, a line, nor *eğri*, a curve; mitcad#7622) |
+| kerf; Kerf Cuts; Kerf Bend | kerf, the trade's own word, declined without an apostrophe (kerfin, kerfe, kerfler); Kerf Cuts: Kerf Kesimler; Kerf Bend: Yarıklarla bükme (its button: Yarıklı Bükme) (never *Sistem*, a system; mitcad#7622) |
+| face mill; rest machining | alın frezesi; Kalan talaşı işleme (its button: Kalan Talaş), in a sentence kalan talaşı işleme (never *dövme*, a tattoo, *fren*, a brake, *mola*, a break, nor *geri kalan makineleme*; mitcad#7622) |
 | assembly | montaj |
 | joint (assembly) | bağlantı; Joint Origin: Bağlantı Orijini; Drive Joint: Bağlantıyı hareket ettir (never *sürüş*, driving a car; mitcad#7591) |
-| preferences | tercihler |
+| joint (timbers, frame profiles, panels, sheets, welded parts, pipes, threads) | birleşim, apart from the assembly joint: Wood Joint: Ahşap birleşim; Finger Joint: Parmak birleşimi (its button: Parmak birl.); Box, Shelf, Corner Joint: Kutu, Raf, Köşe birleşimi; Joint Depth: Birleşim derinliği; Joint Edges: Birleşim kenarları; Joinery: Ahşap birleşimler (never *birleşme*, *birleştirme*, *eklem* or *ortak*; mitcad#7603). The gear drive's Housing Joint is an assembly joint: Muhafaza bağlantısı |
+| kinds of wood and frame joint | Dado: Enine kanal; Rabbet: Basamaklı kanal; Tongue and Groove: Lamba zıvana; Butt: Küt; Miter: Gönye (mitered: gönyeli; Miter Spline, Key: Gönye birleştirme çıtası, Gönye kaması); Dovetail: Kırlangıç kuyruğu (Through, Half-Blind, Sliding: Açık, Yarı gizli, Kızaklı kırlangıç kuyruğu); Half Lap, Cross Lap: Yarım, Çapraz bindirme; Housing: Yuvalı birleşim; Notch: Çentik; Bridle: Çatal geçme; Mortise and Tenon: Zıvanalı birleşim (mortise: zıvana yuvası, tenon: zıvana); Loose Tenon: Yabancı zıvana; Dowel: Kavela; Biscuit: Bisküvi; Pocket Hole: Cep deliği; Scarf: Eğik bindirme; Dogbone: Köpek kemiği; on the bisector: açıortayda (never *Zarlar*, dice, *Kıç*, buttocks, *Kuğukuşu*, a swan, *Kurabiye*, a cookie, *Şalvar*, trousers, *Ayakkabılar*, shoes, *Yarı Tur*, half a round, or *Ev* and *Konut*, a house; mitcad#7609, mitcad#7634, mitcad#7635). The gear drive's Housing is a casing: Muhafaza |
+| weld; weld symbol | kaynak; kaynak sembolü; fillet weld: köşe kaynağı; butt and groove weld: alın kaynağı (Weld's type Groove: Oluk; the groove itself: kaynak ağzı); spot, seam, stake weld: nokta, dikiş, nüfuziyet kaynağı; plug or slot weld: dolgu veya yarık kaynağı; back, field weld: arka kaynak, montaj kaynağı; Weld Tolerance: Kaynak toleransı (never *döküm*, a casting, *varil*, a barrel, *sıva*, plaster, or *Tavsiye ederim*, I recommend; mitcad#7609) |
+| pitch | hatve: of a thread, a helix, a coil, a tap, a turn of a helical bore and a propeller's blade; adım: the spacing of a gear's, pulley's, rack's or knurl's teeth, of welds, holes and grid points (Spot Pitch: Punta aralığı; Row Pitch: Satır aralığı); pitch diameter, circle, line: bölüm çapı, dairesi, doğrusu; a bevel gear's pitch angle: bölüm konisi açısı; a roof's: eğim (Mono-pitch: Tek eğimli); a view's and an aircraft's: yunuslama (never *Piç*, an insult, *pist*, a runway, *ses*, a sound, nor *açı*, an angle; mitcad#7614) |
+| groove | oluk: a modeled thread's, a pulley's, a knurl's and a lip's; kanal: in turning (Grooving: Kanal açma), a retaining ring's, a thread undercut's and a wooden panel's; the weld's: kaynak ağzı, its type Oluk (never *çizgi*, a line, nor *çukur*, a pit; mitcad#7614) |
+| seam; scarf seam (print settings) | dikiş: Corner Seam: Köşe Dikişi, Own Seam: Kendi dikişi; a part's own seam that is welded: ek yeri; Scarf seam: Eğik bindirmeli dikiş, scarf length, gap, steps: eğik bindirme uzunluğu, aralığı, adımları (never *Diz*, a knee, nor *eşarp*, a headscarf; mitcad#7614) |
+| rip; bead; smooth | yırtma (rip edge: yırtma kenarı); a sheet's bead: nervür, a router bit's: kordon, a weld's: kaynak dikişi; pürüzsüz (Smooth Mesh: Ağı yumuşat, Smooth Noise: Gürültüyü yumuşat) (never *Çıkar*, take out, *taş*, a stone, *boncuk*, a jewel, nor *sıcaklık*, a temperature; mitcad#7614) |
+| casework; cabinet | dolap gövdesi (its button: Gövde); dolap; shelf pin: raf pimi; hinge: menteşe; drawer slide: çekmece rayı; a joint's slide: kayma (never *iş*, a job, *dava*, a law case, *durum çalışması*, a case study, *slayt*, a picture, *tekerlek*, a wheel, nor *pervane*, a propeller; mitcad#7614) |
+| press fit; its interference; crush ribs | sıkı geçme: Press Fit Shape: Sıkı geçme şekli; press-fit hole: sıkı geçme deliği; the Hole panel's Interference: Sıkılık; crush ribs: ezilen nervürler, its Ribs: Nervürler, Rib Height: Nervür yüksekliği; a wing's rib is a kaburga (never *baskı*, *basınç*, pressure, *uygunlaştır*, nor *kabuk*, a shell; mitcad#7947) |
+| interference (the inspection) | çakışma: Interference: Çakışma; an interference check: çakışma kontrolü; New, Run Interference: Yeni çakışma kontrolü, Çakışma kontrolünü çalıştır; an overlap that is accepted: örtüşme (never *karışıklık*, confusion, *müdahale*, *girişim*, *etkileşim* nor *etki*; mitcad#7947) |
+| pin (a part) | pim: Pins: Pimler; Pin Diameter, Length: Pim çapı, uzunluğu; pin hole: pim deliği; output pin: çıkış pimi; pin ring: pim halkası (never *iğne*, a needle, *pin* nor *ip*, a thread; mitcad#7947) |
+| second (in order) | ikinci: second distance: ikinci mesafe (never *saniye*, a second of time; mitcad#7947) |
+| host name, host key; the BUILD host; solder mask | sunucu adı, sunucu anahtarı; BUILD ana bileşeni; lehim maskesi (never *konut*, a house, *konuk*, a guest, nor *döküm*, a casting; mitcad#7614) |
+| preferences | tercihler; the window: Tercihler, with its case after an apostrophe (Tercihler'de); a path names the pages as the window shows them: Araçlar › Tercihler, Tercihler › Doku, Montaj, Senkronizasyon, AI Yardımcıları › Sohbet; Chat Preferences: Sohbet Tercihleri (never *Seçenekler*, options, *Seçimler*, selections, nor *Preferences*; mitcad#7877) |
 | settings | ayarlar |
 | command search | komut ara |
+| edit lock; to release, hold, take, take over, hand over a lock | düzenleme kilidi, plural düzenleme kilitleri; bırakmak, tutmak, almak, devralmak, devretmek: Release Edit Lock: Düzenleme Kilidini Bırak; Release (Save First): Bırak (Önce Kaydet); Save, Finish and Release: Kaydet, Bitir ve Bırak; Release Without Saving, Sending: Kaydetmeden, Göndermeden Bırak; %1 was not released: %1 bırakılmadı; Nothing to release: Bırakılacak bir şey yok; Take the Edit Lock: Düzenleme Kilidini Al; Take Over: Devral; Keep Lock: Kilidi Tut; Edit Lock Details: Düzenleme Kilidi Ayrıntıları; idle: boşta; read-only: salt okunur (Open Read-Only: Salt Okunur Aç) (never *aç*, open, *yayınla*, publish, *açıkla*, explain, nor *düzenle kilidi*; mitcad#7875) |
+| to release (a sketch's plane or point, a pattern's copy) | serbest bırakmak, as Free and Unfix: Release from Plane: Düzlemden serbest bırak; Release Plane: Düzlemi serbest bırak; Release from Pattern: Çoğaltmadan serbest bırak (never *uçaktan indir*, get off the airplane, nor *modelden çıkar*; mitcad#7875) |
+| MitCad Cloud (in a sentence) | MitCad Cloud, its case after an apostrophe: MitCad Cloud'a, Cloud'da, Cloud'dan, Cloud'un; MitCad Cloud off: MitCad Cloud kapalı; MitCad Cloud notice: MitCad Cloud bildirimi; Open MitCad Cloud links: MitCad Cloud bağlantılarını aç; a path through the settings: Tercihler › MitCad Cloud; a point cloud stays nokta bulutu (never *MitCad Bulut*; mitcad#7875) |
+| Links (the page of Preferences) | Bağlantılar (never *Sol*, the left side; mitcad#7875) |
+| Computing | Hesaplanıyor: Computing preview: Önizleme hesaplanıyor; Computing inspection: İnceleme hesaplanıyor (never *bilgisayar*, a computer; mitcad#7875) |
+| live updates; Live (their state) | canlı güncellemeler; Canlı: Live updates through %1: %1 üzerinden canlı güncellemeler; a broker's prefix: önek; the remote: uzak depo (never *derece*, a degree, *canlı haber*, live news, *%1'e kadar*, up to, *öncelik*, a priority, nor *uzaktan kumanda*, a remote control; mitcad#7875) |
+| Kept Pieces; Pieces to Keep | Tutulan parçalar; Tutulacak parçalar (never *kaldırılmış*, removed; mitcad#7875) |
+| Print Analysis | Yazdırma Analizi, in a sentence yazdırma analizi (never *Yazdır Analizi*, *basım* nor *baskı analizi*; mitcad#7875) |
+| purge volume; to purge (filament) | temizleme hacmi, plural temizleme hacimleri: Purge Volumes: Temizleme Hacimleri; Set, Reset Purge Volumes: Temizleme Hacimlerini Ayarla, Sıfırla; Purge multiplier: Temizleme çarpanı; Purge into infill: Dolguya temizle (never *volum* nor *arıtma*, purification; mitcad#7875) |
+| tag | etiket: Tags: %1: Etiketler: %1; Tag %1: Etiket %1 (never *Tags* nor *gün*, a day; mitcad#7875) |
+| annotation: its names | Annotations: Açıklamalar; Annotate: Açıklama ekle; Model Annotations: Model açıklamaları; Capture and Annotate: Yakala ve açıklama ekle; a note stays not and a comment yorum (never *not*, *yorum* nor *annotasyon* for an annotation; mitcad#7858) |
+| view (a drawing's, the 3D view) | görünüm: Base View: Temel görünüm; Section View: Kesit görünümü; parent view: üst görünüm; Named View: Adlandırılmış görünüm; Exploded View: Parçalanmış görünüm; Rendered view: Render edilmiş görünüm; Home view: Ana görünüm; the View menu: Göster; beside a view, a body's appearance is a malzeme görünümü (never *görüntü*, a picture, nor *görünüş*; mitcad#7858) |
+| title block | antet: Edit Title Block: Anteti düzenle; Simple Title Block: Basit antet (never *başlık bloğu* nor *başlık bloku*; mitcad#7858) |
+| MitCad Cloud; Discord; G-code | as they are written, declined with an apostrophe: MitCad Cloud'daki sayfa, Discord'da MitCad (never *NGC*, a star catalogue; mitcad#7874) |
+| release, pre-release (of MitCad) | sürüm, ön sürüm: Releases: Sürümler; Pre-releases too: Ön sürümler de; Release Notes: Sürüm Notları; the release page and key: yayın sayfası, yayın anahtarı (never *yayınlandı*, was published, nor *serbest bırakma*, letting go; mitcad#7874) |
+| datum elevation (a point cloud's volume) | referans yüksekliği: Datum Elevation: Referans Yüksekliği; above it, the cut: kazı; below it, the fill: dolgu (never *tarih*, a calendar date; mitcad#7874) |
+| Show When | Ne Zaman Göster, its condition: Ne Zaman Göster koşulu (never *Show When*; mitcad#7874) |
+| Live (a rendering's view) | Canlı: Live · resting: Canlı · beklemede (never *Derece*, a degree, nor *Yaşamak*, to live; mitcad#7874) |
 | bill of materials | malzeme listesi |
 | setup (CAM) | işleme kurulumu |
 | operation (CAM) | işleme operasyonu |
@@ -4643,10 +4905,26 @@ Ministry of National Education's
 | work coordinate system | iş parçası koordinat sistemi |
 | fixture | bağlama düzeneği |
 | tool | takım |
-| tool holder | takım tutucu |
+| tool holder | takım tutucu, a holder alone: tutucu: Holder Code: Tutucu kodu; Holder Size: Tutucu boyutu; Save as Holder: Tutucu olarak kaydet; Show Holder: Tutucuyu göster; gauge length: ölçü uzunluğu; who holds an edit lock: kilidi tutan kişi (never *sahip*, an owner, *tutma*, holding, *taşıyıcı*, a carrier, nor *fırsat*, a chance; mitcad#7856) |
+| stick-out; neck (a tool's) | çıkıntı boyu; boyun: Neck Diameter: Boyun çapı; Neck Length: Boyun uzunluğu (never *Çık!*, get out, nor *boğaz*, a throat, which is a weld's, a worm wheel's and a pump casing's; mitcad#7856) |
 | toolpath | takım yolu |
 | feed rate | ilerleme hızı |
 | spindle speed | iş mili devri |
+| live tool; sub-spindle | tahrikli takım: Highest Live Tool Speed: En yüksek tahrikli takım devri; Live Tool Forward, Reverse, Stop: Tahrikli takım ileri, ters, dur; live on the face: alında tahrikli takım; karşı iş mili: Hand Over to the Sub-Spindle: Karşı iş miline devret (never *canlı* or *yaşayan araç*, a living vehicle, nor *alt çekirdek*, a lower core; mitcad#7858) |
+| shank (a tool's) | sap: Shank Diameter: Sap çapı; a bolt's shank is its gövde, and beside the bolt's own body its gövde kısmı, the body then its katı gövde (never *ayak*, a foot, *şaft* nor *Shank*; mitcad#7858, mitcad#7876) |
+| jerk (print settings) | sarsım: Default Jerk: Varsayılan sarsım; Outer, Inner Wall Jerk: Dış, İç duvar sarsımı; Travel Jerk: Boşta hareket sarsımı (never *şaka*, a joke, *serseri*, a vagabond, nor *pislik*, dirt; mitcad#7858) |
+| end mill; its kinds | parmak freze: flat: düz uçlu; ball: küresel uçlu; bull nose: köşe radyuslu; in a list: düz uçlu, küresel uçlu veya köşe radyuslu parmak freze (never *son freze*, a last mill, *top*, a ball to play with, nor *boğa burunlu*; mitcad#7631) |
+| the other milling tools | chamfer mill: pah kırma frezesi; engraving cutter: gravür takımı; engrave mill: gravür frezesi; tapered mill: konik freze; slot mill: kanal frezesi; radius mill: radyus frezesi; lollipop mill: boyunlu küresel freze; dovetail mill: kırlangıç kuyruğu frezesi (the joint: kırlangıç kuyruğu, never *kuğu kuyruğu*, a swan's tail, nor *kuyruklu yıldız*, a comet); the router's chamfer bit: pah frezesi; thread mill: diş frezesi; cutter: kesici, Cutter's Walls: Kesicinin duvarları (never *fabrika*, a factory, *değirmen*, a grain mill, *iplik*, yarn, *çekirdek*, a core, nor *onaylama*, approval; mitcad#7631) |
+| Sheet Walls; Square to Sheet | Sac duvarları; Saca dik (never *yaprak*, a leaf, nor *kare*, the shape; mitcad#7631) |
+| set screw | tespit vidası, plural tespit vidaları: Set Screw Count, Size, Position: Tespit vidası sayısı, boyutu, konumu (never *Screw*; mitcad#7631) |
+| Side | Taraf: Side 1: Taraf 1; Two Sides: İki taraflı; Near, Far Side: Yakın taraf, Uzak taraf; Sketch Side: Çizim tarafı; side one, two (an import's message): birinci, ikinci taraf; a force's, a face's or a view's side: yan (YZ (side): YZ (yan)) (never *Sayfa*, a page, nor *yüzlü*, faced; mitcad#7631) |
+| Laser Sheet | Lazer levha (never *yazı*, a text, nor *kağıt*, paper; mitcad#7631) |
+| Start Offset | Başlangıç ötelemesi (never *ortaklık*, a partnership; mitcad#7631) |
+| slit | yarık: Slit Length, Width, Gap: Yarık uzunluğu, genişliği, aralığı (never *çizgi*, a line; mitcad#7631) |
+| suppress, unsuppress, suppressed | bastır, bastırmayı kaldır, bastırılmış: Suppress When…: Ne Zaman Bastır… (never *bağımsız*, independent, *bağışla*, forgive, nor *baskıla*; mitcad#7631) |
+| Translate (a move); a transform's translation | Doğrusal taşı, Translate Along: Yön boyunca taşı; beside a rotation in a transform: bir dönme ve bir öteleme (never *çevir* or *çeviri*, a text's translation; mitcad#7631) |
+| torch (plasma) | torç: plazma torcu (never *meşale*, a flaming torch; mitcad#7631) |
+| Sketch Fillet; Sketch Chamfer | Çizim radyusu; Çizim pahı; a message that names the command names it so (never *Filet* or the English name; mitcad#7631) |
 | stepdown | paso derinliği |
 | stepover | yanal adım |
 | roughing | kaba işleme |
@@ -4660,10 +4938,57 @@ Ministry of National Education's
 | Stock Detail (Simulate's Display menu) | Ham Parça Ayrıntısı (Coarse, Normal, Fine: Kaba, Normal, İnce); the advice names the menu as Göster ▸ Ham Parça Ayrıntısı ▸ İnce (never *stok*, an inventory, nor *Kalın*, thick; mitcad#5198) |
 | Rolled (a flange's and a hem's form) | Kıvrık (never *Çevirildi*, was turned; mitcad#5198) |
 | stock (cut list); the stock in CAM texts | ham parça in every CAM and cut-list text; stock sheet: ham parça levhası; stock length: ham parça boyu (Stock Lengths: Ham parça boyları); stock piece and stock bar: ham parça çubuğu; stock body: ham parça gövdesi; stock top, bottom: ham parça üstü, altı; Stock Contours: Ham parça konturları; Leftover Stock: Kalan işleme payı; a supplier's stock stays *stokta*; the turning field Plunge: Dalış, Don't plunge: Dalma yok, Tool geometry: Takım geometrisi; Edit Tool: Takımı Düzenle (never *stok*, an inventory, nor *depo*, a store, for the stock; mitcad#5354) |
-| Free (a choice: a loft's end, the turning Plunge, a domain); free (technical) | Serbest: Plunge Free: Dalış: Serbest; Free Move: Serbest hareket; free motions, edges, curves: serbest hareketler, kenarlar, eğriler; free-form: serbest biçimli; degree of freedom: serbestlik derecesi; Free Pattern: Örneği serbest bırak; a project free of charge: Ücretsiz (never *Özgür*, liberty; mitcad#5364) |
+| Free (a choice: a loft's end, the turning Plunge, a domain); free (technical) | Serbest: Plunge Free: Dalış: Serbest; Free Move: Serbest hareket; free motions, edges, curves: serbest hareketler, kenarlar, eğriler; free-form: serbest biçimli; degree of freedom: serbestlik derecesi; Free Pattern: Çoğaltmayı serbest bırak; a project free of charge: Ücretsiz (never *Özgür*, liberty; mitcad#5364) |
 | Step Down (an operation's field) | Paso derinliği, the stepdown's word; a text that quotes the field quotes Paso derinliği (never *Adım atın.*, take a step, *Adım aşağı* or *Düşüş*; mitcad#5364) |
 | grain (wood, a panel, a sheet, a nest) | lif yönü: Grain, Grain Direction: Lif yönü; Along the grain: Lif yönünde; Set, Clear Grain Direction of: Lif yönünü ayarla:, Lif yönünü kaldır:; Grain: along its height: Lif yönü: yüksekliği boyunca (never *Tohum*, a seed, *tane*, *tahıl*, *toz* or *çekirdek*; mitcad#5364) |
 | Post Process (the command) | Son işlem, also its ribbon label (Post Process…: Son işlem…); a text that quotes the command quotes Son işlem; the program it runs is the son işlemci (never *Süreci Gönder*, send the process, nor *G kodu oluştur* for the command; mitcad#5364) |
+| As-Built Joint; Animate Joint | Yerinde bağlantı (its button: Yerinde); Bağlantıyı canlandır (its button: Canlandır). A joint of an assembly is bağlantı in every text (never *birleşme*, *eklem* or *ortak*; mitcad#7592) |
+| motion study; motion link | hareket çalışması, the Motion Studies folder: Hareket Çalışmaları (never *bilim*, a science); hareket bağlantısı (never *hareketli bağlantı*, a moving joint; mitcad#7592) |
+| history (a design's, a project's, the chat's, a part's features') | geçmiş: Version History: Sürüm Geçmişi; Message History: Mesaj Geçmişi; History list: Geçmiş listesi; Discard History: Geçmişi Sil; feature, design history: unsur, tasarım geçmişi; a history state: geçmiş durumu (never *tarih*, a calendar date, *hikaye*, a story, nor *iptal*, canceling, for discarding it; mitcad#7868) |
+| version; release (of a design) | sürüm, plural sürümler: Save as New Version: Yeni Sürüm Olarak Kaydet; format version: biçim sürümü; a version marked as a release: yayın, the current one: mevcut yayın (never *versiyon*; mitcad#7868) |
+| to push (versions, a library, to a git remote) | göndermek: Pushed to the remote: Uzak depoya gönderildi; Pushed to %1: %1 hedefine gönderildi; %1 to push: gönderilecek %1; Nothing to push: Gönderilecek bir şey yok; Not pushed: Gönderilmedi; Last push: Son gönderme; Pushed the library: Kütüphane gönderildi; to fetch: almak (never *itmek*, to shove, which a force and an extrusion do, *çekmek*, to pull, *baskı yapmak*, to press, nor *iğne*, a needle; mitcad#7899) |
+| letter (a datum's, a view's, a revision's) | harf: Letter: Harf; Letter Height: Harf yüksekliği (never *mektup*, a letter that is posted; mitcad#7868) |
+| cast iron | dökme demir: Cast Iron: Dökme Demir; Gray cast iron: Gri dökme demir (never *çelik*, steel; mitcad#7868) |
+| Feature Control Frame | Unsur Kontrol Çerçevesi, in a sentence unsur kontrol çerçevesi (never *çember*, a circle; mitcad#7868) |
+| Minimum Gap, Minimum Gap 2; Narrow Gaps; Gap Search; Middle of Gap; Corner Gap | Asgari Aralık, Asgari Aralık 2; Dar Aralıklar; Aralık Araması; Aralığın ortası; Köşe Açığı, in a sentence köşe açığı: Spacing is Boşluk, so these are no boşluk; a clear space stays one (Ring Gap: Halka boşluğu; Door Gap: Kapı boşluğu) (never *Gap*, *ara* nor *minimum boşluk*; mitcad#7868) |
+| guide curve, rail, surface (a pattern's, a sweep's, a loft's, a wing's end's); guided point | yönlendirici eğri, ray, yüzey: Guide Curve: Yönlendirici Eğri; Guide Type: Yönlendirici Tipi; the guide: yönlendirici; Guided Point: Yönlendirilen Nokta; a wing's end, Guided: Yönlendiricili, its Leading, Trailing Guide: Hücum, Firar kenarı yönlendiricisi; Rail, Rails: Ray, Raylar; Rail Point: Ray Noktası. An alignment guide, a construction plane's guide line and the user guide are kılavuz, as is a tap (never *rehber*, *kılavuz eğri*, *Rails* nor *demiryolu*, a railway; mitcad#7868, mitcad#7937) |
+| Pipe | Boru; piping: boru tesisatı (never *Pipe*; mitcad#7868) |
+| Preview | Önizleme: Preview: %1: Önizleme: %1; a fastener: bağlantı elemanı (never *Erişim tarihi*, a web citation's access date; mitcad#7868) |
+| Kind (a field) | Tür; All kinds: Tüm türler (never *Çocuk*, a child; mitcad#7634) |
+| screw | vida, plural vidalar: Screw Size, Standard, Diameter: Vida boyutu, standardı, çapı; forming screw: diş çeken vida (never *Çubuk*, a rod, nor *Screw*; mitcad#7634) |
+| fastener | bağlantı elemanı, plural bağlantı elemanları (the button of Fasteners: Bağl. elemanı) (never *iğne*, a needle; mitcad#7948) |
+| offset (geometry) | öteleme: Offset Plane: Öteleme düzlemi; X, Y, Z Offset: X, Y, Z ötelemesi; First, Second Offset: Birinci, İkinci öteleme; Target Offset: Hedef ötelemesi; Offset Face, Surface: Yüz, Yüzey öteleme; Profile Offset: Profil ötelemesi; Chamfer Tip Offset: Pah ucu ötelemesi; Offset Section: Kademeli kesit (never *ortaklık*, a partnership, *ortak*, a partner, nor *değişim*, a change; mitcad#7634) |
+| offset (a machine control's register) | ofset: Work Offset: İş parçası ofseti; tool length offset: takım boyu ofseti; Offset Number: Ofset numarası (never *ortaklık*; mitcad#7634) |
+| chamfer (its fields); fillet | pah: Chamfer Size, Type, Angle, Width: Pah boyutu, tipi, açısı, genişliği; Chamfer Ends: Pahlı uçlar; Corner Chamfer: Köşe pahı; 2D Chamfer: 2B pah kırma; fillet: radyus, Root Fillet: Dip radyusu (never *çizgi*, a line, *çevreleme*, *camfer* nor *filet*; mitcad#7634) |
+| sheet (sheet metal); a drawing's sheet | sac: Sheet Rules: Sac kuralları; Sheet Thickness: Sac kalınlığı; Sheet Parts: Sac parçalar; Sheet Cut: Sac kesme (never *sayfa*, a page, which is a drawing's sheet, nor *yazı*, a text); Cut Sheet: kesim planı (mitcad#7634) |
+| housing (a gear's, a spindle's); Housing Joint | muhafaza; Muhafaza bağlantısı (never *konut*, a home; mitcad#7634) |
+| Tear, Teardrop (sheet metal) | Yırtık, Damla; Legacy Tear Slot: Eski yırtık yarığı (never *göz yaşı*, a tear of the eye; mitcad#7634) |
+| Right (a side); a right angle | Sağ; dik açı (never *Doğru*, correct; mitcad#7634) |
+| tap; its drill | kılavuz; tap drill: kılavuz deliği matkabı, the hole it makes: kılavuz deliği (Tap Drill Dia., Depth: Kılavuz deliği çapı, derinliği); left, right hand tap: sol, sağ kılavuz (never *Bul*, find, *Tap* nor *dokun*, touch, which is a tap on a trackpad; mitcad#7643) |
+| the hole-making and turning tools | drill: matkap (the operation: Delik delme); spot drill: punta matkabı; reamer: rayba; boring head: delik büyütme kafası; boring bar: delik büyütme barı; turning tool: torna takımı; parting tool: parça kesme takımı; threading tool: diş açma takımı; probe: prob (never *Yere dök*, pour on the floor, *sıkıcı*, dull, *delik tornalama çubuğu*, *Konu aracı*, a topic's tool, nor *Reamer*; mitcad#7643) |
+| Drill Tip Through Bottom | Matkap ucu alttan çıksın, the option and every message that names it (never *Alttan İğne*, a needle from below; mitcad#7948) |
+| roughness (a surface's, an appearance's) | pürüzlülük (never *karışıklık*, confusion; mitcad#7948) |
+| flute (a cutter's) | kesici ağız: Flute Length: Kesici ağız boyu; Flutes, a count: Kesici ağız sayısı (never *flüt*, which is a corrugated board's flute, *kesici ağız uzunluğu* nor *kesici uç*, an insert; mitcad#7643) |
+| facet; Faceted Solid | düz yüzey parçası, as in the lofted flange's row: Facets: Düz yüzey parçaları; Facets By: Düz yüzey parçası ölçütü; Chord Tolerance: Kiriş toleransı; Faceted Solid (a mesh's conversion): Düz yüzlü katı (never *Yüzler*, the word of Faces, *Yüzlü Solid*, *yüzeyli katı* nor *akor*, a chord in music; mitcad#7643) |
+| slicer | dilimleyici: Send to Slicer: Dilimleyiciye gönder (its button: Dilimleyiciye); Import from Slicer: Dilimleyiciden içe aktar; Slicer default: Dilimleyici varsayılanı; Slicer Program: Dilimleyici programı; the products' names stay (never *Slicer*, *bölücü*, a divider, *parçalayıcı*, a shredder, nor *parçacık*, a particle; mitcad#7643) |
+| Link to Assembly; Assemble; assembled | an assembly is montaj in every text: Link to Assembly: Montaja bağla; Assembly Pose: Montaj pozu; Update, Repair Assembly Projections: Montaj projeksiyonlarını güncelle, onar; sub-assembly: alt montaj; the Assemble group: Monte et; assembled: monte edilmiş (Show Assembled: Monte edilmiş göster) (never *toplama*, an addition, *toplantı*, a meeting, *kuruluş*, an organization, *topluluk*, a community, nor *Topla*, add up; mitcad#7643) |
+| Show Flat Pattern; Show Flat | Sac açınımını göster; Açınımı göster (Export Flat Pattern's button: Açınım DXF) (never *Düzgün Desen Göster*, show a regular pattern, nor *Düzgün göster*; mitcad#7643) |
+| export | the verb dışa aktar, the noun dışa aktarma, exported: dışa aktarılan (what was exported), dışa aktarıldı (it was): Export…: Dışa aktar…; Export Drawing: Teknik resmi dışa aktar (its button: Resmi aktar); Export Drawing Pack: Teknik resim paketini dışa aktar; Export Snapshot: Anlık görüntüyü dışa aktar (its button: Görüntü aktar); Export Turntable: Döner tablayı dışa aktar (its button: Dönüşü aktar); Export Nest PDF: Yerleşim PDF'ini dışa aktar (its button: Yerleşim PDF'i); Export Machine: Makineyi dışa aktar; Export Settings: Ayarları dışa aktar (never *İhraç Et* nor *ihracat*, goods sold abroad; mitcad#7643) |
+| die line (board) | bıçak izi: Export Die Line: Bıçak izini dışa aktar (its button: Bıçak izi) (never *döküm hattı*, a casting line, nor *die hattı*; mitcad#7643) |
+| remote (a git repository's) | uzak depo, plural uzak depolar: Remote Repository: Uzak Depo; Git Remote: Uzak Git Deposu; a git remote in a sentence: uzak git deposu; on the remote: uzak depoda; the remote is busy: uzak depo meşgul; a remote branch: uzak dal; a load applied from a distance stays uzak yük; the commands `mitcad-cli remote …` stay as typed (never *uzaktan kumanda*, a remote control, *uzaktan erişim*, remote access, nor *uzak* alone; mitcad#7877) |
+| read-only | salt okunur, in every text: Open Read-Only: Salt Okunur Aç; it is open read-only: salt okunur açık (never *sadece okunabilir*, *sadece oku* nor *yalnızca okunabilir*; mitcad#7877) |
+| prime tower; prime volume (print settings) | hazırlama kulesi, as Prime all filaments has hazırla: Prime tower width: Hazırlama kulesi genişliği; brim width: kenar genişliği; rib width: feder genişliği; rib wall: federli duvar; hazırlama hacmi; what is purged on it is temizleme (never *baş kulesi*, *başlangıç kulesi*, *başak kulesi*, an ear of grain, *ana kule*, *kubbe*, a dome, nor *Prime Tower*; mitcad#7877) |
+| Edit in Place; Finish Edit in Place | Yerinde Düzenle; Yerinde Düzenlemeyi Bitir; in a sentence: önce Yerinde Düzenle'yi bitir; edited in place: yerinde düzenlenen (never *Düzenlemeyi Yerinde Bitirin*, *yerine düzenleme* nor *yer değiştirme*, a displacement; mitcad#7877) |
+| Sync; to sync | Senkronizasyon, the command, the page and the noun: Sync takes them: Senkronizasyon onları alır; Stop Syncing: Senkronizasyonu Durdur; senkronize etmek: Sync Now: Şimdi senkronize et; Not synced yet: Henüz senkronize edilmedi; the command `mitcad-cli sync` stays as typed (never *Sync*, *sinkronizasyon* nor *eşitleme*; mitcad#7877) |
+| release key (MitCad's) | yayın anahtarı (never *serbest bırakma anahtarı*, a key for letting go, nor *yayınlama anahtarı*; mitcad#7877) |
+| Community (MitCad Cloud's; its gallery, library and tree) | Topluluk, with its capital wherever the English has one: Community gallery: Topluluk galerisi; Community library: Topluluk kütüphanesi; Community tree: Topluluk ağacı; Insert from Community: Topluluktan Ekle; Browse Community: Topluluğa Göz At; Submit to Community Library: Topluluk Kütüphanesine Gönder; the community's publications: topluluğun yayınları (never *Toplum*, society as a whole, *Community* nor the plural *Topluluklar*; mitcad#7943) |
+| string (text in a file); crush rib; pin; first, third angle (a drawing's projection) | dize, plural dizeler; ezilen nervür: Crush Ribs: Ezilen nervürler; Rib Height: Nervür yüksekliği; the interference of a press fit: sıkılık; pim; Birinci Açı, Üçüncü Açı, in a sentence: birinci açı izdüşümü (never *iplik*, yarn, for a string or a pin, *kabuk*, a shell, for a rib, nor *ilk açı*; mitcad#7944) |
+| Swap Fastener; Swap | Bağlantı elemanını değiştir, a fastener being a bağlantı elemanı in every text and message (its button: Eleman değiştir); Değiştir (never *Değişken*, a variable, nor *bağlayıcı*, a connector, *bağlantı*, a joint, *kapatıcı* or *çanta* for the fastener; mitcad#7952) |
+| nail | çivi (never *Nail*; mitcad#7952) |
+| Coat; Coat roughness (an appearance's) | Kaplama; Kaplama pürüzlülüğü (never *Palto* nor *Manto*, clothes, *kalınlık*, a thickness, *sertlik*, a hardness, nor *kırışıklık*, a wrinkle; mitcad#7952) |
+| Break-Through Depth | Çıkış derinliği, the field and every message that names it (never *Açılış Derinliği*, an opening's depth; mitcad#7952) |
+| connector (it joins profiles or split pieces); junction | bağlayıcı, its button too: Connector Points: Bağlayıcı noktaları; Connector direction: Bağlayıcı yönü; outer connector: dış bağlayıcı; birleşim noktası (never *bağlantı*, the assembly's joint, *bağlantı noktası*, a joint's point, *bağlantı elemanı*, a fastener, nor *konnektör* for the connector; mitcad#7953) |
+| host (the member a timber is fastened to) | taşıyıcı eleman (never *ordu*, an army; mitcad#7953) |
 
 ### Vietnamese (vi)
 

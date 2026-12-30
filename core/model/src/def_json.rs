@@ -8,6 +8,7 @@
 use serde_json::{Map, Value};
 
 use crate::features::FeatureDef;
+use crate::ids::BodyUid;
 use crate::parameters::ParamId;
 
 /// Marks a parameter in the JSON form of a definition: `\u{1}<n>`, the
@@ -135,22 +136,75 @@ impl Place {
 /// is visited, also after one that changed.
 #[doc(hidden)]
 pub fn walk_references(value: &mut Value, visit: &mut dyn FnMut(&mut String) -> bool) -> bool {
-    fn walk(value: &mut Value, at: Place, visit: &mut dyn FnMut(&mut String) -> bool) -> bool {
+    walk_beside(value, &mut |text, _| visit(text))
+}
+
+/// The body an object's faces, edges and vertices are on, as every form of
+/// a reference names it: in its field `body` (`{"body": "F2.b0", "face":
+/// "F2:end"}`). None: it names none, and what holds it may.
+#[doc(hidden)]
+pub fn body_beside(fields: &Map<String, Value>) -> Option<String> {
+    let body = fields.get("body")?.as_str()?;
+    body.parse::<BodyUid>().ok()?;
+    Some(body.to_owned())
+}
+
+/// The end of the name of a field with one pick's own occurrence path.
+const PICKED_AT: &str = "_occurrence";
+
+/// The field with the path of the occurrence that the pick in the field
+/// `key` was picked in, where the pick has one of its own beside it
+/// (mitcad#7756): `to_occurrence` of `to`, `part_occurrence` of `part_face`,
+/// and `body_occurrence` of a `face` too, which is on that body. None: it
+/// has none, whatever other picks beside it have.
+#[doc(hidden)]
+pub fn path_field(fields: &Map<String, Value>, key: &str) -> Option<String> {
+    if key.ends_with(PICKED_AT) {
+        return None;
+    }
+    let of = |pick: &str| {
+        let field = format!("{pick}{PICKED_AT}");
+        let there = fields.get(&field).is_some_and(Value::is_string);
+        there.then_some(field)
+    };
+    of(key)
+        .or_else(|| {
+            let mut ends = key.rmatch_indices('_');
+            ends.find_map(|(end, _)| of(&key[..end]))
+        })
+        .or_else(|| if key == "face" { of("body") } else { None })
+}
+
+/// What visits a reference with the body that stands beside it, by the name
+/// it had before the walk ([`body_beside`]); it tells whether it changed it.
+type VisitBeside<'a> = dyn FnMut(&mut String, Option<&str>) -> bool + 'a;
+
+/// [`walk_references`], each with the body it is on (mitcad#7689: two
+/// bodies may have a face of the same name).
+pub(crate) fn walk_beside(value: &mut Value, visit: &mut VisitBeside<'_>) -> bool {
+    fn walk(
+        value: &mut Value,
+        at: Place,
+        beside: Option<&str>,
+        visit: &mut VisitBeside<'_>,
+    ) -> bool {
         match value {
-            Value::String(text) if !text.starts_with(PARAM) => visit(text),
+            Value::String(text) if !text.starts_with(PARAM) => visit(text, beside),
             Value::Array(items) => {
                 let mut changed = false;
                 for item in items {
-                    changed |= walk(item, at, visit);
+                    changed |= walk(item, at, beside, visit);
                 }
                 changed
             }
             Value::Object(fields) => {
                 let at = at.within(fields);
+                let body = body_beside(fields);
+                let beside = body.as_deref().or(beside);
                 let mut changed = false;
                 for (key, item) in fields.iter_mut() {
                     if let Some(at) = at.field(key, item) {
-                        changed |= walk(item, at, visit);
+                        changed |= walk(item, at, beside, visit);
                     }
                 }
                 changed
@@ -158,7 +212,7 @@ pub fn walk_references(value: &mut Value, visit: &mut dyn FnMut(&mut String) -> 
             _ => false,
         }
     }
-    walk(value, Place::default(), visit)
+    walk(value, Place::default(), None, visit)
 }
 
 /// The strings [`walk_references`] visits, read only.

@@ -3,8 +3,9 @@
 # nut of a library made in the test, linked with their threads as thread
 # data and modeled; the linked bodies' threads, the volumes, the
 # interference check of the pair both ways, one line of the parts list, the
-# choice kept over a size and in the file (library-modeled-threads-test.py);
-# needs git.
+# choice kept over a size and in the file; the threads that stay cosmetic
+# told by the preview and the insert, the preview's volume the placed body's
+# (mitcad#7715) (library-modeled-threads-test.py); needs git.
 find_package(Git QUIET)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(GIT_FOUND AND Python3_Interpreter_FOUND)

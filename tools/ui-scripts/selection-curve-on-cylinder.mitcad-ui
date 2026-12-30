@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# A selected cylinder's side with a Curve on Face on it is filled whole
+# (mitcad#7913, GitHub mitcad/Mitcad#2098), on
+# selection-curve-on-cylinder.json: the side (F1:side0) of a cylinder 85 mm
+# across and 100 high, CurveOnFace1 (F2) on it through (290 degrees, 30 mm
+# up), (310, 45) and (330, 70). In the reported picture the fill was missing
+# in every other square of 16 x 16 pixels in a part of the face round the
+# curve's upper end. Every pixel of the side above the curve and below it, 12
+# mm clear of it, has its blue at least 30 above its red (the bodies' grey at
+# most 13): the side selected (step 1), at three zooms, and in the Face input
+# of the reopened curve (step 2). The test's renderer never drew the reported
+# squares; the test keeps any gap out of the fill.
+# Run by tools/ui-selection-curve-on-cylinder-test.sh, Floating.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+# Settings the app keeps: set each run.
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+view-look -1,1,-1
+view-scale 0.25 0,0,50
+wait-idle
+
+# 1. The side selected, the pointer then beside the body: no hover on it.
+mark
+click-view-point 14.536,-39.937,80
+wait-log '^Selected: 1 face \[face F1:side0 of F1[.]b0\]$' 20
+wait-log '^View selection fills with the bodies: 1 face fills, 0 body face shadows$' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+view-pointer move 75 75 none
+wait-idle
+expect-view-area bluer 30 14.536,-39.937,92 36.806,-21.25,92 36.806,-21.25,82 27.318,-32.557,58 14.536,-39.937,43
+expect-view-area bluer 30 14.536,-39.937,18 27.318,-32.557,32 36.806,-21.25,56 36.806,-21.25,8 14.536,-39.937,8
+# Closer, round the curve's upper end (the parts inside the view), and from
+# afar.
+view-scale 0.08 32.557,-27.318,60
+wait-idle
+expect-view-area bluer 30 14.536,-39.937,92 36.806,-21.25,92 36.806,-21.25,82 27.318,-32.557,58 14.536,-39.937,43
+expect-view-area bluer 30 14.536,-39.937,18 27.318,-32.557,32 36.806,-21.25,56 36.806,-21.25,8 14.536,-39.937,8
+view-scale 0.6 0,0,50
+wait-idle
+expect-view-area bluer 30 14.536,-39.937,92 36.806,-21.25,92 36.806,-21.25,82 27.318,-32.557,58 14.536,-39.937,43
+expect-view-area bluer 30 14.536,-39.937,18 27.318,-32.557,32 36.806,-21.25,56 36.806,-21.25,8 14.536,-39.937,8
+
+# 2. The side in Curve on Face's Face input, the curve reopened.
+view-scale 0.25 0,0,50
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-log '^View selection fills with the bodies: 0 face fills, 0 body face shadows$' 20
+wait-idle
+mark
+dblclick-logged '^Timeline CurveOnFace1 at '
+wait-log '^Editing F2 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start free, end free$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^View selection fills with the bodies: 1 face fills, 0 body face shadows$' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+view-pointer move 75 75 none
+wait-idle
+expect-view-area bluer 30 14.536,-39.937,92 36.806,-21.25,92 36.806,-21.25,82 27.318,-32.557,58 14.536,-39.937,43
+expect-view-area bluer 30 14.536,-39.937,18 27.318,-32.557,32 36.806,-21.25,56 36.806,-21.25,8 14.536,-39.937,8
+mark
+button '^Cancel$'
+wait-idle
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

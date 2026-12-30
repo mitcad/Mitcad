@@ -10,7 +10,9 @@
 // (iconSizeMetric) by Icon size, as uiIconSize does the code's own sizes:
 // menus, tool buttons, combo boxes and item views without an icon size of
 // their own, a line edit's actions and clear button, tab bars and message
-// boxes. At 100 % the metrics are the style's own.
+// boxes. At 100 % the metrics are the style's own. For a widget of a
+// command's panel they are multiplied by Command panel icon size instead,
+// where one is chosen (mitcad#7665, framework/PanelIcons.hpp).
 //
 // Pop-up lists: the row a drop-down's list (a QComboBox's, editable or
 // not), a completer's list or another list in a pop-up window (Command
@@ -182,10 +184,6 @@ private:
 
 // The icon pixel metrics that Icon size multiplies.
 bool iconSizeMetric(QStyle::PixelMetric metric);
-
-// `pixels` times this run's Icon size, rounded to whole pixels (at least 1;
-// as uiIconSize).
-int iconSizeScaled(int pixels);
 
 // The key QStyleFactory makes `style` from: its name(), or the name of the
 // style inside it when it is a proxy (IconSizeStyle, GapStyle); empty when

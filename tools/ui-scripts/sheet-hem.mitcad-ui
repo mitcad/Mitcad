@@ -23,8 +23,7 @@
 #      5 pi / 8).
 # Unfold and Refold of the Double hem need no window: cli.sheet_hem_forms
 # (mitcad#7586).
-# Run by tools/ui-sheet-hem-test.sh (Linux),
-# tools/ui-windows-sheet-hem-test.ps1 (Windows) and
+# Run by tools/ui-sheet-hem-test.sh (Linux) and
 # tools/ui-macos-sheet-hem-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

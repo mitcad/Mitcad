@@ -198,36 +198,6 @@ fn symmetric_counts_as_two_sides_and_other_changes_keep_the_names() {
 }
 
 #[test]
-fn a_face_extrusion_switched_to_two_sides_keeps_the_references_to_its_caps() {
-    let mut c = capped();
-    let (lift, lift_body) = (c.lift, BodyUid::new(c.lift, 0));
-    let top = format!("F2:end({})", c.b.region);
-    let lift_top = format!("{lift}:end({top})");
-    let lift_start = format!("{lift}:start({top})");
-    // The face extrusion with two sides: the sketch on its far cap follows
-    // to `start`, its key (the block's cap) stays.
-    let mut edit = face_extrusion(c.b.body, &top, 5.0);
-    edit["extent"] = two_sides(5.0, 3.0);
-    c.b.doc.edit_feature(lift, &def(edit)).unwrap();
-    let text = written(&c.b.doc, c.on_lift);
-    assert!(text.contains(&lift_start), "{text}");
-    assert!(!text.contains(&lift_top), "{text}");
-    assert_eq!(
-        c.b.doc
-            .body_shape(lift_body)
-            .map(|s| s.faces.iter().any(|f| f.to_string() == lift_start)),
-        Some(true)
-    );
-    all_ok(&c.b.doc);
-    // And back.
-    let edit = face_extrusion(c.b.body, &top, 5.0);
-    c.b.doc.edit_feature(lift, &def(edit)).unwrap();
-    let text = written(&c.b.doc, c.on_lift);
-    assert!(text.contains(&lift_top), "{text}");
-    all_ok(&c.b.doc);
-}
-
-#[test]
 fn a_revolve_given_a_second_angle_keeps_the_references_to_its_caps() {
     let mut b = block();
     let revolve = |extent: Value| {

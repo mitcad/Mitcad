@@ -6,14 +6,12 @@
 # check-all sources: app/MainWindowForm.cpp core/subdiv core/model-api/src/form.rs
 # check-all sources: tools/ui-scripts/form-transform.mitcad-ui
 # Edit Form's Transform (mitcad#5529) through the real UI, the shared input
-# script tools/ui-scripts/form-transform.mitcad-ui (also run by
-# tools/ui-windows-form-transform-test.ps1 and
-# tools/ui-macos-form-transform-test.sh) in an empty design: a Form from a
-# box cage, Edit Form opening on Transform; a face of the top picked shows
-# three arrows, three rings and three plane squares at its middle; Z Angle
-# 45 and Z Distance 5 typed and applied make one undo step (Transform in
-# Form1) that turns the face about its middle and moves it up; Undo Last
-# Edit takes it back whole; the XY square dragged moves both distances.
+# script tools/ui-scripts/form-transform.mitcad-ui in an empty design: a Form
+# from a box cage, Edit Form opening on Transform; a face of the top picked
+# shows three arrows, three rings and three plane squares at its middle; Z
+# Angle 45 and Z Distance 5 typed and applied make one undo step (Transform in
+# Form1) that turns the face about its middle and moves it up; Undo Last Edit
+# takes it back whole; the XY square dragged moves both distances.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-form-transform-test.sh
@@ -22,7 +20,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-form-transform.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-form-transform.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/form-transform.mitcad-ui

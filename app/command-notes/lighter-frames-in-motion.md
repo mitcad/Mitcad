@@ -33,6 +33,9 @@ ones would make the view's framebuffers anew at both ends.
   release, the end of a wheel burst's quiet time, a canceled gesture, the
   view shown again after another tab. A drag that pauses for 250 ms with its
   button held is drawn in full as well.
+- **A wheel step whose frame takes longer than the quiet time**: the quiet
+  time counts from that frame's end, so the step is a navigation of its own
+  and its full picture comes too (mitcad#8048).
 
 Log lines (debug), after a navigation's `View navigation timing:`:
 

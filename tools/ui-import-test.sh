@@ -137,6 +137,18 @@ open_unsaved() {
   type_into_dialog 'Open' "$1"
 }
 
+# open_design file: open_unsaved of a file with a feature history: Import
+# Design asks what becomes of the features that do not rebuild
+# (mitcad#7372); Preserve geometry, the default.
+open_design() {
+  open_unsaved "$1"
+  keep_geometry
+}
+keep_geometry() {
+  ui_focus_dialog '^Import Design$'
+  ui_key Return
+}
+
 expect_title() {
   local title=""
   for _ in $(seq 1 25); do
@@ -322,7 +334,7 @@ ui_expect_new "Imported block.step as" "block.step opened again"
 echo "--- .ipt part (mitcad#60)"
 "$TEST_EXCHANGE" --write-ipt "$WORK/part.ipt" || ui_fail "cannot write the test part"
 ui_mark
-ui_step "open the part (Ctrl+O)"           open_unsaved "$WORK/part.ipt"
+ui_step "open the part (Ctrl+O)"           open_design "$WORK/part.ipt"
 ui_expect_new "Import of part.ipt started" "the import runs in its own process"
 ui_expect_new "Import report: part.ipt: 2 bodies (2 solids, 2 valid, 0 sheets, 0 not built)" \
   "the cube and the cylinder came in as solids" 120
@@ -395,7 +407,7 @@ EOF
 (cd "$WORK/fc" && cmake -E tar cf "$WORK/block.FCStd" --format=zip Document.xml PartShape.brp) ||
   ui_fail "cannot pack the FreeCAD document"
 ui_mark
-ui_step "open it (Ctrl+O)"                 open_unsaved "$WORK/block.FCStd"
+ui_step "open it (Ctrl+O)"                 open_design "$WORK/block.FCStd"
 ui_expect_new "Import of block.FCStd started" "the import runs in its own process"
 ui_expect_new "Import report: block.FCStd: 3 items (1 body, 1 component, 0 occurrence, 1 parametric, 0 partial, 0 fallback, 0 included, 0 skipped), 1 bodies" \
   "the block came in as a body in a component, the sketch (a circle) as a sketch" 120
@@ -482,7 +494,7 @@ EOF
 (cd "$WORK/fc-history" && cmake -E tar cf "$WORK/history.FCStd" --format=zip Document.xml Pad.brp Helix.brp) ||
   ui_fail "cannot pack the FreeCAD document with a history"
 ui_mark
-ui_step "open the history (Ctrl+O)"        open_unsaved "$WORK/history.FCStd"
+ui_step "open the history (Ctrl+O)"        open_design "$WORK/history.FCStd"
 ui_expect_new "Import report: history.FCStd: 5 items (1 body, 0 component, 0 occurrence, 2 parametric, 0 partial, 1 fallback, 1 included, 0 skipped), 1 bodies" \
   "the Body, its sketch and pad parametric, the helix a fallback, the spreadsheet included as parameters" 120
 ui_expect_new "Import report summary: history.FCStd (FreeCAD 1.0R39319 (Git)) 5 objects: 1 body, 0 component, 0 occurrence, 2 parametric, 0 partial, 1 fallback, 1 included, 0 skipped. 1 bodies; of the history's 2 features, 1 were replayed as MitCad features (checked against the shapes FreeCAD stored), 1 came in as their stored shapes (fallback) and 0 were skipped. 2 parameters (1 of FreeCAD's expressions, 1 of its values); of the document's 2 expressions, 1 were translated, 1 kept FreeCAD's value and 0 drive nothing the import carries over." \
@@ -502,7 +514,7 @@ fi
 if [ -n "${REAL_IPT:-}" ]; then
   REAL_NAME=$(basename "$REAL_IPT")
   ui_mark
-  ui_step "open a real part (Ctrl+O)"      open_unsaved "$REAL_IPT"
+  ui_step "open a real part (Ctrl+O)"      open_design "$REAL_IPT"
   ui_expect_new "Import report: $REAL_NAME: " "the real part's report" 300
   report=$(grep "Import report: $REAL_NAME: " "$UI_LOG" | tail -1)
   grep -qE ": ([0-9]+) bodies \(([0-9]+) solids, [0-9]+ valid, [0-9]+ sheets, 0 not built\)$" <<< "$report" ||
@@ -525,7 +537,7 @@ echo "--- SolidCraft design (mitcad#450)"
 cp "$(dirname "$0")/../core/solidcraft/tests/designs/box-fillet-hole.solidcraft.json" "$WORK/box-fillet-hole.solidcraft" ||
   ui_fail "cannot copy the test design"
 ui_mark
-ui_step "open the design (Ctrl+O)"         open_unsaved "$WORK/box-fillet-hole.solidcraft"
+ui_step "open the design (Ctrl+O)"         open_design "$WORK/box-fillet-hole.solidcraft"
 ui_expect_new "Import of box-fillet-hole.solidcraft started" "the import runs in its own process"
 ui_expect_new "Import report: box-fillet-hole.solidcraft: 5 parametric, 0 partial, 0 unmapped, 0 failed, 0 skipped" \
   "every feature came in with its parameters" 120
@@ -540,7 +552,7 @@ expect_title "box-fillet-hole* - MitCad"
 # (mitcad#1622): recognised by its format key, it comes in the same.
 cp "$WORK/box-fillet-hole.solidcraft" "$WORK/box-fillet-hole-copy.sc" || ui_fail "cannot copy the test design"
 ui_mark
-ui_step "open the design saved as .sc (Ctrl+O)" open_unsaved "$WORK/box-fillet-hole-copy.sc"
+ui_step "open the design saved as .sc (Ctrl+O)" open_design "$WORK/box-fillet-hole-copy.sc"
 ui_expect_new "Import of box-fillet-hole-copy.sc started" "a .sc design is imported as SolidCraft's"
 ui_expect_new "Import report: box-fillet-hole-copy.sc: 5 parametric, 0 partial, 0 unmapped, 0 failed, 0 skipped" \
   "every feature came in, as from the .solidcraft file" 120
@@ -602,6 +614,7 @@ if [ -n "${MITCAD_F3D_CORPUS:-}" ] && [ -d "${MITCAD_F3D_CORPUS:-}" ]; then
     ui_focus_dialog '^MitCad$'
     ui_key d
     type_into_dialog 'Open' "$SMALL"
+    keep_geometry
   }
   # report_count outcome: how many items came in so, by the last report.
   report_count() {

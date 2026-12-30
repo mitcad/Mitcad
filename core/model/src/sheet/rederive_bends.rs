@@ -19,6 +19,9 @@
 //!   only where the feature cut through the material there), the body
 //!   becomes the rebuilt sheet and the feature gets a warning.
 //!
+//! The walls the cut left are recorded for references by its own names
+//! (mitcad#7766, `rederive_bend_walls.rs`).
+//!
 //! Anything else (material added, a cut in a bend that does not go through
 //! the material, a panel's walls not normal to it) is refused with a reason,
 //! and the sheet meaning is lost as before.
@@ -204,17 +207,34 @@ pub(super) fn across_bends<K: Kernel>(
             continue;
         };
         let f = front_frame.normal().map(|v| v * front_to_back_sign.sign());
-        let footprint = front_outline(ctx, &faces, shape, front_frame, f, &mut slot)?;
+        let footprint = front_outline(
+            ctx,
+            &faces,
+            shape,
+            front_frame,
+            f,
+            &mut slot,
+            &mut Vec::new(),
+        )?;
         let base = if state.overlays.is_empty() {
             patch.regions.clone()
         } else {
-            front_outline(ctx, &before_faces, before, front_frame, f, &mut slot)?
+            front_outline(
+                ctx,
+                &before_faces,
+                before,
+                front_frame,
+                f,
+                &mut slot,
+                &mut Vec::new(),
+            )?
         };
         let mut regions = difference(ctx, patch.domain, base, &footprint, &mut slot)?;
         if square && state.overlays.is_empty() {
             // Square (mitcad#3088): what the back surface lost goes too.
             let back = super::back_frame(front_frame, f, thickness);
-            let back_footprint = front_outline(ctx, &faces, shape, &back, f, &mut slot)?;
+            let back_footprint =
+                front_outline(ctx, &faces, shape, &back, f, &mut slot, &mut Vec::new())?;
             let back_regions = difference(
                 ctx,
                 patch.domain,
@@ -237,7 +257,7 @@ pub(super) fn across_bends<K: Kernel>(
         .filter(|p| matches!(p.domain, SheetDomainRef::Bend(b) if touched.contains(&b)))
         .map(|p| p.embedding.clone())
         .collect();
-    let state = cut_lost(
+    let mut state = cut_lost(
         ctx,
         state,
         thickness,
@@ -271,6 +291,7 @@ pub(super) fn across_bends<K: Kernel>(
     let same = !(off(a.volume, b.volume, b.volume.abs())
         || off(a.area, b.area, b.area.abs())
         || (0..3).any(|i| off(a.center[i], b.center[i], size)));
+    super::bend_walls::keep_walls(ctx, shape, &mut state, thickness, same);
     let mut derived = Derived {
         state: finished(state, rules)?,
         shape: None,

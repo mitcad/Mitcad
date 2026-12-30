@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/StartPage.cpp app/files/StartBrowser.cpp app/MainWindowStart.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: app/projects/ProjectBrowserData.cpp app/projects/ProjectsTree.cpp core/vcs
-# The Start page's Tree / Cards toggle (mitcad#2093) in the build VM, as
+# The Start page's Tree / Cards choice (mitcad#2093) in the build VM, as
 # tools/ui-start-page-tree-test.sh on Linux: the shared steps
 # tools/ui-scripts/start-page-tree*.mitcad-ui on one Local project of the
 # projects folder, Shop, with plate, parts/gear and parts/sub/pin, in two
 # starts of MitCad with the Start page at launch:
-#   1. start-page-tree: Tree shows Shop's folders, choosing parts and then
-#      parts/sub in it shows their cards, pin's card opens it; Cards goes
-#      back to the breadcrumb view at the same folder; Tree again;
-#   2. start-page-tree-again: after the restart Tree at parts/sub; the
-#      arrow keys walk and fold the tree, Enter opens gear.
+#   1. start-page-tree: Shop shows in Tree with nothing remembered
+#      (mitcad#7844), choosing parts and then parts/sub in it shows their
+#      cards, pin's card opens it; in a narrow window Cards goes to the
+#      breadcrumb view at the same folder; Tree again;
+#   2. start-page-tree-again, Docked with the text at 150 %: after the
+#      restart Tree at parts/sub; Space chooses Cards and Tree, the arrow
+#      keys walk and fold the tree, Enter opens gear.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-start-page-tree-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -69,14 +71,14 @@ function Run-Script([string]$Name, [string]$Script, [string[]]$Arguments = @()) 
 }
 
 $env:MITCAD_START_PAGE = '1'
-Run-Script 'start-page-tree' 'start-page-tree.mitcad-ui'
+Run-Script 'start-page-tree' 'start-page-tree.mitcad-ui' @('--chrome=floating')
 Ui-ExpectLog 'Start page tree: Shop | Shop/parts/ | Shop/parts/sub/ (current Shop)' "Tree shows the project's folders"
 Ui-ExpectLog 'Start page place: Shop/parts/sub/ (0 folders, 1 designs)' 'the inner folder chosen in the tree'
 Ui-ExpectLog 'Start page chosen: open pin.mitcad' 'its card opens its design'
 Ui-ExpectLog 'Start page browse view: cards' 'Cards goes back to the breadcrumb view'
 Ui-ExpectLog 'Start page crumb Shop/parts/sub/ at ' 'at the same folder'
 
-Run-Script 'start-page-tree-again' 'start-page-tree-again.mitcad-ui'
+Run-Script 'start-page-tree-again' 'start-page-tree-again.mitcad-ui' @('--chrome=docked')
 Ui-ExpectLog 'Start page tree: Shop | Shop/parts/ | Shop/parts/sub/ (current Shop/parts/sub/)' `
   'Tree at the same folder after the restart'
 Ui-ExpectLog 'Start page tree folded: Shop/parts/' 'Left folds a folder'

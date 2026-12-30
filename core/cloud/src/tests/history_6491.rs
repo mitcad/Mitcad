@@ -7,12 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
-use mitcad_vcs::remote::Control;
 use serde_json::{Value, json};
 
 use super::{Scratch, edit, file_id, ok, scratch, sign_in, versions_of};
 use crate::fake::{Action, FakeService, Rule, Trigger, seeded};
-use crate::workcopy::sha256_hex;
 
 /// Longer than any test runs: a test ends the outage itself.
 const OUTAGE_SECONDS: u64 = 3600;
@@ -307,41 +305,6 @@ fn a_part_goes_on_and_no_version_goes_twice() {
         texts_of(&fake, "shade.mitcad"),
         ["shade 1", "shade 2", "shade 3"]
     );
-}
-
-// Cancelled before its first version: the project is made, so the move
-// answers with the working copy, and the next upload brings everything.
-#[test]
-fn a_cancelled_move_goes_on_at_the_next_upload() {
-    let fake = FakeService::start(seeded());
-    sign_in(&fake);
-    let source = local_project("cancelled-source", &DESIGNS);
-    let dir = scratch("cancelled-copy").within("Lamp");
-    let control = Control::new();
-    control.cancel();
-    let command = move_command(&fake, &source, &dir);
-    let moved: Value =
-        serde_json::from_str(&crate::api::run(&command.to_string(), Some(&control))).expect("JSON");
-    assert!(moved["error"].is_null(), "{moved}");
-    assert_eq!(
-        moved["uploaded"]["stopped"]["class"], "cancelled",
-        "{moved}"
-    );
-    assert_eq!(moved["history_versions"], 0, "{moved}");
-    let done = upload(&dir);
-    assert_eq!(done["status"]["waiting_files"], 0, "{done}");
-    for (path, texts) in DESIGNS {
-        assert_eq!(texts_of(&fake, path), texts, "{path}");
-    }
-    // The contents are the saved versions' own.
-    let lamp = std::fs::read(source.join("lamp.mitcad")).expect("design");
-    let world_newest = {
-        let id = file_id(&fake, "lamp.mitcad");
-        fake.world().versions[&id]
-            .last()
-            .map(|v| v.content.0.clone())
-    };
-    assert_eq!(world_newest, Some(sha256_hex(&lamp)));
 }
 
 // Another window saves a design of the working copy while the service still

@@ -6,7 +6,7 @@
 //! (`Document::mating_threads_on`), whether two mate and the ring they share
 //! `mitcad_model::thread_mates`', the volumes the kernel's
 //! (`Kernel::without_rings`). See `reference/construction-measure.md`,
-//! "Threaded joints in the interference check".
+//! "Interference of threaded joints".
 
 use std::collections::BTreeSet;
 

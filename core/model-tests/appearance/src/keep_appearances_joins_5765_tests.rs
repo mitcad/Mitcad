@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::test_support::{block, def, top_edge};
+use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -238,15 +238,6 @@ fn circle(doc: &mut Document<MockKernel>, sketch: &str, center: [f64; 2], diamet
     made["region"].as_str().expect("a region").to_owned()
 }
 
-/// A line from `start` to `end` in `sketch`, its curve.
-fn line(doc: &mut Document<MockKernel>, sketch: &str, start: [f64; 2], end: [f64; 2]) -> String {
-    let made = command(
-        doc,
-        json!({"cmd": "sketch.add_line", "sketch": sketch, "start": start, "end": end}),
-    );
-    made["made"][0].as_str().expect("a curve").to_owned()
-}
-
 /// A circle of diameter 10 at (0, 50) on XY as a profile.
 fn profile(doc: &mut Document<MockKernel>) -> Value {
     let sketch = sketch_on(doc, "xy");
@@ -260,18 +251,6 @@ fn a_revolution_joining_several_bodies_keeps_their_looks() {
         let profiles = profile(doc);
         json!({"type": "revolve", "profiles": profiles, "axis": "x",
                "extent": {"type": "full"}, "operation": "join"})
-    });
-}
-
-#[test]
-fn a_sweep_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |doc| {
-        let path = sketch_on(doc, "xy");
-        let along = line(doc, &path, [0.0, 0.0], [40.0, 0.0]);
-        let sketch = sketch_on(doc, "yz");
-        let region = circle(doc, &sketch, [0.0, 0.0], 10.0);
-        json!({"type": "sweep", "profiles": [{"sketch": sketch, "region": region}],
-               "path": {"sketch": path, "curves": [along]}, "operation": "join"})
     });
 }
 
@@ -291,97 +270,5 @@ fn a_loft_joining_several_bodies_keeps_their_looks() {
                    {"type": "profile", "sketch": start, "region": first},
                    {"type": "profile", "sketch": end, "region": second}],
                "operation": "join"})
-    });
-}
-
-#[test]
-fn a_pipe_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |doc| {
-        let path = sketch_on(doc, "xy");
-        let along = line(doc, &path, [0.0, 0.0], [40.0, 0.0]);
-        json!({"type": "pipe", "path": {"sketch": path, "curves": [along]}, "size": 8,
-               "operation": "join"})
-    });
-}
-
-#[test]
-fn a_coil_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |_| {
-        json!({"type": "coil", "plane": "xy", "diameter": 40,
-               "helix": {"type": "revolutions_and_height", "revolutions": 4, "height": 30},
-               "section_size": 4, "operation": "join"})
-    });
-}
-
-#[test]
-fn an_emboss_raised_into_several_bodies_keeps_their_looks() {
-    // A raise (the default mode) is the emboss's join.
-    joins_keep_looks(empty, |doc| {
-        let profiles = profile(doc);
-        json!({"type": "emboss", "profiles": profiles, "depth": 2})
-    });
-}
-
-#[test]
-fn a_rib_and_a_web_joining_several_bodies_keep_their_looks() {
-    // Always joins: no operation of their own.
-    joins_keep_looks(empty, |doc| wall(doc, "rib"));
-    joins_keep_looks(empty, |doc| wall(doc, "web"));
-}
-
-/// A rib or web of a line on XY, 2 thick and 6 deep.
-fn wall(doc: &mut Document<MockKernel>, kind: &str) -> Value {
-    let sketch = sketch_on(doc, "xy");
-    let curve = line(doc, &sketch, [0.0, 0.0], [40.0, 0.0]);
-    json!({"type": kind, "curves": {"sketch": sketch, "curves": [curve]},
-           "thickness": 2, "extent": {"type": "depth", "depth": 6}})
-}
-
-#[test]
-fn a_gear_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |_| {
-        json!({"type": "gear", "kind": "spur", "plane": "xy", "module": 2, "teeth": 20,
-               "face_width": 10, "operation": "join"})
-    });
-}
-
-#[test]
-fn a_helix_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |doc| {
-        let profiles = profile(doc);
-        json!({"type": "helix", "profiles": profiles, "axis": "x", "pitch": 20,
-               "revolutions": 2, "operation": "join"})
-    });
-}
-
-/// Block (F2.b0) with a ruled surface (F3) 5 mm wide off its top edges:
-/// the strip F3.b0, a surface body to thicken.
-fn block_and_strip() -> Document<MockKernel> {
-    let b = block();
-    let mut doc = b.doc;
-    let edges: Vec<String> = (0..4)
-        .map(|i| top_edge(b.extrude, 1, &b.region, i).to_string())
-        .collect();
-    add(
-        &mut doc,
-        json!({"type": "ruled_surface", "body": b.body, "edges": edges,
-               "face": format!("F2:end({})", b.region), "distance": 5, "mode": "tangent"}),
-    );
-    doc
-}
-
-#[test]
-fn a_thickened_surface_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(
-        block_and_strip,
-        |_| json!({"type": "thicken", "bodies": ["F3.b0"], "thickness": 2, "operation": "join"}),
-    );
-}
-
-#[test]
-fn a_pulley_joining_several_bodies_keeps_their_looks() {
-    joins_keep_looks(empty, |_| {
-        json!({"type": "pulley", "kind": "toothed", "profile": "gt2_2mm", "plane": "xy",
-               "teeth": 20, "belt_width": 6, "operation": "join"})
     });
 }

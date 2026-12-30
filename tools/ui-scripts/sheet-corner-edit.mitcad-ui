@@ -7,8 +7,7 @@
 #      its corner is found again on the edge between the wall c2 and the
 #      bend's side, which the panel lists and the view highlights.
 #   2. Esc cancels the command.
-# Run by tools/ui-sheet-corner-edit-test.sh (Linux) and
-# tools/ui-windows-sheet-corner-edit-test.ps1 (Windows).
+# Run by tools/ui-sheet-corner-edit-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

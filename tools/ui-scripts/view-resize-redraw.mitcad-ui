@@ -22,8 +22,7 @@
 # The wrappers check the lines' samples: a resize keeps the samples the
 # view chose (its "Viewport MSAA" line: none on Windows' Intel driver,
 # mitcad#2874, four elsewhere by default).
-# Run by tools/ui-view-resize-redraw-test.sh (Linux),
-# tools/ui-windows-view-resize-redraw-test.ps1 (Windows) and
+# Run by tools/ui-windows-view-resize-redraw-test.ps1 (Windows) and
 # tools/ui-macos-view-resize-redraw-test.sh (macOS), in both layouts.
 expect-ever 'View area' 30
 wait-idle

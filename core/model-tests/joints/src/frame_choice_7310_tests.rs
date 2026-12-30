@@ -126,6 +126,48 @@ fn adapter_by_one_size() -> String {
     )
 }
 
+/// An adapter whose ends name their nominal bores: a pipe's size, its bore
+/// and the thread with its own.
+fn adapter_with_bores() -> String {
+    let rows: Vec<Value> = [
+        ("22 (DN 20)", 22, "3/4", 20, "Copper"),
+        ("22 (DN 20)", 22, "1", 25, "Copper"),
+        ("28 (DN 25)", 28, "1", 25, "Copper"),
+        ("22 (DN 20)", 22, "3/4", 20, "Chrome"),
+        ("22 (DN 20)", 22, "1", 25, "Chrome"),
+    ]
+    .iter()
+    .map(|(pipe, diameter, thread, dn, material)| {
+        json!({"name": format!("{diameter} x {thread}, {material}"),
+               "values": {"Pipe": format!("'{pipe}'"), "Thread": format!("'{thread}'"),
+                          "Material": format!("'{material}'"),
+                          "Pipe_D": format!("{diameter} mm"),
+                          "Thread_Name": format!("'R {thread}'"),
+                          "Thread_Size": format!("'DN {dn}'")}})
+    })
+    .collect();
+    let mut press = bore("press", "Pipe_D");
+    press["mount"]["port"] = json!({"joint": "press", "side": "inside",
+        "size": {"param": "Pipe"}, "diameter": "Pipe_D", "depth": 10});
+    let mut thread = outside("thread", "Thread_Name");
+    thread["mount"]["port"] =
+        json!({"joint": "thread", "side": "outside", "size": {"param": "Thread_Size"}});
+    part(
+        &[
+            ("Pipe", "'22 (DN 20)'"),
+            ("Thread", "'3/4'"),
+            ("Material", "'Copper'"),
+            ("Pipe_D", "22 mm"),
+            ("Thread_Name", "'R 3/4'"),
+            ("Thread_Size", "'DN 20'"),
+        ],
+        &[press, thread],
+        &["Pipe", "Thread", "Material"],
+        &["Pipe_D", "Thread_Name", "Thread_Size"],
+        &rows,
+    )
+}
+
 /// A design without sizes.
 fn plain(frames: &[Value]) -> String {
     part(&[], frames, &[], &[], &[])
@@ -145,6 +187,7 @@ fn shop() -> Shop {
         ("adapter", adapter(true)),
         ("adapter-turned", adapter(false)),
         ("adapter-one", adapter_by_one_size()),
+        ("adapter-bores", adapter_with_bores()),
         (
             "reducer",
             plain(&[outside("small", "G 3/4"), outside("large", "G 1")]),
@@ -408,6 +451,25 @@ fn the_press_end_goes_onto_a_pipe() {
             assert_origin(&shown, TOP);
         }
     }
+}
+
+#[test]
+fn an_adapter_of_one_nominal_bore_stays_so_in_another_size() {
+    // A taper thread into the parallel G 1 of a collar.
+    let mut s = shop();
+    let target = collar(&mut s, 42.0, 30.3, Some(("side1", false)));
+    let pick = &target.picks()[0];
+    let row = |config: &str| taken(&s, "adapter-bores", config, pick).2;
+    assert_eq!(row("22 x 3/4, Copper"), "28 x 1, Copper");
+    // The size that fits already stays; and so does the material, which has
+    // no such row.
+    assert_eq!(row("22 x 1, Copper"), "22 x 1, Copper");
+    assert_eq!(row("22 x 3/4, Chrome"), "22 x 1, Chrome");
+    // The pipe chosen by hand stays.
+    let mut by_hand = fit(pick);
+    by_hand["size_kept"] = json!(["press"]);
+    let kept = shown(&s, "adapter-bores", "22 x 3/4, Copper", &by_hand);
+    assert_eq!(kept["size"]["config"], "22 x 1, Copper", "{kept}");
 }
 
 #[test]

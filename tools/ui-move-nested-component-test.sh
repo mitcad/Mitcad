@@ -8,15 +8,12 @@
 # Move/Copy, Move Object Components, on a component three levels deep
 # picked by its Browser row with the root active (mitcad#2302), through the
 # real UI: the shared input script
-# tools/ui-scripts/move-nested-component.mitcad-ui (also run by
-# tools/ui-windows-move-nested-component-test.ps1 and
-# tools/ui-macos-move-nested-component-test.sh) on the design mitcad-cli
-# makes from tools/ui-scripts/move-nested-component.json. The move goes
-# into the component the picked one is placed in; 40 mm along X moves that
-# part only; the move edited from the timeline opens in its own component
-# and changes to 25 mm (mitcad#2305); one undo gives the 40 mm back, a
-# second one the place before; two picks in different components are
-# refused in words.
+# tools/ui-scripts/move-nested-component.mitcad-ui on the design mitcad-cli
+# makes from tools/ui-scripts/move-nested-component.json. The move goes into
+# the component the picked one is placed in; 40 mm along X moves that part
+# only; the move edited from the timeline opens in its own component and
+# changes to 25 mm (mitcad#2305); one undo gives the 40 mm back, a second one
+# the place before; two picks in different components are refused in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-nested-component-test.sh
@@ -26,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-move-nested-component.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-nested-component.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/move-nested-component.json" --save "$work/move-nested-component.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }

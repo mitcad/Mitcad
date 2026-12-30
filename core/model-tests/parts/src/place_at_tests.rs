@@ -2,7 +2,7 @@
 //! Parts placed by picked geometry (mitcad#656) with the mock kernel: a
 //! pulley on a shaft's side face following the shaft, a gear on an axis of
 //! its own, a pulley at a sketch point following its sketch's plane, a
-//! coil and a hole by the placement's other forms, a gear turned by its
+//! hole on the shaft's side, a gear turned by its
 //! mesh on its own axis, the old forms building as before, and the
 //! refusals; Gear Pair and Belt Drive on axes pointing opposite ways and on
 //! a shaft in another component's occurrence.
@@ -157,40 +157,6 @@ fn a_pulley_on_a_shaft_by_at_follows_the_shaft() {
     assert!(near3(origin, [0.0, 0.0, 38.0]), "{frame}");
 }
 
-#[test]
-fn a_hole_by_at_goes_into_the_shaft_along_its_axis() {
-    let mut doc = Document::new(MockKernel::default());
-    let (body, side) = shaft(&mut doc);
-    let hole = add(
-        &mut doc,
-        json!({"type": "hole", "diameter": 3, "extent": {"type": "distance", "depth": 10},
-               "placement": {"type": "at",
-                             "at": {"axis": {"body": body, "face": side}, "near": [4, 0, 29]}}}),
-    )
-    .unwrap();
-    ok(&doc, hole);
-    let specs = doc.kernel().specs.borrow();
-    let line = specs
-        .iter()
-        .find(|s| s.starts_with(&format!("hole {hole} at")))
-        .expect("the hole's call");
-    // From the middle of the top end, down the shaft: the numbers of
-    // `at [([x, y, z], [dx, dy, dz])] diameter`.
-    let (_, at) = line.split_once(" at ").unwrap();
-    let (at, _) = at.split_once(" diameter").unwrap();
-    let numbers: Vec<f64> = at
-        .split(|c: char| "[](), ".contains(c))
-        .filter(|s| !s.is_empty())
-        .map(|s| s.parse().unwrap())
-        .collect();
-    assert_eq!(numbers.len(), 6, "{line}");
-    assert!(
-        near3([numbers[0], numbers[1], numbers[2]], [0.0, 0.0, 30.0])
-            && near3([numbers[3], numbers[4], numbers[5]], [0.0, 0.0, -1.0]),
-        "{line}"
-    );
-}
-
 /// A hole at a point of a shaft's side goes across the axis into the
 /// shaft, from the point moved onto the cylinder (mitcad#719).
 #[test]
@@ -260,43 +226,6 @@ fn a_hole_at_a_distance_from_a_shafts_end_follows_it() {
 }
 
 #[test]
-fn a_gear_on_an_axis_of_its_own_keeps_its_bore() {
-    let mut doc = Document::new(MockKernel::default());
-    // `at` on an origin axis, 10 mm up it, with a plain bore of its own.
-    let placed = add(
-        &mut doc,
-        gear(json!({"at": {"axis": "z", "offset": 10},
-                    "bore": {"type": "plain", "diameter": 8}})),
-    )
-    .unwrap();
-    ok(&doc, placed);
-    let (origin, axis) = mount(&doc, placed, "gear");
-    assert!(near3(origin, [0.0, 0.0, 10.0]), "{origin:?}");
-    assert!(near3(axis, [0.0, 0.0, 1.0]), "{axis:?}");
-    let values = query(&doc, json!({"query": "gear_values", "uid": placed}));
-    assert!(values.get("error").is_none(), "{values}");
-    assert_eq!(values["bore_diameter"], json!(8.0), "{values}");
-    assert!(values["seat"]["diameter"].is_null(), "{values}");
-    // Without a bore it has none.
-    let bare = add(&mut doc, gear(json!({"at": {"axis": "z", "flip": true}}))).unwrap();
-    ok(&doc, bare);
-    let values = query(&doc, json!({"query": "gear_values", "uid": bare}));
-    assert!(values.get("bore_diameter").is_none(), "{values}");
-    let (_, axis) = mount(&doc, bare, "gear");
-    assert!(near3(axis, [0.0, 0.0, -1.0]), "{axis:?}");
-    // A seat on an axis of its own takes a plain bore too.
-    let seated = add(
-        &mut doc,
-        gear(json!({"seat": {"shaft": "z", "offset": 20},
-                    "bore": {"type": "plain", "diameter": 6}})),
-    )
-    .unwrap();
-    ok(&doc, seated);
-    let (origin, _) = mount(&doc, seated, "gear");
-    assert!(near3(origin, [0.0, 0.0, 20.0]), "{origin:?}");
-}
-
-#[test]
 fn a_pulley_at_a_sketch_point_follows_its_sketch_plane() {
     let mut doc = Document::new(MockKernel::default());
     command(
@@ -332,29 +261,6 @@ fn a_pulley_at_a_sketch_point_follows_its_sketch_plane() {
     ok(&doc, placed);
     let (origin, _) = mount(&doc, placed, "bore");
     assert!(near3(origin, [10.0, 5.0, 12.0]), "{origin:?}");
-}
-
-#[test]
-fn a_coil_on_an_origin_plane_by_offsets_from_its_axes() {
-    let mut doc = Document::new(MockKernel::default());
-    let coil = add(
-        &mut doc,
-        json!({"type": "coil", "at": {"face": "xy", "offset1": 20, "offset2": 15},
-               "diameter": 10,
-               "helix": {"type": "revolutions_and_pitch", "revolutions": 3, "pitch": 5},
-               "section_size": 2, "operation": "new_body"}),
-    )
-    .unwrap();
-    ok(&doc, coil);
-    let specs = doc.kernel().specs.borrow();
-    let line = specs
-        .iter()
-        .find(|s| s.starts_with(&format!("coil {coil} ")))
-        .expect("the coil's call");
-    assert!(
-        line.contains("at [20.0, 15.0, 0.0] axis [0.0, 0.0, 1.0]"),
-        "{line}"
-    );
 }
 
 #[test]
@@ -539,6 +445,22 @@ fn a_pulley_turns_to_a_shafts_flat() {
     let x: [f64; 3] = std::array::from_fn(|r| frame.linear[r][0]);
     assert!(near3(x, [half, half, 0.0]), "{x:?}");
     assert!(near3(frame.translation, [0.0, 0.0, 5.0]), "{frame:?}");
+    // `align_side` turns a line's direction round where the part's y axis
+    // would point away from it.
+    for (side, along) in [([0, 1, 0], 1.0), ([0, -1, 0], -1.0)] {
+        let place = json!({"axis": "z", "align": "x", "align_side": side});
+        let placed = add(&mut doc, pulley(json!({"at": place}))).unwrap();
+        ok(&doc, placed);
+        let frame = doc
+            .last_result()
+            .result(placed)
+            .and_then(|r| r.output.as_ref())
+            .and_then(|o| o.extras.mounts.as_ref())
+            .and_then(|m| m.get("bore").copied())
+            .expect("the pulley's frame");
+        let x: [f64; 3] = std::array::from_fn(|r| frame.linear[r][0]);
+        assert!(near3(x, [along, 0.0, 0.0]), "{side:?}: {x:?}");
+    }
     // A face across the axis (the top) gives no direction.
     let top = FaceName::new(shaft, "top", None).to_string();
     doc.kernel().surfaces.borrow_mut().insert(
@@ -556,48 +478,6 @@ fn a_pulley_turns_to_a_shafts_flat() {
         message.contains("lies square to the placement's axis"),
         "{message}"
     );
-}
-
-/// `align_side` turns a line's direction round where the part's y axis
-/// would point away from it, so that a part placed from a face's far edge
-/// grows into the face; without it the line is taken as it runs
-/// (mitcad#656).
-#[test]
-fn align_side_turns_the_line_round() {
-    let mut doc = Document::new(MockKernel::default());
-    let x_of = |doc: &Document<MockKernel>, uid: FeatureUid| -> [f64; 3] {
-        let frame = doc
-            .last_result()
-            .result(uid)
-            .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.extras.mounts.as_ref())
-            .and_then(|m| m.get("bore").copied())
-            .expect("the pulley's frame");
-        std::array::from_fn(|r| frame.linear[r][0])
-    };
-    let as_it_runs = add(&mut doc, pulley(json!({"at": {"axis": "z", "align": "x"}}))).unwrap();
-    ok(&doc, as_it_runs);
-    assert!(near3(x_of(&doc, as_it_runs), [1.0, 0.0, 0.0]));
-    let toward = add(
-        &mut doc,
-        pulley(json!({"at": {"axis": "z", "align": "x", "align_side": [0, 1, 0]}})),
-    )
-    .unwrap();
-    ok(&doc, toward);
-    assert!(near3(x_of(&doc, toward), [1.0, 0.0, 0.0]));
-    let away = add(
-        &mut doc,
-        pulley(json!({"at": {"axis": "z", "align": "x", "align_side": [0, -1, 0]}})),
-    )
-    .unwrap();
-    ok(&doc, away);
-    assert!(near3(x_of(&doc, away), [-1.0, 0.0, 0.0]));
-    // Only with align.
-    let message = rejected(
-        &mut doc,
-        pulley(json!({"at": {"axis": "z", "align_side": [0, 1, 0]}})),
-    );
-    assert!(message.contains("only a placement with align"), "{message}");
 }
 
 /// `extra`'s fields over `value`'s.

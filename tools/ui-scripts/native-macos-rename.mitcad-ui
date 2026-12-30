@@ -89,6 +89,22 @@ key Escape
 expect-log '^Command .* cancelled$' 10
 wait-idle
 
+# New Component in the root's menu (mitcad#7598): the new row has the
+# keyboard, and F2 edits its component's name with no row clicked.
+mark
+native-context-menu native.model.component@ 'New Component'
+focus-dialog '^Hybrid Assembly$'
+button '^Continue as Is$'
+focus-main
+expect-log '^New component in ' 30
+wait-idle
+expect-native-focus native.modelTree
+key F2
+expect-native-focus native.model.component@O1 '^Component1$'
+key Escape
+expect-native-focus native.modelTree
+expect-no-log '^Renamed '
+
 # Saved for the runner's check of the names in the model.
 mark
 native-action file.save

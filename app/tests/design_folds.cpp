@@ -6,10 +6,13 @@
 // beyond the kept number dropped, a damaged setting read as none; and a
 // BrowserPanel that opens a design as it was left: rows folded and opened
 // by the user, a row that is gone passed over and not kept again, a new row
-// at its default, the fold that fits a long design no choice of the user's.
+// at its default, the fold that fits a long design no choice of the user's;
+// and the width the panel's rows ask for while its card stays collapsed after
+// a restart (mitcad#7577): the same as once the panel shows.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/DesignFolds.hpp"
+#include "framework/ChromeStyle.hpp"
 #include "framework/SettingsTransfer.hpp"
 
 #include <cstdio>
@@ -19,6 +22,7 @@
 #include <QHash>
 #include <QLatin1String>
 #include <QSettings>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -292,6 +296,58 @@ void panelTests() {
   }
 }
 
+// The Rows background's width (mitcad#7577, GitHub mitcad/Mitcad#2049): by
+// the rows and the height they get, whatever size a panel that never showed
+// happens to have.
+void rowsWidthTests() {
+  const ChromeStyle before = chromeStyle();
+  setChromeStyle(ChromeStyle::Floating); // the only layout with that background
+  const QString name = QStringLiteral("Bracket-for-the-left-side-motor-unit");
+  const DocumentSnapshot whole = design({name, QStringLiteral("Lid")});
+  const auto rowsOnBoxes = [](BrowserPanel& panel) {
+    panel.setRowsBackground(true);
+    panel.setScrollBarOnLeft(true);
+  };
+  {
+    BrowserPanel shown;
+    rowsOnBoxes(shown);
+    open(shown, whole, {}, kRoomy);
+    const int high = shown.contentHeight();
+    const int wide = shown.rowsWidth(high);
+    shown.resize(wide, high);
+    QCoreApplication::processEvents();
+    CHECK(!shown.rowPlaces(QStringLiteral("Root/") + name + QStringLiteral(":1")).name.isEmpty());
+    CHECK(!shown.rowPlaces(QStringLiteral("Root/") + name + QStringLiteral(":1")).elided);
+    BrowserPanel hidden;
+    rowsOnBoxes(hidden);
+    hidden.rebuild(whole, false);
+    // Small and large, as a hidden panel may be; the last height leaves only
+    // the first rows in sight and a scroll bar beside them.
+    for (const QSize& size : {QSize(100, 30), QSize(640, 480)}) {
+      hidden.resize(size);
+      CHECK(hidden.rowsWidth(high) == wide);
+      CHECK(hidden.rowsWidth(kLow) == shown.rowsWidth(kLow));
+    }
+    CHECK(shown.rowsWidth(kLow) < wide);
+  }
+  {
+    // Rows that do not fit are folded once the panel shows: the width is
+    // that of the folded rows before it too.
+    constexpr int kFewRows = 100;
+    BrowserPanel shown;
+    rowsOnBoxes(shown);
+    open(shown, whole, {}, kFewRows);
+    CHECK(state(shown, QStringLiteral("Root/Bodies")) == 0);
+    BrowserPanel hidden;
+    rowsOnBoxes(hidden);
+    hidden.setAvailableHeight([] { return kFewRows; });
+    hidden.designOpened({});
+    hidden.rebuild(whole, false);
+    CHECK(hidden.rowsWidth(kFewRows) == shown.rowsWidth(kFewRows));
+  }
+  setChromeStyle(before);
+}
+
 } // namespace
 
 int designFoldsTests() {
@@ -299,6 +355,7 @@ int designFoldsTests() {
   switchTests();
   settingTests();
   panelTests();
+  rowsWidthTests();
   return failures;
 }
 MITCAD_UNIT_TEST(designFoldsTests);

@@ -22,6 +22,7 @@
 #include "Command.hpp"
 #include "GlassCard.hpp"
 #include "Icons.hpp"
+#include "KeyboardStop.hpp"
 #include "PreferencesSearch.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
@@ -36,7 +37,8 @@ namespace {
 // shows them (the same source texts and contexts, so translated alike).
 // Preferences › Design › Default distance is read by the fields marked
 // InputDef::withDefaultDistance, Extrude › Extrude starts with by the
-// Operation of a command with CommandDef::autoOperation (settingsLinkOf);
+// Operation of a command with CommandDef::autoOperation (settingsLinkOf),
+// Design › Use drop-down lists for command options by every icon choice;
 // the pages since mitcad#5812 (view/PreferencePages: Extrude's card and the
 // Selection card have pages of their own).
 const std::vector<PreferenceLink>& linkTable() {
@@ -64,6 +66,12 @@ const std::vector<PreferenceLink>& linkTable() {
                          "The next sketch on a planar face starts with the face's outline; the box here "
                          "sets it too."),
        PreferenceApplies::Start},
+      // The rows of icon buttons of every open card (mitcad#7660).
+      {kChoiceListsLink, "design", QT_TRANSLATE_NOOP("View", "Design"), "extrudeDropDowns",
+       QT_TRANSLATE_NOOP("mitcad::ViewController", "Use drop-down lists for command options"),
+       "mitcad::ViewController",
+       QT_TRANSLATE_NOOP("mitcad::PreferenceLinks", "Every command panel follows it, the open ones at once."),
+       PreferenceApplies::Session},
   };
   return links;
 }
@@ -91,6 +99,10 @@ constexpr CardLink kCardLinks[] = {
      QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
                        "Whether the next sketch on a planar face starts with the face's outline; the card's "
                        "box sets it.")},
+    {kChoiceListsLink, kChoiceListsSettingsLink,
+     QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                       "Lists of names instead of icon buttons; the open card changes at once and keeps its "
+                       "values.")},
 };
 
 // The field rows (linkTable) and after them the card rows, each a copy of
@@ -202,6 +214,12 @@ QString settingsLinkOf(const CommandDef& def, const CommandState* state) {
   // Preferences › Design › Default distance (mitcad#3245, mitcad#5812).
   if (findInput(def.inputs, isDefaultDistance) != nullptr) {
     return QLatin1String(kDistanceSettingsLink);
+  }
+  // Preferences › Design › Use drop-down lists for command options
+  // (mitcad#7660), also while the choice's row is not shown: another choice
+  // in the card shows it.
+  if (findInput(def.inputs, [](const InputDef& input) { return input.iconChoice(); }) != nullptr) {
+    return QLatin1String(kChoiceListsSettingsLink);
   }
   return QString();
 }
@@ -355,6 +373,17 @@ PreferencePageButton::PreferencePageButton(const QString& page, const char* page
   }
   applyTexts();
   connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::openPage(m_page, this); });
+  keyboardstop::watch();
+}
+
+void PreferencePageButton::focusInEvent(QFocusEvent* event) {
+  QToolButton::focusInEvent(event);
+  keyboardstop::focusIn(this, *event);
+}
+
+void PreferencePageButton::focusOutEvent(QFocusEvent* event) {
+  keyboardstop::focusOut(this);
+  QToolButton::focusOutEvent(event);
 }
 
 QString PreferencePageButton::pagePath() const {
@@ -394,6 +423,7 @@ PreferenceLinkButton::PreferenceLinkButton(const PreferenceLink& link, QWidget* 
   setFocusPolicy(Qt::TabFocus);
   applyTexts();
   connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::open(m_id, this); });
+  keyboardstop::watch();
 }
 
 PreferenceLinkButton* PreferenceLinkButton::create(const QString& id, QWidget* parent) {
@@ -442,7 +472,7 @@ void PreferenceLinkButton::keyPressEvent(QKeyEvent* event) {
 void PreferenceLinkButton::giveKeyboard(Qt::FocusReason reason) {
   // Before its window becomes active, which may be after this returns: the
   // activation then finds it here and leaves it (focusInEvent).
-  m_keyboard = true;
+  keyboardstop::give(this);
   QWidget* own = window();
   const QWidget* active = QApplication::activeWindow();
   if (active != nullptr && active != own && QApplication::activePopupWidget() == nullptr &&
@@ -455,20 +485,13 @@ void PreferenceLinkButton::giveKeyboard(Qt::FocusReason reason) {
 
 void PreferenceLinkButton::focusInEvent(QFocusEvent* event) {
   QToolButton::focusInEvent(event);
-  // A window that becomes active with no focus widget gives the keyboard to
-  // the first widget Tab reaches: not to this one, where Return would open
-  // Preferences instead of being the card's OK (mitcad#6317).
-  if (event->reason() == Qt::ActiveWindowFocusReason && !m_keyboard) {
-    clearFocus();
-    return;
-  }
-  m_keyboard = true;
+  // Only from the user: elsewhere Return would open Preferences instead of
+  // being the card's OK (mitcad#6317, mitcad#7660, mitcad#7863).
+  keyboardstop::focusIn(this, *event);
 }
 
 void PreferenceLinkButton::focusOutEvent(QFocusEvent* event) {
-  // Still its window's focus widget: another window took the keyboard
-  // (Preferences), and this window gives it back here.
-  m_keyboard = window()->focusWidget() == this;
+  keyboardstop::focusOut(this);
   QToolButton::focusOutEvent(event);
 }
 

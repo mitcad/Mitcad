@@ -237,7 +237,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "remove_comment_attachment", "comment": "C1", "id": "A2"}]
         }),
         "set_property" => json!({
-            "description": "Sets a typed property of a component, occurrence or body. Result: owner, set, key, type, value (as stored), edited.",
+            "description": "Sets a typed property of a component, occurrence or body. Result: owner, set, key, type, value (as stored), edited; warnings when bodies then print 100 % infill in a pattern that does not work at it.",
             "properties": {
                 "owner": owner(),
                 "set": text("The property set (Identity); case does not matter"),
@@ -377,13 +377,14 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "import_configuration_rows_csv", "csv": "size,d [mm],k [mm]\r\nM3,3,1.86\r\n"}]
         }),
         "set_design_summary" => json!({
-            "description": "Sets the design's summary; a field left out keeps its value, an empty text removes it. Result: changed, summary.",
+            "description": "Sets the design's summary and Component name; a field left out keeps its value, an empty text removes it. Result: changed, summary, component_name.",
             "properties": {
                 "title": text("Its title"),
                 "subject": text("Its subject"),
                 "author": text("Its author"),
                 "keywords": text("Its keywords"),
-                "comments": text("Its comments")
+                "comments": text("Its comments"),
+                "component_name": text("Its Component name, the name of its root component: what an assembly that links the design calls it; empty for none, then the file's name is used")
             },
             "required": [],
             "examples": [{"cmd": "set_design_summary", "title": "Bracket", "keywords": "steel, wall"}]

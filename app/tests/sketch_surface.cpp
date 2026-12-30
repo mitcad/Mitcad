@@ -206,6 +206,8 @@ void wrapTests() {
   int nodes = 0;
   bool onFace = true;
   double farthest = 0.0;
+  double recorded = 0.0;
+  double deviation = 0.0;
   for (TopExp_Explorer faces(wrapped, TopAbs_FACE); faces.More(); faces.Next()) {
     TopLoc_Location location;
     const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(TopoDS::Face(faces.Current()), location);
@@ -219,11 +221,24 @@ void wrapTests() {
       farthest = std::max(farthest, std::atan2(at.Y(), at.X()));
       ++nodes;
     }
+    recorded = std::max(recorded, mesh->Deflection());
+    for (int t = 1; t <= mesh->NbTriangles(); ++t) {
+      int n[3] = {0, 0, 0};
+      mesh->Triangle(t).Get(n[0], n[1], n[2]);
+      for (int i = 0; i < 3; ++i) {
+        const gp_XYZ middle = (mesh->Node(n[i]).XYZ() + mesh->Node(n[(i + 1) % 3]).XYZ()) * 0.5;
+        deviation = std::max(deviation, 10.0 - std::hypot(middle.X(), middle.Y()));
+      }
+    }
   }
   CHECK(nodes > 4);
   CHECK(onFace);
   // 20 mm around a radius of 10: two radians.
   CHECK(isNear(farthest, 2.0, 1e-7));
+  // How far its triangles lie from the face, for the view's test against the
+  // body's own mesh (mitcad#7107).
+  CHECK(recorded > 1e-4 && recorded < 0.01);
+  CHECK(isNear(recorded, deviation, 1e-7));
   CHECK(wrappedFace(TopoDS_Shape(), *surface).IsNull());
 }
 

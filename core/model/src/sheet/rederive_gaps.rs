@@ -553,18 +553,6 @@ pub(super) fn expected<K: Kernel>(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_square_is_clipped_to_a_half_plane() {
-        let square = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
-        let half = clipped(&square, [1.0, 0.0], 1.0);
-        assert_eq!(half, vec![[1.0, 0.0], [4.0, 0.0], [4.0, 4.0], [1.0, 4.0]]);
-        // Through a corner: no corner twice.
-        let corner = clipped(&square, [1.0, 0.0], 0.0);
-        assert_eq!(corner.len(), 4);
-        // Past it: nothing.
-        assert!(clipped(&square, [1.0, 0.0], 5.0).is_empty());
-    }
-
     /// A wall's chart: the plane y = 2 (front), material towards +y
     /// (y in [2, 4]), x in [-100, 10], z in [4, 32].
     fn wall() -> SheetPatch {

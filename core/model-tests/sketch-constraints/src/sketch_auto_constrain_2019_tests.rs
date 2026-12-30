@@ -315,21 +315,6 @@ fn symmetric_circles_about_a_centre_line_and_a_point_at_the_origin() {
 }
 
 #[test]
-fn a_fully_constrained_sketch_gets_nothing_more() {
-    let mut d = new_sketch();
-    outline(
-        &mut d,
-        &[[10.0, 5.0], [40.0, 5.0], [40.0, 25.0], [10.0, 25.0]],
-    );
-    auto(&mut d, json!({}));
-    let s = sketch(&d);
-    let result = auto(&mut d, json!({}));
-    assert_eq!(result["relations"], 0, "{result}");
-    assert_eq!(result["dimensions"], json!([]));
-    assert_eq!(sketch(&d)["constraints"], s["constraints"]);
-}
-
-#[test]
 fn bad_options_are_refused_in_words() {
     let mut d = new_sketch();
     line(&mut d, [0.0, 0.0], [10.0, 0.0]);

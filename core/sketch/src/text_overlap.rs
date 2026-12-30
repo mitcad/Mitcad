@@ -556,23 +556,6 @@ fn loop_area(l: &[Step], pieces: &[Piece]) -> f64 {
         / 2.0
 }
 
-/// The winding numbers of the font's pieces just left and right of the
-/// middle of `part` (Bézier control points), `eps` off it: a test's check
-/// that a merged piece has ink on one side only.
-#[cfg(test)]
-pub(crate) fn sides(pieces: &[&[P2]], part: &[P2], eps: f64) -> (i32, i32) {
-    let mid = point_at(part, 0.5);
-    let mut d = derivative(part, 0.5);
-    if norm(d) <= 1e-300 {
-        d = sub(part[part.len() - 1], part[0]);
-    }
-    let n = unit(perp(d));
-    (
-        winding(pieces, add(mid, scale(n, eps))),
-        winding(pieces, sub(mid, scale(n, eps))),
-    )
-}
-
 /// How many times the pieces (closed contours together) wind round `p`,
 /// counter-clockwise positive.
 fn winding(pieces: &[&[P2]], p: P2) -> i32 {

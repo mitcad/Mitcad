@@ -109,6 +109,10 @@ void unitTests() {
   CHECK(shown("temperature", 20.0, "°C", inch()) == QStringLiteral("68.0 °F"));
   CHECK(nearly(toModel(toShown(12.5, flowUnit(QStringLiteral("m/s"), inch())), flowUnit(QStringLiteral("m/s"), inch())),
               12.5));
+  // A loudspeaker's (mitcad#7998): litres and a panel's speed.
+  CHECK(shown("volume", 28.316846592, "L", inch()) == QStringLiteral("1.00 ft³"));
+  CHECK(shown("panel_speed", 25.4, "mm/s", inch()) == QStringLiteral("1.00 in/s"));
+  CHECK(listsParameters(QStringLiteral("loudspeaker")) && !isFlowKind(QStringLiteral("loudspeaker")));
   // Names in words; an unknown one readable.
   CHECK(flowName(QStringLiteral("shaft_power")) == QStringLiteral("Shaft power"));
   CHECK(flowName(QStringLiteral("flow")) == QStringLiteral("Best flow"));

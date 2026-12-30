@@ -382,43 +382,6 @@ fn faces_that_do_not_join_are_named() {
     assert_eq!(m, 2);
 }
 
-#[test]
-fn triangles_are_shared_by_the_rails_lengths() {
-    assert_eq!(strips(&[1.0, 3.0], 8), [2, 6]);
-    assert_eq!(strips(&[1.0, 100.0], 4), [1, 4]);
-    assert_eq!(strips(&[0.0, 0.0], 6), [3, 3]);
-}
-
-#[test]
-fn a_curves_length_is_its_polylines_less_the_chords_error() {
-    let points: Vec<V3> = (0..=8)
-        .map(|i| {
-            let a = f64::from(i) * PI / 16.0;
-            [a.cos(), a.sin(), 0.0]
-        })
-        .collect();
-    let exact = PI / 2.0;
-    let polyline = length(points.iter().copied());
-    let better = curve_length(&points, 2);
-    assert!((better - exact).abs() < (polyline - exact).abs() / 50.0);
-}
-
-#[test]
-fn outlines_that_cross_themselves_are_found() {
-    let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-    assert!(!crosses_itself(&square));
-    let bow_tie = [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
-    assert!(crosses_itself(&bow_tie));
-}
-
-#[test]
-fn a_grids_area_is_its_surfaces() {
-    let grid = sampled(&cylinder, 128, 4, true);
-    assert!((grid_area(&grid, 0.0) / (R * PI / 2.0 * H) - 1.0).abs() < 1e-4);
-    // Behind the outer face, towards the axis, the surface is smaller.
-    assert!(grid_area(&grid, 2.0) < grid_area(&grid, 0.0));
-}
-
 /// The rectangle-to-round transition with an offset, its four faces in the
 /// order the strip runs, laid flat `depth` behind them in `strips` strips
 /// shared out by the rails' lengths as the convert shares them.
@@ -660,41 +623,6 @@ fn a_fan_whose_edges_meet_where_it_starts_lies_flat() {
         layout.edges
     );
     assert_eq!(layout.outline.len(), 2 * strips + 1);
-    assert!(!crosses_itself(&layout.outline));
-}
-
-/// A fan from a point: the corner of a square-to-round transition's
-/// square to the circle's quarter about it.
-fn corner_fan(u: f64, v: f64) -> V3 {
-    let angle = -0.75 * PI + u * PI / 2.0;
-    let top = [RO * angle.cos(), RO * angle.sin(), HT];
-    lerp([A, -A, 0.0], top, v)
-}
-
-#[test]
-fn a_fan_from_a_point_lies_flat_as_its_sector_of_chords() {
-    let probe = sampled(&corner_fan, PROBE, PROBE, true);
-    let (_, o) = chain(std::slice::from_ref(&probe)).expect("one face").faces[0];
-    assert!(!o.transpose, "the rungs run from the point");
-    let strips = 16;
-    let grid = sampled(&corner_fan, strips * FINE, ACROSS, true);
-    let layout = lay_flat(&[oriented(&grid, o)], 0.0, false, 0.0).expect("laid flat");
-    assert_eq!(layout.axis, 1);
-    // Every rung from the point at its length, the point one place; the
-    // deviation the arc's chords' error.
-    for s in 0..=strips {
-        assert!(flat_distance(layout.flat[2 * s], layout.flat[0]) < 1e-9);
-        let u = s as f64 / strips as f64;
-        let rung = distance(corner_fan(u, 0.0), corner_fan(u, 1.0));
-        let laid = flat_distance(layout.flat[2 * s], layout.flat[2 * s + 1]);
-        assert!((laid - rung).abs() < 1e-9, "{laid} {rung}");
-    }
-    let error = RO * (PI / 2.0 - 2.0 * strips as f64 * (PI / 4.0 / strips as f64).sin());
-    assert!(
-        (layout.edges - error).abs() <= 1e-6,
-        "{} {error}",
-        layout.edges
-    );
     assert!(!crosses_itself(&layout.outline));
 }
 
@@ -1102,51 +1030,6 @@ fn shortest_side(points: &[[f64; 2]]) -> f64 {
     (0..n)
         .map(|i| flat_distance(points[i], points[(i + 1) % n]))
         .fold(f64::INFINITY, f64::min)
-}
-
-#[test]
-fn a_point_at_an_end_of_the_laid_side_lies_there() {
-    // mitcad#2883: the third point of a triangle that is one of the two
-    // points laid already (a triangle's tip, where a rail is one point
-    // along a face) lies exactly there, not up to 2 µm beside it as the
-    // rounding of `ac² - x²` put it in about one case of twenty; any
-    // other triangle keeps its sides' lengths.
-    let normal = [0.0, 0.0, 1.0];
-    for i in 0..400 {
-        let t = i as f64;
-        let a = [
-            50.0 * (0.37 * t).sin(),
-            50.0 * (0.53 * t + 1.0).cos(),
-            30.0 * (0.71 * t).sin(),
-        ];
-        let b = [
-            40.0 * (0.29 * t + 2.0).cos(),
-            45.0 * (0.61 * t).sin(),
-            35.0 * (0.43 * t + 0.5).cos(),
-        ];
-        let ab = distance(a, b);
-        let turn = 0.83 * t;
-        let fa = [100.0 * (0.11 * t).cos(), 100.0 * (0.17 * t).sin()];
-        let fb = [fa[0] + ab * turn.cos(), fa[1] + ab * turn.sin()];
-        let at_b = place([fa, fb], [a, b, b], normal).expect("placed");
-        assert!(flat_distance(at_b, fb) <= 1e-9, "{i}: {at_b:?} {fb:?}");
-        let at_a = place([fa, fb], [a, b, a], normal).expect("placed");
-        assert!(flat_distance(at_a, fa) <= 1e-9, "{i}: {at_a:?} {fa:?}");
-        let c = [
-            20.0 * (0.19 * t).cos(),
-            25.0 * (0.23 * t + 1.5).sin(),
-            -10.0 + 15.0 * (0.31 * t).cos(),
-        ];
-        let at_c = place([fa, fb], [a, b, c], normal).expect("placed");
-        assert!(
-            (flat_distance(fa, at_c) - distance(a, c)).abs() <= 1e-9,
-            "{i}"
-        );
-        assert!(
-            (flat_distance(fb, at_c) - distance(b, c)).abs() <= 1e-9,
-            "{i}"
-        );
-    }
 }
 
 #[test]

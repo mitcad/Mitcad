@@ -35,6 +35,14 @@
 //     material twice, all 7 200 grid lines within 3 s, and the lines'
 //     crossings as each line alone finds them (every 29th grid line, every
 //     line at the corners and across).
+//   splines: a 100 x 100 x 10 mm plate with 4 x 4 holes of 8 mm, every face
+//     made a B-spline surface (no face is a plane, so every line is left to
+//     its faces' own intersectors), the rims of one hole given a tolerance
+//     of 0.01 mm. The faces are crossed on all cores, each by one thread
+//     (mitcad#7336): 25 lines through each hole and one through the material
+//     beside each, and oblique ones across many faces, each with the
+//     crossings the line alone finds, and all the lines asked again give the
+//     same numbers to the last bit.
 
 #include <chrono>
 #include <cmath>
@@ -48,6 +56,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <GeomAbs_CurveType.hxx>
@@ -393,6 +402,98 @@ void test_touching() {
   compare(shape, special, near, 1, "touching holes' corners and across");
 }
 
+// The spline plate (mm): its side, holes per row, their pitch and the first
+// hole's centre.
+constexpr double kSplineSide = 100.0;
+constexpr int kSplineHoles = 4;
+constexpr double kSplinePitch = 24.0;
+constexpr double kSplineFirst = 14.0;
+
+gp_Pnt spline_hole_centre(int row, int column) {
+  return gp_Pnt(kSplineFirst + kSplinePitch * column, kSplineFirst + kSplinePitch * row, 0.0);
+}
+
+// The plate with its holes, every face's surface a B-spline, and the rims
+// of the hole (1, 2) given kWideTolerance (their vertices too).
+TopoDS_Shape spline_plate() {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), kSplineSide, kSplineSide, kThickness).Shape();
+  BRep_Builder builder;
+  TopoDS_Compound holes;
+  builder.MakeCompound(holes);
+  for (int row = 0; row < kSplineHoles; ++row) {
+    for (int column = 0; column < kSplineHoles; ++column) {
+      const gp_Pnt c = spline_hole_centre(row, column);
+      const gp_Ax2 below(gp_Pnt(c.X(), c.Y(), -5.0), gp_Dir(0.0, 0.0, 1.0));
+      builder.Add(holes, BRepPrimAPI_MakeCylinder(below, kRadius, kThickness + 10.0).Shape());
+    }
+  }
+  BRepAlgoAPI_Cut cut(box, holes);
+  CHECK(cut.IsDone());
+  BRepBuilderAPI_NurbsConvert convert(cut.Shape(), true);
+  CHECK(convert.IsDone());
+  const TopoDS_Shape shape = convert.Shape();
+  // The plate is this test's own: its wide rims are set in place.
+  const gp_Pnt wide = spline_hole_centre(1, 2);
+  int widened = 0;
+  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    if (std::hypot(middle.X() - wide.X(), middle.Y() - wide.Y()) > kRadius + 1e-3) {
+      continue;
+    }
+    builder.UpdateEdge(edge, kWideTolerance);
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    if (!first.IsNull()) {
+      builder.UpdateVertex(first, kWideTolerance);
+    }
+    if (!last.IsNull()) {
+      builder.UpdateVertex(last, kWideTolerance);
+    }
+    ++widened;
+  }
+  CHECK(widened >= 2);
+  return shape;
+}
+
+void test_splines() {
+  const mitcad::geometry::Shape shape(spline_plate());
+  // For each hole 25 lines within 2.5 mm of its centre and one 8.5 mm beside
+  // it, then the oblique ones.
+  std::vector<Line> lines;
+  std::vector<std::size_t> wanted;
+  for (int row = 0; row < kSplineHoles; ++row) {
+    for (int column = 0; column < kSplineHoles; ++column) {
+      const gp_Pnt c = spline_hole_centre(row, column);
+      for (int i = -2; i <= 2; ++i) {
+        for (int j = -2; j <= 2; ++j) {
+          lines.push_back(vertical(c.X() + 1.25 * i, c.Y() + 1.25 * j));
+          wanted.push_back(0);
+        }
+      }
+      lines.push_back(vertical(c.X() + 8.3, c.Y() + 1.7));
+      wanted.push_back(4);
+    }
+  }
+  const std::size_t upright = lines.size();
+  for (int k = 0; k < 8; ++k) {
+    const double y = 3.0 + 12.0 * k;
+    lines.push_back({gp_Pnt(-10.0, y, -7.0), gp_Pnt(kSplineSide + 10.0, y + 5.0, kThickness + 6.0)});
+    lines.push_back({gp_Pnt(y, -10.0, kThickness + 3.0), gp_Pnt(y + 7.0, kSplineSide + 10.0, -3.0)});
+  }
+  const std::vector<std::vector<double>> found = crossings(shape, lines);
+  std::size_t wrong = 0;
+  for (std::size_t k = 0; k < upright && k < found.size(); ++k) {
+    wrong += found[k].size() == wanted[k] ? 0 : 1;
+  }
+  CHECK(wrong == 0);
+  compare(shape, lines, found, 1, "spline faces");
+  // (The faces are set up now, and each may get another thread.)
+  CHECK(crossings(shape, lines) == found);
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(segments_crossings_holes) {
@@ -401,8 +502,10 @@ MITCAD_BUNDLED_TEST_ARGS(segments_crossings_holes) {
     test_plate();
   } else if (part == "touching") {
     test_touching();
+  } else if (part == "splines") {
+    test_splines();
   } else {
-    std::fprintf(stderr, "usage: segments_crossings_holes plate|touching\n");
+    std::fprintf(stderr, "usage: segments_crossings_holes plate|touching|splines\n");
     return 2;
   }
   if (failures == 0) {

@@ -7,12 +7,18 @@
 // (mitcad#4287, build/CutListTables.hpp): a mm design as before, an inch
 // design with 2x4 lumber in inches (decimal, fractional, feet and inches),
 // lb, ft, board feet and ft²; the Kerf field's typed texts.
+//
+// A profile's holes in Machining and in the code columns (mitcad#7783), a
+// joinery cut and a mitered end (mitcad#7789).
+//
+// Steel frames' plates with their holes and coped ends (mitcad#7286).
 #include "UnitTests.hpp"
 #include "build/CutListTables.hpp"
 #include "build/ListTables.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -142,9 +148,13 @@ void textTests() {
                                                   "      8' 0\"\r\n"));
 }
 
+// `~` as the nonbreaking space that keeps a size on one line.
+QString kept(const char* text) { return s(text).replace(QLatin1Char('~'), QChar(0x00A0)); }
+
 // mitcad#4287: the build_cut_list answer of a design with four 2x4 studs
 // of 8 ft (96 in: 2438.4 mm), 1-1/2 x 3-1/2 in as surfaced, cut from 8, 10
-// and 12 ft stock; 10 lb each; 32 running feet, 14 board feet; and one
+// and 12 ft stock, one end mitered and a half-lap cut into each
+// (mitcad#7789); 10 lb each; 32 running feet, 14 board feet; and one
 // panel of 24 x 30 x 1/2 in (5 ft², 360 in³, 2.5 board feet) with a dado
 // and edge banding.
 QJsonObject cutAnswer() {
@@ -153,8 +163,10 @@ QJsonObject cutAnswer() {
       {s("quantity"), 4},
       {s("designation"), s("Stud")},
       {s("length"), 2438.4},
-      {s("ends"), QJsonObject{{s("a"), square}, {s("b"), square}}},
-      {s("machining"), QJsonArray()},
+      {s("ends"), QJsonObject{{s("a"), QJsonObject{{s("angle"), 0.78539816339744831}, {s("tilt"), s("x")}}},
+                              {s("b"), square}}},
+      {s("machining"),
+       QJsonArray{QJsonObject{{s("kind"), s("half_lap")}, {s("size"), QJsonArray{148.0, 24.0, 148.0}}}}},
       {s("features"), 0},
       {s("mass"), 4.5359237},
       {s("kind"), s("timber")},
@@ -180,7 +192,8 @@ QJsonObject cutAnswer() {
       {s("thickness"), 12.7},
       {s("grain"), s("height")},
       {s("material"), QJsonObject{{s("species"), s("Birch")}}},
-      {s("machining"), QJsonArray{QJsonObject{{s("kind"), s("dado")}, {s("size"), QJsonArray{12.7, 5.08}}}}},
+      {s("machining"), QJsonArray{QJsonObject{{s("kind"), s("dado")}, {s("size"), QJsonArray{12.7, 5.08}}},
+                                  QJsonObject{{s("kind"), s("tongue")}, {s("size"), QJsonArray{609.6, 5.08, 5.08}}}}},
       {s("area"), 0.4645152},
       {s("volume"), 0.00589934304},
       {s("board_feet"), 2.5},
@@ -197,6 +210,9 @@ QJsonObject cutAnswer() {
           {s("other"), QJsonArray()},
           {s("sheets"), QJsonArray{panel}}};
 }
+
+// A size as the lists write it (mitcad#7793): its spaces nonbreaking.
+QString size(const char* text) { return s(text).replace(QLatin1Char(' '), QChar(0x00A0)); }
 
 void inchDesignTests() {
   using mitcad::LengthDisplay;
@@ -216,10 +232,12 @@ void inchDesignTests() {
     const QStringList& stud = rows.rows[0];
     CHECK(stud[0] == s("4"));
     CHECK(stud[2] == s("96"));
-    CHECK(stud[3] == s("square"));
+    CHECK(stud[3] == s("45° about +X"));
+    CHECK(stud[4] == s("square"));
+    CHECK(stud[5] == kept("Half-lap 5.827~×~0.945~×~5.827~in"));
     CHECK(stud[9] == s("10.000"));
     CHECK(stud[13] == s("2x4"));
-    CHECK(stud[14] == s("1.5x3.5"));
+    CHECK(stud[14] == size("1.5 × 3.5"));
     CHECK(stud[15] == s("32.00"));
     CHECK(stud[16] == s("14.00"));
     const QStringList& total = rows.rows[1];
@@ -263,9 +281,9 @@ void inchDesignTests() {
     CHECK(row[2] == s("24"));
     CHECK(row[3] == s("30"));
     CHECK(row[4] == s("0.5"));
-    CHECK(row[7] == s("dado 0.5 x 0.2"));
-    CHECK(row[8] == s("Width 1; 0.02 in thick; 4.00 ft"));
-    CHECK(row[9] == s("24 x 29.98"));
+    CHECK(row[7] == kept("Dado 0.5~×~0.2~in, Tongue 24~×~0.2~×~0.2~in"));
+    CHECK(row[8] == kept("Width 1; 0.02~in thick; 4.00~ft"));
+    CHECK(row[9] == kept("24~×~29.98"));
     CHECK(row[10] == s("5.00"));
     CHECK(row[11] == s("0.208"));
     CHECK(row[12] == s("2.50"));
@@ -281,10 +299,10 @@ void inchDesignTests() {
       !fractions[3].rows.isEmpty()) {
     CHECK(fractions[0].columns[2] == s("Length (in)"));
     CHECK(fractions[0].rows[0][2] == s("96\""));
-    CHECK(fractions[0].rows[0][14] == s("1 1/2\" x 3 1/2\""));
+    CHECK(fractions[0].rows[0][14] == size("1 1/2\" × 3 1/2\""));
     CHECK(fractions[1].rows[0][7] == s("96\", 120\", 144\""));
     CHECK(fractions[3].rows[0][4] == s("1/2\""));
-    CHECK(fractions[3].rows[0][8] == s("Width 1; 1/64\" thick; 4.00 ft"));
+    CHECK(fractions[3].rows[0][8] == kept("Width 1; 1/64\" thick; 4.00~ft"));
   } else {
     CHECK(false);
   }
@@ -301,7 +319,7 @@ void inchDesignTests() {
   if (!cm.isEmpty() && !cm[0].rows.isEmpty()) {
     CHECK(cm[0].columns[2] == s("Length (cm)"));
     CHECK(cm[0].rows[0][2] == s("243.84"));
-    CHECK(cm[0].rows[0][14] == s("3.81x8.89"));
+    CHECK(cm[0].rows[0][14] == size("3.81 × 8.89"));
     CHECK(cm[0].columns[15] == s("Running Meters (m)"));
     CHECK(cm[0].columns[9] == s("Mass Each (kg)"));
   } else {
@@ -318,8 +336,10 @@ void inchDesignTests() {
       CHECK(mm[0].columns[15] == s("Running Meters (m)"));
       CHECK(mm[0].columns[16] == s("Volume (m³)"));
       CHECK(mm[0].rows[0][2] == s("2438.4"));
+      CHECK(mm[0].rows[0][3] == s("45° about +X"));
+      CHECK(mm[0].rows[0][5] == kept("Half-lap 148.0~×~24.0~×~148.0~mm"));
       CHECK(mm[0].rows[0][9] == s("4.536"));
-      CHECK(mm[0].rows[0][14] == s("38.1x88.9"));
+      CHECK(mm[0].rows[0][14] == size("38.1 × 88.9"));
       CHECK(mm[0].rows[0][15] == s("9.754"));
       CHECK(mm[0].rows[0][16] == s("0.0330"));
       CHECK(mm[1].columns[1] == s("Maximum Stock Length (mm)"));
@@ -332,15 +352,48 @@ void inchDesignTests() {
       CHECK(mm[3].columns[10] == s("Area (m²)"));
       CHECK(mm[3].columns[11] == s("Volume (m³)"));
       CHECK(mm[3].rows[0][2] == s("609.6"));
-      CHECK(mm[3].rows[0][7] == s("dado 12.7 x 5.1"));
-      CHECK(mm[3].rows[0][8] == s("Width 1; 0.5 mm thick; 1.22 m"));
-      CHECK(mm[3].rows[0][9] == s("609.6 x 761.5"));
+      CHECK(mm[3].rows[0][7] == kept("Dado 12.7~×~5.1~mm, Tongue 609.6~×~5.1~×~5.1~mm"));
+      CHECK(mm[3].rows[0][8] == kept("Width 1; 0.5~mm thick; 1.22~m"));
+      CHECK(mm[3].rows[0][9] == kept("609.6~×~761.5"));
       CHECK(mm[3].rows[0][10] == s("0.465"));
       CHECK(mm[3].rows[0][11] == s("0.0059"));
     } else {
       CHECK(false);
     }
   }
+}
+
+// A metric 48 x 98 member sold by its size (mitcad#7793), alone and beside
+// a 2x4, whose name stays as it is.
+void metricTimberTests() {
+  using mitcad::LengthDisplay;
+  using mitcad::LengthFormat;
+  const auto shows = [](bool lumber, const char* unit, const QString& nominal, const QString& actual) {
+    QJsonObject answer = cutAnswer();
+    QJsonArray rows = answer.value(s("rows")).toArray();
+    const QJsonObject stud = rows.at(0).toObject();
+    QJsonObject member = stud;
+    const QJsonObject section{{s("width"), 98.0}, {s("height"), 48.0}};
+    member.insert(s("nominal"), section);
+    member.insert(s("section"), section);
+    rows = lumber ? QJsonArray{member, stud} : QJsonArray{member};
+    answer.insert(s("rows"), rows);
+    const QVector<ListTable> tables =
+        mitcad::build::cutListTables(answer, LengthFormat{s(unit), LengthDisplay::Decimal});
+    if (tables.isEmpty() || tables[0].rows.size() < rows.size() || tables[0].columns.size() != 17) {
+      return false;
+    }
+    const QStringList& row = tables[0].rows[0];
+    // Copy as CSV and as Text write the cells as they are shown.
+    const QString csv = mitcad::build::csvOf({tables[0]});
+    const QString text = mitcad::build::textTableOf({tables[0]});
+    return row[13] == nominal && row[14] == actual && csv.contains(nominal) && csv.contains(actual) &&
+           text.contains(nominal) && text.contains(actual) && (!lumber || tables[0].rows[1][13] == s("2x4"));
+  };
+  CHECK(shows(false, "mm", size("48 × 98"), size("48 × 98")));
+  CHECK(shows(true, "mm", size("48 × 98 mm"), size("48 × 98")));
+  CHECK(shows(false, "in", size("48 × 98"), size("1.89 × 3.858")));
+  CHECK(shows(true, "in", size("48 × 98 mm"), size("1.89 × 3.858")));
 }
 
 // The reported cut list (mitcad#7302): a 48 x 98 member 1200 long at a
@@ -422,6 +475,134 @@ void stockLengthTests() {
   }
 }
 
+// mitcad#7783: a profile with an access hole across it (the supplier's
+// code D4,5), a thread in the core at its other end (M5), a counterbored
+// hole no code covers and one made with Hole, as build_cut_list gives them.
+QJsonObject holesAnswer() {
+  const auto hole = [](const QJsonValue& at, double diameter, const QJsonValue& depth, const QJsonValue& thread,
+                       const char* end, double fromEnd, const char* side, const char* style, const QJsonValue& mouth,
+                       bool own) {
+    return QJsonObject{{s("at"), at},
+                       {s("diameter"), diameter},
+                       {s("depth"), depth},
+                       {s("thread"), thread},
+                       {s("place"), QJsonObject{{s("end"), s(end)},
+                                                {s("from_end"), fromEnd},
+                                                {s("side"), s(side)},
+                                                {s("style"), s(style)},
+                                                {s("mouth"), mouth},
+                                                {s("through"), depth.isNull()}}},
+                       {s("own"), own}};
+  };
+  const QJsonValue none;
+  const QJsonArray machining{
+      hole(s("slot_x+_1"), 4.5, none, none, "a", 10.0, "x+", "simple", none, false),
+      hole(s("end_b"), 4.2, 15.0, s("M5"), "b", 0.0, "end", "simple", none, false),
+      hole(s("slot_y-_1"), 5.5, none, none, "a", 60.0, "y-", "counterbore", QJsonArray{10.0, 5.5}, false),
+      hole(s(""), 3.2, 5.0, none, "b", 190.0, "y+", "simple", none, true)};
+  const QJsonObject square{{s("angle"), 0.0}};
+  const QJsonObject row{
+      {s("quantity"), 1},
+      {s("designation"), s("Profile 20x20")},
+      {s("length"), 500.0},
+      {s("ends"), QJsonObject{{s("a"), square}, {s("b"), square}}},
+      {s("machining"), machining},
+      {s("codes"), QJsonObject{{s("a"), QJsonObject{{s("code"), s("D4,5")}, {s("own"), QJsonArray{2}}}},
+                               {s("b"), QJsonObject{{s("code"), s("M5")}, {s("own"), QJsonArray{3}}}}}},
+      {s("features"), 0},
+      {s("mass"), 0.2}};
+  return {{s("rows"), QJsonArray{row}}, {s("stock"), QJsonArray()}, {s("other"), QJsonArray()}};
+}
+
+void holeTextTests() {
+  using mitcad::LengthDisplay;
+  using mitcad::LengthFormat;
+  // Machining and the two code columns; `~` is the nonbreaking space that
+  // keeps a size on one line.
+  const auto shows = [](const LengthFormat& units, const char* machining, const char* codeA, const char* codeB) {
+    const auto wanted = [](const char* text) { return s(text).replace(QLatin1Char('~'), QChar(0x00A0)); };
+    const QVector<ListTable> tables = mitcad::build::cutListTables(holesAnswer(), units);
+    if (tables.isEmpty() || tables[0].rows.size() != 1 || tables[0].columns.size() != 12) {
+      return false;
+    }
+    const QStringList& row = tables[0].rows[0];
+    for (const auto& [shown, expected] :
+         {std::pair(row[5], wanted(machining)), std::pair(row[10], wanted(codeA)), std::pair(row[11], wanted(codeB))}) {
+      if (shown != expected) {
+        std::fprintf(stderr, "shown:  %s\nwanted: %s\n", qPrintable(shown), qPrintable(expected));
+        return false;
+      }
+    }
+    // Copy as CSV and as Text write the cell as it is shown.
+    return mitcad::build::csvOf({tables[0]}).contains(row[5]) && mitcad::build::textTableOf({tables[0]}).contains(row[5]);
+  };
+  CHECK(shows(LengthFormat{s("mm"), LengthDisplay::Decimal},
+              "Ø4.5~mm through from its +X side, 10.0~mm from End A; "
+              "M5 Ø4.2~×~15.0~mm at End B; "
+              "Ø5.5~mm through, counterbore Ø10.0~×~5.5~mm from its -Y side, 60.0~mm from End A; "
+              "Ø3.2~×~5.0~mm from its +Y side, 190.0~mm from End B",
+              "D4,5; own work: Ø5.5~mm through, counterbore Ø10.0~×~5.5~mm from its -Y side, 60.0~mm from End A",
+              "M5; own work: Ø3.2~×~5.0~mm from its +Y side, 190.0~mm from End B"));
+  CHECK(shows(LengthFormat{s("in"), LengthDisplay::Decimal},
+              "Ø0.177~in through from its +X side, 0.394~in from End A; "
+              "M5 Ø0.165~×~0.591~in at End B; "
+              "Ø0.217~in through, counterbore Ø0.394~×~0.217~in from its -Y side, 2.362~in from End A; "
+              "Ø0.126~×~0.197~in from its +Y side, 7.48~in from End B",
+              "D4,5; own work: Ø0.217~in through, counterbore Ø0.394~×~0.217~in from its -Y side, 2.362~in from End A",
+              "M5; own work: Ø0.126~×~0.197~in from its +Y side, 7.48~in from End B"));
+  // The panels' holes (mitcad#7789), without a place: of build_parts, by
+  // the end, and of build_preview, by the mount frame.
+  const QJsonArray machining{
+      QJsonObject{{s("end"), s("b")},
+                  {s("hole"), QJsonObject{{s("diameter"), 6.8}, {s("depth"), 15.0}, {s("thread"), s("M8")}}}},
+      QJsonObject{{s("at"), s("F2:mount(slot_x+_1)")}, {s("diameter"), 4.5}, {s("depth"), QJsonValue()}}};
+  CHECK(mitcad::build::machiningText(machining, LengthFormat{s("mm"), LengthDisplay::Decimal}) ==
+        kept("M8 Ø6.8~×~15.0~mm at End B; Ø4.5~mm through from its +X side"));
+}
+
+// A steel frame's Cut List (mitcad#7286): a coped end and one cut to a level
+// plate by their angles, the plates with their holes; end caps alone keep
+// their own table's name and columns.
+void steelFrameTests() {
+  using mitcad::build::cutListTables;
+  const double degree = 3.14159265358979323846 / 180.0;
+  const QJsonObject member{
+      {s("quantity"), 1},
+      {s("designation"), s("Brace")},
+      {s("length"), 409.566},
+      {s("coped"), QJsonObject{{s("a"), 45.0 * degree}, {s("b"), QJsonValue::Null}}},
+      {s("level"), QJsonObject{{s("a"), QJsonValue::Null}, {s("b"), 5.5 * degree}}}};
+  const QJsonObject cap{{s("quantity"), 2},   {s("designation"), s("Plate 40 x 40 x 5")},
+                        {s("width"), 40.0},   {s("height"), 40.0},
+                        {s("thickness"), 5.0}, {s("area"), 1600.0},
+                        {s("holes"), QJsonValue::Null}, {s("frame"), false}};
+  QJsonObject plate = cap;
+  plate.insert(s("designation"), s("Plate 120 x 120 x 10"));
+  plate.insert(s("holes"), s("4 x 13.5 mm"));
+  plate.insert(s("frame"), true);
+  QJsonObject answer{{s("rows"), QJsonArray{member}}, {s("plates"), QJsonArray{cap, plate}}};
+  const QVector<ListTable> frame = cutListTables(answer);
+  if (frame.size() == 4 && frame[0].rows.size() == 1 && frame[3].rows.size() == 2) {
+    CHECK(frame[0].rows[0][3] == s("Coped, 45°"));
+    CHECK(frame[0].rows[0][4] == s("Level plate, 5.5°"));
+    CHECK(frame[3].heading == s("Plates"));
+    CHECK(frame[3].columns.last() == s("Holes"));
+    CHECK(frame[3].rows[0].last().isEmpty());
+    CHECK(frame[3].rows[1].last() == s("4 x 13.5 mm"));
+    CHECK(frame[3].rows[1].size() == frame[3].columns.size());
+  } else {
+    CHECK(false);
+  }
+  answer.insert(s("plates"), QJsonArray{cap});
+  const QVector<ListTable> caps = cutListTables(answer);
+  if (caps.size() == 4) {
+    CHECK(caps[3].heading == s("End Cap Plates"));
+    CHECK(caps[3].columns.size() == 8);
+  } else {
+    CHECK(false);
+  }
+}
+
 void kerfTests() {
   using mitcad::build::kerfMillimetres;
   const auto sameLength = [](std::optional<double> value, double expected) {
@@ -446,7 +627,10 @@ int listTablesTests() {
   csvTests();
   textTests();
   inchDesignTests();
+  metricTimberTests();
   stockLengthTests();
+  holeTextTests();
+  steelFrameTests();
   kerfTests();
   return failures;
 }

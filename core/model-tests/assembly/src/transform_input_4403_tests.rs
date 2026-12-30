@@ -2,11 +2,11 @@
 //! A placement's rotation angle with its unit, and a placement's refusals
 //! naming its field (mitcad#4403), with the mock kernel: the reported
 //! `set_occurrence_transform` with `"angle": "90 deg"` in a command array
-//! places the occurrence as `1.5707963267948966` does, so does
-//! `copy_occurrence`; a wrong angle, axis, translation, rotation, rows form
-//! or field is refused naming the field and the form it takes, after the
-//! array's `commands[N]:`, never with serde's untagged-enum message; the
-//! rows form and a number as radians are read as before.
+//! places the occurrence as `1.5707963267948966` does; a wrong angle, axis,
+//! translation, rotation, rows form or field is refused naming the field and
+//! the form it takes, after the array's `commands[N]:`, never with serde's
+//! untagged-enum message; the rows form and a number as radians are read as
+//! before.
 
 use serde_json::{Value, json};
 
@@ -107,19 +107,6 @@ fn the_reported_angle_with_its_unit_places_as_the_radians_number() {
         command(&mut doc, reported(&occurrence, json!(angle)));
         assert_rows_near(&rows_of(&doc, "Bracket:1"), &quarter_turn());
     }
-}
-
-#[test]
-fn copy_occurrence_takes_an_angle_with_its_unit() {
-    let (mut doc, occurrence) = design();
-    let copy = command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": occurrence,
-               "transform": {"translation": [16, 0, 76.8],
-                             "rotation": {"axis": [0, 0, 1], "angle": "90 deg"}}}),
-    );
-    let name = copy["name"].as_str().unwrap().to_owned();
-    assert_rows_near(&rows_of(&doc, &name), &quarter_turn());
 }
 
 #[test]

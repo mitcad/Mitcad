@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Command panel icon size changed in Preferences (mitcad#7665), after the
+# steps of command-panel-icon-size.mitcad-ui in a run at Text size 100 %,
+# Icon size 100 % and Command panel icon size 150 %:
+#   3. Icon size one step up: the panel's own size stays, in the dialog and
+#      in the settings; the question whether to restart names Icon size alone.
+#   4. The panel's icons to 200 %, Text size to 120 % and the Dark theme, for
+#      the next start; the question names the panel's size too. The widths
+#      the runner gave the panel are taken back (0: none dragged).
+# Run by tools/ui-command-panel-icon-size-test.sh and
+# tools/ui-windows-command-panel-icon-size-test.ps1.
+mark
+command tools.preferences.appearance
+focus-dialog '^Preferences$'
+expect-widget-property preferencesPanelIconSame checked false
+expect-widget-property preferencesPanelIconSizeValue text '150%'
+focus-widget preferencesIconSize
+key Right
+expect-widget-property preferencesIconSizeValue text '105%'
+expect-widget-property preferencesPanelIconSizeValue text '150%'
+key Return
+expect-dialog-gone '^Preferences$'
+focus-dialog '^Restart MitCad$'
+expect-log '^Startup restart: asked for icon size$' 10
+key Escape
+expect-dialog-gone '^Restart MitCad$'
+focus-main
+expect-setting appearance/iconSize 105
+expect-setting appearance/commandPanelIconSize 150
+
+mark
+command tools.preferences.appearance
+focus-dialog '^Preferences$'
+qt-choice preferencesTheme 'Dark'
+focus-widget preferencesTextSize
+key Right
+key Right
+key Right
+key Right
+expect-widget-property preferencesTextSizeValue text '120%'
+focus-widget preferencesPanelIconSize
+key End
+expect-widget-property preferencesPanelIconSizeValue text '200%'
+key Return
+expect-dialog-gone '^Preferences$'
+focus-dialog '^Restart MitCad$'
+expect-log '^Startup restart: asked for text size, icon size, command panel icon size$' 10
+key Escape
+expect-dialog-gone '^Restart MitCad$'
+focus-main
+expect-log '^Preferences: command panel icon size 200% [(]at the next start[)]$' 10
+expect-setting appearance/textSize 120
+expect-setting appearance/commandPanelIconSize 200
+set-setting floating/commandCardWidth 0
+set-setting commandPanel/dockWidth 0
+expect-never 'TestDriver: FAIL'

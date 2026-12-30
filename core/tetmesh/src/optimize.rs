@@ -91,13 +91,13 @@
 //! with the nodes round them ([`tips`]): one at a time they are held by each
 //! other's elements.
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
-use fieldcraft_model::{ElementKind, progress};
+use fieldcraft_model::progress;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
 
+use crate::certified;
 use crate::fieldcraft::{analytic, project};
 use crate::hash::IdMap;
 use crate::onto::Onto;
@@ -302,21 +302,32 @@ pub(crate) fn on_curve(
 /// radius over its circumscribed sphere's, 1 for a regular one); 0 or less
 /// for one that is flat or turned over.
 pub fn radius_ratio(x: &[Vec3; 4]) -> f64 {
-    form(x).ratio
+    let finite = |x: f64| if x.is_finite() { x } else { 0.0 };
+    parts(x).map_or_else(|flat| flat, |parts| finite(parts.ratio))
 }
 
 /// The sine of a regular tetrahedron's dihedral angles (70.53°).
 const REGULAR_SINE: f64 = 0.942_809_041_582_063_4;
 
-/// A tetrahedron's radius ratio ([`radius_ratio`]) and the sines of its
-/// smallest and its largest dihedral angle over a regular one's; all 0 or
-/// less for one that is flat or turned over.
-pub(crate) fn form(x: &[Vec3; 4]) -> Form {
-    let all = |x: f64| Form {
-        ratio: x,
-        sharp: x,
-        blunt: x,
-    };
+/// What a tetrahedron's shape is worked out from.
+struct Parts {
+    /// Six times its volume.
+    v6: f64,
+    /// The faces' outward normals, each opposite the corner of its number,
+    /// twice their areas long, and those lengths.
+    normals: [Vec3; 4],
+    s: [f64; 4],
+    /// The edges' lengths: 0–1, 0–2, 0–3, 1–2, 1–3 and 2–3.
+    lengths: [f64; 6],
+    ratio: f64,
+}
+
+/// The parts of a tetrahedron's shape; its measures, 0 or less, for one that
+/// is flat or turned over. Inlined, so that what a caller leaves out is not
+/// worked out: the descents ask for the radius ratio alone many times for
+/// each time they ask for the angles (mitcad#7201).
+#[inline(always)]
+fn parts(x: &[Vec3; 4]) -> Result<Parts, f64> {
     let (e1, e2, e3) = (
         v3::sub(x[1], x[0]),
         v3::sub(x[2], x[0]),
@@ -324,11 +335,9 @@ pub(crate) fn form(x: &[Vec3; 4]) -> Form {
     );
     let v6 = v3::dot(v3::cross(e1, e2), e3);
     if v6.is_nan() || v6 <= 0.0 {
-        return all(if v6.is_finite() { v6.min(0.0) } else { 0.0 });
+        return Err(if v6.is_finite() { v6.min(0.0) } else { 0.0 });
     }
     let normal = |a: Vec3, b: Vec3, c: Vec3| v3::cross(v3::sub(b, a), v3::sub(c, a));
-    // The faces' outward normals, each opposite the corner of its number,
-    // twice their areas long.
     let normals = [
         normal(x[1], x[2], x[3]),
         normal(x[0], x[3], x[2]),
@@ -346,11 +355,39 @@ pub(crate) fn form(x: &[Vec3; 4]) -> Form {
     let (a, b, c) = (d01 * d23, d02 * d13, d03 * d12);
     let p = (a + b + c) * (a + b - c) * (a - b + c) * (-a + b + c);
     if p.is_nan() || p <= 0.0 {
-        return all(0.0);
+        return Err(0.0);
     }
     // R = sqrt(p) / (24 V) = sqrt(p) / (4 v6).
     let r_out = p.sqrt() / (4.0 * v6);
-    let rr = 3.0 * r_in / r_out;
+    Ok(Parts {
+        v6,
+        normals,
+        s,
+        lengths: [d01, d02, d03, d12, d13, d23],
+        ratio: 3.0 * r_in / r_out,
+    })
+}
+
+/// A tetrahedron's radius ratio ([`radius_ratio`]) and the sines of its
+/// smallest and its largest dihedral angle over a regular one's; all 0 or
+/// less for one that is flat or turned over.
+pub(crate) fn form(x: &[Vec3; 4]) -> Form {
+    let Parts {
+        v6,
+        normals,
+        s,
+        lengths: [d01, d02, d03, d12, d13, d23],
+        ratio,
+    } = match parts(x) {
+        Ok(parts) => parts,
+        Err(flat) => {
+            return Form {
+                ratio: flat,
+                sharp: flat,
+                blunt: flat,
+            };
+        }
+    };
     // V = 2/3 A B sin(θ) / l for two faces of areas A and B at an edge of
     // length l, so sin(θ) = v6 l / (2A 2B); the faces opposite two corners
     // meet at the edge between the other two.
@@ -374,26 +411,42 @@ pub(crate) fn form(x: &[Vec3; 4]) -> Form {
     }
     let finite = |x: f64| if x.is_finite() { x } else { 0.0 };
     Form {
-        ratio: finite(rr),
+        ratio: finite(ratio),
         sharp: finite(sharp / REGULAR_SINE),
         blunt: finite(blunt / REGULAR_SINE),
     }
 }
 
-/// The elements round each node (by corner) and each element's corners.
+/// The elements round each node (by corner), in ascending order: those of
+/// node `n` are `elements[from[n]..from[n + 1]]`.
 struct Stars {
-    of: IdMap<usize, Vec<usize>>,
+    from: Vec<usize>,
+    elements: Vec<usize>,
 }
 
 impl Stars {
     fn new(mesh: &VolumeMesh) -> Self {
-        let mut of: IdMap<usize, Vec<usize>> = IdMap::default();
+        let mut from = vec![0; mesh.nodes.len() + 1];
+        for &n in mesh.elements.iter().flat_map(|element| &element[..4]) {
+            from[n + 1] += 1;
+        }
+        for n in 1..from.len() {
+            from[n] += from[n - 1];
+        }
+        let mut next = from.clone();
+        let mut elements = vec![0; 4 * mesh.elements.len()];
         for (e, element) in mesh.elements.iter().enumerate() {
             for &n in &element[..4] {
-                of.entry(n).or_default().push(e);
+                elements[next[n]] = e;
+                next[n] += 1;
             }
         }
-        Self { of }
+        Self { from, elements }
+    }
+
+    /// The elements round node `n`; none for a mid node.
+    fn of(&self, n: usize) -> &[usize] {
+        &self.elements[self.from[n]..self.from[n + 1]]
     }
 }
 
@@ -424,7 +477,7 @@ fn form_of(mesh: &VolumeMesh, e: usize) -> Form {
 
 /// The radius ratio of element `e`.
 fn ratio_of(mesh: &VolumeMesh, e: usize) -> f64 {
-    form_of(mesh, e).ratio
+    radius_ratio(&corners(mesh, e))
 }
 
 /// Each corner node's freedom, the nodes with an edge kept straighter
@@ -433,16 +486,22 @@ fn freedoms(mesh: &VolumeMesh, surfaces: &[FaceSurface], shape: &Shape) -> Vec<F
     let mut freedom = free_moves(mesh, surfaces, shape);
     // Nodes with an edge whose mid node is not where it belongs (kept
     // straighter for its elements' validity) stay.
-    for element in &mesh.elements {
-        for (k, [i, j]) in TET10_EDGES.iter().enumerate() {
-            let (a, b, m) = (element[*i], element[*j], element[4 + k]);
+    let straighter = fieldcraft_parallel::map_grained(mesh.elements.len(), FORMS_GRAIN, |e| {
+        let element = &mesh.elements[e];
+        [0, 1, 2, 3, 4, 5].map(|k| {
+            let [i, j] = TET10_EDGES[k];
+            let (a, b, m) = (element[i], element[j], element[4 + k]);
             let (pa, pb) = (mesh.nodes[a], mesh.nodes[b]);
-            let belongs = shape.mid(a, b, pa, pb);
-            if belongs.is_none_or(|q| {
+            shape.mid(a, b, pa, pb).is_none_or(|q| {
                 v3::distance(mesh.nodes[m], q) > SNAPPED * v3::distance(pa, pb).max(1e-300)
-            }) {
-                freedom[a] = Freedom::Fixed;
-                freedom[b] = Freedom::Fixed;
+            })
+        })
+    });
+    for (element, straighter) in mesh.elements.iter().zip(straighter) {
+        for (&[i, j], straighter) in TET10_EDGES.iter().zip(straighter) {
+            if straighter {
+                freedom[element[i]] = Freedom::Fixed;
+                freedom[element[j]] = Freedom::Fixed;
             }
         }
     }
@@ -635,8 +694,7 @@ pub(crate) fn curved(mesh: &VolumeMesh, e: usize) -> bool {
 }
 
 fn valid(mesh: &VolumeMesh, e: usize) -> bool {
-    let points: Vec<Vec3> = mesh.elements[e].iter().map(|&n| mesh.nodes[n]).collect();
-    element_validity(ElementKind::Tet10, &points).is_ok_and(|c| c.validity == Validity::Valid)
+    certified::valid(&mesh.elements[e].map(|n| mesh.nodes[n]))
 }
 
 /// The node's directions of motion.
@@ -680,23 +738,22 @@ fn smooth(mesh: &mut VolumeMesh, run: &Run, quiet: &mut Quiet) -> Result<usize, 
     let stars = Stars::new(mesh);
     let shape = Shape::new(mesh, run.surfaces, run.reference);
     let mut freedom = freedoms(mesh, run.surfaces, &shape);
-    let curved_elements: Vec<bool> = (0..mesh.elements.len()).map(|e| curved(mesh, e)).collect();
-    let mut nodes: Vec<usize> = stars
-        .of
-        .keys()
-        .copied()
+    let still: &VolumeMesh = mesh;
+    let curved_elements: Vec<bool> =
+        fieldcraft_parallel::map_grained(still.elements.len(), FORMS_GRAIN, |e| curved(still, e));
+    let nodes: Vec<usize> = (0..still.nodes.len())
         .filter(|&n| match freedom[n] {
             Freedom::Fixed => false,
             // Each try of a node on a free-form face looks up the reference
             // triangulation: only where an element round it is weak, so
             // that the time per body stays bounded (mitcad#5949).
-            Freedom::Facets(..) | Freedom::Polyline(..) => stars.of[&n]
+            Freedom::Facets(..) | Freedom::Polyline(..) => stars
+                .of(n)
                 .iter()
-                .any(|&e| ratio_of(mesh, e) < SPLIT_BELOW),
-            _ => true,
+                .any(|&e| ratio_of(still, e) < SPLIT_BELOW),
+            _ => !stars.of(n).is_empty(),
         })
         .collect();
-    nodes.sort_unstable();
     let classes = moves::classes(mesh, &stars, &nodes);
     // The floors each node was last tried with in vain, nothing round it
     // changed since.
@@ -721,7 +778,7 @@ fn smooth(mesh: &mut VolumeMesh, run: &Run, quiet: &mut Quiet) -> Result<usize, 
             let results = fieldcraft_parallel::map_grained(awake.len(), moves::GRAIN, |i| {
                 let n = awake[i];
                 let at = (n, freedom[n]);
-                moves::moved(still, &shape, &stars.of[&n], at, &floors, &curved_elements)
+                moves::moved(still, &shape, stars.of(n), at, &floors, &curved_elements)
             });
             for (n, result) in awake.into_iter().zip(results) {
                 // Until it moves.
@@ -739,9 +796,8 @@ fn smooth(mesh: &mut VolumeMesh, run: &Run, quiet: &mut Quiet) -> Result<usize, 
                 for (m, p) in nodes {
                     mesh.nodes[m] = p;
                 }
-                let star = &stars.of[&n];
                 moved_now += 1;
-                for &e in star {
+                for &e in stars.of(n) {
                     for c in corners4(&mesh.elements[e]) {
                         asleep[c] = None;
                     }
@@ -1329,8 +1385,7 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
                     _ => v3::scale(v3::add(point_of(x), point_of(y)), 0.5),
                 };
             }
-            element_validity(ElementKind::Tet10, &points)
-                .is_ok_and(|check| check.validity == Validity::Valid)
+            certified::valid(&points)
         })
     };
     let mut ranked: Vec<(f64, usize)> = (0..mesh.elements.len())

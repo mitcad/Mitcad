@@ -6,17 +6,14 @@
 # check-all sources: tools/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui tools/ui-scripts/drawing-sheet-drawn-dimensions.json
 # Snaps and picks on geometry drawn on the sheet (mitcad#5553) through the
 # real UI, the shared input script
-# tools/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui (also run by
-# tools/ui-windows-drawing-sheet-drawn-dimensions-test.ps1 and
-# tools/ui-macos-drawing-sheet-drawn-dimensions-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/drawing-sheet-drawn-dimensions.json:
-# an empty A3 drawing): a rectangle and a circle drawn on the sheet; a
-# line snapped to the rectangle's corner and the circle's quadrant;
-# Dimension takes a side by a click on its middle, another side by its two
-# corners and the circle's diameter by a click on its rim; the
-# rectangle's corner dragged, the dimensions follow; Undo. Then
-# (mitcad#5682) a note's leader and a balloon to the rectangle's corners,
-# and a text placed on a corner by its snap.
+# tools/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/drawing-sheet-drawn-dimensions.json: an
+# empty A3 drawing): a rectangle and a circle drawn on the sheet; a line
+# snapped to the rectangle's corner and the circle's quadrant; Dimension takes
+# a side by a click on its middle, another side by its two corners and the
+# circle's diameter by a click on its rim; the rectangle's corner dragged, the
+# dimensions follow; Undo. Then (mitcad#5682) a note's leader and a balloon to
+# the rectangle's corners, and a text placed on a corner by its snap.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-sheet-drawn-dimensions-test.sh
@@ -26,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-drawn-dimensions.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-drawn-dimensions.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui

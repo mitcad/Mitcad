@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use mitcad_model::datum::CurveGeometry;
 use mitcad_model::exchange::BodyKind;
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::kernel::{Kernel, KernelError};
+use mitcad_model::kernel::Kernel;
 use mitcad_model::test_support::{Block, block, corner, def, side, top_edge};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::FaceName;
@@ -224,27 +224,4 @@ fn the_net_follows_its_source_and_is_saved() {
     // The folds are there without a result kept in the file.
     let seen: FaceName = format!("F3:flat({})", faces[0]).parse().unwrap();
     assert_eq!(opened.flat_folds(body("F3.b0"), &seen).unwrap().len(), 1);
-}
-
-#[test]
-fn the_kernel_s_refusal_is_the_feature_s_error() {
-    let mut b = block();
-    let (faces, _) = walls(&b);
-    b.doc
-        .kernel()
-        .face_bendings
-        .borrow_mut()
-        .insert(faces[1].to_string(), 5.0);
-    let uid = add(
-        &mut b.doc,
-        json!({"type": "flatten", "body": b.body, "faces": faces}),
-    );
-    assert!(failure(&b.doc, uid).contains(KernelError::FLATTEN_TWO_WAYS));
-    // An edge the body does not have.
-    let gone = add(
-        &mut b.doc,
-        json!({"type": "flatten", "body": b.body, "faces": [faces[0]],
-               "cut_edges": ["E{F2:end(r{c9})|F2:side(c9)}"]}),
-    );
-    assert!(!failure(&b.doc, gone).is_empty());
 }

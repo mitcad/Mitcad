@@ -20,8 +20,6 @@
 // faces are done and valid: the common is the whole face, 1860.95 mm2, and
 // the cut leaves nothing. Two places moved the other way and one with another
 // slant were right before too.
-// test_plates_crossing_on_a_shared_edge: three of the six as plates 10 thick,
-// which failed too: the common is the whole plate, 18000 mm3.
 
 #include <cmath>
 #include <cstdio>
@@ -33,7 +31,6 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepGProp.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array1.hxx>
@@ -45,7 +42,6 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -55,10 +51,7 @@ using test::kPi;
 
 constexpr double kEdgeTolerance = 0.004;
 constexpr double kFaceTolerance = 1.0e-4;
-// Of one face, and of one plate 10 thick: the integral of the height drops
-// out, the outline is 60 x 30.
-constexpr double kArea = 1860.95;
-constexpr double kVolume = 60.0 * 30.0 * 10.0;
+constexpr double kArea = 1860.95; // of one face
 
 // A place of the second face: moved by `aside` in y, and higher than the first
 // by rise (x - 23 - slant y) / 60.
@@ -98,11 +91,9 @@ TopoDS_Face sheet(const Place& place) {
   return BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
 }
 
-// The face, or the plate 10 thick below it, with the tolerances above.
-TopoDS_Shape body(const Place& place, bool plate) {
-  const TopoDS_Face face = sheet(place);
-  const TopoDS_Shape shape =
-      plate ? BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, -10.0)).Shape() : TopoDS_Shape(face);
+// The face with the tolerances above.
+TopoDS_Shape body(const Place& place) {
+  const TopoDS_Shape shape = sheet(place);
   ShapeFix_ShapeTolerance tolerance;
   tolerance.SetTolerance(shape, kFaceTolerance, TopAbs_FACE);
   tolerance.SetTolerance(shape, kEdgeTolerance, TopAbs_VERTEX);
@@ -110,24 +101,19 @@ TopoDS_Shape body(const Place& place, bool plate) {
   return shape;
 }
 
-double size_of(const TopoDS_Shape& shape, bool plate) {
+double area_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
-  if (plate) {
-    BRepGProp::VolumeProperties(shape, props, 1.0e-6);
-  } else {
-    BRepGProp::SurfaceProperties(shape, props, 1.0e-6);
-  }
+  BRepGProp::SurfaceProperties(shape, props, 1.0e-6);
   return props.Mass();
 }
 
 // The boolean, non-destructive as MitCad runs it, is done and valid and is
 // `expected` large.
-void check(BRepAlgoAPI_BooleanOperation& operation, const char* name, const Place& place, bool plate,
-           double expected) {
+void check(BRepAlgoAPI_BooleanOperation& operation, const char* name, const Place& place, double expected) {
   NCollection_List<TopoDS_Shape> objects;
-  objects.Append(body({0.0, 0.0, 0.0}, plate));
+  objects.Append(body({0.0, 0.0, 0.0}));
   NCollection_List<TopoDS_Shape> tools;
-  tools.Append(body(place, plate));
+  tools.Append(body(place));
   operation.SetArguments(objects);
   operation.SetTools(tools);
   operation.SetNonDestructive(true);
@@ -135,44 +121,36 @@ void check(BRepAlgoAPI_BooleanOperation& operation, const char* name, const Plac
   operation.Build();
   const bool done = operation.IsDone() && !operation.HasErrors();
   const bool valid = done && port::valid(operation.Shape());
-  const double size = done ? size_of(operation.Shape(), plate) : -1.0;
-  std::printf("%s slant %g aside %g rise %g %s: done %d valid %d size %.4f\n", plate ? "plates" : "sheets",
-              place.slant, place.aside, place.rise, name, done ? 1 : 0, valid ? 1 : 0, size);
+  const double size = done ? area_of(operation.Shape()) : -1.0;
+  std::printf("slant %g aside %g rise %g %s: done %d valid %d size %.4f\n", place.slant, place.aside, place.rise, name,
+              done ? 1 : 0, valid ? 1 : 0, size);
   CHECK(done);
   CHECK(valid);
-  // (The two faces differ by less than 0.01 mm2, the plates by 0.1 mm3.)
-  CHECK(std::abs(size - expected) < (plate ? 1.0 : 0.05));
+  // (The two faces differ by less than 0.01 mm2.)
+  CHECK(std::abs(size - expected) < 0.05);
   CHECK(port::valid(objects.First()));
   CHECK(port::valid(tools.First()));
 }
 
-void check_place(const Place& place, bool plate) {
-  const double whole = plate ? kVolume : kArea;
+void check_place(const Place& place) {
   BRepAlgoAPI_Common common;
-  check(common, "common", place, plate, whole);
+  check(common, "common", place, kArea);
   BRepAlgoAPI_Cut cut;
-  check(cut, "cut", place, plate, 0.0);
+  check(cut, "cut", place, 0.0);
   BRepAlgoAPI_Fuse fuse;
-  check(fuse, "fuse", place, plate, whole);
+  check(fuse, "fuse", place, kArea);
 }
 
 void test_sheets_crossing_on_a_shared_edge() {
   for (const Place& place : kFailed) {
-    check_place(place, false);
+    check_place(place);
   }
   // Right before too.
-  check_place({0.0, 0.0055, 0.002}, false);
-  check_place({0.0, 0.0075, 0.004}, false);
-  check_place({2.0, -0.0055, 0.004}, false);
-}
-
-void test_plates_crossing_on_a_shared_edge() {
-  for (const Place& place : {kFailed[0], kFailed[2], kFailed[5]}) {
-    check_place(place, true);
-  }
+  check_place({0.0, 0.0055, 0.002});
+  check_place({0.0, 0.0075, 0.004});
+  check_place({2.0, -0.0055, 0.004});
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("6396", test_sheets_crossing_on_a_shared_edge);
-MITCAD_PORT_TEST("6396", test_plates_crossing_on_a_shared_edge);

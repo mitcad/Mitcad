@@ -27,8 +27,7 @@
 #   7. Add Symbol's card opened again shows every symbol. (The cards in the
 #      dark theme, for a look review: symbols-sketch-look.mitcad-ui.)
 # Run in the Floating and the Docked layout by tools/ui-symbols-sketch-test.sh
-# (Linux), tools/ui-windows-symbols-sketch-test.ps1 (Windows) and
-# tools/ui-macos-symbols-sketch-test.sh (macOS).
+# (Linux).
 expect-ever 'View area'
 wait-idle
 mark

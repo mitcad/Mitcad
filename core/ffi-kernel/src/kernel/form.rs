@@ -29,11 +29,12 @@ pub mod ffi {
         type Shape = crate::kernel::shape::ffi::Shape;
 
         /// The patches as faces sewn within `tolerance`; with `closed`, one
-        /// solid.
+        /// solid; with `flat_as_planes`, a flat patch a face of its plane.
         fn patch_body(
             patches: &[FormPatch],
             closed: bool,
             tolerance: f64,
+            flat_as_planes: bool,
         ) -> Result<SharedPtr<Shape>>;
     }
 }

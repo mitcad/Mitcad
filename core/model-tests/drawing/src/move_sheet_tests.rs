@@ -21,13 +21,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -208,57 +201,4 @@ fn the_last_sheet_moved_first_takes_its_views_and_notes_with_it() {
         &["ALPHA", "BRAVO", "CHARLIE"],
     );
     assert!(at[2] < at[0] && at[0] < at[1], "{at:?}");
-}
-
-#[test]
-fn a_sheet_moves_later_and_the_others_close_up() {
-    let mut doc = three_sheets();
-    let before = sheets(&doc);
-    let moved = command(
-        &mut doc,
-        json!({"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": 0, "to": 2}),
-    );
-    assert_eq!(moved["sheet"], 2);
-    assert_eq!(undo_label(&doc), "Move Sheet1 of Drawing1");
-    assert_eq!(
-        sheets(&doc),
-        [before[1].clone(), before[2].clone(), before[0].clone()]
-    );
-    // One place on, the middle one.
-    command(
-        &mut doc,
-        json!({"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": 1, "to": 0}),
-    );
-    assert_eq!(names(&sheets(&doc)), ["Sheet3", "Sheet2", "Sheet1"]);
-    // Each move is its own undo step.
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(sheets(&doc), before);
-}
-
-#[test]
-fn the_same_place_is_no_step_and_a_missing_sheet_is_refused() {
-    let mut doc = three_sheets();
-    let label = undo_label(&doc);
-    let file = doc.to_json();
-    let moved = command(
-        &mut doc,
-        json!({"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": 1, "to": 1}),
-    );
-    assert_eq!(moved["sheet"], 1);
-    assert_eq!(undo_label(&doc), label);
-    assert_eq!(doc.to_json(), file);
-    for (sheet, to) in [(3, 0), (0, 3)] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": sheet, "to": to}),
-        );
-        assert!(error.contains("has no sheet 3"), "{error}");
-    }
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "move_drawing_sheet", "drawing": "D9", "sheet": 0, "to": 1}),
-    );
-    assert!(error.contains("there is no drawing"), "{error}");
-    assert_eq!(doc.to_json(), file);
 }

@@ -95,6 +95,8 @@ ui_command_walk() {
   # recorded translation lookups stay the same.
   mkdir -p "$UI_CONFIG/Mitcad"
   printf '\n[view]\nviewportAntialiasing=off\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
+  # At half the view's width and height too (mitcad#7633), which no text shows.
+  export MITCAD_VIEWPORT_SCALE=${MITCAD_VIEWPORT_SCALE:-0.5}
   # In the test's own data folder, which the cleanup removes; the sorted list
   # is kept beside the log.
   export MITCAD_RECORD_LOOKUPS=$UI_DATA/lookups-recorded.tsv

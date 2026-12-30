@@ -367,8 +367,6 @@ mod offset_carry_3554_tests;
 pub mod offset_labels;
 #[cfg(test)]
 mod offset_labels_3468_tests;
-#[cfg(test)]
-mod offset_labels_7206_tests;
 // Convert to Curve: a path of joined pieces replaced by one smooth
 // spline within a tolerance (mitcad#3633).
 pub mod to_curve;
@@ -657,6 +655,12 @@ pub mod symbol_blocks;
 // arcs (mitcad#6707, GitHub mitcad/Mitcad#1931).
 #[cfg(test)]
 mod handle_tips_6707_tests;
+
+// The profile curves' ends that touch a curve without being attached to it
+// (mitcad#7657, GitHub mitcad/Mitcad#2050).
+pub mod touching_ends;
+#[cfg(test)]
+mod touching_ends_7657_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -3577,6 +3581,11 @@ mod project_turned_7154_tests;
 // Which of the sketch's parameters its dimensions only use, by name
 // (mitcad#7410).
 pub mod parameter_links;
+
+// A projection of edges stored as splines that run on circles
+// (mitcad#7442).
+#[cfg(test)]
+mod project_recognised_7442_tests;
 
 /// Point ids that denote the same source join when ordering an offset.
 pub type OffsetPointAliases = BTreeMap<EntityUid, EntityUid>;

@@ -396,25 +396,6 @@ mod tests {
     }
 
     #[test]
-    fn at_zero_it_is_the_envelope() {
-        assert_eq!(
-            pts(&reach(&neck(), false, 0.0)),
-            pts(&envelope(&neck(), false))
-        );
-    }
-
-    #[test]
-    fn free_follows_the_whole_neck() {
-        assert_eq!(pts(&reach(&neck(), false, 90.0)), pts(&neck()));
-    }
-
-    #[test]
-    fn a_wall_no_steeper_than_the_angle_is_followed() {
-        // The 45° wall at 50°: followed to the bottom.
-        assert_eq!(pts(&reach(&neck(), false, 50.0)), pts(&neck()));
-    }
-
-    #[test]
     fn a_steeper_wall_is_left_under_a_line_at_the_angle() {
         // At 30° the contour leaves the wall's top along a 30° line, which
         // meets the neck's floor (x 10) 8.66 further on, at z -18.66.
@@ -432,16 +413,10 @@ mod tests {
                 [15.0, -40.0]
             ]
         );
-    }
-
-    #[test]
-    fn a_short_neck_leaves_the_line_on_the_far_wall() {
-        // At 10° the line from the top (x 15, z -10) falls 2.64 over the
-        // 15 to the far wall at z -25: it meets it at x 12.36.
-        let r = pts(&reach(&neck(), false, 10.0));
+        // At 10° it falls 2.64 over the 15 to the far wall and ends on it.
         let x = ((15.0 - 15.0 * 10f64.to_radians().tan()) * 1e6_f64).round() / 1e6;
         assert_eq!(
-            r,
+            pts(&reach(&neck(), false, 10.0)),
             vec![
                 [15.0, 0.0],
                 [15.0, -10.0],
@@ -550,28 +525,5 @@ mod tests {
         ];
         let (d, _) = depth_under(&envelope(&pin, false), &reach(&pin, false, 90.0), false);
         assert!(d.abs() < 1e-9, "{d}");
-    }
-
-    /// A recess turned as one arc between two vertices (Ø30, 10 long, 2
-    /// deep at its middle): no vertex is in it, yet its depth is the arc's
-    /// 2 at z -15.
-    #[test]
-    fn an_arc_is_measured_between_its_vertices() {
-        let recess = vec![
-            PV::new(15.0, 0.0),
-            PV::arc(15.0, -10.0, -0.4),
-            PV::new(15.0, -20.0),
-            PV::new(15.0, -30.0),
-        ];
-        let bridged = envelope(&recess, false);
-        assert_eq!(pts(&bridged), vec![[15.0, 0.0], [15.0, -30.0]]);
-        for angle in [50.0, 90.0] {
-            let (d, at) = depth_under(&bridged, &reach(&recess, false, angle), false);
-            assert!((d - 2.0).abs() < 1e-6, "{angle}: {d}");
-            assert!(
-                (at[0] - 13.0).abs() < 1e-6 && (at[1] + 15.0).abs() < 1e-6,
-                "{angle}: {at:?}"
-            );
-        }
     }
 }

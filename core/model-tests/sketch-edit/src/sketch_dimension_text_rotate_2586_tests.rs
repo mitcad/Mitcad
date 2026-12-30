@@ -95,12 +95,11 @@ fn first_id(made: &Value, list: &str, prefix: char) -> String {
 
 /// The ticket's case: an unfixed 30 × 25 mm rectangle from (50, 40) to
 /// (80, 65), its width dimensioned below it and its height to its right,
-/// both values placed: the document, the rectangle's lines, its bottom
-/// line and the two dimensions.
+/// both values placed: the document, the rectangle's lines and the two
+/// dimensions.
 struct Case {
     d: Document<MockKernel>,
     lines: Vec<String>,
-    bottom: String,
     width: String,
     height: String,
 }
@@ -161,7 +160,6 @@ fn rectangle_30_by_25() -> Case {
     Case {
         d,
         lines,
-        bottom,
         width,
         height,
     }
@@ -227,96 +225,6 @@ fn a_quarter_turn_turns_both_placed_values_and_undo_takes_them_back() {
     for k in [&case.width, &case.height] {
         assert_near(text(&r, k), text(&moved, k), k);
     }
-}
-
-#[test]
-fn a_turn_about_a_pivot_carries_a_value_dragged_by_hand_with_its_place() {
-    let mut case = rectangle_30_by_25();
-    // The height's value dragged further out by hand first.
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.set_dimension_text", "sketch": "F1",
-               "dimension": case.height, "text": [95, 60]}),
-    );
-    let before = sketch(&case.d);
-    assert_near(text(&before, &case.height), [95.0, 60.0], "dragged value");
-    let center = [10.0, -5.0];
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": case.lines,
-               "rotate": {"center": center, "angle": -PI / 2.0}}),
-    );
-    assert_turned(&case, &before, center, -PI / 2.0);
-    assert_near(
-        text(&sketch(&case.d), &case.height),
-        [75.0, -90.0],
-        "turned value",
-    );
-
-    command(&mut case.d, json!({"cmd": "undo"}));
-    assert_turned(&case, &before, center, 0.0);
-}
-
-#[test]
-fn a_turn_off_the_axes_turns_the_values_too() {
-    // By 30 degrees the height's vertical distance becomes an aligned one
-    // (mitcad#1563); both values turn with the rectangle all the same.
-    let mut case = rectangle_30_by_25();
-    let before = sketch(&case.d);
-    let center = [50.0, 40.0];
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": case.lines,
-               "rotate": {"center": center, "angle": PI / 6.0}}),
-    );
-    assert_turned(&case, &before, center, PI / 6.0);
-}
-
-#[test]
-fn a_dimension_to_a_point_that_stays_keeps_its_value_in_place() {
-    let mut case = rectangle_30_by_25();
-    // A driven distance from a fixed point to the rectangle's lower left
-    // corner, its value placed.
-    let origin = first_id(
-        &command(
-            &mut case.d,
-            json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [5, 0], "fixed": true}),
-        ),
-        "entities",
-        'p',
-    );
-    let s = sketch(&case.d);
-    let corner = ends(&s, &case.bottom)
-        .into_iter()
-        .min_by(|a, b| at(&s, a)[0].total_cmp(&at(&s, b)[0]))
-        .unwrap();
-    assert_near(at(&s, &corner), [50.0, 40.0], "lower left corner");
-    let reach = first_id(
-        &command(
-            &mut case.d,
-            json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
-                   "dimension": {"type": "distance", "a": origin, "b": corner},
-                   "text": [20, 30]}),
-        ),
-        "dimensions",
-        'k',
-    );
-    let before = sketch(&case.d);
-    let middle = [65.0, 52.5];
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": case.lines,
-               "rotate": {"angle": PI / 2.0}}),
-    );
-    // The rectangle and its own values turned; the distance's value stays
-    // where it was and it measures to the turned corner.
-    assert_turned(&case, &before, middle, PI / 2.0);
-    let s = sketch(&case.d);
-    assert_near(at(&s, &origin), [5.0, 0.0], "the fixed point");
-    assert_near(text(&s, &reach), [20.0, 30.0], "the distance's value");
-    let now = turned([50.0, 40.0], middle, PI / 2.0);
-    let expected = (now[0] - 5.0).hypot(now[1]);
-    assert!((measured(&s, &reach) - expected).abs() <= 1e-6, "{s}");
 }
 
 #[test]

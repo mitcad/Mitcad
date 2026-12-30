@@ -18,10 +18,9 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-# The test's files stay in the git-ignored build folder.
-work=$root/build/ui-home-menu${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-home-menu.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/home-menu.mitcad-ui

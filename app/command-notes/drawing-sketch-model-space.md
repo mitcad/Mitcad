@@ -31,8 +31,4 @@ on a design view works on the view's edges
 Logged: `Drawing sketch editor command pick: a drafted line`, `… a drafted
 arc`, `… a drafted circle`.
 
-Tests: `tools/ui-drawing-sketch-model-space-test.sh` (hidden Xvfb, the steps
-`tools/ui-scripts/drawing-sketch-model-space.mitcad-ui`: a drafted line and a
-circle projected, a line snapped and held to the drafted one, the drafted
-line moved, Drawing Sketch on the view, the view turned and the model
-panned in it, mitcad#6837), and the unit test `context_menu` (the item).
+Tests: the unit test `context_menu` (the item).

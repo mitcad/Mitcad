@@ -8,7 +8,7 @@
 # check-all sources: tools/ui-scripts/language-en-chosen.mitcad-ui
 # check-all sources: tools/ui-scripts tools/ui-language-lib.sh
 # check-all sources: app/framework/ModelMessages.cpp app/framework/ModelMessages.hpp app/framework/ModelMessageTemplates.cpp
-# check-all sources: tools/ui-language-start-log.sh app/translations/languages.txt app/framework/TestDriverWalk.cpp
+# check-all sources: tools/ui-language-start-log.sh app/framework/TestDriverWalk.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/framework/Dialogs.cpp
 # check-all time limit: 141 (mitcad#4802: its four starts at the known-good 16.1 s a start, the 273 s of the 17 starts of 5.-8.12.2026 at the most; a quarter more and 60 s)
 # Start the real UI in English by default, with --language en over a stored
@@ -26,11 +26,10 @@
 # layout): the tabs and the command search of the layout the tests start in
 # by default, for the default language and the first translated one, where
 # the languages marked "# Layouts: Floating" check the Floating layout's.
-# Every other
-# language of languages.txt runs as a test of its own
-# (tools/ui-language-<code>-test.sh, tools/ui-language-lib.sh, mitcad#4802),
-# which makes its start checks too; this test fails while a language has
-# none.
+# German (the
+# longest captions) and Japanese (another script) run as tests of their own
+# (tools/ui-language-<code>-test.sh, tools/ui-language-lib.sh, mitcad#4802);
+# the Windows and macOS tests start every language of languages.txt.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-language-test.sh
@@ -40,16 +39,6 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-language-lib.sh"
 trap 'ui_cleanup' EXIT
 CONF=$UI_LANGUAGE_CONF
-
-# Each language's test is a UI test of its own, which makes its start checks
-# too (mitcad#6038): a language of the list without one would never be
-# started on Linux.
-while read -r code _; do
-  case $code in '' | '#'* | en) continue ;; esac
-  [ "$code" = fi ] || [ -f "$here/ui-language-$code-test.sh" ] ||
-    ui_fail "$code: no tools/ui-language-$code-test.sh (a copy of ui-language-de-test.sh with the code)"
-done < "$here/../app/translations/languages.txt"
-echo "ok   every language of languages.txt has its language test"
 
 ui_start_display
 

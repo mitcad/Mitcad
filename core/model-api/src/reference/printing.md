@@ -317,7 +317,7 @@ mesh edits do
 - Exports: 3MF writes a face's appearance colour on its triangles; a
   print project of the Bambu Studio family or PrusaSlicer (the body with
   a material) also paints them, each colour a filament slot of its own
-  ([the slicers' painting](app-and-agents.md#faces-coloured-on-their-own-as-a-slicers-filament-painting));
+  ([the slicers' painting](app-and-agents.md#face-colours-as-filament-painting));
   OBJ writes the faces with appearances of
   their own as materials of their own beside the body's, through the
   kernel and, split to the longest edge or on the print bed, as a mesh
@@ -548,7 +548,7 @@ A print analysis is kept in the document as an [analysis](construction-measure.m
 | `bed_face` | a planar face of one of the bodies ([face reference](core.md#references-to-geometry)) lying on the bed: its outward normal is the print direction (down). It follows the model by its topological name, as a section's plane does. `null` (the default): the design's −Z is down (or the direction of the one analysed body whose [print orientation](#a-bodys-print-orientation) is a direction) and each body lies on its lowest point |
 | `overhang` | `enabled`, `angle` (degrees from the vertical, 0 to 90; 45 by default) |
 | `thin_wall` | `enabled`, `minimum` (mm, greater than zero; 0.8 by default, two line widths) |
-| `min_gap` | `enabled`, `gap` (mm, greater than zero; `null`, the default: the design's `print_in_place_gap`, else 0.3 mm): [Narrow gaps between bodies printed in place](#narrow-gaps-between-bodies-printed-in-place); `{"enabled": true, "gap": null}` by default |
+| `min_gap` | `enabled`, `gap` (mm, greater than zero; `null`, the default: the design's `print_in_place_gap`, else 0.3 mm): [Narrow print-in-place gaps](#narrow-print-in-place-gaps); `{"enabled": true, "gap": null}` by default |
 | `estimate` | `enabled`, `material` (a material id or name, [Visibility and display](app-and-agents.md#visibility-and-display) lists them; `null`: each body's own material, PLA for a body without one), `line_width` (mm, 0.4), `walls` (a whole number, 2), `layer_height` (mm, 0.2), `top_bottom_layers` (a whole number, 4), `infill` (a fraction from 0 to 1, 0.15), `filament_diameter` (mm, 1.75), `price_per_kg` (a number in any currency, `null` for no cost) |
 
 Fields left out take these defaults, also inside `overhang`, `thin_wall`
@@ -661,8 +661,8 @@ cache, cancellation, no change to bodies and the 3MF file),
 MitCad's keys of print settings, in three sets
 (`core/print-keys/src/`): `Print Printer` (only what MitCad uses:
 `bed_shape`, `bed_exclude_area`, `max_print_height`, `bed_type` (the bed
-surface, [A print project's bed surface and nozzle
-variants](#a-print-projects-bed-surface-and-nozzle-variants)),
+surface, [Bed surface and nozzle
+variants](#bed-surface-and-nozzle-variants)),
 `nozzle_diameter`, `filament_slots`, `printer_model`,
 `printer_settings_id`), `Print Process`
 and `Print Filament`. A key is PrusaSlicer's where PrusaSlicer has the
@@ -716,13 +716,12 @@ interface (`inner_outer`, "Inner, then outer").
 
 | Query | Fields | Result |
 |---|---|---|
-| `print_keys` | `set` (`printer`, `process` or `filament`; all when left out) | `keys` in display order: `key`, `set`, `name`, `kind` (`boolean`, `integer`, `number`, `percent`, `number_or_percent`, `text`, `color`, `choice`, `points`), `unit`, `category`, `group` (ids), `advanced`, `of` (a percentage's basis), `choices` (`{value, name}`), `per_dialect` (the value names a slicer's own preset: one per slicer), for a number (`integer`, `number`, `percent`, `number_or_percent`) `min` and `max` (the widest range the key's slicers take, in its unit, a `number_or_percent` key's for its numbers; each left out where there is no bound: an angle of a direction or a compensation has neither, a length only `min` 0), `dialects`: `{dialect, key, list}` (`list`: one value per filament or extruder), with that dialect's own `min` and `max` where it takes less (Bambu Studio's -1 for "automatic" is out of OrcaSlicer's range of Tree support walls, `min` 0 and `max` 2), for a `number_or_percent` key also `percent` (whether that dialect takes a percentage, a form of its own or the same as MitCad's; Bambu Studio's line widths do not); `layout`: per set asked for, `{set, categories}`, each category `{id, title, groups}` and each group `{id, title}`, in display order |
+| `print_keys` | `set` (`printer`, `process` or `filament`; all when left out) | `keys` in display order: `key`, `set`, `name`, `kind` (`boolean`, `integer`, `number`, `percent`, `number_or_percent`, `text`, `color`, `choice`, `points`), `unit`, `category`, `group` (ids), `advanced`, `of` (a percentage's basis), `choices` (`{value, name}`), `per_dialect` (the value names a slicer's own preset: one per slicer), for a number (`integer`, `number`, `percent`, `number_or_percent`) `min` and `max` (the widest range the key's slicers take, in its unit, a `number_or_percent` key's for its numbers; each left out where there is no bound: an angle of a direction or a compensation has neither, a length only `min` 0), `dialects`: `{dialect, key, list}` (`list`: one value per filament or extruder), with that dialect's own `min` and `max` where it takes less (Bambu Studio's -1 for "automatic" is out of OrcaSlicer's range of Tree support walls, `min` 0 and `max` 2), for a `number_or_percent` key also `percent` (whether that dialect takes a percentage, a form of its own or the same as MitCad's; Bambu Studio's line widths do not); for `fill_pattern` `full_infill`: `{density, choices, stand_in, dialects}` ([100 % infill](#100--infill-and-its-patterns)); `layout`: per set asked for, `{set, categories}`, each category `{id, title, groups}` and each group `{id, title}`, in display order |
 
 Tests: `print_keys::tests` (the table's consistency and conversions in
 both directions between the dialects; every key in a group of its set's
 category, no group empty, the rows in display order, every choice named,
-the layout as the enums), `material_tests`
-(`print_keys_are_listed_for_the_interface`).
+the layout as the enums).
 
 ## Print profiles
 
@@ -797,13 +796,17 @@ component that chooses a profile prints with that profile whatever the
 root set, unless it sets a value itself. A [print plate](#print-plates)
 is a level between the design's own values and the components'. The
 filament is the body's material's ([Materials](app-and-agents.md#materials)):
-its filament values (with the [variant](#a-filaments-variants-per-printer-and-nozzle)
+its filament values (with the [variant](#a-filaments-variants)
 its printer picks), its density as `filament_density` and the colour of
 the [appearance](#a-filaments-colour-is-its-appearance) it prints with as
 `filament_colour`; its own slicer keys follow those of the levels and
 profiles. Without a path a body inherits from its own component and the
 root. `property_sets` gives an occurrence only its component's values as
 inherited.
+
+`set_property` of `Print Process` answers with `warnings` when a body then
+prints 100 % sparse infill in a pattern that does not work at it
+([100 % infill](#100--infill-and-its-patterns)).
 
 **A body's own values from the Make tab.** The Make tab's body card adds
 and clears a body's own print values with the property commands; there
@@ -815,7 +818,9 @@ is no command of its own:
   key and the `value` that `print_settings` gives for the body (its
   `values[].value`, as the profile or the nearer level holds it). One
   undo step, `Set perimeters`. A value typed on the card afterwards is
-  another `set_property` (`Set perimeters` again).
+  another `set_property` (`Set perimeters` again). 100 % infill can bring
+  the pattern with it, a second `set_property` before it in the same undo
+  step ([100 % infill](#100--infill-and-its-patterns)).
 - **Remove** is `remove_property` with the same `owner`, `set` and `key`:
   one undo step, `Remove perimeters`; the body prints with the value it
   inherits (an occurrence's, a component's or the profile's).
@@ -832,7 +837,7 @@ is no command of its own:
 |---|---|---|
 | `print_profiles` | | the design's profiles: their fields (without `raw`), `raw_slicers`, `chosen_by` (the owners that chose each) |
 | `print_settings` | `body` (uid or name) with `occurrence` (the path that places it), or `occurrence` (a path), or `component`; the root's when none is given; `plate` (a [print plate](#print-plates)'s id or name: the settings on that plate; left out, a body's or an occurrence's own plate) | `levels` (`owner`, `level`, `name`: nearest first), `plate` (`{id, name}` of the plate it prints on, null without plates), `printer` and `process`: `profile` (`id`, `name`, `owner`, `level`, `owner_name`: the nearest chosen) and `values`, `filament`: `material` (`id`, `name`), `appearance` (the one it prints with: its own, else that of the component whose default material it is made of, else the material's default), `variant` (`{"printer", "nozzle", "label", "match"}`, `label` "Bench X, 0.4 mm nozzle", `match` `exact` or `printer`; null: the base), `variants` (how many the material has) and `values`; each value `key`, `name`, `value`, `text`, `unit`, `from` (`property`: `owner`, `level`, `owner_name`; `profile`: `profile`, `profile_name`, `owner`, `level`, `owner_name`; `material`: `material`, `material_name`; `plate`: `plate`, `level` `plate`, `owner_name`), and `variant` (its label) for a value the variant gives; `slicer`: each slicer key's `slicer`, `key`, `value` and where it comes from |
-| `build_volume` | | the root's printer: `printer` (`id`, `name`) or null, `bed` (its outline moved so that its middle is on the origin; null without one), `excluded`, `height`, `shift` (what the bed was moved by), `outside`: the shown bodies (a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) only when a plate has it) whose box is beyond the bed's outline or height, below the bed or over an excluded area: `body`, `occurrence` (uids `O1/O4`), `name`, `path_name`, `min`, `max`, `reasons` |
+| `build_volume` | | the root's printer: `printer` (`id`, `name`) or null, `bed` (its outline moved so that its middle is on the origin; null without one), `excluded`, `height`, `shift` (what the bed was moved by), `outside`: the shown bodies (a [reference wing](solid-features.md#wing-structure-ribs-and-spars) only when a plate has it) whose box is beyond the bed's outline or height, below the bed or over an excluded area: `body`, `occurrence` (uids `O1/O4`), `name`, `path_name`, `min`, `max`, `reasons` |
 
 ### Print libraries
 
@@ -986,13 +991,13 @@ its `@` (`0.20mm Standard @Acme X1C` is `0.20mm Standard`), and
 `for_printer`, what follows the `@` (null without one). Names without
 those parts give themselves as `bare_name`. A printer row's
 `variant_printer` and `nozzle` are the printer and nozzle a material's
-[variant](#a-filaments-variants-per-printer-and-nozzle) names for it.
+[variant](#a-filaments-variants) names for it.
 
 **The printers of a process** (the Processes manager's groups by printer
 and the process pickers' order, `app/COMMANDS.md`). A
 process row of `library_items` also gives `printers`
 (`[{"printer", "nozzle"}]`, empty: any printer), by the rule of the
-filament presets ([A filament's variants per printer and nozzle](#a-filaments-variants-per-printer-and-nozzle), Import): the
+filament presets ([A filament's variants](#a-filaments-variants), Import): the
 printers of the process's `compatible_printers` (any slicer's kept text,
 a JSON list or `"a";"b"`), else the printer its name's `@` part names
 ("0.20mm Standard @Bench X 0.6 nozzle" is Bench X with a 0.6 mm nozzle),
@@ -1087,7 +1092,7 @@ print plates](#nozzle-assignments-of-print-plates)). A user preset keeps
 the system preset it is based on and what it sets itself ([A user preset's
 system preset](#a-user-presets-system-preset)). The presets of one filament
 merge into one material with
-[variants](#a-filaments-variants-per-printer-and-nozzle), and a project's
+[variants](#a-filaments-variants), and a project's
 purge table becomes [purge volumes](#purge-volumes) set by hand.
 
 **An installed slicer's presets** (`print_files/installed.rs`,
@@ -1152,7 +1157,7 @@ undo step; an update with no differences leaves both untouched.
 | Command | Fields | Result |
 |---|---|---|
 | `import_print_profile` | `path`, `dialect`, `into` (`design` the default, `user`, `project`), `project`, `choose` (into the design: the root chooses the printer and process read; true by default) | into the design (one undo step `Import Print Settings plate.3mf`): `printers`, `processes` (`id`, `name`), `materials` (`id`, `name`: a name the design already holds is numbered, `PLA (2)`, `PLA (3)`, ...; `colour`: its appearance's `#RRGGBB`, or `#RRGGBBAA` for one kept with its alpha; `source`: the file it came from), `chosen`, `nozzle_assignments` (a project whose plates assign nozzles by hand: [Nozzle assignments of print plates](#nozzle-assignments-of-print-plates)); into a library: `items` (`kind`, `id`, `name`, `version`, `path`); both `dialect` and `report`: `mapped`, `mapped_keys`, `kept`, `kept_keys`, `left_out`, `problems`, `log` |
-| `import_slicer_presets` | `dialect` (`bambu_studio`, `orcaslicer`, `qidi_studio`), `folder` (the slicer's data folder, `slicer_presets`' `folder`), `presets` (`[{path, same_name, review}]`, `same_name` `copy`, `override` or `update_print_settings` with its `review`; may be empty with `merge_separate`), `into` (`design` the default, `user`, `project`), `project`, `printers` (`[{"printer", "nozzle"}]`, a nozzle null or left out for any: only the presets and variants of those printers and nozzles come in, a preset for any printer always; all when left out), `merge_separate` (merge the target's [materials kept apart](#a-filaments-variants-per-printer-and-nozzle) first, in the same undo step) | as `import_print_profile`'s (into the design `printers`, `processes`, `materials`, each `id` and `name`; into a library `items`), the overridden items among them, with `overridden` (`kind`, `id`, `name`; in a library `version`, `path`), `copied` (`kind`, `name`, `from`: the preset's name), `updated` (with `update_print_settings`), `merged` (`[{"id", "name", "from"}]`, `from` the ids merged; with `merge_separate`), `dialect`, `into`, `report` |
+| `import_slicer_presets` | `dialect` (`bambu_studio`, `orcaslicer`, `qidi_studio`), `folder` (the slicer's data folder, `slicer_presets`' `folder`), `presets` (`[{path, same_name, review}]`, `same_name` `copy`, `override` or `update_print_settings` with its `review`; may be empty with `merge_separate`), `into` (`design` the default, `user`, `project`), `project`, `printers` (`[{"printer", "nozzle"}]`, a nozzle null or left out for any: only the presets and variants of those printers and nozzles come in, a preset for any printer always; all when left out), `merge_separate` (merge the target's [materials kept apart](#a-filaments-variants) first, in the same undo step) | as `import_print_profile`'s (into the design `printers`, `processes`, `materials`, each `id` and `name`; into a library `items`), the overridden items among them, with `overridden` (`kind`, `id`, `name`; in a library `version`, `path`), `copied` (`kind`, `name`, `from`: the preset's name), `updated` (with `update_print_settings`), `merged` (`[{"id", "name", "from"}]`, `from` the ids merged; with `merge_separate`), `dialect`, `into`, `report` |
 
 A 3MF project's settings into the design, and a filament preset of an
 installed slicer, its path as the `slicer_presets` query lists it, for
@@ -1237,7 +1242,8 @@ extruders (`filament_map_mode`, one text beside the list `filament_map`).
 The import keeps it with the process, never with the materials, and a list
 of one mode throughout (an older export's) as that mode; a list of
 different modes is left out, which the report says. The export writes it
-as one text: the design's or a profile's value, else the one the materials
+as one text: the design's or a profile's value (the first body's, else the
+one the other bodies' processes agree on), else the one the materials
 agree on (an older import copied it into each); materials with different
 modes leave it out, with a warning. A material's own value has no effect
 where the process has one. These are checks of the
@@ -1283,7 +1289,8 @@ Printer row of Send to Slicer)`. That warning is the agents' text; the
 result then also has `warning_messages`, every warning as the
 application shows it, this one in plain words without the command
 (`docs/ui-conventions.md`, "What a message says"). A Bambu-family
-warning about the slicer's keys (keys kept by the materials
+warning about the slicer's keys (keys that the bodies' processes keep
+otherwise, which PrusaSlicer's export warns of too, keys kept by the materials
 of only some slots, values per nozzle variant, values the project cannot
 carry or of a type the loader does not read, the printer's lists per
 extruder or per nozzle variant that disagree, one nozzle diameter for
@@ -1348,8 +1355,9 @@ placement in its part, as they are put on the bed.
   map's documentation and [A user preset's system
   preset](#a-user-presets-system-preset); a printer block kept for this slicer first; a
   design that sets only the bed temperature writes it to every plate's
-  key), `Metadata/model_settings.config` (the object, each part's
-  filament and values of its own) and the model's `Application`
+  key), `Metadata/model_settings.config` (the object with the
+  [values the slicer reads from it](#object-values-in-a-slicers-project),
+  each part's filament and values of its own) and the model's `Application`
   (`BambuStudio-02.00.00.00`, QIDI Studio `QIDIStudio-02.00.00.00`) and
   `BambuStudio:3mfVersion`; OrcaSlicer's geometry-only file names no
   slicer ([geometry
@@ -1461,7 +1469,7 @@ mm³, which the 3MF export writes for the slicers that keep one.
 
 | Query | Fields | Result |
 |---|---|---|
-| `purge_volumes` | `bodies` (uids of the bodies printed, in order; the design's but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when left out) | `multiplier`; `slots`: `{material, name, color, appearance, purge_into, purge_out, bodies}` (the export's slots, above; the values used: the material's own or its colour's); `volumes[from][to]`: `{computed, volume, edited}` (`volume` the one used, `edited` set by hand) |
+| `purge_volumes` | `bodies` (uids of the bodies printed, in order; the design's but a [reference wing](solid-features.md#wing-structure-ribs-and-spars) when left out) | `multiplier`; `slots`: `{material, name, color, appearance, purge_into, purge_out, bodies}` (the export's slots, above; the values used: the material's own or its colour's); `volumes[from][to]`: `{computed, volume, edited}` (`volume` the one used, `edited` set by hand) |
 | `purge_defaults` | `color` (`#RRGGBB`; mid grey when left out) | `{purge_into, purge_out}`: what a material of that colour without its own values takes (the material editor's empty fields) |
 
 The design file keeps the pairs set by hand as `"purge_volumes": [{"from",
@@ -1506,7 +1514,9 @@ below takes as it takes a face.
 - The design file keeps it with the body: `"print_bed_face":
   "F2:end(r{c5})"` (left out without one; files without it have none).
   Copies rename the feature in the name; Paste New of a component copied
-  as bodies names the face of the copy. The comparison of versions lists
+  as bodies names the face of the copy, and so does Discard History. The
+  linked bodies of a component replaced by a link have the face's outward
+  normal as a direction down. The comparison of versions lists
   it with the body.
 - **Export on the bed:** `export` with `"on_bed": true` (3MF, STL and OBJ, in
   the design's coordinates; other formats and `coordinates: component`
@@ -1560,7 +1570,7 @@ top, on a tilted face, in a turned component and in a component placed
 twice turned and centred on the default plate and the printer's; two bed
 faces kept as assembled; a surface body's face counts for nothing; a face
 that is not planar or gone reported; an STL file; the formats),
-`tools/ui-print-bed-test.sh` and `tools/ui-windows-print-bed-test.ps1`.
+`tools/ui-print-bed-test.sh`.
 
 ## Print bed face chosen
 
@@ -1704,11 +1714,10 @@ non-planar face oriented automatically; a piece kept as assembled
 centered and dropped), `api::print_orient_tests` (a lying tube with a
 square flange on the flange, not on a narrow side nor its end; a block
 on its largest face; a cube on its bottom; no planar face, no
-orientation), `tools/ui-print-bed-test.sh` and
-`tools/ui-windows-print-bed-test.ps1` (Send to Slicer's Bed Face filled,
+orientation), `tools/ui-print-bed-test.sh` (Send to Slicer's Bed Face filled,
 a face picked stored, its highlight).
 
-## A filament's variants per printer and nozzle
+## A filament's variants
 
 One filament is one material (`core/model-leaves/src/material.rs`,
 `print_files/filaments.rs`, `document/material_variants.rs`). Its settings
@@ -1792,8 +1801,7 @@ the shared values in its base, the same design exported with two
 printers, a library's separate materials offered and merged, the
 design's merged with its bodies following), `material::tests`,
 `print_files::filaments::tests`; the application's in
-`tools/ui-filament-variants-test.sh`, `app.ui-windows-filament-variants`
-and `app.ui-macos-filament-variants`.
+`tools/ui-filament-variants-test.sh`.
 
 ## A filament's colour is its appearance
 
@@ -1936,9 +1944,7 @@ saved into a library and inserted into a new design with the same three,
 `a_library_material_brings_its_whole_list_of_appearances`),
 `material::tests`, `print_library::tests` (the item file's two fields);
 the Replace Appearance condition in the application's unit test
-`tests/material_menu.cpp`; the application's in
-`tools/ui-filament-appearance-test.sh`, `app.ui-windows-filament-appearance`
-and `app.ui-macos-filament-appearance`. A library material without its
+`tests/material_menu.cpp`. A library material without its
 own color: `library_own_colour_tests` (`core/model-tests/print`:
 renamed, its density and a print setting changed, each carrying the color
 made again; another missing default kept with a warning; a Duplicate; the
@@ -2203,7 +2209,7 @@ apart, 5 mm with `brim_type` `no_brim`; the copies of an item with a count
 not centred as far apart; `spacing` 12 without a brim 12 mm apart; the
 refusals).
 
-## Narrow gaps between bodies printed in place
+## Narrow print-in-place gaps
 
 Parts printed in place (a hinge and its pin, a captive part)
 fuse when the gap between them is under about 0.3 mm. `interference` finds
@@ -2345,7 +2351,7 @@ cut or changed for it.
 | Query | Fields | Result |
 |---|---|---|
 | `filament_changes` | `plate` (id or name; the design's own schedule when left out), `trial` (one event as `set_filament_changes` takes it, not in the schedule: below) | `plate` (`{id, name}` or null), `inherited` (the plate takes the design's), `layer_height`, `first_layer_height` (the plate's process), `start` (the filament the plate starts with: its first body's `{material, appearance, name}`), `choices` (what a change can change to: each of the design's own materials in each appearance it offers, `{material, appearance, name, color}`; Send to Slicer's rows), `changes`: `[{height, kind, material, appearance, message, material_name, color, boundary, print_z, layer, source, place, at, body, places, left_out, warning, found_as, event}]` (`height` the height used: given, or worked out, null when left out; `boundary` the layer boundary it happens at, `print_z` what the slicer gets, `layer` that layer's number from 1; `source` `height`, `plane` or `face`; `place` where it is, in words: `10 mm`, `Plane3`, `a face of Body1`; `at`, `body` and a face's `places` for an event at a plane or face; `left_out` and its `warning` in words, `left_out` also for the earlier of two on one boundary; `found_as` a face an edit renamed, by the name it is found as; `event` the event as the schedule keeps it, to edit and set again; `error` for an unknown material), `notes`, `schedules`: `[{plate, name, events}]` of the whole design; with `trial` also `trial`: `{height, place, body, warning}` |
-| `filament_change_preview` | `bodies` (uids; when left out every shown printed body, a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) only when a plate has it) | What Send to Slicer draws over the view while its Filament changes section is open: `bands` (`[{color: "#RRGGBB", triangles: [x, y, z, …]}]`, nine numbers per triangle, design mm: each shown placement cut at its plate's layer boundaries in the colours it prints with, as `print_colors`), `rings` (six numbers per segment: where each change's boundary crosses the placement), `notes` (events left out) |
+| `filament_change_preview` | `bodies` (uids; when left out every shown printed body, a [reference wing](solid-features.md#wing-structure-ribs-and-spars) only when a plate has it) | What Send to Slicer draws over the view while its Filament changes section is open: `bands` (`[{color: "#RRGGBB", triangles: [x, y, z, …]}]`, nine numbers per triangle, design mm: each shown placement cut at its plate's layer boundaries in the colours it prints with, as `print_colors`), `rings` (six numbers per segment: where each change's boundary crosses the placement), `notes` (events left out) |
 
 **A trial event.** The `filament_changes` query's `trial` is one event
 that is not in the schedule (Filament Change's plane or face picked,
@@ -2800,13 +2806,22 @@ orientation](#centered-dropped-and-oriented-on-the-bed)).
 - **One orientation**: a face replaces a direction and a direction a
   face; `set_print_bed_face` sets the face the same way, and its null
   takes either away. The direction is kept as a unit vector.
+- **It follows the body**: a face as every face reference does, and a
+  direction where a Move/Copy, an Align or a body transfer turns the body,
+  so that the same side is down ([Directions of a moved
+  body](solid-features.md#directions-of-a-moved-body)).
+  `down` is the direction on the body as it lies at the marker; a
+  print-shaped hole and a split for the print bed take it as it is on the
+  body before them. The pieces of a split take their body's direction, and
+  a piece that is moved then takes its own turn.
 - **The `bodies` query** gives `print_orientation`: `{"face", "faces"}`
   for a face (beside `print_bed_face`), or `{"down": [x, y, z]}`
   for a direction, with `"error"` when it cannot be used (the face's
   reasons; `a surface body is not printed` for a direction too); left out
   without one.
 - **The design file** keeps a direction with the body as `"print_down":
-  [x, y, z]` (left out without one); a file with a direction without a
+  [x, y, z]` (left out without one), as the body lay before the features
+  that move it; a file with a direction without a
   length, or with both `print_down` and `print_bed_face`, is not read.
   The comparison of versions lists it with the body.
 - **Where it is used**: wherever a print bed face lays a body on the bed,
@@ -2839,7 +2854,24 @@ orientation](#centered-dropped-and-oriented-on-the-bed)).
   component gives them in that component's coordinates, also where its root
   turns the component; a link with its sketches made before that took the
   direction as the root has it, and takes the right one when its file is
-  next read.
+  next read. A component replaced by a link to the design it is saved as
+  ([Saving a component as a
+  design](linked-designs.md#saving-a-component-as-a-design)) keeps its
+  bodies' orientations as directions (a face by its outward normal), each
+  turned as the body is placed in the component, so that the same side
+  stays down; reading the link again leaves them so. A face renamed since
+  it was assigned counts as long as the body finds it; one that is gone or
+  not planar gives no direction, in either link. A piece or pin of a [Split
+  for the print bed](#split-for-the-print-bed-split_for_bed) without an
+  orientation of its own brings the one it takes from the split body, into
+  either link.
+- **Bodies frozen into a saved component** ([Saving a component as a
+  design](linked-designs.md#saving-a-component-as-a-design)) keep the side
+  they have down: a print bed face by the copy's name of it, else as a
+  direction, and so a Split's piece the orientation it takes.
+- **Pasted bodies** ([`copy_bodies`](solid-features.md#copy_bodies)) keep
+  their orientations: a face as the same face, a direction turned with the
+  shape.
 
 The application: the Make tab's body card shows and sets it (**On the
 bed**, **Lay Flat**, [app/COMMANDS.md](../../../../app/COMMANDS.md)); the
@@ -2853,13 +2885,13 @@ face; a parameter of the design changed keeps the orientation, face and
 direction, and the export lays the new shape so; a print plate's layout;
 Print Analysis' direction), `core/model-tests/links/src/inserted_print_orientation_tests.rs`
 (a linked design brings a direction and a face as directions, one set
-here stays; a copy keeps both),
+here stays; a copy keeps both; a turned body's direction, and a face renamed
+by a sketch edit, when their component is replaced by a link; the pieces of
+a Split for the print bed in both links; a component made from a body, saved
+as a design),
 `core/model-tests/analysis/src/thread_joint_placed_7255_tests.rs` (a linked
-design's one component turned in its root), `app/tests/print_analysis.cpp` (the
-overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
-`tools/ui-windows-make-card-lay-flat-test.ps1` and
-`tools/ui-macos-make-card-lay-flat-test.sh` (the shared script
-`tools/ui-scripts/make-card-lay-flat.mitcad-ui`).
+design's one component turned in its root) and `app/tests/print_analysis.cpp` (the
+overhang query without a direction).
 
 ## Printed fit parameters
 
@@ -2879,7 +2911,7 @@ defaults, fields and comments come from one table in
 | `bearing_element_gap` | printable bearing `element_gap` | 0.6 mm |
 | `bearing_fit_clearance` | printable bearing `fit_clearance` | 0.5 mm |
 | `press_fit_interference` | press-fit hole `press_fit.interference` | 0.1 mm |
-| `print_in_place_gap` | none: Print Analysis' narrow gap reads it ([Narrow gaps between bodies printed in place](#narrow-gaps-between-bodies-printed-in-place)) | 0.3 mm |
+| `print_in_place_gap` | none: Print Analysis' narrow gap reads it ([Narrow print-in-place gaps](#narrow-print-in-place-gaps)) | 0.3 mm |
 | `hole_roof_sag` | flat-roofed hole `roof_sag` | 0.4 mm |
 | `connector_clearance` | split for the print bed `clearance` ([Split for the print bed](#split-for-the-print-bed-split_for_bed)) | 0.15 mm |
 
@@ -2918,8 +2950,7 @@ that opt-in, unknown names remain errors. Definition-based `gear_values`,
 defaults; none of these queries changes the document.
 
 Tests: `print_fits::tests`, the shared `tools/ui-scripts/printed-fits.mitcad-ui`
-workflow, `ui-print-fits-test.sh`, `app.ui-windows-print-fits`,
-`app.ui-macos-print-fits` and `app.ui-macos-native-print-fits`.
+workflow and `app.ui-macos-native-print-fits`.
 
 ## Bodies that differ from their component
 
@@ -2942,7 +2973,7 @@ tab](#print-profiles). Test:
 `the_bodies_whose_material_or_print_settings_differ_are_listed`
 (`core/model-tests/analysis/src/body_note_tests.rs`).
 
-## A print project's bed surface and nozzle variants
+## Bed surface and nozzle variants
 
 `core/model/src/print_files/bambu.rs`: what a print project
 of the Bambu Studio family needs beyond the presets it names, for a
@@ -2998,7 +3029,7 @@ the test files are there).
 An `infill_zones` feature gives zones of a solid or mesh body infill
 densities of their own, for the slicer. The feature changes no geometry:
 the body stays as it is. A print strength study's
-[`use_simulation_infill`](simulation.md#simulation-studies-an-optimized-infill)
+[`use_simulation_infill`](simulation.md#simulation-an-optimized-infill)
 makes it, a 3MF import of a slicer's modifier volumes makes it, and it can
 be written with `add_feature` and `edit_feature`. Code:
 `core/model/src/features/infill_zones.rs` (the feature),
@@ -3108,12 +3139,9 @@ still list each body written.
 ```
 
 Tests: `bodies_sent_as_one_part_are_one_object_of_one_part_and_the_design_stays`,
-`bodies_sent_as_one_part_are_one_stl_mesh`,
-`without_merge_the_files_are_as_before`,
 `a_mesh_body_and_solids_the_union_cannot_take_go_in_as_they_are` and
 `one_part_prints_with_one_material_and_only_3mf_and_stl_take_it`
-(`core/model-tests/print/src/merge_one_part_5564_tests.rs`), and the UI
-script `tools/ui-scripts/body-process-send-merged.mitcad-ui`.
+(`core/model-tests/print/src/merge_one_part_5564_tests.rs`).
 
 ## A print project's nozzle type
 
@@ -3238,6 +3266,12 @@ it.
   grooves to the other and has relief on the rest. It counts among `relief`
   and among `kinds`' `threads`; its triangles in `mesh` are in the groups
   `smooth` and `relief`. A face that is crests only is `left_out`.
+- **Threads in sheets.** A cosmetic thread on a hole of a sheet, or of a
+  mirrored or patterned copy of it, counts on that hole's wall and on the
+  copies made of that body after the thread, not on the same hole of the other,
+  by whichever of the wall's names ([`sheet_state`](sheet-metal.md#sheet_state)'s
+  `cut_walls`) it was put on and whether or not a later sheet feature built
+  either again. So it does in the design a component is saved as.
 - **Flush faces.** Where a feature's own face lies flush with a face of the
   body the two are one face, with the names of both features, and it has
   relief or none as a whole. It is then the body's face: a thread along a
@@ -3262,7 +3296,8 @@ it.
   body stays closed.
 - **`bodies`** lists `print_appearance` for a body with relief: the
   setting's fields and `own` (false for one it takes from the body it was
-  made from or its linked source). A pattern's copy takes its source's; a
+  made from or its linked source). A pattern's copy takes its source's, on
+  the same faces, a copy of a sheet that a sheet feature built again too; a
   linked design's body and a library part's bring theirs, until one is set
   here.
 - **`print_appearance`** (query) says what a setting does, before or after
@@ -3319,7 +3354,8 @@ the body's),
 (copies, saving, links), the unit tests beside the code and
 `cli.print_appearance` (the kernel's bodies: each kind alone, smooth faces
 to the last bit, the files byte for byte), `cli.print_repeated_threads`
-(the copies of a threaded boss and hole), `cli.print_exclude_copies` (the
+(the copies of a threaded boss and hole), `cli.sheet_cut_wall_names` (a thread
+on a hole of a sheet and of its copy), `cli.print_exclude_copies` (the
 copies of a rounded boss, a modeled thread's crests) and
 `cli.print_flush_faces` (a thread, a lip and a gear flush with the body's
 faces).
@@ -3350,7 +3386,7 @@ filament's appearance:
   one, is two filaments: the import keeps them as two materials, a
   material's list as two appearances, and the export as two slots, for
   bodies, for
-  [faces coloured on their own](app-and-agents.md#faces-coloured-on-their-own-as-a-slicers-filament-painting)
+  [faces coloured on their own](app-and-agents.md#face-colours-as-filament-painting)
   and for bodies sent as one part (`merge`). A face in its body's colour
   and another alpha is painted on its own slot, its triangles' core colour
   `#RRGGBB` as every geometry colour.
@@ -3450,11 +3486,10 @@ they print on when those are alike. Warnings:
 Tests: `core/model-tests/print/src/nozzle_assignments_6676_tests.rs` (mock
 kernel), the unit tests of `core/model/src/print_nozzles.rs`,
 `test_nozzle_assignments_of_plates_are_kept_and_edited` in
-`tools/cli/mcp-test.py`, and the UI test `tools/ui-plate-nozzles-test.sh`
-(`app.ui-windows-plate-nozzles`, `app.ui-macos-plate-nozzles`). Whether the
-slicer then prints with these nozzles is a run by hand where Bambu Studio is
-installed, not a ctest: `tools/cli/plate-nozzles-slice-test.py`. No such run
-has been made yet.
+`tools/cli/mcp-test.py`, and the UI test `tools/ui-plate-nozzles-test.sh`.
+Whether the slicer then prints with these nozzles is a run by hand where Bambu
+Studio is installed, not a ctest: `tools/cli/plate-nozzles-slice-test.py`. No
+such run has been made yet.
 
 What the slicer does with them by the source of Bambu Studio 02.09.02.65
 (`bbs_3mf.cpp`, `PartPlate.cpp`, `BambuStudio.cpp`, `ToolOrdering.cpp` and
@@ -3522,3 +3557,129 @@ of that project.
 Tests: `core/model-tests/print/src/user_preset_parent_6767_tests.rs` (mock
 kernel) and the unit tests of `core/model-leaves/src/print_files/user_preset.rs`
 and `installed.rs`.
+
+### Object values in a slicer's project
+
+The Bambu Studio family reads some process values from an object of the
+3MF project alone, for all its parts, and drops them on a part without a
+message. `export` with `bambu_studio`, `orcaslicer` or
+`qidi_studio` writes a value that the file's parts do not all share where
+its slicer reads it, in `Metadata/model_settings.config`:
+
+- **On the `<object>`**, once: the supports, brim, raft, layer height,
+  line width, seam position, wall generator and the family's other keys of
+  an object (`Dialect::per_object`, `core/print-keys/src/scope.rs`, a list
+  per slicer). In OrcaSlicer also the accelerations and jerks, which Bambu
+  Studio and QIDI Studio keep once for the whole project.
+- **In the project**, `project_settings.config`, and on no object or
+  part: the values the slicer keeps once for the whole project
+  (`Dialect::per_project`, in the same file, a list per slicer): the first
+  layer's height, line width and speeds, the travel speed, the resolution,
+  the skirt, the prime tower and others, and in Bambu Studio and QIDI
+  Studio every acceleration and jerk.
+- **On the `<part>`**: every other value (`wall_loops`, `wall_sequence`,
+  most speeds).
+
+A value every part of the file shares is the project's, in
+`project_settings.config`, and on no object. An object is a print plate's
+item (each copy one of its own), a piece on the print bed, or the whole
+file when it has one object.
+
+Bodies of one object (an occurrence's, or every body of a file with one
+object) that print with different values of such a key, or of which only
+some have one, cannot keep them: the object gets none, and the slicer uses
+the project's value or its default. The bodies stay one object, and their
+other values and the other objects are written. A warning names the
+objects, with the keys in `warnings` and `warning_keys` and the same in
+words in `warning_messages`: `brim_type: the bodies of Kit print with
+different values, and the slicer keeps one value for a whole object: …`.
+Objects with the same keys share one warning.
+
+Bodies of one file that differ in a value of the whole project, or of which
+only some have one, cannot keep it either: the project gets the first
+body's, whose process it names too, and none when the first body has none,
+so that the slicer uses its own. One warning has all such keys:
+`outer_wall_acceleration: the bodies print with different values, and the
+slicer keeps one value for the whole project: …`. Bodies on separate plates
+keep their values with `"plates": "file_per_plate"`. The bed surface, and a
+plate's `spiral_mode` and `print_sequence`, have rules of their own. The
+names of the presets (`print_settings_id`) are the project's alone, without
+a warning.
+
+Tests: `core/model-tests/print/src/print_object_settings_7492_tests.rs`
+(mock kernel), `cli.slicer_object_settings_reported`, and the UI tests
+`tools/ui-export-plates-test.sh` and `tools/ui-body-process-send-test.sh`.
+What the slicer then prints is a run by hand where OrcaSlicer is installed,
+not a ctest: `tools/cli/object-settings-slice-test.py`. No such run has
+been made yet.
+
+## 100 % infill and its patterns
+
+At 100 % the sparse infill is solid, and a slicer lays it only in a pattern
+it can also lay a top surface in: `rectilinear`, `alignedrectilinear`,
+`concentric`, `hilbertcurve`, `archimedeanchords` and `octagramspiral`.
+With another it asks to change the pattern or refuses the print. The rule
+holds for every `dialect` but `cura`. It is in one place,
+`core/print-keys/src/full_infill.rs`, and `print_keys` gives it with
+`fill_pattern`:
+
+```json
+"full_infill": {"density": "fill_density",
+                "choices": ["rectilinear", "alignedrectilinear", "concentric",
+                            "hilbertcurve", "archimedeanchords", "octagramspiral"],
+                "stand_in": "rectilinear",
+                "dialects": ["bambu_studio", "orcaslicer", "qidi_studio", "prusaslicer"]}
+```
+
+- **Nothing is changed by itself.** `set_property`, `edit_print_profile`
+  and the rest set what they are given, and a design that has such a pair
+  keeps it. (The application's fields set `stand_in` with 100 %, in one
+  undo step.)
+- **`set_property`** of `fill_density`, `fill_pattern` or `profile` in
+  `Print Process` answers with `warnings` when bodies that take one of the
+  two from that owner then print 100 % in a pattern that does not work, or
+  in none that is set: one line per case, the bodies' names first. The
+  slicer is the design's: the one its printer is a preset of, else Bambu
+  Studio.
+- **The 3MF export** with a `dialect` held to the rule, so also Send to
+  Slicer, gives the same in its `warnings`, for the bodies it writes.
+- An [Infill Zone](#infill-zones-infill_zones) of 100 % prints in its
+  body's pattern and is warned of the same way.
+
+```json
+{"cmd": "set_property", "owner": "F1.b0", "set": "Print Process", "key": "fill_density", "value": 100}
+```
+
+```json
+{"warnings": ["Body1: the sparse infill pattern Gyroid does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density"]}
+```
+
+Tests: `full_infill_takes_the_top_surface_patterns` (`print_keys::tests`)
+and `full_infill_in_a_pattern_that_does_not_work_is_said_with_the_body`
+(`core/model-tests/print/src/full_infill_7719_tests.rs`, mock kernel).
+
+### Slicer keys of several processes
+
+A profile or a level may keep a slicer's own keys, which MitCad has no
+setting for (`slicer`, by the slicer's id). A 3MF of `export` for Bambu
+Studio, OrcaSlicer, QIDI Studio or PrusaSlicer has them once, in the
+project's settings, as the first body has them. They are not written on
+an object or a part: MitCad does not know from where the slicer reads
+such a key, and a slicer drops one in the wrong place without a message.
+
+When another body of the file has such a key with another value, or has
+one that the first body has not, one warning has all those keys, in
+`warnings` and `warning_keys`: `acme_seam_style: the bodies' print
+settings keep different values that MitCad has no setting for, and the
+project gets one of each for all its bodies: …`. Bodies are compared, not
+filament slots, so two bodies of one material count too. A body without a
+key that the first has is no reason for a warning: it loses no value of its
+own. Nor are the printers and processes that a preset is for
+(`compatible_printers` and the like). The mapping of the filaments to the
+extruders (`filament_map_mode`) that the first body does not have is the
+others', when they agree. Bodies on separate plates keep their
+values with `"plates": "file_per_plate"`.
+
+Test: `a_second_process_s_kept_keys_are_in_one_warning` in
+`core/model-tests/print/src/print_object_settings_7492_tests.rs` (mock
+kernel).

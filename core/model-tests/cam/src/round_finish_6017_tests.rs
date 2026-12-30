@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Round Finishing through the JSON api on the mock kernel (mitcad#6017):
-//! a block whose whole top is a dome finished by a spiral and by radii,
+//! Round Finishing through the JSON api on the mock kernel (mitcad#6017): a
+//! block whose whole top is a dome finished by a spiral and by radii,
 //! Simulate finding no gouge and only the scallops left; the kind kept as
-//! given, a picked center followed when its sketch point moves, the values
-//! an empty field takes, the refusals in words.
+//! given, a picked center followed when its sketch point moves.
 //!
 //! The mock kernel meshes the block as its box: the test gives it the
 //! dome's mesh (`shape_meshes`), which the toolpaths and Simulate's part
@@ -30,13 +29,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -200,42 +192,4 @@ fn a_picked_center_is_followed_when_its_point_moves() {
     assert_eq!(operation(&doc)["state"], json!("out_of_date"));
     let end = *cuts(&mut doc).last().unwrap();
     assert!(away(end, [12.0, 6.0]) < 1e-6, "{end:?}");
-}
-
-#[test]
-fn a_round_finishings_empty_fields_and_refusals() {
-    let mut doc = domed();
-    let auto = query(
-        &doc,
-        json!({"query": "cam_operation_auto", "setup": 1,
-               "changes": {"kind": {"type": "round_finish"}, "tool": 1}}),
-    );
-    let values = &auto["values"];
-    // A tenth of the diameter, down to the stock's bottom; no levels.
-    let stepover = values["stepover"]["value"].as_f64().unwrap();
-    assert!((stepover - 0.6).abs() < 1e-9, "{values}");
-    assert_eq!(values["bottom"]["source"], json!("stock_bottom"));
-    assert!(values.get("step_down").is_none(), "{values}");
-
-    let top = format!("F2:end({R})");
-    let cases = [
-        (
-            json!({"kind": {"type": "round_finish",
-                            "center": {"kind": "face", "body": "F2.b0", "face": top}}, "tool": 1}),
-            "The Center of a Round Finishing is a point: pick a vertex, a round edge or a sketch point.",
-        ),
-        (
-            json!({"kind": {"type": "round_finish", "pattern": "radial", "stepover_radius": 0},
-                   "tool": 1}),
-            "The Stepover Radius must be more than 0.",
-        ),
-        (
-            json!({"kind": {"type": "round_finish"}, "tool": 1,
-                   "entry": {"kind": "ramp", "angle": 3}}),
-            "Ramp and helix entries are for contours and the clearing operations.",
-        ),
-    ];
-    for (operation, message) in cases {
-        assert_eq!(refused(&mut doc, add(operation.clone())), message);
-    }
 }

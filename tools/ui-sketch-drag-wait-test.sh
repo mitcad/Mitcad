@@ -32,12 +32,9 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 export MITCAD_LOG_TIMING=1
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# Overwritten by the next run.
-work=$root/build/ui-sketch-drag-wait
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-drag-wait.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 # since_mark pattern: the lines logged since ui_mark that match the
 # extended regular expression.

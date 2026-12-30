@@ -44,6 +44,9 @@ open_design() {
     ui_key d
   fi
   ui_type_path 'Open' "$1"
+  # Preserve geometry, the default (mitcad#7372).
+  ui_focus_dialog '^Import Design$'
+  ui_key Return
 }
 
 # answer_question name key answer: the question of the import of `name`

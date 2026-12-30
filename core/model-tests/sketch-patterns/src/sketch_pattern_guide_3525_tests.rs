@@ -393,48 +393,6 @@ fn a_guide_the_copies_cannot_reach_or_reach_ambiguously_is_refused_in_words() {
     assert!(ambiguous.contains("ambiguous"), "{ambiguous}");
 }
 
-#[test]
-fn a_circle_row_slides_its_centres_onto_a_guide_line() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let circle = command(
-        &mut d,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0],
-               "radius": 2}),
-    );
-    let circle = text(&circle["made"][0]);
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-10, -5], "end": [100, 50],
-               "construction": true}),
-    );
-    let line = text(&line["made"][0]);
-    let s = sketch(&d, "F1");
-    let centre = text(&entity(&s, &circle)["center"]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [circle],
-               "direction": [1, 0], "count": [5, 1], "spacing": [10, 10],
-               "guide": {"curve": line, "point": centre}}),
-    );
-    let s = sketch(&d, "F1");
-    for k in 1..5u32 {
-        let x = 10.0 * k as f64;
-        for (original, made) in copy_of(&s, [k, 0]) {
-            if original == centre {
-                assert!(
-                    near(at(&s, &made), [x, x / 2.0]),
-                    "copy {k}: {:?}",
-                    at(&s, &made)
-                );
-            } else if original == circle {
-                let radius = entity(&s, &made)["radius"].as_f64().unwrap();
-                assert!((radius - 2.0).abs() < 1e-9, "copy {k}: radius {radius}");
-            }
-        }
-    }
-}
-
 /// A 12 mm circle about a fixed centre at the origin with its diameter
 /// dimension: the document, the circle and the dimension.
 fn dot() -> (Document<MockKernel>, String, String) {

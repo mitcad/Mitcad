@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: MIT
 # V-Carve's text and whole sketches (mitcad#5836; app/COMMANDS.md
 # "V-Carve's whole sketches and typed text (mitcad#5836)"), the input
-# script of tools/ui-cam-v-carve-test.sh, app.ui-windows-cam-v-carve and
-# app.ui-macos-cam-v-carve, on tools/ui-scripts/cam-v-carve.json (a block
-# with Sketch2's text MitCad and Sketch3's nested rectangles on its top, a
-# router whose tool 1 is a 90-degree engraver, Setup 1 on it, and Setup 2
-# with two V-Carves of a typed text saved before), with a folder of fonts,
+# script of tools/ui-cam-v-carve-test.sh, on tools/ui-scripts/cam-v-carve.json
+# (a block with Sketch2's text MitCad and Sketch3's nested rectangles on its
+# top, a router whose tool 1 is a 90-degree engraver, Setup 1 on it, and Setup
+# 2 with two V-Carves of a typed text saved before), with a folder of fonts,
 # fonts, in the test's own folder:
 #
 #   0. The saved V-Carves edited (mitcad#6177): the one without a font

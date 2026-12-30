@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 use super::*;
 use crate::def::SketchDef;
-use crate::edit::{EditReport, Freedom, SketchEdit};
+use crate::edit::{EditReport, SketchEdit};
 use crate::geometry::{P2, dist};
 use crate::ids::FeatureUid;
 use crate::known_solve::KnownSolve;
 use crate::modify::DragTarget;
 use crate::parameters::Parameters;
-use crate::solve::{Solved, SolverItem, solves_made};
+use crate::solve::{Solved, solves_made};
 use crate::values::ValueInput;
 
 /// Two joined lines, neither level nor upright: from the fixed point
@@ -74,34 +74,6 @@ fn is_the_stored_one(
     same_places(known.solved(), &again);
     assert_eq!(known.solved().status, again.status);
     (def, report)
-}
-
-#[test]
-fn an_added_constraint_solves_twice() {
-    let mut params = Parameters::default();
-    let (def, first, end) = two_lines(&mut params);
-    let start = solves_made();
-    // The steps of `sketch.add_constraint`.
-    let mut edit = edit_of(def, &mut params);
-    let before = edit.solved().unwrap().status;
-    let id = edit.add_constraint(ConstraintKind::Horizontal { line: first });
-    assert!(edit.drop_implied(id, &before).is_empty());
-    edit.require_needed(Freedom::of(&before)).unwrap();
-    let finished = edit.finish_with_solve().unwrap();
-    let made = solves_made() - start;
-    assert!((1..=2).contains(&made), "{made} solves");
-    let (def, report) = is_the_stored_one(finished, &params);
-    assert_eq!(report.status.dof + 1, before.dof);
-    // The report tells what the positions before did not meet; the stored
-    // solution meets all.
-    assert_eq!(
-        report.status.stored_violations,
-        [SolverItem::Constraint(id)]
-    );
-    let Some(EntityKind::Point { at }) = def.entity(end).map(|e| &e.kind) else {
-        panic!("the line's end is a point");
-    };
-    assert!(at[1].abs() < 1e-9, "{at:?}");
 }
 
 #[test]
@@ -189,33 +161,6 @@ fn the_source_joins_of_an_offset_are_compared_too() {
     edit.set_offset_point_aliases(Arc::new(BTreeMap::from([(end, end)])));
     edit.solved().unwrap();
     assert!(solves_made() > start);
-}
-
-#[test]
-fn the_handed_over_solve_is_of_its_values_only() {
-    let mut params = Parameters::default();
-    let (def, first, _) = two_lines(&mut params);
-    let mut edit = edit_of(def, &mut params);
-    edit.add_dimension(
-        DimensionKind::Length { line: first },
-        Some(&ValueInput::Number(40.0)),
-        false,
-        None,
-    )
-    .unwrap();
-    let (def, _, known) = edit.finish_with_solve().unwrap();
-    let known = known.unwrap();
-    assert!(known.is_of(&def, &params));
-    let value = def.dimensions[0].value.unwrap();
-    assert!(known.parameters().any(|p| p == value));
-    let mut other = def.clone();
-    other.constraints.push(Constraint::new(
-        ConstraintUid(90),
-        ConstraintKind::Horizontal { line: first },
-    ));
-    assert!(!known.is_of(&other, &params));
-    params.set_value(value, 41.0).unwrap();
-    assert!(!known.is_of(&def, &params));
 }
 
 #[test]

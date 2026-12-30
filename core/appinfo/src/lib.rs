@@ -18,6 +18,9 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+/// The unfinished features only `--experimental` shows (mitcad#7998).
+pub mod unfinished;
+
 #[cfg(test)]
 mod tests;
 

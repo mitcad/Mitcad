@@ -4,15 +4,13 @@
 # check-all sources: core/drafting/src/plot core/drafting/src/plot.rs core/model-api/src/drafting_plot.rs
 # check-all sources: tools/ui-scripts/drafting-plot-style-editor.mitcad-ui tools/ui-scripts/drafting-page-setup.json
 # The Plot Style Table editor (mitcad#5328) through the real UI, the shared
-# input script tools/ui-scripts/drafting-plot-style-editor.mitcad-ui (also
-# run by tools/ui-windows-drafting-plot-style-editor-test.ps1 and
-# tools/ui-macos-drafting-plot-style-editor-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-page-setup.json): the sheet's
-# Plot Style Table chosen as monochrome.ctb in its panel (mitcad#5225), that
-# table opened from there and edited, saved as a file, a named table made
-# with a style of its own, and the red line the sheet holds plotted red
-# without a table, black before the edit and blue after it in the PDF files
-# Export Drawing writes; their stroke colors are read here.
+# input script tools/ui-scripts/drafting-plot-style-editor.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-page-setup.json): the
+# sheet's Plot Style Table chosen as monochrome.ctb in its panel (mitcad#5225),
+# that table opened from there and edited, saved as a file, a named table made
+# with a style of its own, and the red line the sheet holds plotted red without
+# a table, black before the edit and blue after it in the PDF files Export
+# Drawing writes; their stroke colors are read here.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-plot-style-editor-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-plot-style-editor.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-plot-style-editor.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-page-setup.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

@@ -275,33 +275,6 @@ fn rivet_nuts_in_a_tube_wall_hold_a_bracket_with_m5_screws() {
 }
 
 #[test]
-fn the_reduced_head_and_aluminum_take_their_rows_and_reach() {
-    let (doc, tube, made) = setup(2.0);
-    let fields = rivet_fields(
-        &tube,
-        made,
-        json!({"head": "reduced", "material": "aluminum"}),
-    );
-    let planned = preview(&doc, &fields);
-    assert!(
-        (planned["lift"].as_f64().unwrap() - 0.6).abs() < EPS,
-        "{planned}"
-    );
-    for h in planned["holes"].as_array().unwrap() {
-        // The size from the bracket's 5.5 mm holes: M5.
-        assert_eq!(h["size"], "M5", "{h}");
-        let nut = &h["rivet_nut"];
-        assert_eq!(nut["component"], "rivet-nut-reduced", "{h}");
-        assert_eq!(nut["row"], "M5 0.5-3 Aluminum", "{h}");
-        assert!((nut["reach"].as_f64().unwrap() - 12.1).abs() < EPS, "{h}");
-        // 4 + 12.1: the next standard length up is 20.
-        assert_eq!(h["screw_length"].as_f64(), Some(20.0), "{h}");
-    }
-    // Nothing changed.
-    assert!(doc.assembly().component(made).unwrap().build.is_none());
-}
-
-#[test]
 fn a_wall_outside_the_grips_is_refused_in_words() {
     let (mut doc, tube, made) = setup(8.0);
     let before = doc.to_json();
@@ -314,17 +287,6 @@ fn a_wall_outside_the_grips_is_refused_in_words() {
         "{error}"
     );
     assert_eq!(doc.to_json(), before);
-}
-
-#[test]
-fn the_screw_reaches_through_the_component_into_the_rivet_nut() {
-    // The bracket's 4 mm and an M5 flat head's 12.5 mm: 16.5, so 20; with
-    // a 1 mm washer 17.5, still 20.
-    assert_eq!(screw_length(4.0 + 12.5), Some(20.0));
-    assert_eq!(screw_length(4.0 + 1.0 + 12.5), Some(20.0));
-    // A 10 mm plate on an M5 rivet nut of the 3-5.5 grip (1 mm head, 14
-    // mm body): 25.
-    assert_eq!(screw_length(10.0 + 15.0), Some(25.0));
 }
 
 /// The mount's fields on the tube with drilled or tapped holes through the

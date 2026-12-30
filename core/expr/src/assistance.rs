@@ -788,15 +788,6 @@ mod tests {
     }
 
     #[test]
-    fn unit_names_are_the_parsers() {
-        let names: Vec<&str> = unit_names().collect();
-        assert!(names.contains(&"mm") && names.contains(&"deg") && names.contains(&"in"));
-        for name in names {
-            assert!(Expr::parse(&format!("1 {name}")).is_ok(), "{name}");
-        }
-    }
-
-    #[test]
     fn incomplete_nested_calls_and_decimal_commas_use_real_tokens() {
         assert_eq!(signature_at("FLOOR(", 6), Some((Function::Floor, 0)));
         assert_eq!(

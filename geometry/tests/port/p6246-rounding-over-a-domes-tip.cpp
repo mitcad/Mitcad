@@ -19,7 +19,14 @@
 // And the body a rounding was made from: one that failed left it with
 // tolerances of 120, and a cut of the dome it shares its faces with took
 // nothing away.
+//
+// Other bodies than that dome (mitcad#6826): half a ball, whose rounded volume
+// is known exactly (all of it turns about the line through the ball's middle
+// square to the wall), and a slim dome, 1 across and 3 high, whose tip is bent
+// far more sharply than the dome is long. Port patch 6826 derives the limits of
+// this one; its test has the cases on either side of them.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -32,6 +39,7 @@
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopoDS_Face.hxx>
@@ -51,14 +59,19 @@ constexpr double kWall = 0.3;
 
 // The dome, its tip on the last side of its surface (tip_last: the ellipse
 // runs up to the axis) or on the first one (it runs from it: the mirror
-// image). Its seam lies at x > 0.
-TopoDS_Shape whole_dome(bool tip_last) {
+// image). Its seam lies at x > 0. `across`, `high`: its half axes.
+TopoDS_Shape whole_dome(bool tip_last, double across = 3.0, double high = 2.0) {
   const gp_Pnt centre(0.0, 0.0, 0.0);
-  const gp_Pnt rim(3.0, 0.0, 0.0);
-  const gp_Pnt tip(0.0, 0.0, tip_last ? 2.0 : -2.0);
-  const gp_Elips ellipse(gp_Ax2(centre, gp_Dir(0.0, -1.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), 3.0, 2.0);
+  const gp_Pnt rim(across, 0.0, 0.0);
+  const gp_Pnt tip(0.0, 0.0, tip_last ? high : -high);
+  // (An ellipse's first axis is its longer one: a slim dome's runs up.)
+  const bool slim = high > across;
+  const gp_Elips ellipse(gp_Ax2(centre, gp_Dir(0.0, -1.0, 0.0), slim ? gp_Dir(0.0, 0.0, 1.0) : gp_Dir(1.0, 0.0, 0.0)),
+                         std::max(across, high), std::min(across, high));
+  const double rim_at = slim ? -kHalfPi : 0.0;
+  const double from = tip_last ? rim_at : rim_at - kHalfPi;
   BRepBuilderAPI_MakeWire wire;
-  wire.Add(BRepBuilderAPI_MakeEdge(ellipse, tip_last ? 0.0 : -kHalfPi, tip_last ? kHalfPi : 0.0).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(ellipse, from, from + kHalfPi).Edge());
   wire.Add(BRepBuilderAPI_MakeEdge(centre, rim).Edge());
   wire.Add(BRepBuilderAPI_MakeEdge(tip, centre).Edge());
   const TopoDS_Face half = BRepBuilderAPI_MakeFace(gp_Pln(centre, gp_Dir(0.0, -1.0, 0.0)), wire.Wire()).Face();
@@ -121,8 +134,7 @@ double close_volume_of(const TopoDS_Shape& shape) {
 
 // The volume left by a rounding of one radius, or of one growing along the
 // edge; below zero where there is none or it is not valid.
-double rounded(bool tip_last, double from, double to, double wall = -kWall) {
-  const TopoDS_Shape body = cut_dome(whole_dome(tip_last), wall);
+double rounded_edge(const TopoDS_Shape& body, double from, double to, double wall) {
   BRepFilletAPI_MakeFillet fillet(body);
   if (from == to) {
     fillet.Add(from, edge_of(body, wall));
@@ -133,6 +145,10 @@ double rounded(bool tip_last, double from, double to, double wall = -kWall) {
     return -1.0;
   }
   return close_volume_of(fillet.Shape());
+}
+
+double rounded(bool tip_last, double from, double to, double wall = -kWall) {
+  return rounded_edge(cut_dome(whole_dome(tip_last), wall), from, to, wall);
 }
 
 // The value at `x` of the polynomial through the points.
@@ -249,6 +265,60 @@ void leaves_its_body(bool tip_last) {
   CHECK(failed > 0);
 }
 
+// Half a ball of `radius`, its tip on the last side of its surface, its seam at
+// x > 0.
+TopoDS_Shape half_ball(double radius) {
+  const gp_Ax2 axes(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0));
+  return BRepPrimAPI_MakeSphere(axes, radius, 0.0, kHalfPi).Shape();
+}
+
+// The volume of half a ball about the origin, cut at x = -kWall and that edge
+// rounded with r. It is half of a body turned about the x axis: the circle of
+// the rounding, about (-kWall + r, h) with h * h = (radius - r)^2 - (r - kWall)^2,
+// from the wall to where it touches the ball's, and the ball's from there on.
+double half_ball_rounded(double radius, double r) {
+  const double x = r - kWall;
+  const double h = std::sqrt((radius - r) * (radius - r) - x * x);
+  const double touch = x * radius / (radius - r);
+  const auto ball = [&](double at) { return radius * radius * at - at * at * at / 3.0; };
+  const auto ring = [&](double at) { // (the primitive of (h + sqrt(r * r - at * at))^2)
+    const double root = std::sqrt(std::max(r * r - at * at, 0.0));
+    const double turn = std::asin(std::min(std::max(at / r, -1.0), 1.0));
+    return h * h * at + h * (at * root + r * r * turn) + r * r * at - at * at * at / 3.0;
+  };
+  return kHalfPi * (ball(radius) - ball(touch) + ring(touch - x) - ring(-r));
+}
+
+void test_half_a_ball() {
+  const double radius = 2.0;
+  for (const double r : {0.2999, 0.3, 0.3001}) {
+    const double got = rounded_edge(cut_dome(half_ball(radius), -kWall), r, r, -kWall);
+    const double want = half_ball_rounded(radius, r);
+    std::printf("half a ball, %g: volume %.7f, exactly %.7f\n", r, got, want);
+    CHECK(std::abs(got - want) < 2e-6);
+  }
+}
+
+// A dome 1 across and 3 high: its tip's radius of curvature is 1/3, a tenth of
+// its length, and it is by that radius that the chart's polynomials begin.
+void test_a_slim_dome() {
+  const auto volume = [&](double r) {
+    return rounded_edge(cut_dome(whole_dome(true, 1.0, 3.0), -kWall), r, r, -kWall);
+  };
+  const std::vector<double> beside = {0.27, 0.28, 0.29, 0.31, 0.32, 0.325};
+  std::vector<double> volumes;
+  for (const double r : beside) {
+    volumes.push_back(volume(r));
+    CHECK(volumes.back() > 0.0);
+  }
+  for (const double r : {0.2999, 0.3, 0.3001}) {
+    const double got = volume(r);
+    const double want = through(beside, volumes, r);
+    std::printf("a slim dome, %g: volume %.7f, on the curve %.7f\n", r, got, want);
+    CHECK(std::abs(got - want) < 2e-6);
+  }
+}
+
 void test_the_seam_away_the_tip_last() { with_the_seam_away(true); }
 
 void test_the_body_the_tip_last() { leaves_its_body(true); }
@@ -267,3 +337,5 @@ MITCAD_PORT_TEST("6246", test_one_radius_the_tip_last);
 MITCAD_PORT_TEST("6246", test_one_radius_the_tip_first);
 MITCAD_PORT_TEST("6246", test_the_seam_away_the_tip_last);
 MITCAD_PORT_TEST("6246", test_the_body_the_tip_last);
+MITCAD_PORT_TEST("6246", test_half_a_ball);
+MITCAD_PORT_TEST("6246", test_a_slim_dome);

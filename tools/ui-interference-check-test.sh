@@ -25,18 +25,16 @@
 # Interference checks kept in the Analysis folder (mitcad#2664) through the
 # real UI, the shared input scripts
 # tools/ui-scripts/interference-check.mitcad-ui and
-# interference-check-reopen.mitcad-ui (also run by
-# tools/ui-windows-interference-check-test.ps1 and
-# tools/ui-macos-interference-check-test.sh) on four blocks mitcad-cli makes
-# of tools/ui-scripts/interference-check.json. Inspect > Interference of
-# Body1 and Body2 (500 mm3) is kept as Interference1, a check of every body
-# as Interference2; opened again from the browser they run on their bodies:
-# none once Body2 is raised clear, Body4 checked by Interference2 once it is
-# brought in, the bodies' volumes and the undo history left as they were.
-# Saved (checked in the file here) and opened again, Interference1 runs on
-# its saved bodies; with Body2 deleted its gone body is marked and said,
-# removed, Body3 picked, and kept (checked in the file here). The pictures
-# stay in the work folder (build/ui-interference-check${UI_PASS_SUFFIX-}, overwritten by the
+# interference-check-reopen.mitcad-ui on four blocks mitcad-cli makes of
+# tools/ui-scripts/interference-check.json. Inspect > Interference of Body1 and
+# Body2 (500 mm3) is kept as Interference1, a check of every body as
+# Interference2; opened again from the browser they run on their bodies: none
+# once Body2 is raised clear, Body4 checked by Interference2 once it is brought
+# in, the bodies' volumes and the undo history left as they were. Saved
+# (checked in the file here) and opened again, Interference1 runs on its saved
+# bodies; with Body2 deleted its gone body is marked and said, removed, Body3
+# picked, and kept (checked in the file here). The pictures stay in the work
+# folder (build/ui-interference-check${UI_PASS_SUFFIX-}, overwritten by the
 # next run; one is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -47,6 +45,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-interference-check${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

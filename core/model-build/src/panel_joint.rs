@@ -26,9 +26,10 @@ use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::internal::build::{part_option_values, round, value_in};
 use mitcad_model::joints::JointKind;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::parameters::ParamId;
 use mitcad_model::part_options::PartValue;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ModelError};
+use mitcad_model::{DocState, Document, ModelError};
 
 /// How near the panel's edge must lie to the other part's face, and its
 /// faces to the other part's edges for an open end, mm (the import's
@@ -232,9 +233,9 @@ struct Meeting {
     at: f64,
 }
 
-/// The panel's edge that lies on the other part's face, with the parts
-/// overlapping across it.
-fn meeting(a: &Member, b: &Member) -> Option<Meeting> {
+/// The panel's edge that lies on the other part's face, or `inside` it by a
+/// joint's depth, with the parts overlapping across it.
+fn meeting(a: &Member, b: &Member, inside: f64) -> Option<Meeting> {
     let local = |i: usize| {
         let mut e = [0.0; 3];
         e[i] = 1.0;
@@ -245,7 +246,7 @@ fn meeting(a: &Member, b: &Member) -> Option<Meeting> {
             let n = unit(scale(local(axis), sign))?;
             let (_, at) = a.extent(n);
             let (b_lo, _) = b.extent(n);
-            if (at - b_lo).abs() > MEETS {
+            if (at - inside - b_lo).abs() > MEETS {
                 continue;
             }
             let u = local(1 - axis);
@@ -327,7 +328,7 @@ impl<K: Kernel> PanelJointBuild<K> for Document<K> {
             return Err(refuse("the tongue's thickness must be greater than zero"));
         }
         // Where the panel's edge meets the other part.
-        let m = meeting(&a, &b).ok_or_else(|| {
+        let m = meeting(&a, &b, 0.0).ok_or_else(|| {
             refuse(
                 "the panel's edge does not meet the other part: place the edge on the other \
                  part's face",
@@ -376,6 +377,7 @@ impl<K: Kernel> PanelJointBuild<K> for Document<K> {
             new: false,
             meta: a.info.meta.clone(),
             config: def.config.clone(),
+            region: None,
         };
         let values = part_option_values(&def, self.parameters());
         let now = match values.get(&name) {
@@ -596,6 +598,208 @@ impl<K: Kernel> PanelJointBuild<K> for Document<K> {
                 j.b.frame_override = (o != Default::default()).then_some(o);
             })?;
             Ok((label, plan.clone()))
+        })
+    }
+}
+
+/// The kinds of the cut a panel joint makes in the other part.
+const CUT_KINDS: [&str; 3] = ["dado", "rabbet", "groove"];
+
+/// Whether a cut of a derived part is a panel joint's, made for the panel
+/// it names.
+pub(crate) fn is_panel_joint_cut<P>(cut: &PartCut<P>) -> bool {
+    cut.with.is_some() && cut.junction.is_none() && CUT_KINDS.contains(&cut.kind.as_str())
+}
+
+/// The joints between a panel and another part taken away (mitcad#7845),
+/// worked out on the document as it is: the reverse of
+/// [`PanelJointBuild::build_panel_joint`]. The other part's cuts and a
+/// tongue's shoulders go, and the panel is as large as before, its other
+/// edges where they are.
+#[derive(Debug, Clone)]
+pub(crate) struct PanelJointRemoval {
+    panel: ComponentUid,
+    into: ComponentUid,
+    panel_part: FeatureUid,
+    into_part: FeatureUid,
+    /// The panel's sizes that shrink, by its parameters' names.
+    values: Vec<(String, ValueInput)>,
+    /// The bound lengths that set the others, with their `add` after it.
+    bounds: Vec<(FeatureUid, Option<ValueInput>)>,
+    joint: FeatureUid,
+    shift: V3,
+    /// How far the panel's own origin moves in its coordinates: its other
+    /// cuts stay where they are.
+    moved: V3,
+}
+
+/// A stored value less `by`: the text as it was before a joint added it,
+/// else a number, else the expression less it.
+fn less(params: &mitcad_model::parameters::Parameters, id: ParamId, by: f64) -> ValueInput {
+    let value = params.value(id).unwrap_or(0.0);
+    let Some(parameter) = params.get(id) else {
+        return ValueInput::Number(tidy(value - by));
+    };
+    let text = parameter.expression().trim();
+    if let Some(before) = text.strip_suffix(&format!(" + {}", round(tidy(by)))) {
+        return ValueInput::Name(before.to_owned());
+    }
+    if parameter.expr().references().is_empty() {
+        return ValueInput::Number(tidy(value - by));
+    }
+    plus(&ValueInput::Name(text.to_owned()), -by)
+}
+
+/// What taking the joints of `panel` in `into` away changes, or why it
+/// cannot be done, in words.
+pub(crate) fn plan_panel_joint_removal<K: Kernel>(
+    doc: &Document<K>,
+    panel: ComponentUid,
+    into: ComponentUid,
+) -> Result<PanelJointRemoval, ModelError> {
+    let gone = || refuse("the panel joint's parts are no longer placed as Build places them");
+    let a = doc.member(panel).ok_or_else(gone)?;
+    let b = doc.member(into).ok_or_else(gone)?;
+    let panel_part = a.info.part.ok_or_else(gone)?;
+    let into_part = b.info.part.ok_or_else(gone)?;
+    let def = a.info.def.clone().ok_or_else(gone)?;
+    let depths: Vec<f64> = b
+        .info
+        .def
+        .iter()
+        .flat_map(|d| &d.cuts)
+        .filter(|c| c.with == Some(panel) && is_panel_joint_cut(c))
+        .filter_map(|c| c.depth)
+        .collect();
+    let joint = a.info.record.joint.ok_or_else(gone)?;
+    let Some(FeatureDef::Joint(j)) = doc.feature(joint).map(|e| &e.def) else {
+        return Err(gone());
+    };
+    let meta = a.info.meta.panel.clone().unwrap_or_default();
+    let source = SourceUse {
+        def: a.info.source.clone().ok_or_else(gone)?,
+        new: false,
+        meta: a.info.meta.clone(),
+        config: def.config.clone(),
+        region: None,
+    };
+    let values = part_option_values(&def, doc.parameters());
+    let mut shrink: std::collections::BTreeMap<usize, (f64, f64)> = Default::default();
+    for depth in depths {
+        let m = meeting(&a, &b, depth).ok_or_else(|| {
+            refuse(
+                "the panel's edge is no longer in the joint: put the panel back into it, or \
+                 delete the panel",
+            )
+        })?;
+        let by = shrink.entry(m.axis).or_insert((0.0, 0.0));
+        if m.sign > 0.0 {
+            by.1 += depth;
+        } else {
+            by.0 += depth;
+        }
+    }
+    let mut removal = PanelJointRemoval {
+        panel,
+        into,
+        panel_part,
+        into_part,
+        values: Vec::new(),
+        bounds: Vec::new(),
+        joint,
+        shift: j.b.frame_override.and_then(|o| o.shift).unwrap_or([0.0; 3]),
+        moved: [0.0; 3],
+    };
+    for (k, (low, high)) in shrink {
+        let by = low + high;
+        let name = if k == 0 { &meta.width } else { &meta.height };
+        let name = name
+            .clone()
+            .filter(|n| def.parameters.contains_key(n))
+            .ok_or_else(gone)?;
+        let Some(PartValue::Number(now)) = values.get(&name) else {
+            return Err(gone());
+        };
+        let sized = |size: f64| -> Vec<(String, PartValue)> {
+            values
+                .iter()
+                .map(|(n, v)| {
+                    let value = if *n == name {
+                        PartValue::Number(size)
+                    } else {
+                        v.clone()
+                    };
+                    (n.clone(), value)
+                })
+                .collect()
+        };
+        let (Some(old), Some(new)) = (
+            evaluated(doc, &source, &sized(*now))?.1,
+            evaluated(doc, &source, &sized(now - by))?.1,
+        ) else {
+            return Err(refuse("the panel has no material"));
+        };
+        // Its edge at the least side ends `low` further in than it is.
+        removal.moved[k] = old.min[k] + low - new.min[k];
+        let id = def.parameters[&name];
+        let bound = a.info.record.bound.iter().copied().find_map(|uid| {
+            match doc.feature(uid).map(|e| &e.def) {
+                Some(FeatureDef::BoundLength(bl)) if bl.parameter == id => Some((uid, bl.add)),
+                _ => None,
+            }
+        });
+        match bound {
+            Some((uid, add)) => {
+                let add = add.map(|add| less(doc.parameters(), add, by));
+                let none = matches!(&add, Some(ValueInput::Number(n)) if n.abs() < 1e-9);
+                removal.bounds.push((uid, add.filter(|_| !none)));
+            }
+            None => removal
+                .values
+                .push((name.clone(), less(doc.parameters(), id, by))),
+        }
+    }
+    for i in 0..3 {
+        removal.shift[i] = tidy(removal.shift[i] + removal.moved[i]);
+    }
+    Ok(removal)
+}
+
+impl PanelJointRemoval {
+    /// Takes the joints out of a state; what is gone already is left out.
+    pub(crate) fn apply(&self, state: &mut DocState) -> Result<(), ModelError> {
+        if state.position(self.into_part).is_some() {
+            edit_part(state, self.into_part, |def| {
+                def.cuts
+                    .retain(|c| c.with != Some(self.panel) || !is_panel_joint_cut(c));
+            })?;
+        }
+        if state.position(self.panel_part).is_none() || state.position(self.joint).is_none() {
+            return Ok(());
+        }
+        edit_part(state, self.panel_part, |def| {
+            def.cuts
+                .retain(|c| c.with != Some(self.into) || c.kind != "tongue");
+            for cut in &mut def.cuts {
+                for (k, by) in self.moved.iter().enumerate() {
+                    if by.abs() > 1e-12 {
+                        cut.origin[k] = plus(&cut.origin[k], -by);
+                    }
+                }
+            }
+            for (name, value) in &self.values {
+                def.parameters.insert(name.clone(), value.clone());
+            }
+        })?;
+        for (bound, add) in &self.bounds {
+            if state.position(*bound).is_some() {
+                edit_bound(state, *bound, |b| b.add = add.clone())?;
+            }
+        }
+        edit_joint(state, self.joint, |j| {
+            let mut o = j.b.frame_override.unwrap_or_default();
+            o.shift = (self.shift != [0.0; 3]).then_some(self.shift);
+            j.b.frame_override = (o != Default::default()).then_some(o);
         })
     }
 }

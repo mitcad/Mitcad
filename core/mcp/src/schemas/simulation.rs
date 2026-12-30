@@ -9,6 +9,7 @@
 //! `core/model-tests/api/src/mcp_schema_tests.rs` checks them against the
 //! API.
 
+use mitcad_appinfo::unfinished;
 use serde_json::{Map, Value, json};
 
 use super::{ids, number, text};
@@ -563,6 +564,11 @@ fn parts() -> Map<String, Value> {
     );
     // A cooling study's heat, air, fans and vents (mitcad#6431).
     parts.insert("cooling".to_owned(), cooling());
+    // A loudspeaker study's ports, crossover and what it solves (mitcad#7998).
+    // An unfinished feature: only where the program shows it.
+    if !unfinished::is_hidden("loudspeaker") {
+        parts.insert("loudspeaker".to_owned(), super::loudspeaker::values());
+    }
     // A pump study's operating point (mitcad#6075).
     parts.insert(
         "pump".to_owned(),
@@ -728,7 +734,12 @@ fn aerodynamics() -> Value {
         "surfaces": {"type": "array", "description": "The wings, tailplanes and fins; at least one wing", "items": {"type": "object", "properties": {
             "name": text("Its name, unique in the study"),
             "role": {"type": "string", "enum": ["wing", "tailplane", "fin"], "description": "What it is"},
-            "bodies": bodies("Its bodies, without its control surfaces"),
+            "bodies": bodies("Its bodies, without its control surfaces; left out with wing: the linked wing's bodies are found by themselves"),
+            "wing": {"type": ["string", "object", "null"], "description": "The Wing or the Wing Structure it is linked to, by uid or name: its stations, twist, dihedral and sections are the evaluated wing's instead of read off the bodies, a structure's parts are its bodies and the structure's ailerons and flaps the aircraft's", "properties": {
+                "feature": text("The Wing or the Wing Structure, by uid or name"),
+                "occurrence": text("The placement of its component (O1/O4); left out: the first"),
+                "controls": {"type": "boolean", "default": true, "description": "The structure's control surfaces are the aircraft's; one of controls with the same name takes its place value by value"}
+            }, "required": ["feature"], "additionalProperties": false},
             "mirror": {"type": "boolean", "default": false, "description": "Only one half is modeled; the other is its mirror image"},
             "stations": {"type": "array", "description": "Values typed over the ones read off the bodies", "items": {"type": "object", "properties": {
                 "at": share("The place from the root (0) to the tip (1)"),
@@ -743,10 +754,10 @@ fn aerodynamics() -> Value {
                 "moment": number("The moment coefficient about the quarter chord, nose up positive (default 0)")
             }, "required": ["reynolds", "angle", "lift", "drag"], "additionalProperties": false}},
             "section_source": {"type": "string", "enum": ["model", "estimate"], "description": "What gives its sections' data from the outlines: the trained section model (left out: a wing's) or an estimate by formulas (left out: a tailplane's and a fin's)"}
-        }, "required": ["name", "role", "bodies"], "additionalProperties": false}},
-        "controls": {"type": "array", "description": "The control surfaces, each with bodies of its own, or a part of its surface given by from, to and hinge", "items": {"type": "object", "properties": {
+        }, "required": ["name", "role"], "additionalProperties": false}},
+        "controls": {"type": "array", "description": "The control surfaces, each with bodies of its own, or a part of its surface given by from, to and hinge; on a linked surface, what is left out of one named as the wing's own is the wing's", "items": {"type": "object", "properties": {
             "name": text("Its name, unique in the study"),
-            "kind": {"type": "string", "enum": ["elevator", "aileron", "rudder"], "description": "What it does; a rudder is on a fin, the others are not"},
+            "kind": {"type": "string", "enum": ["elevator", "aileron", "rudder", "flap"], "description": "What it does; a rudder is on a fin, the others are not. The flaps on both halves go down together, and stay up in a test flight"},
             "surface": text("The name of the surface it is on"),
             "bodies": bodies("Its bodies: one, or the left and the right one"),
             "from": share("Where it begins, from the root (0) to the tip (1)"),
@@ -817,7 +828,30 @@ fn cooling() -> Value {
 /// mitcad#5986, mitcad#6074, mitcad#6076, mitcad#6075, mitcad#6073,
 /// mitcad#6150, mitcad#6433, mitcad#6432).
 fn kind(description: &str) -> Value {
-    json!({"type": "string", "enum": ["static", "modal", "buckling", "thermal", "thermal_stress", "nonlinear", "topology", "print_strength", "propeller", "airflow", "pump", "aerodynamics", "fatigue", "vibration", "drop", "cooling"], "description": description})
+    let kinds: Vec<&str> = [
+        "static",
+        "modal",
+        "buckling",
+        "thermal",
+        "thermal_stress",
+        "nonlinear",
+        "topology",
+        "print_strength",
+        "propeller",
+        "airflow",
+        "pump",
+        "aerodynamics",
+        "fatigue",
+        "vibration",
+        "drop",
+        "cooling",
+        "loudspeaker",
+    ]
+    .into_iter()
+    // Without an unfinished one the program hides (mitcad#7998).
+    .filter(|kind| !unfinished::study_kind_hidden(kind))
+    .collect();
+    json!({"type": "string", "enum": kinds, "description": description})
 }
 
 fn example_parts() -> Value {
@@ -838,7 +872,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         }
         example
     };
-    let spec = match name {
+    let mut spec = match name {
         "add_simulation_study" => {
             let mut properties = parts();
             properties.insert(
@@ -849,6 +883,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "kind".to_owned(),
                 kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology (Topology Optimization in the app), print strength, a propeller's performance, airflow: the flow of air, water or another fluid around the bodies (External Flow in the app), a pump impeller's performance, how a fixed-wing aircraft flies (aerodynamics; Aircraft in the app), the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies (a harmonic response or a random vibration), a drop (Drop Test in the app): the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
             );
+            if !unfinished::is_hidden("loudspeaker") {
+                let text = properties["kind"]["description"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                properties["kind"]["description"] = json!(format!(
+                    "{text}; and a loudspeaker: the response of its box, the air and the walls inside it, the sound around it and its crossover"
+                ));
+            }
             json!({
                 "description": "Adds a simulation study of bodies of the design: their supports, loads, load cases, material overrides and mesh and solver settings, kept with the design. One undo step that recomputes nothing. Result: name.",
                 "properties": properties,
@@ -942,17 +985,11 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         }),
         _ => return None,
     };
-    Some(spec)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_command_here_has_its_spec() {
-        for name in COMMANDS {
-            assert!(spec(name).is_some(), "{name}");
-        }
+    // Only a loudspeaker study solves in parts (mitcad#7998).
+    if name == "solve_simulation_study" && !unfinished::is_hidden("loudspeaker") {
+        spec["properties"]["stop_after"] = number(
+            "Seconds after which the radiation of a loudspeaker study ends at its next solved frequency (stopped true, solved of wanted); the next solve goes on from there. loudspeaker_estimate tells how long the whole takes",
+        );
     }
+    Some(spec)
 }

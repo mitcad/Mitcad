@@ -13,9 +13,7 @@
 #      picked in the view, then Fill Hole from the view's context menu: the
 #      opening filled, one undo step, the cage closed again and the body a
 #      solid; Close keeps it.
-# Run by tools/ui-form-fill-hole-test.sh (Linux),
-# tools/ui-windows-form-fill-hole-test.ps1 (Windows) and
-# tools/ui-macos-form-fill-hole-test.sh (macOS).
+# Run by tools/ui-form-fill-hole-test.sh (Linux).
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 

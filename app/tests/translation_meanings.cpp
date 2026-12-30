@@ -2,8 +2,9 @@
 // One English word, two meanings (mitcad#4598): every language's catalogue
 // tells apart Sketch's Finish (ending the sketch) and Drawing's Finish (a
 // surface finish), the Fillet command (an edge rounding) and a fillet weld,
-// the sheet-metal Bead and a weld's bead; the lookups that show them use
-// their own contexts (RibbonLabels, the welds list). The catalogues keep
+// the sheet-metal Bead and a weld's bead, a thread's Pitch and a roof's
+// (mitcad#7614); the lookups that show them use their own contexts
+// (RibbonLabels, the welds list) or a disambiguation. The catalogues keep
 // the numbers of the point, feed and tolerance limits and the licence
 // identifiers exactly. In Hungarian, the reported case: the cut sheet is
 // not the clipboard, flush is not in line.
@@ -46,6 +47,7 @@ QSet<QString> numbersOf(QString text) {
 struct Text {
   const char* context;
   const char* source;
+  const char* disambiguation = nullptr;
 };
 
 // Each pair is one English word in two meanings: the translations differ.
@@ -53,6 +55,7 @@ const std::pair<Text, Text> kTwoMeanings[] = {
     {{"RibbonLabel", "Finish"}, {"DrawingRibbonLabel", "Finish"}},
     {{"QObject", "Fillet"}, {"DrawingTools", "Fillet"}},
     {{"QObject", "Bead"}, {"WeldLabel", "Bead"}},
+    {{"QObject", "Pitch"}, {"QObject", "Pitch", "a roof's slope"}},
 };
 
 // Texts with limits: each number of the English is in the translation.
@@ -69,7 +72,7 @@ const char* const kLicences[] = {"CC BY 4.0",      "CC BY-NC 4.0",   "CC BY-SA 4
 
 void catalogueTests(const QString& code, const QTranslator& translator) {
   const auto tr = [&translator](const Text& text) {
-    return translator.translate(text.context, text.source);
+    return translator.translate(text.context, text.source, text.disambiguation);
   };
   for (const auto& [first, second] : kTwoMeanings) {
     const QString a = tr(first);

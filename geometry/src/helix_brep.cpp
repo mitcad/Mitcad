@@ -256,7 +256,9 @@ enum class Role { Side, Bottom, Top };
 // corner to the next.
 struct ProfileEdge {
   occ::handle<Geom_BSplineCurve> curve;
-  std::string name;
+  // The names of its face: several where the profiles' merge joined the
+  // edges of several sketch curves into one.
+  NameList names;
   Role role = Role::Side;
   // A line along the axis: it sweeps a cylinder.
   bool along_axis = false;
@@ -372,13 +374,13 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
   // back to its upper end Hi = Lo + pitch along the axis.
   std::vector<ProfileEdge> edges;
   bool met = false;
-  std::string meeting_name;
+  NameList meeting_names;
   for (BRepTools_WireExplorer w(loop.wire); w.More(); w.Next()) {
     const TopoDS_Edge& edge = w.Current();
-    std::string name;
+    NameList names;
     for (const auto& [named, n] : loop.edges) {
-      if (named.IsSame(edge)) {
-        name = n;
+      if (named.IsSame(edge) && !n.empty() && std::find(names.begin(), names.end(), n) == names.end()) {
+        names.push_back(n);
       }
     }
     if (meeting && edge.IsSame(meeting->edge)) {
@@ -394,7 +396,7 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
       const gp_Pnt hi_out = hi.Translated(out);
       const gp_Pnt middle = lo.Translated(up * (pitch / 2.0) + out * 2.0);
       const auto add = [&](const gp_Pnt& p, const gp_Pnt& q, Role role) {
-        edges.push_back({segment(p, q), name, role, false, true});
+        edges.push_back({segment(p, q), names, role, false, true});
       };
       if (rising) {
         add(lo, lo_out, Role::Bottom);
@@ -408,12 +410,12 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
         add(lo_out, lo, Role::Bottom);
       }
       met = true;
-      meeting_name = name;
+      meeting_names = names;
       continue;
     }
     ProfileEdge e;
     e.curve = as_bspline(edge);
-    e.name = name;
+    e.names = names;
     const BRepAdaptor_Curve adaptor(edge);
     if (adaptor.GetType() == GeomAbs_Line) {
       const gp_Vec d(e.curve->StartPoint(), e.curve->EndPoint());
@@ -601,7 +603,7 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
   };
 
   // The faces.
-  std::vector<std::pair<TopoDS_Face, std::string>> named;
+  std::vector<std::pair<TopoDS_Face, NameList>> named;
   const auto make_face = [&](const occ::handle<Geom_Surface>& surface, std::vector<Use> wire) {
     if (uv_area(wire) < 0.0) {
       std::reverse(wire.begin(), wire.end());
@@ -785,7 +787,7 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
         use.reversed = true;
         wire.push_back(use);
       }
-      named.emplace_back(make_face(surface, wire), e.role == Role::Side ? e.name : meeting_name);
+      named.emplace_back(make_face(surface, wire), e.role == Role::Side ? e.names : meeting_names);
       lower = upper;
     }
   }
@@ -833,7 +835,7 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
 
   TopoDS_Shell shell;
   builder.MakeShell(shell);
-  for (const auto& [face, name] : named) {
+  for (const auto& [face, names] : named) {
     builder.Add(shell, face);
   }
   builder.Add(shell, start_cap);
@@ -858,9 +860,11 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
   // fix may reverse them), so they are found by their surfaces' TShape.
   FaceNamer namer(solid);
   for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
-    for (const auto& [face, name] : named) {
-      if (f.Current().IsSame(face) && !name.empty()) {
-        namer.add(f.Current(), name);
+    for (const auto& [face, names] : named) {
+      if (f.Current().IsSame(face)) {
+        for (const std::string& name : names) {
+          namer.add(f.Current(), name);
+        }
       }
     }
     if (f.Current().IsSame(start_cap)) {

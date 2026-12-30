@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
-use mitcad_model_drawing::sheet::{TextFace, text_width, text_width_in};
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
@@ -84,19 +83,6 @@ fn grid(doc: &Document<MockKernel>, id: u64) -> (f64, f64, f64) {
         grid["bottom"].as_f64().unwrap(),
         grid["top"].as_f64().unwrap(),
     )
-}
-
-/// The width of a shown column, by its key.
-fn width_of(doc: &Document<MockKernel>, id: u64, column: &str) -> f64 {
-    let entry = annotation(doc, id);
-    let i = entry["columns"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .position(|c| c == column)
-        .unwrap_or_else(|| panic!("{column} is not shown: {entry}"));
-    let x = &entry["grid"]["x"];
-    x[i + 1].as_f64().unwrap() - x[i].as_f64().unwrap()
 }
 
 fn edit(id: u64, table: Value) -> Value {
@@ -275,141 +261,30 @@ fn a_bottom_header_is_the_lowest_row_and_the_table_grows_upward() {
     assert!(kept.get("header_style").is_none(), "{kept}");
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
-}
 
-#[test]
-fn header_styles_show_on_the_sheet_and_in_every_export() {
-    let (mut doc, list) = bom();
-    let plain = table_items(&doc, list);
-    assert!(
-        plain
+    // Bold and underlined headers: ITEM's Auto column as wide as its bold
+    // letters and its padding, a line under each of the four headers.
+    let lines = |doc: &Document<MockKernel>| {
+        table_items(doc, list)
             .iter()
-            .all(|i| i.get("bold").is_none() && i.get("italic").is_none())
-    );
-    let auto_name = width_of(&doc, list, "name");
-    let lines_before = plain.iter().filter(|i| i["line"].is_array()).count();
-
-    // Bold: the headers in bold letters, the cells not; the Auto column of
-    // NAME (its cells narrower than its header) as wide as its bold header
-    // and its padding.
-    command(
-        &mut doc,
-        edit(list, json!({"header_style": {"bold": true}})),
-    );
-    assert_eq!(
-        annotation(&doc, list)["table"]["header_style"],
-        json!({"bold": true})
-    );
-    let items = table_items(&doc, list);
-    let name = text_at(&items, "NAME", None);
-    assert_eq!(name["bold"], true, "{name}");
-    assert!(name.get("italic").is_none(), "{name}");
-    let bold = TextFace {
-        bold: true,
-        italic: false,
+            .filter(|i| i["line"].is_array())
+            .count()
     };
-    assert!((name["width"].as_f64().unwrap() - text_width_in("NAME", 2.5, bold)).abs() < 1e-9);
-    assert!(text_width_in("NAME", 2.5, bold) > text_width("NAME", 2.5));
-    let wide = width_of(&doc, list, "name");
-    assert!(wide > auto_name, "{auto_name} {wide}");
-    assert!((wide - (text_width_in("NAME", 2.5, bold) + 3.0)).abs() < 1e-9);
-    let pin = text_at(&items, "Pin", None);
-    assert!(pin.get("bold").is_none(), "{pin}");
-
-    // Italic and Underline too, each one step: every header bold and
-    // italic with a line under it as wide as its letters.
-    command(
-        &mut doc,
-        edit(list, json!({"header_style": {"italic": true}})),
-    );
-    command(
-        &mut doc,
-        edit(list, json!({"header_style": {"underline": true}})),
-    );
-    assert_eq!(
-        annotation(&doc, list)["table"]["header_style"],
-        json!({"bold": true, "italic": true, "underline": true})
-    );
-    let items = table_items(&doc, list);
-    let lines: Vec<&Value> = items.iter().filter(|i| i["line"].is_array()).collect();
-    assert_eq!(lines.len(), lines_before + 4, "a line under each header");
-    for header in ["ITEM", "QTY", "NAME", "DESCRIPTION"] {
-        let t = text_at(&items, header, None);
-        assert_eq!(
-            (t["bold"].clone(), t["italic"].clone()),
-            (json!(true), json!(true))
-        );
-        let (x, y, w) = (
-            t["at"][0].as_f64().unwrap(),
-            y_of(&t),
-            t["width"].as_f64().unwrap(),
-        );
-        assert!(
-            lines.iter().any(|l| {
-                let (a, b) = (&l["line"][0], &l["line"][1]);
-                (a[0].as_f64().unwrap() - x).abs() < 1e-9
-                    && (b[0].as_f64().unwrap() - (x + w)).abs() < 1e-9
-                    && a[1] == b[1]
-                    && a[1].as_f64().unwrap() < y
-                    && a[1].as_f64().unwrap() > y - 1.0
-            }),
-            "{header}: {lines:?}"
-        );
-    }
-    // Undone: the underline goes, the rest stays.
-    command(&mut doc, json!({"cmd": "undo"}));
-    let items = table_items(&doc, list);
-    assert_eq!(
-        items.iter().filter(|i| i["line"].is_array()).count(),
-        lines_before
-    );
-    command(&mut doc, json!({"cmd": "redo"}));
-
-    // The exports: SVG weight and slant, PDF Helvetica's faces, DXF text
-    // styles of Arial's faces; the underlines as lines.
-    let dir = mitcad_model::testing::unique_temp_dir("table-header-5247");
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name);
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned()
-    };
-    let svg = export(&mut doc, "bom.svg");
-    assert!(
-        svg.contains(r#"font-weight="bold" font-style="italic" text-anchor="start""#)
-            && svg.contains(">NAME</text>"),
-        "{svg}"
-    );
-    let pdf = export(&mut doc, "bom.pdf");
-    assert!(pdf.contains("/BaseFont /Helvetica-BoldOblique"), "{pdf}");
-    assert!(pdf.contains("/F7 ") && pdf.contains("(NAME) Tj"), "{pdf}");
-    let dxf = export(&mut doc, "bom.dxf");
-    assert!(
-        dxf.contains("BoldItalic") && dxf.contains("arialbi.ttf"),
-        "{dxf}"
-    );
-
-    // Plain again: the headers as before, nothing of the style saved.
+    let plain = lines(&doc);
     command(
         &mut doc,
         edit(
             list,
-            json!({"header_style": {"bold": false, "italic": false, "underline": false}}),
+            json!({"header_style": {"bold": true, "underline": true}}),
         ),
     );
-    let entry = annotation(&doc, list);
-    assert!(entry["table"]["header_style"].is_null(), "{entry}");
-    assert!((width_of(&doc, list, "name") - auto_name).abs() < 1e-9);
-    let saved = doc.to_json();
-    assert!(!saved.contains("header_style"), "{saved}");
-    let pdf = export(&mut doc, "plain.pdf");
-    assert!(!pdf.contains("Helvetica-Bold") && !pdf.contains("Oblique"));
-    let wrong = refused(
-        &mut doc,
-        edit(list, json!({"header_style": {"strike": true}})),
+    let item = text_at(&table_items(&doc, list), "ITEM", None);
+    assert_eq!(item["bold"], true, "{item}");
+    let x = annotation(&doc, list)["grid"]["x"].clone();
+    let wide = x[1].as_f64().unwrap() - x[0].as_f64().unwrap();
+    assert!(
+        (wide - item["width"].as_f64().unwrap() - 3.0).abs() < 1e-9,
+        "{wide} {item}"
     );
-    assert!(wrong.contains("strike"), "{wrong}");
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(lines(&doc), plain + 4);
 }

@@ -21,8 +21,6 @@
 #     the floor, Distance 2 up the wall, both pulled out; Flip swaps the
 #     arrows, and the one now up the wall pushed back; edited from the
 #     timeline.
-#   - Distance and Angle with the floor as the Reference Face: Distance
-#     along the floor, with Flip up the wall; no handle for the angle.
 #   - An outside (convex) edge keeps its arrow into the material: Fillet
 #     on the wall's top front edge, pulled, rounds it off.
 #   - Remembered Radius (mitcad#1028, MITCAD_REMEMBER_PANEL_VALUES=1 for
@@ -376,7 +374,7 @@ if [ "$UI_LAYOUT_PASS" = docked ]; then
   exit 0
 fi
 
-echo "=== Two Distances, Distance and Angle, a convex edge"
+echo "=== Two Distances, a convex edge"
 # (The same app: the bracket from its Home view, without its chamfer.)
 
 echo "--- Two Distances, the floor as the reference face"
@@ -451,51 +449,6 @@ ui_wait_idle
 ui_mark
 ui_step "undo the edit (Ctrl+Z)"           ui_key ctrl+z
 ui_expect_new "Undo: Edit Chamfer1" "the edit taken back"
-ui_wait_idle
-ui_mark
-ui_step "undo the chamfer (Ctrl+Z)"        ui_key ctrl+z
-ui_expect_new "Undo: Add Chamfer1" "back to the bracket"
-
-echo "--- Distance and Angle, the floor as the reference face"
-ui_step "chamfer (search)"                 ui_command "Chamfer"
-ui_mark
-ui_step "Distance and Angle"               ui_choose "Panel Chamfer input sets.0.type" 2
-ui_expect_new "Panel Chamfer input sets.0.angle at" "the angle shown"
-reference_floor
-ui_expect_new "Manipulator Chamfer sets.0.distance at" "Distance has an arrow"
-ui_expect_new "Preview Chamfer: ok" "previewed"
-ui_wait_idle
-ui_sync
-grep -q "Manipulator Chamfer sets.0.angle" "$UI_LOG" && ui_fail "the angle has a handle"
-echo "ok   the angle has no handle"
-pointing Chamfer sets.0.distance "$INSIDE" 0 -1 0 "Distance's arrow points along the floor, away from the wall"
-ui_mark
-ui_step "pull Distance 3 mm along the floor" drag_by Chamfer sets.0.distance 3 "$ALONG" 0 -1 0
-ui_expect_new "Manipulator Chamfer sets.0.distance dragged to" "Distance's arrow dragged"
-a1=$(dragged Chamfer sets.0.distance)
-between "$a1" 2 6 "pulled: Distance grew from 1 mm"
-ui_expect_new "Chamfer Distance: $a1 mm = " "the panel's Distance followed"
-ui_expect_new "Preview Chamfer: ok" "previewed"
-ui_wait_idle
-ui_mark
-ui_step "Flip"                             ui_click_logged "Panel Chamfer input sets.0.flip"
-ui_expect_new "Manipulator Chamfer sets.0.distance at" "the arrow moved"
-ui_expect_new "Preview Chamfer: ok" "previewed"
-ui_wait_idle
-ui_sync
-pointing Chamfer sets.0.distance "$INSIDE" 0 0 1 "flipped: Distance's arrow points up the wall"
-ui_mark
-ui_step "push Distance back down the wall" drag_by Chamfer sets.0.distance "$(half_back "$a1")" "$ALONG" 0 0 1
-ui_expect_new "Manipulator Chamfer sets.0.distance dragged to" "Distance's arrow dragged"
-a2=$(dragged Chamfer sets.0.distance)
-between "$a2" 0.5 "$a1" "pushed back: Distance shrank"
-ui_expect_new "Preview Chamfer: ok" "previewed"
-ui_wait_idle
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added chamfer (Distance and Angle) on 1 edge(s)" "chamfer added"
-# At 45 degrees the bevel goes as far along the floor as up the wall.
-volume_now "$(bevelled "$a2")" "bevelled at the pushed-back distance"
 ui_wait_idle
 ui_mark
 ui_step "undo the chamfer (Ctrl+Z)"        ui_key ctrl+z

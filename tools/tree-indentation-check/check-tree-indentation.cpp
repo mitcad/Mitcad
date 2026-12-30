@@ -31,16 +31,19 @@
 // shared view's indentation()).
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <iterator>
 #include <map>
 #include <regex>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -260,24 +263,83 @@ bool isSource(const std::filesystem::path& path) {
   return extension == ".cpp" || extension == ".hpp" || extension == ".h" || extension == ".mm";
 }
 
-int scan(const std::filesystem::path& root) {
-  std::map<std::string, std::vector<Source>> units;
-  const std::filesystem::recursive_directory_iterator end;
-  for (auto it = std::filesystem::recursive_directory_iterator(root); it != end; ++it) {
-    if (it->is_directory() && it->path().filename() == "tests") {
-      it.disable_recursion_pending();
-      continue;
+// How many files or folders are read at a time. On the check nodes app/ is on
+// a network file system: one after another, each file waited for the one
+// before, up to 16 s at 3 s of processor time (mitcad#7692).
+constexpr std::size_t kReaders = 12;
+
+// `work` of each item, in the items' order, on kReaders threads.
+template <typename Item, typename Work>
+auto sideBySide(const std::vector<Item>& items, const Work& work) -> std::vector<decltype(work(items.front()))> {
+  std::vector<decltype(work(items.front()))> results(items.size());
+  std::atomic<std::size_t> next{0};
+  const auto reader = [&items, &work, &results, &next] {
+    for (std::size_t at = next++; at < items.size(); at = next++) {
+      results[at] = work(items[at]);
     }
-    if (!it->is_regular_file() || !isSource(it->path())) {
-      continue;
+  };
+  std::vector<std::future<void>> readers;
+  for (std::size_t i = 0; i < std::min(kReaders, items.size()); ++i) {
+    readers.push_back(std::async(std::launch::async, reader));
+  }
+  for (std::future<void>& running : readers) {
+    running.get(); // throws what the reader threw
+  }
+  return results;
+}
+
+// The sources under a folder, sorted, without the folders named tests. An
+// entry's kind comes with the listing, without a look at each.
+std::vector<std::filesystem::path> filesUnder(const std::filesystem::path& root) {
+  namespace fs = std::filesystem;
+  struct Listed {
+    std::vector<fs::path> folders;
+    std::vector<fs::path> files;
+  };
+  const auto list = [](const fs::path& folder) {
+    Listed listed;
+    for (const fs::directory_entry& entry : fs::directory_iterator(folder)) {
+      if (entry.is_directory()) {
+        // A symbolic link to a folder is not followed.
+        if (!entry.is_symlink() && entry.path().filename() != "tests") {
+          listed.folders.push_back(entry.path());
+        }
+      } else if (isSource(entry.path()) && entry.is_regular_file()) {
+        listed.files.push_back(entry.path());
+      }
     }
-    std::ifstream in(it->path(), std::ios::binary);
+    return listed;
+  };
+  std::vector<fs::path> files;
+  std::vector<fs::path> level = {root};
+  while (!level.empty()) {
+    std::vector<fs::path> below;
+    for (const Listed& listed : sideBySide(level, list)) {
+      below.insert(below.end(), listed.folders.begin(), listed.folders.end());
+      files.insert(files.end(), listed.files.begin(), listed.files.end());
+    }
+    level = std::move(below);
+  }
+  std::sort(files.begin(), files.end());
+  return files;
+}
+
+// Every source under a folder with its text, in the paths' order.
+std::vector<Source> readSources(const std::filesystem::path& root) {
+  return sideBySide(filesUnder(root), [&root](const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
     std::stringstream text;
     text << in.rdbuf();
-    const std::string relative = std::filesystem::relative(it->path(), root).generic_string();
-    std::filesystem::path unit = std::filesystem::path(relative);
+    return Source{file.lexically_relative(root).generic_string(), text.str()};
+  });
+}
+
+int scan(const std::filesystem::path& root) {
+  std::map<std::string, std::vector<Source>> units;
+  for (Source& source : readSources(root)) {
+    std::filesystem::path unit = std::filesystem::path(source.relative);
     unit.replace_extension();
-    units[unit.generic_string()].push_back({relative, text.str()});
+    units[unit.generic_string()].push_back(std::move(source));
   }
   int found = 0;
   for (auto& [unit, files] : units) {
@@ -285,6 +347,34 @@ int scan(const std::filesystem::path& root) {
     found += checkUnit(unit, files, std::cout);
   }
   return found;
+}
+
+// A folder planted in the working folder with more files than are read at a
+// time (mitcad#7692): each source is read once, in the paths' order, and no
+// other file and none of a folder named tests. Returns whether it was.
+bool readsPlantedFolder() {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::current_path() / "mitcad-check-tree-indentation-self-test";
+  fs::create_directories(root / "nested" / "deeper");
+  fs::create_directories(root / "nested" / "tests");
+  // Each holds its own path.
+  const auto plant = [&root](const std::string& path) { std::ofstream(root / path, std::ios::binary) << path; };
+  std::vector<std::string> expected;
+  for (std::size_t i = 0; i < 2 * kReaders; ++i) {
+    expected.push_back("file-" + std::to_string(10 + i) + ".cpp");
+  }
+  expected.push_back("nested/deeper/last.mm");
+  expected.push_back("nested/first.hpp");
+  for (const std::string& path : expected) {
+    plant(path);
+  }
+  plant("notes.txt");
+  plant("nested/tests/planted.cpp");
+  const std::vector<Source> sources = readSources(root);
+  fs::remove_all(root);
+  return std::equal(
+      sources.begin(), sources.end(), expected.begin(), expected.end(),
+      [](const Source& source, const std::string& path) { return source.relative == path && source.text == path; });
 }
 
 int selfTest() {
@@ -368,6 +458,10 @@ int selfTest() {
          {{std::string(kAllowed[0].unit) + ".mm", "auto* tree = new QTreeView;"}}, 0);
   expect("over a recorded exception", kAllowed[0].unit,
          {{std::string(kAllowed[0].unit) + ".mm", "auto* tree = new QTreeView;\nauto* more = new QTreeView;"}}, 2);
+  if (!readsPlantedFolder()) {
+    std::cerr << "self-test: the sources of a planted folder were not each read once, in order\n";
+    ++failures;
+  }
   if (failures == 0) {
     std::cout << "self-test passed\n";
   }

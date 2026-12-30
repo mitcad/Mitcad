@@ -341,7 +341,7 @@ void BrowserController::clearFaceAppearancesFromMenu(const FaceAppearanceClearin
     return;
   }
   // A body target's faces all at once, a face target's own by the names
-  // they were given as.
+  // they were picked by.
   QJsonArray commands;
   for (const QString& uid : clearing.bodies) {
     commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("clear_face_appearances")},

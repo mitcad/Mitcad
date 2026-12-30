@@ -108,17 +108,15 @@ the design file reach the chunk files with the drawing in the design
 
 `cargo test -p mitcad-drafting`, the ctest `core.drafting`. The store's
 and the queries' tests use a small entity of lines, arcs, circles and
-construction lines (`src/test_shapes.rs`): a store of a million entities
-built and edited (one chunk copied, one token changed), each kind of edit
-changing exactly the tokens of the chunks it touches, and every query
-checked against a scan of all entities on random drawings, after rounds
-of removals, moves and insertions, and on a million entities.
-The entities' tests (`src/entity_tests.rs`) write and read every kind
-and the properties' forms and check what each kind takes on the plane;
-the saved form's (`src/save_tests.rs`) save the entities of five
-chunks, edit one and save again (one chunk file written, one line of
-the manifest changed), read it back, and refuse damaged and missing
-chunk files.
+construction lines (`src/test_shapes.rs`): each kind of edit changing
+exactly the tokens of the chunks it touches, and every query checked
+against a scan of all entities on random drawings, after rounds of
+removals, moves and insertions. The entities' tests
+(`src/entity_tests.rs`) write and read every kind and the properties'
+forms and check what each kind takes on the plane; the saved form's
+(`src/save_tests.rs`) save the entities of five chunks, edit one and
+save again (one chunk file written, one line of the manifest changed),
+read it back, and refuse damaged and missing chunk files.
 
 ## Units and the header
 
@@ -136,8 +134,7 @@ uses as fields and the rest raw; the line types of a new drawing come
 from the set of its measurement, and a line weight is one of the 24
 standard ones. Tests: `src/units/tests.rs` (every format shown and read
 back), `src/header/tests.rs` (the variables read, kept and given back),
-`src/dxf/tests.rs` (`lengths_keep_the_file_unit`), `src/save_tests.rs`
-(version 2 loading).
+`src/save_tests.rs` (version 2 loading).
 
 ## The command line
 
@@ -208,15 +205,13 @@ is added, and said; a new MitCad drawing keeps its defaults.
 
 The tests (`src/dxf/tests.rs`) read every entity kind, the tables,
 nested blocks, units, a mirrored arc, what is not read and the file's
-defects, a generated drawing of a hundred thousand entities, and the
-2D DXF corpus
-when `MITCAD_DXF2D_CORPUS` names it (`dxf-2d/` of the test files: each
-file's counts reported; a file that does not read or has defective
-entities must be in its `known.txt` with the defect).
-`src/dxf/fidelity_tests.rs` reads a file's handles, other applications'
-data, an unknown entity and raw objects, saves them in one file and in
-chunk files and loads them the same, counts a handle used twice, and
-reads each further kind.
+defects, and the 2D DXF corpus when `MITCAD_DXF2D_CORPUS` names it
+(`dxf-2d/` of the test files: each file's counts reported; a file that
+does not read or has defective entities must be in its `known.txt` with
+the defect). `src/dxf/fidelity_tests.rs` reads a file's handles, other
+applications' data, an unknown entity and raw objects, saves them in one
+file and in chunk files and loads them the same, counts a handle used
+twice, and reads each further kind.
 
 ## The DWG read
 
@@ -288,11 +283,9 @@ read back by the DWG read; tables and their styles back from
 R2004 on, fields and the field list back, regions back in every version,
 with `MITCAD_DXF_PROBE_DIR` kept as `4877/tables-<version>`,
 `4877/table-fields-<version>` and `4877/regions-<version>`),
-`src/dwg/view_tests.rs` (the views' test
-drawing of every version and a `.dxf` drawing's views and viewports
-through `.dwg` and `.dxf`) and `src/dwg/mleader_tests.rs` (an annotative
-multileader with a scale added back from R2007 on with its style and
-context data, kept as
+`src/dwg/view_tests.rs` (the views' test drawing of every version) and
+`src/dwg/mleader_tests.rs` (an annotative multileader with a scale added
+back from R2007 on with its style and context data, kept as
 `4877/mleader-annotative-<version>.dwg` with `MITCAD_DXF_PROBE_DIR`; in
 R2000 and R2004 the `.dxf`'s and the `.dwg`'s leader with its hook line
 and its text, linked both ways, kept as `4877/mleader-<version>.dwg` and
@@ -367,18 +360,17 @@ a view drops its tiles when it changes.
 
 Tests: `render/tests.rs` (dashes by each scale, point styles, line
 weights, colors and layers, a polyline's pattern over its vertices,
-splines at each zoom, windows and culling, tiles by token after an edit, a
-hundred thousand lines, block references, construction lines, hatches, a
-large one zoomed in, texts), `render/wide_tests.rs` (polylines with a
-width: constant, tapered, on an arc, closed, dashed, in a scaled reference,
-clipped, picked).
+splines at each zoom, block references, construction lines, hatches, a
+large one zoomed in), `render/wide_tests.rs` (polylines with a width:
+constant, tapered, on an arc, closed, a pattern over its vertices, in a
+scaled reference, clipped, picked).
 
 A pattern's line `k` has its origin at `base + offset * k`, and its dashes
 start there: `offset` holds the stagger along the line as well as the
 distance across it, so the joints of a brick pattern stand half a brick
 apart from course to course (mitcad#6483, `render/hatch_stagger_tests.rs`:
-a brick bond whole and zoomed in on a part of a large one, a stagger of a
-third turned in a mirrored reference).
+a brick bond zoomed in on a part of a large one, a stagger of a third
+turned in a mirrored reference).
 
 ## Selection and grips
 
@@ -403,10 +395,9 @@ the selected entities the window shows for the view's highlight, at most
 `HIGHLIGHT_LIMIT`.
 
 Tests: `select/tests.rs` (windows and crossings against a scan of every
-entity, the click rules, cycling, previous, locked layers, the highlight),
-`grips/tests.rs` (each kind's grips, stretching, the similarities, a
-mirrored arc and text), `command/grip/tests.rs` (noun-verb and verb-noun,
-a grip stretched by a typed distance, the modes, locked layers).
+entity, the click rules, cycling, locked layers), `grips/tests.rs` (each
+kind's grips, stretching), `command/grip/tests.rs` (noun-verb and
+verb-noun, the modes).
 ## The modify commands
 
 The transform group of the modify commands (mitcad#4741) is in
@@ -438,9 +429,10 @@ space or one the command cannot take is refused. The selection ticket
 Tests: `transform/tests.rs` (every kind moved and back, the geometric
 kinds' extents turned, scaled and mirrored, each kind's rules,
 `$MIRRTEXT`, extended data), `modify/tests.rs` (handles and draw order,
-links, blocks, erase, draw order, stretch, path places),
-`command/modify_tests.rs` (each command through the command line, Back,
-Copy, Reference, the arrays, 100 000 lines).
+links, blocks, draw order, stretch, path places),
+`command/modify_tests.rs` (a displacement, Rotate with Copy and
+Reference, Scale, Mirror, Align and the arrays through the command
+line).
 
 ## Modify commands
 
@@ -536,11 +528,10 @@ less each); a writer turns them back. A spline edge's count of no fit
 points (97, the group of the loop's own count of boundary objects too) is
 read past wherever the edge stands in its loop (mitcad#6546).
 
-Tests: `hatch/tests.rs` (pattern files and the library, a picked
-point's islands, crossing curves, a search that grows, selected
-objects, a hatch after a stretch, a moved island and an erase, the
-Hatch and Gradient commands, the DXF reader and the 2D DXF corpus's
-hatches, a gradient drawn, rings of reversed edges).
+Tests: `hatch/tests.rs` (pattern files and the library, a picked point's
+islands, crossing curves, a search that grows, a hatch after a stretch
+and a move, the Hatch and Gradient commands, the DXF reader and the 2D
+DXF corpus's hatches, a gradient drawn, rings of reversed edges).
 
 ## Blocks
 
@@ -580,11 +571,10 @@ explodes and edits blocks:
   in a block or outside one (`layers::shown_layer`, mitcad#6468); a
   viewport's frozen layers count too (`snap_in_viewport`).
 
-Tests: `blocks/tests.rs` (ten thousand references and one definition, the
-originals, attribute values, explode, mirrored arcs, nested blocks, a
-block edited through a reference and saved, the renderer while editing,
-snaps into references, the command line) and the model tests
-`drafting_blocks_4747_tests.rs`.
+Tests: `blocks/tests.rs` (the originals, attribute values, explode,
+mirrored arcs, nested blocks, a block edited through a reference and
+saved, the renderer while editing, snaps into references, the command
+line) and the model tests `drafting_blocks_4747_tests.rs`.
 
 **Blocks of another file** (mitcad#5810, `blocks/import.rs`): Insert takes
 a block of a `.dxf`, `.dwg` or `.mitcad` file. `insertable` says which
@@ -624,12 +614,12 @@ gives it a clip from elsewhere. A clip carries its `source`: a sketch's
 curves come as `ClipSource::Sketch` (mitcad#4754, "Sketch interop"
 below) and paste as a drawing's do.
 
-Tests: `inquiry/tests.rs` (distances in each format, angles, radii,
-areas of corners, circles, ellipses, polylines with arcs and hatches
-with holes, List), `clipboard/tests.rs` (within a drawing, to another
-with nested blocks, hatch boundaries and line types, the target's
-entries kept, units scaled, a dimension's anonymous block, regions whose body was not
-read left out, the JSON), `command/inquiry_cmds/tests.rs`,
+Tests: `inquiry/tests.rs` (angles, radii, areas of corners, circles,
+ellipses, polylines with arcs and hatches with holes),
+`clipboard/tests.rs` (within a drawing, to another with nested blocks,
+hatch boundaries and line types, the target's entries kept, units
+scaled, a dimension's anonymous block, regions whose body was not read
+left out, the JSON), `command/inquiry_cmds/tests.rs`,
 `command/clip_cmds/tests.rs`.
 
 ## Sketch interop
@@ -673,10 +663,9 @@ sketch's `sketch_fragment` answer's `clip` use these.
 Tests: `sketch_interop/tests.rs` (each curve kind into its entity, a
 curve without size refused, the layers, a sketch clip pasted into an
 inch drawing, an inch drawing's clip with a block reference into
-millimeters, a sketch's curves through a drawing and back unchanged; the
-marks through a paste, a copy and a DXF file, the layer `construction`
-without a mark profile geometry, a block reference's mark given to its
-block's unmarked entities).
+millimeters; the marks through a paste, a copy and a DXF file, the layer
+`construction` without a mark profile geometry, a block reference's mark
+given to its block's unmarked entities).
 
 ## User coordinate systems
 
@@ -698,10 +687,8 @@ through. The caller gives the command line the place's current UCS
 before each input (`CommandLine::set_ucs`), so that typed coordinates are
 read in it and `*` gives the world's.
 
-Tests: `ucs/tests.rs` (each option of `ucs`, typed input in the UCS and
-the world's, ortho in a turned UCS, a viewport's and a paper space's own
-UCS, the header variables and the `UCS` table read and written, the saved
-form, the icon's setting).
+Tests: `ucs/tests.rs` (options of `ucs`, each place's own UCS, the
+header variables and the `UCS` table read and written).
 
 ## Shape fonts
 
@@ -781,8 +768,8 @@ dimension moved with its entities is left as the edit made it; one moved
 alone lets them go. A copy (Copy, paste, a block made of it) is tied to
 the copies of its entities (`follow::relink`), else to nothing.
 
-Tests: `dimension/tests.rs` (values, overrides, grips, following a move
-and a stretch, Baseline and Continue), `command/dim_cmds_tests.rs`,
+Tests: `dimension/tests.rs` (values, units, grips, following a move and
+a stretch, copies), `command/dim_cmds_tests.rs`,
 `dxf/dimension_tests.rs` (every kind read, the 2D DXF corpus's
 dimensions).
 
@@ -884,9 +871,9 @@ Tests: `src/dxf/write_tests.rs` (units and header kept, the fidelity
 file written back, every further kind (the region MitCad cannot read left
 out of R2013 and kept in R2010), leaders, multileaders, tables and their
 styles, complex line types, UCSs, annotative scales, clockwise hatch
-edges, layouts, write block, and the 2D DXF corpus of
-`MITCAD_DXF2D_CORPUS`: each file read, written and read again with the
-same entities per space and block), `src/dxf/viewports.rs`.
+edges, layouts, and the 2D DXF corpus of `MITCAD_DXF2D_CORPUS`: each
+file read, written and read again with the same entities per space and
+block), `src/dxf/viewports.rs`.
 
 Objects whose owner is gone are not written (mitcad#5065,
 `write/orphans.rs`): an erase takes nothing out of `Drafting::objects`
@@ -968,10 +955,9 @@ earlier run that no manifest names is not probed. Batch L's exports
 `src/region/tests.rs`; regions alone, for a picture, `6171/`,
 `src/region/stored_6171_tests.rs`), images and a PDF underlay (`5219/`,
 `drafting_images_5219_tests.rs`), rich multiline texts (`5222/`,
-`src/dxf/mtext_tests.rs`, a manifest per file), Write Block's block,
-objects and entire drawing (`5223/`, `src/dxf/wblock_tests.rs`, a
-manifest per file), layer states (`5224/`, `src/layers/tests.rs`) and
-plot styles (`5225/`, `drafting_plot_styles_5225_tests.rs`).
+`src/dxf/mtext_tests.rs`, a manifest per file), layer states (`5224/`,
+`src/layers/tests.rs`) and plot styles (`5225/`,
+`drafting_plot_styles_5225_tests.rs`).
 
 A multiline text's codes are kept as a file holds them, in DXF's caret
 notation (`^I` a tab). The writer (`write.rs`, `caret_safe`, mitcad#5312)
@@ -1520,9 +1506,9 @@ built again (`reset`). The former anonymous block stays.
   undo step each.
 
 Tests: `src/dynamic/values_tests.rs` (`the_nodes_read_in_every_version_as_in_r2010`),
-`src/dynamic/grips_tests.rs` (the door's grips, their values snapped,
-Grip Edit dragging, choosing and flipping), `src/dynamic/constraint_tests.rs`
-(a constraint value solved; a group with a rigid set refused),
+`src/dynamic/grips_tests.rs` (the door's grips after its values are set,
+their values snapped), `src/dynamic/constraint_tests.rs` (a constraint
+value solved; a group with a rigid set refused),
 `src/dynamic/frame_scale_tests.rs` (mitcad#5326: a stretch frame of six
 corners in an L, lines inside, crossing and outside it and one from its
 notch, which stays where a bounding rectangle would move it; an XY
@@ -1579,12 +1565,11 @@ Tests: `src/dynamic/tests.rs` (a synthetic door block; with
 `MITCAD_DWG_SAMPLES` the four samples' states; the state set through
 the records, through MitCad's data and on the command line),
 `src/dynamic/values_tests.rs` (a door whose graph holds every decoded
-kind, also as `tools/ui-scripts/drafting-dynamic-door.dxf`; each kind
-decoded; a distance, a flip, a lookup row and an XY value set; a
+kind; each kind decoded; a distance, a flip and an XY value set; a
 visibility state set on a stretched reference keeps the stretch; the
-values in the records; refusals; written as DXF and read back; Dynamic
-Value on the command line; with `MITCAD_DWG_SAMPLES` the samples'
-parameters, actions and references' values).
+values in the records; Dynamic Value on the command line; with
+`MITCAD_DWG_SAMPLES` the samples' parameters, actions and references'
+values).
 
 ## External references
 
@@ -1692,14 +1677,13 @@ Visibility State are `src/command/xref_cmds.rs`; they read files only
 through the `XrefFiles` their caller gives (`CommandLine::set_files`,
 `Command::given_files`).
 
-Tests: `src/xref/tests.rs` (the command line too, on files in a
-temporary folder; since mitcad#5192 an opened file's references, the
-base point, nested references and overlays, a loop, the further
-styles, `rebased`), `src/dwg/write_tests.rs` (the base point through
-DWG). Since mitcad#5215: `src/xref/clip/tests.rs`,
-`src/xref/edit/tests.rs` and `src/command/xref_edit_cmds_tests.rs`
-(Clip External Reference, Clip Frame, Open Reference, Edit Reference
-and Close Reference, in `src/command/xref_edit_cmds.rs`).
+Tests: `src/xref/tests.rs` (on files in a temporary folder; since
+mitcad#5192 the base point, nested references and overlays, a loop, the
+further styles), `src/dwg/write_tests.rs` (the base point through DWG).
+Since mitcad#5215: `src/xref/clip/tests.rs`, `src/xref/edit/tests.rs`
+and `src/command/xref_edit_cmds_tests.rs` (Clip External Reference, Clip
+Frame, Open Reference, Edit Reference and Close Reference, in
+`src/command/xref_edit_cmds.rs`).
 
 Since mitcad#5314, picks and selection of a clipped reference
 (`src/xref/clip/area.rs`): a block reference is found by its block's
@@ -1822,8 +1806,8 @@ name (`detach_named`).
 
 Tests: `src/underlay/tests.rs` (reading the samples, placing, sharing,
 clipping and inverting, adjusting, the views' paint, a missing file,
-the page's paths and layers, snaps, detach, DXF in every version and
-back), `src/command/image_cmds_tests.rs` (the command line).
+the page's paths and layers, snaps, DXF and back),
+`src/command/image_cmds_tests.rs` (the command line).
 
 ## Plot to a printer
 
@@ -1836,7 +1820,7 @@ taken by the command line into `Response::plot`, as `view` and
 `copied` are. The model API (`drafting_line.rs`, `plot_request`) adds
 the sheets it names, and the application prints them through Qt
 PrintSupport with their plot settings ("Plotting" above). Tests:
-`command/plot_cmd_tests.rs`.
+`core/model-tests/api/src/drafting_print_4756_tests.rs`.
 
 ## Purge, audit and overkill
 
@@ -1871,14 +1855,13 @@ their carrier line and arcs by their circle (a union of overlapping
 intervals), the longest of each group kept and made to reach over the
 others.
 
-Tests: `purge/tests.rs` (wildcards, nested blocks round after round,
-names, current entries and uses outside kept, pointers and variables,
-zero-length geometry and empty texts, groups), `audit/tests.rs` (a
-sound drawing, every entity defect found and fixed, blocks holding
-themselves, missing layer 0, current entries and the handle seed,
-invalid geometry), `overkill/tests.rs` (duplicates, a bound entity,
-overlapping and end-to-end lines, arcs closing a circle, a negative
-tolerance), `command/cleanup_cmds/tests.rs`.
+Tests: `purge/tests.rs` (nested blocks round after round, names, current
+entries and uses outside kept, pointers and variables, zero-length
+geometry and empty texts, groups), `audit/tests.rs` (every entity defect
+found and fixed, blocks holding themselves, missing layer 0, current
+entries and the handle seed, invalid geometry), `overkill/tests.rs`
+(duplicates, a bound entity, overlapping and end-to-end lines, arcs
+closing a circle), `command/cleanup_cmds/tests.rs`.
 
 ## Quick Select and Select Similar
 
@@ -1899,11 +1882,11 @@ locked is passed over unwalked. What cannot be clicked is never found
 no command running or at a selection prompt; what they find goes to
 `Selection::found` (the selection and the previous selection).
 
-Tests: `quick_select/tests.rs` (each operator and way of applying, the
-types and the common properties, names, styles and texts, layers off,
-frozen and locked, Select Similar by each property, a sheet, chunks
-passed over against a walk), `command/select_cmds_tests.rs` (the steps,
-noun-verb and verb-noun, Esc and Previous, Back, the settings).
+Tests: `quick_select/tests.rs` (each operator, the common properties,
+names, styles and texts, layers off, frozen and locked, Select Similar
+by each property, a sheet, chunks passed over against a walk),
+`command/select_cmds_tests.rs` (the steps, noun-verb and verb-noun,
+Back).
 
 ## Regions
 
@@ -2031,51 +2014,40 @@ regions could not be read: they are kept as stored and not drawn*).
   version), the `.dwg` writer in its `left_out`. A `.dxf` reference that
   holds one is not edited in place (`xref/edit.rs`, `check_dxf_whole`).
 
-Tests: `region/tests.rs` (Boundary as polylines and regions with an
-island, a point outside refused, Region of each closed kind and a loop
-of lines, the booleans overlapping, touching, disjoint and with a hole,
-the command line's Boundary and Subtract, a region moved, scaled,
-mirrored, exploded and measured, a file's region read from the text form
-and from a data storage record and drawn, an unreadable body kept, a
-made region written and read back in R2000, R2010 and R2018, the
-written body's layout (a square's whole text, the header's
-record count, the placement; mitcad#5369), an ellipse and a long spline
-read back from it and from JSON, Hatch taking a region, regions whose
-body is damaged counted by their handles and in the note and written
-back as stored; the strict reader's probe drawing of mitcad#5312: regions
-made by Boundary, Region and each boolean, a round and a square hole
-among them, written in R2000, R2010, R2013 and R2018 and read back with
-their loops and areas, kept with `MITCAD_DXF_PROBE_DIR` as
-`5218/<version>/regions.dxf` named in `5218/manifest.tsv`; the binary
-body of mitcad#5369: a square's header and records token by token, every
-region made each way read back from its binary body with its pointers in
-range, ellipses, a spline, a clockwise arc and clockwise round and
-elliptical holes read back with their areas and the spline's record end,
-a made region in the data storage section of R2013 and R2018 (the
-entity's groups, the section after the objects with its schemas, the
-record by the region's handle, the bytes in groups of 127, read back and
-written again), and a region read from an R2000 file written in R2018's
-data storage); `region/data_storage_tests.rs` (mitcad#5251: a made
-region with a hole written as R2013 and R2018 with the section's data
-record and read back with its loops, and as R2010 with its body in the
-entity, a file's region
-kept through a DXF save in its own version and R2013 and through the
-saved form, written from its loops as R2010 and once moved);
+Tests: `region/tests.rs` (Boundary as polylines with an island, Region
+of each closed kind and a loop of lines, the booleans overlapping,
+touching and with a hole, the command line's Boundary, a region moved,
+scaled, mirrored, exploded and measured, a file's region read from the
+text form and drawn, the written body's layout (a square's whole text,
+the header's record count; mitcad#5369), Hatch taking a region, regions
+whose body is damaged counted by their handles and in the note and
+written back as stored; the strict reader's probe drawing of
+mitcad#5312: regions made by Boundary, Region and each boolean, a round
+and a square hole among them, written in R2000, R2010, R2013 and R2018
+and read back with their loops and areas, kept with
+`MITCAD_DXF_PROBE_DIR` as `5218/<version>/regions.dxf` named in
+`5218/manifest.tsv`; the binary body of mitcad#5369: a square's header
+and records token by token, ellipses, a spline, a clockwise arc and
+clockwise round and elliptical holes read back with their areas and the
+spline's record end); `region/data_storage_tests.rs` (mitcad#5251: a
+made region with a hole written as R2013 and R2018 with the section's
+data record and read back with its loops, and as R2010 with its body in
+the entity, a file's region kept through a DXF save in its own version and R2013 and through
+the saved form, written from its loops as R2010 and once moved);
 `region/stored_6171_tests.rs` (mitcad#6171: an unread region of an older
 file left out from R2013 on and one of a newer file before it, kept in
 the other versions, one without a body left out of all, the counts and
-words, the drawing's own version with a block, the `.dwg` writer's count;
-the strict reader's drawings of regions alone, with a spline and a
-rational spline, kept with `MITCAD_DXF_PROBE_DIR` as
-`6171/<version>/curves.dxf`, and beside it a file for each of its five
-bodies alone and one for a long spline (mitcad#6387), all named in
-`6171/manifest.tsv`; a spline's record line by line, and a body MitCad
-wrote without a spline's last interval, its line cut or not, written anew
-while another writer's is kept; mitcad#6446);
-`region/strict_layout_6288_tests.rs` (mitcad#6288: the entity's flag and
-identifiers, the section's groups one by one up to its first record, a
-file laid out as the strict writer's read and kept, a region written
-with 290 0 repaired by a save).
+words, the `.dwg` writer's count; the strict reader's drawings of
+regions alone, with a spline and a rational spline, kept with
+`MITCAD_DXF_PROBE_DIR` as `6171/<version>/curves.dxf`, and beside it a
+file for each of its five bodies alone and one for a long spline
+(mitcad#6387), all named in `6171/manifest.tsv`; a spline's record line
+by line, and a body MitCad wrote without a spline's last interval, its
+line cut or not, written anew while another writer's is kept;
+mitcad#6446); `region/strict_layout_6288_tests.rs` (mitcad#6288: the
+entity's flag and identifiers, the section's groups one by one up to its
+first record, a file laid out as the strict writer's read and kept, a
+region written with 290 0 repaired by a save).
 
 ## Edit Spline
 
@@ -2110,8 +2082,8 @@ a fit point's grip (`grips.rs`) and `drafting_edit_spline` use it.
   else its control points' (a periodic spline's wrapped ones once).
 
 Tests: `spline_edit/tests.rs` (each edit, the shape within 0.000 001
-where it is kept, grips, transforms, the DXF round trip of every edit in
-every version), `command/spline_edit_cmd_tests.rs`.
+where it is kept, grips, transforms),
+`command/spline_edit_cmd_tests.rs`.
 
 ## Edit Polyline
 
@@ -2142,11 +2114,10 @@ The command keeps the edits of its run as snapshots of the entities
 they touched (Undo takes the last back); the whole run is one undo step.
 
 Tests: `pedit/tests.rs` (fits written and read back and decurved, a
-file's fitted polylines, Ltype gen, tangents reversed, a closed
-polyline broken, the model's refusals), `command/pedit_cmd_tests.rs`
-(every option through the command line, a line made a polyline,
-Multiple with a fuzz distance, the grips' Add Vertex, Remove Vertex and
-Convert).
+file's fitted polylines, Ltype gen, tangents reversed, a closed polyline
+broken), `command/pedit_cmd_tests.rs` (the options with steps of their
+own through the command line, a line made a polyline, Multiple with a
+fuzz distance, the grips' Add Vertex, Remove Vertex and Convert).
 
 ## Recover
 
@@ -2173,10 +2144,10 @@ and reads none: its `RecoverRequest` (the `Response`'s `recover`, as
 Plot's `plot`) is the app's to open, so that the file is read where
 files are read (`XrefFiles`, refused without them).
 
-Tests: `dxf/recover_tests.rs` (a whole file, a file cut at a chosen
-byte, a line's bytes changed, a section's, a table's and a block's end
-removed, missing sections and end, groups outside sections, files beyond
-recovery), `command/recover_cmd_tests.rs`, `core/dwg/src/recover_tests.rs`,
+Tests: `dxf/recover_tests.rs` (a file cut at a chosen byte, a line's
+bytes changed, a table's and a block's end removed, missing sections and
+end, groups outside sections), `command/recover_cmd_tests.rs`,
+`core/dwg/src/recover_tests.rs`,
 `core/model-tests/api/src/drafting_recover_5229_tests.rs`.
 
 ## A sheet's rectangles and text styles in its paper space

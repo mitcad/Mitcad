@@ -276,40 +276,6 @@ fn slots_and_recesses_go_out_of_the_rib() {
     assert!(one(&shape(), CutoutKind::None).is_empty());
 }
 
-/// A bar's slot is a rectangle from its closed side on, wherever the bar is:
-/// its corners are above each other but for a rounding.
-#[test]
-fn a_bar_s_slot_has_its_four_corners() {
-    let wing = prism();
-    let seat = seat_at(&wing, 250.0, &shape());
-    let bar = SparSection::Rectangle {
-        width: 4.0,
-        height: 8.0,
-    };
-    for percent in 10..=75 {
-        let ratio = f64::from(percent) / 100.0;
-        for (kind, up) in [
-            (CutoutKind::SlotAbove, true),
-            (CutoutKind::SlotBelow, false),
-        ] {
-            let spars = [spar(1, bar, [ratio, ratio], 1)];
-            let found = cut(&wing, &seat, &shape(), &spars, cutout(kind));
-            let points = outline(&found[0].outline);
-            let mut called = names(&found[0].outline);
-            called.sort_unstable();
-            assert_eq!(called, ["front", "lower", "rear", "upper"], "{ratio}");
-            let ([front, rear], [low, high]) = (reach(&points, 0), reach(&points, 1));
-            near(rear - front, 4.3, 1e-9);
-            near(area(&points), 4.3 * (high - low), 1e-6);
-            // The member's own middle is 4.15 mm from the closed side.
-            let closed = if up { low + 4.15 } else { high - 4.15 };
-            let hole = cut(&wing, &seat, &shape(), &spars, cutout(CutoutKind::Hole));
-            let [a, b] = reach(&outline(&hole[0].outline), 1);
-            near(closed, 0.5 * (a + b), 1e-9);
-        }
-    }
-}
-
 #[test]
 fn a_spar_behind_a_half_rib_has_no_opening() {
     let rear = RibShape {

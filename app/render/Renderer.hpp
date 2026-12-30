@@ -126,8 +126,10 @@ struct BodyData {
   std::string id;   // the body's uid, with "@<occurrence>" when placed by one
   std::string mesh; // the key of a mesh the renderer holds (its content hash)
   // Where the body is placed: a row-major 3 x 4 matrix (rotation and
-  // translation, mm).
-  std::array<float, 12> transform{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+  // translation, mm). Double precision, for a body far from the design's
+  // origin: the scene is given to the worker about a place near what is
+  // rendered (render::Origin, mitcad#7853), and the renderer takes floats.
+  std::array<double, 12> transform{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
   MaterialData material;
   // Identifies the material: bodies with the same key share a shader (the
   // worker uses the material's JSON text).
@@ -239,6 +241,12 @@ struct EnvironmentData {
   std::vector<LightData> lights;
 };
 
+// A box in the scene (mm): its least and its greatest corner.
+struct ViewBounds {
+  std::array<double, 3> low{};
+  std::array<double, 3> high{};
+};
+
 // The camera of the 3D view and the image size.
 struct ViewData {
   std::uint64_t sequence = 0; // frames say which view they show
@@ -252,6 +260,12 @@ struct ViewData {
   double halfHeight = 100.0;
   int width = 0; // pixels
   int height = 0;
+  // The box of the bodies the picture frames, when it leaves out others
+  // absurdly far away (mitcad#7847): the camera of an orthographic view
+  // stands behind the bodies that reach into it, and the ground lies under
+  // them. Behind bodies 26 000 km away single precision could not tell the
+  // framed ones apart. None: all bodies.
+  std::optional<ViewBounds> bounds;
 };
 
 // A frame's buffers (FrameSink::beginFrame), each width x height RGBA half

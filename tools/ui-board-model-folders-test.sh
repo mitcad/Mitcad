@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/board-model-folders.mitcad-ui tools/ui-scripts/board-model-folders tools/cli
 # Preferences › Assembly's table Circuit boards' 3D model folders
 # (mitcad#3110, mitcad#3151) through the real UI, the shared input script
-# tools/ui-scripts/board-model-folders.mitcad-ui (also run by
-# tools/ui-macos-board-model-folders-test.sh): Add… adds a row of a folder
-# and a variable, which is kept when Preferences opens again, and Remove
-# takes it off; Insert Board of a synthetic board finds its footprint's
-# STEP model through the table's folder while the row is there and puts a
-# box of its courtyard in its place once it is removed.
+# tools/ui-scripts/board-model-folders.mitcad-ui: Add… adds a row of a folder
+# and a variable, which is kept when Preferences opens again, and Remove takes
+# it off; Insert Board of a synthetic board finds its footprint's STEP model
+# through the table's folder while the row is there and puts a box of its
+# courtyard in its place once it is removed.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-board-model-folders-test.sh
@@ -19,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-board-model-folders.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-board-model-folders.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The variable has a folder only through the table.
 unset ACME_3DMODELS

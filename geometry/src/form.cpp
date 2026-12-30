@@ -7,10 +7,15 @@
 #include <stdexcept>
 #include <string>
 
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRep_Tool.hxx>
+#include <GeomLib_IsPlanarSurface.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <Message_ProgressRange.hxx>
 #include <NCollection_Array1.hxx>
@@ -101,9 +106,57 @@ occ::handle<Geom_BSplineSurface> surface_of(const SurfacePatch& patch) {
                                  integers(patch.v_mults), patch.u_degree, patch.v_degree);
 }
 
+// Whether a side of a patch is one point.
+bool one_point(const Geom_BSplineCurve& side) {
+  for (int i = 2; i <= side.NbPoles(); ++i) {
+    if (side.Pole(i).Distance(side.Pole(1)) > Precision::Confusion()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The face of the plane a flat patch lies in, bounded by the patch's sides;
+// null for a patch that is not flat.
+TopoDS_Face plane_face(const occ::handle<Geom_BSplineSurface>& surface) {
+  const GeomLib_IsPlanarSurface flat(surface, Precision::Confusion());
+  if (!flat.IsPlanar()) {
+    return TopoDS_Face();
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  surface->Bounds(u0, u1, v0, v1);
+  BRepBuilderAPI_MakeWire wire;
+  for (const occ::handle<Geom_Curve>& side :
+       {surface->VIso(v0), surface->UIso(u1), surface->VIso(v1), surface->UIso(u0)}) {
+    const occ::handle<Geom_BSplineCurve> curve = occ::down_cast<Geom_BSplineCurve>(side);
+    if (curve.IsNull()) {
+      throw std::runtime_error("form: a flat patch's side is no curve");
+    }
+    if (one_point(*curve)) {
+      continue;
+    }
+    BRepBuilderAPI_MakeEdge edge(curve);
+    if (!edge.IsDone()) {
+      throw std::runtime_error("form: a flat patch's side could not be made an edge");
+    }
+    wire.Add(edge.Edge());
+  }
+  if (!wire.IsDone()) {
+    throw std::runtime_error("form: a flat patch's sides do not join");
+  }
+  BRepBuilderAPI_MakeFace face(flat.Plan(), wire.Wire(), true);
+  if (!face.IsDone()) {
+    throw std::runtime_error("form: a flat patch could not be made a face");
+  }
+  return face.Face();
+}
+
 } // namespace
 
-ShapePtr patch_body(const std::vector<SurfacePatch>& patches, bool closed, double tolerance) {
+ShapePtr patch_body(const std::vector<SurfacePatch>& patches, bool closed, double tolerance, bool flat_as_planes) {
   if (patches.empty()) {
     throw std::invalid_argument("form: there are no patches");
   }
@@ -120,6 +173,13 @@ ShapePtr patch_body(const std::vector<SurfacePatch>& patches, bool closed, doubl
     std::map<const Geom_Surface*, std::string> names;
     for (const SurfacePatch& patch : patches) {
       const occ::handle<Geom_BSplineSurface> surface = surface_of(patch);
+      const TopoDS_Face plane = flat_as_planes ? plane_face(surface) : TopoDS_Face();
+      if (!plane.IsNull()) {
+        TopLoc_Location location;
+        names[BRep_Tool::Surface(plane, location).get()] = patch.name;
+        sewing.Add(plane);
+        continue;
+      }
       BRepBuilderAPI_MakeFace make(surface, Precision::Confusion());
       if (!make.IsDone()) {
         throw std::runtime_error("form: a patch could not be made a face");

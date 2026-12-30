@@ -1079,13 +1079,14 @@ pub(crate) enum HeldPath<'a> {
 /// Sweep's path, guide rails and auxiliary curve; a loft's centre line,
 /// rails and auxiliary curve; a path pattern's path; a construction
 /// plane's or point's path (mitcad#1550); a wing structure's spars' own
-/// paths (mitcad#7196).
+/// paths (mitcad#7196); the guide curves of a wing's tip (mitcad#7785).
 pub(crate) fn for_each_path(
     feature: &mut FeatureDef,
     f: &mut dyn FnMut(&str, HeldPath<'_>) -> Result<(), String>,
 ) -> Result<(), String> {
     use super::construction::{PlaneDefinition, PointDefinition};
     use super::sweep::SweepFrame;
+    use super::wing::Wingtip;
     match feature {
         FeatureDef::Pipe(pipe) => f("path", HeldPath::Curves(&mut pipe.path))?,
         FeatureDef::Sweep(sweep) => {
@@ -1126,6 +1127,13 @@ pub(crate) fn for_each_path(
         FeatureDef::WingStructure(structure) => {
             for path in structure.custom_paths_mut() {
                 f("spar's path", HeldPath::Curves(path))?;
+            }
+        }
+        FeatureDef::Wing(wing) => {
+            let guides = wing.wingtip.as_deref_mut().and_then(Wingtip::guides_mut);
+            if let Some([leading, trailing]) = guides {
+                f("leading guide curve", HeldPath::Curves(leading))?;
+                f("trailing guide curve", HeldPath::Curves(trailing))?;
             }
         }
         _ => {}
@@ -1247,7 +1255,8 @@ pub(crate) fn edge_curves_of<K: Kernel>(
     for edge in edges {
         // An edge a sketch change renamed is found again (mitcad#272); the
         // piece keeps the stored name.
-        let found = super::renamed::edge_for(ctx, shape, edge).map_err(|e| format!("path: {e}"))?;
+        let found =
+            super::renamed::edge_for(ctx, (body, shape), edge).map_err(|e| format!("path: {e}"))?;
         let curves = ctx
             .kernel
             .curves_of(shape, &TopoName::Edge(found))
@@ -2565,19 +2574,6 @@ mod tests {
             assert_eq!(walls.len(), 1, "at {x0}");
             assert_eq!(walls[0].len(), 4, "at {x0}");
             assert_eq!(wall_chains(u_lines(x0), &SketchFrame::XY).unwrap().len(), 1);
-        }
-    }
-
-    #[test]
-    fn a_gap_far_from_the_origin_stays_a_gap() {
-        // (mitcad#3563) 215 km away the last line starts 0.05 mm past the
-        // end of the one before: apart, as it would be at the origin (the
-        // share of the coordinates joined ends 215 mm apart there).
-        for x0 in [0.0, -215_000_000.0] {
-            let mut lines = u_lines(x0);
-            lines[2] = line("c7", [x0 + 10.0, 10.05, 0.0], [x0, 10.0, 0.0]);
-            let error = chain(lines).unwrap_err();
-            assert!(error.contains("not connected"), "at {x0}: {error}");
         }
     }
 

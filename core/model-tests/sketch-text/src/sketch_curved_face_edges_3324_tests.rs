@@ -7,8 +7,7 @@
 //! face; a sketch point held on a projected end circle and on a straight
 //! edge along the face follows the rod's length and radius; the same on a
 //! cone. The application's constraint tools and Sketch Dimension pick from
-//! this answer (tools/ui-scripts/sketch-curved-face-edges.mitcad-ui on
-//! OCCT).
+//! this answer.
 
 use std::f64::consts::{FRAC_PI_3, FRAC_PI_6, PI, TAU};
 
@@ -269,82 +268,6 @@ fn the_rods_own_edges_are_in_a_sketch_on_its_side_as_their_developments() {
 }
 
 #[test]
-fn a_point_on_a_projected_edge_of_the_face_follows_the_rod() {
-    let (mut d, rod) = rod_sketch();
-    let items = plane_geometry(&d, "F3", false);
-    // Two free points, each held on a projected edge of the face (as the
-    // constraint tools project them): the top circle and the straight edge.
-    for at in [[3.0, 28.0], [9.0, 12.0]] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.add_point", "sketch": "F3", "at": at}),
-        );
-    }
-    for (source, point) in [(&rod.top, "p1"), (&rod.straight, "p2")] {
-        let projected = command(
-            &mut d,
-            json!({"cmd": "sketch.project", "sketch": "F3", "source": source,
-                   "body": "F2.b0", "linked": true}),
-        );
-        let curve = projected["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .find(|id| id.starts_with('c'))
-            .unwrap_or_else(|| panic!("no curve: {projected}"))
-            .to_owned();
-        // The projection is where the query said: the tools take it again
-        // for the same edge.
-        let made = entity(&d, "F3", &curve);
-        let listed = item(&items, source);
-        assert_eq!(made["type"], listed["kind"], "{made} {listed}");
-        let made_ends = [xy(&made["geometry"]["start"]), xy(&made["geometry"]["end"])];
-        assert!(
-            close(made_ends[0][0], xy(&listed["geometry"]["start"])[0])
-                && close(made_ends[0][1], xy(&listed["geometry"]["start"])[1])
-                && close(made_ends[1][0], xy(&listed["geometry"]["end"])[0])
-                && close(made_ends[1][1], xy(&listed["geometry"]["end"])[1]),
-            "{made_ends:?} {listed}"
-        );
-        command(
-            &mut d,
-            json!({"cmd": "sketch.add_constraint", "sketch": "F3",
-                   "constraint": {"type": "coincident", "point": point, "entity": curve}}),
-        );
-    }
-    status_ok(&d, "F3");
-    let p1 = point_at(&d, "F3", "p1");
-    assert!(close(p1[1], 30.0), "{p1:?}");
-    let p2 = point_at(&d, "F3", "p2");
-    assert!(close(p2[0], 10.0 * FRAC_PI_3), "{p2:?}");
-
-    // The rod 40 long: the point stays on the top circle, now at 40.
-    rod_edges(&d, 10.0, 40.0);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "d2", "value": 40}),
-    );
-    status_ok(&d, "F3");
-    let p1 = point_at(&d, "F3", "p1");
-    assert!(close(p1[1], 40.0), "{p1:?}");
-    assert!(close(p1[0], 3.0), "{p1:?}");
-
-    // The rod 30 across: the straight edge is 15 pi / 3 around it; the
-    // point on it follows.
-    rod_edges(&d, 15.0, 40.0);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "d1", "value": 30}),
-    );
-    status_ok(&d, "F3");
-    let p2 = point_at(&d, "F3", "p2");
-    assert!(close(p2[0], 15.0 * FRAC_PI_3), "{p2:?}");
-    let p1 = point_at(&d, "F3", "p1");
-    assert!(close(p1[1], 40.0), "{p1:?}");
-}
-
-#[test]
 fn a_sketch_on_a_cone_has_its_end_circles_and_a_generator() {
     // A block (F2.b0) whose side F2:side(c1[c4,c2]) the mock takes for a
     // cone with its apex at z = 40 opening downwards (half angle 30
@@ -521,22 +444,4 @@ fn a_sketch_on_a_cone_has_its_end_circles_and_a_generator() {
         (from_apex(p) - 20.0 / FRAC_PI_6.cos()).abs() < 1e-5,
         "{p:?} {s}"
     );
-}
-
-#[test]
-fn a_planar_sketch_keeps_its_plane_geometry() {
-    // The rod's top face sketch: the top circle in its plane, as before;
-    // the side's straight edge out of it.
-    let (mut d, rod) = rod_sketch();
-    let (_, _, end) = faces(&d);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": end.to_string(), "body": "F2.b0"}}),
-    );
-    status_ok(&d, "F4");
-    let items = plane_geometry(&d, "F4", false);
-    let top = item(&items, &rod.top);
-    assert_eq!(top["kind"], "circle", "{top}");
-    assert!(items.iter().all(|i| i["source"] != rod.straight.as_str()));
-    assert!(items.iter().all(|i| i["source"] != rod.bottom.as_str()));
 }

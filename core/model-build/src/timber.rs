@@ -240,8 +240,12 @@ pub(crate) struct Near {
 }
 
 impl Near {
+    pub(crate) fn component(&self) -> ComponentUid {
+        self.component
+    }
+
     /// Whether `point` (in the host) is in its box or on it.
-    fn holds(&self, point: V3) -> bool {
+    pub(crate) fn holds(&self, point: V3) -> bool {
         let p = inverse(&self.placement).apply_point(point);
         (0..3).all(|i| p[i] >= self.bounds.min[i] - ON && p[i] <= self.bounds.max[i] + ON)
     }
@@ -617,7 +621,7 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
             }),
         };
         let shown: std::collections::BTreeMap<_, _> = chosen.into_iter().collect();
-        let designation = crate::parts::designation(&source.def, source.config.as_deref(), &shown);
+        let (designation, standard) = source.named(&shown);
         let name = input.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
                 label.clone()
@@ -640,6 +644,7 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
                 slide_value: None,
                 record: crate::BuildRecord {
                     role: crate::BuildRole::Panel,
+                    standard,
                     ..crate::BuildRecord::default()
                 },
             },

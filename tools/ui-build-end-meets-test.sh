@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/build-end-meets.mitcad-ui tools/ui-scripts/build-end-meets.json
 # check-all sources: tools/ui-scripts/build-end-meets-profile.json tools/ui-scripts/build-end-meets-library.json
 # Mitering two BUILD profiles placed apart (mitcad#1940) through the real
-# UI, the shared input script tools/ui-scripts/build-end-meets.mitcad-ui
-# (also run by tools/ui-windows-build-end-meets-test.ps1 and
-# tools/ui-macos-build-end-meets-test.sh), with a library of one synthetic
-# BUILD profile with a slot on one side made here (mitcad-cli; no
-# supplier's files), fetched from a local git repository, and a design of
-# two of them meeting in an L: a length bound to the part placed later is
-# refused with the way to miter the corner; Ends labels the ends A and B,
-# a click near the corner chooses the end, Also the Component It Meets is
+# UI, the shared input script tools/ui-scripts/build-end-meets.mitcad-ui, with
+# a library of one synthetic BUILD profile with a slot on one side made here
+# (mitcad-cli; no supplier's files), fetched from a local git repository, and a
+# design of two of them meeting in an L: a length bound to the part placed
+# later is refused with the way to miter the corner; Ends labels the ends A and
+# B, a click near the corner chooses the end, Also the Component It Meets is
 # offered and makes the shared miter in one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

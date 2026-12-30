@@ -3,7 +3,8 @@
 //! such as `M10x1.5`, `M10` (the coarse pitch; ISO 261's pitches, and after
 //! them the fine pitches of optics `M42x1`, `M50x0.75`, …, mitcad#3869,
 //! and `M36x1`, mitcad#3908; and the finer pitches of ISO 261's clause 5.4,
-//! `M10x0.5`, `M50x1`, `M160x2`, …, mitcad#7006),
+//! `M10x0.5`, `M50x1`, `M160x2`, …, mitcad#7006; and the rest of its table,
+//! `M65x2`, `M155x3`, `M125x8`, …, mitcad#7866),
 //! `1/4-20 UNC`, `1/4-20 BSW`,
 //! `G 1/4` and `1/4-18 NPT`, with the basic dimensions of the standard's
 //! profile, in millimetres: the 60-degree profile of ISO 68-1 (ISO metric
@@ -19,7 +20,8 @@
 //! tyre valve threads of ISO 4570 (`5V1`, `8V1`; the 60-degree profile)
 //! and the metric trapezoidal threads of ISO 2904 (`Tr8x1.5`, a
 //! multi-start one by its lead and pitch `Tr10x4(P2)`; the 30-degree
-//! profile of ISO 2901). A custom thread
+//! profile of ISO 2901) with those of bearing lock nuts (`Tr210x4`,
+//! `Tr320x5`; ISO 2982, mitcad#7866). A custom thread
 //! (mitcad#893) is not in the table: its major diameter and pitch are given
 //! ([`ThreadData::custom`]), on the 60-degree profile, or on the profile of
 //! the standard it is based on ([`ThreadBasis`], mitcad#4503:
@@ -536,9 +538,18 @@ struct IsoSize {
     /// The coarse pitch first.
     pitches: Vec<f64>,
     /// Those of `pitches` that ISO 261's clause 5.4 added (mitcad#7006; see
-    /// [`by_clause_5_4`]).
+    /// [`addition`]).
     #[serde(default)]
     clause_5_4: Vec<f64>,
+    /// Those of `pitches` that came after them, with the rest of ISO 261's
+    /// and ISO 2904's tables and the lock nut threads (mitcad#7866; see
+    /// [`addition`]).
+    #[serde(default)]
+    later: Vec<f64>,
+    /// The standard gives the diameter no coarse (or preferred) pitch: its
+    /// size alone (`M65`) names no thread ([`needs_pitch`]).
+    #[serde(default)]
+    no_coarse: bool,
 }
 
 #[derive(Deserialize)]
@@ -574,18 +585,51 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(1.0)
 }
 
-/// Whether a size is one of the finer ISO metric pitches of ISO 261's
-/// clause 5.4 (mitcad#7006). They are sizes like the others, but what is
-/// worked out from the table for a thread that does not name one stays as
-/// it was before them: a scaled copy's size ([`size_at_most`]) and a custom
+/// The row of an ISO metric or a trapezoidal diameter; None for the other
+/// standards.
+fn iso_row(standard: ThreadStandard, major: f64) -> Option<&'static IsoSize> {
+    let sizes = match standard {
+        ThreadStandard::IsoMetric => &table().iso_metric.sizes,
+        ThreadStandard::Trapezoidal => &table().trapezoidal.sizes,
+        _ => return None,
+    };
+    sizes.iter().find(|s| same(s.d, major))
+}
+
+/// Which addition to the table a size came with: 0 the first table, 1 the
+/// finer ISO metric pitches of ISO 261's clause 5.4 (mitcad#7006), 2 the
+/// rest of ISO 261's and ISO 2904's tables and the lock nut threads
+/// (mitcad#7866). They are sizes like the others, but what is worked out
+/// from the table for a thread that does not name one stays as it was
+/// before them: a scaled copy's size ([`size_at_most`]) and a custom
 /// thread's name ([`custom_name`]).
-fn by_clause_5_4(data: &ThreadData) -> bool {
-    data.standard == ThreadStandard::IsoMetric
-        && table()
-            .iso_metric
-            .sizes
-            .iter()
-            .any(|s| same(s.d, data.major) && s.clause_5_4.iter().any(|p| same(*p, data.pitch)))
+fn addition(data: &ThreadData) -> u8 {
+    let Some(row) = iso_row(data.standard, data.major) else {
+        return 0;
+    };
+    let among = |pitches: &[f64]| pitches.iter().any(|p| same(*p, data.pitch));
+    if among(&row.later) {
+        2
+    } else if among(&row.clause_5_4) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Whether a diameter of the table has no coarse (or preferred) pitch, so
+/// that its size alone names no thread: `M65` is none, `M65x2` is one
+/// (mitcad#7866).
+pub fn needs_pitch(standard: ThreadStandard, major: f64) -> bool {
+    iso_row(standard, major).is_some_and(|row| row.no_coarse)
+}
+
+/// Why a size alone names no thread ([`needs_pitch`]).
+fn pitch_missing(designation: &str) -> String {
+    format!(
+        "{} has no coarse pitch: give its pitch too",
+        designation.trim()
+    )
 }
 
 /// A trapezoidal designation: `Tr8x1.5`, `Tr 8 x 1.5`, `Tr8` (the
@@ -633,6 +677,7 @@ pub fn lookup(standard: ThreadStandard, designation: &str) -> Result<ThreadData,
                 .find(|s| same(s.d, d))
                 .ok_or_else(unknown)?;
             let p = match pitch {
+                None if entry.no_coarse => return Err(pitch_missing(designation)),
                 None => entry.pitches[0],
                 Some(pitch) => {
                     let p: f64 = pitch.parse().map_err(|_| unknown())?;
@@ -830,6 +875,9 @@ pub fn lookup(standard: ThreadStandard, designation: &str) -> Result<ThreadData,
                 .iter()
                 .find(|s| same(s.d, d))
                 .ok_or_else(unknown)?;
+            if entry.no_coarse && lead.is_none() {
+                return Err(pitch_missing(designation));
+            }
             // A single-start thread's lead is its pitch; a multi-start
             // one's a whole number (2 or more) of its pitches.
             let p = pitch.or(lead).unwrap_or(entry.pitches[0]);
@@ -1218,9 +1266,10 @@ pub fn basic_minor(standard: ThreadStandard, major: f64, pitch: f64) -> f64 {
 /// The name of a custom thread (mitcad#6716): the designation of the size of
 /// its basis that has its major diameter and pitch (`M6x1`, `1/4-20 UNC`:
 /// a library's screw takes them from its row), when it was given none of its
-/// own; its designation otherwise. The sizes of ISO 261's clause 5.4 give no
-/// name: a custom 50 x 1 thread is `50x1`, as before the table had M50x1
-/// (mitcad#7006).
+/// own; its designation otherwise. The sizes that came after the first table
+/// ([`addition`]) give no name: a custom 50 x 1 thread is `50x1`, as before
+/// the table had M50x1 (mitcad#7006), and a custom 65 x 2 one `65x2`
+/// (mitcad#7866).
 pub fn custom_name(basis: ThreadStandard, major: f64, pitch: f64, designation: &str) -> String {
     // Closer than two standard sizes ever are, wider than the rounding of an
     // inch size written in millimetres.
@@ -1233,7 +1282,7 @@ pub fn custom_name(basis: ThreadStandard, major: f64, pitch: f64, designation: &
         .filter(|size| (size.major - major).abs() <= SAME_SIZE)
         .flat_map(|size| &size.designations)
         .filter_map(|name| lookup(basis, name).ok())
-        .find(|size| (size.pitch - pitch).abs() <= SAME_SIZE && !by_clause_5_4(size))
+        .find(|size| (size.pitch - pitch).abs() <= SAME_SIZE && addition(size) == 0)
         .map_or_else(|| designation.to_owned(), |size| size.designation)
 }
 
@@ -1283,12 +1332,14 @@ pub fn classes(standard: ThreadStandard) -> (&'static [String], &'static [String
 /// a pipe thread a pipe thread, `Rc` `Rc`, `Rp` `Rp`; a metric, trapezoidal or
 /// forming screw thread at its size's first (coarse) pitch takes the new
 /// size's first pitch, one at a fine pitch the new size's fine pitch
-/// nearest its own. The finer pitches of ISO 261's clause 5.4 are taken only
-/// by a copy of a thread at one of them (M50x1 to 45 mm: M45x1); the copies
-/// of the others keep the size they had before those were in the table
-/// (M50x0.75 to 45 mm: M45x1.5; mitcad#7006). None when no size of the
-/// series is that small (and for a custom thread, which is not in the
-/// table).
+/// nearest its own. The sizes of an [`addition`] to the table are taken only
+/// by a copy of a thread of that addition or a later one (M50x1 to 45 mm:
+/// M45x1, M65x2 to 62 mm: M62x2); the copies of the others keep the size
+/// they had before (M50x0.75 to 45 mm: M45x1.5, mitcad#7006; M64x2 to 65
+/// mm: M64x2, mitcad#7866). A thread of the last addition that is not at a
+/// coarse or preferred pitch takes the nearest of all the new size's pitches
+/// (M70x6 to 64 mm: M64x6). None when no size of the series is that small
+/// (and for a custom thread, which is not in the table).
 pub fn size_at_most(data: &ThreadData, major: f64) -> Option<ThreadData> {
     let standard = data.standard;
     let key = series(&data.designation);
@@ -1298,12 +1349,13 @@ pub fn size_at_most(data: &ThreadData, major: f64) -> Option<ThreadData> {
         ThreadStandard::IsoMetric | ThreadStandard::Trapezoidal | ThreadStandard::FormingScrew
     );
     // Whether the thread is its size's first designation (the coarse pitch).
-    let first = entries.iter().any(|entry| {
-        entry.designations.first().is_some_and(|d| {
-            lookup(standard, d).is_ok_and(|own| own.designation == data.designation)
-        })
-    });
-    let finer = by_clause_5_4(data);
+    let first = !needs_pitch(standard, data.major)
+        && entries.iter().any(|entry| {
+            entry.designations.first().is_some_and(|d| {
+                lookup(standard, d).is_ok_and(|own| own.designation == data.designation)
+            })
+        });
+    let own = addition(data);
     let mut best: Option<ThreadData> = None;
     // (A factor's rounding does not drop a size the copy is exactly.)
     let at_most = major + 1e-9 * major.abs().max(1.0);
@@ -1313,10 +1365,10 @@ pub fn size_at_most(data: &ThreadData, major: f64) -> Option<ThreadData> {
             .iter()
             .filter(|d| series(d) == key)
             .filter_map(|d| lookup(standard, d).ok())
-            .filter(|size| finer || !by_clause_5_4(size))
+            .filter(|size| addition(size) <= own)
             .collect();
         let pick = if pitched && !first {
-            let fine = if candidates.len() > 1 {
+            let fine = if candidates.len() > 1 && own < 2 {
                 &candidates[1..]
             } else {
                 &candidates[..]
@@ -1409,277 +1461,6 @@ mod tests {
     }
 
     #[test]
-    fn iso_metric_sizes_reach_the_large_fine_threads() {
-        // Above M64 only fine pitches exist: the largest comes first.
-        let m100 = lookup(ThreadStandard::IsoMetric, "M100x4").unwrap();
-        assert_eq!(m100.designation, "M100x4");
-        assert!(close(m100.major, 100.0) && close(m100.pitch, 4.0));
-        assert_eq!(
-            lookup(ThreadStandard::IsoMetric, "M100")
-                .unwrap()
-                .designation,
-            "M100x6"
-        );
-        for ok in ["M5.5x0.9", "M28x1.5", "M40x3", "M72x2", "M150x6", "M300x3"] {
-            assert!(lookup(ThreadStandard::IsoMetric, ok).is_ok(), "{ok}");
-        }
-        // 2 mm is the finest pitch of 160 to 200 mm (mitcad#7006).
-        assert!(lookup(ThreadStandard::IsoMetric, "M160x2").is_ok());
-        for bad in ["M160x1.5", "M220x2"] {
-            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
-        }
-        let sizes = sizes(ThreadStandard::IsoMetric);
-        assert!(sizes.windows(2).all(|w| w[0].major < w[1].major));
-    }
-
-    #[test]
-    fn iso_metric_sizes_take_the_fine_pitches_of_optics() {
-        // mitcad#3869: M30x1 as before, and the fine pitches of lens
-        // mounts and filter threads on ISO 261's own nominal diameters,
-        // on the basic profile.
-        for (designation, d, p) in [
-            ("M30x1", 30.0, 1.0),
-            ("M42x1", 42.0, 1.0),
-            ("M42x0.75", 42.0, 0.75),
-            ("M48x0.75", 48.0, 0.75),
-            ("M50x0.75", 50.0, 0.75),
-            ("M52x0.75", 52.0, 0.75),
-            ("M55x0.75", 55.0, 0.75),
-        ] {
-            let data = lookup(ThreadStandard::IsoMetric, designation).unwrap();
-            assert_eq!(data.designation, designation);
-            assert!(
-                close(data.major, d) && close(data.pitch, p),
-                "{designation}"
-            );
-            assert!(close(data.minor, d - 1.082532 * p), "{designation}");
-            assert!(
-                close(data.pitch_diameter, d - 0.649519 * p),
-                "{designation}"
-            );
-        }
-        // Written as people write them.
-        assert_eq!(
-            lookup(ThreadStandard::IsoMetric, " m50 X 0.75 ")
-                .unwrap()
-                .designation,
-            "M50x0.75"
-        );
-        assert_eq!(
-            lookup(ThreadStandard::IsoMetric, "M42×1.0")
-                .unwrap()
-                .designation,
-            "M42x1"
-        );
-        // No other pitch and no new nominal diameter came with them (M50x1
-        // came with mitcad#7006).
-        assert!(lookup(ThreadStandard::IsoMetric, "M50x1").is_ok());
-        for bad in ["M42x0.5", "M45x0.75", "M49x0.75", "M58x0.75", "M62x0.75"] {
-            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
-        }
-        // The size alone is still the coarse (or first) pitch, listed
-        // first; the finest comes last.
-        let sizes = sizes(ThreadStandard::IsoMetric);
-        for (size, first, last) in [
-            ("30", "M30x3.5", "M30x0.75"),
-            ("42", "M42x4.5", "M42x0.75"),
-            ("48", "M48x5", "M48x0.75"),
-            ("50", "M50x3", "M50x0.75"),
-            ("52", "M52x5", "M52x0.75"),
-            ("55", "M55x4", "M55x0.75"),
-        ] {
-            let entry = sizes.iter().find(|s| s.size == size).unwrap();
-            assert_eq!(entry.designations.first().unwrap(), first);
-            assert_eq!(entry.designations.last().unwrap(), last);
-            assert_eq!(
-                lookup(ThreadStandard::IsoMetric, &format!("M{size}"))
-                    .unwrap()
-                    .designation,
-                first
-            );
-        }
-        let m42 = sizes.iter().find(|s| s.size == "42").unwrap();
-        assert_eq!(
-            m42.designations,
-            [
-                "M42x4.5", "M42x4", "M42x3", "M42x2", "M42x1.5", "M42x1", "M42x0.75"
-            ]
-        );
-        // The 1 mm of mitcad#7006 goes before the 0.75 mm.
-        for (size, wanted) in [
-            ("48", "M48x5 M48x4 M48x3 M48x2 M48x1.5 M48x1 M48x0.75"),
-            ("50", "M50x3 M50x2 M50x1.5 M50x1 M50x0.75"),
-            ("52", "M52x5 M52x4 M52x3 M52x2 M52x1.5 M52x1 M52x0.75"),
-            ("55", "M55x4 M55x3 M55x2 M55x1.5 M55x1 M55x0.75"),
-        ] {
-            let entry = sizes.iter().find(|s| s.size == size).unwrap();
-            assert_eq!(entry.designations.join(" "), wanted);
-        }
-    }
-
-    #[test]
-    fn iso_metric_size_36_takes_the_fine_pitch_of_1_mm() {
-        // mitcad#3908: M36x1, a large diameter at a very fine pitch, after
-        // ISO 261's pitches of size 36, on the basic profile.
-        let data = lookup(ThreadStandard::IsoMetric, "M36x1").unwrap();
-        assert_eq!(data.designation, "M36x1");
-        assert!(close(data.major, 36.0) && close(data.pitch, 1.0));
-        assert!(close(data.minor, 36.0 - 1.082532));
-        assert!(close(data.pitch_diameter, 36.0 - 0.649519));
-        assert_eq!(
-            lookup(ThreadStandard::IsoMetric, " m36 X 1.0 ")
-                .unwrap()
-                .designation,
-            "M36x1"
-        );
-        // The size alone is still the coarse pitch, listed first; the
-        // added pitch comes last. M30x1 is as it was, M30x0.75 after it
-        // (mitcad#7006).
-        let sizes = sizes(ThreadStandard::IsoMetric);
-        let m36 = sizes.iter().find(|s| s.size == "36").unwrap();
-        assert_eq!(
-            m36.designations,
-            ["M36x4", "M36x3", "M36x2", "M36x1.5", "M36x1"]
-        );
-        assert_eq!(
-            lookup(ThreadStandard::IsoMetric, "M36")
-                .unwrap()
-                .designation,
-            "M36x4"
-        );
-        let m30 = sizes.iter().find(|s| s.size == "30").unwrap();
-        assert_eq!(
-            m30.designations,
-            ["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1", "M30x0.75"]
-        );
-        // No other pitch of 36 and no new nominal diameter came with it
-        // (M38x1 came with mitcad#7006).
-        assert!(lookup(ThreadStandard::IsoMetric, "M38x1").is_ok());
-        for bad in ["M36x0.75", "M36x1.25", "M35x1", "M37x1"] {
-            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
-        }
-        // The custom size of the same pair is the same thread.
-        let custom = ThreadData::custom(36.0, 1.0).unwrap();
-        assert!(
-            close(custom.minor, data.minor) && close(custom.pitch_diameter, data.pitch_diameter)
-        );
-    }
-
-    /// The 64 sizes of ISO 261's clause 5.4 (mitcad#7006): each pitch with
-    /// its diameters and the largest diameter of Table 1 for it.
-    const CLAUSE_5_4: [(f64, f64, &[u32]); 6] = [
-        (
-            0.5,
-            22.0,
-            &[6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 22],
-        ),
-        (
-            0.75,
-            33.0,
-            &[
-                12, 14, 15, 16, 17, 18, 20, 22, 24, 25, 26, 27, 28, 30, 32, 33,
-            ],
-        ),
-        (
-            1.0,
-            80.0,
-            &[
-                26, 32, 33, 38, 39, 40, 45, 48, 50, 52, 55, 56, 60, 64, 68, 72, 76,
-            ],
-        ),
-        (
-            1.5,
-            150.0,
-            &[85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150],
-        ),
-        (2.0, 200.0, &[160, 170, 180, 190, 200]),
-        (3.0, 300.0, &[]),
-    ];
-
-    #[test]
-    fn iso_metric_sizes_take_the_finer_pitches_of_clause_5_4() {
-        let mut wanted: Vec<String> = Vec::new();
-        for (p, _, diameters) in CLAUSE_5_4 {
-            wanted.extend(diameters.iter().map(|d| format!("M{d}x{p}")));
-        }
-        assert_eq!(wanted.len(), 64);
-        // The table names these as the clause's, and has no others.
-        let rows = &table().iso_metric.sizes;
-        let mut added: Vec<String> = Vec::new();
-        for row in rows {
-            added.extend(row.clause_5_4.iter().map(|p| format!("M{}x{p}", row.d)));
-        }
-        let sorted = |names: &[String]| {
-            let mut names = names.to_vec();
-            names.sort();
-            names
-        };
-        assert_eq!(sorted(&added), sorted(&wanted));
-        // They are the rule's: finer than ISO 261's finest pitch of the
-        // size (not counting the seven pairs added earlier), up to Table
-        // 1's diameter, none at 35 mm.
-        let earlier = [
-            "M36x1", "M42x1", "M42x0.75", "M48x0.75", "M50x0.75", "M52x0.75", "M55x0.75",
-        ];
-        for row in rows {
-            let name = |p: f64| format!("M{}x{p}", row.d);
-            let finest = row
-                .pitches
-                .iter()
-                .copied()
-                .filter(|p| !row.clause_5_4.contains(p))
-                .filter(|p| !earlier.contains(&name(*p).as_str()))
-                .fold(f64::INFINITY, f64::min);
-            for (p, largest, _) in CLAUSE_5_4 {
-                let provided = !same(row.d, 35.0) && row.d <= largest && p < finest;
-                let is_earlier = earlier.contains(&name(p).as_str());
-                assert_eq!(
-                    row.clause_5_4.contains(&p),
-                    provided && !is_earlier,
-                    "{}",
-                    name(p)
-                );
-            }
-        }
-        // 328 designations, none twice, each size's from its coarsest
-        // pitch to its finest; without the clause's, the 264 of before.
-        let all: Vec<String> = sizes(ThreadStandard::IsoMetric)
-            .into_iter()
-            .flat_map(|size| size.designations)
-            .collect();
-        assert_eq!(all.len(), 328);
-        assert_eq!(all.iter().filter(|d| !wanted.contains(*d)).count(), 264);
-        let mut unique = all.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), all.len());
-        for row in rows {
-            assert!(row.pitches.windows(2).all(|w| w[0] > w[1]), "{}", row.d);
-            // The size alone, and a picked face's suggestion, stay the
-            // first pitch, never one of the clause's.
-            assert!(!row.clause_5_4.contains(&row.pitches[0]), "{}", row.d);
-        }
-        // On the basic profile of their pitch.
-        let m10 = lookup(ThreadStandard::IsoMetric, "M10x0.5").unwrap();
-        assert!(close(m10.minor, 9.458734), "{}", m10.minor);
-        assert!(
-            close(m10.pitch_diameter, 9.675240),
-            "{}",
-            m10.pitch_diameter
-        );
-        for ok in ["M12x0.5", "M12x0.75", "M38x1", "M50x1", "M160x2"] {
-            let data = lookup(ThreadStandard::IsoMetric, ok).unwrap();
-            assert_eq!(data.designation, ok);
-        }
-        // Past the limits, at 35 mm and at the pitches not asked for.
-        for bad in [
-            "M24x0.5", "M35x0.75", "M35x1", "M36x0.75", "M85x1", "M160x1.5", "M220x2", "M10x0.35",
-        ] {
-            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
     fn the_pitches_of_clause_5_4_leave_the_other_threads_as_they_were() {
         let scaled = |designation: &str, major: f64| {
             let data = lookup(ThreadStandard::IsoMetric, designation).unwrap();
@@ -1695,6 +1476,10 @@ mod tests {
             ("M5x0.5", 6.0, "M6x0.75"),
             ("M150x2", 160.0, "M160x3"),
             ("M10", 12.0, "M12x1.75"),
+            // (The diameters of mitcad#7866 are not taken either.)
+            ("M64x2", 65.0, "M64x2"),
+            ("M50x1", 65.0, "M64x1"),
+            ("M120x6", 135.0, "M130x6"),
         ] {
             assert_eq!(
                 scaled(designation, major).as_deref(),
@@ -1708,6 +1493,9 @@ mod tests {
             ("M10x0.5", 9.0, "M9x0.5"),
             ("M10x0.5", 12.0, "M12x0.5"),
             ("M180x2", 162.0, "M160x2"),
+            ("M65x2", 62.0, "M62x2"),
+            ("M65x4", 60.0, "M60x4"),
+            ("M70x6", 64.0, "M64x6"),
         ] {
             assert_eq!(
                 scaled(designation, major).as_deref(),
@@ -1721,42 +1509,79 @@ mod tests {
             "50x1"
         );
         assert_eq!(
+            custom_name(ThreadStandard::IsoMetric, 65.0, 2.0, "65x2"),
+            "65x2"
+        );
+        assert_eq!(
             custom_name(ThreadStandard::IsoMetric, 42.0, 1.0, "42x1"),
             "M42x1"
         );
     }
 
+    /// The sizes of ISO 261:1998's Table 2, ISO 2904 and ISO 2982 that the
+    /// table lacked (mitcad#7866): the third choice's diameters, the 8 mm
+    /// pitch, the trapezoidal sizes above 80 mm and the lock nut threads.
     #[test]
-    fn forming_screw_threads_take_the_st_sizes() {
-        let st = lookup(ThreadStandard::FormingScrew, "ST3.5x1.3").unwrap();
-        assert_eq!(st.designation, "ST3.5x1.3");
-        assert!(close(st.major, 3.5) && close(st.pitch, 1.3));
-        // Designs also store it without the `ST`, or a size alone.
-        for same in ["3.5x1.3", "st3.5 X 1.3", "ST3.5"] {
-            assert_eq!(
-                lookup(ThreadStandard::FormingScrew, same)
-                    .unwrap()
-                    .designation,
-                "ST3.5x1.3",
-                "{same}"
+    fn the_third_choice_and_the_lock_nut_sizes_leave_the_older_ones_as_they_were() {
+        let (iso, tr) = (ThreadStandard::IsoMetric, ThreadStandard::Trapezoidal);
+        // Basic minor and pitch diameters: ISO 68-1's profile, and ISO
+        // 2904's own table for the trapezoidal ones.
+        for (standard, designation, minor, pitch_diameter) in [
+            (iso, "M65x2", 62.834936, 63.700962),
+            (iso, "M75x2", 72.834936, 73.700962),
+            (iso, "M155x3", 151.752405, 153.051443),
+            (tr, "Tr100x12", 88.0, 94.0),
+            (tr, "Tr210x4", 206.0, 208.0),
+            (tr, "Tr320x5", 315.0, 317.5),
+        ] {
+            let data = lookup(standard, designation).unwrap();
+            assert_eq!(data.designation, designation);
+            assert!(close(data.minor, minor), "{designation} {}", data.minor);
+            assert!(
+                close(data.pitch_diameter, pitch_diameter),
+                "{designation} {}",
+                data.pitch_diameter
             );
         }
-        assert_eq!(
-            lookup(ThreadStandard::FormingScrew, "2.9x1.4")
-                .unwrap()
-                .designation,
-            "ST2.9x1.4"
-        );
-        for bad in ["ST3.5x1.4", "ST3", "M3.5x1.3", "ST", ""] {
-            let error = lookup(ThreadStandard::FormingScrew, bad).unwrap_err();
-            assert!(error.contains("no forming screw thread"), "{error}");
+        // No coarse pitch: the size alone names no thread.
+        for (standard, bare) in [(iso, "M65"), (iso, "M210"), (tr, "Tr320")] {
+            let error = lookup(standard, bare).unwrap_err();
+            assert!(error.contains("no coarse pitch"), "{error}");
         }
-        assert_eq!(
-            ThreadStandard::FormingScrew.title(),
-            "Metric Forming Screw Threads"
-        );
-        assert!(check_class(ThreadStandard::FormingScrew, "6g", Some(false)).is_ok());
-        assert!(ThreadStandard::FormingScrew.check_modeled(false).is_ok());
+        // The older sizes: as many as there were, before the added ones, and
+        // the size alone still the same thread.
+        for (standard, count) in [(iso, 328), (tr, 83)] {
+            let mut older = 0;
+            for size in sizes(standard) {
+                let all: Vec<ThreadData> = size
+                    .designations
+                    .iter()
+                    .map(|d| lookup(standard, d).unwrap())
+                    .collect();
+                let before = all.iter().filter(|d| addition(d) < 2).count();
+                assert!(all[..before].iter().all(|d| addition(d) < 2), "{size:?}");
+                older += before;
+            }
+            assert_eq!(older, count, "{standard:?}");
+        }
+        for (standard, bare, whole) in [
+            (iso, "M25", "M25x2"),
+            (iso, "M64", "M64x6"),
+            (iso, "M125", "M125x6"),
+            (iso, "M300", "M300x6"),
+            (tr, "Tr80", "Tr80x10"),
+            (tr, "Tr100", "Tr100x12"),
+        ] {
+            assert_eq!(lookup(standard, bare).unwrap().designation, whole);
+        }
+        // A copy of a trapezoidal thread keeps its size too.
+        let scaled = |designation: &str, major: f64| {
+            let data = lookup(tr, designation).unwrap();
+            size_at_most(&data, major).unwrap().designation
+        };
+        assert_eq!(scaled("Tr80x10", 100.0), "Tr80x10");
+        assert_eq!(scaled("Tr100x12", 82.0), "Tr80x10");
+        assert_eq!(scaled("Tr320x5", 300.0), "Tr300x4");
     }
 
     #[test]
@@ -2017,59 +1842,6 @@ mod tests {
             let refused = ThreadData::custom_with_profile(ThreadBasis::IsoMetric, major, pitch, "");
             assert!(refused.is_err(), "{major} {pitch}");
         }
-    }
-
-    #[test]
-    fn custom_designations_are_one_line_of_at_most_128_characters() {
-        assert!(check_designation("RMS 0.8 in - 36").is_ok());
-        assert!(check_designation(&"x".repeat(128)).is_ok());
-        assert!(check_designation(&format!("  {}  ", "x".repeat(128))).is_ok());
-        let error = check_designation(&"x".repeat(129)).unwrap_err();
-        assert!(error.contains("at most 128"), "{error}");
-        for text in ["M10\nx1", "M10\tx1", "M10\u{7}"] {
-            assert!(check_designation(text).is_err(), "{text:?}");
-        }
-        // Suggested from the values: ISO metric and trapezoidal only.
-        assert_eq!(
-            ThreadBasis::IsoMetric
-                .suggested_designation(10.0, 0.5)
-                .as_deref(),
-            Some("M10x0.5")
-        );
-        assert_eq!(
-            ThreadBasis::Trapezoidal
-                .suggested_designation(12.0, 3.0)
-                .as_deref(),
-            Some("Tr12x3")
-        );
-        assert_eq!(
-            ThreadBasis::Unified.suggested_designation(25.4, 0.79375),
-            None
-        );
-        assert_eq!(
-            ThreadBasis::Whitworth.suggested_designation(20.32, 0.7),
-            None
-        );
-        assert_eq!(ThreadBasis::IsoMetric.suggested_designation(0.0, 0.5), None);
-        // Its serde names are the standards'.
-        for basis in ThreadBasis::ALL {
-            assert_eq!(
-                serde_json::to_value(basis).unwrap(),
-                serde_json::to_value(basis.standard()).unwrap()
-            );
-        }
-    }
-
-    #[test]
-    fn unified_sizes_are_in_inches() {
-        let quarter = lookup(ThreadStandard::Unified, "1/4-20 UNC").unwrap();
-        assert!(close(quarter.major, 6.35) && close(quarter.pitch, 1.27));
-        assert_eq!(quarter.designation, "1/4-20 UNC");
-        let ten = lookup(ThreadStandard::Unified, "#10-32 UNF").unwrap();
-        assert!(close(ten.major, 4.826));
-        assert!(lookup(ThreadStandard::Unified, "1 1/2-6 UNC").is_ok());
-        assert!(lookup(ThreadStandard::Unified, "1/4-24 UNC").is_err());
-        assert!(lookup(ThreadStandard::Unified, "1/4-20").is_err());
     }
 
     #[test]

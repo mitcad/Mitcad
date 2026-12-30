@@ -5,7 +5,7 @@
 # Layouts: Floating
 expect-ever '^Language: it [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Inizio Solido Superficie Mesh Lastre Assieme Costruisci Statico Modale Instabilità Termico 'Tensioni termiche' 'Non lineare' Fatica 'Prova di caduta' Vibrazione Topologia 'Resistenza stampa' tr:Aircraft Elica Pompa 'Flusso esterno' 'Stampa 3D' Laser CNC Gestisci
+expect-ribbon-labels Inizio Solido Superficie Mesh Lastre Assieme Costruisci Statico Modale Instabilità Termico 'Tensioni termiche' 'Non lineare' Fatica 'Prova di caduta' Vibrazione Topologia 'Resistenza stampa' tr:Aircraft Elica Pompa 'Flusso esterno' 'Stampa 3D' Laser tr:Saw CNC Gestisci
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error un.operazione non esiste$' 10

@@ -145,6 +145,42 @@ QString rowOfSearch(const QJsonObject& table, const QString& search) {
       any);
 }
 
+FoundRow startRowOfSearch(const QJsonObject& table, const QString& search, const QStringList& found) {
+  if (const QString one = rowOfSearch(table, search); !one.isEmpty()) {
+    return {one, {}};
+  }
+  const QJsonArray rows = table.value(QStringLiteral("rows")).toArray();
+  QList<QJsonObject> named;
+  QJsonObject standard = rows.isEmpty() ? QJsonObject() : rows.first().toObject();
+  for (const QJsonValue& value : rows) {
+    const QJsonObject row = value.toObject();
+    if (found.contains(text(row, "name"))) {
+      named << row;
+    }
+    if (text(row, "name") == text(table, "default")) {
+      standard = row;
+    }
+  }
+  if (named.isEmpty() || rows.size() < 2) {
+    return {};
+  }
+  const QStringList options = tableOptions(table);
+  if (named.size() == 1) {
+    return {text(named.first(), "name"), {}};
+  }
+  // As much as can be as the component's default: "M5" of a screw whose
+  // default is M4x20 starts at M5x20.
+  const auto alike = [&options, &standard](const QJsonObject& row) {
+    return std::count_if(options.cbegin(), options.cend(), [&](const QString& option) {
+      return rowOptionText(row, option) == rowOptionText(standard, option);
+    });
+  };
+  const auto best = std::max_element(named.cbegin(), named.cend(), [&alike](const QJsonObject& a, const QJsonObject& b) {
+    return alike(a) < alike(b);
+  });
+  return {text(*best, "name"), options.value(0)};
+}
+
 QString starredRow(const QJsonObject& table, const QList<PartStar>& stars, const QString& library,
                    const QString& component) {
   const QJsonArray rows = table.value(QStringLiteral("rows")).toArray();

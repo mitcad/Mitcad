@@ -112,6 +112,7 @@ const Kind kKinds[] = {
     {"cam_setups", R"({"machines":[{"id":"m"}],"setups":[{"id":1}]})", R"({"machines":[{"id":"m"}],"setups":[]})"},
     {"cam_setups", R"({"machines":[{"id":"m"}],"setups":[{"id":1}]})", R"({"machines":[],"setups":[{"id":1}]})"},
     {"build_mounts", R"({"mounts":[{"component":"C1"}]})", R"({"mounts":[]})"},
+    {"build_piping_cells", R"({"cells":[{"occurrence":"O1"}]})", R"({"cells":[]})"},
     {"simulation_studies", R"([{"name":"Load"}])", R"([{"name":"Heat"}])"},
     {"simulation_check", R"({"notes":[],"problems":["No load"]})", R"({"notes":[],"problems":[]})"},
     {"display_states", R"([{"name":"Review","origin":true}])", R"([{"name":"Front","origin":true}])"},

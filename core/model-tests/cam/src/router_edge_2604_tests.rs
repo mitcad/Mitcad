@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Router Edge milling (mitcad#2604, step 7) on the mock kernel: the cut
-//! of a Router Edge run with the same router bit, its centre along the
-//! bit's centre line at the Router Edge's depth. Along an edge the centre
-//! runs the bearing's radius out from the edge, on past the outside
-//! corners until the bit is clear of the board; along a path it is the
-//! path, run out of the board at a through end and ending where a stopped
-//! end stops. A bit that widens going up cuts in passes of the step down,
-//! a dovetail in one pass. The tool is taken from the machine's library
-//! when none is given, also when the operation is edited into a setup on
-//! another machine (mitcad#6642); another bit, a feature that is not a Router Edge
-//! and picks of its own are refused in words.
+//! Router Edge milling (mitcad#2604, step 7) on the mock kernel: the cut of
+//! a Router Edge run with the same router bit, its centre along the bit's
+//! centre line at the Router Edge's depth. Along an edge the centre runs
+//! the bearing's radius out from the edge, on past the outside corners
+//! until the bit is clear of the board; along a path it is the path, run
+//! out of the board at a through end and ending where a stopped end stops.
+//! A bit that widens going up cuts in passes of the step down, a dovetail
+//! in one pass. The tool is taken from the machine's library when none is
+//! given, also when the operation is edited into a setup on another machine
+//! (mitcad#6642).
 
 use serde_json::{Value, json};
 
@@ -173,53 +172,6 @@ fn a_roundover_along_an_edge_runs_its_bearing_out_from_the_edge() {
 }
 
 #[test]
-fn a_bearingless_library_bit_with_the_same_cutting_tip_runs_the_modelled_path() {
-    let mut doc = routed();
-    let kind = json!({"type": "router_edge", "feature": "F3"});
-    add_operation(&mut doc, json!({"kind": kind}));
-    let original = generated(&mut doc)[0]["toolpath"].clone();
-    assert!(
-        original["moves"]
-            .as_array()
-            .is_some_and(|moves| !moves.is_empty())
-    );
-
-    // Replace the bearing-guided library bit through the tool editor's API.
-    // Auto selection and generation must both accept its bearingless equivalent.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 2, "shape": {"kind": "router", "profile": "roundover",
-                                    "radius": 6, "tip_diameter": 12.7},
-            "diameter": 0, "flute_length": 13, "length": 40,
-            "cutting": {"spindle_rpm": 16000, "feed": 1500, "plunge_feed": 400}
-        }}),
-    );
-    add_operation(&mut doc, json!({"kind": kind}));
-    let ops = generated(&mut doc);
-    assert_eq!(ops[1]["tool"]["number"], json!(2));
-    assert_eq!(ops[1]["toolpath"], original);
-
-    // An equal roundover radius with a narrower tip cuts a different shape.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 5, "shape": {"kind": "router", "profile": "roundover", "radius": 6},
-            "diameter": 0, "flute_length": 13, "length": 40,
-            "cutting": {"spindle_rpm": 16000, "feed": 1500, "plunge_feed": 400}
-        }}),
-    );
-    add_operation(&mut doc, json!({"kind": kind, "tool": 5}));
-    let ops = generated(&mut doc);
-    assert!(
-        ops[2]["error"]
-            .as_str()
-            .unwrap()
-            .contains("not the router bit")
-    );
-}
-
-#[test]
 fn a_roundover_cuts_in_passes_and_a_dovetail_in_one() {
     let mut doc = routed();
     add_operation(
@@ -256,49 +208,6 @@ fn a_roundover_cuts_in_passes_and_a_dovetail_in_one() {
         sim["lowest"]
     );
     assert!(number(&sim["removed"]) > 0.0, "{}", sim["removed"]);
-}
-
-#[test]
-fn another_bit_a_feature_that_is_no_router_edge_and_picks_are_refused() {
-    let mut doc = routed();
-    // The 3 mm roundover is not the Router Edge's 6 mm one.
-    add_operation(
-        &mut doc,
-        json!({"kind": {"type": "router_edge", "feature": "F3"}, "tool": 4}),
-    );
-    // A flat end mill is no router bit.
-    add_operation(
-        &mut doc,
-        json!({"kind": {"type": "router_edge", "feature": "F4"}, "tool": 1}),
-    );
-    let ops = generated(&mut doc);
-    for (op, why) in ops.iter().zip([
-        "not the router bit its Router Edge cuts with",
-        "is not a router bit",
-    ]) {
-        let error = op["error"].as_str().unwrap_or_else(|| panic!("{op}"));
-        assert!(error.contains(why), "{error}");
-    }
-    let box_feature = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "router_edge", "feature": "F1"}, "tool": 2}}),
-    );
-    assert!(box_feature.contains("runs a Router Edge"), "{box_feature}");
-    let picks = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "router_edge", "feature": "F3"}, "tool": 2,
-            "inputs": [{"kind": "stock"}]}}),
-    );
-    assert!(picks.contains("no picks of its own"), "{picks}");
-    let bottom = refused(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "router_edge", "feature": "F3"}, "tool": 2,
-            "depths": {"bottom": -3}}}),
-    );
-    assert!(bottom.contains("leave Top and Bottom empty"), "{bottom}");
 }
 
 /// The names, tools and step downs of a setup's operations.

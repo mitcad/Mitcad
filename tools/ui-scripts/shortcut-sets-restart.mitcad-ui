@@ -39,6 +39,8 @@ expect-dialog-fits
 expect-texts-whole
 expect-widget-whole shortcutSetChooser
 expect-widget-whole shortcutSetSaveAs
+expect-widget-whole shortcutRememberExpanded
+expect-widget-property shortcutRememberExpanded checked true
 look-picture shortcut-sets-docked dialog
 focus-widget shortcutSetChooser
 type t

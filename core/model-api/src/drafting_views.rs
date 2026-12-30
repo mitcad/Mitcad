@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Named views of 2D drafting (mitcad#5226; `reference/drafting.md` "2D drafting:
-//! named views"): `drafting_named_view` saves a window of the model space
+//! Named views of 2D drafting (mitcad#5226; `reference/drafting.md` "Drafting named
+//! views"): `drafting_named_view` saves a window of the model space
 //! or of a sheet's paper space under a name (by its middle and height, or
 //! by two corners), renames a view, sets its category, description and
 //! layer state, or deletes it, each one undo step; the query

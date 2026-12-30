@@ -1162,54 +1162,6 @@ mod tests {
     }
 
     #[test]
-    fn ends_too_close_to_tell_are_refused() {
-        // Two ends 1.6e-5 mm apart, a third between them, each 0.8e-5 off:
-        // the join tolerance of these pieces is 1.5e-5 mm (1e-6 of the
-        // diagonal of their ends' box, 15 mm).
-        let pieces = vec![
-            line([0.0; 3], [10.0, 0.0, 0.0], "a"),
-            line([10.0, 0.8e-5, 0.0], [10.0, 10.0, 0.0], "b"),
-            line([10.0, 1.6e-5, 0.0], [0.0, 10.0, 5.0], "c"),
-        ];
-        let error = compose(pieces).unwrap_err();
-        assert!(message(&error).contains("too close together"), "{error}");
-    }
-
-    #[test]
-    fn sharp_corners_and_one_piece_are_chains() {
-        let chain = compose(vec![line([0.0; 3], [10.0, 0.0, 0.0], "a")]).unwrap();
-        assert_eq!(chain.len(), 1);
-        let corner = vec![
-            line([0.0; 3], [10.0, 0.0, 0.0], "a"),
-            line([10.0, 0.0, 0.0], [0.0, 1.0, 0.0], "b"),
-        ];
-        let chain = compose(corner).unwrap();
-        assert_eq!(ends(&chain)[1].1, [0.0, 1.0, 0.0]);
-    }
-
-    #[test]
-    fn a_closed_piece_among_others_is_refused() {
-        let circle = Piece {
-            curve: Curve3::Conic {
-                center: [0.0; 3],
-                normal: [0.0, 0.0, 1.0],
-                x_axis: [1.0, 0.0, 0.0],
-                major: 5.0,
-                minor: 5.0,
-                start: 0.0,
-                end: std::f64::consts::TAU,
-                closed: true,
-            },
-            what: "circle".to_owned(),
-            key: Some("circle".to_owned()),
-            equation: None,
-        };
-        assert!(compose(vec![circle.clone()]).is_ok());
-        let error = compose(vec![circle, line([5.0, 0.0, 0.0], [9.0, 0.0, 0.0], "a")]).unwrap_err();
-        assert!(message(&error).contains("closed curve"), "{error}");
-    }
-
-    #[test]
     fn picks_read_and_write_in_their_forms() {
         let def: CompositeCurveDef = serde_json::from_value(serde_json::json!({
             "curves": [

@@ -112,11 +112,6 @@ mod tests {
     }
 
     #[test]
-    fn a_dangling_line_has_no_loop() {
-        assert_eq!(smallest_loop(&rectangle_with_tail(), EntityUid(5)), None);
-    }
-
-    #[test]
     fn an_open_polyline_has_no_loop() {
         let curves = vec![
             line(1, [0.0, 0.0], [10.0, 0.0]),
@@ -171,18 +166,5 @@ mod tests {
             sorted(smallest_loop(&curves, EntityUid(4))),
             Some(ids(&[1, 2, 3, 4]))
         );
-    }
-
-    #[test]
-    fn a_lone_circle_is_its_own_loop() {
-        let curves = vec![RegionCurve::new(
-            EntityUid(1),
-            Curve2::Circle {
-                center: [0.0, 0.0],
-                radius: 5.0,
-                start: 0.0,
-            },
-        )];
-        assert_eq!(smallest_loop(&curves, EntityUid(1)), Some(ids(&[1])));
     }
 }

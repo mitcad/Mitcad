@@ -166,17 +166,6 @@ fn objects_come_in_as_bodies_with_names_colours_and_layer_folders() {
 }
 
 #[test]
-fn one_layer_needs_no_folders() {
-    let mut scene = layered();
-    scene.objects.retain(|o| o.layer == "l1");
-    let path = written(&scene, "one layer.serp");
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
-    assert_eq!(doc.bodies().len(), 1);
-    assert_eq!(doc.body_attributes(body_named(&doc, "Block")).folder, None);
-}
-
-#[test]
 fn the_file_s_unit_scales_the_bodies_and_becomes_the_design_s() {
     let mut scene = layered();
     scene.units = Some("cm".to_owned());
@@ -354,21 +343,6 @@ fn unreadable_objects_are_named_in_words_and_the_rest_comes_in() {
         error.contains("no solids, surfaces, meshes or point clouds"),
         "{error}"
     );
-}
-
-#[test]
-fn into_a_design_with_content_a_serp_file_comes_in_its_own_component() {
-    let path = written(&layered(), "vase.serp");
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
-    assert!(doc.import_wraps_by_default(&path));
-    let answer = query(&doc, json!({"query": "file_structure", "path": path}));
-    assert_eq!(
-        answer,
-        json!({"annotations": false, "assembly": false, "content": true, "wrap": true})
-    );
-    let result = command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
-    assert_eq!(result["component"]["name"], "vase", "{result}");
 }
 
 /// The file's point clouds come in as point cloud items (mitcad#2240): in

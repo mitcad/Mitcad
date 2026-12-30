@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# Saw plans (app/command-notes/saw-plan.md) on saw-plan.json (a side
+# 1996 x 605 and a shelf 405 x 605, 12 thick, and a square bar):
+#   1. Convert Solids to Sheet Parts…: the two plates checked, the bar no
+#      plate; converted in one step.
+#   2. Saw Plan…: both parts from a 1220 x 2215 sheet with a kerf of 4: one
+#      sheet; the plan opens.
+#   3. A changed parameter: the panel says so, Compute Again lays it out
+#      again.
+#   4. Find Savings…: the sheets each depth takes.
+#   5. The pages as a PDF.
+# Run by tools/ui-saw-plan-test.sh (Linux), tools/ui-windows-saw-plan-test.ps1
+# and tools/ui-macos-saw-plan-test.sh, which give MITCAD_TEST_WORK.
+expect-ever 'View area'
+wait-idle
+
+# 1. The plates.
+mark
+command make.convert_sheet_parts
+focus-dialog '^Convert Solids to Sheet Parts$'
+expect-log '^Convert Solids lists 3 solid\(s\): 2 convertible, 2 checked$'
+expect-widget-property convertSolidsThinnest value 1
+expect-widget-property convertSolidsOk enabled true
+screenshot-dialog '${MITCAD_TEST_WORK}/1-convert.png'
+mark
+button '.*' convertSolidsOk
+wait-log '^Converted solids to sheet parts: 2, 0 failed$' 60
+expect-dialog-gone '^Convert Solids to Sheet Parts$'
+focus-main
+wait-idle
+
+# 2. The plan.
+mark
+command make.saw_plan
+focus-dialog '^Saw Plan$'
+expect-log '^Saw plan dialog lists 2 part\(s\), 0 plate\(s\) to convert$'
+expect-widget-property sawPlanKerf value 4
+focus-widget sawPlanStockLength1
+key Ctrl+a
+type '2215'
+key Tab
+expect-widget-property sawPlanStockWidth1 value 1220
+expect-widget-property sawPlanStockLength1 value 2215
+expect-widget-property sawPlanOk enabled true
+screenshot-dialog '${MITCAD_TEST_WORK}/2-plan.png'
+mark
+button '.*' sawPlanOk
+wait-log '^Saw plan .*: 1 sheet\(s\), [0-9]+ warning\(s\)$' 60
+expect-dialog-gone '^Saw Plan$'
+focus-main
+wait-idle
+expect-widget-property sawPlanSheets text '1 sheet, the fewest possible'
+screenshot '${MITCAD_TEST_WORK}/3-page.png'
+
+# 3. Out of date, and computed again.
+mark
+model-command '{"cmd":"set_parameter","name":"depth","value":600}'
+wait-idle
+expect-widget-property sawPlanOutOfDate visible true
+screenshot '${MITCAD_TEST_WORK}/4-out-of-date.png'
+mark
+command cut_sheet.saw_compute
+wait-log '^Saw plan .*: 1 sheet\(s\), [0-9]+ warning\(s\)$' 60
+wait-idle
+
+# 4. Savings: beside a side 811 wide and a kerf the shelf's 405 just fits.
+mark
+command cut_sheet.saw_savings
+focus-dialog '^Find Savings$'
+focus-widget sawSavingsFrom
+key Ctrl+a
+type '810'
+key Tab
+focus-widget sawSavingsTo
+key Ctrl+a
+type '812'
+key Tab
+mark
+button '.*' sawSavingsSearch
+wait-log '^Saw plan savings: 810: 1, 811: 1, 812: 2$' 60
+screenshot-dialog '${MITCAD_TEST_WORK}/5-savings.png'
+key Escape
+expect-dialog-gone '^Find Savings$'
+focus-main
+wait-idle
+
+# 5. The PDF.
+mark
+command drawing.export_pdf
+focus-dialog '^Export'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/saw-plan.pdf"
+key Return
+expect-file "${MITCAD_TEST_WORK}/saw-plan.pdf"
+focus-main
+wait-idle

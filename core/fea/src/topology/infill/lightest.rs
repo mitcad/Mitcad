@@ -49,8 +49,8 @@
 //!   voxels' limits by what the zones had before that.
 
 use super::{
-    InfillField, InfillProgress, InfillResults, InfillSettings, InfillTrial, InfillZone, OUTSIDE,
-    Part, Prepared, PrintToCheck, SHELL, Shell, TrialOutcome, UniformInfill, no_interior,
+    InfillProgress, InfillResults, InfillSettings, InfillTrial, InfillZone, OUTSIDE, Part,
+    Prepared, PrintToCheck, SHELL, Shell, TrialOutcome, UniformInfill, ZonePlaces, no_interior,
     smallest_piece, surfaces_of, triangles_of,
 };
 use crate::control::{Control, Stage};
@@ -350,6 +350,9 @@ struct Count<'a, 'b, T> {
     ratios: Vec<f64>,
     /// The mean infill of the last print kept of a round.
     printed: f64,
+    /// The voxels' levels of the last print with zones that was analysed, and
+    /// where its zones are ([`Count::as_printed`]).
+    places: Option<(Vec<u8>, ZonePlaces)>,
     /// The whole part's mass per design iteration, g.
     history: Vec<f64>,
 }
@@ -430,6 +433,7 @@ impl<'a, 'b, T> Count<'a, 'b, T> {
             uses: vec![0.0; count],
             ratios: vec![1.0; count],
             printed: 0.0,
+            places: None,
             history: Vec::new(),
             shell,
             cells,
@@ -742,25 +746,33 @@ impl<'a, 'b, T> Count<'a, 'b, T> {
         })
     }
 
-    /// Analyses a print as it is printed: with its zones' surfaces.
+    /// Analyses a print as it is printed: with its zones' surfaces. The zones
+    /// of the print before, only denser or less dense, are where they were
+    /// (mitcad#7781).
     fn as_printed(&mut self, print: &mut Print<T>) -> Result<Found, FeaError> {
         let zones = &print.zones;
-        let grid = &self.part().grid;
-        let field = match zones.first() {
-            Some(lowest) if zones.len() > 1 => {
-                let surfaces: Vec<_> = surfaces_of(grid, &print.level, zones.len())
-                    .iter()
-                    .zip(zones)
-                    .skip(1)
-                    .map(|(surface, zone)| (zone.density, triangles_of(surface)))
-                    .collect();
-                Some(InfillField::of_zones(
-                    self.shared.mesh,
-                    &surfaces,
-                    lowest.density,
-                )?)
-            }
-            _ => None,
+        let field = if zones.len() > 1 {
+            let kept = self.places.take().filter(|(of, _)| *of == print.level);
+            let (level, places) = match kept {
+                Some(kept) => kept,
+                None => {
+                    // The lowest zone is the whole part: what no other holds.
+                    let surfaces: Vec<_> =
+                        surfaces_of(&self.part().grid, &print.level, zones.len())
+                            .iter()
+                            .skip(1)
+                            .map(triangles_of)
+                            .collect();
+                    let places = ZonePlaces::new(self.shared.mesh, surfaces.iter())?;
+                    (print.level.clone(), places)
+                }
+            };
+            let densities: Vec<f64> = zones.iter().map(|zone| zone.density).collect();
+            let field = places.field(&densities);
+            self.places = Some((level, places));
+            Some(field)
+        } else {
+            None
         };
         self.shared.control.check()?;
         let mut layout = self.layout.clone();

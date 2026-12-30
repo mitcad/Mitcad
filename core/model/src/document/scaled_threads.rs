@@ -5,7 +5,7 @@
 //! bolts of a simulation.
 
 use super::Document;
-use crate::body_history::{BodyHistory, BodySteps, BodyStretch, WallsBefore};
+use crate::body_history::{BodyHistory, BodySteps, BodyStretch};
 use crate::datum::Vec3;
 use crate::features::FeatureDef;
 use crate::ids::{BodyUid, FeatureUid};
@@ -53,14 +53,6 @@ impl<K: Kernel> Document<K> {
     pub(super) fn bodies_joined_to(&self, by: FeatureUid, body: BodyUid) -> Vec<BodyUid> {
         let steps = self.body_steps();
         self.body_history(&steps).bodies_joined_to(by, body)
-    }
-
-    /// The bodies now with the wall `face` that the feature `by` threaded on
-    /// `body`, because that one was joined to them since (mitcad#7252).
-    pub fn wall_joined_to(&self, by: FeatureUid, body: BodyUid, face: &FaceName) -> Vec<BodyUid> {
-        let steps = self.body_steps();
-        self.body_history(&steps)
-            .wall_joined_to(by, body, face, &WallsBefore::default())
     }
 
     /// The direction of the axis of `face` as the feature `by` made it, or

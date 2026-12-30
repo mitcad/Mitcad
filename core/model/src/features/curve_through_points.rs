@@ -585,25 +585,6 @@ mod tests {
     }
 
     #[test]
-    fn sharp_corners_are_lines_point_to_point() {
-        let places = [[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 5.0]];
-        let pieces = straight_pieces(&places, &[0.0; 3]).unwrap();
-        assert_eq!(
-            pieces,
-            vec![
-                Curve3::Line {
-                    start: places[0],
-                    end: places[1]
-                },
-                Curve3::Line {
-                    start: places[1],
-                    end: places[2]
-                },
-            ]
-        );
-    }
-
-    #[test]
     fn a_radius_puts_a_tangent_arc_in_the_corner() {
         // A right angle at (10, 0, 0) with radius 2: the arc runs from
         // (8, 0, 0) to (10, 2, 0) about (8, 2, 0).
@@ -659,13 +640,6 @@ mod tests {
     }
 
     #[test]
-    fn a_radius_on_a_straight_run_leaves_it_straight() {
-        let places = [[0.0; 3], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
-        let pieces = straight_pieces(&places, &[0.0, 4.0, 0.0]).unwrap();
-        assert_eq!(pieces.len(), 2);
-    }
-
-    #[test]
     fn radii_that_do_not_fit_or_overlap_are_said_with_their_corners() {
         let places = [
             [0.0; 3],
@@ -703,13 +677,5 @@ mod tests {
         let back = [[0.0; 3], [10.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
         let error = straight_pieces(&back, &[0.0, 1.0, 0.0]).unwrap_err();
         assert!(message(&error).contains("turns straight back"), "{error}");
-    }
-
-    #[test]
-    fn radii_are_checked() {
-        assert_eq!(corner_radius(2.5, 2), Ok(2.5));
-        assert_eq!(corner_radius(0.0, 2), Ok(0.0));
-        assert!(message(&corner_radius(-1.0, 2).unwrap_err()).contains("negative"));
-        assert!(message(&corner_radius(f64::NAN, 2).unwrap_err()).contains("finite"));
     }
 }

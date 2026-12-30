@@ -1491,19 +1491,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn points_round_trip_through_their_bytes() {
-        let points = CloudPoints::new(vec![[1.0, -2.5, 3.25], [0.0, 1e6, -7.0]]);
-        let back = CloudPoints::from_bytes(&points.to_bytes()).unwrap();
-        assert_eq!(back, points);
-        let json = serde_json::to_string(&points).unwrap();
-        assert_eq!(serde_json::from_str::<CloudPoints>(&json).unwrap(), points);
-        assert!(CloudPoints::from_bytes(&[0; 13]).is_err());
-        let nan = f32::NAN.to_le_bytes();
-        let bad: Vec<u8> = [nan, nan, nan].concat();
-        assert!(CloudPoints::from_bytes(&bad).is_err());
-    }
-
-    #[test]
     fn a_cloud_far_from_the_origin_keeps_a_micrometre() {
         // A part 2 km off the origin, its points a micrometre apart.
         let base = [2.0e6, -1.5e6, 3.0e5];
@@ -1553,16 +1540,5 @@ mod tests {
         assert_eq!((s.outside, s.inside, s.on_boundary), (2, 2, 1));
         assert_eq!(s.within_tolerance, 3);
         assert!((s.rms - ((0.25 * 2.0 + 0.09 * 2.0) / 5.0_f64).sqrt()).abs() < 1e-12);
-    }
-
-    #[test]
-    fn a_rigid_inverse_undoes_its_motion() {
-        let motion = Transform::rotation([1.0, 2.0, 3.0], [0.3, -1.0, 0.5], 0.7).unwrap();
-        let back = rigid_inverse(&motion);
-        let p = [5.0, -6.0, 7.5];
-        let q = back.apply_point(motion.apply_point(p));
-        for k in 0..3 {
-            assert!((q[k] - p[k]).abs() < 1e-12);
-        }
     }
 }

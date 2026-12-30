@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Interference's display and its rows (mitcad#5423), the third shared input
 # script of tools/ui-interference-check-test.sh (Linux),
-# tools/ui-windows-interference-check-test.ps1 (Windows) and
-# tools/ui-macos-interference-check-test.sh (macOS), on
-# interference-display.json saved as interference-display.mitcad in the work
-# folder: Body2 lies wholly inside the plate Body1 (400 mm3), Body3 and
-# Body4 share 2000 mm3, Body5 is apart. Started in the Floating layout (the
-# default). interference-display-restart.mitcad-ui goes on in the next
-# start. ASCII only: the Windows runner copies it as ASCII (a row's name
-# "Body1 x Body2" has a multiplication sign, matched by a dot here).
+# on interference-display.json saved as interference-display.mitcad in the work
+# folder: Body2 lies wholly inside the plate Body1 (400 mm3), Body3 and Body4
+# share 2000 mm3, Body5 is apart. Started in the Floating layout (the default).
+# interference-display-restart.mitcad-ui goes on in the next start. ASCII only:
+# the Windows runner copies it as ASCII (a row's name "Body1 x Body2" has a
+# multiplication sign, matched by a dot here).
 #   1. Seen from the top the plate hides Body2. Inspect > Interference of
 #      every body draws the overlaps over the bodies, a fifth see-through:
 #      the overlap inside the plate is seen in the Interference role's red,

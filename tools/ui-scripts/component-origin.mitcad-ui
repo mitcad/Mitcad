@@ -17,9 +17,6 @@
 #      sketch on XZ at the design's origin.
 #   4. Still in Root, A:1's own Origin folder in the Browser: its XZ row
 #      gives a sketch on A's XZ (linked into Root), where A:1 places it.
-# Run by tools/ui-component-origin-test.sh (Linux, Floating and Docked),
-# tools/ui-macos-component-origin-test.sh (macOS) and
-# tools/ui-windows-component-origin-test.ps1 (Windows).
 wait-idle
 command view.iso
 command view.fit

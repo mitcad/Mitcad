@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""A design worked on through `mitcad-cli mcp`, for the wing tests that need
-many refusals or a whole session of an agent (mitcad#7196).
+"""A design worked on through `mitcad-cli mcp`, for the tests that need many
+refusals or a whole session of an agent (mitcad#7196, mitcad#7909).
 
 `Session` speaks MCP over the program's stdin and stdout, `Design` is one
 document open in it. `Findings` collects what is wrong, so that one run tells
@@ -76,15 +76,19 @@ class Session:
     def request(self, method, params):
         self.next_id += 1
         self._send({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params})
+        return self.answer(self.next_id, f"{method} {json.dumps(params)[:400]}")
+
+    def answer(self, request, words=""):
+        """The next answer, which is the one to this request."""
         try:
             line = self.messages.get(timeout=TIMEOUT)
         except queue.Empty:
-            fail(f"{method} timed out: {json.dumps(params)[:400]}")
+            fail(f"request {request} timed out: {words}")
         if not line:
-            fail(f"mitcad-cli mcp ended at {method}: {json.dumps(params)[:400]}")
+            fail(f"mitcad-cli mcp ended at request {request}: {words}")
         response = json.loads(line)
-        if response.get("id") != self.next_id or "error" in response:
-            fail(f"{method}: {response}")
+        if response.get("id") != request or "error" in response:
+            fail(f"request {request}: {words}: {response}")
         return response["result"]
 
     def call(self, name, arguments):
@@ -111,6 +115,9 @@ class Design:
         self.document = document or session.tool("document_create", {})["document"]
 
     def query(self, request):
+        # Every face and edge, not the first ones (mitcad#7465).
+        if request.get("query") in ("faces", "edges"):
+            request = {"most": 100000, **request}
         return self.session.tool("model_query", {"document": self.document,
                                                  "query": request})["result"]
 

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Copies of features that refer to other components (mitcad#6459), with
-//! the mock kernel. In an assembly whose parts are copied with it, a weld,
-//! a hub's spline mated with the shaft's, a reference of another part's
-//! faces and a 3D sketch (an attachment, a reference curve, a point on a
-//! face, a relation with a face's plane; one converted from a planar
-//! sketch with the plane and the projection it keeps) refer to the copied
-//! parts at the copied occurrences: each copied definition is the original
-//! one with every feature and occurrence renamed to its copy, and it
-//! builds. Copied without the part it refers to, a feature keeps the
-//! original's geometry where it was picked.
+//! Copies of features that refer to other components (mitcad#6459), with the
+//! mock kernel. In an assembly whose parts are copied with it, a hub's spline
+//! mated with the shaft's, a reference of another part's faces and a 3D sketch
+//! (an attachment, a reference curve, a point on a face, a relation with a
+//! face's plane; one converted from a planar sketch with the plane and the
+//! projection it keeps) refer to the copied parts at the copied occurrences:
+//! each copied definition is the original one with every feature and
+//! occurrence renamed to its copy, and it builds. Copied without the part it
+//! refers to, a feature keeps the original's geometry where it was picked.
 
 use std::collections::BTreeMap;
 

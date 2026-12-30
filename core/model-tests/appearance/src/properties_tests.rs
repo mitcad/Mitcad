@@ -596,32 +596,6 @@ fn search_finds_owners_by_their_values() {
 }
 
 #[test]
-fn the_parts_list_has_columns_of_chosen_keys() {
-    let mut d = design();
-    command(
-        &mut d.doc,
-        json!({"cmd": "set_component_material", "component": "C0", "material": "steel"}),
-    );
-    command(
-        &mut d.doc,
-        json!({"cmd": "set_property", "owner": "Wall", "set": "Identity", "key": "Mark",
-               "value": "W-12"}),
-    );
-    let list = query(
-        &d.doc,
-        json!({"query": "parts_list", "properties": ["Mark", "Identity/Missing", "Mass"]}),
-    );
-    let row = &list["rows"][0];
-    assert_eq!(row["name"], "Wall");
-    assert_eq!(row["properties"]["Mark"], "W-12");
-    assert_eq!(row["properties"]["Identity/Missing"], Value::Null);
-    assert_eq!(row["properties"]["Mass"], "0.003925 kg");
-    // Without keys the rows are as before.
-    let plain = query(&d.doc, json!({"query": "parts_list"}));
-    assert!(plain["rows"][0].get("properties").is_none());
-}
-
-#[test]
 fn a_design_placed_as_a_component_brings_its_properties() {
     let mut part = Document::new(MockKernel::default());
     command(

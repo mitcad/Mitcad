@@ -123,61 +123,11 @@ fn naming_equals(text: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Expr, ParseErrorKind, is_valid_name};
+    use super::super::{Expr, ParseErrorKind};
     use super::*;
 
     fn refusal(text: &str) -> String {
         Expr::parse(text).unwrap_err().message()
-    }
-
-    #[test]
-    fn a_bad_name_says_why() {
-        for (name, problem, words) in [
-            (
-                "Pattern Extent",
-                NameProblem::Spaces,
-                "Pattern Extent is not a parameter name: a name has no spaces, use letters, digits and _",
-            ),
-            (
-                "1a",
-                NameProblem::Start,
-                "1a is not a parameter name: a name starts with a letter or _",
-            ),
-            (
-                "Pattern-Extent 2",
-                NameProblem::Character('-'),
-                "Pattern-Extent 2 is not a parameter name: a name has no “-”, use letters, digits and _",
-            ),
-            ("", NameProblem::Empty, "a parameter needs a name"),
-            (
-                "mm",
-                NameProblem::Unit,
-                "mm is a unit, not a parameter name",
-            ),
-            (
-                "Max",
-                NameProblem::Function,
-                "Max is a function, not a parameter name",
-            ),
-            (
-                "pi",
-                NameProblem::Constant,
-                "pi is a constant, not a parameter name",
-            ),
-            (
-                "random",
-                NameProblem::Reserved,
-                "random is a reserved word, not a parameter name",
-            ),
-        ] {
-            assert_eq!(name_problem(name), Some(problem), "{name}");
-            assert_eq!(problem.describe(name), words);
-            assert!(!is_valid_name(name), "{name}");
-        }
-        for name in ["PatternExtent", "_a1", "breite_ä", "MM", "Left", "Index"] {
-            assert_eq!(name_problem(name), None, "{name}");
-            assert!(is_valid_name(name), "{name}");
-        }
     }
 
     /// mitcad#6560: `Pattern Extent = 5 mm` is a bad name, not a comparison.

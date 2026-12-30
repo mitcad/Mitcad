@@ -217,7 +217,7 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
                              .withTooltip(tr("°C in a metric design, °F in an inch design")));
   } else if (type == QStringLiteral("convection")) {
     def.inputs.push_back(valueInput(QStringLiteral("coefficient"), tr("Coefficient (W/(m²·K))"),
-                                    ValueKind::Unitless, QStringLiteral("25"))
+                                    ValueKind::Unitless, QStringLiteral("5"))
                              .withLabel(unitLabel(tr("Coefficient"), &simulate::Units::convection))
                              .withDefaultInUnit(simulate::startsIn(&simulate::Units::convection))
                              .withKept(kept(&simulate::Units::convection))
@@ -341,7 +341,7 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
     } else if (type == QStringLiteral("temperature")) {
       item.insert(QStringLiteral("temperature"), thermalValue(QStringLiteral("temperature"), 20.0));
     } else if (type == QStringLiteral("convection")) {
-      item.insert(QStringLiteral("coefficient"), thermalValue(QStringLiteral("coefficient"), 25.0));
+      item.insert(QStringLiteral("coefficient"), thermalValue(QStringLiteral("coefficient"), 5.0));
       item.insert(QStringLiteral("ambient"), thermalValue(QStringLiteral("ambient"), 20.0));
     } else if (type == QStringLiteral("heat_flux")) {
       item.insert(QStringLiteral("flux"), thermalValue(QStringLiteral("flux"), 0.0));

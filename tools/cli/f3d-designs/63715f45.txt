@@ -80,5 +80,5 @@
 face difference: 2
 parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15
 volume tolerance: 1e-4
-check time: 31
+check time: 17
 file size: 150574

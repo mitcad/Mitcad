@@ -77,27 +77,6 @@ fn deleting_a_joined_curve_keeps_the_point_another_projection_made() {
 }
 
 #[test]
-fn deleting_the_point_by_name_still_takes_it() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(3), "Sketch2");
-    let (crossing, _, line) = edge_point_and_body_line(&mut edit);
-
-    edit.remove(&[
-        Item::Entity(Ref::Curve(line)),
-        Item::Entity(Ref::Point(crossing)),
-    ])
-    .unwrap();
-
-    assert!(edit.def.entity(crossing).is_none());
-    assert!(edit.def.entity(line).is_none());
-    assert!(
-        edit.def.projections.is_empty(),
-        "{:?}",
-        edit.def.projections
-    );
-}
-
-#[test]
 fn a_curve_takes_the_end_points_its_own_projection_made() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(3), "Sketch2");

@@ -36,9 +36,7 @@
 # section of their own; while it is open, "Editing block Slot" stays over
 # the view when a tool starts and ends, and Finish Sketch's group on the
 # toolbar has Finish Block and Cancel Block, which end the edit here.
-# Run by tools/ui-sketch-blocks-test.sh (Linux),
-# tools/ui-windows-sketch-blocks-test.ps1 (Windows) and
-# tools/ui-macos-sketch-blocks-test.sh (macOS).
+# Run by tools/ui-sketch-blocks-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark

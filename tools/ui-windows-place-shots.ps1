@@ -10,8 +10,8 @@
 # composed in, without the native title bar. Every shot follows an
 # expect-log that proves what it shows is there, so a missing step fails
 # loudly instead of giving an empty picture. The flows, picks and log lines
-# are those of tools/ui-windows-place-test.ps1, ui-windows-drives-test.ps1
-# and ui-windows-pulley-test.ps1; the view's picks are clicked where the app
+# are those of the Linux tests of Place On, the gears and
+# the pulleys; the view's picks are clicked where the app
 # logs them (MITCAD_LOG_PICKS: "Pick edge F1.b0/E{...} at x,y").
 #
 # mitcad-cli makes the data first:
@@ -198,6 +198,8 @@ function Invoke-Mitcad([string]$Name, [string]$Dir, [string[]]$Arguments, [hasht
   # Folders of the run's own, not the user's.
   $info.EnvironmentVariables['MITCAD_AUTOSAVE_DIR'] = Join-Path $Dir 'autosave'
   $info.EnvironmentVariables['MITCAD_CRASH_DIR'] = Join-Path $Dir 'crashes'
+  $info.EnvironmentVariables['MITCAD_DEBUG_LOG_DIR'] = Join-Path $Dir 'session-logs'
+  $info.EnvironmentVariables['MITCAD_LIBRARIES_DIR'] = Join-Path $Dir 'libraries'
   $info.EnvironmentVariables['MITCAD_THUMBNAIL_DIR'] = Join-Path $Dir 'thumbnails'
   $info.EnvironmentVariables['MITCAD_RESULT_STORE'] = 'off'
   $info.EnvironmentVariables['MITCAD_NO_UPDATE_CHECK'] = '1'

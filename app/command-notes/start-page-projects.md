@@ -30,7 +30,8 @@ and drags are as they were.
   stays and the message says so. A pin on the Start page follows.
 - **A folder of the Start page** (a folder button, a tree row) has
   **Rename…** and **Delete** after New Folder…; the project's top row has
-  New Folder… only. Rename… asks the name as New Folder… does
+  neither. In Tree **Add Files…** follows New Folder…
+  ([start-page-files.md](start-page-files.md)). Rename… asks the name as New Folder… does
   (`askFolderName`, a refused name asked again) and runs the panel's `move`.
   Delete is `deleteInProject`, the panel's question and version, with the
   page's own row of the project for the count (the panel lists open projects
@@ -69,7 +70,5 @@ and drags are as they were.
   projects, a linked design brought along, the open design closed), the
   menus in `tools/ui-start-page-test.sh` and `tools/ui-projects-test.sh`,
   Rename… off and on and Move Project to MitCad Cloud… off, with their
-  tooltips, in `tools/ui-start-page-project-menu-test.sh`
-  (`tools/ui-scripts/start-page-project-menu.mitcad-ui`);
-  `core/vcs/src/tests/folders.rs` (`dry_run`) and
+  tooltips, `core/vcs/src/tests/folders.rs` (`dry_run`) and
   `core/model-commands/src/file/design_copy_tests.rs` (`designs_linking`).

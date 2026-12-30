@@ -74,8 +74,7 @@ void coverTests() {
 // Origin B leaves out origin A's occurrence (mitcad#3033), by its whole
 // path: O1 and O2 two occurrences of one component at the same place, O3 a
 // sub-assembly with the parts O3/O4 and O3/O5. As-Built Joint's component B
-// and Constraint's geometry 2 go by the same rule (mitcad#3067;
-// tools/ui-constraint-coincident-test.sh picks them in the application).
+// and Constraint's geometry 2 go by the same rule (mitcad#3067).
 void sideBTests() {
   // A not picked: everything.
   CHECK(jointSideBTakes(s("O1"), std::nullopt));

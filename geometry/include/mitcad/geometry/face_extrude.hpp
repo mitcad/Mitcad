@@ -92,6 +92,11 @@ struct FaceExtrudeSpec {
   std::optional<Target> target2;
   double profile_offset = 0.0;
   bool mirrored = false;
+  // One side alone keeps the way it is set to go and never turns round to
+  // its target, as before mitcad#6987: up to a target behind the face with
+  // an offset longer than the way to it, it ends the rest of the offset in
+  // front of the face. For designs saved then (mitcad#7495).
+  bool direction_by_offset = false;
 };
 
 ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec);

@@ -5,10 +5,10 @@
 # Drafting's groups folds and the last one shows its last button (groups
 # fold from the right), and pictures of both tabs, dark and light
 # (drafting-sheet-ribbon-docked-<theme>-<tab>.png). The Floating layout's
-# are the last step of drafting-sheet-ribbon.mitcad-ui.
-# Run by tools/ui-drafting-sheet-ribbon-test.sh (Linux),
-# tools/ui-windows-drafting-sheet-ribbon-test.ps1 (Windows) and
-# tools/ui-macos-drafting-sheet-ribbon-test.sh (macOS).
+# are the last step of drafting-sheet-ribbon.mitcad-ui. Then Text by its
+# typed alias DT, its height, rotation and text typed after the click on the
+# sheet, which has the keyboard then (mitcad#7747).
+# Run by tools/ui-drafting-sheet-ribbon-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -53,4 +53,28 @@ click-logged '^Ribbon tab DRAWING at '
 wait-log '^Ribbon tab shown: DRAWING$'
 wait-idle
 screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-docked-light-drawing.png'
+mark
+focus-widget draft_command_field
+type dt
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Start point")'
+wait-idle
+drawing-sheet-click 100 90
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Height")'
+wait-idle
+focus-widget drawingSheet
+type 8
+expect-focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Rotation angle")'
+type 0
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Text")'
+type 'door 7'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Next line")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[106,93],"tolerance":3}' 'entity.text' '^door 7$'
 expect-never 'TestDriver: FAIL'

@@ -25,7 +25,6 @@
 
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_InteractiveObject.hxx>
-#include <AIS_Trihedron.hxx>
 #include <Aspect_TypeOfLine.hxx>
 #include <Graphic3d_ArrayOfSegments.hxx>
 #include <Graphic3d_ArrayOfTriangles.hxx>
@@ -58,6 +57,7 @@
 #include "../cam/CamSection.hpp"
 #include "../cam/CamStock.hpp"
 #include "../framework/Theme.hpp"
+#include "AxisLetters.hpp"
 #include "StockShine.hpp"
 
 namespace mitcad {
@@ -621,7 +621,7 @@ void OcctViewer::setCamWorkZeros(const std::vector<cam::WorkZero>& zeros) {
     // screen (the zoom persistence's anchor), the axes as the toolpaths'
     // (cam::WorkFrame::toModel).
     occ::handle<Geom_Axis2Placement> axes = new Geom_Axis2Placement(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(zAxis), gp_Dir(xAxis));
-    occ::handle<AIS_Trihedron> arrows = new AIS_Trihedron(axes);
+    occ::handle<LetteredTrihedron> arrows = new LetteredTrihedron(axes, m_axisLetterPictures);
     // Solid arrows (shaded cylinders and cones), easy to see over the part.
     arrows->SetDatumDisplayMode(Prs3d_DM_Shaded);
     // A lathe's X and Z (Y is unused there), a mill's three. Its own datum

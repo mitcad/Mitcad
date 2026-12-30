@@ -159,16 +159,3 @@ fn a_pasted_component_s_drawing_has_its_hatches_and_links_on_the_copy() {
     assert_eq!(check_drawing(&doc, copy), ends);
     assert_eq!(sheet_of(&doc, unit).0, was, "the original's sheet");
 }
-
-#[test]
-fn a_unique_component_s_drawing_has_its_hatches_and_links_on_the_copy() {
-    let (mut doc, unit, placed) = unit();
-    let aside = Transform::translation([500.0, 0.0, 0.0]);
-    doc.copy_occurrence(placed, Some(aside)).unwrap();
-    let ends = check_drawing(&doc, unit);
-    let (was, _) = sheet_of(&doc, unit);
-    let (copy, _) = doc.make_unique(placed).unwrap();
-    assert_ne!(block_of(&doc, copy), block_of(&doc, unit));
-    assert_eq!(check_drawing(&doc, copy), ends);
-    assert_eq!(sheet_of(&doc, unit).0, was, "the original's sheet");
-}

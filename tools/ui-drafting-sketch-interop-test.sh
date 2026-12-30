@@ -5,13 +5,11 @@
 # check-all sources: tools/ui-scripts/drafting-sketch-interop.mitcad-ui tools/ui-scripts/drafting-sketch-interop.json
 # Sketch interop of 2D drafting (mitcad#4754) through the real UI, the
 # shared input script tools/ui-scripts/drafting-sketch-interop.mitcad-ui
-# (also run by tools/ui-windows-drafting-sketch-interop-test.ps1 and
-# tools/ui-macos-drafting-sketch-interop-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-sketch-interop.json: Sketch1
-# with a line, Drawing1 with a circle on its sheet): a line copied in the
-# sketch is pasted by the drawing's PasteClip, and a circle copied by
-# CopyBase in the drawing is pasted by the sketch's Paste, each one undo
-# step.
+# on the design that mitcad-cli makes
+# (tools/ui-scripts/drafting-sketch-interop.json: Sketch1 with a line, Drawing1
+# with a circle on its sheet): a line copied in the sketch is pasted by the
+# drawing's PasteClip, and a circle copied by CopyBase in the drawing is pasted
+# by the sketch's Paste, each one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-sketch-interop-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-sketch-interop.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-sketch-interop.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-sketch-interop.json" --save "$work/interop.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

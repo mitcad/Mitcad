@@ -18,6 +18,7 @@ that fails but warns (`file:line: warning: ...` lines). The files it reads:
 """
 
 import argparse
+import concurrent.futures
 import functools
 import os
 import re
@@ -30,6 +31,9 @@ USAGE_ERROR = 2
 WARNED = 3
 # A check that read nothing (every part of it skipped): neither ok nor a finding.
 NOTHING = 4
+# How many files read_texts reads at once, and how many ahead of their use.
+READERS = 16
+READ_AHEAD = 256
 
 
 class SetupError(Exception):
@@ -152,6 +156,28 @@ def added_lines(root, base, name):
 def read_text(root, name):
     with open(os.path.join(root, name), encoding="utf-8", errors="replace") as handle:
         return handle.read()
+
+
+def read_texts(root, names, missing=False):
+    """(name, text) of each file, in the order of `names`, read some at a time
+    ahead of their use; with `missing` a file that cannot be read is left out
+    instead of an error. On a machine that has the tree over the network each
+    file read alone is a wait of its own. repo.light-checks-crate-reads waited
+    12 to 35 s for 3 s of processor time so (mitcad#7610)."""
+    def text_of(name):
+        try:
+            return read_text(root, name)
+        except OSError:
+            if missing:
+                return None
+            raise
+
+    names = list(names)
+    with concurrent.futures.ThreadPoolExecutor(READERS) as pool:
+        # In runs, so that only a few hundred texts are held at once.
+        for at in range(0, len(names), READ_AHEAD):
+            some = names[at:at + READ_AHEAD]
+            yield from ((name, text) for name, text in zip(some, pool.map(text_of, some)) if text is not None)
 
 
 def read_lines(root, name):

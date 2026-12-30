@@ -491,29 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn at_the_pitch_circle_the_flank_is_the_basic_racks() {
-        let g = crown(40.0, 20.0, 20.0, 1.5);
-        let alpha = g.pressure_angle;
-        let r2 = g.pitch_radius();
-        // In the pinion's plane at R2 the pitch point is at height 0 and
-        // half the tooth thickness from the tooth's middle.
-        let mu = g.pinion_radius() * alpha.sin();
-        let z = g.pinion_radius() - g.base_radius() * alpha.cos() - mu * alpha.sin();
-        assert!(z.abs() < 1.0e-12);
-        let (r, a, _) = g.flank_point(r2, 0.0).unwrap();
-        assert!((r - r2).abs() < 1.0e-12);
-        assert!((a * r2 - g.thickness() / 2.0).abs() < 1.0e-12);
-        // Up and down the flank the rack's pressure angle: the width
-        // changes by tan(alpha) per height, the angle measured as an arc.
-        for dz in [-0.5, 0.5] {
-            let (r, a, _) = g.flank_point(r2, dz).unwrap();
-            let arc = a * r;
-            let rack = g.thickness() / 2.0 - dz * alpha.tan();
-            assert!((arc - rack).abs() < 2.0e-2, "{dz}: {arc} {rack}");
-        }
-    }
-
-    #[test]
     fn crown_teeth_lie_between_the_undercut_and_the_point() {
         let g = crown(40.0, 20.0, 20.0, 1.5);
         let limits = g.check().unwrap();

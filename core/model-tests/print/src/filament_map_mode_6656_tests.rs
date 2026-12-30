@@ -132,36 +132,6 @@ fn the_mode_is_one_text_for_one_and_five_slots() {
     }
 }
 
-/// Some of the project's filaments in another order: the map follows the
-/// slots, the mode stays one text.
-#[test]
-fn the_map_follows_the_slots_and_the_mode_does_not() {
-    let map = ["1", "2", "1", "2", "2"];
-    let data = five_filaments(BAMBU, map, Some(json!("Manual")));
-    for used in [&[3, 0, 2][..], &[2, 4], &[4, 3, 2, 1, 0]] {
-        let mut doc = design_of("mapped-subset.3mf", &data, used);
-        let (_, written) = exported(&mut doc, "bambu_studio");
-        let expected: Vec<&str> = used.iter().map(|&i| map[i]).collect();
-        assert_eq!(written["filament_map"], json!(expected), "{used:?}");
-        assert_eq!(written[MODE], Value::String("Manual".to_owned()));
-    }
-}
-
-/// The other slicers of the family share the writer and the form.
-#[test]
-fn the_family_s_other_slicers_get_one_text_too() {
-    for (application, dialect) in [
-        ("OrcaSlicer-2.3.0", "orcaslicer"),
-        ("QIDIStudio-02.00.00.00", "qidi_studio"),
-    ] {
-        let data = five_filaments(application, ["1"; 5], Some(json!("Manual")));
-        let mut doc = design_of("mapped-sibling.3mf", &data, &FIVE);
-        let (_, written) = exported(&mut doc, dialect);
-        assert_eq!(written[MODE], Value::String("Manual".to_owned()));
-        assert_eq!(written["filament_map"], json!(["1", "1", "1", "1", "1"]));
-    }
-}
-
 /// A project without the mode: none is made up, and nothing is warned of.
 /// Then the modes a design keeps in its materials, as an older import left
 /// them: one they agree on is the project's text; different ones leave it

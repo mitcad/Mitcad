@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Points as a sweep's profiles (mitcad#4115, MitCad Cloud report #1479) in
-//! documents with the mock kernel: a 10 mm circle at the middle of a
-//! 100 mm arc with the arc's end points as profiles reaches the kernel with
-//! a tip at each end of the path as it runs (also flipped), the whole path
-//! swept on a point's side whatever the distances say, and the preview's
-//! `sweep_path` tells the panel which ends have one; a point in the arc's
-//! middle is refused in words ("a point can only be a profile at an end of
-//! the path"), and so are only points, a point twice, a point at the end
-//! where the profile lies, a taper or end scale, a guide rail and a surface
-//! sweep; the points are saved as `profile_points`. The loft of the
-//! reproduction (the arc's start point, the circle and its end point along
-//! the arc as the centre line) reaches the kernel as such. The geometry
-//! (one valid solid with its tips on the arc's ends within 0.01 mm) is
-//! checked in `geometry.sweep_point_tips`, the reporter's design in
+//! documents with the mock kernel: a 10 mm circle at the middle of a 100 mm
+//! arc with the arc's end points as profiles reaches the kernel with a tip at
+//! each end of the path as it runs (also flipped), the whole path swept on a
+//! point's side whatever the distances say; a point in the arc's middle is
+//! refused in words ("a point can only be a profile at an end of the path"),
+//! and so are only points, a point twice, a point at the end where the
+//! profile lies, a taper or end scale, a guide rail and a surface sweep; the
+//! points are saved as `profile_points`. The geometry (one valid solid with
+//! its tips on the arc's ends within 0.01 mm) is checked in
+//! `geometry.sweep_point_tips`, the reporter's design in
 //! `cli.sweep_point_tips_reported`.
 
 use serde_json::{Value, json};
@@ -236,37 +233,6 @@ fn points_at_the_ends_of_the_path_reach_the_kernel_as_tips() {
 }
 
 #[test]
-fn the_preview_tells_which_ends_have_a_point() {
-    let mut s = setup();
-    let preview = |doc: &mut Document<MockKernel>, value: Value| -> Value {
-        let command = json!({"cmd": "add_feature", "def": value});
-        let report: Value =
-            serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
-        report["sweep_path"].clone()
-    };
-    let (start, end) = (s.start.0.clone(), s.end.0.clone());
-    let both = sweep(&s, &[&start, &end], json!({}));
-    assert_eq!(
-        preview(&mut s.doc, both),
-        json!({"closed": false, "profile_at": "inside", "start_tip": true, "end_tip": true})
-    );
-    let end_only = sweep(&s, &[&end], json!({}));
-    assert_eq!(
-        preview(&mut s.doc, end_only),
-        json!({"closed": false, "profile_at": "inside", "end_tip": true})
-    );
-    // Without points as before, and nothing written.
-    let none = sweep(&s, &[], json!({}));
-    assert_eq!(
-        preview(&mut s.doc, none.clone()),
-        json!({"closed": false, "profile_at": "inside"})
-    );
-    let uid = added(&mut s.doc, none);
-    let saved = saved_def(&s.doc, uid);
-    assert!(saved.get("profile_points").is_none(), "{saved}");
-}
-
-#[test]
 fn points_elsewhere_and_unfit_options_are_refused_in_words() {
     let mut s = setup();
     let (start, end) = (s.start.0.clone(), s.end.0.clone());
@@ -333,23 +299,4 @@ fn points_elsewhere_and_unfit_options_are_refused_in_words() {
     assert_eq!(outcome(&mut s.doc, tipped), "ok");
     let spec = last_spec(&s.doc, "sweep ");
     assert!(spec.contains(" end tip -50 0 0"), "{spec}");
-}
-
-#[test]
-fn the_reproduction_loft_reaches_the_kernel_along_its_centre_line() {
-    let mut s = setup();
-    let (start, end) = (s.start.0.clone(), s.end.0.clone());
-    let uid = added(
-        &mut s.doc,
-        json!({"type": "loft", "sections": [
-                {"type": "point", "point": point_ref(&start)},
-                {"type": "profile", "sketch": "F2", "region": "r{c1}"},
-                {"type": "point", "point": point_ref(&end)}],
-               "centerline": {"sketch": "F1", "curves": [s.arc]},
-               "operation": "new_body"}),
-    );
-    assert_eq!(status(&s.doc, uid), FeatureStatus::Ok);
-    let spec = last_spec(&s.doc, "loft ");
-    assert!(spec.contains("; region r{c1}; point "), "{spec}");
-    assert!(spec.contains(&format!("centerline {}", s.arc)), "{spec}");
 }

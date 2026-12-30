@@ -12,9 +12,7 @@
 #      on Side 1 (the defaults), 10 mm high: one body of about 470 mm3
 #      (the spline is about 46 mm long), its definition's wall curves the
 #      spline.
-# Run by tools/ui-extrude-thin-open-curve-test.sh (Linux),
-# tools/ui-windows-extrude-thin-open-curve-test.ps1 (Windows) and
-# tools/ui-macos-extrude-thin-open-curve-test.sh (macOS).
+# Run by tools/ui-extrude-thin-open-curve-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

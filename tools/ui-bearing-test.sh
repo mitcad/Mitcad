@@ -9,8 +9,7 @@
 # face F2:side(c1)), an 8 mm cylinder 30 high at (0, 60) (Cylinder1, F3.b0,
 # its top edge E{F3:side0|F3:top}) and a block 40 x 40 x 10 at (0, 120)
 # with a 22 mm hole through it (Extrude2 F5.b0, the hole's wall
-# F7:side(c1)). The Windows counterpart is tools/ui-windows-bearing-test.ps1
-# (ctest app.ui-windows-bearing):
+# F7:side(c1)):
 #   1. Bearing, placed by a click on the XY plane and both distances 0
 #      (it waits for a pick, mitcad#656): a 608 of dumbbells; its note
 #      shows the model's values (15 mm pitch diameter, 10 elements of 3.8

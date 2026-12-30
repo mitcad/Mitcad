@@ -28,7 +28,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-assembly-projections.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-assembly-projections.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/assembly-projections.mitcad-ui
 ui_start_display
@@ -59,7 +59,10 @@ projections() {
   ui_expect_log 'TestDriver: quit' "$name: the menus, the update, Freeze Projection and Undo ran"
 }
 
-projections "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  projections "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   projections "Docked" --chrome=docked
 fi

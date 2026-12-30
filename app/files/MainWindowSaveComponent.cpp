@@ -29,6 +29,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -36,6 +37,7 @@
 
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/InitialFolder.hpp"
 #include "../framework/Json.hpp"
 #include "../projects/ProjectPicker.hpp"
 #include "FileDialogs.hpp"
@@ -273,6 +275,11 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
     sheetCritical(this, tr("Save Component as Design"),
                   tr("Could not save %1 as %2:\n%3").arg(shown, QDir::toNativeSeparators(absolute), m_lastError));
     return;
+  }
+  {
+    // The file may have been another design's until now (mitcad#7912).
+    QSettings settings;
+    initial_folder::forget(settings, absolute);
   }
   const int count = static_cast<int>(result.value(QStringLiteral("references")).toArray().size());
   const bool replaced = result.value(QStringLiteral("replaced")).toBool();
@@ -633,6 +640,11 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
     sheetCritical(this, title,
                   tr("Could not save %1 as a single body:\n%2").arg(QDir::toNativeSeparators(absolute), m_lastError));
     return;
+  }
+  {
+    // The file may have been another design's until now (mitcad#7912).
+    QSettings settings;
+    initial_folder::forget(settings, absolute);
   }
   qInfo().noquote() << QStringLiteral("Saved %1 as a single body: %2, %3 solid(s)")
                            .arg(logname::component(shown), absolute)

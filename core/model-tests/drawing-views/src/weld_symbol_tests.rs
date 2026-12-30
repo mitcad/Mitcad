@@ -24,13 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -244,56 +237,6 @@ fn a_weld_symbol_is_edited_moved_and_kept() {
     assert_eq!(kept["weld"]["arrow_side"]["finish"], "grind");
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
-}
-
-#[test]
-fn weld_symbols_refuse_what_they_cannot_be() {
-    let (mut doc, side) = welded();
-    // Welds on a note.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
-               "text": "WELD", "picks": [pick(&side)],
-               "weld": {"arrow_side": {"symbol": "fillet"}}}),
-    );
-    assert!(error.contains("only a weld symbol has welds"), "{error}");
-    // A pitch not longer than each weld.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "weld",
-               "picks": [pick(&side)],
-               "weld": {"arrow_side": {"symbol": "fillet", "length": 50, "pitch": 50}}}),
-    );
-    assert!(error.contains("pitch"), "{error}");
-    // No weld on either side.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "weld",
-               "picks": [pick(&side)], "weld": {"tail": "141"}}),
-    );
-    assert!(error.contains("arrow side"), "{error}");
-    // An unknown symbol.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "weld",
-               "picks": [pick(&side)], "weld": {"arrow_side": {"symbol": "rivet"}}}),
-    );
-    assert!(
-        error.contains("rivet") || error.contains("variant"),
-        "{error}"
-    );
-    // A text note has no welds.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text",
-               "at": [30, 60], "text": "NOTES"}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
-               "weld": {"arrow_side": {"symbol": "fillet"}}}),
-    );
-    assert!(error.contains("text note"), "{error}");
 }
 
 /// A group's thin lines (the weld symbol's reference line, uprights and

@@ -164,7 +164,7 @@ fi
 echo "ok   no fx mark without a binding"
 ui_step "choose Material > More..."        ui_menu_choose "Material" "More..."
 ui_expect_new "Material tool for bodies F2.b0" "the Material tool for Body2"
-ui_expect_new "Panel Material bodies note: 1 body: Steel" "the panel notes what Body2 is made of"
+ui_expect_new "Panel Material bodies note: Body2 in Root: Steel" "the panel notes what Body2 is made of"
 ui_step "fx"                               ui_click_logged "Panel Material input material_fx"
 ui_expect_new "Panel Material input varies at" "Varies With is logged"
 ui_mark

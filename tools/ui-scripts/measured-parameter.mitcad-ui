@@ -81,6 +81,43 @@ expect-dialog-gone '^Parameters( |$)'
 focus-main
 wait-idle
 
+# 4b. Two corners' Δz (mitcad#6005), from its callout in the view: signed,
+# the second point's Z minus the first's.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 1: 1 vertex'
+wait-idle
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:bottom[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 2: 1 vertex'
+wait-log '^Measure readout callout dz at '
+wait-idle
+mark
+pointer-logged press '^Measure readout callout dz at ' right
+pointer-logged release '^Measure readout callout dz at ' right
+wait-log '^Context menu: Copy [|] Make Parameter…$'
+popup 'Make Parameter…'
+wait-log '^Measure readout Δz: Make Parameter…$'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: dz1 = -10 mm added as F[0-9]+$' 60
+wait-idle 60
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters: .*\bdz1 = [^;]*[(]-10 mm[)]'
+key Escape
+expect-dialog-gone '^Parameters( |$)'
+focus-main
+wait-idle
+
 # 5. Measure over another command's panel: Copy alone.
 mark
 command solid.box

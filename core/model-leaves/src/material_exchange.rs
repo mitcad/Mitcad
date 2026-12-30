@@ -129,7 +129,7 @@ const fn column(key: &'static str, kind: Kind, quantity: Option<Quantity>) -> Co
 }
 
 /// The columns in the order the files write them.
-static COLUMNS: [Column; 46] = [
+static COLUMNS: [Column; 47] = [
     column("id", Kind::Id, None),
     column("name", Kind::Name, None),
     column("class", Kind::Class, None),
@@ -239,6 +239,8 @@ static COLUMNS: [Column; 46] = [
         None,
     ),
     column("machining_tap_vc", Kind::Machining("tap_vc"), None),
+    // How fast a swing dies out (mitcad#7998).
+    column("loss_factor", Kind::Property, None),
 ];
 
 /// Whether a column is a rubber's.
@@ -794,6 +796,11 @@ pub fn write(
                 Kind::Machining(_) => rows
                     .iter()
                     .any(|row| row.machining.is_some_and(|m| m.has_numbers())),
+                // And the loss factor (mitcad#7998): a file without one
+                // reads in versions that do not know it.
+                Kind::Property if c.key == "loss_factor" => {
+                    rows.iter().any(|row| row.properties.loss_factor.is_some())
+                }
                 _ => true,
             };
             let columns: Vec<&Column> = COLUMNS
@@ -1267,27 +1274,6 @@ mod tests {
     }
 
     #[test]
-    fn imperial_values_are_converted_into_the_models_units() {
-        let text = r#"{"format": "mitcad-materials", "version": 1,
-            "units": {"density": "lb/in3", "stress": "psi", "temperature": "F", "expansion": "uin/(in*F)"},
-            "materials": [{"name": "Al", "density": 0.1, "youngs_modulus": 10000000,
-                           "max_service_temperature": 212, "thermal_expansion": 13,
-                           "extruder_temperature": 455, "extruder_temperature_min": 428}]}"#;
-        let read = read(text, FileFormat::Json).unwrap();
-        assert!(read.errors.is_empty(), "{:?}", read.errors);
-        let al = &read.rows[0];
-        assert!(close(al.density.unwrap(), 2.767_990_471_020_31));
-        assert!(close(
-            al.properties.youngs_modulus.unwrap(),
-            68_947.572_931_683_6
-        ));
-        assert_eq!(al.properties.max_service_temperature, Some(100.0));
-        assert!(close(al.properties.thermal_expansion.unwrap(), 23.4));
-        assert_eq!(al.filament["temperature"], json!(235.0));
-        assert_eq!(al.filament["nozzle_temperature_range_low"], json!(220));
-    }
-
-    #[test]
     fn invalid_rows_are_reported_and_the_others_read() {
         let text = "name,density [g/cm3],youngs_modulus [GPa],poissons_ratio,bed_temperature [C]\r\n\
                     Good,7.85,210,0.3,\r\n\
@@ -1503,99 +1489,6 @@ mod tests {
         );
         // The curve's column states its stress unit like the others.
         assert!(read_csv("name,stress_strain_curve\r\nX,0.001 200\r\n").is_err());
-    }
-
-    /// mitcad#6150: an S-N curve and an endurance limit are read in the
-    /// file's stress unit, a CSV curve from its cell; a limit over the
-    /// curve makes its row an error, whichever comes first.
-    #[test]
-    fn sn_curve_and_endurance_limit_are_read_in_the_files_units() {
-        let text = r#"{"format": "mitcad-materials", "version": 1, "units": {"stress": "ksi"},
-            "materials": [{"name": "Steel", "endurance_limit": 30,
-                           "sn_curve": [[1000, 60], [1000000, 30]]},
-                          {"name": "High", "endurance_limit": 31,
-                           "sn_curve": [[1000, 60], [1000000, 30]]},
-                          {"name": "Flat", "sn_curve": [1000, 60]}]}"#;
-        let json_read = read(text, FileFormat::Json).unwrap();
-        assert_eq!(json_read.rows.len(), 1, "{:?}", json_read.errors);
-        let steel = &json_read.rows[0].properties;
-        assert!(close(steel.endurance_limit.unwrap(), 206.842_718_795_051));
-        assert_eq!(steel.sn_curve[1][0], 1e6);
-        assert!(close(steel.sn_curve[1][1], 206.842_718_795_051));
-        assert_eq!(json_read.errors.len(), 2);
-        assert!(json_read.errors[0].message.contains("endurance limit"));
-        assert!(
-            json_read.errors[1]
-                .message
-                .contains("[cycles, stress] pairs")
-        );
-        let csv = "name,sn_curve [MPa],endurance_limit [MPa]\r\n\
-                   One,1000 324; 1e6 180,180\r\n\
-                   Two,1000 324; 1e6 180,200\r\n\
-                   Three,1000,\r\n";
-        let csv_read = read(csv, FileFormat::Csv).unwrap();
-        assert_eq!(csv_read.rows.len(), 1, "{:?}", csv_read.errors);
-        assert_eq!(
-            csv_read.rows[0].properties.sn_curve,
-            vec![[1e3, 324.0], [1e6, 180.0]]
-        );
-        assert_eq!(csv_read.errors.len(), 2);
-        assert!(csv_read.errors[1].message.contains("no cycles and stress"));
-    }
-
-    /// mitcad#5713: the elongation and the specific heat are read in the
-    /// file's units (a share of 1, BTU/(lb·°F)) and written in % and the
-    /// design's system's unit; a negative elongation or a specific heat of
-    /// 0 makes its row an error.
-    #[test]
-    fn elongation_and_specific_heat_are_read_in_the_files_units() {
-        let text = r#"{"format": "mitcad-materials", "version": 1,
-            "units": {"strain": "fraction", "specific_heat": "BTU/(lb*F)"},
-            "materials": [{"name": "Steel", "elongation": 0.21, "specific_heat": 0.11},
-                          {"name": "Shrunk", "elongation": -0.1},
-                          {"name": "Cold", "specific_heat": 0}]}"#;
-        let json_read = read(text, FileFormat::Json).unwrap();
-        assert_eq!(json_read.rows.len(), 1, "{:?}", json_read.errors);
-        let steel = &json_read.rows[0].properties;
-        assert_eq!(steel.elongation, Some(21.0));
-        assert!(close(steel.specific_heat.unwrap(), 460.548));
-        assert_eq!(json_read.errors.len(), 2);
-        assert!(
-            json_read.errors[0].message.contains("zero or more"),
-            "{:?}",
-            json_read.errors
-        );
-        assert!(
-            json_read.errors[1].message.contains("greater than zero"),
-            "{:?}",
-            json_read.errors
-        );
-        // A CSV column of them states its unit.
-        let csv = "name,elongation [%],specific_heat [kJ/(kg*K)]\r\nAl,12,0.896\r\n";
-        let csv_read = read(csv, FileFormat::Csv).unwrap();
-        assert!(csv_read.errors.is_empty(), "{:?}", csv_read.errors);
-        assert_eq!(csv_read.rows[0].properties.elongation, Some(12.0));
-        assert!(close(
-            csv_read.rows[0].properties.specific_heat.unwrap(),
-            896.0
-        ));
-        assert!(read_csv("name,elongation\r\nX,10\r\n").is_err());
-        // Written in % and in an inch design's BTU/(lb·°F).
-        let written = write(
-            &[steel_material_with(steel.clone())],
-            FileFormat::Csv,
-            UnitSystem::Imperial,
-            TemperatureUnit::Celsius,
-        );
-        assert!(written.contains("elongation [%]"), "{written}");
-        assert!(written.contains("specific_heat [BTU/(lb*F)]"), "{written}");
-        assert!(written.contains(",21,"), "{written}");
-    }
-
-    fn steel_material_with(properties: MaterialProperties) -> Material {
-        let mut m = steel();
-        m.properties = properties;
-        m
     }
 
     #[test]

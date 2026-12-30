@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Point Cloud Display (mitcad#3533), the shared input script of
 # tools/ui-point-cloud-display-test.sh (Linux),
-# tools/ui-windows-point-cloud-display-test.ps1 (Windows) and
-# tools/ui-macos-point-cloud-display-test.sh (macOS), on
-# point-cloud-display.json saved as point-cloud-display.mitcad in the work
-# folder: the block Body1 (its top face at z = 10), the component Body2
-# whose occurrence puts its Sketch1 on the design's plane y = 5, Plane1
-# inclined through (0, 25, 0), and the point cloud Scan of 26 points (the
-# JSON's comment lists them). Nothing here changes the design: the undo
-# depth and the cloud's 26 points stay as they were throughout.
+# on point-cloud-display.json saved as point-cloud-display.mitcad in the work
+# folder: the block Body1 (its top face at z = 10), the component Body2 whose
+# occurrence puts its Sketch1 on the design's plane y = 5, Plane1 inclined
+# through (0, 25, 0), and the point cloud Scan of 26 points (the JSON's comment
+# lists them). Nothing here changes the design: the undo depth and the cloud's
+# 26 points stay as they were throughout.
 #   1. The panel from Scan's Browser row: Point Size 1 and Opacity 50 drawn
 #      at once; Custom Color and back to File Colors.
 #   2. Clip Points with the Box: the box starts round the cloud; X To 4.5

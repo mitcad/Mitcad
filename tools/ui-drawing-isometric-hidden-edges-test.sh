@@ -8,8 +8,8 @@
 # input script tools/ui-scripts/drawing-isometric-hidden-edges.mitcad-ui
 # on a design that mitcad-cli makes
 # (tools/ui-scripts/drawing-isometric-hidden-edges.json: a block, its
-# isometric view, its front view and a section of it), run in the Docked
-# layout and again in the Floating one: the isometric view's Hidden Edges
+# isometric view, its front view and a section of it), run in the Floating
+# layout (Docked in this test's twin): the isometric view's Hidden Edges
 # is enabled and off, a click turns it on and the sheet draws the hidden
 # pen; the section view's is off and disabled with its tooltip.
 #
@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-isometric-hidden-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-isometric-hidden-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-isometric-hidden-edges.mitcad-ui
@@ -50,5 +50,8 @@ run() {
 if ui_layout_part docked; then
   run Docked
 fi
-run Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run Floating --chrome=floating
+fi
 ui_finish 'UI drawing isometric hidden edges'

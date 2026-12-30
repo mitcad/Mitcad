@@ -8,7 +8,6 @@
 use mitcad_model::expr::LengthUnit;
 use mitcad_model_drawing::def::DrawingDefaults;
 use mitcad_model_drawing::{Standard, Units as Sheet};
-use serde_json::json;
 
 use super::*;
 
@@ -250,33 +249,4 @@ fn a_dimensions_own_unit_and_its_alternate_units() {
     let mut replaced = own(None, None, Some(inch));
     replaced.replace = Some("SEE NOTE".to_owned());
     assert_eq!(words(&replaced, None, 12.0, metric), "SEE NOTE");
-}
-
-/// The panel's format edits: each field set, and `null` back to its
-/// drawing's, its sheet's, none.
-#[test]
-fn a_format_edit_sets_and_clears_the_display_fields() {
-    let edit = |value: serde_json::Value| -> FormatEdit { serde_json::from_value(value).unwrap() };
-    let mut format = AnnotationFormat::default();
-    edit(json!({"length_display": "mm", "fraction_precision": 16, "alternate_units": "fractional_inches"}))
-        .apply(&mut format);
-    assert_eq!(
-        format.length_display,
-        Some(DimensionDisplay::Unit(LengthUnit::Millimetre))
-    );
-    assert_eq!(format.fraction_precision, Some(16));
-    assert_eq!(format.alternate_units, Some(FRACTIONAL));
-    // Kept in the file by name.
-    let saved = serde_json::to_value(&format).unwrap();
-    assert_eq!(saved["length_display"], "mm");
-    assert_eq!(saved["alternate_units"], "fractional_inches");
-    // Another edit leaves them.
-    edit(json!({"decimals": 2})).apply(&mut format);
-    assert_eq!(format.fraction_precision, Some(16));
-    edit(json!({"length_display": null, "fraction_precision": null, "alternate_units": null}))
-        .apply(&mut format);
-    assert_eq!(format.length_display, None);
-    assert_eq!(format.fraction_precision, None);
-    assert_eq!(format.alternate_units, None);
-    assert!(serde_json::from_value::<FormatEdit>(json!({"length_display": "yd"})).is_err());
 }

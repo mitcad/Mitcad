@@ -3,10 +3,10 @@
 //! dimension style, a multileader style, a table style, an image
 //! definition, an annotation scale, a group and an entity's extended data
 //! and extension dictionary each written when a written entity uses it
-//! and left out when none does; a block, a selection with a nested block
-//! and a hatch, and the entire drawing written, read back and compared
-//! with the source (the entities with their properties, the nested
-//! block's definition, the layers).
+//! and left out when none does; a selection with a nested block and a
+//! hatch written, read back and compared with the source (the
+//! entities with their properties, the nested block's definition, the
+//! layers).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -541,20 +541,6 @@ fn back_of(src: &Drafting, source: &WblockSource) -> Drafting {
 }
 
 #[test]
-fn a_block_read_back_is_its_entities_from_its_base_with_its_nested_block() {
-    let p = plan();
-    let src = &p.d;
-    let door = src.tables.blocks.by_name("Door").unwrap();
-    let back = back_of(src, &WblockSource::Block(door.handle));
-    same_entities(src, door.entities.iter().map(|e| &**e), door.base, &back);
-    same_block(src, &back, "Bolt");
-    assert!(back.tables.blocks.by_name("Door").is_none());
-    for name in ["Walls", "Inner"] {
-        same_layer(src, &back, name);
-    }
-}
-
-#[test]
 fn a_selection_with_a_nested_block_and_a_hatch_read_back_is_as_it_was() {
     let p = plan();
     let src = &p.d;
@@ -587,19 +573,6 @@ fn a_selection_with_a_nested_block_and_a_hatch_read_back_is_as_it_was() {
         }
         other => panic!("not a hatch: {}", other.dxf_type()),
     }
-    same_block(src, &back, "Door");
-    same_block(src, &back, "Bolt");
-    for name in ["Walls", "Inner"] {
-        same_layer(src, &back, name);
-    }
-}
-
-#[test]
-fn the_entire_drawing_read_back_is_its_model_space_with_its_blocks() {
-    let p = plan();
-    let src = &p.d;
-    let back = back_of(src, &WblockSource::Entire);
-    same_entities(src, src.model.iter().map(|e| &**e), [0.0, 0.0], &back);
     same_block(src, &back, "Door");
     same_block(src, &back, "Bolt");
     for name in ["Walls", "Inner"] {

@@ -127,6 +127,9 @@ QString lengthToRead(double millimetres, const QString& unit);
 // placeholder of `places` ("13": after %1 and %3), where its unit follows,
 // made nonbreaking. The unit is the language's own ("%1 rpm", "%1 U/min").
 QString unitsJoined(QString text, const char* places);
+// A number with its unit, to read: `text` ("400 mm³", lengthInUnit's and its
+// kin's) with its spaces made nonbreaking.
+inline QString keptOnOneLine(QString text) { return text.replace(QLatin1Char(' '), kNoBreakSpace); }
 // `text` with ordinary spaces, for a log line or a search.
 inline QString withPlainSpaces(QString text) { return text.replace(kNoBreakSpace, QLatin1Char(' ')); }
 

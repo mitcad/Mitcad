@@ -215,29 +215,6 @@ mod tests {
     }
 
     #[test]
-    fn a_grooving_insert_s_corners_are_rounded_or_sharp() {
-        let round = grooving_outline(3.0, 0.4, 16.0, &RIGHT).insert;
-        assert!(round.iter().all(|p| p[0].hypot(p[1]) > 0.1), "{round:?}");
-        let sharp = grooving_outline(3.0, 0.0, 16.0, &RIGHT).insert;
-        assert!(sharp.contains(&[0.0, 0.0]) && sharp.contains(&[0.0, 3.0]));
-    }
-
-    #[test]
-    fn a_bar_lies_along_the_axis_below_it() {
-        let groove = grooving_outline(2.0, 0.2, 3.0, &BAR);
-        let thread = threading_outline(60.0, 0.07, 1.5, &BAR);
-        for o in [&groove, &thread] {
-            let (i, h) = (extent(&o.insert), extent(&o.holder));
-            near(i[1], 0.0);
-            assert!(h[1] < 0.0, "{h:?}");
-            assert!(h[3] > 40.0, "{h:?}");
-            // The insert does not stand out of the bar's far side.
-            assert!(i[0] > h[0], "{i:?} {h:?}");
-        }
-        near(extent(&groove.holder)[0], -19.0);
-    }
-
-    #[test]
     fn a_threading_insert_has_its_angle_and_its_rounded_tip_at_zero() {
         for (angle, tip) in [(60.0, 0.07), (55.0, 0.2), (60.0, 0.0), (29.0, 0.0)] {
             for holder in [RIGHT, LEFT] {

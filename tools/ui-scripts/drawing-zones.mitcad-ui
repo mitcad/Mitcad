@@ -10,6 +10,7 @@
 #      its circle is in, D3.
 #   3. The circle dragged 15 mm to the left, into the next field: D2. One
 #      Undo: D3 again.
+#   4. The detail's label dragged on the sheet: its offset kept.
 # Run by tools/ui-drawing-zones-test.sh (Linux), Floating and Docked.
 expect-ever '^View home at ' 30
 window-resize 1280 800
@@ -79,5 +80,14 @@ expect-no-log '^Drawing command refused'
 mark
 command edit.undo
 wait-log '^Drawing view 3 zone D3$'
+wait-idle
+
+# 4. The detail's label dragged (mitcad#1909): kept as its offset.
+mark
+drag-from '^Drawing view 3 label at ' 60 40
+wait-log '^Drawing view 3 label dragged by '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"label_move")'
+wait-log '^Drawing view 3 label offset [0-9]+[.][0-9],-[0-9]+[.][0-9]$'
+expect-no-log '^Drawing command refused'
 wait-idle
 expect-never 'TestDriver: FAIL'

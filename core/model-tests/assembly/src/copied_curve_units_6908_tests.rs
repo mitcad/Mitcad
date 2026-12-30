@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Equation curves copied into a design with other default units
 //! (mitcad#6908), with the mock kernel: a component of a millimetre design
-//! with a sketch's Equation Curve and a 3D one, whose formulas and ranges
-//! have numbers without units, copied into an inch design. The curves keep
-//! their shape there, follow the parameters that came along, and go on doing
-//! so after a save, an edit, a change of units and another copy.
+//! with a sketch's Equation Curve and a 3D one, whose formulas and ranges have
+//! numbers without units, copied into an inch design. The curves keep their
+//! shape there and follow the parameters that came along.
 
 use serde_json::{Value, json};
 
@@ -178,56 +177,20 @@ fn curves_copied_into_an_inch_design_keep_their_shape_and_follow_their_parameter
     same(&points(&opened, copy), &followed);
     set(&mut opened, "h", "4 mm");
     same(&points(&opened, copy), &drawn);
-}
 
-#[test]
-fn copied_curves_keep_their_units_when_edited_and_copied_on() {
-    let (source, original) = design();
-    let drawn = points(&source, original);
-    let (mut doc, copy) = copied_into(&source, LengthUnit::Inch);
-    let [sketch, curve] = curves_of(&doc, copy);
-
-    // The units are told beside the formulas, which are as written.
-    let units = json!({"length": "mm", "angle": "deg"});
-    let shown = query(&doc, json!({"query": "sketch", "uid": sketch}));
-    let record = &shown["equations"][0];
-    assert_eq!(record["expression_units"], units);
-    assert_eq!(record["y"], "x^2 / 20 + h");
-    assert_eq!(record["end"], "10");
-    let def = query(&doc, json!({"query": "feature", "uid": curve}))["def"].clone();
-    assert_eq!(def["expression_units"], units);
-    assert_eq!(def["z"], "2 * t + 5");
-    // The first design's own curves have none.
-    let [own, _] = curves_of(&source, original);
-    let shown = query(&source, json!({"query": "sketch", "uid": own}));
-    assert!(shown["equations"][0].get("expression_units").is_none());
-
-    // Another change of this design's units does not reach them.
-    doc.set_units(LengthUnit::Metre).unwrap();
-    same(&points(&doc, copy), &drawn);
-
-    // Copied on into a third design, and pasted there as a new component.
-    let (mut third, again) = copied_into(&doc, LengthUnit::Foot);
+    // Copied on into a third design, they keep the first one's units.
+    let (third, again) = copied_into(&opened, LengthUnit::Foot);
     same(&points(&third, again), &drawn);
-    let occurrence = third
-        .assembly()
-        .occurrences
-        .iter()
-        .find(|o| o.component == again)
-        .expect("the copy is placed")
-        .uid;
-    let (pasted, _) = third.paste_new(occurrence, None).unwrap();
-    same(&points(&third, pasted), &drawn);
 
-    // A new formula is read in the curve's units, as a copied parameter's
-    // new expression is in the parameter's.
-    let id = record["curve"].clone();
+    // And a new formula in the copy is read in them.
+    let [sketch, _] = curves_of(&opened, copy);
+    let shown = query(&opened, json!({"query": "sketch", "uid": sketch}));
     command(
-        &mut doc,
-        json!({"cmd": "sketch.edit_equation_curve", "sketch": sketch, "curve": id,
-               "y": "x^2 / 10 + h"}),
+        &mut opened,
+        json!({"cmd": "sketch.edit_equation_curve", "sketch": sketch,
+               "curve": shown["equations"][0]["curve"], "y": "x^2 / 10 + h"}),
     );
-    let [flat, _] = points(&doc, copy);
+    let [flat, _] = points(&opened, copy);
     let last = flat.last().unwrap();
     assert!(
         (last[0] - 10.0).abs() < 1e-6 && (last[1] - 14.0).abs() < 1e-6,

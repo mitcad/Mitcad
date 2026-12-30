@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The lid of a linked Gridfinity Lidded Bin moved (mitcad#7933), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake): two 1x1x6 bins on neighboring cells, one right behind the other. Inserted under one name in the same options, they are two placements of one component, so that the design has one joint Lid turns; the joints of bins linked in other options have the same name, and would be told apart by their ids only."},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Lidded", "parameters": {"Width": "1", "Depth": "1", "Height": "6"}},
+  {"cmd": "insert_component", "path": "gridfinity-lidded-bin.mitcad", "name": "Lidded", "parameters": {"Width": "1", "Depth": "1", "Height": "6"},
+   "transform": {"translation": [0, 42, 0]}},
+  {"expect": {"bodies": 2, "instances": 4}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+
+  {"comment": "With a bin of its height right behind it, the front one's lid opens past upright until it leans on that bin's top front edge, 4 mm behind the axis and 3.5 over it: 4 cos a - 3.5 sin a = 3.5 at a = 7.6 degrees past upright. Free at 97 degrees, in the way at 110."},
+  {"cmd": "set_occurrence_flexible", "occurrence": "Lidded:1"},
+  {"cmd": "drive_joint", "joint": "Lid turns", "occurrence": "Lidded:1", "values": {"rz": "97 deg"}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+  {"cmd": "drive_joint", "joint": "Lid turns", "occurrence": "Lidded:1", "values": {"rz": "110 deg"}},
+  {"expect": {"query": {"query": "interference"}, "at": "pairs", "some": {"names": ["Lid", "Lid"]}}},
+
+  {"comment": "The lid moves for this placement alone. Its axis is at y = 17.25, z = 38.5. Driven upright it reaches 38 over the axis and 3.5 under it; the other bin's stays closed. The bin is grounded, or a drag would move it with its lid. A drag of a point of the lid's front edge, 37 in front of the axis and 3 over it, to where the closed lid has it, closes it. A motion study opens it to 110 degrees: 38 sin 20 + 3.5 cos 20 = 16.286 behind the axis."},
+  {"cmd": "drive_joint", "joint": "Lid turns", "occurrence": "Lidded:1", "values": {"rz": "90 deg"}},
+  {"expect": {"occurrence": "Lidded:1/Lid:1", "body": "Lid", "min": [-20.75, null, 35], "max": [20.75, 20.75, 76.5], "tolerance": 1e-5}},
+  {"expect": {"occurrence": "Lidded:2/Lid:1", "body": "Lid", "min": [-20.75, 21.25, null], "max": [20.75, 62.75, 42], "tolerance": 1e-5}},
+  {"cmd": "ground_occurrence", "occurrence": "Lidded:1"},
+  {"cmd": "drag_occurrence", "occurrence": "Lidded:1/Lid:1", "point": [0, 20.25, 75.5], "target": [0, -19.75, 41.5]},
+  {"expect": {"occurrence": "Lidded:1/Lid:1", "body": "Lid", "min": [-20.75, -20.75, null], "max": [20.75, 20.75, 42], "tolerance": 1e-3}},
+  {"cmd": "add_motion_study", "name": "Open", "steps": 10,
+   "keys": [{"joint": "Lid turns", "occurrence": "Lidded:1", "motion": "rz", "points": [[0, 0], [10, "110 deg"]]}]},
+  {"cmd": "play_study", "study": "Open", "step": 10},
+  {"expect": {"occurrence": "Lidded:1/Lid:1", "body": "Lid", "min": [-20.75, null, null], "max": [20.75, 33.5357, null], "tolerance": 1e-4}},
+  {"comment": "Made rigid, the lid is again where Shown has it: closed."},
+  {"cmd": "set_occurrence_flexible", "occurrence": "Lidded:1", "flexible": false},
+  {"expect": {"occurrence": "Lidded:1/Lid:1", "body": "Lid", "min": [-20.75, -20.75, null], "max": [20.75, 20.75, 42], "tolerance": 1e-5}}
+]

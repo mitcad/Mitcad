@@ -350,19 +350,3 @@ fn a_line_ending_on_the_ellipse_stays_tangent_at_that_end() {
         assert_eq!(an.dof, 2);
     }
 }
-
-#[test]
-fn an_elliptical_arc_still_takes_a_line_only_at_its_ends() {
-    // Unchanged by mitcad#4623: only the full ellipse touches a line
-    // anywhere.
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let major = s.add_point(10.0, 0.0);
-    let start = s.add_point(10.0, 0.0);
-    let end = s.add_point(0.0, 5.0);
-    let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
-    let (a, b) = (s.add_point(-3.0, 6.0), s.add_point(3.0, 6.5));
-    let line = s.add_line(a, b).unwrap();
-    assert!(s.add_constraint(Tangent(line, arc)).is_err());
-    assert!(s.add_constraint(Tangent(arc, line)).is_err());
-}

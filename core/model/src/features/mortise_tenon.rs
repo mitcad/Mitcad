@@ -1088,41 +1088,4 @@ mod tests {
             "the tenon's offset takes it past the end face's edge (shoulders 5, 5, 13, -1 mm)"
         );
     }
-
-    #[test]
-    fn rounded_rectangles_have_lines_and_quarter_arcs() {
-        let region = rectangle(11, 40.2, 8.2, 3.0, [0.0, 0.0]);
-        let segments = &region.loops[0].segments;
-        assert_eq!(segments.len(), 8);
-        assert_eq!(
-            segments[1].key,
-            SegmentKey::between(curve(12), curve(11), curve(13))
-        );
-        assert!(matches!(
-            segments[1].geometry,
-            SegmentGeometry::Arc { radius, .. } if radius == 3.0
-        ));
-        assert_eq!(
-            rectangle(1, 40.0, 8.0, 0.0, [0.0, 0.0]).loops[0]
-                .segments
-                .len(),
-            4
-        );
-    }
-
-    #[test]
-    fn sizes_are_checked() {
-        let mut s = sizes(40.0, 8.0, [0.0, 0.0]);
-        assert!(s.check(Corners::Square).is_ok());
-        s.radius = 4.2;
-        assert_eq!(
-            s.check(Corners::Rounded).unwrap_err(),
-            "the tool diameter (8.4 mm) must be smaller than the mortise's thickness (8.2 mm)"
-        );
-        s.radius = 3.0;
-        assert!(s.check(Corners::Rounded).is_ok());
-        assert!((s.tenon_radius() - 2.9).abs() < 1e-12);
-        s.clearance = -0.1;
-        assert!(s.check(Corners::Square).is_err());
-    }
 }

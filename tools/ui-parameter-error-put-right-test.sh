@@ -8,13 +8,11 @@
 # check-all sources: tools/ui-scripts/parameter-error-put-right.json
 # A parameter error put right leaves the message band, and expression
 # errors in words (mitcad#2181), the shared input script
-# tools/ui-scripts/parameter-error-put-right.mitcad-ui (also run by
-# tools/ui-windows-parameter-error-put-right-test.ps1 and
-# tools/ui-macos-parameter-error-put-right-test.sh): the Parameters
-# window's empty row checks the expression while it is typed, a refused
-# Expression cell says it in words in the band, the missing parameter
-# added puts that error right (the band shows nothing of it), and the add
-# again offers the near miss and adds the parameter.
+# tools/ui-scripts/parameter-error-put-right.mitcad-ui: the Parameters window's
+# empty row checks the expression while it is typed, a refused Expression cell
+# says it in words in the band, the missing parameter added puts that error
+# right (the band shows nothing of it), and the add again offers the near miss
+# and adds the parameter.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-parameter-error-put-right-test.sh
@@ -24,7 +22,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-parameter-error-put-right.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-parameter-error-put-right.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-error-put-right.mitcad-ui

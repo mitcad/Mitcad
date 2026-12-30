@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Edit Polyline of 2D drafting as JSON (mitcad#5221; `reference/drafting.md` "2D
-//! drafting: Edit Polyline"): `drafting_edit_polyline` closes, opens,
+//! Edit Polyline of 2D drafting as JSON (mitcad#5221; `reference/drafting.md` "Edit
+//! Polyline"): `drafting_edit_polyline` closes, opens,
 //! joins, widens, fits, spline-fits, decurves or reverses polylines, sets
 //! their line type generation, or edits one's vertices and segments (the
 //! command line's Edit vertex and the polyline grips' Add Vertex, Remove

@@ -22,7 +22,11 @@
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -185,6 +189,54 @@ int nearest(const std::vector<std::pair<int, TopoDS_Shape>>& candidates, const g
   return best >= 0 && second - first > Precision::Confusion() ? best : -1;
 }
 
+// The face of the body before that `face` (a face of the result) lies on,
+// at a point inside it and at the ends, quarters and middle of its edges,
+// within the faces' tolerances; -1 for none or where two are as near. The
+// feature left the face in place, or cut it short, but named it anew: a
+// sheet body's result names the wall an Extrude cut (`F67:side(c9)`) by the
+// sheet's curve (`F3:sheet_side0(F67:sheet_curve(0))`, mitcad#7820). A face
+// the feature made (a rounding, a flange's wall) lies on none.
+int face_lying_on(const Shape& before, const TopoDS_Face& face) {
+  std::vector<std::pair<int, TopoDS_Shape>> candidates;
+  for (int f = 0; f < before.face_count(); ++f) {
+    candidates.emplace_back(f, before.face(f));
+  }
+  if (candidates.empty()) {
+    return -1;
+  }
+  const gp_Pnt inner = inner_point(face);
+  const int found = nearest(candidates, inner);
+  if (found < 0) {
+    return -1;
+  }
+  const TopoDS_Face& there = before.face(found);
+  const double own =
+      std::max({10.0 * Precision::Confusion(), BRep_Tool::Tolerance(face), BRep_Tool::Tolerance(there)});
+  const auto lies = [&there](const gp_Pnt& point, double tolerance) {
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), there);
+    return distance.IsDone() && distance.Value() <= tolerance;
+  };
+  if (!lies(inner, own)) {
+    return -1;
+  }
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double length = curve.LastParameter() - first;
+    const double tolerance = std::max(own, BRep_Tool::Tolerance(edge));
+    for (const double at : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+      if (!lies(curve.Value(first + length * at), tolerance)) {
+        return -1;
+      }
+    }
+  }
+  return found;
+}
+
 // Faces are looked up by matching_faces, not find_faces: which face, not
 // the order of several, is asked, and the order measures every one.
 ItemOrigin face_origin(const Shape& before, const Shape* after, const std::string& name) {
@@ -198,6 +250,12 @@ ItemOrigin face_origin(const Shape& before, const Shape* after, const std::strin
   }
   const FaceBefore face = face_before(before, name);
   if (face.narrow.empty()) {
+    if (mine.size() == 1) {
+      const int found = face_lying_on(before, after->face(mine.front()));
+      if (found >= 0 && !before.face_names(found).empty()) {
+        return found_as(name, before.face_names(found).front());
+      }
+    }
     return origin_of(Kind::Made);
   }
   const std::vector<int> wide = before.matching_faces(face.wide);
@@ -344,6 +402,20 @@ ItemOrigin vertex_origin(const Shape& before, const Shape* after, const std::str
   for (const std::string& face : parsed->faces) {
     const FaceBefore found = face_before(before, face);
     if (found.narrow.empty()) {
+      // A face named anew (face_lying_on): the vertex of the body before
+      // at the same place, which none the feature made is.
+      if (mine.size() == 1) {
+        const TopoDS_Vertex& vertex = after->vertex(mine.front());
+        const gp_Pnt at = BRep_Tool::Pnt(vertex);
+        for (int v = 0; v < before.vertex_count(); ++v) {
+          const TopoDS_Vertex& there = before.vertex(v);
+          const double tolerance =
+              std::max({10.0 * Precision::Confusion(), BRep_Tool::Tolerance(vertex), BRep_Tool::Tolerance(there)});
+          if (BRep_Tool::Pnt(there).Distance(at) <= tolerance && !before.vertex_name(v).empty()) {
+            return found_as(name, before.vertex_name(v));
+          }
+        }
+      }
       return origin_of(Kind::Made);
     }
     narrow_faces.push_back(found.narrow);

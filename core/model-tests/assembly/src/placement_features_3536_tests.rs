@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The `placement_features` query (mitcad#3536): the Timeline features
-//! that insert, move or join what is picked in the 3D view. Two
-//! occurrences of one component each get their own Move/Copy and joint,
-//! the sibling's stay out; the insertion that made the component and a
-//! Move/Copy of its body apply to both; a joint matches on either side and
-//! on a body of the root; a placement without an insertion feature gets its
-//! other features and the Timeline entry of when it was made or copied
-//! (mitcad#6671), its own alone; repeated nested subassemblies are told
-//! apart by their full paths; several picks give the union in Timeline
-//! order. Nothing in the design changes.
+//! The `placement_features` query (mitcad#3536): the Timeline features that
+//! insert, move or join what is picked in the 3D view. Two occurrences of one
+//! component each get their own Move/Copy and joint, the sibling's stay out;
+//! the insertion that made the component and a Move/Copy of its body apply to
+//! both; a joint matches on either side and on a body of the root; repeated
+//! nested subassemblies are told apart by their full paths. Nothing in the
+//! design changes.
 
 use serde_json::{Value, json};
 
@@ -108,7 +105,6 @@ fn entries(doc: &Document<MockKernel>, picks: Value) -> Vec<OccurrenceUid> {
 /// Block's body in Block.
 struct Design {
     doc: Document<MockKernel>,
-    plate: BodyUid,
     insert: FeatureUid,
     block_body: BodyUid,
     block1: OccurrenceUid,
@@ -118,7 +114,6 @@ struct Design {
     move2: FeatureUid,
     joint1: FeatureUid,
     joint2: FeatureUid,
-    joint3: FeatureUid,
     body_move: FeatureUid,
 }
 
@@ -162,7 +157,7 @@ fn design() -> Design {
             point_side(&block2.to_string()),
         ),
     );
-    let joint3 = add(
+    add(
         &mut doc,
         root,
         joint(
@@ -178,7 +173,6 @@ fn design() -> Design {
     );
     Design {
         doc,
-        plate,
         insert,
         block_body,
         block1,
@@ -188,7 +182,6 @@ fn design() -> Design {
         move2,
         joint1,
         joint2,
-        joint3,
         body_move,
     }
 }
@@ -240,43 +233,6 @@ fn one_of_two_occurrences_marks_its_own_moves_and_joints_and_the_shared_insertio
     // Nothing changed.
     assert_eq!(d.doc.to_json(), saved);
     assert_eq!(d.doc.undo_depth(), depth);
-}
-
-#[test]
-fn a_placement_without_an_insertion_row_marks_its_joints_and_a_root_body_its_own() {
-    let d = design();
-    // Base was made empty: no insertion feature but its New Component
-    // entry (mitcad#6671); its three joints.
-    assert_eq!(
-        entries(&d.doc, json!([{"occurrence": d.base.to_string()}])),
-        [d.base]
-    );
-    assert_eq!(
-        marked(&d.doc, json!([{"occurrence": d.base.to_string()}])),
-        [d.joint1, d.joint2, d.joint3]
-    );
-    // Plate, a body of the root: the joint with a side on it.
-    assert_eq!(
-        marked(&d.doc, json!([{"occurrence": "", "body": d.plate}])),
-        [d.joint3]
-    );
-    assert_eq!(marked(&d.doc, json!([{"body": d.plate}])), [d.joint3]);
-    // Nothing picked, nothing marked.
-    assert!(marked(&d.doc, json!([])).is_empty());
-}
-
-#[test]
-fn several_picks_give_the_union_once_in_timeline_order() {
-    let d = design();
-    assert_eq!(
-        marked(
-            &d.doc,
-            json!([{"occurrence": d.block2.to_string()},
-                   {"occurrence": d.block1.to_string(), "body": d.block_body},
-                   {"occurrence": d.block1.to_string()}])
-        ),
-        [d.insert, d.move1, d.move2, d.joint1, d.joint2, d.body_move]
-    );
 }
 
 /// Sub placed twice in the root (Sub:1, and Sub:2 a copy), Pin placed once

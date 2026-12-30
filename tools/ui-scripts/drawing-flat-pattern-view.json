@@ -8,5 +8,6 @@
   {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 0, "end": 0}}},
   {"expect": {"feature": "F4", "status": "ok", "bodies": 1}},
   {"cmd": "rename_body", "uid": "F3.b0", "name": "Plate"},
+  {"cmd": "set_flat_pattern", "body": "F3.b0"},
   {"cmd": "add_drawing", "size": "A3"}
 ]

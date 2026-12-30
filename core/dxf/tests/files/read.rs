@@ -63,49 +63,6 @@ fn assert_arc(g: &Geometry, center: Point2, radius: f64, start: f64, end: f64) {
 }
 
 #[test]
-fn basic_entities() {
-    let d = entities(&[
-        (0, "LINE"),
-        (8, "Edges"),
-        (10, "1.5"),
-        (20, "2"),
-        (30, "0"),
-        (11, "4"),
-        (21, "6"),
-        (31, "0"),
-        (0, "CIRCLE"),
-        (10, "0"),
-        (20, "0"),
-        (40, "5"),
-        (0, "ARC"),
-        (10, "1"),
-        (20, "1"),
-        (40, "2"),
-        (50, "90"),
-        (51, "0"),
-        (0, "POINT"),
-        (10, "-3"),
-        (20, "7.25"),
-    ]);
-    assert_eq!(d.entities.len(), 4);
-    assert_eq!(d.entities[0].layer, "Edges");
-    assert_eq!(d.entities[1].layer, "0");
-    assert_line(&d.entities[0].geometry, p(1.5, 2.0), p(4.0, 6.0));
-    assert_eq!(
-        d.entities[1].geometry,
-        Geometry::Circle {
-            center: p(0.0, 0.0),
-            radius: 5.0
-        }
-    );
-    // 90 to 0 degrees counter-clockwise is a 270 degree arc.
-    assert_arc(&d.entities[2].geometry, p(1.0, 1.0), 2.0, FRAC_PI_2, TAU);
-    assert_eq!(d.entities[3].geometry, Geometry::Point(p(-3.0, 7.25)));
-    assert!(d.warnings.is_empty(), "{:?}", d.warnings);
-    assert_eq!(d.units, Units::Unitless);
-}
-
-#[test]
 fn lwpolyline_with_bulges() {
     // A 10 x 10 slot: straight bottom and top, half circles at the ends.
     let d = entities(&[

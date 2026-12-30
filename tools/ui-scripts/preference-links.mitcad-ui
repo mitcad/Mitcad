@@ -9,7 +9,8 @@
 #      palette's settings button (its title row's right end, mitcad#5804) opens
 #      Preferences on the whole Sketch page, Dimension text and the variants' options on it. Closed, the
 #      sketch is still open with Show profiles cleared.
-#   2. The same button from the keyboard (Space).
+#   2. The same button from the keyboard (Shift+Tab from the sketch's name,
+#      then Space).
 #   3. Finished and opened again, Sketch1 opens with Show profiles on: the
 #      preference's starting value.
 #   4. A new Extrude (mitcad#5827): one settings button in its card's title
@@ -46,9 +47,7 @@
 # Preferences' title and the key that closes it unchanged
 # (MITCAD_TEST_PREFERENCES_TITLE, MITCAD_TEST_PREFERENCES_DONE: Esc for the
 # dialog's Cancel, Ctrl+W for the macOS Settings window).
-# Run by tools/ui-preference-links-test.sh (Linux),
-# tools/ui-windows-preference-links-test.ps1 (Windows) and
-# tools/ui-macos-preference-links-test.sh (macOS).
+# Run by tools/ui-preference-links-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 fit-main-frame 1024 768 least
@@ -95,8 +94,12 @@ expect-profiles 0
 expect-no-log '^Sketch finished$'
 expect-setting sketch/showProfilesOnOpen true
 
-# 2. The same button from the keyboard (Space).
-focus-widget paletteSettingsButton
+# 2. The same button from the keyboard: Shift+Tab from the sketch's name, the
+# stop after it, then Space. Only the user's Tab gives it the keyboard
+# (mitcad#7863), so not focus-widget, which presses none.
+focus-widget paletteSketchName
+key backtab
+expect-focus-widget paletteSettingsButton
 mark
 key space
 wait-log '^Preference page sketch opened$'

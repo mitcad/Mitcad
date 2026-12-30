@@ -359,8 +359,12 @@ presentation key to the AppKit outline (`NativeMacWindow::editModelRow`,
 its own text field, logged `Native Browser editor: <key>`), and
 `TimelineWidget::startRename` opens the timeline's Rename Feature dialog
 (the presentation renamers `MainWindowNative.cpp` sets).
+New Component in the Browser's menu selects the new row in the outline and
+gives it the keyboard (`BrowserPanel::setPresentationFocuser`,
+`NativeMacWindow::focusModelRow`), so that F2 names it (mitcad#7598).
 `app.ui-macos-native-rename` renames a body and a feature through their
-menus and finds the new names in the saved design with mitcad-cli.
+menus and finds the new names in the saved design with mitcad-cli; it also
+presses F2 after New Component.
 Command+F opens native timeline search, sharing the query, component/status
 filters, result navigation and selection restoration with the Qt timeline.
 The timeline's magnifier, Command+F and Search Timeline all open it as a
@@ -625,26 +629,24 @@ the shared `AppearancePopover` (mitcad#1068), under Add….
 Configurations' fourth Bindings tab (mitcad#864) uses the
 ordinary popup, model-table and button bindings. Small QLabel swatches and warning icons keep
 their device-independent image height, including after an image changes.
-`app.ui-macos-bindings-parity` and `app.ui-macos-native-bindings-parity`
-exercise the tools: the Appearance tool's fx with Varies With and a row per
-value, nothing written until OK, the Material tool's picker opened and
-closed and its fx table, the binding shown again and the fx off keeping
-the value shown, three bodies given one table, the Appearance tool's
-picker choosing by its search, and the Bindings tab's filters, warnings,
-the Material tool started on a binding, selection and remove/undo. They
-retain the saved model and both content and own-window captures in each
-theme. One additional light-mode run starts without options (the fx offers
-None and its note), adds a numeric option with one value in
+`app.ui-macos-native-bindings-parity` exercises the tools: the Appearance
+tool's fx with Varies With and a row per value, nothing written until OK, the
+Material tool's picker opened and closed and its fx table, the binding shown
+again and the fx off keeping the value shown, three bodies given one table,
+the Appearance tool's picker choosing by its search, and the Bindings tab's
+filters, warnings, the Material tool started on a binding, selection and
+remove/undo. They retain the saved model and both content and own-window
+captures in each theme. One additional light-mode run starts without options
+(the fx offers None and its note), adds a numeric option with one value in
 Configurations, then picks a visible OCCT face and binds that face with
 the Appearance tool (one row, the option's only value); saved face keys
 must match the exact face
 selected by the viewport input. `app.ui-macos-appearance-edit-keys` (and
 its native variant) assigns the appearance it edited with the Appearance
-tool's picker, and `app.ui-macos-render-metal` with its native variant
-assigns Glass - Clear through the tool and its picker.
-`app.ui-macos-native-material-color-parity` checks the Materials window's
-list of appearances and Add…'s popover, then Add… by the popover's search,
-Make Default and Remove on the added row.
+tool's picker, and `app.ui-macos-render-metal` with its native variant assigns Glass - Clear
+through the tool and its picker. `app.ui-macos-native-material-color-parity`
+checks the Materials window's list of appearances and Add…'s popover, then
+Add… by the popover's search, Make Default and Remove on the added row.
 
 Dialogs, Settings and other secondary windows convert their shared Qt
 layouts into one constraint-based AppKit container
@@ -895,11 +897,12 @@ where the visible frame is lower do required Auto Layout sizes of the
 controls enlarge the scrolled body instead of the window; a body wider than
 the window scrolls horizontally. Display changes and moves to another
 screen make a window smaller and move it inside the visible frame again,
-never larger. The shared Qt Appearances dialog has the same arrangement:
-its body is a `FittingScrollArea` within the screen's available area. That
-scroll area is marked `nativeWindowBody`, so the AppKit conversion lays it
-out inline in the window's own scrolling body rather than as a nested
-scroll view.
+never larger. The shared Qt Appearances, New Project and Project Settings
+(mitcad#7822) dialogs have the same arrangement: their body is a
+`FittingScrollArea` within the screen's available area. The scroll area of
+New Project and of Project Settings is marked `nativeWindowBody`, so the
+AppKit conversion lays it out inline in the window's own scrolling body
+rather than as a nested scroll view.
 
 The Configuration card (below) hosts the shared Configuration bar when the
 design has options or rows. Its row presets, list choices, value fields,
@@ -1418,13 +1421,12 @@ The Floating Projects toolbar has a transparent background, so its native
 buttons sit on the same glass material as the rows in both appearances.
 
 `app.ui-macos-projects-cards-*` checks both requested slots and actual native
-window bounds, plus toolbar/button containment, with zero, one and 24 local
-synthetic projects. It covers project expansion, window resizes, card
-folding and visibility, in Floating and Docked layout at Qt scales 1 and 2.
-The sixteen variants have separate CTest entries and private fixtures, so
-repeated Aqua queue waits do not consume one deadline for the whole matrix.
-The one-project variants cover both appearances; all retain the same bounds
-and input assertions. The script's unfiltered invocation still runs the matrix.
+window bounds, plus toolbar/button containment, with one local synthetic
+project. It covers project expansion, window resizes, card
+folding and visibility, in Floating and Docked layout at Qt scale 2, a CTest
+entry for each layout. The script's unfiltered invocation runs the whole
+matrix by hand: zero, one and 24 projects, scales 1 and 2, and both
+appearances for one project.
 Scale overrides exercise Qt's high-density layout and artwork; they do not
 establish physical Retina-display acceptance. Screenshots of each state
 support the visual pass over the toolbar, rows, card titles and ribbon.
@@ -1432,12 +1434,8 @@ support the visual pass over the toolbar, rows, card titles and ribbon.
 The selection card's Create row uses the shared macOS tool-button style:
 borderless icon-over-label controls with hover and pressed highlights. A
 change of selection reuses those controls, including their style and
-accessible command names. `app.ui-macos-selection-create` covers a body
-and a planar face, starts Rectangular Pattern and Extrude through their
-actual buttons, and checks that the selection reaches each command. It
-runs in Floating and Docked layout, at device
-pixel ratios 1 and 2, with captures for visual review. Qt scale overrides
-exercise dense layout and artwork without changing the physical display.
+accessible command names. The Linux `tools/ui-selection-create-test.sh` covers
+a body and a planar face and starts the commands through their actual buttons.
 
 Browser, Projects and the other panel trees share `TreeItemDelegate` for
 inline renaming. A string editor paints an opaque application Base behind
@@ -1461,13 +1459,9 @@ scale.
 
 Finish Sketch appears in the ribbon and the Sketch Palette while a sketch
 is open; the Qt title row keeps its normal search control as its final
-item. `app.ui-macos-sketch-finish-layout` checks the title layout and mask,
-then finishes through the ribbon button, the palette button, the collapsed
-ribbon group's menu and the standard shortcut. Floating and Docked layout
-and wide and narrow windows are covered. The
-AppKit toolbar's default items already omit Finish Sketch; its native
-ribbon retains the Finish Sketch group when other groups collapse.
-The native palette places its ordinary Finish action in the inspector's
+item.  The AppKit toolbar's default items already omit Finish Sketch; its
+native ribbon retains the Finish Sketch group when other groups collapse. The
+native palette places its ordinary Finish action in the inspector's
 fixed footer, below the scrolling inputs. Long palette contents therefore
 keep the complete caption and pointer target visible, matching the shared
 palette. Native sketch workflows check the whole button bounds and caption
@@ -1759,21 +1753,20 @@ The secondary-window test edits parameters and previews a local feedback
 report through native controls. The sketch test checks invalid expressions,
 decimal commas, Tab/Shift+Tab, Return/Escape and a 20,250 mm³ extrusion.
 
-`app.ui-macos-sketch-new-main-parity` and its native counterpart cover five
-bounded current-main workflows in both appearances. Real canvas picks and
-typed precision fields create two-point and centre rounded rectangles;
-a four-line selection fillets all four corners with one radius. Symmetry
-takes two selected circles and an actual sketch-axis pick. A first 100 mm
-dimension scales a drawn 10 × 5 mm rectangle and an unrelated circle about
-the origin. Query snapshots check geometry, constraints and dimensions,
-exact undo/redo and the actual GUI save; the unrelated body stays unchanged.
-Measure picks body vertices over a shown middle-plane sketch, then the
-sketch's points and a whole body through real filter choices. Its Keep
-availability must follow those picks without changing the saved model or
-undo history. Scene captures settle the camera before interaction; own-window
-captures retain fields and results for separate visual review. These cases
-require a runtime result and image review before acceptance. Stored operation
-behaviour on edit is covered separately by `app.ui-macos-edit-auto-operation`.
+`app.ui-macos-native-sketch-new-main-parity` covers five bounded current-main
+workflows in both appearances. Real canvas picks and typed precision fields
+create two-point and centre rounded rectangles; a four-line selection fillets
+all four corners with one radius. Symmetry takes two selected circles and an
+actual sketch-axis pick. A first 100 mm dimension scales a drawn 10 × 5 mm
+rectangle and an unrelated circle about the origin. Query snapshots check
+geometry, constraints and dimensions, exact undo/redo and the actual GUI save;
+the unrelated body stays unchanged. Measure picks body vertices over a shown
+middle-plane sketch, then the sketch's points and a whole body through real
+filter choices. Its Keep availability must follow those picks without changing
+the saved model or undo history. Scene captures settle the camera before
+interaction; own-window captures retain fields and results for separate visual
+review. These cases require a runtime result and image review before
+acceptance. Stored operation behaviour on edit is covered separately.
 
 The panel test configures and cancels native open/save panels and nested
 report export, including the real format popup. Actual file acceptance is
@@ -2178,16 +2171,15 @@ as a material. Each case clears only its own synthetic library before
 launch, so reruns cannot inherit earlier imports. Captures remain subject
 to visual review; these checks do not establish VoiceOver acceptance.
 
-`app.ui-macos-move-proxy-parity` and its native counterpart exercise the
-same public cylinder, block-component and 8×8 curved-peg fixture as the
-existing Move/Copy UI test. Real browser selection, motion choices, datum
-axis and circular-edge picks precede 64-event held arrow/ring gestures in
-both appearances. Rigid Move/Copy deliberately uses
-`MITCAD_TEST_DRAG_WAIT_PREVIEW=0`: its exact result follows release. The
-tests require bounded meaningful proxy counters, unchanged volume,
-unchanged display meshes, placement reuse and at most 0.000001 mm between
-the last proxy and the exact result. Observed timings are evidence only,
-without a throughput assertion.
+`app.ui-macos-native-move-proxy-parity` exercises the same public cylinder,
+block-component and 8×8 curved-peg fixture as the existing Move/Copy UI test.
+Real browser selection, motion choices, datum axis and circular-edge picks
+precede 64-event held arrow/ring gestures in both appearances. Rigid Move/Copy
+deliberately uses `MITCAD_TEST_DRAG_WAIT_PREVIEW=0`: its exact result follows
+release. The tests require bounded meaningful proxy counters, unchanged
+volume, unchanged display meshes, placement reuse and at most 0.000001 mm
+between the last proxy and the exact result. Observed timings are evidence
+only, without a throughput assertion.
 
 Move Face rotates a block's top about its actual front edge, using exact
 held previews because its neighbouring faces change shape. The read-only

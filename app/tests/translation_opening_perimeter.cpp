@@ -15,7 +15,6 @@
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QTranslator>
@@ -56,15 +55,17 @@ void perimeterTests(const QString& code, const QTranslator& translator) {
 }
 
 // The library's search reads the components' own texts, English in the
-// shipped libraries: beside the number and the size, the example holds no
-// word but the English washer (mitcad#7058).
+// shipped libraries: the examples stay as they are, the size, the standard
+// and the English word (mitcad#7058, mitcad#7929). A language whose
+// catalogue has not the text yet shows it in English.
 void libraryExampleTests(const QString& code, const QTranslator& translator) {
-  static const QRegularExpression example(
-      QStringLiteral("4762\\s*[,\\x{3001}\\x{FF0C}]\\s*(washer\\s*[,\\x{3001}\\x{FF0C}]\\s*)?M5"));
   const QString shown =
-      translator.translate("mitcad::LibraryBrowser", "Search: name, standard, size, tag (e.g. 4762, washer, M5)");
-  CHECK(example.match(shown).hasMatch(),
-        QStringLiteral("%1: the library search's example is one it finds, not \"%2\"").arg(code, shown));
+      translator.translate("mitcad::PartGrid", "Search: name, standard, size (M5x20, DIN 912, hinge)");
+  for (const char* example : {"M5x20", "DIN 912", "hinge"}) {
+    CHECK(shown.isEmpty() || shown.contains(QLatin1String(example)),
+          QStringLiteral("%1: the library search's example %2 is one it finds, not \"%3\"")
+              .arg(code, QLatin1String(example), shown));
+  }
 }
 
 // The reported open box, 20 x 10 x 5 mm without its top, as the query
@@ -135,10 +136,6 @@ const Text kVietnamese[] = {
     {"QObject", "The flanges' diameter; empty: the outside diameter plus the grooves' depth and 1 mm all round", nullptr,
      "Đường kính của vành bích; rỗng: đường kính ngoài cộng với chiều sâu của rãnh và 1 mm xung quanh"},
     {"QObject", "How thick each flange is along the axis", nullptr, "Chiều dày của mỗi vành bích dọc theo trục"},
-    // No Vietnamese word as an example: the library's search reads the
-    // components' own names and tags, which are English.
-    {"mitcad::LibraryBrowser", "Search: name, standard, size, tag (e.g. 4762, washer, M5)", nullptr,
-     "Tìm theo tên, tiêu chuẩn, kích thước hoặc thẻ (ví dụ 4762, M5)"},
 };
 
 void vietnameseTextTests(const QTranslator& translator) {

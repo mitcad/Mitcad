@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A Flange on walls that ordinary features left in a sheet (mitcad#7820; tools/ui-sheet-ordinary-walls-test.sh): sheet rules F1 (t = 1, r = 1, K = 0.4), Sketch1 F2 with a 60 x 40 rectangle and the sheet Face F3 (F3.b0, z = 0 ... 1) on it; Sketch2 F4 and the Extrude F5 that cuts off everything past x = 50; Sketch3 F6 and the Extrude F7 that joins x = 10 ... 30, y = -8 ... 0 by the thickness. No sheet feature after them: the wall x = 50 is F5:side(c4[c3,c1]), the joined material's end y = -8 is F7:side(c1[c4,c2])."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":1,"bend_radius":1,"allowance":{"type":"k_factor","k":0.4},"reference_side":"front","bend_relief":{"type":"rectangular","width":1,"depth":1},"corner_relief":{"type":"round","width":2,"depth":2}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":60,"height":40},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[50,-1],"width":12,"height":42},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F4","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"symmetric","distance":20},"operation":"cut","participants":["F3.b0"],"sheet_walls":"square"}},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2000}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F6","corner":[10,-8],"width":20,"height":8},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F6","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":1},"flip":false,"operation":"join","participants":["F3.b0"]}},
+  {"expect":{"feature":"F7","status":"ok","body":"F3.b0","volume":2160}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}}
+]

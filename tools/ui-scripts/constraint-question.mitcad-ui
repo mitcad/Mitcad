@@ -14,9 +14,6 @@
 #   2. OK on the same panel: asked again; Continue keeps the Move as one
 #      undo step, Second moved. Undo takes it back.
 #   3. A move along Z, which both rows leave free: kept with no question.
-# Run by tools/ui-constraint-question-test.sh (Linux, Floating and Docked),
-# tools/ui-windows-constraint-question-test.ps1 (Windows) and
-# tools/ui-macos-constraint-question-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 command view.fit

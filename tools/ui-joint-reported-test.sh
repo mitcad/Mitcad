@@ -18,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 . "$here/ui-joint-lib.sh"
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-joint-reported.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-joint-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 command -v python3 > /dev/null || { echo "skipped: no python3 here to read the reported design"; exit 77; }
 reported_in_zip github-256 "$WORK"

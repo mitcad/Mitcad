@@ -509,3 +509,47 @@ fn the_format_and_hidden_edges_are_read() {
         assert!(RenderArgs::from_json(&bad).is_err(), "{bad}");
     }
 }
+
+/// A body 26 000 km away leaves an orthographic picture of two near ones,
+/// one hiding the other, as it is without it (mitcad#7853): over so long a
+/// way the depths could not tell which of them is in front.
+#[test]
+fn a_body_far_apart_leaves_the_near_ones_depths() {
+    let near = [
+        box_mesh([0.0; 3], [10.0; 3], raster::BODY_COLOR),
+        box_mesh([-17.0, 20.0, -20.0], [-7.0, 30.0, -10.0], [0.9, 0.1, 0.1]),
+    ];
+    let mut far = box_mesh(
+        [2.6e10, 0.0, 0.0],
+        [2.6e10 + 10.0, 10.0, 10.0],
+        raster::BODY_COLOR,
+    );
+    far.apart = true;
+    let frame = Frame {
+        bounds: Some(Aabb {
+            min: [-17.0, 0.0, -20.0],
+            max: [10.0, 30.0, 10.0],
+        }),
+        explicit: false,
+    };
+    let view = View::Named("iso".into());
+    let camera = resolve_camera(&view, Some(Projection::Orthographic), frame, 1.0, &[])
+        .expect("a camera")
+        .0;
+    // The hidden one first: it stays over the other where the depths are equal.
+    let drawn = |meshes: Vec<Mesh>| {
+        let scene = Scene {
+            meshes,
+            ..Scene::default()
+        };
+        let style = Style {
+            background: Background::Theme,
+            edges: true,
+        };
+        let prepared = raster::prepare(&scene);
+        raster::render(&prepared, &camera, [120, 120], &style).pixels
+    };
+    let [front, behind] = near;
+    let without = drawn(vec![behind.clone(), front.clone()]);
+    assert!(drawn(vec![far, behind, front]) == without);
+}

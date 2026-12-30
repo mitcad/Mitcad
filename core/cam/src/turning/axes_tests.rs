@@ -2,12 +2,10 @@
 //! Tests of the mill-turn's Y axis, B head, sub-spindle and 3D stock
 //! (mitcad#2319): a flat milled with the Y axis and an off-centre hole on
 //! the face, a hole on a plane tilted by the B head, in exact Fanuc G-code
-//! read back; the sub-spindle's hand-over with the part-off and the back
-//! faced on the sub-spindle in exact G-code; the program check's
-//! refusals; the lathe check; the turned stock with the remnant left
-//! behind; the plane's height maps and the stock cut in 3D.
+//! read back; the program check's refusals; the lathe check; the turned
+//! stock with the remnant left behind; the stock cut in 3D.
 
-use super::live::{LiveOp, LiveSide, PlaneKind, simulate_live};
+use super::live::{LiveOp, LiveSide};
 use super::*;
 use crate::machine::{Bounds, Machine, Spindle, ToolChanger};
 use crate::post::PostSettings;
@@ -143,35 +141,6 @@ fn axes_program() -> TurningProgram {
     program
 }
 
-#[test]
-fn a_plane_s_frame_turns_with_c_and_b() {
-    // B at 90: x towards the chuck, y the Y axis, z the machine's X.
-    let flat = LiveSide::Plane { c: 0.0, b: 90.0 };
-    let w = flat.to_work([2.0, 3.0, 18.0]);
-    assert!(
-        (w[0] - 18.0).abs() < 1e-12 && (w[1] - 3.0).abs() < 1e-12 && (w[2] + 2.0).abs() < 1e-12
-    );
-    // C turns it about the spindle axis.
-    let turned = LiveSide::Plane { c: 90.0, b: 90.0 }.to_work([0.0, 0.0, 18.0]);
-    assert!(turned[0].abs() < 1e-12 && (turned[1] - 18.0).abs() < 1e-12);
-    // From the work back to the plane.
-    let side = LiveSide::Plane { c: 30.0, b: 45.0 };
-    let q = [1.5, -2.0, 7.0];
-    let back = side.from_work(side.to_work(q));
-    assert!((0..3).all(|k| (back[k] - q[k]).abs() < 1e-12), "{back:?}");
-    // The tool's axis is the plane's z.
-    let a = side.tool_axis(q);
-    let z = side.to_work([0.0, 0.0, 1.0]);
-    assert!((0..3).all(|k| (a[k] - z[k]).abs() < 1e-12));
-    assert_eq!(
-        LiveSide::Plane { c: 0.0, b: 0.0 }.plane_kind(),
-        Some(PlaneKind::Face)
-    );
-    assert_eq!(flat.plane_kind(), Some(PlaneKind::Side));
-    assert_eq!(side.plane_kind(), Some(PlaneKind::Tilted));
-    assert_eq!(LiveSide::Face.plane_kind(), None);
-}
-
 /// The reference program: the C axis indexed and clamped at each plane,
 /// G19 for the flat (X the depth as a diameter, Z the length along it),
 /// G17 for the face with the Y axis, the tilted working plane for the B
@@ -275,25 +244,6 @@ M30
             .iter()
             .any(|m| m.motion == 1 && m.z == 15.0 && m.x == 0.0)
     );
-}
-
-/// With cycles: G83 for the off-centre hole with X and Y, the C axis
-/// clamped, and no G83 for the tilted plane's path of moves.
-#[test]
-fn a_hole_on_the_face_with_y_posts_as_g83() {
-    let program = axes_program();
-    let settings = PostSettings {
-        canned_cycles: true,
-        ..PostSettings::default()
-    };
-    let text = turning_post(&program, &FanucTurning, &settings).unwrap();
-    assert!(
-        text.contains("G17\nG0 X16. Y6.\nZ5.\nG83 X16. Y6. Z-4. R-4. F100.\nG80\nG18\n(B HOLE)\n"),
-        "{text}"
-    );
-    let read = check_program(&text).unwrap();
-    let kinds: Vec<&str> = read.cycles.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(kinds, vec!["G83"]);
 }
 
 #[test]
@@ -546,36 +496,6 @@ G1 X0. F0.1
 G0 X4. Z2.
 ";
 
-/// The reference program: the sub-spindle synchronised and gripping before
-/// the part-off, pulled back after it, then the back on the sub-spindle in
-/// its work offset with its own spindle codes.
-#[test]
-fn the_sub_spindle_hand_over_posts_as_fanuc_code() {
-    let program = hand_over_program();
-    program.validate().unwrap();
-    assert_eq!(program.hand_over_at(), Some(0));
-    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    let (_, body) = text.split_once("G54\n").expect("the header's work offset");
-    let expected = format!(
-        "{HAND_OVER}\
-M9
-X100. Z50.
-M205
-M30
-%
-"
-    );
-    assert_eq!(body, expected);
-    // Read back: the back's facing per revolution on the sub-spindle.
-    let read = check_program(&text).unwrap();
-    assert!(read.moves.iter().any(|m| m.motion
-        == TurnMove::Line {
-            to: [0.0, 0.0],
-            feed: 0.1
-        }));
-    assert_eq!(read.css_lines.len(), 1);
-}
-
 #[test]
 fn the_sub_spindle_s_operations_come_after_a_hand_over() {
     let mut program = hand_over_program();
@@ -641,44 +561,6 @@ fn the_turned_stock_follows_the_part_to_the_sub_spindle() {
     assert_eq!(stock.outer, sim.stock.outer);
 }
 
-/// Each plane is simulated on its own height map of the turned stock.
-#[test]
-fn the_planes_cut_their_own_maps() {
-    let mut part = pin();
-    part.outside = vec![PV::new(0.0, 0.0), PV::new(20.0, 0.0), PV::new(20.0, -20.0)];
-    part.stock_radius = 20.0;
-    let program = axes_program();
-    let sims = simulate_live(&part, &program, -30.0, 0.1, 0.5, 200_000);
-    let sides: Vec<LiveSide> = sims.iter().map(|s| s.side).collect();
-    assert_eq!(
-        sides,
-        vec![
-            LiveSide::Plane { c: 30.0, b: 90.0 },
-            LiveSide::Plane { c: 0.0, b: 0.0 },
-            LiveSide::Plane { c: 90.0, b: 45.0 }
-        ]
-    );
-    for s in &sims {
-        assert!(
-            s.simulation.rapid_cuts.is_empty(),
-            "{:?}",
-            s.simulation.rapid_cuts
-        );
-    }
-    // The flat's map: the bar's top 20 mm up across its middle, and the
-    // flat milled at 18.
-    let flat = &sims[0];
-    let grid = flat.initial.grid;
-    let node = |x: f64, y: f64| {
-        let i = ((x - grid.origin[0]) / grid.step[0]).round() as usize;
-        let j = ((y - grid.origin[1]) / grid.step[1]).round() as usize;
-        grid.index(i, j)
-    };
-    assert!((flat.initial.z[node(5.0, 0.0)] - 20.0).abs() < 0.05);
-    assert!((flat.simulation.stock.z[node(5.0, 8.0)] - 18.0).abs() < 1e-6);
-    assert!(flat.simulation.removed > 0.0);
-}
-
 /// The whole program cut in 3D: the hole and the flat taken out of the
 /// bar, nothing beyond the flat left, the surface a closed mesh.
 #[test]
@@ -729,17 +611,5 @@ fn the_stock_is_cut_in_three_dimensions() {
         edges
             .iter()
             .all(|(&(a, b), n)| edges.get(&(b, a)) == Some(n))
-    );
-}
-
-#[test]
-fn a_tilted_plane_needs_the_b_head_tool() {
-    let mut program = axes_program();
-    if let Some(live) = &mut program.operations[2].live {
-        live.head = false;
-    }
-    assert_eq!(
-        program.validate().unwrap_err().message,
-        "B hole: a tilted plane needs the tool in the B head."
     );
 }

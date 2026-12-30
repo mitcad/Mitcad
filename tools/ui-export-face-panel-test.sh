@@ -25,7 +25,6 @@
 #     panel's Outline set to This face only: the command sent has
 #     "outline":"face", the log line says the face alone, and the file holds
 #     the face's own circles, its hole on CUT_INNER.
-# tools/ui-windows-export-face-panel-test.ps1 does the same on Windows.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-export-face-panel-test.sh [screenshot.png]

@@ -475,8 +475,8 @@ page size of the format's files and of MitCad's writers, 0x400 to
 0xf800, is a multiple of it). Without the section map only a page the
 file ends in counts as read in part. Tests: `recover_tests.rs` (the test
 writer's R2007 drawing cut in the objects' last page; MitCad's writer's
-cut in the object map's page and in the section map, two bytes of an
-objects page changed, the file header's first copy garbled).
+cut in the section map, two bytes of an objects page changed, the file
+header's first copy garbled).
 
 ## Writer
 

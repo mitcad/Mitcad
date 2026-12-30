@@ -18,9 +18,7 @@
 # Model tab is painted: each check of them grabs the canvas first, as a
 # window that is not exposed (Windows' session 0) is never painted.
 # In the Floating and the Docked layout, by
-# tools/ui-drafting-sketch-mode-test.sh (Linux, hidden Xvfb),
-# tools/ui-windows-drafting-sketch-mode-test.ps1 (Windows) and
-# tools/ui-macos-drafting-sketch-mode-test.sh (macOS).
+# tools/ui-drafting-sketch-mode-test.sh (Linux, hidden Xvfb).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

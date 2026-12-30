@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: MIT
+# The CAM panels' tabs (app/COMMANDS-3.md "Tabs of the CAM panels"), the
+# input script of tools/ui-cam-panel-tabs-test.sh:
+#
+#   1. 3D Adaptive Clearing: five tabs, each with its own inputs, Setup and
+#      Name on all; the values under them;
+#   2. a load typed on Passes is kept from Moves, saved, and marks the tab
+#      while it is wrong;
+#   3. opened again: the tab used last;
+#   4. the title row's button: one list, and back;
+#   5. a height out of order: said under the heights while their tab shows,
+#      in the panel's message while another one does, OK off, the tab marked;
+#   6. a value typed on a tab that is not shown when OK is pressed is saved,
+#      and Undo takes it back;
+#   7. New Setup: its own five tabs;
+#   8. a pick made while another tab shows: its own comes forward, also for
+#      a height whose Pick was ticked;
+#   9. the keyboard: Tab from Name to the tab shown, the arrow keys, Home and
+#      End along the tabs, Shift+Tab to the title row's button and Space on
+#      it.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Each tab its own inputs.
+mark
+command make.cam_adaptive_3d
+wait-log '^Command 3D Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+wait-log '^Panel 3D Adaptive Clearing tabs: geometry at .*, tool at .*, heights at .*, passes at .*, moves at [0-9]+,[0-9]+$' 10
+wait-log '^Panel 3D Adaptive Clearing input stock_contours at [0-9]+,[0-9]+$' 10
+expect-widget-property panelTab_geometry checked true
+expect-no-log '^Panel 3D Adaptive Clearing input (tool|optimal_load|clearance|lift_height) at [0-9]+,[0-9]+$'
+mark
+button '.*' panelTab_passes
+wait-log '^Panel 3D Adaptive Clearing tab passes$'
+wait-log '^Panel 3D Adaptive Clearing input optimal_load at [0-9]+,[0-9]+$' 10
+expect-widget-property panelTab_passes checked true
+expect-widget-property panelTab_geometry checked false
+wait-log '^Panel 3D Adaptive Clearing input setup at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel 3D Adaptive Clearing input (bodies|tool|clearance|lift_height) at [0-9]+,[0-9]+$'
+
+# 2. Typed on one tab, kept from another.
+focus-widget input_optimal_load
+key Ctrl+a
+type '1.7 mmm'
+wait-idle
+expect-widget-property panelTab_passes toolTip 'A value on this tab needs a look'
+key Ctrl+a
+mark
+type '1.7 mm'
+wait-log '^Panel 3D Adaptive Clearing strip: .*Load 1.7 mm' 10
+expect-widget-property panelTab_passes toolTip ''
+button '.*' panelTab_moves
+wait-log '^Panel 3D Adaptive Clearing input lift_height at [0-9]+,[0-9]+$' 10
+key Return
+wait-log '^CAM operation added: 3D Adaptive Clearing [0-9]+ to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.optimal_load' '^1.7( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.lift_height' '^0.3( mm)?$'
+
+# 3. Opened again: the tab used last.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/3D Adaptive Clearing [0-9]+ at '
+wait-log '^Editing CAM operation 3D Adaptive Clearing [0-9]+ with 3D Roughing$'
+wait-log '^Panel 3D Roughing input lift_height at [0-9]+,[0-9]+$' 10
+expect-widget-property panelTab_moves checked true
+
+# 4. One list, and back.
+mark
+button '.*' commandHeader_tabs
+wait-log '^Panel 3D Roughing tabs off$'
+wait-log '^Panel 3D Roughing input optimal_load at [0-9]+,[0-9]+$' 10
+expect-widget-property panelTabRail visible false
+mark
+button '.*' commandHeader_tabs
+wait-log '^Panel 3D Roughing tabs on$'
+wait-idle
+expect-widget-property panelTabRail visible true
+
+# 5. An error under a tab that is not shown.
+mark
+button '.*' panelTab_heights
+wait-log '^Panel 3D Roughing input clearance at [0-9]+,[0-9]+$' 10
+focus-widget input_clearance
+key Ctrl+a
+type '-3 mm'
+wait-log '^Preview 3D Roughing: not built: The Clearance Height is ' 10
+wait-idle
+expect-no-log '^Panel 3D Roughing message box: error: The Clearance Height'
+mark
+button '.*' panelTab_moves
+wait-log '^Panel 3D Roughing message box: error: The Clearance Height is ' 10
+expect-widget-property commandOk enabled false
+expect-widget-property panelTab_heights toolTip 'A value on this tab needs a look'
+mark
+button '.*' panelTab_heights
+wait-log '^Panel 3D Roughing message: error gone: The Clearance Height is ' 10
+focus-widget input_clearance
+key Ctrl+a
+type '20 mm'
+# The preview comes a moment after the typing, which wait-idle does not wait
+# for: it says the Retract it worked out, and lets OK on.
+wait-log '^Panel 3D Roughing placeholder retract: Auto [(]2' 10
+wait-idle
+expect-widget-property commandOk enabled true
+expect-widget-property panelTab_heights toolTip ''
+
+# 6. Typed, another tab shown, OK; Undo.
+button '.*' panelTab_passes
+focus-widget input_optimal_load
+key Ctrl+a
+mark
+type '2.1 mm'
+wait-log '^Panel 3D Roughing strip: .*Load 2.1 mm' 10
+button '.*' panelTab_moves
+wait-idle
+key Return
+wait-log '^CAM operation edited: 3D Adaptive Clearing [0-9]+ in Setup 1$' 30
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.optimal_load' '^2.1( mm)?$'
+mark
+command edit.undo
+wait-log '^Undo: ' 30
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.optimal_load' '^1.7( mm)?$'
+
+# 7. New Setup.
+mark
+command make.cam_setup
+wait-log '^Panel New Setup tabs: part at .*, stock at .*, zero at .*, machine at .*, program at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel New Setup input (stock|origin|safe_height|machine) at [0-9]+,[0-9]+$'
+button '.*' panelTab_zero
+wait-log '^Panel New Setup input origin at [0-9]+,[0-9]+$' 10
+key Escape
+wait-idle
+
+# 8. A pick made while another tab shows brings its own forward.
+mark
+command make.cam_contour
+wait-log '^Command Contour started'
+qt-choice input_setup 'Setup 1'
+button '.*' panelTab_passes
+wait-idle
+expect-widget-property panelTab_passes checked true
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F2:side1[}] at '
+wait-log '^Contour Outlines: 1 edge .*E[{]F1:top[|]F2:side1[}]'
+wait-log '^Panel Contour tab geometry$' 10
+expect-widget-property panelTab_geometry checked true
+button '.*' panelTab_heights
+wait-idle
+button '^Pick$' input_pick_top
+wait-idle
+button '.*' panelTab_passes
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^CAM height top from ' 10
+wait-log '^Panel Contour tab heights$' 10
+expect-widget-property panelTab_heights checked true
+key Escape
+wait-idle
+
+# 9. The keyboard.
+mark
+command make.cam_adaptive_3d
+wait-log '^Command 3D Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+wait-log '^Panel 3D Adaptive Clearing tabs: geometry at ' 10
+wait-idle
+focus-widget input_name
+mark
+key Tab
+wait-log '^Panel 3D Adaptive Clearing Tab: name -> tab geometry$' 10
+expect-focus-ring panelTab_geometry
+key Down
+wait-log '^Panel 3D Adaptive Clearing tab tool$' 10
+expect-focus-widget panelTab_tool
+key End
+wait-log '^Panel 3D Adaptive Clearing tab moves$' 10
+expect-focus-widget panelTab_moves
+mark
+key Home
+wait-log '^Panel 3D Adaptive Clearing tab geometry$' 10
+expect-focus-widget panelTab_geometry
+key Shift+Tab
+wait-log '^Panel 3D Adaptive Clearing Shift[+]Tab: tab geometry -> name$' 10
+key Shift+Tab
+wait-log '^Panel 3D Adaptive Clearing Shift[+]Tab: name -> tabs$' 10
+expect-focus-widget commandHeader_tabs
+mark
+key Space
+wait-log '^Panel 3D Adaptive Clearing tabs off$' 10
+expect-focus-widget commandHeader_tabs
+mark
+key Space
+wait-log '^Panel 3D Adaptive Clearing tabs on$' 10
+wait-idle
+expect-widget-property panelTabRail visible true
+key Escape
+wait-idle

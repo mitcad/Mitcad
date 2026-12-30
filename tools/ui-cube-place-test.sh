@@ -36,7 +36,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design and the screenshots stay in the git-ignored build folder.
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-cube-place${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
@@ -47,7 +48,8 @@ export MITCAD_LOG_ORIENTATION_CUBE=1
 "$cli" run "$here/ui-scripts/invert-selection.json" --save "$work/cube-place.mitcad" || exit 1
 ui_start_display
 
-# Floating.
+# Floating. In the Docked twin too: its pass checks that the cube is where this
+# one left it, at the lower left (mitcad#7779).
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-place.mitcad-ui
 ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/cube-place.mitcad"
 for _ in $(seq 1 900); do
@@ -62,12 +64,15 @@ ui_expect_log 'Orientation cube move started by Space' 'Space held moved the cub
 ui_expect_log 'Orientation cube place reset' 'Reset Cube Position'
 ui_expect_log 'TestDriver: done' 'the cube moved, kept clear of the cards and reset (Floating)'
 
-# MitCad again, without input: the place kept.
-unset MITCAD_TEST_INPUT
-ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/cube-place.mitcad"
-UI_MARK=0
-ui_expect_new 'Orientation cube place: bottom-left 0,0; shown at ' 'after a restart the cube at the lower left'
-ui_stop_app
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  # MitCad again, without input: the place kept.
+  unset MITCAD_TEST_INPUT
+  ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/cube-place.mitcad"
+  UI_MARK=0
+  ui_expect_new 'Orientation cube place: bottom-left 0,0; shown at ' 'after a restart the cube at the lower left'
+  ui_stop_app
+fi
 
 # Docked.
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-place-docked.mitcad-ui
@@ -84,20 +89,23 @@ if ui_layout_part docked; then
   ui_expect_log 'TestDriver: done' 'the cube moved and reset (Docked)'
 fi
 
-# The keyboard and the keys around the move (mitcad#3453), Floating, on a
-# sketch with a block.
-"$cli" run "$here/ui-scripts/cube-place-keys.json" --save "$work/cube-place-keys.mitcad" || exit 1
-export MITCAD_TEST_INPUT=$here/ui-scripts/cube-place-keys.mitcad-ui
-ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/cube-place-keys.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cube place driver timed out (keys)'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Orientation cube handle has the keyboard' 'Tab reached the handle'
-ui_expect_log 'Orientation cube moved by the keyboard to top-right 356 40' 'an arrow key moved the cube'
-ui_expect_log 'Orientation cube move cancelled' 'Esc during a drag put the cube back'
-ui_expect_log 'Insert Block turned to 90°' 'with the tool field focused Space turned the block, not the cube'
-ui_expect_log 'TestDriver: done' 'the cube from the keyboard, Esc and Space beside other controls'
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  # The keyboard and the keys around the move (mitcad#3453), Floating, on a
+  # sketch with a block.
+  "$cli" run "$here/ui-scripts/cube-place-keys.json" --save "$work/cube-place-keys.mitcad" || exit 1
+  export MITCAD_TEST_INPUT=$here/ui-scripts/cube-place-keys.mitcad-ui
+  ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/cube-place-keys.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cube place driver timed out (keys)'; exit 1; }
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+  ui_expect_log 'Orientation cube handle has the keyboard' 'Tab reached the handle'
+  ui_expect_log 'Orientation cube moved by the keyboard to top-right 356 40' 'an arrow key moved the cube'
+  ui_expect_log 'Orientation cube move cancelled' 'Esc during a drag put the cube back'
+  ui_expect_log 'Insert Block turned to 90°' 'with the tool field focused Space turned the block, not the cube'
+  ui_expect_log 'TestDriver: done' 'the cube from the keyboard, Esc and Space beside other controls'
+fi
 ui_finish 'UI cube place'

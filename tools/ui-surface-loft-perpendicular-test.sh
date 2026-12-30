@@ -10,9 +10,7 @@
 # as one side face. Then (mitcad#2395) chains of a box's edges picked as
 # two sections, edge by edge, and the loft opened in its panel again. The
 # shared input script
-# tools/ui-scripts/surface-loft-perpendicular.mitcad-ui (also run by
-# tools/ui-windows-surface-loft-perpendicular-test.ps1 and
-# tools/ui-macos-surface-loft-perpendicular-test.sh) on a design that
+# tools/ui-scripts/surface-loft-perpendicular.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/surface-loft-perpendicular.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-loft-perpendicular.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-loft-perpendicular.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/surface-loft-perpendicular.mitcad-ui

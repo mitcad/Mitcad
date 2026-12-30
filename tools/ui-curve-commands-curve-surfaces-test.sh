@@ -6,16 +6,11 @@
 # check-all sources: tools/cli
 # Each kind of open sketch curve in the surface commands (mitcad#2730)
 # through the real UI, the shared input script
-# tools/ui-scripts/curve-commands-curve-surfaces.mitcad-ui (also run by
-# app.ui-windows-curve-commands-curve-types and
-# app.ui-macos-curve-commands-curve-types) on the design that mitcad-cli
-# makes (tools/ui-scripts/curve-commands-curve-types.json): a spline, an
-# elliptical arc, a conic, an equation curve and an offset curve, each
-# clicked in Surface Extrude, Surface Revolve and Surface Sweep; each
+# tools/ui-scripts/curve-commands-curve-surfaces.mitcad-ui on the design that
+# mitcad-cli makes (tools/ui-scripts/curve-commands-curve-types.json): a
+# spline, an elliptical arc, a conic, an equation curve and an offset curve,
+# each clicked in Surface Extrude, Surface Revolve and Surface Sweep; each
 # surface previews.
-# A part of tools/ui-curve-commands-curve-types-test.sh until mitcad#5993
-# split it in three, so that each stays well under 100 s in a loaded bundle
-# check.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-commands-curve-surfaces-test.sh
@@ -25,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-curve-commands-curve-surfaces.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-curve-commands-curve-surfaces.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/curve-commands-curve-surfaces.mitcad-ui

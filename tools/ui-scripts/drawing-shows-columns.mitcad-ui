@@ -32,9 +32,6 @@
 # a person's click on the list does): after a row's click the list takes
 # the keyboard by its name. After each Space the list is built again, and
 # the rebuilt list must keep the keyboard on its own (expect-focus-widget).
-# Run by tools/ui-drawing-shows-columns-test.sh (Linux, Docked and
-# Floating), tools/ui-windows-drawing-shows-columns-test.ps1 (Windows) and
-# tools/ui-macos-drawing-shows-columns-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

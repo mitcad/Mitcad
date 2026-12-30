@@ -29,8 +29,6 @@
 # The panel logs each pick ("Print Regions: region 2 has 2 picks") and a
 # merge ("Print Regions: merged into region 2"); the feature's definition
 # is read back from the model.
-# Run by tools/ui-print-regions-panel-test.sh (Linux, Floating and Docked)
-# and tools/ui-windows-print-regions-panel-test.ps1 (Windows).
 expect-ever 'View area'
 wait-idle
 command view.front

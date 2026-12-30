@@ -49,7 +49,7 @@ test_time_scale_read || exit 2
 PART_LIMIT=$((600 * TIME_SCALE))
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-joint-holder.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-joint-holder.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/joint-holder.mitcad-ui

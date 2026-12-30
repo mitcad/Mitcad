@@ -10,6 +10,8 @@
 #include <TopoDS_Face.hxx>
 #include <gp_Pnt.hxx>
 
+#include "mitcad/analysis/common.hpp"
+
 namespace mitcad::analysis::detail {
 
 enum class Integral { Volume, Surface };
@@ -49,9 +51,12 @@ enum class Across { Auto, U, V };
 // outward normal) or the surface integral of a face, about `at`: mass,
 // centre and matrix of inertia, as OCCT's BRepGProp_Vinert and
 // BRepGProp_Sinert give them. Empty for a face whose surface reaches to
-// infinity, which this integration does not handle.
+// infinity, which this integration does not handle. With `stop` it is asked
+// every one or two thousand surface points, and a face it stops throws
+// Stopped and keeps nothing (mitcad#7910: one face can take seconds).
 std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
-                                           IntegralCost* cost = nullptr, Across across = Across::Auto);
+                                           IntegralCost* cost = nullptr, Across across = Across::Auto,
+                                           const StopAsked* stop = nullptr);
 
 // Both integrals of a face from one pass over its points (each surface
 // point evaluated once for the two), each the same to the last bit as
@@ -59,13 +64,14 @@ std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt
 // (the same sums negated, as integrating the reversed face gives them):
 // a body's measures before and after its solids are oriented, and its
 // area, take one pass (mitcad#4882). Empty for a face reaching to infinity.
+// `stop` as integrate_face's.
 struct FaceIntegrals {
   GProp_GProps volume;
   GProp_GProps surface;
   GProp_GProps reversed_volume;
 };
 std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at,
-                                                 IntegralCost* cost = nullptr);
+                                                 IntegralCost* cost = nullptr, const StopAsked* stop = nullptr);
 
 // The area of a face on a B-spline or Bezier surface of many pieces with
 // few points in each piece: exact enough to share points out by, in a small

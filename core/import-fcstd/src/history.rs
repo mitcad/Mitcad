@@ -22,6 +22,8 @@
 //!   the Body's Mitcad body (`replaces`: it keeps its id), and the
 //!   features after it continue on it. A feature whose result FreeCAD
 //!   stored as its base's (it changes nothing) is skipped.
+//!   With Preserve Parametric History there is no such fallback: the
+//!   feature stays with its definition ([`super::preserve`], mitcad#7372).
 //! - A Body's `Tip` before its last feature: the features after the tip
 //!   are replayed, then suppressed; FreeCAD's suppressed features (1.0) are
 //!   replayed and suppressed.
@@ -36,9 +38,11 @@ use mitcad_model::{
 };
 use serde_json::Value;
 
+use super::preserve::Tried;
 use super::report::{FallbackGroup, FeatureCheck, FeatureReport, ObjectOutcome};
 use super::sketches::Placed;
 use super::{Importer, NOT_CONSUMING, measure};
+use mitcad_import_base::notes::KEPT_FAILED;
 use mitcad_import_base::scaffold::{CandidateCore, substitute};
 
 /// The largest distance (relative volume and area, centre over size) of a
@@ -208,7 +212,7 @@ impl Candidate {
     }
 
     /// The main definition: the one named after the label.
-    fn main(&self) -> usize {
+    pub(super) fn main(&self) -> usize {
         self.suffixes
             .iter()
             .position(|s| s.is_empty())
@@ -216,7 +220,7 @@ impl Candidate {
     }
 
     /// The Mitcad type to report: `given`, else the main definition's.
-    fn mitcad_type(&self, given: &str) -> String {
+    pub(super) fn mitcad_type(&self, given: &str) -> String {
         if !given.is_empty() {
             return given.to_owned();
         }
@@ -324,6 +328,15 @@ pub(super) fn is_part_op(t: &str) -> bool {
     )
 }
 
+/// The type of an object that is a shape and nothing else.
+pub(super) const PLAIN_SHAPE: &str = "Part::Feature";
+
+/// Whether an object's shape comes from a definition the file has (a Part
+/// workbench object, a scripted one), not from its stored shape alone.
+fn defined(type_name: &str) -> bool {
+    type_name != PLAIN_SHAPE && (type_name.starts_with("Part::") || type_name.ends_with("Python"))
+}
+
 /// Why an object has no parametric counterpart in Mitcad, by its type (a
 /// fallback of group 2, mitcad#539): a scripted object, a plain shape; the
 /// reason names the type.
@@ -333,7 +346,7 @@ pub(super) fn no_counterpart(type_name: &str) -> Option<String> {
             "no parametric counterpart: a scripted object ({type_name}), whose shape comes \
              from a script Mitcad does not run"
         ))
-    } else if type_name == "Part::Feature" {
+    } else if type_name == PLAIN_SHAPE {
         Some(format!(
             "no parametric counterpart: a plain shape ({type_name}), without a definition"
         ))
@@ -414,7 +427,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
             } else {
                 // A Part result in its own frame (a link's target) keeps
                 // its stored shape.
-                p.transform.is_none() && is_part_op(&o.type_name) && replayable_root(o, doc)
+                p.transform.is_none()
+                    && if self.preserve {
+                        // Whatever has a definition: one MitCad does not
+                        // read is a placeholder, not its stored shape
+                        // (mitcad#7372).
+                        defined(&o.type_name)
+                    } else {
+                        is_part_op(&o.type_name) && replayable_root(o, doc)
+                    }
             };
             if replay {
                 roots.insert(p.key.name.clone(), index);
@@ -673,7 +694,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// Replaces `"$<i>:region"` by the one region of the sketch added
     /// i-th.
-    fn substitute_regions(&self, def: &mut Value, uids: &[FeatureUid]) {
+    pub(super) fn substitute_regions(&self, def: &mut Value, uids: &[FeatureUid]) {
         match def {
             Value::String(s) if s.starts_with('$') && s.ends_with(":region") => {
                 if let Ok(i) = s[1..s.len() - ":region".len()].parse::<usize>()
@@ -844,7 +865,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// Whether an object's stored shape is what the bodies are now (it
     /// changes nothing).
-    fn unchanged(&mut self, object: &Object, bodies: &[BodyUid], place: &Placed) -> bool {
+    pub(super) fn unchanged(
+        &mut self,
+        object: &Object,
+        bodies: &[BodyUid],
+        place: &Placed,
+    ) -> bool {
         !bodies.is_empty()
             && matches!(self.check(object, bodies, place), Check::Measured(c) if c.pass)
     }
@@ -934,7 +960,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         // "not translated"): a fallback of group 1 (mitcad#539).
         let mut missing = false;
         let mut inherited = false;
-        match candidates {
+        // How each reading came out (Preserve Parametric History).
+        let mut outcomes: Vec<Tried> = Vec::new();
+        match &candidates {
             Ok(candidates) => {
                 for (tried, candidate) in candidates.iter().enumerate() {
                     let before: BTreeSet<BodyUid> =
@@ -945,6 +973,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         Err(e) => {
                             last = e;
                             first.get_or_insert_with(|| last.clone());
+                            outcomes.push(Tried::Failed);
                             continue;
                         }
                     };
@@ -997,9 +1026,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         self.replay.features.insert(object.name.clone(), uids);
                         self.replay.parametric.insert(object.name.clone());
                         self.record(&object.name, &bodies);
+                        if report.check.is_some() {
+                            self.bodies_parted(&bodies, false);
+                        }
                         return (report, bodies);
                     }
                     if let Check::Measured(c) = check {
+                        outcomes.push(Tried::Off(c.distance));
                         last = format!(
                             "its result is off FreeCAD's by {:.1e} ({} solids against {})",
                             c.distance, c.solids, c.freecad_solids
@@ -1020,12 +1053,26 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 // base feature of a union of scripted objects, mitcad#1557).
                 inherited = why.contains("no parametric counterpart");
                 missing = !inherited && why.contains("not translated");
-                last = no_counterpart(&object.type_name).unwrap_or(why);
+                last = no_counterpart(&object.type_name).unwrap_or_else(|| why.clone());
             }
         }
         // The first reading's failure, and the last's when it differs.
         if let Some(first) = first.filter(|f| *f != last) {
             last = format!("{first}; the last reading: {last}");
+        }
+        // Kept with its definition, no stored shape in its place
+        // (mitcad#7372). A plain shape has no other form than that.
+        if self.preserve && object.type_name != PLAIN_SHAPE {
+            report.check = closest;
+            return self.keep_object(
+                object,
+                target,
+                candidates.as_deref().unwrap_or_default(),
+                &outcomes,
+                mitcad_type,
+                &last,
+                report,
+            );
         }
         // Not replayed: unchanged, suppressed, or the stored shape.
         if suppressed {
@@ -1104,7 +1151,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             body: body.clone(),
             current,
         };
-        let (candidates, mitcad) = self.feature_candidates(object, &target);
+        let (candidates, mitcad) = self.readings(&mut |im| im.feature_candidates(object, &target));
         let (report, bodies) = self.replay_object(object, &target, candidates, mitcad);
         if let Some(b) = &body {
             self.replay.bodies.insert(b.clone(), bodies);
@@ -1145,8 +1192,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
             _ => report.notes.first().cloned(),
         };
         // A root keeps its outcome (a body); its features' notes say what
-        // they became.
-        if !self.replay.roots.contains_key(&object.name) {
+        // they became. One that is no body here says so (mitcad#7372).
+        let missing = self.preserve
+            && matches!(
+                report.outcome,
+                ObjectOutcome::Failed | ObjectOutcome::Skipped
+            );
+        if missing || !self.replay.roots.contains_key(&object.name) {
             self.roles
                 .insert(object.name.clone(), (report.outcome, note));
         }
@@ -1211,6 +1263,18 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .filter(|b| self.doc.body_shape(*b).is_some())
                 .collect();
             let Some(&first) = bodies.first() else {
+                if self.preserve {
+                    // Its features wait to be repaired (mitcad#7372); a
+                    // Part object says of itself what it became.
+                    if self.sources[0]
+                        .object(&name)
+                        .is_some_and(|o| o.type_name == "PartDesign::Body")
+                    {
+                        let why = "no body yet: its features do not build".to_owned();
+                        self.roles.insert(name, (ObjectOutcome::Failed, Some(why)));
+                    }
+                    continue;
+                }
                 let why = "the replay left no body".to_owned();
                 self.warn(format!("{name}: {why}"));
                 self.roles
@@ -1252,7 +1316,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
             self.feature_skipped(object, body, "its container was not imported");
             return;
         };
-        let readings = match self.datum_def(object, &place) {
+        let mut read = self.datum_def(object, &place);
+        if self.preserve && read.is_err() {
+            // With a name of its own for a support nothing here is known to
+            // be (mitcad#7372).
+            self.kept.lost = true;
+            read = self.datum_def(object, &place).or(read);
+            self.kept.lost = false;
+        }
+        let readings = match read {
             Ok(d) => d,
             // A coordinate system is no feature here: what is attached to
             // it carries it (mitcad#1960: it was counted as skipped).
@@ -1273,6 +1345,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 return;
             }
             Err(why) => {
+                if self.preserve {
+                    let _ = self.add_placeholder(
+                        object,
+                        place.component,
+                        &format!("not imported: {why}"),
+                    );
+                }
                 self.feature_skipped(object, body, &why);
                 return;
             }
@@ -1315,9 +1394,29 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 Err(e) => last = e,
             }
         }
+        // Kept with its first reading to be repaired (mitcad#7372).
+        if !taken
+            && self.preserve
+            && let Some(reading) = readings.first()
+            && let Ok(uid) = self.keep_def(&reading.def, object.label(), place.component, false)
+        {
+            let _ = self.doc.set_feature_visible(uid, false);
+            report.outcome = ObjectOutcome::Failed;
+            report.features = vec![uid.to_string()];
+            report.mitcad = reading.def["type"].as_str().unwrap_or_default().to_owned();
+            let error = self.feature_error(uid).unwrap_or_else(|| last.clone());
+            report.notes.push(format!("{KEPT_FAILED}: {error}"));
+            report.notes.extend(reading.notes.iter().cloned());
+            self.replay.datums.insert(object.name.clone(), uid);
+            taken = true;
+        }
         if !taken {
             report.outcome = ObjectOutcome::Skipped;
             report.notes.push(format!("not imported: {last}"));
+            if self.preserve {
+                let _ =
+                    self.add_placeholder(object, place.component, &format!("not imported: {last}"));
+            }
         }
         self.push_feature(object, report);
     }
@@ -1330,7 +1429,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
 /// The bodies of a result: those it worked on that still exist, and the
 /// new ones.
-fn result_bodies(
+pub(super) fn result_bodies(
     current: &[BodyUid],
     before: &BTreeSet<BodyUid>,
     after: &[BodyUid],

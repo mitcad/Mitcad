@@ -82,6 +82,7 @@
 
 #include "face_select.hpp"
 #include "free_loops.hpp"
+#include "measured_distance.hpp"
 #include "spine.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/surfaces.hpp"
@@ -1955,6 +1956,7 @@ TopoDS_Shape target_shape(const ExtendTarget& target) {
 double target_distance(const Shape& body, const std::map<int, std::vector<int>>& by_face, const ExtendTarget& target,
                        const TopoDS_Shape& shape) {
   double farthest = 0.0;
+  detail::DistanceTo to_target(shape);
   for (const auto& entry : by_face) {
     for (const int e : entry.second) {
       const BRepAdaptor_Curve curve(body.edge(e));
@@ -1964,7 +1966,7 @@ double target_distance(const Shape& body, const std::map<int, std::vector<int>>&
         if (target.plane) {
           distance = target.plane->Distance(p);
         } else {
-          BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(p).Vertex(), shape);
+          const BRepExtrema_DistShapeShape& measure = to_target.measure(p);
           if (!measure.IsDone()) {
             throw std::runtime_error("extend: the distance to the object to extend up to could not be measured");
           }

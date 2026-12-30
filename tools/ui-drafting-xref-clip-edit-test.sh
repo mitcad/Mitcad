@@ -5,14 +5,12 @@
 # check-all sources: tools/ui-scripts/drafting-xref-clip-edit.mitcad-ui tools/ui-scripts/drafting-xref.json tools/ui-scripts/drafting-xref-site.json
 # 2D drafting external references clipped, opened and edited in place
 # (mitcad#5215) through the real UI, the shared input script
-# tools/ui-scripts/drafting-xref-clip-edit.mitcad-ui (also run by
-# tools/ui-windows-drafting-xref-clip-edit-test.ps1 and
-# tools/ui-macos-drafting-xref-clip-edit-test.sh) on the design that
+# tools/ui-scripts/drafting-xref-clip-edit.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-xref.json: Drawing1, empty),
-# saved beside site.dxf and a read-only copy of it, locked.dxf: site
-# clipped and inverted, Edit Reference refused on locked, a line saved
-# into site.dxf with Edit Reference and Close Reference, Open Reference
-# opening site.dxf in a tab of its own.
+# saved beside site.dxf and a read-only copy of it, locked.dxf: site clipped
+# and inverted, Edit Reference refused on locked, a line saved into site.dxf
+# with Edit Reference and Close Reference, Open Reference opening site.dxf in a
+# tab of its own.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-xref-clip-edit-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-xref-clip-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-xref-clip-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; chmod -R u+w -- "${work:?}"; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-xref.json" --save "$work/drafting.mitcad" || exit 1
 # The referenced drawing, written as site.dxf beside the design, and its

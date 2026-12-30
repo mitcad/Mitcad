@@ -7,8 +7,8 @@
 # through the real UI, the input script
 # tools/ui-scripts/drawing-sheet-move.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/drawing-sheet-move.json: a drawing of three
-# sheets, each with a view of its own), run twice: in the Docked layout and
-# in the Floating one. The last tab dragged first moves its sheet with its
+# sheets, each with a view of its own), run in the Floating layout (Docked
+# in this test's twin). The last tab dragged first moves its sheet with its
 # view, the tab, the canvas and the Drawings card agreeing; a click on a
 # tab still shows its sheet; a tab dragged later moves its sheet later;
 # Undo puts each move back in one step and Redo moves it again.
@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-move.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-move.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-move.mitcad-ui
@@ -47,9 +47,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing sheet move'

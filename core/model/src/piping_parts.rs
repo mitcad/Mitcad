@@ -595,6 +595,21 @@ pub struct PipingPart {
     /// is not known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
+    /// Whether it offers Modeled Threads; None when that differs by its
+    /// size and options, or is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<bool>,
+}
+
+impl PipingPart {
+    /// Whether the component in this size offers Modeled Threads: where its
+    /// sizes differ, one that has a threaded end.
+    pub fn offers_threads(&self, size: &PipingSize) -> bool {
+        self.threads.unwrap_or_else(|| {
+            let mut ends = size.ends.iter().filter_map(DesignEnd::end);
+            ends.any(|end| end.joint() == PortJoint::Thread)
+        })
+    }
 }
 
 /// Gives the standards and the suppliers of a component's row, by the row's

@@ -2,12 +2,10 @@
 # Press Pull's Offset on a curved face (mitcad#2509, the arrow of
 # mitcad#2478), the shared input script of
 # tools/ui-press-pull-curved-offset-test.sh (Linux),
-# tools/ui-windows-press-pull-curved-offset-test.ps1 (Windows) and
-# tools/ui-macos-press-pull-curved-offset-test.sh (macOS), on the design
-# tools/ui-scripts/press-pull-curved-offset.json makes: a circle of radius
-# 10 extruded 10 mm with a taper of -3 degrees (Body1), a cone narrowing
-# upwards, its side F2:side(c2). Its volume pi h (R^2 + R r + r^2) / 3,
-# R = 10, r = 10 - 10 tan 3 deg, h = 10.
+# on the design tools/ui-scripts/press-pull-curved-offset.json makes: a circle
+# of radius 10 extruded 10 mm with a taper of -3 degrees (Body1), a cone
+# narrowing upwards, its side F2:side(c2). Its volume pi h (R^2 + R r + r^2) /
+# 3, R = 10, r = 10 - 10 tan 3 deg, h = 10.
 #   1. Press Pull on the side: Offset's arrow starts on the face half way
 #      up (the middle of the face's parameters: z = 5, on the -x side at the
 #      radius there, 10 - 5 tan 3 deg) and points along the face's outward

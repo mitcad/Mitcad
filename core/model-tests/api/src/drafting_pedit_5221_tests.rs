@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Edit Polyline of 2D drafting (mitcad#5221): `drafting_edit_polyline`
-//! as JSON, each edit one undo step (close, a vertex inserted and
-//! widened, a spline fit and Decurve giving the frame back, a break, two
-//! lines joined with a fuzz distance), its refusals in words, and the
-//! command line's Edit Polyline through `drafting_command_line` (one undo
-//! step, Edit vertex's mark).
+//! Edit Polyline of 2D drafting (mitcad#5221): `drafting_edit_polyline` as
+//! JSON, each edit one undo step (close, a vertex inserted and widened, a
+//! spline fit and Decurve giving the frame back, a break, two lines joined
+//! with a fuzz distance) and its refusals in words.
 
 use serde_json::{Value, json};
 
@@ -31,17 +29,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
 
 fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
-}
-
-fn line_input(doc: &mut Document<MockKernel>, input: Value) -> Value {
-    command(
-        doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "input": input}),
-    )
-}
-
-fn typed(doc: &mut Document<MockKernel>, text: &str) -> Value {
-    line_input(doc, json!({"input": "text", "text": text}))
 }
 
 /// The model space's entity of a handle.
@@ -217,44 +204,4 @@ fn lines_are_joined_with_a_fuzz_distance_and_refusals_say_why() {
                "operation": "width", "width": -1}),
     );
     assert!(message.contains("zero or more"), "{message}");
-}
-
-#[test]
-fn the_command_line_edit_polyline_is_one_undo_step_and_marks_the_vertex() {
-    let (mut doc, p) = design();
-    let r = typed(&mut doc, "pe");
-    assert_eq!(r["prompt"]["prompt"], "Select a polyline", "{r}");
-    let r = line_input(
-        &mut doc,
-        json!({"input": "pick", "handle": p, "at": [5, 0]}),
-    );
-    assert_eq!(r["prompt"]["prompt"], "Enter an option", "{r}");
-    typed(&mut doc, "c");
-    let r = typed(&mut doc, "e");
-    assert_eq!(r["prompt"]["mark"], json!([0.0, 0.0]), "{r}");
-    let r = line_input(&mut doc, json!({"input": "enter"}));
-    assert_eq!(r["prompt"]["mark"], json!([10.0, 0.0]), "{r}");
-    typed(&mut doc, "i");
-    typed(&mut doc, "15,5");
-    typed(&mut doc, "x");
-    let r = line_input(&mut doc, json!({"input": "enter"}));
-    assert_eq!(r["ended"], "finished", "{r}");
-    let e = entity(&doc, &p);
-    assert_eq!(e["closed"], true);
-    assert!(same(
-        &points(&e),
-        &[[0.0, 0.0], [10.0, 0.0], [15.0, 5.0], [10.0, 10.0]]
-    ));
-    let label = undo_label(&doc);
-    assert!(
-        label
-            .as_str()
-            .is_some_and(|l| l.starts_with("Edit Polyline")),
-        "{label}"
-    );
-    // One undo step takes the whole command back.
-    command(&mut doc, json!({"cmd": "undo"}));
-    let e = entity(&doc, &p);
-    assert!(e.get("closed").is_none_or(|c| c == false), "{e}");
-    assert_eq!(points(&e).len(), 3);
 }

@@ -5,13 +5,12 @@
 # check-all sources: app/framework/TestDriver.cpp tools/ui-wood-grain-joint.py
 # Each body its own part of a wood's grain (mitcad#2605, mitcad#2624,
 # GitHub mitcad/Mitcad#663) on the reported design, in the build VM
-# (mitcad#3775): the counterpart of tools/ui-wood-grain-reported-test.sh
-# (Linux) and tools/ui-macos-wood-grain-reported-test.sh (macOS), with the
-# same checks, when the private test files have the design
-# (MITCAD_MITCAD_REPORTED, github-663/; never committed; its archive and
-# design found by their content ids, skipped (77) without them): two 3 mm
-# plates of the built-in Pine side by side in a component, joined along
-# their long sides, whose grain read as one board.
+# (mitcad#3775): the counterpart of tools/ui-macos-wood-grain-reported-test.sh
+# (macOS), with the same checks, when the private test files have the design
+# (MITCAD_MITCAD_REPORTED, github-663/; never committed; its archive and design
+# found by their content ids, skipped (77) without them): two 3 mm plates of
+# the built-in Pine side by side in a component, joined along their long sides,
+# whose grain read as one board.
 #   - The shaded view draws both with the texture, each with a grain offset
 #     of its own (`View textured body <uid>: 1 textured looks, grain offset
 #     <u> <v>`), different for the two.

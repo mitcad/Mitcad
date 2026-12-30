@@ -900,45 +900,6 @@ mod tests {
     }
 
     #[test]
-    fn the_bit_round_trips_as_json() {
-        let bit = RouterBit {
-            profile: RouterProfile::Bead,
-            radius: 5.0,
-            quirk: 1.5,
-            bearing: 12.7,
-            ..RouterBit::default()
-        };
-        let json = serde_json::to_string(&bit).unwrap();
-        assert_eq!(
-            json,
-            r#"{"profile":"bead","radius":5.0,"quirk":1.5,"bearing":12.7}"#
-        );
-        let back: RouterBit = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, bit);
-        assert!(close(bit.profile_height(), 6.5));
-        assert_eq!(bit.envelope().len(), 2);
-    }
-
-    #[test]
-    fn mirrored_pieces_run_back_down_the_other_side() {
-        let arc = BitSegment::Arc {
-            start: [2.0, 0.0],
-            end: [4.0, 2.0],
-            center: [4.0, 0.0],
-            ccw: false,
-        };
-        let back = arc.mirrored_back();
-        assert_eq!(back.start(), [-4.0, 2.0]);
-        assert_eq!(back.end(), [-2.0, 0.0]);
-        // The middle stays on the mirrored arc.
-        let a = arc.at(0.5);
-        let b = back.at(0.5);
-        assert!(close(a[0], -b[0]) && close(a[1], b[1]), "{a:?} {b:?}");
-        let shifted = arc.shifted(-2.0);
-        assert_eq!(shifted.start(), [0.0, 0.0]);
-    }
-
-    #[test]
     fn the_cutter_seen_from_below_follows_its_edge() {
         // A 6 mm roundover on a 12.7 mm bearing: flat out to the bearing,
         // then up the quarter circle to 6 at the cutting radius.

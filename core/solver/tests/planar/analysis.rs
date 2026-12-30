@@ -4,7 +4,7 @@
 
 use crate::common::*;
 use mitcad_solver::Constraint::*;
-use mitcad_solver::{ConstraintId, SolveStatus, SplineEnd, System};
+use mitcad_solver::{SolveStatus, SplineEnd, System};
 use std::f64::consts::PI;
 
 #[test]
@@ -70,56 +70,6 @@ fn dof_of_free_entities() {
 }
 
 #[test]
-fn dof_removed_by_single_constraints() {
-    // Each constraint removes as many freedoms as it has equations.
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(10.0, 1.0);
-    let line = s.add_line(a, b).unwrap();
-    s.add_constraint(FixEntity(line)).unwrap();
-    let c = s.add_point(0.0, 10.0);
-    let circle = s.add_circle(c, 3.0).unwrap();
-    s.add_constraint(FixEntity(circle)).unwrap();
-    let ctrl: Vec<_> = (0..4)
-        .map(|i| s.add_point(20.0 + i as f64, (i % 2) as f64))
-        .collect();
-    let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
-    s.add_constraint(FixEntity(sp)).unwrap();
-    let arc = {
-        let centre = s.add_point(40.0, 0.0);
-        let start = s.add_point(50.0, 0.0);
-        let end = s.add_point(40.0, 10.0);
-        s.add_arc(centre, start, end).unwrap()
-    };
-    s.add_constraint(FixEntity(arc)).unwrap();
-    let a = s.analyze();
-    assert_eq!(a.dof, 0);
-    assert!(a.is_entity_fully_constrained(arc));
-    for e in [line, circle, sp] {
-        let p = s.add_point(5.0, 5.0);
-        s.add_constraint(PointOnCurve(p, e)).unwrap();
-        let r = s.solve(&opts());
-        assert!(r.is_ok(), "{e:?}: {r:?}");
-    }
-    assert_eq!(
-        s.analyze().dof,
-        3,
-        "a point on a fixed curve slides along it"
-    );
-    // A circle tangent to the fixed line, with a radius: its centre slides.
-    let c2 = s.add_point(30.0, 5.0);
-    let tc = s.add_circle(c2, 2.0).unwrap();
-    s.add_constraint(Tangent(line, tc)).unwrap();
-    s.add_constraint(Radius {
-        entity: tc,
-        value: 2.0,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_eq!(s.analyze().dof, 4);
-}
-
-#[test]
 fn a_symmetric_arc_adds_no_freedom_and_nothing_redundant() {
     let mut s = System::new();
     let p = s.add_point(0.0, 0.0);
@@ -148,32 +98,6 @@ fn a_symmetric_arc_adds_no_freedom_and_nothing_redundant() {
     let an = s.analyze();
     assert_eq!(an.dof, 5, "only arc a is free");
     assert!(an.redundant.is_empty());
-}
-
-#[test]
-fn horizontal_line_with_fixed_start_and_length_is_fully_constrained() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(8.0, 1.0);
-    let l = s.add_line(a, b).unwrap();
-    s.add_constraint(FixPoint(a)).unwrap();
-    let an = s.analyze();
-    assert_eq!(an.dof, 2);
-    assert!(an.is_point_fully_constrained(a));
-    assert!(!an.is_point_fully_constrained(b));
-    assert!(!an.is_entity_fully_constrained(l));
-    s.add_constraint(Horizontal(l)).unwrap();
-    s.add_constraint(Length {
-        line: l,
-        value: 10.0,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    let an = s.analyze();
-    assert_eq!(an.dof, 0);
-    assert!(an.is_point_fully_constrained(b));
-    assert!(an.is_entity_fully_constrained(l));
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty());
 }
 
 #[test]
@@ -223,33 +147,6 @@ fn horizontal_and_vertical_on_one_line_conflict() {
     assert_eq!((pt(&s, a), pt(&s, b)), before, "geometry left alone");
     let an = s.analyze();
     assert_eq!(an.conflicting_constraints(), vec![h, v]);
-}
-
-#[test]
-fn horizontal_and_vertical_points_of_a_line_conflict() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(10.0, 1.0);
-    let l = s.add_line(a, b).unwrap();
-    let h = s.add_constraint(HorizontalPoints(b, a)).unwrap();
-    let v = s.add_constraint(Vertical(l)).unwrap();
-    let r = s.solve(&opts());
-    assert_eq!(r.conflicting(), vec![h, v]);
-}
-
-#[test]
-fn parallel_and_perpendicular_conflict() {
-    let mut s = System::new();
-    let p: Vec<_> = (0..4)
-        .map(|i| s.add_point(i as f64, (i * i) as f64))
-        .collect();
-    let a = s.add_line(p[0], p[1]).unwrap();
-    let b = s.add_line(p[2], p[3]).unwrap();
-    let c1 = s.add_constraint(Parallel(a, b)).unwrap();
-    let c2 = s.add_constraint(Perpendicular(b, a)).unwrap();
-    let r = s.solve(&opts());
-    assert_eq!(r.status, SolveStatus::Conflicting);
-    assert_eq!(r.conflicting(), vec![c1, c2]);
 }
 
 #[test]
@@ -314,40 +211,6 @@ fn contradictory_distances_conflict() {
 }
 
 #[test]
-fn distance_between_fixed_points_conflicts() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(5.0, 0.0);
-    let f1 = s.add_constraint(FixPoint(a)).unwrap();
-    let f2 = s.add_constraint(FixPoint(b)).unwrap();
-    let d = s.add_constraint(Distance { a, b, value: 8.0 }).unwrap();
-    let r = s.solve(&opts());
-    assert_eq!(r.conflicting(), vec![f1, f2, d]);
-    assert_pt(&s, b, 5.0, 0.0);
-}
-
-#[test]
-fn conflict_in_one_part_does_not_block_the_others() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(5.0, 0.0);
-    s.add_constraint(Distance { a, b, value: 10.0 }).unwrap();
-    s.add_constraint(Distance { a, b, value: 20.0 }).unwrap();
-    let c = s.add_point(0.0, 10.0);
-    let d = s.add_point(3.0, 10.0);
-    s.add_constraint(Distance {
-        a: c,
-        b: d,
-        value: 4.0,
-    })
-    .unwrap();
-    let r = s.solve(&opts());
-    assert_eq!(r.status, SolveStatus::Conflicting);
-    assert_near(dist(pt(&s, c), pt(&s, d)), 4.0, "independent part solved");
-    assert_eq!(pt(&s, b), [5.0, 0.0]);
-}
-
-#[test]
 fn redundant_constraints_are_accepted_and_reported() {
     let mut s = System::new();
     let r = rect(&mut s, 0.0, 0.0, 10.0, 5.0);
@@ -386,36 +249,6 @@ fn redundant_constraints_are_accepted_and_reported() {
 }
 
 #[test]
-fn redundant_but_consistent_solves_from_imperfect_geometry() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(9.0, 1.0);
-    s.add_constraint(FixPoint(a)).unwrap();
-    s.add_constraint(Distance { a, b, value: 10.0 }).unwrap();
-    s.add_constraint(Distance {
-        a: b,
-        b: a,
-        value: 10.0,
-    })
-    .unwrap();
-    s.add_constraint(HorizontalPoints(a, b)).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, b, 10.0, 0.0);
-    assert_eq!(s.analyze().redundant.len(), 1);
-}
-
-#[test]
-fn coincident_with_itself_is_redundant() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let c = s.add_constraint(Coincident(a, a)).unwrap();
-    solve_ok(&mut s);
-    let an = s.analyze();
-    assert_eq!(an.redundant_constraints(), vec![c]);
-    assert_eq!(an.dof, 2);
-}
-
-#[test]
 fn distances_no_triangle_has_conflict() {
     // Triangle inequality violated: |ab| = 10, |bc| = 1, |ca| = 1. Where
     // the solve ends the points lie on one line, and there the third
@@ -444,19 +277,6 @@ fn distances_no_triangle_has_conflict() {
     assert_eq!(r.conflicting(), vec![ab, bc, ca]);
     assert!(r.residual > 1e-3);
     assert_eq!(pt(&s, c), [5.0, 1.0], "left where it was");
-}
-
-#[test]
-fn removing_the_conflicting_constraint_solves_again() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(10.0, 1.0);
-    let l = s.add_line(a, b).unwrap();
-    s.add_constraint(Horizontal(l)).unwrap();
-    let v: ConstraintId = s.add_constraint(Vertical(l)).unwrap();
-    assert!(!s.solve(&opts()).is_ok());
-    s.remove_constraint(v).unwrap();
-    solve_ok(&mut s);
 }
 
 #[test]

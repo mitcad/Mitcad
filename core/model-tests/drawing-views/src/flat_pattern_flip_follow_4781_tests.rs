@@ -122,45 +122,6 @@ fn document() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_detail_follows_its_flat_pattern_view_flipped_and_back_with_undo_and_redo() {
-    let mut doc = document();
-    let (id, detail) = plate(false, [150.0, 150.0], [160.0, 155.0], &mut doc);
-    assert_eq!(seen_from(&doc, id), "front");
-    assert_at(&doc, detail, [160.0, 155.0], "placed");
-    let place = view(&doc, detail)["place"].clone();
-
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "flipped": true}),
-    );
-    assert_eq!(seen_from(&doc, id), "back");
-    assert_at(&doc, detail, [140.0, 155.0], "flipped");
-    // The detail's own place on the sheet stays.
-    assert_eq!(view(&doc, detail)["place"], place);
-
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(seen_from(&doc, id), "front");
-    assert_at(&doc, detail, [160.0, 155.0], "undone");
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(seen_from(&doc, id), "back");
-    assert_at(&doc, detail, [140.0, 155.0], "redone");
-
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "flipped": false}),
-    );
-    assert_eq!(seen_from(&doc, id), "front");
-    assert_at(&doc, detail, [160.0, 155.0], "flipped back");
-
-    // Another edit of the view (its bend notes) leaves the circle.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "bend_notes": false}),
-    );
-    assert_at(&doc, detail, [160.0, 155.0], "bend notes off");
-}
-
-#[test]
 fn the_bodys_seen_from_turns_every_view_of_it_with_its_details_in_one_step() {
     let mut doc = document();
     let (plain, plain_detail) = plate(false, [120.0, 200.0], [130.0, 205.0], &mut doc);

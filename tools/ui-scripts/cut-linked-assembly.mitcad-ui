@@ -26,9 +26,7 @@
 #   7. plate:1's row selected, the command Open Linked Design (mitcad#6574)
 #      opens plate.mitcad in a tab of its own and says that it opens without
 #      the cuts made here.
-# Run by tools/ui-cut-linked-assembly-test.sh (Linux),
-# tools/ui-windows-cut-linked-assembly-test.ps1 (Windows) and
-# tools/ui-macos-cut-linked-assembly-test.sh (macOS).
+# Run by tools/ui-cut-linked-assembly-test.sh (Linux).
 wait-idle
 window-resize 1400 990
 command view.fit
@@ -47,7 +45,7 @@ type-in '^Panel Extrude input distance at ' '50'
 wait-log '^Preview Extrude: ' 30
 mark
 click-logged '^Panel Extrude input operation at '
-key Home Down Down Return
+key Home Down Down Down Return
 expect-ever 'Extrude: (automatic )?Operation = Cut'
 wait-log '^Cut target C1@O1: machinable here, unchecked, intersects' 30
 # Nothing else to cut yet: the automatic scope leaves the linked block out,
@@ -101,7 +99,7 @@ wait-log '^Preview Revolve: ' 30
 wait-idle
 mark
 click-logged '^Panel Revolve input operation at '
-key Home Down Down Return
+key Home Down Down Down Return
 expect-ever 'Revolve: Operation = Cut'
 wait-log '^Cut target C1@O1: machinable here, unchecked, intersects' 30
 expect-log '^Preview Revolve: failed: No eligible components intersect the cut'

@@ -21,8 +21,6 @@
 # view-scale gives the same view pixels per mm in either layout; it takes a
 # device pixel, so the test runs at a pixel ratio of 1. The rest is 1.5 s
 # and the linger 5 s (MITCAD_TEST_REVEAL_MS, MITCAD_TEST_REVEAL_LINGER_MS).
-# Run by tools/ui-sketch-tangent-pairs-view-test.sh (Linux, both layouts)
-# and tools/ui-macos-sketch-tangent-pairs-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '

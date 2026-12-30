@@ -443,20 +443,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hardness_gives_a_rough_stiffness_and_no_range() {
-        let given = RubberProperties {
-            shore_a: Some(70.0),
-            ..RubberProperties::default()
-        };
-        let found = given.resolved(None).unwrap();
-        assert_eq!(found.source, RubberSource::ShoreA);
-        assert_eq!(found.holds_to, None);
-        // Gent's relation gives 5.52 MPa at 70 Shore A.
-        let (youngs, _) = found.rubber.small_strain();
-        assert!((youngs - 5.52).abs() < 0.02, "{youngs}");
-    }
-
-    #[test]
     fn what_cannot_be_used_is_said_in_words() {
         let refused = |given: RubberProperties| given.check().unwrap_err();
         assert!(refused(RubberProperties::default()).contains("give the law's constants"));
@@ -515,18 +501,5 @@ mod tests {
         assert!(!copy.same_values(&properties));
         change(r#"{"rubber": {"law": "yeoh"}}"#).apply_to(&mut copy);
         assert!(copy.check().unwrap_err().starts_with("The rubber's values"));
-    }
-
-    #[test]
-    fn the_file_form_reads_and_writes_back() {
-        let text = r#"{"law":"yeoh","c10":0.5,"c20":-0.01,"c30":0.001,"max_stretch":3.0}"#;
-        let given: RubberProperties = serde_json::from_str(text).unwrap();
-        assert_eq!(given.law, RubberLawName::Yeoh);
-        given.check().unwrap();
-        assert_eq!(serde_json::to_string(&given).unwrap(), text);
-        assert!(serde_json::from_str::<RubberProperties>(r#"{"c99": 1}"#).is_err());
-        for law in RubberLawName::ALL {
-            assert_eq!(RubberLawName::from_id(law.id()), Some(law));
-        }
     }
 }

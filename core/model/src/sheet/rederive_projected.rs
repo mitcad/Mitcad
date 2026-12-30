@@ -348,7 +348,15 @@ fn lost_to<K: Kernel>(
                     } else {
                         *front_frame
                     };
-                    left.extend(front_outline(ctx, faces, shape, &frame, f, slot)?);
+                    left.extend(front_outline(
+                        ctx,
+                        faces,
+                        shape,
+                        &frame,
+                        f,
+                        slot,
+                        &mut Vec::new(),
+                    )?);
                 }
                 SheetEmbedding::Cylinder(c) => left.extend(cylinder_footprint(
                     ctx,

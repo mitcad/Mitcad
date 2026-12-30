@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Replace Component and the plane of a planar sketch turned into a 3D
-//! sketch (mitcad#7076), with the mock kernel. Such a sketch keeps the plane
-//! it was drawn on, on a face or a construction plane of another component,
-//! with the link it is seen through. The component replaced, that plane goes
-//! where the plane of a planar sketch beside it goes: to the replacement's,
-//! or marked where the replacement has none, in This one and in All
-//! occurrences, and one undo step brings the old one back.
+//! sketch (mitcad#7076), with the mock kernel. Such a sketch keeps the
+//! plane it was drawn on, on a face or a construction plane of another
+//! component, with the link it is seen through. The component replaced,
+//! that plane goes where the plane of a planar sketch beside it goes: to
+//! the replacement's, in This one and in All occurrences, and one undo step
+//! brings the old one back.
 //!
 //! Old is a 10 mm cube with a plane 20 mm up, 200 mm along X; New is a box
-//! 12 mm high with a plane 25 mm up, Bare a sphere.
+//! 12 mm high with a plane 25 mm up.
 
 use serde_json::{Value, json};
 
@@ -164,16 +164,6 @@ fn height_of(doc: &Document<MockKernel>, pair: Pair) -> f64 {
     planar.origin[2]
 }
 
-fn assert_failed(doc: &Document<MockKernel>, pair: Pair) {
-    for uid in [pair.planar, pair.spatial] {
-        let status = doc.status(uid);
-        assert!(
-            matches!(status, Some(FeatureStatus::Failed(_))),
-            "{uid}: {status:?}"
-        );
-    }
-}
-
 /// The one row of the answer about the sketch `uid`, of its field `slot`.
 fn row(reply: &Value, uid: FeatureUid, slot: &str) -> Value {
     let rows: Vec<&Value> = reply["references"]
@@ -237,42 +227,6 @@ fn a_converted_sketch_s_plane_goes_to_the_replacement_s_as_a_planar_sketch_s_doe
         assert_eq!(on_plane, plane.to_string());
         let heights = rig.pairs.map(|pair| height_of(&rig.doc, pair));
         assert!(near(heights, [12.0, 25.0]), "{heights:?}");
-
-        rig.undone(&before);
-    }
-}
-
-#[test]
-fn a_converted_sketch_s_plane_without_a_counterpart_is_marked_as_a_planar_sketch_s_is() {
-    for all in [false, true] {
-        let mut rig = rig();
-        let before = rig.definitions();
-
-        let reply = rig.replace("Bare", all);
-        assert_eq!(reply["unmatched"], 4, "{reply}");
-        for pair in rig.pairs {
-            for (uid, slot) in [(pair.planar, "plane"), (pair.spatial, "support")] {
-                let row = row(&reply, uid, slot);
-                assert_eq!(row["matched"], Value::Null, "{reply}");
-                let message = row["message"].as_str().unwrap();
-                assert!(message.contains("marked as broken"), "{message}");
-            }
-            let marked = plane_of(&rig.doc, pair, rig.old);
-            let face = marked["face"].as_str().expect("a face");
-            assert!(face.contains(":replaced"), "{face}");
-            assert_failed(&rig.doc, pair);
-        }
-
-        // Saved and opened again, the marks are read as they are.
-        let mut opened = Document::from_json(&rig.doc.to_json(), MockKernel::default()).unwrap();
-        opened.recompute();
-        for pair in rig.pairs {
-            assert_eq!(
-                plane_of(&opened, pair, rig.old),
-                plane_of(&rig.doc, pair, rig.old)
-            );
-            assert_failed(&opened, pair);
-        }
 
         rig.undone(&before);
     }

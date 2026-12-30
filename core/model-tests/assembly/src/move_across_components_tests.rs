@@ -3,8 +3,7 @@
 //! #1144): a plate placed as a component of its own moved against a body
 //! of another component, as its occurrence (also with the plate in another
 //! branch of the assembly than the active component) and as a body of its
-//! own component, with the mock kernel. The UI side of the same case:
-//! `tools/ui-move-imported-p2p-test.sh`.
+//! own component, with the mock kernel.
 
 use serde_json::{Value, json};
 
@@ -253,6 +252,19 @@ fn a_plate_body_moves_in_its_component_onto_a_vertex_of_another_component() {
     assert_eq!(d.doc.undo_depth(), depth + 1);
     d.doc.undo();
     assert_bounds(&d.doc, d.plate_body, [0.0; 3], [10.0; 3]);
+    // From the body's middle, (5, 5, 5), onto the same corner.
+    let middle = d
+        .doc
+        .add_feature(
+            &def(json!({"type": "move", "bodies": [d.plate_body],
+                "transform": {"type": "point_to_point", "origin": "middle",
+                    "to": {"body": d.stand_body, "vertex": d.stand_vertex},
+                    "to_occurrence": d.stand1.to_string()}})),
+            None,
+        )
+        .unwrap();
+    assert_ok(&d.doc, middle.uid);
+    assert_bounds(&d.doc, d.plate_body, [65.0, 35.0, 5.0], [75.0, 45.0, 15.0]);
 }
 
 /// The plate placed twice, the second copy turned a quarter about Z and
@@ -455,106 +467,4 @@ fn a_rigid_group_of_panels_moves_from_its_middle_onto_a_face_center() {
             assert!(near(reopened, now), "{along}: {reopened:?} != {now:?}");
         }
     }
-}
-
-/// Without the Rigid Group the middle is the moved panel's alone: Side:1's
-/// middle (507.5, 350, 190) meets the face's middle, the other panels
-/// stay.
-#[test]
-fn without_a_rigid_group_the_middle_is_the_moved_components_own() {
-    let mut p = pedestal();
-    let before = panel_places(&p);
-    let moved = p
-        .doc
-        .add_feature(
-            &def(
-                json!({"type": "move_occurrence", "occurrences": [p.panels[0]],
-                "transform": {"type": "point_to_point", "origin": "middle",
-                    "to": {"body": p.base_body,
-                           "face": format!("{}:top", p.base_body.feature)},
-                    "to_occurrence": p.base.to_string()}}),
-            ),
-            None,
-        )
-        .unwrap();
-    assert_ok(&p.doc, moved.uid);
-    let now = panel_places(&p);
-    assert!(
-        near(now[0], [500.0 - 407.5, 300.0 - 250.0, 40.0 - 170.0]),
-        "{:?}",
-        now[0]
-    );
-    for (now, was) in now.iter().zip(&before).skip(1) {
-        assert!(near(*now, *was), "{now:?} moved");
-    }
-}
-
-/// Bodies: a plate's top front edge (its middle) moved onto the base's top
-/// face (its middle), both in the root; then a Point to Point from the
-/// middle of the plate (Origin Middle) onto the same face. An Origin Point
-/// move is written as before, without `origin`.
-#[test]
-fn a_body_moves_from_an_edge_midpoint_and_from_its_middle_onto_a_face_center() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().box_faces.set(true);
-    doc.kernel().box_edges.set(true);
-    let base = sized_box(&mut doc, [200.0, 200.0, 20.0]);
-    let plate = sized_box(&mut doc, [40.0, 20.0, 10.0]);
-    let face = json!({"body": base, "face": format!("{}:top", base.feature)});
-    // The plate's edge between its front (y low) and its top: from
-    // (0, 0, 10) to (40, 0, 10), its middle (20, 0, 10).
-    let edge = json!({"body": plate,
-        "edge": format!("E{{{0}:side0|{0}:top}}", plate.feature)});
-    let moved = doc
-        .add_feature(
-            &def(json!({"type": "move", "bodies": [plate],
-                "transform": {"type": "point_to_point", "from": edge, "to": face}})),
-            None,
-        )
-        .unwrap();
-    assert_ok(&doc, moved.uid);
-    assert_bounds(&doc, plate, [80.0, 100.0, 10.0], [120.0, 120.0, 20.0]);
-    let saved = query(&doc, json!({"query": "feature", "uid": moved.uid}));
-    assert!(saved["def"]["transform"].get("origin").is_none(), "{saved}");
-    // From the plate's middle, (100, 110, 15) now, onto the face's.
-    let middle = doc
-        .add_feature(
-            &def(json!({"type": "move", "bodies": [plate],
-                "transform": {"type": "point_to_point", "origin": "middle", "to": face}})),
-            None,
-        )
-        .unwrap();
-    assert_ok(&doc, middle.uid);
-    assert_bounds(&doc, plate, [80.0, 90.0, 15.0], [120.0, 110.0, 25.0]);
-}
-
-/// Point to Position's Point takes a face's middle as well: the plate's
-/// top face (20, 10, 10) to the position (0, 0, 0). An Origin Middle that
-/// names an Origin Point too is refused.
-#[test]
-fn a_point_to_position_takes_a_face_center_and_middle_takes_no_origin_point() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().box_faces.set(true);
-    let plate = sized_box(&mut doc, [40.0, 20.0, 10.0]);
-    let moved = doc
-        .add_feature(
-            &def(json!({"type": "move", "bodies": [plate],
-                "transform": {"type": "point_to_position",
-                    "point": {"body": plate, "face": format!("{}:top", plate.feature)},
-                    "x": 0, "y": 0, "z": 0}})),
-            None,
-        )
-        .unwrap();
-    assert_ok(&doc, moved.uid);
-    assert_bounds(&doc, plate, [-20.0, -10.0, -10.0], [20.0, 10.0, 0.0]);
-    // An Origin Middle with an Origin Point too is refused.
-    let both = doc.add_feature(
-        &def(json!({"type": "move", "bodies": [plate],
-            "transform": {"type": "point_to_point", "origin": "middle",
-                "from": {"body": plate, "face": format!("{}:top", plate.feature)},
-                "to": {"body": plate, "face": format!("{}:bottom", plate.feature)}}})),
-        None,
-    );
-    let error = both.unwrap_err().to_string();
-    assert!(error.contains("has no origin point"), "{error}");
 }

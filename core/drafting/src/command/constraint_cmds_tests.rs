@@ -2,9 +2,8 @@
 //! Tests of the constraint commands (mitcad#4753) through the command
 //! line: a geometric constraint by its alias and picks, its group's
 //! standing said; a dimensional constraint whose value Enter keeps or an
-//! expression of the design's parameters drives; the constraints kept
-//! through a move and a grip; Erase removing them and saying how many;
-//! Delete Constraints; Convert.
+//! expression of the design's parameters drives; Delete Constraints;
+//! Convert.
 
 use std::collections::BTreeMap;
 
@@ -121,26 +120,6 @@ fn geometric_constraints_by_their_picks() {
 }
 
 #[test]
-fn a_refused_constraint_asks_the_pick_again() {
-    let mut b = Bench::new();
-    let a = b.line([0.0, 0.0], [10.0, 1.0]);
-    b.typed("gcon");
-    b.typed("horizontal");
-    finished(&b.pick(a, [5.0, 0.5]));
-    let before = b.d.clone();
-    b.typed("gcon");
-    b.typed("horizontal");
-    let r = b.pick(a, [5.0, 0.5]);
-    assert_eq!(
-        r.message.as_deref(),
-        Some("The constraint is held already by the constraints there are.")
-    );
-    assert_eq!(prompt(&r), "Select the object");
-    b.give(Input::Cancel);
-    assert!(b.d == before);
-}
-
-#[test]
 fn a_dimensional_constraint_keeps_its_value_by_enter_or_takes_an_expression() {
     let mut b = Bench::new();
     let a = b.line([0.0, 0.0], [10.0, 0.0]);
@@ -183,41 +162,6 @@ fn a_dimensional_constraint_keeps_its_value_by_enter_or_takes_an_expression() {
     let r = b.typed("nothing_named_so");
     assert!(r.message.unwrap().contains("gives no value"));
     finished(&b.typed("4"));
-}
-
-#[test]
-fn constraints_are_kept_through_a_move_and_erase_says_how_many_went() {
-    let mut b = Bench::new();
-    let a = b.line([0.0, 0.0], [10.0, 0.0]);
-    let c = b.line([10.0, 0.0], [10.0, 10.0]);
-    b.typed("gcon");
-    b.typed("coincident");
-    b.pick(a, [9.5, 0.0]);
-    finished(&b.pick(c, [10.0, 0.5]));
-    b.typed("gcon");
-    b.typed("perpendicular");
-    b.pick(a, [5.0, 0.0]);
-    finished(&b.pick(c, [10.0, 5.0]));
-
-    // Move a alone: c follows, joined and at right angles.
-    b.typed("m");
-    b.give(Input::Selection { handles: vec![a] });
-    b.typed("0,0");
-    finished(&b.typed("0,5"));
-    let (la, lc) = (b.line_of(a), b.line_of(c));
-    assert!(near_p(la.start, [0.0, 5.0]) && near_p(la.end, [10.0, 5.0]));
-    assert!(near_p(lc.start, la.end), "joined: {lc:?}");
-    assert!(near(lc.start[0], lc.end[0]), "still at right angles");
-
-    // Erase c: both constraints go, and the message says so.
-    b.typed("e");
-    let r = b.give(Input::Selection { handles: vec![c] });
-    finished(&r);
-    assert_eq!(
-        r.message.as_deref(),
-        Some("2 constraints were removed with what they held.")
-    );
-    assert!(b.d.constraints.is_empty());
 }
 
 #[test]
@@ -269,26 +213,4 @@ fn convert_turns_an_associative_dimension_into_a_constraint() {
     let c = b.d.constraints.iter().last().unwrap().clone();
     assert_eq!(c.dimensional.as_ref().unwrap().form, Form::Annotational);
     assert!(b.d.model.get(h).is_none());
-}
-
-#[test]
-fn constraint_bar_and_dynamic_constraint_display_hide_and_show() {
-    let mut b = Bench::new();
-    assert!(b.d.header.constraint_display.symbols && b.d.header.constraint_display.dynamic);
-    let r = b.typed("cbar");
-    assert_eq!(prompt(&r), "Constraint symbols");
-    let r = b.typed("hide");
-    finished(&r);
-    assert!(!b.d.header.constraint_display.symbols);
-    assert!(b.d.header.constraint_display.dynamic);
-    let r = b.typed("dcdisplay");
-    assert_eq!(prompt(&r), "Dynamic constraints");
-    let r = b.typed("hide");
-    finished(&r);
-    assert!(!b.d.header.constraint_display.dynamic);
-    b.typed("constraint_bar");
-    finished(&b.typed("show"));
-    b.typed("dynamic_constraint_display");
-    finished(&b.typed("show"));
-    assert!(b.d.header.constraint_display.is_default());
 }

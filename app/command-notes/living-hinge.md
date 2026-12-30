@@ -41,8 +41,7 @@ lattice hinge, kerf, flex, slit, bend and laser too.
   are warnings.
 - **Logged**: `Added living hinge (edge slits: run out) in 1 profile(s):
   slits 20 x 0.2, gap 3, pitch 2, through all`.
-- **Tests**: ui-living-hinge (Linux, Floating and Docked),
-  app.ui-windows-living-hinge, app.ui-macos-living-hinge, one shared script
+- **Tests**: ui-living-hinge (Floating and Docked)
   (`tools/ui-scripts/living-hinge.mitcad-ui`); the menu's entry in
   ui-solid-menus. Pictures of the panel and the plate in both layouts and
   themes: `tools/ui-living-hinge-look.sh <dir>`.

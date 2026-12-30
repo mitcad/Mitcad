@@ -15,7 +15,6 @@
 #   6. The same with the new design's menu: Remove from List takes it off.
 #   7. The same with open-b's menu: Open opens open-b.
 # The view and the pins end as they began, for a second run. Run last by
-# tools/ui-start-page-open-test.sh (Linux) and
 # tools/ui-windows-start-page-open-test.ps1 (Windows), MITCAD_START_PAGE=1.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30

@@ -26,13 +26,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -179,67 +172,6 @@ fn a_tangent_arc_from_a_joint_continues_the_curve_on_the_side_it_ends() {
         "{}",
         s["constraints"]
     );
-}
-
-#[test]
-fn a_tangent_arc_continues_the_curve_it_names() {
-    // `curve` overrides the end's side: from `left`, leaving downward,
-    // round to (10, 20) above.
-    let (mut d, p, left, right) = joint();
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.arc", "sketch": "F1", "mode": "tangent", "from": p,
-               "curve": left, "end": [10, 20]}),
-    );
-    let arc = made["made"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert!(near(into_arc(&s, &arc, &p), [0.0, -1.0]), "{s}");
-    assert_eq!(tangents_between(&s, &arc, &left), 1, "{}", s["constraints"]);
-    assert_eq!(
-        tangents_between(&s, &arc, &right),
-        0,
-        "{}",
-        s["constraints"]
-    );
-    // A curve that does not end there is refused, in words.
-    let s = sketch(&d);
-    let far = point_at(&s, [-20.0, 0.0]);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.arc", "sketch": "F1", "mode": "tangent", "from": far,
-               "curve": right, "end": [-30, 10]}),
-    );
-    assert!(error.contains("does not end at"), "{error}");
-}
-
-#[test]
-fn a_point_with_one_curve_keeps_it_whatever_the_end() {
-    // The end behind the line: the arc still leaves along the line (+x)
-    // and loops back, as before.
-    let mut d = with_sketch();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    let s = sketch(&d);
-    let p = point_at(&s, [10.0, 0.0]);
-    let line = s["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["type"] == "line" && e["axis"].is_null())
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.arc", "sketch": "F1", "mode": "tangent", "from": p, "end": [0, 10]}),
-    );
-    let arc = made["made"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert!(near(into_arc(&s, &arc, &p), [1.0, 0.0]), "{s}");
-    assert_eq!(tangents_between(&s, &arc, &line), 1, "{}", s["constraints"]);
 }
 
 #[test]

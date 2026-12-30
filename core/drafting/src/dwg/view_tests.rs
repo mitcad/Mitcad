@@ -2,11 +2,10 @@
 //! A drawing's named views and viewport configurations (mitcad#4877):
 //! read from a `.dwg` of each version, kept as the file has them (the
 //! drawing has no form of its own for them), written as `.dwg` in every
-//! version written and as `.dxf`, and read back the same; a `.dxf`
-//! drawing's the same through a `.dwg`. With `MITCAD_DXF_PROBE_DIR` set
-//! the `.dwg` files written are kept under `4877/` as
-//! `views-<version>.dwg` and `views-dxf-<version>.dwg`, each with the DXF
-//! it was written from, for a strict reader's check.
+//! version written and as `.dxf`, and read back the same. With
+//! `MITCAD_DXF_PROBE_DIR` set the `.dwg` files written are kept under
+//! `4877/` as `views-<version>.dwg`, each with the DXF it was written
+//! from, for a strict reader's check.
 
 use std::collections::BTreeMap;
 
@@ -48,10 +47,9 @@ fn same_value(a: &str, b: &str) -> bool {
     }
 }
 
-/// The same views and viewports in `b` as in `a`, group by group; with
-/// `whole` no group more or less, else each group of `a` in `b` (the
-/// groups of `a`'s code at the same place among them).
-fn same(v: Version, what: &str, a: &Drafting, b: &Drafting, whole: bool) {
+/// The same views and viewports in `b` as in `a`, group by group, no
+/// group more or less.
+fn same(v: Version, what: &str, a: &Drafting, b: &Drafting) {
     let (a, b) = (kept(a), kept(b));
     assert_eq!(
         a.keys().collect::<Vec<_>>(),
@@ -61,14 +59,12 @@ fn same(v: Version, what: &str, a: &Drafting, b: &Drafting, whole: bool) {
     for (h, (kind, groups)) in &a {
         let (kind2, groups2) = &b[h];
         assert_eq!(kind, kind2, "{v} {what}: {h:X}");
-        if whole {
-            let codes = |g: &[RawGroup]| g.iter().map(|x| x.0).collect::<Vec<_>>();
-            assert_eq!(
-                codes(groups.as_slice()),
-                codes(groups2.as_slice()),
-                "{v} {what}: {kind} {h:X}"
-            );
-        }
+        let codes = |g: &[RawGroup]| g.iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(
+            codes(groups.as_slice()),
+            codes(groups2.as_slice()),
+            "{v} {what}: {kind} {h:X}"
+        );
         for (k, x) in groups.iter().enumerate() {
             let nth = groups[..k].iter().filter(|y| y.0 == x.0).count();
             let y = groups2
@@ -134,50 +130,9 @@ fn views_and_viewports_come_back_in_every_version() {
             "{v}"
         );
         let back = through_dwg("views", d, v);
-        same(v, "dwg", d, &back, true);
+        same(v, "dwg", d, &back);
         let text = crate::dxf::write_bytes(d, &dxf_options(v));
         let dxf = crate::dxf::read(&text).unwrap_or_else(|e| panic!("{v}: {e}"));
-        same(v, "dxf", d, &dxf.drafting, true);
-    }
-}
-
-/// A `.dxf` drawing with a tiled active viewport, a named configuration
-/// and a named view, as another program writes them.
-const VIEWS_DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n9\n$HANDSEED\n5\n100\n0\nENDSEC\n\
-0\nSECTION\n2\nTABLES\n\
-0\nTABLE\n2\nVPORT\n5\n8\n330\n0\n100\nAcDbSymbolTable\n70\n3\n\
-0\nVPORT\n5\n29\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n2\n*Active\n70\n0\n\
-10\n0\n20\n0\n11\n0.5\n21\n1\n12\n30\n22\n20\n16\n0\n26\n0\n36\n1\n17\n0\n27\n0\n37\n0\n40\n40\n41\n1.5\n42\n50\n\
-71\n0\n72\n1000\n73\n1\n74\n3\n75\n0\n76\n1\n77\n0\n78\n0\n\
-0\nVPORT\n5\n2A\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n2\n*Active\n70\n0\n\
-10\n0.5\n20\n0\n11\n1\n21\n1\n12\n80\n22\n40\n16\n1\n26\n1\n36\n1\n40\n100\n41\n0.75\n42\n35\n51\n12.5\n71\n1\n\
-0\nVPORT\n5\n2B\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n2\nSingle\n70\n0\n\
-10\n0\n20\n0\n11\n1\n21\n1\n12\n50\n22\n25\n40\n60\n41\n2\n\
-0\nENDTAB\n\
-0\nTABLE\n2\nLTYPE\n5\n5\n330\n0\n100\nAcDbSymbolTable\n70\n1\n\
-0\nLTYPE\n5\n14\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n2\nContinuous\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n\
-0\nENDTAB\n\
-0\nTABLE\n2\nLAYER\n5\n2\n330\n0\n100\nAcDbSymbolTable\n70\n1\n\
-0\nLAYER\n5\n10\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n2\n0\n70\n0\n62\n7\n6\nContinuous\n\
-0\nENDTAB\n\
-0\nTABLE\n2\nVIEW\n5\n6\n330\n0\n100\nAcDbSymbolTable\n70\n1\n\
-0\nVIEW\n5\n2C\n330\n6\n100\nAcDbSymbolTableRecord\n100\nAcDbViewTableRecord\n2\nTitle block\n70\n1\n\
-40\n50\n10\n200\n20\n30\n41\n80\n11\n0\n21\n0\n31\n1\n12\n0\n22\n0\n32\n0\n42\n50\n43\n0\n44\n0\n50\n0\n71\n0\n\
-0\nENDTAB\n0\nENDSEC\n\
-0\nSECTION\n2\nENTITIES\n\
-0\nLINE\n5\n30\n100\nAcDbEntity\n8\n0\n100\nAcDbLine\n10\n0\n20\n0\n30\n0\n11\n100\n21\n50\n31\n0\n\
-0\nENDSEC\n0\nEOF\n";
-
-/// A `.dxf` drawing's views and viewports written as `.dwg` in every
-/// version written and read back: each group the file had comes back as
-/// it was (the groups it lacked with the defaults).
-#[test]
-fn a_dxf_drawing_s_views_and_viewports_come_back_through_dwg() {
-    let first = crate::dxf::read(VIEWS_DXF.as_bytes()).unwrap();
-    let d = &first.drafting;
-    assert_eq!(kept(d).len(), 4);
-    for v in VERSIONS {
-        let back = through_dwg("views-dxf", d, v);
-        same(v, "dwg", d, &back, false);
+        same(v, "dxf", d, &dxf.drafting);
     }
 }

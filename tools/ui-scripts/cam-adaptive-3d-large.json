@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "An area too large for its load to be measured (mitcad#7840), run with --open on the design of tools/ui-scripts/cam-adaptive-ramp.json (a 60 x 40 x 10 plate): Setup 2 with 1 mm of stock on top, and in it Skin, a 3D Roughing with Adaptive Clearing of that millimetre by a 0.6 mm end mill."},
+  {"cmd": "cam_tool_put", "machine": "router", "tool": {"number": 4, "name": "0.6 mm flat end mill",
+    "shape": {"kind": "flat"}, "diameter": 0.6, "flute_length": 2, "length": 6,
+    "cutting": {"spindle_rpm": 24000, "feed": 600, "plunge_feed": 150}}},
+  {"cmd": "cam_setup_add", "setup": {"name": "Setup 2", "machine": "router",
+    "stock": {"kind": "around_bodies", "side": 0, "top": 1, "bottom": 0}}},
+  {"cmd": "cam_operation_add", "setup": "Setup 2", "operation": {"name": "Skin",
+    "kind": {"type": "roughing_3d", "adaptive": true, "optimal_load": 0.3}, "tool": 4,
+    "entry": {"kind": "helix", "angle": "5 deg", "diameter": "0.3 mm"},
+    "depths": {"bottom": -1, "step_down": 1}}}
+]

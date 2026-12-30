@@ -194,6 +194,7 @@ fn an_explicit_candidate_cannot_remove_a_receivers_body() {
         monitor: None,
         progress: None,
         memory: false,
+        keep_failed: false,
     };
     let result = mitcad_import_replay::internal::add(
         &mut doc,

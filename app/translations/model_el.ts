@@ -235,7 +235,7 @@
     </message>
     <message>
         <source>  joints: %1 as joints (%2 sides on fixed frames, %3 on components of other documents), %4 kept as as-built joints, %5 as-built joints, %6 joint origins, %7 grounded, %8 freed again, %9 captured positions, %10 rigid groups, %11 left out</source>
-        <translation>  σύνδεσμοι: %1 ως σύνδεσμοι (%2 πλευρές σε σταθερά συστήματα αναφοράς, %3 σε εξαρτήματα άλλων εγγράφων), %4 διατηρήθηκαν ως σύνδεσμοι στην υπάρχουσα θέση, %5 σύνδεσμοι στην υπάρχουσα θέση, %6 αρχές συνδέσμων, %7 στερεώθηκαν, %8 αποδεσμεύτηκαν ξανά, %9 καταγεγραμμένες θέσεις, %10 άκαμπτες ομάδες, %11 παραλείφθηκαν</translation>
+        <translation>  σύνδεσμοι: %1 ως σύνδεσμοι (%2 πλευρές σε σταθερά συστήματα αναφοράς, %3 σε εξαρτήματα άλλων εγγράφων), %4 διατηρήθηκαν ως σύνδεσμοι στην τρέχουσα θέση, %5 σύνδεσμοι στην τρέχουσα θέση, %6 αρχές συνδέσμων, %7 στερεώθηκαν, %8 αποδεσμεύτηκαν ξανά, %9 καταγεγραμμένες θέσεις, %10 άκαμπτες ομάδες, %11 παραλείφθηκαν</translation>
     </message>
     <message>
         <source>  left out: %1 %2
@@ -1618,14 +1618,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Το %1 (%2) μετρά πλέον το βάθος του κύκλου εγκάρσια προς τη γραμμή, %3 αντί για %4. Το χρησιμοποιούν τα %5</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) σε έδρα (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) στην έδρα %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>το %1 (%2) χρησιμοποιεί το %3 και μπορεί να μετακινήσει τη γεωμετρία που μετρά η εξαρτημένη διάσταση %4 (%5)</translation>
     </message>
@@ -2501,7 +2493,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 changed its structure: %2 now holds more than its one component, so it comes in with its root and components as the file has them; joints and references to its parts may need to be picked again</source>
-        <translation>Το %1 άλλαξε δομή. Το %2 περιέχει πλέον περισσότερα από ένα εξαρτήματα και εισάγεται με τη ρίζα και τα εξαρτήματα του αρχείου. Ίσως χρειαστεί να επιλέξετε ξανά τις αρθρώσεις και τις αναφορές στα μέρη του</translation>
+        <translation>Το %1 άλλαξε δομή. Το %2 περιέχει πλέον περισσότερα από ένα εξαρτήματα και εισάγεται με τη ρίζα και τα εξαρτήματα του αρχείου. Ίσως χρειαστεί να επιλέξετε ξανά τους συνδέσμους και τις αναφορές στα μέρη του</translation>
     </message>
     <message>
         <source>%1 changed its structure: %2 now holds more than its one component, so it comes in with its root and components as the file has them; the references to its parts follow them</source>
@@ -2813,7 +2805,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 does not hold where the file places the occurrences (%2): kept as an as-built joint</source>
-        <translation>το %1 δεν ικανοποιείται στις θέσεις όπου το αρχείο τοποθετεί τις παρουσίες (%2). Διατηρήθηκε ως σύνδεσμος στην υπάρχουσα θέση</translation>
+        <translation>το %1 δεν ικανοποιείται στις θέσεις όπου το αρχείο τοποθετεί τις παρουσίες (%2). Διατηρήθηκε ως σύνδεσμος στην τρέχουσα θέση</translation>
     </message>
     <message>
         <source>%1 does not hold where the parts are: written from where its sides&apos; frames are</source>
@@ -3264,16 +3256,8 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Το %1 έχει dof %2</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>Το %1 έχει σχέδια στον φάκελο Σχέδια. Διαγράψτε τα πρώτα ή διατηρήστε την πράξη δημιουργίας νέου εξαρτήματος</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>Το %1 έχει δικά του χαρακτηριστικά ή παρουσίες</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>Το %1 έχει δικά του χαρακτηριστικά ή παρουσίες. Διαγράψτε τα πρώτα ή διατηρήστε τη λειτουργία δημιουργίας νέου εξαρτήματος</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -6044,10 +6028,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Το %1 δεν είναι αναγνωριστικό έργου (το πρώτο commit σε δεκαεξαδική μορφή)</translation>
     </message>
     <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>το %1 δεν είναι μελέτη έλικας, αντλίας, εξωτερικής ροής ή αεροσκάφους: μόνο αυτές παραθέτουν τις παραμέτρους του μοντέλου και διατηρούν αποτελέσματα</translation>
-    </message>
-    <message>
         <source>%1 is not a pulley</source>
         <translation>το %1 δεν είναι τροχαλία</translation>
     </message>
@@ -6956,10 +6936,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Το %1 βρίσκεται σε σταθερό επίπεδο</translation>
     </message>
     <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>Το %1 βρίσκεται στο άκρο %2 του %3. Για τερματικό κάλυμμα απαιτείται ελεύθερο άκρο</translation>
-    </message>
-    <message>
         <source>%1 is plain text: anyone on the network between this computer and the broker can read the messages (names and the designs open)</source>
         <translation>Το %1 είναι απλό κείμενο. Οποιοσδήποτε βρίσκεται στο δίκτυο ανάμεσα σε αυτόν τον υπολογιστή και τον διαμεσολαβητή μπορεί να διαβάσει τα μηνύματα (ονόματα και ανοιχτά σχέδια)</translation>
     </message>
@@ -7453,7 +7429,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 moves more than ten times the model&apos;s size: a joint lets it turn or slide freely, or its load is far too large</source>
-        <translation>Το %1 μετακινείται περισσότερο από δέκα φορές το μέγεθος του μοντέλου: μια άρθρωση το αφήνει να περιστρέφεται ή να ολισθαίνει ελεύθερα, ή το φορτίο του είναι υπερβολικά μεγάλο</translation>
+        <translation>Το %1 μετακινείται περισσότερο από δέκα φορές το μέγεθος του μοντέλου: ένας σύνδεσμος το αφήνει να περιστρέφεται ή να ολισθαίνει ελεύθερα, ή το φορτίο του είναι υπερβολικά μεγάλο</translation>
     </message>
     <message>
         <source>%1 moves none of the occurrences written over the frames asked for</source>
@@ -8516,10 +8492,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Το %1 χρησιμοποιεί τα υλικά του %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>Το %1 χρησιμοποιεί τα υλικά του %2 %3</translation>
-    </message>
-    <message>
         <source>%1 takes the mode %2, not %3</source>
         <translation>Το %1 δέχεται τη λειτουργία %2 αντί για %3</translation>
     </message>
@@ -9254,10 +9226,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1&apos;s element is not one curve or point</source>
         <translation>Το στοιχείο του %1 δεν είναι μεμονωμένη καμπύλη ή σημείο</translation>
-    </message>
-    <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>Το άκρο %2 του %1 παραμένει τετραγωνισμένο: το %3, το οποίο συναντούσε, αφαιρείται.</translation>
     </message>
     <message>
         <source>%1&apos;s end tangent leaves the sketch plane</source>
@@ -10936,10 +10904,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: το build.%2%3 είναι %4 mm. Πρέπει να είναι %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: λείπει το build.%2%3</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: το build.%2.config δεν είναι όνομα γραμμής</translation>
     </message>
@@ -11018,10 +10982,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: το build.%2profile %3 δεν είναι καμία από τις τιμές %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: το build.%2thread δεν είναι έγκυρη ονομασία σπειρώματος</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -11406,18 +11366,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: παγιώθηκε στη θέση του (χωρίς σύνδεση: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: στο ίδιο επίπεδο με το άκρο %3 του %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: στο ίδιο επίπεδο με το άκρο %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: αντ’ αυτού ευθυγραμμίζεται με το άκρο %2 της έδρας του %3</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -12072,10 +12020,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: μόνο επίπεδο μπορεί να μετατοπιστεί. Το %2 είναι άλλου τύπου</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: μόνο μια μελέτη έλικας, αντλίας, εξωτερικής ροής ή αεροσκάφους παραθέτει τις παραμέτρους του μοντέλου και διατηρεί αποτελέσματα</translation>
-    </message>
-    <message>
         <source>%1: only a section view has letters on a cutting line</source>
         <translation>%1: μόνο μια όψη τομής έχει γράμματα στη γραμμή τομής</translation>
     </message>
@@ -12266,10 +12210,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: the %2 %3 would be %4 mm, shorter than its timber&apos;s least length of %5 mm: left out</source>
         <translation>%1: το %2 %3 θα ήταν %4 mm, μικρότερο από το ελάχιστο μήκος %5 mm της ξυλείας του. Παραλείπεται</translation>
-    </message>
-    <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: η διάμετρος %2 είναι %4 κατά %3 από τη διάμετρο %5 του σπειρώματος</translation>
     </message>
     <message>
         <source>%1: the %2 of a curve is natural; make it free or tangent first</source>
@@ -12972,10 +12912,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: το σπείρωμα χώρισε το σώμα %2 σε %3 κομμάτια</translation>
     </message>
     <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: το σπείρωμα διαπέρασε το τοίχωμα %2 πίσω από την έδρα</translation>
-    </message>
-    <message>
         <source>%1: the thread left nothing of a body</source>
         <translation>%1: το σπείρωμα δεν άφησε τίποτα από ένα σώμα</translation>
     </message>
@@ -13197,7 +13133,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1; as an as-built joint: %2</source>
-        <translation>%1. Ως σύνδεσμος στην υπάρχουσα θέση: %2</translation>
+        <translation>%1. Ως σύνδεσμος στην τρέχουσα θέση: %2</translation>
     </message>
     <message>
         <source>%1; as built: %2</source>
@@ -24832,10 +24768,6 @@ The license&apos;s text: %2
         <translation>μια δομή πτέρυγας δημιουργείται σε πτέρυγα: επιλέξτε μια λειτουργία «Πτέρυγα»</translation>
     </message>
     <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>μια δομή πτέρυγας χρειάζεται μια ομάδα νευρώσεων ή μια δοκό</translation>
-    </message>
-    <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
         <translation>ένα τμήμα πτέρυγας έχει είτε πρόσπτωση είτε στρέψη, όχι και τα δύο: καθένα μόνο του ορίζει τη γωνία του σταθμού του</translation>
     </message>
@@ -26030,6 +25962,50 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>το διάκενο του %1 δεν πρέπει να είναι αρνητικό</translation>
     </message>
     <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>η διάμετρος του ελατηρίου πρέπει να είναι μεγαλύτερη από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>η τελική μετάβαση του ελατηρίου πρέπει να είναι γωνία μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>το επίπεδο άκρο του ελατηρίου πρέπει να είναι γωνία μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>το επίπεδο άκρο του ελατηρίου πρέπει να είναι λιγότερο από μία πλήρη στροφή, αλλιώς το ελατήριο πέφτει πάνω στον εαυτό του</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>η επίπεδη αρχή του ελατηρίου πρέπει να είναι γωνία μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>η επίπεδη αρχή του ελατηρίου πρέπει να είναι λιγότερο από μία πλήρη στροφή, αλλιώς το ελατήριο πέφτει πάνω στον εαυτό του</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>το ύψος του ελατηρίου πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>το βήμα του ελατηρίου πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>ο αριθμός στροφών του ελατηρίου πρέπει να είναι μεγαλύτερος από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>το μέγεθος διατομής του ελατηρίου πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>η αρχική μετάβαση του ελατηρίου πρέπει να είναι γωνία μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
         <source>the color of %1 must have components from 0 to 1</source>
         <translation>οι χρωματικές συνιστώσες του %1 πρέπει να είναι από 0 έως 1</translation>
     </message>
@@ -26186,6 +26162,26 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ο οδηγός είναι ελλειπτικό τόξο</translation>
     </message>
     <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>η αύξηση της ελικοειδούς καμπύλης πρέπει να είναι πεπερασμένος αριθμός, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>το βήμα της ελικοειδούς καμπύλης πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>η ακτίνα της ελικοειδούς καμπύλης πρέπει να είναι μεγαλύτερη από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>ο αριθμός στροφών της ελικοειδούς καμπύλης πρέπει να είναι μεγαλύτερος από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>η αρχική γωνία της ελικοειδούς καμπύλης πρέπει να είναι πεπερασμένος αριθμός, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
         <source>the hole for its press-in hardware comes in without the hardware&apos;s name</source>
         <translation>η οπή για το πρεσαριστό στοιχείο σύνδεσής του εισάγεται χωρίς το όνομα του στοιχείου</translation>
     </message>
@@ -26196,6 +26192,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the holes are cut through the sheet; </source>
         <translation>οι οπές κόβονται διαμπερώς στη λαμαρίνα· </translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>η σύνδεση του %1 στο άκρο %2 χρειάζεται ενημέρωση. Δεν απομένει προφίλ κατά μήκος της γραμμής που συναντά</translation>
     </message>
     <message>
         <source>the library&apos;s index cannot be read: %1. Write it again with mitcad-cli library index</source>
@@ -26320,6 +26320,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the panel “%1” narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
         <translation>το πάνελ «%1» στενεύει υπερβολικά για ελλειπτική κατανομή χορδής: χρησιμοποιήστε μεγαλύτερη χορδή στο στενό άκρο ή μικρότερη στρέψη</translation>
+    </message>
+    <message>
+        <source>the part has no End B to measure from</source>
+        <translation>το τεμάχιο δεν έχει άκρο B για μέτρηση από αυτό</translation>
     </message>
     <message>
         <source>the part of the chord that %1 has lies on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -26478,8 +26482,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>η στρογγυλή ακμή στην οποία είναι κεντραρισμένη δεν είναι κάθετη σε αυτήν</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>η στρογγυλή έδρα συνεχίζεται ομαλά στις έδρες κατά μήκος των πλευρών της, όπως μια στρογγύλευση ή το άκρο μιας εγκοπής, οπότε η ακτίνα της δεν μπορεί να αλλάξει γύρω από τον άξονά της χωρίς να μετακινηθούν αυτές</translation>
+    </message>
+    <message>
         <source>the same control cage: SolidCraft fits its faces to the cage&apos;s smooth surface within a tolerance, MitCad with its own patches</source>
         <translation>ο ίδιος κλωβός ελέγχου: το SolidCraft προσαρμόζει τις έδρες του στην ομαλή επιφάνεια του κλωβού μέσα σε μια ανοχή, το MitCad με δικά του τμήματα επιφάνειας</translation>
+    </message>
+    <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>η ίδια έδρα έχει επιλεγεί δύο φορές: επιλέξτε δύο παράλληλες επίπεδες έδρες</translation>
     </message>
     <message>
         <source>the scale must not be negative</source>
@@ -26666,6 +26678,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>η μελέτη προσομοίωσης χρειάζεται όνομα</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>το μέγεθος μιας επιλεγμένης καμπύλης: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>το μέγεθος μιας επιλεγμένης έδρας: %1</translation>
+    </message>
+    <message>
         <source>the sizes of the section of %1 must be greater than zero</source>
         <translation>τα μεγέθη της διατομής του %1 πρέπει να είναι μεγαλύτερα από μηδέν</translation>
     </message>
@@ -26726,6 +26746,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>τα περιθώρια επένδυσης, οι υποχωρήσεις και το διάκενο δεν αφήνουν τίποτα από μια νεύρωση: χρησιμοποιήστε μικρότερα ή παχύτερες αεροτομές</translation>
     </message>
     <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>η σχισμή γύρω από το %1 δεν μπορεί να κλείσει: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>η σχισμή δεν έχει ακμή</translation>
+    </message>
+    <message>
         <source>the smallest dihedral angle is %1°, the reference&apos;s %2°</source>
         <translation>η ελάχιστη δίεδρη γωνία είναι %1°, της αναφοράς %2°</translation>
     </message>
@@ -26734,8 +26762,48 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>το ελάχιστο μέγεθος πλέγματος είναι μεγαλύτερο από το μέγιστο</translation>
     </message>
     <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>η επίλυση σταματά μετά από 0 ή περισσότερα δευτερόλεπτα</translation>
+    </message>
+    <message>
         <source>the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>η ανοχή του επιλύτη πρέπει να είναι μεταξύ 0 και 1</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>ο ήχος γύρω από το κιβώτιο</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>ο ήχος γύρω από το κιβώτιο δεν έχει επιλυθεί</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>ο ήχος γύρω από το κιβώτιο δεν έχει επιλυθεί για το μοντέλο όπως είναι τώρα</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>ο ήχος γύρω από το κιβώτιο έχει επιλυθεί από %1 έως %2 Hz, όχι σε όλο το εύρος του στόχου: επιλέξτε στενότερο στόχο ή επιλύστε την ακτινοβολία σε μεγαλύτερο εύρος</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>η πηγή είναι επίπεδη κατά %1 και %2: δώστε μετατόπιση σε αυτές τις πλευρές</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>η πηγή είναι επίπεδη κατά %1: δώστε μετατόπιση σε αυτή την πλευρά</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>η πηγή είναι επίπεδη κατά X, Y και Z: δώστε μετατόπιση σε αυτές τις πλευρές</translation>
+    </message>
+    <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>η πηγή των τιμών του μεγαφώνου πρέπει να είναι κείμενο</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>οι πηγές δεν ταιριάζουν μεταξύ τους</translation>
     </message>
     <message>
         <source>the space a body passes through as it moves, which MitCad has no feature for</source>
@@ -26780,6 +26848,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the stall speed needs the aircraft&apos;s mass</source>
         <translation>η ταχύτητα απώλειας στήριξης χρειάζεται τη μάζα του αεροσκάφους</translation>
+    </message>
+    <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>τα στάσιμα κύματα μέσα στο κιβώτιο δεν μπόρεσαν να υπολογιστούν</translation>
     </message>
     <message>
         <source>the start and end offsets of %1 must not be negative</source>
@@ -26840,6 +26912,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the static study has no solid body</source>
         <translation>η στατική μελέτη δεν έχει στερεό σώμα</translation>
+    </message>
+    <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>το βήμα της κατευθυντικότητας πρέπει να είναι από 2 έως 45 μοίρες</translation>
     </message>
     <message>
         <source>the steps of %1 must be from 2 to %2</source>
@@ -26938,6 +27014,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>η μελέτη δεν έχει θερμικές συνθήκες</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>η μελέτη δεν έχει κατεύθυνση προς τα πάνω</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>τα σώματα της μελέτης έχουν παθητικό ακτινοβολητή αλλά κανένα μεγάφωνο</translation>
+    </message>
+    <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
         <translation>η βαρύτητα της μελέτης είναι 0, οπότε το υγρό δεν ασκεί πίεση</translation>
     </message>
@@ -27030,6 +27114,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>η μάζα-στόχος %1 kg δεν είναι μικρότερη από τα %2 kg του χώρου σχεδίασης</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>ο στόχος μπορεί να ανεβαίνει ή να πέφτει το πολύ 24 dB ανά οκτάβα</translation>
+    </message>
+    <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>ο στόχος χρειάζεται μια κατεύθυνση για την οποία ισχύει</translation>
+    </message>
+    <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>η στάθμη του στόχου πρέπει να είναι από 20 έως 160 dB</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>το εύρος του στόχου πρέπει να ανεβαίνει από μια συχνότητα μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
         <source>the temperature and the height must be finite</source>
         <translation>η θερμοκρασία και το ύψος πρέπει να είναι πεπερασμένα</translation>
     </message>
@@ -27074,6 +27174,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>οι θερμοκρασίες: %1</translation>
     </message>
     <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>το πρότυπο του %1 δεν μπορεί να σχεδιαστεί: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>το πρότυπο του %1 δεν έχει περίγραμμα</translation>
+    </message>
+    <message>
         <source>the tensile strength must be above zero</source>
         <translation>η αντοχή σε εφελκυσμό πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
@@ -27092,6 +27200,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the thread whose end line the dimension was picked on is gone</source>
         <translation>το σπείρωμα, στη γραμμή άκρου του οποίου επιλέχθηκε η διάσταση, δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>Το μέγεθος προσαρμοσμένου σπειρώματος %1 δεν εφαρμόζει στην οπή. Η διάμετρος της οπής Ø%2 πρέπει να είναι μικρότερη από τη μεγάλη διάμετρο του μεγέθους Ø%3. Το μέγεθος δεν ακολουθεί την οπή. Επιλέξτε κατάλληλο μέγεθος</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>Το μέγεθος προσαρμοσμένου σπειρώματος %1 δεν εφαρμόζει στον άξονα. Η διάμετρος του άξονα Ø%2 πρέπει να είναι μεγαλύτερη από τη μικρή διάμετρο του μεγέθους Ø%3. Το μέγεθος δεν ακολουθεί τον άξονα. Επιλέξτε κατάλληλο μέγεθος</translation>
     </message>
     <message>
         <source>the three faces of its full round are on different bodies</source>
@@ -27154,6 +27270,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>η εγκάρσια ακτίνα κάμψης πρέπει να είναι θετική</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>ο συντονισμός πρέπει να είναι μεγαλύτερος από το μηδέν</translation>
+    </message>
+    <message>
         <source>the turn of the origin&apos;s frame about z is fixed where the face it follows points now</source>
         <translation>η στροφή του πλαισίου της αρχής γύρω από τον z είναι σταθερή εκεί όπου δείχνει τώρα η έδρα που ακολουθεί</translation>
     </message>
@@ -27162,8 +27282,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>τα δύο τόξα έχουν το ίδιο κέντρο και δεν συναντώνται ποτέ</translation>
     </message>
     <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>οι δύο έδρες δεν είναι παράλληλες: επιλέξτε δύο παράλληλες επίπεδες έδρες</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>οι δύο έδρες βρίσκονται στο ίδιο επίπεδο: επιλέξτε δύο παράλληλες έδρες με απόσταση μεταξύ τους</translation>
+    </message>
+    <message>
         <source>the two points of its line are one</source>
         <translation>τα δύο σημεία της γραμμής του συμπίπτουν</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>τα δύο χείλη του %1 δεν είναι τα άκρα μιας ενιαίας κλειστής διαδρομής αέρα</translation>
     </message>
     <message>
         <source>the upload form %1 is not written: the packs to order are not given for every article</source>
@@ -27210,8 +27342,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>οι όψεις που θα αλλάξουν δίνονται μαζί με το τι θα κρυφτεί ή θα εμφανιστεί σε αυτές</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>η τάση πρέπει να είναι θετική και το πολύ 1000 V</translation>
+    </message>
+    <message>
         <source>the volume fraction must be between 0 and 1</source>
         <translation>το κλάσμα όγκου πρέπει να είναι μεταξύ 0 και 1</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>ο όγκος ενός θαλάμου δεν μπορεί να μετρηθεί: %1</translation>
     </message>
     <message>
         <source>the vortices&apos; strength must be above 0</source>
@@ -27270,8 +27410,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>τα τοιχώματα και οι επάνω και κάτω στρώσεις γεμίζουν ολόκληρο το τεμάχιο: δεν απομένει εσωτερικό για πλήρωση</translation>
     </message>
     <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>τα τοιχώματα δεν μπορούν να κινηθούν: στο υλικό ενός σώματος λείπει: %1. Επιλέξτε υλικό που το έχει ή απενεργοποιήστε το Τα τοιχώματα κινούνται στις ρυθμίσεις της μελέτης</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>τα τοιχώματα δεν μπορούν να κινηθούν: στο υλικό του σώματος %1 λείπει: %2. Επιλέξτε υλικό που το έχει ή απενεργοποιήστε το Τα τοιχώματα κινούνται στις ρυθμίσεις της μελέτης</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>τα τοιχώματα έχουν τρίγωνο με γωνία που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>τα τοιχώματα έχουν ιδιομορφές και καμία επιφάνεια</translation>
+    </message>
+    <message>
         <source>the walls the body has now are drafted</source>
         <translation>κλίση παίρνουν τα τοιχώματα που έχει τώρα το σώμα</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>τα τοιχώματα επιλύθηκαν σαν να ήταν πέτρινα: δεν κινούνται</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>οι ιδιομορφές των τοιχωμάτων δεν έχουν ταχύτητα σε κάθε συχνότητα της ακτινοβολίας</translation>
     </message>
     <message>
         <source>the wanted stability margin must be from 0 to %1 of the mean chord</source>
@@ -27284,6 +27448,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the water&apos;s temperature must be from %1 to %2 °C</source>
         <translation>η θερμοκρασία του νερού πρέπει να είναι από %1 έως %2 °C</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>οι συγκολλήσεις δεν ομαδοποιήθηκαν στο ιστορικό: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>το μέγεθος των συγκολλήσεων πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the wind direction must be from -360 to 360 degrees</source>
@@ -27340,14 +27512,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>η δομή πτέρυγας έχει υλικό που το μοντέλο δεν γνωρίζει: επιλέξτε άλλο</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>η δομή πτέρυγας έχει περισσότερες ομάδες νευρώσεων, πάνελ, νευρώσεις ή δοκούς από όσα μπορούν να αριθμηθούν τα σώματά της</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>η δομή πτέρυγας δεν έχει ούτε νευρώσεις ούτε δοκούς: προσθέστε μια νεύρωση ή μια δοκό ή παραλείψτε λιγότερες νευρώσεις</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -27546,6 +27710,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>δεν υπάρχουν κανόνες ελάσματος προς εξαγωγή</translation>
     </message>
     <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>δεν υπάρχουν αρκετά φύλλα για τα %1 εξαρτήματα</translation>
+    </message>
+    <message>
         <source>there is no body it works on</source>
         <translation>δεν υπάρχει σώμα στο οποίο να εφαρμοστεί</translation>
     </message>
@@ -27590,12 +27758,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>δεν υπάρχει πλάκα για να κοπούν οι σχισμές</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>δεν υπάρχει αεραγωγός %1</translation>
+    </message>
+    <message>
         <source>there is no section there: the place is past the wing&apos;s panels</source>
         <translation>δεν υπάρχει τμήμα εκεί: η θέση είναι πέρα από τα πάνελ της πτέρυγας</translation>
     </message>
     <message>
         <source>there is no shape %1</source>
         <translation>δεν υπάρχει μορφή %1</translation>
+    </message>
+    <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>δεν υπάρχει φύλλο πάχους %1 για το %2</translation>
     </message>
     <message>
         <source>there is no simulation study %1</source>
@@ -27642,6 +27818,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>δεν απομένει τίποτα από τη σανίδα</translation>
     </message>
     <message>
+        <source>there is nothing to delete</source>
+        <translation>δεν υπάρχει τίποτα προς διαγραφή</translation>
+    </message>
+    <message>
         <source>thermal conductivity not given for %1</source>
         <translation>δεν δόθηκε θερμική αγωγιμότητα για το %1</translation>
     </message>
@@ -27676,6 +27856,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>these two items take no dimension a click makes</source>
         <translation>αυτά τα δύο στοιχεία δεν δέχονται διάσταση με κλικ</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>δεν είναι τα αποτελέσματα μιας ακτινοβολίας</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>τελειώνουν πολύ νωρίς</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>έχουν πάρα πολλές πηγές</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>εισχωρούν το ένα στο άλλο</translation>
     </message>
     <message>
         <source>thin walls</source>
@@ -27746,8 +27942,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>αυτός ο πυρήνας γεωμετρίας δεν γράφει σημειώσεις: κάντε εξαγωγή χωρίς αυτές</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>αυτό δεν είναι συχνότητα με τις τιμές της</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>αυτή δεν είναι δυνατή συχνότητα</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>αυτή δεν είναι δυνατή φάση</translation>
+    </message>
+    <message>
         <source>this kind of annotation keeps its text from its arrow: a hole callout keeps it from its hole&apos;s center</source>
         <translation>αυτός ο τύπος επισήμανσης διατηρεί τη θέση του κειμένου σε σχέση με το βέλος του. Η σήμανση οπής τη διατηρεί σε σχέση με το κέντρο της οπής</translation>
+    </message>
+    <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>αυτή η γραμμή δεν έχει τιμή: δεν είναι αρχείο μεγαφώνου</translation>
     </message>
     <message>
         <source>this sheet has no folds: its flat pattern is the finished part</source>
@@ -27756,6 +27968,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>this sheet is laid flat approximately, by triangles, so there is no exact shape between its flat pattern and the finished part: Folding shows sheets whose faces develop exactly</source>
         <translation>αυτό το έλασμα αναπτύσσεται κατά προσέγγιση, με τρίγωνα, οπότε δεν υπάρχει ακριβής μορφή ανάμεσα στο ανάπτυγμα και το τελικό τεμάχιο: η Δίπλωση εμφανίζει ελάσματα των οποίων οι έδρες αναπτύσσονται ακριβώς</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>αυτή η τιμή δεν είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>αυτή η έκδοση του MitCad δεν μπορεί να το ανοίξει</translation>
     </message>
     <message>
         <source>three or more surfaces trimmed by each other in one step, where MitCad trims two</source>
@@ -27768,6 +27988,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>timeline item %1</source>
         <translation>στοιχείο ιστορικού %1</translation>
+    </message>
+    <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>στοιχείο χρονογραμμής %1. Διατηρεί τη θέση του χωρίς αποτέλεσμα</translation>
     </message>
     <message>
         <source>timeline_entries[%1]: it is before the entry listed before it</source>
@@ -27806,12 +28030,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>για να τυλιχθεί στην έδρα %1, το επίπεδο του σκαριφήματος πρέπει να είναι παράλληλο προς τον άξονα του κώνου ή εφαπτόμενο στον κώνο</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: μια έδρα δεν έχει σημείο προέλευσης ως προορισμό</translation>
+    </message>
+    <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>ανοχή %1: πεπερασμένος αριθμός μεγαλύτερος από 0</translation>
     </message>
     <message>
         <source>too few turns to give a height: give a rise or a kerf angle instead</source>
         <translation>πολύ λίγες στροφές για να οριστεί ύψος: ορίστε ανύψωση ή γωνία εγκοπών</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>έχουν αριθμηθεί πάρα πολλές περιοχές σε αυτό το χαρακτηριστικό: χρησιμοποιήστε άλλο χαρακτηριστικό για ορισμένα από τα προφίλ</translation>
     </message>
     <message>
         <source>tool holder %1</source>
@@ -27906,12 +28138,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>δύο καμπύλες διαδέχονται η μία την άλλη στο προφίλ: κάθε καμπύλη βρίσκεται ανάμεσα σε δύο γραμμές</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>δύο ομάδες μεγαφώνων ονομάζονται %1</translation>
+    </message>
+    <message>
         <source>two faces of a corner extended until they meet, which MitCad&apos;s Extend does one at a time</source>
         <translation>δύο έδρες μιας γωνίας που προεκτείνονται έως ότου συναντηθούν, κάτι που η Προέκταση του MitCad κάνει μία κάθε φορά</translation>
     </message>
     <message>
         <source>two flats of the turn run parallel: they have no corner</source>
         <translation>δύο επίπεδα τμήματα της στροφής είναι παράλληλα: δεν σχηματίζουν γωνία</translation>
+    </message>
+    <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>δύο γειτονικές διατομές του πτερυγίου διαφέρουν υπερβολικά: οι επιφάνειές του διασταυρώνονται ανάμεσά τους</translation>
     </message>
     <message>
         <source>two of the faces would lie over each other when they are laid flat: add an edge between them to Cut Edges</source>
@@ -27922,12 +28162,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>εδώ τέμνονται δύο περιγράμματα</translation>
     </message>
     <message>
+        <source>two ports are named %1</source>
+        <translation>δύο αεραγωγοί ονομάζονται %1</translation>
+    </message>
+    <message>
         <source>two pressures are given at one place</source>
         <translation>δίνονται δύο πιέσεις σε ένα σημείο</translation>
     </message>
     <message>
         <source>two sections lie at the same place along the span</source>
         <translation>δύο διατομές βρίσκονται στην ίδια θέση κατά μήκος του εκπετάσματος</translation>
+    </message>
+    <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>δύο σταθμοί βρίσκονται στην ίδια ακτίνα: απομακρύνετέ τους ή αφαιρέστε τον έναν</translation>
     </message>
     <message>
         <source>two symmetry planes across %1</source>
@@ -27978,6 +28226,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ενώσεις επίπεδων στρωμάτων στο επίπεδό τους</translation>
     </message>
     <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>το unit_system δέχεται metric, inch ή both. Το %1 δεν είναι έγκυρο</translation>
+    </message>
+    <message>
         <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
         <translation>units: το %1 δεν είναι μέγεθος: density, stress, temperature, expansion, conductivity, strain ή specific_heat</translation>
     </message>
@@ -28020,6 +28272,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>upright corners are</source>
         <translation>όρθιες γωνίες</translation>
+    </message>
+    <message>
+        <source>used above %1 Hz</source>
+        <translation>χρήση πάνω από %1 Hz</translation>
     </message>
     <message>
         <source>var drho = m13;
@@ -28080,6 +28336,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
         <translation>τα τοιχώματα του ελάσματος που συναντώνται χωρίς κάμψη ανάμεσά τους χωρίζονται με σχίσιμο από το Διάκενο γωνίας σε ένα σημείο: κάθε τοίχωμα κόβεται εκεί και οι κάμψεις δίπλα του τελειώνουν εκεί όπου τις αφήνει το σχίσιμο</translation>
+    </message>
+    <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>οι τοίχοι, τα δάπεδα και τα επίπεδα συμμετρίας πρέπει να είναι κάθετα μεταξύ τους</translation>
     </message>
     <message>
         <source>water at %1 °C</source>
@@ -28162,12 +28422,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>το σημείο όπου ο κύκλος μιας λεπτομέρειας τέμνει μια ακμή επιλέγεται μόνο από την ακμή</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>η θέση του κλικ σε κοντινή ή μακρινή πλευρά ορίζεται με τρεις αριθμούς</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>όπου μια στρογγύλευση με συνέχεια εφαπτομένης συναντά γωνία με συνέχεια καμπυλότητας, η γωνία έχει προς αυτήν συνέχεια εφαπτομένης (G1) και αλλού συνέχεια καμπυλότητας (G2)</translation>
     </message>
     <message>
+        <source>where sketches were made</source>
+        <translation>οι θέσεις όπου δημιουργήθηκαν τα σκίτσα</translation>
+    </message>
+    <message>
         <source>where the error is large</source>
         <translation>όπου το σφάλμα είναι μεγάλο</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>εκεί που στρέφεται το πρώτο μεγάφωνο</translation>
     </message>
     <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
@@ -28216,6 +28488,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>which way the aircraft flies cannot be told from its bodies; give the direction forward</source>
         <translation>δεν προκύπτει από τα σώματα του αεροσκάφους προς τα πού πετά. Δώστε την κατεύθυνση εμπρός</translation>
+    </message>
+    <message>
+        <source>whose end meets: end, side</source>
+        <translation>του οποίου συναντά το άκρο: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>του οποίου η πλευρά δέχεται το άλλο: slot, far</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>με παθητικό ακτινοβολητή</translation>
     </message>
     <message>
         <source>without a propeller the aircraft cannot hold its height</source>
@@ -31220,10 +31504,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Διέλευση της μύτης του τρυπανιού μέσα από τον πυθμένα</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Αναπτυσσόμενες λίστες στην Εξώθηση</translation>
-    </message>
-    <message>
         <source>Edit Airfoil in %1</source>
         <translation>Επεξεργασία αεροτομής στο %1</translation>
     </message>
@@ -33262,10 +33542,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tab Spacing</source>
         <translation>Απόσταση γεφυρών</translation>
-    </message>
-    <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Οι κοντινές και μακρινές εφαπτομένες είναι σχετικές με μια άλλη επιλογή.Επιλέξτε πρώτα μια ευθεία ακμή ή σημείο</translation>
     </message>
     <message>
         <source>Tangential Extension</source>
@@ -38482,10 +38758,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>λείπει το δίκτυο ελέγχου ενός SubD</translation>
     </message>
     <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>μια σύνδεση T δέχεται Κοντινή πλευρά, Μακρινή πλευρά ή Ορθογώνια: το άκρο %1 του %2 συναντά την πλευρά του %3</translation>
-    </message>
-    <message>
         <source>a URDF package is written from the whole design (export_urdf)</source>
         <translation>ένα πακέτο URDF γράφεται από ολόκληρο το μοντέλο (export_urdf)</translation>
     </message>
@@ -43510,10 +43782,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Κοίλη διατομή χωρίς πάχος τοιχώματος</translation>
     </message>
     <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>ένα περίβλημα δέχεται άκρο σε πλευρά (%1 είναι %2)</translation>
-    </message>
-    <message>
         <source>a hypocycloid disc and a lantern gear of different modules do not mesh (%1 and %2 mm)</source>
         <translation>υποκυκλοειδής δίσκος και γρανάζι με πείρους διαφορετικών μέτρων οδόντωσης δεν εμπλέκονται (%1 και %2 mm)</translation>
     </message>
@@ -46526,16 +46794,8 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>η μετατόπιση προφίλ απαιτεί σκίτσο σε επίπεδο. Αυτό το σκίτσο βρίσκεται σε καμπύλη έδρα</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>Για προφίλ τοποθετημένο παράλληλα, μετρήστε από το άκρο A, το άκρο B ή το μέσο. Η επιλογή «Μέσο διακένου» δεν εφαρμόζεται</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>Ένα προφίλ τοποθετημένο παράλληλα ακολουθεί άλλο προφίλ. Επιλέξτε τη διαμήκη πλευρά του</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>Ένα προφίλ τοποθετημένο παράλληλα ακολουθεί το προφίλ στόχου από το άκρο A του στόχου και δεν δέχεται `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -46544,10 +46804,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>Ένα προφίλ τοποθετημένο παράλληλα βρίσκεται στη διαμήκη πλευρά του %1. Επιλέξτε μία από τις πλευρικές έδρες του</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>Ένα προφίλ τοποθετημένο παράλληλα ακολουθεί το προφίλ στόχου από το άκρο A του στόχου, χωρίς δυνατότητα αντιστροφής</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -49706,10 +49962,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Τοίχος και στις δύο πλευρές απαιτεί thickness2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>Ο τοίχος ξεκινά από το άκρο A, το άκρο B ή το μέσο του τοίχου πάνω στον οποίο βρίσκεται</translation>
-    </message>
-    <message>
         <source>a wall takes at most 12 locking tabs, got %1</source>
         <translation>ένα τοίχωμα δέχεται έως 12 γλωσσίδες ασφάλισης. Δόθηκαν %1</translation>
     </message>
@@ -50176,10 +50428,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an Identifier of %1</source>
         <translation>αναγνωριστικό του %1</translation>
-    </message>
-    <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>μια ένωση L δέχεται «Λοξή», «Μετωπική» ή «Κάθετη» ένωση. Το άκρο %1 του %2 συναντά ένα άκρο του %3</translation>
     </message>
     <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
@@ -50671,11 +50919,11 @@ var j = vec3&lt;f32&gt;(0.0);
     </message>
     <message>
         <source>an as-built joint connects occurrences: a and b are empty</source>
-        <translation>ένας σύνδεσμος στην υπάρχουσα θέση ενώνει παρουσίες. Τα a και b είναι κενά</translation>
+        <translation>ένας σύνδεσμος στην τρέχουσα θέση ενώνει παρουσίες. Τα a και b είναι κενά</translation>
     </message>
     <message>
         <source>an as-built joint of the placements: %1</source>
-        <translation>σύνδεσμος στην υπάρχουσα θέση των τοποθετήσεων: %1</translation>
+        <translation>σύνδεσμος στην τρέχουσα θέση των τοποθετήσεων: %1</translation>
     </message>
     <message>
         <source>an assembly constraint</source>
@@ -52635,7 +52883,7 @@ var j = vec3&lt;f32&gt;(0.0);
     </message>
     <message>
         <source>as rigid as-built joints to its component&apos;s own geometry</source>
-        <translation>ως άκαμπτοι σύνδεσμοι στην υπάρχουσα θέση προς τη γεωμετρία του ίδιου του εξαρτήματος</translation>
+        <translation>ως άκαμπτοι σύνδεσμοι στην τρέχουσα θέση προς τη γεωμετρία του ίδιου του εξαρτήματος</translation>
     </message>
     <message>
         <source>as saved</source>
@@ -57252,22 +57500,6 @@ ament_package()
         <translation>Το άκρο %1 δεν περικόπηκε: %2</translation>
     </message>
     <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>το άκρο %1 του %2 έχει τερματικό κάλυμμα. Χρειάζεται τετραγωνισμένο άκρο (αφαιρέστε πρώτα το κάλυμμα)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>Το άκρο %1 του %2 έχει λοξή κοπή. Το κάλυμμα άκρου απαιτεί κάθετη κοπή</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>Το άκρο %1 του %2 έχει λοξή κοπή. Το κάλυμμα άκρου απαιτεί κάθετη κοπή (διορθώστε πρώτα την κοπή με τη ρύθμιση «Άκρα»)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>Το άκρο %1 του %2 δεν συναντά άλλο προφίλ σε απόσταση έως %3 mm</translation>
-    </message>
-    <message>
         <source>end %1 square (its trim&apos;s neighbor in line, or a cut through it)</source>
         <translation>άκρο %1 κομμένο κάθετα (το γειτονικό στοιχείο της περικοπής του βρίσκεται στην ίδια ευθεία ή το διαπερνά κοπή)</translation>
     </message>
@@ -57280,32 +57512,12 @@ ament_package()
         <translation>Το άκρο %1 περικόπηκε έως τα δύο τμήματα του γειτονικού στοιχείου (%2)</translation>
     </message>
     <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>η αποκοπή στο άκρο %1 πρέπει να είναι μη αρνητική</translation>
-    </message>
-    <message>
         <source>end %1: its stored end face is %2 mm off its trim&apos;s %3 (flags %4); cut along the stored face</source>
         <translation>άκρο %1: η αποθηκευμένη ακραία έδρα απέχει %2 mm από το %3 της περικοπής του (σημαίες %4). Η κοπή ακολουθεί την αποθηκευμένη έδρα</translation>
     </message>
     <message>
         <source>end %1: its trim is not read (%2); cut along its stored end face</source>
         <translation>άκρο %1: η περικοπή του δεν διαβάστηκε (%2). Η κοπή ακολουθεί την αποθηκευμένη ακραία έδρα</translation>
-    </message>
-    <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>άκρο %1: η κοπή δεν συναντά το εξάρτημα</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>άκρο %1: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>άκρο %1: η κοπή χωρίζει το σώμα και διατηρείται το πρώτο κομμάτι</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>άκρο %1: η γωνία κοπής είναι %2 μοίρες. Επιτρέπονται τιμές από 0 έως 89</translation>
     </message>
     <message>
         <source>end cap edge</source>
@@ -57320,10 +57532,6 @@ ament_package()
         <translation>τερματικό πτερύγιο</translation>
     </message>
     <message>
-        <source>end flat</source>
-        <translation>επίπεδο άκρο</translation>
-    </message>
-    <message>
         <source>end ports</source>
         <translation>τερματικές θύρες</translation>
     </message>
@@ -57334,10 +57542,6 @@ ament_package()
     <message>
         <source>end radius</source>
         <translation>Τελική ακτίνα</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>τερματική μετάβαση</translation>
     </message>
     <message>
         <source>end wall</source>
@@ -58628,10 +58832,6 @@ ament_package()
         <translation>λοξότμηση διεύρυνσης</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>επίπεδο άκρο</translation>
-    </message>
-    <message>
         <source>flat end mill</source>
         <translation>φρεζάκι επίπεδης μύτης</translation>
     </message>
@@ -58658,10 +58858,6 @@ ament_package()
     <message>
         <source>flat patterns deleted: %1</source>
         <translation>αναπτύγματα που διαγράφηκαν: %1</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>επίπεδη αρχή</translation>
     </message>
     <message>
         <source>flat_patterns[%1]: a body is listed more than once</source>
@@ -59420,10 +59616,6 @@ ament_package()
         <translation>το πλέγμα του δεν είναι κλειστό</translation>
     </message>
     <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>το πλέγμα του θα χρειαζόταν περισσότερα στοιχεία από όσα δημιουργεί το πρόγραμμα πλέγματος: ένα μεγαλύτερο μέγεθος στοιχείου επιτρέπει τη δημιουργία του</translation>
-    </message>
-    <message>
         <source>its mesh&apos;s points must be numbers</source>
         <translation>τα σημεία του πλέγματός του πρέπει να είναι αριθμοί</translation>
     </message>
@@ -59596,10 +59788,6 @@ ament_package()
         <translation>τα τρίγωνα και οι έδρες της επιφάνειάς του δεν αντιστοιχούν</translation>
     </message>
     <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>η επιφάνειά του, διαιρεμένη στα μεγέθη στοιχείων, είναι υπερβολικά μεγάλη για έλεγχο: ένα μεγαλύτερο μέγεθος στοιχείου επιτρέπει τη δημιουργία του πλέγματος</translation>
-    </message>
-    <message>
         <source>its table over time has more than %1 rows</source>
         <translation>ο χρονικός πίνακάς του έχει περισσότερες από %1 γραμμές</translation>
     </message>
@@ -59637,7 +59825,7 @@ ament_package()
     </message>
     <message>
         <source>joint %1 lets %2 slide on the part it is joined to: a beam is joined rigidly or pinned only</source>
-        <translation>η σύνδεση %1 αφήνει το %2 να ολισθαίνει στο μέρος με το οποίο ενώνεται: μια δοκός συνδέεται μόνο άκαμπτα ή αρθρωτά</translation>
+        <translation>ο σύνδεσμος %1 αφήνει το %2 να ολισθαίνει στο μέρος με το οποίο ενώνεται: μια δοκός συνδέεται μόνο άκαμπτα ή αρθρωτά</translation>
     </message>
     <message>
         <source>k_factor: not read; the Sheet Rules default %1 is taken</source>
@@ -60016,10 +60204,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ορίστε το σώμα για δημιουργία πλέγματος: το μοντέλο έχει %1 σώματα</translation>
     </message>
     <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>ορίστε το τεμάχιο (`part`), το μέγεθος (`config`) ή τις γωνίες (`corners`) των μελών του %1</translation>
-    </message>
-    <message>
         <source>neither the middle of it nor a side of it lies on its sketch</source>
         <translation>ούτε το μέσο του ούτε μια πλευρά του βρίσκεται στο σκίτσο του</translation>
     </message>
@@ -60350,6 +60534,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pin support %1: node %2 lies on the axis</source>
         <translation>στήριξη πείρου %1: ο κόμβος %2 βρίσκεται πάνω στον άξονα</translation>
+    </message>
+    <message>
+        <source>place is for rigid joints</source>
+        <translation>το place προορίζεται για άκαμπτους συνδέσμους</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: το %1 είναι ακμή της έδρας</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: το %1 βρίσκεται σε άλλο εξάρτημα από την αρχή b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: το %1 δεν δέχεται διεύθυνση ούτε αντικατάσταση πλαισίου</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: μια θέση μετριέται από ακμές ή από κύκλο</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: μια θέση μετριέται από δύο ακμές</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: η αρχή b πρέπει να βρίσκεται σε επίπεδη έδρα</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: το toward χρειάζεται center και δεν δέχεται align</translation>
     </message>
     <message>
         <source>plastic strains of another mesh</source>
@@ -60872,6 +61088,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>δεν ήταν δυνατή η εκ νέου πλήρωση της εγκοπής εκτόνωσης κάμψης δίπλα σε άκρο της κάμψης που αντικαταστάθηκε. Δοκιμάστε εγκοπή εκτόνωσης κάμψης «Στρογγυλό» για την κάμψη που αντικαταστάθηκε</translation>
     </message>
     <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Εγκοπή αμείβοντα: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Εγκοπή αμείβοντα: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Εγκοπή αμείβοντα: %1</translation>
+    </message>
+    <message>
         <source>the blade angle at the inlet is %1°; the calculation holds from 8° to 80°</source>
         <translation>η γωνία πτερυγίου στην είσοδο είναι %1°. Ο υπολογισμός ισχύει από 8° έως 80°</translation>
     </message>
@@ -60984,6 +61212,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>τα σώματα που διαγράφει δεν διαβάστηκαν</translation>
     </message>
     <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>το σώμα στο οποίο κάνατε κλικ είναι πλέγμα: ένα εξάρτημα στερεώνεται σε επίπεδη έδρα στερεού σώματος</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>το σώμα στο οποίο κάνατε κλικ είναι σώμα επιφάνειας: ένα εξάρτημα στερεώνεται σε επίπεδη έδρα στερεού σώματος</translation>
+    </message>
+    <message>
         <source>the body has %1 faces here, the reference read %2</source>
         <translation>το σώμα έχει %1 έδρες εδώ, ενώ η αναφορά διάβασε %2</translation>
     </message>
@@ -61084,6 +61320,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ο συντελεστής θερμικής διαστολής του %1 δεν είναι αριθμός</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>το εξάρτημα στο οποίο κάνατε κλικ περιέχει αυτό που στερεώνεται: κάντε κλικ σε έδρα άλλου εξαρτήματος</translation>
+    </message>
+    <message>
         <source>the conductivities of other bodies</source>
         <translation>οι αγωγιμότητες άλλων σωμάτων</translation>
     </message>
@@ -61142,6 +61382,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>τα αντίγραφα ενός χαρακτηριστικού που δημιουργεί νέο σώμα δεν περιέχουν υλικό για να γίνουν σώματα</translation>
+    </message>
+    <message>
+        <source>the copy lands on no flat face</source>
+        <translation>το αντίγραφο δεν πέφτει σε επίπεδη έδρα</translation>
     </message>
     <message>
         <source>the crease has a curve that is no line or arc</source>
@@ -61208,6 +61452,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>δεν είναι δυνατή η επίλυση του περικομμένου σχεδιασμού στα ογκοστοιχεία του: %1</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>η κοπή δεν συναντά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
         <source>the cut was not started: %1</source>
         <translation>η κοπή δεν ξεκίνησε: %1</translation>
     </message>
@@ -61220,12 +61472,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>η κοπή δεν ξεκίνησε: η πρώτη κοπή του σώματος χρησιμοποίησε ό,τι απέμενε από τα %1 s του ίχνους για όλα τα σώματα</translation>
     </message>
     <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
         <source>the cycles and the stresses of an S-N curve must be numbers above zero</source>
         <translation>οι κύκλοι και οι τάσεις μιας καμπύλης S-N πρέπει να είναι αριθμοί μεγαλύτεροι από μηδέν</translation>
     </message>
     <message>
         <source>the cycles of an S-N curve must grow from point to point</source>
         <translation>οι κύκλοι μιας καμπύλης S-N πρέπει να αυξάνονται από σημείο σε σημείο</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Εγκάρσια αυλάκωση: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the densities do not match the voxels</source>
@@ -61284,6 +61544,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>η προέκταση ακμών της οποίας οι γραμμές τέμνονταν εκεί έχει φύγει</translation>
     </message>
     <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>η ακμή ή η οπή από την οποία τοποθετείται το εξάρτημα δεν υπάρχει πλέον: το εξάρτημά της αντικαταστάθηκε ή άλλαξε, χωρίς αντίστοιχη γεωμετρία· τοποθετήστε ξανά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>η ακμή με την οποία στοιχίζεται το εξάρτημα είναι κάθετη στην έδρα</translation>
+    </message>
+    <message>
         <source>the eigenvalue solver found only %1 of the %2 modes asked for: ask for fewer modes</source>
         <translation>ο επιλύτης ιδιοτιμών βρήκε μόνο %1 από τις %2 ιδιομορφές που ζητήθηκαν: ζητήστε λιγότερες ιδιομορφές</translation>
     </message>
@@ -61338,6 +61606,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the extra drag area must not be negative</source>
         <translation>το πρόσθετο εμβαδόν οπισθέλκουσας δεν πρέπει να είναι αρνητικό</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read</source>
+        <translation>δεν είναι δυνατή η ανάγνωση της έδρας στην οποία κάνατε κλικ</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>δεν είναι δυνατή η ανάγνωση της έδρας στην οποία κάνατε κλικ: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>η έδρα στην οποία κάνατε κλικ δεν είναι επίπεδη: ένα εξάρτημα στερεώνεται σε επίπεδη έδρα</translation>
+    </message>
+    <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>η έδρα δεν είναι στρογγυλή: μετρήστε από τις ακμές της ή από το μέσο της</translation>
+    </message>
+    <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>η επιλεγμένη έδρα δεν υπάρχει πλέον: κάντε κλικ σε άλλη</translation>
+    </message>
+    <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>η έδρα δημιουργήθηκε από το %1, χωρίς να προκύπτει από διάσταση</translation>
+    </message>
+    <message>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>η έδρα δημιουργήθηκε από κοπή συναρμολόγησης και υπάρχει μόνο σε αυτή την παρουσία: ορίστε την επιλογή «Οπές σε» σε «Μόνο αυτή η παρουσία»</translation>
     </message>
     <message>
         <source>the faces it removes are found with the history: %1</source>
@@ -61500,8 +61796,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ο κάνναβος θα είχε %1 ογκοστοιχεία, περισσότερα από %2: χρησιμοποιήστε μεγαλύτερα ογκοστοιχεία</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Αυλάκωση: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
         <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
         <translation>το διάκενο ρίζας της αυλάκωσης πρέπει να είναι το πολύ %1 mm. Δόθηκε %2</translation>
+    </message>
+    <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Ένωση μισού πάχους: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Ένωση μισού πάχους: η κοπή δεν συναντά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Ένωση μισού πάχους: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Ένωση μισού πάχους: %1</translation>
     </message>
     <message>
         <source>the heat flux of %1 is not finite</source>
@@ -61520,12 +61836,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>το ύψος πρέπει να είναι από %1 έως %2 m</translation>
     </message>
     <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>το βήμα της έλικας πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>ο αριθμός στροφών της έλικας πρέπει να είναι μεγαλύτερος από μηδέν, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
         <source>the history state before the feature</source>
         <translation>η κατάσταση του ιστορικού πριν από το χαρακτηριστικό</translation>
     </message>
     <message>
         <source>the hold on %1 was left out: %2</source>
         <translation>η συγκράτηση στο %1 παραλείφθηκε: %2</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>η οπή δεν συναντά κανένα τοίχωμα του %1 εκεί: επιλέξτε Διαμπερώς ή μια απόσταση</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Φωλιά: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Φωλιά: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Φωλιά: %1</translation>
     </message>
     <message>
         <source>the hub must be smaller than the suction opening</source>
@@ -61796,6 +62136,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ο μέσος λόγος ακτίνων είναι %1, της αναφοράς %2</translation>
     </message>
     <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Ένωση μισού πάχους: τα δομικά μέλη βρίσκονται στον ίδιο άξονα και η ένωση δεν μπορεί να γίνει εκεί</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Εγκοπή: τα δομικά μέλη βρίσκονται στον ίδιο άξονα και η ένωση δεν μπορεί να γίνει εκεί</translation>
+    </message>
+    <message>
         <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
         <translation>η μνήμη που χρησιμοποιείται έφτασε το %1 % του ορίου της εισαγωγής, όπου σταματά και η εργασία που γίνεται εκ των προτέρων (%2 στην τελευταία μέτρηση)</translation>
     </message>
@@ -61932,6 +62280,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>τα μέτρα ελαστικότητας πρέπει να είναι θετικά</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>το επίπεδο στερέωσης: %1</translation>
+    </message>
+    <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
         <translation>οι αρνητικές μετατοπίσεις δεν αφήνουν παραλληλεπίπεδο: μαζί αφαιρούν περισσότερο από το μέγεθος της πηγής κατά πλάτος του</translation>
     </message>
@@ -61946,6 +62298,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the nonlinear analysis&apos; tolerance must be between 0 and 1</source>
         <translation>η ανοχή της μη γραμμικής ανάλυσης πρέπει να είναι μεταξύ 0 και 1</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Εγκοπή: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Εγκοπή: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Εγκοπή: %1</translation>
     </message>
     <message>
         <source>the offset kept around supports and loads must not be negative</source>
@@ -62000,8 +62364,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>η δική σας προεπιλογή %1 ονομάζεται πλέον %2: το %3 είναι όνομα ενσωματωμένης προεπιλογής</translation>
     </message>
     <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>το τεμάχιο δεν έχει μήκος για μέτρηση από το άκρο Β</translation>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>δεν ήταν δυνατή η διατήρηση του παραμετρικού ιστορικού: δεν ήταν δυνατή η εκκίνηση νήματος για νέα προσπάθεια εισαγωγής (%1). Η Διατήρηση γεωμετρίας εισάγει τα αποθηκευμένα σώματα του τεμαχίου</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>δεν ήταν δυνατή η διατήρηση του παραμετρικού ιστορικού: ο πυρήνας γεωμετρίας δεν επέστρεψε αποτέλεσμα για %1 s εκτός των στοιχείων της χρονογραμμής. Η Διατήρηση γεωμετρίας εισάγει τα αποθηκευμένα σώματα του μοντέλου</translation>
     </message>
     <message>
         <source>the part has no length to measure from the middle</source>
@@ -62180,6 +62548,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>οι ιδιότητες του νερού δεν είναι γνωστές στους %1 °C</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Πατούρα: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
         <source>the radius along its stored faces does not run between its radii: not translated yet</source>
         <translation>η ακτίνα κατά μήκος των αποθηκευμένων εδρών του δεν μεταβάλλεται ανάμεσα στις ακτίνες του: δεν μετατρέπεται ακόμη</translation>
     </message>
@@ -62208,8 +62580,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>το πλέγμα αναφοράς δεν έχει τετράεδρα</translation>
     </message>
     <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>το πλέγμα αναφοράς είναι πολύ αραιό για το 1 %: η τελευταία διαίρεσή του (%1) άλλαξε τη μέγιστη μετατόπιση κατά %2 %</translation>
+    </message>
+    <message>
         <source>the reference mesh needs the mesh&apos;s max_size</source>
         <translation>το πλέγμα αναφοράς χρειάζεται το max_size του πλέγματος</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>τα %1 στοιχεία του πλέγματος αναφοράς είναι πάρα πολλά για διαίρεση (το πολύ %2)</translation>
     </message>
     <message>
         <source>the reference mesh&apos;s node %1 is no point</source>
@@ -64903,7 +65283,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>%1 is not a joint whose frames can be shown</source>
-        <translation>Το %1 δεν είναι άρθρωση της οποίας τα πλαίσια μπορούν να εμφανιστούν</translation>
+        <translation>Το %1 δεν είναι σύνδεσμος του οποίου τα πλαίσια μπορούν να εμφανιστούν</translation>
     </message>
     <message>
         <source>%1 is not a line weight: -1 by layer, -2 by block, -3 the default or a standard weight in hundredths of a millimeter (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)</source>
@@ -65314,16 +65694,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 τρυπάνι Ø%2 για το %3 %4.</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>Η πολιτική μοντέλου του %1 δεν του επιτρέπει να αναφέρεται σε άλλα εξαρτήματα: οι οπές του δεν μπορούν να ακολουθήσουν το %2. Επιτρέψτε του να αναφέρεται σε άλλα</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>Η πολιτική μοντέλου του %1 δεν επιτρέπει σε άλλα εξαρτήματα να το αναφέρουν: το %2 δεν μπορεί να συνδεθεί· επιτρέψτε αναφορές από άλλα</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>Η πολιτική μοντέλου του %1 δεν επιτρέπει σε άλλα εξαρτήματα να το αναφέρουν: οι οπές του προφίλ δεν μπορούν να το ακολουθήσουν. Επιτρέψτε αναφορές από άλλα</translation>
     </message>
     <message>
         <source>%1, or Enter for all</source>
@@ -66722,18 +67094,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Το %1 δεν είναι τιμή κοπής: %2</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>Το %1 δεν βρίσκεται πια κατά μήκος της γραμμής σκίτσου του: επεξεργαστείτε το μόνο του</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>Το %1 δεν είναι προφίλ κομμένο στο μήκος του: τα μέλη του %2 είναι</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>Το %1 δεν είναι προφίλ: ένα μέλος κατά μήκος μιας ακμής ή γραμμής είναι προφίλ κομμένο στο μήκος του</translation>
-    </message>
-    <message>
         <source>%1 is not a wing</source>
         <translation>το %1 δεν είναι πτέρυγα</translation>
     </message>
@@ -66744,10 +67104,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is not in effect at the timeline marker</source>
         <translation>Το %1 δεν είναι ενεργό στη θέση του δείκτη της χρονογραμμής</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>Το %1 δεν τοποθετείται κατά μήκος γραμμής σκίτσου ή ακμής: για τέτοια μέλη υπάρχει άλλο τεμάχιο</translation>
     </message>
     <message>
         <source>%1 is placed where the file saved it, its moves typed as expressions not kept: %2</source>
@@ -69343,7 +69699,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>Hide Joints</source>
-        <translation>Απόκρυψη αρθρώσεων</translation>
+        <translation>Απόκρυψη συνδέσμων</translation>
     </message>
     <message>
         <source>Hide all</source>
@@ -71963,7 +72319,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>Show Joints</source>
-        <translation>Εμφάνιση αρθρώσεων</translation>
+        <translation>Εμφάνιση συνδέσμων</translation>
     </message>
     <message>
         <source>Show all</source>
@@ -76266,10 +76622,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>το σώμα μιας οπής στερέωσης δεν έχει εξάρτημα</translation>
     </message>
     <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>ένα στερεωμένο εξάρτημα μετριέται από το άκρο Α, το άκρο Β ή το μέσο</translation>
-    </message>
-    <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
         <translation>ένα στερεωμένο εξάρτημα παίρνει Ορθογώνιο μοτίβο, Κυκλικό μοτίβο, μοτίβο διαδρομής ή Κατοπτρισμό, όχι %1</translation>
     </message>
@@ -76950,14 +77302,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation> αφού μια προηγούμενη αλλαγή άλλαξε την αρίθμηση των τμημάτων της έδρας της</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> και σε %1 ακόμη σημεία</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> και σε 1 ακόμη σημείο</translation>
-    </message>
-    <message>
         <source> found again</source>
         <translation> βρέθηκε ξανά</translation>
     </message>
@@ -77104,6 +77448,86 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 (the path&apos;s end at (%2, %3, %4); %5)</source>
         <translation>%1 (το άκρο της διαδρομής στο (%2, %3, %4)· %5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) σε έδρα (Ø%3): το σπείρωμα διαπέρασε το τοίχωμα (%4) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) στην έδρα %3 (Ø%4): το σπείρωμα διαπέρασε το τοίχωμα (%5) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μικρότερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μικρότερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): το σπείρωμα διαπέρασε το τοίχωμα (%5) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μικρότερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μικρότερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): το σπείρωμα διαπέρασε το τοίχωμα (%6) πίσω από την έδρα</translation>
     </message>
     <message>
         <source>%1 Its numbers are not used.</source>
@@ -77260,6 +77684,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no %2: pick a vertex, a construction point or the origin</source>
         <translation>το %1 δεν έχει %2: επιλέξτε κορυφή, βοηθητικό σημείο ή την αρχή αξόνων</translation>
+    </message>
+    <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>Το %1 δεν έχει χονδρό βήμα: δώστε και το βήμα του</translation>
     </message>
     <message>
         <source>%1 has no cosmetic thread to model</source>
@@ -77622,6 +78050,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>το %1 τοποθετείται και από το %2· μια Μετακίνηση διατηρείται ως τοποθέτηση μόνο όσο καμία άλλη λειτουργία δεν τοποθετεί τα εξαρτήματά της</translation>
     </message>
     <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>Το %1 βρίσκεται στο άκρο %2 του %3. Για κάλυμμα άκρου απαιτείται ελεύθερο άκρο</translation>
+    </message>
+    <message>
         <source>%1 is posed; reset its pose first</source>
         <translation>το %1 έχει αλλαγμένη θέση· επαναφέρετε πρώτα τη θέση του</translation>
     </message>
@@ -77838,6 +78270,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1%2 των %3° η καθεμία%4· το διαμορφωμένο εσωτερικό προφίλ απέχει έως %5 mm από το επιθυμητό</translation>
     </message>
     <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>Το άκρο %2 του %1 παραμένει τετραγωνισμένο: το %3, το οποίο συναντούσε, αφαιρείται.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>Η πολιτική μοντέλου του %1 δεν επιτρέπει σε άλλα εξαρτήματα να το αναφέρουν: οι οπές δεν μπορούν να το ακολουθούν· επιτρέψτε αναφορές από άλλα</translation>
+    </message>
+    <message>
         <source>%1&apos;s extension does not meet the target</source>
         <translation>η προέκταση του %1 δεν συναντά τον στόχο</translation>
     </message>
@@ -78030,6 +78470,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: δεδομένα ροής: %2</translation>
     </message>
     <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: αντ’ αυτού ευθυγραμμίζεται με το άκρο %3 του %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: αντ’ αυτού ευθυγραμμίζεται με το άκρο %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: αντ’ αυτού ευθυγραμμίζεται με το άκρο %2 της έδρας του %3</translation>
+    </message>
+    <message>
         <source>%1: its Kv follows %2, which is no position</source>
         <translation>%1: το Kv του ακολουθεί το %2, που δεν είναι θέση</translation>
     </message>
@@ -78148,14 +78600,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: το στοιχείο %2 στο %3 δεν είναι κάθετο στον άξονα %4 του συνδέσμου</translation>
-    </message>
-    <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: το σώμα %2 του μοντέλου του δεν μπόρεσε να διαβαστεί, επειδή δεν ήταν δυνατή η δημιουργία του %3: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: το σώμα του μοντέλου του δεν μπόρεσε να διαβαστεί, επειδή δεν ήταν δυνατή η δημιουργία του %2: %3</translation>
     </message>
     <message>
         <source>%1: the frequency must be above 0</source>
@@ -78299,7 +78743,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
-        <translation>; η μνήμη παρέμεινε χαμηλή, οπότε η χρονογραμμή δεν αναπαράχθηκε από το %1 και μετά: τα σκίτσα, τα επίπεδα και οι αρθρώσεις εκεί παραλείφθηκαν</translation>
+        <translation>; η μνήμη παρέμεινε χαμηλή, οπότε η χρονογραμμή δεν αναπαράχθηκε από το %1 και μετά: τα σκίτσα, τα επίπεδα και οι σύνδεσμοι εκεί παραλείφθηκαν</translation>
     </message>
     <message>
         <source>A Helical Bore cuts round holes: pick holes&apos; walls, whole circular edges or sketch circles.</source>
@@ -78946,6 +79390,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Επιβεβαιώστε ότι πιστεύετε καλόπιστα πως η αναφορά είναι ακριβής και πλήρης.</translation>
     </message>
     <message>
+        <source>Connect half-lap</source>
+        <translation>Σύνδεση: Ένωση μισού πάχους</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Σύνδεση: Φωλιά</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Σύνδεση: Εγκοπή</translation>
+    </message>
+    <message>
         <source>Constants from</source>
         <translation>Προέλευση σταθερών</translation>
     </message>
@@ -79150,6 +79606,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Επεξεργασία των όσων κρύβει η όψη %1 του %2</translation>
     </message>
     <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>Το άκρο %1 του %2 έχει κάλυμμα άκρου. Χρειάζεται τετραγωνισμένο άκρο (αφαιρέστε πρώτα το κάλυμμα)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>Το άκρο %1 του %2 έχει λοξή κοπή. Το κάλυμμα άκρου απαιτεί κάθετη κοπή</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Το άκρο %1 του %2 έχει λοξή κοπή. Το κάλυμμα άκρου απαιτεί κάθετη κοπή (διορθώστε πρώτα την κοπή με τη ρύθμιση «Άκρα»)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>Το άκρο %1 του %2 δεν συναντά άλλο προφίλ σε απόσταση έως %3 mm</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Η αποκοπή στο άκρο %1 πρέπει να είναι μη αρνητική</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Άκρο %1: η κοπή δεν συναντά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Άκρο %1: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Άκρο %1: η κοπή χωρίζει το σώμα και διατηρείται το πρώτο κομμάτι</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Άκρο %1: η γωνία κοπής είναι %2 μοίρες. Επιτρέπονται τιμές από 0 έως 89</translation>
+    </message>
+    <message>
         <source>Every support moves together and in the same direction.</source>
         <translation>Όλες οι στηρίξεις κινούνται μαζί και προς την ίδια κατεύθυνση.</translation>
     </message>
@@ -79280,6 +79772,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Holds to a stretch of</source>
         <translation>Ισχύει έως λόγο επιμήκυνσης</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Οπή %1: κανένας κοχλίας της λίστας δεν ταιριάζει στο σπείρωμα της υπάρχουσας οπής· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Οπή %1: κανένα μέγεθος κοχλία δεν ταιριάζει στην οπή του εξαρτήματος· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Οπή %1: ο επιλεγμένος κοχλίας δεν ταιριάζει στην υπάρχουσα οπή· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Οπή %1: η οπή του εξαρτήματος είναι πολύ στενή για τον κοχλία %2 της υπάρχουσας οπής· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Οπή %1: η υπάρχουσα οπή έχει σπείρωμα %2, στο οποίο δεν ταιριάζει το επιλεγμένο μέγεθος κοχλία· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Οπή %1: η υπάρχουσα οπή δεν έχει σπείρωμα και δεν είναι διαμπερής· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Οπή %1: η υπάρχουσα οπή είναι πολύ στενή για κοχλία %2· δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Οπή %1: η υπάρχουσα οπή είναι φαρδύτερη από το περικόχλιο %2· δεν παίρνει κοχλία</translation>
     </message>
     <message>
         <source>Hole Depth to Diameter</source>
@@ -79476,6 +80000,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Machine guards</source>
         <translation>Προφυλακτήρες μηχανών</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Η κατεργασία έγινε σε αυτή τη συναρμολόγηση: η πολιτική μοντέλου του εξαρτήματος δεν του επιτρέπει να αναφέρει άλλα εξαρτήματα.</translation>
     </message>
     <message>
         <source>Make the flange higher.</source>
@@ -81310,20 +81838,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Με αυτή την τοποθέτηση του τεμαχίου το εργαλείο μπαίνει στο τραπέζι της μηχανής: ανυψώστε το τεμάχιο.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2 και σε %3 ακόμη σημεία: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2 και σε 1 ακόμη σημείο: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down at X%1 Y%2: drill a hole there first, at least %3 mm wide and down to Z%4.</source>
         <translation>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2: ανοίξτε πρώτα εκεί μια οπή, πλάτους τουλάχιστον %3 mm και έως το Z%4.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</translation>
     </message>
     <message>
         <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
         <translation>Το εργαλείο κατεβαίνει κατακόρυφα σε μια θέση προδιάτρησης: ανοίξτε πρώτα εκεί μια οπή, πλάτους τουλάχιστον %1 mm και έως το Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2%3: εκεί δεν χωρά έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μένει για μικρότερο εργαλείο.</translation>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα σε %1 σημεία: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό (%1): εκεί δεν χωρά έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μένει για μικρότερο εργαλείο.</translation>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα σε 1 σημείο: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</translation>
     </message>
     <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
@@ -81810,6 +82350,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>μια σκληρότητα Shore A δίνει μόνο μία σταθερά: πάρτε τον νόμο neo-Hooke</translation>
     </message>
     <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>μια σύνδεση T δέχεται Κοντινή πλευρά, Μακρινή πλευρά ή Κάθετη κοπή: το άκρο %1 του %2 συναντά την πλευρά του %3</translation>
+    </message>
+    <message>
         <source>a base view has no parent</source>
         <translation>μια βασική όψη δεν έχει γονική</translation>
     </message>
@@ -81976,6 +82520,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
         <translation>ένας περιορισμός σύμπτωσης συγκρατεί την άκρη λαβής της c%1 στο p%2</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>ένα εξάρτημα είναι στερεωμένο σε έδρα: το place δέχεται ακμές, αποστάσεις και μια γωνία</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>ένα εξάρτημα στερεώνεται σε επίπεδη έδρα: κάντε κλικ σε μία</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>ένα εξάρτημα δεν στερεώνεται στον εαυτό του: κάντε κλικ σε έδρα άλλου εξαρτήματος</translation>
     </message>
     <message>
         <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
@@ -82330,6 +82886,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ένα δίπλωμά του συναντά άλλο δίπλωμα σε γωνία όπου το MitCad δεν τα ενώνει λοξά όπως το αρχείο: το MitCad ενώνει λοξά τα σκέλη δύο διπλωμάτων, των οποίων οι ακμές τελειώνουν σε ένα σημείο επίπεδης έδρας, με διάκενο γωνίας μεγαλύτερο από 0</translation>
     </message>
     <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>μια οπή διαπερνά την ακμή της έδρας</translation>
+    </message>
+    <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>μια υπάρχουσα οπή δεν είναι αρκετά βαθιά για τον κοχλία: δεν παίρνει κοχλία</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>μια υπάρχουσα οπή είναι πολύ φαρδιά για την επιλεγμένη οπή: ορίστε την Οπή σε Αυτόματα για να χρησιμοποιηθεί ως έχει ή επιλέξτε μεγαλύτερο μέγεθος</translation>
+    </message>
+    <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Φωλιά: το άκρο του ενός μέλους πρέπει να συναντά την πλευρά του άλλου, αλλά αυτά τα μέλη διασταυρώνονται</translation>
+    </message>
+    <message>
         <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
         <translation>η σφηναύλακα μιας πλήμνης παίρνει πρότυπο, μέγεθος και γωνία από αυτήν με την οποία συναρμόζεται: παραλείψτε το %1</translation>
     </message>
@@ -82424,6 +82996,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a moment turns %1 at a joint where every member has a pinned end, so nothing takes it: put it elsewhere, or let one of the ends there be stiff</source>
         <translation>μια ροπή στρέφει το %1 σε κόμβο όπου κάθε ράβδος έχει αρθρωτό άκρο, οπότε τίποτα δεν την παραλαμβάνει: βάλτε την αλλού ή κάντε άκαμπτο ένα από τα άκρα εκεί</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>μια οπή στερέωσης βρίσκεται πέρα από την ακμή της έδρας ή πάνω από άνοιγμά της: μετακινήστε το εξάρτημα ή ορίστε την Οπή σε Κανένα</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>μια οπή στερέωσης βρίσκεται πέρα από την ακμή της έδρας ή πάνω από άνοιγμά της: δεν δημιουργείται οπή εκεί</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>μια οπή στερέωσης τοποθετημένη σε υπάρχουσα οπή δεν χρησιμοποιείται πλέον: τοποθετήστε ξανά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>ένα στερεωμένο εξάρτημα μετριέται από το άκρο A, το άκρο B ή το μέσο</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>ένα στερεωμένο εξάρτημα ακουμπά στην έδρα: το place δεν δέχεται μετατόπιση, αναστροφή ή στοίχιση</translation>
     </message>
     <message>
         <source>a move in a 3D sketch takes three coordinates</source>
@@ -82554,6 +83146,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>μια θέση κατά μήκος καμπύλης σκίτσου είναι από 0 έως 1</translation>
     </message>
     <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>μια θέση σε έδρα μετριέται από δύο ακμές της: δώστε και τις δύο</translation>
+    </message>
+    <message>
         <source>a placed body is listed more than once</source>
         <translation>ένα τοποθετημένο σώμα παρατίθεται περισσότερες από μία φορές</translation>
     </message>
@@ -82588,6 +83184,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a preview&apos;s pixel is a length of paper above zero</source>
         <translation>το εικονοστοιχείο μιας προεπισκόπησης είναι μήκος χαρτιού μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>για προφίλ τοποθετημένο παράλληλα, μετρήστε από το άκρο A, το άκρο B ή το μέσο. Η επιλογή «Μέσο διακένου» δεν εφαρμόζεται</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>ένα προφίλ τοποθετημένο παράλληλα ακολουθεί το προφίλ στόχου από το άκρο A του στόχου και δεν δέχεται `%1`</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>ένα προφίλ τοποθετημένο παράλληλα ακολουθεί το προφίλ στόχου από το άκρο A του στόχου, χωρίς δυνατότητα αντιστροφής</translation>
     </message>
     <message>
         <source>a profile reaches %1&#xa0;mm past the revolve axis, and the turn up to the object is half a turn or more</source>
@@ -82876,6 +83484,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a slit must be longer than its width of %1 mm</source>
         <translation>μια σχισμή πρέπει να είναι μακρύτερη από το πλάτος της, %1 mm</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>το περικόχλιο αυλάκωσης μπαίνει σε αυλάκι προφίλ της καρτέλας Κατασκευή: επιλέξτε εδώ Διάτρηση ή Με εσωτερικό σπείρωμα</translation>
     </message>
     <message>
         <source>a snap fit needs the way its catch points: a direction, or a face the catch is square to</source>
@@ -83486,6 +84098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ένα τοίχωμά της συνεχίζει σε επόμενη κάμψη της διαδρομής της: το αρχείο μετακινεί το άκρο ενός τέτοιου τοιχώματος μέσα στην κάμψη, ενώ η Ραφή γωνίας του MitCad το μετακινεί μόνο ως την αρχή της κάμψης</translation>
     </message>
     <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>ο τοίχος ξεκινά από το άκρο A, το άκρο B ή το μέσο του τοίχου πάνω στον οποίο βρίσκεται</translation>
+    </message>
+    <message>
         <source>a wall that stays a body of its own, where MitCad&apos;s Rib and Web join it to the body</source>
         <translation>ένα τοίχωμα που παραμένει ξεχωριστό σώμα, ενώ η Νεύρωση και το Διαχωριστικό τοίχωμα του MitCad το ενώνουν με το σώμα</translation>
     </message>
@@ -83548,6 +84164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an Equation Curve of %1</source>
         <translation>Καμπύλη εξίσωσης του %1</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>μια ένωση L δέχεται «Λοξή ένωση», «Μετωπική ένωση» ή «Κάθετη κοπή». Το άκρο %1 του %2 συναντά ένα άκρο του %3</translation>
     </message>
     <message>
         <source>an aircraft study is calculated without a mesh</source>
@@ -83824,6 +84444,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an equation curve follows its formulas: change the formulas instead</source>
         <translation>μια καμπύλη εξίσωσης ακολουθεί τους τύπους της: αλλάξτε αντί γι&apos; αυτό τους τύπους</translation>
+    </message>
+    <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>μια υπάρχουσα οπή όπου είναι τοποθετημένο το εξάρτημα δεν υπάρχει πλέον: τοποθετήστε ξανά το εξάρτημα</translation>
     </message>
     <message>
         <source>an explode view</source>
@@ -84486,6 +85110,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>δεν είναι δυνατή η ανάγνωση αρχείου για το zip: %1</translation>
     </message>
     <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>δεν είναι δυνατή η εγγραφή του %1: ο φάκελός του δεν υπάρχει</translation>
+    </message>
+    <message>
         <source>cannot write a 2D drafting file</source>
         <translation>δεν είναι δυνατή η εγγραφή ενός αρχείου σχεδίασης 2D</translation>
     </message>
@@ -84574,6 +85202,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>τα clearance, steps και time_limit δίνονται με κίνηση</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>κάντε κλικ σε επίπεδη έδρα ή σε πλευρά προφίλ, όπου θα στερεωθεί το εξάρτημα</translation>
+    </message>
+    <message>
         <source>click one or two items to dimension</source>
         <translation>κάντε κλικ σε ένα ή δύο στοιχεία για διαστασιολόγηση</translation>
     </message>
@@ -84588,6 +85220,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>click the round face of %1 that goes into the hole: it has no shaft frame</source>
         <translation>κάντε κλικ στη στρογγυλή έδρα του %1 που μπαίνει στην οπή: δεν έχει πλαίσιο άξονα</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>κάντε κλικ στο σημείο της έδρας όπου θα μπει το εξάρτημα</translation>
     </message>
     <message>
         <source>clip boundaries</source>
@@ -84750,6 +85386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>αντίγραφα ανοιχτών ακμών</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>το αντίγραφο %1 δεν εφαρμόζει: %2</translation>
+    </message>
+    <message>
         <source>copy %1 is left out: %2</source>
         <translation>το αντίγραφο %1 παραλείπεται: %2</translation>
     </message>
@@ -84764,6 +85404,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
         <translation>το αντίγραφο %1 του %2 είναι περιστραμμένο κατά %3° στο πλάι: ένα στερεωμένο εξάρτημα περιστρέφεται σε τέταρτα στροφής</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>το αντίγραφο %1 του %2 δεν πέφτει σε επίπεδη έδρα του εξαρτήματος όπου είναι στερεωμένο ούτε σε πλευρά προφίλ</translation>
     </message>
     <message>
         <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
@@ -84898,8 +85542,116 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>καμπύλες που ανεβαίνουν ή κατεβαίνουν κατά τη διεύθυνση της εξώθησης συναντώνται σε γωνία, όπου τα κεκλιμένα τοιχώματά τους τελειώνουν σε διαφορετικά σημεία· στρογγυλέψτε τη γωνία ή εξωθήστε κάθε καμπύλη μόνη της</translation>
     </message>
     <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) σε έδρα (Ø%3): η διάμετρος της έδρας είναι κατά %4 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) σε έδρα (Ø%3): το σπείρωμα διαπέρασε το τοίχωμα (%4) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μεγαλύτερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) στην έδρα %3 (Ø%4): η διάμετρος της έδρας είναι κατά %5 μικρότερη από τη μεγάλη διάμετρο του σπειρώματος; ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2) στην έδρα %3 (Ø%4): το σπείρωμα διαπέρασε το τοίχωμα (%5) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μικρότερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): η διάμετρος της οπής είναι κατά %5 μικρότερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) σε έδρα (Ø%4): το σπείρωμα διαπέρασε το τοίχωμα (%5) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μεγαλύτερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μικρότερη από τη μικρή διάμετρο του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): η διάμετρος της οπής είναι κατά %6 μικρότερη από τη μικρή διάμετρο του σπειρώματος; η οπή πρέπει να τροποποιηθεί χειροκίνητα (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>προσαρμοσμένο σπείρωμα %1 (Ø%2, μικρή Ø%3) στην έδρα %4 (Ø%5): το σπείρωμα διαπέρασε το τοίχωμα (%6) πίσω από την έδρα</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>Το προσαρμοσμένο σπείρωμα %1, το αμέσως μικρότερο μέγεθος της σειράς του σπειρώματός του από αυτό με κλίμακα, δεν ταιριάζει στον άξονα με κλίμακα</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>Το προσαρμοσμένο σπείρωμα %1, το αμέσως μικρότερο μέγεθος της σειράς του σπειρώματός του από αυτό με κλίμακα, είναι πολύ μικρό για την οπή με κλίμακα</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>προσαρμοσμένο σπείρωμα %1: το σπείρωμα χώρισε ένα σώμα σε %2 κομμάτια</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>προσαρμοσμένο σπείρωμα %1: το σπείρωμα χώρισε το σώμα %2 σε %3 κομμάτια</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>προσαρμοσμένο σπείρωμα %1: το σπείρωμα δεν άφησε τίποτα από ένα σώμα</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>προσαρμοσμένο σπείρωμα %1: το σπείρωμα δεν άφησε τίποτα από το σώμα %2</translation>
+    </message>
+    <message>
         <source>cut short by the file&apos;s end left out</source>
         <translation>παραλείφθηκε ό,τι κόπηκε από το τέλος του αρχείου</translation>
+    </message>
+    <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>το cut_scope.follows αφορά ρητό πεδίο κοπής</translation>
     </message>
     <message>
         <source>cuts&apos; material on the bodies</source>
@@ -87634,6 +88386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it cannot be at %1: it holds %2 to %3</source>
         <translation>δεν μπορεί να βρίσκεται στο %1: δέχεται από %2 έως %3</translation>
+    </message>
+    <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>δεν μπορεί να στερεωθεί εκεί που το τοποθετεί το μοτίβο: βρίσκεται εκτός της έδρας ή έχει κλίση</translation>
     </message>
     <message>
         <source>it cannot be read: %1</source>
@@ -92137,7 +92893,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>kept as an as-built joint: %1</source>
-        <translation>διατηρήθηκε ως σύνδεσμος στην υπάρχουσα θέση: %1</translation>
+        <translation>διατηρήθηκε ως σύνδεσμος στην τρέχουσα θέση: %1</translation>
     </message>
     <message>
         <source>kept by the materials of only some filament slots; the project has one list for every filament, so the slicer&apos;s own presets give them for all</source>
@@ -92444,10 +93200,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>lies %1 mm from the reference&apos;s box</source>
         <translation>Απέχει %1 mm από το πλαίσιο της αναφοράς</translation>
-    </message>
-    <message>
-        <source>light bulb of %1: %2</source>
-        <translation>λαμπτήρας του %1: %2</translation>
     </message>
     <message>
         <source>lights.%1: the id cannot change</source>
@@ -99422,8 +100174,264 @@ let gained = rho * (speeds - j * over);
         <translation>το εξάρτημα %1 του %2 είναι ανάπτυγμα και δεν δέχεται έδρα</translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  το παραμετρικό ιστορικό διατηρήθηκε: κρατήθηκαν %1 που δεν κατασκευάζονται ακόμη</translation>
+    </message>
+    <message>
+        <source> and no </source>
+        <translation> και </translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> με τις ίνες του κατά τη φορά των ινών του φύλλου</translation>
+    </message>
+    <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>το %1 (%2 %3) δεν χωράει σε κανένα φύλλο%4: προσθέστε μεγαλύτερο φύλλο ή εξαιρέστε το</translation>
+    </message>
+    <message>
         <source>%1 (in %2 and one more row)</source>
         <translation>%1 (στις γραμμές %2 και μία ακόμη)</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 Επιφάνειες ελέγχου</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 Πήχης ακμής</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 Εσωτερικό χιτώνιο</translation>
+    </message>
+    <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L κλειστού χώρου δεν έχουν μεγάφωνο ούτε αεραγωγό και παραλείπονται.</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 Εξωτερικό χιτώνιο</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>Το %1 έχει ήδη φάκελο με όνομα %2 στη βοηθητική γεωμετρία του</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>Το %1 έχει ήδη φάκελο με όνομα %2 μεταξύ των σκίτσων του</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>Τα %1 και %2 δεν είναι συνδεδεμένα: %3.</translation>
+    </message>
+    <message>
+        <source>%1 came into the plan</source>
+        <translation>το %1 προστέθηκε στο πλάνο</translation>
+    </message>
+    <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>Το %1 δεν μπορεί να διαγραφεί εδώ</translation>
+    </message>
+    <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>Το %1 δεν μπορεί να ανοίξει σε αυτή την έκδοση του MitCad. Παραμένει στο μοντέλο όπως είναι και μπορεί μόνο να διαγραφεί</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>Το %1 δεν μπορεί να παραγγελθεί με στερεωμένο το %2: αναγράφεται ως εξάρτημα προς αγορά.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>το %1 δεν μπορεί να πριονιστεί: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>Το %1 δεν μπορεί να γραφτεί: το εξάρτημά του δεν έχει τοποθετηθεί πουθενά. Αποκρύψτε το εξάρτημα για να εξαγάγετε τα υπόλοιπα</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>Το %1 δεν μπορεί να γραφτεί: το πλέγμα του έχει σημεία χωρίς θέση. Αποκρύψτε το σώμα για να εξαγάγετε τα υπόλοιπα</translation>
+    </message>
+    <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>Δεν ήταν δυνατή η δημιουργία του %1 από το νέο τεμάχιο</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>δεν ήταν δυνατή η μέτρηση του %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>Το %1 καλύπτει την οπή από την οποία μπαίνει το εξαγωνικό κλειδί: ο κοχλίας δεν μπορεί να σφιχτεί.</translation>
+    </message>
+    <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB από %2 έως %3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB ανά οκτάβα</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>Το %1 δεν εφαρμόζει στο %2</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>Το %1 δεν ταιριάζει με τις άλλες επιλογές. Αντί για αυτό τοποθετείται το %2.</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>Το %1 δεν ενώνει προφίλ που συναντώνται με αυτόν τον τρόπο</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>Το %1 δεν αναφέρει από πού προέρχονται οι διαστάσεις του (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>Το %1 δεν εφαρμόζει σε κανένα προφίλ της βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>Το %1 δεν δίνει στο κιβώτιο δικό του συντονισμό</translation>
+    </message>
+    <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>Το %1 έχει μεγάφωνο που δεν υπάρχει στη μελέτη: επιλέξτε ξανά τα μεγάφωνα αυτής της ομάδας</translation>
+    </message>
+    <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>Το %1 έχει πλάκα: αφαιρέστε την πρώτα</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>το %1 έχει διατομή που δεν κλείνει: αλλάξτε το πάχος του ή το τμήμα της χορδής του</translation>
+    </message>
+    <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>Το %1 έχει αέρα του κιβωτίου και από τις δύο πλευρές: επιλέξτε τις έδρες του κώνου του στα Δεδομένα μεγαφώνου, ώστε να είναι γνωστή η μπροστινή πλευρά του</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>Το %1 έχει κάλυμμα άκρου: αφαιρέστε το πρώτα</translation>
+    </message>
+    <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>Το %1 έχει σχέδια στον φάκελο «Σχέδια». Διαγράψτε τα πρώτα ή διατηρήστε %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>Το %1 έχει δικά του χαρακτηριστικά ή παρουσίες. Διαγράψτε τα πρώτα ή διατηρήστε %2</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>Το %1 έχει περισσότερα από %2 φίλτρα</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>Το %1 δεν έχει ούτε βάθος ούτε ένδειξη διαμπερούς οπής (through)</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>Το %1 δεν έχει ούτε εξάρτημα ούτε κοχλία</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>Το %1 δεν έχει κωδικό</translation>
+    </message>
+    <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>Το %1 δεν έχει κώνο: επιλέξτε τις έδρες του κώνου στα Δεδομένα μεγαφώνου, ώστε το MitCad να γνωρίζει τι κινείται</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>Το %1 δεν έχει οπή πυρήνα για το %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>Το %1 δεν έχει οπή πυρήνα για το σπείρωμα του %2</translation>
+    </message>
+    <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>το %1 δεν έχει καμπύλη για να περικλειστεί (%2)</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>Το %1 δεν έχει μεγάφωνο</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>Το %1 δεν έχει δεδομένα μεγαφώνου</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>Το %1 δεν έχει άκρο εκεί</translation>
+    </message>
+    <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>Το %1 δεν έχει επίπεδη πλευρά πίσω από την πλάκα για τους κοχλίες της</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>Το %1 δεν έχει φάκελο %2 στη βοηθητική γεωμετρία του</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>Το %1 δεν έχει φάκελο %2 μεταξύ των σκίτσων του</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>Το %1 δεν έχει οπή</translation>
+    </message>
+    <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>το %1 δεν έχει μήκος: βάλτε το να τελειώνει πιο μακριά από εκεί όπου αρχίζει</translation>
+    </message>
+    <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>Το %1 δεν έχει πλαίσιο στερέωσης από το οποίο να συγκρατείται</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>Το %1 δεν έχει όνομα</translation>
+    </message>
+    <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>Το %1 δεν έχει παράμετρο για το μήκος του: επιλέξτε πρώτα την παράμετρο του μοντέλου</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>Το %1 δεν έχει τεμάχια</translation>
+    </message>
+    <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>Το %1 δεν έχει αντιστάτη, πηνίο ή πυκνωτή στο κροσόβερ του</translation>
+    </message>
+    <message>
+        <source>%1 has no result to compare</source>
+        <translation>το %1 δεν έχει αποτέλεσμα προς σύγκριση</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>το %1 δεν έχει αποτέλεσμα προς μέτρηση</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>το %1 δεν έχει αποτέλεσμα: τα τεμάχιά του παρατίθενται όταν μπορεί να δημιουργηθεί</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>Το %1 δεν έχει διατομή προς την οποία να γίνει η κοπή</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>Το %1 δεν έχει αυλάκωση στην πλευρά από την οποία μπαίνει η οπή του %2</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>Το %1 δεν έχει αυλάκωση στην πλευρά που συναντά το άλλο προφίλ</translation>
     </message>
     <message>
         <source>%1 has no step %2: its steps are 1 to %3</source>
@@ -99434,16 +100442,604 @@ let gained = rho * (speeds - j * over);
         <translation>το %1 δεν έχει ακόμη βήματα</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>το %1 δεν έχει τέτοιο φύλλο</translation>
+    </message>
+    <message>
+        <source>%1 has no value</source>
+        <translation>το %1 δεν έχει τιμή</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>Το %1 δεν έχει κάτι για μέτρηση σε σημείο: οι εικόνες του ζητούνται ανά συχνότητα</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>Το %1 έχει μέρη χωρίς υλικό, τα οποία υπολογίζονται ως χάλυβας: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>το %1 έχει τα μέρη μιας δομής πτέρυγας: συνδέστε το με τη Δομή πτέρυγας και θα πετά με την εξωτερική μορφή της πτέρυγας</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>το %1 έχει μη αποθηκευμένες αλλαγές· αποθηκεύστε το πριν από την επιδιόρθωση των συνδέσεων του έργου, ώστε να ελεγχθούν οι συνδέσεις των εξαρτημάτων του</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>Δεν ήταν δυνατή η κατασκευή του %1 στο %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>Το %1 έχει μήκος %2 mm: μια πλάκα %3 mm στη θέση του δεν αφήνει τίποτα από αυτό</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>Το %1 είναι %2, όχι %3: επιλέξτε «%4» για να το αλλάξετε</translation>
+    </message>
+    <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>Το %1 είναι σύνδεσμος: αφαιρέστε τον και συνδέστε το σημείο σύνδεσης με τον άλλο</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>Το %1 είναι αντίγραφο που δημιουργεί ένα μοτίβο: επεξεργαστείτε ή διαγράψτε το μοτίβο</translation>
+    </message>
+    <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>Το %1 είναι συνδετήρας: ένας άλλος παίρνει τη θέση του με το build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>Το %1 είναι μελέτη ηχείου</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>Το %1 είναι μελέτη ηχείου, που έχει δική της επίλυση</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>Το %1 είναι μελέτη ηχείου: το loudspeaker_picture δίνει τις εικόνες της ανά συχνότητα</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>Το %1 είναι δομικό μέλος ξύλινου σκελετού: αλλάξτε τα τεμάχια του σκελετού με το `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>Το %1 είναι στερεωμένο εξάρτημα: ένα άλλο παίρνει τη θέση του με την Αντικατάσταση εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>Το %1 είναι παθητικός ακτινοβολητής: δεν συνδέεται σε ενισχυτή</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>το %1 είναι πλάνο πριονίσματος: επεξεργαστείτε το πλάνο πριονίσματος (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>το %1 είναι πλάνο πριονίσματος: γράφεται ως PDF ή SVG</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>το %1 είναι πλάνο πριονίσματος: γράφεται ως PDF ή SVG με το export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>Το %1 είναι προφίλ με αυλακώσεις: η κοπή προσαρμογής προορίζεται για σωλήνες, ράβδους και δοκούς</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>Το %1 είναι επιφανειακό σώμα και δεν έχει όγκο. Η Τομή χρειάζεται στερεά σώματα που επικαλύπτονται: επιλέξτε ένα στερεό σώμα ή κάντε πρώτα αυτό στερεό με την Πάχυνση</translation>
+    </message>
+    <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>το %1 είναι τιμή πτέρυγας: δεν δέχεται επιλογές</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>το %1 υπάρχει ήδη στον φάκελο: επιλέξτε άλλον φάκελο ή επιτρέψτε την αντικατάσταση των αρχείων</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>Το %1 δίνεται ως %2, %3 % λιγότερο από το %4 που προκύπτει από τις άλλες τιμές</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>Το %1 δίνεται ως %2, %3 % περισσότερο από το %4 που προκύπτει από τις άλλες τιμές</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>Το %1 δίνεται ως %2, %3 dB λιγότερο από το %4 που προκύπτει από τις άλλες τιμές</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>Το %1 δίνεται ως %2, %3 dB περισσότερο από το %4 που προκύπτει από τις άλλες τιμές</translation>
+    </message>
+    <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>το %1 δίνεται με απόσταση ή με λόγο, ένα από τα δύο</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>το %1 δίνεται δύο φορές: επιλέξτε δύο δομές πτέρυγας</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>το %1 βρίσκεται στο %2 και όχι στο %3, του οποίου τη γεωμετρία περικλείει το περίβλημα</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>Το %1 ανήκει σε σύνολο κατανομής: όλα τα μέλη του αλλάζουν μαζί του</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>το %1 είναι σε άλλο εξάρτημα: μια τιμή πτέρυγας μετριέται στο εξάρτημα της ίδιας της πτέρυγας</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>Το %1 δεν ανήκει σε καμία ομάδα μεγαφώνων του κροσόβερ</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>Το %1 δεν ανήκει σε σκελετό κατά μήκος γραμμών σκίτσου: συνδέστε το εκεί όπου συναντά άλλο προφίλ</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>το %1 συνδέεται τώρα με το %2</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>Το %1 δεν είναι τεμάχιο της καρτέλας Κατασκευή: δεν έχει τεμάχιο προς αλλαγή</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>Το %1 δεν είναι τεμάχιο της καρτέλας Κατασκευή: δεν βρίσκεται πλέον στη λίστα κοπής</translation>
+    </message>
+    <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>Το %1 δεν είναι εξάρτημα της καρτέλας «Κατασκευή»</translation>
+    </message>
+    <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>Το %1 δεν είναι σκελετός ούτε μέλος σκελετού</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>Το %1 δεν είναι αναφορά βιβλιοθήκης ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>το %1 δεν είναι πλέον τεμάχιο φύλλου του μοντέλου: εξαιρέστε το από το πλάνο πριονίσματος</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>Το %1 δεν προέρχεται πλέον από εξάρτημα βιβλιοθήκης: το μοντέλο του χάθηκε μαζί με το χαρακτηριστικό που το τοποθέτησε</translation>
+    </message>
+    <message>
+        <source>%1 is no member</source>
+        <translation>Το %1 δεν είναι δομικό μέλος</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>Το %1 δεν είναι δομικό μέλος της καρτέλας «Κατασκευή»</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>Το %1 δεν είναι δομικό μέλος που τοποθετήθηκε από την καρτέλα «Κατασκευή»</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>Το %1 δεν είναι δομικό μέλος που τοποθετήθηκε από την καρτέλα «Κατασκευή»: μια πλάκα σκελετού τοποθετείται σε τέτοιο μέλος</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>Το %1 δεν είναι αντικείμενο</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>Το %1 δεν είναι επιλογή του αρχείου %2 που γράφει μια αποθήκευση: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>Το %1 δεν είναι προφίλ κομμένο σε μήκος: μια πλάκα σκελετού τοποθετείται σε προφίλ ή σωλήνα</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>Το %1 δεν είναι προφίλ κομμένο σε μήκος: μόνο ένα τέτοιο παίρνει τη θέση ενός τοποθετημένου προφίλ</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>Το %1 δεν είναι προφίλ κομμένο σε μήκος: μόνο ένα τέτοιο δέχεται άλλο τεμάχιο</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>Το %1 δεν είναι προφίλ ή σωλήνας</translation>
+    </message>
+    <message>
+        <source>%1 is not a Propeller</source>
+        <translation>το %1 δεν είναι Έλικα</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>το %1 δεν είναι αρχείο πλακέτας</translation>
+    </message>
+    <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>το %1 δεν είναι έδρα, ακμή, κορυφή, καμπύλη σκαριφήματος ή σημείο</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>το %1 δεν είναι αρχείο</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>το %1 δεν είναι συνδεδεμένο μοντέλο· μόνο ένα μοντέλο συνδεδεμένο από αρχείο έχει αρχείο για εντοπισμό</translation>
+    </message>
+    <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>Το %1 δεν είναι μελέτη ηχείου</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>Το %1 δεν είναι προφίλ κομμένο σε μήκος: η κοπή προσαρμογής ενός άκρου γίνεται πάνω σε τέτοιο προφίλ</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>Το %1 δεν είναι προφίλ κομμένο σε μήκος: δεν έχει άκρα για κοπή προσαρμογής</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>το %1 δεν είναι ορθογώνιο: εξαιρέστε το ή κόψτε το ορθογώνιο γύρω του</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>το %1 δεν είναι ομάδα νευρώσεων της δομής</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>το %1 δεν είναι πλάνο πριονίσματος</translation>
+    </message>
+    <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>Το %1 δεν έχει το μήκος που χρειάζονται αυτά τα προφίλ</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>Το %1 δεν είναι διαθέσιμο σε αυτή την έκδοση του MitCad</translation>
+    </message>
+    <message>
+        <source>%1 is not construction geometry</source>
+        <translation>Το %1 δεν είναι βοηθητική γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>το %1 δεν βρίσκεται στο εξάρτημα της πηγής: επιλέξτε το ξανά</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>Το %1 δεν ανήκει στον σκελετό</translation>
+    </message>
+    <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>Το %1 δεν έχει επιλυθεί για το μοντέλο όπως είναι τώρα</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 %3</source>
+        <translation>το %1 είναι τώρα %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>το %1 έχει τώρα πάχος %2</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>το %1 είναι τώρα από %2</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>Το %1 βρίσκεται σε κάθε αυλάκωση που χρειάζεται η σύνδεσή του: δεν έχει Εγκοπή</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>το %1 είναι ανοικτό και οι συνδέσεις των εξαρτημάτων του πρέπει να αλλάξουν· κλείστε αυτό το μοντέλο πριν από την επιδιόρθωση των συνδέσεων του έργου και μετά ανοίξτε το ξανά</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>το %1 δεν συμφωνεί με το μοντέλο: υπολογίστε το ξανά</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>το %1 βρίσκεται έξω από το έργο</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>το %1 βρίσκεται έξω από το έργο του %2</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>το %1 έχει επιλεγεί πάνω από μία φορά</translation>
+    </message>
+    <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>Το %1 επιλύεται μονομιάς: δεν μπορεί να σταματήσει μετά από κάποιο χρόνο και να συνεχίσει αργότερα</translation>
+    </message>
+    <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>Το %1 αντιστοιχεί πλέον στο απομακρυσμένο αποθετήριο: οι εκδόσεις του από αυτό το έργο άλλαξαν μόνο το τι είναι κρυφό ή ορατό· διατηρούνται στο %2</translation>
+    </message>
+    <message>
+        <source>%1 kept to be repaired</source>
+        <translation>κρατήθηκαν για επιδιόρθωση: %1</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>Το %1 δεν οδηγεί σε κλειστό θάλαμο του κιβωτίου</translation>
+    </message>
+    <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>το %1 συνδέεται με το %2, οπότε το %3 θα γινόταν εξάρτημα του εαυτού του</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>Το %1 πρέπει να παραθέτει τα συμβατά συστήματα αυλακώσεων (systems)</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>Το %1 δεν συναντά άλλο μέλος άκρο με άκρο: μια αρμοκαλύπτρα καλύπτει την ένωση δύο μελών στην ίδια ευθεία</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>Το %1 δεν συναντά άλλο μέλος: μια μετωπική πλάκα κοχλιώνεται σε άλλο μέλος</translation>
     </message>
     <message>
         <source>%1 mm3, %2 mm deep</source>
         <translation>%1 mm3, βάθος %2 mm</translation>
     </message>
     <message>
+        <source>%1 must be at most %2</source>
+        <translation>Η τιμή του %1 πρέπει να είναι το πολύ %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>Η τιμή του %1 πρέπει να είναι το πολύ %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>Η τιμή του %1 πρέπει να είναι μεγαλύτερη από μηδέν και το πολύ 1, δόθηκε %2</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>Το %1 δεν αναφέρει ακμή</translation>
+    </message>
+    <message>
+        <source>%1 names no screw</source>
+        <translation>Το %1 δεν προσδιορίζει κανέναν κοχλία</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>Το %1 χρειάζεται το άκρο ενός προφίλ στην πλευρά του άλλου</translation>
+    </message>
+    <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>δεν κατασκευάστηκαν, κρατήθηκαν για επιδιόρθωση: %1</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1 από %2 εξαρτήματα: περισσότερες λέξεις στο search τα περιορίζουν και ένα offset δίνει τα επόμενα</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1 από %2 εξαρτήματα: περισσότερες λέξεις στο search τα περιορίζουν και το offset %3 δίνει τα επόμενα</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>%1 από %3 των %2</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>το %1 ή ένας από τους πείρους του βρίσκεται έξω από τη χορδή</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>το %1 που επιλέχθηκε ως πηγή δεν υπάρχει πλέον: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>το %1 που επιλέχθηκε ως πηγή δεν υπάρχει πλέον: επιλέξτε το ξανά</translation>
+    </message>
+    <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>Το %1 εκτείνεται κατά μήκος του μέλους: η κοπή προσαρμογής ενός άκρου γίνεται πάνω σε μέλος που συναντά</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>Το %1 πρέπει να αναφέρει τι δημιουργεί (holes)</translation>
+    </message>
+    <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>Το %1 στέκεται ελεύθερο μέσα σε θάλαμο: και οι δύο πλευρές του κώνου του βρίσκονται στον ίδιο αέρα</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>το %1 αρχίζει και τελειώνει στη χορδή σε έναν λόγο, μια απόσταση ή μια δοκό, ένα από αυτά</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>Το %1 παραμένει στη θέση του, αλλά δεν εφαρμόζει στο %2: εφαρμόζει στο %3 και το %4 είναι %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>Το %1 παραμένει στη θέση του: δεν ήταν δυνατή η εκ νέου τοποθέτησή του στο νέο τεμάχιο (%2)</translation>
+    </message>
+    <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>Το %1 παίρνει τα δεδομένα μεγαφώνου του %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>Το %1 παίρνει τα δεδομένα ροής και τα δεδομένα μεγαφώνου του %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>Το %1 χρησιμοποιεί τις φορές των ινών του %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>Το %1 παίρνει τα αγοραζόμενα είδη και τα δεδομένα μεγαφώνου του %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>Το %1 παίρνει τα αγοραζόμενα είδη, τα δεδομένα ροής και τα δεδομένα μεγαφώνου του %2</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>%1 έως %2 Hz, %3 ανά οκτάβα</translation>
+    </message>
+    <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>το %1 δεν ζυγίζει τίποτα, οπότε δεν έχει κέντρο βάρους: δώστε υλικά στα μέρη του</translation>
+    </message>
+    <message>
+        <source>%1&apos;s new components</source>
+        <translation>Τα νέα εξαρτήματα του %1</translation>
+    </message>
+    <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>Το %1.%2 είναι %3 mm. Πρέπει να είναι %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>Το %1.%2 δεν είναι ούτε true ούτε false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>Το %1.%2 δεν είναι λίστα</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>Το %1.%2 πρέπει να προσδιορίζει πλαίσιο στερέωσης του εξαρτήματός του</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: το %3 δεν είναι εξάρτημα της βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>Το %1.at %2 δεν είναι ούτε end ούτε side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>Το %1.axis δεν είναι ούτε x ούτε y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>Το %1.bears_on %2 δεν είναι ούτε lip ούτε end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>Λείπει το %1.depth</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>Λείπει το %1.diameter</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>Το %1.frame %2 δεν είναι καμία από τις τιμές ενός προφίλ %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>Λείπει το %1.from_end</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: δεν υπάρχει εξάρτημα που να εδράζεται</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: το %2 δεν ανήκει στο %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>Το %1.kind δεν είναι κανένα από τα simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>Το %1.on %2 δεν είναι ούτε a ούτε b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>Το %1.seat %2 δεν είναι ούτε lip ούτε far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>Η τιμή %2 του %1.space δεν ανήκει στο %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>Το %1.thread δεν είναι ονομασία σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>Το %1.turn %2 δεν είναι ούτε along ούτε across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>Το %1.type %2 δεν είναι κανένα από τα simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: το %2 δεν έχει εξάρτημα %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: δεν ήταν δυνατή η κατασκευή του %2 στο %3: %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: το %2 δεν είναι έγκυρο αναγνωριστικό σύνδεσης (2 έως 64 χαρακτήρες από a-z, 0-9 και -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: το %2 δεν είναι πεδίο του (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: το %2 δεν είναι διαδρομή εικόνας PNG</translation>
+    </message>
+    <message>
         <source>%1: %2 is now called %3, as in %4; if you chose the old name in this design, rename it again</source>
         <translation>%1: το %2 ονομάζεται τώρα %3, όπως στο %4. Αν είχατε επιλέξει το παλιό όνομα σε αυτό το σχέδιο, μετονομάστε το ξανά</translation>
+    </message>
+    <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: το %2 βρίσκεται πέρα από το τέλος της πτέρυγας</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: %2 στοιχεία χρονογραμμής: %3 παραμετρικά, %4 μερικά, %5 εναλλακτικά, %6 παραλείφθηκαν, %7 απέτυχαν. %8</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: το %2/%3 δεν έχει διαμόρφωση %4</translation>
+    </message>
+    <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: μια έδρα που χρησιμοποιεί στο %2 δεν υπάρχει με αυτές τις επιλογές. Παραμένει με ένδειξη σφάλματος ώσπου οι επιλογές να έχουν ξανά την έδρα ή να οριστεί άλλη έδρα</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: μια εγκάρσια οπή του προφίλ έχει είτε την απόστασή της από το άκρο (hole.from_end) είτε από το σημείο όπου εδράζεται ο σύνδεσμος (from_seat)</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: μια οπή ή ένα τοίχωμα που χρησιμοποιεί στο %2 μετακινήθηκε ή δεν υπάρχει πια και δεν ήταν δυνατό να προσδιοριστεί με βεβαιότητα ποιο είναι τώρα· παραμένει με ένδειξη σφάλματος ώσπου να το επεξεργαστείτε και να επιλέξετε ξανά τη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: η τιμή ενός στοιχείου πρέπει να είναι θετική</translation>
     </message>
     <message>
         <source>%1: a step is one of an explode view</source>
@@ -99454,12 +101050,304 @@ let gained = rho * (speeds - j * over);
         <translation>%1: το id ενός βήματος είναι το πολύ %2</translation>
     </message>
     <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: μια μελέτη αυτού του τύπου δεν παραθέτει τις παραμέτρους του μοντέλου και δεν διατηρεί αποτελέσματα για σύγκριση</translation>
+    </message>
+    <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: μια κορυφή που χρησιμοποιεί στο %2 δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη κορυφή</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: μια ακμή που χρησιμοποιεί στο %2 δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη ακμή</translation>
+    </message>
+    <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: και τα δύο μισά του υπάρχουν στο μοντέλο, οπότε κανένα δεν υπολογίζεται δεύτερη φορά ως κατοπτρικό είδωλο.</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: γεωμετρία που χρησιμοποιεί δεν υπάρχει πλέον στο ενημερωμένο εξάρτημα. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: γεωμετρία που χρησιμοποιεί στο %2 δεν υπάρχει με αυτές τις επιλογές. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: γεωμετρία που χρησιμοποιεί μια σημείωση στο %2 δεν υπάρχει πλέον στο ενημερωμένο εξάρτημα. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: αποκλίνει %2° από τη μορφή της πτέρυγας στο μοντέλο. Ο υπολογισμός ξεκινά από τη μορφή της πτέρυγας.</translation>
+    </message>
+    <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: το μοντέλο του δεν δημιουργεί κανένα από τα σώματα αυτού του τεμαχίου (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: η άρθρωσή του δεν ακολουθεί ένα σταθερό ποσοστό της χορδής. Υπολογίζεται στο %2 % της σε όλο το μήκος.</translation>
+    </message>
+    <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: η μάζα του δεν μπορεί να μετρηθεί: %2</translation>
+    </message>
+    <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: οι ξύλινες συνδέσεις του παραμένουν όπως κόπηκαν (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: το ακροπτερύγιό του υπολογίζεται με το περίγραμμά του όπως φαίνεται από πάνω, με την αεροτομή της τελευταίας διατομής.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: το ακροπτερύγιό του φτάνει %2 mm πέρα από την τελευταία διατομή. Παραλείπεται: η πτέρυγα υπολογίζεται σαν να κόβεται εκεί.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: το ακροπτερύγιό του στρέφεται έξω από την επιφάνεια της πτέρυγας, %2 mm κατά το εκπέτασμα. Παραλείπεται από τον υπολογισμό: η επίδραση ενός winglet στην άνωση, στην οπισθέλκουσα και στην ευστάθεια δεν υπολογίζεται.</translation>
+    </message>
+    <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: κανένα σώμα του μοντέλου δεν υπολογίζεται ως αυτή η πτέρυγα, οπότε δεν ζυγίζει τίποτα. Αν σε αυτήν έχει δημιουργηθεί δομή πτέρυγας, συνδέστε τη Δομή πτέρυγας: τότε υπολογίζονται τα μέρη της.</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: δεν έχει οριστεί μοτίβο αραιής πλήρωσης για πλήρωση 100 % και το μοτίβο του τεμαχιστή ίσως δεν λειτουργεί με αυτήν: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή ορίστε μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: δεν έχει οριστεί μοτίβο αραιής πλήρωσης για ζώνη πλήρωσης 100 % και το μοτίβο του τεμαχιστή ίσως δεν λειτουργεί σε αυτήν: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή δώστε στη ζώνη μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: not translated yet</source>
+        <translation>%1: δεν μετατρέπεται ακόμη</translation>
+    </message>
+    <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: μόνο μια εγκάρσια οπή του προφίλ (frame side) έχει περιστροφή, απόσταση από το άκρο και βάθος πέρα από τον πυρήνα</translation>
+    </message>
+    <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: μόνο μια μελέτη ηχείου δέχεται αεραγωγούς, υλικό απόσβεσης και κροσόβερ</translation>
+    </message>
+    <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: μόνο το ένα μισό του υπάρχει στο μοντέλο. Το άλλο πετά ως κατοπτρικό του είδωλο, αλλά δεν ζυγίζει τίποτα: ενεργοποιήστε την επιλογή «Έχει μοντελοποιηθεί το μισό» για να υπολογιστεί η μάζα του.</translation>
+    </message>
+    <message>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: το σώμα που χρησιμοποιεί στο %2 δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο. Παραμένει με ένδειξη σφάλματος ώσπου να οριστεί άλλη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: ο κωδικός %2 εμφανίζεται στη λίστα δύο φορές</translation>
+    </message>
+    <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: τα μεγάφωνα ανήκουν σε άλλες ομάδες από ό,τι κατά την επίλυση</translation>
+    </message>
+    <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: η προσαρμογή έχασε ένα φίλτρο</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: η γεωμετρία που χρησιμοποιεί στο %2 ίσως βρίσκεται τώρα σε άλλο σώμα του συνδεδεμένου σχεδίου και δεν ήταν δυνατό να προσδιοριστεί με βεβαιότητα σε ποιο. Παραμένει με ένδειξη σφάλματος ώσπου να το επεξεργαστείτε και να επιλέξετε ξανά τη γεωμετρία</translation>
+    </message>
+    <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: το αναγνωριστικό %2 χρησιμοποιείται δύο φορές</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: η βιβλιοθήκη %2 δεν έχει ληφθεί εδώ, οπότε το %3 δεν ελέγχθηκε</translation>
+    </message>
+    <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: η ρίζα της πτέρυγας με την οποία είναι συνδεδεμένο βρίσκεται στην άλλη πλευρά του μέσου του αεροσκάφους</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: το μοτίβο αραιής πλήρωσης %2 δεν λειτουργεί με πλήρωση 100 % και ο τεμαχιστής ίσως αρνηθεί την εκτύπωση: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή ορίστε μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: το μοτίβο αραιής πλήρωσης %2 δεν λειτουργεί σε ζώνη πλήρωσης 100 % και ο τεμαχιστής ίσως αρνηθεί την εκτύπωση: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή δώστε στη ζώνη μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: το μοτίβο αραιής πλήρωσης δεν λειτουργεί με πλήρωση 100 % και ο τεμαχιστής ίσως αρνηθεί την εκτύπωση: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή ορίστε μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: το μοτίβο αραιής πλήρωσης δεν λειτουργεί σε ζώνη πλήρωσης 100 % και ο τεμαχιστής ίσως αρνηθεί την εκτύπωση: επιλέξτε Ευθύγραμμο ή άλλο μοτίβο που λειτουργεί στο 100 %, ή δώστε στη ζώνη μικρότερη πυκνότητα</translation>
+    </message>
+    <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: η πτέρυγα με την οποία είναι συνδεδεμένο το %2 δεν έχει επιφάνεια ελέγχου με αυτό το όνομα: χρειάζονται τα δύο άκρα της και η άρθρωσή της</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: η πτέρυγα με την οποία είναι συνδεδεμένο δεν δείχνει κατά την κατεύθυνση πτήσης: ελέγξτε την κατεύθυνση εμπρός</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: η πτέρυγα με την οποία είναι συνδεδεμένο δεν στέκεται όρθια όπως ένα κάθετο ουραίο: ελέγξτε την κατεύθυνση πάνω ή ορίστε το ως πτέρυγα ή οριζόντιο ουραίο</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: η πτέρυγα με την οποία είναι συνδεδεμένο δεν έχει μισό</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: η πτέρυγα με την οποία είναι συνδεδεμένο στέκεται όρθια: ελέγξτε την κατεύθυνση πάνω ή ορίστε το ως κάθετο ουραίο</translation>
+    </message>
+    <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: δύο διατομές της πτέρυγας βρίσκονται στην ίδια θέση</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1. Διατηρήθηκε απενεργοποιημένο με τον ορισμό του: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1. Δεν αναπαράχθηκε: %2</translation>
+    </message>
+    <message>
         <source>, accepted in the design of %1</source>
         <translation>, αποδεκτή στο μοντέλο του %1</translation>
     </message>
     <message>
         <source>, at another place</source>
         <translation>, σε άλλη θέση</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, το Xmax του είναι %1</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>Πτώση 3 dB</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° δεξιά, dB</translation>
+    </message>
+    <message>
+        <source>60° to the right, dB</source>
+        <translation>60° δεξιά, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° δεξιά, dB</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>· περισσεύει %1</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; η μορφή είναι της πτέρυγας με την οποία είναι συνδεδεμένο</translation>
+    </message>
+    <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>Ράβδος και όχι πλάκα: πλάτος %1 και πάχος %2</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Ένα σώμα είναι η πτέρυγα στην οποία δημιουργείται μια δομή πτέρυγας: υπολογίζονται μόνο τα μέρη της δομής.</translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>Ο κώνος θεωρείται άκαμπτος. Πάνω από τη συχνότητα στην οποία η περιφέρειά του είναι δύο μήκη κύματος, δεν κινείται πια ενιαία: δώστε τη μετρημένη καμπύλη του στα Δεδομένα μεγαφώνου.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>Μια επιφάνεια ελέγχου προσκρούει κατά την κίνησή της στην πτέρυγα δίπλα στο άκρο της: χρησιμοποιήστε μεγαλύτερο διάκενο άκρου ή μικρότερη διαδρομή.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>Μια επιφάνεια ελέγχου προσκρούει κατά την κίνησή της στην πτέρυγα μπροστά της: χρησιμοποιήστε μεγαλύτερη λοξή ακμή ή μεγαλύτερο διάκενο, ή μικρότερη διαδρομή.</translation>
+    </message>
+    <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>Μια οπή της σύνδεσης συναντά άλλη οπή μέσα στο %1.</translation>
+    </message>
+    <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>Ένας συνδετήρας δεν μπαίνει αρκετά βαθιά στη μία πλευρά της σύνδεσής του.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Ένα άνοιγμα ελάφρυνσης παραλείπεται: οι γωνίες του δεν χωρούν στον διαθέσιμο χώρο.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Ένα άνοιγμα ελάφρυνσης παραλείπεται: το περίγραμμα του σκίτσου δεν χωρά στον διαθέσιμο χώρο.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Ένα άνοιγμα ελάφρυνσης παραλείπεται: ο χώρος για αυτό είναι μικρότερος από το ελάχιστο μέγεθός του.</translation>
+    </message>
+    <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>Ένα μέρος μιας σύνδεσης βγαίνει έξω από τον χώρο μέσα στην πτέρυγα.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>Μια επιλεγμένη γραμμή έχει ήδη προφίλ: το υπάρχον δεν ενώνεται με τα νέα</translation>
+    </message>
+    <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>Μια νεύρωση δεν αγγίζει την επένδυση: το δικό της περιθώριο επένδυσης είναι μεγαλύτερο από το πάχος της επένδυσης.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>Μια νεύρωση διασχίζει μια αποσπώμενη σύνδεση: μετακινήστε την ή βάλτε τα πάνελ να συναντιούνται με μια νεύρωση σε κάθε πλευρά.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>Μια νεύρωση βρίσκεται μέσα στο ακραίο τοίχωμα ενός κοίλου κελύφους: παραλείψτε τη νεύρωση ή μετακινήστε την.</translation>
+    </message>
+    <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>Ένας κοχλίας της σύνδεσης συναντά το %1 μέσα στο προφίλ.</translation>
+    </message>
+    <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>Μια ευαισθησία από αρχείο θεωρείται ότι δίνεται για 2.83 V, ακόμη και όταν το αρχείο εννοεί 1 W.</translation>
+    </message>
+    <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>Μια δοκός και το χιτώνιο μιας σύνδεσης βρίσκονται το ένα μέσα στο άλλο.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>Μια δοκός εμποδίζει μια σύνδεση: ένα μέρος της σύνδεσης δεν μπαίνει στην υποδοχή του.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>Μια δοκός ή ένα μέρος μιας σύνδεσης εισχωρεί σε μια επιφάνεια ελέγχου: μετακινήστε τη γραμμή άρθρωσης ή τερματίστε το πριν από την επιφάνεια ελέγχου.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>Μια δοκός διαπερνά έναν πήχη ακμής: μετακινήστε τη δοκό ή χρησιμοποιήστε στενότερο πήχη.</translation>
+    </message>
+    <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Εδώ ένα κωνικό σπείρωμα μπαίνει σε παράλληλο σπείρωμα G. Στεγανοποιήστε το με στεγανωτικό σπειρωμάτων.</translation>
+    </message>
+    <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>Ένα τοίχωμα βρίσκεται %1 mm πίσω από το εσωτερικό άκρο του %2. Αν ο αεραγωγός καμπυλώνει εκεί, επιλέξτε το χείλος του εσωτερικού άκρου του.</translation>
+    </message>
+    <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Πάνω από περίπου %1 Hz ο κώνος του %2 δεν κινείται πια ενιαία: εκεί είναι καλύτερη η δική του μετρημένη καμπύλη στα Δεδομένα μεγαφώνου.</translation>
     </message>
     <message>
         <source>Accept Overlap</source>
@@ -99474,20 +101362,514 @@ let gained = rho * (speeds - j * over);
         <translation>Αποδεκτές επικαλύψεις: %1</translation>
     </message>
     <message>
+        <source>Active Delay</source>
+        <translation>Ενεργή καθυστέρηση</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Ενεργός ισοσταθμιστής</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Ενεργή απολαβή</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Ενεργό υψιπερατό</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Ενεργό χαμηλοπερατό</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>Αέρας και τοιχώματα</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>Το Αέρας και τοιχώματα δεν περιλαμβάνει τις διαρροές και την τριβή σε αεραγωγό ανάμεσα σε δύο θαλάμους. Η Απόκριση κιβωτίου περιλαμβάνει και τα δύο. Η Ακτινοβολία δεν περιλαμβάνει τον ήχο των διαρροών, γιατί δεν είναι γνωστό πού βρίσκονται.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Αέρας και τοιχώματα έως</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Όλα τα μεγάφωνα</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>Μια περιοχή είναι πολύ μεγάλη για να μετρηθεί το φορτίο αυτού του εργαλείου: σχεδιάζεται για το ορισμένο φορτίο, αλλά δεν ελέγχεται, και δεν αναφέρονται τα σημεία όπου το εργαλείο κατεβαίνει κατακόρυφα ή αφήνει υλικό. Χρησιμοποιήστε την «Προσαρμοστική εκχόνδριση 3D», που μετρά και μεγάλες περιοχές και κόβει πρώτα το βαθύτερο επίπεδο, ή χρησιμοποιήστε μεγαλύτερο εργαλείο ή κατεργαστείτε την περιοχή τμηματικά.</translation>
+    </message>
+    <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>Ένα άκρο που ενώνεται με προφίλ έξω από τον σκελετό κρατά αυτή την ένωση</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>Ένα υπάρχον προφίλ συνεχίζει στην ίδια ευθεία με ένα νέο: τα άκρα τους μένουν κάθετα</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>Ένα υπάρχον προφίλ συναντά περισσότερα από ένα άλλα σε ένα σημείο: εκεί μένει ως έχει</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>Ένα υπάρχον προφίλ θα γινόταν εκεί μακρύτερο από όσο κατασκευάζεται το εξάρτημά του: μένει ως έχει</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>Ένα υπάρχον προφίλ θα γινόταν εκεί κοντύτερο από όσο κατασκευάζεται το εξάρτημά του: μένει ως έχει</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>Η κεντρική γραμμή ενός υπάρχοντος προφίλ περνά δίπλα από εκείνη ενός νέου: δεν ενώνονται</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>Το άκρο ενός υπάρχοντος προφίλ έχει ήδη ένωση εκεί: μένει ως έχει</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>Το άκρο ενός υπάρχοντος προφίλ μετακινήθηκε ή κόπηκε εκεί ξεχωριστά: μένει ως έχει</translation>
+    </message>
+    <message>
+        <source>Base Plate</source>
+        <translation>Πλάκα έδρασης</translation>
+    </message>
+    <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Το σώμα %1 είναι η πτέρυγα στην οποία δημιουργείται μια δομή πτέρυγας: υπολογίζονται μόνο τα μέρη της δομής.</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Και οι δύο δημιουργούνται με την ίδια εξωτερική μορφή: στον αέρα είναι η ίδια πτέρυγα και διαφέρουν μόνο στη μάζα και στην ισορροπία.</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Απόκριση κιβωτίου</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Απόκριση κιβωτίου, dB</translation>
+    </message>
+    <message>
+        <source>By Box Response</source>
+        <translation>Από την Απόκριση κιβωτίου</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>Από την ακτινοβολία</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Κέντρο μάζας</translation>
+    </message>
+    <message>
+        <source>Closed at the back</source>
+        <translation>Κλειστό πίσω</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Κλειστό, ομοιόμορφη καθυστέρηση</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Σύρμα πηνίων</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Μέγεθος εικονιδίων του πίνακα εντολών</translation>
+    </message>
+    <message>
+        <source>Cone area (Sd)</source>
+        <translation>Επιφάνεια κώνου (Sd)</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Σύνδεση προφίλ</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Μετατροπή στερεών σε τεμάχια φύλλου</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>Η κοπή προσαρμογής του %1 αφαιρέθηκε</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>Κοπή προσαρμογής του %1 στο %2</translation>
+    </message>
+    <message>
+        <source>Directivity index, dB</source>
+        <translation>Δείκτης κατευθυντικότητας, dB</translation>
+    </message>
+    <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Η παραμόρφωση, το ζεστό πηνίο φωνής, οι στροβιλισμοί σε αεραγωγό και ο χώρος ακρόασης δεν περιλαμβάνονται.</translation>
+    </message>
+    <message>
+        <source>Driver group</source>
+        <translation>Ομάδα μεγαφώνων</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Ο πήχης ακμής τελειώνει στην τελευταία διατομή και το ακροπτερύγιο συνεχίζει πέρα από αυτήν: το ακροπτερύγιο χρειάζεται δικό του μπλοκ.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Ο πήχης ακμής είναι πολύ μικρός για το περίγραμμα της πτέρυγας μπροστά από την έδρασή του: χρησιμοποιήστε μεγαλύτερη διατομή ή προσαρμοσμένο πήχη.</translation>
+    </message>
+    <message>
         <source>Edit Accepted Overlap</source>
         <translation>Επεξεργασία αποδεκτής επικάλυψης</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Επεξεργασία δεδομένων μεγαφώνου του %1</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>Το άκρο %1 του %2 δεν φτάνει σε άλλο μέλος: δεν υπάρχει στοιχείο για την κοπή προσαρμογής του</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>Το άκρο %1 του %2 δεν φτάνει έως το %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>Το άκρο %1 του %2 δεν συναντά το %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>Το άκρο %1 του %2 δεν φτάνει στο %3 και δεν μπορεί να μακρύνει: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>Το άκρο %1 του %2 έχει ήδη πλάκα: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>Το άκρο %1 του %2 έχει πλάκα: αυτή τοποθετείται σε άκρο με κάθετη κοπή (οριζοντιώστε την ή αφαιρέστε την πρώτα)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>Το άκρο %1 του %2 έχει κάλυμμα άκρου: αφαιρέστε το πριν τοποθετηθεί εκεί πλάκα</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>Το άκρο %1 του %2 έχει κοπή προσαρμογής: μια πλάκα απαιτεί άκρο με κάθετη κοπή</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>Το άκρο %1 του %2 έχει κοπή προσαρμογής: το κάλυμμα άκρου απαιτεί κάθετη κοπή</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>Το άκρο %1 του %2 έχει λοξή κοπή: μια πλάκα απαιτεί κάθετη κοπή ή οριζοντίωση</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>Το άκρο %1 του %2 δεν έχει κοπή προσαρμογής</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>Το άκρο %1 του %2 δεν συναντά άλλο μέλος: μια μετωπική πλάκα κοχλιώνεται σε άλλο μέλος (μια πλάκα έδρασης τοποθετείται σε ελεύθερο άκρο)</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Μετωπική πλάκα</translation>
+    </message>
+    <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Ισοδύναμος όγκος (Vas)</translation>
+    </message>
+    <message>
+        <source>Every link names its file already</source>
+        <translation>Κάθε σύνδεση αναφέρει ήδη το αρχείο της</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Κάθε φύλλο: %1</translation>
     </message>
     <message>
         <source>Export on Save</source>
         <translation>Εξαγωγή κατά την αποθήκευση</translation>
     </message>
     <message>
+        <source>Farthest from the target</source>
+        <translation>Πιο μακριά από τον στόχο</translation>
+    </message>
+    <message>
         <source>Fasteners are drawn at actual size (1:1): lay yours on the page to tell them apart</source>
         <translation>Οι συνδετήρες σχεδιάζονται σε πραγματικό μέγεθος (1:1): τοποθετήστε τους δικούς σας πάνω στη σελίδα για να τους ξεχωρίσετε</translation>
     </message>
     <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Ταχύτερος αέρας από 20 Hz και πάνω</translation>
+    </message>
+    <message>
+        <source>Fit %1 to Target</source>
+        <translation>Προσαρμογή του %1 στον στόχο</translation>
+    </message>
+    <message>
+        <source>Flow resistivity</source>
+        <translation>Αντίσταση ροής</translation>
+    </message>
+    <message>
+        <source>Follow the initial folder</source>
+        <translation>Χρήση του αρχικού φακέλου</translation>
+    </message>
+    <message>
+        <source>Force factor (Bl)</source>
+        <translation>Συντελεστής δύναμης (Bl)</translation>
+    </message>
+    <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>Το αποτέλεσμα του FreeCAD είναι το προηγούμενο σχήμα (δεν αλλάζει τίποτα)</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>Από άλλο υλικό: %1.</translation>
+    </message>
+    <message>
+        <source>Group delay, ms</source>
+        <translation>Καθυστέρηση ομάδας, ms</translation>
+    </message>
+    <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
         <translation>Αυξήθηκε: αποδεκτή με %1 mm3, βάθος %2 mm· τώρα βάθος %3 mm%4</translation>
+    </message>
+    <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Απόκρυψη μετατραπέντων πλεγμάτων</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Απόκρυψη παράγωγων σωμάτων</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Απόκρυψη αρχών του %1</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Ράφι υψηλών</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Ράφι υψηλών</translation>
+    </message>
+    <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Αν αυτά τα %1 εξαρτήματα γίνουν από άλλο υλικό, αυτό το φύλλο δεν χρειάζεται.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Αν αυτό το εξάρτημα γίνει από άλλο υλικό, αυτό το φύλλο δεν χρειάζεται.</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Διόρθωση εμπέδησης</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Εμπέδηση στον ενισχυτή %1, Ω</translation>
+    </message>
+    <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Γωνία εσωτερικού άκρου (μοίρες)</translation>
+    </message>
+    <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>Η Τομή χρειάζεται στερεά σώματα που επικαλύπτονται, ενώ αυτά είναι επιφανειακά σώματα χωρίς όγκο: %1. Επιλέξτε στερεά σώματα ή κάντε πρώτα αυτά στερεά με την Πάχυνση</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Αντεστραμμένη πολικότητα</translation>
+    </message>
+    <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Ακολουθεί την πτέρυγα κατά το πάχος του: οι ακμές του δεν είναι κάθετες.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Δεν έχει επίπεδο περίγραμμα προς κοπή.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Είναι κοίλο σώμα.</translation>
+    </message>
+    <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Είναι λυγισμένο γύρω από την πτέρυγα: η επιφάνειά του δεν έχει επίπεδο περίγραμμα.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>Κόβεται στο μήκος του από το ακατέργαστο υλικό του.</translation>
+    </message>
+    <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Οι ακμές του έχουν καμπύλες έδρες που δεν ελέγχονται</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Οι ακμές ή τα ανοίγματά του δεν είναι κάθετα στην επίπεδη έδρα του</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Η μεγαλύτερη επίπεδη έδρα του δεν μπορεί να μετρηθεί</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Ο συντονισμός του</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Το σχήμα του δεν μπορεί να μετρηθεί</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Το πάχος του %1 είναι εκτός του εύρους από %2 έως %3</translation>
+    </message>
+    <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Μέγιστη μετατόπιση (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Μέγιστη μετατόπιση από 20 Hz και πάνω</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Μέγιστη στάθμη, dB</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Ακμή προσβολής</translation>
+    </message>
+    <message>
+        <source>Left over in one piece:</source>
+        <translation>Περισσεύει σε ένα κομμάτι:</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Μείωση στάθμης</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Στάθμη μπροστά, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Στάθμη στη μέση</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Στάθμη με τον αέρα και τα τοιχώματα, dB</translation>
+    </message>
+    <message>
+        <source>List the Parts of %1</source>
+        <translation>Παράθεση των στοιχείων του %1</translation>
+    </message>
+    <message>
+        <source>Loss factor</source>
+        <translation>Συντελεστής απωλειών</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Ηχείο: η απόκριση του κιβωτίου, ο αέρας και τα τοιχώματα στο εσωτερικό του και ο ήχος γύρω του</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Ράφι χαμηλών</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Ράφι χαμηλών</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Ελάχιστη εμπέδηση</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Ελάχιστη επιτρεπτή εμπέδηση</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Μετρημένη εμπέδηση</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Μετρημένη στάθμη</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Μηχανική αντίσταση (Rms)</translation>
+    </message>
+    <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Κινούμενη μάζα (Mms)</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>Διάταξη μερών πτέρυγας για κοπή</translation>
+    </message>
+    <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Νέα σώματα (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Νέο σώμα (new_body)</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Νέο εξάρτημα (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Νέα εξαρτήματα (new_components)</translation>
+    </message>
+    <message>
+        <source>No design has links to repair
+</source>
+        <translation>Κανένα μοντέλο δεν έχει συνδέσεις για επιδιόρθωση
+</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Καμία επίπεδη έδρα</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Καμία παράλληλη επίπεδη έδρα απέναντι από τη μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Το πάχος δεν είναι ομοιόμορφο: έχει αυλάκι, εσοχή, σκαλοπάτι ή λοξή επιφάνεια</translation>
+    </message>
+    <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>Από τη διάσταση του φύλλου (%2) περισσεύει μόνο %1: μετρήστε το φύλλο πριν από το πριόνισμα.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Μόνο «Δίπλωμα» ή «Κάμψη Ζ» μπορεί να τελειώσει την κάμψη στη γραμμή. Επιλέξτε άλλη θέση για το χείλος.</translation>
+    </message>
+    <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Γωνία εξωτερικού άκρου (μοίρες)</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Ιδιομορφή τοιχώματος</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Τοίχωμα που κινείται περισσότερο</translation>
     </message>
     <message>
         <source>Parts needed</source>
@@ -99498,8 +101880,108 @@ let gained = rho * (speeds - j * over);
         <translation>Προεπισκοπήσεις στον πίνακα έργων</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q λόγω απορρόφησης</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q λόγω διαρροών</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q λόγω τριβής στους αεραγωγούς</translation>
+    </message>
+    <message>
+        <source>Radiation from and to</source>
+        <translation>Ακτινοβολία από και έως</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Ονομαστική εμπέδηση</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Ονομαστική ισχύς</translation>
+    </message>
+    <message>
+        <source>Remove Connection</source>
+        <translation>Αφαίρεση σύνδεσης</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Αφαίρεση δεδομένων μεγαφώνου του %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1</source>
+        <translation>Επιδιόρθωση συνδέσεων προς το %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Επιδιόρθωση συνδέσεων προς %1 αρχεία</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Επιδιορθώθηκαν οι συνδέσεις του %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Επίλυση συνδέσεων που λείπουν</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>Διόρθωση συντονισμού</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Συχνότητα συντονισμού (Fs)</translation>
+    </message>
+    <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Εξαγωγή και επανεισαγωγή: συμφωνούν %1 λειτουργίες, %2 παράμετροι, %3 σώματα και %4 έδρες, ίδιες μελέτες προσομοίωσης: %5</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Πλάνο πριονίσματος %1</translation>
+    </message>
+    <message>
+        <source>Set Appearances</source>
+        <translation>Ορισμός εμφανίσεων</translation>
+    </message>
+    <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Ορισμός δεδομένων μεγαφώνου του %1</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Ορισμός ορατότητας</translation>
+    </message>
+    <message>
+        <source>Show Dimensions</source>
+        <translation>Εμφάνιση διαστάσεων</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Εμφάνιση αρχών του %1</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Εμφανίζονται αποτελέσματα για «%1»</translation>
+    </message>
+    <message>
         <source>Slide Edge</source>
         <translation>Ολίσθηση ακμής</translation>
+    </message>
+    <message>
+        <source>Sound power, dB</source>
+        <translation>Ηχητική ισχύς, dB</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Αρμοκαλύπτρα</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Στάσιμο κύμα</translation>
     </message>
     <message>
         <source>Stop Accepting %1 Overlaps</source>
@@ -99510,8 +101992,172 @@ let gained = rho * (speeds - j * over);
         <translation>Ανάκληση αποδοχής επικάλυψης</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Φύλλο επιφάνειας</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Ενδοτικότητα ανάρτησης (Cms)</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Στόχος από και έως</translation>
+    </message>
+    <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>Ο αέρας στο %1 κινείται με %2 m/s στα %3 Hz: πάνω από %4 m/s ακούγεται ως θόρυβος.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Η επιτρεπόμενη γωνία είναι από 0° έως 10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Η επιτρεπόμενη γωνία είναι μηδέν ή μεγαλύτερη.</translation>
+    </message>
+    <message>
+        <source>The box stands</source>
+        <translation>Στήριξη κιβωτίου</translation>
+    </message>
+    <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Το επιλεγμένο εξάρτημα δεν είναι ανάμεσα στα εξαρτήματα σωληνώσεων σε αυτόν τον υπολογιστή. Επιλέξτε άλλο εξάρτημα.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Το επιλεγμένο εξάρτημα δεν ενώνεται με τον ίδιο τρόπο όπως αυτό το άκρο. Επιλέξτε άλλο εξάρτημα.</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Η αντίσταση του ίδιου του πηνίου</translation>
+    </message>
+    <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Το εξάρτημα που ζητήθηκε δεν είναι ανάμεσα στα εξαρτήματα σωληνώσεων σε αυτόν τον υπολογιστή. Αντί για αυτό τοποθετείται το %1.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Το εξάρτημα δεν είναι τοποθετημένο εξάρτημα σωληνώσεων.</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>Ο κώνος του %1 μετατοπίζεται %2 mm στα %3 Hz, πέρα από τη μέγιστη μετατόπισή του των %4 mm.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Η σύνδεση %1 παραμένει όπως ήταν: %2.</translation>
+    </message>
+    <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Το υλικό απόσβεσης %1 δεν βρίσκεται σε θάλαμο του κιβωτίου και παραλείπεται.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Δεν ήταν δυνατή η μέτρηση του βάθους και της θέσης της επικάλυψης, επομένως δεν είναι γνωστό αν είναι η αποδεκτή.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Το μοντέλο σχεδιάστηκε με τον %1 προς τα πάνω και τα τελευταία βήματα της εισαγωγής εγκαταλείφθηκαν πριν από την περιστροφή με τον Z προς τα πάνω. Το μοντέλο διατηρεί τον αρχικό προσανατολισμό. Η εντολή «Αλλαγή προσανατολισμού μοντέλου» το περιστρέφει</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Το άκρο απέχει %1 mm από τον άξονα του σωλήνα (%2). Ένας ευθύς σωλήνας θα είχε γωνία %3° στις ενώσεις του, ενώ επιτρέπονται %4°.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>Ο φάκελος έχει ακόμη αρχεία τεμαχίων που η πτέρυγα δεν έχει πια: %1. Αφαιρέστε τα πριν από την κοπή.</translation>
+    </message>
+    <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Οι απώλειες του κιβωτίου είναι συνηθισμένες αρχικές τιμές, όχι αυτού του κιβωτίου: αλλάξτε τες όταν μετρηθεί η εμπέδησή του.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>Η μετρημένη στάθμη του %1 τελειώνει στα %2 Hz: πάνω από εκεί εμφανίζεται η υπολογισμένη.</translation>
+    </message>
+    <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Το περίγραμμα της επίπεδης έδρας του δεν μπορεί να μετρηθεί</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Το παραμετρικό ιστορικό διατηρήθηκε: %1 χαρακτηριστικά δεν κατασκευάζονται ακόμη και περιμένουν επιδιόρθωση. Έως τότε η γεωμετρία μπορεί να είναι ελλιπής.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Το παραμετρικό ιστορικό διατηρήθηκε: 1 χαρακτηριστικό δεν κατασκευάζεται ακόμη και περιμένει επιδιόρθωση. Έως τότε η γεωμετρία μπορεί να είναι ελλιπής.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Το παραμετρικό ιστορικό διατηρήθηκε: όλα τα χαρακτηριστικά που κρατήθηκαν κατασκευάζονται και τα σώματα συμφωνούν με εκείνα που είναι αποθηκευμένα στο αρχείο.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Το παραμετρικό ιστορικό διατηρήθηκε: όλα τα χαρακτηριστικά που κρατήθηκαν κατασκευάζονται, αλλά η γεωμετρία μπορεί να είναι ελλιπής, καθώς κανένα αποθηκευμένο σώμα του αρχείου δεν παίρνει τη θέση αποτελέσματος.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Ο σωλήνας έχει γωνία %1° στις ενώσεις του, ενώ επιτρέπονται %2°. Μετακινήστε ένα από τα άκρα του ή δώστε μεγαλύτερη τιμή στο «Επιτρεπόμενη γωνία».</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Το προφίλ τοποθετείται χωρίς σύνδεση: δεν συναντά άλλο προφίλ.</translation>
+    </message>
+    <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Το πλάνο πριονίσματος δεν έχει εξαρτήματα για κοπή: μετατρέψτε πρώτα τις πλάκες του μοντέλου σε τεμάχια φύλλου ή συμπεριλάβετε εξαρτήματα.</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Η κεφαλή του κοχλία δεν χωρά στην αυλάκωση του %1.</translation>
+    </message>
+    <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Η σχισμή έως %1 mm γύρω από το πλαίσιο του %2 θεωρείται σφραγισμένη: πρέπει να την κλείνει μια φλάντζα.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2 και σε %3 ακόμη σημεία: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2 και σε 1 ακόμη σημείο: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό σε %1 σημεία: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό σε 1 σημείο: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Τα τοιχώματα φέρουν τη μάζα κάθε μεγαφώνου όπως είναι σχεδιασμένα τα σώματά του, με τα υλικά τους: ένα μεγάφωνο που σχεδιάστηκε πολύ ελαφρύ ή πολύ βαρύ μετατοπίζει τις συχνότητες των τοιχωμάτων.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Τα τοιχώματα κινούνται</translation>
+    </message>
+    <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Τα υλικά των τοιχωμάτων θεωρούνται ίδια προς κάθε κατεύθυνση, και το ξύλο, και οι κολλημένες ενώσεις συμπαγείς. Μια πραγματική σανίδα είναι πιο δύσκαμπτη κατά μήκος των ινών της.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Η ταλάντωση των τοιχωμάτων δεν έχει συγκριθεί με μετρήσεις: θεωρήστε ενδεικτικές τις συχνότητες και τις στάθμες τους.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Η κατεύθυνση προς τον ακροατή</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Η κατεύθυνση προς τα πάνω</translation>
     </message>
     <message>
         <source>The weld seam %1 cannot be made: %2</source>
@@ -99522,12 +102168,144 @@ let gained = rho * (speeds - j * over);
         <translation>Η ραφή συγκόλλησης %1 δεν μπορεί να δημιουργηθεί: τα συγκολλημένα άκρα δεν έχουν διάκενο ρίζας για να το γεμίσει.</translation>
     </message>
     <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Ολόκληρο το φύλλο είναι ένα εξάρτημα: %1.</translation>
+    </message>
+    <message>
         <source>There is no flange on the other side of this gasket, so the bolts are left out.</source>
         <translation>Δεν υπάρχει φλάντζα στην άλλη πλευρά αυτού του παρεμβύσματος, γι&apos; αυτό οι κοχλίες παραλείπονται.</translation>
     </message>
     <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>Δημιουργούνται με διαφορετικές εξωτερικές μορφές: διαφέρουν και στον αέρα.</translation>
+    </message>
+    <message>
         <source>This flange has no free face for another flange, so the matching flange, the gasket and the bolts are left out.</source>
         <translation>Αυτή η φλάντζα δεν έχει ελεύθερη έδρα για άλλη φλάντζα, γι&apos; αυτό η αντίστοιχη φλάντζα, το παρέμβυσμα και οι κοχλίες παραλείπονται.</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Αφαιρέστε %1 από κάθε ακμή του φύλλου.</translation>
+    </message>
+    <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>Δύο επιφάνειες ελέγχου βρίσκονται στην ίδια θέση: βάλτε τη μία να τελειώνει εκεί όπου αρχίζει η άλλη.</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>Δύο πήχεις ακμής βρίσκονται στην ίδια θέση: βάλτε τον έναν να τελειώνει εκεί όπου αρχίζει ο άλλος.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>Δύο πήχεις ακμής που συναντιούνται σε θλάση ανάμεσα σε πάνελ έχουν διαφορετικά βάθη εκεί.</translation>
+    </message>
+    <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>Δύο μέρη των συνδέσεων βρίσκονται το ένα μέσα στο άλλο: το ένα φράζει τον δρόμο του άλλου.</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>Δύο επενδύσεις βρίσκονται στο ίδιο μέρος της επιφάνειας της πτέρυγας: βάλτε τη μία να τελειώνει εκεί όπου αρχίζει η άλλη.</translation>
+    </message>
+    <message>
+        <source>Use Source Name of %1</source>
+        <translation>Χρήση ονόματος πηγής για %1</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Χρήση αναπτυσσόμενων λιστών για τις επιλογές εντολών</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Με αεραγωγό, ελαφρώς ανομοιόμορφο</translation>
+    </message>
+    <message>
+        <source>Voice coil diameter</source>
+        <translation>Διάμετρος πηνίου φωνής</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Αυτεπαγωγή πηνίου φωνής (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Αντίσταση πηνίου φωνής (Re)</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Τοιχώματα σε σχέση με τα μεγάφωνα, dB</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Συγκόλληση σκελετού</translation>
+    </message>
+    <message>
+        <source>Wing Leaf</source>
+        <translation>Φύλλο πτέρυγας</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Με πολλές ομάδες μεγαφώνων, η ταχύτητα ενός τοιχώματος είναι το άθροισμα όσων του δίνει κάθε ομάδα: το τοίχωμα κινείται το πολύ τόσο.</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>Θα επιδιορθώνονταν οι συνδέσεις του %1</translation>
+    </message>
+    <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>Το `connection` συνδέει κάθε ένωση του %1: δώστε `set` ή συνδέστε ένα σημείο σύνδεσης</translation>
+    </message>
+    <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>το στοιχείο «%1» ενώνει δύο μέλη: επιλέξτε το δεύτερο</translation>
+    </message>
+    <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>ένα φίλτρο Linkwitz-Riley είναι δεύτερης ή τέταρτης τάξης</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>ένα ζωνοπερατό φίλτρο πρέπει να τελειώνει σε υψηλότερη συχνότητα από εκείνη όπου αρχίζει</translation>
+    </message>
+    <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>ένα πτερύγιο έχει το πολύ %1 σταθμούς</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>ένα πτερύγιο χρειάζεται δύο ή περισσότερους σταθμούς</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>ένα πτερύγιο χωρίς σταθερό βήμα χρειάζεται γωνία πτερυγίου σε κάθε σταθμό που δεν είναι στρογγυλός</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>μια στρογγύλευση %1 mm φτάνει %2 mm από το μέσο της πλήμνης, της οποίας το μισό μήκος είναι %3 mm</translation>
+    </message>
+    <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>μια έδρα σώματος είναι μία περιοχή: επιλέξτε «Νέο σώμα» ή «Νέο εξάρτημα»</translation>
+    </message>
+    <message>
+        <source>a body has two damping materials</source>
+        <translation>ένα σώμα έχει δύο υλικά απόσβεσης</translation>
+    </message>
+    <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>ένα σώμα δίνεται με το όνομά του ή με το όνομα και την παρουσία του</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>ένα σώμα δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο του %1: η γεωμετρία του ίσως βρίσκεται τώρα σε άλλο σώμα</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>ένα σώμα δεν είναι σώμα του %1</translation>
     </message>
     <message>
         <source>a body is placed more than once: give the placement of each body, or accept the overlap for every placement of both</source>
@@ -99538,24 +102316,492 @@ let gained = rho * (speeds - j * over);
         <translation>ένα σώμα της επικάλυψης δεν βρίσκεται στο μοντέλο στη θέση του δείκτη της χρονογραμμής</translation>
     </message>
     <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>μια οπή κοχλία δεν φτάνει στο μέλος</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>ένας κοχλίας %1 mm είναι πολύ κοντός για όσα συγκρατεί</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>η κεφαλή ενός κοχλία δεν εφάπτεται επίπεδα στην πλάκα</translation>
+    </message>
+    <message>
+        <source>a center of gravity</source>
+        <translation>κέντρο βάρους</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>ένας θάλαμος δεν έχει μέσα αέρα</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>το υλικό απόσβεσης ενός θαλάμου χρειάζεται αντίσταση ροής και δεν μπορεί να γεμίζει περισσότερο από τον θάλαμο</translation>
+    </message>
+    <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>ένα κλειστό κέλυφος περιβάλλει ολόκληρη την πτέρυγα: δώστε του και τις δύο πλευρές και ολόκληρη τη χορδή ή κάντε το φύλλο</translation>
+    </message>
+    <message>
         <source>a component added to the design is moved by no step of the exploded view: the assembly instructions show it in place from the start</source>
         <translation>ένα εξάρτημα που προστέθηκε στο μοντέλο δεν μετακινείται από κανένα βήμα της αναπτυγμένης όψης: οι οδηγίες συναρμολόγησης το δείχνουν στη θέση του από την αρχή</translation>
+    </message>
+    <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>ένα εξάρτημα είναι driver ή passive_radiator</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>ένα εξάρτημα υπάρχει περισσότερες από μία φορές στο πλάνο πριονίσματος</translation>
+    </message>
+    <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>ένας κώνος χρειάζεται κατεύθυνση κίνησης</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>οι έδρες ενός κώνου μέσα στο κιβώτιο δεν ταιριάζουν με την κινούμενη επιφάνειά του: ελέγξτε τις έδρες και την κατεύθυνσή του</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>ένας κώνος, το στόμιο ενός αεραγωγού ή ένα τοίχωμα δεν έχει έδρα στην εξωτερική επιφάνεια</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>μια σύνδεση μπαίνει εκεί όπου συναντώνται δύο προφίλ</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>μια σύνδεση δεν δέχεται δικό της εξάρτημα, αναστροφή ή αυλάκωση: δώστε τα μέσα στη σύνδεση</translation>
+    </message>
+    <message>
+        <source>a control surface</source>
+        <translation>επιφάνεια ελέγχου</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>μια επιφάνεια ελέγχου τελειώνει σε πάνελ της πτέρυγας που δεν υπάρχει πια: επιλέξτε ξανά το πάνελ της</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>μια επιφάνεια ελέγχου περνά πάνω από καμπή της πτέρυγας, όπου η γραμμή άρθρωσής της δεν είναι ευθεία: δημιουργήστε μία για κάθε πάνελ</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>μια επιφάνεια ελέγχου έχει από 1 έως 24 μεντεσέδες</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>μια επιφάνεια ελέγχου δεν έχει γραμμή άρθρωσης</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>μια επιφάνεια ελέγχου δεν έχει μήκος</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>μια επιφάνεια ελέγχου δεν έχει μήκος: το τέλος της πρέπει να είναι πιο μακριά από τη ρίζα σε σχέση με την αρχή της</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>μια επιφάνεια ελέγχου δεν έχει χώρο ανάμεσα στη γραμμή άρθρωσης και στην ακμή εκφυγής: μετακινήστε τη γραμμή άρθρωσης προς τα εμπρός ή χρησιμοποιήστε μικρότερη λοξή ακμή</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>η κοπή προσαρμογής γίνεται πάνω σε άλλο μέλος: επιλέξτε το</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>το πρότυπο ενός άκρου με κοπή προσαρμογής δεν είναι ανάπτυγμα και δεν δέχεται έδρα</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>μια βίδα με φρεζάτη κεφαλή δεν εδράζεται στην απλή οπή μιας πλάκας: επιλέξτε άλλον κοχλία</translation>
+    </message>
+    <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>μια κοπή σε πολλά εξαρτήματα κατεργάζεται μία τοποθέτηση ενός εξαρτήματος που με την «Ισοπέδωση δομής» θα έμενε τοποθετημένο μόνο μία φορά. Η κοπή θα τροποποιούσε τότε το ίδιο το εξάρτημα, γι&apos; αυτό η «Ισοπέδωση δομής» δεν μπορεί να εκτελεστεί όσο ισχύει αυτό</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>μια κοπή σε πολλά εξαρτήματα αναφέρεται σε σώματα του %1 στα οποία δεν θα μπορούσε να αναφέρεται μετά. Το ιστορικό του δεν μπορεί να απορριφθεί όσο αναφέρεται σε αυτά</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>ένα υλικό απόσβεσης χρειάζεται αντίσταση ροής μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>μια κατεύθυνση πρέπει να είναι πεπερασμένη και μη μηδενική</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>μια ομάδα μεγαφώνων του κροσόβερ δεν έχει όνομα</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>ένα μεγάφωνο δεν έχει απόκριση σε ορισμένες συχνότητες του κροσόβερ</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>ένα μεγάφωνο δεν έχει ήχο σε μια συχνότητα του στόχου</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>ένα μεγάφωνο είναι ή δεν είναι κλειστό πίσω: true ή false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>ένα μεγάφωνο υπάρχει δύο φορές στο κροσόβερ</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>ένα μεγάφωνο ή ένας αεραγωγός ανοίγει σε θάλαμο που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>ένα αρχείο μεγαφώνου τελειώνει σε .wdr, .frd ή .zma</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>έδρα σώματος: δεν αναζητήθηκε, επειδή είχε εξαντληθεί το χρονικό όριο της εισαγωγής</translation>
     </message>
     <message>
         <source>a fillet weld across a gap has no penetration</source>
         <translation>μια γωνιακή συγκόλληση πάνω από διάκενο δεν έχει διείσδυση</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>ένα φίλτρο έχει %1 στοιχεία και %2 τιμές για αυτά</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>ένα φίλτρο είναι πρώτης έως τέταρτης τάξης</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>η συχνότητα, η εμπέδηση και ο συντελεστής ποιότητας ενός φίλτρου πρέπει να είναι μεγαλύτερα από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>τα πλαίσια στερέωσης μιας πλάκας σκελετού είναι τα seat, bolt1, nut1 και ούτω καθεξής, ένα ζεύγος για κάθε οπή</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>μια συχνότητα δεν είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>μια συχνότητα βρίσκεται εκτός του εύρους για το οποίο υπολογίστηκε ο αέρας στο εσωτερικό</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>μια συχνότητα πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>μια συχνότητα χρειάζεται δίπλα της μια τιμή</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>μια καμπύλη οδηγός του ακροπτερυγίου κάμπτεται υπερβολικά απότομα για να ακολουθηθεί: χρησιμοποιήστε μία χωρίς γωνίες που να πηγαίνει προς τα έξω και να είναι κάθετη στο εκπέτασμα μόνο εκεί όπου συναντιούνται οι δύο καμπύλες</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>μια καμπύλη οδηγός του ακροπτερυγίου έχει γωνία: ενώστε τα τμήματά της με κοινή κατεύθυνση ή χρησιμοποιήστε μία ενιαία καμπύλη</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>μια καμπύλη οδηγός του ακροπτερυγίου έχει τμήμα χωρίς μήκος</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>μια καμπύλη οδηγός του ακροπτερυγίου δεν έχει αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>μια καμπύλη οδηγός του ακροπτερυγίου: %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>ένα ακροπτερύγιο με οδηγούς και ένα winglet δεν στοιχίζονται: οι καμπύλες οδηγοί ή η οπισθόκλιση του winglet ορίζουν τη θέση των άκρων τους</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>ένα κομβοέλασμα δεν έχει οπές</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>ένα κομβοέλασμα ενώνει δύο μέλη</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>ένα κομβοέλασμα τοποθετείται στη γωνία δύο μελών: το %1 δεν συναντά άλλο μέλος εκεί</translation>
+    </message>
+    <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>ένας μεντεσές μιας επιφάνειας ελέγχου δεν έχει κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>μια οπή απέχει %1 mm από την ακμή της πλάκας: απαιτούνται τουλάχιστον %2 mm</translation>
+    </message>
+    <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>μια οπή συναντά το τοίχωμα του μέλους</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>μια οπή του %1 δεν έχει διάμετρο</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>μια οπή του %1 δεν έχει απόσταση από το άκρο</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>μια οπή της πλάκας δεν φτάνει στο %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>μια οπή της πλάκας δεν έχει τίποτα πίσω της</translation>
+    </message>
+    <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>ένας συνδετήρας ξεπερνά το τέλος της πτέρυγας: βάλτε τον να μπαίνει λιγότερο βαθιά στα πάνελ του</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>ένας συνδετήρας είναι στρογγυλή ράβδος, σωλήνας ή ράβδος</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>ένας συνδετήρας πρέπει να μπαίνει και στις δύο πλευρές της σύνδεσής του</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>ένας συνδετήρας ή ένας πείρος μιας σύνδεσης βρίσκεται έξω από τη χορδή</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>ένας συνδετήρας πηγαίνει κατά μήκος της σύνδεσης αντί να τη διαπερνά: χρησιμοποιήστε μικρότερη οπισθόκλιση ή δίεδρη γωνία στα πάνελ δίπλα του</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>μια σύνδεση έχει το πολύ 8 πείρους</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>μια σύνδεση βρίσκεται στο τέλος ενός πάνελ της πτέρυγας που δεν υπάρχει πια: επιλέξτε ξανά τη θέση της</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>μια σύνδεση βρίσκεται στο εξωτερικό άκρο του τελευταίου πάνελ, μετά το οποίο δεν ακολουθεί τίποτα: επιλέξτε τη ρίζα ή το τέλος άλλου πάνελ</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>μια σύνδεση βρίσκεται στη ρίζα ή ανάμεσα σε δύο πάνελ</translation>
+    </message>
+    <message>
+        <source>a later feature uses it up</source>
+        <translation>μια μεταγενέστερη λειτουργία το καταναλώνει</translation>
+    </message>
+    <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>μια στάθμη πρέπει να βρίσκεται μεταξύ -300 και 300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>η μείωση στάθμης, το βάθος εγκοπής και η καθυστέρηση δεν μπορούν να είναι κάτω από το μηδέν</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>μια διατομή μετάβασης από καμπύλες πρέπει να είναι ένα κλειστό προφίλ τους</translation>
+    </message>
+    <message>
+        <source>a loss must be zero or more</source>
+        <translation>μια απώλεια πρέπει να είναι μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>μια μελέτη ηχείου έχει δική της επίλυση</translation>
+    </message>
+    <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>μέση αεροδυναμική χορδή</translation>
+    </message>
+    <message>
+        <source>a member is not cut to itself</source>
+        <translation>ένα μέλος δεν κόβεται πάνω στον εαυτό του</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>ένα μέλος της κοπής προσαρμογής δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>μια ιδιομορφή των τοιχωμάτων δεν τα κινεί όλα</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>μια ιδιομορφή των τοιχωμάτων χρειάζεται συχνότητα και μάζα μεγαλύτερες από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>μια κοντινή ή μακρινή πλευρά μετριέται ανάμεσα σε δύο επιλογές</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>κοντινή ή μακρινή πλευρά έχει ένας κύκλος, ένα τόξο ή μια στρογγυλή έδρα που έχει επιλεγεί ολόκληρη</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>η κοντινή ή η μακρινή πλευρά ενός κύκλου, ενός τόξου ή μιας στρογγυλής έδρας μετριέται με γραμμική διάσταση ανάμεσα σε δύο επιλογές</translation>
+    </message>
+    <message>
+        <source>a new study would come out otherwise</source>
+        <translation>μια νέα μελέτη θα προέκυπτε διαφορετική</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>τα έγραψε μια νεότερη έκδοση του προγράμματος</translation>
     </message>
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>μια σελίδα οδηγιών συναρμολόγησης δείχνει 1, 2, 4 ή 6 βήματα</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>ένα πάνελ με εφαπτομενική ή ομαλή μετάβαση κάμπτεται ανάμεσα στους δύο σταθμούς του και, αν χωριζόταν στα δύο, θα είχε άλλη μορφή: ορίστε τις μεταβάσεις του σε θλάση, χωρίστε το και επιλέξτε τις ξανά</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>ένα πάνελ με ελλειπτική κατανομή χορδής έχει δική του πορεία: επιλέξτε θλάση ανάμεσα σε αυτό και στο γειτονικό του ή γραμμική κατανομή χορδής</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>η έδρα ενός τοιχώματος μέσα στο κιβώτιο δεν βρίσκεται πάνω στα τοιχώματα του κιβωτίου</translation>
+    </message>
+    <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>ένα τμήμα της χορδής για ανοίγματα ελάφρυνσης πρέπει να αρχίζει πριν τελειώσει, ανάμεσα στο 0 % και στο 100 %</translation>
+    </message>
+    <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>ένα μέρος της δομής πτέρυγας έχει id που δεν είναι τέτοιου μέρους</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>ένας παθητικός ακτινοβολητής δεν μπορεί να είναι κλειστός πίσω: τον κινεί ο αέρας του κιβωτίου</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>ένας παθητικός ακτινοβολητής δεν έχει %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>ένας παθητικός ακτινοβολητής δεν έχει πηνίο φωνής</translation>
+    </message>
+    <message>
+        <source>a picked curve has no size</source>
+        <translation>μια επιλεγμένη καμπύλη δεν έχει μέγεθος</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>μια επιλεγμένη έδρα ενός σώματος δεν έχει επιφάνεια που να μπορεί να ληφθεί</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>μια επιλεγμένη έδρα ενός σώματος δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>μια επιλεγμένη έδρα του σώματος %1 δεν έχει επιφάνεια που να μπορεί να ληφθεί</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>μια επιλεγμένη έδρα του σώματος %1 δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>a pin of %1</source>
+        <translation>ένας πείρος του %1</translation>
+    </message>
+    <message>
         <source>a place on a page of the instructions is not a number</source>
         <translation>μια θέση σε σελίδα των οδηγιών δεν είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>a planform area</source>
+        <translation>εμβαδόν κάτοψης</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>η κοπή πλάκας δημιουργείται από μια πλάκα σκελετού</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>μια πλάκα έχει 2, 4, 6 ή 8 οπές ή καμία</translation>
+    </message>
+    <message>
+        <source>a plate joins two different members</source>
+        <translation>μια πλάκα ενώνει δύο διαφορετικά μέλη</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>μια πλάκα παράλληλη σε επίπεδο πρέπει να ορίζει το επίπεδο</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>η μικρότερη πλευρά μιας πλάκας πρέπει να είναι τουλάχιστον ίση με το πάχος της</translation>
+    </message>
+    <message>
+        <source>a port has no name</source>
+        <translation>ένας αεραγωγός δεν έχει όνομα</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>ένας αεραγωγός χρειάζεται άνοιγμα και μήκος</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>το εξωτερικό στόμιο ενός αεραγωγού δεν έχει έδρα στο πλέγμα του αέρα</translation>
+    </message>
+    <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>μια έλικα έχει είτε σταθερό βήμα είτε γωνίες πτερυγίου στους σταθμούς της, όχι και τα δύο</translation>
+    </message>
+    <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>μια αναφορά δεν προσδιορίζεται μονοσήμαντα μετά την αναδημιουργία του ελάσματος: θα μπορούσε να είναι οποιοδήποτε από %1 τοιχώματα</translation>
+    </message>
+    <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>μια νεύρωση αλλάζει δύο φορές τα ίδια ανοίγματα ελάφρυνσης</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>πλήθος νευρώσεων</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>μια νεύρωση γέρνει τόσο ώστε να πηγαίνει κατά μήκος του πήχη ακμής: στρέψτε λιγότερο τη νεύρωση</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>τα δικά της όρια μιας νεύρωσης για τα ανοίγματα ελάφρυνσής της πρέπει να είναι μεγαλύτερα από μηδέν</translation>
+    </message>
+    <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>το περίγραμμα μιας στρογγυλής έδρας επιλέγεται με την έδρα και την πλευρά της</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>ένας στρογγυλός σταθμός δεν δέχεται γωνία πτερυγίου</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>η διάμετρος ενός στρογγυλού σταθμού πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
     <message>
         <source>a save writes one file of each format: choose every plate in one file, or one plate</source>
@@ -99566,8 +102812,164 @@ let gained = rho * (speeds - j * over);
         <translation>μια αποθήκευση γράφει αρχεία step, stl και 3mf, όχι %1</translation>
     </message>
     <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>το πλάνο πριονίσματος διατάσσει μόνο του τα εξαρτήματά του</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>το πλάνο πριονίσματος χρειάζεται ένα μέγεθος φύλλου</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>το πλάνο πριονίσματος δέχεται έως %1 τεμάχια ενός εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>μια διατομή ή ένα άνοιγμα σχεδιασμένο σε σκίτσο είναι ένα κλειστό προφίλ: επιλέξτε ένα</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>μια διατομή ή ένα άνοιγμα σχεδιασμένο σε σκίτσο δεν πρέπει να έχει οπές</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>μια διατομή ή ένα άνοιγμα δομής πτέρυγας σχεδιάζεται σε σκίτσο του εξαρτήματος της ίδιας της πτέρυγας: επιλέξτε ένα</translation>
+    </message>
+    <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>μια επιλεγμένη περιοχή είναι πλέον τμήμα άλλης επιλεγμένης περιοχής και δεν δημιουργεί δικό της σώμα</translation>
+    </message>
+    <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>μια επιλεγμένη έδρα δεν είναι επίπεδη: επιλέξτε δύο παράλληλες επίπεδες έδρες ενός σώματος</translation>
+    </message>
+    <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>ένα φύλλο χρειάζεται πλάτος και μήκος μεγαλύτερα από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>ένα μεμονωμένο πτερύγιο δεν έχει πλήμνη για οπή</translation>
+    </message>
+    <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>ένα μέγεθος φύλλου χρειάζεται τουλάχιστον ένα φύλλο</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>μετά από αλλαγή του σκίτσου, το %1 έχει περισσότερες έδρες που θα μπορούσαν να είναι αυτή: επιλέξτε εκείνη που εννοείτε</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>μια γραμμή σκίτσου που ακολουθεί βρισκόταν σε εξάρτημα που αντικαταστάθηκε και το νέο εξάρτημα δεν την έχει: τοποθετήστε το προφίλ κατά μήκος άλλης γραμμής</translation>
+    </message>
+    <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>μια επένδυση τελειώνει στο %1, το οποίο δεν έχει η δομή</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>μια επένδυση τελειώνει σε δοκό που δεν φτάνει σε όλα τα πάνελ της επένδυσης: επιλέξτε λιγότερα πάνελ, άλλη δοκό ή μια θέση στη χορδή</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>μια επένδυση τελειώνει σε δοκό που δεν έχει η δομή</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>μια επένδυση βρίσκεται έξω από τα πάνελ της δομής πτέρυγας</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>μια επένδυση πρέπει να τελειώνει πίσω από την αρχή της στη χορδή, και τα δύο ανάμεσα στην ακμή προσβολής και στην ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>μια επένδυση αρχίζει και τελειώνει στη χορδή, από 0 % στην ακμή προσβολής έως 100 % στην ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>το πάχος μιας επένδυσης πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>μια σχισμή έχει μήκος μεγαλύτερο από το πλάτος της</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>μήκος δοκών</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>μια δοκός με δική της διαδρομή διαπερνά μια αποσπώμενη σύνδεση: τερματίστε την εκεί ή δώστε της άλλη διαδρομή</translation>
+    </message>
+    <message>
+        <source>a splice plate joins two members</source>
+        <translation>μια αρμοκαλύπτρα ενώνει δύο μέλη</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>μια αρμοκαλύπτρα εφάπτεται σε επίπεδη πλευρά: ένα στρογγυλό μέλος δεν έχει τέτοια (ενώστε το με μετωπικές πλάκες)</translation>
+    </message>
+    <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>ένας σταθμός διατηρεί το id του: δώστε του όνομα για να τον αποκαλείτε αλλιώς</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>ένας σταθμός χρειάζεται ακτίνα ή ποσοστό της εξωτερικής ακτίνας</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>ένας σταθμός δέχεται ακτίνα ή ποσοστό της εξωτερικής ακτίνας: ένα από τα δύο, όχι και τα δύο</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>η γωνία πτερυγίου ενός σταθμού πρέπει να είναι μικρότερη από 90 μοίρες προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>η χορδή ενός σταθμού πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>το id ενός σταθμού είναι ένα πεζό γράμμα και μετά πεζά γράμματα, ψηφία και κάτω παύλες, το πολύ 32 συνολικά, όχι %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>η ακτίνα ενός σταθμού δεν έχει τιμή</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>η ακτίνα ενός σταθμού είναι αριθμός ή έκφραση</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>η ακτίνα ενός σταθμού πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>ένα βήμα είναι βήμα μιας αναπτυγμένης όψης: δώστε και το `explode` της όψης</translation>
+    </message>
+    <message>
+        <source>a structure mass</source>
+        <translation>μάζα δομής</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>όγκος δομής</translation>
+    </message>
+    <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>μια επιφάνεια έχει τρίγωνο που δεν είναι τρίγωνο</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>μια επιφάνεια είναι ένα νέο σώμα ή ένα νέο εξάρτημα, όχι ένα για κάθε περιοχή</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>ένα μόνο σημείο επαφής δεν αρκεί για μέτρηση: επιλέξτε δεύτερη ακμή, κύκλο ή σημείο</translation>
     </message>
     <message>
         <source>a text of the instructions&apos; pages has at most %1 characters</source>
@@ -99576,6 +102978,42 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a text of the instructions&apos; pages is empty</source>
         <translation>ένα κείμενο των σελίδων των οδηγιών είναι κενό</translation>
+    </message>
+    <message>
+        <source>a value is missing</source>
+        <translation>λείπει μια τιμή</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>μια τιμή προς προσαρμογή δεν υπάρχει στο κροσόβερ</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>μια τιμή προς προσαρμογή χρειάζεται κάτω και άνω όριο</translation>
+    </message>
+    <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>ένας τοίχος, ένα δάπεδο ή ένα επίπεδο συμμετρίας χρειάζεται κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>άγνωστος τρόπος επίλυσης</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>μια συγκόλληση ενώνει δύο εξαρτήματα: επιλέξτε άλλο ένα μέλος ή ολόκληρο τον σκελετό</translation>
+    </message>
+    <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>μια σκέτη πτέρυγα δεν έχει αυτή την τιμή: %1. Επιλέξτε μια δομή πτέρυγας</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>μια δομή πτέρυγας χρειάζεται μια ομάδα νευρώσεων, μια δοκό ή άλλο μέρος</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>ένα winglet που στρέφεται μακριά από την πτέρυγα χρειάζεται ακτίνα συναρμογής: χωρίς αυτήν η διατομή της πτέρυγας θα έπρεπε να στραφεί επιτόπου</translation>
     </message>
     <message>
         <source>accepted overlap</source>
@@ -99602,6 +103040,18 @@ let gained = rho * (speeds - j * over);
         <translation>accepted_overlaps[%1]: μια αποδεκτή επικάλυψη χρειάζεται δικό της αριθμό</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>μπροστά σε μεγάλο τοίχο</translation>
+    </message>
+    <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: δείχνει στο εξάρτημα που τοποθετεί ο σύνδεσμος</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: το εξάρτημά του δεν βρίσκεται σε αυτό το μοντέλο</translation>
+    </message>
+    <message>
         <source>an accepted overlap needs a depth of zero or more</source>
         <translation>μια αποδεκτή επικάλυψη χρειάζεται βάθος μηδέν ή μεγαλύτερο</translation>
     </message>
@@ -99614,6 +103064,18 @@ let gained = rho * (speeds - j * over);
         <translation>μια αποδεκτή επικάλυψη χρειάζεται τη θέση της και στα δύο σώματα</translation>
     </message>
     <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>ένα κανάλι ενισχυτή δεν έχει μεγάφωνο</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>ένα κανάλι ενισχυτή αναφέρει μεγάφωνο που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>an aspect ratio</source>
+        <translation>διάταμα</translation>
+    </message>
+    <message>
         <source>an edge beside the picked ones has no length, so there is no way to slide along</source>
         <translation>μια ακμή δίπλα στις επιλεγμένες δεν έχει μήκος, επομένως δεν υπάρχει διαδρομή ολίσθησης</translation>
     </message>
@@ -99622,16 +103084,108 @@ let gained = rho * (speeds - j * over);
         <translation>μια ακμή ολισθαίνει το πολύ κατά 0.99 της απόστασης έως την επόμενη ακμή, ώστε να μην εκφυλιστεί καμία έδρα</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>μια ακμή που είναι καμπύλη οδηγός του ακροπτερυγίου δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>το πάχος ενός ελλειπτικού σταθμού πρέπει να είναι μεγαλύτερο από μηδέν και το πολύ πενταπλάσιο της χορδής του</translation>
+    </message>
+    <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>ένα άκρο μιας επιφάνειας ελέγχου βρίσκεται έξω από το πάνελ της</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>ένα άκρο ενός πήχη ακμής βρίσκεται έξω από το πάνελ του</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>ένα υπάρχον προφίλ προς ένωση δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>σε ένα υπάρχον προφίλ δεν θα έμενε μήκος στις ενώσεις του: επιλέξτε Ορθή κοπή ή μη συμπεριλάβετε τα υπάρχοντα προφίλ</translation>
+    </message>
+    <message>
         <source>an id tells the view&apos;s steps apart in steps alone: leave it out here</source>
         <translation>ένα id ξεχωρίζει τα βήματα της όψης μόνο στα steps: παραλείψτε το εδώ</translation>
+    </message>
+    <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>μια εμπέδηση δεν μπορεί να ξεπερνά το ένα εκατομμύριο ωμ</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>μια διόρθωση εμπέδησης χρειάζεται την αυτεπαγωγή του πηνίου φωνής (Le) των μεγαφώνων</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>μια εμπέδηση πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>ένα προγενέστερο στοιχείο δεν δίνει τα σώματα του αρχείου</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>μια οκτάβα έχει 1, 2, 3, 4, 6, 8, 12, 16, 24 ή %1 συχνότητες</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>ένα άνοιγμα βγαίνει έξω από τη νεύρωση</translation>
     </message>
     <message>
         <source>an overlap accepted for every placement names no placement of its bodies</source>
         <translation>μια επικάλυψη αποδεκτή για κάθε τοποθέτηση δεν ορίζει τοποθέτηση των σωμάτων της</translation>
     </message>
     <message>
+        <source>another one</source>
+        <translation>άλλο</translation>
+    </message>
+    <message>
+        <source>as drawn</source>
+        <translation>όπως σχεδιάστηκε</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>όπως σχεδιάστηκε, από την παράμετρο %1</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>όσο δυνατά μπορούν να ακολουθήσουν τα μεγάφωνα</translation>
+    </message>
+    <message>
+        <source>aspect ratio</source>
+        <translation>διάταμα</translation>
+    </message>
+    <message>
         <source>assembly instructions need an exploded view</source>
         <translation>οι οδηγίες συναρμολόγησης χρειάζονται αναπτυγμένη όψη</translation>
+    </message>
+    <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>το σώμα %1 δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο του %2: η γεωμετρία του ίσως βρίσκεται τώρα σε άλλο σώμα</translation>
+    </message>
+    <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>το σώμα %1 δεν είναι σώμα του %2</translation>
+    </message>
+    <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>δεν είναι δυνατός ο έλεγχος των συνδέσεων εξαρτημάτων στο %1: %2· επιδιορθώστε αυτό το μοντέλο πριν από την επιδιόρθωση των συνδέσεων του έργου</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>δεν είναι δυνατή η επίλυση του %1</translation>
+    </message>
+    <message>
+        <source>center of gravity</source>
+        <translation>κέντρο βάρους</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>επιλέξτε μια πτέρυγα ή μια δομή πτέρυγας για μέτρηση</translation>
     </message>
     <message>
         <source>choose an accepted overlap to remove</source>
@@ -99642,12 +103196,224 @@ let gained = rho * (speeds - j * over);
         <translation>επιλέξτε μια επικάλυψη προς αποδοχή</translation>
     </message>
     <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>στο εξάρτημα %1 δόθηκαν δύο αρχεία· δώστε του ένα</translation>
+    </message>
+    <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>το εξάρτημα %1 του %2 είναι πρότυπο άκρου με κοπή προσαρμογής: δεν δέχεται έδρα ούτε σημάνσεις</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>το component χρησιμοποιείται μόνο για νέο πλάνο πριονίσματος</translation>
+    </message>
+    <message>
         <source>components added after the instructions were made are moved by no step of the exploded view: every step shows them in place from the start</source>
         <translation>τα εξαρτήματα που προστέθηκαν μετά τη δημιουργία των οδηγιών δεν μετακινούνται από κανένα βήμα της αναπτυγμένης όψης: κάθε βήμα τα δείχνει στη θέση τους από την αρχή</translation>
     </message>
     <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>σύνδεση %1: το %2 υπερβαίνει τα %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>σύνδεση %1: το %2 δεν είναι εικόνα PNG</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>σύνδεση %1: το %2 δεν υπάρχει στον φάκελο</translation>
+    </message>
+    <message>
+        <source>corner size</source>
+        <translation>μέγεθος γωνίας</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>γωνίες %1 mm δεν χωρούν σε πλάκα %2 x %3 mm</translation>
+    </message>
+    <message>
         <source>could not be computed</source>
         <translation>δεν ήταν δυνατός ο υπολογισμός</translation>
+    </message>
+    <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius ή between (τύποι επιφάνειας)</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>δεδομένα που δεν μπορεί να εμφανίσει αυτή η έκδοση του MitCad</translation>
+    </message>
+    <message>
+        <source>driver data</source>
+        <translation>δεδομένα μεγαφώνου</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>παραλείφθηκαν δεδομένα μεγαφώνου εξαρτημάτων που δεν υπάρχουν στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>each end of %1</source>
+        <translation>κάθε άκρο του %1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>κάθε έδρα του κώνου χρειάζεται πεπερασμένο σημείο και κατεύθυνση μήκους 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>κάθε έδρα του κώνου χρειάζεται σημείο και κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>κάθε μετρημένη εμπέδηση πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>καθένα από %1 %2 των %3</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>κάθε τιμή στα μετρημένα δεδομένα (%1) πρέπει να είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>edge distance</source>
+        <translation>απόσταση από την ακμή</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>πήχης ακμής</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>ένας πήχης ακμής τελειώνει σε πάνελ της πτέρυγας που δεν υπάρχει πια: επιλέξτε ξανά το πάνελ του</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>ένας πήχης ακμής δεν έχει κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>ένας πήχης ακμής δεν έχει μήκος: το τέλος του πρέπει να είναι πιο μακριά από τη ρίζα σε σχέση με την αρχή του</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>ένας πήχης ακμής έχει βάθος ίσο με τη χορδή της πτέρυγας ή μεγαλύτερο: χρησιμοποιήστε μικρότερο πλάτος</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>ένας πήχης ακμής βρίσκεται έξω από τα πάνελ της δομής πτέρυγας</translation>
+    </message>
+    <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>όλα τα μεγάφωνα και οι αεραγωγοί του κιβωτίου στρέφονται πάνω ή κάτω: επιλέξτε την κατεύθυνση προς τον ακροατή στις ρυθμίσεις της μελέτης</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>κάθε μεγάφωνο πρέπει να συνδέεται σε ένα κανάλι ενισχυτή</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>όλες οι ενώσεις είναι κοχλιωτές: δεν υπάρχει τίποτα για συγκόλληση</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>όλες οι ενώσεις είναι ήδη συγκολλημένες</translation>
+    </message>
+    <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>κάθε γραμμή του σκίτσου έχει ήδη προφίλ: επιλέξτε μια γραμμή χωρίς προφίλ</translation>
+    </message>
+    <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>έδρα %1 του σώματος %2: δεν αναζητήθηκε, επειδή είχε εξαντληθεί το χρονικό όριο της εισαγωγής</translation>
+    </message>
+    <message>
+        <source>face to set the radius of</source>
+        <translation>έδρα της οποίας ορίζεται η ακτίνα</translation>
+    </message>
+    <message>
+        <source>faces to set the distance of</source>
+        <translation>έδρες των οποίων ορίζεται η απόσταση</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>οι έδρες, οι ακμές και τα σημεία ισχύουν για το σχήμα Κουτί· ένα περίβλημα περιτύλιξης δέχεται εξάρτημα ή σώματα</translation>
+    </message>
+    <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>χαρακτηριστικά του %1 που παραμένουν χρησιμοποιούν σώματά του που τροποποιήθηκαν μετά από αυτά τα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>χαρακτηριστικά άλλων εξαρτημάτων τροποποιούν σώματα των εξαρτημάτων στο %1. Όσο τα τροποποιούν, δεν μπορεί να προκύψει ένα σώμα ανά εξάρτημα</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>χαρακτηριστικά άλλων εξαρτημάτων χρησιμοποιούν σώματα του %1 που τροποποιήθηκαν μετά από αυτά τα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>χαρακτηριστικά άλλων εξαρτημάτων χρησιμοποιούν σώματα κρυφών εξαρτημάτων στο %1 που τροποποιήθηκαν ή μετακινήθηκαν μετά από αυτά τα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>χαρακτηριστικά άλλων εξαρτημάτων χρησιμοποιούν σώματα των εξαρτημάτων στο %1 που τροποποιήθηκαν ή μετακινήθηκαν μετά από αυτά τα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί με την «Ισοπέδωση δομής» όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>χαρακτηριστικά άλλων εξαρτημάτων αναλώνουν σώματα του %1. Το ιστορικό του δεν μπορεί να απορριφθεί όσο τα αναλώνουν</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>χαρακτηριστικά από τα οποία δημιουργούνται σώματα λαμαρίνας ή τεμάχια BUILD του %1 χρησιμοποιούν σώματα των εξαρτημάτων του που τροποποιήθηκαν ή μετακινήθηκαν μετά από αυτά τα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί με την «Ισοπέδωση δομής» όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>χαρακτηριστικά που παραμένουν χρησιμοποιούν σώματα του %1 τα οποία αναλώθηκαν ή αντικαταστάθηκαν από μεταγενέστερα χαρακτηριστικά. Το ιστορικό του δεν μπορεί να απορριφθεί όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): το &quot;folder&quot; πρέπει να είναι συμβολοσειρά</translation>
+    </message>
+    <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>βρέθηκε. Ορισμένα χαρακτηριστικά του δεν κατασκευάζονται ακόμη</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>δώστε `component` για ένα τεμάχιο ή `components` για περισσότερα, όχι και τα δύο</translation>
+    </message>
+    <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>δώστε τα δεδομένα προς εξέταση ή ένα εξάρτημα, όχι και τα δύο</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>οι συγκολλήσεις αυλάκωσης σχεδιάζονται ως συμβολικές: μια στερεή συγκόλληση θα έκοβε τα δύο εξαρτήματά της</translation>
+    </message>
+    <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>οπές σε απόσταση %1 mm από τις ακμές δεν χωρούν στην πλάκα</translation>
+    </message>
+    <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>δεν είναι γνωστό το πάχος των χειλιών της αυλάκωσης του %1</translation>
+    </message>
+    <message>
+        <source>in a large wall</source>
+        <translation>σε μεγάλο τοίχο</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>σε ανοιχτό χώρο</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>κοπή εσωτερικής γωνίας</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>οι διακεκομμένες συγκολλήσεις έχουν και μήκος και βήμα</translation>
     </message>
     <message>
         <source>invalid export folder: %1</source>
@@ -99662,32 +103428,440 @@ let gained = rho * (speeds - j * over);
         <translation>μη έγκυρες επιλογές του αρχείου %1: %2</translation>
     </message>
     <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>συγκρίνει αποτελέσματα ή παραμέτρους που δεν ορίζει καμία εντολή</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>δεν τοποθετείται σε αυτό το προφίλ</translation>
+    </message>
+    <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>δεν είναι πλέον τεμάχιο φύλλου του μοντέλου</translation>
+    </message>
+    <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>είναι πολύ μεγάλο για αρχείο μεγαφώνου</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>βρίσκεται πάνω στο επίπεδο: ο άξονάς του είναι %1 mm πάνω από το σημείο, ώστε να εδράζεται εκεί. Για να βρίσκεται ο άξονας στο σημείο, δώστε το σημείο τόσο χαμηλότερα</translation>
+    </message>
+    <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>χρησιμοποιεί υλικό του σχεδίου που δεν δημιουργεί το σενάριο</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>χρησιμοποιεί τη μελέτη %1, την οποία το σενάριο δεν δημιουργεί πριν από αυτήν</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>το %1 του είναι το %2 του νέου τεμαχίου στην ίδια θέση στη διατομή του</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>το %1 του είναι το ομώνυμο %2 του νέου τεμαχίου</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>το ανάπτυγμά του δεν έχει περίγραμμα</translation>
+    </message>
+    <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>το εσωτερικό του άκρο δεν βρέθηκε: επιλέξτε και το χείλος του εσωτερικού άκρου</translation>
+    </message>
+    <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>τα μετρημένα δεδομένα του (%1) δεν έχουν σημείο στα %2 Hz, από όπου πρόκειται να χρησιμοποιηθούν</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>η μνήμη του δεν χώρεσε τα στοιχεία</translation>
+    </message>
+    <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>το πλέγμα του θα χρειαζόταν περισσότερα στοιχεία από όσα δημιουργεί το πρόγραμμα πλέγματος: πιο αδρά μεγέθη πλέγματος χρειάζονται λιγότερα</translation>
+    </message>
+    <message>
         <source>its note has at most %1 characters</source>
         <translation>η σημείωσή του έχει το πολύ %1 χαρακτήρες</translation>
+    </message>
+    <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>το χείλος του δεν βρίσκεται σε ένα επίπεδο</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>το χείλος του δεν περικλείει τίποτα</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>το χείλος του δεν έχει σημεία</translation>
+    </message>
+    <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>οι κοχλίες του ανήκουν στη σύνδεση: επιλέξτε άλλη σύνδεση</translation>
+    </message>
+    <message>
+        <source>its section lies outside the wing</source>
+        <translation>η διατομή του βρίσκεται έξω από την πτέρυγα</translation>
+    </message>
+    <message>
+        <source>its sketch does not have it</source>
+        <translation>το σκαρίφημά του δεν το περιέχει</translation>
+    </message>
+    <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>η επιφάνειά του, χωρισμένη στα μεγέθη των στοιχείων, είναι πολύ μεγάλη για έλεγχο: πιο αδρά μεγέθη πλέγματος τη χωρίζουν λιγότερο</translation>
+    </message>
+    <message>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>οι επιφάνειές του δεν κλείνουν σε στερεό: αλλάξτε το πάχος του ή το τμήμα της χορδής του</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>το πάχος του δεν είναι γνωστό</translation>
+    </message>
+    <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>τα τοιχώματά του είναι πολύ λεπτά για τα στοιχεία που δίνουν αυτά τα μεγέθη πλέγματος</translation>
+    </message>
+    <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>σύνδεσμοι ή άλλες λειτουργίες συναρμολόγησης του %1 χρησιμοποιούν σώματά του που τροποποιήθηκαν μετά από αυτές. Το ιστορικό του δεν μπορεί να απορριφθεί χωρίς την «Ισοπέδωση δομής» όσο τα χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>διατηρήθηκε απενεργοποιημένο με τον ορισμό του, ο οποίος δεν κατασκευάστηκε εδώ</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>διατηρήθηκε με τον ορισμό του, ο οποίος δεν κατασκευάζεται εδώ</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>διατηρήθηκε με τον ορισμό του, ο οποίος δεν κατασκευάζεται ακόμη. Η σημείωση αναφέρει την αιτία</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>διατηρήθηκε με τον ορισμό του, ο οποίος δεν κατασκευάζεται ακόμη. Οι σημειώσεις αναφέρουν την αιτία</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>διατηρήθηκε με τον ορισμό του, του οποίου το αποτέλεσμα δεν είναι εκείνο του αρχείου</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>διατηρήθηκε με τον ορισμό του. Το αποτέλεσμά του δεν συγκρίθηκε με εκείνο του αρχείου, καθώς ένα προγενέστερο στοιχείο δεν δίνει τα σώματα του αρχείου</translation>
+    </message>
+    <message>
+        <source>leading guide curve</source>
+        <translation>μπροστινή καμπύλη οδηγός</translation>
+    </message>
+    <message>
+        <source>left side</source>
+        <translation>αριστερή πλευρά</translation>
+    </message>
+    <message>
+        <source>library_match needs the list items</source>
+        <translation>Το library_match χρειάζεται τη λίστα items</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>εικονίδια ορατότητας: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>τα ανοίγματα ελάφρυνσης αφορούν ομάδα νευρώσεων που δεν έχει η δομή</translation>
+    </message>
+    <message>
+        <source>loss factor</source>
+        <translation>συντελεστής απωλειών</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>το loudspeakers δεν είναι αντικείμενο</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>το loudspeakers.components δεν είναι αντικείμενο</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>το loudspeakers.version δεν είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>mean aerodynamic chord</source>
+        <translation>μέση αεροδυναμική χορδή</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: το edge είναι ευθύγραμμη ακμή της έδρας</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: το reference είναι 1 ή 2</translation>
     </message>
     <message>
         <source>more than one edge leads away from a corner of the picked edges on that side, so the way to slide is not clear</source>
         <translation>περισσότερες από μία ακμές ξεκινούν από μια γωνία των επιλεγμένων ακμών σε εκείνη την πλευρά, επομένως η διαδρομή ολίσθησης δεν είναι σαφής</translation>
     </message>
     <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>προσδιορίστε το τεμάχιο (`part`), το μέγεθος (`config`), τις γωνίες (`corners`) ή τη σύνδεση (`connection`) των μελών του %1</translation>
+    </message>
+    <message>
+        <source>name the stations to remove</source>
+        <translation>ονομάστε τους σταθμούς προς αφαίρεση</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>προσδιορίστε σε τι αλλάζουν τα εξαρτήματα: τεμάχιο, γραμμή (`config`) ή τιμές επιλογών (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>προσδιορίστε τι θα επεξεργαστείτε: `component` ή `components` για περισσότερα</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>δεν έχει επιλεγεί ούτε ο αέρας και τα τοιχώματα ούτε η ακτινοβολία: η Απόκριση κιβωτίου δεν χρειάζεται Επίλυση</translation>
+    </message>
+    <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>δεν υπάρχει σετ για οξιά: ο πλησιέστερος ανοιχτόχρωμος καπλαμάς με ίσια νερά</translation>
+    </message>
+    <message>
+        <source>no body yet: its features do not build</source>
+        <translation>δεν υπάρχει ακόμη σώμα: τα χαρακτηριστικά του δεν κατασκευάζονται</translation>
+    </message>
+    <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>κανένας κοχλίας δεν είναι αρκετά μακρύς για τα %1 mm που συγκρατεί</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>δεν βρέθηκε κλειστός αέρας πίσω από το %1, ούτε το σημείο διαρροής του κιβωτίου: αναζητήστε ένα πολύ μικρό διάκενο ανάμεσα στα τοιχώματα</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>δεν βρέθηκε κλειστός αέρας πίσω από το %1: επιλέξτε τις έδρες του κώνου του στα Δεδομένα μεγαφώνου, ώστε το MitCad να αναζητήσει τη διαρροή</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>κανένας κώνος και κανένας αεραγωγός δεν βρίσκεται στο εξωτερικό του κιβωτίου</translation>
+    </message>
+    <message>
+        <source>no definition was read</source>
+        <translation>δεν διαβάστηκε κανένας ορισμός</translation>
+    </message>
+    <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>κανένα μεγάφωνο δεν έχει τέτοια τιμή: το αρχείο πρέπει να είναι σε μέτρα, κιλά και ωμ</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>κανένα μεγάφωνο δεν υπάρχει στα σώματα της μελέτης: δώστε σε ένα εξάρτημα τα δεδομένα μεγαφώνου του</translation>
+    </message>
+    <message>
         <source>no edge leads away from the picked edges on that side, so there is no way to slide along</source>
         <translation>καμία ακμή δεν ξεκινά από τις επιλεγμένες ακμές σε εκείνη την πλευρά, επομένως δεν υπάρχει διαδρομή ολίσθησης</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>καμία ακμή του σώματος δεν έχει αυτό το όνομα</translation>
     </message>
     <message>
         <source>no edges are selected</source>
         <translation>δεν έχουν επιλεγεί ακμές</translation>
     </message>
     <message>
+        <source>no face of the body has its name</source>
+        <translation>καμία έδρα του σώματος δεν έχει αυτό το όνομα</translation>
+    </message>
+    <message>
+        <source>no folder to follow %1 from</source>
+        <translation>δεν υπάρχει φάκελος από τον οποίο να ακολουθηθεί το %1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>καμία ένωση δεν μπορεί να συγκολληθεί%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>καμία ένωση δεν μπορεί να συγκολληθεί: %1</translation>
+    </message>
+    <message>
         <source>no longer overlaps</source>
         <translation>δεν επικαλύπτονται πλέον</translation>
+    </message>
+    <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>δεν μπορεί να δημιουργηθεί εικόνα γύρω από το κιβώτιο σε τόσο υψηλή συχνότητα</translation>
+    </message>
+    <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>δεν υπάρχει σε προεπισκόπηση έλικα που να δημιουργεί πτερύγιο</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>κανένας κοχλίας του %1 δεν έχει το μήκος που χρειάζονται αυτά τα προφίλ</translation>
+    </message>
+    <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>καμία αυλάκωση του %1 δεν βρίσκεται εκεί όπου το συναντά ο πυρήνας του %2</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>δεν υπάρχει σταθμός %1</translation>
+    </message>
+    <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>κανένα από τα εξαρτήματα δεν συναντά άλλο: δεν υπάρχει τίποτα για συγκόλληση</translation>
+    </message>
+    <message>
+        <source>normal or surface</source>
+        <translation>normal ή surface</translation>
+    </message>
+    <message>
+        <source>not every feature is in the script</source>
+        <translation>το σενάριο δεν περιέχει όλα τα χαρακτηριστικά</translation>
+    </message>
+    <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>δεν μένει τίποτα από μια επιφάνεια ελέγχου δίπλα στους μεντεσέδες της</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>δεν μένει τίποτα από έναν μεντεσέ γύρω από τον πείρο του</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>δεν μένει τίποτα από μια νεύρωση κάτω από τις επενδύσεις και δίπλα στις επιφάνειες ελέγχου</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>δεν μένει τίποτα από μια δοκό δίπλα σε έναν μεντεσέ</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>δεν απομένει τίποτα από την περιοχή</translation>
+    </message>
+    <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>τίποτα δεν έχει επιλυθεί στις %1° (%2): οι γωνίες είναι τα βήματα της κατευθυντικότητας</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>τίποτα δεν οδηγεί προς τα μέσα από το χείλος του: επιλέξτε το χείλος του εξωτερικού στομίου</translation>
+    </message>
+    <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>τίποτα δεν κινείται στο εξωτερικό του ηχείου</translation>
+    </message>
+    <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>τίποτα δεν συντονίζει το κιβώτιο σε αυτή τη συχνότητα μέσω αυτού του ανοίγματος: το εμποδίζουν τα άλλα ανοίγματά του ή η ανάρτηση του ίδιου του ακτινοβολητή</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>δεν μετατράπηκε τίποτα</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>πουθενά: κρέμεται μαλακά</translation>
+    </message>
+    <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>μετατόπιση εδρών με διατήρηση των στρογγυλεύσεων δίπλα τους</translation>
+    </message>
+    <message>
+        <source>on a floor and against a wall</source>
+        <translation>σε δάπεδο και μπροστά σε τοίχο</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>σε μεγάλο δάπεδο</translation>
+    </message>
+    <message>
+        <source>on feet</source>
+        <translation>σε πόδια</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>σε ολόκληρη τη βάση του</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>σε σειρά</translation>
+    </message>
+    <message>
+        <source>one of its round faces is gone</source>
+        <translation>μία από τις στρογγυλές έδρες του δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
+        <source>one of its values is missing</source>
+        <translation>λείπει μία από τις τιμές του</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>μία από τις επιλεγμένες περιοχές δεν μπορεί να δημιουργηθεί: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>μία από τις επιλεγμένες περιοχές δεν μπορεί να δημιουργηθεί: %1</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>η αεροτομή ενός σταθμού έχει αιχμηρή ακμή εκφυγής και άλλου όχι: επιλέξτε για την έλικα αιχμηρή ακμή εκφυγής ή ακμή με προσαρμοσμένο πάχος</translation>
+    </message>
+    <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>μόνο η «Εξώθηση» και η «Περιστροφή» έχουν τη λειτουργία %1, μία για κάθε επιλεγμένη περιοχή: χρησιμοποιήστε %2</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>μόνο μια πλάκα έδρασης μπορεί να οριζοντιωθεί</translation>
     </message>
     <message>
         <source>only a base view shows one step of an explode view; the others show their base view&apos;s</source>
         <translation>μόνο μια βασική όψη δείχνει ένα βήμα αναπτυγμένης όψης· οι άλλες δείχνουν το βήμα της βασικής τους όψης</translation>
     </message>
     <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>μόνο ένας κύκλος, ένα τόξο ή μια στρογγυλεμένη έδρα έχει κοντινή και μακρινή πλευρά</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>μόνο εξάρτημα συνδεδεμένο από αρχείο μοντέλου μπορεί να πάρει το όνομά του από την πηγή του</translation>
+    </message>
+    <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>μόνο μια διάσταση έχει πλαίσιο επιθεώρησης γύρω από την τιμή της</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>μόνο μια οριζοντιωμένη πλάκα κόβει το άκρο του μέλους της</translation>
+    </message>
+    <message>
         <source>only a linear dimension&apos;s text goes back to the middle between its extension lines</source>
         <translation>μόνο το κείμενο μιας γραμμικής διάστασης επιστρέφει στο μέσο ανάμεσα στις βοηθητικές γραμμές της</translation>
+    </message>
+    <message>
+        <source>only compared with</source>
+        <translation>μόνο για σύγκριση</translation>
+    </message>
+    <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>μόνο οι θάλαμοι μπορούν να εμφανιστούν με άλλες τιμές από εκείνες της μελέτης</translation>
+    </message>
+    <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>μόνο η μετωπική πλάκα ενός δεύτερου μέλους αποτελεί ταίρι άλλης</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>σε άλλες γωνίες είναι γνωστή μόνο η ακτινοβολία</translation>
     </message>
     <message>
         <source>only their threads overlap</source>
@@ -99704,6 +103878,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>opening the design ran out of memory%1 at %2 and was stopped before the system would end the process; the open designs are as they were. The design needs more memory than was left. Close the designs and other applications you do not need, or save your work and restart MitCad, then try again</source>
         <translation>εξαντλήθηκε η μνήμη%1 στο %2 και το άνοιγμα του μοντέλου σταμάτησε πριν το σύστημα τερματίσει τη διεργασία. Τα ανοιχτά μοντέλα δεν άλλαξαν. Το μοντέλο χρειάζεται περισσότερη μνήμη από όση απέμενε. Κλείστε τα μοντέλα και τις άλλες εφαρμογές που δεν χρειάζεστε ή αποθηκεύστε την εργασία σας και επανεκκινήστε το MitCad. Έπειτα δοκιμάστε ξανά</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>άλλα εξαρτήματα είναι κατοπτρικά αντίγραφα εξαρτημάτων στο %1. Όσο είναι, το ιστορικό του δεν μπορεί να απορριφθεί με την «Ισοπέδωση δομής»</translation>
     </message>
     <message>
         <source>part axis</source>
@@ -99812,6 +103990,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>passing or undercut</source>
         <translation>περίσσεια ή αφαίρεση υλικού</translation>
+    </message>
+    <message>
+        <source>passive radiator</source>
+        <translation>παθητικός ακτινοβολητής</translation>
     </message>
     <message>
         <source>pasted into the component it was cut from: the copy stays and the body cut leaves the design, as the file&apos;s design has it (its history keeps the body)</source>
@@ -100038,6 +104220,10 @@ let gained = rho * (speeds - j * over);
         <translation>επιλέξτε επίπεδη έδρα ή επίπεδο για την έξοδο της σχισμής εισαγωγής</translation>
     </message>
     <message>
+        <source>pick a frame, or its members</source>
+        <translation>επιλέξτε έναν σκελετό ή τα μέλη του</translation>
+    </message>
+    <message>
         <source>pick a hole rim or give an axis and its offset face</source>
         <translation>επιλέξτε το χείλος οπής ή δώστε έναν άξονα και τη μετατοπισμένη έδρα του</translation>
     </message>
@@ -100106,6 +104292,18 @@ let gained = rho * (speeds - j * over);
         <translation>επιλέξτε τις καμπύλες προς μετατόπιση</translation>
     </message>
     <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>επιλέξτε το άκρο του %1 όπου τοποθετείται το στοιχείο «%2»</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>επιλέξτε τα άκρα όπου τοποθετούνται οι πλάκες έδρασης</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>επιλέξτε τα άκρα όπου τοποθετούνται οι μετωπικές πλάκες</translation>
+    </message>
+    <message>
         <source>pick the ends to cap</source>
         <translation>επιλέξτε τα άκρα προς κάλυψη</translation>
     </message>
@@ -100116,6 +104314,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>pick the face to measure the offset from</source>
         <translation>επιλέξτε την έδρα από την οποία μετριέται η μετατόπιση</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>επιλέξτε την ένωση που καλύπτει η αρμοκαλύπτρα</translation>
     </message>
     <message>
         <source>pick the members whose joints are welded, or leave `picks` out for all</source>
@@ -100144,6 +104346,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>pick the surfaces to thicken</source>
         <translation>επιλέξτε τις επιφάνειες που θα παχυνθούν</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>επιλέξτε τα δύο μέλη ανάμεσα στα οποία τοποθετείται το κομβοέλασμα</translation>
     </message>
     <message>
         <source>pick two different curves to extend to meet</source>
@@ -100372,6 +104578,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>planes alone close off a region only with four or more</source>
         <translation>μόνο τέσσερα ή περισσότερα επίπεδα μπορούν από μόνα τους να περικλείσουν περιοχή</translation>
+    </message>
+    <message>
+        <source>planform area</source>
+        <translation>εμβαδόν κάτοψης</translation>
     </message>
     <message>
         <source>plastic rule `%1` has no thickness</source>
@@ -100630,6 +104840,10 @@ let gained = rho * (speeds - j * over);
         <translation>διατηρήστε τα δικαιώματα του</translation>
     </message>
     <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>το preserve_history διατηρεί τα χαρακτηριστικά που δεν κατασκευάζονται και το no_fallback τα παραλείπει: δώστε ένα από τα δύο</translation>
+    </message>
+    <message>
         <source>press pull straight or along the walls</source>
         <translation>ώθηση ή έλξη σε ευθεία ή κατά μήκος των τοιχωμάτων</translation>
     </message>
@@ -100772,6 +104986,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>profile not decoded: face %1 of %2 checked against the history</source>
         <translation>Δεν αποκωδικοποιήθηκε το προφίλ: η έδρα %1 του %2 ελέγχθηκε με βάση το ιστορικό</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>προφίλ του ακροπτερυγίου: %1</translation>
     </message>
     <message>
         <source>profile offsets</source>
@@ -101010,6 +105228,10 @@ let gained = rho * (speeds - j * over);
         <translation>οι ακτινικές σειρές χρειάζονται στοιχεία μοτίβου μακριά από το κέντρο</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>η ακτίνα %1 mm δεν είναι μεταξύ %2 και %3 mm</translation>
+    </message>
+    <message>
         <source>radius mill</source>
         <translation>Φρέζα ακτίνας</translation>
     </message>
@@ -101100,6 +105322,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>rebuilt surfaces</source>
         <translation>αναδομημένες επιφάνειες</translation>
+    </message>
+    <message>
+        <source>recognized curves</source>
+        <translation>αναγνωρισμένες καμπύλες</translation>
     </message>
     <message>
         <source>record %1 at %2 runs past the stream</source>
@@ -101428,6 +105654,10 @@ let gained = rho * (speeds - j * over);
         <translation>reorient_design: άγνωστο επίπεδο αρχής συντεταγμένων «%1» (xy, xz ή yz)</translation>
     </message>
     <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>το repair_links χρειάζεται &quot;links&quot;, το καθένα με &quot;from&quot; και &quot;to&quot;</translation>
+    </message>
+    <message>
         <source>repeated by its multistory stair (stair %1) %2 mm up%3</source>
         <translation>Επαναλαμβάνεται από την πολυώροφη σκάλα του (σκάλα %1) %2 mm προς τα επάνω%3</translation>
     </message>
@@ -101584,6 +105814,10 @@ let gained = rho * (speeds - j * over);
         <translation>η απόσταση της νεύρωσης %1 από το τοίχωμα δεν μπορεί να είναι αρνητική, αλλά δόθηκε %2</translation>
     </message>
     <message>
+        <source>rib count</source>
+        <translation>πλήθος νευρώσεων</translation>
+    </message>
+    <message>
         <source>rib length</source>
         <translation>μήκος νεύρωσης</translation>
     </message>
@@ -101610,6 +105844,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>right hand</source>
         <translation>δεξιόστροφο</translation>
+    </message>
+    <message>
+        <source>right side</source>
+        <translation>δεξιά πλευρά</translation>
     </message>
     <message>
         <source>right-chamfer bevel butt with broad root face</source>
@@ -101694,6 +105932,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>round sheet relief depth must include its semicircular tip</source>
         <translation>Το βάθος της στρογγυλής εγκοπής εκτόνωσης του ελάσματος πρέπει να περιλαμβάνει το ημικυκλικό άκρο της</translation>
+    </message>
+    <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>οι στρογγυλοί σταθμοί προηγούνται, στη ρίζα του πτερυγίου: ένας σταθμός πιο μέσα δεν είναι στρογγυλός</translation>
     </message>
     <message>
         <source>rounded corners need a tool diameter</source>
@@ -101890,6 +106132,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>seam or inconsistent coedge partners</source>
         <translation>ραφή ή ασυνεπής αντιστοίχιση προσανατολισμένων ακμών</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>το search (λέξεις από όνομα, αναγνωριστικό, κατηγορία ή βιβλιοθήκη), το library ή το category παραθέτει εξαρτήματα. Το detail: true δίνει τις επιλογές και τις γραμμές τους</translation>
     </message>
     <message>
         <source>second distance</source>
@@ -102140,6 +106386,10 @@ let gained = rho * (speeds - j * over);
         <translation>επιλέξτε παρουσία για το εξάρτημα του %1</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>επιλέξτε τουλάχιστον ένα στερεό για μετατροπή</translation>
+    </message>
+    <message>
         <source>select between 1 and 10000 target points</source>
         <translation>επιλέξτε από 1 έως 10000 σημεία-στόχους</translation>
     </message>
@@ -102198,6 +106448,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>sending a library to the Community library needs a MitCad Cloud account</source>
         <translation>η αποστολή μιας βιβλιοθήκης στη βιβλιοθήκη της Κοινότητας απαιτεί λογαριασμό MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>τα ξεχωριστά σώματα πλήμνης και πτερυγίων είναι νέα σώματα: για ένωση με άλλα σώματα χρησιμοποιήστε το ενιαίο στερεό ή ένα μεμονωμένο πτερύγιο</translation>
     </message>
     <message>
         <source>separate sheet bodies require tangent-port mode</source>
@@ -102280,6 +106534,10 @@ let gained = rho * (speeds - j * over);
         <translation>πολλές σημειώσεις αλλάζουν μαζί, χωρίς νέο όνομα ή επιλογές</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>πολλά εξαρτήματα επεξεργάζονται μαζί ως προς το τεμάχιο, τη γραμμή και τις τιμές επιλογών τους: επεξεργαστείτε το `%1` σε ένα εξάρτημα</translation>
+    </message>
+    <message>
         <source>several drawings are named “%1”: give its id (D1, ...)</source>
         <translation>πολλά σχέδια τεκμηρίωσης ονομάζονται «%1». Δώστε το αναγνωριστικό του σχεδίου (D1, ...)</translation>
     </message>
@@ -102294,6 +106552,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>several features are named %1: give its uid</source>
         <translation>πολλά χαρακτηριστικά ονομάζονται %1. Δώστε το uid του χαρακτηριστικού</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>πολλές λειτουργίες έχουν το όνομα %1: δώστε αυτήν που εννοείτε με το uid της</translation>
     </message>
     <message>
         <source>several files in the design&apos;s folder could be this document</source>
@@ -102808,6 +107070,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η έδρα της πλευράς %1 στο σημείο του αρχείου δεν είναι επίπεδη, κυλινδρική ή σφαιρική (το MitCad δέχεται αυτούς τους τύπους για την εφαπτομένη)</translation>
     </message>
     <message>
+        <source>side by side</source>
+        <translation>παράλληλα</translation>
+    </message>
+    <message>
         <source>side edge</source>
         <translation>πλευρική ακμή</translation>
     </message>
@@ -103140,6 +107406,10 @@ let gained = rho * (speeds - j * over);
         <translation>σχισμή %1: η αρίθμηση των σχισμών αρχίζει από 1</translation>
     </message>
     <message>
+        <source>slot length</source>
+        <translation>μήκος σχισμής</translation>
+    </message>
+    <message>
         <source>slot mill</source>
         <translation>κοπτικό αυλάκωσης</translation>
     </message>
@@ -103170,10 +107440,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>snap fit</source>
         <translation>κουμπωτή σύνδεση</translation>
-    </message>
-    <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>βραχίονας της κουμπωτής σύνδεσης</translation>
     </message>
     <message>
         <source>snap fit&apos;s catch depth</source>
@@ -103244,6 +107510,10 @@ let gained = rho * (speeds - j * over);
         <translation>ορισμένες έδρες ή προφίλ σκίτσου των περιοχών στηριγμάτων δεν υπάρχουν πια στα σώματά τους, γι&apos; αυτό ο slicer δεν λαμβάνει τις επισημάνσεις τους</translation>
     </message>
     <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>ορισμένες γραμμές έχουν φάση και άλλες όχι</translation>
+    </message>
+    <message>
         <source>some of the edges it picks are not corners it relieves</source>
         <translation>ορισμένες από τις ακμές που επιλέγει δεν είναι γωνίες στις οποίες κάνει εκτόνωση</translation>
     </message>
@@ -103258,6 +107528,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>something selected is no longer in the sketch</source>
         <translation>κάποιο επιλεγμένο στοιχείο δεν βρίσκεται πλέον στο σκίτσο</translation>
+    </message>
+    <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>κάτι βρίσκεται μέσα του: επιλέξτε και το χείλος του εσωτερικού άκρου</translation>
     </message>
     <message>
         <source>source body %1%2: %3</source>
@@ -103282,6 +107556,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>spacing is a clearance in mm from 0 to 1000, not %1</source>
         <translation>η απόσταση είναι διάκενο σε mm από 0 έως 1000. Το %1 δεν είναι έγκυρο</translation>
+    </message>
+    <message>
+        <source>spar length</source>
+        <translation>μήκος δοκών</translation>
     </message>
     <message>
         <source>sparse accessor</source>
@@ -103408,16 +107686,12 @@ let gained = rho * (speeds - j * over);
         <translation>οι εναλλάξ διατεταγμένες συγκολλήσεις βρίσκονται και στις δύο πλευρές</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>γωνία έναρξης</translation>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>το standards_regions είναι λίστα από international, europe, north_america, japan, korea, china και india, όχι %1</translation>
     </message>
     <message>
         <source>start cap edge</source>
         <translation>ακμή αρχικού καλύμματος</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>επίπεδη αρχή</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -103438,10 +107712,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>start radius</source>
         <translation>Αρχική ακτίνα</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>αρχική μετάβαση</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -103470,6 +107740,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>το σώμα της κατάστασης %1 δεν υπάρχει στην κατάσταση %2 (%3)</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>ο σταθμός %1 αναφέρεται περισσότερες από μία φορές</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>σταθμός %1: ακτίνα %2 mm μετά από σταθμό στα %3 mm</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -103628,6 +107906,14 @@ let gained = rho * (speeds - j * over);
         <translation>μέγεθος συμβολοσειράς</translation>
     </message>
     <message>
+        <source>structure mass</source>
+        <translation>μάζα δομής</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>όγκος δομής</translation>
+    </message>
+    <message>
         <source>style sheets are not read: styles given in style attributes are</source>
         <translation>δεν διαβάζονται φύλλα στυλ. Διαβάζονται τα στυλ που ορίζονται ως γνωρίσματα style</translation>
     </message>
@@ -103746,6 +108032,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>suppressed in the file; its body is one the item suppressed before it made; not built or checked against the file&apos;s history</source>
         <translation>απενεργοποιημένο στο αρχείο. Το σώμα του δημιουργήθηκε από το προηγούμενο απενεργοποιημένο στοιχείο, οπότε δεν δημιουργήθηκε ούτε ελέγχθηκε βάσει ιστορικού</translation>
+    </message>
+    <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>απενεργοποιημένο στο αρχείο. Ο ορισμός του δεν κατασκευάζεται εδώ. Δεν ελέγχθηκε έναντι του ιστορικού του αρχείου</translation>
     </message>
     <message>
         <source>suppressed in the file; not checked against the file&apos;s history</source>
@@ -104014,6 +108304,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>taken as the file stores it: the file&apos;s history holds no mesh bodies to check it against</source>
         <translation>χρησιμοποιείται όπως το αποθηκεύει το αρχείο. Το ιστορικό του αρχείου δεν έχει σώματα πλέγματος για σύγκριση</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>η αφαίρεση μιας σύνδεσης δεν δέχεται άλλη σύνδεση</translation>
     </message>
     <message>
         <source>taller than the printable height</source>
@@ -104388,14 +108682,6 @@ let gained = rho * (speeds - j * over);
         <translation>το %1 %2 mm είναι μικρότερο από τα %3 mm που μπορεί να διατηρήσει ανοικτά ο εκτυπωτής</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>το %1 έχει πάχος %2 mm, μεγαλύτερο από το μέγιστο πάχος τοιχώματος %4 mm του %3</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>το %1 έχει πάχος %2 mm, μικρότερο από το ελάχιστο πάχος τοιχώματος %4 mm του %3</translation>
-    </message>
-    <message>
         <source>the %1 a point is %2 mm off its support %3</source>
         <translation>το %1: ένα σημείο απέχει %2 mm από τη στήριξή του %3</translation>
     </message>
@@ -104470,18 +108756,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 curves its profile names are no longer in its sketch</source>
         <translation>οι %1 καμπύλες που ονομάζει το προφίλ του δεν υπάρχουν πλέον στο σκίτσο του</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>Η κοπή %1 δεν συναντά το εξάρτημα</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>Η κοπή %1 αφαιρεί ολόκληρο το εξάρτημα</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>Το μέγεθος κοπής του %1 πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -104670,6 +108944,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 of %2 bodies gave an empty result</source>
         <translation>το %1 από %2 σώματα έδωσε κενό αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>το στοιχείο «%1» του %2 θα βρισκόταν μέσα στο %3</translation>
     </message>
     <message>
         <source>the %1 of part numbers is text of at most %2 characters without spaces around it</source>
@@ -105002,6 +109280,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Boolean&apos;s bodies touch none of the Body&apos;s bodies: joined to its first body as solids of their own</source>
         <translation>τα σώματα της πράξης Boole δεν αγγίζουν κανένα από τα σώματα του «Σώματος» και ενώνονται με το πρώτο του σώμα ως ξεχωριστά στερεά</translation>
+    </message>
+    <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>η λειτουργία Κατασκευής δεν υπάρχει πλέον στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>το τεμάχιο της καρτέλας Κατασκευή δημιουργείται τώρα από άλλο εξάρτημα βιβλιοθήκης, αλλά οι ενώσεις και τα μήκη του, καθώς και ό,τι είναι τοποθετημένο πάνω του, παραμένουν όπως ήταν για το παλιό: αλλάξτε ένα τοποθετημένο τεμάχιο με το build_edit και το `part`, που τα μεταφέρει</translation>
     </message>
     <message>
         <source>the CAM operation %1 of %2</source>
@@ -105400,6 +109686,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η μέθοδος ανάπτυξης «Ουδέτερη ακτίνα» απαιτεί την ουδέτερη ακτίνα</translation>
     </message>
     <message>
+        <source>the Origin folder</source>
+        <translation>ο φάκελος «Αρχή αξόνων»</translation>
+    </message>
+    <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>της σελίδας PDF τα %1 %2 δεν σχεδιάστηκαν</translation>
     </message>
@@ -105506,6 +109796,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Rho of a conic of the path follows a parameter: give it a plain value first</source>
         <translation>η τιμή Rho μιας κωνικής τομής της διαδρομής ακολουθεί παράμετρο. Δώστε πρώτα απλή τιμή</translation>
+    </message>
+    <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>το αρχείο STL έχει μέγεθος %1 MB: οι τεμαχιστές στα Windows και άλλα προγράμματα που δεν μπορούν να διαβάσουν αρχεία STL άνω των %2 MB ενδέχεται να αναφέρουν ότι δεν έχει γεωμετρία. Επιλέξτε πιο αδρή ανάλυση ή εξαγάγετε λιγότερα σώματα</translation>
     </message>
     <message>
         <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
@@ -105764,8 +110058,56 @@ let gained = rho * (speeds - j * over);
         <translation>Ο κύκλος κύλισης της κεφαλής δοντιού είναι πολύ μικρός για να φτάσει στις κορυφές. Η διάμετρός του πρέπει να είναι μεγαλύτερη από %1 mm. Δόθηκε %2</translation>
     </message>
     <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>ο αέρας και τα τοιχώματα επιλύονται έως μια συχνότητα από 50 έως 5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>ο αέρας μέσα στο κιβώτιο</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>ο αέρας μέσα στο κιβώτιο δεν μπόρεσε να υπολογιστεί έως την υψηλότερη συχνότητά του: επιλέξτε χαμηλότερη</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>ο αέρας μέσα στο κιβώτιο δεν μπόρεσε να υπολογιστεί: το πλέγμα του έχει υπερβολικά πεπλατυσμένα στοιχεία</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>ο αέρας μέσα στο κιβώτιο δεν έχει επιλυθεί</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>δεν μπόρεσε να δημιουργηθεί πλέγμα για τον αέρα του κιβωτίου: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>το πλέγμα του αέρα έχει έδρα στοιχείου που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>το πλέγμα του αέρα έχει κόμβο που δεν χρησιμοποιεί κανένα στοιχείο</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>το πλέγμα του αέρα έχει ένα στοιχείο αναποδογυρισμένο</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>το πλέγμα του αέρα έχει στοιχείο με κόμβο που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>το πλέγμα του αέρα έχει στοιχείο χωρίς περιοχή</translation>
+    </message>
+    <message>
         <source>the air&apos;s temperature must be above absolute zero</source>
         <translation>η θερμοκρασία του αέρα πρέπει να είναι πάνω από το απόλυτο μηδέν</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>η θερμοκρασία του αέρα πρέπει να είναι από -50 έως 80 °C</translation>
     </message>
     <message>
         <source>the align&apos;s motion was not decoded</source>
@@ -105802,6 +110144,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the amount must be more than 0 and at most 1, got %1</source>
         <translation>η ποσότητα πρέπει να είναι μεγαλύτερη από 0 και έως 1. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>ο ενισχυτής του %1 πρέπει να είναι από 1 έως 16</translation>
     </message>
     <message>
         <source>the analysis cell must be greater than zero, got %1 mm</source>
@@ -106416,6 +110762,14 @@ let gained = rho * (speeds - j * over);
         <translation>η κάμψη δίπλα στη γωνία δεν έχει υλικό</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>η καμπή ανάμεσα στην πτέρυγα και στο winglet είναι μεγαλύτερη από ολόκληρο το winglet: χρησιμοποιήστε μικρότερη ακτίνα συναρμογής ή μεγαλύτερο ύψος</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>η καμπή ανάμεσα στην πτέρυγα και στο winglet είναι πιο κλειστή από το πάχος της διατομής, με αποτέλεσμα η εσωτερική της πλευρά να τέμνει τον εαυτό της: χρησιμοποιήστε μεγαλύτερη ακτίνα συναρμογής</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>η κάμψη ανάμεσά τους</translation>
     </message>
@@ -106660,12 +111014,20 @@ let gained = rho * (speeds - j * over);
         <translation>το ζεύγος κωνικών γραναζιών: %1</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>η λοξή ακμή, η ουδέτερη γωνία και η διαδρομή μιας επιφάνειας ελέγχου πρέπει να είναι μικρότερες από 90 μοίρες</translation>
+    </message>
+    <message>
         <source>the binder binds no sketch</source>
         <translation>το στοιχείο δέσμευσης δεν δεσμεύει σκίτσο</translation>
     </message>
     <message>
         <source>the binormal must be a direction of some length, got %1</source>
         <translation>Η διπλοκάθετος πρέπει να είναι διεύθυνση με μη μηδενικό μήκος. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Εγκοπή αμείβοντα: η κοπή δεν συναντά το εξάρτημα</translation>
     </message>
     <message>
         <source>the biscuit&apos;s depth (%1 mm) must be less than the blade&apos;s radius (%2 mm)</source>
@@ -106704,6 +111066,46 @@ let gained = rho * (speeds - j * over);
         <translation>η αιχμή του κοπτικού δεν πρέπει να έχει αρνητική τιμή</translation>
     </message>
     <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>οι γωνίες πτερυγίου στρέφουν το πτερύγιο πέρα από τις 90 μοίρες ανάμεσα στους σταθμούς του ή προς ένα άκρο: χρησιμοποιήστε μικρότερες μεταβολές ανάμεσά τους</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>το πτερύγιο είναι πολύ πλατύ για τη διάμετρο της έλικας: χρησιμοποιήστε στενότερες χορδές ή μεγαλύτερη διάμετρο</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>το πτερύγιο στρέφεται ή μεταβάλλεται πολύ απότομα κατά το μήκος του για να μοντελοποιηθεί: χρησιμοποιήστε μακρύτερη μετάβαση ή μικρότερες μεταβολές ανάμεσα στους σταθμούς</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>ο τελευταίος σταθμός του πτερυγίου πρέπει να είναι αεροτομή</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>η ρίζα του πτερυγίου είναι πολύ πλατιά για την πλήμνη: χρησιμοποιήστε μεγαλύτερη πλήμνη ή στενότερη ρίζα</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>δεν ήταν δυνατή η δημιουργία των διατομών του πτερυγίου</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>το στερεό του πτερυγίου δεν αντιστοιχεί στις διατομές του: αλλάξτε τη στρέψη, τις χορδές ή τα προφίλ</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>τα πτερύγια και η πλήμνη δεν σχηματίζουν ένα στερεό: χρησιμοποιήστε μεγαλύτερη πλήμνη ή μικρότερη ρίζα</translation>
+    </message>
+    <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>δεν ήταν δυνατή η ένωση των πτερυγίων με την πλήμνη: χρησιμοποιήστε ξεχωριστά σώματα ή αλλάξτε τη διατομή της ρίζας ή την πλήμνη</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>τα πτερύγια εισχωρούν το ένα στο άλλο: χρησιμοποιήστε λιγότερα ή στενότερα πτερύγια, μεγαλύτερη πλήμνη ή πιο απότομη γωνία</translation>
+    </message>
+    <message>
         <source>the blank drawing template is missing</source>
         <translation>λείπει το κενό πρότυπο σχεδίου</translation>
     </message>
@@ -106714,6 +111116,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
         <translation>το ανάπτυγμα έχει μήκος %1 mm και πλάτος %2 mm: τα τόξα της διαδρομής τυλιγμένα με ουδέτερες ακτίνες %3</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>η στρογγύλευση στην πλήμνη αφορά ένα ενιαίο στερεό: τα ξεχωριστά σώματα δεν έχουν ακμή για στρογγύλευση</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>δεν ήταν δυνατή η στρογγύλευση ανάμεσα στην πλήμνη και τα πτερύγια: χρησιμοποιήστε μικρότερη ακτίνα στρογγύλευσης, μακρύτερη πλήμνη ή πιο στρογγυλή ρίζα</translation>
     </message>
     <message>
         <source>the blend corner type shapes nothing here: no three beveled edges meet at a vertex</source>
@@ -106750,6 +111160,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
         <translation>η μετάβαση συρράπτεται στο %1, που διατηρεί το όνομά του και ενσωματώνει το %2</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>η ακτίνα στρογγύλευσης στην πλήμνη πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
     <message>
         <source>the blend&apos;s %1 bulge must be -0.9 or more, got %2</source>
@@ -106940,6 +111354,10 @@ let gained = rho * (speeds - j * over);
         <translation>τα σώματα δεν αντιστοιχούν στην κατάσταση</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>τα σώματα αποστέλλονται ως ένα αντικείμενο και εκτυπώνονται με διαφορετικές τιμές, ενώ ο τεμαχιστής κρατά μία τιμή για ολόκληρο το αντικείμενο: παραλείφθηκε, οπότε ο τεμαχιστής χρησιμοποιεί την τιμή του έργου ή την προεπιλογή του· στείλτε τα σώματα ως ξεχωριστά αντικείμενα ή δώστε τους τις ίδιες τιμές</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>τα σώματα είναι ήδη τα αποθηκευμένα</translation>
     </message>
@@ -107008,12 +111426,20 @@ let gained = rho * (speeds - j * over);
         <translation>τα σώματα μετακινήθηκαν όπως τα μετακίνησε η ευθυγράμμιση (σταθερός μετασχηματισμός: η γεωμετρία που ευθυγραμμίζει δεν αποκωδικοποιήθηκε)</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>τα σώματα του %1 εκτυπώνονται με διαφορετικές τιμές, ενώ ο τεμαχιστής κρατά μία τιμή για ολόκληρο το αντικείμενο: παραλείφθηκε εκεί, οπότε ο τεμαχιστής χρησιμοποιεί την τιμή του έργου ή την προεπιλογή του· στείλτε τα σώματα ως ξεχωριστά αντικείμενα ή δώστε τους τις ίδιες τιμές</translation>
+    </message>
+    <message>
         <source>the bodies of a pack item: %1</source>
         <translation>τα σώματα του στοιχείου πακέτου: %1</translation>
     </message>
     <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>τα σώματα επικαλύπτονται μόνο εκεί που συνεργάζονται τα σπειρώματά τους: δεν υπάρχει τίποτα προς αποδοχή</translation>
+    </message>
+    <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>τα σώματα εκτυπώνονται με διαφορετικές τιμές, ενώ ο τεμαχιστής κρατά μία τιμή για ολόκληρο το έργο: χρησιμοποιείται η τιμή του πρώτου σώματος ή του τεμαχιστή, όπου το πρώτο σώμα δεν έχει· στείλτε τα σώματα σε ξεχωριστές πλάκες με ένα αρχείο ανά πλάκα ή δώστε τους τις ίδιες τιμές</translation>
     </message>
     <message>
         <source>the bodies sent as one part print with different materials (%1): give them one material, or send them as parts of their own</source>
@@ -107048,12 +111474,24 @@ let gained = rho * (speeds - j * over);
         <translation>τα σώματα περιτυλίσσονται κατά %1 μοίρες γύρω από τον άξονα: μια πλήρης στροφή απαιτεί %2 αντίγραφα. Με %3 αντίγραφα κλείνει, με τον άξονα σε απόσταση %4 mm από την ουδέτερη έδρα</translation>
     </message>
     <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>οι εμφανίσεις των σωμάτων: %1</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>αδυναμία προβολής των ακμών των σωμάτων: %1</translation>
     </message>
     <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>τα ονόματα, οι εμφανίσεις και οι θέσεις των σωμάτων</translation>
+    </message>
+    <message>
         <source>the bodies&apos; occurrence</source>
         <translation>η παρουσία των σωμάτων</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>οι ρυθμίσεις εκτύπωσης των σωμάτων έχουν διαφορετικές τιμές για τις οποίες το MitCad δεν διαθέτει ρύθμιση, και το έργο παίρνει μία από την καθεμία για όλα τα σώματά του: του πρώτου σώματος ή του ίδιου του τεμαχιστή, όπου το πρώτο σώμα δεν έχει· στείλτε τα σώματα σε ξεχωριστές πλάκες με ένα αρχείο ανά πλάκα ή ορίστε τις υπόλοιπες στον τεμαχιστή</translation>
     </message>
     <message>
         <source>the bodies&apos; speeds must be numbers</source>
@@ -107244,6 +111682,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σώμα δεν υπάρχει πλέον</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>το σώμα δεν υπάρχει πλέον στο μοντέλο</translation>
+    </message>
+    <message>
         <source>the body is no longer sheet metal and has no Flat Pattern: %1</source>
         <translation>το σώμα δεν είναι πλέον λαμαρίνα και δεν έχει ανάπτυγμα: %1</translation>
     </message>
@@ -107344,6 +111786,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σώμα που στρογγυλεύει δεν έχει μορφή</translation>
     </message>
     <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>το σώμα που χρησιμοποιεί δεν υπάρχει πλέον στο συνδεδεμένο σχέδιο του %1: η γεωμετρία του ίσως βρίσκεται τώρα σε άλλο σώμα, γι&apos; αυτό επιλέξτε ξανά τη γεωμετρία</translation>
+    </message>
+    <message>
         <source>the body it works on was not found</source>
         <translation>το σώμα στο οποίο εφαρμόζεται δεν βρέθηκε</translation>
     </message>
@@ -107432,6 +111878,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σώμα προς κοπή λείπει από το αρχείο, στο οποίο απέτυχε η αναφορά του. Το αρχείο διατηρεί το αποτέλεσμα από την προσωρινή μνήμη</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>το σώμα με το χείλος του %1 δεν υπάρχει πια</translation>
+    </message>
+    <message>
         <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
         <translation>το σώμα θα περιτυλισσόταν πέρα από μία πλήρη στροφή: μετακινήστε τον άξονα πιο μακριά από την ουδέτερη έδρα</translation>
     </message>
@@ -107496,6 +111946,14 @@ let gained = rho * (speeds - j * over);
         <translation>τρίγωνα του σώματος: %1</translation>
     </message>
     <message>
+        <source>the bolts are left out: %1</source>
+        <translation>οι κοχλίες παραλείπονται: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>οι κοχλίες χρειάζονται μέγεθος: επιλέξτε το ή επιλέξτε οπή που αντιστοιχεί σε μέγεθος κοχλία</translation>
+    </message>
+    <message>
         <source>the boolean operation failed</source>
         <translation>η πράξη Boole απέτυχε</translation>
     </message>
@@ -107518,6 +111976,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the bore cuts the gear apart</source>
         <translation>η οπή χωρίζει το γρανάζι σε κομμάτια</translation>
+    </message>
+    <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>η οπή κόβει την έλικα σε κομμάτια: χρησιμοποιήστε μικρότερη οπή ή μεγαλύτερη πλήμνη</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>η οπή είναι πολύ μεγάλη για την πλήμνη: αφήστε τοίχωμα ανάμεσά τους</translation>
     </message>
     <message>
         <source>the bore is wider than the spline&apos;s minor diameter of %1 mm</source>
@@ -107552,6 +112018,10 @@ let gained = rho * (speeds - j * over);
         <translation>η οπή αφαιρεί ολόκληρο το γρανάζι</translation>
     </message>
     <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>η διάμετρος της οπής πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
         <source>the boss left no body</source>
         <translation>η προεξοχή δεν άφησε σώμα</translation>
     </message>
@@ -107566,6 +112036,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the boss&apos;s root fillet: %1</source>
         <translation>στρογγύλευση ρίζας της έξαρσης: %1</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>το τοίχωμα της προεξοχής (%1 mm) έχει πάχος μεγαλύτερο από το μέγιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>το τοίχωμα της προεξοχής (%1 mm) έχει πάχος μικρότερο από το ελάχιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the bot check could not be solved</source>
@@ -107696,6 +112174,22 @@ let gained = rho * (speeds - j * over);
         <translation>Δεν βρέθηκε το προφίλ σκαριφήματος του ορίου: το σκαρίφημά του δεν περιέχει πλέον αυτό το κλειστό προφίλ, έχει απενεργοποιηθεί ή βρίσκεται μετά τον δείκτη της χρονογραμμής</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>το κιβώτιο δεν έχει μέσα αέρα</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>το κιβώτιο δεν έχει αέρα για επίλυση</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>το κιβώτιο δεν έχει εξωτερικό</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>το κιβώτιο έχει πάρα πολλά στάσιμα κύματα κάτω από την υψηλότερη συχνότητά του: επιλέξτε χαμηλότερη</translation>
+    </message>
+    <message>
         <source>the box is empty</source>
         <translation>το πλαίσιο είναι κενό</translation>
     </message>
@@ -107720,6 +112214,10 @@ let gained = rho * (speeds - j * over);
         <translation>τα δόντια της οδοντωτής σύνδεσης (%1 mm) πρέπει να είναι φαρδύτερα από το διπλάσιο του διακένου</translation>
     </message>
     <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>το κιβώτιο έχει διαρροή πίσω από το %1: το άνοιγμα έχει πλάτος περίπου %2 mm στο στενότερο σημείο του</translation>
+    </message>
+    <message>
         <source>the box must be deeper than its front and back are thick</source>
         <translation>το βάθος του κουτιού πρέπει να υπερβαίνει το συνολικό πάχος της μπροστινής και της πίσω πλευράς</translation>
     </message>
@@ -107730,6 +112228,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>το πλαίσιο ορίων της γεωμετρίας που διατηρεί το αρχείο</translation>
+    </message>
+    <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>το κιβώτιο με τον αέρα και τα τοιχώματά του δεν έχει λύση: ελέγξτε τις τιμές του</translation>
     </message>
     <message>
         <source>the box&apos;s %1 must be greater than zero, got %2</source>
@@ -107762,6 +112264,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box&apos;s turn is no rotation</source>
         <translation>η στροφή του κιβωτίου δεν είναι περιστροφή</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>τα τοιχώματα του κιβωτίου δεν έχουν έδρα προς τον εσωτερικό αέρα</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -108132,6 +112638,10 @@ let gained = rho * (speeds - j * over);
         <translation>η κεντρική γραμμή μιας στρογγυλής έδρας που φαίνεται από το πλάι επιλέγεται από την αρχή ή το τέλος της</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>τα κέντρα συμπίπτουν σε ένα σημείο: επιλέξτε Οριζόντια, Κατακόρυφα ή μια ακμή για τη διεύθυνση</translation>
+    </message>
+    <message>
         <source>the chain branches at (%1, %2, %3): %4</source>
         <translation>η αλυσίδα διακλαδίζεται στο (%1, %2, %3): %4</translation>
     </message>
@@ -108316,6 +112826,14 @@ let gained = rho * (speeds - j * over);
         <translation>ο έλεγχος γεωμετρίας ενός σώματος</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>ο έλεγχος του τοιχώματος για έδρες που τέμνονται μεταξύ τους δεν ολοκληρώθηκε· αναζητήστε τες με τον «Έλεγχο γεωμετρίας»</translation>
+    </message>
+    <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>η χορδή στην άκρη του winglet είναι μηδενική ή υπερβολικά μικρή για μοντελοποίηση</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>το μήκος της χορδής πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %1</translation>
     </message>
@@ -108356,8 +112874,28 @@ let gained = rho * (speeds - j * over);
         <translation>το επιλεγμένο αρχείο δεν έδωσε αποτέλεσμα για αυτό</translation>
     </message>
     <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>το επιλεγμένο αρχείο δεν είναι αναγνώσιμο μοντέλο του MitCad</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>το επιλεγμένο αρχείο δεν είναι αναγνώσιμη πλακέτα κυκλώματος</translation>
+    </message>
+    <message>
         <source>the chosen file is not there</source>
         <translation>το επιλεγμένο αρχείο δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>το επιλεγμένο αρχείο βρίσκεται έξω από το έργο, οπότε δεν θα ακολουθούνταν η σύνδεση· μετακινήστε το πρώτα μέσα στο έργο</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>το επιλεγμένο αρχείο είναι αυτό το μοντέλο: ένα μοντέλο δεν μπορεί να είναι εξάρτημα του εαυτού του</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>το επιλεγμένο αρχείο συνδέεται με αυτό το μοντέλο, οπότε το μοντέλο θα γινόταν εξάρτημα του εαυτού του</translation>
     </message>
     <message>
         <source>the chosen fixed panel is not a panel of %1</source>
@@ -108488,6 +113026,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το διάκενο πρέπει να είναι μη αρνητικό. Δόθηκε %1</translation>
     </message>
     <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>το διάκενο ενός συνδετήρα δεν πρέπει να είναι αρνητικό και το τοίχωμα του χιτωνίου του πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
         <source>the click is a pair of numbers</source>
         <translation>το κλικ είναι ένα ζεύγος αριθμών</translation>
     </message>
@@ -108502,6 +113044,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>το εξάρτημα του κλώνου δεν δημιουργήθηκε</translation>
+    </message>
+    <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>το κλειστό προφίλ δεν είναι διατομή αεροτομής: χρειάζεται στρογγυλή ακμή προσβολής, ακμή εκφυγής που είναι γωνία ή μικρή ευθεία ακμή και δύο επιφάνειες ανάμεσά τους που δεν γυρίζουν προς τα πίσω</translation>
+    </message>
+    <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>οι κλειστοί χώροι του κιβωτίου δεν μπορούν να βρεθούν: %1</translation>
     </message>
     <message>
         <source>the closest smooth curve is %1 off the path, more than the tolerance of %2: raise the tolerance or convert fewer pieces</source>
@@ -108528,16 +113078,12 @@ let gained = rho * (speeds - j * over);
         <translation>ο συντελεστής τριβής δεν πρέπει να είναι αρνητικός</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>το %1 του ελατηρίου πρέπει να είναι γωνία μεγαλύτερη ή ίση με μηδέν</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>το πηνίο μιας διόρθωσης συντονισμού έχει μεγαλύτερη αντίσταση από όση επιτρέπεται συνολικά: επιλέξτε παχύτερο σύρμα πηνίων</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>το %1 της σπείρας πρέπει να είναι μεγαλύτερο από μηδέν. Δόθηκε %2</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>το %1 της σπείρας πρέπει να είναι μικρότερο από πλήρη περιστροφή, διαφορετικά η σπείρα επικαλύπτει τον εαυτό της</translation>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>το σύρμα πηνίων του %1 πρέπει να έχει πάχος από 0.1 έως 5 mm</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
@@ -108764,12 +113310,20 @@ let gained = rho * (speeds - j * over);
         <translation>Το εξάρτημα λείπει</translation>
     </message>
     <message>
+        <source>the component is no Build part</source>
+        <translation>το εξάρτημα δεν είναι τεμάχιο της καρτέλας Κατασκευή</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>το εξάρτημα δεν είναι σύνδεσμος: δεν φέρνει συνδετήρες</translation>
     </message>
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>το εξάρτημα δεν είναι μετάδοση με γρανάζια και δεν έχει τοποθετηθεί σε τέτοια μετάδοση</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>το εξάρτημα δεν είναι συνδεδεμένο μοντέλο· μόνο ένα μοντέλο συνδεδεμένο από αρχείο έχει αρχείο για εντοπισμό</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -108860,6 +113414,10 @@ let gained = rho * (speeds - j * over);
         <translation>τα μέρη ενός SubD βρίσκονται σε λάθος σειρά</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>οι φάκελοι «Αρχή αξόνων» των εξαρτημάτων</translation>
+    </message>
+    <message>
         <source>the composite curve has no pieces</source>
         <translation>η σύνθετη καμπύλη δεν έχει τμήματα</translation>
     </message>
@@ -108870,6 +113428,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the computation was canceled</source>
         <translation>ο υπολογισμός ακυρώθηκε</translation>
+    </message>
+    <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>ο υπολογιστής δεν έχει ελεύθερα νήματα για τον υπολογισμό</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>ο υπολογιστής έχει πολύ λίγη ελεύθερη μνήμη για τον αέρα μέσα στο κιβώτιο</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>ο υπολογιστής έχει πολύ λίγη ελεύθερη μνήμη για αυτή την ανάλυση</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>ο υπολογιστής έχει πολύ λίγη ελεύθερη μνήμη για αυτή την ανάλυση: κλείστε άλλα προγράμματα ή ορίστε μεγαλύτερο Μέγεθος στοιχείου στις Ρυθμίσεις πλέγματος</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>ο υπολογιστής έχει πολύ λίγη ελεύθερη μνήμη για αυτή την ανάλυση: κλείστε άλλα προγράμματα ή ορίστε μεγαλύτερο Μέγεθος ογκοστοιχείου στη Βελτιστοποίηση πλήρωσης</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>ο υπολογιστής έχει πολύ λίγη ελεύθερη μνήμη για αυτή την ανάλυση: κλείστε άλλα προγράμματα ή ορίστε μεγαλύτερο Μέγεθος ογκοστοιχείου στις Ρυθμίσεις τοπολογίας</translation>
     </message>
     <message>
         <source>the condition of %1 cannot be worked out: %2</source>
@@ -108890,6 +113472,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cone fitted to the region has its tip inside the region; fit it in parts</source>
         <translation>η κορυφή του κώνου που προσαρμόστηκε στην περιοχή βρίσκεται μέσα στην περιοχή. Προσαρμόστε τον κατά τμήματα</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>ο κώνος έχει περισσότερες από %1 έδρες</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>ο κώνος του %1 δεν βρίσκεται πια στα σώματά του: επιλέξτε ξανά τις έδρες του στα Δεδομένα μεγαφώνου</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -108968,12 +113558,28 @@ let gained = rho * (speeds - j * over);
         <translation>η κωνική έδρα: %1</translation>
     </message>
     <message>
+        <source>the connection cannot be shown here</source>
+        <translation>η σύνδεση δεν μπορεί να εμφανιστεί εδώ</translation>
+    </message>
+    <message>
         <source>the connection to the broker broke</source>
         <translation>η σύνδεση με τον διαμεσολαβητή διακόπηκε</translation>
     </message>
     <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>η οπή της σύνδεσης δεν έχει πού να στηριχτεί</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>η οπή της σύνδεσης: %1</translation>
+    </message>
+    <message>
         <source>the connection&apos;s thread failed</source>
         <translation>Η δημιουργία του σπειρώματος της σύνδεσης απέτυχε</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>η σύνδεση: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -109180,6 +113786,10 @@ let gained = rho * (speeds - j * over);
         <translation>η συνομιλία που αποθηκεύτηκε με το σχέδιο παραλείπεται: %1</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>αδυναμία απόκρυψης των μετατραπέντων σωμάτων πλέγματος: %1</translation>
+    </message>
+    <message>
         <source>the converted sheet has no shape</source>
         <translation>Το μετατραπέν έλασμα δεν έχει σχήμα</translation>
     </message>
@@ -109214,6 +113824,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the coordinates written as expressions would over-constrain the sketch: they take no freedom away, the others already fix all they constrain</source>
         <translation>οι συντεταγμένες που γράφτηκαν ως εκφράσεις θα περιόριζαν υπερβολικά το σκαρίφημα. Δεν αφαιρούν βαθμούς ελευθερίας, επειδή τα στοιχεία τους δεσμεύονται ήδη από τους άλλους περιορισμούς</translation>
+    </message>
+    <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>η κοπή προσαρμογής δεν ορίζει πού βρίσκονται τα μέλη της</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>η κοπή προσαρμογής αφήνει διάκενο ανάμεσά τους, ενώ για τη συγκόλληση πρέπει να εφάπτονται</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>η κοπή προσαρμογής δεν αφήνει τίποτα από το μέλος</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>το διάκενο της κοπής προσαρμογής πρέπει να είναι μηδέν ή περισσότερο</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>το άκρο με κοπή προσαρμογής δεν μπορεί να αναπτυχθεί</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -109356,6 +113986,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το αντίγραφο αφαίρεσε το σώμα του</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>η οπή πυρήνα του %1 δεν έχει το μέγεθος που χρειάζεται το σπείρωμα του %2</translation>
+    </message>
+    <message>
         <source>the corner</source>
         <translation>η γωνία</translation>
     </message>
@@ -109406,6 +114040,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>Η ακτίνα γωνίας %1 mm πρέπει να είναι μικρότερη από το μισό μήκος της μικρότερης πλευράς (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>η ακτίνα γωνιών των ανοιγμάτων ελάφρυνσης πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
     <message>
         <source>the corner relief</source>
@@ -109600,6 +114238,18 @@ let gained = rho * (speeds - j * over);
         <translation>Απαιτούνται τουλάχιστον δύο τεμνόμενες καμπύλες</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>το κροσόβερ δεν έχει ομάδα μεγαφώνων: προσθέστε πρώτα μία με τα φίλτρα της</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>το κροσόβερ δεν έχει μεγάφωνο με απόκριση</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>το κροσόβερ δεν έχει τιμή φίλτρου προς προσαρμογή: προσθέστε ένα φίλτρο ή επιτρέψτε την αλλαγή ενός που διατηρείται σταθερό</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>η κυρτότητα (%1) παραλείπεται. Η πλήρωση περνά μόνο από τον βρόχο και τα σημεία του (σε συνεπίπεδο βρόχο η πλήρωση γίνεται ούτως ή άλλως στο επίπεδό του)</translation>
     </message>
@@ -109720,6 +114370,10 @@ let gained = rho * (speeds - j * over);
         <translation>η καμπύλη δεν υπάρχει</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>η καμπύλη δεν έχει τιμή για κάθε συχνότητά της</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>Η καμπύλη δεν είναι επίπεδη (το %1 απέχει %2 mm από το επίπεδο που διέρχεται από τα %3 και %4). Η Νεύρωση ή η Νεύρωση από καμπύλη αναπτύσσεται στο επίπεδο της καμπύλης της</translation>
     </message>
@@ -109742,6 +114396,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>η καμπύλη έχει μια γωνία την οποία αυτή η μετατόπιση θα έπρεπε να παρακάμψει. Μετατοπίστε αντί γι&apos; αυτό την καμπύλη από την οποία δημιουργήθηκε</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>η καμπύλη έχει τιμή που δεν είναι αριθμός</translation>
     </message>
     <message>
         <source>the curve has more than %1 points</source>
@@ -109980,6 +114638,10 @@ let gained = rho * (speeds - j * over);
         <translation>η καμπύλη θα τελείωνε εκεί όπου αρχίζει</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>οι συχνότητες της καμπύλης δεν ανεβαίνουν από τιμή μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
         <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
         <translation>η καμπύλη έδρα που είχε επιπεδοποιηθεί με το Ξεδίπλωμα δεν είναι πλέον επίπεδη, οπότε δεν υπάρχει έδρα προς επαναδίπλωση</translation>
     </message>
@@ -110204,6 +114866,10 @@ let gained = rho * (speeds - j * over);
         <translation>η κοπή διατηρεί τα τοιχώματα του εργαλείου, τα οποία δεν είναι κάθετα στο υλικό. Το φύλλο δεν μπορεί να αναπτυχθεί. Επιλέξτε «Τοιχώματα κοπής κάθετα στη λαμαρίνα» για να διατηρηθεί ως λαμαρίνα</translation>
     </message>
     <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>η κοπή δεν αφήνει τίποτα από το μέλος</translation>
+    </message>
+    <message>
         <source>the cut of %1 is not made: </source>
         <translation>Η κοπή του %1 δεν έγινε: </translation>
     </message>
@@ -110358,6 +115024,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cylindrical face has no size</source>
         <translation>Η κυλινδρική έδρα δεν έχει μέγεθος</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>το υλικό απόσβεσης %1 δεν ανήκει στα σώματα της μελέτης</translation>
     </message>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
@@ -110568,6 +115238,10 @@ let gained = rho * (speeds - j * over);
         <translation>η εγγραφή παράγωγης γεωμετρίας δεν αποκωδικοποιήθηκε</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>αδυναμία απόκρυψης των παράγωγων σωμάτων: %1</translation>
+    </message>
+    <message>
         <source>the design</source>
         <translation>το σχέδιο</translation>
     </message>
@@ -110614,6 +115288,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design has no %1 %2</source>
         <translation>το σχέδιο δεν έχει %1 %2</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>το μοντέλο δεν έχει πλέον το %1</translation>
     </message>
     <message>
         <source>the design has no Center of Mass marker</source>
@@ -110728,6 +115406,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σχέδιο δεν έχει αποθηκευτεί ακόμη, οπότε η προβολή δεν μπορεί να συνδεθεί με τη συναρμολόγησή του</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>το μοντέλο δεν έχει αποθηκευτεί ακόμη, οπότε οι συνδέσεις του δεν έχουν φάκελο αφετηρίας· αποθηκεύστε πρώτα το μοντέλο</translation>
+    </message>
+    <message>
         <source>the design is not saved yet, so the link is not followed; save the design, then Update Link</source>
         <translation>το σχέδιο δεν έχει αποθηκευτεί ακόμη και ο σύνδεσμος δεν ακολουθείται. Αποθηκεύστε το σχέδιο και επιλέξτε Ενημέρωση συνδέσμου</translation>
     </message>
@@ -110744,6 +115426,10 @@ let gained = rho * (speeds - j * over);
         <translation>το ίδιο το μοντέλο μένει ακίνητο. Κινήστε τις παρουσίες ή τα σώματά του</translation>
     </message>
     <message>
+        <source>the design kept before that taken</source>
+        <translation>χρησιμοποιήθηκε το μοντέλο που είχε διατηρηθεί πριν από αυτό το βήμα</translation>
+    </message>
+    <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
         <translation>Το σχέδιο συνδέεται με άλλα αρχεία. Τα σχέδια βιβλιοθήκης περιέχουν τα τεμάχιά τους. Εισαγάγετέ τα ως αντίγραφα</translation>
     </message>
@@ -110756,8 +115442,24 @@ let gained = rho * (speeds - j * over);
         <translation>το σχέδιο χρειάζεται το κείμενό του ή το sha256 του</translation>
     </message>
     <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>το μοντέλο δεν έχει πλέον το εξάρτημα βιβλιοθήκης από το οποίο δημιουργήθηκε το %1: δώστε του ένα με το τεμάχιο που πρέπει να είναι</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>το μοντέλο έχει τώρα %1 από το %2</translation>
+    </message>
+    <message>
         <source>the design of %1 cannot be read</source>
         <translation>δεν ήταν δυνατή η ανάγνωση του σχεδίου του %1</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>δεν ήταν δυνατή η λήψη του μοντέλου από το επιλεγμένο αρχείο</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>το μοντέλο δεν τοποθετεί στερεό %1</translation>
     </message>
     <message>
         <source>the design policy has no setting `%1`</source>
@@ -110818,6 +115520,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
         <translation>Αυτή η έκδοση δεν αναγνωρίζει τη μορφή εμφάνισης μήκους του σχεδίου. Τα μήκη εμφανίζονται ως δεκαδικοί αριθμοί</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>τα δεδομένα μεγαφώνου του μοντέλου είναι κατεστραμμένα</translation>
     </message>
     <message>
         <source>the design&apos;s flow data are damaged</source>
@@ -110946,6 +115652,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the deviation: %1</source>
         <translation>η απόκλιση: %1</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>η διάμετρος και το βάθος των πείρων μιας σύνδεσης πρέπει να είναι μεγαλύτερα από μηδέν</translation>
     </message>
     <message>
         <source>the diameter is a length above 0</source>
@@ -111172,6 +115882,10 @@ let gained = rho * (speeds - j * over);
         <translation>η απόσταση μεταξύ καμπυλών που δεν είναι ευθείες, κύκλοι ή τόξα</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>η απόσταση μεταξύ των εδρών πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
         <source>the distance between the ribs must be greater than zero</source>
         <translation>η απόσταση ανάμεσα στις νευρώσεις πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
@@ -111190,6 +115904,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the distance of surrounding bodies is 0 mm or more</source>
         <translation>Η απόσταση των γειτονικών σωμάτων είναι τουλάχιστον 0 mm</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>η απόσταση της κατευθυντικότητας πρέπει να είναι θετική και το πολύ 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>η απόσταση της στάθμης πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>η απόσταση της στάθμης πρέπει να είναι θετική και το πολύ 1000 m</translation>
     </message>
     <message>
         <source>the distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -111544,12 +116270,32 @@ let gained = rho * (speeds - j * over);
         <translation>η εξαρτημένη διάσταση (%1) δεν μετρά τίποτα, οπότε οι διαστάσεις που τη χρησιμοποιούν δεν έχουν τιμή</translation>
     </message>
     <message>
+        <source>the driver data must be an object</source>
+        <translation>τα δεδομένα μεγαφώνου πρέπει να είναι αντικείμενο</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>τα δεδομένα μεγαφώνου του %1 είναι εκείνα του μοντέλου από το οποίο προέρχεται. Αλλάζουν μόνο εκεί</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>τα δεδομένα μεγαφώνου δεν διατηρήθηκαν</translation>
+    </message>
+    <message>
         <source>the driver does not lie between the lantern gear&apos;s discs along their axes: its teeth run into a disc</source>
         <translation>το κινητήριο γρανάζι δεν βρίσκεται μεταξύ των δίσκων του γραναζιού με πείρους κατά μήκος των αξόνων τους. Τα δόντια του εισχωρούν σε έναν δίσκο</translation>
     </message>
     <message>
         <source>the driver must be no wider than the lantern gear&apos;s pins are long between its discs (%1 mm), got %2 mm</source>
         <translation>το κινητήριο γρανάζι δεν πρέπει να είναι πλατύτερο από το μήκος των πείρων του άλλου γραναζιού μεταξύ των δίσκων του (%1 mm). Δόθηκαν %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>το %1 του μεγαφώνου λείπει και δεν προκύπτει από τις άλλες τιμές του</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>το %1 του μεγαφώνου πρέπει να είναι μεγαλύτερο από το μηδέν</translation>
     </message>
     <message>
         <source>the driver&apos;s teeth are made for a lantern gear of %1 pins, the lantern gear has %2</source>
@@ -111574,6 +116320,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the driver&apos;s tips reach into the lantern gear&apos;s bore: the bore must be less than %1 mm across, got %2 mm</source>
         <translation>οι κεφαλές των δοντιών του κινητήριου γραναζιού φτάνουν στην οπή του γραναζιού με πείρους. Η διάμετρός της πρέπει να είναι μικρότερη από %1 mm. Δόθηκαν %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>οι τιμές του μεγαφώνου πρέπει να είναι αντικείμενο</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>τα μεγάφωνα δεν έχουν απόκριση στο εύρος του στόχου</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -111732,6 +116486,10 @@ let gained = rho * (speeds - j * over);
         <translation>η ακμή είναι ακμή πάχους σε %1 γωνίες πάνελ</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>η ακμή που χρησιμοποιεί δεν βρέθηκε όταν διαβάστηκε ξανά το συνδεδεμένο σχέδιο του %1: επιλέξτε ξανά την ακμή</translation>
+    </message>
+    <message>
         <source>the edge its names fit, which another input of the item with another stored curve found too, lies %1 mm off its stored curve</source>
         <translation>η ακμή της οποίας τα ονόματα ταιριάζουν, και την οποία εντόπισε επίσης άλλη είσοδος του στοιχείου με άλλη αποθηκευμένη καμπύλη, απέχει %1 mm από την αποθηκευμένη καμπύλη της</translation>
     </message>
@@ -111850,6 +116608,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the edge to extend up to is no longer there</source>
         <translation>η ακμή που ορίζει το όριο προέκτασης δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>το ξάκρισμα άλλαξε</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>το ξάκρισμα πρέπει να είναι από 0 έως 500 mm</translation>
     </message>
     <message>
         <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
@@ -112012,6 +116778,14 @@ let gained = rho * (speeds - j * over);
         <translation>το πάχος του τερματικού καλύμματος πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>το άκρο δεν φτάνει στο %1: μακρύνετε το μέλος</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>το άκρο δεν φτάνει σε ολόκληρο το άλλο μέλος: μακρύνετε το μέλος</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>το άκρο δεν βρέθηκε</translation>
     </message>
@@ -112034,6 +116808,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>το περιθώριο άκρου δεν πρέπει να είναι αρνητικό. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>το άκρο του %1 δεν είναι κάθετο: το %2 χρειάζεται κάθετο άκρο</translation>
     </message>
     <message>
         <source>the end of a center line is picked by its line alone</source>
@@ -112084,6 +116862,10 @@ let gained = rho * (speeds - j * over);
         <translation>το τέλος των καμπυλών της νεύρωσης έχει εκεί την ίδια κατεύθυνση με τη νεύρωση και δεν μπορεί να προεκταθεί. Μένει όπου σχεδιάστηκε</translation>
     </message>
     <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>το τελικό προφίλ ενός ακροπτερυγίου σχεδιάζεται σε σκίτσο του εξαρτήματος της ίδιας της πτέρυγας</translation>
+    </message>
+    <message>
         <source>the end profile&apos;s areas do not match the start&apos;s</source>
         <translation>Τα εμβαδά του τελικού προφίλ δεν αντιστοιχούν σε εκείνα του αρχικού</translation>
     </message>
@@ -112094,6 +116876,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end the item was attached to no longer exists; the node stays where it was</source>
         <translation>το άκρο στο οποίο ήταν προσαρτημένο το στοιχείο δεν υπάρχει πλέον. Ο κόμβος παραμένει στη θέση του</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>τα ακραία τοιχώματα ενός κοίλου κελύφους έχουν μεγαλύτερο πάχος από τα πάνελ όπου βρίσκεται: χρησιμοποιήστε λεπτότερα τοιχώματα</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>τα ακραία τοιχώματα ενός κοίλου κελύφους πρέπει να έχουν πάχος μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the end&apos;s plane has no normal</source>
@@ -112404,6 +117194,10 @@ let gained = rho * (speeds - j * over);
         <translation>η έδρα δεν μπορεί να αναπτυχθεί. Έχει καμπυλότητα %1 σε δύο διευθύνσεις%2, οπότε θα απαιτούσε τάνυση του υλικού και δεν δημιουργείται σχέδιο κοπής. Διαμορφώστε το τεμάχιο με άλλη μέθοδο (πρεσάρισμα, περιστροφική διαμόρφωση ή αγγλικό τροχό) ή σχεδιάστε το ως χωριστά αναπτυκτά τμήματα με επίπεδες, κυλινδρικές ή κωνικές έδρες</translation>
     </message>
     <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>η έδρα δεν μπορεί να πάρει αυτή την ακτίνα: οι γύρω έδρες δεν της επιτρέπουν να μεγαλώσει ή να μικρύνει τόσο</translation>
+    </message>
+    <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
         <translation>η έδρα προέρχεται από κείμενο ή από ακμή έδρας και δεν προέρχεται από καμπύλη σκίτσου</translation>
     </message>
@@ -112504,6 +117298,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η έδρα δεν έχει ευθύγραμμη ακμή πάνω ή κοντά σε ελεύθερη ευθύγραμμη ακμή του ελάσματος, όπου θα την ένωνε η εντολή «Κάμψη ακμών»</translation>
     </message>
     <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>η έδρα δεν έχει δύο ευθύγραμμες ακμές για μέτρηση από αυτές</translation>
+    </message>
+    <message>
         <source>the face has too many parts</source>
         <translation>Η έδρα έχει υπερβολικά πολλά τμήματα</translation>
     </message>
@@ -112554,6 +117352,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face is not cylindrical: a knurl goes on the round side of a shaft</source>
         <translation>η έδρα δεν είναι κυλινδρική: η ράβδωση εφαρμόζεται στη στρογγυλή πλευρά ενός άξονα</translation>
+    </message>
+    <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>η έδρα δεν είναι κυλινδρική: επιλέξτε το τοίχωμα μιας στρογγυλής οπής ή προεξοχής</translation>
     </message>
     <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
@@ -112610,6 +117412,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face it stands on is</source>
         <translation>η έδρα στην οποία στηρίζεται είναι</translation>
+    </message>
+    <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>η έδρα που χρησιμοποιεί δεν βρέθηκε όταν διαβάστηκε ξανά το συνδεδεμένο σχέδιο του %1: επιλέξτε ξανά την έδρα</translation>
     </message>
     <message>
         <source>the face it wraps onto was not found on the stored bodies</source>
@@ -112744,10 +117550,6 @@ let gained = rho * (speeds - j * over);
         <translation>Η έδρα προς κοπή πρέπει να είναι επίπεδη</translation>
     </message>
     <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>η έδρα δημιουργήθηκε από το %1 (%2), χωρίς να προκύπτει από διάσταση</translation>
-    </message>
-    <message>
         <source>the face width must be greater than zero</source>
         <translation>το πλάτος της έδρας πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
@@ -112785,7 +117587,7 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the face&apos;s curve is in none of the feature&apos;s sketches</source>
-        <translation>Η καμπύλη της έδρας δεν βρίσκεται σε κανένα σκαρίφημα του χαρακτηριστικού</translation>
+        <translation>η καμπύλη της έδρας δεν βρίσκεται σε κανένα σκίτσο της λειτουργίας</translation>
     </message>
     <message>
         <source>the face&apos;s curve is in several sketches</source>
@@ -112946,6 +117748,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
         <translation>οι έδρες δεν μπορούν να μετακινηθούν: το σώμα που ξαναχτίζεται γύρω τους δεν κλείνει (η μετατόπιση του πυρήνα γεωμετρίας αφήνει κενά μεταξύ των εδρών του σώματος)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>οι έδρες δεν μπορούν να πάρουν αυτή την απόσταση: οι γύρω έδρες δεν επιτρέπουν στη δεύτερη να μετακινηθεί εκεί</translation>
     </message>
     <message>
         <source>the faces close on themselves and are opened at a seam to lie flat: the corner gap there must be above 0</source>
@@ -113476,12 +118282,20 @@ let gained = rho * (speeds - j * over);
         <translation>το αρχείο δεν έχει περιέκτη %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>το αρχείο δεν έχει καμπύλη: χρειάζεται μια γραμμή για καθεμία από δύο ή περισσότερες συχνότητες</translation>
+    </message>
+    <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>το αρχείο δεν έχει στυλ διάστασης «Standard»: προστέθηκε</translation>
     </message>
     <message>
         <source>the file has no drawing %1</source>
         <translation>το αρχείο δεν έχει σχέδιο %1</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>το αρχείο δεν έχει τιμές μεγαφώνου</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -113808,6 +118622,10 @@ let gained = rho * (speeds - j * over);
         <translation>το αρχείο δεν ονομάζει συμπίεση με την οποία μπορεί να διαβαστεί</translation>
     </message>
     <message>
+        <source>the file needs a name</source>
+        <translation>το αρχείο χρειάζεται όνομα</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>το αρχείο επαναφέρει %1 παρουσίες εκεί όπου ήταν πριν από την καταγεγραμμένη θέση πριν από το στοιχείο: μια καταγεγραμμένη θέση του στοιχείου τις τοποθετεί εκεί</translation>
     </message>
@@ -113942,6 +118760,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file&apos;s history</source>
         <translation>το ιστορικό του αρχείου</translation>
+    </message>
+    <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>το ιστορικό του αρχείου δεν δείχνει αλλαγή από αυτό πέρα από τη γεωμετρική ανοχή (%1 mm), κάτι που ο ορισμός του δεν αναπαράγει</translation>
     </message>
     <message>
         <source>the file&apos;s length unit is not one MitCad knows: millimeters assumed</source>
@@ -114136,6 +118958,10 @@ let gained = rho * (speeds - j * over);
         <translation>Οι εγκοπές των προεξοχών χωρίζουν την πλάκα %1 σε τεμάχια. Στενέψτε τις προεξοχές ή φαρδύνετε την πλάκα</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>τα πρώτα %1 από τα %2 του σώματος: περιορίστε τα με %3, δώστε geometry: true για να δείτε πού βρίσκεται το καθένα ή συνεχίστε με offset και limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>η πρώτη και η τελευταία επιλογή δεν είναι παράλληλες: επιλέξτε τη διεύθυνση της αλυσίδας</translation>
     </message>
@@ -114230,6 +119056,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first version could not be recorded</source>
         <translation>δεν ήταν δυνατή η καταγραφή της πρώτης έκδοσης</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>το διάκενο εφαρμογής του πήχη ακμής δεν πρέπει να είναι αρνητικό</translation>
     </message>
     <message>
         <source>the fit of the path failed: %1</source>
@@ -114616,6 +119446,10 @@ let gained = rho * (speeds - j * over);
         <translation>η ροή χρειάζεται κατεύθυνση</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>η αντίσταση ροής ενός υλικού απόσβεσης πρέπει να είναι θετική και το πολύ 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the flow&apos;s speed must be positive</source>
         <translation>η ταχύτητα της ροής πρέπει να είναι θετική</translation>
     </message>
@@ -114652,6 +119486,10 @@ let gained = rho * (speeds - j * over);
         <translation>ο φάκελος της έκδοσης δεν είναι κενός</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>ο φάκελος για τα τεμάχια της πτέρυγας δεν υπάρχει: επιλέξτε έναν</translation>
+    </message>
+    <message>
         <source>the folder holds another MitCad Cloud project</source>
         <translation>ο φάκελος περιέχει άλλο έργο MitCad Cloud</translation>
     </message>
@@ -114666,6 +119504,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder to move is not a MitCad project</source>
         <translation>ο φάκελος προς μεταφορά δεν είναι έργο MitCad</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>το όνομα του φακέλου δεν διαβάζεται ως κείμενο</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>τα εικονίδια ματιού των φακέλων</translation>
     </message>
     <message>
         <source>the folding of %1: %2</source>
@@ -114848,6 +119694,10 @@ let gained = rho * (speeds - j * over);
         <translation>ο σκελετός δεν έχει χαρακτηριστικά για ομαδοποίηση</translation>
     </message>
     <message>
+        <source>the frame has no members</source>
+        <translation>ο σκελετός δεν έχει δομικά μέλη</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>το πλαίσιο δεν έχει κάθετο διάνυσμα</translation>
     </message>
@@ -114886,6 +119736,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frame plane %1</source>
         <translation>το επίπεδο πλαισίου %1</translation>
+    </message>
+    <message>
+        <source>the frame plate has no plate</source>
+        <translation>η πλάκα σκελετού δεν περιέχει πλάκα</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>η πλάκα σκελετού δεν υπάρχει πλέον</translation>
     </message>
     <message>
         <source>the frame rate (fps) must be a positive number of frames per second, not %1</source>
@@ -114944,12 +119802,32 @@ let gained = rho * (speeds - j * over);
         <translation>οι επιλεγμένες ελεύθερες ακμές του %1 δεν είναι ένα σημείο σε ένα άνοιγμα</translation>
     </message>
     <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>οι συχνότητες στα μετρημένα δεδομένα (%1) πρέπει να είναι μεγαλύτερες από το μηδέν και να αυξάνονται από κάθε σημείο στο επόμενο</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>η συχνότητα από την οποία χρησιμοποιούνται τα μετρημένα δεδομένα (%1) πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>η συχνότητα είναι χαμηλότερη από την προηγούμενη</translation>
+    </message>
+    <message>
         <source>the frequency is outside the range of %1</source>
         <translation>η συχνότητα είναι έξω από το εύρος του %1</translation>
     </message>
     <message>
+        <source>the frequency must be above zero</source>
+        <translation>η συχνότητα πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
         <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
         <translation>το εύρος συχνοτήτων χρειάζεται ελάχιστη συχνότητα πάνω από 0 και κάτω από τη μέγιστη</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>η συχνότητα συντονισμού πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -115122,6 +120000,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the geometry kernel did not return for %1 s on %2</source>
         <translation>Ο πυρήνας γεωμετρίας δεν επέστρεψε αποτέλεσμα για %1 s στο %2</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>Ο πυρήνας γεωμετρίας δεν επέστρεψε αποτέλεσμα για %1 s στα τελευταία βήματα της εισαγωγής. Το μοντέλο εισάγεται χωρίς αυτά: ενδέχεται να λείπουν ονόματα, εμφανίσεις, ρυθμίσεις ορατότητας και φάκελοι των σωμάτων και των σκίτσων του, καθώς και θέσεις μέσα σε άλλα έγγραφα</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>Ο πυρήνας γεωμετρίας δεν επέστρεψε αποτέλεσμα για %1 s στην περιστροφή του μοντέλου με τον Z προς τα πάνω. Το μοντέλο εισάγεται με τον αρχικό προσανατολισμό</translation>
     </message>
     <message>
         <source>the geometry kernel does not measure shapes</source>
@@ -115312,6 +120198,10 @@ let gained = rho * (speeds - j * over);
         <translation>οι ομάδες δεν έχουν ενότητες</translation>
     </message>
     <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>η μεγέθυνση της μετάβασης στην πλήμνη πρέπει να είναι από 1 έως 3 φορές η διατομή</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>η καμπύλη οδηγού συμμετέχει στο μοτίβο</translation>
     </message>
@@ -115350,6 +120240,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the guided point must not be the end of an arc: pick its center or a free point</source>
         <translation>Το καθοδηγούμενο σημείο δεν πρέπει να είναι άκρο τόξου. Επιλέξτε το κέντρο του ή ελεύθερο σημείο</translation>
+    </message>
+    <message>
+        <source>the gusset has no area</source>
+        <translation>το κομβοέλασμα δεν έχει εμβαδόν</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>το κομβοέλασμα είναι μακρύτερο από το μέλος του: το Σκέλος %1 είναι %2 mm και το μέλος έχει %3 mm από τη γωνία και μετά</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>το κομβοέλασμα βρίσκεται δίπλα στα μέλη: μικρύνετε τη μετατόπισή του</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>τα σκέλη του κομβοελάσματος πρέπει να έχουν μήκος μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>η άκρη του κομβοελάσματος δεν αφήνει τίποτα από τη μεγάλη ακμή του</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>η άκρη του κομβοελάσματος πρέπει να είναι μεγαλύτερη από μηδέν</translation>
     </message>
     <message>
         <source>the gzip header at %1 is cut</source>
@@ -115480,14 +120394,6 @@ let gained = rho * (speeds - j * over);
         <translation>Η ελικοειδής καμπύλη απαιτεί ακτίνα ή κυλινδρική ή κωνική έδρα από την οποία να ληφθεί η ακτίνα</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>το %1 της ελικοειδούς καμπύλης πρέπει να είναι πεπερασμένος αριθμός, αλλά δόθηκε %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>το %1 της ελικοειδούς καμπύλης πρέπει να είναι μεγαλύτερο από μηδέν, αλλά δόθηκε %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>ο άξονας της ελικοειδούς καμπύλης δεν έχει διεύθυνση</translation>
     </message>
@@ -115500,16 +120406,12 @@ let gained = rho * (speeds - j * over);
         <translation>η έλικα δεν έχει άξονα</translation>
     </message>
     <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>η έλικα είναι πολύ μακριά για αυτό το προφίλ: χρησιμοποιήστε λιγότερες στροφές</translation>
+    </message>
+    <message>
         <source>the helix path has no length</source>
         <translation>Η ελικοειδής διαδρομή δεν έχει μήκος</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>το %1 της έλικας πρέπει να είναι γωνία μεγαλύτερη ή ίση με μηδέν, αλλά δόθηκε %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>το %1 της έλικας πρέπει να είναι μεγαλύτερο από μηδέν. Δόθηκε %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -115518,6 +120420,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the helix&apos;s axis has no length</source>
         <translation>ο άξονας της έλικας έχει μηδενικό μήκος</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>το επίπεδο άκρο της έλικας πρέπει να είναι γωνία μηδέν ή μεγαλύτερη, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>η τελική μετάβαση της έλικας πρέπει να είναι γωνία μηδέν ή μεγαλύτερη, αλλά δόθηκε %1</translation>
     </message>
     <message>
         <source>the helix&apos;s gap between turns must not be negative</source>
@@ -115548,6 +120458,14 @@ let gained = rho * (speeds - j * over);
         <translation>η ανύψωση της έλικας ανά στροφή</translation>
     </message>
     <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>η επίπεδη αρχή της έλικας πρέπει να είναι γωνία μηδέν ή μεγαλύτερη, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>η αρχική μετάβαση της έλικας πρέπει να είναι γωνία μηδέν ή μεγαλύτερη, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns</source>
         <translation>οι στροφές της έλικας</translation>
     </message>
@@ -115564,8 +120482,28 @@ let gained = rho * (speeds - j * over);
         <translation>ο άξονας x της έλικας είναι παράλληλος προς τον άξονά της</translation>
     </message>
     <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>η υψηλότερη συχνότητα του εσωτερικού αέρα πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>το διάκενο άρθρωσης μιας επιφάνειας ελέγχου πρέπει να είναι μεγαλύτερο από μηδέν και το διάκενο άκρου της δεν πρέπει να είναι αρνητικό</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>ο μεντεσές έχει %1 σχισμές, περισσότερες από τις %2 που κόβει ένας Εύκαμπτος μεντεσές: χρησιμοποιήστε μακρύτερες σχισμές, μεγαλύτερο βήμα σειρών ή μικρότερη περιοχή</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>η γραμμή άρθρωσης μιας επιφάνειας ελέγχου βρίσκεται στη χορδή, ανάμεσα στην ακμή προσβολής και στην ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>το πλήθος μεντεσέδων του %1 πρέπει να είναι ακέραιος αριθμός από 1 έως %2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>οι μεντεσέδες μιας επιφάνειας ελέγχου δεν χωρούν ο ένας δίπλα στον άλλο: χρησιμοποιήστε λιγότερους ή στενότερους</translation>
     </message>
     <message>
         <source>the history holds no feature that makes a body</source>
@@ -115644,12 +120582,12 @@ let gained = rho * (speeds - j * over);
         <translation>η οπή δεν έχει άξονα</translation>
     </message>
     <message>
-        <source>the hole has no position</source>
-        <translation>η οπή δεν έχει θέση</translation>
+        <source>the hole has no outline</source>
+        <translation>η οπή δεν έχει περίγραμμα</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>η οπή πρέπει να τροποποιηθεί χειροκίνητα (%1)</translation>
+        <source>the hole has no position</source>
+        <translation>η οπή δεν έχει θέση</translation>
     </message>
     <message>
         <source>the hole in a bend</source>
@@ -115670,10 +120608,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>η οπή είναι επιλεγμένη γεωμετρία ή σύστημα αναφοράς στερέωσης που ορίζεται με το `frame`: δώστε ένα από τα δύο</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>η οπή δεν συναντά εκεί κανένα τοίχωμα του %1: επιλέξτε Διαμπερώς στο προφίλ ή μια απόσταση</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -115800,6 +120734,10 @@ let gained = rho * (speeds - j * over);
         <translation>οι οπές δεν μπορούν να καταγραφούν: %1</translation>
     </message>
     <message>
+        <source>the holes need a diameter</source>
+        <translation>οι οπές χρειάζονται διάμετρο</translation>
+    </message>
+    <message>
         <source>the holes of %1: %2</source>
         <translation>οι οπές του %1: %2</translation>
     </message>
@@ -115816,12 +120754,24 @@ let gained = rho * (speeds - j * over);
         <translation>Οι οπές των %1 τεμαχίων επικαλύπτονται. Καθεμία καταλαμβάνει %2 mm κατά μήκος της έδρας μαζί με το διάκενο, ενώ τα κέντρα τους απέχουν %3 mm</translation>
     </message>
     <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>οι οπές εισχωρούν η μία στην άλλη: χρησιμοποιήστε λιγότερες ή μικρότερες</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>η διάμετρος των οπών πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>η οριζόντια απόσταση καλύπτεται εν μέρει από τους άλλους περιορισμούς. Εξακολουθεί να αφαιρεί %1 βαθμούς ελευθερίας</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes one degree of freedom</source>
         <translation>η οριζόντια απόσταση καλύπτεται εν μέρει από τους άλλους περιορισμούς. Εξακολουθεί να αφαιρεί έναν βαθμό ελευθερίας</translation>
+    </message>
+    <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Φωλιά: η κοπή δεν συναντά το εξάρτημα</translation>
     </message>
     <message>
         <source>the housing was made in no component of its own</source>
@@ -115840,8 +120790,32 @@ let gained = rho * (speeds - j * over);
         <translation>η πλήμνη καλύπτει τις οπές εξόδου. Η διάμετρός της πρέπει να είναι μικρότερη από %1 mm</translation>
     </message>
     <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>η πλήμνη κόβει το πτερύγιο σε κομμάτια: χρησιμοποιήστε μεγαλύτερη πλήμνη ή μικρότερη ρίζα</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>η πλήμνη είναι πολύ κοντή για τη ρίζα του πτερυγίου: χρησιμοποιήστε μακρύτερη πλήμνη, μικρότερη ρίζα ή μικρότερη γωνία εκεί</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>η πλήμνη είναι πολύ κοντή για τη στρογγύλευση στις ρίζες των πτερυγίων: χρησιμοποιήστε μικρότερη ακτίνα στρογγύλευσης, μακρύτερη πλήμνη ή μικρότερη ρίζα</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>η πλήμνη πρέπει να είναι μικρότερη από τη διάμετρο της έλικας</translation>
+    </message>
+    <message>
         <source>the hub must be wider than the bore</source>
         <translation>Η πλήμνη πρέπει να είναι πλατύτερη από την οπή</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>η διάμετρος της πλήμνης πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>το μήκος της πλήμνης πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -115956,6 +120930,10 @@ let gained = rho * (speeds - j * over);
         <translation>η κρούση είναι ταχύτερη από 1000 m/s</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>η εισαγωγή πριν από το πρώτο της στοιχείο· εκτελείται ξανά με το χρονικό όριο εξαντλημένο, και κάθε στοιχείο μοντελοποίησης διατηρεί τη θέση του χωρίς αποτέλεσμα</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>η εισαγωγή πριν από το πρώτο της στοιχείο· εκτελείται ξανά με το χρονικό όριο εξαντλημένο, και κάθε στοιχείο μοντελοποίησης παίρνει τα σώματα του αρχείου</translation>
     </message>
@@ -116040,12 +121018,20 @@ let gained = rho * (speeds - j * over);
         <translation>η εισαγωγή θα έδινε στη λίστα «%1» δύο μεγέθη με ονομασία %2· δεν εισήχθη τίποτα</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>τα τελευταία βήματα της εισαγωγής εγκαταλείφθηκαν πριν από την περιστροφή</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>το όριο μνήμης της εισαγωγής</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>το χρονικό όριο της εισαγωγής, %1 s, εξαντλήθηκε πριν διαβαστεί το αρχείο</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>το χρονικό όριο της εισαγωγής των %1 s είχε εξαντληθεί όταν εκτελέστηκε ξανά: τα στοιχεία μοντελοποίησής της διατήρησαν τις θέσεις τους χωρίς να δοκιμαστούν</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -116106,6 +121092,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the ink&apos;s level must be from 0 to 1</source>
         <translation>η στάθμη μελανιού πρέπει να είναι από 0 έως 1</translation>
+    </message>
+    <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>η κοπή εσωτερικής γωνίας είναι όσο το σκέλος του κομβοελάσματος</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>η κοπή εσωτερικής γωνίας πρέπει να είναι μηδέν ή περισσότερο</translation>
     </message>
     <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
@@ -116178,6 +121172,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the internal teeth come to a point above the minor diameter</source>
         <translation>τα εσωτερικά δόντια καταλήγουν σε αιχμή πάνω από τη μικρή διάμετρο</translation>
+    </message>
+    <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>η τομή του στόχου %1 και των εργαλείων %2 δεν έχει στερεό: η Τομή χρειάζεται στερεά σώματα που επικαλύπτονται, και τα επιφανειακά σώματα δεν έχουν όγκο (%3)</translation>
     </message>
     <message>
         <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
@@ -116368,6 +121366,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σκίτσο %1 της ενωμένης έδρας δεν βρίσκεται σε επιφάνεια πάνελ της λαμαρίνας %2</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>από το ενιαίο στερεό με %1 έδρες λείπει: %2</translation>
+    </message>
+    <message>
         <source>the joined wall %1 has no length</source>
         <translation>Ο συνδεδεμένος τοίχος %1 δεν έχει μήκος</translation>
     </message>
@@ -116458,10 +121460,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the joint of %1 and %2 is stale: a section changed; set the joint again</source>
         <translation>η σύνδεση των %1 και %2 χρειάζεται ενημέρωση επειδή άλλαξε μία διατομή. Ορίστε ξανά τη σύνδεση</translation>
-    </message>
-    <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>η σύνδεση του %1 στο άκρο %2 χρειάζεται ενημέρωση. Δεν απομένει προφίλ κατά μήκος της γραμμής που συναντά</translation>
     </message>
     <message>
         <source>the joint of the motion is not in the design</source>
@@ -116564,6 +121562,10 @@ let gained = rho * (speeds - j * over);
         <translation>το βάθος των συνδέσεων πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
+        <source>the joints&apos; eyes</source>
+        <translation>τα εικονίδια ματιού των συνδέσμων</translation>
+    </message>
+    <message>
         <source>the junction at %1</source>
         <translation>η διακλάδωση στο %1</translation>
     </message>
@@ -116640,6 +121642,10 @@ let gained = rho * (speeds - j * over);
         <translation>η ακτίνα της κάμψης με εγκοπές (%1 mm) είναι μικρότερη από την ακτίνα στην οποία κάμπτεται το μοτίβο σχισμών (%2 mm). Μειώστε την απόσταση μεταξύ των σχισμών ή αυξήστε το πλάτος τους</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>το πλάτος κοπής άλλαξε</translation>
+    </message>
+    <message>
         <source>the kerf cuts need a %1</source>
         <translation>οι «Εγκοπές κάμψης» χρειάζονται %1</translation>
     </message>
@@ -116678,6 +121684,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the kerf must be from 0 to 10 mm, got %1</source>
         <translation>το πλάτος κοπής πρέπει να είναι από 0 έως 10 mm. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>το πλάτος κοπής πρέπει να είναι από 0 έως 20 mm</translation>
     </message>
     <message>
         <source>the kerf must be zero or more, got %1</source>
@@ -116848,6 +121858,22 @@ let gained = rho * (speeds - j * over);
         <translation>η πρόσπτωση του τελευταίου τμήματος και η περιστροφή του ακροπτερυγίου πρέπει μαζί να είναι μικρότερες από 90 μοίρες προς κάθε κατεύθυνση: πέρα από αυτό το τέλος του είναι ανάποδα</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>ο τελευταίος σταθμός βρίσκεται στα %1 mm· το ακροπτερύγιο αρχίζει %2 mm από τον άξονα</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>ο τελευταίος σταθμός βρίσκεται μέσα στο ακροπτερύγιο: χρησιμοποιήστε κοντύτερο ακροπτερύγιο ή μετακινήστε τον σταθμό προς τα μέσα</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>ο τελευταίος σταθμός βρίσκεται έξω από τη διάμετρο της έλικας</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>οι δύο τελευταίοι σταθμοί είναι πολύ κοντά μεταξύ τους στο άκρο του πτερυγίου: μετακινήστε τον εσωτερικό προς τα μέσα</translation>
+    </message>
+    <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
         <translation>η νεότερη έκδοση δεν περιέχει το %1%2 όπως βρίσκεται στον φάκελο και η διαγραφή θα το έχανε. Αποθηκεύστε το πρώτα ως έκδοση ή διαγράψτε το αναγκαστικά</translation>
     </message>
@@ -116880,12 +121906,24 @@ let gained = rho * (speeds - j * over);
         <translation>το επιθυμητό ελάχιστο διάκενο πρέπει να είναι τουλάχιστον μηδέν</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>το ελάχιστο βάθος του %1 δεν πρέπει να είναι αρνητικό</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>τα ελάχιστα πλάτη περιθωρίου και τοιχώματος των ανοιγμάτων ελάφρυνσης πρέπει να είναι μεγαλύτερα από μηδέν</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>το ελάχιστο διάκενο</translation>
     </message>
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>το ελάχιστο επιτρεπόμενο διάκενο είναι μεγαλύτερο από το μέγιστο</translation>
+    </message>
+    <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>τα φύλλα ενός μεντεσέ είναι πολύ κοντά για τον πείρο του: χρησιμοποιήστε μακρύτερα φύλλα ή λεπτότερο πείρο</translation>
     </message>
     <message>
         <source>the length %1 mm is longer than the part&apos;s longest, %2 mm</source>
@@ -116936,8 +121974,24 @@ let gained = rho * (speeds - j * over);
         <translation>το μήκος πρέπει να είναι μεγαλύτερο από 0</translation>
     </message>
     <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>το μήκος του %1 δεν ακολουθεί το %2 όπως θα έπρεπε: ο συντονισμός δεν επιτεύχθηκε</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>το μήκος του %1 έχει πληκτρολογηθεί στη μελέτη και δεν ακολουθεί το μοντέλο: αφαιρέστε το πρώτα</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>το μήκος του %1 πρέπει να είναι θετικό</translation>
+    </message>
+    <message>
         <source>the length of a curve other than a line or an arc</source>
         <translation>Μήκος καμπύλης διαφορετικής από γραμμή ή τόξο</translation>
+    </message>
+    <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>το μήκος της μετάβασης στην πλήμνη πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the length parameter is missing</source>
@@ -116980,8 +122034,20 @@ let gained = rho * (speeds - j * over);
         <translation>η ενότητα δεν ανήκει σε αυτό το μάθημα</translation>
     </message>
     <message>
+        <source>the level cut does not meet the member</source>
+        <translation>η οριζόντια κοπή δεν συναντά το μέλος</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>η στάθμη χρειάζεται απόσταση μεγαλύτερη από το μηδέν και ο αέρας απώλεια μηδέν ή μεγαλύτερη</translation>
+    </message>
+    <message>
         <source>the library %1 has not been fetched here</source>
         <translation>η βιβλιοθήκη %1 δεν έχει ληφθεί σε αυτόν τον υπολογιστή</translation>
+    </message>
+    <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>η βιβλιοθήκη %1 δεν περιέχει σύνδεση %2</translation>
     </message>
     <message>
         <source>the library has a flex type of that id already</source>
@@ -117026,6 +122092,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>η βιβλιοθήκη δεν έχει πλέον αυτούς τους κανόνες ελάσματος</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>το εξάρτημα βιβλιοθήκης από το οποίο δημιουργήθηκε το %1 δεν έχει μήκος στο οποίο κόβεται</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>το εξάρτημα βιβλιοθήκης από το οποίο δημιουργήθηκε το %1 δεν είναι πάνελ</translation>
     </message>
     <message>
         <source>the library resolver cannot read texture %1 of %2</source>
@@ -117160,6 +122234,10 @@ let gained = rho * (speeds - j * over);
         <translation>δεν ήταν δυνατή η κατασκευή της γραμμής μιας ακμής</translation>
     </message>
     <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>η γραμμή ή η ακμή βρίσκεται σε άλλο εξάρτημα από το σημείο όπου επιλέχθηκε: επιλέξτε την ξανά εκεί όπου τη δείχνει το μοντέλο</translation>
+    </message>
+    <message>
         <source>the line or the circle it was picked on is gone</source>
         <translation>η γραμμή ή ο κύκλος στον οποίο επιλέχθηκε έχει χαθεί</translation>
     </message>
@@ -117276,6 +122354,14 @@ let gained = rho * (speeds - j * over);
         <translation>η σύνδεση της επιλεγμένης γεωμετρίας δεν αλλάζει εδώ. Οι καμπύλες τομής, το περίγραμμα έδρας σκίτσου και η γεωμετρία που εμφανίζεται σε αποθηκευμένη Θέση διατηρούν τη σύνδεσή τους</translation>
     </message>
     <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>το συνδεδεμένο μοντέλο βρίσκεται έξω από το έργο, οπότε δεν είναι δυνατή η ανάγνωση του ονόματός του· μετακινήστε πρώτα το αρχείο του μέσα στο έργο</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>δεν είναι δυνατή η ανάγνωση του αρχείου του συνδεδεμένου μοντέλου, οπότε το εξάρτημα κρατά το όνομά του</translation>
+    </message>
+    <message>
         <source>the linked drawing view</source>
         <translation>η συνδεδεμένη όψη σχεδίου</translation>
     </message>
@@ -117330,6 +122416,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the listed regions&apos; other bodies crossed</source>
         <translation>τα άλλα σώματα των καταγεγραμμένων περιοχών διασταυρώθηκαν</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>η απόσταση ακρόασης πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
     </message>
     <message>
         <source>the live events stopped: %1</source>
@@ -117404,6 +122494,46 @@ let gained = rho * (speeds - j * over);
         <translation>οι καμπύλες του βρόχου, κομμένες κοντά σε ένα άκρο</translation>
     </message>
     <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>οι απώλειες ενός θαλάμου πρέπει να είναι μεγαλύτερες από το μηδέν</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>οι απώλειες ενός αεραγωγού πρέπει να είναι μεγαλύτερες από το μηδέν</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>το ηχείο δεν έχει μεγάφωνο</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>το ηχείο δεν έχει έδρα στην επιλυμένη πλευρά της συμμετρίας του</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>το ηχείο δεν έχει εξωτερική επιφάνεια</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>το ηχείο διαπερνά τον τοίχο ή το δάπεδο όπου στέκεται</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>το κύκλωμα του ηχείου δεν έχει λύση: ελέγξτε τις τιμές του</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>η μπροστινή πλευρά του ηχείου και η κατεύθυνσή του προς τα πάνω πρέπει να είναι δύο διαφορετικές κατευθύνσεις</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>οι τιμές του ηχείου δεν μπορούν να διαβαστούν: %1</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>η ελάχιστη εμπέδηση πρέπει να είναι θετική</translation>
+    </message>
+    <message>
         <source>the lowest infill with the fewest wall loops already holds, so the print settings and not the loads decide: allow less infill or fewer wall loops for a lighter print</source>
         <translation>η ελάχιστη πλήρωση με τους λιγότερους βρόχους τοιχώματος αντέχει ήδη, οπότε αποφασίζουν οι ρυθμίσεις εκτύπωσης και όχι τα φορτία: επιτρέψτε μικρότερη πλήρωση ή λιγότερους βρόχους τοιχώματος για ελαφρύτερη εκτύπωση</translation>
     </message>
@@ -117414,6 +122544,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the machine has %1 tools already</source>
         <translation>Η μηχανή έχει ήδη %1 εργαλεία</translation>
+    </message>
+    <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>το περιθώριο κατεργασίας του πήχη ακμής δεν πρέπει να είναι αρνητικό</translation>
     </message>
     <message>
         <source>the magnetic mode needs at least two `points`</source>
@@ -117648,6 +122782,22 @@ let gained = rho * (speeds - j * over);
         <translation>το μέγιστο μήκος ακμής πρέπει να είναι μεγαλύτερο από μηδέν (ή 0 για κατάργηση του ορίου)</translation>
     </message>
     <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>τα μετρημένα δεδομένα (%1) έχουν περισσότερα από %2 σημεία</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>τα μετρημένα δεδομένα (%1) χρειάζονται τουλάχιστον δύο σημεία</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>τα μετρημένα δεδομένα (%1) χρειάζονται τα σημεία τους: συχνότητα, τιμή και φάση</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>η μετρημένη καμπύλη δεν φτάνει στη συχνότητα από την οποία πρόκειται να χρησιμοποιηθεί</translation>
+    </message>
+    <message>
         <source>the measured fold gives no bend allowance: a 90 degree fold of %1 mm with an inside radius of %2 mm must develop to more than 0 mm</source>
         <translation>η μετρημένη δίπλωση δεν δίνει μήκος ανάπτυξης κάμψης. Δίπλωση 90 μοιρών με πάχος %1 mm και εσωτερική ακτίνα %2 mm πρέπει να αναπτύσσεται σε μήκος μεγαλύτερο από 0 mm</translation>
     </message>
@@ -117680,6 +122830,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το δομικό μέλος στο οποίο στηρίζεται δεν έχει μήκος</translation>
     </message>
     <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>το μέλος γέρνει υπερβολικά ως προς την οριζοντίωση της πλάκας</translation>
+    </message>
+    <message>
         <source>the member on a line did not come in: %1</source>
         <translation>Το δομικό μέλος σε γραμμή δεν εισήχθη: %1</translation>
     </message>
@@ -117705,7 +122859,19 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the member&apos;s joint is gone</source>
-        <translation>η σύνδεση του μέλους δεν υπάρχει πλέον</translation>
+        <translation>ο σύνδεσμος του μέλους δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>τα μέλη δεν βρίσκονται στην ίδια ευθεία: μια αρμοκαλύπτρα καλύπτει δύο μέλη στην ίδια ευθεία</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>τα μέλη δεν συναντώνται: ένα κομβοέλασμα τοποθετείται στη γωνία τους</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>τα μέλη δεν συναντώνται: μια αρμοκαλύπτρα καλύπτει την ένωσή τους</translation>
     </message>
     <message>
         <source>the members its points are in meet: nothing is left between them</source>
@@ -117716,8 +122882,8 @@ let gained = rho * (speeds - j * over);
         <translation>τα μέλη του %1 επεξεργάζονται μαζί στο τεμάχιο και το μέγεθός τους: επεξεργαστείτε το `%2` σε ένα μέλος</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>Τα δομικά μέλη του %1 εκτείνονται κατά μήκος ενός άξονα και δεν υπάρχει %2 εκεί</translation>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>τα μέλη βρίσκονται στην ίδια ευθεία: δεν υπάρχει γωνία για κομβοέλασμα</translation>
     </message>
     <message>
         <source>the members&apos; turn is fixed at its value now (it follows no parameter)</source>
@@ -117730,6 +122896,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the memory the system has left without swap</source>
         <translation>η μνήμη που απομένει στο σύστημα χωρίς swap</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>οι εμφανίσεις των σωμάτων πλέγματος: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -118160,6 +123330,10 @@ let gained = rho * (speeds - j * over);
         <translation>το μοντέλο δεν χωράει στη μνήμη της GPU: απενεργοποιήστε τη GPU για προσομοίωση στις Ρυθμίσεις, ώστε η επίλυση να γίνεται στη CPU</translation>
     </message>
     <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>το μοντέλο δεν έχει τιμή για κάθε συχνότητα</translation>
+    </message>
+    <message>
         <source>the model fits neither in the GPU&apos;s memory nor in the computer&apos;s free memory</source>
         <translation>το μοντέλο δεν χωράει ούτε στη μνήμη της GPU ούτε στην ελεύθερη μνήμη του υπολογιστή</translation>
     </message>
@@ -118352,6 +123526,14 @@ let gained = rho * (speeds - j * over);
         <translation>το στερεωμένο εξάρτημα δεν έχει παρουσία για αντιγραφή</translation>
     </message>
     <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>το στόμιο του %1 δεν μπορεί να κλείσει: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>το στόμιο του %1: %2</translation>
+    </message>
+    <message>
         <source>the move</source>
         <translation>η μετακίνηση</translation>
     </message>
@@ -118512,6 +123694,10 @@ let gained = rho * (speeds - j * over);
         <translation>ο τύπος του ονόματος είναι κενός</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>το πλάτος της στενότερης λωρίδας για προειδοποίηση δεν μπορεί να είναι αρνητικό</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>η Γωνία κωνικότητας που στενεύει κλείνει το προφίλ, ή μέρος του, σε απόσταση %1 mm κατά μήκος της διαδρομής από αυτό, πριν από το τέλος της σάρωσης· μειώστε τη Γωνία κωνικότητας προς το μηδέν ή συντομεύστε τη διαδρομή</translation>
     </message>
@@ -118624,8 +123810,20 @@ let gained = rho * (speeds - j * over);
         <translation>το νέο σώμα πλέγματος: %1</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>το νέο τεμάχιο δεν έχει %1 που να αντιστοιχεί σε εκείνο του παλιού. Παραμένει με σήμανση σφάλματος μέχρι να οριστεί νέα γεωμετρία</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>το νέο τεμάχιο δεν έχει πλαίσιο στερέωσης %1</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>το νέο τεμάχιο δεν έχει πλαίσιο στερέωσης %1. Τη θέση του παίρνει το πλαίσιο στερέωσής του %2, με αντιστοίχιση κατά σειρά: ελέγξτε ότι είναι το σωστό</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>το νέο τεμάχιο δεν έχει πλαίσιο στερέωσης για το %1. Παραμένει με σήμανση σφάλματος μέχρι να οριστεί νέα γεωμετρία</translation>
     </message>
     <message>
         <source>the new value</source>
@@ -118650,6 +123848,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>η νέα τιμή θα περιόριζε υπερβολικά το σκαρίφημα. Δεν αφαιρεί βαθμούς ελευθερίας, επειδή τα στοιχεία της δεσμεύονται ήδη από τους άλλους περιορισμούς</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>τη λειτουργία νέου εξαρτήματος</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -118692,6 +123894,14 @@ let gained = rho * (speeds - j * over);
         <translation>τα γειτονικά σημεία για τα διανύσματα καθέτου πρέπει να είναι από 3 έως %1. Δόθηκαν %2</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>το ρύγχος ή η ουρά του %1 αλλάζει είδος κατά το εκπέτασμα: αλλάξτε λίγο το πάχος του, το τμήμα της χορδής του ή τα πάνελ του</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Εγκοπή: η κοπή δεν συναντά το εξάρτημα</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>η επιλογή της σημείωσης δεν έχει σημείο για την αιχμή του βέλους. Επιλέξτε το σημείο όπου θα καταλήγει το βέλος</translation>
     </message>
@@ -118714,6 +123924,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
         <translation>οι αντιστοιχίσεις ακροφυσίων των πλακών (μια βιβλιοθήκη δεν διατηρεί πλάκες: κάντε εισαγωγή στο μοντέλο για να τις χρησιμοποιήσετε)</translation>
+    </message>
+    <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>ο αριθμός των πτερυγίων πρέπει να είναι ακέραιος από 1 έως %1</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -118750,6 +123964,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>η αρίθμηση των παραμέτρων είναι κατεστραμμένη</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>οι αριθμοί αυτού του ακροπτερυγίου είναι γνωστοί όταν δημιουργηθεί η πτέρυγα: οι καμπύλες οδηγοί του δεν είναι ούτε καμπύλες σκίτσου ούτε ονομασμένες ακμές</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -119308,6 +124526,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το άνοιγμα διασχίζει το επίπεδο συμμετρίας. Καταργήστε τη συμμετρία για να το γεμίσετε</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>το άνοιγμα για μια επιφάνεια ελέγχου</translation>
+    </message>
+    <message>
         <source>the opening of an open edge names the faces it runs along</source>
         <translation>το άνοιγμα μιας ανοιχτής ακμής κατονομάζει τις έδρες κατά μήκος των οποίων τρέχει</translation>
     </message>
@@ -119416,6 +124638,10 @@ let gained = rho * (speeds - j * over);
         <translation>το άλλο έγγραφο δεν έχει ιστορικό και %1 από τα αποθηκευμένα σώματά του έχουν οντότητα με αυτά τα ονόματα: οι %2 θέσεις τους διατηρήθηκαν για την παρουσία</translation>
     </message>
     <message>
+        <source>the other member has no outline</source>
+        <translation>το άλλο μέλος δεν έχει περίγραμμα</translation>
+    </message>
+    <message>
         <source>the other part is not made from a library part</source>
         <translation>το άλλο τεμάχιο δεν δημιουργήθηκε από τεμάχιο βιβλιοθήκης</translation>
     </message>
@@ -119436,6 +124662,22 @@ let gained = rho * (speeds - j * over);
         <translation>Η εξωτερική διάμετρος του εξωτερικού δακτυλίου πρέπει να είναι μεγαλύτερη από τη διάμετρο του άξονα στον οποίο λειτουργεί</translation>
     </message>
     <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>η εξωτερική επιφάνεια έχει γωνία που δεν βρίσκεται πουθενά</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>η εξωτερική επιφάνεια έχει τρίγωνο με γωνία που δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>η εξωτερική επιφάνεια έχει τρίγωνο χωρίς ομάδα</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>η εξωτερική επιφάνεια έχει τρίγωνο χωρίς εμβαδόν</translation>
+    </message>
+    <message>
         <source>the outliers by radius must use from 1 to %1 neighbors, got %2</source>
         <translation>Ο εντοπισμός ακραίων τιμών βάσει ακτίνας απαιτεί από 1 έως %1 γειτονικά σημεία. Δόθηκαν %2</translation>
     </message>
@@ -119446,6 +124688,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
         <translation>το περίγραμμα διακλαδώνεται και έχει περισσότερα από δύο ελεύθερα άκρα, οπότε μία γραμμή δεν μπορεί να το κλείσει: ενώστε τα άκρα του με την «Ένωση ανοικτών άκρων» ή σχεδιάστε τις γραμμές</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>το περίγραμμα δεν μπορεί να μεγαλώσει κατά %1 mm: %2</translation>
     </message>
     <message>
         <source>the outline given is not that of text t%1</source>
@@ -119532,8 +124778,24 @@ let gained = rho * (speeds - j * over);
         <translation>η διάμετρος των πείρων εξόδου πρέπει να είναι μεγαλύτερη από μηδέν. Δόθηκε %1</translation>
     </message>
     <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>το εξωτερικό του κιβωτίου δεν μπορεί να δημιουργηθεί: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>δεν μπόρεσε να δημιουργηθεί πλέγμα για το εξωτερικό του κιβωτίου: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>το εξωτερικό του κιβωτίου: %1</translation>
+    </message>
+    <message>
         <source>the overhang angle must be from 0 to 90 degrees, got %1</source>
         <translation>η γωνία προεξοχής πρέπει να είναι από 0 έως 90 μοίρες, αλλά δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>η προεξοχή είναι μία τιμή ή μία για κάθε πλευρά</translation>
     </message>
     <message>
         <source>the overlap of the bodies could not be computed, so it cannot be accepted</source>
@@ -119550,6 +124812,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the overlay of %1 leaves %2 pieces of the rebuilt sheet</source>
         <translation>Η επικάλυψη του %1 αφήνει %2 τεμάχια του ανακατασκευασμένου ελάσματος</translation>
+    </message>
+    <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>οι εμφανίσεις των αντικαταστάσεων: %1</translation>
     </message>
     <message>
         <source>the owner</source>
@@ -119644,6 +124910,10 @@ let gained = rho * (speeds - j * over);
         <translation>το πάνελ δεν τοποθετήθηκε μέσω συνδέσμου και δεν μπορεί να επεκταθεί</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>τα τεμάχια της σύνδεσης πάνελ δεν είναι πλέον τοποθετημένα όπως τα τοποθετεί η Κατασκευή</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>το πάνελ μιας έδρας δεν περιέχει υλικό του σώματος</translation>
     </message>
@@ -119660,6 +124930,14 @@ let gained = rho * (speeds - j * over);
         <translation>το πάχος του πάνελ πρέπει να είναι μεγαλύτερο από το μηδέν. Δόθηκε %1</translation>
     </message>
     <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>το πάνελ «%1» κάμπτεται υπερβολικά απότομα για να συνεχίσει στο επόμενο χωρίς ακμή: χρησιμοποιήστε μικρότερη διαφορά ανάμεσα στους σταθμούς του ή μεγαλύτερο εκπέτασμα ή ορίστε τη μετάβαση σε θλάση</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>το πάνελ «%1» έχει ελλειπτική κατανομή χορδής, που του δίνει δική του πορεία: κάντε τη χορδή του γραμμική ή ορίστε τη μετάβαση προς αυτό σε θλάση</translation>
+    </message>
+    <message>
         <source>the panel&apos;s %1 does not set its size along the joint</source>
         <translation>το %1 του πάνελ δεν καθορίζει το μέγεθός του κατά μήκος της σύνδεσης</translation>
     </message>
@@ -119670,6 +124948,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel&apos;s edge does not meet the other part: place the edge on the other part&apos;s face</source>
         <translation>η ακμή του πάνελ δεν συναντά το άλλο τεμάχιο. Τοποθετήστε την ακμή πάνω στην έδρα του άλλου τεμαχίου</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>η ακμή του πάνελ δεν βρίσκεται πλέον στη σύνδεση: επαναφέρετε το πάνελ σε αυτήν ή διαγράψτε το</translation>
     </message>
     <message>
         <source>the panel&apos;s sheet has no shape</source>
@@ -119768,6 +125050,10 @@ let gained = rho * (speeds - j * over);
         <translation>η παράμετρος της μετατόπισης πρέπει να είναι πεπερασμένη και το εύρος της να δηλώνεται με το κάτω όριο πρώτο</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>το παραμετρικό ιστορικό δεν διατηρείται: τα τεμάχια μιας συναρμολόγησης εισάγονται ως αποθηκευμένα σώματα και το ιστορικό σχεδίασής τους δεν διαβάζεται</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>το τεμάχιο και ο στόχος πρέπει να κινούνται ανεξάρτητα μέσα σε αυτήν τη συναρμολόγηση</translation>
     </message>
@@ -119788,10 +125074,6 @@ let gained = rho * (speeds - j * over);
         <translation>το τεμάχιο δεν έχει ιστορικό σχεδίασης</translation>
     </message>
     <message>
-        <source>the part has no end B to measure from</source>
-        <translation>το τεμάχιο δεν έχει άκρο B για μέτρηση από αυτό</translation>
-    </message>
-    <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
         <translation>το τεμάχιο δεν έχει επίπεδα άκρα εγκάρσια στην κατεύθυνση της επιφάνειας</translation>
     </message>
@@ -119802,6 +125084,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>το τεμάχιο έχει μηδενικό μήκος και δεν μπορεί να βρεθεί το άκρο του ελεύθερου τμήματος</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>το τεμάχιο δεν έχει μήκος για μέτρηση από το άκρο B</translation>
     </message>
     <message>
         <source>the part has no solid body to make a pocket</source>
@@ -120096,6 +125382,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η διαδρομή δεν έχει μήκος</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>η διαδρομή έχει πάρα πολλές στροφές για αυτό το προφίλ: κοντύνετέ τη ή μειώστε τις στροφές της</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>η διαδρομή βρίσκεται στο σκίτσο του προφίλ: η διαδρομή πρέπει να βρίσκεται σε σκίτσο κάθετο σε αυτό του προφίλ</translation>
     </message>
@@ -120118,6 +125408,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>η διαδρομή χρειάζεται τουλάχιστον μία γραμμή ή ένα τόξο σκίτσου</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>δεν είναι δυνατή η ανάγνωση της διαδρομής του επιλεγμένου αρχείου</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -120600,8 +125894,16 @@ let gained = rho * (speeds - j * over);
         <translation>δεν ήταν δυνατή η αποθήκευση της εικόνας: %1</translation>
     </message>
     <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>η εικόνα εκτείνεται από πάνω από το μηδέν έως το πολύ 100 m γύρω από το κιβώτιο</translation>
+    </message>
+    <message>
         <source>the picture is larger than MitCad takes</source>
         <translation>η εικόνα υπερβαίνει το μέγεθος που δέχεται το MitCad</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>η εικόνα χρειάζεται συχνότητα</translation>
     </message>
     <message>
         <source>the pictures inside the title block&apos;s SVG images are left out of the %1 file</source>
@@ -120794,6 +126096,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>η τοποθέτηση σώματος πλέγματος με έκδοση κλάσης %1 δεν διαβάζεται</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>η τοποθέτηση της πτέρυγας με την οποία είναι συνδεδεμένο δεν υπάρχει πια</translation>
     </message>
     <message>
         <source>the placement of this design the projection was made in is no longer in the assembly</source>
@@ -121106,6 +126412,46 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the plate %1 is listed twice</source>
         <translation>η πλάκα %1 αναφέρεται δύο φορές</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>η κοπή πλάκας δεν ορίζει πού βρίσκεται το μέλος της</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>η πλάκα δεν ορίζει πού βρίσκεται το μέλος της</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>η πλάκα δεν ορίζει πού βρίσκεται το άλλο μέλος της</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>η πλάκα δεν έχει μέγεθος: δώστε πλάτος και βάθος</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>η πλάκα δεν έχει τέτοια οπή</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>η πλάκα δεν βρίσκεται σε αυτό το μέλος</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>η τιμή «%1» της πλάκας πρέπει να είναι μηδέν ή περισσότερο</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>η οριζοντίωση της πλάκας δεν έχει διεύθυνση</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>το πάχος της πλάκας πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>τα δύο μέλη της πλάκας είναι το ίδιο μέλος</translation>
     </message>
     <message>
         <source>the plates do not meet: plates at an angle are joined where they overlap at their              edge; draw each to the outside of the joint</source>
@@ -121520,6 +126866,18 @@ let gained = rho * (speeds - j * over);
         <translation>η θύρα είναι αριθμός από 1 έως 65535</translation>
     </message>
     <message>
+        <source>the port to tune is not there</source>
+        <translation>ο αεραγωγός προς συντονισμό δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>ο αεραγωγός δεν θα είχε καθόλου μήκος σε αυτή τη συχνότητα: δώστε του μεγαλύτερο άνοιγμα ή συντονίστε χαμηλότερα</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>οι αεραγωγοί δεν θα είχαν καθόλου μήκος σε αυτή τη συχνότητα: δώστε τους μεγαλύτερα ανοίγματα ή συντονίστε χαμηλότερα</translation>
+    </message>
+    <message>
         <source>the pose is not finite</source>
         <translation>οι τιμές της στάσης δεν είναι πεπερασμένες</translation>
     </message>
@@ -121812,6 +127170,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το προφίλ δεν έχει περιοχή</translation>
     </message>
     <message>
+        <source>the profile is gone</source>
+        <translation>το προφίλ δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
         <source>the profile is not a closed loop</source>
         <translation>Το προφίλ δεν είναι κλειστός βρόχος</translation>
     </message>
@@ -121916,6 +127278,14 @@ let gained = rho * (speeds - j * over);
         <translation>το προφίλ αναδιπλώνεται στο σημείο όπου συναντώνται δύο γραμμές του</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>το προφίλ του οποίου συναντά το άκρο δεν έχει οπή πυρήνα</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>η οπή πυρήνα του προφίλ δεν έχει το μέγεθος που χρειάζεται το σπείρωμά της</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>οι καμπύλες του προφίλ</translation>
     </message>
@@ -121968,6 +127338,10 @@ let gained = rho * (speeds - j * over);
         <translation>η περιστροφή του προφίλ γύρω από τη διαδρομή ακολουθεί τη διαδρομή αντί της σταθερής διεύθυνσης του αρχείου</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>τα προφίλ είναι ήδη συνδεδεμένα εκεί: αντικαταστήστε τη σύνδεση</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>τα προφίλ όπως αποκωδικοποιήθηκαν</translation>
     </message>
@@ -121986,6 +127360,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles do not match: the %1 of %2 and %3 differ</source>
         <translation>τα προφίλ δεν ταιριάζουν: το %1 των %2 και %3 διαφέρει</translation>
+    </message>
+    <message>
+        <source>the profiles do not meet there</source>
+        <translation>τα προφίλ δεν συναντώνται εκεί</translation>
     </message>
     <message>
         <source>the profiles enclose no area to cut slits in</source>
@@ -122032,12 +127410,24 @@ let gained = rho * (speeds - j * over);
         <translation>Τα προφίλ πρέπει να προέρχονται από το ίδιο σκαρίφημα</translation>
     </message>
     <message>
+        <source>the profiles no longer meet there</source>
+        <translation>τα προφίλ δεν συναντώνται πλέον εκεί</translation>
+    </message>
+    <message>
         <source>the profiles of %1 sketches as one profile of their curves</source>
         <translation>τα προφίλ %1 σκίτσων ως ένα προφίλ από τις καμπύλες τους</translation>
     </message>
     <message>
         <source>the profiles of one sketch must be picked at one place of the design</source>
         <translation>τα προφίλ του ίδιου σκίτσου πρέπει να επιλεγούν στην ίδια θέση του σχεδίου</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>τα προφίλ του τελευταίου σταθμού της πτέρυγας και της άκρης του winglet διαφέρουν υπερβολικά: οι επιφάνειες του winglet διασταυρώνονται ανάμεσά τους</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>τα προφίλ του τελευταίου σταθμού της πτέρυγας και του τέλους του ακροπτερυγίου διαφέρουν υπερβολικά: οι επιφάνειες του ακροπτερυγίου διασταυρώνονται ανάμεσά τους</translation>
     </message>
     <message>
         <source>the profiles&apos; directions do not match up at their ends</source>
@@ -122524,6 +127914,30 @@ let gained = rho * (speeds - j * over);
         <translation>οι αποδείξεις της τοπολογίας της συνταγής ακμής κατονομάζουν διαφορετικές ακμές</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>η έλικα δεν έχει σταθμούς</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>η έλικα δεν έχει τέτοιο σταθμό</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>ο άξονας της έλικας δεν έχει κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>η διάμετρος της έλικας πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>το βήμα της έλικας πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>το ερώτημα propeller_blade απαιτεί το uid της λειτουργίας</translation>
+    </message>
+    <message>
         <source>the properties of %1 are not known at %2 °C</source>
         <translation>οι ιδιότητες του %1 δεν είναι γνωστές στους %2 °C</translation>
     </message>
@@ -122700,6 +128114,34 @@ let gained = rho * (speeds - j * over);
         <translation>Το ακτινικό διάκενο %1 mm δεν αφήνει πυρήνα στο εξωτερικό σπείρωμα (μικρή διάμετρος %2 mm)</translation>
     </message>
     <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>η ακτινοβολία στα %1 Hz δεν συνέκλινε (σχετικό υπόλοιπο %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>η ακτινοβολία εκτείνεται από %1 Hz ή περισσότερο έως %2 Hz ή λιγότερο</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>η ακτινοβολία δεν έχει συχνότητα</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>η ακτινοβολία δεν έχει λύση σε αυτή την εξωτερική επιφάνεια</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>η ακτινοβολία χρειάζεται %1 MiB μνήμης και επιτρέπεται να χρησιμοποιηθούν %2 MiB: επιλέξτε χαμηλότερη μέγιστη συχνότητα</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>η ακτινοβολία χρειάζεται ανοχή μεταξύ 0 και 0.1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>η επιφάνεια της ακτινοβολίας δεν ταιριάζει με τις πιέσεις της</translation>
+    </message>
+    <message>
         <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
         <translation>οι ακτίνες στις δύο σημειωμένες γωνίες επικαλύπτονται: τα τόξα τους μαζί χρειάζονται περισσότερο από το ευθύ τμήμα μεταξύ τους · ορίστε μικρότερες ακτίνες</translation>
     </message>
@@ -122740,8 +128182,16 @@ let gained = rho * (speeds - j * over);
         <translation>Το όριο ακτίνας πρέπει να είναι μεγαλύτερο από μηδέν. Δόθηκε %1</translation>
     </message>
     <message>
+        <source>the radius must be greater than zero</source>
+        <translation>η ακτίνα πρέπει να είναι μεγαλύτερη από μηδέν</translation>
+    </message>
+    <message>
         <source>the radius must be positive, got %1</source>
         <translation>Η ακτίνα πρέπει να είναι θετική. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>η ακτίνα πρέπει να βρίσκεται πάνω στο πτερύγιο, ανάμεσα στην πλήμνη και την αρχή του ακροπτερυγίου του</translation>
     </message>
     <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -122754,6 +128204,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the radius step must be finite</source>
         <translation>Η μεταβολή ακτίνας πρέπει να είναι πεπερασμένη</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>η τελική χορδή του ακροπτερυγίου με οπισθόκλιση πρέπει να είναι από 5 % έως 100 % της χορδής με την οποία αρχίζει</translation>
     </message>
     <message>
         <source>the range is empty or reversed: its end (%1) must be greater than its start (%2)</source>
@@ -122778,6 +128232,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the range of the motion is not finite</source>
         <translation>το εύρος της κίνησης δεν είναι πεπερασμένο</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>το εύρος του στόχου πρέπει να αρχίζει πάνω από το μηδέν και να τελειώνει υψηλότερα</translation>
     </message>
     <message>
         <source>the ratio must be a number other than zero, not %1</source>
@@ -123316,6 +128774,14 @@ let gained = rho * (speeds - j * over);
         <translation>η ανάλυση είναι κενή</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>το τοίχωμα του στηρίγματος (%1 mm) έχει πάχος μεγαλύτερο από το μέγιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>το τοίχωμα του στηρίγματος (%1 mm) έχει πάχος μικρότερο από το ελάχιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>το τοίχωμα του στηρίγματος (%1 mm) πρέπει να είναι λεπτότερο από το μισό πλάτος του (%2 mm)</translation>
     </message>
@@ -123354,6 +128820,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the results are not of a vibration study</source>
         <translation>τα αποτελέσματα δεν είναι από μελέτη ταλάντωσης</translation>
+    </message>
+    <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>το αρχείο αποτελεσμάτων του %1 είναι κατεστραμμένο</translation>
     </message>
     <message>
         <source>the revolve angle must be greater than zero, got %1</source>
@@ -123446,6 +128916,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rip</source>
         <translation>η σχισμή</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Διαμήκης κοπή: η κοπή δεν συναντά το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Διαμήκης κοπή: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Διαμήκης κοπή: η κοπή δεν αφήνει καθόλου υλικό από το εξάρτημα</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Διαμήκης κοπή: %1</translation>
     </message>
     <message>
         <source>the rip does not cross the material of the face</source>
@@ -123684,6 +129170,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η στρογγυλεμένη έδρα δεν είναι ορατή από το πλάι σε εκείνη την πλευρά του άξονά της</translation>
     </message>
     <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>το στρογγυλεμένο ακροπτερύγιο είναι πολύ μακρύ για τη χορδή εκεί: το μήκος του πρέπει να είναι μικρότερο από τη μισή χορδή, αλλιώς χρησιμοποιήστε ελλειπτικό ακροπτερύγιο</translation>
+    </message>
+    <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
         <translation>η στρογγύλευση διατηρείται όπως την έχουν τα σώματα που είναι αποθηκευμένα στο εισαγόμενο αρχείο, αν και δεν κλείνει καθαρά</translation>
     </message>
@@ -123908,6 +129398,18 @@ let gained = rho * (speeds - j * over);
         <translation>το αποθηκευμένο σχήμα ενός συνδεδεμένου τεμαχίου: %1</translation>
     </message>
     <message>
+        <source>the saw plan has not been computed</source>
+        <translation>το πλάνο πριονίσματος δεν έχει υπολογιστεί</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>το πλάνο πριονίσματος θα χρειαζόταν περισσότερα από %1 φύλλα</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>τα φύλλα του πλάνου πριονίσματος δεν αντιστοιχούν στα εξαρτήματά του</translation>
+    </message>
+    <message>
         <source>the scale</source>
         <translation>η κλίμακα</translation>
     </message>
@@ -124028,8 +129530,16 @@ let gained = rho * (speeds - j * over);
         <translation>οι ραφές των τμημάτων της έλικας μετατοπίστηκαν κατά το ένα έκτο της περιστροφής</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>η αναζήτηση χρειάζεται βήμα μεγαλύτερο από το μηδέν και τελευταία τιμή όχι μικρότερη από την πρώτη</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>Η σειρά αναζήτησης της &apos;xlookup&apos; (έκτο όρισμα)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>η αναζήτηση δοκιμάζει έως %1 τιμές: χρησιμοποιήστε μεγαλύτερο βήμα</translation>
     </message>
     <message>
         <source>the search was stopped</source>
@@ -124300,6 +129810,10 @@ let gained = rho * (speeds - j * over);
         <translation>το τμήμα θα είχε μηδενικό μήκος: το άκρο του απέχει το πολύ %1 mm από την αρχή του</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>οι επιλεγμένες καμπύλες δεν περικλείουν περιοχή</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>η επιλεγμένη ακμή δεν ανήκει στο πλέγμα ελέγχου</translation>
     </message>
@@ -124488,10 +130002,6 @@ let gained = rho * (speeds - j * over);
         <translation>Ο άξονας προσαρμόστηκε στο σπείρωμα: %1</translation>
     </message>
     <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>Ο άξονας πρέπει να τροποποιηθεί χειροκίνητα (%1)</translation>
-    </message>
-    <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
         <translation>Η διάμετρος του άξονα είναι μικρότερη από τη μεγάλη διάμετρο %1 mm του πολύσφηνου</translation>
     </message>
@@ -124606,6 +130116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sharp edge angle</source>
         <translation>η γωνία της αιχμηρής ακμής</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>το φύλλο</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -124800,6 +130314,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το πάχος του ελάσματος πρέπει να είναι μεγαλύτερο από μηδέν. Δόθηκε %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>το μέγεθος των φύλλων άλλαξε</translation>
+    </message>
+    <message>
         <source>the shelf-pin rows of the casework</source>
         <translation>οι σειρές πείρων στήριξης ραφιών του επίπλου</translation>
     </message>
@@ -124912,6 +130430,14 @@ let gained = rho * (speeds - j * over);
         <translation>η προσομοίωση κάνει από %1 έως %2 συναρμολογήσεις. Δόθηκε %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>η μελέτη προσομοίωσης %1 έχει άλλες ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>η μελέτη προσομοίωσης %1: %2</translation>
+    </message>
+    <message>
         <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
         <translation>το μέγεθος %1 δεν ταιριάζει στη διάμετρο και το βήμα του σπειρώματος</translation>
     </message>
@@ -124952,6 +130478,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>το μέγεθος ανά βήμα πρέπει να είναι μεγαλύτερο από 0 %, οπότε το μοτίβο δεν δημιουργεί αντίγραφα</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>τα μεγέθη ενός συνδετήρα πρέπει να είναι μεγαλύτερα από μηδέν και το τοίχωμά του μικρότερο από το μισό του</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>τα μεγέθη του πήχη ακμής πρέπει να είναι μεγαλύτερα από μηδέν</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>τα μεγέθη των μεντεσέδων πρέπει να είναι μεγαλύτερα από μηδέν</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>τα μεγέθη των ανοιγμάτων ελάφρυνσης πρέπει να είναι μεγαλύτερα από μηδέν</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>τα μεγέθη των μεντεσέδων του %1 πρέπει να είναι μεγαλύτερα από μηδέν</translation>
     </message>
     <message>
         <source>the sketch %1 is gone</source>
@@ -125194,6 +130740,22 @@ let gained = rho * (speeds - j * over);
         <translation>το σκίτσο παραπέμπει σε ανύπαρκτο σημείο</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>το σκίτσο δεν έχει πια το κλειστό προφίλ που είναι διατομή ή άνοιγμα της δομής πτέρυγας: επιλέξτε το ξανά</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>το σκίτσο δεν έχει πια το κλειστό προφίλ με το οποίο τελειώνει το ακροπτερύγιο: επιλέξτε το ξανά</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>το σκίτσο μιας καμπύλης οδηγού του ακροπτερυγίου δεν υπάρχει</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>το σκίτσο μιας διατομής ή ενός ανοίγματος της δομής πτέρυγας δεν έχει αποτέλεσμα</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>το σκίτσο του %1 δεν εισήχθη</translation>
     </message>
@@ -125216,6 +130778,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sketch of the blend&apos;s second end has no result: it was suppressed, removed or failed</source>
         <translation>το σκίτσο στο δεύτερο άκρο της μετάβασης δεν έδωσε αποτέλεσμα: απενεργοποιήθηκε, αφαιρέθηκε ή απέτυχε</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>το σκίτσο του τελικού προφίλ του ακροπτερυγίου δεν έχει αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>το σκίτσο του τελικού προφίλ του ακροπτερυγίου πρέπει να βρίσκεται σε επίπεδο παράλληλο με τη ρίζα της πτέρυγας</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -125378,6 +130948,14 @@ let gained = rho * (speeds - j * over);
         <translation>το επίπεδο του σκίτσου δεν τέμνει το πλέγμα</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>η σκιτσαρισμένη διατομή του πήχη ακμής βρίσκεται έξω από την πτέρυγα: σχεδιάστε την στην πλευρά της αρχής του σκίτσου όπου το x είναι θετικό</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>η επένδυση δεν αφήνει χώρο μέσα στην πτέρυγα ή έχει μεγαλύτερο πάχος από όσο επιτρέπει η καμπύλωση της επιφάνειας της πτέρυγας: χρησιμοποιήστε λεπτότερη επένδυση, μικρότερο τμήμα της χορδής ή παχύτερες αεροτομές</translation>
+    </message>
+    <message>
         <source>the slide along the side is missing</source>
         <translation>λείπει ο ολισθητήρας κατά μήκος της πλευράς</translation>
     </message>
@@ -125464,6 +131042,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
         <translation>η ομαλή καμπύλη που διέρχεται από τα σημεία του αρχείου αεροτομής τέμνει τον εαυτό της: το αρχείο χρειάζεται περισσότερα σημεία εκεί όπου κάμπτεται η διατομή</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>ο βραχίονας της κουμπωτής σύνδεσης (%1 mm) έχει πάχος μεγαλύτερο από το μέγιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>ο βραχίονας της κουμπωτής σύνδεσης (%1 mm) έχει πάχος μικρότερο από το ελάχιστο πάχος τοιχώματος για %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
@@ -125890,6 +131476,10 @@ let gained = rho * (speeds - j * over);
         <translation>το σταθερό πάνελ του %1 δεν έχει καταγραφεί</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>οι σταθμοί δεν είναι σε σειρά: κάθε σταθμός πρέπει να βρίσκεται πιο έξω από τον προηγούμενο</translation>
+    </message>
+    <message>
         <source>the statistical outliers must use from 1 to %1 neighbors, got %2</source>
         <translation>η ανίχνευση στατιστικών ακραίων τιμών πρέπει να χρησιμοποιεί από 1 έως %1 γειτονικά σημεία. Δόθηκαν %2</translation>
     </message>
@@ -125976,6 +131566,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the stored faces give one of its edges two lengths</source>
         <translation>οι αποθηκευμένες έδρες δίνουν δύο μήκη σε μία από τις ακμές του</translation>
+    </message>
+    <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>τα αποθηκευμένα αποτελέσματα είναι της μελέτης πριν από την ελαστική της έδραση (mitcad#7358): γράψτε τα ξανά</translation>
     </message>
     <message>
         <source>the stored section of the airfoil file is damaged: choose the file again</source>
@@ -126882,6 +132476,10 @@ let gained = rho * (speeds - j * over);
         <translation>Το λεπτό περικόχλιο διατίθεται για κοχλίες μεγέθους M3 έως M12</translation>
     </message>
     <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>η λεπτότερη πλάκα πρέπει να είναι μεγαλύτερη από το μηδέν και όχι παχύτερη από την παχύτερη</translation>
+    </message>
+    <message>
         <source>the third chain: %1</source>
         <translation>η τρίτη αλυσίδα: %1</translation>
     </message>
@@ -127122,6 +132720,22 @@ let gained = rho * (speeds - j * over);
         <translation>οι χρόνοι των χρονικών δειγμάτων είναι τύπου %1 και όχι λίστα αριθμών διπλής ακρίβειας</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>το ακροπτερύγιο δεν αφήνει πτερύγιο έξω από την πλήμνη: κοντύνετέ το</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>η αναφορά χορδής του ακροπτερυγίου πρέπει να βρίσκεται πάνω στη χορδή, από 0 % στην ακμή προσβολής έως 100 % στην ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>το μήκος του ακροπτερυγίου πρέπει να είναι μεγαλύτερο από μηδέν</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>η γωνία οπισθόκλισης του ακροπτερυγίου πρέπει να είναι το πολύ 75 μοίρες προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>οι εικόνες SVG του πλαισίου τίτλου ορίζουν γραμματοσειρές που δεν υπάρχουν σε αυτόν τον υπολογιστή (%1). Το αρχείο %2 σχεδιάζει τα κείμενά τους με %3</translation>
     </message>
@@ -127204,6 +132818,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tongue (%1 mm) must be thinner than the panel (%2 mm)</source>
         <translation>η γλωσσίδα (%1 mm) πρέπει να είναι λεπτότερη από το πάνελ (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Γλώσσα: το μέγεθος της κοπής πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
         <source>the tongue&apos;s offset takes it past the panel&apos;s face</source>
@@ -127338,6 +132956,10 @@ let gained = rho * (speeds - j * over);
         <translation>Η μεταφορά δεν βρίσκεται στο εξάρτημα προορισμού της</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>η μετάβαση στην πλήμνη και το ακροπτερύγιο δεν αφήνουν πτερύγιο ανάμεσά τους: κοντύνετέ τα</translation>
+    </message>
+    <message>
         <source>the transition could not be laid flat by triangulation: %1</source>
         <translation>δεν ήταν δυνατή η επιπεδοποίηση της μετάβασης με τριγωνοποίηση: %1</translation>
     </message>
@@ -127432,6 +133054,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>η περιστροφή του πλαισίου αρχής γύρω από τον z ακολουθεί τη σύμβαση του MitCad</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>η περιστροφή με τον Z προς τα πάνω</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must be finite</source>
@@ -127850,6 +133476,10 @@ let gained = rho * (speeds - j * over);
         <translation>η κορυφή δεν υπάρχει πλέον στο %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>η κορυφή που χρησιμοποιεί δεν βρέθηκε όταν διαβάστηκε ξανά το συνδεδεμένο σχέδιο του %1: επιλέξτε ξανά την κορυφή</translation>
+    </message>
+    <message>
         <source>the vertex its end condition goes up to was not read</source>
         <translation>η κορυφή έως την οποία φτάνει η συνθήκη τέλους του δεν διαβάστηκε</translation>
     </message>
@@ -127924,6 +133554,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>η όψη δεν εμφανίζει το σώμα στο οποίο επιλέχθηκε το περίγραμμα</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>η όψη δεν δείχνει το σώμα στο οποίο βρίσκεται αυτό</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -128020,6 +133654,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view no longer draws its automatic centerlines</source>
         <translation>η όψη δεν σχεδιάζει πια τις αυτόματες κεντρικές γραμμές της</translation>
+    </message>
+    <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>η όψη δεν σχεδιάζει πλέον το περίγραμμα της στρογγυλής έδρας στην οποία έγινε η επιλογή</translation>
     </message>
     <message>
         <source>the view no longer shows %1: its line style is kept</source>
@@ -128386,6 +134024,122 @@ let gained = rho * (speeds - j * over);
         <translation>η κλίμακα πλάτους ενός κειμένου πρέπει να είναι πάνω από 0 %</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>η πτέρυγα δεν έχει χορδή εκεί</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>η πτέρυγα δεν έχει χορδή εκεί όπου αρχίζει ή τελειώνει ένας πήχης ακμής</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>η πτέρυγα δεν έχει τεμάχιο με τη σήμανση %1</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>η πτέρυγα με την οποία είναι συνδεδεμένο δεν έχει αποτέλεσμα</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>η πτέρυγα με την οποία είναι συνδεδεμένο δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>η δομή πτέρυγας έχει περισσότερες ομάδες νευρώσεων, πάνελ, νευρώσεις, δοκούς ή άλλα μέρη από όσα μπορούν να αριθμηθούν στα σώματά της</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>η δομή πτέρυγας δεν έχει επίπεδα τεμάχια για διάταξη</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>η δομή πτέρυγας δεν έχει μέρη: προσθέστε μια νεύρωση, μια δοκό, μια επένδυση ή έναν πήχη ακμής ή παραλείψτε λιγότερες νευρώσεις</translation>
+    </message>
+    <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>το winglet κάμπτεται υπερβολικά απότομα για να σχεδιαστεί εντός της ανοχής του: χρησιμοποιήστε μεγαλύτερη ακτίνα συναρμογής, μικρότερη στρέψη ή μεγαλύτερη χορδή στην άκρη του</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>η κλίση του winglet πρέπει να είναι από 90 μοίρες προς τα κάτω έως 90 μοίρες προς τα επάνω: πέρα από αυτό γέρνει πίσω πάνω από την πτέρυγα</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>το ύψος του winglet είναι μηδενικό ή υπερβολικά μικρό για μοντελοποίηση</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>η ακτίνα συναρμογής του winglet δεν πρέπει να είναι αρνητική</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>η διατομή του winglet χάνεται στην καμπή του: το τελευταίο πάνελ στενεύει ή στρέφεται τόσο γρήγορα ώστε εκεί μηδενίζεται. Χρησιμοποιήστε μικρότερη ακτίνα συναρμογής ή μικρότερη στένωση ή στρέψη στο τελευταίο πάνελ</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>η οπισθόκλιση του winglet πρέπει να είναι μικρότερη από 90 μοίρες προς κάθε κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>η σύγκλιση του winglet, καθώς και η σύγκλιση μαζί με τη στρέψη, πρέπει να είναι μικρότερη από 90 μοίρες προς κάθε κατεύθυνση: πέρα από αυτό η διατομή του είναι ανάποδα</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>το ακροπτερύγιο δεν έχει τελικό προφίλ</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>η καμπύλη οδηγός του ακροπτερυγίου (%1) δεν έχει μήκος</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>η καμπύλη οδηγός του ακροπτερυγίου (%1) δεν είναι πεπερασμένη</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>η καμπύλη οδηγός του ακροπτερυγίου (%1) πρέπει να φεύγει από την τελευταία διατομή της πτέρυγας προς τα έξω, όχι κατά μήκος της</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>η καμπύλη οδηγός του ακροπτερυγίου (%1) πρέπει να πηγαίνει προς τα έξω σε όλη τη διαδρομή: γυρίζει πίσω προς τη ρίζα ή πηγαίνει κατά μήκος της</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>η καμπύλη οδηγός του ακροπτερυγίου (%1) πρέπει να αρχίζει στην ακμή (%2) της τελευταίας διατομής της πτέρυγας</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>το τέλος του ακροπτερυγίου και η πτέρυγα δεν ταιριάζουν: το ένα έχει αιχμηρή ακμή εκφυγής και το άλλο όχι. Επιλέξτε αιχμηρή ή προσαρμοσμένη ακμή εκφυγής για την πτέρυγα ή άλλο προφίλ για το ακροπτερύγιο</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>το τελικό προφίλ του ακροπτερυγίου δεν έχει ακμή εκφυγής: το πίσω άκρο του, όπως φαίνεται κατά μήκος της χορδής ρίζας της πτέρυγας, πρέπει να είναι γωνία ή μικρή ευθεία ακμή</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>το τελικό προφίλ του ακροπτερυγίου δεν πρέπει να έχει οπές</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>το τελικό προφίλ του ακροπτερυγίου: %1</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>οι δύο καμπύλες οδηγοί του ακροπτερυγίου διασταυρώνονται: η μπροστινή πρέπει να μένει μπροστά από την πίσω σε όλη τη διαδρομή</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>οι δύο καμπύλες οδηγοί του ακροπτερυγίου τελειώνουν πολύ κοντά η μία στην άλλη για μια διατομή ανάμεσά τους: βάλτε τις να συναντιούνται σε ένα σημείο ή να τελειώνουν πιο μακριά μεταξύ τους</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>οι δύο καμπύλες οδηγοί του ακροπτερυγίου συναντιούνται σε σημείο, οπότε δεν υπάρχει θέση για τελικό προφίλ: παραλείψτε το προφίλ ή τερματίστε τις καμπύλες χωριστά</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>οι δύο καμπύλες οδηγοί του ακροπτερυγίου πρέπει να τελειώνουν στην ίδια απόσταση από τη ρίζα: εκεί τελειώνει το ακροπτερύγιο</translation>
+    </message>
+    <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
         <translation>το ξύλο ανάμεσα στις εγκοπές είναι στενότερο από μια εγκοπή. Χρησιμοποιήστε στενότερο εργαλείο, μεγαλύτερη ακτίνα ή μικρότερη γωνία</translation>
     </message>
@@ -128472,6 +134226,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>their lines</source>
         <translation>οι γραμμές τους</translation>
+    </message>
+    <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>υπάρχουν περισσότερα από 50 ανοίγματα ελάφρυνσης σε μία νεύρωση: χρησιμοποιήστε μεγαλύτερα</translation>
     </message>
     <message>
         <source>there are no bodies in the extrude direction</source>
@@ -129650,6 +135408,10 @@ let gained = rho * (speeds - j * over);
         <translation>το tracks είναι κενό. Δώστε τουλάχιστον ένα κανάλι</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>πίσω καμπύλη οδηγός</translation>
+    </message>
+    <message>
         <source>transform &quot;%1&quot; does not have 12 values</source>
         <translation>ο μετασχηματισμός &quot;%1&quot; δεν έχει 12 τιμές</translation>
     </message>
@@ -129696,6 +135458,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>triangles that use a vertex twice are left out: %1</source>
         <translation>Παραλείπονται τρίγωνα που χρησιμοποιούν μια κορυφή δύο φορές: %1</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>ένας τριγωνικός πήχης είναι για ακμή εκφυγής: χρησιμοποιήστε προσαρμοσμένο πήχη στην ακμή προσβολής</translation>
     </message>
     <message>
         <source>trim material domain is unavailable</source>
@@ -129884,6 +135650,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>two own presets are named %1</source>
         <translation>δύο δικές σας προεπιλογές ονομάζονται %1</translation>
+    </message>
+    <message>
+        <source>two parts have the id %1</source>
+        <translation>δύο μέρη έχουν το id %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>δύο τμήματα της χορδής που μένουν ακέραια έχουν το ίδιο id</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>δύο μέρη της δομής πτέρυγας έχουν το ίδιο id</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>δύο πείροι μιας σύνδεσης έχουν το ίδιο id</translation>
     </message>
     <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
@@ -130846,6 +136628,10 @@ let gained = rho * (speeds - j * over);
         <translation>το στοιχείο στο οποίο ήταν προσαρτημένος ένας κόμβος δεν υπάρχει πλέον. Ο κόμβος παραμένει στη θέση του</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>αυτό με το οποίο είναι συνδεδεμένο δεν είναι πτέρυγα</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>δεν ήταν δυνατή η ανάγνωση του στοιχείου στο οποίο είναι στερεωμένο</translation>
     </message>
@@ -130954,6 +136740,10 @@ let gained = rho * (speeds - j * over);
         <translation>ρυθμίσεις τελευταίας βούλησης χωρίς μήνυμα τελευταίας βούλησης</translation>
     </message>
     <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>πτέρυγα: η τιμή «%1» μετριέται σε επιλογές, όχι σε πτέρυγα</translation>
+    </message>
+    <message>
         <source>wing_structure_info takes a wing structure&apos;s uid or a definition</source>
         <translation>το wing_structure_info δέχεται το uid μιας δομής πτέρυγας ή έναν ορισμό</translation>
     </message>
@@ -131026,6 +136816,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>without a dimension a circle&apos;s radius is a number</source>
         <translation>χωρίς διάσταση, η ακτίνα του κύκλου είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>χωρίς ακμή προς το γειτονικό του, το πάνελ «%1» κάμπτεται τόσο ώστε η διατομή του χάνεται ανάμεσα στους δύο σταθμούς του: χρησιμοποιήστε μικρότερη διαφορά χορδής και στρέψης, μεγαλύτερο εκπέτασμα ή ορίστε τη μετάβαση σε θλάση</translation>
     </message>
     <message>
         <source>without the end control points that had no influence on their shape: %1</source>
@@ -131466,6 +137260,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>“%1” is not a command&apos;s id</source>
         <translation>Το «%1» δεν είναι αναγνωριστικό εντολής</translation>
+    </message>
+    <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>Το «%1» δεν είναι εξάρτημα που μπορεί να διαγραφεί</translation>
     </message>
     <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
@@ -132129,6 +137927,34 @@ let gained = rho * (speeds - j * over);
         <translation>
             <numerusform>Η αλυσίδα εφαπτόμενων στοιχείων της στρογγύλευσης σταματά όπου συναντώνται άλλες αιχμηρές ακμές: %n ακμή που τη συνεχίζει μένει αιχμηρή.</numerusform>
             <numerusform>Η αλυσίδα εφαπτόμενων στοιχείων της στρογγύλευσης σταματά όπου συναντώνται άλλες αιχμηρές ακμές: %n ακμές που τη συνεχίζουν μένουν αιχμηρές.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2 και σε %n ακόμη σημείο: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</numerusform>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα στο X%1 Y%2 και σε %n ακόμη σημεία: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα σε %n σημείο: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</numerusform>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα σε %n σημεία: η κοπή εκεί είναι πολύ κοντή για ράμπα. Χρησιμοποιήστε φρέζα που κόβει και στο κέντρο της.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2 και σε %n ακόμη σημείο: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</numerusform>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό στο X%1 Y%2 και σε %n ακόμη σημεία: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό σε %n σημείο: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</numerusform>
+            <numerusform>Το εργαλείο κατεβαίνει κατακόρυφα μέσα στο υλικό σε %n σημεία: εκεί δεν χωρά καμία έλικα. Ορίστε μια Ελάχιστη διάμετρο ράμπας, ώστε μια τέτοια περιοχή να μείνει για μικρότερο εργαλείο.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

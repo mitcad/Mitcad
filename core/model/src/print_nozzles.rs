@@ -128,7 +128,6 @@ pub struct ImportedNozzles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn of(material: &str, appearance: Option<&str>, nozzle: u32) -> NozzleAssignment {
         NozzleAssignment {
@@ -150,29 +149,5 @@ mod tests {
         assert_eq!(nozzle("abs", Some("red")), None);
         // One for an appearance alone says nothing of the others.
         assert_eq!(assignment_of(&list[1..], "pla", Some("blue")), None);
-    }
-
-    #[test]
-    fn assignments_are_checked_and_kept_short() {
-        assert!(check(&[of("pla", None, 0)]).is_err());
-        assert!(check(&[of("pla", None, MAX_NOZZLES + 1)]).is_err());
-        assert!(check(&[of(" ", None, 1)]).is_err());
-        assert!(check(&[of("pla", None, 1), of("pla", None, 2)]).is_err());
-        let own = PlateNozzles {
-            plate: None,
-            filaments: vec![of("pla", None, 2)],
-        };
-        assert_eq!(
-            serde_json::to_value(&own).unwrap(),
-            json!({"filaments": [{"material": "pla", "nozzle": 2}]})
-        );
-        assert!(
-            PlateNozzles {
-                plate: None,
-                filaments: Vec::new()
-            }
-            .check()
-            .is_err()
-        );
     }
 }

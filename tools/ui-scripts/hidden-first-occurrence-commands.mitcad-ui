@@ -144,6 +144,22 @@ expect-model-text '{"query":"feature","uid":"F9"}' 'def.direction1.occurrence' '
 expect-model-text '{"query":"feature","uid":"F9"}' 'def.objects.occurrences.0' '^O2/O3$'
 expect-shown-body F3.b0 O7/O6 500 12 100 0 22 110 5
 
+# 5b. Offset Plane 10 mm above Motor's top: linked to Frame:2 (mitcad#6471).
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Offset Plane Plane: 1 face'
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane1: origin [(][^)]*, 20[)], normal [(]0, 0, 1[)]; in the design: origin [(][^)]*, 20[)], normal [(]0, 0, 1[)]$' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' 'component' '^C2$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.links' '"source":"O1","target":"O7"'
+
 # 6. Motor at the instances of Frame's pattern (30 mm along Frame's Y).
 mark
 model-command '{"cmd":"activate_component","component":"Root"}'
@@ -175,8 +191,8 @@ mark
 button '^OK$'
 wait-log '^Added rectangular pattern of 1 components' 30
 wait-idle
-expect-model-text '{"query":"feature","uid":"F13"}' 'def.follow.occurrence' '^O7$'
-expect-model-text '{"query":"feature","uid":"F13"}' 'def.context' '^null$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.follow.occurrence' '^O7$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.context' '^null$'
 expect-shown-body F1.b0 O9 8000 -30 0 0 10 20 10
 
 # 7. Frame:1 shown again: the edited Move is still seen at Frame:2.

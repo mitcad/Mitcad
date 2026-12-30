@@ -18,8 +18,7 @@
 # The areas are integrated from the profile's formulas (docs/airfoils.md).
 # The wrappers replace ENTER_SKETCH with the frontend's ordinary timeline
 # activation and run it in the Floating and the Docked layout:
-# tools/ui-sketch-airfoil-test.sh (Linux), tools/ui-macos-sketch-airfoil-test.sh
-# (macOS) and tools/ui-windows-sketch-airfoil-test.ps1 (Windows).
+# tools/ui-sketch-airfoil-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

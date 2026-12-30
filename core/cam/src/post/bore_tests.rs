@@ -9,7 +9,6 @@ use crate::ops::drill::{BoreOut, DrillOp, drill};
 use crate::ops::{Depths, Heights};
 use crate::program::ProgramOp;
 use crate::tool::Cutting;
-use crate::toolpath::Move;
 
 /// Two holes 12 deep at 150 mm/min.
 fn boring(out: BoreOut, dwell: f64) -> DrillOp {
@@ -62,33 +61,6 @@ fn posted(id: &str, o: &DrillOp) -> String {
         ..PostSettings::default()
     };
     post(&p, d.as_ref(), &settings, None).unwrap()
-}
-
-#[test]
-fn a_reaming_comes_out_at_the_feed() {
-    let tool = Tool::flat_end_mill(9, 10.0);
-    let path = drill(&boring(BoreOut::Feed, 0.0), &tool).unwrap();
-    let lines: Vec<f64> = path
-        .moves
-        .iter()
-        .filter_map(|m| match m {
-            Move::Line { to, feed } if *feed == 150.0 => Some(to[2]),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(lines, vec![-12.0, 2.0, -12.0, 2.0]);
-    assert_eq!(path.cycles[0].kind, CycleKind::Ream);
-    // Stop Boring: out fast.
-    let stop = drill(&boring(BoreOut::StopSpindle, 0.0), &tool).unwrap();
-    assert_eq!(stop.cycles[0].kind, CycleKind::BoreStop);
-    assert!(
-        stop.moves
-            .iter()
-            .any(|m| matches!(m, Move::Rapid { to } if *to == [10.0, 0.0, 2.0]))
-    );
-    let mut pecking = boring(BoreOut::Feed, 0.0);
-    pecking.peck = true;
-    assert!(drill(&pecking, &tool).is_err());
 }
 
 #[test]

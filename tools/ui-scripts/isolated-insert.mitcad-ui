@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Content added while Isolate is on (mitcad#4050, Cloud #1527), the shared
 # input script of tools/ui-isolated-insert-test.sh (Linux),
-# tools/ui-windows-isolated-insert-test.ps1 (Windows) and
-# tools/ui-macos-isolated-insert-test.sh (macOS), on the design
-# tools/ui-scripts/hidden-parent-insert.json makes: Fairlead:1 (O1) in the
-# root with its body Fairlead, Post:1 (O2) in Fairlead, the root active.
-# The download (MITCAD_TEST_WEB_FILE) is PB300_mount.step, a 10 mm box
+# on the design tools/ui-scripts/hidden-parent-insert.json makes: Fairlead:1
+# (O1) in the root with its body Fairlead, Post:1 (O2) in Fairlead, the root
+# active. The download (MITCAD_TEST_WEB_FILE) is PB300_mount.step, a 10 mm box
 # (tools/ui-scripts/isolated-insert-part.json).
 #   1. Fairlead:1 isolated from its row (Browser › Isolate), the root
 #      active.

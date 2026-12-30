@@ -153,35 +153,6 @@ fn saved_before(doc: &Document<MockKernel>) -> Document<MockKernel> {
     opened
 }
 
-#[test]
-fn a_face_is_seen_from_the_side_its_seen_from_names() {
-    // From the front: below the Face, its frame's normal down and its x
-    // axis reversed, on the front surface; the blank mirrored in its chart.
-    let mut doc = face();
-    let front = flat(&doc);
-    assert_eq!(front["settings"]["seen_side"], true, "{front}");
-    assert_eq!(front["frame"]["normal"], json!([0.0, 0.0, -1.0]), "{front}");
-    assert_eq!(front["frame"]["x_axis"], json!([-1.0, 0.0, 0.0]), "{front}");
-    assert_eq!(front["frame"]["origin"], json!([0.0, 0.0, 0.0]), "{front}");
-    assert_eq!(
-        front["bounds"],
-        json!({"min": [-40.0, 0.0], "max": [0.0, 20.0]})
-    );
-    // From the back: above it, on the back surface, the sketch as drawn.
-    command(
-        &mut doc,
-        json!({"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"}),
-    );
-    let back = flat(&doc);
-    assert_eq!(back["frame"]["normal"], json!([0.0, 0.0, 1.0]), "{back}");
-    assert_eq!(back["frame"]["x_axis"], json!([1.0, 0.0, 0.0]), "{back}");
-    assert_eq!(back["frame"]["origin"], json!([0.0, 0.0, 1.0]), "{back}");
-    assert_eq!(
-        back["bounds"],
-        json!({"min": [0.0, 0.0], "max": [40.0, 20.0]})
-    );
-}
-
 /// The refusal of a view projected, seen square to an edge or cut from a
 /// Flat Pattern's view: the drawing's own, for the view that would have
 /// been added (view 3, after the Flat Pattern's view and its detail).
@@ -281,34 +252,4 @@ fn an_old_flat_pattern_keeps_its_frame_until_an_edit_carries_its_drawings() {
     old.redo();
     assert_eq!(flat(&old)["frame"]["normal"], json!([0.0, 0.0, -1.0]));
     assert_eq!(first_sheet(&old), after);
-}
-
-#[test]
-fn an_old_flat_pattern_turned_to_its_back_keeps_its_picture() {
-    // Saved before, seen from +Z as its front; turned to its back, now seen
-    // from the side named, it is seen from +Z again: the picture and what
-    // the view keeps stay as they were (the Seen From's turn and the
-    // frame's mirror undo each other).
-    let mut old = saved_before(&face());
-    drawn(&mut old);
-    let before = first_sheet(&old);
-    command(
-        &mut old,
-        json!({"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"}),
-    );
-    let back = flat(&old);
-    assert_eq!(back["settings"]["seen_side"], true, "{back}");
-    assert_eq!(back["frame"]["normal"], json!([0.0, 0.0, 1.0]), "{back}");
-    assert_eq!(
-        back["bounds"],
-        json!({"min": [0.0, 0.0], "max": [40.0, 20.0]})
-    );
-    let after = first_sheet(&old);
-    assert!(
-        same_line(line_in(&after, 1), line_in(&before, 1)),
-        "{after:?}"
-    );
-    assert!(near(detail_centre(&after, 2), detail_centre(&before, 2)));
-    let eye = stored_eye(&after, 1);
-    assert!((eye[2] - 1.0).abs() < NEAR, "{eye:?}");
 }

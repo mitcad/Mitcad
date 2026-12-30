@@ -18,9 +18,6 @@
 # on macOS (no OK, a change saved as it is made): the wrapper sets
 # MITCAD_TEST_PREFERENCES_DONE, the key that closes Preferences keeping the
 # changes (Return for OK, ctrl+w for the Settings window).
-# Run by tools/ui-windows-drafting-background-test.ps1 (Windows),
-# tools/ui-drafting-background-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-background-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

@@ -15,8 +15,7 @@
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. The clicks stay within x -30..30 mm, y -25..25 mm: the free
 # part of the view after the fit also in session 0's 1024x768 window on
-# Windows. Run by tools/ui-sketch-move-p2p-test.sh (Linux) and
-# tools/ui-windows-sketch-move-p2p-test.ps1 (Windows).
+# Windows. Run by tools/ui-sketch-move-p2p-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

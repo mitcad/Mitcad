@@ -14,9 +14,8 @@
 # stay where they were (docs/ui-conventions.md 15 and 18, mitcad#2077), and
 # those docks come back at their sizes when the selector's Design closes
 # it.
-# Run by tools/ui-dock-state-test.sh (Linux),
-# tools/ui-windows-dock-state-test.ps1 (Windows) and
-# tools/ui-macos-dock-state-test.sh (macOS), all Docked.
+# Run by tools/ui-dock-state-test.sh (Linux) and
+# tools/ui-windows-dock-state-test.ps1 (Windows), all Docked.
 expect-ever '^Dock state: none saved, the default arrangement$' 20
 expect-ever 'View area' 30
 wait-idle

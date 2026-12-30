@@ -20,7 +20,7 @@ use mitcad_model::internal::links::OccurrenceLinkExt;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::Parameters;
 use mitcad_model::profile::SketchFrame;
-use mitcad_wing::{ChordLaw, ChordPoint, Station, Wing};
+use mitcad_wing::{ChordLaw, ChordPoint, Station, Transition, Wing, Winglet};
 
 /// What to do with the sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -324,25 +324,35 @@ pub(super) fn info_json<K: Kernel>(
         owner: query.uid,
         stored: None,
     };
-    let evaluated = inputs.values(&def).and_then(|values| {
-        let wing = values.evaluated()?;
-        Ok((values, wing))
-    });
-    let (values, wing) = match evaluated {
-        Ok(evaluated) => evaluated,
-        Err(error) => {
-            let mut answer = json!({});
-            tell_error(&error, &mut answer);
-            return Ok(answer);
-        }
+    let refused = |error: &str| {
+        let mut answer = json!({});
+        tell_error(error, &mut answer);
+        Ok(answer)
+    };
+    let values = match inputs.values(&def) {
+        Ok(values) => values,
+        Err(error) => return refused(&error),
     };
     let component = query
         .uid
         .and_then(|uid| doc.feature(uid))
         .map_or_else(|| doc.active_component(), |entry| entry.component);
-    let (frame, error) = match root_frame(doc, &values, component) {
+    // Without its place, or without the curves and the profile its wingtip
+    // is made of, the rest of the wing is told with what is missing.
+    let (frame, mut error) = match root_frame(doc, &values, component) {
         Ok(frame) => (Some(frame), None),
         Err(error) => (None, Some(error)),
+    };
+    let mut geometry = None;
+    if let Some(frame) = &frame {
+        match doc.tip_geometry(&values, frame) {
+            Ok(found) => geometry = found,
+            Err(missing) => error = Some(missing),
+        }
+    }
+    let wing = match values.evaluated(geometry.as_ref()) {
+        Ok(wing) => wing,
+        Err(error) => return refused(&error),
     };
     let mut info = described(&values, &wing, frame.as_ref());
     if let Some(error) = error {
@@ -431,7 +441,8 @@ fn edited<K: Kernel>(
 }
 
 /// Pieces of a line along one side of a section and along a panel's edge,
-/// an elliptical one's bent edge.
+/// the bent edge of an elliptical one and of one that goes over into its
+/// neighbor.
 const ALONG_CHORD: usize = 18;
 const ALONG_SPAN: usize = 6;
 const ALONG_BEND: usize = 18;
@@ -461,9 +472,12 @@ fn section_line(wing: &Wing, z: f64) -> Vec<[f64; 3]> {
 /// those of even angles, close together where the chord narrows fast.
 fn span_shares(wing: &Wing, index: usize) -> Vec<f64> {
     let ChordLaw::Elliptical { arc } = wing.spec().panels[index].chord_law else {
-        return (1..ALONG_SPAN)
-            .map(|i| i as f64 / ALONG_SPAN as f64)
-            .collect();
+        let count = if wing.bends(index) {
+            ALONG_BEND
+        } else {
+            ALONG_SPAN
+        };
+        return (1..count).map(|i| i as f64 / count as f64).collect();
     };
     let [inner, outer] = [index, index + 1].map(|i| wing.stations()[i].chord);
     let whole = if outer <= inner {
@@ -567,8 +581,13 @@ fn described(values: &WingDef<f64>, wing: &Wing, frame: Option<&SketchFrame>) ->
                     "start": panel.start,
                     "end": panel.end,
                     "chord_distribution": match spec.panels[i].chord_law {
-                        ChordLaw::Linear => "linear",
+                        ChordLaw::Linear | ChordLaw::Joined(_) => "linear",
                         ChordLaw::Elliptical { .. } => "elliptical",
+                    },
+                    "transition": match spec.panels[i].chord_law {
+                        ChordLaw::Joined(Transition::Tangent) => "tangent",
+                        ChordLaw::Joined(Transition::Smooth) => "smooth",
+                        _ => "break",
                     },
                     "outline": placed(half, &outlines[i]),
                     "station": placed(half, &lines[i + 1]),
@@ -581,6 +600,8 @@ fn described(values: &WingDef<f64>, wing: &Wing, frame: Option<&SketchFrame>) ->
         "half_span": wing.half_span(),
         "half_span_with_tip": wing.overall_half_span(),
         "wingspan": wing.overall_half_span() * count,
+        "developed_half_span": wing.developed_half_span(),
+        "developed_wingspan": wing.developed_half_span() * count,
         "planform_area": wing.planform_area() * count,
         "stations": stations,
         "panels": panels(first),
@@ -595,5 +616,42 @@ fn described(values: &WingDef<f64>, wing: &Wing, frame: Option<&SketchFrame>) ->
             "end_point": frame.map(|frame| first.point(frame, alignment.end_point)),
         });
     }
+    if let Some(winglet) = wing.winglet() {
+        info["winglet"] = winglet_json(winglet, first, frame);
+        if values.symmetry == WingSymmetry::Both {
+            info["mirrored_winglet"] = winglet_json(winglet, halves[1], frame);
+        }
+    }
     info
+}
+
+/// A winglet's lengths and its stations with their own frames, on one half.
+fn winglet_json(winglet: &Winglet, half: Half, frame: Option<&SketchFrame>) -> Value {
+    let point = |at: [f64; 3]| frame.map(|frame| half.point(frame, at));
+    let direction = |along: [f64; 3]| frame.map(|frame| half.direction(frame, along));
+    let stations: Vec<Value> = winglet
+        .stations
+        .iter()
+        .map(|station| {
+            let outline: Option<Vec<[f64; 3]>> =
+                station.outline.iter().map(|at| point(*at)).collect();
+            json!({
+                "along": station.along,
+                "point": point(station.point),
+                "x_axis": direction(station.x_axis),
+                "y_axis": direction(station.y_axis),
+                "normal": direction(station.normal),
+                "chord": station.chord,
+                "incidence_angle": station.incidence,
+                "outline": outline,
+            })
+        })
+        .collect();
+    json!({
+        "developed_length": winglet.developed_length,
+        "junction_length": winglet.junction_length,
+        "projected_span": winglet.projected_span,
+        "projected_height": winglet.projected_height,
+        "stations": stations,
+    })
 }

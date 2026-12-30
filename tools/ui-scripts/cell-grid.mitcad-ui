@@ -12,9 +12,7 @@
 #      from it): 34 cells of 32 sqrt(3), 1884.47 mm2, 4 deep: 52462.115 mm3.
 #   3. CellGrid1 edited to circles of diameter 8 on the same centres: 34
 #      circles, 1709.03 mm2, 4 deep: 53163.894 mm3.
-# Run by tools/ui-cell-grid-test.sh (Linux),
-# tools/ui-windows-cell-grid-test.ps1 (Windows) and
-# tools/ui-macos-cell-grid-test.sh (macOS).
+# Run by tools/ui-cell-grid-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

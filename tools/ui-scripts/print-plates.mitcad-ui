@@ -91,4 +91,23 @@ wait-log '3D Print plate Plate 1: 1 pieces in plates\.3mf'
 wait-log '3D Print plate Plate 2: 1 pieces in plates\.3mf'
 wait-log '3D Print: plates one_file for bambu_studio: '
 wait-log 'Sent 2 plates to Fixture slicer'
+
+# File > Export, a file per plate (mitcad#1679).
+wait-idle
+set-setting export/type 3mf
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log 'Export dialog opened: .*plates one_file \(2\)'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/each.3mf"
+sleep 300
+focus-widget exportPlates
+key Down
+sleep 300
+key Return
+focus-main
+wait-log 'Exported ${MITCAD_TEST_WORK:re}/each\.3mf: 3mf, 2 plates in 2 files'
+expect-file "${MITCAD_TEST_WORK}/each - Plate 1.3mf"
+expect-file "${MITCAD_TEST_WORK}/each - Plate 2.3mf"
 expect-never 'TestDriver: FAIL|Plates: .*refused'

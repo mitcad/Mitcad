@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Accessibility Analysis (mitcad#2638), the shared input script of
 # tools/ui-accessibility-analysis-test.sh (Linux),
-# tools/ui-windows-accessibility-analysis-test.ps1 (Windows) and
-# tools/ui-macos-accessibility-analysis-test.sh (macOS), on
-# accessibility-analysis.json saved as pocket-block.mitcad in the work
+# on accessibility-analysis.json saved as pocket-block.mitcad in the work
 # folder: Body1, a 40 x 40 x 20 mm block with a 20 x 20 mm pocket 10 mm deep
-# cut from its bottom (its depth half the parameter pocket). The faces: the
-# top 1600 mm^2, the bottom around the pocket 1200 mm^2, the outer sides
-# 3200 mm^2, the pocket's walls 800 mm^2 and its closed end 400 mm^2, 7200
-# mm^2 in all. ASCII only: the Windows runner copies it as ASCII.
+# cut from its bottom (its depth half the parameter pocket). The faces: the top
+# 1600 mm^2, the bottom around the pocket 1200 mm^2, the outer sides 3200 mm^2,
+# the pocket's walls 800 mm^2 and its closed end 400 mm^2, 7200 mm^2 in all.
+# ASCII only: the Windows runner copies it as ASCII.
 #   1. Inspect > Accessibility Analysis starts with Body1, reached from +Z by
 #      a ray: only the top is accessible (22.2 %); the pocket is closed
 #      from that side.

@@ -27,10 +27,12 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
       A fetched library at a version (default the newest): its components
       with their sizes, licence and versions.
   mitcad-cli library search [<words>] [--license SPDX]... [--unlicensed] [--role R] [--system T/S/G]
-                            [--kind K] [--size S] [--mount M] [--supplier S] [--part-number N] [--libraries DIR]
-                            [--json]
-      Components of the fetched libraries, by words (also suppliers and
-      part numbers), with the given licences; items without a licence only with --unlicensed.
+                            [--kind K] [--size S] [--mount M] [--supplier S] [--part-number N] [--language CODE]
+                            [--libraries DIR] [--json]
+      Components of the fetched libraries, by words (also sizes, standards,
+      suppliers and part numbers), the best match first, with the given licences; items without a licence only with --unlicensed.
+      The words are English; with --language (fi, pt_BR) they may be that
+      language's too. Names stay in English.
       BUILD parts by their role (profile, connector, fastener, panel,
       linear, cap), slot system (B/8/30: type, slot width, series; B/8 any
       series), a linear part's kind (carriage, nut, ...) or a timber kind
@@ -289,7 +291,7 @@ int library(const std::vector<std::string>& args) {
   if (!parse(args, 1,
              {"--libraries", "--rev", "--url", "--part", "--license", "--id", "--name", "--author", "--description",
               "--category", "--standard", "--keyword", "--designation", "--preview", "--role", "--system", "--supplier",
-              "--part-number", "--junction", "--kind", "--size", "--mount", "--homepage"},
+              "--part-number", "--language", "--junction", "--kind", "--size", "--mount", "--homepage"},
              {"--json", "--unlicensed", "--git"}, a, error)) {
     return problem(error);
   }
@@ -337,7 +339,7 @@ int library(const std::vector<std::string>& args) {
     }
     command += optional("--role", "role") + optional("--system", "system") + optional("--kind", "kind") +
                optional("--size", "size") + optional("--mount", "mount") + optional("--supplier", "supplier") +
-               optional("--part-number", "part_number");
+               optional("--part-number", "part_number") + optional("--language", "language");
     return run(command + "}", json);
   }
   if (what == "candidates" && count <= 2) {

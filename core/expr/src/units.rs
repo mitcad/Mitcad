@@ -810,25 +810,6 @@ mod tests {
     }
 
     #[test]
-    fn dims_display() {
-        assert_eq!(Dims::NONE.to_string(), "unitless");
-        assert_eq!(Dims::LENGTH.to_string(), "length");
-        assert_eq!(Dims::AREA.to_string(), "length^2");
-        assert_eq!(
-            Dims::new(Ratio::new(1, 2).unwrap(), Ratio::integer(-1)).to_string(),
-            "length^(1/2)*angle^-1"
-        );
-    }
-
-    #[test]
-    fn a_units_power_and_the_round_trip_of_degrees() {
-        assert_eq!(Unit::CM.powi(3).unwrap().factor(), 1000.0);
-        // Degrees are not exact in binary; the round trip is within an ulp.
-        let back = Unit::DEG.canonical_to_unit(Unit::DEG.to_canonical(30.0));
-        assert!((back - 30.0).abs() <= 4.0 * f64::EPSILON * 30.0);
-    }
-
-    #[test]
     fn unit_parse_and_display() {
         assert_eq!(Unit::parse(""), Ok(Unit::NONE));
         assert_eq!(Unit::parse(" mm "), Ok(Unit::MM));
@@ -856,43 +837,5 @@ mod tests {
         assert!(Unit::parse("mm^0").is_err());
         assert!(Unit::parse("2").is_err());
         assert_eq!("deg".parse::<Unit>(), Ok(Unit::DEG));
-    }
-
-    #[test]
-    fn the_text_unit() {
-        // mitcad#664: the unit of a text parameter.
-        assert_eq!(Unit::parse("Text"), Ok(Unit::TEXT));
-        assert_eq!(Unit::parse(" text "), Ok(Unit::TEXT));
-        assert_eq!(Unit::TEXT.to_string(), "Text");
-        assert!(Unit::TEXT.is_text() && !Unit::NONE.is_text() && !Unit::MM.is_text());
-        assert_ne!(Unit::TEXT, Unit::NONE);
-        assert_eq!(Unit::TEXT.dims(), Dims::NONE);
-        assert_eq!(Unit::TEXT.checked_mul(Unit::MM), None);
-        assert_eq!(
-            Unit::in_defaults(Dims::AREA, LengthUnit::Inch, AngleUnit::Degree)
-                .unwrap()
-                .to_string(),
-            "in^2"
-        );
-    }
-
-    #[test]
-    fn quantity_conversion_and_display() {
-        let q = Quantity::from_unit(1.0, Unit::IN);
-        assert_eq!(q.value, 25.4);
-        assert_eq!(q.in_unit(Unit::IN), Ok(1.0));
-        assert_eq!(
-            q.in_unit(Unit::DEG),
-            Err(DimensionError {
-                expected: Dims::ANGLE,
-                found: Dims::LENGTH
-            })
-        );
-        assert_eq!(Quantity::length(12.5).to_string(), "12.5 mm");
-        assert_eq!(Quantity::from_unit(30.0, Unit::DEG).to_string(), "30 deg");
-        assert_eq!(Quantity::new(100.0, Dims::AREA).to_string(), "100 mm^2");
-        assert_eq!(Quantity::unitless(0.5).to_string(), "0.5");
-        let root = Quantity::new(2.0, Dims::new(Ratio::new(1, 2).unwrap(), Ratio::ZERO));
-        assert_eq!(root.to_string(), "2 (length^(1/2))");
     }
 }

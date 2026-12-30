@@ -53,8 +53,16 @@
         "stock": ["6000 mm","1980 mm","1500 mm","1000 mm","500 mm"]
       },
       "section": {"width":"20 mm","height":"20 mm"},
-      "slot": {"depth":"5.5 mm","opening":"6.2 mm","inner_width":"12 mm"},
+      "slot": {"depth":"5.5 mm","opening":"6.2 mm","inner_width":"12 mm","lip":"1.5 mm"},
       "mass_per_metre": "0.44 kg",
+      "machining_codes": [
+        {"code":"M6","name":"Thread M6 in the core","holes":[{"at":"end","thread":"M6"}]},
+        {"code":"D9 SSV","name":"Hole for a quick connector","holes":[{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm"}]},
+        {"code":"D9 SSV mounted","name":"Hole for a quick connector, delivered mounted","holes":[{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm"}],"mounted":true},
+        {"code":"D 5,5","name":"Access hole 5.5 mm across","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"x"}]},
+        {"code":"D5,5V","name":"Access hole 5.5 mm, vertical","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"y"}]},
+        {"code":"D5,5+D5,5V","name":"Access holes 5.5 mm, across and vertical","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"x"},{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -123,9 +131,17 @@
       "section": {"width":"40 mm","height":"20 mm"},
       "slot": {"depth":"5.5 mm","opening":"6.2 mm","inner_width":"12 mm"},
       "mass_per_metre": "0.77 kg",
+      "machining_codes": [
+        {"code":"2xM6","name":"Thread M6 in 2 cores","holes":[{"at":"end","thread":"M6"},{"at":"end","thread":"M6"}]},
+        {"code":"2xD9 SSV","name":"Holes for quick connectors","holes":[{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm","axis":"y"},{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm","axis":"y"}]},
+        {"code":"2xD9 SSV (mounted)","name":"Holes for quick connectors, delivered mounted","holes":[{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm","axis":"y"},{"at":"side","diameter":"9 mm","through":false,"from_end":"8.5 mm","axis":"y"}],"mounted":true},
+        {"code":"2xD5,5","name":"Access hole 5.5 mm at each of 2 cores","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"y"},{"at":"side","diameter":"5.5 mm","through":true,"from_end":"10 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"5 mm"},
+        {"name":"core_2","kind":"bore","diameter":"5 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -159,9 +175,14 @@
       "section": {"width":"60 mm","height":"20 mm"},
       "slot": {"depth":"5.5 mm","opening":"6.2 mm","inner_width":"12 mm"},
       "mass_per_metre": "0.94 kg",
+      "machining_codes": [
+        {"code":"2xM6","name":"Thread M6 in 2 cores","holes":[{"at":"end","thread":"M6"},{"at":"end","thread":"M6"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"5 mm"},
+        {"name":"core_2","kind":"bore","diameter":"5 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
         {"name":"slot_y+_1","kind":"slot"},
@@ -222,6 +243,10 @@
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"5 mm"},
+        {"name":"core_2","kind":"bore","diameter":"5 mm"},
+        {"name":"core_3","kind":"bore","diameter":"5 mm"},
+        {"name":"core_4","kind":"bore","diameter":"5 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},
@@ -258,9 +283,16 @@
       "section": {"width":"60 mm","height":"60 mm"},
       "slot": {"depth":"5.5 mm","opening":"6.2 mm","inner_width":"12 mm"},
       "mass_per_metre": "1.56 kg",
+      "machining_codes": [
+        {"code":"4xM6","name":"Thread M6 in 4 cores","holes":[{"at":"end","thread":"M6"},{"at":"end","thread":"M6"},{"at":"end","thread":"M6"},{"at":"end","thread":"M6"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
+        {"name":"core_1","kind":"bore","diameter":"5 mm"},
+        {"name":"core_2","kind":"bore","diameter":"5 mm"},
+        {"name":"core_3","kind":"bore","diameter":"5 mm"},
+        {"name":"core_4","kind":"bore","diameter":"5 mm"},
         {"name":"slot_x+_1","kind":"slot"},
         {"name":"slot_x+_2","kind":"slot"},
         {"name":"slot_x-_1","kind":"slot"},

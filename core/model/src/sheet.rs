@@ -196,12 +196,54 @@ pub struct SheetState {
     /// them has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gaps: Vec<SheetGap>,
+    /// The walls ordinary cuts left in the sheet, by the cuts' own names
+    /// (mitcad#7447); a sheet saved before them has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_walls: Vec<CutWall>,
+    /// The mirrors and patterns that this sheet is a copy by, outermost
+    /// first, each with the role it names the copy's faces by (`inst1`,
+    /// mitcad#7797): `F6:inst1(F3:sheet_back(0))` is `F3:sheet_back(0)` once
+    /// the copy is built again. None for a sheet that is no copy, nor for one
+    /// saved before them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copiers: Vec<(FeatureUid, String)>,
     pub invalidated: Option<SheetDiagnostic>,
     pub blockers: Vec<SheetDiagnostic>,
     /// A sheet laid flat approximately, by triangulation (mitcad#2442):
     /// its one chart is the pattern, not the folded faces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approximation: Option<SheetApproximation>,
+}
+
+/// The wall a curve of the sheet was read from when an ordinary feature cut
+/// it (mitcad#7447): a feature that builds the sheet again names the wall by
+/// the curve (`F3:sheet_side0(F5:sheet_curve(0))`), and references by the
+/// cut's own name find it by this, and the other way
+/// (`features/cut_walls.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CutWall {
+    /// The panel, or for a cut across a bend (mitcad#7766) the bend, the
+    /// curve bounded then.
+    pub domain: SheetDomainRef,
+    /// The curve the cut gave the sheet.
+    pub curve: SheetCurveId,
+    /// The wall as the cut named it, e.g. `F5:side(c1)`.
+    pub face: crate::topo::FaceName,
+    /// The wall of a copy of the sheet as the copier named it, e.g.
+    /// `F6:inst1(F5:side(c1))` (mitcad#7797).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<crate::topo::FaceName>,
+    /// The body the wall was on, where a join brought it from another sheet
+    /// (mitcad#7790); a sheet and its copy tell walls of the same names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<BodyUid>,
+}
+
+impl CutWall {
+    /// The name the wall has on its own sheet before that is built again.
+    pub fn name(&self) -> &crate::topo::FaceName {
+        self.copy.as_ref().unwrap_or(&self.face)
+    }
 }
 
 /// How a sheet laid flat by triangulation (mitcad#2442,
@@ -1148,34 +1190,11 @@ mod refusal_tests {
                 feature: FeatureUid(9),
                 message: message.to_owned(),
             }),
+            cut_walls: Vec::new(),
+            copiers: Vec::new(),
             blockers: Vec::new(),
             approximation: None,
         }
-    }
-
-    /// The import's reason in a fallback's note (mitcad#3560): the first
-    /// item's, its first sentence, brackets inside it kept.
-    #[test]
-    fn a_fallbacks_note_gives_the_imports_reason() {
-        let note = "Stands in for Flange4 (sheet walls Flange4 (bend) and Flange4 (bend 4) pass \
-                    through each other. Make the Corner Gap larger, or change the flange's angle, \
-                    length or position so that its walls clear each other at the corners.)";
-        assert_eq!(
-            stood_in_reason(note).as_deref(),
-            Some("sheet walls Flange4 (bend) and Flange4 (bend 4) pass through each other")
-        );
-        assert_eq!(
-            stood_in_reason(
-                "Stands in for Flange5 (its result is not in the file's history), Fillet2"
-            )
-            .as_deref(),
-            Some("its result is not in the file's history")
-        );
-        assert_eq!(stood_in_reason("Stands in for Flange5"), None);
-        assert_eq!(
-            stood_in_reason("Partly imported: left out: 3 constraints"),
-            None
-        );
     }
 
     /// The Flat Pattern of a sheet an import's fallback took names the

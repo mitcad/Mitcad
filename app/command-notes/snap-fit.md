@@ -38,5 +38,4 @@ Its inputs are in `app/commands/SnapFitInputs.cpp`, its figures in
   point 2 at 110, 20, 4, 2 in all`, `Snap Fit point taken out, 1 in all`,
   `Snap Fit point 1 dragged to 112.3, 14.1, 4`, `Snap Fit point 1 on point
   F5 at 130, 20, 4, 1 in all`.
-- **Test**: `tools/ui-snap-fit-test.sh` (Linux, Floating and Docked),
-  `app.ui-windows-snap-fit`, `app.ui-macos-snap-fit`.
+- **Test**: `tools/ui-snap-fit-test.sh` (Linux, Floating and Docked).

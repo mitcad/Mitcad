@@ -42,7 +42,7 @@ build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 cli=${UI_CLI:-$build/tools/cli/mitcad-cli}
 web_browser=${UI_WEB_BROWSER:-$build/browser-component}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gl-failure.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gl-failure.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 "$cli" run "$here/ui-scripts/gl-failure.json" --save "$work/design.mitcad" > "$work/cli.log" 2>&1 ||

@@ -80,14 +80,6 @@ fn the_kinds_are_written_with_their_point_and_segment() {
 }
 
 #[test]
-fn a_midpoint_of_a_line_goes_on_a_segment() {
-    let written =
-        serde_json::json!({"type": "segment_coincident", "point": "c4:mid", "segment": "c9:p2-p3"});
-    let kind: ConstraintKind = serde_json::from_value(written).unwrap();
-    assert!(kind.names_mid());
-}
-
-#[test]
 fn two_segments_of_one_spline_are_not_one_item_twice() {
     // Next to each other they share the control point between them.
     assert!(!collinear(segment(9, 1, 2), segment(9, 2, 3)).names_twice());

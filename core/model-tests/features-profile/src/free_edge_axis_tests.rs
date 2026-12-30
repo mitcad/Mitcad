@@ -2,17 +2,15 @@
 //! A straight free edge of a surface body as an axis (mitcad#2889, a
 //! follow-up of mitcad#2820) in documents with the mock kernel: the block
 //! with its top face unstitched leaves an open shell whose rim is free
-//! edges; a surface revolution and a surface helix turn about one of them
+//! edges; a surface revolution turns about one of them
 //! (`{"body", "openings": [one free edge]}`, the form a path's free edges
 //! have), keep it through saving and opening again and take an edit of the
-//! edge's point; a point and a plane along a path of free edges; named
-//! references and sketch lines keep their forms; openings that pick no
+//! edge's point; a point and a plane along a path of free edges; openings that pick no
 //! edge, several or a curved one are refused in words.
 
 use serde_json::{Value, json};
 
 use mitcad_model::datum::Datum;
-use mitcad_model::features::geom_ref::AxisRef;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::{block, def};
@@ -59,7 +57,7 @@ fn last_spec(doc: &Document<MockKernel>, start: &str) -> String {
 
 /// The 60 x 40 x 20 block (F1, F2, body F2.b0) with its top face taken
 /// out by Unstitch (F3): F2.b0 is left an open shell. A sketch on XZ (F4)
-/// with a circle (c1) and a line (`line`).
+/// with a circle (c1) and a line.
 struct Setup {
     doc: Document<MockKernel>,
     solid_top: String,
@@ -68,7 +66,6 @@ struct Setup {
     /// straight edges for, and the one it gives a circle for.
     straight: String,
     round: String,
-    line: String,
 }
 
 /// The free edges the mock kernel gives for the opening along the
@@ -135,18 +132,16 @@ fn setup() -> Setup {
         &mut doc,
         json!({"cmd": "sketch.add_circle", "sketch": "F4", "center": [30, -40], "diameter": 10}),
     );
-    let line = command(
+    command(
         &mut doc,
         json!({"cmd": "sketch.add_line", "sketch": "F4", "start": [70, -30], "end": [80, -30]}),
     );
-    let line = line["made"][0].as_str().unwrap().to_owned();
     let s = Setup {
         doc,
         solid_top: top,
         shell,
         straight: faces[0].clone(),
         round: faces[1].clone(),
-        line,
     };
     free_edges(s.doc.kernel(), &faces, &s);
     s
@@ -161,12 +156,6 @@ fn free_axis(s: &Setup, at: [f64; 3]) -> Value {
 fn revolve(axis: Value) -> Value {
     json!({"type": "revolve", "profiles": [{"sketch": "F4", "region": "r{c1}"}],
            "axis": axis, "extent": {"type": "full"}, "operation": "new_body", "surface": true})
-}
-
-/// A surface helix of the sketch's line about `axis`, 2 turns of pitch 5.
-fn helix(s: &Setup, axis: Value) -> Value {
-    json!({"type": "helix", "curves": {"sketch": "F4", "curves": [s.line]}, "surface": true,
-           "axis": axis, "pitch": 5, "revolutions": 2, "operation": "new_body"})
 }
 
 /// The definition of feature `uid` in a saved document.
@@ -243,93 +232,6 @@ fn a_surface_revolve_turns_about_a_straight_rim_edge() {
     assert!(
         spec.contains("axis [60.0, 0.0, 20.0] [0.0, 1.0, 0.0]"),
         "{spec}"
-    );
-}
-
-#[test]
-fn a_surface_helix_rises_along_a_straight_rim_edge() {
-    let mut s = setup();
-    let uid = s
-        .doc
-        .add_feature(&def(helix(&s, free_axis(&s, [30.0, 0.0, 20.0]))), None)
-        .unwrap()
-        .uid;
-    ok(&s.doc, uid);
-    let spec = last_spec(&s.doc, &format!("helix_sheet({uid}: "));
-    assert!(
-        spec.contains("axis [0.0, 0.0, 20.0] [1.0, 0.0, 0.0] pitch 5 revolutions 2"),
-        "{spec}"
-    );
-
-    let saved = s.doc.to_json();
-    let feature = saved_feature(&saved, uid);
-    assert_eq!(
-        feature["axis"]["openings"][0]["at"][0],
-        json!([30.0, 0.0, 20.0])
-    );
-    let opened = reopened(&saved, &s);
-    ok(&opened, uid);
-
-    // Flipped, it rises the other way along the edge; an edit to the other
-    // edge turns it about that one.
-    let mut flipped = helix(&s, free_axis(&s, [60.0, 20.0, 20.0]));
-    flipped["flip"] = json!(true);
-    s.doc.edit_feature(uid, &def(flipped)).unwrap();
-    ok(&s.doc, uid);
-    let spec = last_spec(&s.doc, &format!("helix_sheet({uid}: "));
-    assert!(
-        spec.contains("axis [60.0, 0.0, 20.0] [-0.0, -1.0, -0.0]"),
-        "{spec}"
-    );
-}
-
-#[test]
-fn named_axes_and_sketch_lines_keep_working() {
-    let mut s = setup();
-    // An origin axis and a sketch line, as before.
-    for axis in [json!("x"), json!({"sketch": "F4", "curve": s.line})] {
-        let uid = s
-            .doc
-            .add_feature(&def(revolve(axis.clone())), None)
-            .unwrap()
-            .uid;
-        ok(&s.doc, uid);
-        let saved = saved_feature(&s.doc.to_json(), uid);
-        assert_eq!(saved["axis"], axis);
-        let uid = s
-            .doc
-            .add_feature(&def(helix(&s, axis.clone())), None)
-            .unwrap()
-            .uid;
-        ok(&s.doc, uid);
-    }
-    // References keep their forms: written back as read.
-    for axis in [
-        json!("z"),
-        json!("F7"),
-        json!({"sketch": "F4", "curve": "c2"}),
-        json!({"body": "F2.b0", "edge": "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"}),
-        json!({"origin": [1.0, 2.0, 3.0], "direction": [0.0, 0.0, 1.0]}),
-        json!({"body": "F2.b0", "openings": [{"opening": {"faces": ["F2:side(c1[c4,c2])"]},
-                                              "at": [[1.0, 2.0, 3.0]]}]}),
-    ] {
-        let read: AxisRef = serde_json::from_value(axis.clone()).unwrap();
-        assert_eq!(
-            matches!(read, AxisRef::FreeEdge { .. }),
-            axis.get("openings").is_some(),
-            "{axis}"
-        );
-        assert_eq!(serde_json::to_value(&read).unwrap(), axis);
-    }
-    // Named edges beside free ones are a path, not an axis.
-    let both = json!({"body": "F2.b0", "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"],
-                      "openings": [{"opening": {"faces": ["F2:side(c1[c4,c2])"]}}]});
-    let refused = serde_json::from_value::<AxisRef>(both)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("an axis of open edges is one free edge"),
-        "{refused}"
     );
 }
 

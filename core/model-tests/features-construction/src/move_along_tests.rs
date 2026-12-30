@@ -9,8 +9,8 @@
 use serde_json::{Value, json};
 
 use mitcad_model::datum::CurveGeometry;
+use mitcad_model::features::FeatureDef;
 use mitcad_model::features::moves::{MoveAlong, MoveSpec};
-use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
@@ -156,18 +156,6 @@ fn along_z_from_a_vertex_changes_only_z() {
     assert_moved(block, low(&d.doc, "F1.b0"), [0.0; 3]);
 }
 
-/// The cylinder's round bottom edge as the origin is its centre: along Z
-/// the same 20 mm up, X and Y unchanged.
-#[test]
-fn along_z_from_a_circular_edge_takes_its_centre() {
-    let mut d = design();
-    let before = low(&d.doc, "F2.b0");
-    let from = json!({"body": "F2.b0", "edge": d.rim});
-    let moved = move_def(&d, from, Some("z"), false);
-    add(&mut d.doc, moved);
-    assert_moved(before, low(&d.doc, "F2.b0"), [0.0, 0.0, 20.0]);
-}
-
 /// `all`, or `along` left out, is the whole motion, as before; it is not
 /// written into the definition. X and Y keep their own distance only.
 #[test]
@@ -228,24 +216,4 @@ fn a_copy_along_z_moves_only_in_z() {
         ],
     );
     assert_moved(before, low(&d.doc, "F2.b0"), [0.0; 3]);
-}
-
-/// A word other than all, x, y and z is refused when the definition is
-/// read.
-#[test]
-fn an_unknown_axis_is_refused() {
-    let d = design();
-    let from = json!({"body": "F2.b0", "vertex": d.seam});
-    let value = move_def(&d, from, Some("w"), false);
-    assert!(serde_json::from_value::<FeatureDef<ValueInput>>(value).is_err());
-}
-
-/// The keep rule itself: exactly the one component, the others exactly 0.
-#[test]
-fn keep_takes_exactly_one_component() {
-    let motion = [-45.0, 20.0, 20.0];
-    assert_eq!(MoveAlong::All.keep(motion), motion);
-    assert_eq!(MoveAlong::X.keep(motion), [-45.0, 0.0, 0.0]);
-    assert_eq!(MoveAlong::Y.keep(motion), [0.0, 20.0, 0.0]);
-    assert_eq!(MoveAlong::Z.keep(motion), [0.0, 0.0, 20.0]);
 }

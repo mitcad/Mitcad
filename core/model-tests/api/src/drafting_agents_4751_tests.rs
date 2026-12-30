@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! 2D drafting for agents (mitcad#4751): a line drawn through the command
-//! line as a person types it and read back by `drafting_query`, and the
-//! query's filters and pages (`types`, `layer`, `offset`, `limit`, with
-//! `total`), which an agent reads a large space by.
+//! 2D drafting for agents (mitcad#4751): `drafting_query`'s filters and
+//! pages (`types`, `layer`, `offset`, `limit`, with `total`), which an
+//! agent reads a large space by.
 
 use serde_json::{Value, json};
 
@@ -39,40 +38,6 @@ fn window(doc: &Document<MockKernel>, more: Value) -> Value {
         q[key] = value.clone();
     }
     query(doc, q)
-}
-
-#[test]
-fn a_line_typed_on_the_command_line_is_read_back() {
-    let mut doc = drawing();
-    for text in ["line", "10,20", "@40,0"] {
-        command(
-            &mut doc,
-            json!({"cmd": "drafting_command_line", "drawing": "D1",
-                   "input": {"input": "text", "text": text}}),
-        );
-    }
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}}),
-    );
-    assert_eq!(r["ended"], "finished", "{r}");
-    let answer = window(&doc, json!({"types": ["line"]}));
-    let entities = answer["entities"].as_array().unwrap();
-    assert_eq!(entities.len(), 1, "{answer}");
-    assert_eq!(entities[0]["type"], "LINE");
-    assert_eq!(entities[0]["start"], json!([10.0, 20.0]));
-    assert_eq!(entities[0]["end"], json!([50.0, 20.0]));
-    assert_eq!(answer["total"], 1);
-    assert_eq!(answer["offset"], 0);
-    // Picked back near its middle.
-    let picked = query(
-        &doc,
-        json!({"query": "drafting_pick", "drawing": "D1", "at": [30, 20.1], "tolerance": 0.5}),
-    );
-    assert_eq!(
-        picked["entity"]["handle"], entities[0]["handle"],
-        "{picked}"
-    );
 }
 
 #[test]

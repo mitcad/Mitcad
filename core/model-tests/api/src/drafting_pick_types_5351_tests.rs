@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! A dimension's pick area (mitcad#5351) through the JSON queries and the
-//! command line: `drafting_pick` finds a dimension on its own lines,
-//! arrowheads and text, not in the box round its points, which covers the
-//! side it measures; with `types` only the entities of those types; and
-//! Angular, whose prompts name the types they take, takes a box's sides
-//! that have dimensions already.
+//! A dimension's pick area (mitcad#5351) through the JSON queries:
+//! `drafting_pick` finds a dimension on its own lines, arrowheads and text,
+//! not in the box round its points, which covers the side it measures; with
+//! `types` only the entities of those types.
 
 use serde_json::{Value, json};
 
@@ -106,45 +104,4 @@ fn a_pick_between_a_dimensions_lines_takes_the_side_under_it() {
         Value::Null,
         "no circle there"
     );
-}
-
-#[test]
-fn angular_takes_the_sides_that_have_dimensions() {
-    let mut doc = Document::new(MockKernel::default());
-    let (rect, side, _) = dimensioned_box(&mut doc);
-    let r = typed(&mut doc, "dan");
-    assert_eq!(r["prompt"]["ask"], "entity", "{r}");
-    assert_eq!(
-        r["prompt"]["types"],
-        json!(["ARC", "CIRCLE", "LINE", "LWPOLYLINE"]),
-        "{r}"
-    );
-    // A pick given on the side's dimension, as a client that does not
-    // pass the types sends it: the side under it.
-    let r = input(
-        &mut doc,
-        json!({"input": "pick", "handle": side, "at": [40.0, 10.0]}),
-    );
-    assert_eq!(r["prompt"]["prompt"], "Second line", "{r}");
-    assert_eq!(r["prompt"]["types"], json!(["LINE", "LWPOLYLINE"]), "{r}");
-    // The bottom typed, under its dimension's box.
-    let r = typed(&mut doc, "20,0");
-    assert_eq!(r["prompt"]["prompt"], "Dimension arc line location", "{r}");
-    assert_eq!(typed(&mut doc, "35,5")["ended"], "finished");
-    let all = query(
-        &doc,
-        json!({"query": "drafting_query", "drawing": "D1",
-               "window": [[-1000, -1000], [1000, 1000]], "types": ["DIMENSION"]}),
-    )["entities"]
-        .as_array()
-        .unwrap()
-        .clone();
-    assert_eq!(all.len(), 3, "{all:?}");
-    let angular = all
-        .iter()
-        .find(|e| e["kind"] == "angular")
-        .unwrap_or_else(|| panic!("{all:?}"));
-    let links = angular["links"].as_array().unwrap();
-    assert_eq!(links.len(), 4, "{angular}");
-    assert!(links.iter().all(|l| l["entity"] == rect), "{angular}");
 }

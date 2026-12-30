@@ -85,6 +85,9 @@ pub struct PartEnd {
     /// The joint it is in, an L or a T, with its condition (mitcad#2200);
     /// none when it meets nothing or its ends were not asked for.
     pub joint: Option<crate::conditions::JointNow>,
+    /// What coping it is (mitcad#7286); none when it comes to no member or
+    /// its ends were not asked for.
+    pub cope: Option<crate::cope::CopeNote>,
 }
 
 /// A profile as the search sees it.
@@ -97,18 +100,53 @@ pub(crate) struct Profile {
 }
 
 impl Profile {
+    /// Where it stands, for the checks of its ends.
+    pub(crate) fn standing(&self) -> Standing {
+        let local = |name: &str, else_at: V3| {
+            self.info
+                .mount(name)
+                .map(|t| t.translation)
+                .unwrap_or(else_at)
+        };
+        Standing {
+            world: self.world,
+            bounds: self.bounds,
+            ends: [
+                local("end_a", [0.0; 3]),
+                local("end_b", [0.0, 0.0, self.bounds.max[2]]),
+            ],
+        }
+    }
+
     /// An end's point (in its own coordinates and in the host's) and its
     /// axis out of the part.
     pub(crate) fn end(&self, b: bool) -> (V3, V3, V3) {
-        let local = self
-            .info
-            .mount(if b { "end_b" } else { "end_a" })
-            .map(|t| t.translation)
-            .unwrap_or(if b {
-                [0.0, 0.0, self.bounds.max[2]]
-            } else {
-                [0.0; 3]
-            });
+        self.standing().end(b)
+    }
+
+    /// How far its section reaches from its axis ([`Standing::reach`]).
+    pub(crate) fn reach(&self, at: V3, w: V3) -> f64 {
+        self.standing().reach(at, w)
+    }
+}
+
+/// Where a profile stands, all the checks of ends that meet need of it: one
+/// placed ([`Profile::standing`]) or one planned along a sketch line and not
+/// placed yet (mitcad#7751).
+#[derive(Debug, Clone)]
+pub(crate) struct Standing {
+    /// Its placement in the host, its axis along its local z.
+    pub(crate) world: Transform,
+    pub(crate) bounds: BoundingBox,
+    /// Its end A and end B in its own coordinates.
+    pub(crate) ends: [V3; 2],
+}
+
+impl Standing {
+    /// An end's point (in its own coordinates and in the host's) and its
+    /// axis out of the part.
+    pub(crate) fn end(&self, b: bool) -> (V3, V3, V3) {
+        let local = self.ends[usize::from(b)];
         let axis = unit(self.world.apply_vector(Z)).unwrap_or(Z);
         (
             local,
@@ -146,6 +184,34 @@ fn opposite(t: Tilt) -> Tilt {
 /// How an end of `p` meets an end of `q` in a corner, with how near (the
 /// smaller the nearer); None when they do not.
 pub(crate) fn meet(p: &Profile, pb: bool, q: &Profile, qb: bool) -> Option<(f64, EndMeet)> {
+    let (near, corner) = corner(&p.standing(), pb, &q.standing(), qb)?;
+    Some((
+        near,
+        EndMeet {
+            other: q.info.component,
+            other_path: q.path.clone(),
+            other_end_b: qb,
+            angle: corner.angle,
+            lengthen: corner.lengthen,
+            tilts: corner.tilts,
+            away: opposite(corner.tilts[0]),
+            across: corner.across,
+            problem: None,
+        },
+    ))
+}
+
+/// The corner two ends meet in, as [`EndMeet`] reports it.
+pub(crate) struct Corner {
+    angle: f64,
+    lengthen: [f64; 2],
+    tilts: [Tilt; 2],
+    across: [Tilt; 2],
+}
+
+/// [`meet`] of two profiles by where they stand: also of ones not placed
+/// yet (mitcad#7751).
+pub(crate) fn corner(p: &Standing, pb: bool, q: &Standing, qb: bool) -> Option<(f64, Corner)> {
     let (pl, po, u) = p.end(pb);
     let (ql, qo, v) = q.end(qb);
     let c = dot(u, v);
@@ -194,16 +260,11 @@ pub(crate) fn meet(p: &Profile, pb: bool, q: &Profile, qb: bool) -> Option<(f64,
     ];
     Some((
         s.abs() + t.abs(),
-        EndMeet {
-            other: q.info.component,
-            other_path: q.path.clone(),
-            other_end_b: qb,
+        Corner {
             angle: angle_between(u, scale(v, -1.0)) / 2.0,
             lengthen: [sp, tq],
             tilts: [towards, other],
-            away: opposite(towards),
             across,
-            problem: None,
         },
     ))
 }
@@ -497,6 +558,9 @@ impl<K: Kernel> EndMeetsBuild<K> for Document<K> {
                     leans,
                     meets,
                     joint,
+                    cope: asked
+                        .then(|| crate::cope::CopeCrateOps::cope_note(self, &profiles, p, pb))
+                        .flatten(),
                 });
             }
         }
@@ -533,6 +597,8 @@ impl<K: Kernel> EndMeetsBuild<K> for Document<K> {
                 },
                 condition: crate::conditions::Condition::Mitre,
                 through: None,
+                gap: None,
+                with: None,
             };
             return crate::conditions::ConditionsCrateOps::build_joint(self, component, &edit);
         }

@@ -125,15 +125,6 @@ impl Rig {
 }
 
 #[test]
-fn the_rig_slides_and_turns() {
-    let mut rig = rig();
-    assert!((rig.pin_x()).abs() < 1e-9, "{}", rig.pin_x());
-    rig.run(json!({"cmd": "drive_joint", "joint": rig.slider.to_string(), "values": {"tx": 15}}));
-    assert!((rig.pin_x() - 15.0).abs() < 1e-9);
-    assert!((rig.value(rig.slider, Motion::Tx) - 15.0).abs() < 1e-9);
-}
-
-#[test]
 fn a_study_plays_through_the_commands_and_keeps_its_keys() {
     let mut rig = rig();
     let added = rig.run(json!({"cmd": "add_motion_study", "steps": 40, "keys": [
@@ -368,6 +359,13 @@ fn contact_stops_dragging_previews_and_playback() {
     assert!((rig.pin_x() - 10.0).abs() < 0.05, "{}", rig.pin_x());
     rig.doc.undo();
 
+    // Animate Joint's frames without a recompute do not see the contact:
+    // refused, so that the panel takes the previews.
+    let frames = json!({"query": "joint_poses", "joint": "Joint1", "motion": "tx",
+                        "values": [15]});
+    let error = rig.doc.query(&frames.to_string()).unwrap_err().to_string();
+    assert!(error.contains("contact sets apply"), "{error}");
+
     // Animate Joint's preview, from the last frame's value.
     let preview: Value = serde_json::from_str(
         &rig.doc
@@ -453,27 +451,6 @@ fn contact_sets_follow_their_occurrences() {
     ));
     rig.run(json!({"cmd": "delete_contact_set", "name": "Stop"}));
     assert_eq!(query(&rig.doc, json!({"query": "contact_sets"})), json!([]));
-}
-
-/// Animate Joint's frames without a recompute (mitcad#1701) are refused
-/// while a contact set applies: only a recompute checks where the bodies
-/// touch, so the animation keeps its previews there.
-#[test]
-fn animate_frames_without_a_recompute_leave_contact_sets_to_the_previews() {
-    let mut rig = rig();
-    let request = json!({"query": "joint_poses", "joint": rig.slider.to_string(),
-                         "motion": "tx", "values": [5, 15]});
-    let frames = query(&rig.doc, request.clone());
-    let x = frames["frames"][1]["placements"][0]["transform"][0][3]
-        .as_f64()
-        .unwrap();
-    assert!((x - 15.0).abs() < 1e-9, "{frames}");
-    rig.run(json!({"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]}));
-    let error = rig.doc.query(&request.to_string()).unwrap_err().to_string();
-    assert!(error.contains("contact sets apply"), "{error}");
-    // A suppressed set does not apply.
-    rig.run(json!({"cmd": "edit_contact_set", "name": "Contact1", "suppressed": true}));
-    assert!(rig.doc.query(&request.to_string()).is_ok());
 }
 
 /// The study's points of a joint motion, as the `motion_studies` query

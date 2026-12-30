@@ -156,7 +156,7 @@ bool MainWindow::saveAsPlace() {
   options.cloudOn = m_cloud != nullptr && m_cloud->enabled() && !m_noDesign;
   options.name = documentName();
   const QString fileName = m_filePath.isEmpty() ? documentName() + QStringLiteral(".mitcad") : documentName();
-  options.path = QDir(dialogFolder(DialogGroup::Open)).filePath(fileName);
+  options.path = QDir(saveAsStartFolder()).filePath(fileName);
   options.icon = [](const QString& name) { return themeIcon(name); };
   const std::optional<SaveAsPlacesChoice> choice = askSaveAsPlace(this, options);
   if (!choice) {
@@ -166,9 +166,7 @@ bool MainWindow::saveAsPlace() {
   case SaveAsPlacesChoice::Action::File: {
     const QString path = choice->path;
     const QFileInfo info(path);
-    if (!QFileInfo(info.absolutePath()).isDir()) {
-      sheetWarning(this, tr("Save As"),
-                   tr("The folder %1 does not exist.").arg(QDir::toNativeSeparators(info.absolutePath())));
+    if (refuseMissingFolder(path)) {
       return false;
     }
     // Another file there is replaced only when the user says so, as the

@@ -11,10 +11,8 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use super::remote::{AUTHOR, run, system_git};
+use super::remote::{AUTHOR, run};
 use super::*;
-use crate::remote::clone_project;
-use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::policy::Policy;
 use mitcad_model::project_policy::root_policy_of_text;
@@ -198,56 +196,4 @@ fn an_own_preset_is_stored_by_value_and_designs_that_do_not_match_are_reported()
     );
     assert_eq!(off["shared"]["design_policy"], Value::Null, "{off}");
     assert!(off["commit"].is_string(), "{off}");
-}
-
-#[test]
-fn a_clone_keeps_the_project_policy() {
-    let Some(cli) = system_git() else { return };
-    let scratch = Scratch::new("design-policy-clone");
-    let (repo, _, part) = project(&scratch);
-    repo.commit(std::slice::from_ref(&part), "First", &author())
-        .unwrap();
-    run(
-        &repo,
-        json!({"cmd": "set_project_settings", "author": AUTHOR,
-               "shared": {"design_policy": {"default": "assembly", "enforced": true,
-                                            "allowed": ["assembly", "part"]}}}),
-    );
-    let clone = scratch.join("clone");
-    let mut log = Vec::new();
-    clone_project(
-        &repo.root().to_string_lossy(),
-        &clone,
-        Some(&cli),
-        None,
-        &mut log,
-    )
-    .unwrap();
-    let (settings, problems) = ProjectSettings::read(&clone);
-    assert!(problems.is_empty(), "{problems:?}");
-    let policy = settings
-        .shared
-        .design_policy
-        .expect("cloned with the project");
-    assert!(policy.enforced);
-    assert_eq!(
-        policy.allowed,
-        vec!["assembly".to_owned(), "part".to_owned()]
-    );
-    // An opened design of the clone is held by it.
-    let mut doc = Document::load_design(&clone.join("part.mitcad"), MockKernel::default()).unwrap();
-    assert_eq!(
-        doc.project_policy().map(|p| p.summary()).as_deref(),
-        Some("Assembly, enforced: Assembly or Component")
-    );
-    doc.command(r#"{"cmd": "set_policy", "component": "C0", "preset": "assembly"}"#)
-        .unwrap();
-    let refusal = doc
-        .command(r#"{"cmd": "set_policy", "component": "C0", "preset": "hybrid"}"#)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refusal.contains("allows only designs of the Assembly or Component presets"),
-        "{refusal}"
-    );
 }

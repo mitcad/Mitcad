@@ -29,11 +29,22 @@ const FOLDERS: &[&str] = &[
     "../../third_party/fieldcraft/crates/parallel/src",
     // Pump studies (mitcad#6075).
     "../pump/src",
+    // Loudspeaker studies (mitcad#7998).
+    "../acoustics/src",
 ];
 
 /// The folder whose files with this beginning are a study's document side
 /// (`src/document/simulation*.rs`).
 const DOCUMENT: (&str, &str) = ("src/document", "simulation");
+
+/// Files of their own: how a driver's values follow from each other and
+/// where its cone is (mitcad#7998).
+const FILES: &[&str] = &[
+    "src/driver_data.rs",
+    "src/driver_values.rs",
+    "src/document/driver_data.rs",
+    "src/document/driver_cone.rs",
+];
 
 const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -70,6 +81,11 @@ fn main() {
         let folder = root.join(folder);
         println!("cargo:rerun-if-changed={}", folder.display());
         files_under(&folder, &mut files);
+    }
+    for file in FILES {
+        let file = root.join(file);
+        println!("cargo:rerun-if-changed={}", file.display());
+        files.push(file);
     }
     let (document, prefix) = DOCUMENT;
     let document = root.join(document);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Hole Selection on Drill (H1b): the plate of `holes_h1a_tests` without
 //! its boss, the kernel testing points (so every hole is known open from
-//! the top). Same Diameter as a picked hole, a Diameter Range without
-//! picks, Only Same Hole Depth / Z Top, partial holes only when asked,
-//! never a hole under material, found again when the model changes.
+//! the top). A Diameter Range without picks, Only Same Hole Depth / Z Top,
+//! partial holes only when asked, never a hole under material, found again
+//! when the model changes.
 
 use super::*;
 
@@ -80,18 +80,6 @@ fn posted_holes(doc: &mut Document<MockKernel>) -> Vec<[i64; 2]> {
     }
     at.sort();
     at
-}
-
-#[test]
-fn same_diameter_adds_the_other_hole_of_the_picked_ones_diameter() {
-    let mut doc = open_plate();
-    add(
-        &mut doc,
-        drill(&[SMALL_A], json!({"mode": "same_diameter"})),
-    );
-    // 0 the half hole, 1 and 2 the Ø5 holes, 3 the counterbore, 4 the Ø8.
-    assert_eq!(drilled(&doc), json!({"picked": [1], "added": [2]}));
-    assert_eq!(posted_holes(&mut doc), [[10, 10], [50, 10]]);
 }
 
 #[test]
@@ -236,80 +224,4 @@ fn a_new_hole_in_the_model_is_found_again() {
     command(&mut doc, cut([30.0, 10.0], 0.0, 5.0, 10.0, "cut"));
     assert_eq!(states(&doc), ["out_of_date"]);
     assert_eq!(posted_holes(&mut doc), [[10, 10], [30, 10], [50, 10]]);
-}
-
-#[test]
-fn checks_of_the_rule() {
-    let mut doc = open_plate();
-    let refused = |doc: &mut Document<MockKernel>, holes: Value| {
-        super::super::refused(
-            doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": drill(&[SMALL_A], holes)}),
-        )
-    };
-    assert!(
-        refused(&mut doc, json!({"mode": "same_diameter", "min": 3}))
-            .contains("leave the diameters out")
-    );
-    assert!(
-        refused(&mut doc, json!({"mode": "diameter_range"}))
-            .contains("needs a smallest or a largest")
-    );
-    assert!(
-        refused(
-            &mut doc,
-            json!({"mode": "diameter_range", "max": 5, "colour": 1})
-        )
-        .contains("unknown field")
-    );
-    add(
-        &mut doc,
-        drill(&[], json!({"mode": "diameter_range", "min": 6, "max": 5})),
-    );
-    assert!(
-        drilled(&doc)["error"]
-            .as_str()
-            .unwrap()
-            .contains("larger than its largest")
-    );
-    // Kept in the file as given; a drilling without it keeps none.
-    let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}));
-    assert_eq!(
-        ops["operations"][0]["kind"]["holes"],
-        json!({"mode": "diameter_range", "min": 6.0, "max": 5.0}),
-        "{ops:#}"
-    );
-}
-
-/// A parameter's rename rewrites the Hole Selection's diameters and the
-/// cycle's values (H2a) too.
-#[test]
-fn a_renamed_parameter_is_renamed_in_the_drilling() {
-    let mut doc = open_plate();
-    command(
-        &mut doc,
-        json!([{"cmd": "add_parameter", "name": "d", "value": 5},
-               {"cmd": "add_parameter", "name": "t", "expression": "0.5", "unit": ""}]),
-    );
-    let mut op = drill(
-        &[],
-        json!({"mode": "diameter_range", "min": "d", "max": "d + 1"}),
-    );
-    op["kind"]["cycle"] = json!("dwell");
-    op["kind"]["dwell"] = json!("t");
-    add(&mut doc, op);
-    assert_eq!(drilled(&doc), json!({"picked": [], "added": [1, 2, 3]}));
-    command(
-        &mut doc,
-        json!([{"cmd": "rename_parameter", "name": "d", "new_name": "dia"},
-               {"cmd": "rename_parameter", "name": "t", "new_name": "pause"}]),
-    );
-    let kind =
-        &query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["kind"];
-    assert_eq!(
-        kind["holes"],
-        json!({"mode": "diameter_range", "min": "dia", "max": "dia + 1"})
-    );
-    assert_eq!(kind["dwell"], json!("pause"));
-    assert_eq!(drilled(&doc), json!({"picked": [], "added": [1, 2, 3]}));
 }

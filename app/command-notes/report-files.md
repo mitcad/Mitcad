@@ -66,9 +66,6 @@ Code: `app/report/ReportText.cpp`, `app/report/ReportDialogs.cpp`,
 `core/zip/src/stream.rs`.
 Tests: `core/cloud/src/feedback/pack_tests.rs` (the zip's paths),
 `core/cloud/src/tests/feedback_files.rs` (the commands against the
-stand-in), `app/tests/feedback_imported.cpp` (the tile and the preview),
-`tools/ui-feedback-imported-test.sh` step 7
-(`tools/ui-scripts/feedback-imported-assembly.mitcad-ui`: three.iam of
-test_exchange, over the limit, then sent and unpacked) and
+stand-in), `app/tests/feedback_imported.cpp` (the tile and the preview) and
 `tools/ui-feedback-cloud-test.sh` (Add Files… in the shared steps, before a
 reply, and not there without `issue_files`).

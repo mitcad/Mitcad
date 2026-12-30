@@ -279,6 +279,12 @@ impl<K: Kernel> PropertiesCrateOps<K> for Document<K> {
                         out["warning"] = json!(warning);
                     }
                 }
+                // 100 % infill in a pattern that does not work at it
+                // (mitcad#7719): set as asked, and said.
+                let warnings = self.full_infill_warnings(owner, &set, &property.key);
+                if !warnings.is_empty() {
+                    out["warnings"] = json!(warnings);
+                }
                 out
             }
             PropertyCommand::RemoveProperty { owner, set, key } => {

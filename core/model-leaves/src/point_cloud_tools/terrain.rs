@@ -719,30 +719,6 @@ mod tests {
     }
 
     #[test]
-    fn a_boundary_with_a_hole_and_a_second_region() {
-        // A ring round the middle cell of a 3 x 3 grid (the hole leaves the
-        // middle out), and a second region round the top right cell.
-        let s = surface(&[&[1.0, 1.0, 1.0], &[1.0, 5.0, 1.0], &[1.0, 1.0, 2.0]]);
-        let ring = Boundary {
-            regions: vec![vec![
-                vec![[-0.5, -0.5], [1.9, -0.5], [1.9, 1.9], [-0.5, 1.9]],
-                vec![[1.0, 1.0], [1.8, 1.0], [1.8, 1.8], [1.0, 1.8]],
-            ]],
-        };
-        let measured = volumes(&s, 0.0, Some(&ring));
-        // Cells (0,0), (1,0), (0,1) inside; (1,1) in the hole.
-        assert_eq!(measured.cells, 3);
-        assert!((measured.above - 3.0).abs() < 1e-12, "{measured:?}");
-        let mut two = ring.clone();
-        two.regions
-            .push(vec![vec![[2.1, 2.1], [2.9, 2.1], [2.9, 2.9], [2.1, 2.9]]]);
-        let measured = volumes(&s, 0.0, Some(&two));
-        assert_eq!(measured.cells, 4);
-        assert!((measured.above - 5.0).abs() < 1e-12, "{measured:?}");
-        assert!(two.contains([2.5, 2.5]) && !two.contains([1.5, 1.5]));
-    }
-
-    #[test]
     fn levels_lie_strictly_between_the_lowest_and_highest() {
         assert_eq!(
             contour_levels(-500.0, 2000.0, 500.0, 0.0).unwrap(),

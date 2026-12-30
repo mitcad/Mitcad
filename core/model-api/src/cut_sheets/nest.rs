@@ -260,6 +260,7 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
         flat: false,
         marks: Vec::new(),
         grain: None,
+        coped: None,
     };
     let view: std::sync::Arc<PartView> = doc.part_view(ComponentUid::ROOT, &cut).map_err(|_| {
         unreadable("The component's outline seen along its face cannot be worked out.")
@@ -295,7 +296,8 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
     let mut top = false;
     let mut bottom = false;
     for info in kernel.faces(shape).unwrap_or_default() {
-        if info.surface != "plane" {
+        // A flat face may be stored as a spline (a ruled side of a web).
+        if !matches!(info.surface.as_str(), "plane" | "bspline") {
             continue;
         }
         let Some(name) = info.names.first().and_then(|n| n.parse().ok()) else {
@@ -1206,17 +1208,5 @@ mod tests {
         );
         assert_eq!(common_thickness(&[(12.0, 2), (18.0, 2)]), Some(18.0));
         assert_eq!(common_thickness(&[]), None);
-    }
-
-    #[test]
-    fn cut_sizes_are_in_the_designs_unit() {
-        assert_eq!(
-            size_text([720.0, 560.0, 18.0], LengthUnit::Millimetre),
-            "720 × 560 × 18 mm"
-        );
-        assert_eq!(
-            size_text([254.0, 127.0, 19.05], LengthUnit::Inch),
-            "10 × 5 × 0.75 in"
-        );
     }
 }

@@ -6,18 +6,16 @@
 # check-all sources: tools/cli tools/ui-scripts/repeat-key.mitcad-ui tools/ui-scripts/repeat-key.json
 # The command Repeat's own key (mitcad#2052) and the environment it follows
 # (mitcad#4632) through the real UI, the shared input script
-# tools/ui-scripts/repeat-key.mitcad-ui (also run by
-# tools/ui-windows-repeat-key-test.ps1 and tools/ui-macos-repeat-key-test.sh)
-# on a design that mitcad-cli makes (tools/ui-scripts/repeat-key.json): with
-# no key bound Space does nothing; Keyboard Shortcuts' search "last command"
-# finds Repeat, whose row (3D View, Sketch, Drawing) has no key and takes Space;
-# after an Extrude, Space in the 3D view repeats it (`Repeat Extrude
-# (Space)`), not while its panel is open; in a sketch it repeats nothing
-# before a sketch command, then Line once Line ended, not while it runs;
-# after Create Sketch and Finish Sketch it starts Create Sketch; not with
-# the browser's tree focused, and typed into a rename it is a space; in an
-# open drawing it repeats nothing (nor does Enter) until Dimension was used,
-# then Dimension, and the drawing stays open.
+# tools/ui-scripts/repeat-key.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/repeat-key.json): with no key bound Space does nothing;
+# Keyboard Shortcuts' search "last command" finds Repeat, whose row (3D View,
+# Sketch, Drawing) has no key and takes Space; after an Extrude, Space in the
+# 3D view repeats it (`Repeat Extrude (Space)`), not while its panel is open;
+# in a sketch it repeats nothing before a sketch command, then Line once Line
+# ended, not while it runs; after Create Sketch and Finish Sketch it starts
+# Create Sketch; not with the browser's tree focused, and typed into a rename
+# it is a space; in an open drawing it repeats nothing (nor does Enter) until
+# Dimension was used, then Dimension, and the drawing stays open.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-repeat-key-test.sh
@@ -27,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-repeat-key.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-repeat-key.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/repeat-key.mitcad-ui

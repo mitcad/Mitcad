@@ -439,6 +439,21 @@ ISO7380 = {
     "M16": (28, 8.8, 10, 5.2, [20, 25, 30, 35, 40, 45, 50]),
 }
 
+# DIN 7984 hexagon socket head cap screws with a low head: head diameter
+# dk, head height k, socket size s, socket depth t (nominal); lengths. For
+# where a head of ISO 4762 is too high (a profile's slot, mitcad#7472).
+# Compared in two published tables (Westfield Fasteners' and Aspen
+# Fasteners' DIN 7984 sheets, the lengths the latter's).
+DIN7984 = {
+    "M3": (5.5, 2, 2, 1.5, [6, 8, 10, 12, 16, 20, 25, 30]),
+    "M4": (7, 2.8, 2.5, 2.3, [6, 8, 10, 12, 16, 20, 25, 30, 35, 40]),
+    "M5": (8.5, 3.5, 3, 2.7, [10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60]),
+    "M6": (10, 4, 4, 3, [10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70]),
+    "M8": (13, 5, 5, 3.8, [16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]),
+    "M10": (16, 6, 7, 4.5, [16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120]),
+    "M12": (18, 7, 8, 5, [20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120]),
+}
+
 # Pan head screws, one component with the drive as its option Drive: ISO
 # 1580 slotted (DIN 85), ISO 7045 cross recess H, Phillips (DIN 7985), ISO
 # 14583 hexalobular socket, Torx. Head diameter dk and height k of each
@@ -765,6 +780,7 @@ OWN_MATERIAL = {
     "iso7050": "Case-hardened steel, zinc plated", "din464": "Steel 5.8, zinc plated",
     "din653": "Steel 5.8, zinc plated", "iso4014": "Steel 8.8, zinc plated",
     FLAT_HEAD_SCREW: "Steel 4.8, zinc plated", "iso14579": "Steel 12.9, plain",
+    "din7984": "Steel 8.8, zinc plated",
     "inch-hex-cap-screw": "Steel Grade 5, zinc plated", "inch-hex-nut": "Steel Grade 5, zinc plated",
     "inch-plain-washer": "Steel Grade 5, zinc plated",
 }
@@ -795,6 +811,7 @@ STANDARD_MATERIALS = {
     FLAT_HEAD_SCREW: {"Phillips": SOFT_STEEL, "Slotted": SOFT_STEEL + STAINLESS_70,
                       "Torx": SOFT_STEEL + STAINLESS_70},
     "iso14579": HIGH_TENSILE + ["Steel 12.9, plain"] + STAINLESS_70,
+    "din7984": HIGH_TENSILE[:2] + STAINLESS_70,
     "inch-hex-cap-screw": INCH_MATERIALS, "inch-hex-nut": INCH_MATERIALS, "inch-plain-washer": INCH_MATERIALS,
 }
 
@@ -819,11 +836,12 @@ HEAD_GROUPS = {
     PAN_HEAD: ["pan-head-screws"], "iso7379": ["shoulder-screws"], "iso7049": ["tapping-screws", "pan-head-screws"],
     "iso7050": ["tapping-screws", "countersunk-screws"], "din464": ["thumb-screws"], "din653": ["thumb-screws"],
     "iso4014": ["hexagon-head-screws"], FLAT_HEAD_SCREW: ["countersunk-screws"], "iso14579": ["socket-head-screws"],
+    "din7984": ["socket-head-screws"],
 }
-# The components of mitcad#6003 and mitcad#6122, in the library's order
-# after the others.
+# The components of mitcad#6003, mitcad#6122 and mitcad#7472, in the
+# library's order after the others.
 NEW_SCREWS = ["iso4029", "iso4026", "iso4027", "iso4028", "iso7380-1", PAN_HEAD, "iso7379", "iso7049", "iso7050",
-              "din464", "din653", "iso4014", FLAT_HEAD_SCREW, "iso14579"]
+              "din464", "din653", "iso4014", FLAT_HEAD_SCREW, "iso14579", "din7984"]
 
 
 def category_ids(component):
@@ -840,13 +858,15 @@ def category_ids(component):
 # The rows that mitcad#6122 found outside their standards' published
 # lengths stay too, tagged non-standard: the fine pitch sizes of
 # FINE_LENGTHS, ISO 7050's ST4.8x38, the thumb screws' shortest and longest.
+# The button head screws of the slot profiles' standard connectors, which
+# their supplier names (mitcad#7472): M6x14, M8x18.
 LEGACY_ROWS = [("iso4762", "M6", 8), ("iso4762", "M8", 10), ("iso4017", "M6", 10), ("iso4017", "M8", 12),
                ("iso4017", "M10", 16), ("iso4017", "M12", 20),
                ("iso4762", "M24x2", 220), ("iso4762", "M24x2", 240), ("iso4017", "M16x1.5", 180),
                ("iso4017", "M16x1.5", 200), ("iso7050", "ST4.8", 38), ("din464", "M8", 40), ("din464", "M10", 16),
                ("din464", "M10", 45), ("din464", "M10", 50), ("din653", "M4", 6), ("din653", "M5", 8),
                ("din653", "M6", 10), ("din653", "M8", 12), ("din653", "M10", 16), ("din653", "M10", 45),
-               ("din653", "M10", 50)]
+               ("din653", "M10", 50), ("iso7380-1", "M6", 14), ("iso7380-1", "M8", 18)]
 
 # The inch fasteners (mitcad#3195), inches as the standards write them
 # (fractions, washers' decimals): their basic (nominal) dimensions, the
@@ -1918,6 +1938,10 @@ def standards(sizes):
           ["socket head", "cap screw", "Torx", "hexalobular", "TX"],
           lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "A": e[2], "tt": e[3]},
           torx_socket_head, "screws", "socket")
+    screw("din7984", DIN7984, None, {}, "Hexagon socket head cap screw, low head",
+          ["socket head", "cap screw", "low head", "low profile", "hex socket", "DIN 7984"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "s": e[2], "t": e[3]},
+          socket_head, "screws", "socket", iso_name="DIN 7984")
 
     for item in out:
         # The thread sizes as keywords, so that a search for `torx M5`
@@ -2190,45 +2214,62 @@ def preview(item):
     scale = (size - 48) / span
     cx, cz = (max(xs) + min(xs)) / 2, (max(zs) + min(zs)) / 2
 
-    def inside(poly, x, z):
-        hit = False
-        for i in range(len(poly)):
-            (x1, z1), (x2, z2) = poly[i], poly[i - 1]
-            if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / (z2 - z1) + x1:
-                hit = not hit
-        return hit
+    def crossings(poly, z):
+        """Where the polygon's edges cross the height z: a point of it is
+        inside when an odd number of them is to its right."""
+        return tuple((x2 - x1) * (z - z1) / (z2 - z1) + x1
+                     for (x1, z1), (x2, z2) in ((poly[i], poly[i - 1]) for i in range(len(poly)))
+                     if (z1 > z) != (z2 > z))
 
     background = (246, 247, 249)
-    index = [[-1] * size for _ in range(size)]
-    pixels = []
-    for row in range(size):
-        line = []
-        for column in range(size):
-            x = (column - size / 2) / scale + cx
-            z = (size / 2 - row) / scale + cz
-            colour = background
-            for number, (poly, shade) in enumerate(shapes):
-                if inside(poly, x, z):
+    across = [(column - size / 2) / scale + cx for column in range(size)]
+
+    def drawn(cuts):
+        """The row whose crossings with each shape are `cuts`: each pixel's
+        shape (-1 for none) and colour."""
+        numbers, colours = [-1] * size, [background] * size
+        for number, ((poly, shade), cut) in enumerate(zip(shapes, cuts)):
+            left = min(px for px, _ in poly)
+            right = max(px for px, _ in poly)
+            for column, x in enumerate(across):
+                if sum(x < c for c in cut) % 2:
                     # Steel, shaded across the part as a turned surface,
                     # lit from the upper left.
-                    left = min(px for px, _ in poly)
-                    right = max(px for px, _ in poly)
                     u = (x - left) / max(right - left, 1e-9)
                     light = 0.35 + 0.65 * math.sin(math.pi * min(1.0, max(0.0, u * 0.9 + 0.05))) ** 0.6
                     level = max(0.0, min(1.0, shade * light))
-                    colour = (int(40 + 175 * level), int(46 + 178 * level), int(56 + 182 * level))
-                    index[row][column] = number
-            line.extend(colour)
-        pixels.append(line)
-    # Dark outlines where one part meets another or the background.
-    for row in range(1, size - 1):
+                    colours[column] = (int(40 + 175 * level), int(46 + 178 * level), int(56 + 182 * level))
+                    numbers[column] = number
+        return numbers, colours
+
+    # Rows with the same crossings are the same row, drawn once: most of a
+    # fastener's outline is upright (mitcad#7629).
+    cuts = [tuple(crossings(poly, (size / 2 - row) / scale + cz) for poly, _ in shapes) for row in range(size)]
+    rows = {cut: drawn(cut) for cut in dict.fromkeys(cuts)}
+
+    def outlined(above, here, below):
+        """The colours of the row `here` with dark outlines where one part
+        meets another or the background."""
+        numbers, colours = rows[here]
+        over, under = rows[above][0], rows[below][0]
+        colours = list(colours)
         for column in range(1, size - 1):
-            here = index[row][column]
-            if here < 0:
-                continue
-            around = (index[row - 1][column], index[row + 1][column], index[row][column - 1], index[row][column + 1])
-            if any(other != here for other in around):
-                pixels[row][3 * column:3 * column + 3] = [38, 42, 50]
+            number = numbers[column]
+            if number >= 0 and not (number == over[column] == under[column]
+                                    == numbers[column - 1] == numbers[column + 1]):
+                colours[column] = (38, 42, 50)
+        return [value for colour in colours for value in colour]
+
+    lines = {}
+    pixels = []
+    for row, here in enumerate(cuts):
+        if row in (0, size - 1):
+            pixels.append([value for colour in rows[here][1] for value in colour])
+            continue
+        around = (cuts[row - 1], here, cuts[row + 1])
+        if around not in lines:
+            lines[around] = outlined(*around)
+        pixels.append(lines[around])
     return png(size, size, pixels)
 
 
@@ -2247,11 +2288,14 @@ DRESS = {
     "countersunk": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": "", "fillet": "0.03 * dk"},
     # The six edges of the hexagon's top face, chamfered.
     "hex": {"curve": "line", "length": lambda v: v["s"] / math.sqrt(3), "name": ":end(", "chamfer": "0.06 * s"},
-    # mitcad#6003: a button head rounded much (its dome, simplified), a
-    # shoulder screw's head as a socket head's, a thumb screw's knurled
+    # A button head's dome: a sphere through its rim, 0.1 k high, and its
+    # flat top, whose radius of 0.65 s clears the socket's corners
+    # (mitcad#7472: a slot's floor slopes up beside the head). mitcad#6003:
+    # a shoulder screw's head as a socket head's, a thumb screw's knurled
     # head a little. A pan head is rounded as it is made (pan_head: its
     # slot cuts the edge); a set screw has no head.
-    "button": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.6 * k"},
+    "button": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top",
+               "dome": "(0.4225 * s ^ 2 - dk ^ 2 / 4 + 0.99 * k ^ 2) / (1.8 * k)"},
     "shoulder": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.06 * dk"},
     "thumb": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": ":top", "fillet": "0.1 * k"},
 }
@@ -2284,6 +2328,15 @@ def feature_uid(commands, name):
     return None
 
 
+def feature_after(commands):
+    """The uid the next feature gets after the commands' own."""
+    number = 0
+    for command in commands:
+        if command.get("cmd") in ("add_feature", "sketch.create"):
+            number = int(command["uid"][1:]) if "uid" in command else number + 1
+    return f"F{number + 1}"
+
+
 def body_of(commands):
     """The uid of the part's one body: the first of the feature that makes
     it."""
@@ -2310,6 +2363,18 @@ def dress_screw(cli, item, commands, target, scratch, head_edges):
         pass
     elif not edges:
         previews.warn(f"{item['id']}: no edge of the head's top to round")
+    elif "dome" in dress:
+        # The sphere cuts the head before the shank joins it: right after
+        # the head, the features after it keeping their uids.
+        centre = dress["dome"]
+        failed = previews.apply_checked(cli, target, [
+            dict(plane("Dome plane", centre), index=1),
+            {"cmd": "add_feature", "name": "Dome", "index": 2, "def": {
+                "type": "sphere", "plane": feature_after(commands), "center": [0, 0],
+                "diameter": f"2 * sqrt(dk ^ 2 / 4 + (0.1 * k - {centre}) ^ 2)", "operation": "intersect"}},
+        ], scratch)
+        if failed:
+            previews.warn(f"{item['id']}: the head was left without its dome ({failed})")
     else:
         if "fillet" in dress:
             definition = {"type": "fillet", "body": body, "edges": edges, "radius": dress["fillet"]}
@@ -2343,7 +2408,7 @@ def dress_screw(cli, item, commands, target, scratch, head_edges):
 def size_condition(options):
     """The condition that leaves a feature out of the rows of the other
     sizes: `options` are the values of the option Size that have it."""
-    return " and ".join(f"Size <> '{option}'" for option in options)
+    return previews.none_of("Size", [f"'{option}'" for option in options])
 
 
 def more_threads(cli, item, commands, target, scratch, threads):
@@ -2467,7 +2532,11 @@ copied):
   length; the points are chamfered at 45 degrees, the cup's recess
   simplified.
 - ISO 7380-1, hexagon socket button head screws: head diameter and
-  height, socket size and depth; the dome simplified as a rounded edge.
+  height, socket size and depth; the dome a sphere through the head's rim
+  and its flat top. M6x14 and M8x18, which a slot profiles' supplier
+  names for its connectors, are in no table: non-standard.
+- DIN 7984, hexagon socket head cap screws with a low head: head diameter
+  and height, socket size and depth (nominal), lengths.
 - ISO 1580 (DIN 85), ISO 7045 (DIN 7985) and ISO 14583, pan head screws
   slotted, with cross recess H and with hexalobular socket: head diameter
   and height, the slot's width and depth, the recess's diameter and
@@ -2624,6 +2693,16 @@ def kept_suppliers(out, components, suppliers):
                         and s["id"] not in known]
 
 
+def kept_connections(out):
+    """The connections of the manifest in `out` (mitcad#7472)."""
+    try:
+        with open(os.path.join(out, "mitcad-library.json"), encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return (old.get("connections") or []) if isinstance(old, dict) else []
+
+
 def merged(out, components, categories, sources):
     """This run's components, categories and sources, then those of the
     manifest in `out` that this run does not make."""
@@ -2737,6 +2816,8 @@ def make_part(args, item, out, scratch, worker, render):
         # Screws, nuts and washers are drawn whole in sections
         # (ISO 128-44, mitcad#3135).
         "not_sectioned": True,
+        # The pickers' Units filter (mitcad#7713).
+        "unit_system": "inch" if item["id"] in INCH_STANDARD else "metric",
     }
     rows = manifest_rows(item["rows"])
     if rows:
@@ -2847,6 +2928,11 @@ def main():
         suppliers = kept_suppliers(out, components, suppliers)
     if suppliers:
         manifest["suppliers"] = suppliers
+    if args.merge:
+        # The slot profiles' connections (make-profile-library.py) stay.
+        ways = kept_connections(out)
+        if ways:
+            manifest["connections"] = ways
     try:
         library_manifest.write_manifest(os.path.join(out, "mitcad-library.json"), manifest)
     except library_manifest.ManifestError as e:

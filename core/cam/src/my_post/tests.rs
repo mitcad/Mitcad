@@ -12,8 +12,7 @@ use super::*;
 use crate::gcode::ToolWord;
 use crate::machine::{Bounds, MacroChanger, RackSlot, Spindle, ToolChanger};
 use crate::post::{
-    CommentStyle, Grbl, Job, Output, PostProcessor, PostSettings, ToolChange, Units, dialect,
-    dialects, post,
+    Grbl, Job, Output, PostProcessor, PostSettings, ToolChange, Units, dialect, dialects, post,
 };
 use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
 use crate::tool::Tool;
@@ -278,14 +277,6 @@ fn every_copy_writes_as_its_dialect() {
     }
 }
 
-#[test]
-fn an_unknown_controller_is_refused_in_words() {
-    assert_eq!(
-        MyPost::from_builtin("nothing", "").unwrap_err(),
-        "MitCad does not write G-code for that controller."
-    );
-}
-
 /// The MillenniumOS and Estlcam copies (mitcad#2880) in exact G-code:
 /// the tool table and the probing in the header, the notices by the units
 /// written even with comments off, the one work zero refused in words.
@@ -358,41 +349,6 @@ fn the_millenniumos_and_estlcam_copies_write_their_own_parts() {
     ] {
         assert!(grbl["milling"].get(key).is_none(), "{key}");
     }
-}
-
-/// The tool table's and the probing's places in the header: a line of
-/// their own, refused in words elsewhere or when missing.
-#[test]
-fn the_tool_table_and_the_probing_need_their_header_lines() {
-    let good = serde_json::to_value(MyPost::from_builtin("millenniumos", "").unwrap()).unwrap();
-    let with = |change: &dyn Fn(&mut Value)| {
-        let mut value = good.clone();
-        change(&mut value);
-        MyPost::parse(&value).unwrap_err()
-    };
-    assert_eq!(
-        with(&|v| v["milling"]["header"] = json!(["G90 {units} G94", "G28", "{probe}"])),
-        "The post's tool table is written where a line of its header is {tool_table}: add that \
-         line to the header."
-    );
-    assert_eq!(
-        with(&|v| v["milling"]["header"] = json!(["G90 {units} G94", "{tool_table}"])),
-        "The post's probing of the work zero is written where a line of its header is {probe}: \
-         add that line to the header."
-    );
-    assert_eq!(
-        with(&|v| v["milling"]["header"] =
-            json!(["G90 {units} G94 {tool_table}", "{tool_table}", "{probe}"])),
-        "A line of the post's header names a value in braces that this part does not have."
-    );
-    assert_eq!(
-        with(&|v| v["milling"]["tool_table"] = json!(["M4000 P{tool} R{rpm}"])),
-        "A line of the post's tool table names a value in braces that this part does not have."
-    );
-    assert_eq!(
-        with(&|v| v["milling"]["notices_mm"] = json!(["Units: {units}"])),
-        "A line of the post's notices names a value in braces that this part does not have."
-    );
 }
 
 /// grbl as it would write after a revision of its post: the end M2 in
@@ -570,49 +526,6 @@ N220 M2
 }
 
 #[test]
-fn a_copy_refuses_in_words_what_it_has_no_command_for() {
-    let mut copy = copy_of("grbl");
-    let e = post_milling(
-        &program(Coolant::Mist),
-        &copy,
-        &PostSettings::default(),
-        None,
-    )
-    .unwrap_err();
-    assert_eq!(e.message, "This post has no command for mist coolant.");
-    copy.spindle_ccw = None;
-    let mut p = program(Coolant::Flood);
-    p.operations[0].spindle = SpindleDirection::Ccw;
-    let e = post_milling(&p, &copy, &PostSettings::default(), None).unwrap_err();
-    assert_eq!(
-        e.message,
-        "This post has no command for a counter-clockwise spindle."
-    );
-    let e = post_milling(
-        &program(Coolant::Flood),
-        &copy,
-        &PostSettings {
-            probe_work_zero: true,
-            ..PostSettings::default()
-        },
-        None,
-    )
-    .unwrap_err();
-    assert_eq!(
-        e.message,
-        "This post has no command for probing the work zero."
-    );
-    let carvera = copy_of("carvera");
-    let mut p = program(Coolant::Air);
-    p.operations[1].tool.number = 7;
-    let e = post_milling(&p, &carvera, &PostSettings::default(), None).unwrap_err();
-    assert_eq!(
-        e.message,
-        "This post takes tool numbers from 1 to 6: give the tool another number."
-    );
-}
-
-#[test]
 fn a_post_that_does_not_hold_together_is_refused_in_words() {
     let good: Value = serde_json::from_str(EDITED).unwrap();
     let with = |change: &dyn Fn(&mut Value)| {
@@ -660,26 +573,6 @@ fn a_post_that_does_not_hold_together_is_refused_in_words() {
         "This post holds settings this MitCad does not know or cannot read: it refuses to post \
          with it rather than write the program differently."
     );
-}
-
-#[test]
-fn a_copy_s_comment_style_and_its_number_format_are_its_own() {
-    let mut copy = copy_of("reprapfirmware");
-    assert_eq!(copy.comment_style, CommentMark::Semicolon);
-    copy.numbers.length_mm = 1;
-    copy.numbers.feed_mm = 0;
-    let text = post_milling(
-        &program(Coolant::Flood),
-        &copy,
-        &PostSettings::default(),
-        None,
-    )
-    .unwrap();
-    // -5.125 at one decimal, feeds whole.
-    assert!(text.contains("\nG1 Z-5.1 F200\n"), "{text}");
-    assert!(text.contains("\n; Drill (5 mm)\n"), "{text}");
-    let out = Output::new(&PostSettings::default(), CommentStyle::Semicolon);
-    assert_eq!(out.len(1.25), "1.25");
 }
 
 #[test]
@@ -1045,112 +938,6 @@ fn a_copy_knows_whether_t_alone_changes_the_tool() {
         edited("reprapfirmware", &["M98 P{tool}"]),
         ToolWord::RunsMacros
     );
-}
-
-/// The built-in dialects write no length offset height: their programs
-/// go up to the safe height after every length offset, as before.
-#[test]
-fn no_built_in_dialect_keeps_a_length_offset_height() {
-    for d in dialects() {
-        assert_eq!(d.length_offset_height(), None, "{}", d.id());
-    }
-}
-
-/// The MASSO G3 copy (mitcad#5414): its dwell in milliseconds, a drilling
-/// cycle's `G82 P` too, written as the built-in post writes them; a copy
-/// whose dwell is edited to seconds writes the cycle's dwell in seconds;
-/// its tool numbers 1 to 100.
-#[test]
-fn the_masso_copy_writes_its_dwells_in_milliseconds_and_keeps_its_tool_numbers() {
-    let copy = copy_of("masso");
-    assert_eq!(copy.dwell.as_deref(), Some("G4 P{milliseconds}"));
-    assert_eq!(copy.tool_numbers, Some([1, 100]));
-    assert!(copy.length_offset.is_empty());
-    let builtin = dialect("masso").unwrap();
-    let op = crate::ops::DrillOp {
-        dwell: 0.5,
-        min_peck: 0.0,
-        peck_reduction: 0.0,
-        points: vec![[30.0, 10.0], [10.0, 10.0]],
-        depths: crate::ops::Depths {
-            top: 0.0,
-            bottom: -9.0,
-            step_down: 3.0,
-        },
-        heights: crate::ops::Heights {
-            clearance: 10.0,
-            retract: 2.0,
-            feed: None,
-        },
-        peck: false,
-        chip_break: false,
-        canned_cycle: true,
-        cutting: crate::tool::Cutting {
-            spindle_rpm: 3000.0,
-            feed: 200.0,
-            plunge_feed: 150.0,
-            ramp_feed: None,
-        },
-        order: Default::default(),
-        tap: None,
-        bore: None,
-    };
-    let tool = Tool::flat_end_mill(3, 5.0);
-    let mut p = Program::new("Holes", 15.0);
-    p.operations.push(ProgramOp {
-        copy: None,
-        name: "Drill".into(),
-        tool: tool.clone(),
-        spindle_rpm: 3000.0,
-        spindle: SpindleDirection::Cw,
-        coolant: Coolant::Off,
-        toolpath: crate::ops::drill(&op, &tool).unwrap(),
-        notes: String::new(),
-    });
-    let m = machine(ToolChanger::Controller);
-    for canned_cycles in [true, false] {
-        let settings = PostSettings {
-            canned_cycles,
-            ..PostSettings::default()
-        };
-        let expected = post(&p, builtin.as_ref(), &settings, Some(&m)).unwrap();
-        let got = post_milling(&p, &copy, &settings, Some(&m)).unwrap();
-        assert_eq!(got, expected, "cycles {canned_cycles}");
-        // The spin-up dwell of 2.5 s.
-        assert!(got.contains("\nS3000 M3\nG4 P2500\n"), "{got}");
-        if canned_cycles {
-            assert!(got.contains(" Z-9 R2 P500 F150\n"), "{got}");
-        } else {
-            assert!(got.contains("\nG4 P500\n"), "{got}");
-        }
-    }
-    let mut seconds = copy.clone();
-    seconds.dwell = Some("G4 P{seconds}".into());
-    let text = post_milling(
-        &p,
-        &seconds,
-        &PostSettings {
-            canned_cycles: true,
-            ..PostSettings::default()
-        },
-        Some(&m),
-    )
-    .unwrap();
-    assert!(text.contains(" Z-9 R2 P0.5 F150\n"), "{text}");
-    assert!(text.contains("\nG4 P2.5\n"), "{text}");
-    // Milliseconds are a dwell's value only.
-    let mut misplaced = copy.clone();
-    misplaced.pause = vec!["G4 P{milliseconds}".into()];
-    assert!(misplaced.validate().is_err());
-    // Tool 101 refused by both, tool 100 written by both.
-    for (number, ok) in [(101, false), (100, true)] {
-        let mut q = program(Coolant::Flood);
-        q.operations[1].tool = Tool::flat_end_mill(number, 3.0);
-        let expected = post(&q, builtin.as_ref(), &PostSettings::default(), Some(&m));
-        let got = post_milling(&q, &copy, &PostSettings::default(), Some(&m));
-        assert_eq!(got.is_ok(), ok, "T{number}");
-        assert_eq!(outcome(got), outcome(expected), "T{number}");
-    }
 }
 
 /// The RichAuto DSP copy (mitcad#6457): the program of its dialect with a

@@ -28,9 +28,7 @@
 #      raised to four triangles): each shown again on the next edit.
 #   8. A Decimate with only a count, the parameter tri (cyl's whole
 #      count): its edit shows 100 percent, OK without a change keeps tri.
-# Run by tools/ui-mesh-tools-test.sh (Linux),
-# tools/ui-windows-mesh-tools-test.ps1 (Windows) and
-# tools/ui-macos-mesh-tools-test.sh (macOS).
+# Run by tools/ui-mesh-tools-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

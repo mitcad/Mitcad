@@ -282,8 +282,14 @@ void DrawingWorkspace::setUpDraftCommandLine(QVBoxLayout* column) {
   if (m_draftCanvas != nullptr) {
     m_draftCanvas->setKeyTarget(m_draftLine->field());
   }
+  // On a sheet while a command runs (mitcad#7747).
+  if (m_sheetView != nullptr) {
+    m_sheetView->setDraftKeyTarget(m_draftLine->field());
+  }
   setUpDraftSnaps();
   setUpDraftSnapToggles(column);
+  // The Object snap menu (mitcad#7755, DrawingWorkspaceSnapMenu.cpp).
+  setUpDraftSnapMenu();
   // Selection and grips (mitcad#4739, DrawingWorkspaceSelect.cpp).
   setUpDraftSelection();
   // Texts in place (mitcad#4744, DrawingWorkspaceText.cpp).
@@ -537,6 +543,10 @@ QJsonObject DrawingWorkspace::draftSnapQuery(const QPointF& at, double aperture,
         query.insert(QStringLiteral("except"), QJsonArray::fromStringList(m_sheetMoving));
       }
     }
+  }
+  // The Object snap menu's choices for this drawing (mitcad#7755).
+  if (!m_draftSnapChanges.isEmpty()) {
+    query.insert(QStringLiteral("running_changes"), m_draftSnapChanges);
   }
   if (time) {
     query.insert(QStringLiteral("time"), *time);

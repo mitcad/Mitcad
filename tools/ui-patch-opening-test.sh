@@ -9,14 +9,12 @@
 # Patch picks a surface body's free edge as its opening and closes it
 # (mitcad#1927, GitHub mitcad/Mitcad#379), or single free edges with Whole
 # Opening off (mitcad#1955), through the real UI, the shared
-# input script tools/ui-scripts/patch-opening.mitcad-ui (also run by
-# tools/ui-windows-patch-opening-test.ps1 and
-# tools/ui-macos-patch-opening-test.sh) on a design that mitcad-cli makes
-# (tools/ui-scripts/patch-opening.json: a box whose top face was
-# unstitched and deleted): the opening's free edges are offered as edges,
-# with Whole Opening on a click on one takes the whole opening; with it off
-# the four edges picked one by one close the loop, and OK with Stitch makes
-# the box a closed solid again.
+# input script tools/ui-scripts/patch-opening.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/patch-opening.json: a box whose top face
+# was unstitched and deleted): the opening's free edges are offered as edges,
+# with Whole Opening on a click on one takes the whole opening; with it off the
+# four edges picked one by one close the loop, and OK with Stitch makes the box
+# a closed solid again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-patch-opening-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-patch-opening.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-patch-opening.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/patch-opening.mitcad-ui

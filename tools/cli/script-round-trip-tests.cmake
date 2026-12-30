@@ -5,7 +5,8 @@
 # (export_script), replays the export on a new document and compares the
 # two: the features (uids, names, types, suppression, status), the
 # parameters, the bodies (uids, names, volumes within 1e-6 relative) and
-# every body's face names.
+# every body's face names, and the settings of the simulation studies the
+# export makes (mitcad#7197).
 #
 # Every script's design is exported and replayed on the mock kernel in
 # core.model.api (script_export_tests.rs). These ctests add the geometry

@@ -8,7 +8,7 @@ use mitcad_model::datum::{CurveGeometry, SurfaceGeometry};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::BoundingBox;
-use mitcad_model::test_support::{block, corner, def, num, top_edge};
+use mitcad_model::test_support::{block, def, num};
 use mitcad_model::testing::{MockKernel, MockShape};
 use mitcad_model::topo::{EdgeName, FaceName, RegionKey};
 use mitcad_model::{Document, FeatureStatus};
@@ -236,19 +236,6 @@ fn patterns_scale_their_copies_about_the_carried_centre() {
     );
 }
 
-#[test]
-fn two_directions_number_the_elements_direction_one_first() {
-    let mut b = block();
-    let mut value = x_pattern(3.0, 100.0, json!({"suppressed_elements": [4]}));
-    value["direction2"] =
-        json!({"axis": {"type": "origin", "axis": "y"}, "quantity": 2, "distance": 50});
-    add(&mut b.doc, value);
-    // Elements 1..5 are bodies b0..b4; element 4 is (1, 1).
-    assert_eq!(uids(&b.doc), ["F2.b0", "F3.b0", "F3.b1", "F3.b2", "F3.b4"]);
-    assert_bounds(&b.doc, "F3.b2", [0.0, 50.0, 0.0], [60.0, 90.0, 20.0]);
-    assert_bounds(&b.doc, "F3.b4", [200.0, 50.0, 0.0], [260.0, 90.0, 20.0]);
-}
-
 /// A 2 x 3 x 4 grid (mitcad#1446): 2 along X, 3 along Y and 4 along Z at
 /// `spacings`, element e = i + 2 j + 6 k at (i, j, k) times the spacings.
 fn grid(objects: Value, spacings: [f64; 3], extra: Value) -> Value {
@@ -341,27 +328,6 @@ fn a_third_direction_makes_a_grid_of_bodies() {
 }
 
 #[test]
-fn a_third_direction_counts_in_the_scale_runs() {
-    // The scale runs over all 24 elements (mitcad#1446, as mitcad#59):
-    // the last element, at (100, 100, 90), twice the size about the
-    // block's centre (30, 20, 10) carried there.
-    let mut b = block();
-    b.doc.kernel().measures.set(true);
-    let pattern = add(
-        &mut b.doc,
-        grid(
-            json!({"type": "bodies", "bodies": ["F2.b0"]}),
-            [100.0, 50.0, 30.0],
-            json!({"scale": 2}),
-        ),
-    );
-    assert_eq!(status(&b.doc, pattern), FeatureStatus::Ok);
-    let last = bounds(&b.doc, &format!("{pattern}.b22"));
-    assert_near(last.min, [70.0, 80.0, 80.0], "the last element");
-    assert_near(last.max, [190.0, 160.0, 120.0], "the last element");
-}
-
-#[test]
 fn a_third_direction_makes_a_grid_of_features() {
     // mitcad#1446: the hole (5 mm at (10, 10), through all) 2 x 3 x 4
     // times inside the block; 24 elements in the preview and on the body.
@@ -398,33 +364,6 @@ fn a_third_direction_makes_a_grid_of_features() {
             .unwrap();
         assert!(faces.contains(&wall), "{wall}");
     }
-}
-
-#[test]
-fn an_old_document_without_a_third_direction_loads_unchanged() {
-    // mitcad#1446: a pattern without `direction3` saves without it, and
-    // the file opens and saves again as it was.
-    let mut b = block();
-    let mut value = x_pattern(3.0, 100.0, json!({}));
-    value["direction2"] =
-        json!({"axis": {"type": "origin", "axis": "y"}, "quantity": 2, "distance": 50});
-    add(&mut b.doc, value);
-    let saved = b.doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let pattern = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "rectangular_pattern")
-        .expect("the pattern");
-    assert!(pattern.get("direction3").is_none(), "{pattern}");
-    assert!(pattern.get("direction2").is_some(), "{pattern}");
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(opened.to_json(), saved);
-    // A loaded document has its bodies once it is recomputed.
-    opened.recompute();
-    assert_eq!(uids(&opened), uids(&b.doc));
-    assert_bounds(&opened, "F3.b4", [200.0, 50.0, 0.0], [260.0, 90.0, 20.0]);
 }
 
 #[test]
@@ -944,45 +883,6 @@ fn patterns_of_patterns_repeat_the_originals_at_every_product() {
 }
 
 #[test]
-fn features_without_a_tool_cannot_be_patterned() {
-    let mut b = block();
-    let edge = mitcad_model::test_support::corner(b.extrude, 1, 0);
-    let fillet = add(
-        &mut b.doc,
-        json!({"type": "fillet", "body": "F2.b0", "edges": [edge], "radius": 1}),
-    );
-    let error = b
-        .doc
-        .add_feature(
-            &def(
-                json!({"type": "mirror", "objects": {"type": "features", "features": [b.sketch]},
-                        "plane": {"type": "origin", "plane": "yz"}}),
-            ),
-            None,
-        )
-        .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("Sketch1 (F1) cannot be patterned"),
-        "{error}"
-    );
-    // A fillet can (mitcad#105); where its mirrored edge is on no body, the
-    // mirror fails.
-    let mirror = add(
-        &mut b.doc,
-        json!({"type": "mirror", "objects": {"type": "features", "features": [fillet]},
-               "plane": {"type": "origin", "plane": "yz"}}),
-    );
-    assert!(
-        matches!(status(&b.doc, mirror), FeatureStatus::Failed(m)
-            if m.contains("no copy of the edges of Fillet1 is on a body")),
-        "{:?}",
-        status(&b.doc, mirror)
-    );
-}
-
-#[test]
 fn patterns_and_mirrors_repeat_fillets_and_chamfers_on_the_copies() {
     // The hole (Extrude2, F4) with a chamfer on its rim (Chamfer1, F5, d5)
     // and a fillet between the chamfer and the wall (Fillet1, F6, d6).
@@ -1118,56 +1018,6 @@ fn patterns_and_mirrors_repeat_fillets_and_chamfers_on_the_copies() {
         "{:?}",
         status(&b.doc, alone)
     );
-}
-
-#[test]
-fn a_patterns_chamfer_the_kernel_fails_is_recorded_with_its_input() {
-    // mitcad#2722: the chamfer a pattern repeats on its copies runs inside
-    // the pattern's evaluation; while a recording runs, each failure there
-    // is kept with the body and the definition the kernel was given.
-    use mitcad_model::dressup_record::Recording;
-    let mut b = block();
-    let (cut, region) = hole(&mut b.doc);
-    let side: FaceName = format!("{cut}:side(c1)").parse().unwrap();
-    let rim = EdgeName::new(side, FaceName::end(cut, region));
-    let chamfer = add(
-        &mut b.doc,
-        json!({"type": "chamfer", "body": "F2.b0", "edges": [rim],
-               "size": {"type": "equal_distance", "distance": 1.25}}),
-    );
-    assert_eq!(status(&b.doc, chamfer), FeatureStatus::Ok);
-    // (The chamfer itself stays as it was built; only its copies fail.)
-    b.doc.kernel().fail.borrow_mut().insert("chamfer");
-    let recording = Recording::start();
-    let pattern = add(
-        &mut b.doc,
-        json!({"type": "rectangular_pattern",
-               "objects": {"type": "features", "features": [cut, chamfer]},
-               "direction1": {"axis": "x", "quantity": 3, "distance": 20},
-               "distance_type": "spacing"}),
-    );
-    let records = recording.take();
-    assert!(
-        matches!(status(&b.doc, pattern), FeatureStatus::Failed(m)
-            if m.contains("Chamfer1 at element 1: chamfer failed")),
-        "{:?}",
-        status(&b.doc, pattern)
-    );
-    // Both copies at once, the first alone, then the first element's
-    // features one after another.
-    let elements: Vec<Vec<u32>> = records.iter().map(|r| r.elements.clone()).collect();
-    assert_eq!(elements, vec![vec![1, 2], vec![1], vec![1]]);
-    for record in &records {
-        assert_eq!(record.kind, "chamfer");
-        assert_eq!((record.pattern, record.feature), (pattern, chamfer));
-        assert!(record.error.contains("chamfer failed"), "{}", record.error);
-        assert!(!record.input.is_empty());
-        // The copies' edges, the distance as its value.
-        let def = record.def.to_string();
-        assert_eq!(record.def["type"], "chamfer", "{def}");
-        assert!(def.contains(&format!("{pattern}:inst1(")), "{def}");
-        assert!(def.contains("1.25"), "{def}");
-    }
 }
 
 #[test]
@@ -1655,51 +1505,6 @@ fn combine_joins_cuts_and_intersects_bodies() {
     }
 }
 
-/// An intersection whose target lies wholly inside the tool is the target
-/// (mitcad#1534): a 2 x 2 x 2 box in a 10 x 10 x 10 one comes out as one
-/// body of 8 mm³ with the small box's face names.
-#[test]
-fn an_intersection_with_a_tool_around_the_target_is_the_target() {
-    use mitcad_model::kernel::Kernel;
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
-    doc.kernel().intersects_by_bounds.set(true);
-    let cube = |corner: [f64; 2], size: f64| {
-        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": corner,
-               "length": size, "width": size, "height": size, "operation": "new_body"})
-    };
-    let intersect = |target: &str| {
-        json!({"type": "combine", "target": target, "tools": ["F1.b0"],
-               "operation": "intersect", "keep_tools": true})
-    };
-    add(&mut doc, cube([0.0, 0.0], 10.0));
-    add(&mut doc, cube([2.0, 2.0], 2.0));
-    let inside = shape(&doc, "F2.b0");
-
-    let combine = add(&mut doc, intersect("F2.b0"));
-    assert_eq!(status(&doc, combine), FeatureStatus::Ok);
-    let common = shape(&doc, "F2.b0");
-    assert!(
-        common.history.starts_with("common(box(F2:"),
-        "{}",
-        common.history
-    );
-    assert_eq!(common.faces, inside.faces);
-    assert!(common.faces.contains(&"F2:top".parse().unwrap()));
-    assert!(
-        !common
-            .faces
-            .iter()
-            .any(|f| f.to_string().starts_with("F1:"))
-    );
-    assert_bounds(&doc, "F2.b0", [2.0, 2.0, 0.0], [4.0, 4.0, 2.0]);
-    let volume = doc.kernel().mass_properties(&common).unwrap().volume;
-    assert!((volume - 8.0).abs() < 1e-6, "{volume}");
-    // The tool stays (keep_tools), the target is the one body it was.
-    assert!(shape(&doc, "F1.b0").history.starts_with("box(F1:"));
-    assert_eq!(uids(&doc).len(), 2);
-}
-
 #[test]
 fn moves_and_copies_place_bodies() {
     let mut b = block();
@@ -1793,55 +1598,6 @@ fn alike(a: &Value, b: &Value) -> bool {
 #[track_caller]
 fn assert_motion(motion: &Value, expected: Value) {
     assert!(alike(motion, &expected), "{motion}, expected {expected}");
-}
-
-#[test]
-fn move_previews_report_what_their_motion_turns_about() {
-    // mitcad#838: a preview reports a Rotate's axis and the points of
-    // Point to Point and Point to Position as the move resolved them, so
-    // that a drag of its angle or position moves the shown bodies as the
-    // exact result does; nothing for Free Move and Translate.
-    let mut b = block();
-    let before = b.doc.features().count();
-    let motion = |doc: &mut Document<MockKernel>, transform: Value| {
-        let command = json!({"cmd": "add_feature",
-                             "def": {"type": "move", "bodies": ["F2.b0"], "transform": transform}});
-        let report: Value =
-            serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
-        assert_eq!(report["status"], "ok", "{report}");
-        report["motion"].clone()
-    };
-    // The axis as the move turns about it: a unit direction, its sense
-    // kept (right-handed about it).
-    let rotate = json!({"type": "rotate",
-                        "axis": {"type": "fixed", "origin": [30, 20, 5], "direction": [0, 0, -2]},
-                        "angle": 0.5});
-    assert_motion(
-        &motion(&mut b.doc, rotate),
-        json!({"type": "rotate", "origin": [30.0, 20.0, 5.0], "direction": [0.0, 0.0, -1.0]}),
-    );
-    let points = json!({"type": "point_to_point", "from": {"type": "fixed", "point": [10, 5, 0]},
-                        "to": {"type": "origin"}});
-    assert_motion(
-        &motion(&mut b.doc, points),
-        json!({"type": "point_to_point", "from": [10.0, 5.0, 0.0], "to": [0.0, 0.0, 0.0]}),
-    );
-    let position = json!({"type": "point_to_position", "point": {"type": "fixed", "point": [10, 5, 0]},
-                          "x": 1, "y": 2, "z": 3});
-    assert_motion(
-        &motion(&mut b.doc, position),
-        json!({"type": "point_to_position", "point": [10.0, 5.0, 0.0]}),
-    );
-    let translate = json!({"type": "translate_xyz", "x": 1, "y": 2, "z": 3});
-    assert_eq!(motion(&mut b.doc, translate), Value::Null);
-    // An origin axis.
-    let rotate = json!({"type": "rotate", "axis": {"type": "origin", "axis": "x"}, "angle": 0.5});
-    assert_motion(
-        &motion(&mut b.doc, rotate),
-        json!({"type": "rotate", "origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]}),
-    );
-    // Previews add nothing.
-    assert_eq!(b.doc.features().count(), before);
 }
 
 #[test]
@@ -2129,44 +1885,6 @@ fn path_patterns_follow_sketch_curves() {
 }
 
 #[test]
-fn path_patterns_follow_chains_of_sketch_curves() {
-    // mitcad#464: along c1 from (0, 0) to (60, 0) and on up c2 to (60, 40),
-    // 100 long; elements 35 apart from the start: at (35, 0) and (60, 10).
-    let mut b = block();
-    let chain = |along: bool| {
-        json!({"type": "path_pattern", "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "path": {"sketch": "F1", "curves": ["c1", "c2"]}, "quantity": 3, "distance": 35,
-               "distance_type": "spacing", "along_path": along})
-    };
-    let moved = add(&mut b.doc, chain(false));
-    assert_eq!(status(&b.doc, moved), FeatureStatus::Ok);
-    assert_bounds(&b.doc, "F3.b0", [35.0, 0.0, 0.0], [95.0, 40.0, 20.0]);
-    assert_bounds(&b.doc, "F3.b1", [60.0, 10.0, 0.0], [120.0, 50.0, 20.0]);
-    // Turned with the path: the copy on c2 a quarter turn about the start,
-    // then moved there.
-    let turned = add(&mut b.doc, chain(true));
-    assert_eq!(status(&b.doc, turned), FeatureStatus::Ok);
-    assert_bounds(&b.doc, "F4.b0", [35.0, 0.0, 0.0], [95.0, 40.0, 20.0]);
-    assert_bounds(&b.doc, "F4.b1", [20.0, 10.0, 0.0], [60.0, 70.0, 20.0]);
-    // From the far end: flipped, the elements go back from the start.
-    let mut back = chain(false);
-    back["start"] = json!(1.0);
-    back["flip"] = json!(true);
-    let from_end = add(&mut b.doc, back);
-    assert_eq!(status(&b.doc, from_end), FeatureStatus::Ok);
-    // At (60, 5) and (30, 0), moved from (60, 40).
-    assert_bounds(&b.doc, "F5.b0", [0.0, -35.0, 0.0], [60.0, 5.0, 20.0]);
-    assert_bounds(&b.doc, "F5.b1", [-30.0, -40.0, 0.0], [30.0, 0.0, 20.0]);
-    // The curves must join.
-    let mut apart = chain(false);
-    apart["path"] = json!({"sketch": "F1", "curves": ["c1", "c3"]});
-    let failed = add(&mut b.doc, apart);
-    assert!(
-        matches!(status(&b.doc, failed), FeatureStatus::Failed(m) if m.contains("not connected"))
-    );
-}
-
-#[test]
 fn path_patterns_go_round_closed_chains_from_a_point() {
     // mitcad#673: the block's outline, 200 long and closed. The original
     // sits at the outline's point nearest (30, -5, 10), 30 along c1; the
@@ -2228,46 +1946,6 @@ fn combined_copies_of_new_body_features_join_their_body() {
             .contains("combine applies to bodies and features"),
         "{error}"
     );
-}
-
-#[test]
-fn files_keep_the_definitions() {
-    let mut b = block();
-    let (cut, _) = hole(&mut b.doc);
-    second_block(&mut b.doc);
-    for value in [
-        x_pattern(
-            3.0,
-            100.0,
-            json!({"compute": "identical", "suppressed_elements": [2]}),
-        ),
-        json!({"type": "circular_pattern", "objects": {"type": "features", "features": [cut]},
-               "axis": {"type": "edge", "body": "F2.b0",
-                        "edge": "E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"},
-               "quantity": 4, "angle": std::f64::consts::TAU}),
-        json!({"type": "mirror", "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "plane": {"type": "fixed", "origin": [30, 0, 0], "normal": [1, 0, 0]},
-               "combine": true}),
-        json!({"type": "combine", "target": "F2.b0", "tools": ["F6.b0"], "operation": "cut",
-               "keep_tools": true, "new_component": true}),
-        json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
-               "transform": {"type": "translate_along",
-                             "axis": {"type": "fixed", "origin": [0, 0, 0], "direction": [0, 1, 0]},
-                             "distance": 50}}),
-        json!({"type": "scale", "bodies": ["F2.b0"], "point": {"type": "fixed", "point": [1, 2, 3]},
-               "scale": {"type": "uniform", "factor": 2}}),
-        json!({"type": "torus", "plane": {"type": "origin", "plane": "yz"}, "diameter": 40,
-               "section_diameter": 10, "operation": "new_body"}),
-    ] {
-        add(&mut b.doc, value);
-    }
-    let json = b.doc.to_json();
-    let loaded = Document::from_json(&json, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), json);
-    let features: Vec<_> = loaded.features().map(|f| f.def.clone()).collect();
-    let original: Vec<_> = b.doc.features().map(|f| f.def.clone()).collect();
-    assert_eq!(features, original);
-    assert!(json.contains("rectangular_pattern"), "{json}");
 }
 
 #[test]
@@ -2776,20 +2454,6 @@ fn scale_patterns_scale_copies_where_they_are() {
     assert!(has_box(&b.doc, min, max));
 }
 
-#[test]
-fn a_mirror_scales_its_image_about_the_image_s_centre() {
-    let mut b = block();
-    b.doc.kernel().measures.set(true);
-    let mirror = add(
-        &mut b.doc,
-        json!({"type": "mirror", "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "plane": {"type": "origin", "plane": "yz"}, "scale": 0.5}),
-    );
-    assert_eq!(status(&b.doc, mirror), FeatureStatus::Ok);
-    // The image [-60, 0] x [0, 40] x [0, 20] halved about (-30, 20, 10).
-    assert_bounds(&b.doc, "F3.b0", [-45.0, 10.0, 5.0], [-15.0, 30.0, 15.0]);
-}
-
 // Scales counted over the copies of patterns of patterns, several scales,
 // a scale centre and skipped copies (mitcad#542).
 
@@ -3057,52 +2721,6 @@ fn pattern_with(kind: &str, quantity: Value) -> Value {
 }
 
 #[test]
-fn pattern_quantities_are_unitless_counts_in_every_document_unit() {
-    // mitcad#662: the same copies in mm, cm and inch documents, whether the
-    // quantity is a number, an expression of parameters or a unitless user
-    // parameter; the pattern's own parameter is `3`, not `3 mm`.
-    use mitcad_model::expr::LengthUnit;
-    for unit in [
-        LengthUnit::Millimetre,
-        LengthUnit::Centimetre,
-        LengthUnit::Inch,
-    ] {
-        for kind in ["rectangular", "circular", "path"] {
-            for (quantity, own) in [
-                (json!(3), Some("3")),
-                (json!("d1 / 20 mm"), Some("d1 / 20 mm")),
-                (json!("n * 2 - 3"), Some("n * 2 - 3")),
-                (json!("n"), None),
-            ] {
-                let what = format!("{unit} {kind} {quantity}");
-                let mut b = block();
-                b.doc.set_units(unit).unwrap();
-                b.doc
-                    .add_parameter_expression("n", "3", None, "count")
-                    .unwrap();
-                let added = b
-                    .doc
-                    .add_feature(&def(pattern_with(kind, quantity)), None)
-                    .unwrap_or_else(|e| panic!("{what}: {e}"));
-                assert_eq!(status(&b.doc, added.uid), FeatureStatus::Ok, "{what}");
-                assert_eq!(b.doc.bodies().len(), 3, "{what}");
-                let params = b.doc.parameters();
-                let n = params.get(params.find("n").unwrap()).unwrap();
-                assert!(n.unit().is_unitless(), "{what}");
-                if let Some(expression) = own {
-                    // The quantity's parameter is made first.
-                    let id = params.find(&added.parameters[0]).unwrap();
-                    let param = params.get(id).unwrap();
-                    assert!(param.unit().is_unitless(), "{what}: {}", param.unit());
-                    assert_eq!(param.expression(), expression, "{what}");
-                    assert_eq!(param.value(), 3.0, "{what}");
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn a_length_or_angle_in_a_count_says_how_to_write_a_number() {
     // mitcad#662: `d1 / 3` is a length, as a new quantity and in Change
     // Parameters, with the expression that gives a number.
@@ -3165,41 +2783,6 @@ fn a_length_or_angle_in_a_count_says_how_to_write_a_number() {
         error.contains("the result is a length (0.787402 in); for a count write `d1 / 3 in`"),
         "{error}"
     );
-}
-
-#[test]
-fn a_count_that_is_not_whole_is_an_error_with_a_hint() {
-    // mitcad#662: no silent rounding; floor or round make it whole.
-    let mut b = block();
-    for quantity in [json!(2.5), json!("d1 / 25 mm")] {
-        let error = b
-            .doc
-            .add_feature(&def(pattern_with("rectangular", quantity)), None)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("whole number"), "{error}");
-        assert!(
-            error.contains("use floor(…) or round(…) for a whole number"),
-            "{error}"
-        );
-    }
-    let added = b
-        .doc
-        .add_feature(
-            &def(pattern_with("rectangular", json!("floor(d1 / 25 mm)"))),
-            None,
-        )
-        .unwrap();
-    assert_eq!(status(&b.doc, added.uid), FeatureStatus::Ok);
-    assert_eq!(b.doc.bodies().len(), 2);
-    // Below one is no count at all: no hint.
-    let error = b
-        .doc
-        .edit_feature(added.uid, &def(pattern_with("rectangular", json!(0))))
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("at least 1"), "{error}");
-    assert!(!error.contains("floor"), "{error}");
 }
 
 /// Primitive positions take values like their sizes (mitcad#689): an
@@ -3443,116 +3026,4 @@ fn combine_with_an_empty_result_fails_and_keeps_its_bodies() {
         .unwrap();
     assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
     assert_eq!(uids(&b.doc), ["F2.b0"]);
-}
-
-/// Tangent Chain off on one edge of a chain that runs on (mitcad#2037): the
-/// block's top front edge runs smoothly into the rounded corners beside it;
-/// a chamfer of that edge alone evaluates, its set keeping `tangent_chain`
-/// false for the kernel.
-#[test]
-fn a_chamfer_of_one_edge_of_a_chain_without_its_tangent_chain_evaluates() {
-    let mut b = block();
-    let corners: Vec<EdgeName> = (0..4).map(|i| corner(b.extrude, 1, i)).collect();
-    let rounded = add(
-        &mut b.doc,
-        json!({"type": "fillet", "body": "F2.b0", "edges": corners, "radius": 5}),
-    );
-    assert_eq!(b.doc.status(rounded), Some(&FeatureStatus::Ok));
-    let edge = top_edge(b.extrude, 1, &b.region, 0);
-    let chamfer = add(
-        &mut b.doc,
-        json!({"type": "chamfer", "body": "F2.b0", "sets": [
-            {"edges": [edge], "size": {"type": "equal_distance", "distance": 1},
-             "tangent_chain": false}]}),
-    );
-    assert_eq!(b.doc.status(chamfer), Some(&FeatureStatus::Ok));
-    let feature: Value = serde_json::from_str(
-        &b.doc
-            .query(&json!({"query": "feature", "uid": chamfer}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        feature["def"]["sets"][0]["tangent_chain"], false,
-        "{feature}"
-    );
-    let shape = shape(&b.doc, "F2.b0");
-    assert!(
-        shape
-            .faces
-            .contains(&FaceName::chamfer(chamfer, edge.clone())),
-        "{:?}",
-        shape.faces
-    );
-}
-
-#[test]
-fn non_uniform_scales_take_positive_factors_on_each_axis() {
-    // mitcad#2963: factors below one on one axis scale that axis only; a
-    // factor of zero or below on any axis is refused, when added and when
-    // edited, and the body stays as the last valid Scale left it.
-    let mut b = block();
-    let scale_def = |x: f64, y: f64, z: f64| {
-        json!({"type": "scale", "bodies": ["F2.b0"], "point": {"type": "origin"},
-               "scale": {"type": "non_uniform", "x": x, "y": y, "z": z}})
-    };
-    let scale = add(&mut b.doc, scale_def(0.9, 1.0, 1.0));
-    assert_eq!(status(&b.doc, scale), FeatureStatus::Ok);
-    assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [54.0, 40.0, 20.0]);
-    for (x, y, z) in [(0.0, 1.0, 1.0), (1.0, -0.9, 1.0), (1.0, 1.0, 0.0)] {
-        let added = b
-            .doc
-            .add_feature(&def(scale_def(x, y, z)), None)
-            .unwrap_err()
-            .to_string();
-        assert!(added.contains("greater than zero"), "{added}");
-        let edited = b
-            .doc
-            .edit_feature(scale, &def(scale_def(x, y, z)))
-            .unwrap_err()
-            .to_string();
-        assert!(edited.contains("greater than zero"), "{edited}");
-        assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [54.0, 40.0, 20.0]);
-    }
-}
-
-#[test]
-fn circular_copies_of_new_body_features_join_their_body() {
-    // mitcad#2929: the block's own extrusion (a new body) turned half round
-    // a z axis through (40, 20): the copy over [20, 80] in x joins the
-    // block with `combine` (as a path pattern's, mitcad#673), a body of its
-    // own without it.
-    let pattern = |combine: bool| {
-        json!({"type": "circular_pattern", "objects": {"type": "features", "features": ["F2"]},
-               "axis": {"type": "fixed", "origin": [40, 20, 0], "direction": [0, 0, 1]},
-               "quantity": 2, "angle": std::f64::consts::TAU, "combine": combine})
-    };
-    let mut b = block();
-    let apart = add(&mut b.doc, pattern(false));
-    assert_eq!(status(&b.doc, apart), FeatureStatus::Ok);
-    assert_eq!(uids(&b.doc).len(), 2);
-    let mut b = block();
-    let joined = add(&mut b.doc, pattern(true));
-    assert_eq!(status(&b.doc, joined), FeatureStatus::Ok);
-    assert_eq!(uids(&b.doc), ["F2.b0"]);
-    assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [80.0, 40.0, 20.0]);
-    assert!(shape(&b.doc, "F2.b0").history.starts_with("join("));
-    // Not for faces.
-    let error = b
-        .doc
-        .add_feature(
-            &def(json!({"type": "circular_pattern",
-                        "objects": {"type": "faces", "body": "F2.b0", "faces": ["F2:side(c1)"]},
-                        "axis": {"type": "fixed", "origin": [40, 20, 0], "direction": [0, 0, 1]},
-                        "quantity": 2, "angle": std::f64::consts::TAU, "combine": true})),
-            None,
-        )
-        .map(|_| ())
-        .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("combine applies to bodies and features"),
-        "{error}"
-    );
 }

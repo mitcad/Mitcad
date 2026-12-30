@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
 # A 2-Point Rectangle committed while the sketch's read of the body
-# geometry out of the plane runs and is slow to give way (mitcad#3826), on
-# sketch-read-gives-way.json (a 60 x 40 x 20 block, Sketch2 on its top
-# face with one line). The test's worker gate (hold-model-query) holds the
-# read through its cancel, as a worker inside one long kernel step is:
-#   1. The rectangle's first corner starts the read (its snaps look at the
-#      bodies), held: the model is busy.
+# geometry off the UI thread runs and is slow to give way (mitcad#3826). The
+# wrapper runs it after sketch-read-gives-way-dimension.mitcad-ui, in the
+# same window with Sketch2 open and no tool: one start of the application
+# for both (mitcad#7849). The test's worker gate (hold-model-query) holds
+# the read through its cancel, as a worker inside one long kernel step is:
+#   1. The rectangle's first corner starts a read (its snaps look at the
+#      bodies: their edges out of the plane, or, those read by Sketch
+#      Dimension, where the plane cuts them), held: the model is busy.
 #   2. The second corner commits the rectangle: the read is asked to give
 #      way and the window waits for it with its events running, so the
 #      driver's next steps run meanwhile (before, the window stood still
@@ -13,16 +15,7 @@
 #   3. The read let go: it ends cancelled, the rectangle is added once, in
 #      one undo step. The wrapper checks that no item of the cancelled read
 #      was taken.
-# The Linux and macOS wrappers supply the fixture and enable frame logging.
-expect-ever 'View area'
-wait-idle
-capture-model-text readSketch '{"query":"timeline"}' 'features.name=Sketch2.uid'
-mark
-dblclick-logged '^Timeline Sketch2 at '
-wait-log '^Editing sketch ${readSketch:re} \(Sketch2\)'
-key F6
-wait-idle
-capture-undo-depth baseline
+capture-undo-depth beforeRectangle
 
 # 1. The read started by the first corner, held.
 mark
@@ -48,7 +41,7 @@ hold-model-query false
 wait-log '^Computing body geometry cancelled after ' 20
 wait-log '^Added rectangle ' 20
 wait-idle 30
-expect-undo-depth ${baseline} 1
+expect-undo-depth ${beforeRectangle} 1
 mark
 key Escape
 wait-log '^Sketch tool ended: 2-Point Rectangle'

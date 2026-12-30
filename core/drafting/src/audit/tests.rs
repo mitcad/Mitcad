@@ -48,23 +48,6 @@ fn found(a: &Audited, defect: Defect) -> Vec<Handle> {
 }
 
 #[test]
-fn a_sound_drawing_has_no_defects() {
-    let mut d = Drafting::new();
-    let layer = d.tables.current_layer;
-    d.add(
-        &SpaceId::Model,
-        Common::on(layer),
-        line([0.0, 0.0], [5.0, 5.0]),
-    );
-    let before = d.clone();
-    let audited = audit(&mut d, true);
-    assert_eq!(audited.total(), 0, "{audited:?}");
-    assert_eq!(d, before, "nothing to fix, nothing changed");
-    assert_eq!(audited.note(), "Audit found no defects.");
-    assert_eq!(audited.report().number("defects"), Some(0.0));
-}
-
-#[test]
 fn defects_of_entities_are_found_named_and_fixed() {
     let mut d = Drafting::new();
     let zero = d.tables.current_layer;

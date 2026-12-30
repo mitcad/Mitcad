@@ -29,11 +29,10 @@ content_id() {
   sha256sum "$1" | cut -c1-8
 }
 
-# One folder of its own under build/, written again by each run.
-work=$root/build/ui-motion-relief-reported
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-motion-relief-reported.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 mkdir -p "$work/unpacked"
-# Without the design locks of a run stopped while its design was open.
-ui_clear_design_locks "$work"
 reported="${MITCAD_MITCAD_REPORTED:-/nonexistent}/cloud-2616"
 for candidate in "$reported"/*.zip; do
   if [ -f "$candidate" ] && [ "$(content_id "$candidate")" = a721ffda ]; then
@@ -58,9 +57,19 @@ if [ -z "$design" ]; then
   exit 0
 fi
 cp "$design" "$work/design.mitcad"
-trap 'ui_cleanup' EXIT
 script=$here/ui-scripts/motion-relief-reported.mitcad-ui
 ui_start_display
+# The window comes once the design is open: 12 s and 26 s in its first check,
+# on two machines (mitcad#8048). The wait ends as soon as it is there.
+export UI_WINDOW_WAIT=180
+# A window that stops answering says so in the log ("UI not responding"), with
+# room for the slow steps of a software renderer: in its first check it stood
+# still for over 600 s, and its log did not tell.
+export MITCAD_HANG_WATCHDOG_MS=20000
+# Without the origin's pick places, which nothing here reads: about a hundred
+# picks each time the camera rests, 1 to 3 s of them in this assembly, that a
+# user's window does not make (mitcad#5721).
+export MITCAD_LOG_DATUM_PLACES=0
 
 motion_run full full "$script" 600
 full=$(motion_cost orbit 2)

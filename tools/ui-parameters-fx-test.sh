@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameters-fx.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameters-fx.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The tick of 100 ms kept (mitcad#5993): a scene refresh some time after
 # the Parameters window opens rebuilds its rows, and on the driver's default

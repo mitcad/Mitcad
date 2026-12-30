@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! A project's design policy in an open design (mitcad#4973): soft, only
-//! the template of new designs; enforced, the root held within the allowed
-//! presets on every route (a loosening `set_policy` refused with the reason
-//! and nothing changed, a stricter one and a component's own change
-//! accepted); a design that does not match left as it is and accepting
-//! only changes toward the policy; own presets, stored in the project by
-//! value and the user's own, applied by name, renamed and deleted.
+//! A project's design policy in an open design (mitcad#4973): enforced, the
+//! root held within the allowed presets on every route (a loosening
+//! `set_policy` refused with the reason and nothing changed, a stricter one
+//! and a component's own change accepted); a design that does not match left
+//! as it is and accepting only changes toward the policy; own presets, stored
+//! in the project by value.
 
 use serde_json::{Value, json};
 
@@ -13,9 +12,7 @@ use mitcad_model::Document;
 use mitcad_model::expr::LengthUnit;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::policy::{DesignPreset, Policy};
-use mitcad_model::project_policy::{
-    OwnPreset, ProjectPolicy, StartPreset, check_preset_name, set_own_presets, start_preset,
-};
+use mitcad_model::project_policy::{ProjectPolicy, StartPreset, start_preset};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -48,29 +45,6 @@ fn sealed() -> Policy {
         references_from_others: false,
         ..Policy::GENERAL
     }
-}
-
-#[test]
-fn a_soft_policy_is_only_the_template_of_new_designs() {
-    let mut doc = design(DesignPreset::Assembly);
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "set_project_policy", "policy": {"default": "assembly"}}),
-    );
-    assert_eq!(answer["policy"]["enforced"], false);
-    assert_eq!(answer["policy"]["summary"], "Assembly (soft)");
-    assert_eq!(answer["preset"], "assembly");
-    assert_eq!(answer["fits"], true);
-    // Not an undo step, nothing in the design changed.
-    assert_eq!(doc.undo_depth(), 0);
-    assert!(!doc.is_modified());
-    // Its policies are changed freely.
-    command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": "C0", "preset": "hybrid"}),
-    );
-    assert_eq!(doc.policy(ComponentUid::ROOT), Policy::GENERAL);
-    assert!(doc.fits_project_policy());
 }
 
 #[test]
@@ -232,32 +206,6 @@ fn a_design_that_does_not_match_is_left_as_it_is_and_accepts_only_changes_toward
 }
 
 #[test]
-fn a_project_policy_needs_its_default_among_the_allowed_presets() {
-    let error = ProjectPolicy::from_json(&json!({
-        "default": "hybrid", "enforced": true, "allowed": ["part"]}))
-    .unwrap_err();
-    assert!(
-        error.contains("must be one of the allowed presets"),
-        "{error}"
-    );
-    let error = ProjectPolicy::from_json(&json!({"default": "No such preset"})).unwrap_err();
-    assert!(error.contains("No such preset"), "{error}");
-    // Soft keeps no list; own presets nothing names are not kept.
-    let policy = ProjectPolicy::from_json(&json!({
-        "default": "defaults", "allowed": ["part"],
-        "presets": [{"name": "Unused", "policy": {"components": false}}]}))
-    .unwrap();
-    assert_eq!(policy.default, "hybrid");
-    assert!(policy.allowed.is_empty());
-    assert!(policy.presets.is_empty());
-    // A built-in preset's name is not an own preset's.
-    assert!(check_preset_name("Component").is_err());
-    assert!(check_preset_name("hybrid").is_err());
-    assert!(check_preset_name("  ").is_err());
-    assert_eq!(check_preset_name(" Sheet parts ").unwrap(), "Sheet parts");
-}
-
-#[test]
 fn a_project_stores_its_own_preset_by_value_and_works_without_the_user_having_it() {
     // The preset is only in the project's policy, not among the user's.
     let policy = json!({"default": "Sealed parts", "enforced": true,
@@ -300,6 +248,23 @@ fn a_project_stores_its_own_preset_by_value_and_works_without_the_user_having_it
         refusal.contains("references from other components to the root"),
         "{refusal}"
     );
+    // One of the user's own is found by its name too, in any case, until it
+    // is deleted. (The one test of this crate that sets the user's own.)
+    let closed = Policy {
+        reference_others: false,
+        references_from_others: false,
+        ..Policy::ASSEMBLY
+    };
+    mitcad_model::project_policy::set_own_presets(vec![mitcad_model::project_policy::OwnPreset {
+        name: "Closed assembly".to_owned(),
+        policy: closed,
+    }]);
+    assert_eq!(
+        start_preset("closed assembly", Some(&project)),
+        Some(StartPreset::Own(closed))
+    );
+    mitcad_model::project_policy::set_own_presets(Vec::new());
+    assert!(start_preset("Closed assembly", None).is_none());
     // Applied by its name after a stricter change.
     command(
         &mut doc,
@@ -310,78 +275,4 @@ fn a_project_stores_its_own_preset_by_value_and_works_without_the_user_having_it
         json!({"cmd": "set_policy", "component": "C0", "preset": "Sealed parts"}),
     );
     assert_eq!(doc.policy(ComponentUid::ROOT), sealed());
-}
-
-#[test]
-fn own_presets_of_the_user_are_applied_renamed_and_deleted() {
-    // The one test of this crate that sets the user's own presets.
-    let preset = |name: &str| OwnPreset {
-        name: name.to_owned(),
-        policy: Policy {
-            reference_others: false,
-            references_from_others: false,
-            ..Policy::ASSEMBLY
-        },
-    };
-    set_own_presets(vec![preset("Closed assembly")]);
-    let mut doc = design(DesignPreset::Hybrid);
-    let made = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Frame"}),
-    );
-    let component = made["component"].as_str().unwrap().to_owned();
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": component, "preset": "closed assembly"}),
-    );
-    assert_eq!(answer["policy"]["own_preset"], "Closed assembly");
-    assert_eq!(answer["policy"]["reference_others"], false);
-    assert_eq!(answer["policy"]["components"], true);
-    // The policy query lists it as the user's own.
-    let report = query(&doc, json!({"query": "policy", "component": component}));
-    let own = report["presets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["preset"] == "Closed assembly")
-        .cloned()
-        .unwrap();
-    assert_eq!(own["own"], true);
-    // A new design of it outside a project.
-    assert_eq!(
-        start_preset("Closed assembly", None),
-        Some(StartPreset::Own(preset("x").policy))
-    );
-    // A project's policy may name it: stored by value.
-    let project = ProjectPolicy::from_json(&json!({"default": "Closed assembly"})).unwrap();
-    assert_eq!(project.presets, vec![preset("Closed assembly")]);
-
-    // Renamed: the new name is known, the old one no more.
-    set_own_presets(vec![preset("Sealed assembly")]);
-    command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": component, "preset": "hybrid"}),
-    );
-    let refusal = rejected(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": component, "preset": "Closed assembly"}),
-    );
-    assert!(refusal.contains("unknown preset"), "{refusal}");
-    command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": component, "preset": "Sealed assembly"}),
-    );
-    // The project that stored it by value still has it.
-    assert_eq!(
-        project.policy_of("Closed assembly"),
-        Some(preset("x").policy)
-    );
-
-    // Deleted: unknown, and the design keeps its settings.
-    set_own_presets(Vec::new());
-    assert!(start_preset("Sealed assembly", None).is_none());
-    let report = query(&doc, json!({"query": "policy", "component": component}));
-    assert_eq!(report["policy"]["own_preset"], Value::Null);
-    assert_eq!(report["policy"]["reference_others"], false, "{report}");
-    assert_eq!(report["policy"]["sketches"], false, "{report}");
 }

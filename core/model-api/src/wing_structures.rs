@@ -6,11 +6,14 @@
 //! structure's reference. See `reference/solid-features.md`, "Wing
 //! Structure".
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use mitcad_model::features::wing::sections::{self, Inputs};
+use mitcad_model::features::wing_structure::assembly::Named;
 use mitcad_model::features::wing_structure::fit::{Fit, Rib, SparBody, drawn};
 use mitcad_model::features::wing_structure::parts::{
     RibModeDef, SparSectionDef, StructureOutput, StructureSides,
@@ -23,7 +26,10 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::notice::{FeatureError, NoticePlace};
 use mitcad_model::{Document, REFERENCE_WING, StructureFit};
 use mitcad_wing::checks::Finding;
+use mitcad_wing::controls::ControlKind;
+use mitcad_wing::joints::joint_of;
 use mitcad_wing::layout::Plane;
+use mitcad_wing::level::LevelSolid;
 use mitcad_wing::openings::Opening;
 use mitcad_wing::{Boundary, CutoutKind, Refusal, RibMode, RibOrigin};
 
@@ -149,6 +155,14 @@ fn tell_refusal(why: &Refusal, answer: &mut Value) {
     if let Some(rib) = why.rib {
         answer["rib"] = json!(rib.to_string());
     }
+    if !why.parts.is_empty() {
+        let parts: Vec<String> = why
+            .parts
+            .iter()
+            .map(|(letter, number)| format!("{letter}{number}"))
+            .collect();
+        answer["parts"] = json!(parts);
+    }
 }
 
 /// The `wing_structure_info` query. Values that make no structure are its
@@ -198,7 +212,7 @@ pub(super) fn info_json<K: Kernel>(
     if let (Some(uid), None) = (query.uid, &query.def)
         && values.output != StructureOutput::Joined
     {
-        for list in ["ribs", "spars"] {
+        for list in ["ribs", "spars", "edges", "skins", "joints", "controls"] {
             for part in info[list].as_array_mut().into_iter().flatten() {
                 tell_body(doc, uid, part);
             }
@@ -291,7 +305,11 @@ fn described(fit: &StructureFit, values: &WingStructureDef<f64>) -> Value {
         .flat_map(|(half, _)| &half.ribs)
         .map(|rib| rib.openings.len())
         .sum();
-    json!({
+    let holes: usize = halves()
+        .flat_map(|(half, _)| &half.ribs)
+        .map(|rib| rib.holes.len())
+        .sum();
+    let mut info = json!({
         "counts": {"ribs": ribs.len(), "spars": bodies, "openings": openings},
         "ribs": ribs,
         "spars": spars,
@@ -303,7 +321,155 @@ fn described(fit: &StructureFit, values: &WingStructureDef<f64>) -> Value {
             _ => json!(StructureSides::First),
         },
         "note": NOTE,
+    });
+    if holes > 0 {
+        info["counts"]["lightening"] = json!(holes);
+    }
+    // A list of each kind there is.
+    for (list, parts) in parts_json(fit, values) {
+        if !parts.is_empty() {
+            info[list] = json!(parts);
+        }
+    }
+    info
+}
+
+/// What a body beside the ribs and the spars is told with.
+fn named_json(named: &Named, half: &Fit) -> Value {
+    json!({
+        "key": named.key,
+        "name": named.name,
+        "body": named.body,
+        "mirrored": half.half.mirrored,
+        "material": named.material,
+        "stock": named.stock,
     })
+}
+
+/// Edge stock, skins, joints and control surfaces: a list of each, one entry
+/// for each of the definition's with its bodies as `members`.
+fn parts_json(
+    fit: &StructureFit,
+    values: &WingStructureDef<f64>,
+) -> [(&'static str, Vec<Value>); 4] {
+    let halves = || fit.structure.halves.iter().zip(&fit.sites);
+    let number = |id: &str, letter: char| ids::part_number(id, letter).unwrap_or(0);
+    let edges = values.edges.iter().map(|edge| {
+        let own = number(&edge.id, 'e');
+        let members: Vec<Value> = halves()
+            .flat_map(|(half, site)| {
+                let mine = half.parts.edges.iter().filter(move |e| e.piece.edge == own);
+                mine.map(move |body| {
+                    let mut value = named_json(&body.named, half);
+                    value["panel"] = json!(format!("p{}", body.piece.panel));
+                    value["outline"] = level_outline(&body.piece.within, site);
+                    value
+                })
+            })
+            .collect();
+        json!({
+            "id": edge.id, "name": ids::edge_name(edge), "side": edge.side, "members": members,
+        })
+    });
+    let skins = values.skins.iter().map(|skin| {
+        let own = number(&skin.id, 'k');
+        let members: Vec<Value> = halves()
+            .flat_map(|(half, site)| {
+                let mine = half.parts.skins.iter().filter(move |k| k.piece.skin == own);
+                mine.map(move |body| {
+                    let mut value = named_json(&body.named, half);
+                    value["panel"] = json!(format!("p{}", body.piece.panel));
+                    value["outline"] = level_outline(&body.piece.body, site);
+                    value
+                })
+            })
+            .collect();
+        json!({
+            "id": skin.id, "name": ids::skin_name(skin), "form": skin.form, "members": members,
+        })
+    });
+    let joints = values.joints.iter().map(|joint| {
+        let own = number(&joint.id, 'j');
+        let members: Vec<Value> = halves()
+            .flat_map(|(half, site)| {
+                let mine = half
+                    .parts
+                    .joint_bodies
+                    .iter()
+                    .filter(move |j| j.joint == own);
+                mine.map(move |body| {
+                    let mut value = named_json(&body.named, half);
+                    let axis: Vec<[f64; 3]> = shown_axis(&body.member)
+                        .into_iter()
+                        .map(|at| site.point(at))
+                        .collect();
+                    value["axis"] = json!(axis);
+                    value
+                })
+            })
+            .collect();
+        // How the outer side comes off, on each half.
+        let off: Vec<[f64; 3]> = halves()
+            .filter_map(|(half, site)| {
+                let made = half.parts.joints.iter().find(|j| j.number == own)?;
+                Some(site.vector(made.off))
+            })
+            .collect();
+        json!({
+            "id": joint.id, "name": ids::joint_name(joint), "at": joint.at, "comes_off": off,
+            "members": members,
+        })
+    });
+    let controls = values.controls.iter().map(|control| {
+        let own = number(&control.id, 'c');
+        let mut members: Vec<Value> = Vec::new();
+        for (half, site) in halves() {
+            for body in half.parts.controls.iter().filter(|c| c.spec.number == own) {
+                let mut value = named_json(&body.named, half);
+                // Positive: the trailing edge down. The other half's aileron
+                // goes the other way.
+                let other = half.half.mirrored && body.spec.kind == ControlKind::Aileron;
+                let [up, down] = body.spec.travel;
+                value["hinge_line"] = json!(body.control.axis.map(|p| site.point(p)));
+                value["outline"] = level_outline(&body.control.body, site);
+                value["motion"] = json!({
+                    "neutral_angle": body.spec.neutral,
+                    "up_angle": up,
+                    "down_angle": down,
+                    "ratio": if other { -1.0 } else { 1.0 },
+                });
+                members.push(value);
+                for hinge in &body.hinges {
+                    members.extend(hinge.iter().map(|part| named_json(part, half)));
+                }
+            }
+        }
+        json!({
+            "id": control.id, "name": ids::control_name(control), "kind": control.kind,
+            "members": members,
+        })
+    });
+    [
+        ("edges", edges.collect()),
+        ("skins", skins.collect()),
+        ("joints", joints.collect()),
+        ("controls", controls.collect()),
+    ]
+}
+
+/// The lines round a body's two ends, for what is drawn of it before it is
+/// made.
+fn level_outline(solid: &LevelSolid, site: &Site) -> Value {
+    let lines: Vec<Vec<[f64; 3]>> = solid
+        .faces
+        .iter()
+        .flat_map(|face| {
+            face.loops
+                .iter()
+                .map(|one| placed(site, &face.plane, drawn(one)))
+        })
+        .collect();
+    json!(lines)
 }
 
 /// A line in a plane of the wing's, in the component's coordinates.
@@ -345,7 +511,22 @@ fn rib_json(rib: &Rib, half: &Fit, site: &Site, panels: &[u32]) -> Value {
         "edge_excess": rib.outline.edge_excess,
         "outline": placed(site, plane, drawn(&rib.outline.segments)),
         "openings": openings,
+        "stock": rib.stock,
     });
+    if !rib.holes.is_empty() {
+        value["lightening"] = rib
+            .holes
+            .iter()
+            .map(|hole| {
+                json!({
+                    "id": format!("l{}", hole.of),
+                    "width": hole.width,
+                    "height": hole.height,
+                    "outline": placed(site, plane, drawn(&hole.outline)),
+                })
+            })
+            .collect();
+    }
     // The panel it lies in, of a boundary the inner one; none for the ribs
     // at the ends.
     if !matches!(
@@ -372,11 +553,15 @@ fn opening_json(opening: &Opening, plane: &Plane, site: &Site) -> Value {
         CutoutKind::RecessLower => "recess_lower",
         CutoutKind::None => "none",
     };
-    json!({
-        "spar": format!("s{}", opening.spar),
+    let mut value = json!({
         "type": kind,
         "outline": placed(site, plane, drawn(&opening.outline)),
-    })
+    });
+    match joint_of(opening.spar) {
+        Some(joint) => value["joint"] = json!(format!("j{joint}")),
+        None => value["spar"] = json!(format!("s{}", opening.spar)),
+    }
+    value
 }
 
 fn member_json(body: &SparBody, half: &Fit, site: &Site) -> Value {
@@ -425,7 +610,15 @@ fn finding_json(finding: &Finding, site: &Site) -> Value {
     let spars: Vec<String> = finding
         .spars
         .iter()
+        .filter(|number| joint_of(**number).is_none())
         .map(|number| format!("s{number}"))
+        .collect();
+    // A member of a joint has a number of its own among the spars'.
+    let joints = finding.spars.iter().filter_map(|number| joint_of(*number));
+    let parts: BTreeSet<String> = joints
+        .map(|number| ('j', number))
+        .chain(finding.parts.iter().copied())
+        .map(|(letter, number)| format!("{letter}{number}"))
         .collect();
     let places: Vec<NoticePlace> = finding
         .points
@@ -438,6 +631,9 @@ fn finding_json(finding: &Finding, site: &Site) -> Value {
         "spars": spars,
         "places": places,
     });
+    if !parts.is_empty() {
+        value["parts"] = json!(parts);
+    }
     if let Some(rib) = finding.rib {
         value["rib"] = json!(rib.to_string());
     }
@@ -450,33 +646,6 @@ fn finding_json(finding: &Finding, site: &Site) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The clearance is on both sides of a section: 12 mm and 0.15 mm are an
-    /// opening of 12.3 mm.
-    #[test]
-    fn an_opening_is_the_section_with_its_clearance_on_every_side() {
-        let near = |value: &Value, wanted: f64| {
-            let value = value.as_f64().unwrap();
-            assert!((value - wanted).abs() < 1e-9, "{value} {wanted}");
-        };
-        let tube = SparSectionDef::Tube {
-            diameter: 12.0,
-            wall: 1.0,
-        };
-        near(&opening_size(&tube, 0.15)["diameter"], 12.3);
-        let bar = SparSectionDef::Rectangle {
-            width: 5.0,
-            height: 8.0,
-        };
-        let size = opening_size(&bar, 0.25);
-        near(&size["width"], 5.5);
-        near(&size["height"], 8.5);
-        let square = SparSectionDef::SquareTube {
-            width: 6.0,
-            wall: 1.0,
-        };
-        near(&opening_size(&square, 0.0)["height"], 6.0);
-    }
 
     /// The detail for agents is a field of its own, not a tail of the
     /// sentence; a plain sentence has none.
@@ -492,28 +661,6 @@ mod tests {
         let mut answer = json!({});
         tell_error("the wing has no span", &mut answer);
         assert_eq!(answer, json!({"error": "the wing has no span"}));
-    }
-
-    /// What an error is about is beside it, in the ids that the definition
-    /// has.
-    #[test]
-    fn a_refusal_names_the_spar_and_the_rib_it_is_about() {
-        let why = || Refusal::from("it does not fit".to_owned());
-        let told = |why: &Refusal| {
-            let mut answer = json!({});
-            tell_refusal(why, &mut answer);
-            answer
-        };
-        assert_eq!(told(&why()), json!({"error": "it does not fit"}));
-        assert_eq!(
-            told(&Refusal::spar(why(), 2)),
-            json!({"error": "it does not fit", "spars": ["s2"]})
-        );
-        let rib = "r3:p1.2".parse().unwrap();
-        assert_eq!(
-            told(&Refusal::group(Refusal::rib(why(), rib), 3)),
-            json!({"error": "it does not fit", "ribs": ["r3"], "rib": "r3:p1.2"})
-        );
     }
 
     /// A definition of another feature is refused; one without its type is

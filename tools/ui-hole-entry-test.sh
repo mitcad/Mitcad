@@ -5,8 +5,7 @@
 # check-all sources: core/model/src/features/hole.rs tools/cli
 # Hole's keyboard, its dimensions in the view (mitcad#1181) and its Reference
 # rows (mitcad#1285), through the real UI on the demo block (60 x 40 x 20,
-# Body1, F2.b0); the Windows counterpart is
-# tools/ui-windows-hole-entry-test.ps1 (ctest app.ui-windows-hole-entry):
+# Body1, F2.b0):
 #   1. In the Floating and the Docked layout: Hole on the top face,
 #      Distance 1 and Distance 2 typed (15, 20). Tab in Distance 2 moves
 #      the keyboard on to Diameter, which takes what is typed next (10);
@@ -50,7 +49,7 @@ RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-hole-entry.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-hole-entry.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
 # hole_on_top layout [app arguments]: the demo in that layout, Hole on the
@@ -101,94 +100,97 @@ tab_steps() {
 
 ui_start_display
 
-hole_on_top "Floating" --chrome=floating
-tab_steps
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  hole_on_top "Floating" --chrome=floating
+  tab_steps
 
-echo "--- The dimensions in the view take typed values"
-ui_expect_log "Value box Hole at_offset2 at " "Distance 2 is a dimension in the view"
-ui_expect_log "Value box Hole depth at " "and Depth"
-ui_mark
-ui_step "Distance 2's value"               ui_click_logged "Value box Hole at_offset2"
-ui_expect_new "Value box Hole at_offset2 opened: 20" "a field over the view edits it"
-ui_mark
-ui_step "type 25"                          xdotool type --delay 40 -- "25"
-ui_sync
-ui_step "Esc puts it back"                 ui_key Escape
-ui_expect_new "Value box Hole at_offset2 closed" "the box closed"
-ui_expect_new "Hole Distance 2: 20" "Distance 2 is 20 again"
-grep -q "Command Hole cancelled" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail "Esc in the box cancelled the command"
+  echo "--- The dimensions in the view take typed values"
+  ui_expect_log "Value box Hole at_offset2 at " "Distance 2 is a dimension in the view"
+  ui_expect_log "Value box Hole depth at " "and Depth"
+  ui_mark
+  ui_step "Distance 2's value"               ui_click_logged "Value box Hole at_offset2"
+  ui_expect_new "Value box Hole at_offset2 opened: 20" "a field over the view edits it"
+  ui_mark
+  ui_step "type 25"                          xdotool type --delay 40 -- "25"
+  ui_sync
+  ui_step "Esc puts it back"                 ui_key Escape
+  ui_expect_new "Value box Hole at_offset2 closed" "the box closed"
+  ui_expect_new "Hole Distance 2: 20" "Distance 2 is 20 again"
+  grep -q "Command Hole cancelled" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail "Esc in the box cancelled the command"
 
-echo "--- Tab steps from box to box, then on to the panel (mitcad#5623)"
-ui_mark
-ui_step "Distance 1's value"               ui_click_logged "Value box Hole at_offset1"
-ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens"
-ui_mark
-ui_step "Tab"                              ui_key Tab
-ui_expect_new "Value box Hole at_offset1 closed: 15" "Tab keeps Distance 1"
-ui_expect_new "Value box Hole Tab: at_offset1 -> at_offset2 (its box in the view)" "Tab goes on to Distance 2's box"
-ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens"
-ui_mark
-ui_step "Shift+Tab"                        ui_key shift+Tab
-ui_expect_new "Value box Hole Shift+Tab: at_offset2 -> at_offset1 (its box in the view)" \
-  "Shift+Tab goes back to Distance 1's box"
-ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens again"
-ui_mark
-ui_step "Tab again"                        ui_key Tab
-ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens again"
-ui_mark
-ui_step "Tab from Distance 2's box"        ui_key Tab
-ui_expect_new "Value box Hole Tab: at_offset2 -> diameter (its panel field)" \
-  "Tab goes on to Diameter, which has no box in the view, in the panel's order"
-ui_expect_new "Panel Hole Tab from the 3D View: diameter" "Diameter's field has the keyboard"
-grep -q "Command Hole cancelled\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
-  ui_fail "Tab in a box ended the command"
-echo "ok   the command is still open"
+  echo "--- Tab steps from box to box, then on to the panel (mitcad#5623)"
+  ui_mark
+  ui_step "Distance 1's value"               ui_click_logged "Value box Hole at_offset1"
+  ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens"
+  ui_mark
+  ui_step "Tab"                              ui_key Tab
+  ui_expect_new "Value box Hole at_offset1 closed: 15" "Tab keeps Distance 1"
+  ui_expect_new "Value box Hole Tab: at_offset1 -> at_offset2 (its box in the view)" "Tab goes on to Distance 2's box"
+  ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens"
+  ui_mark
+  ui_step "Shift+Tab"                        ui_key shift+Tab
+  ui_expect_new "Value box Hole Shift+Tab: at_offset2 -> at_offset1 (its box in the view)" \
+    "Shift+Tab goes back to Distance 1's box"
+  ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens again"
+  ui_mark
+  ui_step "Tab again"                        ui_key Tab
+  ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens again"
+  ui_mark
+  ui_step "Tab from Distance 2's box"        ui_key Tab
+  ui_expect_new "Value box Hole Tab: at_offset2 -> diameter (its panel field)" \
+    "Tab goes on to Diameter, which has no box in the view, in the panel's order"
+  ui_expect_new "Panel Hole Tab from the 3D View: diameter" "Diameter's field has the keyboard"
+  grep -q "Command Hole cancelled\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
+    ui_fail "Tab in a box ended the command"
+  echo "ok   the command is still open"
 
-ui_mark
-ui_step "Depth's value"                  ui_click_logged "Value box Hole depth"
-ui_expect_new "Value box Hole depth opened: 10" "a field over the view edits the depth"
-ui_step "type 12"                          xdotool type --delay 40 -- "12"
-ui_sync
-ui_step "Enter keeps it"                   ui_key Return
-ui_expect_new "Value box Hole depth closed" "the box closed"
-ui_expect_new "Hole Depth: 12 mm = 12 mm" "Depth is 12"
-ui_expect_new "Preview Hole: ok" "the preview followed" 30
-grep -q "^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail "Enter in the box ended the command"
+  ui_mark
+  ui_step "Depth's value"                  ui_click_logged "Value box Hole depth"
+  ui_expect_new "Value box Hole depth opened: 10" "a field over the view edits the depth"
+  ui_step "type 12"                          xdotool type --delay 40 -- "12"
+  ui_sync
+  ui_step "Enter keeps it"                   ui_key Return
+  ui_expect_new "Value box Hole depth closed" "the box closed"
+  ui_expect_new "Hole Depth: 12 mm = 12 mm" "Depth is 12"
+  ui_expect_new "Preview Hole: ok" "the preview followed" 30
+  grep -q "^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail "Enter in the box ended the command"
 
-ui_mark
-ui_step "Depth's value again"              ui_click_logged "Value box Hole depth"
-ui_expect_new "Value box Hole depth opened: 12" "the box opens with 12"
-ui_step "type 12 +"                        xdotool type --delay 40 -- "12 +"
-ui_sync
-ui_expect_new "Value box Hole depth invalid" "the box shows the error"
-ui_mark
-ui_step "Enter"                            ui_key Return
-ui_expect_new "Value box Hole depth refused: 12 +" "Enter refused"
-ui_sync
-grep -q "Value box Hole depth closed\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
-  ui_fail "Enter closed the box or ended the command with 12 +"
-echo "ok   the box stays open"
-ui_mark
-ui_step "Esc puts 12 back"                 ui_key Escape
-ui_expect_new "Value box Hole depth closed" "the box closed"
-ui_expect_new "Hole Depth: 12" "Depth is 12 again"
+  ui_mark
+  ui_step "Depth's value again"              ui_click_logged "Value box Hole depth"
+  ui_expect_new "Value box Hole depth opened: 12" "the box opens with 12"
+  ui_step "type 12 +"                        xdotool type --delay 40 -- "12 +"
+  ui_sync
+  ui_expect_new "Value box Hole depth invalid" "the box shows the error"
+  ui_mark
+  ui_step "Enter"                            ui_key Return
+  ui_expect_new "Value box Hole depth refused: 12 +" "Enter refused"
+  ui_sync
+  grep -q "Value box Hole depth closed\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
+    ui_fail "Enter closed the box or ended the command with 12 +"
+  echo "ok   the box stays open"
+  ui_mark
+  ui_step "Esc puts 12 back"                 ui_key Escape
+  ui_expect_new "Value box Hole depth closed" "the box closed"
+  ui_expect_new "Hole Depth: 12" "Depth is 12 again"
 
-ui_mark
-ui_step "Depth's value once more"          ui_click_logged "Value box Hole depth"
-ui_expect_new "Value box Hole depth opened: 12" "the box opens with 12"
-ui_step "type 10"                          xdotool type --delay 40 -- "10"
-ui_sync
-ui_step "Enter keeps it"                   ui_key Return
-ui_expect_new "Value box Hole depth closed" "the box closed"
-ui_expect_new "Hole Depth: 10 mm = 10 mm" "Depth is 10"
-ui_expect_new "Preview Hole: ok" "previewed" 30
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_log "Added 1 hole(s) (simple), diameter 10" "hole added"
-# The hole of ui-create-test.sh (hole_simple_distance): 864.0506 mm3.
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
-  "$(awk 'BEGIN { printf "%.6f", 47135.94936549554 }')" "one hole, 10 deep"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
+  ui_mark
+  ui_step "Depth's value once more"          ui_click_logged "Value box Hole depth"
+  ui_expect_new "Value box Hole depth opened: 12" "the box opens with 12"
+  ui_step "type 10"                          xdotool type --delay 40 -- "10"
+  ui_sync
+  ui_step "Enter keeps it"                   ui_key Return
+  ui_expect_new "Value box Hole depth closed" "the box closed"
+  ui_expect_new "Hole Depth: 10 mm = 10 mm" "Depth is 10"
+  ui_expect_new "Preview Hole: ok" "previewed" 30
+  ui_step "OK (Enter)"                       ui_key Return
+  ui_expect_log "Added 1 hole(s) (simple), diameter 10" "hole added"
+  # The hole of ui-create-test.sh (hole_simple_distance): 864.0506 mm3.
+  ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
+    "$(awk 'BEGIN { printf "%.6f", 47135.94936549554 }')" "one hole, 10 deep"
+  grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+  ui_stop_app
+fi
 
 if ui_layout_part docked; then
   hole_on_top "Docked" --chrome=docked
@@ -197,110 +199,113 @@ if ui_layout_part docked; then
   ui_stop_app
 fi
 
-echo "=== A reference picked in its row (mitcad#1285)"
-# The sketch line of a top edge (c1 along X at y 0, c2 at x 60, c3 at y 40,
-# c4 at x 0), the one across the face from it, and the face's center's
-# distance from it.
-side_of() { sed -n 's/.*F2:side(\(c[1-4]\)\[.*/\1/p' <<< "$1"; }
-token_of() {
-  case $1 in
-    c1) echo "c1[c4,c2]" ;;
-    c2) echo "c2[c1,c3]" ;;
-    c3) echo "c3[c2,c4]" ;;
-    *)  echo "c4[c3,c1]" ;;
-  esac
-}
-opposite_of() { case $1 in c1) token_of c3 ;; c2) token_of c4 ;; c3) token_of c1 ;; *) token_of c2 ;; esac; }
-center_from() { case $1 in c1 | c3) echo 20 ;; *) echo 30 ;; esac; }
-# The top edge of the side `cN[neighbours]` among the newest pick places;
-# empty when it cannot be clicked (behind the panel, say).
-top_edge() {
-  local start
-  start=$(grep -n "^Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-  tail -n +"${start:-1}" "$UI_LOG" | grep "^Pick edge F2\.b0/E{" | grep -F "F2:end(" | grep -F "F2:side($1)" |
-    sed -n 's/^Pick edge F2\.b0\/\(E{[^ ]*}\) at .*/\1/p' | tail -1
-}
-ui_start_app --demo --chrome=floating
-ui_step "fit (F6)"                         ui_key F6
-ui_mark
-ui_step "hole (H)"                         ui_key h
-ui_expect_new "Command Hole started" "hole started"
-ui_expect_new "Pick places:" "the picks are logged"
-ui_step "click the top face"               ui_click_pick "face F2.b0/F2:end($RECT)"
-ui_expect_new "Hole Place On: 1 face" "the face picked"
-ui_expect_new "Place Hole: face face F2:end(" "measured from two of its edges"
-refs=$(grep "^Place Hole: face face " "$UI_LOG" | tail -1 |
-  sed -n 's/^Place Hole: face face [^ ]* of F2\.b0, [0-9.-]* mm from edge \(E{[^ ]*}\) of F2\.b0, [0-9.-]* mm from edge \(E{[^ ]*}\) of F2\.b0 (point.*/\1 \2/p')
-read -r ref1 ref2 <<< "$refs"
-[ -n "$ref2" ] || ui_fail "no references logged"
-side1=$(side_of "$ref1")
-side2=$(side_of "$ref2")
-opposite=$(opposite_of "$side2")
-d1=$(center_from "$side1")
-d2=$(center_from "$side2")
-echo "     references $side1 and $side2: the face's center $d1 and $d2 from them"
-ui_step "distance 1: $d1"                  ui_type_in "Panel Hole input at_offset1" "$d1"
-ui_step "distance 2: $d2"                  ui_type_in "Panel Hole input at_offset2" "$d2"
-ui_step "diameter 10"                      ui_type_in "Panel Hole input diameter" "10"
-ui_expect_new "Preview Hole: ok" "the hole previewed at the face's center" 30
-ui_step "the Reference 2 row"              ui_click_logged "Panel Hole input at_edge2"
-other=$(top_edge "$opposite")
-[ -n "$other" ] || ui_fail "no pick place logged for the edge across from Reference 2"
-# For the second pick: the edge across from Reference 1, or else Reference
-# 2's first edge, whichever the view lets a click pick.
-across1=$(top_edge "$(opposite_of "$side1")")
-first2=$(top_edge "$(token_of "$side2")")
-ui_mark
-ui_step "click the edge across the face"   ui_click_pick "edge F2.b0/$other at"
-ui_expect_new "Hole Reference 2: 1 edge [edge $other of F2.b0]" "the edge across the face is Reference 2"
-ui_expect_new ", $d2 mm from edge $other of F2.b0 (point 30, 20, 20)" \
-  "the hole kept at the center, $d2 mm from the new edge"
-ui_expect_new "Hole Distance 1: $d1 mm = $d1 mm" "Distance 1 evaluated"
-ui_expect_new "Hole Distance 2: $d2 mm = $d2 mm" "Distance 2 evaluated"
-ui_expect_new "Preview Hole: ok" "previewed where it was" 30
-grep -q "^Panel Hole error: " <(tail -n +"$UI_MARK" "$UI_LOG") &&
-  ui_fail "a failure notice: $(grep "^Panel Hole error: " "$UI_LOG" | tail -1)"
-echo "ok   no failure notice"
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  echo "=== A reference picked in its row (mitcad#1285)"
+  # The sketch line of a top edge (c1 along X at y 0, c2 at x 60, c3 at y 40,
+  # c4 at x 0), the one across the face from it, and the face's center's
+  # distance from it.
+  side_of() { sed -n 's/.*F2:side(\(c[1-4]\)\[.*/\1/p' <<< "$1"; }
+  token_of() {
+    case $1 in
+      c1) echo "c1[c4,c2]" ;;
+      c2) echo "c2[c1,c3]" ;;
+      c3) echo "c3[c2,c4]" ;;
+      *)  echo "c4[c3,c1]" ;;
+    esac
+  }
+  opposite_of() { case $1 in c1) token_of c3 ;; c2) token_of c4 ;; c3) token_of c1 ;; *) token_of c2 ;; esac; }
+  center_from() { case $1 in c1 | c3) echo 20 ;; *) echo 30 ;; esac; }
+  # The top edge of the side `cN[neighbours]` among the newest pick places;
+  # empty when it cannot be clicked (behind the panel, say).
+  top_edge() {
+    local start
+    start=$(grep -n "^Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
+    tail -n +"${start:-1}" "$UI_LOG" | grep "^Pick edge F2\.b0/E{" | grep -F "F2:end(" | grep -F "F2:side($1)" |
+      sed -n 's/^Pick edge F2\.b0\/\(E{[^ ]*}\) at .*/\1/p' | tail -1
+  }
+  ui_start_app --demo --chrome=floating
+  ui_step "fit (F6)"                         ui_key F6
+  ui_mark
+  ui_step "hole (H)"                         ui_key h
+  ui_expect_new "Command Hole started" "hole started"
+  ui_expect_new "Pick places:" "the picks are logged"
+  ui_step "click the top face"               ui_click_pick "face F2.b0/F2:end($RECT)"
+  ui_expect_new "Hole Place On: 1 face" "the face picked"
+  ui_expect_new "Place Hole: face face F2:end(" "measured from two of its edges"
+  refs=$(grep "^Place Hole: face face " "$UI_LOG" | tail -1 |
+    sed -n 's/^Place Hole: face face [^ ]* of F2\.b0, [0-9.-]* mm from edge \(E{[^ ]*}\) of F2\.b0, [0-9.-]* mm from edge \(E{[^ ]*}\) of F2\.b0 (point.*/\1 \2/p')
+  read -r ref1 ref2 <<< "$refs"
+  [ -n "$ref2" ] || ui_fail "no references logged"
+  side1=$(side_of "$ref1")
+  side2=$(side_of "$ref2")
+  opposite=$(opposite_of "$side2")
+  d1=$(center_from "$side1")
+  d2=$(center_from "$side2")
+  echo "     references $side1 and $side2: the face's center $d1 and $d2 from them"
+  ui_step "distance 1: $d1"                  ui_type_in "Panel Hole input at_offset1" "$d1"
+  ui_step "distance 2: $d2"                  ui_type_in "Panel Hole input at_offset2" "$d2"
+  ui_step "diameter 10"                      ui_type_in "Panel Hole input diameter" "10"
+  ui_expect_new "Preview Hole: ok" "the hole previewed at the face's center" 30
+  ui_step "the Reference 2 row"              ui_click_logged "Panel Hole input at_edge2"
+  other=$(top_edge "$opposite")
+  [ -n "$other" ] || ui_fail "no pick place logged for the edge across from Reference 2"
+  # For the second pick: the edge across from Reference 1, or else Reference
+  # 2's first edge, whichever the view lets a click pick.
+  across1=$(top_edge "$(opposite_of "$side1")")
+  first2=$(top_edge "$(token_of "$side2")")
+  ui_mark
+  ui_step "click the edge across the face"   ui_click_pick "edge F2.b0/$other at"
+  ui_expect_new "Hole Reference 2: 1 edge [edge $other of F2.b0]" "the edge across the face is Reference 2"
+  ui_expect_new ", $d2 mm from edge $other of F2.b0 (point 30, 20, 20)" \
+    "the hole kept at the center, $d2 mm from the new edge"
+  ui_expect_new "Hole Distance 1: $d1 mm = $d1 mm" "Distance 1 evaluated"
+  ui_expect_new "Hole Distance 2: $d2 mm = $d2 mm" "Distance 2 evaluated"
+  ui_expect_new "Preview Hole: ok" "previewed where it was" 30
+  grep -q "^Panel Hole error: " <(tail -n +"$UI_MARK" "$UI_LOG") &&
+    ui_fail "a failure notice: $(grep "^Panel Hole error: " "$UI_LOG" | tail -1)"
+  echo "ok   no failure notice"
 
-# Off the center: 12 mm from a row's reference, then the edge across from
-# it picked through that row measures the rest of the face's width.
-if [ -n "$across1" ]; then
-  row=1 now=$side1 edge=$across1
-elif [ -n "$first2" ]; then
-  row=2 now=$(side_of "F2:side($opposite)") edge=$first2
-else
-  ui_fail "neither the edge across from Reference 1 nor Reference 2's first edge can be picked"
+  # Off the center: 12 mm from a row's reference, then the edge across from
+  # it picked through that row measures the rest of the face's width.
+  if [ -n "$across1" ]; then
+    row=1 now=$side1 edge=$across1
+  elif [ -n "$first2" ]; then
+    row=2 now=$(side_of "F2:side($opposite)") edge=$first2
+  else
+    ui_fail "neither the edge across from Reference 1 nor Reference 2's first edge can be picked"
+  fi
+  case $now in
+    c1) width=40 at="30, 12, 20" ;;
+    c3) width=40 at="30, 28, 20" ;;
+    c2) width=60 at="48, 20, 20" ;;
+    *)  width=60 at="12, 20, 20" ;;
+  esac
+  rest=$((width - 12))
+  ui_mark
+  ui_step "distance $row: 12"                ui_type_in "Panel Hole input at_offset$row" "12"
+  ui_expect_new "Preview Hole: ok" "previewed 12 mm from Reference $row" 30
+  ui_step "the Reference $row row"           ui_click_logged "Panel Hole input at_edge$row"
+  ui_mark
+  ui_step "click the edge across from it"    ui_click_pick "edge F2.b0/$edge at"
+  ui_expect_new "Hole Reference $row: 1 edge [edge $edge of F2.b0]" "the edge across the face is Reference $row"
+  ui_expect_new "$rest mm from edge $edge of F2.b0" "$rest mm from the new edge"
+  grep "^Place Hole: " "$UI_LOG" | tail -1 | grep -qF "(point $at)" ||
+    ui_fail "the hole moved: $(grep "^Place Hole: " "$UI_LOG" | tail -1)"
+  echo "ok   the hole kept at $at"
+  ui_expect_new "Hole Distance $row: $rest mm = $rest mm" "Distance $row evaluated"
+  ui_expect_new "Preview Hole: ok" "previewed where it was" 30
+  grep -q "^Panel Hole error: " <(tail -n +"$UI_MARK" "$UI_LOG") &&
+    ui_fail "a failure notice: $(grep "^Panel Hole error: " "$UI_LOG" | tail -1)"
+  echo "ok   no failure notice"
+  ui_mark
+  ui_step "OK (Enter)"                       ui_key Return
+  ui_expect_new "Added 1 hole(s) (simple), diameter 10" "the hole added" 30
+  ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
+    "$(awk 'BEGIN { printf "%.6f", 47135.94936549554 }')" "one hole, 10 deep"
+  grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+  ui_stop_app
 fi
-case $now in
-  c1) width=40 at="30, 12, 20" ;;
-  c3) width=40 at="30, 28, 20" ;;
-  c2) width=60 at="48, 20, 20" ;;
-  *)  width=60 at="12, 20, 20" ;;
-esac
-rest=$((width - 12))
-ui_mark
-ui_step "distance $row: 12"                ui_type_in "Panel Hole input at_offset$row" "12"
-ui_expect_new "Preview Hole: ok" "previewed 12 mm from Reference $row" 30
-ui_step "the Reference $row row"           ui_click_logged "Panel Hole input at_edge$row"
-ui_mark
-ui_step "click the edge across from it"    ui_click_pick "edge F2.b0/$edge at"
-ui_expect_new "Hole Reference $row: 1 edge [edge $edge of F2.b0]" "the edge across the face is Reference $row"
-ui_expect_new "$rest mm from edge $edge of F2.b0" "$rest mm from the new edge"
-grep "^Place Hole: " "$UI_LOG" | tail -1 | grep -qF "(point $at)" ||
-  ui_fail "the hole moved: $(grep "^Place Hole: " "$UI_LOG" | tail -1)"
-echo "ok   the hole kept at $at"
-ui_expect_new "Hole Distance $row: $rest mm = $rest mm" "Distance $row evaluated"
-ui_expect_new "Preview Hole: ok" "previewed where it was" 30
-grep -q "^Panel Hole error: " <(tail -n +"$UI_MARK" "$UI_LOG") &&
-  ui_fail "a failure notice: $(grep "^Panel Hole error: " "$UI_LOG" | tail -1)"
-echo "ok   no failure notice"
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added 1 hole(s) (simple), diameter 10" "the hole added" 30
-ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
-  "$(awk 'BEGIN { printf "%.6f", 47135.94936549554 }')" "one hole, 10 deep"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
 
 echo "=== Print Shape with and without a print bed face (mitcad#1744)"
 # The block with a 6 mm hole lying in it, along +Y from its side at y 0;

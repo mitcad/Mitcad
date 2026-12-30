@@ -1,0 +1,433 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: one arc of a boss's foot, ended over the curved ridge
+that both arcs of the foot end at (mitcad#7102, after 7037).
+
+The case: a boss standing on the rim between a flat top and a cone falling
+away from it by a few degrees, one of the two arcs of its foot rounded. 7037
+ends the blend over a straight ridge, in the plane through the ridge and the
+wall's straight line at the vertex; the rim lies in no such plane, so the
+corner went on to cut the blend with the surface beyond the ridge, which
+closes no end there: no result at 3 and 6 degrees, at 16 a valid body whose
+rounding ran out before the rim.
+
+- ChFi3d_CapOnRidge: over a curved ridge the blend ends in the surface that
+  the wall's line at the vertex sweeps along the ridge: a cylinder where the
+  ridge is a circle about that direction, else an extrusion of the ridge's
+  curve. The cut is the blend's section with that surface's part about the
+  end, the side on the face beyond the ridge the ridge's own curve, the side
+  on the wall its line from the contact to the vertex, as before. A flat
+  wall's line is the slopes' normals' in the wall. A straight ridge is
+  capped as before.
+- At any ridge: the end over it also where the foot crosses it at a shallow
+  angle (down to 3 degrees, 7037 asked for 30), and where the contact on the
+  wall is a full circle and the cap crosses it a turn away in its parameter.
+  Such a rounding ran out before the ridge, or was not built.
+- ChFi3d_CurveOnCap (new): the p-curve of such a side, in the periods of its
+  surface round the vertex.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7102.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index c4ca3f6a..2ad914b1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -85,6 +85,7 @@
+ #include <Geom_Curve.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_Surface.hxx>
++#include <Geom_SurfaceOfLinearExtrusion.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <GeomAbs_Shape.hxx>
+ #include <Geom2dAPI_InterCurveCurve.hxx>
+@@ -13735,7 +13736,9 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStruct
+ //           end there. The blend ends over the ridge, in the plane through
+ //           Ep's line and the wall's straight line at the vertex (or, the
+ //           wall having no such line of its own, between the two slopes'
+-//           normals). That plane closes it as in ChFi3d_CapAtEndSection: a
++//           normals); over a curved ridge (the rim between a flat top and a
++//           cone, mitcad#7102) in the surface that line sweeps along Ep.
++//           That surface closes it as in ChFi3d_CapAtEndSection: a
+ //           corner stripe from the cut to the vertex V, from the contact's
+ //           point A to V on the wall and from B to V along Ep on Fv. A seam
+ //           of the wall starting at V with that line starts at A from there
+@@ -13749,6 +13752,42 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStruct
+ //! would; at a slighter one the blend would run out before the ridge.
+ static const double ChFi3d_SlightRidge = std::atan(1. / 1.5);
+ 
++//! The p-curve on S of C, a curve on it, in the periods of S round theUV at
++//! C's start; theDev becomes at least their largest distance.
++static occ::handle<Geom2d_Curve> ChFi3d_CurveOnCap(const occ::handle<Geom_Curve>&   C,
++                                                   const occ::handle<Geom_Surface>& S,
++                                                   const gp_Pnt2d&                  theUV,
++                                                   double&                          theDev)
++{
++  const double              f = C->FirstParameter(), l = C->LastParameter();
++  occ::handle<Geom2d_Curve> aPc = GeomProjLib::Curve2d(C, f, l, S);
++  if (aPc.IsNull())
++  {
++    return aPc;
++  }
++  const gp_Pnt2d p  = aPc->Value(f);
++  double         du = 0., dv = 0.;
++  if (S->IsUPeriodic())
++  {
++    du = ElCLib::InPeriod(p.X(), theUV.X() - 0.5 * S->UPeriod(), theUV.X() + 0.5 * S->UPeriod()) - p.X();
++  }
++  if (S->IsVPeriodic())
++  {
++    dv = ElCLib::InPeriod(p.Y(), theUV.Y() - 0.5 * S->VPeriod(), theUV.Y() + 0.5 * S->VPeriod()) - p.Y();
++  }
++  if (du != 0. || dv != 0.)
++  {
++    aPc->Translate(gp_Vec2d(du, dv));
++  }
++  for (int q = 0; q <= 20; q++)
++  {
++    const double   t = f + (l - f) * q / 20.;
++    const gp_Pnt2d a = aPc->Value(t);
++    theDev           = std::max(theDev, S->Value(a.X(), a.Y()).Distance(C->Value(t)));
++  }
++  return aPc;
++}
++
+ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&         DStr,
+                                                     const occ::handle<ChFiDS_Stripe>&   stripe,
+                                                     const occ::handle<ChFiDS_SurfData>& Fd,
+@@ -13799,10 +13838,13 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+   }
+   TopoDS_Vertex aV1, aV2;
+   TopExp::Vertices(Ep, aV1, aV2);
+-  if (Vtx.IsSame(aV1) == Vtx.IsSame(aV2) || BRepAdaptor_Curve(Ep).GetType() != GeomAbs_Line)
++  double                        fEp = 0., lEp = 0.;
++  const occ::handle<Geom_Curve> CEp = BRep_Tool::Curve(Ep, fEp, lEp);
++  if (Vtx.IsSame(aV1) == Vtx.IsSame(aV2) || CEp.IsNull())
+   {
+     return aNone;
+   }
++  const bool isStraight = BRepAdaptor_Curve(Ep).GetType() == GeomAbs_Line;
+   if (ChFi3d::DefineConnectType(Ep, Fad, Fv, 1.e-4, false) != ChFiDS_Convex
+       || ChFi3d::DefineConnectType(Es, Fad, Fop, 1.e-4, false) != ChFiDS_Concave
+       || ChFi3d::DefineConnectType(Eq, Fv, Fop, 1.e-4, false) != ChFiDS_Concave)
+@@ -13812,16 +13854,27 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+   const double tolP = 10. * tolapp3d;
+   const gp_Pnt PV   = BRep_Tool::Pnt(Vtx);
+   const gp_Pnt PB   = CPad.Point();
+-  const gp_Dir aRidge(BRepAdaptor_Curve(Ep).Line().Direction());
++  // The ridge's part from V to B, and its direction at V.
++  const double wV = BRep_Tool::Parameter(Vtx, Ep), wB = CPad.ParameterOnArc();
++  gp_Pnt       aPV;
++  gp_Vec       aTV;
++  CEp->D1(wV, aPV, aTV);
++  if (aTV.Magnitude() <= gp::Resolution() || std::abs(wB - wV) <= Precision::PConfusion()
++      || aPV.Distance(PV) > std::max(tolP, BRep_Tool::Tolerance(Vtx)) || CEp->Value(wB).Distance(PB) > tolP)
++  {
++    return aNone;
++  }
++  const gp_Dir aRidge(aTV);
+   gp_Dir       nA, nB;
+   if (!ChFi3d_OutwardNormalAt(Fad, PV, tolP, nA) || !ChFi3d_OutwardNormalAt(Fv, PV, tolP, nB)
+-      || nA.Angle(nB) > ChFi3d_SlightRidge || gp_Lin(PV, aRidge).Distance(PB) > tolP || PB.Distance(PV) <= tolP)
++      || nA.Angle(nB) > ChFi3d_SlightRidge || PB.Distance(PV) <= tolP)
+   {
+     return aNone;
+   }
+ 
+-  // The cap's plane.
++  // The cap's plane at the vertex: the whole cap at a straight ridge.
+   gp_Vec                    aUp = gp_Vec(nA) + gp_Vec(nB);
++  bool                      isRuled = true; // the wall's own line at the vertex
+   const BRepAdaptor_Surface aWall(Fop, false);
+   switch (aWall.GetType())
+   {
+@@ -13835,6 +13888,7 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+       aUp = gp_Vec(aWall.Direction());
+       break;
+     default:
++      isRuled = false;
+       break;
+   }
+   gp_Vec anAway; // the stripe's direction from the vertex
+@@ -13849,25 +13903,112 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+       anAway.Reverse();
+     }
+   }
++  if (!isStraight && aWall.GetType() == GeomAbs_Plane)
++  {
++    // (A flat wall's own line there: the slopes' normals' in the wall.)
++    const gp_Vec aNw(aWall.Plane().Axis().Direction());
++    aUp     = aUp - aNw * aUp.Dot(aNw);
++    isRuled = true;
++  }
+   if (aUp.Magnitude() <= tolP || anAway.Magnitude() <= gp::Resolution())
+   {
+     return aNone;
+   }
+   gp_Vec aN = gp_Vec(aRidge).Crossed(aUp.Normalized());
+-  // (The ridge across the foot and the wall upright on it, both within 60
+-  // degrees: a flatter plane is no end of the rounding.)
++  // (The wall upright on the ridge within 60 degrees: a flatter plane is no
++  // end of the rounding.)
+   if (aN.Magnitude() < 0.5)
+   {
+     return aNone;
+   }
+   aN.Normalize();
++  // (The foot may cross the ridge at a shallow angle, but does not touch it.)
+   const double aSide = aN.Dot(anAway.Normalized());
+-  if (std::abs(aSide) < 0.5)
++  if (std::abs(aSide) < 0.05)
+   {
+     return aNone;
+   }
+   // (Out of the solid: away from the blend, which adds material.)
+   const gp_Dir Nout(aSide > 0. ? aN.Reversed() : aN);
++  // The surface that sweeps the wall's line at the vertex along a curved
++  // ridge, a cylinder where that is one.
++  const occ::handle<Geom_Plane> aPlaneV = new Geom_Plane(PV, Nout);
++  occ::handle<Geom_Surface>     aSwept;
++  if (!isStraight)
++  {
++    const gp_Dir            aDir(aUp);
++    const BRepAdaptor_Curve aEp(Ep);
++    if (aEp.GetType() == GeomAbs_Circle && aEp.Circle().Axis().Direction().IsParallel(aDir, Precision::Angular()))
++    {
++      // (Its seam away from the vertex.)
++      const gp_Circ aC = aEp.Circle();
++      const gp_Vec  aR(PV, aC.Location());
++      aSwept = new Geom_CylindricalSurface(gp_Ax3(aC.Location(), aDir, gp_Dir(aR)), aC.Radius());
++    }
++    else
++    {
++      aSwept = new Geom_SurfaceOfLinearExtrusion(CEp, aDir);
++    }
++    // (Its normal to the outside.)
++    GeomAPI_ProjectPointOnSurf aPr(PV, aSwept);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > tolP)
++    {
++      return aNone;
++    }
++    double u = 0., v = 0.;
++    gp_Pnt p;
++    gp_Vec du, dv;
++    aPr.LowerDistanceParameters(u, v);
++    aSwept->D1(u, v, p, du, dv);
++    if (du.Crossed(dv).Dot(gp_Vec(Nout)) < 0.)
++    {
++      aSwept->VReverse();
++    }
++  }
++  const auto onSwept = [&](const gp_Pnt& P) {
++    double                     u = 0., v = 0.;
++    GeomAPI_ProjectPointOnSurf aPr(P, aSwept);
++    if (aPr.NbPoints() > 0)
++    {
++      aPr.LowerDistanceParameters(u, v);
++    }
++    return gp_Pnt2d(u, v);
++  };
++  // Its part about the blend's end, to intersect with: the whole one has no
++  // bounds along the line, and an intersection with it may be missed. (A
++  // lies within twice B's distance from the vertex.) Null: none.
++  const auto aboutEnd = [&]() {
++    occ::handle<Geom_Surface> aPart;
++    const gp_Pnt2d            uvV = onSwept(PV);
++    double                    uB  = onSwept(PB).X();
++    double                    u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++    aSwept->Bounds(u1, u2, v1, v2);
++    if (aSwept->IsUPeriodic())
++    {
++      uB = ElCLib::InPeriod(uB, uvV.X() - 0.5 * aSwept->UPeriod(), uvV.X() + 0.5 * aSwept->UPeriod());
++    }
++    const double aMore = std::abs(uB - uvV.X());
++    double       aMin = std::min(uvV.X(), uB) - aMore, aMax = std::max(uvV.X(), uB) + aMore;
++    if (!aSwept->IsUPeriodic())
++    {
++      aMin = std::max(aMin, u1);
++      aMax = std::min(aMax, u2);
++    }
++    else if (aMax - aMin > 0.9 * aSwept->UPeriod())
++    {
++      return aPart;
++    }
++    if (aMax - aMin > Precision::PConfusion())
++    {
++      const double aSize = 4. * PB.Distance(PV);
++      aPart = new Geom_RectangularTrimmedSurface(aSwept, aMin, aMax, uvV.Y() - aSize, uvV.Y() + aSize);
++    }
++    return aPart;
++  };
++  if (!isStraight && aboutEnd().IsNull())
++  {
++    return aNone;
++  }
+ 
+   // B on the ridge, where the contact on Fad ends; A where the one on the
+   // wall meets the plane, nearest the vertex.
+@@ -13884,7 +14025,8 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+   double                           tA  = 0.;
+   gp_Pnt                           PA;
+   {
+-    GeomAPI_IntCS aX(Cop, new Geom_Plane(PV, Nout));
++    // (The wall's own line lies in the plane, at a curved ridge too.)
++    GeomAPI_IntCS aX(Cop, isStraight || isRuled ? occ::handle<Geom_Surface>(aPlaneV) : aboutEnd());
+     double        aBest = RealLast();
+     for (int i = 1; aX.IsDone() && i <= aX.NbPoints(); i++)
+     {
+@@ -13896,8 +14038,13 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+         aX.Parameters(i, u, v, tA);
+       }
+     }
+-    // (The contact ending in the plane itself: on the wall's seam there.)
+     const double tE = FiOp.Parameter(isfirst);
++    // (On a circle, in the turn beside B: tE may lie far on, at the wall's seam.)
++    if (aBest != RealLast() && Cop->IsPeriodic())
++    {
++      tA = ElCLib::InPeriod(tA, tB - 0.5 * Cop->Period(), tB + 0.5 * Cop->Period());
++    }
++    // (The contact ending in the plane itself: on the wall's seam there.)
+     const gp_Pnt PE = Cop->Value(tE);
+     if (std::abs(gp_Vec(PV, PE).Dot(gp_Vec(Nout))) <= tolapp3d && PE.Distance(PV) < aBest + tolP)
+     {
+@@ -13944,17 +14091,45 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+     }
+     blendOut = du.Crossed(dv).Dot(gp_Vec(nF)) > 0.;
+   }
+-  const occ::handle<Geom_Surface> Scap = new Geom_Plane(gp_Ax3(PV, blendOut ? Nout : Nout.Reversed(), aRidge));
++  occ::handle<Geom_Surface> Scap = aSwept;
++  if (isStraight)
++  {
++    Scap = new Geom_Plane(gp_Ax3(PV, blendOut ? Nout : Nout.Reversed(), aRidge));
++  }
++  else if (!blendOut)
++  {
++    Scap->VReverse();
++  }
++  const auto onCap = [&](const gp_Pnt& P) {
++    if (!isStraight)
++    {
++      return onSwept(P);
++    }
++    double u = 0., v = 0.;
++    ElSLib::Parameters(occ::down_cast<Geom_Plane>(Scap)->Pln(), P, u, v);
++    return gp_Pnt2d(u, v);
++  };
++  // (Round the vertex in the periods of the cap.)
++  const gp_Pnt2d                  uvCapV  = onCap(PV);
++  const occ::handle<Geom_Surface> aCutter = isStraight ? Scap : aboutEnd();
+ 
+   // The cut, from side 1's contact to side 2's.
+   occ::handle<Geom2d_Curve>     PcS, PcCap;
+   double                        aDevCut = 0.;
+   const occ::handle<Geom_Curve> Ccut =
+-    ChFi3d_CutByPlaneAtEnd(S, Scap, PS[0], PS[1], uvS[0], tolP, PcS, PcCap, aDevCut);
++    ChFi3d_CutByPlaneAtEnd(S, aCutter, PS[0], PS[1], uvS[0], tolP, PcS, PcCap, aDevCut);
+   if (Ccut.IsNull())
+   {
+     return aNone;
+   }
++  if (!isStraight)
++  {
++    PcCap = ChFi3d_CurveOnCap(Ccut, Scap, uvCapV, aDevCut);
++    if (PcCap.IsNull() || aDevCut > tolP)
++    {
++      return aNone;
++    }
++  }
+ 
+   // The cap's sides, in the stripe's direction (from V at its first end, to
+   // V at its last).
+@@ -13971,31 +14146,44 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+     {
+       return aNone;
+     }
+-    const double             wB = CPad.ParameterOnArc(), wV = BRep_Tool::Parameter(Vtx, Ep);
+     const gp_Pnt2d           uvB = pc->Value(wB), uvV = pc->Value(wV);
+     const gp_Pnt&            P0 = isfirst ? PV : PB;
+     const gp_Pnt&            P1 = isfirst ? PB : PV;
+     const double             L  = P0.Distance(P1);
+     const int                k  = IFadArc - 1;
+     const occ::handle<Geom_Surface> SF = BRep_Tool::Surface(FvF);
+-    // (Straight on Fv's surface too.)
+-    for (int q = 1; q <= 7; q++)
++    if (isStraight)
+     {
+-      const gp_Pnt2d uv(uvB.XY() + (uvV.XY() - uvB.XY()) * (q / 8.));
+-      aDev[k] = std::max(aDev[k], SF->Value(uv.X(), uv.Y()).Distance(gp_Pnt(PB.XYZ() + (PV.XYZ() - PB.XYZ()) * (q / 8.))));
++      // (Straight on Fv's surface too.)
++      for (int q = 1; q <= 7; q++)
++      {
++        const gp_Pnt2d uv(uvB.XY() + (uvV.XY() - uvB.XY()) * (q / 8.));
++        const gp_Pnt   aOn(PB.XYZ() + (PV.XYZ() - PB.XYZ()) * (q / 8.));
++        aDev[k] = std::max(aDev[k], SF->Value(uv.X(), uv.Y()).Distance(aOn));
++      }
++      Cs[k]  = new Geom_TrimmedCurve(new Geom_Line(P0, gp_Dir(gp_Vec(P0, P1))), 0., L);
++      PcC[k] = ChFi3d_Segment2d(onCap(P0), onCap(P1), L);
++      PcF[k] = ChFi3d_Segment2d(isfirst ? uvV : uvB, isfirst ? uvB : uvV, L);
++    }
++    else
++    {
++      // The ridge itself, from P0 to P1.
++      Cs[k] = new Geom_TrimmedCurve(CEp, std::min(wB, wV), std::max(wB, wV));
++      if (isfirst == (wV > wB))
++      {
++        Cs[k]->Reverse();
++      }
++      PcC[k] = ChFi3d_CurveOnCap(Cs[k], Scap, uvCapV, aDev[k]);
++      PcF[k] = ChFi3d_CurveOnCap(Cs[k], SF, isfirst ? uvV : uvB, aDev[k]);
++      if (PcC[k].IsNull() || PcF[k].IsNull())
++      {
++        return aNone;
++      }
+     }
+     if (aDev[k] > tolP)
+     {
+       return aNone;
+     }
+-    const auto onCap = [&](const gp_Pnt& P) {
+-      double u = 0., v = 0.;
+-      ElSLib::Parameters(occ::down_cast<Geom_Plane>(Scap)->Pln(), P, u, v);
+-      return gp_Pnt2d(u, v);
+-    };
+-    Cs[k]  = new Geom_TrimmedCurve(new Geom_Line(P0, gp_Dir(gp_Vec(P0, P1))), 0., L);
+-    PcC[k] = ChFi3d_Segment2d(onCap(P0), onCap(P1), L);
+-    PcF[k] = ChFi3d_Segment2d(isfirst ? uvV : uvB, isfirst ? uvB : uvV, L);
+     const TopAbs_Orientation aOEp = ChFi3d_OrientationInFace(Ep, FvF);
+     Et[k] = isfirst == (wB > wV) ? aOEp : TopAbs::Reverse(aOEp);
+   }
+@@ -14011,13 +14199,19 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+     {
+       return aNone;
+     }
+-    Cs[k] = ChFi3d_CutByPlaneAtEnd(SW, Scap, PV, PA, pc->Value(BRep_Tool::Parameter(Vtx, Eq)), tolP, PcF[k], PcC[k], aDev[k]);
++    // (At a curved ridge the wall's own line at the vertex: in its plane.)
++    const occ::handle<Geom_Surface> aAcross = !isStraight && isRuled ? occ::handle<Geom_Surface>(aPlaneV) : aCutter;
++    Cs[k] = ChFi3d_CutByPlaneAtEnd(SW, aAcross, PV, PA, pc->Value(BRep_Tool::Parameter(Vtx, Eq)), tolP, PcF[k], PcC[k], aDev[k]);
+     if (!Cs[k].IsNull() && !isfirst)
+     {
+       const gp_Pnt2d uvA = PcF[k]->Value(Cs[k]->LastParameter());
+-      Cs[k]              = ChFi3d_CutByPlaneAtEnd(SW, Scap, PA, PV, uvA, tolP, PcF[k], PcC[k], aDev[k]);
++      Cs[k]              = ChFi3d_CutByPlaneAtEnd(SW, aAcross, PA, PV, uvA, tolP, PcF[k], PcC[k], aDev[k]);
++    }
++    if (!Cs[k].IsNull() && !isStraight)
++    {
++      PcC[k] = ChFi3d_CurveOnCap(Cs[k], Scap, uvCapV, aDev[k]);
+     }
+-    if (Cs[k].IsNull())
++    if (Cs[k].IsNull() || PcC[k].IsNull() || aDev[k] > tolP)
+     {
+       return aNone;
+     }
+@@ -17087,7 +17281,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     }
+   }
+   // (A foot's rounding ending over a slight ridge, closed there by a plane,
+-  // mitcad#7037.)
++  // mitcad#7037, or over a curved one by the surface that stands on it,
++  // mitcad#7102.)
+   if (onsame && !isEndAlongEdge && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0
+       && !thePrepareOnSame && Fconsumed.IsNull())
+   {

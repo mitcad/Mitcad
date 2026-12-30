@@ -92,6 +92,13 @@ struct Options {
     /// (mitcad#2930).
     #[serde(default)]
     no_history: bool,
+    /// Preserve parametric history (mitcad#7372): a part's features that
+    /// do not build stay with their definitions, those not translated as
+    /// placeholders, and no stored body takes their place. Without effect
+    /// with `no_history`, and on an assembly's parts, whose histories are
+    /// not read.
+    #[serde(default)]
+    preserve_history: bool,
 }
 
 /// How deep sub-assemblies are followed.
@@ -1147,6 +1154,7 @@ impl Document {
                 &built.bodies,
                 (&built.read, &built.walks),
                 &label,
+                options.preserve_history,
             )
         } else {
             (false, Value::Null)
@@ -1217,7 +1225,23 @@ impl Document {
             json!({"name": "each body's box holds its own geometry", "expected": checked, "found": holds_own, "pass": holds_own == checked}),
         ];
         let pass = checks.iter().all(|c| c["pass"] == true);
-        let notices = BodyOutcome::notices(built.outcomes.clone(), &warnings);
+        let mut notices =
+            mitcad_model::notice::to_json(&BodyOutcome::notices(built.outcomes.clone(), &warnings));
+        // The features' own rows and notices where the history was
+        // preserved: the stored bodies were compared with, not brought in
+        // (mitcad#7372).
+        let preserved = history["history_preserved"] == true;
+        if preserved {
+            notices = history["notices"].clone();
+            if let Some(list) = notices.as_array_mut() {
+                list.extend(
+                    warnings
+                        .iter()
+                        .map(|w| mitcad_model::Notice::warning(w.as_str()).to_json()),
+                );
+            }
+        }
+        let history_items = preserved.then(|| history["replay"]["items"].clone());
         let mut report = built.report;
         report["file"] = json!(name);
         report["format"] = json!("sldprt");
@@ -1267,7 +1291,11 @@ impl Document {
                 })
                 .collect::<Vec<_>>()
         );
-        report["notices"] = mitcad_model::notice::to_json(&notices);
+        if let Some(items) = history_items {
+            report["items"] = items;
+            report["history_preserved"] = json!(true);
+        }
+        report["notices"] = notices;
         report["seconds"] = json!(started.elapsed().as_secs_f64());
         // Where the part's time went, on the import's clock, to the
         // hundredth: its stored bodies built, its feature history (read,
@@ -1413,6 +1441,14 @@ impl Document {
             sub_mates.push(report);
         }
         mates["sub_assemblies"] = json!(sub_mates);
+        // Not silently without what was asked for (mitcad#7372).
+        if options.preserve_history {
+            import.warnings.push(
+                "the parametric history is not preserved: an assembly's parts come in as their \
+                 stored bodies, their design history is not read"
+                    .to_owned(),
+            );
+        }
         import.doc.0.merge_undo(depth, &label);
         let Import {
             files,

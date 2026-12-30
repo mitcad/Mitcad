@@ -11,9 +11,7 @@
 # profile is shown apart from its Major Diameter, saved unchanged and
 # edited; an imported thread's diameters, rotation, whole faces and flat
 # ends and a taper pipe thread's start diameters stay through other edits;
-# all of it is there when the design is opened again. The Windows twin is
-# tools/ui-windows-thread-profile-test.ps1, the macOS one
-# tools/ui-macos-thread-profile-test.sh.
+# all of it is there when the design is opened again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thread-profile-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-thread-profile.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-thread-profile.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50 MITCAD_TEST_INPUT=$here/ui-scripts/thread-profile.mitcad-ui
 ui_start_display

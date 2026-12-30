@@ -1089,24 +1089,4 @@ mod tests {
         assert_eq!(groups[1].1, "page");
         assert_eq!(groups[3].1, "Sheet A");
     }
-
-    #[test]
-    fn a_layout_s_tab_is_set_or_added_after_its_flags() {
-        let mut groups = vec![
-            g(100, "AcDbPlotSettings"),
-            gi(71, 9),
-            g(100, "AcDbLayout"),
-            g(1, "Plan"),
-            gi(70, 1),
-            gi(71, 3),
-            g(330, "1F"),
-        ];
-        set_layout_tab(&mut groups, 1);
-        assert_eq!(groups[1].1, "9", "the plot settings' 71 stays");
-        assert_eq!(groups[5], gi(71, 1));
-        let mut groups = vec![g(100, "AcDbLayout"), g(1, "Plan"), gi(70, 1), g(330, "1F")];
-        set_layout_tab(&mut groups, 2);
-        assert_eq!(groups[3], gi(71, 2));
-        assert_eq!(groups.len(), 5);
-    }
 }

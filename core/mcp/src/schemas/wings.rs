@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 
 /// The commands with a schema here, in the reference's order.
-pub(super) const COMMANDS: &[&str] = &["edit_wing_sections"];
+pub(super) const COMMANDS: &[&str] = &["edit_wing_sections", "nest_wing_production"];
 
 /// The schema of a command of this family, None for another.
 pub(super) fn spec(name: &str) -> Option<Value> {
@@ -28,6 +28,20 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "required": ["uid", "op"],
             "examples": [
                 {"cmd": "edit_wing_sections", "uid": "F1", "op": "add"}
+            ]
+        }),
+        "nest_wing_production" => json!({
+            "description": "Nests the flat parts of a Wing Structure on sheets, one nest for each material, thickness and grain, named by them; the grain runs along the sheet's width. Run again after an edit it nests the same nests again and deletes those of groups that are gone. Result: nests (each as nest_parts gives it, with name and marks) and removed (names).",
+            "properties": {
+                "uid": {"type": "string", "description": "The Wing Structure, by uid (F2)"},
+                "width": {"type": ["number", "string"], "description": "The sheets' width, along the grain, mm or an expression"},
+                "height": {"type": ["number", "string"], "description": "The sheets' height, mm or an expression"},
+                "spacing": {"type": ["number", "string"], "description": "Between parts; 6 mm when left out"},
+                "edge": {"type": ["number", "string"], "description": "Between a part and the sheet's edge; 10 mm when left out"}
+            },
+            "required": ["uid", "width", "height"],
+            "examples": [
+                {"cmd": "nest_wing_production", "uid": "F2", "width": 1000, "height": 300}
             ]
         }),
         _ => return None,

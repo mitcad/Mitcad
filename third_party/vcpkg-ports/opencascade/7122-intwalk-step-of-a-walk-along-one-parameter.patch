@@ -1,0 +1,91 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_IWalking::TestDeflection: a parameter that has not measurably moved
+does not set the next step (mitcad#7122).
+
+The case: a plane that crosses a spline face 0.00005 mm wide, one of the
+slivers left where two pipes' sections end side by side. The section of the
+end plane of one wrapped piece with its neighbour stayed open there, and the
+two were not joined. A round post with a strip 0.00015 mm wide on its side,
+cut across by a plane that leans by 1e-7, stayed whole.
+
+The cause: the walk of an implicit surface with a parametric one takes its
+next step from 1.5 times what each parameter has moved, over the direction's
+component, and uses the smaller. On such a face the walk goes along the thin
+parameter in steps of 5e-8, and the other one changes by less than its
+number's last digit: both points hold the same number, the step came out as
+exactly 0, and the line ended halfway across.
+
+Now a parameter that has moved by no more than 16 times the last digit of its
+range (Epsilon of the larger bound) is left out, and the other one sets the
+step, as it does already where a direction's component is below its
+tolerance. Where neither or both have moved, all stays as it was. The number
+16 only has to be above the rounding of the few operations between the two
+points.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index eeefc104..2a85a616 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -3050,6 +3050,15 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+     }
+   }
+ 
++  // mitcad#7122: The next step follows from how far each parameter has moved.
++  // One that has moved by no more than its numbers' last digits tells nothing
++  // of it: on a face 0.00005 mm wide, walked along u, v was the same number at
++  // both points, the step came out as 0 and the line ended halfway across.
++  const double aLeastU = 16. * Epsilon(std::max(std::abs(Um), std::abs(UM)));
++  const double aLeastV = 16. * Epsilon(std::max(std::abs(Vm), std::abs(VM)));
++  const bool   isStillU = std::abs(Du) <= aLeastU && std::abs(Dv) > aLeastV;
++  const bool   isStillV = std::abs(Dv) <= aLeastV && std::abs(Du) > aLeastU;
++
+   if (!Finished)
+   {
+     if (aStatus == IntWalk_PointConfondu)
+@@ -3060,11 +3069,11 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+       double d2dx = std::abs(previousd2d.X());
+       double d2dy = std::abs(previousd2d.Y());
+ 
+-      if (d2dx < tolerance(1))
++      if ((d2dx < tolerance(1) && !isStillV) || isStillU)
+       {
+         Step = StepV / d2dy;
+       }
+-      else if (d2dy < tolerance(2))
++      else if (d2dy < tolerance(2) || isStillV)
+       {
+         Step = StepU / d2dx;
+       }
+@@ -3105,11 +3114,11 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+         double StepU = std::min(std::abs(1.5 * Du), pas * (UM - Um)),
+                StepV = std::min(std::abs(1.5 * Dv), pas * (VM - Vm));
+ 
+-        if (d2dx < tolerance(1))
++        if ((d2dx < tolerance(1) && !isStillV) || isStillU)
+         {
+           Step = StepV / d2dy;
+         }
+-        else if (d2dy < tolerance(2))
++        else if (d2dy < tolerance(2) || isStillV)
+         {
+           Step = StepU / d2dx;
+         }
+@@ -3139,11 +3148,11 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+           double StepU = std::min(std::abs(1.5 * Du), pas * (UM - Um)),
+                  StepV = std::min(std::abs(1.5 * Dv), pas * (VM - Vm));
+ 
+-          if (d2dx < tolerance(1))
++          if ((d2dx < tolerance(1) && !isStillV) || isStillU)
+           {
+             Step = std::min(Step, StepV / d2dy);
+           }
+-          else if (d2dy < tolerance(2))
++          else if (d2dy < tolerance(2) || isStillV)
+           {
+             Step = std::min(Step, StepU / d2dx);
+           }

@@ -11,6 +11,10 @@
 // library/PlacingOptions.hpp, MainWindowComponentOptions.cpp): a change
 // there changes `library.config` and `parameters` and the preview follows,
 // the pick kept.
+// With Modeled Threads (mitcad#6716) the preview has the grooves that placing
+// cuts, made in the background, and the card says beside the choice when a
+// thread of the size stays cosmetic (mitcad#7715,
+// library/ModeledThreadsPreview.hpp).
 
 #include <functional>
 #include <memory>
@@ -26,6 +30,7 @@ namespace mitcad {
 
 class CommandRegistry;
 class DocumentHost;
+class ModeledThreadsPreview;
 
 // The part Place Part places: Insert from Library's choice.
 struct MountPart {
@@ -53,6 +58,12 @@ struct MountPart {
   // Modeled Threads (mitcad#6716): offered on the card for a component whose
   // design has a cosmetic thread to model in the size chosen, off at first.
   bool offersThreads = false;
+  // Its bodies with the threads modeled, for each size asked for
+  // (mitcad#7715); null: the preview shows them as thread data.
+  std::shared_ptr<ModeledThreadsPreview> modeled;
+  // What the card says beside the choice of the size shown, in the words of
+  // the model: the threads that stay cosmetic; empty for none.
+  QString threadsKept;
   // Called once a component without a mount frame is in at the origin: the
   // view fitted to it.
   std::function<void()> droppedIn;

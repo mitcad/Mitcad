@@ -1,0 +1,498 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: two faces are tangent only within the tolerance of their own edge
+(mitcad#7738, after 7605 and 7704; found on bodies made for the lab beside
+mitcad#7704).
+
+The case: a body with a crease whose edges have a wide tolerance, shelled 1
+inside. The wall was a valid solid and thinner than asked beside the crease: by
+the cosine of the angle there, 0.9903 for a sine of 0.14 and a tolerance of
+0.03, 0.9285 for 0.37 and 0.06. Sharp on every such crease, Rounded round a
+ring.
+
+The cause: BRepOffset_MakeOffset gives BRepOffset_Analyse one angle for all
+edges, 4 asin (2 t / w), t the widest tolerance in the body and w the offset:
+eight times t / w, 0.24 for 0.03 over 1. Faces whose normals in the middle of
+their edge are within it are Tangential, and the offsets of tangent faces are
+joined at their borders: the wall ended on the moved border of the one face, and
+not on the section of the two. Patch 7605 gave such an edge its kind in the arc
+join where it ends at a corner; a ring has none, and Sharp has no such rule.
+
+The mend, where the kind is found: the analysis is given the offset of the faces
+(SetDepth), and an edge has the limit of its own (SineOfTangency). The rule of
+the angle stays as an upper bound: no edge is tangent that was not.
+
+The limit: the borders of the two offsets are the sine of the angle times the
+offset apart, and they are one border to the modeller where that is within the
+tolerance of the edge they come from. So the faces are tangent up to a sine of
+t / w, t the edge's own tolerance, w the lesser offset of its two faces (a face
+that stays has none: the angle alone, as before). With exact edges the angle is
+8 confusions over w; that is kept as the least limit, so a body with exact edges
+is offset as before. Faces within a tenth of a radian of tangent all along their
+edge (ChFi3d::IsTangentFaces) stay tangent, as with exact edges.
+
+That sine is taken about the edge (SineAcross). Two approximated faces may lean
+along the edge too, and that moves a border along itself, not apart: on a rounding
+with an edge known to 0.0024, 2 deep, the whole sine is 0.0015 and that about the
+edge 0.0005, and the borders part by 0.001. By the whole sine the limit of 0.0012
+was passed, two such edges got a tube each, and split at turns of the
+approximation (patch 7605 leaves them whole now) the pieces' tubes did not close
+the wall.
+
+A second origin, met once a ring has its kind: the pave filler takes the section
+of the offsets for the border beside it where the border's vertices are wide
+(patch 7704), and SectionTakenForBorder took it back only as one open curve.
+Round a ring it is a closed one, and in two pieces where the seams of the faces
+lie apart: a circle is divided where it passes its parameter 0. The arc join got
+no edge there, and the solid was not valid. Now a closed curve gets one vertex,
+and pieces that join end to end, each beside every border as before, are taken
+together, with one vertex where two meet (within twice their tolerance). Pieces
+that do not join, or three at one end, are left to the filler, as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7738.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
+index 1d65a0ef..9a79f41c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
+@@ -18,6 +18,9 @@
+ #include <BOPTools_AlgoTools.hxx>
+ #include <BOPTools_AlgoTools3D.hxx>
+ #include <BRepAdaptor_Curve.hxx>
++#include <BRep_Tool.hxx>
++#include <Geom2d_Curve.hxx>
++#include <Geom_Surface.hxx>
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_Interval.hxx>
+ #include <BRepOffset_Tool.hxx>
+@@ -42,6 +45,10 @@
+ #include <NCollection_Map.hxx>
+ #include <ChFi3d.hxx>
+ #include <LocalAnalysis_SurfaceContinuity.hxx>
++#include <Precision.hxx>
++
++#include <algorithm>
++#include <cmath>
+ 
+ static void CorrectOrientationOfTangent(gp_Vec&              TangVec,
+                                         const TopoDS_Vertex& aVertex,
+@@ -63,6 +70,7 @@ static bool CheckMixedContinuity(const TopoDS_Edge& theEdge,
+ 
+ BRepOffset_Analyse::BRepOffset_Analyse()
+     : myOffset(0.0),
++      myDepth(0.0),
+       myDone(false)
+ {
+ }
+@@ -71,6 +79,7 @@ BRepOffset_Analyse::BRepOffset_Analyse()
+ 
+ BRepOffset_Analyse::BRepOffset_Analyse(const TopoDS_Shape& S, const double Angle)
+     : myOffset(0.0),
++      myDepth(0.0),
+       myDone(false)
+ {
+   Perform(S, Angle);
+@@ -285,6 +294,69 @@ static void BuildAncestors(
+ 
+ //=================================================================================================
+ 
++//! (mitcad#7738) The sine of the angle of two faces in the middle of their edge,
++//! about the edge: by that times the offset the borders of their offsets part.
++//! Their normals may lean along the edge too (of two approximated faces a sine of
++//! 0.0015 in all, 0.0005 about the edge), and that moves a border along itself.
++//! 1 where it is not defined.
++static double SineAcross(const TopoDS_Edge& theE, const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++{
++  double aFirst = 0., aLast = 0.;
++  gp_Vec aN[2];
++  BRep_Tool::Range(theE, aFirst, aLast);
++  const double aMid = 0.5 * (aFirst + aLast);
++  for (int k = 0; k < 2; ++k)
++  {
++    const TopoDS_Face&              aF   = k == 0 ? theF1 : theF2;
++    const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(theE, aF, aFirst, aLast);
++    if (aC2d.IsNull())
++    {
++      return 1.;
++    }
++    const gp_Pnt2d aUV = aC2d->Value(aMid);
++    gp_Pnt         aP;
++    gp_Vec         aDU, aDV;
++    BRep_Tool::Surface(aF)->D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++    aN[k] = aDU.Crossed(aDV);
++    if (aN[k].Magnitude() <= gp::Resolution())
++    {
++      return 1.;
++    }
++    aN[k].Normalize();
++  }
++  const gp_Vec aD = BRepAdaptor_Curve(theE).DN(aMid, 1);
++  return aD.Magnitude() <= gp::Resolution() ? 1. : std::abs(aN[0].Crossed(aN[1]).Dot(aD.Normalized()));
++}
++
++//=================================================================================================
++
++double BRepOffset_Analyse::SineOfTangency(const TopoDS_Edge& theE,
++                                          const TopoDS_Face& theF1,
++                                          const TopoDS_Face& theF2) const
++{
++  const double  aSineOfAngle = std::abs(std::sin(myAngle));
++  const double* pDepth1      = myDepths.Seek(theF1);
++  const double* pDepth2      = myDepths.Seek(theF2);
++  const double  aDepth       = std::min(std::abs(pDepth1 != nullptr ? *pDepth1 : myDepth),
++                                        std::abs(pDepth2 != nullptr ? *pDepth2 : myDepth));
++  const double  aTol         = std::max(BRep_Tool::Tolerance(theE), Precision::Confusion());
++  if (aDepth <= aTol)
++  {
++    return aSineOfAngle;
++  }
++  // The borders of the two offsets are the sine times the depth apart: one
++  // border to the modeller up to the edge's tolerance. With exact edges the
++  // angle is 4 asin (2 t / w), eight times that; it stays so.
++  const double aSineOfTolerance = std::max(aTol, 8. * Precision::Confusion()) / aDepth;
++  if (aSineOfTolerance >= aSineOfAngle || SineAcross(theE, theF1, theF2) <= aSineOfTolerance)
++  {
++    return aSineOfAngle;
++  }
++  return aSineOfTolerance;
++}
++
++//=================================================================================================
++
+ void BRepOffset_Analyse::Perform(const TopoDS_Shape&          S,
+                                  const double                 Angle,
+                                  const Message_ProgressRange& theRange)
+@@ -299,8 +371,7 @@ void BRepOffset_Analyse::Perform(const TopoDS_Shape&          S,
+   myReplacement.Clear();
+   myDescendants.Clear();
+ 
+-  myAngle       = Angle;
+-  double SinTol = std::abs(std::sin(Angle));
++  myAngle = Angle;
+ 
+   // Build ancestors.
+   BuildAncestors(S, myAncestors);
+@@ -331,7 +402,7 @@ void BRepOffset_Analyse::Perform(const TopoDS_Shape&          S,
+       {
+         const TopoDS_Face& F1 = TopoDS::Face(L.First());
+         const TopoDS_Face& F2 = TopoDS::Face(L.Last());
+-        EdgeAnalyse(E, F1, F2, SinTol, myMapEdgeType(E));
++        EdgeAnalyse(E, F1, F2, SineOfTangency(E, F1, F2), myMapEdgeType(E));
+ 
+         // For tangent faces add artificial perpendicular face
+         // to close the gap between them (if they have different offset values)
+@@ -883,6 +954,8 @@ void BRepOffset_Analyse::Clear()
+   myMapEdgeType.Clear();
+   myAncestors.Clear();
+   myFaceOffsetMap.Clear();
++  myDepth = 0.0;
++  myDepths.Clear();
+   myReplacement.Clear();
+   myDescendants.Clear();
+   myNewFaces.Clear();
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.hxx
+index df797215..14b2fd37 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.hxx
+@@ -128,6 +128,17 @@ public: //! @name Results
+     myFaceOffsetMap = theMap;
+   }
+ 
++  //! (mitcad#7738) Sets the offset of the faces, theOffset and for those in
++  //! theOffsets their own. With it an edge's faces are tangent only where their
++  //! offsets part by no more than the edge's own tolerance, whatever the angle
++  //! given to Perform (which grows with the widest tolerance of the body).
++  void SetDepth(const double                                                              theOffset,
++                const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theOffsets)
++  {
++    myDepth  = theOffset;
++    myDepths = theOffsets;
++  }
++
+   //! Returns the new faces constructed between tangent faces
+   //! having different offset values on the shape
+   const NCollection_List<TopoDS_Shape>& NewFaces() const { return myNewFaces; }
+@@ -154,6 +165,10 @@ public: //! @name Clearing the content
+   Standard_EXPORT void Clear();
+ 
+ private: //! @name Treatment of tangential cases
++  //! (mitcad#7738) The sine of the angle up to which the faces of theE are
++  //! tangent in the middle of it.
++  double SineOfTangency(const TopoDS_Edge& theE, const TopoDS_Face& theF1, const TopoDS_Face& theF2) const;
++
+   //! Treatment of the tangential cases.
+   //! @param theEdges List of edges connecting tangent faces
+   Standard_EXPORT void TreatTangentFaces(const NCollection_List<TopoDS_Shape>& theEdges,
+@@ -168,6 +183,9 @@ private: //! @name Fields
+   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>
+     myFaceOffsetMap; //!< Map to store offset values for the faces.
+                      //!  Should be set by the calling algorithm.
++  double myDepth; //!< Offset of the faces (SetDepth), 0 where it is not given
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>
++    myDepths; //!< Offsets of the faces that have their own (SetDepth)
+ 
+   // Results
+   bool myDone; //!< Status of the algorithm
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 2902c893..bb842529 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -4947,6 +4947,9 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     myAnalyse.SetOffsetValue(myOffset);
+     myAnalyse.SetFaceOffsetMap(myFaceOffset);
+   }
++  // (mitcad#7738) TolAngle is of the widest tolerance in the body: an edge whose
++  // offsets part by more than its own has a kind all the same.
++  myAnalyse.SetDepth(myOffset, myFaceOffset);
+   myAnalyse.Perform(myFaceComp, TolAngle, aPS.Next(aSteps(PIOperation_Analyse)));
+   if (myJoin == GeomAbs_Arc)
+   {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index bc9ef67f..426e31f3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -41,6 +41,8 @@
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_Interval.hxx>
+ #include <ChFi3d.hxx>
++#include <NCollection_Map.hxx>
++#include <NCollection_DynamicArray.hxx>
+ #include <NCollection_List.hxx>
+ #include <BRepTools.hxx>
+ #include <BSplCLib.hxx>
+@@ -8046,15 +8048,21 @@ static bool SectionBetweenTouches(const BOPDS_PDS&                     theDS,
+ //            of a piece itself, and beside every border: a section that lies on
+ //            one within its own tolerance is that border, and the filler is
+ //            right (the sections of the intersection join, whose offsets are
+-//            extended up to each other).
++//            extended up to each other). (mitcad#7738) Round a crease without a
++//            corner the section is closed, one vertex where its curve starts, or
++//            it comes in pieces (a circle is divided where it passes the
++//            parameter 0). Pieces that join end to end are one section.
+ //=======================================================================
+ static bool SectionTakenForBorder(const BOPDS_PDS&                     theDS,
+                                   const TopoDS_Face&                   theF1,
+                                   const TopoDS_Face&                   theF2,
+                                   const occ::handle<IntTools_Context>& theContext,
+-                                  TopoDS_Edge&                         theSection)
++                                  NCollection_List<TopoDS_Shape>&      theSection)
+ {
+-  const BOPDS_Curve* aFound = nullptr;
++  const auto aTolOf = [](const BOPDS_Curve& theCurve) {
++    return std::max(std::max(theCurve.Tolerance(), theCurve.TangentialTolerance()), Precision::Confusion());
++  };
++  NCollection_DynamicArray<const BOPDS_Curve*> aFound;
+   for (int iFF = 0; iFF < theDS->InterfFF().Length(); ++iFF)
+   {
+     const BOPDS_InterfFF& aFF = theDS->InterfFF()(iFF);
+@@ -8065,64 +8073,122 @@ static bool SectionTakenForBorder(const BOPDS_PDS&                     theDS,
+       {
+         return false;
+       }
+-      if (aFound == nullptr)
++      // (the one section traced twice is one section)
++      bool isTwice = false;
++      for (int i = 0; i < aFound.Length() && !isTwice; ++i)
+       {
+-        aFound = &aCurve;
+-        continue;
++        isTwice = IsSameSection(aFound(i)->Curve(), aCurve.Curve(), 10. * aTolOf(aCurve));
+       }
+-      // (the one section traced twice is one section)
+-      const double aTol =
+-        10. * std::max(std::max(aCurve.Tolerance(), aCurve.TangentialTolerance()), Precision::Confusion());
+-      if (!IsSameSection(aFound->Curve(), aCurve.Curve(), aTol))
++      if (!isTwice)
+       {
+-        return false;
++        aFound.Append(&aCurve);
+       }
+     }
+   }
+-  if (aFound == nullptr)
+-  {
+-    return false;
+-  }
+-  const IntTools_Curve& aIC = aFound->Curve();
+-  double                aT[2];
+-  gp_Pnt                aP[2];
+-  aIC.Bounds(aT[0], aT[1], aP[0], aP[1]);
+-  const double aTolC = std::max(std::max(aFound->Tolerance(), aFound->TangentialTolerance()), Precision::Confusion());
+-  if (aP[0].Distance(aP[1]) <= 2. * aTolC || !theContext->IsValidPointForFaces(aP[0], theF1, theF2, aTolC)
+-      || !theContext->IsValidPointForFaces(aP[1], theF1, theF2, aTolC)
+-      || !theContext->IsValidBlockForFaces(aT[0], aT[1], aIC, theF1, theF2, aTolC))
++  if (aFound.IsEmpty())
+   {
+     return false;
+   }
+-  // Beside the borders all along, whole or in pieces, not on one.
+-  constexpr int THE_NB_SAMPLES = 8;
+-  for (int n = 1; n < THE_NB_SAMPLES; ++n)
++  // The ends of the pieces: where two meet, one vertex.
++  NCollection_DynamicArray<TopoDS_Vertex> aVertices;
++  NCollection_DynamicArray<int>           aNbAt, anEnds;
++  for (int i = 0; i < aFound.Length(); ++i)
+   {
+-    const TopoDS_Vertex aAt =
+-      BRepLib_MakeVertex(aIC.Curve()->Value(aT[0] + (aT[1] - aT[0]) * n / THE_NB_SAMPLES)).Vertex();
+-    for (const TopoDS_Face& aF : {theF1, theF2})
++    const IntTools_Curve& aIC = aFound(i)->Curve();
++    double                aT[2];
++    gp_Pnt                aP[2];
++    aIC.Bounds(aT[0], aT[1], aP[0], aP[1]);
++    const double aTolC = aTolOf(*aFound(i));
++    // (a curve as short as its tolerance is no section; a closed one is)
++    if ((aP[0].Distance(aP[1]) <= 2. * aTolC
++         && aP[0].Distance(aIC.Curve()->Value(0.5 * (aT[0] + aT[1]))) <= 2. * aTolC)
++        || !theContext->IsValidPointForFaces(aP[0], theF1, theF2, aTolC)
++        || !theContext->IsValidPointForFaces(aP[1], theF1, theF2, aTolC)
++        || !theContext->IsValidBlockForFaces(aT[0], aT[1], aIC, theF1, theF2, aTolC))
++    {
++      return false;
++    }
++    // Beside the borders all along, whole or in pieces, not on one.
++    constexpr int THE_NB_SAMPLES = 8;
++    for (int n = 1; n < THE_NB_SAMPLES; ++n)
+     {
+-      for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++      const TopoDS_Vertex aAt =
++        BRepLib_MakeVertex(aIC.Curve()->Value(aT[0] + (aT[1] - aT[0]) * n / THE_NB_SAMPLES)).Vertex();
++      for (const TopoDS_Face& aF : {theF1, theF2})
+       {
+-        if (BRep_Tool::Degenerated(TopoDS::Edge(aExp.Current())))
++        for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
+         {
+-          continue;
++          if (BRep_Tool::Degenerated(TopoDS::Edge(aExp.Current())))
++          {
++            continue;
++          }
++          const BRepExtrema_DistShapeShape aDist(aAt, aExp.Current());
++          if (!aDist.IsDone() || aDist.NbSolution() == 0 || aDist.Value() <= 10. * aTolC)
++          {
++            return false;
++          }
+         }
+-        const BRepExtrema_DistShapeShape aDist(aAt, aExp.Current());
+-        if (!aDist.IsDone() || aDist.NbSolution() == 0 || aDist.Value() <= 10. * aTolC)
++      }
++    }
++    for (const gp_Pnt& aEnd : {aP[0], aP[1]})
++    {
++      int anAt = 0;
++      for (; anAt < aVertices.Length(); ++anAt)
++      {
++        const double aGap = BRep_Tool::Pnt(aVertices(anAt)).Distance(aEnd);
++        if (aGap <= 2. * std::max(aTolC, BRep_Tool::Tolerance(aVertices(anAt))))
+         {
+-          return false;
++          BRep_Builder().UpdateVertex(aVertices(anAt), aTolC + aGap);
++          break;
+         }
+       }
++      if (anAt == aVertices.Length())
++      {
++        TopoDS_Vertex aV;
++        BRep_Builder().MakeVertex(aV, aEnd, aTolC);
++        aVertices.Append(aV);
++        aNbAt.Append(0);
++      }
++      // (more than two at one end are no one section)
++      if (++aNbAt(anAt) > 2)
++      {
++        return false;
++      }
++      anEnds.Append(anAt);
+     }
+   }
+-  TopoDS_Vertex aV[2];
+-  for (int j = 0; j < 2; ++j)
++  // One section: every piece is reached from the first, end to end.
++  NCollection_Map<int> aReached;
++  aReached.Add(anEnds(0));
++  for (bool isChanged = true; isChanged;)
++  {
++    isChanged = false;
++    for (int i = 0; i < aFound.Length(); ++i)
++    {
++      if (aReached.Contains(anEnds(2 * i)) != aReached.Contains(anEnds(2 * i + 1)))
++      {
++        aReached.Add(anEnds(2 * i));
++        aReached.Add(anEnds(2 * i + 1));
++        isChanged = true;
++      }
++    }
++  }
++  if (aReached.Extent() != aVertices.Length())
++  {
++    return false;
++  }
++  for (int i = 0; i < aFound.Length(); ++i)
+   {
+-    BRep_Builder().MakeVertex(aV[j], aP[j], aTolC);
++    const IntTools_Curve& aIC = aFound(i)->Curve();
++    double                aT[2];
++    gp_Pnt                aP[2];
++    aIC.Bounds(aT[0], aT[1], aP[0], aP[1]);
++    TopoDS_Edge aPiece;
++    BOPTools_AlgoTools::MakeEdge(aIC, aVertices(anEnds(2 * i)), aT[0], aVertices(anEnds(2 * i + 1)), aT[1],
++                                 aTolOf(*aFound(i)), aPiece);
++    BOPTools_AlgoTools::MakePCurve(aPiece, theF1, theF2, aIC, true, true, theContext);
++    theSection.Append(aPiece);
+   }
+-  BOPTools_AlgoTools::MakeEdge(aIC, aV[0], aT[0], aV[1], aT[1], aTolC, theSection);
+-  BOPTools_AlgoTools::MakePCurve(theSection, theF1, theF2, aIC, true, true, theContext);
+   return true;
+ }
+ 
+@@ -8761,21 +8827,36 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+ 
+   // (mitcad#5367) a tube and a face, whose section got no edge
+   // (mitcad#7704) or the faces of a crease, whose section got none
+-  TopoDS_Edge aWithoutVertex;
+-  if (RefEdge.IsNull() ? SectionWithoutVertex(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex)
+-                       : TrueEdges.IsEmpty() && SectionTakenForBorder(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex))
++  NCollection_List<TopoDS_Shape> aWithoutEdge;
++  if (RefEdge.IsNull())
++  {
++    TopoDS_Edge aWithoutVertex;
++    if (SectionWithoutVertex(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex))
++    {
++      aWithoutEdge.Append(aWithoutVertex);
++    }
++  }
++  else if (TrueEdges.IsEmpty() && !SectionTakenForBorder(aPF.PDS(), F1, F2, aPF.Context(), aWithoutEdge))
++  {
++    aWithoutEdge.Clear();
++  }
++  if (!aWithoutEdge.IsEmpty())
+   {
+     L1.Clear();
+     L2.Clear();
+-    TopAbs_Orientation aO1, aO2;
+-    OrientSection(aWithoutVertex, F1, F2, aO1, aO2);
+-    if (Side == TopAbs_OUT)
++    for (NCollection_List<TopoDS_Shape>::Iterator itW(aWithoutEdge); itW.More(); itW.Next())
+     {
+-      aO1 = TopAbs::Reverse(aO1);
+-      aO2 = TopAbs::Reverse(aO2);
++      const TopoDS_Edge& aPiece = TopoDS::Edge(itW.Value());
++      TopAbs_Orientation aO1, aO2;
++      OrientSection(aPiece, F1, F2, aO1, aO2);
++      if (Side == TopAbs_OUT)
++      {
++        aO1 = TopAbs::Reverse(aO1);
++        aO2 = TopAbs::Reverse(aO2);
++      }
++      L1.Append(aPiece.Oriented(aO1));
++      L2.Append(aPiece.Oriented(aO2));
+     }
+-    L1.Append(aWithoutVertex.Oriented(aO1));
+-    L2.Append(aWithoutVertex.Oriented(aO2));
+     return;
+   }
+ 

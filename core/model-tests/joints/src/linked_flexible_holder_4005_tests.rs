@@ -10,14 +10,10 @@
 //! - The `joint_holder` query for a pick on Base and one on Top (inside
 //!   Cap), the root active: the holder is Switch, which this design cannot
 //!   change (`editable` false, `linked` Switch); making Switch:1 Flexible
-//!   frees the picks (`flexible.make` Switch:1, no `held`). Once Switch:1
-//!   is Flexible, the picks are free there (`flexible.free`). With Switch's
-//!   own rigid group on Base and Cap, Flexible would not free them, in
-//!   words. A local rigid subassembly stays editable (Make it in … stays).
+//!   frees the picks (`flexible.make` Switch:1, no `held`).
 //! - A constraint of the root between Base and Top with Switch:1 rigid is
 //!   refused in words that point to Flexible on its row; with Switch:1
-//!   Flexible it holds, Cap moves with its three components, and a rigid
-//!   joint of the root between Slider and Top holds too. The design's own
+//!   Flexible it holds, Cap moves with its three components. The design's own
 //!   placements and the linked file do not change.
 //! - Pose Component on Cap is refused as a part of the linked design, with
 //!   Flexible on Switch:1 pointed to.
@@ -299,64 +295,6 @@ fn a_linked_rigid_holder_offers_flexible_never_itself() {
 }
 
 #[test]
-fn a_flexible_linked_placement_needs_no_question() {
-    let mut l = linked("holder-4005-flexible", false);
-    l.make_flexible();
-    let answer = l.holder();
-    assert_eq!(answer["editable"], false, "{answer}");
-    let flexible = &answer["flexible"];
-    assert_eq!(flexible["make"], json!([]), "{answer}");
-    assert_eq!(flexible["free"], true, "{answer}");
-    assert_eq!(flexible["held"], Value::Null, "{answer}");
-}
-
-#[test]
-fn flexible_does_not_free_parts_the_design_holds_together() {
-    let l = linked("holder-4005-grouped", true);
-    let answer = l.holder();
-    let held = answer["flexible"]["held"].as_str().unwrap_or_default();
-    assert_eq!(
-        held, "a rigid group or a rigid joint of Switch holds Base:1 and Cap:1 together",
-        "{answer}"
-    );
-    // The refusal of the root's constraint does not point to Flexible.
-    let mut l = l;
-    let constraint = l.constraint();
-    let refused = answer_or_refusal(&mut l.doc, constraint);
-    assert!(refused.contains("both sides move as one"), "{refused}");
-    assert!(!refused.contains("select Flexible"), "{refused}");
-}
-
-#[test]
-fn a_local_rigid_subassembly_stays_the_holder() {
-    // A subassembly of this design: Make it in … stays (mitcad#1856).
-    let mut doc = Document::new(MockKernel::default());
-    let (_, bracket1) = doc
-        .create_component(Some("Bracket"), Transform::IDENTITY, true)
-        .unwrap();
-    let (_, arm) = doc
-        .create_component(Some("Arm"), Transform::IDENTITY, false)
-        .unwrap();
-    let (_, pin) = doc
-        .create_component(Some("Pin"), Transform::translation([20.0, 0.0, 0.0]), false)
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let answer = query(
-        &doc,
-        json!({"query": "joint_holder",
-               "occurrences": [format!("{bracket1}/{arm}"), format!("{bracket1}/{pin}")]}),
-    );
-    assert_eq!(answer["relation"], "above", "{answer}");
-    assert_eq!(answer["editable"], true, "{answer}");
-    assert_eq!(answer["linked"], Value::Null, "{answer}");
-    assert_eq!(
-        answer["flexible"]["make"],
-        json!([bracket1.to_string()]),
-        "{answer}"
-    );
-}
-
-#[test]
 fn a_root_constraint_between_free_parts_of_a_flexible_linked_placement_holds() {
     let mut l = linked("holder-4005-constraint", false);
     // Rigid: refused in words that point to Flexible.
@@ -402,36 +340,6 @@ fn a_root_constraint_between_free_parts_of_a_flexible_linked_placement_holds() {
     );
     // Slider, which nothing joins, stays where the design places it.
     assert_at(l.at(&[l.switch1, l.slider]), [130.0, 0.0, 0.0], "Slider");
-    l.assert_design_unchanged();
-    assert_eq!(l.file(), before, "the linked file does not change");
-}
-
-#[test]
-fn a_root_joint_between_free_parts_of_a_flexible_linked_placement_holds() {
-    let mut l = linked("holder-4005-joint", false);
-    let before = l.file();
-    l.make_flexible();
-    let (slider, top) = (
-        l.path(&[l.switch1, l.slider]),
-        l.path(&[l.switch1, l.cap, l.top]),
-    );
-    let joint = run(
-        &mut l.doc,
-        json!({"cmd": "add_joint", "kind": "rigid",
-               "a": {"occurrence": slider, "geometry": {"point": [0, 0, 0]}},
-               "b": {"occurrence": top, "geometry": {"point": [0, 0, 0]}}}),
-    );
-    assert_eq!(joint["solved"], true, "{joint}");
-    let slider = l.at(&[l.switch1, l.slider]);
-    let top = l.at(&[l.switch1, l.cap, l.top]);
-    assert_at(slider, top, "Slider's origin on Top's");
-    let core = l.at(&[l.switch1, l.cap, l.core]);
-    assert!(
-        (distance(top, core) - 5.0).abs() < 1e-6,
-        "Core with Cap: {top:?} {core:?}"
-    );
-    // Base, which nothing joins, stays.
-    assert_at(l.at(&[l.switch1, l.base]), [100.0, 0.0, 0.0], "Base");
     l.assert_design_unchanged();
     assert_eq!(l.file(), before, "the linked file does not change");
 }

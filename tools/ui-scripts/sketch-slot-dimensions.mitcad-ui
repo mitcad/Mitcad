@@ -11,14 +11,61 @@
 # the frontend's ordinary timeline activation of the empty F1 and F2 of
 # the fixture. Every click and move of the first slot stays within
 # x -20..10, y 10..16 mm, on the grid and clear of the sketch's axes.
-# Run by tools/ui-sketch-slot-dimensions-test.sh (Linux) and
-# tools/ui-windows-sketch-slot-dimensions-test.ps1 (Windows).
+# Run by tools/ui-sketch-slot-dimensions-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 expect-profiles 0
 capture-undo-depth baseline
+
+# First two polygons with typed Sides and size, each undone (mitcad#1136):
+# the size is one dimension, the count none. Inscribed by its radius, Edge
+# by the clicked edge's length. Their clicks stay within x -45..20,
+# y -40..30 mm.
+mark
+command sketch.polygon_inscribed
+sketch-click 0 30
+sketch-move 20 30
+key Tab
+type 8
+expect-widget-property sketchField_sides text 8
+key Tab
+type 20
+expect-sketch-field-dimension radius radius 20
+mark
+key Return
+wait-log '^Added polygon \(8 sides\).*dimension d1 = 20 mm$'
+key Escape
+expect-model-parameter d1 20 model
+expect-model-parameter d2 absent model
+expect-profiles 1
+expect-undo-depth ${baseline} 1
+command edit.undo
+expect-undo-depth ${baseline} 0
+expect-model-parameter d1 absent model
+expect-profiles 0
+command sketch.polygon_edge
+sketch-click -45 -40
+sketch-move -25 -40
+key Tab
+type 8
+key Tab
+type 20
+expect-sketch-field-dimension length length 20
+key Return
+mark
+sketch-click -35 -20
+wait-log '^Added polygon \(8 sides\).*dimension d1 = 20 mm$'
+key Escape
+expect-model-parameter d1 20 model
+expect-model-parameter d2 absent model
+expect-profiles 1
+expect-undo-depth ${baseline} 1
+command edit.undo
+expect-undo-depth ${baseline} 0
+expect-model-parameter d1 absent model
+expect-profiles 0
 
 command sketch.slot
 sketch-click -20 10

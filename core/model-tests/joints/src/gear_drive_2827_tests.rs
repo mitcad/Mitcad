@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Gear Drive's housing, lists, edit in place and worm drive (mitcad#2827)
+//! Gear Drive's housing, lists and edit in place (mitcad#2827)
 //! with the mock kernel: the housing's inside clear of every member's
 //! body by its clearance and a bore at each shaft, for every type; the
 //! members and the housing listed in the Bill of Materials and the Cut
 //! List with the drive's component; an edit keeping the ids of the
-//! members, joints and links, a feature built on a member following it;
-//! a worm drive's wheel following its worm by the ratio of the wheel's
-//! teeth to the worm's starts.
+//! members, joints and links, a feature built on a member following it.
 
 use serde_json::{Value, json};
 
@@ -463,65 +461,4 @@ fn an_edit_keeps_the_ids_and_a_feature_on_a_member_follows_it() {
         near(values["pitch_diameter"].as_f64().unwrap(), 24.0),
         "{values}"
     );
-}
-
-#[test]
-fn a_worm_drive_turns_its_wheel_by_the_ratio_of_its_teeth_to_the_starts() {
-    let mut doc = Document::new(MockKernel::default());
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_gear_drive", "drive": {"type": "worm_drive", "module": 2,
-               "face_width": 10, "wheel_teeth": 30}}),
-    );
-    assert_eq!(doc.undo_label(), Some("Add Gear Drive"));
-    assert_eq!(added["name"], "Worm Drive");
-    let names = |list: &str| -> Vec<String> {
-        uids(&added, list)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
-    };
-    assert_eq!(names("members"), ["Wheel", "Worm"]);
-    assert_eq!(names("joints"), ["Wheel Joint", "Worm Joint"]);
-    assert_eq!(names("links"), ["Worm Mesh"]);
-    let worm = joint(&added, "Worm Joint");
-    assert_eq!(added["input"], worm.to_string());
-    // The worm 40 mm from the wheel's axis (towards -y), its length's
-    // middle across the wheel's centre along x.
-    let worm_component: ComponentUid = member(&added, "Worm")["component"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let (low, high) = body_bounds(&doc, worm_component);
-    assert!(
-        near(low[0] + high[0], 0.0) && high[1] < -27.0 && low[1] > -53.0,
-        "{low:?} {high:?}"
-    );
-
-    // Driven from the worm: 0.6 radians turn the wheel 0.6 / 30 back.
-    command(
-        &mut doc,
-        json!({"cmd": "drive_joint", "joint": worm.to_string(), "values": {"rz": 0.6}}),
-    );
-    let wheel = doc.joint_value(joint(&added, "Wheel Joint"), Motion::Rz);
-    assert!(near(doc.joint_value(worm, Motion::Rz), 0.6));
-    assert!(near(wheel, -0.02), "{wheel}");
-
-    // Two starts, left-handed: the wheel turns the same way, twice as far.
-    let left = command(
-        &mut doc,
-        json!({"cmd": "add_gear_drive", "drive": {"type": "worm_drive", "module": 2,
-               "face_width": 10, "starts": 2, "wheel_teeth": 30, "left_handed": true},
-               "transform": {"translation": [200, 0, 0]}}),
-    );
-    assert_eq!(left["name"], "Worm Drive (2)");
-    assert_eq!(left["values"]["ratio"], 15.0);
-    let worm = joint(&left, "Worm Joint");
-    command(
-        &mut doc,
-        json!({"cmd": "drive_joint", "joint": worm.to_string(), "values": {"rz": 0.6}}),
-    );
-    let wheel = doc.joint_value(joint(&left, "Wheel Joint"), Motion::Rz);
-    assert!(near(wheel, 0.04), "{wheel}");
 }

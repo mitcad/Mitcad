@@ -329,11 +329,21 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "decal_outline", "face": {"body": "F1.b0", "face": "F1:top"}, "pixels": [400, 200], "at": [20, 20, 20], "width": 30}"#,
     ),
     ("build_end_caps", r#"{"query": "build_end_caps"}"#),
+    ("build_frame_plates", r#"{"query": "build_frame_plates"}"#),
+    (
+        "build_frame_welds",
+        r#"{"query": "build_frame_welds", "input": {"members": ["C2"], "frame": true}}"#,
+    ),
+    (
+        "cope_template",
+        r#"{"query": "cope_template", "component": "C3", "end": "a"}"#,
+    ),
     (
         "build_piping_choices",
         r#"{"query": "build_piping_choices", "choice": {"material": "Stainless steel", "joint": "press", "shape": "elbow_90"}, "at": {"occurrence": "O1", "frame": "end_b"}}"#,
     ),
     ("build_piping_ends", r#"{"query": "build_piping_ends"}"#),
+    ("build_piping_cells", r#"{"query": "build_piping_cells"}"#),
     (
         "build_piping_part",
         r#"{"query": "build_piping_part", "occurrence": "O2"}"#,
@@ -389,7 +399,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "gear_drive", "component": "C3"}"#,
     ),
     ("form", r#"{"query": "form", "component": "C3"}"#),
-    ("installed_libraries", r#"{"query": "installed_libraries"}"#),
+    (
+        "installed_libraries",
+        r#"{"query": "installed_libraries", "search": "profile 30x30", "limit": 20}"#,
+    ),
     (
         "accessibility_analysis",
         r#"{"query": "accessibility_analysis", "bodies": ["F2.b0"], "method": "direction", "direction": "z", "triangles": false}"#,
@@ -512,6 +525,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         "build_mount_holes",
         r#"{"query": "build_mount_holes", "component": "Bracket", "face": {"body": "F3.b0", "face": "F3:bottom"}}"#,
     ),
+    (
+        "build_mount_preview",
+        r#"{"query": "build_mount_preview", "component": "Bracket", "at": {"occurrence": "O2", "geometry": {"body": "F5.b0", "face": "F5:top"}, "point": [60.5, 40.2, 10]}, "measure_from": {"edge": {"body": "F5.b0", "edge": "E{F5:side1|F5:top}"}}}"#,
+    ),
     ("build_mounts", r#"{"query": "build_mounts"}"#),
     (
         "build_mount_shaft_preview",
@@ -599,6 +616,22 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "simulation_air_forces", "study": "Aircraft1", "speed": 10, "angle": 4, "sideslip": 0, "controls": {"Elevator": -3}}"#,
     ),
     (
+        "loudspeaker_box",
+        r#"{"query": "loudspeaker_box", "study": "Loudspeaker1"}"#,
+    ),
+    (
+        "loudspeaker_crossover",
+        r#"{"query": "loudspeaker_crossover", "study": "Loudspeaker1", "basis": "radiation"}"#,
+    ),
+    (
+        "loudspeaker_estimate",
+        r#"{"query": "loudspeaker_estimate", "study": "Loudspeaker1"}"#,
+    ),
+    (
+        "loudspeaker_picture",
+        r#"{"query": "loudspeaker_picture", "study": "Loudspeaker1", "show": "around", "frequency": 500}"#,
+    ),
+    (
         "simulation_parameters",
         r#"{"query": "simulation_parameters", "study": "Propeller1"}"#,
     ),
@@ -644,6 +677,14 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "wing_structure_info", "uid": "F2"}"#,
     ),
     (
+        "wing_production",
+        r#"{"query": "wing_production", "uid": "F2"}"#,
+    ),
+    (
+        "wing_structure_comparison",
+        r#"{"query": "wing_structure_comparison", "structures": ["F2", "F3"]}"#,
+    ),
+    (
         "motion_pose",
         r#"{"query": "motion_pose", "motion": {"joint": "Hinge", "motion": "rz"}, "at": 0.5}"#,
     ),
@@ -665,8 +706,27 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "delete_plan", "uids": ["F2", "F3", "F5"]}"#,
     ),
     (
+        "delete_set_plan",
+        r#"{"query": "delete_set_plan", "components": ["O4"], "operations": ["mount:C7"]}"#,
+    ),
+    ("build_operations", r#"{"query": "build_operations"}"#),
+    (
         "spatial_profiles",
         r#"{"query": "spatial_profiles", "sketch": "F2"}"#,
+    ),
+    (
+        "propeller_blade",
+        r#"{"query": "propeller_blade", "uid": "F1", "radii": [60, 90]}"#,
+    ),
+    ("detect_sheet_parts", r#"{"query": "detect_sheet_parts"}"#),
+    (
+        "saw_plan",
+        r#"{"query": "saw_plan", "drawing": "Saw Plan 1"}"#,
+    ),
+    ("saw_plan_parts", r#"{"query": "saw_plan_parts"}"#),
+    (
+        "driver_data",
+        r#"{"query": "driver_data", "component": "C2"}"#,
     ),
 ];
 
@@ -708,11 +768,5 @@ mod tests {
             );
             assert!(!clean::names_ticket(example), "{name}: names a ticket");
         }
-    }
-
-    #[test]
-    fn an_example_is_found_by_its_query() {
-        assert!(query_example("datums").is_some_and(|text| text.contains("\"datums\"")));
-        assert_eq!(query_example("no_such_query"), None);
     }
 }

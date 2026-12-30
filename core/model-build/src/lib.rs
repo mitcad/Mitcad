@@ -13,6 +13,9 @@
 //! extension traits of [`Document`](mitcad_model::Document): import the
 //! [`prelude`] to call them.
 
+// The mount plan's answer is one `json!` object of many fields.
+#![recursion_limit = "256"]
+
 mod connect;
 mod cut_list;
 mod junctions;
@@ -65,18 +68,43 @@ pub(crate) mod mount_cell;
 pub(crate) mod mount_sets;
 // A shaft mounted into a hole (mitcad#4605).
 pub(crate) mod mount_shaft;
+// Mount Component on any flat face (mitcad#6892).
+pub(crate) mod mount_face;
 // A frame along sketch lines (mitcad#5579).
 pub(crate) mod line_frame;
 // The room between a connector's fasteners (mitcad#3655).
 pub(crate) mod clearance;
 // The profiles that touch a side without standing on its slot (mitcad#7303).
 pub(crate) mod touching;
+// Ways of joining profiles as real library parts (mitcad#7472).
+pub(crate) mod connection;
+// Where a profile's holes are, for the cut list (mitcad#7472).
+pub(crate) mod holes;
+// Placed profiles made from another part in their places (mitcad#7465).
+pub(crate) mod part_swap;
+pub use part_swap::{EditedPart, PartsEdited, Unmatched, replace_build_part};
+// Where a placed part's axis is (mitcad#7465).
+pub use place::{PlacedAxis, placed_axis};
 
 // Piping: the choices, placing and editing, and what goes with a flange or
 // a weld (mitcad#7161).
 pub(crate) mod piping;
+pub(crate) mod piping_cell;
 pub mod piping_choice;
 pub(crate) mod piping_set;
+// Profiles along sketch lines joined to ones placed earlier (mitcad#7751).
+pub(crate) mod line_join;
+
+// The Build operations of a design, and deleting a set of components,
+// bodies, features and operations at once (mitcad#7845).
+pub(crate) mod deletion;
+pub(crate) mod operations;
+// Base plates, end plates, splice plates and gussets (mitcad#7286).
+pub(crate) mod frame_plate;
+// Ends coped to the members they meet (mitcad#7286).
+pub(crate) mod cope;
+// All the welds of a frame at once (mitcad#7286).
+pub(crate) mod frame_welds;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -113,7 +141,7 @@ pub use place::ground_offset;
 pub use end_meets::{EndMeet, EndMeetsBuild, NEAR, PartEnd};
 // Profiles along sketch lines (mitcad#1965).
 pub use edge::{Align, AlongLine};
-pub use lines::{AlongLines, LineMember, LinesBuild};
+pub use lines::{AlongLines, LineMember, LinePlan, LinesBuild};
 // A carriage's travel limits (mitcad#2088).
 pub use travel::{TravelInput, TravelNow, travel_of};
 // Joint conditions of profiles along sketch lines (mitcad#2200).
@@ -144,6 +172,12 @@ pub use mount_dissolve::{MountTakenOut, MountsAsked};
 pub use mount_sets::{MountOperation, MountOperationKind, mount_operation, mount_operations};
 // What a mount's timeline cell holds (mitcad#4578).
 pub use mount_cell::{MountFold, mount_folds};
+// Mount Component on any flat face (mitcad#6892).
+pub use mount::MountOn;
+pub use mount_face::{
+    ExistingHole, FaceMount, HoleHome, HoleMatch, HolesIn, MACHINED_BY_POLICY, MeasureFrom,
+    MountCenter, MountTarget, PlacedEdge,
+};
 // The places of a repeat's copies, for Mount Component's preview (mitcad#4606).
 pub use mount::repeat_plans as mount_repeat_plans;
 // A shaft mounted into a hole (mitcad#4605).
@@ -153,8 +187,22 @@ pub use mount_shaft::{
 };
 // A frame along sketch lines (mitcad#5579).
 pub use line_frame::{LINE_MEMBER, LineFrameBuild, LinesFrame, LinesFrameDef};
+// Members placed earlier that new ones along sketch lines join (mitcad#7751).
+pub use line_join::ExistingMember;
 // The room between a connector's fasteners (mitcad#3655).
 pub use clearance::{Aside, CLEARANCE, ClashWith, ClearanceBuild, FastenerClash};
+// Frame plates, copes and a frame's welds (mitcad#7286).
+pub use cope::{CopeBuild, CopeNote};
+pub use frame_plate::{
+    FramePlateBuild, FramePlateInput, FramePlateMade, FramePlatePlan, FramePlatesMade, PlateSpot,
+};
+pub use frame_welds::{
+    FrameWeld, FrameWeldInput, FrameWeldPlan, FrameWeldsBuild, FrameWeldsMade, NoFrameWeld,
+};
+
+// Ways of joining profiles (mitcad#7472).
+pub use connection::{ConnectionBuild, ConnectionInput, ConnectionPlan, PlannedHole};
+pub use holes::{AtEnd, EndCode, HolePlace, PartHole, code_of, hole_place, part_holes};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -224,13 +272,30 @@ pub mod prelude {
     // Piping (mitcad#7161).
     pub use super::piping::PipingBuild;
     pub(crate) use super::piping_set::PipingSetOps;
+    // Ways of joining profiles (mitcad#7472).
+    pub use super::connection::ConnectionBuild;
+    // The Build operations and deleting several things at once (mitcad#7845).
+    pub use super::deletion::DeletionBuild;
+    pub use super::operations::OperationsBuild;
+    // Frame plates, copes and a frame's welds (mitcad#7286).
+    pub use super::cope::CopeBuild;
+    pub use super::frame_plate::FramePlateBuild;
+    pub use super::frame_welds::FrameWeldsBuild;
 }
+
+// The Build operations and deleting several things at once (mitcad#7845).
+pub use deletion::{
+    Along, AlongItem, DeleteItem, DeleteSetPlan, DeletionBuild, GoingItem, KeptItem, KeptWhy,
+    StaysItem,
+};
+pub use operations::{BuildOperation, OperationAt, OperationKind, OperationsBuild};
 
 // Piping (mitcad#7161).
 pub use piping::{
     NextEnd, PipingEdit, PipingEdited, PipingInput, PipingInsert, PipingNow, PipingPlaced,
-    PipingPlan, Run, SetItem, base_angle,
+    PipingPlan, Run, SetItem, allowed_angle, base_angle,
 };
+pub use piping_cell::{PipingCell, PipingFastener, piping_cells, piping_remove};
 
 /// Items other Mitcad crates use; not part of this crate's API.
 ///

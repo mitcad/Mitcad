@@ -21,6 +21,10 @@
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
+# No pixel at an outline is read: the statistics begin 4 pixels inside it
+# (mitcad#7669), so the 3D view needs no samples; the pictures for a person
+# (a folder given) keep them.
+[ $# -gt 0 ] || UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-off}
 source "$(dirname "$0")/ui-test-lib.sh"
 source "$(dirname "$0")/ui-render-lib.sh"
 
@@ -30,6 +34,12 @@ TOOLS=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-render-lights.XXXXXX")
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_RENDER_SAMPLES=16
+# The view rendered at half its width and height (mitcad#7669): in the
+# Floating layout it is as large as the window, about 2.5 times the Docked
+# view's pixels, each of them rendered, denoised and converted on the
+# processor. The test compares the colours of areas, not their sharpness;
+# the pictures for a person are whole.
+[ -n "$SHOTS" ] || export MITCAD_RENDER_SCALE=0.5
 
 # A red plastic block of 60 x 40 x 30 mm (F1.b0) in the dark studio.
 cat > "$WORK/model.json" << 'EOF'

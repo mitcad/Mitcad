@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! Reference Faces and Reference Edges (mitcad#3200, GitHub
-//! mitcad/Mitcad#716) with the mock kernel: faces of solids in two other
-//! components become one surface body of the active component, unsewn,
-//! named and exported as one body, following edits and moves of their
-//! sources; an edge chain of another component's block becomes a curve
-//! feature; detached, both keep their shape while the sources change, and
-//! their later uses stay; linked again they follow; a lost source is
-//! explained; every link change is one undo step, and the state survives
-//! saving and reopening.
+//! mitcad/Mitcad#716) with the mock kernel: a face of another component's
+//! solid becomes a surface body, and the refusals; an edge chain of another
+//! component's block becomes a curve feature that keeps its shape detached
+//! and follows when linked again; a lost source is explained. Faces of two
+//! components in one body are in `reference_collection_3360_tests`.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
-use mitcad_model::kernel::{Curve3, Kernel};
+use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::allow_attachments;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
@@ -64,7 +61,6 @@ struct Design {
     doc: Document<MockKernel>,
     a: (FeatureUid, BodyUid, String),
     c: (FeatureUid, BodyUid, String),
-    b: ComponentUid,
 }
 
 fn design() -> Design {
@@ -82,17 +78,7 @@ fn design() -> Design {
         .unwrap();
     assert_eq!(doc.active_component(), b);
     allow_attachments(&mut doc);
-    Design { doc, a, c, b }
-}
-
-/// The parameter of an extrude's distance.
-fn distance_of(doc: &Document<MockKernel>, extrude: FeatureUid) -> String {
-    let def = query(doc, json!({"query": "feature", "uid": extrude.to_string()}));
-    def["def"]["extent"]["distance"]
-        .as_str()
-        .or_else(|| def["def"]["distance"].as_str())
-        .unwrap_or_else(|| panic!("no distance parameter: {def}"))
-        .to_owned()
+    Design { doc, a, c }
 }
 
 fn source_link(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
@@ -104,92 +90,6 @@ fn source_link(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
         .find(|f| f["uid"] == json!(uid.to_string()))
         .unwrap()["source_link"]
         .clone()
-}
-
-#[test]
-fn faces_of_solids_in_two_components_become_one_named_surface_body_that_follows_them() {
-    let Design { mut doc, a, c, b } = design();
-    let (a_extrude, a_body, a_face) = a;
-    let (_, c_body, c_face) = c;
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": [
-            {"body": a_body, "link": {"source": "O1"}, "faces": [a_face]},
-            {"body": c_body, "link": {"source": "O2"}, "faces": [c_face]}]}}),
-    );
-    let uid = uid_of(&added);
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    assert_eq!(doc.feature(uid).unwrap().component, b);
-    assert_eq!(doc.feature(uid).unwrap().name, "ReferenceFaces1");
-    let body = BodyUid::new(uid, 0);
-    assert_eq!(doc.body_component(body), Some(b));
-    // One body of two separate pieces, never sewn: each source's face
-    // copied in place and moved into B by its occurrence.
-    let shape = doc.body_shape(body).unwrap().clone();
-    assert!(shape.history.starts_with("compound("), "{}", shape.history);
-    assert_eq!(shape.parts.len(), 2, "{}", shape.history);
-    assert!(
-        shape.parts[0].history.ends_with(",100,-50,13,inst1)"),
-        "{}",
-        shape.history
-    );
-    assert!(
-        shape.parts[1].history.ends_with(",0,-50,43,inst2)"),
-        "{}",
-        shape.history
-    );
-    assert_eq!(
-        shape
-            .faces
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        [
-            format!("{uid}:inst1({uid}:offset({a_face}))"),
-            format!("{uid}:inst2({uid}:offset({c_face}))"),
-        ]
-    );
-    assert_eq!(
-        doc.kernel().body_kind(&shape).unwrap(),
-        mitcad_model::exchange::BodyKind::Sheet
-    );
-    // The sources stay where they are, unchanged.
-    assert_eq!(doc.body_component(a_body), Some(ComponentUid(1)));
-    assert_eq!(source_link(&doc, uid), json!("linked"));
-
-    // Named in the Browser, it is exported as one body with that name.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": body, "name": "BC_PORT"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "port.step", "bodies": ["BC_PORT"]}),
-    );
-    let written = doc.kernel().written.borrow().last().cloned().unwrap();
-    // In the look of a body without an appearance (mitcad#3677).
-    assert_eq!(
-        written.2,
-        vec![("BC_PORT".to_owned(), Some([0.8, 0.8, 0.8]))]
-    );
-
-    // A's block made higher, then A moved up: the body follows both.
-    let a_top =
-        |doc: &Document<MockKernel>| doc.body_shape(body).unwrap().parts[0].bounds.unwrap().max[2];
-    let before = a_top(&doc);
-    doc.set_parameter(&distance_of(&doc, a_extrude), 8.0)
-        .unwrap();
-    assert!((a_top(&doc) - before - 3.0).abs() < 1e-9, "{}", a_top(&doc));
-    doc.set_occurrence_transform(OccurrenceUid(1), shift(100.0, 0.0, 20.0), false)
-        .unwrap();
-    let moved = doc.body_shape(body).unwrap();
-    assert!(
-        moved.parts[0].history.ends_with(",100,-50,23,inst1)"),
-        "{}",
-        moved.history
-    );
-    assert!(doc.status(uid).unwrap().is_ok());
-    // (Saved and reopened the same: `reference_collection_3360_tests`.)
 }
 
 #[test]
@@ -258,106 +158,6 @@ fn a_reference_of_one_body_s_faces_and_the_refusals() {
         error.message.contains("select its faces again"),
         "{error:?}"
     );
-}
-
-#[test]
-fn a_detached_reference_keeps_its_shape_and_its_uses_until_it_is_linked_again() {
-    let Design { mut doc, a, .. } = design();
-    let (a_extrude, a_body, a_face) = a;
-    let uid = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": [
-            {"body": a_body, "link": {"source": "O1"}, "faces": [a_face]}]}}),
-    ));
-    let body = BodyUid::new(uid, 0);
-    let face = doc.body_shape(body).unwrap().faces[0].to_string();
-    // A later feature that uses a face of the reference.
-    let later = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "offset_surface", "body": body,
-               "faces": [face], "distance": 1}}),
-    ));
-    assert!(
-        doc.status(later).unwrap().is_ok(),
-        "{:?}",
-        doc.status(later)
-    );
-
-    // Detached: the shape it had, its face names kept; one undo step.
-    let answer = command(&mut doc, json!({"cmd": "detach_reference", "feature": uid}));
-    assert_eq!(answer["linked"], json!(false));
-    assert_eq!(answer["status"], json!("ok"));
-    assert_eq!(source_link(&doc, uid), json!("detached"));
-    let def = query(&doc, json!({"query": "feature", "uid": uid.to_string()}));
-    assert_eq!(def["def"]["detached"]["faces"], json!([face]), "{def}");
-    assert!(def["def"]["detached"]["brep"]["data"].is_string(), "{def}");
-    let kept = doc.body_shape(body).unwrap().clone();
-    assert!(
-        kept.history.starts_with(&format!("import({uid}:0..1,")),
-        "{}",
-        kept.history
-    );
-    assert_eq!(kept.faces[0].to_string(), face);
-    assert!(
-        doc.status(later).unwrap().is_ok(),
-        "{:?}",
-        doc.status(later)
-    );
-
-    // The source changes and moves: the detached shape and its use stay.
-    doc.set_parameter(&distance_of(&doc, a_extrude), 8.0)
-        .unwrap();
-    doc.set_occurrence_transform(OccurrenceUid(1), shift(100.0, 0.0, 20.0), false)
-        .unwrap();
-    assert_eq!(doc.body_shape(body).unwrap(), &kept);
-    assert!(doc.status(uid).unwrap().is_ok());
-    assert!(
-        doc.status(later).unwrap().is_ok(),
-        "{:?}",
-        doc.status(later)
-    );
-    let error = rejected(&mut doc, json!({"cmd": "detach_reference", "feature": uid}));
-    assert!(error.contains("detached already"), "{error}");
-
-    // Saved and reopened: still detached, the same shape.
-    let saved = doc.to_json();
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert!(
-        loaded.status(uid).unwrap().is_ok(),
-        "{:?}",
-        loaded.status(uid)
-    );
-    assert_eq!(loaded.body_shape(body).unwrap().faces, kept.faces);
-    assert!(loaded.status(later).unwrap().is_ok());
-    assert_eq!(loaded.to_json(), saved);
-
-    // Linked again: it follows the source where it is now; one undo step.
-    let answer = command(&mut doc, json!({"cmd": "link_reference", "feature": uid}));
-    assert_eq!(answer["linked"], json!(true));
-    let linked = doc.body_shape(body).unwrap().clone();
-    assert!(
-        linked.history.ends_with(",100,-50,23,inst1)"),
-        "{}",
-        linked.history
-    );
-    assert_eq!(linked.faces[0].to_string(), face);
-    assert!(doc.status(later).unwrap().is_ok());
-    assert_eq!(source_link(&doc, uid), json!("linked"));
-
-    // Undo and redo restore each link change.
-    assert_eq!(doc.undo().as_deref(), Some("Link ReferenceFaces1"));
-    assert_eq!(doc.body_shape(body).unwrap(), &kept);
-    assert_eq!(source_link(&doc, uid), json!("detached"));
-    assert_eq!(doc.redo().as_deref(), Some("Link ReferenceFaces1"));
-    assert_eq!(source_link(&doc, uid), json!("linked"));
-    doc.undo();
-    doc.undo();
-    doc.undo();
-    assert_eq!(doc.undo().as_deref(), Some("Detach ReferenceFaces1"));
-    assert_eq!(source_link(&doc, uid), json!("linked"));
-    assert_eq!(doc.redo().as_deref(), Some("Detach ReferenceFaces1"));
-    assert_eq!(source_link(&doc, uid), json!("detached"));
 }
 
 #[test]

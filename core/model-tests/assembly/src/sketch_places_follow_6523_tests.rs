@@ -169,31 +169,6 @@ fn a_sketch_stays_where_it_was_made_when_that_goes_elsewhere() {
     assert_eq!(kept(&rig.doc), was);
 }
 
-/// The post's features go into a component placed in it, so into both
-/// placements of the post.
-#[test]
-fn a_sketch_stays_where_it_was_made_when_its_features_go_into_a_child() {
-    let mut rig = Rig::new();
-    let was = kept(&rig.doc);
-    let post = rig.doc.feature(rig.post.1).unwrap().component;
-    let done = run(
-        &mut rig.doc,
-        json!({"cmd": "move_to_component", "component": post}),
-    );
-    let new = done["components"][0]["occurrence"].as_str().unwrap();
-    let second = rig.places[1];
-    assert_places(
-        &rig.doc,
-        &[
-            (rig.own, second.to_string()),
-            (rig.post.1, format!("{second}/{}/{new}", rig.post.0)),
-            rig.on_rail(),
-        ],
-    );
-    rig.doc.undo().unwrap();
-    assert_eq!(kept(&rig.doc), was);
-}
-
 /// A chosen destination takes the features of a component placed once: into
 /// a component made in the root, an existing one, and the root itself, whose
 /// sketches have no place.

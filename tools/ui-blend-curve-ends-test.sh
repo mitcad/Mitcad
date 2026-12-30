@@ -30,8 +30,7 @@
 # The first-pick pictures (blend-curve-<sketch|solid>-first-pick-<light|dark>.png
 # per layout) are kept in MITCAD_UI_LOG_DIR when check-all gives one, else
 # in build/; the dark one differs from the light one. Qt's GTK platform
-# theme gives the palettes (QT_QPA_PLATFORMTHEME=gtk3), as in
-# ui-boost-button-test.sh: the generic one ignores the colour scheme.
+# theme gives the palettes (QT_QPA_PLATFORMTHEME=gtk3): the generic one ignores the colour scheme.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-blend-curve-ends-test.sh
@@ -41,7 +40,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-blend-curve-ends.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-blend-curve-ends.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME

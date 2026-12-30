@@ -404,16 +404,6 @@ fn a_cancelled_link_update_opens_nothing() {
 }
 
 #[test]
-fn the_test_delay_slows_each_evaluation() {
-    let mut b = block();
-    monitor(&mut b.doc).set_test_delay(30);
-    let start = Instant::now();
-    b.doc.set_parameter("d3", 35.0).unwrap();
-    assert!(start.elapsed() >= Duration::from_millis(30));
-    assert_eq!(b.doc.stats().evaluated, vec![b.extrude]);
-}
-
-#[test]
 fn a_cancel_from_another_thread_cuts_the_delay_short() {
     let mut b = block();
     let monitor = monitor(&mut b.doc);

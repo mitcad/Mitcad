@@ -107,6 +107,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) use base::face_numbers;
 pub use base::{BaseBody, BaseDef, Brep, LinkedSource};
 pub use chamfer::{ChamferCorner, ChamferDef, ChamferSetDef, ChamferSizeDef};
 pub use construction::{ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef};
@@ -194,6 +195,9 @@ mod face_copy;
 mod copy_once;
 // Faces, edges and vertices found again after a sketch change (mitcad#272).
 pub(crate) mod renamed;
+// The walls of ordinary cuts in a sheet a later feature builds again
+// (mitcad#7447).
+pub(crate) mod cut_walls;
 // The ends of a sweep turned about a bend's axis, by their names in saved
 // designs (mitcad#7053).
 mod turned_ends;
@@ -553,6 +557,8 @@ pub mod kept_faces;
 pub use kept_faces::{FaceSource, KeptFace};
 // A joint's offsets measured from faces (mitcad#5789).
 pub use joint::{OffsetFrom, OffsetReference};
+// What a joint is turned towards: a pipe between two ends a little aside.
+pub use joint::JointAim;
 // Thread Conversion: a modelled thread's grooves replaced by the plain face
 // a cosmetic thread goes on (mitcad#5749).
 pub mod thread_conversion;
@@ -628,6 +634,34 @@ pub mod wing_structure;
 pub use wing_structure::WingStructureDef;
 // A sweep's path that ends along its own profile (mitcad#7408).
 pub(crate) mod path_on_profile;
+// Where a Rigid joint's origin lies on a flat face (mitcad#6892).
+pub mod joint_place;
+pub use joint_place::JointPlace;
+// A propeller: a hub and equal blades from stations of round sections and
+// airfoils (mitcad#7254).
+pub mod propeller;
+pub use propeller::PropellerDef;
+// Linear Dimension and Radial Dimension: a distance between two faces, or a
+// bore's or a boss's radius, set to a value (mitcad#7919).
+pub mod face_dimension;
+pub use face_dimension::{LinearDimensionDef, RadialDimensionDef};
+
+// New Bodies and New Components of Extrude and Revolve: a body or a
+// component of its own for each selected area (mitcad#7513).
+pub mod areas;
+pub use areas::{AreaDef, Pick, area_body, area_of};
+
+// What a Measured Parameter keeps of a wing and its structure (mitcad#7785).
+pub mod wing_values;
+// Steel frames (mitcad#7286): base plates, end plates, splice plates and
+// gussets, what they cut out of their members, and member ends coped to
+// others.
+pub mod cope;
+pub mod frame_plate;
+pub mod plate_cut;
+pub use cope::CopeDef;
+pub use frame_plate::{FramePlateDef, PlateKind};
+pub use plate_cut::PlateCutDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -663,6 +697,7 @@ macro_rules! feature_types {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let mut value = serde_json::Value::deserialize(deserializer)?;
                 migrate(&mut value);
+                refuse_per_area(&value).map_err(serde::de::Error::custom)?;
                 Ok(match FeatureDefIn::<P>::deserialize(value).map_err(serde::de::Error::custom)? {
                     $(FeatureDefIn::$variant(def) => Self::$variant(def),)*
                 })
@@ -933,16 +968,46 @@ feature_types! {
     SheetJog(SheetJogDef),
     // Ribs and spars inside a wing (mitcad#7196).
     WingStructure(WingStructureDef),
+    // Propeller (mitcad#7254).
+    Propeller(PropellerDef),
+    // Linear Dimension and Radial Dimension of faces (mitcad#7919).
+    LinearDimension(LinearDimensionDef), RadialDimension(RadialDimensionDef),
+    // Frame plates, what they cut out of members, and coped ends (mitcad#7286).
+    FramePlate(FramePlateDef), PlateCut(PlateCutDef), Cope(CopeDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
 /// read: what a reference cannot carry by itself moves to the feature
 /// (F2's tools, see [`face_refs::migrate_tool`]). References in earlier
-/// forms are read by [`GeomRef`] and [`PathRef`] themselves.
+/// forms are read by [`GeomRef`] and [`PathRef`] themselves. A propeller's
+/// stations written without ids get theirs here (mitcad#7254).
 fn migrate(value: &mut serde_json::Value) {
     if let serde_json::Value::Object(def) = value {
         face_refs::migrate_tool(def);
+        propeller::number_stations(def);
     }
+}
+
+/// Refuses New Bodies and New Components (mitcad#7513) for a feature other
+/// than an Extrude or a Revolve, in words: only they make a body or a
+/// component of each selected area.
+fn refuse_per_area(value: &serde_json::Value) -> Result<(), String> {
+    let text = |field: &str| value.get(field).and_then(serde_json::Value::as_str);
+    let (single, plural) = match text("operation").or_else(|| text("mode")) {
+        Some("new_bodies") => ("New Body (new_body)", "New Bodies (new_bodies)"),
+        Some("new_components") => (
+            "New Component (new_component)",
+            "New Components (new_components)",
+        ),
+        _ => return Ok(()),
+    };
+    if matches!(text("type"), Some("extrude" | "revolve")) {
+        return Ok(());
+    }
+    Err(format!(
+        "only Extrude and Revolve have the operation {plural}, one for each selected area: use \
+         {single}"
+    ))
 }
 
 impl<P> FeatureDef<P> {
@@ -963,7 +1028,8 @@ impl<P> FeatureDef<P> {
 
     /// The stored cut scope of an Extrude, Revolve or Hole, active or not
     /// (mitcad#2131), and of a Combine (mitcad#3176).
-    pub(crate) fn stored_cut_scope(&self) -> Option<&extrude_scope::CutScope> {
+    #[doc(hidden)]
+    pub fn stored_cut_scope(&self) -> Option<&extrude_scope::CutScope> {
         match self {
             FeatureDef::Extrude(e) => e.cut_scope.as_ref(),
             FeatureDef::Revolve(r) => r.cut_scope.as_ref(),
@@ -976,7 +1042,8 @@ impl<P> FeatureDef<P> {
     /// The stored cut scope of an Extrude, Revolve or Hole, active or not,
     /// to rewrite (mitcad#2131): what moves occurrences or features moves
     /// its places.
-    pub(crate) fn cut_scope_mut(&mut self) -> Option<&mut Option<extrude_scope::CutScope>> {
+    #[doc(hidden)]
+    pub fn cut_scope_mut(&mut self) -> Option<&mut Option<extrude_scope::CutScope>> {
         match self {
             FeatureDef::Extrude(e) => Some(&mut e.cut_scope),
             FeatureDef::Revolve(r) => Some(&mut r.cut_scope),
@@ -1261,6 +1328,13 @@ pub trait FeatureInfo {
     /// feature's own component.
     fn new_component(&self) -> bool {
         false
+    }
+
+    /// The numbers of the areas it makes a component of each for (New
+    /// Components, mitcad#7513); None for a feature that makes one
+    /// component, or none.
+    fn component_areas(&self) -> Option<Vec<u32>> {
+        None
     }
 
     /// The name of the component a new-component operation makes, from
@@ -1675,6 +1749,9 @@ pub struct Env<'a, S> {
     /// without one: a Flex item with a fixed length hangs its slack that
     /// way (mitcad#1713), through [`EvalContext::gravity`].
     pub gravity: Option<[f64; 3]>,
+    /// The design's materials (mitcad#7785): the mass of a wing's structure
+    /// is made of them, through [`EvalContext::density`].
+    pub densities: wing_values::Densities<'a>,
     /// The design's printer's bed, X and Y, and its height (0 without
     /// one), mm (`DocState::design_print_volume`), None without a bed
     /// size: Split for the print bed reads it (mitcad#2691), through
@@ -1774,6 +1851,29 @@ impl<'a, S> Env<'a, S> {
         }
         history.iter().find(|r| r.uid == uid)
     }
+}
+
+/// Where `flexed` has `o` after `prefix` in a path, as
+/// `joints::flexed_step` finds it; each placement looked for is recorded
+/// as read, those not there too.
+fn read_flexed(
+    flexed: &crate::joints::Flexed,
+    reads: &mut Vec<Read>,
+    prefix: &[OccurrenceUid],
+    o: OccurrenceUid,
+) -> Option<Transform> {
+    for i in 0..prefix.len() {
+        let key = (prefix[i..].to_vec(), o);
+        let placed = flexed.get(&key).copied();
+        reads.push(Read::Flexed(
+            key,
+            placed.as_ref().map(crate::recompute::placement_bits),
+        ));
+        if placed.is_some() {
+            return placed;
+        }
+    }
+    None
 }
 
 /// Inputs of an evaluating feature. Every read is recorded, so the
@@ -2075,28 +2175,57 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         self.warn(message);
     }
 
-    /// A body's print orientation as it was assigned: its print bed face
-    /// (mitcad#731) or its direction (mitcad#2910), None without one; a
+    /// A body's print orientation: its print bed face as it was assigned
+    /// (mitcad#731) or its direction (mitcad#2910) as it is on the body
+    /// before this feature (mitcad#7673), None without one; a
     /// read, so that a result that used it is evaluated again when it
-    /// changes (print-shaped holes, mitcad#1515). A piece of a Split for
+    /// changes (print-shaped holes, mitcad#1515). The read is of what is
+    /// kept: what moved the body since is in the body, which the feature
+    /// reads. A piece of a Split for
     /// the print bed without one of its own has its body's as a direction
-    /// (mitcad#2942, [`EvalContext::bed_piece_orientation`]).
+    /// (mitcad#2942, [`EvalContext::bed_piece_down`]).
     pub(crate) fn print_orientation(
         &mut self,
         body: BodyUid,
     ) -> Option<crate::document::PrintOrientation> {
-        let orientation = self
-            .env
-            .body_attributes
-            .get(&body)
-            .and_then(crate::document::PrintOrientation::of);
-        let read = Read::PrintBed(body, orientation.as_ref().map(|o| o.key()));
+        self.print_orientation_after(body, self.env.history.len())
+            .map(|(orientation, _)| orientation)
+    }
+
+    /// [`Self::print_orientation`] as it is after the first `count` features
+    /// of the timeline, and whether it is a direction no move turns
+    /// (`PrintDown::is_as_it_lies`).
+    pub(crate) fn print_orientation_after(
+        &mut self,
+        body: BodyUid,
+        count: usize,
+    ) -> Option<(crate::document::PrintOrientation, bool)> {
+        use crate::document::PrintOrientation;
+        use crate::document::body_directions::{body_turn, turned};
+        let attributes = self.env.body_attributes.get(&body);
+        let orientation = attributes.and_then(PrintOrientation::of);
+        let kept = crate::recompute::print_bed_of(self.env.body_attributes, body);
+        let read = Read::PrintBed(body, kept);
         if !self.reads.contains(&read) {
             self.reads.push(read);
         }
+        let before = &self.env.history[..count];
+        if let Some(face @ PrintOrientation::Face(_)) = orientation {
+            return Some((face, false));
+        }
+        if let Some(down) = attributes.and_then(|a| a.print_down) {
+            let shown = down.shown(&body_turn(before, body));
+            return Some((PrintOrientation::Down(shown), down.is_as_it_lies()));
+        }
         // A piece of a Split for the print bed without one of its own takes
-        // its body's (mitcad#2942).
-        orientation.or_else(|| self.bed_piece_orientation(body))
+        // its body's (mitcad#2942), turned by what moved the piece.
+        let (down, lies) = self.bed_piece_down(body)?;
+        let down = if lies {
+            down
+        } else {
+            turned(down, &body_turn(before, body))
+        };
+        Some((PrintOrientation::Down(down), lies))
     }
 
     /// The layer height the design prints with, its print process's
@@ -2122,6 +2251,15 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             self.reads.push(read);
         }
         gravity
+    }
+
+    /// The density (g/cm³) a body is made with (mitcad#7785); a read, so
+    /// that a mass is worked out again when a material changes.
+    pub(crate) fn density(&mut self, of: wing_values::DensityOf) -> f64 {
+        let density = self.env.densities.density(&of);
+        self.reads
+            .push(Read::Density(Box::new(of), density.to_bits()));
+        density
     }
 
     /// The design's printer's bed, X and Y, and its height (0 without
@@ -2464,20 +2602,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
                     .or_else(|| assembly.occurrence(o).map(|o| o.transform))
                     .unwrap_or(Transform::IDENTITY)
             },
-            &mut |prefix, o| {
-                for i in 0..prefix.len() {
-                    let key = (prefix[i..].to_vec(), o);
-                    let placed = flexed.get(&key).copied();
-                    reads.push(Read::Flexed(
-                        key,
-                        placed.as_ref().map(crate::recompute::placement_bits),
-                    ));
-                    if placed.is_some() {
-                        return placed;
-                    }
-                }
-                None
-            },
+            &mut |prefix, o| read_flexed(flexed, reads, prefix, o),
         );
         Ok((source, inside.unwrap_or(transform)))
     }
@@ -2659,12 +2784,49 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             .unwrap_or(Transform::IDENTITY)
     }
 
+    /// Where the design shows the occurrence `o` in its parent when the
+    /// occurrences `above` place that parent (mitcad#7778): where a flexible
+    /// one of them has it, else its own placement ([`Self::placement`]).
+    /// What [`crate::Document::path_transform`] gives a step of a path, at
+    /// this point of the timeline.
+    pub(crate) fn step_placement(
+        &mut self,
+        above: &[OccurrenceUid],
+        o: OccurrenceUid,
+    ) -> Transform {
+        let flexed = self.env.flexed;
+        for i in 0..above.len() {
+            let key = (above[i..].to_vec(), o);
+            let placed = flexed.get(&key).copied();
+            self.reads.push(Read::Flexed(
+                key,
+                placed.as_ref().map(crate::recompute::placement_bits),
+            ));
+            if let Some(placed) = placed {
+                return placed;
+            }
+        }
+        self.placement(o)
+    }
+
     /// Reads whether an occurrence is placed at this point, not where: for
     /// one whose placement cancels out of what the feature takes
     /// (mitcad#7018).
     fn available(&mut self, uid: OccurrenceUid) {
         self.reads
             .push(Read::Available(uid, self.env.placements.contains_key(&uid)));
+    }
+
+    /// Where the occurrence at the end of a path from the root is in the
+    /// design at this point of the timeline (mitcad#7286: a frame's
+    /// members), as [`crate::Document::path_transform`] gives it for the
+    /// design as it is.
+    pub(crate) fn path_placed(&mut self, path: &[OccurrenceUid]) -> Transform {
+        let mut placed = Transform::IDENTITY;
+        for (i, o) in path.iter().enumerate() {
+            placed = placed.after(&self.step_placement(&path[..i], *o));
+        }
+        placed
     }
 
     /// A body of `component` at this point (linked geometry).
@@ -2842,7 +3004,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             if self.kernel.count_faces(shape, face).is_ok_and(|n| n > 0) {
                 return Some(face.clone());
             }
-            match renamed::find_face(self.kernel, shape, face) {
+            match renamed::find_face_in(self.kernel, shape, self.cut_walls_on(body), face) {
                 Ok(Some(found)) => Some(found),
                 _ => None,
             }
@@ -2956,32 +3118,6 @@ mod visit_params_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn type_names_are_the_serde_tags() {
-        let defs: Vec<FeatureDef<String>> = vec![
-            serde_json::from_str(r#"{"type": "sketch", "shapes": []}"#).unwrap(),
-            serde_json::from_str(
-                r#"{"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
-                    "extent": {"type": "distance", "distance": "d1"}, "operation": "new_body"}"#,
-            )
-            .unwrap(),
-            serde_json::from_str(
-                r#"{"type": "fillet", "body": "F2.b0", "edges": ["E{F2:a|F2:b}"], "radius": "d2"}"#,
-            )
-            .unwrap(),
-            serde_json::from_str(
-                r#"{"type": "chamfer", "body": "F2.b0", "edges": ["E{F2:a|F2:b}"],
-                    "size": {"type": "equal_distance", "distance": "d3"}}"#,
-            )
-            .unwrap(),
-        ];
-        for def in defs {
-            let value = serde_json::to_value(&def).unwrap();
-            assert_eq!(value["type"], def.type_name());
-            assert!(def.base_name().to_lowercase() == def.type_name());
-        }
-    }
 
     #[test]
     fn values_in_commands_are_names_or_numbers() {

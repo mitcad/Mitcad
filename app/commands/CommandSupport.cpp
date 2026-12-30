@@ -17,6 +17,7 @@
 #include <TopoDS.hxx>
 #include <gp_Pln.hxx>
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QHash>
 #include <QJsonDocument>
@@ -684,6 +685,14 @@ const Choices kOperations = {{QStringLiteral("new_body"), QStringLiteral("New Bo
                              {QStringLiteral("intersect"), QStringLiteral("Intersect")},
                              {QStringLiteral("new_component"), QStringLiteral("New Component")}};
 
+const Choices kAreaOperations = {{QStringLiteral("new_body"), QStringLiteral("New Body")},
+                                 {QStringLiteral("new_bodies"), QStringLiteral("New Bodies")},
+                                 {QStringLiteral("join"), QStringLiteral("Join")},
+                                 {QStringLiteral("cut"), QStringLiteral("Cut")},
+                                 {QStringLiteral("intersect"), QStringLiteral("Intersect")},
+                                 {QStringLiteral("new_component"), QStringLiteral("New Component")},
+                                 {QStringLiteral("new_components"), QStringLiteral("New Components")}};
+
 QVector<InputDef> operationInputs(bool newComponent) {
   Choices choices = kOperations;
   if (!newComponent) {
@@ -699,9 +708,41 @@ QVector<InputDef> operationInputs(bool newComponent) {
               .withTooltip(QObject::tr("The bodies the shape joins, cuts or intersects; none picked: all eligible "
                                        "bodies"))
               .withVisible([](const CommandState& state) {
-                const QString operation = state.choice(QStringLiteral("operation"));
-                return operation != kNewBody && operation != QStringLiteral("new_component");
+                return !operationMakesBodies(state.choice(QStringLiteral("operation")));
               })};
+}
+
+QVector<InputDef> areaOperationInputs(std::function<bool(const CommandState&)> oneArea) {
+  QVector<InputDef> inputs = operationInputs();
+  InputDef& operation = inputs[0];
+  operation.choices = kAreaOperations;
+  operation.tooltip =
+      QObject::tr("New Body joins areas that touch; New Bodies and New Components make one of each area");
+  return {inputs[0].withChoices([oneArea](const CommandState& state) {
+            const bool one = oneArea(state);
+            Choices offered;
+            for (const auto& [value, label] : kAreaOperations) {
+              if (!one || (value != QStringLiteral("new_bodies") && value != QStringLiteral("new_components"))) {
+                const QByteArray source = label.toUtf8();
+                offered.append({value, QCoreApplication::translate("Choice", source.constData())});
+              }
+            }
+            return offered;
+          }),
+          inputs[1]};
+}
+
+void keepOfferedOperation(CommandState& state, bool oneArea) {
+  const QString operation = state.choice(QStringLiteral("operation"));
+  if (!oneArea) {
+    return;
+  }
+  // Of one area the two make what these make.
+  if (operation == QStringLiteral("new_bodies")) {
+    state.setChoice(QStringLiteral("operation"), kNewBody);
+  } else if (operation == QStringLiteral("new_components")) {
+    state.setChoice(QStringLiteral("operation"), QStringLiteral("new_component"));
+  }
 }
 
 void loadOperation(const QJsonObject& def, CommandState& state) {
@@ -713,7 +754,7 @@ void loadOperation(const QJsonObject& def, CommandState& state) {
 // Keep Appearances of a join (mitcad#5765): where the join merges several
 // bodies into one, the faces of those merged into the first keep their
 // looks (the model's `keep_appearances`, reference/solid-features.md "Faces
-// that keep their tools' appearances").
+// keeping tool appearances").
 bool joinsByOperation(const CommandState& state) {
   return state.choice(QStringLiteral("operation")) == QStringLiteral("join");
 }
@@ -2327,15 +2368,6 @@ Choices savedPositionChoices(const CommandContext& context) {
 }
 
 // Measured picks read from the feature's component (mitcad#4787).
-
-QString activeComponentUid(const CommandContext& context) {
-  try {
-    const QString active = componentsOf(context).value(QStringLiteral("active")).toString();
-    return active.isEmpty() ? QStringLiteral("C0") : active;
-  } catch (const std::exception&) {
-    return QStringLiteral("C0");
-  }
-}
 
 std::optional<OccurrenceFrom> occurrenceFrom(const QString& path, const QString& component,
                                              const CommandContext& context) {

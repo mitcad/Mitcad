@@ -94,6 +94,12 @@ SHOT=${1:-}
 # made every frame, and with it every step's sync, several times dearer;
 # the UI tests that read pixels still draw the samples.
 export MITCAD_VIEWPORT_AA=off
+# The scene drawn at half the view's width and height (mitcad#7624), for the
+# same reason: in the Floating layout, the tests' own since mitcad#7356, the
+# view is as large as the window, about 2.5 times the Docked view's pixels,
+# and this test took 84 s instead of 63 s, its CPU time 105 s instead of
+# 58 s. The view's size, its picks and the logged places are the same.
+export MITCAD_VIEWPORT_SCALE=0.5
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-create.XXXXXX)
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
@@ -394,7 +400,8 @@ ui_step "pick the 10 x 20 rectangle"       ui_click_pick "profile F4/"
 ui_expect_log "Revolve Profiles: 1 profile [profile $RECT of F4]" "rectangle picked"
 ui_step "the axis input"                   ui_click_logged "Panel Revolve input axis"
 ui_show_origin
-ui_step "pick the Y axis"                  ui_click_logged "Datum y"
+# By its Browser row: a block's edge covers the axis in the view, and is picked there (mitcad#7716).
+ui_pick_origin_row Y
 ui_expect_log "Revolve Axis: 1 axis [axis y]" "Y axis picked"
 ui_step "Angle"                            ui_choose "Panel Revolve input type" 1
 ui_step "Two Sides"                        ui_choose "Panel Revolve input direction" 1

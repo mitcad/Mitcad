@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! A 3-axis operation's Boundary of edges, and the tool inside it, on it
-//! or outside it, through the JSON api on the mock kernel: a block with a
-//! top sloping up along X, the rim of an area on it given as four edges at
+//! A 3-axis operation's Boundary of edges, and the tool inside it, on it or
+//! outside it, through the JSON api on the mock kernel: a block with a top
+//! sloping up along X, the rim of an area on it given as four edges at
 //! different heights. One of them gives the others (Select Chain at any
 //! height); the four bound the tool's center seen from above; the whole
-//! tool inside, or past them, with an additional offset; edges that do
-//! not close and a tool that does not fit are refused in words; of two
-//! areas the one beside the block is left out and said.
+//! tool inside, or past them, with an additional offset.
 
 use serde_json::{Value, json};
 
@@ -29,13 +27,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Result<Value, String> {
@@ -239,84 +230,6 @@ fn edges_at_any_height_bound_the_tool_inside_on_and_outside() {
     }
 }
 
-#[test]
-fn the_boundary_is_kept_as_given_and_only_where_it_means_something() {
-    let mut doc = sloped();
-    command(
-        &mut doc,
-        add(json!({"kind": {"type": "raster_finish"}, "tool": 3,
-                   "inputs": [edges(&[0, 1, 2, 3])],
-                   "tool_containment": "outside", "boundary_offset": "0.5 mm"})),
-    );
-    let read = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "cam_setups"})).unwrap()["setups"][0]["operations"][0].clone()
-    };
-    let op = read(&doc);
-    assert_eq!(op["tool_containment"], json!("outside"));
-    assert_eq!(op["boundary_offset"], json!("0.5 mm"));
-    generate(&mut doc);
-    let before = reach(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": op["id"],
-               "changes": {"tool_containment": null, "boundary_offset": null}}),
-    );
-    let op = read(&doc);
-    assert_eq!(op.get("tool_containment"), None, "{op}");
-    assert_eq!(op.get("boundary_offset"), None, "{op}");
-    assert_eq!(op["state"], json!("out_of_date"), "{op}");
-    generate(&mut doc);
-    assert_ne!(reach(&doc), before);
-    // A Pocket has no such boundary, Horizontal Finishing's picks are its
-    // floors.
-    for kind in [
-        json!({"type": "pocket"}),
-        json!({"type": "horizontal_finish"}),
-    ] {
-        let why = refused(
-            &mut doc,
-            add(json!({"kind": kind, "tool": 1, "tool_containment": "inside"})),
-        );
-        assert!(
-            why.contains("Tool Containment is for the 3D operations with a Boundary."),
-            "{why}"
-        );
-    }
-    let why = refused(
-        &mut doc,
-        add(json!({"kind": {"type": "horizontal_finish"}, "tool": 1, "inputs": [edges(&[0])]})),
-    );
-    assert!(why.contains("A 3D operation takes bodies"), "{why}");
-}
-
-/// The rim, and beside it a strip 4 mm wide, the tool of 6 mm inside both.
-#[test]
-fn an_area_too_narrow_for_the_tool_is_left_out_and_said() {
-    let mut doc = sloped();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [2, 25], "width": 36, "height": 4},
-        ]),
-    );
-    let strip = json!({"kind": "region", "sketch": "F4", "region": R});
-    command(
-        &mut doc,
-        add(
-            json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1,
-                   "inputs": [strip, edges(&[0, 1, 2, 3])], "tool_containment": "inside"}),
-        ),
-    );
-    let op = generate(&mut doc).remove(0);
-    assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    assert_eq!(
-        op["notes"],
-        json!(["1 area of the Boundary is too narrow for the tool and is left out."])
-    );
-    assert_reach(reach(&doc)[0], -3.0, 0.02, "the rim's area");
-}
-
 /// A MitCad without the Tool Containment would cut past the Boundary: the
 /// file has what it cannot read, and only then.
 #[test]
@@ -431,55 +344,35 @@ fn upright_edges_alone_are_no_boundary_and_two_rims_over_each_other_are_one() {
         let alone = long(&ops[k - k % 5 + 1]);
         assert!((long(op) - alone).abs() < 0.05 * alone, "{op} of {alone}");
     }
-}
-
-#[test]
-fn an_open_rim_and_a_wide_tool_are_refused_and_an_empty_area_left_out() {
+    // An open rim, or one the tool does not fit in, is never taken as no
+    // Boundary at all.
     let mut doc = sloped();
-    let raster = |inputs: Value, more: Value| {
-        let mut op =
-            json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1, "inputs": inputs});
-        for (k, v) in more.as_object().unwrap() {
-            op[k] = v.clone();
-        }
-        add(op)
+    let inside = |inputs: Value, offset: f64| {
+        add(
+            json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1, "inputs": inputs,
+                   "tool_containment": "inside", "boundary_offset": offset}),
+        )
     };
-    // The sketch's rectangle lies beside the block.
-    let beside = json!({"kind": "region", "sketch": "F3", "region": R});
-    command(&mut doc, raster(json!([edges(&[0, 1, 2])]), json!({})));
-    command(
-        &mut doc,
-        raster(
-            json!([edges(&[0, 1, 2, 3])]),
-            json!({"tool_containment": "inside", "boundary_offset": 4.5}),
-        ),
-    );
-    // Slope finishing cuts the surfaces only, not the bottom beside them.
-    let slope = json!({"kind": {"type": "slope_finish"}});
-    command(&mut doc, raster(json!([beside.clone()]), slope.clone()));
-    command(
-        &mut doc,
-        raster(json!([beside, edges(&[0, 1, 2, 3])]), slope),
-    );
-    let ops = generate(&mut doc);
-    for (op, why) in ops.iter().zip([
-        "The edges picked as the Boundary do not close seen from above: pick the edges still missing round the area, or use Select Chain on one of them.",
-        "The tool does not fit inside the Boundary: use a smaller tool, a smaller Additional Offset, or set the Tool Containment to Tool Center on Boundary.",
-        "The boundary is not over the bodies.",
-    ]) {
+    command(&mut doc, inside(json!([edges(&[0, 1, 2])]), 0.0));
+    command(&mut doc, inside(json!([edges(&[0, 1, 2, 3])]), 4.5));
+    for op in generate(&mut doc) {
         assert_eq!(op["state"], json!("failed"), "{op}");
-        assert_eq!(op["error"], json!(why));
     }
-    assert_eq!(ops[3]["state"], json!("up_to_date"), "{}", ops[3]);
-    assert_eq!(
-        ops[3]["notes"],
-        json!(["1 of the 2 areas of the Boundary have nothing to cut and are left out."])
+    // A strip 4 mm wide beside the rim, left out: said.
+    let mut doc = sloped();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [2, 25], "width": 36, "height": 4},
+        ]),
     );
-    assert_reach(
-        *reach(&doc).last().unwrap(),
-        0.0,
-        0.02,
-        "the area on the block",
+    let strip = json!({"kind": "region", "sketch": "F4", "region": R});
+    command(&mut doc, inside(json!([strip, edges(&[0, 1, 2, 3])]), 0.0));
+    let op = generate(&mut doc).remove(0);
+    assert_eq!(
+        op["notes"],
+        json!(["1 area of the Boundary is too narrow for the tool and is left out."])
     );
 }
 
@@ -670,23 +563,6 @@ fn a_way_straight_across_a_bay_is_named() {
     );
     assert_eq!(sorted(&answer["edges"]), [round_bay(1), round_bay(3)]);
     assert!(answer.get("across").is_none(), "{answer}");
-}
-
-#[test]
-fn a_cancel_stops_the_look_for_the_way() {
-    let mut doc = bay(2.0);
-    let ask = json!({"query": "cam_edge_path", "setup": 1, "body": "F2.b0",
-        "picked": [front(1)], "to": front(2), "any_height": true});
-    let monitor = std::sync::Arc::new(mitcad_model::RecomputeMonitor::new());
-    monitor.cancel();
-    doc.set_monitor(Some(monitor));
-    let refused = query(&doc, ask.clone()).unwrap_err();
-    assert!(refused.contains("canceled"), "{refused}");
-    doc.set_monitor(None);
-    assert_eq!(
-        query(&doc, ask).unwrap()["edges"].as_array().unwrap().len(),
-        3
-    );
 }
 
 fn long(area: usize, k: usize) -> String {

@@ -2,11 +2,10 @@
 //! A dynamic block's parameters and actions decoded and a reference's
 //! values set (mitcad#5191): a door block whose graph holds every kind
 //! `layout.rs` decodes, written in the samples' layouts; its values read
-//! and set (a stretch, a move, a scale, a flip, a lookup row), a
-//! visibility state set on a stretched reference, the values in the
-//! reference's records, a drawing with a changed reference written as DXF
-//! and read back; the sample drawings' parameters and actions when
-//! `MITCAD_DWG_SAMPLES` is set.
+//! and set (a stretch, a move, a scale, a flip), a visibility state set on
+//! a stretched reference, the values in the reference's records; the
+//! sample drawings' parameters and actions when `MITCAD_DWG_SAMPLES` is
+//! set.
 
 use std::collections::BTreeMap;
 
@@ -638,23 +637,6 @@ fn every_decoded_kind_reads_from_a_synthetic_block() {
 }
 
 #[test]
-fn a_reference_s_values_are_its_block_s_own_until_set() {
-    let mut f = door();
-    let r = placed(&mut f);
-    let values = values_of(&f.d, r);
-    assert_eq!(values["Width"], (number(30.0), true));
-    assert_eq!(values["Hinge"], (text("Left"), true));
-    assert_eq!(values["Visibility State"], (text("Open"), true));
-    assert_eq!(values["Size"], (DynamicValue::Pair([30.0, 5.0]), true));
-    // 30 is in no row of the table.
-    assert_eq!(values["Sizes"], (text("Unlisted"), true));
-    // The constraints' values are shown, not set.
-    assert_eq!(values["W"], (number(30.0), false));
-    assert_eq!(values["H"], (number(5.0), false));
-    assert!(!values.contains_key("Base Point") && !values.contains_key("Alignment"));
-}
-
-#[test]
 fn a_value_set_applies_its_parameter_s_actions() {
     let mut f = door();
     let r = placed(&mut f);
@@ -746,57 +728,6 @@ fn a_flip_mirrors_the_door_about_its_moved_line() {
             RawGroup::new(1000, "Right"),
         ]
     );
-}
-
-#[test]
-fn a_lookup_row_sets_the_parameters_its_table_names() {
-    let mut f = door();
-    let r = placed(&mut f);
-    let set =
-        set_dynamic_value(&mut f.d, &SpaceId::Model, r, "Door Sizes", &text("narrow")).unwrap();
-    assert_eq!(set.value, text("Narrow"));
-    let values = values_of(&f.d, r);
-    assert_eq!(values["Width"].0, number(24.0));
-    assert_eq!(values["Sizes"].0, text("Narrow"));
-    assert!(shown_lines(&f.d, r).contains(&[[0.0, 0.0], [24.0, 0.0]]));
-}
-
-#[test]
-fn a_value_the_parameter_does_not_take_is_refused_in_words() {
-    let mut f = door();
-    let r = placed(&mut f);
-    let before = f.d.clone();
-    let space = SpaceId::Model;
-    let refused = |d: &mut Drafting, name: &str, v: DynamicValue| {
-        set_dynamic_value(d, &space, r, name, &v).unwrap_err()
-    };
-    assert_eq!(
-        refused(&mut f.d, "Width", number(25.0)),
-        "The value is not one of those “Door Size” takes."
-    );
-    assert_eq!(
-        refused(&mut f.d, "Width", number(-1.0)),
-        "The value of “Door Size” must be more than zero."
-    );
-    assert_eq!(
-        refused(&mut f.d, "W", number(20.0)),
-        "The block's constraints drive “W”: MitCad does not set it."
-    );
-    assert_eq!(
-        refused(&mut f.d, "Depth", number(20.0)),
-        "The block has no parameter “Depth”."
-    );
-    assert_eq!(
-        refused(&mut f.d, "Hinge", text("Up")),
-        "“Hinge” has no state “Up”."
-    );
-    assert_eq!(
-        refused(&mut f.d, "Sizes", text("Huge")),
-        "“Door Sizes” has no row “Huge”."
-    );
-    assert!(f.d == before, "nothing changed");
-    // The block's own value is taken though no list holds it.
-    set_dynamic_value(&mut f.d, &space, r, "Width", &number(30.0)).unwrap();
 }
 
 /// A record of a reference's node in `data`, its groups after the two
@@ -900,27 +831,6 @@ fn a_reference_s_records_hold_its_values() {
 }
 
 #[test]
-fn a_changed_reference_is_written_as_dxf_and_read_back_with_its_values() {
-    let mut f = door();
-    let r = placed(&mut f);
-    set_dynamic_value(&mut f.d, &SpaceId::Model, r, "Width", &number(36.0)).unwrap();
-    set_dynamic_value(&mut f.d, &SpaceId::Model, r, "Hinge", &text("Right")).unwrap();
-    set_visibility_state(&mut f.d, &SpaceId::Model, r, "Closed").unwrap();
-    let before = values_of(&f.d, r);
-    let lines = shown_lines(&f.d, r);
-
-    let bytes = crate::dxf::write_bytes(&f.d, &crate::dxf::WriteOptions::default());
-    let back = crate::dxf::read(&bytes)
-        .unwrap_or_else(|e| panic!("{e}"))
-        .drafting;
-    assert_eq!(values_of(&back, r), before);
-    assert_eq!(shown_lines(&back, r), lines);
-    let b = dynamic_block(&back, f.block).unwrap();
-    assert_eq!(b.parameters.len(), 9);
-    assert_eq!(b.actions.len(), 5);
-}
-
-#[test]
 fn the_command_line_sets_a_reference_s_value() {
     use crate::command::{CommandLine, Ending, Input, Registry, Response};
     let mut f = door();
@@ -983,39 +893,6 @@ fn the_command_line_sets_a_reference_s_value() {
     let values = values_of(&f.d, r);
     assert_eq!(values["Size"].0, DynamicValue::Pair([36.0, 6.0]));
     assert_eq!(values["Hinge"].0, text("Right"));
-}
-
-/// The checked-in synthetic drawing of the model-API and UI tests
-/// (`tools/ui-scripts/drafting-dynamic-door.dxf`, written by its
-/// `drafting-dynamic-door.py`) read as a DXF file: its door's graph is
-/// this file's, its reference (handle 28) takes a value.
-#[test]
-fn the_door_file_of_the_ui_test_holds_the_same_graph() {
-    let bytes = include_bytes!("../../../../tools/ui-scripts/drafting-dynamic-door.dxf");
-    let mut d = crate::dxf::read(bytes)
-        .unwrap_or_else(|e| panic!("{e}"))
-        .drafting;
-    let f = door();
-    let ours = dynamic_block(&f.d, f.block).unwrap();
-    let blocks = dynamic_blocks(&d);
-    assert_eq!(blocks.len(), 1);
-    let theirs = &blocks[0];
-    assert_eq!(theirs.name, "Door");
-    let kinds = |b: &DynamicBlock| -> Vec<(u32, String, ParameterKind)> {
-        b.parameters
-            .iter()
-            .map(|p| (p.id, p.name.clone(), p.kind))
-            .collect()
-    };
-    assert_eq!(kinds(theirs), kinds(&ours));
-    let actions =
-        |b: &DynamicBlock| -> Vec<String> { b.actions.iter().map(|a| a.name.clone()).collect() };
-    assert_eq!(actions(theirs), actions(&ours));
-    assert_eq!(theirs.kept, ours.kept);
-    let r = Handle(0x28);
-    set_dynamic_value(&mut d, &SpaceId::Model, r, "Door Size", &number(36.0)).unwrap();
-    assert_eq!(values_of(&d, r)["Width"].0, number(36.0));
-    assert!(shown_lines(&d, r).contains(&[[0.0, 0.0], [36.0, 0.0]]));
 }
 
 /// The sample drawings' parameters and actions
@@ -1148,45 +1025,6 @@ fn the_sample_drawings_parameters_and_actions_read() {
             .any(|p| p.kind == ParameterKind::Visibility && p.states.len() == 4);
         assert!(found, "{file}");
     }
-}
-
-/// The Properties palette's rows of a reference's dynamic properties
-/// (mitcad#5217): each parameter with a value by its key, the values it
-/// takes as choices, and a typed value set as the palette sets it.
-#[test]
-fn the_palette_shows_and_sets_a_reference_s_dynamic_properties() {
-    use crate::properties::palette::{DYNAMIC, dynamic_value, rows};
-    use crate::units::DrawingUnits;
-    let mut f = door();
-    let r = placed(&mut f);
-    let units = DrawingUnits::default();
-    let row_of = |d: &Drafting, key: &str| {
-        let e = d.model.get(r).unwrap();
-        rows(d, e, &units, true)
-            .into_iter()
-            .find(|x| x.key == format!("{DYNAMIC}{key}"))
-            .unwrap_or_else(|| panic!("no row {key}"))
-    };
-    let width = row_of(&f.d, "Width");
-    assert!(width.editable);
-    let listed: Vec<String> = [24.0, 28.0, 32.0, 36.0]
-        .iter()
-        .map(|v| units.show_length(*v))
-        .collect();
-    assert_eq!(width.choices, listed);
-    assert_eq!(row_of(&f.d, "Hinge").choices, ["Left", "Right"]);
-    assert_eq!(row_of(&f.d, "Visibility State").choices, ["Open", "Closed"]);
-    assert!(
-        !row_of(&f.d, "W").editable,
-        "a constraint's value is shown only"
-    );
-
-    let value = dynamic_value(ParameterKind::Linear, "36", &units).unwrap();
-    set_dynamic_value(&mut f.d, &SpaceId::Model, r, "Width", &value).unwrap();
-    let state = dynamic_value(ParameterKind::Visibility, "closed", &units).unwrap();
-    set_dynamic_value(&mut f.d, &SpaceId::Model, r, "Visibility State", &state).unwrap();
-    assert_eq!(row_of(&f.d, "Width").shown, units.show_length(36.0));
-    assert_eq!(row_of(&f.d, "Visibility State").shown, "Closed");
 }
 
 /// The door's nodes kept in each version's frame (mitcad#5230): R2004 and

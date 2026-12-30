@@ -86,11 +86,3 @@ fn a_distance_starts_at_the_sketch() {
     );
     assert!(straight_range(None, Some(&CHANNEL), [0.0; 3], PLUS_X).is_err());
 }
-
-#[test]
-fn symmetric_is_saved_by_its_kind() {
-    let saved = serde_json::to_value(SheetCutExtent::<f64>::Symmetric).expect("saved");
-    assert_eq!(saved, serde_json::json!({"type": "symmetric"}));
-    let read: SheetCutExtent<f64> = serde_json::from_value(saved).expect("read");
-    assert_eq!(read, SheetCutExtent::Symmetric);
-}

@@ -56,6 +56,7 @@
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
+#include "../browser/BrowserBackground.hpp"
 #include "../cloud/CloudCourses.hpp"
 #include "../files/Libraries.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -82,6 +83,18 @@
 
 namespace mitcad {
 namespace {
+
+// The pane at the left or the right of the window.
+constexpr int kTutorialCardWidth = 360;
+
+// Floating: the pane's card at the left or the right, as tall as its column
+// lets it be, its width and the room it leaves the view as given.
+FloatingLayout::Sizing sideSizing(std::function<int(int, int)> widthFor, std::function<int()> leastBeside) {
+  FloatingLayout::Sizing sizing{kTutorialCardWidth, [] { return 4000; }, 1.0, false};
+  sizing.widthFor = std::move(widthFor);
+  sizing.leastBeside = std::move(leastBeside);
+  return sizing;
+}
 
 // What the tutorial's page asks of MitCad: the bridge's calls, the
 // component's and the profile's folders, and (watching the page widget's
@@ -593,7 +606,9 @@ void MainWindow::ensureTutorialPane() {
     card->setTitle(tr("Tutorial"));
     card->setContent(m_tutorialPane, QMargins(6, 0, 6, 8));
     // In the left column, as tall as it lets it be.
-    m_floating->addCard(card, FloatingLayout::Anchor::TopLeft, {360, [] { return 4000; }, 1.0, false});
+    m_floating->addCard(card, FloatingLayout::Anchor::TopLeft,
+                        sideSizing([this](int viewWidth, int) { return tutorialCardWidth(viewWidth); },
+                                   [this] { return tutorialLeastBeside(); }));
     m_tutorialContainer = card;
   } else {
     auto* dock = new QDockWidget(tr("Tutorial"), this);
@@ -614,6 +629,26 @@ void MainWindow::ensureTutorialPane() {
   }
 }
 
+int MainWindow::tutorialCardWidth(int viewWidth) const {
+  // Beside an open drawing (mitcad#7743): narrower in a smaller window, down
+  // to the Drawings card over it, so that its column leaves the drawing the
+  // half of the view that DrawingWorkspace::place asks for wherever the
+  // Drawings card alone does.
+  if (!drawingOpen()) {
+    return kTutorialCardWidth;
+  }
+  int room = viewWidth;
+  if (const auto* chat = qobject_cast<const GlassCard*>(m_chatContainer.data()); chat != nullptr && chat->isShown()) {
+    room -= FloatingLayout::kMargin + chat->slot().width() + FloatingLayout::kGap;
+  }
+  const int half = room / 2 - FloatingLayout::kMargin - FloatingLayout::kGap;
+  return std::clamp(std::min(viewWidth / 3, half), kBrowserCardWidth, kTutorialCardWidth);
+}
+
+int MainWindow::tutorialLeastBeside() const {
+  return drawingOpen() ? 2 * (FloatingLayout::kMargin + kBrowserCardWidth + FloatingLayout::kGap) : 0;
+}
+
 void MainWindow::dockTutorialPane(QDockWidget* dock, Qt::DockWidgetArea area) {
   if (dock->isFloating() || dockWidgetArea(dock) != area) {
     addDockWidget(area, dock, Qt::Horizontal);
@@ -628,7 +663,7 @@ void MainWindow::dockTutorialPane(QDockWidget* dock, Qt::DockWidgetArea area) {
   // 360 px wide, but never at the cost of the 3D view between the docks:
   // in a 1024 px window the Browser, the tutorial and the command panel
   // left it 100 px, the XY plane under the command panel (mitcad#2248).
-  constexpr int kWidth = 360;
+  constexpr int kWidth = kTutorialCardWidth;
   constexpr int kViewRoom = 320;
   int width = kWidth;
   if (const QWidget* central = centralWidget(); central != nullptr && dock->isVisible()) {
@@ -666,18 +701,21 @@ void MainWindow::placeTutorialPane(TutorialPlace place, bool animate) {
   const QString atOnce = QStringLiteral("at once");
   if (auto* card = qobject_cast<GlassCard*>(pane)) {
     // Floating: the card's anchor; the card moves to its new slot.
+    const FloatingLayout::Sizing side =
+        sideSizing([this](int viewWidth, int) { return tutorialCardWidth(viewWidth); },
+                   [this] { return tutorialLeastBeside(); });
     FloatingLayout::Sizing sizing;
     FloatingLayout::Anchor anchor = FloatingLayout::Anchor::TopLeft;
     switch (place) {
     case TutorialPlace::Left:
       // In the left column, as tall as it lets it be (ensureTutorialPane).
-      sizing = {360, [] { return 4000; }, 1.0, false};
+      sizing = side;
       break;
     case TutorialPlace::Right:
       // The right column from the rows to the bottom card; the Browser's
       // column at the left stays free.
       anchor = FloatingLayout::Anchor::Right;
-      sizing = {360, [] { return 4000; }, 1.0, false};
+      sizing = side;
       break;
     case TutorialPlace::Centre:
       anchor = FloatingLayout::Anchor::Center;

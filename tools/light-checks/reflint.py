@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """The API reference as `model_reference` reads it (mitcad#5410): a port of
-the parts of `core/mcp/src/reference.rs` that decide what a section, a
-command's entry and the contents answer, so that the reference lint
-(reference-lint.py) checks them without a build. Keep it in step with
+the parts of `core/mcp/src/reference.rs` that decide what a section and a
+command's entry answer, so that the reference lint (reference-lint.py)
+checks them without a build. Keep it in step with
 reference.rs: each function names the one it follows.
 
 Sizes are in bytes of UTF-8, as Rust's `len()`.
@@ -558,11 +558,6 @@ class Reference:
         if entry is None and self.listing(name):
             return None, ""
         return entry
-
-    def outline(self):
-        """`contents`' outline: the headings of levels 2 and 3."""
-        return "".join(("  " if h.level == 3 else "") + h.title + "\n"
-                       for h in self.sections() if h.level <= 3)
 
 
 TOPICS = "tools/reference-move/topics.tsv"

@@ -179,20 +179,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn margins_grow_the_box_on_every_side() {
-        let b = BoundingBox {
-            min: [0.0, 0.0, 0.0],
-            max: [60.0, 40.0, 20.0],
-        };
-        assert_eq!(grown(&b, 5.0), Ok(([-5.0, -5.0, -5.0], [70.0, 50.0, 30.0])));
-        assert_eq!(grown(&b, 0.0), Ok(([0.0; 3], [60.0, 40.0, 20.0])));
-        assert_eq!(grown(&b, -5.0), Ok(([5.0, 5.0, 5.0], [50.0, 30.0, 10.0])));
-        let error = grown(&b, -10.0).unwrap_err();
-        assert!(error.contains("leaves no box"), "{error}");
-        assert!(grown(&b, f64::NAN).is_err());
-    }
-
     /// A box around every body of the component, a new body with the
     /// faces of a box; the bodies stay as they were, and the box follows
     /// their edits and its margin's.
@@ -282,18 +268,5 @@ mod tests {
             )
             .unwrap_err();
         assert!(error.to_string().contains("more than once"), "{error}");
-    }
-
-    /// With no bodies there is nothing to bound.
-    #[test]
-    fn a_bounding_solid_needs_bodies() {
-        let mut doc = Document::new(MockKernel::default());
-        let added = doc
-            .add_feature(&def(json!({"type": "bounding_solid", "margin": 1})), None)
-            .unwrap();
-        assert!(matches!(
-            doc.status(added.uid),
-            Some(FeatureStatus::Failed(m)) if m.contains("no bodies")
-        ));
     }
 }

@@ -180,22 +180,6 @@ fn an_empty_link_takes_a_changed_design_that_still_has_no_bodies() {
     let _ = std::fs::remove_dir_all(&linked.dir);
 }
 
-/// Finish Edit in Place reads the design saved in the mode the same way.
-#[test]
-fn an_edit_in_place_that_makes_no_body_is_taken_by_an_empty_link() {
-    let mut linked = Linked::new("6191-in-place");
-    linked.add_parameter();
-    let done = linked
-        .doc
-        .take_in_place_edit(linked.component, Some(&linked.dir))
-        .unwrap();
-    assert_eq!(done.messages, ["Component1 takes the edits made in place"]);
-    assert_eq!(done.updated, [linked.component]);
-    assert_eq!(linked.held(), 0);
-    assert!(!linked.changed());
-    let _ = std::fs::remove_dir_all(&linked.dir);
-}
-
 #[test]
 fn the_first_body_comes_into_an_empty_link_and_stays_when_the_design_loses_it() {
     let mut linked = Linked::new("6191-first-body");

@@ -85,6 +85,7 @@ import shutil
 import subprocess
 import sys
 
+from crash_trace import trace_signal
 from reported_designs import check, fail, load, run
 
 FOLDER = "cloud-1994"
@@ -125,10 +126,7 @@ SOURCES = {
     },
 }
 
-VALGRIND_TIMEOUT = 420  # s: a crashing step run again under valgrind
-GDB_TIMEOUT = 120  # s: and under gdb
-TRACED_ERRORS = 3  # valgrind's first errors printed whole
-TRACED_LINES = 240  # at most this many lines of them
+AGAIN_TIMEOUT = 120  # s: a failed case run again with the dressups' trace
 JOG_LINES = 60  # the dressups' trace lines about the jogs printed after a failure
 
 
@@ -146,8 +144,7 @@ def trace_crash(cli, work, case, design):
     the dressups' trace (MITCAD_DRESSUP_TRACE), its lines about the jogs
     printed (whether the dressup built over them, and why not). On Linux,
     when that run kills mitcad-cli with a signal, it is run once more under
-    valgrind (its first invalid accesses printed) and under gdb (the
-    backtrace printed), where they are installed, so that the check's log
+    valgrind and gdb (crash_trace.trace_signal), so that the check's log
     shows where (mitcad#5169: a heap corruption that only said `free():
     invalid next size`)."""
     script = os.path.join(work, f"{case}-script.json")
@@ -156,7 +153,7 @@ def trace_crash(cli, work, case, design):
     arguments = [cli, "run", script, "--open", design]
     try:
         again = subprocess.run(arguments, capture_output=True, text=True, errors="replace",
-                               timeout=GDB_TIMEOUT, env=dict(os.environ, MITCAD_DRESSUP_TRACE="1"))
+                               timeout=AGAIN_TIMEOUT, env=dict(os.environ, MITCAD_DRESSUP_TRACE="1"))
     except subprocess.TimeoutExpired:
         return
     jog_lines = [line for line in again.stderr.splitlines() if "chain jogs:" in line]
@@ -168,50 +165,7 @@ def trace_crash(cli, work, case, design):
     if again.returncode >= 0 or not sys.platform.startswith("linux"):
         return
     print(f"{case}: mitcad-cli ends on signal {-again.returncode} again; its run traced:")
-    valgrind = shutil.which("valgrind")
-    if valgrind:
-        try:
-            done = subprocess.run([valgrind, "--error-limit=yes", "--num-callers=40"] + arguments,
-                                  capture_output=True, text=True, errors="replace", timeout=VALGRIND_TIMEOUT)
-            print_valgrind_errors(done.stderr)
-        except subprocess.TimeoutExpired:
-            print(f"  valgrind: not done in {VALGRIND_TIMEOUT} s")
-    gdb = shutil.which("gdb")
-    if gdb:
-        try:
-            done = subprocess.run([gdb, "-batch", "-ex", "run", "-ex", "bt 60", "--args"] + arguments,
-                                  capture_output=True, text=True, errors="replace", timeout=GDB_TIMEOUT)
-            frames = [line for line in done.stdout.splitlines() if line.startswith(("#", "Thread", "Program"))]
-            print("  gdb:")
-            for line in frames[:80]:
-                print(f"    {line[:400]}")
-        except subprocess.TimeoutExpired:
-            print(f"  gdb: not done in {GDB_TIMEOUT} s")
-    if not valgrind and not gdb:
-        print("  (neither valgrind nor gdb is installed)")
-
-
-def print_valgrind_errors(text):
-    """valgrind's first TRACED_ERRORS errors, each from its first line to
-    the blank line after it, and its error summary."""
-    blank = re.compile(r"^==\d+== ?$")
-    start = re.compile(r"^==\d+== (Invalid|Conditional|Use of|Mismatched|Source and|Syscall param|Argument)")
-    shown = []
-    count = 0
-    inside_error = False
-    for line in text.splitlines():
-        if start.match(line):
-            count += 1
-            inside_error = count <= TRACED_ERRORS
-        if inside_error:
-            shown.append(line)
-            if blank.match(line):
-                inside_error = False
-        if "ERROR SUMMARY" in line:
-            shown.append(line)
-    print("  valgrind:")
-    for line in shown[:TRACED_LINES]:
-        print(f"    {line[:400]}")
+    trace_signal(arguments)
 
 
 def find_file(work, folder, wanted, suffixes, copy_name):

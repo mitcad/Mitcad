@@ -160,6 +160,18 @@ void randomTests() {
   CHECK(tableLog(usualDamping()) ==
         united("One piece of metal: 0.2 to 1_%; Bolted or riveted metal: 2 to 5_%; "
                "Printed or molded plastic: 1 to 4_%"));
+  // mitcad#7998: a material's own is half its loss factor, once however many
+  // bodies are of it; one without a loss factor says nothing.
+  const auto of = [](const char* id, const char* name, const QJsonValue& loss) {
+    return QJsonObject{{QStringLiteral("material"), QLatin1String(id)},
+                       {QStringLiteral("material_name"), QLatin1String(name)},
+                       {QStringLiteral("loss_factor"), loss}};
+  };
+  const QJsonArray materials{of("mdf_raw", "MDF - raw", 0.0252), of("pla", "PLA Plastic", QJsonValue()),
+                             of("mdf_raw", "MDF - raw", 0.0252)};
+  CHECK(tableLog(usualDamping(materials)) ==
+        united("One piece of metal: 0.2 to 1_%; Bolted or riveted metal: 2 to 5_%; "
+               "Printed or molded plastic: 1 to 4_%; MDF - raw, the bare material: 1.26_%"));
 }
 
 } // namespace

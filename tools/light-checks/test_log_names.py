@@ -3,7 +3,6 @@
 """log-names.py on fixture sources and on this repository's own
 (mitcad#6885)."""
 
-import importlib.util
 import os
 import sys
 
@@ -21,7 +20,7 @@ class LogNames(lctest.Case):
     def places(self, files, *args):
         """The findings' `file:line` with the files written; a clean tree exits 0."""
         self.write(files)
-        status, lines = self.check(CHECK, *(args or ("--all",)))
+        status, lines = self.check_here(CHECK, *(args or ("--all",)))
         findings = self.findings(lines)
         self.assertEqual(status, 1 if findings else 0, lines)
         return [line.split(": ")[0] for line in findings]
@@ -132,9 +131,7 @@ class LogNames(lctest.Case):
 
     def test_every_exception_is_still_there(self):
         """SAFE and FIXED name lines the application writes: one whose line has gone would hide a later one."""
-        spec = importlib.util.spec_from_file_location("log_names", os.path.join(lctest.HERE, CHECK))
-        check = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(check)
+        check = lctest.loaded(CHECK)
         listed = [*check.SAFE, *((name, words) for name, texts in check.FIXED.items() for words in texts)]
         sources = {}
         for name in {name for name, _ in listed}:
@@ -177,7 +174,7 @@ class LogNames(lctest.Case):
     def test_the_mark_to_use(self):
         self.write({SOURCE: HEAD + INFO + '("Not read: %1").arg(errorText(e));\n' + INFO
                     + '("Opened %1").arg(documentName());\n}\n'})
-        _, lines = self.check(CHECK, "--all")
+        _, lines = self.check_here(CHECK, "--all")
         words, name = self.findings(lines)
         self.assertIn("with logname::text ", words)
         self.assertIn("with logname::design, project or file ", name)

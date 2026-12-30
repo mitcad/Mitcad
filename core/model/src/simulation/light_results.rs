@@ -25,6 +25,10 @@ pub const SUFFIXES: &[&str] = &[
     super::propeller::RESULTS_SUFFIX,
     super::pump::RESULTS_SUFFIX,
     super::aerodynamics::RESULTS_SUFFIX,
+    // A loudspeaker study's two solves, which write their own files
+    // (mitcad#7998).
+    super::loudspeaker_inside::RESULTS_SUFFIX,
+    super::loudspeaker_outside::RESULTS_SUFFIX,
 ];
 
 /// The results of a kind of study without a finite element mesh.

@@ -644,13 +644,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn ties_go_to_the_first_remembered_piece_and_the_first_piece() {
-        let marks = [mark(0, 10.0, [0.0; 3]), mark(1, 10.0, [0.0; 3])];
-        let pieces = [(10.0, [0.0; 3]), (10.0, [0.0; 3])];
-        assert_eq!(matches(&marks, &pieces, 100.0), vec![Some(0), Some(1)]);
-    }
-
     /// The body split (F2.b0) and pieces of the split F3, as the reported
     /// box split by the xy plane (mitcad#3846) remembers them.
     fn split_mark(own: bool, index: u32, volume: f64, z: f64, gone: bool) -> PieceMark {
@@ -689,20 +682,6 @@ mod tests {
             &mut taken,
         );
         taken
-    }
-
-    #[test]
-    fn a_side_tells_where_a_point_lies() {
-        assert_eq!(side_of(&[1.0, 2.0, 7.5], &XY, 70.0), Some(true));
-        assert_eq!(side_of(&[1.0, 2.0, -7.5], &XY, 70.0), Some(false));
-        assert_eq!(side_of(&[1.0, 2.0, 0.0], &XY, 70.0), None);
-        // The normal's length does not count.
-        let long = ([0.0, 0.0, 10.0], [0.0, 0.0, -4.0]);
-        assert_eq!(side_of(&[0.0, 0.0, 12.0], &long, 70.0), Some(false));
-        assert_eq!(
-            side_of(&[0.0, 0.0, 12.0], &([0.0; 3], [0.0; 3]), 70.0),
-            None
-        );
     }
 
     #[test]

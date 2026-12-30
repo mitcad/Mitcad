@@ -19,8 +19,17 @@ host (mitcad#7552), and by the starts in its step, at a ctest's own limit
 stall, with the ctests that overran their booking (mitcad#7531); a branch that
 only the fast runs' checks carried and an open ticket with the test's name are
 named (mitcad#7554); a dealt part's runs are compared with those of the same
-designs only (mitcad#7464)."""
+designs only (mitcad#7464).
 
+The fixtures go to the folder the test runner made for this test alone
+(TMPDIR, `mitcad-test-...`: on the machine it runs on, removed after it).
+Without that runner they go to $CHECK_TIMING_ALARM_WORK, else to a new
+temporary folder."""
+
+import contextlib
+import functools
+import importlib.util
+import io
 import json
 import os
 import shlex
@@ -33,11 +42,17 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "check-timing-alarm.py")
+SPEC = importlib.util.spec_from_file_location("check_timing_alarm", SCRIPT)
+ALARM = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ALARM)
 DAY = 86400.0
 START = 1797000000.0
 
-# The recorder's tables, as far as the alarm reads them.
+# The recorder's tables, as far as the alarm reads them. The fixture lives for
+# one test: its commits, one a check, need not wait until they are on the disk.
 SCHEMA = """
+PRAGMA journal_mode = MEMORY;
+PRAGMA synchronous = OFF;
 CREATE TABLE checks(id INTEGER PRIMARY KEY, log TEXT NOT NULL UNIQUE, ref TEXT, bundle TEXT,
   slot TEXT, sha TEXT, kind TEXT, start REAL, end REAL, wall REAL, result TEXT, tickets TEXT,
   branches TEXT);
@@ -72,11 +87,38 @@ def walls(base, count, jitter=0.03):
     return [base * (1.0 + jitter * ((i % 3) - 1)) for i in range(count)]
 
 
+def alarm(*args):
+    """The alarm run with these arguments, in this process: a start of the
+    script for each of the some 40 runs compiled it anew each time."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = ALARM.main(list(args))
+    return subprocess.CompletedProcess(args, code, out.getvalue(), err.getvalue())
+
+
 def git(repo, *args):
+    """A git command on a fixture's repository, which lives for one test: no
+    wait for the disk and no maintenance after a commit."""
     return subprocess.run(
         ["git", "-C", repo, "-c", "user.name=test", "-c", "user.email=test@example.com",
-         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "core.fsync=none",
+         "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args],
         capture_output=True, text=True, check=True).stdout.strip()
+
+
+def new_repo(repo):
+    """An empty repository, without the samples of git's template."""
+    os.makedirs(repo, exist_ok=True)
+    git(repo, "init", "-q", "--template=")
+    return repo
+
+
+@functools.lru_cache(maxsize=None)
+def no_commits():
+    """A repository without the fixtures' checked commits. In this checkout's
+    own the alarm would look for them among all its objects, on a check node
+    over the network."""
+    return new_repo(work_dir("no-commits"))
 
 
 class Fixture:
@@ -95,15 +137,10 @@ class Fixture:
         self.names = {}
         self.checks = 0
         self.profiles = {}
-        # The fixture's own profile and machine, never this machine's.
-        self.flags = ["--profiles", os.path.join(work, "profiles.json"), "--machine", "checks-host"]
-        # A repository without the fixture's commits. Not the tree this test
-        # is in: a release's Windows tree is a copy without .git, where git's
-        # refusal comes out on stderr (mitcad#7619).
-        empty = os.path.join(work, "no-commits")
-        os.makedirs(empty, exist_ok=True)
-        git(empty, "init", "-q")
-        self.flags += ["--repo", empty]
+        # The fixture's own profile, machine and repository, never this
+        # machine's. A later --repo of a test's own takes this one's place.
+        self.flags = ["--profiles", os.path.join(work, "profiles.json"), "--machine", "checks-host",
+                      "--repo", no_commits()]
 
     def check(self, day, tests, kind="full", result="failed", seconds=3600.0, build=None, ui=None,
               loads=None, sha=None, deal=None, branches=(), booked=None):
@@ -164,25 +201,16 @@ class Fixture:
     def commits(self, versions):
         """The commits of a repository of the fixture's own, one for each of
         `versions` ({path: text}), for the alarm to read the tests' files in."""
-        repo = os.path.join(self.work, "repo")
-        os.makedirs(repo, exist_ok=True)
-
-        def git(*args):
-            return subprocess.run(
-                ["git", "-C", repo, "-c", "user.name=test", "-c", "user.email=test@example.com",
-                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-                capture_output=True, text=True, check=True).stdout.strip()
-
-        git("init", "-q")
+        repo = new_repo(os.path.join(self.work, "repo"))
         made = []
         for files in versions:
             for path, text in files.items():
                 os.makedirs(os.path.dirname(os.path.join(repo, path)), exist_ok=True)
                 with open(os.path.join(repo, path), "w", encoding="utf-8") as out:
                     out.write(text)
-            git("add", ".")
-            git("commit", "-q", "--allow-empty", "-m", f"version {len(made) + 1}")
-            made.append(git("rev-parse", "HEAD")[:12])
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "--allow-empty", "-m", f"version {len(made) + 1}")
+            made.append(git(repo, "rev-parse", "HEAD")[:12])
         self.flags += ["--repo", repo]
         return made
 
@@ -191,9 +219,8 @@ class Fixture:
         with open(fake, "w", encoding="utf-8") as out:
             out.write(FAKE)
         log = os.path.join(self.work, "filed.jsonl")
-        command = [sys.executable, SCRIPT, "--db", self.db, "--state", os.path.join(self.work, state),
-                   *self.flags, "--", sys.executable, fake, log, "{title}", "{body}"]
-        done = subprocess.run(command, capture_output=True, text=True, check=False)
+        done = alarm("--db", self.db, "--state", os.path.join(self.work, state), *self.flags,
+                     "--", sys.executable, "-I", "-S", fake, log, "{title}", "{body}")
         filed = []
         if os.path.exists(log):
             with open(log, encoding="utf-8") as f:
@@ -202,6 +229,12 @@ class Fixture:
 
 
 def work_dir(name):
+    """The folder of a fixture. A check node has the build folder over the
+    network: with a history there for each case, this test waited 22 to 36 s
+    for 4 s of processor time (mitcad#7626)."""
+    own = os.environ.get("TMPDIR", "")
+    if os.path.basename(own.rstrip("/")).startswith("mitcad-test-") and os.path.isdir(own):
+        return os.path.join(os.path.abspath(own), name)
     root = os.environ.get("CHECK_TIMING_ALARM_WORK")
     if root:
         return os.path.join(root, name)
@@ -508,9 +541,7 @@ class TimingAlarm(unittest.TestCase):
         # has landed on dev, so the slow checks had it all the same; fix-3 was
         # in every check, fix-4 in some fast ones only.
         fx = Fixture(work_dir("lost"))
-        repo = os.path.join(fx.work, "repo")
-        os.makedirs(repo, exist_ok=True)
-        git(repo, "init", "-q")
+        repo = new_repo(os.path.join(fx.work, "repo"))
         git(repo, "symbolic-ref", "HEAD", "refs/heads/dev")
 
         def commit(text):
@@ -909,6 +940,7 @@ endforeach()
     def test_without_a_command_it_only_prints(self):
         fx = self.history("dry")
         state = os.path.join(fx.work, "dry-state.json")
+        # As a program of its own, as the check machine runs it.
         done = subprocess.run([sys.executable, SCRIPT, "--db", fx.db, "--state", state, *fx.flags],
                               capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -922,8 +954,7 @@ endforeach()
         # reset is, with the reset's known-good.
         fx = self.history("reset")
         state = os.path.join(fx.work, "state.json")
-        done = subprocess.run([sys.executable, SCRIPT, "--db", fx.db, "--state", state, *fx.flags, "--reset"],
-                              capture_output=True, text=True, check=False)
+        done = alarm("--db", fx.db, "--state", state, *fx.flags, "--reset")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("reset", done.stdout)
         with open(state, encoding="utf-8") as f:

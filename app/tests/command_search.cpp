@@ -312,6 +312,40 @@ int commandSearchTests() {
     CHECK(ranManage.rows == (std::vector<int>{0, 1}));
   }
   {
+    // The sketch's Line and the 3D Curves menus' Line, which starts it in a
+    // new 3D sketch (mitcad#7918). Outside a sketch "line" still says how to
+    // open one and Enter starts nothing, although the other Line could run,
+    // also when it ran last; "3d line" finds and selects that one. In a
+    // sketch the sketch's own Line is selected.
+    using mitcad::search::withRecentCommand;
+    std::vector<Candidate> lines(2);
+    lines[0].id = QStringLiteral("sketch.line_3d");
+    lines[0].startsSketchTool = true;
+    lines[0].keywords = {QStringLiteral("3d line")};
+    lines[1].id = QStringLiteral("sketch.line");
+    for (Candidate& line : lines) {
+      line.shown = QStringLiteral("Line");
+      line.english = line.shown;
+    }
+    lines[1].enabled = false;
+    lines[1].modeHint = openSketch;
+    const QStringList ran = withRecentCommand(QStringList(), lines[0].id);
+    const auto outside = list(lines, normalizedText(QStringLiteral("line")), ran);
+    CHECK(outside.hint == openSketch);
+    CHECK(outside.current == -1);
+    CHECK(outside.rows == (std::vector<int>{1, 0}));
+    const auto spatial = list(lines, normalizedText(QStringLiteral("3d line")));
+    CHECK(spatial.hint.isEmpty());
+    CHECK(spatial.current == 0 && spatial.rows == std::vector<int>{0});
+    lines[0].enabled = false;
+    lines[0].modeHint = finishSketch;
+    lines[1].enabled = true;
+    lines[1].modeHint.clear();
+    const auto inside = list(lines, normalizedText(QStringLiteral("line")), ran);
+    CHECK(inside.hint.isEmpty());
+    CHECK(inside.current == 0 && inside.rows.front() == 1);
+  }
+  {
     // New Study and a vibration study's own commands by the field's names of
     // its two kinds (mitcad#6852), whole or begun; another study's not.
     using mitcad::search::score;

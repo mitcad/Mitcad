@@ -12,14 +12,29 @@
 
 #include <QThread>
 #include <QThreadPool>
+#include <QtGlobal>
 
 namespace mitcad {
 
 // The threads that help sharedLoop(), apart from the application's global
 // pool, whose long tasks would keep the helpers from starting.
+//
+// Never destroyed on Windows (mitcad#6402): its destructor waits for the
+// pool's threads, and there it would run among the process's exit functions,
+// under the C runtime's exit lock. The first Qt thread of a process registers
+// statics of Qt's own as it starts, which takes the same lock: a process that
+// ended while its first helper was still starting never ended. ExitProcess
+// ends the threads before any DLL's statics go. Elsewhere the exit functions
+// run without such a lock, and the wait keeps a late helper from statics
+// already gone.
 inline QThreadPool& sharedLoopPool() {
+#ifdef Q_OS_WIN
+  static QThreadPool* const pool = new QThreadPool();
+  return *pool;
+#else
   static QThreadPool pool;
   return pool;
+#endif
 }
 
 // Calls task(from, to) for each block of [0, size), on the calling thread and

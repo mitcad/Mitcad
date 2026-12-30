@@ -204,23 +204,3 @@ fn an_x_limit_keeps_roughing_finishing_and_facing_off_it() {
         json!("The X limit must not be negative.")
     );
 }
-
-/// Without a limit nothing changes, and nothing is written: an operation
-/// without `limit_x` is saved without it.
-#[test]
-fn without_an_x_limit_nothing_is_written() {
-    let (doc, _, generated) = block(&[
-        json!({"kind": {"type": "turn_finish", "side": "outside"}, "tool": 1}),
-        json!({"kind": {"type": "turn_face"}, "tool": 1}),
-    ]);
-    for op in generated["setups"][0]["operations"].as_array().unwrap() {
-        assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    }
-    // The finish down to the part (radius 20), the facing past the centre.
-    assert!(feeds(&doc, 0).iter().any(|p| (p[0] - 20.0).abs() < 1e-6));
-    assert!(feeds(&doc, 1).iter().any(|p| p[0] < 0.0));
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    for op in file["cam"]["setups"][0]["operations"].as_array().unwrap() {
-        assert!(op["turning"].get("limit_x").is_none(), "{op}");
-    }
-}

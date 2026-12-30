@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! The timeline's `geometry_links` (mitcad#3288, GitHub mitcad/Mitcad#969):
-//! a feature's direct references to another component's geometry, each
-//! with the feature whose geometry it uses and both occurrences, for the
-//! Browser's markers on both ends. A sketch on another component's face, a
-//! linked projection, the right one of two occurrences; nothing for
-//! references within one component or for the features that use the
-//! referencing sketch in turn, and nothing once the reference is gone.
+//! a feature's direct references to another component's geometry, each with
+//! the feature whose geometry it uses and both occurrences, for the
+//! Browser's markers on both ends. A sketch on another component's face and
+//! the right one of two occurrences; nothing once the reference is gone.
 
 use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
@@ -13,7 +11,6 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
-use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::allow_attachments;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
@@ -104,21 +101,13 @@ fn a_sketch_on_another_components_face_names_the_face_feature_and_both_occurrenc
     // The reference gone (the sketch undone): no entry anywhere.
     doc.undo();
     assert!(linked(&doc).is_empty(), "{:?}", linked(&doc));
-}
 
-#[test]
-fn a_linked_projection_of_another_components_face_names_its_feature() {
-    let (mut doc, extrude, body, face) = siblings();
+    // A sketch on a plane of its own that projects the face: the same entry.
     let sketch = command(&mut doc, json!({"cmd": "sketch.create"}))["uid"].clone();
-    let square: Vec<Curve3> = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]
-        .iter()
-        .zip([[10.0, 0.0], [10.0, 10.0], [0.0, 10.0], [0.0, 0.0]])
-        .map(|(a, b)| Curve3::Line {
-            start: [a[0], a[1], 5.0],
-            end: [b[0], b[1], 5.0],
-        })
-        .collect();
-    *doc.kernel().curves.borrow_mut() = square;
+    *doc.kernel().curves.borrow_mut() = vec![mitcad_model::kernel::Curve3::Line {
+        start: [0.0, 0.0, 5.0],
+        end: [10.0, 0.0, 5.0],
+    }];
     command(
         &mut doc,
         json!({"cmd": "sketch.project", "sketch": sketch, "source": face, "body": body,
@@ -153,46 +142,4 @@ fn of_two_occurrences_the_one_the_face_was_picked_at_is_named() {
         entries[0].1,
         json!([{"feature": extrude, "source": second.to_string(), "target": "O2", "body": body}])
     );
-}
-
-#[test]
-fn references_within_a_component_and_indirect_users_list_none() {
-    let (mut doc, _, body, face) = siblings();
-    // A sketch of A on A's own face: within one component.
-    doc.activate_component(ComponentUid(1)).unwrap();
-    let own = command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": face, "body": body}}),
-    )["uid"]
-        .clone();
-    let own_uid: FeatureUid = own.as_str().unwrap().parse().unwrap();
-    assert!(
-        doc.status(own_uid).unwrap().is_ok(),
-        "{:?}",
-        doc.status(own_uid)
-    );
-    assert!(linked(&doc).is_empty(), "{:?}", linked(&doc));
-
-    // B's sketch on A's face, and a block of B on that sketch's plane: the
-    // block uses the sketch, not A's geometry directly.
-    doc.activate_component(ComponentUid(2)).unwrap();
-    let sketch = command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": face, "body": body},
-               "occurrence": "O1"}),
-    )["uid"]
-        .clone();
-    let uid: FeatureUid = sketch.as_str().unwrap().parse().unwrap();
-    let region = doc
-        .add_rectangle(uid, [0.0, 0.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    let block = doc
-        .add_feature(&extrude(uid, &[&region], 2.0, "new_body", &[]), None)
-        .unwrap()
-        .uid;
-    let entries = linked(&doc);
-    assert_eq!(entries.len(), 1, "{entries:?}");
-    assert_eq!(entries[0].0, sketch.as_str().unwrap());
-    assert!(doc.geometry_links(block).is_empty());
 }

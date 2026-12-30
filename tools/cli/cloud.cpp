@@ -33,10 +33,9 @@ const char* const kCloudUsage = R"(  mitcad-cli cloud command <json>
       and projects in the first account's own space, on the free plan
       (tools/ui-scripts/start-groups.mitcad-ui), groups-pro the same on Pro
       with a private project; --scenario activity the first account's
-      activity on its own things, three of six entries unread
-      (tools/ui-scripts/start-activity.mitcad-ui); --scenario links the
-      community's with a second version of a design the first account edits
-      and a tutorial course (tools/ui-scripts/cloud-links.mitcad-ui,
+      activity on its own things, three of six entries unread; --scenario
+      links the community's with a second version of a design the first
+      account edits and a tutorial course (tools/ui-scripts/cloud-links.mitcad-ui,
       cloud-tutorial-links.mitcad-ui); --scenario instructions projects with
       instructions for AI assistants (tools/ui-scripts/
       agent-content-cloud.mitcad-ui); --scenario sync the first account's

@@ -8,15 +8,14 @@
 # check-all sources: tools/ui-scripts/view-turntable.mitcad-ui tools/ui-scripts/turntable.json
 # View › Turntable (mitcad#3249, GitHub mitcad/Mitcad#897) through the real
 # UI: the shared input script tools/ui-scripts/view-turntable.mitcad-ui
-# (also run by tools/ui-windows-view-turntable-test.ps1) on the block that
-# mitcad-cli makes (tools/ui-scripts/turntable.json), in the Floating and
-# then the Docked layout, each with settings of its own: Turntable pinned
-# to the navigation bar after Edit Parameters; a click turns the view about
-# the design's Z axis through the block's middle at 30°/s; Preferences ›
+# on the block that mitcad-cli makes (tools/ui-scripts/turntable.json), in the
+# Floating and then the Docked layout, each with settings of its own: Turntable
+# pinned to the navigation bar after Edit Parameters; a click turns the view
+# about the design's Z axis through the block's middle at 30°/s; Preferences ›
 # Navigation's Turntable speed applies at once and is saved; a second click
-# stops it after successive full turns, the camera turned about the axis
-# by the angle turned, its tilt, target and zoom kept, the design's
-# revision unchanged; the wheel, an arrow key and Fit stop it too.
+# stops it after successive full turns, the camera turned about the axis by the
+# angle turned, its tilt, target and zoom kept, the design's revision
+# unchanged; the wheel, an arrow key and Fit stop it too.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-turntable-test.sh
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-turntable.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-turntable.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 # The Preferences dialog keeps its changes with OK, its default button.

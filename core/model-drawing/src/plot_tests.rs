@@ -5,7 +5,8 @@
 //! viewports; a viewport's dashes with `$PSLTSCALE` on and off; points by
 //! `$PDMODE` and `$PDSIZE`; annotative objects in a 1:50 and a 1:5
 //! viewport at the same paper size; plot styles and the plot's paper; a
-//! polyline's width filled (mitcad#6196).
+//! polyline's width filled (mitcad#6196); the plot solid after a sheet that
+//! ends in a chain line (mitcad#7743).
 
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use super::def::{Drawing, DrawingSheet};
 use super::drafting_def::DrawingDrafting;
 use super::pdf;
 use super::plot::{SheetPlot, plot_page, sheet_plot};
-use super::sheet::{Sheet, font_size};
+use super::sheet::{Group, Pen, Sheet, font_size};
 use super::svg;
 use super::trim_number;
 use mitcad_model::drafting::entity::{
@@ -23,7 +24,9 @@ use mitcad_model::drafting::entity::{
 };
 use mitcad_model::drafting::plot::{PlotPaper, PlotSettings};
 use mitcad_model::drafting::tables::BlockDef;
-use mitcad_model::drafting::{AnnoScale, Annotative, Drafting, Entity, Handle, ScaleRep, SpaceId};
+use mitcad_model::drafting::{
+    AnnoScale, Annotative, Drafting, Entity, Handle, ScaleRep, SpaceId, Store,
+};
 
 type P2 = [f64; 2];
 
@@ -63,15 +66,21 @@ fn viewport(id: u32, window: [P2; 2], scale: f64, at: P2, frozen: &[Handle]) -> 
 fn plotted(drawing: &Drawing) -> (SheetPlot, String) {
     let (w, h) = drawing.sheets[0].dimensions();
     let plot = sheet_plot(drawing, 0, w, h).unwrap();
+    let content = plotted_over(drawing, Vec::new(), &plot);
+    (plot, content)
+}
+
+/// The PDF of a sheet of the drawing's size holding `groups`, `plot` over it.
+fn plotted_over(drawing: &Drawing, groups: Vec<Group>, plot: &SheetPlot) -> String {
+    let (w, h) = drawing.sheets[0].dimensions();
     let sheet = Sheet {
         width: w,
         height: h,
         title: "Plot".to_owned(),
-        groups: Vec::new(),
+        groups,
         widths: Default::default(),
     };
-    let bytes = pdf::write_plotted(&[sheet], &[Some(plot.clone())], "Plot");
-    (plot, page_content(&bytes))
+    page_content(&pdf::write_plotted(&[sheet], &[Some(plot.clone())], "Plot"))
 }
 
 /// A PDF's first stream: its first page's content.
@@ -105,6 +114,34 @@ fn segments(content: &str) -> Vec<(P2, P2)> {
             }
             _ => {}
         }
+    }
+    out
+}
+
+/// Each stroked path of a content in order, its points and the dash pattern
+/// in effect as it is stroked (`[] 0`: solid), through `q` and `Q`.
+fn strokes(content: &str) -> Vec<(String, Vec<P2>)> {
+    let mut out = Vec::new();
+    let mut dash = "[] 0".to_owned();
+    let mut saved = Vec::new();
+    let mut path: Vec<P2> = Vec::new();
+    let mut operands: Vec<&str> = Vec::new();
+    for word in content.split_whitespace() {
+        if !word.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            operands.push(word);
+            continue;
+        }
+        let at = |back: usize| -> f64 { operands[operands.len() - back].parse().unwrap() };
+        match word {
+            "q" => saved.push(dash.clone()),
+            "Q" => dash = saved.pop().unwrap(),
+            "d" => dash = operands.join(" "),
+            "m" => path = vec![[at(2), at(1)]],
+            "l" => path.push([at(2), at(1)]),
+            "S" | "s" => out.push((dash.clone(), std::mem::take(&mut path))),
+            _ => {}
+        }
+        operands.clear();
     }
     out
 }
@@ -658,4 +695,67 @@ fn a_turned_viewport_plots_its_drafting_and_its_frame_turned() {
     // The SVG's clip is the same frame.
     let layer = &plot.layers[0];
     assert_eq!(layer.clip, Some([[82.5, 70.0], [117.5, 130.0]]));
+}
+
+/// A sheet whose own items end in a chain line, as the projection symbol's
+/// center lines end the title block (mitcad#7743): the paper space, a
+/// viewport and a detail's circle over it are stroked solid, a continuous
+/// line whole and a dashed one in the renderer's own dashes; the sheet's
+/// lines keep their pens.
+#[test]
+fn a_plot_over_a_sheet_that_ends_in_a_chain_line_is_solid() {
+    let mut d = Drafting::new();
+    let layer = d.tables.current_layer;
+    add_line(&mut d, Common::on(layer), [0.0, 0.0], [100.0, 0.0]);
+    let mut dashed = Common::on(layer);
+    dashed.linetype = LinetypeRef::Handle(d.tables.linetypes.by_name("DASHED").unwrap().handle);
+    add_line(&mut d, dashed, [0.0, 40.0], [100.0, 40.0]);
+    // The paper space's own outline (its lines are the sheet's items).
+    d.papers.insert("P1".to_owned(), Store::new());
+    let outline = EntityKind::Polyline(Polyline {
+        vertices: vec![Vertex::at([10.0, 200.0]), Vertex::at([90.0, 200.0])],
+        closed: false,
+        width: 0.0,
+        linetype_gen: false,
+        curve: None,
+    });
+    d.add(&SpaceId::Paper("P1".to_owned()), Common::on(layer), outline)
+        .unwrap();
+    let views = json!([viewport(1, WINDOW, 0.5, [100.0, 100.0], &[])]);
+    let mut drawing = drawing(d, views);
+    drawing.sheets[0].paper = Some("P1".to_owned());
+    let (mut plot, _) = plotted(&drawing);
+    assert_eq!(plot.layers.len(), 2, "the paper space and the viewport");
+    // The same view as a detail, clipped to a circle.
+    let mut detail = plot.layers[1].clone();
+    detail.circle = Some(([100.0, 100.0], 30.0));
+    plot.layers.push(detail);
+
+    let mut own = Group::new("title-block");
+    own.line(Pen::Thin, [300.0, 20.0], [400.0, 20.0]);
+    own.line(Pen::Chain, [300.0, 30.0], [400.0, 30.0]);
+    let content = plotted_over(&drawing, vec![own], &plot);
+    let drawn = strokes(&content);
+    let patterns: Vec<&str> = drawn.iter().map(|(dash, _)| dash.as_str()).collect();
+    assert_eq!(patterns[..2], ["[] 0", "[12 1.5 0.5 1.5] 0"], "{content}");
+    assert!(patterns[2..].iter().all(|p| *p == "[] 0"), "{content}");
+    let whole = |a: P2, b: P2| {
+        let same = |path: &Vec<P2>| path.len() == 2 && path[0] == a && path[1] == b;
+        drawn[2..].iter().filter(|(_, path)| same(path)).count()
+    };
+    assert_eq!(whole([10.0, 200.0], [90.0, 200.0]), 1, "{content}");
+    assert_eq!(whole([75.0, 87.5], [125.0, 87.5]), 2, "{content}");
+    // The dashed line, 50 long on paper: pieces with gaps between them.
+    let mut dashes: Vec<P2> = drawn[2..]
+        .iter()
+        .filter(|(_, path)| path.iter().all(|p| near(p[1], 107.5)))
+        .map(|(_, path)| [path[0][0], path[path.len() - 1][0]])
+        .collect();
+    assert_eq!(dashes.len() % 2, 0, "as many in the detail: {dashes:?}");
+    dashes.truncate(dashes.len() / 2);
+    assert!(dashes.len() >= 2, "{dashes:?}");
+    assert!(
+        dashes.windows(2).all(|w| w[1][0] - w[0][1] > 1.0),
+        "{dashes:?}"
+    );
 }

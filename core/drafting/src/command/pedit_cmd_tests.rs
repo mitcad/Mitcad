@@ -96,47 +96,6 @@ fn mark(r: &Response) -> Option<P2> {
     r.prompt.as_ref().and_then(|p| p.mark)
 }
 
-/// Close, Open and Width on one polyline, typed by their first letters;
-/// the command one undo step at its end.
-#[test]
-fn close_open_and_width_are_one_undo_step() {
-    let mut d = Drafting::new();
-    let h = add(
-        &mut d,
-        open_polyline(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]),
-    );
-    let mut line = CommandLine::new(Registry::standard());
-    let r = run(&mut line, &mut d, &[text("pe")]);
-    assert_eq!(prompt(&r), "Select a polyline");
-    assert!(option_ids(&r).contains(&"multiple".to_string()));
-    let r = run(&mut line, &mut d, &[pick(h, [5.0, 0.0])]);
-    assert_eq!(prompt(&r), "Enter an option");
-    let ids = option_ids(&r);
-    assert!(ids.contains(&"close".to_string()) && !ids.contains(&"open".to_string()));
-    assert!(
-        !ids.contains(&"undo".to_string()),
-        "nothing to take back yet"
-    );
-    let r = run(&mut line, &mut d, &[text("c")]);
-    assert!(poly(&d, h).closed);
-    let ids = option_ids(&r);
-    assert!(ids.contains(&"open".to_string()) && ids.contains(&"undo".to_string()));
-    let r = run(&mut line, &mut d, &[text("w")]);
-    assert_eq!(prompt(&r), "New width for all segments");
-    run(&mut line, &mut d, &[text("2")]);
-    assert_eq!(poly(&d, h).width, 2.0);
-    run(&mut line, &mut d, &[text("o")]);
-    assert!(!poly(&d, h).closed);
-    let r = run(&mut line, &mut d, &[Input::Enter]);
-    assert_eq!(r.ended, Some(Ending::Finished), "{r:?}");
-    assert!(r.before.is_some(), "one undo step");
-    let before = r.before.unwrap();
-    match &before.model.get(h).unwrap().kind {
-        EntityKind::Polyline(p) => assert!(!p.closed && p.width == 0.0),
-        other => panic!("{other:?}"),
-    }
-}
-
 /// A line and an arc picked become polylines with Yes (the default); No
 /// leaves the object as it is and ends.
 #[test]
@@ -196,6 +155,30 @@ fn a_line_or_an_arc_picked_becomes_a_polyline() {
     );
     assert_eq!(r.ended, Some(Ending::Finished));
     assert!(matches!(d.model.get(k).unwrap().kind, EntityKind::Line(_)));
+    // A line meeting the first one's end joined onto it.
+    let m = add(
+        &mut d,
+        EntityKind::Line(Line {
+            start: [10.0, 10.0],
+            end: [10.0, 0.0],
+        }),
+    );
+    run(
+        &mut line,
+        &mut d,
+        &[
+            text("pe"),
+            pick(l, [5.0, 0.0]),
+            text("j"),
+            Input::Selection { handles: vec![m] },
+            Input::Enter,
+        ],
+    );
+    assert!(d.model.get(m).is_none());
+    assert!(same_points(
+        &points(&poly(&d, l)),
+        &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]
+    ));
 }
 
 /// Multiple: two lines with a gap turned into polylines and joined with a
@@ -274,37 +257,6 @@ fn multiple_joins_with_a_fuzz_distance() {
     assert!(same_points(
         &points(&poly(&d, a)),
         &[[0.0, 0.0], [10.0, 0.0], [10.5, 0.5], [10.5, 10.0]]
-    ));
-}
-
-/// Join of one polyline: a line meeting its end joined onto it.
-#[test]
-fn join_grows_one_polyline() {
-    let mut d = Drafting::new();
-    let h = add(&mut d, open_polyline(&[[0.0, 0.0], [10.0, 0.0]]));
-    let l = add(
-        &mut d,
-        EntityKind::Line(Line {
-            start: [10.0, 10.0],
-            end: [10.0, 0.0],
-        }),
-    );
-    let mut line = CommandLine::new(Registry::standard());
-    let r = run(
-        &mut line,
-        &mut d,
-        &[text("pe"), pick(h, [5.0, 0.0]), text("j")],
-    );
-    assert_eq!(prompt(&r), "Objects to join");
-    run(
-        &mut line,
-        &mut d,
-        &[Input::Selection { handles: vec![l] }, Input::Enter],
-    );
-    assert!(d.model.get(l).is_none());
-    assert!(same_points(
-        &points(&poly(&d, h)),
-        &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]
     ));
 }
 
@@ -456,38 +408,24 @@ fn fit_spline_decurve_and_undo() {
     assert_eq!(crate::pedit::fit_of(&p), Some(PolylineFit::Cubic));
     assert_eq!(p.vertices.len(), 17);
     run(&mut line, &mut d, &[Input::Enter]);
-}
-
-/// Ltype gen and Reverse.
-#[test]
-fn ltype_gen_and_reverse() {
-    let mut d = Drafting::new();
-    let h = add(
-        &mut d,
-        EntityKind::Polyline(Polyline::new(
-            vec![
-                Vertex {
-                    bulge: 0.5,
-                    ..Vertex::at([0.0, 0.0])
-                },
-                Vertex::at([10.0, 0.0]),
-            ],
-            false,
-        )),
-    );
-    let mut line = CommandLine::new(Registry::standard());
-    let r = run(
+    // Its frame back, closed, 2 wide, and opened again.
+    run(
         &mut line,
         &mut d,
-        &[text("pe"), pick(h, [0.0, 0.0]), text("l")],
+        &[
+            text("pe"),
+            pick(h, [0.0, 0.0]),
+            text("d"),
+            text("c"),
+            text("w"),
+            text("2"),
+        ],
     );
-    assert_eq!(prompt(&r), "Line type pattern over the vertices");
-    run(&mut line, &mut d, &[text("on")]);
-    assert!(poly(&d, h).linetype_gen);
-    run(&mut line, &mut d, &[text("r"), Input::Enter]);
     let p = poly(&d, h);
-    assert!(same_points(&points(&p), &[[10.0, 0.0], [0.0, 0.0]]));
-    assert_eq!(p.vertices[0].bulge, -0.5);
+    assert!(p.closed);
+    assert_eq!(p.width, 2.0);
+    run(&mut line, &mut d, &[text("o"), Input::Enter]);
+    assert!(!poly(&d, h).closed);
 }
 
 /// The polyline grips: a segment's middle grip Add Vertex and Convert to

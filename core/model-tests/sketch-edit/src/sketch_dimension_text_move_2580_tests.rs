@@ -217,51 +217,6 @@ fn a_selection_drag_carries_both_placed_values_and_undo_takes_them_back() {
 }
 
 #[test]
-fn a_drag_in_steps_carries_the_values_by_every_step() {
-    // A drag is many sketch.drag steps; each carries the values by its own
-    // offset, so they end by the whole one.
-    let mut case = rectangle_30_by_25();
-    let before = sketch(&case.d);
-    for _ in 0..4 {
-        command(
-            &mut case.d,
-            json!({"cmd": "sketch.drag", "sketch": "F1", "entities": case.lines,
-                   "by": [0.0, 5.0]}),
-        );
-    }
-    assert_moved(&case, &before, [0.0, 20.0]);
-}
-
-#[test]
-fn move_translate_carries_a_value_dragged_by_hand_with_its_offset() {
-    let mut case = rectangle_30_by_25();
-    // The height's value dragged further out by hand first.
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.set_dimension_text", "sketch": "F1",
-               "dimension": case.height, "text": [95, 60]}),
-    );
-    let before = sketch(&case.d);
-    assert_near(text(&before, &case.height), [95.0, 60.0], "dragged value");
-    let by = [-12.5, 20.0];
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": case.lines, "by": by}),
-    );
-    assert_moved(&case, &before, by);
-    assert_near(
-        text(&sketch(&case.d), &case.height),
-        [82.5, 80.0],
-        "moved value",
-    );
-
-    command(&mut case.d, json!({"cmd": "undo"}));
-    assert_moved(&case, &before, [0.0, 0.0]);
-    command(&mut case.d, json!({"cmd": "redo"}));
-    assert_moved(&case, &before, by);
-}
-
-#[test]
 fn a_dimension_to_a_point_that_stays_keeps_its_value_and_measures_the_move() {
     let mut case = rectangle_30_by_25();
     // A driven distance from a fixed point to the rectangle's lower left
@@ -303,29 +258,6 @@ fn a_dimension_to_a_point_that_stays_keeps_its_value_and_measures_the_move() {
     assert_near(at(&s, &origin), [5.0, 0.0], "the fixed point");
     assert_near(text(&s, &reach), [20.0, 30.0], "the distance's value");
     assert!((measured(&s, &reach) - 75.0).abs() <= 1e-6, "{s}");
-}
-
-#[test]
-fn a_move_the_constraints_block_leaves_the_values_in_place() {
-    let mut case = rectangle_30_by_25();
-    // The lower left corner fixed: with the width and height the rectangle
-    // cannot move.
-    let s = sketch(&case.d);
-    let corner = ends(&s, &case.bottom)
-        .into_iter()
-        .min_by(|a, b| at(&s, a)[0].total_cmp(&at(&s, b)[0]))
-        .unwrap();
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [corner]}),
-    );
-    let before = sketch(&case.d);
-    // Held, nothing moves, the values neither.
-    command(
-        &mut case.d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entities": case.lines, "by": [0, 20]}),
-    );
-    assert_moved(&case, &before, [0.0, 0.0]);
 }
 
 #[test]

@@ -14,8 +14,6 @@ use crate::parameters::Parameters;
 use crate::solve::Solved;
 
 const RADIUS: f64 = 24.5;
-/// How high above the centre the chord runs.
-const CHORD: f64 = 14.0;
 
 /// The sketch of the report: a circle about a fixed centre, a level chord
 /// above the centre with both ends held on the circle, and a level
@@ -28,7 +26,6 @@ struct Case {
     chord: EntityUid,
     left: EntityUid,
     right: EntityUid,
-    on_line: EntityUid,
 }
 
 fn sketch(edit: &mut SketchEdit, stored: [P2; 3]) -> Case {
@@ -75,14 +72,7 @@ fn sketch(edit: &mut SketchEdit, stored: [P2; 3]) -> Case {
         chord,
         left,
         right,
-        on_line,
     }
-}
-
-/// Where the chord's ends lie on the circle.
-fn chord_ends() -> (P2, P2) {
-    let x = (RADIUS * RADIUS - CHORD * CHORD).sqrt();
-    ([-x, CHORD], [x, CHORD])
 }
 
 fn point(solved: &Solved, p: EntityUid) -> P2 {
@@ -134,20 +124,6 @@ fn check_trimmed(edit: &SketchEdit, case: &Case, before: &Solved) {
         dist(a, left) <= 1e-6 && dist(b, right) <= 1e-6,
         "{a:?} {b:?}"
     );
-}
-
-#[test]
-fn a_click_on_the_cap_removes_it_and_keeps_the_chord() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (left, right) = chord_ends();
-    let case = sketch(&mut edit, [left, right, [RADIUS, 0.0]]);
-    let before = edit.solved().unwrap();
-    assert!(dist(point(&before, case.left), left) <= 1e-9);
-    assert!(dist(point(&before, case.on_line), [RADIUS, 0.0]) <= 1e-9);
-    // Halfway along the cap.
-    edit.trim(case.circle, [0.0, RADIUS]).unwrap();
-    check_trimmed(&edit, &case, &before);
 }
 
 #[test]

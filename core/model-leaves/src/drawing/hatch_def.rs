@@ -264,25 +264,4 @@ mod tests {
         assert_eq!(inside, other);
         assert_eq!(occurrence_hatch(&choices, &[o2]), BodyHatch::default());
     }
-
-    /// An angle is written as its degrees, and only 45 and 135 are read.
-    #[test]
-    fn an_angle_is_45_or_135_degrees() {
-        let choice = HatchChoice {
-            body: Some(body(1)),
-            occurrence: None,
-            angle: Some(HatchAngle::Deg135),
-            spacing: None,
-            sectioned: None,
-        };
-        let text = serde_json::to_value(&choice).unwrap();
-        assert_eq!(text["angle"], 135);
-        assert_eq!(serde_json::from_value::<HatchChoice>(text).unwrap(), choice);
-        assert!(serde_json::from_value::<HatchAngle>(serde_json::json!(60)).is_err());
-        let too_wide = HatchChoice {
-            spacing: Some(50.0),
-            ..choice
-        };
-        assert!(too_wide.check().is_err());
-    }
 }

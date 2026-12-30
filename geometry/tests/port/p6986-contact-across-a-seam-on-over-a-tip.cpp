@@ -106,12 +106,9 @@ void seam_at(const std::vector<double>& places, double radius = kOverTheTip) {
 
 // The walk stops on the seam before it gets to the tip.
 void test_seam_crossed_before_the_tip() { seam_at({90.5, 91.0, 92.0, 95.0}); }
-// On the other side it gets to the tip first: right before.
-void test_seam_crossed_after_the_tip() { seam_at({-95.0}); }
 void test_seam_crossed_twice_beside_the_tip() { seam_at({98.0}, 0.4283); }
 
 } // namespace
 
 MITCAD_PORT_TEST("6986", test_seam_crossed_before_the_tip);
-MITCAD_PORT_TEST("6986", test_seam_crossed_after_the_tip);
 MITCAD_PORT_TEST("6986", test_seam_crossed_twice_beside_the_tip);

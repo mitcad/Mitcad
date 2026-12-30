@@ -26,14 +26,14 @@
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
+# Its driver scripts read no pixels and save no picture (mitcad#7633); the
+# library cannot tell, as a variable names them.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# A folder of its own under build/, written over by the next run.
-work=$root/build/ui-sketch-steps-quit${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-steps-quit.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-steps-above.json" --save "$work/sketch-steps-quit.mitcad" || exit 1
 ui_start_display

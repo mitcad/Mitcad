@@ -41,11 +41,21 @@
 // farther short, 2.6e-3 (2 mm) and 3.9e-3 (1 mm), and the piece was not
 // computed on: the inside of the stadium's round end had no closed wire, and
 // the walls had no tubes at the stadium's rim (port patch 7284).
+//
+// mitcad#7352: with them 45 from the axis and a tube of radius 45 or 50 the
+// walk gave no section round the end that the loft's seam cuts in two, and the
+// search along the edge took only an edge with a touch at both ends (port patch
+// 7352). Which of the four walls also had a section that stopped 0.04 short of a
+// touch, under a vertex widened over the gap, changed with the walk's steps, so
+// all four are kept here. Where the edge turns within a micron of the corner
+// (radius 46.86) that search must not add a second section to the Sharp join,
+// which has cut the offsets to each other already.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -105,11 +115,18 @@ struct Case {
 // The reported body (more proportions and walls in geometry.port.6146).
 const Case kReported = {"the reported body, 2 mm", 50.0, 90.0, 2.0, 113788.105441};
 const Case kTurnBesideCorner = {"a tube of radius 46.8, 1 mm", 46.8, 90.0, 1.0, 55848.948746};
+const Case kTurnAtCorner = {"a tube of radius 46.86, 1 mm", 46.86, 90.0, 1.0, 55877.967427};
 const Case kRounded = {"the reported body, 2 mm, Rounded", 50.0, 90.0, 2.0, 113784.942501};
 const Case kRoundedThin = {"the reported body, 1 mm, Rounded", 50.0, 90.0, 1.0, 57409.256308};
 const Case kRoundedWide = {"a tube of radius 60, 1 mm, Rounded", 60.0, 90.0, 1.0, 62486.097720};
 const Case kRoundedShort = {"a stadium 120 between its centres, 2 mm, Rounded", 50.0, 60.0, 2.0, 95192.324855};
 const Case kRoundedShortThin = {"a stadium 120 between its centres, 1 mm, Rounded", 50.0, 60.0, 1.0, 48081.816190};
+const Case kRoundedNarrow[] = {
+    {"a stadium 90 between its centres, a tube of radius 45, 1 mm, Rounded", 45.0, 45.0, 1.0, 41119.414246},
+    {"a stadium 90 between its centres, a tube of radius 45, 2 mm, Rounded", 45.0, 45.0, 2.0, 81280.493681},
+    {"a stadium 90 between its centres, a tube of radius 50, 1 mm, Rounded", 50.0, 45.0, 1.0, 43654.551706},
+    {"a stadium 90 between its centres, a tube of radius 50, 2 mm, Rounded", 50.0, 45.0, 2.0, 86347.907926},
+};
 
 g::Region circle(double radius) {
   g::Segment s;
@@ -277,8 +294,19 @@ void check_distances(const Case& c, const g::Shape& body, const std::vector<int>
   CHECK(most < 1.025 * c.wall);
 }
 
+// The body of a tube and a stadium, made once for all its walls: a shell leaves
+// its body as it is.
+const g::ShapePtr& body_of(const Case& c) {
+  static std::map<std::pair<double, double>, g::ShapePtr> bodies;
+  g::ShapePtr& body = bodies[{c.radius, c.half}];
+  if (!body) {
+    body = transition(c);
+  }
+  return body;
+}
+
 void check_shell(const Case& c, bool foot_open, bool top_open, bool rounded = false) {
-  const g::ShapePtr body = transition(c);
+  const g::ShapePtr body = body_of(c);
   std::vector<int> removed;
   for (const auto& [open, z] : {std::pair{foot_open, 0.0}, std::pair{top_open, kTop}}) {
     if (open) {
@@ -354,12 +382,16 @@ MITCAD_BUNDLED_TEST(shell_round_to_stadium) {
   test::guarded("both ends open", [] { test::check_shell(test::kReported, true, true); });
   test::guarded("the top open", [] { test::check_shell(test::kReported, false, true); });
   test::guarded("a turn beside the corner", [] { test::check_shell(test::kTurnBesideCorner, true, true); });
+  test::guarded("a turn at the corner", [] { test::check_shell(test::kTurnAtCorner, true, true); });
   test::guarded("rounded", [] { test::check_shell(test::kRounded, true, true, true); });
   test::guarded("rounded, a thin wall", [] { test::check_shell(test::kRoundedThin, true, true, true); });
   test::guarded("rounded, a wide tube", [] { test::check_shell(test::kRoundedWide, true, true, true); });
   test::guarded("rounded, a short stadium", [] { test::check_shell(test::kRoundedShort, true, true, true); });
   test::guarded("rounded, a short stadium, a thin wall",
                 [] { test::check_shell(test::kRoundedShortThin, true, true, true); });
+  for (const test::Case& narrow : test::kRoundedNarrow) {
+    test::guarded(narrow.what, [&narrow] { test::check_shell(narrow, true, true, true); });
+  }
   if (test::failures == 0) {
     std::puts("test_shell_round_to_stadium: all checks passed");
   }

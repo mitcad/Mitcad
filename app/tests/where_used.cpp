@@ -139,6 +139,10 @@ void airfoilTests() {
   CHECK(named("tip_profile.thickness_position_ratio") == QStringLiteral("Tip Thickness Position"));
   CHECK(named("airfoils[k1].profile.uniform_load_ratio") == QStringLiteral("Uniform Load"));
   CHECK(named("airfoils[k1].profile.thickness_ratio") == QStringLiteral("Thickness"));
+  // A propeller's stations and tip (mitcad#7254).
+  CHECK(named("stations[s4].chord") == QStringLiteral("Station Chord"));
+  CHECK(named("stations[s4].profile.thickness_ratio") == QStringLiteral("Thickness"));
+  CHECK(named("tip.length") == QStringLiteral("Tip Length"));
 }
 
 void secondSideTests() {

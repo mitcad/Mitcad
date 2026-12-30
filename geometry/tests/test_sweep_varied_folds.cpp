@@ -24,13 +24,8 @@
 //   the path by what the two branches share. Lifted clear of itself: as
 //   before. The same loop with a taper that closes the profile's slot.
 // - A circle wider than the arc's radius narrowed to a point at the arc's end,
-//   turned on the way or not: told in the same words.
-// - A loft along the arc from a circle of 5 to one of 25: kept, with the note
-//   and its place; to one of 15 it builds without a note. A loft along a line
-//   and a blend, its circles wider than the bend at the blend's end: told in
-//   the same words, kept or refused; with circles narrower than the bends it
-//   builds without a note, as wide as they are all along though they start at
-//   different places round the path (mitcad#7407).
+//   turned on the way or not: told in the same words. (Lofts along a center
+//   line: test_default_frame_folds.cpp.)
 // - A wide square turned round a sharp corner: told in words with a place;
 //   a narrow one builds as before.
 
@@ -64,7 +59,6 @@
 #include "../src/spine.hpp"
 #include "../src/varied_folds.hpp"
 #include "check.hpp"
-#include "mitcad/geometry/loft.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
 #include "mitcad/geometry/profile.hpp"
 #include "mitcad/geometry/query.hpp"
@@ -416,72 +410,6 @@ void test_narrowed_to_a_point() {
   }
 }
 
-void test_loft_along_the_arc() {
-  for (const double radius : {25.0, 15.0}) {
-    LoftSpec spec;
-    spec.feature = "F5";
-    LoftSection first;
-    first.frame = start_of(quarter());
-    first.region = disc(5);
-    LoftSection last;
-    last.frame.origin = gp_Pnt(0, kRadius, 0);
-    last.frame.x_axis = gp_Dir(0, 1, 0);
-    last.frame.y_axis = gp_Dir(0, 0, -1);
-    last.region = disc(radius);
-    spec.sections = {first, last};
-    spec.centerline = quarter();
-    const ShapePtr built = loft(spec);
-    if (radius > kRadius) {
-      check_kept("loft to a circle of 25 round an arc of 20", *built,
-                 std::string("the loft passes through itself: a section reaches 25\xC2\xA0mm") + kBend);
-    } else {
-      CHECK(one_valid_solid(*built));
-      CHECK(held(*built) > 0.0);
-      CHECK(built->notes().empty());
-    }
-  }
-}
-
-// Along a line and a blend, from a circle of `radius` to one alike.
-LoftSpec blended(double radius) {
-  // The blend bends with a radius of 17.93 at the end circle, with 23.96 where
-  // it leaves the line, and nowhere with less than 17.81.
-  ModelCurve blend;
-  blend.kind = ModelCurveKind::BSpline;
-  blend.degree = 3;
-  blend.poles = {gp_Pnt(0, -5, 0), gp_Pnt(0, -24.8, 0), gp_Pnt(-21, -50, 12.7), gp_Pnt(-21, -50, 32.5)};
-  blend.knots = {0, 0, 0, 0, 1, 1, 1, 1};
-  LoftSpec spec;
-  spec.feature = "F5";
-  LoftSection top;
-  top.frame.origin = gp_Pnt(-21, -50, 32.5);
-  top.frame.x_axis = gp_Dir(1, 0, 0);
-  top.frame.y_axis = gp_Dir(0, 1, 0);
-  top.region = disc(radius);
-  LoftSection wall;
-  wall.frame.origin = gp_Pnt(0, 0, 0);
-  wall.frame.x_axis = gp_Dir(1, 0, 0);
-  wall.frame.y_axis = gp_Dir(0, 0, 1);
-  wall.region = disc(radius);
-  spec.sections = {top, wall};
-  spec.centerline = {{"c1", leg(gp_Pnt(0, 0, 0), gp_Pnt(0, -5, 0))}, {"c2", blend}};
-  return spec;
-}
-
-void test_loft_wider_than_its_bend() {
-  check_told("loft of circles of 21 along a line and a blend", [] { return loft(blended(21.0)); },
-             "a section reaches 21\xC2\xA0mm towards the center of a bend of the path with radius 17.93\xC2\xA0mm");
-}
-
-void test_loft_narrower_than_its_bends() {
-  const ShapePtr built = loft(blended(10.0));
-  const double swept = 100.0 * kPi * length_of(blended(10.0).centerline);
-  std::printf("loft of circles of 10 along a line and a blend: %.6f mm3, expected %.6f\n", held(*built), swept);
-  CHECK(one_valid_solid(*built));
-  CHECK_NEAR_TOL(held(*built), swept, 1e-4);
-  CHECK(built->notes().empty());
-}
-
 void test_corner() {
   // Two legs of 30 meeting square, the profile turned a quarter round: its
   // copies are 3.3 mm apart, a square of 20 at one corner of the path in the
@@ -509,9 +437,6 @@ MITCAD_BUNDLED_TEST(sweep_varied_folds) {
   test::guarded("path across itself", test::test_path_across_itself);
   test::guarded("closing slot across itself", test::test_closing_slot_across_itself);
   test::guarded("narrowed to a point", test::test_narrowed_to_a_point);
-  test::guarded("loft along the arc", test::test_loft_along_the_arc);
-  test::guarded("loft wider than its bend", test::test_loft_wider_than_its_bend);
-  test::guarded("loft narrower than its bends", test::test_loft_narrower_than_its_bends);
   test::guarded("corner", test::test_corner);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

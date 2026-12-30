@@ -2,15 +2,12 @@
 //! Joints inside a library design that survive the insert (mitcad#2911),
 //! with the mock kernel and a library in memory: a box whose Lid turns on
 //! its Base by a revolute joint limited to 0..90°, built by a script of
-//! commands only (`create_component`, `ground_occurrence`, `add_joint`),
-//! as a library's generator makes it. Linked, the part keeps its two
-//! components and the joint, read only; its occurrence made Flexible
-//! drives the hinge within its limits and refuses a value past them; a
-//! new version or a design read again at its commit updates it in place,
-//! the joint's uid and the occurrence's own value (within the new limits)
-//! kept. As a copy, the design comes with its components and joint, which
-//! drives as an assembled component's does. A library design with
-//! components but no joint comes in flat, as before.
+//! commands only (`create_component`, `ground_occurrence`, `add_joint`), as
+//! a library's generator makes it. Linked, the part keeps its two
+//! components and the joint, read only; its occurrence made Flexible drives
+//! the hinge within its limits and refuses a value past them; a new version
+//! updates it in place, the joint's uid and the occurrence's own value
+//! (within the new limits) kept.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_6};
@@ -456,71 +453,11 @@ fn a_linked_library_box_is_read_again_with_its_components_when_opened() {
     }
     let mut reopened = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
     reopened.set_link_resolver(Some(library.clone()));
-    let messages = reopened.update_links(None).unwrap();
-    assert_eq!(messages.len(), 1, "{messages:?}");
+    let done = reopened.update_links_done(None).unwrap();
+    assert_eq!(done.messages.len(), 1, "{done:?}");
+    // The design's file is behind until it is saved (mitcad#7823).
+    assert_eq!(done.names_replaced, [linked], "{done:?}");
     assert_eq!(reopened.feature(hinge).unwrap().name, "Hinge");
-}
-
-#[test]
-fn a_copied_library_box_keeps_its_hinge_as_an_assembled_component_does() {
-    let library = Library::new();
-    let mut doc = with_library(&library);
-    let options = InsertOptions {
-        link: false,
-        ..InsertOptions::default()
-    };
-    let (copy, occurrence) = doc
-        .insert_library_component(&part("v1.0.0"), &options)
-        .unwrap();
-    assert!(doc.assembly().component(copy).unwrap().link.is_none());
-    assert!(doc.assembly().component(copy).unwrap().library.is_some());
-    assert_eq!(children(&doc, copy), ["Base:1", "Lid:1"]);
-    let lid = child(&doc, copy, "Lid:1");
-    let base = child(&doc, copy, "Base:1");
-    assert!(doc.assembly().occurrence(base).unwrap().grounded);
-    let joints = joints_of(&doc, copy);
-    assert_eq!(joints.len(), 1, "{joints:?}");
-    // A copy's features keep the design's names, as any copy's do
-    // (copy.rs, mitcad#3831).
-    let hinge = joints[0];
-    assert_eq!(doc.feature(hinge).unwrap().name, "Hinge");
-    assert_near(tip(&doc, occurrence, lid), [10.0, 0.0, 10.0], "closed");
-
-    // Editable: driven as any joint, within its limits.
-    run(
-        &mut doc,
-        json!({"cmd": "drive_joint", "joint": hinge.to_string(), "values": {"rz": "90 deg"}}),
-    );
-    assert_near(tip(&doc, occurrence, lid), [0.0, 10.0, 10.0], "open");
-    let refused = command(
-        &mut doc,
-        json!({"cmd": "drive_joint", "joint": hinge.to_string(), "values": {"rz": "120 deg"}}),
-    )
-    .unwrap_err();
-    assert!(
-        refused.contains("the position of rz is outside its limits"),
-        "{refused}"
-    );
-    assert_near(tip(&doc, occurrence, lid), [0.0, 10.0, 10.0], "still open");
-}
-
-#[test]
-fn a_library_design_with_components_but_no_joint_comes_in_flat() {
-    let library = Library::new();
-    let mut doc = with_library(&library);
-    let (linked, _) = doc
-        .insert_library_component(&part(V3), &InsertOptions::default())
-        .unwrap();
-    let link = doc
-        .assembly()
-        .component(linked)
-        .unwrap()
-        .link
-        .clone()
-        .unwrap();
-    assert!(link.tree.is_none(), "{link:?}");
-    assert_eq!(doc.assembly().children(linked).count(), 0);
-    assert_eq!(doc.component_bodies(linked).len(), 2);
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {

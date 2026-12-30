@@ -22,10 +22,6 @@
 #      over view 2 shows view 2's window 0,0 to 50,50.
 #   6. While a drafting command runs on the sheet, a double-click inside a
 #      view neither enters it nor opens the Model tab.
-# Run by tools/ui-windows-drafting-viewport-model-tab-5814-test.ps1
-# (Windows), tools/ui-drafting-viewport-model-tab-5814-test.sh (Linux,
-# hidden Xvfb) and tools/ui-macos-drafting-viewport-model-tab-5814-test.sh
-# (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

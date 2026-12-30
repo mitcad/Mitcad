@@ -95,6 +95,8 @@ public:
   QLabel* noticeLabel() const { return m_noticeLabel; }
   // The buttons in order, for the places logged.
   const std::vector<QPushButton*>& buttons() const { return m_buttons; }
+  // Whether it says that something is wrong.
+  bool saysError() const { return m_noticeLevel == NoticeLevel::Error; }
 
 signals:
   // A button was clicked: its index.

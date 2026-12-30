@@ -22,4 +22,15 @@ QString componentOfFeature(const QString& uid, const CommandContext& context) {
   }
 }
 
+QString activeComponentUid(const CommandContext& context) {
+  try {
+    const QString active = context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                               .value(QStringLiteral("active"))
+                               .toString();
+    return active.isEmpty() ? QStringLiteral("C0") : active;
+  } catch (const std::exception&) {
+    return QStringLiteral("C0");
+  }
+}
+
 } // namespace mitcad::cmd

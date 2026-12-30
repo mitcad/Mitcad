@@ -5,11 +5,9 @@
 # check-all sources: tools/ui-scripts/preselection-next-input.mitcad-ui tools/ui-scripts/preselection-next-input.json
 # A selection made before a command and the input that takes the next
 # click (mitcad#3168) through the real UI, the shared input script
-# tools/ui-scripts/preselection-next-input.mitcad-ui (also run by
-# tools/ui-windows-preselection-next-input-test.ps1 and
-# tools/ui-macos-preselection-next-input-test.sh): Measure's Selection 2
-# and Body 2, T-Nut Slot's Mating Plate, Fillet's Edges and Section
-# Analysis's plane.
+# tools/ui-scripts/preselection-next-input.mitcad-ui: Measure's Selection 2 and
+# Body 2, T-Nut Slot's Mating Plate, Fillet's Edges and Section Analysis's
+# plane.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preselection-next-input-test.sh
@@ -19,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-preselection-next-input.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-preselection-next-input.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/preselection-next-input.mitcad-ui

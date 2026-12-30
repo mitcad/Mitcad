@@ -6,12 +6,11 @@
 # check-all sources: tools/ui-scripts/sketch-pattern-guide.mitcad-ui tools/ui-scripts/sketch-pattern-guide.json
 # The sketch Rectangular Pattern's Guide Curve and Size Increment
 # (mitcad#3525, GitHub mitcad/Mitcad#1170) in the Floating and the Docked
-# layout, the shared input script tools/ui-scripts/sketch-pattern-guide.mitcad-ui
-# (also run by tools/ui-windows-sketch-pattern-guide-test.ps1 and
-# tools/ui-macos-sketch-pattern-guide-test.sh): a slot's copies whose lower
-# cap centers follow a construction arc while their tops stay level, kept
-# and slid along it by Edit Pattern; a circle's copies stepped by a Size
-# Increment of its diameter dimension, changed by Edit Pattern.
+# layout, the shared input script
+# tools/ui-scripts/sketch-pattern-guide.mitcad-ui: a slot's copies whose lower
+# cap centers follow a construction arc while their tops stay level, kept and
+# slid along it by Edit Pattern; a circle's copies stepped by a Size Increment
+# of its diameter dimension, changed by Edit Pattern.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-pattern-guide-test.sh
@@ -21,7 +20,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-pattern-guide.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-pattern-guide.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

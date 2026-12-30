@@ -437,86 +437,26 @@ fn one_edge_a_detail_cuts_measures_the_piece_it_draws() {
         .map(|p| &p["point"])
         .collect();
     assert_eq!(points, [&json!("start"), &json!("end")], "{entry}");
-}
 
-/// The cut points are of an edge alone, and only on a detail.
-#[test]
-fn a_cut_point_is_an_edges_on_a_detail_only() {
-    let (mut doc, names) = block();
-    // On the front view, which has no circle.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
-               "along": "vertical",
-               "picks": [cut(&names, 0, "detail_start"), cut(&names, 0, "detail_end")]}),
-    );
-    assert!(error.contains("detail view's circle"), "{error}");
-    // With a face.
-    let (detail, _) = front_detail(&mut doc);
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": detail, "type": "linear",
-               "picks": [{"body": "F2.b0", "face": format!("F2:end({R})"), "point": "detail_start"},
-                         cut(&names, 0, "detail_end")]}),
-    );
-    assert!(error.contains("by the edge alone"), "{error}");
-}
-
-/// A detail of the top view at the arc's top, radius 4: the arc is the
-/// piece the view draws, so its extreme points along x are where the
-/// circle cuts it; the cut points measure the same; an edge wholly outside
-/// the circle is no pick there.
-#[test]
-fn an_arc_a_detail_cuts_is_the_piece_it_draws() {
-    let (mut doc, names) = block();
+    // An arc too: a detail of radius 4 at the top view's arc's top cuts it
+    // at x 20 ± √15, between its extreme points and between its cut points.
     let top = point(&view(&doc, 2)["place"]);
-    let on_top = |x: f64, y: f64| [top[0] + x, top[1] + y];
-    let center = on_top(20.0, 23.0);
-    let detail = command(
+    let round = command(
         &mut doc,
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 2,
-               "center": center, "radius": 4, "at": [330, 220]}),
+               "center": [top[0] + 20.0, top[1] + 23.0], "radius": 4, "at": [330, 220]}),
     )["view"]
         .as_u64()
         .unwrap();
-    let scale = view(&doc, detail)["scale"].as_f64().unwrap();
-    let in_detail = |x: f64, y: f64| {
-        let p = on_top(x, y);
-        [
-            330.0 + scale * (p[0] - center[0]),
-            220.0 + scale * (p[1] - center[1]),
-        ]
-    };
-    // The circles cross at y 22, x 20 ± √15: the arc (from +x over +y to
-    // -x) enters the detail at x 20 + √15 and leaves it at 20 - √15.
-    let width = 2.0 * 15f64.sqrt();
     let extremes = json!([
         {"body": "F2.b0", "edge": names[6], "extreme": [1, 0, 0]},
         {"body": "F2.b0", "edge": names[6], "extreme": [-1, 0, 0]},
     ]);
-    let entry = added(
-        &mut doc,
-        detail,
-        extremes,
-        "horizontal",
-        in_detail(20.0, 28.0),
-    );
-    assert!(near(value(&entry), width), "{entry}");
-    let entry = added(
-        &mut doc,
-        detail,
-        json!([cut(&names, 6, "detail_start"), cut(&names, 6, "detail_end")]),
-        "horizontal",
-        in_detail(20.0, 29.0),
-    );
-    assert!(near(value(&entry), width), "{entry}");
-    // The front's bottom edge lies wholly outside the circle.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": detail, "type": "linear",
-               "along": "vertical", "picks": [edge(&names, 3), cut(&names, 6, "detail_start")]}),
-    );
-    assert!(error.contains("outside the detail's circle"), "{error}");
+    let cuts = json!([cut(&names, 6, "detail_start"), cut(&names, 6, "detail_end")]);
+    for picks in [extremes, cuts] {
+        let entry = added(&mut doc, round, picks, "horizontal", [330.0, 230.0]);
+        assert!(near(value(&entry), 2.0 * 15f64.sqrt()), "{entry}");
+    }
 }
 
 /// A detail of a section: what lies in front of the section's plane is

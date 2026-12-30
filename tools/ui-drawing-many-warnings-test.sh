@@ -7,12 +7,10 @@
 # mitcad/Mitcad#694: a view of a large design kept 141 bodies that were
 # gone, one warning each, and the window stopped answering once the view
 # was selected) through the real UI, Docked, the shared input script
-# tools/ui-scripts/drawing-many-warnings.mitcad-ui (also run by
-# tools/ui-windows-drawing-many-warnings-test.ps1 and
-# tools/ui-macos-drawing-many-warnings-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drawing-many-warnings.json: Plate, a
-# 40 x 30 x 5 body, placed 60 times with a drawing whose base view at 1:20
-# draws them all, 49 of the placements then deleted):
+# tools/ui-scripts/drawing-many-warnings.mitcad-ui on the design that
+# mitcad-cli makes (tools/ui-scripts/drawing-many-warnings.json: Plate, a 40 x
+# 30 x 5 body, placed 60 times with a drawing whose base view at 1:20 draws
+# them all, 49 of the placements then deleted):
 #   - the view selected: its panel says the warning once, with how many
 #     times it came; its fields are in their scroll area and the drawing's
 #     area keeps its size (the window its own); its Shows list, folded
@@ -29,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-many-warnings.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-many-warnings.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-many-warnings.mitcad-ui

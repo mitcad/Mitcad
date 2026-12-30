@@ -6,8 +6,7 @@
 #      top bar; a rest on it shows the panel, which goes again once the
 #      pointer left it.
 #   2. Ctrl+F1 shows it again, kept as shown; nothing said.
-# Run by tools/ui-toolbar-panel-hide-test.sh (Linux) and
-# tools/ui-windows-toolbar-panel-hide-test.ps1 (Windows), in both layouts.
+# Run by tools/ui-toolbar-panel-hide-test.sh (Linux), in both layouts.
 expect-ever 'View area' 30
 wait-idle
 window-resize 1280 800

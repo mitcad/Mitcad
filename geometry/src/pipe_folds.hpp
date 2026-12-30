@@ -95,6 +95,8 @@ inline constexpr const char* kFoldsResolved =
 // the sweep folds and neither way builds it, and where it is not built and
 // the profile reaches the center of a bend (bend_refusal: the bend's radius
 // and how far the profile reaches).
+// (mitcad#7739) A path that comes back near itself is cut only so that no piece
+// does; where those pieces make no sound solid, at its corners as well.
 // `retry_whole` can try a different frame where the sweep in one piece
 // fails, if there is no fold or near return or the frames are not known; it
 // tells the folds of what it gives itself.

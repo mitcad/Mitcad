@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -13,11 +14,17 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <GeomAbs_CurveType.hxx>
+#include <GeomAdaptor_Curve.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Precision.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Dir.hxx>
+#include <gp_XYZ.hxx>
 
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/user_error.hpp"
@@ -28,6 +35,89 @@ namespace {
 
 // Points looked at along a curve before the best are refined.
 constexpr int kSamples = 32;
+
+// (mitcad#7561) The points looked at along each span of a path's spline, and
+// along another curve; how far (radians) its tangent may turn from one to
+// the next for the points to tell its bends, and where two curves meet.
+constexpr int kSpanSteps = 16;
+constexpr int kCurveSteps = 64;
+constexpr double kMostTurn = 0.35;
+constexpr double kSmoothTurn = 1.0e-4;
+
+// (mitcad#7561) The least a path's unit tangent runs along the normal of the
+// profile's plane for it to run one way: more than the tangent can turn
+// between two of the points and back.
+constexpr double kOneWay = 0.2;
+
+// (mitcad#7561) The parameters between which the curve is one polynomial (or
+// one conic): a B-spline's knots inside its range, read from the B-spline
+// itself (OCCT's NbIntervals(GeomAbs_CN) can count a whole one as one, see
+// geometry/analysis's add_knots). Empty for a curve whose spans are not known.
+std::vector<double> span_ends(const GeomAdaptor_Curve& curve) {
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  std::vector<double> ends{first};
+  switch (curve.GetType()) {
+  case GeomAbs_Line:
+  case GeomAbs_Circle:
+  case GeomAbs_Ellipse:
+  case GeomAbs_BezierCurve:
+    break;
+  case GeomAbs_BSplineCurve: {
+    const occ::handle<Geom_BSplineCurve> spline = curve.BSpline();
+    const double slack = Precision::PConfusion();
+    if (first < spline->Knot(1) - slack || last > spline->Knot(spline->NbKnots()) + slack) {
+      return {}; // (A periodic one past its period.)
+    }
+    for (int i = 1; i <= spline->NbKnots(); ++i) {
+      if (spline->Knot(i) > ends.back() + slack && spline->Knot(i) < last - slack) {
+        ends.push_back(spline->Knot(i));
+      }
+    }
+    break;
+  }
+  default:
+    return {};
+  }
+  ends.push_back(last);
+  return ends;
+}
+
+// (mitcad#7561) Whether `holds` is true of the unit tangent (along the wire)
+// and the curvature at points along every curve of the spine, close enough
+// together to tell of the curve between them; false where they are not.
+bool holds_along(const Spine& spine, const std::function<bool(const gp_Vec&, double)>& holds) {
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    const Spine::EdgeCurve edge = spine.edge_curve(i);
+    const GeomAdaptor_Curve curve(edge.curve, edge.first, edge.last);
+    const std::vector<double> ends = span_ends(curve);
+    if (ends.empty()) {
+      return false;
+    }
+    const bool spline = curve.GetType() == GeomAbs_BSplineCurve || curve.GetType() == GeomAbs_BezierCurve;
+    const int steps = spline ? std::max(kSpanSteps, 4 * curve.Degree()) : kCurveSteps;
+    std::optional<gp_Vec> before;
+    for (std::size_t span = 0; span + 1 < ends.size(); ++span) {
+      for (int k = 0; k <= steps; ++k) {
+        gp_Pnt point;
+        gp_Vec d1;
+        gp_Vec d2;
+        curve.D2(k == steps ? ends[span + 1] : ends[span] + (ends[span + 1] - ends[span]) * k / steps, point, d1, d2);
+        const double speed = d1.Magnitude();
+        if (speed <= Precision::Confusion()) {
+          return false;
+        }
+        const gp_Vec tangent = d1 / (edge.forward ? speed : -speed);
+        if ((before && before->Angle(tangent) > kMostTurn) ||
+            !holds(tangent, d1.Crossed(d2).Magnitude() / (speed * speed * speed))) {
+          return false;
+        }
+        before = tangent;
+      }
+    }
+  }
+  return spine.edge_count() > 0;
+}
 
 // How far the profile reaches in the bend, in words.
 std::string reaching(const std::string& profile, const BendReach& bend) {
@@ -113,6 +203,48 @@ bool square_to(const std::vector<TopoDS_Edge>& edges, const gp_Dir& along) {
   };
   const gp_Dir x = any_normal(along);
   return wide(along) <= 1.0e-6 * std::max(wide(x), wide(along.Crossed(x)));
+}
+
+double reach_within(const std::vector<TopoDS_Edge>& edges, const gp_Pnt& from) {
+  Bnd_Box box;
+  for (const TopoDS_Edge& edge : edges) {
+    BRepBndLib::Add(edge, box);
+  }
+  if (box.IsVoid()) {
+    return 0.0;
+  }
+  const gp_XYZ low = box.CornerMin().XYZ() - from.XYZ();
+  const gp_XYZ high = box.CornerMax().XYZ() - from.XYZ();
+  return gp_Vec(std::max(std::abs(low.X()), std::abs(high.X())), std::max(std::abs(low.Y()), std::abs(high.Y())),
+                std::max(std::abs(low.Z()), std::abs(high.Z())))
+      .Magnitude();
+}
+
+bool bends_wider_than(const Spine& spine, double radius) {
+  // (The points first: they find a curve without a direction at its end.)
+  const double most = 1.0 / radius;
+  if (!holds_along(spine, [&](const gp_Vec&, double curvature) { return curvature <= most; })) {
+    return false;
+  }
+  const int edges = spine.edge_count();
+  for (int i = 0; i < (spine.closed() ? edges : edges - 1); ++i) {
+    const gp_Dir out = spine.edge_tangent(i, spine.edge_length(i));
+    if (out.Angle(spine.edge_tangent((i + 1) % edges, 0.0)) > kSmoothTurn) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool runs_one_way(const Spine& spine, const gp_Dir& normal) {
+  std::optional<bool> onwards;
+  return holds_along(spine, [&](const gp_Vec& tangent, double) {
+    const double along = tangent.Dot(gp_Vec(normal));
+    if (!onwards) {
+      onwards = along > 0.0;
+    }
+    return (*onwards ? along : -along) >= kOneWay;
+  });
 }
 
 std::vector<TopoDS_Edge> loop_edges(const std::vector<NamedWire>& loops) {

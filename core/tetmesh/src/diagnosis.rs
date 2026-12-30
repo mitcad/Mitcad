@@ -16,9 +16,9 @@
 //! field's element count: the integral of 6√2 / h³ (regular tetrahedra of
 //! the field's size h) over the body's constrained Delaunay tetrahedra,
 //! each bisected until it is no longer than twice the size there. From the
-//! whole field's count, the walls thinner than their elements and the faces
-//! narrower than theirs it says about how many elements the mesh will have
-//! ([`SizeReport::expected`]).
+//! whole field's count, the sized surface's triangles (all there is in a wall
+//! thinner than its elements) and the faces narrower than their elements it
+//! says about how many elements the mesh will have ([`SizeReport::expected`]).
 //!
 //! [`run_report`] meshes the body as [`crate::mesh_body`] does, under a
 //! time limit, and says how long each stage took (read from the mesher's
@@ -70,20 +70,39 @@ pub const PER_CUBE: f64 = 8.485_281_374_238_57;
 /// that size does, though not by a fixed share: no count made from the
 /// volume is a lower bound.
 ///
-/// Measured on bodies whose largest size alone makes the mesh: 0.785 (a
-/// lattice of 762,310 elements), 0.81 and 0.82 (boxes of 20 and 30 x 10 x 10
-/// mm at 1.2 and 1.7 mm), but 1.10 for a cube of 10 mm at 0.87 mm: the
-/// estimate is within a few percent of the first three and 28 % low for the
-/// cube. A wall thinner than its elements gets more ([`PER_WALL_TRIANGLE`]).
-pub const MADE_PER_REGULAR: f64 = 0.8;
+/// Read together with [`PER_TRIANGLE`] from the meshes made since
+/// mitcad#7364, whose surfaces' new division raised their counts by up to
+/// 9 %: boxes of 20 and 30 x 10 x 10 mm at 1.2 and 1.7 mm have 0.838 and
+/// 0.880 for each regular one, a cube of 10 mm at 0.87 mm 1.104. What the
+/// three differ by is their surfaces' triangles (mitcad#7760).
+pub const MADE_PER_REGULAR: f64 = 0.84;
 
-/// The elements a wall one element thick has for each triangle of its
-/// surface (mitcad#7092). Such an element is as flat as the wall, so their
-/// number follows the wall's area and not its volume: a prism between two
-/// facing triangles is three tetrahedra. A 3 mm plate meshed at 8.2 mm has
-/// 7,285 elements and 14,632 nodes, which makes 1.49 elements for each
-/// triangle when no corner lies inside the plate (Euler's formula).
+/// The elements each triangle of the sized surface brings where the
+/// refinement divides those it starts from (mitcad#7760).
+///
+/// In a wall thinner than its elements they are all there are: each is as
+/// flat as the wall, so their number follows its area and not its volume
+/// (mitcad#7092). A 3 mm plate with holes at 8.2 mm has 7,473 elements for
+/// about 3,700 triangles of its sized surface. Where nothing divides them a
+/// wall keeps [`PER_WALL_TRIANGLE`].
+///
+/// In a thicker body [`REGULAR_PER_SQUARE`] triangles have their elements in
+/// the volume's count ([`MADE_PER_REGULAR`]). Halving a body's edges leaves
+/// more triangles than that where a half is much shorter than the size, and
+/// the elements behind them are smaller too. The cube of 10 mm at 0.87 mm,
+/// its edges divided to 0.72 of the size, has 3.9 for each square of the size
+/// and was 28 % low while the volume alone was counted.
+pub const PER_TRIANGLE: f64 = 1.95;
+
+/// The elements each triangle of the sized surface has in a wall thinner than
+/// its elements that the refinement leaves as they are ([`divided_corners`],
+/// mitcad#7760): a prism between two facing triangles is three tetrahedra. A
+/// plain plate of 60 x 40 x 3 mm at 5 mm, divided alike on both its sides, has
+/// 927 elements for 688 triangles, those of its rim included.
 pub const PER_WALL_TRIANGLE: f64 = 1.5;
+
+/// The regular triangles with edges of h in an area of h² (4 / √3).
+pub const REGULAR_PER_SQUARE: f64 = 2.309_401_076_758_503;
 
 /// About how many triangles a surface sized to h has for each h² of its area
 /// (mitcad#7099). Regular ones with edges of h would be 2.3. The sizing
@@ -93,12 +112,10 @@ pub const PER_WALL_TRIANGLE: f64 = 1.5;
 /// apart from the mesher.
 pub const TRIANGLES_PER_SQUARE: f64 = 3.0;
 
-/// A wall's other side is looked for within this many times the size at a
-/// triangle. In a thicker wall the volume alone gives a triangle its
-/// [`PER_WALL_TRIANGLE`] elements: one with edges of the size from a wall
-/// 1.02 times the size on, and one with the shortest edges the sized surface
-/// keeps ([`crate::surface_sizing::COLLAPSE`]) from 1.6 times on.
-const WALL_REACH: f64 = 2.0;
+/// The thickness, in sizes, of a wall whose volume gives its regular triangles
+/// their [`PER_TRIANGLE`] elements each: 1.26. A thinner wall's elements follow
+/// its triangles alone, and its other side is looked for no farther.
+const THICK: f64 = 2.0 * PER_TRIANGLE * REGULAR_PER_SQUARE / (MADE_PER_REGULAR * PER_CUBE);
 
 /// An estimate stops counting beyond this many elements ([`Estimate::capped`]).
 pub const ESTIMATE_CAP: f64 = 1.0e8;
@@ -213,10 +230,10 @@ pub struct SizeReport {
     /// Elements at the whole field's sizes.
     pub field: Estimate,
     /// About how many elements the mesh will have: [`MADE_PER_REGULAR`] of
-    /// the whole field's, and what walls thinner than their elements have
-    /// over that ([`PER_WALL_TRIANGLE`], mitcad#7092), both with the smaller
-    /// elements faces narrower than the field's size get ([`narrow_faces`],
-    /// mitcad#7232).
+    /// the whole field's, and what the sized surface's triangles bring over
+    /// that ([`PER_TRIANGLE`], [`PER_WALL_TRIANGLE`], mitcad#7760), both with
+    /// the smaller elements faces narrower than the field's size get
+    /// ([`narrow_faces`], mitcad#7232).
     pub expected: Estimate,
     pub sources: Vec<SizeSource>,
     /// The faces adding the most elements, the most first.
@@ -342,8 +359,9 @@ impl Domain {
 /// [`MADE_PER_REGULAR`] of the regular ones that fill it, or
 /// [`PER_WALL_TRIANGLE`] for each triangle of its sized surface when that is
 /// more, as it is for a body whose walls are thinner than its elements
-/// (mitcad#7099). A body of thick and thin parts gets the larger of the two,
-/// which is less than [`SizeReport::expected`] counts part by part.
+/// (mitcad#7099). Whether the refinement divides those elements is not known
+/// yet. A body of thick and thin parts gets the larger of the two, which is
+/// less than [`SizeReport::expected`] counts part by part.
 pub fn elements_of_size(surface: &SurfaceMesh, size: f64) -> f64 {
     let volume = surface.volume.unwrap_or(0.0);
     elements_of_volume_and_area(volume, surface.triangulation.area(), size)
@@ -490,20 +508,63 @@ fn narrow_faces(
     out
 }
 
-/// The elements that walls thinner than their elements have over the count
-/// of their volume (mitcad#7092): for each triangle of the surface what the
-/// volume behind it, half of the wall's, holds short of
-/// [`PER_WALL_TRIANGLE`], a third at each of its corners, as a wall may
-/// change its thickness along it. A thick body's triangles add nothing.
+/// Which of the sized surface's `points` a tetrahedron touches that the
+/// refinement divides (mitcad#7760): of the constrained Delaunay
+/// tetrahedralisation `cdt` it starts from, one whose circumscribed sphere's
+/// radius is over [`RefineOptions::size_factor`] of the size at its centroid,
+/// or over [`QualityOptions::radius_edge`] times its shortest edge and
+/// [`RefineOptions::min_shape_radius`] of the size. A plate whose sides are
+/// divided alike has none; one whose sides differ, by holes or slanting
+/// edges, has some.
+fn divided_corners(
+    cdt: &CdtMesh,
+    points: usize,
+    field: &dyn SizeField,
+    options: &QualityOptions,
+) -> Vec<bool> {
+    let refine = RefineOptions::default();
+    let mut divided = vec![false; points];
+    for t in &cdt.tets {
+        let x = t.map(|v| cdt.points.get(v as usize).copied().unwrap_or_default());
+        let radius = measure::circumradius(&x);
+        let h = field.size(centroid(&x));
+        let (shortest, _) = measure::edge_range(&x);
+        if radius > refine.size_factor * h
+            || (radius > options.radius_edge * shortest && radius > refine.min_shape_radius * h)
+        {
+            for &v in t {
+                // The surface's points come first, then those added on it.
+                if let Some(d) = divided.get_mut(v as usize) {
+                    *d = true;
+                }
+            }
+        }
+    }
+    divided
+}
+
+/// The elements at a body's surface over the count of its volume
+/// (mitcad#7092, mitcad#7760): for each triangle of the sized surface its
+/// [`PER_TRIANGLE`] less what the volume's count holds for it. That is the
+/// share of [`REGULAR_PER_SQUARE`] triangles in a thick body, and in a wall
+/// thinner than [`THICK`] the volume behind the triangle, half of the wall's.
+/// A third is counted at each corner, as a wall may change its thickness along
+/// the triangle. Never below zero: a surface that could not be divided to its
+/// size has too few triangles to say anything.
+///
+/// A corner of such a wall that is not `divided` ([`divided_corners`]) and has
+/// no smaller size from a narrow face counts [`PER_WALL_TRIANGLE`] instead,
+/// and no less than its volume.
 ///
 /// `narrow` is the field of the narrow faces' sizes ([`narrow_faces`]), none
 /// without any: where it asks for less than `field`, which the triangles
 /// were sized to, the mesh has more triangles than the sized surface by
 /// [`TRIANGLES_PER_SQUARE`].
-fn over_volume_in_walls(
+fn over_volume_at_surface(
     boundary: &BoundarySurface,
     field: &dyn SizeField,
     narrow: Option<&dyn SizeField>,
+    divided: &[bool],
 ) -> f64 {
     let points = boundary.points();
     let walls = Walls::new(points, boundary.triangles());
@@ -515,22 +576,29 @@ fn over_volume_in_walls(
         let area = v3::norm(v3::cross(v3::sub(x[1], x[0]), v3::sub(x[2], x[0]))) / 2.0;
         for (&v, &corner) in t.iter().zip(&x) {
             let size = narrow.map_or(h, |n| h.min(n.size(centroid(&[corner, middle]))));
-            // The volume's count behind the triangle for each mm of the wall.
-            let by_volume = MADE_PER_REGULAR * PER_CUBE * area / (2.0 * size * size * size);
-            if !(size > 0.0 && by_volume > 0.0 && by_volume.is_finite()) {
+            // The triangle's area in squares of the size.
+            let squares = area / (size * size);
+            if !(size > 0.0 && squares > 0.0 && squares.is_finite()) {
                 continue;
             }
             // The triangles the mesh has for this one.
-            let triangles =
-                1.0 + TRIANGLES_PER_SQUARE * area * (1.0 / (size * size) - 1.0 / (h * h));
-            let made = PER_WALL_TRIANGLE * triangles;
-            let reach = (made / by_volume).min(WALL_REACH * size);
-            if let Some(wall) = walls.thickness(v, reach) {
-                total += (made - by_volume * wall).max(0.0) / 3.0;
-            }
+            let triangles = 1.0 + TRIANGLES_PER_SQUARE * (squares - area / (h * h));
+            // What they have over what the volume's count holds for them.
+            let over = match walls.thickness(v, THICK * size) {
+                Some(wall) => {
+                    let held = MADE_PER_REGULAR * PER_CUBE * squares * wall / (2.0 * size);
+                    if size < h || divided.get(v as usize).copied().unwrap_or(true) {
+                        PER_TRIANGLE * triangles - held
+                    } else {
+                        (PER_WALL_TRIANGLE * triangles - held).max(0.0)
+                    }
+                }
+                None => PER_TRIANGLE * (triangles - REGULAR_PER_SQUARE * squares),
+            };
+            total += over / 3.0;
         }
     }
-    total
+    total.max(0.0)
 }
 
 /// The difference of two estimates: what `with` adds to `without`.
@@ -633,7 +701,8 @@ pub fn size_report_until(
         Ok(cdt) => (cdt, None),
         Err(e) if e.is_limit() => {
             let refused = refusal(&e, boundary, &soup.faces, surface);
-            let cdt = fieldcraft::constrained_of(given, control)?.map_err(fieldcraft::error)?;
+            let cdt = fieldcraft::constrained_of(given, control)?
+                .map_err(fieldcraft::constrained_error)?;
             (cdt, Some(refused))
         }
         Err(e) => return Err(fieldcraft::error(e)),
@@ -744,11 +813,17 @@ pub fn size_report_until(
     let whole = size_field(boundary, &geometry, &settings);
     let field = estimate(&domain, &whole, ESTIMATE_CAP);
     control.check()?;
+    // A refused surface has no tetrahedra of its own to judge.
+    let divided = if refused.is_none() {
+        divided_corners(&cdt, points.len(), &whole, options)
+    } else {
+        vec![true; points.len()]
+    };
     let narrow = narrow_faces(boundary, &whole, options);
     let expected = if narrow.is_empty() {
         Estimate {
             elements: MADE_PER_REGULAR * field.elements
-                + over_volume_in_walls(boundary, &whole, None),
+                + over_volume_at_surface(boundary, &whole, None, &divided),
             capped: field.capped,
         }
     } else {
@@ -758,7 +833,7 @@ pub fn size_report_until(
         control.check()?;
         Estimate {
             elements: MADE_PER_REGULAR * volume.elements
-                + over_volume_in_walls(boundary, &whole, Some(&narrow)),
+                + over_volume_at_surface(boundary, &whole, Some(&narrow), &divided),
             capped: volume.capped,
         }
     };

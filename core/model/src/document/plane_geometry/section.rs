@@ -145,7 +145,8 @@ impl<K: Kernel> Document<K> {
             // the tight one only for a body that can reach the plane.
             let crosses = match kernel.enclosing_box(body.shape) {
                 Ok(Some(b)) if !reaches(&b) => false,
-                _ => match kernel.bounding_box(body.shape) {
+                // Stopped inside by a cancel too (mitcad#7744).
+                _ => match self.body_read(|| kernel.bounding_box(body.shape)) {
                     Ok(Some(b)) => reaches(&b),
                     _ => true,
                 },

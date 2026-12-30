@@ -602,7 +602,7 @@ with the documents beside the assembly (mitcad#3539;
 `app.import_f3d_references_beside_worker`
 the application's listing and import of it agreeing on the files;
 `core.import` the files of the folder that are not the document), and
-`app.ui-windows-references` the application's dialogs (skipped, then a
+`tools/ui-import-listing-test.sh` the application's dialogs (skipped, then a
 file chosen whose folder holds the other), `app.import_f3d_package_worker`
 the application's import worker on a package (its linked documents and
 placed bodies in the design it writes) and `app.ui-windows-import-package`
@@ -3565,7 +3565,7 @@ their names what is still there:
   Fillet3 found them in the recompute before the change: each evaluation
   records the edges it found by their names, and the document's result
   cache keeps them per feature for the session (`Cache::found_edges`,
-  `core/model/src/recompute.rs`; [the refusal](../../model-api/src/reference/core.md#an-edge-gone-because-its-faces-no-longer-meet)).
+  `core/model/src/recompute.rs`; [the refusal](../../model-api/src/reference/core.md#an-edge-whose-faces-no-longer-meet)).
   The change runs on the opened design, whose first recompute finds them.
   **Fillet4** rounds edges of Fillet3's faces and fails with it ("an edge
   does not exist because Fillet3 failed").

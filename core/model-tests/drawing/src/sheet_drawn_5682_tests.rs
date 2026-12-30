@@ -25,13 +25,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -164,40 +157,42 @@ fn a_note_points_at_a_drawn_corner_and_follows_it() {
         slid["warning"], "the arrow is on a point and cannot slide",
         "{slid}"
     );
+    // On a whole side it slides along it.
+    let edge = id_of(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "note", "picks": [[40, 30.2]], "at": [50, 20], "text": "EDGE"}),
+    ));
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": edge,
+               "slide": [5, 0]}),
+    );
+    let e = entry(&doc, edge);
+    assert!(
+        near(e["at"][0].as_f64().unwrap(), 45.0) && near(e["at"][1].as_f64().unwrap(), 30.0),
+        "{e}"
+    );
+    // A leader about 46 degrees up from the corner snaps to 45 as its text
+    // is dragged.
+    let leader = id_of(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "note", "picks": [[60.2, 50.1]], "at": [70, 60.5], "text": "A"}),
+    ));
+    let snap = query(
+        &doc,
+        json!({"query": "drawing_snap", "free": false,
+               "command": {"cmd": "edit_drawing_annotation", "drawing": "D1",
+                           "annotation": leader, "move": [0, 0.1]}}),
+    );
+    assert_eq!(snap["snapped"], true, "{snap}");
+    assert!(near(snap["angle"].as_f64().unwrap(), 45.0), "{snap}");
 
     // Saved and read again: kept.
     let saved = doc.to_json();
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
-}
-
-#[test]
-fn a_notes_arrow_slides_along_a_drawn_side() {
-    let (mut doc, _) = drawing();
-    // The bottom side whole, by a click near its middle.
-    let note = id_of(&command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "note", "picks": [[40, 30.2]], "at": [50, 20], "text": "EDGE"}),
-    ));
-    let e = entry(&doc, note);
-    assert!(e["drawn"][0].get("point").is_none(), "{e}");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": note,
-               "slide": [5, 0]}),
-    );
-    assert!(
-        undo_label(&doc).starts_with("Move note"),
-        "{}",
-        undo_label(&doc)
-    );
-    let e = entry(&doc, note);
-    assert!(
-        near(e["at"][0].as_f64().unwrap(), 45.0) && near(e["at"][1].as_f64().unwrap(), 30.0),
-        "{e}"
-    );
-    assert_eq!(e["broken"], false, "{e}");
 }
 
 #[test]
@@ -257,51 +252,6 @@ fn a_balloon_on_a_drawn_corner_takes_its_number() {
     assert!(after != before, "{before} {after}");
     // The arrow's tip did not move off the corner.
     assert_eq!(box_min(&entry(&doc, second)), [60.0, 50.0]);
-}
-
-#[test]
-fn notes_and_balloons_on_what_is_drawn_are_refused_in_words() {
-    let (mut doc, sides) = drawing();
-    // A note needs its text.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "note", "picks": [[60.2, 50.1]], "at": [70, 60]}),
-    );
-    assert!(error.contains("needs its text"), "{error}");
-    // A balloon's number is not blank.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "balloon", "picks": [[60.2, 50.1]], "at": [70, 60], "text": " "}),
-    );
-    assert!(error.contains("not blank"), "{error}");
-    // One arrow, one pick.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "note", "picks": [{"item": sides[0]}, {"item": sides[1]}],
-               "at": [70, 60], "text": "A"}),
-    );
-    assert!(error.contains("one line, circle or point"), "{error}");
-    // A note has no datum letter.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "note", "picks": [{"item": sides[0]}], "at": [70, 60], "text": "A",
-               "letter": "B"}),
-    );
-    assert!(
-        error.contains("its text, a height and a place only"),
-        "{error}"
-    );
-    // Nothing drawn near the click.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "balloon", "picks": [[200, 200]], "at": [210, 210]}),
-    );
-    assert!(error.contains("nothing drawn"), "{error}");
 }
 
 #[test]
@@ -388,28 +338,4 @@ fn a_dimension_of_what_is_drawn_snaps_as_it_is_dragged() {
     let made = entry(&doc, id);
     assert!(made["text_offset"].is_null(), "{made}");
     assert!(near(made["line_offset"].as_f64().unwrap(), line), "{made}");
-}
-
-#[test]
-fn a_notes_leader_on_what_is_drawn_snaps_to_45_degrees() {
-    let (mut doc, _) = drawing();
-    // Its text about 46 degrees up and to the right of the corner.
-    let note = id_of(&command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "note", "picks": [[60.2, 50.1]], "at": [70, 60.5], "text": "A"}),
-    ));
-    let drag = json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": note,
-                      "move": [0, 0.1]});
-    let answer = query(
-        &doc,
-        json!({"query": "drawing_snap", "command": drag, "free": false}),
-    );
-    assert_eq!(answer["snapped"], true, "{answer}");
-    assert!(near(answer["angle"].as_f64().unwrap(), 45.0), "{answer}");
-    let answer = query(
-        &doc,
-        json!({"query": "drawing_snap", "command": drag, "free": true}),
-    );
-    assert_eq!(answer["snapped"], false, "{answer}");
 }

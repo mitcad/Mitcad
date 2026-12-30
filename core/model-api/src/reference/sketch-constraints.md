@@ -12,9 +12,9 @@ commands follow, the kinds of constraints and dimensions with more to say
 than a line of the definition, and the entries of Equal Spacing, Auto
 Constrain and Show Dimensions.
 
-## Adding constraints and dimensions to a sketch
+## Adding constraints and dimensions
 
-### A constraint that replaces one it makes redundant
+### A constraint replacing a redundant one
 
 A new constraint the others imply in full (it raises the solve's
 redundant count and takes no degree of freedom away) is refused: "the new
@@ -78,7 +78,7 @@ p1 (-10, 6) and p2 held on a fixed line along y = 0, refuse
 p2 at (-10, 0). Tests:
 `core/model-tests/sketch-constraints/src/sketch_constraint_check_2184_tests.rs`.
 
-### Constraints a drawing tool adds automatically
+### Automatic drawing constraints
 
 The sketch tools add the constraints the geometry they have just drawn
 already satisfies (`app/COMMANDS.md`): an end at a circle's quadrant is
@@ -90,8 +90,8 @@ which adds the constraint only when that is safe
 
 - the others do not imply it, in full or in part: the redundant count
   does not rise. Unlike a plain `sketch.add_constraint`, no older
-  constraint is removed in its favour ([A constraint that replaces one it
-  makes redundant](#a-constraint-that-replaces-one-it-makes-redundant)),
+  constraint is removed in its favour ([A constraint replacing a redundant
+  one](#a-constraint-replacing-a-redundant-one)),
   no Symmetry is fitted, and a `coincident` of two curve ends is refused
   ("a coincident of two curve ends joins them; add it as a plain
   constraint") instead of joining them into one point;
@@ -120,8 +120,7 @@ tangent make the line level), and so is the same tangent again. A
 
 Tests: `core/model-tests/sketch-constraints/src/sketch_auto_1024_tests.rs` (mock
 kernel); the application's use in `app/tests/sketch_snap.cpp`
-(`autoConstraintTests`), step 7 of `tools/ui-sketch-tools-test.sh` and
-`app.ui-windows-sketch-auto-constraints`.
+(`autoConstraintTests`), step 7 of `tools/ui-sketch-tools-test.sh`.
 
 ### Conflicting constraints
 
@@ -235,13 +234,12 @@ duplicate, an equal spacing and its dimension set aside and activated
 together, Extend keeps inactive values, an inactive driven dimension keeps
 its reference measured), the imports' (`sketch::inactive`,
 `tests::constraint_tests`, `freecad::tests`),
-`tools/ui-sketch-inactive-test.sh` and
-`tools/ui-windows-sketch-inactive-test.ps1` (drawn inactive, its tooltip,
-Activate refused and applied, undo, Delete).
+`tools/ui-sketch-inactive-test.sh` (drawn inactive, its tooltip, Activate
+refused and applied, undo, Delete).
 
 ## Kinds of sketch constraints
 
-### Coincident of a point and a circle, an arc or an ellipse
+### Coincident of a point and a round curve
 
 `sketch.add_constraint` with a `coincident` of a point of the sketch and a
 circle, an arc, an ellipse or an elliptical arc (not `auto`) puts the
@@ -272,9 +270,7 @@ Code: `SketchEdit::place_on_round` in `core/sketch/src/round_coincident.rs`
 `core/model-tests/sketch-constraints/src/sketch_coincident_round_nearest_4497_tests.rs`
 (mock kernel: a vertical line's end below a free circle, from the selection
 and picked at the far side; an offset circle; an ellipse; an offset's line
-end dragged off its source's end) and
-`core/model-tests/files-designs/src/sketch_coincident_round_reported_4497_tests.rs`
-(the reporter's design, from `MITCAD_MITCAD_REPORTED`).
+end dragged off its source's end).
 
 ### Tangent of a line and an ellipse
 
@@ -312,9 +308,7 @@ direction). Tests: `core/solver/tests/planar/ellipse_line_tangent_4623.rs`
 kept through radius changes and drags; the end held on the ellipse, two
 degrees of freedom), `sketch_ellipse_line_tangent_4623_tests`
 (`sketch-constraints`: the model commands, undo, redo, saved and
-opened), `sketch_ellipse_line_tangent_reported_4623_tests`
-(`files-designs`: the reporter's sketch with its helper lines removed,
-at the Coincident end and without it).
+opened).
 
 ### Symmetry of circles with fixed radii
 
@@ -328,8 +322,8 @@ constraint with `"radii": false`: it then mirrors the positions only
 takes what is not fixed yet instead of over-constraining the sketch:
 
 - Implied in part, it replaces the older geometric constraints it makes
-  redundant, as in [A constraint that replaces one it makes
-  redundant](#a-constraint-that-replaces-one-it-makes-redundant), never a
+  redundant, as in [A constraint replacing a redundant
+  one](#a-constraint-replacing-a-redundant-one), never a
   dimension: four Ø10 circles in a dimensioned square, the bottom left
   one free along a construction diagonal (1 degree of freedom), and a
   Symmetry of the two left circles about the x axis: the radii are left
@@ -430,7 +424,7 @@ elliptical arc, and about a point held on each, through drags, undo, redo,
 a reopened design and a changed dimension; a radius dimension that blocks
 it named).
 
-### A line's or an arc's midpoint as a constraint's point
+### Midpoints as constraint points
 
 A constraint's point may be the midpoint of a line or an arc, written
 `c<n>:mid` (`"c4:mid"`), without a point entity there:
@@ -440,7 +434,7 @@ A constraint's point may be the midpoint of a line or an arc, written
   Symmetry's `a` and `b` (as a point: the other one a point or a midpoint
   too) and its `axis` (a Symmetry about a center point). Among the
   dimensions, the distances between points and the distance from a line
-  take it ("Sketch dimensions from a line's or an arc's midpoint" in
+  take it ("Sketch dimensions from midpoints" in
   [sketch-geometry.md](sketch-geometry.md)). Nothing else takes it: not
   Midpoint, Equal Spacing (whose `c4` anchor stays a line's midpoint or a
   circle's or arc's centre), Tangent's `at`, the other dimensions,
@@ -480,10 +474,10 @@ for any other point or curve.
 Tests: `cargo test -p mitcad-sketch midpoint_refs_3356`
 (`core/sketch/src/midpoint_refs_3356_tests.rs`),
 `core/model-tests/sketch-constraints/src/sketch_midpoint_picks_3356_tests.rs`,
-and the UI test `sketch-midpoint-picks` (`tools/ui-sketch-midpoint-picks-test.sh`,
-`app.ui-macos-sketch-midpoint-picks`).
+and the UI test `sketch-midpoint-picks`
+(`tools/ui-sketch-midpoint-picks-test.sh`).
 
-### Constraints and dimensions on control polygon segments
+### Constraints on control polygon segments
 
 The straight segment between two consecutive control points of a spline
 by control points (`"type": "spline"`, its `control` list) is a line
@@ -564,7 +558,7 @@ Coincident, Midpoint and Collinear on segments, kept through a drag, undo,
 redo and reopening, dropped with their segment, kept by a merge, refused in
 words.
 
-### Constraints and dimensions on Fit Point Spline handles
+### Constraints on Fit Point Spline handles
 
 A `fitted_spline`'s tangent handles ("Tangent handles of fit point
 splines" in [sketch-geometry.md](sketch-geometry.md)) take constraints and
@@ -766,8 +760,7 @@ and `EqKind::ArcSweep` (`core/solver`), the app's drawing in
 `core/solver/tests/planar/arc_sweep_3389.rs`,
 `core/model-tests/sketch-constraints/src/sketch_arc_angle_3389_tests.rs`
 (90, 180, 270 and 359 degrees through undo, redo and a reopened design;
-changed values across 180 degrees; refusals; Sketch Scale) and
-`tools/ui-scripts/sketch-arc-dimensions.mitcad-ui`.
+changed values across 180 degrees; refusals; Sketch Scale).
 
 ### Signed point dimensions
 
@@ -838,8 +831,7 @@ Tests: `core/model-tests/sketch/src/sketch_tests.rs` (`a_signed_point_dimension_
 a typed negative number, older designs' signed and unsigned distances,
 half and quarter turns, Mirror), `core/sketch/src/directions_5804_tests.rs`,
 `core/solver/tests/planar/constraints.rs`
-(`signed_distances_follow_through_all_quadrants`) and
-`tools/ui-sketch-signed-test.sh`.
+(`signed_distances_follow_through_all_quadrants`).
 
 ### Tangent dimensions between circles
 
@@ -867,8 +859,8 @@ the centres; its value is a length that must not be negative.
   centre points.
 - The far side of each, and `tangent_distance`'s sides, are in [Tangent
   dimensions to the far side](#tangent-dimensions-to-the-far-side) and
-  [Tangent distance from a line that cuts the
-  circle](#tangent-distance-from-a-line-that-cuts-the-circle).
+  [Tangent distance from a cutting
+  line](#tangent-distance-from-a-cutting-line).
 
 Driving ones move the geometry to the value (the solver's
 `TangentCircleDistance` and `TangentPointDistance` constraints, equations
@@ -905,8 +897,8 @@ the top of an arc above it. `side` takes `far` on each tangent dimension:
 - `tangent_distance` (`circle`, `line`): `far` measures the centre's
   distance from the line plus the radius. It takes `outside` (the near
   side, the default, not written), `far` and `inside` (the depth of a
-  circle the line cuts, see [Tangent distance from a line that cuts the
-  circle](#tangent-distance-from-a-line-that-cuts-the-circle)); `near_far`
+  circle the line cuts, see [Tangent distance from a cutting
+  line](#tangent-distance-from-a-cutting-line)); `near_far`
   is refused (`k5: a tangent distance to a line takes side outside, inside
   or far`).
 - `tangent_point_distance` (`circle`, `point`): `far` measures the
@@ -947,7 +939,7 @@ above a fixed line: a far dimension of 30 puts its top 30 from the line;
 `near_far` between circles and to a point; the refused sides), and step
 5 of `tools/ui-scripts/sketch-tangent-dimension.mitcad-ui`.
 
-### Tangent distance from a line that cuts the circle
+### Tangent distance from a cutting line
 
 A `tangent_distance` from a line that cuts the circle (or an arc's whole
 circle) takes `"side": "inside"`: the depth the circle reaches across the
@@ -964,8 +956,8 @@ the ends are held symmetric about a centerline.
 
 - **Which side of the line.** An arc's depth is measured on the side of
   the line its middle is on; a circle's on the side its `cap` names (see
-  [A full circle keeps its cap past the
-  radius](#a-full-circle-keeps-its-cap-past-the-radius)). A depth past the
+  [A full circle's cap past the
+  radius](#a-full-circles-cap-past-the-radius)). A depth past the
   radius takes the arc's centre across the line too: the depth is then
   the radius plus the centre's distance, and the arc stays on its side,
   through value edits, undo, redo, a recompute and saving and opening
@@ -1007,7 +999,7 @@ that then moves; Make Driving and a value for a driven one, with and
 without a parameter that uses it; a line clear of the circle unchanged)
 and step 6 of `tools/ui-scripts/sketch-tangent-dimension.mitcad-ui`.
 
-### A full circle keeps its cap past the radius
+### A full circle's cap past the radius
 
 A `tangent_distance` with `"side": "inside"` on a full circle (not an arc)
 stores the side of the line its cap is on, `"cap": "left"` or `"right"`,
@@ -1105,7 +1097,7 @@ menu, the value editor's R/Ø switch and Preferences › Sketch › Circle and
 arc dimensions (`app/COMMANDS.md`, "Circle and arc dimensions: radius or
 diameter").
 
-### Placed dimension values follow translated geometry
+### Placed values follow translated geometry
 
 A dimension's placed value (`text`, set by `sketch.add_dimension` or
 `sketch.set_dimension_text`) moves with its geometry in every
@@ -1226,20 +1218,19 @@ In the definition:
   (redundant, "the equal spacing would over-constrain the sketch: …",
   naming the constraints it follows from in the detail;
   `require_spacing_needed`), unlike a plain constraint, which is added
-  while it still takes a degree of freedom away ([A constraint that
-  replaces one it makes
-  redundant](#a-constraint-that-replaces-one-it-makes-redundant)); and a
+  while it still takes a degree of freedom away ([A constraint replacing
+  a redundant one](#a-constraint-replacing-a-redundant-one)); and a
   spacing the others contradict (conflicting).
   An equal spacing is never removed to make room for a new constraint
-  ([A constraint that replaces one it makes
-  redundant](#a-constraint-that-replaces-one-it-makes-redundant)).
+  ([A constraint replacing a redundant
+  one](#a-constraint-replacing-a-redundant-one)).
 - A copy (`sketch.move` with `copy`) of all the anchors copies the
   constraint among the copies (a turned copy drops a horizontal or
   vertical one).
 - Inactive, it takes its spacing dimension with it ([Inactive constraints
   and dimensions](#inactive-constraints-and-dimensions)); a placed spacing
-  value moves with its constraint's anchors ([Placed dimension values
-  follow translated geometry](#placed-dimension-values-follow-translated-geometry)).
+  value moves with its constraint's anchors ([Placed values follow
+  translated geometry](#placed-values-follow-translated-geometry)).
 
 ## Auto Constrain of a sketch
 
@@ -1335,8 +1326,8 @@ taken away again when nothing came to use them.
 
 - **Free tangents.** A fit point's tangent is free in the solve when an
   active handle constraint or a driving handle dimension names one of its
-  handles ([Constraints and dimensions on Fit Point Spline
-  handles](#constraints-and-dimensions-on-fit-point-spline-handles)).
+  handles ([Constraints on Fit Point Spline
+  handles](#constraints-on-fit-point-spline-handles)).
   Every other tangent, automatic or its own, the solve takes as given: it
   counts no freedom, while a handle drag can change it. Auto Constrain
   dimensions the free ones (below) and holds the others ([Auto Constrain
@@ -1402,15 +1393,10 @@ Code: `core/sketch/src/auto_constrain.rs` (`SketchEdit::auto_constrain`,
 Tests: `core/model-tests/sketch-constraints/src/sketch_auto_constrain_2019_tests.rs`,
 `core/sketch/src/auto_constrain_handles_4567_tests.rs`,
 `core/model-tests/sketch-constraints/src/sketch_auto_constrain_handles_4567_tests.rs`,
-`core/sketch/src/auto_constrain_held_handles_4728_tests.rs`,
-`core/model-tests/files-designs/src/sketch_held_handles_reported_4728_tests.rs`
-(the reporter's design, when `MITCAD_MITCAD_REPORTED` has it);
+`core/sketch/src/auto_constrain_held_handles_4728_tests.rs`;
 the application's Auto Constrain command
 (`app/commands/AutoConstrainCommands.cpp`, app/COMMANDS.md) with
-`tools/ui-sketch-auto-constrain-test.sh`,
-`tools/ui-sketch-auto-constrain-handles-test.sh` (Floating and Docked) and
-the Linux UI test `ui-sketch-auto-constrain-held-handles` (Floating and
-Docked).
+`tools/ui-sketch-auto-constrain-test.sh`.
 
 ## Show Dimensions of a sketch
 
@@ -1428,8 +1414,8 @@ Docked).
   design" in [app-and-agents.md](app-and-agents.md);
   `document/display.rs`): the sketch's definition and light bulb stay as
   they are. Kept in the design file as `"display": {"sketch_dimensions":
-  ["F1", "F4"]}` (left out while none has it), per user in a project, an
-  undo step that the project's versions leave out. A design without the
+  ["F1", "F4"]}` (left out while none has it), also in a project, an
+  undo step that names the project's version. A design without the
   entry opens with none. The application allows it in read-only
   documents.
 - The `document` query's `display` has `"sketch_dimensions": ["F1"]`,

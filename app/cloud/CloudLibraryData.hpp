@@ -23,6 +23,9 @@ struct Group {
   QString path; // "Fasteners/Screws"
   QStringList synonyms;
   int components = 0;
+  // Those of them that the Units and Standards choices asked with show
+  // (mitcad#7833); -1 when the service does not say.
+  int shown = -1;
   // The paths it had before the curators moved it (mitcad#6930); empty when
   // the service does not say.
   QStringList formerPaths;
@@ -61,6 +64,10 @@ struct Component {
   // Who gets its version from MitCad Cloud (mitcad#6093): "everyone", "pro"
   // or "enterprise".
   QString access = QStringLiteral("everyone");
+  // "metric", "inch" or "both"; "" not known (mitcad#7713).
+  QString unitSystem;
+  // Its standards' regions ("europe", ...), none when not known (mitcad#7833).
+  QStringList standardsRegions;
 };
 
 // A version of a Community library as library_info lists it (mitcad#4070).
@@ -111,6 +118,10 @@ struct Placed {
 };
 
 QJsonObject groupsCommand(const QString& service, const QString& q);
+// The tree with its components counted under a choice of the grid's filters
+// too (Group::shown, mitcad#7833): `units` "metric" or "inch", `region`
+// "europe", ...; "" for all.
+QJsonObject groupCountsCommand(const QString& service, const QString& units, const QString& region);
 // `subscriber`: MitCad's libraries for Pro and Enterprise subscribers too
 // (mitcad#6093); without it the open ones only. `cursor`: the page to read
 // (the answer before's nextCursor), "" the first one (mitcad#6700).

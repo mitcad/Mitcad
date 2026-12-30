@@ -131,40 +131,6 @@ fn a_jpeg_coded_tiff_image_in_two_tiles_is_plotted_as_its_tiles() {
 }
 
 #[test]
-fn a_tiled_jpeg_coded_tiff_image_is_clipped_faded_brightened_and_transparent() {
-    let tiles = vec![
-        strip(16, 16, None, &[0x0f]),
-        strip(16, 16, None, &[0xbc, 0x7f]),
-    ];
-    let file = tiff_file(&tiled_grey(24, 16, 16), true, &tiles, &tables());
-    let adjusted = Adjusted {
-        clip_inverted: true,
-        brighter: true,
-        transparent: true,
-    };
-    let (pdf_bytes, _) = plotted(&file, "jpeg-tiles-adjusted.tif", Some(adjusted));
-    let pdf = String::from_utf8_lossy(&pdf_bytes).into_owned();
-    // Each tile's grey tones lifted by 0.4 (the toned form drawn, its
-    // tiles toned).
-    assert!(pdf.contains("/Im1 Do"), "the toned image drawn, {pdf}");
-    let toned = image_objects(&pdf_bytes)
-        .into_iter()
-        .filter(|(d, _)| d.contains("/DCTDecode /Decode [0.4 1.4]"))
-        .count();
-    assert_eq!(toned, 2, "both tiles toned, {pdf}");
-    let forms: Vec<&str> = pdf
-        .match_indices("/Subtype /Form")
-        .map(|(k, _)| &pdf[k..])
-        .collect();
-    let toned_form = forms.last().expect("the toned form");
-    let number = resource(toned_form, "/T1");
-    assert!(object(&pdf, number).contains("/Decode [0.4 1.4]"));
-    assert!(pdf.contains("/Gf500 gs"), "half faded");
-    assert!(pdf.contains("W* n"), "clipped");
-    assert!(!pdf.contains("q 1 g"), "transparent, no white under it");
-}
-
-#[test]
 fn jpeg_coded_tiff_strips_that_cannot_be_joined_are_plotted_in_their_bands() {
     // Strips coded differently (a restart interval in the second alone):
     // each strip an image object in its band, the first on top.

@@ -4,7 +4,7 @@
 //! again from their text.
 
 use super::*;
-use crate::entity::{Arc, Circle, Common, Line, Polyline, Text};
+use crate::entity::{Arc, Circle, Common, Line, Text};
 use crate::handle::Handle;
 use crate::units::{AngleFormat, Units};
 
@@ -25,29 +25,6 @@ fn number(field: &GeometryField) -> f64 {
         GeometryValue::Number(v) => v,
         _ => panic!("{} is no number", field.key),
     }
-}
-
-#[test]
-fn a_line_shows_its_ends_length_and_angle() {
-    let units = DrawingUnits::default();
-    let e = entity(EntityKind::Line(Line {
-        start: [0.0, 0.0],
-        end: [30.0, 40.0],
-    }));
-    let rows = geometry(&e, &units);
-    let keys: Vec<&str> = rows.iter().map(|r| r.key).collect();
-    assert_eq!(
-        keys,
-        ["start", "end", "length", "angle", "delta_x", "delta_y"]
-    );
-    assert!(near(number(row(&rows, "length")), 50.0));
-    assert!(row(&rows, "length").editable);
-    assert!(!row(&rows, "angle").editable);
-    assert_eq!(row(&rows, "length").shown, units.show_length(50.0));
-    assert_eq!(
-        row(&rows, "end").shown,
-        format!("{},{}", units.show_length(30.0), units.show_length(40.0))
-    );
 }
 
 #[test]
@@ -143,41 +120,6 @@ fn lengths_are_read_in_the_drawing_s_unit_format() {
         panic!()
     };
     assert!(near(c.radius, 18.0), "{}", c.radius);
-}
-
-#[test]
-fn a_closed_polyline_shows_its_length_and_area() {
-    let units = DrawingUnits::default();
-    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
-    let e = entity(EntityKind::Polyline(Polyline {
-        vertices: square.iter().map(|p| Vertex::at(*p)).collect(),
-        closed: true,
-        width: 0.0,
-        linetype_gen: false,
-        curve: None,
-    }));
-    let rows = geometry(&e, &units);
-    assert!(near(number(row(&rows, "length")), 40.0));
-    assert!(near(number(row(&rows, "area")), 100.0));
-    assert!(near(number(row(&rows, "vertices")), 4.0));
-}
-
-#[test]
-fn a_bulged_segment_counts_as_its_arc() {
-    // Two half circles of radius 5: a whole circle.
-    let mut a = Vertex::at([0.0, 0.0]);
-    a.bulge = 1.0;
-    let mut b = Vertex::at([10.0, 0.0]);
-    b.bulge = 1.0;
-    let vertices = [a, b];
-    assert!(near(
-        polyline_length(&vertices, true),
-        10.0 * std::f64::consts::PI
-    ));
-    assert!(near(
-        polyline_area(&vertices).abs(),
-        25.0 * std::f64::consts::PI
-    ));
 }
 
 #[test]

@@ -2,7 +2,10 @@
 // Offset of faces carrying its tangent chain (mitcad#4531; faceops.hpp,
 // offset_faces_carrying_tangent): the faces joined smoothly to the chosen
 // ones that run along the same direction move with them, and the roundings
-// across that direction beside them are made again at their own radius.
+// across that direction beside them are made again at their own radius. And
+// the offset of a face alone with the roundings beside it made again
+// (mitcad#7919; offset_faces_keeping_rounds).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -15,13 +18,19 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <GeomAdaptor_Surface.hxx>
+#include <Geom_Surface.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Vec.hxx>
 
 #include "carried_past.hpp"
 #include "draft_rounds.hpp"
 #include "face_select.hpp"
+#include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/faceops.hpp"
 #include "util.hpp"
 
@@ -157,6 +166,62 @@ std::vector<std::string> names_of(const Shape& body, const Faces& faces) {
   return names;
 }
 
+// The faces of `found` (the chain and the roundings beside it,
+// detail::chain_and_rounds_along's, grown from `chosen`) offset by the
+// distance: the chain moved, the roundings taken away before and made again
+// at their radius after.
+ShapePtr offset_found(const std::string& feature, const Shape& body, const std::vector<int>& chosen,
+                      const std::pair<std::set<int>, std::set<int>>& found, double distance) {
+  if (found.second.empty()) {
+    // No rounding to make again: the chain moves as the offset moves faces.
+    return offset_faces(feature, body, names_of(body, found.first), distance, false);
+  }
+  const detail::DraftRounds taken = detail::run("offset faces", [&] {
+    return detail::rounds_taken_away(body, chosen, found.first, found.second, detail::RoundsFor::Offset);
+  });
+  if (trace_on()) {
+    for (const detail::DraftRounds::Round& round : taken.rounds) {
+      trace("made again at radius " + std::to_string(round.radius) + " (layer " + std::to_string(round.layer) + "): " +
+            (round.names.empty() ? std::string("?") : round.names.front()));
+    }
+  }
+  const auto began = std::chrono::steady_clock::now();
+  // The faces around the chain may run past the places of the roundings
+  // taken away in the sharp body: those are made again on the result
+  // (mitcad#5838's check is for the body a face move gives as it is).
+  const ShapePtr moved = [&] {
+    const detail::CarriedPastUnchecked unchecked;
+    return offset_faces(feature, *taken.sharp, names_of(*taken.sharp, taken.chain), distance, false);
+  }();
+  trace("the chain offset in " +
+        std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
+  return detail::run("offset faces",
+                     [&] { return detail::round_again(*moved, taken, detail::RoundsFor::Offset); });
+}
+
+// The cylinder a face lies on: its own surface, or the one a surface stored
+// as another type lies on (analytic_surface, as face_cylinder reads it).
+std::optional<gp_Cylinder> cylinder_under(const TopoDS_Face& face) {
+  const occ::handle<Geom_Surface> analytic = analytic_surface(face);
+  if (analytic.IsNull()) {
+    return std::nullopt;
+  }
+  const GeomAdaptor_Surface surface(analytic);
+  if (surface.GetType() != GeomAbs_Cylinder) {
+    return std::nullopt;
+  }
+  return surface.Cylinder();
+}
+
+// Whether two faces' cylinders are one, whichever way their axes point: a
+// file may store a bore's wall as two halves.
+bool one_cylinder(const gp_Cylinder& a, const gp_Cylinder& b) {
+  constexpr double kSameLength = 1.0e-5; // mm
+  return parallel(a.Axis().Direction(), b.Axis().Direction()) &&
+         gp_Lin(a.Axis()).Distance(b.Axis().Location()) <= kSameLength &&
+         std::abs(a.Radius() - b.Radius()) <= kSameLength;
+}
+
 } // namespace
 
 void detail::offset_carried_trace(const std::string& line) { trace(line); }
@@ -194,31 +259,48 @@ ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& 
       trace("rounding beside it: " + detail::primary_name(body, f));
     }
   }
-  if (found.second.empty()) {
-    // No rounding to make again: the chain moves as the offset moves faces.
-    return offset_faces(feature, body, names_of(body, found.first), distance, false);
+  return offset_found(feature, body, chosen, found, distance);
+}
+
+ShapePtr offset_faces_keeping_rounds(const std::string& feature, const Shape& body,
+                                     const std::vector<std::string>& faces, double distance) {
+  detail::require_finite("offset distance", distance);
+  if (distance == 0.0) {
+    throw std::invalid_argument("the offset distance must not be zero");
   }
-  const detail::DraftRounds taken = detail::run("offset faces", [&] {
-    return detail::rounds_taken_away(body, chosen, found.first, found.second, detail::RoundsFor::Offset);
-  });
-  if (trace_on()) {
-    for (const detail::DraftRounds::Round& round : taken.rounds) {
-      trace("made again at radius " + std::to_string(round.radius) + " (layer " + std::to_string(round.layer) + "): " +
-            (round.names.empty() ? std::string("?") : round.names.front()));
+  detail::require_surfaces(body.occt(), "offset faces");
+  const std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to offset");
+  std::vector<gp_Cylinder> cylinders;
+  for (const int f : chosen) {
+    if (const std::optional<gp_Cylinder> cylinder = cylinder_under(body.face(f))) {
+      cylinders.push_back(*cylinder);
     }
   }
-  const auto began = std::chrono::steady_clock::now();
-  // The faces around the chain may run past the places of the roundings
-  // taken away in the sharp body: those are made again on the result
-  // (mitcad#5838's check is for the body a face move gives as it is).
-  const ShapePtr moved = [&] {
-    const detail::CarriedPastUnchecked unchecked;
-    return offset_faces(feature, *taken.sharp, names_of(*taken.sharp, taken.chain), distance, false);
-  }();
-  trace("the chain offset in " +
-        std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
-  return detail::run("offset faces",
-                     [&] { return detail::round_again(*moved, taken, detail::RoundsFor::Offset); });
+  const auto found = detail::run("offset faces", [&] {
+    return detail::chain_and_rounds_along(body, chosen, [&](const TopoDS_Face& face) {
+      const std::optional<gp_Cylinder> own = cylinder_under(face);
+      return own && std::any_of(cylinders.begin(), cylinders.end(),
+                                [&](const gp_Cylinder& cylinder) { return one_cylinder(cylinder, *own); });
+    });
+  });
+  bool flat_beside = false;
+  for (const int f : found.second) {
+    const TopoDS_Face beside = body.face(f);
+    for (const gp_Cylinder& cylinder : cylinders) {
+      if (runs_along(beside, cylinder.Axis().Direction())) {
+        throw std::invalid_argument(
+            "the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, "
+            "so its radius cannot change about its axis without moving them");
+      }
+    }
+    flat_beside = flat_beside || BRepAdaptor_Surface(beside, false).GetType() == GeomAbs_Plane;
+  }
+  if (flat_beside) {
+    // A piece of a flat face beside its other piece, in one plane: no
+    // rounding to make again. It moves alone, as offset_faces moves it.
+    return offset_faces(feature, body, names_of(body, found.first), distance, false);
+  }
+  return offset_found(feature, body, chosen, found, distance);
 }
 
 } // namespace mitcad::geometry

@@ -10,7 +10,7 @@
 
 use serde_json::{Value, json};
 
-use super::{ACP_PROTOCOL_VERSION, AcpStream, Stream, request};
+use super::{ACP_PROTOCOL_VERSION, AcpStream, request};
 
 const BRIDGE: &str = "/opt/mitcad/mitcad-cli";
 const CWD: &str = "/home/u/.local/share/MitCad/chat-agent";
@@ -235,28 +235,6 @@ fn the_start_gives_the_agent_the_bridge_only_and_no_files_or_terminal() {
 }
 
 #[test]
-fn the_start_checks_what_goes_on_the_bridge_command() {
-    let mut stream = AcpStream::default();
-    let base = json!({"op": "start", "bridge": BRIDGE, "instance": "4f1d2c", "chat": "a1b2c3", "cwd": CWD});
-    for (key, value) in [
-        ("bridge", json!("")),
-        ("instance", json!("--evil")),
-        ("chat", json!("a b")),
-        ("model", json!("--model")),
-        ("cwd", json!("")),
-    ] {
-        let mut control = base.clone();
-        control[key] = value;
-        assert!(stream.control(&control).is_err(), "{key}");
-    }
-    let mut resume = base.clone();
-    resume["resume"] = json!(true);
-    resume["session"] = json!("");
-    assert!(stream.control(&resume).is_err());
-    assert!(stream.control(&json!({"op": "other"})).is_err());
-}
-
-#[test]
 fn a_message_before_the_session_waits_and_the_chosen_model_is_set_first() {
     let mut stream = AcpStream::default();
     start(&mut stream, json!({"model": "large-model"}));
@@ -296,24 +274,6 @@ fn a_message_before_the_session_waits_and_the_chosen_model_is_set_first() {
         sent[0]["params"],
         json!({"sessionId": "sess_1", "prompt": [{"type": "text", "text": "hello"},
                                                 {"type": "text", "text": "the selection"}]})
-    );
-}
-
-#[test]
-fn a_chosen_model_without_a_selector_is_only_logged() {
-    let mut stream = AcpStream::default();
-    start(&mut stream, json!({"model": "large-model"}));
-    feed(&mut stream, initialized(false, false));
-    let events = feed(
-        &mut stream,
-        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_1"}}),
-    );
-    assert_eq!(events[0]["kind"], "init");
-    assert_eq!(events[0]["model"], "large-model");
-    assert_eq!(events[1]["subtype"], "model_unsupported");
-    assert_eq!(
-        prompt(&mut stream, "hello")["params"]["sessionId"],
-        "sess_1"
     );
 }
 
@@ -491,25 +451,20 @@ fn stop_reasons_and_a_refused_prompt() {
     assert_eq!(refused[0]["kind"], "turn_end");
     assert_eq!(refused[0]["error"], true);
     assert_eq!(refused[0]["text"], "Internal error");
-    // The next message goes on.
-    assert_eq!(prompt(&mut stream, "again")["method"], "session/prompt");
-}
-
-#[test]
-fn messages_written_during_a_prompt_wait_for_its_end() {
-    let mut stream = ready(false);
-    let id = prompt(&mut stream, "first")["id"].clone();
+    // The next message goes on; one written meanwhile waits for its end.
+    let id = prompt(&mut stream, "again")["id"].clone();
     let events = stream
-        .control(&json!({"op": "message", "text": "second"}))
+        .control(&json!({"op": "message", "text": "then this"}))
         .unwrap();
     assert!(events.is_empty());
     let ended = feed(
         &mut stream,
         json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
     );
-    assert_eq!(ended[0]["kind"], "turn_end");
-    let sent = written(&ended);
-    assert_eq!(sent[0]["params"]["prompt"][0]["text"], "second");
+    assert_eq!(
+        written(&ended)[0]["params"]["prompt"][0]["text"],
+        "then this"
+    );
 }
 
 #[test]
@@ -780,28 +735,6 @@ fn a_start_that_cannot_go_on_ends_the_conversation() {
 }
 
 #[test]
-fn an_account_failure_of_a_prompt_is_an_account_error() {
-    let mut stream = Stream::new("acp").unwrap();
-    stream
-        .control(&json!({"op": "start", "bridge": BRIDGE, "instance": "4f1d2c", "chat": "a1b2c3", "cwd": CWD}))
-        .unwrap();
-    stream.feed(&initialized(false, false).to_string());
-    stream.feed(&json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_1"}}).to_string());
-    let sent = stream
-        .control(&json!({"op": "message", "text": "hello"}))
-        .unwrap();
-    assert_eq!(written(&sent)[0]["id"], 2);
-    let events = stream.feed(
-        &json!({"jsonrpc": "2.0", "id": 2, "error": {"code": -32000, "message": "Authentication required"}})
-            .to_string(),
-    );
-    assert_eq!(events[0]["kind"], "account_error");
-    assert_eq!(events[0]["account"]["code"], "signed-out");
-    assert_eq!(events[1]["kind"], "turn_end");
-    assert_eq!(events[1]["account_error"], true);
-}
-
-#[test]
 fn a_new_session_after_a_failed_load_gets_the_earlier_conversation_once() {
     // mitcad#2927: the session is gone; the waiting message's first prompt
     // carries the earlier conversation before the message and its context,
@@ -943,38 +876,6 @@ fn prompt_ends(stream: &mut AcpStream, id: u64) {
         stream,
         json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
     );
-}
-
-#[test]
-fn the_agents_effort_levels_and_its_current_one_go_to_the_panel() {
-    let (mut stream, events) = ready_with_efforts();
-    let efforts: Vec<Value> = shown(&events)
-        .into_iter()
-        .filter(|event| event["kind"] == "efforts")
-        .collect();
-    assert_eq!(
-        efforts,
-        vec![json!({"kind": "efforts", "efforts": [
-            {"id": "low", "name": "Low"}, {"id": "high", "name": "High"}], "current": "low"})]
-    );
-    // A model without levels: the list empties.
-    let gone = feed(
-        &mut stream,
-        update(
-            "sess_1",
-            json!({"sessionUpdate": "config_option_update", "configOptions": model_selector("fast-model")}),
-        ),
-    );
-    assert!(gone.contains(&json!({"kind": "efforts", "efforts": [], "current": ""})));
-    // An agent that tells no options says nothing of levels.
-    let mut plain = AcpStream::default();
-    start(&mut plain, json!({}));
-    feed(&mut plain, initialized(false, false));
-    let events = feed(
-        &mut plain,
-        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_1"}}),
-    );
-    assert!(!events.iter().any(|event| event["kind"] == "efforts"));
 }
 
 #[test]

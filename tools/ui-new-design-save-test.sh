@@ -4,11 +4,10 @@
 # check-all sources: app/framework/AppSettings.cpp app/framework/TestDriver.cpp core/vcs core/ffi/src/projects.rs
 # check-all sources: tools/cli tools/ui-scripts/new-design-save.mitcad-ui
 # Save of a new design (mitcad#2183) through the real UI, by the shared
-# driver script tools/ui-scripts/new-design-save.mitcad-ui (the Windows
-# counterpart is tools/ui-windows-new-design-save-test.ps1, the macOS one
+# driver script tools/ui-scripts/new-design-save.mitcad-ui (on macOS
 # tools/ui-macos-new-design-save-test.sh). The remote project is a Cloud
-# project of the projects folder: a local git repository following a local
-# bare repository (no network). MitCad starts on a new, untitled design:
+# project of the projects folder: a local git repository following a local bare
+# repository (no network). MitCad starts on a new, untitled design:
 #   0. Without a remote project (Team hidden from the list): Save As as
 #      before, no question.
 #   1. Ctrl+S asks On this computer or To a project; Esc saves nothing.

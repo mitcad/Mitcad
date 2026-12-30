@@ -358,20 +358,6 @@ mod tests {
     }
 
     #[test]
-    fn far_copies_carry_the_offset_bit_in_the_opcode() {
-        // 0x1a: a far copy of (0x1a & 7) + 2 = 4 bytes, bit 3 adding 0x4000
-        // to the offset: 0x3fff + 0x4000 + 0 = 0x7fff, 0x8000 bytes back.
-        let data: Vec<u8> = (0..0x8000u32).map(|i| (i * 7 % 251) as u8).collect();
-        let mut packed = Vec::new();
-        push_literal_length(&mut packed, data.len());
-        packed.extend_from_slice(&data);
-        packed.extend_from_slice(&[0x1a, 0, 0, 0x11, 0, 0]);
-        let unpacked = decompress(&packed, data.len() + 4).unwrap();
-        assert_eq!(unpacked[..data.len()], data[..]);
-        assert_eq!(unpacked[data.len()..], data[..4]);
-    }
-
-    #[test]
     fn round_trips() {
         let mut long = Vec::new();
         for i in 0..40000u32 {

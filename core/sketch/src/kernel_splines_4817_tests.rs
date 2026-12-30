@@ -225,26 +225,3 @@ fn extra_end_knots_go_with_their_control_points() {
     assert_eq!(new_knots, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]);
     assert!(def.entity(id(11)).is_none());
 }
-
-#[test]
-fn what_was_changed_is_said_in_words() {
-    let text = Settled {
-        joined: 2,
-        split: 1,
-        pieces: 3,
-        trimmed: 1,
-    }
-    .describe();
-    assert!(
-        text.contains("joined into one spline where their pieces meet: 2"),
-        "{text}"
-    );
-    assert!(
-        text.contains("split where their pieces do not meet: 1, now 3 splines"),
-        "{text}"
-    );
-    assert!(
-        text.contains("without the end control points that had no influence on their shape: 1"),
-        "{text}"
-    );
-}

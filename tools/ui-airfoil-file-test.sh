@@ -8,9 +8,7 @@
 # still a parameter; a wing with a file at its root, typed and chosen in the
 # file dialog, and a generated tip; a crossing and an absent file refused,
 # another file in its place, Undo. The shared steps are
-# tools/ui-scripts/airfoil-file.mitcad-ui; the Windows twin is
-# tools/ui-windows-airfoil-file-test.ps1, the macOS one
-# tools/ui-macos-airfoil-file-test.sh.
+# tools/ui-scripts/airfoil-file.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-airfoil-file-test.sh
@@ -19,7 +17,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-airfoil-file.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-airfoil-file.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50 MITCAD_TEST_INPUT=$here/ui-scripts/airfoil-file.mitcad-ui
 ui_start_display
@@ -44,7 +42,10 @@ files() {
     "$name: an airfoil and a wing of a file, edited, replaced and refused"
 }
 
-files "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  files "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   files "Docked" --chrome=docked
 fi

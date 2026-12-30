@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Interference checks kept in the Analysis folder (mitcad#2664), the second
 # shared input script of tools/ui-interference-check-test.sh (Linux),
-# tools/ui-windows-interference-check-test.ps1 (Windows) and
-# tools/ui-macos-interference-check-test.sh (macOS), on the design
-# interference-check.mitcad-ui saved: Interference1 (Body1 and Body2) and
-# Interference2 (every body). ASCII only: the Windows runner copies it as
-# ASCII.
+# on the design interference-check.mitcad-ui saved: Interference1 (Body1 and
+# Body2) and Interference2 (every body). ASCII only: the Windows runner copies
+# it as ASCII.
 #   1. Opened again, both checks are listed; Interference1 runs on its two
 #      bodies: 500 mm3.
 #   2. Body2 deleted: Interference1 opened again marks its gone body in the

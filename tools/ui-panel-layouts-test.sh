@@ -51,7 +51,7 @@ root=$(cd "$here/.." && pwd)
 ui_layout_only docked "captured Docked panel layouts"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-panel-layouts.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-panel-layouts.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf

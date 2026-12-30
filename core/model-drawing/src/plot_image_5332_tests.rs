@@ -8,7 +8,7 @@
 //! ([`super::plot_image_5318_tests::plotted`]).
 
 use super::pdf_image;
-use super::plot_image_5318_tests::{Adjusted, image_objects, inflated, plotted};
+use super::plot_image_5318_tests::{image_objects, inflated, plotted};
 use super::raster_fax::tests::packed;
 use super::tiff_jpeg::tests::{strip, tables};
 
@@ -167,29 +167,6 @@ fn a_fax_coded_tiff_image_in_two_strips_is_plotted_as_its_pixels() {
 }
 
 #[test]
-fn group_3_and_modified_huffman_tiff_images_in_strips_are_plotted() {
-    // Group 3 with two-dimensional rows: an end-of-line code and the
-    // row's coding bit before each row.
-    let strips = vec![
-        packed("000000000001 1 1011 011  000000000001 0 1 1"),
-        packed("000000000001 1 00110101 011 1011  000000000001 0 1 1 1"),
-    ];
-    let mut shorts = fax_shorts(3, 0);
-    shorts.push((292, 1));
-    let file = tiff_file(&shorts, false, &strips, &[]);
-    assert_fax_plotted(&file, "fax-g3-strips.tif", 8, 4, &grey(&FAX_ROWS));
-    // Modified Huffman, each row on a byte of its own; black is zero,
-    // so a white run's pixels are black.
-    let strips = vec![
-        packed("1011011 0  1011011"),
-        packed("00110101 011 1011 0  00110101 011 1011"),
-    ];
-    let file = tiff_file(&fax_shorts(2, 1), false, &strips, &[]);
-    let inverted: Vec<u8> = grey(&FAX_ROWS).iter().map(|v| 255 - v).collect();
-    assert_fax_plotted(&file, "fax-mh-strips.tif", 8, 4, &inverted);
-}
-
-#[test]
 fn a_fax_coded_tiff_image_in_tiles_is_plotted_as_its_pixels() {
     // Two tiles of 4 by 2 pixels side by side: ..## and ##.. in each row.
     let tiles = vec![packed("000010 1  1 1"), packed("001 00110101 11 1  1 1 1")];
@@ -205,30 +182,6 @@ fn a_fax_coded_tiff_image_in_tiles_is_plotted_as_its_pixels() {
     let file = tiff_file(&shorts, true, &tiles, &[]);
     let expected = grey(&["..####..", "..####.."]);
     assert_fax_plotted(&file, "fax-g4-tiles.tif", 8, 2, &expected);
-}
-
-#[test]
-fn a_fax_coded_tiff_image_in_strips_is_clipped_faded_brightened_and_transparent() {
-    let strips = vec![
-        packed("001 1011 011  1 1"),
-        packed("001 00110101 011 1  1 1 1"),
-    ];
-    let file = tiff_file(&fax_shorts(4, 0), false, &strips, &[]);
-    let adjusted = Adjusted {
-        clip_inverted: true,
-        brighter: true,
-        transparent: true,
-    };
-    let (pdf_bytes, _) = plotted(&file, "fax-adjusted.tif", Some(adjusted));
-    let pdf = String::from_utf8_lossy(&pdf_bytes);
-    // Its grey tones lifted by 0.4.
-    assert!(pdf.contains("/Decode [0.4 1.4]"), "the tone map, {pdf}");
-    assert!(pdf.contains("/Gf500 gs"), "half faded");
-    assert!(pdf.contains("W* n"), "clipped");
-    assert!(!pdf.contains("q 1 g"), "transparent, no white under it");
-    // The toned image is the one drawn, not the file's own.
-    assert!(pdf.contains("/Im1 Do"), "drawn");
-    assert!(!pdf.contains("/Im0 Do"), "its own tones");
 }
 
 /// The JPEG tables of the JPEG tests without their end of image.

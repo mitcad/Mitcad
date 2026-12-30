@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: hr [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Početak 'Čvrsta tijela' Površine Mreža 'Limeni dijelovi' Sklop Izrada Statička Modalna Izvijanje Toplinska 'Toplinska naprezanja' Nelinearna Zamor 'Ispitivanje padom' Vibracije Topologija 'Čvrstoća ispisa' tr:Aircraft Propeler Crpka 'Vanjsko strujanje' '3D ispis' Laser CNC Upravljanje
+expect-ribbon-labels Početak 'Čvrsta tijela' Površine Mreža 'Limeni dijelovi' Sklop Izrada Statička Modalna Izvijanje Toplinska 'Toplinska naprezanja' Nelinearna Zamor 'Ispitivanje padom' Vibracije Topologija 'Čvrstoća ispisa' tr:Aircraft Propeler Crpka 'Vanjsko strujanje' '3D ispis' Laser tr:Saw CNC Upravljanje
 
 command tools.search
 focus-widget commandSearchInput

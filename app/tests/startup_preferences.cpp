@@ -47,6 +47,7 @@ void differingTests() {
   StartupPreferences all = run;
   all.layout = QStringLiteral("docked");
   all.fontFamily = QStringLiteral("DejaVu Sans");
+  all.panelIconSize = 150;
   all.iconSize = 120;
   all.textSize = 90;
   all.interfaceSize = 150;
@@ -54,10 +55,11 @@ void differingTests() {
   const std::vector<StartupPreference> differing = mitcad::differingStartupPreferences(run, all);
   const std::vector<StartupPreference> order = {StartupPreference::Language, StartupPreference::InterfaceSize,
                                                 StartupPreference::TextSize,  StartupPreference::IconSize,
-                                                StartupPreference::Font,      StartupPreference::Layout};
+                                                StartupPreference::PanelIconSize, StartupPreference::Font,
+                                                StartupPreference::Layout};
   CHECK(differing == order);
   CHECK(mitcad::startupPreferenceIds(differing) ==
-        QStringLiteral("language, interface size, text size, icon size, font, layout"));
+        QStringLiteral("language, interface size, text size, icon size, command panel icon size, font, layout"));
 
   // The layout only where both have one (the native macOS frontend has
   // none to choose).

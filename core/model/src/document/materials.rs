@@ -366,7 +366,7 @@ impl<K: Kernel> Document<K> {
 
     /// The components the occurrences of `path` place, nearest the body
     /// first.
-    fn path_components_up(&self, path: &[OccurrenceUid]) -> Vec<ComponentUid> {
+    pub(super) fn path_components_up(&self, path: &[OccurrenceUid]) -> Vec<ComponentUid> {
         path.iter()
             .rev()
             .filter_map(|o| self.state.assembly.occurrence(*o).map(|o| o.component))

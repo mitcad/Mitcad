@@ -4,25 +4,30 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include <QHash>
 #include <QJsonArray>
 #include <QObject>
 #include <QRegularExpression>
 
+#include <gp_Pnt.hxx>
+#include <gp_XYZ.hxx>
+
 #include "AirfoilInputs.hpp"
 #include "WingStructureInputs.hpp"
+#include "WingStructureRows.hpp"
 
 namespace mitcad::cmd {
 
 using namespace wingstructure;
 
-namespace {
+namespace wingstructure {
 
 QString str(const QJsonObject& object, const char* key) { return object.value(QLatin1String(key)).toString(); }
 
-// Whether an expression is no more than a zero, "0 mm", "-0.0 deg".
 bool isZero(const QString& expression) {
   static const QRegularExpression pattern(
       QStringLiteral(R"(^\s*[-+]?(?:0+(?:[.,]0*)?|[.,]0+)\s*[^\s\d=()+*/,.-]*\s*$)"));
@@ -32,7 +37,7 @@ bool isZero(const QString& expression) {
 // Whether a value says no more than what the definition means without it:
 // `plain` ("0 mm", "100 %") as a bare number that is no parameter of its
 // own. One with a parameter stays, other features may use it.
-bool isPlain(const CommandState& state, const QString& key, const QString& plain) {
+static bool isPlain(const CommandState& state, const QString& key, const QString& plain) {
   if (!state.parameterName(key).isEmpty()) {
     return false;
   }
@@ -51,22 +56,20 @@ void putUnlessPlain(QJsonObject& into, const QString& field, const CommandState&
   }
 }
 
-// An empty field is left out: the group's value, the skin's.
 void putGiven(QJsonObject& into, const QString& field, const CommandState& state, const QString& key) {
   if (!state.text(key).trimmed().isEmpty()) {
     into.insert(field, state.expression(key));
   }
 }
 
-void putMaterial(QJsonObject& into, const CommandState& state, const QString& key) {
+void putMaterial(QJsonObject& into, const CommandState& state, const QString& key, const QString& field) {
   const QString material = state.choice(key);
   if (!material.isEmpty() && material != kNoMaterial && material != kInherited) {
-    into.insert(kMaterial, material);
+    into.insert(field, material);
   }
 }
 
-// A stored value into its field, as CommandSupport's loadValue: the
-// feature's own parameter by its expression, its name with the field.
+// As CommandSupport's loadValue.
 void loadSlot(CommandState& state, const QString& key, const QJsonValue& slot, const QString& owner,
               const CommandContext& context) {
   if (slot.isNull() || slot.isUndefined()) {
@@ -79,7 +82,6 @@ void loadSlot(CommandState& state, const QString& key, const QJsonValue& slot, c
   }
 }
 
-// A list whose rows each choose one thing: those chosen, each once.
 QJsonArray chosenIn(const CommandState& state, const QString& list, const QString& child) {
   QJsonArray chosen;
   for (int i = 0; i < state.rows(list); ++i) {
@@ -97,6 +99,10 @@ void loadChosen(CommandState& state, const QString& list, const QString& child, 
     state.setChoice(CommandState::rowKey(list, i, child), values.at(i).toString());
   }
 }
+
+} // namespace wingstructure
+
+namespace {
 
 // The places of a rib group: its positions, or its extra ribs, which say
 // their panel too.
@@ -207,6 +213,44 @@ std::vector<gp_Pnt> pointsOf(const QJsonArray& list) {
   return points;
 }
 
+// The middle of some points; none of none.
+std::optional<gp_Pnt> middleOf(const std::vector<gp_Pnt>& points) {
+  gp_XYZ sum(0.0, 0.0, 0.0);
+  for (const gp_Pnt& point : points) {
+    sum += point.XYZ();
+  }
+  return points.empty() ? std::nullopt
+                        : std::optional<gp_Pnt>(gp_Pnt(sum / static_cast<double>(points.size())));
+}
+
+// A body of edge stock, a skin, a joint or a control surface. A hinge's has
+// neither lines nor a place: its surface's are enough.
+WingStructureInfo::Part::Member partMember(const QJsonObject& from) {
+  WingStructureInfo::Part::Member member;
+  member.body = static_cast<qint64>(from.value(QStringLiteral("body")).toDouble(-1.0));
+  member.mirrored = from.value(QStringLiteral("mirrored")).toBool();
+  std::vector<gp_Pnt> ends; // a point on each end's line, over against each other
+  for (const QJsonValue& line : from.value(QStringLiteral("outline")).toArray()) {
+    member.lines.push_back(pointsOf(line.toArray()));
+    if (!member.lines.back().empty()) {
+      ends.push_back(member.lines.back().front());
+    }
+  }
+  // Between the first line and the last: on the part, where the middle of all
+  // of a skin's points would be inside the wing.
+  if (!ends.empty()) {
+    member.at = middleOf({ends.front(), ends.back()});
+  }
+  for (const char* field : {"axis", "hinge_line"}) {
+    std::vector<gp_Pnt> line = pointsOf(from.value(QLatin1String(field)).toArray());
+    if (!line.empty()) {
+      member.at = middleOf(line);
+      member.lines.push_back(std::move(line));
+    }
+  }
+  return member;
+}
+
 QStringList textsOf(const QJsonArray& list) {
   QStringList texts;
   for (const QJsonValue& entry : list) {
@@ -298,6 +342,23 @@ std::optional<WingStructureBody> WingStructureBody::of(qint64 number) {
   if (number == 0) {
     return body;
   }
+  // The parts beside the ribs and the spars, of four classes.
+  constexpr qint64 kParts = 1000000000;
+  if (number >= kParts) {
+    static constexpr Kind kinds[] = {Kind::Edge, Kind::Skin, Kind::Joint, Kind::Control};
+    const qint64 rest = number - kParts;
+    const qint64 kind = rest / 100000000;
+    if (kind < 1 || kind > 4) {
+      return std::nullopt;
+    }
+    body.kind = kinds[kind - 1];
+    const auto half = static_cast<int>(rest % 100000000);
+    body.mirrored = half >= 50000000;
+    body.part = half % 50000000 / 100000;
+    body.panel = half % 100000 / 100;
+    body.place = half % 100;
+    return body;
+  }
   body.group = static_cast<int>(number / 1000000);
   const int half = static_cast<int>(number % 1000000);
   body.mirrored = half >= 500000;
@@ -331,6 +392,10 @@ WingStructureInfo readWingStructureInfo(const QJsonObject& answer) {
     rib.between = place.between;
     rib.share = place.share;
     rib.outline = pointsOf(from.value(QStringLiteral("outline")).toArray());
+    for (const QJsonValue& hole : from.value(kLightening).toArray()) {
+      const QJsonObject opening = hole.toObject();
+      rib.openings.emplace_back(str(opening, "id"), pointsOf(opening.value(QStringLiteral("outline")).toArray()));
+    }
     info.ribs.push_back(std::move(rib));
   }
   for (const QJsonValue& entry : answer.value(QStringLiteral("spars")).toArray()) {
@@ -346,6 +411,17 @@ WingStructureInfo readWingStructureInfo(const QJsonObject& answer) {
     }
     info.spars.push_back(std::move(spar));
   }
+  for (const QString& list : {kEdges, kSkins, kJoints, kControls}) {
+    for (const QJsonValue& entry : answer.value(list).toArray()) {
+      const QJsonObject from = entry.toObject();
+      WingStructureInfo::Part part;
+      part.id = str(from, "id");
+      for (const QJsonValue& one : from.value(QStringLiteral("members")).toArray()) {
+        part.members.push_back(partMember(one.toObject()));
+      }
+      info.parts.push_back(std::move(part));
+    }
+  }
   for (const QJsonValue& entry : answer.value(QStringLiteral("findings")).toArray()) {
     const QJsonObject from = entry.toObject();
     WingStructureInfo::Finding finding;
@@ -353,6 +429,7 @@ WingStructureInfo readWingStructureInfo(const QJsonObject& answer) {
     finding.message = str(from, "message");
     finding.rib = str(from, "rib");
     finding.spars = textsOf(from.value(QStringLiteral("spars")).toArray());
+    finding.parts = textsOf(from.value(QStringLiteral("parts")).toArray());
     finding.places = from.value(QStringLiteral("places")).toArray();
     info.findings.push_back(std::move(finding));
   }
@@ -375,6 +452,13 @@ WingStructureInfo readWingStructureInfo(const QJsonObject& answer) {
     for (const WingStructureInfo::Spar& spar : info.spars) {
       if (finding.spars.contains(spar.id)) {
         info.found.unite(QSet<qint64>(spar.bodies.begin(), spar.bodies.end()));
+      }
+    }
+    for (const WingStructureInfo::Part& part : info.parts) {
+      for (const WingStructureInfo::Part::Member& member : part.members) {
+        if (finding.parts.contains(part.id)) {
+          info.found.insert(member.body);
+        }
       }
     }
   }
@@ -529,8 +613,8 @@ Built WingStructurePanel::build(const CommandState& state, const WingStructurePa
   if (!skin.isEmpty() || given.contains(QStringLiteral("skin"))) {
     def.insert(QStringLiteral("skin"), skin);
   }
-  if (m_ribs->count(state) == 0 && m_spars->count(state) == 0) {
-    return Built::asking(QObject::tr("Add a rib group or a spar."));
+  if (m_ribs->count(state) == 0 && m_spars->count(state) == 0 && !m_parts.makesBody(state)) {
+    return Built::asking(QObject::tr("Add a rib group, a spar or another part of the structure."));
   }
 
   // The spars first: ribs refer to them.
@@ -685,6 +769,10 @@ Built WingStructurePanel::build(const CommandState& state, const WingStructurePa
     if (const QString mode = row.choice(kRibPrefix + kMode); mode != QStringLiteral("flat")) {
       rib.insert(kMode, mode);
     }
+    // Along the chord is meant without the field.
+    if (const QString grain = row.choice(kRibGrain); !grain.isEmpty() && grain != QStringLiteral("chord")) {
+      rib.insert(kGrain, grain);
+    }
     ribs.append(rib);
   }
   if (!ribs.isEmpty()) {
@@ -748,6 +836,9 @@ Built WingStructurePanel::build(const CommandState& state, const WingStructurePa
     if (!cutouts.isEmpty()) {
       own.insert(QStringLiteral("cutouts"), cutouts);
     }
+    if (!m_parts.buildOwnOpenings(row, own, result)) {
+      return result;
+    }
     overrides.append(own);
   }
   if (!overrides.isEmpty()) {
@@ -755,6 +846,9 @@ Built WingStructurePanel::build(const CommandState& state, const WingStructurePa
   }
   if (!spars.isEmpty()) {
     def.insert(QStringLiteral("spars"), spars);
+  }
+  if (!m_parts.build(state, paths, sparIds, def, result)) {
+    return result;
   }
   putUnlessPlain(def, kMinimumMaterial, state, kMinimumMaterial, QStringLiteral("2 mm"));
   if (const QString output = state.choice(kOutput); output != QStringLiteral("bodies")) {
@@ -889,6 +983,7 @@ void WingStructurePanel::load(const QJsonObject& feature, CommandState& state, c
     length(kRibPrefix + kUpperAllowance, rib.value(kUpperAllowance), QString());
     length(kRibPrefix + kLowerAllowance, rib.value(kLowerAllowance), QString());
     choice(kRibPrefix + kMode, rib.value(kMode), QStringLiteral("flat"));
+    choice(kRibGrain, rib.value(kGrain), QStringLiteral("chord"));
   }
   m_ribs->choose(state, 0);
 
@@ -917,13 +1012,19 @@ void WingStructurePanel::load(const QJsonObject& feature, CommandState& state, c
       choice(key(kCutout), cutout.value(QStringLiteral("type")), kInherited);
       length(key(kClearance), cutout.value(kClearance), QString());
     }
+    WingStructureParts::loadOwnOpenings(own, state, uid, context);
   }
   m_overrides->choose(state, 0);
-  // The group shown is highlighted, else the spar.
-  state.setText(kMarked, m_ribs->count(state) > 0    ? QStringLiteral("group:") + state.text(kRibId)
-                         : m_spars->count(state) > 0 ? QStringLiteral("spar:") + state.text(kSparId)
-                                                     : QString());
-  state.setText(kMarkedList, m_ribs->count(state) > 0 ? kRibs : kSpars);
+  m_parts.load(feature, state, context);
+  // The group shown is highlighted, else the spar, else the first other part.
+  QString list = m_ribs->count(state) > 0 ? kRibs : kSpars;
+  for (const QString& other : WingStructureParts::lists()) {
+    if (state.rows(list) == 0 && state.rows(other) > 0) {
+      list = other;
+    }
+  }
+  state.setText(kMarked, rowMark(state, list));
+  state.setText(kMarkedList, list);
 }
 
 } // namespace mitcad::cmd

@@ -1,4 +1,5 @@
 [
+  {"comment": "Kept in the tests' cleanup, for tools/ui-filament-appearance-test.sh."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-35, -10],
     "length": 30, "width": 20, "height": 20, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [5, -10],

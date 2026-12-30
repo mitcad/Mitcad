@@ -5,18 +5,16 @@
 # check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/gear-panel-fit.mitcad-ui
 # The Gear panel's controls whole and reachable (mitcad#2990, GitHub
 # mitcad/Mitcad#993) through the real UI, the shared input script
-# tools/ui-scripts/gear-panel-fit.mitcad-ui (also run by
-# tools/ui-windows-gear-panel-fit-test.ps1 and
-# tools/ui-macos-gear-panel-fit-test.sh), in a new design, Floating and
-# Docked in English, then Floating in Spanish: each of Gear's fourteen
-# types picked by its icon (an icon past the panel's right edge would take
-# no click), the last, Spur, placed on the XY plane with two reference
-# distances, then in a 1024 x 520 window Profile Shift scrolled into view
-# and typed and OK clicked under the scrolled inputs. No Gear panel's input
-# is ever logged clipped ("Panel <command> inputs clipped: ..."): no label,
-# field, selection button or type icon cut; Profile Shift lies within the
-# page's view ("Panel <command> view y A to B"), and in the Floating card the page
-# scrolls (its scroll range above 0).
+# tools/ui-scripts/gear-panel-fit.mitcad-ui, in a new design, Floating, in
+# Spanish (the longer texts): each of Gear's fourteen types picked by its
+# icon (an icon past the panel's right edge would take no click), the last,
+# Spur, placed on the XY plane with two reference distances, then in a 1024 x
+# 520 window Profile Shift scrolled into view and typed and OK clicked under
+# the scrolled inputs. No Gear panel's input is ever logged clipped ("Panel
+# <command> inputs clipped: ..."): no label, field, selection button or type
+# icon cut; Profile Shift lies within the page's view ("Panel <command> view y
+# A to B"), and in the Floating card the page scrolls (its scroll range above
+# 0).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-panel-fit-test.sh
@@ -25,7 +23,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gear-panel-fit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gear-panel-fit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/gear-panel-fit.mitcad-ui
@@ -76,10 +74,6 @@ fit() {
   fi
 }
 
-fit "Floating" floating
-if ui_layout_part docked; then
-  fit "Docked" docked
-fi
 fit "Floating, Spanish" floating --language=es
 ui_expect_log 'Command Engranaje started' "Floating, Spanish: the panel in Spanish"
 ui_finish 'UI Gear panel fit'

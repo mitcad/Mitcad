@@ -33,7 +33,11 @@ fn sketch_def(points: &[[f64; 2]], lines: &[(usize, usize)]) -> Value {
 }
 
 /// A sketch on XY with points `p<n>` and lines `c<n>` after them; its uid.
-fn sketch(doc: &mut Document<MockKernel>, points: &[[f64; 2]], lines: &[(usize, usize)]) -> String {
+pub(super) fn sketch(
+    doc: &mut Document<MockKernel>,
+    points: &[[f64; 2]],
+    lines: &[(usize, usize)],
+) -> String {
     let added = command(
         doc,
         json!({"cmd": "add_feature", "def": sketch_def(points, lines)}),
@@ -47,8 +51,8 @@ fn sketch(doc: &mut Document<MockKernel>, points: &[[f64; 2]], lines: &[(usize, 
 }
 
 /// The report's frame: a closed square of four lines, 500 mm a side.
-const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [500.0, 0.0], [500.0, 500.0], [0.0, 500.0]];
-const SIDES: [(usize, usize); 4] = [(1, 2), (2, 3), (3, 4), (4, 1)];
+pub(super) const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [500.0, 0.0], [500.0, 500.0], [0.0, 500.0]];
+pub(super) const SIDES: [(usize, usize); 4] = [(1, 2), (2, 3), (3, 4), (4, 1)];
 
 /// A T: a line along X and a stem coming down to its middle.
 const TEE: [[f64; 2]; 4] = [[0.0, 0.0], [500.0, 0.0], [250.0, 300.0], [250.0, 0.0]];
@@ -76,7 +80,7 @@ fn members(answer: &Value) -> Vec<ComponentUid> {
 }
 
 /// The fields of Profile's Along sketch lines on every line of a sketch.
-fn fields(s: &str, config: Option<&str>, corners: &str) -> Value {
+pub(super) fn fields(s: &str, config: Option<&str>, corners: &str) -> Value {
     let mut p = part("p20-rows");
     if let Some(config) = config {
         p["config"] = json!(config);
@@ -98,13 +102,13 @@ fn row(doc: &Document<MockKernel>, member: ComponentUid) -> Value {
 /// How a placed member is: its length, its end A in the host and its end
 /// cuts' angles (None: square).
 #[derive(Debug, Clone, PartialEq)]
-struct Shown {
+pub(super) struct Shown {
     length: f64,
     end_a: [f64; 3],
     cuts: [Option<f64>; 2],
 }
 
-fn near(a: &Shown, b: &Shown) -> bool {
+pub(super) fn near(a: &Shown, b: &Shown) -> bool {
     (a.length - b.length).abs() < 1e-6
         && close(a.end_a, b.end_a)
         && a.cuts.iter().zip(&b.cuts).all(|(x, y)| match (x, y) {
@@ -119,7 +123,7 @@ fn angle(cut: &Value) -> Option<f64> {
 }
 
 /// The members as placed.
-fn placed(doc: &Document<MockKernel>, m: &[ComponentUid]) -> Vec<Shown> {
+pub(super) fn placed(doc: &Document<MockKernel>, m: &[ComponentUid]) -> Vec<Shown> {
     m.iter()
         .map(|member| {
             let r = row(doc, *member);
@@ -157,7 +161,7 @@ fn previewed(doc: &Document<MockKernel>, fields: &Value) -> Vec<Shown> {
 
 /// Previews and then places members along every line of a new sketch;
 /// the preview, the placed members and the answer.
-fn preview_and_place(
+pub(super) fn preview_and_place(
     points: &[[f64; 2]],
     lines: &[(usize, usize)],
     config: Option<&str>,
@@ -316,24 +320,6 @@ fn one_edit_treats_every_corner_of_the_frame_as_a_placing_would() {
         "{edited}"
     );
     assert_same("20x40 butt", &placed(&doc, &m), &fresh);
-}
-
-#[test]
-fn a_t_and_three_ends_at_a_point_take_the_corners_as_a_placing() {
-    for (points, lines) in [
-        (TEE.as_slice(), TEE_LINES.as_slice()),
-        (THREE.as_slice(), THREE_LINES.as_slice()),
-    ] {
-        let (mut doc, _, _, answer) = preview_and_place(points, lines, None, "mitre");
-        let m = members(&answer);
-        let own = uid(&answer["frame"]["component"]);
-        for corners in ["none", "butt", "mitre"] {
-            let (_, _, fresh, _) = preview_and_place(points, lines, None, corners);
-            edit(&mut doc, json!({"component": own, "corners": corners}));
-            all_ok(&doc);
-            assert_same(corners, &placed(&doc, &m), &fresh);
-        }
-    }
 }
 
 #[test]

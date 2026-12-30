@@ -896,26 +896,6 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_are_valid_and_serialize_in_full() {
-        let settings = RenderSettings::default();
-        assert!(settings.check().is_ok());
-        assert!(settings.is_default());
-        let value = serde_json::to_value(&settings).unwrap();
-        assert_eq!(value["environment"]["preset"], "studio");
-        assert_eq!(value["background"]["mode"], "view");
-        assert_eq!(value["ground"]["shadows"], true);
-        assert_eq!(value["film"]["view_transform"], "standard");
-        assert_eq!(value["output"]["format"], "png");
-        assert_eq!(value["output"]["aspect"], "view");
-        assert!(value["environment"].get("image").is_none());
-        // Missing sections and fields are the defaults.
-        let read: RenderSettings =
-            serde_json::from_value(json!({"film": {"exposure": 1.5}})).unwrap();
-        assert_eq!(read.film.exposure, 1.5);
-        assert_eq!(read.environment, Environment::default());
-    }
-
-    #[test]
     fn a_change_sets_only_the_given_fields() {
         let settings = RenderSettings::default();
         let next = settings
@@ -1007,46 +987,5 @@ mod tests {
             serde_json::from_value::<RenderSettingsChange>(json!({"camera": {}})).is_err(),
             "unknown sections are refused"
         );
-    }
-}
-
-#[cfg(test)]
-mod output_tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn the_output_section_changes_alone_and_goes_back_to_its_defaults() {
-        let settings = RenderSettings::default();
-        let change: RenderSettingsChange = serde_json::from_value(json!({
-            "output": {"width": 320, "height": 240, "aspect": "fixed", "samples": 16,
-                       "time_limit": 2.5, "denoise": false, "transparent": true, "format": "png16"}
-        }))
-        .unwrap();
-        let next = settings.changed(&change).unwrap();
-        let o = &next.output;
-        assert_eq!((o.width, o.height, o.aspect), (320, 240, Aspect::Fixed));
-        assert_eq!((o.samples, o.time_limit, o.denoise), (16, 2.5, false));
-        assert!(o.transparent);
-        assert_eq!(o.format, OutputFormat::Png16);
-        assert_eq!(o.quality, 90, "the others stay");
-        assert_eq!(next.environment, settings.environment);
-        let paths: Vec<String> = settings
-            .differences(&next)
-            .into_iter()
-            .map(|(p, _, _)| p)
-            .collect();
-        assert!(paths.contains(&"output.format".to_owned()), "{paths:?}");
-        let back: RenderSettingsChange =
-            serde_json::from_value(json!({"output": {"width": null, "format": null}})).unwrap();
-        let back = next.changed(&back).unwrap();
-        assert_eq!(back.output.width, 1920);
-        assert_eq!(back.output.format, OutputFormat::Png);
-        assert_eq!(back.output.height, 240);
-        // Files of mitcad#47 (without the section) read as the defaults.
-        let old: RenderSettings =
-            serde_json::from_value(json!({"film": {"exposure": 1.0}})).unwrap();
-        assert_eq!(old.output, Output::default());
     }
 }

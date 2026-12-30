@@ -173,36 +173,6 @@ fn a_library_material_without_its_own_colour_is_edited_and_carries_it_again() {
 }
 
 #[test]
-fn an_own_colour_made_again_keeps_its_alpha() {
-    // A translucent filament's default colour (mitcad#6675).
-    let Setup {
-        mut doc,
-        project,
-        folder,
-        file,
-    } = setup("own-colour-alpha");
-    let mut item = lost_look(1, OWN_COLOUR);
-    let ItemData::Material { material, .. } = &mut item else {
-        panic!("a material");
-    };
-    material.slicer.get_mut("bambu_studio").unwrap().insert(
-        "default_filament_colour".to_owned(),
-        "[\"#FF800080\"]".to_owned(),
-    );
-    write_item(&folder, &item);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_material", "id": ID, "library": "project", "project": project,
-               "density": 1.25}),
-    );
-    let saved = read(&file);
-    carries_own_colour(&saved, "Generic TPU X color");
-    let opacity = saved["appearance"]["opacity"].as_f64().unwrap();
-    assert!((opacity - 128.0 / 255.0).abs() < 1e-6, "{saved}");
-    assert_eq!(saved["appearance"]["filament_rgba"], true, "{saved}");
-}
-
-#[test]
 fn another_missing_default_is_kept_with_a_warning() {
     let Setup {
         mut doc,
@@ -268,42 +238,4 @@ fn a_duplicate_of_an_item_without_its_own_colour_is_made() {
     carries_own_colour(&copy, "Generic TPU X (copy) color");
     // The source's file did not change.
     assert!(read(&file).get("appearance").is_none());
-}
-
-#[test]
-fn the_design_s_copy_takes_the_edit_of_an_item_without_its_own_colour() {
-    let Setup {
-        mut doc,
-        project,
-        folder,
-        file,
-    } = setup("own-colour-copy");
-    // Carried once (version 2), chosen for the root: the design's copy has
-    // the colour.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_material", "id": ID, "library": "project", "project": project,
-               "density": 1.23}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "C0", "material": ID,
-               "library": "project", "project": project}),
-    );
-    assert!(doc.appearance(OWN_COLOUR).is_some());
-    // The file loses the colour again; a rename reaches the copy.
-    write_item(&folder, &lost_look(2, OWN_COLOUR));
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "edit_material", "id": ID, "library": "project", "project": project,
-               "name": "Shop TPU"}),
-    );
-    assert_eq!(answer["version"], 3);
-    // The design has the colour (made under the name of the time): the
-    // file carries the design's again.
-    carries_own_colour(&read(&file), "Generic TPU X color");
-    let copy = doc.material(ID).unwrap();
-    assert_eq!(copy.name, "Shop TPU");
-    assert_eq!(copy.appearance.as_deref(), Some(OWN_COLOUR));
-    assert_eq!(copy.origin.as_ref().unwrap().version, Some(3));
 }

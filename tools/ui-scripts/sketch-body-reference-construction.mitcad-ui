@@ -242,6 +242,26 @@ command edit.undo
 wait-idle
 expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
 expect-profiles 2
+# A polygon centered on the back edge's middle, which needs a new projection
+# (mitcad#3053: the program crashed); undone with it.
+mark
+command sketch.polygon
+wait-log '^Sketch tool Circumscribed Polygon'
+wait-idle
+sketch-click 30 39.8
+sketch-click 30 34
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Circumscribed Polygon'
+expect-log '^Projected the body edge E\{'
+expect-log '^Held p[0-9]+ at the midpoint of c[0-9]+, the projected edge E\{'
+expect-no-log ' not added: '
+wait-idle
+expect-undo-depth ${contour} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${contour} 0
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections' '^(\[\]|null)$'
 # The corner at (0, 40): the one at (0, 0) is the sketch origin, a sketch
 # point that comes before the body vertex under it.
 mark

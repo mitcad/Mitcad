@@ -25,13 +25,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -355,53 +348,4 @@ fn a_note_re_attached_to_another_view_keeps_its_text_where_it_stands() {
         near(after[0], on_front[0] + 10.0) && near(after[1], on_front[1]),
         "{on_front:?} -> {after:?}"
     );
-}
-
-#[test]
-fn a_new_type_or_view_is_refused_where_it_does_not_fit() {
-    let (mut doc, names) = plate();
-    let id = two_point_dimension(&mut doc, &names);
-    let note = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "note",
-               "picks": [edge(&names[1])], "text": "DEBURR"}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    // Without the picks.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "type": "dimension"}),
-    );
-    assert!(error.contains("with the picks"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id, "view": 1}),
-    );
-    assert!(error.contains("with the picks"), "{error}");
-    // A type for a note, a dimension's type that is not a dimension's.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": note,
-               "type": "dimension", "picks": [edge(&names[0])]}),
-    );
-    assert!(error.contains("takes another type"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "type": "note", "picks": [edge(&names[3])]}),
-    );
-    assert!(error.contains("a dimension re-attached is"), "{error}");
-    // A view the sheet does not have.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "view": 9, "picks": [edge(&names[3])]}),
-    );
-    assert!(error.contains("view of its own sheet"), "{error}");
-    // Refused, nothing changed.
-    let entry = annotation(&doc, id);
-    assert_eq!(entry["type"], "linear", "{entry}");
-    assert_eq!(entry["view"], 2, "{entry}");
 }

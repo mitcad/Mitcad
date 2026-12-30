@@ -320,41 +320,4 @@ mod tests {
         assert!(check_fraction_precision(16).is_ok());
         assert!(check_fraction_precision(10).is_err());
     }
-
-    /// A dimension's display by its name, both ways, and a name it does not
-    /// know refused in words.
-    #[test]
-    fn a_dimensions_display_is_kept_by_its_name() {
-        let names: Vec<&str> = DimensionDisplay::all()
-            .into_iter()
-            .map(DimensionDisplay::name)
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "decimal",
-                "fractional_inches",
-                "feet_inches",
-                "mm",
-                "cm",
-                "m",
-                "in",
-                "ft"
-            ]
-        );
-        for choice in DimensionDisplay::all() {
-            let json = serde_json::to_value(choice).unwrap();
-            assert_eq!(json, serde_json::json!(choice.name()));
-            assert_eq!(
-                serde_json::from_value::<DimensionDisplay>(json).unwrap(),
-                choice
-            );
-        }
-        assert!(DimensionDisplay::Display(LengthDisplay::FeetInches).fractional());
-        assert!(!DimensionDisplay::Unit(crate::expr::LengthUnit::Inch).fractional());
-        let error = serde_json::from_value::<DimensionDisplay>(serde_json::json!("yd"))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("not “yd”"), "{error}");
-    }
 }

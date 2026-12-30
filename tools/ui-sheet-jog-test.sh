@@ -3,9 +3,8 @@
 # check-all sources: app/commands/SheetCommands.cpp app/commands/JogFigure.cpp app/framework/NoteFigure.cpp
 # check-all sources: core/model/src/features/sheet_jog.rs core/model/src/sheet/folded/jog.rs core/model/src/sheet/folded/bends.rs tools/cli
 # check-all sources: tools/ui-scripts/sheet-jog.mitcad-ui tools/ui-scripts/sheet-jog.json
-# Jog, a step in a sheet (mitcad#7240) through the real UI, the shared input
-# script tools/ui-scripts/sheet-jog.mitcad-ui (also run by
-# tools/ui-windows-sheet-jog-test.ps1 and tools/ui-macos-sheet-jog-test.sh)
+# Jog, a step in a sheet (mitcad#7240) through the real UI, the input
+# script tools/ui-scripts/sheet-jog.mitcad-ui
 # in the Floating and the Docked layout, on the design mitcad-cli makes of
 # tools/ui-scripts/sheet-jog.json: a face and a
 # line on it picked, the step previewed with its Offset and Angle as
@@ -24,6 +23,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-sheet-jog-pictures
 trap 'ui_cleanup' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3

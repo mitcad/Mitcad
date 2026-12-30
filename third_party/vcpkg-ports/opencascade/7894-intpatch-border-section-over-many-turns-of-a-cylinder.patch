@@ -1,0 +1,233 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A border section that goes round a cylinder many times is split at every turn
+(mitcad#7894)
+
+Where a border of a parametric face lies on a cylinder (a helicoid's helix on
+the cylinder through it), IntPatch_ImpPrmIntersection makes it a restriction
+line, and DecomposeResult splits the line where the cylinder's U jumps from one
+of its points to the next (the seam). It looked for the crossing itself with
+IntPatch_SpecialPoints::AddPointOnUorVIso, which stays within the V range of
+the cylinder's face: a crossing beyond that face (the spring's further turns,
+above a ring on its end) was not found, and another one, turns away, was taken
+for it. The pieces came out empty and one line over all the turns was left. Its
+curve on the cylinder, projected for one period of U (GeomInt_IntSS::TreatRLine,
+ProjLib_Function), lay up to 12 mm beside it; trimmed to the other face by that
+curve, the section ended at the wrong place, 0.3 to 3 mm off, and the operation
+joined corners that far apart into one vertex or dropped the edges between
+them. (A border of 3 turns was mostly split right: with 100 points some lie on
+the seam itself.)
+
+The crossing is now found on the border itself, between the two points beside
+the seam (SeamPointOfRestriction). And the points are at most pi/16 apart round
+the cylinder's axis, their number taken from the border's turn about it: 100
+points, however long the border was, lay more than a quarter of a turn apart
+from 25 turns on, where every step looks like a crossing. Both for borders on a
+cylinder only; one that turns up to three times keeps its 100 points.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+index 899a32fe..ddc51e81 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+@@ -80,6 +80,57 @@ static bool IsCoincide(IntPatch_TheSurfFunction&              theFunc,
+ 
+ static double GetLocalStep(const occ::handle<Adaptor3d_Surface>& theSurf, const double theStep);
+ 
++//=======================================================================
++// function : NbPointsOfRestriction
++// purpose  : mitcad#7894: the number of points for the restriction line of
++//            theArc, a border of theSurf that lies on the quadric between
++//            theFirst and theLast. DecomposeResult finds the seam of a
++//            cylinder by the jump of U from one point to the next: a border
++//            that goes round the cylinder many times (a helicoid's helix)
++//            needs points in proportion to its turns. They are at most
++//            PI/16 apart; 100 points, as any other border has, are enough
++//            for three turns.
++//=======================================================================
++static int NbPointsOfRestriction(const occ::handle<Adaptor2d_Curve2d>& theArc,
++                                 const occ::handle<Adaptor3d_Surface>& theSurf,
++                                 const IntSurf_Quadric&                theQuad,
++                                 const double                          theFirst,
++                                 const double                          theLast)
++{
++  constexpr int aNbMin = 100, aNbMax = 100000;
++  if (theQuad.TypeQuadric() != GeomAbs_Cylinder)
++  {
++    return aNbMin;
++  }
++
++  // The angle the border turns about the axis, from its speed round it
++  // (the angles between points far apart are known to a turn only).
++  const gp_Ax1 anAxis = theQuad.Cylinder().Axis();
++  const gp_Vec aDir(anAxis.Direction());
++  const double aStep  = (theLast - theFirst) / aNbMin;
++  double       anAngle = 0.0;
++  for (int i = 0; i < aNbMin; ++i)
++  {
++    gp_Pnt2d aP2d;
++    gp_Vec2d aV2d;
++    theArc->D1(theFirst + (i + 0.5) * aStep, aP2d, aV2d);
++    gp_Pnt aP;
++    gp_Vec aDU, aDV;
++    theSurf->D1(aP2d.X(), aP2d.Y(), aP, aDU, aDV);
++    const gp_Vec aSpeed = aDU * aV2d.X() + aDV * aV2d.Y();
++    gp_Vec       aRadius(anAxis.Location(), aP);
++    aRadius -= aDir * aRadius.Dot(aDir);
++    const double aSqR = aRadius.SquareMagnitude();
++    if (aSqR > Precision::SquareConfusion())
++    {
++      anAngle += std::abs(aDir.Dot(aRadius.Crossed(aSpeed)) / aSqR * aStep);
++    }
++  }
++
++  const double aNb = std::ceil(anAngle / (M_PI / 16.0)) + 1.0;
++  return aNb <= aNbMin ? aNbMin : aNb >= aNbMax ? aNbMax : static_cast<int>(aNb);
++}
++
+ //=================================================================================================
+ 
+ static IntPatch_SpecPntType IsSeamOrPole(const occ::handle<Adaptor3d_Surface>& theQSurf,
+@@ -1675,7 +1726,9 @@ void IntPatch_ImpPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+         IntSurf_PntOn2S                       p2s;
+         occ::handle<IntSurf_LineOn2S>         Thelin   = new IntSurf_LineOn2S();
+         const occ::handle<Adaptor2d_Curve2d>& arcsegm  = thesegm.Curve();
+-        int                                   nbsample = 100;
++        // (mitcad#7894) 100 points, more for a border round a cylinder many times.
++        const int nbsample =
++          NbPointsOfRestriction(arcsegm, reversed ? Surf1 : Surf2, Quad, paramf, paraml);
+ 
+         if (!reversed)
+         {
+@@ -3165,6 +3218,78 @@ static void DetectOfBoundaryAchievement(const occ::handle<Adaptor3d_Surface>& th
+   }
+ }
+ 
++//=======================================================================
++// function : SeamPointOfRestriction
++// purpose  : mitcad#7894: the point where theArc, a border of thePSurf that
++//            lies on the cylinder theQSurf, crosses the cylinder's seam
++//            (U = 0) between its parameters theFirst and theLast, less than
++//            a quarter of a turn from it at both. It is found on the border
++//            itself, so also where the crossing lies outside the V range of
++//            theQSurf, which only the turns by the other face are within.
++//            theUQRef is the cylinder's U at theFirst. False where the
++//            border does not cross the seam there.
++//=======================================================================
++static bool SeamPointOfRestriction(const occ::handle<Adaptor2d_Curve2d>& theArc,
++                                   const occ::handle<Adaptor3d_Surface>& theQSurf,
++                                   const occ::handle<Adaptor3d_Surface>& thePSurf,
++                                   const double                          theFirst,
++                                   const double                          theLast,
++                                   const double                          theUQRef,
++                                   const bool                            theIsReversed,
++                                   IntSurf_PntOn2S&                      thePoint)
++{
++  const gp_Cylinder aCylinder = theQSurf->Cylinder();
++  gp_Pnt2d          aP2d;
++  gp_Pnt            aP;
++  double            aV = 0.0;
++  // The angle from the seam, in ]-PI, PI].
++  const auto anAngle = [&](const double theParam) {
++    double aU = 0.0;
++    theArc->D0(theParam, aP2d);
++    thePSurf->D0(aP2d.X(), aP2d.Y(), aP);
++    ElSLib::Parameters(aCylinder, aP, aU, aV);
++    return aU > M_PI ? aU - 2.0 * M_PI : aU;
++  };
++
++  double       aFrom  = theFirst;
++  double       aTo    = theLast;
++  const double aStart = anAngle(aFrom);
++  const double anEnd  = anAngle(aTo);
++  if (aStart * anEnd > 0.0 || std::abs(aStart) > M_PI_2 || std::abs(anEnd) > M_PI_2)
++  {
++    return false;
++  }
++
++  while (std::abs(aTo - aFrom) > 0.01 * Precision::PConfusion())
++  {
++    const double aMiddle = 0.5 * (aFrom + aTo);
++    if (aMiddle == aFrom || aMiddle == aTo)
++    {
++      break;
++    }
++    if ((anAngle(aMiddle) > 0.0) == (aStart > 0.0))
++    {
++      aFrom = aMiddle;
++    }
++    else
++    {
++      aTo = aMiddle;
++    }
++  }
++
++  anAngle(0.5 * (aFrom + aTo));
++  const double aUQ = theUQRef > M_PI ? 2.0 * M_PI : 0.0;
++  if (theIsReversed)
++  {
++    thePoint.SetValue(aP, aP2d.X(), aP2d.Y(), aUQ, aV);
++  }
++  else
++  {
++    thePoint.SetValue(aP, aUQ, aV, aP2d.X(), aP2d.Y());
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : DecomposeResult
+ // purpose  : Split <theLine> in the places where it passes through seam edge
+@@ -3494,17 +3619,41 @@ static bool DecomposeResult(const occ::handle<IntPatch_PointLine>&  theLine,
+           aSupBound(2)   = thePSurf->LastVParameter();
+           aSupBound(3)   = theQSurf->LastVParameter();
+ 
+-          IntPatch_SpecialPoints::AddPointOnUorVIso(theQSurf,
+-                                                    thePSurf,
+-                                                    aRefPt,
+-                                                    true,
+-                                                    0.0,
+-                                                    aTol,
+-                                                    aStartPoint,
+-                                                    anInfBound,
+-                                                    aSupBound,
+-                                                    aNewPoint,
+-                                                    IsReversed);
++          // (mitcad#7894) A border's crossing on the border itself: the search
++          // below stays within theQSurf's V range and, where the crossing lies
++          // outside it, ends at another one, turns away.
++          bool isFound = false;
++          if (theLine->ArcType() == IntPatch_Restriction
++              && theQSurf->GetType() == GeomAbs_Cylinder)
++          {
++            const occ::handle<IntPatch_RLine> aRLine = occ::down_cast<IntPatch_RLine>(theLine);
++            const occ::handle<Adaptor2d_Curve2d>& anArc =
++              aRLine->IsArcOnS1() ? aRLine->ArcOnS1() : aRLine->ArcOnS2();
++            const gp_Lin2d aLin(anArc->Line());
++            isFound = SeamPointOfRestriction(anArc,
++                                             theQSurf,
++                                             thePSurf,
++                                             ElCLib::Parameter(aLin, gp_Pnt2d(aU0, aV0)),
++                                             ElCLib::Parameter(aLin, gp_Pnt2d(aUp, aVp)),
++                                             aUQuadRef,
++                                             IsReversed,
++                                             aNewPoint);
++          }
++
++          if (!isFound)
++          {
++            IntPatch_SpecialPoints::AddPointOnUorVIso(theQSurf,
++                                                      thePSurf,
++                                                      aRefPt,
++                                                      true,
++                                                      0.0,
++                                                      aTol,
++                                                      aStartPoint,
++                                                      anInfBound,
++                                                      aSupBound,
++                                                      aNewPoint,
++                                                      IsReversed);
++          }
+         }
+ 
+         if (!aNewPoint.IsSame(aRefPt, aCompareTol3D, aCompareTol2D))

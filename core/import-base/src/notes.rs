@@ -10,6 +10,20 @@ use mitcad_model::FeatureUid;
 /// How many items a base feature's note names; the rest are counted.
 const NAMED_ITEMS: usize = 8;
 
+/// Preserve Parametric History (mitcad#7372): the note of an item kept
+/// with a definition that does not build; the feature's own error follows.
+pub const KEPT_FAILED: &str = "kept with its definition, which does not build here";
+
+/// The note of an item kept with its definition after an item that parted
+/// the replay from the file.
+pub const KEPT_UNCOMPARED: &str = "kept with its definition; its result was not compared with \
+                                   the file's, as an item before it does not give the file's \
+                                   bodies";
+
+/// The note of an item kept with a definition that builds something else
+/// than the file's result; why follows.
+pub const KEPT_DIFFERENT: &str = "kept with its definition, whose result is not the file's";
+
 /// The note of a base feature standing in for items: each one's name
 /// with its reason, items in a row with the same reason sharing it, at
 /// most [`NAMED_ITEMS`] named.

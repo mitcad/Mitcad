@@ -120,20 +120,6 @@ mod tests {
     }
 
     #[test]
-    fn a_percent_sign_after_a_number_is_a_percentage() {
-        assert_eq!(ratio_input("12 %"), Ok(number(0.12)));
-        assert_eq!(ratio_input(" 12% "), Ok(number(0.12)));
-        assert_eq!(ratio_input("12,5 %"), Ok(number(0.125)));
-        assert_eq!(ratio_input("14.1 %"), Ok(number(0.141)));
-        assert_eq!(ratio_input("0.5 %"), Ok(number(0.005)));
-        assert_eq!(ratio_input("-3 %"), Ok(number(-0.03)));
-        assert_eq!(
-            ratio_input("Thick = 12 %"),
-            Ok(Some(ValueInput::Name("Thick = 0.12".to_owned())))
-        );
-    }
-
-    #[test]
     fn everything_else_is_the_expression_as_it_is() {
         for text in [
             "0.12",

@@ -11,7 +11,7 @@
 #      hidden and until when. The view shows the plate 45 degrees to its
 #      face and 60 % of the free view large (mitcad#7326). A click on the
 #      plate picks its face and its holes: the camera is where it was, the
-#      upright is shown again and Profile Side takes the next click, which
+#      upright is shown again and Place On takes the next click, which
 #      previews the mount; Mount.
 #   2. The same download again: PL100_plate (2), with no error; the same
 #      hint and view, and Cancel shows the rest again from where it was.
@@ -41,9 +41,9 @@ click-logged '^Panel Mount Component input source=web at '
 wait-log '^Component from Web: inserted PL100_plate[.]step as component PL100_plate [(]C[0-9]+, occurrence O[0-9]+, 1 body[(]ies[)][)], part number PL100$' 60
 wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
 wait-log '^Command Mount Component started' 30
-wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band: hint Mount Component: Click the component.s own flat face to mount it by, or a round face for a shaft' 30
 wait-log '^Message band full: hint Only PL100_plate:1 is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
-wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s own flat face to mount it by, or a round face for a shaft$' 30
 wait-idle
 expect-no-log '^Message band: error'
 expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^null$'
@@ -58,7 +58,7 @@ mark
 click-view-point ${middle}
 wait-log '^Mount Component: mount face picked, 4 hole[(]s[)] of its most common size' 30
 wait-log '^Mount Component: the isolation for the mount setup ended$' 30
-wait-log '^Message band full: hint Mount Component: Click a side of a profile to mount it on[.]' 30
+wait-log '^Message band full: hint Mount Component: Click a flat face or a side of a profile to mount it on[.]' 30
 wait-idle
 expect-no-log '^Message band: hint Only '
 expect-view-orientation ${way} unchanged
@@ -127,9 +127,9 @@ button '^Insert$' libraryPrimary
 wait-log '^Mount Component: library part plain-plate inserted as ' 60
 focus-main
 wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
-wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band: hint Mount Component: Click the component.s own flat face to mount it by, or a round face for a shaft' 30
 wait-log '^Message band full: hint Only .* is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
-wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s own flat face to mount it by, or a round face for a shaft$' 30
 wait-idle
 expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^null$'
 expect-view-angle 1,0,0 45 5

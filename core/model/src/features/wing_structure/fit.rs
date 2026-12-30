@@ -9,16 +9,20 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use mitcad_model_base::segments::{NamedSegment, sample};
-use mitcad_wing::checks::{Finding, FindingKind, member_findings, rib_findings};
+use mitcad_wing::checks::{Finding, FindingKind, member_findings_under, rib_findings};
 use mitcad_wing::envelope::{RibOutline, flat_outline};
 use mitcad_wing::keys::BodyOf;
 use mitcad_wing::layout::{Half, Layout, RibPlace, Seat, Stretch, layout, seat};
-use mitcad_wing::openings::{Opening, openings};
-use mitcad_wing::spars::{Member, members};
+use mitcad_wing::lightening::{Hole, holes};
+use mitcad_wing::openings::Opening;
+use mitcad_wing::skins::allowances_at;
+use mitcad_wing::spars::Member;
 use mitcad_wing::{
-    Boundary, Given, Refusal, RibKey, RibOrigin, RibRef, RibShape, Wing, WingSpec, Within,
+    Boundary, Given, Refusal, RibKey, RibMode, RibOrigin, RibRef, RibShape, Wing, WingSpec, Within,
 };
 
+use super::assembly::{self, Parts, RibSeats};
+use super::record::StockRecord;
 use super::settings::{Override, Settings};
 use super::{WingStructureDef, ids};
 use crate::profile::SegmentGeometry;
@@ -31,9 +35,15 @@ pub struct Rib {
     pub seat: Seat,
     /// In its middle plane.
     pub outline: RibOutline,
+    /// For the spars and the joints' parts.
     pub openings: Vec<Opening>,
+    /// Round stock it goes round, and control surfaces beside it.
+    pub seats: RibSeats,
+    /// What makes it lighter.
+    pub holes: Vec<Hole>,
     pub name: String,
     pub material: Option<String>,
+    pub stock: StockRecord,
 }
 
 /// A body of a spar.
@@ -43,6 +53,7 @@ pub struct SparBody {
     pub body: u32,
     pub name: String,
     pub material: Option<String>,
+    pub stock: StockRecord,
 }
 
 impl SparBody {
@@ -65,8 +76,33 @@ pub struct Fit {
     pub half: Half,
     pub ribs: Vec<Rib>,
     pub spars: Vec<SparBody>,
+    /// Edge stock, skins, joints and control surfaces.
+    pub parts: Parts,
     pub stretches: Vec<Stretch>,
     pub findings: Vec<Finding>,
+}
+
+impl Fit {
+    /// The number of the piece that a place along z is in when the wing is
+    /// apart: 0 from the root on; those of the mirrored half follow where it
+    /// comes off at the root.
+    pub fn section(&self, z: f64) -> u32 {
+        let stations = &self.parts.stations;
+        let inside = |station: &&f64| **station > 0.0;
+        let before = stations
+            .iter()
+            .filter(inside)
+            .filter(|station| z > **station)
+            .count() as u32;
+        // Two halves that hang together at the root are one piece there.
+        let whole = !stations.contains(&0.0);
+        let pieces = stations.iter().filter(inside).count() as u32;
+        if !self.half.mirrored || (whole && before == 0) {
+            before
+        } else {
+            before + pieces + u32::from(!whole)
+        }
+    }
 }
 
 /// An override or an exclusion that means no rib now.
@@ -141,9 +177,17 @@ pub fn structure<P>(
     stop: &dyn Fn() -> bool,
 ) -> Result<Structure, Refusal> {
     let mut layouts = Vec::with_capacity(halves.len());
+    let (stations, root) = assembly::stations(wing, settings)?;
+    let groups = assembly::groups(wing, settings);
     for half in halves {
-        layouts.push(layout(wing, &settings.panels, *half, &settings.groups)?);
+        // Halves that come apart at the root have a root rib each.
+        let half = Half {
+            paired: half.paired && !root,
+            ..*half
+        };
+        layouts.push(layout(wing, &settings.panels, half, &groups)?);
     }
+    let spars = assembly::spars(wing, settings, &stations)?;
     let mut out = Vec::with_capacity(halves.len());
     // Whether each override means a rib on some half.
     let mut used = vec![false; settings.overrides.len()];
@@ -151,7 +195,15 @@ pub fn structure<P>(
     let mut repeated: BTreeMap<RibKey, Vec<[f64; 3]>> = BTreeMap::new();
     for (half, layout) in halves.iter().zip(&layouts) {
         let resolved = resolved(layout, *half, &settings.overrides, &mut used);
-        let fitted = fit(wing, spec, def, settings, *half, layout, &resolved, stop)?;
+        let on = On {
+            wing,
+            spec,
+            settings,
+            half: *half,
+            stations: &stations,
+            spars: &spars,
+        };
+        let fitted = fit(&on, def, layout, &resolved, stop)?;
         for (i, (key, _)) in resolved.iter().enumerate() {
             if resolved[..i].iter().any(|(other, _)| other == key) {
                 repeated.entry(*key).or_insert_with(|| {
@@ -169,6 +221,7 @@ pub fn structure<P>(
             kind: FindingKind::UnresolvedOverride,
             rib: Some(*key),
             spars: Vec::new(),
+            parts: Vec::new(),
             message: "Two single ribs with values of their own are the same rib now: remove one \
                       of them."
                 .to_owned(),
@@ -194,6 +247,7 @@ pub fn structure<P>(
             kind: FindingKind::UnresolvedOverride,
             rib: Some(one.rib.key),
             spars: Vec::new(),
+            parts: Vec::new(),
             message: "A rib that has values of its own is not there any more: choose a rib for \
                       them or remove them."
                 .to_owned(),
@@ -222,6 +276,7 @@ pub fn structure<P>(
             kind: FindingKind::UnresolvedOverride,
             rib: Some(one.key),
             spars: Vec::new(),
+            parts: Vec::new(),
             message: "A rib that was left out is not there any more: choose again which ribs are \
                       left out."
                 .to_owned(),
@@ -239,6 +294,7 @@ pub fn structure<P>(
                 kind: FindingKind::UnresolvedOverride,
                 rib: Some(one.rib.key),
                 spars: gone,
+                parts: Vec::new(),
                 message: "A rib has an opening of its own for a spar that the structure does \
                           not have any more: remove the opening from the rib."
                     .to_owned(),
@@ -347,18 +403,32 @@ fn old_place(wing: &Wing, one: &RibRef) -> Option<[f64; 3]> {
     Some([placement.x, placement.y, z])
 }
 
-/// One half worked out.
-#[allow(clippy::too_many_arguments)]
-fn fit<P>(
-    wing: &Wing,
-    spec: &WingSpec,
-    def: &WingStructureDef<P>,
-    settings: &Settings,
+/// What a half is worked out on.
+struct On<'a> {
+    wing: &'a Wing,
+    spec: &'a WingSpec,
+    settings: &'a Settings,
     half: Half,
+    /// Where the wing comes apart.
+    stations: &'a [f64],
+    spars: &'a assembly::Spars,
+}
+
+/// One half worked out.
+fn fit<P>(
+    on: &On<'_>,
+    def: &WingStructureDef<P>,
     layout: &Layout,
     overrides: &[(RibKey, &Override)],
     stop: &dyn Fn() -> bool,
 ) -> Result<Fit, Refusal> {
+    let On {
+        wing,
+        spec,
+        settings,
+        half,
+        ..
+    } = *on;
     let mirrored = |name: String| {
         if half.mirrored {
             format!("{name} (mirrored)")
@@ -368,8 +438,8 @@ fn fit<P>(
     };
     let mut spars = Vec::new();
     let mut findings = Vec::new();
-    for (given, spar) in settings.spars.iter().zip(&def.spars) {
-        let bodies = members(wing, &settings.panels, given, settings.skin)?;
+    let made = &on.spars.members;
+    for ((given, spar), bodies) in settings.spars.iter().zip(&def.spars).zip(made) {
         let several = bodies.len() > 1;
         for member in bodies {
             let name = ids::spar_name(spar);
@@ -387,11 +457,23 @@ fn fit<P>(
                 .map_err(|why| Refusal::spar(why, given.number))?,
                 name: mirrored(name),
                 material: spar.material.clone(),
-                member,
+                stock: assembly::spar_stock(given, member),
+                member: member.clone(),
             });
         }
     }
     let members: Vec<Member> = spars.iter().map(|spar| spar.member.clone()).collect();
+    let guides = on.spars.guides.as_slice();
+    let (parts, told) = assembly::parts(
+        wing,
+        spec,
+        def,
+        settings,
+        half,
+        (on.stations, guides),
+        &members,
+    )?;
+    findings.extend(told);
     let mut shaped = Vec::with_capacity(layout.ribs.len());
     for place in &layout.ribs {
         let number = place.key.group;
@@ -440,11 +522,26 @@ fn fit<P>(
             &settings.spars,
         )
         .map_err(|why| Refusal::rib(why, place.key))?;
-        let outline =
-            flat_outline(wing, &seat, &shape).map_err(|why| Refusal::rib(why, place.key))?;
-        let openings = openings(&seat, &outline, shape.mode, &members, &|spar| {
-            settings.cutout(spar, &over)
-        })
+        let about = |why: String| Refusal::rib(why, place.key);
+        let (shape, mut seats) = assembly::rib_shape(
+            wing,
+            settings,
+            &parts,
+            place.key,
+            &seat,
+            &shape,
+            &mut findings,
+        )
+        .map_err(|why| Refusal::rib(why, place.key))?;
+        let outline = flat_outline(wing, &seat, &shape).map_err(about)?;
+        let openings = assembly::rib_openings(
+            settings,
+            &parts,
+            (&seat, &outline, &shape),
+            &members,
+            &|spar| settings.cutout(spar, &over),
+            &mut seats,
+        )
         .map_err(|why| Refusal::rib(why, place.key))?;
         findings.extend(rib_findings(
             place.key,
@@ -453,7 +550,48 @@ fn fit<P>(
             &openings,
             settings.minimum_material,
         ));
+        let lightening = settings.lightening(&place.key, &over);
+        let mut lighter = Vec::new();
+        if !lightening.is_empty() {
+            // As much of the rib as every skin over it leaves.
+            let z = seat.at[2];
+            let span = [z - 0.5 * seat.thickness, z + 0.5 * seat.thickness];
+            let skins = &settings.built.skins;
+            let most = allowances_at(wing, &settings.panels, skins, guides, span, [0.0, 1.0])
+                .map_err(|why| Refusal::rib(why, place.key))?;
+            let under = RibShape {
+                upper_allowance: shape.upper_allowance.max(most.upper),
+                lower_allowance: shape.lower_allowance.max(most.lower),
+                ..shape
+            };
+            let free = if under == shape {
+                outline.clone()
+            } else {
+                flat_outline(wing, &seat, &under).map_err(about)?
+            };
+            let mut taken: Vec<Vec<NamedSegment>> = openings
+                .iter()
+                .chain(&seats.rods)
+                .map(|one| one.outline.clone())
+                .collect();
+            for mut spec in lightening {
+                // The smaller face of a rib that follows the wing.
+                if shape.mode == RibMode::Conforming {
+                    spec.edge += outline.edge_excess;
+                }
+                spec.kept
+                    .extend(assembly::hinge_ranges(&parts, &seat, &free));
+                let (found, told) = holes(place.key, &free, &taken, &spec)
+                    .map_err(|why| Refusal::rib(why, place.key))?;
+                taken.extend(found.iter().map(|hole| hole.outline.clone()));
+                lighter.extend(found);
+                findings.extend(told);
+            }
+        }
         ribs.push(Rib {
+            stock: assembly::rib_stock(&shape, &outline, own.grain),
+            seats,
+            holes: lighter,
             name: mirrored(format!("{} {}", ids::group_name(own), place.number)),
             material: over
                 .iter()
@@ -468,11 +606,22 @@ fn fit<P>(
             openings,
         });
     }
-    findings.extend(member_findings(wing, settings.skin, &members)?);
+    let mut rooms = Vec::with_capacity(members.len());
+    for member in &members {
+        rooms.push(assembly::allowances_over(wing, settings, guides, member)?);
+    }
+    let room = |member: &Member| {
+        members
+            .iter()
+            .position(|one| std::ptr::eq(one, member))
+            .map_or(settings.skin, |i| rooms[i])
+    };
+    findings.extend(member_findings_under(wing, &room, &members)?);
     Ok(Fit {
         half,
         ribs,
         spars,
+        parts,
         stretches: layout.stretches.clone(),
         findings,
     })

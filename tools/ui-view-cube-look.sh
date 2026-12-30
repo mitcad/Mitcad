@@ -31,7 +31,7 @@ DIR=$(cd "$DIR" && pwd)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-view-cube-look.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-view-cube-look.XXXXXX") || exit 2
 trap 'cp "$UI_LOG" "$DIR/look.log" 2> /dev/null; ui_cleanup; rm -rf "$WORK"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 export MITCAD_LOG_ORIENTATION_CUBE=1

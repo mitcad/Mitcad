@@ -13,7 +13,9 @@
 #include <QFileInfo>
 #include <QtLogging>
 
+#include "render/RenderMesh.hpp"
 #include "render/RenderScene.hpp"
+#include "view/FarGroups.hpp"
 
 namespace mitcad::render {
 namespace {
@@ -26,12 +28,20 @@ constexpr double kRenderLift = 0.03;
 // The decal's mesh: its points lifted along their normals, the model's
 // triangles of the part on the face (mitcad#2266) counter-clockwise seen
 // from outside the material, its texture coordinates with v up the image.
-MeshData meshOfDecal(const DecalShown& d) {
+// Far from the design's origin it is made about its middle, given in
+// `middle`, as a body's is (meshOf).
+MeshData meshOfDecal(const DecalShown& d, gp_XYZ& middle) {
   MeshData mesh;
+  Bnd_Box box;
+  for (const auto& point : d.points) {
+    box.Add(gp_Pnt(point[0], point[1], point[2]));
+  }
+  middle = box.IsVoid() ? gp_XYZ(0.0, 0.0, 0.0) : farOrigin(cornersOf(box));
   for (std::size_t i = 0; i < d.points.size(); ++i) {
     for (int k = 0; k < 3; ++k) {
       const std::size_t axis = static_cast<std::size_t>(k);
-      mesh.positions.push_back(static_cast<float>(d.points[i][axis] + d.normals[i][axis] * kRenderLift));
+      mesh.positions.push_back(static_cast<float>(d.points[i][axis] - middle.Coord(k + 1) +
+                                                  d.normals[i][axis] * kRenderLift));
       mesh.normals.push_back(static_cast<float>(d.normals[i][axis]));
     }
     mesh.uvs.push_back(static_cast<float>(d.uvs[i][0]));
@@ -67,7 +77,9 @@ std::vector<DecalBody> decalBodies(const std::vector<DecalShown>& decals, const 
       continue;
     }
     DecalBody entry;
-    entry.mesh = meshOfDecal(decal);
+    gp_XYZ middle;
+    entry.mesh = meshOfDecal(decal, middle);
+    entry.body.transform = placementOf(gp_Trsf(), middle);
     const std::string key = meshKey(entry.mesh);
     entry.mesh.name = key;
     entry.body.id = "decal:" + decal.name.toStdString();

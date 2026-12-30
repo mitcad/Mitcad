@@ -61,7 +61,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-handle-field-focus.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-handle-field-focus.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 TOP_FRONT='E{F1:side0|F1:top}'
@@ -269,7 +269,8 @@ handles() {
   ui_expect_new "Revolve Profiles: 1 profile" "F3's rectangle taken"
   ui_step "the axis input"                 ui_click_logged "Panel Revolve input axis"
   ui_show_origin
-  ui_step "pick the Y axis"                ui_click_logged "Datum y"
+  # By its Browser row: a block's edge covers the axis in the view, and is picked there (mitcad#7716).
+  ui_pick_origin_row Y
   ui_expect_log "Revolve Axis: 1 axis [axis y]" "Y axis picked"
   ui_step "Angle"                          ui_choose "Panel Revolve input type" 1
   ui_expect_log "Manipulator Revolve angle at" "the angle has a ring"
@@ -403,10 +404,16 @@ delayed() {
 ui_start_display
 ui_origin_in_millimeters
 
-handles "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  handles "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   handles "Docked" --chrome=docked
 fi
-delayed
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  delayed
+fi
 
 ui_finish "UI numeric handles and their panel fields"

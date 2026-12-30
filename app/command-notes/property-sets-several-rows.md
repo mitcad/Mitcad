@@ -50,7 +50,7 @@ changed: <row>: <reason>`, `Properties not removed: <n>` and after it
 with `Context menu disabled: <entries>` before it.
 
 Tests: `app.unit` `propertyTableRowsTests`
-(`app/tests/property_table_rows.cpp`), the UI tests `ui-property-sets` and
-`app.ui-windows-property-sets`. Code: `app/browser/PropertyTable.hpp`;
-`rowsWith`, `runTogether`, `setValues`, `rowMenu`, `editType`,
-`removeProperties` in `app/browser/PropertySetsDialog.cpp`.
+(`app/tests/property_table_rows.cpp`), the UI tests `ui-property-sets`. Code:
+`app/browser/PropertyTable.hpp`; `rowsWith`, `runTogether`, `setValues`,
+`rowMenu`, `editType`, `removeProperties` in
+`app/browser/PropertySetsDialog.cpp`.

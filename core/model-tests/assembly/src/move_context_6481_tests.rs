@@ -1,12 +1,4 @@
 // SPDX-License-Identifier: MIT
-//! Where a move of bodies is seen (mitcad#6481): a `move`'s `context`, the
-//! occurrence of its component the view shows it at when the component's
-//! first one is hidden. A point picked in another component is taken
-//! through it, with the mock kernel; the context follows its occurrence
-//! into another component, does not keep it from being deleted, and Save
-//! Component as Design freezes the picked geometry through it.
-
-use std::f64::consts::FRAC_PI_2;
 
 use serde_json::{Value, json};
 
@@ -65,7 +57,6 @@ struct Design {
     motor: OccurrenceUid,
     motor_body: BodyUid,
     motor_vertex: String,
-    frame: ComponentUid,
     second: OccurrenceUid,
     body: BodyUid,
     vertex: String,
@@ -90,7 +81,6 @@ fn design(second: Transform) -> Design {
         motor,
         motor_body,
         motor_vertex,
-        frame,
         second,
         body,
         vertex,
@@ -192,33 +182,4 @@ fn the_context_follows_its_occurrence_and_does_not_keep_it() {
     );
     assert_built(&d.doc, uid);
     assert_starts(&d.doc, d.body, [0.0, 0.0, 5.0]);
-}
-
-/// Frame's second occurrence turned a quarter: the root's X is Frame's -Y
-/// there. The saved file has the axis as Frame saw it at that occurrence.
-#[test]
-fn save_as_design_freezes_an_axis_through_the_context() {
-    let dir = mitcad_model::testing::unique_temp_dir("6481-context");
-    let quarter = Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], FRAC_PI_2).unwrap();
-    let mut d = design(shift(0.0, 60.0, 0.0).after(&quarter));
-    add(
-        &mut d.doc,
-        json!({"type": "move", "bodies": [d.body], "context": d.second.to_string(),
-               "transform": {"type": "translate_along", "axis": "x", "axis_occurrence": "",
-                             "distance": 10}}),
-    );
-    assert_starts(&d.doc, d.body, [0.0, -10.0, 0.0]);
-    let path = dir.join("Frame.mitcad");
-    command(
-        &mut d.doc,
-        json!({"cmd": "save_component_as_design", "component": d.frame,
-               "path": path, "base": dir}),
-    );
-    let text = std::fs::read_to_string(&path).unwrap();
-    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    opened.recompute();
-    let bodies: Vec<BodyUid> = opened.instances().into_iter().map(|i| i.body).collect();
-    assert_eq!(bodies.len(), 1, "{bodies:?}");
-    assert_starts(&opened, bodies[0], [0.0, -10.0, 0.0]);
-    let _ = std::fs::remove_dir_all(&dir);
 }

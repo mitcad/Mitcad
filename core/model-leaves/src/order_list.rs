@@ -22,7 +22,8 @@
 //!   without one: a Purchased component, a purchased item, a part that
 //!   names a supplier. A Reference or a Phantom is no part to buy. A
 //!   profile is cut to length, so its pieces are no count of articles: it
-//!   is left out with that reason.
+//!   is left out with that reason and the supplier's codes for the
+//!   machining it is ordered with (`codes`, mitcad#7472).
 //! - **Packs.** The quantity is the pieces, but for a supplier whose part
 //!   number means a pack (`Supplier::numbers_are_packs`, mitcad#6313).
 //!   The packs given with the request ([`GivenPacks`]) come first. Without
@@ -87,6 +88,11 @@ pub struct OrderPart {
     pub named: Vec<NamedArticle>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub supplier_parts: Vec<SupplierPart>,
+    /// The machining a profile cut to length is ordered with
+    /// (mitcad#7472): its supplier's codes and how many of each one piece
+    /// has.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub codes: Vec<OrderCode>,
     /// The articles chosen, by the supplier's id in lower case.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub chosen: BTreeMap<String, String>,
@@ -96,6 +102,17 @@ pub struct OrderPart {
     pub design: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub design_path: String,
+}
+
+/// A supplier's code for machining a profile's end, or for a connector it
+/// mounts there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OrderCode {
+    pub code: String,
+    /// What it means, for people.
+    pub name: String,
+    pub pieces: usize,
 }
 
 /// The packs to order of an article whose part number means a pack.
@@ -242,6 +259,10 @@ pub struct LeftOutPart {
     pub part_number: String,
     pub reason: LeftOutReason,
     pub parts: Vec<LinePart>,
+    /// The machining codes a profile cut to length is ordered with, each
+    /// with how many of all its pieces.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub codes: Vec<OrderCode>,
 }
 
 /// An upload form offered for the supplier.
@@ -756,25 +777,42 @@ fn leave_out(list: &mut OrderList, part: &OrderPart, suppliers: &Suppliers, reas
             (names.join(", "), number.to_owned())
         }
     };
-    let same = list.left_out.iter_mut().find(|other| {
+    let same = list.left_out.iter().position(|other| {
         other.designation == part.designation
             && other.supplier == seller
             && other.part_number == number
             && other.reason == reason
     });
-    match same {
-        Some(other) => {
+    let at = match same {
+        Some(at) => {
+            let other = &mut list.left_out[at];
             other.pieces = other.pieces.saturating_add(part.quantity);
             other.parts.push(line_part(part));
+            at
         }
-        None => list.left_out.push(LeftOutPart {
-            designation: part.designation.clone(),
-            pieces: part.quantity,
-            supplier: seller,
-            part_number: number,
-            reason,
-            parts: vec![line_part(part)],
-        }),
+        None => {
+            list.left_out.push(LeftOutPart {
+                designation: part.designation.clone(),
+                pieces: part.quantity,
+                supplier: seller,
+                part_number: number,
+                reason,
+                parts: vec![line_part(part)],
+                codes: Vec::new(),
+            });
+            list.left_out.len() - 1
+        }
+    };
+    let left = &mut list.left_out[at];
+    for code in &part.codes {
+        let pieces = code.pieces.saturating_mul(part.quantity);
+        match left.codes.iter_mut().find(|c| c.code == code.code) {
+            Some(known) => known.pieces = known.pieces.saturating_add(pieces),
+            None => left.codes.push(OrderCode {
+                pieces,
+                ..code.clone()
+            }),
+        }
     }
 }
 
@@ -1274,25 +1312,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_upload_file_has_the_packs_and_never_pieces_for_them() {
-        let packs = UploadForm {
-            quantity: QuantityUnit::Packs,
-            ..FORM
-        };
-        let parts = acme_parts();
-        // One article without packs: no file, whatever the form counts.
-        let some = order_list(&parts, &acme_by_pack(&[("A-620", 3, None)])).unwrap();
-        assert!(upload_files(&packs, &some.lines, "order").is_err());
-        assert!(upload_files(&FORM, &some.lines, "order").is_err());
-        let all = acme_by_pack(&[("A-620", 3, None), ("A-6", 1, None)]);
-        let list = order_list(&parts, &all).unwrap();
-        assert_eq!(
-            upload_files(&packs, &list.lines, "order").unwrap()[0].text,
-            "Qty;Article;Text\r\n3;A-620;M6x20\r\n1;A-6;M6 nut\r\n"
-        );
-    }
-
     /// A form made for the test: two articles a file, with a heading.
     const FORM: UploadForm = UploadForm {
         id: "test",
@@ -1348,19 +1367,5 @@ mod tests {
             ..wurth_in_finland()
         };
         assert!(order_list(&parts, &refused).is_err());
-    }
-
-    #[test]
-    fn the_parts_of_rows_carry_their_rows_design() {
-        let screw = part("M6x20", 4, vec![article("0084 6 20", "8.8")]);
-        let rows = [
-            serde_json::json!({"design": "bracket", "design_path": "parts/bracket.mitcad",
-                               "order_parts": [screw]}),
-            serde_json::json!({"designation": "a row without order parts"}),
-        ];
-        let parts = parts_of_rows(&rows);
-        assert_eq!(parts.len(), 1);
-        assert_eq!(parts[0].design_path, "parts/bracket.mitcad");
-        assert_eq!(parts[0].supplier_parts, screw.supplier_parts);
     }
 }

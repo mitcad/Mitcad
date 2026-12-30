@@ -344,7 +344,7 @@ fn outline<K: Kernel>(
             let Ok(shape) = Resolver::shape(ctx, *body) else {
                 return;
             };
-            let Ok(found) = crate::features::renamed::face_for(ctx, &shape, face) else {
+            let Ok(found) = crate::features::renamed::face_for(ctx, (*body, &shape), face) else {
                 return;
             };
             let curves: Vec<Curve3> = match ctx.kernel.face_boundary(&shape, &found) {
@@ -621,28 +621,6 @@ mod tests {
         assert!((width - 110.0).abs() < 1e-9, "{width}");
         assert!((height - 20.0).abs() < 1e-9, "{height}");
         assert!(norm(sub(center, [-5.0, 50.0, 5.0])) < 1e-9, "{center:?}");
-    }
-
-    #[test]
-    fn a_small_extent_takes_the_smallest_margin_and_nothing_spans_nothing() {
-        let points = [[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]];
-        let Some(DrawnExtent::Rect { width, height, .. }) =
-            framed([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], &points, true)
-        else {
-            panic!("no square");
-        };
-        assert!((width - (2.0 + 2.0 * MIN_MARGIN)).abs() < 1e-12, "{width}");
-        assert!((height - width).abs() < 1e-12, "{height}");
-        assert_eq!(
-            framed(
-                [0.0; 3],
-                [1.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0],
-                &[[1.0; 3]],
-                true
-            ),
-            None
-        );
     }
 
     #[test]

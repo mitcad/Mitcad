@@ -17,9 +17,7 @@
 #      the sheet after it from the cache.
 #   4. The bodies made higher (a model change): the sheet drawn in a job,
 #      no progress dialog.
-# Run by tools/ui-drawing-large-view-test.sh (Linux),
-# tools/ui-windows-drawing-large-view-test.ps1 (Windows) and
-# tools/ui-macos-drawing-large-view-test.sh (macOS).
+# Run by tools/ui-drawing-large-view-test.sh (Linux).
 wait-idle
 # The 36 bodies' rows do not fit, so the browser opens with its folders
 # folded (on every platform's test screen): the Drawings folder unfolded to

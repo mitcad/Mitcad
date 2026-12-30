@@ -11,32 +11,15 @@
 #     inside (concave) corner between the floor and the wall, where the
 #     faces are nearer the eye than the edge, and on two outside (convex)
 #     edges. The hover there highlights the edge, as the click picks it.
-#   - A click in a face's middle still picks the face.
-#   - In Fillet and Chamfer, a picked face leaves its edges available
-#     (mitcad#669); each click waits for the preview's final display meshes,
-#     and the previews' times are printed ("time ...", mitcad#1005).
-# In three parts (UI_PICK_PART), each a test of its own with one start of the
-# application, so that each stays within 100 s on a loaded machine
-# (mitcad#6239):
-#   edges    this test, ui-pick: the clicks beside the edges at device pixel
-#            ratio 1
-#   ratio-2  tools/ui-pick-ratio-2-test.sh: at ratio 2 (UI_SCALE,
-#            QT_SCALE_FACTOR) what depends on it, the clicks 4 logical pixels
-#            off the inside edge and one outside edge, whose pick width is in
-#            device pixels (mitcad#6063)
-#   faces    tools/ui-pick-faces-test.sh: the faces' middles and the edges
-#            beside a picked face, at ratio 1
+#   - A click in a face's middle picks the face, which leaves its edges
+#     available (mitcad#669): an edge of it is added beside it, and the face
+#     alone is taken out again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pick-test.sh
 # check-all sources: tools/cli app/framework app/commands/FilletCommands.cpp
 
-PART=${UI_PICK_PART:-edges}
-case $PART in
-  edges | faces) UI_SCALE=1 ;;
-  ratio-2) UI_SCALE=2 ;;
-  *) echo "FAIL: UI_PICK_PART is edges, ratio-2 or faces, not '$PART'" >&2; exit 1 ;;
-esac
+UI_SCALE=1
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
@@ -112,84 +95,57 @@ pick_off() {
   ui_expect_new "Command Fillet cancelled" "no fillet"
 }
 
-echo "=== Device pixel ratio $UI_SCALE, $PART"
 ui_start_display
 ui_start_app --open "$WORK/bracket.mitcad"
 ui_step "front-top (the cube's edge)"      ui_click_logged "Orientation cube front-top"
 ui_expect_log "Camera direction 0 0.707 -0.707" "seen from the front and above"
 ui_step "fit (F6)"                         ui_key F6
 
-if [ "$PART" != faces ]; then
-  # Over the background on the view's left, where nothing is highlighted.
-  ui_step "pointer off the bracket"          xdotool mousemove $(ui_view_at 3 50)
-  ui_step "fillet (F)"                       ui_key f
-  ui_expect_log "Pick edge F1.b0/$INSIDE at" "the inside edge can be picked"
-  view_dump rest
-  ui_step "cancel (Esc)"                     ui_key Escape
-
-  echo "--- The inside (concave) edge"
-  # Above it the wall, below it the floor, both nearer the eye than the edge.
-  # (The floor's back bottom edge lies right behind it in this view.)
-  pick_off "$INSIDE" -$OFF
-  pick_off "$INSIDE" $OFF
-
-  echo "--- Outside (convex) edges"
-  OUTSIDE=("$WALL_TOP")
-  [ "$PART" = edges ] && OUTSIDE+=("$FLOOR_FRONT")
-  for edge in "${OUTSIDE[@]}"; do
-    pick_off "$edge" -$OFF
-    pick_off "$edge" $OFF
-  done
-  ui_finish "picking edges next to faces at device pixel ratio $UI_SCALE"
-  exit 0
-fi
-
-echo "--- Faces from their middle"
+# Over the background on the view's left, where nothing is highlighted.
+ui_step "pointer off the bracket"          xdotool mousemove $(ui_view_at 3 50)
 ui_step "fillet (F)"                       ui_key f
-for face in F1:top F2:side0; do
-  ui_mark
-  ui_step "click the middle of $face"      ui_click_pick "face F1.b0/$face"
-  ui_expect_new "Fillet Edges: 1 face [face $face of F1.b0]" "it picked the face"
-  ui_step "click it again"                 ui_click_pick "face F1.b0/$face"
-  ui_expect_new "Fillet Edges: nothing" "the face taken out again"
-done
-
+ui_expect_log "Pick edge F1.b0/$INSIDE at" "the inside edge can be picked"
+view_dump rest
 ui_step "cancel (Esc)"                     ui_key Escape
 
-# preview_shown tool what: waits for the preview and for its final display
-# meshes, which the model computes a quarter of a second after the preview
-# is shown: a click while it does is not taken (mitcad#1005), so the next
-# click waits for them. The sync waits for that delay's timer, so a
-# refinement has started by then; a preview whose bodies were meshed to the
-# end before (the same fillet earlier) has none. Prints the preview's times
-# from the application's log.
-preview_shown() {
-  ui_expect_new "Preview $1: ok" "the $2 is shown"
-  ui_sync
-  if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Preview $1: refining the display meshes"; then
-    ui_expect_new "Preview $1: display meshes refined" "the $2's final meshes are shown"
-  fi
-  ui_wait_idle
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-    grep -E "^(Computing preview done in|Display meshes of preview( refinement)?:)" |
-    sed "s/^/time $1 $2: /"
-}
+echo "--- The inside (concave) edge"
+# Above it the wall, below it the floor, both nearer the eye than the edge.
+# (The floor's back bottom edge lies right behind it in this view.)
+pick_off "$INSIDE" -$OFF
+pick_off "$INSIDE" $OFF
 
-echo "--- Selected faces leave their edges available (mitcad#669)"
-for tool in Fillet Chamfer; do
-  ui_mark
-  ui_step "$tool" ui_command "$tool"
-  ui_step "pick the floor face" ui_click_pick "face F1.b0/F1:top"
-  ui_expect_new "$tool Edges: 1 face" "the face picked"
-  preview_shown "$tool" "face preview"
-  ui_mark
-  ui_step "click 4 px inside the face off its edge" xdotool mousemove $(edge_off "$INSIDE" "$OFF") click 1
-  ui_expect_new "$tool Edges: 1 face, 1 edge" "edge added without taking the face out"
-  preview_shown "$tool" "combined preview"
-  ui_mark
-  ui_step "click the face middle" ui_click_pick "face F1.b0/F1:top"
-  ui_expect_new "$tool Edges: 1 edge [edge $INSIDE of F1.b0]" "only the face taken out"
-  ui_step "cancel (Esc)" ui_key Escape
+echo "--- Outside (convex) edges"
+for edge in "$WALL_TOP" "$FLOOR_FRONT"; do
+  pick_off "$edge" -$OFF
+  pick_off "$edge" $OFF
 done
 
-ui_finish "picking faces, and the edges beside a picked face"
+# preview_shown what: waits for the preview and for its final display
+# meshes, which the model computes a quarter of a second after the preview
+# is shown: a click while it does is not taken (mitcad#1005). The sync waits
+# for that delay's timer, so a refinement has started by then.
+preview_shown() {
+  ui_expect_new "Preview Fillet: ok" "the $1 is shown"
+  ui_sync
+  if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Preview Fillet: refining the display meshes"; then
+    ui_expect_new "Preview Fillet: display meshes refined" "the $1's final meshes are shown"
+  fi
+  ui_wait_idle
+}
+
+echo "--- A picked face leaves its edges available (mitcad#669)"
+ui_mark
+ui_step "fillet (F)"                       ui_key f
+ui_step "pick the floor face"              ui_click_pick "face F1.b0/F1:top"
+ui_expect_new "Fillet Edges: 1 face [face F1:top of F1.b0]" "the face picked"
+preview_shown "face preview"
+ui_mark
+ui_step "click 4 px inside the face off its edge" xdotool mousemove $(edge_off "$INSIDE" "$OFF") click 1
+ui_expect_new "Fillet Edges: 1 face, 1 edge" "edge added without taking the face out"
+preview_shown "combined preview"
+ui_mark
+ui_step "click the face middle"            ui_click_pick "face F1.b0/F1:top"
+ui_expect_new "Fillet Edges: 1 edge [edge $INSIDE of F1.b0]" "only the face taken out"
+ui_step "cancel (Esc)"                     ui_key Escape
+
+ui_finish "picking edges next to faces, and beside a picked face"

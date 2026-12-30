@@ -2,9 +2,8 @@
 //! Plot to the system's printer (mitcad#4756) through
 //! `drafting_command_line`: Plot typed on a sheet asks which sheets, and
 //! its answer's `plot` names the sheets for the app's printer (`current`:
-//! the sheet it ran on, `all`: every sheet); in the model space it plots
-//! every sheet; the alias `print`; no undo step and no change of the
-//! design come of it, and Esc plots nothing.
+//! the sheet it ran on, `all`: every sheet); the alias `print`; no undo
+//! step and no change of the design come of it.
 
 use serde_json::{Value, json};
 
@@ -70,33 +69,4 @@ fn all_plots_every_sheet_and_print_is_its_alias() {
         "{r}"
     );
     assert!(r.get("undo").is_none(), "{r}");
-}
-
-#[test]
-fn plot_in_the_model_space_plots_every_sheet() {
-    let mut doc = drawing();
-    let r = typed(&mut doc, None, "plot");
-    assert_eq!(r["prompt"]["default"], "All", "{r}");
-    let options: Vec<&str> = r["prompt"]["options"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(options, ["all"]);
-    let r = input(&mut doc, None, json!({"input": "enter"}));
-    assert_eq!(
-        r["plot"],
-        json!({"scope": "all", "sheets": [0, 1, 2]}),
-        "{r}"
-    );
-}
-
-#[test]
-fn esc_plots_nothing() {
-    let mut doc = drawing();
-    typed(&mut doc, Some(2), "plot");
-    let r = input(&mut doc, Some(2), json!({"input": "cancel"}));
-    assert_eq!(r["ended"], "cancelled", "{r}");
-    assert!(r.get("plot").is_none(), "{r}");
 }

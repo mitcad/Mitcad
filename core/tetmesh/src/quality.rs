@@ -11,22 +11,22 @@
 //! rounds of refinement and smoothing, the improvement, the boundary onto
 //! the exact surfaces, the validity gate and the quadratic elements. Edge
 //! seeds, which MitCad gives none, are left out. The coarsening, the
-//! smoothing and the improvement are FieldCraft's as well, written again to
-//! work on several cores with the same mesh ([`crate::improving`],
-//! [`crate::smoothing`], mitcad#7201). When the vendored copy is updated, its
+//! smoothing, the improvement, the snapping and the quadratic elements are
+//! FieldCraft's as well, written again to work on several cores with the same
+//! mesh ([`crate::improving`], [`crate::smoothing`], [`crate::quadratic`],
+//! mitcad#7201). When the vendored copy is updated, its
 //! `quality_mesh` is compared with this.
 
 use fieldcraft_mesh::cdt::TetMesh as CdtMesh;
-use fieldcraft_mesh::predicates::{Point3, snap_to_domain};
+use fieldcraft_mesh::predicates::Point3;
 use fieldcraft_mesh::quality::enclosed_volume;
-use fieldcraft_mesh::size::SizeField;
 use fieldcraft_mesh::surface::BoundarySurface;
 use fieldcraft_mesh::tet::complex::{IdMap, TetComplex, VertexKind, face_toward, sorted2};
 use fieldcraft_mesh::tet::geometry::{AnalyticSurface, Tessellation};
 use fieldcraft_mesh::tet::refine::{Context, RefineOptions};
 use fieldcraft_mesh::tet::{
     QualityMesh, QualityOptions, QualityReport, TaggedFace, complex_from_cdt, improve, linear_gate,
-    measure, ops, quadratic, refine, smooth, tet_quality_stats,
+    ops, refine, smooth,
 };
 use fieldcraft_mesh::{Error, Result};
 use fieldcraft_model::{ElementKind, progress};
@@ -35,7 +35,7 @@ use mitcad_vec3::{self as v3, Vec3};
 use crate::field::{FieldSettings, local_field, size_field};
 use crate::improving::{self, Coarsening};
 use crate::smoothing::{self, Boundary, Ground};
-use crate::stages;
+use crate::{quadratic, stages};
 
 /// An element of a quality below this is flat, as FieldCraft takes it.
 const FLAT: f64 = 1e-6;
@@ -51,17 +51,28 @@ const COARSEN: Coarsening = Coarsening {
 };
 
 /// The most sweeps over the boundary's points when they go onto their
-/// surfaces, and the parts of its way a point tries when the whole is
-/// refused.
+/// surfaces.
 const SNAP_SWEEPS: usize = 16;
-const SNAP_STEPS: [f64; 3] = [0.5, 0.25, 0.125];
+
+/// The boundary's points one task finds the place of.
+const PLACES: usize = 256;
 
 /// A point this near its place, against `1 + |x|`, is on it.
 const ON_SURFACE: f64 = 1e-12;
 
-/// A point's move onto its surface may not take the elements round it below
-/// this quality (the sine of 17.5°), or below what they had.
-const SNAP_QUALITY: f64 = 0.3;
+/// `other` on a thread of its own while this one does `own`; both results.
+/// The steps of either see a cancel.
+fn beside<A: Send, B>(other: impl FnOnce() -> A + Send, own: impl FnOnce() -> B) -> (A, B) {
+    let watched = progress::current();
+    std::thread::scope(|scope| {
+        let other = scope.spawn(move || progress::scoped(watched, other));
+        let own = own();
+        match other.join() {
+            Ok(other) => (other, own),
+            Err(fault) => std::panic::resume_unwind(fault),
+        }
+    })
+}
 
 /// The quality mesh of a constrained tetrahedralisation of `surface`, whose
 /// faces' exact surfaces are `analytic` by tag, `global` the largest size,
@@ -75,23 +86,29 @@ pub(crate) fn quality_mesh(
     hollow: Option<f64>,
 ) -> Result<QualityMesh> {
     let mut report = QualityReport {
-        input: tet_quality_stats(&cdt.points, &cdt.tets)?,
+        input: quadratic::stats(&cdt.points, &cdt.tets)?,
         size: global,
         ..QualityReport::default()
     };
-    let (mut cx, curve_faces) = complex_from_cdt(surface, cdt, &analytic, options)?;
-    let geometry = Tessellation::new(surface, analytic);
     let settings = FieldSettings {
         global,
         options,
         hollow,
     };
-    let size = size_field(surface, &geometry, &settings);
-    let controls = local_field(surface, global, options);
-    // The faces' points stay on the triangles while the mesh is refined and
-    // improved, the curves' go onto the exact ones at once; the finished
-    // mesh's all go onto the exact surfaces.
-    let plain = Tessellation::new(surface, Vec::new());
+    let (made, (geometry, size, controls, plain)) = beside(
+        || complex_from_cdt(surface, cdt, &analytic, options),
+        || {
+            let geometry = Tessellation::new(surface, analytic.clone());
+            let size = size_field(surface, &geometry, &settings);
+            let controls = local_field(surface, global, options);
+            // The faces' points stay on the triangles while the mesh is
+            // refined and improved, the curves' go onto the exact ones at
+            // once; the finished mesh's all go onto the exact surfaces.
+            let plain = Tessellation::new(surface, Vec::new());
+            (geometry, size, controls, plain)
+        },
+    );
+    let (mut cx, curve_faces) = made?;
     let ground = Ground {
         size: &size,
         controls: controls.as_ref(),
@@ -100,13 +117,15 @@ pub(crate) fn quality_mesh(
             curves: &geometry,
         },
         curve_faces: &curve_faces,
+        cell: global,
     };
     let context = ground.context();
-    let exact = Context {
-        size: &size,
-        controls: controls.as_ref().map(|c| c as &dyn SizeField),
-        geometry: &geometry,
-        curve_faces: &curve_faces,
+    let exact = Ground {
+        boundary: Boundary {
+            faces: &geometry,
+            curves: &geometry,
+        },
+        ..ground
     };
     take_out_flat(&mut cx, &context)?;
     cx.index_skin(global)?;
@@ -127,9 +146,9 @@ pub(crate) fn quality_mesh(
         let quiet = stats.interior + stats.boundary == 0;
         let stopped = stats.stopped.clone();
         report.refine.push(stats);
-        for _ in 0..options.odt_passes {
+        {
             let _piece = stages::piece("smoothing");
-            report.odt_moves += smoothing::delaunay_pass(&mut cx, &ground)?;
+            report.odt_moves += smoothing::delaunay_passes(&mut cx, &ground, options.odt_passes)?;
         }
         if let Some(why) = stopped {
             report.stopped.push(why);
@@ -147,7 +166,11 @@ pub(crate) fn quality_mesh(
     }
     progress::check()?;
     progress::stage("Snapping to the geometry", None, "");
-    snap(&mut cx, &exact, &mut report)?;
+    {
+        let _piece = stages::piece("snapping");
+        snap(&mut cx, &exact, &mut report)?;
+    }
+    let _piece = stages::piece("checks");
     let made = cx.compact()?;
     let boundary: Vec<TaggedFace> = made
         .boundary
@@ -158,24 +181,35 @@ pub(crate) fn quality_mesh(
             face,
         })
         .collect();
-    report.output = tet_quality_stats(&made.points, &made.tets)?;
     report.boundary_volume = boundary_volume(&made.points, &made.tets, &boundary)?;
-    let gate = linear_gate(&made.points, &made.tets, &boundary, report.boundary_volume)?;
-    report.volume = gate.volume;
-    gate.into_result()?;
     let curves: IdMap<(u32, u32), u32> = made
         .curves
         .iter()
         .map(|&((a, b), curve)| (sorted2(a, b), curve))
         .collect();
-    let quadratic = quadratic::tet10(
-        &made.points,
-        &made.tets,
-        &boundary,
-        &curves,
-        &curve_faces,
-        &geometry,
-    )?;
+    // The gate proves the linear mesh while the quadratic one is made of it;
+    // what it refuses comes first.
+    let (gate, (output, quadratic)) = beside(
+        || linear_gate(&made.points, &made.tets, &boundary, report.boundary_volume),
+        || {
+            (
+                quadratic::stats(&made.points, &made.tets),
+                quadratic::tet10(
+                    &made.points,
+                    &made.tets,
+                    &boundary,
+                    &curves,
+                    &curve_faces,
+                    &geometry,
+                ),
+            )
+        },
+    );
+    report.output = output?;
+    let gate = gate?;
+    report.volume = gate.volume;
+    gate.into_result()?;
+    let quadratic = quadratic?;
     report.straightened = quadratic.straightened;
     Ok(QualityMesh {
         points: quadratic.points,
@@ -210,17 +244,28 @@ pub(crate) fn take_out_flat(cx: &mut TetComplex, context: &Context<'_>) -> Resul
 /// Moves the boundary's points onto their faces' exact surfaces and curves,
 /// all the way or part of it, while anything moves; counts in `report`
 /// those left off.
-fn snap(cx: &mut TetComplex, exact: &Context<'_>, report: &mut QualityReport) -> Result<()> {
-    // Where a point belongs, how far off it is and how far counts as on it.
-    let place = |cx: &TetComplex, v: u32| -> Result<Option<(Point3, f64, f64)>> {
-        let x = cx.xyz(v)?;
-        Ok(exact.place(cx.kind(v), x).map(|p| {
-            (
-                p,
-                v3::distance(p.coords(), x),
-                ON_SURFACE * (1.0 + v3::norm(x)),
-            )
-        }))
+pub(crate) fn snap(
+    cx: &mut TetComplex,
+    exact: &Ground<'_>,
+    report: &mut QualityReport,
+) -> Result<()> {
+    // Where each point belongs, how far off it is and how far counts as on
+    // it.
+    let places = |cx: &TetComplex, points: &[u32]| {
+        fieldcraft_parallel::map_grained(
+            points.len(),
+            PLACES,
+            |i| -> Result<Option<(Point3, f64, f64)>> {
+                let x = cx.xyz(points[i])?;
+                Ok(exact.context().place(cx.kind(points[i]), x).map(|p| {
+                    (
+                        p,
+                        v3::distance(p.coords(), x),
+                        ON_SURFACE * (1.0 + v3::norm(x)),
+                    )
+                }))
+            },
+        )
     };
     let mut off: Vec<u32> = (0..cx.point_count() as u32)
         .filter(|&v| {
@@ -229,32 +274,19 @@ fn snap(cx: &mut TetComplex, exact: &Context<'_>, report: &mut QualityReport) ->
         .collect();
     let mut settled = false;
     for sweep in 0..SNAP_SWEEPS {
-        let mut moved = 0;
-        let mut still = Vec::new();
-        for &v in &off {
-            let Some((target, gap, on)) = place(cx, v)? else {
-                continue;
-            };
+        let mut wanted: Vec<Option<Point3>> = vec![None; cx.point_count()];
+        for (&v, place) in off.iter().zip(places(cx, &off)) {
             // The first sweep takes out the last roundings as well.
-            if gap <= if sweep == 0 { 0.0 } else { on } {
-                continue;
-            }
-            let x = cx.xyz(v)?;
-            let star = cx.star(v)?;
-            let floor = ops::worst(cx, &star)?.min(SNAP_QUALITY);
-            let parts = SNAP_STEPS.iter().filter_map(|&part| {
-                let to = v3::add_scaled(x, v3::sub(target.coords(), x), part);
-                Point3::try_from(to.map(snap_to_domain)).ok()
-            });
-            let mut reached = false;
-            for (i, to) in std::iter::once(target).chain(parts).enumerate() {
-                if quality_with(cx, v, to.coords(), &star)? >= floor && cx.try_move(v, to)? {
-                    moved += 1;
-                    reached = i == 0;
-                    break;
-                }
-            }
-            if !reached {
+            wanted[v as usize] = place?
+                .filter(|&(_, gap, on)| gap > if sweep == 0 { 0.0 } else { on })
+                .map(|(place, ..)| place);
+        }
+        let moved = smoothing::onto_pass(cx, exact, &wanted)?;
+        let mut still = Vec::new();
+        for v in off {
+            if let Some(place) = wanted[v as usize]
+                && cx.xyz(v)? != place.coords()
+            {
                 still.push(v);
             }
         }
@@ -264,8 +296,8 @@ fn snap(cx: &mut TetComplex, exact: &Context<'_>, report: &mut QualityReport) ->
             break;
         }
     }
-    for &v in &off {
-        if let Some((_, gap, on)) = place(cx, v)?
+    for place in places(cx, &off) {
+        if let Some((_, gap, on)) = place?
             && gap > on
         {
             report.unsnapped += 1;
@@ -279,22 +311,6 @@ fn snap(cx: &mut TetComplex, exact: &Context<'_>, report: &mut QualityReport) ->
         ));
     }
     Ok(())
-}
-
-/// The worst quality of the elements `star` with their point `v` at `p`.
-fn quality_with(cx: &TetComplex, v: u32, p: Vec3, star: &[u32]) -> Result<f64> {
-    let mut worst = f64::INFINITY;
-    for &tet in star {
-        let corners = cx.tet(tet)?;
-        let mut x = cx.coords(corners)?;
-        for (at, &corner) in x.iter_mut().zip(&corners) {
-            if corner == v {
-                *at = p;
-            }
-        }
-        worst = worst.min(measure::quality(&x));
-    }
-    Ok(worst)
 }
 
 /// The volume the boundary's faces enclose.

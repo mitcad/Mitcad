@@ -30,7 +30,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-session-log.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-session-log.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 logs=$work/logs
 export MITCAD_DEBUG_LOG_DIR=$logs MITCAD_TEST_LOG_URLS=1

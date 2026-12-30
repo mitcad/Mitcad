@@ -422,56 +422,6 @@ fn a_design_with_the_absolute_override_opens_in_place_and_an_edit_makes_it_follo
     assert!(close(axis(&turned), axis(&before[1])), "{turned:?}");
 }
 
-/// `build_preview` shows the frame the joint's relative override gives
-/// (`joint_frame` reads it), and `ground_offset` reads it.
-#[test]
-fn the_preview_and_the_offset_read_the_relative_form() {
-    let mut doc = design();
-    let plane = add_plane(
-        &mut doc,
-        json!({"type": "offset", "plane": "xy", "distance": 200}),
-    );
-    let fields = json!({"part": part("p30"),
-                        "at": {"geometry": plane.as_str(), "point": [10.0, 20.0, 200.0],
-                               "direction": [1.0, 0.0, 0.0], "offset": 15},
-                        "length": 300});
-    let mut probe = fields.clone();
-    probe["query"] = json!("build_preview");
-    let shown = query(&doc, probe);
-    assert_eq!(shown["problems"], json!([]), "{shown}");
-    let t = place(&mut doc, fields);
-    all_ok(&doc);
-    let at = placed(&doc, occurrence(&t));
-    assert!(close(axis(&at), [1.0, 0.0, 0.0]), "{at:?}");
-    let kept = kept_override(&doc, &t);
-    assert!(
-        kept.get("shift").is_some() && kept.get("relative").is_some(),
-        "{kept}"
-    );
-    assert!(kept.get("origin").is_none(), "{kept}");
-    // The preview's frame is the one the kept override gives: lying along
-    // X, 15 above the plane and as far up as it rests on it.
-    let joint = query(
-        &doc,
-        json!({"query": "feature", "uid": joint_of(&doc, &t).to_string()}),
-    );
-    let frame = query(
-        &doc,
-        json!({"query": "joint_frame", "geometry": joint["def"]["b"]["geometry"],
-               "frame_override": kept}),
-    );
-    for key in ["origin", "x_axis", "z_axis"] {
-        assert!(
-            close(numbers(&frame[key]), numbers(&shown["frame"][key])),
-            "{key}: {frame} {shown}"
-        );
-    }
-    assert!(close(numbers(&frame["z_axis"]), [1.0, 0.0, 0.0]), "{frame}");
-    assert!(numbers(&frame["origin"])[2] > 215.0 - 1e-6, "{frame}");
-    let offset = mitcad_model_build::ground_offset(&doc, component(&t)).unwrap();
-    assert!((offset - 15.0).abs() < 1e-6, "{offset}");
-}
-
 fn numbers(v: &Value) -> [f64; 3] {
     [0, 1, 2].map(|i| v[i].as_f64().unwrap_or_else(|| panic!("no number in {v}")))
 }

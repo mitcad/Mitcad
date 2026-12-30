@@ -108,16 +108,16 @@ for theme in light dark; do
   ui_step "Supplier Würth (Alt+R, W)"        eval 'ui_key alt+r; ui_sync; ui_type_ahead "W"'
   ui_expect_new "Part picker supplier wurth" "the Supplier filter on Würth"
   ui_expect_new "Part picker groups: " "the groups under the filter"
-  ui_expect_new "Library browser empty: No components in Wood with this search and these filters." \
-    "the details say why Wood is empty"
+  ui_expect_new "Library browser empty: 2 hidden by the filters in Wood" "the list says why Wood is empty"
+  ui_step "close Filters (Escape)"           ui_key Escape
   grep "^Part picker groups: " "$UI_LOG" | tail -1
   shot "$theme-filtered"
   # The Supplier filter is kept in the settings: All again for the next
   # theme.
   ui_mark
-  ui_step "All suppliers (Alt+R, All)"       eval 'ui_key alt+r; ui_sync; ui_type_ahead "All"'
+  ui_step "every supplier (Alt+R, All)"      eval 'ui_key alt+r; ui_sync; ui_type_ahead "All"'
   ui_expect_new "Part picker supplier all" "the Supplier filter off"
-  ui_step "close (Escape)"                   ui_key Escape
+  ui_step "close Filters, then the window (Escape twice)" eval 'ui_key Escape; ui_sync; ui_key Escape'
   ui_focus_main
   cp -f "$UI_LOG" "$DIR/look-$theme.log"
   ui_crashed && ui_fail "the application crashed"

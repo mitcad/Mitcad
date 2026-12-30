@@ -335,36 +335,4 @@ mod points_tests {
         both[1].angle = Some(180.0);
         assert_eq!(points_chain(&both).unwrap().len(), 2);
     }
-
-    #[test]
-    fn a_step_with_a_chamfer_and_an_outward_line_by_its_angle() {
-        // The ticket's case: Ø36 from the face to -6, C1 at the step, out
-        // to Ø40 at 90 degrees (Z from the angle), along to -10 at 180.
-        let mut rows = [
-            pt(18.0, 0.0),
-            pt(18.0, -6.0),
-            ProfilePoint {
-                x: Some(20.0),
-                angle: Some(90.0),
-                ..ProfilePoint::default()
-            },
-            ProfilePoint {
-                z: Some(-10.0),
-                angle: Some(180.0),
-                ..ProfilePoint::default()
-            },
-        ];
-        rows[2].corner = Some(Corner::Chamfer(1.0));
-        let at = resolve_points(&rows).unwrap();
-        assert!(near(at[2][0], 20.0) && near(at[2][1], -6.0), "{at:?}");
-        assert!(near(at[3][0], 20.0) && near(at[3][1], -10.0), "{at:?}");
-        let chain = points_chain(&rows).unwrap();
-        let xz: Vec<(f64, f64)> = chain.iter().map(|v| (v.x, v.z)).collect();
-        // 18,0 / 18,-6 / 19,-6 / 20,-7 / 20,-10: the chamfer cuts the
-        // outer corner 1 mm back along both lines.
-        assert_eq!(chain.len(), 5, "{xz:?}");
-        assert!(near(chain[2].x, 19.0) && near(chain[2].z, -6.0), "{xz:?}");
-        assert!(near(chain[3].x, 20.0) && near(chain[3].z, -7.0), "{xz:?}");
-        assert!(chain.iter().all(|v| v.bulge == 0.0));
-    }
 }

@@ -111,6 +111,55 @@ QString chartLogTickText(double value) {
   return multiple == 1.0 ? ten : QString::fromUtf8("%1·%2").arg(QString::number(multiple, 'f', 0), ten);
 }
 
+std::vector<double> chartFrequencyTicks(double low, double high) {
+  if (!std::isfinite(low) || !std::isfinite(high) || low <= 0.0 || high < low) {
+    return {20.0, 20000.0};
+  }
+  std::vector<double> ticks;
+  const int first = static_cast<int>(std::floor(std::log10(low) + 1e-9));
+  for (int power = first; power <= first + 12; ++power) {
+    for (const double multiple : {1.0, 2.0, 5.0}) {
+      const double tick = multiple * std::pow(10.0, power);
+      if (tick <= low * (1.0 + 1e-3)) {
+        ticks.assign(1, tick);
+      } else {
+        ticks.push_back(tick);
+        if (tick >= high * (1.0 - 1e-3)) {
+          return ticks;
+        }
+      }
+    }
+  }
+  return ticks;
+}
+
+QString chartFrequencyText(double value) {
+  return value >= 999.999 ? QStringLiteral("%1k").arg(QString::number(value / 1000.0, 'g', 3))
+                          : QString::number(value, 'g', 3);
+}
+
+QColor NoteChartMap::color(double value, bool dark) const {
+  const std::vector<QColor>& stops = dark && !darkColors.empty() ? darkColors : colors;
+  if (!std::isfinite(value) || stops.empty()) {
+    return QColor();
+  }
+  if (stops.size() == 1 || !(high > low)) {
+    return stops.front();
+  }
+  const double along = std::clamp((value - low) / (high - low), 0.0, 1.0) * static_cast<double>(stops.size() - 1);
+  const std::size_t before = std::min(static_cast<std::size_t>(along), stops.size() - 2);
+  const double share = along - static_cast<double>(before);
+  const auto mix = [share](int a, int b) { return static_cast<int>(std::lround(a + (b - a) * share)); };
+  const QColor& a = stops[before];
+  const QColor& b = stops[before + 1];
+  return QColor(mix(a.red(), b.red()), mix(a.green(), b.green()), mix(a.blue(), b.blue()));
+}
+
+bool NoteChartMap::sameValues(const NoteChartMap& other) const {
+  return std::equal(values.begin(), values.end(), other.values.begin(), other.values.end(),
+                    [](double a, double b) { return a == b || (std::isnan(a) && std::isnan(b)); });
+}
+
 std::vector<QPointF> chartPoints(const NoteChart& chart) {
   std::vector<QPointF> points = chart.points;
   for (const NoteChartSeries& series : chart.series) {
@@ -121,6 +170,39 @@ std::vector<QPointF> chartPoints(const NoteChart& chart) {
 }
 
 ChartAxes chartAxes(const NoteChart& chart, int most) {
+  if (chart.frequencies) {
+    double low[2] = {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+    double high[2] = {-std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+    const auto take = [&low, &high](int axis, double value) {
+      if (std::isfinite(value)) {
+        low[axis] = std::min(low[axis], value);
+        high[axis] = std::max(high[axis], value);
+      }
+    };
+    // All that is heard, also where the curve covers less of it: charts of
+    // different ranges then compare at a glance.
+    take(0, 20.0);
+    take(0, 20000.0);
+    for (const QPointF& point : chartPoints(chart)) {
+      if (point.x() > 0.0 && std::isfinite(point.y())) {
+        take(0, point.x());
+        take(1, point.y());
+      }
+    }
+    if (!chart.map.isEmpty()) {
+      for (const double x : chart.map.x) {
+        take(0, x > 0.0 ? x : std::numeric_limits<double>::quiet_NaN());
+      }
+      for (const double y : chart.map.y) {
+        take(1, y);
+      }
+    }
+    if (chart.yRange.second > chart.yRange.first) {
+      low[1] = chart.yRange.first;
+      high[1] = chart.yRange.second;
+    }
+    return ChartAxes{chartFrequencyTicks(low[0], high[0]), chartTicks(low[1], high[1], most), false, true};
+  }
   if (chart.logarithmic) {
     double low[2] = {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
     double high[2] = {0.0, 0.0};
@@ -137,7 +219,7 @@ ChartAxes chartAxes(const NoteChart& chart, int most) {
         }
       }
     }
-    return ChartAxes{chartLogTicks(low[0], high[0], most), chartLogTicks(low[1], high[1], most), true};
+    return ChartAxes{chartLogTicks(low[0], high[0], most), chartLogTicks(low[1], high[1], most), true, false};
   }
   double xLow = 0.0;
   double xHigh = 0.0;
@@ -152,23 +234,27 @@ ChartAxes chartAxes(const NoteChart& chart, int most) {
     yLow = std::min(yLow, point.y());
     yHigh = std::max(yHigh, point.y());
   }
-  return ChartAxes{chartTicks(xLow, xHigh, most), chartTicks(yLow, yHigh, most), false};
+  if (chart.yRange.second > chart.yRange.first) {
+    yLow = chart.yRange.first;
+    yHigh = chart.yRange.second;
+  }
+  return ChartAxes{chartTicks(xLow, xHigh, most), chartTicks(yLow, yHigh, most), false, false};
 }
 
 QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& plot) {
-  const auto along = [&axes](double value, const std::vector<double>& ticks) {
+  const auto along = [](double value, const std::vector<double>& ticks, bool logarithmic) {
     if (ticks.size() < 2) {
       return 0.0;
     }
-    if (axes.logarithmic) {
+    if (logarithmic) {
       const double first = std::log10(ticks.front());
       return value > 0.0 ? (std::log10(value) - first) / (std::log10(ticks.back()) - first) : 0.0;
     }
     const double span = ticks.back() - ticks.front();
     return span > 0.0 ? (value - ticks.front()) / span : 0.0;
   };
-  return QPointF(plot.left() + along(point.x(), axes.x) * plot.width(),
-                 plot.bottom() - along(point.y(), axes.y) * plot.height());
+  return QPointF(plot.left() + along(point.x(), axes.x, axes.logarithmic || axes.frequencies) * plot.width(),
+                 plot.bottom() - along(point.y(), axes.y, axes.logarithmic) * plot.height());
 }
 
 std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std::vector<QSizeF>& sizes,
@@ -206,7 +292,18 @@ std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std
 }
 
 QString chartLog(const NoteChart& chart) {
-  const std::vector<QPointF> points = chartPoints(chart);
+  std::vector<QPointF> points = chartPoints(chart);
+  // A place without a value is none.
+  points.erase(std::remove_if(points.begin(), points.end(),
+                              [](const QPointF& point) { return !std::isfinite(point.x()) || !std::isfinite(point.y()); }),
+               points.end());
+  if (points.empty() && !chart.map.isEmpty()) {
+    return QStringLiteral("%1 / %2: map of %3 by %4, %5 to %6")
+        .arg(chart.xTitle, chart.yTitle)
+        .arg(static_cast<qulonglong>(chart.map.x.size()))
+        .arg(static_cast<qulonglong>(chart.map.y.size()))
+        .arg(chart.map.lowText, chart.map.highText);
+  }
   if (points.empty()) {
     return QStringLiteral("%1 / %2: no points").arg(chart.xTitle, chart.yTitle);
   }

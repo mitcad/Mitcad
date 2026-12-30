@@ -225,6 +225,7 @@ fn picked<'a>(pick: &'a mut ViewPick, out: &mut Vec<ModelRef<'a>>) {
         along: _,
         // A leg of the view's own section line.
         leg: _,
+        tangent: _,
     } = pick;
     out.push(ModelRef {
         body: Some(body),
@@ -241,12 +242,15 @@ fn picked<'a>(pick: &'a mut ViewPick, out: &mut Vec<ModelRef<'a>>) {
             body,
             occurrence,
             edge,
+            face,
+            side: _,
             sense: _,
             index: _,
         } = &mut **crossing;
         out.push(ModelRef {
             body: Some(body),
-            edge: Some(edge),
+            edge: edge.as_mut(),
+            face: face.as_mut(),
             ..ModelRef::at(RefPath::Own(occurrence))
         });
     }
@@ -519,8 +523,23 @@ impl CutSheet {
             grain: _,
             offcut,
             nested: _,
+            saw,
         } = self;
         let mut out = Vec::new();
+        // A saw plan's parts; what came of it counts them by their places.
+        for part in saw.iter_mut().flat_map(|saw| &mut saw.parts) {
+            let super::saw_plan_def::SawPart {
+                body,
+                count: _,
+                grain: _,
+                left_out: _,
+                around: _,
+            } = part;
+            out.push(ModelRef {
+                body: Some(body),
+                ..ModelRef::at(RefPath::None)
+            });
+        }
         // The offcut's sketch (mitcad#7222).
         if let Some(offcut) = offcut {
             let super::cut_sheet_def::CutOffcut { sketch, region: _ } = offcut;
@@ -537,6 +556,7 @@ impl CutSheet {
                 flat: _,
                 marks,
                 grain: _,
+                coped: _,
             } = part;
             out.push(ModelRef {
                 body: Some(body),

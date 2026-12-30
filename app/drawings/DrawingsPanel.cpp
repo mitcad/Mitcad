@@ -330,7 +330,9 @@ void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open,
       item->setData(0, kComponentRole, component);
       item->setData(0, kComponentIdRole, componentId.isEmpty() ? kRoot : componentId);
       item->setData(0, kNameRole, name);
-      item->setToolTip(0, cut ? tr("%1: a cut sheet").arg(name)
+      const bool saw = drawing.value(QStringLiteral("saw_plan")).toBool();
+      item->setToolTip(0, saw   ? tr("%1: a saw plan").arg(name)
+                          : cut ? tr("%1: a cut sheet").arg(name)
                               : tr("%1: %n sheet(s)", nullptr, static_cast<int>(sheets.size())).arg(name));
       const bool isOpen = uid == open;
       if (isOpen) {

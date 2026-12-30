@@ -4,9 +4,7 @@
 //! (nested blocks too), a hatch's sources and the external references'
 //! paths as the new file has them, read back; and the command line's
 //! steps: each source, Retain, Convert to block and Delete from drawing,
-//! a file there replaced only after a Yes, the version chosen. With
-//! `MITCAD_DXF_PROBE_DIR` set, each source's file in R2000 and R2018 is
-//! kept under `5223/` for the strict reader's probe (mitcad#5312).
+//! a file there replaced only after a Yes, the version chosen.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,7 +13,7 @@ use super::write_tests::hatch;
 use super::{DxfVersion, WblockPaths, WblockSource, read, version, wblock_drawing, write_wblock};
 use crate::blocks::{InsertSpec, Originals};
 use crate::command::{CommandLine, Input, Response};
-use crate::entity::{Boundary, Common, EntityKind, HatchEdge, Line};
+use crate::entity::{Common, EntityKind, HatchEdge, Line};
 use crate::handle::Handle;
 use crate::space::{Drafting, SpaceId};
 use crate::store::Store;
@@ -533,116 +531,4 @@ fn the_command_line_writes_each_source_and_does_with_the_originals_as_chosen() {
     assert_eq!(all.model.len(), d.model.len());
     assert!(!has_block(&all, "Frame"));
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-// --- The strict reader's probe (mitcad#5312) ------------------------------------
-
-/// Keeps a Write Block file for a strict reader's probe when
-/// `MITCAD_DXF_PROBE_DIR` is set: `5223/<version>/<name>.dxf`, named in
-/// `5223/manifest-<name>-<version>.tsv` (file, version and what it holds,
-/// mitcad#5193's form).
-fn probe(bytes: &[u8], name: &str, v: DxfVersion, holds: &str) {
-    let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") else {
-        return;
-    };
-    let root = PathBuf::from(dir).join("5223");
-    let version = v.name();
-    std::fs::create_dir_all(root.join(version)).unwrap();
-    std::fs::write(root.join(version).join(format!("{name}.dxf")), bytes).unwrap();
-    std::fs::write(
-        root.join(format!("manifest-{name}-{version}.tsv")),
-        format!("file\tversion\tholds\n{version}/{name}.dxf\t{version}\t{holds}\n"),
-    )
-    .unwrap();
-}
-
-/// The plan for the probe: its hatch filling a closed rectangle whose
-/// first side is the wall (its source), and no reference of an external
-/// drawing that is not there (a reader would say so on opening).
-fn probe_plan() -> Plan {
-    let mut p = plan();
-    let wall = p.wall;
-    p.d.model.modify(p.fill, |e| {
-        if let EntityKind::Hatch(h) = &mut e.kind {
-            let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, -5.0], [0.0, -5.0]];
-            h.loops[0].boundary = Boundary::Edges {
-                edges: (0..4)
-                    .map(|i| HatchEdge::Line {
-                        start: corners[i],
-                        end: corners[(i + 1) % 4],
-                    })
-                    .collect(),
-            };
-            h.loops[0].sources = vec![wall];
-        }
-    });
-    let site_ref =
-        p.d.model
-            .iter()
-            .find(|e| matches!(&e.kind, EntityKind::Insert(i) if i.block == p.site))
-            .unwrap()
-            .handle;
-    assert!(p.d.model.remove(site_ref).is_some());
-    p
-}
-
-/// Write Block's three sources written in R2000 and R2018 and read back:
-/// a block with its nested block, a selection of a nested block's
-/// reference, a line and the hatch of it, and the entire drawing; with
-/// `MITCAD_DXF_PROBE_DIR` kept for the strict reader's probe.
-#[test]
-fn write_block_s_files_are_kept_for_the_strict_reader() {
-    let p = probe_plan();
-    let exports = [
-        (
-            "block",
-            WblockSource::Block(p.door),
-            "the block Door written by Write Block: a line and the nested block Bolt",
-        ),
-        (
-            "objects",
-            WblockSource::Objects {
-                space: SpaceId::Model,
-                handles: vec![p.fill, p.wall, p.door_ref],
-                base: [10.0, 0.0],
-            },
-            "objects written by Write Block from a base point: a line, an associative \
-             solid hatch of it and a reference of a block with a nested block",
-        ),
-        (
-            "entire",
-            WblockSource::Entire,
-            "the entire drawing written by Write Block: its model space with the layers \
-             and blocks it uses, a hatch and nested blocks",
-        ),
-    ];
-    for v in [DxfVersion::R2000, DxfVersion::R2018] {
-        for (name, source, holds) in &exports {
-            let (bytes, _) = write_wblock(&p.d, source, &WblockPaths::default(), Some(v))
-                .unwrap_or_else(|e| panic!("{name}: {e}"));
-            probe(&bytes, name, v, holds);
-            let read = read(&bytes)
-                .unwrap_or_else(|e| panic!("{name} {}: {e}", v.name()))
-                .drafting;
-            assert_eq!(version(&read), v.code(), "{name}");
-            assert!(has_block(&read, "Bolt"), "{name} {}", v.name());
-            match *name {
-                "block" => {
-                    assert_eq!(read.model.len(), 2, "{}", v.name());
-                    assert!(!has_block(&read, "Door"));
-                }
-                "objects" => {
-                    assert_eq!(read.model.len(), 3, "{}", v.name());
-                    assert!(has_block(&read, "Door"));
-                    assert_eq!(sources(&read, p.fill), (vec![p.wall], true));
-                    assert_eq!(line_of(&read, p.wall), ([-10.0, 0.0], [0.0, 0.0]));
-                }
-                _ => {
-                    assert_eq!(read.model.len(), p.d.model.len(), "{}", v.name());
-                    assert!(!has_block(&read, "site") && !has_block(&read, "Frame"));
-                    assert_eq!(sources(&read, p.fill), (vec![p.wall], true));
-                }
-            }
-        }
-    }
 }

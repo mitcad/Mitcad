@@ -21,7 +21,7 @@
 #      cancels.
 # Run by tools/ui-sheet-flange-edges-test.sh (Linux, which also checks the
 # body's volume, 2267.5253779686504 mm3 as cli.sheet_flange_edges gives
-# for that corner's own miter) and tools/ui-windows-sheet-flange-edges-test.ps1.
+# for that corner's own miter).
 expect-ever 'View area'
 wait-idle
 key F6

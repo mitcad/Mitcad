@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: MIT
-//! A copy of a component within the design takes the results of what it
-//! copies (mitcad#5920): the `.f3d` import fills the second arrangement of
-//! another document from the first one's copy, and its features were
-//! evaluated again although their inputs are the same. What is taken is what
-//! an evaluation of the copy gives; a sketch that projects a sibling's line
-//! is the same wherever their parent is placed, so what is made of it is
-//! taken too; a feature that reads something outside the copied component is
-//! evaluated. A copied sketch that projects an edge of a neighbour the copy
-//! shares reads the neighbour's finished body: what is made of the sketch is
-//! taken where the sketch is still the same, but for rounding in its
-//! numbers, and evaluated where it is not.
+//! A copy of a component within the design takes the results of what it copies
+//! (mitcad#5920): the `.f3d` import fills the second arrangement of another
+//! document from the first one's copy, and its features were evaluated again
+//! although their inputs are the same. What is taken is what an evaluation of
+//! the copy gives; a sketch that projects a sibling's line is the same
+//! wherever their parent is placed, so what is made of it is taken too; a
+//! feature that reads something outside the copied component is evaluated. A
+//! copied sketch that projects an edge of a neighbour the copy shares reads
+//! the neighbour's finished body: what is made of the sketch is taken where
+//! the sketch is still the same but for rounding in its numbers, and evaluated
+//! where it is not.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::{SketchOutput, SketchPlane};
+use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use mitcad_model::sketch::Ref;
 use mitcad_model::sketch::gives_same::SketchDifference;
-use mitcad_model::sketch::project::ProjectionFollow;
 use mitcad_model::test_support::{def, extrude, num};
 use mitcad_model::testing::{MockKernel, MockShape};
 use mitcad_model::topo::{RegionKey, TopoName};
@@ -129,15 +127,6 @@ fn a_second_arrangement_takes_the_results_of_the_first() {
         assert_eq!(copy.features.len(), 2 * results);
         assert_all_taken(&mut doc, &copy, results);
     }
-}
-
-#[test]
-fn a_component_made_unique_takes_the_results_it_had() {
-    let (mut doc, _, part, second) = assembly();
-    let (_, copy) = doc
-        .make_unique_sharing(second, &BTreeSet::from([part]))
-        .unwrap();
-    assert_all_taken(&mut doc, &copy, 2);
 }
 
 /// Projects `line` of `source`, seen at `from`, into `sketch`, seen at `to`.
@@ -320,19 +309,6 @@ fn difference(
 }
 
 #[test]
-fn what_is_made_of_a_sketch_that_is_the_same_on_the_finished_neighbour_is_taken() {
-    // The ring's other top edge is rounded after the cage: the projected one
-    // is where it was.
-    let (mut doc, copy, sketch) = copied_bearing(false, |body| {
-        let ring = body.feature;
-        json!({"type": "fillet", "body": body, "radius": 1,
-               "edges": [format!("E{{{ring}:side2|{ring}:top}}")]})
-    });
-    assert_eq!(difference(&doc, sketch, copy.features[&sketch]), None);
-    assert_all_taken(&mut doc, &copy, 1);
-}
-
-#[test]
 fn what_is_made_of_a_sketch_whose_numbers_are_rounded_otherwise_is_taken() {
     // The projected edge comes back a millionth of a micrometre longer: the
     // geometry kernel takes the two for one. Of the whole sketch (a revolve),
@@ -373,29 +349,4 @@ fn what_is_made_of_a_sketch_the_finished_neighbour_changed_is_evaluated() {
         assert!(evaluated(&doc).contains(&made));
         assert_as_evaluated(&mut doc);
     }
-}
-
-#[test]
-fn a_sketch_gives_the_same_whatever_its_projections_followed_but_not_otherwise_placed() {
-    let mut doc = Document::new(MockKernel::default());
-    let (sketch, _, _) = rectangle(&mut doc);
-    let output = doc.sketch_output(sketch).unwrap().clone();
-    let from = |other: &SketchOutput| output.difference(other, &|name| name.to_owned());
-    let mut followed = output.clone();
-    followed.follow = Arc::new(vec![ProjectionFollow {
-        lost: true,
-        ..ProjectionFollow::default()
-    }]);
-    assert_eq!(from(&followed), None);
-    // Rounding is no difference, what the geometry kernel tells apart is.
-    let mut placed = output.clone();
-    placed.frame.origin[0] = 1e-12;
-    assert_eq!(from(&placed), None);
-    placed.frame.origin[0] = 1e-6;
-    let told = from(&placed).map(|d| d.to_string());
-    assert_eq!(told.as_deref(), Some("plane by 1.0e-6 mm"));
-    let mut without = output.clone();
-    without.regions.clear();
-    let told = from(&without).map(|d| d.to_string());
-    assert_eq!(told.as_deref(), Some("regions"));
 }

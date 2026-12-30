@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/view/PreferencePages.cpp app/view/ViewController.cpp app/framework/PreferencesPageList.hpp app/framework/PreferencesSearch.cpp app/framework/TestDriver.cpp tools/ui-scripts/preferences-pages.mitcad-ui
-# Preferences' pages under their groups (mitcad#5812) in the build VM, as
-# tools/ui-preferences-pages-test.sh on Linux: the shared steps
-# tools/ui-scripts/preferences-pages.mitcad-ui on a new design. The old page
-# id `display` opens Appearance under the Look heading, every row of the
-# forms has its place, the search finds "anaglyph", "calibrate",
+# Preferences' pages under their groups (mitcad#5812) in the build VM: the
+# shared steps tools/ui-scripts/preferences-pages.mitcad-ui on a new design.
+# The old page id `display` opens Appearance under the Look heading, every row
+# of the forms has its place, the search finds "anaglyph", "calibrate",
 # "autosave", "slicer" and "dark" on the pages that hold those settings now,
 # Extrude's card and the selection card have pages of their own, and the
 # settings split off Display's rows are on 3D View, Sketch and Design.

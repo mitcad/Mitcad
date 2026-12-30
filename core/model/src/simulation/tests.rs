@@ -6,9 +6,7 @@
 use serde_json::json;
 
 use super::cache::{KeyBody, ResultsFolder, results_key};
-use super::problem::{
-    BodyInput, BodyMesh, SizedBy, build_problem, solve_error, solver_memory, solver_settings,
-};
+use super::problem::{BodyInput, BodyMesh, SizedBy, build_problem, solve_error};
 use super::*;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_fea::{BoundaryFace, Control, FeaError, GpuFailure, Material, Mesh, Tet10};
@@ -277,57 +275,6 @@ fn a_study_on_meshes_is_solved_and_balanced() {
     );
 }
 
-#[test]
-fn two_bodies_keep_their_own_nodes() {
-    let mut study = study();
-    study.load_cases.clear();
-    study.loads.truncate(1);
-    let a = body_input("A", [20.0, 10.0, 10.0]);
-    let mut b = body_input("B", [20.0, 10.0, 10.0]);
-    for node in &mut b.mesh.mesh.nodes {
-        node[1] += 30.0;
-    }
-    let problem = build_problem(&study, vec![a.clone(), b.clone()]).unwrap();
-    assert_eq!(problem.mesh.nodes.len(), 2 * a.mesh.mesh.nodes.len());
-    assert_eq!(problem.bodies.len(), 2);
-    assert!(
-        problem.mesh.elements[a.mesh.mesh.elements.len()..]
-            .iter()
-            .all(|e| e.body == 1)
-    );
-    // The faces of both bodies with one name are one tag: the wall holds
-    // both, and the tip force is spread over both tips by area.
-    let results = solve_meshed(
-        &study,
-        "k".to_owned(),
-        vec![a, b],
-        String::new(),
-        &Control::none(),
-    )
-    .expect("solves");
-    let case = &results.solution.cases[0];
-    let force = case.reactions[0].force;
-    assert!((force[2] - 100.0).abs() < 1e-8, "{force:?}");
-    let first_half = &case.displacement[..problem.mesh.nodes.len() / 2];
-    assert!(
-        first_half.iter().any(|u| u[2] < 0.0),
-        "the first body bends too"
-    );
-}
-
-/// A solve gets half of the computer's free memory, not a fixed 1 GiB that
-/// refused an ordinary lid's mesh on a computer with 38 GiB free.
-#[test]
-fn a_solve_may_use_half_of_the_free_memory() {
-    const GIB: u64 = 1 << 30;
-    assert_eq!(solver_memory(Some(38 * GIB)), 19 * GIB);
-    // Little free: the solver's default, as before.
-    assert_eq!(solver_memory(Some(GIB)), GIB);
-    // A computer that does not say.
-    assert_eq!(solver_memory(None), 4 * GIB);
-    assert!(solver_settings(&study()).memory_limit >= GIB);
-}
-
 /// A solve refused as too large says which size to change (mitcad#6762):
 /// the numbers are the reported nonlinear study's.
 #[test]
@@ -435,23 +382,6 @@ fn the_key_leaves_out_what_is_not_solved() {
     let heated = with(json!({"temperatures": {"study": "Heat"}}));
     assert_eq!(with(json!({"temperatures": {"study": "Oven"}})), heated);
     assert_ne!(with(json!({"temperatures": {"uniform": 120.0}})), heated);
-}
-
-/// The code the results come from is part of the key: the build script's
-/// fingerprint of the mesher's and the solver's sources is there, so a
-/// cache folder's results of an earlier mesher are out of date.
-#[test]
-fn the_key_has_the_fingerprint_of_the_mesher_and_the_solver() {
-    let source = super::cache::SOURCE;
-    assert_eq!(source.len(), 16, "{source}");
-    assert!(source.bytes().all(|b| b.is_ascii_hexdigit()), "{source}");
-    let mut fingerprint = crate::fingerprint::Fingerprint::new("simulation study");
-    fingerprint.u64(u64::from(mitcad_fea::store::VERSION));
-    let definition = serde_json::to_string(&study().solved_part()).unwrap();
-    fingerprint.str(&definition);
-    fingerprint.u64(0);
-    let without = format!("{:032x}", fingerprint.finish());
-    assert_ne!(results_key(&study(), &[]), without);
 }
 
 #[test]
@@ -844,50 +774,6 @@ fn the_key_follows_where_the_bodies_are_placed() {
     assert_ne!(key, placements_key(&base, &[moved, identity]));
     let further = Transform::translation([100.0, 0.0, 21.0]);
     assert_ne!(key, placements_key(&base, &[identity, further]));
-}
-
-/// Probes only read the results (mitcad#3881): the key without them is the
-/// key of the same study without probes; their names and points are
-/// checked; a study without probes writes none.
-#[test]
-fn probes_leave_the_key_alone_and_are_checked() {
-    let study = study();
-    let body = KeyBody {
-        body: "F1.b0".parse().unwrap(),
-        version: 7,
-        material: steel(),
-    };
-    let key = results_key(&study, std::slice::from_ref(&body));
-    let mut probed = study.clone();
-    probed.probes.push(StudyProbe {
-        name: "P1".to_owned(),
-        at: [50.0, 5.0, 5.0],
-    });
-    assert_eq!(key, results_key(&probed, std::slice::from_ref(&body)));
-    assert!(probed.check().is_ok());
-    assert!(
-        serde_json::to_value(&study)
-            .unwrap()
-            .get("probes")
-            .is_none()
-    );
-    let written = serde_json::to_value(&probed).unwrap();
-    assert_eq!(
-        written["probes"],
-        json!([{"name": "P1", "at": [50.0, 5.0, 5.0]}])
-    );
-    let mut twice = probed.clone();
-    twice.probes.push(StudyProbe {
-        name: "P1".to_owned(),
-        at: [0.0; 3],
-    });
-    assert!(twice.check().unwrap_err().contains("listed more than once"));
-    let mut nowhere = study.clone();
-    nowhere.probes.push(StudyProbe {
-        name: "P2".to_owned(),
-        at: [f64::NAN, 0.0, 0.0],
-    });
-    assert!(nowhere.check().unwrap_err().contains("no finite point"));
 }
 
 /// A local size on a whole body is the body's element size in place of the

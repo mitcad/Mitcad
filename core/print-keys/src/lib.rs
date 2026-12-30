@@ -329,6 +329,11 @@ mod tests;
 // A slicer's key where a Mitcad key is wanted (mitcad#1897).
 mod aliases;
 pub use aliases::{aliases, key_hint};
+// The keys a slicer reads from an object, not its parts (mitcad#7492), and
+// those it keeps once for the whole project (mitcad#7496).
+mod scope;
+// 100 % sparse infill and the patterns that print it (mitcad#7719).
+pub mod full_infill;
 
 /// The dialects of a [`DialectKey`] as bits.
 const B: u8 = 1;

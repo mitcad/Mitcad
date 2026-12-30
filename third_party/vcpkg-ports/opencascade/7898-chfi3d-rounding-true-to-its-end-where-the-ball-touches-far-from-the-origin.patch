@@ -1,0 +1,152 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding rolled up to where the ball touches the face beyond keeps
+its surface to its end far from the origin (mitcad#7898, after 7115 and 7816).
+
+A block with a round groove along an arc in its top, the edge of the groove's
+flat end rounded: the ball rolls on the end's top edge until it touches the
+block's top. Moved 40000 along X and rounded with 3 the body was not valid, with a
+tolerance of 1; 100000 off with 5 there was none.
+
+At that point the section's equations have a double root: the contacts run along
+the guide as the square root of its parameter, infinitely fast, and the matrix
+of the equations' derivatives is singular. RollingSection solves with it for
+the contacts' derivative along the guide. Where Gauss's method finds no pivot over
+1e-9 it takes the solution without the singular direction, a finite one. That
+happened at the origin; at 40000 the coordinates' rounding made the determinant
+-4.9e-11 and the pivot passed. The derivative then is that rounding's inverse,
+and the approximation (AdvApprox), which takes it at the ends of its spans and
+cuts none shorter than 1e-8, had no way to follow it: the last span strayed by 3.
+(The determinant and the stray were traced in the OCCT lab, the step between them is
+read from the code.)
+
+The wrong end point came of it too. ChFi3d_FilCommonPoint puts the end of a walk
+on its edge's vertex where that lies within the curve's tolerance. The stray had
+made that tolerance millimetres, and the vertex, 0.94 away, was taken for
+the walk's own end. (Not CompParam, as the ticket has it: StoreData does not call
+it for a walk on an edge.) With the surface true the end stays the walk's.
+
+Now the derivatives are taken as singular where they are so to within what the
+section is known to (TakeDoubleRoot): one entry is changed by the least amount
+that makes the determinant zero, and the solution is the one taken at the origin.
+Where Gauss's method found no pivot before, nothing changes.
+
+The limit is sqrt(e / ray) on that change, with the equations over the lengths of
+their rows and the unknowns as lengths. e = 4 * RealEpsilon() * d is 7816's
+rounding of the equations, d the contacts' distance from the origin: near a
+double root the contacts are known to the square root of it only. At 40000 with
+3 it is 3.4e-6, over the rounding's 4.9e-11. Below it lie sections nearer to
+the end than the approximation's shortest span: on 7816's groove, 100000 off, the
+determinant 1.1e-8 before the end was 2.4e-5, and the limit there is 5.4e-6. Farther
+out the two meet at about 2 km; a section 1e-8 from the end then taken as the double
+root has a derivative wrong over that one span, by about 1e-5 of surface.
+
+Only the rolling ball of one radius (BRepBlend_SurfRstConstRad) is changed: walks
+that are run on to where the ball touches the face beyond are of that kind.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7898.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstConstRad.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstConstRad.cxx
+index f5f8dc15..4d4bd1bf 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstConstRad.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstConstRad.cxx
+@@ -25,6 +25,7 @@
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
+ #include <gp_Vec2d.hxx>
++#include <gp_XYZ.hxx>
+ #include <math_Gauss.hxx>
+ #include <math_Matrix.hxx>
+ #include <math_SVD.hxx>
+@@ -32,6 +33,9 @@
+ #include <Standard_DomainError.hxx>
+ #include <Standard_NotImplemented.hxx>
+ 
++#include <algorithm>
++#include <cmath>
++
+ #define Eps 1.e-15
+ 
+ // The rolling ball (the default, SetRollingBall): the blend is the envelope of a ball of the
+@@ -115,6 +119,56 @@ void BallCentre(const occ::handle<Adaptor3d_Surface>& S,
+   }
+   Centre.SetXYZ(P.XYZ() - Ray * n.XYZ());
+ }
++
++//! (mitcad#7898) Makes the derivatives D of the rolling ball's three equations singular where they
++//! are within Limit of it: by the least change of one entry that does so, the equations taken over
++//! the lengths of their rows and the unknowns as lengths along Du, Dv (the surface's derivatives)
++//! and Dw (the restriction's). False, D unchanged, where the change is larger or a row or a length
++//! vanishes. The derivatives are singular where two solutions meet, a double root: there the
++//! contacts run along the guide as the square root of its parameter, infinitely fast.
++bool TakeDoubleRoot(math_Matrix& D, const gp_Vec& Du, const gp_Vec& Dv, const gp_Vec& Dw, const double Limit)
++{
++  const double aLength[3] = {Du.Magnitude(), Dv.Magnitude(), Dw.Magnitude()};
++  if (std::min({aLength[0], aLength[1], aLength[2]}) < Eps)
++  {
++    return false;
++  }
++  gp_XYZ aRow[3];
++  double aNorm[3];
++  for (int i = 0; i < 3; i++)
++  {
++    aRow[i].SetCoord(D(i + 1, 1) / aLength[0], D(i + 1, 2) / aLength[1], D(i + 1, 3) / aLength[2]);
++    aNorm[i] = aRow[i].Modulus();
++    if (aNorm[i] < Eps)
++    {
++      return false;
++    }
++    aRow[i] /= aNorm[i];
++  }
++  // The entry with the largest cofactor needs the least change.
++  double aMost = 0.;
++  int    aI = 0, aJ = 1;
++  for (int i = 0; i < 3; i++)
++  {
++    const gp_XYZ aCofactors = aRow[(i + 1) % 3].Crossed(aRow[(i + 2) % 3]);
++    for (int j = 1; j <= 3; j++)
++    {
++      if (std::abs(aCofactors.Coord(j)) > std::abs(aMost))
++      {
++        aMost = aCofactors.Coord(j);
++        aI    = i;
++        aJ    = j;
++      }
++    }
++  }
++  const double aDet = aRow[0].Dot(aRow[1].Crossed(aRow[2]));
++  if (std::abs(aDet) > Limit * std::abs(aMost) || std::abs(aMost) < Eps)
++  {
++    return false;
++  }
++  D(aI + 1, aJ) -= aDet / aMost * aNorm[aI] * aLength[aJ - 1];
++  return true;
++}
+ } // namespace
+ 
+ static void t3dto2d(double& a, double& b, const gp_Vec& A, const gp_Vec& B, const gp_Vec& C)
+@@ -1719,8 +1773,18 @@ bool BRepBlend_SurfRstConstRad::RollingSection(const Blend_Point&            P,
+     ns2 /= R2;
+   }
+ 
+-  math_Gauss Resol(gradsol, 1.e-9);
+-  if (Resol.IsDone())
++  // (mitcad#7898) Where the ball touches the face beyond the restriction, at the walk's end,
++  // the equations have a double root and their derivatives are singular but for the rounding.
++  // Solved with, that rounding made a derivative along the guide of 1e9 and more, and the
++  // approximation's last span, no shorter than 1e-8 of the guide, ran millimetres astray by it.
++  // Gauss's own limit, 1e-9, is of the matrix's units and does not grow with the distance from
++  // the origin. The equations are solved to within the rounding of the coordinates, e, and near
++  // a double root the contacts are known to its square root only: nearer to one than
++  // sqrt(e / ray) the section is that root. As at the origin, the derivative is then the one
++  // without the direction in which it is infinite.
++  const double aRounding = 4. * RealEpsilon() * std::max(pts.XYZ().Modulus(), ptrst.XYZ().Modulus());
++  math_Gauss   Resol(gradsol, 1.e-9);
++  if (Resol.IsDone() && !TakeDoubleRoot(gradsol, d1u1, d1v1, d1, std::sqrt(aRounding / std::abs(ray))))
+   {
+     istgt = false;
+     Resol.Solve(secmember);

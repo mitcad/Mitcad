@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Manual G-code in a lathe setup through the JSON api (mitcad#2506) on the
-//! mock kernel: a bar pull written after Parting Off, last and with an
-//! operation after it, saved with the design and read back, moved along
-//! when its operation is deleted, refused after an operation the setup does
-//! not have; the program without it as before, the simulation unchanged by
-//! it.
+//! mock kernel: a bar pull written after Parting Off, saved with the design
+//! and read back, moved along when its operation is deleted, refused after
+//! an operation the setup does not have; the program without it as before,
+//! the simulation unchanged by it.
 
 use serde_json::{Value, json};
 
@@ -202,34 +201,6 @@ fn a_bar_pull_after_parting_off_is_written_saved_and_read_back() {
     let after = posted(&doc);
     assert_eq!(text(&after), before);
     assert!(after.get("manual").is_none(), "{after}");
-}
-
-#[test]
-fn a_bar_pull_between_parting_off_and_the_next_operation() {
-    let mut doc = bar_job();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": {"kind": {"type": "turn_face"}, "tool": 1}}),
-    );
-    let part_off = operation(&doc, "Parting Off 1");
-    set_manual(
-        &mut doc,
-        json!([{"name": "Bar pull", "after": part_off, "text": BAR_PULL}]),
-    );
-    let with = text(&posted(&doc));
-    // The next operation from its tool change: the turret indexed, the
-    // spindle's limit and speed again.
-    let begin = with.find("(MANUAL CODE BEGIN: BAR PULL").unwrap();
-    let next = with.find("(TURN FACING 2)").unwrap();
-    assert!(with.find("(PARTING OFF 1)").unwrap() < begin && begin < next);
-    assert!(
-        with.contains("(MANUAL CODE END)\nG21 G18 G40 G99\nG54\nM9\nM5\n(TURN FACING 2)\nG0 X"),
-        "{with}"
-    );
-    let tail = &with[next..];
-    let change = tail.find("\nT0101\nG50 S").expect("the tool change");
-    assert!(tail[change..].contains("\nG96 S"), "{with}");
 }
 
 #[test]

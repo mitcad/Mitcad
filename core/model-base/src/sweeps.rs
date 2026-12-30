@@ -127,6 +127,13 @@ pub struct SweepSpec<'a> {
     /// on its own and the sides are fused. One profile without holes; not
     /// with taper, end scale, guide rails or guide surfaces.
     pub tips: [Option<[f64; 3]>; 2],
+    /// Once round a closed path in a plane that closes at the profile: each
+    /// side in two faces, `side(<segment>)#0` and `#1`, cut where the path
+    /// crosses the profile's plane again, as MitCad before 0.97 made them
+    /// where the path's two ends lie on either side of that plane by a
+    /// rounding (mitcad#7741). The solid is the same. For designs saved
+    /// then, whose later features name those faces.
+    pub older_start: bool,
 }
 
 /// A sweep's frame along its path (mitcad#539, [`SweepSpec::path_frame`]). Only

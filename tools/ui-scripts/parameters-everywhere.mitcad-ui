@@ -15,8 +15,7 @@
 #   4. In Drawing1, where the navigation bar is hidden, the drawing's bar
 #      has Edit Parameters after Add Revision: a click opens the table over
 #      the drawing, which stays open.
-# Run by tools/ui-parameters-everywhere-test.sh (Linux) and
-# tools/ui-windows-parameters-everywhere-test.ps1 (Windows).
+# Run by tools/ui-parameters-everywhere-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Navigation bar Edit Parameters at '

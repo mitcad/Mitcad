@@ -48,6 +48,11 @@ int viewGlStateTests() {
             QStringLiteral("3D view 4: first frame after 3D view 5 let go of its OpenGL context: drawn in the "
                            "view's context, framebuffer 1 complete, no GL errors"),
         "the line of a compatibility profile");
+  // The first frame after the view is shown (mitcad#7300).
+  CHECK(viewGlShownLine(4, compatibility, true) ==
+            QStringLiteral("3D view 4: first frame after it was shown: drawn in the view's context, framebuffer 1 "
+                           "complete, no GL errors, axis letters as pictures"),
+        "the line of a view shown again");
 
   // GL errors alone are said, not counted as broken: a driver may leave
   // some that do not hurt.

@@ -329,8 +329,11 @@ public:
     m_distance.LoadS2(faces);
   }
 
-  double at(const gp_Pnt& p) {
-    m_distance.LoadS1(BRepBuilderAPI_MakeVertex(p).Vertex());
+  double at(const gp_Pnt& p) { return of(BRepBuilderAPI_MakeVertex(p).Vertex()); }
+
+  // The least distance between a shape and the faces.
+  double of(const TopoDS_Shape& shape) {
+    m_distance.LoadS1(shape);
     if (!m_distance.Perform() || !m_distance.IsDone() || m_distance.NbSolution() < 1) {
       throw std::runtime_error(kUndecided);
     }
@@ -340,15 +343,6 @@ public:
 private:
   BRepExtrema_DistShapeShape m_distance;
 };
-
-// The least distance between a shape and the body's faces.
-double setDistance(const TopoDS_Shape& shape, const TopoDS_Shape& faces) {
-  BRepExtrema_DistShapeShape distance(shape, faces);
-  if (!distance.IsDone() || distance.NbSolution() < 1) {
-    throw std::runtime_error(kUndecided);
-  }
-  return distance.Value();
-}
 
 // ---------------------------------------------------------------------------
 // Faces of the body on the mirror image's surface.
@@ -1163,7 +1157,7 @@ SymmetryClass Checker::classify(int f) {
   const TopoDS_Face image = imageOf(f);
   // No point of the image within the tolerance of the body: Unique. (A face
   // touching or crossing the plane meets its own image: never Unique.)
-  if (setDistance(image, m_faces) > m_limit) {
+  if (m_distance.of(image) > m_limit) {
     return SymmetryClass::Unique;
   }
   // A vertex of the image or its middle past the tolerance: Asymmetric

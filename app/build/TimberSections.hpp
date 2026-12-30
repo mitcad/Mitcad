@@ -12,9 +12,10 @@
 namespace mitcad::build {
 
 // A timber section as its rows name it, thickness first: {width: 148,
-// height: 48} is "48x148", with " mm" after it when `withUnit` (a column
-// whose header names no unit); a nominal section sold by its name
-// (lumber's 2x4, mitcad#3210) is that name. Empty for no section.
+// height: 48} is "48 × 148", with " mm" after it when `withUnit` (a column
+// whose header names no unit), its spaces nonbreaking (mitcad#7793); a
+// nominal section sold by its name (lumber's 2x4, mitcad#3210) is that
+// name. Empty for no section.
 QString sectionText(const QJsonValue& value, bool withUnit = false);
 
 // Whether a cut list's rows sell a nominal section by its name: the

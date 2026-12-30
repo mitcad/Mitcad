@@ -545,6 +545,9 @@ QString MainWindow::guideTool() const {
   }
   // Create Sketch waiting for its plane.
   if (m_mode == Mode::PickPlane) {
+    if (!m_sketchCurve.isEmpty()) {
+      return m_sketchCurve; // a curve of the 3D Curves menus (mitcad#7918)
+    }
     return m_sketchSpatial ? QStringLiteral("sketch.create_3d") : QStringLiteral("sketch.create");
   }
   if (m_mode == Mode::Sketch) {

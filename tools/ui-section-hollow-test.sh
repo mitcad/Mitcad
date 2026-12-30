@@ -6,13 +6,11 @@
 # check-all sources: tools/cli tools/ui-scripts/section-hollow.mitcad-ui tools/ui-scripts/section-hollow.json
 # Hollow bodies cut by Section Analysis at the origin's YZ plane with Flip
 # both ways (mitcad#6830), through the real UI: the shared input script
-# tools/ui-scripts/section-hollow.mitcad-ui (also run by
-# tools/ui-windows-section-hollow-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/section-hollow.json): a closed hollow box and an
-# open cup, both placed by a Move. The shapes the view draws are halved,
-# each Flip shows the other halves, and a body moved while the section is
-# shown is cut where it is then. The design stays in the work folder
-# (build/ui-section-hollow, overwritten by the next run).
+# tools/ui-scripts/section-hollow.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/section-hollow.json): a closed hollow box and an open cup,
+# both placed by a Move. The shapes the view draws are halved, each Flip shows
+# the other halves, and a body moved while the section is shown is cut where it
+# is then.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-hollow-test.sh
@@ -21,11 +19,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-section-hollow
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-section-hollow.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/hollow.mitcad
 "$cli" run "$here/ui-scripts/section-hollow.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the hollow bodies"; exit 1; }

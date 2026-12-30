@@ -17,9 +17,7 @@
 #   5. OffsetCurve1 reopened from the timeline: its source, face, distance
 #      and flip loaded, the preview at z 5; Flip off, OK: the curve at
 #      z 15.
-# Run by tools/ui-offset-curve-test.sh (Linux),
-# tools/ui-windows-offset-curve-test.ps1 (Windows) and
-# tools/ui-macos-offset-curve-test.sh (macOS).
+# Run by tools/ui-offset-curve-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

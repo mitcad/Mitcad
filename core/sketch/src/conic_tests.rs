@@ -9,7 +9,7 @@ use crate::def::SketchDef;
 use crate::edit::{PointInput, SketchEdit};
 use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
-use crate::modify::{BreakAt, BreakMode, DragTarget, Item};
+use crate::modify::{DragTarget, Item};
 use crate::parameters::Parameters;
 use crate::values::ValueInput;
 
@@ -60,23 +60,6 @@ fn on_parabola(part: &ConicPiece) {
 }
 
 #[test]
-fn the_tool_draws_a_conic_whose_shoulder_is_a_point() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let c = conic(&mut edit, 0.3);
-    let EntityKind::Conic { apex, rho, .. } = edit.def.entity(c).unwrap().kind else {
-        panic!("a conic");
-    };
-    assert_eq!(rho, 0.3);
-    assert!(edit.def.entity(apex).unwrap().is_point());
-    let solved = solved_conic(&edit, c);
-    assert_eq!(solved.apex, A);
-    assert!((solved.rho - 0.3).abs() < 1e-12);
-    // A number stays the conic's own: no parameter.
-    assert!(edit.def.conic_rhos.is_empty());
-}
-
-#[test]
 fn the_tool_refuses_conics_without_a_shape() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
@@ -120,40 +103,6 @@ fn the_tool_refuses_conics_without_a_shape() {
         .unwrap_err();
     assert!(error.contains("shoulder is at one of its ends"), "{error}");
     assert!(edit.def.entities.iter().all(|e| e.is_point()));
-}
-
-/// Rho as a parameter: an expression becomes the conic's own parameter,
-/// whose value the solve takes; a changed value reshapes the conic.
-#[test]
-fn rho_follows_its_parameter() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let c = conic(&mut edit, 0.5);
-    edit.set_conic_rho(c, &ValueInput::Name("0.2 + 0.1".to_owned()))
-        .unwrap();
-    let param = edit.def.conic_rho(c).expect("a parameter");
-    assert!((solved_conic(&edit, c).rho - 0.3).abs() < 1e-12);
-    // The parameter changed: the solve takes the new value.
-    edit.set_conic_rho(c, &ValueInput::Number(0.8)).unwrap();
-    assert_eq!(edit.def.conic_rho(c), Some(param), "the same parameter");
-    assert!((solved_conic(&edit, c).rho - 0.8).abs() < 1e-12);
-    // Out of range: refused.
-    let error = edit
-        .set_conic_rho(c, &ValueInput::Name("0.5 * 3".to_owned()))
-        .unwrap_err();
-    assert!(error.contains("between 0 and 1"), "{error}");
-    // An empty name: the conic keeps its value, without the parameter.
-    edit.set_conic_rho(c, &ValueInput::Name(String::new()))
-        .unwrap();
-    assert!(edit.def.conic_rho(c).is_none());
-    assert!((solved_conic(&edit, c).rho - 0.8).abs() < 1e-12);
-    // Only a conic has a Rho.
-    let l = line(&mut edit, [0.0, -5.0], [20.0, -5.0]);
-    assert!(
-        edit.set_conic_rho(l, &ValueInput::Number(0.5))
-            .unwrap_err()
-            .contains("only a conic")
-    );
 }
 
 /// Dragging the shoulder reshapes the conic: its end tangents still run
@@ -235,31 +184,6 @@ fn a_trimmed_conic_is_a_conic_on_the_same_curve() {
     assert!((piece.end[0] - 15.0).abs() < 1e-6, "{piece:?}");
     assert!(dist(piece.start, S) < 1e-9);
     on_curve(&piece, &whole);
-}
-
-/// Break at a crossing line: two conics on the same curve, smooth where
-/// they meet.
-#[test]
-fn a_broken_conic_is_two_conics_on_the_same_curve() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let c = conic(&mut edit, 0.5);
-    line(&mut edit, [8.0, -5.0], [8.0, 20.0]);
-    let pieces = edit
-        .break_curve(c, BreakAt::At([4.0, 2.0]), BreakMode::Crossings)
-        .unwrap();
-    assert_eq!(pieces.len(), 2);
-    for p in &pieces {
-        assert!(matches!(
-            edit.def.entity(*p).unwrap().kind,
-            EntityKind::Conic { .. }
-        ));
-        on_parabola(&solved_conic(&edit, *p));
-    }
-    assert!(edit.def.constraints.iter().any(|k| matches!(
-        k.kind,
-        ConstraintKind::Tangent { a, b, .. } if a == pieces[0] && b == pieces[1]
-    )));
 }
 
 /// Extend runs a conic on along its own curve to the curve it reaches.

@@ -17,9 +17,7 @@
 #   2. Relief Depth typed 20: its value reads 20 and its tip moves to
 #      x = 76; Length typed 25: its value reads 25, its line still on the
 #      wall's inner surface. Esc.
-# Run by tools/ui-sheet-flange-sizes-test.sh (Linux),
-# tools/ui-windows-sheet-flange-sizes-test.ps1 (Windows) and
-# tools/ui-macos-sheet-flange-sizes-test.sh (macOS).
+# Run by tools/ui-sheet-flange-sizes-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

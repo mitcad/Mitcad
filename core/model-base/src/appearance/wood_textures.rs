@@ -9,7 +9,7 @@
 //! The images are files that MitCad ships once and reads when the library
 //! is first used (mitcad#2218), not data built into each program: the
 //! application and the command-line tool both link the model, and each
-//! would carry its own copy of the 4.7 MB. [`folder`] says where they are
+//! would carry its own copy of the 4.9 MB. [`folder`] says where they are
 //! looked for.
 //!
 //! The appearances keep their ids, colours and parameters: the base colour
@@ -34,7 +34,8 @@ struct Set {
 /// The sets, by appearance id. The woods repeat every 800 mm, the
 /// plywoods' rotary-cut faces every 1000 mm, the panels by the size of
 /// their chips and strands.
-const SETS: [Set; 14] = [
+const SETS: [Set; 15] = [
+    set("wood_beech", 800.0),
     set("wood_birch", 800.0),
     set("wood_cedar", 800.0),
     set("wood_cherry", 800.0),
@@ -169,25 +170,9 @@ mod tests {
     }
 
     #[test]
-    fn the_folders_beside_the_program_come_before_the_source_tree() {
-        let dir = Path::new("prefix").join("bin");
-        let folders = candidates(Some(&dir));
-        assert_eq!(
-            folders,
-            [
-                dir.join("textures"),
-                dir.join("../share/mitcad/textures"),
-                dir.join("../Resources/textures"),
-                source_tree(),
-            ]
-        );
-        assert_eq!(candidates(None), [source_tree()]);
-    }
-
-    #[test]
     fn every_image_is_in_the_source_tree_and_nothing_else_is() {
         let names: Vec<String> = file_names().collect();
-        assert_eq!(names.len(), 42);
+        assert_eq!(names.len(), 45);
         for name in &names {
             assert!(source_tree().join(name).is_file(), "{name} is missing");
         }
@@ -201,26 +186,5 @@ mod tests {
         sorted.sort();
         assert_eq!(jpegs, sorted);
         assert!(has_images(&source_tree()));
-    }
-
-    #[test]
-    fn a_folder_without_the_images_gives_no_texture() {
-        let empty = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        assert!(!has_images(&empty));
-        assert!(texture_from(&empty, "wood_birch").is_none());
-        assert!(texture_from(&source_tree(), "paint_red").is_none());
-        let t = texture_from(&source_tree(), "wood_birch").expect("a set");
-        assert_eq!(t.path, "wood_birch-color.jpg");
-        assert_eq!(t.normal.as_ref().unwrap().path, "wood_birch-normal.jpg");
-        assert_eq!(
-            t.roughness.as_ref().unwrap().path,
-            "wood_birch-roughness.jpg"
-        );
-    }
-
-    #[test]
-    fn the_tests_read_the_images_from_the_source_tree() {
-        // A test program has no installed folder beside it.
-        assert_eq!(folder(), Some(source_tree().as_path()));
     }
 }

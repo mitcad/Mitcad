@@ -18,5 +18,9 @@ pub mod ffi {
 
         /// The chains of two or more named edges (`faces` false) or faces.
         fn tangent_chains(shape: &Shape, faces: bool) -> Result<Vec<TangentChain>>;
+
+        /// Whether a constant fillet with a tangent chain of any one of the
+        /// edges is the fillet of them all (mitcad#7909).
+        fn one_fillet_contour(shape: &Shape, edges: &[String]) -> Result<bool>;
     }
 }

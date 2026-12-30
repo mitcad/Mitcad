@@ -66,6 +66,8 @@ OverflowSearch shared_overflow(const Shape& body, const std::vector<int>& owner,
     result.found.seconds_regions = 0.0;
     result.found.seconds_regions_cut = 0.0;
     result.found.seconds_walls_continued = 0.0;
+    result.found.seconds_sides_told = 0.0;
+    result.found.seconds_near = 0.0;
     result.found.seconds_booleans = 0.0;
     result.found.seconds_joined = 0.0;
     result.found.seconds_checked = 0.0;

@@ -16,6 +16,11 @@
 #      close button does: message_band shows its stub; a second call has
 #      nothing to close.
 #   5. Refused again, then the user's close button (x): the stub again.
+#   6. A command with a wrong field (activate_component with uid) is refused
+#      before it is read (mitcad#7729): another command leaves the error,
+#      the corrected one puts it right.
+#   7. The same for a command array with such an entry.
+#   8. The same for a sketch command corrected while the sketch is open.
 # In the Floating layout, whose band has the close button.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -27,7 +32,7 @@ command -v jq > /dev/null || { echo "jq is required"; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-mcp-message-band.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-mcp-message-band.XXXXXX") || exit 2
 FILE=$WORK/band.mitcad
 BRIDGE=""
 trap '[ -n "$BRIDGE" ] && kill "$BRIDGE" 2> /dev/null; ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
@@ -49,7 +54,7 @@ EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # ---------------------------------------------------------------------------
-# The MCP bridge (as tools/ui-reorient-refusal-put-right-test.sh): JSON-RPC
+# The MCP bridge: JSON-RPC
 # lines through two FIFOs; mcp_tool leaves the tool's result in
 # $WORK/result.json.
 
@@ -217,6 +222,47 @@ not_new "Message band closed by an agent" "the user closed it, not an agent"
 state
 expect '.message_band.shown == "stub" and .message_band.level == "error" and .message_band.text == $text' \
   "message_band shows the stub after the close button" --arg text "$ERROR"
+
+# unread name command: the malformed command (or array) is refused, and the
+# band shows it in full, about the command alone.
+unread() {
+  ui_mark
+  mcp_tool model_command "$2" true
+  ui_expect_new "Status error about command/$1/unreadable" "$1 with a wrong field is refused about no target"
+  state
+  expect '.message_band.shown == "full" and .message_band.level == "error" and .message_band.subject == $subject' \
+    "message_band shows the refusal of $1 in full" --arg subject "command/$1/unreadable"
+}
+
+# corrected name command: the corrected one succeeds and the error goes.
+corrected() {
+  ui_mark
+  mcp_tool model_command "$2"
+  ui_expect_new "Message band put right: error " "the corrected $1 put the refusal right"
+  state
+  expect '.message_band == null or .message_band.level != "error"' "message_band no longer shows it"
+}
+
+echo "--- 6. A command with a wrong field, then corrected"
+unread activate_component '{"command": {"cmd": "activate_component", "uid": "C0"}}'
+ui_mark
+mcp_tool model_command '{"command": {"cmd": "add_parameter", "name": "h", "value": "30 mm"}}'
+state
+not_new "Message band put right" "another command left the refusal"
+expect '.message_band.shown == "full" and .message_band.level == "error"' "message_band still shows it in full"
+corrected activate_component '{"command": {"cmd": "activate_component", "component": "C0"}}'
+
+echo "--- 7. An array with such an entry, then the corrected array"
+unread activate_component '{"command": [{"cmd": "add_parameter", "name": "d", "value": "20 mm"},
+  {"cmd": "activate_component", "uid": "C0"}]}'
+corrected activate_component '{"command": [{"cmd": "add_parameter", "name": "d", "value": "20 mm"},
+  {"cmd": "activate_component", "component": "C0"}]}'
+
+echo "--- 8. A sketch command with a wrong field, corrected in the open sketch"
+unread sketch.add_line '{"command": {"cmd": "sketch.add_line", "sketch": "F1", "from": [0, -40], "end": [20, -40]}}'
+mcp_tool ui_command '{"edit": "F1"}'
+expect '.mode == "sketch"' "the sketch is open"
+corrected sketch.add_line '{"command": {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, -40], "end": [20, -40]}}'
 
 bridge_close
 ui_crashed && ui_fail "the application crashed"

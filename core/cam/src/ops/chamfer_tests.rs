@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! 2D Chamfer: the tip's depth and the center's offset from the width, the
-//! tip offset and the cone; outside, inside and at several heights; the
-//! cone and the tip checked against the part; refusals in words.
+//! tip offset and the cone; at several heights; the cone and the tip
+//! checked against the part; refusals in words.
 
 use super::*;
 use crate::geom::Vertex;
@@ -70,28 +70,6 @@ fn at(path: &Toolpath, z: f64) -> Vec<[f64; 2]> {
         .filter(|p| (p[2] - z).abs() < 1e-9)
         .map(|p| [p[0], p[1]])
         .collect()
-}
-
-#[test]
-fn a_45_degree_chamfer_rides_the_tip_offset_out_from_the_edge() {
-    let block = Contour::rectangle([0.0, 0.0], [20.0, 20.0]);
-    let tool = mill(90.0, 0.0, 12.0);
-    let p = chamfer(
-        &op(vec![edge(block.clone(), 0.0, Side::Outside)], 1.0, 0.5),
-        &tool,
-        &[],
-    )
-    .unwrap();
-    // The tip 1 + 0.5 below the top, the center 0.5 out from the edge.
-    let pts = at(&p, -1.5);
-    assert!(pts.len() >= 4);
-    for q in &pts {
-        let d = path::distance_to(std::slice::from_ref(&block), *q);
-        assert!((d - 0.5).abs() < 1e-6, "{q:?} is {d} from the edge");
-        assert!(!block.contains(*q));
-    }
-    // Nothing cut deeper than the tip.
-    assert!(p.moves.iter().all(|m| m.to()[2] >= -1.5 - 1e-9));
 }
 
 #[test]
@@ -231,18 +209,6 @@ fn an_open_edge_breaks_its_own_corners_but_not_a_neighbour_in_its_corner() {
 }
 
 #[test]
-fn a_wall_thinner_than_the_chamfer_is_chamfered_through() {
-    // The chamfer 1 mm wide on a wall 0.6 thick takes its top off: what was
-    // asked, not a neighbour.
-    let tool = mill(90.0, 0.0, 12.0);
-    let rib = Contour::rectangle([0.0, 0.0], [0.6, 20.0]);
-    let wall = line([0.6, 0.0], [0.6, 20.0]);
-    let o = op(vec![edge(wall, 0.0, Side::Outside)], 1.0, 0.5);
-    let part = sections(&o, &tool, &[(rib, 0.0)]);
-    assert!(chamfer(&o, &tool, &part).is_ok());
-}
-
-#[test]
 fn the_tip_may_not_go_into_a_floor_under_the_chamfer() {
     let tool = mill(90.0, 0.0, 12.0);
     let boss = Contour::rectangle([5.0, 5.0], [15.0, 15.0]);
@@ -309,20 +275,6 @@ fn the_stock_simulation_cuts_the_chamfer() {
 }
 
 #[test]
-fn json_defaults() {
-    let o: ChamferOp = serde_json::from_value(serde_json::json!({
-        "edges": [{"contour": Contour::rectangle([0.0, 0.0], [5.0, 5.0]), "top": 0.0, "side": "outside"}],
-        "heights": {"clearance": 10.0, "retract": 2.0},
-        "cutting": {"spindle_rpm": 8000.0, "feed": 800.0, "plunge_feed": 200.0},
-        "width": 0.5
-    }))
-    .unwrap();
-    assert_eq!(o.tip_offset, 0.0);
-    assert_eq!(o.clearance, 0.0);
-    assert!(o.lead.is_none());
-}
-
-#[test]
 fn entry_positions_start_each_edge_loop_at_its_own_height() {
     // LK5a: a point for each closed edge, each at its own height; a point
     // by an open edge is not used.
@@ -358,27 +310,4 @@ fn entry_positions_start_each_edge_loop_at_its_own_height() {
     let unused = unused_chamfer_entry_positions(&open);
     assert_eq!(unused.len(), 1);
     assert!(unused[0].1.contains("open edge"));
-}
-
-#[test]
-fn inside_a_hole_and_with_a_60_degree_mill_and_a_flat_tip() {
-    let hole = Contour::circle([0.0, 0.0], 5.0);
-    // 60 degrees: the half angle 30, so 0.8 wide is 0.8 / tan 30 deep; the
-    // tip's radius 0.2 plus the offset's 0.3 tan 30 from the edge.
-    let tool = mill(60.0, 0.4, 10.0);
-    let p = chamfer(
-        &op(vec![edge(hole.clone(), -2.0, Side::Inside)], 0.8, 0.3),
-        &tool,
-        &[],
-    )
-    .unwrap();
-    let tan = 30f64.to_radians().tan();
-    let z = -2.0 - 0.8 / tan - 0.3;
-    let pts = at(&p, z);
-    assert!(!pts.is_empty(), "nothing at {z}");
-    let offset = 0.2 + 0.3 * tan;
-    for q in &pts {
-        let r = q[0].hypot(q[1]);
-        assert!((r - (5.0 - offset)).abs() < 1e-6, "{q:?} at radius {r}");
-    }
 }

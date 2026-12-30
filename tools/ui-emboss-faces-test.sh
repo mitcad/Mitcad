@@ -14,10 +14,7 @@
 # them into the rod; edited from the timeline, both faces come back picked
 # and New Body makes the raised shape its own body; a second Emboss made
 # with New Body, then edited to New Component, puts its body in a component
-# of its own; the rod is unchanged by both. The steps are
-# tools/ui-scripts/emboss-faces.mitcad-ui, which
-# tools/ui-windows-emboss-faces-test.ps1 and tools/ui-macos-emboss-faces-test.sh
-# run on Windows and macOS.
+# of its own; the rod is unchanged by both.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-emboss-faces-test.sh
@@ -27,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-emboss-faces.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-emboss-faces.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/emboss-faces.mitcad-ui

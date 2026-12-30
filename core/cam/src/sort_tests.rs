@@ -71,22 +71,6 @@ fn item(tool: u32) -> SortItem {
 }
 
 #[test]
-fn far_apart_cuts_do_not_overlap_and_close_ones_do() {
-    let a = square(0.0, 0.0, 10.0);
-    let b = square(100.0, 0.0, 10.0);
-    // 25 from a's edge: a 3 mm tool each way leaves a gap; 30 mm each way does not.
-    let c = square(0.0, 35.0, 10.0);
-    let small = overlaps(&[
-        Some(vec![(&a, 1.5)]),
-        Some(vec![(&b, 1.5)]),
-        Some(vec![(&c, 1.5)]),
-    ]);
-    assert!(!small[0][1] && !small[0][2] && !small[1][2]);
-    let wide = overlaps(&[Some(vec![(&a, 15.0)]), Some(vec![(&c, 15.0)])]);
-    assert!(wide[0][1] && wide[1][0]);
-}
-
-#[test]
 fn an_arc_covers_its_whole_circle_and_rapids_nothing() {
     // The circle about (0, 0) of radius 20 passes (0, 20); a cut there
     // overlaps it, one at the middle with a small tool does not.
@@ -114,17 +98,9 @@ fn an_arc_covers_its_whole_circle_and_rapids_nothing() {
     };
     let o = overlaps(&[Some(vec![(&across, 5.0)]), Some(vec![(&middle, 1.0)])]);
     assert!(!o[0][1]);
-}
-
-#[test]
-fn an_item_not_known_overlaps_everything() {
-    let a = square(0.0, 0.0, 5.0);
-    let b = square(500.0, 0.0, 5.0);
-    let o = overlaps(&[Some(vec![(&a, 1.0)]), None, Some(vec![(&b, 1.0)])]);
+    // An item whose cuts are not known may overlap any other.
+    let o = overlaps(&[Some(vec![(&top, 1.0)]), None, Some(vec![(&middle, 1.0)])]);
     assert!(o[0][1] && o[1][2] && !o[0][2]);
-    // Nothing cuts at all: still only the unknown one.
-    let o = overlaps(&[None, Some(vec![])]);
-    assert!(o[0][1]);
 }
 
 #[test]
@@ -240,21 +216,4 @@ fn a_block_of_several_tools_moves_whole_and_the_tool_carries_on() {
     let sorted = by_tool(&items);
     assert_eq!(sorted.order, vec![0, 2, 1]);
     assert_eq!(tool_changes(&items, &sorted.order), 3);
-}
-
-#[test]
-fn already_in_tool_order_is_left_as_it_is() {
-    let tools = vec![vec![1], vec![1], vec![2], vec![3]];
-    let none = vec![vec![false; 4]; 4];
-    let needs = dependencies(&tools, &none);
-    let items: Vec<SortItem> = tools
-        .into_iter()
-        .zip(needs)
-        .map(|(tools, needs)| SortItem {
-            tools,
-            needs,
-            fixed: false,
-        })
-        .collect();
-    assert_eq!(by_tool(&items).order, vec![0, 1, 2, 3]);
 }

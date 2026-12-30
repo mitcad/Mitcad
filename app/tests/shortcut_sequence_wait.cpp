@@ -477,6 +477,10 @@ void oneKeyLeftTests() {
   auto* keeps = new KeepsC(&w.window);
   CHECK(!press(wait, keeps, Qt::Key_C));
   CHECK(wait.pending().isEmpty());
+  // From C, X and C, X, Y as well (mitcad#7747).
+  w.add("cxy", "C, X, Y");
+  CHECK(!press(wait, keeps, Qt::Key_C));
+  CHECK(wait.pending().isEmpty());
   settle();
   CHECK(w.ran.isEmpty());
 }

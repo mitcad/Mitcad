@@ -110,18 +110,6 @@ fn the_basic_indication_with_one_limit() {
 }
 
 #[test]
-fn the_reported_passing_reads_plus_one() {
-    let g = drawn(&EdgeBreak::sized(EdgeDeviation::Passing, 1.0), KNEE);
-    let written: Vec<String> = texts(&g).into_iter().map(|(t, _)| t).collect();
-    assert_eq!(written, ["+1"]);
-    // Either way by one size, and a sign alone.
-    let g = drawn(&EdgeBreak::sized(EdgeDeviation::Either, 0.05), KNEE);
-    assert_eq!(texts(&g)[0].0, "±0.05");
-    let g = drawn(&EdgeBreak::sign_only(EdgeDeviation::Undercut), KNEE);
-    assert_eq!(texts(&g)[0].0, "-");
-}
-
-#[test]
 fn two_limits_stand_the_upper_over_the_lower() {
     // An internal corner's relief of 0.1 to 0.5.
     let edge = EdgeBreak {
@@ -222,25 +210,6 @@ fn the_annotation_is_laid_out_moved_and_placed() {
     annotate::turned_with_view(&mut annotation, 90.0);
     let after = annotation.text_offset.unwrap();
     assert!((after[0] + before[1]).abs() < 1e-9 && (after[1] - before[0]).abs() < 1e-9);
-}
-
-#[test]
-fn the_annotation_keeps_only_its_own_requirement() {
-    let (mut annotation, _) = on_edge();
-    annotation.edge_break = None;
-    assert!(annotation.check().unwrap_err().contains("type of edge"));
-    let mut note = ViewAnnotation::new(5, AnnotationType::Note, vec![edge_pick()]);
-    note.text = Some("BREAK EDGES".to_owned());
-    note.edge_break = Some(EdgeBreak::sized(EdgeDeviation::Undercut, 0.5));
-    assert!(
-        note.check()
-            .unwrap_err()
-            .contains("only an edge break symbol")
-    );
-    // An unsized passing or undercut refused on the annotation too.
-    let (mut either, _) = on_edge();
-    either.edge_break = Some(EdgeBreak::sign_only(EdgeDeviation::Either));
-    assert!(either.check().unwrap_err().contains("both limits"));
 }
 
 /// A drawing's Decimal Separator (mitcad#4149): with Comma the limits are

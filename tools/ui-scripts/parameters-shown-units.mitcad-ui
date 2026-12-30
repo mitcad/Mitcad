@@ -11,9 +11,7 @@
 #      10 mm; Cancel leaves it.
 #   3. The Expression cell's editor holds 10 mm too; Enter without a
 #      change sets nothing, and the cell shows 10 again.
-# Run by tools/ui-parameters-shown-units-test.sh (Linux),
-# tools/ui-windows-parameters-shown-units-test.ps1 (Windows) and
-# tools/ui-macos-parameters-shown-units-test.sh (macOS).
+# Run by tools/ui-parameters-shown-units-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

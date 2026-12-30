@@ -20,25 +20,32 @@ double-click on a drafting text edits it in place (the same field); a
 double-click elsewhere keeps its meaning. A text style's settings are
 the established ones (*Font*, *Height* with 0 for each text's own,
 *Width factor*, *Oblique angle*, *Current*), offered as the command's
-options; formatting inside a multiline text is typed as its codes for
-now, until a toolbar of the editor is agreed. A multiline text in the
-in-place field is shown **as it is drawn** (mitcad#5222): its
-paragraphs' alignment, indents, tab stops and spacing, its spans'
-fonts, heights, colors and lines, its stacks as their parts; what is
-typed takes the format where the caret is, and formatting is given by
-typing its codes, which stay codes. Multiline Text's options are the
-established command's, in its order, at both corner prompts: *Height*,
-*Justify*, *Line spacing*, *Rotation*, *Style*, *Width*, *Columns*; their
-choices keep the established names (*Top left* … *Bottom right*, *At
-least* and *Exactly*, *Dynamic*, *Static* and *No columns*, *Auto
-height*). A multiline text's line spacing, background mask and columns
-are rows of the Properties palette under its established labels (*Line
-Spacing Style*, *Line Spacing Factor*, *Background Mask*, *Mask Offset*,
+options; formatting inside a multiline text is set with the editor's
+formatting toolbar and keys, or typed as its codes. A multiline text in
+the in-place field is shown **as it is drawn** (mitcad#5222): its
+paragraphs' alignment, indents, tab stops and spacing, its spans' fonts,
+heights, colors and lines, its stacks as their parts; what is typed
+takes the format where the caret is, and codes typed in the field stay
+codes. Multiline Text's options are the established command's, in its
+order, at both corner prompts: *Height*, *Justify*, *Line spacing*,
+*Rotation*, *Style*, *Width*, *Columns*; their choices keep the
+established names (*Top left* … *Bottom right*, *At least* and
+*Exactly*, *Dynamic*, *Static* and *No columns*, *Auto height*). A
+multiline text's line spacing, background mask and columns are rows of
+the Properties palette under its established labels (*Line Spacing
+Style*, *Line Spacing Factor*, *Background Mask*, *Mask Offset*,
 *Columns*, *Column Count*, *Column Width*, *Gutter Width*, *Column
-Height*), typed as the palette's other rows; until the editor's
-formatting toolbar is agreed they are set there. The toolbar (its rows
-and controls) and formatting keys (bold, italic, a stack) are not
-settled and are asked from the owner first.
+Height*), typed as the palette's other rows. They are set there, the
+line spacing and the columns by Multiline Text's options too, and have
+no control in the formatting toolbar, whose *Line Spacing* is the
+selected paragraphs'. The **formatting toolbar** (mitcad#5248, owner
+22.12.2026) stands above the multiline text being edited, inside the
+view, in one line or wrapped by its groups. Its groups are the letters'
+font, height and color; bold, italic, underline, overline, strikethrough
+and stack; and the paragraphs' alignment, list and line spacing, with
+the symbols. Ctrl+B, Ctrl+I and Ctrl+U (Cmd on macOS) set bold, italic
+and underline; a stack has its button and no key. There is no ruler, and
+no window of its own for the background mask.
 
 **Drafting hatches** (mitcad#4746). Hatch and Gradient follow the
 established drafting programs' terms, as the people who draft know

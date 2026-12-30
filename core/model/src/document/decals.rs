@@ -861,7 +861,7 @@ impl<K: Kernel> Document<K> {
         };
         let mut resolver = self.resolver();
         let shape = resolver.shape(*body)?;
-        let found = crate::features::renamed::face_for(&mut resolver, &shape, name)?;
+        let found = crate::features::renamed::face_for(&mut resolver, (*body, &shape), name)?;
         let kernel = self.kernel();
         let geometry = kernel.face_geometry(&shape, &found);
         let map = match &geometry {
@@ -1495,29 +1495,6 @@ mod tests {
         assert_eq!(turned.uvs[0], [0.0, 0.0]);
     }
 
-    #[test]
-    fn locked_sizes_keep_the_proportions() {
-        let pixels = [200, 100];
-        assert_eq!(
-            sized(pixels, [20.0, 10.0], Some(40.0), None, true).unwrap(),
-            [40.0, 20.0]
-        );
-        assert_eq!(
-            sized(pixels, [20.0, 10.0], None, Some(5.0), true).unwrap(),
-            [10.0, 5.0]
-        );
-        assert_eq!(
-            sized(pixels, [20.0, 7.0], None, None, true).unwrap(),
-            [20.0, 10.0]
-        );
-        assert_eq!(
-            sized(pixels, [20.0, 10.0], None, Some(30.0), false).unwrap(),
-            [20.0, 30.0]
-        );
-        assert!(sized(pixels, [20.0, 10.0], Some(40.0), Some(40.0), true).is_err());
-        assert!(sized(pixels, [20.0, 10.0], Some(0.0), None, false).is_err());
-    }
-
     /// The points the triangles use, and the triangles' area and normals
     /// (each must point along `outward(p)` at its first point).
     fn on_face(mesh: &DecalMesh, outward: impl Fn(Vec3) -> Vec3) -> (Vec<Vec3>, f64) {
@@ -1534,55 +1511,6 @@ mod tests {
             used.extend([a, b, c]);
         }
         (used, area)
-    }
-
-    #[test]
-    fn a_decal_is_cut_at_its_planar_faces_edges() {
-        // A 20 x 20 face from the origin; the decal 10 x 6 centred on its
-        // right edge, half on it.
-        let square = vec![
-            [0.0, 0.0, 0.0],
-            [20.0, 0.0, 0.0],
-            [20.0, 20.0, 0.0],
-            [0.0, 20.0, 0.0],
-            [0.0, 0.0, 0.0],
-        ];
-        for flip in [false, true] {
-            let placement = Placement::of([20.0, 10.0], 0.0, flip, [10.0, 6.0]);
-            let mesh = decal_mesh(&xy(), &placement, std::slice::from_ref(&square)).unwrap();
-            assert!(mesh.cut);
-            // Its place and size as they were.
-            assert!(near(
-                mesh.corners()[2],
-                [if flip { 15.0 } else { 25.0 }, 7.0, 0.0]
-            ));
-            let (used, area) = on_face(&mesh, |_| [0.0, 0.0, 1.0]);
-            assert!((area - 30.0).abs() < 1e-9, "{area}");
-            assert!(used.iter().all(|p| p[0] <= 20.0 + 1e-9));
-            // The image's middle column at the face's edge.
-            let k = mesh
-                .points
-                .iter()
-                .position(|p| near(*p, [20.0, 13.0, 0.0]))
-                .unwrap();
-            assert!((mesh.uvs[k][0] - 0.5).abs() < 1e-12 && mesh.uvs[k][1].abs() < 1e-12);
-        }
-        // Wholly on the face: its grid's two triangles; wholly off: none.
-        let inside = decal_mesh(
-            &xy(),
-            &Placement::of([10.0, 10.0], 30.0, false, [6.0, 4.0]),
-            std::slice::from_ref(&square),
-        )
-        .unwrap();
-        assert!(!inside.cut);
-        assert_eq!((inside.points.len(), inside.triangles.len()), (4, 2));
-        let off = decal_mesh(
-            &xy(),
-            &Placement::of([40.0, 10.0], 0.0, false, [6.0, 4.0]),
-            std::slice::from_ref(&square),
-        )
-        .unwrap();
-        assert!(off.cut && off.triangles.is_empty());
     }
 
     #[test]

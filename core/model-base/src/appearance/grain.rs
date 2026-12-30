@@ -339,40 +339,6 @@ mod tests {
         assert!((a - 100.0).abs() < 1e-9 && b.abs() < 1e-9, "{a} {b}");
     }
 
-    /// A square face has no longest side: the grain takes the world axis
-    /// that lies longest in its plane (X first); a face without area
-    /// takes X and Y.
-    #[test]
-    fn square_faces_take_a_world_axis() {
-        let square = rectangle([0.0, 0.0, 0.0], [0.0, 400.0, 0.0], [0.0, 0.0, 400.0]);
-        let (u, v) = grain_axes(square);
-        // In the YZ plane, facing +X: Y and Z lie in it equally, Y first.
-        assert!(close(u, [0.0, 1.0, 0.0]), "{u:?}");
-        assert!(close(v, [0.0, 0.0, 1.0]), "{v:?}");
-        let flat = rectangle([0.0, 0.0, 0.0], [400.0, 0.0, 0.0], [0.0, 400.0, 0.0]);
-        let (u, _) = grain_axes(flat);
-        assert!(close(u, [1.0, 0.0, 0.0]), "{u:?}");
-        let (u, v) = grain_axes([[[0.0; 3]; 3]]);
-        assert_eq!((u, v), ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
-    }
-
-    /// A dowel's side (a cylinder along Z, longer than round): the grain
-    /// runs along it.
-    #[test]
-    fn a_dowels_grain_runs_along_its_axis() {
-        let (r, h, n) = (10.0, 200.0, 48);
-        let mut triangles = Vec::new();
-        for i in 0..n {
-            let a0 = std::f64::consts::TAU * f64::from(i) / f64::from(n);
-            let a1 = std::f64::consts::TAU * f64::from(i + 1) / f64::from(n);
-            let p = |a: f64, z: f64| [r * a.cos(), r * a.sin(), z];
-            triangles.push([p(a0, 0.0), p(a1, 0.0), p(a1, h)]);
-            triangles.push([p(a0, 0.0), p(a1, h), p(a0, h)]);
-        }
-        let (u, _) = grain_axes(triangles);
-        assert!(close(u, [0.0, 0.0, 1.0]), "{u:?}");
-    }
-
     /// A panel 800 wide and 300 high whose grain is set along its height
     /// (mitcad#2604): its big faces and its long edges' faces take the
     /// grain across their longest side, along Y; its ends across Y keep

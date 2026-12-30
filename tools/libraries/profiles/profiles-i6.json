@@ -32,6 +32,7 @@
     "category": "profiles",
     "source": "aluminium-profiles/Profile-30x30L-I-Type-Slot-6/Motedis_019597.stp",
     "make": "section",
+    "axis": "z",
     "supplier": "Motedis",
     "part_number": "019597",
     "supplier_url": "https://www.motedis.com/en/Profile-30x30L-I-Type-Slot-6",
@@ -48,8 +49,12 @@
         "default": "1000 mm"
       },
       "section": {"width":"30 mm","height":"30 mm"},
-      "slot": {"depth":"9.9 mm","opening":"6.4 mm","inner_width":"16.4 mm"},
+      "slot": {"depth":"9.9 mm","opening":"6.4 mm","inner_width":"16.4 mm","lip":"2.9 mm"},
       "mass_per_metre": "0.91 kg",
+      "machining_codes": [
+        {"code":"M6","name":"Thread M6 in the core","holes":[{"at":"end","thread":"M6"}]},
+        {"code":"D 5,5","name":"Access hole 5.5 mm across","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"15 mm","axis":"x"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -68,6 +73,7 @@
     "category": "profiles",
     "source": "aluminium-profiles/Profile-30x60L-I-Type-Slot-6/Motedis_019598.stp",
     "make": "section",
+    "axis": "z",
     "supplier": "Motedis",
     "part_number": "019598",
     "supplier_url": "https://www.motedis.com/en/Profile-30x60L-I-Type-Slot-6",
@@ -85,6 +91,10 @@
       "section": {"width":"60 mm","height":"30 mm"},
       "slot": {"depth":"9.9 mm","opening":"6.4 mm","inner_width":"16.4 mm"},
       "mass_per_metre": "1.61 kg",
+      "machining_codes": [
+        {"code":"2xM6","name":"Thread M6 in 2 cores","holes":[{"at":"end","thread":"M6"},{"at":"end","thread":"M6"}]},
+        {"code":"2xD5,5","name":"Access hole 5.5 mm at each of 2 cores","holes":[{"at":"side","diameter":"5.5 mm","through":true,"from_end":"15 mm","axis":"y"},{"at":"side","diameter":"5.5 mm","through":true,"from_end":"15 mm","axis":"y"}]}
+      ],
       "frames": [
         {"name":"end_a","kind":"end"},
         {"name":"end_b","kind":"end"},
@@ -134,6 +144,7 @@
     "category": "profiles",
     "source": "aluminium-profiles/Profile-60x120L-I-Type-Slot-6/Motedis_Profile P60x120L I-Type Slot 6.stp",
     "make": "section",
+    "axis": "z",
     "supplier": "Motedis",
     "part_number": "17161",
     "supplier_url": "https://www.motedis.com/en/Profile-60x120L-I-Type-Slot-6",

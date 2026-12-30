@@ -5,10 +5,10 @@
 # check-all sources: tools/ui-scripts/gone-pick-edit.json tools/ui-scripts/gone-pick-edit.mitcad-ui
 # A selection input with a pick that is gone (mitcad#1780) through the real
 # UI, the shared input script tools/ui-scripts/gone-pick-edit.mitcad-ui
-# (also run by tools/ui-windows-gone-pick-edit-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/gone-pick-edit.json): editing Thread1,
-# whose first face is gone, the Faces chip says one is missing, the message
-# names the input, and removing the gone pick lets the edit build.
+# on a design that mitcad-cli makes (tools/ui-scripts/gone-pick-edit.json):
+# editing Thread1, whose first face is gone, the Faces chip says one is
+# missing, the message names the input, and removing the gone pick lets the
+# edit build.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gone-pick-edit-test.sh
@@ -18,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gone-pick-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gone-pick-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/gone-pick-edit.mitcad-ui

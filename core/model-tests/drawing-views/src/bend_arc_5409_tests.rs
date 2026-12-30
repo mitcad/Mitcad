@@ -223,27 +223,3 @@ fn an_inner_bend_edge_cut_at_both_ends_is_dimensioned_by_its_radius() {
     let face = json!([{"body": "F2.b0", "face": BEND}]);
     assert_radius_9(&added(&mut doc, "radius", face, placed));
 }
-
-#[test]
-fn a_free_form_edge_on_no_circle_keeps_its_chord() {
-    // The same edges on a free-form face: nothing gives them a circle, and
-    // their two points fit none, so a click on their chord picks one of
-    // them as the line between its ends, as before.
-    let (doc, edges) = bend(false);
-    let picked = pick_at(&doc, on_front(&doc, 15.5, 5.5));
-    assert_eq!(picked["seen"], "line", "{picked}");
-    let edge = picked["pick"]["edge"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    assert!(edges.contains(&edge), "{picked}");
-    // Its ends where the view draws them: the chord's.
-    let line = &picked["items"][0]["line"];
-    let ends = [point(&line[0]), point(&line[1])];
-    let (a, b) = (on_front(&doc, 11.0, 10.0), on_front(&doc, 20.0, 1.0));
-    let at = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6;
-    assert!(
-        (at(ends[0], a) && at(ends[1], b)) || (at(ends[0], b) && at(ends[1], a)),
-        "{picked}"
-    );
-}

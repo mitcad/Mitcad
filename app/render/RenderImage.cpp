@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "render/RenderImage.hpp"
 
+#include "framework/SharedLoop.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -135,7 +137,10 @@ namespace {
 // A frame's pixels through the look, row by row (the top row first): for
 // each pixel the light with the exposure and the view transform applied,
 // still premultiplied, its alpha, the background behind it (linear) and
-// the ground's catcher factors there (1 without them).
+// the ground's catcher factors there (1 without them). Blocks of rows are
+// worked on at once (mitcad#7610: the window's thread converts every frame of
+// the rendered view, and in the Floating layout a frame covers the whole
+// window), so `perPixel` writes its own pixel and nothing else.
 template <typename PerPixel>
 void lookPixels(const std::uint16_t* pixels, const std::uint16_t* catcher, int width, int height, const QColor& top,
                 const QColor& bottom, const Look& look, PerPixel&& perPixel) {
@@ -144,36 +149,51 @@ void lookPixels(const std::uint16_t* pixels, const std::uint16_t* catcher, int w
   const float bottomLinear[3] = {toLinear(bottom.redF()), toLinear(bottom.greenF()), toLinear(bottom.blueF())};
   const float scale = std::exp2(look.exposure);
   const bool curve = look.transform != ViewTransform::Standard;
-  std::array<float, 3> factor{1.0f, 1.0f, 1.0f};
-  for (int y = 0; y < height; ++y) {
-    // The frame's rows run from the bottom up.
-    const std::size_t row = static_cast<std::size_t>(height - 1 - y) * width * 4;
-    const std::uint16_t* source = pixels + row;
-    const std::uint16_t* factors = catcher != nullptr ? catcher + row : nullptr;
-    const float along = height > 1 ? static_cast<float>(y) / static_cast<float>(height - 1) : 0.0f;
-    std::array<float, 3> background;
-    for (int c = 0; c < 3; ++c) {
-      background[static_cast<std::size_t>(c)] = topLinear[c] + (bottomLinear[c] - topLinear[c]) * along;
-    }
-    for (int x = 0; x < width; ++x, source += 4) {
-      const float alpha = std::clamp(half[source[3]], 0.0f, 1.0f);
-      std::array<float, 3> light{half[source[0]] * scale, half[source[1]] * scale, half[source[2]] * scale};
-      // A curve applies to the colour itself, not to its share of the
-      // pixel: premultiplied alpha comes off first and goes back after.
-      if (curve && alpha > 1e-4f) {
-        light = viewTransform({light[0] / alpha, light[1] / alpha, light[2] / alpha}, look.transform);
-        for (float& c : light) {
-          c *= alpha;
+  constexpr std::size_t rowsAtOnce = 16;
+  sharedLoop(static_cast<std::size_t>(std::max(height, 0)), rowsAtOnce, [&](std::size_t from, std::size_t to) {
+    std::array<float, 3> factor{1.0f, 1.0f, 1.0f};
+    for (int y = static_cast<int>(from); y < static_cast<int>(to); ++y) {
+      // The frame's rows run from the bottom up.
+      const std::size_t row = static_cast<std::size_t>(height - 1 - y) * width * 4;
+      const std::uint16_t* source = pixels + row;
+      const std::uint16_t* factors = catcher != nullptr ? catcher + row : nullptr;
+      const float along = height > 1 ? static_cast<float>(y) / static_cast<float>(height - 1) : 0.0f;
+      std::array<float, 3> background;
+      for (int c = 0; c < 3; ++c) {
+        background[static_cast<std::size_t>(c)] = topLinear[c] + (bottomLinear[c] - topLinear[c]) * along;
+      }
+      for (int x = 0; x < width; ++x, source += 4) {
+        const float alpha = std::clamp(half[source[3]], 0.0f, 1.0f);
+        std::array<float, 3> light{half[source[0]] * scale, half[source[1]] * scale, half[source[2]] * scale};
+        // A curve applies to the colour itself, not to its share of the
+        // pixel: premultiplied alpha comes off first and goes back after.
+        if (curve && alpha > 1e-4f) {
+          light = viewTransform({light[0] / alpha, light[1] / alpha, light[2] / alpha}, look.transform);
+          for (float& c : light) {
+            c *= alpha;
+          }
         }
+        if (factors != nullptr) {
+          const std::uint16_t* f = factors + static_cast<std::size_t>(x) * 4;
+          factor = {std::max(half[f[0]], 0.0f), std::max(half[f[1]], 0.0f), std::max(half[f[2]], 0.0f)};
+        }
+        perPixel(x, y, light, alpha, background, factor);
       }
-      if (factors != nullptr) {
-        const std::uint16_t* f = factors + static_cast<std::size_t>(x) * 4;
-        factor = {std::max(half[f[0]], 0.0f), std::max(half[f[1]], 0.0f), std::max(half[f[2]], 0.0f)};
-      }
-      perPixel(x, y, light, alpha, background, factor);
     }
-  }
+  });
 }
+
+// An image's rows for the blocks of lookPixels: its memory asked for once,
+// as QImage::scanLine counts in the image itself at every call.
+class Rows {
+public:
+  explicit Rows(QImage& image) : m_bits(image.bits()), m_bytes(image.bytesPerLine()) {}
+  uchar* row(int y) const { return m_bits + static_cast<qsizetype>(y) * m_bytes; }
+
+private:
+  uchar* m_bits;
+  qsizetype m_bytes;
+};
 
 // What covers a pixel over an unknown background (a transparent image):
 // the light, and an alpha that takes the ground's shadow in too (one
@@ -188,11 +208,12 @@ float coveringAlpha(float alpha, const std::array<float, 3>& factor) {
 QImage displayImage(const std::uint16_t* pixels, int width, int height, const QColor& top,
                     const QColor& bottom, const Look& look, const std::uint16_t* catcher) {
   QImage image(width, height, QImage::Format_RGB32);
+  const Rows rows(image);
   lookPixels(pixels, catcher, width, height, top, bottom, look,
-             [&image](int x, int y, const std::array<float, 3>& light, float alpha,
-                      const std::array<float, 3>& background, const std::array<float, 3>& factor) {
+             [&rows](int x, int y, const std::array<float, 3>& light, float alpha,
+                     const std::array<float, 3>& background, const std::array<float, 3>& factor) {
                const float rest = 1.0f - alpha;
-               reinterpret_cast<QRgb*>(image.scanLine(y))[x] =
+               reinterpret_cast<QRgb*>(rows.row(y))[x] =
                    qRgb(encode(light[0] + rest * factor[0] * background[0]),
                         encode(light[1] + rest * factor[1] * background[1]),
                         encode(light[2] + rest * factor[2] * background[2]));
@@ -207,11 +228,12 @@ QImage outputImage(const std::uint16_t* pixels, const std::uint16_t* catcher, in
   }
   if (!transparent) {
     QImage image(width, height, QImage::Format_RGBX64);
+    const Rows rows(image);
     lookPixels(pixels, catcher, width, height, top, bottom, look,
-               [&image](int x, int y, const std::array<float, 3>& light, float alpha,
-                        const std::array<float, 3>& background, const std::array<float, 3>& factor) {
+               [&rows](int x, int y, const std::array<float, 3>& light, float alpha,
+                       const std::array<float, 3>& background, const std::array<float, 3>& factor) {
                  const float rest = 1.0f - alpha;
-                 reinterpret_cast<QRgba64*>(image.scanLine(y))[x] =
+                 reinterpret_cast<QRgba64*>(rows.row(y))[x] =
                      QRgba64::fromRgba64(encode16(light[0] + rest * factor[0] * background[0]),
                                          encode16(light[1] + rest * factor[1] * background[1]),
                                          encode16(light[2] + rest * factor[2] * background[2]), 65535);
@@ -225,24 +247,26 @@ QImage outputImage(const std::uint16_t* pixels, const std::uint16_t* catcher, in
   };
   if (deep) {
     QImage image(width, height, QImage::Format_RGBA64);
+    const Rows rows(image);
     lookPixels(pixels, catcher, width, height, top, bottom, look,
-               [&image, &straight](int x, int y, const std::array<float, 3>& light, float alpha,
-                                   const std::array<float, 3>&, const std::array<float, 3>& factor) {
+               [&rows, &straight](int x, int y, const std::array<float, 3>& light, float alpha,
+                                  const std::array<float, 3>&, const std::array<float, 3>& factor) {
                  const float covered = coveringAlpha(alpha, factor);
                  const std::array<float, 3> c = straight(light, covered);
-                 reinterpret_cast<QRgba64*>(image.scanLine(y))[x] = QRgba64::fromRgba64(
+                 reinterpret_cast<QRgba64*>(rows.row(y))[x] = QRgba64::fromRgba64(
                      encode16(c[0]), encode16(c[1]), encode16(c[2]),
                      static_cast<std::uint16_t>(std::lround(covered * 65535.0f)));
                });
     return image;
   }
   QImage image(width, height, QImage::Format_RGBA8888);
+  const Rows rows(image);
   lookPixels(pixels, catcher, width, height, top, bottom, look,
-             [&image, &straight](int x, int y, const std::array<float, 3>& light, float alpha,
-                                 const std::array<float, 3>&, const std::array<float, 3>& factor) {
+             [&rows, &straight](int x, int y, const std::array<float, 3>& light, float alpha,
+                                const std::array<float, 3>&, const std::array<float, 3>& factor) {
                const float covered = coveringAlpha(alpha, factor);
                const std::array<float, 3> c = straight(light, covered);
-               std::uint8_t* target = image.scanLine(y) + static_cast<std::size_t>(x) * 4;
+               std::uint8_t* target = rows.row(y) + static_cast<std::size_t>(x) * 4;
                target[0] = encode(c[0]);
                target[1] = encode(c[1]);
                target[2] = encode(c[2]);

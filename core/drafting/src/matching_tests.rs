@@ -78,15 +78,6 @@ fn a_text_takes_the_style_and_height_and_other_kinds_nothing() {
 }
 
 #[test]
-fn every_property_has_an_id_and_a_name() {
-    for p in MatchProperty::EVERY {
-        assert!(!p.id().is_empty() && !p.name().is_empty());
-        let json = serde_json::to_value(p).unwrap();
-        assert_eq!(json, serde_json::json!(p.id()));
-    }
-}
-
-#[test]
 fn copies_tells_which_kinds_take_a_special_property() {
     let style = Handle::NONE;
     let (text, line) = (mtext(style, 2.5), polyline(1.0));

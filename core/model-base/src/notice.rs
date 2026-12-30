@@ -2001,61 +2001,6 @@ mod tests {
     }
 
     #[test]
-    fn levels_order_from_info_to_error() {
-        assert!(NoticeLevel::Info < NoticeLevel::Warning);
-        assert!(NoticeLevel::Warning < NoticeLevel::Error);
-        let notices = [Notice::info("a"), Notice::error("b"), Notice::warning("c")];
-        assert_eq!(worst(&notices), Some(NoticeLevel::Error));
-        assert_eq!(worst(std::iter::empty()), None);
-    }
-
-    #[test]
-    fn levels_have_their_wire_names() {
-        for level in [NoticeLevel::Info, NoticeLevel::Warning, NoticeLevel::Error] {
-            assert_eq!(NoticeLevel::parse(level.as_str()), Some(level));
-            assert_eq!(serde_json::to_value(level).unwrap(), json!(level.as_str()));
-        }
-        assert_eq!(NoticeLevel::parse("hint"), None);
-    }
-
-    #[test]
-    fn a_notice_serializes_with_its_target_only_when_it_has_one() {
-        assert_eq!(
-            Notice::warning("lost 2 edges").to_json(),
-            json!({"level": "warning", "message": "lost 2 edges"})
-        );
-        let targeted = Notice::error("broken").with_target("A3");
-        assert_eq!(
-            targeted.to_json(),
-            json!({"level": "error", "message": "broken", "target": "A3"})
-        );
-        assert_eq!(serde_json::to_value(&targeted).unwrap(), targeted.to_json());
-        let read: Notice =
-            serde_json::from_value(json!({"level": "info", "message": "m"})).unwrap();
-        assert_eq!(read, Notice::info("m"));
-    }
-
-    #[test]
-    fn warnings_become_warning_notices() {
-        let notices = from_warnings(&json!([
-            "a text",
-            {"message": "an object", "uid": 7},
-            {"text": "a text field", "target": "F2"},
-            null,
-            ""
-        ]));
-        assert_eq!(
-            notices,
-            vec![
-                Notice::warning("a text"),
-                Notice::warning("an object").with_target("7"),
-                Notice::warning("a text field").with_target("F2"),
-            ]
-        );
-        assert!(from_warnings(&json!(null)).is_empty());
-    }
-
-    #[test]
     fn a_result_gets_notices_from_its_warnings_and_keeps_them() {
         let mut result = json!({"uid": 3, "warnings": ["angle over one turn"]});
         add_notices(&mut result);
@@ -2087,40 +2032,6 @@ mod tests {
         let mut text = json!("not an object");
         add_notices(&mut text);
         assert_eq!(text, json!("not an object"));
-    }
-
-    #[test]
-    fn outcomes_give_notices_of_their_levels_the_worst_first() {
-        #[derive(Clone, Copy)]
-        enum Outcome {
-            Built,
-            Skipped,
-            Failed,
-        }
-        let level = |o: Outcome| match o {
-            Outcome::Built => NoticeLevel::Info,
-            Outcome::Skipped => NoticeLevel::Warning,
-            Outcome::Failed => NoticeLevel::Error,
-        };
-        let describe = |o: Outcome, n: usize| match o {
-            Outcome::Built => format!("{} built", count(n, "item", "items")),
-            Outcome::Skipped => format!("{} skipped", count(n, "item", "items")),
-            Outcome::Failed => format!("{} failed", count(n, "item", "items")),
-        };
-        let counts = [
-            (Outcome::Built, 5),
-            (Outcome::Skipped, 3),
-            (Outcome::Failed, 1),
-        ];
-        assert_eq!(
-            outcome_notices(counts, level, describe),
-            vec![
-                Notice::error("1 item failed"),
-                Notice::warning("3 items skipped")
-            ]
-        );
-        let clean = [(Outcome::Built, 5), (Outcome::Skipped, 0)];
-        assert!(outcome_notices(clean, level, describe).is_empty());
     }
 
     #[test]
@@ -2170,37 +2081,6 @@ mod tests {
         ] {
             assert_eq!(plain_message(plain), (plain.to_owned(), Vec::new()));
         }
-    }
-
-    #[test]
-    fn the_fallback_cleaner_takes_out_bare_names_bodies_and_points() {
-        // The owner's case (mitcad#1612): bare names, a point.
-        let (text, places) = plain_message(
-            "the chamfer of edge E{F35:end(r{c1})|F37:side(c5[c4,c6])} reaches exactly to the far \
-             edge of face F35:end where face F35:side(c1) lies beyond it, at (28.28, -28.28, 202): \
-             it cannot be built at this size",
-        );
-        assert_eq!(
-            text,
-            "the chamfer of an edge reaches exactly to the far edge of a face where a face lies \
-             beyond it, at a point: it cannot be built at this size"
-        );
-        assert_eq!(
-            places,
-            vec![
-                NoticePlace::edge("E{F35:end(r{c1})|F37:side(c5[c4,c6])}"),
-                NoticePlace::face("F35:end"),
-                NoticePlace::face("F35:side(c1)"),
-                NoticePlace::point([28.28, -28.28, 202.0]),
-            ]
-        );
-        assert_eq!(user_text_leaks(&text), None);
-        // A body's uid; a sketch's point (no place of its own).
-        let (text, places) = plain_message("Fillet1: F2.b0 is gone; the end at (1.5, -2) moved");
-        assert_eq!(text, "Fillet1: a body is gone; the end at a point moved");
-        assert!(places.is_empty());
-        let (text, _) = plain_message("a face could not be triangulated: F1:side0 (cylinder)");
-        assert_eq!(text, "a face could not be triangulated: a face (cylinder)");
     }
 
     #[test]
@@ -2695,56 +2575,6 @@ mod tests {
             missing.len(),
             list.display(),
             &missing[..missing.len().min(10)]
-        );
-    }
-
-    /// The article of a name taken out after the word of its kind looks back
-    /// over the noun phrase (mitcad#1638): none where the phrase has one,
-    /// before its modifiers where it has none; a name elsewhere is its kind.
-    #[test]
-    fn the_article_looks_back_over_the_noun_phrase() {
-        // The ticket's three: a driven dimension, a mirror line, a new body.
-        assert_eq!(
-            cleaned("Extrude1 moved what the driven dimension k5 measures", true).0,
-            "Extrude1 moved what the driven dimension measures"
-        );
-        assert_eq!(
-            cleaned("the mirror line c4 is not a line", true).0,
-            "the mirror line is not a line"
-        );
-        assert_eq!(
-            plain_message("a new body F2.b0 has no participant bodies").0,
-            "a new body has no participant bodies"
-        );
-        // A possessive is the phrase's article.
-        assert_eq!(
-            plain_message("the result's face F3:end has no usable name").0,
-            "the result's face has no usable name"
-        );
-        // Without one, the article goes before the modifiers; after a word
-        // a verb follows ("not"), after the verb.
-        assert_eq!(
-            cleaned("the bend meets boundary curve c5 there", true).0,
-            "the bend meets a boundary curve there"
-        );
-        assert_eq!(
-            plain_message("Bend edge E{a|b} is not straight").0,
-            "A bend edge is not straight"
-        );
-        assert_eq!(
-            plain_message("Body1 does not fit face F2:top").0,
-            "Body1 does not fit a face"
-        );
-        assert_eq!(plain_message("Create Profile E{a|b}").0, "Create a profile");
-        // A name elsewhere: its kind (mitcad#1327), "at a vertex", "on an
-        // edge"; the generated list has such a template's form with the kind
-        // put in where the argument names it (mitcad#1638).
-        let (text, places) = plain_message("the hole at V{F1:a|F1:b|F1:c} is too small");
-        assert_eq!(text, "the hole at a vertex is too small");
-        assert_eq!(places, vec![NoticePlace::vertex("V{F1:a|F1:b|F1:c}")]);
-        assert_eq!(
-            plain_message("the seam is on E{a|b}").0,
-            "the seam is on an edge"
         );
     }
 

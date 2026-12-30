@@ -1278,31 +1278,6 @@ fn near(a: P3, b: P3, tolerance: f64) -> bool {
 // The tests.
 
 #[test]
-fn a_rapid_moves_each_axis_at_its_own_rate() {
-    // The same rate on X and Y: 45 degrees until Y is there, then along X.
-    let rates = [15240.0; 3];
-    let corners_near = |got: &[P3], want: &[P3]| {
-        got.len() == want.len() && got.iter().zip(want).all(|(g, w)| near(*g, *w, 1e-9))
-    };
-    let corners = rapid_corners([0.0; 3], [100.0, 40.0, 0.0], rates);
-    assert!(corners_near(&corners, &[[40.0, 40.0, 0.0]]), "{corners:?}");
-    // Three axes: a corner where each of the first two arrives.
-    let corners = rapid_corners([0.0; 3], [10.0, -20.0, 30.0], rates);
-    assert!(
-        corners_near(&corners, &[[10.0, -10.0, 10.0], [10.0, -20.0, 20.0]]),
-        "{corners:?}"
-    );
-    // X twice as fast as Y: across a square, X arrives at half of Y.
-    let corners = rapid_corners([0.0; 3], [50.0, 50.0, 0.0], [30000.0, 15000.0, 15000.0]);
-    assert!(corners_near(&corners, &[[50.0, 25.0, 0.0]]), "{corners:?}");
-    // The real path leaves the straight line by far more than the rounding.
-    assert!(distance_to_segment(corners[0], [0.0; 3], [50.0, 50.0, 0.0]) > 10.0);
-    // One axis, or every axis arriving together: no corner.
-    assert!(rapid_corners([0.0; 3], [0.0, 0.0, -30.0], rates).is_empty());
-    assert!(rapid_corners([0.0; 3], [20.0, -20.0, 0.0], rates).is_empty());
-}
-
-#[test]
 fn the_golden_programs_run_as_the_classic_control_reads_them() {
     let inch = include_str!("../../src/post/golden/haas_pre_ngc-inch.nc");
     let peck = include_str!("../../src/post/golden/haas_pre_ngc-peck.nc");

@@ -12,9 +12,9 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLayoutItem>
-#include <QLineEdit>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSize>
 #include <QSizePolicy>
@@ -31,6 +31,7 @@
 #include "../framework/PickerComboBox.hpp"
 #include "../framework/Theme.hpp"
 #include "PrintLibrary.hpp"
+#include "SettingField.hpp"
 #include "../framework/UiSizes.hpp"
 
 namespace mitcad {
@@ -121,7 +122,12 @@ QVector<double> makeCardSideDown(const QString& side) {
 
 QString makeCardSummary(const MakeCardData& data) {
   QStringList own;
+  QString full; // the pattern shown for 100 % infill alone (mitcad#7719)
   for (const MakeCardValue& value : data.values) {
+    if (value.fullInfill) {
+      full = QStringLiteral("; at 100 % infill: %1 = %2").arg(value.name, value.text);
+      continue;
+    }
     own << QStringLiteral("%1 = %2 (%3)").arg(value.name, value.text, levelWords(value.level, value.owner));
   }
   // How it lies on the bed (mitcad#2910).
@@ -146,7 +152,7 @@ QString makeCardSummary(const MakeCardData& data) {
            data.printer, levelWords(data.printerLevel, data.printerOwner), data.process,
            levelWords(data.processLevel, data.processOwner),
            own.isEmpty() ? QStringLiteral("none") : own.join(QStringLiteral("; ")), bed) +
-         relief;
+         relief + full;
 }
 
 QString makeCardChoiceList(const QVector<ProfilePickerRow>& rows) {
@@ -207,13 +213,71 @@ void MakeBodyCard::addPending(const MakeCardValue& value) {
 }
 
 bool MakeBodyCard::focusValue(const QString& key) {
-  QLineEdit* field = m_fields.value(key);
+  SettingField* field = m_fields.value(key);
   if (field == nullptr) {
     return false;
   }
-  field->setFocus(Qt::OtherFocusReason);
-  field->selectAll();
+  // Below the card's fold its list would stand away from it.
+  for (QWidget* parent = parentWidget(); parent != nullptr; parent = parent->parentWidget()) {
+    if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+      scroll->ensureWidgetVisible(field);
+    }
+  }
+  field->startEditing();
   return true;
+}
+
+SettingField* MakeBodyCard::valueField(const MakeCardValue& value, bool pending) {
+  const PrintKey* known = m_keys.find(value.key);
+  PrintKey key;
+  if (known != nullptr) {
+    key = *known;
+  } else {
+    key.key = value.key; // a key the table lacks: as text
+    key.name = value.name;
+  }
+  auto* field = new SettingField(
+      key, this, key.kind != PrintKey::Kind::NumberOrPercent || key.takesPercent(m_data.dialect));
+  field->setDialect(m_data.dialect);
+  field->setClearable(false); // Remove clears it
+  field->setCompact();
+  field->setValue(value.value);
+  QWidget* editor = field->placeWidget();
+  editor->setObjectName(QStringLiteral("makeCardValue_") + value.key);
+  if (key.kind != PrintKey::Kind::Color) { // the color button names itself with its color
+    editor->setAccessibleName(value.name);
+  }
+  if (pending) {
+    field->setToolTip(tr("Not set yet: a value typed or chosen here is set on the body"));
+  } else if (value.level.isEmpty()) {
+    field->setToolTip(value.profile.isEmpty()
+                          ? tr("The slicer's default; a value chosen here is set on the body")
+                          : tr("Set by the process %1; a value chosen here is set on the body").arg(value.profile));
+  } else {
+    field->setToolTip(tr("Set on %1; a value typed or chosen here is set on the body")
+                          .arg(levelWords(value.level, value.owner)));
+  }
+  // At 100 % infill not every pattern works (mitcad#7719).
+  const bool full = isFullInfill(m_data.density);
+  if (key.fullInfillLimits(m_data.dialect) && (full || m_data.fullZone)) {
+    field->setGrayed(fullInfillGrayed(key), fullInfillReason());
+    field->setWarning(fullInfillWarning(key, m_data.pattern, !full));
+  }
+  const bool own = value.level == QLatin1String("body") && !pending;
+  connect(field, &SettingField::committed, this,
+          [this, set = value.set, name = value.name, own](const QString& changed, const QJsonValue& now) {
+            SettingField* shown = m_fields.value(changed);
+            if (!now.isNull() && !now.isUndefined()) {
+              if (shown == nullptr || now != shown->value()) { // not the choice it has
+                emit valueEdited(set, changed, now);
+              }
+            } else if (own) {
+              emit valueRemoved(set, changed, name); // emptied
+            } else if (shown != nullptr) {
+              shown->setValue(shown->value()); // not the body's: as it was
+            }
+          });
+  return field;
 }
 
 QLabel* MakeBodyCard::levelIcon(const QString& level, const QString& owner) {
@@ -469,32 +533,20 @@ void MakeBodyCard::rebuild() {
   }
   for (const MakeCardValue& value : std::as_const(rows)) {
     const bool pending = !m_pending.key.isEmpty() && &value == &rows.constLast();
-    m_grid->addWidget(levelIcon(value.level, value.owner), row, 0);
+    QLabel* icon = levelIcon(value.level, value.owner);
+    if (!value.profile.isEmpty()) {
+      icon->setToolTip(tr("Set by the process %1").arg(value.profile));
+    }
+    m_grid->addWidget(icon, row, 0);
     m_icons.insert(value.key, makeCardLevelIcon(value.level));
     auto* label = new QLabel(value.name, this);
     label->setToolTip(value.key);
     label->setWordWrap(true);
     m_grid->addWidget(label, row, 1);
-    auto* field = new QLineEdit(value.text, this);
-    field->setObjectName(QStringLiteral("makeCardValue_") + value.key);
-    field->setMinimumWidth(40);
-    if (pending) {
-      field->setPlaceholderText(tr("Slicer default"));
-      field->setToolTip(tr("Not set yet: a value typed here is set on the body"));
-    } else {
-      field->setToolTip(tr("Set on %1; a value typed here is set on the body")
-                            .arg(levelWords(value.level, value.owner)));
-    }
+    SettingField* field = valueField(value, pending);
     const QString set = value.set;
     const QString key = value.key;
     const QString name = value.name;
-    const QString shown = value.text;
-    connect(field, &QLineEdit::editingFinished, this, [this, field, set, key, shown] {
-      const QString typed = field->text().trimmed();
-      if (typed != shown) {
-        emit valueEdited(set, key, typed);
-      }
-    });
     m_fields.insert(key, field);
     const bool own = value.level == QLatin1String("body");
     m_grid->addWidget(field, row, 2, 1, own ? 1 : 2);
@@ -521,7 +573,9 @@ void MakeBodyCard::rebuild() {
     }
     ++row;
   }
-  if (rows.isEmpty()) {
+  const bool noneOwn = std::none_of(rows.cbegin(), rows.cend(),
+                                     [](const MakeCardValue& value) { return !value.fullInfill; });
+  if (noneOwn) {
     auto* none = new QLabel(tr("No print values of its own: Add Print Value… adds one."), this);
     none->setWordWrap(true);
     // Quiet, not greyed (mitcad#6415), in the layout's role (mitcad#6455).
@@ -632,7 +686,7 @@ QStringList MakeBodyCard::places() const {
   }
   lines << QStringLiteral("Make card rows: %1").arg(names.join(QStringLiteral(", ")));
   for (auto it = m_fields.cbegin(); it != m_fields.cend(); ++it) {
-    lines << QStringLiteral("Make card value %1 at %2").arg(it.key(), at(it.value()));
+    lines << QStringLiteral("Make card value %1 at %2").arg(it.key(), at(it.value()->placeWidget()));
     lines << QStringLiteral("Make card value %1 icon %2").arg(it.key(), m_icons.value(it.key()));
   }
   for (auto it = m_removes.cbegin(); it != m_removes.cend(); ++it) {

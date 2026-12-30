@@ -942,6 +942,61 @@ void test_measures_in_one_pass() {
   CHECK(near(closed.surface.Mass(), surface_properties(oriented).Mass() + 100.0, 1e-9));
 }
 
+void test_properties_stopped_and_gone_on_with() {
+  // mitcad#7910: a body's measurement that is stopped keeps the faces it
+  // finished, so that the next one integrates the others only, and what it
+  // gives is the same to the last bit as measured without a stop. Counted by
+  // the questions whether to stop, the same number for each of a box's faces.
+  using mitcad::analysis::BodyIntegrals;
+  using mitcad::analysis::PhysicalProperties;
+  const TopoDS_Shape body = box(3.0, 4.0, 5.0, 30.0, 20.0, 10.0);
+  const double density = 7.85;
+  int asked = 0;
+  int answers = std::numeric_limits<int>::max(); // the questions answered no
+  const mitcad::analysis::StopAsked stop = [&] { return ++asked > answers; };
+  BodyIntegrals whole(body);
+  const PhysicalProperties p = whole.properties(density, stop);
+  const int all = asked;
+  CHECK(all >= 6 && all % 6 == 0);
+
+  BodyIntegrals halting(body);
+  CHECK(halting.of(body) && !halting.of(body.Reversed()));
+  asked = 0;
+  answers = all / 2;
+  bool stopped = false;
+  try {
+    halting.properties(density, stop);
+  } catch (const mitcad::analysis::Stopped&) {
+    stopped = true;
+  }
+  CHECK(stopped);
+  asked = 0;
+  answers = std::numeric_limits<int>::max();
+  const PhysicalProperties q = halting.properties(density, stop);
+  CHECK(asked == all / 2); // the three faces left
+  asked = 0;
+  const PhysicalProperties again = halting.properties(1.0, stop);
+  CHECK(asked == 0); // measured: nothing is integrated again
+  CHECK(again.volume == p.volume && again.area == p.area && near(again.mass * density, p.mass));
+
+  // As physical_properties, but for the bounds.
+  const PhysicalProperties direct = mitcad::analysis::physical_properties(body, density);
+  for (const PhysicalProperties& found : {p, q}) {
+    CHECK(found.bounds.empty);
+    CHECK(found.volume == direct.volume && found.area == direct.area && found.mass == direct.mass);
+    CHECK(found.center_of_mass.x == direct.center_of_mass.x && found.center_of_mass.z == direct.center_of_mass.z);
+    CHECK(found.inertia == direct.inertia);
+  }
+
+  // Two solids, one inside out, and a sheet: each solid about its own point,
+  // the right way round, the sheet in the area alone.
+  const TopoDS_Shape sheet =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, 40.0), gp::DZ()), 0.0, 10.0, 0.0, 10.0).Face();
+  const TopoDS_Shape several = compound_of({body, box(50.0, 0.0, 0.0, 2.0, 3.0, 4.0).Reversed(), sheet});
+  const PhysicalProperties s = BodyIntegrals(several).properties(1.0);
+  CHECK(near(s.volume, 6000.0 + 24.0) && near(s.area, 2200.0 + 52.0 + 100.0));
+}
+
 void test_products_and_several_bodies() {
   // Two 2 mm cubes centred at (5, 5, 0) and (-5, -5, 0): Ixy = -sum x y m.
   const TopoDS_Shape c1 = box(4, 4, -1, 2, 2, 2);
@@ -1575,6 +1630,51 @@ void test_a_bead_laid_in_steps_touches_its_pipe() {
   mitcad::analysis::InterferenceOptions options;
   options.min_volume = 0.1;
   CHECK(mitcad::analysis::interferences({pipe, bead}, options).empty());
+}
+
+// A thin tube between a curve of 30 waves and the same one a hundredth
+// smaller, begun half a wave on, 20 high: OCCT's fixed rule (18 points round
+// a side) misses its 3131.5 mm3 by far more than they are, on the other side
+// of nothing, and the tube was taken for inside out and turned
+// (mitcad#7449: so was a fillet weld's thin bead, which then had the whole
+// of the pipe it touches in common with it). oriented_solids leaves it as
+// it is, and turns the one that is inside out.
+void test_a_thin_tube_keeps_its_side() {
+  constexpr int waves = 30;
+  constexpr int count = 12 * waves;
+  constexpr double radius = 50.0;
+  constexpr double wave = 3.0;
+  constexpr double inner = 0.99;
+  constexpr double height = 20.0;
+  const auto outline = [](double scale, double begin) {
+    occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, count);
+    for (int i = 0; i < count; ++i) {
+      const double angle = begin + 2.0 * kPi * i / count;
+      const double r = scale * (radius + wave * std::cos(waves * angle));
+      points->SetValue(i + 1, gp_Pnt(r * std::cos(angle), r * std::sin(angle), 0.0));
+    }
+    GeomAPI_Interpolate interpolate(points, true, 1e-9);
+    interpolate.Perform();
+    const occ::handle<Geom_BSplineCurve> curve = interpolate.Curve();
+    return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(curve).Edge()).Wire();
+  };
+  BRepBuilderAPI_MakeFace ring(gp_Pln(gp::Origin(), gp::DZ()), outline(1.0, 0.0), true);
+  ring.Add(TopoDS::Wire(outline(inner, kPi / waves).Reversed()));
+  const TopoDS_Shape tube = BRepPrimAPI_MakePrism(ring.Face(), gp_Vec(0.0, 0.0, height)).Shape();
+  const double exact = kPi * (radius * radius + 0.5 * wave * wave) * (1.0 - inner * inner) * height;
+  const double volume = mitcad::analysis::volume_properties(tube).Mass();
+  GProp_GProps fixed;
+  BRepGProp::VolumeProperties(tube, fixed);
+  std::printf("  thin tube: %.6g mm3 (%.6g exact), %.6g by OCCT's fixed rule\n", volume, exact, fixed.Mass());
+  CHECK(near(volume, exact, 1e-3));
+  CHECK(fixed.Mass() < 0.0); // the case is one the fixed rule gets wrong
+  for (const TopoDS_Shape& given : {tube, tube.Reversed()}) {
+    const TopoDS_Shape solids = mitcad::analysis::oriented_solids(given);
+    TopExp_Explorer it(solids, TopAbs_SOLID);
+    CHECK(it.More());
+    CHECK(it.More() && it.Current().IsEqual(tube));
+    CHECK(near(mitcad::analysis::volume_properties(solids).Mass(), exact, 1e-3));
+  }
 }
 
 void test_sections() {
@@ -2628,6 +2728,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_face_past_its_trimmed_surface();
     test_closed_volume();
     test_measures_in_one_pass();
+    test_properties_stopped_and_gone_on_with();
     test_products_and_several_bodies();
     test_distances();
     test_nearest_points();
@@ -2642,6 +2743,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_rings_taken_off_an_overlap();
     test_touching_bodies_do_not_interfere();
     test_a_bead_laid_in_steps_touches_its_pipe();
+    test_a_thin_tube_keeps_its_side();
     test_sections();
     test_clip_sides();
     test_clip_attempts();

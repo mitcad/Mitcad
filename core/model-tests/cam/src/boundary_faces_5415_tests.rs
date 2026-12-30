@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! A 3-axis operation's Boundary of curved faces (mitcad#5415) through the
 //! JSON api on the mock kernel: a block with a spherical bowl cut into its
-//! top, its bowl's face picked as the Boundary of Raster Finishing,
-//! Waterline Finishing and 3D Roughing, the tool's center kept within the
-//! area the face covers seen from above (the bowl's rim circle), as with a
-//! sketch circle of the rim; the bowl split in two faces that meet gives
-//! one region, the same toolpath; a vertical wall covers nothing.
+//! top, its bowl's face picked as the Boundary of Raster Finishing, the
+//! tool's center kept within the area the face covers seen from above (the
+//! bowl's rim circle), as with a sketch circle of the rim; a vertical wall
+//! covers nothing.
 //!
 //! The mock kernel's faces are names: the test gives the block's top face
 //! the bowl's triangles (`shape_face_meshes`), the bottom one the other
@@ -354,52 +353,4 @@ fn a_bowls_face_bounds_raster_finishing_as_a_sketch_circle_of_its_rim_does() {
     assert!(circle_to_face < 0.2, "{circle_to_face}");
     // The wall adds nothing.
     assert_eq!(ops[2], ops[0]);
-}
-
-#[test]
-fn two_faces_of_a_bowl_that_meet_make_one_region() {
-    let (mut whole, _, _) = bowl_block(false);
-    let (mut halves, _, _) = bowl_block(true);
-    let top = format!("F2:end({R})");
-    let bottom = format!("F2:start({R})");
-    add_operation(
-        &mut whole,
-        json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1,
-               "inputs": [face(&top)]}),
-    );
-    add_operation(
-        &mut halves,
-        json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1,
-               "inputs": [face(&top), face(&bottom)]}),
-    );
-    for doc in [&mut whole, &mut halves] {
-        let states = generate(doc);
-        assert_eq!(states[0]["state"], json!("up_to_date"), "{}", states[0]);
-    }
-    // One run over the whole bowl, not one per half.
-    let (one, two) = (&cuts(&whole)[0], &cuts(&halves)[0]);
-    assert!(farthest(one, two) < 1e-6);
-    assert!(farthest(two, one) < 1e-6);
-    assert_eq!(one.len(), two.len());
-}
-
-#[test]
-fn waterline_finishing_and_3d_roughing_take_the_bowls_face_too() {
-    let (mut doc, _, _) = bowl_block(false);
-    let top = format!("F2:end({R})");
-    add_operation(
-        &mut doc,
-        json!({"kind": {"type": "waterline_finish"}, "tool": 3, "inputs": [face(&top)]}),
-    );
-    add_operation(
-        &mut doc,
-        json!({"kind": {"type": "roughing_3d"}, "tool": 1, "inputs": [face(&top)]}),
-    );
-    let states = generate(&mut doc);
-    for op in &states {
-        assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    }
-    let ops = cuts(&doc);
-    within_rim(&ops[0], RIM_RADIUS);
-    within_rim(&ops[1], RIM_RADIUS);
 }

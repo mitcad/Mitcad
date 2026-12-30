@@ -26,8 +26,7 @@
 #   4. Visible edges a cross: a window dragged to the right takes the edges
 #      in sight, also the partly hidden one, but not the hidden one.
 #      Visible edges empty: a click does not take them, Shift+click does.
-#      Dimensions a cross: a window takes the dimensions (only Dimensions
-#      or only Constraints a cross: tools/ui-sketch-filter-annotations-test.sh).
+#      Dimensions a cross: a window takes the dimensions.
 #      Reset to Defaults.
 #   5. Project with Options… (Project's panel): Project's own rows; a
 #      click where an edge is hidden takes the face

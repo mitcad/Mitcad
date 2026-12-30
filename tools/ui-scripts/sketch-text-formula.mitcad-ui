@@ -31,6 +31,13 @@ type-in '^Panel Edit Text input height at ' 'TextH'
 type-in '^Panel Edit Text input x at ' 'PosX * 2'
 wait-log '^Preview Edit Text: ok'
 wait-idle
+# Another value changed after the Position: the next preview keeps the
+# Position (mitcad#3084, mitcad#3146).
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^1 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
 key Return
 wait-log '^Added Edit Text'
 wait-idle

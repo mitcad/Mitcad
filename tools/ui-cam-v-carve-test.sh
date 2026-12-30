@@ -16,9 +16,6 @@
 # Browser, generated, saved, closed and opened again, the sketch text
 # edited and generated again, and Edit as Sketch of the typed text.
 #
-# The panel and the Browser on a small screen, in both layouts:
-# tools/ui-cam-v-carve-small-screen-test.sh.
-#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-v-carve-test.sh
 set -uo pipefail
@@ -27,7 +24,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-v-carve.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-v-carve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-v-carve.mitcad-ui

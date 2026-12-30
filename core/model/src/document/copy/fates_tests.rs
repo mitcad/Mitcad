@@ -52,8 +52,12 @@ const COPIED: &[&str] = &[
     "join_tolerance",
     // The components' blocks, with the parameters and tables they read.
     "flow",
+    // The components' blocks: the design's own is its copy's, where that
+    // stands for the whole design.
+    "drivers",
     // Those of two copied bodies.
     "accepted_overlaps",
+    "feature_folders",
 ];
 
 /// What stays with the design it was made in.

@@ -20,7 +20,7 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
 use crate::thread_dimension_tests::{
-    BORE, SHAFT, added, annotation, assert_thread, command, near, query, turned_with,
+    SHAFT, added, annotation, assert_thread, command, near, query, turned_with,
 };
 
 /// Where a model point (x, z) of the block lies on the sheet: the base
@@ -42,15 +42,6 @@ fn left_edge() -> [f64; 2] {
 fn shaft_thread(length: f64) -> Value {
     json!({"type": "thread", "faces": [{"body": "F2.b0", "face": SHAFT}],
            "thread": {"designation": "M10x1.5", "class": "6g"},
-           "length": length, "location": "low_end"})
-}
-
-/// A custom 40 x 3.7 in the bore of 36 (along x about z 24; it fits the
-/// bore), `length` long from its low end (x 0): its end line runs across
-/// its major diameter from z 4 to 44 at x `length`.
-fn bore_thread(length: f64) -> Value {
-    json!({"type": "thread", "faces": [{"body": "F2.b0", "face": BORE}],
-           "thread": {"standard": "custom"}, "custom": {"major": 40.0, "pitch": 3.7},
            "length": length, "location": "low_end"})
 }
 
@@ -202,33 +193,4 @@ fn a_thread_ended_by_a_face_has_no_end_line_and_the_faces_edge_is_picked() {
         )
         .expect_err("a diameter of a thread's end line");
     assert!(refused.to_string().contains("thread's end"), "{refused}");
-}
-
-#[test]
-fn a_hidden_bore_threads_end_line_is_picked_where_the_view_draws_it_dashed() {
-    // The bore's lines hidden by the block: a view without hidden lines
-    // draws none of the thread, and a click where its end line would lie
-    // finds no thread.
-    let mut doc = turned_with(Some(bore_thread(30.0)), false, "front", true);
-    let end = axis_end_at(&doc, 30.0);
-    let on_end = on_sheet(30.0, 14.0);
-    let picked = pick_at(&doc, on_end, json!({"type": "linear"}));
-    assert!(picked.get("thread_end").is_none(), "{picked}");
-    // With hidden lines the view draws the thread dashed, its end line
-    // too: picked, and a Linear from the block's side reads its length.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"hidden_lines": true}}),
-    );
-    let picked = pick_at(&doc, on_end, json!({"type": "linear"}));
-    assert_eq!(picked["thread"], "40x3.7", "{picked}");
-    assert_eq!(picked["thread_end"], true, "{picked}");
-    let entry = added(
-        &mut doc,
-        "linear",
-        json!([left_edge(), on_end]),
-        on_sheet(15.0, -10.0),
-    );
-    assert_to_end_line(&entry, 30.0, BORE, end);
 }

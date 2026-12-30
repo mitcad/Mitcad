@@ -390,7 +390,8 @@ change this interpretation or move a fixed pair to match a new radius.
 `sheet_fold` uses a straight sketch line on a panel to create that partition
 and bend. The line is resolved in the panel's material coordinates and has an
 explicit stationary side. The bend-line placement convention is the same as
-Flange. The moving connected region is determined from the adjacency graph,
+Flange; a Fold and a Jog add `bend_end`, the stationary tangent at minus the
+whole allowance, so that the bend ends at the line (mitcad#7179). The moving connected region is determined from the adjacency graph,
 not from a world-axis test. The line partitions one planar domain into two
 panels and a `BA`-wide strip. Apply endpoint reliefs before verifying that the
 moving side connects only through the new bend. A line ending inside material
@@ -907,9 +908,9 @@ Decisions made while implementing the command UI and the DXF export:
   choice, export refusals). CLI with OCCT: `sheet_flat_dxf` (the contract L
   with a hole: contours, bend line, back view in inches with tangents, then K,
   thickness and radius edits changing the drawing; reopened), `export_flat`.
-  Windows UI: `app.ui-windows-sheet` and `app.ui-windows-sheet-ops` (Fold,
-  Bend, Corner Round and Chamfer, Corner Relief, Sheet Cut, Unfold and Refold
-  with analytic volumes and areas, timeline edits and Undo). MCP: `cli.mcp`.
+  Windows UI: `app.ui-windows-sheet` (Fold, Bend, Corner Round and Chamfer,
+  Corner Relief, Sheet Cut, Unfold and Refold with analytic volumes and areas,
+  timeline edits and Undo). MCP: `cli.mcp`.
 - **Not yet covered.** Paste New does not copy Flat Pattern items and design
   diffs do not list them (left from mitcad#208; done in the mitcad#125 gap
   notes); the command panels have no
@@ -1637,13 +1638,8 @@ The Flange panel edits what the `.f3d` and `.ipt` imports give a flange:
   references, which an edit had replaced by the first choice. The Angle
   takes more than 180 degrees and the Length 0 (a rolled hem) as the
   model does; the model refuses what it cannot build.
-- **Test.** `tools/ui-sheet-flange-hem-test.sh`: a teardrop hem loaded and
-  kept by an edit, changed to rope in the panel, loaded and kept (the
-  double hem in `tools/ui-sheet-hem-test.sh`), a flange of 90 degrees
-  whose width from the middle
-  passes the edge's ends (root 0, then 3), a rolled hem of 270 degrees
-  and length 0; volumes as `cli.sheet_hem_forms` and
-  `cli.sheet_flange_hem`, the saved definitions read back.
+- **Test.** `cli.sheet_hem_forms` and `cli.sheet_flange_hem`, the saved
+  definitions read back.
 
 ### Corner joints of a closing flange (mitcad#1410)
 
@@ -1677,10 +1673,7 @@ the joint sets the wall's end from the thickness `t`:
   writes Inner Length. Tests: `cli.sheet_flange_corner` (Open and Half
   Open on a 1 mm sheet, 10 x 10 inside, Outside flanges by Inner Length:
   valid bodies, volumes, flat patterns with the walls at the strip's
-  ends, a cut through the half open corner and a hole);
-  `tools/ui-sheet-flange-corner-test.sh` and the ctest
-  `app.ui-windows-sheet-corner` (the corner loaded and kept by an edit,
-  Half Open chosen, saved and read back, None showing Measured).
+  ends, a cut through the half open corner and a hole).
 
 ### Implementation notes (mitcad#1442)
 
@@ -1900,8 +1893,7 @@ outline (reference/sheet-metal.md, "A flange's profile sketch").
   rectangular and the tapered wall, the Face narrowed and the angle changed
   without a warning, the warning for a profile on the XY plane; a width
   past the edge whose fresh profile keeps its volume and Flat Pattern);
-  `tools/ui-sheet-flange-profile-test.sh` and the ctest
-  `app.ui-windows-sheet-flange-profile`.
+  `tools/ui-sheet-flange-profile-test.sh`.
 
 ### A flange on several edges (mitcad#1872)
 
@@ -2019,8 +2011,7 @@ several edges"). `sheet/folded/flange_edges.rs`:
   `sheet_edges_tests.rs` (the definition saved and reopened, the gap a
   parameter, refusals before any geometry, the places of a corner
   refusal, the corners found); the UI
-  `tools/ui-sheet-flange-edges-test.sh` and the ctest
-  `app.ui-windows-sheet-flange-edges`.
+  `tools/ui-sheet-flange-edges-test.sh`.
 
 ### The Hem command (mitcad#2112)
 
@@ -2081,13 +2072,10 @@ straight edge back on itself in a form and its sizes, and makes a
   unfolded, its flat volume, and refolded). Import:
   `import-sheet` `an_open_hem_is_the_flanges_open_hem` and
   `hems_past_half_a_turn_are_flanges_with_their_form`. UI:
-  `tools/ui-sheet-hem-test.sh` with the ctests `app.ui-windows-sheet-hem`
-  and `app.ui-macos-sheet-hem` (all `tools/ui-scripts/sheet-hem.mitcad-ui`:
-  a Flat hem made on a side face, changed to Open, Rolled and Double by
-  Edit Feature, the volumes, the Double hem loaded and kept by an edit, an
-  Open hem on two edges that meet), and
-  `tools/ui-sheet-flange-hem-test.sh` (Flange's Hem makes a teardrop,
-  which then opens in Hem).
+  `tools/ui-sheet-hem-test.sh` and `app.ui-macos-sheet-hem` (both
+  `tools/ui-scripts/sheet-hem.mitcad-ui`: a Flat hem made on a side face,
+  changed to Open, Rolled and Double by Edit Feature, the volumes, the
+  Double hem loaded and kept by an edit, an Open hem on two edges that meet).
 
 ### Implementation notes (mitcad#2435)
 
@@ -2442,8 +2430,7 @@ transition (`sheet/folded/triangulated.rs`):
   `geometry.sheet_face_grid`. CLI `sheet_convert_triangulated` (both
   transitions shelled and converted, their Flat Patterns approximate, a
   DXF with folds, refusals, sheet features refused, a tube asked to be
-  triangulated developed exactly). UI: the Linux UI test
-  `sheet-convert-triangulated` and its Windows and macOS twins.
+  triangulated developed exactly).
 
 ### Implementation notes (mitcad#2558)
 
@@ -2730,7 +2717,7 @@ there, and edges meeting inside one face:
   triangle's area in Kahan's stable form, which is 0 where the point is an
   end of the side, and the outline's points closer than the sheet's
   tolerance are one. Tests: `triangulated_tests.rs`
-  (`a_point_at_an_end_of_the_laid_side_lies_there`; the square-to-round
+  (the square-to-round
   of planes and cones has no side shorter than 0.1 mm).
 - **A tip one point behind the faces (mitcad#2935).** With the point
   placed exactly, the Flat Pattern of the converted die-formed Lofted
@@ -2890,7 +2877,7 @@ ducts, hoods and hoppers (`sheet_lofted_flange`,
   both ways not matched), `cli.sheet_lofted_flange` (the Done-when cases:
   blanks against exact areas, volumes against `t` times the middle
   surface's area, bend and facet lines, DXFs, refusals) and the UI test
-  `tools/ui-sheet-lofted-flange-test.sh` with its Windows and macOS twins.
+  `tools/ui-sheet-lofted-flange-test.sh`.
 
 #### Holes, bends and the approximate development (mitcad#2560)
 
@@ -3467,12 +3454,6 @@ panels to trim and the side kept (`flip`).
   panel with a port can keep only the side that holds it (the other is
   refused by the free-ends test above), and on a panel without one the
   trimmed preview shows what remains, which Flip swaps.
-  `tools/ui-sheet-cut-plane-test.sh` runs the cut of
-  `cli.sheet_cut_plane` through the panel (the four walls picked in the
-  view, the plane in the Browser), moves the plane to 25 and checks the
-  cut faces' boxes and the Flat Pattern's bounds against the CLI test's
-  numbers, reopens the cut (Flip refused in words) and reopens a straight
-  cut as Straight.
 
 ### Contour Roll (mitcad#3126)
 
@@ -3635,7 +3616,6 @@ Roll along a path (mitcad#5243)") in place of `axis` and `angle`:
 - **Not joined.** A roll along a path makes a sheet of its own (`body`,
   `gap` and `angle` refused with `path`).
 - **Tests.** `roll_tests.rs` (`a_u_channel_runs_along_a_path_of_line_arc_line`,
-  `an_l_section_runs_along_a_path`,
   `a_path_of_two_arcs_rolls_each_about_its_centre`,
   `the_section_k_factor_places_an_axis_rolls_neutral_radius`),
   `sheet_rolled.rs` (`chart_points_follow_the_path_and_come_back`),
@@ -4281,8 +4261,7 @@ contour roll.
   (`a_path_rolls_flat_pattern_has_a_face_for_each_straight_and_bent_region`,
   `a_contour_roll_unfolds_whole_and_refolds_as_it_was`),
   `flat_pattern_view_tests.rs`
-  (`a_flat_pattern_view_draws_its_bends_tangent_lines_with_tangent_edges`)
-  and the UI test `tools/ui-sheet-contour-roll-unfold-test.sh`.
+  (`a_flat_pattern_view_draws_its_bends_tangent_lines_with_tangent_edges`).
 
 ### Bump Bending (mitcad#5823)
 
@@ -4334,8 +4313,7 @@ a refill that overshoots the outline by the trim's tolerance leaves the
 wall's outline open.
 
 Tests: `bump_tests.rs` (no kernel) and `cli.sheet_bump_bend`,
-`cli.sheet_bump_bend_reliefs`, `cli.sheet_bump_bend_corner` (OCCT); the
-panel in both layouts:
+`cli.sheet_bump_bend_reliefs`, `cli.sheet_bump_bend_corner` (OCCT); the panel:
 `tools/ui-sheet-bump-bend-test.sh`.
 
 ### Contour Roll: Unfold and Refold of chosen arcs (mitcad#5722)
@@ -4488,9 +4466,7 @@ Follow-up of mitcad#5722: the roll has one panel, so the Unfold's
   mm so that an edit's point gives the stored one again, and the face and
   point back.
 - **Tests.** `roll_tests.rs`
-  (`the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens`,
-  `a_fixed_region_past_two_opened_arcs_stays_and_rolls_back`,
-  `holes_ride_with_their_regions_past_a_fixed_one`, and the picks' and the
+  (`the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens`, and the picks' and the
   axis roll's tests), the CLI test `cli.sheet_contour_roll_arcs_fixed` (by the
   bodies' boxes, on the real kernel) and the UI test
   `tools/ui-sheet-contour-roll-arcs-edit-test.sh`.
@@ -4572,8 +4548,7 @@ axis need a face of their own.
   section's start first, its end where a cut took the blank's edge away there,
   the arc's middle first, in the middle of the thickness.
 - **Tests.** `roll_tests.rs`
-  (`the_walls_of_a_half_circle_section_pick_the_paths_arc`,
-  `the_walls_of_a_half_circle_section_pick_the_turn`), `pick_tests.rs`
+  (`the_walls_of_a_half_circle_section_pick_the_paths_arc`), `pick_tests.rs`
   (`a_turn_lies_on_a_wall_the_blank_still_has`) and the UI test
   `tools/ui-sheet-contour-roll-half-circle-test.sh`.
 

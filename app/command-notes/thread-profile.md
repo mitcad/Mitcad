@@ -35,6 +35,5 @@ keeps what the panel does not show.
 - **Log lines:** "Thread: Profile Size = Custom"; "Preview Thread: not built:
   This thread keeps its own profile diameters, ..."; "Panel Thread action
   kept_note.0 at x,y".
-- **Tests:** `tools/ui-thread-profile-test.sh`,
-  app.ui-windows-thread-profile and app.ui-macos-thread-profile, with the
-  shared steps `tools/ui-scripts/thread-profile.mitcad-ui` in both layouts.
+- **Tests:** `tools/ui-thread-profile-test.sh` with the
+  steps `tools/ui-scripts/thread-profile.mitcad-ui` in both layouts.

@@ -1,0 +1,240 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the edges a guide is made of keep their own directions
+at their ends when they are approximated (mitcad#7413).
+
+The case: a loft along two rails, its foot a rounded rectangle in two halves
+that meet at the rails, each half one spline 133 mm long. Its foot rounded
+with 5: at both ends of one of the rounding's two halves the surface ran
+back over itself by 0.015 mm along the edge. Where it turned it had no normal,
+between the turns its normal pointed the other way, and its offset had no
+value at the turns: a shell's wall under it could not be triangulated.
+
+The cause: ChFi3d_PerformElSpine takes an edge that is not C2 and bends
+unevenly as a C2 approximation through 101 of its points
+(ChFi3d_ApproxByC2). The corners of such an edge take nearly as many poles as
+there are points (99 here), and the approximation is held at the points only:
+its ends, where nothing is asked of its direction, left the edge's by 0.2 rad
+although the edge is straight there and the points are met within 0.001 mm.
+Where the two halves meet, the two errors make a kink of 0.4 rad. Taking the
+joint's knot out (GeomConvert_CompCurveToBSplineCurve and the removals after
+it) makes a bend of it, of a radius of 1.6 mm, which the edges do not have. A
+section lies where the guide's normal plane meets the middle of its two
+contacts (BlendFunc_ConstRad), here 1.9 mm to the inner side of the guide, past
+the bend's centre: the sections run back there, at 0.3 times the guide's
+speed. With a radius of 2 the middle lies 0.8 mm inside, and they did not. On
+other such bodies the rounding was not valid, or neither it nor a chamfer was
+built.
+
+What changes, in ChFi3d_ApproxByC2: an approximation that strays beside an end
+is made again with the edge's own tangent there and its own direction at an
+end where it does not stray (AppDef_BSplineCompute, set up as
+GeomAPI_PointsToBSpline sets it up). It is taken only where it lies nearer to
+the edge beside the ends than the first one; every other approximation is kept.
+
+An approximation strays at an end where both of these hold:
+- Between the end and the next point the edge lies farther from it than Tol,
+  the tolerance it is made with (ChFi3d_OffBesideEnd, new: at a quarter, half
+  and three quarters of the way). It is held to Tol at the points; between
+  them nothing asked for it. 0.033 mm on the case's edge, for 0.001.
+- It leaves the end farther off the chord to the next point than the edge does.
+  A bad approximation leaves the way the points run; the edge does not.
+
+The second is there for edges that end in a hook. Where a tube's rim is
+rounded up to an earlier rounding a hair off tangent to it (7273), the guide
+goes on along an edge that a boolean cut, and that edge's last hundredth of a
+millimetre turns by up to 1.4 rad, at a radius of 0.0007 mm. It is the edge
+there that leaves its points' way: the approximation passes over the hook, and
+is right. The first form of this patch compared directions only, with a limit
+from the tolerance over the chord; at one angle of 7273's bodies the hook was
+past it, the guide was made to follow the hook, and the rounding got a face
+whose wire crosses itself. The hooks seen lie up to 0.0011 mm from the
+approximation, so the first condition alone does not tell them either.
+
+Failures: where no fit within the tolerance has fewer poles than there are
+points, the approximation goes over to a curve through all the points, which
+it cannot make with tangents that are given, and throws StdFail_NotDone. That
+one class is caught at that call, and the curve through all the points is made
+with those tangents (GeomAPI_Interpolate, along the chords). An edge with no
+tangent at an end, or with two of the points in one place, keeps its
+approximation: there is no direction, or no chord, to hold it to.
+
+The patch's test and what the OCCT lab showed:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7413.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index d66fa687..96acd3bf 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -63,6 +63,10 @@
+ #include <Geom2d_Parabola.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <GeomAbs_Shape.hxx>
++#include <AppDef_BSplineCompute.hxx>
++#include <AppDef_MultiLine.hxx>
++#include <AppDef_MultiPointConstraint.hxx>
++#include <AppParCurves_MultiBSpCurve.hxx>
+ #include <GeomAPI_Interpolate.hxx>
+ #include <GeomAPI_PointsToBSpline.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+@@ -102,6 +106,7 @@
+ #include <gp_Trsf.hxx>
+ #include <gp_XYZ.hxx>
+ #include <TopAbs.hxx>
++#include <StdFail_NotDone.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS_Edge.hxx>
+@@ -11865,6 +11870,34 @@ bool ChFi3d_IsPseudoSeam(const TopoDS_Edge& E, const TopoDS_Face& F)
+   return NeighborSeamFound;
+ }
+ 
++// How far the edge C lies off its approximation BS beside one end, between
++// the end and the point theStep from it: at a quarter, half and three quarters
++// of the way (mitcad#7413). Looked for on the half of BS at that end, as a
++// closed edge's other end lies beside it.
++static double ChFi3d_OffBesideEnd(const occ::handle<Geom_Curve>&        C,
++                                  const occ::handle<Geom_BSplineCurve>& BS,
++                                  const double                          theStep,
++                                  const bool                            atLast)
++{
++  const double aMiddle = 0.5 * (BS->FirstParameter() + BS->LastParameter());
++  const double u1      = atLast ? aMiddle : BS->FirstParameter();
++  const double u2      = atLast ? BS->LastParameter() : aMiddle;
++  double       anOff   = 0.;
++  for (int k = 1; k <= 3; k++)
++  {
++    const double aWay = 0.25 * k * theStep;
++    const gp_Pnt aP   = C->Value(atLast ? C->LastParameter() - aWay : C->FirstParameter() + aWay);
++    double       aDistance = std::min(aP.Distance(BS->Value(u1)), aP.Distance(BS->Value(u2)));
++    GeomAPI_ProjectPointOnCurve aProj(aP, BS, u1, u2);
++    if (aProj.NbPoints() > 0)
++    {
++      aDistance = std::min(aDistance, aProj.LowerDistance());
++    }
++    anOff = std::max(anOff, aDistance);
++  }
++  return anOff;
++}
++
+ //=================================================================================================
+ 
+ occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>& C, const double Tol)
+@@ -11882,7 +11915,113 @@ occ::handle<Geom_BSplineCurve> ChFi3d_ApproxByC2(const occ::handle<Geom_Curve>&
+ 
+   GeomAPI_PointsToBSpline        Approx(Points, Approx_ChordLength, 3, 8, GeomAbs_C2, Tol);
+   occ::handle<Geom_BSplineCurve> BS = Approx.Curve();
+-  return BS;
++  // The approximation is held at its points only, and may leave the edge's
++  // ends in another direction than the edge: 0.2 rad off on an edge of
++  // 133 mm that is straight there (mitcad#7413). Where two such edges meet in
++  // a closed guide, the kink is smoothed into a bend the edges do not have,
++  // and sections whose contacts lie past the bend's centre run back.
++  // Such an approximation is farther than its tolerance from the edge between
++  // the points beside that end, and leaves the end farther off the way to the
++  // next point than the edge does: it is made again with the edge's own
++  // tangent there. (Not by the directions alone: an edge cut by a boolean
++  // ended in a hook of 1.1 rad within its last hundredth of a millimetre. It
++  // is the edge there that leaves its points' way, and an approximation that
++  // passes over the hook is right, mitcad#7273.)
++  gp_Pnt aP;
++  gp_Vec aT0, aT1, anEdgeT0, anEdgeT1;
++  BS->D1(BS->FirstParameter(), aP, aT0);
++  BS->D1(BS->LastParameter(), aP, aT1);
++  C->D1(First, aP, anEdgeT0);
++  C->D1(Last, aP, anEdgeT1);
++  const gp_Vec aChord0(Points(1), Points(2)), aChord1(Points(NbPoints - 1), Points(NbPoints));
++  const double anOff0  = ChFi3d_OffBesideEnd(C, BS, delta, false);
++  const double anOff1  = ChFi3d_OffBesideEnd(C, BS, delta, true);
++  const auto   isNearer = [](const gp_Vec& theT, const gp_Vec& theOther, const gp_Vec& theChord) {
++    return theT.Magnitude() > gp::Resolution() && theOther.Magnitude() > gp::Resolution()
++           && theChord.Magnitude() > gp::Resolution() && theT.Angle(theChord) < theOther.Angle(theChord);
++  };
++  const bool isHeld0 = anOff0 > Tol && isNearer(anEdgeT0, aT0, aChord0);
++  const bool isHeld1 = anOff1 > Tol && isNearer(anEdgeT1, aT1, aChord1);
++  if (!isHeld0 && !isHeld1)
++  {
++    return BS;
++  }
++  if (isHeld0)
++  {
++    aT0 = anEdgeT0;
++  }
++  if (isHeld1)
++  {
++    aT1 = anEdgeT1;
++  }
++  if (aT0.Magnitude() <= gp::Resolution() || aT1.Magnitude() <= gp::Resolution())
++  {
++    return BS;
++  }
++  for (int i = 2; i <= NbPoints; i++)
++  {
++    if (Points(i).Distance(Points(i - 1)) <= Precision::Confusion())
++    {
++      return BS; // (nothing to interpolate along)
++    }
++  }
++  aT0.Normalize();
++  aT1.Normalize();
++  AppDef_MultiLine aLine(NbPoints);
++  for (int i = 1; i <= NbPoints; i++)
++  {
++    NCollection_Array1<gp_Pnt> aPoint(1, 1);
++    aPoint(1) = Points(i);
++    if (i == 1 || i == NbPoints)
++    {
++      NCollection_Array1<gp_Vec> aTangent(1, 1);
++      aTangent(1) = i == 1 ? aT0 : aT1;
++      aLine.SetValue(i, AppDef_MultiPointConstraint(aPoint, aTangent));
++    }
++    else
++    {
++      aLine.SetValue(i, AppDef_MultiPointConstraint(aPoint));
++    }
++  }
++  occ::handle<Geom_BSplineCurve> aHeld;
++  try
++  {
++    // (As GeomAPI_PointsToBSpline sets it up.)
++    AppDef_BSplineCompute aComputer(3, 8, Tol, 0., 2, true, Approx_ChordLength, Tol <= 1.e-3);
++    aComputer.SetContinuity(2);
++    aComputer.Perform(aLine);
++    const AppParCurves_MultiBSpCurve& aFit = aComputer.Value();
++    NCollection_Array1<gp_Pnt>        aPoles(1, aFit.NbPoles());
++    aFit.Curve(1, aPoles);
++    aHeld = new Geom_BSplineCurve(aPoles, aFit.Knots(), aFit.Multiplicities(), aFit.Degree());
++  }
++  catch (StdFail_NotDone const&)
++  {
++    // (No fit within the tolerance with fewer poles than points. The
++    // approximation turns to a curve through all the points then, which it
++    // cannot make with tangents that are given.)
++  }
++  if (aHeld.IsNull())
++  {
++    occ::handle<NCollection_HArray1<gp_Pnt>> aPoints = new NCollection_HArray1<gp_Pnt>(1, NbPoints);
++    for (int i = 1; i <= NbPoints; i++)
++    {
++      aPoints->SetValue(i, Points(i));
++    }
++    // (Along the chords, so tangents of length 1.)
++    GeomAPI_Interpolate anInterpolation(aPoints, false, Precision::Confusion());
++    anInterpolation.Load(aT0, aT1, false);
++    anInterpolation.Perform();
++    if (!anInterpolation.IsDone())
++    {
++      return BS;
++    }
++    aHeld = anInterpolation.Curve();
++  }
++  // (Taken only where it lies nearer to the edge.)
++  const double aHeldOff =
++    std::max(ChFi3d_OffBesideEnd(C, aHeld, delta, false), ChFi3d_OffBesideEnd(C, aHeld, delta, true));
++  return aHeldOff < std::max(anOff0, anOff1) ? aHeld : BS;
+ }
+ 
+ //=================================================================================================

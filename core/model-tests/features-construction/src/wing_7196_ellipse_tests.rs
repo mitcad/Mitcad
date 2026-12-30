@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The elliptical chord distribution of a wing's panels and the alignment of
 //! its wingtip (mitcad#7196) with the mock kernel: what is kept in the file,
-//! the ratios as parameters, a split that divides the ellipse, the numbers
-//! and lines of `wing_info`, and refusals in words. The chords are worked
-//! out by hand from docs/wings.md "Chord distribution": 900 mm to 500 mm
-//! along an ellipse is `√(0.64 · 900² + 0.36 · 500²)` = 780 mm at 60 %.
+//! the ratios as parameters, also through a split, the numbers and lines of
+//! `wing_info`, and refusals in words. The chords are worked out by hand from docs/wings.md
+//! "Chord distribution". (A split divides the ellipse:
+//! `core/wing/tests/wing/split.rs` and the sections' unit tests.)
 
 use serde_json::{Value, json};
 
@@ -172,51 +172,6 @@ fn the_ratios_and_the_alignment_are_parameters() {
     opened.recompute();
     assert_eq!(opened.to_json(), after);
     assert_eq!(info(&opened), info(&doc));
-}
-
-/// The inner part ends on the ellipse where the outer one starts, so that
-/// the area stays; a second split divides a part.
-#[test]
-fn a_split_divides_the_ellipse() {
-    let mut doc = design(wing(elliptical(), json!({})));
-    let before = doc.to_json();
-    let area = info(&doc)["planform_area"].as_f64().unwrap();
-    let split = |doc: &mut Document<MockKernel>, section: &str, at_ratio: &str| {
-        let done = command(
-            doc,
-            json!({"cmd": "edit_wing_sections", "uid": "F1", "op": "split",
-                   "section": section, "at_ratio": at_ratio}),
-        );
-        done["section"].as_str().unwrap().to_owned()
-    };
-    let arcs = |doc: &Document<MockKernel>| -> Vec<Option<[f64; 2]>> {
-        ok(doc)["sections"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|section| {
-                let law = section.get("chord_distribution")?;
-                Some(["start_ratio", "end_ratio"].map(|field| known(doc, &law[field]).1))
-            })
-            .collect()
-    };
-    assert_eq!(split(&mut doc, "p1", "60 %"), "p3");
-    assert_eq!(arcs(&doc), [Some([0.0, 0.6]), Some([0.6, 1.0]), None]);
-    near(&info(&doc)["stations"][1]["chord"], 780.0);
-    let after = info(&doc)["planform_area"].as_f64().unwrap();
-    assert!((after - area).abs() < 1e-9 * area, "{after}, not {area}");
-
-    assert_eq!(split(&mut doc, "p1", "50 %"), "p4");
-    assert_eq!(
-        arcs(&doc),
-        [Some([0.0, 0.6]), Some([0.6, 0.8]), Some([0.8, 1.0]), None]
-    );
-    let after = info(&doc)["planform_area"].as_f64().unwrap();
-    assert!((after - area).abs() < 1e-9 * area, "{after}, not {area}");
-    for _ in 0..2 {
-        command(&mut doc, json!({"cmd": "undo"}));
-    }
-    assert_eq!(doc.to_json(), before);
 }
 
 /// Formulas for the ratios give one for the new place, and what uses the

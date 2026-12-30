@@ -304,6 +304,16 @@ struct Manipulator {
   // values' handles, mitcad#7196); on origin while direction is seen end-on.
   // 0: on origin.
   double standOff = 0.0;
+  // Toggle without `pointing` and `text`: a pick target (mitcad#7752: the
+  // points of a section that go on its line), one of several points of a
+  // choice, named so here. A small dot without a handle's look: white, the
+  // one chosen (`on`) larger in the selection's blue in a white ring, the
+  // one under the pointer in the hover's color. The name is its tooltip; a
+  // press held still where several are within reach lists them by it in
+  // the shared pick list (view/PickList), nearest first. Of those drawn at
+  // one place a click takes the nearest to the viewer, which is drawn on
+  // top. Empty: none.
+  QString target;
   // Arrow and Ring: the value in a box at the handle (mitcad#656): an
   // arrow is drawn as a dimension line from its origin (the reference it
   // measures from) with the box at its middle, a ring with the box beside
@@ -761,11 +771,23 @@ struct InputDef {
   // (mitcad#2565: Align Point Cloud's Point Pairs, whose clicks on a cloud
   // are no picks).
   bool activeWhenShown = false;
+  // Selection of many picks that change only how often the feature repeats
+  // what it does (mitcad#7526: Hole's Sketch Points): the picks after the
+  // first are previewed together once they pause, not one by one, and a
+  // click while a preview computes stops it, so that the click is taken at
+  // once. OK computes the picks there are, as ever.
+  bool previewOnPause = false;
   // Selection that needs no pick (min 0) but takes the picks while it is
   // empty, as an input that needs one does, when no input before it needs
   // picks: an optional input the command usually starts with (mitcad#4619:
   // Draft's Plane, which Fixed Edges and a Pull Direction make optional).
   bool picksWhileEmpty = false;
+  // Selection of one item: while its pick is gone from the model (its body
+  // or the face, edge or vertex of it, a linked design read again), it
+  // needs a pick as an empty one does: an edit opens with it taking the
+  // clicks, and the picks go on to it (mitcad#7366: a joint's broken origin
+  // B, whose hole origin A refused as it is on B's component).
+  bool repicksWhenGone = false;
   // Selection: takes the next picks when the command starts with the
   // first shown selection input full of what was selected before the
   // command, every input that needs picks has them, and this one is shown
@@ -1080,7 +1102,8 @@ struct InputDef {
   // Any input with toggles: what a click on toggle `element` does, in
   // place of a text's numbers or a selection's item (the Setup panel's
   // points on the stock set its Work Zero; EditedRows::inView's marks
-  // choose the row shown, mitcad#7196).
+  // choose the row shown, mitcad#7196; Profile's points on the section
+  // choose its Align, mitcad#7752).
   std::function<void(int element, CommandState&)> onToggle;
 
   // Choice: (value, label) pairs.
@@ -1137,7 +1160,7 @@ struct InputDef {
   // Selection of faces: a face that refusedHint has words for hides the
   // faces behind it, so that a click on it tells the words instead of
   // picking a face out of sight through it, and the hover marks none there
-  // (mitcad#7314: Mount Component's Profile Side on a profile's end).
+  // (mitcad#7314: a round face in front of one for Mount Component).
   bool refusedFaceHides = false;
   // Choice: a picture for each option (by its value) beside its label;
   // a null image for none (BUILD's connectors: the library's previews).
@@ -1147,21 +1170,19 @@ struct InputDef {
   // drop-down (BUILD's X / Y / Z direction, mitcad#394). A frontend that
   // has no such row shows the drop-down.
   QHash<QString, QString> choiceIcons;
-  // Choice with choiceIcons: tiles with the option's name under its icon
-  // (mitcad#7161: Piping's Joint and Shape), all of one size. The chosen
-  // one has the accent's outline; Tab goes to it and the arrow keys choose
-  // among those that can be chosen.
-  bool choiceNames = false;
-  // Choice with choiceNames: why an option cannot be chosen now, in words;
-  // empty: it can. Its tile is dimmed and says so in its tooltip
-  // (mitcad#7161: a joint the material has no components of).
+  // Choice with choiceIcons: why an option cannot be chosen now, in words;
+  // empty: it can. In the drop-down list that stands in for the icon buttons
+  // (choiceListNames) it is disabled and says so in its tooltip.
   std::function<QString(const CommandState&, const QString&)> choiceRefused;
-  // Choice with choiceIcons: a drop-down of the same options instead of the
-  // icon buttons while Preferences › Display › Use drop-down lists for
-  // Extrude options is on (choiceDropDownsPreferred, mitcad#5705, GitHub
-  // mitcad/Mitcad#1787), chosen as the panel is made; that drop-down takes
-  // the keyboard by Tab and is named by the row's label. Off: the icons.
-  bool dropDownPreference = false;
+  // Choice with choiceIcons: the options' names, by value, as the drop-down
+  // list shows them that stands in for the icon buttons while Preferences ›
+  // Design › Use drop-down lists for command options is on
+  // (ChoiceDropDowns.hpp, choiceListEntries; mitcad#7660), for options whose
+  // label is a sentence that explains the icon (Build's "Spacing: repeated
+  // at a center distance, …": Spacing); that label is then the entry's
+  // tooltip. An option without one goes by its label. English source texts
+  // of the context Choice, as the labels are.
+  QHash<QString, QString> choiceListNames;
   // Choice: whether an option is offered in a state (unset: every one; a
   // Wall started on another body's face has no Lapped plates, mitcad#524):
   // its icon button hidden, or in a drop-down of fixed options the option
@@ -1238,6 +1259,10 @@ struct InputDef {
   // kept beside its inputs; hidden texts of a row go with it as its inputs
   // do).
   std::function<void(CommandState&, int row)> onRowAdded;
+  // List: called once the user removed a row (the number it had, from 0), with
+  // the whole state: another list whose rows name this one's by their numbers
+  // (mitcad#7998: a filter its driver group) follows here.
+  std::function<void(CommandState&, int row)> onRowRemoved;
   // Choice shown as rows of columns: keys that do an action of the note row
   // `rowKeysNote` while the list has the keyboard (mitcad#7196: Insert adds
   // a section, Delete removes the chosen one): the key with its modifiers
@@ -1378,6 +1403,9 @@ struct InputDef {
   // tooltips once shows `tooltip`.
   std::function<QString(const CommandState&)> tooltipFor;
 
+  // The tab of the command's panel the input is on (CommandDef::tabs, by
+  // PanelTab::id); empty: above the tabs, always shown.
+  QString tab;
   // The heading of a section above the row, shown and hidden with it: the
   // first input of a group of inputs (a thread's Extra clearance). In
   // sentence case; the Qt panel draws it as a flat folding heading
@@ -1488,6 +1516,9 @@ struct InputDef {
   // (mitcad#656: Check Belt's belt length, nearest belt and travel, one
   // per line); none when empty.
   std::function<QString(const CommandState&, const CommandContext&)> rowNote;
+  // That note's tooltip (mitcad#7662: the names behind Material's counts),
+  // asked right after each `rowNote` that gave a text; none when empty.
+  std::function<QString(const CommandState&, const CommandContext&)> rowNoteTip;
   // Selection: what the panel says while the input still needs items, in
   // place of "Select <label>." when it gives a text (mitcad#2194:
   // Profiles emptied by a whole sketch whose closed curves cross, which
@@ -1506,7 +1537,7 @@ struct InputDef {
   QString placeholder;
   // Text: the same read from the model, in an application panel too, as
   // autoFromModel's are (mitcad#6728: the name a support or a load gets while
-  // Name is empty).
+  // Name is empty); in a list for each row, with the row's state (mitcad#7998).
   std::function<QString(const CommandState&, const CommandContext&)> placeholderText;
   // Value: `autoText` is the model's worked-out value also in an application
   // panel (CommandDef::accept), read after each preview while the model is
@@ -1813,12 +1844,20 @@ struct InputDef {
     alsoTakes = kinds;
     return *this;
   }
+  InputDef& withPreviewOnPause() {
+    previewOnPause = true;
+    return *this;
+  }
   InputDef& withActiveWhenShown() {
     activeWhenShown = true;
     return *this;
   }
   InputDef& withPicksWhileEmpty() {
     picksWhileEmpty = true;
+    return *this;
+  }
+  InputDef& withRepickWhenGone() {
+    repicksWhenGone = true;
     return *this;
   }
   InputDef& withDeleteApplies(std::function<bool(const CommandState&)> when) {
@@ -1992,18 +2031,12 @@ struct InputDef {
     choiceIcons = icons;
     return *this;
   }
-  // Tiles with their names, and why one cannot be chosen (mitcad#7161).
-  InputDef& withChoiceNames(std::function<QString(const CommandState&, const QString&)> refused = {}) {
-    choiceNames = true;
-    choiceRefused = std::move(refused);
-    return *this;
-  }
   InputDef& withSteps(std::function<std::pair<double, double>(const CommandState&)> steps) {
     stepsFor = std::move(steps);
     return *this;
   }
-  InputDef& withDropDownPreference() {
-    dropDownPreference = true;
+  InputDef& withChoiceListNames(const QHash<QString, QString>& names) {
+    choiceListNames = names;
     return *this;
   }
   InputDef& withChoiceOffered(std::function<bool(const CommandState&, const QString&)> offered) {
@@ -2059,6 +2092,10 @@ struct InputDef {
     onRowAdded = std::move(call);
     return *this;
   }
+  InputDef& withOnRowRemoved(std::function<void(CommandState&, int row)> call) {
+    onRowRemoved = std::move(call);
+    return *this;
+  }
   InputDef& withRowKeys(const QString& note, const QVector<QPair<int, int>>& keys) {
     rowKeysNote = note;
     rowKeys = keys;
@@ -2095,6 +2132,10 @@ struct InputDef {
   }
   InputDef& withRowNote(std::function<QString(const CommandState&, const CommandContext&)> note) {
     rowNote = std::move(note);
+    return *this;
+  }
+  InputDef& withRowNoteTip(std::function<QString(const CommandState&, const CommandContext&)> tip) {
+    rowNoteTip = std::move(tip);
     return *this;
   }
   InputDef& withMissingText(std::function<QString(const CommandState&, const CommandContext&)> text) {
@@ -2256,7 +2297,7 @@ struct InputDef {
     return *this;
   }
   // Its picks get no faint copy through the bodies (mitcad#4533: Mount
-  // Component's Profile Side, a face the component lies on, whose copy
+  // Component's Place On, a face the component lies on, whose copy
   // covered the component and its preview): only their highlight where
   // nothing is in front of them (HighlightDisplay::noThroughCopy).
   bool noThroughCopy = false;
@@ -2314,10 +2355,54 @@ struct InputDef {
     doubleClickPicks = std::move(picks);
     return *this;
   }
+  // Selection: an input whose picks are whole things, which the view has no
+  // item of its own for (mitcad#7845: Delete's Build operations, a component
+  // with its bodies). `at` gives what a click on an item of the view, the
+  // Browser or the timeline may take there, the one it does take first: the
+  // hover shows that one whole in place of the view's own highlight, the
+  // hold-button list has them all, and where it gives none the click takes
+  // nothing and `none` says why, in the panel too. `drawn` gives the items
+  // of the design that a thing is drawn as, `name` what it is called.
+  struct WholeThings {
+    std::function<Selection(const SelectionItem&, const CommandState&, const CommandContext&)> at;
+    std::function<Selection(const SelectionItem&, const CommandContext&)> drawn;
+    std::function<QString(const SelectionItem&, const CommandContext&)> name;
+    std::function<QString(const SelectionItem&, const CommandContext&)> none;
+  };
+  std::optional<WholeThings> wholeThings;
+  InputDef& withWholeThings(WholeThings things) {
+    convertNow = [at = things.at](const SelectionItem& item, const CommandState& state, const CommandContext& context) {
+      const Selection there = at(item, state, context);
+      return there.isEmpty() ? SelectionItem() : there.first();
+    };
+    wholeThings = std::move(things);
+    return *this;
+  }
+  // Selection: takes the picks while the choice `takenWhile.first` is
+  // `takenWhile.second` (mitcad#7845: Delete's Components, Bodies and Build
+  // Operations): choosing that option makes this input the active one, and
+  // a click on this input's field chooses the option.
+  std::pair<QString, QString> takenWhile;
+  InputDef& withTakenWhile(const QString& choice, const QString& option) {
+    takenWhile = {choice, option};
+    return *this;
+  }
+  // Selection: the panel opens with the lists of its picks open
+  // (PanelPicksState), as a panel whose picks are what it is about does.
+  bool picksListed = false;
+  InputDef& withPicksListed() {
+    picksListed = true;
+    return *this;
+  }
 
   // A choice's options in a state.
   QVector<QPair<QString, QString>> choicesIn(const CommandState& state) const {
     return choicesFor ? choicesFor(state) : choices;
+  }
+  // A choice shown as icon buttons, or as a drop-down list of their names by
+  // the preference (ChoiceDropDowns.hpp).
+  bool iconChoice() const {
+    return type == Type::Choice && !choiceIcons.isEmpty() && choiceColumns.isEmpty() && !(choiceTile && onButton);
   }
   // The label shown in a state (labelFor).
   QString labelIn(const CommandState& state) const { return labelFor ? labelFor(state) : label; }
@@ -2610,7 +2695,9 @@ struct Inspection {
   QString error;      // the model could not answer
   // Warning notices of the answer ({level, message, places}), shown in the
   // panel's message while there is no error; the pointer over it paints
-  // their places (mitcad#3655: a connector's screw heads that touch).
+  // their places (mitcad#3655: a connector's screw heads that touch). With
+  // an error the message is the error alone, its places those of the
+  // notices (mitcad#6892: mount holes off the face).
   QJsonArray notices;
   // The error only says which input the command waits for next (mitcad#2819:
   // Build's next placement before its click): the panel shows it as a
@@ -2660,6 +2747,11 @@ struct Inspection {
   // Items highlighted besides the inputs' (orange; a component's bodies for
   // a Component item): BUILD's auto-length target (mitcad#375).
   Selection highlights;
+  // Items that OK takes away, drawn in the red of a cut's preview in place
+  // of `shape` (mitcad#7845: Delete's picks and what goes with them); found
+  // in the window's design once the answer is there, so that an inspection
+  // read off the UI thread needs no shapes.
+  Selection takesAway;
   // Given to the definition's previewMarkers for labelled points over the
   // view (BUILD: the junctions, the new part's length at its free end).
   QJsonObject report;
@@ -2854,7 +2946,27 @@ struct DragMotion {
   QStringList occurrences;
 };
 
+// What started a command: its key, or anything else (a button, a menu, the
+// command search, the application itself).
+enum class CommandOrigin { Other, Key };
+
+// A tab of a command's panel (CommandDef::tabs).
+struct PanelTab {
+  QString id;    // stable, not translated ("passes")
+  QString label; // "Passes"
+  QString icon;  // file name in app/icons without .svg
+};
+
 struct CommandDef {
+  // The panel's tabs, down its side (PanelTabRail): the inputs of one tab
+  // (InputDef::tab) shown at a time, those without a tab above them. Empty:
+  // every input in one list. `tabsRemember`: a stable key under which the
+  // tab last chosen is kept (the settings, panelTabs/<key>); an edit opens
+  // on it, a new feature on the first tab. `tabStrip`: the few values shown
+  // under every tab ("10 mm flat", "Load 4 mm").
+  QVector<PanelTab> tabs;
+  QString tabsRemember;
+  std::function<QStringList(const CommandState&, const CommandContext&)> tabStrip;
   enum class Kind {
     Feature, // a panel with inputs that adds or edits a feature
     Action,  // runs at once (Create Sketch, Undo)
@@ -2940,6 +3052,11 @@ struct CommandDef {
   // and the sketch stays open when finishing is cancelled. Not in a 3D
   // sketch.
   bool finishesSketch = false;
+  // A Model action that opens a new sketch and starts this sketch tool in
+  // it (mitcad#7918: the 3D Curves menus' Line starts "sketch.line"). It has
+  // the tool's name and icon; the command search lists it after the tool
+  // itself (search::Candidate::startsSketchTool).
+  QString startsSketchTool;
 
   // Feature commands.
   QString featureType; // the type of definition it adds and edits
@@ -2991,6 +3108,11 @@ struct CommandDef {
   // object when it is taken back or failed, e.g. to draw what the command
   // removes (Clean Up Stale Projections, mitcad#252).
   std::function<void(const QJsonObject&)> sketchPreviewShown;
+  // Sketch commands: the preview's answer as the panel's message reads its
+  // warnings and notes, without what the command shows at an input of its
+  // own (Edit Options' threads that stay cosmetic, mitcad#7715); unset: the
+  // answer itself.
+  std::function<QJsonObject(const QJsonObject&)> messageAnswer;
   // Sketch commands: a handle sketch mode draws in the sketch and drags
   // (mitcad#1563: Move/Copy's arrow pair), while it is shown; none hides
   // it.
@@ -3031,6 +3153,11 @@ struct CommandDef {
   // takes it (with `as_command`): it is previewed as a feature is, the
   // design as it is and no undo step made, and OK runs it once.
   bool previewedCommand = false;
+  // With previewModelWarnings: what a command's answer says as a warning, in
+  // the words shown, instead of its `warnings` (mitcad#7286: Weld's Whole
+  // Frame, the joints left out with their reasons). Called for each answer
+  // of the preview, before the rows' notes are read again.
+  std::function<QStringList(const QJsonObject& answer)> modelAnswerWarnings;
   // Inspections (U4: Measure, Interference, Section Analysis): the panel
   // shows the answer while the inputs change, OK closes it.
   std::function<Inspection(const CommandState&, const CommandContext&)> inspect;
@@ -3665,7 +3792,7 @@ struct CommandDef {
   // a PreferenceLink's id, framework/PreferenceLinks.hpp), between Edit
   // Parameters and Help. Empty: derived from the inputs (settingsLinkOf:
   // `autoOperation`, an input's `preferenceLink`, a `defaultDistance`
-  // length), so that most commands need none.
+  // length, a choice shown as icon buttons), so that most commands need none.
   QString settingsLink;
   // Its selection rows go beside their labels where they fit there whole
   // (mitcad#6089: Extrude's card): their small buttons (▸, ✕) stand 4 px
@@ -3695,6 +3822,14 @@ struct CommandDef {
   // Also while a command's panel is open (U5: the view's commands, which
   // change no model: Fit, standard views, styles, ...).
   bool duringCommands = false;
+  // Its key pressed where its toolbar button is out of sight shows its place
+  // first (mitcad#7828: Fixed from the Design workspace shows its study's tab
+  // in Simulate). Asked before anything changes, so that what the command is
+  // for (the study) is settled as the user sees it; the step it returns runs
+  // right before the command starts, which it does not when that is false. No
+  // step: nothing to show. Set by a command that knows its place itself, and
+  // never asked for a click, a menu or the command search (CommandOrigin).
+  std::function<std::function<bool()>()> placeForKey;
   // An action that reads nothing of the document runs also while a job
   // computes it, instead of waiting until the model is idle (mitcad#4673:
   // Send Feedback during a preview that did not end; what it would read of
@@ -3789,14 +3924,25 @@ struct CommandDef {
   bool completedBy(const Selection& selection, bool creation = false) const;
 };
 
-// Preferences › Display › Use drop-down lists for Extrude options
-// (mitcad#5705, GitHub mitcad/Mitcad#1787): the choices marked
-// InputDef::dropDownPreference shown as drop-downs instead of icon buttons;
-// off by default. Saved in the settings as kChoiceDropDownsSetting; a panel
-// made after a change follows it.
-inline constexpr const char* kChoiceDropDownsSetting = "panels/extrudeDropDowns";
-bool choiceDropDownsPreferred();
-// Saves it; whether it changed.
-bool saveChoiceDropDownsPreferred(bool on);
+// An option of an icon choice (InputDef::iconChoice) in the drop-down list
+// that stands in for its icon buttons (ChoiceDropDowns.hpp, mitcad#7660):
+// the name the list shows (InputDef::choiceListNames, else its label) and
+// its label, both English source texts of the context Choice, and why it
+// cannot be chosen now (InputDef::choiceRefused; empty: it can).
+struct ChoiceListEntry {
+  QString value;
+  QString name;
+  QString label;
+  QString refused;
+};
+// The list's entries in a state, in the icon buttons' order: those the state
+// offers (choicesFor, choiceOffered), the chosen one kept where only
+// choiceOffered leaves it out.
+QVector<ChoiceListEntry> choiceListEntries(const InputDef& input, const CommandState& state);
+// The entry the list shows: the chosen one; the first where the options
+// follow other inputs (choicesFor) and leave the chosen one out, as the icon
+// row presses its first; -1, nothing shown, for a choice with none chosen
+// (Edit Frame's Corners while they differ).
+int choiceListIndex(const InputDef& input, const QVector<ChoiceListEntry>& entries, const CommandState& state);
 
 } // namespace mitcad

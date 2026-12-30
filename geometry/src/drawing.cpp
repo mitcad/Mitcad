@@ -5038,13 +5038,14 @@ constexpr int kChordPoints = 4;
 // A flagged chord is told by its own edge's normal however far from the edge
 // its points lie (mitcad#7031). To turn over a triangle that faces another
 // way than its corners' normals, the algorithm pushes a corner across the
-// view, one on an edge too (HLRBRep_PolyAlgo::CheckFrBackTriangles); beside
-// a tip, whose slivers give the corners normals the wrong way round, it
-// pushed an edge's points 0.17 mm off it, and the chords there, taken for
-// ones of no edge, kept the flag the same slivers had given them: a line of
-// 0.8 mm in a hollowed Y tube's view. A chord without the flag gets it only
-// where its points lie on the edge: pushed off it, it is no line along the
-// outline.
+// view, one on an edge too (HLRBRep_PolyAlgo::CheckFrBackTriangles). Beside
+// a tip, whose slivers face any way, it pushed an edge's points 0.17 mm off
+// it, and the chords there, taken for ones of no edge, kept the flag the
+// same slivers had given them: a line of 0.8 mm in a hollowed Y tube's view.
+// Since port patch 7426 (mitcad#7426) such slivers push nothing, and an
+// edge's point stays pushed only where that turned its triangles over. A
+// chord without the flag gets it only where its points lie on the edge:
+// pushed off it, it is no line along the outline.
 struct OutlineFlags {
   int cleared = 0;
   int set = 0;
@@ -5631,11 +5632,15 @@ std::vector<Axis> hole_walls(const Shape& shape) {
 // `outward`.
 bool closed_beyond(const std::vector<TopoDS_Shape>& solids, const gp_Pnt& end, const gp_Dir& outward, double reach) {
   constexpr int kSteps = 16;
+  std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> classifiers;
+  for (const TopoDS_Shape& solid : solids) {
+    classifiers.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid));
+  }
   for (int k = 1; k <= kSteps; ++k) {
     const gp_Pnt p = end.Translated(gp_Vec(outward) * (reach * k / kSteps));
-    for (const TopoDS_Shape& solid : solids) {
-      BRepClass3d_SolidClassifier classifier(solid, p, Precision::Confusion());
-      if (classifier.State() == TopAbs_IN) {
+    for (const auto& classifier : classifiers) {
+      classifier->Perform(p, Precision::Confusion());
+      if (classifier->State() == TopAbs_IN) {
         return true;
       }
     }

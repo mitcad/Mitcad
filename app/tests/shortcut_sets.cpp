@@ -10,7 +10,8 @@
 // hints and the Keyboard and Mouse Overview read right after OK, and again
 // as after a restart; edits cancelled; a change of MitCad Default, which is
 // asked a name for; names refused; a conflict in a set that is not shown;
-// a default key that gives way in one set only.
+// a default key that gives way in one set only. The window staying open
+// (mitcad#7828): Apply and Cancel after it, and another window's save.
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/ShortcutDialog.hpp"
@@ -218,10 +219,12 @@ struct Driven {
   ShortcutDialog dialog;
   QComboBox* chooser;
   QTreeWidget* tree;
+  QPushButton* apply;
   explicit Driven(Commands& window)
       : dialog(window.registry, [](const QString& key) { return key; }),
         chooser(dialog.findChild<QComboBox*>(QStringLiteral("shortcutSetChooser"))),
-        tree(dialog.findChild<QTreeWidget*>(QStringLiteral("shortcutTree"))) {
+        tree(dialog.findChild<QTreeWidget*>(QStringLiteral("shortcutTree"))),
+        apply(dialog.findChild<QPushButton*>(QStringLiteral("shortcutApply"))) {
     dialog.show();
     QApplication::processEvents();
   }
@@ -639,6 +642,99 @@ void lockTests() {
   locks.clear();
   use(window, text("Desk"));
   CHECK(window.hasAll("G, M", "E", "F8", "F11"));
+  // Locked while the window is open, with another key given there and not
+  // saved: the organization's.
+  Driven shortcuts(window);
+  shortcuts.record(kFit, "F7");
+  CHECK(shortcuts.apply->isEnabled());
+  locks = QStringList{text("shortcuts/x.fit")};
+  save("shortcuts/x.fit", "F9");
+  window.registry.reloadShortcuts(ShortcutsFrom::Sync);
+  CHECK(shortcuts.keyOf(kFit).startsWith(text("F9")) && shortcuts.keyOf(kFit).contains(text("locked")));
+  CHECK(!shortcuts.apply->isEnabled());
+}
+
+// Apply saves and stays open where it was; a conflict saves nothing; Cancel
+// takes back what came after the last save only (mitcad#7828).
+void applyTests() {
+  OwnSettings own;
+  Commands window;
+  window.start();
+  saveTwoSets(window);
+  Driven shortcuts(window);
+  CHECK(!shortcuts.apply->isEnabled());
+  shortcuts.record(kFit, "F8");
+  shortcuts.record(kLine, "E");
+  CHECK(shortcuts.apply->isEnabled());
+  Answer read([](QDialog& asked) { asked.accept(); });
+  shortcuts.apply->click();
+  CHECK(read.given());
+  CHECK(shortcuts.dialog.isVisible());
+  CHECK(window.hasAll("G, L", "E", "F6", "F11"));
+  shortcuts.record(kLine, "Shift+K");
+  shortcuts.tree->setCurrentItem(shortcuts.row(kExtrude));
+  shortcuts.apply->click();
+  CHECK(shortcuts.dialog.isVisible() && !shortcuts.apply->isEnabled());
+  CHECK(shortcuts.shown() == text("Desk") && shortcuts.tree->currentItem() == shortcuts.row(kExtrude));
+  CHECK(window.hasAll("Shift+K", "E", "F8", "F11"));
+  const QMap<QString, QVariant> applied = allSettings();
+  shortcuts.clear(kExtrude);
+  CHECK(shortcuts.apply->isEnabled());
+  shortcuts.dialog.reject();
+  CHECK(allSettings() == applied);
+  CHECK(window.hasAll("Shift+K", "E", "F8", "F11"));
+}
+
+// Two design windows, each with its registry, Keyboard Shortcuts open in one
+// while the other saves (mitcad#7828): what is not changed here follows, a
+// key changed in both is asked about, and with nothing changed here the set
+// put to use there is shown.
+void anotherWindowTests() {
+  OwnSettings own;
+  Commands window;
+  window.start();
+  saveTwoSets(window);
+  Commands other;
+  other.start();
+  Driven shortcuts(window);
+  shortcuts.record(kFit, "F8");
+  // What the other window's shortcutsSaved() does here.
+  const auto savedThere = [&window, &other](const QString& id, const char* key) {
+    {
+      Driven there(other);
+      there.record(id, key);
+      CHECK(there.ok());
+    }
+    window.registry.reloadShortcuts();
+  };
+  savedThere(kLine, "G, M");
+  CHECK(shortcuts.keyOf(kLine) == keys("G, M").toString(QKeySequence::NativeText));
+  CHECK(shortcuts.keyOf(kFit) == keys("F8").toString(QKeySequence::NativeText));
+  shortcuts.apply->click();
+  CHECK(window.hasAll("G, M", "E", "F8", "F11"));
+  // The same command in both.
+  shortcuts.record(kLine, "Shift+K");
+  savedThere(kLine, "Shift+J");
+  CHECK(shortcuts.keyOf(kLine) == keys("Shift+K").toString(QKeySequence::NativeText));
+  const auto answered = [&shortcuts](QMessageBox::StandardButton button) {
+    Answer answer([button](QDialog& asked) {
+      auto* box = qobject_cast<QMessageBox*>(&asked);
+      CHECK(box != nullptr && box->text().contains(text("Line")) && !box->text().contains(text("Fit")));
+      if (box != nullptr) box->button(button)->click();
+    });
+    shortcuts.apply->click();
+    CHECK(answer.given());
+  };
+  answered(QMessageBox::No);
+  CHECK(savedSets().keys(text("Desk")).value(text("shortcuts/x.line")) == text("Shift+J"));
+  CHECK(shortcuts.dialog.isVisible() && shortcuts.apply->isEnabled());
+  answered(QMessageBox::Yes);
+  CHECK(window.hasAll("Shift+K", "E", "F8", "F11"));
+  CHECK(!shortcuts.apply->isEnabled());
+  use(other, text("Travel"));
+  window.registry.reloadShortcuts();
+  CHECK(shortcuts.shown() == text("Travel"));
+  CHECK(shortcuts.keyOf(kLine) == keys("Shift+L").toString(QKeySequence::NativeText));
 }
 
 } // namespace
@@ -656,6 +752,8 @@ int shortcutSetTests() {
   conflictTests();
   yieldTests();
   lockTests();
+  applyTests();
+  anotherWindowTests();
   return failures;
 }
 MITCAD_UNIT_TEST(shortcutSetTests);

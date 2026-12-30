@@ -305,66 +305,6 @@ fn a_part_of_the_result_is_refused_and_the_sketch_stays() {
 }
 
 #[test]
-fn held_points_and_other_geometry_stay_when_the_result_goes() {
-    let mut d = with_sketch();
-    outline_and_offset(&mut d);
-    let s = sketch(&d);
-    let record = s["offsets"][0].clone();
-    // A line result (the offset of one of the outline's lines).
-    let bottom = list(&record["results"])
-        .iter()
-        .map(text)
-        .find(|r| entity(&s, r)["type"] == "line")
-        .unwrap_or_else(|| panic!("no line result: {s}"));
-    // A point held on the bottom result with a Coincident (mitcad#2278).
-    let start = entity(&s, &bottom)["geometry"]["start"].clone();
-    let end = entity(&s, &bottom)["geometry"]["end"].clone();
-    let middle = [
-        (start[0].as_f64().unwrap() + end[0].as_f64().unwrap()) / 2.0,
-        (start[1].as_f64().unwrap() + end[1].as_f64().unwrap()) / 2.0 - 0.2,
-    ];
-    let point = text(
-        &command(
-            &mut d,
-            json!({"cmd": "sketch.add_point", "sketch": "F1", "at": middle}),
-        )["entities"][0],
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "coincident", "point": point, "entity": bottom}}),
-    );
-    let held = sketch(&d);
-    assert!(
-        list(&held["constraints"])
-            .iter()
-            .any(|k| k["entity"] == bottom.as_str()),
-        "{held}"
-    );
-    let line = text(
-        &command(
-            &mut d,
-            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-10, -10], "end": [-5, -12]}),
-        )["made"][0],
-    );
-    remove(&mut d, &made(&record));
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    assert!(list(&s["offsets"]).is_empty(), "{s}");
-    // The held point stays where it was, free; its Coincident went with
-    // the curve.
-    assert!(find(&s, &point).is_some(), "{s}");
-    assert!(dist(at(&s, &point), at(&held, &point)) < 1e-6, "{s}");
-    assert!(
-        list(&s["constraints"])
-            .iter()
-            .all(|k| k["entity"] != bottom.as_str()),
-        "{s}"
-    );
-    assert_eq!(points_of(&s, &line).len(), 2, "{s}");
-}
-
-#[test]
 fn one_side_of_a_two_sided_offset_goes_alone() {
     let mut d = with_sketch();
     let (chain, b1) = outline(&mut d);

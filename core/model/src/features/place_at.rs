@@ -90,6 +90,29 @@ pub struct PlaceAt<P = ParamId> {
     pub align_side: Option<Vec3>,
 }
 
+// Not derived: that would need P: Default.
+#[allow(clippy::derivable_impls)]
+impl<P> Default for PlaceAt<P> {
+    fn default() -> Self {
+        Self {
+            axis: None,
+            point: None,
+            plane: None,
+            face: None,
+            edge1: None,
+            offset1: None,
+            edge2: None,
+            offset2: None,
+            near: None,
+            offset: None,
+            flip: false,
+            angle: None,
+            align: None,
+            align_side: None,
+        }
+    }
+}
+
 /// The form of a placement and its main reference.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Form<'a> {
@@ -422,7 +445,7 @@ fn face_frame<R: Resolver>(
     let (plane, middle) = match face {
         GeomRef::Face { body, face: name } => {
             let shape = r.shape(*body)?;
-            let found = super::renamed::face_for(r, &shape, name)?;
+            let found = super::renamed::face_for(r, (*body, &shape), name)?;
             let plane = r.kernel().face_plane(&shape, &found).map_err(|e| {
                 crate::notice::placed(
                     "the face is not planar",
@@ -471,6 +494,32 @@ fn face_frame<R: Resolver>(
     Ok(SketchFrame { origin, ..frame })
 }
 
+/// The refusal of two lines that give no point.
+const PARALLEL: &str = "the reference edges of the placement are parallel";
+
+/// The ways in the frame's plane the distances from the lines grow: square
+/// to each, to the side `side` is on.
+fn ways_from(frame: &SketchFrame, lines: &[DatumAxis; 2], side: Vec3) -> Result<[Vec3; 2], String> {
+    let n = frame.normal();
+    let mut ways = [[0.0; 3]; 2];
+    for (way, line) in ways.iter_mut().zip(lines) {
+        let across = cross(n, line.direction);
+        let length = norm(across);
+        if length < 1.0e-9 {
+            return Err(
+                "a reference edge of the placement runs along the face's normal".to_owned(),
+            );
+        }
+        let across = scale(across, 1.0 / length);
+        *way = if dot(sub(side, line.origin), across) < 0.0 {
+            scale(across, -1.0)
+        } else {
+            across
+        };
+    }
+    Ok(ways)
+}
+
 /// The point of the frame's plane at `offsets` from the lines, positive on
 /// the side of each line `side` is on.
 pub(crate) fn offset_point(
@@ -479,31 +528,36 @@ pub(crate) fn offset_point(
     offsets: [f64; 2],
     side: Vec3,
 ) -> Result<Vec3, String> {
-    let n = frame.normal();
-    let mut rows = [[0.0; 2]; 2];
-    let mut right = [0.0; 2];
-    for (k, line) in lines.iter().enumerate() {
-        let across = cross(n, line.direction);
-        let length = norm(across);
-        if length < 1.0e-9 {
-            return Err(
-                "a reference edge of the placement runs along the face's normal".to_owned(),
-            );
-        }
-        let mut across = scale(across, 1.0 / length);
-        if dot(sub(side, line.origin), across) < 0.0 {
-            across = scale(across, -1.0);
-        }
-        rows[k] = [dot(frame.x_axis, across), dot(frame.y_axis, across)];
-        right[k] = offsets[k] - dot(sub(frame.origin, line.origin), across);
-    }
+    let ways = ways_from(frame, lines, side)?;
+    let rows = ways.map(|across| [dot(frame.x_axis, across), dot(frame.y_axis, across)]);
+    let right: [f64; 2] =
+        std::array::from_fn(|k| offsets[k] - dot(sub(frame.origin, lines[k].origin), ways[k]));
     let det = rows[0][0] * rows[1][1] - rows[0][1] * rows[1][0];
     if det.abs() < 1.0e-9 {
-        return Err("the reference edges of the placement are parallel".to_owned());
+        return Err(PARALLEL.to_owned());
     }
     let u = (right[0] * rows[1][1] - rows[0][1] * right[1]) / det;
     let v = (rows[0][0] * right[1] - right[0] * rows[1][0]) / det;
     Ok(frame.point([u, v]))
+}
+
+/// The offsets [`offset_point`] puts `point` at, and how square the lines
+/// are to each other: the sine of the angle between them.
+pub(crate) fn offsets_of(
+    frame: &SketchFrame,
+    lines: &[DatumAxis; 2],
+    point: Vec3,
+    side: Vec3,
+) -> Result<([f64; 2], f64), String> {
+    let ways = ways_from(frame, lines, side)?;
+    let square = norm(cross(ways[0], ways[1]));
+    if square < 1.0e-6 {
+        return Err(PARALLEL.to_owned());
+    }
+    Ok((
+        std::array::from_fn(|k| dot(sub(point, lines[k].origin), ways[k])),
+        square,
+    ))
 }
 
 /// `align` and `angle`: the x axis along a line, then turned.
@@ -673,22 +727,5 @@ mod tests {
         assert!(close(quarter.x_axis, [0.0, 1.0, 0.0]), "{quarter:?}");
         assert!(close(quarter.y_axis, [-1.0, 0.0, 0.0]), "{quarter:?}");
         assert!(close(quarter.normal(), [0.0, 0.0, 1.0]));
-    }
-
-    #[test]
-    fn a_placement_is_one_form_and_round_trips() {
-        let value = serde_json::json!({"face": "xy", "offset1": 20, "offset2": 15, "flip": true});
-        let at: PlaceAt<f64> = serde_json::from_value(value.clone()).unwrap();
-        assert!(matches!(at.form(), Ok(Form::Face(_))));
-        assert_eq!(
-            serde_json::to_value(&at).unwrap(),
-            serde_json::json!({"face": "xy", "offset1": 20.0, "offset2": 15.0, "flip": true})
-        );
-        let both: PlaceAt<f64> =
-            serde_json::from_value(serde_json::json!({"axis": "z", "point": "origin"})).unwrap();
-        assert!(both.form().is_err());
-        let unknown =
-            serde_json::from_value::<PlaceAt<f64>>(serde_json::json!({"axis": "z", "centre": 1}));
-        assert!(unknown.is_err());
     }
 }

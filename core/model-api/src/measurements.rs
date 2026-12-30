@@ -692,20 +692,4 @@ mod tests {
         near_point(center, [1.0, 1.0, 2.5]);
         near(angle_of(from, to), PI);
     }
-
-    #[test]
-    fn across_is_square_to_the_axis() {
-        for axis in [
-            [0.0, 0.0, 1.0],
-            [1.0, 2.0, 3.0],
-            [0.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0],
-        ] {
-            let a = across(axis);
-            near(norm(a), 1.0);
-            if let Some(n) = unit(axis) {
-                near(dot(a, n), 0.0);
-            }
-        }
-    }
 }

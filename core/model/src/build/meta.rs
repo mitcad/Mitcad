@@ -47,6 +47,9 @@ pub struct BuildMeta {
     /// value is the section's area in mm². The cut list's mass is that
     /// area in the part's combination times the density and the length.
     pub area_parameter: Option<String>,
+    // Ways of joining profiles (mitcad#7472).
+    /// The supplier's machining codes for a profile's ends.
+    pub machining_codes: Vec<MachiningCode>,
 }
 
 impl BuildMeta {
@@ -500,6 +503,9 @@ pub struct SlotMeta {
     pub depth: Option<MetaValue>,
     pub opening: Option<MetaValue>,
     pub inner_width: Option<MetaValue>,
+    /// How thick the slot's lips are, from the side to where it widens
+    /// (mitcad#7472); measured on the profile when left out.
+    pub lip: Option<MetaValue>,
 }
 
 /// A mount frame the part lists: a `mount:<name>` joint origin of its
@@ -589,6 +595,14 @@ pub struct FastenerMeta {
     pub count: Option<u32>,
     /// The member they are driven into: `a` or `b`.
     pub on: String,
+    // A connection's screw along the profile's axis (mitcad#7472).
+    /// What its head bears on: `lip` (the inside of profile b's slot lips)
+    /// or `far` (the floor of the slot on b's far side); empty for a
+    /// fastener on a connector's frame.
+    pub seat: String,
+    /// From there to the head's underside, away from profile a (a
+    /// connector's plate between them).
+    pub under: Option<MetaValue>,
 }
 
 /// What a connector needs cut into a profile.
@@ -597,8 +611,17 @@ pub struct FastenerMeta {
 pub struct Machining {
     /// `a` (the profile whose end meets) or `b`.
     pub on: String,
-    /// `end` or `slot`.
+    /// `end` or `slot`; a connection's also `side` (across profile a, from
+    /// one of its sides) and `far` (into b from its far side, mitcad#7472).
     pub frame: String,
+    /// A hole across profile a: `along` profile b (the default) or
+    /// `across` it, turned 90 degrees (mitcad#7472).
+    pub turn: String,
+    /// A hole across profile a: its axis's distance from where the
+    /// connection's body bears in b's slot, instead of the hole's
+    /// `from_end`: the distance from the end is this less b's slot lips
+    /// (mitcad#7472).
+    pub from_seat: Option<MetaValue>,
     pub hole: HoleMeta,
 }
 
@@ -608,6 +631,113 @@ pub struct HoleMeta {
     pub diameter: Option<MetaValue>,
     pub depth: Option<MetaValue>,
     pub thread: Option<String>,
+    // A connection's holes (mitcad#7472).
+    /// A counterbore or a countersink at its mouth; None: simple.
+    pub kind: Option<HoleMouth>,
+    /// The distance of a hole across profile a from its end.
+    pub from_end: Option<MetaValue>,
+    /// How far a hole across profile a goes past the core's axis, instead
+    /// of `depth`: a barrel's length does not follow the profile's width.
+    pub past_core: Option<MetaValue>,
+    /// Across the whole profile, whatever `depth` says.
+    pub through: bool,
+}
+
+/// A hole's mouth: `{"type": "counterbore", "diameter", "depth"}` or
+/// `{"type": "countersink", "diameter", "angle"}` (mitcad#7472).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HoleMouth {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub diameter: Option<MetaValue>,
+    /// A counterbore's; the depth of the slot it goes through when left out.
+    pub depth: Option<MetaValue>,
+    /// A countersink's full angle in degrees; 90 when left out.
+    pub angle: Option<f64>,
+}
+
+/// A supplier's machining code for a profile's end (mitcad#7472): ordered
+/// by its name when the end's holes are exactly these.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MachiningCode {
+    /// As the supplier writes it (`D5,5+D5,5V`).
+    pub code: String,
+    /// What it means, for people.
+    pub name: String,
+    pub holes: Vec<CodeHole>,
+    /// The end's connector comes mounted.
+    pub mounted: bool,
+    /// The connection (its id) a mounted code comes with; any when empty.
+    pub connection: String,
+}
+
+/// One hole of a machining code.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CodeHole {
+    /// `end` (into the end) or `side` (across the profile).
+    pub at: String,
+    pub diameter: Option<MetaValue>,
+    pub thread: Option<String>,
+    /// `counterbore` or `countersink`; empty: simple.
+    pub kind: String,
+    /// Across the whole profile.
+    pub through: Option<bool>,
+    /// A side hole's distance from the end; one without it stands for no
+    /// hole.
+    pub from_end: Option<MetaValue>,
+    /// The axis of the section a side hole runs along: `x` or `y`; either
+    /// when empty.
+    pub axis: String,
+}
+
+/// A way of joining two profiles that a library lists
+/// (`docs/libraries.md`, "Connections"; mitcad#7472).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ConnectionMeta {
+    pub id: String,
+    pub name: String,
+    pub systems: Vec<System>,
+    /// The only profiles it fits, by their component ids; any when empty.
+    pub only: Vec<String>,
+    /// Profiles it does not fit.
+    pub not: Vec<String>,
+    pub junctions: Vec<String>,
+    pub space: String,
+    /// The connector's body; None for a screw alone.
+    pub part: Option<PartRef>,
+    /// The body's frame it is held by: its origin lies on profile a's bore
+    /// axis, where the body bears (`bears_on`).
+    pub frame: String,
+    /// The body's frame whose z goes into profile b's slot and x along it.
+    pub along: String,
+    /// What the origin of `frame` lies on: `lip` (the inside of b's slot
+    /// lips, the default) or `end` (profile a's end).
+    pub bears_on: String,
+    pub screws: Vec<FastenerMeta>,
+    pub machining: Vec<Machining>,
+    pub supplier: String,
+    /// Sold mounted in the profile too.
+    pub mountable: bool,
+    /// Where its sizes come from.
+    pub source: String,
+}
+
+impl ConnectionMeta {
+    /// Reads a library's connection.
+    pub fn read(value: &Value) -> Result<Self, String> {
+        serde_json::from_value(value.clone()).map_err(|e| format!("the connection: {e}"))
+    }
+
+    /// Whether it fits a profile of `system` whose component is `id`.
+    pub fn fits(&self, system: Option<&System>, id: &str) -> bool {
+        (self.only.is_empty() || self.only.iter().any(|o| o == id))
+            && !self.not.iter().any(|n| n == id)
+            && system.is_some_and(|s| self.systems.iter().any(|c| c.fits(s)))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

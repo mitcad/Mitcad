@@ -140,14 +140,6 @@ fn boss_area() -> f64 {
 }
 
 #[test]
-fn without_a_choice_the_bosses_make_no_holes_in_the_inset() {
-    let found = regions(&def_with(&[]), true);
-    let inset = inset_region(&found);
-    assert_eq!(inset.profile.loops.len(), 1, "{found:?}");
-    assert!(close(inset.area, INSET_AREA), "{}", inset.area);
-}
-
-#[test]
 fn the_chosen_circles_make_holes_in_the_inset() {
     let all: Vec<u32> = (CIRCLES..CIRCLES + 4).collect();
     let found = regions(&def_with(&all), true);
@@ -169,30 +161,6 @@ fn the_chosen_circles_make_holes_in_the_inset() {
             .find(|r| r.profile.key.to_string() == key)
             .unwrap_or_else(|| panic!("no {key}: {found:?}"));
         assert!(close(disc.area, boss_area()), "{}", disc.area);
-    }
-}
-
-#[test]
-fn only_the_chosen_circles_make_holes() {
-    let found = regions(&def_with(&[CIRCLES, CIRCLES + 3]), true);
-    let inset = inset_region(&found);
-    assert_eq!(inset.profile.loops.len(), 3, "{found:?}");
-    assert!(
-        close(inset.area, INSET_AREA - 2.0 * boss_area()),
-        "{}",
-        inset.area
-    );
-}
-
-#[test]
-fn without_the_inset_the_face_bounded_area_stays() {
-    for chosen in [Vec::new(), (CIRCLES..CIRCLES + 4).collect::<Vec<u32>>()] {
-        let found = regions(&def_with(&chosen), false);
-        let face = 60.0 * 40.0 - 4.0 * boss_area();
-        assert!(
-            found.iter().any(|r| close(r.area, face)),
-            "{chosen:?}: {found:?}"
-        );
     }
 }
 

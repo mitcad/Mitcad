@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Save after the design's folder was renamed outside MitCad (mitcad#7821,
+# GitHub mitcad/Mitcad#2083). The runner (tools/ui-save-folder-gone-test.sh)
+# opened ${MITCAD_TEST_FOLDER}/${MITCAD_TEST_NAME}.mitcad, autosaves every 2 s
+# into MITCAD_AUTOSAVE_DIR, renames the folder once the change below is
+# autosaved and then makes the file ${MITCAD_TEST_RENAMED}.
+#   1. Save fails and says so in a Critical dialog (mitcad#7862); nothing is
+#      written and no folder is made; the unsaved mark and the autosave stay.
+#   2. Closing the design asks to save; Save fails the same way and the
+#      design stays open with its changes.
+#   3. Save As into a folder that is there writes it; the mark and the
+#      autosave go.
+wait-idle 120
+focus-main
+model-command '{"cmd":"add_parameter","name":"Extra","value":"31 mm"}'
+wait-idle
+expect-document-modified yes
+expect-file '${MITCAD_TEST_RENAMED}' 60
+
+# 1. Save.
+mark
+command file.save
+wait-log '^Could not save .*/${MITCAD_TEST_NAME}[.]mitcad:\s+The folder .* does not exist[.]$' 30
+focus-dialog '^MitCad$' 30
+expect-widget-property messageBox icon Critical
+key Return
+focus-main
+wait-idle
+expect-no-log '^Saved '
+expect-no-log '^Save conflict: '
+expect-document-modified yes
+expect-files '${MITCAD_TEST_FOLDER}' '*' 0
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 1
+
+# 2. Close, answered with Save.
+mark
+command file.close
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button '^Save$'
+wait-log '^Could not save .*/${MITCAD_TEST_NAME}[.]mitcad:' 30
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle
+expect-no-log '^Saved '
+expect-document-modified yes
+expect-model-parameter Extra 31
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 1
+
+# 3. Save As, This computer (the first place; a project's design starts at
+# A project).
+mark
+command file.save_as
+focus-dialog '^Save As$'
+focus-widget saveAsPlaces
+key Home
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_KEPT}'
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_KEPT:re}$' 60
+wait-idle
+expect-document-modified no
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 0
+expect-never 'TestDriver: FAIL'

@@ -119,7 +119,11 @@ yielding](#nonlinear-studies-large-displacements-and-yielding).
    vertices first, or in the panel, and click OK. The view shows the support
    as you pick, before OK, and so it does a load with its arrows. Leave
    **Name** empty to take the name shown in it.
-   - **Fixed** holds them in place.
+   - **Fixed** holds them in place. If you give it a key in Tools › Keyboard
+     Shortcuts, the key works in the Design workspace too: MitCad shows the
+     tab of the current study (the one you chose last, or else the design's
+     last study) and starts Fixed for it. Where Fixed is unavailable, with no
+     study or with one that takes no supports, the key does nothing.
    - **Frictionless** holds faces along their normal and lets them slide
      along the face. Use it on a symmetry plane when you model half a
      part; not for its natural frequencies and buckling, whose lowest mode
@@ -640,7 +644,9 @@ On a computer with a GPU, the iterative solver runs a large model (from
 about 200 000 unknowns) on the GPU, with the same accuracy as on the CPU:
 the GPU iterates in single precision and the CPU checks and corrects the
 result in double precision until it meets the same tolerance. Smaller
-models, the direct solver and the meshing run on the CPU. To keep
+models, the direct solver and the meshing run on the CPU. So does a model
+too large for the GPU's memory; a GPU without memory of its own uses the
+computer's, which must then hold the model twice. To keep
 simulation off the GPU, turn off **Use the GPU for large simulations**
 in Preferences › Graphics. If the GPU stops while solving, the
 solve stops with that message; turning the preference off solves the
@@ -659,20 +665,25 @@ colors run from blue (the lowest value) through teal to violet (the
 highest), the same colors on the bodies as in the legend, with the bodies'
 sharp edges drawn; a legend card in the view's lower left corner (right of
 the Browser's rows when they reach that far down) and the panel say which
-values those are. **Color Scale** chooses other colors: **Green to Red**
-(green, yellow, orange, red), or **Thermal**, dark to bright as a thermal
-camera shows heat. With Green to Red, red marks where to look: the highest
+values those are. **Palette** chooses other colors: **Traffic Palette**
+(green, yellow, orange, red), **Rainbow Palette** (blue, cyan, green, yellow,
+red), **Purple to Yellow Palette** (the colors known as Viridis, lighter at
+every step, so that they read in gray and with a color vision deficiency too),
+or **Thermal**, dark to bright as a thermal camera shows heat. With the Traffic
+Palette, red marks where to look: the highest
 stress, but the lowest safety factor. A displacement along an axis (X, Y or
 Z), a stress component or a principal stress has a sign, which tells only the
-direction, or tension from compression. For these, Green to Red goes by the
+direction, or tension from compression. For these, the Traffic Palette goes by the
 magnitude, the value without its sign: green is zero and red the
 largest value either way, so that a face pressed down by 0.75 mm is red and one
 that hardly moves is green. The legend's title then says *(magnitude)*;
 **Min and Max**, the probes and the report's value table keep the signs, and so
-do the values you type in **Iso-Surfaces**. The other two scales always run from
+do the values you type in **Iso-Surfaces**. The other palettes always run from
 the lowest value to the highest. Red is only the end of the values shown,
 not a warning that the part fails. The legend and the report's pictures
-use the same scale. **Deformation** shows the
+use the same palette. **Orientation** lays the legend's color bar
+**Horizontal**, or stands it up (**Vertical**) with the highest value at the
+top and round values beside it, each where it is on the bar. **Deformation** shows the
 bodies moved by the displacement: exaggerated so that the shape is easy
 to see (the panel says by how much), at its actual size, **Times N** (N
 times the actual displacements, the number you type in **Times**), or not
@@ -710,7 +721,7 @@ its von Mises stress, shown up to 100) where the study has them. **Range**
 is Automatic (the shown values' lowest to highest) or Fixed (the
 **Lowest** and **Highest** you type, in the legend's unit: values beyond
 them take the end colors), so that two results can be compared on the
-same colors. Where Green to Red goes by the magnitude, a Fixed range is
+same colors. Where the Traffic Palette goes by the magnitude, a Fixed range is
 the magnitudes between the two: -50 to 20 MPa colors 0 to 50 MPa, and -50 to
 -10 MPa colors 10 to 50 MPa; **Bands** turns the smooth colors into that many flat bands
 (0: smooth). **Iso-Surfaces** draws surfaces inside the bodies where the
@@ -743,7 +754,7 @@ bodies:
 - **Grid**: lines spaced evenly on the bodies before they deform, **Grid Size**
   apart. Where the lines bend or their distances change, the bodies do.
 
-MitCad keeps these choices and the color scale for each study while the design
+MitCad keeps these choices and the palette for each study while the design
 is open.
 
 **Probes** read the value at a point: while the Results panel is open,
@@ -811,26 +822,51 @@ the study's results or mesh. A report of a study not solved holds its
 set-up only, and one whose results are out of date says so. **Print
 Report…** prints the same page.
 
+On paper and in the PDF each picture is made as large as the page's width and
+height allow, whole and in its own proportions, and stands with its caption. A
+table too wide for the page breaks its cells' text over more lines; one that
+goes on over a page has its headings again on the next. A value stays on one
+line with its unit.
+
 To choose the report's pictures, show a result the way you want it (its
 quantity, the deformation's scale, the camera, a section) and click **Add
 View to Report** (Results group's menu). The panel's **Include** checks say
 what the picture has besides the shaded shape: the **Mesh Edges**, the
-**Color Bar** with values between its ends, in the **Corner** and at the
-**Size** you choose, the **Min and Max** marks, and a **Value Table** under
+**Color Bar** with values between its ends, in the **Corner**, at the
+**Size** and in the **Orientation** you choose, the **Min and Max** marks, and a **Value Table** under
 the picture with the lowest and highest values and those of your probes. The
 choices are remembered, and a report without chosen views follows them too. OK
-adds the picture; do it again for each further
+adds the picture, in the shape of the view and with all that the view shows;
+do it again for each further
 view. Each view becomes a numbered picture with its caption and its
-legend: the range shown with its unit, the bands and the deformation's
-scale. **Clear Report Views** takes the chosen views off again. The views
+legend: the range shown with its unit, the bands, the deformation's
+scale and the palette, when it is not the usual one. **Clear Report Views** takes the chosen views off again. The views
 are kept while the design is open; solving the study again drops them,
 since they showed the old results.
 
 To use the pictures in a document of your own, choose **Web page, and each
 view as PDF and SVG** (or the PDF one) as the file type in Save Report…: each
 view is then also saved beside the report as a PDF and an SVG, cropped to the
-picture. Their text, color bar, labels and mesh edges stay sharp at any size;
-the shaded surface is an image in them.
+picture: `Bracket-view-1.pdf` and `Bracket-view-1.svg` for the first view of
+`Bracket.html`. With **Separate Color Bar** on in Add View to Report, these files
+show the model without its color bar, and the bar alone is in files of its own,
+`Bracket-view-1-color-bar.pdf` and `.svg`, so that you can place the two as you
+like. The report's own picture keeps its bar. When files of these names are
+there already, MitCad asks once before it replaces them, and **No** keeps them all.
+
+What stays sharp at any size, and what is an image:
+
+| | Drawn as lines, areas and text | An image |
+|---|---|---|
+| PDF report, Print Report, a view as PDF or SVG | the bodies' colors, the mesh edges, the grid and the bodies' edges, the Min and Max marks, the probes, every label and the color bar | the view's background with what is behind the bodies; supports and loads, iso-surfaces, the undeformed outline and a flow's arrows and lines |
+| The color bar's own PDF and SVG | all of it | nothing |
+| Web page | the text and the tables | each picture as a whole |
+
+Two kinds of picture have their bodies as an image in every file, because the
+bodies are shaded by light in them and not colored by value: a topology study's
+shape, and an external flow colored by the flow's speed. Their edges, labels and
+color bar are still drawings. The colors in a drawing go in steps too small to
+see, and what the bodies hide in the view is left out of it.
 
 When you change the design after solving, the results stay on screen but
 are marked out of date (in the legend and the report). Solve the same
@@ -952,10 +988,13 @@ into them has settled (a steady state), or how they warm up and cool down
   temperatures depend on the element size and have no right value.
 - **Convection** cools or warms faces by a surrounding fluid: the
   coefficient in W/(m²·K) (still air is about 3 to 10 on most parts,
-  moving air 25 to 250, water much more) and the fluid's temperature. Its Faces field also
-  takes a whole body: all its outer faces, which follow the body when
-  you change it. Where a contact covers a face no air passes it: that area
-  is left out, on both bodies. A suppressed contact covers nothing.
+  moving air 25 to 250, water much more) and the fluid's temperature. The
+  panel starts at 5, for still air; type a higher value only where a fan or
+  a liquid cools the faces: one too high shows a heated body cooler than it
+  gets. Its Faces field also takes a whole body: all its outer faces, which
+  follow the body when you change it. Where a contact covers a face no air
+  passes it: that area is left out, on both bodies. A suppressed contact
+  covers nothing.
 - **Heat Flux** brings heat into faces, in W/m²; a negative value takes
   it out.
 - **Heat Generation** makes heat inside bodies, in W/m³ (an electric
@@ -1429,8 +1468,8 @@ before the 100 000 asked for". **Quantity** chooses the bodies' colors:
 - **Equivalent alternating stress**: the fully reversed stress that does the same
   as the cycle with its mean stress.
 
-**Color Scale** chooses the colors, as in the other studies' Results. With
-Green to Red the shortest life is red.
+**Palette** chooses the colors, as in the other studies' Results. With the
+Traffic Palette the shortest life is red.
 
 Under them are the numbers, the S-N curve with a ring for each row of Load
 Cycles, and what each row does where the part cracks first: the row with the
@@ -1513,7 +1552,10 @@ The panel shows what is usual:
 | Bolted or riveted metal | 2 to 5 % |
 | Printed or molded plastic | 1 to 4 % |
 
-Take the low end when you do not know it, or measure it.
+Take the low end when you do not know it, or measure it. Under them stand the
+study's own materials that have a **Loss factor** (their Mechanical properties in
+the Materials manager), such as *MDF - raw, the bare material*: what the material
+damps by itself. A finished part damps more, by its joints, glue and paint.
 
 After the solve the bodies show the largest stress that each place gets anywhere in
 the range, with the highest marked. **Vibration Results** says it in words first,
@@ -1522,7 +1564,7 @@ the yield strength". In it:
 
 - **Quantity** chooses the bodies' colors: the largest stress, displacement or
   acceleration of the range, the frequency at which each place has its largest
-  stress, or the values at one frequency. **Color Scale** chooses the colors, as in
+  stress, or the values at one frequency. **Palette** chooses the colors, as in
   the other studies' Results.
 - **Shape At** is the frequency whose shape is drawn: that of the largest stress, a
   peak by its mode, or **Another Frequency**. **Animate** plays the swing slowed
@@ -2189,9 +2231,17 @@ or any other shape is not for this study:
    them. Choose a section to see its chord and twist; type another value where
    the reading is wrong. A typed value is marked as the study's own, and an
    empty field goes back to what was read.
+   A wing made with **Wing** needs no reading: choose it, or its **Wing
+   Structure**, in **Linked Wing**. The study then has the wing's own sections,
+   also when the wing is only ribs and spars, and follows every change of it.
+   The mass is that of the ribs, spars and other parts, each once. **Use Its
+   Control Surfaces** takes the ailerons and flaps of the structure too. The
+   panel says what is simplified: a winglet is not counted in the lift and the
+   drag.
 3. **Control Surfaces** (under the Study group's arrow) sets the elevator, the
-   ailerons and the rudder: by their bodies, or by where they begin and end
-   along the span and where the hinge is.
+   ailerons, the rudder and the flaps: by their bodies, or by where they begin
+   and end along the span and where the hinge is. Those of a linked wing are
+   listed at the top and need nothing more. Turn one on here to correct it.
 4. **Mass and Balance** shows the mass and the center of gravity from the
    bodies' materials. Type the weighed mass and the measured center of gravity
    if you know them, and add what is not modeled, such as a battery or a
@@ -2203,9 +2253,9 @@ or any other shape is not for this study:
 
 **The picture.** The wing, the tail and the fin are colored by how much lift
 each part has left before it stalls. The part nearest to its stall is where
-the wing lets go first; near the root is safer than near the tip. **Color
-Scale** chooses the colors, as in the other studies' Results; with Green to Red
-the part nearest to its stall is red. The center
+the wing lets go first; near the root is safer than near the tip.
+**Palette** chooses the colors, as in the other studies' Results; with the
+Traffic Palette the part nearest to its stall is red. The center
 of gravity and the neutral point are marked. The aircraft is stable when the
 center of gravity is in front of the neutral point. **Lift Band** draws the
 lift along the span as lines standing on the wing.
@@ -2367,7 +2417,7 @@ vibrate. You choose the picture:
 - **Probes**: click a body, and a probe reads the flow's speed and pressure a
   little off its surface (**Probe Distance**). OK keeps the probes with the
   study.
-- **Range** and **Bands** set the legend's colors, and **Color Scale** chooses
+- **Range** and **Bands** set the legend's colors, and **Palette** chooses
   them, as in the other studies' Results.
 
 When you change the flow or the design, the results stay as they were, marked
@@ -2457,7 +2507,8 @@ A **propeller** study estimates the thrust, the torque and the shaft power
 of a propeller you have modeled, at the rotation speed and the flight speed
 you give. MitCad reads the blades off your bodies: their count and, along
 the radius, their chord and twist. There is no mesh to set up, and the
-bodies need no material.
+bodies need no material. [**Propeller**](create-features.md#propeller) in the
+Solid tab makes such bodies from a diameter, a pitch and a few sections.
 
 1. On the **Propeller** tab choose **New Study**. Select the propeller's
    bodies first, or select nothing for every visible body.
@@ -2476,7 +2527,7 @@ bodies need no material.
 5. Choose **Solve**. It takes a few seconds.
 
 **Propeller Results** colors the blades by the thrust along the radius or
-by the angle of attack, with a legend, in the colors **Color Scale** chooses,
+by the angle of attack, with a legend, in the colors **Palette** chooses,
 and an arrow shows the thrust. The
 panel has the numbers, one curve at a time (a ring marks your operating
 point), what makes the numbers less sure, and what the estimate leaves out.

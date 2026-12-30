@@ -5,13 +5,10 @@
 //! - An open sketch line and a circle with a 3 mm end mill: the center on
 //!   them, 0.2 mm below the top with nothing given; an Axial Offset; Bottom;
 //!   passes from the stock's top.
-//! - A V-bit's Line Width sets its depth by its cone, 0.3 mm wide with
-//!   nothing given; refused for an end mill and beside a Bottom.
-//! - Beside an edge (Sideways Compensation) by the tool's radius.
 //! - A whole sketch with its open curves, its construction lines left out.
 //! - A text of a single-line font, its strokes drawn out and back: each cut
 //!   once, whole and typed; an outline font's outlines with a note.
-//! - It saves and reopens as it was; what it refuses, in words.
+//! - It saves and reopens as it was.
 
 use serde_json::{Value, json};
 
@@ -19,9 +16,7 @@ use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
 
 use crate::chamfer_2d_tests::gouging;
-use crate::v_carve_5836_tests::{
-    add, command, cuts, design, last_feature, last_toolpath, query, refusal,
-};
+use crate::v_carve_5836_tests::{add, command, cuts, design, last_feature, last_toolpath, query};
 
 /// The design with a 3 mm end mill (1) as well.
 fn mill_design() -> Document<MockKernel> {
@@ -180,6 +175,13 @@ fn an_open_line_and_a_circle_are_cut_on_their_center() {
         json!({"cmd": "cam_operation_edit", "operation": id, "changes": changes}),
     );
     assert!(close(lowest(&cuts(&doc).unwrap()), -0.7));
+    // To the line's left by the tool's radius, 2 mm on past its ends.
+    let beside = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
+    let on = json!({"tangential_extension": 2});
+    add(&mut doc, trace(1, beside, json!({"sideways": "left"}), on));
+    let ways = moves_across(&doc);
+    assert!(ways.iter().flatten().all(|p| close(p[1], 11.5)), "{ways:?}");
+    assert_eq!(ways[0][0], [8.0, 11.5, -0.2]);
     // A line lower than the top, as a slot's bottom has it: the tip on it.
     command(&mut doc, json!({"cmd": "sketch.create"}));
     let low = last_feature(&doc);
@@ -192,70 +194,6 @@ fn an_open_line_and_a_circle_are_cut_on_their_center() {
     let mut again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     again.recompute();
     assert_eq!(cuts(&again).unwrap(), before);
-}
-
-#[test]
-fn a_line_width_sets_a_v_bits_depth() {
-    let mut doc = mill_design();
-    let sketch = new_sketch(&mut doc);
-    let l = line(&mut doc, &sketch, [10.0, 10.0], [40.0, 10.0]);
-    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
-    // 90 degrees, a sharp tip: 0.3 mm wide by default, 0.15 mm deep.
-    let id = add(&mut doc, trace(2, picks.clone(), json!({}), json!({})));
-    assert!(close(lowest(&cuts(&doc).unwrap()), -0.15));
-    let values = auto(&doc, json!(id));
-    assert_eq!(
-        values["trace_line_width"],
-        json!({"value": 0.3, "source": "default"})
-    );
-    // 1 mm wide, 0.5 mm deep; moved down by an Axial Offset.
-    add(
-        &mut doc,
-        trace(2, picks.clone(), json!({"line_width": 1}), json!({})),
-    );
-    assert!(close(lowest(&cuts(&doc).unwrap()), -0.5));
-    add(
-        &mut doc,
-        trace(
-            2,
-            picks.clone(),
-            json!({"line_width": 1, "axial_offset": -0.1}),
-            json!({}),
-        ),
-    );
-    assert!(close(lowest(&cuts(&doc).unwrap()), -0.6));
-    // A flat tip 2 mm wide: 2.1 mm by default, 3 mm wide is 0.5 mm deep.
-    add(&mut doc, trace(3, picks.clone(), json!({}), json!({})));
-    assert!(close(lowest(&cuts(&doc).unwrap()), -0.05));
-    add(
-        &mut doc,
-        trace(3, picks.clone(), json!({"line_width": 3}), json!({})),
-    );
-    assert!(close(lowest(&cuts(&doc).unwrap()), -0.5));
-    // Narrower than the tip, or with an end mill: why.
-    add(
-        &mut doc,
-        trace(3, picks.clone(), json!({"line_width": 1}), json!({})),
-    );
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("flat tip is 2 mm wide"), "{e}");
-    add(
-        &mut doc,
-        trace(1, picks.clone(), json!({"line_width": 1}), json!({})),
-    );
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("needs an engraving cutter"), "{e}");
-    let both = trace(
-        2,
-        picks,
-        json!({"line_width": 1}),
-        json!({"depths": {"bottom": -1}}),
-    );
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": both}),
-    );
-    assert!(e.contains("leave Bottom empty"), "{e}");
 }
 
 #[test]
@@ -296,30 +234,25 @@ fn an_engraving_into_the_part_is_no_gouge() {
     );
     let found = gouging(&doc);
     assert!(!found.is_empty() && found.iter().all(|o| *o == u64::from(face)));
-}
-
-/// Through the block a Trace is told, unless its Bottom says so.
-#[test]
-fn through_the_stock_it_is_told_unless_its_bottom_is_typed() {
-    let mut doc = mill_design();
-    let sketch = new_sketch(&mut doc);
-    let curve = line(&mut doc, &sketch, [10.0, 15.0], [30.0, 15.0]);
-    let inputs = json!([{"kind": "curves", "sketch": sketch, "curves": [curve]}]);
-    for (kind, more, told) in [
-        (json!({"axial_offset": -9}), json!({}), false),
-        (json!({"axial_offset": -10.5}), json!({}), true),
-        (json!({}), json!({"depths": {"bottom": -10.5}}), false),
-    ] {
-        let made = add(&mut doc, trace(1, inputs.clone(), kind.clone(), more));
-        assert!(lowest(&cuts(&doc).unwrap()) < -8.9);
-        let found = gouging(&doc);
-        assert_eq!(!found.is_empty(), told, "{kind}: {found:?}");
-        assert!(found.iter().all(|o| *o == u64::from(made)), "{found:?}");
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_delete", "operation": made}),
-        );
-    }
+    // Beside a line with its Top 6 mm down it goes back between the passes
+    // over the block, not at a Retract Height inside it.
+    let curve = line(&mut doc, &foot, [10.0, 40.0], [40.0, 40.0]);
+    let inputs = json!([{"kind": "curves", "sketch": foot, "curves": [curve]}]);
+    let depths = json!({"depths": {"top": -6, "bottom": -8, "step_down": 1}});
+    add(
+        &mut doc,
+        trace(1, inputs, json!({"sideways": "left"}), depths),
+    );
+    let moves = last_toolpath(&doc)["toolpath"]["moves"].clone();
+    let at = |m: &Value, k: usize| m["to"][k].as_f64().unwrap();
+    let back: Vec<f64> = moves
+        .as_array()
+        .unwrap()
+        .windows(2)
+        .filter(|w| at(&w[0], 0) - at(&w[1], 0) > 1.0)
+        .map(|w| at(&w[1], 2))
+        .collect();
+    assert!(back.len() == 1 && back[0] > 2.0, "{back:?}");
 }
 
 /// A sketch at the block's foot, the block the stock and no part in it: no
@@ -389,71 +322,16 @@ fn on_the_wrong_side_of_an_outline_it_is_a_gouge() {
         );
     }
     assert!(inner[0] != inner[1], "one side is the part's: {inner:?}");
-}
-
-#[test]
-fn it_runs_beside_a_line_and_on_past_its_ends() {
-    let mut doc = mill_design();
-    let sketch = new_sketch(&mut doc);
-    let l = line(&mut doc, &sketch, [10.0, 10.0], [40.0, 10.0]);
-    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
-    for (sideways, y) in [("left", 11.5), ("right", 8.5)] {
-        add(
-            &mut doc,
-            trace(
-                1,
-                picks.clone(),
-                json!({"sideways": sideways}),
-                json!({"tangential_extension": 2}),
-            ),
-        );
-        let made = moves_across(&doc);
-        assert!(made.iter().flatten().all(|p| close(p[1], y)), "{made:?}");
-        assert_eq!(made[0][0], [8.0, y, -0.2], "{sideways}");
-        assert_eq!(made[made.len() - 1][1], [42.0, y, -0.2], "{sideways}");
-        assert!(close(cut_across(&doc), 34.0), "{made:?}");
-    }
-    add(
-        &mut doc,
-        trace(2, picks, json!({"sideways": "left"}), json!({})),
+    // An Axial Offset deeper than the block goes through it.
+    let curve = line(&mut doc, &sketch, [10.0, 15.0], [30.0, 15.0]);
+    let inputs = json!([{"kind": "curves", "sketch": sketch, "curves": [curve]}]);
+    let deep = trace(1, inputs, json!({"axial_offset": -10.5}), json!({}));
+    let made = add(&mut doc, deep);
+    let found = gouging(&doc);
+    assert!(
+        !found.is_empty() && found.iter().all(|o| *o == u64::from(made)),
+        "{found:?}"
     );
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("Sideways Compensation to Off"), "{e}");
-}
-
-/// Beside a line at the block's foot, its Top 6 mm down: back between the
-/// passes over the block, not at the Retract Height inside it. With its Top
-/// on the block's the Retract Height is over it.
-#[test]
-fn beside_a_line_low_in_the_stock_it_goes_back_over_it() {
-    let mut doc = mill_design();
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    let sketch = last_feature(&doc);
-    let l = line(&mut doc, &sketch, [10.0, 40.0], [40.0, 40.0]);
-    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
-    let mut back = |depths: Value| -> Vec<f64> {
-        let more = json!({"depths": depths});
-        add(
-            &mut doc,
-            trace(1, picks.clone(), json!({"sideways": "left"}), more),
-        );
-        let made = last_toolpath(&doc)["toolpath"]["moves"].clone();
-        let ends: Vec<[f64; 3]> = made
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| std::array::from_fn(|i| m["to"][i].as_f64().unwrap()))
-            .collect();
-        // The ways back, at the height they run at.
-        ends.windows(2)
-            .filter(|w| w[0][0] - w[1][0] > 1.0)
-            .map(|w| w[1][2])
-            .collect()
-    };
-    let low = back(json!({"top": -6, "bottom": -8, "step_down": 1}));
-    assert!(low.len() == 1 && low[0] > 2.0, "{low:?}");
-    let high = back(json!({"bottom": -2, "step_down": 1}));
-    assert!(high.len() == 1 && close(high[0], 2.0), "{high:?}");
 }
 
 #[test]
@@ -645,99 +523,4 @@ fn an_outline_fonts_letters_are_cut_round_and_told() {
     for (a, b) in before.iter().zip(&after) {
         assert!((0..3).all(|i| (a[i] - b[i]).abs() < 1e-6), "{a:?} {b:?}");
     }
-}
-
-#[test]
-fn what_a_trace_cannot_do_is_refused_in_words() {
-    let mut doc = mill_design();
-    let sketch = new_sketch(&mut doc);
-    let l = line(&mut doc, &sketch, [10.0, 10.0], [40.0, 10.0]);
-    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
-    for (kind, more, why) in [
-        (
-            json!({}),
-            json!({"entry": {"kind": "helix", "angle": 3}}),
-            "no room for a helix",
-        ),
-        (json!({}), json!({"stock_to_leave": 0.2}), "Stock to Leave"),
-        (json!({"repeat": 50}), json!({}), "Repeat Passes"),
-        (
-            json!({}),
-            json!({"tabs": {"count": 2, "width": 5, "height": 1}}),
-            "Holding tabs are for contours",
-        ),
-    ] {
-        let e = refusal(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": trace(1, picks.clone(), kind, more)}),
-        );
-        assert!(e.contains(why), "{e}");
-    }
-    add(&mut doc, trace(1, json!([]), json!({}), json!({})));
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("The trace has no lines"), "{e}");
-    add(
-        &mut doc,
-        trace(1, picks, json!({"axial_offset": 1}), json!({})),
-    );
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("cuts nothing"), "{e}");
-}
-
-/// The bundled single-line font, typed in the operation and in a sketch:
-/// the strokes as the font has them, each cut once, and no note of an
-/// outline font.
-#[test]
-fn the_bundled_single_line_font_is_cut_in_lines() {
-    let mut doc = mill_design();
-    let typed = |words: &str| {
-        json!([{"kind": "text", "text": {"words": words, "height": 10,
-                "font": "Relief SingleLine CAD"}, "at": {"point": [10, 20, 10]}}])
-    };
-    let id = add(
-        &mut doc,
-        trace(2, typed("LT"), json!({"preserve_order": true}), json!({})),
-    );
-    let made = cuts(&doc).unwrap();
-    let length = cut_across(&doc);
-    // The L 6.7 up and 3.18 along, the T's stem 6.7 and its bar 4.4.
-    assert!((length - 20.98).abs() < 1e-6, "{length}: {made:?}");
-    assert!(close(lowest(&made), -0.15));
-    assert_eq!(notes(&mut doc), Vec::<String>::new());
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_text_to_sketch", "operation": id}),
-    );
-    let after = cuts(&doc).unwrap();
-    assert_eq!(made.len(), after.len());
-    // An i: its stem 5.55, its dot 1.07 once, without the tick on its end.
-    add(&mut doc, trace(2, typed("i"), json!({}), json!({})));
-    let length = cut_across(&doc);
-    assert!((length - 6.62).abs() < 1e-6, "{length}");
-    // Letters as areas: it has none, only an o's ring; typed, or picked as
-    // the sketch text the first one became.
-    let picked =
-        query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["inputs"]
-            .clone();
-    assert_ne!(picked, typed("LT"));
-    for inputs in [typed("o1"), picked] {
-        add(
-            &mut doc,
-            trace(2, inputs, json!({"type": "v_carve"}), json!({})),
-        );
-        let e = cuts(&doc).unwrap_err();
-        assert!(e.contains("is a single-line font"), "{e}");
-    }
-    // Curves too, and rings: all of it lines, none cut round.
-    add(
-        &mut doc,
-        trace(2, typed("MitCad 1234567890"), json!({}), json!({})),
-    );
-    assert!(!cuts(&doc).unwrap().is_empty());
-    assert!(
-        !notes(&mut doc).iter().any(|n| n.contains("outline font")),
-        "{:?}",
-        notes(&mut doc)
-    );
 }

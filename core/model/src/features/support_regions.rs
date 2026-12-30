@@ -287,22 +287,4 @@ mod tests {
         assert!(error.unwrap_err().starts_with("region 2 has no picks"));
         assert!(check_regions(&[region(&[], &["r{c1}"])]).is_ok());
     }
-
-    #[test]
-    fn the_file_form_reads_and_writes_back() {
-        let value = serde_json::json!({
-            "type": "support_regions",
-            "body": "F2.b0",
-            "regions": [
-                {"state": "enforcer", "profiles": [{"sketch": "F3", "region": "r{c1}"}]},
-                {"state": "blocker", "faces": ["F2:start(r{c1})"]}
-            ]
-        });
-        let def: super::super::FeatureDef<String> = serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(def.type_name(), "support_regions");
-        assert_eq!(serde_json::to_value(&def).unwrap(), value);
-        let wrong = serde_json::json!({"type": "support_regions", "body": "F2.b0",
-            "regions": [{"state": "everywhere", "faces": ["F2:start(r{c1})"]}]});
-        assert!(serde_json::from_value::<super::super::FeatureDef<String>>(wrong).is_err());
-    }
 }

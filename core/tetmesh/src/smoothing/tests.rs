@@ -17,6 +17,8 @@ const FACETS: u32 = 24;
 
 /// A body's mesh as the volume mesher has it once it is refined.
 pub(crate) struct Body {
+    surface: BoundarySurface,
+    global: f64,
     geometry: Tessellation,
     plain: Tessellation,
     size: Field,
@@ -132,6 +134,8 @@ impl Body {
         let mut body = Self {
             geometry,
             plain: Tessellation::new(&surface, Vec::new()),
+            surface,
+            global,
             size,
             curve_faces,
             mesh,
@@ -159,7 +163,14 @@ impl Body {
                 curves: &self.geometry,
             },
             curve_faces: &self.curve_faces,
+            cell: self.global,
         }
+    }
+
+    /// The faces of the rod alone, its side on another surface.
+    pub(crate) fn on_a_cylinder(&self, side: AnalyticSurface) -> Tessellation {
+        let exact = [side, plane(0.0), plane(9.0)].map(Some);
+        Tessellation::new(&self.surface, exact.to_vec())
     }
 }
 
@@ -185,9 +196,9 @@ pub(crate) fn assert_same(a: &TetComplex, b: &TetComplex) {
 fn compare(body: &Body) {
     let ground = body.ground();
     let mut one_by_one = body.mesh.clone();
-    let mut moves = Vec::new();
+    let mut moves = vec![0];
     for _ in 0..3 {
-        moves.push(smooth::odt_pass(&mut one_by_one, &ground.context()).expect("a pass"));
+        moves[0] += smooth::odt_pass(&mut one_by_one, &ground.context()).expect("a pass");
     }
     for _ in 0..2 {
         let mut wanted = vec![false; one_by_one.point_count()];
@@ -209,10 +220,7 @@ fn compare(body: &Body) {
     for threads in [1, 5] {
         let (at_once, moved) = fieldcraft_parallel::with_threads(threads, || {
             let mut mesh = body.mesh.clone();
-            let mut moved = Vec::new();
-            for _ in 0..3 {
-                moved.push(delaunay_pass(&mut mesh, &ground).expect("a pass"));
-            }
+            let mut moved = vec![delaunay_passes(&mut mesh, &ground, 3).expect("the passes")];
             for _ in 0..2 {
                 let measured = Measured::new(&mesh).expect("the elements");
                 moved.push(worst_pass(&mut mesh, &ground, &measured, SIN_40).expect("a pass"));
@@ -230,4 +238,79 @@ fn compare(body: &Body) {
 #[test]
 fn points_held_by_another_surface_go_where_they_go_one_after_another() {
     compare(&Body::rod(1.2, Some(0.01)));
+}
+
+/// A sweep of FieldCraft's `snap_to_geometry`, one point after another
+/// towards its place in `places`; the points moved.
+fn onto_one_by_one(cx: &mut TetComplex, places: &[Option<Point3>]) -> usize {
+    let mut moved = 0;
+    for (v, place) in (0u32..).zip(places) {
+        let Some(place) = *place else { continue };
+        let x = cx.xyz(v).expect("a point");
+        let star = cx.star(v).expect("its elements");
+        let floor = ops::worst(cx, &star).expect("their quality");
+        let parts = [0.5, 0.25, 0.125].map(|part| {
+            let to = v3::add_scaled(x, v3::sub(place.coords(), x), part);
+            Point3::try_from(to).expect("a point")
+        });
+        for to in std::iter::once(place).chain(parts) {
+            let worst = star.iter().fold(f64::INFINITY, |worst, &tet| {
+                let corners = cx.tet(tet).expect("an element");
+                let mut points = cx.coords(corners).expect("its corners");
+                for (point, corner) in points.iter_mut().zip(corners) {
+                    if corner == v {
+                        *point = to.coords();
+                    }
+                }
+                worst.min(measure::quality(&points))
+            });
+            if worst >= floor.min(0.3) && cx.try_move(v, to).expect("a move") {
+                moved += 1;
+                break;
+            }
+        }
+    }
+    moved
+}
+
+/// The points put onto the cylinders of a rod and of the bore round it, whose
+/// facets lie further apart than the 0.01 mm between them: some are held by
+/// the other surface, and the sweeps leave each where they do one after
+/// another (mitcad#7201).
+#[test]
+fn points_go_onto_their_surfaces_as_one_after_another() {
+    let body = Body::rod(1.2, Some(0.01));
+    let ground = body.ground();
+    let exact = Ground {
+        boundary: Boundary {
+            faces: &body.geometry,
+            curves: &body.geometry,
+        },
+        ..body.ground()
+    };
+    let places = |cx: &TetComplex| -> Vec<Option<Point3>> {
+        let place = |v: u32| {
+            let on = matches!(cx.kind(v), VertexKind::Face(_) | VertexKind::Curve(_));
+            let x = cx.xyz(v).expect("a point");
+            let place = exact.context().place(cx.kind(v), x);
+            place.filter(|p| on && cx.is_used(v) && v3::distance(p.coords(), x) > 1e-9)
+        };
+        (0..cx.point_count() as u32).map(place).collect()
+    };
+    for threads in [1, 5] {
+        let (mut one_by_one, mut at_once) = (body.mesh.clone(), body.mesh.clone());
+        let mut stay = 0;
+        for _ in 0..3 {
+            let wanted = places(&one_by_one);
+            let moved = onto_one_by_one(&mut one_by_one, &wanted);
+            let made = fieldcraft_parallel::with_threads(threads, || {
+                onto_pass(&mut at_once, &ground, &wanted)
+            });
+            assert_eq!(made.expect("a sweep"), moved);
+            assert!(moved > 0 || stay > 0, "nothing moves");
+            assert_same(&at_once, &one_by_one);
+            stay = places(&one_by_one).iter().flatten().count();
+        }
+        assert!(stay > 0, "every point reached its surface");
+    }
 }

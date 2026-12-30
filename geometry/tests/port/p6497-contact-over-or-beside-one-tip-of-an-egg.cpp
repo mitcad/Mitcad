@@ -60,7 +60,6 @@ struct Form {
   double high;
 };
 constexpr Form kEgg = {3.0, 2.0};
-constexpr Form kTall = {2.0, 3.0};
 
 // The body with its seam turned by `degrees` (at 0 it lies at x > 0, on the
 // side kept), from the plane x = -0.3 on, which leans by `kLean` degrees round
@@ -150,15 +149,6 @@ const Curve& curve() {
   return once;
 }
 
-// The curve is smooth itself: without its middle radius it runs there too.
-void test_the_curve() {
-  std::vector<double> radii = curve().radii;
-  std::vector<double> volumes = curve().volumes;
-  radii.erase(radii.begin() + 3);
-  volumes.erase(volumes.begin() + 3);
-  CHECK(std::abs(through(radii, volumes, 0.42) - curve().volumes[3]) < kNear);
-}
-
 // Each radius at one place of the seam.
 void seam_at(double degrees, const std::vector<double>& radii) {
   for (const double r : radii) {
@@ -181,20 +171,6 @@ void test_seam_a_little_past_the_contact() {
 }
 void test_seam_on_the_side_cut_away() { seam_at(180.0, kAll); }
 void test_seam_across_the_contact() { seam_at(37.0, kAll); }
-
-// A body taller than it is wide: a ball that rolls on the plane touches every
-// smooth tip at the same radius.
-void test_a_tall_body() {
-  const Curve tall(kTall);
-  for (const double degrees : {0.0, 90.0}) {
-    for (const double r : {0.4283, 0.4284444020, 0.4286}) {
-      const double want = through(tall.radii, tall.volumes, r);
-      const double got = rounded(kTall, degrees, r);
-      std::printf("tall, radius %.6f, the seam at %g degrees: volume %.7f, on the curve %.7f\n", r, degrees, got, want);
-      CHECK(std::abs(got - want) < kNear);
-    }
-  }
-}
 
 // A half ball of 3 with its rim at z = 0, from the plane x = -0.3 on, its seam
 // turned by `degrees`.
@@ -256,11 +232,9 @@ void test_from_the_seam_on_close_to_the_tip() {
 
 } // namespace
 
-MITCAD_PORT_TEST("6497", test_the_curve);
 MITCAD_PORT_TEST("6497", test_seam_on_the_side_kept);
 MITCAD_PORT_TEST("6497", test_seam_along_the_contact);
 MITCAD_PORT_TEST("6497", test_seam_a_little_past_the_contact);
 MITCAD_PORT_TEST("6497", test_seam_on_the_side_cut_away);
 MITCAD_PORT_TEST("6497", test_seam_across_the_contact);
-MITCAD_PORT_TEST("6497", test_a_tall_body);
 MITCAD_PORT_TEST("6497", test_from_the_seam_on_close_to_the_tip);

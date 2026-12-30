@@ -27,9 +27,7 @@
 #      click taken out and the arc below clicked fills the rest of the disc
 #      (269.4 mm2); edited again, the arc below is kept.
 # Each feature is undone after its checks, so the next command finds the
-# sketches as they were. Run by tools/ui-profile-curves-test.sh (Linux,
-# Floating and Docked) and tools/ui-windows-profile-curves-test.ps1
-# (Windows, both layouts).
+# sketches as they were.
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -275,7 +275,7 @@ def bend_edges(design):
     faces = round_faces(design)
     check(len([f for f in faces if abs(f[0] - INSIDE) <= ON_FACE]) >= 2,
           f"not two bends of radius {INSIDE:g}: {faces}")
-    items = design.query({"query": "edges", "body": BODY, "geometry": True})
+    items = design.query({"query": "edges", "body": BODY, "geometry": True, "most": 100000})
     if isinstance(items, dict):
         items = items["edges"]
     out = []

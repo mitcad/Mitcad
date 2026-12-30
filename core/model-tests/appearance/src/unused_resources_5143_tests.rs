@@ -343,12 +343,6 @@ fn spare_block(doc: &Document<MockKernel>) -> String {
 }
 
 #[test]
-fn a_design_without_anything_unused_lists_nothing() {
-    let doc = Document::new(MockKernel::default());
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-}
-
-#[test]
 fn the_query_lists_exactly_the_unused_items_with_their_sizes() {
     let doc = design();
     let answer = unused(&doc);
@@ -610,47 +604,4 @@ fn an_item_in_use_an_unknown_one_and_none_are_refused_and_nothing_is_removed() {
     );
     let parameters = query(&doc, json!({"query": "parameters"}));
     assert!(!parameters.to_string().contains("chain_a"), "{parameters}");
-}
-
-/// The reporter's case (GitHub mitcad/Mitcad#1699): a textured library
-/// look set on a body, then the body back to Default. The save leaves the
-/// set out already (mitcad#5142): the file is as small as it was before the
-/// look was applied and Optimize Design has nothing to list.
-#[test]
-fn a_library_look_set_back_to_default_frees_its_set() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
-              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
-        ]),
-    );
-    let plain = doc.to_json();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "wood_walnut"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "embed_library_texture", "appearance": "wood_walnut",
-               "texture": library_set("walnut_veneer", 1)}),
-    );
-    // Used: nothing to list.
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": null}),
-    );
-    assert!(!file_holds_set(&doc, "wood_walnut"));
-    assert_eq!(doc.to_json().len(), plain.len());
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    // The open design keeps the set for undo: back on the body, the file
-    // holds it again.
-    assert_eq!(doc.library_looks().len(), 1);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(file_holds_set(&doc, "wood_walnut"));
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
 }

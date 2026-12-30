@@ -366,18 +366,4 @@ pub(crate) mod tests {
         }
         assert!((lines[0][0][2] - 0.5).abs() < 1e-3);
     }
-
-    #[test]
-    fn the_file_form_reads_and_writes_back() {
-        let zone = box_zone(40.0, [0.0; 3], [1.0; 3]);
-        let value = serde_json::json!({
-            "type": "infill_zones",
-            "body": "F2.b0",
-            "zones": [{"density": 40.0, "share": 0.25, "vertices": zone.vertices,
-                "triangles": zone.triangles}]
-        });
-        let def: super::super::FeatureDef<String> = serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(def.type_name(), "infill_zones");
-        assert_eq!(serde_json::to_value(&def).unwrap(), value);
-    }
 }

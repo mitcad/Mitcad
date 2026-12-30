@@ -3,7 +3,8 @@
 // mitcad#535): a block's top out of it, into it, to two sides and from an
 // offset; an annular face with its hole; an oblique face along its own
 // normal; faces that are not planar or not there refused; sides up to a
-// target (mitcad#2033), one behind the face too (mitcad#6987).
+// target (mitcad#2033), one behind the face too (mitcad#6987),
+// also as a design saved before that went (mitcad#7495).
 
 #include <cmath>
 #include <initializer_list>
@@ -502,6 +503,23 @@ void test_up_to_an_object_behind_the_face() {
         CHECK_NEAR_TOL(face_middle(*solid, end).Z(), 10.0 - offset, 1e-7);
       }
     }
+    // One of a design saved before that never turns (mitcad#7495): set to go
+    // out of the body it ends the rest of the offset in front of the face,
+    // and an offset that does not reach past the face leaves it nowhere to
+    // go; set to go into the body it ends where one of today does.
+    FaceExtrudeSpec older = spec_of(lower, 0.0);
+    older.direction_by_offset = true;
+    older.target1 = object;
+    older.target1->offset = 15.0;
+    const ShapePtr ahead = extrude_face(*body, older);
+    CHECK_NEAR(volume_of(*ahead), 30.0 * 40.0 * 5.0);
+    CHECK_NEAR_TOL(face_middle(*ahead, start).Z(), 20.0, 1e-7);
+    CHECK_NEAR_TOL(face_middle(*ahead, end).Z(), 25.0, 1e-7);
+    older.reversed = true;
+    CHECK_NEAR_TOL(face_middle(*extrude_face(*body, older), end).Z(), -5.0, 1e-7);
+    older.reversed = false;
+    older.target1->offset = 5.0;
+    CHECK(throws_with([&] { extrude_face(*body, older); }, "behind the start"));
   }
 
   // From 2 in front of the face, along a direction off its normal.

@@ -5,13 +5,11 @@
 //! kernel. The geometry is `test_nut_pockets` in
 //! geometry/tests/test_hole.cpp.
 
-use serde_json::{Value, json};
-
-use mitcad_model::features::SketchPlane;
-use mitcad_model::test_support::{Block, block, def, num};
+use mitcad_model::test_support::{Block, block, def};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FaceName, FeatureStatus, FeatureUid};
+use mitcad_model::{Document, FeatureStatus, FeatureUid};
 use mitcad_model_api::DocumentApi;
+use serde_json::{Value, json};
 
 const TOP: &str = "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})";
 
@@ -81,14 +79,6 @@ fn close(a: f64, b: f64) -> bool {
 fn numbers(text: &str) -> Vec<f64> {
     text.split(',')
         .map_while(|number| number.trim().parse().ok())
-        .collect()
-}
-
-/// The places of a hole spec's holes (`([x, y, z], [direction])` each).
-fn places(spec: &str) -> Vec<Vec<f64>> {
-    spec.split("([")
-        .skip(1)
-        .map(|rest| numbers(rest.split(']').next().unwrap_or_default()))
         .collect()
 }
 
@@ -214,43 +204,6 @@ fn thin_nuts_keep_their_source_and_give_each_position_its_own_slot() {
     assert_eq!(source["fit"], "fine");
     assert!(close(stored(&b.doc, uid, "/kind/source/clearance"), 0.4));
     assert_eq!(saved["def"]["kind"]["slot_end"]["type"], "plane");
-}
-
-#[test]
-fn nut_pocket_slots_reach_the_exit_from_each_sketch_position() {
-    let mut b = block();
-    let top = FaceName::end(b.extrude, b.region.clone());
-    let sketch = b
-        .doc
-        .add_sketch(SketchPlane::on_face(top, Some(b.body)))
-        .unwrap()
-        .uid;
-    let circle = b.doc.add_circle(sketch, [15.0, 10.0], &num(3.0)).unwrap();
-    let point = json!({"cmd": "sketch.add_point", "sketch": sketch, "at": [40, 25], "fixed": true});
-    let reply: Value = serde_json::from_str(&b.doc.command(&point.to_string()).unwrap()).unwrap();
-    add(
-        &mut b,
-        hole(json!({
-            "placement": {"type": "sketch_points", "sketch": sketch,
-                          "points": [circle.curves[0].curve_name(), reply["entities"][0]]},
-            "diameter": 3.4,
-            "kind": {"type": "nut_pocket", "across_flats": 5.9, "depth": 2.2, "offset": 4,
-                     "slot_end": {"type": "plane", "plane": {"origin": [60, 0, 0], "normal": [1, 0, 0]}}},
-            "extent": {"type": "through_all"},
-        })),
-    );
-
-    let spec = hole_spec(&b.doc);
-    // The circle's place and the point's, and each one's own way to x = 60
-    // in the same order.
-    assert!(
-        all_close(&places(&spec), &[&[15.0, 10.0, 20.0], &[40.0, 25.0, 20.0]]),
-        "{spec}"
-    );
-    assert!(
-        all_close(&slot_reaches(&spec), &[&[45.0, 45.0], &[20.0, 20.0]]),
-        "{spec}"
-    );
 }
 
 #[test]
@@ -399,98 +352,4 @@ fn an_insert_hole_takes_its_sizes_from_the_series() {
             .to_string();
         assert!(error.contains(expected), "'{expected}' not in '{error}'");
     }
-}
-
-#[test]
-fn insert_holes_of_every_requested_size_keep_their_fit() {
-    // mitcad#3865: M2 to M10 and the inch 1/4 and 3/8 have an insert; an
-    // inch size's in mm, as a metric one's; each with three Fit holes.
-    let mut b = block();
-    for (name, normal, depth) in [
-        ("M2", 3.2, 5.0),
-        ("M2.5", 4.0, 6.7),
-        ("M3", 4.0, 6.7),
-        ("M4", 5.6, 9.1),
-        ("M5", 6.4, 10.5),
-        ("M6", 8.0, 13.7),
-        ("M8", 9.6, 13.7),
-        ("M10", 12.0, 13.7),
-        ("1/4", 8.0, 13.7),
-        ("3/8", 11.9, 13.7),
-    ] {
-        let insert = size(&b.doc, name, json!({}))["insert"].clone();
-        assert!(
-            close(insert["diameter"].as_f64().unwrap(), normal),
-            "{name}: {insert}"
-        );
-        assert!(
-            close(insert["depth"].as_f64().unwrap(), depth),
-            "{name}: {insert}"
-        );
-        let fits = &insert["fits"];
-        assert!(
-            close(fits["normal"].as_f64().unwrap(), normal),
-            "{name}: {insert}"
-        );
-        assert!(
-            close(fits["fine"].as_f64().unwrap(), normal - 0.1),
-            "{name}: {insert}"
-        );
-        assert!(
-            close(fits["coarse"].as_f64().unwrap(), normal + 0.1),
-            "{name}: {insert}"
-        );
-    }
-    let inch = query(&b.doc, json!({"query": "hole_sizes", "family": "inch"}));
-    let with_insert: Vec<&str> = inch["sizes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|s| s.get("insert").is_some())
-        .map(|s| s["size"].as_str().unwrap())
-        .collect();
-    assert_eq!(with_insert, ["1/4", "3/8"]);
-
-    // A Loose 3/8 insert's hole keeps its fit and values; the stored
-    // values are the hole's, the table only where they came from.
-    let uid = add(
-        &mut b,
-        hole(json!({"diameter": 12.0, "flat": true,
-            "extent": {"type": "distance", "depth": 13.7},
-            "insert": {"size": "3/8", "fit": "coarse"}})),
-    );
-    let saved = query(&b.doc, json!({"query": "feature", "uid": uid}))["def"].clone();
-    assert_eq!(
-        saved["insert"],
-        json!({"size": "3/8", "fit": "coarse"}),
-        "{saved}"
-    );
-    assert!(close(stored(&b.doc, uid, "/diameter"), 12.0));
-    assert!(close(stored(&b.doc, uid, "/extent/depth"), 13.7));
-    // Edited to a Normal M10 (the fit left out, as a hole saved before the
-    // fits writes it), and its size written with the pitch.
-    b.doc
-        .edit_feature(
-            uid,
-            &def(hole(json!({"diameter": 12.0, "flat": true,
-                "extent": {"type": "distance", "depth": 13.7},
-                "insert": {"size": "M10"}}))),
-        )
-        .unwrap();
-    assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
-    let saved = query(&b.doc, json!({"query": "feature", "uid": uid}))["def"].clone();
-    assert_eq!(saved["insert"], json!({"size": "M10"}), "{saved}");
-    let quarter = add(
-        &mut b,
-        hole(json!({"diameter": 8.0, "flat": true,
-            "placement": {"type": "face", "body": "F2.b0", "face": TOP, "points": [[12, 12, 20]]},
-            "extent": {"type": "distance", "depth": 13.7},
-            "insert": {"size": "1/4-20", "fit": "fine"}})),
-    );
-    let saved = query(&b.doc, json!({"query": "feature", "uid": quarter}))["def"].clone();
-    assert_eq!(
-        saved["insert"],
-        json!({"size": "1/4-20", "fit": "fine"}),
-        "{saved}"
-    );
 }

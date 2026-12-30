@@ -4,7 +4,8 @@
 # The ends no handler of MitCad's is called for (mitcad#7060) in the build
 # VM, each really made (MITCAD_TEST_CRASH, crash::endNow):
 #   1. The workers, started alone: a fail-fast exit of each, an invalid
-#      parameter, a pure virtual call and an abort of the import worker.
+#      parameter, a pure virtual call, an abort and a fault under the
+#      heap's lock (mitcad#7667) of the import worker.
 #   2. MitCad: a fail-fast exit (a), a corrupt heap (b), an invalid
 #      parameter of the C runtime (c), a stack overflow (d). Each leaves one
 #      crash-<time>-<pid>.dmp beside the session log and one report; the
@@ -74,9 +75,10 @@ function Wait-End([string]$Description) {
   $script:UiProcess.WaitForExit()
 }
 
-# Test-Left description crashes dumps signal [message]: exactly one report
-# and one dump of the ended process, the report whole and of that signal.
-function Test-Left([string]$Description, [string]$Crashes, [string]$Dumps, [string]$Signal, [string]$Message = '') {
+# Test-Left description crashes dumps signals [message]: exactly one report
+# and one dump of the ended process, the report whole and of one of the
+# signals, which is then in $script:LeftSignal.
+function Test-Left([string]$Description, [string]$Crashes, [string]$Dumps, [string[]]$Signals, [string]$Message = '') {
   $id = $script:UiProcess.Id
   # Written before the process is gone; the folder may show it a moment later.
   $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -93,8 +95,9 @@ function Test-Left([string]$Description, [string]$Crashes, [string]$Dumps, [stri
   $lines = @(Get-Content -Encoding UTF8 $reports[0].FullName)
   if ($lines[0] -cne 'MitCad crash report 1' -or $lines[-1] -cne 'end') { Ui-Fail "${Description}: the report is not whole" }
   if ($lines -cnotcontains "pid: $id") { Ui-Fail "${Description}: the report is not of process $id" }
-  if ($lines -cnotcontains "signal: $Signal") {
-    Ui-Fail "${Description}: the report's '$($lines -like 'signal: *')', not '$Signal'"
+  $script:LeftSignal = $Signals | Where-Object { $lines -ccontains "signal: $_" } | Select-Object -First 1
+  if (-not $script:LeftSignal) {
+    Ui-Fail "${Description}: the report's '$($lines -like 'signal: *')', not '$($Signals -join "' or '")'"
   }
   if ($Message -and -not ($lines -clike "message: *$Message*")) {
     Ui-Fail "${Description}: the report's '$($lines -like 'message: *')' does not say '$Message'"
@@ -108,7 +111,7 @@ function Test-Left([string]$Description, [string]$Crashes, [string]$Dumps, [stri
     $read = $stream.Read($head, 0, 4)
   } finally { $stream.Dispose() }
   if ($read -ne 4 -or [System.Text.Encoding]::ASCII.GetString($head) -cne 'MDMP') { Ui-Fail "${Description}: the dump is no minidump" }
-  Write-Host "ok   ${Description}: a report of $Signal and a dump"
+  Write-Host "ok   ${Description}: a report of $($script:LeftSignal) and a dump"
 }
 
 Write-Host '--- 1. The workers'
@@ -122,13 +125,14 @@ foreach ($case in @(
     @('import-worker', 'invalid-parameter', 'INVALID_CRT_PARAMETER', 'invalid parameter'),
     @('import-worker', 'pure-call', 'FATAL_APP_EXIT', 'pure virtual function'),
     @('import-worker', 'abort', 'SIGABRT', ''),
+    @('import-worker', 'heap-fault', 'EXCEPTION_ACCESS_VIOLATION', ''),
     @('render-worker', 'fast-fail', 'FAST_FAIL', 'fail-fast code 7'))) {
-  $worker, $end, $signal, $message = $case
+  $worker, $end, $signals, $message = $case
   $program = if ($worker -eq 'render-worker') { $render } else { $script:UiApp }
   $arguments = if ($worker -eq 'render-worker') { @('--list-devices') } else { @('--import-worker') }
   Start-End "$worker-$end" $program $arguments "$worker-$end"
   Wait-End "$worker, $end"
-  Test-Left "$worker, $end" $crashes $dumps $signal $message
+  Test-Left "$worker, $end" $crashes $dumps $signals $message
 }
 Remove-Item Env:MITCAD_CRASH_DUMP_DIR -ErrorAction SilentlyContinue
 
@@ -152,19 +156,21 @@ function Test-Offered([string]$Signal, [string]$Description) {
   Write-Host "ok   ${Description}: the next start offers its report"
 }
 
+# A damaged block's header is noise to the heap: it finds the damage, or
+# faults on an address it reads there (mitcad#7667).
 $before = $null
 foreach ($case in @(
     @('fast-fail', 'FAST_FAIL', 'fail-fast code 7'),
-    @('heap-corruption', 'HEAP_CORRUPTION', ''),
+    @('heap-corruption', @('HEAP_CORRUPTION', 'EXCEPTION_ACCESS_VIOLATION'), ''),
     @('invalid-parameter', 'INVALID_CRT_PARAMETER', 'invalid parameter'),
     @('stack-overflow', 'EXCEPTION_STACK_OVERFLOW', ''))) {
-  $end, $signal, $message = $case
+  $end, $signals, $message = $case
   Start-End "app-$end" $script:UiApp $options "app-$end"
   Wait-End "MitCad, $end"
   if (-not "$(Ui-LogText)".Contains("Ending for a test (MITCAD_TEST_CRASH=app-$end)")) { Ui-Fail "MitCad, ${end}: ended before its test end" }
   if ($before) { Test-Offered $before[0] $before[1] }
-  Test-Left "MitCad, $end" $crashes $logs $signal $message
-  $before = @($signal, "MitCad, $end")
+  Test-Left "MitCad, $end" $crashes $logs $signals $message
+  $before = @($script:LeftSignal, "MitCad, $end")
 }
 
 Write-Host '--- 3. MitCad killed from outside'

@@ -113,6 +113,11 @@ OrderListData orderListData(const QJsonObject& answer) {
     left.partNumber = text(part, "part_number");
     left.why = whyLeftOut(text(part, "reason"), list.supplierName);
     left.parts = partLines(part.value(QStringLiteral("parts")).toArray());
+    for (const QJsonValue& entry : part.value(QStringLiteral("codes")).toArray()) {
+      const QJsonObject code = entry.toObject();
+      left.codes << QStringLiteral("%1 × %2").arg(
+          QString::number(code.value(QStringLiteral("pieces")).toInt()), text(code, "code"));
+    }
     list.leftOut.append(left);
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("forms")).toArray()) {
@@ -136,6 +141,12 @@ QStringList orderNotes(const OrderListData& list) {
                   ? QObject::tr("%n purchased part(s) left out: no supplier is known.", nullptr, count)
                   : QObject::tr("%n purchased part(s) left out: not ordered from %1.", nullptr, count)
                         .arg(list.supplierName));
+  }
+  // The machining the profiles are ordered with (mitcad#7472).
+  for (const OrderLeftOut& left : list.leftOut) {
+    if (!left.codes.isEmpty()) {
+      notes << QObject::tr("%1: ordered cut to length with %2.").arg(left.designation, left.codes.join(QStringLiteral(", ")));
+    }
   }
   return notes;
 }

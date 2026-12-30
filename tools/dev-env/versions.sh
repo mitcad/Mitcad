@@ -165,6 +165,11 @@ ROCM_HIP_DEV_SHA256=5cc26232d8b7fd3ced173c07183be1d8c262beadce74fc44360e986d9f10
 ROCM_WINDOWS_VERSION=7.11.0
 ROCM_WINDOWS_URL=https://repo.amd.com/rocm/whl/gfx110X-all/rocm_sdk_core-7.11.0-py3-none-win_amd64.whl
 ROCM_WINDOWS_SHA256=d2dd0c18621188f53e95273118d425091421c90128b68249617d1eccb7046c5d
+# The kernels' code object version. ROCm 7's clang writes 6 by default, which
+# AMD's runtime reads from ROCm 6.3 on; the oldest Windows driver that Cycles
+# takes (Adrenalin 24.9.1) has HIP 6.2, which reads 5, as do the newer ones
+# (mitcad#7644).
+HIP_CODE_OBJECT_VERSION=5
 # The kernels: one per GPU architecture; a GPU of another one has none. Cycles
 # lists gfx10 and newer only, so its older Vega kernels are left out.
 HIP_ARCHITECTURES="gfx1010;gfx1011;gfx1012;gfx1030;gfx1031;gfx1032;gfx1034;gfx1035;gfx1036;gfx1100;gfx1101;gfx1102;gfx1103;gfx1150;gfx1151;gfx1152;gfx1200;gfx1201"

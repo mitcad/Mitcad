@@ -227,7 +227,7 @@ class Design:
 # The model's edges.
 
 def edges_of(design, body):
-    items = design.query({"query": "edges", "body": body, "geometry": True})
+    items = design.query({"query": "edges", "body": body, "geometry": True, "most": 100000})
     if isinstance(items, dict):
         items = items["edges"]
     edges = []

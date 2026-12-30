@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Favorite Parameters (mitcad#2203, GitHub mitcad/Mitcad#547), the shared
 # input script of tools/ui-favorite-parameters-test.sh (Linux),
-# tools/ui-windows-favorite-parameters-test.ps1 (Windows) and
-# tools/ui-macos-favorite-parameters-test.sh (macOS), run in the Floating
-# and in the Docked layout on favorite-parameters.json saved as
-# favorite-parameters.mitcad in the work folder: width = 1200 mm (600 mm
-# to 2400 mm in 10 mm steps, strict, shown as a slider), depth = width / 20
+# run in the Floating and in the Docked layout on favorite-parameters.json
+# saved as favorite-parameters.mitcad in the work folder: width = 1200 mm (600
+# mm to 2400 mm in 10 mm steps, strict, shown as a slider), depth = width / 20
 # and shelves = 4, none starred. The card is the design's form, compact
 # (mitcad#2691): its rows are the form's. ASCII only: the Windows runner
 # copies it as ASCII.

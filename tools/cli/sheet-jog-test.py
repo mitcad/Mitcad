@@ -206,7 +206,7 @@ class Design:
         return self.query({"query": "measure", "a": {"body": BODY}})["a"]["volume"]
 
     def faces(self):
-        return self.query({"query": "faces", "body": BODY, "geometry": True})
+        return self.query({"query": "faces", "body": BODY, "geometry": True, "most": 100000})
 
     def names(self):
         return sorted(name for face in self.faces() for name in face["names"])
@@ -374,12 +374,13 @@ def check_measures(session):
 
     # Where the first bend starts: the fixed face ends there.
     for position, start in (("bend_line", 50.0 - allowance(QUARTER) / 2.0),
-                            ("inside", 50.0 - (R + T)), ("outside", 50.0 - R)):
+                            ("inside", 50.0 - (R + T)), ("outside", 50.0 - R),
+                            ("bend_end", 50.0 - allowance(QUARTER))):
         design.edit(made, jog(at, 10, position=position), position)
         near(design.face("F3:sheet_front(0)")["max"][0], start,
              f"{position}: the first bend's start", 1e-5)
         check_step(design, made, QUARTER, 10.0, "outside", False, position)
-    print("ok   the first bend inside, outside and about the line")
+    print("ok   the first bend inside, outside, about and before the line")
 
     design.edit(made, jog(at, 10, keep_length=False), "Keep Length off")
     close(design.volume(), volume(QUARTER, 10.0, False), "the volume from the blank as it is")

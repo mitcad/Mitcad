@@ -144,7 +144,7 @@ a zoomed-out view.
 The click fills **Offset** and **From** (End A, End B, Middle or Middle
 of Gap):
 
-- Flush with end B is From End B, Offset 0
+- Flush with End B is From End B, Offset 0
 - On the middle is From Middle, Offset 0
 - On the middle of a gap is From Middle of Gap, Offset 0
 - Elsewhere it is the nearer end and the distance from it
@@ -189,17 +189,17 @@ becomes longer or gets another section size. Only a profile stands
 centered; a slider, a nut or a bracket goes in a slot.
 
 The profile stays bound to that place. When the profile it is on becomes
-longer, one flush with end B stays flush with end B. One on the middle
+longer, one flush with End B stays flush with End B. One on the middle
 stays on the middle. When you type an offset, MitCad moves the profile
-from the same reference. From end A the reference is its near face. From
-end B it is its far face, and from the middle or the middle of a gap it
+from the same reference. From End A the reference is its near face. From
+End B it is its far face, and from the middle or the middle of a gap it
 is its center. When you
 change **From**, the profile stays where it is, and the panel shows its
 offset from the new reference. A new click replaces both.
 
 **Tilt** leans the profile along the profile it stands on. A positive
-value leans it towards that profile's end B, a negative value towards
-end A. The limit is 80 degrees. 0 stands square. MitCad cuts its foot to
+value leans it towards that profile's End B, a negative value towards
+End A. The limit is 80 degrees. 0 stands square. MitCad cuts its foot to
 lie on the side. An automatic length ends flush on the face it meets.
 
 On an end: a click on a profile's end face puts the new profile on that
@@ -254,13 +254,50 @@ new profile before you click **Place**.
   profile. End A and 0 are the default: with a matched length both ends
   are flush. A longer profile may stick out past the ends. For example, a
   600 mm profile on a 400 mm crossmember from End A at 0 is flush with
-  end A and sticks out 200 mm past end B.
+  End A and sticks out 200 mm past End B.
 
 The new profile stays attached to the one it lies on. It moves and turns
 with it. A matched length follows its length, and a profile placed from
 End B or the Middle keeps that place when it gets longer. Afterwards,
 **Placement** (Modify) changes its Offset, From, Across and Rotate, and
 **Length** switches between *Match target* and a typed length.
+
+**Connection**, below the placement, joins the profile to the profile it
+meets, with the parts and the holes of a real connector. The row shows when
+you place a profile on another profile's side or end. It is *None* at first:
+the profiles are not joined.
+
+1. Click a profile's side where the new profile goes.
+2. Click the **Connection** tile. The component picker opens with the ways
+   of joining that your component libraries have for these two profiles. The
+   ones that nearly fit are grayed with the reason, for example *has no core
+   bore for the thread*.
+3. Click a picture. The preview shows the connector, its screws and the
+   outlines of the holes in both profiles.
+4. Click **Place**. The profile, the connector, its screws and the holes are
+   one undo step.
+
+- When the profile's other end meets a profile too, such as a crossbar
+  between two posts, **Both Ends** shows. It is on: both ends get the
+  connection. Turn it off to join only the end you clicked.
+- **Flip Connection** shows for a connector in a hole across the profile. It
+  puts the hole on the other side. When two core bores lie in line with the
+  hole, each gets its own hole from the side nearer to it, and Flip Connection
+  changes nothing.
+- **Delivered Mounted** shows for a connector that the supplier also sells
+  mounted in the profile. The Cut List then gives the supplier's code for
+  it, and the connector is not ordered a second time.
+- If the place does not take the connection, the panel says why. **Place**
+  still places the profile, without it.
+- The panel warns when a hex key cannot get to a screw, when two connections'
+  screws or holes meet inside a profile, and when a screw's head does not fit
+  in the slot. Rest the pointer on the warning to see the place.
+
+MitCad remembers the connection you chose for these slot systems and offers
+it again for the next profile. The holes belong to the connection. They
+follow when you move, turn or lengthen a profile, and they go when you remove
+the connection. To join profiles that are placed already, or to change how
+they are joined, use [Connector](#connect).
 
 **Along sketch lines** makes a whole frame from a sketch. Draw the
 frame's lines in a sketch (a planar sketch or a 3D sketch). In Profile,
@@ -272,10 +309,23 @@ length. **Place** places them all as one step.
 
 - Each profile follows its line. When you move a line or change its
   length in the sketch, its profile moves and changes length with it.
+- The sketch can be in another component, for example one that holds only
+  the layout. The profiles go into the component the panel names after
+  *Adds to* and follow the sketch where you clicked it, also when you move
+  the sketch's component. Pick all the lines of one step in the same
+  component.
 - **Align** sets how the section sits on the line: centered (the
   default), on top of the sketch's plane or under it, or with a corner
   on the line. **Rotate** turns each profile about its line in 90
   degree steps. **Flip** runs each one from the line's other end.
+- You can also choose **Align** in the view. The preview shows seven
+  points on the section of the first profile: its middle, the middles of
+  its top and bottom sides, and its corners. Click the point to put on the
+  line. All the profiles move to match, and the list shows the same
+  choice. The larger blue point is the chosen one. Rest the pointer on a
+  point to see its name. When points lie behind one another, a click takes
+  the nearest one. To choose another, press and hold the mouse button,
+  then click its name in the list.
 - **Corners** sets how the profiles meet where two lines meet at their
   ends (an L). Its buttons:
   - *Miter* (the default): both profiles get a shared miter, and their
@@ -295,6 +345,36 @@ length. **Place** places them all as one step.
   The preview shows each profile as **Place** will make it: its miters,
   the profile that runs through at a butt, and a T's profile stopping at
   the other one's side, with the lengths in the panel to match.
+- **Include Existing Profiles** makes Corners join the new profiles to the
+  ones you placed earlier on the same sketch. Use it to build a frame in
+  parts, for example a rail first and then its uprights with another
+  alignment, one at a time or several at once. It is off at first, because
+  a shared miter also cuts the existing profile.
+  - With *Butt*, the existing profile runs through and the new one stops at
+    its side. A new profile that ends on an existing one's side stops there,
+    and the existing one stays as it is.
+  - The preview shows the existing profiles that change as they will be. The
+    panel lists them with their new lengths, apart from the new profiles.
+  - An existing profile stays as it is when its end already has a joint, when
+    you moved or cut that end yourself, when several profiles meet there,
+    when its center line passes beside the new one's, or when the corner
+    would make it longer or shorter than its component is made. The panel
+    says why. Hold the pointer over the reason to highlight the profiles it
+    is about in the view. To change a joint that is there, use **Ends**
+    (below).
+  - A rail that has its longest length already cannot run on to an outer
+    corner past its end. Give the profile at that end an **Align** that
+    keeps it within the rail's length, and the two join.
+  - Lines that already have a profile get no second one when you select the
+    whole sketch or use Chain.
+  - When the sketch is in a component placed more than once, only profiles
+    placed along the same one of its places are joined.
+  - The sketch hides each time you place profiles on it. To click more
+    of its lines, turn on its eye in the Browser. You can do this while
+    Profile is open.
+  - The new profiles are a frame of their own, and the existing ones stay in
+    theirs. One undo takes back both the new profiles and the change to the
+    existing ones.
 - MitCad keeps each corner's treatment with the corner. When you move a
   line in the sketch, the ends at its corners follow it, and a miter's
   cuts turn with the corner, so the two profiles still meet on its
@@ -306,6 +386,14 @@ length. **Place** places them all as one step.
 - Construction lines are left out when you select a whole sketch.
   MitCad places profiles along straight lines only: a selection with an
   arc, a circle or a spline is refused, and the panel says why.
+- **Connection** joins the profiles at every joint of the frame where one's
+  end meets another's side. A joint that cannot take it, for example one
+  with a mitered end, is named in a warning.
+- The sketch hides once profiles use its lines. To keep it in view while
+  you place more, set **Hide a sketch when a feature uses it** in
+  **Preferences › Sketch** to **None** before you place them. A sketch
+  that is shown then stays shown, also after you close the panel, until
+  you hide it with its eye in the Browser.
 
 The profiles you place along sketch lines in one step are one frame,
 named *Frame 1*, *Frame 2*, and so on. The Browser shows the frame as
@@ -350,14 +438,23 @@ frame as it was. A corner that cannot be made as chosen (two profiles
 that would still overlap where three or more ends meet, or two that do
 not meet in a corner) is left square, and the panel says so in a
 warning before you press **Change**, and the status bar again after it,
-as Profile does when it places them.
+as Profile does when it places them. A corner with a profile of another frame
+is not the frame's own: it stays as it is, and you change it with **Ends**.
+
+**Connection** shows how the frame's joints are joined, and *Different
+connections* when they are not all joined the same way. Click it to choose
+another one for all the joints, or *None* to take the connections away with
+their holes. The connections change with the frame in one step. A joint that
+cannot take the connection is named in a warning. It stays without one.
 
 To delete a whole frame, choose **Delete Frame** in the menu of its
 group in the timeline, or select the group in the timeline or the
 frame's component in the Browser and press Delete. Its profiles, their corners and features,
 the group and the frame's component go in one step, and the sketch
 stays. **Undo** brings the whole frame back. Deleting one profile
-leaves the rest of the frame.
+leaves the rest of the frame. The Build tab's
+[Delete](#delete-components-and-build-operations) takes the frame as one
+operation too.
 
 The profile's length runs to the profile in its way and stays bound to
 it. When that profile moves, the length follows. The preview highlights
@@ -400,7 +497,7 @@ generic panel takes any thickness.
 
 **Linear Component** places these components:
 
-- Rails, cut to length, with their hole pitch kept from end A
+- Rails, cut to length, with their hole pitch kept from End A
 - Carriages. A carriage on its rail slides along it: drag it, or use
   Animate Joint. It stops where it is flush with the rail's ends. To let
   it travel less, type **Min** and **Max**, measured from the rail's end
@@ -409,7 +506,7 @@ generic panel takes any thickness.
 - Slot-mounted carriage mounts
 - Bearings. A bearing on its shaft slides along it as a carriage does
   along its rail, within **Min** and **Max** measured from the shaft's
-  end A (empty: flush with the shaft's ends)
+  End A (empty: flush with the shaft's ends)
 - Motor plates
 
 ### Gear Drive
@@ -483,10 +580,11 @@ was and the driving end turns to match it.
 ### Mount Component
 
 **Mount Component** (Place group, after Gear Drive) puts any component
-on a profile: a bracket, a motor, a plate, or a model that you inserted
-with Insert › Component from Web. MitCad cuts the component's holes into
-the profile and can put screws in them. The result is an ordinary assembly. You can also edit it with
-the assembly tools.
+on a profile or on any other flat face of a solid body: a bracket, a
+motor, a plate, or a model that you inserted with Insert › Component from
+Web. MitCad cuts the component's holes into what it goes on and can put
+screws in them. The result is an ordinary assembly. You can also edit it
+with the assembly tools.
 
 1. Click the component to mount. To bring one in first, click one of the
    **Source** buttons: **From Library…** opens the component browser of
@@ -498,7 +596,7 @@ the assembly tools.
    setup, everything else is hidden until you have picked its face and
    holes, and a message tells you so. Then your profiles come back.
 2. The first time, give the component its **mount setup**: click the
-   component's flat face that will lie on the profile (**Mount Face**). To make that
+   component's own flat face to mount it by (**Mount Face**). To make that
    easy, the view turns to the component's largest flat face, seen at an
    angle, and zooms until the component fills most of the free view. A
    component without a flat face, such as a round shaft, is seen at an angle
@@ -512,19 +610,21 @@ the assembly tools.
    frames, which stay hidden, so you set it up once. Publish to Library
    writes them with the component. A library part that has its mount face
    and holes already, such as the foot and the flange for ISO 15552
-   cylinders, needs no setup: it lies on the face that has the holes.
-3. Click a long side of a profile (**Profile Side**), not its end: a
-   click on an end picks nothing, and the status bar says so. The
-   view shows the component where it goes and numbers the profile's
-   holes. Shift+click mounts at once.
-4. Set where it goes along the profile: **From** End A, End B or the
+   cylinders, needs no setup: it lies on the face that has the holes. A
+   part that turns, such as the library's **Butt hinge**, is mounted by
+   one of its leaves and the holes in it.
+3. Click a long side of a profile, or a flat face of any other body
+   (**Place On**). The component goes there by the click, and the view
+   numbers its holes. Shift+click mounts at once.
+4. Set where it goes. For a flat face, see **On a flat face** below. On a
+   profile's side, set where it goes along the profile: **From** End A, End B or the
    Middle, and the **Offset** from there. The view marks the profile's
    two ends *End A* and *End B*. Your click on the side sets
    From to the end nearest the click. The Offset stays 0 unless you type
    one. **Across**
    moves it across the side from its middle. **Rotate** turns it in quarter turns. **Flip** turns it end
    for end along the profile.
-5. Choose what the profile gets at each hole with the **Profile Hole**
+5. Choose what is made at each hole with the **Hole**
    buttons (hold the pointer over a button to see its name):
    - **Drill**: a hole of the screw's ISO 273 clearance. A component hole
      of 5.5 mm is for M5 and gets a 5.5 mm hole.
@@ -547,17 +647,18 @@ the assembly tools.
      tapped hole. The panel offers Rivet nut only when no slot lies under
      the holes.
    - **None**: nothing.
-   - **Auto** (the default): a slot nut where the hole lies over a slot,
-     else a drilled hole.
+   - **Auto** (the default): nothing where a matching hole is there
+     already, a slot nut where the hole lies over a slot, else a drilled
+     hole.
 
-   The **Depth** buttons choose the first wall of the profile, the whole
-   profile, or a distance. A rivet nut's hole always goes through the first wall. In a
+   The **Depth** buttons choose the first wall, the whole body, or a
+   distance. A solid block is one wall: First wall goes through it. A rivet nut's hole always goes through the first wall. In a
    tube, the first wall is the near wall only.
 
    **Size** is Auto by default: the size whose clearance hole the
    component's hole is (a 13.5 mm hole is M12). Choose a size, M3 to M24,
-   for a smaller or larger thread: the profile's holes and the screws then
-   have that size.
+   for a smaller or larger thread: the holes and the screws then have that
+   size.
 6. Optionally turn on **Screws**: socket head ISO 4762, hexagon head ISO
    4017 or countersunk ISO 10642, or a screw from your component
    libraries. Click **…** beside Screw to choose one in the component
@@ -572,31 +673,68 @@ the assembly tools.
    M5 screws 20 mm long. A screw in a tapped tube wall ends at least 1 mm
    short of the tube's far wall. A **Screw Length** that you type wins.
 7. **Mount** mounts it and closes the panel. The points that the
-   profile's holes stand on are hidden. MitCad puts the screws in after
+   holes stand on are hidden. MitCad puts the screws in after
    the component is mounted. If it cannot put them in, the component
    stays mounted and the status bar says why the screws were left out.
    To mount the same component again, **Shift+click Mount**: the panel
-   stays open with the same settings, and your next click on a side
-   mounts the next one.
+   stays open with the same settings, and your next click on a side or a
+   face mounts the next one.
+
+**On a flat face.** The component goes on any flat face of a solid body: a
+plate, a block, an imported STEP part, a part of a subassembly.
+
+- **Where it goes.** The two distances go from two edges of the face
+  (**Reference 1** and **Reference 2**, first the two nearest your click)
+  to the middle of the component's mount holes. Type **Distance 1** and
+  **Distance 2** in the panel or in the view, or drag their arrows. Click
+  another straight edge of the face to measure from it. Click near the
+  middle of the face and the component goes into the middle, and stays
+  there when the face changes its size. On a round face the distances go
+  from its center. **Angle** turns the component; 0 lines it up with the
+  face's longest straight edge.
+- **On holes that are there.** When the face has holes that all of the
+  component's mount holes fit, a click near them puts the component on
+  them. No new holes are cut, and the screws go into the holes that are
+  there. A threaded hole takes a screw of its thread. The panel names each
+  hole, for example *Hole 1: existing hole, M5 thread*. When the component
+  fits in several places, choose one in **Position**. When only some of
+  the holes are there, MitCad drills the others. Choose Drill, Tapped or
+  Rivet nut yourself to cut new holes there anyway. When you move the
+  holes, the component moves with them.
+- **What does not fit.** The component may reach over the edge of the
+  face. A mount hole may not: when one lies past the edge or over an
+  opening, **Mount** is not available and the panel says why. Rest the
+  pointer on the message to see the hole. With Hole **None** it is only a
+  warning.
+- **Linked components.** The holes belong to your assembly, and the linked
+  file does not change. The panel says *Machined in this assembly; its own
+  design stays as it is.*
+- **Components placed more than once.** Choose in **Holes In** whether
+  **This Occurrence Only** (the default) or **All Occurrences** get the
+  holes. You can change this when you edit the mount.
+- The component follows the face when the face moves, and its holes follow
+  with it.
 
 **Edit a mount later.** Double-click any hole that the mount cut into
 the profile, the joint that places the component (in the Timeline or the
 Browser), or the mounted component itself in the view. Mount Component
 opens with the mount's settings: the side, From, Offset, Across, Rotate,
-Flip, Profile Hole, Depth, Size and the screws. Change what you want and
+Flip, Hole, Depth, Size and the screws, or on a flat face its references,
+distances and angle. Change what you want and
 click **Mount**: MitCad mounts the component again in one step that one
 Undo takes back. The holes keep their places in the timeline, and screws
-that you turn off are taken out. Click another side of a profile to move
-the component there.
+that you turn off are taken out. Click another side of a profile, or
+another flat face, to move the component there.
 
 **Copy a mount to another profile.** Open the mount as for an edit and
 **Shift+click Mount**. The mount stays as it is, also when you had
 changed values in the panel, and the panel goes on as a new mount of the
-same component: it asks for a Profile Side and keeps Offset, Across,
-Rotate, Flip, the hole settings and the screws as the panel shows them.
-Click a side of another profile, or another side of the same one: the
-view shows the copy there beside the original. From is chosen for the new
-side as for any new mount. **Mount** makes the copy and closes the panel;
+same component: it asks for **Place On** and keeps Offset, Across,
+Rotate, Flip, Angle, the hole settings and the screws as the panel shows
+them. Click a side of another profile, another side of the same one, or a
+flat face: the view shows the copy there beside the original. From, or the
+distances on a flat face, are set by your click as for any new mount.
+**Mount** makes the copy and closes the panel;
 Shift+click Mount makes it and asks for the next side. A set made with
 Count and Spacing is copied whole, with its count, spacing and screws.
 Until you mount the copy nothing changes, and Cancel leaves the design as
@@ -657,7 +795,9 @@ that mount.
   it does this to all its mounts. MitCad asks first, because only Undo
   puts them together again.
 - **Delete** on the cell removes all its mounts, and on one mount's row or
-  cell only that one. The components stay where they are.
+  cell only that one. The components stay where they are. The Build tab's
+  [Delete](#delete-components-and-build-operations) removes mounts together
+  with other things.
 
 Take Out of Set, Separate into Features and Delete are in the right-click
 menus of the cell and of each mount's row. The first two are also in the
@@ -680,7 +820,8 @@ holes of all of them along that need it.
 **Several along the side.** Mount Component's **Count** is how many to
 mount along the same side, this one first, and **Spacing** the distance
 from one to the next, away from the end that From names (from End B
-they go towards End A). The view shows every copy where it goes, and the
+they go towards End A). On a flat face the copies go along Reference 1.
+The view shows every copy where it goes, and the
 panel says how many copies follow. When a copy's hole lies past an end
 of the profile, the panel says which copy it is, and OK stays off: choose
 a lower Count, a smaller Spacing or another Offset. Each copy is its own
@@ -701,8 +842,10 @@ the mounted component in the view or in the Browser, or click its mount
 cell in the Timeline. Each copy is its own component, mounted on the
 profile side it lands on with its own joint, holes and screws. The copies
 and the mount they copy are one cell in the Timeline. The view shows the
-copies where they land before you click OK. A copy that lands on no side of a profile is refused: the
-panel says which copy, and OK stays off. Copies that all lie along the
+copies where they land before you click OK. On a flat face the copies land
+on a flat face of the same component. A copy that lands on no such face
+and on no side of a profile is refused: the panel says which copy, and OK
+stays off. Copies that all lie along the
 component's own side, evenly spaced, become a set as Count and Spacing
 make it (a Rectangular Pattern or a Pattern on Path along the profile).
 A Circular Pattern about the profile's axis puts one on each side, and a
@@ -710,7 +853,7 @@ Mirror across a plane through its axis one on the opposite side; these
 copies are edited one by one: a click on their cell shows each mount's
 own.
 
-The component's holes are in the Cut List as the profile's machining.
+On a profile, the component's holes are in the Cut List as its machining.
 When you delete the component, its holes and screws go with it. Replace
 with another bracket keeps the holes when the hole pattern is the same,
 changes their size in place when the holes are bigger or smaller, and
@@ -724,13 +867,12 @@ connector keeps its holes and fasteners with the new connector.
 **A shaft into a hole.** For a rod, a pin or an axle, click its round
 face as the **Mount Face**. Mount Component then mounts it as a shaft
 into a hole of any body: a profile's, a plate's, or the bore of a bearing
-that you imported. The rows of a mount on a profile (Mount Holes, Profile
-Side, From, Offset, Profile Hole, Depth, the screws, Washer and Nut) are
-hidden, and the shaft's rows show:
+that you imported. The other rows of a mount (Mount Holes, Place On, From,
+Offset, Hole, Depth, the screws, Washer and Nut) are hidden, and the
+shaft's rows show:
 
-- **Hole**: until you click it, the shaft's ghost follows the pointer.
-  Over a hole's round wall or its rim, the ghost goes into that hole.
-  Click the wall or the rim to choose the hole. The shaft goes in from
+- **Hole**: click a hole's round wall or its rim to choose it. The shaft
+  stays where it is until you click. The shaft goes in from
   the side where the hole opens: a blind hole from its open end, a hole
   that is open at both ends from the end nearer your click.
 - **Depth**: 0 puts the end of the shaft that goes in flush with the
@@ -767,7 +909,7 @@ assembly. The assembly is mounted as one component.
 profile, MitCad marks the places where it meets other profiles (L, T,
 cross, inline). Connected junctions say so. *Show All Junctions* marks
 every one. Click a profile near a junction, or select the junction in
-the list.
+the list. A connected junction can be selected too (below).
 
 The panel lists the connectors that fit the junction's systems and the
 room in the corner. Each shows its picture, supplier and part number.
@@ -780,6 +922,26 @@ part number. Click it to show the connectors in the component picker. The
 connectors that fit come first. The connectors that nearly fit are
 grayed with the reason. A click on a picture previews that connector.
 The picker follows the junction you move on to.
+
+The list has the libraries' connections too: a connector with its screws and
+the holes that both profiles need, or a screw alone. They are the same as in
+Profile's [Connection](#profile). **Flip** and **Delivered Mounted** work as
+there. A connection always brings its own screws and holes, so *With Nuts and
+Screws* and *With End Machining* do not show for it.
+
+**To change how profiles are joined**, select a connected junction. The
+**Connector** tile then shows what joins the profiles now. Choose another
+connector or connection, and **Connect** puts it in place of the old one in
+one undo step. Choose **None** in the component picker to take the connection
+away. MitCad removes only the parts and the holes that this connection
+brought. A hole that another connection also needs stays. To take several
+connections away at once, use the Build tab's
+[Delete](#delete-components-and-build-operations).
+
+**All Similar Junctions** connects every junction of the same kind between
+profiles of the same two slot systems that is joined as this one is now. The
+number after its name says how many there are. The preview shows them all, and
+they are one undo step.
 
 **Connect** places the selected connector with its nuts and screws and
 the end machining it needs, for example a bore in the profile's end.
@@ -1061,6 +1223,56 @@ shelves, the box with box joints and a sliding lid beside it, and the
 sliding dovetail groove of [Router Edge](modify-features.md#router-edge) routed in a board
 to take a shelf with Wood Joint's Sliding Dovetail.
 
+#### Frame Plate
+
+**Frame Plate** (Connect group) adds the plates of a steel frame. Choose
+the **Type**, then click near the ends or corners where the plates go,
+several at once. The view shows the plates before you click OK.
+
+- **Base Plate**: a plate under a free end, for example a post's foot.
+- **End Plate**: a plate on an end that stands against another component.
+  It is bolted through the other component's wall. Where two ends meet in
+  line, both get a plate. The components are shortened by the plates.
+- **Splice Plate**: a plate over the joint of two components in line, on
+  the side you click, or with **Both Sides** on the opposite side too.
+  Without holes it is a plate to weld.
+- **Gusset**: a plate in the corner of two components, at any angle.
+  Click one of them near the corner. **Leg 1** and **Leg 2** run along
+  the components, **Inner Corner Cut** makes room for their weld, and
+  **Two Gussets** makes a pair.
+
+**Size By** gives a base or end plate's size: an *Overhang* past the
+component, the same on every side or **Each Side on Its Own**, or a
+*Width and Depth*. **Corner** can be sharp, chamfered or round.
+
+**Holes** are 0, 2, 4, 6 or 8 in even rows, **Edge Distance** from the
+edges. Choose the **Bolt Size** and the **Fit** for its clearance holes,
+or *Custom* and a **Diameter**. **Slots** makes them slots. For an end
+plate or a splice plate, **Bolts** puts bolts, washers and nuts from the
+library in the holes, long enough for what they hold together. Change or
+remove them later with **Fasteners**.
+
+A base plate goes *Outward*, past the end, or *Inward*: the component is
+cut back and the frame keeps its height. When the component leans,
+**Level** keeps the plate square to the design's up direction, or
+parallel to a plane or face you pick, and cuts the end to it.
+
+The panel warns when a hole is nearer to an edge than 1.2 times its
+diameter, when a bolt's head does not lie flat, and when a hole meets the
+component's wall. Point at the warning to see the place in the view. A
+plate that does not fit is refused in words, for example one inside
+another component or a gusset longer than its component.
+
+Each plate is a component of its own, named after its component (*Post
+Base Plate*), in the same material. It follows the components when they
+move or change size. To change a plate, click its place or the plate
+itself again: the panel shows its values. To remove it, choose **Delete
+Component** from its context menu. The Bill of Materials lists the plates
+and the bolts. The Cut List has a table of the plates with their size,
+thickness, holes, material and mass, equal plates on one row. A plate can
+go on a cut sheet, where its holes are cut too, and a drawing can note
+its holes.
+
 #### Welds
 
 **Weld** (Connect group) welds two parts together in the 3D model: two
@@ -1163,6 +1375,28 @@ not in the weld's length or volume, and its symbol on a drawing is not all
 around. Shorter legs can make a gap smaller. If no corner is left anywhere
 along the joint, the weld is refused.
 
+**All the welds of a frame at once.** Set **Joints** to *Whole Frame*.
+Pick one member to weld the whole frame it is in, or several members to
+weld only the places those meet. MitCad welds every place two members
+meet, and also their base plates, end plates, splice plates, gussets and
+end caps:
+
+- A corner gets a fillet weld. Ends that lie flush get a groove weld,
+  drawn as lines.
+- **Size** *From the Wall* takes 0.7 times the thinner wall of each
+  joint, rounded to the nearest 0.5 mm and at least 2 mm. *Custom* uses
+  one **Weld Size** for all.
+- **Bead**, **Process** and **Intermittent** apply to all of them.
+- The two sides of a bolted joint get no weld, and a joint you welded
+  before stays as it is.
+- A joint that cannot be welded, for example one with a gap, is left out.
+  The panel names it with the reason and makes the others.
+
+The panel shows how many welds OK makes and how many joints it leaves
+alone. The welds are ordinary welds that you can edit one by one. They
+are in one folded group in the timeline, and one Undo takes them all
+back.
+
 MitCad says in words when a weld does not fit, for example "the other
 part's face does not reach under the weld's toe; a fillet weld needs a
 corner between the parts", or when the groove is deeper than the parts.
@@ -1204,7 +1438,9 @@ before it. **About** says which way the cut leans.
 For an end that meets another profile, the choices are *Towards the
 component it meets*, *Away from the component it meets* and *Across the
 corner*, one way or the other. An arrow from the end shows the lean. For
-an end that meets nothing, the choices are the profile's own axes. *End
+an end that meets nothing, the choices are the profile's own axes that the
+cut turns about: *+X*, *-X*, *+Y* and *-Y*. *-X* is the same turn as *+X*
+the other way. *End
 Machining* sets a bore in the end, or none. The bore has a diameter, a
 depth and a thread, for a screw or an automatic connector. The other
 end's machining stays as it is.
@@ -1244,6 +1480,27 @@ is and how it is treated now. Choose the new treatment with the
   to 5 mm short of it): *Near Side* stops the end at the side that faces
   it, *Far Side* runs it through to the other side, and *Square* leaves
   it where its line ends.
+
+- **Cope** cuts the end to the outer surface of the component it meets,
+  for example a round tube that ends on another round tube. It is offered
+  at a T and at an L, also when the tubes are drawn at an angle or beside
+  each other's middle.
+  **Gap** leaves the same room all round for the weld (0 to start with).
+  Both components can be round or square tubes, or both open sections,
+  such as two beams. An end that cannot be
+  coped is refused in words, for example one that does not reach the
+  other component.
+
+A coped end follows both components when they move, turn or change size.
+When several ends are coped at one point, each is cut to the ones placed
+before it too. The **Cut List** gives the length to saw before coping,
+the longest side, and says *Coped* with the angle between the two. To
+mark the cut on a round or square tube, print its template: open a cut
+sheet, choose **Add Components…** and the component's *template of coped
+end*. It is the outside of the tube unrolled at 1:1, with the cut as its
+upper edge, a straight line along the tube at the longest side and the
+component's name. Print it, or export it as DXF or SVG, and wrap it round
+the tube ([Cut sheets](outputs.md#cut-sheets)).
 
 OK changes both profiles in one step. MitCad keeps the treatment with
 the corner, so the ends follow when either line moves, and a miter's
@@ -1304,8 +1561,10 @@ of Materials lists it as a plate with its size (*Plate 40 x 40 x 5*),
 and the Cut List has a table of the end cap plates with their size,
 thickness, area, material and mass. To change a cap, pick its end again
 with new values; to remove it, select it and choose **Delete Member** or
-**Delete Component** from the context menu. Removing a
-component removes its caps too.
+**Delete Component** from the context menu, or pick it in the Build tab's
+[Delete](#delete-components-and-build-operations). Removing a
+component removes its caps too. For a plate larger than the section, with
+bolt holes, use [Frame Plate](#frame-plate).
 
 **Flip** and **Rotate 90°** apply to the components you select. Enter turns
 them again. To put a flipped component back, use Flip on it again. This
@@ -1318,7 +1577,7 @@ plane or a face, it shows its **Offset** off it and its **Rotate**.
 Change them, and OK moves the component in one step. A component placed
 otherwise has its place in its joint: edit that with **Joint**. For a
 carriage, Placement also shows **Min** and **Max**, how far it may slide
-along its rail, measured from its end A. Empty means flush with the
+along its rail, measured from its End A. Empty means flush with the
 rail's end; an empty Max follows the rail's length.
 
 A drag does not move a component BUILD placed. The frame stays where you
@@ -1397,6 +1656,33 @@ the faces it painted. When something placed on the component uses a face or fram
 the new features would not make, nothing is converted, and the message
 says what. Undo takes the conversion back in one step.
 
+#### Change a profile for another
+
+To try a frame in another profile, you do not have to build it again.
+Choose **Replace Component…** on a placed profile, in the browser or in the
+view, then **Library part** and **Choose…**, and pick the other profile.
+
+- The profile keeps its place, its length and what the length is bound to,
+  its turn, end cuts and holes. A name you gave it stays; an automatic name
+  follows the new profile. A profile placed by two points between others is
+  cut to fit between them again, unless you typed its length.
+- The new profile can have another section. What was flush with an end
+  stays flush, what was in the middle stays in the middle, a corner still
+  closes, and a profile lying on a plane rests on it again. Components
+  placed on the profile move to its new sides.
+- The Cut List, the supplier and the part number are the new profile's at
+  once.
+- A connector or a nut for another slot stays where it is, and the status
+  bar names it. Swap or remove it yourself.
+
+If you put in something that is not a library's profile cut to length, such
+as a component of your own, it is an ordinary component from then on. The
+status bar says that it is not in the Cut List any more.
+
+An AI assistant can change many profiles at once, in one undo step: ask it,
+for example, to change every profile of the frame to another one from a
+library you have installed.
+
 ### Output
 
 **Cut List** lists the components to cut. Components that are the same are grouped.
@@ -1405,6 +1691,32 @@ part number and mass. A component with text options, such as a beam with
 a size and a steel grade, is named by them, and each size and grade has
 its own row and its own stock. The list also shows the stock lengths the parts
 come from, with the kerf (the saw cut's width), and the other components.
+
+**Holes and the supplier's codes.** **Machining** lists every hole of a Build
+profile, also one you made with Hole: its thread, size and depth, *through*,
+the counterbore, the side it starts on and its distance from the nearer end.
+For example, *Ø4.5 mm through from its +X side, 10.0 mm from End A*. The side
+is named by the profile's own X or Y axis: the +X side is the one that the
+profile's X axis points out of, whichever way the profile lies in the design.
+The eye of the component's own Origin folder in the Browser shows these axes.
+End A and End B are the ends that Build marks in the view. A hole in an end
+reads *M5 Ø4.2 × 15.0 mm at End A*. The sizes are in the design's unit.
+**Ends** and **Connector** write holes the same way.
+
+**Mitered ends and joinery.** The **End A** and **End B** columns say
+*square* or give the cut's angle and the profile's axis it turns about, for
+example *45° about +X*; *-X* is the same turn the other way. A cut made for
+timber joinery is in **Machining** by its name and size, such as *Half-lap
+148.0 × 24.0 × 148.0 mm*.
+
+When the profile's library lists the supplier's machining codes, **Code at
+End A** and **Code at End B** say how to order each end, such as `M5` for a
+thread in the core or `D5,5V` for a vertical hole. V is worked out from the
+way the hole runs in the section. Holes that no code covers follow as *own
+work* with their sizes: you make these yourself. MitCad never puts a nearly
+right code in their place. A connector that is delivered mounted has the code for the hole and
+the connector together, such as `D9 SSV mounted`, and is then not in the list
+of components to buy.
 
 With timber in the design, the **Stock** table tells two lengths apart.
 **Maximum Stock Length** is the longest length the timber is sold in; a
@@ -1422,7 +1734,8 @@ timber sold only in 5400 mm, the Offcut would be 4194 mm.
 Panels have a table of their own, **Panels**. Each panel shows its width,
 height and thickness as cut: a tongue, or the edge that goes into a dado
 or groove, is part of its size. It also shows which way the grain runs,
-its material, the dados, rabbets and grooves cut into it, its area, its
+its material, the dados, rabbets and grooves cut into it and the cuts
+beside a tongue (*Tongue*), its area, its
 volume in cubic meters (cubic feet in an inch or foot design) and board
 feet, and its mass. The grain runs along
 the panel's longer side unless you turn it (Grain in the panel's own
@@ -1693,12 +2006,15 @@ the size, the depth and the length from what you click.
 1. Select **Piping**. The panel opens, and the view marks the free ends of
    the pipes and fittings that are in the design.
 2. Select the **Material**, the **Joint** and the **Shape**. The panel shows
-   only the materials that your libraries have. A joint or a shape that they
-   do not have for your other choices is dimmed. Hold the pointer over it to
-   see the reason.
+   only what your libraries have: the joints that they have in the material,
+   and the shapes that they have with the joint. On an end that you clicked,
+   it shows only what goes there. Hold the pointer over an
+   icon to see its name.
 3. Click where the component goes: a free pipe end, a round end or a hole of
    any body, or a flat face. The component shows in its place, in the size of
    that end. If you click nothing, the component goes to the origin.
+   On a pipe that comes from no library, such as one of an imported model,
+   click its side or any part of its end.
 4. Press Enter, or click **Place**. MitCad selects the next free end. After
    a tee, this is the end of its run.
 5. Select the next shape and press Enter again, or click a different end.
@@ -1717,17 +2033,29 @@ are possible and shows them.
 
 - **Joint**: **Threaded**, **Press**, **Welded** and **Flanged**, and other
   joints when your libraries have them. It is the joint of the end that
-  connects.
-- **Other End**: **Inside** or **Outside**, for example for an elbow whose
-  other end also goes into a fitting. The panel shows it only when there are
-  both.
+  connects. On an end that you clicked, you can also select the joint that
+  the line continues with: **Press** on a threaded end shows the fittings
+  that have a thread and a press end.
+- **Other End**: **Inside** or **Outside**, two icons. **Inside**: the other
+  end takes the next component inside it, as an internal thread or a socket
+  does. **Outside**: it goes into the next component, as an external thread
+  does. The panel shows it only when there are both. A reducing nipple is
+  under **Reducer** with **Outside**, and also under **Nipple**.
 - **Size**: the size of the end that you clicked, or else the size that you
   used last. A size that you select stays.
 - **Component**, **Supplier** and **Standard**: shown when more than one
   component fits. The button beside **Component** opens the
-  [component picker](libraries.md#component-picker).
+  [component picker](libraries.md#component-picker). A component that you
+  select stays until you place it or select another material, joint or shape
+  that it does not have. If it does not fit the end that you click,
+  MitCad does not put another one in its place: the panel tells you why, for
+  example that the threads do not go together, and **Place** is off. Select
+  another component, or click a different end.
 - **Connected End**: the end of the component that goes to the end that you
-  clicked. Press **F** with the pointer over the view to take the next one.
+  clicked. For a component with two ends, the button turns it round. With
+  more ends, select one from the list. **F** with the pointer over the view
+  does the same. A reducer shows its sizes in both directions, and turns
+  round when the size that you select needs it.
   With a tee, the line can thus go on from its branch. Another component
   starts from its own first end that fits.
 - The other options of the component, for example its wall, the form of a
@@ -1757,12 +2085,21 @@ you select a different wall or when no library has the wall of the pipe.
   for sockets, **Root Gap** for a butt weld, and **Gasket** (the thickness)
   between flanges. Leave the field empty for the value of the component.
 - **Length** is the length of a pipe from end to end. Type it, or drag the
-  arrow at the pipe's free end.
+  arrow at the pipe's free end. **To Next**, the button after the field, makes
+  the pipe go to the next free pipe end or flat face on its axis.
 - **To** makes a pipe go to a different free end or to a flat face. Click
-  **To**, and then click the end or the face. It must be on the pipe's axis,
-  and an end must point at the pipe. MitCad calculates the length, with the
-  depth in that end included. When the end or the face moves, the length
-  follows.
+  **To**, and then click the end or the face. An end must point at the pipe.
+  MitCad calculates the length, with the depth in that end included. When the
+  end or the face moves, the length follows.
+- **Allowed Angle** shows when **To** is an end. The end can be a little off
+  the pipe's axis: the pipe goes straight to it and stands at a small angle
+  in its two joints. The other components do not move. The panel shows the
+  result, for example *6 mm aside, 0.3° in the joints*. The limit is 1° in
+  each joint, and 0° for welds and flanges. Type a different limit up to 10°,
+  or 0 to accept only an end on the axis. If the end is too far aside, the
+  panel tells you how far and in which direction. If the end moves later, the
+  length and the angle follow, and the joint shows a warning when the angle
+  is more than the limit.
 
 #### Flanges and welds
 
@@ -1782,6 +2119,13 @@ you select a different wall or when no library has the wall of the pipe.
   its bore is wider than the pipe.
 
 Both are off until you select them. MitCad remembers your choice.
+
+#### Threads
+
+**Modeled Threads** shows for a component that has threads. Select it to cut
+the grooves of the threads into the body, for example for 3D printing. When it
+is off, a thread is shown as rings. The choice stays for the next components
+of the line, and you can change it later with **Edit Piping…**.
 
 #### Change a pipe or a fitting
 
@@ -1803,6 +2147,25 @@ yourself.
 In the **Bill of Materials**, each pipe has its size, its material and its
 length. The **Cut List** has a row for the pipes of each size and length.
 
+In the timeline, each pipe or fitting is one icon, *Piping Press elbow*, with
+its joint, its length to an end, its welds and the bolts in its holes. Click
+or double-click the icon to change the component in the panel. Delete on the
+icon removes the component with all of these.
+
+#### Valves and other components
+
+**Piping Component** (Piping group) places what the **Shape** row does not
+have, such as a valve or a pump.
+
+1. Select **Piping Component**. The library window opens and lists the
+   components that have a pipe end. To see all components, clear **Only
+   components for pipes**.
+2. Select the component and click **Insert**.
+3. Click the pipe end where it goes, choose its size and options, and click
+   **Place**.
+4. Select **Piping** and click the free end of the component to continue the
+   line.
+
 #### Libraries for piping
 
 Some of the libraries are for the subscribers of MitCad Cloud (see
@@ -1811,6 +2174,60 @@ MitCad asks you before it downloads the library when you place the component.
 A library that is on your computer continues to work after a subscription
 ends. A design with these components opens on every computer, and you can
 edit it with the other commands.
+
+### Delete components and Build operations
+
+**Delete** is the last button of the Build tab. It deletes several things in
+one step: components, bodies, and what the Build tools made.
+
+1. Click **Delete**. What you have selected is picked at once.
+2. Choose what your clicks take in **Pick**:
+   - **Components**: a component with its bodies. A profile or a panel of the
+     Build tab takes its screws, nuts, holes and end caps with it. What was
+     placed on it or joined to it stays where it is, with everything joined
+     to that.
+   - **Bodies**: one body. Its component stays.
+   - **Build Operations**: what a Build tool made. What it was made on stays
+     as it was before.
+3. Click what you want to delete. The view marks the whole thing that a click
+   takes. Click a picked thing again to leave it out. You can change **Pick**
+   at any time, because what you have picked stays picked. Clicks in the
+   Browser and in the timeline pick too.
+4. Click **OK**. Everything goes in one step, and one **Undo** brings it all
+   back. **Cancel** or Esc leaves the design as it was. Shift+click **OK** to
+   delete and to keep the panel open for more.
+
+MitCad draws in red what goes. A mount without holes and screws has nothing
+of its own to color, so red lines through the mounted component show it. The
+component itself stays. The panel lists your picks, each body with its
+component. To leave one out, click its row and then **✕**. Point at a row to
+mark it in the view.
+
+Under the picks, **Also Deleted** lists what goes with them, for example the
+screws of a connection or a feature that uses a deleted body. **Stays** lists
+what stays and changes, for example a profile whose length followed a deleted
+one. It also lists what you cannot delete here, with the reason. A component
+inside a linked design is one of these.
+
+**Build Operations** takes these:
+
+| Click | What goes | What stays |
+|---|---|---|
+| A connector, its screw or its hole | The connection with its connector, screws, nuts, holes and end machining | The profiles, and a hole that another connection needs |
+| A screw that **Fasteners** put on a connector | The connector's screws and nuts | The connector |
+| A mounted component | The mount with its holes and screws | The component, where it is |
+| An end cut to a miter or to another component, or coped | The cut | The profiles, with square ends |
+| An end cap, a weld or a wood joint | The cap, the weld, or the joint with its cuts | The components |
+| A frame plate or one of its bolts | The plate with its bolts and holes | The profiles, as long as before |
+| A component of a frame, wall, floor, spacing set, cabinet, gear drive or pipe line | All of it | The sketch, and what it stands on |
+
+When several operations meet where you click, the click takes the smallest
+one. A whole frame comes last. To choose another one, press and hold the mouse
+button: a list shows all the operations there by name. To take away one mount
+of several, choose it in that list, or show the cell's mounts in the timeline
+and click one.
+
+A plain profile is not an operation. Choose **Components** to delete it.
 
 ### Purchased items
 
@@ -1915,7 +2332,9 @@ items with a supplier are in the list too.
 listed below with the reason, so that none is forgotten. Choose another
 supplier to make a list for them. Build profiles are there too: they are
 cut to length, so their pieces are not a number of articles; order them by
-the stock lengths of the **Cut List**.
+the stock lengths of the **Cut List**. When their ends have the supplier's
+machining codes, the text under the list says which and how many, and so do
+the copied text and the CSV file.
 
 The copied text and the CSV file have a heading row and the columns Part
 Number, Pieces (**Packs** for a supplier that sells by the pack) and
@@ -1952,8 +2371,8 @@ so a 2x4 is 1-1/2 x 3-1/2 in (38.1 x 88.9 mm) in an inch design and in a
 metric one. You choose its length as for other timber, typed or from
 its stock lengths (8 to 20 ft). The cut list shows the nominal size
 (`2x4`) in its Nominal column and the actual size beside it in the
-design's length unit: `1.5x3.5` under **Actual (in)** in an inch design
-(`1 1/2" x 3 1/2"` when the design shows fractional inches), `38.1x88.9`
+design's length unit: `1.5 × 3.5` under **Actual (in)** in an inch design
+(`1 1/2" × 3 1/2"` when the design shows fractional inches), `38.1 × 88.9`
 under **Actual (mm)** in a mm design.
 The lumber comes with version 2.13.0 of the parts library. If the
 picker lists only metric timber, select **Tools › Libraries › Library

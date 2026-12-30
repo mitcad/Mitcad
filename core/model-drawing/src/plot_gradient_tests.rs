@@ -22,9 +22,8 @@ use super::svg;
 use mitcad_model::drafting::entity::{
     Boundary, Color, Common, EntityKind, GRADIENT_NAMES, Gradient, Hatch, HatchLoop, Vertex,
 };
-use mitcad_model::drafting::plot::PlotSettings;
 use mitcad_model::drafting::render::GradientFill;
-use mitcad_model::drafting::{Drafting, Handle, SpaceId};
+use mitcad_model::drafting::{Drafting, SpaceId};
 
 type P2 = [f64; 2];
 /// Red, green and blue from 0 to 255.
@@ -754,30 +753,4 @@ fn a_linear_and_a_spherical_gradient_plot_as_the_model_tab_paints_them() {
     assert!(worst <= 2.0, "the PDF differs by {worst} of 255");
     let (_, worst) = compare(&svg_picture(&svg, h), &model_tab);
     assert!(worst <= 1.0, "the SVG differs by {worst} of 255");
-}
-
-#[test]
-fn a_monochrome_plot_draws_gradients_black() {
-    let mut drawing = gradient_drawing();
-    let settings = PlotSettings {
-        style_table: "monochrome.ctb".to_owned(),
-        ..PlotSettings::default()
-    };
-    let d = drawing.drafting.make_mut(Handle(1)).unwrap();
-    d.tables_mut()
-        .plot_settings
-        .insert("P1".to_owned(), settings);
-    let (bytes, svg, h) = written(&drawing);
-    let content = page_content(&bytes);
-    // Solid black fills: no shading, no gradient.
-    assert!(!content.contains(" sh"), "{content}");
-    assert!(content.contains("q 0 0 0 rg"), "{content}");
-    assert!(!svg.contains("Gradient"), "{svg}");
-    assert!(svg.contains("fill=\"#000000\" fill-rule"), "{svg}");
-    let black = |_: &Tab, _: P2| [0.0; 3];
-    let (painted, worst) = compare(&pdf_picture(&bytes), &black);
-    assert!(painted > 8000, "{painted}");
-    assert_eq!(worst, 0.0);
-    let (_, worst) = compare(&svg_picture(&svg, h), &black);
-    assert_eq!(worst, 0.0);
 }

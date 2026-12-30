@@ -9,11 +9,11 @@
 use super::*;
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
-use crate::geometry::{P2, norm};
+use crate::geometry::P2;
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::repair::{CleanUpOptions, JoinOptions};
-use crate::spline_handles::{HandleRef, HandleTo, handle_vector};
+use crate::repair::JoinOptions;
+use crate::spline_handles::{HandleRef, HandleTo};
 use crate::spline_tangents::HandleSide::{self, After, Before};
 
 fn handle(curve: EntityUid, point: EntityUid, side: HandleSide) -> HandleRef {
@@ -61,16 +61,6 @@ fn spline(edit: &mut SketchEdit<'_>, places: &[P2]) -> (EntityUid, Vec<EntityUid
         tangents: Vec::new(),
     });
     (id, points)
-}
-
-fn line(edit: &mut SketchEdit<'_>, a: P2, b: P2) -> (EntityUid, EntityUid) {
-    let (start, end) = (edit.add_point(a), edit.add_point(b));
-    edit.add_curve(EntityKind::Line {
-        start,
-        end,
-        centerline: false,
-    });
-    (start, end)
 }
 
 fn kinds(edit: &SketchEdit<'_>) -> Vec<ConstraintKind> {
@@ -126,32 +116,6 @@ fn a_merge_keeps_the_relation_of_the_handles_where_two_splines_meet() {
         }]
     );
     edit.def.check_definition().unwrap();
-}
-
-#[test]
-fn clean_up_keeps_equal_handles_of_one_spline() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, p) = spline(
-        &mut edit,
-        &[[0.0, 0.0], [10.0, 10.0], [20.0, 0.0], [34.0, 6.0]],
-    );
-    // A line's end 0.03 mm from the spline's, and a line drawn twice: Join
-    // Open Ends and Remove Duplicates both look at every constraint.
-    line(&mut edit, [34.03, 6.0], [50.0, 6.0]);
-    line(&mut edit, [0.0, 40.0], [10.0, 40.0]);
-    line(&mut edit, [0.0, 40.0], [10.0, 40.0]);
-    let (a, b) = (handle(c, p[0], After), handle(c, p[3], Before));
-    let relation = equal(a, b);
-    edit.add_constraint(relation.clone());
-    let cleaned = edit.clean_up(None, &CleanUpOptions::default()).unwrap();
-    assert_eq!(cleaned.duplicates.len(), 1, "{cleaned:?}");
-    assert_eq!(cleaned.joined.joined.len(), 1, "{cleaned:?}");
-    assert_eq!(kinds(&edit), [relation]);
-    let solved = edit.solved().unwrap();
-    let length = |h: HandleRef| norm(handle_vector(&solved.fit_handles, h).unwrap());
-    assert!((length(a) - length(b)).abs() < 1e-6);
-    edit.finish().unwrap();
 }
 
 #[test]

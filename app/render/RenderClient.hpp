@@ -99,7 +99,8 @@ public:
   static RenderDeviceList deviceListOf(const WorkerChoice& worker, const QString& shipped, bool listNow = true);
 
   void start();
-  // Asks the worker to stop and waits a moment for it, then ends it.
+  // Asks the worker to stop and waits a moment for it, then ends it. No
+  // signal comes of what it says from then on.
   void stop();
   bool isRunning() const;
   qint64 processId() const;
@@ -115,6 +116,9 @@ public:
   // The newest frame the worker published, if it is newer than the last
   // one read.
   bool takeFrame(Frame& frame);
+  // Leaves the waiting frame unread (one of an older view, mitcad#7903):
+  // frameAvailable() comes for the next one.
+  void passFrame() { m_frameWaiting = false; }
 
 signals:
   void ready(const QString& renderer);

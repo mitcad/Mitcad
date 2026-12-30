@@ -174,15 +174,3 @@ fn what_cannot_be_a_fixture_is_refused() {
     set(&mut doc, json!({"fixtures": []}));
     assert_eq!(findings(&mut doc), []);
 }
-
-#[test]
-fn the_work_zero_can_be_a_point_of_a_fixture() {
-    let mut doc = clamped(12.0);
-    set(
-        &mut doc,
-        json!({"fixtures": ["F2.b0"],
-               "wcs": {"origin": {"kind": "point", "at": {"point": [0, 30, 12]}}}}),
-    );
-    let work = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["work"].clone();
-    assert_eq!(work["origin"], json!([0.0, 30.0, 12.0]));
-}

@@ -8,8 +8,7 @@
 # row paints that edge in the view (one place, drawn), leaving the list
 # takes it away; a click chooses it and previews it; OK keeps it, and the
 # warning is gone. All geometry is synthetic.
-# Run by tools/ui-project-again-successor-test.sh (Linux) and
-# tools/ui-windows-project-again-successor-test.ps1 (Windows).
+# Run by tools/ui-project-again-successor-test.sh (Linux).
 wait-idle
 window-resize 1400 990
 command view.fit
@@ -33,6 +32,8 @@ expect-no-log '^Panel Project Again options successor: .*E[{]'
 # The pointer over the second row (a move sent to the list itself, as on
 # every platform): its edge painted, then gone again.
 mark
+# The list is named by its label, for screen readers (mitcad#7923).
+expect-accessible-name input_successor '^Edge to Follow$'
 hover-row input_successor 1
 wait-log '^Panel Project Again choice successor=1 hovered: 1 places' 30
 wait-log '^Notice hover highlighted: panel: .*[(]1 drawn[)]' 30

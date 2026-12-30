@@ -2,10 +2,9 @@
 # Aircraft studies and Test Flight in the Simulate workspace (mitcad#6073,
 # mitcad#6077, app/COMMANDS.md "The Simulate workspace: Aircraft"), the
 # input script of tools/ui-simulate-aerodynamics-test.sh,
-# tools/ui-windows-simulate-aerodynamics-test.ps1 and
-# tools/ui-macos-simulate-aerodynamics-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-aerodynamics.json (a glider with
-# its aircraft study), in a 1024 x 768 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-aerodynamics.json (a glider with its aircraft
+# study), in a 1024 x 768 window:
 #
 #   1. the Aircraft tab with its groups; the Browser's rows of the
 #      aircraft: surfaces and control surfaces;
@@ -87,11 +86,11 @@ wait-log '^Simulation legend: Lift Left Before the Stall: .*; Lines over the win
 wait-idle
 sleep 500
 screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-sliders.png'
-# Color Scale (mitcad#6725): little lift left is the red end, a high section
+# Palette (mitcad#6725): little lift left is the red end, a high section
 # lift too. The lift left is always shown on 0 % to 100 %, the section lift on
 # its own values.
 mark
-qt-choice input_colors 'Green to Red'
+qt-choice input_colors 'Traffic Palette'
 wait-log '^Simulation view options: Aircraft1 fixed range 0 % to 100 %, colors red_to_green$'
 wait-log '^Simulation legend colors: #d42a2a #f08a24 #f2cc2e #2f9e44$'
 mark

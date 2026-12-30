@@ -19,10 +19,9 @@
 #   5. OK inserts it there into Sketch1 as one undo step.
 # "Manipulator Insert SVG ... at x,y" is where a handle is grabbed; "Handle
 # world" gives an arrow's knob and the square's point in the design, to six
-# places. Run by tools/ui-macos-svg-place-test.sh (macOS) and
-# tools/ui-windows-svg-place-test.ps1 (Windows) in the Docked and the
-# Floating layout, and by tools/ui-svg-place-small-screen-test.sh on Linux
-# on a screen of 1024 x 768; Linux otherwise: tools/ui-svg-test.sh,
+# places. Run by tools/ui-windows-svg-place-test.ps1 (Windows) in the Docked
+# and the Floating layout, and by tools/ui-svg-place-small-screen-test.sh on
+# Linux on a screen of 1024 x 768; Linux otherwise: tools/ui-svg-test.sh and
 # tools/ui-svg-place-*.sh.
 expect-ever 'View area' 30
 wait-idle

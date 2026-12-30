@@ -14,6 +14,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../library/EditOptionsPanel.hpp"
+#include "../library/KeptThreads.hpp"
 
 namespace mitcad {
 namespace {
@@ -42,7 +43,15 @@ CommandDef editOptionsCommand(const std::shared_ptr<EditOptionsCard>& card, Docu
   def.build = [card](const CommandState&, const CommandContext&) {
     return Built::of(QJsonObject{{QStringLiteral("commands"), commandsOf(*card)}});
   };
-  def.sketchPreviewShown = [card](const QJsonObject& answer) { card->answer = answer; };
+  def.sketchPreviewShown = [card](const QJsonObject& answer) {
+    card->answer = answer;
+    if (card->panel) {
+      card->panel->previewed(answer);
+    }
+  };
+  // The threads that stay cosmetic are told at their check box
+  // (mitcad#7715).
+  def.messageAnswer = withoutKeptThreads;
   // The bodies' volumes as the card opens, before any preview: OK logs
   // what changed, as a model command run by the window does.
   def.init = [card](CommandState&, const CommandContext& context) { card->volumes = bodyVolumes(context); };
@@ -64,13 +73,21 @@ CommandDef editOptionsCommand(const std::shared_ptr<EditOptionsCard>& card, Docu
     }
     logVolumeChanges(context, card->volumes);
     const QString name = nameOf(*card);
+    // The threads that stay cosmetic, also after the card closed
+    // (mitcad#7715).
+    const QString kept = keptThreadsText(card->answer);
+    const NoticeLevel level = kept.isEmpty() ? NoticeLevel::Information : NoticeLevel::Warning;
     // This occurrence alone took a component that has these values already
     // (mitcad#2691): said, as nothing new shows in the Browser.
     if (card->answer.value(QStringLiteral("reused")).toBool()) {
       const QString reused = card->answer.value(QStringLiteral("name")).toString();
       qInfo().noquote() << QStringLiteral("Edit Options of %1: reused %2").arg(name, reused);
-      host.showStatus(QObject::tr("The occurrence now uses %1, which has these options already.").arg(reused),
-                      NoticeLevel::Information);
+      host.showStatus(
+          withKeptThreads(QObject::tr("The occurrence now uses %1, which has these options already.").arg(reused),
+                          kept),
+          level);
+    } else if (!kept.isEmpty()) {
+      host.showStatus(withKeptThreads(QObject::tr("Changed the options of %1.").arg(name), kept), level);
     }
     return QStringLiteral("Edit Options of %1: %2").arg(name, card->panel ? card->panel->summary() : QString());
   };

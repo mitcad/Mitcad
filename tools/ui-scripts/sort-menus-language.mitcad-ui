@@ -6,7 +6,8 @@
 # labels as they open, and so are the browser's context menu of the body
 # and the timeline's of Extrude1 (mitcad#3498), and the navigation bar's
 # Visual Style and View › Visual Style (mitcad#3635; opened by their
-# objects, whose titles are translated). The runner
+# objects, whose titles are translated), and the ☰ menu's headings and
+# Tools › Libraries (mitcad#7914). The runner
 # (tools/ui-sort-menus-test.sh) checks the logged orders in the language's
 # collation.
 expect-ever 'View area'
@@ -46,5 +47,16 @@ wait-idle
 mark
 invoke-widget 'layoutMenu_VISUAL STYLE' aboutToShow
 wait-log '^Menu sorted VIEW/VISUAL STYLE: '
+wait-idle
+# The ☰ menu and a submenu of its Tools (mitcad#7914).
+mark
+key alt
+wait-log '^Menus by the keys [(]Alt[)]: ☰$'
+wait-log '^Context menu: '
+key Escape
+wait-idle
+mark
+invoke-widget librariesMenu aboutToShow
+wait-log '^Libraries menu: '
 wait-idle
 expect-never 'TestDriver: FAIL'

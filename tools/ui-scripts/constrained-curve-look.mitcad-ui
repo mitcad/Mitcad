@@ -27,12 +27,9 @@
 #      the colour and the width kept; on again: both restored.
 # Run by tools/ui-constrained-curve-look-test.sh (Linux, at device pixel
 # ratio 1 and 2, which then checks the widths against the ratio and
-# restarts MitCad on another design with the choice kept),
-# tools/ui-windows-constrained-curve-look-test.ps1 (at 1 and 1.25) and
-# tools/ui-macos-constrained-curve-look-test.sh, where Preferences is the
-# Settings window (no OK, a change saved as it is made):
-# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
-# the changes (Return for OK, ctrl+w for the Settings window).
+# restarts MitCad on another design with the choice kept):
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping the
+# changes (Return for OK, ctrl+w for the Settings window).
 expect-ever 'View area'
 wait-idle
 expect-ever 'Sketches shown: F2'

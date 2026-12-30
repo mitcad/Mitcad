@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 # mitcad#1601: New Project in a folder that holds a file
 # (${MITCAD_TEST_WORKSHOP}, made by the runner,
-# tools/ui-project-local-subfolder-test.sh and the Windows
-# tools/ui-windows-project-local-subfolder-test.ps1) offers Create in a New
-# Subfolder with its proposed name; Cloud with an address that is not reached
+# tools/ui-project-local-subfolder-test.sh) offers Create in a New Subfolder
+# with its proposed name; Cloud with an address that is not reached
 # (${MITCAD_TEST_UNREACHABLE}) offers Create as Local for Now, which makes the
 # project in the new subfolder New Project, not in the folder itself. The
 # runner checks afterwards that the folder got none of the project's files.

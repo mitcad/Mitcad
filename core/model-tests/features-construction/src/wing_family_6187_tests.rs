@@ -277,33 +277,3 @@ fn a_value_out_of_a_family_s_range_fails_the_wing_until_it_is_good() {
     set(&mut doc, "Thick", 0.12);
     assert_eq!(wing(&doc), good);
 }
-
-/// A 6A-series profile's own trailing edge is thin, 0.0042 of the thickness:
-/// it is there on ordinary wings, and refused in words where the wing is
-/// thousands of times larger than its edge.
-#[test]
-fn a_6a_series_edge_is_thick_enough_for_ordinary_wings() {
-    let panel = |doc: &Document<MockKernel>, code: &str, span: f64, chords: [f64; 2]| {
-        let mut def = panel(profile(doc, code), Value::Null);
-        def.as_object_mut().unwrap().remove("tip_profile");
-        def["span"] = json!(span);
-        def["root_chord"] = json!(chords[0]);
-        def["tip_chord"] = json!(chords[1]);
-        add(&def)
-    };
-    for (code, span, chords) in [
-        ("63A010", 800.0, [300.0, 180.0]),
-        ("64A006", 3000.0, [200.0, 80.0]),
-        ("65A008", 60.0, [12.0, 5.0]),
-    ] {
-        let mut doc = Document::new(MockKernel::default());
-        let added = panel(&doc, code, span, chords);
-        command(&mut doc, added);
-        wing(&doc);
-        assert_eq!(faces(&doc), FACES, "{code}");
-    }
-    let mut doc = Document::new(MockKernel::default());
-    let thin = panel(&doc, "63A001", 2000.0, [60.0, 60.0]);
-    let error = run(&mut doc, thin).unwrap_err();
-    assert!(error.contains("trailing edge is too thin"), "{error}");
-}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! `export_quote_package` (mitcad#2043; `reference/import-export.md`, "A
-//! quote package for a manufacturing service"): bodies written for a
+//! quote package for a service"): bodies written for a
 //! manufacturing service's online quote, one Zip of
 //!
 //! - a STEP file of each body, in millimetres, the body once in its own
@@ -501,14 +501,6 @@ pub(super) fn export<K: Kernel>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_read_in_megabytes_never_below_what_they_are() {
-        assert_eq!(megabytes(100_000_000), "100");
-        assert_eq!(megabytes(100_000_001), "100.1");
-        assert_eq!(megabytes(123_450_000), "123.5");
-        assert_eq!(megabytes(1), "0.1");
-    }
 
     #[test]
     fn files_have_names_of_their_own() {

@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: MIT
+# Recent designs opened beside an edited one: every view draws, and the
+# edited design keeps its changes (mitcad#7300, GitHub mitcad/Mitcad#2024:
+# MitCad ended in the graphics driver as a recent design was opened with
+# others open, one of them with unsaved changes). The runner made
+# redraw-a.mitcad to redraw-e.mitcad (a box each, F1, 10, 30, 50, 70 and
+# 90 mm high) in ${MITCAD_TEST_WORK} and opened redraw-a:
+#   1. redraw-a edited as in the report (a rollback marker, its undo, a
+#      feature edited), not saved.
+#   2. File › Open Recent: redraw-b in a tab of its own.
+#   3. redraw-a again by its tab: its changes, mark and undo history kept.
+#   4. redraw-b's tab, its Start page's card: redraw-c.
+#   5. File › Open Recent of redraw-b, open already: its tab comes forward.
+#   6. An ordinary open: redraw-d; then the tabs.
+#   7. Undo and Redo in redraw-a.
+#   8. Open in the current window: redraw-e asks about redraw-a's changes;
+#      Cancel keeps the design, Don't Save opens redraw-e in its place.
+# Each time the shown view's first frame is drawn to its end in its own
+# context, its picture is the one from before, and the X and Z of the axes
+# at the orientation cube are there. Run by
+# tools/ui-recent-designs-redraw-test.sh.
+wait-idle 60
+window-resize 1280 800
+wait-log '^OpenGL renderer: ' 30
+capture-document-window a
+
+# 1. The report's edits, not saved.
+model-command '{"cmd":"set_marker","position":0}'
+wait-idle
+expect-model-bodies 0 0
+command edit.undo
+wait-idle
+model-command '{"cmd":"edit_feature","uid":"F1","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":40,"operation":"new_body"}}'
+wait-idle
+expect-model-bodies 1 8000
+expect-document-modified yes
+capture-undo-depth edited
+command view.home
+wait-idle
+
+# 2. File › Open Recent.
+set-setting recentFiles '${MITCAD_TEST_WORK}/redraw-b.mitcad'
+mark
+menu 'File/Open Recent/1 redraw-b.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*redraw-b\.mitcad$' 60
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+wait-idle
+capture-document-window b
+expect-document-windows 2
+command view.home
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/b.png'
+expect-axis-letters X Z
+
+# 3. Back to the edited design by its tab. Its picture is taken here: in
+# the Docked layout the tabs come with the second design and the view gets
+# lower.
+mark
+document-tab-click 0
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-window-active a
+focus-document-window a
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/b.png' changed
+expect-axis-letters X Z
+expect-model-bodies 1 8000
+expect-document-modified yes
+expect-undo-depth ${edited} 0
+command view.home
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/a.png'
+
+# 4. A card of the Start page, from redraw-b.
+mark
+document-tab-click 1
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-window-active b
+focus-document-window b
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/b.png' same
+set-setting recentFiles '${MITCAD_TEST_WORK}/redraw-c.mitcad'
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card redraw-c\.mitcad at ' 10
+wait-idle
+mark
+click-logged '^Start page card redraw-c\.mitcad at '
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*redraw-c\.mitcad$' 60
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+wait-idle
+capture-document-window c
+expect-document-windows 3
+expect-axis-letters X Z
+
+# 5. A recent design that is open: its tab, not another one.
+set-setting recentFiles '${MITCAD_TEST_WORK}/redraw-b.mitcad'
+mark
+menu 'File/Open Recent/1 redraw-b.mitcad'
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-window-active b
+focus-document-window b
+wait-idle
+expect-document-windows 3
+expect-no-log '^Document window created: '
+expect-view-image '${MITCAD_TEST_WORK}/b.png' same
+
+# 6. An ordinary open, then the edited design's tab.
+mark
+open-file '${MITCAD_TEST_WORK}/redraw-d.mitcad'
+wait-log '^Opened .*redraw-d\.mitcad$' 60
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+wait-idle
+expect-document-windows 4
+expect-axis-letters X Z
+mark
+document-tab-click 0
+wait-log '^3D view [0-9]+: first frame after it was shown: drawn in the view.s context, framebuffer [0-9]+ complete' 30
+expect-document-window-active a
+focus-document-window a
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/a.png' same
+
+# 7. The undo history works on.
+command edit.undo
+wait-idle
+expect-model-bodies 1 2000
+expect-undo-depth ${edited} -1
+command edit.redo
+wait-idle
+expect-model-bodies 1 8000
+expect-document-modified yes
+
+# 8. Another design in its place: asked first.
+set-setting documents/openInCurrentWindow true
+set-setting recentFiles '${MITCAD_TEST_WORK}/redraw-e.mitcad'
+mark
+menu 'File/Open Recent/1 redraw-e.mitcad'
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button '^Cancel$'
+focus-main
+wait-idle
+expect-no-log '^Opened .*redraw-e\.mitcad$'
+expect-model-bodies 1 8000
+expect-document-modified yes
+expect-view-image '${MITCAD_TEST_WORK}/a.png' same
+mark
+menu 'File/Open Recent/1 redraw-e.mitcad'
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button "^Don't Save$"
+wait-log '^Opened .*redraw-e\.mitcad$' 60
+focus-main
+wait-idle
+expect-document-window-active a
+expect-document-windows 4
+expect-model-bodies 1 18000
+expect-document-modified no
+expect-axis-letters X Z
+set-setting documents/openInCurrentWindow false
+expect-never 'TestDriver: FAIL|^OCCT view event failed|^3D view: no graphics: |^3D view: graphics reset detected'
+quit

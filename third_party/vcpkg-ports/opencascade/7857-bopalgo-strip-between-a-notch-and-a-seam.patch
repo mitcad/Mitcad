@@ -1,0 +1,159 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_WireSplitter's Path: a loop that comes back to a vertex on a closed
+edge closes where the two points lie within the vertex's tolerance on the face
+there (mitcad#7857).
+
+The case: a plate 1 mm thick, its side one closed spline face with the seam at
+(500, 0), with a notch (a cylinder of 0.24 mm from z = 0.5 up) that ends 9.8e-5
+mm beside the seam. Its common with a box round the notch, from z = 0.55, was
+empty at some sizes of the box (0.6, 2.6, 3, 4 and 12 mm) and right at others. So
+was that of an elliptic plate, notched 1.8e-5 to 1e-3 mm beside its seam.
+
+The origin: the strip between the seam and the notch ends on the box's bottom in
+one vertex, whose tolerance reaches both its sides: 6.6e-5 mm at a box of 2.6.
+There the sides lie 9.1e-8 apart in the side's parameter u. The splitter leaves
+that vertex along the seam and comes back to it along the notch, and asks whether
+it is where it began: within twice the vertex's tolerance in u and in v. In u it
+took the tolerance through the surface's resolution, which holds for the whole
+surface and so goes by its greatest speed, here 2822 mm for one of u: 4.7e-8. At
+the seam the speed is 1069, and the same tolerance is 1.2e-7. The loop did not
+close, the walk went on along another loop's edge, and the face was left without
+its pieces ("some edges were not used for faces"). Where the vertex had grown,
+to 4.9e-3 mm at a box of 2, the resolution was wide enough by luck.
+
+The patch: the two points are compared with IsSameLocally (port patch 4019), the
+tolerance over the surface's speed at the point, or the resolution where that is
+larger. No tolerance is added: two ends in one vertex are at most twice its
+tolerance apart in space, and that is what is asked, where they are. The bound on
+their distance in the parameters (aTol2D) stays, so that at a pole, where the
+surface hardly moves along u, all of u does not become one point. A vertex on no
+closed edge is one point without any question, as before.
+
+Patch 4019 asked the same only where the walk had found no way on, as the last
+chance to close. The strip's walk finds a way on, a wrong one. With the check
+where every loop is closed, that later one could find nothing more; it is taken
+out, and so are UTolerance2D and VTolerance2D, which nothing calls any more.
+
+It needs port patch 7528, which tells the strip's sides apart in the vertex.
+
+The patch raises and catches nothing.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7857.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+index a747341d..f5cbb9e9 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_WireSplitter_1.cxx
+@@ -104,9 +104,6 @@ static void PutBackEdgesWithinVertices(const NCollection_List<TopoDS_Shape>& the
+ static double Tolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+ static double Tolerance2D(const double aTolV3D, const BRepAdaptor_Surface& aGAS);
+ 
+-static double UTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+-static double VTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS);
+-
+ static bool IsSameLocally(const TopoDS_Vertex&       aV,
+                           const BRepAdaptor_Surface& aGAS,
+                           const gp_Pnt2d&            aP1,
+@@ -814,20 +811,14 @@ void Path(const BRepAdaptor_Surface&                           aGAS,
+           }
+           else if (bIsClosed)
+           {
++            // (mitcad#7857) One point where they lie within the vertex's
++            // tolerance on the face there. The surface's resolution alone is
++            // the tolerance at its greatest speed: the two sides of a strip
++            // of 1e-4 mm beside the seam of a spline plate's side, joined in
++            // one vertex, were two points where the outline runs at a third
++            // of it, and the walk left the strip along another loop's edge.
+             aD2         = aPaPrev.SquareDistance(aPb);
+-            anIsSameV2d = aD2 < aTol2D2;
+-            if (anIsSameV2d)
+-            {
+-              double udist = fabs(aPaPrev.X() - aPb.X());
+-              double vdist = fabs(aPaPrev.Y() - aPb.Y());
+-              double aTolU = 2. * UTolerance2D(aVb, aGAS);
+-              double aTolV = 2. * VTolerance2D(aVb, aGAS);
+-              //
+-              if ((udist > aTolU) || (vdist > aTolV))
+-              {
+-                anIsSameV2d = false;
+-              }
+-            }
++            anIsSameV2d = aD2 < aTol2D2 && IsSameLocally(aVb, aGAS, aPaPrev, aPb);
+           }
+         } // if (anIsSameV) {
+         //
+@@ -978,44 +969,6 @@ void Path(const BRepAdaptor_Surface&                           aGAS,
+     //
+     if (!pEdgeInfo)
+     {
+-      // (mitcad#4019) No way on from a vertex on a closed edge: the loop
+-      // closes at the latest visit of the vertex whose point lies within the
+-      // vertex's tolerance of the point it came to on the face there
+-      // (IsSameLocally), where the check above, in the surface's resolution,
+-      // took them for two points. A surface of revolution's resolution
+-      // takes every point as 100 of the tolerance's units from its axis: a
+-      // fillet's contact edges on a turned part's tip, meeting at the face's
+-      // seam vertex 2e-5 of the angle past the seam (5e-5 mm at radius
+-      // 2.4, within the vertex's tolerance of 1e-4 mm), came back to the
+-      // vertex there; the loop did not close and the face's edges were left
+-      // unused.
+-      if (bIsClosed && !bHasCopies)
+-      {
+-        NCollection_List<TopoDS_Shape> aBuf;
+-        bool                           bHasEdge = false;
+-        for (i = aLS.Length(); i > 0; --i)
+-        {
+-          const TopoDS_Edge& aEPrev = TopoDS::Edge(aLS(i));
+-          aBuf.Append(aEPrev);
+-          bHasEdge = bHasEdge || !BRep_Tool::Degenerated(aEPrev);
+-          if (!bHasEdge || !aVertVa(i).IsSame(aVb))
+-          {
+-            continue;
+-          }
+-          const gp_Pnt2d& aPaPrev = aCoordVa(i);
+-          if (aPaPrev.SquareDistance(aPb) >= aTol2D2 || !IsSameLocally(aVb, aGAS, aPaPrev, aPb))
+-          {
+-            continue;
+-          }
+-          if (aBuf.Extent() != 2 || !aBuf.First().IsSame(aBuf.Last()))
+-          {
+-            TopoDS_Wire aW;
+-            BOPAlgo_WireSplitter::MakeWire(aBuf, aW);
+-            aCB.ChangeLoops().Append(aW);
+-          }
+-          break;
+-        }
+-      }
+       // no way to go . (Error)
+       return;
+     }
+@@ -1319,26 +1272,6 @@ double Tolerance2D(const double aTolV3D, const BRepAdaptor_Surface& aGAS)
+ 
+ //=================================================================================================
+ 
+-double UTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS)
+-{
+-  const double aTolV3D = BRep_Tool::Tolerance(aV);
+-  const double anUr    = aGAS.UResolution(aTolV3D);
+-  //
+-  return anUr;
+-}
+-
+-//=================================================================================================
+-
+-double VTolerance2D(const TopoDS_Vertex& aV, const BRepAdaptor_Surface& aGAS)
+-{
+-  const double aTolV3D = BRep_Tool::Tolerance(aV);
+-  const double anVr    = aGAS.VResolution(aTolV3D);
+-  //
+-  return anVr;
+-}
+-
+-//=================================================================================================
+-
+ // (mitcad#4019) Whether two points of a vertex in the face's parameters lie
+ // within the vertex's tolerance of each other on the face at the second
+ // one: in u and in v, twice the tolerance over the surface's speed along u

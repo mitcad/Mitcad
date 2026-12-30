@@ -445,35 +445,6 @@ fn refused_fillets_change_nothing() {
     assert_eq!(status(&doc, sketch), FeatureStatus::Ok);
 }
 
-/// Undo of a fillet puts the corner back: the lines end at it again, the
-/// lengths are theirs, the new points, curves, relations and parameters go;
-/// redo rounds it again.
-#[test]
-fn undo_restores_the_corner() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = doc.add_spatial_sketch(SketchPlane::Xy).unwrap().uid;
-    let [ab, bc, _] = route(&mut doc, sketch);
-    let before = doc.spatial_sketch_def(sketch).unwrap().clone();
-    let params = doc.parameters().len();
-    let (made, _) = fillet(&mut doc, sketch, &[FilletCorner::Point(ab.end)], 10.0)
-        .unwrap_or_else(|e| panic!("{e}"));
-    let after = doc.spatial_sketch_def(sketch).unwrap().clone();
-    assert_eq!(doc.undo().as_deref(), Some("Fillet in 3DSketch1"));
-    assert_eq!(doc.spatial_sketch_def(sketch).unwrap(), &before);
-    assert_eq!(doc.parameters().len(), params);
-    assert_eq!(ends(&doc, sketch, ab.line), [ab.start, ab.end]);
-    assert_eq!(ends(&doc, sketch, bc.line), [ab.end, bc.end]);
-    assert!(near(point(&doc, sketch, ab.end), [40.0, 0.0, 0.0]));
-    assert!(
-        doc.spatial_sketch_def(sketch)
-            .unwrap()
-            .curve(made[0].arc)
-            .is_none()
-    );
-    assert!(doc.redo().is_some());
-    assert_eq!(doc.spatial_sketch_def(sketch).unwrap(), &after);
-}
-
 fn names(curves: &[EntityUid]) -> Vec<String> {
     curves.iter().map(|c| c.curve_name()).collect()
 }

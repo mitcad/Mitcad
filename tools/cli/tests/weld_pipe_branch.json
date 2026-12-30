@@ -11,12 +11,14 @@
   {"expect": {"body": "F1.b0", "volume": 1847256.480346, "tolerance": 1e-6, "keep": "main"}},
   {"expect": {"body": "F2.b0", "keep": "branch"}},
 
-  {"comment": "A 3 mm fillet found on the joint (Weld1, F4), previewed and added: the branch's seam edges, all round. Its sections stand in the corner the two pipes make, laid on both faces (each leg walked on its face) at most 3 mm apart along the seam, and the bead is lofted through them, the edges' beads meeting at their split: about 1391.0 mm3 (the integral of the sections laid on the faces along the seam), one valid solid that touches the pipes without overlapping them; the pipes as they were."},
+  {"comment": "A 3 mm fillet found on the joint (Weld1, F4), previewed and added: the branch's seam edges, all round. Its sections stand in the corner the two pipes make, laid on both faces (each leg walked on its face) at most 3 mm apart along the seam, and the bead is lofted through them, the edges' beads meeting at their split; its legs lie on the pipes' own faces (mitcad#7449): 1390.522 mm3 (the integral along the seam of the sections between the pipes and the slanted face; with legs of straight steps it was 1390.94, 0.41 of it inside the pipes), one valid solid that touches the pipes without overlapping them; the pipes as they were."},
   {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3}}},
   {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3}},
   {"expect": {"feature": "Weld1", "status": "ok"}},
   {"expect": {"bodies": 3}},
-  {"expect": {"body": "F4.b0", "volume": 1390.99, "tolerance": 0.01}},
+  {"expect": {"body": "F4.b0", "volume": 1390.522, "tolerance": 2e-5}},
+  {"expect": {"body": "F4.b0", "has_face": "F4:leg(F1:side0)"}},
+  {"expect": {"body": "F4.b0", "has_face": "F4:leg(F2:side0)"}},
   {"expect": {"body": "F1.b0", "volume_kept": "main", "tolerance": 1e-9}},
   {"expect": {"body": "F2.b0", "volume_kept": "branch", "tolerance": 1e-9}},
   {"expect": {"query": {"query": "check_geometry", "bodies": ["F4.b0"], "intersections": false},
@@ -26,7 +28,7 @@
   {"expect": {"query": {"query": "welds"}, "tolerance": 1e-4, "result": {"count": 1, "length": 349.837241,
     "welds": [{"name": "Weld1", "kind": "fillet", "status": "ok", "all_around": true, "length": 349.837241}]}}},
 
-  {"comment": "Cosmetic: no body, the same seam; its volume its sections along their centroids' way, the same 1391.0 mm3."},
+  {"comment": "Cosmetic: no body, the same seam; its volume its sections along their centroids' way, 1391.0 mm3."},
   {"cmd": "edit_feature", "uid": "F4", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3,
     "bead": "cosmetic"}},
   {"expect": {"feature": "Weld1", "status": "ok"}},
@@ -46,5 +48,12 @@
   {"cmd": "edit_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 1, 0]},
     "center": [0, 0], "diameter": 140, "height": 120, "symmetric": true, "operation": "new_body"}},
   {"expect": {"feature": "Weld1", "status": "ok"}},
-  {"expect": {"body": "F4.b0", "volume": 1390.99, "tolerance": 0.01}}
+  {"expect": {"body": "F4.b0", "volume": 1390.522, "tolerance": 2e-5}},
+
+  {"comment": "The branch, the bead and the main pipe joined (Combine2, F5, mitcad#7449): one valid solid of all three volumes. The bead with each pipe alone: weld_pipe_branch_and_branch.json and weld_pipe_branch_and_main.json."},
+  {"cmd": "add_feature", "def": {"type": "combine", "target": "F1.b0", "tools": ["F2.b0", "F4.b0"], "operation": "join", "keep_tools": false}},
+  {"expect": {"feature": "Combine2", "status": "ok"}},
+  {"expect": {"bodies": 1, "total_volume": 2602840.156, "tolerance": 1e-7}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}}
 ]

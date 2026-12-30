@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Images on comments and replies (mitcad#2011): Capture and Annotate… from
 # Add Comment's panel, Reply… with Attach Image…, the thumbnails and the
-# viewer, kept with the design; the Linux test's shared input scripts
-# (tools/ui-comments-attachments-test.sh).
+# viewer, kept with the design; the Linux test's shared input scripts.
 add_test(NAME app.ui-windows-comments-attachments
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-comments-attachments-test.ps1"

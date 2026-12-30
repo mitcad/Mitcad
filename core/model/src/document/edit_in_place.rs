@@ -656,11 +656,16 @@ impl<K: Kernel> Document<K> {
     pub(super) fn replace_quietly(&mut self, state: DocState) -> Result<(), ModelError> {
         let result = self.compute(&state)?;
         let saved = self.saved_revision == Some(self.revision);
+        let opened = self.opened_renamed == Some(self.revision);
         self.state = state;
         self.revision = self.new_revision();
         self.clear_preview();
         if saved {
             self.saved_revision = Some(self.revision);
+        }
+        // Nor does one that only its opening changed (mitcad#7823).
+        if opened {
+            self.opened_renamed = Some(self.revision);
         }
         // A changed design's; one that matches its file stays as the file
         // is (mitcad#6877).
@@ -715,6 +720,7 @@ fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
         s.feature_visibility.retain(|f, _| !gone.contains(f));
         s.datum_display_sizes.retain(|f, _| !gone.contains(f));
         s.datum_screen_sizes.retain(|f| !gone.contains(f));
+        s.feature_folders.retain(|f, _| !gone.contains(f));
     }
     // Every feature's, also one after the marker or whose scope is dormant,
     // which the freezing after a command does not reach.

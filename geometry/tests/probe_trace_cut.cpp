@@ -27,15 +27,27 @@
 // (pieces of 1e-6 mm3 or less are counted, not listed; a piece's volume is
 // signed: a solid turned inside out has a negative one, mitcad#5583).
 //
+// With --repeat <n>, only this instead (mitcad#6607: the cut ended now and
+// then with a crash in the edges' intersection with the faces, which runs on
+// all cores, until port patch 6808): both cuts' intersections up to the end
+// of that step, n times,
+//   first <a-b|b-a> <done|failed> pairs <n> crossings <n> apart <n> distance <mm>
+//   repeat <k> of <n> <s> s        each tenth
+//   repeated <n>
+// what the first round found (EdgeFaceStep), and so every other one.
+//
 // test_probe_trace_cut <a.bin> <b.bin> [--seconds S] [--fuzzy MM]...
-//                      [--no-kernel] [--expect-positive]
+//                      [--no-kernel] [--expect-positive] [--repeat N]
 //
 // --seconds (default 30) stops each cut. Exits 2 when a body cannot be
 // read; with --expect-positive 1 when a cut of OCCT's stopped, failed or
-// gave a solid turned inside out; else 0: the caller reads the lines. A
-// crash writes the frames of its thread first (crash_frames.hpp).
+// gave a solid turned inside out; with --repeat 1 when a round failed, did
+// not reach the step's end or found something else than the first; else 0:
+// the caller reads the lines. A crash writes the frames of its thread first
+// (crash_frames.hpp).
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -47,9 +59,11 @@
 #include <utility>
 #include <vector>
 
+#include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_BOP.hxx>
 #include <BOPAlgo_Operation.hxx>
 #include <BOPAlgo_PaveFiller.hxx>
+#include <BOPDS_DS.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
@@ -156,6 +170,67 @@ private:
     const char* m_name;
     Clock::time_point m_start;
   };
+};
+
+// A progress indicator that shows nothing and stops the algorithm once told.
+// (UserBreak is asked from the algorithm's worker threads.)
+class Stopper final : public Message_ProgressIndicator {
+public:
+  void stop() { m_stopped.store(true); }
+
+protected:
+  bool UserBreak() override { return m_stopped.load(); }
+  void Show(const Message_ProgressScope&, const bool) override {}
+
+private:
+  std::atomic<bool> m_stopped{false};
+};
+
+// What the step of the edges with the faces found. Two bodies that lie on each
+// other may have no crossing at all, so the distances measured count too.
+struct EdgeFaceStep {
+  bool done = false;      // the step's end was reached, and no pair failed
+  int pairs = 0;          // the pieces of edges intersected with a face
+  int crossings = 0;      // where they meet
+  int apart = 0;          // the pieces farther from the face than their tolerances
+  double distance = 0.0;  // mm, the sum of these pieces' smallest distances
+
+  bool same(const EdgeFaceStep& other) const {
+    return pairs == other.pairs && crossings == other.crossings && apart == other.apart &&
+           std::abs(distance - other.distance) <= 1e-9 * std::max(1.0, std::abs(other.distance));
+  }
+};
+
+// The intersection of the arguments up to the edges' with the faces: it
+// stops before the pairs of faces, which take most of the time.
+class EdgeFaceFiller final : public BOPAlgo_PaveFiller {
+public:
+  explicit EdgeFaceFiller(Stopper& stopper) : m_stopper(stopper) {}
+
+  const EdgeFaceStep& found() const { return m_found; }
+
+protected:
+  void PerformEF(const Message_ProgressRange& range) override {
+    BOPAlgo_PaveFiller::PerformEF(range);
+    // (A pair whose thread failed is left out with this warning alone.)
+    m_found.done = !HasErrors() && !HasWarning(STANDARD_TYPE(BOPAlgo_AlertIntersectionOfPairOfShapesFailed));
+    m_found.crossings = myDS->InterfEF().Length();
+    for (decltype(myFPBDone)::Iterator face(myFPBDone); face.More(); face.Next()) {
+      m_found.pairs += face.Value().Extent();
+    }
+    for (decltype(myDistances)::Iterator pair(myDistances); pair.More(); pair.Next()) {
+      for (const EdgeRangeDistance& piece : pair.Value()) {
+        ++m_found.apart;
+        m_found.distance += piece.Distance;
+      }
+    }
+    m_stopper.stop();
+  }
+  void PerformFF(const Message_ProgressRange&) override {}
+
+private:
+  Stopper& m_stopper;
+  EdgeFaceStep m_found;
 };
 
 bool read_shape(const char* path, TopoDS_Shape& shape) {
@@ -333,12 +408,68 @@ bool occt_cut(const char* name, const TopoDS_Shape& object, const TopoDS_Shape& 
   return turned == 0;
 }
 
+// The edges of each body with the faces of the other, by the steps the
+// kernel's cut of `object` less `tool` runs on all cores.
+EdgeFaceStep edge_face_step(const TopoDS_Shape& object, const TopoDS_Shape& tool) {
+  const occ::handle<Stopper> stopper = new Stopper();
+  EdgeFaceFiller filler(*stopper);
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(object);
+  arguments.Append(tool);
+  filler.SetArguments(arguments);
+  filler.SetNonDestructive(true);
+  filler.SetRunParallel(true);
+  try {
+    filler.Perform(stopper->Start());
+  } catch (const Standard_Failure& failure) {
+    std::printf("failed: %s\n", failure.what());
+    return EdgeFaceStep();
+  }
+  return filler.found();
+}
+
+void print_step(const char* start, const char* name, const EdgeFaceStep& found) {
+  std::printf("%s %s %s pairs %d crossings %d apart %d distance %.12g\n", start, name, found.done ? "done" : "failed",
+              found.pairs, found.crossings, found.apart, found.distance);
+}
+
+// Both cuts' intersections `rounds` times (--repeat). True when every round
+// reached the end of the step with what the first one found.
+bool repeat_cuts(const TopoDS_Shape& a, const TopoDS_Shape& b, int rounds) {
+  const Clock::time_point start = Clock::now();
+  EdgeFaceStep first_ab;
+  EdgeFaceStep first_ba;
+  for (int k = 1; k <= rounds; ++k) {
+    const EdgeFaceStep ab = edge_face_step(a, b);
+    const EdgeFaceStep ba = edge_face_step(b, a);
+    if (k == 1) {
+      first_ab = ab;
+      first_ba = ba;
+      print_step("first", "a-b", ab);
+      print_step("first", "b-a", ba);
+    }
+    if (!ab.done || !ba.done || !ab.same(first_ab) || !ba.same(first_ba)) {
+      std::printf("repeat %d of %d differs or failed\n", k, rounds);
+      print_step("this", "a-b", ab);
+      print_step("this", "b-a", ba);
+      return false;
+    }
+    if (k % 10 == 0) {
+      std::printf("repeat %d of %d %.3f s\n", k, rounds, since(start));
+      std::fflush(stdout);
+    }
+  }
+  std::printf("repeated %d\n", rounds);
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
   mitcad_test::write_frames_at_a_crash();
   if (argc < 3) {
-    std::fprintf(stderr, "usage: %s <a.bin> <b.bin> [--seconds S] [--fuzzy MM]... [--no-kernel] [--expect-positive]\n",
+    std::fprintf(stderr, "usage: %s <a.bin> <b.bin> [--seconds S] [--fuzzy MM]... [--no-kernel] [--expect-positive] "
+                 "[--repeat N]\n",
                  argv[0]);
     return 2;
   }
@@ -346,6 +477,7 @@ int main(int argc, char** argv) {
   std::vector<double> fuzzy;
   bool kernel = true;
   bool expect_positive = false;
+  int rounds = 0;
   for (int k = 3; k < argc; ++k) {
     const std::string arg = argv[k];
     if (arg == "--seconds" && k + 1 < argc) {
@@ -356,6 +488,8 @@ int main(int argc, char** argv) {
       kernel = false;
     } else if (arg == "--expect-positive") {
       expect_positive = true;
+    } else if (arg == "--repeat" && k + 1 < argc) {
+      rounds = std::atoi(argv[++k]);
     }
   }
   TopoDS_Shape a;
@@ -369,6 +503,9 @@ int main(int argc, char** argv) {
   std::printf("shape b solids %d faces %d volume %.6f\n", count(b, TopAbs_SOLID), count(b, TopAbs_FACE),
               volume_of(b));
   std::fflush(stdout);
+  if (rounds > 0) {
+    return repeat_cuts(a, b, rounds) ? 0 : 1;
+  }
   if (kernel) {
     // (Named as the import names the file's bodies: the kernel's cut names
     // its result's faces.)

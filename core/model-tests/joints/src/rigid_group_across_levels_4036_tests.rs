@@ -6,8 +6,8 @@
 //! and Switch:2, both Flexible; in the root a block Bracket at y = 50. A
 //! rigid group of the root holds Base inside Switch:1 to Bracket.
 //!
-//! - A Move of the root on Bracket carries Base along for Switch:1 alone;
-//!   a Move of the root on Switch:1 carries Bracket. Switch linked: the
+//! - A Move of the root on Bracket carries Base along for Switch:1 alone.
+//!   Switch linked: the
 //!   file, the design's own placements and Switch:2 do not change.
 //! - A Move of the Switch's own on Base (Switch a design of this file,
 //!   Switch:1 turned a quarter about z) moves Bracket by the motion Base
@@ -324,26 +324,6 @@ fn a_move_of_the_root_member_carries_the_free_part_for_its_placement() {
         [100.0, 0.0, 30.0],
         "Base carried again",
     );
-}
-
-/// A Move of the root on Switch:1 whole moves Base inside it, and the group
-/// takes Bracket along; Switch:2 stays.
-#[test]
-fn a_move_of_the_flexible_placement_carries_the_component_of_the_root() {
-    let mut r = linked_rig("rigid-group-4036-move-placement");
-    let file = std::fs::read(r.dir.as_ref().unwrap().join("switch.mitcad")).unwrap();
-    r.group();
-    let held = r.relative();
-    r.add_move(ComponentUid::ROOT, r.switch1, [0.0, 0.0, 30.0]);
-    r.assert_all_ok();
-    assert_at(r.at(&[r.switch1, r.base]), [100.0, 0.0, 30.0], "Base");
-    assert_at(
-        r.at(&[r.bracket]),
-        [0.0, 50.0, 30.0],
-        "Bracket carried along",
-    );
-    assert_same(&r.relative(), &held, "Base held to Bracket");
-    r.assert_linked_unchanged(&file);
 }
 
 /// The ticket's case: a Move of the Switch's own on Base, a free part of

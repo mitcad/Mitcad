@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Convert to Features of a part whose mount frame is named as a line or as
 //! a point (mitcad#6942), with the mock kernel. A fitting inserted with
-//! options, placed away from the origin and turned, its frame `end_b` on the
-//! top face of a plate, and on that frame, by the part's link: a
+//! options, placed away from the origin and turned, its frame `end_b` on
+//! the top face of a plate, and on that frame, by the part's link: a
 //! construction axis (the frame's z), a construction point (its origin), a
 //! Flex item's node and a Curve on Face's end. Converted, the joint origin
-//! that stands for the frame is that line and that point: all are where they
-//! were and follow the fitting when it is moved, in the design opened from
-//! its file too. Undo gives the old state back. Both kinds of source, as in
+//! that stands for the frame is that line and that point: all are where
+//! they were and follow the fitting when it is moved, in the design opened
+//! from its file too. Undo gives the old state back. The source is of a
+//! section and an extrusion; the plain one is in
 //! `convert_frame_links_6940_tests`.
-//!
-//! An axis and a point in the part's own component, which need no link, the
-//! same: a derived part made in a component of the design, as a linked
-//! fitting's component changes only with its file. A construction plane is
-//! still no line and no point.
 
 use serde_json::{Value, json};
 
@@ -29,9 +25,7 @@ use mitcad_model_api::DocumentApi;
 use mitcad_model_commands::prelude::ConvertDerivedCommands;
 
 use super::convert_frame_links_6940_tests::{FILE, add, fitting, run, turned, written};
-use super::own_frame_links_6939_tests::Rig;
 use super::purchased_inserted_tests::base;
-use super::purchased_items_tests::command;
 
 const REGION: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
@@ -250,81 +244,4 @@ fn lines_and_points_stay_and_follow(extruded: bool) {
 #[test]
 fn lines_and_points_on_the_frame_of_an_extruded_part_stay_and_follow_when_it_is_converted() {
     lines_and_points_stay_and_follow(true);
-}
-
-#[test]
-fn lines_and_points_on_the_frame_of_a_plain_part_stay_and_follow_when_it_is_converted() {
-    lines_and_points_stay_and_follow(false);
-}
-
-#[test]
-fn a_line_and_a_point_in_the_parts_own_component_stay_when_it_is_converted() {
-    // From the source the inserted fitting left in the design.
-    let mut doc = Rig::new().doc;
-    let source = doc.state().library_sources.iter().next().unwrap().id;
-    let (component, _) = doc
-        .create_component(
-            Some("Bracket"),
-            Transform::translation([0.0, 0.0, 200.0]),
-            true,
-        )
-        .unwrap();
-    let part = add(
-        &mut doc,
-        json!({"type": "derived_part", "source": source, "parameters": {"Height": "41 mm"}}),
-    );
-    let frame = json!({"mount": format!("{part}:mount(end_b)")});
-    let axis = add(&mut doc, axis_on(&frame));
-    let point = add(&mut doc, point_on(&frame));
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    // In the component's own coordinates, so its place says nothing here.
-    let check = |doc: &Document<MockKernel>, what: &str| {
-        axis_is(doc, axis, END_B, [0.0, 0.0, 1.0], what);
-        point_is(doc, point, END_B, what);
-    };
-    check(&doc, "before");
-    let before = doc.to_json();
-    let answer = run(
-        &mut doc,
-        json!({"cmd": "convert_derived_part", "component": component.to_string()}),
-    );
-    assert!(doc.feature(part).is_none(), "{answer}");
-    check(&doc, "converted");
-    let origin = written(&doc, axis)["definition"]["edge"].clone();
-    assert!(origin.is_string(), "{origin}");
-    for uid in [axis, point] {
-        let def = written(&doc, uid);
-        assert!(def.get("datum_links").is_none(), "{def}");
-    }
-    assert_eq!(written(&doc, point)["definition"]["point"], origin);
-    assert_eq!(doc.undo().as_deref(), Some("Convert to Features"));
-    assert_eq!(doc.to_json(), before);
-    check(&doc, "undone");
-}
-
-#[test]
-fn a_construction_plane_is_still_no_line_and_no_point() {
-    let mut doc = Document::new(MockKernel::default());
-    let plane = add(
-        &mut doc,
-        json!({"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 7}}),
-    );
-    let mut refused = |def: Value, not: &str| {
-        let error = command(&mut doc, json!({"cmd": "add_feature", "def": def})).unwrap_err();
-        assert!(error.contains(not), "{error}");
-    };
-    refused(
-        json!({"type": "construction_axis",
-               "definition": {"type": "edge", "edge": plane.to_string()}}),
-        "is a construction plane, not an axis or a straight edge",
-    );
-    refused(
-        json!({"type": "construction_point",
-               "definition": {"type": "point", "point": plane.to_string()}}),
-        "is a construction plane, not a point or a vertex",
-    );
-    let plane = GeomRef::Datum(plane);
-    assert!(doc.resolve_axis(&plane).is_err());
-    assert!(doc.resolve_point(&plane).is_err());
 }

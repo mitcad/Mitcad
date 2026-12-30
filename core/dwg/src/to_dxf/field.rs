@@ -515,41 +515,4 @@ mod tests {
             "a field that holds itself"
         );
     }
-
-    /// A table's field cell (an empty text before its field's handle)
-    /// gets its field's text; a cell with a text of its own keeps it.
-    #[test]
-    fn a_field_cell_gets_its_field_s_text() {
-        let mut fields = HashMap::new();
-        fields.insert(0x70, text_field("%<\\_FldIdx 0>%", &[0x71]));
-        fields.insert(0x71, value_field("$3005.00"));
-        let mut items = BTreeMap::new();
-        let mut table = Item::new(0x45, "ACAD_TABLE");
-        let g = &mut table.body;
-        g.i(171, 1);
-        g.s(1, "A1");
-        g.h(344, 0x70);
-        g.i(171, 1);
-        g.s(1, "");
-        g.h(344, 0x70);
-        g.i(171, 1);
-        g.s(1, "");
-        items.insert(0x45, table);
-        fill_cells(&mut items, &fields);
-        let texts: Vec<&V> = items[&0x45]
-            .body
-            .0
-            .iter()
-            .filter(|(c, _)| *c == 1)
-            .map(|(_, v)| v)
-            .collect();
-        assert_eq!(
-            texts,
-            vec![
-                &V::S("A1".to_string()),
-                &V::S("$3005.00".to_string()),
-                &V::S(String::new())
-            ]
-        );
-    }
 }

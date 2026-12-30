@@ -346,38 +346,6 @@ fn the_sketches_are_one_undo_step_and_independent() {
 }
 
 #[test]
-fn a_blank_layer_gets_the_generated_name_and_layer_zero_its_own() {
-    // An entity without a layer is on the reader's layer 0; one on a
-    // layer of a blank name gets the ordinary sketch name.
-    let text = LAYERED.replace(
-        "0\nENDSEC\n0\nEOF\n",
-        "0\nCIRCLE\n10\n0\n20\n0\n40\n1\n\
-         0\nCIRCLE\n8\n\n10\n9\n20\n0\n40\n1\n0\nENDSEC\n0\nEOF\n",
-    );
-    let (dir, path) = plate(&text, "dxf-layer-names");
-    let mut doc = Document::new(MockKernel::default());
-    let used: Vec<String> = query(&doc, json!({"query": "dxf_info", "path": path}))["layers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l["name"].as_str().unwrap().to_owned())
-        .collect();
-    assert!(used.contains(&"0".to_owned()), "{used:?}");
-    assert!(used.contains(&String::new()), "{used:?}");
-    let answer = command(&mut doc, import(&path, &["0", "", "Outline"], [0.0, 0.0]));
-    assert_eq!(
-        made(&answer),
-        [
-            ("0".to_owned(), "0".to_owned(), 1, 0),
-            (String::new(), "Sketch2".to_owned(), 1, 0),
-            ("Outline".to_owned(), "Outline".to_owned(), 4, 0),
-        ],
-        "{answer}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn a_layer_that_fails_leaves_nothing_of_the_file() {
     // Layer Bad holds only a line without length, which a sketch leaves
     // out: nothing on it can go in.

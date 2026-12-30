@@ -59,6 +59,7 @@ use super::report::{ObjectOutcome, ShapeCheck, SketchReport};
 use super::sketch::{self, ExternalMap, Kind, Translated};
 use super::{Importer, Key, placement_of, transform};
 use mitcad_import_base::geom::{self, add, cross, dot, norm, scale, sub};
+use mitcad_import_base::notes::KEPT_FAILED;
 use mitcad_import_base::sketch::inactive;
 
 /// The entities a source element projects to, each with its curves.
@@ -330,7 +331,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let report = self.import_sketch(name);
         let outcome = report.outcome;
         let note = match outcome {
-            ObjectOutcome::Skipped => report.notes.first().cloned(),
+            ObjectOutcome::Skipped | ObjectOutcome::Failed => report.notes.first().cloned(),
             _ => Some(format!("a sketch ({})", report.plane)),
         };
         self.roles.insert(name.to_owned(), (outcome, note));
@@ -584,6 +585,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         .collect(),
                 },
             );
+            return report;
+        }
+        // Kept as it is in the file, to be repaired (mitcad#7372).
+        if self.preserve
+            && let Ok(uid) =
+                self.keep_def(&def_with(&BTreeSet::new()), &label, place.component, false)
+        {
+            report.outcome = ObjectOutcome::Failed;
+            report.feature = Some(uid.to_string());
+            report.entities = entities.len();
+            report.mitcad_constraints = t.constraints.len();
+            report.dimensions = t.dimensions.len();
+            let error = self.feature_error(uid).unwrap_or(last);
+            report.notes.insert(0, format!("{KEPT_FAILED}: {error}"));
             return report;
         }
         // Not the plane made for it either.

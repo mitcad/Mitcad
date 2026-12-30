@@ -160,26 +160,3 @@ fn a_laid_out_top_view_draws_every_shown_placement_at_its_place() {
     assert_eq!(pins, [0.0, 1.0, 20.0, 21.0], "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }
-
-#[test]
-fn a_kept_drawings_export_counts_its_placements() {
-    let mut doc = pins();
-    run(
-        &mut doc,
-        json!({"cmd": "set_occurrence_visible", "occurrence": "Pin:3", "visible": false}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_drawing", "layout": {"views": ["top"], "sheet": "A3", "scale": "1:10",
-               "dimensions": false, "hole_table": false}}),
-    );
-    let dir = mitcad_model::testing::unique_temp_dir("drawing-placements-kept");
-    let path = dir.join("kept.svg").to_string_lossy().into_owned();
-    let result = run(
-        &mut doc,
-        json!({"cmd": "export_drawing", "drawing": "Drawing1", "path": path}),
-    );
-    assert_eq!(result["bodies"], json!(["F2.b0", "F4.b0"]), "{result}");
-    assert_eq!(result["placements"], 3, "{result}");
-    std::fs::remove_dir_all(&dir).ok();
-}

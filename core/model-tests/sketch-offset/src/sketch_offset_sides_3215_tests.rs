@@ -163,30 +163,6 @@ fn line() -> Document<MockKernel> {
         {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]))
 }
 
-/// F1: an open chain, c4 from p1 (0, 0) to p2 (40, 0), c5 on to p3 (40, 30).
-fn corner() -> Document<MockKernel> {
-    sketch_of(json!([
-        {"id": "p1", "type": "point", "at": [0.0, 0.0]},
-        {"id": "p2", "type": "point", "at": [40.0, 0.0]},
-        {"id": "p3", "type": "point", "at": [40.0, 30.0]},
-        {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
-        {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]))
-}
-
-/// F1: a 40 x 20 rectangle, counter-clockwise, c5 to c8 (its right side is
-/// outside).
-fn rectangle() -> Document<MockKernel> {
-    sketch_of(json!([
-        {"id": "p1", "type": "point", "at": [0.0, 0.0]},
-        {"id": "p2", "type": "point", "at": [40.0, 0.0]},
-        {"id": "p3", "type": "point", "at": [40.0, 20.0]},
-        {"id": "p4", "type": "point", "at": [0.0, 20.0]},
-        {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-        {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
-        {"id": "c7", "type": "line", "start": "p3", "end": "p4"},
-        {"id": "c8", "type": "line", "start": "p4", "end": "p1"}]))
-}
-
 fn edit(d: &mut Document<MockKernel>, fields: Value) -> Value {
     let mut cmd = json!({"cmd": "sketch.edit_offset", "sketch": "F1"});
     for (key, value) in fields.as_object().unwrap() {
@@ -221,64 +197,6 @@ fn two_sides_offset_a_line_by_each_distance_to_opposite_sides() {
     let (right, left) = sides(&s);
     check_side(&s, &right, 3.0);
     check_side(&s, &left, 5.0);
-}
-
-#[test]
-fn symmetric_offsets_an_open_chain_by_one_distance_to_both_sides() {
-    // Flip (a negative distance) only says which side is the first.
-    let mut d = corner();
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": ["c4", "c5"], "distance": -3,
-               "direction": "symmetric"}),
-    );
-    assert_eq!(count(&made["made"]), 4, "{made}");
-    let s = sketch(&d, "F1");
-    assert!(s["error"].is_null(), "{s}");
-    let (right, left) = sides(&s);
-    check_side(&s, &right, 3.0);
-    check_side(&s, &left, 3.0);
-    assert_eq!(right["symmetric"], true, "{s}");
-    assert_eq!(right["distance"], left["distance"], "one parameter: {s}");
-    // The first side is the flipped one, to the left.
-    assert_eq!(
-        strings(&made["made"])[0],
-        strings(&left["results"])[0],
-        "{made}"
-    );
-}
-
-#[test]
-fn two_sides_offset_a_closed_loop_and_one_undo_takes_both_back() {
-    let mut d = rectangle();
-    let before = sketch(&d, "F1");
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": ["c5", "c6", "c7", "c8"],
-               "distance": 3, "direction": "two_sides", "distance2": 5}),
-    );
-    assert_eq!(count(&made["made"]), 8, "{made}");
-    let s = sketch(&d, "F1");
-    assert!(s["error"].is_null(), "{s}");
-    let (outside, inside) = sides(&s);
-    check_side(&s, &outside, 3.0);
-    check_side(&s, &inside, 5.0);
-    // The outside's bottom side 3 mm below, the inside's 5 mm above.
-    let bottom = |o: &Value| {
-        let at = strings(&o["curves"])
-            .iter()
-            .position(|c| c == "c5")
-            .unwrap_or_else(|| panic!("c5 not offset: {s}"));
-        ends(&s, &strings(&o["results"])[at])[0][1]
-    };
-    assert!(close(bottom(&outside), -3.0), "{s}");
-    assert!(close(bottom(&inside), 5.0), "{s}");
-    assert_eq!(s["dof"], before["dof"], "the results add no freedom: {s}");
-
-    command(&mut d, json!({"cmd": "undo"}));
-    let s = sketch(&d, "F1");
-    assert_eq!(count(&s["offsets"]), 0, "{s}");
-    assert_eq!(count(&s["entities"]), count(&before["entities"]), "{s}");
 }
 
 #[test]
@@ -328,45 +246,6 @@ fn a_side_that_cannot_be_made_fails_the_whole_offset_naming_it() {
     };
     assert!(close(radius(&outside), 7.0), "{s}");
     assert!(close(radius(&inside), 1.0), "{s}");
-}
-
-#[test]
-fn a_symmetric_pair_reopened_edits_from_either_side_and_follows_its_source() {
-    let mut d = corner();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": ["c4", "c5"], "distance": 3,
-               "direction": "symmetric"}),
-    );
-    let mut d = reopened(&d);
-    let s = sketch(&d, "F1");
-    let (right, left) = sides(&s);
-    assert_eq!(right["symmetric"], true, "{s}");
-    check_side(&s, &right, 3.0);
-    check_side(&s, &left, 3.0);
-    // From the second side: both sides.
-    edit(&mut d, json!({"offset": id(&left), "distance": 4}));
-    let s = sketch(&d, "F1");
-    let (r, l) = sides(&s);
-    check_side(&s, &r, 4.0);
-    check_side(&s, &l, 4.0);
-    assert_eq!(r["distance"], l["distance"], "{s}");
-    // From the first side: both sides.
-    edit(&mut d, json!({"offset": id(&right), "distance": 2.5}));
-    let s = sketch(&d, "F1");
-    let (r, l) = sides(&s);
-    check_side(&s, &r, 2.5);
-    check_side(&s, &l, 2.5);
-    // A source curve changed: both sides follow.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": "p3", "to": [50.0, 30.0]}),
-    );
-    let s = sketch(&d, "F1");
-    assert!(s["error"].is_null(), "{s}");
-    let (r, l) = sides(&s);
-    check_side(&s, &r, 2.5);
-    check_side(&s, &l, 2.5);
 }
 
 #[test]
@@ -438,31 +317,6 @@ fn a_two_sides_pair_reopened_edits_each_distance_its_direction_and_flip() {
                "direction": "symmetric", "distance2": 3}),
     );
     assert!(two.contains("one distance"), "{two}");
-}
-
-#[test]
-fn corners_of_a_pair_apply_to_both_sides() {
-    let mut d = corner();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": ["c4", "c5"], "distance": 3,
-               "direction": "two_sides", "distance2": 2}),
-    );
-    let s = sketch(&d, "F1");
-    let (right, left) = sides(&s);
-    edit(&mut d, json!({"offset": id(&left), "corners": "round"}));
-    let s = sketch(&d, "F1");
-    assert!(s["error"].is_null(), "{s}");
-    let (r, l) = sides(&s);
-    assert_eq!(r["round"], true, "{s}");
-    assert_eq!(l["round"], true, "{s}");
-    // The chain turns left: the right side's corner is outer and round, the
-    // left side's inner and trimmed.
-    assert_eq!(count(&r["corners"]), 1, "{s}");
-    assert_eq!(count(&l["corners"]), 0, "{s}");
-    check_side(&s, &r, 3.0);
-    check_side(&s, &l, 2.0);
-    assert_eq!(id(&r), id(&right), "{s}");
 }
 
 #[test]

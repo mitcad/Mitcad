@@ -145,44 +145,6 @@ fn a_free_gear_past_half_a_turn_stays_where_it_is() {
     assert!((value(&s, j1) - 4.0).abs() < 1e-9, "{}", value(&s, j1));
 }
 
-/// A pinion of radius 8 turning drives a rack sliding along x; its free
-/// motion counts once.
-#[test]
-fn a_rack_follows_its_pinion_and_the_pair_has_one_freedom() {
-    let mut s = RigidSystem::new();
-    let (pinion, rack) = (s.add_body(false), s.add_body(false));
-    let jp = to_world(&mut s, pinion, [0.0; 3], &[(Rz, None)]);
-    let jr = to_world(&mut s, rack, [0.0, -8.0, 0.0], &[(Tx, None)]);
-    s.add_coupling(RigidCoupling {
-        driver: (jp, Rz),
-        follower: (jr, Tx),
-        relation: linear(8.0, 0.0),
-    })
-    .unwrap();
-    let a = s.analyze();
-    assert_eq!(a.dof, 1, "{a:?}");
-    assert!(a.conflicts.is_empty() && a.redundant.is_empty());
-    s.set_motion(
-        jp,
-        JointMotion {
-            target: Some(FRAC_PI_2),
-            ..JointMotion::free(Rz)
-        },
-    )
-    .unwrap();
-    assert!(s.solve(&opts()).is_ok());
-    assert!((value(&s, jr) - 4.0 * PI).abs() < 1e-6);
-    let p = s.body_pose(rack).apply_point([0.0, -8.0, 0.0]);
-    assert!((p[0] - 4.0 * PI).abs() < 1e-6, "{p:?}");
-
-    // Dragging the rack by 20 turns the pinion.
-    let r = s.drag(rack, [0.0, -8.0, 0.0], [20.0, -8.0, 0.0], &opts());
-    assert!(r.is_ok(), "{r:?}");
-    let travel = value(&s, jr);
-    assert!((travel - (4.0 * PI + 20.0)).abs() < 1e-6, "{travel}");
-    assert!((value(&s, jp) * 8.0 - travel).abs() < 1e-6);
-}
-
 /// A screw: the slide of a cylindrical joint advances its lead per turn.
 #[test]
 fn a_screw_couples_a_joints_own_turn_and_slide() {

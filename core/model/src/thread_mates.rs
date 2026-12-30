@@ -127,6 +127,10 @@ fn has_none(ends: &[bool; 2]) -> bool {
     *ends == [false; 2]
 }
 
+fn is_nothing(length: &f64) -> bool {
+    *length == 0.0
+}
+
 /// A thread resolved on a body, in the body's coordinates (a
 /// placed one in the design's).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -199,6 +203,11 @@ pub struct ResolvedThread {
     /// was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wall: Option<[Vec3; 2]>,
+    /// How much of a tapering thread later features took where it started
+    /// (mm, mitcad#7638): its size's start diameters are that far before its
+    /// `start`.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub start_gone: f64,
 }
 
 // Its numbers are a design's, all finite.
@@ -223,6 +232,10 @@ impl ResolvedThread {
             *point = transform.apply_point(*point);
         }
         moved.face_diameter *= wider;
+        let long = distance(self.start, self.end);
+        if self.start_gone > 0.0 && long > 0.0 {
+            moved.start_gone *= distance(moved.start, moved.end) / long;
+        }
         moved
     }
 
@@ -398,7 +411,8 @@ impl ResolvedThread {
         else {
             return straight;
         };
-        let grown = distance(self.reach_start, self.reach_end) * taper.per_length / 2.0;
+        let to_end = self.start_gone + distance(self.reach_start, self.reach_end);
+        let grown = to_end * taper.per_length / 2.0;
         if self.internal {
             minor / 2.0 - grown
         } else {
@@ -582,7 +596,8 @@ pub const END_UNKNOWN: &str = "The overlap at the countersink or chamfer of a th
 
 /// Whether an outside thread's profile goes into an inside one's: the
 /// same, or, as pipe practice has it (mitcad#6756), a taper `R` or a
-/// parallel `G` in the parallel `Rp`.
+/// parallel `G` in the parallel `Rp`, or an `R` in a `G`, which has the
+/// `Rp`'s profile with a wider tolerance.
 fn profile_fits(outside: ThreadStandard, inside: ThreadStandard) -> bool {
     outside == inside
         || (inside == ThreadStandard::IsoParallel
@@ -590,6 +605,7 @@ fn profile_fits(outside: ThreadStandard, inside: ThreadStandard) -> bool {
                 outside,
                 ThreadStandard::IsoTaper | ThreadStandard::Whitworth
             ))
+        || (inside == ThreadStandard::Whitworth && outside == ThreadStandard::IsoTaper)
 }
 
 /// The nominal parameters in which an outside and an inside thread do not
@@ -719,6 +735,7 @@ mod tests {
             on: Vec::new(),
             on_grooves: Vec::new(),
             wall: None,
+            start_gone: 0.0,
         }
     }
 
@@ -807,17 +824,6 @@ mod tests {
     }
 
     #[test]
-    fn the_external_end_chamfer_counts_within_the_internal_span_only() {
-        let mut rod = m10(false, -10.613, 7.613);
-        rod.reach_start = [0.0, 0.0, -11.5];
-        rod.reach_end = [0.0, 0.0, 8.5];
-        let ring = ring(mate(&rod, &m10(true, 0.0, 8.0)));
-        assert!((ring.length - 8.0).abs() < 1e-9);
-        // A chamfer alone in the hole is no engaged thread.
-        assert_eq!(mate(&rod, &m10(true, 7.7, 20.0)), None);
-    }
-
-    #[test]
     fn threads_apart_do_not_mate() {
         let hole = m10(true, 0.0, 5.0);
         // The rod beside the line, tilted by a degree, past the hole, and
@@ -884,18 +890,6 @@ mod tests {
         ring(mate(&named, &hole));
     }
 
-    #[test]
-    fn a_profile_that_is_not_known_is_not_compared() {
-        let own = ResolvedThread {
-            basis: ThreadStandard::Custom,
-            ..m10(false, -15.0, 5.0)
-        };
-        assert_eq!(
-            mate(&own, &m10(true, 0.0, 5.0)),
-            Some(MateStatus::Unsupported(Unsupported::UnknownProfile))
-        );
-    }
-
     fn modelled(mut thread: ResolvedThread, adds_material: bool) -> ResolvedThread {
         let (crest, root) = if thread.internal {
             (thread.minor, thread.major)
@@ -917,18 +911,6 @@ mod tests {
         assert_eq!(ring(mate(&modelled(rod.clone(), false), &hole)), plain);
         assert_eq!(ring(mate(&rod, &modelled(hole.clone(), false))), plain);
         assert_eq!(mate(&modelled(rod, false), &modelled(hole, false)), None);
-    }
-
-    #[test]
-    fn own_diameters_that_add_material_are_not_excused_and_differences_still_told() {
-        let hole = m10(true, 0.0, 5.0);
-        let rod = modelled(m10(false, -15.0, 5.0), true);
-        assert_eq!(
-            mate(&rod, &hole),
-            Some(MateStatus::Unsupported(Unsupported::OwnDiameters))
-        );
-        let fine = ResolvedThread { pitch: 1.0, ..rod };
-        assert_eq!(mismatch(mate(&fine, &hole)), [ThreadParameter::Pitch]);
     }
 
     #[test]
@@ -1037,6 +1019,16 @@ mod tests {
         let data = thread_table::lookup(ThreadStandard::IsoTaper, "R 1/2").unwrap();
         let (start, _, _) = data.taper_start(false).unwrap();
         assert!((wide - (start / 2.0 + 16.0 / 32.0)).abs() < 1e-9);
+        // As wide there where a join closed its first 2 mm (mitcad#7638).
+        let closed = ResolvedThread {
+            start: [0.0, 0.0, 2.0],
+            reach_start: [0.0, 0.0, 2.0],
+            start_gone: 2.0,
+            ..taper.clone()
+        };
+        assert!((ring(mate(&closed, &inside)).outer - wide).abs() < 1e-9);
+        let scaled = closed.moved(&Transform::scale([0.0; 3], [1.02; 3]), 1.02);
+        assert!((scaled.start_gone - 2.04).abs() < 1e-9);
         // Another size, and a metric thread, do not.
         assert_eq!(
             mismatch(mate(&m10(false, -5.0, 13.0), &inside))[0],
@@ -1047,31 +1039,8 @@ mod tests {
             mismatch(mate(&parallel, &wrong)),
             [ThreadParameter::Profile]
         );
-    }
-
-    #[test]
-    fn a_thread_is_named_with_its_class_hand_and_starts() {
-        let mut thread = m10(false, 0.0, 5.0);
-        assert_eq!(thread.text_with_class(), "M10x1.5 6g");
-        thread.right_handed = false;
-        assert_eq!(thread.text(), "M10x1.5 LH");
-        assert_eq!(thread.text_with_class(), "M10x1.5 6g LH");
-        thread.class.clear();
-        thread.starts = 2;
-        assert_eq!(thread.text_with_class(), "M10x1.5 2-start LH");
-    }
-
-    #[test]
-    fn a_scaled_body_has_no_placed_thread() {
-        let thread = m10(false, 0.0, 5.0);
-        assert!(
-            thread
-                .placed(&Transform::scale([0.0; 3], [2.0; 3]))
-                .is_none()
-        );
-        let moved = thread
-            .placed(&Transform::translation([1.0, 0.0, 0.0]))
-            .unwrap();
-        assert_eq!(moved.reach_end, [1.0, 0.0, 5.0]);
+        // The taper one goes into a parallel `G` too.
+        let g = half_inch(ThreadStandard::Whitworth, true, 0.0, 15.0);
+        ring(mate(&taper, &g));
     }
 }

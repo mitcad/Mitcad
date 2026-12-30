@@ -11,7 +11,9 @@
 #      ticked, the Stepover until then;
 #   4. Rest Machining: off, then ticked and saved with the previous
 #      operations;
-#   5. generated: every operation up to date.
+#   5. generated: every operation up to date; Setup 2's, of an area too
+#      large for its load to be measured, says so, and the measured one
+#      does not (mitcad#7840).
 wait-idle
 command view.fit
 wait-idle
@@ -132,4 +134,7 @@ expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.k
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: .*3D Adaptive Clearing [0-9]+ up_to_date, ' 120
+wait-log '^CAM note Skin: An area is too large .* Use 3D Adaptive Clearing' 120
+wait-log '^CAM generate Setup 2: Skin up_to_date, ' 120
+expect-no-log '^CAM note 3D Adaptive Clearing [0-9]+: An area is too large '
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

@@ -1134,7 +1134,19 @@ fn farther_apart(by: Option<f64>) -> Option<String> {
     })
 }
 
-/// An Adaptive Clearing's area over the grid its load is measured on.
+/// Adds `note` to an operation's notes, unless it says so already.
+fn told_once(notes: &mut Vec<String>, note: &str) {
+    if !notes.iter().any(|n| n == note) {
+        notes.push(note.to_owned());
+    }
+}
+
+/// A level of 3D Roughing with Adaptive Clearing too large for the grid its
+/// load is measured on ([`NOT_MEASURED`]), with the way out that one has not:
+/// the levels deepest first.
+const NOT_MEASURED_3D: &str = "An area is too large for this tool's load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.";
+
+/// An Adaptive Clearing's area too large for the grid its load is measured on.
 const NOT_MEASURED: &str = "An area is too large for this tool's load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.";
 
 /// Adaptive Clearing's areas it would refuse to clear, with the refusal.
@@ -1270,28 +1282,75 @@ fn held_by_the_shank(
 fn goes_straight_down(at: &[[f64; 2]], z: f64, frame: &WorkFrame) -> Option<String> {
     let round = |v: f64| (v * 10.0).round() / 10.0 + 0.0;
     let first = at.first()?;
-    let more = match at.len() {
-        1 => String::new(),
-        2 => " and 1 more place".to_owned(),
-        n => format!(" and {} more places", n - 1),
+    let (x, y) = (round(first[0]), round(first[1]));
+    let message = match at.len() {
+        1 => "The tool goes straight down into the material in 1 place: no helix fits there. \
+              Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
+            .to_owned(),
+        plural_count => format!(
+            "The tool goes straight down into the material in {plural_count} places: no helix fits \
+             there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
+        ),
     };
-    let places = match at.len() {
-        1 => "1 place".to_owned(),
-        n => format!("{n} places"),
-    };
-    Some(crate::notice::said_at(
-        format!(
-            "The tool goes straight down into the material in {places}: no helix fits there. \
+    let detail = match at.len() - 1 {
+        0 => format!(
+            "The tool goes straight down into the material at X{x} Y{y}: no helix fits there. \
              Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
         ),
-        format!(
-            "The tool goes straight down into the material at X{} Y{}{more}: no helix fits there. \
-             Set a Minimum Ramp Diameter to leave such an area for a smaller tool.",
-            round(first[0]),
-            round(first[1]),
+        1 => format!(
+            "The tool goes straight down into the material at X{x} Y{y} and 1 more place: no helix \
+             fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool."
         ),
+        plural_count => format!(
+            "The tool goes straight down into the material at X{x} Y{y} and {plural_count} more \
+             places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a \
+             smaller tool."
+        ),
+    };
+    Some(crate::notice::said_at(
+        message,
+        detail,
         at.iter()
             .map(|p| crate::notice::NoticePlace::point(frame.to_model([p[0], p[1], z]))),
+    ))
+}
+
+/// Where a ramp or a helix entry goes straight down (`at`, work
+/// coordinates), the cut too short for either: how many places, each a
+/// place of the note; the first one's X and Y are in the detail (GitHub
+/// #2077).
+fn too_short_to_ramp(at: &[[f64; 3]], frame: &WorkFrame) -> Option<String> {
+    let round = |v: f64| (v * 10.0).round() / 10.0 + 0.0;
+    let first = at.first()?;
+    let (x, y) = (round(first[0]), round(first[1]));
+    let message = match at.len() {
+        1 => "The tool goes straight down in 1 place: the cut is too short there for a ramp. \
+              Use an end mill that cuts at its center."
+            .to_owned(),
+        plural_count => format!(
+            "The tool goes straight down in {plural_count} places: the cut is too short there \
+             for a ramp. Use an end mill that cuts at its center."
+        ),
+    };
+    let detail = match at.len() - 1 {
+        0 => format!(
+            "The tool goes straight down at X{x} Y{y}: the cut is too short there for a ramp. \
+             Use an end mill that cuts at its center."
+        ),
+        1 => format!(
+            "The tool goes straight down at X{x} Y{y} and 1 more place: the cut is too short \
+             there for a ramp. Use an end mill that cuts at its center."
+        ),
+        plural_count => format!(
+            "The tool goes straight down at X{x} Y{y} and {plural_count} more places: the cut is \
+             too short there for a ramp. Use an end mill that cuts at its center."
+        ),
+    };
+    Some(crate::notice::said_at(
+        message,
+        detail,
+        at.iter()
+            .map(|p| crate::notice::NoticePlace::point(frame.to_model(*p))),
     ))
 }
 
@@ -4700,6 +4759,11 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         if rest_program.is_some() && before.is_empty() {
             notes.push(REST_AFTER_NONE.to_owned());
         }
+        // What the bigger tool or the clearance tools before it cut, for the
+        // ways straight down: a Rest Machining's areas after a bigger tool,
+        // and a V-Carve Clearance's stock.
+        let mut bigger_tool: Vec<RestOp> = Vec::new();
+        let mut clearance_stock: Option<HeightMap> = None;
         let on_mill = machine.machine.lathe.is_none();
         let mut resolve_bottom =
             |from_selection: &dyn Fn() -> Result<ResolvedBottom, String>| -> Result<f64, String> {
@@ -5089,10 +5153,19 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                         // engagement, the engine's 45 degrees when left out
                         // (mitcad#2824).
                         OperationKind::Adaptive { .. } => {
+                            // Whether the area planned last, the one that is
+                            // cut, is too large to be measured.
+                            let too_large = std::cell::Cell::new(false);
+                            let sized = |o: &PocketOp| {
+                                too_large.set(engine::ops::too_large_to_measure(o, &engine_tool));
+                            };
                             // The whole area, or what was left of it.
-                            let clear = |o: &PocketOp| match before.is_empty() {
-                                true => engine::ops::pocket(o, &engine_tool),
-                                false => engine::ops::pocket_after(o, &engine_tool, &before),
+                            let clear = |o: &PocketOp| {
+                                sized(o);
+                                match before.is_empty() {
+                                    true => engine::ops::pocket(o, &engine_tool),
+                                    false => engine::ops::pocket_after(o, &engine_tool, &before),
+                                }
                             };
                             let mut value = value;
                             let settings = op.kind.adaptive_settings().unwrap_or_default();
@@ -5137,6 +5210,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                     value["stock_offset"] = json!(offset);
                                 }
                                 let o: PocketOp = read(value, &extra).ok()?;
+                                sized(&o);
                                 match before.is_empty() {
                                     true => engine::ops::adaptive_open_sides(&o, &engine_tool),
                                     false => {
@@ -5160,6 +5234,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                     }
                                 }
                                 run_placed::<PocketOp>(value, &extra, Some(&sf.frame), |o| {
+                                    sized(o);
                                     let (path, told) =
                                         engine::ops::pocket_leaving(o, &engine_tool, &before)
                                             .inspect_err(|e| {
@@ -5229,12 +5304,8 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                             }
                             // Too large an area to measure: neither its load
                             // nor what is below is known.
-                            if let Some(o) = &whole
-                                && !path.moves.is_empty()
-                                && engine::ops::too_large_to_measure(o, &engine_tool)
-                                && !notes.iter().any(|n| n == NOT_MEASURED)
-                            {
-                                notes.push(NOT_MEASURED.to_owned());
+                            if too_large.get() && !path.moves.is_empty() {
+                                told_once(&mut notes, NOT_MEASURED);
                             }
                             // So is a way straight down for want of room for
                             // the helix.
@@ -5288,7 +5359,10 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                             let mut value = value;
                             value["previous_diameter"] = json!(bigger.diameter);
                             value["previous_stock_to_leave"] = json!(left);
-                            run::<RestOp>(value, &extra, |o| engine::ops::rest(o, &engine_tool))?
+                            run::<RestOp>(value, &extra, |o| {
+                                bigger_tool.push(o.clone());
+                                engine::ops::rest(o, &engine_tool)
+                            })?
                         }
                         _ => unreachable!("a clearing operation"),
                     };
@@ -5424,6 +5498,10 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                 notes.extend(a_smaller_radius(told.radius));
                                 notes.extend(left_on_floors(&told.floors));
                                 notes.extend(farther_apart(told.farther));
+                                // (Deepest first, every area is measured.)
+                                if told.unmeasured {
+                                    told_once(&mut notes, NOT_MEASURED_3D);
+                                }
                                 Ok(path)
                             })?
                         }
@@ -6063,7 +6141,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     .map(|(r, z)| json!({"region": r, "top": if top_given { carve_top } else { *z }}))
                     .collect();
                 // A later one cuts what the earlier ones leave.
-                let stock = if earlier.is_empty() {
+                clearance_stock = if earlier.is_empty() {
                     None
                 } else {
                     Some(self.cam_clearance_stock(
@@ -6088,7 +6166,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     }
                 }
                 run::<engine::ops::VCarveClearOp>(value, &extra, |o| {
-                    engine::ops::vcarve_clearance(o, &engine_tool, stock.as_ref())
+                    engine::ops::vcarve_clearance(o, &engine_tool, clearance_stock.as_ref())
                 })?
             }
             OperationKind::TurnFace
@@ -6167,6 +6245,45 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 )?
             }
         };
+        // Told where a ramp or a helix found no room: every operation that
+        // takes the entry on a cut that may be too short for it (a Trace's
+        // ramp takes half its line at the least; Ramp Down the Contour takes
+        // no entry; Adaptive Clearing's helix has a note of its own).
+        let enters = match &op.kind {
+            OperationKind::Contour { .. } => op.contour_ramp.is_none(),
+            OperationKind::Pocket
+            | OperationKind::Rest { .. }
+            | OperationKind::Roughing3d { .. }
+            | OperationKind::VCarveClearance { .. } => true,
+            OperationKind::Adaptive { .. } => matches!(op.entry, Some(Entry::Ramp { .. })),
+            _ => false,
+        };
+        if enters && matches!(op.entry, Some(Entry::Ramp { .. } | Entry::Helix { .. })) {
+            let left = rest_stock.as_ref().or(clearance_stock.as_ref());
+            // No material there: beside the stock or over it, in a hole
+            // drilled for it, or where the tools before cut.
+            let air = |p: [f64; 3]| {
+                let at = [p[0], p[1]];
+                (flat
+                    && ((0..2).any(|k| at[k] < sf.stock_min[k] || at[k] > sf.stock_max[k])
+                        || p[2] >= sf.stock_max[2]))
+                    || drilled
+                        .iter()
+                        .any(|(q, _)| (q[0] - at[0]).hypot(q[1] - at[1]) < 1e-6)
+                    || left.is_some_and(|stock| {
+                        stock
+                            .height_at(at[0], at[1])
+                            .is_none_or(|h| h <= p[2] + engine::ops::REST_TOLERANCE)
+                    })
+                    || bigger_tool
+                        .iter()
+                        .any(|o| engine::ops::bigger_tool_cut(o, at))
+            };
+            notes.extend(too_short_to_ramp(
+                &engine::ops::plunged(&toolpath, &engine_tool, &before, air),
+                &sf.frame,
+            ));
+        }
         Ok(MilledOperation {
             program: ProgramOp {
                 copy: None,

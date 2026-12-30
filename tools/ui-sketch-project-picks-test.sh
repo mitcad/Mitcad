@@ -15,8 +15,7 @@
 # keeping what was added, Undo and Redo a step each; the context menu's
 # Projection Link off and on; Preferences › Sketch's Link projected geometry
 # by default off giving a pick that keeps its place and links later; a
-# plain right-click and another sketch tool ending Project. The setting is
-# saved and read again by the second layout's run.
+# plain right-click and another sketch tool ending Project. The setting is saved.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-project-picks-test.sh
@@ -26,14 +25,14 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-project-picks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-project-picks.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-project-picks.mitcad-ui
 ui_start_display
 
 # picks NAME [app arguments]: the script's steps in one layout, on a new copy
 # of the design in a folder of its own. The script ends with the preference
-# on again, as the next layout starts.
+# on again, as it starts.
 picks() {
   local name=$1
   shift
@@ -56,7 +55,10 @@ picks() {
   ui_expect_log 'TestDriver: done' "$name: Project's picks applied at once, Projection Link both ways"
 }
 
-picks "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  picks "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   picks "Docked" --chrome=docked
 fi

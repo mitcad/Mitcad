@@ -13,9 +13,9 @@
 //!   holds and can be edited (mitcad#7218). When the link comes back whole
 //!   the update says that the direction is lost, and the joint fails in
 //!   words (`DocState::deepen_fixed_origins`);
-//! - a joint on the mount frame itself and one on a fixed point aimed
-//!   along the link's origin axis both hold where they did once the link
-//!   comes back whole: the frame stays the linked component's, in the
+//! - a joint on the mount frame itself and those on a fixed point aimed
+//!   along the link's origin axis or a face of it hold where they did once
+//!   the link comes back whole: the frame stays the linked component's, in the
 //!   coordinates of the design's root, and the point goes on into the new
 //!   occurrence with its direction.
 
@@ -23,7 +23,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use mitcad_model::datum::Vec3;
+use mitcad_model::datum::{SurfaceGeometry, Vec3};
 use mitcad_model::features::{FeatureDef, GeomRef, JointOrigin};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
@@ -210,8 +210,21 @@ fn a_mount_frame_of_a_one_component_link_that_comes_back_whole() {
     doc.activate_component(ComponentUid::ROOT).unwrap();
     aimed_along_the_frame_is_refused(&mut doc, pin, occurrence, frame, "before");
 
+    // A face of the link's body, round along +Y.
+    let own_body = doc.component_bodies(made)[0];
+    let round = doc.body_shape(own_body).unwrap().faces[1].to_string();
+    doc.kernel().surfaces.borrow_mut().insert(
+        round.clone(),
+        SurfaceGeometry::Cylinder {
+            origin: [5.0, 5.0, 2.5],
+            axis: [0.0, 1.0, 0.0],
+            radius: 2.0,
+        },
+    );
+
     // Lid:1 held on the frame itself, Plate:1 on the link's point
-    // (1, 2, 3) aimed along its origin X axis.
+    // (1, 2, 3) aimed along its origin X axis, Cap:1 on that point aimed
+    // along the round face.
     let mut joints = Vec::new();
     let mut parts = Vec::new();
     for (name, b) in [
@@ -223,6 +236,11 @@ fn a_mount_frame_of_a_one_component_link_that_comes_back_whole() {
             "Plate",
             json!({"occurrence": occurrence.to_string(), "geometry": {"point": [1, 2, 3]},
                    "direction": {"geometry": "x"}}),
+        ),
+        (
+            "Cap",
+            json!({"occurrence": occurrence.to_string(), "geometry": {"point": [1, 2, 3]},
+                   "direction": {"geometry": {"body": own_body, "face": round}}}),
         ),
     ] {
         let (_, part) = doc
@@ -282,6 +300,13 @@ fn a_mount_frame_of_a_one_component_link_that_comes_back_whole() {
     assert_eq!(
         on_point.direction.map(|d| d.geometry),
         Some(GeomRef::Origin(mitcad_model::OriginDatum::X))
+    );
+    assert_eq!(
+        side_b(&doc, joints[2]).direction.map(|d| d.geometry),
+        Some(GeomRef::Face {
+            body: own_body,
+            face: round.parse().unwrap()
+        })
     );
     for joint in &joints {
         holds(&doc, *joint);

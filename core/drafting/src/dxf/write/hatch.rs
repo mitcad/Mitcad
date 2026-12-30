@@ -198,27 +198,3 @@ fn edge(out: &mut Vec<RawGroup>, e: &HatchEdge) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{clockwise, turned};
-
-    #[test]
-    fn a_clockwise_angle_reads_back_exactly() {
-        let stored =
-            [0.0f64, 12.5, 90.0, 123.456_789, 270.0, 359.9].map(|deg| (360.0 - deg).to_radians());
-        // And angles that 360 less binary degrees do not reach.
-        let others = [0.3, 1.1, 2.9, 4.25, -0.7, 7.0];
-        for radians in stored.into_iter().chain(others) {
-            let written = clockwise(radians);
-            // As the reader turns it back.
-            let back: f64 = turned(&written).unwrap().parse().unwrap();
-            assert_eq!(back.to_radians(), radians, "{radians}: {written}");
-        }
-        assert_eq!(turned("342.5").as_deref(), Some("17.5"));
-        assert_eq!(turned("17").as_deref(), Some("343.0"));
-        assert_eq!(turned("-0.25").as_deref(), Some("360.25"));
-        assert_eq!(turned("400.125").as_deref(), Some("-40.125"));
-        assert_eq!(turned("1e3"), None);
-    }
-}

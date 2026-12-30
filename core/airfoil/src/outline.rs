@@ -211,7 +211,29 @@ impl Outline {
             front[1] + last * s + end_y * c,
         ];
         let leading = farthest(points, trailing);
+        let place = SectionPlace {
+            leading,
+            trailing,
+            chord: length(sub(trailing, leading)),
+            certain,
+            blunt,
+        };
+        Ok((Self::on_chord(points, leading, trailing)?, place))
+    }
+
+    /// The section of a closed loop whose chord is known: `y` is a quarter
+    /// turn counterclockwise from it. An airfoil's own leading edge need not
+    /// be the point farthest from its trailing edge: that of NACA 2412 lies
+    /// 0.16 % of the chord above it.
+    pub fn on_chord(
+        points: &[[f64; 2]],
+        leading: [f64; 2],
+        trailing: [f64; 2],
+    ) -> Result<Outline, String> {
         let chord = length(sub(trailing, leading));
+        if chord.is_nan() || chord <= 0.0 {
+            return Err("the section has no length".to_owned());
+        }
         let framed: Vec<[f64; 2]> = in_frame(points, leading, trailing)
             .iter()
             .map(|p| [p[0] / chord, p[1] / chord])
@@ -238,14 +260,7 @@ impl Outline {
             upper.push(high);
             lower.push(low);
         }
-        let place = SectionPlace {
-            leading,
-            trailing,
-            chord,
-            certain,
-            blunt,
-        };
-        Ok((Outline { upper, lower }, place))
+        Ok(Outline { upper, lower })
     }
 
     /// A NACA four-digit section: the largest camber and its place, the

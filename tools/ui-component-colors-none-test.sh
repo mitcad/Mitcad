@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-component-colors-none.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-component-colors-none.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/component-colors-none.mitcad-ui
 "$cli" run "$here/ui-scripts/browser-component-colors.json" --save "$work/component-colors-none.mitcad" || exit 1

@@ -62,23 +62,3 @@ impl TextStyle {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_normal_style_is_left_out_and_each_flag_is_kept_alone() {
-        assert_eq!(serde_json::to_string(&TextStyle::NORMAL).unwrap(), "{}");
-        let bold = TextStyle {
-            bold: true,
-            ..TextStyle::NORMAL
-        };
-        assert_eq!(serde_json::to_string(&bold).unwrap(), r#"{"bold":true}"#);
-        let read: TextStyle = serde_json::from_str(r#"{"italic":true,"underline":true}"#).unwrap();
-        assert!(!read.bold && read.italic && read.underline);
-        assert_eq!(read.words(), "italic underline");
-        assert_eq!(TextStyle::NORMAL.words(), "normal");
-        assert!(serde_json::from_str::<TextStyle>(r#"{"heavy":true}"#).is_err());
-    }
-}

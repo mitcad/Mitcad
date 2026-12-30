@@ -27,8 +27,7 @@
 #      cuts it: the preview is the tangent_distance inside 10 - 7 = 3, the
 #      depth of the circle across the line, and 4 typed adds it driving
 #      (mitcad#3901).
-# Run by tools/ui-sketch-tangent-dimension-test.sh (Linux) and
-# tools/ui-windows-sketch-tangent-dimension-test.ps1 (Windows).
+# Run by tools/ui-sketch-tangent-dimension-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

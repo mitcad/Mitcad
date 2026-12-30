@@ -510,7 +510,7 @@ void TimelineHistoryList::rebuild() {
         }
         off = off && (member.suppressed || k >= marker);
       }
-      QIcon icon = themeIcon(QStringLiteral("build-mount"));
+      QIcon icon = themeIcon(m_owner.itemMountIcon(i));
       row->setData(0, browserRows::kTextRole, QVariant());
       if (worst != FeatureState::Ok) {
         const NoticeLevel level = featureStateLevel(worst);

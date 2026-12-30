@@ -8,7 +8,8 @@
 // source that never says yes changes nothing. A kernel step built within
 // a time (mitcad#3614) stops once the time is up, as on a request. A
 // plane's section of a body (mitcad#4098) stops between its faces and
-// inside each face's section.
+// inside each face's section, and a body's tight box (mitcad#7744) between
+// the faces it measures.
 
 #include <atomic>
 #include <chrono>
@@ -283,6 +284,30 @@ void test_section_stops() {
   CHECK(throws_with([&] { section_curves(*threaded, "", origin, normal); }, "canceled"));
 }
 
+// A body's tight box (bounding_box, mitcad#7744) stops between the faces it
+// measures, throwing Cancelled and keeping nothing of the box half made: the
+// next one is the box of a body never asked before.
+void test_box_stops() {
+  const ShapePtr threaded = modeled_thread(*rod(6), m10());
+  // Asked at its start, then yes: at the first face.
+  CountingSource soon(2);
+  bool cancelled = false;
+  try {
+    const CancelScope scope(soon);
+    bounding_box(*threaded);
+  } catch (const Cancelled&) {
+    cancelled = true;
+  }
+  const Clock::time_point end = Clock::now();
+  CHECK(cancelled);
+  CHECK(!threaded->bounds());
+  CHECK(stops_in_time(ms(end - soon.first_yes()), "the box's stop after the first yes"));
+  const BoundingBox after = bounding_box(*threaded);
+  const BoundingBox whole = bounding_box(*modeled_thread(*rod(6), m10()));
+  CHECK(!after.empty);
+  CHECK(after.min.Distance(whole.min) < 1e-9 && after.max.Distance(whole.max) < 1e-9);
+}
+
 } // namespace
 
 void cancel_tests() {
@@ -291,6 +316,7 @@ void cancel_tests() {
   guarded("test_cancel_tools_in_parallel", test_cancel_tools_in_parallel);
   guarded("test_build_within", test_build_within);
   guarded("test_section_stops", test_section_stops);
+  guarded("test_box_stops", test_box_stops);
 }
 
 } // namespace test

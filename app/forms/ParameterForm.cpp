@@ -54,6 +54,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../framework/PanelIcons.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../mcp/LogNames.hpp"
@@ -93,11 +94,13 @@ constexpr int kStackSpacing = 2;
 constexpr int kToggleSide = 20;
 constexpr int kHeadingSpacing = 4;
 
-int toggleSide() { return uiIconSize(kToggleSide); }
+// Each at the size of the icons in `widget`: Icon size, on a tool card the
+// panel's own (mitcad#7665, framework/PanelIcons.hpp).
+int toggleSide(const QWidget* widget) { return iconSizeIn(widget, kToggleSide); }
 
 // How far a section's rows and subsections are indented: under the
 // heading's icon (or its title without one), past the arrow.
-int sectionIndent() { return toggleSide() + kHeadingSpacing; }
+int sectionIndent(const QWidget* widget) { return toggleSide(widget) + kHeadingSpacing; }
 
 // A control at the platform's normal size: QMacStyle otherwise picks the
 // small or the mini size by the room a control gets, so that one form
@@ -113,7 +116,7 @@ constexpr int kControlLeast = 64;
 // The room of a rule warning's icon at a label's end: the icon (16) and
 // its gap, counted in every label, so that a warning coming or going cuts
 // no label and moves nothing.
-int warningRoom() { return uiIconSize(16) + 4; }
+int warningRoom(const QWidget* widget) { return iconSizeIn(widget, 16) + 4; }
 // A slider's value field: room for a short value with its unit (less in
 // the compact form); the slider beside it at least this wide, so that its
 // handle has a way to go however narrow the form (mitcad#2691: in the
@@ -138,7 +141,7 @@ QRect sliderHandleRect(const QSlider* slider) {
 }
 
 // The side of a row's small button: its 16 px icon and 2 px around it.
-int rowButtonSide() { return uiIconSize(16) + 4; }
+int rowButtonSide(const QWidget* widget) { return iconSizeIn(widget, 16) + 4; }
 
 // A small flat button of a row (the help mark, the reset button): an icon
 // of 16, nothing painted until hovered; its room kept while it is hidden,
@@ -147,11 +150,11 @@ QToolButton* rowButton(const QString& icon, const QString& name, QWidget* parent
   auto* button = new QToolButton(parent);
   button->setObjectName(name);
   button->setIcon(themeIcon(icon));
-  button->setIconSize(uiIconSize(16, 16));
+  button->setIconSize(iconSizeIn(parent, 16, 16));
   button->setAutoRaise(true);
   // The icon and 2 px around it, so that the row's 8 px spacing is the gap
   // the eye sees between the field, the reset button and the help mark.
-  const int side = rowButtonSide();
+  const int side = rowButtonSide(parent);
   button->setFixedSize(side, side);
   QSizePolicy policy = button->sizePolicy();
   policy.setRetainSizeWhenHidden(true);
@@ -198,7 +201,7 @@ public:
   int column() const { return m_column; }
   // The width the text needs, with the warning icon's room after it.
   int naturalWidth() const {
-    return (text().isEmpty() ? 0 : fontMetrics().horizontalAdvance(text()) + 2) + warningRoom();
+    return (text().isEmpty() ? 0 : fontMetrics().horizontalAdvance(text()) + 2) + warningRoom(this);
   }
   void setWarned(bool warned) {
     if (warned != m_warned) {
@@ -262,7 +265,7 @@ protected:
     QPainter painter(this);
     QRect area = contentsRect();
     // The icon's room is at the end whether it shows or not (warningRoom).
-    const int side = uiIconSize(16);
+    const int side = iconSizeIn(this, 16);
     // On the first line of a wrapped text.
     const int middle =
         m_wrapHeight > 0 ? area.top() + m_wrapInset + fontMetrics().height() / 2 : area.center().y();
@@ -1431,9 +1434,9 @@ public:
     m_toggle = new QToolButton(m_heading);
     m_toggle->setObjectName(QStringLiteral("parameterFormSectionToggle_%1").arg(group));
     m_toggle->setAutoRaise(true);
-    m_toggle->setFixedSize(toggleSide(), toggleSide());
+    m_toggle->setFixedSize(toggleSide(this), toggleSide(this));
     m_toggle->setFocusPolicy(Qt::TabFocus);
-    m_toggle->setIconSize(uiIconSize(14, 14));
+    m_toggle->setIconSize(iconSizeIn(this, 14, 14));
     connect(m_toggle, &QToolButton::clicked, this, [this] { toggle(); });
     row->addWidget(m_toggle);
     m_icon = new QLabel(m_heading);
@@ -1462,14 +1465,14 @@ public:
     m_help->setWordWrap(true);
     setRoleStyleSheet(m_help, quietTextRole());
     // Under the title, as the rows are.
-    m_help->setContentsMargins(sectionIndent(), 0, 0, 0);
+    m_help->setContentsMargins(sectionIndent(this), 0, 0, 0);
     layout->addWidget(m_help);
     m_body = new QWidget(this);
     m_body->setObjectName(QStringLiteral("parameterFormSectionBody_%1").arg(group));
     m_bodyLayout = new QVBoxLayout(m_body);
     // The rows under the heading's icon and title (sectionIndent).
     // No room under the last row: the layouts' spacing is between sections.
-    m_bodyLayout->setContentsMargins(sectionIndent(), 0, 0, 0);
+    m_bodyLayout->setContentsMargins(sectionIndent(this), 0, 0, 0);
     m_bodyLayout->setSpacing(form->m_compact ? kCompactSpacing : kRowSpacing);
     layout->addWidget(m_body);
   }
@@ -1487,7 +1490,7 @@ public:
       m_icon->clear();
       m_icon->hide();
     } else {
-      const int size = uiIconSize(16);
+      const int size = iconSizeIn(this, 16);
       m_icon->setPixmap(icon.pixmap(size, size));
       m_icon->show();
     }
@@ -2006,7 +2009,7 @@ void ParameterForm::updateLabelColumn() {
   // The leading rows' and the rows' drop-down's controls end where the
   // fields' controls end: the room of a field row's reset button, fx button
   // (a bindable form) and help mark after them, less the spacing before it.
-  const int button = forms::rowButtonSide();
+  const int button = forms::rowButtonSide(this);
   int room = button + kRowSpacing + button;
   if (m_bindable) {
     if (m_fxProbe == nullptr) {
@@ -2089,7 +2092,7 @@ void ParameterForm::updateLabelColumn() {
   const std::size_t groupCount = static_cast<std::size_t>(containers.size());
   // The form's width once it has one (shown); before, every label in the
   // column as wide as the longest up to its most, as the form starts.
-  const int indent = forms::sectionIndent();
+  const int indent = forms::sectionIndent(this);
   const int across = isVisible() ? std::min(width(), kWidth) : 0;
   // The column's most: the full one, or the narrow card's in a compact form
   // narrower than kCompactWide (mitcad#5869), so that one limit decides the

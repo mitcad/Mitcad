@@ -12,7 +12,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-fit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-fit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 jq 'map(if .cmd == "add_drawing" then .size = "A1" else . end)' \
   "$here/ui-scripts/drawing-blank-sheet.json" > "$work/sheet.json" || exit 1

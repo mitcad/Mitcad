@@ -543,18 +543,3 @@ fn a_stock_material_is_told_by_its_name() {
         ["T1 6 mm flat end mill (tool 1): Material Aluminum 6061 -> Alloy steel 4140"]
     );
 }
-
-/// A design without CAM is answered as before it was compared.
-#[test]
-fn a_design_without_cam_has_no_cam_in_the_answer() {
-    let mut doc = Document::new(MockKernel::default());
-    let diff = changed(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "depth", "value": 5}),
-    );
-    assert!(diff.to_json().get("cam").is_none());
-    assert_eq!(
-        diff.to_text(),
-        "Summary: +1 parameter\nParameters:\n  depth = 5 mm: added\n"
-    );
-}

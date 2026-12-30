@@ -15,9 +15,7 @@
 #   it below the page's view with "Updating affected components…" for
 #   good and OK off.) The runner checks the places logged last: the
 #   message within the page's view ("Panel Extrude view y A to B").
-# Run by tools/ui-extrude-cut-unreached-test.sh (Linux),
-# tools/ui-windows-extrude-cut-unreached-test.ps1 (Windows) and
-# tools/ui-macos-extrude-cut-unreached-test.sh (macOS).
+# Run by tools/ui-extrude-cut-unreached-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1280 600

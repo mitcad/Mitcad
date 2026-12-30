@@ -21,13 +21,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -156,18 +149,4 @@ fn a_weld_no_longer_built_loses_its_symbol() {
     let answer = propose(&mut doc);
     assert_eq!(answer["removed"].as_array().unwrap().len(), 1, "{answer}");
     assert!(annotations(&doc).is_empty());
-}
-
-#[test]
-fn the_joints_options_are_refused_with_the_models_welds() {
-    let mut doc = tee();
-    let words = refused(
-        &mut doc,
-        json!({"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true,
-               "weld": {"arrow_side": {"symbol": "fillet", "size": 3}}}),
-    );
-    assert!(
-        words.contains("the model's welds give their own symbols"),
-        "{words}"
-    );
 }

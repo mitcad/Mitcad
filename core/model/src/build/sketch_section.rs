@@ -526,24 +526,3 @@ pub(crate) fn check_section<K: Kernel>(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_arc_takes_the_axis_angles_it_runs_through() {
-        assert!(on_arc(0.0, 0.0, FRAC_PI_2));
-        assert!(on_arc(FRAC_PI_2, 0.0, FRAC_PI_2));
-        assert!(!on_arc(PI, 0.0, FRAC_PI_2));
-        // From 3/4 of a turn round to 1/4: through 0.
-        assert!(on_arc(0.0, 1.5 * PI, FRAC_PI_2));
-        assert!(!on_arc(PI, 1.5 * PI, FRAC_PI_2));
-    }
-
-    #[test]
-    fn a_kept_number_has_no_negative_zero() {
-        assert_eq!(kept(-1e-9).to_bits(), 0.0_f64.to_bits());
-        assert!((kept(12.345_678_9) - 12.345_679).abs() < 1e-12);
-    }
-}

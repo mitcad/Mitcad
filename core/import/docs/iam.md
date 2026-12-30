@@ -11,8 +11,8 @@ base feature of a component, or with `--history` its replayed design is
 copied into one (`Document::add_component_copy`). Entry points: `mitcad-cli
 import-iam assembly.iam [--save out.mitcad] [--report report.json]
 [--search folder]... [--file saved=file]... [--list-files]
-[--locate saved=file]... [--history [--no-verify] [--no-fallback]
-[--no-compare] [--time-limit S]] [--json]` (`import-ipt` takes an `.iam`
+[--locate saved=file]... [--history | --preserve-history] [--no-verify]
+[--no-fallback] [--no-compare] [--time-limit S] [--json]` (`import-ipt` takes an `.iam`
 too), the `import_iam` command
 ([reference/import-export.md](../../model-api/src/reference/import-export.md#iam-import)) and File › Open
 or Import in the application (the import process, as for parts).

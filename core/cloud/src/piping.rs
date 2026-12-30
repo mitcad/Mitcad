@@ -74,7 +74,7 @@ pub(crate) fn command(command: &Value, control: Option<&Control>) -> Result<Valu
     let kept = |lists: &[Vec<mitcad_model::piping_parts::PipingPart>]| {
         keep_offers(&cache, lists).map_err(|e| CloudError::new(ErrorClass::Other, e.to_string()))
     };
-    let tree = libraries::groups(&service, GROUP)?;
+    let tree = libraries::groups(&service, GROUP, libraries::GroupChoice::default())?;
     if tree["subscriber_libraries_shown"].as_bool() != Some(true) {
         kept(&[])?;
         return Ok(json!({"shown": false, "libraries": []}));

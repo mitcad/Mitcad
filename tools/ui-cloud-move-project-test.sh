@@ -5,14 +5,12 @@
 # check-all sources: tools/ui-scripts/cloud-move-project.mitcad-ui tools/ui-scripts/panel-message-top.json
 # Move Project to MitCad Cloud… (mitcad#2467, mitcad#2486) against the
 # stand-in for the service that mitcad-cli serves (cloud test-server), on
-# Xvfb, by the shared steps tools/ui-scripts/cloud-move-project.mitcad-ui
-# (the Windows counterpart is tools/ui-windows-cloud-move-project-test.ps1,
-# the macOS one tools/ui-macos-cloud-move-project-test.sh): a project with
-# a design in a folder and its .gitattributes and .gitignore; the Start
-# page's add card in its move form lists the design and says the other
+# Xvfb, by the shared steps tools/ui-scripts/cloud-move-project.mitcad-ui: a
+# project with a design in a folder and its .gitattributes and .gitignore; the
+# Start page's add card in its move form lists the design and says the other
 # files and the release marked in the project stay; it is moved with tags;
-# after the move the band says where it went; the stand-in received the design and none of the other files, and
-# the project keeps the tags.
+# after the move the band says where it went; the stand-in received the design
+# and none of the other files, and the project keeps the tags.
 #
 # git's configuration and HOME are the test's own; the project is outside
 # the checkout (a folder inside a git repository is a project "inside" it,

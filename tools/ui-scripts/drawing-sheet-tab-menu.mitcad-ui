@@ -19,9 +19,7 @@
 #   4. A left click on a tab still shows its sheet.
 #   5. The drawing closed, a right click in the 3D view opens the view's
 #      own menu again.
-# Run by tools/ui-drawing-sheet-tab-menu-test.sh (Linux),
-# tools/ui-windows-drawing-sheet-tab-menu-test.ps1 (Windows) and
-# tools/ui-macos-drawing-sheet-tab-menu-test.sh (macOS).
+# Run by tools/ui-drawing-sheet-tab-menu-test.sh (Linux).
 expect-ever 'View area' 30
 window-resize 1024 720
 wait-idle

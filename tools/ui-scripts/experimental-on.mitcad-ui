@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# MitCad with --experimental (mitcad#7998, docs/experimental.md), the input
+# script of tools/ui-experimental-test.sh, run in the Floating and the Docked
+# layout on the same design as experimental-off.mitcad-ui: every unfinished
+# feature is offered where that script looks for it, and the study is one like
+# any other. What the features do is their own tests'.
+expect-ever 'View area' 30
+expect-ever '^Experimental: on$'
+window-resize 1024 768
+wait-idle
+
+# 1. The toolbar: the tab, in the menu of the tabs too, with Solve in sight in
+# a window 1024 wide; Piping without a library here.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+expect-ever '^Ribbon workspace: SIMULATE [(]tabs .*SIMULATE_LOUDSPEAKER[)]$'
+ribbon-tab SIMULATE_LOUDSPEAKER
+wait-idle
+expect-ever '^Ribbon tab shown: SIMULATE_LOUDSPEAKER$'
+expect-ever '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),' 10
+screenshot '${MITCAD_TEST_WORK}/experimental-on-${MITCAD_TEST_LAYOUT}.png'
+window-resize 1400 900
+wait-idle
+mark
+context-menu-logged '^Ribbon tab SIMULATE_LOUDSPEAKER at ' keep-open
+wait-log '^Ribbon tabs menu SIMULATE_LOUDSPEAKER: .*Loudspeaker'
+key Escape
+wait-idle
+mark
+workspace DESIGN
+wait-log '^Ribbon workspace: DESIGN '
+wait-idle
+ribbon-tab BUILD
+wait-idle
+expect-ever '^Ribbon groups of BUILD: .*PIPING'
+
+# 2. The command search, a command's id and what agents are told.
+command tools.search
+focus-widget commandSearchInput
+type 'Loudspeaker'
+expect-command-search 'Loudspeaker' '*'
+key Escape
+focus-main
+wait-idle
+expect-command-enabled simulate.loudspeaker_results true
+mark
+mcp-tool ui_command '{"search": "loudspeaker"}'
+wait-log '^MCP tool run by the test: ui_command: .*"id":"simulate[.]loudspeaker_box"'
+mark
+mcp-tool ui_command '{"search": "piping"}'
+wait-log '^MCP tool run by the test: ui_command: .*"id":"build[.]piping"'
+
+# 3. Keyboard Shortcuts, by the toolbar's headings.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts headings: .*Loudspeaker'
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts group by toolbar: off '
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+wait-idle
+
+# 4. A component's menu: Driver Data beside Property Sets.
+mark
+context-menu-logged '^Browser Root/Woofer:1 at ' keep-open
+wait-log '^Context menu Properties: .*Driver Data…'
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# 5. The study as any other.
+expect-ever '^Browser simulation: Loudspeaker1 .*ready$'
+expect-never '^Browser simulation: .*cannot be opened'
+expect-model-text '{"query":"simulation_studies"}' 'name=Loudspeaker1.kind' '^loudspeaker$'
+expect-never 'Recompute failed|TestDriver: FAIL'

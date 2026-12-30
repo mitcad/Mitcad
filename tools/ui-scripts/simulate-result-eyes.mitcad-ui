@@ -2,10 +2,9 @@
 # The studies' Show eyes and the results that follow the current study
 # (mitcad#5924, app/COMMANDS.md "Simulation results: a Show eye on each
 # study"), the input script of tools/ui-simulate-result-eyes-test.sh,
-# tools/ui-windows-simulate-result-eyes-test.ps1 and
-# tools/ui-macos-simulate-result-eyes-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-result-eyes.json (a block and
-# its studies Static1, Thermal1 and Modal1):
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-result-eyes.json (a block and its studies Static1,
+# Thermal1 and Modal1):
 #
 #   0. Collapse All, then only Simulation Studies opened: each study's eye
 #      in sight on a small screen;

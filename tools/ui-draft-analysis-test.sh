@@ -7,15 +7,14 @@
 # check-all sources: core/model/src/document/analyses.rs core/model-leaves/src/print_analysis.rs core/model-api/src/print.rs
 # check-all sources: tools/ui-scripts/draft-analysis.mitcad-ui tools/ui-scripts/draft-analysis.json tools/cli
 # Draft Analysis (mitcad#2166, GitHub mitcad/Mitcad#535) through the real UI,
-# the shared input script tools/ui-scripts/draft-analysis.mitcad-ui (also run
-# by tools/ui-windows-draft-analysis-test.ps1 and
-# tools/ui-macos-draft-analysis-test.sh) on the drafted part mitcad-cli makes
-# of tools/ui-scripts/draft-analysis.json. Inspect > Draft Analysis gives the
-# three classes' areas pulled along +Z, then at 3 degrees, flipped and
-# pulled along Plane1 picked in the browser; OK keeps it as Draft1, which is
-# edited and saved (checked in the file here). The view's pictures of the
-# three colours stay in the work folder (build/ui-draft-analysis,
-# overwritten by the next run; a picture is copied to the path given).
+# the shared input script tools/ui-scripts/draft-analysis.mitcad-ui on the
+# drafted part mitcad-cli makes of tools/ui-scripts/draft-analysis.json.
+# Inspect > Draft Analysis gives the three classes' areas pulled along +Z,
+# then at 3 degrees, flipped and pulled along Plane1 picked in the browser; OK
+# keeps it as Draft1, which is edited and saved (checked in the file here).
+# The view's pictures of the three colours stay in the work folder
+# (build/ui-draft-analysis, overwritten by the next run; a picture is copied
+# to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-draft-analysis-test.sh [screenshot.png]
@@ -25,6 +24,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-draft-analysis
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

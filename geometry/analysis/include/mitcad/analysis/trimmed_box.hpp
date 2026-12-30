@@ -21,6 +21,8 @@
 // measure) box a face OCCT's optimal box fails on the same way; the
 // geometry library's `mitcad/geometry/trimmed_box.hpp` names these.
 
+#include <functional>
+
 #include <Bnd_Box.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -50,8 +52,10 @@ Bnd_Box trimmed_face_box(const TopoDS_Face& face);
 // is the caller's). A face whose quick box (box_holds_face) lies inside the
 // box of the faces measured before it cannot widen that box and is not
 // measured (mitcad#6594); `measured`, when given, is set to the number of
-// faces that were.
-Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured = nullptr);
+// faces that were. `stop`, when given, is asked before each face, from the
+// worker threads too: once it says yes no more faces are measured and the
+// box is not the shape's (mitcad#7744); the caller throws it away.
+Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured = nullptr, const std::function<bool()>& stop = {});
 
 // Whether OCCT's quick box of the face (BRepBndLib::Add from its geometry,
 // without triangulations) holds all of it: the boxes of analytic and

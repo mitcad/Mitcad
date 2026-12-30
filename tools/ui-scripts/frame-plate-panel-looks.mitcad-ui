@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Frame Plate's panel in each of its types (mitcad#7286), on
+# build-frame-plate.json: the rows each type has and the others do not, and
+# a picture of the window with a plate of that type previewed, in the light
+# and in the dark colors. Run by tools/ui-frame-plate-panel-looks-test.sh in
+# the Floating and the Docked layout; the pictures are its output.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize 1400 990
+wait-idle 30
+color-scheme light
+command view.fit
+wait-idle 30
+
+# Base Plate under an end of the post.
+mark
+command build.frame_plate
+wait-log '^Command Frame Plate started' 30
+wait-idle 30
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+click-view-point 0,-360,20
+wait-log '^Inspect Frame Plate: base: 1 place\(s\): .*; 0 problem\(s\); ' 30
+wait-idle 30
+expect-widget-property input_overhang visible true
+expect-widget-property input_level visible true
+expect-widget-property input_holes visible true
+expect-widget-property input_leg1 visible false
+expect-widget-property input_bolts visible false
+expect-widget-property input_both_sides visible false
+expect-widget-theme input_type light
+screenshot '${MITCAD_TEST_WORK}/frame-plate-base-light.png'
+color-scheme dark
+wait-idle 30
+expect-widget-theme input_type dark
+screenshot '${MITCAD_TEST_WORK}/frame-plate-base-dark.png'
+focus-main
+mark
+key Escape
+wait-log '^Command Frame Plate cancelled$' 30
+wait-idle 30
+
+# End Plate, the arm's end against the post.
+mark
+command build.frame_plate
+wait-log '^Command Frame Plate started' 30
+wait-idle 30
+mark
+qt-choice input_type 'End Plate'
+wait-log '^View hint Frame Plate: Click near the ends that stand against another member' 30
+wait-idle 30
+qt-choice input_holes '2'
+qt-choice input_bolt 'M8'
+wait-idle 30
+command view.fit
+wait-idle 30
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+click-view-point 60,250,20
+wait-log '^Inspect Frame Plate: end: 1 place\(s\): .*; 0 problem\(s\); ' 30
+wait-idle 30
+expect-widget-property input_overhang visible true
+expect-widget-property input_bolts visible true
+expect-widget-property input_through visible true
+expect-widget-property input_level visible false
+expect-widget-property input_leg1 visible false
+screenshot '${MITCAD_TEST_WORK}/frame-plate-end-dark.png'
+color-scheme light
+wait-idle 30
+expect-widget-theme input_type light
+screenshot '${MITCAD_TEST_WORK}/frame-plate-end-light.png'
+focus-main
+mark
+key Escape
+wait-log '^Command Frame Plate cancelled$' 30
+wait-idle 30
+
+# Splice Plate over the rails' joint.
+mark
+command build.frame_plate
+wait-log '^Command Frame Plate started' 30
+wait-idle 30
+mark
+qt-choice input_type 'Splice Plate'
+wait-log '^View hint Frame Plate: Click near the joint of two members in line' 30
+wait-idle 30
+qt-choice input_holes '2'
+qt-choice input_bolt 'M8'
+wait-idle 30
+command view.fit
+wait-idle 30
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+click-view-point 390,0,20
+wait-log '^Inspect Frame Plate: splice: 1 place\(s\): .*; 0 problem\(s\); ' 30
+wait-idle 30
+expect-widget-property input_width visible true
+expect-widget-property input_both_sides visible true
+expect-widget-property input_bolts visible true
+expect-widget-property input_overhang visible false
+expect-widget-property input_level visible false
+screenshot '${MITCAD_TEST_WORK}/frame-plate-splice-light.png'
+color-scheme dark
+wait-idle 30
+expect-widget-theme input_type dark
+screenshot '${MITCAD_TEST_WORK}/frame-plate-splice-dark.png'
+focus-main
+mark
+key Escape
+wait-log '^Command Frame Plate cancelled$' 30
+wait-idle 30
+
+# Gusset in the corner of the rail and the post.
+mark
+command build.frame_plate
+wait-log '^Command Frame Plate started' 30
+wait-idle 30
+mark
+qt-choice input_type 'Gusset'
+wait-log '^View hint Frame Plate: Click a member near the corner the gusset goes in' 30
+wait-idle 30
+command view.fit
+wait-idle 30
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+click-view-point 70,14,20
+wait-log '^Inspect Frame Plate: gusset: 1 place\(s\): .*; 0 problem\(s\); ' 30
+wait-idle 30
+expect-widget-property input_leg1 visible true
+expect-widget-property input_corner_cut visible true
+expect-widget-property input_position visible true
+expect-widget-property input_holes visible false
+expect-widget-property input_width visible false
+screenshot '${MITCAD_TEST_WORK}/frame-plate-gusset-dark.png'
+color-scheme light
+wait-idle 30
+expect-widget-theme input_type light
+screenshot '${MITCAD_TEST_WORK}/frame-plate-gusset-light.png'
+focus-main
+mark
+key Escape
+wait-log '^Command Frame Plate cancelled$' 30
+expect-never 'TestDriver: FAIL'

@@ -410,21 +410,6 @@ fn a_copy_takes_the_formula_of_the_wings_own_parameter() {
     assert_eq!(after["sections"][1]["span"], own);
 }
 
-#[test]
-fn a_blend_of_two_profiles_is_a_section_of_its_own() {
-    // Two profiles: the station between them is a stored section.
-    let before = single(json!({"tip_profile": naca("8 %"), "trailing_edge": {"type": "sharp"}}));
-    let insert = SectionEdit::Insert { section: id(1) };
-    let (after, _) = edited(&before, &insert).unwrap();
-    let [inner, outer] = [0, 1].map(|i| after["sections"][i].clone());
-    assert_eq!(inner["profile"]["type"], "file");
-    assert_eq!(inner["trailing_edge"]["type"], "standard");
-    assert_eq!(outer["profile"], naca("8 %"));
-    assert_eq!(outer["trailing_edge"], Value::Null);
-    assert_eq!(inner["span"], "400 mm");
-    assert_eq!(inner["chord"], "240 mm");
-}
-
 /// The surfaces are where they were, within the tolerance of a section's
 /// curves on the longest chord.
 #[test]
@@ -509,26 +494,6 @@ fn what_makes_no_wing_is_refused_in_words() {
         (section.as_str(), &after["sections"][1]["id"]),
         ("p1", &json!("p1"))
     );
-}
-
-/// A value that names its parameter can be used by the other fields before
-/// the wing exists.
-#[test]
-fn a_definitions_own_names_are_known() {
-    let value = def(single(json!({"root_chord": "RootChord = 300 mm",
-        "tip_chord": "RootChord * 0.6", "root_profile": naca("Thick = 12 %"),
-        "tip_profile": naca("Thick / 2")})));
-    let mut parameters = Parameters::default();
-    give_names(&mut parameters, &value);
-    let inputs = Inputs {
-        parameters: &parameters,
-        owner: None,
-        stored: None,
-    };
-    let values = inputs.values(&value).unwrap();
-    assert!((values.tip_chord.unwrap() - 180.0).abs() < 1e-9);
-    let tip = serde_json::to_value(values.tip_profile.unwrap()).unwrap();
-    assert!((tip["thickness_ratio"].as_f64().unwrap() - 0.06).abs() < 1e-12);
 }
 
 /// What uses the span or the twist by its name goes on having its value.

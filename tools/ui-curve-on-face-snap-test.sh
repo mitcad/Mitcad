@@ -5,12 +5,11 @@
 # Curve on Face's held ends marked where the model holds them, and its
 # first or last point snapped onto a curve's end (mitcad#4413) through the
 # real UI: the shared input script tools/ui-scripts/curve-on-face-snap.mitcad-ui
-# (also run by tools/ui-windows-curve-on-face-snap-test.ps1) on a block
-# with two curves on its top that mitcad-cli makes
+# on a block with two curves on its top that mitcad-cli makes
 # (tools/ui-scripts/curve-on-face-snap.json). The start held Tangent to one
-# curve is marked at that curve's end and back at its click once Free; the
-# last point dragged onto the other curve's start snaps there, Coincident,
-# then Tangent; OK adds it.
+# curve is marked at that curve's end and back at its click once Free; the last
+# point dragged onto the other curve's start snaps there, Coincident, then
+# Tangent; OK adds it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-on-face-snap-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-curve-on-face-snap.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-curve-on-face-snap.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/curve-on-face-snap.mitcad-ui

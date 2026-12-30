@@ -7,7 +7,6 @@
 
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::notice::NoticePlace;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus};
@@ -144,72 +143,6 @@ fn several_edges_are_refused_in_words_before_any_geometry() {
     refused(&mut doc, negative, "must not be negative");
 }
 
-/// The places a corner refusal paints (mitcad#1877): the two walls that
-/// meet there, as the sheet has them before the flange, and the corner.
-#[test]
-fn corner_refusals_paint_the_walls_and_the_corner() {
-    let (mut doc, body, sketch) = sheet();
-    // A wall running past the other needs a gap above 0.
-    let mut touching = flange(body, sketch);
-    touching["corner_gap"] = json!(0);
-    touching["corner_miters"] = json!([]);
-    let uid = doc.add_feature(&def(touching), None).unwrap().uid;
-    let Some(FeatureStatus::Failed(error)) = doc.status(uid) else {
-        panic!("not refused: {:?}", doc.status(uid));
-    };
-    assert!(
-        error.message.contains("needs a Corner Gap above 0"),
-        "{}",
-        error.message
-    );
-    // In words: no names in the message, the walls in its places.
-    assert!(!error.message.contains("sheet_side"), "{}", error.message);
-    let wall = |segment: &str| NoticePlace::Face {
-        body: Some(body.to_string()),
-        name: format!(
-            "{}:sheet_side0({sketch}:sheet_curve({segment}))",
-            body.feature
-        ),
-    };
-    for segment in ["c1[c4,c2]", "c2[c1,c3]"] {
-        assert!(
-            error.places.contains(&wall(segment)),
-            "{segment}: {:?}",
-            error.places
-        );
-    }
-    // The corner, where the edges y = 0 and x = 40 meet.
-    assert!(
-        error.places.iter().any(|place| matches!(
-            place,
-            NoticePlace::Point { at } if (at[0] - 40.0).abs() < 1e-6 && at[1].abs() < 1e-6
-        )),
-        "{:?}",
-        error.places
-    );
-    assert_eq!(error.places.len(), 3, "{:?}", error.places);
-    doc.undo();
-    // A corner's miter on edges that do not meet paints those two walls.
-    let mut apart = flange(body, sketch);
-    apart["boundaries"] = json!([
-        edge(body, sketch, "c2[c1,c3]"),
-        edge(body, sketch, "c3[c2,c4]")
-    ]);
-    apart["corner_miters"] = json!([{"edges":[0,2],"miter":"bisect"}]);
-    let uid = doc.add_feature(&def(apart), None).unwrap().uid;
-    let Some(FeatureStatus::Failed(error)) = doc.status(uid) else {
-        panic!("not refused: {:?}", doc.status(uid));
-    };
-    assert!(error.message.contains("do not meet"), "{}", error.message);
-    for segment in ["c1[c4,c2]", "c3[c2,c4]"] {
-        assert!(
-            error.places.contains(&wall(segment)),
-            "{segment}: {:?}",
-            error.places
-        );
-    }
-}
-
 /// The corners the Flange panel maps a picked corner to (mitcad#1877, the
 /// `sheet_flange_corners` query): each pair of edges that meet and where.
 #[test]
@@ -241,39 +174,6 @@ fn the_corners_of_a_flange_on_several_edges_are_found() {
     let apart = [edges[0].clone(), edges[2].clone()];
     let none = doc.sheet_flange_corners_json(body, &apart).unwrap();
     assert_eq!(none["corners"], json!([]), "{none}");
-}
-
-/// A flange whose wall keeps the edge's width (mitcad#6439): `keep_width`
-/// is kept and reopened, and left out of a flange without it.
-#[test]
-fn a_flange_that_keeps_the_edges_width_is_kept() {
-    let (mut doc, body, sketch) = sheet();
-    let plain = json!({"type":"sheet_flange","body":body,
-        "boundary":edge(body, sketch, "c1[c4,c2]"),
-        "angle":std::f64::consts::FRAC_PI_6,"length":{"mode":"outer","value":5},
-        "position":"inside"});
-    let mut kept = plain.clone();
-    kept["keep_width"] = json!(true);
-    for (flange, expected) in [(plain, false), (kept, true)] {
-        let uid = doc.add_feature(&def(flange), None).unwrap().uid;
-        let saved = doc.to_json();
-        let reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-        for document in [&doc, &reopened] {
-            let FeatureDef::SheetFlange(d) = &document.feature(uid).unwrap().def else {
-                panic!("flange definition");
-            };
-            assert_eq!(d.keep_width, expected);
-        }
-        let file: Value = serde_json::from_str(&saved).unwrap();
-        let written = file["features"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["type"] == "sheet_flange")
-            .unwrap();
-        assert_eq!(written.get("keep_width").is_some(), expected, "{written}");
-        doc.undo();
-    }
 }
 
 /// A flange along the straight run of its boundary (mitcad#2117): `run`

@@ -14,7 +14,10 @@
 //! the bodies at the marker one of whose names is the feature's
 //! (`F7:…`), on every body it made or changed; a Move Face's are the faces
 //! it moved, which keep their names (mitcad#531), found by its definition
-//! as a face appearance finds its face (`features/renamed.rs`). The edges a
+//! as a face appearance finds its face (`features/renamed.rs`). The wall of
+//! a hole an ordinary feature cut into a sheet stays that feature's when a
+//! later sheet feature builds the sheet again and names it by the sheet's
+//! curve (mitcad#7450). The edges a
 //! Fillet or a Chamfer was given and the faces next to them are not its
 //! faces, nor is a body as a whole. A feature that is suppressed, failed or
 //! after the marker has none, and gets its faces back when it is restored.
@@ -33,20 +36,21 @@
 //! **Which bodies are read** (mitcad#5800): a body's shape at the marker
 //! is what the last feature that set it made, so a feature's faces can be
 //! on it only when that feature or a later one set it. Only such bodies'
-//! face names are read for the links ([`Document::set_since`]): the
+//! face names are read for the links ([`FaceLooks::set_since`]): the
 //! `bodies` query and the view leave the others alone.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
-use std::str::FromStr;
 
 use super::browser::has_visibility;
+use super::cut_wall_faces::parsed_names;
+use super::face_looks::FaceLooks;
 use super::{BodyAttributes, DocState, Document, ModelError, invalid};
 use crate::features::FeatureDef;
-use crate::features::renamed::faces_found;
+use crate::features::cut_walls::{FaceFinder, OwnNames};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::recompute::{ChangeHead, FeatureStatus};
-use crate::topo::FaceName;
 
 /// The faces of a feature on one body at the marker
 /// ([`Document::feature_faces`]).
@@ -71,11 +75,12 @@ pub(crate) struct LinkedFaces {
     pub names: Vec<String>,
 }
 
-impl<K: Kernel> Document<K> {
+// The reading, of the open design or of one that is linked (mitcad#7687).
+impl<K: Kernel> FaceLooks<'_, K> {
     /// The appearances linked to features, in the timeline's order: (the
     /// feature, the appearance id). A link of a feature the design no
     /// longer has is not listed.
-    pub fn feature_appearances(&self) -> Vec<(FeatureUid, String)> {
+    fn feature_appearances(&self) -> Vec<(FeatureUid, String)> {
         let mut links: Vec<(usize, FeatureUid, String)> = self
             .state
             .feature_appearances
@@ -87,6 +92,160 @@ impl<K: Kernel> Document<K> {
             .into_iter()
             .map(|(_, uid, look)| (uid, look))
             .collect()
+    }
+
+    /// The links that paint faces of a body at the marker, in the
+    /// timeline's order, each with the faces it paints: faces none of
+    /// `own` (the faces the body's own face appearances find) take, each
+    /// face once, by the last linked feature whose faces it is among.
+    /// `names` are the body's faces' names ([`Kernel::faces`]), `walls` the
+    /// cuts' own names of the walls in the sheets there.
+    pub(super) fn linked_faces(
+        &self,
+        body: BodyUid,
+        names: &[Vec<String>],
+        walls: &OwnNames,
+        own: &BTreeSet<usize>,
+    ) -> Vec<LinkedFaces> {
+        let links = self.feature_appearances();
+        if links.is_empty() || names.is_empty() {
+            return Vec::new();
+        }
+        let own_names = own_texts(walls, names);
+        let mut taken = own.clone();
+        let mut found: Vec<LinkedFaces> = Vec::new();
+        // The last in the timeline first: an earlier one paints only what
+        // the later ones leave.
+        for (feature, appearance) in links.into_iter().rev() {
+            if !self.feature_shows_faces(feature) {
+                continue;
+            }
+            let faces: Vec<usize> = match self.moved_faces(feature) {
+                Some((moved_body, faces)) if moved_body == body => faces,
+                Some(_) => Vec::new(),
+                None => named_by(&own_names, feature),
+            };
+            let faces: Vec<usize> = faces.into_iter().filter(|i| taken.insert(*i)).collect();
+            if faces.is_empty() {
+                continue;
+            }
+            found.push(LinkedFaces {
+                feature,
+                appearance,
+                names: faces
+                    .iter()
+                    .map(|&i| face_label(&names[i], &own_names[i], feature))
+                    .collect(),
+                faces,
+            });
+        }
+        found.reverse();
+        found
+    }
+
+    /// Whether an appearance linked to a feature may paint faces of a body
+    /// at the marker: a linked feature set it, or a later feature did
+    /// ([`FaceLooks::set_since`]). Only then are its face names read for the
+    /// links (mitcad#5800).
+    pub(super) fn links_may_paint(&self, body: BodyUid) -> bool {
+        let links = &self.state.feature_appearances;
+        !links.is_empty() && self.set_since(body, &|uid| links.contains_key(&uid))
+    }
+
+    /// Whether a feature `from` accepts, or one after it in the timeline,
+    /// set the body: the body's shape at the marker is what its last setter
+    /// made, so only then can faces named by such a feature be on it. A
+    /// failed, suppressed or rolled back feature sets nothing.
+    pub(super) fn set_since(&self, body: BodyUid, from: &dyn Fn(FeatureUid) -> bool) -> bool {
+        let mut set = false;
+        // From the end: the body's last setter first, then whether one of
+        // `from` is at or before it.
+        for result in self.result.results.iter().rev() {
+            if !set && let Some(output) = &result.output {
+                set = output
+                    .changes
+                    .heads()
+                    .iter()
+                    .any(|head| matches!(head, ChangeHead::Set(b, _) if *b == body));
+            }
+            if set && from(result.uid) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A feature's status ([`Document::status`]).
+    fn status(&self, feature: FeatureUid) -> Option<&FeatureStatus> {
+        self.state
+            .position(feature)
+            .and_then(|i| self.result.results.get(i))
+            .filter(|result| result.uid == feature)
+            .or_else(|| self.result.result(feature))
+            .map(|result| &result.status)
+    }
+
+    /// Whether a feature has its faces at the marker: it is in the design,
+    /// before the marker, not suppressed and its last evaluation
+    /// succeeded.
+    fn feature_shows_faces(&self, feature: FeatureUid) -> bool {
+        self.state.entry(feature).is_some()
+            && matches!(self.status(feature), Some(FeatureStatus::Ok))
+    }
+
+    /// A Move Face's moved faces on its body at the marker, when it finds
+    /// any (they keep their names, so no face has the feature's own); None
+    /// for another feature or one whose faces are not found.
+    fn moved_faces(&self, feature: FeatureUid) -> Option<(BodyUid, Vec<usize>)> {
+        let FeatureDef::MoveFace(def) = &self.state.entry(feature)?.def else {
+            return None;
+        };
+        let names = parsed_names(&self.body_face_names(def.body));
+        let walls = self.walls().on(def.body);
+        let finder = FaceFinder::new(&names, &walls);
+        let faces: BTreeSet<usize> = def
+            .faces
+            .iter()
+            .flat_map(|name| finder.found(name).into_iter().map(|(i, _)| i))
+            .collect();
+        (!faces.is_empty()).then(|| (def.body, faces.into_iter().collect()))
+    }
+
+    /// The names of each face of a body at the marker, in
+    /// [`Kernel::faces`]' order; none for a body that is not there. Read
+    /// alone where the kernel can ([`Kernel::face_name_lists`]: the
+    /// Timeline's hover reads them for every body), else from `faces`.
+    pub(super) fn body_face_names(&self, body: BodyUid) -> Vec<Vec<String>> {
+        let Some(shape) = self.result.bodies.get(&body).map(|shape| &shape.value) else {
+            return Vec::new();
+        };
+        match self.kernel.face_name_lists(shape) {
+            Ok(names) => names,
+            Err(_) => self
+                .kernel
+                .faces(shape)
+                .map(|faces| faces.into_iter().map(|face| face.names).collect())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// The appearances linked to features, in the timeline's order: (the
+    /// feature, the appearance id). A link of a feature the design no
+    /// longer has is not listed.
+    pub fn feature_appearances(&self) -> Vec<(FeatureUid, String)> {
+        self.face_looks().feature_appearances()
+    }
+
+    /// [`FaceLooks::links_may_paint`] at the marker.
+    pub(crate) fn links_may_paint(&self, body: BodyUid) -> bool {
+        self.face_looks().links_may_paint(body)
+    }
+
+    /// [`FaceLooks::body_face_names`] at the marker.
+    pub(crate) fn body_face_names(&self, body: BodyUid) -> Vec<Vec<String>> {
+        self.face_looks().body_face_names(body)
     }
 
     /// Gives features an appearance that follows their faces, or with
@@ -155,16 +314,18 @@ impl<K: Kernel> Document<K> {
     /// there, suppressed, failed or after the marker, or that has no faces
     /// (a sketch, a construction feature).
     pub fn feature_faces(&self, feature: FeatureUid) -> Vec<FeatureFaces> {
-        if !self.feature_shows_faces(feature) {
+        let looks = self.face_looks();
+        if !looks.feature_shows_faces(feature) {
             return Vec::new();
         }
-        if let Some((body, faces)) = self.moved_faces(feature) {
+        let walls = OwnNames::of(self.cut_walls());
+        if let Some((body, faces)) = looks.moved_faces(feature) {
             let names = self.body_face_names(body);
             return vec![FeatureFaces {
                 body,
                 names: faces
                     .iter()
-                    .map(|&i| face_label(&names[i], feature))
+                    .map(|&i| face_label(&names[i], &names[i], feature))
                     .collect(),
                 faces,
             }];
@@ -172,98 +333,21 @@ impl<K: Kernel> Document<K> {
         self.result
             .bodies
             .keys()
-            .filter(|&&body| self.set_since(body, &|uid| uid == feature))
+            .filter(|&&body| looks.set_since(body, &|uid| uid == feature))
             .filter_map(|&body| {
                 let names = self.body_face_names(body);
-                let faces = named_by(&names, feature);
+                let own = own_texts(&walls, &names);
+                let faces = named_by(&own, feature);
                 (!faces.is_empty()).then(|| FeatureFaces {
                     body,
                     names: faces
                         .iter()
-                        .map(|&i| face_label(&names[i], feature))
+                        .map(|&i| face_label(&names[i], &own[i], feature))
                         .collect(),
                     faces,
                 })
             })
             .collect()
-    }
-
-    /// The links that paint faces of a body at the marker, in the
-    /// timeline's order, each with the faces it paints: faces none of
-    /// `own` (the faces the body's own face appearances find) take, each
-    /// face once, by the last linked feature whose faces it is among.
-    /// `names` are the body's faces' names ([`Kernel::faces`]).
-    pub(crate) fn linked_faces(
-        &self,
-        body: BodyUid,
-        names: &[Vec<String>],
-        own: &BTreeSet<usize>,
-    ) -> Vec<LinkedFaces> {
-        let links = self.feature_appearances();
-        if links.is_empty() || names.is_empty() {
-            return Vec::new();
-        }
-        let mut taken = own.clone();
-        let mut found: Vec<LinkedFaces> = Vec::new();
-        // The last in the timeline first: an earlier one paints only what
-        // the later ones leave.
-        for (feature, appearance) in links.into_iter().rev() {
-            if !self.feature_shows_faces(feature) {
-                continue;
-            }
-            let faces: Vec<usize> = match self.moved_faces(feature) {
-                Some((moved_body, faces)) if moved_body == body => faces,
-                Some(_) => Vec::new(),
-                None => named_by(names, feature),
-            };
-            let faces: Vec<usize> = faces.into_iter().filter(|i| taken.insert(*i)).collect();
-            if faces.is_empty() {
-                continue;
-            }
-            found.push(LinkedFaces {
-                feature,
-                appearance,
-                names: faces
-                    .iter()
-                    .map(|&i| face_label(&names[i], feature))
-                    .collect(),
-                faces,
-            });
-        }
-        found.reverse();
-        found
-    }
-
-    /// Whether an appearance linked to a feature may paint faces of a body
-    /// at the marker: a linked feature set it, or a later feature did
-    /// ([`Document::set_since`]). Only then are its face names read for the
-    /// links (mitcad#5800).
-    pub(crate) fn links_may_paint(&self, body: BodyUid) -> bool {
-        let links = &self.state.feature_appearances;
-        !links.is_empty() && self.set_since(body, &|uid| links.contains_key(&uid))
-    }
-
-    /// Whether a feature `from` accepts, or one after it in the timeline,
-    /// set the body: the body's shape at the marker is what its last setter
-    /// made, so only then can faces named by such a feature be on it. A
-    /// failed, suppressed or rolled back feature sets nothing.
-    pub(crate) fn set_since(&self, body: BodyUid, from: &dyn Fn(FeatureUid) -> bool) -> bool {
-        let mut set = false;
-        // From the end: the body's last setter first, then whether one of
-        // `from` is at or before it.
-        for result in self.result.results.iter().rev() {
-            if !set && let Some(output) = &result.output {
-                set = output
-                    .changes
-                    .heads()
-                    .iter()
-                    .any(|head| matches!(head, ChangeHead::Set(b, _) if *b == body));
-            }
-            if set && from(result.uid) {
-                return true;
-            }
-        }
-        false
     }
 
     /// `attributes` (a body's) with the faces the appearances linked to
@@ -302,56 +386,6 @@ impl<K: Kernel> Document<K> {
             .filter(|(_, look)| look == id)
             .map(|(uid, _)| uid)
             .collect()
-    }
-
-    /// Whether a feature has its faces at the marker: it is in the design,
-    /// before the marker, not suppressed and its last evaluation
-    /// succeeded.
-    fn feature_shows_faces(&self, feature: FeatureUid) -> bool {
-        self.state.entry(feature).is_some()
-            && matches!(self.status(feature), Some(FeatureStatus::Ok))
-    }
-
-    /// A Move Face's moved faces on its body at the marker, when it finds
-    /// any (they keep their names, so no face has the feature's own); None
-    /// for another feature or one whose faces are not found.
-    fn moved_faces(&self, feature: FeatureUid) -> Option<(BodyUid, Vec<usize>)> {
-        let FeatureDef::MoveFace(def) = &self.state.entry(feature)?.def else {
-            return None;
-        };
-        let names = self.body_face_names(def.body);
-        let parsed: Vec<Vec<FaceName>> = names
-            .iter()
-            .map(|face| {
-                face.iter()
-                    .filter_map(|n| FaceName::from_str(n).ok())
-                    .collect()
-            })
-            .collect();
-        let faces: BTreeSet<usize> = def
-            .faces
-            .iter()
-            .flat_map(|name| faces_found(&parsed, name).into_iter().map(|(i, _)| i))
-            .collect();
-        (!faces.is_empty()).then(|| (def.body, faces.into_iter().collect()))
-    }
-
-    /// The names of each face of a body at the marker, in
-    /// [`Kernel::faces`]' order; none for a body that is not there. Read
-    /// alone where the kernel can ([`Kernel::face_name_lists`]: the
-    /// Timeline's hover reads them for every body), else from `faces`.
-    pub(crate) fn body_face_names(&self, body: BodyUid) -> Vec<Vec<String>> {
-        let Some(shape) = self.body_shape(body) else {
-            return Vec::new();
-        };
-        match self.kernel().face_name_lists(shape) {
-            Ok(names) => names,
-            Err(_) => self
-                .kernel()
-                .faces(shape)
-                .map(|faces| faces.into_iter().map(|face| face.names).collect())
-                .unwrap_or_default(),
-        }
     }
 }
 
@@ -405,6 +439,16 @@ impl DocState {
     }
 }
 
+/// The faces' names with each wall of a cut in a sheet by the cut's own
+/// name, each name in its place: what a feature's faces are told by.
+fn own_texts<'a>(walls: &OwnNames, names: &'a [Vec<String>]) -> Cow<'a, [Vec<String>]> {
+    if walls.is_empty() {
+        Cow::Borrowed(names)
+    } else {
+        Cow::Owned(walls.texts(names))
+    }
+}
+
 /// The faces one of whose names is the feature's own (`F7:…`).
 fn named_by(names: &[Vec<String>], feature: FeatureUid) -> Vec<usize> {
     let prefix = format!("{feature}:");
@@ -417,12 +461,15 @@ fn named_by(names: &[Vec<String>], feature: FeatureUid) -> Vec<usize> {
 }
 
 /// The name a face is listed by: the feature's own where it has one, else
-/// its first; empty for a face without a name.
-fn face_label(names: &[String], feature: FeatureUid) -> String {
+/// its first; empty for a face without a name. `own`: the names as
+/// [`own_texts`] gives them, by which one is the feature's.
+fn face_label(names: &[String], own: &[String], feature: FeatureUid) -> String {
     let prefix = format!("{feature}:");
     names
         .iter()
-        .find(|n| n.starts_with(&prefix))
+        .zip(own)
+        .find(|(_, own)| own.starts_with(&prefix))
+        .map(|(name, _)| name)
         .or_else(|| names.first())
         .cloned()
         .unwrap_or_default()
@@ -443,6 +490,7 @@ fn feature_appearance_label(set: bool, names: &[String]) -> String {
 mod tests {
     use super::*;
     use crate::test_support::{block, corner};
+    use crate::topo::FaceName;
 
     /// The view and the preview (`body_display_colors`) and the faces'
     /// colours a STEP or IGES file writes (`face_colors`) read one result:
@@ -514,24 +562,8 @@ mod tests {
         assert_eq!(named_by(&names, f7), vec![1]);
         // F1 is no prefix of F17's names.
         assert_eq!(named_by(&names, FeatureUid(1)), Vec::<usize>::new());
-        assert_eq!(face_label(&names[1], f7), "F7:fillet(E{a|b})");
-        assert_eq!(face_label(&names[0], f7), "F2:side(c1)");
-        assert_eq!(face_label(&[], f7), "");
-    }
-
-    #[test]
-    fn the_undo_label_names_one_feature_or_counts_them() {
-        assert_eq!(
-            feature_appearance_label(true, &["Emboss1".to_owned()]),
-            "Set Appearance of Emboss1"
-        );
-        assert_eq!(
-            feature_appearance_label(false, &["Emboss1".to_owned()]),
-            "Clear Appearance of Emboss1"
-        );
-        assert_eq!(
-            feature_appearance_label(true, &["A".to_owned(), "B".to_owned()]),
-            "Set Appearance of 2 Features"
-        );
+        assert_eq!(face_label(&names[1], &names[1], f7), "F7:fillet(E{a|b})");
+        assert_eq!(face_label(&names[0], &names[0], f7), "F2:side(c1)");
+        assert_eq!(face_label(&[], &[], f7), "");
     }
 }

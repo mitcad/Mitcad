@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <BRep_Builder.hxx>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QObject>
@@ -273,6 +274,25 @@ bool isOf(const QJsonObject& pair, const QString& a, const QString& b) {
   return (first == a && second == b) || (first == b && second == a);
 }
 
+// A placed body as checkedOrder names it.
+QString placeName(const QString& body, const QString& occurrence) { return body + QLatin1Char('@') + occurrence; }
+
+// `entries` by what `keyOf` says of each; equal ones stay as they are.
+template <typename KeyOf> QJsonArray sortedBy(const QJsonArray& entries, const KeyOf& keyOf) {
+  using Entry = std::pair<decltype(keyOf(QJsonObject())), QJsonValue>;
+  std::vector<Entry> keyed;
+  keyed.reserve(static_cast<std::size_t>(entries.size()));
+  for (const QJsonValue& entry : entries) {
+    keyed.emplace_back(keyOf(entry.toObject()), entry);
+  }
+  std::stable_sort(keyed.begin(), keyed.end(), [](const Entry& x, const Entry& y) { return x.first < y.first; });
+  QJsonArray sorted;
+  for (const Entry& entry : keyed) {
+    sorted.append(entry.second);
+  }
+  return sorted;
+}
+
 } // namespace
 
 QJsonObject acceptedOf(const QJsonObject& pair) {
@@ -281,36 +301,87 @@ QJsonObject acceptedOf(const QJsonObject& pair) {
 }
 
 QString acceptedDetail(const QJsonObject& accepted, const QString& unit) {
-  QStringList parts;
-  if (const QString note = accepted.value(QStringLiteral("note")).toString(); !note.isEmpty()) {
-    parts << note;
-  }
-  parts << QObject::tr("may grow by %1 % and %2 in depth", "an accepted overlap: percent of the volume, a length")
-               .arg(limitText(accepted.value(QStringLiteral("volume_limit")).toDouble()),
-                    lengthInUnit(accepted.value(QStringLiteral("depth_limit")).toDouble(), unit));
+  const QString from = accepted.value(QStringLiteral("from")).toString();
+  // One text for each case (mitcad#7579). The space before the percent sign
+  // is made nonbreaking in the text: the sign is the language's own.
+  QString limits;
   if (accepted.value(QStringLiteral("every")).toBool()) {
-    parts << QObject::tr("every placement of both", "an accepted overlap");
+    limits = from.isEmpty()
+                 ? QObject::tr("may grow by %1 % and %2 in depth · every placement of both",
+                               "an accepted overlap: percent of the volume, a length")
+                 : QObject::tr("may grow by %1 % and %2 in depth · every placement of both · accepted in the design of %3",
+                               "an accepted overlap: percent of the volume, a length, a linked component");
+  } else {
+    limits = from.isEmpty() ? QObject::tr("may grow by %1 % and %2 in depth",
+                                          "an accepted overlap: percent of the volume, a length")
+                            : QObject::tr("may grow by %1 % and %2 in depth · accepted in the design of %3",
+                                          "an accepted overlap: percent of the volume, a length, a linked component");
   }
-  if (const QString from = accepted.value(QStringLiteral("from")).toString(); !from.isEmpty()) {
-    parts << QObject::tr("accepted in the design of %1", "a linked component").arg(from);
-  }
-  return parts.join(QStringLiteral(" · "));
+  limits = unitsJoined(limits, "1");
+  const QString volume = limitText(accepted.value(QStringLiteral("volume_limit")).toDouble());
+  const QString depth = keptOnOneLine(lengthInUnit(accepted.value(QStringLiteral("depth_limit")).toDouble(), unit));
+  limits = from.isEmpty() ? limits.arg(volume, depth) : limits.arg(volume, depth, from);
+  // The user's own words before it.
+  const QString note = accepted.value(QStringLiteral("note")).toString();
+  return note.isEmpty() ? limits : note + QStringLiteral(" · ") + limits;
 }
 
-QString grownDetail(const QJsonObject& grown, const QString& volumeNow, const QString& unit) {
+QString grownDetail(const QJsonObject& grown, const QString& volumeNow, const QString& unit,
+                    const std::optional<GrownPosition>& at) {
   const QJsonObject accepted = grown.value(QStringLiteral("accepted")).toObject();
   const QJsonArray in = grown.value(QStringLiteral("in")).toArray();
-  const QString volumeAccepted = interferenceVolume(accepted.value(QStringLiteral("volume")).toDouble(), unit);
-  QStringList parts{QObject::tr("Grown: accepted %1, now %2", "an overlap's volumes").arg(volumeAccepted, volumeNow)};
+  const auto length = [&unit](const QJsonObject& of) {
+    return keptOnOneLine(lengthInUnit(of.value(QStringLiteral("depth")).toDouble(), unit));
+  };
+  const QString before =
+      keptOnOneLine(interferenceVolume(accepted.value(QStringLiteral("volume")).toDouble(), unit));
+  const QString now = keptOnOneLine(volumeNow);
+  const QString where = at ? keptOnOneLine(at->text) : QString();
+  const bool step = at && at->step;
+  const bool elsewhere = in.contains(QStringLiteral("place"));
+  // A whole text for each case (mitcad#7579): a language orders and joins it
+  // as it needs.
   if (in.contains(QStringLiteral("depth"))) {
-    parts << QObject::tr("accepted %1 deep, now %2", "an overlap's depths")
-                 .arg(lengthInUnit(accepted.value(QStringLiteral("depth")).toDouble(), unit),
-                      lengthInUnit(grown.value(QStringLiteral("depth")).toDouble(), unit));
+    const QString deepBefore = length(accepted);
+    const QString deepNow = length(grown);
+    if (!at) {
+      return (elsewhere ? QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place",
+                                      "an overlap's volumes and depths")
+                        : QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4",
+                                      "an overlap's volumes and depths"))
+          .arg(before, now, deepBefore, deepNow);
+    }
+    QString text;
+    if (elsewhere) {
+      text = step ? QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at step %5",
+                                "an overlap's volumes and depths, a step of a motion study")
+                  : QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at %5",
+                                "an overlap's volumes and depths, a position of a motion");
+    } else {
+      text = step ? QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4; at step %5",
+                                "an overlap's volumes and depths, a step of a motion study")
+                  : QObject::tr("Grown: accepted %1, now %2; accepted %3 deep, now %4; at %5",
+                                "an overlap's volumes and depths, a position of a motion");
+    }
+    return text.arg(before, now, deepBefore, deepNow, where);
   }
-  if (in.contains(QStringLiteral("place"))) {
-    parts << QObject::tr("at another place", "an overlap that grew");
+  if (!at) {
+    return (elsewhere ? QObject::tr("Grown: accepted %1, now %2; at another place", "an overlap's volumes")
+                      : QObject::tr("Grown: accepted %1, now %2", "an overlap's volumes"))
+        .arg(before, now);
   }
-  return parts.join(QStringLiteral("; "));
+  QString text;
+  if (elsewhere) {
+    text = step ? QObject::tr("Grown: accepted %1, now %2; at another place; at step %3",
+                              "an overlap's volumes, a step of a motion study")
+                : QObject::tr("Grown: accepted %1, now %2; at another place; at %3",
+                              "an overlap's volumes, a position of a motion");
+  } else {
+    text = step ? QObject::tr("Grown: accepted %1, now %2; at step %3",
+                              "an overlap's volumes, a step of a motion study")
+                : QObject::tr("Grown: accepted %1, now %2; at %3", "an overlap's volumes, a position of a motion");
+  }
+  return text.arg(before, now, where);
 }
 
 QJsonObject overlapPair(const QJsonObject& pair) {
@@ -319,7 +390,28 @@ QJsonObject overlapPair(const QJsonObject& pair) {
 }
 
 QJsonObject withPairChecked(const QJsonObject& answer, const QString& a, const QString& b,
-                            const QJsonObject& checked) {
+                            const QJsonObject& checked, const QStringList& order) {
+  QHash<QString, qsizetype> places;
+  for (const QString& place : order) {
+    places.insert(place, places.size());
+  }
+  // Where a check finds a pair: at the earlier of its bodies, then at the
+  // later one.
+  const auto foundAt = [&places](const QJsonObject& pair) {
+    const QJsonArray occurrences = pair.value(QStringLiteral("occurrences")).toArray();
+    const auto placeOf = [&places, &pair, &occurrences](const QString& key, int side) {
+      return places.value(placeName(pair.value(key).toString(), occurrences.at(side).toString()), places.size());
+    };
+    const qsizetype first = placeOf(QStringLiteral("a"), 0);
+    const qsizetype second = placeOf(QStringLiteral("b"), 1);
+    return std::pair<qsizetype, qsizetype>(std::min(first, second), std::max(first, second));
+  };
+  // The design's own accepted overlaps by their numbers, before the linked
+  // designs', which have none.
+  const auto numbered = [](const QJsonObject& pair) {
+    const QJsonValue id = acceptedOf(pair).value(QStringLiteral("id"));
+    return std::pair<bool, double>(id.isUndefined(), id.toDouble());
+  };
   QJsonObject merged = answer;
   for (const QString& key :
        {QStringLiteral("pairs"), QStringLiteral("accepted"), QStringLiteral("uncomputed")}) {
@@ -345,6 +437,7 @@ QJsonObject withPairChecked(const QJsonObject& answer, const QString& a, const Q
       }
     }
     addNow();
+    entries = key == QStringLiteral("accepted") ? sortedBy(entries, numbered) : sortedBy(entries, foundAt);
     if (entries.isEmpty() && key != QStringLiteral("pairs")) {
       merged.remove(key);
     } else {
@@ -352,6 +445,50 @@ QJsonObject withPairChecked(const QJsonObject& answer, const QString& a, const Q
     }
   }
   return merged;
+}
+
+QStringList checkedOrder(const QJsonArray& instances, const QJsonArray& asked) {
+  QStringList order;
+  QSet<QString> known;
+  const auto add = [&order, &known](const QString& place) {
+    if (!known.contains(place)) {
+      known.insert(place);
+      order << place;
+    }
+  };
+  // Every placement of `body`; without one every instance.
+  const auto addPlaced = [&instances, &add](const QString& body) {
+    bool found = false;
+    for (const QJsonValue& value : instances) {
+      const QJsonObject instance = value.toObject();
+      const QString uid = instance.value(QStringLiteral("body")).toString();
+      // A machined occurrence's piece counts as the body it was cut from.
+      if (!body.isEmpty() && instance.value(QStringLiteral("machined_from")).toString(uid) != body) {
+        continue;
+      }
+      QStringList path;
+      for (const QJsonValue& occurrence : instance.value(QStringLiteral("path")).toArray()) {
+        path << occurrence.toString();
+      }
+      add(placeName(uid, path.join(QLatin1Char('/'))));
+      found = true;
+    }
+    return found;
+  };
+  if (asked.isEmpty()) {
+    addPlaced(QString());
+    return order;
+  }
+  for (const QJsonValue& value : asked) {
+    if (value.isObject()) {
+      const QJsonObject placed = value.toObject();
+      add(placeName(placed.value(QStringLiteral("body")).toString(),
+                    placed.value(QStringLiteral("occurrence")).toString()));
+    } else if (!addPlaced(value.toString())) {
+      add(placeName(value.toString(), QString())); // its component is placed nowhere
+    }
+  }
+  return order;
 }
 
 Inspection interferenceInspection(const QJsonObject& answer, const QString& unit,
@@ -445,7 +582,7 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
     QString entry = QStringLiteral("%1 x %2: %3").arg(row.names[0], row.names[1], cubicMillimetres(row.volume));
     if (excused > 0.0) {
       entry += QStringLiteral(" (threads %1)").arg(cubicMillimetres(excused));
-      row.tip = QObject::tr("The threads %1 share %2 more by design").arg(matchingThreads(pair), shownVolume(excused));
+      row.tip = QObject::tr("The threads %1 share %2 more by design").arg(matchingThreads(pair), keptOnOneLine(shownVolume(excused)));
     }
     if (kind == QStringLiteral("thread_mismatch")) {
       Inspection::Value mismatch;
@@ -512,7 +649,7 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
     if (acceptedOf(row.pair).contains(QStringLiteral("id"))) {
       value.commands << QString::fromLatin1(kEditAcceptedOverlap) << QString::fromLatin1(kStopAcceptingOverlap);
     }
-    copyLine({value.name, value.value, row.detail});
+    copyLine({value.name, value.value, withPlainSpaces(row.detail)});
     result.values.push_back(std::move(value));
   }
   // The accepted overlaps (mitcad#7242), folded under the pairs.
@@ -537,9 +674,9 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
                                 .toDouble(pair.value(QStringLiteral("volume")).toDouble());
       value.value = shownVolume(volume);
       value.tip = QObject::tr("%1 deep; accepted at %2 and %3 deep", "an overlap: depth, volume, depth")
-                      .arg(lengthInUnit(pair.value(QStringLiteral("depth")).toDouble(), unit),
-                           shownVolume(accepted.value(QStringLiteral("volume")).toDouble()),
-                           lengthInUnit(accepted.value(QStringLiteral("depth")).toDouble(), unit));
+                      .arg(keptOnOneLine(lengthInUnit(pair.value(QStringLiteral("depth")).toDouble(), unit)),
+                           keptOnOneLine(shownVolume(accepted.value(QStringLiteral("volume")).toDouble())),
+                           keptOnOneLine(lengthInUnit(accepted.value(QStringLiteral("depth")).toDouble(), unit)));
       logged = cubicMillimetres(volume);
       // Threads that differ are told whether the rest is accepted or not.
       if (pair.value(QStringLiteral("kind")).toString() == QStringLiteral("thread_mismatch")) {
@@ -571,7 +708,7 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
       value.subject = pair;
       value.commands << QString::fromLatin1(kEditAcceptedOverlap) << QString::fromLatin1(kStopAcceptingOverlap);
     }
-    copyLine({value.name, value.value, value.detail});
+    copyLine({value.name, value.value, withPlainSpaces(value.detail)});
     acceptedLog << QStringLiteral("accepted %1 x %2: %3").arg(names[0], names[1], logged);
     acceptedGroup.values.push_back(std::move(value));
   }

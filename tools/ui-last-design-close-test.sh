@@ -7,8 +7,8 @@
 # check-all sources: tools/ui-scripts/last-design-close-tab.mitcad-ui tools/ui-scripts/panel-message-top.json tools/cli
 # Closing the last design (mitcad#2142) through the real UI, the shared
 # input scripts tools/ui-scripts/last-design-close*.mitcad-ui (also run by
-# tools/ui-windows-last-design-close-test.ps1 and, all but the tab's ×,
-# tools/ui-macos-last-design-close-test.sh) on a cube that mitcad-cli makes:
+# tools/ui-macos-last-design-close-test.sh, all but the tab\'s ×) on a cube
+# that mitcad-cli makes:
 #   1. last-design-close (Floating): with Preferences › General › Quit
 #      MitCad when the last design is closed off (the default), File › Close
 #      of the only design shows the Start page with no design open and the
@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-last-design-close.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-last-design-close.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/part.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

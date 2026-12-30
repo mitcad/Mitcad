@@ -11,7 +11,7 @@ capture-undo-depth baseline
 # (addComboHeading): the native pop-up shows the headings bold and not
 # choosable, and a process is chosen from it as before.
 command view.property_sets
-focus-dialog '^Property Sets$'
+focus-dialog '^Property Sets of '
 expect-log '^Property Sets opened for C0'
 expect-log '^Native choice native\.properties\.C0\.Print Process\.profile\.value: .*Any printer \(heading\)'
 expect-native-text 'native.properties.C0.Print Process.profile.value' '^Standard$'

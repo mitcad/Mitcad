@@ -5,30 +5,31 @@
 //! (`BodyAttributes::grain`, `bodies.rs`), saved with the design and undone
 //! with it. It is a copy of a direction, not a link: the application turns
 //! a picked edge or axis into it when the Appearance tool's OK is pressed,
-//! and a later change of that edge or axis does not move it.
+//! and a later change of that edge or axis does not move it. It follows the
+//! body where a Move/Copy or an Align turns it (mitcad#7673,
+//! `body_directions.rs`).
 //!
 //! [`Document::body_grain`] (`build/part_info.rs`) gives it first, else a
 //! Build panel's Grain; the `bodies` query, the views, the renders and the
 //! exports lay textures along the grain by it (`appearance::grain_axes_along`).
 //! Setting it recomputes nothing.
 
-use super::{Document, ModelError, PrintDown, invalid};
+use super::{Document, ModelError, invalid};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 
 impl<K: Kernel> Document<K> {
-    /// A body's own grain direction, a unit vector in its coordinates; None
-    /// without one (its faces' longest sides, or its Build panel's Grain).
+    /// A body's own grain direction as it is on the body at the marker, a
+    /// unit vector in its coordinates; None without one (its faces' longest
+    /// sides, or its Build panel's Grain).
     pub fn body_own_grain(&self, uid: BodyUid) -> Option<[f64; 3]> {
-        self.state
-            .body_attributes
-            .get(&uid)?
-            .grain
-            .map(|grain| grain.0)
+        let grain = self.state.body_attributes.get(&uid)?.grain?;
+        Some(grain.shown(&self.body_turn(uid)))
     }
 
     /// Sets a body's grain direction (mitcad#4366): `along` (any length) in
-    /// the body's own coordinates, kept as a unit vector; None clears it.
+    /// the body's own coordinates, as it lies at the marker, kept as a unit
+    /// vector; None clears it.
     /// One undo step, `Set Grain Direction of Body1` or `Clear Grain
     /// Direction of Body1`, which recomputes nothing, unless nothing
     /// changes.
@@ -43,7 +44,8 @@ impl<K: Kernel> Document<K> {
                 self.body_shape(uid).ok_or_else(|| {
                     invalid(format!("body {uid} does not exist at the timeline marker"))
                 })?;
-                let grain = PrintDown::of(direction)
+                let grain = self
+                    .direction_to_keep(uid, direction, attributes.grain)
                     .ok_or_else(|| invalid("the grain direction must have a length"))?;
                 attributes.grain = Some(grain);
             }

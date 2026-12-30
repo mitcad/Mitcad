@@ -374,6 +374,9 @@ impl<K: Kernel> Document<K> {
                 c.name = name;
             }
             state.name_formulas.components.insert(uid, formula);
+            // One linked from a design file is no longer named after that
+            // (mitcad#7917).
+            state.keep_own_name(uid);
             Ok((label, (), false))
         })
     }

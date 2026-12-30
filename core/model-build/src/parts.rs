@@ -23,7 +23,8 @@ use mitcad_model::{DocState, Document, ModelError};
 // list gives it are in the model, which the parts list and the
 // properties use (mitcad#777).
 pub use mitcad_model::internal::build::{
-    PartInfo, designation, has_text_options, part_number, part_option_values, typed_section,
+    PartInfo, chosen_standard, designation, has_text_options, part_number, part_option_values,
+    typed_section,
 };
 
 /// The document's BUILD methods of this block, as an extension trait
@@ -50,6 +51,10 @@ pub trait PartsBuild<K: Kernel> {
 
     /// The BUILD host's placement in the design.
     fn host_placement(&self) -> Transform;
+
+    /// The BUILD host's first path from the design's root, the one
+    /// [`Self::host_placement`] places it by; empty for the root.
+    fn build_host_path(&self) -> Vec<OccurrenceUid>;
 }
 
 impl<K: Kernel> PartsBuild<K> for Document<K> {
@@ -135,6 +140,14 @@ impl<K: Kernel> PartsBuild<K> for Document<K> {
         a.paths_to(host)
             .first()
             .map_or(Transform::IDENTITY, |path| self.path_transform(path))
+    }
+
+    fn build_host_path(&self) -> Vec<OccurrenceUid> {
+        self.assembly()
+            .paths_to(self.build_host())
+            .into_iter()
+            .next()
+            .unwrap_or_default()
     }
 }
 

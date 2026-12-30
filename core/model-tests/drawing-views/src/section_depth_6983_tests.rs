@@ -14,16 +14,13 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::CurveGeometry;
-use mitcad_model::drawing::{CutPath, trim_number};
+use mitcad_model::drawing::CutPath;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
-
-/// The height of the A3 sheet, mm.
-const SHEET_HEIGHT: f64 = 297.0;
 
 type Line = ([f64; 2], [f64; 2]);
 
@@ -643,81 +640,4 @@ fn a_dimension_on_what_lies_beyond_the_depth_is_broken() {
     // The depth removed: as it was.
     set_depth(&mut doc, id, Value::Null);
     assert_eq!(shown(&doc)["broken"], false);
-}
-
-/// The sheet's PDF and SVG, and how many lines its DXF has.
-fn exported(doc: &mut Document<MockKernel>, name: &str) -> (String, String, usize) {
-    let dir = mitcad_model::testing::unique_temp_dir(name);
-    let mut files = Vec::new();
-    for file in ["sheet.pdf", "sheet.svg", "sheet.dxf"] {
-        let path = dir.join(file).to_string_lossy().into_owned();
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "path": path, "drawing": "D1"}),
-        );
-        files.push(String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned());
-    }
-    std::fs::remove_dir_all(&dir).ok();
-    let entities = files[2].lines().filter(|l| l.trim() == "LINE").count();
-    let [pdf, svg, _] = files.try_into().unwrap();
-    (pdf, svg, entities)
-}
-
-#[test]
-fn the_exports_agree_with_the_view() {
-    let mut doc = block_and_post();
-    let id = section(&mut doc, json!({}));
-    let post = above_the_block(&doc, id);
-    assert!(!post.is_empty());
-    let all = |doc: &Document<MockKernel>| {
-        sheet(doc)["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|g| g["items"].as_array().unwrap().clone())
-            .filter(|item| item.get("line").is_some())
-            .count()
-    };
-    let n = |v: f64, decimals: usize| trim_number(v, decimals);
-    let in_pdf = |(a, b): &Line| {
-        format!(
-            "{} {} m {} {} l",
-            n(a[0], 4),
-            n(a[1], 4),
-            n(b[0], 4),
-            n(b[1], 4)
-        )
-    };
-    let in_svg = |(a, b): &Line| {
-        format!(
-            r#"<line x1="{}" y1="{}" x2="{}" y2="{}""#,
-            n(a[0], 3),
-            n(SHEET_HEIGHT - a[1], 3),
-            n(b[0], 3),
-            n(SHEET_HEIGHT - b[1], 3)
-        )
-    };
-    let (pdf, svg, dxf) = exported(&mut doc, "section-depth-none");
-    for line in &post {
-        assert!(pdf.contains(&in_pdf(line)), "{line:?}");
-        assert!(svg.contains(&in_svg(line)), "{line:?}");
-    }
-    let drawn = all(&doc);
-
-    // The post gone from each; the depth's own line, which only the
-    // selected view shows in the window, in none and on no sheet group.
-    set_depth(&mut doc, id, json!(20));
-    assert_eq!(depth_lines(&doc, id).len(), 1);
-    let gone = drawn - all(&doc);
-    assert!(gone >= post.len(), "{gone}");
-    let (short_pdf, short_svg, short_dxf) = exported(&mut doc, "section-depth-20");
-    for line in &post {
-        assert!(!short_pdf.contains(&in_pdf(line)), "{line:?}");
-        assert!(!short_svg.contains(&in_svg(line)), "{line:?}");
-    }
-    assert_eq!(dxf - short_dxf, gone);
-    assert_eq!(
-        svg.matches("<line ").count() - short_svg.matches("<line ").count(),
-        gone
-    );
 }

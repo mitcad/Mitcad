@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Edit Spline of 2D drafting (mitcad#5220; `reference/drafting.md` "2D drafting:
-//! Edit Spline"): `drafting_edit_spline` makes one change of a spline's
+//! Edit Spline of 2D drafting (mitcad#5220; `reference/drafting.md` "Edit
+//! Spline"): `drafting_edit_spline` makes one change of a spline's
 //! fit data or control data as one undo step: closed or opened, objects
 //! joined, fit points added, deleted, moved and kinked, the end tangents
 //! and the fit tolerance set, the fit data purged or made, control points

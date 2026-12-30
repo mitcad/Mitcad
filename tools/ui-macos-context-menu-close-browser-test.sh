@@ -10,8 +10,7 @@
 # A design closed while a menu of its Browser or its timeline is open
 # (mitcad#6568, GitHub mitcad/Mitcad#1923: MitCad 0.87.0 aborted with
 # "pointer being freed was not allocated") on macOS, in the Qt frontend's
-# Floating layout: the shared script of
-# tools/ui-context-menu-close-browser-test.sh.
+# Floating layout: the script.
 # Usage: tools/ui-macos-context-menu-close-browser-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

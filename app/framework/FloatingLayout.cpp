@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../view/ViewPanes.hpp"
 #include "CardSecondPress.hpp"
 #include "ChromeStyle.hpp"
 #include "ColumnShare.hpp"
@@ -160,8 +161,8 @@ private:
 
 } // namespace
 
-FloatingLayout::FloatingLayout(OcctViewer* viewer, QWidget* header, QWidget* parent)
-    : QWidget(parent), m_viewer(viewer), m_header(header), m_windowed(glassActive()) {
+FloatingLayout::FloatingLayout(ViewPanes* panes, QWidget* header, QWidget* parent)
+    : QWidget(parent), m_viewer(&panes->viewer()), m_panes(panes), m_header(header), m_windowed(glassActive()) {
   setObjectName(QStringLiteral("floatingLayout"));
   auto* column = new QVBoxLayout(this);
   column->setContentsMargins(0, 0, 0, 0);
@@ -172,15 +173,18 @@ FloatingLayout::FloatingLayout(OcctViewer* viewer, QWidget* header, QWidget* par
     // too, as the ribbon's groups collapse and notices come and go.
     header->installEventFilter(this);
   }
-  column->addWidget(viewer, 1);
-  // The view's size and place are what the cards follow.
-  viewer->installEventFilter(this);
-  connect(viewer, &OcctViewer::badgeWidthChanged, this, &FloatingLayout::requestLayout);
+  column->addWidget(panes, 1);
+  // The size and place of the view's area are what the cards follow.
+  panes->installEventFilter(this);
+  connect(m_viewer, &OcctViewer::badgeWidthChanged, this, &FloatingLayout::requestLayout);
   // The cube's size (mitcad#2071): the upper right cards below it at once.
-  connect(viewer, &OcctViewer::cubeAreaChanged, this, &FloatingLayout::requestLayout);
+  connect(m_viewer, &OcctViewer::cubeAreaChanged, this, &FloatingLayout::requestLayout);
   // A double-click stays the view's when its first click brings a card up
   // under the pointer (mitcad#7652).
-  new CardSecondPress(viewer, this);
+  new CardSecondPress(m_viewer, this);
+  // Multiple Viewports (mitcad#7663): the room between the cards, before the
+  // panes' cameras are fitted to it.
+  connect(panes, &ViewPanes::multipleChanged, this, &FloatingLayout::layoutNow);
 }
 
 void FloatingLayout::adopt(GlassCard* card) {
@@ -317,7 +321,7 @@ int FloatingLayout::maximumContentHeight(const QWidget* content) const {
 }
 
 void FloatingLayout::setCardWidth(GlassCard* card, int width) {
-  const int most = std::max(1, (m_viewer->width() - 2 * kMargin) * 2 / 3);
+  const int most = std::max(1, (m_panes->width() - 2 * kMargin) * 2 / 3);
   for (Entry& entry : m_entries) {
     if (entry.card == card) {
       entry.sizing.width = std::clamp(width, 1, std::max(1, most));
@@ -381,8 +385,7 @@ void FloatingLayout::startSplit(int index, int globalY) {
   // The open left cards' heights as they are: the drag moves height
   // between two of them, the others keep theirs.
   for (const Entry& entry : m_entries) {
-    if (entry.card != nullptr && entry.card->isShown() && entry.anchor == Anchor::TopLeft &&
-        !entry.card->isCollapsed()) {
+    if (entry.card != nullptr && entry.card->isShown() && inLeftColumn(entry) && !entry.card->isCollapsed()) {
       drag.heights.emplace_back(entry.card->objectName(), entry.card->slot().height());
     }
   }
@@ -514,11 +517,11 @@ void FloatingLayout::holdLeftColumn(bool hold) {
     // queued keeps them there too.
     m_heldLeft.clear();
     for (const Entry& entry : m_entries) {
-      if (entry.card != nullptr && entry.card->isShown() && entry.anchor == Anchor::TopLeft) {
+      if (entry.card != nullptr && entry.card->isShown() && inLeftColumn(entry)) {
         m_heldLeft.emplace_back(entry.card, entry.card->slot());
       }
     }
-    m_heldView = m_viewer->geometry();
+    m_heldView = m_panes->geometry();
     qDebug().noquote() << QStringLiteral("Floating left column held");
     return;
   }
@@ -588,7 +591,7 @@ bool FloatingLayout::eventFilter(QObject* watched, QEvent* event) {
   switch (event->type()) {
   case QEvent::Resize:
   case QEvent::Move:
-    if (watched == m_viewer) {
+    if (watched == m_panes) {
       layoutCards();
     } else if (watched == m_header || qobject_cast<GlassCard*>(watched) != nullptr) {
       // A native card can grow to its layout's minimum after a content or
@@ -601,7 +604,7 @@ bool FloatingLayout::eventFilter(QObject* watched, QEvent* event) {
   case QEvent::ShowToParent: // a top row's part, also while the row is hidden
   case QEvent::HideToParent:
   case QEvent::LayoutRequest:
-    if (watched != m_viewer) {
+    if (watched != m_panes) {
       requestLayout();
     }
     break;
@@ -648,7 +651,7 @@ void FloatingLayout::layoutCards() {
     return;
   }
   m_inLayout = true;
-  const QRect view = m_viewer->geometry();
+  const QRect view = m_panes->geometry();
   const auto visible = [](const Entry& entry) { return entry.card != nullptr && entry.card->isShown(); };
   const auto sized = [&](const Entry& entry, int width, int limit) {
     GlassCard* card = entry.card;
@@ -726,6 +729,14 @@ void FloatingLayout::layoutCards() {
     }
   }
   const int cardsBottom = floor;
+  // While no message shows, Multiple Viewports' panes leave the band's row
+  // free all the same (mitcad#7663): each tool step's hint comes and fades,
+  // and the panes would change their size under the pointer every time.
+  int panesBandRow = 0;
+  if (m_band != nullptr && !m_band->isShown()) {
+    panesBandRow = kGap + std::max(topBottom.isValid() ? topBottom.height() : 0,
+                                   m_band->heightForContent(m_bandContent->fullHeight()));
+  }
 
   // The top bar above the view (the title bar row, the workspace switch, the
   // ribbon's groups, the notices; mitcad#419): no card reaches under it,
@@ -837,18 +848,39 @@ void FloatingLayout::layoutCards() {
   // orientation cube left of them.
   int rightEdge = view.right() + 1 - kMargin;
   Entry* stackedRightPanel = nullptr;
+  const int sideRoom = std::max(1, view.width() - 2 * kMargin);
+  // As wide as asked or dragged (its left edge, mitcad#3197), at most two
+  // thirds of the view; at least the least width its grip allows (the
+  // Chat's message field and buttons) while the view has that room.
+  const auto rightWidth = [&](const Entry& entry) {
+    int wanted = entry.sizing.width > 0 ? entry.sizing.width : 340;
+    if (entry.sizing.widthFor) {
+      if (const int asked = entry.sizing.widthFor(view.width(), std::max(0, cardsBottom - topLimit)); asked > 0) {
+        wanted = asked;
+      }
+    }
+    return std::max(std::min(entry.card->adjustableMinimumWidth(), sideRoom),
+                    std::min(wanted, std::max(1, sideRoom * 2 / 3)));
+  };
+  // A panel that is to leave the view more room than the right edge's
+  // panels do goes into the left column (Sizing::leastBeside, mitcad#7743).
+  int beside = view.width() - kMargin;
+  for (const Entry& entry : m_entries) {
+    if (visible(entry) && entry.anchor == Anchor::Right) {
+      beside -= rightWidth(entry) + kGap;
+    }
+  }
   for (Entry& entry : m_entries) {
-    if (!visible(entry) || entry.anchor != Anchor::Right) {
+    const int least = entry.sizing.leastBeside ? entry.sizing.leastBeside() : 0;
+    entry.inLeft = visible(entry) && entry.anchor == Anchor::Right && least > 0 && beside < least;
+  }
+  for (Entry& entry : m_entries) {
+    if (!visible(entry) || entry.anchor != Anchor::Right || entry.inLeft) {
       continue;
     }
-    // As wide as asked or dragged (its left edge, mitcad#3197), at most two
-    // thirds of the view; at least the least width its grip allows (the
-    // Chat's message field and buttons) while the view has that room.
-    const int room = std::max(1, view.width() - 2 * kMargin);
-    int width = std::max(std::min(entry.card->adjustableMinimumWidth(), room),
-                         std::min(entry.sizing.width > 0 ? entry.sizing.width : 340, std::max(1, room * 2 / 3)));
+    int width = rightWidth(entry);
     if (stackable) {
-      const int available = room - workspaceWidth - kGap;
+      const int available = sideRoom - workspaceWidth - kGap;
       if (available < entry.card->adjustableMinimumWidth() && stackedRightPanel == nullptr) {
         // Even a narrow Chat would leave the settings card too little
         // room. Give Chat a row below both workspace cards.
@@ -886,7 +918,9 @@ void FloatingLayout::layoutCards() {
   // A hidden cube (Show the orientation cube off, mitcad#5428) takes no
   // room: as a moved one, the upper right cards start below the rows and
   // no left card pushes the corner down; it is not nested either.
-  const bool cubeShown = m_viewer->cubeShown();
+  // With Multiple Viewports (mitcad#7663) it is in the active pane, inside
+  // the cards, and takes no room of theirs either.
+  const bool cubeShown = m_viewer->cubeShown() && !m_panes->isMultiple();
   const bool cubeAtDefault = cubeShown && m_viewer->cubePlace().isDefault();
   std::optional<CubeNest> nest;
   if (m_compactCorner && cubeAtDefault && lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
@@ -902,7 +936,7 @@ void FloatingLayout::layoutCards() {
   // rest shared by the user's split or evenly.
   std::vector<Entry*> left;
   for (Entry& entry : m_entries) {
-    if (visible(entry) && (entry.anchor == Anchor::TopLeft || (stacked && &entry == stackableRight))) {
+    if (visible(entry) && (inLeftColumn(entry) || (stacked && &entry == stackableRight))) {
       left.push_back(&entry);
     }
   }
@@ -917,7 +951,12 @@ void FloatingLayout::layoutCards() {
   const int cubeTopInStack = nest ? nest->top : topLimit;
   const int columnTop = cubeAboveStack ? std::max(topLimit, cubeTopInStack + cubeDepth + kGap) : topLimit;
   const int column = std::max(0, cardsBottom - columnTop - kGap * std::max(0, static_cast<int>(left.size()) - 1));
+  // What an open card has around its content: its header and margins.
+  const auto openFrame = [](const GlassCard* card) {
+    return card->headerHeight() + card->contentMargins().top() + card->contentMargins().bottom();
+  };
   std::vector<ColumnClaim> claims;
+  std::vector<int> contents; // the height each card's content asks for, also a collapsed card's
   int open = 0;
   for (const Entry* entry : left) {
     GlassCard* card = entry->card;
@@ -946,18 +985,23 @@ void FloatingLayout::layoutCards() {
     claim.want = std::max(claim.floor, std::min(card->heightForContent(hint), std::max(share, claim.floor)));
     open += claim.fixed ? 0 : 1;
     claims.push_back(claim);
+    contents.push_back(std::min(hint, std::max(0, share - openFrame(card))));
   }
-  if (!m_split.empty()) {
+  const auto weigh = [this, &left, column](std::vector<ColumnClaim>& shares, int openCards) {
+    if (m_split.empty()) {
+      return;
+    }
     // The user's heights are the shares' weights; a card shown since gets
     // an even share of the column.
-    const double even = static_cast<double>(std::max(1, column)) / std::max(1, open);
+    const double even = static_cast<double>(std::max(1, column)) / std::max(1, openCards);
     for (std::size_t i = 0; i < left.size(); ++i) {
       const QString name = left[i]->card->objectName();
       const auto found = std::find_if(m_split.begin(), m_split.end(),
                                       [&name](const std::pair<QString, int>& kept) { return kept.first == name; });
-      claims[i].weight = found != m_split.end() ? std::max(1, found->second) : even;
+      shares[i].weight = found != m_split.end() ? std::max(1, found->second) : even;
     }
-  }
+  };
+  weigh(claims, open);
   const std::vector<int> heights = shareColumn(claims, column);
   // A held column (holdLeftColumn, mitcad#3799): its cards keep the slots
   // they had at the hold while the view keeps its size.
@@ -975,11 +1019,37 @@ void FloatingLayout::layoutCards() {
   int leftTop = columnTop;
   for (std::size_t i = 0; i < left.size(); ++i) {
     Entry& entry = *left[i];
+    // Within the column, above the card below it (the timeline): when the
+    // cards' least heights do not fit, the lower ones give way, as before
+    // the column was shared; a card never ends below the column.
+    const int height = std::max(1, std::min(heights[i], cardsBottom - leftTop));
+    const int frame = openFrame(entry.card);
+    const std::optional<QRect> held = heldSlot(entry.card);
+    if (!held) {
+      // (A held card's as at the hold, until the release lays the column
+      // out.)
+      entry.want = claims[i].want; // where a split drag stops (mitcad#1152)
+      // Its content at its largest: the height it would get wanting all of
+      // the column (mitcad#426: the Browser folds a design opened whose rows
+      // would not fit it), a collapsed card's as if it were open.
+      std::vector<ColumnClaim> greedy = claims;
+      if (greedy[i].fixed) {
+        greedy[i].fixed = false;
+        weigh(greedy, open + 1);
+      }
+      greedy[i].want = std::numeric_limits<int>::max() / 4;
+      entry.maxContent = std::max(0, shareColumn(greedy, column)[i] - frame);
+    }
+    // The height its content gets; a collapsed card's, the one it would get
+    // open, so that its width is the same as when it opens and the History
+    // list under the Browser keeps its own (mitcad#7577).
+    const int content =
+        entry.card->isCollapsed() ? std::min(contents[i], std::max(0, entry.maxContent)) : std::max(0, height - frame);
     // A width the user chose (mitcad#529), or one that follows the card's
     // content (mitcad#1932), within the view.
     int wanted = entry.sizing.width > 0 ? entry.sizing.width : 260;
     if (entry.sizing.widthFor) {
-      if (const int asked = entry.sizing.widthFor(view.width()); asked > 0) {
+      if (const int asked = entry.sizing.widthFor(view.width(), content); asked > 0) {
         wanted = asked;
       }
     }
@@ -989,25 +1059,7 @@ void FloatingLayout::layoutCards() {
     if (fullRow || paired) {
       width = fullRow ? std::max(1, workspaceRoom) : std::min(workspaceWidth, std::max(1, workspaceRoom));
     }
-    // Within the column, above the card below it (the timeline): when the
-    // cards' least heights do not fit, the lower ones give way, as before
-    // the column was shared; a card never ends below the column.
-    const int height = std::max(1, std::min(heights[i], cardsBottom - leftTop));
-    if (const std::optional<QRect> held = heldSlot(entry.card)) {
-      // Its want and largest content as at the hold, until the release
-      // lays the column out.
-      entry.card->setSlot(*held);
-    } else {
-      entry.card->setSlot(QRect(view.left() + kMargin, leftTop, width, height));
-      entry.want = claims[i].want; // where a split drag stops (mitcad#1152)
-      // Its content at its largest: the height it would get wanting all of
-      // the column (mitcad#426: the Browser folds a design opened whose rows
-      // would not fit it).
-      std::vector<ColumnClaim> greedy = claims;
-      greedy[i].fixed = false;
-      greedy[i].want = std::numeric_limits<int>::max() / 4;
-      entry.maxContent = std::max(0, shareColumn(greedy, column)[i] - entry.card->heightForContent(0));
-    }
+    entry.card->setSlot(held ? *held : QRect(view.left() + kMargin, leftTop, width, height));
     leftTop = entry.card->slot().bottom() + 1 + kGap;
     if (cubeAtDefault && entry.card->slot().intersects(cubeCorner)) {
       insetTop = std::max(insetTop, entry.card->slot().bottom() + 1 + kGap - view.top());
@@ -1147,7 +1199,7 @@ void FloatingLayout::layoutCards() {
     const int top = floor - height;
     int freeLeft = view.left() + kMargin;
     int freeRight = view.right() + 1 - kMargin;
-    if (m_viewer->badgeWidth() > 0) { // the sketch's badge, at the bottom left
+    if (m_viewer->badgeWidth() > 0 && !m_panes->isMultiple()) { // the sketch's badge, at the bottom left
       freeLeft = std::max(freeLeft, view.left() + m_viewer->badgeWidth() + kGap);
     }
     for (const Entry& other : m_entries) {
@@ -1159,7 +1211,7 @@ void FloatingLayout::layoutCards() {
       if (slot.bottom() < top - kGap || slot.top() > floor) {
         continue; // not in its row
       }
-      if (other.anchor == Anchor::TopLeft || (stacked && &other == stackableRight) || &other == stackedRightPanel) {
+      if (inLeftColumn(other) || (stacked && &other == stackableRight) || &other == stackedRightPanel) {
         freeLeft = std::max(freeLeft, slot.right() + 1 + kGap);
       } else {
         freeRight = std::min(freeRight, slot.left() - kGap);
@@ -1209,6 +1261,7 @@ void FloatingLayout::layoutCards() {
     }
   }
   const int overlayBottom = hasBottom ? view.bottom() + 1 - bottomEdge : 0;
+  ViewCovering covering; // for the view, or the pane it is over (mitcad#7663)
   // Where a cube the user moved may be (mitcad#3347, view coordinates):
   // below the rows, above the bottom cards, inside the right edge's panels;
   // and the cards it keeps off (the Browser column, the upper right cards,
@@ -1220,7 +1273,7 @@ void FloatingLayout::layoutCards() {
                      std::max(0, view.height() - overlayBottom - roomTop));
     std::vector<CubeCard> cubeCards;
     for (const Entry& entry : m_entries) {
-      if (visible(entry) && (entry.anchor == Anchor::TopLeft || entry.anchor == Anchor::TopRight ||
+      if (visible(entry) && (inLeftColumn(entry) || entry.anchor == Anchor::TopRight ||
                              entry.anchor == Anchor::BottomCenter || &entry == stackedRightPanel)) {
         cubeCards.push_back({entry.card->objectName(), entry.card->slot().translated(-view.topLeft())});
       }
@@ -1228,11 +1281,12 @@ void FloatingLayout::layoutCards() {
     if (m_band != nullptr && m_band->isShown()) {
       cubeCards.push_back({m_band->objectName(), m_band->slot().translated(-view.topLeft())});
     }
-    m_viewer->setCubeRoom(room, std::move(cubeCards));
+    covering.cubeRoom = room;
+    covering.cubeCards = std::move(cubeCards);
   }
-  m_viewer->setOverlayInsets(QMargins(0, insetTop, cubeRight, overlayBottom),
-                             QMargins(0, cubeTop, cubeRight, overlayBottom));
-  std::vector<QRect> covered;
+  covering.insets = QMargins(0, insetTop, cubeRight, overlayBottom);
+  covering.cubeInsets = QMargins(0, cubeTop, cubeRight, overlayBottom);
+  std::vector<QRect>& covered = covering.covered;
   for (const Entry& entry : m_entries) {
     if (visible(entry)) {
       // A bare card (the Browser's Rows background) covers only where it
@@ -1246,14 +1300,14 @@ void FloatingLayout::layoutCards() {
   if (overlayRow != nullptr && !overlayRow->isHidden()) {
     covered.push_back(overlaySlot.translated(-view.topLeft()));
   }
-  m_viewer->setCoveredRects(covered);
   // The rows' cards: the free area starts below them, and the view picks
   // between them.
-  m_viewer->setTopCards(rowCards, rowsBottom >= 0 ? rowsBottom - view.top() : 0);
+  covering.topCards = rowCards;
+  covering.topBottom = rowsBottom >= 0 ? rowsBottom - view.top() : 0;
   // The cards' whole rectangles, a bare card's too: the view's hint keeps
   // clear of them (mitcad#5568); last, so that the hint placed again then
   // sees the top cards as well.
-  std::vector<QRect> cardSlots;
+  std::vector<QRect>& cardSlots = covering.cardSlots;
   for (const Entry& entry : m_entries) {
     if (visible(entry)) {
       cardSlots.push_back(entry.card->slot().translated(-view.topLeft()));
@@ -1265,7 +1319,29 @@ void FloatingLayout::layoutCards() {
   if (overlayRow != nullptr && !overlayRow->isHidden()) {
     cardSlots.push_back(overlaySlot.translated(-view.topLeft()));
   }
-  m_viewer->setCardSlots(cardSlots);
+  // Multiple Viewports' panes (mitcad#7663) stand between the side cards,
+  // the rows and the lowest cards.
+  {
+    int left = view.left() + kMargin;
+    int right = view.right() + 1 - kMargin;
+    for (const Entry& entry : m_entries) {
+      if (!visible(entry) || entry.anchor == Anchor::Bottom || entry.anchor == Anchor::BottomCenter ||
+          entry.anchor == Anchor::Center) {
+        continue;
+      }
+      const QRect slot = entry.card->slot();
+      if (entry.anchor == Anchor::TopLeft || (stacked && &entry == stackableRight) || &entry == stackedRightPanel) {
+        left = std::max(left, slot.right() + 1 + kGap);
+      } else {
+        right = std::min(right, slot.left() - kGap);
+      }
+    }
+    const QRect whole(view.left() + kMargin, topLimit, std::max(0, view.width() - 2 * kMargin),
+                      std::max(0, floor - panesBandRow - topLimit));
+    const QRect free(left, whole.top(), std::max(0, right - left), whole.height());
+    m_panes->setPaneArea(free.translated(-view.topLeft()), whole.translated(-view.topLeft()));
+  }
+  m_panes->setCovering(std::move(covering));
   m_inLayout = false;
   logCards();
 }
@@ -1366,7 +1442,7 @@ void FloatingLayout::logCards() {
                            .arg(host->width())
                            .arg(host->height())
                            .arg(barBottom)
-                           .arg(m_viewer->mapTo(host, QPoint(0, 0)).y())
+                           .arg(m_panes->mapTo(host, QPoint(0, 0)).y())
                            .arg(rowsBottom)
                            .arg(cards.join(QStringLiteral("; ")));
   if (line != m_loggedCards) {

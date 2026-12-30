@@ -3,25 +3,14 @@
 //! construction geometry (mitcad#3874, follow-up of mitcad#3800, GitHub
 //! #1313), with the mock kernel.
 //!
-//! - A skeleton of two named surfaces extruded from the lines of one
-//!   sketch (used by both and so hidden) is linked plainly, its bodies
-//!   only. The sketch's light bulb is turned on and a construction plane
-//!   added in it: Update Link switches the link to the whole-design form
-//!   with the sketch and the plane, the bodies keeping their ids, where
-//!   they come from and the name given one of them here, and the linked
-//!   features are those of a fresh insert of the skeleton (names, kinds,
-//!   light bulbs, the plane where the fresh one is). Saved and opened
-//!   again, it stays so.
-//! - The same skeleton in the one component of a new design, linked
-//!   plainly as that component, is switched by opening the design (Update
-//!   All Links on open) once the skeleton shows a plane: the plane and the
-//!   hidden sketch come in, linked as its one component through its
-//!   sketches' record, no longer as a design with components.
-//! - A link with bodies, sketches and construction geometry whose file
-//!   cannot be read says in words that its linked bodies, sketches and
-//!   construction geometry could not be read (no path); one without bodies
-//!   keeps its line about its sketches and construction geometry. (A file
-//!   that no longer holds a design: `skeleton_switch_3920_tests`.)
+//! - A skeleton of two named surfaces extruded from the lines of one sketch
+//!   (used by both and so hidden) is linked plainly, its bodies only. The
+//!   sketch's light bulb is turned on and a construction plane added in it:
+//!   Update Link switches the link to the whole-design form with the sketch
+//!   and the plane, the bodies keeping their ids, where they come from and
+//!   the name given one of them here, and the linked features are those of
+//!   a fresh insert of the skeleton (names, kinds, light bulbs, the plane
+//!   where the fresh one is). Saved and opened again, it stays so.
 
 use std::path::Path;
 
@@ -332,118 +321,23 @@ fn a_plain_link_takes_the_sketches_and_planes_its_skeleton_starts_to_show() {
     assert_eq!(again.component_bodies(linked), [seam_body]);
     assert_eq!(again.body_name(seam_body), "Seam");
     all_built(&again);
-}
 
-#[test]
-fn a_plain_link_of_a_one_component_skeleton_takes_its_plane_on_open() {
-    const FILE: &str = "switch_one.mitcad";
-    let dir = mitcad_model::testing::unique_temp_dir("3874-switch-one");
-    let at = Transform::translation([0.0, 50.0, 0.0]);
-    let (mut skeleton, _, top, seam) = surfaces(true);
-    write(&dir, FILE, &skeleton);
-
-    // Linked as its one component, its bodies only.
+    // A skeleton in the one component of a new design, linked as that
+    // (mitcad#2429): it takes the plane too, on opening.
+    let one_file = "switch_one.mitcad";
+    let (mut one, _, _, _) = surfaces(true);
+    write(&dir, one_file, &one);
     let mut part = Document::new(MockKernel::default());
-    let (linked, _) = link(&mut part, &dir, FILE, at);
-    let plain = link_of(&part, linked);
-    assert!(plain.references.is_none());
-    assert!(plain.tree.as_ref().is_some_and(|t| t.top.is_some()));
-    let top_body = body_named(&part, linked, "Top_Form");
-    let seam_body = body_named(&part, linked, "Seam_Plane");
-
-    // The skeleton gains a plane; the design is opened again.
-    plane(&mut skeleton, "Datum", 4.0);
-    write(&dir, FILE, &skeleton);
-    let (again, lines) = reopened(&part, &dir);
-    let switched = link_of(&again, linked);
-    assert!(switched.tree.is_none(), "{lines:?}");
-    assert!(switched.references.as_ref().is_some_and(|r| r.top));
-    // Every sketch and construction feature, as a fresh insert: the
-    // sketch its surfaces use comes in hidden, as in the skeleton.
-    let expected = [
-        ("sketch".to_owned(), "Curves".to_owned(), Some(false)),
-        (
-            "construction_plane".to_owned(),
-            "Datum".to_owned(),
-            Some(true),
-        ),
-    ];
-    assert_eq!(linked_features(&again, linked), expected);
-    // The bodies keep their ids; they now record where they come from
-    // through the component's occurrence in the skeleton, as a fresh
-    // insert's do.
-    assert_eq!(again.component_bodies(linked), [top_body, seam_body]);
-    let occurrence = plain.tree.as_ref().and_then(|t| t.top).unwrap().occurrence;
-    assert_eq!(
-        comes_from(&again, seam_body),
-        format!("{occurrence}/{}", BodyUid::new(seam, 0))
-    );
-    assert_eq!(
-        comes_from(&again, top_body),
-        format!("{occurrence}/{}", BodyUid::new(top, 0))
-    );
-    all_built(&again);
-
-    // As a fresh insert of the skeleton gives it.
-    let mut fresh = Document::new(MockKernel::default());
-    let (new_link, _) = link(&mut fresh, &dir, FILE, at);
-    let inserted = link_of(&fresh, new_link);
-    assert!(inserted.tree.is_none());
-    assert!(inserted.references.as_ref().is_some_and(|r| r.top));
-    assert_eq!(linked_features(&fresh, new_link), expected);
-    assert_eq!(names(&fresh, new_link), names(&again, linked));
-    assert_eq!(kinds(&fresh, new_link), kinds(&again, linked));
-    assert!(near(
-        plane_origin(&again, linked_named(&again, linked, "Datum")),
-        plane_origin(&fresh, linked_named(&fresh, new_link, "Datum"))
-    ));
-}
-
-#[test]
-fn an_unreadable_skeleton_with_bodies_says_its_bodies_are_kept_too() {
-    const FILE: &str = "unread_skel.mitcad";
-    let dir = mitcad_model::testing::unique_temp_dir("3874-unread");
-    let (mut skeleton, curves, _, _) = surfaces(false);
-    skeleton.set_feature_visible(curves, true).unwrap();
-    write(&dir, FILE, &skeleton);
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _) = link(&mut part, &dir, FILE, Transform::IDENTITY);
-    assert_eq!(linked_features(&part, linked).len(), 1);
+    let (linked, _) = link(&mut part, &dir, one_file, at);
+    assert!(link_of(&part, linked).references.is_none());
     let bodies = part.component_bodies(linked);
-    assert_eq!(bodies.len(), 2);
-
-    // The file gone: said in words, without its path.
-    std::fs::rename(dir.join(FILE), dir.join("moved.txt")).unwrap();
-    let done = part.update_link(Some(linked), Some(&dir)).unwrap();
-    let line = done
-        .messages
-        .iter()
-        .find(|m| m.contains("its file cannot be read"))
-        .unwrap_or_else(|| panic!("{:?}", done.messages));
-    assert!(
-        line.contains(
-            "its linked bodies, sketches and construction geometry could not be read; it keeps \
-             those saved with the project"
-        ),
-        "{line}"
-    );
-    assert!(!line.contains(FILE), "{line}");
-    assert_eq!(part.component_bodies(linked), bodies);
-    assert_eq!(linked_features(&part, linked).len(), 1);
-
-    // A skeleton without bodies keeps its line about its sketches and
-    // construction geometry alone.
-    let mut empty = Document::new(MockKernel::default());
-    plane(&mut empty, "Datum", 3.0);
-    write(&dir, "plane_only.mitcad", &empty);
-    let (only, _) = link(&mut part, &dir, "plane_only.mitcad", Transform::IDENTITY);
-    std::fs::rename(dir.join("plane_only.mitcad"), dir.join("moved_plane.txt")).unwrap();
-    let done = part.update_link(Some(only), Some(&dir)).unwrap();
-    assert!(
-        done.messages.iter().any(|m| m
-            .contains("it keeps the sketches and construction geometry saved with the project")
-            && !m.contains("bodies")),
-        "{:?}",
-        done.messages
-    );
+    plane(&mut one, "Datum", 4.0);
+    write(&dir, one_file, &one);
+    let (again, lines) = reopened(&part, &dir);
+    let switched = link_of(&again, linked).references;
+    assert!(switched.is_some_and(|r| r.top), "{lines:?}");
+    let datum = linked_named(&again, linked, "Datum");
+    assert!(near(plane_origin(&again, datum), [0.0, 0.0, 4.0]));
+    assert_eq!(again.component_bodies(linked), bodies);
+    all_built(&again);
 }

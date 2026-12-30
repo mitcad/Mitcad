@@ -98,6 +98,7 @@ pub mod ffi {
         /// Writes the tree to a STEP file (AP242 instead of AP214 with
         /// `ap242`), the bodies' shapes from the list. Returns the
         /// annotations that did not become data.
+        #[allow(clippy::too_many_arguments)]
         fn write_step_tree(
             path: &str,
             shapes: &ShapeList,

@@ -51,8 +51,10 @@ NoteTable peakTable(const QJsonArray& peaks, const Units& units);
 NoteChart responseChart(const QJsonObject& curve, const QString& quantity, const QJsonArray& peaks,
                         const Units& units);
 
-// What damping is usual for what kind of part.
-NoteTable usualDamping();
+// What damping is usual for what kind of part, then what the study's own
+// materials damp by themselves (mitcad#7998): half the loss factor of each of
+// `materials` (the study's `body_materials`) that has one, each material once.
+NoteTable usualDamping(const QJsonArray& materials = {});
 
 // Whether a study shakes at random, from its `vibration`.
 bool shakesAtRandom(const QJsonObject& vibration);

@@ -11,8 +11,7 @@
 #      browser-reorder-check.json).
 # The order is read from the Browser's colors line, which lists the
 # component rows in the tree's order.
-# Run by tools/ui-browser-reorder-test.sh (Linux),
-# tools/ui-windows-browser-reorder-test.ps1 (Windows) and
+# Run by tools/ui-windows-browser-reorder-test.ps1 (Windows) and
 # tools/ui-macos-browser-reorder-test.sh (macOS).
 wait-idle
 command view.fit

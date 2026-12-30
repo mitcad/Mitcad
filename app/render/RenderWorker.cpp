@@ -436,6 +436,11 @@ render::ViewData viewOf(const QJsonObject& command) {
   const QJsonArray size = command.value(QStringLiteral("size")).toArray();
   view.width = size.at(0).toInt();
   view.height = size.at(1).toInt();
+  // The bodies the picture frames, without others far away (mitcad#7847).
+  if (const QJsonObject bounds = command.value(QStringLiteral("bounds")).toObject(); !bounds.isEmpty()) {
+    view.bounds = render::ViewBounds{vectorOf(bounds.value(QStringLiteral("min"))),
+                                     vectorOf(bounds.value(QStringLiteral("max")))};
+  }
   return view;
 }
 
@@ -1248,8 +1253,8 @@ std::function<QRgb(int, int)> testChecker(QRgb a, QRgb b) {
   return [a, b](int x, int y) { return ((x / 16 + y / 16) % 2 == 0) ? a : b; };
 }
 
-// --write-test-images <folder> (mitcad#538): the texture set of
-// tools/ui-render-materials-test.sh, so that the UI test needs no other
+// --write-test-images <folder> (mitcad#538): a texture set for
+// the UI tests of the render materials, so that they need no other
 // tool to make it: ply.png (an orange checker, the base colour),
 // ply_nor_gl.png (a flat normal map), ply_rough.png (mid grey) and
 // ply_ao.png (light grey occlusion), 64 x 64 PNGs. Prints their paths; 0

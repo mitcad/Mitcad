@@ -13,7 +13,11 @@
 //!   two flanges it is a whole number of bolt holes;
 //! - its depth is the joint's Z Offset, a thread's its Gap;
 //! - a pipe that runs to another end or a face has its length from a bound
-//!   length, so that it follows them.
+//!   length, so that it follows them;
+//! - to an end a little aside a pipe is laid straight, and the angle stays in
+//!   its two joints, up to the Allowed Angle ([`allowed_angle`]): its joint
+//!   is aimed at the far end ([`JointAim`]) and its length is the way between
+//!   the two ends.
 //!
 //! A flange set and a weld seam are made in the same undo step
 //! (`piping_set.rs`). The seams of an edited component follow it there.
@@ -25,7 +29,7 @@ use serde::Deserialize;
 use crate::geometry::{dot, sub, unit};
 use crate::parts::as_input;
 use crate::piping_choice::{
-    Chosen, Picked, PipingChoice, Target, choose, choose_for_edit, size_name_of,
+    Chosen, Picked, PipingChoice, Target, choose, choose_for_edit, side_meant, size_name_of,
 };
 use crate::place::{add_feature, move_before, refuse};
 use crate::prelude::*;
@@ -33,8 +37,9 @@ use mitcad_model::expr::Unit;
 use mitcad_model::features::bound_length::{
     BoundFrom, BoundLengthDef, BoundMode, BoundTo, RayDirection, ShiftAxis,
 };
+use mitcad_model::features::joint::straight_way;
 use mitcad_model::features::{
-    FeatureDef, GeomRef, JointDef, JointOrigin, OccurrencePath, PortJoint, ValueInput,
+    FeatureDef, GeomRef, JointAim, JointDef, JointOrigin, OccurrencePath, PortJoint, ValueInput,
 };
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::build::value_in;
@@ -50,8 +55,9 @@ use mitcad_model::piping_parts::{PipeShape, PipingPart};
 use mitcad_model::thread_seat::{ThreadedEnd, seat};
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    Document, EndPick, InsertOptions, LibraryPart, ModelError, MountAt, MountInput, MountOptions,
-    MountSource, MountSpec, OptionsChange, PlacedEnd, PlacedPiping, ReplaceOptions, ReplaceWith,
+    Document, EndPick, InsertOptions, LibraryPart, ModelError, MountAim, MountAt, MountInput,
+    MountOptions, MountSource, MountSpec, MountThreadSide, OptionsChange, PlacedEnd, PlacedPiping,
+    ReplaceOptions, ReplaceWith,
 };
 
 /// How far the far end of a pipe may lie off its axis, mm.
@@ -60,6 +66,27 @@ const ON_AXIS: f64 = 0.01;
 /// How squarely two ends face each other: the sine of the angle between
 /// them, 0.01 mm on a pipe of ten metres.
 const IN_LINE: f64 = 1e-6;
+
+/// How much a pipe between two ends may stand aslant in each of its joints
+/// unless it is said, radians: joints that are pushed, screwed or glued
+/// together give that much. A weld and a flange stand square.
+const GIVES: f64 = std::f64::consts::PI / 180.0;
+
+/// The Allowed Angle of a pipe whose ends and the ends it is between are
+/// joined by `joints`, unless it is said, radians.
+pub fn allowed_angle(joints: impl IntoIterator<Item = PortJoint>) -> f64 {
+    let square = |joint| {
+        matches!(
+            joint,
+            PortJoint::ButtWeld | PortJoint::SocketWeld | PortJoint::Flange
+        )
+    };
+    if joints.into_iter().any(square) {
+        0.0
+    } else {
+        GIVES
+    }
+}
 
 /// `build_piping`'s and the panel's fields.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -78,10 +105,15 @@ pub struct PipingInput {
     pub length: Option<ValueInput>,
     /// Where a pipe ends instead: another end or a flat face.
     pub to: Option<MountAt>,
+    /// How much a pipe that runs to an end may stand aslant in its joints;
+    /// left out: [`allowed_angle`].
+    pub allowed_angle: Option<ValueInput>,
     /// Matching Flange, Gasket and Bolts.
     pub flange_set: bool,
     /// Weld Seam.
     pub weld_seam: bool,
+    /// Modeled Threads, of a component that offers it (`Picked::threads`).
+    pub modeled_threads: bool,
 }
 
 /// `build_piping_edit`'s fields: a placed component as it is to be. (What it is
@@ -101,6 +133,12 @@ pub struct PipingEdit {
     pub length: Option<ValueInput>,
     #[serde(default)]
     pub to: Option<MountAt>,
+    /// Left out: as the pipe has it.
+    #[serde(default)]
+    pub allowed_angle: Option<ValueInput>,
+    /// Modeled Threads; left out: as the component has it.
+    #[serde(default)]
+    pub modeled_threads: Option<bool>,
 }
 
 /// Where a pipe that runs to an end or a face ends: what it runs to, how
@@ -113,6 +151,19 @@ pub struct Run {
     pub length: f64,
     /// The end it runs to; None for a face.
     pub end: Option<Box<PlacedEnd>>,
+    /// Laid straight to an end that may be aside; None: along the axis of
+    /// the end it starts on.
+    pub aslant: Option<Aslant>,
+}
+
+/// A pipe laid straight between two ends: how far the far one is off the
+/// axis of the one it starts on, mm, the angles in its two joints and the one
+/// allowed in each, radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Aslant {
+    pub aside: f64,
+    pub angles: [f64; 2],
+    pub limit: f64,
 }
 
 /// A chosen component as an insert takes it ([`PipingPlan::insert`]).
@@ -146,6 +197,12 @@ pub struct PipingPlan {
     pub off: f64,
     /// A pipe's length, mm, when it is given.
     pub length: Option<f64>,
+    /// The Allowed Angle of a pipe on a target and what it is unless it is
+    /// said, radians.
+    pub allowed: Option<(f64, f64)>,
+    /// Whether its threads are modeled; None for a component without
+    /// threads to model.
+    pub modeled_threads: Option<bool>,
     /// Why it cannot be placed, in words.
     pub problem: Option<String>,
     /// The pick as an insert's mount takes it: an end by its own frame.
@@ -178,7 +235,18 @@ impl PipingPlan {
                 size: None,
                 frame_choice: None,
                 size_kept: Vec::new(),
+                aim: self.aim(),
             }),
+        })
+    }
+
+    /// What the pipe's joint is aimed at: the end it is laid to.
+    fn aim(&self) -> Option<MountAim> {
+        let run = self.run.as_ref()?;
+        Some(MountAim {
+            occurrence: path_text(&run.to.occurrence.0),
+            geometry: run.to.geometry.clone(),
+            limit: run.aslant?.limit,
         })
     }
 
@@ -238,6 +306,9 @@ pub struct PipingPlaced {
     pub welds: Vec<FeatureUid>,
     /// What of a flange set no library has, each in words.
     pub left_out: Vec<String>,
+    /// That another component was placed than the one asked for
+    /// ([`Chosen::replaced`]).
+    pub instead: Option<String>,
     pub notes: Vec<FitNote>,
     pub next: Option<NextEnd>,
 }
@@ -272,6 +343,10 @@ pub struct PipingNow {
     pub length: Option<f64>,
     /// What a pipe runs to.
     pub to: Option<BoundTo>,
+    /// The Allowed Angle of one that runs to an end, radians.
+    pub allowed_angle: Option<f64>,
+    /// Its threads are modeled.
+    pub modeled_threads: bool,
 }
 
 /// The joint a placed component was placed by, and what it is on.
@@ -394,7 +469,11 @@ fn joint_depth(
 
 /// The planning's own methods of the document.
 trait PipingCrateOps<K: Kernel> {
-    fn choice_target(&self, pick: &EndPick) -> Target;
+    fn choice_target(&self, pick: &EndPick, parts: &[&PipingPart]) -> Target;
+    /// What a click is for a component to place, and the pick as its mount
+    /// takes it: an end's own frame, and at a round end of an ordinary body
+    /// the side that is meant ([`side_meant`]).
+    fn piping_pick(&self, at: &MountAt) -> Result<(EndPick, MountAt), ModelError>;
     fn plan_on(&self, on: PlanOn<'_>) -> Result<PipingPlan, ModelError>;
     fn run_from(
         &self,
@@ -402,6 +481,7 @@ trait PipingCrateOps<K: Kernel> {
         picked: &Picked,
         to: &MountAt,
         now: Option<&BoundTo>,
+        allowed: f64,
     ) -> Result<Run, ModelError>;
     fn run_def(
         &self,
@@ -417,6 +497,7 @@ trait PipingCrateOps<K: Kernel> {
         picked: &Picked,
         choice: &PipingChoice,
         length: Option<ValueInput>,
+        modeled_threads: bool,
     ) -> Result<ComponentUid, ModelError>;
     fn rejoin(
         &mut self,
@@ -454,6 +535,8 @@ struct PlanOn<'a> {
     depth: Option<&'a ValueInput>,
     length: Option<&'a ValueInput>,
     to: Option<&'a MountAt>,
+    allowed_angle: Option<&'a ValueInput>,
+    modeled_threads: bool,
     pick: Option<EndPick>,
     /// The pick as an insert's mount takes it (placing).
     at: Option<&'a MountAt>,
@@ -465,12 +548,21 @@ struct PlanOn<'a> {
 }
 
 impl<K: Kernel> PipingCrateOps<K> for Document<K> {
-    fn choice_target(&self, pick: &EndPick) -> Target {
+    fn choice_target(&self, pick: &EndPick, parts: &[&PipingPart]) -> Target {
         match pick {
             EndPick::End(placed) => match placed.end() {
                 Some(end) => Target::End {
                     end: Box::new(end),
-                    material: self.end_piping(placed).map(|p| p.material),
+                    material: self.end_piping(placed).map(|p| p.material).or_else(|| {
+                        // Placed as it is, without options: what its library
+                        // says of the row it was placed in.
+                        let of = self.end_library(placed)?;
+                        let part = parts
+                            .iter()
+                            .find(|p| p.library == of.library && p.component == of.component)?;
+                        let size = part.sizes.iter().find(|s| s.config == of.config)?;
+                        Some(size.material.clone())
+                    }),
                 },
                 None => Target::Flat,
             },
@@ -487,13 +579,58 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
         }
     }
 
+    fn piping_pick(&self, at: &MountAt) -> Result<(EndPick, MountAt), ModelError> {
+        let pick = self.picked_end(at)?;
+        // (The outside clicked is the outside meant.)
+        let asks = match &pick {
+            EndPick::End(end) => return Ok((pick.clone(), at_end(&end.path, end.feature))),
+            EndPick::Round { side, .. } => *side == MountThreadSide::Inside,
+            EndPick::Flat => true,
+        };
+        let as_picked = (pick, at.clone());
+        let Some(sides) = asks.then(|| self.end_sides(at)).flatten() else {
+            return Ok(as_picked);
+        };
+        let read = |at: &MountAt, wanted: MountThreadSide| {
+            self.picked_end(at)
+                .ok()
+                .filter(|pick| matches!(pick, EndPick::Round { side, .. } if *side == wanted))
+        };
+        let (Some(hole), Some(outside)) = (
+            read(&sides.hole, MountThreadSide::Inside),
+            read(&sides.outside, MountThreadSide::Outside),
+        ) else {
+            return Ok(as_picked);
+        };
+        let lists = match self.link_resolver() {
+            Some(resolver) => resolver.piping_parts().map_err(refuse)?,
+            None => Vec::new(),
+        };
+        let parts: Vec<&PipingPart> = lists.iter().flat_map(|list| list.iter()).collect();
+        let meant = side_meant(
+            &parts,
+            &self.choice_target(&hole, &parts),
+            &self.choice_target(&outside, &parts),
+            sides.hole_first,
+        );
+        Ok(match meant {
+            // (A click on the hole itself stays as it is.)
+            Some(true) if matches!(as_picked.0, EndPick::Flat) => (hole, sides.hole),
+            Some(false) => (outside, sides.outside),
+            _ => as_picked,
+        })
+    }
+
     fn plan_on(&self, on: PlanOn<'_>) -> Result<PipingPlan, ModelError> {
         let lists = match self.link_resolver() {
             Some(resolver) => resolver.piping_parts().map_err(refuse)?,
             None => Vec::new(),
         };
         let parts: Vec<&PipingPart> = lists.iter().flat_map(|list| list.iter()).collect();
-        let target = on.pick.as_ref().map(|pick| self.choice_target(pick));
+        let target = on
+            .pick
+            .as_ref()
+            .map(|pick| self.choice_target(pick, &parts));
         let chosen = if on.edit {
             choose_for_edit(&parts, on.choice, target.as_ref())
         } else {
@@ -516,6 +653,10 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                 Some(value) => Some(value_in(self, value, Unit::MM)?),
                 None => None,
             },
+            allowed: None,
+            modeled_threads: (chosen.picked.as_ref())
+                .filter(|picked| picked.threads)
+                .map(|_| on.modeled_threads),
             problem: chosen.problem.map(|why| why.text().to_owned()),
             place: on.at.cloned(),
             angle: None,
@@ -592,6 +733,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
             size: None,
             frame_choice: None,
             size_kept: Vec::new(),
+            aim: None,
         };
         let seated = match (on.at, at) {
             // (A library that is not on this computer has no design to ask.)
@@ -606,6 +748,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                     MountSource::Library(&part),
                     Some(options),
                     Some(&mount(&plan, place)),
+                    false,
                     false,
                 )?;
                 match found.plan {
@@ -666,17 +809,30 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
         if picked.size.shape == PipeShape::Pipe
             && let Some(cut) = &picked.length
         {
+            let ends = picked.size.ends.iter();
+            let ends = ends.filter_map(|end| PipeEnd::of(&end.0).map(|end| end.joint()));
+            let default = allowed_angle(ends.chain(other.map(PipeEnd::joint)));
+            let allowed = match on.allowed_angle {
+                Some(value) => value_in(self, value, Unit::DEG)?,
+                None => default,
+            };
+            if !(0.0..=MOST).contains(&allowed) {
+                problem(&mut plan, "The allowed angle is from 0° to 10°.");
+            }
+            plan.allowed = on.pick.is_some().then_some((allowed, default));
             if let (Some(to), None) = (on.to, &plan.problem) {
                 match at {
                     None => problem(&mut plan, "Select where the pipe starts first."),
-                    Some(at) => match self.run_from((&at, plan.off), &picked, to, on.now) {
-                        Ok(run) => {
-                            plan.length = Some(run.length);
-                            plan.run = Some(run);
+                    Some(at) => {
+                        match self.run_from((&at, plan.off), &picked, to, on.now, allowed) {
+                            Ok(run) => {
+                                plan.length = Some(run.length);
+                                plan.run = Some(run);
+                            }
+                            Err(ModelError::Invalid(why)) => problem(&mut plan, &why),
+                            Err(e) => return Err(e),
                         }
-                        Err(ModelError::Invalid(why)) => problem(&mut plan, &why),
-                        Err(e) => return Err(e),
-                    },
+                    }
                 }
             }
             if let Some(length) = plan.length {
@@ -704,7 +860,8 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
     }
 
     /// Where a pipe from `start` (the frame it is joined to and how far its
-    /// end is off it) runs to: the end picked, on its axis and facing it, or
+    /// end is off it) runs to: the end picked, facing it, on its axis or as
+    /// far aside as `allowed` lets the pipe stand aslant in its joints, or
     /// where its axis meets the face picked. `now` is what an edited pipe
     /// runs to already, whose end is taken by the pipe itself.
     fn run_from(
@@ -713,6 +870,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
         picked: &Picked,
         to: &MountAt,
         now: Option<&BoundTo>,
+        allowed: f64,
     ) -> Result<Run, ModelError> {
         let [from, _, _, along] = frame_parts(at);
         let along = unit(along).ok_or_else(|| refuse("the pipe has no direction"))?;
@@ -728,14 +886,40 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                 let way = sub(place, from);
                 let length = dot(way, along);
                 let aside = sub(way, along.map(|v| v * length));
-                let level = dot(aside, aside).sqrt() <= ON_AXIS;
+                let off_axis = dot(aside, aside).sqrt();
                 let turn = [out[0] + along[0], out[1] + along[1], out[2] + along[2]];
-                if !level || dot(turn, turn).sqrt() > IN_LINE {
-                    return Err(refuse(
+                let turn = dot(turn, turn).sqrt();
+                let apart = || {
+                    refuse(
                         "The two ends are not on one axis facing each other, so a straight pipe \
                          does not run from one to the other.",
-                    ));
-                }
+                    )
+                };
+                let (length, aslant) = if allowed <= 0.0 {
+                    if off_axis > ON_AXIS || turn > IN_LINE {
+                        return Err(apart());
+                    }
+                    (length, None)
+                } else {
+                    // Straight from one end to the other, each joint taking
+                    // its angle.
+                    let (whole, _, angles) = straight_way(at, &end.at).ok_or_else(apart)?;
+                    let widest = angles[0].max(angles[1]);
+                    // (Ends that do not face each other are not brought
+                    // together by moving one aside.)
+                    if length <= 0.0 || turn > 2.0 * allowed + IN_LINE {
+                        return Err(apart());
+                    }
+                    if widest > allowed + IN_LINE {
+                        return Err(refuse(too_far_aside(off_axis, aside, widest, allowed)));
+                    }
+                    let aslant = Aslant {
+                        aside: off_axis,
+                        angles,
+                        limit: allowed,
+                    };
+                    (whole, Some(aslant))
+                };
                 let far = picked
                     .size
                     .ends
@@ -760,6 +944,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                     add,
                     length,
                     end: Some(end),
+                    aslant,
                 })
             }
             EndPick::Flat => {
@@ -793,6 +978,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                     add,
                     length,
                     end: None,
+                    aslant: None,
                 })
             }
             EndPick::Round { .. } => Err(refuse(
@@ -826,13 +1012,16 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                 geometry: start.geometry.clone(),
                 shift,
             },
-            direction: if straight {
+            direction: if straight || run.aslant.is_some() {
                 RayDirection::default()
             } else {
                 RayDirection::Vector(along)
             },
             to: run.to.clone(),
-            mode: BoundMode::ToFace,
+            mode: match run.aslant {
+                Some(_) => BoundMode::ToOrigin,
+                None => BoundMode::ToFace,
+            },
             add: (run.add.abs() > 1e-12).then_some(ValueInput::Number(run.add)),
         })
     }
@@ -888,6 +1077,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
         picked: &Picked,
         choice: &PipingChoice,
         length: Option<ValueInput>,
+        modeled_threads: bool,
     ) -> Result<ComponentUid, ModelError> {
         let same = placed.library.library == picked.library
             && placed.library.component == picked.component;
@@ -904,7 +1094,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
                 parameters: Some(PipingPlan::parameters(picked, length)),
                 config: None,
                 own_values: false,
-                modeled_threads: false,
+                modeled_threads,
             })?;
             return Ok(replaced.component);
         }
@@ -915,7 +1105,8 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
             (None, ..) => true,
             _ => false,
         };
-        if size_same && length_same {
+        let threads = (modeled_threads != now.modeled_threads).then_some(modeled_threads);
+        if size_same && length_same && threads.is_none() {
             return Ok(now.component);
         }
         let mut parameters: BTreeMap<String, Option<ValueInput>> = BTreeMap::new();
@@ -927,7 +1118,7 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
             parameters,
             config: picked.size.config.clone(),
             occurrence: Some(now.occurrence),
-            modeled_threads: None,
+            modeled_threads: threads,
         })?;
         Ok(changed.component)
     }
@@ -1028,6 +1219,17 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
             joint.angle = plan.angle.clone();
             joint.offset = plan.offset.clone();
             joint.gap = plan.gap.clone();
+            joint.aim = plan.run.as_ref().and_then(|run| {
+                Some(JointAim {
+                    to: JointOrigin {
+                        occurrence: run.to.occurrence.clone(),
+                        geometry: run.to.geometry.clone(),
+                        direction: None,
+                        frame_override: None,
+                    },
+                    limit: run.aslant?.limit,
+                })
+            });
             edits.push((uid, FeatureDef::Joint(joint)));
         }
         for (other, own) in others.iter().zip(&of) {
@@ -1074,23 +1276,54 @@ impl<K: Kernel> PipingCrateOps<K> for Document<K> {
     }
 }
 
+/// The largest Allowed Angle, radians: past it a pipe asks for an elbow.
+const MOST: f64 = std::f64::consts::PI / 18.0 + 1e-9;
+
+/// Why a pipe is not laid to an end `off` mm off its axis, `aside` in the
+/// active component: how far it is and which way, and the angle its joints
+/// would take, radians.
+fn too_far_aside(off: f64, aside: [f64; 3], angle: f64, allowed: f64) -> String {
+    let near = |value: f64| (value * 100.0).round() / 100.0;
+    let ways = ["X", "Y", "Z"].iter().zip(aside);
+    let ways: Vec<String> = ways
+        .filter(|(_, by)| near(*by) != 0.0)
+        .map(|(axis, by)| format!("{axis} {} mm", near(by)))
+        .collect();
+    format!(
+        "The end is {} mm off the pipe's axis ({}). A straight pipe would stand at {}° in its \
+         joints, and {}° is allowed.",
+        near(off),
+        ways.join(", "),
+        near(angle.to_degrees()),
+        near(allowed.to_degrees())
+    )
+}
+
 /// Why an end that has something joined to it takes nothing more.
 pub(crate) const JOINED: &str = "Something is joined to this end already. Select a free end.";
 
 /// Why a component that MitCad Cloud only offers is not placed.
 const NOT_HERE: &str = "The library of this component is not on this computer. Get it first.";
 
+/// Refuses, in words, what a plan cannot place, and a component asked for
+/// that does not fit: the panel goes on with another one unless it was
+/// chosen by hand, but nobody asked for that one to be placed (mitcad#7645).
+fn possible(plan: &PipingPlan) -> Result<(), ModelError> {
+    let asked = plan.chosen.refused.map(|why| why.text().to_owned());
+    match plan.problem.clone().or(asked) {
+        Some(why) => Err(refuse(why)),
+        None => Ok(()),
+    }
+}
+
 impl<K: Kernel> PipingBuild<K> for Document<K> {
     fn plan_piping(&self, input: &PipingInput) -> Result<PipingPlan, ModelError> {
-        let pick = input
-            .at
-            .as_ref()
-            .map(|at| self.picked_end(at))
-            .transpose()?;
-        // The pick as the mount takes it: the end's own frame.
-        let at = match (&pick, &input.at) {
-            (Some(EndPick::End(end)), Some(_)) => Some(at_end(&end.path, end.feature)),
-            (_, at) => at.clone(),
+        let (pick, at) = match &input.at {
+            Some(at) => {
+                let (pick, at) = self.piping_pick(at)?;
+                (Some(pick), Some(at))
+            }
+            None => (None, None),
         };
         let taken = matches!(&pick, Some(EndPick::End(end)) if !end.free);
         let mut plan = self.plan_on(PlanOn {
@@ -1100,6 +1333,8 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
             depth: input.depth.as_ref(),
             length: input.length.as_ref(),
             to: input.to.as_ref(),
+            allowed_angle: input.allowed_angle.as_ref(),
+            modeled_threads: input.modeled_threads,
             pick,
             at: at.as_ref(),
             joined: None,
@@ -1113,8 +1348,10 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
 
     fn piping_place(&mut self, input: &PipingInput) -> Result<PipingPlaced, ModelError> {
         let plan = self.plan_piping(input)?;
-        if let Some(problem) = &plan.problem {
-            return Err(refuse(problem.clone()));
+        possible(&plan)?;
+        // (Another shape than the one asked for is not placed unasked.)
+        if let Some(why) = plan.chosen.unfit {
+            return Err(refuse(why.text()));
         }
         let picked = plan
             .chosen
@@ -1124,10 +1361,7 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
         if picked.offered.is_some() {
             return Err(refuse(NOT_HERE));
         }
-        let at = match (&plan.target, &input.at) {
-            (Some(EndPick::End(end)), _) => Some(at_end(&end.path, end.feature)),
-            (_, at) => at.clone(),
-        };
+        let at = plan.place.clone();
         let steps = self.undo_depth();
         self.taken_back_if_failed(|doc| {
             let placed = doc.place_piping(&plan, &picked, at, input)?;
@@ -1191,9 +1425,18 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
             depth: None,
             length: placed.length.as_ref().map(|(_, value)| *value),
             to: self.run_of(component).map(|(_, to)| to),
+            allowed_angle: None,
+            modeled_threads: self.state().has_modeled_threads(component),
         };
         if let Some(connection) = &connection {
             let def = &connection.def;
+            // (One laid along the axis allows none.)
+            let to_end = matches!(&now.to, Some(to) if matches!(to.geometry, GeomRef::Datum(uid)
+                if self.placed_ends().iter().any(|end| end.feature == uid)));
+            now.allowed_angle = match &def.aim {
+                Some(aim) => Some(aim.limit),
+                None => to_end.then_some(0.0),
+            };
             let target = self.joint_target(def)?;
             let other = match &target.0 {
                 EndPick::End(end) => end.end(),
@@ -1232,9 +1475,7 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
             .placed_piping(now.component)
             .ok_or_else(|| refuse("This component comes from no piping library."))?;
         let plan = self.plan_edit(&now, input)?;
-        if let Some(problem) = &plan.problem {
-            return Err(refuse(problem.clone()));
-        }
+        possible(&plan)?;
         let picked = plan
             .chosen
             .picked
@@ -1299,8 +1540,9 @@ impl<K: Kernel> PipingBuild<K> for Document<K> {
                     .or_else(|| now.length.map(ValueInput::Number)),
             };
             let runs = plan.run.is_some();
+            let threads = plan.modeled_threads.unwrap_or(false);
             let component =
-                doc.change_component(&now, &placed, &picked, &plan.chosen.choice, length)?;
+                doc.change_component(&now, &placed, &picked, &plan.chosen.choice, length, threads)?;
             if let Some(old) = old_run
                 && !runs
             {
@@ -1373,6 +1615,10 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
                 toward: None,
             })
         });
+        let allowed = input
+            .allowed_angle
+            .clone()
+            .or_else(|| now.allowed_angle.map(ValueInput::Number));
         // Where the panel's preview draws it: on what it is joined to.
         let place = joined.as_ref().map(|(b, _)| MountAt {
             occurrence: path_text(&b.occurrence.0),
@@ -1388,6 +1634,8 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
             depth: input.depth.as_ref(),
             length: input.length.as_ref(),
             to: to.as_ref(),
+            allowed_angle: allowed.as_ref(),
+            modeled_threads: input.modeled_threads.unwrap_or(now.modeled_threads),
             pick,
             at: None,
             joined,
@@ -1448,6 +1696,7 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
             size: None,
             frame_choice: None,
             size_kept: Vec::new(),
+            aim: plan.aim(),
         });
         // The bound length before the pipe, whose length it is.
         let mut run = None;
@@ -1463,6 +1712,7 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
                     MountSource::Library(&part),
                     Some(options),
                     Some(mount),
+                    false,
                     false,
                 )?
                 .plan
@@ -1482,6 +1732,7 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
                 link: true,
                 mount,
                 parameters: Some(PipingPlan::parameters(picked, length)),
+                modeled_threads: plan.modeled_threads == Some(true),
                 ..InsertOptions::default()
             },
         )?;
@@ -1531,6 +1782,7 @@ impl<K: Kernel> PipingMakeOps<K> for Document<K> {
             set: set.items,
             welds,
             left_out: set.left_out,
+            instead: plan.chosen.replaced.clone(),
             notes: plan.chosen.notes.clone(),
             next,
         })

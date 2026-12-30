@@ -15,6 +15,8 @@ cmake_minimum_required(VERSION 3.24)
 #   tolerated-<worker>.txt    the same of the bodies KNOWN lists
 #   improved-<worker>.txt     listed bodies that are no worse now
 #   no-results-<worker>.txt   bodies without stored finite element results
+#   old-results-<worker>.txt  bodies whose stored results are of the study
+#                             before mitcad#7358 (no elastic bed)
 #   no-points-<worker>.txt    bodies whose stored results have no agreed points
 #   estimates-<worker>.txt    each meshed body's estimate beside its elements
 #   done-<worker>.txt         each body's name once it has been dealt with
@@ -32,16 +34,21 @@ file(READ "${reference}/index.json" index)
 
 # The bodies known to be worse, each with the ticket that follows it up:
 # their failures are printed and listed but do not fail the test, and one
-# that has become no worse is named so that it can be taken off the list.
+# that has become no worse is named so that it can be taken off the list. A
+# line that ends in 'results' knows of the finite element results alone: a
+# failure of the mesh itself fails the test (mitcad#7358).
 if(DEFINED KNOWN AND NOT KNOWN STREQUAL "")
   file(STRINGS "${KNOWN}" lines)
   foreach(line IN LISTS lines)
     string(REGEX REPLACE "(^|[ \t])#.*$" "" line "${line}")
     string(STRIP "${line}" line)
-    if(line MATCHES "^([^ \t]+)[ \t]+([^ \t]+)$")
+    if(line MATCHES "^([^ \t]+)[ \t]+([^ \t]+)([ \t]+results)?$")
       set("known_${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+      if("${CMAKE_MATCH_3}" MATCHES "results")
+        set("known_results_${CMAKE_MATCH_1}" TRUE)
+      endif()
     elseif(NOT line STREQUAL "")
-      message(FATAL_ERROR "${KNOWN}: a line is not '<body> <ticket>': ${line}")
+      message(FATAL_ERROR "${KNOWN}: a line is not '<body> <ticket> [results]': ${line}")
     endif()
   endforeach()
 endif()
@@ -79,7 +86,7 @@ endfunction()
 function(fail_body body text)
   string(REPLACE ";" "," text "${text}")
   string(REPLACE "\n" " " text "${text}")
-  if(DEFINED "known_${body}")
+  if(DEFINED "known_${body}" AND (NOT DEFINED "known_results_${body}" OR text MATCHES "^results: "))
     record(tolerated "${body}: ${text} (known, ${known_${body}})")
   else()
     record(failed "${body}: ${text}")
@@ -124,10 +131,18 @@ function(compare_body i name)
       return()
     endif()
     file(READ "${reference}/${results}" stored_results)
-    set(solved ", \"reference_results\": ${stored_results}")
-    string(JSON points ERROR_VARIABLE problem LENGTH "${stored_results}" points)
-    if(problem OR points EQUAL 0)
-      record(no-points "${name}")
+    # Results of the study before its elastic bed (mitcad#7358) are of
+    # another study: not compared, and named until they are written again.
+    string(JSON bed ERROR_VARIABLE no_bed GET "${stored_results}" study bed)
+    if(no_bed STREQUAL "NOTFOUND")
+      set(solved ", \"reference_results\": ${stored_results}")
+      string(JSON points ERROR_VARIABLE problem LENGTH "${stored_results}" points)
+      if(problem OR points EQUAL 0)
+        record(no-points "${name}")
+      endif()
+    else()
+      record(no-results "${name}")
+      record(old-results "${name}")
     endif()
   else()
     record(no-results "${name}")
@@ -299,6 +314,8 @@ function(compare_body i name)
     if(DEFINED "known_${name}")
       set(outcome "worse (known, ${known_${name}})")
     endif()
+  elseif(DEFINED "known_results_${name}" AND solved STREQUAL "")
+    set(outcome "no worse, its results not compared")
   elseif(DEFINED "known_${name}")
     set(outcome "no worse: take it off the known list")
     record(improved "${name}")

@@ -128,6 +128,13 @@ struct Options {
     /// file's bodies.
     #[serde(default)]
     no_fallback: bool,
+    /// Preserve parametric history (as the `.f3d` import's
+    /// `preserve_history`, mitcad#7372): a feature that does not build
+    /// stays with its definition and no stored body takes its place. Not
+    /// with `no_fallback`; without effect with `bodies_only` and on a part
+    /// without a history.
+    #[serde(default)]
+    preserve_history: bool,
     /// Compare the final bodies by volume only.
     #[serde(default)]
     no_compare: bool,
@@ -223,6 +230,7 @@ impl Document {
     fn import_ipt_report(&mut self, path: &str, options: &Options) -> Result<Value, ApiError> {
         let file = file_name(path);
         let fail = |e: &dyn std::fmt::Display| ApiError(format!("{file}: {e}"));
+        crate::f3d_import::one_answer_to_failures(options.preserve_history, options.no_fallback)?;
         // OCCT crashes in building a body are errors of that body.
         catch_occt_crashes();
         let started = std::time::Instant::now();
@@ -613,6 +621,7 @@ impl Document {
         limit: f64,
     ) -> Result<Value, ApiError> {
         use std::sync::atomic::Ordering;
+        let preserve = prepared.options.preserve_history;
         let mut attempt = Try::default();
         let mut notes: Vec<String> = Vec::new();
         for _ in 0..=HANG_RETRIES {
@@ -700,14 +709,26 @@ impl Document {
                 ));
             }
             let what = match hung {
-                mitcad_import::Progress::FINISHING if !attempt.no_compare => {
+                // (And the steps after it, mitcad#6827.)
+                mitcad_import::Progress::FINISHING
+                | mitcad_import::Progress::DRESSING
+                | mitcad_import::Progress::TURNING
+                    if !attempt.no_compare =>
+                {
                     attempt.no_compare = true;
                     "comparing the final bodies; they are compared by volume only".to_owned()
                 }
                 i if i >= 0 && !attempt.hung.contains(&i) && !attempt.bodies_only => {
                     attempt.hung.push(i);
-                    format!("timeline item {i}; it takes the file's bodies")
+                    if preserve {
+                        format!("timeline item {i}; it keeps its place without a result")
+                    } else {
+                        format!("timeline item {i}; it takes the file's bodies")
+                    }
                 }
+                // Never the stored bodies in place of the history
+                // (mitcad#7372).
+                _ if preserve => return Err(crate::f3d_import::history_not_preserved(limit)),
                 _ if !attempt.bodies_only => {
                     attempt.bodies_only = true;
                     "the import; the stored bodies come in without the timeline".to_owned()
@@ -737,6 +758,14 @@ impl Document {
         mut notes: Vec<String>,
         error: &std::io::Error,
     ) -> Result<Value, ApiError> {
+        // Never the stored bodies in place of the history (mitcad#7372).
+        if !notes.is_empty() && prepared.options.preserve_history {
+            return Err(ApiError(format!(
+                "the parametric history could not be preserved: no thread could be started for \
+                 another try of the import ({error}). Preserve geometry brings the part's stored \
+                 bodies"
+            )));
+        }
         notes.push(if notes.is_empty() {
             format!(
                 "no thread could be started for the import ({error}): it ran without its watchdog"
@@ -795,6 +824,7 @@ impl Document {
         let import_options = mitcad_import::Options {
             verify: !options.no_verify,
             fallback: !options.no_fallback,
+            preserve_history: options.preserve_history,
             compare: !options.no_compare && !attempt.no_compare,
             undo_label: Some(label.clone()),
             time_limit: options.time_limit.filter(|t| *t > 0.0),

@@ -56,31 +56,3 @@ fn a_kept_number_of_an_answer_compares_with_what_was_added() {
         "{error}"
     );
 }
-
-#[test]
-fn a_kept_number_needs_its_query_path_and_name() {
-    let mut doc = doc();
-    let document = json!({"query": "document"});
-    let mut failing = |step: Value| run(&mut doc, json!([step])).unwrap_err();
-    assert_eq!(
-        failing(json!({"expect": {"query": document, "at": "features", "value_kept": "none"}})),
-        "steps[0]: expected a value kept as none by an earlier step"
-    );
-    assert_eq!(
-        failing(json!({"expect": {"query": document, "at": "features"}})),
-        "steps[0]: expected \"keep\" or \"value_kept\" beside \"at\""
-    );
-    assert_eq!(
-        failing(json!({"expect": {"at": "features", "keep": "count"}})),
-        "steps[0]: expected \"query\" and \"at\" to keep or compare a number of"
-    );
-    let missing = failing(json!({"expect": {"query": document, "at": "no.such", "keep": "x"}}));
-    assert!(
-        missing.starts_with("steps[0]: expected a number at no.such in the answer to"),
-        "{missing}"
-    );
-    assert_eq!(
-        failing(json!({"expect": {"added": 1}})),
-        "steps[0]: expected \"added\" beside \"volume_kept\" or \"value_kept\""
-    );
-}

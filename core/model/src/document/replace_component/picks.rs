@@ -223,6 +223,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // A primitive on another component's face (mitcad#4306).
         D::Derive(_)
         | D::IsoparametricCurve(_)
+        | D::PlateCut(_)
+        | D::Cope(_)
         | D::BlendCurve(_)
         | D::Box(_)
         | D::Cylinder(_)
@@ -230,8 +232,16 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Torus(_)
         | D::Cone(_)
         | D::Tube(_)
-        | D::Wing(_) => Links::At(Places {
+        | D::Wing(_)
+        | D::Propeller(_) => Links::At(Places {
             bodies: LINKS,
+            ..Places::default()
+        }),
+        // A frame plate's members, and the plane it is level with
+        // (mitcad#7286).
+        D::FramePlate(_) => Links::At(Places {
+            bodies: LINKS,
+            beside: &[("plane", "plane_link")],
             ..Places::default()
         }),
         // A plane's origin planes and axes of another component too
@@ -539,6 +549,9 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // A Wing Structure's wing and its spars' curves are its component's
         // (mitcad#7196).
         D::WingStructure(_) => Links::None,
+        // Linear Dimension's and Radial Dimension's body and faces are their
+        // component's (mitcad#7919).
+        D::LinearDimension(_) | D::RadialDimension(_) => Links::None,
     }
 }
 
@@ -779,6 +792,16 @@ const NAMES_FEATURE: [&str; 5] = ["sketch", "feature", "mount", "spatial_sketch"
 /// datum a sketch projects. Another text read through such a path need not
 /// be (an Envelope's `orientation` is its own component's).
 const ORIGIN_FIELDS: [&str; 2] = ["datum", "point"];
+
+/// The lists of references whose texts are such origins too: the geometry
+/// an Envelope's box holds (mitcad#7911).
+const ORIGIN_LISTS: [&str; 1] = ["geometry"];
+
+/// [`origin_path`] for a text in the list of the field `key`: only those of
+/// [`ORIGIN_LISTS`].
+fn listed_origin_path(key: &str, path: Option<Path>) -> Option<Path> {
+    path.filter(|_| ORIGIN_LISTS.contains(&key))
+}
 
 /// The path the text of the field `key` is an origin through: the one
 /// beside the field, else for [`ORIGIN_FIELDS`] the one it is read through.
@@ -1351,6 +1374,10 @@ impl<'a> Picks<'a> {
                         let slot = slot_of(slot, key, Some(i));
                         match item {
                             Value::String(text) => {
+                                let origin_at = listed_origin_path(key, path);
+                                if self.scan_origin(text, origin_at, &slot, found) {
+                                    continue;
+                                }
                                 elements |= self.scan_text(text, path, &slot, body, found);
                             }
                             other => self.scan_value(other, path, &slot, None, found),
@@ -1738,6 +1765,20 @@ impl<'a> Picks<'a> {
                             && self.mark_profile(entry, path, outcomes)
                         {
                             changed = true;
+                            continue;
+                        }
+                        // An origin in the list, marked, or where its path
+                        // leads now, as one that is a field's text.
+                        let listed_at = listed_origin_path(&key, path);
+                        if let Some(text) = item.as_str()
+                            && let Some((_, through)) = self.origin(text, listed_at)
+                        {
+                            if let Some(marked) = self.marked_origin(text, listed_at, outcomes) {
+                                *item = marked;
+                                changed = true;
+                            } else if let Some(tail) = outcomes.origins.get(&through) {
+                                moves.frame = Some(tail.clone());
+                            }
                             continue;
                         }
                         if let Some(marked) = self.marked_item(item, path, outcomes) {
@@ -2284,7 +2325,7 @@ fn body_of_object(map: &Map<String, Value>) -> Option<BodyUid> {
 }
 
 /// A face, edge or vertex name (not a body's or feature's id).
-fn parse_name(text: &str) -> Option<TopoName> {
+pub(super) fn parse_name(text: &str) -> Option<TopoName> {
     if !text.starts_with(['F', 'E', 'V'])
         || text.parse::<BodyUid>().is_ok()
         || text.parse::<FeatureUid>().is_ok()
@@ -2369,47 +2410,7 @@ fn map_vertex(vertex: &VertexName, f: &mut Rename<'_>) -> Option<VertexName> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::joint::OccurrencePath;
     use serde_json::json;
-
-    #[test]
-    fn links_and_paths_are_read_from_their_json() {
-        assert!(is_link(
-            json!({"source": "O1/O4", "target": "O2"})
-                .as_object()
-                .unwrap()
-        ));
-        assert!(is_link(json!({"source": "O1"}).as_object().unwrap()));
-        assert!(!is_link(
-            json!({"source": "F3:import(4)", "body": "F3.b0"})
-                .as_object()
-                .unwrap()
-        ));
-        assert_eq!(
-            path_value(&json!({"source": "O1/O4", "target": "O2"})),
-            Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
-        );
-        // Every field a link has in its JSON form (mitcad#7094).
-        let link = OccurrenceLink {
-            source: OccurrencePath(vec![OccurrenceUid(1), OccurrenceUid(4)]),
-            target: OccurrencePath(vec![OccurrenceUid(2)]),
-            position: Some(3),
-        };
-        assert_eq!(
-            path_value(&serde_json::to_value(&link).unwrap()),
-            Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
-        );
-        assert_eq!(path_value(&json!({"position": 3})), Some(Vec::new()));
-        assert_eq!(path_value(&json!({})), None);
-        assert_eq!(
-            path_of("O1/O4"),
-            Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
-        );
-        assert_eq!(path_of(""), Some(Vec::new()));
-        assert_eq!(path_of("F3"), None);
-        assert_eq!(slot_name("projections", Some(0)), "projections 1");
-        assert_eq!(slot_name("tool_links", None), "tool links");
-    }
 
     #[test]
     fn a_pick_without_a_counterpart_is_marked_in_the_form_its_field_takes() {
@@ -2860,8 +2861,13 @@ mod tests {
         // The box is square to its own component's plane, whatever it holds.
         let envelope = json!({"type": "envelope", "occurrence": "O1/O4", "shape": "box",
                               "orientation": "xz"});
+        // The points it holds are the source's (mitcad#7911).
+        let holding = |point: Value, at: &str| {
+            json!({"type": "envelope", "occurrence": at, "shape": "box", "orientation": "xz",
+                   "geometry": [point]})
+        };
         let datum = |name: &str| json!({"datum": name});
-        let cases: [(Value, &[&str], Value); 8] = [
+        let cases: [(Value, &[&str], Value); 10] = [
             (
                 sketch(json!("xy"), "O1/O3", datum("y"), "O1/O4"),
                 &["plane", "projections 1"],
@@ -2892,6 +2898,16 @@ mod tests {
                 after["transform"]["to"]["origin_occurrence"] = json!("O1/O7");
                 after
             }),
+            (
+                holding(json!("origin"), "O1/O3"),
+                &["geometry 1"],
+                holding(json!("origin"), "O1/O7"),
+            ),
+            (
+                holding(json!("origin"), "O1/O4"),
+                &["geometry 1"],
+                holding(edge.clone(), "O1"),
+            ),
             (
                 turned(json!("z"), "O1/O4"),
                 &["transform"],

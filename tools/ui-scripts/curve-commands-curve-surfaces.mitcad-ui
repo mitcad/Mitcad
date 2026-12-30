@@ -8,14 +8,9 @@
 # covers its whole disc, so the profile has no place to click), Surface
 # Revolve (about Sketch6's line) and Surface Sweep (along Sketch7's line):
 # the surface previews.
-# A part of curve-commands-curve-types.mitcad-ui (Rib, Web and Emboss) until
-# mitcad#5993 split it in three (the second: curve-commands-curve-paths).
 # Each round ends with Escape (nothing is added). Each part starts with a
 # line `# --- <what>`.
-# Run by tools/ui-curve-commands-curve-surfaces-test.sh (Linux), and after
-# curve-commands-curve-paths.mitcad-ui by
-# tools/ui-windows-curve-commands-curve-types-test.ps1 (Windows) and
-# tools/ui-macos-curve-commands-curve-types-test.sh (macOS).
+# Run by tools/ui-curve-commands-curve-surfaces-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

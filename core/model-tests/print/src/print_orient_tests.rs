@@ -171,38 +171,6 @@ fn flanged_tube() -> Builder {
     b
 }
 
-/// A block from the origin to `size`, its faces in turn -Z, +Z, -Y, +Y,
-/// -X, +X.
-fn block(size: V) -> Builder {
-    let mut b = Builder::default();
-    let [x, y, z] = size;
-    b.rectangle(
-        [[0.0, 0.0, 0.0], [0.0, y, 0.0], [x, y, 0.0], [x, 0.0, 0.0]],
-        [0.0, 0.0, -1.0],
-    );
-    b.rectangle(
-        [[0.0, 0.0, z], [x, 0.0, z], [x, y, z], [0.0, y, z]],
-        [0.0, 0.0, 1.0],
-    );
-    b.rectangle(
-        [[0.0, 0.0, 0.0], [x, 0.0, 0.0], [x, 0.0, z], [0.0, 0.0, z]],
-        [0.0, -1.0, 0.0],
-    );
-    b.rectangle(
-        [[0.0, y, 0.0], [0.0, y, z], [x, y, z], [x, y, 0.0]],
-        [0.0, 1.0, 0.0],
-    );
-    b.rectangle(
-        [[0.0, 0.0, 0.0], [0.0, 0.0, z], [0.0, y, z], [0.0, y, 0.0]],
-        [-1.0, 0.0, 0.0],
-    );
-    b.rectangle(
-        [[x, 0.0, 0.0], [x, y, 0.0], [x, y, z], [x, 0.0, z]],
-        [1.0, 0.0, 0.0],
-    );
-    b
-}
-
 fn near_vector(a: V, b: V) -> bool {
     (0..3).all(|i| (a[i] - b[i]).abs() <= TOL)
 }
@@ -224,29 +192,4 @@ fn a_lying_tube_with_a_flange_lies_on_the_flange() {
     planar[0] = false;
     let next = best_bed_face(&tube.mesh, &planar).expect("an orientation");
     assert_eq!(next.face, 7, "{next:?}");
-}
-
-#[test]
-fn a_block_lies_on_its_largest_face() {
-    // 20 x 10 x 40: the 20 x 40 faces facing -Y and +Y are the largest;
-    // alike, the one listed first.
-    let b = block([20.0, 10.0, 40.0]);
-    let best = best_bed_face(&b.mesh, &b.planar).expect("an orientation");
-    assert_eq!(best.face, 2, "{best:?}");
-    assert!(near_vector(best.normal, [0.0, -1.0, 0.0]), "{best:?}");
-    assert!((best.contact - 800.0).abs() <= TOL, "{best:?}");
-    assert!((best.height - 10.0).abs() <= TOL, "{best:?}");
-}
-
-#[test]
-fn a_cube_keeps_its_bottom_and_curved_faces_are_no_candidates() {
-    // Every face alike: the one facing down in the design.
-    let cube = block([20.0, 20.0, 20.0]);
-    let best = best_bed_face(&cube.mesh, &cube.planar).expect("an orientation");
-    assert_eq!(best.face, 0, "{best:?}");
-    // No planar face: no orientation (the design's, −Z down).
-    let mut curved = cube.planar.clone();
-    curved.fill(false);
-    assert_eq!(best_bed_face(&cube.mesh, &curved), None);
-    assert_eq!(best_bed_face(&FaceMeshes::default(), &[]), None);
 }

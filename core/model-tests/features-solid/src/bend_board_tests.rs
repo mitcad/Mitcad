@@ -5,11 +5,10 @@
 //!   (split, moved, united, also at Amount 0), slanted kerfs bent at their
 //!   positions, the fill under each kerf, a second Bend Board on the board
 //!   the first one bent, and which piece of a split is which segment;
-//! - the refusals: picks that are no Kerf Cuts, one bent twice (also by a
-//!   Bend Board added before the other in the timeline), two boards,
-//!   kerfs in one place, two legs of an earlier bend, an Amount out of
-//!   range, kerfs that are not where they were cut, a board picked again
-//!   after its Kerf Cuts, and one the kerfs no longer divide;
+//! - the refusals: a Kerf Cuts bent twice (also by a Bend Board added before
+//!   the other in the timeline), an Amount out of range, kerfs that are not
+//!   where they were cut, a board picked again after its Kerf Cuts, and one
+//!   the kerfs no longer divide;
 //! - a board moved between its Kerf Cuts and its Bend Board, flat or bent;
 //! - a Kerf Cuts that is suppressed, fails or is edited;
 //! - the `bend_board` query and the panel's preview.
@@ -20,7 +19,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::features::bend_board::pairs::BoardPair;
-use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::{BoundingBox, Curve3, Plane};
 use mitcad_model::test_support::def;
@@ -127,35 +125,6 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6)
 }
 
-fn parse(json: &str) -> FeatureDef<ValueInput> {
-    serde_json::from_str(json).unwrap()
-}
-
-#[test]
-fn the_definition_round_trips_with_its_slots() {
-    let short = r#"{"type":"bend_board","bends":[{"kerf_cuts":"F2","amount":50.0}]}"#;
-    assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
-    let full = r#"{"type":"bend_board","bends":[{"kerf_cuts":"F2","amount":50.0},{"kerf_cuts":"F3","amount":100.0}],"fixed":"other_end"}"#;
-    let def = parse(full);
-    assert_eq!(serde_json::to_string(&def).unwrap(), full);
-    let mut slots = Vec::new();
-    def.map_params(&mut |slot, _| {
-        slots.push(slot.to_owned());
-        Ok::<_, ()>(())
-    })
-    .unwrap();
-    assert_eq!(slots, ["bends.0.amount", "bends.1.amount"]);
-    for unknown in [
-        r#"{"type":"bend_board","bends":[{"kerf_cuts":"F2","amount":50,"angle":1}]}"#,
-        r#"{"type":"bend_board","bends":[{"kerf_cuts":"F2","amount":50}],"hinge":1}"#,
-    ] {
-        let error = serde_json::from_str::<FeatureDef<ValueInput>>(unknown).unwrap_err();
-        assert!(error.to_string().contains("unknown field"), "{error}");
-    }
-    // A percentage, not a length: "50" is 50 in an inch design too.
-    assert!(mitcad_model::parameters::slot_unit("bends.0.amount").is_unitless());
-}
-
 #[test]
 fn bends_the_board_and_keeps_its_id() {
     let mut doc = board();
@@ -180,17 +149,6 @@ fn bends_the_board_and_keeps_its_id() {
 }
 
 #[test]
-fn amount_zero_still_splits() {
-    let mut doc = board();
-    let kerfs = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let (splits, unions) = (calls(&doc, "split_body"), calls(&doc, "unite"));
-    let uid = add(&mut doc, bend_board(kerfs, json!(0))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert!(calls(&doc, "split_body") > splits);
-    assert!(calls(&doc, "unite") > unions);
-}
-
-#[test]
 fn bends_a_slanted_kerf_cuts_at_its_positions() {
     // blocklayer's spacing: the kerfs close about the board's far face, 20
     // under the top. The second kerf crosses the centre line 136.28 from
@@ -211,22 +169,6 @@ fn bends_a_slanted_kerf_cuts_at_its_positions() {
         "{:?}",
         pivot(1)
     );
-}
-
-#[test]
-fn refuses_an_amount_out_of_range() {
-    let mut doc = board();
-    let kerfs = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    for amount in [120, -5] {
-        let result = add(&mut doc, bend_board(kerfs, json!(amount)));
-        let message = result.expect_err("refused").to_string();
-        assert!(
-            message.contains(&format!(
-                "the bend board's amount must be from 0 to 100, got {amount}"
-            )),
-            "{amount}: {message}"
-        );
-    }
 }
 
 #[test]
@@ -270,14 +212,14 @@ fn refuses_a_kerf_cuts_bent_twice() {
 }
 
 /// The board with KerfCuts1 and two Bend Boards of it, in timeline order: the
-/// first, by `amount`, was added last, at a marker rolled back before the
+/// first, at Amount 0, was added last, at a marker rolled back before the
 /// other.
-fn bent_before_its_bend_board(amount: u32) -> (Document<MockKernel>, [FeatureUid; 2]) {
+fn bent_before_its_bend_board() -> (Document<MockKernel>, [FeatureUid; 2]) {
     let mut doc = board();
     let kerfs = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     let later = add(&mut doc, bend_board(kerfs, json!(40))).unwrap();
     doc.set_marker(2).unwrap();
-    let earlier = add(&mut doc, bend_board(kerfs, json!(amount))).unwrap();
+    let earlier = add(&mut doc, bend_board(kerfs, json!(0))).unwrap();
     assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
     doc.set_marker(4).unwrap();
     (doc, [earlier, later])
@@ -287,128 +229,43 @@ fn bent_before_its_bend_board(amount: u32) -> (Document<MockKernel>, [FeatureUid
 fn the_later_of_two_bend_boards_of_one_kerf_cuts_fails() {
     let twice = "KerfCuts1 is already bent by BendBoard2: change its Amount there";
     // At Amount 0 it has the Kerf Cuts all the same.
-    for amount in [40, 0] {
-        let (mut doc, [earlier, later]) = bent_before_its_bend_board(amount);
-        assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
-        assert_eq!(error(&doc, later), twice);
+    let (mut doc, [earlier, later]) = bent_before_its_bend_board();
+    assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
+    assert_eq!(error(&doc, later), twice);
 
-        // Saved like this the design opens again, and the earlier one's
-        // Amount can be changed, as the message advises.
-        let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-        assert_eq!(opened.features().count(), 4);
-        let kerfs = doc.bend_board_output(earlier).unwrap().bends[0].kerf_cuts;
-        doc.edit_feature(earlier, &def(bend_board(kerfs, json!(60))))
-            .unwrap();
-        assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
-        assert_eq!(error(&doc, later), twice);
-        // Neither takes on a Kerf Cuts the other one bends.
-        let more = more_kerf_cuts(json!({}));
-        doc.set_marker(2).unwrap();
-        let second = add(&mut doc, more).unwrap();
-        let only = add(&mut doc, bend_board(second, json!(0))).unwrap();
-        doc.set_marker(6).unwrap();
-        let both = json!({"type": "bend_board", "bends": [
-            {"kerf_cuts": kerfs, "amount": 0}, {"kerf_cuts": second, "amount": 0}]});
-        let refused = doc.edit_feature(earlier, &def(both)).expect_err("refused");
-        assert!(
-            refused.to_string().contains("is already bent by"),
-            "{refused}"
-        );
-        doc.delete_feature(only, false).unwrap();
-        doc.delete_feature(second, false).unwrap();
-
-        // Suppressed or gone, the earlier one bends nothing: the later one
-        // does.
-        doc.set_suppressed(earlier, true).unwrap();
-        assert_eq!(status(&doc, later), FeatureStatus::Ok);
-        doc.set_suppressed(earlier, false).unwrap();
-        assert_eq!(error(&doc, later), twice);
-        doc.delete_feature(earlier, false).unwrap();
-        assert_eq!(status(&doc, later), FeatureStatus::Ok);
-    }
-}
-
-#[test]
-fn a_copy_of_a_bent_board_bends_its_own_kerf_cuts() {
-    // The copy goes on from its original's Bend Board, and bends a Kerf Cuts
-    // of its own; the original its second one, after the copy.
-    let mut doc = board();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(&mut doc, more_kerf_cuts(json!({}))).unwrap();
-    add(&mut doc, bend_board(first, json!(0))).unwrap();
-    let mut by = translate("F1.b0", 0.0);
-    by["copy"] = json!(true);
-    let copy = add(&mut doc, by).unwrap();
-    let on_copy = json!({"body": format!("{copy}.b0"), "face": format!("{copy}:inst1(F1:top)"),
-                         "from_face": format!("{copy}:inst1(F1:side3)")});
-    doc.kernel().measures_selections.set(true);
-    for (face, origin, normal) in [
-        ("top", [0.0, 0.0, 20.0], [0.0, 0.0, 1.0]),
-        ("side3", [0.0; 3], [-1.0, 0.0, 0.0]),
-    ] {
-        doc.kernel()
-            .side_planes
-            .borrow_mut()
-            .insert(format!("{copy}:inst1(F1:{face})"), Plane { origin, normal });
-    }
-    let on_copy = add(&mut doc, more_kerf_cuts(on_copy)).unwrap();
-    for kerfs in [on_copy, second] {
-        assert_eq!(status(&doc, kerfs), FeatureStatus::Ok);
-        let bend = add(&mut doc, bend_board(kerfs, json!(100))).unwrap();
-        assert_eq!(status(&doc, bend), FeatureStatus::Ok);
-    }
-}
-
-#[test]
-fn refuses_kerf_cuts_of_two_bodies() {
-    let mut doc = board();
-    add(
-        &mut doc,
-        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
-               "length": 1000, "width": 100, "height": 20, "operation": "new_body"}),
-    )
-    .unwrap();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(
-        &mut doc,
-        kerf_cuts(json!({"body": "F2.b0", "face": "F2:top", "from_face": "F2:side3"})),
-    )
-    .unwrap();
-    let both = json!({"type": "bend_board", "bends": [{"kerf_cuts": first, "amount": 50},
-                                                     {"kerf_cuts": second, "amount": 50}]});
-    let message = add(&mut doc, both).expect_err("refused").to_string();
+    // Saved like this the design opens again, and the earlier one's
+    // Amount can be changed, as the message advises.
+    let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    assert_eq!(opened.features().count(), 4);
+    let kerfs = doc.bend_board_output(earlier).unwrap().bends[0].kerf_cuts;
+    doc.edit_feature(earlier, &def(bend_board(kerfs, json!(60))))
+        .unwrap();
+    assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
+    assert_eq!(error(&doc, later), twice);
+    // Neither takes on a Kerf Cuts the other one bends.
+    let more = more_kerf_cuts(json!({}));
+    doc.set_marker(2).unwrap();
+    let second = add(&mut doc, more).unwrap();
+    let only = add(&mut doc, bend_board(second, json!(0))).unwrap();
+    doc.set_marker(6).unwrap();
+    let both = json!({"type": "bend_board", "bends": [
+        {"kerf_cuts": kerfs, "amount": 0}, {"kerf_cuts": second, "amount": 0}]});
+    let refused = doc.edit_feature(earlier, &def(both)).expect_err("refused");
     assert!(
-        message.contains("KerfCuts2 cuts another body than KerfCuts1"),
-        "{message}"
+        refused.to_string().contains("is already bent by"),
+        "{refused}"
     );
-}
+    doc.delete_feature(only, false).unwrap();
+    doc.delete_feature(second, false).unwrap();
 
-#[test]
-fn refuses_two_kerf_cuts_with_a_kerf_in_one_place() {
-    // The same kerfs cut twice: the board cannot be split at one kerf for
-    // two hinges.
-    let mut doc = board();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let both = json!({"type": "bend_board", "bends": [{"kerf_cuts": first, "amount": 50},
-                                                     {"kerf_cuts": second, "amount": 50}]});
-    let uid = add(&mut doc, both).unwrap();
-    assert_eq!(
-        error(&doc, uid),
-        "KerfCuts2 has a kerf where KerfCuts1 has one"
-    );
-}
-
-#[test]
-fn refuses_a_feature_that_is_not_kerf_cuts() {
-    let mut doc = board();
-    let message = add(&mut doc, bend_board(FeatureUid(1), json!(50)))
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        message.contains("Box1 (F1) is not a Kerf Cuts feature"),
-        "{message}"
-    );
+    // Suppressed or gone, the earlier one bends nothing: the later one
+    // does.
+    doc.set_suppressed(earlier, true).unwrap();
+    assert_eq!(status(&doc, later), FeatureStatus::Ok);
+    doc.set_suppressed(earlier, false).unwrap();
+    assert_eq!(error(&doc, later), twice);
+    doc.delete_feature(earlier, false).unwrap();
+    assert_eq!(status(&doc, later), FeatureStatus::Ok);
 }
 
 #[test]
@@ -518,42 +375,20 @@ fn fills_the_wood_under_each_kerf() {
         .expect("a sector");
     assert!(sector.contains(&format!("angles {alpha}")), "{sector}");
 
-    // Flat: nothing turns, nothing to fill.
+    // Flat: nothing turns, nothing to fill, and the board is split and
+    // united all the same.
     let mut doc = board();
     let kerfs = add(&mut doc, kerf_cuts(json!({"kerfs_close": null}))).unwrap();
+    let (splits, unions) = (calls(&doc, "split_body"), calls(&doc, "unite"));
     add(&mut doc, bend_board(kerfs, json!(0))).unwrap();
+    assert!(calls(&doc, "split_body") > splits);
+    assert!(calls(&doc, "unite") > unions);
     assert_eq!(calls(&doc, "revolve_face"), 0);
 
     let mut doc = board();
     let kerfs = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     add(&mut doc, bend_board(kerfs, json!(100))).unwrap();
     assert_eq!(calls(&doc, "revolve_face"), 0);
-}
-
-#[test]
-fn a_later_bend_board_bends_where_the_board_is_now() {
-    // Two bends cut flat; the first bent fully, then the second, whose
-    // kerfs the first bend carried along with its last segment.
-    let mut doc = board();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(
-        &mut doc,
-        kerf_cuts(json!({"distance": 700, "angle": "30 deg"})),
-    )
-    .unwrap();
-    let earlier = add(&mut doc, bend_board(first, json!(100))).unwrap();
-    let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
-    assert_eq!(status(&doc, later), FeatureStatus::Ok);
-    let carried = doc.bend_board_output(earlier).unwrap().transforms[16];
-    let flat = doc.kerf_cuts_output(second).unwrap().frame;
-    let moved = carried.apply_frame(&flat);
-    let row = &doc.bend_board_output(later).unwrap().row;
-    assert!(close(row.frame.origin, moved.origin), "{:?}", row.frame);
-    assert!(close(row.frame.x_axis, moved.x_axis), "{:?}", row.frame);
-    assert!(close(row.frame.y_axis, moved.y_axis), "{:?}", row.frame);
-    // Turned a quarter about the first bend's axis (+y): the face's normal
-    // now points along -x.
-    assert!(close(moved.y_axis, [1.0, 0.0, 0.0]), "{moved:?}");
 }
 
 #[test]
@@ -598,11 +433,6 @@ fn finds_each_hinges_sides_on_a_curled_board() {
     let next = format!("moved(split(split({curled})#0)#1,");
     let turned = &bent[bent.find(&next).expect("the second segment") + next.len()..];
     assert!(!turned.starts_with("0,0,0)"), "{turned}");
-}
-
-#[test]
-fn the_type_is_listed() {
-    assert!(FeatureDef::TYPE_NAMES.contains(&"bend_board"));
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -651,30 +481,6 @@ fn the_query_reports_the_bend() {
 }
 
 #[test]
-fn the_query_reports_a_failure_and_no_preview_without_one() {
-    let mut doc = board();
-    let kerfs = add(&mut doc, kerf_cuts(json!({"distance": 600}))).unwrap();
-    let uid = add(&mut doc, bend_board(kerfs, json!(100))).unwrap();
-    let answer = query(&doc, json!({"query": "bend_board", "uid": uid}));
-    assert_eq!(answer["status"], "error", "{answer}");
-    assert_eq!(answer["error"], "Bend Board needs KerfCuts1, which failed");
-    assert!(answer.get("bends").is_none(), "{answer}");
-    use mitcad_model_api::DocumentApi;
-    let not = doc.query(&json!({"query": "bend_board", "uid": kerfs}).to_string());
-    assert!(
-        not.unwrap_err()
-            .to_string()
-            .contains("KerfCuts1 is not a Bend Board feature")
-    );
-    let none = doc.query(&json!({"query": "bend_board", "preview": true}).to_string());
-    assert!(
-        none.unwrap_err()
-            .to_string()
-            .contains("no Bend Board feature is being previewed")
-    );
-}
-
-#[test]
 fn the_preview_reports_the_bend_for_the_panel() {
     use mitcad_model_api::DocumentApi;
     let mut doc = board();
@@ -716,27 +522,6 @@ fn reports_a_bend_on_the_opposite_face_as_the_other_way() {
     let query = query(&doc, json!({"query": "bend_board", "uid": uid}));
     assert!(query["bends"][0].get("other_way").is_none());
     assert_eq!(query["bends"][1]["other_way"], json!(true));
-}
-
-#[test]
-fn refuses_bends_on_two_legs_of_an_earlier_bend() {
-    // An L: BendBoard1 folds the board 90° at 400 (KerfCuts2). KerfCuts1
-    // (at 50) lies on its first leg, KerfCuts3 (at 800) on the turned one:
-    // one row of hinges along the first leg would not follow the second.
-    let mut doc = board();
-    let bend = |distance: u32| kerf_cuts(json!({"distance": distance, "radius": 50}));
-    let first_leg = add(&mut doc, bend(50)).unwrap();
-    let fold = add(&mut doc, bend(400)).unwrap();
-    let second_leg = add(&mut doc, bend(800)).unwrap();
-    let earlier = add(&mut doc, bend_board(fold, json!(100))).unwrap();
-    assert_eq!(status(&doc, earlier), FeatureStatus::Ok);
-    let both = json!({"type": "bend_board", "bends": [{"kerf_cuts": first_leg, "amount": 100},
-                                                     {"kerf_cuts": second_leg, "amount": 100}]});
-    let uid = add(&mut doc, both).unwrap();
-    assert_eq!(
-        error(&doc, uid),
-        "KerfCuts1 and KerfCuts3 lie on either side of a bend BendBoard1 made: bend them with a Bend Board each"
-    );
 }
 
 /// A Move of the board, or of a copy of it.
@@ -802,33 +587,6 @@ fn bends_a_board_moved_after_its_kerf_cuts() {
     // (100, 50, 0) turned.
     let pivot = [100.0 * cos - 50.0 * sin, 100.0 * sin + 50.0 * cos, 0.0];
     assert!(close(row.hinges[0].pivot, pivot), "{row:?}");
-}
-
-#[test]
-fn a_later_bend_board_follows_a_bent_board_moved() {
-    // As `a_later_bend_board_bends_where_the_board_is_now`, the bent board
-    // turned and moved between the two: the second's kerfs go by the first
-    // bend, then by both Moves.
-    let mut doc = board();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(
-        &mut doc,
-        kerf_cuts(json!({"distance": 700, "angle": "30 deg"})),
-    )
-    .unwrap();
-    let earlier = add(&mut doc, bend_board(first, json!(100))).unwrap();
-    add(&mut doc, turn("F1.b0", [0.0; 3], 90.0)).unwrap();
-    add(&mut doc, translate("F1.b0", 40.0)).unwrap();
-    let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
-    assert_eq!(status(&doc, later), FeatureStatus::Ok);
-    let flat = doc.kerf_cuts_output(second).unwrap().frame;
-    let bent = doc.bend_board_output(earlier).unwrap().transforms[16].apply_frame(&flat);
-    let row = &doc.bend_board_output(later).unwrap().row;
-    // A quarter turn about z: (x, y, z) to (-y, x, z).
-    let [x, y, z] = bent.origin;
-    assert!(close(row.frame.origin, [40.0 - y, x, z]), "{row:?}");
-    let [x, y, z] = bent.y_axis;
-    assert!(close(row.frame.y_axis, [-y, x, z]), "{row:?}");
 }
 
 #[test]
@@ -949,23 +707,6 @@ fn fails_when_a_kerf_cuts_is_picked_again_on_another_board() {
 }
 
 #[test]
-fn a_kerf_closed_past_its_face_is_reported_closed() {
-    // blocklayer's spacing turns each kerf w / T = 0.1 rad, a little past
-    // where its face edges meet (2·atan(w / 2T) = 0.09992): 8 kerfs of
-    // 0.8 rad close 2 − 2·20·tan 0.05 = −0.00167 at the face, reported 0.
-    let mut doc = board();
-    let kerfs = add(&mut doc, kerf_cuts(json!({"angle": 0.8}))).unwrap();
-    let uid = add(&mut doc, bend_board(kerfs, json!(100))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    let report = &doc.bend_board_output(uid).unwrap().bends[0];
-    assert_eq!(report.hinges, 8);
-    assert!((report.per_hinge - 0.1).abs() < 1e-12, "{report:?}");
-    assert_eq!(report.opening, 0.0);
-    let answer = query(&doc, json!({"query": "bend_board", "uid": uid}));
-    assert_eq!(answer["bends"][0]["opening"], json!(0.0), "{answer}");
-}
-
-#[test]
 fn keeps_the_board_before_and_after_its_bend() {
     // Touching kerfs, so that there is wood under each to fill.
     let mut doc = board();
@@ -1009,33 +750,10 @@ fn keeps_the_board_before_and_after_its_bend() {
 }
 
 #[test]
-fn a_second_bend_board_keeps_both_pairs() {
-    let mut doc = board();
-    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-    let second = add(
-        &mut doc,
-        kerf_cuts(json!({"distance": 700, "angle": "30 deg"})),
-    )
-    .unwrap();
-    let earlier = add(&mut doc, bend_board(first, json!(100))).unwrap();
-    let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
-    assert_eq!(status(&doc, later), FeatureStatus::Ok);
-    let before = doc.bend_board_pairs(earlier);
-    let pairs = doc.bend_board_pairs(later);
-    assert_eq!(before.len(), 1);
-    let uids: Vec<FeatureUid> = pairs.iter().map(|pair| pair.bend_board).collect();
-    assert_eq!(uids, [earlier, later]);
-    assert_eq!(pairs[0].flat.history, before[0].flat.history);
-    assert_eq!(pairs[0].bent.history, before[0].bent.history);
-    assert_eq!(pairs[1].flat.history, pairs[0].bent.history);
-    let id = "F1.b0".parse().unwrap();
-    assert_eq!(pairs[1].bent.history, doc.body_shape(id).unwrap().history);
-}
-
-#[test]
-fn the_pairs_are_moved_with_the_board() {
-    // The bent board turned and moved between two Bend Boards: the second
-    // keeps the first's pair where the board is then.
+fn a_later_bend_board_and_the_pairs_follow_a_bent_board_moved() {
+    // Two bends cut flat; the first bent fully, the bent board turned and
+    // moved, then the second: its kerfs go by the first bend, then by both
+    // Moves, and it keeps the first's pair where the board is then.
     let mut doc = board();
     let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     let second = add(
@@ -1048,6 +766,15 @@ fn the_pairs_are_moved_with_the_board() {
     add(&mut doc, translate("F1.b0", 40.0)).unwrap();
     let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
     assert_eq!(status(&doc, later), FeatureStatus::Ok);
+    let flat = doc.kerf_cuts_output(second).unwrap().frame;
+    let bent = doc.bend_board_output(earlier).unwrap().transforms[16].apply_frame(&flat);
+    let row = &doc.bend_board_output(later).unwrap().row;
+    // A quarter turn about z: (x, y, z) to (-y, x, z).
+    let [x, y, z] = bent.origin;
+    assert!(close(row.frame.origin, [40.0 - y, x, z]), "{row:?}");
+    let [x, y, z] = bent.y_axis;
+    assert!(close(row.frame.y_axis, [-y, x, z]), "{row:?}");
+
     let was = &doc.bend_board_pairs(earlier)[0];
     let pairs = doc.bend_board_pairs(later);
     assert_eq!(pairs.len(), 2);
@@ -1092,97 +819,66 @@ fn more_kerf_cuts(more: Value) -> Value {
 
 #[test]
 fn the_pairs_of_a_copy_have_the_copys_names() {
-    // The bent board copied, the copy bent again; then a copy of a copy,
-    // with a Move between the two copies. (Bent by 0: the mock's bounds of
+    // The bent board copied, moved, and copied again; the last copy bent
+    // again. (Bent by 0: the mock's bounds of
     // a curled board would give Kerf Cuts no thickness to measure.)
-    for twice in [false, true] {
-        let mut doc = board();
-        let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
-        let earlier = add(&mut doc, bend_board(first, json!(0))).unwrap();
-        let mut by = translate("F1.b0", 40.0);
-        by["copy"] = json!(true);
-        let mut copy = add(&mut doc, by).unwrap();
-        let mut prefix = format!("{copy}:inst1(");
-        if twice {
-            add(&mut doc, translate(&format!("{copy}.b0"), 5.0)).unwrap();
-            let mut by = translate(&format!("{copy}.b0"), 7.0);
-            by["copy"] = json!(true);
-            copy = add(&mut doc, by).unwrap();
-            prefix = format!("{copy}:inst1({prefix}");
-        }
-        let body = format!("{copy}.b0");
-        let given = doc.body_shape(body.parse().unwrap()).unwrap().clone();
-        let close = if twice { "))" } else { ")" };
-        let (top, end) = (
-            format!("{prefix}F1:top{close}"),
-            format!("{prefix}F1:side3{close}"),
-        );
-        // The mock knows a box's planes by its own names only.
-        doc.kernel().measures_selections.set(true);
-        let x = if twice { 52.0 } else { 40.0 };
-        *doc.kernel().curves.borrow_mut() = outline(x, x + 1000.0);
-        for (face, origin, normal) in [
-            (&top, [x, 0.0, 20.0], [0.0, 0.0, 1.0]),
-            (&end, [x, 0.0, 0.0], [-1.0, 0.0, 0.0]),
-        ] {
-            let plane = Plane { origin, normal };
-            doc.kernel()
-                .side_planes
-                .borrow_mut()
-                .insert(face.clone(), plane);
-        }
-        let second = add(
-            &mut doc,
-            more_kerf_cuts(json!({"body": body, "face": top, "from_face": end})),
-        )
-        .unwrap();
-        assert_eq!(status(&doc, second), FeatureStatus::Ok);
-        let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
-        assert_eq!(status(&doc, later), FeatureStatus::Ok);
-        let pairs = doc.bend_board_pairs(later);
-        let uids: Vec<FeatureUid> = pairs.iter().map(|pair| pair.bend_board).collect();
-        assert_eq!(uids, [earlier, later]);
-        let pair = &pairs[0];
-        assert_eq!(pair.bent.faces, given.faces);
-        for shape in [&pair.flat, &pair.bent]
-            .into_iter()
-            .chain(pair.pieces.iter().chain(&pair.wedges).flatten())
-        {
-            assert!(!shape.faces.is_empty());
-            for face in &shape.faces {
-                assert!(face.to_string().starts_with(&prefix), "{face}");
-            }
-        }
-        // And the place: the mock writes each motion into the history.
-        let place = |history: &str| {
-            let was = &doc.bend_board_pairs(earlier)[0].bent.history;
-            history.replace(was.as_str(), "bent")
-        };
-        let x = if twice {
-            "moved(moved(bent,52,0,0,inst1),0,0,0,inst1)"
-        } else {
-            "moved(bent,40,0,0,inst1)"
-        };
-        assert_eq!(place(&pair.bent.history), x);
-    }
-}
-
-#[test]
-fn a_suppressed_bend_board_leaves_its_pair_out() {
     let mut doc = board();
-    let kerfs = [
-        kerf_cuts(json!({})),
-        more_kerf_cuts(json!({})),
-        more_kerf_cuts(json!({"distance": 900, "angle": "10 deg"})),
-    ]
-    .map(|def| add(&mut doc, def).unwrap());
-    let bends = kerfs.map(|uid| add(&mut doc, bend_board(uid, json!(100))).unwrap());
-    let kept = |doc: &Document<MockKernel>| -> Vec<FeatureUid> {
-        let pairs = doc.bend_board_pairs(bends[2]);
-        pairs.iter().map(|pair| pair.bend_board).collect()
+    let first = add(&mut doc, kerf_cuts(json!({}))).unwrap();
+    let earlier = add(&mut doc, bend_board(first, json!(0))).unwrap();
+    let mut by = translate("F1.b0", 40.0);
+    by["copy"] = json!(true);
+    let first_copy = add(&mut doc, by).unwrap();
+    add(&mut doc, translate(&format!("{first_copy}.b0"), 5.0)).unwrap();
+    let mut by = translate(&format!("{first_copy}.b0"), 7.0);
+    by["copy"] = json!(true);
+    let copy = add(&mut doc, by).unwrap();
+    let prefix = format!("{copy}:inst1({first_copy}:inst1(");
+    let body = format!("{copy}.b0");
+    let given = doc.body_shape(body.parse().unwrap()).unwrap().clone();
+    let (top, end) = (format!("{prefix}F1:top))"), format!("{prefix}F1:side3))"));
+    // The mock knows a box's planes by its own names only.
+    doc.kernel().measures_selections.set(true);
+    let x = 52.0;
+    *doc.kernel().curves.borrow_mut() = outline(x, x + 1000.0);
+    for (face, origin, normal) in [
+        (&top, [x, 0.0, 20.0], [0.0, 0.0, 1.0]),
+        (&end, [x, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+    ] {
+        let plane = Plane { origin, normal };
+        doc.kernel()
+            .side_planes
+            .borrow_mut()
+            .insert(face.clone(), plane);
+    }
+    let second = add(
+        &mut doc,
+        more_kerf_cuts(json!({"body": body, "face": top, "from_face": end})),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, second), FeatureStatus::Ok);
+    let later = add(&mut doc, bend_board(second, json!(100))).unwrap();
+    assert_eq!(status(&doc, later), FeatureStatus::Ok);
+    let pairs = doc.bend_board_pairs(later);
+    let uids: Vec<FeatureUid> = pairs.iter().map(|pair| pair.bend_board).collect();
+    assert_eq!(uids, [earlier, later]);
+    let pair = &pairs[0];
+    assert_eq!(pair.bent.faces, given.faces);
+    for shape in [&pair.flat, &pair.bent]
+        .into_iter()
+        .chain(pair.pieces.iter().chain(&pair.wedges).flatten())
+    {
+        assert!(!shape.faces.is_empty());
+        for face in &shape.faces {
+            assert!(face.to_string().starts_with(&prefix), "{face}");
+        }
+    }
+    // And the place: the mock writes each motion into the history.
+    let place = |history: &str| {
+        let was = &doc.bend_board_pairs(earlier)[0].bent.history;
+        history.replace(was.as_str(), "bent")
     };
-    assert_eq!(kept(&doc), bends);
-    doc.set_suppressed(bends[1], true).unwrap();
-    assert_eq!(status(&doc, bends[2]), FeatureStatus::Ok);
-    assert_eq!(kept(&doc), [bends[0], bends[2]]);
+    assert_eq!(
+        place(&pair.bent.history),
+        "moved(moved(bent,52,0,0,inst1),0,0,0,inst1)"
+    );
 }

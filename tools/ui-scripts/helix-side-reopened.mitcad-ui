@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# The design of helix-side-reported.mitcad-ui opened afresh, or the reported
+# one itself (mitcad#7825): a solid Helix of three turns, in French (fr_CA).
+# Its side is drawn and picked. Helix, edited and new, labels its rise per
+# turn Pas; a roof's slope stays Pente.
+# Run by tools/ui-helix-side-reported-test.sh, in each layout.
+expect-ever 'View area' 120
+wait-idle 120
+expect-viewport
+command view.fit
+wait-idle 60
+expect-ever '^Timeline Helix1 at ' 60
+mark
+command inspect.measure
+wait-log '^Pick places:' 30
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log ': 1 face [[]face F2:side[(]c1[)] of F2[.]b0' 30
+wait-idle 30
+expect-no-log '^View highlight faces without a mesh left unfilled: '
+key Escape
+wait-idle 30
+
+mark
+dblclick-logged '^Timeline Helix1 at '
+wait-log '^Editing F2 with Hélice$' 30
+wait-log '^Hélice Révolutions: 3 = 3$' 30
+wait-log '^Hélice Pas: [.]625 in = 0[.]625 in$' 30
+wait-idle 120
+key Escape
+wait-log '^Command Hélice cancelled$' 30
+wait-idle 60
+mark
+command solid.helix
+wait-log '^Command Hélice started$' 30
+type-in '^Panel Hélice input pitch at ' '12 mm'
+wait-log '^Hélice Pas: 12 mm' 30
+key Escape
+wait-log '^Command Hélice cancelled$' 30
+wait-idle 60
+
+mark
+command build.floor_roof
+wait-log '^Command Plancher / toit started$' 30
+wait-log '^Panel Plancher / toit input frame_kind=roof at ' 30
+click-logged '^Panel Plancher / toit input frame_kind=roof at '
+type-in '^Panel Plancher / toit input frame_pitch at ' '35 deg'
+wait-log '^Plancher / toit Pente: 35 deg' 30
+key Escape
+wait-idle 30
+expect-never '^Hélice Pente: |could not be meshed|given up after|\[hang watchdog\]|TestDriver: FAIL'

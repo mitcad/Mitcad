@@ -25,7 +25,10 @@
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -212,7 +215,11 @@ void MainWindow::appendJointHighlight(const JointHighlight& joint, bool preview,
 void MainWindow::addJointHighlights(std::vector<HighlightDisplay>& highlights) {
   QStringList lines;
   if (m_mode == Mode::Idle) {
-    for (const SelectionItem& item : std::as_const(m_selection)) {
+    // Copies: the sides' reads may wait with the window's events running
+    // (mitcad#7748, SelectionPasses.hpp).
+    const Selection selection = m_selection;
+    const SelectionItem hovered = m_jointHover;
+    for (const SelectionItem& item : selection) {
       if (item.kind != SelectKind::Feature) {
         continue;
       }
@@ -221,11 +228,11 @@ void MainWindow::addJointHighlights(std::vector<HighlightDisplay>& highlights) {
         appendJointHighlight(jointHighlightOf(entry, item.occurrence), false, highlights, lines);
       }
     }
-    if (m_jointHover.isValid() && !m_selection.contains(m_jointHover)) {
-      const QJsonObject entry = jointEntry(m_jointHover.owner);
+    if (hovered.isValid() && !selection.contains(hovered)) {
+      const QJsonObject entry = jointEntry(hovered.owner);
       if (!entry.isEmpty()) {
         QStringList previewLog; // the hover logs itself (previewJoint)
-        appendJointHighlight(jointHighlightOf(entry, m_jointHover.occurrence), true, highlights, previewLog);
+        appendJointHighlight(jointHighlightOf(entry, hovered.occurrence), true, highlights, previewLog);
       }
     }
   }
@@ -296,6 +303,71 @@ double MainWindow::jointTriadSize(const JointHighlight& joint) const {
     }
   }
   return box.IsVoid() ? 10.0 : std::clamp(0.12 * std::sqrt(box.SquareExtent()), 2.0, 250.0);
+}
+
+TopoDS_Shape MainWindow::mountJointShape(const SelectionItem& item) const {
+  const QJsonObject entry = jointEntry(item.owner);
+  if (entry.isEmpty() || (!item.occurrence.isEmpty() && !m_placements.contains(item.occurrence))) {
+    return TopoDS_Shape();
+  }
+  // The side on the mounted component, or on one inside it.
+  const JointHighlight joint = jointHighlightOf(entry, item.occurrence);
+  const auto side = std::find_if(joint.sides.cbegin(), joint.sides.cend(), [&item](const JointSide& s) {
+    return s.frame && (s.path == item.name || s.path.startsWith(item.name + QLatin1Char('/')));
+  });
+  if (side == joint.sides.cend()) {
+    return TopoDS_Shape();
+  }
+  const gp_Trsf placement = placementOf(joint.placing).Transformation();
+  const gp_Pnt origin = framePoint(side->frame->origin).Transformed(placement);
+  Bnd_Box box;
+  const TopoDS_Shape mounted = itemShape(SelectionItem{
+      SelectKind::Component, m_snapshot.occurrenceComponent(item.name), QString(), QString(), item.name});
+  if (!mounted.IsNull()) {
+    BRepBndLib::Add(mounted, box);
+  }
+  // How far past the component a line goes: enough to be seen beside it.
+  const double past = box.IsVoid() ? 10.0 : std::max(2.0, 0.25 * std::sqrt(box.SquareExtent()));
+  TopoDS_Compound lines;
+  BRep_Builder builder;
+  builder.MakeCompound(lines);
+  bool any = false;
+  const std::array<std::array<double, 3>, 3> directions{side->frame->x, side->frame->y, side->frame->z};
+  for (std::size_t axis = 0; axis < directions.size(); ++axis) {
+    gp_Vec along = frameVector(directions[axis]).Transformed(placement);
+    if (along.Magnitude() < 1e-9) {
+      continue;
+    }
+    along.Normalize();
+    // The component's reach from the origin, both ways.
+    double back = 0.0;
+    double ahead = 0.0;
+    if (!box.IsVoid()) {
+      const std::array<gp_Pnt, 2> ends{box.CornerMin(), box.CornerMax()};
+      for (std::size_t corner = 0; corner < 8; ++corner) {
+        const gp_Pnt at(ends[corner & 1U].X(), ends[(corner >> 1U) & 1U].Y(), ends[(corner >> 2U) & 1U].Z());
+        const double reach = gp_Vec(origin, at).Dot(along);
+        back = std::min(back, reach);
+        ahead = std::max(ahead, reach);
+      }
+    }
+    // Out of the face only to the side the component is on; into what it
+    // rests on there is nothing to see.
+    const bool normal = axis == 2;
+    double from = back - past;
+    double to = ahead + past;
+    if (normal && ahead >= -back) {
+      from = 0.0;
+    } else if (normal) {
+      to = 0.0;
+    }
+    BRepBuilderAPI_MakeEdge edge(origin.Translated(along * from), origin.Translated(along * to));
+    if (edge.IsDone()) {
+      builder.Add(lines, edge.Edge());
+      any = true;
+    }
+  }
+  return any ? TopoDS_Shape(lines) : TopoDS_Shape();
 }
 
 void MainWindow::appendDrawnJoints(std::vector<DatumDisplay>& datums) {

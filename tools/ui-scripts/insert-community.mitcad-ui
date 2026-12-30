@@ -21,16 +21,14 @@
 #   7. Inserted again: taken from the cache, nothing forked or fetched.
 #   8. Sign Out turns the cloud off: no Community source again, nothing more
 #      asked of the community.
-# Run by tools/ui-insert-community-test.sh (Linux),
-# tools/ui-windows-insert-community-test.ps1 (Windows) and
-# tools/ui-macos-insert-community-test.sh (macOS).
+# Run by tools/ui-insert-community-test.sh (Linux).
 wait-idle
 
 # 1. Off: no Community source, nothing asked.
 mark
 command insert.library_component
 focus-dialog '^Insert from Library$'
-wait-log '^Library browser sources: All sources \| Installed \| My own$' 10
+wait-log '^Library browser sources: All \| Installed \| My own$' 10
 key Escape
 focus-main
 expect-never '^Cloud community: '
@@ -128,7 +126,7 @@ wait-idle
 mark
 command insert.library_component
 focus-dialog '^Insert from Library$'
-wait-log '^Library browser sources: All sources \| Installed \| My own$' 10
+wait-log '^Library browser sources: All \| Installed \| My own$' 10
 key Escape
 focus-main
 sleep 500

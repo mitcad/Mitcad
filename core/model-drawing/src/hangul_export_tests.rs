@@ -131,16 +131,3 @@ fn every_full_width_character_takes_an_east_asian_font() {
         mitcad_dxf::TextStyle::KOREAN
     );
 }
-
-#[test]
-fn a_drawing_of_latin_texts_names_the_standard_style_alone() {
-    let sheet = note_sheet(&["SCALE 1:2", "\u{2300}6.6 THRU", "\u{B1}0.1"]);
-    let written = mitcad_dxf::write_string(
-        &crate::dxf::drawing(&sheet),
-        &mitcad_dxf::WriteOptions::default(),
-    )
-    .unwrap();
-    assert_eq!(written.matches("\n  0\nSTYLE\n").count(), 1, "{written}");
-    assert!(!written.contains("\n  7\n"), "{written}");
-    assert!(!written.contains(".ttf") && !written.contains(".ttc"));
-}

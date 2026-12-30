@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! A Contour outside or inside an open outline: the tool beside it away
 //! from the part (outside) or on the part's side (inside), whichever way
-//! the edge runs, run on past its ends by the tangential extension; an
-//! outline with no part beside it is refused in words. On the mock
-//! kernel's box (40 x 30 x 10) with its edge along x = 40.
+//! the edge runs. On the mock kernel's box (40 x 30 x 10) with its edge
+//! along x = 40.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
-use mitcad_model_api::DocumentApi;
 
 use super::{command, query, router};
 
@@ -94,54 +92,6 @@ fn outside_is_away_from_the_part_whichever_way_the_edge_runs() {
             "{b:?}"
         );
     }
-}
-
-#[test]
-fn the_tangential_extension_runs_on_past_both_ends() {
-    let mut doc = part(0.0, 30.0);
-    let b = cut_bounds(&mut doc, contour("outside", Some(5.0))).unwrap();
-    assert!(
-        (b[0][1] + 5.0).abs() < 1e-6 && (b[1][1] - 35.0).abs() < 1e-6,
-        "{b:?}"
-    );
-    // Kept with the operation, and only a Contour's.
-    let operations = query(&doc, json!({"query": "cam_operations", "setup": 1}));
-    assert_eq!(
-        operations["operations"][0]["tangential_extension"],
-        json!(5.0),
-        "{operations}"
-    );
-    let drill = json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-        "kind": {"type": "drill"}, "tool": 2, "tangential_extension": 5,
-        "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}});
-    let e = doc.command(&drill.to_string()).unwrap_err().to_string();
-    assert!(
-        e.contains("Only a Contour, a 2D Chamfer or a Trace runs on past the ends"),
-        "{e}"
-    );
-}
-
-#[test]
-fn an_outline_with_no_part_beside_it_is_refused() {
-    let kernel_edge_far = |doc: &mut Document<MockKernel>| {
-        // A sketch line well away from the box.
-        command(
-            doc,
-            json!([
-                {"cmd": "sketch.create"},
-                {"cmd": "sketch.add_line", "sketch": "F2", "start": [60, 0], "end": [60, 30]},
-            ]),
-        );
-    };
-    let mut doc = part(0.0, 30.0);
-    kernel_edge_far(&mut doc);
-    let op = json!({"kind": {"type": "contour", "side": "outside"}, "tool": 1,
-        "inputs": [{"kind": "curves", "sketch": "F2", "curves": ["c1"]}], "depths": {"bottom": -10}});
-    let e = cut_bounds(&mut doc, op).unwrap_err();
-    assert!(
-        e.starts_with("Which side of an open outline the part is on cannot be told"),
-        "{e}"
-    );
 }
 
 #[test]

@@ -44,6 +44,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHash>
 #include <QHeaderView>
 #include <QIcon>
@@ -65,13 +66,16 @@
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPixmap>
+#include <QPoint>
 #include <QPointingDevice>
+#include <QRect>
 #include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
+#include <QSize>
 #include <QStyleHints>
 #include <QThread>
 #include <QTimer>
@@ -104,6 +108,7 @@
 #include "../browser/TimelineWidget.hpp"
 #include "../cloud/CloudLinks.hpp"
 #include "../files/StartPage.hpp"
+#include "FitToScreen.hpp"
 #include "PaintWatch.hpp"
 #include "GlassCard.hpp"
 #include "Ribbon.hpp"
@@ -178,6 +183,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A picture for a look review (mitcad#5347): nothing unless
     // MITCAD_TEST_LOOK_DIR names a folder.
     {"look-picture", 1, 2, TestDriver::kIdle},
+    // The room windows fit themselves to, whatever the test's screen is
+    // (mitcad#7822).
+    {"screen-room", 1, 2, TestDriver::kPlain},
 };
 
 // Watches the order of the view's children while one of them, the Start
@@ -539,6 +547,22 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     qInfo().noquote() << QStringLiteral("TestDriver: application font %1 % of the first, %2 pt")
                              .arg(percent)
                              .arg(QApplication::font().pointSizeF());
+  } else if (name == QLatin1String("screen-room")) {
+    // A smaller or larger screen's available area for the windows that size
+    // themselves by it (FitToScreen.hpp), at the top left of the real one's
+    // (mitcad#7822); `off` gives the screens' own back.
+    double width = 0;
+    double height = 0;
+    if (a.size() == 1 && a.at(0) == QLatin1String("off")) {
+      setScreenRoomForTests(QRect());
+    } else if (a.size() == 2 && toNumber(a.at(0), width) && toNumber(a.at(1), height) && width >= 300 &&
+               height >= 200) {
+      const QScreen* screen = QGuiApplication::primaryScreen();
+      const QPoint corner = screen != nullptr ? screen->availableGeometry().topLeft() : QPoint();
+      setScreenRoomForTests(QRect(corner, QSize(qRound(width), qRound(height))));
+    } else {
+      fail(line, QStringLiteral("screen-room <width from 300> <height from 200>, or off"));
+    }
   } else if (name == QLatin1String("look-picture")) {
     // look <name> [dialog|popup|<widget>]: <name>.png in MITCAD_TEST_LOOK_DIR,
     // the main window (as `screenshot`), the window the steps go to, the

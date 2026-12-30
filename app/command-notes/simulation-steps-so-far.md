@@ -37,8 +37,7 @@ results, and a nonlinear solve showed nothing until its last load step.
 - **Logged**: `Simulation load steps so far of Nonlinear1: 3 kept to 30 %`
   (each time the view has followed them), `Simulation results panel:
   Nonlinear1, being solved`, `Panel Results slider load to 30`.
-- **Tests**: ui-simulate-steps-so-far (Linux, Floating) and
-  `app.ui-windows-simulate-steps-so-far` on
+- **Tests**: ui-simulate-steps-so-far (Linux, Floating) on
   `tools/ui-scripts/simulate-steps-so-far.json`;
   `app.unit` (the legend); the queries in `core.model.analysis`
   (`simulation_live_steps_tests.rs`).

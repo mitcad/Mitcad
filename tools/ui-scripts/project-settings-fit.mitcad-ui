@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MIT
+# Project Settings on the reported desktop, on a small screen and on a tall
+# one (mitcad#7822, cloud report #2710). Run by
+# tools/ui-project-settings-fit-test.sh, once in each layout, with the design
+# of the Git project gear open and the Local project Robot arm beside it
+# (tools/ui-project-lib.sh, make_robot_and_gear). The step screen-room stands
+# for each screen.
+expect-ever 'View area'
+wait-idle
+
+# 1. The report: the current Git project on 1920 x 1080 with a taskbar.
+screen-room 1920 1040
+mark
+command file.project_settings
+focus-dialog '^Project Settings - gear$'
+wait-idle
+expect-dialog-fits
+expect-widget-whole projectSettingsClose
+expect-widget-whole projectSettingsRemove
+expect-widget-property projectSettingsFormSideways maximum 0
+focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+button '^Close$' projectSettingsClose
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 2. The same on a small screen: the form scrolls, up and down only, and
+# the field the keyboard comes to is in sight.
+screen-room 1024 600
+mark
+command file.project_settings
+focus-dialog '^Project Settings - gear$'
+wait-idle
+expect-dialog-fits
+expect-widget-property projectSettingsFormScroll visible true
+expect-widget-property projectSettingsFormSideways maximum 0
+focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+# Tab goes on to the buttons; back from there after the form was scrolled away.
+key Tab
+expect-widget-whole projectSettingsClose
+dialog-reveal-widget projectSettingsShowFolder
+expect-widget-whole projectSettingsShowFolder
+key shift+Tab
+expect-focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+# A shortcut letter.
+key alt+d
+expect-focus-widget projectDisplayName
+expect-widget-whole projectDisplayName
+# The wrapped notes, not cut.
+dialog-reveal-widget projectPartNumberingNote
+expect-widget-whole projectPartNumberingNote
+dialog-reveal-widget projectInstructionsSummary
+expect-widget-whole projectInstructionsSummary
+# A message shows below the form, wherever that is scrolled to.
+focus-widget projectAuthorEmail
+key ctrl+a
+type 'ada'
+key Tab
+expect-widget-property projectSettingsProblem text 'The author is a name and an email address.'
+expect-widget-whole projectSettingsProblem
+expect-dialog-fits
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 3. The same on a tall screen: the whole form, in its order, nothing to
+# scroll, also with the message.
+screen-room 1920 1500
+mark
+command file.project_settings
+focus-dialog '^Project Settings - gear$'
+wait-idle
+expect-dialog-fits
+expect-widgets-in-order projectSettingsShowFolder projectEditLocks projectDisplayName projectWebViewerUpdate projectPartNumbering projectDesignPolicyDefault projectInstructionsEdit projectSettingsClose
+expect-widget-property projectSettingsFormScroll maximum 0
+expect-widget-property projectSettingsFormSideways maximum 0
+focus-widget projectAuthorEmail
+key ctrl+a
+type 'ada'
+key Tab
+expect-widget-whole projectSettingsProblem
+expect-widget-property projectSettingsFormScroll maximum 0
+expect-dialog-fits
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 4. Another project's settings, from its row, on the small screen.
+mark
+open-file '${MITCAD_TEST_WORK}/h/Documents/Mitcad/Robot arm/Robot arm.mitcad'
+wait-log '^Projects row Robot arm at ' 30
+wait-idle
+screen-room 1024 600
+mark
+click-logged '^Projects row gear at '
+wait-idle
+click-logged '^Projects button Project Settings at '
+wait-log '^Projects panel: Project Settings of .*/gear [(]not the current project[)]$' 20
+focus-dialog '^Project Settings - gear$'
+wait-idle
+expect-dialog-fits
+expect-widget-property projectSettingsFormScroll visible true
+expect-widget-property projectSettingsFormSideways maximum 0
+focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 5. A Local project there, then Git chosen: the sharing fields in sight, and
+# the check's answer. Nothing is shared.
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Robot arm$'
+wait-idle
+expect-dialog-fits
+expect-widget-property projectSettingsFormScroll visible true
+button '^Git$' projectStorageCloud
+wait-log '^Project Settings: storage cloud [(]share[)]$' 10
+expect-focus-widget cloudAddress
+expect-widget-whole cloudAddress
+type '${MITCAD_TEST_WORK}/new.git'
+wait-log '^Cloud check .*/new[.]git: ' 20
+dialog-reveal-widget cloudStatus
+expect-widget-whole cloudStatus
+expect-dialog-fits
+expect-widget-property projectSettingsFormSideways maximum 0
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 6. On the tall screen the window grows with the sharing fields. Made low by
+# hand it scrolls and stays so when a note changes.
+screen-room 1920 1500
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Robot arm$'
+wait-idle
+expect-widget-property projectSettingsFormScroll maximum 0
+button '^Git$' projectStorageCloud
+wait-log '^Project Settings: storage cloud [(]share[)]$' 10
+expect-widget-whole cloudAddress
+expect-widget-property projectSettingsFormScroll maximum 0
+expect-dialog-fits
+button '^Local$' projectStorageLocal
+wait-log '^Project Settings: storage local$' 10
+dialog-resize 700 420
+expect-dialog-fits 1000 420
+expect-widget-property projectSettingsFormScroll visible true
+expect-widget-property projectSettingsFormSideways maximum 0
+focus-widget projectPartNumbering
+expect-widget-whole projectPartNumbering
+key space
+wait-log '^Project Settings: part numbering on, ' 20
+expect-dialog-fits 1000 420
+expect-widget-property projectSettingsFormScroll visible true
+dialog-reveal-widget projectPartNumberingNote
+expect-widget-whole projectPartNumberingNote
+focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+expect-widget-whole projectSettingsClose
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 7. Larger text on the small screen, with the sharing fields.
+application-font 150
+wait-idle
+screen-room 1024 600
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Robot arm$'
+wait-idle
+expect-dialog-fits
+expect-widget-property projectSettingsFormSideways maximum 0
+button '^Git$' projectStorageCloud
+wait-log '^Project Settings: storage cloud [(]share[)]$' 10
+expect-widget-whole cloudAddress
+dialog-reveal-widget projectPartNumberingNote
+expect-widget-whole projectPartNumberingNote
+focus-widget projectInstructionsEdit
+expect-widget-whole projectInstructionsEdit
+expect-dialog-fits
+button '^Close$' projectSettingsClose
+wait-log '^Project Settings closed$' 10
+focus-main
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,305 @@
+{
+  "comment": "SPDX-License-Identifier: MIT. MitCad's typical loudspeaker drivers (mitcad#7998), written by generate.py and built by script_designs.py into a library of their own (not the parts library: make-parts-library.py leaves this folder out, mitcad#4435). SOURCES.md says where their values are from.",
+  "categories": [
+    {
+      "id": "loudspeaker-woofers",
+      "name": "Loudspeakers/Woofers"
+    },
+    {
+      "id": "loudspeaker-tweeters",
+      "name": "Loudspeakers/Tweeters"
+    },
+    {
+      "id": "loudspeaker-radiators",
+      "name": "Loudspeakers/Passive radiators"
+    }
+  ],
+  "sources": "SOURCES.md",
+  "library_version": "0.1.0",
+  "components": [
+    {
+      "id": "woofer-80",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-80.json",
+      "name": "Woofer 80 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 80 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "80 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 84 mm, cut-out 72 mm, 4 screw holes of 4 mm on a circle of 78 mm. Fs 95 Hz, Qts 0.438, Vas 1.37 L, Sd 31 cm², Xmax 2.5 mm, 87.2 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-100",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-100.json",
+      "name": "Woofer 100 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 100 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "100 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 108 mm, cut-out 93 mm, 4 screw holes of 4.3 mm on a circle of 100 mm. Fs 70 Hz, Qts 0.378, Vas 3.97 L, Sd 52 cm², Xmax 3 mm, 88.6 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-130",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-130.json",
+      "name": "Woofer 130 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 130 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "130 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 138 mm, cut-out 120 mm, 4 screw holes of 4.5 mm on a circle of 129 mm. Fs 52 Hz, Qts 0.364, Vas 10.1 L, Sd 85 cm², Xmax 4 mm, 89 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-165",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-165.json",
+      "name": "Woofer 165 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 165 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "165 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 168 mm, cut-out 146 mm, 4 screw holes of 5 mm on a circle of 157 mm. Fs 42 Hz, Qts 0.348, Vas 25.1 L, Sd 136 cm², Xmax 5 mm, 90.4 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-200",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-200.json",
+      "name": "Woofer 200 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 200 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "200 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 210 mm, cut-out 184 mm, 6 screw holes of 5.5 mm on a circle of 197 mm. Fs 33 Hz, Qts 0.35, Vas 54 L, Sd 214 cm², Xmax 6.5 mm, 90.6 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-250",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-250.json",
+      "name": "Woofer 250 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 250 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "250 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 264 mm, cut-out 234 mm, 8 screw holes of 6 mm on a circle of 249 mm. Fs 27 Hz, Qts 0.353, Vas 107 L, Sd 346 cm², Xmax 8 mm, 91.1 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "woofer-300",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "woofer-300.json",
+      "name": "Woofer 300 mm",
+      "category": "loudspeaker-woofers",
+      "designation": "Woofer 300 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "woofer",
+        "speaker",
+        "bass",
+        "300 mm"
+      ],
+      "description": "A typical cone driver for loudspeaker studies, with its driver data. Frame 318 mm, cut-out 283 mm, 8 screw holes of 6.5 mm on a circle of 300 mm. Fs 23 Hz, Qts 0.336, Vas 200 L, Sd 515 cm², Xmax 9 mm, 92 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "dome-tweeter-25",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "dome-tweeter-25.json",
+      "name": "Dome Tweeter 25 mm",
+      "category": "loudspeaker-tweeters",
+      "designation": "Dome tweeter 25 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "driver",
+        "tweeter",
+        "dome",
+        "speaker",
+        "treble"
+      ],
+      "description": "A typical dome tweeter for loudspeaker studies, closed at its back, with its driver data. Frame 100 mm, cut-out 74 mm, 4 screw holes of 4 mm on a circle of 86 mm. Fs 900 Hz, Qts 0.811, Vas 0.00621 L, Sd 7 cm², Xmax 0.4 mm, 89.4 dB at 2.83 V and 1 m. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "passive-radiator-130",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "passive-radiator-130.json",
+      "name": "Passive Radiator 130 mm",
+      "category": "loudspeaker-radiators",
+      "designation": "Passive radiator 130 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "passive radiator",
+        "drone cone",
+        "speaker",
+        "bass"
+      ],
+      "description": "A typical passive radiator, a cone without a motor, for loudspeaker studies. Frame 138 mm, cut-out 120 mm, 4 screw holes of 4.5 mm on a circle of 129 mm. Fs 36 Hz, Vas 11.1 L, Sd 85 cm², Xmax 7 mm. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "passive-radiator-165",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "passive-radiator-165.json",
+      "name": "Passive Radiator 165 mm",
+      "category": "loudspeaker-radiators",
+      "designation": "Passive radiator 165 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "passive radiator",
+        "drone cone",
+        "speaker",
+        "bass"
+      ],
+      "description": "A typical passive radiator, a cone without a motor, for loudspeaker studies. Frame 168 mm, cut-out 146 mm, 4 screw holes of 5 mm on a circle of 157 mm. Fs 28 Hz, Vas 26.5 L, Sd 136 cm², Xmax 9 mm. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "passive-radiator-200",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "passive-radiator-200.json",
+      "name": "Passive Radiator 200 mm",
+      "category": "loudspeaker-radiators",
+      "designation": "Passive radiator 200 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "passive radiator",
+        "drone cone",
+        "speaker",
+        "bass"
+      ],
+      "description": "A typical passive radiator, a cone without a motor, for loudspeaker studies. Frame 210 mm, cut-out 184 mm, 6 screw holes of 5.5 mm on a circle of 197 mm. Fs 22 Hz, Vas 58.6 L, Sd 214 cm², Xmax 11 mm. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    },
+    {
+      "id": "passive-radiator-250",
+      "preview": {
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "license": "MIT",
+      "script": "passive-radiator-250.json",
+      "name": "Passive Radiator 250 mm",
+      "category": "loudspeaker-radiators",
+      "designation": "Passive radiator 250 mm, typical",
+      "keywords": [
+        "loudspeaker",
+        "passive radiator",
+        "drone cone",
+        "speaker",
+        "bass"
+      ],
+      "description": "A typical passive radiator, a cone without a motor, for loudspeaker studies. Frame 264 mm, cut-out 234 mm, 8 screw holes of 6 mm on a circle of 249 mm. Fs 17 Hz, Vas 129 L, Sd 346 cm², Xmax 14 mm. Typical values of MitCad's own, consistent with each other: no maker's driver has them."
+    }
+  ]
+}

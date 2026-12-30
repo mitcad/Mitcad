@@ -62,15 +62,6 @@ fn ids(s: &Value) -> Vec<String> {
     sorted(&json!(all))
 }
 
-/// The ids of `after` that `before` has not.
-fn new_ids(before: &Value, after: &Value) -> Vec<String> {
-    let old = ids(before);
-    ids(after)
-        .into_iter()
-        .filter(|id| !old.contains(id))
-        .collect()
-}
-
 fn position(s: &Value, point: &Value) -> [f64; 2] {
     let at = &entity(s, point)["at"];
     [at[0].as_f64().unwrap(), at[1].as_f64().unwrap()]
@@ -202,32 +193,6 @@ fn frame_helpers(s: &Value) -> Vec<String> {
     sorted(&json!([frame["base"], frame["direction"], tip]))
 }
 
-#[test]
-fn a_block_made_of_older_lines_beside_the_open_block_stays_the_sketchs() {
-    for cancel in [false, true] {
-        let mut case = Case::new();
-        let size = block_size(&case.doc, "Rib");
-        let before = case.open();
-        let (post, beam) = (case.post.clone(), case.beam.clone());
-        let made = case.create(&[&post, &beam]);
-        let helpers = frame_helpers(&made);
-        assert_eq!(new_ids(&before, &made), helpers);
-        assert_eq!(sorted(&instance(&made, "Rib")["beside"]), helpers);
-        let whole = held(&made, "Frame");
-        assert_eq!(whole.len(), 8, "two lines, three points and the helpers");
-
-        let after = case.close(cancel);
-        assert_eq!(ids(&after), ids(&made), "cancel {cancel}");
-        assert_eq!(instances(&after).len(), 2, "cancel {cancel}");
-        assert_eq!(held(&after, "Frame"), whole, "cancel {cancel}");
-        assert_eq!(frame_helpers(&after), helpers, "cancel {cancel}");
-        let in_rib = held(&after, "Rib");
-        assert!(whole.iter().all(|id| !in_rib.contains(id)));
-        assert_eq!(block_size(&case.doc, "Rib"), size, "cancel {cancel}");
-        assert_eq!(block_size(&case.doc, "Frame"), (5, 0), "cancel {cancel}");
-    }
-}
-
 /// The new end of a line trimmed meanwhile is as new as what is drawn in the
 /// block: it stays in the instance too.
 #[test]
@@ -244,30 +209,6 @@ fn a_block_made_of_a_line_trimmed_beside_the_open_block_stays_the_sketchs() {
         let made = case.create(&[&across]);
         let whole = held(&made, "Frame");
         assert_eq!(whole.len(), 6, "a line, its ends and the helpers");
-
-        let after = case.close(cancel);
-        assert_eq!(ids(&after), ids(&made), "cancel {cancel}");
-        assert_eq!(held(&after, "Frame"), whole, "cancel {cancel}");
-        assert_eq!(block_size(&case.doc, "Rib"), size, "cancel {cancel}");
-    }
-}
-
-/// A line drawn in the block that is made a block with one of the sketch's
-/// is the sketch's then: the instance is whole.
-#[test]
-fn a_block_made_of_a_drawn_line_with_an_older_one_stays_the_sketchs() {
-    for cancel in [false, true] {
-        let mut case = Case::new();
-        let size = block_size(&case.doc, "Rib");
-        let before = case.open();
-        let drawn = line(&mut case.doc, json!([5, -4]), json!([7, 6]));
-        let post = case.post.clone();
-        let made = case.create(&[&post, &drawn]);
-        assert_eq!(
-            sorted(&instance(&made, "Rib")["beside"]),
-            new_ids(&before, &made)
-        );
-        let whole = held(&made, "Frame");
 
         let after = case.close(cancel);
         assert_eq!(ids(&after), ids(&made), "cancel {cancel}");

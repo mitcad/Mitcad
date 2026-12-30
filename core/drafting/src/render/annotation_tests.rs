@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::super::{PenGroup, TextRun, ViewSpec, ViewTiles, render_view};
-use super::{arrowhead, table_cells};
+use super::table_cells;
 use crate::entity::{Common, EntityKind, MText, Text};
 use crate::handle::Handle;
 use crate::kinds::{MLeader, MLeaderBranch, MLeaderContent, TableCell, TableEntity};
@@ -205,20 +205,16 @@ fn multileaders_draw_lines_arrows_and_text() {
     assert_eq!(lines[1], &vec![10.0, 20.0, 20.0, 20.0]);
     let fills: usize = g.iter().map(|g| g.fills.len()).sum();
     assert_eq!(fills, 1);
+    // The arrowhead: its tip at the line's start, 3 long along the line.
+    let ring = &g.iter().find_map(|g| g.fills.first()).unwrap()[0];
+    assert!(near(ring[0], 0.0) && near(ring[1], 0.0), "{ring:?}");
+    let base = [(ring[2] + ring[4]) / 2.0, (ring[3] + ring[5]) / 2.0];
+    assert!(near(base[0].hypot(base[1]), 3.0), "{ring:?}");
+    assert!(near(base[1], 2.0 * base[0]), "{ring:?}");
     let runs = texts(&v);
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].text, "Weld");
     assert!(near(runs[0].at[1], 21.0 - 2.5));
-}
-
-/// The closed filled arrow: its tip, its length along the line.
-#[test]
-fn arrowheads() {
-    let [tip, a, b] = arrowhead([0.0, 0.0], [10.0, 0.0], 3.0).unwrap();
-    assert_eq!(tip, [0.0, 0.0]);
-    assert!(near(a[0], 3.0) && near(b[0], 3.0));
-    assert!(near(a[1], 0.5) && near(b[1], -0.5));
-    assert!(arrowhead([1.0, 1.0], [1.0, 1.0], 3.0).is_none());
 }
 
 fn table() -> TableEntity {

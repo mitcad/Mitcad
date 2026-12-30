@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Raster images and PDF underlays of 2D drafting (mitcad#5219;
-//! `reference/drafting.md` "2D drafting: images and PDF underlays"):
+//! `reference/drafting.md` "Images and PDF underlays"):
 //! `drafting_attach_image` attaches an image file (PNG, JPEG, BMP, TIFF,
 //! GIF) and places an image of it, `drafting_attach_pdf` a page of a PDF
 //! file as an underlay (read as vectors), `drafting_clip_image` clips an

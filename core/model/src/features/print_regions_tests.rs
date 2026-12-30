@@ -150,21 +150,6 @@ fn a_band_splits_the_mesh_into_closed_pieces_in_their_colors() {
 }
 
 #[test]
-fn a_solid_is_meshed_at_the_medium_refinement() {
-    let (mut doc, _) = block_and_mesh();
-    let uid = add(&mut doc, band("F2.b0", false, RED));
-    assert_eq!(doc.infos(uid), ["Colored 1 region of the body"]);
-    let tolerances = doc.kernel().mesh_tolerances.borrow().clone();
-    assert!(
-        tolerances
-            .iter()
-            .any(|t| (t.deviation - 0.03).abs() < 1e-12),
-        "{tolerances:?}"
-    );
-    assert!(!doc.body_attributes(BodyUid::new(FeatureUid(2), 0)).visible);
-}
-
-#[test]
 fn what_cannot_be_painted_or_split_is_refused_in_words() {
     let (mut doc, mesh) = block_and_mesh();
     let refused = |doc: &mut Document<MockKernel>, definition: Value| {

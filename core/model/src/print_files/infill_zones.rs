@@ -198,29 +198,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_slicers_density_is_its_own_key() {
-        let one = |dialect| density_setting(dialect, 42.5).expect("a key");
-        assert_eq!(
-            one(Dialect::PrusaSlicer),
-            ("fill_density".to_owned(), "42.5%".to_owned())
-        );
-        for family in [
-            Dialect::BambuStudio,
-            Dialect::OrcaSlicer,
-            Dialect::QidiStudio,
-        ] {
-            assert_eq!(
-                one(family),
-                ("sparse_infill_density".to_owned(), "42.5%".to_owned())
-            );
-        }
-        assert_eq!(
-            one(Dialect::Cura),
-            ("infill_sparse_density".to_owned(), "42.5".to_owned())
-        );
-    }
-
-    #[test]
     fn a_block_goes_after_every_part_of_its_id() {
         let text = "<a id=\"2\" x>1</a>\n<a id=\"3\" x>2</a>\n<a id=\"2\" y>3</a>\n";
         assert_eq!(

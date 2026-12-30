@@ -175,7 +175,12 @@ bool CommandSession::scriptInputs(const QJsonObject& inputs, const ItemReader& r
                   QStringLiteral(" (%1)").arg(item->logDescription());
           return false;
         }
-        items.append(input.takenIn(*item, m_state, m_host));
+        const SelectionItem taken = input.takenIn(*item, m_state, m_host);
+        if (input.wholeThings && !taken.isValid()) { // mitcad#7845
+          error = tr("%1: %2").arg(m_def.name, input.wholeThings->none(*item, m_host));
+          return false;
+        }
+        items.append(taken);
       }
       // One item in an edit where a new feature takes several (mitcad#2670).
       const int max = input.maxWhen(isEditing());

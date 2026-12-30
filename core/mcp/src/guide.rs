@@ -74,6 +74,12 @@ pub(crate) const TOPICS: &[(&str, &str)] = &[
         "drafting-2d",
         include_str!("../guide/mitcad-modeling/references/drafting-2d.md"),
     ),
+    // Changing a profile or a part for another: which command for what,
+    // what is kept and what to check (mitcad#7465).
+    (
+        "changing-parts",
+        include_str!("../guide/mitcad-modeling/references/changing-parts.md"),
+    ),
 ];
 
 /// A line of the index.

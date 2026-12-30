@@ -6,10 +6,13 @@
 //      light and dark palettes and on palettes like the macOS system's
 //      (white highlighted text, a light grey highlight of an inactive
 //      list); the count badge's text is at least 4.5:1 on its fill;
-//   8. the search rows at their smallest width (keepMinimumWidth of a host
-//      asked for less than its rows need): "Show items without a license"
-//      as wide as its text needs, the license list and the search field
-//      no narrower than their minimum (about 18 characters for the field);
+//   8. the search row and the filters (PartFilters, mitcad#7929) at their
+//      smallest width (keepMinimumWidth of a host asked for less than its
+//      rows need): the field no narrower than its minimum (about 18
+//      characters), Filters, every chip, what is hidden with Show All and
+//      the tiles' size whole in their row, and the panel's fields and check
+//      boxes in the panel; the chips and their number as filters are set, ×
+//      and Reset, and the row as high without a filter as with one;
 //   mitcad#5613: a tile's name whole in two lines at the default tile size
 //      (broken between words, a longer one elided at its second line's
 //      end), and the placeholder of a design without a picture (the
@@ -21,8 +24,7 @@
 //      smoothed edge unmixed (storedPictureTests).
 //   mitcad#6093: the badge of a library for subscribers, whole in its tile
 //      and clear of the star at every tile size and text size, its text at
-//      least 4.5:1 on both themes, and in the details' picture's corner; the
-//      check box on a row of its own no wider than the filters over it.
+//      least 4.5:1 on both themes, and in the details' picture's corner.
 //   9. the Groups list (GroupListTree, mitcad#5611), on MitCad's light and
 //      dark palettes with a pure red highlight and on a style that frames
 //      the current cell in pure red: a selected row (a top-level one and a
@@ -41,6 +43,7 @@
 #include <memory>
 #include <vector>
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -48,15 +51,19 @@
 #include <QComboBox>
 #include <QFont>
 #include <QFontMetrics>
+#include <QFrame>
 #include <QImage>
 #include <QItemSelectionModel>
-#include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QList>
 #include <QPainter>
 #include <QPalette>
+#include <QPoint>
 #include <QProxyStyle>
+#include <QPushButton>
 #include <QRect>
+#include <QSlider>
 #include <QString>
 #include <QStringList>
 #include <QStyle>
@@ -67,6 +74,7 @@
 
 #include "framework/Theme.hpp"
 #include "framework/WindowStyle.hpp"
+#include "library/PartFilters.hpp"
 #include "library/PartGridLook.hpp"
 
 namespace {
@@ -143,38 +151,156 @@ void tileTests() {
   QApplication::setPalette(kept);
 }
 
+// The search row and the filters as a window has them (mitcad#7929).
+struct FiltersHost {
+  QWidget window;
+  QLineEdit* search = new QLineEdit;
+  mitcad::PartFilters* filters = new mitcad::PartFilters;
+  QComboBox* units = new QComboBox;
+  QComboBox* supplier = new QComboBox;
+  QComboBox* license = new QComboBox;
+  QCheckBox* pipes = new QCheckBox(QStringLiteral("Only components for &pipes"));
+  QCheckBox* subscriber = new QCheckBox(QStringLiteral("Show Pro and &Enterprise libraries"));
+  QSlider* size = new QSlider(Qt::Horizontal);
+  QList<QList<QWidget*>> changes;
+
+  FiltersHost() {
+    search->setClearButtonEnabled(true);
+    auto* layout = new QVBoxLayout(&window);
+    layout->addLayout(mitcad::makeSearchRow(search, filters->button()));
+    layout->addWidget(filters);
+    layout->addStretch(1);
+    units->setObjectName(QStringLiteral("units"));
+    units->addItem(QStringLiteral("All"), QStringLiteral("both"));
+    units->addItem(QStringLiteral("Metric only"), QStringLiteral("metric"));
+    supplier->setObjectName(QStringLiteral("supplier"));
+    supplier->addItem(QStringLiteral("All"), QString());
+    supplier->addItem(QStringLiteral("Fasteners, Bolts & Fittings of the Whole North Ltd"), QStringLiteral("long"));
+    license->setObjectName(QStringLiteral("license"));
+    license->addItem(QStringLiteral("All"), QString());
+    license->addItem(QStringLiteral("No license"), QStringLiteral(":none"));
+    pipes->setObjectName(QStringLiteral("pipes"));
+    filters->addChoice(QStringLiteral("U&nits:"), units, QStringLiteral("both"));
+    filters->addChoice(QStringLiteral("Supplie&r:"), supplier, QString());
+    filters->addChoice(QStringLiteral("&License:"), license, QString(), false);
+    filters->addOption(subscriber);
+    filters->addSwitch(pipes);
+    size->setFixedWidth(120);
+    filters->setTrailing(size);
+    QObject::connect(filters, &mitcad::PartFilters::changed, &window,
+                     [this](const QList<QWidget*>& fields) { changes.append(fields); });
+  }
+
+  QWidget* part(const char* name) { return window.findChild<QWidget*>(QLatin1String(name)); }
+  bool shows(const char* name) {
+    const QWidget* widget = part(name);
+    return widget != nullptr && widget->isVisibleTo(&window);
+  }
+  void press(const char* name) {
+    if (auto* button = qobject_cast<QAbstractButton*>(part(name))) {
+      button->click();
+    }
+  }
+  void lay(int width) {
+    window.resize(width, 400);
+    window.grab(); // a pending resize goes to the layout when it is grabbed
+    window.layout()->activate();
+  }
+};
+
+void filtersTests() {
+  FiltersHost host;
+  mitcad::PartFilters* filters = host.filters;
+  host.lay(900);
+  const int height = filters->height();
+  CHECK(filters->countInUse() == 0 && !host.shows("unitsChip") && !host.shows("partPickerShowAll"),
+        QStringLiteral("a chip without a filter"));
+
+  // Each filter in use is a chip with its value, counted on the button.
+  host.units->setCurrentIndex(1);
+  host.license->setCurrentIndex(1);
+  host.subscriber->setChecked(true);
+  filters->setHiddenCount(6);
+  host.lay(900);
+  CHECK(filters->valuesInUse() == (QStringList{QStringLiteral("Metric only"), QStringLiteral("No license")}),
+        filters->valuesInUse().join(QStringLiteral(", ")));
+  CHECK(host.shows("unitsChip") && host.shows("licenseChip") && !host.shows("supplierChip") && !host.shows("pipesChip"),
+        QStringLiteral("the chips"));
+  CHECK(filters->button()->accessibleName().contains(QLatin1Char('2')), filters->button()->accessibleName());
+  CHECK(host.shows("partPickerHidden") && host.shows("partPickerShowAll"), QStringLiteral("what is hidden"));
+  CHECK(filters->height() == height,
+        QStringLiteral("the row %1 px high without a filter, %2 with").arg(height).arg(filters->height()));
+
+  // A chip's × takes that filter alone off, and says which.
+  host.changes.clear();
+  host.press("licenseChipRemove");
+  CHECK(host.license->currentIndex() == 0 && host.units->currentIndex() == 1 && !host.shows("licenseChip"),
+        QStringLiteral("the × of the license"));
+  CHECK(host.changes.size() == 1 && host.changes.constFirst() == QList<QWidget*>{host.license},
+        QStringLiteral("what the × changed"));
+
+  // Reset: every filter to All at once; the check box that adds stays.
+  host.pipes->setChecked(true);
+  CHECK(filters->countInUse() == 2 && host.shows("pipesChip"), QStringLiteral("the pipes' chip"));
+  host.changes.clear();
+  host.press("partPickerFilterReset");
+  CHECK(filters->countInUse() == 0 && !host.pipes->isChecked() && host.units->currentIndex() == 0,
+        QStringLiteral("a filter left after Reset"));
+  CHECK(host.subscriber->isChecked(), QStringLiteral("Reset took libraries away"));
+  CHECK(host.changes.size() == 1, QStringLiteral("Reset told %1 times").arg(host.changes.size()));
+
+  // A filter the window does not have now is not in use.
+  host.supplier->setCurrentIndex(1);
+  filters->setOffered(host.supplier, false);
+  CHECK(filters->countInUse() == 0 && !host.shows("supplierChip"), QStringLiteral("a filter not offered"));
+}
+
 void searchRowTests() {
-  QWidget host;
-  auto* label = new QLabel(QStringLiteral("&Search:"));
-  auto* search = new QLineEdit;
-  search->setClearButtonEnabled(true);
-  search->setPlaceholderText(QStringLiteral("Search: name, standard, size, tag (e.g. 4762, washer, M5)"));
-  auto* filters = new QWidget;
-  QBoxLayout* rows = mitcad::makeSearchRows(label, search, filters);
-  auto* license = new QComboBox;
-  license->addItems({QStringLiteral("Accepted licenses"), QStringLiteral("Any license")});
-  auto* unlicensed = new QCheckBox(QStringLiteral("Show items &without a license"));
-  mitcad::addSearchFilter(filters, license);
-  mitcad::addSearchFilter(filters, unlicensed);
-  auto* layout = new QVBoxLayout(&host);
-  layout->addLayout(rows);
+  FiltersHost host;
+  host.units->setCurrentIndex(1);
+  host.supplier->setCurrentIndex(1);
+  host.license->setCurrentIndex(1);
+  host.pipes->setChecked(true);
+  host.filters->setHiddenCount(1234);
   // Asked for less than the rows need, as Browse Components' grid was.
-  mitcad::keepMinimumWidth(&host, 40);
-  CHECK(host.minimumWidth() >= host.minimumSizeHint().width(), QStringLiteral("the minimum below the rows' need"));
-  host.resize(host.minimumWidth(), host.minimumSizeHint().height());
-  // A pending resize goes to the layout when the host is grabbed.
-  host.grab();
-  layout->activate();
-  CHECK(unlicensed->width() >= unlicensed->sizeHint().width(),
-        QStringLiteral("the check box %1 px of %2").arg(unlicensed->width()).arg(unlicensed->sizeHint().width()));
-  CHECK(license->width() >= license->minimumSizeHint().width(),
-        QStringLiteral("the license list %1 px of %2").arg(license->width()).arg(license->minimumSizeHint().width()));
-  const int wanted = mitcad::searchFieldMinimumWidth(search);
-  CHECK(wanted >= search->fontMetrics().horizontalAdvance(QStringLiteral("x")) * 18, QStringLiteral("18 characters"));
-  CHECK(search->width() >= wanted, QStringLiteral("the search field %1 px of %2").arg(search->width()).arg(wanted));
-  // The filters under the search, left-aligned in their row.
-  CHECK(filters->geometry().top() >= search->geometry().bottom(), QStringLiteral("the filters beside the search"));
-  CHECK(license->geometry().left() <= unlicensed->geometry().left(), QStringLiteral("the filters' order"));
+  mitcad::keepMinimumWidth(&host.window, 40);
+  CHECK(host.window.minimumWidth() >= host.window.minimumSizeHint().width(),
+        QStringLiteral("the minimum below the rows' need"));
+  host.lay(host.window.minimumWidth());
+  const int wanted = mitcad::searchFieldMinimumWidth(host.search);
+  CHECK(wanted >= host.search->fontMetrics().horizontalAdvance(QStringLiteral("x")) * 18, QStringLiteral("18 characters"));
+  CHECK(host.search->width() >= wanted,
+        QStringLiteral("the search field %1 px of %2").arg(host.search->width()).arg(wanted));
+  const QPushButton* button = host.filters->button();
+  CHECK(button->width() >= button->sizeHint().width() && button->x() >= host.search->geometry().right(),
+        QStringLiteral("Filters %1 px of %2").arg(button->width()).arg(button->sizeHint().width()));
+  // Wrapped, none of the row's parts is cut or over another.
+  QList<QRect> placed;
+  for (const char* name : {"unitsChip", "supplierChip", "licenseChip", "pipesChip", "partPickerHidden", "partPickerShowAll"}) {
+    const QWidget* widget = host.part(name);
+    if (widget == nullptr) {
+      CHECK(widget != nullptr, QLatin1String(name));
+      continue;
+    }
+    const QRect at(widget->mapTo(host.filters, QPoint(0, 0)), widget->size());
+    CHECK(widget->isVisibleTo(&host.window) && host.filters->rect().contains(at) &&
+              at.width() >= widget->sizeHint().width(),
+          QStringLiteral("%1 is cut").arg(QLatin1String(name)));
+    CHECK(std::none_of(placed.cbegin(), placed.cend(), [&at](const QRect& other) { return other.intersects(at); }),
+          QStringLiteral("%1 is over another").arg(QLatin1String(name)));
+    placed << at;
+  }
+  const QRect size(host.size->mapTo(host.filters, QPoint(0, 0)), host.size->size());
+  CHECK(host.filters->rect().contains(size) && size.right() >= host.filters->width() - 2, QStringLiteral("the tiles' size"));
+  // The panel's own rows.
+  QFrame* panel = host.filters->panel();
+  panel->layout()->activate();
+  panel->adjustSize();
+  for (const QWidget* field : std::initializer_list<const QWidget*>{host.units, host.supplier, host.license, host.pipes,
+                                                                    host.subscriber}) {
+    CHECK(panel->rect().contains(field->geometry()) && field->width() >= field->minimumSizeHint().width(),
+          QStringLiteral("%1 is cut in the panel").arg(field->objectName()));
+  }
 }
 
 // mitcad#6093: Pro and Enterprise in the tile's upper left corner.
@@ -216,36 +342,6 @@ void levelBadgeTests() {
           name + QStringLiteral(": the badge alone"));
   }
   QApplication::setPalette(kept);
-}
-
-// mitcad#6093: a filter on a row of its own under the filters.
-void filterRowTests() {
-  QWidget host;
-  auto* search = new QLineEdit;
-  auto* filters = new QWidget;
-  QBoxLayout* rows = mitcad::makeSearchRows(new QLabel(QStringLiteral("&Search:")), search, filters);
-  auto* unlicensed = new QCheckBox(QStringLiteral("Show items &without a license"));
-  mitcad::addSearchFilter(filters, unlicensed);
-  auto* source = new QComboBox;
-  source->addItem(QStringLiteral("All sources"));
-  mitcad::addSearchFilter(filters, source);
-  auto* layout = new QVBoxLayout(&host);
-  layout->addLayout(rows);
-  const int before = host.minimumSizeHint().width();
-  auto* subscriber = new QCheckBox(QStringLiteral("Show Pro and &Enterprise libraries"));
-  mitcad::addSearchFilterRow(rows, subscriber);
-  layout->activate();
-  CHECK(host.minimumSizeHint().width() == before, QStringLiteral("the row widens the window"));
-  host.resize(host.minimumSizeHint());
-  host.grab();
-  layout->activate();
-  CHECK(subscriber->geometry().top() >= filters->geometry().bottom(), QStringLiteral("not under the filters"));
-  CHECK(subscriber->width() >= subscriber->sizeHint().width(), QStringLiteral("the check box is cut"));
-  // Hidden, it takes no room.
-  const int with = host.minimumSizeHint().height();
-  subscriber->hide();
-  layout->activate();
-  CHECK(host.minimumSizeHint().height() < with, QStringLiteral("a hidden row keeps its room"));
 }
 
 // Item 9: the palette's highlight and the style's focus frame, pure red.
@@ -569,7 +665,7 @@ int partGridLookTests() {
   storedPictureTests();
   tileTests();
   searchRowTests();
-  filterRowTests();
+  filtersTests();
   levelBadgeTests();
   tileNameTests(QApplication::font());
   for (const int pixels : {12, 16, 22}) {

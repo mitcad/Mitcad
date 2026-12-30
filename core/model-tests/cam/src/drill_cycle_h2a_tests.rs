@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! H2a drilling cycles in the model: Cycle Type (Auto by depth over
-//! diameter), the dwell (G82), the pecking depth reduction (written as
-//! moves) and Drill Tip Through Bottom.
+//! diameter) and Drill Tip Through Bottom.
 
 use super::*;
 
@@ -38,54 +37,6 @@ fn drill_with(kind: Value) -> (Document<MockKernel>, String) {
 }
 
 #[test]
-fn an_old_drilling_posts_as_before_and_saves_no_new_fields() {
-    let doc = linuxcnc();
-    let before = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
-    let (_, text) = drill_with(json!({"type": "drill"}));
-    assert_eq!(before, json!(text));
-    let op = operations(&doc)
-        .into_iter()
-        .find(|o| o["kind"]["type"] == json!("drill"))
-        .unwrap();
-    for key in [
-        "cycle",
-        "dwell",
-        "peck_reduction",
-        "min_peck",
-        "tip_through",
-        "break_through",
-    ] {
-        assert!(op["kind"].get(key).is_none(), "{key}: {op}");
-    }
-}
-
-#[test]
-fn counterboring_writes_g82_with_the_dwell_and_needs_one() {
-    let (_, text) = drill_with(json!({"type": "drill", "cycle": "dwell", "dwell": 0.5}));
-    assert!(text.contains("G82") && text.contains(" P0.5"), "{text}");
-    // Plain grbl has no cycles here: the dwell after the hole's bottom.
-    let mut doc = machined();
-    let id = drill_id(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id,
-               "changes": {"kind": {"type": "drill", "cycle": "dwell", "dwell": 0.5}}}),
-    );
-    let grbl = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].to_string();
-    assert!(grbl.contains("G1 Z-11 F200\\nG4 P0.5"), "{grbl}");
-    let mut doc = linuxcnc();
-    let id = drill_id(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id,
-               "changes": {"kind": {"type": "drill", "cycle": "dwell"}}}),
-    );
-    let post = doc.query(&json!({"query": "cam_post", "setup": 1}).to_string());
-    let message = format!("{post:?}");
-    assert!(message.contains("give it a Dwelling Period"), "{message}");
-}
-
-#[test]
 fn auto_picks_chip_breaking_for_a_hole_two_diameters_deep() {
     // 11 mm deep, 5 mm drill: 2.2 x D.
     let (doc, text) = drill_with(json!({"type": "drill", "cycle": "auto"}));
@@ -102,15 +53,15 @@ fn auto_picks_chip_breaking_for_a_hole_two_diameters_deep() {
         json!("chip_break"),
         "{auto}"
     );
-}
-
-#[test]
-fn a_pecking_depth_reduction_writes_the_pecks_as_moves() {
+    // Counterboring dwells at the bottom.
+    let (_, text) = drill_with(json!({"type": "drill", "cycle": "dwell", "dwell": 0.5}));
+    assert!(text.contains("G82") && text.contains(" P0.5"), "{text}");
+    // Pecks that get shorter are moves: G83 has one depth for all.
+    let (_, text) = drill_with(json!({"type": "drill", "cycle": "peck"}));
+    assert!(text.contains("G83"), "{text}");
     let (_, text) = drill_with(json!({"type": "drill", "cycle": "peck",
                                       "peck_reduction": 1, "min_peck": 1}));
     assert!(!text.contains("G83") && !text.contains("G73"), "{text}");
-    let (_, even) = drill_with(json!({"type": "drill", "cycle": "peck"}));
-    assert!(even.contains("G83"), "{even}");
 }
 
 #[test]

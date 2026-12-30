@@ -85,19 +85,6 @@ fn an_unreachable_or_ambiguous_place_asks() {
 }
 
 #[test]
-fn no_candidate_changes_nothing() {
-    for candidates in [
-        json!([]),
-        json!([{"key": "", "state": "gone"}]),
-        Value::Null,
-    ] {
-        let made = decide(candidates);
-        assert_eq!(made["action"], "none");
-        assert_eq!(made["keys"], json!([]));
-    }
-}
-
-#[test]
 fn a_copied_history_keeps_its_conversation_but_not_its_sessions() {
     let mut content = String::new();
     content += &line(

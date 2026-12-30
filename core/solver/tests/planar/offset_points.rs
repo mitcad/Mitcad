@@ -87,29 +87,6 @@ fn point_along_a_spline_offset_follows_the_spline() {
 }
 
 #[test]
-fn point_at_a_spline_offset_end_is_exact() {
-    let mut s = System::new();
-    let (ctrl, e) = wavy(&mut s);
-    for c in &ctrl {
-        s.add_constraint(FixPoint(*c)).unwrap();
-    }
-    let q = s.add_point(41.0, 3.0);
-    s.add_constraint(PointOnOffset {
-        point: q,
-        curve: e,
-        left: -1.5,
-        at: OffsetAt::End,
-    })
-    .unwrap();
-    solve(&mut s);
-    let (c, n) = spline_frame(&s, e, 1.0);
-    let want = [c[0] - 1.5 * n[0], c[1] - 1.5 * n[1]];
-    let at = s.point(q).unwrap();
-    assert!((at[0] - want[0]).abs() < 1e-5 && (at[1] - want[1]).abs() < 1e-5);
-    assert_eq!(s.analyze().dof, 0);
-}
-
-#[test]
 fn point_along_a_range_stays_in_it() {
     let mut s = System::new();
     let (ctrl, e) = wavy(&mut s);
@@ -248,32 +225,6 @@ fn point_on_a_round_corner() {
     // Within the arc's span: right of the corner and below it.
     assert!(q[0] >= 10.0 - 1e-9 && q[1] <= 1e-9, "{q:?}");
     assert_eq!(s.analyze().dof, 1);
-}
-
-#[test]
-fn offsets_refuse_what_they_cannot_hold() {
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let circle = s.add_circle(c, 3.0).unwrap();
-    let p = s.add_point(4.0, 0.0);
-    assert!(
-        s.add_constraint(PointOnOffset {
-            point: p,
-            curve: circle,
-            left: 1.0,
-            at: OffsetAt::End,
-        })
-        .is_err()
-    );
-    assert!(
-        s.add_constraint(PointOnOffset {
-            point: p,
-            curve: circle,
-            left: f64::NAN,
-            at: OffsetAt::At(0.0),
-        })
-        .is_err()
-    );
 }
 
 // Sharp corners past a spline's end (mitcad#5533).

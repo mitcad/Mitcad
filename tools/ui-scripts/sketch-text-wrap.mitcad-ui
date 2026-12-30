@@ -12,9 +12,7 @@
 # The words are 9 or 10 letters of the bundled Droid Sans, each 23 to
 # 26 mm wide at 5 mm (the Text tool's default) and 14 to 16 mm at 3 mm:
 # one to a line of 40 mm at 5 mm, two at 3 mm, one again at 3 mm in a
-# frame about 22 mm wide. Run by tools/ui-sketch-text-wrap-test.sh (Linux),
-# tools/ui-windows-sketch-text-wrap-test.ps1 (Windows) and
-# tools/ui-macos-sketch-text-wrap-test.sh (macOS).
+# frame about 22 mm wide. Run by tools/ui-sketch-text-wrap-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

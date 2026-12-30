@@ -4,17 +4,17 @@
 # check-all sources: app/framework/TestDriverFiles.cpp core/vcs core/ffi/src/vcs.rs core/ffi/src/projects.rs
 # check-all sources: tools/cli tools/ui-scripts/project-files.mitcad-ui
 # A project's other files (mitcad#2204) in the Projects panel through the
-# real UI, the shared input script tools/ui-scripts/project-files.mitcad-ui
-# (also run by tools/ui-windows-project-files-test.ps1), once in the
-# Floating layout (project Shop) and once in the Docked one (project Lab).
-# mitcad-cli makes each Local project with the design plate.mitcad, a PNG
-# and a PDF recorded beside it, and then changes the PDF as its own app
-# would; the script checks that the files are listed after the design with
-# their marks and tooltip, that a double-click hands the PNG to the system's
-# app (a stub: MITCAD_TEST_LOG_URLS, nothing opens), that Record Changes
-# records the changed PDF, that Add Files… and a drop from the file manager
-# each copy a file in as one version, and that a file is renamed in place
-# and deleted as a version. The versions are then checked with mitcad-cli.
+# real UI, the shared input script tools/ui-scripts/project-files.mitcad-ui,
+# once in the Floating layout (project Shop) and once in the Docked one
+# (project Lab). mitcad-cli makes each Local project with the design
+# plate.mitcad, a PNG and a PDF recorded beside it, and then changes the PDF as
+# its own app would; the script checks that the files are listed after the
+# design with their marks and tooltip, that a double-click hands the PNG to the
+# system's app (a stub: MITCAD_TEST_LOG_URLS, nothing opens), that Record
+# Changes records the changed PDF, that Add Files… and a drop from the file
+# manager each copy a file in as one version, and that a file is renamed in
+# place and deleted as a version. The versions are then checked with
+# mitcad-cli.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).
@@ -97,7 +97,9 @@ check_versions() {
 
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
 mkdir -p "$MITCAD_PROJECTS_DIR"
-make_project Shop
+if ui_layout_pass floating; then
+  make_project Shop
+fi
 make_project Lab
 
 # The panel shown at the start, as for a user who turned it on (mitcad#1020:
@@ -107,14 +109,17 @@ printf '[projects]\npanel=true\npanelTopBar=true\n' >> "$UI_CONFIG/Mitcad/Mitcad
 
 ui_start_display
 
-echo "--- 1. Floating: the project Shop"
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-files.mitcad-ui
-# Its design open: the panel lists the open projects only (mitcad#2469).
-MITCAD_TEST_WORK=$work/Shop MITCAD_TEST_PROJECT=Shop MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Shop \
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=floating --open "$MITCAD_PROJECTS_DIR/Shop/plate.mitcad"
-wait_driver 'Floating'
-ui_expect_log 'TestDriver: done' 'Floating: listed, opened, recorded, added, dropped, renamed and deleted'
-check_versions Shop
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  echo "--- 1. Floating: the project Shop"
+  # Its design open: the panel lists the open projects only (mitcad#2469).
+  MITCAD_TEST_WORK=$work/Shop MITCAD_TEST_PROJECT=Shop MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Shop \
+    ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=floating --open "$MITCAD_PROJECTS_DIR/Shop/plate.mitcad"
+  wait_driver 'Floating'
+  ui_expect_log 'TestDriver: done' 'Floating: listed, opened, recorded, added, dropped, renamed and deleted'
+  check_versions Shop
+fi
 
 echo "--- 2. Docked: the project Lab"
 UI_MARK=0 # a new log

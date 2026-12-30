@@ -27,6 +27,9 @@ pub struct ImportDeadline {
     started: Instant,
     /// The time limit (s).
     seconds: f64,
+    /// The seconds from the start after which it is over: the limit, or
+    /// less for a part of the import ([`ImportDeadline::share`]).
+    over_after: f64,
 }
 
 impl ImportDeadline {
@@ -38,6 +41,7 @@ impl ImportDeadline {
             .map(|seconds| Self {
                 started: now(),
                 seconds,
+                over_after: seconds,
             })
     }
 
@@ -50,7 +54,21 @@ impl ImportDeadline {
     /// `Options::time_limit` (its remaining items take the file's bodies
     /// once its own clock has passed it; 0: at once).
     pub fn left(&self) -> f64 {
-        (self.seconds - since(self.started).as_secs_f64()).max(0.0)
+        (self.over_after - since(self.started).as_secs_f64()).max(0.0)
+    }
+
+    /// The deadline of a part of the import that may take `share` (0 to 1)
+    /// of the time left now, the rest being for what comes after it
+    /// (mitcad#6827: the documents a design refers to are imported before
+    /// its timeline, and took all the time a large package's reading had
+    /// left, so that every item of the design itself fell back). It is told
+    /// as the import's limit.
+    pub fn share(&self, share: f64) -> Self {
+        let kept = self.left() * (1.0 - share.clamp(0.0, 1.0));
+        Self {
+            over_after: self.over_after - kept,
+            ..*self
+        }
     }
 
     /// Whether it is over.
@@ -75,6 +93,7 @@ mod tests {
         let deadline = ImportDeadline {
             started,
             seconds: 60.0,
+            over_after: 60.0,
         };
         // A try run again copies the deadline: it has what is left.
         let again = deadline;
@@ -87,9 +106,32 @@ mod tests {
         let short = ImportDeadline {
             started,
             seconds: 0.05,
+            over_after: 0.05,
         };
         let copied = short;
         assert!(short.over() && copied.over());
         assert_eq!(copied.left(), 0.0);
+    }
+
+    /// The part for the documents ends before the import's own limit and
+    /// leaves the rest to the design, a part of that part likewise; it
+    /// still tells the limit the user gave, and nothing is left of one
+    /// that is over.
+    #[test]
+    fn a_share_leaves_the_rest_to_the_design() {
+        mitcad_model::monitor::wall_pace_for_tests();
+        let whole = ImportDeadline::from_now(Some(1000.0)).unwrap();
+        let part = whole.share(0.5);
+        let inner = part.share(0.5);
+        assert!((495.0..=500.0).contains(&part.left()), "{}", part.left());
+        assert!((245.0..=250.0).contains(&inner.left()), "{}", inner.left());
+        assert!(whole.left() > 990.0);
+        assert_eq!(part.seconds(), 1000.0);
+        let over = ImportDeadline {
+            started: now() - Duration::from_millis(100),
+            seconds: 0.05,
+            over_after: 0.05,
+        };
+        assert!(over.share(0.5).over());
     }
 }

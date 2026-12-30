@@ -23,9 +23,7 @@
 # Then, on a made design of 256 spheres, which draws slower than the block,
 # wheel-zoom-glide-dense.mitcad-ui with the glide's own clock: the same final
 # zooms, the cursor's point kept with Zoom about the cursor, and a reversal
-# right after a notch that ends where the view was (mitcad#3487). The same
-# script on the dense reported design is a test of its own,
-# tools/ui-wheel-zoom-glide-reported-test.sh (mitcad#6061).
+# right after a notch that ends where the view was (mitcad#3487).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wheel-zoom-glide-test.sh
@@ -35,7 +33,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-wheel-zoom-glide-lib.sh"
 root=$(cd "$here/.." && pwd)
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-wheel-zoom-glide.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-wheel-zoom-glide.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=20 MITCAD_TEST_SETTLE_MS=0
 ui_start_display

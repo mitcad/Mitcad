@@ -6,15 +6,14 @@
 # check-all sources: tools/ui-scripts/drawing-view-sketch.mitcad-ui tools/ui-scripts/drawing-view-sketch.json
 # Line and Arc that follow what they snap to, and Hatch (mitcad#3323),
 # through the real UI, the shared input script
-# tools/ui-scripts/drawing-view-sketch.mitcad-ui (also run by
-# tools/ui-windows-drawing-view-sketch-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/drawing-view-sketch.json: a plate with
-# a hole in Drawing1's top view): a Line between two of the plate's corners
-# keeps its snaps as references and follows the corner when the plate gets
-# longer; Hatch at 135° hatches the plate's outline; a Circle about one
-# hole's centre through a second hole's follows the second when the pitch
-# changes, as does a Line from its quadrant; a Rectangle on the sheet is
-# four lines in one undo step (mitcad#4685); Export PDF writes the sheet.
+# tools/ui-scripts/drawing-view-sketch.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/drawing-view-sketch.json: a plate with a hole in
+# Drawing1's top view): a Line between two of the plate's corners keeps its
+# snaps as references and follows the corner when the plate gets longer; Hatch
+# at 135° hatches the plate's outline; a Circle about one hole's centre through
+# a second hole's follows the second when the pitch changes, as does a Line
+# from its quadrant; a Rectangle on the sheet is four lines in one undo step
+# (mitcad#4685); Export PDF writes the sheet.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-view-sketch-test.sh
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-view-sketch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-view-sketch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-view-sketch.mitcad-ui

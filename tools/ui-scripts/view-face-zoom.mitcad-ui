@@ -101,7 +101,7 @@ click-view-point 22,15,18 right
 wait-log '^Context menu: .*Look At' 20
 popup 'Look At'
 wait-log '^Look at .*F2:chamfer' 30
-wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up ' 30
+wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up -0[.]707 -?0 0[.]707 ' 30
 wait-idle
 expect-view-zoom ${close} out
 expect-view-framed-free

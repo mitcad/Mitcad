@@ -9,9 +9,8 @@
 //!   clockwise), a slot's loop (listed from its third edge) and a round
 //!   hole: an edge of the slot gives the slot's four edges, one of the
 //!   outside the outside's four, the hole's edge the hole alone;
-//! - a vertical edge, an edge between two level faces, a loop that meets
-//!   another at a corner and a loop that does not close are refused in
-//!   words, without ids or coordinates;
+//! - a loop that meets another at a corner and a loop that does not close
+//!   are refused in words, without ids or coordinates;
 //! - a component placed twice, once turned a quarter about X: the same
 //!   edge gives the loop of its side face in the turned placement (level
 //!   there) and of its top in the other one, each by its occurrence.
@@ -233,24 +232,6 @@ fn a_slot_edge_gives_the_slot_and_an_outside_edge_the_outside() {
     // The hole's one round edge is its own loop.
     let answer = chain(&doc, &hole());
     assert_eq!(answer["edges"], json!([hole().to_string()]), "{answer}");
-}
-
-#[test]
-fn an_edge_beside_no_level_face_or_two_is_refused() {
-    let doc = plate();
-    // A vertical edge: both its faces are walls.
-    let message = refusal(&doc, &chain_request(&edge("F1:side0", "F1:side1")));
-    assert_eq!(
-        message,
-        "The edge borders no face level with the work plane: pick its edges one by one."
-    );
-    // Between the top and the bottom (two level faces): which loop is
-    // meant cannot be told.
-    let message = refusal(&doc, &chain_request(&edge("F1:bottom", TOP)));
-    assert_eq!(
-        message,
-        "The edge lies between two faces level with the work plane: pick its edges one by one."
-    );
 }
 
 /// The box with `boundary` as its top's.

@@ -12,8 +12,7 @@
 # (Render device, Render diagnostics, Render denoising diagnostics), which
 # the wrappers print. A genuine worker failure fails the test with its
 # Render worker thread failure line (device, stage, memory) in the log.
-# Run by tools/ui-render-automatic-fillet-test.sh and
-# tools/ui-windows-render-automatic-fillet-test.ps1.
+# Run by tools/ui-render-automatic-fillet-test.sh.
 expect-ever '^View area' 60
 window-resize 900 650
 wait-idle 600

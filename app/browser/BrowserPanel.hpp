@@ -108,6 +108,11 @@ struct BrowserNode {
     // A folder of a component's Bodies folder (mitcad#1802: an imported
     // design's folders): uid and name its name; its bodies under it.
     BodyFolder,
+    // A folder of a component's Sketches folder and one of its Construction
+    // folder (mitcad#7754): uid and name its name; the sketches or the
+    // construction geometry in it under it.
+    SketchFolder,
+    ConstructionFolder,
     // A curve of a sketch, under the sketch's row while a command's active
     // input takes sketch curves (mitcad#1978, setSketchCurves): uid its
     // sketch, `curve` its id, featureType its geometry (line, arc, ...);
@@ -268,7 +273,8 @@ struct BrowserNode {
   QString camState;
   // A component's or a body's row (mitcad#2103): the folder it is listed
   // in (of its parent's occurrences, of its component's Bodies folder);
-  // empty when in none.
+  // empty when in none. A sketch's or construction feature's (mitcad#7754):
+  // of its component's Sketches or Construction folder.
   QString folder;
   // A member's row of a selection set (mitcad#2192): the set's name; empty
   // for every other row. It stands for its item as the item's own row does
@@ -281,6 +287,10 @@ struct BrowserNode {
   // the active set.
   QString constructionSet;
   bool active = false;
+  // A simulation study's row that this run cannot open (mitcad#7998,
+  // DocumentSnapshot::unavailableStudies): no eye, and only Delete in its
+  // menu.
+  bool unavailable = false;
 
   bool isValid() const { return type != Type::None; }
   bool isSetMember() const { return !selectionSet.isEmpty(); }
@@ -296,6 +306,7 @@ struct BrowserNode {
            type == Type::MotionLinks || type == Type::Measurements || type == Type::Drawings ||
            type == Type::ImageReferences || type == Type::Features || type == Type::CamFolder ||
            type == Type::BodyFolder || type == Type::SketchBlocks || type == Type::ComponentFolder ||
+           type == Type::SketchFolder || type == Type::ConstructionFolder ||
            type == Type::SelectionSets || type == Type::PointClouds || type == Type::Decals ||
            type == Type::ConstructionSet || type == Type::PurchasedItems || type == Type::DisplayStates;
   }
@@ -380,9 +391,13 @@ public:
   // block's row before it, or after it below the row's middle. Body,
   // sketch and construction rows of one occurrence (mitcad#3413) onto a
   // component's row or the root's: Into, their features moved there by
-  // Move to Component, the model's to decide (setMoveCheck).
+  // Move to Component, the model's to decide (setMoveCheck); sketch or
+  // construction rows of one component (mitcad#7754) also onto a folder of
+  // their own Sketches or Construction folder, or onto that folder out of
+  // their folders (dropsIntoFeatureFolder).
   static bool dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, double where,
                       BrowserDrop* place);
+  static bool dropsIntoFeatureFolder(const QVector<BrowserNode>& sources, const BrowserNode& target);
   // The share of a sibling's row at its top and at its bottom where dragged
   // component rows go before or after it (mitcad#3194): the middle between
   // is a parent change.
@@ -519,6 +534,9 @@ public:
   // Whether a row's eye shows its item as shown: its light bulb on, not
   // left out by Isolate, not hidden with an occurrence above it.
   static bool eyeShown(const BrowserNode& node);
+  // Why a study this run cannot open does not open, in words: its row's
+  // tooltip and what a double-click says.
+  static QString unavailableStudyText(const QString& study);
   // The simulation study whose results the view shows (mitcad#5924), empty
   // for none: its row's eye on, every other study's off; kept for the
   // rebuilds, the rows there are changed now. Logged when it changes:
@@ -555,6 +573,11 @@ public:
   // The same for the row of a node of a type and an id, as keyOf tells it
   // (a CAM setup, operation or toolpath pattern, mitcad#7223).
   bool revealNode(const BrowserNode& node) { return revealKeys({keyOf(node)}); }
+  // The same for a component's own row (activationRowOf), which also becomes
+  // the current row and gets the keyboard, as after a click on it
+  // (mitcad#7598: New Component's row, for F2). A hidden Browser takes no
+  // keyboard. False when the component has no row.
+  bool focusComponentRow(const QString& component, const QString& occurrence);
   // The same for every member of a selection set (Find All in Browser,
   // mitcad#3102): the own rows of its items, never the set's links, each
   // row's folded parents opened (none folded); false when none has a row.
@@ -703,6 +726,11 @@ public:
   bool isSlowRenameTarget(const BrowserNode& node) const;
   void setPresentationRenamer(std::function<bool(const QString& key)> renamer) {
     m_presentationRenamer = std::move(renamer);
+  }
+  // Another presentation's own keyboard row (mitcad#7598, focusComponentRow):
+  // called with the row's presentation key instead of focusing these rows.
+  void setPresentationFocuser(std::function<void(const QString& key)> focuser) {
+    m_presentationFocuser = std::move(focuser);
   }
   // The control a linked component's row shows in its Activate radio
   // button's place (mitcad#3617, BrowserController): None, the radio button
@@ -903,9 +931,11 @@ public:
   // the scroll bars shown and an open rename editor.
   QRegion rowsRegion() const;
   // The panel's width at which every row in sight shows its whole name on
-  // its box (mitcad#1932: the bare card widens to it, up to a limit); 0
-  // without rows in sight.
-  int rowsWidth() const;
+  // its box (mitcad#1932: the bare card widens to it, up to a limit), the
+  // panel `height` high; 0 without rows in sight. By the rows alone, not by
+  // the panel's size now, so that it is the same before the panel is laid
+  // out and while its card is collapsed (mitcad#7577).
+  int rowsWidth(int height) const;
   // The Rows background's vertical scroll bar at the left edge, beside the
   // rows' start (mitcad#425), instead of the tree's at the right: a bar of
   // the panel's own that mirrors the tree's, shown while the rows overflow
@@ -1150,6 +1180,19 @@ private:
   // warning's badge on its icon and its name in the warning's colour (its
   // tooltip says why); logged as markLevel's when it changes.
   void markLostSheet(QTreeWidgetItem* row, bool lost);
+  // A placed component's row whose source has features that failed
+  // (mitcad#7658): the warning's badge on its icon, its name in the
+  // warning's colour and what failed in its tooltip, as `warning`, the
+  // feature that warns of it, has it; an acknowledged one is only in the
+  // tooltip. Logged as markLevel's when it changes.
+  void markSourceFailures(QTreeWidgetItem* row, const DocumentSnapshot::Component& component,
+                          const DocumentSnapshot::Feature* warning);
+  // A component's row whose linked file is not at `file` (mitcad#7826;
+  // empty: it is there, or there is none): the same mark, unless the row is
+  // `marked` already, and in its tooltip where the file is expected and that
+  // the bodies shown are the saved ones. Logged when it changes.
+  void markMissingLink(QTreeWidgetItem* row, const QString& file, bool marked);
+  QSet<QString> m_loggedMissing; // the rows' paths
   BrowserNode nodeOf(const QTreeWidgetItem* item) const;
   QString keyOf(const BrowserNode& node) const;
   // A component's own row for foldForActivation (mitcad#3417): the one of
@@ -1402,12 +1445,15 @@ private:
   void showSketchList(const QString& featureKey, const QRect& anchor, bool menus);
   // setScrollBarOnLeft (mitcad#425): the bar at the left, and its place.
   void placeLeftScrollBar();
+  // The room the bar above the rows (setTopBar) takes; 0 while it is hidden.
+  int topBarHeight() const;
   bool m_scrollBarLeft = false;
   QScrollBar* m_leftBar = nullptr;
   bool m_fitPending = false; // designOpened, until the panel showed with its size
   bool m_fitQueued = false;
   std::function<int()> m_availableHeight; // setAvailableHeight
   std::function<bool(const QString&)> m_presentationRenamer; // setPresentationRenamer
+  std::function<void(const QString&)> m_presentationFocuser; // setPresentationFocuser (mitcad#7598)
   std::function<LinkedRowControl(const QString&)> m_linkedRows; // setLinkedRows (mitcad#3617)
   std::function<SketchPlaneText(const QString&)> m_sketchPlaneText; // setSketchPlaneText (mitcad#4296)
   std::function<bool(bool, bool)> m_clipboardKeys; // setClipboardKeys (mitcad#6585)

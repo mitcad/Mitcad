@@ -1,13 +1,13 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. The estimate of a study's elements beside its finished mesh, on the real kernel (mitcad#7085): a box 30 x 10 x 10 (Box1, F1) at 1.7 mm, a size that no face or edge makes smaller. The mesher made 4272 elements of it in three runs of its comparison with a reference mesher; regular elements with edges of 1.7 mm would be 5181, which the estimate said before. The estimate and the mesh are both held to 15 % of 4272."},
+  {"comment": "SPDX-License-Identifier: MIT. The estimate of a study's elements beside its finished mesh, on the real kernel (mitcad#7085): a box 30 x 10 x 10 (Box1, F1) at 1.7 mm, a size that no face or edge makes smaller. The mesher makes 4560 elements of it in its comparison with a reference mesher (4272 before mitcad#7364); regular elements with edges of 1.7 mm would be 5181, which the estimate said at first. The estimate and the mesh are both held to 10 % of 4560."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [0, 0], "length": 30, "width": 10, "height": 10, "operation": "new_body"}},
   {"cmd": "add_simulation_study", "name": "Block", "bodies": ["F1.b0"],
     "supports": [{"name": "Floor", "faces": ["F1:bottom"], "type": "fixed"}],
     "mesh": {"max_size": 1.7}},
-  {"expect": {"query": {"query": "simulation_mesh_estimate", "study": "Block"}, "tolerance": 0.15,
-    "result": {"elements": 4272, "at_least": false, "fits": true}}},
+  {"expect": {"query": {"query": "simulation_mesh_estimate", "study": "Block"}, "tolerance": 0.1,
+    "result": {"elements": 4560, "at_least": false, "fits": true}}},
   {"cmd": "mesh_simulation_study", "name": "Block"},
-  {"expect": {"query": {"query": "simulation_mesh", "study": "Block", "brief": true}, "tolerance": 0.15,
-    "result": {"meshed": true, "mesh": {"elements": 4272}}}}
+  {"expect": {"query": {"query": "simulation_mesh", "study": "Block", "brief": true}, "tolerance": 0.1,
+    "result": {"meshed": true, "mesh": {"elements": 4560}}}}
 ]

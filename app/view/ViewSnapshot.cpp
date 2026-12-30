@@ -23,7 +23,7 @@ namespace mitcad {
 
 void ViewController::exportSnapshot() {
   const QString name = (m_documentName.isEmpty() ? tr("Snapshot") : m_documentName) + QStringLiteral(".png");
-  const QString folder = dialogStartFolder(DialogGroup::Export, m_host.documentFolder());
+  const QString folder = m_host.exportStartFolder(m_host.documentFolder());
   const QString start = folder.isEmpty() ? name : QDir(folder).filePath(name);
   const int shown = static_cast<int>(m_viewer.measurements().size());
   // The groups of the shown annotations, each with how many it shows.

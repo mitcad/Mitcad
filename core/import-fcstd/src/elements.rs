@@ -69,7 +69,7 @@ pub(super) fn element_index(name: &str, prefix: &str) -> Option<usize> {
 }
 
 /// Every element of a kind of a shape: its name and curves.
-fn elements<K: Kernel>(
+pub(super) fn elements<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     kind: ElementKind,
@@ -128,7 +128,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// Every MitCad body holding an object's result: [`Self::body_of_object`]'s
     /// first, then the others of a result of several solids (a pad FreeCAD
     /// keeps as one shape of two solids, mitcad#541, mitcad#952).
-    fn bodies_of_object(&self, object: &str) -> Vec<BodyUid> {
+    pub(super) fn bodies_of_object(&self, object: &str) -> Vec<BodyUid> {
         let mut out: Vec<BodyUid> = self.body_of_object(object).into_iter().collect();
         if let Some(made) = self.replay.results.get(object) {
             for (body, _) in &made.bodies {
@@ -151,9 +151,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let (kind, index) =
             parse_element(element).ok_or_else(|| format!("{object}.{element}: not an element"))?;
         let bodies = self.bodies_of_object(object);
-        let body = *bodies
-            .first()
-            .ok_or_else(|| format!("{object} has no body here"))?;
+        let Some(&body) = bodies.first() else {
+            // A pick on what an object that does not build yet is to make
+            // (Preserve Parametric History, mitcad#7372).
+            if self.kept.lost
+                && let Some(body) = self.awaited_body(object)
+                && let Some(name) = self.lost_name(kind, body)
+            {
+                return Ok((body, vec![name]));
+            }
+            return Err(format!("{object} has no body here"));
+        };
         let component = self
             .doc
             .body_component(body)
@@ -205,6 +213,18 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     return Ok((body, by_face_pairs(kernel, &now, pieces)));
                 }
             }
+        }
+        // Where a feature before did not build: the face or edge it left
+        // whole, or a name to be picked again (mitcad#7372).
+        if self.preserve
+            && let Some((body, name)) = self.whole_element(object, kind, index, &stored)
+        {
+            return Ok((body, vec![name]));
+        }
+        if self.kept.lost
+            && let Some(name) = self.lost_name(kind, body)
+        {
+            return Ok((body, vec![name]));
         }
         Err(format!("{object}.{element} was not found in the body"))
     }
@@ -790,7 +810,7 @@ pub(super) fn key_points(c: &Curve3) -> Vec<[f64; 3]> {
 
 /// Whether a point lies on a curve (lines and circles; other curves by
 /// their key points only).
-fn on_curve(c: &Curve3, p: [f64; 3]) -> bool {
+pub(super) fn on_curve(c: &Curve3, p: [f64; 3]) -> bool {
     let size = 1.0 + key_points(c).into_iter().map(norm).fold(norm(p), f64::max);
     let tol = SAME_GEOMETRY * size;
     match c {

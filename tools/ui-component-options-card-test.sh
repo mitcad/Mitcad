@@ -6,7 +6,8 @@
 # check-all sources: app/framework/CommandSession.cpp app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp
 # check-all sources: app/forms/ParameterForm.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
 # check-all sources: core/model/src/document/mounts.rs core/model-api/src/mounts.rs
-# check-all sources: core/model/src/document/library_parts.rs
+# check-all sources: core/model/src/document/library_parts.rs core/model/src/document/replace_component.rs
+# check-all sources: core/model/src/document/display.rs
 # check-all sources: tools/ui-scripts/component-options-card.mitcad-ui tools/ui-scripts/component-options-card.json
 # check-all sources: tools/ui-scripts/component-options-card-bin.json tools/ui-scripts/component-options-card-plate.json
 # check-all sources: app/browser/DocumentSnapshot.cpp core/model/src/document/component_options.rs core/model-api/src/components.rs
@@ -21,7 +22,9 @@
 # the bin back and OK keeps it in one undo step. A linked design without
 # options (mitcad#2865) has no gear on its row. The bin placed with the
 # card as it opened (no value changed) has the gear and Edit Options too
-# (mitcad#5555).
+# (mitcad#5555), and its foot frame stays hidden, or shown by Show Origins,
+# in the view and the Browser's menu over a change of its options
+# (mitcad#7602).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-component-options-card-test.sh
@@ -95,5 +98,6 @@ ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component 
 ui_expect_log "Edit Options of " 'OK keeps the options'
 ui_expect_log 'Browser gear click Root/' 'the bin placed unchanged has the gear too (checked in the script)'
 ui_expect_log "Edit Options accepted: Size = 'double'" 'Edit Options works on the bin placed unchanged'
+ui_expect_log 'Hide Origins of ' "the bin's frame kept hidden, then shown, over a change of its options"
 ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, cancelled and kept as expected'
 ui_finish 'UI component options on tool cards'

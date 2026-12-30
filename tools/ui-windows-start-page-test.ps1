@@ -43,7 +43,7 @@ foreach ($name in 'a', 'b', 'c') {
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 
-# The two projects (as tools\ui-windows-open-from-project-test.ps1 makes them).
+# The two projects (as the Linux ui-open-from-project-test.sh makes them).
 $git = Get-Command git -ErrorAction SilentlyContinue
 $gitConfig = Join-Path $work 'gitconfig'
 Set-Content -Encoding ascii $gitConfig "[user]`n`tname = Windows Tester`n`temail = windows@example.invalid`n[init]`n`tdefaultBranch = main`n"

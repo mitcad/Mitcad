@@ -15,9 +15,12 @@
 #      newer 1.1.0 (not downloaded).
 #   4. The Spacer's link with a size, as a copy: once its library is here,
 #      the window names the size and Place Component starts on it; Enter
-#      there places a copy.
-#   5. A version the service does not have: said in words, no window.
-#   6. A hostile link: refused as any other.
+#      there places a copy. The Spacer is an inch component to a Japanese
+#      standard, which its link shows in millimetres and in Europe too.
+#   5. The Supplier filter on the Spacer's supplier, kept: the Hex bolt's link
+#      sets it to All and selects the bolt.
+#   6. A version the service does not have: said in words, no window.
+#   7. A hostile link: refused as any other.
 wait-idle
 
 # 1. The start's link, without a design or a sign-in.
@@ -97,7 +100,17 @@ mark
 open-link ${MITCAD_LINK_SPACER}
 wait-log '^Cloud link from test: library/insert example-spacers/spacer version 1[.]0[.]0 row M5 × 16 copy; parser: ok; policy: ask$'
 focus-dialog '^Insert from Library$' 30
+# An inch component, which the grid hides in millimetres (mitcad#7713), of
+# another region (mitcad#7833): the link shows it, and keeps no choice.
+wait-log '^Part picker units both: they left out the part chosen$' 30
+wait-log '^Part picker standards all: they left out the part chosen$' 30
 wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+button '^Filters$' partPickerFilters
+expect-widget-property partPickerUnits currentText All
+expect-widget-property partPickerStandards currentText All
+expect-widget-property libraryLicense currentText All
+key Escape
 wait-idle
 sleep 300
 mark
@@ -124,7 +137,37 @@ wait-idle
 # The longer size: 20 x 20 x 16 mm beside the bolt's 1000 mm3.
 expect-model-bodies 2 7400
 
-# 5. A version the service does not have.
+# 5. A kept Supplier filter that hides the link's component.
+mark
+open-link ${MITCAD_LINK_BOLT}
+focus-dialog '^Insert from Library$' 30
+wait-log '^Library browser: the link.s component selected$' 30
+wait-log '^Library browser: 2 Community components$' 30
+wait-idle
+button '^Filters$' partPickerFilters
+qt-choice partPickerSupplier 'Acme'
+wait-log '^Part picker supplier Acme$'
+wait-idle
+key Escape
+wait-idle
+key Escape
+focus-main
+wait-idle
+mark
+open-link ${MITCAD_LINK_BOLT}
+focus-dialog '^Insert from Library$' 30
+wait-log '^Part picker supplier to start: Acme$'
+wait-log '^Part picker supplier all$' 30
+wait-log '^Library browser: the link.s component selected$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1[.]0[.]0 ' 30
+expect-no-log '^Library browser: the link.s component not listed$'
+expect-widget-property partPickerSupplier currentText All
+wait-idle
+key Escape
+focus-main
+wait-idle
+
+# 6. A version the service does not have.
 mark
 open-link ${MITCAD_LINK_NO_VERSION}
 wait-log '^Cloud link: not opened: not_found$' 30
@@ -134,7 +177,7 @@ key Return
 focus-main
 expect-no-log '^Library browser'
 
-# 6. A hostile link.
+# 7. A hostile link.
 mark
 open-link ${MITCAD_LINK_HOSTILE}
 wait-log '^Cloud link from test: [0-9]+ bytes; parser: refused [(]unknown[)]; policy: not weighed$'

@@ -21,8 +21,7 @@
 #      view off again, the labels back.
 #   7. To the lower left again by the handle: the place a restart keeps
 #      (tools/ui-cube-place-test.sh starts MitCad again).
-# Run by tools/ui-cube-place-test.sh (Linux) and
-# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+# Run by tools/ui-cube-place-test.sh (Linux).
 wait-idle 30
 window-resize 1560 900
 command view.iso

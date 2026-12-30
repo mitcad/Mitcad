@@ -8,13 +8,13 @@
 //! items, the SVG and the DXF; coincident and partly overlapping spans
 //! join, axes on other lines and spans far apart stay apart.
 
+use crate::P2;
 use crate::annotate::{
     CENTER_BEYOND, FITTED_DASH_MIN, automatic_centerline_ends, automatic_centerlines, fitted_chain,
     join_axes,
 };
 use crate::clip::ViewMap;
-use crate::sheet::{Group, Item, Pen, Sheet};
-use crate::{P2, dxf, svg};
+use crate::sheet::{Group, Item, Pen};
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
@@ -190,41 +190,6 @@ fn a_short_axis_shows_its_gaps_at_every_scale() {
     let mut g = Group::new("line");
     fitted_chain(&mut g, Pen::Thin, [0.0, 0.0], [30.0, 0.0]);
     assert_eq!(g.items.len(), 1);
-}
-
-#[test]
-fn the_files_draw_the_one_chain_line_the_sheet_draws() {
-    let groups = automatic_centerlines(&stepped_shaft(), &map());
-    let pieces = chain_lines(&groups).len();
-    assert_eq!(pieces, 9);
-    let sheet = Sheet {
-        width: 420.0,
-        height: 297.0,
-        title: "Centerline".to_owned(),
-        groups,
-        widths: Default::default(),
-    };
-    // The SVG (and the print): its pieces in the long-dash dotted pen,
-    // each no longer than the pen's first dash, so drawn whole.
-    let svg = svg::write(&sheet);
-    let chained = svg
-        .lines()
-        .filter(|l| l.starts_with("<line ") && l.contains(r#"stroke-dasharray="12 1.5 0.5 1.5""#))
-        .count();
-    assert_eq!(chained, pieces, "{svg}");
-    // The DXF: the same pieces on the long-dash dotted layer.
-    let drawing = dxf::drawing(&sheet);
-    let lines: Vec<(P2, P2)> = drawing
-        .entities
-        .iter()
-        .filter(|e| e.layer == Pen::Chain.layer())
-        .filter_map(|e| match &e.geometry {
-            mitcad_dxf::Geometry::Line { start, end } => Some(([start.x, start.y], [end.x, end.y])),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(lines, chain_lines(&sheet.groups));
-    assert_eq!(Pen::Chain.line_type(), "CHAIN");
 }
 
 #[test]

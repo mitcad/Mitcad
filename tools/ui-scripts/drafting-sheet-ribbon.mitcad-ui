@@ -10,12 +10,15 @@
 #   4. Trim and Move on a line that the view shows from the 3D model: the
 #      status bar says that it comes from the model, nothing changes.
 #   5. Walls made current in the Current Layer menu; Door inserted.
-#   6. Dimension on the view's 100 mm edge: 100, on the Drafting tab.
-#   7. Sheet2: still Drafting; the Model tab: Drafting alone, with Sketch
+#   6. Values typed after a click on the sheet, which has the keyboard then
+#      (mitcad#7747): Text's height, rotation and text, no letter of it a
+#      shortcut (D is Dimension's), and a line's length after its first point.
+#   7. Dimension on the view's 100 mm edge: 100, on the Drafting tab.
+#   8. Sheet2: still Drafting; the Model tab: Drafting alone, with Sketch
 #      Mode and Output; Sheet1 again: both tabs, Drafting shown.
-#   8. Sketch1 opened: the Sketch tab alone; finished: Drafting again.
+#   9. Sketch1 opened: the Sketch tab alone; finished: Drafting again.
 #      From the Drawing tab, cancelled: Drawing again.
-#   9. In a 1024 px wide window with the labels under the icons (chosen in
+#  10. In a 1024 px wide window with the labels under the icons (chosen in
 #      Preferences with the theme) none of Drafting's groups folds and the
 #      last one's last button is in sight (groups fold from the right), and
 #      pictures of both tabs, dark and light
@@ -24,10 +27,9 @@
 # pixel of them, which is a millimetre or more in a small window.
 # The wrappers start it with icons only: with the labels the Model tab's Draw
 # folds in a 1024 px wide window (session 0's desktop on Windows), and Sketch
-# Mode's button of step 7 with it.
+# Mode's button of step 8 with it.
 # Run in the Floating layout by tools/ui-drafting-sheet-ribbon-test.sh
-# (Linux, hidden Xvfb), tools/ui-windows-drafting-sheet-ribbon-test.ps1
-# (Windows) and tools/ui-macos-drafting-sheet-ribbon-test.sh (macOS).
+# (Linux, hidden Xvfb).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -174,7 +176,61 @@ wait-idle
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[210,120],"tolerance":1.5}' 'entity.type' '^INSERT$'
 expect-no-log '^Drawing command refused'
 
-# 6. Dimension: the Drawing tab's, true size at the view's 1:2.
+# 6. Typed after a click, with no click in the command line. A person's click
+# gives the sheet the keyboard; the driver's does not, so focus-widget does.
+mark
+click-logged '^Ribbon DRAFTING/DRAW at '
+wait-log '^Ribbon menu DRAFTING/DRAW: .*[|] Text [|] Multiline Text'
+popup Text
+wait-log '^Drafting command from the toolbar: text$'
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Start point")'
+wait-idle
+drawing-sheet-click 100 90
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Height")'
+wait-idle
+focus-widget drawingSheet
+type 8
+expect-focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Rotation angle")'
+wait-idle
+focus-widget drawingSheet
+type 0
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Text")'
+wait-idle
+focus-widget drawingSheet
+type 'door 7'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Next line")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[106,93],"tolerance":2}' 'entity.text' '^door 7$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[106,93],"tolerance":2}' 'entity.height' '^8$'
+expect-no-log '^Drawing tool: |^Command .+ started$'
+mark
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+drawing-sheet-click 100 70
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+drawing-sheet-move 130 70
+wait-idle
+focus-widget drawingSheet
+mark
+type 40
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"command":"line")(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[138,70],"tolerance":2.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[138,70],"tolerance":2.5}' 'entity.end.0' '^(13[89]|14[0-2])([.][0-9]*)?$'
+expect-no-log '^Drawing command refused'
+
+# 7. Dimension: the Drawing tab's, true size at the view's 1:2.
 mark
 click-logged '^Ribbon button drawing[.]dimension at '
 wait-log '^Drawing tool: Dimension$'
@@ -192,7 +248,7 @@ wait-log '^Drawing tool: selection'
 wait-idle
 expect-no-log '^Ribbon tab shown: '
 
-# 7. The other sheet, the Model tab and the first sheet again.
+# 8. The other sheet, the Model tab and the first sheet again.
 mark
 click-logged '^Drawing Sheet tab 2 at '
 wait-log '^Drawing sheet 2 shown$'
@@ -221,7 +277,7 @@ wait-log '^Drawing sheet 1 shown$'
 wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAFTING[)]$'
 wait-idle
 
-# 8. A drawing sketch: its tab alone, then the tab shown before.
+# 9. A drawing sketch: its tab alone, then the tab shown before.
 mark
 dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
 wait-log '^Drawing sketch editor: opened Sketch1 '
@@ -251,7 +307,7 @@ wait-log '^Ribbon tab shown: DRAWING$'
 wait-log '^Ribbon tab DRAFTING at '
 wait-idle
 
-# 9. 1024 px wide: the tabs' pictures and Drafting's last button.
+# 10. 1024 px wide: the tabs' pictures and Drafting's last button.
 mark
 command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'

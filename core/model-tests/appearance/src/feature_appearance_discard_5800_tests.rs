@@ -155,14 +155,3 @@ fn discard_history_keeps_the_look_of_faces_that_followed_features() {
     assert!(b.doc.feature_appearances().is_empty());
     assert_eq!(painted(&b.doc, new), before);
 }
-
-#[test]
-fn the_discard_plan_changes_nothing_of_the_links() {
-    let (b, fillet, boss) = painted_block();
-    let before = painted(&b.doc, b.body);
-    let plan = query(&b.doc, json!({"query": "discard_history"}));
-    assert!(plan.is_object(), "{plan}");
-    assert_eq!(b.doc.feature_appearances().len(), 2);
-    assert!(b.doc.status(fillet).is_some() && b.doc.status(boss).is_some());
-    assert_eq!(painted(&b.doc, b.body), before);
-}

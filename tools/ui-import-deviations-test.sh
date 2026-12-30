@@ -36,7 +36,8 @@ PART="$WORK/Rounding.f3d"
 NAME=$(basename "$PART")
 
 # open_design file [discard]: File > Open of the design; with discard, the
-# changes of the document open are not saved.
+# changes of the document open are not saved. Import Design answered with
+# Preserve geometry, its default (mitcad#7372).
 open_design() {
   ui_key ctrl+o
   if [ -n "${2:-}" ]; then
@@ -44,6 +45,8 @@ open_design() {
     ui_key d
   fi
   ui_type_path 'Open' "$1"
+  ui_focus_dialog '^Import Design$'
+  ui_key Return
 }
 
 # close_report: the import report closed.

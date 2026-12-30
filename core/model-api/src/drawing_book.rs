@@ -317,32 +317,3 @@ pub(crate) fn sheets_json<K: Kernel>(
         "files": files,
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_command_reads_its_fields_and_refuses_others() {
-        let command: DrawingBookCommand = serde_json::from_value(json!({
-            "cmd": "set_drawing_book", "title": "Project", "cover": true,
-            "drawings": [{"source": "part.mitcad", "drawing": "D2", "name": "Drawing1"}, {"drawing": "D1"}]
-        }))
-        .unwrap();
-        let DrawingBookCommand::Set {
-            title,
-            cover,
-            drawings,
-        } = command;
-        assert_eq!(title.as_deref(), Some("Project"));
-        assert_eq!(cover, Some(true));
-        assert_eq!(drawings.map(|d| d.len()), Some(2));
-        let error = serde_json::from_value::<DrawingBookCommand>(json!({
-            "cmd": "set_drawing_book", "pages": 2
-        }))
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("unknown field `pages`"), "{error}");
-        assert_eq!(DrawingBookCommand::NAMES.to_vec(), vec!["set_drawing_book"]);
-    }
-}

@@ -6,7 +6,7 @@
 # Layouts: Floating
 expect-ever '^Language: ja [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels スタート ソリッド サーフェス メッシュ 板材 アセンブリ 建築 静解析 モーダル 座屈 熱 熱応力 非線形 疲労 落下試験 振動 トポロジー 造形強度 tr:Aircraft プロペラ ポンプ 外部流れ 3Dプリント レーザー CNC 管理
+expect-ribbon-labels スタート ソリッド サーフェス メッシュ 板材 アセンブリ 建築 静解析 モーダル 座屈 熱 熱応力 非線形 疲労 落下試験 振動 トポロジー 造形強度 tr:Aircraft プロペラ ポンプ 外部流れ 3Dプリント レーザー tr:Saw CNC 管理
 
 # The model's refusal in plain Japanese, with the feature id removed.
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'

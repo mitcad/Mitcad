@@ -78,8 +78,9 @@ A library holds data only:
 | `authors`, `homepage`, `sources` | For the attribution and the data's origin |
 | `units` | `mm` |
 | `categories` | `id` and `name` of the groups that components belong to. Optional: `parent` ([Groups](#groups)) |
-| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` and `not_sectioned` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)) |
+| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` and `not_sectioned` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)), `unit_system` ([Metric and inch components](#metric-and-inch-components)), `standards_regions` ([Standards by region](#standards-by-region)) |
 | `suppliers` | Optional: the suppliers the rows' articles name, each `id`, `name` and `url` ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)) |
+| `connections` | Optional: the ways of joining two slot profiles that the library offers ([Connections](#connections)). A MitCad that does not know them ignores them |
 | `replaces` | Optional: the ids the library had before (`["mitcad-fasteners"]`). `library check` refuses one that is no library id or the library's own id |
 | `materials`, `printers`, `processes` | Optional: the library's materials and print profiles, each `id` and `path` ([Materials and print profiles](#materials-and-print-profiles)) |
 
@@ -207,6 +208,105 @@ them; the choice holds in every view of the sheet, after saving too
 MitCad model their rings and seals only, no balls, and are cut as a
 whole.
 
+### Metric and inch components
+
+The pickers have a **Units** filter that shows metric or inch components
+([the user guide](user-guide/libraries.md#component-picker)). A component
+says which it is in `unit_system` (mitcad#7713):
+
+```json
+{"id": "inch-hex-nut", "path": "nuts/inch-hex-nut.mitcad", "name": "Hex nut, inch",
+ "standard": "ASME B18.2.2", "unit_system": "inch"}
+```
+
+- `metric`: hidden while the filter shows inch components only.
+- `inch`: hidden while it shows metric components only.
+- `both`: never hidden. Use it for a component that has rows of both, or
+  that people in both systems use.
+- Any other value refuses the manifest with the reason (`unit_system is
+  metric, inch or both, not "imperial"`).
+
+**Left out**, MitCad reads it from clear signs only:
+
+| Sign | System |
+|---|---|
+| An ASME (or ANSI) B18 standard, in `standard` or in a row's `standards` | inch. One whose number ends in M (`ASME B18.2.3.1M`) is metric |
+| An ISO, DIN or EN standard of a fastener, in the same places (`ISO 4762`, `DIN EN ISO 7380-1`, `EN 24017`) | metric |
+| The keyword `inch`, when the component names no ISO, DIN or EN standard of another kind | inch |
+| Signs of both | both |
+
+The name and the shape of a component are no sign, and neither is the
+library's `units`, which are always mm. A component without a sign is always
+shown.
+
+**Piping is never hidden.** Pipe threads and pipe sizes in inches (G 1/2,
+R 3/4) are ordinary also where all else is metric. A component with a
+`piping` block ([Piping components](#piping-components)) counts as `both`,
+whatever its `unit_system` says. Without the block and the field, a
+component is piping by its standard (such as ISO 228 or EN 10226) or by a
+word such as `pipe` or `plumbing` in its keywords or its category's name.
+
+`make-fastener-library.py` writes the field for its metric and its inch
+fasteners. The code and the lists of standards: `core/vcs/src/library/units.rs`.
+
+### Standards by region
+
+The pickers have a **Standards** filter that shows the components of one
+region's standards ([the user guide](user-guide/libraries.md#component-picker)).
+A component says where its standards are of in `standards_regions`
+(mitcad#7833), a list:
+
+```json
+{"id": "lumber-dimensional", "path": "lumber/dimensional.mitcad", "name": "Dimensional lumber",
+ "standards_regions": ["north_america"]}
+```
+
+- The regions are `international`, `europe`, `north_america`, `japan`,
+  `korea`, `china` and `india`. Anything else refuses the manifest with the
+  reason (`standards_regions is a list of international, europe,
+  north_america, japan, korea, china and india, not "asia"`).
+- A component shows under each of its regions. One with `international` shows
+  under every region.
+- An empty list says that the region is not known. Such a component always
+  shows.
+- The field wins over what the standards say. `library_add` keeps it.
+
+**Left out**, MitCad reads it from `standard` and from the rows' `standards`,
+by the body that each standard names:
+
+| Region | Bodies |
+|---|---|
+| `international` | ISO, IEC |
+| `europe` | EN, DIN, BS, NF, SFS, SS, UNI |
+| `north_america` | ASME, ANSI, ASTM, NEMA, AISC, SAE, AWWA, MSS, API |
+| `japan` | JIS |
+| `korea` | KS |
+| `china` | GB, GB/T, JB/T |
+| `india` | IS |
+
+- A body counts in capital letters, before the number of its standard.
+- Several standards, separated by `/`, `,`, `;` or a parenthesis, give all
+  of their regions: `EN 10220 / ISO 4200` is `international` and `europe`.
+- A European edition of an ISO or IEC standard (`EN ISO 1127`, `DIN ISO 286`)
+  is `international` alone. Another country's edition is also of that country:
+  `KS C IEC 60072-1` is `international` and `korea`.
+- The name, the keywords, the material and the supplier are no sign. A
+  component without a standard of these bodies is not known, and always shows.
+
+The region is apart from `unit_system`: a flange to ASME B16.5 is never
+hidden by its units, but it is hidden while the filter shows Europe. Write
+the field when a component is made for one region and names none of these
+bodies. `make-profile-library.py` copies it from the profile's description
+(the nominal inch sizes of dimensional lumber have it). Leave it out for a
+supplier's component that follows no standard.
+
+A row's standards also give the name that a new placement starts with: with
+Standards on Japan, a pin tagged `ISO 2338` and `JIS B 1354` is placed as
+JIS B 1354 ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)).
+A part placed by a Build command is named the same way.
+The list of bodies: `core/model/src/standards_region.rs`; the manifest's side:
+`core/vcs/src/library/regions.rs`.
+
 ### Standards and suppliers of rows
 
 One component can stand for a fastener of several standards. A screw's
@@ -260,7 +360,7 @@ without `standards` takes the component's `standard`, as before. The
 design keeps the rows' standards and articles with the part's source, so a
 part whose row an option chose, or that is changed to another row, is named
 by that row's standard and lists that row's articles, a Build part too. The part records the standard it is named by and its row's articles
-(reference/linked-designs.md, [Standards and suppliers of library rows](../core/model-api/src/reference/linked-designs.md#standards-and-suppliers-of-library-rows)).
+(reference/linked-designs.md, [Library rows' standards, suppliers](../core/model-api/src/reference/linked-designs.md#library-rows-standards-suppliers)).
 
 **Filters.** Place Component, Components in This Design, Edit Options and the
 Build tab's component picker show a Standard and a Supplier filter above the
@@ -515,7 +615,8 @@ These are warnings. The library stays usable.
 component its `category` (the home), its `categories` (every one, the
 home first) and its `groups`. `groups` has one entry for each
 category: `{"category", "path": [names from the top], "order": [each
-name's place]}`. For a library of MitCad Cloud, `groups` has the curated
+name's place]}`. `pipe_ends` is true for a component that goes on a pipe: it
+has a `piping` block, or a mount frame with a `port` or a pipe thread. For a library of MitCad Cloud, `groups` has the curated
 groups. `library_search`'s `category` finds a component by any
 of its categories. `library_add` takes `category` as one id or a list.
 For a new home category, it takes `category_name` (a path name) and
@@ -802,7 +903,9 @@ Library writes the frames, with `diameter`, into `mounts`, and `library
 check` accepts them as any other mount frames. A component can have more
 face frames and hole frames than its mount setup: Mount Component takes the
 first face that has hole frames with a diameter in its plane, and those
-holes (mitcad#6095).
+holes (mitcad#6095). Holes on a part that a joint moves against the face's
+part are not among them: a hinge that lies flat is mounted by the holes of
+one leaf (mitcad#7928).
 
 **Placing a component.** Insert from Library opens Place Component for
 every component; its sizes and options are chosen there. A component
@@ -951,8 +1054,10 @@ Gridfinity baseplate). Before the click, the edge under the pointer shows
 its cells as zones and the preview follows the pointer cell by cell; the
 panel shows the cell from 1 with the edge's count (`edge BottomEdge, cell
 3 of 3`). A component inserted from a library has its origin and mount
-frames hidden for it alone unless Place Component's **Show Origins** is
-checked; they still work for placing and Joint.
+frames hidden for it alone until they are shown (Place Component's **Show
+Origins**, **Show Origins** in its Browser menu, the eye of a frame's
+row); a design with no such setting for it has them hidden (mitcad#7679).
+They still work for placing and Joint.
 
 **Gridfinity** is an open system of bins on baseplates, with 42 mm
 cells and 7 mm height units. MitCad has it as configurable designs in
@@ -963,7 +1068,8 @@ and `system` its `System` parameter (`Gridfinity`). Each bin has a
 `foot` frame in its middle, at the height of a baseplate's top when it
 stands in the sockets, with `footprint` its size in cells, `pitch`
 [42, 42] and `systems` its `System`. The carry case has a `grid` frame
-like the baseplate's on the grid inside it. Ready-made Gridfinity models
+like the baseplate's on the grid inside it, and the lidded bin one on its
+stackable lid. Ready-made Gridfinity models
 are third-party files. They stay out of MitCad's repositories.
 
 ### Flow data
@@ -1247,6 +1353,83 @@ automatic mode, coefficients that change with the Reynolds number, crosses, tabl
 variables, and rectangular ducts. Compressed air at large differences of
 pressure does not fit the laws. These come later as new kinds and keys. `version`
 rises only when a key changes its meaning.
+
+### Driver data
+
+A component can be a loudspeaker driver or a passive radiator (mitcad#7998), an
+[unfinished feature](experimental.md) that only `--experimental` shows.
+Its driver data are the values of its data sheet, the faces of its cone and the
+curves measured of it. A loudspeaker study reads them from the component, so
+one driver has them once, however many studies and designs use it.
+
+The commands `set_driver_data`, `edit_driver_data`, `set_driver_cone` and
+`remove_driver_data` write them
+([reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#driver-data-of-components)).
+The design file keeps them in its top-level `loudspeakers`, with a block for each
+component by its uid. The design itself, which a library's component is, is
+`C0`:
+
+```json
+"loudspeakers": {
+  "version": 1,
+  "components": {
+    "C0": {
+      "kind": "driver",
+      "values": {"re": 5.6, "le": 0.5, "fs": 45, "qms": 4, "qes": 0.42, "vas": 14,
+                 "sd": 133, "xmax": 5, "impedance": 8, "power": 60},
+      "source": "Data sheet, edition 3",
+      "cone": [{"at": [0, 0, -12.4], "normal": [0, 0, 1]}]
+    }
+  }
+}
+```
+
+| Key | What it is |
+|---|---|
+| `kind` | `driver` (the default) or `passive_radiator`, a cone without a motor |
+| `values` | the values given, by the keys of the table below |
+| `source` | where the values are from, in words |
+| `cone` | places on the faces that move, each `at` (a point, mm) and `normal` (the way out of the body, length 1) in the component's own axes |
+| `closed_back` | true of a driver that is closed at its back, as a dome tweeter: its values have its own chamber in them, and it does not meet the air of the box |
+| `response` | the measured level: `points` of frequency (Hz), level (dB) and phase (degrees), `used_above` (the frequency from which the curve takes the model's place; without it the curve is only compared with) and `file` (its name) |
+| `impedance` | the measured impedance: the same with Ω instead of dB |
+
+| Value | Unit | What it is |
+|---|---|---|
+| `re` | Ω | resistance of the voice coil |
+| `le` | mH | inductance of the voice coil; may be 0 |
+| `bl` | N/A | force factor |
+| `mms` | g | moving mass, with the air it moves |
+| `cms` | mm/N | compliance of the suspension |
+| `vas` | L | the volume of air as compliant as the suspension |
+| `rms` | kg/s | mechanical resistance of the suspension |
+| `fs` | Hz | resonance frequency in free air |
+| `qms`, `qes`, `qts` | | mechanical, electrical and total Q at the resonance |
+| `sd` | cm² | area of the cone |
+| `xmax` | mm | the largest excursion, one way |
+| `impedance` | Ω | rated impedance |
+| `power` | W | rated power |
+| `sensitivity` | dB | level at 1 m for 2.83 V |
+| `diameter` | mm | diameter of the voice coil |
+
+- **Units are fixed**, and the values are numbers, not expressions. They are
+  the numbers of a data sheet, which no parameter of a design changes. A
+  driver with several versions is a design for each.
+- **Give what the data sheet gives.** The other values are worked out from them
+  each time and are not written. Values that contradict each other stay as
+  given, and the difference is told.
+- **A passive radiator** has only `mms`, `cms`, `vas`, `rms`, `fs`, `qms`,
+  `sd` and `xmax`, and no closed back.
+- **The cone is given by places**, because the names of faces are not the same in a design
+  that the driver is linked or copied to. The component's axes are.
+- **A key that this version does not know** is kept as it is and told as not
+  used. `version` rises only when a key changes its meaning.
+- **Links and copies** have the block as the flow data have theirs
+  ([Flow data](#flow-data)): a linked driver's data change only in its own
+  design, and a copy's are its own. A mirrored driver has the values, not
+  the cone.
+- **An older version of MitCad** opens the design. It shows a notice of a key it
+  does not know, and it leaves the driver data out when it saves the design.
 
 ### Parts
 
@@ -1665,7 +1848,8 @@ profile the same way:
   `end_a` does.
 - A profile without a central bore names its bores `core_1`, `core_2`
   and so on. A 40x80 has two. MitCad counts them from the lower y, then
-  from the lower x.
+  from the lower x. Beside a central bore, the other bores of its size are
+  named the same way: a 20x60 has `core`, `core_1` and `core_2`.
 - `end_b` follows the length. Its joint origin lies on a construction
   plane offset from XY by `L`. `end_a` is XY turned over. The slot frames
   are fixed planes at z = 0.
@@ -1727,6 +1911,110 @@ A connector that fails one of these conditions comes apart as
 The list shows it greyed. Two kinds of connector come first: a connector
 that names the profiles' series, and a connector made for one kind of
 junction only.
+
+A connector's hole may also have `kind`, `from_end`, `past_core` and
+`through`, as a connection's.
+
+#### Connections
+
+A **connection** (mitcad#7472) is a way of joining a profile's end to
+another profile's slot: the parts, and every hole both profiles need. It
+is an entry of the manifest's `connections`, beside `components`. A
+connector component is a connection as it is, and stays in `components`.
+
+```json
+"connections": [
+  {"id": "standard-i5", "name": "Standard connector, slot 5",
+   "description": "A plate in the slot, held by a screw in the other profile's core; it does not turn.",
+   "preview": "previews/connection-standard-i5.png",
+   "systems": [{"type": "I", "slot": 5, "grid": 20}], "junctions": ["L", "T"], "space": "end",
+   "part": {"library": "mitcad-parts", "component": "standard-connector20-i5"},
+   "frame": "seat", "along": "mount_b",
+   "screws": [{"screw": {"library": "mitcad-parts", "component": "iso7380-1", "config": "M5x12"},
+               "seat": "lip", "under": "1 mm"}],
+   "machining": [
+     {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+     {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}],
+   "supplier": "Motedis", "supplier_url": "https://…",
+   "source": "The supplier's drawing of the connection …"}]
+```
+
+Profile `a` is the one whose end meets, `b` the one with the slot. A
+connection is made at every core bore of a's end that lies on a slot of b.
+
+| Field | |
+|---|---|
+| `id`, `name` | Required. The id is no component's |
+| `description`, `preview` | For the picker. The preview is a PNG of two profiles joined by the connection |
+| `systems` | Required: the slot systems it fits, as a connector's. **Both** profiles must be of one |
+| `only`, `not` | Component ids of the library's profiles: the only ones it fits, and those it does not, for exceptions to `systems` |
+| `junctions`, `space` | As a connector's |
+| `part` | The connector's body, a library reference. Left out for a screw alone |
+| `frame` | The body's mount frame it is held by: its origin lies on the core's axis, where the body bears |
+| `along` | The body's mount frame whose z goes into b's slot and whose x lies along the slot |
+| `bears_on` | What `frame` lies on: `lip` (the inside of the slot's lips, the default) or `end` (a's end) |
+| `screws` | The screws on the core's axis, each a library reference (another library's too). `config` names the row that is taken when it is long enough and not too long; else the longest row of its size that is. `seat`: `lip` (the head inside b's near slot) or `far` (the head on the floor of the far side's slot). `under`: what lies between the seat and the head's underside, a plate |
+| `machining` | The holes, below |
+| `mountable` | `true`: the supplier also sells the connector mounted in the profile |
+| `supplier`, `supplier_url` | Who sells it |
+| `source` | Required: where its sizes come from. A size that no source gives is left out, and so is a connection that needs it |
+
+A hole of `machining` is `{"on", "frame", "hole"}`:
+
+- `on: "a"`, `frame: "end"`: into the end, on the core's axis.
+- `on: "a"`, `frame: "side"`: across the profile through the core's axis,
+  `turn` `along` b (the default) or `across` it. Its distance from the
+  end is `hole.from_end`, or `from_seat`: the distance from where the body
+  bears, so that it follows the thickness of b's slot lips. Where cores lie
+  on one line across the profile, each hole goes in from the side nearer its
+  core.
+- `on: "b"`, `frame: "slot"`: through b from the side that a meets, on
+  the screw's axis.
+- `on: "b"`, `frame: "far"`: into b from its far side, on the same axis.
+
+The `hole` has `diameter`, and:
+
+- `depth`, or `through: true`; a hole across a may have `past_core`
+  instead: how far it goes past the core's axis, whatever the profile's
+  width.
+- `thread` (`M5`), with `diameter` the hole that is tapped. The profile's
+  core bore must be within 0.35 mm of it.
+- `kind`: `{"type": "counterbore", "diameter", "depth"}` (the depth of the
+  slot when `depth` is left out), or `{"type": "countersink", "diameter",
+  "angle"}`.
+
+`library check` refuses a field that the format does not have, a missing
+source, a system, junction, frame or profile that does not exist, a part
+or row that the library does not have, and a hole without its sizes. It
+warns of a connection that fits no profile of the library, or has no
+preview. `library_build_candidates` offers a junction's connections, and
+the near fits with the reason in words.
+
+**Machining codes.** A supplier sells a profile cut and machined, each
+end by a code. The profile's `build` block lists them, and the cut list
+names the code of each end:
+
+```json
+"machining_codes": [
+  {"code": "M6", "name": "Thread M6 in the core", "holes": [{"at": "end", "thread": "M6"}]},
+  {"code": "D5,5V", "name": "Access hole 5.5 mm, vertical",
+   "holes": [{"at": "side", "diameter": "5.5 mm", "through": true, "from_end": "10 mm", "axis": "y"}]},
+  {"code": "D9 SSV mounted", "holes": [{"at": "side", "diameter": "9 mm", "from_end": "8.5 mm"}],
+   "mounted": true}]
+```
+
+A code stands for an end whose holes are its `holes`: `at` (`end` or
+`side`), `diameter`, `thread`, `kind` (`counterbore`, `countersink`; left
+out: simple), `through`, `from_end` (a side hole needs it) and `axis`:
+the axis of the section that a side hole runs along, `x` or `y`. The code
+with the most of the end's holes is taken; the holes it does not have are
+listed as the user's own work. A code is never taken for holes that are
+only near it. Without an `axis` the code is for a hole either way; the two
+ends of one piece then take it only for holes that run the same way.
+`mounted`: the connector comes in the end, of the connection that
+`connection` names (any when left out). The slot's `lip`
+(`"slot": {…, "lip": "1.8 mm"}`) is the thickness of its lips; MitCad
+measures the profile when it is left out.
 
 **Panels** add a `panel` block:
 
@@ -2212,8 +2500,10 @@ Write [an index](#the-index) to spare that.
 
 ## Licences
 
-Every item must have a licence. MitCad hides items without a licence,
-unless you ask for them. `library check` accepts these licences. This
+Every item must have a licence. Insert from Library lists items of every
+licence and says in the details when an item has none. The commands and
+`mitcad-cli library search` leave items without a licence out, unless you ask
+for them. `library check` accepts these licences. This
 is not legal advice.
 
 | SPDX | What you must know |
@@ -2324,7 +2614,7 @@ Library also sends the library's new version at once).
 Insert from Library (one window with no tabs, mitcad#4070) lists the
 Community library's components in the same tree of groups as the
 installed ones, with the library's name and the badges Community and
-Verified, and has a Source filter (All sources, Installed, My own,
+Verified, and has a Source filter (All, Installed, My own,
 Community). Designs published to MitCad Cloud are not library
 components: Insert from Community… shows them in a window of its own.
 
@@ -2434,7 +2724,7 @@ MitCad's own libraries can be for the subscribers of MitCad Cloud
   there would be no way to it.
 - **Seen without a subscription:** the pictures, the details, the versions
   and the sizes, signed in or not. **Show Pro and Enterprise libraries** in
-  Insert from Library lists them (off at first, remembered; the search
+  the filters of Insert from Library lists them (off at first, remembered; the search
   asks with `subscriber`), with a badge Pro or Enterprise in the picture's
   corner. Off, none of them is in that list, those in the library cache
   neither (mitcad#7159). The version that the component's tile inserts
@@ -2629,8 +2919,11 @@ that MitCad offers. It is kept in a repository of its own
     recess), the dog a cylinder of the long dog's length. Keywords `set
     screw`, `grub screw`, `cup point` and the others.
   - Hexagon socket button head screw, ISO 7380-1 (`iso7380-1`), M3 to
-    M16; the dome simplified as a head whose top edge is rounded by
-    0.6 k.
+    M16; the dome is a sphere through the head's rim and its flat top.
+    M6x14 and M8x18, which a supplier of slot profiles names for its
+    connectors (mitcad#7472), are non-standard.
+  - Hexagon socket head cap screw with a low head, DIN 7984 (`din7984`,
+    mitcad#7472), M3 to M12, for where an ISO 4762 head is too high.
   - Pan head screw (`pan-head-screw`), M2 to M10, options Size, Length
     and **Drive**: Phillips (cross recess H, ISO 7045 / DIN 7985, the
     default), Slotted (ISO 1580 / DIN 85) and Torx (hexalobular socket,
@@ -2720,6 +3013,7 @@ that MitCad offers. It is kept in a repository of its own
   | `iso4026`, `iso4027`, `iso4028`, `iso4029` | Steel 45H, plain | Steel 45H (zinc plated), A2-21H, A4-21H |
   | `iso7380-1` | Steel 10.9, plain | Steel 8.8 (zinc plated, plain), Steel 10.9 (zinc plated), Steel 12.9 (plain), A2-70, A4-70 |
   | `iso14579` | Steel 12.9, plain | Steel 8.8 and 10.9 (zinc plated, plain), A2-70, A4-70 |
+  | `din7984` | Steel 8.8, zinc plated | Steel 8.8 (plain), A2-70, A4-70 |
   | `iso4014` | Steel 8.8, zinc plated | Steel 8.8 (plain), Steel 10.9 (zinc plated, plain), A2-70, A4-70 |
   | `pan-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70, A4-70 (not Torx) |
   | `countersunk-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70 and A4-70 (not Phillips) |
@@ -2880,12 +3174,19 @@ Its categories are those of both kinds of component, in seven main groups
 - **General fasteners**: the ISO and inch screws, nuts and washers (`screws`,
   `nuts`, `washers`) and the blind rivet nuts (`rivet-nuts`)
 - **Hardware**: handles and knobs, feet and base plates, castors and
-  wheels, and cabinet hinges and drawer slides (`cabinet-hardware`:
+  wheels, cabinet hinges and drawer slides (`cabinet-hardware`:
   a 35 mm concealed cup hinge in full overlay, half overlay and inset, a
   butt hinge 25 to 75 mm and a ball-bearing drawer slide 250 to 550 mm,
-  generic parts modelled from their dimensions, mitcad#2604; the hinge's
-  mount frame `door` and the slide's `side` are where Casework places
-  them)
+  generic parts modelled from their dimensions, mitcad#2604; the concealed
+  hinge's mount frame `door` and the slide's `side` are where Casework
+  places them) and hinges (`hinges`: the butt hinge again).
+  The butt hinge (mitcad#7928) is two leaves with knuckles, a pin and
+  countersunk screw holes, three steel bodies in two components. A
+  revolute joint turns the second leaf from 0° (folded) to 180° (flat, as
+  it is inserted); make its occurrence Flexible to turn it. Each leaf has
+  a mount frame on its back and one on each screw hole, so Mount Component
+  takes the first leaf with its holes. SOURCES.md says where its sizes
+  come from
 - **Workshop**: clamps and grippers (`workshop`)
 
 The Gridfinity designs ([The Gridfinity designs](#the-gridfinity-designs))
@@ -2966,6 +3267,12 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   made; the design is not opened again to look (mitcad#7010).
 - `make-profile-library.py` makes the Build components
   ([The Build components](#the-build-components)).
+- The group files' `connections` (`profiles/connections.json`) are the
+  manifest's, checked by the generator (a source, no unknown field, a
+  profile that takes them; `cli.library_connections`, and with the real
+  kernel on the library's own profiles `cli.build_connections`). One whose part or
+  screw is not in the library is left out with a message. Each gets a
+  picture of two profiles joined by it.
 - `connector_holes.py` (mitcad#3653) reads the through holes of each slot
   connector's faces from the supplier's STEP file. The faces are those
   its fasteners go on. With `--write`, it lists one hole frame per hole
@@ -3041,7 +3348,7 @@ or preview, and a manifest, `README.md` and `SOURCES.md` without them.
 ### The Gridfinity designs
 
 Gridfinity is an open modular storage system: bins of 42 mm cells and 7 mm
-height units stand in the sockets of a baseplate. MitCad has it as four
+height units stand in the sockets of a baseplate. MitCad has it as five
 configurable designs of its own, which MitCad Cloud's Community library
 publishes as a library under the MitCad account (not the parts library,
 mitcad#4435; `script_designs.py --designs tools/libraries/gridfinity`
@@ -3053,7 +3360,8 @@ ruled lofts, extrusions, rectangular patterns, a table pattern, a move
 and Remove Body by option, and mount frames whose values are expressions.
 The scripts are in `tools/libraries/gridfinity` (`gridfinity-bin.json`,
 `gridfinity-baseplate.json`, `gridfinity-drawer.json`,
-`gridfinity-case.json`).
+`gridfinity-case.json`, `gridfinity-lidded-bin.json`), written by
+`generate.py`; the test below fails when a script is not what it writes.
 
 A design opens with its bodies alone (mitcad#5614): its sketches hide as
 features use them, and `generate.py` hides its construction planes and
@@ -3180,8 +3488,64 @@ choices are in `SOURCES.md`). Centred on the origin, its bottom at z = 0.
   go in with Place Component as on a baseplate (no grid frame with the lid
   alone).
 
+**Gridfinity Lidded Bin** (`gridfinity-lidded-bin`, designation
+`Gridfinity Lidded Bin {Width}x{Depth}x{Height}`, mitcad#7933). MitCad's own
+design: a bin with a lid of its own on a printed hinge, which snaps shut and
+is printed in one piece. Centred on the origin, the feet's bottom at z = 0,
+the hinge at the back (+y), the latch at the front. Its two components, Bin
+and Lid, are joined by the revolute joint `Lid turns`.
+
+| Group | Options |
+|---|---|
+| Size | Width, Depth (1 to 6 cells), Height (7 mm units, the closed lid included); shown beside them Inside height, Outside height, Room behind, lid open (`Open_Room`) and Height, lid upright (`Print_H`) |
+| Lid | Lid top (flat, stackable), Label place, Shown (closed, open, for printing), Hinge clearance |
+| Base, Walls, Interior | the Gridfinity Bin's, without its stacking lip, scoop and label shelf |
+
+- The bin's feet, holes, floor, walls and compartments come from the same
+  functions of `generate.py` as the Gridfinity Bin's (`base_options`,
+  `cell_parameters`, `bin_body`, `bin_feet`, `bin_holes`,
+  `bin_compartments`, `bin_frames`).
+- Closed, all of it is inside the bin's own cells and as high as a
+  Gridfinity Bin of the same Height; the rim of a stackable lid is a stacking
+  lip on top of that. So the Carry Case's and the Drawer Baseplate's heights
+  hold for it.
+- **The hinge.** A ridge along the inside of the back wall carries the bin's
+  knuckles, two for each cell of the width; the lid has one more and the pin,
+  one with it. The knuckles, 7 mm across, touch the back's line and the lid's
+  top from inside. 0.4 mm are free round the pin and between the knuckles. The
+  joint goes from 0 to 110 degrees; `Shown` sets where it rests (closed 0,
+  open 110, for printing 90). With a bin of the same height right behind it,
+  the lid opens to about 97 degrees and leans on that bin.
+- **The latch.** A piece of the front wall, 12 mm wide, stands free on its
+  root and has a catch on its top that reaches 0.9 mm over a bar of the lid.
+  Pushed in 1.1 mm with a thumb it lets the lid go; a wall behind it stops it
+  at 1.2 mm. One, or two from four cells across. The parameter `Latch_Strain`
+  has the strain at its root (0.7 to 0.83 % in the rows), which a rule keeps
+  at 1.0 % at the most.
+- **Printing.** Shown *For Printing* the lid stands upright, and neither
+  component needs supports. The bin has a [print
+  orientation](../core/model-api/src/reference/printing.md#a-bodys-print-orientation),
+  the design's down; the lid has none, so the component picked in 3D Print
+  goes as one object with the lid in its place. A bin that stands closed in a
+  design is printed closed: MitCad does not say so, and the design's
+  description, the help of Shown and the user guide do. An inserted bin starts
+  Flexible; a lid driven or dragged there keeps that position of its own, which
+  Shown does not change, until the placement is made rigid.
+- Rules: half grid takes holes in the corners only and a flat base has no half
+  grid (each adjusts); a flat base has no holes; the holes need a thick enough
+  base; the latch needs height (3 units are too low); the hinge needs room at
+  the back, which many compartments deep do not leave (each refuses with its
+  message).
+- Rows: `1x1x4`, `1x1x6 Stackable`, `2x1x4 Label`, `2x1x6`, `2x1x6
+  Stackable`, `2x2x6`, `3x2x6 Compartments`, `4x2x6 Stackable Magnets`.
+- Mount frames: `foot` and `base` as the Gridfinity Bin's; a stackable lid has
+  a `grid` frame, in the component Lid, at its first cell's corner and so high
+  that a bin placed on it stands in the rim as in a stacking lip.
+- The clearances, the latch's numbers and the guides they come from are in
+  `SOURCES.md`. Nobody has printed it yet.
+
 **Test.** `cli.gridfinity_library` (`tools/cli/gridfinity-library-test.cmake`,
-the scripts in `tools/cli/tests/gridfinity`) builds the four designs into
+the scripts in `tools/cli/tests/gridfinity`) builds the five designs into
 a library, checks it, and opens and configures each design (`bins.json`,
 `baseplate.json`, `drawer.json`, `case.json`, each first checking that
 the opened design shows no construction plane, axis or point and no
@@ -3199,6 +3563,18 @@ stays when Width goes from 2 to 3. Wall Thickness typed as 2 mm keeps the
 outside and thickens the walls, and clearing it brings the formula back
 (`edits.json`).
 
+The lidded bin (mitcad#7933) is opened (`lidded-bin.json`): its boxes, no
+overlap closed, at 45 and 90 degrees and open, the joint's limits, the gaps
+of its hinge, the overlap of its latch, no overhang For Printing but the half
+millimetre between two feet, and each refusal. `lidded-6x6.json` sets it to
+6 x 6 cells, and the test tells the time of that. `lidded-placed.json` puts it
+on a baseplate, into the carry case and under another bin. `lidded-moved.json` drives, drags and plays the lid of one
+with another right behind it.
+`lidded-export.json` sends one For Printing to a 3MF, which
+`tools/cli/gridfinity-lidded-bin-3mf.py` reads back: one object, the bin on the
+bed and the lid upright on it. Last the library is committed and
+fetched, and a lidded bin inserted from it is one row of the bill of materials.
+
 A 7 x 6 baseplate recomputes within a few seconds (mitcad#2866): the test
 sets the baseplate to 7 x 6 cells, open (`baseplate-7x6.json`) and with
 magnet and screw holes (`baseplate-7x6-holes.json`). It runs each with
@@ -3215,11 +3591,13 @@ Edit Parameters' Parameters and Form tabs. Form Properties is captured too.
 Each is taken in the Floating and Docked layouts, in a narrow and a wide
 window, on the light and dark themes, on a hidden display
 (`tools/ui-scripts/gridfinity-review-library.mitcad-ui`,
-`gridfinity-review-design.mitcad-ui`). It is a one-off look, not a test.
-The UI test `tools/ui-gridfinity-review-pictures-test.sh` runs it in the
-checks (mitcad#5767), with the test's log folder as its folder, so a check
-takes the pictures whenever the look's scripts or designs change.
-A reviewer judges the pictures against
+`gridfinity-review-design.mitcad-ui`). The lidded bin is taken in the 3D view
+(`gridfinity-review-lidded.mitcad-ui`, on the design made from
+`gridfinity-review-lidded.json`): closed, open, for printing, with a bin on its
+stackable lid, among neighbors, and its hinge and its latch close and cut
+across. It is a one-off look, not a test. The
+UI test `tools/ui-gridfinity-review-pictures-all-test.sh` runs it in the
+checks (mitcad#5767), with the test's log folder as its folder. A reviewer judges the pictures against
 [ui-conventions.md](ui-conventions.md).
 
 So that each picture shows what it is for (mitcad#5577): Insert from
@@ -3232,8 +3610,8 @@ and the headings). The hidden
 display draws no title bars, so `<dir>/dialog-titles.txt` names the window
 of each dialog picture by its title, from the test driver's log. The
 review library has no render worker for the studio pictures: the bin, the
-baseplate and the drawer baseplate get a thumbnail made from their 3D view
-(`gridfinity-review-thumbnail.mitcad-ui` and
+lidded bin, the baseplate and the drawer baseplate get a thumbnail made from their 3D view
+(all four in one start of MitCad, mitcad#7640: `gridfinity-review-thumbnail.mitcad-ui` and
 `tools/libraries/view_preview.py`, as Publish to Library takes a preview
 from the view), and the carry case is left without one, so Insert from
 Library shows a design without a thumbnail beside those with one.
@@ -3324,7 +3702,7 @@ primitives), so the folder has no `.mitcad/brep` to send.
 - **The frames.** The covers' face frames are the root's, `front` first
   (the one Place Component takes by default); the rod end's `rod` frame
   is the Rod's, at the shoulder, z towards the tip, so that, inserted, it
-  rides on the Rod ([reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#a-whole-design-linked-with-its-components)):
+  rides on the Rod ([reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#a-design-linked-with-its-components)):
   a rod clevis or a rod eye joined to it follows the rod. The mountings'
   frames meet the cylinder's face to face (a mounting's `cylinder` frame
   on a cover's frame, a rod clevis's `rod` hole frame on the `rod` shaft
@@ -3512,7 +3890,8 @@ fasteners with `"basis": "unified"`. MitCad names it by the standard's
 size that it has (`M5x0.8`, `1/4-20 UNC`) where it draws, checks and
 lists a linked component's threads. A tapping screw's thread form has no
 custom size: its design has a thread feature for each size, and each has
-a condition that leaves it out of the other sizes' rows. The features
+a condition that leaves it out of the other sizes' rows (`and(Size <>
+'ST2.2'; Size <> 'ST2.2 DIN 7981')`: `and` is a function). The features
 added to a design that was published come after all of its others, so that
 the features before them keep their uids, which designs refer to. The
 generator leaves out a feature that it cannot
@@ -3712,6 +4091,9 @@ with its reason. Each entry is one library component:
 
 - `id`, `name` and `make` are required.
 - `category`: the folder and the category. The default is the role.
+- `categories` (a list of ids): more categories that show the component,
+  beside its `category`. The butt hinge is in `cabinet-hardware` and in
+  `hinges`.
 - `source`: a path in `--source`. It is required, except for `model`.
   For `model`, it names the file that the dimensions come from, and the
   generator does not import it.
@@ -3740,7 +4122,12 @@ shafts, belts, spindles):
   profile's axis, along a model axis. The component's y is z × x.
 - Without `place`, the component goes along the source's longest extent, or
   along `axis` (`x`, `y`, `z`). Then x and y go along the source's next
-  axes in turn (y and z for an x axis).
+  axes in turn (y and z for an x axis). A source that is a short slice,
+  shorter than its section is wide, needs `axis`.
+- The core bores are the circles inside the section. Without any, they are
+  the cores drawn as pieces (mitcad#7472): four arcs or more on one centre,
+  the innermost ring of each. The manifest has the `diameter` that the group
+  file lists (the supplier's size, for the thread), else the drawn one.
 - The generator takes the section at the end where the component's z starts:
   the planar faces lowest along z that face −z. It projects several
   faces into one sketch, each as its own region. It finds them without
@@ -3776,6 +4163,11 @@ coordinates, or moved by `place`. `place` is one of:
 
 Then `"translate": [x, y, z]` moves it.
 
+`move_bodies` (mitcad#7472) moves single bodies of a source of several:
+`[{"at": [24, -14.43, 4], "by": [-0.5, 0, 0]}]`. `at` is a point that the
+bounds of one body alone hold, `by` the way it goes. The slot 10 quick
+connector's 0° file has its bolt drawn unclamped.
+
 **`make: "model"`** (no source: sheets, plates, shafts and screws sold
 without a CAD file): `dimensions` gives `shape` (`plate`, `angle`, `rod`
 or `none`) and its sizes. Each size is a parameter named in
@@ -3802,6 +4194,34 @@ such as a sheet's `W` that its rows set. The shapes:
   for a lead screw, `{"designation": "M8"}` for a threaded rod.
 - `commands` (optional) add more. They are MitCad commands as
   `mitcad-cli run` takes them.
+
+**A component with parts that move** (mitcad#7928): the `commands` of a
+`model` can make components and a joint between them, as a script does
+([Components that move](#components-that-move)). The butt hinge is the
+example.
+
+- `create_component` starts a part, its features follow, and
+  `activate_component` with `C0` ends it. The last commands are
+  `ground_occurrence` for the part that stays and `add_joint` with its
+  `limits`.
+- The commands make the mount frames too, in the parts: joint origins with
+  a `mount`. The first part's come first, because Place Component starts
+  with the first frame. An inserted component keeps the order, so Mount
+  Component takes the first part too. The entry has no `frames`. The
+  generator lists the frames in the manifest's `mounts`, as `library add`
+  does.
+- Every body gets its material with `set_body_material`. `appearance`
+  covers every body.
+- Each command runs at the values of `dimensions.parameters`, and one that
+  adds a failing feature leaves the component out. A feature that only some
+  rows use is suppressed by a command after it. Thus give the values of a
+  row that uses every feature, not those of the default row. The butt hinge
+  starts as the 75 mm size, which has five knuckles. The generator sets the
+  default row at the end.
+- The generator sets each row in turn. It leaves the component out, and
+  says why, when a feature fails in a row or a joint does not hold. It
+  also leaves out a design that has components but no joint that moves
+  them: such a design belongs in the root.
 
 The [timber components](#timber-components)' shapes:
 
@@ -4140,7 +4560,8 @@ is the default.
 component: no components, occurrences, active component or root policy. Each
 starts from a blank design that `mitcad-cli` makes, not from MCP's
 `document_create`, whose root is an assembly. A design that has them is
-left out. Their timelines:
+left out, unless a joint moves its components (see **A component with parts
+that move** above). Their timelines:
 
 - A section component has `Section` (the sketch) and `Profile` (the
   extrusion). With a pitch, it also has `Hole plane <n>`, `Hole <n>` and
@@ -4305,6 +4726,30 @@ MitCad's one library of components. MitCad fetches it when you ask.
   - Without a worker, the generator draws it.
 
   The test is skipped where the render worker cannot render.
+
+### The loudspeaker driver designs
+
+`tools/libraries/loudspeaker-drivers` (mitcad#7998) has typical drivers for
+loudspeaker studies: woofers of 80, 100, 130, 165, 200, 250 and 300 mm, a dome
+tweeter of 25 mm and passive radiators of 130, 165, 200 and 250 mm. Each is a
+design of its own with its frame, basket or closed back, cone, screw holes, the
+parameters of its fixing (`Cutout_D`, `Screw_Circle_D`, `Screw_Hole_D`), the
+frame `cutout` on its back, and its [driver data](#driver-data) with the faces
+of its cone.
+
+- **They are no maker's drivers.** The values are MitCad's own, usual ones for
+  the size and consistent with each other. Each design's source says so, and
+  `SOURCES.md` tells what was chosen and what follows from it.
+- `generate.py` writes the scripts and `designs.json`. Change a value in its
+  tables and run it; `cli.loudspeaker_drivers_library` fails when the scripts
+  kept are not what it writes.
+- `script_designs.py --experimental --designs tools/libraries/loudspeaker-drivers`
+  builds the library's folder: driver data is an
+  [unfinished feature](experimental.md). The parts library leaves it out (mitcad#4435).
+
+The test builds the library, checks each driver's size and holds its data to the
+definitions of the values, and makes a two-way box and one with a passive
+radiator of the drivers.
 
 ## Materials and print profiles
 

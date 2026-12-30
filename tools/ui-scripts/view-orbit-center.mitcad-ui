@@ -12,8 +12,7 @@
 #   4. With Orbit center Cursor an orbit started over the top face turns
 #      about the face's point under the cursor: its place stays where the
 #      drag began.
-# Run by tools/ui-view-orbit-center-test.sh (Linux) and
-# tools/ui-windows-view-orbit-center-test.ps1 (Windows).
+# Run by tools/ui-view-orbit-center-test.sh (Linux).
 wait-idle
 view-navigation middle-pan
 # The isometric view. The design may open in it already (the UI tests'

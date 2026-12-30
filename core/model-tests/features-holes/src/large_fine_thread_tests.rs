@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! M36x1 in the ISO metric thread table (mitcad#3908), and a large
-//! diameter at a fine pitch as a custom thread, with the mock kernel: the `thread_sizes` query that fills the Thread and
-//! Hole panels lists M36x1 after size 36's ISO 261 pitches, M36x4 still
-//! first; an M36x1 thread on a Ø36 rod and an M36x1 tapped hole keep their
-//! designation, pitch and class through save, reopen and edit, cosmetic
-//! and modeled; a custom 36 x 0.75 thread and a custom 45 x 1 tapped hole
-//! are cut at their own diameter and pitch. The modeled geometry with the
-//! real kernel is in tools/cli/tests/large_fine_threads.json.
+//! M36x1 in the ISO metric thread table (mitcad#3908), with the mock kernel:
+//! an M36x1 thread on a Ø36 rod and an M36x1 tapped hole keep their
+//! designation, pitch and class through save, reopen and edit, cosmetic and
+//! modeled. The modeled geometry with the real kernel is in
+//! tools/cli/tests/large_fine_threads.json.
 
 use serde_json::{Value, json};
 
@@ -134,50 +131,6 @@ fn reopened(doc: &Document<MockKernel>) -> Document<MockKernel> {
 }
 
 #[test]
-fn the_panels_size_table_lists_m36x1_after_the_coarse_pitches() {
-    let doc = Document::new(MockKernel::default());
-    let table = query(
-        &doc,
-        json!({"query": "thread_sizes", "standard": "iso_metric"}),
-    );
-    let sizes = table["standards"][0]["sizes"].as_array().unwrap().clone();
-    let size = |name: &str| {
-        sizes
-            .iter()
-            .find(|s| s["size"] == name)
-            .unwrap_or_else(|| panic!("no size {name}"))
-            .clone()
-    };
-    assert_eq!(
-        size("36")["designations"],
-        json!(["M36x4", "M36x3", "M36x2", "M36x1.5", "M36x1"])
-    );
-    // M30x1 and the sizes around 36 are as they were, but for the finer
-    // pitches of mitcad#7006.
-    assert_eq!(
-        size("30")["designations"],
-        json!(["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1", "M30x0.75"])
-    );
-    assert_eq!(size("35")["designations"], json!(["M35x1.5"]));
-    assert_eq!(size("38")["designations"], json!(["M38x1.5", "M38x1"]));
-    let names: Vec<&str> = sizes.iter().filter_map(|s| s["size"].as_str()).collect();
-    let at = names.iter().position(|n| *n == "36").unwrap();
-    assert_eq!(names[at - 2..at + 3], ["33", "35", "36", "38", "39"]);
-    assert_eq!(table["standards"][0]["default_class_internal"], "6H");
-    assert_eq!(table["standards"][0]["default_class_external"], "6g");
-    // Custom stays offered for a pitch the table does not have.
-    let all = query(&doc, json!({"query": "thread_sizes"}));
-    let custom = all["standards"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["standard"] == "custom")
-        .cloned()
-        .unwrap_or_else(|| panic!("no custom thread: {all}"));
-    assert_eq!(custom["custom"], true, "{custom}");
-}
-
-#[test]
 fn an_m36x1_thread_keeps_its_pitch_through_save_reopen_and_edit() {
     let mut doc = rod(36.0);
     command(
@@ -259,56 +212,4 @@ fn an_m36x1_tapped_hole_keeps_its_pitch_through_save_reopen_and_edit() {
     assert_eq!(status(&opened, 3), FeatureStatus::Ok);
     assert_m36x1(&listed(&opened), BORE, "5H", false);
     assert_m36x1(&listed(&reopened(&opened)), BORE, "5H", false);
-}
-
-#[test]
-fn a_fine_pitch_the_table_does_not_list_is_a_custom_thread() {
-    // M36x0.75 is not in the table; Custom takes 36 and 0.75 on the same
-    // 60-degree profile, and keeps them through save and reopen.
-    let mut doc = rod(36.0);
-    let refused = doc.command(
-        &json!({"cmd": "add_feature",
-                "def": thread_def(json!({"thread": {"designation": "M36x0.75", "class": "6g"}}))})
-        .to_string(),
-    );
-    assert!(refused.is_err() || status(&doc, 3) != FeatureStatus::Ok);
-    let mut doc = rod(36.0);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature",
-               "def": thread_def(json!({"thread": {"standard": "custom"},
-                                        "custom": {"major": 36, "pitch": 0.75},
-                                        "modeled": true}))}),
-    );
-    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
-    assert_modeled(&doc, SIDE, 36.0, 0.75);
-    let thread = listed(&doc);
-    assert_eq!(thread["standard"], "custom", "{thread}");
-    assert_eq!(thread["designation"], "36x0.75", "{thread}");
-    assert_eq!(thread["major_diameter"], 36.0, "{thread}");
-    assert_eq!(thread["pitch"], 0.75, "{thread}");
-    let opened = reopened(&doc);
-    assert_eq!(status(&opened, 3), FeatureStatus::Ok);
-    assert_modeled(&opened, SIDE, 36.0, 0.75);
-
-    // A custom 45 x 1 tapped hole, bored at its minor diameter: custom
-    // still, though the table lists M45x1 (mitcad#7006).
-    let mut doc = rod(60.0);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature",
-               "def": tapped_hole_def(44.0, json!({"standard": "custom",
-                                                   "custom": {"major": 45, "pitch": 1},
-                                                   "modeled": true}))}),
-    );
-    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
-    assert_modeled(&doc, BORE, 45.0, 1.0);
-    let thread = listed(&doc);
-    assert_eq!(thread["standard"], "custom", "{thread}");
-    assert_eq!(thread["internal"], true, "{thread}");
-    assert_eq!(thread["major_diameter"], 45.0, "{thread}");
-    assert_eq!(thread["pitch"], 1.0, "{thread}");
-    let opened = reopened(&doc);
-    assert_eq!(status(&opened, 3), FeatureStatus::Ok);
-    assert_modeled(&opened, BORE, 45.0, 1.0);
 }

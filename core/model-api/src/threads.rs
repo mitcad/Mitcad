@@ -43,6 +43,11 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
                     if let Some(drill) = drill {
                         entry["tap_drill"] = json!(drill);
                     }
+                    // No coarse pitch: the size alone names no thread
+                    // (mitcad#7866).
+                    if thread_table::needs_pitch(s, size.major) {
+                        entry["pitch_required"] = json!(true);
+                    }
                     // Where the designation names the side (`R 1/4` for a
                     // shaft, `Rc 1/4` for a hole, mitcad#6306); a standard
                     // of one side only is marked as a whole.

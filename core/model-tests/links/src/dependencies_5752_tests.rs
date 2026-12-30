@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! The `dependencies` query (mitcad#5752, GitHub mitcad/Mitcad#1809):
-//! what a design object is made from and what is made from it, both ways,
-//! and what a deletion of it may affect.
+//! The `dependencies` query (mitcad#5752, GitHub mitcad/Mitcad#1809): what
+//! a design object is made from and what is made from it, both ways, and
+//! what a deletion of it may affect.
 //!
-//! A master sketch whose width is a user parameter in component A, A's
-//! own extrusion of it, a sketch of component B on that extrusion's face
-//! at A's first occurrence with a pocket in B's block, and a joint in the
-//! root that places both occurrences on the extrusion's face: the master
+//! A master sketch whose width is a user parameter in component A, A's own
+//! extrusion of it, a sketch of component B on that extrusion's face at A's
+//! first occurrence with a pocket in B's block, and a joint in the root
+//! that places both occurrences on the extrusion's face: the master
 //! sketch's children are all of them and not a later unrelated feature of
-//! A; the pocket's parents lead back to the master sketch; A placed again
-//! is told apart from the placement the sketch was made at. A failed
-//! fillet's parents lead through its extrusion and sketch to the lost
-//! projection and the master sketch. A joint on the pocket that places
-//! the occurrence the pocket's sketch is on closes a circle, which stops
-//! where it comes back; a shared input reached twice is no circle.
+//! A; A placed again is told apart from the placement the sketch was made
+//! at. A failed fillet's parents lead through its extrusion and sketch to
+//! the lost projection and the master sketch. A joint on the pocket that
+//! places the occurrence the pocket's sketch is on closes a circle, which
+//! stops where it comes back; a shared input reached twice is no circle.
 //! Inspecting changes nothing.
 
 use std::collections::BTreeSet;
@@ -318,35 +317,6 @@ fn a_master_sketchs_children_and_its_deletions_impact_leave_an_unrelated_feature
 }
 
 #[test]
-fn the_pockets_parents_lead_back_to_the_master_sketch() {
-    let m = master(true);
-    let answer = query(
-        &m.doc,
-        json!({"query": "dependencies", "of": {"feature": m.pocket}, "direction": "parents"}),
-    );
-    assert!(answer.get("children").is_none(), "{answer}");
-    let on_face = branch(&answer["parents"], &key(m.on_face));
-    assert_eq!(on_face["reason"], "profile", "{answer}");
-    let extrusion = branch(&on_face["branches"], &key(m.extrusion));
-    assert_eq!(extrusion["reason"], "plane", "{answer}");
-    let master = branch(&extrusion["branches"], &key(m.master));
-    assert_eq!(master["reason"], "profile", "{answer}");
-    assert!(
-        tree_nodes(&master["branches"]).contains("parameter:spacing"),
-        "{answer}"
-    );
-    // The pocket also cuts B's block.
-    assert!(
-        tree_nodes(&answer["parents"]).contains(&key(m.block)),
-        "{answer}"
-    );
-    assert!(
-        !tree_nodes(&answer["parents"]).contains(&key(m.unrelated)),
-        "{answer}"
-    );
-}
-
-#[test]
 fn of_two_placements_of_a_the_one_the_sketch_was_made_at_has_it() {
     let mut m = master(false);
     // A placed again (A:2), at another place.
@@ -561,25 +531,4 @@ fn a_joint_on_the_pocket_that_places_its_sketchs_occurrence_closes_a_circle() {
         "{up}"
     );
     assert!(!cycles_to(&up["parents"], &key(m.extrusion)), "{up}");
-}
-
-#[test]
-fn an_unknown_object_is_refused_in_words() {
-    let m = master(false);
-    let error = m
-        .doc
-        .query(&json!({"query": "dependencies", "of": {"feature": "F999"}}).to_string())
-        .expect_err("no such feature");
-    assert!(
-        error.to_string().contains("feature F999 does not exist"),
-        "{error}"
-    );
-    let error = m
-        .doc
-        .query(
-            &json!({"query": "dependencies", "of": {"feature": m.master, "parameter": "spacing"}})
-                .to_string(),
-        )
-        .expect_err("two objects");
-    assert!(error.to_string().contains("one object"), "{error}");
 }

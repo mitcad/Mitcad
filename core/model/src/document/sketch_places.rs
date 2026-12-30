@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Where a component's sketch was made (mitcad#4478, reference/sketch-geometry.md "Where a
-//! sketch of a component placed several times was made"): a component
+//! repeated sketch was made"): a component
 //! placed several times has one set of sketches, which the application
 //! draws at one of its occurrences. A sketch whose plane or projections
 //! link another component's geometry finds that occurrence through its

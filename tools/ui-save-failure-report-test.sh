@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/report core/model/src/file core/model-leaves/src/file core/ffi/src/lib.rs
+# check-all sources: app/MainWindow.cpp app/framework/Dialogs.cpp app/report core/model/src/file core/model-leaves/src/file core/ffi/src/lib.rs
 # check-all sources: tools/ui-scripts/save-failure-report.mitcad-ui tools/cli/tests/v1_boss.mitcad
 # A save's failure in a feedback report (mitcad#4218) through the real UI,
 # by the driver script tools/ui-scripts/save-failure-report.mitcad-ui:
@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-save-failure-report.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-save-failure-report.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 TRACKER=https://tracker.test/mitcad/issues
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"

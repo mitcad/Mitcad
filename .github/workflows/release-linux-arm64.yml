@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+# The Linux AppImage for 64-bit ARM (aarch64) of a published release
+# (docs/development.md "The release's ARM package"). It runs on GitHub's
+# free ubuntu-24.04-arm runners after the release's source is on GitHub's
+# main, and adds the package to the release that is there already:
+#   version  goes on only when the commit is the one of the tag vX.Y.Z of the
+#            version in CMakeLists.txt
+#   deps     the toolchain, vcpkg's and the render worker's libraries, kept
+#            between releases in the actions cache
+#   app      the package, and its own check (tools/appimage-test.sh)
+#   publish  waits for the release and adds the package to it
+# The release waits for none of this: when a job fails, only this package is
+# missing from it. "Re-run failed jobs" continues from the failed job; to
+# build a release again, start the workflow by hand from its tag.
+#
+# The package is labelled untested: none of the application's tests run here.
+# It is not in update-manifest.json (the signing key is not on GitHub), so
+# MitCad does not update to it by itself.
+name: Release package, Linux ARM64
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_DEFAULT_BINARY_CACHE: /home/runner/vcpkg-bincache
+  VCPKG_FORCE_SYSTEM_BINARIES: "1"
+  MITCAD_RENDER_JOBS: "4"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    # The server too: another one may read .github/workflows as well
+    if: github.server_url == 'https://github.com' && github.repository == 'mitcad/Mitcad'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The release of this commit
+        id: tag
+        run: |
+          version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt | head -1)
+          [ -n "$version" ] || { echo "CMakeLists.txt has no version X.Y.Z" >&2; exit 1; }
+          # An annotated tag's commit (^{}) comes after the tag itself; no
+          # answer from the server fails the job
+          tagged=$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}" | tail -1 | cut -f1)
+          if [ "$tagged" = "$GITHUB_SHA" ]; then
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
+            echo "Release v$version"
+          else
+            echo "::notice::$GITHUB_SHA is not the commit of the tag v$version: no package"
+          fi
+
+  deps:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - &system_packages
+        name: System packages
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift
+          sudo bash tools/dev-env/install-packages.sh
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" ~/.cargo
+          # The cache brings ~/.cargo/bin without the file rustup writes
+          [ -f ~/.cargo/env ] || echo 'export PATH="$HOME/.cargo/bin:$PATH"' > ~/.cargo/env
+      - name: Dependencies of an earlier release
+        uses: actions/cache/restore@v4
+        with:
+          path: &deps_paths |
+            /home/runner/vcpkg-bincache
+            /home/runner/mitcad-render-deps/install
+            /home/runner/mitcad-render-deps/src/cycles-*
+            /home/runner/mitcad-render-deps/build/cycles/bin
+            /home/runner/mitcad-render-deps/build/cycles/compile_commands.json
+            /home/runner/.cargo/bin/cargo-deny
+          key: &deps_key deps-linux-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: deps-linux-arm64-
+      - name: Toolchain, vcpkg libraries and render libraries
+        # Ends before the job does, so that what is ready is saved
+        timeout-minutes: 310
+        run: |
+          tools/dev-env/setup-user.sh || { tail -60 ~/mitcad-render-deps/*.log; exit 1; }
+          df -h /
+      - name: Save the dependencies
+        # Also after a failure, so that the next run continues from there
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: *deps_paths
+          key: *deps_key
+
+  app:
+    needs: deps
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - *system_packages
+      - name: The dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: *deps_paths
+          key: *deps_key
+          # When only this job runs again: what an earlier attempt saved
+          restore-keys: deps-linux-arm64-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Toolchain
+        run: |
+          tools/dev-env/setup-user.sh
+          tools/dev-env/install-appimage-tools.sh
+          . tools/dev-env/versions.sh
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$GITHUB_ENV"
+          echo "QT_ROOT_DIR=$HOME/Qt/$QT_VERSION/gcc_arm64" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Swap
+        run: |
+          sudo fallocate -l 16G /mnt/mitcad-swap && sudo chmod 600 /mnt/mitcad-swap
+          sudo mkswap /mnt/mitcad-swap && sudo swapon /mnt/mitcad-swap
+      - name: Configure
+        # mold: GNU ld cannot link the application (calls beyond the 128 MB
+        # range of an AArch64 branch). One link with the Rust library at a time:
+        # the runner has 16 GB.
+        run: |
+          cmake --preset linux-release -DMITCAD_RENDER_REQUIRED_DEVICES=CPU \
+            -DMITCAD_TRIAL_IDENTITY=OFF -DMITCAD_BROWSER_COMPONENT=OFF \
+            -DMITCAD_CXX_LINKER=mold -DMITCAD_RUST_LINK_JOBS=1 \
+            -DMITCAD_APPIMAGE_TOOLS="$HOME/appimage-tools"
+      - name: Build the package
+        # Only what the package holds, none of the test programs. The memory
+        # in use is logged once a minute: it comes near the runner's.
+        run: |
+          ( while sleep 60; do free -m | awk '/Mem/ { m = $3 } /Swap/ { print "memory in use " m " MB, swap " $3 " MB" }'; done ) &
+          trap "kill $!" EXIT
+          cmake --build --preset linux-release --target appimage -- -j 4
+          ls -l build/linux-release/*.AppImage
+      - name: The package's own check
+        run: |
+          cmake --build --preset linux-release --target cargo-build_mitcad-release
+          tools/appimage-test.sh build/linux-release/Mitcad-*-aarch64.AppImage \
+            build/linux-release/app/mitcad build/linux-release/core/mitcad-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage-linux-arm64
+          path: build/linux-release/Mitcad-*-aarch64.AppImage
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: [version, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage-linux-arm64
+      - name: Add the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          file=Mitcad-${TAG#v}-aarch64.AppImage
+          [ -f "$file" ] || { echo "no $file in the artifact:" >&2; ls -l >&2; exit 1; }
+          # The release is made after the source and its tag are on GitHub
+          for ((i = 0; i < 120; i++)); do
+            if gh release view "$TAG" --json tagName > /dev/null 2>&1; then break; fi
+            sleep 60
+          done
+          gh release upload "$TAG" "$file#$file (untested automatic build)" --clobber
+          echo "[$file](https://github.com/$GH_REPO/releases/tag/$TAG) added to the release" >> "$GITHUB_STEP_SUMMARY"

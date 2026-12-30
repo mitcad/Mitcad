@@ -36,8 +36,7 @@
 // hand; Mount Frame's By Diameter makes it follow the hole again. With Mount
 // Frame on Automatic the model takes the end that fits what is clicked
 // (mitcad#7310: `frame_choice`), a thread before a diameter, and the card says
-// why; before a click a component of several frames shows by it at the round
-// end under the pointer.
+// why.
 #include "MountCommands.hpp"
 #include "framework/ModelMessages.hpp"
 
@@ -77,6 +76,8 @@
 #include "../framework/Json.hpp"
 #include "../framework/KeyNames.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../library/KeptThreads.hpp"
+#include "../library/ModeledThreadsPreview.hpp"
 #include "../library/MountFrames.hpp"
 #include "../library/PlacedLooks.hpp"
 #include "ActivePlace.hpp"
@@ -108,8 +109,7 @@ const QString kByDiameter = QStringLiteral("(by_diameter)");
 // The face under the pointer before a click (mitcad#3997): kept with its
 // place ("at_hover_pick", as a pick's), and what that face is ({item,
 // edge: the plan's `edge` when it is an edge a grid component goes beside,
-// cell: the cell last previewed}; a round end one of the component's frames
-// goes to: {item, frame: that frame}, mitcad#7310).
+// cell: the cell last previewed}).
 const QString kHover = QStringLiteral("at_hover");
 const QString kHoverEdge = QStringLiteral("at_hover_edge");
 // The new component's origins shown (mitcad#3997): off, a library
@@ -121,6 +121,8 @@ const QString kShowOrigins = QStringLiteral("show_origins");
 const QString kPlacedWith = QStringLiteral("placed_with");
 // The component's threads modeled (mitcad#6716).
 const QString kModeledThreads = QStringLiteral("modeled_threads");
+// The note under it: the threads that stay cosmetic (mitcad#7715).
+const QString kThreadsKept = QStringLiteral("threads_kept");
 // The cells chosen on a grid a foot stands on (mitcad#3997, several at
 // once): {"at": the pick's `mount.at` without where it was clicked (the
 // grid's component), "zones": the grid's `zones` as the model gave them
@@ -240,12 +242,6 @@ bool goesOnFaces(const MountPart& part, const CommandState& state) {
   const QVector<MountFrameInfo> frames = framesNow(part, state);
   return std::any_of(frames.begin(), frames.end(),
                      [](const MountFrameInfo& frame) { return !mountTakesAxes(frame.kind); });
-}
-
-// Whether MitCad chooses between several frames of which one goes on an
-// axis (mitcad#7310): the round end under the pointer then tells which.
-bool choosesEnd(const MountPart& part, const CommandState& state) {
-  return !frameByHand(part, state) && framesOf(part).size() > 1 && goesOnAxes(part, state);
 }
 
 // The frames whose size a hole can choose, as asked (mitcad#6920); none
@@ -452,8 +448,13 @@ std::optional<QJsonObject> atOf(const MountPart& /*part*/, const CommandState& s
   return at;
 }
 
-// insert_component's fields (also mount_preview's): the part, and with a
-// pick its placement by the frame chosen.
+// Whether the component is placed with its threads modeled (mitcad#6716).
+bool modelsThreads(const MountPart& part, const CommandState& state) {
+  return part.offersThreads && state.checked(kModeledThreads);
+}
+
+// insert_component's fields but for its threads (also mount_preview's): the
+// part, and with a pick its placement by the frame chosen.
 QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std::optional<QJsonObject>& at) {
   QJsonObject fields{{QStringLiteral("library"), part.library}, {QStringLiteral("link"), part.link}};
   if (!part.parameters.isEmpty()) {
@@ -463,9 +464,6 @@ QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std
   // out, the model hides a library component's.
   if (placesByFrame(part) && state.checked(kShowOrigins)) {
     fields.insert(QStringLiteral("show_origins"), true);
-  }
-  if (part.offersThreads && state.checked(kModeledThreads)) {
-    fields.insert(QStringLiteral("modeled_threads"), true);
   }
   if (!at) {
     return fields;
@@ -507,6 +505,16 @@ QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std
   return fields;
 }
 
+// The command that places it so.
+QJsonObject insertOf(const MountPart& part, const CommandState& state, const std::optional<QJsonObject>& at) {
+  QJsonObject command = fieldsOf(part, state, at);
+  command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
+  if (modelsThreads(part, state)) {
+    command.insert(QStringLiteral("modeled_threads"), true);
+  }
+  return command;
+}
+
 // The component and its options as chosen now.
 QJsonObject optionsOf(const MountPart& part) {
   return {{QStringLiteral("library"), part.library}, {QStringLiteral("parameters"), part.parameters}};
@@ -514,10 +522,12 @@ QJsonObject optionsOf(const MountPart& part) {
 
 // The bodies of `shape` (`mount_preview`'s shape for `fields`) in their own
 // looks (mitcad#6717), the looks asked once for each choice of options;
-// `size`: the size the picked hole gave, which chooses the options too.
+// `size`: the size the picked hole gave, which chooses the options too;
+// `placement`: where `shape` has the component in the design.
 // None when the model does not say.
 std::vector<PlacedBody> bodiesInOwnLook(const MountPart& part, QJsonObject fields, const QJsonValue& size,
-                                        const TopoDS_Shape& shape, const CommandContext& context) {
+                                        const TopoDS_Shape& shape, const gp_Trsf& placement,
+                                        const CommandContext& context) {
   if (shape.IsNull() || !part.looks) {
     return {};
   }
@@ -546,7 +556,91 @@ std::vector<PlacedBody> bodiesInOwnLook(const MountPart& part, QJsonObject field
     part.looks->key = key;
     part.looks->looks = looks;
   }
-  return placedBodiesOf(looks, shape);
+  return placedBodiesOf(looks, shape, placement);
+}
+
+// The size that `fields` place, with the one `answer` (`mount_preview`'s) says
+// the hole or the groove picked gives it: the options as they are once the
+// card shows that size, so that a size has one name.
+QByteArray sizeKey(const QJsonObject& fields, const QJsonObject& answer) {
+  QJsonObject library = fields.value(QStringLiteral("library")).toObject();
+  QJsonObject parameters = fields.value(QStringLiteral("parameters")).toObject();
+  const QJsonObject size = answer.value(QStringLiteral("size")).toObject();
+  if (const QString row = str(size, "config"); !row.isEmpty()) {
+    library.insert(QStringLiteral("config"), row);
+  }
+  const QJsonObject options = size.value(QStringLiteral("options")).toObject();
+  for (auto it = options.constBegin(); it != options.constEnd(); ++it) {
+    parameters.insert(it.key(), it.value());
+  }
+  const QJsonObject groove = answer.value(QStringLiteral("groove")).toObject();
+  return compactJson(QJsonObject{{QStringLiteral("library"), library},
+                                 {QStringLiteral("parameters"), parameters},
+                                 {QStringLiteral("size"), groove.value(QStringLiteral("size"))},
+                                 {QStringLiteral("length"), groove.value(QStringLiteral("length"))}});
+}
+
+// The component where a preview has it: its shape in the design, its bodies
+// in their own looks, and with Modeled Threads what is known of its threads.
+struct ShownPart {
+  TopoDS_Shape shape;
+  std::vector<PlacedBody> placed;
+  QString waits;               // the grooves are still being made
+  std::optional<QString> kept; // the threads that stay cosmetic, in words; none: not known yet
+  QString log;
+};
+
+// The component as `fields` place it, `answer` being `mount_preview`'s of the
+// same fields (empty for a drop-in). With Modeled Threads it has the grooves
+// that placing cuts (mitcad#7715): made in the background once for a size
+// and moved here to each place. Until they are there it is shown as without
+// them. `pointer`: only where the pointer is, which holds up no Place.
+ShownPart shownPart(const MountPart& part, const CommandState& state, const QJsonObject& fields,
+                    const QJsonObject& answer, bool pointer, const CommandContext& context) {
+  ShownPart shown;
+  const QJsonArray world = answer.value(QStringLiteral("world")).toArray();
+  const gp_Trsf at = world.isEmpty() ? activeOf(context).world : trsfOf(world);
+  if (!modelsThreads(part, state)) {
+    shown.kept = QString();
+  } else if (part.modeled) {
+    const QByteArray key = sizeKey(fields, answer);
+    if (const std::shared_ptr<const ModeledThreadsPreview::Made> made = part.modeled->made(key)) {
+      shown.kept = made->error.isEmpty() ? keptThreadsText(made->kept) : mitcad::modelMessage(made->error);
+      if (!made->shape.IsNull()) {
+        const gp_Trsf move = at.Multiplied(made->at.Inverted());
+        shown.shape = made->shape.Moved(TopLoc_Location(move));
+        shown.placed = placedBodiesOf(made->looks, made->shape, made->at);
+        for (PlacedBody& body : shown.placed) {
+          body.places = {move};
+        }
+        shown.log = QStringLiteral("; modeled threads shown, %1 stay cosmetic")
+                        .arg(made->kept.value(QStringLiteral("cosmetic_threads")).toInt());
+        return shown;
+      }
+      shown.log = QStringLiteral("; modeled threads not shown");
+    } else {
+      part.modeled->ask(key, fields, at);
+      if (!pointer) {
+        shown.waits = QObject::tr("Modeling the threads…");
+      }
+      shown.log = QStringLiteral("; modeled threads asked for");
+    }
+  }
+  QJsonObject request = fields;
+  request.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
+  shown.shape = context.analysisShape(request);
+  shown.placed = bodiesInOwnLook(part, request, answer.value(QStringLiteral("size")), shown.shape, at, context);
+  return shown;
+}
+
+// What the panel says of the threads of `shown`: beside the choice, and that
+// they are still being made. After the inspection's report and log line.
+void tellThreads(Inspection& result, const ShownPart& shown) {
+  result.waits = shown.waits;
+  if (shown.kept) {
+    result.report.insert(QStringLiteral("threads"), QJsonObject{{QStringLiteral("kept"), *shown.kept}});
+  }
+  result.log += shown.log;
 }
 
 QString problemsOf(const QJsonObject& answer) {
@@ -995,20 +1089,21 @@ QString noCells() {
 }
 
 // The pointer's face before a click, when the preview follows it there
-// (mitcad#3997): an edge a grid component goes beside, a grid a foot
-// stands on, or a round end one of several frames goes to (mitcad#7310).
+// (mitcad#3997): an edge a grid component goes beside, or a grid a foot
+// stands on. Nowhere else: a component moves to a place by a click
+// (docs/ui/view.md, "Placing a component").
 bool hoverShows(const CommandState& state) {
   const Selection& hovered = state.items(kHover);
   const QJsonObject known = state.object(kHoverEdge);
   return state.items(kAt).isEmpty() && !hovered.isEmpty() && str(known, "item") == hovered.first().logDescription() &&
          (!known.value(QStringLiteral("edge")).toObject().isEmpty() ||
-          !known.value(QStringLiteral("zones")).toObject().isEmpty() || !str(known, "frame").isEmpty());
+          !known.value(QStringLiteral("zones")).toObject().isEmpty());
 }
 
 // The answer of a placement at the face under the pointer: its `edge`
 // when that is an edge a grid component goes beside (and the placement
-// fits), its `zones` when it is a grid a foot is placed on (fitting or not),
-// and the `frame` that goes there.
+// fits), and its `zones` when it is a grid a foot is placed on (fitting or
+// not).
 QJsonObject hoverAnswerOf(const MountPart& part, const CommandState& state, const CommandContext& context) {
   QString problem;
   const std::optional<QJsonObject> at = atOf(part, state, context, problem, kHover);
@@ -1022,7 +1117,6 @@ QJsonObject hoverAnswerOf(const MountPart& part, const CommandState& state, cons
     const QJsonObject answer = context.queryObject(request);
     if (answer.value(QStringLiteral("problems")).toArray().isEmpty()) {
       out.insert(QStringLiteral("edge"), answer.value(QStringLiteral("edge")).toObject());
-      out.insert(QStringLiteral("frame"), str(answer, "frame"));
     }
     out.insert(QStringLiteral("zones"), answer.value(QStringLiteral("zones")).toObject());
   } catch (const std::exception&) {
@@ -1106,40 +1200,8 @@ CommandState hoverOn(const SelectionItem& item, const std::optional<gp_Dir>& tow
   return probe;
 }
 
-// Takes the pointer's item and place over from `probe` (hoverOn), with what
-// is known of it.
-void hoverTaken(const CommandState& probe, CommandState& state, const QJsonObject& known) {
-  state.setItems(kHover, probe.items(kHover));
-  state.setObject(kHover + QStringLiteral("_pick"), probe.object(kHover + QStringLiteral("_pick")));
-  state.setObject(kHover + QStringLiteral("_toward"), probe.object(kHover + QStringLiteral("_toward")));
-  state.setObject(kHoverMiss, {});
-  state.setObject(kHoverEdge, known);
-}
-
-// The pointer came onto a round end before a click (mitcad#7310): the
-// preview goes there by the frame that fits it, one model question for each
-// new face or edge; it stays where it is over an end nothing goes to.
-bool hoverEnd(const MountPart& part, const SelectionItem& item, const std::optional<gp_Dir>& toward,
-              CommandState& state, const CommandContext& context) {
-  const QString described = item.logDescription();
-  if ((hoverShows(state) && str(state.object(kHoverEdge), "item") == described) ||
-      str(state.object(kHoverMiss), "item") == described) {
-    return false;
-  }
-  const CommandState probe = hoverOn(item, toward, state, context);
-  const QString frame = str(hoverAnswerOf(part, probe, context), "frame");
-  if (frame.isEmpty()) {
-    state.setObject(kHoverMiss, {{QStringLiteral("item"), described}});
-    return false;
-  }
-  hoverTaken(probe, state, {{QStringLiteral("item"), described}, {QStringLiteral("frame"), frame}});
-  qDebug().noquote() << QStringLiteral("Place Component pointer on a round end: frame %1").arg(frame);
-  return true;
-}
-
 // The pointer moved over `item` (mitcad#3997): before a click, the preview
-// follows it to the round end one of the component's frames goes to
-// (hoverEnd, mitcad#7310), cell by cell over an edge a grid component goes
+// follows it cell by cell over an edge a grid component goes
 // beside (Mount Frame on Automatic, a component with a grid, no Rotate or
 // Flip) and over a grid a foot stands on (its cells drawn, the footprint
 // under the pointer's way to the grid's plane, the reason when it does not fit):
@@ -1166,16 +1228,11 @@ bool hoverPlacement(const MountPart& part, const SelectionItem& item, CommandSta
   const bool edgeMode = hasGrid(part) && !frameByHand(part, state) && !state.checked(QStringLiteral("flip")) &&
                         !cmd::nonZero(state, QStringLiteral("rotate"));
   const bool foot = chosenFrame(part, state).kind == QStringLiteral("foot");
-  const bool ends = choosesEnd(part, state);
   // Cells chosen on a grid (mitcad#3997): the preview shows them, the
   // pointer's cell is drawn over them (pointerOverCells).
-  if (part.library.isEmpty() || !state.items(kAt).isEmpty() || !(edgeMode || foot || ends) ||
+  if (part.library.isEmpty() || !state.items(kAt).isEmpty() || !(edgeMode || foot) ||
       !state.object(kCells).isEmpty()) {
     return clear();
-  }
-  if (ends && item.isValid() && item.at && (isRound(item) || isRing(item, context))) {
-    const std::optional<gp_Pnt> on = pointFrom(build::pickRecord(item, context).value(QStringLiteral("point")));
-    return hoverEnd(part, item, on ? context.towardViewer(*on) : std::nullopt, state, context);
   }
   const bool edges = edgeMode && cmd::isPlanar(item);
   // No face that may place under the pointer: what is shown stays.
@@ -1885,9 +1942,9 @@ Inspection inspectCells(const MountPart& part, const CommandState& state, const 
   }
   // The first placement's shape, and the others' as it moved by whole cells
   // (one turn on one grid).
-  QJsonObject shapeRequest = fieldsOf(part, state, cellAt(base, grid, first, active));
-  shapeRequest.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
-  const TopoDS_Shape one = context.analysisShape(shapeRequest);
+  const ShownPart shown =
+      shownPart(part, state, fieldsOf(part, state, cellAt(base, grid, first, active)), answer, false, context);
+  const TopoDS_Shape& one = shown.shape;
   if (!one.IsNull()) {
     BRep_Builder builder;
     TopoDS_Compound all;
@@ -1899,14 +1956,15 @@ Inspection inspectCells(const MountPart& part, const CommandState& state, const 
     }
     result.shape = all;
     // Each body in its own look on every chosen cell (mitcad#6717).
-    result.placed = bodiesInOwnLook(part, shapeRequest, answer.value(QStringLiteral("size")), one, context);
+    result.placed = shown.placed;
     for (PlacedBody& body : result.placed) {
+      const gp_Trsf own = body.places.front();
       body.places.clear();
       for (const Cell& cell : chosen) {
         gp_Trsf move;
         move.SetTranslation(grid.x * ((cell.x - first.x) * grid.pitch.x) +
                             grid.y * ((cell.y - first.y) * grid.pitch.y));
-        body.places.push_back(move);
+        body.places.push_back(move.Multiplied(own));
       }
     }
   }
@@ -1936,6 +1994,7 @@ Inspection inspectCells(const MountPart& part, const CommandState& state, const 
                    .arg(part.name, str(answer, "frame"), str(answer, "kind"), joint, target, chosenLog, zonesLog);
   const QJsonValue origin = answer.value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"));
   result.report = {{QStringLiteral("markers"), QJsonArray{marker(str(answer, "frame"), origin)}}};
+  tellThreads(result, shown);
   return result;
 }
 
@@ -1958,9 +2017,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   }
   // Before a click, the edge under the pointer (mitcad#3997): the preview
   // there, on the cell under it; the click locks it.
-  // Or the round end under it (mitcad#7310), while MitCad chooses the frame.
-  const bool pointer = !at && hoverShows(state) &&
-                       (str(state.object(kHoverEdge), "frame").isEmpty() || choosesEnd(part, state));
+  const bool pointer = !at && hoverShows(state);
   if (pointer) {
     at = atOf(part, state, context, problem, kHover);
     problem.clear();
@@ -1982,21 +2039,26 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
     // what they do shows before a place is chosen. Not again right after a
     // placement (mitcad#6717): the next copy there covered the component
     // just dropped in, or whatever stands at the origin.
-    if (state.object(kPlacedWith) != optionsOf(part)) {
-      QJsonObject dropped = fieldsOf(part, state, std::nullopt);
-      dropped.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
-      result.shape = context.analysisShape(dropped);
-      result.placed =
-          bodiesInOwnLook(part, dropped, QJsonValue(QJsonValue::Undefined), result.shape, context);
+    const bool placedSo = state.object(kPlacedWith) == optionsOf(part);
+    ShownPart shown;
+    if (!placedSo || modelsThreads(part, state)) {
+      shown = shownPart(part, state, fieldsOf(part, state, std::nullopt), QJsonObject(), false, context);
+    } else {
+      shown.kept = QString();
+    }
+    if (!placedSo) {
+      result.shape = shown.shape;
+      result.placed = shown.placed;
     }
     result.log = QStringLiteral("place part %1: %2, %3 with options %4, Enter drops it in")
                      .arg(part.name, placesByFrame(part) ? QStringLiteral("no pick") : QStringLiteral("no mount frame"),
                           result.shape.IsNull() ? QStringLiteral("not shown") : QStringLiteral("shown at the origin"),
                           optionsText(part));
+    tellThreads(result, shown);
     return result;
   }
-  QJsonObject request = fieldsOf(part, state, at);
-  QJsonObject shapeRequest = request;
+  const QJsonObject fields = fieldsOf(part, state, at);
+  QJsonObject request = fields;
   request.insert(QStringLiteral("query"), QStringLiteral("mount_preview"));
   QJsonObject answer;
   try {
@@ -2031,9 +2093,9 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
     }
     return result;
   }
-  shapeRequest.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
-  result.shape = context.analysisShape(shapeRequest);
-  result.placed = bodiesInOwnLook(part, shapeRequest, answer.value(QStringLiteral("size")), result.shape, context);
+  const ShownPart shown = shownPart(part, state, fields, answer, pointer, context);
+  result.shape = shown.shape;
+  result.placed = shown.placed;
   const QString where = whereText(answer);
   const QString joint = str(answer, "joint");
   QStringList lines{QStringLiteral("<b>%1</b>").arg(name)};
@@ -2056,9 +2118,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   // On a grid a click chooses the cells, and more clicks choose more
   // (mitcad#3997); Place places them.
   if (pointer) {
-    const bool onEdge = !answer.value(QStringLiteral("edge")).toObject().isEmpty();
-    lines << (zones.isEmpty() ? (onEdge ? QObject::tr("Click to place it on this cell")
-                                        : QObject::tr("Click to choose this place; Shift + click places it at once"))
+    lines << (zones.isEmpty() ? QObject::tr("Click to place it on this cell")
                               //: %1 a modifier's name: "Shift+click places it at once".
                               : QObject::tr("Click to choose these cells; %1+click places it at once")
                                     .arg(nativeModifierText(Qt::ShiftModifier)));
@@ -2114,6 +2174,13 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
                       .arg(edge.value(QStringLiteral("cells")).toInt())
                       .arg(edge.value(QStringLiteral("shift")).toInt());
   }
+  // What the card says is of the place picked, not of a hole the pointer
+  // only passes over.
+  if (pointer) {
+    result.log += shown.log;
+  } else {
+    tellThreads(result, shown);
+  }
   return result;
 }
 
@@ -2145,8 +2212,7 @@ void clearPick(CommandState& state, bool keepCells) {
 // One placement (`insert_component`, with `mount` at `at`; without, a
 // drop-in), logged and told; false when the model refused it.
 bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, const std::optional<QJsonObject>& at) {
-  QJsonObject command = fieldsOf(part, state, at);
-  command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
+  QJsonObject command = insertOf(part, state, at);
   // A drop-in, the first in an empty component, grounded as the base
   // (mitcad#5831); a placement by a mount frame is its joint's.
   if (!at) {
@@ -2167,12 +2233,23 @@ bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, co
   }
   const QString component = str(result, "name");
   const QString occurrence = str(result, "occurrence");
+  // A thread that stays cosmetic is told with what was placed, a warning
+  // (mitcad#7715).
+  const QString kept = keptThreadsText(result);
+  const auto tell = [&host, &kept](const QString& done) {
+    host.showStatus(withKeptThreads(done, kept), kept.isEmpty() ? NoticeLevel::Information : NoticeLevel::Warning);
+  };
   // The options it was placed with (mitcad#2778: the card's).
   if (!part.parameters.isEmpty() || !str(part.library, "config").isEmpty()) {
     qInfo().noquote() << QStringLiteral("Placed component %1 with options %2").arg(component, optionsText(part));
   }
   if (command.value(QStringLiteral("modeled_threads")).toBool()) {
     qInfo().noquote() << QStringLiteral("Placed component %1 with modeled threads").arg(component);
+    if (!kept.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Placed component %1: %2 threads stay cosmetic")
+                               .arg(component)
+                               .arg(result.value(QStringLiteral("cosmetic_threads")).toInt());
+    }
   }
   if (result.value(QStringLiteral("reused")).toBool()) {
     qInfo().noquote() << QStringLiteral("Inserted component %1: reused").arg(component);
@@ -2195,11 +2272,10 @@ bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, co
                                   bodies.join(QStringLiteral(", ")));
     // A component of the same source and values was there (mitcad#2691):
     // another occurrence of it.
-    host.showStatus(result.value(QStringLiteral("reused")).toBool()
-                        ? QObject::tr("Placed another occurrence of %1, which has these options already, on %2.")
-                              .arg(component, where)
-                        : QObject::tr("Placed %1 on %2.").arg(component, where),
-                    NoticeLevel::Information);
+    tell(result.value(QStringLiteral("reused")).toBool()
+             ? QObject::tr("Placed another occurrence of %1, which has these options already, on %2.")
+                   .arg(component, where)
+             : QObject::tr("Placed %1 on %2.").arg(component, where));
   } else if (!placesByFrame(part)) {
     // At the origin, never silently (mitcad#1197): the message band says so
     // and how to place it.
@@ -2208,12 +2284,11 @@ bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, co
                                   part.license.isEmpty() ? QStringLiteral("none") : part.license);
     qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2 has no mount frame: dropped in at the origin")
                              .arg(str(part.library, "id"), str(part.library, "component"));
-    host.showStatus(result.value(QStringLiteral("reused")).toBool()
-                        ? QObject::tr("Inserted another occurrence of %1, which has these options already, at the "
-                                      "origin; join it with Joint.")
-                              .arg(component)
-                        : QObject::tr("Inserted %1 at the origin: no mount frame; join it with Joint.").arg(component),
-                    NoticeLevel::Information);
+    tell(result.value(QStringLiteral("reused")).toBool()
+             ? QObject::tr("Inserted another occurrence of %1, which has these options already, at the "
+                           "origin; join it with Joint.")
+                   .arg(component)
+             : QObject::tr("Inserted %1 at the origin: no mount frame; join it with Joint.").arg(component));
     if (part.droppedIn) {
       part.droppedIn();
     }
@@ -2223,13 +2298,11 @@ bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, co
                              .arg(component, how, str(part.library, "id"), part.version,
                                   part.license.isEmpty() ? QStringLiteral("none") : part.license,
                                   bodies.join(QStringLiteral(", ")), frames.join(QStringLiteral(", ")));
-    host.showStatus(result.value(QStringLiteral("reused")).toBool()
-                        ? QObject::tr("Inserted another occurrence of %1, which has these options already; join it "
-                                      "with Joint, its mount frames are joint origins.")
-                              .arg(component)
-                        : QObject::tr("Inserted %1; join it with Joint, its mount frames are joint origins.")
-                              .arg(component),
-                    NoticeLevel::Information);
+    tell(result.value(QStringLiteral("reused")).toBool()
+             ? QObject::tr("Inserted another occurrence of %1, which has these options already; join it "
+                           "with Joint, its mount frames are joint origins.")
+                   .arg(component)
+             : QObject::tr("Inserted %1; join it with Joint, its mount frames are joint origins.").arg(component));
   }
   return true;
 }
@@ -2262,13 +2335,12 @@ bool placeCells(MountPart& part, DocumentHost& host, CommandState& state, const 
   }
   QJsonArray commands;
   for (const Cell& cell : chosen) {
-    QJsonObject command = fieldsOf(part, state, cellAt(base, grid, cell, active));
-    command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
-    commands.append(command);
+    commands.append(insertOf(part, state, cellAt(base, grid, cell, active)));
   }
   const int count = static_cast<int>(chosen.size());
   const QString target = str(answer.value(QStringLiteral("target")).toObject(), "name");
-  if (!host.runModelCommands(commands, QObject::tr("Place %1").arg(part.name))) {
+  QJsonObject last;
+  if (!host.runModelCommandsAnswered(commands, QObject::tr("Place %1").arg(part.name), last)) {
     return false;
   }
   qInfo().noquote() << QStringLiteral("Placed part %1 (%2) from %3 %4 on %5 cells of %6 in one step: %7")
@@ -2276,8 +2348,12 @@ bool placeCells(MountPart& part, DocumentHost& host, CommandState& state, const 
                                 str(part.library, "id"), part.version)
                            .arg(count)
                            .arg(target, gridcells::listText(chosen, count));
-  host.showStatus(QObject::tr("Placed %n × %1 on the chosen cells of %2.", nullptr, count).arg(part.name, target),
-                  NoticeLevel::Information);
+  // All of one size: what the last one says of its threads holds for each.
+  const QString kept = keptThreadsText(last);
+  host.showStatus(
+      withKeptThreads(QObject::tr("Placed %n × %1 on the chosen cells of %2.", nullptr, count).arg(part.name, target),
+                      kept),
+      kept.isEmpty() ? NoticeLevel::Information : NoticeLevel::Warning);
   clearPick(state, false);
   return true;
 }
@@ -2435,10 +2511,25 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
           .withTooltip(QObject::tr("Shows the component's origin and mount frames; hidden, they still work for "
                                    "placing and joints")),
       // Only for a component whose design has a cosmetic thread
-      // (mitcad#6716); the preview shows it as thread data either way.
+      // (mitcad#6716).
       checkInput(kModeledThreads, QObject::tr("Modeled Threads"))
           .withVisible([part](const CommandState&) { return part->offersThreads; })
           .withTooltip(QObject::tr("Cuts the grooves of the threads into the body; off, a thread is shown as rings")),
+      // The threads of the size chosen that stay cosmetic all the same
+      // (mitcad#7715).
+      noteInput(
+          kThreadsKept,
+          [part](const CommandState&) {
+            InputNote note;
+            note.notice = part->threadsKept;
+            note.noticeLevel = NoticeLevel::Warning;
+            return note;
+          },
+          {})
+          .withVisible([part](const CommandState& state) {
+            return modelsThreads(*part, state) && !part->threadsKept.isEmpty();
+          })
+          .withTooltip(QObject::tr("The component can be placed as it is; another size may have its threads modeled")),
   };
   // A selection made before Insert from Library that Place On takes (a
   // hole's rim or round face, an axis, a flat face or a plane) is the pick
@@ -2477,6 +2568,7 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
     part->frameChoice = state.choice(kFrame);
     // Off, not as the command was last used.
     state.setChecked(kModeledThreads, false);
+    part->threadsKept.clear();
     QStringList names;
     for (const MountFrameInfo& frame : frames) {
       names << mountFrameLog(frame);
@@ -2498,12 +2590,22 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
     }
     const bool fresh = !part->sizesOffered && !sizedFrames(*part).isEmpty();
     part->sizesOffered = part->sizesOffered || fresh;
+    // Kept until the next size's threads are known (mitcad#7715).
+    if (const QJsonValue threads = result.report.value(QStringLiteral("threads")); threads.isObject()) {
+      const QString kept = str(threads.toObject(), "kept");
+      if (kept != part->threadsKept) {
+        part->threadsKept = kept;
+        redraw = true;
+        qInfo().noquote() << QStringLiteral("Place Component threads: %1")
+                                 .arg(kept.isEmpty() ? QStringLiteral("none stays cosmetic") : logname::text(kept));
+      }
+    }
     return fresh || redraw;
   };
   def.previewMarkers = markersOf;
   // Before a click, over an edge a grid component goes beside: the preview
-  // follows the pointer cell by cell (mitcad#3997); over a round end one of
-  // several frames goes to, the end that fits it (mitcad#7310).
+  // follows the pointer cell by cell (mitcad#3997). Over any other place it
+  // waits for the click (docs/ui/view.md, "Placing a component").
   def.hoverPreview = [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
     return hoverPlacement(*part, item, state, context);
   };

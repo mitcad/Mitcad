@@ -1395,6 +1395,10 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
   std::map<int, double> reach_by_group;
   // Each group's features (mitcad#4786, left_behind).
   std::map<int, std::set<int>> features_by_group;
+  // The faces of the chain the offset moves: the chain, less the faces it
+  // reaches from the chosen ones only over roundings taken away below
+  // (mitcad#5411).
+  std::set<int> moved_chain(chain);
   if (what == RoundsFor::Offset) {
     std::vector<std::pair<int, DraftRounds::Round>> named;
     std::vector<int> corners;
@@ -1420,20 +1424,136 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       for (const int r : rounds) {
         beside_features.insert(rounding_feature_of(primary_name(body, r)));
       }
-      std::set<int> chosen_features;
+      // The roundings of the chain in the run of a chosen rounding (a
+      // chosen face that is no plane and carries a rounding feature's
+      // name): the faces of the chain that feature made, joined to it
+      // smoothly through one another. Those move with it. Before
+      // (mitcad#5411) one chosen face of a feature kept every rounding of
+      // the chain that feature made, also its separate corners elsewhere:
+      // on a reported plate one feature rounded a pocket's vertical
+      // corners and the edge along its foot. Its corners between a moved
+      // wall and the walls of a recess below, which the history leaves
+      // where they are, stayed in the chain, and the chain grew through
+      // them round the whole recess: the replay's result took 90.6 mm3
+      // more than the file's (bundle dev-1337), the recess walls moved by
+      // the offset and those corners grown by it where the file's are
+      // rolled again at their radius between the moved wall and the
+      // unmoved one.
+      std::set<int> chosen_runs;
+      std::vector<std::pair<int, int>> run_grow;
       for (const int f : faces) {
+        if (BRepAdaptor_Surface(body.face(f), false).GetType() == GeomAbs_Plane) {
+          continue;
+        }
         for (const std::string& name : body.face_names(f)) {
-          chosen_features.insert(rounding_feature_of(name));
+          const int k = rounding_feature_of(name);
+          if (k >= 0) {
+            chosen_runs.insert(f);
+            run_grow.emplace_back(f, k);
+          }
+        }
+      }
+      while (!run_grow.empty()) {
+        const std::pair<int, int> at = run_grow.back();
+        run_grow.pop_back();
+        for (TopExp_Explorer e(body.face(at.first), TopAbs_EDGE); e.More(); e.Next()) {
+          const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+          const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+          if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+            continue;
+          }
+          for (const TopoDS_Shape& other : *around) {
+            const int g = body.face_index(other);
+            if (g < 0 || g == at.first || chain.count(g) == 0 || chosen_runs.count(g) > 0 ||
+                rounding_feature_of(primary_name(body, g)) != at.second ||
+                !is_smooth(edge, body.face(at.first), body.face(g))) {
+              continue;
+            }
+            chosen_runs.insert(g);
+            run_grow.emplace_back(g, at.second);
+          }
         }
       }
       for (const int c : chain) {
         const int k = rounding_feature_of(primary_name(body, c));
-        if (k >= 0 && beside_features.count(k) > 0 && chosen_features.count(k) == 0) {
+        if (k >= 0 && beside_features.count(k) > 0 && chosen_runs.count(c) == 0) {
           taken_rounds.insert(c);
           offset_carried_trace("a rounding of the chain made with roundings beside it, taken away and made again "
                                "with them: " +
                                primary_name(body, c));
         }
+      }
+    }
+    // The chain grown again from the chosen faces without the roundings
+    // taken away (mitcad#5411): a face of the chain reached only over such
+    // a rounding is no longer joined smoothly to the moved faces once the
+    // rounding is gone, so it stays where it is, as the history leaves it,
+    // and the rounding is made again between the moved face and it. On a
+    // reported plate a pocket's far wall was reached only over the corner
+    // roundings a feature made with roundings beside the chain, and the
+    // walls of a recess below only over such corners too: moved with the
+    // chain, they took the extra volume above. A rounding taken so that
+    // meets none of the faces still moved is left in place as well (a
+    // recess's own corner between two walls that stay): nothing about it
+    // changes, and taking it away would only add to the removal.
+    {
+      std::set<int> reached(faces.begin(), faces.end());
+      std::vector<int> grow(faces.begin(), faces.end());
+      while (!grow.empty()) {
+        const int f = grow.back();
+        grow.pop_back();
+        for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
+          const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+          const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+          if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+            continue;
+          }
+          for (const TopoDS_Shape& other : *around) {
+            const int g = body.face_index(other);
+            if (g < 0 || g == f || chain.count(g) == 0 || taken_rounds.count(g) > 0 || reached.count(g) > 0 ||
+                !is_smooth(edge, body.face(f), body.face(g))) {
+              continue;
+            }
+            reached.insert(g);
+            grow.push_back(g);
+          }
+        }
+      }
+      for (const int c : chain) {
+        if (reached.count(c) == 0 && taken_rounds.count(c) == 0) {
+          moved_chain.erase(c);
+          offset_carried_trace("a face of the chain reached only over roundings taken away, left where it is: " +
+                               primary_name(body, c));
+        }
+      }
+      // Whether the face `r` meets one of the faces still moved along an
+      // edge.
+      const auto meets_moved = [&](int r) {
+        for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
+          const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(e.Current());
+          if (around == nullptr) {
+            continue;
+          }
+          for (const TopoDS_Shape& other : *around) {
+            const int g = body.face_index(other);
+            if (g >= 0 && g != r && reached.count(g) > 0) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+      std::vector<int> left_in_place;
+      for (const int c : chain) {
+        if (taken_rounds.count(c) > 0 && rounds.count(c) == 0 && !meets_moved(c)) {
+          left_in_place.push_back(c);
+        }
+      }
+      for (const int c : left_in_place) {
+        taken_rounds.erase(c);
+        moved_chain.erase(c);
+        offset_carried_trace("a rounding of the chain beside none of the moved faces, left where it is: " +
+                             primary_name(body, c));
       }
     }
     // With them, the rest of each one's run (mitcad#5411): the faces of
@@ -1973,7 +2093,7 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
     }
   };
   mapped(faces, result.faces);
-  mapped(chain, result.chain);
+  mapped(moved_chain, result.chain);
   if (result.faces.empty()) {
     throw std::runtime_error(words.not_taken_away);
   }

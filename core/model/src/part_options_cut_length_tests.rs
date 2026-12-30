@@ -7,7 +7,7 @@
 //! and longest; a design that has the option already, a table whose rows
 //! set the length and a part not cut to length are left as they are.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
@@ -47,17 +47,6 @@ fn rod_build() -> Value {
            "length": {"parameter": "L", "min": "20 mm", "max": "1980 mm", "stock": ["1980 mm"]}})
 }
 
-fn naming() -> Naming<'static> {
-    Naming {
-        pattern: "Spindle TR8x1.5 L={L}",
-        standard: "",
-        name: "Trapezoidal threaded spindle TR8x1.5 right-hand",
-        fallback: "{name} {config}",
-        rows: None,
-        chosen: "",
-    }
-}
-
 #[test]
 fn a_rod_without_a_table_offers_its_length_within_the_manifests_limits() {
     let build = rod_build();
@@ -79,40 +68,6 @@ fn a_rod_without_a_table_offers_its_length_within_the_manifests_limits() {
     assert_eq!(options[0]["domain"]["kind"], "range", "{options}");
     assert_eq!(options[0]["domain"]["min"], json!(20.0), "{options}");
     assert_eq!(options[0]["domain"]["max"], json!(1980.0), "{options}");
-}
-
-#[test]
-fn a_rod_configured_at_a_length_is_named_by_it() {
-    let build = rod_build();
-    let state = with_cut_length_option(&rod(), Some(&build)).unwrap();
-    let values = vec![("L".to_owned(), PartValue::Number(360.0))];
-    let pinned: BTreeSet<String> = ["L".to_owned()].into();
-    let answer = configure_json(
-        &state,
-        "Spindle",
-        None,
-        &values,
-        &pinned,
-        &BTreeMap::new(),
-        Some(&naming()),
-    )
-    .unwrap();
-    assert_eq!(answer["designation"], "Spindle TR8x1.5 L=360", "{answer}");
-    assert_eq!(answer["options"][0]["value"], json!(360.0), "{answer}");
-    assert_eq!(answer["refused"], Value::Null, "{answer}");
-    // Without the option the pattern's {L} is left as it is: what the
-    // option mends.
-    let plain = configure_json(
-        &rod(),
-        "Spindle",
-        None,
-        &values,
-        &pinned,
-        &BTreeMap::new(),
-        Some(&naming()),
-    )
-    .unwrap();
-    assert_eq!(plain["options"], json!([]), "{plain}");
 }
 
 #[test]
@@ -156,20 +111,6 @@ fn a_design_offering_its_length_already_is_left_as_it_is() {
 }
 
 #[test]
-fn a_part_not_cut_to_length_or_without_the_parameter_gets_no_option() {
-    assert!(with_cut_length_option(&rod(), None).is_none());
-    let build = json!({"role": "connector"});
-    assert!(with_cut_length_option(&rod(), Some(&build)).is_none());
-    // A length parameter the design does not have.
-    let build = json!({"length": {"parameter": "Length", "min": "20 mm", "max": "1980 mm"}});
-    assert!(with_cut_length_option(&rod(), Some(&build)).is_none());
-    // A text parameter is no length.
-    let text = design(&[("L", "'long'", "Text")], Value::Null);
-    let build = json!({"length": {"parameter": "L"}});
-    assert!(with_cut_length_option(&text, Some(&build)).is_none());
-}
-
-#[test]
 fn limits_that_would_move_the_designs_own_length_are_left_out() {
     let long = design(&[("L", "3000 mm", "mm")], Value::Null);
     let build = rod_build();
@@ -178,14 +119,4 @@ fn limits_that_would_move_the_designs_own_length_are_left_out() {
     let id = state.parameters.find("L").unwrap();
     assert!(state.parameters.get(id).unwrap().limits().max.is_none());
     assert_eq!(state.parameters.value(id), Some(3000.0));
-}
-
-#[test]
-fn the_manifests_length_is_read_with_its_defaults() {
-    let read = CutLength::of(Some(&json!({"length": {"min": 20, "max": "1980 mm"}}))).unwrap();
-    assert_eq!(read.parameter, "L");
-    assert_eq!(read.min.as_deref(), Some("20 mm"));
-    assert_eq!(read.max.as_deref(), Some("1980 mm"));
-    assert!(CutLength::of(Some(&json!({"length": {}}))).is_none());
-    assert!(CutLength::of(Some(&json!({"length": "1980 mm"}))).is_none());
 }

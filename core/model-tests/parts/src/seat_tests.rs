@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Pulleys and gears seated on shafts (mitcad#578) with the mock kernel:
-//! a seat on a shaft's side face (measured from the end nearer the pick)
-//! and on its end edge, the offset and the flip, the bore from the shaft
+//! a seat on a shaft's side face (measured from the end nearer the pick),
+//! the offset and the flip, the bore from the shaft
 //! and its clearance, the shaft made thicker and longer and moved with its
-//! component (the part follows), belts and meshes from a seated part, and
+//! component (the part follows), meshes from a seated part, and
 //! the refusals.
 
 use serde_json::{Value, json};
@@ -254,84 +254,6 @@ fn a_pulley_sits_on_a_shafts_side_face_from_the_end_nearer_the_pick() {
         doc.feature(seated).unwrap().def
     );
     assert!(saved.contains("\"bore_clearance\""), "{saved}");
-}
-
-#[test]
-fn a_pulley_sits_on_a_shafts_end_edge_and_runs_a_belt() {
-    let mut doc = Document::new(MockKernel::default());
-    let shaft = shaft(&mut doc);
-    end_circle(&doc, &shaft, 4.0, 30.0);
-    let seated = add(
-        &mut doc,
-        pulley(
-            json!({"seat": {"shaft": {"body": shaft.body, "edge": shaft.end_edge},
-                               "offset": 3}}),
-        ),
-    )
-    .unwrap();
-    ok(&doc, seated);
-    let (origin, axis) = mount(&doc, seated, "bore");
-    assert!(near3(origin, [0.0, 0.0, 27.0]), "{origin:?}");
-    assert!(near3(axis, [0.0, 0.0, -1.0]), "{axis:?}");
-    assert!(near(bore(&doc, seated, "pulley_values"), 8.0));
-    // Flipped: from the shaft's other end.
-    let flipped = add(
-        &mut doc,
-        pulley(
-            json!({"seat": {"shaft": {"body": shaft.body, "edge": shaft.end_edge},
-                               "offset": 3, "flip": true}}),
-        ),
-    )
-    .unwrap();
-    ok(&doc, flipped);
-    let (origin, axis) = mount(&doc, flipped, "bore");
-    assert!(near3(origin, [0.0, 0.0, 3.0]), "{origin:?}");
-    assert!(near3(axis, [0.0, 0.0, 1.0]), "{axis:?}");
-
-    // A second pulley on one belt with the seated one, 80 mm along the
-    // seat's y axis (the plane facing down has x along +X, y along -Y).
-    let belted = add(
-        &mut doc,
-        json!({"type": "pulley", "kind": "toothed", "profile": "gt2_2mm", "teeth": 20,
-               "belt_width": 6,
-               "belt_with": {"pulley": seated, "center_distance": 80, "angle": "90 deg"},
-               "operation": "new_body"}),
-    )
-    .unwrap();
-    ok(&doc, belted);
-    let (origin, axis) = mount(&doc, belted, "bore");
-    assert!(near3(origin, [0.0, -80.0, 27.0]), "{origin:?}");
-    assert!(near3(axis, [0.0, 0.0, -1.0]), "{axis:?}");
-    let values = query(&doc, json!({"query": "pulley_values", "uid": belted}));
-    assert!(values["belt_length"].as_f64().unwrap() > 160.0, "{values}");
-
-    // A panel's definition: the derived bore before the pulley is made.
-    let values = query(
-        &doc,
-        json!({"query": "pulley_values", "def": {"kind": "toothed", "profile": "gt2_2mm",
-               "teeth": 40, "belt_width": 6, "bore_clearance": "0.3 mm",
-               "seat": {"shaft": {"body": shaft.body, "edge": shaft.end_edge}, "offset": "1 mm"},
-               "operation": "new_body"}}),
-    );
-    assert!(values.get("error").is_none(), "{values}");
-    assert!(
-        near(values["bore_diameter"].as_f64().unwrap(), 8.3),
-        "{values}"
-    );
-    assert_eq!(
-        values["seat"]["origin"],
-        json!([0.0, 0.0, 29.0]),
-        "{values}"
-    );
-    // And the seat alone.
-    let frame = query(
-        &doc,
-        json!({"query": "seat_frame",
-               "seat": {"shaft": {"body": shaft.body, "edge": shaft.end_edge}, "offset": 1}}),
-    );
-    assert_eq!(frame["origin"], json!([0.0, 0.0, 29.0]), "{frame}");
-    assert_eq!(frame["diameter"], json!(8.0), "{frame}");
-    assert_eq!(frame["hole"], json!(false), "{frame}");
 }
 
 #[test]

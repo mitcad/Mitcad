@@ -22,7 +22,10 @@ window-resize 1400 990
 wait-idle
 command view.front
 wait-idle
-command view.fit
+# Not Fit: the bodies' places are logged once the view has kept still for
+# 250 ms, and this step waits for that. The pointer went to where the loose
+# component was before the view turned (mitcad#7669).
+view-frame-box -6,-6,0 23,6,8
 wait-idle
 capture-undo-depth start
 capture-model-number loosex '{"query":"components"}' occurrences.2.world.0.3

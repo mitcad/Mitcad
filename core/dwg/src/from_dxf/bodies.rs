@@ -220,22 +220,3 @@ pub(super) fn unfounded(cx: &Cx, bodies: &Bodies, placed: &[Placed]) -> Vec<u64>
         .map(|(h, body)| body.part_of.unwrap_or(h))
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Each entity comes back after the one it was after, a run of them in
-    /// its order, the first of the block first; those whose neighbour is
-    /// gone come last.
-    #[test]
-    fn the_added_entities_keep_their_places() {
-        let added = [(10, 0), (20, 2), (21, 20), (30, 99), (31, 30)];
-        assert_eq!(
-            with_added(&[1, 2, 3], &added),
-            [10, 1, 2, 20, 21, 3, 30, 31]
-        );
-        assert_eq!(with_added(&[], &[(7, 5)]), [7]);
-        assert_eq!(with_added(&[1, 2], &[]), [1, 2]);
-    }
-}

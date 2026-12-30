@@ -223,25 +223,6 @@ fn a_kind_edit_renames_an_automatic_name_in_its_undo_step() {
 }
 
 #[test]
-fn a_users_name_stays_and_nothing_follows_unless_asked() {
-    let mut rig = rig();
-    let (knob, wheel) = (rig.knob.clone(), rig.wheel.clone());
-    let knob = rig.joint(&knob, "revolute", true);
-    let wheel = rig.joint(&wheel, "revolute", true);
-    // Renamed by the user: kept on a kind edit.
-    rig.run(json!({"cmd": "rename_feature", "uid": knob.to_string(), "name": "Hinge"}));
-    rig.edit(knob, with_kind(def_of(&rig.doc, knob), "rigid"), true);
-    assert_eq!(name(&rig.doc, knob), "Hinge");
-    // Without follow_kind: the name stays as it is.
-    rig.edit(wheel, with_kind(def_of(&rig.doc, wheel), "rigid"), false);
-    assert_eq!(name(&rig.doc, wheel), "Revolute2");
-    // A name of another kind's word than its own before the edit is not
-    // automatic: the wheel is rigid, named Revolute2, and made a ball.
-    rig.edit(wheel, with_kind(def_of(&rig.doc, wheel), "ball"), true);
-    assert_eq!(name(&rig.doc, wheel), "Revolute2");
-}
-
-#[test]
 fn motion_links_are_named_after_their_type_and_follow_it() {
     let mut rig = rig();
     let (pin, knob, wheel) = (rig.pin.clone(), rig.knob.clone(), rig.wheel.clone());

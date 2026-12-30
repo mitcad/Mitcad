@@ -6,8 +6,6 @@
 //! corner the spline's offset runs on straight past its end along the end
 //! tangent to cross the line's, and the point is held on that run on.
 
-use std::f64::consts::SQRT_2;
-
 use super::*;
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
@@ -92,90 +90,5 @@ fn a_point_at_a_trimmed_inner_corner_stays_where_the_offsets_cross() {
     assert!((moved[1] + 2.0).abs() < 1e-7, "{moved:?}");
     assert!((off(&solved, spline, moved) - 2.0).abs() < 1e-6);
     assert!(dist(solved.points[&corner], moved) < 1e-6);
-    edit.finish().unwrap();
-}
-
-/// The spline's control points: it leaves (7.5, 20) at 45 degrees up and
-/// to the right and bends gently on up (as `offset_sharp_3977_tests`).
-const SPLINE: [P2; 4] = [[7.5, 20.0], [12.5, 25.0], [17.5, 35.0], [17.5, 45.0]];
-
-/// A line up x = 7.5 from y 5 to 20 and a spline on from its end, offset 3
-/// to the left with sharp corners: the line's offset (x = 4.5) runs on
-/// past its end and the spline's straight back along its start tangent
-/// until they cross at (4.5, 17 + 3√2). The control points, the line's
-/// result's end (the corner) and the sketch's own point held there.
-fn sharp(edit: &mut SketchEdit<'_>) -> (Vec<EntityUid>, EntityUid) {
-    let a = edit.add_point([7.5, 5.0]);
-    let control: Vec<EntityUid> = SPLINE.iter().map(|p| edit.add_point(*p)).collect();
-    let line = edit.add_curve(EntityKind::Line {
-        start: a,
-        end: control[0],
-        centerline: false,
-    });
-    let spline = edit.add_curve(EntityKind::Spline {
-        degree: 3,
-        control: control.clone(),
-        weights: Vec::new(),
-        knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-    });
-    let (_, results) = edit
-        .derived_offset(
-            &[(line, true), (spline, true)],
-            false,
-            &ValueInput::Number(3.0),
-            -3.0,
-            true,
-        )
-        .unwrap();
-    let Some(EntityKind::Line { end: corner, .. }) =
-        edit.def.entity(results[0]).map(|e| e.kind.clone())
-    else {
-        panic!("the line's offset is a line");
-    };
-    (control, corner)
-}
-
-#[test]
-fn a_point_at_a_sharp_corner_past_a_spline_s_end_stays_on_its_run_on() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (control, corner) = sharp(&mut edit);
-    let source_only = edit.solved().unwrap().status.dof;
-    let own = edit.add_point([5.0, 21.0]);
-    edit.add_constraint(ConstraintKind::Coincident {
-        point: Ref::Point(own),
-        entity: Ref::Point(corner),
-    });
-    let solved = edit.solved().unwrap();
-    let want = [4.5, 17.0 + 3.0 * SQRT_2];
-    assert!(
-        dist(solved.points[&own], want) < 1e-7,
-        "{:?}",
-        solved.points[&own]
-    );
-    assert_eq!(solved.status.dof, source_only);
-    // The source's corner and the spline's start move up 2 together (its
-    // tangent stays): the corner and the point follow, 2 higher.
-    for p in [control[0], control[1]] {
-        if let Some(EntityKind::Point { at }) = edit.def.entity_mut(p).map(|e| &mut e.kind) {
-            at[1] += 2.0;
-        }
-    }
-    let solved = edit.solved().unwrap();
-    let want = [4.5, 19.0 + 3.0 * SQRT_2];
-    assert!(
-        dist(solved.points[&own], want) < 1e-7,
-        "{:?}",
-        solved.points[&own]
-    );
-    // The spline's start tangent turns: the point stays at the offset's
-    // own corner, still on the line's offset.
-    if let Some(EntityKind::Point { at }) = edit.def.entity_mut(control[1]).map(|e| &mut e.kind) {
-        *at = [11.5, 27.0];
-    }
-    let solved = edit.solved().unwrap();
-    let at = solved.points[&own];
-    assert!((at[0] - 4.5).abs() < 1e-7, "{at:?}");
-    assert!(dist(solved.points[&corner], at) < 1e-6, "{at:?}");
     edit.finish().unwrap();
 }

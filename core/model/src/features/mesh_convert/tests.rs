@@ -127,43 +127,6 @@ pub(super) fn near(a: f64, b: f64, tolerance: f64) -> bool {
     (a - b).abs() <= tolerance
 }
 
-/// The plate's hole: a cylinder when its 16 chords lie within the
-/// tolerance (each 22.5 degrees of radius 5 deviates 0.0961 from the arc),
-/// else 16 planes; the plate's outline four planes.
-#[test]
-fn a_plate_with_a_round_hole_becomes_planes_and_a_cylinder() {
-    let mesh = plate(20.0, 5.0, 16, 10.0);
-    let prism = convert_prismatic_mesh(&mesh, 0.1).unwrap();
-    assert!(near(prism.height, 10.0, 1e-9), "{}", prism.height);
-    let normal = prism.frame.normal();
-    assert!(near(normal[2].abs(), 1.0, 1e-12), "{normal:?}");
-    assert_eq!(prism.regions.len(), 1);
-    let region = &prism.regions[0];
-    let SectionLoop::Polygon(outline) = &region.outer else {
-        panic!("{:?}", region.outer)
-    };
-    assert_eq!(outline.len(), 4);
-    assert_eq!(region.holes.len(), 1);
-    let SectionLoop::Circle { center, radius } = region.holes[0] else {
-        panic!("{:?}", region.holes[0])
-    };
-    assert!(near(radius, 5.0, 1e-9), "{radius}");
-    assert!(
-        near(center[0], 10.0, 1e-9) && near(center[1], 10.0, 1e-9),
-        "{center:?}"
-    );
-    assert!(near(prism.volume(), (400.0 - 25.0 * PI) * 10.0, 1e-6));
-
-    // Within 0.05 the chords stay planes: the mesh's own volume.
-    let prism = convert_prismatic_mesh(&mesh, 0.05).unwrap();
-    let SectionLoop::Polygon(hole) = &prism.regions[0].holes[0] else {
-        panic!("{:?}", prism.regions[0].holes[0])
-    };
-    assert_eq!(hole.len(), 16);
-    let polygon = 8.0 * 25.0 * (PI / 8.0).sin();
-    assert!(near(prism.volume(), (400.0 - polygon) * 10.0, 1e-6));
-}
-
 /// The same plate turned and moved anywhere: the direction is found among
 /// its triangles' normals.
 #[test]

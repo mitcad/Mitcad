@@ -4,14 +4,12 @@
 # check-all sources: core/model-api/src/drafting_select.rs core/model-api/src/drafting_line.rs core/drafting/src/select core/drafting/src/select.rs core/drafting/src/grips core/drafting/src/grips.rs core/drafting/src/command
 # check-all sources: tools/ui-scripts/drafting-selection.mitcad-ui tools/ui-scripts/drafting-selection.json
 # 2D drafting selection and grips (mitcad#4739) through the real UI, the
-# shared input script tools/ui-scripts/drafting-selection.mitcad-ui (also
-# run by tools/ui-windows-drafting-selection-test.ps1 and
-# tools/ui-macos-drafting-selection-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-selection.json: Drawing1 with three
-# lines in its model space): in the Model tab's drawing area a window
-# selects the lines wholly inside it, a crossing the line it touches in
-# their place, and a press on that line's end grip with 5 typed stretches
-# the end 5 towards the pointer.
+# shared input script tools/ui-scripts/drafting-selection.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-selection.json:
+# Drawing1 with three lines in its model space): in the Model tab's drawing
+# area a window selects the lines wholly inside it, a crossing the line it
+# touches in their place, and a press on that line's end grip with 5 typed
+# stretches the end 5 towards the pointer.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-selection-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-selection.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-selection.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-selection.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

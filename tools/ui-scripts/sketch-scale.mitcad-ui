@@ -15,9 +15,7 @@
 #      copies scaled, the circle's radius 7.5 mm and the line 15 mm long.
 # The clicks stay within x -30..30 mm, y -25..25 mm: the free part of the
 # view after the fit also in session 0's 1024x768 window on Windows. Run
-# by tools/ui-sketch-scale-test.sh (Linux),
-# tools/ui-windows-sketch-scale-test.ps1 (Windows) and
-# tools/ui-macos-sketch-scale-test.sh (macOS).
+# by tools/ui-sketch-scale-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark

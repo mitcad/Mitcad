@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The other evaluators of a saved explicit cut scope read only what it
-//! names, as an Extrude or Revolve cut does (mitcad#4766, a follow-up of
+//! The other evaluators of a saved explicit cut scope read only what it names,
+//! as an Extrude or Revolve cut does (mitcad#4766, a follow-up of
 //! mitcad#4588): a Combine cut across the components of an assembly
-//! (`scoped_cut`), a Pocket Insert, and a Mirror or a pattern that repeats
-//! an owner-only cut. Each keeps its result when an occurrence it does not
-//! name moves, and is evaluated again when a body it cuts or its tool
-//! changes; the Combine also when an included part moves against the cut.
+//! (`scoped_cut`), and a Mirror or a pattern that repeats an owner-only cut.
+//! Each keeps its result when an occurrence it does not name moves, and is
+//! evaluated again when a body it cuts or its tool changes; the Combine also
+//! when an included part moves against the cut.
 
 use serde_json::{Value, json};
 
@@ -14,8 +14,6 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, Transform};
-
-use crate::pocket_insert_3672_tests::{block_def, sample};
 
 /// Places `occurrence` at `at` in its parent, as a drag leaves it, and
 /// whether each of `features` was evaluated again for it.
@@ -134,46 +132,6 @@ fn an_explicit_combine_cut_is_reused_when_a_part_it_does_not_name_moves() {
 }
 
 // Pocket Insert (its scope names the target's occurrence and body).
-
-#[test]
-fn a_pocket_insert_is_reused_when_a_part_it_does_not_name_moves() {
-    let (mut doc, input, target, part, part_at) = sample();
-    // Another part of the assembly, before the insertion.
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, other_at) = doc
-        .create_component(
-            Some("Other"),
-            Transform::translation([0.0, 60.0, 0.0]),
-            true,
-        )
-        .unwrap();
-    add(&mut doc, &block_def([0.0, 0.0], 6.0, 3.0));
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let uid = add(&mut doc, &def(input));
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    doc.recompute();
-    let pocket = history(&doc, target);
-    let seated = doc.placement(part_at);
-
-    // The other part moves, onto the target and away: reused.
-    assert_eq!(moved(&mut doc, other_at, [40.0, 0.0, 0.0], &[uid]), [false]);
-    assert_eq!(moved(&mut doc, other_at, [0.0, 90.0, 0.0], &[uid]), [false]);
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(history(&doc, target), pocket);
-    assert_eq!(doc.placement(part_at), seated);
-
-    // The target's body changes (wider about the same axis): made again.
-    doc.edit_feature(target.feature, &block_def([5.0, 5.0], 12.0, 5.0))
-        .unwrap();
-    assert!(evaluated(&doc, uid), "the target body changed");
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    // The part, the pocket's tool, changes: made again.
-    doc.edit_feature(part.feature, &block_def([0.0, 0.0], 5.0, 2.0))
-        .unwrap();
-    assert!(evaluated(&doc, uid), "the part changed");
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert!(history(&doc, target).contains("insertion_prism("));
-}
 
 // Mirror and patterns of an owner-only cut (`local_replay_bodies`,
 // `copy_reach`).

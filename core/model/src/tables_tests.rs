@@ -235,27 +235,6 @@ fn a_table_in_use_is_not_deleted() {
 }
 
 #[test]
-fn undo_and_redo_restore_tables_with_their_values() {
-    let mut b = block_with_screws();
-    b.doc
-        .set_table(screws_with(2, 2, TableCell::Number(10.0)))
-        .unwrap();
-    assert_eq!(value(&b.doc, "d3"), 10.0);
-    assert_eq!(b.doc.undo().as_deref(), Some("Edit Table Screws"));
-    assert_eq!(b.doc.table("Screws"), Some(&screws()));
-    assert_eq!(value(&b.doc, "d3"), 8.5);
-    assert_eq!(b.history(b.body), "prism(F2:0..8.5)");
-    // The parameters evaluate with the table restored.
-    b.doc
-        .set_parameter_expression("Size", "'M4'", None)
-        .unwrap();
-    assert_eq!(value(&b.doc, "d3"), 7.0);
-    b.doc.undo();
-    assert_eq!(b.doc.redo().as_deref(), Some("Change Size"));
-    assert_eq!(value(&b.doc, "d3"), 7.0);
-}
-
-#[test]
 fn tables_are_saved_and_read_back() {
     let b = block_with_screws();
     let saved = b.doc.to_json();

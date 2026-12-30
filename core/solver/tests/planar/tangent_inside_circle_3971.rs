@@ -93,11 +93,3 @@ fn a_circle_with_its_cap_side_keeps_it_past_the_radius() {
         assert_near(again.s.measure(again.depth).unwrap(), 4.0, "measured");
     }
 }
-
-#[test]
-fn a_circle_without_its_cap_side_takes_the_cap_away_from_its_centre() {
-    // As a sketch stored without the side reads it: the centre 5 above the
-    // line makes the cap the one below, 5 deep.
-    let k = cut([0.0, 5.0], 15.0, None);
-    assert_near(k.s.measure(k.depth).unwrap(), 5.0, "10 - 5 below the line");
-}

@@ -16,9 +16,7 @@
 #   6. The same for a hub in its shaft's own component, not the root
 #      (mitcad#6403): the mate stays, and no link is written.
 # Run in the Floating and the Docked layout by
-# tools/ui-shaft-groove-test.sh (Linux),
-# tools/ui-windows-shaft-groove-test.ps1 (Windows) and
-# tools/ui-macos-shaft-groove-test.sh (macOS).
+# tools/ui-shaft-groove-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

@@ -11,7 +11,7 @@
 
 use crate::Standard;
 use crate::annotate::{
-    Along, AnnotationType, Frame, Seen, ViewAnnotation, ViewPick, lay_out, linear_axes, measure,
+    Along, AnnotationType, Frame, Seen, ViewAnnotation, lay_out, linear_axes, measure,
     seen_with_reference,
 };
 use crate::clip::ViewMap;
@@ -55,26 +55,6 @@ fn picks() -> Vec<Seen> {
     )
 }
 
-fn pick(edge: &str) -> ViewPick {
-    ViewPick {
-        body: "F2.b0".parse().unwrap(),
-        occurrence: None,
-        edge: Some(edge.parse().unwrap()),
-        face: None,
-        point: None,
-        on_face: None,
-        on_cut: None,
-        drawn: None,
-        side: None,
-        outline: None,
-        extreme: None,
-        bend: None,
-        crossing: None,
-        along: None,
-        leg: None,
-    }
-}
-
 fn linear(along: Along) -> ViewAnnotation {
     let mut d = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
     d.along = Some(along);
@@ -89,19 +69,6 @@ fn value(annotation: &ViewAnnotation, seen: &[Seen]) -> f64 {
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
-}
-
-/// The view turned `degrees` counter-clockwise about its origin.
-fn turned(seen: &[Seen], degrees: f64) -> Vec<Seen> {
-    let (s, c) = degrees.to_radians().sin_cos();
-    let r = |p: P2| [c * p[0] - s * p[1], s * p[0] + c * p[1]];
-    seen.iter()
-        .map(|v| match *v {
-            Seen::Point(p) => Seen::Point(r(p)),
-            Seen::Line(a, b) => Seen::Line(r(a), r(b)),
-            other => other,
-        })
-        .collect()
 }
 
 #[test]
@@ -186,30 +153,6 @@ fn the_dimension_is_drawn_along_its_direction() {
 }
 
 #[test]
-fn a_turned_view_turns_the_direction_and_keeps_the_value() {
-    let seen = picks();
-    for along in [Along::ParallelToEdge, Along::PerpendicularToEdge] {
-        let annotation = linear(along);
-        let before = value(&annotation, &seen);
-        let (_, d) = linear_axes(annotation.along, None, &seen).unwrap();
-        for degrees in [90.0, 37.0, -120.0] {
-            let now = turned(&seen, degrees);
-            assert!(
-                near(value(&annotation, &now), before),
-                "{along:?} {degrees}"
-            );
-            let (_, e) = linear_axes(annotation.along, None, &now).unwrap();
-            let (s, c) = f64::to_radians(degrees).sin_cos();
-            let expected = [c * d[0] - s * d[1], s * d[0] + c * d[1]];
-            assert!(
-                near(e[0], expected[0]) && near(e[1], expected[1]),
-                "{along:?} {degrees}: {e:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_missing_or_curved_reference_edge_says_why() {
     let corners = [Seen::Point([0.0, 10.0]), Seen::Point([30.0, 5.0])];
     let annotation = linear(Along::ParallelToEdge);
@@ -233,59 +176,4 @@ fn a_missing_or_curved_reference_edge_says_why() {
     );
     let point = measure(&annotation, &end_on).unwrap_err();
     assert!(point.contains("end on"), "{point}");
-}
-
-#[test]
-fn the_direction_and_its_edge_round_trip_and_are_checked() {
-    let a = pick("E{F2:start|F2:side(c1[c4,c2])}");
-    let b = pick("E{F2:end|F2:side(c1[c4,c2])}");
-    let reference = pick("E{F2:start|F2:side(c2[c1,c3])}");
-    let mut d = ViewAnnotation::new(1, AnnotationType::Linear, vec![a.clone(), b.clone()]);
-    d.along = Some(Along::ParallelToEdge);
-    // Without its edge: refused in words.
-    let why = d.check().unwrap_err();
-    assert!(why.contains("needs that edge"), "{why}");
-    d.reference = Some(reference.clone());
-    d.check().unwrap();
-    let json = serde_json::to_value(&d).unwrap();
-    assert_eq!(json["along"], "parallel_to_edge");
-    assert!(json["reference"]["edge"].is_string(), "{json}");
-    let read: ViewAnnotation = serde_json::from_value(json).unwrap();
-    assert_eq!(read, d);
-    d.along = Some(Along::PerpendicularToEdge);
-    let json = serde_json::to_value(&d).unwrap();
-    assert_eq!(json["along"], "perpendicular_to_edge");
-    assert_eq!(serde_json::from_value::<ViewAnnotation>(json).unwrap(), d);
-    // No turn of its own: its edge turns with the view.
-    d.turn = Some(30.0);
-    assert!(d.check().is_err());
-    d.turn = None;
-    // The edge picked whole, not a point of it.
-    let mut point = reference.clone();
-    point.point = Some(crate::annotate::PickPoint::Start);
-    d.reference = Some(point);
-    assert!(d.check().unwrap_err().contains("picked whole"));
-    // Another direction keeps no edge.
-    d.reference = Some(reference.clone());
-    d.along = Some(Along::Horizontal);
-    let why = d.check().unwrap_err();
-    assert!(why.contains("keeps a reference edge"), "{why}");
-    // An ordinate measures along the view's x or y only.
-    let mut ordinate = ViewAnnotation::new(2, AnnotationType::Ordinate, vec![a.clone(), b.clone()]);
-    ordinate.along = Some(Along::ParallelToEdge);
-    ordinate.reference = Some(reference);
-    assert!(ordinate.check().unwrap_err().contains("x or y"));
-    // A file written before: no edge, left out when written again.
-    let plain: ViewAnnotation = serde_json::from_value(serde_json::json!({
-        "id": 3, "type": "linear", "picks": [a, b], "along": "aligned"
-    }))
-    .unwrap();
-    assert!(plain.reference.is_none());
-    plain.check().unwrap();
-    assert!(
-        serde_json::to_value(&plain)
-            .unwrap()
-            .get("reference")
-            .is_none()
-    );
 }

@@ -16,7 +16,7 @@
 # while a value is not a length, then three rows as one undo step, and two
 # rows along the Coordinate System's axes; a 3D sketch line whose ends are
 # picked on two of the points, linked to them, the point under the pointer
-# painted. In the Docked layout, then in the Floating one.
+# painted. In the Floating layout (Docked in this test's twin).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construct-points-test.sh
@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-construct-points.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-construct-points.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/construct-points.mitcad-ui
@@ -61,5 +61,8 @@ run() {
 if ui_layout_part docked; then
   run docked
 fi
-run floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run floating --chrome=floating
+fi
 ui_finish 'UI construction points'

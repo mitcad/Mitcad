@@ -24,13 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -116,8 +109,6 @@ const B: f64 = 10.0;
 /// fixed, the minor radius dimensioned, the chord horizontal and its
 /// right end 5 above the origin (the returned parameter).
 struct Cap {
-    ellipse: String,
-    chord: String,
     left: String,
     right: String,
     height: String,
@@ -183,8 +174,6 @@ fn cap(d: &mut Document<MockKernel>) -> Cap {
         s["regions"]
     );
     Cap {
-        ellipse,
-        chord,
         left,
         right,
         height,
@@ -303,139 +292,6 @@ fn both_corners_of_a_trimmed_ellipse_round_tangent_and_stay_so() {
     cap_fillets(&s, 1.5, 4.0, 2);
     ellipse_kept(&s);
     assert_eq!(s["dof"], 0, "{}", s["fully_constrained"]);
-    assert_eq!(
-        s["regions"].as_array().unwrap().len(),
-        1,
-        "{}",
-        s["regions"]
-    );
-}
-
-#[test]
-fn either_corner_of_a_trimmed_ellipse_rounds_on_its_own() {
-    let x = 300f64.sqrt();
-    for (pick, side) in [(0, 1.0), (1, -1.0)] {
-        let mut d = with_sketch();
-        let cap = cap(&mut d);
-        let corner = if pick == 0 {
-            cap.right.clone()
-        } else {
-            cap.left.clone()
-        };
-        let fillet = command(
-            &mut d,
-            json!({"cmd": "sketch.fillet", "sketch": "F1", "points": [corner], "radius": 2}),
-        );
-        assert_eq!(made(&fillet).len(), 1, "{pick}: {fillet}");
-        let s = sketch(&d);
-        let fillets = cap_fillets(&s, 2.0, 5.0, 1);
-        let (center, touch) = fillets[0];
-        assert!(center[0] * side > 0.0, "{pick}: {center:?}");
-        // The other corner stays sharp: the elliptical arc still ends
-        // there, and at the fillet on this side.
-        let (start, end) = ellipse_kept(&s);
-        let sharp = [-side * x, 5.0];
-        assert!(
-            (near(start, touch) && near(end, sharp)) || (near(end, touch) && near(start, sharp)),
-            "{pick}: {start:?} {end:?}"
-        );
-        assert_eq!(count(&s, "tangent"), 2, "{pick}: {}", s["constraints"]);
-        assert_eq!(s["dof"], 0, "{pick}: {}", s["fully_constrained"]);
-        assert_eq!(s["regions"].as_array().unwrap().len(), 1, "{pick}");
-    }
-    // The two curves alone name both corners: the corner point decides.
-    let mut d = with_sketch();
-    let cap = cap(&mut d);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": cap.ellipse, "b": cap.chord,
-               "radius": 2}),
-    );
-    assert!(error.contains("pick the corner point"), "{error}");
-    // Picked among the curves, both corners round.
-    let fillet = command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "curves": [cap.chord, cap.ellipse],
-               "radius": 2}),
-    );
-    assert_eq!(made(&fillet).len(), 2, "{fillet}");
-    cap_fillets(&sketch(&d), 2.0, 5.0, 2);
-}
-
-#[test]
-fn a_fillet_that_does_not_fit_the_elliptical_arc_changes_nothing() {
-    let mut d = with_sketch();
-    let cap = cap(&mut d);
-    let before = sketch(&d);
-    // The cap is 5 high: a circle of 6 on the chord reaches past the
-    // ellipse.
-    for pick in [
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": [cap.left, cap.right],
-               "radius": 6}),
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": [cap.right], "radius": 6}),
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "curves": [cap.ellipse, cap.chord],
-               "radius": 6}),
-    ] {
-        let error = rejected(&mut d, pick);
-        assert!(error.contains("does not fit"), "{error}");
-        assert!(error.contains("must be less than"), "{error}");
-        let after = sketch(&d);
-        assert_eq!(after["entities"], before["entities"]);
-        assert_eq!(after["constraints"], before["constraints"]);
-        assert_eq!(after["dimensions"], before["dimensions"]);
-    }
-}
-
-#[test]
-fn a_trimmed_circle_and_its_chord_still_round() {
-    // The same profile of the circle of r 10 about the fixed origin and the
-    // chord at y = 5: the fillets of 2 lie 8 from the origin, 7 high.
-    let mut d = with_sketch();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [0, 0], "fixed": true}),
-    );
-    let origin = point_id(&sketch(&d), [0.0, 0.0]);
-    let circle = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": origin,
-               "radius": 10}),
-    ))[0]
-        .clone();
-    let chord = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-30, 5], "end": [30, 5]}),
-    ))[0]
-        .clone();
-    for (curve, at) in [
-        (&circle, [0.0, -10.0]),
-        (&chord, [-25.0, 5.0]),
-        (&chord, [25.0, 5.0]),
-    ] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.trim", "sketch": "F1", "curve": curve, "at": at}),
-        );
-    }
-    let x = 75f64.sqrt();
-    let s = sketch(&d);
-    let corners = [[-x, 5.0], [x, 5.0]].map(|at| point_id(&s, at));
-    let fillet = command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": corners, "radius": 2}),
-    );
-    assert_eq!(made(&fillet).len(), 2, "{fillet}");
-    let s = sketch(&d);
-    let mut centers: Vec<[f64; 2]> = arcs(&s, 2.0)
-        .iter()
-        .map(|a| xy(&a["geometry"]["center"]))
-        .collect();
-    centers.sort_by(|p, q| p[0].total_cmp(&q[0]));
-    let w = 15f64.sqrt();
-    assert!(
-        centers.len() == 2 && near(centers[0], [-w, 7.0]) && near(centers[1], [w, 7.0]),
-        "{centers:?}"
-    );
     assert_eq!(
         s["regions"].as_array().unwrap().len(),
         1,

@@ -8,9 +8,7 @@
 # check-all sources: tools/ui-scripts/interference-motion.mitcad-ui tools/ui-scripts/interference-motion-dark.mitcad-ui
 # Interference over a motion (mitcad#7238) through the real UI, the shared
 # input scripts tools/ui-scripts/interference-motion.mitcad-ui and
-# interference-motion-dark.mitcad-ui (also run by
-# tools/ui-windows-interference-motion-test.ps1 and
-# tools/ui-macos-interference-motion-test.sh) on a door that hits a pipe,
+# interference-motion-dark.mitcad-ui on a door that hits a pipe,
 # made by mitcad-cli of tools/ui-scripts/interference-motion.json: the joint
 # picked, the row of the collision, the slider's marked range, the preview
 # at the worst position and back, Keep Position, the check kept, the design
@@ -27,6 +25,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-interference-motion
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

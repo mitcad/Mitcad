@@ -644,7 +644,7 @@ picture() {
     echo "wait-idle"
     echo "mark"
     echo "context-menu-logged '^Browser Root at ' 'Property Sets…'"
-    echo "focus-dialog '^Property Sets\$' 10"
+    echo "focus-dialog '^Property Sets of ' 10"
     echo "wait-log '^Property sets [a-z]+ Computed/[^ ]+ value at ' 10"
     echo "dialog-click-logged '^Property sets [a-z]+ Computed/[^ ]+ value at '"
     echo "wait-idle"

@@ -128,6 +128,7 @@ fn fixed_plane<K: Kernel>(doc: &Document<K>, def: &FeatureDef) -> bool {
         FeatureDef::Cone(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Tube(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Wing(def) => placed(&def.plane, def.at.as_ref()),
+        FeatureDef::Propeller(def) => placed(&def.plane, def.at.as_ref()),
         _ => false,
     }
 }

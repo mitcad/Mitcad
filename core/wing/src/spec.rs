@@ -42,6 +42,22 @@ pub enum ChordLaw {
         /// None: the whole arc, from the wider end to the narrower one.
         arc: Option<[f64; 2]>,
     },
+    /// Evenly, but without an edge to the panel outside it: `docs/wings.md`,
+    /// "Panel transitions". Neither of the two panels is elliptical. The
+    /// last panel has none outside it and is a linear one.
+    Joined(Transition),
+}
+
+/// How a panel goes over into the next one where there is no edge between
+/// them. Not only the chord but every value that changes along the span
+/// does, and with them the surfaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transition {
+    /// The outer panel starts in the direction the inner one ends in; the
+    /// inner one stays as it would be with an edge there.
+    Tangent,
+    /// Both bend, to one direction and one curvature.
+    Smooth,
 }
 
 /// A panel and the station at its outer end.
@@ -66,7 +82,7 @@ pub struct PanelSpec {
 /// `alignment`: the point of the chord whose line, gone on from the last
 /// panel as seen from above, the tip's end lies on; None: it is not aligned
 /// (`docs/wings.md`, "Tip alignment").
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum TipSpec {
     #[default]
     Flat,
@@ -106,6 +122,61 @@ pub enum TipSpec {
         offset: f64,
         height: f64,
     },
+    /// Between two curves: `docs/wings.md`, "Guided wingtips".
+    Guided(Box<GuidedSpec>),
+    /// `docs/wings.md`, "Winglets".
+    Winglet(Box<WingletSpec>),
+}
+
+/// The airfoil at a wingtip's end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndProfile {
+    pub profile: AirfoilProfile<f64>,
+    pub trailing_edge: TrailingEdge<f64>,
+}
+
+/// A place on a guide curve: the point in the wing's coordinates and the
+/// curve's direction there, 1 long.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GuidePoint {
+    pub at: [f64; 3],
+    pub direction: [f64; 3],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GuidedSpec {
+    /// From the last station's leading edge outwards: places so close
+    /// together that the cubic between two of them is the curve. It has no
+    /// corner.
+    pub leading: Vec<GuidePoint>,
+    /// The same from the end of its chord.
+    pub trailing: Vec<GuidePoint>,
+    /// None: the last station's. There is none where the two curves meet.
+    pub end: Option<EndProfile>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WingletSpec {
+    /// From the last station along the winglet to its tip, the bend with it:
+    /// the length of the quarter chord's line as seen from the front.
+    pub height: f64,
+    /// Of its span: 0 straight outwards, a quarter turn up, or down when
+    /// negative.
+    pub cant: f64,
+    /// Of its quarter chord line, against a line square to the root's chord.
+    pub sweep: f64,
+    /// The incidence where the bend ends; positive turns the leading edge
+    /// towards the side of the wing's upper surface.
+    pub toe: f64,
+    /// The tip's.
+    pub chord: f64,
+    /// The tip's incidence less `toe`.
+    pub twist: f64,
+    /// The least radius of the bend between the wing and the winglet, along
+    /// the quarter chord's line.
+    pub junction_radius: f64,
+    /// None: the last station's.
+    pub end: Option<EndProfile>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

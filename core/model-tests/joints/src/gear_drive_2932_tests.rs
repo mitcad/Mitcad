@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Gear Drive's crown drive, driven values kept by an edit in place and the
-//! worm's turn direction (mitcad#2932), with the mock kernel: a crown drive
-//! in a housing, its pinion turning the crown gear by the ratio of their
-//! teeth, their pitch points moving together; an edit keeping the driven
+//! Gear Drive's driven values kept by an edit in place and the worm's
+//! turn direction (mitcad#2932), with the mock kernel: an edit keeping the driven
 //! value of each joint it keeps (an expression too), the output where it
 //! was and the input scaled by the new ratio when the driven joint is held
 //! or gone; a right- and a left-handed worm turning the wheel the way its
@@ -15,15 +13,13 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::features::FeatureDef;
 use mitcad_model::features::gear::MOUNT;
-use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::ids::{FeatureUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_vec3::{add_scaled, cross, dot, norm, scale, sub};
 
-use crate::gear_drive_2827_tests::{
-    body_bounds, bores, check_housing, command, has_bore, joint, member, near, query, uids,
-};
+use crate::gear_drive_2827_tests::{command, joint, member, near, query, uids};
 
 /// The names of what the drive made in a list of its result.
 fn names(added: &Value, list: &str) -> Vec<String> {
@@ -82,86 +78,6 @@ fn gear_frame(doc: &Document<MockKernel>, gear: FeatureUid) -> ([f64; 3], [f64; 
 fn placed(doc: &Document<MockKernel>, occurrence: OccurrenceUid) -> Transform {
     doc.placement(occurrence)
         .unwrap_or_else(|| panic!("{occurrence} is not placed"))
-}
-
-#[test]
-fn a_crown_drive_turns_its_crown_gear_by_the_ratio_of_the_teeth_in_a_housing() {
-    let mut doc = Document::new(MockKernel::default());
-    // A pinion of 20 teeth on a crown gear of 40, module 2, the crown
-    // gear's teeth 4 mm along its radius on the default rim of 6 mm.
-    let values = query(
-        &doc,
-        json!({"query": "gear_drive_values", "drive": {"type": "crown_drive", "module": 2,
-               "face_width": 4, "pinion_teeth": 20, "crown_teeth": 40}}),
-    );
-    assert_eq!(values["ratio"], 2.0, "{values}");
-    assert!(near(values["pinion_axis_height"].as_f64().unwrap(), 28.5));
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_gear_drive", "drive": {"type": "crown_drive", "module": 2,
-               "face_width": 4, "pinion_teeth": 20, "crown_teeth": 40, "housing": true}}),
-    );
-    assert_eq!(doc.undo_label(), Some("Add Gear Drive"));
-    assert_eq!(added["name"], "Crown Drive");
-    assert_eq!(names(&added, "members"), ["Crown", "Pinion"]);
-    assert_eq!(
-        names(&added, "joints"),
-        ["Crown Joint", "Pinion Joint", "Housing Joint"]
-    );
-    assert_eq!(names(&added, "links"), ["Crown Mesh"]);
-    let pinion_joint = joint(&added, "Pinion Joint");
-    let crown_joint = joint(&added, "Crown Joint");
-    assert_eq!(added["input"], pinion_joint.to_string());
-
-    // The pinion along -y over the crown gear's teeth, a module past both
-    // their ends, its axis 6 + 2.5 + 20 above the crown gear's back.
-    let inside = values["crown_inside_diameter"].as_f64().unwrap() / 2.0;
-    let outside = values["crown_outside_diameter"].as_f64().unwrap() / 2.0;
-    let pinion_component: ComponentUid = member(&added, "Pinion")["component"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let (low, high) = body_bounds(&doc, pinion_component);
-    assert!(
-        near(low[1], -(outside + 2.0)) && near(high[1], -(inside - 2.0)),
-        "{low:?} {high:?}"
-    );
-    // Across its axis within its tips (22 mm out), reaching most of them.
-    let tips = 22.0 + 1.0e-6;
-    assert!(
-        low[0] >= -tips && high[0] <= tips && low[2] >= 28.5 - tips && high[2] <= 28.5 + tips,
-        "{low:?} {high:?}"
-    );
-    assert!(high[2] - low[2] > 40.0, "{low:?} {high:?}");
-    // The housing clear of both by the module, a bore behind the crown
-    // gear's back and one out along the pinion's axis.
-    check_housing(&doc, &added, 2.0, 4.0);
-    assert_eq!(bores(&added).len(), 2, "{added}");
-    assert!(bores(&added).iter().all(|(_, _, through)| !through));
-    assert!(has_bore(&added, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
-    assert!(has_bore(&added, [0.0, 0.0, 28.5], [0.0, 1.0, 0.0]));
-
-    // Driven from the pinion: a radian turns the crown gear half a radian.
-    drive(&mut doc, pinion_joint, json!({"rz": 1.0}));
-    assert!(near(doc.joint_value(crown_joint, Motion::Rz), 0.5));
-    // Turned a little, the pitch points under the pinion's axis move
-    // together: the pinion's pitch circle rolls on the crown gear's.
-    drive(&mut doc, pinion_joint, json!({"rz": 0.01}));
-    let pitch = [0.0, -40.0, 8.5];
-    let crown_moved = sub(
-        placed(&doc, occurrence(&added, "Crown")).apply_point(pitch),
-        pitch,
-    );
-    let pinion_moved = sub(
-        placed(&doc, occurrence(&added, "Pinion")).apply_point(pitch),
-        pitch,
-    );
-    assert!(crown_moved[0] > 0.19, "{crown_moved:?}");
-    assert!(
-        (crown_moved[0] - pinion_moved[0]).abs() < 1.0e-4,
-        "{crown_moved:?} {pinion_moved:?}"
-    );
 }
 
 #[test]

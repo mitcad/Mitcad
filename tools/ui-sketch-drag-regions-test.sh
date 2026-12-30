@@ -25,12 +25,9 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 export MITCAD_LOG_TIMING=1
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# Overwritten by the next run.
-work=$root/build/ui-sketch-drag-regions
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-drag-regions.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 cat > "$work/model.json" << EOF
 [
@@ -51,7 +48,7 @@ regions() {
 # drag_line what y0 y1 count: the line dragged from y0 to y1, `count`
 # regions after the release, none read before it.
 drag_line() {
-  local drop steps moved reads faces after
+  local drop steps moved reads faces after others
   ui_mark
   ui_step "drag the line $1" ui_sketch_drag 12 "$2" 12 "$3"
   ui_expect_new "Dragged c" "the line dragged $1"
@@ -66,6 +63,10 @@ drag_line() {
   faces=$(printf '%s\n' "$steps" | grep '^Timing profile faces: ')
   [ -z "$faces" ] || ui_fail "the held drag $1 made region faces: $(printf '%s' "$faces" | tr '\n' ';')"
   echo "ok   $moved held step(s) of the drag $1 read no regions"
+  # A held step refreshes the edited sketch only (mitcad#4899).
+  others=$(printf '%s\n' "$steps" |
+    grep -E '^Timing (refresh (bodies|profiles|datums|browser|actions commands)|bodies instances|datums query): ')
+  [ -z "$others" ] || ui_fail "a held step of the drag $1 refreshed more: $(printf '%s' "$others" | head -5 | tr '\n' ';')"
   # The release's refresh: the regions as the line lies now, their faces made.
   after=$(tail -n +"$drop" "$UI_LOG")
   [ "$(regions)" = "$4" ] || ui_fail "$(regions) region(s) after the drag $1, not $4"

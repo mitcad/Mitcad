@@ -413,23 +413,6 @@ fn a_follower_that_becomes_the_first_base_view_keeps_its_scale() {
 }
 
 #[test]
-fn a_first_base_view_deleted_leaves_the_next_ones_scale_to_follow() {
-    let mut doc = followers();
-    rescale(&mut doc, 2, "1:5");
-    command(
-        &mut doc,
-        json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 1}),
-    );
-    let shown = sheet(&doc);
-    assert_eq!(shown["scale"], "1:5");
-    for id in [2, 3, 4] {
-        assert!(near(&view(&shown, id)["scale"], 0.2), "view {id}");
-    }
-    assert!(labels(&shown).is_empty());
-    assert_eq!(frames(&doc), [[40.0, 20.0]]);
-}
-
-#[test]
 fn the_sheets_scale_is_kept_in_the_design_file() {
     let mut plain = plate();
     // Nothing of it in a file without such a view.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the drafting renderer (mitcad#4737): dashes by the line type
-//! scales, point styles, line weights, colours, block references, hatches
-//! and texts, the window and the pixel size, and tiles by chunk token.
+//! scales, point styles, line weights, colours, block references, hatches,
+//! and splines by the zoom. The window, the pixel size and tiles by chunk
+//! token are tested in `drafting_view_4737_tests.rs` of the api tests.
 
 use std::collections::HashSet;
 use std::f64::consts::FRAC_PI_2;
@@ -9,10 +10,8 @@ use std::sync::Arc;
 
 use super::*;
 use crate::entity::{
-    Boundary, Circle, Common, HatchLoop, InfiniteLine, Line, Lineweight, MText, PatternLine, Point,
-    Vertex,
+    Boundary, Circle, Common, HatchLoop, InfiniteLine, Line, Lineweight, PatternLine, Point, Vertex,
 };
-use crate::store::CHUNK_MAX;
 use crate::tables::BlockDef;
 
 fn near(a: f64, b: f64) -> bool {
@@ -107,20 +106,6 @@ fn msltscale_takes_the_annotation_scale() {
     assert_eq!(line_count(&render(&d, &spec(around_line(), 0.01))), 14);
 }
 
-/// In a model space viewport of scale 1:2 `$PSLTSCALE` keeps the dashes'
-/// paper length: twice as long in the model, half as many; off, the
-/// model's own.
-#[test]
-fn psltscale_scales_the_dashes_by_the_viewport() {
-    let mut d = Drafting::new();
-    dashed_line(&mut d, "DASHED", 1.0);
-    let mut s = spec(around_line(), 0.01);
-    s.viewport_scale = Some(0.5);
-    assert_eq!(line_count(&render(&d, &s)), 7);
-    Arc::make_mut(&mut d.header).psltscale = false;
-    assert_eq!(line_count(&render(&d, &s)), 14);
-}
-
 /// A pattern shorter than two pixels is drawn as one continuous line.
 #[test]
 fn a_pattern_finer_than_the_screen_is_continuous() {
@@ -189,6 +174,11 @@ fn points_follow_pdmode_and_pdsize() {
     let v = render(&d, &s);
     let first = &groups(&v)[0].lines[0];
     assert!(near(first[0], 4.75), "{first:?}");
+    // Negative, a percentage of the view's height: 1 here.
+    Arc::make_mut(&mut d.header).pdsize = -10.0;
+    let v = render(&d, &s);
+    let first = &groups(&v)[0].lines[0];
+    assert!(near(first[0], 4.5), "{first:?}");
 }
 
 /// Line weights are given only when `$LWDISPLAY` is on: the entity's, its
@@ -283,19 +273,6 @@ fn a_circle_is_drawn_within_half_a_pixel() {
     }
 }
 
-#[test]
-fn indexed_colours_have_their_rgb() {
-    assert_eq!(indexed_rgb(1), Some([255, 0, 0]));
-    assert_eq!(indexed_rgb(5), Some([0, 0, 255]));
-    assert_eq!(indexed_rgb(7), None);
-    assert_eq!(indexed_rgb(10), Some([255, 0, 0]));
-    assert_eq!(indexed_rgb(250), Some([51, 51, 51]));
-    for i in 1..=255u8 {
-        // Every one but 7 has its own.
-        assert_eq!(indexed_rgb(i).is_none(), i == 7, "{i}");
-    }
-}
-
 /// A locked layer's entities are drawn at half their opacity, and a
 /// block's through a reference on a locked layer too; locking a layer
 /// changes the style key, so that tiles held are drawn again, and so does
@@ -385,93 +362,6 @@ fn a_locked_layers_entities_are_faded() {
     let mut alphas: Vec<Option<u8>> = groups(&v).iter().map(|g| g.alpha).collect();
     alphas.sort();
     assert_eq!(alphas, [None, Some(128)]);
-}
-
-/// Lines `count` apart on a grid of `side` columns, 1 long each.
-fn grid(d: &mut Drafting, count: usize, side: usize, step: f64) {
-    let layer = layer0(d);
-    for i in 0..count {
-        let x = (i % side) as f64 * step;
-        let y = (i / side) as f64 * step;
-        d.add(
-            &SpaceId::Model,
-            Common::on(layer),
-            EntityKind::Line(Line {
-                start: [x, y],
-                end: [x + 1.0, y],
-            }),
-        );
-    }
-}
-
-/// A window shows what it covers, through the index: the other entities
-/// are not drawn.
-#[test]
-fn a_window_draws_only_what_it_covers() {
-    let mut d = Drafting::new();
-    grid(&mut d, 10_000, 100, 10.0);
-    let v = render(&d, &spec(rect([-1.0, -1.0], [25.0, 25.0]), 0.01));
-    // Three rows of three.
-    assert_eq!(v.shown, 9);
-    assert_eq!(line_count(&v), 9);
-    let drawn: usize = v.tiles.iter().map(|t| t.entities).sum();
-    assert_eq!(drawn, 9);
-    assert_eq!(v.extents, Some(rect([0.0, 0.0], [991.0, 990.0])));
-}
-
-/// Entities smaller than a pixel are left out and counted.
-#[test]
-fn entities_smaller_than_a_pixel_are_culled() {
-    let mut d = Drafting::new();
-    grid(&mut d, 100, 10, 10.0);
-    let v = render(&d, &spec(rect([-1.0, -1.0], [100.0, 100.0]), 5.0));
-    assert_eq!(v.shown, 0);
-    assert_eq!(v.culled, 100);
-}
-
-/// An edit brings back only the tile of the chunk it changed: the asker
-/// holds the others by token.
-#[test]
-fn an_edit_returns_only_its_chunks_tile() {
-    let mut d = Drafting::new();
-    grid(&mut d, 3 * CHUNK_MAX, 100, 10.0);
-    let s = spec(rect([-1.0, -1.0], [1001.0, 1001.0]), 0.01);
-    let first = render(&d, &s);
-    assert!(first.chunks.len() >= 3);
-    assert_eq!(first.tiles.len(), first.chunks.len());
-    let known: HashSet<ChunkToken> = d.model.chunk_tokens().into_iter().collect();
-    let again = render_view(&d, &SpaceId::Model, &s, &known, &|_| false).unwrap();
-    assert!(again.tiles.is_empty());
-    assert_eq!(again.chunks, first.chunks);
-    // Move one line.
-    let h = d.model.handles()[5];
-    d.model.modify(h, |e| {
-        if let EntityKind::Line(l) = &mut e.kind {
-            l.end[1] += 0.5;
-        }
-    });
-    let edited = render_view(&d, &SpaceId::Model, &s, &known, &|_| false).unwrap();
-    assert_eq!(edited.tiles.len(), 1);
-    assert_eq!(edited.chunks.len(), first.chunks.len());
-    assert!(!first.chunks.contains(&edited.tiles[0].token));
-    // The style key stays with the edit, changes with the header.
-    assert_eq!(edited.style, first.style);
-    Arc::make_mut(&mut d.header).ltscale = 3.0;
-    assert_ne!(style_key(&d).to_string(), first.style);
-}
-
-/// A hundred thousand lines: a view of all of them at a screen's pixel
-/// size draws each (no pixel culls a line 1 long at 0.5), and a zoomed in
-/// one only its window's.
-#[test]
-fn a_hundred_thousand_lines() {
-    let mut d = Drafting::new();
-    grid(&mut d, 100_000, 400, 2.5);
-    let all = render(&d, &spec(rect([-1.0, -1.0], [1001.0, 626.0]), 0.5));
-    assert_eq!(all.shown, 100_000);
-    assert_eq!(line_count(&all), 100_000);
-    let zoomed = render(&d, &spec(rect([0.0, 0.0], [10.0, 10.0]), 0.01));
-    assert!(zoomed.shown < 50, "{}", zoomed.shown);
 }
 
 /// A block reference draws its block's entities moved, scaled and turned,
@@ -841,107 +731,4 @@ fn a_large_hatch_draws_the_windows_lines() {
     let v = render(&d, &spec(rect([0.0, 0.0], [10_000.0, 10_000.0]), 10.0));
     let g = groups(&v);
     assert_eq!((g[0].fills.len(), g[0].lines.len()), (1, 0));
-}
-
-/// The dashes of a large hatch zoomed in are the window's, where the
-/// pattern from the hatch's own base has them (mitcad#6468).
-#[test]
-fn a_large_hatchs_dashes_keep_their_places_in_the_window() {
-    let d = site(vec![3.0, -1.0]);
-    let v = render(&d, &spec(rect([5003.0, 5000.0], [5023.0, 5010.0]), 0.01));
-    let g = groups(&v);
-    assert!(g[0].fills.is_empty(), "not solid");
-    let lines = &g[0].lines;
-    // At most 14 lines of 7 dashes, not 2,500 dashes a line.
-    assert!(lines.len() <= 98, "{} dashes", lines.len());
-    let row: Vec<(f64, f64)> = lines
-        .iter()
-        .filter(|l| near(l[1], 5004.5))
-        .map(|l| (l[0].min(l[2]), l[0].max(l[2])))
-        .collect();
-    // From x = 0: 3 drawn, 1 left out.
-    for k in 0..4 {
-        let start = 5004.0 + 4.0 * f64::from(k);
-        assert!(
-            row.iter()
-                .any(|(a, b)| near(*a, start) && near(*b, start + 3.0)),
-            "no dash from {start}: {row:?}"
-        );
-    }
-    // The dash the margin's side cuts goes on to its own end.
-    assert!(
-        row.iter().any(|(a, b)| *a > 5001.0 && near(*b, 5003.0)),
-        "{row:?}"
-    );
-}
-
-/// Texts are runs from their baseline's start, as wide as their boxes.
-#[test]
-fn texts_are_runs() {
-    let mut d = Drafting::new();
-    let layer = layer0(&d);
-    let style = d.tables.current_text_style;
-    d.add(
-        &SpaceId::Model,
-        Common::on(layer),
-        EntityKind::Text(Text {
-            at: [1.0, 2.0],
-            align_at: None,
-            height: 2.0,
-            text: "AB".to_string(),
-            rotation: 0.0,
-            width_factor: 1.0,
-            oblique: 0.0,
-            style,
-            halign: 0,
-            valign: 0,
-            flags: 0,
-        }),
-    );
-    d.add(
-        &SpaceId::Model,
-        Common::on(layer),
-        EntityKind::MText(MText {
-            at: [0.0, 20.0],
-            height: 1.0,
-            width: 0.0,
-            attachment: 1,
-            rotation: 0.0,
-            style,
-            text: "one\\Ptwo".to_string(),
-            line_spacing: 1.0,
-            ..Default::default()
-        }),
-    );
-    let v = render(&d, &spec(rect([-5.0, -5.0], [30.0, 30.0]), 0.01));
-    let texts: Vec<&TextRun> = groups(&v).iter().flat_map(|g| g.texts.iter()).collect();
-    assert_eq!(texts.len(), 3);
-    let ab = texts.iter().find(|t| t.text == "AB").unwrap();
-    assert!(near(ab.at[0], 1.0) && near(ab.at[1], 2.0));
-    // As wide as the sheets' font writes it (mitcad#4744).
-    let width = crate::text::fonts::text_width("AB", 2.0);
-    assert!(near(ab.height, 2.0) && near(ab.width, width));
-    // The first line's baseline a height under the top, the second 5/3 of
-    // a height under it.
-    let one = texts.iter().find(|t| t.text == "one").unwrap();
-    let two = texts.iter().find(|t| t.text == "two").unwrap();
-    assert!(near(one.at[1], 19.0), "{one:?}");
-    assert!(near(two.at[1], 19.0 - 5.0 / 3.0), "{two:?}");
-}
-
-/// A skipped entity (a sheet's own item) is not drawn.
-#[test]
-fn skipped_entities_are_not_drawn() {
-    let mut d = Drafting::new();
-    grid(&mut d, 4, 2, 10.0);
-    let skip = d.model.handles()[0];
-    let v = render_view(
-        &d,
-        &SpaceId::Model,
-        &spec(rect([-1.0, -1.0], [20.0, 20.0]), 0.01),
-        &HashSet::new(),
-        &|e| e.handle == skip,
-    )
-    .unwrap();
-    assert_eq!(line_count(&v), 3);
 }

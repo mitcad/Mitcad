@@ -51,13 +51,14 @@ geometry::SurfacePatch patch_of(const FormPatch& patch) {
 
 } // namespace
 
-std::shared_ptr<geometry::Shape> patch_body(rust::Slice<const FormPatch> patches, bool closed, double tolerance) {
+std::shared_ptr<geometry::Shape> patch_body(rust::Slice<const FormPatch> patches, bool closed, double tolerance,
+                                            bool flat_as_planes) {
   std::vector<geometry::SurfacePatch> converted;
   converted.reserve(patches.size());
   for (const FormPatch& patch : patches) {
     converted.push_back(patch_of(patch));
   }
-  return geometry::patch_body(converted, closed, tolerance);
+  return geometry::patch_body(converted, closed, tolerance, flat_as_planes);
 }
 
 } // namespace mitcad::bridge

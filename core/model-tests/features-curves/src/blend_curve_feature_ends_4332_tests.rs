@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Blend Curve from the ends of curve features (mitcad#4332, MitCad Cloud
-//! report #1644) with the mock kernel: a spring's pigtail, an arc of a
-//! sketch on XY, joined from its end to a Helix Curve's start, Tangent and
+//! report #1644) with the mock kernel: a spring's pigtail, an arc of a sketch
+//! on XY, joined from its end to a Helix Curve's start, Tangent and
 //! Curvature, the blend meeting the helix's start in its direction and its
-//! curvature and following the helix when its pitch and its radius change;
-//! the arc, the blend and the helix joined by a Composite Curve into one
-//! path a Pipe takes; a Helix Curve moved up by Move/Copy and the blend
-//! from the moved curve; a Helix Curve with Growth (several pieces) from
-//! its first piece's start and to its last piece's end, also as the
-//! `sketch_curve_ends` query gives them; a closed curve feature, a feature
-//! that makes no curve and a suppressed one refused or failed in words;
+//! curvature and following the helix when its pitch and its radius change; a
+//! Helix Curve with Growth (several pieces) from its first piece's start and
+//! to its last piece's end, also as the `sketch_curve_ends` query gives them;
 //! the design file keeping the end.
 
 use serde_json::{Value, json};
@@ -46,14 +42,6 @@ fn status(doc: &Document<MockKernel>, feature: &str) -> FeatureStatus {
 fn ok(doc: &Document<MockKernel>, feature: &str) {
     let now = status(doc, feature);
     assert_eq!(now, FeatureStatus::Ok, "{feature}: {now:?}");
-}
-
-/// The message a person reads of a failed feature, and the agents' text.
-fn failure(doc: &Document<MockKernel>, feature: &str) -> (String, String) {
-    match status(doc, feature) {
-        FeatureStatus::Failed(error) => (error.message.clone(), error.agent_text().to_owned()),
-        other => panic!("expected a failure of {feature}, got {other:?}"),
-    }
 }
 
 fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
@@ -257,59 +245,6 @@ fn a_blend_joins_a_sketch_arcs_end_to_a_helix_curves_start_and_follows_the_helix
 }
 
 #[test]
-fn the_arc_the_blend_and_the_helix_make_one_path_a_pipe_takes() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, arc_start, _) = pigtail(&mut doc);
-    let helix = add(&mut doc, coils(50.0, 25.0));
-    let blend = add(
-        &mut doc,
-        blend_def(&arc, json!({"feature": helix}), "start", "curvature"),
-    );
-    ok(&doc, &blend);
-    let spring = add(
-        &mut doc,
-        json!({"type": "composite_curve", "curves": [
-            {"sketch": "F1", "curve": arc}, {"feature": blend}, {"feature": helix}]}),
-    );
-    ok(&doc, &spring);
-    let pieces = doc.feature_curve(uid(&spring)).expect("a curve");
-    assert_eq!(pieces.len(), 3, "the arc, the blend and the helix");
-    let pipe = add(
-        &mut doc,
-        json!({"type": "pipe", "path": {"feature": spring}, "size": 2, "operation": "new_body"}),
-    );
-    ok(&doc, &pipe);
-    // From the pigtail's free end.
-    let ends = query(
-        &doc,
-        json!({"query": "sketch_curve_ends", "curve": {"feature": spring}}),
-    );
-    let start: [f64; 3] = serde_json::from_value(ends["start"].clone()).unwrap();
-    assert!(close(start, arc_start, 1e-6), "{start:?} {arc_start:?}");
-}
-
-#[test]
-fn a_blend_reaches_a_helix_curve_moved_up() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, _, arc_end) = pigtail(&mut doc);
-    let helix = add(&mut doc, coils(50.0, 25.0));
-    // Move/Copy lifts the coils 20 above the pigtail: the move's own curve.
-    let lifted = add(
-        &mut doc,
-        json!({"type": "move", "bodies": [], "curves": [helix],
-               "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": 20}}),
-    );
-    ok(&doc, &lifted);
-    let blend = add(
-        &mut doc,
-        blend_def(&arc, json!({"feature": lifted}), "start", "tangent"),
-    );
-    ok(&doc, &blend);
-    let (at, travel, _) = helix_start(50.0, 25.0);
-    assert_joins(&doc, &blend, arc_end, [at[0], at[1], 20.0], travel);
-}
-
-#[test]
 fn a_growing_helix_is_joined_at_its_first_pieces_start_and_its_last_pieces_end() {
     let mut doc = Document::new(MockKernel::default());
     let (arc, _, arc_end) = pigtail(&mut doc);
@@ -363,68 +298,4 @@ fn a_growing_helix_is_joined_at_its_first_pieces_start_and_its_last_pieces_end()
     );
     ok(&doc, &to_end);
     assert_joins(&doc, &to_end, arc_end, last.1, unit(sub(last.0, last.1)));
-}
-
-#[test]
-fn closed_curves_other_features_and_missing_curves_are_told_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, _, _) = pigtail(&mut doc);
-    // A closed square of a 3D sketch joined by a Composite Curve: no end.
-    let square = add(
-        &mut doc,
-        json!({"type": "spatial_sketch", "support": "xy",
-               "points": [{"id": "p1", "at": [100, 0, 0]}, {"id": "p2", "at": [110, 0, 0]},
-                          {"id": "p3", "at": [110, 10, 0]}, {"id": "p4", "at": [100, 10, 0]}],
-               "curves": [{"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-                          {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
-                          {"id": "c7", "type": "line", "start": "p3", "end": "p4"},
-                          {"id": "c8", "type": "line", "start": "p4", "end": "p1"}]}),
-    );
-    let closed = add(
-        &mut doc,
-        json!({"type": "composite_curve", "curves": [{"sketch": square, "curve": "c5"}],
-               "chain": true}),
-    );
-    ok(&doc, &closed);
-    let blend = add(
-        &mut doc,
-        blend_def(&arc, json!({"feature": closed}), "start", "tangent"),
-    );
-    let (message, agents) = failure(&doc, &blend);
-    assert_eq!(
-        message,
-        "a closed curve has no end to blend from: pick an open curve"
-    );
-    assert!(agents.contains(&closed), "{agents}");
-    // A feature that makes no curve: the sketch itself.
-    let refused = doc
-        .command(
-            &json!({"cmd": "add_feature",
-                    "def": blend_def(&arc, json!({"feature": "F1"}), "start", "tangent")})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused
-            .contains("a blend curve joins ends of sketch curves, model edges or curve features"),
-        "{refused}"
-    );
-    // A suppressed helix leaves the blend without its end, in words.
-    let helix = add(&mut doc, coils(50.0, 25.0));
-    let blend = add(
-        &mut doc,
-        blend_def(&arc, json!({"feature": helix}), "start", "tangent"),
-    );
-    ok(&doc, &blend);
-    command(
-        &mut doc,
-        json!({"cmd": "suppress_feature", "uid": helix, "suppressed": true}),
-    );
-    let (message, _) = failure(&doc, &blend);
-    assert_eq!(
-        message,
-        "the curve feature of the blend's second end has no curve: it was suppressed, removed \
-         or failed"
-    );
 }

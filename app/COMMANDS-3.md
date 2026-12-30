@@ -58,8 +58,8 @@ places: `CommandDef` has no tab, group, section, submenu or button.
 
 - `tabs`: the toolbar's tabs in order (`START`, `SOLID`, `SURFACE`,
   `SHEET PARTS`, `ASSEMBLY` (mitcad#2690, [The Assembly
-  tab](#the-assembly-tab)), `BUILD`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC` (the Make
-  workspace's 3D Print, Laser and CNC; a tab key unlike its caption is in
+  tab](#the-assembly-tab)), `BUILD`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_SAW`, `MAKE_CNC` (the Make
+  workspace's 3D Print, Laser, Saw and CNC; a tab key unlike its caption is in
   `kTabCaptions`), `MANAGE`, then the contextual `SKETCH`,
   `DRAWING` and `CUT SHEET`, which the code shows and hides), each with its
   `groups` in order. A model tab needs its page in `Ribbon` (`tabName`,
@@ -84,7 +84,11 @@ places: `CommandDef` has no tab, group, section, submenu or button.
   presentation `RibbonButton` draws the arrow part), and `{"extra": key}`
   entries the code provides that are not commands (`Ribbon::addGroupExtras`:
   `solid.selection` and `sketch.selection`, the Select groups' filters;
-  `cut_sheet.close` and `cut_sheet.export`). `"space": "model"` or
+  `cut_sheet.close` and `cut_sheet.export`). A submenu may hold a submenu
+  (mitcad#7918: `Curves` holds `3D Curves`, `Ribbon::addNestedMenu`): it
+  opens beside its menu and has no button of its own on the toolbar; a
+  command of it that the user ticks in Customize Toolbar is a button by
+  itself. `"space": "model"` or
   `"space": "sheet"` on an entry object, a submenu's too, shows it only
   where a drawing shows its model space (the Model tab) or only on a sheet
   (mitcad#6208, the `DRAFTING` tab, which both show from this one
@@ -217,17 +221,17 @@ when its page is made, `Ribbon groups of SOLID: CREATE, MODIFY, ...`, and
 
 The test step `row-menu <command id>` makes the command's row of the open
 menu the active one and opens its row menu (Shift+F10), wherever the
-pointer is.
+pointer is. `row-click <command id> [button] [modifiers]` clicks the row
+with the pointer's own events, for a click with a modifier (mitcad#7828).
 Tests: `app.unit` (`app/tests/toolbar_buttons.cpp`: a default button
 removed and shown again, a submenu's split button, an extra not
 removable, the groups' order moved as the fewest group moves, read back,
 a later version's group in its default place, kept across a restart and
 dropped by Reset Toolbar and Restore Default Layout; `app/tests/ribbon_fit.cpp`:
 a moved group folds in its default turn),
-`tools/ui-command-layout-test.sh` (Linux), `app.ui-windows-command-layout`,
-`app.ui-macos-command-layout`, the shared `tools/ui-scripts/command-layout.mitcad-ui`
-and, after a restart on the same settings,
-`tools/ui-scripts/command-layout-restart.mitcad-ui` (Revolve's button
+`tools/ui-command-layout-test.sh` (Linux), the shared
+`tools/ui-scripts/command-layout.mitcad-ui` and, after a restart on the same
+settings, `tools/ui-scripts/command-layout-restart.mitcad-ui` (Revolve's button
 removed by its right-click and Inspect moved after Create by two Move
 Group Left from its caption, both kept after
 the restart, Show on Toolbar from Create's caption, Remove from Toolbar from
@@ -312,7 +316,7 @@ The SOLID CREATE menu's sections, in this order (the layout file's
 | `sketch` | New Component (a second place, its home Assemble), Create Sketch |
 | `profiles` | Extrude, Revolve, Sweep, Loft, Rib, Web, Emboss |
 | `faces` | Hole, Thread |
-| `primitives` | Box, Cylinder, Tube (mitcad#5761), Cone (mitcad#2239), Sphere, Torus, Coil, Pipe, Wing (mitcad#6185, [Wing](COMMANDS.md#wing-mitcad6185)) |
+| `primitives` | Box, Cylinder, Tube (mitcad#5761), Cone (mitcad#2239), Sphere, Torus, Coil, Pipe, Wing (mitcad#6185, [Wing](COMMANDS.md#wing-mitcad6185)), Propeller (mitcad#7254, [Propeller](command-notes/propeller.md)) |
 | `patterns` | the Pattern submenu (`"Pattern"`: Rectangular Pattern, Circular Pattern, Pattern on Path, Pattern at Points, Table Pattern (mitcad#2691, [Table Pattern](#table-pattern-mitcad2691))), Mirror, then Thicken (a second place, its home Surface › Modify), Boundary Fill (mitcad#2149, [Boundary Fill](#boundary-fill)) |
 | `curves` | the Curves submenu (`"Curves"`: Helix, Intersection Curve (mitcad#1405, [Intersection Curve](#intersection-curve)), Helix Curve (mitcad#1777, [Curve tools](#curve-tools-helix-curve-surface-helix-and-intersection-curve-of-faces-and-bodies-mitcad1777))) |
 | `features` | Plastic Feature, Envelope (mitcad#1276, [Envelope](#envelope)), Form (mitcad#1757, [Form](#form-mitcad1757)), Flex (mitcad#1713, [Flex](#flex-mitcad1713)) |
@@ -326,7 +330,8 @@ Revolve and Hole (`tools/ui-sketch-create-menu-test.sh`,
 
 The other menus of the modeling tabs with more than a handful of commands
 have sections too (mitcad#1778), separators, and a submenu only for a
-family of variants (Pattern, Curves, Joinery, Machine Elements). The
+family of variants (Pattern, Curves, Joinery, Machine Elements,
+Synchronous Modeling). The
 sections are the separators of the layout file's group. The group's
 buttons (`"button": true`) follow the menu's order; the ribbon logs them
 as `Ribbon group SOLID/MODIFY buttons: solid.press_pull, solid.fillet, …`
@@ -339,7 +344,7 @@ main window's `MainWindow::registerCommands`):
 | Section | Commands |
 |---|---|
 | `shape` | Press Pull, Fillet, Chamfer, Shell, Draft |
-| `faces` | Offset Face, Move Face, Replace Face, Fill Cavity, Split Face, Delete Face |
+| `faces` | Offset Face, Move Face, Replace Face, Fill Cavity, Split Face, Delete Face, the Synchronous Modeling submenu (Linear Dimension, Radial Dimension, then Move Face, Offset Face, Replace Face, Offset Surface and Delete Face as repeats: `command-notes/face-dimensions.md`) |
 | `bodies` | Combine, Split Body, Scale, Convert Mesh |
 | `move` | Move/Copy, Align |
 | `joinery` | the Joinery submenu (`"Joinery"`: Dogbone, Mortise and Tenon) |
@@ -409,10 +414,7 @@ its tooltip says so. While the panel is open, the preview shows the normal
 as a short arrow (`previewMarkers` with a `PreviewMarker::direction`: a
 pointing marker, `Manipulator::pointing`, no label; a datum preview's
 markers are placed as the datum is), turned over by Reverse Normal; logged
-`Preview marker direction <command> normal: x,y,z`. Test:
-`tools/ui-construct-reverse-normal-test.sh` (Windows
-`app.ui-windows-construct-reverse-normal`, macOS
-`app.ui-macos-construct-reverse-normal`).
+`Preview marker direction <command> normal: x,y,z`.
 
 A construction feature's plane input (Offset Plane's Plane, a Reference
 Plane, Midplane's planes) also takes a sketch (mitcad#2167): its profile
@@ -421,10 +423,7 @@ is kept as the plane the sketch lies in (the sketch's own `plane`
 reference: an origin or construction plane, a planar face), so the new
 plane follows it; logged `Construction plane: a profile of F1 taken as its
 sketch's plane: …`. A sketch moved off that plane by its placement, or on a
-curved face, stays as picked and the model refuses it. Test:
-`tools/ui-construct-offset-sketch-test.sh` (Windows
-`app.ui-windows-construct-offset-sketch`, macOS
-`app.ui-macos-construct-offset-sketch`).
+curved face, stays as picked and the model refuses it.
 
 Axis Through Cylinder/Cone/Torus takes several faces for new axes
 (mitcad#2670, GitHub mitcad/Mitcad#726): its Face input has `max` 0 and
@@ -506,10 +505,9 @@ tools, at home in Solid › Modify, not on this tab.
 
 A new command of one of these menus goes into the layout file's group,
 in the section whose commands it is most like, after that section's last
-command in the table. `tools/ui-solid-menus-test.sh` and
-`tools/ui-windows-solid-menus-test.ps1` assert each menu's entries,
-separators and buttons. A new section is a new row of the table, between
-the rows where its commands belong (a separator in the file); a new
+command in the table. `tools/ui-solid-menus-test.sh` asserts each menu's
+entries, separators and buttons. A new section is a new row of the table,
+between the rows where its commands belong (a separator in the file); a new
 button sets `"button": true` and changes the Buttons line and the tests.
 
 Checklist for a new command or feature type:
@@ -637,7 +635,18 @@ Modifiers:
   Extent by its Distance Type). The Qt panel changes it as the state
   changes and logs it (`Panel Rectangular Pattern label distance1:
   Extent`), the value lines use it; the AppKit inspector changes its
-  caption too (mitcad#815).
+  caption too (mitcad#815). The accessible name of a value's or a text's
+  field is its label as shown, the parameter it edits after it
+  (`Z Offset (d10)`), and follows it the same way, in a list's rows too
+  (mitcad#7921); so are a value's slider (`slider_<key>`), a drop-down and a
+  check box named (mitcad#7922). A drop-down is its label's buddy too: Qt
+  names it by that on Linux. UI tests read the names with
+  `expect-accessible-name input_<key> <regex>`, with `labelled` after it the
+  buddy's too. A drop-down without such a label (`withRowsOnOneLine`) has a
+  hidden one of its own (mitcad#7923). A list of columns is named by its
+  label; a selection's button and a choice's tile by their label and what
+  they show (`select_curves`: `Curves: Selecting… (1 selected)`;
+  `Material: Steel, Library`).
 - `withHeading(text)`: the heading of a section above the input, shown
   and hidden with it: the first input of a group (Thread's and Hole's Extra
   clearance: Radial clearance and Flank clearance, shown for modeled
@@ -736,9 +745,7 @@ Modifiers:
   input takes such a wall (mitcad#1554): Mirror Plane, Create Sketch, the
   construction planes, Split's tool; so do the frames of Place's face
   inputs (`framed` in `PlaceInputs.cpp`), Look At on a face, and the
-  Inspect groups' titles ("planar face", "straight edge"). Test:
-  `tools/ui-sheet-face-mirror-test.sh` (Mirror about a converted plate's
-  front and about a folded sheet's B-spline wall). Likewise a face within
+  Inspect groups' titles ("planar face", "straight edge"). Likewise a face within
   1e-6 mm of a cylinder, cone, sphere or torus is a `cylinder`, `cone`,
   `sphere` or `torus` and a round spline edge a `circle` (mitcad#1855,
   `geometry::analytic_kind` and `geometry::is_circular`; the kinds of
@@ -862,14 +869,30 @@ Modifiers:
   the panel's message box appeared, Gear's Type row kept one line's height,
   and the fields under it covered the types of its further lines). AppKit uses native toggle
   buttons with the same artwork, option tooltips and selected value.
-  `withDropDownPreference()` (mitcad#5705): such a row is a drop-down of
-  the same options instead while Preferences › Extrude › Use drop-down
-  lists for Extrude options is on (`choiceDropDownsPreferred`, the setting
-  `panels/extrudeDropDowns`, off by default), decided as the panel is made
-  and logged `Panel <command> input <key>: drop-down (preference)`; that
-  drop-down is a Tab stop (`Qt::TabFocus`) and its accessible name is the
-  row's label. Extrude's Type (mitcad#6089), Start, Direction, Extent and
-  Extent 2 only.
+  Every such row (`InputDef::iconChoice`), tiles with names too, is a
+  drop-down of the same options instead while Preferences › Design › Use
+  drop-down lists for command options is on (mitcad#5705 for Extrude,
+  every command since mitcad#7660; `choiceDropDownsPreferred` in
+  `app/framework/ChoiceDropDowns.hpp`, the setting
+  `panels/extrudeDropDowns`, off by default), logged `Panel <command>
+  input <key>: drop-down (preference)`; that drop-down is a Tab stop
+  (`Qt::TabFocus`) and its accessible name is the row's label. Its entries
+  come from `choiceListEntries`: the options the state offers, in the
+  buttons' order, a refused one (`choiceRefused`) disabled with the reason
+  as its tooltip; `choiceListIndex` gives the one shown, none while none is
+  chosen. A list with no entries is hidden and no Tab stop (Joint's Animate
+  for a type of one motion shows only Play). An open panel follows a change
+  at once (`ChoiceDropDownsNotifier`, `CommandPanel::followChoiceDropDowns`):
+  its icon rows are made again with their values, the keyboard stays in its
+  row or, from a list that became icon buttons, goes to the next field (never
+  to the title row's settings button, so that Return stays OK);
+  logged as above or `… icon buttons (preference)`.
+- `withChoiceListNames({value: name})` (mitcad#7660): the names of the
+  options in that drop-down where a label is a sentence that explains the
+  icon (Build's Mode: *Spacing: repeated at a center distance, …* is
+  *Spacing*); the label is then the entry's tooltip. Mark the names
+  `QT_TRANSLATE_NOOP("Choice", …)`. Keep a name under about 25 characters:
+  it must fit the narrowest panel.
   `withDisclosure()`: a check shown as a small
   `▸ More` button that opens the inputs whose `withVisible` follows it
   (a native disclosure triangle and label in the AppKit frontend). Hidden
@@ -1068,8 +1091,7 @@ Modifiers:
   never elided. It follows when the rows, the cards, the cube's corner,
   the banner or the view's size change, and its place is logged when it
   changes as `View hint at x,y WxH, N line(s)` (window coordinates;
-  `tools/ui-view-hint-place-test.sh` checks it below the logged `floating
-  rows bottom`; `tools/ui-view-hint-whole-test.sh` checks Place
+  `tools/ui-view-hint-whole-test.sh` checks Place
   Component's hint whole on one line in a wide window and clear of the
   cards and the cube's buttons in a wide and a narrow window, Floating
   and Docked). The rendered view's messages keep below
@@ -1196,7 +1218,9 @@ Modifiers:
   per `\n`, or rich text (Pulley's Check Belt: its verdict in bold, belt
   length, nearest belt, travel); logged `Panel <command> <key> note:
   <lines joined by "; ", without markup>` when it changes. Shown through
-  the presenter's `setValueHint`.
+  the presenter's `setValueHint`. `withRowNoteTip(tip)` (mitcad#7662) is
+  that note's tooltip, asked right after it (`setNoteTip`; logged `Panel
+  <command> <key> note tooltip: <lines>`, `none` when it goes).
 - `withAuto(text)` (mitcad#656, `InputDef::autoText`): a value that may be
   left empty, which the definition then leaves out and the model works
   out ("0 means automatic" made explicit). The empty field's placeholder
@@ -1424,8 +1448,8 @@ Values:
   writes such a number, crosses zero. Every frontend follows, since the
   session decides it (`CommandSession::evaluate`); the session logs
   `Panel <command> <key> hint: = 120 mm` / `hint cleared` when it
-  changes. Tests: `app.unit`, `tools/ui-auto-operation-test.sh` (and
-  its Windows counterpart), `tools/ui-drag-proxy-test.sh`.
+  changes. Tests: `app.unit`, `tools/ui-auto-operation-test.sh`,
+  `tools/ui-drag-proxy-test.sh`.
 - Decimal commas: the model reads `12,5` as `12.5`; `state.expression`
   has points, and the field shows the expression with points once Enter
   or focus-out. The application's own checks for a bare number use
@@ -1882,7 +1906,7 @@ References (`commands/CommandSupport`):
   stay in the log (`Selected: 1 profile [profile r{…} of F1]`) and the MCP
   selection. Logged for UI tests whenever it changes: `Idle card sketch
   items: <the sketch items' blocks, lines joined with " | ">` (`none`
-  when none is selected); `tools/ui-idle-card-words-test.sh`.
+  when none is selected).
 - With exactly two faces selected, the same card/panel also shows
   **Between faces** automatically. Parallel planar faces show their
   perpendicular **Distance**; when their bounds do not overlap across
@@ -1956,9 +1980,7 @@ References (`commands/CommandSupport`):
   when it moves later, mitcad#7271), and
   `Selection card create chose Extrude` on a click. Tests:
   `app/tests/selection_create.cpp` (`app.unit`),
-  `tools/ui-selection-create-test.sh` (Docked and Floating),
-  `tools/ui-windows-selection-create-test.ps1` (ctest
-  `app.ui-windows-selection-create`).
+  `tools/ui-selection-create-test.sh` (Docked and Floating).
 - Pre-selection goes to the first input that takes each item (a surface
   body's free edge selected with no command: the first input that takes
   openings, as its whole opening while that command's Whole Opening is
@@ -2006,10 +2028,8 @@ References (`commands/CommandSupport`):
     first input, Profiles, takes several items and keeps the clicks as
     Fillet's Edges do.
   Test: `tools/ui-preselection-next-input-test.sh`
-  (`app.ui-windows-preselection-next-input`,
-  `app.ui-macos-preselection-next-input`, the shared
-  `tools/ui-scripts/preselection-next-input.mitcad-ui`): Measure by I
-  and with the Bodies filter, T-Nut Slot, Fillet and Section Analysis.
+  (the shared `tools/ui-scripts/preselection-next-input.mitcad-ui`): Measure
+  by I and with the Bodies filter, T-Nut Slot, Fillet and Section Analysis.
 - The origin's point, axes and planes stay as the Origin folder's light
   bulb shows them while an input takes construction geometry
   (mitcad#1030, `MainWindow::inputActivated`): a hidden origin is not
@@ -2021,8 +2041,7 @@ References (`commands/CommandSupport`):
   that kept it hidden for Measure and Joint's origins is gone with it.
   Only Create Sketch's plane pick still shows the origin planes in every
   design ([Sketch mode](COMMANDS-2.md#sketch-mode), mitcad#844). Logged as
-  `Design origin hidden in the view; …` (`tools/ui-visibility-test.sh`,
-  `app.ui-windows-visibility`).
+  `Design origin hidden in the view; …` (`tools/ui-visibility-test.sh`).
 - **Picks on the preview** (mitcad#1458, GitHub mitcad/Mitcad#177;
   `CommandSession::referable`, `framework/CommandSessionPreviewPicks.cpp`,
   `geometry/item_origin.hpp`): picks name the faces, edges and vertices of
@@ -2046,9 +2065,7 @@ References (`commands/CommandSupport`):
   own edges.` (Cmd on macOS; `Fillet: the preview changed this edge, and
   which edge of the part it comes from cannot be told. …`), logged as
   `<Command> <Input>: <item> not taken: <hint>`. Tests:
-  `tools/ui-fillet-preview-pick-test.sh` and
-  `tools/ui-windows-fillet-preview-pick-test.ps1`
-  (`app.ui-windows-fillet-preview-pick`, both
+  `tools/ui-fillet-preview-pick-test.sh` (both
   `tools/ui-scripts/fillet-preview-pick.mitcad-ui`: Fillet1 rounding a
   block's end foot edges edited, the front's foot edge clicked in the
   preview joins Edges) and `geometry.fillet_foot_mitre` (`item_origin`
@@ -2061,7 +2078,8 @@ References (`commands/CommandSupport`):
   and kept, and only the candidates whose boxes lie near enough are
   measured (a modeled thread's face comes in 63 pieces, and measuring
   every piece for every item once kept the view from answering).
-- Previews run 150 ms after the last change and are cached by definition;
+- Previews run 150 ms after the last change (Hole's Sketch Points 500 ms
+  after the last of several picks, mitcad#7526) and are cached by definition;
   the model caches results too, so OK does not compute again. A failed
   preview shows the model's message and the selections in red and OK is
   refused; missing selections show a hint ("Select edges.").
@@ -2087,9 +2105,7 @@ References (`commands/CommandSupport`):
   joints, rigid groups and other features that only place occurrences
   right after the edited one hold in the preview, so an assembly does not
   come apart while one of its joints is edited (reference/core.md, "Preview").
-  Tests: `tools/ui-joint-edit-empty-offset-test.sh`,
-  `app.ui-windows-joint-edit-empty-offset`,
-  `app.ui-macos-joint-edit-empty-offset` (the shared steps
+  Tests: `tools/ui-joint-edit-empty-offset-test.sh` (the shared steps
   `tools/ui-scripts/joint-edit-empty-offset.mitcad-ui`).
 - While the panel is open, the sketches the command uses are shown as if
   their light bulbs were on (mitcad#546; `view/CommandSketches.hpp`,
@@ -2113,8 +2129,7 @@ References (`commands/CommandSupport`):
   Extrude` for a new command), `Sketch Sketch1 hidden again after the edit
   of Extrude1`, `Sketch Sketch1 stays shown after the edit of Extrude1 (its
   light bulb)`, and `Sketches shown: …`. Tests:
-  `tools/ui-edit-sketches-test.sh`, `tools/ui-windows-edit-sketches-test.ps1`
-  (ctest `app.ui-windows-edit-sketches`), `app/tests/command_sketches.cpp`
+  `tools/ui-edit-sketches-test.sh`, `app/tests/command_sketches.cpp`
   (`app.unit`).
 - The context menu offers the feature commands whose first selection
   input takes everything selected, "Edit <feature>" for an item a feature
@@ -2154,9 +2169,7 @@ References (`commands/CommandSupport`):
   that clicks while a preview shows its handles logs them again by
   clicking the input. A tool shows no handles while it previews nothing
   (BUILD's Timber and Profile after Place: none at the free end of the
-  part just placed). `tools/ui-knob-over-cube-test.sh` and
-  `tools/ui-windows-knob-over-cube-test.ps1`
-  (`app.ui-windows-knob-over-cube`).
+  part just placed). `tools/ui-knob-over-cube-test.sh`.
 - Long panels scroll (`m_panelScroll`); adding or removing a list row logs
   the panel's places again, and so does scrolling it.
 - The panel is never wider than its page, which does not scroll sideways
@@ -2219,7 +2232,6 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   which made it taller than a 1080 px screen: Qt wrapped its last entry
   into a second column, and it opened over the window's top bar
   ([UI conventions, Context menus](../docs/ui-reference/menus.md#context-menus)).
-  Test: `tools/ui-context-menu-fits-test.sh`.
 - **First, or under More** (`CommandDef::completedBy`, computed from the
   definition): first when the selection alone completes the command: its
   first selection input takes every item and as many as it needs (its
@@ -2295,16 +2307,6 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   asked with the plane's normal in the design, after the occurrence's
   placement. A coordinate system and a joint origin keep their own Y up, a
   sketch and its profile the sketch's own frame.
-  Tests: `tools/ui-context-look-at-test.sh` and
-  `tools/ui-windows-context-look-at-test.ps1`
-  (`app.ui-windows-context-look-at`), the steps
-  `tools/ui-scripts/context-look-at.mitcad-ui`
-  (`tools/ui-scripts/context-look-at.json`): a cylinder's side has no
-  Look At; the top of a block in a component has `Look At | Measure`, and
-  Look At logs `Camera direction 0 0 -1 up 0 1 0`. The navigation bar's
-  Look At then shows the block's front, top and right faces from orbited
-  views, the slanted top of a turned occurrence, an angled construction
-  plane and XY, XZ and YZ, each with its camera's direction and up.
 - **Delete** holds whole things, each when the selection has it, each one
   undo step: **Delete Member** (`build_remove` of each BUILD part, with
   the joints, fasteners and holes it added), **Delete Spacing Set**
@@ -2316,24 +2318,25 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   Features**, the features that made the selected items, as the browser's
   Delete: their dependents too when the user says so; not for BUILD parts,
   which go as members).
-  Counts as Hide's: "Delete 2 Bodies". Delete Face stays in Solid.
+  Counts as Hide's: "Delete 2 Bodies" (Qt's plural forms, `%n`, in both
+  submenus; mitcad#7808). Delete Face stays in Solid.
   Delete Member keeps the parts placed on the member where they are, and
   the status line says so in words (mitcad#1811: `build_remove`'s
   information notices). The Delete key on a selection and the browser's
   Delete take a BUILD part as a member too
   (`BrowserController::deleteTargets`): its derived part, a timeline row
-  of it or its component's row is a `build_remove`, never a
-  `delete_feature` or a `delete_occurrence`; the log has
-  `Delete as members: <count>`. Delete Component does the same
-  (mitcad#1820, `BrowserController::deleteOccurrences`): an occurrence of
-  a BUILD part is a `build_remove` of its component, so its holes and
-  fasteners go with it, the members before the other occurrences in the
-  one undo step; the log has `Delete as members: <count>`, then
+  of it or its component's row goes as `build_remove` takes the part; the
+  log has `Delete as members: <count>`. Delete Component does the same
+  (mitcad#1820, `BrowserController::deleteOccurrences`): with a BUILD
+  part its holes and fasteners go. Each of these routes sends what is
+  selected in one `delete_set`, and the model decides what each thing is
+  and what goes with it (mitcad#7845,
+  [Build: Delete](command-notes/build-delete.md)). The log has
+  `Delete as members: <count>`, then
   `Deleted component <names>` (`tools/ui-context-menu-test.sh`). In
   both, a selected part that a selected part added (a connector's
-  fastener) gets no `build_remove` of its own: its adder's takes it, in
-  whichever order they were selected (mitcad#1843,
-  `browser/BuildMembers`, `app/tests/build_members.cpp`). Delete
+  fastener) goes with its adder, once, in whichever order they were
+  selected (mitcad#1843, `delete_set_7845_tests`). Delete
   Feature, the browser's Delete and the Delete key on a feature with
   dependents keep the parts joined to what goes where they are (the
   model's `delete_feature`, mitcad#1820): only the joints to it go.
@@ -2345,8 +2348,7 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   entry of the menu itself, logged there, mitcad#7262), `Context menu
   Material: Steel | Acme PETG | More…` (when it opens; [Material › in the context menus](#material--in-the-context-menus));
   `tools/ui-context-menu-test.sh`; Move/Copy at the top:
-  `tools/ui-move-copy-menu-test.sh`, `tools/ui-windows-move-copy-menu-test.ps1`
-  (ctest `app.ui-windows-move-copy-menu`), `app/tests/context_menu.cpp`
+  `tools/ui-move-copy-menu-test.sh`, `app/tests/context_menu.cpp`
   (`app.unit`).
 - **Filament Change Here…** (mitcad#1643, `files/MainWindowFilamentChanges.cpp`)
   for one construction or origin plane, or one planar face of a body that
@@ -2533,16 +2535,14 @@ Material  >  Steel  ✓            the design's materials, each with its appeara
   Basic: Bright Green | Plastic - Black | Translucent Blue` and `Context
   menu Material PLA Basic checked: Plastic - Black` (`none`); a pick
   `Material assigned from menu: PLA Basic, Plastic - Black to 1 bodies`
-  (`… to component Root`) (`tools/ui-filament-appearance-test.sh`,
-  `app.ui-windows-filament-appearance`, `app.ui-macos-filament-appearance`).
+  (`… to component Root`).
 - **macOS:** the native context menus are built from the same Qt menu
   (`execNativeMenu`): the submenu, its swatches (`setIconVisibleInMenu`)
   and its check mark carry over, and its entries are made when AppKit
   opens it (`menuNeedsUpdate:` emits `aboutToShow`).
 - Tests: `tools/ui-material-menu-test.sh` (the view's and the Browser's
   menus, Ctrl+Z, a recent library material copied in, two bodies, the
-  check mark, the root), `tools/ui-windows-browser-test.ps1` (ctest
-  `app.ui-windows-browser`: two bodies, one undo step),
+  check mark, the root),
   `tools/ui-scripts/native-macos-context-menus.mitcad-ui` (ctest
   `app.ui-macos-native-context-menus`), `app/tests/material_menu.cpp`
   (`app.unit`). In the test scripts, `ui_menu_choose "Material" "More..."`
@@ -2623,13 +2623,12 @@ Appearance  >  Steel - Satin  ✓      the design's appearances, each with its s
   and the check mark carry over, filled when AppKit opens them.
 - Tests: `tools/ui-appearance-menu-test.sh` (the view's and the
   Browser's menus, a fresh profile, Ctrl+Z, a recent appearance, two
-  bodies, the check mark, a face, More…), `tools/ui-windows-browser-test.ps1`
-  (ctest `app.ui-windows-browser`: two bodies, Metal › Brass - Polished,
-  one undo step), `tools/ui-scripts/native-macos-context-menus.mitcad-ui`
-  (ctest `app.ui-macos-native-context-menus`), `app/tests/material_menu.cpp`
-  (`app.unit`: the rows, what the design uses, what a target shows,
-  Material ›'s groups). In the test scripts `ui_menu_choose "Appearance"
-  "More..."` replaces `ui_menu_choose "Appearance..."`.
+  bodies, the check mark, a face, More…),
+  `tools/ui-scripts/native-macos-context-menus.mitcad-ui` (ctest
+  `app.ui-macos-native-context-menus`), `app/tests/material_menu.cpp`
+  (`app.unit`: the rows, what the design uses, what a target shows, Material
+  ›'s groups). In the test scripts `ui_menu_choose "Appearance" "More..."`
+  replaces `ui_menu_choose "Appearance..."`.
 - **Clear Face Appearances** (mitcad#5475): a face's
   own appearance shows over its body's, so a pick for the body changes
   nothing on such faces; this entry takes them away in one pick, after
@@ -2640,8 +2639,9 @@ Appearance  >  Steel - Satin  ✓      the design's appearances, each with its s
   body target sends `clear_face_appearances` (all its faces' own
   appearances and bindings); a face target of the view's menu sends
   `set_face_appearance` with `appearance` null for the picked faces only,
-  by the names they were given as (a face renamed since is found by its
-  `faces`), unless its body is a target too. The faces then show their
+  by the names they were picked by (the model finds the look of a face
+  renamed since, and leaves another face that shares the look its own,
+  mitcad#7455), unless its body is a target too. The faces then show their
   body's own appearance, else their material's. One undo step: the
   model's name for one command (`Clear Face Appearances of Body1`, `Clear
   Appearance of Face of Body1`), `Clear Face Appearances` for more. While
@@ -2650,9 +2650,7 @@ Appearance  >  Steel - Satin  ✓      the design's appearances, each with its s
   faces`), or `Clear face appearances from menu refused: <reason>`; the
   entry is in `Context menu Appearance: … | Clear Face Appearances |
   More…`. TestDriver path: `Appearance/Clear Face Appearances`. Tests:
-  `tools/ui-appearance-clear-faces-test.sh` (a Browser row, a body
-  without face appearances, two bodies in the view, a face in the view,
-  each undone in one step), `app/tests/material_menu.cpp`
+  `app/tests/material_menu.cpp`
   (`clearFaceAppearanceTests`).
 
 ### Material and Appearance tools
@@ -2720,9 +2718,12 @@ Materials and Appearances windows only manage the libraries.
   - **Bodies** (`bodies`): bodies and components (a component's default
     material, `set_component_material`), picked in the view or the
     Browser; the preselection fills it, a face selected before stands for
-    its body. Its row note says what they have now (`3 bodies: PLA Basic,
-    1 body: PETG`, `1 component: Default`, `1 body: varies with Color`;
-    `targetsSummary`), read for a model command without a preview
+    its body. Its row note says what they have now: a single target by its
+    name (`Component Bracket: Default`, `Body1 in Bracket: varies with
+    Color`; mitcad#7662), several counted (`3 bodies: PLA Basic, 1 body:
+    PETG`; `targetsSummary`) with each by its name in the note's tooltip
+    (`targetsListed`; the first ten, then how many more, as the picks'
+    tooltip), read for a model command without a preview
     (`CommandSession::refreshRowNotes`).
   - **Keep Appearances Set by Hand** (`keep_appearance`), shown while a
     picked body has an appearance set by hand that the material does not
@@ -2750,15 +2751,14 @@ Materials and Appearances windows only manage the libraries.
   out an id the picker does not list; logged `Appearance tool: recent
   filament_black, paint_red` after OK and `Appearance picker recent:
   Filament - Black | Paint - Red` (`none`) as the picker opens, its
-  headings then `Recent 2 | …`; listed again under their own headings;
-  `tools/ui-appearance-recent-test.sh`, across a restart), then the appearances of the
+  headings then `Recent 2 | …`; listed again under their own headings), then the appearances of the
   class of the first target body's material (its `body_material`, by the
   `materials` query's `class`) under the class's title, for an FDM
   Plastic or a Resin then General Plastic's, then the rest under This
   Design and the library's under their classes' titles (Metal, General
   Plastic, FDM Plastic, Resin, Wood, Other; mitcad#1133, mitcad#1552), as a material's Add…
   (mitcad#1102, logged `Appearance picker sections: FDM Plastic 16 |
-  General Plastic 6 | This design 1 | Metal 8 | Resin 3 | Wood 17 | Other 11` for a
+  General Plastic 6 | This design 1 | Metal 8 | Resin 3 | Wood 18 | Other 11` for a
   PLA; `appearanceSwatch`); **fx** (`value_fx`, its rows' lists grouped
   the same way without a class first); **Bodies** and
   **Faces** (Default takes a face's own away). OK:
@@ -2812,8 +2812,7 @@ Materials and Appearances windows only manage the libraries.
   `Material tool: materials read again, <n> offered, new: <names>`
   (`Appearance tool: appearances read again, …`); the picker then offers
   a material or appearance made there, and OK gives it in one undo step
-  (`tools/ui-material-tool-test.sh`, `tools/ui-appearance-test.sh`,
-  `app.ui-windows-material-tool`).
+  (`tools/ui-material-tool-test.sh`, `tools/ui-appearance-test.sh`).
 - **The fx** (the bindings of mitcad#861, which the windows' assignment
   panel wrote): **Varies With** (`varies`: None, the configuration's
   options from the `configure` query, then the user parameters with a
@@ -2869,13 +2868,11 @@ Materials and Appearances windows only manage the libraries.
   bodies and Ctrl+Z, a binding made earlier shown, the fx bound and the
   option switched, the Appearance tool on a body and a face, a
   component's default, the windows without Assign),
-  `tools/ui-windows-material-tool-test.ps1` (ctest
-  `app.ui-windows-material-tool`), `tools/ui-macos-bindings-parity-test.sh`
-  (ctests `app.ui-macos-bindings-parity` and
-  `app.ui-macos-native-bindings-parity`: the fx and rows of both tools, both
+  `tools/ui-macos-bindings-parity-test.sh`
+  (`app.ui-macos-native-bindings-parity`: the fx and rows of both tools, both
   pickers, the fx off, three bodies, a face bound to an option added in
   Configurations, in Qt and AppKit), `tools/ui-bindings-test.sh`,
-  `tools/ui-material-test.sh`, `app/tests/material_tool.cpp` (`app.unit`:
+  `app/tests/material_tool.cpp` (`app.unit`:
   the options, the rows and their expression, the summary). In the test
   scripts `ui_picker_choose "Panel Material input material" "Material
   picker" "Shop PETG"` chooses in a picker, `ui_choose_text` in a row.
@@ -2951,7 +2948,7 @@ light bulb and of the appearance and material.
   default transparency 95%` when saved, and `View transparent faces: 3
   bodies at 95%` (`none`), the bodies the view draws see-through with the
   levels their presentations have, when that changes (a toggle, a visual
-  style, the level). `tools/ui-transparency-level-test.sh`.
+  style, the level).
 - **Picks go through its faces** (`setPickLast` in `PickContext.hpp`): the
   owners of a transparent body, its faces, edges and vertices and their
   highlights come after everything else under the cursor, so a click and
@@ -2980,13 +2977,12 @@ light bulb and of the appearance and material.
   times `render::kTransparentOpacity` (0.3; `render::seeThrough`), in the
   live rendered view, Render Image and `mitcad-cli render`.
 - Tests: `core/model-tests/assembly/src/transparency_tests.rs`
-  (`core.model.assembly`), `tools/ui-visibility-test.sh` and
-  `tools/ui-windows-visibility-test.ps1` (ctest `app.ui-windows-visibility`):
-  Transparent on the housing body from its Browser row, its row's
-  half-open eye, and a click where the inner body lies behind the housing
-  selecting the inner body; undone, the click takes the housing again.
-  The key: `tools/ui-transparent-key-test.sh`,
-  `app.ui-windows-transparent-key` and `app.ui-macos-transparent-key` (the
+  (`core.model.assembly`), `tools/ui-visibility-test.sh`: Transparent on the
+  housing body from its Browser row, its row's half-open eye, and a click
+  where the inner body lies behind the housing selecting the inner body;
+  undone, the click takes the housing again.
+  The key: `tools/ui-transparent-key-test.sh` and
+  `app.ui-macos-transparent-key` (the
   steps `tools/ui-scripts/transparent-key.mitcad-ui` in the Floating
   layout, `transparent-key-restart.mitcad-ui` in the Docked one):
   selections from the Browser and the view, a key saved before for another
@@ -3017,8 +3013,7 @@ card took its place) shows them elsewhere (mitcad#1227,
 `MainWindow::showSketchLeft`, `OcctViewer::showInFreeArea`; logged `View
 for Extrude from the sketch: fitted; the box at x,y to x,y, the area at
 x,y to x,y (inside)`, `kept` when nothing moved;
-`tools/ui-extrude-from-sketch-test.sh` and
-`app.ui-windows-extrude-from-sketch`, the steps
+`tools/ui-extrude-from-sketch-test.sh`, the steps
 `tools/ui-scripts/extrude-from-sketch.mitcad-ui`). Measure is `Mode::Any`:
 in a sketch, the sketch pauses as for sketch panels; sketch curves and
 points are measured in the application on the shapes the view shows, the
@@ -3080,15 +3075,12 @@ other's wall) the main distance and its end marks are drawn whole over
 it. `setPreview` clears the guide; the session sets it after the
 preview. The viewer logs `Preview measurement wire lines: from x,y,z to
 x,y,z; end marks 2` and `Preview measurement guide: dashed, displayed
-wireframe 1, top layer 1; lines: from … to …; …`
-(`tools/ui-scripts/measure-guides.mitcad-ui` with its Linux, Windows and
-macOS wrappers, on two parallel 8.5 mm holes 35 mm apart: the minimum
-26.5 mm and the axis distance 35 mm on one line, each row hovered). A perpendicular gap
+wireframe 1, top layer 1; lines: from … to …; …`. A perpendicular gap
 inside a stepped body remains visible; other inspection and feature
 previews keep their existing depth and transparency. The viewer logs the
 actual displayed wireframe, transparency and layer for the regression.
-The three platform wrappers for the shared
-`tools/ui-scripts/measure-planar.mitcad-ui` exercise real face picks,
+`tools/ui-windows-measure-planar-test.ps1` with
+`tools/ui-scripts/measure-planar.mitcad-ui` exercises real face picks,
 the two result rows, perpendicular endpoints and the single-row case.
 
 The measurement wire and its guide are an optional overlay
@@ -3250,15 +3242,14 @@ columns shown) and `Keyboard Shortcuts selection kept: Fit Point Spline |
 Sketch`, `Keyboard Shortcuts reserved: Search Timeline | Ctrl+F is
 reserved for Search Timeline.` (a reserved row's key asked for), `Keyboard Shortcuts conflict at: Fit Point Spline |
 Sketch`, `Keyboard Shortcuts conflict: <message>` and `Keyboard Shortcuts
-saved`. `tools/ui-command-test.sh` and
-`tools/ui-windows-shortcut-contexts-test.ps1` drive it by its keys: Command
-Search expanded, its Sketch row F3, Fit Point Spline S, OK; then F3 for
-the spline too, which OK refuses, and, filtered to Sketch, F5 on Command
-Search's one row, which leaves its other keys alone (no Context column,
-the spline's row selected again after the filter passed Model), All
-Contexts again with Command Search's Sketch row selected (Model, then
-All Contexts once more, still the Sketch row), and Search Timeline's
-reserved Ctrl+F row under it, where Enter records nothing and says why.
+saved`. `tools/ui-command-test.sh` drives it by its keys: Command Search
+expanded, its Sketch row F3, Fit Point Spline S, OK; then F3 for the spline
+too, which OK refuses, and, filtered to Sketch, F5 on Command Search's one
+row, which leaves its other keys alone (no Context column, the spline's row
+selected again after the filter passed Model), All Contexts again with Command
+Search's Sketch row selected (Model, then All Contexts once more, still the
+Sketch row), and Search Timeline's reserved Ctrl+F row under it, where Enter
+records nothing and says why.
 
 **Key sequences** (mitcad#2095). A key can be a sequence of up to three
 key combinations pressed one after the other (`G, L`; Qt dispatches up to
@@ -3286,16 +3277,15 @@ selects the row to change; saved keys that clash so are disabled at the
 start with the same text in the warning (`conflictingShortcutIds`). In the
 UI tests' driver (`TestDriver::triggerShortcut`) a key that starts an
 action's sequence waits for the next one, as Qt's shortcut map does (`TestDriver: key sequence so
-far: G`). `tools/ui-shortcut-sequences-test.sh` with
-`app.ui-windows-shortcut-sequences` and `app.ui-macos-shortcut-sequences`
-(the shared script `tools/ui-scripts/shortcut-sequences.mitcad-ui`): G, L
-recorded for Keyboard and Mouse Overview (ended by the pause; X then Esc
-keeps it; G, L then Enter), OK; G alone in the 3D view opens nothing, G
-then L the overview; its Save as PDF… and Print…; E, X, C for it makes OK
-name the clash with Extrude's E and select its row. On macOS
-`tools/ui-scripts/shortcut-sequences-menu.mitcad-ui` checks the Help
-menu's item (`expect-system-menu-item`: its title shows the sequence, no
-key equivalent) and that G alone does not run it.
+far: G`). `tools/ui-shortcut-sequences-test.sh` and
+`app.ui-macos-shortcut-sequences` (the shared script
+`tools/ui-scripts/shortcut-sequences.mitcad-ui`): G, L recorded for Keyboard
+and Mouse Overview (ended by the pause; X then Esc keeps it; G, L then Enter),
+OK; G alone in the 3D view opens nothing, G then L the overview; its Save as
+PDF… and Print…; E, X, C for it makes OK name the clash with Extrude's E and
+select its row. On macOS `tools/ui-scripts/shortcut-sequences-menu.mitcad-ui`
+checks the Help menu's item (`expect-system-menu-item`: its title shows the
+sequence, no key equivalent) and that G alone does not run it.
 
 **Two keys that start three** (mitcad#2900, GitHub mitcad/Mitcad#754).
 A configurable two-key sequence and a configurable three-key one that
@@ -3426,7 +3416,8 @@ the row and the Menu key (or Shift+F10) open the row's menu:
   contexts shown when the context filter hid it), the keyboard on the rows
   so that Enter records its key (`ShortcutDialog::showCommand`,
   `MainWindow::editShortcuts(id)`; logged as `Keyboard Shortcuts at
-  Sweep`);
+  Sweep`). Ctrl-click on the button or the row does the same
+  ([note](command-notes/keyboard-shortcuts-open.md), mitcad#7828);
 - after Customize Toolbar… and Reset Toolbar, the user layout's entries:
   **Remove from Toolbar** for a group's own button (**Show on Toolbar** for
   one the user removed, mitcad#1991), Move to Group…, Also Show in Group…
@@ -3602,7 +3593,7 @@ Group](#reset-this-group-mitcad3291-github-1006)).
 Logged: `Ribbon tabs menu SOLID: Solid | Surface | Sheet Parts | Assembly | Build |
 Make | Manage | - | Customize Toolbar… | Reset Toolbar`, `Ribbon tabs menu
 shown: SOLID, SURFACE, ...`, `Ribbon tab SURFACE hidden` (`shown`),
-`Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_TOPOLOGY, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown
+`Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_TOPOLOGY, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown
 SOLID)`, `Ribbon tabs button at x,y`, `Ribbon tabs gap MAKE: last tab ends at x
 270, + starts at x 274` (the toolbar panel's +, right after the tabs in
 sight, or after the » of the folded ones), `Customize Toolbar dialog SOLID: 34
@@ -3610,8 +3601,7 @@ commands, 9 with a button`, `Customize Toolbar SOLID: solid.sweep on`
 (`no change`), `Toolbar reset asked: SOLID`, `Toolbar reset: SOLID`
 (`Toolbar reset cancelled: SOLID`). Tests: `app.unit`
 (`app/tests/command_layout.cpp`: the hidden tabs read back, Reset Toolbar
-of one tab), `tools/ui-toolbar-tabs-test.sh` (Linux),
-`app.ui-windows-toolbar-tabs`, `app.ui-macos-toolbar-tabs`, the shared
+of one tab), `tools/ui-toolbar-tabs-test.sh` (Linux), the shared
 `tools/ui-scripts/toolbar-tabs.mitcad-ui`.
 
 ### Pinned to the navigation bar
@@ -3682,11 +3672,9 @@ Docked: Measure pinned from its row in SOLID › INSPECT, run from the bar
 in BUILD, dragged before Edit Parameters, read back after a restart of
 the application with the same settings, Change Keyboard Shortcut… and
 Unpin from Navigation Bar from its right-click; Edit Parameters unpinned
-and pinned again from its row in MANAGE › PARAMETERS) and
-`app.ui-windows-nav-bar-pins` (`tools/ui-windows-nav-bar-pins-test.ps1`:
-the same by the keys where a menu is involved, without Keyboard Shortcuts
-and Edit Parameters' row); `tools/ui-sketch-create-menu-test.sh` checks
-Pin to Navigation Bar in a row's and a pinned toolbar button's menu.
+and pinned again from its row in MANAGE › PARAMETERS);
+`tools/ui-sketch-create-menu-test.sh` checks Pin to Navigation Bar in a row's
+and a pinned toolbar button's menu.
 
 ### Toolbar labels
 
@@ -3744,9 +3732,8 @@ groups change and after each change of the labels (also when they stay the same)
 SOLID: INSERT, SELECT` (`... SOLID: none`). Tests:
 `ribbonLabelsTests` (app.unit: the setting, its notifier, the labels'
 text, font and limit) and `tools/ui-ribbon-labels-test.sh`
-(`app.ui-windows-ribbon-labels`, `app.ui-macos-ribbon-labels`; the shared
-`tools/ui-scripts/ribbon-labels.mitcad-ui` in both layouts: the Create
-group's labels, the rows higher, the collapsed groups logged again,
+(the shared `tools/ui-scripts/ribbon-labels.mitcad-ui` in both layouts: the
+Create group's labels, the rows higher, the collapsed groups logged again,
 Insert collapsed in a narrow one, Create never before Modify, and back to
 Icons only; the toolbar's height (the Floating panel's, the Docked
 toolbar's, test steps `capture-toolbar-height`, `expect-less`) lower with
@@ -3955,20 +3942,19 @@ Reset to Default, the migration of `quickAccess/commands` run once, a
 saved Preferences left out; the moves, mitcad#6694: past a hidden Print and
 not past folded items, none for the first item's left and the last one's
 right, a default item added back while an added command is first),
-`tools/ui-quick-access-test.sh` and
-`tools/ui-windows-quick-access-test.ps1` (in Floating and Docked: the
-default items in order after ☰ and Home, Print without a button until a
-drawing is open; ☰ and Home with no Remove from Quick Access; File ˅
-removed from its right-click menu and added back with File Menu at its
-place; Save disabled for an unchanged saved design, enabled after an
-edit; Measure added with Add to Quick Access from its row menu in SOLID ›
-INSPECT at the group's end; Hide Quick-Access Toolbar hiding only Measure,
-shown again from the menu or Preferences; Open moved left of New Design,
-no Move Button Left on File ˅ and no Move Button Right on the last item;
-Redo removed; both kept after a restart, then Reset to Default; an earlier `quickAccess/commands` migrated after the
-defaults once, Preferences left out; two designs at 1024 px, on Windows
-session 0's 1028 px window, with Measure and Look At added, as the default
-items alone fit there with Print hidden: the last items folded, Look At
+`tools/ui-quick-access-test.sh` (in Floating and Docked: the default items in
+order after ☰ and Home, Print without a button until a drawing is open; ☰ and
+Home with no Remove from Quick Access; File ˅ removed from its right-click
+menu and added back with File Menu at its place; Save disabled for an
+unchanged saved design, enabled after an edit; Measure added with Add to Quick
+Access from its row menu in SOLID › INSPECT at the group's end; Hide
+Quick-Access Toolbar hiding only Measure, shown again from the menu or
+Preferences; Open moved left of New Design, no Move Button Left on File ˅ and
+no Move Button Right on the last item; Redo removed; both kept after a
+restart, then Reset to Default; an earlier `quickAccess/commands` migrated
+after the defaults once, Preferences left out; two designs at 1024 px, on
+Windows session 0's 1028 px window, with Measure and Look At added, as the
+default items alone fit there with Print hidden: the last items folded, Look At
 first in the add button's menu, both document tabs in sight, not elided,
 and File ˅ moved right in both designs' windows),
 the group at the title row's left end with the ☰
@@ -4097,17 +4083,10 @@ inches and the History's header.
   x,y,z (1 drawn)`; leaving it `Panel Measure result <name> left` and
   `Notice hover highlighted: none`.
 
-Tests: `tools/ui-measure-system-text-size-test.sh` (mitcad#2956: at a
-system text size of 175 % in the Floating and the Docked layout, two
-separated parallel planar faces measured, the Selection Filter, both
-selections and every result row whole in height and width),
-`tools/ui-measure-test.sh` and `tools/ui-windows-measure-test.ps1`
-(the order top to bottom, the panel at most 300 wide with no control's
-text clipped and every result row on one line, in both layouts; the
-groups' titles and rows; the distance copied; a group folded; Close and
-Esc), `tools/ui-measurement-objects-test.sh` and
-`tools/ui-windows-measurement-objects-test.ps1` (a history row's menu
-without Keep as Dimension; the Make tabs' Dimension).
+Tests: `tools/ui-measure-test.sh` (the order top to bottom, the panel at most
+300 wide with no control's text clipped and every result row on one line, in
+both layouts; the groups' titles and rows; the distance copied; a group
+folded; Close and Esc).
 
 ### Measure's history
 
@@ -4168,13 +4147,12 @@ the Docked layout.
   `Measure history Clear clicked`, `Measure history cleared`.
 
 Tests: `app/tests/measure_history.cpp` (the rows' rules),
-`tools/ui-measure-test.sh` and `tools/ui-windows-measure-test.ps1` (three
-measurements, three rows, the history unfolded, a row copied from its
-menu, all rows copied and cleared from ⋯, the first shown again; one row
-in the Floating layout). `tools/ui-measure-test.sh` also checks the
-picks' preference (mitcad#869): with a shown sketch in the middle plane
-of a symmetric extrusion, seen from the top, two corners give two body
-vertices; with Sketch Curves and Points two sketch points.
+`tools/ui-measure-test.sh` (three measurements, three rows, the history
+unfolded, a row copied from its menu, all rows copied and cleared from ⋯, the
+first shown again; one row in the Floating layout). `tools/ui-measure-test.sh`
+also checks the picks' preference (mitcad#869): with a shown sketch in the
+middle plane of a symmetric extrusion, seen from the top, two corners give two
+body vertices; with Sketch Curves and Points two sketch points.
 
 ### Measurement objects
 
@@ -4263,14 +4241,6 @@ annotation, *Annotations* below; the model's *Measurement objects* and
   annotation(s)[ of group <name>]`; `Render image measurements on|off`,
   `Render image saved <path> with <n> measurement(s)`.
 
-Tests: `tools/ui-measurement-objects-test.sh` and
-`tools/ui-windows-measurement-objects-test.ps1`
-(`app.ui-windows-measurement-objects`: two round faces' distance kept
-with Dimension, the Annotate group's Annotations…, a rim's row shown
-from its menu in the history and kept with Dimension, the browser's
-folder, a 4 × snapshot with a transparent background written, saved and
-opened again).
-
 ### Export Turntable
 
 A video or a sequence of PNG images of the camera turning about the
@@ -4291,7 +4261,8 @@ Turntable: an exploded view or a motion study" (mitcad#3840).
   **Quality** (Standard, High or Maximum for a video, mitcad#5433: the
   section "Export Turntable: Quality and Preview" of `app/COMMANDS.md`),
   **Axis** (the design's Z, Y or X axis or the view's up, each through
-  the middle of the shown bodies' box, else the view's target; with a
+  the middle of the shown bodies' box (without components absurdly far
+  away, `app/command-notes/fit-far-parts.md`), else the view's target; with a
   round face, a circle or an arc, or a construction or origin axis
   selected also **Axis of the selection**, the `measure` query's `axis`
   of that item), **Angle** (360° by default, negative turns the other
@@ -4338,7 +4309,7 @@ Turntable: an exploded view or a motion study" (mitcad#3840).
   requested at a different aspect shows the bodies with their edges
   (mitcad#4953). Export Snapshot's sizes keep the view's aspect and so
   keep the rendered image. Rendered writes the shown
-  bodies once as a scene (`render::writeShownScene`, shared with Render
+  bodies once as a scene (`render::readShownScene`, shared with Render
   Image) and runs one final render a frame (`render::FinalRender`, the
   render settings with PNG output of the frame's size, opaque). Every
   frame's job goes into the same `job.json` (and an animation's scene into
@@ -4728,34 +4699,25 @@ layouts in a plane — the text's frame face on, mirrored and from behind,
 faded edge on —, clicks on the text and the line, a drag into
 millimeters, the dragged shape, a note, a datum label's box and
 triangle, a frame's cells on a leader and under a dimension, not dragged
-there, painting, a render camera's projection); `tools/ui-annotations-test.sh` and
-`tools/ui-windows-annotations-test.ps1` (`app.ui-windows-annotations`:
-two kept, a ± tolerance from the editor opened by a double-click in the
-view, the text and then the dimension line dragged, a broken one marked
-in the window, an H7 fit from the window, the kind filter and the
-search, both rows recolored — kept selected through the refresh —,
-given two decimals and a group together, one put in another group, a
-group hidden and shown, a snapshot of one group, saved and opened again,
-limits typed as sizes read back exactly, a color changed alone; a datum
-label and a frame from the Make tabs' Annotate group, listed and filtered, a row
-highlighting its pick, a frame added under a dimension and edited, a
-datum label's pick and a frame's plane picked again in the view (a
-click on nothing waiting on, Esc canceling), saved; a hole callout on a
-plate's counterbored holes from the Annotate group's Hole Callout,
+there, painting, a render camera's projection); `tools/ui-annotations-test.sh`
+(two kept, a ± tolerance from the editor opened by a double-click in the view,
+the text and then the dimension line dragged, a broken one marked in the
+window, an H7 fit from the window, the kind filter and the search, both rows
+recolored — kept selected through the refresh —, given two decimals and a
+group together, one put in another group, a group hidden and shown, a snapshot
+of one group, saved and opened again, limits typed as sizes read back exactly,
+a color changed alone; a datum label and a frame from the Make tabs' Annotate
+group, listed and filtered, a row highlighting its pick, a frame added under a
+dimension and edited, a datum label's pick and a frame's plane picked again in
+the view (a click on nothing waiting on, Esc canceling), saved; a hole callout
+on a plate's counterbored holes from the Annotate group's Hole Callout,
 written from the hole's feature in the bundled lettering, saved
 (mitcad#902), its text heights 5 mm and 10 mm drawn about twice as high
 at one zoom, its landing a text height and a half as drawn and, dragged
 toward its hole, shorter with an obtuse bend (mitcad#1168); the Windows
 test without the broken one, the filters, the
 line drag and the picks again).
-`tools/ui-annotation-colour-test.sh` (mitcad#764): Edit Annotation's
-Color, a named one and Custom… (Auto, Black, Dark Gray and Custom…
-offered, a stored color kept, mitcad#902), for an annotation whose picks are in an
-occurrence and a root one, with the Measure panel closed and open (the
-window from its Annotations…): the view and the window show it at once,
-it stays as the panel closes, Undo and Redo, saved; both stored in the
-old default orange and drawn as Auto, and the window's Text Height…
-setting 5 mm, saved (mitcad#894). `app/tests/measurement_drawing.cpp`
+`app/tests/measurement_drawing.cpp`
 also checks the look of mitcad#894: the text's direction horizontal,
 vertical and half a degree off vertical from the front, from below and
 from behind (bottom to top or left to right, never mirrored), no box
@@ -4856,7 +4818,7 @@ row d2: change (limits) 40 mm = 35 mm, limits: max 35 mm, limited by max`,
 `Import of parameters
 from table.csv cancelled`, `Imported parameters from table.csv: <counts>`,
 `Import of parameters from table.csv refused: <reason>`. Tests:
-`tools/ui-parameters-csv-test.sh`, `tools/ui-parameters-export-user-test.sh`.
+`tools/ui-parameters-csv-test.sh`.
 
 ### Timeline feature inspection (mitcad#695)
 
@@ -5461,14 +5423,12 @@ drawing commands; it computes no geometry of its own.
     Projected and Section View; Center Mark; Dimension; Text and Note;
     Surface Finish; Bill of Materials; the Sheet group's Sheet…), so that
     at 1280 px the common groups stay whole in both layouts, with labels
-    or without (`tools/ui-drawing-ribbon-fit-test.sh`,
-    `app.ui-windows-drawing-ribbon-fit`, `app.ui-macos-drawing-ribbon-fit`:
-    the shared `tools/ui-scripts/drawing-ribbon-fit.mitcad-ui`, pictures of
-    both layouts with labels and without); a group of one
-    button narrower than its name never folds (`framework/RibbonFit`).
-    Pin to Toolbar gives any of the others a button, and
-    **Export** last, its caption's menu PDF…, SVG…, DXF…, DWG…
-    (`drawing.export_pdf`, `_svg`, `_dxf`, `_dwg`). A cut sheet's tab:
+    or without (`tools/ui-drawing-ribbon-fit-test.sh`: the shared
+    `tools/ui-scripts/drawing-ribbon-fit.mitcad-ui`, pictures of both layouts
+    with labels and without); a group of one button narrower than its name
+    never folds (`framework/RibbonFit`). Pin to Toolbar gives any of the
+    others a button, and **Export** last, its caption's menu PDF…, SVG…, DXF…,
+    DWG… (`drawing.export_pdf`, `_svg`, `_dxf`, `_dwg`). A cut sheet's tab:
     Close Drawing, **Parts** (Add Components…, `drawing.add_parts`) and
     Export (DXF…, SVG…, Part Names on the LABEL Layer;
     `MainWindow::addDrawingRibbonExtras`). The drawing's places are
@@ -5497,7 +5457,14 @@ drawing commands; it computes no geometry of its own.
     (`FloatingLayout::showOnlyCards`, `GlassCard::setSuppressed`). The
     Chat card stays as Chat has it (mitcad#3645, "Chat in Drawing and
     Render"): Chat shows and hides it over the drawing, whose bar, sheet
-    and panel end left of it. The AppKit frontend's cards alike
+    and panel end left of it. An open tutorial's card (`tutorialDock`) stays
+    with its lesson (mitcad#7743), where its page placed it: at the left
+    under the Drawings card, a third of the view wide between 260 and
+    360 px and never so wide that the drawing starts past the middle
+    (`MainWindow::tutorialCardWidth`), at the right as wide, or under the
+    Drawings card where that leaves the drawing less than 560 px
+    (`FloatingLayout::Sizing::leastBeside`), or centered over the sheet.
+    With no tutorial open nothing shows. The AppKit frontend's cards alike
     (`NativeMacWindow::setDrawingOpen`, mitcad#1073: the Browser stays; Projects, the inspector, the timeline
     and the orientation cube's arrows go; logged `Native cards: Browser
     only (a drawing is open)`, `Native cards: all (the drawing closed)`).
@@ -5539,9 +5506,7 @@ drawing commands; it computes no geometry of its own.
   design (the command then has no `title_block`); logged `Drawing sheet
   dialog title block fields: shown` or `hidden` as it opens and changes;
   the sheet logs `Drawing sheet border: frame yes, title block no` when
-  what it shows changes; tests: `tools/ui-drawing-blank-sheet-test.sh`
-  and `app.ui-windows-drawing-blank-sheet`, the shared
-  `tools/ui-scripts/drawing-blank-sheet.mitcad-ui`), **Add Revision…** (also the command `drawing.add_revision`: a
+  what it shows changes), **Add Revision…** (also the command `drawing.add_revision`: a
   dialog, **Add Revision**: Description, needed, Date, today's when empty,
   By; `add_drawing_revision`). The tools are the ribbon's DRAWING tab's,
   in groups (`toolGroup`, `toolGroupName`, mitcad#725): Create (the
@@ -5565,17 +5530,16 @@ drawing commands; it computes no geometry of its own.
   under its buttons instead of pushing the bar past the view, a few never
   hide under them. A press on a tab
   shows its sheet through the workspace's event filter on the tab bar
-  (`switchSheet`; logged `Drawing sheet tab pressed: 1`, then `Drawing
-  sheet 1 shown`), not only through the bar's `currentChanged`, which
-  comes only when the bar's own current tab changes: on Windows a click
-  on a tab did not switch sheets (mitcad#725). The keyboard and the
-  wheel on the tabs still switch through `currentChanged`. Another sheet
-  shown (a tab, +) drops the active tool's picks so far, a half-drawn
-  line or circle and a placing click awaited; the tool stays
-  (`dropPicks`, mitcad#759). Delete Sheet keeps the sheet shown shown:
-  one before it deleted, it moves up a place (logged `Drawing sheet 2
-  shown`); the one shown deleted, the next shows, the one before when it
-  was the last (`deleteSheet`). Beside the sheet a
+  (`switchSheet`; logged `Drawing sheet tab pressed: 1`, then
+  `Drawing sheet 1 shown`), not only through the bar's `currentChanged`, which
+  comes only when the bar's own current tab changes: on Windows a click on a
+  tab did not switch sheets (mitcad#725). The keyboard and the wheel on the
+  tabs still switch through `currentChanged`. Another sheet shown (a tab, +)
+  drops the active tool's picks so far, a half-drawn line or circle and a
+  placing click awaited; the tool stays (`dropPicks`, mitcad#759). Delete
+  Sheet keeps the sheet shown shown: one before it deleted, it moves up a
+  place (logged `Drawing sheet 2 shown`); the one shown deleted, the next
+  shows, the one before when it was the last (`deleteSheet`). Beside the sheet a
   panel (230 px wide at first, in both layouts; its edge toward the sheet,
   `drawingPanelEdge`, drags it wider up to 640 px and back, the width
   remembered in the settings, `drawings/panelWidth`, mitcad#1692; its
@@ -5601,9 +5565,7 @@ drawing commands; it computes no geometry of its own.
   `repeatedTexts`, GitHub mitcad/Mitcad#694: a view of a large design
   kept 141 bodies that were gone, a label each; logged `Drawing view 1
   panel warnings (49 of them): an occurrence is gone (49 times)`; tests:
-  `tools/ui-drawing-many-warnings-test.sh`,
-  `app.ui-windows-drawing-many-warnings` and
-  `app.ui-macos-drawing-many-warnings`, the shared
+  `tools/ui-drawing-many-warnings-test.sh`, the shared
   `tools/ui-scripts/drawing-many-warnings.mitcad-ui`: the view selected,
   the drawing closed and opened again with no hang watchdog line,
   mitcad#2507); a base view's Orientation (the
@@ -5830,8 +5792,7 @@ drawing commands; it computes no geometry of its own.
   views…` (`none`), `Drawing sheet drawn in a job: D1 sheet 1`, `Drawing
   sheet drawn in 3120 ms in a job` and `Drawing sheet's job gave way after
   250 ms`. UI test: `tools/ui-drawing-large-view-test.sh` (the shared
-  steps `tools/ui-scripts/drawing-large-view.mitcad-ui`, also on Windows
-  and macOS).
+  steps `tools/ui-scripts/drawing-large-view.mitcad-ui`).
 - **Edit Line** (mitcad#1546, `DrawingWorkspace::editLine`): the view's
   menu asks the model which edge the right click picks (`drawing_pick`
   with `"want": "edge"`, logged `Drawing edge under the pointer: {…}`);
@@ -5859,9 +5820,7 @@ drawing commands; it computes no geometry of its own.
   `none`). The Line and Arc tools'
   Pattern and a drawn line's panel offer Long Dash Double Dot too
   (`phantom`, ISO 128 type 05). Tests: `app/tests/drawing_tools.cpp`;
-  `tools/ui-drawing-edge-line-test.sh` (Linux) and
-  `tools/ui-windows-drawing-edge-line-test.ps1`
-  (`app.ui-windows-drawing-edge-line`) on the shared steps
+  `tools/ui-drawing-edge-line-test.sh` (Linux) on the shared steps
   `tools/ui-scripts/drawing-edge-line.mitcad-ui`: a right click on a
   step's edge in its top view, Thick and Long Dash Double Dot, the pen
   `phantom_thick` on the sheet; then Reset to View Style.
@@ -5884,8 +5843,8 @@ drawing commands; it computes no geometry of its own.
 
   | Tool | Picks | Options | Command |
   |---|---|---|---|
-  | Base View (`drawing.base_view`) | a click: the view's middle | Shows (mitcad#725: the drawing's component by its name, `design`; each occurrence in it by its path of names, `occurrence:O1/O4`; each of its own bodies, `body:F2.b0`; then each of its own sheet-metal bodies' Flat Pattern, `flat:F3.b0`, `Plate Flat Pattern`, mitcad#2280; from the `components`, `bodies` and `sheet_bodies` queries, `subjectChoices`), Orientation (Front, Top, Right, Back, Bottom, Left, Isometric, Isometric Top Left, Isometric Bottom Right, Isometric Bottom Left, Current View: the 3D view's camera as `{"toward_eye", "up"}`, then the design's named views by name, each its own camera the same way, mitcad#4361), Scale (Fit the Sheet, as in the view panel; The Sheet's, where it starts on a sheet with a base view, mitcad#6965, [sheet-scale.md](command-notes/sheet-scale.md); or a scale, a ratio typed too, mitcad#1169), Hidden Edges, Tangent Edges, Shaded | `add_drawing_view` `base` (with `subject` unless the whole component, which the model records as the bodies the 3D view shows at that moment, mitcad#1293; a Flat Pattern looks along its pattern's frame whatever Orientation says; `direction` the camera for Current View); then Projected View starts from it. The Flat Patterns follow the bodies after a separator of their own (mitcad#2446, `firstFlatPattern`; logged `Drawing Base View Shows: 1 Flat Pattern(s) after a separator`) |
-  | Flat Pattern View (`drawing.flat_pattern_view`, mitcad#2446; the Create group's second button and its menu's second entry, the `flat-pattern` icon, short label `Flat View`) | a click: the view's middle | Shows (the Flat Patterns alone of the drawing's component's own sheet-metal bodies, `flatPatternChoices`; the first chosen, logged `Drawing Flat Pattern View shows: flat:F3.b0 of 1`), Scale (Fit the Sheet, The Sheet's, as Base View's, or a scale), Bend Notes (on), Flip (off; mitcad#4781) | `add_drawing_view` `base` with `{"type": "flat_pattern", "body": …}` (`"bend_notes": false` when cleared, `"flipped": true` when Flip is checked), `at`, `scale` (`flatPatternView`); the view selected after it. Disabled while the drawing's component has no sheet-metal body of its own (`MainWindow::drawingFlatPatterns`), its tooltip saying why (`Flat Pattern View: the design has no sheet-metal body`); the bar's own button says it in the status bar. The command search finds it by "flat", "unfold", "blank", "development" |
+  | Base View (`drawing.base_view`) | a click: the view's middle | Shows (mitcad#725: the drawing's component by its name, `design`; each occurrence in it by its path of names, `occurrence:O1/O4`; each of its own bodies, `body:F2.b0`; then each of its own sheet-metal bodies' Flat Pattern, `flat:F3.b0`, `Plate Flat Pattern`, mitcad#2280, and that of each one in its occurrences, once, at the first occurrence that shows it, `flat:F5.b0@O1/O4`, `Arm:1/Bracket:1/Plate Flat Pattern`, mitcad#7661; from the `components`, `bodies` and `sheet_bodies` queries, `subjectChoices`), Orientation (Front, Top, Right, Back, Bottom, Left, Isometric, Isometric Top Left, Isometric Bottom Right, Isometric Bottom Left, Current View: the 3D view's camera as `{"toward_eye", "up"}`, then the design's named views by name, each its own camera the same way, mitcad#4361), Scale (Fit the Sheet, as in the view panel; The Sheet's, where it starts on a sheet with a base view, mitcad#6965, [sheet-scale.md](command-notes/sheet-scale.md); or a scale, a ratio typed too, mitcad#1169), Hidden Edges, Tangent Edges, Shaded | `add_drawing_view` `base` (with `subject` unless the whole component, which the model records as the bodies the 3D view shows at that moment, mitcad#1293; a Flat Pattern looks along its pattern's frame whatever Orientation says; `direction` the camera for Current View); then Projected View starts from it. The Flat Patterns follow the bodies after a separator of their own (mitcad#2446, `firstFlatPattern`; logged `Drawing Base View Shows: 1 Flat Pattern(s) after a separator`) |
+  | Flat Pattern View (`drawing.flat_pattern_view`, mitcad#2446; the Create group's second button and its menu's second entry, the `flat-pattern` icon, short label `Flat View`) | a click: the view's middle | Shows (the Flat Patterns alone of the drawing's component's own sheet-metal bodies, then of those in its occurrences as in Base View's list, `flatPatternChoices`; the first chosen, logged `Drawing Flat Pattern View shows: flat:F3.b0 of 1`), Scale (Fit the Sheet, The Sheet's, as Base View's, or a scale), Bend Notes (on), Flip (off; mitcad#4781) | `add_drawing_view` `base` with `{"type": "flat_pattern", "body": …}` (with its `"occurrence"` for a body in one; `"bend_notes": false` when cleared, `"flipped": true` when Flip is checked), `at`, `scale` (`flatPatternView`); the view selected after it. The view's panel names it as the list does (`occurrenceNames`). Disabled while there is no sheet-metal body in the drawing's component or its occurrences (`MainWindow::drawingHasFlatPattern`), its tooltip saying why (`Flat Pattern View: the design has no sheet-metal body`); the bar's own button says it in the status bar. The command search finds it by "flat", "unfold", "blank", "development" |
   | Projected View (`drawing.projected_view`) | a drag out of a view, or a click beside the view picked (the selected one, or one clicked) | | `add_drawing_view` `projected` with `at`; the side follows from where it is |
   | Section View (`drawing.section_view`) | two clicks on a view: the line; a third: where it goes. Each of the two snaps as Line's do, on the view of the first (mitcad#1362; shown under the pointer, logged `Drawing point snapped to {…}` and `Drawing point 1 at x,y (snapped)`); the second, when it snaps to no point, turns about the first onto 0°, 45°, 90° or a multiple when within 4° of one, its length kept (`snapLineAngle`; the rubber band shows it with the hint `90°`, logged `Drawing snap: section line at 90 degrees` and `Drawing point 2 at x,y (at 90 degrees)`); a point wins over the angle; Shift: as clicked | Letter (the next free), Section Type (Section View, Cross-Section, mitcad#3892), Placement (Removed; Revolved: a cross-section on its line, no third click), Hatching, Look the Other Way, Only Along the Line (off: the whole plane, its mark across the whole view; on: cut and marked along the line only, mitcad#2479), Section Depth (mm) (empty: everything behind the cut, mitcad#6983) | `add_drawing_view` `section` with `line`, `flip`, `bounded`, `depth`, `section_type`, `placement`, `at` |
   | Detail View (`drawing.detail_view`) | a click on a view (the middle), a second (the radius), a third: where it goes | Letter, Scale (Twice Its Parent's, as in the view panel, or a scale, a ratio typed too, mitcad#1169) | `add_drawing_view` `detail` with `at` |
@@ -5969,31 +5928,31 @@ drawing commands; it computes no geometry of its own.
   corner; reference/drawing-views.md, mitcad#1691), so one click on a tube's long line
   with Auto dimensions its length; the Dimension tool's hint says so:
   `Click a straight edge for its length, or the edges, circles or corners
-  to dimension`. Tests: `tools/ui-drawing-hover-body-test.sh` (a frame of
-  two touching bars: the shared corner's body outlined and named, the
-  preview's value as placed), `core/model-tests/drawing-views/src/chosen_dimension_tests.rs`
-  (a rounded tube's long line). A click on a line of a center mark the view draws picks
-  its circle's center (`drawing_pick`'s `center_line`, reference/drawing-views.md
-  "Corners and centre lines on drawing views"; logged `Drawing hover:
-  center line at …`, `Drawing picked center line (1): …`), so a corner and
-  a hole's center line make a dimension in either order, horizontal or
-  vertical by the placing click. A center pattern's radial line is such a
-  line too. With the Type Angle, a click on a center line the view draws
-  (a center mark's line, a center pattern's radial line, a centerline)
-  picks the line itself, so that the angle between two holes of a pattern
-  is dimensioned (logged `Drawing picked center line (1): {…,"drawn":
+  to dimension`. Tests:
+  `core/model-tests/drawing-views/src/chosen_dimension_tests.rs` (a rounded
+  tube's long line). A click on a line of a center mark the view draws picks
+  its circle's center (`drawing_pick`'s `center_line`,
+  reference/drawing-views.md "Corners and centre lines on drawing views";
+  logged `Drawing hover: center line at …`, `Drawing picked center line (1):
+  …`), so a corner and a hole's center line make a dimension in either order,
+  horizontal or vertical by the placing click. A center pattern's radial line
+  is such a line too. With the Type Angle, a click on a center line the view
+  draws (a center mark's line, a center pattern's radial line, a centerline)
+  picks the line itself, so that the angle between two holes of a pattern is
+  dimensioned (logged `Drawing picked center line (1): {…,"drawn":
   {"kind":"pattern_line",…}}`); with Auto, Radius or Diameter a click on a
-  center pattern's circle picks that circle, and its diameter reads
-  `Ø60 B.C.` (logged `Drawing picked circle (1): {…"pattern_circle"…}`;
-  reference/drawing-views.md "A center pattern's bolt circle and center lines as picks",
-  mitcad#1693, `tools/ui-drawing-bolt-circle-test.sh`). **Always show
+  center pattern's circle picks that circle, and its diameter reads `Ø60 B.C.`
+  (logged `Drawing picked circle (1): {…"pattern_circle"…}`;
+  reference/drawing-views.md "A center pattern's bolt circle and center lines
+  as picks", mitcad#1693). **Always show
   corners** (Preferences ›
   Drawings › *Always show corners in drawings*, off by default, with
   *Corner dot size* Small, Medium or Large beside it, enabled only while
   it is on; `drawings/DrawingPreferences.*`, the settings
   `drawing/alwaysShowCorners` and `drawing/cornerDotSize`): while it is
   on, every corner the open sheet's views show (the model's
-  `drawing_corners`: the edge ends a click picks, on visible lines) is a
+  `drawing_corners`: the edge ends a click picks, on visible lines, and the
+  corners where a round seen from the side ends, mitcad#7745) is a
   filled dot of 2, 3 or 4.5 logical pixels under the hover's marker, asked
   again with each answer of the model and at once when the preference
   changes (`CornerDotsNotifier`); logged `Drawing corner dots: 42, radius
@@ -6100,9 +6059,7 @@ drawing commands; it computes no geometry of its own.
   places or drops it where the pointer is (`, free`); the placing hints
   of Dimension and Ordinate say so (`Click where the dimension goes
   (Shift: no snap)`). While a job computes the model nothing is asked: the
-  dimension goes where it is clicked. Tests:
-  `tools/ui-drawing-dimension-spacing-test.sh`,
-  `app.ui-windows-drawing-spacing`.
+  dimension goes where it is clicked.
 - **Leader angles** (mitcad#1294; the model's side in `reference/drawing-annotations.md`,
   *Annotations on drawing views*). A datum label's filled triangle sits
   with its base along the picked edge (a circle's tangent, a round face's
@@ -6125,9 +6082,7 @@ drawing commands; it computes no geometry of its own.
   (`DrawingSheetView::dragsFreely`; a dimension's drag likewise). Since
   mitcad#1362 this one way frees every snap of the drawing: a
   dimension's placing click, a second pick while one is placed, the
-  clicks of Line, Arc, Section View and Break. Test:
-  `tools/ui-drawing-dimension-spacing-test.sh` (a datum's square dragged
-  near 45°, then with Shift).
+  clicks of Line, Arc, Section View and Break.
 - **Section lines and break sides snap** (mitcad#1362): Section View's
   and Break's clicks snap as Line's (the table above), a section's second
   to 0°, 45° and 90°; the line the sheet draws follows the snapped points
@@ -6135,10 +6090,7 @@ drawing commands; it computes no geometry of its own.
   the section's line as placed is the snapped one. Tests:
   `app/tests/drawing_sheet_view.cpp`, `app/tests/drawing_tools.cpp`
   (`snapLineAngle`), `core/model-tests/drawing-views/src/pick_tests.rs`
-  (a snap onto a center line), `tools/ui-drawing-section-snap-test.sh`,
-  `app.ui-windows-drawing-section-snap` (a vertical line through a hole's
-  center and onto its center line, 45°, Shift as clicked, a break's
-  sides).
+  (a snap onto a center line).
 - **Sliding a datum's triangle** (mitcad#1295; the model's side in
   `reference/drawing-annotations.md`, *Annotations on drawing views*, `slide` and
   `tip_along`). A drag that starts on a datum label's filled triangle or
@@ -6152,9 +6104,7 @@ drawing commands; it computes no geometry of its own.
   (`Move datum A of Drawing1`, by its letter). It does not snap. A drag
   that starts on the square or the frame moves it alone, as before. The
   tip is kept as a fraction along the edge, so it keeps its place on the
-  edge when the model or the view changes. Test:
-  `tools/ui-drawing-dimension-spacing-test.sh` (the triangle dragged
-  along the edge, undone; the square dragged alone).
+  edge when the model or the view changes.
 - **Datum labels on an extension line and on a face** (mitcad#1296; the
   model's side in `reference/drawing-views.md`, *Datum labels on an extension line and
   on a face*). A datum's triangle dragged past its straight edge's end
@@ -6170,10 +6120,7 @@ drawing commands; it computes no geometry of its own.
   on an edge) and the label's panel's **Terminator** (Triangle, Dot,
   `drawingAnnotationTerminator`, `edit_drawing_annotation` with
   `terminator`) choose the end. The sheet logs a datum's terminator with
-  its tip, `Drawing annotation 6 tip at x,y (dot)`. Test:
-  `tools/ui-drawing-dimension-spacing-test.sh` (the triangle dragged past
-  the edge's end; a datum inside the front face with a dot, switched to a
-  triangle in its panel).
+  its tip, `Drawing annotation 6 tip at x,y (dot)`.
 - **Tables** (phase 3; the model's side in `reference/drawing-annotations.md`, *Tables on
   drawing views*). Hole Table and Bill of Materials take a click on a view and
   then one where the table goes; the table is selected, and its panel
@@ -6326,9 +6273,7 @@ drawing commands; it computes no geometry of its own.
   drawing open, the note's menu and double-click, a view's menu, a parts
   list with its balloons, the assembly in the Floating layout, File ›
   Export Drawing writing the same drawing again as it is),
-  `tools/ui-drawing-hole-callout-test.sh` (mitcad#2054; Windows
-  `app.ui-windows-drawing-hole-callout`, macOS
-  `app.ui-macos-drawing-hole-callout`, the shared steps
+  `tools/ui-drawing-hole-callout-test.sh` (mitcad#2054, the shared steps
   `tools/ui-scripts/drawing-hole-callout.mitcad-ui`: Hole Callout on a
   counterbored hole in a top view writes `Ø6.6 THRU / ⌴ Ø11 ↧ 6.8`, its
   text placed left of the hole puts its arrow on the hole's left
@@ -6376,7 +6321,8 @@ drawing commands; it computes no geometry of its own.
   bodies of the cut sheet's component, those selected in the model chosen
   first, Ctrl+click or Ctrl+A for several, and a **Count**;
   `add_cut_sheet_parts`; logged `Cut sheet Add Parts dialog opened: 2
-  bodies`) and **Export…** (DXF…, SVG… and the check **Part Names on the
+  bodies`; after the bodies the templates of coped ends and the design's
+  frame plates, mitcad#7286, [Cope in Ends](command-notes/cope.md)) and **Export…** (DXF…, SVG… and the check **Part Names on the
   LABEL Layer**: `export_cut_sheet` with `labels`; the file dialog *Export
   Cut Sheet*, its DXF in the units as file types, the design's first,
   mitcad#1408; logged `Exported <path>: cut sheet CutSheet1, 2 parts`, a
@@ -6416,11 +6362,7 @@ drawing commands; it computes no geometry of its own.
   `Drawing view 2 label at x,y`, hovering it outlines its view, a click on
   it selects its view. It moves with its view. The view's menu (a right
   click on the view or its label) has **Reset Label Position** while it is
-  moved (`label_offset` `[0, 0]`). Tests: `tools/ui-drawing-curved-outline-test.sh`
-  and `app.ui-windows-drawing-curved-outline`, `app.ui-macos-drawing-curved-outline`
-  (the shared script `tools/ui-scripts/drawing-curved-outline.mitcad-ui`:
-  a bend's end to the top of its outer outline 70, the section's label
-  dragged and put back).
+  moved (`label_offset` `[0, 0]`).
 
 ### The title block editor (mitcad#1625)
 
@@ -6469,7 +6411,7 @@ followed by lines alike; the editor paints each line with its sheet pen
 (`blockLinePen`, the model's `sketch_pen`) and scaled dashes, and Done
 sends a line other than thin, continuous and of scale 1 as `{"points",
 "width", "pattern", "pattern_scale"}` (see the API reference's "Title
-block lines' Width, Pattern and Pattern Scale"); for a selected field its **Label**, **Text**
+block lines' Width and Pattern"); for a selected field its **Label**, **Text**
 (names in braces filled in from the design, `{material}`, a parameter's
 `{param:Length}`; Insert Parameter… in its menu, and a parameter the
 design lacks named under it: mitcad#2483) and **Text
@@ -6525,10 +6467,8 @@ at x,y` (`titleBlockTool_select`, `_field`, `_image`, `titleBlockGrid`,
 `titleBlockFieldText`, `titleBlockFieldHeight`, `titleBlockDelete`,
 `titleBlockDone`, `titleBlockCancel`). Tests: `app/tests/title_block_editor.cpp`
 (`test_app`), `tools/ui-drawing-title-block-test.sh`;
-`tools/ui-drawing-title-block-sheets-test.sh` (mitcad#1841, the shared
-steps `tools/ui-scripts/drawing-title-block-sheets.mitcad-ui`, also
-`app.ui-windows-drawing-title-block-sheets` and
-`app.ui-macos-drawing-title-block-sheets`; the test driver's
+`tools/ui-drawing-title-block-sheets-test.sh` (mitcad#1841, the steps
+`tools/ui-scripts/drawing-title-block-sheets.mitcad-ui`; the test driver's
 `drawing-sheet-click x y [button]` clicks a sheet point in mm).
 
 ## Print bed face
@@ -6588,17 +6528,15 @@ A body's print bed face (mitcad#731; the model's `set_print_bed_face`, the
   that cannot be used is a warning counted on the last line of the send,
   its details naming it as the export says it (`Body1: the print bed face
   is gone; printed as in the design`), with the print settings' warnings.
-- Tests: `tools/ui-print-bed-test.sh` and
-  `tools/ui-windows-print-bed-test.ps1` (ctest `app.ui-windows-print-bed`):
-  Set as Print Bed Face from the context menu on a box's top (the file
-  keeps it), a side's menu showing it and offering Set, Clear on it and
-  Undo; Send to Slicer to a 3MF file turned over onto the top and centered on the
-  plate (the logged transform); Print Analysis starting from it; a design
-  whose stored face is gone reported in the log, counted on the last line
-  and named in its details, then
-  cleared from a side's menu, after which Send to Slicer warns no more; a box
-  made a surface body by Unstitch that keeps its face, whose menus offer
-  Clear only and clear it (mitcad#737).
+- Tests: `tools/ui-print-bed-test.sh`: Set as Print Bed Face from the context
+  menu on a box's top (the file keeps it), a side's menu showing it and
+  offering Set, Clear on it and Undo; Send to Slicer to a 3MF file turned over
+  onto the top and centered on the plate (the logged transform); Print
+  Analysis starting from it; a design whose stored face is gone reported in
+  the log, counted on the last line and named in its details, then cleared
+  from a side's menu, after which Send to Slicer warns no more; a box made a
+  surface body by Unstitch that keeps its face, whose menus offer Clear only
+  and clear it (mitcad#737).
 
 ## Image references
 
@@ -7203,10 +7141,9 @@ too (`featureIcon`).
   reliefs see-through red as a cut's, `CommandDef::cutPreview`,
   mitcad#4891), and on OK `Added dogbone (Diagonal), tool
   diameter 6.35` (`Along a Side`).
-- Tests: `tools/ui-dogbone-test.sh` (Linux, Xvfb) and
-  `app.ui-windows-dogbone` (`tools/ui-windows-dogbone-test.ps1`): the
-  command on a pocket's body picked in the browser, OK, the body's volume
-  with four diagonal reliefs, `Dogbone1` in the timeline.
+- Tests: `tools/ui-dogbone-test.sh` (Linux, Xvfb): the command on a pocket's
+  body picked in the browser, OK, the body's volume with four diagonal
+  reliefs, `Dogbone1` in the timeline.
 
 ## Make Default
 
@@ -7326,19 +7263,9 @@ Selection](#extrudes-sketch-and-manual-profile-selection-mitcad3642)).
   with `0.118110236 in` and fills the corner at 3 mm, and its OK keeps that
   value with the inch as its unit, mitcad#3032; the conversions, back to mm
   too, in `remembered_values.cpp` and `length_units.cpp`), `tools/ui-chamfer-handle-test.sh`
-  (Two Distances with 3 mm and 2 mm, OK; Chamfer again starts with both)
-  and `app.ui-windows-remembered-values`
-  (`tools/ui-windows-remembered-values-test.ps1`: Fillet and Chamfer with
-  3 mm, also after a new start);
-  `tools/ui-sheet-flange-remembered-test.sh`,
-  `app.ui-windows-sheet-flange-remembered` and
-  `app.ui-macos-sheet-flange-remembered` (the shared
-  `tools/ui-scripts/sheet-flange-remembered.mitcad-ui`: a Flange with
-  Inner Length at Outside, OK; Flange again shows both; an edit of an
-  earlier flange loads its Tangent Length at Bend Line, an edit of the new
-  one to Outer Length changes nothing kept; the test driver's
-  `expect-choice-text <input> <regex>` reads the option a panel's choice
-  shows).
+  (Two Distances with 3 mm and 2 mm, OK; Chamfer again starts with both).
+  The test driver's `expect-choice-text <input> <regex>` reads the option a
+  panel's choice shows.
 
 ### Panel settings kept by size (mitcad#1298)
 
@@ -7407,8 +7334,7 @@ size (`suggestSize`).
   (an M10x1.5 6H Left Hand, Modeled, 12 mm thread in a Ø8.5 hole, OK; on
   the second Ø8.5 hole the panel starts from it, Chamfer Ends checked
   before the pick stays, and OK makes the same thread; on a Ø6.8 hole the
-  size is suggested and the rest are the defaults) and its Windows
-  counterpart, the Thread part of `app.ui-windows-remembered-values`.
+  size is suggested and the rest are the defaults), the Thread part.
 
 ## Help › User Guide (mitcad#1032)
 
@@ -7461,8 +7387,7 @@ during commands.
   ([development](../docs/development.md#the-check-script)).
 - Logged, with `MITCAD_TEST_LOG_URLS=1` (the UI test libraries), as
   `Open URL (test, not opened): <address>` instead of opening it.
-- Tests: `tools/ui-user-guide-test.sh` and `app.ui-windows-user-guide`
-  (`tools/ui-windows-user-guide-test.ps1`), both through the test driver,
+- Tests: `tools/ui-user-guide-test.sh`, both through the test driver,
   Floating in English (`tools/ui-scripts/user-guide.mitcad-ui`) and Docked
   in Korean (`tools/ui-scripts/user-guide-ko.mitcad-ui`): User Guide in the
   Start page's Resources (mitcad#6129), the Help menu's entry
@@ -7474,24 +7399,25 @@ during commands.
 mitcad#1049 (`framework/Ribbon.*`, `MainWindowMake.cpp`,
 `print/MakeBodyCard.*`): everything about making a design, by
 manufacturing method. Since the owner's split of 18.11.2026 (mitcad#1990)
-the Make tab is three tabs, one per method: `MAKE_PRINT` (shown **3D
-Print**), `MAKE_LASER` (**Laser**) and `MAKE_CNC` (**CNC**), keyed apart
+the Make tab is a tab per method: `MAKE_PRINT` (shown **3D
+Print**), `MAKE_LASER` (**Laser**), `MAKE_SAW` (**Saw**,
+[Saw plans](command-notes/saw-plan.md)) and `MAKE_CNC` (**CNC**), keyed apart
 from their captions (`kTabCaptions` in `Ribbon.cpp`, so that no tab key is
 also a group key). In the Floating layout they are the Make workspace's
-tabs alone (its selector's entry reads `3D Print · Laser · CNC`; the
+tabs alone (its selector's entry reads `3D Print · Laser · Saw · CNC`; the
 workspace opens on 3D Print, or on the Make tab shown last); in the Docked
 layout they stand after Solid, Surface, Sheet Parts and Build and before
 Manage (mitcad#1975). A drawing hides them with the other model tabs
 (*Drawings*). The tabs' menu hides each on its own; a user layer that hid
-the old `MAKE` hides all three. The native macOS toolbar reads their
+the old `MAKE` hides them all. The native macOS toolbar reads their
 groups from the same ribbon (`MainWindow::refreshNativeActions` lists
-`MAKE_PRINT`, `MAKE_LASER` and `MAKE_CNC` with `SOLID`, `SURFACE`, `SHEET
+`MAKE_PRINT`, `MAKE_LASER`, `MAKE_SAW` and `MAKE_CNC` with `SOLID`, `SURFACE`, `SHEET
 METAL`, `BUILD`, `MANAGE` and `SKETCH`). The window's Make behavior (the
 body card, the Browser's markers, no Create row, the context menu's Make
-submenu) holds on all three (`Ribbon::workspaceOfTab` is `MAKE`).
+submenu) holds on them all (`Ribbon::workspaceOfTab` is `MAKE`).
 
 Each tab's own groups come first, then Materials, Annotate and Inspect,
-the same on each (3D Print's are their home, Laser's and CNC's repeats).
+the same on each (3D Print's are their home, the others' repeats).
 3D Print starts with Send to Slicer, the page's most important button,
 alone in its Slice group (the owner, 18.11.2026). Every command of 3D
 Print's own groups and of Laser's Export is a button
@@ -7521,8 +7447,7 @@ collapse as the toolbar panel's do).
   icon); Processes… has `print-process`, three printed layers with the
   same gear (the Processes manager's icon); Print Analysis has
   `print-analysis`. The ribbon, the menus and the command search take the
-  command's icon, so the print commands differ everywhere (`tools/ui-print-icons-test.sh`, the
-  test driver's `expect-command-icon`).
+  command's icon, so the print commands differ everywhere.
 - **One place each.** The moved commands keep their ids, shortcuts and
   keywords; they left the Solid tab (Render Image too, since 18.11.2026:
   its home is the Render workspace; its group was `RENDER`, named Make until mitcad#1070 so that Make names only
@@ -7656,8 +7581,31 @@ collapse as the toolbar panel's do).
     Process` or `Print Printer`, one undo step `Set <key>`) and its row
     appears at once, with the body's icon and its field focused (the text
     selected) for another value. A setting without a value to start from
-    gets a body row with an empty field (*Slicer default*), set when a
-    value is typed; it goes with another body or its remove button.
+    gets a body row on *Slicer default*, set when a value is typed or
+    chosen, the list of a choice opened by itself
+    (`SettingField::startEditing`, once the rows are laid out and the
+    window is active again, which MitCad asks for as the dialog closes,
+    mitcad#7870); it goes with another body or its remove button.
+  - **The values' fields** (mitcad#7719) are the settings form's,
+    `SettingField`, as narrow as the card (`setCompact`): a drop-down for
+    a choice, a pattern's with its icon, Yes and No, a number with its
+    unit, a color button. A value typed or chosen is set on the body, one
+    undo step; a set field emptied is Remove. A refusal of typed text
+    shows under the field.
+  - **100 % infill** (mitcad#7719): the patterns that work at it, the one
+    that stands in for another and the slicers held to it come from
+    `print_keys` (`full_infill` of `fill_pattern`; the rule is
+    `core/print-keys/src/full_infill.rs`), and what the fields say of it
+    from `PrintKeys.hpp` (`fullInfillStandIn` and the rest). 100 % set as
+    the density while the pattern in effect does not work, or nothing sets
+    one, sets Rectilinear on the body in the same undo step, with an
+    information message (`MainWindow::setMakeCardValue`). While the body
+    prints 100 %, wherever that comes from, or has an Infill Zone of
+    100 %, the pattern has a row: its own, or one with the icon of the
+    profiles after the density's (`MakeCardValue::fullInfill`). Its list
+    grays the patterns that do not work, the reason in their tooltip, and
+    a warning under the field says what to do about one that is in effect:
+    nothing is changed by opening a design.
   - **Remove** (mitcad#1178): a value set on the body has a small ×
     button after its field: `remove_property` on the body (one undo step
     `Remove <key>`); the row then shows the inherited occurrence's or
@@ -7671,7 +7619,8 @@ collapse as the toolbar panel's do).
     body on a flat face of its own choice), *Bottom down*, *Top down*,
     *Front down*, *Back down*, *Left side down*, *Right side down* (a
     direction in the body's own coordinates, −Z, +Z, −Y, +Y, −X, +X: it
-    stays the same side where the design's options change the body), and,
+    stays the same side where the design's options change the body and
+    where a Move/Copy turns it, mitcad#7673), and,
     while the body has one, *Face picked with Lay Flat* or *Another
     direction* (shown, not chosen here). Choosing one is
     `set_print_orientation` on the body (one undo step `Set Print
@@ -7691,13 +7640,7 @@ collapse as the toolbar panel's do).
     between the body and a face of it), `Make card lay flat: F1:top
     (Body1)` and `Make card on the bed: top (Body1)` when used; the card's
     summary line ends `; on the bed: automatic` (`a face`, `top down`,
-    `another direction`, ` (not used)` when it cannot be used). Tests:
-    `tools/ui-make-card-lay-flat-test.sh`,
-    `tools/ui-windows-make-card-lay-flat-test.ps1`
-    (`app.ui-windows-make-card-lay-flat`) and
-    `tools/ui-macos-make-card-lay-flat-test.sh`
-    (`app.ui-macos-make-card-lay-flat`), the shared script
-    `tools/ui-scripts/make-card-lay-flat.mitcad-ui`.
+    `another direction`, ` (not used)` when it cannot be used).
   - **Send to Slicer** (mitcad#1377), the section's last row, a button
     named and drawn as the command (`print-3d`), opens Send to Slicer's
     panel (`make.print3d`) as the ribbon's button does (`trigger`), with
@@ -7711,10 +7654,8 @@ collapse as the toolbar panel's do).
     and grayed while the command is (it follows the command's action).
     Logged: `Make card send to slicer at x,y` (` (disabled)` after it
     while grayed) with the card's places, `Make card send to slicer:
-    Body2` when clicked. Tests: `tools/ui-make-card-send-test.sh` and
-    `tools/ui-windows-make-card-send-test.ps1`
-    (`app.ui-windows-make-card-send`), the shared script
-    `tools/ui-scripts/make-card-send.mitcad-ui`.
+    Body2` when clicked. Tests: `tools/ui-make-card-send-test.sh`, the shared
+    script `tools/ui-scripts/make-card-send.mitcad-ui`.
   - The values set this way are the body-level `Print Process` and
     `Print Printer` properties the Properties window sets: Send to Slicer
     and the 3MF export write them, and the Browser's Make marker names
@@ -7746,7 +7687,7 @@ collapse as the toolbar panel's do).
   AppKit outline draws the same dot with the same tooltip (mitcad#1352,
   `BrowserPanel::PresentationRow::makeTip`).
 - **Log.** `Ribbon tab shown: MAKE_PRINT` when a tab is shown; `Ribbon tabs:
-  START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_TOPOLOGY, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)` after a drawing closes; the groups'
+  START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_TOPOLOGY, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown SOLID)` after a drawing closes; the groups'
   places `Ribbon MAKE_PRINT/ANNOTATE at x,y`, the buttons' `Ribbon button
   make.dimension at x,y` and the menus' `Ribbon menu MAKE_PRINT/ANNOTATE:
   Dimension | Note | … | - | Annotations…`; `Make card: Body2: material
@@ -7778,7 +7719,12 @@ collapse as the toolbar panel's do).
   chose perimeters`, then `Make card Walls added: 2` (`no value yet`),
   `Make card value perimeters focused`, `Make card Walls removed`, `Make
   card Walls dropped` (a pending row) and the refusals `Make card Walls:
-  adding refused: …`, `… removing refused: …`; the selection card's
+  2 refused: …`, `… removing refused: …`; with mitcad#7719 `Make card
+  Sparse infill pattern set with it: Rectilinear`, the summary's end `; at
+  100 % infill: Sparse infill pattern = Slicer default` for a row shown for
+  that alone, and the field's `Setting fill_pattern grayed: Grid, …` and
+  `Setting fill_pattern warns: …` (test: `tools/ui-make-tab-test.sh` with
+  `tools/ui-scripts/make-card-values.mitcad-ui`); the selection card's
   sections against the card, 300 ms after the Make section or the Create
   row changed: `Selection card section Make: 1012..1290 of card
   1004..1298, visible to 1290` (`, scrolled` while the page's scroll bar
@@ -7804,26 +7750,18 @@ Material Note and Process Note (the other Annotate kinds:
 the body card's one-step edit and undo, the markers on the Make tabs
 only; the card's Material picker, mitcad#1411: a project's and My
 library's materials under their headings, My library's chosen and copied
-into the design, one undo step, Edit materials…), `app.ui-windows-make-tab` (`tools/ui-windows-make-tab-test.ps1`,
-the same with the test's shortcuts for the Annotate entries) and
-`app.ui-macos-make-tab` / `app.ui-macos-native-make-tab`
-(`tools/ui-macos-make-tab-test.sh`: the tabs, the moved commands from the
-3D Print tab in Qt and from the toolbar's actions in AppKit, the card in Qt,
-the Browser marker in both).
-`tools/ui-export-face-panel-test.sh` and `app.ui-windows-export-face-panel`
-(`tools/ui-windows-export-face-panel-test.ps1`, mitcad#1963): Export Face
-as DXF… with nothing selected opens its panel with the Face input (Esc
-cancels it); a plate's top picked there and Export write its outline; a
-ring's top (mitcad#4263) from the Laser tab, picked in the panel and
-selected first (with Select Only Faces on: the narrow top's pick place
-lies near its rims), writes its 100 mm circle on `CUT_OUTER` and its 90 mm
-hole on `CUT_INNER`, `1 outer and 1 inner loops, 100 x 100 mm` in the log
-line. The command sent is logged as `Export Face as DXF command: {…}`.
-The tests that kept measurements from the Measure panel
-(`tools/ui-annotations-test.sh`, `tools/ui-measurement-objects-test.sh`,
-`tools/ui-annotation-colour-test.sh` and their Windows counterparts, the
-`measure` scenario of `tools/ui-scripts/sketch-new-main-parity-script.py`)
-use the Annotate group.
+into the design, one undo step, Edit materials…),
+`tools/ui-macos-make-tab-test.sh` (the tabs, the moved commands from the
+toolbar's actions in AppKit, the Browser marker) and
+`tools/ui-export-face-panel-test.sh` (mitcad#1963): Export Face as DXF… with
+nothing selected opens its panel with the Face input (Esc cancels it); a
+plate's top picked there and Export write its outline; a ring's top
+(mitcad#4263) from the Laser tab, picked in the panel and selected first (with
+Select Only Faces on: the narrow top's pick place lies near its rims), writes
+its 100 mm circle on `CUT_OUTER` and its 90 mm hole on `CUT_INNER`, `1 outer
+and 1 inner loops, 100 x 100 mm` in the log line. The command sent is logged
+as `Export Face as DXF command: {…}`. The test that kept measurements from
+the Measure panel (`tools/ui-annotations-test.sh`) uses the Annotate group.
 
 ## Convert Mesh
 
@@ -7881,11 +7819,7 @@ found by the search also as `stl`, `obj`, `mesh`, `solid`, `remix` and
   inserted, Convert Mesh from its browser row, the solid Body1 of 8000
   mm3 listed and Shell offering its faces, the mesh body hidden; Insert
   Mesh with Convert to solid of an open mesh refused with its 3 open
-  edges, of the cube converted in one undo step) and
-  `app.ui-windows-convert-mesh` (`tools/ui-windows-convert-mesh-test.ps1`:
-  the cube inserted by mitcad-cli, the panel by its test shortcut, the
-  body picked in the browser, OK, the solid listed and the mesh body
-  hidden).
+  edges, of the cube converted in one undo step).
 
 ## Mesh tools
 
@@ -7923,10 +7857,9 @@ F2.b0]`, `Preview <Command>: ok`, and on OK the `Added …` line below.
 - The edits hide the mesh body when added, as Convert Mesh's Faceted
   Solid does; what the feature did is its information in the timeline
   (`Removed 48 triangles; filled 1 hole`, the repair said in words).
-- Tests: `tools/ui-mesh-tools-test.sh` (Linux, Xvfb), with
-  `app.ui-windows-mesh-tools` and `app.ui-macos-mesh-tools` running the
-  same steps `tools/ui-scripts/mesh-tools.mitcad-ui` on a cylinder's STL
-  mesh (`tools/ui-scripts/mesh-tools.json`): three sections into Sketch1
+- Tests: `tools/ui-mesh-tools-test.sh` (Linux, Xvfb) running the same steps
+  `tools/ui-scripts/mesh-tools.mitcad-ui` on a cylinder's STL mesh
+  (`tools/ui-scripts/mesh-tools.json`): three sections into Sketch1
   to Sketch3, a repair and a decimation each closed, a lasso of four
   clicks seen from the front leaving one hole, the segmentation's end
   regions open disks and the side region fitted as a surface by Auto.
@@ -8002,7 +7935,11 @@ body) in the window **Properties** (`Properties: Arm` for a component).
   in in³ below 1 ft³, else ft³; area in in² below 1 ft², else ft²; density
   in lb/in³ (at most five decimals); principal moments in lb in² (at most
   five decimals). At most three decimals otherwise, trailing zeros left
-  out; lengths (sizes, points) as Measure shows them.
+  out; lengths (sizes, points) as Measure shows them. A number and its unit
+  stay on one line (mitcad#7582): nonbreaking spaces before the unit, inside
+  `kg mm²` and `lb in²`, around a size's `×` and in the material's other
+  values. The log and Copy have ordinary spaces (`propertiesLogText`,
+  `PropertiesUnits::plainSpaces`).
 - **Units choice** (`propertiesUnits`, above the values, mitcad#2905):
   **Design (Metric)** or **Design (Imperial)**, the default each time the
   window opens: lengths in the design's unit, the rest in the design's
@@ -8082,21 +8019,18 @@ drawn)` and `Notice hover highlighted: none`. The lines
 `Physical properties: …` and `Physical properties window "…": …` stay as
 before (the log table below).
 
-Tests: `tools/ui-properties-window-test.sh`,
-`tools/ui-windows-properties-window-test.ps1` (ctest
-`app.ui-windows-properties-window`) and
-`tools/ui-macos-properties-window-test.sh` (`app.ui-macos-properties-window`)
-with the shared input script `tools/ui-scripts/properties-window.mitcad-ui`
-on `tools/ui-scripts/properties-window.json` (a plate, two equal cubes, a
+Tests: `tools/ui-properties-window-test.sh` with the shared input script
+`tools/ui-scripts/properties-window.mitcad-ui` on
+`tools/ui-scripts/properties-window.json` (a plate, two equal cubes, a
 box without a material: the summary, three rows with the cubes as
 quantity 2, the cubes painted under the pointer, a row's details, Copy's
 text, one body's groups with More collapsed and kept open, Units Imperial
 for several bodies and one, and the design's units again; Mass g and
 Density kg/m³, the pair Units sets and the design's pair when the window
-opens again); the Linux test goes on in the same start with
-`tools/ui-scripts/properties-window-units.mitcad-ui`, the application font
-at 200 %, in the Floating layout; `ui-properties-window-docked` runs that
-script alone in the Docked one
+opens again); `tools/ui-properties-window-units-test.sh` with
+`tools/ui-scripts/properties-window-units.mitcad-ui` at Text size 200 % in
+the Floating layout, and in the Docked one as
+`ui-properties-window-units-docked`
 (Mass and Density whole at the least width, the wheel and the keyboard);
 `app/tests/properties_report.cpp` (`app.unit`: names, No material,
 merged rows, the summary, units, the copied text, a 1 in cube of an inch
@@ -8146,8 +8080,7 @@ as a marker in the view, with a row in the browser.
   in every mode as the Origin folder's (outside a command's undo range);
   its menu has Hide or Show and **Delete** (`delete_center_of_mass`, also
   the Delete key, in the AppKit frontend too, mitcad#1358). The marker and its light bulb are saved with the design
-  (the display state of a project stays outside the design file, as the
-  Origin folder's does).
+  (its display state, also in a project, as the Origin folder's).
 
 Logs that UI tests read: `Center of Mass: none`, `Center of Mass: at x,
 y, z mm, mass m kg, n bodies, k without a material (shown|hidden);
@@ -8161,11 +8094,9 @@ Root/Center of Mass: hidden|shown`.
 Tests: `tools/ui-center-of-mass-test.sh` (the marker at the `properties`
 query's total within 0.000001 mm, moved by Body2's share when its
 component moves 20 mm, the tooltip, the row under Origin, its light bulb,
-kept hidden in the saved design, Delete and undo) and
-`tools/ui-windows-center-of-mass-test.ps1` (ctest
-`app.ui-windows-center-of-mass`). Pictures for a look:
-`tools/ui-center-of-mass-look.sh <dir>` (light and dark, fitted and zoomed
-in, hidden).
+kept hidden in the saved design, Delete and undo).
+Pictures for a look: `tools/ui-center-of-mass-look.sh <dir>` (light and dark,
+fitted and zoomed in, hidden).
 
 ## Comments
 
@@ -8371,16 +8302,12 @@ the Floating layout; then the shared steps
 Comment with Whole Design and the root row's Add Comment…, an agent's
 long reply of several lines in full in the details pane, the comment's
 row's whole thread, waiting for your answer until the user answers,
-Reply… on a reply and on the comment's row; the hint without a text and
-OK and Share with AI), `tools/ui-windows-comments-test.ps1` (ctest
-`app.ui-windows-comments`), `app.ui-windows-comments-thread` and
-`app.ui-macos-comments-thread` (the shared steps),
+Reply… on a reply and on the comment's row), `app.ui-windows-comments-thread`,
 `app/tests/comments.cpp` (`app.unit`: the
 query's answer read, the pins' looks, the filter, the log lines, the
 targets of picks, the pin's picture and its click area, waiting for your
 answer, the details' thread and reply, what a reply answers, the images
 of a comment and its replies). Images (mitcad#2011):
-`tools/ui-comments-attachments-test.sh` (Linux),
 `app.ui-windows-comments-attachments` and
 `app.ui-macos-comments-attachments`, all running the shared steps
 `tools/ui-scripts/comments-attachments.mitcad-ui` (a capture of the view
@@ -8459,17 +8386,16 @@ in the DemiBold of the shown tab, so short names are never elided,
 mitcad#2060; the names as drawn logged `Document tabs shown: 'Bracket'
 'Untitled' 'A design…top bar'` when they change, in either layout, also
 where the bar is never painted (Windows session 0) as the tabs change or
-move, `tools/ui-document-tab-names-test.sh`): the
+move): the
 frame's menu bar and its own tab row stay hidden and every design keeps
 its own menu bar, so the window is laid out as a single document window
 with any number of designs; the keys act on the tabs from two designs on,
 as above. macOS supplies its own window tabs and adds no Qt document tab
 bar. `tools/ui-document-frames-test.sh` runs the portable frame scenario
 on Linux (Floating, and Docked ending with Close All). `tools/ui-new-design-kept-test.sh`
-and `app.ui-windows-new-design-kept` (the shared
-`tools/ui-scripts/new-design-kept.mitcad-ui`, Floating and Docked) check that
-a design made with New Design is kept: Open Recent, Open…, a second New
-Design, new default units, and Open in the current window;
+(the shared `tools/ui-scripts/new-design-kept.mitcad-ui`, Floating and Docked)
+checks that a design made with New Design is kept: Open Recent, Open…, a
+second New Design, new default units, and Open in the current window;
 `start-page-open.mitcad-ui` checks the Start page's cards. Test logs identify the
 stable UI window handle with `Document window created:` and
 `Document window active:`; MCP uses its existing per-document UUIDs.
@@ -8507,8 +8433,7 @@ Quit) and a tab's Close All (all of the window's designs) quit MitCad as
 before, whatever the preference. The same on
 Windows, Linux and macOS, in the Floating and Docked layouts.
 
-Tests: `tools/ui-last-design-close-test.sh` with
-`app.ui-windows-last-design-close` and `app.ui-macos-last-design-close`
+Tests: `tools/ui-last-design-close-test.sh` and `app.ui-macos-last-design-close`
 (the shared steps `tools/ui-scripts/last-design-close.mitcad-ui`,
 `last-design-close-restart.mitcad-ui` and, on Windows and Linux, where every
 design has a tab, `last-design-close-tab.mitcad-ui` in both layouts; the
@@ -8530,8 +8455,7 @@ insert anything until both choices succeed. The destination retains its own
 undo history; the source retains its own. A path alias of the destination is
 also refused.
 
-`tools/ui-insert-open-design-test.sh`, the Windows ctest
-`app.ui-windows-insert-open-design`, and the Qt/AppKit macOS ctests share
+`tools/ui-insert-open-design-test.sh`, and the Qt/AppKit macOS ctests share
 `tools/ui-scripts/insert-open-design-script.py`: actual combo input, saved-file
 copy insertion and geometry, independent undo, modified-source Save/Cancel,
 unsaved-source Cancel, and an empty self-excluding list. Only synthetic boxes
@@ -8704,9 +8628,8 @@ Fix <n> Features` for a selection), the bodies unchanged.
   (`Auto Fix cancelled`).
 - **MCP and scripts**: the same `auto_fix` command, class model.
 
-Tests: `tools/ui-timeline-auto-fix-test.sh` and
-`app.ui-windows-timeline-auto-fix` (`tools/ui-windows-timeline-auto-fix-test.ps1`),
-the shared steps `tools/ui-scripts/timeline-auto-fix.mitcad-ui` on
+Tests: `tools/ui-timeline-auto-fix-test.sh`, the shared steps
+`tools/ui-scripts/timeline-auto-fix.mitcad-ui` on
 `tools/ui-scripts/timeline-auto-fix.json`: an extrusion whose region a
 sketch change split; Auto Fix from its timeline menu (offered after Edit
 Feature), one undo step, the same volume, no longer offered; Undo brings
@@ -8755,7 +8678,6 @@ acknowledged`.
   <names>|none` when the list changes.
 
 Tests: `tools/ui-acknowledge-warning-test.sh`,
-`app.ui-windows-acknowledge-warning` and `app.ui-macos-acknowledge-warning`,
 the shared steps `tools/ui-scripts/acknowledge-warning.mitcad-ui` on
 `tools/ui-scripts/timeline-auto-fix.json`: Acknowledge Warning in the
 timeline menu (the badge gone, the cell not yellow, the tooltip marked,
@@ -8797,8 +8719,8 @@ its tab row stays as the way back (`Ribbon::setTabRowOnly`), logged as
 `Docked toolbar on the Start page: tab row only` and `Docked toolbar
 back: workspace block, tab row and groups`. Tests:
 `tools/ui-scripts/docked-workspaces.mitcad-ui` (Home, the design's tab and
-a drawing opened over the page; also run on macOS, whose shared Qt UI has
-the top bar) and `tools/ui-scripts/docked-ribbon.mitcad-ui` (two designs: the design's tab leads back). The
+a drawing opened over the page) and
+`tools/ui-scripts/docked-ribbon.mitcad-ui` (two designs: the design's tab leads back). The
 AppKit frontend's workspace selector shows the retained ribbon's tabs, the
 Start tab among them, and the page is the shared Qt page over the embedded
 view.
@@ -8879,10 +8801,7 @@ activity: 5 entries, 3 unread`, `Cloud activity: marked read 3, 0 unread`
 (`all`), `Cloud activity: no account`, `Cloud activity: failed: <class>`;
 places `Start page cloud activity 1 at x,y` (each entry in sight, from the
 top) and `Start page cloud activity all at x,y`. The unit test
-`startActivityTests` (`app/tests/start_activity.cpp`) and the UI test
-`tools/ui-start-activity-test.sh` with `app.ui-windows-start-activity` and
-`app.ui-macos-start-activity` (`tools/ui-scripts/start-activity.mitcad-ui`,
-`cloud test-server --scenario activity`).
+is `startActivityTests` (`app/tests/start_activity.cpp`).
 
 **The backdrop** (mitcad#1439, `files/StartBackdrop.*`): the surface behind
 the page's content is a rounded rectangle, antialiased, with the floating
@@ -8926,7 +8845,8 @@ page, Floating and Docked, light and dark).
   their object names `startPageAction_<id>`; the log's places read
   `Start page action Open at x,y` and `Start page action Import at x,y`
   (unit test `start_resources`, `tools/ui-scripts/start-page-actions.mitcad-ui`
-  in `ui-start-page`, Floating, and `start-page-off.mitcad-ui`, Docked).
+  and `start-page-off.mitcad-ui` in `ui-start-page`, Floating, and the
+  latter Docked in `ui-start-page-docked`).
 - **The designs' browser** (mitcad#1301): one search at the top, the two
   view buttons (cards or a compact list, `start/compactList`), and two
   columns below them.
@@ -9016,7 +8936,7 @@ page, Floating and Docked, light and dark).
     restores it with everything in it (`resource_restore`, mitcad#2386;
     *Restored Archive.*), as long as its name is free there. The core's
     commands: core/model-api/src/reference/documents.md "MitCad Cloud: spaces and
-    reorganizing" and "MitCad Cloud: tags in the gallery and the trash".
+    reorganizing" and "MitCad Cloud: tags and the trash".
   - **The add card** (mitcad#2336, `files/StartAddCard.*`): a group's add
     row opens a card in the right column (not a dialog), set up for what
     is made there. **Add Project**: three ways side by side, **New** (the
@@ -9082,8 +9002,7 @@ page, Floating and Docked, light and dark).
     **Tags…** (an Editor of the project or more), which edits them in place
     on the card (Enter keeps them, Escape gives up). The core's commands:
     core/model-api/src/reference/documents.md "MitCad Cloud: the project card's
-    details". Test: `tools/ui-start-project-card-test.sh`,
-    `app.ui-windows-start-project-card`, `app.ui-macos-start-project-card`
+    details". Test: `tools/ui-start-project-card-test.sh`
     (`tools/ui-scripts/start-project-card.mitcad-ui`).
   - **Suggest with AI** (mitcad#2609, `cloud/PublishSuggest.*`): both
     publish forms (the add card's publish form and the project card's
@@ -9124,12 +9043,7 @@ page, Floating and Docked, light and dark).
     filled title, description, tags, category (2 extra categories)`,
     `Start page add card: AI suggestion refused: <words>`, `Start page add
     card: AI note gone after an edit` (`Start page project card: …` for
-    Publish…). Tests: `app/tests/publish_suggest.cpp`, the UI test
-    `tools/ui-cloud-publish-suggest-test.sh`,
-    `app.ui-windows-cloud-publish-suggest`,
-    `app.ui-macos-cloud-publish-suggest`
-    (`tools/ui-scripts/cloud-publish-suggest.mitcad-ui`, which calls the
-    tool with the driver's `mcp-tool`).
+    Publish…). Tests: `app/tests/publish_suggest.cpp`.
   - **Right, for a cloud project not on this computer**: its name, its
     place (*My public projects › Workshop › Roof trusses*) and **Open**,
     which downloads it and opens it as the window's project. A working
@@ -9167,22 +9081,27 @@ page, Floating and Docked, light and dark).
     by name). A Cloud project's cards show at once with the type's icon and
     get their previews as they are found on this computer; nothing is
     downloaded for a preview.
-  - **Tree / Cards** (mitcad#2093): two exclusive icon buttons at the
+  - **Tree / Cards** (mitcad#2093): two exclusive buttons at the
     right end of the breadcrumb row, shown only while a project is shown
     (*Show the project's folders as a tree*, *Show the project one folder
-    at a time*). **Cards** (the default) is the view above. **Tree** shows
+    at a time*), each with its icon and its name, the icon alone where the
+    row has no room for the names (mitcad#7844,
+    [command note](command-notes/start-page-files.md)). **Cards** is the
+    view above. **Tree** (the default since mitcad#7844) shows
     the project's folders as a tree left of the cards (the project on top
     with its state icon and tooltip as in the left column, then its
     folders: `allFolders` of the projects' tree data, no second read of
     the folder), the folder shown unfolded and selected with every folder
     above it, and beside it that folder's designs as the same cards
-    (without the folder buttons, which the tree replaces). Choosing a
+    (without the folder buttons, which the tree replaces), then its other
+    files ([command note](command-notes/start-page-files.md)). Choosing a
     folder in the tree is walking to it with the breadcrumb: the same
     place, remembered the same way. The keys: Up and Down move, Left and
     Right fold and unfold (Left on a folded folder goes to the one above
     it), Enter goes into the folder (the keyboard on its first card), and
     Enter on a card opens its design. The choice is the same for every
-    project and remembered (`start/browseView`: `cards` or `tree`).
+    project and remembered (`start/browseView`: `cards` or `tree`; Tree
+    while nothing is stored, Cards for a word that is neither).
   - **The search** (*Search designs, projects and folders*) lists, as it
     is typed, under *Projects and folders* the projects on this computer
     and the cloud folders and projects whose name holds the text (only from
@@ -9278,13 +9197,10 @@ page, Floating and Docked, light and dark).
     and the browser shows Recent. Tests: app.unit's
     `tests/start_community.cpp`, the crate's `src/tests/community.rs` and
     `src/tests/community_open.rs` (Open's fetch), and
-    `tools/ui-start-community-test.sh`, `app.ui-windows-start-community`
-    and `app.ui-macos-start-community`
+    `tools/ui-start-community-test.sh`
     (`tools/ui-scripts/start-community.mitcad-ui` against `cloud
     test-server --scenario community`); Browse Community, Open and Open
-    Project…'s Browse Community… in `tools/ui-start-community-open-test.sh`,
-    `app.ui-windows-start-community-open` and
-    `app.ui-macos-start-community-open`
+    Project…'s Browse Community… in `tools/ui-start-community-open-test.sh`
     (`tools/ui-scripts/start-community-open.mitcad-ui`), which also check
     that Open added no project to the service and made no fork.
   - The cards, a project's folder buttons and breadcrumb and the search's
@@ -9390,10 +9306,8 @@ page, Floating and Docked, light and dark).
   selection when it opens (unless a command is running, which keeps its
   own), and Delete (on macOS also Backspace) on the page or one of its
   controls deletes nothing (`MainWindow::keyPressEvent`); back on Solid
-  the design is as it was. Tests: `tools/ui-start-page-delete-test.sh` and
-  `app.ui-windows-start-page-delete`
-  (`tools/ui-windows-start-page-delete-test.ps1`), the shared steps
-  `tools/ui-scripts/start-page-delete.mitcad-ui` on
+  the design is as it was. Tests: `tools/ui-start-page-delete-test.sh`, the
+  shared steps `tools/ui-scripts/start-page-delete.mitcad-ui` on
   `start-page-delete.json`, Floating and Docked: Sketch1 selected, the
   Start tab clears the selection, Delete and Backspace on the page and on
   its New Design card add no undo step and keep the block.
@@ -9532,18 +9446,15 @@ page, Floating and Docked, light and dark).
   with the App Sandbox inside the signed application) and
   `core.thumbnailer` (the C ABI).
 
-Tests: `tools/ui-start-page-test.sh`, `app.ui-windows-start-page`
-(`tools/ui-windows-start-page-test.ps1`) and `app.ui-macos-start-page`
-(`app.ui-macos-native-start-page` for the AppKit frontend;
-`tools/ui-macos-start-page-test.sh`), the shared steps
-`tools/ui-scripts/start-page-fixture.mitcad-ui`, `start-page.mitcad-ui`
-and `start-page-off.mitcad-ui` on `tools/ui-scripts/start-page.json` and
-two projects with nested folders (Shop, Local; Team, Cloud through a bare
-repository): three designs saved with their previews; at launch the Start
-tab lists them newest first with their previews; the star pins one and
-Pinned shows it alone; the search finds one; a project, its folder and
-sub-folder, and back up by the breadcrumb; the search finds the other
-project's design with its project and folder; a project's card opens its
+Tests: `tools/ui-start-page-test.sh` (`tools/ui-windows-start-page-test.ps1`),
+the shared steps `tools/ui-scripts/start-page-fixture.mitcad-ui`,
+`start-page.mitcad-ui` and `start-page-off.mitcad-ui` on
+`tools/ui-scripts/start-page.json` and two projects with nested folders (Shop,
+Local; Team, Cloud through a bare repository): three designs saved with their
+previews; at launch the Start tab lists them newest first with their previews;
+the star pins one and Pinned shows it alone; the search finds one; a project,
+its folder and sub-folder, and back up by the breadcrumb; the search finds the
+other project's design with its project and folder; a project's card opens its
 design, which is then first in Recent; a card opens its design on the
 Solid tab; New Design gives an empty design in the default units; with
 Show start page at launch off MitCad starts on an empty design. The list's
@@ -9557,11 +9468,12 @@ Tree / Cards (mitcad#2093): `tools/ui-start-page-tree-test.sh`,
 and `app.ui-macos-start-page-tree` (`tools/ui-macos-start-page-tree-test.sh`),
 the shared steps `tools/ui-scripts/start-page-tree.mitcad-ui` and
 `start-page-tree-again.mitcad-ui` on a Local project with two nested
-folders and a design in each: Tree shows the folders, choosing the inner
-folder shows its card, which opens its design; Cards goes back to the
-breadcrumb view at the same folder; after a restart Tree at that folder,
-the arrow keys fold and unfold, Enter goes into a folder's cards and opens
-a design. The view's setting and the tree's line are in
+folders and a design in each: Tree, with nothing remembered, shows the
+folders, choosing the inner folder shows its card, which opens its design;
+in a narrow window Cards goes to the breadcrumb view at the same folder;
+after a restart, Docked with the text at 150 %, Tree at that folder, Space
+chooses Cards and Tree, the arrow keys fold and unfold, Enter goes into a
+folder's cards and opens a design. The view's setting and the tree's line are in
 `app/tests/start_browser.cpp` (`app.unit`).
 
 ## Background evaluation of the rolled-back features (mitcad#1267)
@@ -9603,9 +9515,7 @@ For tests, `MITCAD_TEST_RECOMPUTE_DELAY_MS="background evaluation=2000"`
 makes each of its evaluations 2 s longer per feature
 (`framework/Diagnostics.hpp`).
 
-Tests: `tools/ui-background-evaluation-test.sh` and
-`app.ui-windows-background-evaluation`
-(`tools/ui-windows-background-evaluation-test.ps1`), the shared steps
+Tests: `tools/ui-background-evaluation-test.sh`, the shared steps
 `tools/ui-scripts/background-evaluation.mitcad-ui` on
 `tools/ui-scripts/background-evaluation.json`: a join added before the
 marker, the rolled-back fillets evaluated in the background and adopted,
@@ -9623,7 +9533,8 @@ pinned, found by the search also as `wrap`, `skin`, `placeholder`,
 `simplify`, `layout` and `hull`. Its icon `envelope` is the timeline's too
 (`featureIcon`). Editing an `envelope` feature opens the same panel. It
 works in the Floating and the Docked layout as every panel does. Its
-Shape choice and the Box shape's inputs (mitcad#5019) are in
+Shape choice, the Box shape's inputs (mitcad#5019) and the geometry its
+Source takes with Box (mitcad#7911) are in
 [COMMANDS.md, "Envelope: the Box shape"](COMMANDS.md#envelope-the-box-shape-mitcad5019).
 
 - Inputs: *Source* (`source`: components and bodies, any number; nothing
@@ -9649,7 +9560,8 @@ Shape choice and the Box shape's inputs (mitcad#5019) are in
 - Tests: `app.ui-windows-envelope-command`
   (`tools/ui-windows-envelope-command-test.ps1`: Machine:1 picked in the
   browser at 20 mm in the Docked layout, edited to 30 mm, both undone; at
-  the automatic size in the Floating layout; Show as Envelope… on one of
+  the automatic size in the Floating layout; the Box shape round a picked
+  face, which Wrap refuses; Show as Envelope… on one of
   two occurrences of a linked machine and Show in Full, the other in full
   throughout), the CREATE menu in `tools/ui-sketch-create-menu-test.sh` and
   `tools/ui-windows-pattern-options-test.ps1`.
@@ -9675,7 +9587,7 @@ menu in `ViewController::createMenus`, the model's `set_view_show`
 - **What they do:** each turns its kind of the whole design off or on,
   every component's, linked ones too, as display state the design keeps
   (`set_view_show`, one undo step `Hide All Construction` / `Show All
-  Construction`, saved in the design file, per user in a project). No
+  Construction`, saved in the design file, versioned in a project). No
   light bulb changes: `MainWindow::showDatums` leaves out the hidden kinds'
   datums (the root's origin while Origins is off, unless Create Sketch asks
   for a plane), `sketchShown` the hidden sketches (the sketch being edited
@@ -9711,23 +9623,17 @@ menu in `ViewController::createMenus`, the model's `set_view_show`
   (the construction datums drawn, `none`, when they change), with the
   existing `Sketches shown: …`, `Design origin … in the view; the Origin
   folder's light bulb …` and `Browser row colours: …`.
-- **Tests:** `tools/ui-view-show-test.sh` and
-  `tools/ui-windows-view-show-test.ps1` (`app.ui-windows-view-show`): Delete
-  on a row of an imported base feature's body (Docked), then Construction
-  off and on in two components (the planes drawn and grayed, the sketches
-  and the origin kept, the saved design's `display.hidden` and no light
-  bulb set), Sketches and Origins (Floating); `core.model.api`
-  (`view_show_tests.rs`). The origin both ways: `tools/ui-origin-show-test.sh`
-  and `tools/ui-windows-origin-show-test.ps1` (`app.ui-windows-origin-show`)
-  run `tools/ui-scripts/origin-show.mitcad-ui` on a new design: the eye and
-  Origins each show the origin and hide it again, also from the other's off
-  state and from both off (one undo step each), read from the view itself:
-  the log line `View origin drawn: planes xy, xz, yz; axes x, y, z; point
-  origin` (`none`; `OcctViewer::originDrawing`: the origin datums displayed
-  with something in their presentations, a plane's square meshed; when it
-  changes) and the driver check `expect-view-origin shown|hidden`, which
-  also counts the planes' orange in the view's own frame outside the
-  orientation cube (at least 0.15 % shown: the default origin's 80 px squares, mitcad#1748; under 0.05 % hidden).
+- **Tests:** `core.model.api` (`view_show_tests.rs`). The origin both ways:
+  `tools/ui-origin-show-test.sh` runs `tools/ui-scripts/origin-show.mitcad-ui`
+  on a new design: the eye and Origins each show the origin and hide it again,
+  also from the other's off state and from both off (one undo step each), read
+  from the view itself: the log line `View origin drawn: planes xy, xz, yz;
+  axes x, y, z; point origin` (`none`; `OcctViewer::originDrawing`: the origin
+  datums displayed with something in their presentations, a plane's square
+  meshed; when it changes) and the driver check `expect-view-origin
+  shown|hidden`, which also counts the planes' orange in the view's own frame
+  outside the orientation cube (at least 0.15 % shown: the default origin's
+  80 px squares, mitcad#1748; under 0.05 % hidden).
 
 ## Hide/Show of the selection (mitcad#2356)
 
@@ -9747,10 +9653,13 @@ GitHub mitcad/Mitcad#612. `view.toggle_visibility` (**Hide/Show**, icon
   face, edge, vertex or body (`set_body_visible`), the occurrence of a
   component other than the root (`set_occurrence_visible`), the sketch of
   a sketch, profile, sketch curve or sketch point, and a construction
-  plane, axis or point (`set_feature_visible`). The origin's planes, axes
+  plane, axis or point or a joint origin, such as a mount frame
+  (`set_feature_visible`; mitcad#7679). A joint origin hidden with its
+  component's origins is shown with them (`set_folder_visible`). The
+  origin's planes, axes
   and point are no features and are left out. Nothing of that kind
-  selected: the status bar says `Select a body, component, sketch or
-  construction geometry to hide or show it` (logged `Hide/Show: nothing to
+  selected: the status bar says `Select a body, component, sketch,
+  construction geometry or joint origin to hide or show it` (logged `Hide/Show: nothing to
   hide or show in 2 item(s)`).
 - **Which way:** all hidden when the first target's light bulb is on,
   else all shown; those already so are left as they are.
@@ -9770,13 +9679,19 @@ GitHub mitcad/Mitcad#612. `view.toggle_visibility` (**Hide/Show**, icon
   (`BrowserController::rowVisibility`) runs it on the selected rows when
   the row is one of several selected (the row's own item first), else the
   row's eye as before; the eye itself stays the row's own. The view's
-  Hide submenu (`hideBodies`, `hideOccurrences`) sets the same light bulbs
-  through `setTargetsVisible`, hidden, one undo step as before.
+  Hide submenu (`hideBodies`, `hideOccurrences`, `hideJointOrigins`) sets
+  the same light bulbs through `setTargetsVisible`, hidden, one undo step
+  as before. With joint origins of one component selected it also has
+  **Hide Origins of** that component (`setOriginsShown`, the Browser's In
+  the View ▸ Hide Origins; mitcad#7679), in a read-only window too.
 
 Tests: `tools/ui-hide-show-key-test.sh` (a body and a component selected
 in the Browser: V hides both in one undo step, V again shows both, the
 row menu's Hide on both rows; Hide/Show rebound to F8 in Keyboard
 Shortcuts, F8 hides and V no longer does; the command search runs it);
+`tools/ui-hide-mount-frame-test.sh` (a mount frame clicked in the view: V
+and both entries of Hide, and Hide 2 Joint Origins with two selected;
+also on Windows and macOS);
 `app.default_shortcuts` (V).
 
 ### The eye swipe (mitcad#5167)
@@ -9908,11 +9823,7 @@ menu's entries run too.
   alone (logged `Isolated body F2.b0 in O1`, as before), Unisolate is
   there while something is isolated.
 
-Test: `tools/ui-isolate-key-test.sh` (Docked: Isolate and Unisolate have
-no key, bound to F7 and F8 in Keyboard Shortcuts; F7 isolates a body's
-row, a component's row and both rows, one undo step each; F8 shows
-everything again and says so when nothing is isolated; Floating: the
-saved keys isolate a component and restore the view).
+Test: `tools/ui-isolate-menu-test.sh`.
 
 ## Linked designs (mitcad#1416)
 
@@ -9927,6 +9838,22 @@ A linked component (Insert Component, Linked) changes only with its file.
   link; a changed linked file is offered with Update instead (below). A
   design opened again while its tab is open is brought forward and not
   read again: its changed linked files are offered with Update.
+- **Names taken on opening** (mitcad#7823, GitHub mitcad/Mitcad#2084). A
+  design saved before MitCad recorded the names of linked joints and other
+  relationships takes those of its linked designs once: `<component>: <old>
+  is now called <new>, as in <file>; if you chose the old name in this
+  design, rename it again`, as information (`linkProblem`; other lines of
+  the same reading keep their level). `update_links`' `names_replaced` has
+  the components, and `markOpenedState` (`framework/SavedState.hpp`) leaves
+  the design modified then: the `*`, Save and the question of Close as
+  after an edit, until it is saved. So does Edit in Place for a source read
+  from its file, with the line in the message history. Every other reading
+  of links opens the design unmodified. A read-only window shows no `*` for
+  it, and edit locks, syncs, newer versions of the file and autosave take
+  the design as not edited (`MainWindow::hasOwnChanges`, `editedByUser`):
+  opening the file again takes the names again. Tests:
+  `tools/ui-linked-names-unsaved-test.sh`, `app.unit` (`link_lines`),
+  `core/model-tests/links/src/linked_feature_names_7367_tests.rs`.
 - **An edit refused.** The model's refusal `<name> is linked from <path>;
   it changes only with that file` (Activate Component, a command on the
   component, anything that shows the error) and an edit of a feature of
@@ -9976,16 +9903,14 @@ A linked component (Insert Component, Linked) changes only with its file.
   Update offered`; the band's `Message band action: Open Linked Design`,
   `Message band action Update at x,y`, `Message band action Update pressed:
   part.mitcad changed`.
-- **Tests:** `tools/ui-linked-design-test.sh` and
-  `tools/ui-windows-linked-design-test.ps1` (`app.ui-windows-linked-design`,
-  both `tools/ui-scripts/linked-design.mitcad-ui`): selecting the linked
-  occurrence shows nothing, a refused Activate Component shows the notice
-  (with Edit in Place, mitcad#3617), its Open
-  Linked Design opens the part in a tab, the part changed and saved there
-  gives the holder's band `part.mitcad changed` with Update, which takes
-  the new body as one undo step, the context menu's Open Linked Design
-  brings the tab forward and opens it again once closed, Update Link takes
-  a later change.
+- **Tests:** `tools/ui-linked-design-test.sh` (both
+  `tools/ui-scripts/linked-design.mitcad-ui`): selecting the linked occurrence
+  shows nothing, a refused Activate Component shows the notice (with Edit in
+  Place, mitcad#3617), its Open Linked Design opens the part in a tab, the
+  part changed and saved there gives the holder's band `part.mitcad changed`
+  with Update, which takes the new body as one undo step, the context menu's
+  Open Linked Design brings the tab forward and opens it again once closed,
+  Update Link takes a later change.
 - **Edit in Place** (mitcad#2321, GitHub mitcad/Mitcad#598,
   `files/MainWindowEditInPlace.cpp`; the model's side in
   [reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#edit-in-place)):
@@ -10180,10 +10105,9 @@ A linked component (Insert Component, Linked) changes only with its file.
     nothing changed; the lending tab gets its document back. Undoing that
     step after the design was saved gives back only the holder's bodies,
     and the band says `<file> changed` with Update, as the file keeps the
-    edits. A body the design shows that could not be built is named with
-    the reason in a warning (`bracket: the body Body1 of its design could
-    not be read, as SheetContour1 could not be built: …`), as Update Link
-    names it. Canceled while the holder reads the design, the mode has
+    edits. A feature of the design that could not be built is named with
+    the reason in a warning (`bracket: SheetContour1 in bracket could not
+    be built: …`), as Update Link names it. Canceled while the holder reads the design, the mode has
     ended and a warning says what is left to do: `Finish Edit in Place was
     canceled before bracket took the saved changes; Update Link brings them
     in.`
@@ -10459,20 +10383,15 @@ again, not shown with the stored meshes.
   meshing again with small circles full detail cancelled`; with
   `MITCAD_MESH_TRACE` also `Mesh trace <design> again: <the report's
   line>`.
-- **Tests:** `tools/ui-small-circles-test.sh` and
-  `tools/ui-windows-small-circles-test.ps1` (`app.ui-windows-small-circles`):
-  Adaptive at start, Full Detail kept in the settings and the open design's
-  body meshed again with more triangles, Full Detail at the next start,
-  Adaptive again with fewer; `geometry.io` (`test_small_circles`: a plate
-  with holes of 0.1, 1 and 10 mm: 12, 32 and 100 pieces a turn in
-  Adaptive, 60 or more for the small ones in Full Detail and the large one
-  the same in both; a countersink's cone with fewer triangles; meshed
-  again, every face kept; the exports' presets without it);
-  `app.view_tessellation` (`checkSmallCircles`: the view's options and the
-  drawers' meshing follow the choice); `app.preview_meshing`
-  (`testRemeshSmallCircles`: the store's key changes with the choice, a
-  shown body meshed again on copies takes the new meshes, more triangles
-  in Full Detail, as many as before back in Adaptive).
+- **Tests:** `geometry.io` (`test_small_circles`: a plate with holes of 0.1, 1
+  and 10 mm: 12, 32 and 100 pieces a turn in Adaptive, 60 or more for the
+  small ones in Full Detail and the large one the same in both; a
+  countersink's cone with fewer triangles; meshed again, every face kept; the
+  exports' presets without it); `app.view_tessellation` (`checkSmallCircles`:
+  the view's options and the drawers' meshing follow the choice);
+  `app.preview_meshing` (`testRemeshSmallCircles`: the store's key changes
+  with the choice, a shown body meshed again on copies takes the new meshes,
+  more triangles in Full Detail, as many as before back in Adaptive).
 
 ## Holding Ctrl hides the preview (mitcad#1421)
 
@@ -10559,9 +10478,7 @@ hides and shows.
   Russian layout does: the Cyrillic letter at the key's place with this
   platform's native codes of that place (app/COMMANDS.md "Shortcuts with
   a non-Latin keyboard layout").
-- **Tests:** `tools/ui-ctrl-hides-preview-test.sh` and
-  `tools/ui-windows-ctrl-hides-preview-test.ps1`
-  (`app.ui-windows-ctrl-hides-preview`, both
+- **Tests:** `tools/ui-ctrl-hides-preview-test.sh` (both
   `tools/ui-scripts/ctrl-hides-preview.mitcad-ui`): a new Extrude on three
   circles, Ctrl held hides its new bodies (`Preview bodies:` the block
   alone), a fourth circle Ctrl+clicked joins Profiles without drawing, the
@@ -10571,15 +10488,8 @@ hides and shows.
   edge while Ctrl hides its rounding (the block's drawn volume whole while
   hidden, both roundings after); `app.unit` (`tests/preview_hold.cpp`:
   the hold's states from synthetic events, the text fields, the turned-off
-  state and the setting's default). Turned off:
-  `tools/ui-ctrl-hides-preview-off-test.sh`
-  (`tools/ui-scripts/ctrl-hides-preview-off.mitcad-ui` on the same
-  design): the check box turned off and kept; in a new Extrude, Ctrl held
-  alone is refused, a fourth circle Ctrl+clicked joins Profiles and its
-  preview is drawn with Ctrl down, a Ctrl + middle button drag keeps it;
-  in a Mirror of the block across YZ, Ctrl held and a Ctrl + middle button
-  drag keep its preview; no `Preview hidden` in the whole run; turned on
-  again.
+  state and the setting's default).
+
 
 ## Interface size (mitcad#1495)
 
@@ -10638,12 +10548,7 @@ or any other value: 100; `framework/InterfaceSize`).
   `Interface size layout: docked, device pixel ratio 1.5, window 1067x720
   within the screen; ribbon … (n captions, n buttons); browser … (rows h
   high); command panel … (n fields, OK whole)`.
-- **Tests:** `tools/ui-interface-size-test.sh` (the script
-  `tools/ui-scripts/interface-size.mitcad-ui`), on a 1600 x 1080 test
-  screen started with `appearance/interfaceSize=150`, in the Docked and
-  the Floating layout: 150 % as the factor 1.5 and the device pixel ratio
-  1.5; with Box's panel open, the layout step above; Preferences showing
-  150%, and 100% chosen there saved for the next start. `app.unit`
+- **Tests:** `app.unit`
   (`tests/interface_size.cpp`): the kept choice and its fallbacks, the
   factor over the user's own, and the environment a restart inherits
   (150 % again gives 1.5, not 2.25; 100 % puts the user's value back).
@@ -10761,8 +10666,7 @@ Preferences › Appearance, under Interface size (GitHub mitcad/Mitcad#207):
   such a system with `MITCAD_TEST_SYSTEM_TEXT_SIZE=<percent>` (50 to 400,
   on every platform): the application font that much larger before Text
   size and the rooms as with Windows' setting, logged `System text size
-  (MITCAD_TEST_SYSTEM_TEXT_SIZE): 175%`
-  (`tools/ui-measure-system-text-size-test.sh`).
+  (MITCAD_TEST_SYSTEM_TEXT_SIZE): 175%`.
 - **Heights at the panel's width** (mitcad#2956): the panel may be
   narrower than its rows' minimum width (it squeezes them rather than
   growing past its page, mitcad#198). Qt's column then gives a child with
@@ -10786,7 +10690,9 @@ Preferences › Appearance, under Interface size (GitHub mitcad/Mitcad#207):
   start)` and `Preferences: font DejaVu Sans (at the next start)` (or `the
   system's`) when another choice is saved.
 - **Test steps** (`framework/TestDriverChrome.cpp`):
-  `expect-text-icon-size <text%> <icon%> <family|system>`: the run's
+  `expect-text-icon-size <text%> <icon%> <family|system> [<panel%>]` (the
+  command panel's icons and `<panel%>`:
+  [Command panel icon size](command-notes/command-panel-icon-size.md)): the run's
   sizes, the application font in that family (`system`: none chosen) at
   the platform's point size times Text size, the Browser's icons at 18 and
   each shown ribbon command button's at 32 (Floating: 30) pixels times
@@ -10877,9 +10783,7 @@ widened. Now (`framework/CommandDockWidth`):
   the palette's `Palette rows cut: none (24 rows within 586 px)`, logged
   again when the panel's width changes in a sketch (Logs that UI tests
   read).
-- **Tests:** `tools/ui-docked-command-width-test.sh` and
-  `tools/ui-windows-docked-command-width-test.ps1` (ctest
-  `app.ui-windows-docked-command-width`), the shared scripts
+- **Tests:** `tools/ui-docked-command-width-test.sh`, the shared scripts
   `tools/ui-scripts/docked-command-width.mitcad-ui` and
   `docked-command-width-restart.mitcad-ui`: Docked at Text size and Icon
   size 200%, the panel at least 600 px wide, a sketch on the XY plane with
@@ -10888,11 +10792,7 @@ widened. Now (`framework/CommandDockWidth`):
   it), and after a restart the panel at that width again (within 10 px),
   the rows whole. `app.unit` (`tests/ui_sizes.cpp`): the minimum and the
   opening width at 80%, 100%, 120/150% and 200%. The Floating card
-  (mitcad#1846): `tools/ui-floating-command-width-test.sh`,
-  `tools/ui-windows-floating-command-width-test.ps1` (ctest
-  `app.ui-windows-floating-command-width`) and
-  `tools/ui-macos-floating-command-width-test.sh` (ctest
-  `app.ui-macos-floating-command-width`), the shared script
+  (mitcad#1846): `tools/ui-floating-command-width-test.sh`, the shared script
   `tools/ui-scripts/floating-command-width.mitcad-ui`: Floating at Text
   size and Icon size 200%, the card at least 600 px wide with Box's panel
   and in a sketch on the XY plane, every palette row whole within it, no
@@ -11249,7 +11149,7 @@ formats MitCad imports come into the open design as components.
   occurrence out (Browser › Isolate of another component), the new
   occurrence joins the isolation in the insert's undo step (the model's
   `isolated_added`, [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md),
-  "New content under hidden parents and in an isolation"), so it is drawn;
+  "New content under hidden parents"), so it is drawn;
   `MainWindow::noteShownParents` says it in the status bar, as Move starts
   and again when Move closes: "PB300_mount:1 was outside the
   isolation; added to it so the new component can be seen." (logged
@@ -11512,8 +11412,8 @@ formats MitCad imports come into the open design as components.
   held; meanwhile the part Component from Web inserted is moved twice by
   its Z arrow, which follows, with nothing else picked or turned and no
   line of the hang watchdog; and the progress dialog of the first download
-  and of Tutorials' replacement is shown and busy, each ending as described
-  above. `app.unit`
+  and of Tutorials' replacement, in one run, is shown and busy, each ending as
+  described above. `app.unit`
   (`tests/component_web_files.cpp`): the part-number rule, the name, a free
   name, the
   format filter by name and by content, typed addresses, a failed
@@ -11526,8 +11426,7 @@ formats MitCad imports come into the open design as components.
   verified, and refused when tampered, of another key or invalid; a
   manifest with them read by a MitCad that does not know them.
   `core.model.assembly`
-  (`a_components_own_part_number_is_its_parts_list_part_number`,
-  `a_multi_body_component_with_a_part_number_is_one_bom_row`).
+  (`a_multi_body_component_with_a_part_number_is_one_bom_row`).
   `app.ui-<platform>-bom-grouping` (`tools/ui-bom-grouping-test.py`, its
   third run; macOS through `tools/ui-macos-bom-grouping-test.sh`): a STEP
   file of three bodies, `6494K13_NO THREADS_Bearing.step`, made by
@@ -11591,19 +11490,6 @@ where they were drawn after them.
   switches the fix off and on (`OcctViewer::setSeeThroughCulling`, logged
   `View see-through culling off (test)`), both for a look at the
   double-sided look; no test uses them.
-- **Tests:** `tools/ui-preview-transparency-test.sh`,
-  `tools/ui-windows-preview-transparency-test.ps1` (ctest
-  `app.ui-windows-preview-transparency`, Mesa's software renderer) and
-  `tools/ui-macos-preview-transparency-test.sh` (ctest
-  `app.ui-macos-preview-transparency`), the shared script
-  `tools/ui-scripts/preview-transparency.mitcad-ui`: in an empty design
-  with the layout grid off, Sphere placed on the XY plane by its Browser
-  row, 400 mm across (larger than the picked plane, so that View › Fit
-  frames it); its preview logged with its back faces culled, and smooth
-  (at most 0.5 % stepped) from the fitted start view, turned left, turned
-  up, and from the top and the front. That the culling is on is told by
-  the logged line: Mesa's software renderer shows no pattern at the start
-  view without it either.
 
 ## Enter repeats the last command (mitcad#1620)
 
@@ -11615,9 +11501,7 @@ where they were drawn after them.
   does, when that command is available now (its registry action enabled,
   `MainWindow::repeatableCommand`). Not in a sketch: there Enter ends a
   tool's step, and pressed once more after it must do nothing (a model
-  command such as Extrude would even finish the sketch;
-  `tools/ui-sketch-field-keyboard-test.sh` presses Enter after a tool
-  ended). Esc cancels it as any
+  command such as Extrude would even finish the sketch). Esc cancels it as any
   command. Logged `Repeat Extrude (Enter)` (and `repeat <id>` among the
   error report's recent actions), then the command's own `Command
   Extrude started`.
@@ -11668,18 +11552,16 @@ where they were drawn after them.
   (`MainWindow::repeatLastCommand`, shared with Enter).
 - **Tests:** `tools/ui-enter-repeat-test.sh` (both layouts: Extrude by E,
   Enter in its Distance field is OK; Enter with no command repeats
-  Extrude, Esc cancels it; Enter in a browser rename repeats nothing),
-  `tools/ui-repeat-key-test.sh` with `app.ui-windows-repeat-key` and
-  `app.ui-macos-repeat-key` (the shared steps
-  `tools/ui-scripts/repeat-key.mitcad-ui`: with no key bound Space in the
-  view does nothing; Repeat's row in Keyboard Shortcuts has no key and
-  takes Space; after an Extrude, Space in the focused view logs `Repeat
-  Extrude (Space)` and starts it, not again while its panel is open; Space
-  in a sketch starts nothing; Space with the browser's tree focused and
-  typed into a rename (`Plate X`) repeats nothing) and
-  `app/tests/menu_bar.cpp` (`app.unit`: the widgets that take Enter;
-  `RepeatKeyFilter` with no key, Space bound, another key and Repeat
-  disabled).
+  Extrude, Esc cancels it; Enter in a browser rename repeats nothing) and
+  `tools/ui-repeat-key-test.sh` (the shared steps
+  `tools/ui-scripts/repeat-key.mitcad-ui`: with no key bound Space in the view
+  does nothing; Repeat's row in Keyboard Shortcuts has no key and takes Space;
+  after an Extrude, Space in the focused view logs `Repeat Extrude (Space)`
+  and starts it, not again while its panel is open; Space in a sketch starts
+  nothing; Space with the browser's tree focused and typed into a rename
+  (`Plate X`) repeats nothing) and `app/tests/menu_bar.cpp` (`app.unit`: the
+  widgets that take Enter; `RepeatKeyFilter` with no key, Space bound, another
+  key and Repeat disabled).
 
 ## The hidden menu bar (mitcad#1620)
 
@@ -11792,11 +11674,7 @@ where they were drawn after them.
   [cs_diameter]` (each `repeatState` object with its keys, a check `on`
   or `off`, a hidden text quoted, `holder "<path>"`; only those set or
   changed by the reactions).
-- **Tests:** `tools/ui-repeat-settings-test.sh` (Appearance of Body1 with
-  Red Copy; Enter repeats it with Red Copy in the panel, a click on Body2
-  and OK give Body2 the same appearance; saved, both bodies have it);
-  `tools/ui-hole-repeat-test.sh`, `app.ui-windows-hole-repeat` and
-  `app.ui-macos-hole-repeat` (the shared
+- **Tests:** `tools/ui-hole-repeat-test.sh` (the shared
   `tools/ui-scripts/hole-repeat.mitcad-ui`: a tapped countersink Hole with
   a custom thread of 12 mm; Enter repeats it and the sizes are filled for
   12 mm, the countersink as at the OK; Major Diameter 16 mm fills the
@@ -12019,9 +11897,8 @@ cannot leave the window) or the AppKit frontend.
   moved); `tools/ui-update-keeps-panels-test.sh` (Linux, Xvfb, two screens:
   the panels float at their places after an update and after a quit from the
   Start page); the UI tests
-  `tools/ui-dock-state-test.sh` (Linux, Xvfb), `app.ui-windows-dock-state`
-  (`tools/ui-windows-dock-state-test.ps1`) and `app.ui-macos-dock-state`
-  (`tools/ui-macos-dock-state-test.sh`) run the shared scripts
+  `tools/ui-dock-state-test.sh` (Linux, Xvfb) and `app.ui-windows-dock-state`
+  (`tools/ui-windows-dock-state-test.ps1`) run the shared scripts
   `tools/ui-scripts/dock-state-*.mitcad-ui`: the Browser moved, the
   Timeline floated, the Chat panel shown and the Command dock dragged
   wider; the same at the next start behind and after the Start page, the
@@ -12267,17 +12144,14 @@ triangular pipe, a Flex item's flat end, an outline's, a wall without
 room); the shared input script `tools/ui-scripts/flex.mitcad-ui`
 on `tools/ui-scripts/flex.json` (two upright pipes and a block between
 them), run by `tools/ui-flex-test.sh` (Linux, Xvfb; the Floating layout,
-the Docked one by `tools/ui-flex-docked-test.sh` twice a day,
-mitcad#6235) and `app.ui-windows-flex`
-(`tools/ui-windows-flex-test.ps1`, both layouts): a hose from a pipe's end port over the
-block's top and side with the length in the panel, its Diameter the 8 mm
-pipe's; the plane stepped with
-Tab, a click in empty space without Alt not taken, free nodes with Alt,
-the route alone under the resting pointer and the solid once the node is
-placed, Backspace, a double click as the end; a flat section's
-twist at its last and, after a click on it, its first node, and Undo; Esc;
-an item from one pipe's end port to the other's, ended by that click;
-Flex1 edited from the timeline; Save as Type.
+the Docked one by `tools/ui-flex-docked-test.sh` twice a day, mitcad#6235): a
+hose from a pipe's end port over the block's top and side with the length in
+the panel, its Diameter the 8 mm pipe's; the plane stepped with Tab, a click
+in empty space without Alt not taken, free nodes with Alt, the route alone
+under the resting pointer and the solid once the node is placed, Backspace, a
+double click as the end; a flat section's twist at its last and, after a click
+on it, its first node, and Undo; Esc; an item from one pipe's end port to the
+other's, ended by that click; Flex1 edited from the timeline; Save as Type.
 
 **Known limits:** the automatic placement plane is worked out when the
 pointer comes onto another item, not on every frame, so a view turned
@@ -12541,8 +12415,7 @@ window's hooks).
   twist and detach, the previewed definitions and `route_only`, places on
   the route, the twist's snap and angle, `editFailure`, the session's
   `withNodeCommand` and `itemOfDefinition`); the UI tests
-  `tools/ui-flex-edit-test.sh` (Linux) and `app.ui-windows-flex-edit`
-  (`tools/ui-windows-flex-edit-test.ps1`): a single click selecting the
+  `tools/ui-flex-edit-test.sh` (Linux): a single click selecting the
   item without handles, the session opened by a double-click, a node
   dragged into the panel (no model step until OK), Undo in the session, a
   node selected and Esc, a node added on the item and deleted, end nodes
@@ -12550,15 +12423,7 @@ window's hooks).
   in the app started again with the shared input script
   `tools/ui-scripts/flex-edit-hover.mitcad-ui`, the test driver's pointer
   over a second item's Timeline cell during the session, whose hover text
-  leaves the session's types and end ports as they were;
-  `tools/ui-flex-edit-busy-test.sh` (Linux, the input script
-  `tools/ui-scripts/flex-edit-busy.mitcad-ui`, mitcad#3092): with `+` at
-  the end armed, the next end node clicked while the test's worker gate
-  holds the display refinement of the last preview
-  (`hold-model-display`): the node is added and adding stays armed
-  without a read of the document under computation, and the end ports
-  are read once the job is let go; then Delete pressed during such a
-  refinement deletes the node in hand (mitcad#6235).
+  leaves the session's types and end ports as they were.
 
 ## Hanging cables (mitcad#1713)
 
@@ -12778,16 +12643,14 @@ that code is kept on the branch `archive/flex-rigid-gravity`.)
   `tools/ui-scripts/gravity.json` (a plate, a step on it, a plank above
   the step's edge and a hose over them in an S from two free ends, its
   middle where the view logs it), run by `tools/ui-gravity-test.sh`
-  (Linux, Xvfb), `app.ui-windows-gravity`
-  (`tools/ui-windows-gravity-test.ps1`) and `app.ui-macos-gravity`
-  (`tools/ui-macos-gravity-test.sh`), on Linux and Windows in the Docked
-  and the Floating layout: the context menu on the hose offers Let It
-  Hang; its panel asks for a direction (no marker before); the plate's
-  top face picked: the direction, the marker, and the hose falling onto
-  the plank (its rest checked: three points or more on a body, none below
-  the plate's top); a press beside it is the view's; its middle node
-  pinned and let go with clicks on its handle; dragged by its middle and
-  released; Drop Again, and it falls onto the plank once more; the length and the damping changed, End Pinned cleared and
+  (Linux, Xvfb), on Linux and Windows in the Docked and the Floating layout:
+  the context menu on the hose offers Let It Hang; its panel asks for a
+  direction (no marker before); the plate's top face picked: the direction,
+  the marker, and the hose falling onto the plank (its rest checked: three
+  points or more on a body, none below the plate's top); a press beside it is
+  the view's; its middle node pinned and let go with clicks on its handle;
+  dragged by its middle and released; Drop Again, and it falls onto the plank
+  once more; the length and the damping changed, End Pinned cleared and
   checked again; OK keeps its shape, the direction and the shape one undo
   step, the marker gone; Undo takes both back; Let It Hang again from the
   ribbon with the hose selected, a face picked, dragged, Esc: put back,
@@ -12941,8 +12804,7 @@ tool changes not checked: …`.
   are picked within 12 logical pixels of the pointer
   (kOutlineEdgeSensitivity) instead of 6, so on a face near an edge the
   edge wins and the face only where no edge is near, logged `View edges
-  first: on` / `off`; other commands keep the ordinary width,
-  tools/ui-cam-edges-first-test.sh; bolder outline picks, AF3b P4: the
+  first: on` / `off`; other commands keep the ordinary width; bolder outline picks, AF3b P4: the
   same inputs' picked edges and curves (HighlightDisplay::outline) are
   drawn 3 logical pixels wider than Selected line width
   (kOutlinePickExtraWidth: Normal 7), in the input's hue at full
@@ -13230,6 +13092,43 @@ tool changes not checked: …`.
   Show in Simulate give their own setup. Tests:
   `tools/ui-scripts/cam-simulate-setup.mitcad-ui`, and with Simulate's
   window `tools/ui-scripts/cam-mill-turn.mitcad-ui`.
+- **Tabs of the CAM panels** (`CommandDef::tabs`, `cam/CamPanelTabs.*`,
+  `framework/CommandPanelTabs.cpp`, `framework/PanelTabRail.*`): the panels
+  of the milling operations show their settings on **Geometry**, **Tool**,
+  **Heights**, **Passes** and **Moves**, down the panel's left side from the
+  top, over the edge of the 3D view (on its right where the panel is at the
+  window's left edge; inside a panel floated as a window of its own or with
+  room on neither side). A long name goes on two lines, and is cut only
+  where a word is wider than the tab, whole in the tooltip
+  (`framework/TabCaption.hpp`). Too low for all of them under one another,
+  the tab shown stands for them with an arrow, and a click lists them. New
+  Setup has **Part**, **Stock**, **Zero**, **Machine**, **Program**; New
+  Pattern **Copies**, **Order**; Router Edge an operation's without Moves.
+  Setup and Name stay above. A tab without an input for this operation is
+  not there. A red dot marks a tab with a refused value, and its tooltip and
+  accessible description say so; the tab shown does not change by itself for
+  it. What a note row says in the message's place (`noteSaysMessage`, a
+  height out of order) the panel's message says while the row's tab is not
+  shown. A field given the keyboard from the view
+  (its label, its arrow) brings its tab, and so does a pick in the view that
+  goes to an input on another tab. By keyboard Tab goes to the tab shown
+  after Setup and Name, before its inputs; Up, Down, Left, Right, Home and
+  End go along the tabs and keep the keyboard there, and Enter stays OK.
+  For a screen reader they are the tabs of a tab list. Under every tab the
+  tool, how it cuts, what it leaves and how deep ("2: 10 mm flat", "Load
+  4 mm", "Leave 0.5 mm", "Z 0 to -29 mm"). A new operation opens on the
+  first tab, an edited one on the tab last chosen (`panelTabs/cam_op`,
+  `cam_setup`, `cam_pattern`). **Tabs** in the title row
+  (`commandHeader_tabs`, kept under `panelTabs/on`, on at first; Tab reaches
+  it after the fields, Space presses it) shows one long list with folding
+  sections instead, as before. A field being edited when the tabs are turned
+  on again keeps the keyboard, on its tab. Tabs are `panelTab_<id>`; logged
+  "Panel <command> tabs: geometry at x,y, …" ("tabs: list, geometry at x,y"
+  where one stands for all), "Panel <command> tab passes", "Panel <command>
+  strip: …". Turning panels have no tabs yet. Tests:
+  `app/tests/cam_panel_tabs.cpp`, `tools/ui-cam-panel-tabs-test.sh`, Docked
+  and with the panel floated `ui-cam-panel-tabs-docked`; the other UI tests
+  run with the one list (`UI_PANEL_TABS` in `tools/ui-test-lib.sh`).
 - **Simulate of a milling setup** (`CamPlayerDock`, `cam/CamPlayback.*`,
   `cam/MainWindowCamPlayer.cpp`; docs/cam.md "Simulation playback"): a
   dock under the 3D view like a video player, which can be moved or
@@ -13464,7 +13363,7 @@ tool changes not checked: …`.
   operation that fails, no machine) is a warning dialog in words.
   From operations' Browser rows (mitcad#2806, GitHub mitcad/Mitcad#875;
   `cam_post`'s `operations`, core/model-api/src/reference/manufacturing.md "CAM: Post
-  Process of some of a setup's operations"): the Setup fixed, a row
+  Process of chosen operations"): the Setup fixed, a row
   *Operations* with their names in the setup's order
   (`camPostOperations`) and, when operations of the setup before them
   run and are left out, a second warning box above the notice
@@ -13576,7 +13475,7 @@ tool changes not checked: …`.
   LinuxCNC, Makera Carvera and Makera Carvera Air, mitcad#2349,
   Estlcam, mitcad#2625, Haas pre-NGC, mitcad#2901, MASSO G3,
   mitcad#5414, and RichAuto DSP, mitcad#6457
-  (`tools/ui-cam-richauto-test.sh` with its Windows and macOS twins); Post
+  (`tools/ui-cam-richauto-test.sh`); Post
   Process's Controller offers the same list; the turning dialects are
   Fanuc (turning) and LinuxCNC (turning), mitcad#2425, then LinuxCNC
   (turning, T remap: station, offset) and LinuxCNC (turning, T remap:
@@ -14053,10 +13952,8 @@ tool changes not checked: …`.
   Simulate's stock as cut with the bore alike on its face and its back,
   the uncut stock set aside and back when Simulate closes; the block
   picked through its stock.
-  `tools/ui-cam-lathe-machine-test.sh` (Linux, Xvfb),
-  `app.ui-windows-cam-lathe-machine` (`cmake/ui-tests/windows/`) and
-  `app.ui-macos-cam-lathe-machine` (`cmake/ui-tests/macos/`) run the
-  shared script `tools/ui-scripts/cam-lathe-machine.mitcad-ui` on
+  `tools/ui-cam-lathe-machine-test.sh` (Linux, Xvfb) runs the shared script
+  `tools/ui-scripts/cam-lathe-machine.mitcad-ui` on
   `tools/ui-scripts/cam-lathe-machine.json` (a block, no machine): New
   Machine… › Lathe and its Edit Machine… (an 8-station turret typed), a
   turning tool and a parting tool added with the lathe's kinds, a lathe
@@ -14068,9 +13965,8 @@ tool changes not checked: …`.
   table) duplicated and its insert code edited (the nose radius follows),
   the copy and a U-drill added to the lathe's crib;
   the library and machine files are checked.
-  `tools/ui-cam-tool-fit-test.sh` (Linux, Xvfb) and
-  `app.ui-macos-cam-tool-fit` (`cmake/ui-tests/macos/`) run the shared
-  script `tools/ui-scripts/cam-tool-fit.mitcad-ui` on
+  `tools/ui-cam-tool-fit-test.sh` (Linux, Xvfb) runs the shared script
+  `tools/ui-scripts/cam-tool-fit.mitcad-ui` on
   `tools/ui-scripts/cam-tool-fit.json` (mitcad#2590: a router whose tool
   1 is a ball end mill, tool 2 a flat end mill and tool 3 an engraving
   cutter): a saved pocket's ball end mill shown and flagged at Tool, then
@@ -14483,12 +14379,7 @@ the view) and `MainWindowForm.cpp` (Edit Form opened for a Form feature).
   `tools/ui-scripts/form-kept-cage.mitcad-ui`): a cube's B-rep data
   imported by `mitcad-cli` as a base feature and given a uniform kept cube
   cage in the saved design (jq), opened from the Browser row as Form1,
-  a face moved, the imported body kept; its twins
-  `tools/ui-windows-form-kept-cage-test.ps1` (ctest
-  `app.ui-windows-form-kept-cage`; the cage added with `ConvertFrom-Json`)
-  and `tools/ui-macos-form-kept-cage-test.sh` (ctest
-  `app.ui-macos-form-kept-cage`; the cage written in with awk) run the same
-  steps.
+  a face moved, the imported body kept; it runs the steps.
 - **The cage over the view** (`FormCageOverlay`, a transparent widget
   over the view with an event filter, as the manipulators' overlay): the
   edges in the handles' color, creased ones thicker (semi-sharp ones less
@@ -14535,10 +14426,7 @@ the view) and `MainWindowForm.cpp` (Edit Form opened for a Form feature).
   as its Objects, the box cut (less volume). `tools/ui-form-kept-cage-test.sh`:
   Open Cage as Form (above). mitcad#1941: `app/tests/form_cage.cpp`
   (Fill Hole's and Bridge's commands and refusals) and the UI test
-  `tools/ui-form-fill-hole-test.sh` with its twins
-  `tools/ui-windows-form-fill-hole-test.ps1` (ctest
-  `app.ui-windows-form-fill-hole`) and `tools/ui-macos-form-fill-hole-test.sh`
-  (ctest `app.ui-macos-form-fill-hole`), the shared steps
+  `tools/ui-form-fill-hole-test.sh`, the shared steps
   `tools/ui-scripts/form-fill-hole.mitcad-ui`: a top face of a box cage
   deleted in Edit Form; Patch picks the Form body's opening by one of its
   free edges, the whole loop (as for any open shell, mitcad#1927: a Form's
@@ -14620,9 +14508,8 @@ window (`view/SelectionLook`, `SelectionLookNotifier`,
   thick` when the choice is saved; `Sketch overlay highlight look: 6 px,
   selection color #d02090` when sketch mode's overlay paints with another
   look.
-- **Tests:** `tools/ui-selection-look-test.sh` at device
-  pixel ratio 1 and 2 (`UI_SCALE`, `QT_SCALE_FACTOR`) and its Windows twin
-  `app.ui-windows-selection-look` at 1 and 1.25, since the build VM's
+- **Tests:** `app.ui-windows-selection-look` at device
+  pixel ratio 1 and 1.25, since the build VM's
   1024 x 768 screen is 512 x 384 logical pixels at 2, too narrow for the
   Docked window's Browser and Command panel beside a 3D view (the shared input script
   `tools/ui-scripts/selection-look.mitcad-ui` on
@@ -14673,9 +14560,7 @@ its rows by a column when the column's header is clicked.
   x,y` with the other places.
 - **Tests:** `app.unit` (`parameterSortTests`, `app/tests/parameter_sort.cpp`:
   natural order, values in different length units, kinds, limits, boxes,
-  blanks last); `tools/ui-parameters-sort-test.sh`, its Windows twin
-  `app.ui-windows-parameters-sort` and macOS twin
-  `app.ui-macos-parameters-sort` (the shared input script
+  blanks last); `tools/ui-parameters-sort-test.sh` (the shared input script
   `tools/ui-scripts/parameters-sort.mitcad-ui` on
   `tools/ui-scripts/parameters-sort.json`: Name and Value both ways and
   back, the groups kept, the setting, an edited and an added row selected
@@ -14713,12 +14598,9 @@ timeline's too (`featureIcon`).
   cavity of the seed's pocket` with a seed).
 - Tests: the shared steps `tools/ui-scripts/fill-cavity.mitcad-ui` on
   `tools/ui-scripts/fill-cavity.json`, run by `tools/ui-fill-cavity-test.sh`
-  (Linux, Xvfb), `app.ui-windows-fill-cavity`
-  (`tools/ui-windows-fill-cavity-test.ps1`) and `app.ui-macos-fill-cavity`
-  (`tools/ui-macos-fill-cavity-test.sh`): a blind slit filled up to a
-  construction plane picked in the view (the body's volume grows by the
-  slit's), then a groove open at both ends picked as the seed, refused in
-  words in the panel, and Escape.
+  (Linux, Xvfb): a blind slit filled up to a construction plane picked in the
+  view (the body's volume grows by the slit's), then a groove open at both
+  ends picked as the seed, refused in words in the panel, and Escape.
 
 ## One update for the application (mitcad#1890)
 
@@ -14763,9 +14645,8 @@ window's.
   steps over that time and never installed (docs/updates.md, Tests).
 
 Tests: `updateRowTests` in `test_app` (two windows' bars of one row),
-`tools/ui-update-one-row-test.sh` with `app.ui-windows-update-one-row` and
-`app.ui-macos-update-one-row` (the shared steps
-`tools/ui-scripts/update-one-row.mitcad-ui`).
+`tools/ui-update-one-row-test.sh` with `app.ui-windows-update-one-row` (the
+shared steps `tools/ui-scripts/update-one-row.mitcad-ui`).
 
 ## Web: mitered corners, Extend Ends, patterns re-solved (mitcad#1968)
 
@@ -14791,19 +14672,17 @@ they landed.
   side, joins three or more walls at a node by the hull of their ends, and
   continues each free end (`extension`) or cuts it back to the wall it
   crosses (`drawn_part`, also for a rib's ends).
-- **Tests:** `tools/ui-web-extend-ends-test.sh` with
-  `app.ui-windows-web-extend-ends` and `app.ui-macos-web-extend-ends` (the
-  shared steps `tools/ui-scripts/web-extend-ends.mitcad-ui` on
-  `web-extend-ends.json`: Extend Ends checked for a new web on an L short
-  of a room's walls, OK makes the walls reach them, mitered, one body of the
-  analytic volume, Undo); `tools/ui-sweep-test.sh` (the Web panel's rows on
-  the bracket, one end reaching the plate); `cli.f3_web_corners` (L, T,
-  Y, a line short of two walls, every Thickness Side, the second line
-  drawn the other way round); `cli.f3_rib_web_pattern` (a Rib and a Web
-  patterned toward the narrow, deep end of a room with slanted walls and a
-  sloped floor, each copy cut back to the walls and reaching the floor);
-  `test_sweeps` (in `test_ribs` a web's end continued and cut back); the
-  mock tests in
+- **Tests:** `tools/ui-web-extend-ends-test.sh` (the shared steps
+  `tools/ui-scripts/web-extend-ends.mitcad-ui` on `web-extend-ends.json`:
+  Extend Ends checked for a new web on an L short of a room's walls, OK makes
+  the walls reach them, mitered, one body of the analytic volume, Undo);
+  `tools/ui-sweep-test.sh` (the Web panel's rows on the bracket, one end
+  reaching the plate); `cli.f3_web_corners` (L, T, Y, a line short of two
+  walls, every Thickness Side, the second line drawn the other way round);
+  `cli.f3_rib_web_pattern` (a Rib and a Web patterned toward the narrow, deep
+  end of a room with slanted walls and a sloped floor, each copy cut back to
+  the walls and reaching the floor); `test_sweeps` (in `test_ribs` a web's end
+  continued and cut back); the mock tests in
   `core/model-tests/features-sweep/src/f3_tests.rs`
   (`rib_ends_extend_to_the_bodies`,
   `patterned_ribs_and_webs_are_rebuilt_at_each_copy`).
@@ -14835,12 +14714,8 @@ dense grids (hexagonal cells, grids of circles).
   Next cut by the bodies once, `grown_to_bodies`) instead of a prism per
   wall and node fused in 3D. A wall too thick for a curve's bend fails in
   words with the place.
-- **Tests:** `tools/ui-web-circle-test.sh` with `app.ui-windows-web-circle`
-  and `app.ui-macos-web-circle` (the shared steps
-  `tools/ui-scripts/web-circle.mitcad-ui` on `web-circle.json`: Web on a
-  circle on a plate by a depth, OK makes a ring joined to the plate, one
-  body of 50000 + 800π mm³, Undo); `test_sweeps` (`test_web_curves`: a
-  circle, an ellipse, an elliptical arc, open and closed splines and a
+- **Tests:** `test_sweeps` (`test_web_curves`: a circle, an ellipse, an
+  elliptical arc, open and closed splines and a
   conic, each wall's sides 1 from its curve within 1e-6 and joined to a
   plate, a ring up to a roof, a spline with a corner mitered, a wall too
   thick for an ellipse's bend, Extend Ends on an elliptical arc, a mixed
@@ -15072,12 +14947,6 @@ workspace selector opens it there too (mitcad#2082).
   rocket) and `Boost button close at x,y` (the ×). Only then do the tabs fold into their » (`Ribbon tab MANAGE
   folded`, `Ribbon tabs more at x,y`, `Ribbon tabs more menu: MAKE_CNC,
   MANAGE`); docs/ui-reference/groups.md.
-- **Tests:** the shared steps `tools/ui-scripts/boost-button.mitcad-ui`
-  (the click logs the link, the × hides and saves, the Preferences check
-  box shows it again) in the Floating and the Docked layout:
-  `tools/ui-boost-button-test.sh` (Linux), `app.ui-windows-boost-button`
-  (`tools/ui-windows-boost-button-test.ps1`), `app.ui-macos-boost-button`
-  (`tools/ui-macos-boost-button-test.sh`, Docked only).
 
 ## Discord (mitcad#2123, mitcad#2159)
 
@@ -15134,29 +15003,9 @@ workspace selector opens it there too (mitcad#2082).
 - **Places:** `Discord button at x,y` (the mark) and `Discord button
   close at x,y` (the ×), in the window's coordinates, logged when they
   change and again when the pill comes back.
-- **Tests:** the shared steps `tools/ui-scripts/boost-button.mitcad-ui`
-  (a click logs the link, a click again while Boost is hidden, Help ›
-  MitCad on Discord, its × hides it and saves `appearance/discordButton`
-  false while Boost stays, Preferences › Appearance shows it again) with the
-  Boost button's wrappers, which also check that it is right of the Boost
-  button (`titleBoost` < `titleDiscord` < `titleIndicator`), still in the
-  top bar while Boost is hidden, gone after its own × while Boost shows,
-  and back after Preferences: `tools/ui-boost-button-test.sh` (Linux,
-  Floating and Docked), `app.ui-windows-boost-button`,
-  `app.ui-macos-boost-button` (Docked). Both pills are pictured in each
-  theme (`boost-button-<layout>-dark.png`, `-light.png`; mitcad#2176):
-  the steps switch the scheme (`color-scheme dark`, then `light`) and
-  check that the Browser is drawn in that theme (`expect-widget-theme
-  modelBrowserTree`) before each picture, and the wrappers that the two
-  pictures differ; the Linux wrapper runs Qt's GTK platform theme
-  (`QT_QPA_PLATFORMTHEME=gtk3`), as the generic one has no dark scheme
-  and ignores the request. That theme lets Return press a focused
-  button, so the steps press Return for OK in Preferences' empty search
-  field (`preferencesSearch`), not on the check box they ticked, which
-  Return would untick (mitcad#2187). The unit test `app.unit`
-  (`app/tests/color_roles.cpp`, `discordPillTests`) checks the blurple on
-  both themes and the white mark's contrast on it and on its darker
-  shades.
+- **Tests:** the unit test `app.unit` (`app/tests/color_roles.cpp`,
+  `discordPillTests`) checks the blurple on both themes and the white mark's
+  contrast on it and on its darker shades.
 
 ## The Drawings card (mitcad#1990)
 
@@ -15224,11 +15073,10 @@ workspace selector opens it there too (mitcad#2082).
   card add at x,y`. They replace the Browser's `Browser Root/Drawings/…
   at` while a drawing is open.
 - **Tests:** `tools/ui-scripts/workspaces.mitcad-ui` step 3b (Linux
-  `tools/ui-workspaces-test.sh`, Windows `app.ui-windows-workspaces`):
-  the card in place of the Browser's, a sheet shown from it, + Drawing,
-  Rename; `tools/ui-drawings-test.sh`: `drawingsDock` while a drawing is
-  open, `browserDock` back after Close Drawing;
-  `tools/ui-scripts/drawing-sheet-rows.mitcad-ui`
+  `tools/ui-workspaces-test.sh`): the card in place of the Browser's, a sheet
+  shown from it, + Drawing, Rename; `tools/ui-drawings-test.sh`:
+  `drawingsDock` while a drawing is open, `browserDock` back after Close
+  Drawing; `tools/ui-scripts/drawing-sheet-rows.mitcad-ui`
   (`tools/ui-drawing-sheet-rows-test.sh`, the Docked and the Floating
   layout): a sheet row's Rename…, Delete Sheet of another sheet, of the
   sheet shown and of another drawing's sheet, Delete Sheet disabled for
@@ -15412,13 +15260,6 @@ Materials' views*; `build/BuildLists.cpp`.
   structure <structure|all>`, `Build parts list view: <list|structured|parts>`,
   and in a view `Build BOM item: <indent><item|-> <name> x <quantity>
   (<structure>)` per row and `Build BOM totals: <mass> kg`.
-- **The test** `tools/ui-bom-structure-test.sh` (and
-  `app.ui-windows-bom-structure`, both the shared
-  `tools/ui-scripts/bom-structure.mitcad-ui` on `bom-structure.json`, a box
-  and a subassembly holding another box twice): both views, then the
-  subassembly Inseparable (one item among the parts, its children still
-  below it in the structured view), Phantom (its children a level up) and
-  Reference (no number, no quantity).
 
 ## Sheet process profiles
 
@@ -15442,8 +15283,7 @@ the reason in words as their tooltip (the `sheet_process` query): Corner
 Relief for metal; Glue Flap, Standard Box and Export Die Line for board;
 Finger Joint, T-Nut Slot, Kerf Bend and Flat Pack for laser sheet. Without
 sheet rules in the active component nothing is dimmed.
-`tools/ui-sheet-process-test.sh` (with `app.ui-windows-sheet-process` and
-`app.ui-macos-sheet-process`, the shared
+`tools/ui-sheet-process-test.sh` (the shared
 `tools/ui-scripts/sheet-process.mitcad-ui`) makes board rules with a crease
 table, finds Corner Relief dimmed and Glue Flap offered on a board sheet
 and edits the rules again.
@@ -15453,8 +15293,7 @@ The Sheet Parts tab's **Process** group (mitcad#1939): **Finger Joint**
 Count 0 for by the width, Clearance, End Margin, Flip) and **T-Nut Slot**
 (End Face, Mating Plate optional, Screw Diameter, Slot Length, Nut Width,
 Nut Thickness, Nut Distance, Clearance, Count), both dimmed for metal and
-board rules. `tools/ui-laser-sheet-test.sh` (with
-`app.ui-windows-laser-sheet` and `app.ui-macos-laser-sheet`, the shared
+board rules. `tools/ui-laser-sheet-test.sh` (the shared
 `tools/ui-scripts/laser-sheet.mitcad-ui`) joins two plates selected in the
 browser and adds a T-nut slot with its screw's hole.
 
@@ -15464,16 +15303,15 @@ a `sheet_fold` with the lattice as its own `kerf_bend` allowance. A fold
 with a kerf-bend allowance is edited in Kerf Bend, every other fold in
 Fold; Flange, Bend and Fold keep a fold's own allowance (written through
 the model's commands) when they edit it. `tools/ui-kerf-bend-test.sh`
-(with `app.ui-windows-kerf-bend` and `app.ui-macos-kerf-bend`, the shared
-`tools/ui-scripts/kerf-bend.mitcad-ui`) edits a living hinge's row pitch.
+(the shared `tools/ui-scripts/kerf-bend.mitcad-ui`) edits a living hinge's row
+pitch.
 
 **Flat Pack** (the Process group, laser sheet) takes a box body, Sheet
 Thickness, Inside Size, Finger Width, Clearance and the cut sheet's size,
 and on OK runs `add_flat_pack`: six finger-jointed plates and a cut sheet
 with them nested, one undo step. Its icon (`cut-sheet`, mitcad#5940) is a
 box beside its plates on a cut sheet, the fingers of one plate meeting the
-other's slots. `tools/ui-flat-pack-test.sh` (with
-`app.ui-windows-flat-pack` and `app.ui-macos-flat-pack`, the shared
+other's slots. `tools/ui-flat-pack-test.sh` (the shared
 `tools/ui-scripts/flat-pack.mitcad-ui`) turns a box into its plates and
 takes them back.
 
@@ -15509,29 +15347,19 @@ action on the selected board sheet with a Flat Pattern) asks for a `.dxf`
 or `.pdf` file and runs `export_die_line`. Its save dialog suggests
 `<design> - <body>.dxf` as a Flat Pattern's Export DXF… does
 (`designBodyFileBase`, mitcad#5790; logged `Export Die Line suggests <file
-name>`). `tools/ui-board-box-test.sh`
-(with `app.ui-windows-board-box` and `app.ui-macos-board-box`, the shared
-`tools/ui-scripts/board-box.mitcad-ui`) makes a folded 0201 box of
-corrugated board, finds Finger Joint dimmed for it and undoes it at once,
-then builds a FEFCO 0203 box and a FEFCO 0427 folder chosen from the Style
-list (mitcad#2226), then a FEFCO 0421 folder with Tuck 25 mm and Tabs 3,
-finds them again in Edit Standard Box, changes the tuck to 30 mm there
-(mitcad#2269), then Tabs to 4, the box following without a failed feature
-as one undo step, and finds another style refused by the model in words in
-the panel's message, the panel open (mitcad#2285).
+name>`).
 
 A **Flat Pack** or a **Standard Box** in the timeline opens in its own
 panel: double-clicking FlatPack1 edits its sheet thickness, finger width
 and clearance (`edit_feature`), double-clicking a standard box's rules
 (SheetRules1) its options (`edit_standard_box`; Sheet Rules leaves those
 rules to it); Standard Box's **As a Component** makes the box in a
-component of its own. The flat-pack and board-box UI tests edit them.
+component of its own.
 
 The Materials window's General tab has **Sheet Process** under Class
 (mitcad#1939): By Class (with the class's profile named: Laser Sheet for
 Wood and General Plastic, else Metal), Metal, Board or Laser Sheet; a
 choice runs `edit_material` with `sheet_process` (null for By Class).
-`tools/ui-scripts/wood-materials.mitcad-ui` sets a plywood to Board.
 
 ## Panelize (mitcad#2005)
 
@@ -15567,17 +15395,14 @@ body activates that component (`ActivateOnPick`, the `faces` input).
   volume 2160000.000 mm3`) and the remainder's change or removal.
 - Tests: the shared steps `tools/ui-scripts/panelize.mitcad-ui` on
   `tools/ui-scripts/panelize.json`, run by `tools/ui-panelize-test.sh`
-  (Linux, Xvfb), `app.ui-windows-panelize`
-  (`tools/ui-windows-panelize-test.ps1`) and `app.ui-macos-panelize`
-  (`tools/ui-macos-panelize-test.sh`): a 600 × 400 × 300 box made a
-  cabinet of 18 mm panels in three steps, the faces picked in the Left,
-  Right, Back, Top and Bottom views: the sides, the back, then the top and
-  bottom with Remove Remainder; each panel's volume, the box's own body
-  removed. Then `panelize-loose.json` in a window of its own, a cabinet of
-  12 mm boards drawn as one body with its top off: the bottom panelized
-  leaves eight bodies, a browser row for each of the six uprights. The
-  SOLID menus' tests (`tools/ui-solid-menus-test.sh`,
-  `app.ui-windows-solid-menus`) list it after Split Body.
+  (Linux, Xvfb): a 600 × 400 × 300 box made a cabinet of 18 mm panels in three
+  steps, the faces picked in the Left, Right, Back, Top and Bottom views: the
+  sides, the back, then the top and bottom with Remove Remainder; each panel's
+  volume, the box's own body removed. Then `panelize-loose.json` in a window
+  of its own, a cabinet of 12 mm boards drawn as one body with its top off:
+  the bottom panelized leaves eight bodies, a browser row for each of the six
+  uprights. The SOLID menus' tests (`tools/ui-solid-menus-test.sh`) list it
+  after Split Body.
 
 ## Turning in the CNC group (mitcad#1869)
 
@@ -15891,9 +15716,7 @@ diameter with driven tools on its turret.
   on the face`, `CAM live tools: Setup 1: face, 2 operation(s), left 0,
   gouge 0, 0 rapid cut(s)`, `CAM machine form accepted: mill-turn: live
   tools on a C axis`; the rest as the CNC group's.
-- **Tests:** `tools/ui-cam-mill-turn-test.sh` (Linux, Xvfb),
-  `app.ui-windows-cam-mill-turn` (`cmake/ui-tests/windows/`) and
-  `app.ui-macos-cam-mill-turn` (`cmake/ui-tests/macos/`) run the shared
+- **Tests:** `tools/ui-cam-mill-turn-test.sh` (Linux, Xvfb) runs the shared
   script `tools/ui-scripts/cam-mill-turn.mitcad-ui` on
   `tools/ui-scripts/cam-mill-turn.json` (a block on a lathe with a C axis
   and live tools): a lathe setup, Turn Facing and a Drill on the face from
@@ -15935,17 +15758,6 @@ the Y axis, the B head and the sub-spindle"; the design in
   triangles, milled 812.4, left 3051.2, gouge 0, 0 rapid cut(s)`, `CAM
   live tools: Setup 1: plane, 1 operation(s), left 0, gouge 0, 0 rapid
   cut(s)`; the rest as the previous section's.
-- **Tests:** `tools/ui-cam-mill-turn-axes-test.sh` (Linux, Xvfb),
-  `app.ui-windows-cam-mill-turn-axes` and `app.ui-macos-cam-mill-turn-axes`
-  run the shared script `tools/ui-scripts/cam-mill-turn-axes.mitcad-ui` on
-  `tools/ui-scripts/cam-mill-turn-axes.json` (a block on a lathe with
-  every axis, a rectangle on the XZ plane): a setup handing over, Turn
-  Facing from its panel, a flat with the Y axis, a hole on a plane tilted
-  by the B head, the rectangle wrapped onto the diameter, the part-off and
-  the back on the sub-spindle, Generate, Simulate (the stock in 3D) and
-  Post Process… (G19, G68.2 with G53.1 and G69, G7.1 on the 15 mm
-  cylinder, the spindles synchronised, the sub-spindle's chuck, G55 and
-  its spindle).
 
 ## In-app tutorials (mitcad#2012)
 
@@ -16170,8 +15982,7 @@ guide steps are in [docs/tutorials.md](../docs/tutorials.md).
   what follows its end (the actions' update, the page's next step) never
   reads the document under the job. UI test
   `tools/ui-scripts/guide-sketch-input.mitcad-ui` (Linux
-  `tools/ui-guide-sketch-input-test.sh`, `app.ui-windows-guide-sketch-input`,
-  `app.ui-macos-guide-sketch-input`).
+  `tools/ui-guide-sketch-input-test.sh`).
 - **A step with hold** (`"hold": true`, mitcad#2368): once done (`step_done`
   sent at once, once) it logs `Guide: holding input after step <id>` and
   keeps the application event filter: its callout and outline hidden, every
@@ -16253,13 +16064,7 @@ delay, a click held back on the timeline heard as `held` and the hint
 shown at once, stopped by the page, and the learner's own click on the row
 through the playing hint completing the step; an orbit step's
 demonstration of the configured gesture with its key held, ended by Leave
-Tutorial), `app/tests/guide_demonstration.cpp`, `tools/ui-guide-navigate-test.sh` (`navigate` steps on the demo
-block through the test step `guide-step`: an orbit step left open by a
-wheel zoom, a pan and a press without a move and done once by an orbit
-drag, done after a scheme change by that scheme's orbit gesture, a zoom
-step by the wheel, an orbit step by an arrow key, an Alt + left orbit free
-during a step aimed at a command; mitcad#2369), and
-`ui_guide` in `tools/ui-mcp-live.py` and
+Tutorial), `app/tests/guide_demonstration.cpp`, `ui_guide` in `tools/ui-mcp-live.py` and
 `tools/ui-windows-mcp-test.ps1`. The Python script runs with
 `MITCAD_LOG_PICKS=1`, as the shell and PowerShell test libraries do, so
 that the XY plane's logged place is one a click there picks; each run of the
@@ -16401,10 +16206,8 @@ the point, containing the face's normal there, turned about it.
   reference, at an edge's middle, following the box; a cylinder without
   and with its axis as reference; a sphere; references along the normal
   refused; saved without angle and reference);
-  `tools/ui-construct-perpendicular-plane-test.sh` (Linux, Xvfb),
-  `app.ui-windows-construct-perpendicular-plane` and
-  `app.ui-macos-construct-perpendicular-plane` run the shared script
-  `tools/ui-scripts/construct-perpendicular-plane.mitcad-ui` on
+  `tools/ui-construct-perpendicular-plane-test.sh` (Linux, Xvfb) runs the
+  shared script `tools/ui-scripts/construct-perpendicular-plane.mitcad-ui` on
   `construct-perpendicular-plane.json` (a cylinder and a sketch point): the
   body alone selected, its one Construct command in the menu itself
   (mitcad#7264); the point and the side selected, the context menu's Construct starts it, OK
@@ -16463,9 +16266,8 @@ cuts"; the user guide's "Assembly cuts").
     cuts without a scope), Objects to Cut as before. An edited hole with a
     scope keeps the list wherever its component is. Log: `Hole: hidden
     targets start unchecked: ...`.
-- **Tests:** `tools/ui-cut-linked-assembly-test.sh` (Linux, Xvfb),
-  `app.ui-windows-cut-linked-assembly` and `app.ui-macos-cut-linked-assembly`
-  run the shared script `tools/ui-scripts/cut-linked-assembly.mitcad-ui` on
+- **Tests:** `tools/ui-cut-linked-assembly-test.sh` (Linux, Xvfb) runs the
+  shared script `tools/ui-scripts/cut-linked-assembly.mitcad-ui` on
   a holder linking a block (`cut-linked-assembly-part.json`,
   `cut-linked-assembly-holder.json`): Extrude Cut lists the linked
   occurrence left out, a click on its check box (logged `Cut target check
@@ -16522,8 +16324,8 @@ design](../core/model-api/src/reference/linked-designs.md#linked-parts-of-a-desi
   button that links the whole design again. OK runs `set_link_parts`: one
   undo step (`Choose Linked Parts of <component>`), none when nothing
   changed. Its messages (a chosen part the design no longer has: "Bracket:1
-  is no longer in board.mitcad; its saved shape is kept"; a body of the
-  chosen parts that could not be built, with its feature and the reason) go
+  is no longer in board.mitcad; its saved shape is kept"; a feature of the
+  chosen parts that could not be built, with the reason) go
   to the message band as warnings, as Update Link's do; a joint on a part no longer
   chosen keeps its place with a warning in words on the timeline.
 - **Log lines:** `Insert Component asked: board.mitcad`, `Insert
@@ -16536,8 +16338,7 @@ design](../core/model-api/src/reference/linked-designs.md#linked-parts-of-a-desi
   whole design`, `canceled`); `Linked parts of board: Bracket:1` after the
   insert; `Choose Linked Parts of C1: Bracket:1, Bracket:2; 2 bodies`.
 - **Tests:** `core/model-tests/links/src/link_parts_tests.rs`;
-  `tools/ui-link-parts-test.sh` (Linux, Xvfb), `app.ui-windows-link-parts`
-  and `app.ui-macos-link-parts` run the shared script
+  `tools/ui-link-parts-test.sh` (Linux, Xvfb) runs the script
   `tools/ui-scripts/link-parts.mitcad-ui` on `link-parts-source.json`
   (Bracket placed twice and Board) and `link-parts-holder.json`: Insert
   Component > Linked > Choose parts… with Bracket:1 ticked holds its body
@@ -16606,13 +16407,11 @@ pinned; the search finds it also as `fill`, `boundary`, `cell`,
 - Tests: `app.unit`'s `command_layout.cpp` (its two places); the shared
   steps `tools/ui-scripts/boundary-fill.mitcad-ui` on
   `tools/ui-scripts/boundary-fill.json`, run by
-  `tools/ui-boundary-fill-test.sh` (Linux, Xvfb),
-  `app.ui-windows-boundary-fill` (`tools/ui-windows-boundary-fill-test.ps1`)
-  and `app.ui-macos-boundary-fill` (`tools/ui-macos-boundary-fill-test.sh`):
-  four untrimmed surfaces and two construction planes picked, their one
-  closed region taken at once and filled as a new body; a block and a
-  plane across it, Cut, the far region's dot clicked, the block keeps its
-  half; Undo, and the first fill edited, its panel opened with its cell.
+  `tools/ui-boundary-fill-test.sh` (Linux, Xvfb): four untrimmed surfaces and
+  two construction planes picked, their one closed region taken at once and
+  filled as a new body; a block and a plane across it, Cut, the far region's
+  dot clicked, the block keeps its half; Undo, and the first fill edited, its
+  panel opened with its cell.
 
 ## Draft Analysis (mitcad#2166)
 
@@ -16709,17 +16508,14 @@ Analysis.
   the log line, the result area's words and swatches, the overlay's three
   classes and its log, their shading, the refinement),
   `app/tests/color_roles.cpp` (the three roles off the status hues and
-  apart from each other in hue and lightness), the UI tests
-  `tools/ui-draft-analysis-look-test.sh`,
-  `app.ui-windows-draft-analysis-look` and
-  `app.ui-macos-draft-analysis-look` (the refinement in the panel, kept,
+  apart from each other in hue and lightness), the UI test
+  `app.ui-windows-draft-analysis-look` (the refinement in the panel, kept,
   edited and opened again; the view's pixels on both backgrounds and in
   both layouts), `app/tests/command_layout.cpp`
   (its place); `core/model-tests/analysis/src/draft_analysis_tests.rs`;
   `core/model-leaves/src/print_analysis_tests.rs` (a box with drafted walls,
-  exact areas; a sphere by class); the UI tests
-  `tools/ui-draft-analysis-test.sh`, `app.ui-windows-draft-analysis` and
-  `app.ui-macos-draft-analysis` run the shared script
+  exact areas; a sphere by class); the UI test
+  `tools/ui-draft-analysis-test.sh` runs the shared script
   `tools/ui-scripts/draft-analysis.mitcad-ui` on `draft-analysis.json` (a
   base with a 2° taper and a boss with square walls): the classes pulled
   along +Z, at 3°, flipped and along Plane1 picked in the Browser, then
@@ -16786,12 +16582,11 @@ outlines each; none when two of its closed curves cross) as `outline` and
   `idle-pick-places` now logs the profiles' places too.
 - Tests: `app.unit` (`tests/profile_picks.cpp`: the start sets, the next
   start after the ring is used, whole sketch picks, the note, the unfilled
-  rows); `tools/ui-outline-set-test.sh` and `app.ui-windows-outline-set`
-  (the shared script `tools/ui-scripts/outline-set.mitcad-ui`: the holes
-  unfilled, hovered and picked with no command, the start on a crossing
-  sketch with its note, the plate's start and its sketch picked on the
-  timeline and the Browser while Extrude is open and before it, a crossing
-  sketch picked with its note).
+  rows); `tools/ui-outline-set-test.sh` (the shared script
+  `tools/ui-scripts/outline-set.mitcad-ui`: the holes unfilled, hovered and
+  picked with no command, the start on a crossing sketch with its note, the
+  plate's start and its sketch picked on the timeline and the Browser while
+  Extrude is open and before it, a crossing sketch picked with its note).
 - On a face sketch made with the face's outline (mitcad#2903, GitHub
   mitcad/Mitcad#908): the face's leftover around the drawn shapes is no
   member of the outline set while the drawn curves bound an area, so
@@ -16800,10 +16595,6 @@ outlines each; none when two of its closed curves cross) as `outline` and
   Intersect a hole, as if the choices were swapped; the panel, the model
   and the kernel map Cut and Intersect as named). The leftover's row has no
   `outline`, so Show profiles shades it as a face-bounded one.
-  `tools/ui-extrude-cut-intersect-test.sh` (script
-  `tools/ui-scripts/extrude-cut-intersect.mitcad-ui`) checks the start, the
-  previews and the committed bodies of Cut and Intersect, and the
-  Operation each reopened feature shows.
 
 ## Group identical parts in the Bill of Materials' views (mitcad#2215)
 
@@ -16824,11 +16615,6 @@ with its `view` (`parts`, `structured`; the model's rules in
   as in Every component.
 - The setting stays `build/groupIdenticalParts` and is shared by the
   views; switching the view keeps it.
-- **The test**: the shared `tools/ui-scripts/bom-structure.mitcad-ui`
-  (`tools/ui-bom-structure-test.sh`, `app.ui-windows-bom-structure`)
-  checks the option enabled in Parts only and Structured, Base and the two
-  equal Rails one row `1 Base x 3` in Parts only, and the structured view
-  unchanged (Base and the Rails are no siblings).
 
 ## Cell Grid
 
@@ -16883,26 +16669,14 @@ hexagon cells) is the timeline's too (`featureIcon`).
   than 1000 cells with the count, a margin with both edge cell choices
   Trimmed, keep-out profiles in another plane or of two sketches).
 - Logged on OK: `Added cell grid (hexagon, whole edge cells) of 1
-  profile(s): size 8, web 2, depth 4, negative`.
+  profile(s): size 8, web 2, depth 4, negative`; a Keep-Out Profile's pick
+  `Cell Grid Keep-Out Profiles: 1 profile [profile r{…} of F3]`.
 - Tests: the shared `tools/ui-scripts/cell-grid.mitcad-ui` on
   `tools/ui-scripts/cell-grid.json` (`tools/ui-cell-grid-test.sh` on
-  Linux, `app.ui-windows-cell-grid`, `app.ui-macos-cell-grid`): a
-  rectangle with a circle inside sketched on a plate's top face, Cell
-  Grid of hexagons of size 8 and web 2, 4 deep, on the rectangle's
-  region (34 cells, the body's volume 52462.115 mm3), then edited to
-  circles (34 cells, 53163.894 mm3). Keep-Out Profiles and Keep-Out Edge
-  Cells (mitcad#4869): `tools/ui-scripts/cell-grid-keepouts.mitcad-ui`
-  on `tools/ui-scripts/cell-grid-keepouts.json`
-  (`tools/ui-cell-grid-keepouts-test.sh`, Floating and Docked): another
-  sketch's rectangle across the field's edge picked as a Keep-Out
-  Profile (`select_keepouts`, then the profile; logged `Cell Grid
-  Keep-Out Profiles: 1 profile [profile r{…} of F3]`), Keep-Out Edge
-  Cells Trimmed; the preview's remark and the committed feature's
-  (`Feature remark: 37 cells (26 whole, 11 trimmed), open area 1727.15
-  mm² …`) give the same cells, the body 53091.43 mm3; the timeline's
-  double click shows both inputs as committed (the selection's log line
-  and `keepout_clip=free` among the panel's choices), and Whole at the
-  keep-outs leaves 26 cells (54235.73 mm3).
+  Linux): a rectangle with a circle inside sketched on a plate's top face,
+  Cell Grid of hexagons of size 8 and web 2, 4 deep, on the rectangle's region
+  (34 cells, the body's volume 52462.115 mm3), then edited to circles (34
+  cells, 53163.894 mm3).
 - Timing: `tools/cell-grid-timing.sh` (mitcad#4869, not a test) makes a
   plate like the report's (`tools/ui-scripts/cell-grid-plate.json`) and
   times each case's preview, OK and Recompute All at about 700 and about
@@ -17033,9 +16807,7 @@ A scan compared with its design, kept like Draft Analysis.
   query, the measured points' places, the log line, the words, the scale
   and the overlay's colored points), `app/tests/color_roles.cpp` (the
   scale's roles), `app/tests/command_layout.cpp` (the places); the UI
-  tests `tools/ui-point-cloud-deviation-test.sh`,
-  `app.ui-windows-point-cloud-deviation` and
-  `app.ui-macos-point-cloud-deviation` run the shared script
+  tests `tools/ui-point-cloud-deviation-test.sh` runs the shared script
   `tools/ui-scripts/point-cloud-deviation.mitcad-ui` on
   `point-cloud-deviation.json` (a block 20 x 20 x 10 mm) and a scan the
   runners write (16 points 0.5 mm above its top, 16 points 0.3 mm inside
@@ -17164,14 +16936,7 @@ each starts with the design's first cloud.
   faces moved by (0.6, -0.4, 0.3) mm with 3 outliers): the outliers
   filtered out into *Scan Filtered*, its alignment from its row's menu
   with the remaining deviation stated and applied as one undo step, its
-  mesh body, saved. The UI tests `tools/ui-point-cloud-pairs-test.sh`,
-  `app.ui-windows-point-cloud-pairs` and `app.ui-macos-point-cloud-pairs`
-  (mitcad#2565) run `tools/ui-scripts/point-cloud-pairs.mitcad-ui` on
-  `point-cloud-pairs.json` (the block and a scan of its faces turned 30
-  degrees and moved 20 mm): three point pairs clicked in the view (a
-  wrong second point taken back by Backspace) and the best fit align the
-  scan within 0.01 mm RMS, its box the block's again; a crop box, its X To
-  handle dragged and its values typed, keeps the 140 points inside it.
+  mesh body, saved.
 
 ## The Parameters window's empty row and delete buttons (mitcad#2202)
 
@@ -17243,9 +17008,8 @@ menu, `framework/ParameterField.cpp`, mitcad#567, mitcad#568).
   bottom row: OK` (on the Tables tab; `Import, Export, Edit Formula, OK`
   on the Parameters tab).
 - **Tests:** `core/model-tests/api/src/parameter_users_2202_tests.rs`
-  (`used_by`, and `delete_parameter` refusing what it names); the UI tests
-  `tools/ui-parameters-new-row-test.sh`, `app.ui-windows-parameters-new-row`
-  and `app.ui-macos-parameters-new-row` run the shared script
+  (`used_by`, and `delete_parameter` refusing what it names); the UI test
+  `tools/ui-parameters-new-row-test.sh` runs the shared script
   `tools/ui-scripts/parameters-new-row.mitcad-ui` on
   `parameters-new-row.json`: three parameters typed one after the other, a
   taken name refused and kept, an unused parameter deleted by its button
@@ -17276,14 +17040,6 @@ radius and a zero height are the model's refusals in words in the
 preview (*that is a cylinder, use Cylinder*). Place On on another
 component's face activates it, and a shaft of another component links
 the cone in, as for the other primitives (`ActivateOnPick.cpp`).
-
-- **The test**: the shared `tools/ui-scripts/primitive-cone.mitcad-ui`
-  (the Linux script `ui-primitive-cone-test.sh` in `tools/`,
-  `app.ui-windows-primitive-cone`, `app.ui-macos-primitive-cone`) places
-  a cone on the XY plane by its row in the browser with the defaults (one
-  body of 1000 pi mm3, two faces, one flat), edits it into a frustum with
-  Top Radius 4 mm (1560 pi mm3, three faces, two flat), and checks Undo
-  and Redo between the two.
 
 ## Macros and scripts (mitcad#2245)
 
@@ -17458,9 +17214,7 @@ object names, the settings and the log lines below keep their names.
   (the form).
 - **Tests:** `app/tests/parameter_form.cpp` (app.unit: the compact form's
   labels, choices' labels and controls); the UI
-  tests `tools/ui-favorite-parameters-test.sh`,
-  `app.ui-windows-favorite-parameters` and
-  `app.ui-macos-favorite-parameters` run the shared script
+  tests `tools/ui-favorite-parameters-test.sh` runs the shared script
   `tools/ui-scripts/favorite-parameters.mitcad-ui` on
   `favorite-parameters.json` in the Floating and then the Docked layout:
   the empty card, Open Parameters… and two parameters published there (one
@@ -17541,15 +17295,14 @@ open`, the curve where the sketch has it now; its previews log as
 Equation Curve's (`Preview Edit Equation Curve curve: …`).
 
 The test: the shared `tools/ui-scripts/sketch-equation-curve.mitcad-ui`
-(`tools/ui-sketch-equation-curve-test.sh`,
-`app.ui-windows-sketch-equation-curve`, `app.ui-macos-sketch-equation-curve`;
-fixture `sketch-equation-curve.json` with the parameter `r` = 3 mm) makes
-the involute `x = r*(cos(t)+t*sin(t))`, `y = r*(sin(t)-t*cos(t))` for `t`
-from 0 to 2 in the panel, closes its profile with two lines through the
-origin and extrudes it 12 mm (12 mm² and 144 mm³), sets `r` to 12 mm and
-checks the profile (192 mm²), the body (2304 mm³) and, double-clicking the
-curve, the log of Edit Equation Curve with the curve's new ends; then edits
-`x` to `r*(cos(t)+t*sin(t)) + 1` and checks that the ends keep their points
+(`tools/ui-sketch-equation-curve-test.sh`; fixture
+`sketch-equation-curve.json` with the parameter `r` = 3 mm) makes the involute
+`x = r*(cos(t)+t*sin(t))`, `y = r*(sin(t)-t*cos(t))` for `t` from 0 to 2 in
+the panel, closes its profile with two lines through the origin and extrudes
+it 12 mm (12 mm² and 144 mm³), sets `r` to 12 mm and checks the profile (192
+mm²), the body (2304 mm³) and, double-clicking the curve, the log of Edit
+Equation Curve with the curve's new ends; then edits `x` to
+`r*(cos(t)+t*sin(t)) + 1` and checks that the ends keep their points
 and the profile grows to 202.45 mm².
 
 ## Decals
@@ -17692,8 +17445,8 @@ with a status line. Preferences › MitCad Cloud does both
 | `cloud.sign_out` Sign Out of MitCad Cloud | the token revoked and removed from the keychain, and MitCad Cloud turned off (uploads, the edit lock and live events stopped; the app's own key stays in the keychain); saves wait on this computer |
 | `cloud.open` Open from MitCad Cloud... | spaces (My projects, organizations) and Shared with you, folders browsed, a search of the list; entries without access marked "No access" and not opened; a project or a file shared alone fetched into its working copy (progress in the status bar) and opened as Open Project opens one |
 | `cloud.new_project` New Project in MitCad Cloud... | New Project's Storage **MitCad Cloud** runs it too (mitcad#2628, `MainWindow::newMitCadCloudProject`); the command stays for the command search, MCP and shortcuts. the Start page's add card of My public projects once the groups are read (mitcad#2336), else the dialog (only for this: Move Project and Publish Design ask on the card): group (My public projects, an organization), folder, license (a personal, public space, with the public-project notice; the licenses the service takes, CC BY 4.0 first; sent as the project's `licence`), name; Create Project makes it with its marker uploaded and opens it |
-| `cloud.move_project` Move Project to MitCad Cloud... | Project Settings' Storage change to **MitCad Cloud** runs it too (mitcad#2628, `MainWindow::moveProjectToMitCadCloud`, also the Start page's project menu); the command stays for the command search, MCP and shortcuts. the whole current local project goes to a new MitCad Cloud project, but only its designs (`*.mitcad`) are uploaded, with its B-rep store, its marker and its picture (mitcad#2467). Its unsaved changes are asked first with the save question; signs in first when signed out. Its details are asked by the Start page's add card (mitcad#2486, as **New Project in MitCad Cloud...** asks them): the Start tab shows with My public projects' card in its move form (shown once the MitCad Cloud groups are read), titled "Move the project “<its shown name>” to MitCad Cloud"; above the name what goes: every design with its folder ("shade.mitcad — in parts"; a long list scrolls) and their count ("5 designs in 2 folders"), the files that are not designs named as staying on this computer ("3 other files stay on this computer: only designs are uploaded.", their names on hover; never uploaded), the releases marked in it ("2 releases stay marked only in the local project: MitCad Cloud keeps no releases.", the label `startAddMoveReleases`, mitcad#6480) and, for a project with a git remote, "Its versions are also on github.com: the copy in MitCad Cloud is public."; a project with no design is refused in words and **Move** stays off. **Group** (My public projects first, then each organization's space where the account is an Editor or a Manager, as the old dialog listed them; another group reads its folders into Folder, shows License and the public notice only for My public projects and *Projects in an organization's space are private to the organization.* otherwise; logged `Start page add card groups: My public projects | Example Machines`, `Start page add card group: Example Machines (folders: Drivetrain)`), **Name** (the project's shown name), **Folder**, **License** (CC BY 4.0 first) and **Tags** as for a new project, the public-project notice (so no second question), then **What to upload**: **The newest version of each design** or **All saved history** (every saved version, oldest first, then unsaved changes as the newest; off, with its reason on hover, for a project that keeps no versions); the local folder stays as it is. A project with top-level folders asks one thing more (mitcad#2336): **One project**, or **A project per folder** (the default with more than three folders): a cloud folder named after the project with one project for each top-level folder that holds designs and one, named after the project, for the designs at its top, each taking its own designs' history; the parts listed with their designs, counted by designs only. **Move** in place of Create runs the core's `create_project` with `source` (and `history: all`, `part` per part; `CloudSpaces::moveLocal`) and then sets the typed tags on each project made (`resource_tags`, as the card does for a new project). A refusal (a name already there, a failure) is said on the card in words. **Cancel** takes the window back to its design. After the move the window goes back to its design and the moved project's working copy opens (as a project opens from MitCad Cloud: this window, or another tab); its band says where it went ("“Lamp” moved to MitCad Cloud. In My public projects as a draft: public from its first save; Publish lists it in the gallery.") with **View on the Web** (the project's page, as the Start page's) and **Dismiss**; a project per folder opens nothing and the status bar says where they went ("“Lamp” is in MitCad Cloud as a folder with 3 projects. …"); tags that could not be kept are said in the status bar. The Start page's local project menu has it too. Logs `Cloud: move project Lamp`, `Start page add card: Move Lamp to My public projects`, `Start page add card move: 1 designs in 1 folders, 2 other files stay: parts/shade.mitcad` (with `, a git remote at github.com`), `Start page add card move: 1 parts, one project by default`, its rows' places `Start page add card move row parts/shade.mitcad at x,y`, `Start page add card: moving Lamp as Lamp (one project, the newest versions)`, `Cloud spaces: moved the local project Lamp to MitCad Cloud`, `Cloud spaces: tags of Lamp: desk-lamp | lighting`, `Start page add card: moved Lamp`, `Cloud: moved Lamp, 0 saved versions, licence CC-BY-4.0` and the notice as `Cloud band: … [View on the Web, Dismiss]`; UI tests `tools/ui-cloud-move-project-test.sh` and its Windows and macOS wrappers (the stand-in's `/fake/state` lists the tags kept by path) |
-| `cloud.publish_design` Publish Design to MitCad Cloud... (File › Share; also Manage › Share, a button labeled Cloud, mitcad#2777) | one design as a MitCad Cloud project of its own (mitcad#2470): the window's open design (a design of any project, or one outside a project; its unsaved changes asked first with the save question, its saved file goes), or a design row's in the Projects panel. Signs in first when signed out. Its details are asked by the Start page's add card (mitcad#2480, as **New Project in MitCad Cloud...** asks them): the Start tab shows with My public projects' card in its publish form (shown once the MitCad Cloud groups are read), titled "Publish “<design>” to MitCad Cloud" with the line "A copy of this design becomes a project of its own; the design here stays as it is." under it and, under that, how it differs from Submit to Community Library (mitcad#2777, `moving::publishReviewText`, the label `startAddReviewNote`, in the untitled design's form too): "The project is made at once, with no review; Submit to Community Library sends a library to review first."; **Group** as Move Project's (an organization's copy is private to it and not published in the gallery: no License, Description or Category), **Name** the design's own, **Folder** (the group's top or one of its folders), **License** (CC BY 4.0 first) and **Tags** as for a new project, then the publication's **Description** and **Category** (the gallery's categories, read as the project card's Publish… reads them; the first chosen), the public-project notice, and **Publish** in place of Create; nothing is listed and nothing split. The window's own design gets its preview made from the view first (it may never have been saved here). **Publish** runs the core's `create_project` with `design`, which copies the saved file, with the B-rep files it refers to, into the new project's working copy and uploads it, then sets the typed tags on the new project (`resource_tags`, as the card does for a new project); nothing else of its folder or project goes, and both stay as they are. Then it is published in the Community gallery at once (mitcad#2487; the page came out empty when that was a second step): the design's preview is copied as the copy's (previews are kept by a design's path), the 3D view is made from the copy off the UI thread, and the core's `publish` sends the title (the Name), the description, the tags, the category and the license with the preview as its picture and the 3D view (`CloudSpaces::publish`, as the project card's Publish…; the files' code is `files/PublicationFiles.*`, shared by both), the description kept as the project's too; the card says *Making the project…*, *Making the 3D view…*, *Publishing…* meanwhile. A refusal before the project is made (a name already there, no category, a failure) is said on the card in words. **Publish** and **Cancel** both take the window back to its design, which stays open (the new project's working copy is not opened), and after Publish its band says it is in the gallery ("A copy of “Bench” is published in the Community gallery as a project of its own, kept in My public projects.") with **View on the Web** (the publication's page) and **Dismiss**. A publication refused after the project was made leaves it a draft, said in the status bar ("“Bench” is in MitCad Cloud as a draft but could not be published: <why>. Publish… on its card on the Start page tries again."), the band then the draft's ("A copy of “Bench” is in MitCad Cloud as a project of its own. In My public projects as a draft: …"); tags that could not be kept are said in the status bar. Logs `Cloud: publish design Bench.mitcad`, `Start page add card: Publish Bench.mitcad to My public projects`, `Start page add card: publishing Bench.mitcad as Bench`, `Cloud spaces: published a copy of Bench.mitcad as Bench in My public projects`, `Cloud spaces: tags of Bench: outdoor | slatted-seat`, `Start page add card categories: Mechanical | Household`, `Cloud publish design: the preview copied with it`, `Start page add card: 1 pictures and a 3D view of 1 designs`, `Cloud spaces: published Bench as p1`, `Start page add card: Bench in the gallery as p1` (`not in the gallery: <why>`), `Start page add card: published Bench`, `Cloud: published Bench as Bench, licence CC-BY-4.0`, `Cloud: Bench in the gallery as p1`; UI tests `tools/ui-cloud-publish-design-test.sh` and its Windows and macOS wrappers against the stand-in's groups scenario (its `/fake/state` lists the tags kept by path, `/fake/community` each publication's category, uploaded `pictures` and project path) |
+| `cloud.move_project` Move Project to MitCad Cloud... | Project Settings' Storage change to **MitCad Cloud** runs it too (mitcad#2628, `MainWindow::moveProjectToMitCadCloud`, also the Start page's project menu); the command stays for the command search, MCP and shortcuts. the whole current local project goes to a new MitCad Cloud project, but only its designs (`*.mitcad`) are uploaded, with its B-rep store, its marker and its picture (mitcad#2467). Its unsaved changes are asked first with the save question; signs in first when signed out. Its details are asked by the Start page's add card (mitcad#2486, as **New Project in MitCad Cloud...** asks them): the Start tab shows with My public projects' card in its move form (shown once the MitCad Cloud groups are read), titled "Move the project “<its shown name>” to MitCad Cloud"; above the name what goes: every design with its folder ("shade.mitcad — in parts"; a long list scrolls) and their count ("5 designs in 2 folders"), the files that are not designs named as staying on this computer ("3 other files stay on this computer: only designs are uploaded.", their names on hover; never uploaded), the releases marked in it ("2 releases stay marked only in the local project: MitCad Cloud keeps no releases.", the label `startAddMoveReleases`, mitcad#6480) and, for a project with a git remote, "Its versions are also on github.com: the copy in MitCad Cloud is public."; a project with no design is refused in words and **Move** stays off. **Group** (My public projects first, then each organization's space where the account is an Editor or a Manager, as the old dialog listed them; another group reads its folders into Folder, shows License and the public notice only for My public projects and *Projects in an organization's space are private to the organization.* otherwise; logged `Start page add card groups: My public projects | Example Machines`, `Start page add card group: Example Machines (folders: Drivetrain)`), **Name** (the project's shown name), **Folder**, **License** (CC BY 4.0 first) and **Tags** as for a new project, the public-project notice (so no second question), then **What to upload**: **The newest version of each design** or **All saved history** (every saved version, oldest first, then unsaved changes as the newest; off, with its reason on hover, for a project that keeps no versions); the local folder stays as it is. A project with top-level folders asks one thing more (mitcad#2336): **One project**, or **A project per folder** (the default with more than three folders): a cloud folder named after the project with one project for each top-level folder that holds designs and one, named after the project, for the designs at its top, each taking its own designs' history; the parts listed with their designs, counted by designs only. **Move** in place of Create runs the core's `create_project` with `source` (and `history: all`, `part` per part; `CloudSpaces::moveLocal`) and then sets the typed tags on each project made (`resource_tags`, as the card does for a new project). A refusal (a name already there, a failure) is said on the card in words. **Cancel** takes the window back to its design. After the move the window goes back to its design and the moved project's working copy opens (as a project opens from MitCad Cloud: this window, or another tab); its band says where it went ("“Lamp” moved to MitCad Cloud. In My public projects as a draft: public from its first save; Publish lists it in the gallery.") with **View on the Web** (the project's page, as the Start page's) and **Dismiss**; a project per folder opens nothing and the status bar says where they went ("“Lamp” is in MitCad Cloud as a folder with 3 projects. …"); tags that could not be kept are said in the status bar. The Start page's local project menu has it too. Logs `Cloud: move project Lamp`, `Start page add card: Move Lamp to My public projects`, `Start page add card move: 1 designs in 1 folders, 2 other files stay: parts/shade.mitcad` (with `, a git remote at github.com`), `Start page add card move: 1 parts, one project by default`, its rows' places `Start page add card move row parts/shade.mitcad at x,y`, `Start page add card: moving Lamp as Lamp (one project, the newest versions)`, `Cloud spaces: moved the local project Lamp to MitCad Cloud`, `Cloud spaces: tags of Lamp: desk-lamp | lighting`, `Start page add card: moved Lamp`, `Cloud: moved Lamp, 0 saved versions, licence CC-BY-4.0` and the notice as `Cloud band: … [View on the Web, Dismiss]`; UI tests `tools/ui-cloud-move-project-test.sh` (the stand-in's `/fake/state` lists the tags kept by path) |
+| `cloud.publish_design` Publish Design to MitCad Cloud... (File › Share; also Manage › Share, a button labeled Cloud, mitcad#2777) | one design as a MitCad Cloud project of its own (mitcad#2470): the window's open design (a design of any project, or one outside a project; its unsaved changes asked first with the save question, its saved file goes), or a design row's in the Projects panel. Signs in first when signed out. Its details are asked by the Start page's add card (mitcad#2480, as **New Project in MitCad Cloud...** asks them): the Start tab shows with My public projects' card in its publish form (shown once the MitCad Cloud groups are read), titled "Publish “<design>” to MitCad Cloud" with the line "A copy of this design becomes a project of its own; the design here stays as it is." under it and, under that, how it differs from Submit to Community Library (mitcad#2777, `moving::publishReviewText`, the label `startAddReviewNote`, in the untitled design's form too): "The project is made at once, with no review; Submit to Community Library sends a library to review first."; **Group** as Move Project's (an organization's copy is private to it and not published in the gallery: no License, Description or Category), **Name** the design's own, **Folder** (the group's top or one of its folders), **License** (CC BY 4.0 first) and **Tags** as for a new project, then the publication's **Description** and **Category** (the gallery's categories, read as the project card's Publish… reads them; the first chosen), the public-project notice, and **Publish** in place of Create; nothing is listed and nothing split. The window's own design gets its preview made from the view first (it may never have been saved here). **Publish** runs the core's `create_project` with `design`, which copies the saved file, with the B-rep files it refers to, into the new project's working copy and uploads it, then sets the typed tags on the new project (`resource_tags`, as the card does for a new project); nothing else of its folder or project goes, and both stay as they are. Then it is published in the Community gallery at once (mitcad#2487; the page came out empty when that was a second step): the design's preview is copied as the copy's (previews are kept by a design's path), the 3D view is made from the copy off the UI thread, and the core's `publish` sends the title (the Name), the description, the tags, the category and the license with the preview as its picture and the 3D view (`CloudSpaces::publish`, as the project card's Publish…; the files' code is `files/PublicationFiles.*`, shared by both), the description kept as the project's too; the card says *Making the project…*, *Making the 3D view…*, *Publishing…* meanwhile. A refusal before the project is made (a name already there, no category, a failure) is said on the card in words. **Publish** and **Cancel** both take the window back to its design, which stays open (the new project's working copy is not opened), and after Publish its band says it is in the gallery ("A copy of “Bench” is published in the Community gallery as a project of its own, kept in My public projects.") with **View on the Web** (the publication's page) and **Dismiss**. A publication refused after the project was made leaves it a draft, said in the status bar ("“Bench” is in MitCad Cloud as a draft but could not be published: <why>. Publish… on its card on the Start page tries again."), the band then the draft's ("A copy of “Bench” is in MitCad Cloud as a project of its own. In My public projects as a draft: …"); tags that could not be kept are said in the status bar. Logs `Cloud: publish design Bench.mitcad`, `Start page add card: Publish Bench.mitcad to My public projects`, `Start page add card: publishing Bench.mitcad as Bench`, `Cloud spaces: published a copy of Bench.mitcad as Bench in My public projects`, `Cloud spaces: tags of Bench: outdoor | slatted-seat`, `Start page add card categories: Mechanical | Household`, `Cloud publish design: the preview copied with it`, `Start page add card: 1 pictures and a 3D view of 1 designs`, `Cloud spaces: published Bench as p1`, `Start page add card: Bench in the gallery as p1` (`not in the gallery: <why>`), `Start page add card: published Bench`, `Cloud: published Bench as Bench, licence CC-BY-4.0`, `Cloud: Bench in the gallery as p1`; UI tests `tools/ui-cloud-publish-design-test.sh` against the stand-in's groups scenario (its `/fake/state` lists the tags kept by path, `/fake/community` each publication's category, uploaded `pictures` and project path) |
 | `cloud.retry` Retry Uploads Now | the waiting saves uploaded now (also after each save and every minute) |
 | `cloud.pull` Get Newer Versions | newer versions others saved taken into the working copy (also on the live event of one); the open design read again when it has no unsaved changes |
 | `cloud.rights` Rights... | also in Project Settings of a MitCad Cloud project, its Sharing part (mitcad#2628: the project's rights); the command stays. who has access to the open design (else the project) and why: the person, the role and where it comes from; a Manager adds a person by e-mail address with a role, or removes a grant set here |
@@ -17838,8 +17591,7 @@ here:
   second window waits for it and takes what it kept.
 
 As MitCad ends they share the 2 s above; a report given up then goes at the
-next start, as the same report. UI test
-`tools/ui-cloud-close-report-test.sh`.
+next start, as the same report.
 
 Test hooks: `MITCAD_CLOUD_SERVICE` (the address; else the preference
 `cloud/service`, else https://cloud.mitcad.org), `MITCAD_TEST_CLOUD_BROWSER`
@@ -17954,9 +17706,8 @@ is first shown.
   where the license asks for it, the undo label; `cargo test -p
   mitcad-cloud` (`src/tests/community.rs`): drafts only when asked (Explore over projects), a draft fetched by its project's fork, the
   part fetched once with its record and attribution and refused without an
-  account; `tools/ui-insert-community-test.sh` (Linux, Xvfb),
-  `app.ui-windows-insert-community` and `app.ui-macos-insert-community`
-  run `tools/ui-scripts/insert-community.mitcad-ui` against the stand-in
+  account; `tools/ui-insert-community-test.sh` (Linux, Xvfb) runs
+  `tools/ui-scripts/insert-community.mitcad-ui` against the stand-in
   (`cloud test-server --scenario community`): no Insert from Community
   while off; Turn on MitCad Cloud; the published projects, Show drafts
   with the draft marked, the search; Insert of the Hex key holder linked
@@ -18132,18 +17883,17 @@ active window opens them (`MainWindow::openLink`,
   `app.unit` (`app/tests/cloud_links.cpp`: a start's argument,
   the socket's name, the forwarded bytes, the policy and the preferences'
   defaults, the words, the panel's rows, lines and log);
-  `tools/ui-cloud-links-test.sh` (Linux, Xvfb), `app.ui-windows-cloud-links` and `app.ui-macos-cloud-links` against
-  `cloud test-server --scenario links` (whose Hex key holder has a second
-  design, hex-key-tray.mitcad): a fresh MitCad's link to Cleo's design
-  signed in, its panel listing both designs and canceled with nothing
-  fetched or forked (the stand-in's `/fake/state` counts); a link to a
-  project Ada edits opened without a question (the working copy, the
-  design selected in the Projects panel, version 1 beside it); a later
-  start's link handed to the running MitCad through the socket, the start
-  ending, the other design chosen in the panel (`click-row
-  cloudLinkDesigns 1`) and opened as a copy in a new tab; a hostile link
-  refused (the TestDriver's `open-link`, as the system hands one over);
-  links off and MitCad Cloud off said with the setting; Don't ask again
+  `tools/ui-cloud-links-test.sh` (Linux, Xvfb) against `cloud test-server
+  --scenario links` (whose Hex key holder has a second design,
+  hex-key-tray.mitcad): a fresh MitCad's link to Cleo's design signed in, its
+  panel listing both designs and canceled with nothing fetched or forked (the
+  stand-in's `/fake/state` counts); a link to a project Ada edits opened
+  without a question (the working copy, the design selected in the Projects
+  panel, version 1 beside it); a later start's link handed to the running
+  MitCad through the socket, the start ending, the other design chosen in the
+  panel (`click-row cloudLinkDesigns 1`) and opened as a copy in a new tab; a
+  hostile link refused (the TestDriver's `open-link`, as the system hands one
+  over); links off and MitCad Cloud off said with the setting; Don't ask again
   (the linked design as a copy, no panel).
   Each start's link carries a hand-over id the wrapper got from the
   stand-in (`POST /api/v1/link-handoffs`): the stand-in's `/fake/state`
@@ -18274,19 +18024,17 @@ are read apart from any list that shows them, by `installedCloudLessons`
   `mitcad-zip`'s test of the entries' Unix modes; `app.unit`
   (`app/tests/cloud_links.cpp`: the lesson's question, its line and the
   message with MitCad Cloud off); `tools/ui-cloud-tutorial-links-test.sh`
-  (Linux, Xvfb), `app.ui-windows-cloud-tutorial-links` and
-  `app.ui-macos-cloud-tutorial-links` against `cloud test-server --scenario
-  links`, on the web browser component the build made: a fresh MitCad's
-  lesson link asked and canceled with no package downloaded; the course's
-  link signed in for the download, installed, its first lesson started in
-  the window's empty design with its own script run and its remote script
-  and `eval` refused by the policy; a later start's lesson link handed to
-  the running MitCad, the course unchanged; the Start page's tutorials
-  listing the lessons from MitCad Cloud; links off and MitCad Cloud off said with the
-  setting; the course hidden, its link refused and Update removing it. The
-  git source's tutorial page in `app.ui-*-tutorials`
-  (`tools/ui-tutorials-test.py`) has a remote script tag and `eval`, both
-  refused by the same policy.
+  (Linux, Xvfb) against `cloud test-server --scenario links`, on the web
+  browser component the build made: a fresh MitCad's lesson link asked and
+  canceled with no package downloaded; the course's link signed in for the
+  download, installed, its first lesson started in the window's empty design
+  with its own script run and its remote script and `eval` refused by the
+  policy; a later start's lesson link handed to the running MitCad, the course
+  unchanged; the Start page's tutorials listing the lessons from MitCad Cloud;
+  links off and MitCad Cloud off said with the setting; the course hidden, its
+  link refused and Update removing it. The git source's tutorial page in
+  `app.ui-*-tutorials` (`tools/ui-tutorials-test.py`) has a remote script tag
+  and `eval`, both refused by the same policy.
 
 
 ### Links reaching this MitCad (mitcad#2450)
@@ -18376,7 +18124,10 @@ administrator rights (`app/cloud/LinkScheme.*`,
   Don't ask again, Not Now, then Preferences › Links' status line and
   Make This MitCad Open Links writing the test's location; Don't ask again
   kept over a restart; nothing registered: the question, Register writing
-  the test's location; MitCad Cloud off asking nothing.
+  the test's location; MitCad Cloud off asking nothing. The Windows test
+  has a fifth start: a later MitCad started with a link hands it to the
+  running one through the named pipe and ends (mitcad#2403,
+  `tools/ui-scripts/link-handover.mitcad-ui`).
 
 ## The window when OpenGL fails at start (mitcad#2292)
 
@@ -18489,15 +18240,7 @@ Cylinder/Cone/Torus) still wants a real face.
 - **Tests:** `core/model-tests/features-construction/src/construction_tests.rs`
   (the axis perpendicular at a point on an origin, a construction and a
   fixed plane; a plane tangent and a plane perpendicular at a point of a
-  construction plane); `tools/ui-construct-axis-on-plane-test.sh` (Linux,
-  Xvfb), `app.ui-windows-construct-axis-on-plane` and
-  `app.ui-macos-construct-axis-on-plane` run the shared script
-  `tools/ui-scripts/construct-axis-on-plane.mitcad-ui` on
-  `construct-axis-on-plane.json` (Plane1 10 above XY, a construction point
-  at (20, 0, 5)): Axis Perpendicular at Point with Plane1, then with XY,
-  picked in the browser; logged `Added axis Axis1: origin (20, 0, 10),
-  direction (0, 0, 1)` and `Added axis Axis2: origin (20, 0, 0), direction
-  (0, 0, 1)`.
+  construction plane).
 
 ## Live tools on the sub-spindle (mitcad#2375)
 
@@ -18541,17 +18284,16 @@ tools on the sub-spindle"; the design in `docs/cam.md`, same title.
   sub-spindle, 1 operation(s), left 0, gouge 0, 0 rapid cut(s)`, `CAM
   finding Setup 1: The hand-over before Parting Off 1: the sub-spindle
   goes beyond its travel.`; the rest as the previous sections'.
-- **Tests:** `tools/ui-cam-mill-turn-sub-test.sh` (Linux, Xvfb),
-  `app.ui-windows-cam-mill-turn-sub` and `app.ui-macos-cam-mill-turn-sub`
-  run the shared script `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui` on
+- **Tests:** `tools/ui-cam-mill-turn-sub-test.sh` (Linux, Xvfb) runs the
+  script `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui` on
   `tools/ui-scripts/cam-mill-turn-sub.json` (a block on a lathe with every
-  axis): Edit Machine… with the B head's clamp and the Sub-Spindle page
-  (its speed, travel, chuck, axis E, stop and C axis), a setup handing
-  over, the back faced, a Drill on the sub-spindle from its panel and a
-  flat with the Y axis there, Generate, Simulate (the sub-spindle's live
-  cuts), Post Process… (the sub-spindle's stop, its C axis on, clamped
-  and off, G19, its axis E) and the lathe check's finding when the work
-  zero moves the part out of the sub-spindle's reach.
+  axis): Edit Machine… with the B head's clamp and the Sub-Spindle page (its
+  speed, travel, chuck, axis E, stop and C axis), a setup handing over, the
+  back faced, a Drill on the sub-spindle from its panel and a flat with the Y
+  axis there, Generate, Simulate (the sub-spindle's live cuts), Post Process…
+  (the sub-spindle's stop, its C axis on, clamped and off, G19, its axis E)
+  and the lathe check's finding when the work zero moves the part out of the
+  sub-spindle's reach.
 
 ## The sub-spindle's body, its moving zones and a Z-only control (mitcad#2392)
 
@@ -18607,9 +18349,7 @@ sub-spindle's body, its moving zones and a Z-only control"; the design in
   4`, `CAM sub-spindle hit Setup 1: Turn Facing 2: the tool runs into Sub
   guard, which moves with the sub-spindle.`
 - **Tests:** `app/tests/cam_sub_order.cpp` (app.unit) and the UI test
-  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui` (run on Linux, Windows
-  and macOS as `app.ui-windows-cam-mill-turn-sub` and
-  `app.ui-macos-cam-mill-turn-sub` run it): the Sub-Spindle page's body,
+  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui`: the Sub-Spindle page's body,
   where it waits and the Z-only control, a guard on the Sub-Spindle Zones
   page, its hit in Simulate and in the lathe check, and Turn Facing added
   on the main spindle after the sub-spindle's operations (its panel's
@@ -18641,14 +18381,13 @@ piece, its far side the chain offset by the depth (as a sketch's Offset).
   round corners); `geometry/src/rib.cpp` builds the band between the
   chain and the far side (with a draft `drafted_normal_rib`: ruled faces
   between each curve and its offset, cones about round corners).
-- **Tests:** `core/model-tests/features-sweep/src/rib_normal_tests.rs`
-  (mock kernel: the far side of the report's chain, 30 from each line,
-  sharp, round and flipped, a spline's round corner, the draft's and To
-  Next's refusals) and `cli.f3_rib_normal`
-  (`tools/cli/tests/f3_rib_normal.json`: the same chain on a plate
-  between two walls, analytic volumes for sharp, round, flipped, drafted
-  and with Extend Ends and End Offset, each far face 30 from its curve's
-  face).
+- **Tests:** `core/model-tests/features-sweep/src/rib_normal_tests.rs` (mock
+  kernel: the far side of the report's chain, 30 from each line, sharp, round
+  and flipped, a spline's round corner, the draft's refusal) and
+  `cli.f3_rib_normal` (`tools/cli/tests/f3_rib_normal.json`: the same chain on
+  a plate between two walls, analytic volumes for sharp, round, flipped,
+  drafted and with Extend Ends and End Offset, each far face 30 from its
+  curve's face).
 
 ## The sub-spindle drawn in Simulate, the turret's body, the sub-spindle's profile (mitcad#2405)
 
@@ -18692,11 +18431,10 @@ sub-spindle's profile".
   sub-spindle drawn: Setup 1: Turn Facing 1 where it waits is not known`
   (each when it changes).
 - **Tests:** the UI test
-  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui` (Linux, and as
-  `app.ui-windows-cam-mill-turn-sub` and `app.ui-macos-cam-mill-turn-sub`):
-  the profile and the turret's body typed on the Sub-Spindle page, the
-  turret's hit in Simulate and in the lathe check, the sub-spindle drawn
-  at the grip and, with the work zero on the machine, where it waits.
+  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui`: the profile and the turret's
+  body typed on the Sub-Spindle page, the turret's hit in Simulate and in the
+  lathe check, the sub-spindle drawn at the grip and, with the work zero on
+  the machine, where it waits.
 
 ## The zones and the turret drawn in Simulate, the turret against the main chuck and the fixed zones (mitcad#2412)
 
@@ -18749,13 +18487,12 @@ the turret drawn, the turret against the main chuck and the fixed zones".
   to 20 from the tool` or `… : none` (each when it changes, so once per
   operation).
 - **Tests:** the UI test
-  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui` (Linux, and as
-  `app.ui-windows-cam-mill-turn-sub` and `app.ui-macos-cam-mill-turn-sub`):
-  a fixed zone with its Y on the Keep-Out Zones page, the guard moving
-  with the sub-spindle left without Y, the turret's body and the flat
-  mill's station's own on the Turret page, the turret running into the
-  fixed zone in the lathe check and in Simulate, the zones and the turret
-  drawn without and with the work zero on the machine.
+  `tools/ui-scripts/cam-mill-turn-sub.mitcad-ui`: a fixed zone with its Y on
+  the Keep-Out Zones page, the guard moving with the sub-spindle left without
+  Y, the turret's body and the flat mill's station's own on the Turret page,
+  the turret running into the fixed zone in the lathe check and in Simulate,
+  the zones and the turret drawn without and with the work zero on the
+  machine.
 
 ## Toolbar panel hidden (mitcad#2426, GitHub mitcad/Mitcad#571)
 
@@ -18851,9 +18588,8 @@ while at the view's top edge, kept between starts.
   faint tint of the text that read as little more than the hovered tab's
   fill. The other tabs: their names in the quieter text, the hover fill
   under the pointer.
-- **Tests:** `tools/ui-toolbar-panel-hide-test.sh` (Linux) and
-  `app.ui-windows-toolbar-panel-hide` (`tools/ui-windows-toolbar-panel-hide-test.ps1`),
-  both in the Floating and the Docked layout with the shared input scripts
+- **Tests:** `tools/ui-toolbar-panel-hide-test.sh` (Linux), both in the
+  Floating and the Docked layout with the shared input scripts
   `tools/ui-scripts/toolbar-panel-hide.mitcad-ui` (Ctrl+F1 hides it, the
   message once, the setting, the view's room grows; a rest on the band
   reveals it over the view, whose room stays; a group's menu keeps it while
@@ -18902,7 +18638,7 @@ a line. Now each row is laid out by `framework/ListLineLayout`:
 - **Tests:** `tools/ui-fillet-mid-radii-test.sh` with the shared script
   `tools/ui-scripts/fillet-mid-radii.mitcad-ui` on a stepped block
   (`fillet-mid-radii.json`), in the Floating and the Docked layout at Text
-  size 100% and 150%: a Variable fillet with two Mid Radii, both rows
+  size 150%: a Variable fillet with two Mid Radii, both rows
   stacked and no input of the panel ever clipped, the fields typed through
   with Tab from the first row's Set to the second row's Position, an
   invalid Radius's error under its field with nothing clipped, a valid one
@@ -18958,8 +18694,7 @@ thickness of their own; the rest keep the shell's.
   design in `cli.shell_sharp_reported` (`shell_own_thickness_reported642.json`:
   the step's top at its own thickness); the model's checks with the mock
   kernel (`core/model/src/features/shell.rs` tests); the UI test
-  `tools/ui-shell-own-thickness-test.sh` (Linux), `app.ui-windows-shell-own-thickness`
-  and `app.ui-macos-shell-own-thickness`, all running
+  `tools/ui-shell-own-thickness-test.sh` (Linux), all running
   `tools/ui-scripts/shell-own-thickness.mitcad-ui`: a box shelled with its
   top removed and its front in a row at 5 mm, the volume; reopened, the
   row's thickness edited to 4 mm, the volume again.
@@ -19002,13 +18737,7 @@ field off and is built as before.
   rule's draft, their normals measured; a groove through a frustum's
   leaning wall; a boss's drafted hole as a cone and its drafted ribs
   turned by 90 degrees, their end faces measured; ribs up to a wall and 3
-  short of it, the volume and the end face); the UI test
-  `tools/ui-plastic-drafts-test.sh` (Linux), `app.ui-windows-plastic-drafts`
-  and `app.ui-macos-plastic-drafts`, all running
-  `tools/ui-scripts/plastic-drafts.mitcad-ui`: a lip with Follow Tangency
-  and a Side Draft Angle of 3 degrees, its volume, reopened with them; a
-  boss with Rib Draft showing its angle and a rib end row taking a rib up
-  to the wall, its volume, reopened with the row; Undo.
+  short of it, the volume and the end face).
 
 ## Parameters in a drawing's texts (mitcad#2483)
 
@@ -19123,15 +18852,7 @@ The smallest radius of curvature of faces, kept like Draft Analysis
   query, the log line, the result area's words, the overlay's marker,
   faces and legend and its log), `app/tests/command_layout.cpp` (its
   place); `core/model-tests/analysis/src/min_radius_tests.rs`;
-  `core/tests/test_bridge.cpp` (the real kernel's filleted block); the UI
-  tests `tools/ui-min-radius-test.sh`, `app.ui-windows-min-radius` and
-  `app.ui-macos-min-radius` run the shared script
-  `tools/ui-scripts/min-radius.mitcad-ui` on `min-radius.json` (a 40 x 30 x
-  20 mm block with vertical edges rounded 2, 5 and 10 mm): the smallest
-  radius 2 mm marked, a Radius Limit of 11 mm taking all three roundings
-  (534.1 mm²) and 4 mm the 2 mm one alone (62.8 mm²), then MinRadius1
-  kept, edited and saved; the Linux test keeps pictures of the marker
-  and of the face under the limit in `build/ui-min-radius`.
+  `core/tests/test_bridge.cpp` (the real kernel's filleted block).
 
 ## Isoparametric Curve (mitcad#2522)
 
@@ -19172,9 +18893,7 @@ Curve").
   `CommandSession`'s preview), else the `points` as before. The preview's
   log then counts them: `Preview curve: 195 point(s) in 3 curves from (…)
   to (…)`.
-- **Tests:** `tools/ui-isoparametric-curve-test.sh` (Linux),
-  `app.ui-windows-isoparametric-curve` and
-  `app.ui-macos-isoparametric-curve`, all running
+- **Tests:** `tools/ui-isoparametric-curve-test.sh` (Linux), all running
   `tools/ui-scripts/isoparametric-curve.mitcad-ui` on a cylinder whose
   height is the parameter h: the side face clicked, the u curve's preview
   a line from z 0 to 20 and the curve under Construction; three v curves
@@ -19227,7 +18946,6 @@ each trim, `Trim drag trimmed 3 of 3 pieces as one step`, `Trim drag
 cancelled: 2 pieces not trimmed` (Esc) and `Trim click cancelled`.
 
 Tests: `tools/ui-sketch-trim-drag-test.sh` (Linux),
-`app.ui-windows-sketch-trim-drag` and `app.ui-macos-sketch-trim-drag`,
 all running `tools/ui-scripts/sketch-trim-drag.mitcad-ui` on
 `tools/ui-scripts/sketch-trim-drag.json` (two horizontal lines crossed by
 three vertical ones): a drag that starts on a curve trims nothing while
@@ -19314,9 +19032,8 @@ and measured again whenever the model changes, with a clearance.
   and back, the definition and its clearance, the query and its error,
   the log line, the result area's words and swatches, the overlay's line,
   colors, legend and log), `app/tests/command_layout.cpp` (its place);
-  `core/model-tests/analysis/src/minimum_distance_tests.rs`; the UI tests
-  `tools/ui-minimum-distance-test.sh`, `app.ui-windows-minimum-distance`
-  and `app.ui-macos-minimum-distance` run the shared script
+  `core/model-tests/analysis/src/minimum_distance_tests.rs`; the UI test
+  `tools/ui-minimum-distance-test.sh` runs the shared script
   `tools/ui-scripts/minimum-distance.mitcad-ui` on `minimum-distance.json`
   (two blocks 5 mm apart along Z, the lower one as high as the parameter
   `height`): Body1 and Body2 picked in the Browser give 5 mm, closer than
@@ -19370,17 +19087,7 @@ nothing.
   and order, the edges drawn by class, a closed edge as a closed
   polyline), `app/tests/color_roles.cpp` (the four roles off the status
   hues and 30° apart), `app/tests/command_layout.cpp` (its place); the
-  geometry's `geometry.edge_continuity`; the UI tests
-  `tools/ui-continuity-analysis-test.sh`,
-  `app.ui-windows-continuity-analysis` and
-  `app.ui-macos-continuity-analysis` run the shared script
-  `tools/ui-scripts/continuity-analysis.mitcad-ui` on
-  `continuity-analysis.json` (a box with one upright edge rounded tangent
-  and one curvature continuous): the tangent rounding's face picked (its
-  long edges G1, its ends G0), the body picked in the Browser (the
-  curvature continuous rounding's edges G2), Curvature 150 % (the tangent
-  rounding's G2 too), Escape; the Linux test keeps pictures in
-  `build/ui-continuity-analysis`.
+  geometry's `geometry.edge_continuity`.
 
 ## Zebra, Curvature Map, Isocurve Analysis and Environment Map (mitcad#2517)
 
@@ -19558,8 +19265,7 @@ inflection point (where the bend changes sides).
 - **Tests:** `app/tests/curvature_comb.cpp` (the query, the answer as
   teeth, envelope and inflections, the log line),
   `app/tests/command_layout.cpp` (its place); the UI tests
-  `tools/ui-curvature-comb-test.sh` (Linux), `app.ui-windows-curvature-comb`
-  and `app.ui-macos-curvature-comb`, all running
+  `tools/ui-curvature-comb-test.sh` (Linux), all running
   `tools/ui-scripts/curvature-comb.mitcad-ui` on
   `tools/ui-scripts/curvature-comb.json`: a cylinder's top edge combed
   (no inflection, radius 10 mm); in a sketch the palette's box combs an
@@ -19737,9 +19443,7 @@ kept like Draft Analysis.
   and its log), `app/tests/command_layout.cpp` (its place);
   `core/model-leaves/src/accessibility_tests.rs`,
   `core/model-tests/analysis/src/accessibility_analysis_tests.rs`; the UI
-  tests `tools/ui-accessibility-analysis-test.sh`,
-  `app.ui-windows-accessibility-analysis` and
-  `app.ui-macos-accessibility-analysis` run the shared script
+  tests `tools/ui-accessibility-analysis-test.sh` runs the shared script
   `tools/ui-scripts/accessibility-analysis.mitcad-ui` on
   `accessibility-analysis.json` (a 40 mm block with a 20 mm pocket cut
   from its bottom, as deep as half the parameter `pocket`): from +Z only
@@ -19769,13 +19473,6 @@ model's `midsurface`, `core/model-api/src/reference/sweeps-surfaces.md`, "Midsur
   leaves out are its warning with their places, which the panel and the
   timeline show and paint on hover as any feature's (mitcad#1327). Log:
   `Added midsurface with <n> face pairs`.
-- **Tests:** `tools/ui-midsurface-test.sh` (Linux),
-  `app.ui-windows-midsurface` and `app.ui-macos-midsurface`, all running
-  `tools/ui-scripts/midsurface.mitcad-ui` on a box shelled by the
-  parameter t (`tools/ui-scripts/midsurface.json`): Body1 picked in the
-  Browser, the preview, OK; the `midsurface_patches` query's patches 2
-  thick; the feature reopened with its preview. The patches following a
-  changed t: `cli.midsurface`.
 
 ## Replace Component (mitcad#2640)
 
@@ -19795,7 +19492,8 @@ the view, after the linked design's entries.
   Assemble group the first occurrence the selection holds (a component,
   or the component a selected body is in); without one, the status line
   says "Select the component to replace, in the Browser or the view."
-- **The dialog** (*Replace Component*, `replaceComponentDialog`): the
+- **The dialog** (`replaceComponentDialog`, titled *Replace Bracket:1*
+  after the occurrence it was opened for, mitcad#7662): the
   replacement, **Design file** (`replaceComponentPath`, a path relative to
   the design's folder or absolute, **Browse…** a file chooser of MitCad
   designs (and STEP, IGES and board files, mitcad#4113) starting in the
@@ -19865,10 +19563,8 @@ the view, after the linked design's entries.
   mitcad#2707, and the name kept or the replacement's own of
   mitcad#3130);
   `tools/ui-replace-component-test.sh` (Linux,
-  Xvfb), `app.ui-windows-replace-component` and
-  `app.ui-macos-replace-component` run the shared script
-  `tools/ui-scripts/replace-component.mitcad-ui` on
-  `replace-component-holder.json` (Bracket.mitcad linked and placed twice,
+  Xvfb) runs the shared script `tools/ui-scripts/replace-component.mitcad-ui`
+  on `replace-component-holder.json` (Bracket.mitcad linked and placed twice,
   Joint1 on a face of Bracket:1, Joint2 on the mount frame of Bracket:2,
   which the replacement has under another name) with `replace-component-bracket.json` and
   `replace-component-bracket-v2.json`: Replace Component… from Bracket:1's
@@ -19941,17 +19637,16 @@ selected.
   Interference Bodies: nothing to 2 bodies` (in a command, before the
   input's own line), `Invert Selection: nothing to invert in 1 sketch`.
 
-Tests: `tools/ui-invert-selection-test.sh`,
-`app.ui-windows-invert-selection` and `app.ui-macos-invert-selection`, the
-script `tools/ui-scripts/invert-selection.mitcad-ui` on
-`invert-selection.json` (two blocks shown, one hidden, a sketch's
-rectangle): F7 bound in Keyboard Shortcuts; Body1's row inverted to Body2
-alone (the hidden body not taken) and back by F7; Body1 isolated, one face
-clicked and inverted to its five other faces; in the sketch a line
-inverted by F7 to the three others and back from the view's context menu;
-Interference's empty Bodies input inverted to both shown bodies and back
-to none. `app.unit` (`app/tests/command_layout.cpp`: Invert Selection in
-the Edit menu after Delete) and `app.default_shortcuts` (no key).
+Tests: `tools/ui-invert-selection-test.sh`, the script
+`tools/ui-scripts/invert-selection.mitcad-ui` on `invert-selection.json` (two
+blocks shown, one hidden, a sketch's rectangle): F7 bound in Keyboard
+Shortcuts; Body1's row inverted to Body2 alone (the hidden body not taken) and
+back by F7; Body1 isolated, one face clicked and inverted to its five other
+faces; in the sketch a line inverted by F7 to the three others and back from
+the view's context menu; Interference's empty Bodies input inverted to both
+shown bodies and back to none. `app.unit` (`app/tests/command_layout.cpp`:
+Invert Selection in the Edit menu after Delete) and `app.default_shortcuts`
+(no key).
 
 ## Interference checks kept in the Analysis folder (mitcad#2664)
 
@@ -20021,11 +19716,7 @@ while the design changes.
   the `interference` query's `name`; `reference/assemblies.md` "Interference checks
   kept in the document (mitcad#2664)" and "Interference where the design
   places the bodies (mitcad#2685)".
-- **Tests:** `tools/ui-interference-check-test.sh` (Windows
-  `tools/ui-windows-interference-check-test.ps1`, ctest
-  `app.ui-windows-interference-check`; macOS
-  `tools/ui-macos-interference-check-test.sh`, ctest
-  `app.ui-macos-interference-check`), the shared scripts
+- **Tests:** `tools/ui-interference-check-test.sh`, the shared scripts
   `tools/ui-scripts/interference-check.mitcad-ui` and
   `interference-check-reopen.mitcad-ui` on four blocks
   (`interference-check.json`): Body1 and Body2 picked in the Browser
@@ -20220,11 +19911,9 @@ words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
   bar); `tools/ui-gridfinity-review-look.sh` checks the bar hidden for each
   `edit-parameters-form` picture; `tools/ui-parameter-form-test.sh` with
   `tools/ui-scripts/parameter-form.mitcad-ui` on
-  `tools/ui-scripts/parameter-form.json` (Linux; `app.ui-windows-parameter-form`
-  and `app.ui-macos-parameter-form` run the same script): the Form tab
-  of the bracket, Width typed, Holes off hiding Hole_D and on again,
-  Hole_D's reset, Finish chosen, Form Properties… of Hole_D giving it a
-  label.
+  `tools/ui-scripts/parameter-form.json` (Linux): the Form tab of the bracket,
+  Width typed, Holes off hiding Hole_D and on again, Hole_D's reset, Finish
+  chosen, Form Properties… of Hole_D giving it a label.
 
 ## Split for Print Bed
 
@@ -20382,10 +20071,8 @@ bullets below are mitcad#2690's.
   default that still has the group on Solid, through the store once;
   `command_search_places.cpp`: the place line; `toolbar_buttons.cpp`: the
   Solid tab's group moves), `tools/ui-joint-test.sh` (Joint from
-  its button), `tools/ui-solid-menus-test.sh` and
-  `tools/ui-windows-solid-menus-test.ps1` (its buttons and menu),
-  `tools/ui-scripts/toolbar-tabs.mitcad-ui` (hidden and shown again; run
-  on Linux, Windows and macOS), `tools/ui-make-tab-test.sh` (the Design
+  its button), `tools/ui-solid-menus-test.sh` (its buttons and menu),
+  `tools/ui-scripts/toolbar-tabs.mitcad-ui` (hidden and shown again), `tools/ui-make-tab-test.sh` (the Design
   workspace's tabs), `tools/ui-scripts/command-layout.mitcad-ui` (Solid's
   groups without Assemble).
 
@@ -20440,10 +20127,8 @@ components in one of its rows (model: `insert_component`'s `config`,
   (`TestDriverModel.cpp`): a value of a query's answer as text (null:
   `null`) matches; a path part `key=value` takes an array's object whose
   `key` is that text (`components.name=frame.link_options.config`).
-- **Tests:** `tools/ui-linked-subassembly-row-test.sh` (Linux, Xvfb),
-  `app.ui-windows-linked-subassembly-row` and
-  `app.ui-macos-linked-subassembly-row` run the shared script
-  `tools/ui-scripts/linked-subassembly-row.mitcad-ui` on
+- **Tests:** `tools/ui-linked-subassembly-row-test.sh` (Linux, Xvfb) runs the
+  shared script `tools/ui-scripts/linked-subassembly-row.mitcad-ui` on
   `linked-subassembly-row-source.json` (saved as `frame.mitcad`: Rail:1,
   Length long, with the rows Short, 300 mm, and Long, 450 mm) and
   `linked-subassembly-row-holder.json`: Insert Component > Linked > Whole
@@ -20607,13 +20292,13 @@ The words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
   color, from a synthetic snapshot);
   `tools/ui-library-form-test.sh` with
   `tools/ui-scripts/library-form.mitcad-ui` on `library-form.json` and the
-  library design `library-form-cable-box.json` (Linux;
-  `app.ui-macos-library-form` runs the same script): the form in Insert
+  library design `library-form-cable-box.json`: the form in Insert
   from Library, Length typed and inserted, the same values reusing the
-  component, Edit Options… changing one of the two occurrences. The
-  choosers' tests (`tools/ui-part-options-test.sh`,
-  `tools/ui-edit-options-component-test.sh`) are unchanged: their designs
-  publish nothing.
+  component, Edit Options… changing one of the two occurrences; a box
+  placed unchanged and changed twice in Edit Options…, its Browser row, its
+  body and its row in the parts list named after each length. The
+  choosers' test (`tools/ui-part-options-test.sh`) is unchanged: its design
+  publishes nothing.
 
 ## Thickness Analysis (mitcad#2639)
 
@@ -20694,16 +20379,7 @@ under a minimum and over a maximum marked, kept like Draft Analysis
   overlay's pieces, markers and legend and its log, the hover's pick),
   `app/tests/command_layout.cpp` (its place), `app/tests/color_roles.cpp`
   (its colors); `core/model-leaves/src/print_analysis_tests.rs`,
-  `core/model-tests/analysis/src/thickness_analysis_tests.rs`; the UI
-  tests `tools/ui-thickness-analysis-test.sh`,
-  `app.ui-windows-thickness-analysis` and `app.ui-macos-thickness-analysis`
-  run the shared script `tools/ui-scripts/thickness-analysis.mitcad-ui` on
-  `thickness-analysis.json` (a 40 x 30 mm plate 2 mm thick with a 3 x 3 mm
-  boss 5 mm high): thinnest 2 mm and thickest 40 mm marked, its own limits
-  of 2.5 and 4 mm marking the plate's top and bottom and the walls over 4
-  mm, the scale between the limits, then Thickness1 kept, edited and
-  saved; the Linux test keeps pictures of the colors in
-  `build/ui-thickness-analysis`.
+  `core/model-tests/analysis/src/thickness_analysis_tests.rs`.
 
 ## Missing files of an assembly (mitcad#2658)
 
@@ -20752,7 +20428,9 @@ files of an .iam import"):
   occurrences keeping their placements, one undo step. The status line:
   `missing is filled from bracket.ipt, which has another name than the
   missing file.` (a warning with how many of a sub-assembly's own files
-  were not found).
+  were not found). The same entry on a linked design whose file is not
+  there gives its link the file again
+  ([command-notes/missing-linked-files.md](command-notes/missing-linked-files.md)).
 - **Logged:** `Missing Files dialog opened: top.iam, 1 missing:
   missing.ipt`, `Missing Files: skipped missing.ipt`, `Missing Files:
   chose bracket.ipt for missing.ipt`, `Missing Files: Browse of
@@ -20766,16 +20444,16 @@ files of an .iam import"):
   0 of its files missing`, `Locate Missing File of missing cancelled`,
   `Preferences: folders searched for missing files <folders>`.
 
-Tests: `tools/ui-iam-missing-files-test.sh`,
-`app.ui-windows-iam-missing-files` and `app.ui-macos-iam-missing-files`,
-the scripts `tools/ui-scripts/iam-missing-files-locate.mitcad-ui`,
+Tests: `tools/ui-iam-missing-files-test.sh` and
+`app.ui-windows-iam-missing-files`, the scripts
+`tools/ui-scripts/iam-missing-files-locate.mitcad-ui`,
 `iam-missing-files-dialog.mitcad-ui` and
 `iam-missing-files-remembered.mitcad-ui` on the test project of
-`test_exchange --write-iam` and its missing part moved and renamed out of
-it (`--write-iam-moved`): `--open` and Locate Missing File… of the empty
-component from the renamed part; File › Import with Skip, Browse…, Skip
-again, Search Folder… and Import; File › Import again, the folder
-remembered and nothing asked.
+`test_exchange --write-iam` and its missing part moved and renamed out of it
+(`--write-iam-moved`): `--open` and Locate Missing File… of the empty
+component from the renamed part; File › Import with Skip, Browse…, Skip again,
+Search Folder… and Import; File › Import again, the folder remembered and
+nothing asked.
 
 ## Repeat in the sketch's context menu (mitcad#2659)
 
@@ -20964,7 +20642,7 @@ what changed shown first.
   <version>, <state>` or `… failed: <words>`.
 - **Community components in Insert from Library** (mitcad#4070
   replacing mitcad#2776's insert at once): while MitCad Cloud is on, the
-  Source filter's All sources and Community list the Community library's
+  Source filter's All and Community list the Community library's
   components in the same tree of groups (their curated home group), each
   with its library's name and its badges under its name, in the details too
   (mitcad#7305, `cloudlibrary::badgesText`): MitCad for a library of MitCad's
@@ -20989,7 +20667,7 @@ what changed shown first.
   counts too come from the pages. Logged `Library browser: Community
   catalog "<text>" in <group>` (`all groups`; a later page `…, next page`),
   `Library browser: <n> Community components` with each page and `Library
-  browser: Community catalog failed: <words>`. The **Source** filter (`librarySource`): All sources, Installed,
+  browser: Community catalog failed: <words>`. The **Source** filter (`librarySource`): All, Installed,
   My own (the user's own libraries), Community. Before its library is
   fetched, a Community component shows the catalog's picture
   (`preview_url`, read into `cloudlibrary::Component`; the fake server
@@ -21018,9 +20696,7 @@ what changed shown first.
   <id>`.
 
 Tests: `tools/ui-manage-commands-test.sh` (Manage › Libraries' Library
-Manager…, also `app.ui-windows-manage-commands` and
-`app.ui-macos-manage-commands`), `tools/ui-libraries-menu-test.sh` and
-`app.ui-windows-libraries-menu` (Tools › Libraries' entries),
+Manager…), `tools/ui-libraries-menu-test.sh` (Tools › Libraries' entries),
 `tools/ui-solid-menus-test.sh` (the group's menu and buttons),
 `tests/cloud_library_data.cpp` (test_app: the commands and answers, the
 review in words), `tests/command_layout.cpp` and
@@ -21105,10 +20781,8 @@ too (docs/ui-conventions.md, "Options are a tool card, not a dialog" and
   them; the Browser's gear opens Edit Options as a tool card, One cell is
   shown at once, Cancel puts the bin back, OK keeps it in one undo step;
   a linked plate without options never has a gear, mitcad#2865); the
-  model's `has_options`: `core/model-tests/links`
-  (`the_components_query_says_which_components_have_options`); the Edit
-  Options scripts `edit-options-component.mitcad-ui` (Linux,
-  Windows, macOS; Cancel too), `library-form.mitcad-ui` and
+  Edit
+  Options scripts `library-form.mitcad-ui` and
   `linked-subassembly-row.mitcad-ui` and `tools/ui-part-options-test.sh`
   drive the card.
 ## Measure during a command; Isolate from the Browser in a command (mitcad#2769)
@@ -21595,11 +21269,9 @@ profile; Generate, Post Process… and Simulate. No new panel or field.
   part, or a missing bar size shows the setup's refusal in words, saying
   what to change (core/model-api/src/reference/manufacturing.md, "CAM: A lathe job
   without a model end to end").
-- UI test: `ui-cam-bar-only` (Linux, `tools/ui-cam-bar-only-test.sh`) on
+- UI test: `tools/ui-cam-simulate-replaced-test.sh` plays the bar of
   `tools/ui-scripts/cam-bar-only.json` (an empty design holding only a
-  lathe) with `tools/ui-scripts/cam-bar-only.mitcad-ui`: the setup with
-  the stepped pin, the three operations, Generate, Simulate with the 3D
-  stock drawn and no gouge, cleared on closing.
+  lathe).
 ## Sketch curves in the commands that take them (mitcad#2730)
 
 Rib, Web, Sweep's and Pipe's paths, Surface Extrude, Surface Revolve and
@@ -21621,18 +21293,9 @@ previews.
   sketch curves in the filter, the view logs the sketch entities' places
   while Profiles is active, as in the other commands.
 - **Tests:** on `curve-commands-curve-types.json`, each of the five curves
-  in Rib and Web (Depth Type Depth) and clicked in Emboss, each refused in
-  words (`tools/ui-scripts/curve-commands-curve-types.mitcad-ui`, the Linux
-  test `tools/ui-curve-commands-curve-types-test.sh`); as Sweep's path
-  (with a circle where a plane crosses that curve as the profile) and as
-  Pipe's path (Size 1 mm) (`curve-commands-curve-paths.mitcad-ui`,
-  `tools/ui-curve-commands-curve-paths-test.sh`); in Surface Extrude,
-  Surface Revolve (about a line) and Surface Sweep (along a line)
-  (`curve-commands-curve-surfaces.mitcad-ui`,
-  `tools/ui-curve-commands-curve-surfaces-test.sh`); each previewed. The
-  three Linux tests were one until mitcad#5993 split it for its time;
-  `app.ui-windows-curve-commands-curve-types` and
-  `app.ui-macos-curve-commands-curve-types` run the three scripts in turn.
+  in Surface Extrude, Surface Revolve (about a line) and Surface Sweep
+  (along a line) (`curve-commands-curve-surfaces.mitcad-ui`,
+  `tools/ui-curve-commands-curve-surfaces-test.sh`); each previewed.
   A rib along a spline with its exact volume: `cli.f3_rib_web` (Rib2).
 - **Thin Extrude at a sharp corner** (geometry, `sweep.cpp`,
   `sharp_corners`): where a spline or another curve that is neither a line
@@ -21701,8 +21364,7 @@ reached until View › Panels › Command showed it again. Now
   already shows with its page, and the AppKit frontend's inspector with
   its form.
 
-Test: the Docked panels UI test (Linux `ui-docked-panels`, Windows
-`app.ui-windows-docked-panels`; the shared script
+Test: the Docked panels UI test (Linux `ui-docked-panels`; the shared script
 `tools/ui-scripts/docked-panels.mitcad-ui`): Extrude with the dock closed
 by its × and unticked in the window's menu, its distance typed in the
 panel, Cancel and OK; Fit with the dock closed; a dock shown at the start;
@@ -21779,9 +21441,9 @@ it in sight and the commands that put components in.
   and macOS, Floating and Docked: the groups and buttons, New Component
   from Solid's group with the Assembly tab hidden, the group turned off in
   Customize Toolbar… and back with Reset Toolbar), the command layout
-  scripts (Solid's groups with Assemble), `tools/ui-solid-menus-test.sh`
-  and `tools/ui-windows-solid-menus-test.ps1` (the three groups' buttons
-  and menus), `tools/ui-make-tab-test.sh` and `tools/ui-joint-test.sh`.
+  scripts (Solid's groups with Assemble), `tools/ui-solid-menus-test.sh` (the
+  three groups' buttons and menus), `tools/ui-make-tab-test.sh` and
+  `tools/ui-joint-test.sh`.
 
 ## Purchased items in the Bill of Materials (mitcad#2913)
 
@@ -21972,13 +21634,12 @@ Tests: `app.unit`'s cloud consent test (`app/tests/cloud_consent.cpp`:
 not available where the preference hides it, whatever `cloud/enabled` says, the preference,
 the variable over it, the test hook, no command offered);
 until mitcad#3094 also `tools/ui-file-test.sh` (File › Share without
-Publish Design) and `tools/ui-workspaces-test.sh` and
-`tools/ui-windows-workspaces-test.ps1` (no account indicator in the
+Publish Design) and `tools/ui-workspaces-test.sh` (no account indicator in the
 title row), which now check the default's Cloud; `tools/ui-libraries-menu-test.sh`
 and `tools/ui-windows-libraries-menu-test.ps1` (no Library Manager… or
 Submit to Community Library…). The tests of the cloud's journeys and of
 the whole layout (`tools/ui-solid-menus-test.sh`,
-`tools/ui-manage-commands-test.sh` and their Windows and macOS scripts)
+`tools/ui-manage-commands-test.sh`)
 set `MITCAD_CLOUD_AVAILABLE=1`.
 
 ## A CAM setup without a machine marked on its Browser row (mitcad#2891)
@@ -22108,7 +21769,8 @@ that a UI test reads the label a row shows.
 
 GitHub mitcad/Mitcad#998. The preferences read only when MitCad starts,
 General › **Language** and Appearance › **Interface size**, **Text size**,
-**Icon size**, **Font** and **Layout**, are saved for the next start
+**Icon size**, **Command panel icon size** (mitcad#7665), **Font** and
+**Layout**, are saved for the next start
 (each with its note *Takes effect when MitCad starts again.*); only the
 Layout used to offer a restart. Now one question covers all of them
 (`framework/StartupPreferences`, `ViewController::askStartupRestart`,
@@ -22170,7 +21832,7 @@ which replaces `askLayoutRestart`).
   the Settings window: Text size moved three steps shows Restart Now
   once, back to 100 % hides it, the Theme alone does not show it,
   Interface size shows it and it restarts). The scripts that accept such a
-  change answer the question with Later: `interface-size`,
+  change answer the question with Later:
   `text-icon-size` and `language-fi`. Restart Now with unsaved changes
   and Cancel stays `tools/ui-chrome-layout-test.sh`'s, through the same
   question.
@@ -22199,18 +21861,18 @@ preference.
   has it available and off, Turn on MitCad Cloud… offered and Sign In
   not; `false` hides it whatever `cloud/enabled` says; the variable over
   the preference); `tools/ui-file-test.sh` (File › Share with Publish
-  Design to MitCad Cloud…), `tools/ui-workspaces-test.sh` and
-  `tools/ui-windows-workspaces-test.ps1` (the account indicator a compact
-  button in the title row), `tools/ui-libraries-menu-test.sh` and
-  `tools/ui-windows-libraries-menu-test.ps1` (Library Manager… and Submit
-  to Community Library… in Tools › Libraries),
-  `tools/ui-scripts/preferences-restore.mitcad-ui` (Restore Defaults ›
-  All Settings lists the MitCad Cloud and Links pages),
-  `tools/ui-preferences-mnemonics-test.sh` (the MitCad Cloud and Links
-  pages' shortcut letters checked with the others; `app.layout_coverage`
-  needs no change: their commands are `unplaced` and `optional`). The cloud's
-  journeys and the whole-layout tests keep `MITCAD_CLOUD_AVAILABLE=1`, so a
-  computer's `false` does not hide what they test.
+  Design to MitCad Cloud…), `tools/ui-workspaces-test.sh` (the account
+  indicator a compact button in the title row),
+  `tools/ui-libraries-menu-test.sh` and
+  `tools/ui-windows-libraries-menu-test.ps1` (Library Manager… and Submit to
+  Community Library… in Tools › Libraries),
+  `tools/ui-scripts/preferences-restore.mitcad-ui` (Restore Defaults › All
+  Settings lists the MitCad Cloud and Links pages),
+  `tools/ui-preferences-mnemonics-test.sh` (the MitCad Cloud and Links pages'
+  shortcut letters checked with the others; `app.layout_coverage` needs no
+  change: their commands are `unplaced` and `optional`). The cloud's journeys
+  and the whole-layout tests keep `MITCAD_CLOUD_AVAILABLE=1`, so a computer's
+  `false` does not hide what they test.
 
 ## A refused new parameter's message after the row is corrected (mitcad#3049)
 
@@ -22237,8 +21899,7 @@ cell left with Tab, while the row's red marking went; it now goes with it.
   goes, another row's, a newer one and a typed expression's problem stay;
   nothing changes without a line of the draft's);
   `tools/ui-scripts/parameters-new-row.mitcad-ui` (step 3, run by
-  `tools/ui-parameters-new-row-test.sh` and its Windows and macOS
-  wrappers): a name with a space is refused and kept with the message
+  `tools/ui-parameters-new-row-test.sh`): a name with a space is refused and kept with the message
   line shown, the name corrected and left with Tab hides the line at once
   while the value stays, and Enter makes the one parameter.
 
@@ -22400,14 +22061,7 @@ anchor. **Edit QR Code** did the same while its Module Size changed.
   before (`fillOnPick`); a panel opened with nothing selected used to keep
   Position 0, 0 and moved the picked text to the origin. Picking the text
   the panel was filled from again keeps what was typed.
-- **Tests**: `tests/sketch_places.cpp` (the Position shown and sent back)
-  and the Linux
-  sketch-move-text UI test with `app.ui-windows-sketch-move-text` and
-  `app.ui-macos-sketch-move-text` (the shared
-  `tools/ui-scripts/sketch-move-text.mitcad-ui`: Position 0, 0 and Angle
-  stepped to 3 deg with the up button, then Position 5, -3 and Angle up,
-  up, down, each kept with OK and read back; Cancel after a Position and a
-  step leaves it; the saved sketch has the text at (5, -3) and 4 deg).
+- **Tests**: `tests/sketch_places.cpp` (the Position shown and sent back).
 
 ## A design tab leaves its design's Start page on the first click (mitcad#3041)
 
@@ -22430,12 +22084,6 @@ only when the pressed tab was already the current one.
   tab did before.
 - **Logs:** `Start page left by the design's tab`, then `Start page
   hidden`, unchanged.
-- **Tests:** `tools/ui-scripts/document-tab-home.mitcad-ui`, run by
-  `tools/ui-document-tab-home-test.sh` in the Docked and the Floating
-  layout: Home on design A, a click on B's tab (no page left), one click
-  on A's tab leaves A's page; Home again and a click on the selected tab
-  still leaves it; B and A switched while both show their designs leave
-  none.
 
 ## Drive Joint's handle stops at the joint's limits (mitcad#3098)
 
@@ -22489,16 +22137,6 @@ two separate starts of the command.
   above.
 - **Logs:** `Panel Mirror OK Shift-clicked`, `Added mirror of <n> bodies`,
   `Mirror again (Shift+click on OK)`, `Command Mirror started`.
-- **Tests:** `tools/ui-scripts/mirror-again.mitcad-ui` on the design of
-  `tools/ui-scripts/mirror-again.json` (one asymmetric box), run by
-  `tools/ui-mirror-again-test.sh` in the Docked and the Floating layout: OK's tooltip names Shift-click
-  and a Shift + click on the disabled OK does nothing; the box across YZ
-  with Shift + click opens Mirror again with Bodies and New Body and its
-  picks empty; the box and its copy across XZ with a plain click give
-  four bodies, two Mirror features and two undo steps; an edit's OK has
-  the plain tooltip; Shift + click then Cancel keeps the mirror added.
-  The AppKit form (paused, not built) routes the same gesture through
-  `NativeForms.mm` unchanged.
 
 ## Keep zoom on cube edge and corner turns (mitcad#3096)
 
@@ -22626,10 +22264,7 @@ the design's length unit, in the readout's own case like *Axis through*:
 
 Tests: `app/tests/torus_readout.cpp` (app.unit: the card's rows in mm
 and in, no inner diameter without an opening, an edge's and a cylinder's
-rows as before), `tools/ui-measure-torus-test.sh` (an inch design: the
-torus, a rim rounding and a cylinder's side in Measure, the card for the
-rounding and the torus, then in mm after Change Active Units, and
-Measure in mm), `tools/cli/tests/measure_torus.json` (`cli.measure_torus`:
+rows as before), `tools/cli/tests/measure_torus.json` (`cli.measure_torus`:
 the query on the OCCT kernel).
 
 ## Section Analysis never clipped on the UI thread (mitcad#3086)
@@ -22715,10 +22350,7 @@ distance, now sits on the first copy's dot.
 - Tests: `app/tests/pattern_seed.cpp` (app.unit: the arrows' start at
   the reported original, not at the picked faces' middle; the picked
   middle before a preview); `core/model-tests/features-patterns/src/
-  element_points_3050_tests.rs`
-  (`a_rectangular_patterns_original_is_at_the_joined_extrusions_own_middle`:
-  a Rectangular Pattern of an extrusion joined half outside a block
-  reports its original at the extrusion's own middle).
+  element_points_3050_tests.rs`.
 
 ## Circuit boards: 3D model folders for variables (mitcad#3110)
 
@@ -22765,8 +22397,7 @@ environment's value before both.
 - The model's tests cover the resolution
   (`core/pcb/src/variables_tests.rs`, `board_design.rs`,
   `core/model-tests/links/src/board_link_tests.rs`). The UI test
-  `tools/ui-board-model-folders-test.sh` (Linux) and
-  `app.ui-macos-board-model-folders` (macOS), on the shared script
+  `tools/ui-board-model-folders-test.sh` (Linux), on the shared script
   `tools/ui-scripts/board-model-folders.mitcad-ui` (mitcad#3151): a row
   added with Add… (the folder from Qt's folder dialog, the variable
   typed) is saved and kept when Preferences opens again, and Remove takes
@@ -22977,16 +22608,8 @@ panel opened to work round it.
   rather than keeping it from the start (mitcad#2693). Move/Copy's note on
   Point to Point says that both its build and the model read the points
   before the move.
-- **Tests**: the Linux sketch-move-text UI test with
-  `app.ui-windows-sketch-move-text` and `app.ui-macos-sketch-move-text`
-  (the shared `tools/ui-scripts/sketch-move-text.mitcad-ui`) adds a QR code
-  "MC" at (-15, -12) with 0.5 mm modules: Edit QR Code's Module Size
-  stepped up with its Position as it opened (kept at its corner), then a
-  Position (-16, -13) typed and Module Size stepped down, up and down, kept
-  with OK and read back, and Cancel after a Position and a step leaves it;
-  the saved sketch has the code at (-16, -13) with 0.5 mm modules. The
-  wrap (`tools/ui-sketch-text-wrap-test.sh`), pattern
-  (`tools/ui-sketch-pattern-honeycomb-test.sh`) and Move/Copy UI tests
+- **Tests**: The
+  wrap (`tools/ui-sketch-text-wrap-test.sh`) and Move/Copy UI tests
   and `tests/sketch_places.cpp` cover the commands whose workarounds went.
 
 ## Check Geometry (mitcad#3113)
@@ -23015,7 +22638,8 @@ nothing and leaves the design as it is.
   geometry") as a model job with the progress and its Cancel ("Checking
   the bodies' geometry", `CommandHost::jobQuery`, as Interference); a
   cancel ends the job within a moment wherever the check is, also inside
-  a kernel pass that asks nothing (mitcad#7139), and shows a canceled
+  a kernel pass that asks nothing (mitcad#7139); the check itself stops
+  computing soon after (mitcad#7907). The panel shows a canceled
   inspection without findings until an input changes; its `error` in
   words (`userText`).
 - **Result rows** (`checkGeometryRows`): each body's summary (*Solid: no
@@ -23066,16 +22690,14 @@ nothing and leaves the design as it is.
   `app/tests/command_layout.cpp` (its place); the geometry's
   `geometry.geometry_check`;
   `core/model-tests/analysis/src/check_geometry_tests.rs`;
-  the UI tests `tools/ui-check-geometry-test.sh`,
-  `app.ui-windows-check-geometry` and `app.ui-macos-check-geometry` run
-  the shared script `tools/ui-scripts/check-geometry.mitcad-ui` on
-  `check-geometry.json` (a native surface model, a box whose top face is
-  missing): Body1 picked in the Browser gives one opening and nothing
-  invalid; the pointer over its row paints its loop, a click frames it;
-  Escape keeps nothing and the undo depth is as it was; Surface › Patch
-  takes the opening and makes the box a solid of 1000 mm³; checked again,
-  the solid has no findings. The Linux test keeps pictures in
-  `build/ui-check-geometry`.
+  the UI test `tools/ui-check-geometry-test.sh` runs the shared script
+  `tools/ui-scripts/check-geometry.mitcad-ui` on `check-geometry.json` (a
+  native surface model, a box whose top face is missing): Body1 picked in the
+  Browser gives one opening and nothing invalid; the pointer over its row
+  paints its loop, a click frames it; Escape keeps nothing and the undo depth
+  is as it was; Surface › Patch takes the opening and makes the box a solid of
+  1000 mm³; checked again, the solid has no findings. The Linux test keeps
+  pictures in `build/ui-check-geometry`.
   `tools/ui-check-geometry-cancel-test.sh` (mitcad#7139) makes the
   check's kernel call half a minute long and deaf to a cancel
   (`kernel-hang`), clicks the progress dialog's Cancel, and runs a fresh
@@ -23400,12 +23022,7 @@ always went to the 3D view, which moved hidden under the sheet.
   the zoom about the middle and its limits, rotation ignored, the
   buttons' commands, the controller's planar target with Lock Rotation and
   Dominant axis only and `targetChanged`, the sheet's own motion, stop,
-  hide and wheel on the offscreen platform) and
-  `tools/ui-drawing-space-mouse-test.sh` (the shared
-  `tools/ui-scripts/drawing-space-mouse.mitcad-ui`: a push pans and a pull
-  zooms the sheet with the 3D view unchanged, a turn moves nothing, Fit
-  fits the sheet and Home does nothing, and after Close Drawing the push
-  pans the 3D view again).
+  hide and wheel on the offscreen platform).
 
 ## Component color palettes
 
@@ -23806,7 +23423,7 @@ Update of the band's `<file> changed`, opening the design or Board
 Options… takes its file without a copper or silkscreen layer that cannot
 be built now, as Insert Board does (mitcad#3009, "Circuit boards"); the
 model's answer lists those layers in `layers_left_out` (`reference/linked-designs.md`,
-"Linked boards read again: the layers left out").
+"Linked boards: layers left out").
 
 - **The line.** The board's line (`<name>: the copper of the board's top
   could not be built, so it is left out: <why>`) is one of the update's
@@ -24137,11 +23754,7 @@ the line too.
   listed), the rows and the choice as for curves; a listed point gone (an
   undo) closes it (`curves changed`).
 
-Tests: `tools/ui-sketch-projected-point-delete-test.sh` on
-`tools/ui-scripts/sketch-projected-point-delete.json` (the reported steps:
-a line drawn from a projected point gets its own start held on it; a held
-press lists both points in words, each row selecting its point alone;
-Delete on the projected point keeps the line and its start); the unit
+Tests: the unit
 tests `sketch_snap` (a projected point's snap, the unflagged one and a
 projected center, not shared; an ordinary point shared) and
 `sketch_pick_list` (coincident points listed, a lone one not, the filter,
@@ -24197,8 +23810,7 @@ timeline's for both feature types (`featureIcon`). It makes and edits
 - Logged: `Added contour flange of 2 line(s) on 1 edge(s), width offsets`,
   or `Added contour flange of 3 line(s) as a new sheet, distance 50 mm, wall side1, one_side`.
 - Tests: the model's and the CLI's (`cli.sheet_contour_flange`); the
-  Create group's entries in `tools/ui-solid-menus-test.sh` and its
-  Windows twin.
+  Create group's entries in `tools/ui-solid-menus-test.sh`.
 
 ## Bend Order and the drawing's Bend Table (mitcad#3124)
 
@@ -24230,8 +23842,7 @@ The order a press brake makes a sheet's bends in (the model's
   (placeholder BENDS); no origin, tags, rows or grouping. Dragged and
   selected as the other tables.
 - **Tests**: `app/tests/drawing_tools.cpp` (the tool's group, picks and
-  command); the menus in `tools/ui-solid-menus-test.sh` and
-  `tools/ui-windows-solid-menus-test.ps1` list Bend Order;
+  command); the menus in `tools/ui-solid-menus-test.sh` list Bend Order;
   `ui_drawing_tool_group` (`tools/ui-test-lib.sh`) knows Bend Table.
 
 ## Default distance (mitcad#3245)
@@ -24301,10 +23912,10 @@ design and every session.
   and Offset Plane open at 12.7 mm in a design in mm, also after a
   restart; editing Extrude1 loads its 20 mm; the default distance comes
   ahead of a remembered Chamfer distance of 3 mm; set to 0 mm, Chamfer
-  starts at the remembered 3 mm and Extrude at 0 mm. The Linux and macOS
-  runners also exercise Extrude's start Offset, its signed preview, Cut
-  and Join, and the values in an edit and Repeat, and at the end, with
-  the design set to inches, Offset Face and Chamfer open at 0.5 in.
+  starts at the remembered 3 mm and Extrude at 0 mm. The test also exercises
+  Extrude's start Offset, its signed preview, Cut and Join, and the values in
+  an edit and Repeat, and at the end, with the design set to inches, Offset
+  Face and Chamfer open at 0.5 in.
 
 ## The eye of a selection set (mitcad#3263)
 
@@ -24346,10 +23957,9 @@ the set's items at once, without selecting them.
 - **Tests**: `app.unit` (`browser_selection_sets.cpp`, `eyeTests`: the
   rows the eye acts on; on, mixed, all hidden, shown again, left out by
   Isolate; no eye on a set of features or on an empty set) and the shared
-  script `tools/ui-scripts/selection-sets.mitcad-ui` step 5h (run by the
-  Linux selection sets UI test, `app.ui-windows-selection-sets` and
-  `app.ui-macos-selection-sets`): a click on a mixed set's eye shows its
-  items, another hides them, each one undo step, the selection unchanged.
+  script `tools/ui-scripts/selection-sets.mitcad-ui` step 5h (run by the Linux
+  selection sets UI test): a click on a mixed set's eye shows its items,
+  another hides them, each one undo step, the selection unchanged.
 
 ## A readable hover in a command's inputs (mitcad#3180)
 
@@ -24577,7 +24187,6 @@ followed, exported and restored (off) the same way.
   places, clicks and repaint, in the
   Docked, Floating Card and Floating Rows layouts) and
   `tools/ui-browser-sketch-buttons-test.sh` (Linux; Windows
-  `app.ui-windows-browser-sketch-buttons`;
   `tools/ui-scripts/browser-sketch-buttons.mitcad-ui` on
   `browser-sketch-buttons.json`).
 
@@ -24588,8 +24197,7 @@ and Thread's undercut", mitcad#3137) through the real UI: the shared
 input script `tools/ui-scripts/thread-undercut.mitcad-ui` on the design
 `tools/ui-scripts/thread-undercut.json` makes (an M6x1 6g cosmetic thread
 on a pin down to its shoulder, an M10x1.5 6H tapped hole in a block), run
-by `tools/ui-thread-undercut-test.sh` (Linux, Xvfb),
-`app.ui-windows-thread-undercut` and `app.ui-macos-thread-undercut`.
+by `app.ui-windows-thread-undercut` and `app.ui-macos-thread-undercut`.
 
 - Thread1 edited: *Undercut* Normal, *Undercut Size* Custom: *Undercut
   Width* starts at the M6x1 row's 3 mm; 2.5 mm typed, then *Designation*
@@ -24615,8 +24223,9 @@ Their icons `sheet-corner-seam` and `sheet-rip` are the timeline's too
 for every process profile.
 
 - **Corner Seam.** Inputs: *Wall Ends* (`edges`: two picks, each a wall's
-  side face or an edge on one, `isWall`; the ends of the two walls that
-  meet, the first wall first), *Seam* (Symmetric Gap, Overlap, Reverse
+  side face or an edge on one, `takesSheetWalls`
+  ([walls](command-notes/sheet-wall-picks.md)); the ends of the two walls
+  that meet, the first wall first), *Seam* (Symmetric Gap, Overlap, Reverse
   Overlap, 45° Miter; default Symmetric Gap), *Gap* (empty: "The
   thickness") and *Extend Corner* (on). `build`: each pick's boundary
   from `sheet_reference` (a wall that is not straight: "Select the
@@ -24677,7 +24286,6 @@ actions, scoped to their window (`Qt::WindowShortcut`,
   refused for used: <reason>`, `Parameters Delete key on group <path>`;
   the context menu's entries end in `Delete` or `Delete (disabled)`.
 - **Tests**: `tools/ui-parameters-undo-delete-test.sh` (Linux; Windows
-  `app.ui-windows-parameters-undo-delete`;
   `tools/ui-scripts/parameters-undo-delete.mitcad-ui` on
   `parameters-undo-delete.json`): a committed expression undone and
   redone with the table focused (the parameter and the body's volume),
@@ -24788,14 +24396,7 @@ others whose clicks ask `drawing_pick`).
   `DrawingSheetView` (`setPickHold`, the hold), `DrawingWorkspace`
   (`takePick`, split from `pickRequested`; `pickAnswerWords`).
 - **Tests**: `core/model-tests/drawing-views/src/pick_list_tests.rs` (the
-  model's choices) and `tools/ui-drawing-pick-list-test.sh` (Linux: two
-  bars on one footprint and a block; a short click takes the higher bar's
-  edge; a hold lists both bars' edges and its release picks nothing; the
-  second row marks and picks the lower bar's edge, which places at once;
-  held while it follows, Esc closes the list without a pick and keeps the
-  first; held again, the second row is the second pick and the dimension
-  measures 200; a hold on the block's lone edge opens no list and picks it
-  on release).
+  model's choices).
 
 ## The active component's origin (mitcad#3322)
 
@@ -24901,8 +24502,7 @@ occurrence places it; only the root had an Origin folder in the Browser.
   its gates), `occurrence_origin_eye_6001_tests` (the model: per
   occurrence path, undo, the design file), `activate_question`
   (another component's origin asks); `tools/ui-component-origin-test.sh`
-  (Linux, Floating and Docked), `app.ui-macos-component-origin`,
-  `app.ui-windows-component-origin` on `tools/ui-scripts/component-origin.mitcad-ui`
+  (Linux, Floating and Docked) on `tools/ui-scripts/component-origin.mitcad-ui`
   (`component-origin.json`: A:1 turned 45 degrees about Z and moved 4 mm
   up, A active): Create Sketch on A's XZ, its frame in the plane drawn
   for XZ and the view along its normal; Offset Plane on that XZ where its
@@ -25176,10 +24776,7 @@ from picks).
   when they change `Drawing annotation colors: <id> <#rrggbb or auto>[ text
   #rrggbb], …` (or `none`; `text` only when the texts' ink differs).
 - **Tests**: the model's (see
-  [reference/drawing-annotations.md](../core/model-api/src/reference/drawing-annotations.md#colours-letters-and-hidden-annotations));
-  `tools/ui-drawing-annotation-color-test.sh` (a dimension, a leader note,
-  a text and a custom table through the panel, a multiple selection's
-  Text Color as one step).
+  [reference/drawing-annotations.md](../core/model-api/src/reference/drawing-annotations.md#colours-letters-and-hidden-annotations)).
 
 ## Board markings: solder mask artwork (mitcad#3192)
 
@@ -25236,18 +24833,17 @@ Logged: `Customize Toolbar SKETCH: submenu SKETCH/CREATE/Lines off` (`on`),
 menu button SKETCH/CREATE/Lines`. Tests: `app.unit`
 (`app/tests/submenu_buttons.cpp`: the shipped Lines and Rectangles, the
 choice read back, an earlier layer, Reset Toolbar of one tab, a restart),
-`tools/ui-scripts/toolbar-tabs.mitcad-ui` step 6 (Floating and Docked on
-Linux, `app.ui-windows-toolbar-tabs`, `app.ui-macos-toolbar-tabs`): Lines
-as a menu button, hidden with Create's menu still offering Line and
-Midpoint Line, shown again; Rectangles hidden and shown again as a ticked
-command's split button; Reset Toolbar.
+`tools/ui-scripts/toolbar-tabs.mitcad-ui` step 6: Lines as a menu button,
+hidden with Create's menu still offering Line and Midpoint Line, shown again;
+Rectangles hidden and shown again as a ticked command's split button; Reset
+Toolbar.
 
 ## Portions of curves and profiles across sketches (mitcad#3212)
 
 GitHub #1065. The model cuts sketch curves where an end of another curve
 lies on them and keeps the portions between the joins that close a loop
-or a profile (reference/sketch-projections.md, "Portions of sketch curves and profiles
-assembled across sketches"). The panels:
+or a profile (reference/sketch-projections.md, "Curve portions and profiles across
+sketches"). The panels:
 
 - **Boundary Surface** › Fill a Loop: Boundary Curves as before, one
   entry for each sketch; a curve that ends inside another of any of them
@@ -25291,13 +24887,13 @@ The model's part is tested in `core/` (reference/README.md); the panels in
 GitHub #808: Sketch › Modify › **Offset** has a **Direction** row after
 Chain Selection (`direction`: One Side, the default, Two Sides,
 Symmetric; `offsetDirectionInput`). One Side sends `sketch.offset` as
-before. Two Sides shows **Offset Position 2** (`distance2`, 5 mm by
-default) after Offset Position and sends `"direction": "two_sides"` with
-`distance2`; Offset Position stays on the side **Flip** picks, Offset
-Position 2 goes on the other side. A value of Offset Position 2 that is no
-number above zero is refused in the panel (`Offset Position 2 must be
+before. Two Sides shows **Offset Distance 2** (`distance2`, 5 mm by
+default) after Offset Distance and sends `"direction": "two_sides"` with
+`distance2`; Offset Distance stays on the side **Flip** picks, Offset
+Distance 2 goes on the other side. A value of Offset Distance 2 that is no
+number above zero is refused in the panel (`Offset Distance 2 must be
 above zero.`, on its row). Symmetric hides Flip and sends `"direction":
-"symmetric"`: Offset Position is the distance to each side. The preview
+"symmetric"`: Offset Distance is the distance to each side. The preview
 is the command itself, so it shows both sides; OK is one undo step. The
 model's refusal of a side (`the first side cannot be offset: …`, `the
 second side …`, [reference/README.md](../core/model-api/src/reference/README.md)) is the
@@ -25305,8 +24901,8 @@ panel's message.
 
 **Edit Offset** picked by a curve of either side of a pair opens the pair
 from that side (`SketchModel::otherSideOf`, by the sketch query's `pair`):
-a **Direction** row of Two Sides and Symmetric, Offset Position the picked
-side's distance, Offset Position 2 the other side's (Two Sides only), Flip
+a **Direction** row of Two Sides and Symmetric, Offset Distance the picked
+side's distance, Offset Distance 2 the other side's (Two Sides only), Flip
 (not for Symmetric) and Corners. It sends `direction`, `distance2` for Two
 Sides, and `flip` for Two Sides. Whether the picked offset has a pair is
 noted as the panel opens (the state's `stored` object), as Edit Pattern
@@ -25481,10 +25077,9 @@ notice faded.
 - **Logs:** `Message band freed: <level> <text> (faded|closed|cleared|…)`
   where the stub's line was logged before.
 - **Tests:** app.unit `message_log.cpp` (`routineTests`), the message
-  band UI test and its Windows twin (the hint frees the row, the
+  band UI test (the hint frees the row, the
   navigation bar moves down, the history from Message History),
   `tools/ui-scripts/status-items.mitcad-ui`,
-  `tools/ui-scripts/sketch-value-error-clears.mitcad-ui`,
   `tools/ui-scripts/native-macos-issues.mitcad-ui`.
 
 ## Fully constrained curves' style (mitcad#3201)
@@ -25559,8 +25154,7 @@ defaults; the settings travel with Export and Import Settings
   1 and 2: the shared script
   `tools/ui-scripts/constrained-curve-look.mitcad-ui` on
   `tools/ui-scripts/sketch-halo-face.json`, then a restart on another
-  design with the choice kept), `app.ui-windows-constrained-curve-look`
-  (at 1 and 1.25) and `app.ui-macos-constrained-curve-look`.
+  design with the choice kept).
 
 ## Decimals of physical properties (mitcad#3189)
 
@@ -25737,8 +25331,8 @@ the model's `keep_pieces`, `core/model-api/src/reference/solid-features.md` "Kee
   their design history when there are any.
 - **Log** for UI tests: `Import report replay: <file>: <replay_result>:
   <replay_message>` (`matching`, `replaced`, `differs`, `not_replayed`).
-- **Model**: `core/model-api/src/reference/import-export.md`, *The replay's result:
-  matching, replaced, differing or not replayed*.
+- **Model**: `core/model-api/src/reference/import-export.md`, *The replay's
+  result*.
 
 ## Show viewport size in the sketch editor (mitcad#3234)
 
@@ -25780,9 +25374,7 @@ off; settings transfer carries it.
   extent 120.0000 x 80.0000 mm orthographic, per pixel a x b, sketch
   pixel c` or `Sketch viewport size hidden` (when it changes, not while
   the view is navigated; table "Logs that UI tests read").
-- **Tests**: `tools/ui-sketch-viewport-size-test.sh` (Linux) and
-  `tools/ui-macos-sketch-viewport-size-test.sh` (macOS,
-  `app.ui-macos-sketch-viewport-size`): the scripts
+- **Tests**: `tools/ui-sketch-viewport-size-test.sh` (Linux): the scripts
   `tools/ui-scripts/sketch-viewport-size.mitcad-ui` (Floating, a fresh
   profile, in mm: off by default; turned on with the sketch open; the
   height against the camera's, the extent per pixel each way against the
@@ -25851,10 +25443,9 @@ Edges"):
 - **Logs:** `Detach from Source of <name>: done`, `Link to Source of
   <name> refused: <reason>`.
 - **Tests:** `core.model-tests.links` (`reference_geometry_tests.rs`);
-  the Surface tab's Create menu in `tools/ui-solid-menus-test.sh` and
-  `tools/ui-windows-solid-menus-test.ps1`; the panels and the timeline's
-  entries (mitcad#3444) in `tools/ui-reference-geometry-test.sh`
-  (Floating and Docked) and `app.ui-windows-reference-geometry`, the
+  the Surface tab's Create menu in `tools/ui-solid-menus-test.sh`; the panels
+  and the timeline's entries (mitcad#3444) in
+  `tools/ui-reference-geometry-test.sh` (Floating and Docked), the
   shared steps `tools/ui-scripts/reference-geometry.mitcad-ui`: Reference
   Edges and Reference Geometry picked in two components' occurrences
   without activating them, the surface body's two touching faces unsewn
@@ -26065,8 +25656,7 @@ Restore Defaults turns it off; settings transfer carries it.
   where it is with its actions' states and connections kept, a watched
   menu sorting as it opens only while the setting is on, the sorted copy
   of a menu with a More submenu leaving the menu as it was);
-  `tools/ui-sort-menus-test.sh` (Linux) and `tools/ui-macos-sort-menus-test.sh`
-  (`app.ui-macos-sort-menus`, the Qt frontend on macOS) run
+  `tools/ui-sort-menus-test.sh` (Linux) runs
   `tools/ui-scripts/sort-menus*.mitcad-ui` on a cube in three starts that
   share their settings: off by default the SOLID CREATE menu and the face's
   context menu in their configured order; turned on in Preferences both
@@ -26106,10 +25696,10 @@ window's view follows at once (`PointerNotifier`,
   each arm becomes a 1 px core in the same accent inside a dark rim and
   an opaque white halo (5 px wide instead of 3, its core 2 px shorter at
   each end so that the gap stays clear).
-- **Unchanged**: the hand over a part taken in hand, the move cursor over
-  a body a drag would move, the cursors of the overlays (a comment pin's
-  or a measurement's hand), the pointer outside the 3D view, and with the
-  preference off every cursor as before. Render's light aiming leaves the
+- **Unchanged**: the hand over a part taken in hand, the move cursor
+  while a component is dragged (only then, mitcad#7378), the cursors of
+  the overlays (a comment pin's or a measurement's hand), the pointer
+  outside the 3D view, and with the preference off every cursor as before. Render's light aiming leaves the
   view's own cursor again (`OcctViewer::restoreCursor`).
 
 Logged `Preferences: high-contrast pointer on` (`off`) when saved, and
@@ -26121,9 +25711,7 @@ pen's line (`Sketch cursor: pen, …, high contrast`, "The sketch editor's
 idle pen (mitcad#3609)"); in a sketch tool `Sketch cursor: bitmap 32x32,
 hot spot 10,10, ratio 1, icon line, high contrast`. The unit test
 `high_contrast_pointer` checks the choice and the pictures at ratio 1
-and 2, `tools/ui-high-contrast-pointer-test.sh` (Linux, at ratio 1 and 2)
-and `app.ui-macos-high-contrast-pointer` the preference through the
-real UI (`tools/ui-scripts/high-contrast-pointer.mitcad-ui`).
+and 2.
 
 ## A field's preference link (mitcad#3246)
 
@@ -26143,8 +25731,9 @@ starting value (*Starting value: Preferences › Extrude › Extrude starts
 with*, *Settings* on macOS), the tooltip's second line and the accessible
 description when it applies (*A new extrusion starts with it; an edit
 keeps its own.*). A setting that also acts on what is open while it
-changes says *Current and starting value: …* (`PreferenceApplies::Session`;
-none of the mapped settings does yet).
+changes says *Current and starting value: …* (`PreferenceApplies::Session`:
+`choice_lists`, Design › Use drop-down lists for command options, which
+only a card's settings button opens, mitcad#7660).
 
 **The mapping.** `PreferenceLinks::all()` is the one table from fields to
 settings: a stable id, the Preferences page's id, the setting's control's
@@ -26188,9 +25777,7 @@ always did (from the next sketch or new feature).
 The unit test `preference_links` checks the table, the inputs that get a
 link, the texts, the keys and the window chosen, and a setting shown on a
 test page; `tools/ui-preference-links-test.sh` (English Floating and
-Polish Docked, 1024 wide), `app.ui-windows-preference-links` and
-`app.ui-macos-preference-links` (also with Settings already open on
-another pane) the reported case and Extrude through the real UI
+Polish Docked, 1024 wide) the reported case and Extrude through the real UI
 (`tools/ui-scripts/preference-links.mitcad-ui`).
 
 ## Selectable bodies and sketches (mitcad#3244)
@@ -26273,8 +25860,7 @@ creating an Extrude or a Revolve.
   Offset: 2 = 2 mm`, `Extrude: Offset Direction = Inward`); the added
   line ends with `, profiles offset <d> mm outward|inward`.
 - **Tests:** `tools/ui-profile-offset-test.sh` (Extrude of a plate with a
-  hole outward, edited inward, saved and opened again, edited; Revolve
-  outward, inward, across its axis refused), `core.model.features-extrude`
+  hole outward, edited inward, saved and opened again, edited), `core.model.features-extrude`
   (`profile_offset_tests.rs`).
 
 ## Remove Region's Triangles (mitcad#3366)
@@ -26371,11 +25957,7 @@ from the Browser and to get the previous display back from the same menu.
 - **Tests**: the unit test `group_see_through`
   (`app/tests/group_see_through.cpp`: the three scopes on a design with
   a component placed twice and a nested one, the starting mix again after
-  each on/off cycle, two groups over one body) and
-  `tools/ui-group-see-through-test.sh` (Linux): the root's, a placed
-  component's and a body's checkbox on a design with own Transparent
-  bodies and a hidden one; each checked again when its menu reopens, the
-  starting mix back when unchecked, no row's Transparent changed.
+  each on/off cycle, two groups over one body).
 
 ## Compact view and Label height explained in Preferences (mitcad#3290)
 
@@ -26478,22 +26060,8 @@ that is not.
   the overlay paints it in.
 - **Tests**: the unit tests `colorRoleTests`' `hoverTests` (the hue distances
   and the contrast above) and `drawing_sheet_view` (the sheet's hover
-  mark magenta); `tools/ui-hover-color-test.sh` (Linux: the Floating
-  layout on a fresh profile, then the Docked one started again on the
-  same settings) and `tools/ui-macos-hover-color-test.sh`
-  (`app.ui-macos-hover-color`, the Settings window), with the shared
-  input script `tools/ui-scripts/hover-color.mitcad-ui` on
-  `tools/ui-scripts/selection-look.json`: the hover at the start in the
-  default (after the restart, in the color chosen before); Hover color
-  typed into the color dialog, saved, and the view's hover styles in it,
-  the selection's settings unchanged; the block's top face and top edge
-  under the pointer hovered (`Idle hover:`; the hover is read from the
-  log, since grabbing the view's frame looks for the hover again where
-  the real pointer is and ends it), the edge clicked and selected in the
-  selection blue; in sketch mode the line and its
-  end point under the pointer painted in the chosen color, the line
-  selected in the selection blue. `tools/ui-hover-test.sh` checks the
-  view's hover of faces and edges in the new default.
+  mark magenta). `tools/ui-hover-test.sh` checks the view's hover of faces
+  and edges in the new default.
 
 ## Rows dropped on a selection set (mitcad#3261)
 
@@ -26537,8 +26105,7 @@ The unit test `browser_set_drop` checks `setDropMembers` and the drag
 with the mouse on the offscreen platform (one row, rows of two kinds, a
 sketch's row onto an empty set; a member, a link and the Selection Sets
 folder refused); `tools/ui-scripts/selection-sets.mitcad-ui` step 5i
-(Linux `tools/ui-selection-sets-test.sh`, `app.ui-windows-selection-sets`,
-`app.ui-macos-selection-sets`) drops through the real UI with Undo.
+(Linux `tools/ui-selection-sets-test.sh`) drops through the real UI with Undo.
 
 ## One icon, one meaning: the projection commands and the icon review (mitcad#3342)
 
@@ -26667,11 +26234,7 @@ Pattern on Path keeps Spacing and Extent (its own Distance Type input).
   (`patternOptionsText`, `toObjectDistance` in
   `app/commands/PatternOptions.hpp`).
 - **Tests**: `app.unit` (`app/tests/pattern_options.cpp`,
-  `toObjectTests`) and the Linux UI test `pattern-to-object`
-  (`tools/ui-scripts/pattern-to-object.mitcad-ui`: From a face picked in
-  the view, To Object a construction plane picked in the Browser, the
-  pattern added, edited with an offset, and its copies following the
-  plane moved, checked by mitcad-cli); for components
+  `toObjectTests`); the Linux UI test
   `component-to-object` (`tools/ui-scripts/component-to-object.mitcad-ui`:
   a component up to a construction plane of another one, edited to
   Symmetric, checked the same way).
@@ -27034,11 +26597,6 @@ across successive constraint and Construction commands
   nothing that fits selected) keep repeating and select nothing. In
   selection mode, Esc and an unmodified click on empty sketch space clear
   the selection (`SketchController::cancel`, `MainWindow::onPicked`).
-- **Tests:** `tools/ui-sketch-keep-selection-test.sh` (Floating and
-  Docked) and `tools/ui-windows-sketch-keep-selection-test.ps1`, the
-  shared script `tools/ui-scripts/sketch-keep-selection.mitcad-ui`;
-  `tools/ui-scripts/sketch-constraint-shortcuts.mitcad-ui` expects the two
-  lines still selected after Shift+P.
 - **Optional since mitcad#4537:** all of the above is the default; the
   Sketch Palette's *Keep Selection* and Preferences › Sketch's *Keep the
   selection after a constraint* turn it off (section "Keep Selection: the
@@ -27098,7 +26656,8 @@ other pins). A user who changed the pins before keeps them as they are.
   `view/LiveTurntableView.cpp`; the plain logic in
   `view/LiveTurntable.hpp`; the command in `view/ViewTurntable.cpp`):
   about the design's Z axis through the middle of the shown bodies' box
-  (the view's target without bodies), by Export Turntable's camera
+  (the view's target without bodies; without components absurdly far away,
+  `app/command-notes/fit-far-parts.md`), by Export Turntable's camera
   (`turntableCamera`: eye, target and up turned together from the camera
   the turn began at), so that the zoom and the projection are kept;
   Perspective with Orthographic Faces is in perspective while it turns,
@@ -27154,14 +26713,13 @@ measure of a 13 s turn at 60 frames a second (orthographic and
 perspective, a camera looking down the axis) and the navigation state;
 `navigation_preferences`, `navigation_bar_pins` and the navigation
 settings tests check the speed setting and the default pins. The UI test
-`ui-view-turntable` (Linux) and `app.ui-windows-view-turntable` run
-`tools/ui-scripts/view-turntable.mitcad-ui` in both layouts: the pin
-after Edit Parameters, a click on, the speed typed in Preferences applied
-at once and saved, successive full turns, a second click off with the
-camera turned about the axis by the angle turned (tilt, target and zoom
-kept), the revision unchanged, and the wheel, an arrow key and Fit
-stopping it; `ui-nav-bar-pins` and `app.ui-windows-nav-bar-pins` check
-the default pins and Turntable's unpinning kept across a restart.
+`ui-view-turntable` (Linux) run `tools/ui-scripts/view-turntable.mitcad-ui` in
+both layouts: the pin after Edit Parameters, a click on, the speed typed in
+Preferences applied at once and saved, successive full turns, a second click
+off with the camera turned about the axis by the angle turned (tilt, target
+and zoom kept), the revision unchanged, and the wheel, an arrow key and Fit
+stopping it; `ui-nav-bar-pins` check the default pins and Turntable's
+unpinning kept across a restart.
 
 ## Click adds to the selection in the 3D view (mitcad#3242)
 
@@ -27203,8 +26761,7 @@ Logged `Preferences: click adds to the selection in the 3D view on`
 (`off`) when saved; the selection as before (`Selected: 2 faces [...]`).
 The unit test `click_selection` checks the setting and the rule for the
 3D view and sketch mode, either preference, clicks and windows;
-`tools/ui-view-click-adds-test.sh` (Linux), `app.ui-windows-view-click-adds`
-and `app.ui-macos-view-click-adds` the preference through the real UI
+`tools/ui-view-click-adds-test.sh` (Linux) the preference through the real UI
 (`tools/ui-scripts/view-click-adds.mitcad-ui` on
 `tools/ui-scripts/view-click-adds.json`): off, on with two faces, a
 selected face clicked again, Esc, empty space, Ctrl+click, a window, a
@@ -27371,8 +26928,8 @@ and "Moved feature curves"), and its Objects take feature curves
 Follow-up of mitcad#3215: Sketch › **Edit Offset** shows **Direction**
 (`offsetDirectionInput`, One Side, Two Sides, Symmetric) on every offset,
 One Side for an offset to one side, Two Sides or Symmetric for a pair.
-Offset Position 2 is shown for Two Sides and Flip for all but Symmetric,
-whatever the offset was. On an offset to one side Offset Position 2 starts
+Offset Distance 2 is shown for Two Sides and Flip for all but Symmetric,
+whatever the offset was. On an offset to one side Offset Distance 2 starts
 with the offset's own distance. The panel always sends `direction`, with
 `distance2` for Two Sides and `flip` but for Symmetric
 ([reference/sketch-geometry.md](../core/model-api/src/reference/sketch-geometry.md), "Edit Offset between
@@ -27386,9 +26943,7 @@ as the panel opens (the state's `stored` object), for the describe line:
 `Edited offset k9: 5 mm, one side` for a pair made One Side (`, symmetric`
 and `, 4 mm on the other side` as before).
 
-Test: `tools/ui-sketch-offset-sides-test.sh` and, on macOS,
-`app.ui-macos-sketch-offset-sides`
-(`tools/ui-macos-sketch-offset-sides-test.sh`), the same script
+Test: `tools/ui-sketch-offset-sides-test.sh` with the script
 `tools/ui-scripts/sketch-offset-sides.mitcad-ui`: after the mitcad#3215
 steps, Edit Offset picked by the side above made One Side (the preview
 and OK keep that side only), then opened on it with One Side and made
@@ -27471,11 +27026,8 @@ routing, the Material tool's material taken once); the model tests named
 in reference/app-and-agents.md "Material targets"; `tools/ui-material-menu-test.sh` (the
 root's Material ▸ on its three bodies of different materials: the
 question, Assign to All, one undo step, then Default Material… for its
-default), and Default Material… where `ui-material-tool-test.sh`,
-`ui-windows-material-tool-test.ps1` and `ui-print-send-material-test.sh`
-set a component's default;
-`tools/ui-scripts/filament-appearance.mitcad-ui` (the root's Material ▸
-PLA Basic ▸ Translucent Blue for both its bodies).
+default), and Default Material… where `ui-material-tool-test.sh` and
+`ui-print-send-material-test.sh` set a component's default;
 `tools/ui-material-choose-bodies-test.sh` (mitcad#3485,
 `tools/ui-scripts/material-choose-bodies.mitcad-ui`): a local component
 with a hidden body whose material a binding drives, a child component and
@@ -27673,8 +27225,7 @@ GitHub mitcad/Mitcad#934; the tools and their rules are in
   through OCCT's selector: the selection, the hover and a sketch's or a
   command's picking rules stay as they are.
 
-Tests: `tools/ui-mcp-navigation-test.sh` (Xvfb, the flow
-`tools/ui-mcp-navigation.py`); the catalog and the resource in `core.mcp`.
+Tests: the catalog and the resource in `core.mcp`.
 
 ## Navigating with six axes over live MCP (mitcad#3226)
 
@@ -27991,10 +27542,7 @@ Tests: `tools/ui-sketch-symmetry-center-test.sh` (the input script
 `tools/ui-scripts/sketch-symmetry-center.mitcad-ui` in the Floating and
 the Docked layout: both end pairs of two lines about the origin from the
 prompt, a refused circle as the third pick, two circles selected first
-about the origin, undo and redo), `tools/ui-sketch-symmetry-ellipse-test.sh`
-(a line's two ends about the end of an ellipse's major axis and about a
-point held on an elliptical arc, the ellipse itself refused as the third
-pick, a radius dimension that blocks it named and replaced; mitcad#6371)
+about the origin, undo and redo)
 and the model tests of reference/sketch-constraints.md
 "Symmetry about a center point".
 
@@ -28133,9 +27681,6 @@ and dimensions of one curve or point in a crowded 2D sketch.
   and apex points, a spline's inner control point, the origin and an
   axis line, mitcad#4297; the shortcut's four steps and the loop),
   `tools/ui-sketch-hover-reveal-test.sh` (Linux),
-  `tools/ui-sketch-hover-reveal-ends-test.sh` (Linux, mitcad#4297: a rest
-  on a line reveals the Coincident and Vertical of its end; a circle about
-  the origin not the origin's Vertical),
   `tools/ui-sketch-hover-reveal-held-test.sh` (Linux, mitcad#3707: a
   revealed symbol over another curve held, clicked and deleted; the
   revealed symbol and value each seen and picked on its own, the test
@@ -28303,11 +27848,11 @@ revealed in the Browser, and hide the one in turn with V.
   Bodies opened: Root/Part:1, Root/Part:1/Bodies`, `Cycle Bodies folded:
   Root/Bodies`, `Cycle Bodies ended: <why>`, `Cycle Bodies step: others`.
 - **Tests**: the Linux UI test `ui-body-cycle-test.sh`
-  in `tools` with `app.ui-windows-body-cycle` (Windows), the shared input
-  script `tools/ui-scripts/body-cycle.mitcad-ui`: N in a text field, the
-  steps through a folded Browser, V during a cycle (one undo step, kept at
-  the end), the three steps, a hide and an Isolate during pauses, End
-  Cycle in the context menu and in View › Body Cycle, the key given F7.
+  in `tools`, the shared input script `tools/ui-scripts/body-cycle.mitcad-ui`:
+  N in a text field, the steps through a folded Browser, V during a cycle (one
+  undo step, kept at the end), the three steps, a hide and an Isolate during
+  pauses, End Cycle in the context menu and in View › Body Cycle, the key
+  given F7.
 
 ## Panelize's Sheet Parts (mitcad#3337)
 
@@ -28332,8 +27877,8 @@ Parts").
   a warning on the Panelize in words and stays a plain body; a later
   feature after which a panel is no sheet part any more shows a warning
   in words that it left the sheet list.
-- Tests: `tools/ui-scripts/panelize.mitcad-ui` (the Panelize UI tests on
-  Linux, Windows and macOS) runs the cabinet with Sheet Parts on as the
+- Tests: `tools/ui-scripts/panelize.mitcad-ui` (the Panelize UI test) runs
+  the cabinet with Sheet Parts on as the
   panel starts (the steps are `F2`, `F4` and `F6`, each after its rules)
   and, step 4, opens the Bill of Materials: the five rows `Sheet metal
   row: 1 x … / Left: 18.00 mm No material, 400.0 x 300.0 mm, 120000.0 mm2,
@@ -28518,17 +28063,16 @@ them at their joins and refuses curves that do not close, in words.
 
 Single-sketch profiles, faces and the other inputs are as before.
 
-Tests: `core/model-tests/features-sweep/src/profile_curves_3447_tests.rs`
-(the rectangle drawn in two sketches revolves, sweeps and lofts as drawn
-in one); `tools/ui-profile-curves-test.sh` with its Windows twin
-`tools/ui-windows-profile-curves-test.ps1`, Floating and Docked, on
-`tools/ui-scripts/profile-curves.json`: Extrude, Revolve, Sweep and Loft
-of the rectangle's four lines clicked across two sketches (the solid's
-volume as the rectangle's in one sketch, the arrow's place, each edited
-with its curves), and Boundary Surface's Portions to Keep on a chord
-across a circle: the panel says the loop closes two ways, the arc clicked
-above the chord fills the cap, the arc below after an edit the rest of
-the disc, kept when it is opened again.
+Tests: `core/model-tests/features-sweep/src/profile_curves_3447_tests.rs` (the
+rectangle drawn in two sketches revolves as drawn in one);
+`tools/ui-profile-curves-test.sh`, Floating and Docked, on
+`tools/ui-scripts/profile-curves.json`: Extrude, Revolve, Sweep and Loft of
+the rectangle's four lines clicked across two sketches (the solid's volume as
+the rectangle's in one sketch, the arrow's place, each edited with its
+curves), and Boundary Surface's Portions to Keep on a chord across a circle:
+the panel says the loop closes two ways, the arc clicked above the chord fills
+the cap, the arc below after an edit the rest of the disc, kept when it is
+opened again.
 
 Code: `app/commands/ExtrudeCommands.cpp` (`revolveCommand`),
 `app/commands/SweepCommands.cpp` (`sweepCommand`, `loftCommand`,
@@ -28789,10 +28333,7 @@ bend stands in a straight row beside the path; the markers show why.
   start; a symmetric run's other end; none without `path_run` or its
   start). The model's run and the copies turned through the bend:
   `core/model-tests/features-patterns/src/path_run_3419_tests.rs`.
-  The markers in the real UI (mitcad#3477): `tools/ui-path-pattern-run-test.sh`
-  (`tools/ui-scripts/path-pattern-run.mitcad-ui`: along a block's top edge
-  with its tangent chain, Start Point 0, Start Point 0.5 and Flip, each
-  marker in its place); on the reported design:
+  On the reported design (mitcad#3477):
   `cli.pattern_on_path_run_reported`.
 
 ## Visual Style › Translucent (mitcad#3256)
@@ -28841,8 +28382,7 @@ keeps its meaning (6 is Translucent).
   written with `View transparent faces: …`); section caps log `in
   Translucent`.
 - **Tests**: `tools/ui-translucent-style-test.sh` (Linux, Floating and
-  Docked) and `app.ui-macos-translucent-style` (macOS, the menu step through
-  the AppKit menu bar) run `tools/ui-scripts/translucent-style.mitcad-ui`
+  Docked) runs `tools/ui-scripts/translucent-style.mitcad-ui`
   on `translucent-style.json`: the five shown bodies at 80 % and the hidden
   one not drawn, a pick, the hover and clicks on edges and a vertex behind
   the faces (of the same body and of another one), the face in front away
@@ -28917,9 +28457,7 @@ enabled or not.
   read back after a restart; Reset Toolbar of the tab; the entry enabled
   by a change or a pin alone), step 3b of
   `tools/ui-scripts/command-layout-restart.mitcad-ui` (Reset This Group
-  from Create's caption, canceled, then reset),
-  `toolbar-button-order-restart.mitcad-ui` (from the Arcs button's menu,
-  then disabled there and in the caption's) and
+  from Create's caption, canceled, then reset) and
   `toolbar-tabs.mitcad-ui` (Reset Toolbar from a row's menu, canceled by
   Enter, then reset, from a tab's menu and from Customize Toolbar…, whose
   button is disabled on an unchanged tab and enabled after a change; the
@@ -29017,32 +28555,26 @@ that occurrence, as it leaves out such a body's edges.
   Project, Intersect and the other picks of another sketch go through
   the view and skip an unselectable one (mitcad#3244).
 
-Tests: the Linux UI test `ui-selectable-snaps`
-(`tools/ui-scripts/selectable-snaps.mitcad-ui` on
-`selectable-snaps.json`: two visible reference sketches with a line
-each; a 3D sketch's Line snaps onto both; with one not selectable, a
-click on its line and at its end places a free point while the other
-line still snaps; selectable again, it snaps again).
+Tests: the Linux UI test `tools/ui-selectable-test.sh`.
 
 ## Edit Parameters grouping: the walk-through test (mitcad#3435)
 
 The UI test of [Parameters grouped by model location or by
 name](#parameters-grouped-by-model-location-or-by-name-mitcad3255):
-`tools/ui-parameter-grouping-test.sh` (Linux),
-`app.ui-windows-parameter-grouping` and `app.ui-macos-parameter-grouping`
-run the shared scripts `tools/ui-scripts/parameter-grouping*.mitcad-ui` on
-two designs that `mitcad-cli` makes from `parameter-grouping.json` (a
-shared parameter in both placements of a component placed under two
-parents and in a feature on another body, a plane without a sketch, a
-parameter used only in another one's formula, unused ones, a group of the
-user's own, a timeline group): both groupings and scopes against the plain
-table, Name sorted both ways, Find in Browser and Find in Timeline from a
-parent component, each placement, a sketch, a body, a sketch behind a
-component filter and a feature in a folded timeline group (rows without a
-model place offer nothing), a sketch open with the window while a value is
-edited and the sketch's dimension reference is replaced and removed, a
-parameter added in a grouped view, the user's group intact under No
-grouping, and after a restart each design with its own grouping and scope.
+`tools/ui-parameter-grouping-test.sh` (Linux) runs the shared scripts
+`tools/ui-scripts/parameter-grouping*.mitcad-ui` on two designs that
+`mitcad-cli` makes from `parameter-grouping.json` (a shared parameter in both
+placements of a component placed under two parents and in a feature on another
+body, a plane without a sketch, a parameter used only in another one's
+formula, unused ones, a group of the user's own, a timeline group): both
+groupings and scopes against the plain table, Name sorted both ways, Find in
+Browser and Find in Timeline from a parent component, each placement, a
+sketch, a body, a sketch behind a component filter and a feature in a folded
+timeline group (rows without a model place offer nothing), a sketch open with
+the window while a value is edited and the sketch's dimension reference is
+replaced and removed, a parameter added in a grouped view, the user's group
+intact under No grouping, and after a restart each design with its own
+grouping and scope.
 
 What the test found: the grouped view's line (`Parameters grouped by …`)
 was logged only when it differed from the last one, so a view shown again
@@ -29130,13 +28662,7 @@ shaded views' areas, their lines and the texts again at every step:
   [mods]` (a drag between sheet points with `drag`'s moves; `middle`
   pans) and `drawing-sheet-wheel <x> <y> <notches> [count]`
   (`app/framework/TestDriverSketch.cpp`).
-- **Tests:** `tools/ui-drawing-shaded-pan-zoom-test.sh` with
-  `tools/ui-scripts/drawing-shaded-pan-zoom.mitcad-ui` on four shaded
-  views with hidden and tangent edges (at scale 1 and 1.5, and on the
-  reported design when the private test files have it): a middle-button
-  pan, wheel bursts in and out and a 3D mouse's push and pull each paint
-  the sheet once, after the motion; the isometric view's Shaded turned off
-  paints it again with fewer shaded areas. The unit tests
+- The unit tests
   `app/tests/drawing_sheet_view.cpp` (no paint for a wheel notch and a
   pan, one after the motion; a whole-pixel pan shows exactly the painted
   sheet; a zoom past twice and a pan beyond the picture paint at once; a
@@ -29196,10 +28722,6 @@ dark theme; 100 % is the light theme's`.
   size checks.
 - **Logs**: `View shaded brightness: 75%` when the view's level changes,
   `Preferences: brightness in dark 60%` when it is saved.
-- **Tests**: the Linux UI test
-  `tools/ui-shaded-brightness-test.sh` (Dark at 75 % with the box's faces
-  told apart, 100 % relit at once and brighter, Cancel, 60 % saved, Light
-  at 100 %, Dark again at 60 %, a restart, Restore Defaults).
 
 ## Project and Intersect: construction planes, axes and points (mitcad#3238)
 
@@ -29475,8 +28997,7 @@ can be moved without the pointer, and the keys around a move are tested.
 - **Another screen scale** changes nothing: the place is in device
   independent pixels and is resolved again on each layout pass; nothing
   saves a place but a drop, a key on the handle and a reset.
-- **Tests:** the Linux cube place UI test and
-  `app.ui-windows-cube-place` (now given `-Cli`) with
+- **Tests:** the Linux cube place UI test with
   `tools/ui-scripts/cube-place-keys.mitcad-ui` Floating on
   `tools/ui-scripts/cube-place-keys.json` (a sketch with block Slot):
   Tab to the Home button and the handle; the arrow keys, the edge,
@@ -29600,11 +29121,7 @@ component of another branch active, mitcad#3196) and as a body move
   second placement with either component active, its definition, its
   timeline component and one undo; its body moved in its component; a
   body of a component placed twice moved from the second, turned copy's
-  vertex); `tools/ui-move-imported-p2p-test.sh` (the steps
-  `tools/ui-scripts/move-imported-p2p.mitcad-ui` on the design
-  `move-imported-p2p.json` with the .f3d `test_exchange --write-f3d`
-  writes imported into it: the three moves through the real UI, preview,
-  OK, the edit's two picks and undo).
+  vertex).
 
 ## The 3D view at a fractional display scale (mitcad#2975, GitHub #979)
 
@@ -29649,9 +29166,8 @@ before OCCT wraps it, where the two differ by that rounding only
   repaint of the whole window paints it again (mitcad#4349). Whether they
   end the reported case is for a computer with Intel UHD graphics at
   125 % to show.
-- **The scale test**: `tools/ui-start-page-scale-test.sh` (Linux, Xvfb)
-  and `app.ui-windows-start-page-scale`
-  (`tools/ui-windows-start-page-scale-test.ps1`, the build VM) run the
+- **The scale test**: `app.ui-windows-start-page-scale`
+  (`tools/ui-windows-start-page-scale-test.ps1`, the build VM) runs the
   shared steps `tools/ui-scripts/start-page-scale.mitcad-ui` at
   `QT_SCALE_FACTOR` 1, 1.25 (in German) and 1.5 in the Floating layout and
   at 1.25 in the Docked one: the page at launch, a recent design's card,
@@ -29735,17 +29251,7 @@ selectable everywhere.
   kernel: an occurrence's entry over its own body and its nested
   occurrence's, the other occurrence untouched, undo labels, the design
   file, a nested entry that cannot bring a part back while its parent is
-  out, the refusals); `tools/ui-viewport-selectable-test.sh` with
-  `tools/ui-scripts/viewport-selectable.mitcad-ui` (a plate over a block
-  seen from the top and a component placed twice: the plate made
-  unselectable from the view's menu stays drawn; the pick places, a
-  click, the overlap list, a crossing window and Align's window by the
-  bodies' boxes reach the block and pass the plate; Part:1 out from its
-  Browser row leaves Part:2 picked; both rows still selected in the
-  Browser and made selectable again from their menus; undo; mitcad#5140:
-  Part:1's body turned off from the view marks Part:1's row and unchecks
-  its Selectable, which turned on lets the view pick the body again, one
-  undo step); `app.unit` `browser_unselectable.cpp` (the component rows
+  out, the refusals); `app.unit` `browser_unselectable.cpp` (the component rows
   and `unselectableInside` with nested paths).
 
 ## Mirror's symmetries held once, and Auto Fix of older sketches (mitcad#3491)
@@ -30059,9 +29565,7 @@ edited move's own) and never turns into a move of a component:
 ## A sketch's origin on its plane through the UI (mitcad#3445)
 
 The UI test of [A sketch's origin on its plane](#a-sketchs-origin-on-its-plane-mitcad3204):
-`tools/ui-sketch-origin-picks-test.sh` (Linux) and
-`app.ui-windows-sketch-origin-picks`
-(`tools/ui-windows-sketch-origin-picks-test.ps1`) run the shared steps
+`tools/ui-sketch-origin-picks-test.sh` (Linux) runs the shared steps
 `tools/ui-scripts/sketch-origin-picks.mitcad-ui` in the Floating and the
 Docked layout on a block whose top face lies away from the design's
 origin, with a hole through it (`sketch-origin-picks.json`):
@@ -30363,9 +29867,8 @@ Follow-up of mitcad#3088 and mitcad#3176 (GitHub mitcad/Mitcad#1014).
   when placing in parallel, and Length offers Match target only there
   (with Detached beside it). A changed list is logged `Panel <command>
   options <input>: <label> | <label>`.
-- **Tests:** `tools/ui-sheet-walls-test.sh` (Linux) and
-  `app.ui-windows-sheet-walls` (`tools/ui-windows-sheet-walls-test.ps1`)
-  run `tools/ui-scripts/sheet-walls.mitcad-ui` on
+- **Tests:** `tools/ui-sheet-walls-test.sh` (Linux) runs
+  `tools/ui-scripts/sheet-walls.mitcad-ui` on
   `tools/ui-scripts/sheet-walls.json` (two sheet components placed in the
   root, a Form sphere through both, and a bracket with a 70 degree flange
   whose Extrude cut through the face, bend and flange was saved before
@@ -30437,9 +29940,7 @@ router bits of the tool library are the model's (`cam_tool_put`'s
 paths with the same bit is Router Edge Milling in the CNC tab's 2D
 Milling group (section *Router Edge Milling (mitcad#2604)*).
 
-**Tests**: the Linux UI test `tools/ui-router-edge-test.sh` (the demo
-block's top picked, its top front edge, a 45° chamfer bit 30 across with
-a 12.7 bearing, 5 deep: the block less 12.5 x 60 mm3).
+**Tests**: `tools/cli/tests/router_edge.json` (`cli.router_edge`).
 
 ## Center between two faces, held parallel (mitcad#3495)
 
@@ -30475,16 +29976,7 @@ panel cannot hold." The picks that decide the component the constraint
 goes into (`holderPicks`, `jointHolderInputs`) and the kept frame
 overrides include `a2`.
 
-Test: `tools/ui-constraint-width-test.sh` with
-`tools/ui-scripts/constraint-width.mitcad-ui` on
-`tools/ui-scripts/constraint-width.json` (a base and a block in two
-components): Type Center, the block's -y side and the base's -y side
-(the front view), Second Face the base's +y side (the back view: the
-block's side on the plane midway), Second Moving Face the block's +y
-side (the block's middle there), Parallel on, OK; edited from the
-timeline in the Constraint panel with Parallel checked, Parallel off and
-OK (the width kept, the row without `parallel`); Undo takes the edit and
-the constraint back.
+Test: `tools/ui-constraint-test.sh`.
 
 ## Sheet Rules' Process From Material (mitcad#3471)
 
@@ -30708,12 +30200,7 @@ sends for a region of a sketch of another component than the feature's
   before.
 - Both layouts (Floating and Docked) and macOS's shared Qt UI are the same:
   only the definitions sent and the occurrence of loaded items change.
-- **Tests:** the model's `core/model-tests/links/src/foreign_profiles_3553_tests.rs`;
-  the UI test `foreign-profiles-edit` (its script
-  `tools/ui-scripts/foreign-profiles-edit.mitcad-ui` on the design of
-  `foreign-profiles-edit.json`): editing an Extrude of Avant whose profile
-  was picked at Support's second occurrence loads it there (`in O2`),
-  previews, and a new distance keeps the link and the feature in Avant.
+- **Tests:** the model's `core/model-tests/links/src/foreign_profiles_3553_tests.rs`.
 
 ## Center held parallel: shared turns and ambiguous pairs (mitcad#3530)
 
@@ -30731,8 +30218,7 @@ parallel: shared turns and ambiguous pairs"):
   **Second Face**, two planar moving faces that are not parallel at
   **Second Moving Face** with Parallel off too.
 
-Tests: the model's (`core/model-tests/sketch-refs/src/constraint_tests.rs`);
-the panel's path is the one `tools/ui-constraint-width-test.sh` covers.
+Tests: the model's (`core/model-tests/sketch-refs/src/constraint_tests.rs`).
 
 ## The view's hover and after-frame work during a navigation (mitcad#3481)
 
@@ -30850,8 +30336,7 @@ Widget entries stay anchored and the commands keep their actions.
   `browserMenuTests`: off no copy, on a sorted copy with the same actions
   and connections, the Material submenu's copy filled as its source fills
   itself, a checked submenu row, the copy's closing the menu's, off again
-  no copy); `tools/ui-sort-menus-test.sh` and
-  `tools/ui-macos-sort-menus-test.sh` (the scripts
+  no copy); `tools/ui-sort-menus-test.sh` (the scripts
   `tools/ui-scripts/sort-menus*.mitcad-ui`, checked by
   `sort-menus-check.py`): the body's browser menu and Extrude1's timeline
   menu as built while off, sorted while on (Material › More… starts the
@@ -30919,7 +30404,7 @@ Follow-up of "Corner Seam and Rip (mitcad#3123)" (the model's side:
   Point after *Edge*; tooltip "Where on the edge the rip starts: a
   vertex, a sketch point or a point on the edge"): a vertex, a sketch
   point or a construction point (`kPointKinds`), or a point clicked on a
-  wall of the face (`isWall`; the side face or an edge on it, with where
+  wall of the face (`takesSheetWalls`; the side face or an edge on it, with where
   the click hit it). `build`: a point reference goes into the definition
   as `point` (its reference as picked); a point clicked on a wall is asked
   of the model (`sheet_reference` with `at`) and goes in as `at`, its
@@ -30932,9 +30417,7 @@ Follow-up of "Corner Seam and Rip (mitcad#3123)" (the model's side:
   `point` as its item (`itemOf`); an `at` as the edge's wall with the
   place it names (the model's `line` of the edge, from its start to its
   end), so OK without a new pick keeps it.
-- **Test:** `tools/ui-sheet-corner-seam-rip-test.sh` and its Windows twin
-  `tools/ui-windows-sheet-corner-seam-rip-test.ps1` (ctest
-  `app.ui-windows-sheet-corner-seam-rip`) run
+- **Test:** `tools/ui-sheet-corner-seam-rip-test.sh` runs
   `tools/ui-scripts/sheet-corner-seam-rip.mitcad-ui` on
   `tools/ui-scripts/sheet-corner-seam-rip.json` (the box of
   `cli.sheet_corner_seam` mirrored so that its open corner faces the
@@ -30983,9 +30466,7 @@ state stay as they were through both.
 Logged: `View turntable: turns on while a playback poses the bodies, at
 <a> deg` the first time a playback's pose arrives in a turn.
 
-The UI test `ui-turntable-playback` (Linux),
-`app.ui-windows-turntable-playback` and `app.ui-macos-turntable-playback`
-run
+The UI test `ui-turntable-playback` (Linux) run
 `tools/ui-scripts/turntable-playback.mitcad-ui` on a revolute linkage
 (`tools/ui-scripts/turntable-playback.json`) in both layouts: Animate
 Joint, then the navigation bar's Turntable (the reported sequence), both
@@ -31120,12 +30601,7 @@ Freeze Projection" above (mitcad#3496).
   the SKETCH tab's MODIFY menu Freeze Projection; Update Assembly
   Projections from the command search reads the holder's own document and
   finds nothing to move; Freeze Projection from the context menu leaves
-  the line fixed and unlinked, and Undo links it again. Windows runs the
-  same script (`app.ui-windows-assembly-projections`,
-  `cmake/ui-tests/windows/ui-windows-assembly-projections.cmake`) and
-  macOS too (`app.ui-macos-assembly-projections`,
-  `cmake/ui-tests/macos/ui-macos-assembly-projections.cmake`,
-  `tools/ui-macos-assembly-projections-test.sh`), each in both layouts.
+  the line fixed and unlinked, and Undo links it again, in both layouts.
 
 ## Timeline marks of the occurrences picked in the view (mitcad#3536)
 
@@ -31138,7 +30614,7 @@ one part among many is found from a click on it.
   bodies (a whole body, or the body of a face, edge or vertex) with the
   occurrence path they are seen through, and the picked occurrences, and
   asks the model's
-  [`placement_features`](../core/model-api/src/reference/core.md#the-features-that-insert-move-or-join-picks)
+  [`placement_features`](../core/model-api/src/reference/core.md#features-that-insert-move-or-join)
   query (`BrowserController::placementFeatures`). The answer for the same
   picks of the same snapshot is kept, so the selection shown again asks
   nothing; a design without occurrences and without a body Move/Copy asks
@@ -31266,8 +30742,7 @@ script `tools/ui-scripts/cam-router-edge.mitcad-ui` on
 its front edge and a stopped dovetail groove, a router with those bits;
 both milled with the bits the model takes from the library, generated up
 to date, one edited from its Browser row); `app.unit`'s command layout
-(its place in the 2D Milling group). The Windows and macOS UI tests come
-with a later step of mitcad#2604.
+(its place in the 2D Milling group).
 
 ## Sort by Tool (PT3)
 
@@ -31546,12 +31021,7 @@ of the built-in buttons (`docs/ui-conventions.md`, "Editing the toolbar").
   (`toolbarButtonOrderTests`: the moves and their ends, a folded pin
   passed over, Arcs placed right after Lines, a button moved or copied in
   placed last, pins dragged, the order read back after a restart with the
-  menu unchanged, and the resets) and the Linux UI test
-  `toolbar-button-order` (its wrapper in `tools/`, run in the Floating
-  and the Docked layout; `tools/ui-scripts/toolbar-button-order.mitcad-ui`:
-  the ends' menus, Arcs moved after Lines, a pin and a command moved in
-  with its pin placed; `toolbar-button-order-restart.mitcad-ui`: kept
-  after a restart, Reset This Group, Restore Default Layout).
+  menu unchanged, and the resets).
 
 ## Surface Extrude keeps signed two-sided distances on edit (mitcad#3592)
 
@@ -31610,12 +31080,6 @@ boundaries").
   Unfold opened, with the changes since*): with Bends
   empty it rolls such a face back, with what was cut on it while it lay
   flat.
-- Tests: `tools/ui-sheet-unfold-curved-test.sh` (the script
-  `tools/ui-scripts/sheet-unfold-curved.mitcad-ui` on
-  `sheet-unfold-curved.json`, in the Floating and the Docked layout): a
-  quarter tube's curved face picked as the Fixed Face with no bends, the
-  preview ok, OK adds SheetUnfold1 with the same volume; edited from the
-  timeline it loads its pick; Refold adds F6, the tube folded back.
 
 ## Drawing picks: a UI test of undrawn hidden and tangent edges (mitcad#3571)
 
@@ -31631,14 +31095,7 @@ draws them" (mitcad#3499, above); the application works as before.
   Edges off. Checked as asked by the ticket: this is what `undrawn`
   in `core/model-api/src/drawing_annotations.rs` gives, so nothing was
   changed.
-- **Tests:** the UI test `ui-drawing-undrawn-pick` (Linux,
-  `tools/ui-drawing-undrawn-pick-test.sh`) runs
-  `tools/ui-scripts/drawing-undrawn-pick.mitcad-ui` in the Docked and the
-  Floating layout on a plate made by `tools/ui-scripts/drawing-undrawn-pick.json`:
-  its top edge rounded, a pocket cut into its bottom with its closed end
-  rounded along one wall, in three top views (neither setting on, Hidden
-  Edges only, Tangent Edges only). In the first, the Dimension tool's
-  plain click on a hidden edge of the pocket takes nothing, and on either
+- In the view with both off, the Dimension tool's plain click on a hidden edge of the pocket takes nothing, and on either
   tangent edge it takes the rounding's round face by its axis, which lies
   under that edge seen from above (a plain click takes a round face seen
   from the side whether or not the view draws it), never the edge; a
@@ -31648,12 +31105,9 @@ draws them" (mitcad#3499, above); the application works as before.
   other two the hidden tangent edge is named as above; a plain click
   takes the pocket's hidden edge with Hidden Edges on, and with Tangent
   Edges on a held press lists the tangent edge as a plain *Edge of …*.
-  The core test
-  `a_hidden_tangent_line_is_named_by_the_setting_that_is_off` in
-  `core/model-tests/drawing-views/src/click_hidden_tests.rs` checks the
-  same naming on the mock kernel, whose drawing projection gains
-  `hidden_tangent_curves` (given only when asked for both hidden and
-  tangent edges, as the kernel draws them).
+  The mock kernel's drawing projection gains `hidden_tangent_curves`
+  (given only when asked for both hidden and tangent edges, as the kernel
+  draws them).
 
 ## clickLink waits for the page's layout (mitcad#3423)
 
@@ -31739,17 +31193,14 @@ Follow-up of "Smooth wheel zoom (mitcad#3367)" above.
   script checks the same final zooms, the cursor's point kept off the
   middle of the view, and a notch in followed at once by one out, which
   leaves the zoom unchanged. It prints the glides' frame counts and
-  asserts none of them. `tools/ui-wheel-zoom-glide-reported-test.sh` runs
-  the same script twice a day on a dense design of the private test files
-  (`MITCAD_UI_DENSE_DESIGN`, else the GitHub #133 design under
-  `MITCAD_MITCAD_REPORTED`; skipped without it).
+  asserts none of them.
 
 ## Design presets' question and icons (mitcad#3547)
 
 Choosing a preset when a design is made, recognising it afterwards, and
 changing it from its icon where it fits. The model's side:
-[reference/core.md](../core/model-api/src/reference/core.md), "Design presets of new
-and closed designs".
+[reference/core.md](../core/model-api/src/reference/core.md), "Presets of new and
+closed designs".
 
 - **The question** (`files/NewDesignPreset.hpp`, `askNewDesignPreset`): a
   Question message box (a sheet on macOS), *New Design*, "Choose a design
@@ -32060,8 +31511,7 @@ cell being edited, so the expression had to be clicked first.
 - **Logs:** `New user parameter a5 refused: Give a5 an expression.`, then
   `Editing new parameter expression`.
 - **Tests:** `tools/ui-scripts/parameters-new-row.mitcad-ui` (step 3, run
-  by `tools/ui-parameters-new-row-test.sh` and its Windows and macOS
-  wrappers): from a click on the row and from Add User Parameter, a name
+  by `tools/ui-parameters-new-row-test.sh`): from a click on the row and from Add User Parameter, a name
   and Enter are refused with the message line shown and no undo step, the
   expression is typed at once and Enter makes the one parameter (one undo
   step), clearing the line.
@@ -32373,10 +31823,7 @@ sets, CAM rows and origin datums keep their own drops.
   and `Move to Component will move: …`.
 - **Tests:** the unit tests `browser_order` (where the rows may be dropped,
   the verdicts read from the query's answer) and `move_to_component` (the
-  dialog started on a dropped-on destination);
-  `tools/ui-browser-move-to-component-test.sh` (the row menu, refused and
-  allowed drags of a plane, a sketch's drag that asks, Undo, in both
-  layouts and the dark theme).
+  dialog started on a dropped-on destination).
 
 ## Save as Single Body (mitcad#3421)
 
@@ -32507,8 +31954,7 @@ both palettes Density and Scale.
   <the same>`.
 - **Tests:** `app/tests/curvature_comb.cpp` (the limit and the read in
   the query, markers, ties, portions, the reading's states, the log, the
-  palettes' settings); the UI test `tools/ui-curvature-comb-test.sh` and
-  its Windows and macOS runners
+  palettes' settings); the UI test `tools/ui-curvature-comb-test.sh`
   (`tools/ui-scripts/curvature-comb.mitcad-ui`: the
   edge's tightest bend, the whole circle under a limit of 11 mm, OK
   keeping CurvatureComb1, its light bulb, a double-click edit left with
@@ -32610,17 +32056,7 @@ edges" (mitcad#3571, in this file or `app/COMMANDS-2.md`).
 - `pickWords` (`app/drawings/DrawingWorkspace.cpp`) names a round face
   whose `drawing_pick` answer has `undrawn` (`hidden`: *Hidden round face
   of …*; `tangent`: *Round face of …*).
-- **Tests:** the UI test `ui-drawing-undrawn-pick` (Linux, Docked and
-  Floating) on its plate: in the view without hidden or tangent edges a
-  plain click on the pocket's hidden tangent edge takes nothing and a
-  held press lists *Tangent edge of …* and *Hidden round face of …*; the
-  top rounding is still taken by its axis under its undrawn tangent edge
-  (its outline is the plate's drawn edge); with Hidden Edges only the
-  pocket's rounding is taken by its axis; with Tangent Edges only a plain
-  click there takes nothing and the held press lists *Hidden edge of …*
-  and *Hidden round face of …*, and a plain click on the top rounding's
-  tangent edge, drawn over its axis, takes the edge (`Drawing picked
-  line`), the held press listing *Edge of …* and *Round face of …*. The
+- The
   core test
   `a_round_face_the_view_hides_is_no_plain_click_and_a_drawn_line_on_its_axis_is`
   (`core/model-tests/drawing-views/src/click_hidden_tests.rs`) checks the
@@ -32645,14 +32081,11 @@ lengths across the arcs).
   parameter picker's labels (`ParameterPicker::layout`) draw the same ones
   (mitcad#7208). The picker shows a value alone where a dimension's lines
   cannot be drawn; of an offset's distance only when none of its
-  dimensions has lines. **Test:**
-  `tools/ui-sketch-offset-distance-labels-test.sh` (a One Side and a Two
-  Sides offset beside the user's own dimension: four labels in the picker,
-  in sketch mode and on the printed sketch).
+  dimensions has lines.
 - The label is a sketch dimension label like any other: its tooltip,
   hover, selection and double-click value editor are those of its
   dimension. The value typed is the offset's distance: the model edits the
-  offset as Edit Offset's Offset Position does, in one Undo step
+  offset as Edit Offset's Offset Distance does, in one Undo step
   (`Change Dimension`). Edit Offset on a result curve is unchanged.
 - A distance dimension that is not drawn, edited from the sketch's list
   of work steps, opens the value editor on its offset's label
@@ -32693,7 +32126,7 @@ model rule are described in [COMMANDS-2.md](COMMANDS-2.md) (mitcad#2393).
   Isoparametric Curve, Blend Curve, Reference Edges, 3D Equation Curve)
   and hides it when the first other feature, such as Extrude, uses it.
   The model's rule:
-  [reference/sketch-geometry.md](../core/model-api/src/reference/sketch-geometry.md#sketches-kept-shown-for-construction-features).
+  [reference/sketch-geometry.md](../core/model-api/src/reference/sketch-geometry.md#sketches-shown-for-construction).
 - **Setting:** `sketch/hideUsedSketches` keeps the model's id (`none`,
   `all`, `non_construction`; `sketch/UsedSketchHiding.cpp`). A value saved
   by the check box reads as All features (`true`) or None (`false`), also
@@ -32722,7 +32155,7 @@ link marker").
 
 - **Data:** the timeline's `geometry_links` per feature
   ([reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md), "Geometry links
-  between components in the timeline"): the used feature, the occurrence
+  in the timeline"): the used feature, the occurrence
   of its geometry (`source`), the occurrence of the using feature's
   component (`target`) and the body when named. `DocumentSnapshot`
   reads them into `Feature::geometryLinks`. Only direct references; the
@@ -32795,12 +32228,6 @@ mitcad/Mitcad#1188).
 - **Logs:** `Sketching hint withdrawn for the Start page` (with the band's
   `Message band freed: hint … (withdrawn)` when it showed in full) and
   `Sketching hint shown again after the Start page`.
-- **Tests:** `tools/ui-start-sketch-hint-test.sh` with
-  `tools/ui-scripts/start-sketch-hint.mitcad-ui` in the Docked and the
-  Floating layout (a launch on the Start page, New Design, Home right
-  after it, the design's tab, Create Sketch from the page) and
-  `tools/ui-scripts/start-sketch-hint-conflict.mitcad-ui` (the conflicting
-  shortcuts' notice stays over the page).
 
 ## Paste on a component that is not active (mitcad#3658)
 
@@ -32834,15 +32261,6 @@ chosen on a row that was not active, Paste seemed to do nothing).
   component` (`Paste New of …` for Paste New); a refusal of the model
   `Paste of <copied> refused: <reason>`; the status line's
   `Status error: <text>`.
-- **Tests:** `tools/ui-paste-target-test.sh` with
-  `tools/ui-scripts/paste-target.mitcad-ui` in the Floating and the Docked
-  layout, and `app.ui-windows-paste-target` with the same script: Paste
-  and Paste New on the root's row and on another component's row while a
-  third is active (refused, nothing made, no Move/Copy, no undo step),
-  Paste on the active row (Move/Copy, Cancel), Paste New of the active
-  component on its own row (the model's refusal), then Activate Component
-  on the root and Paste there (placed 50 mm along X, Undo as one step)
-  and Paste New (Cancel).
 
 ## The tooltips of Isolate and Isolate Component in the view's context menu (mitcad#3603)
 
@@ -32905,17 +32323,6 @@ accepted are painted in **Selection color**:
 - **Logs:** `Sketch overlay picks: c3 in #00ffff` when a picking tool's
   accepted picks or their color change, `Sketch overlay picks: none` when
   they are cleared.
-- **Tests:** `tools/ui-sketch-constraint-pick-color-test.sh` (the shared
-  script `tools/ui-scripts/sketch-constraint-pick-color.mitcad-ui` on
-  `tools/ui-scripts/sketch-constraint-pick-color.json`: Floating with
-  Selection color #00ffff on the Light Background, Docked with #ffb000 on
-  the Dark Background) and `app.ui-macos-sketch-constraint-pick-color`
-  (#00ffff on the Dark Background in the Settings window): Tangent's
-  construction arc carried in from the selection and clicked, in the
-  Selection color, the construction line hovered in #e040e0 without
-  changing the pick's color, the picks cleared by Esc and by the added
-  Tangent; Parallel's first line in the Selection color, the second
-  hovered and added; Sketch Dimension's pick in #2ca02c.
 
 ## Sorted Visual Style menus (mitcad#3635)
 
@@ -32925,13 +32332,16 @@ navigation bar's **Visual Style** drop-down and **View › Visual Style**
 list entries A to Z by the shown, translated label across separators.
 Rendered starts the navigation bar menu in English when available. It
 also sorts with Render Environment… and Render Image… in the View menu.
-The checkbox keeps its wording and its tooltip names the two menus.
+The checkbox keeps its wording; its tooltip names the navigation bar and
+the ☰ menus, on macOS **View › Visual Style**. The other menus of the menu
+bar followed ([The sorted ☰ menu](command-notes/sorted-menus-button.md)).
 
 - **How** (`framework/MenuSort`, `orderMenuWhenShown`): neither menu is
   made again when the preference changes (the toolbar's are,
   `Ribbon::rebuild`), so each puts its own entries in order each time it
-  is about to show: the order they had when it was set up (the
-  configured order; an entry added later after them) while the
+  is about to show: the configured order (the one it would have had it
+  never been sorted: entries added, inserted or taken out since are
+  followed, `ConfiguredMenuOrder`, mitcad#7914) while the
   preference is off, that order sorted (`sortedMenuActions`) while it is
   on. The entries are moved where they are (`QWidget::insertAction`), the
   same actions: the command, the selected style's check, the shortcut and
@@ -32951,13 +32361,12 @@ The checkbox keeps its wording and its tooltip names the two menus.
 - **Tests:** `app/tests/menu_sort.cpp` (`styleMenuTests`: off as
   configured, on sorted with the separator hidden and
   the same actions, off again as configured, an entry added later, a menu
-  without a rendering section); `tools/ui-sort-menus-test.sh` and
-  `app.ui-macos-sort-menus` with `sort-menus.mitcad-ui` (configured, then
-  sorted, a moved style chosen from each menu), `sort-menus-language`
-  (sorted in Finnish), `sort-menus-off` (sorted, then configured again in
-  the same window) and the Docked run `sort-menus-styles.mitcad-ui` (off,
-  on, off in one window); `tools/ui-scripts/sort-menus-check.py` checks
-  the logged orders.
+  without a rendering section); `tools/ui-sort-menus-test.sh` with
+  `sort-menus.mitcad-ui` (configured, then sorted, a moved style chosen from
+  each menu), `sort-menus-language` (sorted in Finnish), `sort-menus-off`
+  (sorted, then configured again in the same window) and the Docked run
+  `sort-menus-styles.mitcad-ui` (off, on, off in one window);
+  `tools/ui-scripts/sort-menus-check.py` checks the logged orders.
 
 ## The isolated body marker in the Browser (mitcad#3604)
 
@@ -33006,13 +32415,7 @@ Browser row, while Isolate Component marked its occurrence's row
 - **Tests:** `test_app` (`browser_roles.cpp`, `isolatedBodyMarkerTests`
   from `isolationEyeTests`: the matching, one of two placements, a
   top-level body, several targets, a hidden target, both markers and the
-  slots); `tools/ui-browser-isolated-body-marker-test.sh` in the Floating
-  and the Docked layout and `app.ui-macos-browser-isolated-body-marker`
-  (`tools/ui-scripts/browser-isolated-body-marker.mitcad-ui`): Isolate
-  from the view's menu on one placement's body, its eye, Isolate
-  Component on the same pick, Unisolate, Undo and Redo, two bodies
-  isolated from the view, both markers with Selectable off, Classic and
-  Right.
+  slots).
 
 ## A new linked subassembly starts Flexible (mitcad#3608)
 
@@ -33026,8 +32429,7 @@ moves along the design's joints at once. **Flexible** on the row turns it
 off (log `Rigid <occurrence>`) and on again (`Flexible <occurrence>`), as
 for any placement.
 
-- **Tests:** `tools/ui-linked-flexible-test.sh`,
-  `app.ui-windows-linked-flexible` and `app.ui-macos-linked-flexible` with
+- **Tests:** `tools/ui-linked-flexible-test.sh` with
   `tools/ui-scripts/linked-flexible.mitcad-ui`: the linked slider's row
   shows **Flexible** checked without a click, turns Rigid and Flexible
   again from its menu, and its Key drags along the design's slider for
@@ -33065,17 +32467,15 @@ view's modeling menu (Repeat Joint, Undo, …) before the tab's own menu
   bar's places `Drawing name at x,y`, `Drawing sheet tabs scroll
   left|right at x,y` (while shown), `Drawing sheet tabs end at x,y` and
   `Drawing bar empty space at x,y` (where at least 8 px wide).
-- **Tests:** `tools/ui-drawing-sheet-tab-menu-test.sh` (Linux),
-  `app.ui-windows-drawing-sheet-tab-menu` and
-  `app.ui-macos-drawing-sheet-tab-menu`, each in the Docked and the
-  Floating layout, with `tools/ui-scripts/drawing-sheet-tab-menu.mitcad-ui`
-  on `drawing-sheet-tab-menu.json` (fourteen sheets in a 1024 x 720
-  window, so the tabs scroll): right press and release, then the menu
-  request (Windows' order) on the shown sheet's tab twice and on another
-  tab, each opening that sheet's menu once and no `Context menu:` of the
-  3D view; the scroll button and the drawing's name opening none; a left
-  click still showing its sheet; the drawing closed, the 3D view's own
-  menu again.
+- **Tests:** `tools/ui-drawing-sheet-tab-menu-test.sh` (Linux), each in the
+  Docked and the Floating layout, with
+  `tools/ui-scripts/drawing-sheet-tab-menu.mitcad-ui` on
+  `drawing-sheet-tab-menu.json` (fourteen sheets in a 1024 x 720 window, so
+  the tabs scroll): right press and release, then the menu request (Windows'
+  order) on the shown sheet's tab twice and on another tab, each opening that
+  sheet's menu once and no `Context menu:` of the 3D view; the scroll button
+  and the drawing's name opening none; a left click still showing its sheet;
+  the drawing closed, the 3D view's own menu again.
 
 ## A drawing dimension's text on several lines (mitcad#3664)
 
@@ -33102,15 +32502,7 @@ its value could only be written on one line, which made the label long.
   (a line break as `\n`) whenever a dimension's panel is filled;
   `Drawing panel Replace Value: …` writes a line break in the text as
   `\n`; `Drawing annotations drawn: 1 = 2x Ø.5 / THRU ALL`.
-- **Tests:** `tools/ui-drawing-dimension-lines-test.sh` (Linux),
-  `app.ui-windows-drawing-dimension-lines` and
-  `app.ui-macos-drawing-dimension-lines`, with
-  `tools/ui-scripts/drawing-dimension-lines.mitcad-ui` on
-  `drawing-dimension-lines.json` (a block with a .5 in hole through it on
-  an ASME inch sheet): Dimension on the hole's circle, `2x` typed into
-  Text Before and Tab, Enter and `THRU ALL` typed into Text After and Tab,
-  the label on two lines; undo and redo; a Replace Value of two lines,
-  then cleared. `tools/ui-drawing-features-test.sh` types its Replace
+- `tools/ui-drawing-features-test.sh` types its Replace
   Value and leaves it with Tab.
 
 ## Add Missing Balloons on a Bill of Materials (mitcad#3646)
@@ -33140,14 +32532,8 @@ subassembly), but the new rows get no balloon and nothing says so.
 - **Logs:** `Context menu: Add Missing Balloons | Hide | Delete`; `Drawing
   missing balloons of <list>: added <ids or none>; unfilled <item reason,
   … or none>; said: <the status text>`.
-- **Tests:** `tools/ui-drawing-missing-balloons-test.sh` (Linux),
-  `app.ui-windows-drawing-missing-balloons` and
-  `app.ui-macos-drawing-missing-balloons`, each in the Docked and the
-  Floating layout, with `tools/ui-scripts/drawing-missing-balloons.mitcad-ui`
-  on `drawing-missing-balloons.json` (a list placed with its balloons, then
-  Component3 added): the menu's entries, one balloon on Component3's row
-  numbered 3 in one undo step, none a second time and no undo step, undo
-  and redo. The model's rules: `core/model-tests/drawing/src/missing_balloons_3646_tests.rs`.
+- The model's rules:
+  `core/model-tests/drawing/src/missing_balloons_3646_tests.rs`.
 
 ## Linked component editing from the Browser (mitcad#3617)
 
@@ -33219,8 +32605,7 @@ refuses it on purpose).
   `Toolbar Finish Edit in Place shown at x,y` and `Toolbar Finish Edit in
   Place hidden`, `Preferences: Edit in Place from a linked component's row
   on|off`.
-- **Tests:** `tools/ui-linked-edit-entry-test.sh` (Floating) and
-  `app.ui-windows-linked-edit-entry` (Docked), both
+- **Tests:** `tools/ui-linked-edit-entry-test.sh` (Floating), both
   `tools/ui-scripts/linked-edit-entry.mitcad-ui` on an Assembly holder
   (`linked-edit-entry-holder.json`) linking `edit-in-place-part.json`:
   the disabled radio button loading nothing and the double-click renaming
@@ -33290,7 +32675,7 @@ bodies it recorded are gone ([UI conventions](../docs/ui-conventions.md),
 ## Release from Pattern and Freeze in Place (mitcad#3657)
 
 An assembly's own datums and patterns of components
-([reference/assemblies.md](../core/model-api/src/reference/assemblies.md#datums-and-patterns-of-components-in-an-assembly)):
+([reference/assemblies.md](../core/model-api/src/reference/assemblies.md#assembly-datums-and-patterns)):
 three entries of the Browser's and the timeline's menus.
 
 - **Release from Pattern** (the rectangular pattern icon), on an
@@ -33355,14 +32740,7 @@ are now checked and linked against that component:
   the model refused it. A point or a line of the sketch's occurrence is
   refused in the panel (`foreignPoint`), as one of any other occurrence.
 - Both layouts and macOS's shared Qt UI are the same; no text changes.
-- **Tests:** the UI test `foreign-profiles-extent`
-  (`tools/ui-scripts/foreign-profiles-extent.mitcad-ui` on
-  `foreign-profiles-extent.json`): editing Avant's Extrude of Support's
-  rectangle up to Avant's own construction plane previews and keeps the
-  plane and the link; a new Extrude of another rectangle of Support's,
-  picked in the view, up to the top of Support's block picked there,
-  gets the face's link from Support:1 to Avant:1 and builds. The model's
-  side: `core/model-tests/links/src/profile_links_3585_tests.rs`
+- **Tests:** `core/model-tests/links/src/profile_links_3585_tests.rs`
   (`core/model-api/src/reference/sketch-projections.md`, *Sketch profiles of other components
   through copies, moves, saves and replacements*).
 
@@ -33387,13 +32765,7 @@ up, and the reporter asked for an easy way to number them again.
 - **Logs:** `Drawing sheets renumbered: <n> renamed`; the sheet menus'
   entries (`Drawing sheet menu: sheet <n>: Rename… | Renumber Sheets |
   Delete Sheet | …`, `Drawing sheet row menu: D1 sheet <n>: …`).
-- **Tests:** `tools/ui-drawing-sheet-renumber-test.sh` (Linux, the Docked
-  and the Floating layout) with
-  `tools/ui-scripts/drawing-sheet-renumber.mitcad-ui` on
-  `drawing-sheet-renumber.json`: the third tab dragged first, Renumber
-  Sheets from a tab (Sheet1, Sheet2, Sheet3, Parts kept, the first sheet
-  still showing its view), Undo and Redo one step each, a second Renumber
-  Sheets with no edit, and a sheet row of the drawing not open. The
+- The
   model's side: `core/model-tests/drawing/src/renumber_sheets_tests.rs`
   (saved and read again, the PDF's page order) and the unit tests of
   `core/model/src/drawing/sheet_names.rs`.
@@ -33558,14 +32930,7 @@ is told apart from the rest of the design at a glance.
   wood, the violet body, the halo, nothing cut off; the scaled layouts);
   `tools/ui-sketch-test.sh` (the pen in a new sketch, after Esc ends the
   Line tool and in a sketch edited again from the timeline, the arrow
-  after Finish Sketch); the shared input script
-  `tools/ui-scripts/high-contrast-pointer.mitcad-ui` with
-  `tools/ui-high-contrast-pointer-test.sh` (Linux at ratio 1 and 2),
-  `app.ui-windows-high-contrast-pointer` (ratio 1 and 1.25) and
-  `app.ui-macos-high-contrast-pointer` (the screen's ratio): the
-  high-contrast pen on opening the sketch and after the tool, the plain
-  pen when the preference is turned off in the sketch and after the tool,
-  each drawn at the run's ratio, the arrow after Finish Sketch.
+  after Finish Sketch).
 
 ## Construction (X) at the sketch cursor (mitcad#3652)
 
@@ -33623,9 +32988,7 @@ started in the wrong mode.
 - **Tests:** the unit test `construction_cursor` (the layout, the
   pictures at ratio 1 and 2 with and without high contrast and snapping,
   the contrast, the view's choice); `tools/ui-construction-cursor-test.sh`
-  (Linux, the Docked and the Floating layout),
-  `app.ui-windows-construction-cursor` and
-  `app.ui-macos-construction-cursor` with
+  (Linux, the Docked and the Floating layout) with
   `tools/ui-scripts/construction-cursor.mitcad-ui` on
   `construction-cursor.json`.
 
@@ -33791,15 +33154,7 @@ sketch mode's list of work steps reveals one constraint at a time
 - **Tests:** the unit test `sketch_hover_reveal` (the target of a step of
   one constraint, of a step of several items and of each kind of row; the
   hover and the selection each keeping the reveal; a deletion ending it
-  and an undo not bringing it back) and `tools/ui-sketch-step-reveal-test.sh`
-  with `tools/ui-scripts/sketch-step-reveal.mitcad-ui` on
-  `sketch-step-reveal.json`: the Tangent step's hover draws its symbol and
-  restores the hidden display after the linger; the symbol reached in the
-  view, selected, kept while selected, deleted, and undone without the
-  reveal; a click on the step kept until deselection; the Line step's
-  cell revealing nothing and Horizontal's row revealing and deleting only
-  Horizontal while the circle was selected; the Tangent step's Delete with
-  Show constraints on.
+  and an undo not bringing it back).
 
 ## New-design sketch display: lengths and angles (mitcad#3618)
 
@@ -33873,12 +33228,7 @@ Tests: `app/tests/sketch_number_style.cpp` (`sketch_number_style`:
 trimmed and fixed texts, rounding, negatives, no negative zero, zero
 places, the styles of a `units` answer), `app/tests/sketch_length_decimals.cpp`
 (the Units dialog's new choices and their minimums),
-`app/tests/sketch3d_edit.cpp` (3D labels trimmed) and
-`tools/ui-sketch-display-defaults-test.sh` (Linux: the preferences on a
-fresh profile, per unit and kept; the open design unchanged; MitCad
-started again, the untitled design takes them and its sketch reads 25,
-12.5, 12.26 and 30.25°; the Units dialog's change as one undo step and its
-Undo).
+`app/tests/sketch3d_edit.cpp` (3D labels trimmed).
 
 ## Convert to Curve in the sketch's Modify group (mitcad#3633)
 
@@ -33913,25 +33263,23 @@ its steps-bar row (`convert_to_curve`) in `app/sketch/SketchItemList.cpp`.
   <curves in path order>, tolerance auto|<expression>` and `Added Convert
   to Curve…`, on Cancel `Command Convert to Curve… cancelled`.
 - **Tests:** `tools/ui-sketch-convert-curve-test.sh` (Linux, in the
-  Floating and the Docked layout), `app.ui-windows-sketch-convert-curve`
-  (`cmake/ui-tests/windows/`) and `app.ui-macos-sketch-convert-curve`
-  (`cmake/ui-tests/macos/`), with `tools/ui-scripts/sketch-convert-curve.mitcad-ui`
-  on `sketch-convert-curve.json` (seven lines on an arc, a construction
-  line on the path's first point): the Modify menu lists it after Blend
-  Curve; a double-click selects the seven lines; the command from the
-  Modify menu previews, Escape cancels with the undo depth and the lines
-  unchanged; a tolerance of 0.01 mm is refused with the reason; Auto again
-  previews; OK makes one spline whose control polygon starts and ends on
-  the path's end points (the construction line still on its point), one
-  undo step; Undo and Redo by their labels; the design saved without a
-  recompute failure.
+  Floating and the Docked layout), with
+  `tools/ui-scripts/sketch-convert-curve.mitcad-ui` on
+  `sketch-convert-curve.json` (seven lines on an arc, a construction line on
+  the path's first point): the Modify menu lists it after Blend Curve; a
+  double-click selects the seven lines; the command from the Modify menu
+  previews, Escape cancels with the undo depth and the lines unchanged; a
+  tolerance of 0.01 mm is refused with the reason; Auto again previews; OK
+  makes one spline whose control polygon starts and ends on the path's end
+  points (the construction line still on its point), one undo step; Undo and
+  Redo by their labels; the design saved without a recompute failure.
 
 ## Fit Point Spline handles in Sketch Dimension and the constraint tools (mitcad#3619)
 
 The tangent handles of a Fit Point Spline (mitcad#2627) take dimensions
 and constraints, as the model's `handle_*` kinds
-([reference/sketch-constraints.md](../core/model-api/src/reference/sketch-constraints.md), *Constraints and
-dimensions on Fit Point Spline handles*), so that a spline can be fully
+([reference/sketch-constraints.md](../core/model-api/src/reference/sketch-constraints.md), *Constraints on
+Fit Point Spline handles*), so that a spline can be fully
 constrained without construction lines.
 
 - **Picking:** while Sketch Dimension or Horizontal/Vertical, Parallel,
@@ -33968,18 +33316,19 @@ constrained without construction lines.
   d<n> = <value>`, `Added constraint handle_horizontal|handle_vertical|
   handle_parallel|handle_perpendicular|handle_equal k<n> on <handle>[,
   <line or handle>]`.
-- **Tests:** `tools/ui-sketch-spline-handles-test.sh` (Linux),
-  `app.ui-windows-sketch-spline-handles` and
-  `app.ui-macos-sketch-spline-handles`, each in the Docked and the
-  Floating layout, with `tools/ui-scripts/sketch-spline-handles.mitcad-ui`
-  on `sketch-spline-handles.json`: a handle's length, the handle level by
-  one pick, an inner handle's angle to a line, two handles equal; the
-  sketch fully constrained (dof 0); Undo and Redo of the last one.
+- **Tests:** `tools/ui-sketch-spline-handles-test.sh` (Linux), each in the
+  Docked and the Floating layout, with
+  `tools/ui-scripts/sketch-spline-handles.mitcad-ui` on
+  `sketch-spline-handles.json`: a handle's length, the handle level by one
+  pick, an inner handle's angle to a line, two handles equal; the sketch fully
+  constrained (dof 0); Undo and Redo of the last one.
 
 ## Connector: Flip and Slot (mitcad#3654)
 
 BUILD › Connector shows two more inputs for a slot connector (not at a
-timber junction, not for a joint), after *With End Machining*:
+timber junction, not for a joint), after *With End Machining* (connections
+and a connected junction:
+[build-connections.md](command-notes/build-connections.md)):
 
 - **Flip** (a check box, off): the connector's legs the other way round
   between the two profiles (`build_connect`'s `flip`; reference/build.md, *A
@@ -34022,13 +33371,11 @@ The command framework gains two input builders for it:
 - **Tests:** `tools/ui-build-connector-side-test.sh` with
   `tools/ui-scripts/build-connector-side.mitcad-ui` (a 20x40 profile with
   two slots on each long side and a bracket with a side wall on one edge,
-  two of the profiles in an L), `app.ui-windows-build-connector-side` and
-  `app.ui-macos-build-connector-side` with the same script: the default
-  on slot 1, its wall towards the side's middle; Flip by the check box,
-  then F over the view off and on; Tab to slot 2, connected flipped; Each
-  Slot, two connected in one step; the Flip command on the placed bracket
-  puts it back, turns it and puts it back again, one undo step each
-  (mitcad#6326). The model's rule:
+  two of the profiles in an L) with the same script: the default on slot 1,
+  its wall towards the side's middle; Flip by the check box, then F over the
+  view off and on; Tab to slot 2, connected flipped; Each Slot, two connected
+  in one step; the Flip command on the placed bracket puts it back, turns it
+  and puts it back again, one undo step each (mitcad#6326). The model's rule:
   `core/model-tests/build-frames/src/connector_side_slot_tests.rs`.
 
 ## Extrude's Sketch and Manual Profile Selection (mitcad#3642)
@@ -34192,8 +33539,7 @@ leaving, whatever was chosen meanwhile.
   other cards and docks of each workspace. The AppKit frontend
   (`NativeMacWindow::setDrawingOpen`, not built while native UI work is
   paused, docs/macos-shared-qt.md) is not changed.
-- **Tests:** `tools/ui-chat-workspaces-test.sh` (Linux) and
-  `app.ui-windows-chat-workspaces` (Windows) run
+- **Tests:** `tools/ui-chat-workspaces-test.sh` (Linux) runs
   `tools/ui-scripts/chat-workspaces-floating.mitcad-ui` and
   `chat-workspaces-docked.mitcad-ui` on `chat-workspaces.json`: Chat
   hidden and shown on entry to a drawing and to Render, toggled twice
@@ -34269,8 +33615,7 @@ nothing of the drag shown after it).
 ## UI tests of the editable Bill of Materials (mitcad#3601)
 
 The UI test of "Editing the Bill of Materials" (mitcad#3538, above):
-`tools/ui-bom-edit-test.sh` (Linux) and `app.ui-windows-bom-edit`
-(`tools/ui-windows-bom-edit-test.ps1`), each running the shared steps
+`tools/ui-bom-edit-test.sh` (Linux), each running the shared steps
 `tools/ui-scripts/bom-edit.mitcad-ui` once Docked and once Floating on a
 project that `mitcad-cli` makes (`bom-edit-assembly.json`, open, with a
 drawing of a Bill of Materials and its balloons; `bom-edit-bracket.json`,
@@ -34362,6 +33707,8 @@ loading of a saved operation; `rampSection`, `loadScaledLength`):
   boundary).
 - Areas left uncut as too narrow for the tool, and a cut over the load in a
   tight place, are told in the operation's notes; the operation is made.
+  So is a 3D Roughing's area too large for its load to be measured, with 3D
+  Adaptive Clearing named as the way out (mitcad#7840).
 - **Test:** `tools/ui-cam-adaptive-3d-test.sh`. The model's side:
   `three_d_roughing_takes_the_adaptive_settings` in
   `core/model-tests/cam/src/cam_tests.rs`, the engine's in
@@ -34616,16 +33963,7 @@ about its start.
   refused one `Dimension angle on … not added: …` (`SketchOp::attempt`),
   the line kept.
 - **Tests:** the unit test `line_axis_angle` (`app/tests/line_axis_angle.cpp`:
-  values and expressions in each quadrant, the axes, names);
-  `tools/ui-sketch-line-axis-angle-test.sh` (Linux) and
-  `app.ui-macos-sketch-line-axis-angle` with
-  `tools/ui-scripts/sketch-line-axis-angle.mitcad-ui`: from the origin
-  Length 50 and Angle 30 with Enter and Esc (no degree of freedom left;
-  Undo and Redo of the one step), Angle 120 alone (the length free), 40 mm
-  at 225 degrees (135 degrees, below the axis), `d1 / 2` at `-d2` (the
-  dimension `d2`), 20 mm at 270 degrees (Vertical, no angle dimension);
-  `tools/ui-scripts/sketch-line-axis-angle-check.json` checks the saved
-  design reopened and drives the lines by d1, d2 and d5.
+  values and expressions in each quadrant, the axes, names).
 
 ## Update Link's preview and Re-attach (mitcad#3643)
 
@@ -34765,13 +34103,11 @@ a section in a sketch).
 - **Tests:** the model's and the kernel's (reference/sketch-3d.md, "Curves on faces, offset curves
   and plane sections"), `tools/ui-surface-curves-test.sh` (the group in
   Floating and Docked, wide and narrow), and Curve on Face's panel:
-  `tools/ui-curve-on-face-test.sh` (Linux), `app.ui-windows-curve-on-face`
-  and `app.ui-macos-curve-on-face`, all running
+  `tools/ui-curve-on-face-test.sh` (Linux), all running
   `tools/ui-scripts/curve-on-face.mitcad-ui` on a block: three fit points
   clicked on its top, one taken out by a click on it and another added,
   OK, the curve on the top, reopened with its points. Offset Curve's
-  panel (mitcad#3701): `tools/ui-offset-curve-test.sh` (Linux),
-  `app.ui-windows-offset-curve` and `app.ui-macos-offset-curve`, all
+  panel (mitcad#3701): `tools/ui-offset-curve-test.sh` (Linux), all
   running `tools/ui-scripts/offset-curve.mitcad-ui` on a cylinder with an
   Isoparametric Curve's circle round its side half way up: the circle
   clicked as *Source Curve*, the side as *Face*, the preview 5 mm up the
@@ -34885,9 +34221,8 @@ search.
   transform, slabs about an origin plane, an inclined plane and a face's
   plane with thickness and offset, a placed sketch plane, the clip off and
   on again, a deviation's points, the look, the cloud unchanged);
-  `tools/ui-point-cloud-display-test.sh` (Linux),
-  `app.ui-windows-point-cloud-display` and `app.ui-macos-point-cloud-display`
-  with `tools/ui-scripts/point-cloud-display.mitcad-ui` on
+  `tools/ui-point-cloud-display-test.sh` (Linux) with
+  `tools/ui-scripts/point-cloud-display.mitcad-ui` on
   `point-cloud-display.json` (a block, a component placed turned 90
   degrees about X with its Sketch1 on y = 5, an inclined construction
   plane, a cloud of 26 points): Point Size 1, Opacity 50, Custom Color and
@@ -34926,7 +34261,13 @@ the picks (`InputDef::pickCloseUp`, set by `moveCommand` on `from` and
   the neighboring points in sight. It is drawn by a paint layer of the
   view ("point pick cue"), follows the camera, and goes when the pointer
   leaves the point, when another input takes the picks and when the
-  command ends. The view's own hover highlight is as before.
+  command ends. The view's own hover highlight is as before. A panel that
+  opens with such an input (Repeat Move/Copy with Point to Point) asks for
+  the item under the pointer before the next frame, when the highlight of
+  the selection it started from has gone: the view keeps a pick's owner
+  with the object it belongs to (`HeldOwner`, `view/HeldOwner.hpp`,
+  mitcad#7824: before, it read the freed highlight, a crash;
+  `tools/ui-repeat-move-face-test.sh`), also for the pick list's rows.
 - **The close-up:** a press held still opens the pick list as before
   (mitcad#1703); with these inputs a close-up opens beside it
   (`PickCloseUp`): the area around the pressed place drawn twice as large
@@ -34979,7 +34320,7 @@ the picks (`InputDef::pickCloseUp`, set by `moveCommand` on `from` and
   a mark filling Origin Point, Esc closing both, the origin as Target Point
   and the corner moved onto it. The look on a light and a dark background,
   at a high device pixel ratio and on Windows and macOS:
-  [mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-on-windows-and-macos-mitcad3738).
+  [mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-mitcad3738).
 
 ## Nest Parts (mitcad#3362)
 
@@ -35052,8 +34393,7 @@ Parts").
 Tests: the model's (`core/model-drawing/src/nesting_tests.rs`,
 `core/model-tests/cam/src/nest_3362_tests.rs`,
 `core/model-tests/cam/src/nest_3698_tests.rs`: Router Edge milling on each
-copy, parts linked from two projects); `tools/ui-nest-parts-test.sh` with
-`app.ui-windows-nest-parts` and `app.ui-macos-nest-parts`
+copy, parts linked from two projects); `tools/ui-nest-parts-test.sh`
 (`tools/ui-scripts/nest-parts.mitcad-ui`: the dialog's rows, copies, stock,
 spacing and clearance, Nest; the copies drawn, and a face clicked on a
 copy with the boards hidden selecting the board's own face, highlighted
@@ -35106,13 +34446,8 @@ grain in the view and edge banding".
   model's values, the look key), the model's and `cli.build_panel_grain`
   (reference/build.md's section); the panel's rows: the Linux UI test
   `tools/ui-panel-grain-banding-test.sh` (Grain and Edge Banding of a
-  sheet on a joist, the Cut List's row, Undo); the view's grain: the Linux
-  UI test `tools/ui-panel-grain-view-test.sh` (mitcad#3737,
-  `tools/ui-scripts/panel-grain-view.mitcad-ui`: a plywood sheet drawn with
-  its texture and no grain of its own, then Along the Width, `View textured
-  body F2.b0: grain along 1.000 0.000 0.000`, turned Along the Height,
-  `0.000 1.000 0.000`). The woodworking UI tests run their scripts on
-  Windows and macOS too, see "The woodworking UI tests on every platform".
+  sheet on a joist, the Cut List's row, Undo). See also
+  "The woodworking UI tests on every platform".
 
 ## Guide Curve and Size Increment of the sketch Rectangular Pattern (mitcad#3525)
 
@@ -35144,9 +34479,7 @@ GitHub mitcad/Mitcad#1170 ([reference/sketch-geometry.md](../core/model-api/src/
   commands log `Preview <command> sizes: c12 radius 2.500, c14 length
   18.675, …` (`curveSizes` of the copies) once a preview is shown.
 - **Tests:** the model's (reference/sketch-geometry.md's section);
-  `tools/ui-sketch-pattern-guide-test.sh`,
-  `app.ui-windows-sketch-pattern-guide` and
-  `app.ui-macos-sketch-pattern-guide` (the shared script
+  `tools/ui-sketch-pattern-guide-test.sh` (the shared script
   `tools/ui-scripts/sketch-pattern-guide.mitcad-ui` on the fixture
   `sketch-pattern-guide.json`, in the Floating and the Docked layout): a
   slot's copies pick an arc as Guide Curve and the lower cap center as
@@ -35200,10 +34533,8 @@ sketch (the model's side: reference/solid-features.md, *Thin Extrude walls*):
   added.
 - **Tests:** the model's (`core/model-tests/features-extrude/src/
   thin_source_tests.rs`) and `tools/ui-extrude-thin-body-geometry-test.sh`
-  (`tools/ui-scripts/extrude-thin-body-geometry.mitcad-ui`, also run by
-  `app.ui-windows-extrude-thin-body-geometry` and
-  `app.ui-macos-extrude-thin-body-geometry`): a top face picked with Type
-  Extrude stays when Type becomes Thin Extrude and OK joins the walls
+  (`tools/ui-scripts/extrude-thin-body-geometry.mitcad-ui`): a top face picked
+  with Type Extrude stays when Type becomes Thin Extrude and OK joins the walls
   around it; two edges of another block's top picked with Thin Extrude
   show the distance arrow, and OK adds the wall along them.
 
@@ -35265,9 +34596,8 @@ shows), so the arrow seemed to open only the Profiles list above it.
   other lists log theirs.
 - **Tests:** the unit test `input_picks` (`app/tests/input_picks.cpp`: the
   target lists' own state apart from the others, each panel's own and not stored; the
-  chip's and the list's texts), `tools/ui-target-scope-test.sh` and
-  `app.ui-macos-target-scope` (one input script,
-  `tools/ui-scripts/target-scope.mitcad-ui`, on two blocks and a
+  chip's and the list's texts), `tools/ui-target-scope-test.sh` (one input
+  script, `tools/ui-scripts/target-scope.mitcad-ui`, on two blocks and a
   rectangle across their tops; on Linux in Floating and Docked): Join by
   hand shows the automatic scope, its ▸ opens the list under Local Bodies
   and leaves Profiles closed, the scope's row is not highlighted; two
@@ -35636,9 +34966,7 @@ keeps its name, icon and place. Its panel, after the edges:
   gone loads empty, to be picked again.
 - **Tests:** the model's and the geometry's (named in `reference/README.md`);
   the panel's (mitcad#3735): `tools/ui-extend-setback-to-test.sh`
-  (Linux), `app.ui-windows-extend-setback-to` and
-  `app.ui-macos-extend-setback-to`, the shared steps
-  `tools/ui-scripts/extend-setback-to.mitcad-ui` and
+  (Linux), the shared steps `tools/ui-scripts/extend-setback-to.mitcad-ui` and
   `extend-setback-to-reopen.mitcad-ui` on a surface wall that mitcad-cli
   makes (`extend-setback-to.json`): Distance -5 on the top edge alone
   (Whole Opening off) previewed and added; To Object on the bottom edge
@@ -35799,9 +35127,7 @@ the viewer's Remove Image; the saved file's images, ids, authors and
 status checked) and `comments-edit-reopen.mitcad-ui` (opened again in the
 Floating layout: the edits kept; a file attached and removed again before
 OK); the model's and MCP's in
-`core/model-tests/api/src/comment_edit_3549_tests.rs`. The same scripts
-run on Windows and macOS
-([mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-on-windows-and-macos-mitcad3738)).
+`core/model-tests/api/src/comment_edit_3549_tests.rs` (see also [mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-mitcad3738)).
 
 ## Start action (mitcad#3546)
 
@@ -35862,9 +35188,8 @@ page shows (`files/StartAction.hpp`).
   Preferences sets Open last design; the next launch opens it; moved
   away, the page stays and its New Design works; only an imported file on
   the list, the page; Browse for a file's dialog canceled, the page; New
-  design in the Docked layout; a launch with a file again runs nothing).
-  The same scripts run on Windows and in the macOS Qt frontend
-  ([mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-on-windows-and-macos-mitcad3738));
+  design in the Docked layout; a launch with a file again runs nothing; see
+  also [mitcad#3738](#ui-tests-of-the-point-pick-close-up-the-start-action-and-comment-editing-mitcad3738));
   the AppKit frontend's dispatch is to be checked by hand.
 
 ## Casework's hinges and drawer slides, shop drawings and nested panels (mitcad#2604)
@@ -35874,8 +35199,9 @@ Steps 3 and 5 of mitcad#2604. The model's side: [reference/build.md](../core/mod
 parts".
 
 - **Casework's Hinges and Drawer Slides** (`commands/CaseworkCommand.cpp`):
-  when the panel starts, its `init` asks `installed_libraries` once and
-  keeps each row of every component whose id or name says hinge (slide),
+  when the panel starts, its `init` asks `installed_libraries` for `hinge`
+  and for `slide` (with `detail`) and
+  keeps each row of every component whose id or name says so,
   as `insert_component`'s `library` (`{id, url, rev, component,
   config}`). **Hinges** (None, then `<part name>, <row>`; shown for a
   cabinet with doors) and **Drawer Slides** (shown for a drawer and a
@@ -35969,10 +35295,7 @@ one sketch curve, or edges.").
   alone leaves its direction too.
 - **Path tooltip:** "Sketch curves or edges joined end to end, an
   intersection curve, or 3D sketch curves".
-- **Tests:** the Linux UI test `plane-along-path-pick` (its script
-  `tools/ui-plane-along-path-pick-test.sh`) with its Windows and macOS
-  twins `app.ui-windows-plane-along-path-pick` and
-  `app.ui-macos-plane-along-path-pick`, all three running
+- **Tests:** the UI test `tools/ui-plane-along-path-pick-test.sh` with
   `tools/ui-scripts/plane-along-path-pick.mitcad-ui` on
   `plane-along-path-pick.json`: two top edges of a block clicked one after
   the other, their ends marked Distance 0 and Distance 1; two lines of a 2D
@@ -36066,14 +35389,7 @@ the checked one told which input the next click in the view goes to.
   (*Selecting…* where that does not fit). Their log line `Panel <command>
   <input>: All eligible bodies` / `N selected` follows the input's own
   text, not the *Selecting…* shown.
-- **Tests:** `tools/ui-selecting-caption-test.sh` (and its twins
-  `app.ui-windows-selecting-caption` and `app.ui-macos-selecting-caption`,
-  mitcad#3753) with
-  `tools/ui-scripts/selecting-caption.mitcad-ui` (Blend Curve after a
-  selection made before it, ✕ and the other button; Circular Pattern's
-  Objects and its optional Center Point; Floating light, Floating dark at
-  a system text size of 175 % and Docked dark at 175 %, the inputs whole
-  in each). The 3D Print bed-face parity script now expects the asked-for
+- **Tests:** The 3D Print bed-face parity script now expects the asked-for
   Bed Face to say *Selecting…*; `tools/ui-scripts/target-scope.mitcad-ui`
   reads Local Bodies' own text from its log line and its `selecting`
   property where Local Bodies takes the picks.
@@ -36244,17 +35560,11 @@ field is (Start and End Offset with Width *Offsets*, the relief's with
 
 Code: `flangeSizeInputs`, `flangeSizeHandle` and `overrideInputs` in
 `app/commands/SheetCommands.cpp` (InputDef::previewManipulator). Test:
-`tools/ui-sheet-flange-sizes-test.sh` (and its twins
-`app.ui-windows-sheet-flange-sizes` and `app.ui-macos-sheet-flange-sizes`,
-mitcad#3753) with
+`tools/ui-sheet-flange-sizes-test.sh` (mitcad#3753) with
 `tools/ui-scripts/sheet-flange-sizes.mitcad-ui` and `.json` (the
 reported flange's settings on a 100 x 60 sheet: the six values, Relief
 Depth's dimension from 4 mm inside the edge to the tip 25 mm further,
-and the Depth and Length dimensions after the panel's values change);
-for several edges `tools/ui-sheet-flange-sizes-edges-test.sh` (mitcad#4727,
-Floating and Docked; `tools/ui-scripts/sheet-flange-sizes-edges.mitcad-ui`
-and `.json`: a flange on two edges shows Angle and Length on the first,
-following typed values and a drag of the Length's knob).
+and the Depth and Length dimensions after the panel's values change).
 
 ## The Sketch Palette's checked buttons in the Docked layout (mitcad#3709)
 
@@ -36286,10 +35596,9 @@ corner left out), a fill of the accent when it is the accent; the icon
 shows when at least half its marks stand out from that fill.
 The UI test `ui-sketch-palette-checked-look-test.sh` checks it for
 Rectangles > 2-Point Rounded Rectangle, Point, Center to Center Slot and
-Tangent in both layouts and both themes. Its twins
+Tangent, Docked in the light theme and Floating in the dark one. Its twins
 `app.ui-windows-sketch-palette-checked-look` (with Windows 11's own
-style, the reported case) and `app.ui-macos-sketch-palette-checked-look`
-(mitcad#3753) take the same steps from
+style, the reported case) takes the same steps from
 `tools/ui-scripts/sketch-palette-checked-look.mitcad-ui` on the design of
 `tools/ui-scripts/sketch-blend-curve.json`, one start for each layout and
 theme (the Theme preference in the run's own settings).
@@ -36313,10 +35622,8 @@ click on the other stretch) decides anew, and the flange moves there.
 Log, for UI tests: as for any pick, `Flange Edge: 1 face [face
 F3:sheet_side0(F2:sheet_curve(c2[c1,c3]))#0 of F3.b0]` when a stretch's
 wall is picked (an edit's loaded wall has no number) and `Flange Edge: nothing` when Edge is
-cleared. The UI test `tools/ui-sheet-flange-beside-partial-test.sh` and
-its twins `app.ui-windows-sheet-flange-beside-partial` and
-`app.ui-macos-sheet-flange-beside-partial` (all
-`tools/ui-scripts/sheet-flange-beside-partial.mitcad-ui`) check it on a
+cleared. The UI test `tools/ui-sheet-flange-beside-partial-test.sh` (all
+`tools/ui-scripts/sheet-flange-beside-partial.mitcad-ui`) checks it on a
 35 x 20 mm sheet whose Contour Flange covers the middle of an edge: a
 Flange clicked on the stretch on one side builds there (one body, its
 boundary's point in the middle of that stretch); edited to a new length it
@@ -36341,8 +35648,17 @@ them, in one undo step (the model's `discard_history`, reference/core.md
   the dialog in `app/browser/DiscardHistory.cpp`).
 - **Check first:** the `discard_history` query runs before anything is
   asked; a component it refuses (linked, library, made by combining bodies
-  outside it, one whose features made bodies other components hold now) is
-  not asked about, its reason in words in the status bar as a warning.
+  outside it, one whose features made bodies other components hold now, one
+  with a body that a feature that stays uses and a later one used up,
+  mitcad#7773, or changed after a feature outside read it, mitcad#7776, or
+  after a joint of the component on a face that changed, mitcad#7786) is not
+  asked about, its reason in words in the status bar as a warning. One it
+  refuses only without Flatten (such a joint goes with Flatten) is asked about
+  with the reason in place of what is lost, the focus on Flatten and *Discard
+  History* disabled until Flatten is checked. Where only Flatten is refused (a
+  sheet metal body cut with a part inside that was moved afterwards, mitcad#7792,
+  or a feature outside that used a part that stays placed before it was moved,
+  mitcad#7795), the *Flatten* box is disabled, the reason its tooltip.
 - **The confirmation** (a Question dialog, as the step can be undone),
   titled *Discard History*: *Discard the history of Part?*, then in words
   with plural forms (`discardHistoryLostText`): what is removed (features,
@@ -36360,11 +35676,19 @@ them, in one undo step (the model's `discard_history`, reference/core.md
   Flatten; tooltip *Each placed component's bodies become one body, so
   fewer objects are drawn.*). Checking them asks the model's plan again and
   the text follows. Flatten is disabled, its tooltip the model's reason,
-  where the model refuses it (a component not placed in the design).
+  where the model refuses it (a component not placed in the design, a cut
+  across components that changes a part inside or machines one that would be
+  placed only once afterwards, mitcad#7774, a feature outside that uses
+  up a body and could not use up the new one, mitcad#7767, one that uses a body
+  of a component inside, a hidden one too, that was changed or moved after it,
+  mitcad#7776, a mirror image outside of a component inside, mitcad#7773).
+  Where the model refuses only One body per component, its reason stands in place of what is lost,
+  and *Discard History* is disabled until the box is cleared (mitcad#7759).
 - **Buttons:** *Discard History* (the default, Enter) and *Cancel*
   (Escape), which changes nothing.
 - **Log:** `Discard History of Part? Removed: features (1) and
   construction planes, axes and points (1). …` (the model's `lost`),
+  `Discard History of Part only with Flatten: …` (the model's reason),
   `Discard History of Part cancelled`, `Discarded the history of Part: 1
   new and 0 kept bodies without history` (with ` (flattened)` after the
   name), `Discard History of C3 blocked: …`.
@@ -36375,7 +35699,7 @@ Qt UI) has no entry of its own.
 Tests: `core/model-tests/assembly/src/discard_history_3720_tests.rs` (the
 model, through the API) and the Linux UI test
 `tools/ui-discard-history-test.sh` (the root's and Part:1's menu entry,
-the confirmation, Cancel, and Enter).
+the confirmation, Cancel, and Enter; a component that can only be flattened).
 
 ## Sheet Walls right below Operation; the warning of an older cut (mitcad#3729)
 
@@ -36403,22 +35727,17 @@ before Sheet Walls").
   rest of `operationInputs`); the test driver's
   `expect-widgets-in-order <widget> <widget> …` (each named widget
   shown, its top below the one before it; `TestDriverWidgets.cpp`).
-- **Tests:** `tools/ui-sheet-walls-order-test.sh` with
-  `tools/ui-scripts/sheet-walls-order.mitcad-ui`, in the Floating and
-  the Docked layout: a new Extrude cut and a new Revolve cut (Operation,
-  Sheet Walls, Affected components), the older Extrude cut of the
-  design of `tools/ui-scripts/sheet-walls.json` edited (Operation, Sheet
-  Walls with Square in Bends Only, Local Bodies; Escape leaves its
-  definition and the invalid sheet as they were).
 
 ## The woodworking UI tests on every platform (mitcad#3737)
 
 Follow-up of mitcad#2604. The woodworking UI tests are input scripts of
-the test driver (`tools/ui-scripts/<name>.mitcad-ui`), each run by its
-Linux test `tools/ui-<name>-test.sh` on the hidden display, by
-`app.ui-windows-<name>` (`tools/ui-windows-wood-test.ps1 -Name <name>`)
-and by `app.ui-macos-<name>` (`tools/ui-macos-wood-test.sh <name>`) on the
-same design: `tools/ui-wood-lib.sh` makes it with mitcad-cli on Linux and
+the test driver (`tools/ui-scripts/<name>.mitcad-ui`), each run by its Linux
+test `tools/ui-<name>-test.sh` on the hidden display. Wood Joint's script is
+also the one walk of this area on the other platforms, by
+`app.ui-windows-wood-joint` (`tools/ui-windows-wood-test.ps1 -Name
+wood-joint`) and `app.ui-macos-wood-joint` (`tools/ui-macos-wood-test.sh
+wood-joint`), on the same design:
+`tools/ui-wood-lib.sh` makes it with mitcad-cli on Linux and
 macOS (`wood_fixture`), the PowerShell runner the same on Windows.
 
 | Script | What it checks |
@@ -36429,47 +35748,22 @@ macOS (`wood_fixture`), the PowerShell runner the same on Windows.
 | `wood-joint-members` | Wood Joint between members of two sibling components, edited, undone one step at a time |
 | `wood-joint-panels` | Wood Joint's Dado between two Build panels, undone in one step |
 | `panel-grain-banding` | A panel's Grain and Edge Banding, the Cut List's Panels row, Undo |
-| `panel-grain-view` | A plywood panel's texture in the shaded view: no grain of its own along its longer side, then along its width and turned along its height (`View textured body <uid>: grain along <x> <y> <z>`) |
 | `wood-shop-drawings` | The Cut List's Shop Drawings on two panels joined by a dado: one drawing (`Shop drawings Drawing1: <n> sheet(s)`), a sheet per part, one undo step; the notes' sizes as cut, grain and the dado |
 | `timber-cut-list` | The Cut List of timber (mitcad#7302): the offcuts at a kerf of 3 and 6 mm, Maximum Stock Length and Stock Lengths Used, the same in the CSV, the text, the PDF and the print (the Linux test in both layouts, and it reads the PDFs' text) |
 | `router-edge` | Router Edge's chamfer bit along the demo block's edge |
-| `cam-router-edge` | Router Edge Milling (its Linux test as before) |
-| `wood-materials` | The woods and panels in the class Wood (its Linux and Windows tests as before; now on macOS too) |
+| `cam-router-edge` | Router Edge Milling |
 
 The scripts of Casework, Wood Joint, Router Edge and the panel's Grain and
 Edge Banding replaced the Linux tests' own steps and check the same
-volumes and log lines. Not on Windows and macOS: `ui-wood-textures` (pixel
-measurements of its own). On macOS, `app.ui-macos-wood-grain-reported`
-and on Windows `app.ui-windows-wood-grain-reported` (mitcad#3775,
-`tools/ui-macos-wood-grain-reported-test.sh` and
-`tools/ui-windows-wood-grain-reported-test.ps1`, the Windows one
-registered only when CMake finds Python, which measures the pictures)
-run the
-Linux test's steps as `tools/ui-scripts/wood-grain-reported.mitcad-ui`
-and `wood-grain-reported-reopen.mitcad-ui` on the reported design
-(`MITCAD_MITCAD_REPORTED/github-663/`, found by its content ids; skipped
-with 77 without it): the same grain offsets in the log, and the same
-measurement of the stripes across the joint
-(`tools/ui-wood-grain-joint.py`) on the 3D view's pictures of the shaded
-view from below, after a redraw and in the rendered view (32 samples, on
-the CPU), placed by the logged view area and bodies' places.
+volumes and log lines. `ui-wood-textures` measures pixels of its own.
 
-## UI tests of the point pick close-up, the Start action and comment editing on Windows and macOS (mitcad#3738)
+## UI tests of the point pick close-up, the Start action and comment editing (mitcad#3738)
 
 The Linux UI tests of [Point picks in
 close-up](#point-picks-in-close-up-mitcad3544), [Start
-action](#start-action-mitcad3546) and editing comments (mitcad#3549) have
-their counterparts, which run the same input scripts
-(`tools/ui-scripts/*.mitcad-ui`) through the test driver:
-`app.ui-windows-move-point-close-up`, `app.ui-windows-start-action` and
-`app.ui-windows-comments-edit` (`tools/ui-windows-*-test.ps1`,
-`cmake/ui-tests/windows/`), and `app.ui-macos-move-point-close-up`,
-`app.ui-macos-start-action` and `app.ui-macos-comments-edit`
-(`tools/ui-macos-*-test.sh`, `cmake/ui-tests/macos/`, the Qt frontend).
-The macOS Start action test runs with `--no-native-dialogs`, so that
-Browse for a file opens MitCad's own Open dialog, which the script finds
-by its title; Preferences there is the Settings window, which applies the
-choice as it is made.
+action](#start-action-mitcad3546) and editing comments (mitcad#3549) run their
+input scripts (`tools/ui-scripts/*.mitcad-ui`) through the test driver. They
+run on Linux alone, as no step of theirs reaches a platform's own code.
 
 **The close-up's look.** `tools/ui-scripts/move-point-close-up-look.mitcad-ui`
 shows the cue and the close-up on a light and on a dark view
@@ -36480,9 +35774,7 @@ at device pixel ratio 1 and light at 2 (the pictures kept in
 `${MITCAD_UI_SHOTS_DIR:-build/ui-shots}/move-point-close-up/ratio-<n>/`;
 light at ratio 1 is `move-point-close-up.mitcad-ui`, which chooses the
 light view), in the Floating layout and so not again in the test's Docked
-run, on Windows light and dark at 1 and 1.25
-(`<output>\files\look-<ratio>-<background>`) and on macOS light and dark
-at the Mac's own ratio (`<output>/files/look-<background>`).
+run.
 Each run checks the line `Pick close-up picture: 220x220 px at ratio 1.25
 for 176x176, marks #d02090 at 4.6:1 on #e8ebef`: the close-up's picture has
 its pixels times the view's device pixel ratio (one pixel of rounding), and
@@ -36572,15 +35864,14 @@ tests of the panels.
   projection(s) seen in position <name>` (or `seen as shown`).
 - **Show Position** opens with the first saved Position chosen, so that its
   panel does not open on an error.
-- **Tests:** the UI test `tools/ui-assembly-positions-test.sh` (Windows
-  `app.ui-windows-assembly-positions`, macOS `app.ui-macos-assembly-positions`;
-  the shared steps `tools/ui-scripts/assembly-positions.mitcad-ui` on
+- **Tests:** the UI test `tools/ui-assembly-positions-test.sh` (the shared
+  steps `tools/ui-scripts/assembly-positions.mitcad-ui` on
   `tools/ui-scripts/assembly-positions.json`), Floating and Docked: the
-  folder's rows, a rename, a double-click that shows one, Projection
-  Position from a projected line's context menu and its Undo, Project's
-  Position chooser hidden until a pick of another component's face and the
-  projection made in the Position chosen, Show Position's panel, Delete and
-  its Undo, Capture Position from the folder's menu with a name typed.
+  folder's rows, a rename, a double-click that shows one, Projection Position
+  from a projected line's context menu and its Undo, Project's Position
+  chooser hidden until a pick of another component's face and the projection
+  made in the Position chosen, Show Position's panel, Delete and its Undo,
+  Capture Position from the folder's menu with a name typed.
 
 ## Point sizes in the framebuffer (mitcad#3761)
 
@@ -36617,19 +35908,6 @@ The record shows it, rather than the drawing path alone.
   without the points by a contrast of 0.02 or more, their logical count,
   summed contrast and peak) and `view-image-difference <image>` (how many
   framebuffer pixels differ from a picture, a record).
-- **Tests:** `ui-point-cloud-point-sizes` (Linux, ratio 1 and 2, its
-  script in `tools/`), `app.ui-windows-point-cloud-point-sizes` (ratio 1
-  and 2) and `app.ui-macos-point-cloud-point-sizes` (the screen's ratio
-  and twice it), with `tools/ui-scripts/point-cloud-point-sizes.mitcad-ui`
-  on `point-cloud-display.json`: at one camera, frames without the points
-  and at 1, 0.5 and 2 framebuffer pixels (`point-sizes-*.png` in the
-  test's output folder), the footprint of three lone points (two ends of
-  the row at y = -20 and the top of the column over the block) at each
-  size, and how the 0.5 and the 2 frames differ from the 1 frame. The
-  check: a 1-pixel point lights at least one device pixel at every ratio
-  (the floor's promise); the 0.5 lines are the record, which each script
-  prints at its end. The Point Cloud Display look script runs the Linux
-  test too, its frames in `<dir>/sizes`.
 
 ## A visual style leaves the rendered view (mitcad#3777)
 
@@ -36704,13 +35982,6 @@ user shows keeps its light bulb and still draws the curve. A delete the
 faces around cannot close shows the model's reason in red and leaves OK
 off, the body keeping its faces. No control, label or layout changed.
 
-Test: `tools/ui-delete-face-closed-over-test.sh` (input script
-`tools/ui-scripts/delete-face-closed-over.mitcad-ui` on
-`tools/ui-scripts/delete-face-closed-over.json`), Floating and Docked: a
-block's top split by a shown sketch's circle, the disc picked and
-deleted with Enter, the remark, the volume unchanged, the sketch still
-shown, and the next Delete Face's pick places with the top and no disc,
-with the sketch shown and then hidden by its light bulb.
 
 ## Show Autoselect after sketching (mitcad#3797)
 
@@ -36814,15 +36085,13 @@ the save and close questions, Open in the current window and Open
 designs in tabs or windows.
 
 - **Tests:** `tools/ui-scripts/start-page-open-two.mitcad-ui`, run by
-  `tools/ui-start-page-open-test.sh` (Floating in German and Docked),
-  `app.ui-windows-start-page-open` (`tools/ui-windows-start-page-open-test.ps1`,
-  the same two) and `tools/ui-macos-start-page-open-test.sh` (Floating):
-  open-a's card double-clicked at launch (one window, no second tab);
-  open-b's card double-clicked after Home (one new tab); open-a's card from
-  open-b's Home (open-a's tab shown, its Start page left, its Browser
+  `app.ui-windows-start-page-open`
+  (`tools/ui-windows-start-page-open-test.ps1`, Floating in German and
+  Docked): open-a's card double-clicked at launch (one window, no second
+  tab); open-b's card double-clicked after Home (one new tab); open-a's card
+  from open-b's Home (open-a's tab shown, its Start page left, its Browser
   shown, not read again); open-a's own card from its Home; open-a's tab ×
-  (open-b stays); File › Close of the last design (the Start page, no
-  tab).
+  (open-b stays); File › Close of the last design (the Start page, no tab).
 
 ## Surface Loft and Blend Surface between two lugs (mitcad#3822)
 
@@ -36974,7 +36243,7 @@ preview drew it, and undoes and redoes the last one.
 ## Project's picks applied at once and Projection Link (mitcad#3836)
 
 GitHub mitcad/Mitcad#1337. The model's side: reference/sketch-geometry.md, [Projection
-Link of projected geometry, and what a projection reused](../core/model-api/src/reference/sketch-projections.md#projection-link-of-projected-geometry-and-what-a-projection-reused).
+Link and reused geometry](../core/model-api/src/reference/sketch-projections.md#projection-link-and-reused-geometry).
 
 - **Project** (`sketch.project`, P, SKETCH › CREATE › Project / Intersect):
   each valid source pick (an edge, face or vertex, another sketch's curve,
@@ -37041,11 +36310,9 @@ first picked again taken back while the shared corner stays, Esc keeping
 them, Undo and Redo; the context menu's Projection Link off and on; the
 preference off, a pick unlinked and linked later from the context menu; a
 plain right-click and Line ending Project; the preference saved and read
-by the second run. The same input script runs as
-`app.ui-macos-sketch-project-picks` and `app.ui-windows-sketch-project-picks`
-(mitcad#3929). The tests that drove Project's panel
-(`assembly-positions`, `assembly-projections`, `sketch-datum-references`,
-`sketch-item-list`, `selectable`) use Project with Options….
+by the second run. The tests that drove Project's panel (`assembly-positions`,
+`assembly-projections`, `sketch-item-list`,
+`selectable`) use Project with Options….
 
 ## A sketch read that gives way slowly keeps the window running (mitcad#3826)
 
@@ -37088,7 +36355,8 @@ by the second run. The same input script runs as
   `tools/ui-sketch-read-gives-way-test.sh` (input scripts
   `tools/ui-scripts/sketch-read-gives-way-rectangle.mitcad-ui` and
   `tools/ui-scripts/sketch-read-gives-way-dimension.mitcad-ui`, the
-  driver's `hold-model-query` holding the read through its cancel and
+  driver's `hold-model-query` holding the read through its cancel, both
+  scripts in one start of the application (mitcad#7849), and
   `sketch-click-now` clicking while it runs: the rectangle and the
   dimension each added once, in one undo step, after the read ended
   canceled, with the driver's steps running while the window waited).
@@ -37120,8 +36388,8 @@ GitHub mitcad/Mitcad#1323.
   saved participants, Affected components, `All eligible bodies`, the
   list's ▸ and its count, the preview and the geometry.
 - **Tests:** `app/tests/input_picks.cpp` (names keep their case, the kind
-  for a pick not named) and the target scope UI tests on Linux (Floating
-  and Docked) and macOS with the input script
+  for a pick not named) and the target scope UI test (Floating and Docked)
+  with the input script
   `tools/ui-scripts/target-names.mitcad-ui` on
   `tools/ui-scripts/target-names.json` (the blocks `master` and `lid` in a
   component): the automatic Join's `1. master`, a Cut with `lid` in its
@@ -37333,12 +36601,6 @@ the state changes, and a handle's value box (`CommandSession`'s
 `valueBoxSteps`) and the macOS native form read it the same way. Mid
 Radii stay above 0.
 
-`tools/ui-fillet-variable-zero-steps-test.sh` (input script
-`tools/ui-scripts/fillet-variable-zero-steps.mitcad-ui`, on the stepped
-block of `fillet-mid-radii.json`): under Constant, Down keeps a Radius of
-1 mm; under Variable, Down takes Radius and End Radius from 1 mm to 0 mm
-and stops at 0; back under Constant the Radius stops above 0 again.
-
 ## Export Turntable: an exploded view or a motion study (mitcad#3840)
 
 File › Export Turntable… (`view.export_turntable`, the section "Export
@@ -37385,10 +36647,11 @@ pure parts are in `app/view/TurntableAnimation.hpp` (unit test
   makes its frames; a contact that stops it leaves the frame where it
   stopped, said in the log. The camera is turntableCamera's at the
   frame's angle (step 0 with the turn off). A rendered frame writes the
-  render scene again from the posed bodies (`render::writeShownScene`,
+  render scene again from the posed bodies (`render::readShownScene`,
   the meshes the view already has, nothing meshed again) before its final
   render.
-- **Follow the parts:** the shown bodies' boxes are fitted
+- **Follow the parts:** the shown bodies' boxes (without components
+  absurdly far away, `app/command-notes/fit-far-parts.md`) are fitted
   (`turntableFit`: the target the box's middle, the height that holds its
   outline seen along the frame's camera in the frame's aspect, 5 % free on
   each side; with the turn on, the box's diagonal, so that it fits from
@@ -37421,17 +36684,7 @@ pure parts are in `app/view/TurntableAnimation.hpp` (unit test
   `Turntable render scene: written at each frame, worker …`, `Turntable
   render scene of frame 1: 3 bodies`, and `Turntable pose: the design
   shown as it was`.
-- **Tests:** `tools/ui-turntable-animation-test.sh`,
-  `app.ui-windows-turntable-animation` and
-  `app.ui-macos-turntable-animation` (the shared script
-  `tools/ui-scripts/turntable-animation.mitcad-ui` on
-  `turntable-animation.json`): a 3-step exploded view in 24 frames in the
-  view's style (frame 1 assembled, frame 12 the second step at 0.43, frame
-  24 exploded) and in 6 rendered frames turning 90° and following the
-  parts (every frame holding its parts, mitcad#4581),
-  a study in 21 frames (steps 0 to 20) and in 5 rendered ones, each the
-  design's revision unchanged, with FFmpeg the MP4 videos' frame counts
-  and sizes; `app.unit`'s `turntable_animation` checks the frames' times,
+- **Tests:** `app.unit`'s `turntable_animation` checks the frames' times,
   the frame counts, the fits and Follow the parts' framing.
 
 ## Body edge color and width (mitcad#3839)
@@ -37589,9 +36842,7 @@ each body:
 - Press Pull and the other callers of `oneBody` (`CommandSupport.cpp`)
   are unchanged.
 
-`tools/ui-fillet-chamfer-bodies-test.sh` (both layouts;
-`tools/ui-windows-fillet-chamfer-bodies-test.ps1`,
-`tools/ui-macos-fillet-chamfer-bodies-test.sh`; input script
+`tools/ui-fillet-chamfer-bodies-test.sh` (both layouts; input script
 `tools/ui-scripts/fillet-chamfer-bodies.mitcad-ui` on
 `tools/ui-scripts/fillet-chamfer-bodies.json`, two blocks apart): the
 reported Chamfer (Equal Distance, Tangent Chain on, Corner Type Chamfer)
@@ -37639,19 +36890,6 @@ Unchanged: the default pins of a fresh profile (`solid.parameters`,
 `view.turntable`), the order of saved pins, Quick Access, the toolbar
 menus' pin entries and the camera's behavior.
 
-Tests: `tools/ui-nav-bar-search-pin-test.sh` (Linux) and
-`app.ui-windows-nav-bar-search-pin`
-(`tools/ui-windows-nav-bar-search-pin-test.ps1`), in the Floating and the
-Docked layout, from saved pins `inspect.measure, solid.parameters`:
-`tools/ui-scripts/nav-bar-search-pin.mitcad-ui` (the bar without
-Turntable; the result's menu has Add to Quick Access and Pin to
-Navigation Bar; pinned after the saved pins without running; the bar's
-button and View › Turntable the same toggle), the saved pins checked,
-then after a restart `tools/ui-scripts/nav-bar-search-pin-restart.mitcad-ui`
-(the three pins read back, the button turning the view, Unpin from
-Navigation Bar from the result's menu) and the saved pins
-`inspect.measure,solid.parameters`.
-
 ## Check for Updates… in Preferences (mitcad#3838)
 
 The Updates page of Tools › Preferences (the Settings window on macOS)
@@ -37687,12 +36925,8 @@ name in the command search too.
 Tests: `app.unit` `updatePreferencesTests` (`app/tests/update_preferences.cpp`:
 the button, the channel asked, nothing saved, the page's notice following
 the row, Install on it, the administrator's reason);
-`tools/ui-preferences-check-updates-test.sh` (Floating and Docked; input
-script `tools/ui-scripts/preferences-check-updates.mitcad-ui`, also run by
-`app.ui-windows-preferences-check-updates` and
-`app.ui-macos-preferences-check-updates`) with the update tests' fake
-offer; `tools/ui-manage-commands-test.sh` step 6 (Recompute All from the
-command search).
+`tools/ui-manage-commands-test.sh` step 6 (Recompute All from the command
+search).
 
 ## Left + right drag navigation (mitcad#3864)
 
@@ -37948,15 +37182,7 @@ choice is one change, logged `Selection filters: unrestricted` or
 The filters apply outside commands; a command's inputs keep their own
 pick filters, and sketch mode its own Selection Filter.
 
-Tests: `tools/ui-invert-visibility-test.sh` (input script
-`tools/ui-scripts/invert-visibility.mitcad-ui` on
-`tools/ui-scripts/invert-visibility.json`: a component and a body shown,
-a body hidden): F7 bound to Invert Visibility in Keyboard Shortcuts; F7
-shows the hidden body and hides the others, F7 again restores them; after
-an undo of an inversion the next use inverts again; an isolation ends
-with the inversion and comes back with the restore; Select Only Bodies
-picks a whole body, Unrestricted Selection a face (faces first), Select
-Only Faces a face. The default-keys check (`MITCAD_TEST_DEFAULT_SHORTCUTS`)
+Tests: `tools/ui-hide-show-key-test.sh`. The default-keys check (`MITCAD_TEST_DEFAULT_SHORTCUTS`)
 expects no key for the new commands.
 
 ## Edit in Place for components inside linked subassemblies (mitcad#3894)

@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The design tools/ui-scripts/sketch-snap-hold.mitcad-ui saved (mitcad#1645): in Sketch1 the pasted circle's centre p10 is held on p3, the circle moved by the handle on p5 by its centre p9, and the Point to Point copy's centre on p4; the original circle stays. Each target point is then dragged and the centre held on it follows."},
+  {"comment": "The design tools/ui-scripts/sketch-snap-hold.mitcad-ui saved (mitcad#1645): in Sketch1 the pasted circle's centre p10 is held on p3, the circle moved by the handle on p5 by its centre p9, and the Point to Point copy's centre on p4; the original circle stays. Each target point is then dragged and the centre held on it follows. In Sketch3 (mitcad#7597) the one arc left, c11 about the V's corner p3, stored from its end p13 as it was drawn clockwise: its start held on c6 and its end on c7, by nothing else, and the lines' far ends are the only open ends, also after each of its ends is dragged off its line."},
   {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {
     "entities": [
       {"at": [-40, -30]}, {"at": [40, 30]}, {"at": [5, 10]}, {"at": [20, 10]}, {"at": [10, -15]},
@@ -24,5 +24,21 @@
       {"at": [10, -10]}, {"type": "circle"},
       {"at": [5, 15]}, {"type": "circle"},
       {"at": [20, 15]}, {"type": "circle"}
-    ]}, "tolerance": 0.000001}}
+    ]}, "tolerance": 0.000001}},
+  {"expect": {"query": {"query": "sketch", "uid": "F3"}, "at": "entities",
+    "some": {"id": "c11", "type": "arc", "center": "p3", "start": "p13", "end": "p12"}}},
+  {"expect": {"query": {"query": "sketch", "uid": "F3"}, "result": {
+    "constraints": [
+      {"type": "coincident", "point": "p12", "entity": "c6"},
+      {"type": "coincident", "point": "p13", "entity": "c7"}
+    ],
+    "open_ends": [{"curve": "c6"}, {"curve": "c7"}]}}},
+  {"cmd": "sketch.drag", "sketch": "F3", "entity": "p13", "to": [28, -12]},
+  {"cmd": "sketch.drag", "sketch": "F3", "entity": "p12", "to": [-28, -10]},
+  {"expect": {"query": {"query": "sketch", "uid": "F3"}, "result": {
+    "constraints": [
+      {"type": "coincident", "point": "p12", "entity": "c6"},
+      {"type": "coincident", "point": "p13", "entity": "c7"}
+    ],
+    "open_ends": [{"curve": "c6"}, {"curve": "c7"}]}}}
 ]

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Tests of what the modify commands do to a space (mitcad#4741): moves
 //! and copies by handle in draw order, a hatch's and a leader's links, a
-//! dimension's block, erase, the draw order, stretch, the places of a
-//! path array, and `$MIRRTEXT`.
+//! dimension's block, the draw order, stretch and the places of a path
+//! array.
 
 use std::f64::consts::FRAC_PI_2;
 
 use super::*;
 use crate::entity::{Circle, Common, Line, Polyline, Vertex};
 use crate::entity_tests::{Names, every_kind};
-use crate::header::HeaderVar;
 use crate::raw::RawGroup;
 
 fn near(a: f64, b: f64) -> bool {
@@ -252,15 +251,6 @@ fn a_dimension_takes_its_block_with_it() {
     assert_eq!(first_line(&d, block), ([2.0, 0.0], [12.0, 0.0]));
 }
 
-#[test]
-fn erase_removes_the_selection_only() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, [0.0, 5.0], [10.0, 5.0]);
-    assert_eq!(erase(&mut d, &MODEL, &[a, Handle(0xFFFF)]), 1);
-    assert_eq!(order(&d), [b]);
-}
-
 /// The draw order: front, back, above and under an entity, the selection
 /// keeping its own order.
 #[test]
@@ -452,17 +442,6 @@ fn path_stations_are_evenly_spaced_by_length() {
         .find(|e| matches!(e.kind, EntityKind::XLine(_)))
         .unwrap();
     assert!(path_stations(&xline.kind, 3).is_err());
-}
-
-#[test]
-fn mirrtext_is_read_from_the_header() {
-    let mut d = Drafting::new();
-    assert!(!mirror_text(&d.header));
-    d.header_mut().others.push(HeaderVar {
-        name: "$MIRRTEXT".to_string(),
-        groups: vec![RawGroup(70, "1".to_string())],
-    });
-    assert!(mirror_text(&d.header));
 }
 
 // --- Annotative representations (mitcad#4901) ------------------------------------

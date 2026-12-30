@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Tool choice of the commands that ask for a cutter's sizes
 # (mitcad#7226, app/command-notes/cnc-libraries.md), in Dogbone and Kerf
-# Cuts on the design of cutter-choice.json. Shared by
-# tools/ui-cutter-choice-test.sh (Linux, light and dark),
-# tools/ui-windows-cam-libraries-test.ps1 and
-# tools/ui-macos-cam-libraries-test.sh. Pictures go to ${MITCAD_TEST_WORK}.
+# Cuts on the design of cutter-choice.json. Run by
+# tools/ui-cutter-choice-test.sh, light and dark. Pictures go to ${MITCAD_TEST_WORK}.
 #
 #   1. Dogbone: Sizes Typed Here first, then the design's router and the
 #      tool library; the drill is not offered; one with short flutes is

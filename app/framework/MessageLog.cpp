@@ -5,6 +5,7 @@
 
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QStringList>
 #include <QUrl>
 
@@ -63,7 +64,8 @@ bool MessageLog::setBandTime(MessageBandTime time) {
 
 bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
                      const QString& action, const QString& source, const QString& subject,
-                     const QJsonArray& places, const MessageDetails& details, bool notice, bool refusal) {
+                     const QJsonArray& places, const MessageDetails& details, bool notice, bool refusal,
+                     const QStringList& files) {
   // A message with a button waits for its answer (mitcad#1416): a hint, a
   // progress line or a cleared status line does not take it away. A
   // progress line with Cancel beside it (mitcad#6426) is no question: the
@@ -98,11 +100,12 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
     same.places = places; // where it is now (mitcad#3273)
     same.details = details; // the newest send's (mitcad#4397)
     same.refusal = same.refusal || refusal; // in the warning history (mitcad#4510)
+    same.files = files; // mitcad#7827
     ++same.count;
   } else {
     m_entries.push_front(
         {time, level, text, feature, 1, action, source, subject, false, places, ++m_numbered, details, quiet,
-         refusal});
+         refusal, files});
     while (static_cast<int>(m_entries.size()) > kMaxEntries) {
       m_entries.pop_back();
     }
@@ -266,6 +269,31 @@ QString MessageLog::commandSubject(const QJsonObject& command) {
   }
   return QStringLiteral("command/%1/%2")
       .arg(name, target.isEmpty() ? QStringLiteral("design") : target.join(QLatin1Char(',')));
+}
+
+bool MessageLog::commandUnreadable(const QString& modelError) {
+  // The model's own words where it reads a command (`parse` in
+  // core/model-api/src/lib.rs): "invalid command: …", "invalid sketch
+  // command: …", and a definition read apart from its command.
+  static const QRegularExpression unread(
+      QStringLiteral("^invalid (?:[A-Za-z0-9]+ )*(?:command|feature definition|sheet rules): "));
+  return unread.match(modelError).hasMatch();
+}
+
+QString MessageLog::unreadableSubject(const QJsonObject& command) {
+  // No target is written so: it is `design` or has a percent-encoded `=`
+  // (commandSubject).
+  const QString name = command.value(QStringLiteral("cmd")).toString();
+  return name.isEmpty() ? QString() : QStringLiteral("command/%1/unreadable").arg(name);
+}
+
+QString MessageLog::refusalSubject(const QJsonObject& command, const QString& modelError) {
+  return commandUnreadable(modelError) ? unreadableSubject(command) : commandSubject(command);
+}
+
+QStringList MessageLog::subjectsPutRight(const QJsonObject& command) {
+  const QString subject = commandSubject(command);
+  return subject.isEmpty() ? QStringList() : QStringList{subject, unreadableSubject(command)};
 }
 
 bool MessageLog::inWarningHistory(const MessageEntry& entry) {

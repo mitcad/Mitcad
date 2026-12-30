@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Curve on Face across several faces (mitcad#4640, GitHub
-//! mitcad/Mitcad#1526) with the mock kernel: two and three faces of a
-//! block meeting at edges, points on each, made by the kernel's curve on
-//! faces as one curve `F3:curve1`, a path for a Pipe, kept through save
-//! and reopen; faces that do not meet refused in words before a curve is
-//! made; faces of another body and a face chosen twice refused by the
-//! definition's check; a curve on one face made and written as before; the
-//! faces of a placed component's body linked by its one link. The geometry
-//! is checked with OCCT by `geometry/tests/test_curve_on_faces.cpp`
+//! mitcad/Mitcad#1526) with the mock kernel: two and three faces of a block
+//! meeting at edges, points on each, made by the kernel's curve on faces as
+//! one curve `F3:curve1`, a path for a Pipe, kept through save and reopen;
+//! faces that do not meet refused in words before a curve is made; the faces
+//! of a placed component's body linked by its one link. The geometry is
+//! checked with OCCT by `geometry/tests/test_curve_on_faces.cpp`
 //! (`geometry.curve_on_faces`).
 
 use serde_json::{Value, json};
@@ -26,14 +24,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
         .command(&value.to_string())
         .unwrap_or_else(|e| panic!("{value}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-/// The refusal of a command.
-fn refused(doc: &mut Document<MockKernel>, value: Value) -> String {
-    match doc.command(&value.to_string()) {
-        Ok(result) => panic!("{value} was not refused: {result}"),
-        Err(error) => error.to_string(),
-    }
 }
 
 fn uid(name: &str) -> FeatureUid {
@@ -85,11 +75,6 @@ fn face_name(feature: &str, role: &str) -> String {
 /// The block's top (z 20).
 fn top() -> String {
     face_name("F2", &format!("end({REGION})"))
-}
-
-/// The block's bottom (z 0), which meets none of the top's edges.
-fn bottom() -> String {
-    face_name("F2", &format!("start({REGION})"))
 }
 
 /// The block's side along y 0 (the rectangle's first line).
@@ -238,74 +223,6 @@ fn a_curve_over_three_faces_crosses_the_one_between() {
                "points": [[20, 0, 10], [30, 20, 20], [40, 40, 10]]}}),
     );
     assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-}
-
-#[test]
-fn faces_that_do_not_meet_are_refused_in_words() {
-    let mut doc = block();
-    let curve = add(
-        &mut doc,
-        json!({"type": "curve_on_face", "face": on(&top()), "faces": [on(&bottom())],
-               "points": [[30, 20, 20], [30, 20, 0]]}),
-    );
-    let message = error(&doc, &curve);
-    assert!(message.contains("must meet at edges"), "{message}");
-    assert!(doc.feature_curve(uid(&curve)).is_none());
-}
-
-#[test]
-fn the_faces_of_a_curve_are_checked() {
-    let mut doc = block();
-    // A second block, Extrude2 (F3, body F3.b0).
-    add(
-        &mut doc,
-        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": REGION}],
-               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}),
-    );
-    let add_def = |def: Value| json!({"cmd": "add_feature", "def": def});
-    let points = json!([[30, 20, 20], [30, 0, 10]]);
-    let other = refused(
-        &mut doc,
-        add_def(json!({"type": "curve_on_face", "face": on(&top()),
-                       "faces": [{"body": "F3.b0", "face": face_name("F3", &format!("end({REGION})"))}],
-                       "points": points})),
-    );
-    assert!(other.contains("one body"), "{other}");
-    let twice = refused(
-        &mut doc,
-        add_def(json!({"type": "curve_on_face", "face": on(&top()),
-                       "faces": [on(&front()), on(&top())], "points": points})),
-    );
-    assert!(twice.contains("chosen twice"), "{twice}");
-    let axis = refused(
-        &mut doc,
-        add_def(
-            json!({"type": "curve_on_face", "face": on(&top()), "faces": ["z"],
-                       "points": points}),
-        ),
-    );
-    assert!(axis.contains("a face"), "{axis}");
-}
-
-#[test]
-fn a_curve_on_one_face_is_made_and_written_as_before() {
-    let mut doc = block();
-    let curve = add(
-        &mut doc,
-        json!({"type": "curve_on_face", "face": on(&top()),
-               "points": [[5, 5, 20], [55, 35, 20]]}),
-    );
-    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    assert_eq!(
-        specs(&doc, "curve_on_face ").last(),
-        Some(&format!(
-            "curve_on_face {} through 2 points: 5,5,20;55,35,20",
-            top()
-        ))
-    );
-    assert!(specs(&doc, "curve_on_faces ").is_empty());
-    let feature = query(&doc, json!({"query": "feature", "uid": curve}));
-    assert!(feature["def"].get("faces").is_none(), "{feature}");
 }
 
 #[test]

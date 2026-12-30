@@ -95,6 +95,8 @@ use mcp::{
 };
 // Live MCP's references between array entries (mitcad#1897).
 use mcp::{mcp_check_refs, mcp_resolve_entry};
+// Live MCP's array entries that only set parameters (mitcad#7909).
+use mcp::{mcp_parameter_run, mcp_parameter_run_results};
 // Live MCP's print libraries with the user's preference (mitcad#2224).
 use mcp::mcp_uses_print_library;
 // Live MCP's long queries as model jobs (mitcad#2540).
@@ -222,8 +224,14 @@ mod ffi {
         /// names (mitcad#1587), right before it runs.
         fn mcp_resolve_command(self: &Document, request: &str) -> Result<String>;
         /// An MCP command result with which edges of its failed fillets
-        /// or chamfers fail alone (mitcad#1587).
-        fn mcp_diagnose_dressups(self: &mut Document, result: &str) -> Result<String>;
+        /// or chamfers fail alone (mitcad#1587); not tried once the
+        /// request, `spent_ms` long before, has taken too long
+        /// (mitcad#7909).
+        fn mcp_diagnose_dressups(
+            self: &mut Document,
+            result: &str,
+            spent_ms: u64,
+        ) -> Result<String>;
         /// The query to run; with `print_libraries` (mitcad#2224) the print
         /// libraries' queries too, bound to `project`.
         fn validate_mcp_query(
@@ -254,6 +262,13 @@ mod ffi {
         /// its references replaced by the earlier entries' results.
         fn mcp_check_refs(entries: &str) -> Result<String>;
         fn mcp_resolve_entry(entries: &str, index: usize, results: &str) -> Result<String>;
+        /// Live MCP's array entries that only set parameters, set with
+        /// one rebuild (mitcad#7909): how many from `from` on and the
+        /// command for them (`{"count", "command"}`, or `{}`), and
+        /// their own results from its answer, empty where they have to
+        /// run one by one.
+        fn mcp_parameter_run(entries: &str, from: usize) -> Result<String>;
+        fn mcp_parameter_run_results(answer: &str) -> Result<String>;
         fn mcp_export_plan(
             self: &Document,
             arguments: &str,

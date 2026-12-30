@@ -540,6 +540,57 @@ def own_joined_rod(run):
         print(f"ok   {name}: the design's own thread on the joined body, a threaded joint at its size there")
 
 
+def own_joined_taper_rod(run):
+    """A rod with an R 1/2 taper pipe thread along 13 mm from its low end, of
+    which the head takes 2 (mitcad#7638), moved into a plate tapped Rp 1/2: the
+    thread is listed from where the head ends, with its diameters there and
+    its gauge plane where it was, and the joint is a threaded one as wide as
+    the cone is; the mirrored body's thread as the body's."""
+    small = 20.955 - 8.2 / 16.0  # at the rod's low end
+    # The plate's hole is bored at its thread's minor diameter: 14 threads
+    # per inch, each 0.640327 of the pitch deep.
+    bore = 20.955 - 2.0 * 0.640327 * 25.4 / 14.0
+
+    def upright(z):
+        return {"type": "fixed", "origin": [0, 0, z], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}
+
+    tapped = plate()
+    tapped[1]["def"].update({"diameter": bore, "thread": {"standard": "iso_parallel", "designation": "Rp 1/2"}})
+    threaded = rod(origin=[40, 0, -20], thread={"standard": "iso_taper", "designation": "R 1/2"}, taper=True,
+                   length=13, location="low_end")
+    threaded[0]["def"]["diameter"] = 21.6
+    steps = tapped + threaded + [
+        add("F20", {"type": "cylinder", "plane": upright(-25), "center": [40, 0], "diameter": 26, "height": 7,
+                    "operation": "new_body"}),
+        add("F21", {"type": "combine", "target": "F20.b0", "tools": ["F3.b0"], "operation": "join"}),
+        add("F22", {"type": "move", "bodies": ["F20.b0"],
+                    "transform": {"type": "translate_xyz", "x": -40, "y": 0, "z": 13}}),
+        add("F23", {"type": "mirror", "objects": {"type": "bodies", "bodies": ["F20.b0"]},
+                    "plane": {"origin": [100, 0, 0], "normal": [1, 0, 0]}})]
+    name = "own-taper-rod-joined"
+    answer, listed = run.ask_all(name, steps, [{"query": "interference"}, {"query": "threads"}])
+    # The plate is 7 to 12 mm from where the thread was cut from; the radius
+    # grows by 1/32 of the way.
+    low, high = (small / 2.0 + along / 32.0 for along in (7.0, 12.0))
+    volume = math.pi * (32.0 * (high**3 - low**3) / 3.0 - 5.0 * (bore / 2.0)**2)
+    check(name, len(answer["pairs"]) == 1 and "uncomputed" not in answer, answer)
+    (pair,) = answer["pairs"]
+    check(name, {pair["a"], pair["b"]} == {"F1.b0", "F20.b0"} and pair["kind"] == "thread" and
+          [t["status"] for t in pair.get("threads", [])] == ["matching"] and "diagnostics" not in pair and
+          close(pair["volume"], volume) and close(pair["excused_volume"], volume), (volume, pair))
+    outside = {t["body"]: t for t in listed if not t["internal"]}
+    check(name, outside.keys() == {"F20.b0", "F23.b0"} and len(listed) == 3, listed)
+    for body, x in (("F20.b0", 0), ("F23.b0", 200)):
+        own = outside[body]
+        ends = [own["start"], own["end"]]
+        if own["taper_from_end"]:
+            ends.reverse()
+        check(name, all(math.dist(end, [x, 0, z]) < CLOSE for end, z in zip(ends, (-5.0, 6.0))), own)
+        check(name, abs(own["start_major_diameter"] - (small + 2.0 / 16.0)) < 1e-4 and
+              abs(own["gauge_length"] - 6.2) < 1e-4 and abs(own["gauge_major_diameter"] - 20.955) < 1e-4, own)
+    print(f"ok   {name}: a taper pipe thread as long as what the head left of it, a threaded joint, and its copy")
+
+
 def unresolved_thread(run):
     """The rod's thread on a face that is not there: the whole overlap, with
     why."""
@@ -649,6 +700,7 @@ def main():
     copied_rods(run)
     joined_rods(run)
     own_joined_rod(run)
+    own_joined_taper_rod(run)
     unresolved_thread(run)
     plain_bodies(run)
     moved_rods(run)

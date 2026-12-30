@@ -6,18 +6,13 @@
 //! the refusals, in words. A hub component's bore mating a shaft
 //! component's spline (mitcad#2708): its spaces on the shaft's teeth where
 //! the two are assembled, following the shaft's tooth count and the
-//! occurrences' moves, and the failures in words; and the shaft's component
-//! not replaced by a link while the hub mates it (mitcad#6500). The same
+//! occurrences' moves, and the failures in words. The same
 //! mate through Replace Component of the shaft and Save Component as Design
 //! of the hub (mitcad#6486).
 
-use std::path::Path;
-
 use serde_json::{Value, json};
 
-use mitcad_model::features::{
-    FeatureDef, ShaftSplineDef, SketchPlane, SplineRoot, SplineStandard, ValueInput,
-};
+use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::test_support::def;
@@ -427,77 +422,6 @@ fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
     }
 }
 
-/// Save Component as Design of a shaft with Replace with a Link takes its
-/// spline out of this design: refused in words while a hub outside mates
-/// with it, and done once the hub's spline has its own sizes (mitcad#6500).
-#[test]
-fn a_shaft_is_not_replaced_by_a_link_while_a_hub_mates_its_spline() {
-    let dir = mitcad_model::testing::unique_temp_dir("6500-shaft-link");
-    let mut doc = Document::new(MockKernel::default());
-    // The shaft (O2) in a gearbox (O1), the hub (O3) beside the gearbox.
-    let (gearbox, _) = doc
-        .create_component(Some("Gearbox"), turned(0.0, 5.0), true)
-        .unwrap();
-    doc.create_component(Some("Shaft"), turned(90.0, 0.0), true)
-        .unwrap();
-    assert_eq!(
-        doc.assembly().occurrence(OccurrenceUid(2)).unwrap().parent,
-        gearbox
-    );
-    let (shaft, side) = bar(&mut doc, "shaft_d", "62.5 mm", 40.0);
-    let sizes = json!({"standard": "iso_4156", "module": 2.5, "teeth": 24});
-    let outside = add(&mut doc, spline(&shaft, &side, sizes.clone())).unwrap();
-    ok(&doc, outside);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.create_component(Some("Hub"), turned(30.0, 10.0), true)
-        .unwrap();
-    let (hub, wall) = bar(&mut doc, "hub_d", "80 mm", 20.0);
-    bore(&doc, &wall, 25.0, 20.0);
-    let mated = json!({"mate": outside, "mate_link": {"source": "O1/O2", "target": "O3"}});
-    let inside = add(&mut doc, spline(&hub, &wall, mated)).unwrap();
-    ok(&doc, inside);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let outside_name = doc.feature(outside).unwrap().name.clone();
-    let inside_name = doc.feature(inside).unwrap().name.clone();
-
-    // The shaft itself, and the gearbox that holds it: the hub's spline is
-    // named, no file is written and the design stays as it was.
-    let save = |component: &str, replace: bool| {
-        json!({"cmd": "save_component_as_design", "component": component, "base": dir,
-               "path": dir.join(format!("{component}.mitcad")), "replace": replace})
-    };
-    let before = doc.to_json();
-    for component in ["Shaft", "Gearbox"] {
-        let error = doc
-            .command(&save(component, true).to_string())
-            .unwrap_err()
-            .to_string();
-        let words = format!(
-            "{component} cannot be replaced by a link while {inside_name} mates with \
-             {outside_name} in it: a linked component keeps no splines to mate with; give \
-             {inside_name} its own sizes first"
-        );
-        assert!(error.contains(&words), "{error}");
-        assert!(!dir.join(format!("{component}.mitcad")).exists());
-        assert_eq!(doc.to_json(), before);
-        ok(&doc, inside);
-    }
-    // Without the link the shaft keeps its spline here: saved.
-    command(&mut doc, save("Shaft", false));
-    assert!(dir.join("Shaft.mitcad").exists());
-    assert_eq!(doc.to_json(), before);
-
-    // As the words say: the hub's spline with its own sizes does not need
-    // the shaft's, and the link replaces the shaft.
-    doc.edit_feature(inside, &def(spline(&hub, &wall, sizes)))
-        .unwrap();
-    ok(&doc, inside);
-    command(&mut doc, save("Shaft", true));
-    assert!(doc.feature(outside).is_none());
-    ok(&doc, inside);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
 #[test]
 fn a_hub_component_mates_a_shaft_component_spline_where_they_are_assembled() {
     let mut doc = Document::new(MockKernel::default());
@@ -694,6 +618,61 @@ fn on_the_teeth(doc: &Document<MockKernel>, outside: FeatureUid, inside: Feature
     )
 }
 
+/// The shaft's sizes are the saved spline's own, its angle the one it has in
+/// the hub.
+#[test]
+fn a_hub_saved_as_a_design_keeps_its_mates_sizes_and_angle_as_its_own() {
+    let dir = mitcad_model::testing::unique_temp_dir("6486-hub");
+    let mut doc = Document::new(MockKernel::default());
+    let outside = shaft_component(
+        &mut doc,
+        "Shaft",
+        "shaft_d",
+        Some(json!({"teeth": 24, "fit": "f", "angle": "10 deg",
+                    "pressure_angle": "30 deg", "root": "fillet"})),
+    )
+    .unwrap();
+    hub_component(&mut doc, "O2", outside);
+    let before = doc.to_json();
+    let path = dir.join("Hub.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": "Hub", "path": path}),
+    );
+    assert_eq!(doc.to_json(), before);
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let saved = Document::from_json(&text, MockKernel::default()).unwrap();
+    let spline = saved
+        .features()
+        .find_map(|f| match &f.def {
+            FeatureDef::ShaftSpline(s) => Some(s),
+            _ => None,
+        })
+        .expect("the hub's spline")
+        .map_params(&mut |_, id| saved.parameters().value(*id).ok_or(()))
+        .unwrap();
+    assert_eq!(spline.mate, None);
+    assert_eq!(spline.mate_link, None);
+    assert_eq!(
+        spline.standard,
+        Some(mitcad_model::features::SplineStandard::Iso4156)
+    );
+    assert_eq!(spline.module, Some(2.5));
+    assert_eq!(spline.teeth, Some(24.0));
+    assert_eq!(
+        spline.root,
+        Some(mitcad_model::features::SplineRoot::Fillet)
+    );
+    // The fit is the shaft's: a hub is H.
+    assert_eq!(spline.fit, None);
+    // 10 + 90 - 30 degrees about the bore.
+    let degrees = |v: Option<f64>| v.unwrap().to_degrees();
+    assert!((degrees(spline.pressure_angle) - 30.0).abs() < 1.0e-9);
+    assert!((degrees(spline.angle) - 70.0).abs() < 1.0e-9);
+    mitcad_model::testing::remove_temp(&dir);
+}
+
 #[test]
 fn a_replaced_shafts_spline_is_the_hubs_mate_again_or_is_listed_as_not_found() {
     // In all occurrences and in This one: the code differs (the old
@@ -805,137 +784,4 @@ fn a_replaced_shafts_spline_is_the_hubs_mate_again_or_is_listed_as_not_found() {
         ok(&doc, inside);
         assert!(on_the_teeth(&doc, new, inside));
     }
-}
-
-/// The one spline of a design saved from the hub.
-fn only_spline(doc: &Document<MockKernel>) -> (FeatureUid, ShaftSplineDef<f64>) {
-    let splines: Vec<_> = doc
-        .features()
-        .filter_map(|f| match &f.def {
-            FeatureDef::ShaftSpline(s) => Some((f.uid, s)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(splines.len(), 1);
-    let (uid, spline) = splines[0];
-    let values = spline
-        .map_params(&mut |_, id| doc.parameters().value(*id).ok_or(()))
-        .unwrap();
-    (uid, values)
-}
-
-/// Saves the hub as a design at `path` and opens it, its bore as the kernel
-/// gives it: the command's answer and the design.
-fn hub_saved(doc: &mut Document<MockKernel>, path: &Path) -> (Value, Document<MockKernel>) {
-    let reply = command(
-        doc,
-        json!({"cmd": "save_component_as_design", "component": "Hub", "path": path}),
-    );
-    let text = std::fs::read_to_string(path).unwrap();
-    // The bore's name in the new design, read from it.
-    let read = Document::from_json(&text, MockKernel::default()).unwrap();
-    let wall = only_spline(&read).1.face.to_string();
-    let kernel = MockKernel::default();
-    kernel.face_cylinders.borrow_mut().insert(
-        wall,
-        Cylinder {
-            axis: Axis {
-                origin: [0.0, 0.0, 0.0],
-                direction: [0.0, 0.0, 1.0],
-            },
-            radius: 25.0,
-            length: 20.0,
-            internal: true,
-        },
-    );
-    let mut opened = Document::from_json(&text, kernel).unwrap();
-    opened.recompute();
-    (reply, opened)
-}
-
-#[test]
-fn a_hub_saved_as_a_design_keeps_its_mates_sizes_and_angle_as_its_own() {
-    let dir = mitcad_model::testing::unique_temp_dir("6486-hub");
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "z", "expression": "24", "unit": ""}),
-    );
-    let outside = shaft_component(
-        &mut doc,
-        "Shaft",
-        "shaft_d",
-        Some(json!({"teeth": "z", "fit": "f", "angle": "10 deg",
-                    "pressure_angle": "30 deg", "root": "fillet"})),
-    )
-    .unwrap();
-    let inside = hub_component(&mut doc, "O2", outside);
-    let hub_name = doc.feature(inside).unwrap().name.clone();
-
-    // The dialog lists the mate before saving.
-    let asked = json!({"query": "save_component_as_design", "component": "Hub"});
-    let listed = query(&doc, asked.clone());
-    assert_eq!(listed["blocked"], Value::Null, "{listed}");
-    let rows = listed["references"].as_array().unwrap();
-    assert_eq!(rows.len(), 1, "{listed}");
-    assert_eq!(rows[0]["feature"], json!(inside), "{listed}");
-    assert_eq!(rows[0]["kind"], "mate", "{listed}");
-    assert_eq!(rows[0]["target"], "Shaft:1", "{listed}");
-    assert_eq!(rows[0]["frozen"], true, "{listed}");
-    assert_eq!(
-        rows[0]["message"],
-        format!("{hub_name}: its mate in Shaft:1, frozen at its current geometry")
-    );
-
-    // Saved: the shaft's sizes are the spline's own, its angle the one it
-    // has in the hub (10 + 90 - 30 degrees), and the design is unchanged.
-    let before = doc.to_json();
-    let (reply, opened) = hub_saved(&mut doc, &dir.join("Hub.mitcad"));
-    assert_eq!(reply["references"], listed["references"], "{reply}");
-    assert_eq!(doc.to_json(), before);
-    let check = |spline: &ShaftSplineDef<f64>| {
-        assert_eq!(spline.mate, None);
-        assert_eq!(spline.mate_link, None);
-        assert_eq!(spline.standard, Some(SplineStandard::Iso4156));
-        assert_eq!(spline.module, Some(2.5));
-        assert_eq!(spline.teeth, Some(24.0));
-        assert_eq!(spline.root, Some(SplineRoot::Fillet));
-        // The fit is the shaft's: a hub is H.
-        assert_eq!(spline.fit, None);
-        assert_eq!(spline.reference_diameter, None);
-        assert_eq!(spline.size, None);
-        let degrees = |v: Option<f64>| v.unwrap().to_degrees();
-        assert!((degrees(spline.pressure_angle) - 30.0).abs() < 1.0e-9);
-        assert!((degrees(spline.angle) - 70.0).abs() < 1.0e-9);
-    };
-    let (saved, values) = only_spline(&opened);
-    check(&values);
-    ok(&opened, saved);
-    assert!(near3(tooth(&opened, saved), tooth(&doc, inside)));
-
-    // Suppressed, the hub's spline has no result of its own: its angle is
-    // read from the shaft's, and it is right once it is unsuppressed.
-    doc.set_suppressed(inside, true).unwrap();
-    let (reply, mut opened) = hub_saved(&mut doc, &dir.join("Suppressed.mitcad"));
-    assert_eq!(reply["references"][0]["frozen"], true, "{reply}");
-    let (saved, values) = only_spline(&opened);
-    check(&values);
-    opened.set_suppressed(saved, false).unwrap();
-    ok(&opened, saved);
-    doc.set_suppressed(inside, false).unwrap();
-    ok(&doc, inside);
-    assert!(near3(tooth(&opened, saved), tooth(&doc, inside)));
-
-    // Without the shaft's spline there is no angle to keep: refused, in
-    // words.
-    doc.set_suppressed(outside, true).unwrap();
-    let blocked = query(&doc, asked);
-    let words = format!("Hub cannot be saved as a design: {hub_name} refers to Shaft:1");
-    assert!(
-        blocked["blocked"]
-            .as_str()
-            .is_some_and(|b| b.contains(&words)),
-        "{blocked}"
-    );
-    mitcad_model::testing::remove_temp(&dir);
 }

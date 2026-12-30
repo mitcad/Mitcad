@@ -11,8 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::copy::Standing;
@@ -23,6 +23,7 @@ use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::placed_references::{About, PlacedReference};
+use crate::topo::FaceName;
 
 /// How a change takes what an analysis names.
 pub(super) trait AnalysisChange {
@@ -133,6 +134,14 @@ fn follow_faces<'f>(
     }
 }
 
+/// The body a deviation is measured from and its faces, one value: a face is
+/// read beside its body, as in every reference (mitcad#7689).
+#[derive(Serialize, Deserialize)]
+struct Measured {
+    body: BodyUid,
+    faces: Vec<FaceName>,
+}
+
 /// Everything an analysis names, as `change` takes it.
 pub(super) fn follow_analysis(def: &mut AnalysisDef, change: &impl AnalysisChange) {
     match def {
@@ -144,9 +153,13 @@ pub(super) fn follow_analysis(def: &mut AnalysisDef, change: &impl AnalysisChang
         AnalysisDef::Draft(d) => follow_bodies(&mut d.bodies, change),
         AnalysisDef::Manufacturing(d) => follow_bodies(&mut d.bodies, change),
         AnalysisDef::PointCloudDeviation(d) => {
-            let mut measured = (d.body, d.faces.clone());
+            let mut measured = Measured {
+                body: d.body,
+                faces: std::mem::take(&mut d.faces),
+            };
             change.analysed(d.body, &mut measured);
-            (d.body, d.faces) = measured;
+            d.body = measured.body;
+            d.faces = measured.faces;
         }
         AnalysisDef::MinRadius(d) => {
             follow_bodies(&mut d.bodies, change);

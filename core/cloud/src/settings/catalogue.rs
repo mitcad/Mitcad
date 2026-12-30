@@ -172,6 +172,12 @@ pub const RULES: &[Rule] = &[
     ),
     restart("appearance", Text, "appearance/textSize", "Text size"),
     restart("appearance", Text, "appearance/iconSize", "Icon size"),
+    restart(
+        "appearance",
+        Text,
+        "appearance/commandPanelIconSize",
+        "Command panel icon size",
+    ),
     restart("appearance", Text, "appearance/fontFamily", "Font"),
     restart("appearance", Text, "appearance/layout", "Layout"),
     synced(
@@ -646,6 +652,12 @@ pub const RULES: &[Rule] = &[
     ),
     synced(
         "units",
+        Switch,
+        "documents/followInitialFolder",
+        "Follow the initial folder",
+    ),
+    synced(
+        "units",
         Text,
         "documents/newDesignPreset",
         "New design preset",
@@ -698,7 +710,7 @@ pub const RULES: &[Rule] = &[
         "units",
         Switch,
         "panels/extrudeDropDowns",
-        "Drop-down lists in Extrude",
+        "Use drop-down lists for command options",
     ),
     synced("units", Text, "suppliers/region", "Suppliers' region"),
     synced("units", List, "suppliers/shops", "Suppliers' shops"),
@@ -1239,6 +1251,7 @@ pub const RULES: &[Rule] = &[
     device("comments/detailsSplitter"),
     device("configurations/geometry"),
     device("libraryBrowser/"),
+    device("panelTabs/"),
     device("parameters/"),
     device("partPicker/"),
     device("start/treeWidth"),
@@ -1287,6 +1300,10 @@ pub const RULES: &[Rule] = &[
     // (mitcad#7241).
     device("exportOnSave"),
     device("exportOnSave/"),
+    // The folder a design was first saved in, by the design's file
+    // (mitcad#7912).
+    device("initialFolders"),
+    device("initialFolders/"),
     // Folders and programs of this computer.
     device("textures/folders"),
     device("textures/libraryAsked"),
@@ -1332,6 +1349,7 @@ pub const RULES: &[Rule] = &[
     device("cam/"),
     device("camPlayer/"),
     device("drawings/"),
+    device("saw/"),
     device("drawingPack/"),
     device("build/"),
     device("formEdit/"),

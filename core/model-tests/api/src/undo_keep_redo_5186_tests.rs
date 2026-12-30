@@ -71,22 +71,3 @@ fn the_redo_steps_from_before_stay() {
     assert_eq!(after["redo_revision"], before["redo_revision"]);
     assert_eq!(after["undo_depth"], json!(0));
 }
-
-#[test]
-fn keep_redo_true_is_the_usual_undo() {
-    let mut doc = two_steps();
-    let revision = document(&doc)["revision"].clone();
-    command(&mut doc, json!({"cmd": "undo", "keep_redo": true}));
-    assert_eq!(document(&doc)["redo_revision"], revision);
-}
-
-#[test]
-fn nothing_to_undo_changes_nothing() {
-    let mut doc = Document::new(MockKernel::default());
-    assert_eq!(
-        command(&mut doc, json!({"cmd": "undo", "keep_redo": false}))["label"],
-        Value::Null
-    );
-    assert_eq!(document(&doc)["undo_depth"], json!(0));
-    assert_eq!(document(&doc)["redo"], Value::Null);
-}

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The checks of the guide's outlines and callout that the toolbar guide
-# tests share (tools/ui-guide-toolbar-test.sh on Linux,
-# tools/ui-macos-guide-toolbar-test.sh on macOS), over the run's log.
+# tests share (tools/ui-guide-toolbar-test.sh on Linux on macOS), over the
+# run's log.
 
 # guide_covers <log> <step> <place regex>: "ok ..." when the first outline
 # the step logged in the top window's coordinates ("Guide: step <step>

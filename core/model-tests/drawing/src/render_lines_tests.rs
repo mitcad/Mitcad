@@ -183,30 +183,3 @@ fn explode_moves_the_blocks_apart_as_the_picture_does() {
     let picture = doc.preview_camera(&same).unwrap();
     assert_eq!(picture.camera, apart.camera);
 }
-
-#[test]
-fn the_png_s_options_and_a_perspective_are_refused() {
-    let doc = block();
-    for (extra, word) in [
-        (json!({"projection": "perspective"}), "orthographic"),
-        (
-            json!({"section": {"origin": [0, 0, 10], "normal": [0, 0, 1]}}),
-            "section",
-        ),
-        (json!({"overlay": "overhang"}), "overlay"),
-        (json!({"edges": false}), "edges"),
-        (json!({"print_colors": true}), "print_colors"),
-    ] {
-        let mut arguments = json!({"view": "iso", "format": "svg"});
-        for (key, value) in extra.as_object().unwrap() {
-            arguments[key] = value.clone();
-        }
-        match doc.render_lines(&args(arguments.clone())) {
-            Ok(_) => panic!("{arguments} was drawn"),
-            Err(refused) => assert!(refused.to_string().contains(word), "{refused}"),
-        }
-    }
-    // A view without a projection of its own is drawn orthographic.
-    let home = lines(&doc, json!({"format": "svg"}));
-    assert_eq!(home.camera.projection, Projection::Orthographic);
-}

@@ -7,14 +7,13 @@
 # check-all sources: tools/ui-scripts/preferences-search.mitcad-ui
 # Preferences' search (mitcad#2074, GitHub mitcad/Mitcad#450) through the
 # real UI, the shared input script tools/ui-scripts/preferences-search.mitcad-ui
-# (also run by tools/ui-windows-preferences-search-test.ps1 and
-# tools/ui-macos-preferences-search-test.sh) on a new design: "temperature"
-# typed on Appearance shows Design with Temperature unit highlighted and the
-# other pages greyed; Return focuses its box and Preferences stays open; a
-# greyed page can be clicked and the text stays; "dark" finds Appearance's
-# theme, "orbit" Navigation's bindings table; Esc clears; "3d mouse" opens
-# Navigation's 3D Mouse tab; the command search's "temperature" lists
-# Preferences: Design and opens it with Temperature unit highlighted.
+# on a new design: "temperature" typed on Appearance shows Design with
+# Temperature unit highlighted and the other pages greyed; Return focuses its
+# box and Preferences stays open; a greyed page can be clicked and the text
+# stays; "dark" finds Appearance's theme, "orbit" Navigation's bindings table;
+# Esc clears; "3d mouse" opens Navigation's 3D Mouse tab; the command search's
+# "temperature" lists Preferences: Design and opens it with Temperature unit
+# highlighted.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-search-test.sh

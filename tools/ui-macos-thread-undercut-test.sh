@@ -3,10 +3,9 @@
 # check-all sources: app/commands/HoleCommands.cpp core/model/src/features/thread/undercut.rs
 # check-all sources: tools/cli tools/ui-scripts/thread-undercut.mitcad-ui
 # The Undercut controls of Thread and of Hole's tapped threads
-# (mitcad#3137, mitcad#3309): the shared input script
-# tools/ui-scripts/thread-undercut.mitcad-ui of
-# tools/ui-thread-undercut-test.sh in the Qt frontend, on the design that
-# mitcad-cli makes (tools/ui-scripts/thread-undercut.json).
+# (mitcad#3137, mitcad#3309): the input script
+# tools/ui-scripts/thread-undercut.mitcad-ui in the Qt frontend, on the design
+# that mitcad-cli makes (tools/ui-scripts/thread-undercut.json).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

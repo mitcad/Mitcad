@@ -9,7 +9,8 @@
 //! are) and what it remembers of its splits' pieces (so that they keep
 //! their ids, mitcad#2268), the slots' parameters named as they are (`"d3 = 10 mm"`), the
 //! components and occurrences by their commands, the bodies' names, the
-//! timeline groups and the marker, and at the end expectations (the body
+//! timeline groups, the marker and the simulation studies without their
+//! results, and at the end expectations (the body
 //! count, each body's volume and face count) so that a replay checks
 //! itself. What a replay does not make again is listed in `omitted`, in
 //! words; what keeps a design from being exported at all refuses it.
@@ -33,7 +34,7 @@ use mitcad_model::expr::{ParamKind, value_to_expression};
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{ParamId, Parameter, Transform};
+use mitcad_model::{FeatureFolderKind, ParamId, Parameter, Transform};
 
 named_enum! {
     /// Scripts: the timeline as a script, and a script run as one undo
@@ -150,6 +151,8 @@ pub struct Exported {
     /// features that use them): the replay's bodies then differ from the
     /// design's, and the script has no expectations.
     pub left_out: Vec<FeatureUid>,
+    /// The simulation studies it adds, by name.
+    pub studies: Vec<String>,
 }
 
 /// One thing that makes a component, an occurrence or both, in the order a
@@ -448,6 +451,17 @@ pub fn export_script<K: Kernel>(
             script.push(json!({"cmd": "set_datum_screen_size", "uid": uid, "on": true}));
         }
     }
+    // The folders of the Sketches and Construction folders (mitcad#7754).
+    for entry in features.iter().filter(|f| kept.contains(&f.uid)) {
+        let cmd = match FeatureFolderKind::of(&entry.def) {
+            Some(FeatureFolderKind::Sketches) => "set_sketch_folder",
+            Some(FeatureFolderKind::Construction) => "set_construction_folder",
+            None => continue,
+        };
+        if let Some(folder) = state.feature_folder(entry) {
+            script.push(json!({"cmd": cmd, "uid": entry.uid, "folder": folder}));
+        }
+    }
     for o in &assembly.occurrences {
         if !occurrence_kept(doc, o.uid, &left) {
             continue;
@@ -511,6 +525,9 @@ pub fn export_script<K: Kernel>(
         script.push(json!({"cmd": "set_marker", "position": position}));
     }
 
+    let whole = left.is_empty() && end == features.len();
+    let studies = study_steps(doc, whole, &mut script, &mut omitted);
+
     if left.is_empty() {
         expectations(doc, marker, &mut script);
     } else {
@@ -531,7 +548,55 @@ pub fn export_script<K: Kernel>(
         features: exported.len(),
         omitted,
         left_out: left.into_iter().collect(),
+        studies,
     })
+}
+
+/// The simulation studies' steps (mitcad#7197), without their results: each
+/// study in the design's order when the script makes its geometry (`whole`:
+/// every feature), the studies it takes something from and all of its
+/// settings, else a line in `omitted`. Returns the names of those added.
+fn study_steps<K: Kernel>(
+    doc: &Document<K>,
+    whole: bool,
+    script: &mut Vec<Value>,
+    omitted: &mut Vec<String>,
+) -> Vec<String> {
+    let mut added: Vec<String> = Vec::new();
+    for study in doc.simulation_studies() {
+        let missing = study
+            .temperatures
+            .iter()
+            .filter_map(|t| t.study.as_deref())
+            .chain(
+                study
+                    .over_time
+                    .iter()
+                    .filter_map(|t| t.start_study.as_deref()),
+            )
+            .chain(Some(study.fatigue.study.as_str()).filter(|name| !name.is_empty()))
+            .chain(study.propeller_studies().map(|(_, name)| name))
+            .find(|name| !added.iter().any(|known| known == name));
+        let step = if !whole {
+            Err("not every feature is in the script".to_owned())
+        } else if super::unfinished::closed_study(study) {
+            Err("this version of MitCad cannot open it".to_owned())
+        } else if let Some(name) = missing {
+            Err(format!(
+                "it uses the study {name}, which the script does not make before it"
+            ))
+        } else {
+            super::simulation::script_step(doc, study)
+        };
+        match step {
+            Ok(step) => {
+                script.push(step);
+                added.push(study.name.clone());
+            }
+            Err(why) => omitted.push(format!("the simulation study {}: {why}", study.name)),
+        }
+    }
+    added
 }
 
 /// A name for `body` (its uid) on its way to `name` that no body of the
@@ -1154,7 +1219,7 @@ fn body_expectations<K: Kernel>(doc: &Document<K>, script: &mut Vec<Value>) {
 
 /// The commands that solve a simulation study, and those that keep or use
 /// the results without making a feature of them.
-const SOLVED: [&str; 8] = [
+const SOLVED: [&str; 10] = [
     "mesh_simulation_study",
     "solve_simulation_study",
     "solve_simulation_range",
@@ -1163,6 +1228,9 @@ const SOLVED: [&str; 8] = [
     "delete_simulation_result",
     "use_simulation_values",
     "use_simulation_cooling",
+    // They need the box's own air, as a solve does (mitcad#7998).
+    "fit_loudspeaker",
+    "save_loudspeaker_response",
 ];
 
 /// The steps of a script that build its design when it solves a simulation
@@ -1203,8 +1271,9 @@ pub struct RoundTrip {
 /// Exports `original`'s timeline as a script, runs it on `replay` (an
 /// empty document) and compares the two: the features (uids, names,
 /// types, suppression, status), the parameters (names and values), the
-/// bodies (uids, names, volumes within 1e-6 relative, face counts) and
-/// every body's face names. Fails, in words, at the first difference.
+/// bodies (uids, names, volumes within 1e-6 relative, face counts),
+/// every body's face names and the settings of the simulation studies the
+/// script makes. Fails, in words, at the first difference.
 pub fn round_trip<K: Kernel>(
     original: &Document<K>,
     replay: &mut Document<K>,
@@ -1331,14 +1400,33 @@ pub fn round_trip<K: Kernel>(
         }
         faces += na.len();
     }
-    Ok(RoundTrip {
-        skipped: None,
-        report: format!(
+    // The simulation studies the script makes, with all of their settings.
+    for name in &exported.studies {
+        if original.simulation_study(name).ok() != replay.simulation_study(name).ok() {
+            return differ(format!("the simulation study {name} has other settings"));
+        }
+    }
+    let report = if exported.studies.is_empty() {
+        format!(
             "Round trip: {} features, {} parameters, {} bodies and {} faces the same",
             a.len(),
             pa.len(),
             ba.len(),
             faces
-        ),
+        )
+    } else {
+        format!(
+            "Round trip: {} features, {} parameters, {} bodies and {} faces the same, \
+             simulation studies the same: {}",
+            a.len(),
+            pa.len(),
+            ba.len(),
+            faces,
+            exported.studies.len()
+        )
+    };
+    Ok(RoundTrip {
+        skipped: None,
+        report,
     })
 }

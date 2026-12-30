@@ -142,7 +142,7 @@ echo "export MITCAD_CEF_ROOT=\"$CEF_ROOT\"" >> "$HOME/.profile"
 # Every build has the render worker (docs/rendering.md "Building"): Cycles
 # and Open Image Denoise, built once outside the build folders; re-running
 # skips what is done. With Cycles' CUDA, HIP and oneAPI devices and their
-# kernels (mitcad#202, mitcad#7165); the releases need CUDA.
+# kernels (mitcad#202, mitcad#7165), which the releases need.
 # MITCAD_RENDER_CUDA=0 leaves all of them out on a development machine that
 # does not want the kernels' build; MITCAD_RENDER_HIP and MITCAD_RENDER_ONEAPI
 # (0 or 1) decide for AMD's and Intel's alone.

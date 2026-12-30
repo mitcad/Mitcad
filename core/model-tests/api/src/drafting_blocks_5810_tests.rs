@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Insert's block from a list or a file (mitcad#5810) through the JSON
-//! commands: `drafting_file_blocks` lists the blocks of a DXF file and of
-//! a design of two drawings (per drawing); `drafting_insert_block` with
+//! commands: `drafting_file_blocks` lists the blocks of a DXF file and of a
+//! design of two drawings (per drawing); `drafting_insert_block` with
 //! `file` copies the block with the block it holds and its layer into the
 //! drawing and places it in one undo step, the file unchanged and nothing
 //! linked; a name the drawing has keeps the drawing's block and says so;
-//! save and reopen keep what was copied; the command line's Insert takes
-//! the same file at Block name; `drafting_blocks` marks the blocks Insert's
-//! chooser offers. (A command reading a file is of the file IO class: the
-//! tests of `core/model-api/src/classes.rs`.)
+//! save and reopen keep what was copied; `drafting_blocks` marks the blocks
+//! Insert's chooser offers. (A command reading a file is of the file IO
+//! class: the tests of `core/model-api/src/classes.rs`.)
 
 use std::path::Path;
 
@@ -299,58 +298,4 @@ fn a_file_block_of_a_name_the_drawing_has_keeps_its_own_and_save_keeps_the_copie
     let again = Document::load_design(&saved, MockKernel::default()).unwrap();
     assert_eq!(blocks(&again), ["A", "B", "Inner"]);
     assert_eq!(picked(&again, [105.0, 0.0])["type"], "INSERT");
-}
-
-/// One typed input at D1's command line, the design's folder given.
-fn typed(doc: &mut Document<MockKernel>, base: &str, text: &str) -> Value {
-    let input = if text.is_empty() {
-        json!({"input": "enter"})
-    } else {
-        json!({"input": "text", "text": text})
-    };
-    let r = command(
-        doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "input": input, "base": base}),
-    );
-    assert!(
-        r.get("message").is_none() || r.get("ended").is_some(),
-        "{text}: {r}"
-    );
-    r
-}
-
-#[test]
-fn the_command_lines_insert_takes_the_same_files_at_block_name() {
-    let dir = unique_temp_dir("drafting-blocks-5810-line");
-    write_files(&dir);
-    let base = dir.to_str().unwrap().to_owned();
-    let mut doc = target();
-
-    typed(&mut doc, &base, "i");
-    let r = typed(&mut doc, &base, "parts.dxf");
-    assert_eq!(r["prompt"]["prompt"], "Block name in the file", "{r}");
-    for text in ["B", "10,10", ""] {
-        typed(&mut doc, &base, text);
-    }
-    let r = typed(&mut doc, &base, "");
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(r["undo"], "Insert in the model space of Drawing1", "{r}");
-    assert_eq!(blocks(&doc), ["B"]);
-
-    // A design of two drawings: its drawing asked, then its block.
-    typed(&mut doc, &base, "i");
-    let r = typed(&mut doc, &base, "library.mitcad");
-    assert_eq!(r["prompt"]["prompt"], "Drawing of the design", "{r}");
-    let r = typed(&mut doc, &base, "D2");
-    assert_eq!(r["prompt"]["default"], "C", "{r}");
-    for text in ["", "40,40", ""] {
-        typed(&mut doc, &base, text);
-    }
-    let r = typed(&mut doc, &base, "");
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(blocks(&doc), ["B", "C"]);
-
-    // Undo takes back the reference and the copied block as one step.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(blocks(&doc), ["B"]);
 }

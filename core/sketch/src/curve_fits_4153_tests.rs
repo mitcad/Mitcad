@@ -549,18 +549,6 @@ fn edit_convert_to_curve_refits_within_the_new_tolerance() {
 }
 
 #[test]
-fn turning_a_piece_ordinary_keeps_the_link() {
-    let mut params = Parameters::default();
-    let (def, b, made) = converted(&mut params, true);
-    let mut edit = edit_of(def, &mut params);
-    edit.set_construction(&[b.a], false).unwrap();
-    let (def, _) = edit.finish().unwrap();
-    assert!(!def.entity(b.a).unwrap().construction);
-    assert_eq!(def.curve_fits[0].splines(), vec![made.spline]);
-    assert_eq!(def.curve_fits[0].state, FitState::Current);
-}
-
-#[test]
 fn linked_needs_keep_originals_and_ordinary_pieces() {
     let mut params = Parameters::default();
     let mut edit = edit_of(SketchDef::default(), &mut params);

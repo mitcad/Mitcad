@@ -101,9 +101,8 @@ inline QString viewGlBroken(const ViewGlState& state) {
   return why.join(QStringLiteral("; "));
 }
 
-// The log line of the first frame of view `view` after view `gone` let go
-// of its context.
-inline QString viewGlStateLine(int view, int gone, const ViewGlState& state) {
+// The state in words, for the log lines below.
+inline QString viewGlStateText(const ViewGlState& state) {
   QStringList parts;
   parts << (state.contextCurrent ? QStringLiteral("drawn in the view's context")
                                  : QStringLiteral("another context current"));
@@ -126,10 +125,25 @@ inline QString viewGlStateLine(int view, int gone, const ViewGlState& state) {
     }
     parts << QStringLiteral("GL errors %1").arg(names.join(QStringLiteral(", ")));
   }
+  return parts.join(QStringLiteral(", "));
+}
+
+// The log line of the first frame of view `view` after view `gone` let go
+// of its context.
+inline QString viewGlStateLine(int view, int gone, const ViewGlState& state) {
   return QStringLiteral("3D view %1: first frame after 3D view %2 let go of its OpenGL context: %3")
       .arg(view)
       .arg(gone)
-      .arg(parts.join(QStringLiteral(", ")));
+      .arg(viewGlStateText(state));
+}
+
+// The log line of the first frame of view `view` after it was shown: its
+// design opened, or its tab chosen (mitcad#7300). `letterPictures`: the axes'
+// letters are pictures, not OCCT's text (view/AxisLetters.hpp).
+inline QString viewGlShownLine(int view, const ViewGlState& state, bool letterPictures) {
+  return QStringLiteral("3D view %1: first frame after it was shown: %2, axis letters as %3")
+      .arg(view)
+      .arg(viewGlStateText(state), letterPictures ? QStringLiteral("pictures") : QStringLiteral("text"));
 }
 
 } // namespace mitcad

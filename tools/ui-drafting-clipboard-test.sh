@@ -5,13 +5,11 @@
 # check-all sources: tools/ui-scripts/drafting-clipboard.mitcad-ui tools/ui-scripts/drafting-clipboard.json
 # Measure and the clipboard of 2D drafting (mitcad#4750) through the real
 # UI, the shared input script tools/ui-scripts/drafting-clipboard.mitcad-ui
-# (also run by tools/ui-windows-drafting-clipboard-test.ps1 and
-# tools/ui-macos-drafting-clipboard-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-clipboard.json: Drawing1 with a line on
-# its sheet, Drawing2 with an empty sheet): Distance between the line's
-# ends shows its report over the command line; CopyBase copies the line
-# picked on the sheet; PasteClip in Drawing2 pastes it at a typed point,
-# one undo step.
+# on the design that mitcad-cli makes
+# (tools/ui-scripts/drafting-clipboard.json: Drawing1 with a line on its sheet,
+# Drawing2 with an empty sheet): Distance between the line's ends shows its
+# report over the command line; CopyBase copies the line picked on the sheet;
+# PasteClip in Drawing2 pastes it at a typed point, one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-clipboard-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-clipboard.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-clipboard.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-clipboard.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

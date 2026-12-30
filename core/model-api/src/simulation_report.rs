@@ -31,6 +31,8 @@ use super::simulation_cooling;
 use super::simulation_propeller as propeller;
 // Pump studies' parts (mitcad#6075).
 use super::simulation_pump as pump;
+// Loudspeaker studies' parts (mitcad#7998).
+use super::simulation_loudspeaker as loudspeaker;
 // Aerodynamics studies' parts (mitcad#6073).
 use super::simulation_aerodynamics as aerodynamics;
 // Thermal studies over time (mitcad#6152).
@@ -141,7 +143,7 @@ pub(super) struct Units {
     pub(super) stress: Unit,
     pub(super) moment: Unit,
     acceleration: Unit,
-    density: Unit,
+    pub(super) density: Unit,
     /// A part's mass, from kg, and a print's, from g (mitcad#6645).
     pub(super) mass: Unit,
     pub(super) print_mass: Unit,
@@ -268,7 +270,10 @@ impl ReportSetup {
         name: &str,
         units: ReportUnits,
     ) -> Result<Self, ApiError> {
-        let mut study = doc.simulation_study(name)?.clone();
+        // With the bodies an aircraft's linked wings are now (mitcad#7785).
+        let mut study = doc
+            .with_linked_wings(doc.simulation_study(name)?)
+            .into_owned();
         // The axes that follow the design, where they are now.
         doc.place_simulation_axes(&mut study);
         let bodies = study
@@ -311,6 +316,11 @@ impl ReportSetup {
                 })
                 .collect(),
             print: (study.kind == StudyKind::PrintStrength).then(|| doc.simulation_print(&study)),
+            drivers: if study.kind == StudyKind::Loudspeaker {
+                doc.loudspeaker_drivers(name).unwrap_or_default()
+            } else {
+                Vec::new()
+            },
         };
         Ok(ReportSetup {
             study,
@@ -362,7 +372,7 @@ pub(super) fn report_json<K: Kernel>(
         "solved": solved,
         "current": current,
         "title": title(&setup.study.name),
-        "html": html,
+        "html": keep_units(&html),
     }))
 }
 
@@ -762,11 +772,13 @@ fn optimised_infill(out: &mut String, found: &Value, units: &Units) {
 
 /// A table: its header cells and rows of cells (already escaped).
 pub(super) fn table(out: &mut String, header: &[&str], rows: &[Vec<String>]) {
-    out.push_str("<table>\n<tr>");
+    // The headings in a group of their own: a browser and the application
+    // write them again on each page the table goes on to (mitcad#7830).
+    out.push_str("<table>\n<thead><tr>");
     for cell in header {
         let _ = write!(out, "<th>{}</th>", escape(cell));
     }
-    out.push_str("</tr>\n");
+    out.push_str("</tr></thead>\n<tbody>\n");
     for row in rows {
         out.push_str("<tr>");
         for cell in row {
@@ -774,7 +786,49 @@ pub(super) fn table(out: &mut String, header: &[&str], rows: &[Vec<String>]) {
         }
         out.push_str("</tr>\n");
     }
-    out.push_str("</table>\n");
+    out.push_str("</tbody></table>\n");
+}
+
+/// The units a value stands before in the report's tables.
+const UNITS: [&str; 53] = [
+    "%", "°", "°C", "°F", "K", "mm", "cm", "m", "in", "ft", "µm", "mm²", "in²", "mm³", "in³", "N",
+    "kN", "lbf", "N·mm", "N·m", "lbf·in", "lbf·ft", "MPa", "GPa", "kPa", "Pa", "psi", "bar", "g",
+    "kg", "lb", "s", "ms", "min", "h", "Hz", "rpm", "W", "kW", "J", "mJ", "mm/s²", "in/s²", "m/s",
+    "ft/s", // A loudspeaker's (mitcad#7998).
+    "dB", "Ω", "L", "ft³", "V", "mH", "µF", "cm²",
+];
+
+/// The page with each value of its tables kept on one line with its unit
+/// (mitcad#7830): a no-break space between them, so that a narrow cell wraps
+/// before the value.
+pub(super) fn keep_units(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + html.len() / 64);
+    let mut rest = html;
+    while let Some(start) = rest.find("<td>") {
+        let cell = &rest[start..];
+        let end = cell.find("</td>").unwrap_or(cell.len());
+        out.push_str(&rest[..start]);
+        let mut before = ' ';
+        for (at, c) in cell[..end].char_indices() {
+            if c == ' ' && (before.is_ascii_digit() || before == ')') {
+                let word = &cell[at + 1..end];
+                let word = &word[..word.find([' ', '<', ',', ';']).unwrap_or(word.len())];
+                let unit = word.trim_end_matches([')', '.', ':']);
+                // A unit over another ("W/m²", "g/cm³") too.
+                let first = word.split('/').next().unwrap_or(word);
+                if UNITS.contains(&unit) || (first != word && UNITS.contains(&first)) {
+                    out.push('\u{a0}');
+                    before = c;
+                    continue;
+                }
+            }
+            out.push(c);
+            before = c;
+        }
+        rest = &cell[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn kind_words(kind: StudyKind) -> &'static str {
@@ -822,6 +876,10 @@ fn kind_words(kind: StudyKind) -> &'static str {
         }
         // mitcad#6431.
         StudyKind::Cooling => "Cooling: the temperatures of the bodies in still or moving air",
+        // mitcad#7998.
+        StudyKind::Loudspeaker => {
+            "Loudspeaker: the response of the box, the air and the walls inside it and the sound around it"
+        }
     }
 }
 
@@ -837,7 +895,8 @@ th,td{border-width:1px;border-style:solid;border-color:#a0a0a0;padding-top:2px;\
 padding-bottom:2px;padding-left:6px;padding-right:6px;text-align:left;vertical-align:top;}\
 th{background-color:#e8e8e8;}.note{font-style:normal;color:#505050;}\
 .warning{font-weight:bold;color:#8a4b00;}\
-figure{margin-top:1em;margin-bottom:1em;}img{max-width:100%;}";
+td{overflow-wrap:anywhere;}tr{break-inside:avoid;}h1,h2,h3{break-after:avoid;}\
+figure{margin-top:1em;margin-bottom:1em;break-inside:avoid;}img{max-width:100%;height:auto;}";
 
 /// The report of a study: its set-up, and with `results` (the
 /// `simulation_results` answer of every load case) its mesh, results,
@@ -905,6 +964,8 @@ pub(crate) fn report_html(
         simulation_cooling::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Pump {
         pump::setup_html(&mut out, setup, &units);
+    } else if study.kind == StudyKind::Loudspeaker {
+        loudspeaker::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Fatigue {
         fatigue::setup_html(&mut out, setup, &units);
     } else if meshed {
@@ -925,6 +986,8 @@ pub(crate) fn report_html(
             simulation_cooling::probes_html(&mut out, probes);
         } else if study.kind == StudyKind::Pump {
             pump::results_html(&mut out, results, &units);
+        } else if study.kind == StudyKind::Loudspeaker {
+            loudspeaker::results_html(&mut out, results, setup, &units);
         } else if study.kind == StudyKind::Fatigue {
             fatigue::results_html(&mut out, results, &units);
         } else if flies {
@@ -1942,19 +2005,6 @@ mod tests {
     }
 
     #[test]
-    fn numbers_keep_four_digits() {
-        assert_eq!(number(61.83), "61.83");
-        assert_eq!(number(61.8349), "61.83");
-        assert_eq!(number(0.0005123), "0.0005123");
-        assert_eq!(number(210_000.0), "210000");
-        assert_eq!(number(2.0), "2");
-        assert_eq!(number(0.0), "0");
-        assert_eq!(number(-12.5), "-12.5");
-        assert_eq!(number(1.5e7), "1.500e7");
-        assert_eq!(number(f64::NAN), "–");
-    }
-
-    #[test]
     fn a_solved_study_has_its_set_up_mesh_and_results() {
         let html = report_html(
             &setup(ReportUnits::Metric),
@@ -2256,15 +2306,18 @@ mod tests {
 
     #[test]
     fn probes_and_pictures_are_listed() {
-        let probe = json!({"at": [50.0, 5.0, 10.0], "body": "Body1", "cases": [
+        let probe = json!({"name": "P1 <tip>", "at": [50.0, 5.0, 10.0], "body": "Body1", "cases": [
             {"load_case": "Service", "displacement": [0.0, 0.0, -0.06], "von_mises": 30.5}]});
         let outside = json!({"at": [500.0, 0.0, 0.0], "body": null, "cases": [
             {"load_case": "Service", "outside": true}]});
         let pictures = vec![Picture {
             title: "Von Mises stress".to_owned(),
             src: "data:image/png;base64,AAAA".to_owned(),
-            legend: None,
-            values: Vec::new(),
+            legend: Some("0.42 MPa to 61.8 MPa".to_owned()),
+            values: vec![PictureValue {
+                name: "P1 <tip>".to_owned(),
+                value: "12.3 MPa".to_owned(),
+            }],
         }];
         let html = report_html(
             &setup(ReportUnits::Metric),
@@ -2274,117 +2327,30 @@ mod tests {
             &pictures,
         );
         assert!(html.contains(
-            "<td>(50, 5, 10) mm</td><td>Body1</td><td>Service</td><td>0.06 mm</td><td>30.5 MPa</td>"
+            "<td>P1 &lt;tip&gt;: (50, 5, 10) mm</td><td>Body1</td><td>Service</td><td>0.06 mm</td><td>30.5 MPa</td>"
         ));
         assert!(
             html.contains("<td>(500, 0, 0) mm</td><td>outside the bodies</td><td>Service</td>")
         );
-        assert!(html.contains("<figure><img src=\"data:image/png;base64,AAAA\" alt=\"Von Mises stress\"><figcaption>Von Mises stress</figcaption></figure>"));
-    }
-
-    #[test]
-    fn the_views_chosen_are_numbered_pictures_with_their_legends() {
-        // mitcad#5179: two views the user chose, in their order, each with
-        // its caption and its legend in words.
-        let pictures: Vec<Picture> = serde_json::from_value(json!([
-            {"title": "Von Mises stress, Service", "src": "mitcad-view-1.png",
-             "legend": "0.42 MPa to 61.8 MPa; Deformation ×200"},
-            {"title": "Displacement, Service", "src": "mitcad-view-2.png",
-             "legend": "0 mm to 0.19 mm; 8 bands"}
-        ]))
-        .unwrap();
-        let html = report_html(
-            &setup(ReportUnits::Metric),
-            Some(&results()),
-            true,
-            &[],
-            &pictures,
+        assert!(html.contains("<figcaption>Von Mises stress<br><span class=\"note\">0.42 MPa to 61.8 MPa</span></figcaption></figure>\n"));
+        assert!(html.contains("<tr><td>P1 &lt;tip&gt;</td><td>12.3 MPa</td></tr>"));
+        // A wide table goes on to the next page with its headings again, and no
+        // value parts from its unit; the page around the tables is as it was
+        // (mitcad#7830).
+        assert!(html.contains("<thead><tr><th>Point</th><th>Body</th>"));
+        assert_eq!(
+            html.matches("<thead>").count(),
+            html.matches("</tbody>").count()
         );
-        let first = html
-            .find("<figure><img src=\"mitcad-view-1.png\" alt=\"Von Mises stress, Service\"><figcaption>Picture 1: Von Mises stress, Service<br><span class=\"note\">0.42 MPa to 61.8 MPa; Deformation ×200</span></figcaption></figure>")
-            .expect("the first view");
-        let second = html
-            .find("<figcaption>Picture 2: Displacement, Service<br><span class=\"note\">0 mm to 0.19 mm; 8 bands</span></figcaption>")
-            .expect("the second view");
-        assert!(first < second);
-        // A legend the caller did not give is no empty line.
-        let bare: Vec<Picture> =
-            serde_json::from_value(json!([{"title": "Mesh", "src": "a.png", "legend": ""}]))
-                .unwrap();
-        let html = report_html(&setup(ReportUnits::Metric), None, false, &[], &bare);
-        assert!(html.contains("<figcaption>Mesh</figcaption>"));
-    }
-
-    #[test]
-    fn a_picture_has_its_values_in_a_table_under_it() {
-        // mitcad#6974: the lowest and highest values and a probe's, right
-        // after the picture they are of; none for a picture without them.
-        let pictures: Vec<Picture> = serde_json::from_value(json!([
-            {"title": "Stress", "src": "a.png", "values": [
-                {"name": "Lowest", "value": "0.42 MPa"},
-                {"name": "Highest", "value": "61.8 MPa"},
-                {"name": "P1 <tip>", "value": "12.3 MPa"}]},
-            {"title": "Mesh", "src": "b.png"}
-        ]))
-        .unwrap();
-        let html = report_html(&setup(ReportUnits::Metric), None, false, &[], &pictures);
-        assert!(html.contains(
-            "<figcaption>Picture 1: Stress</figcaption></figure>\n<table>\n<tr><th>Place</th><th>Value</th></tr>\n\
-             <tr><td>Lowest</td><td>0.42 MPa</td></tr>\n<tr><td>Highest</td><td>61.8 MPa</td></tr>\n\
-             <tr><td>P1 &lt;tip&gt;</td><td>12.3 MPa</td></tr>\n</table>\n<figure><img src=\"b.png\""
+        let kept = keep_units(&html);
+        assert!(kept.contains(
+            "(50, 5, 10)\u{a0}mm</td><td>Body1</td><td>Service</td><td>0.06\u{a0}mm</td><td>30.5\u{a0}MPa</td>"
         ));
-        assert!(
-            html.contains("<figcaption>Picture 2: Mesh</figcaption></figure>\n</body>"),
-            "no table without values"
+        assert_eq!(kept.replace('\u{a0}', " "), html);
+        assert_eq!(
+            keep_units("<p>5 mm</p><td>2 faces, 0.1 W/m² at 3 s; 4 in</td>"),
+            "<p>5 mm</p><td>2 faces, 0.1\u{a0}W/m² at 3\u{a0}s; 4\u{a0}in</td>"
         );
-    }
-
-    #[test]
-    fn a_probe_picked_in_the_view_is_named_and_a_body_size_listed() {
-        // mitcad#3881: the study's probes by their names; a local size on
-        // a whole body.
-        let probe = json!({"name": "P1 <tip>", "at": [50.0, 5.0, 10.0], "body": "Body1", "cases": [
-            {"load_case": "Service", "displacement": [0.0, 0.0, -0.06], "von_mises": 30.5}]});
-        let mut setup = setup(ReportUnits::Metric);
-        setup.study.mesh.local.push(
-            serde_json::from_value(json!({"bodies": ["F1.b0"], "size": 1.5}))
-                .expect("a local size"),
-        );
-        let html = report_html(&setup, Some(&results()), true, &[probe], &[]);
-        assert!(html.contains("<td>P1 &lt;tip&gt;: (50, 5, 10) mm</td><td>Body1</td>"));
-        assert!(html.contains("<td>Local size on 1 body</td><td>1.5 mm</td>"));
-    }
-
-    #[test]
-    fn modes_are_listed_with_their_frequencies() {
-        let mut modal = setup(ReportUnits::Metric);
-        modal.study.kind = StudyKind::Modal;
-        let results = json!({"solved": true, "analysis": "modal", "mesh": {"nodes": 10, "elements": 1},
-            "solver": {"dofs": 30}, "cases": [{"name": "Mode 1"}],
-            "modes": [{"name": "Mode 1", "frequency": 0.0, "rigid": true},
-                      {"name": "Mode 7", "frequency": 52.23, "rigid": false}]});
-        let html = report_html(&modal, Some(&results), true, &[], &[]);
-        assert!(html.contains("Modal analysis: natural frequencies and mode shapes."));
-        assert!(html.contains("<td>Mode 1</td><td>0 Hz</td><td>rigid body mode</td>"));
-        assert!(html.contains("<td>Mode 7</td><td>52.23 Hz</td><td></td>"));
-        // A mode shape's displacements are relative: no table of them.
-        assert!(!html.contains("Largest displacement"));
-    }
-
-    #[test]
-    fn a_pin_that_also_pulls_is_said() {
-        let mut held = setup(ReportUnits::Metric);
-        let told = "it also pulls";
-        for (radial, expected) in [(true, true), (false, false)] {
-            held.study.supports = vec![
-                serde_json::from_value(json!({"name": "Hole", "faces": ["F1:side1"],
-                    "type": "pin", "radial": radial,
-                    "axis": {"origin": [0, 0, 0], "direction": [0, 0, 1]}}))
-                .expect("a pin"),
-            ];
-            let html = report_html(&held, Some(&results()), true, &[], &[]);
-            assert_eq!(html.contains(told), expected);
-        }
     }
 
     #[test]

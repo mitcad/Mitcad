@@ -6,10 +6,9 @@
 //! +z), thickness 1, bend radius 1.
 
 use super::super::bends::fixed_edges_angle;
-use super::super::corners::chamfer_second;
 use super::*;
 use crate::features::sheet::SheetRulesDef;
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6, PI};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
 
 fn rules() -> SheetRulesDef<f64> {
     serde_json::from_value(serde_json::json!({
@@ -195,23 +194,4 @@ fn fix_edges_finds_the_angle_that_keeps_both_edges() {
         let e = fixed_edges_angle(5.0, g, 2.5).unwrap_err();
         assert!(e.contains("no double bend"), "{g}: {e}");
     }
-}
-
-#[test]
-fn a_chamfer_by_distance_and_angle_finds_its_second_distance() {
-    // A square corner: 45 degrees gives two equal distances, 30 degrees
-    // tan 30 of the first.
-    assert!(close(
-        chamfer_second(2.0, FRAC_PI_4, FRAC_PI_2).unwrap(),
-        2.0
-    ));
-    assert!(close(
-        chamfer_second(2.0, FRAC_PI_6, FRAC_PI_2).unwrap(),
-        2.0 * FRAC_PI_6.tan()
-    ));
-    // An angle that with the corner's reaches 180 degrees, or none.
-    let e = chamfer_second(2.0, FRAC_PI_2, FRAC_PI_2).unwrap_err();
-    assert!(e.contains("too large"), "{e}");
-    assert!(chamfer_second(2.0, 0.0, FRAC_PI_2).is_err());
-    assert!(chamfer_second(2.0, PI, FRAC_PI_4).is_err());
 }

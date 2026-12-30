@@ -5,17 +5,15 @@
 # check-all sources: tools/ui-scripts/snap-fit.mitcad-ui tools/ui-scripts/snap-fit.json
 # Plastic Feature's Snap Fit (mitcad#6982, GitHub mitcad/Mitcad#1963) through
 # the real UI, the shared input script tools/ui-scripts/snap-fit.mitcad-ui
-# (also run by tools/ui-windows-snap-fit-test.ps1 and
-# tools/ui-macos-snap-fit-test.sh) in the Floating and the Docked layout, on
-# the design mitcad-cli makes of tools/ui-scripts/snap-fit.json: the figure
-# of the sizes in light and dark; a catch square to a wall at 30 degrees
-# without a pick, then Flip and Other Side, edited again each time; the
-# point dragged by its handle, put below a construction point and typed;
-# three points added as three snap fits in one undo step, with their windows
-# in a mating body wider by the plastic rule's clearance. The pictures are
-# kept in MITCAD_UI_LOG_DIR when the check gives one, else in build/
-# (overwritten by the next run). Qt's GTK platform theme gives the palettes,
-# as in ui-weld-figure-test.sh.
+# in the Floating and the Docked layout, on the design mitcad-cli makes of
+# tools/ui-scripts/snap-fit.json: the figure of the sizes in light and dark; a
+# catch square to a wall at 30 degrees without a pick, then Flip and Other
+# Side, edited again each time; the point dragged by its handle, put below a
+# construction point and typed; three points added as three snap fits in one
+# undo step, with their windows in a mating body wider by the plastic rule's
+# clearance. The pictures are kept in MITCAD_UI_LOG_DIR when the check gives
+# one, else in build/ (overwritten by the next run). Qt's GTK platform theme
+# gives the palettes, as in ui-weld-figure-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-snap-fit-test.sh
@@ -24,6 +22,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-snap-fit-pictures
 trap 'ui_cleanup' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3

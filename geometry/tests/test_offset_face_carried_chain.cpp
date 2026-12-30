@@ -713,6 +713,112 @@ void test_extension_short_of_closing_a_small_rounding() {
   CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({quarter}, 3.0), 3.0, 1e-12);
 }
 
+// mitcad#5411: a plate 100 x 80 x 10 (its front wall at y = `front`) with
+// a pocket x `from`..`to`, y 20..60, floor at z = 4, its vertical corner
+// edges and the edges along its foot rounded with kPadRound by one feature
+// (F2, the balls where three roundings meet at the floor's corners with
+// it), as a reported plate's pocket corners were rounded by the feature
+// that rounded its foot.
+constexpr double kRoundedPocketFloor = 4.0;
+constexpr double kPocketTop = 10.0;
+
+ShapePtr pocket_rounded_at_once(double from, double to, double front) {
+  const TopoDS_Shape body =
+      BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(0, front, 0), gp_Pnt(100, 80, kPocketTop)).Shape(),
+                      BRepPrimAPI_MakeBox(gp_Pnt(from, 20, kRoundedPocketFloor), gp_Pnt(to, 60, kPocketTop + 5.0)).Shape())
+          .Shape();
+  std::vector<Shape::NamedFace> named_faces;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(body, TopAbs_FACE, faces);
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    named_faces.push_back({faces(i), {"F1:face" + std::to_string(i)}});
+  }
+  const Shape sharp(body, named_faces);
+  std::vector<std::string> edges;
+  for (int i = 0; i < sharp.edge_count(); ++i) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(sharp.edge(i)).Get(x0, y0, z0, x1, y1, z1);
+    const bool in_pocket = x0 > from - 1e-3 && x1 < to + 1e-3 && y0 > 20 - 1e-3 && y1 < 60 + 1e-3;
+    const bool foot = std::abs(z0 - kRoundedPocketFloor) < 1e-6 && std::abs(z1 - kRoundedPocketFloor) < 1e-6;
+    const bool corner = x1 - x0 < 1e-6 && y1 - y0 < 1e-6 && z1 - z0 > 1.0;
+    if (in_pocket && (foot || corner)) {
+      edges.push_back(sharp.edge_name(i));
+    }
+  }
+  return fillet("F2", sharp, edges, kPadRound);
+}
+
+// The pocket's walls at x = `x` (planes square to x through it): their
+// names.
+std::vector<std::string> pocket_walls_at(const Shape& body, double x) {
+  std::vector<std::string> names;
+  for (int i = 0; i < body.face_count(); ++i) {
+    const BRepAdaptor_Surface s(body.face(i));
+    if (s.GetType() == GeomAbs_Plane && std::abs(s.Plane().Axis().Direction().X()) > 1.0 - 1e-9 &&
+        s.Plane().Distance(gp_Pnt(x, 40, 7)) < 1e-7 && !body.face_names(i).empty()) {
+      names.push_back(body.face_names(i).front());
+    }
+  }
+  return names;
+}
+
+// The plate's front wall (the plane square to y through y = 0): its names.
+std::vector<std::string> plate_front_wall(const Shape& body) {
+  std::vector<std::string> names;
+  for (int i = 0; i < body.face_count(); ++i) {
+    const BRepAdaptor_Surface s(body.face(i));
+    if (s.GetType() == GeomAbs_Plane && std::abs(s.Plane().Axis().Direction().Y()) > 1.0 - 1e-9 &&
+        s.Plane().Distance(gp_Pnt(50, 0, 5)) < 1e-7 && !body.face_names(i).empty()) {
+      names.push_back(body.face_names(i).front());
+    }
+  }
+  return names;
+}
+
+// A face of the chain reached from the chosen faces only over roundings
+// taken away stays where it is (mitcad#5411): the pocket's two end walls
+// (x = 30 and 70) offset by -0.1, its side walls (y = 20 and 60) joined to
+// them only over the corner roundings, which the feature that rounded the
+// foot made and which are therefore taken away and made again. Before, the
+// side walls stayed in the chain and moved too, and the pocket grew all
+// round (on a reported plate a far wall and a recess's walls, 90.6 mm3
+// too much). The plate's front wall (y = 0, no rounding beside it) is
+// chosen too: with the end walls alone, all planes and parallel, the faces
+// share no one direction they run along (any in their plane would do) and
+// move alone, without their chain (common_direction); with the front wall
+// they run along z, as the reported plate's chosen walls and narrow
+// bevels do. The result is the plate built 0.1 shorter at the front and
+// the pocket 0.1 longer at both ends, rounded at once, its side walls
+// where they were.
+void test_faces_reached_only_over_roundings_taken_away_stay() {
+  const ShapePtr body = pocket_rounded_at_once(30.0, 70.0, 0.0);
+  std::vector<std::string> chosen = pocket_walls_at(*body, 30.0);
+  const std::vector<std::string> far_end = pocket_walls_at(*body, 70.0);
+  chosen.insert(chosen.end(), far_end.begin(), far_end.end());
+  const std::vector<std::string> front = plate_front_wall(*body);
+  chosen.insert(chosen.end(), front.begin(), front.end());
+  CHECK(chosen.size() == 3);
+  const ShapePtr result = offset_faces_carrying_tangent("F4", *body, chosen, kDistance);
+  const ShapePtr expected = pocket_rounded_at_once(30.0 + kDistance, 70.0 - kDistance, -kDistance);
+  std::printf("pocket rounded at once, its end walls and the front offset: faces %d (before %d, expected %d), "
+              "volume change %+.6f (expected %+.6f)\n",
+              result->face_count(), body->face_count(), expected->face_count(), volume_of(*result) - volume_of(*body),
+              volume_of(*expected) - volume_of(*body));
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  CHECK(result->face_count() == expected->face_count());
+  CHECK_NEAR_TOL(volume_of(*result) - volume_of(*body), volume_of(*expected) - volume_of(*body), 1e-3);
+  // The end walls moved out by 0.1, the side walls stayed.
+  CHECK(!in_solid(*result, gp_Pnt(29.95, 40.0, 7.0)));
+  CHECK(!in_solid(*result, gp_Pnt(70.05, 40.0, 7.0)));
+  CHECK(in_solid(*result, gp_Pnt(50.0, 19.95, 7.0)));
+  CHECK(in_solid(*result, gp_Pnt(50.0, 60.05, 7.0)));
+  // The front wall moved in by 0.1.
+  CHECK(!in_solid(*result, gp_Pnt(50.0, 0.05, 5.0)));
+  CHECK(in_solid(*result, gp_Pnt(50.0, 0.15, 5.0)));
+  CHECK(planes_at(*result, kPocketTop) == 1);
+  CHECK(planes_at(*result, kRoundedPocketFloor) == 1);
+}
+
 } // namespace
 } // namespace test
 
@@ -728,6 +834,8 @@ MITCAD_BUNDLED_TEST(offset_face_carried_chain) {
                 test::test_chain_roundings_of_a_feature_rounding_beside_it_made_again);
   test::guarded("test_extension_short_of_closing_a_small_rounding",
                 test::test_extension_short_of_closing_a_small_rounding);
+  test::guarded("test_faces_reached_only_over_roundings_taken_away_stay",
+                test::test_faces_reached_only_over_roundings_taken_away_stay);
   if (test::failures == 0) {
     std::puts("test_offset_face_carried_chain: all checks passed");
   }

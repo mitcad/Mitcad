@@ -28,7 +28,6 @@
 #      its button's right-click: the bar without pins (and its separator),
 #      saved as an empty value; Edit Parameters pinned again from the same
 #      row; restarted, Turntable stays unpinned.
-# The Windows counterpart is tools/ui-windows-nav-bar-pins-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-nav-bar-pins-test.sh

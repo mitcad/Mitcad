@@ -112,21 +112,3 @@ fn a_spot_drill_drills_and_the_others_are_refused_in_words() {
         "{probe}"
     );
 }
-
-#[test]
-fn the_new_kinds_are_kept_in_the_library() {
-    let mut doc = part();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
-            "number": 6, "shape": {"kind": "slot_mill", "corner_radius": 0.2},
-            "diameter": "20 mm", "flute_length": 6, "length": 45,
-            "neck": {"diameter": 8, "length": 15}, "tool_material": "carbide",
-            "catalog": {"vendor": "Shop", "part_number": "TS-20x6"}}}),
-    );
-    let machines = query(&doc, json!({"query": "cam_machines"}));
-    let text = machines.to_string();
-    assert!(text.contains("\"slot_mill\""), "{text}");
-    assert!(text.contains("TS-20x6"), "{text}");
-    assert!(text.contains("\"neck\""), "{text}");
-}

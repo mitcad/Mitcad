@@ -404,6 +404,17 @@ pub struct SweepDef<P = ParamId> {
     /// operations bring no other body's faces.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_appearances: bool,
+    /// Round a whole closed path that closes at the profile, the sides in
+    /// two faces each, cut where the path crosses the profile's plane
+    /// again, as MitCad made them before 0.97 where the path's ends lie on
+    /// either side of that plane by a rounding (mitcad#6896); the solid is
+    /// the same. Set on the sweeps of a design saved then when it is read
+    /// (`file/sweep_starts.rs`, mitcad#7741), so that its later features
+    /// find the faces and edges they name; kept by an edit that leaves it
+    /// out ([`SweepDef::settle_start`]). None or false: one face each, as
+    /// for every new sweep. The file has it at its top level, not here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older_start: Option<bool>,
 }
 
 /// The curves a surface sweep sweeps.
@@ -521,7 +532,18 @@ impl<P> SweepDef<P> {
             profile_points: clone,
             datum_links: clone,
             keep_appearances: copy,
+            older_start: copy,
         }
+    }
+
+    /// Gives an edited sweep without `older_start` what the one it replaces
+    /// (`before`) had (mitcad#7741): an edit of an older design's sweep
+    /// keeps its faces. One added has none, and false is written as none.
+    pub(crate) fn settle_start<Q>(&mut self, before: Option<&SweepDef<Q>>) {
+        if self.older_start.is_none() {
+            self.older_start = before.and_then(|b| b.older_start);
+        }
+        self.older_start = self.older_start.filter(|older| *older);
     }
 }
 
@@ -1490,6 +1512,7 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 }
             },
             tips,
+            older_start: self.older_start == Some(true),
         };
         let kernel_sweep = |ctx: &mut EvalContext<'_, K>, spec: &SweepSpec<'_>| {
             if let (Some((body, face)), Some(stored)) = (&face_profile, &self.profile_face) {
@@ -1599,11 +1622,13 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
 /// center of a bend of it (mitcad#6957; `bend_reach.cpp`'s `bend_refusal`,
 /// the curve named by [`path::bend_named`], and OCCT's failure that says no
 /// reason,
-/// `spine.hpp`'s `kNotSwept`), listed here as whole messages with the lengths
+/// `spine.hpp`'s `kNotSwept`), of a helix too long for its profile
+/// (mitcad#7887) and of a path with too many turns for it (mitcad#7890),
+/// listed here as whole messages with the lengths
 /// and the curve as their values, so that each is a template of the model's
 /// messages, as Revolve's [`super::revolve::GEOMETRY_REFUSALS`]. A test
 /// checks that the geometry still says them.
-pub const GEOMETRY_REFUSALS: [&str; 7] = [
+pub const GEOMETRY_REFUSALS: [&str; 9] = [
     "the sweep could not be built: the profile reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm, at {}",
     "the pipe could not be built: its section reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm, at {}",
     "the profile could not be swept along the path",
@@ -1611,6 +1636,8 @@ pub const GEOMETRY_REFUSALS: [&str; 7] = [
     "the sweep passes through itself along its path and could not be built in pieces there",
     "the loft could not be built: a section reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm",
     "the loft passes through itself along its center line",
+    "the helix is too long for this profile: use fewer revolutions",
+    "the path has too many turns for this profile: shorten the path or give it fewer turns",
 ];
 
 /// What the geometry notes about a sweep, and about a loft along a center
@@ -1691,6 +1718,8 @@ mod tests {
             (sweeps, "its section"),
             (spine, GEOMETRY_REFUSALS[2]),
             (sweeps, GEOMETRY_REFUSALS[3]),
+            (spine, GEOMETRY_REFUSALS[7]),
+            (spine, GEOMETRY_REFUSALS[8]),
             (lofts, "the loft"),
             (lofts, "a section"),
             (

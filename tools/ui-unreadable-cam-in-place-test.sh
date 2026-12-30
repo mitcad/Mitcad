@@ -6,9 +6,7 @@
 # check-all sources: tools/ui-scripts/edit-in-place-part.json tools/ui-scripts/edit-in-place-holder.json
 # Edit in Place of a linked design whose CAM section this MitCad cannot
 # read (mitcad#2587, after mitcad#2581), the shared input script
-# tools/ui-scripts/unreadable-cam-in-place.mitcad-ui (also run by
-# tools/ui-macos-unreadable-cam-in-place-test.sh and
-# tools/ui-windows-unreadable-cam-in-place-test.ps1): an assembly links
+# tools/ui-scripts/unreadable-cam-in-place.mitcad-ui: an assembly links
 # part.mitcad, a cube whose CAM has two setups with one id; Edit in Place
 # changes it, an agent's save (MCP) is refused and Save asks first.
 #   1. Cancel: the part's file is as it was, byte for byte.
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-unreadable-cam-in-place.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-unreadable-cam-in-place.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/unreadable-cam-in-place.mitcad-ui

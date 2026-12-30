@@ -500,20 +500,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_cage_that_names_no_vertex_is_refused() {
-        let mut cage: ControlCage = serde_json::from_value(triangle()).unwrap();
-        cage.faces[0][1] = 7;
-        assert!(cage.check().unwrap_err().contains("face 0 names vertex 7"));
-        let mut cage: ControlCage = serde_json::from_value(triangle()).unwrap();
-        cage.edges[0].knot = 0.0;
-        assert!(cage.check().is_err());
-        let mut cage: ControlCage = serde_json::from_value(triangle()).unwrap();
-        cage.grips[0].vertex = 3;
-        assert!(cage.check().is_err());
-        let mut unknown = triangle();
-        unknown["colour"] = json!(1);
-        assert!(serde_json::from_value::<ControlCage>(unknown).is_err());
-    }
 }

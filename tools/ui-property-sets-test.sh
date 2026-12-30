@@ -32,6 +32,9 @@
 #   - The body's menu shows the body's level too: an imported value (ifc)
 #     edited shows that it differs from its source; the computed volume is
 #     listed, read-only, and never saved.
+#   - The window's title names what it was opened for, the root, Wall:1 and
+#     the body (mitcad#7662): not another row selected in the Browser, and
+#     the body's new name after a rename and its Undo.
 #   - Find in Design searches by property: FireRating = EI60 finds both
 #     occurrences, Mark = W-13 only Wall:1.
 #   - The Bill of Materials takes Mark and FireRating as columns.
@@ -90,7 +93,7 @@ expect_file() {
 
 # edit_value "level set/key" text: double-click a value, replace it, Enter.
 edit_value() {
-  ui_focus_dialog '^Property Sets$'
+  ui_focus_dialog '^Property Sets of '
   ui_double_click_logged "Property sets $1 value"
   ui_sync
   ui_key ctrl+a
@@ -144,7 +147,7 @@ ui_expect_new "Property sets row: component Summary/Title = Wall study (user)" "
 ui_expect_new "Property sets row: component Summary/Author = A. Maker (user)" "the Author on the root"
 
 echo "--- Several rows: removed, set, and none when one refuses (mitcad#7004)"
-ui_focus_dialog '^Property Sets$'
+focus_titled "Property Sets of Root"
 ui_mark
 ui_step "click Alpha"                    ui_click_logged "Property sets component Batch/Alpha value"
 ui_step "Shift+click Charlie"            click_with shift "component Batch/Charlie"
@@ -188,7 +191,7 @@ ui_expect_new "Property type dialog opened for 2 properties" "one dialog for bot
 focus_titled "Type of 2 Properties"
 ui_step "Number (after Text and Integer)" ui_key Down Down Return
 ui_expect_new "Properties type: number (2): component Batch/Alpha, component Batch/Delta" "both are numbers"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_mark
 ui_step "right-click Alpha"              ui_click_logged "Property sets component Batch/Alpha value" 3
 ui_expect_new "Context menu: Decimals… | Type… | Remove" "the rows' menu, the two still selected"
@@ -198,7 +201,7 @@ focus_titled "Decimals of 2 Properties"
 ui_step "2 (after Automatic, 0 and 1)"   ui_key Down Down Down Return
 ui_expect_new "Properties decimals: 2 (2): component Batch/Alpha, component Batch/Delta" "decimals on both"
 ui_expect_new "Property sets row: component Batch/Delta = 1.00 (user) decimals 2" "Delta shows them"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_step "close"                          ui_click_logged "Property sets close"
 ui_focus_main
 
@@ -220,7 +223,7 @@ ui_expect_new "Property sets row: component Identity/Part number =  ()" \
 ui_expect_new "Property sets row: component Identity/Description =  ()" "and its Description row"
 
 echo "--- A row that can be removed together with rows that stay (mitcad#7219)"
-ui_focus_dialog '^Property Sets$'
+focus_titled "Property Sets of Wall:1"
 ui_mark
 ui_step "click Wall:1's Mark"            ui_click_logged "Property sets occurrence Identity/Mark value"
 ui_step "Ctrl+click its FireRating"      click_with ctrl "occurrence Pset_WallCommon/FireRating"
@@ -263,7 +266,7 @@ ui_expect_new "Property sets row: occurrence Dimensions/Height = 10 mm (user, ov
 # (Its cell stays where it was logged: the layout is logged only when it
 # changes.)
 ui_mark
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_step "edit it again"                  ui_double_click_logged "Property sets occurrence Dimensions/Height value"
 ui_expect_new "Property sets editing as written: {param:WallHeight}" "edited as written, not as filled in"
 ui_step "leave it (Escape)"              ui_key Escape
@@ -274,7 +277,7 @@ ui_expect_new "Property sets row: occurrence Dimensions/Height = {param:Nothing}
 
 echo "--- An own type's value picked as a choice"
 ui_mark
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_step "double-click FireRating"        ui_double_click_logged "Property sets component Pset_WallCommon/FireRating value"
 ui_expect_new "Editing property component Pset_WallCommon/FireRating as a choice: EI30 | EI60 | EI90" \
   "the own type's values offered"
@@ -294,6 +297,31 @@ ui_step "choose Property Sets..."        ui_menu_choose "Property Sets..."
 ui_expect_new "Property sets of Panel, Occurrence Wall:1, Component Wall:" "the body's level first"
 ui_expect_new "Property sets row: body Identity/Reference = R-1 (ifc)" "the imported value with its source"
 ui_expect_new "Property sets row: body Computed/Volume = 4000 mm^3 (computed)" "the computed volume, read-only"
+focus_titled "Property Sets of Panel in Wall:1"
+
+echo "--- The title follows a rename, not the Browser's selection (mitcad#7662)"
+ui_focus_main
+ui_mark
+ui_step "click Wall:2"                   ui_click_logged "Browser Root/Wall:2"
+ui_expect_new "Browser selected: Root/Wall:2" "another component is selected"
+focus_titled "Property Sets of Panel in Wall:1"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Property sets of "; then
+  ui_fail "the window shows another object after a click in the Browser"
+fi
+echo "ok   the window still shows the body"
+ui_focus_main
+ui_mark
+ui_step "click Panel in Wall:1"          ui_click_logged "Browser Root/Wall:1/Bodies/Panel"
+ui_step "F2"                             ui_key F2
+ui_expect_new "Renaming Root/Wall:1/Bodies/Panel" "its row is renamed in place"
+ui_key ctrl+a
+xdotool type --delay 40 "Slab"
+ui_key Return
+ui_expect_new "Renamed Panel to Slab" "the body is Slab"
+focus_titled "Property Sets of Slab in Wall:1"
+ui_focus_main
+ui_step "Undo (Ctrl+Z)"                  ui_key ctrl+z
+focus_titled "Property Sets of Panel in Wall:1"
 ui_mark
 ui_step "Reference = R-2"                edit_value "body Identity/Reference" "R-2"
 ui_expect_new "Property body Identity/Reference set: R-2" "the imported value edited"

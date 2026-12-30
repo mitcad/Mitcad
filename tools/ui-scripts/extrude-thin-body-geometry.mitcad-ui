@@ -14,9 +14,7 @@
 #      F4.b0's top that meet at a corner, picked in the view; the distance
 #      arrow stands on them. Wall Location Side 2 (on the top) and 2 mm:
 #      the wall along the run previews and OK adds it: about 198 mm3 more.
-# Run by tools/ui-extrude-thin-body-geometry-test.sh (Linux),
-# tools/ui-windows-extrude-thin-body-geometry-test.ps1 (Windows) and
-# tools/ui-macos-extrude-thin-body-geometry-test.sh (macOS).
+# Run by tools/ui-extrude-thin-body-geometry-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

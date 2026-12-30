@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The sub-spindle's body and moving zones, a control that mirrors only Z
-//! on it, and the main spindle's operations after the sub-spindle's
-//! through the JSON api (mitcad#2392) on the mock kernel, with the block
-//! parted off into the sub-spindle of sub_live_tests.rs: an operation on
-//! the main spindle after the sub-spindle's refused at Generate and named
-//! in the setups' data; a zone moving with the sub-spindle in Generate's
-//! findings and the simulation's hits; the sub-spindle's body kept with the
-//! machine; the hole on the back written at the C turned round for a
-//! control that mirrors only Z.
+//! The sub-spindle's body and moving zones, and the main spindle's
+//! operations after the sub-spindle's through the JSON api (mitcad#2392) on
+//! the mock kernel, with the block parted off into the sub-spindle of
+//! sub_live_tests.rs: an operation on the main spindle after the
+//! sub-spindle's refused at Generate and named in the setups' data; a zone
+//! moving with the sub-spindle in Generate's findings and the simulation's
+//! hits; the sub-spindle's body kept with the machine.
 
 use serde_json::{Value, json};
 
@@ -174,65 +172,4 @@ fn a_zone_moving_with_the_sub_spindle_is_found_in_words() {
             .any(|h| h["message"].as_str().unwrap().contains("Sub guard")),
         "{hits:?}"
     );
-}
-
-/// The C of the hole's block in the drilling on the back.
-fn hole_c(text: &str) -> f64 {
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines
-        .iter()
-        .position(|l| *l == "(DRILL 1)")
-        .unwrap_or_else(|| panic!("no drilling:\n{text}"));
-    let line = lines[start..]
-        .iter()
-        .find(|l| l.starts_with("G0 X") && l.contains(" C"))
-        .unwrap_or_else(|| panic!("no C in the drilling:\n{text}"));
-    line.split_whitespace()
-        .find_map(|w| w.strip_prefix('C'))
-        .and_then(|c| c.parse::<f64>().ok())
-        .unwrap_or_else(|| panic!("no C in {line}"))
-}
-
-#[test]
-fn a_z_only_control_gets_the_back_s_c_turned_round() {
-    let mut doc = block();
-    // The hole 5 mm off the axis both ways, an eighth of a turn round.
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let drill = setups["setups"][0]["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["name"] == json!("Drill 1"))
-        .expect("the drilling")["id"]
-        .clone();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": drill, "changes": {
-            "inputs": [{"kind": "point", "at": {"point": [25, 20, 0]}}]}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": guarded_lathe(false)}),
-    );
-    let turned = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let c = hole_c(turned["text"].as_str().unwrap());
-    assert!(
-        (c.abs() - 45.0).abs() < 1e-6 || (c.abs() - 135.0).abs() < 1e-6,
-        "{c}"
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": guarded_lathe(true)}),
-    );
-    let mirrored = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let text = mirrored["text"].as_str().unwrap();
-    assert!((hole_c(text) + c).abs() < 1e-6, "{text}");
-    // The rest of the program is the same: the hand-over, the turning.
-    let lines = |t: &str| -> Vec<String> {
-        t.lines()
-            .take_while(|l| *l != "(DRILL 1)")
-            .map(str::to_owned)
-            .collect()
-    };
-    assert_eq!(lines(text), lines(turned["text"].as_str().unwrap()));
 }

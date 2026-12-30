@@ -25,6 +25,9 @@
 //   crash module mitcad-crash.dll writes the report and the dump from
 //   Windows Error Reporting's process (CrashModule.cpp, CrashMemory.hpp).
 //   It needs Windows 10 2004 and error reporting not switched off.
+// - A fault while the crashed thread holds the heap's lock, as inside the
+//   heap's own code on a damaged block: no other thread can write then, so
+//   the exception goes to the crash module too (mitcad#7667).
 // - An invalid argument in a call of the C runtime (INVALID_CRT_PARAMETER)
 //   and a pure virtual call (FATAL_APP_EXIT), which would end in a
 //   fail-fast exit: the runtime's own handlers report them from here first.
@@ -109,7 +112,8 @@ bool testCrashRequested(const char* where);
 // For tests, on Windows (mitcad#7060): the end MITCAD_TEST_CRASH asks of
 // `where` ("app", "import-worker", "render-worker") as `<where>-<end>`:
 // "fast-fail", "heap-corruption", "invalid-parameter", "pure-call",
-// "stack-overflow" or "abort"; nullptr for none, and elsewhere.
+// "stack-overflow", "abort" or "heap-fault"; nullptr for none, and
+// elsewhere.
 const char* testEndRequested(const char* where);
 
 // For tests: ends the process so, really: by the call or the damage the end

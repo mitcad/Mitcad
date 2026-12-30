@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameter-slow-rename.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameter-slow-rename.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-slow-rename.mitcad-ui
@@ -58,7 +58,10 @@ renames() {
   fi
 }
 
-renames "Floating" "$work/floating.mitcad" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  renames "Floating" "$work/floating.mitcad" --chrome=floating
+fi
 if ui_layout_part docked; then
   renames "Docked" "$work/docked.mitcad" --chrome=docked
 fi

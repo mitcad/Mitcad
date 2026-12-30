@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The pipe ends of a design (mitcad#7161; `reference/build.md`, "Piping"):
-//! every mount frame with a `port` in the active component and in what is
-//! placed in it, once for each place, and whether something is joined to it;
+//! every mount frame with a `port` or a pipe thread in the active component
+//! and in what is placed in it, once for each place, and whether something is
+//! joined to it;
 //! what a click is for a piping component ([`EndPick`]); and what a placed
 //! piping component is ([`PlacedPiping`]).
 //!
@@ -230,10 +231,10 @@ impl<K: Kernel> Document<K> {
             let FeatureDef::JointOrigin(def) = &entry.def else {
                 continue;
             };
-            if def.mount.as_ref().is_none_or(|m| m.port.is_none()) {
+            if (def.mount.as_ref()).is_none_or(|m| m.port.is_none() && m.thread.is_none()) {
                 continue;
             }
-            let Some(Ok(spec)) = evaluated_mount_of(
+            let Some(Ok(mut spec)) = evaluated_mount_of(
                 &entry.name,
                 def,
                 &self.state.parameters,
@@ -241,6 +242,10 @@ impl<K: Kernel> Document<K> {
             ) else {
                 continue;
             };
+            let Some(end) = PipeEnd::of(&spec) else {
+                continue;
+            };
+            spec.port = Some(end.port);
             let Some(local) = self.joint_origin_frame(entry.uid) else {
                 continue;
             };
@@ -303,6 +308,7 @@ impl<K: Kernel> Document<K> {
             size: None,
             frame_choice: None,
             size_kept: Vec::new(),
+            aim: None,
         };
         let pick = self.pipe_pick(&input)?;
         let ends = self.placed_ends();
@@ -406,6 +412,16 @@ impl<K: Kernel> Document<K> {
         self.piping_at(&end.path)
             .map(|(_, placed)| placed)
             .or_else(|| self.placed_piping(end.component))
+    }
+
+    /// The library component that an end is in; None for one of no library.
+    pub fn end_library(&self, end: &PlacedEnd) -> Option<&LibraryRef> {
+        let a = &self.state.assembly;
+        let on_path = end.path.iter().filter_map(|uid| a.occurrence(*uid));
+        on_path
+            .map(|o| o.component)
+            .chain([end.component])
+            .find_map(|component| a.component(component)?.library.as_ref())
     }
 
     /// What a component is as a piping component; None for one of no

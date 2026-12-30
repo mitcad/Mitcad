@@ -193,8 +193,7 @@ if ($at200 -le $at400) { Ui-Fail "200 mm previewed $at200 members, not more than
 # the pick place lies (the middle here: 300 mm from it ran off the beam,
 # clamped to end B, mitcad#740). From End A, the list's first entry: a
 # drop-down's list cannot open in session 0, so wheel steps up the list,
-# one message a step (tools/ui-windows-mount-test.ps1); at the top a step
-# changes nothing.
+# one message a step; at the top a step changes nothing.
 Ui-Step 'From End A'                     {
   Ui-WheelLogged 'Panel Timber input from' 1
   Ui-Sync

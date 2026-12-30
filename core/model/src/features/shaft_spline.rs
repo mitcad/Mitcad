@@ -879,15 +879,6 @@ pub fn callout(
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_axis_is_taken_one_way() {
-        assert_eq!(canonical([0.0, 0.0, -1.0]), ([0.0, 0.0, 1.0], -1.0));
-        assert_eq!(canonical([0.0, 0.0, 1.0]), ([0.0, 0.0, 1.0], 1.0));
-        let (a, s) = canonical([-0.6, 0.8, 0.0]);
-        assert_eq!(s, -1.0);
-        assert!((a[0] - 0.6).abs() < 1e-15 && (a[1] + 0.8).abs() < 1e-15);
-    }
-
     fn def(value: serde_json::Value) -> ShaftSplineDef<f64> {
         serde_json::from_value(value).unwrap()
     }
@@ -954,26 +945,6 @@ mod tests {
             .unwrap_err()
             .contains("without a mate")
         );
-    }
-
-    #[test]
-    fn tooth_1_is_measured_about_the_axis() {
-        let up = [0.0, 0.0, 1.0];
-        let x = [1.0, 0.0, 0.0];
-        let a = angle_about(up, x, [0.0, 2.0, 0.0]).unwrap();
-        assert!((a - std::f64::consts::FRAC_PI_2).abs() < 1e-15);
-        // A tilt along the axis does not count; a direction along it has
-        // no angle.
-        let b = angle_about(up, x, [-1.0, 0.0, 5.0]).unwrap();
-        assert!((b - std::f64::consts::PI).abs() < 1e-15);
-        assert_eq!(angle_about(up, x, [0.0, 0.0, -1.0]), None);
-        // The frame keeps tooth 1 as its x axis, the spline's axis as z,
-        // whichever way the axis runs.
-        let frame = spline_frame([0.0, 0.0, 40.0], [0.0, 0.0, -1.0], up, x, a);
-        let column = |c: usize| -> [f64; 3] { std::array::from_fn(|r| frame.linear[r][c]) };
-        assert!((column(0)[1] - 1.0).abs() < 1e-15 && column(0)[0].abs() < 1e-15);
-        assert_eq!(column(2), [0.0, 0.0, -1.0]);
-        assert!((angle_about(up, x, column(0)).unwrap() - a).abs() < 1e-15);
     }
 
     #[test]

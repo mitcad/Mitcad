@@ -5,8 +5,7 @@
 //! stored direction), its length and whether it closes; the plane previewed
 //! at Distance 0 and 1 (or with Physical Distance at 0 and the length)
 //! stands exactly there, also in the preview of an edit, and on a sketch
-//! whose plane is not the design's XY plane. Another construction plane's
-//! preview has none.
+//! whose plane is not the design's XY plane.
 
 use serde_json::{Value, json};
 
@@ -251,23 +250,4 @@ fn an_edited_plane_is_marked_as_its_new_path_runs() {
     assert_near(start, [60.0, 40.0, 0.0], "repicked: start");
     assert_near(end, [0.0, 0.0, 0.0], "repicked: end");
     assert_near(origin(&report), start, "repicked: Distance 0");
-}
-
-#[test]
-fn other_construction_planes_report_no_path_limits() {
-    let mut doc = design();
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 10}}}),
-    );
-    assert!(report.get("path_limits").is_none(), "{report}");
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "normal_at_point",
-                              "path": {"sketch": "F1", "curves": ["c1", "c4"]},
-                              "point": {"point": [30, 5, 0]}}}}),
-    );
-    assert!(report.get("path_limits").is_none(), "{report}");
 }

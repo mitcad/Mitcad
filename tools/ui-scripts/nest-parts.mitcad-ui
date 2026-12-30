@@ -14,8 +14,6 @@
 #      board is too once it is shown again (mitcad#3758).
 #   3. A joint's animation and a motion study's playback keep the copies
 #      drawn on their sheets (mitcad#3758; details at the step).
-# Run by tools/ui-nest-parts-test.sh (Linux), tools/ui-windows-nest-parts-
-# test.ps1 and tools/ui-macos-nest-parts-test.sh.
 expect-ever 'View area'
 wait-idle
 

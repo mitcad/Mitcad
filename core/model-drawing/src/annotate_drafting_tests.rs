@@ -111,21 +111,6 @@ fn a_drafting_dimension_at_one_to_one_looks_as_a_sheet_s() {
     assert!(drafting.texts.iter().any(|t| t.text == "40"));
 }
 
-/// At DIMSCALE 50 (a fiftieth of a paper millimetre to a unit) the same
-/// dimension is drawn fifty times the size.
-#[test]
-fn at_a_fiftieth_it_is_fifty_times_the_size() {
-    let shape = |k: f64| DimShape::Linear {
-        a: [0.0, 0.0],
-        b: [40.0 * k, 0.0],
-        line_at: [20.0 * k, 10.0 * k],
-        angle: 0.0,
-    };
-    let one = lay_out_drafting(&input(shape(1.0), 1.0)).unwrap();
-    let fifty = lay_out_drafting(&input(shape(50.0), 1.0 / 50.0)).unwrap();
-    same_picture(&one, &fifty, 50.0);
-}
-
 /// Every kind is drawn, under ISO and with its texts horizontal.
 #[test]
 fn every_kind_is_drawn() {

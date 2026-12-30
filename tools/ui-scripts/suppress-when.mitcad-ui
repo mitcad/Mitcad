@@ -12,9 +12,7 @@
 #   3. Wedge in the Configuration bar suppresses Base11, Forks restores it.
 #   4. The Bindings tab's Edit: 1 suppresses at once; Undo and Redo.
 #   5. Saved with the comparison, for suppress-when-reopened.mitcad-ui.
-# Run by tools/ui-suppress-when-test.sh (Linux),
-# tools/ui-windows-suppress-when-test.ps1 and
-# tools/ui-macos-suppress-when-test.sh.
+# Run by tools/ui-suppress-when-test.sh.
 wait-idle
 expect-ever '^Timeline Base11 at '
 expect-model-bodies 1 8000

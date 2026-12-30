@@ -11,7 +11,7 @@
 #   2. Edit Parameters: a b in the empty row, and as gap's new name, is
 #      refused for the same reason;
 #   3. a b = 5 in the Height field of Box1's panel: the same reason, OK
-#      disabled; gap2 = 5 is taken.
+#      disabled; base = 5 is taken.
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none
@@ -121,11 +121,17 @@ wait-idle 30
 mark
 type-in '^Panel Box input height at ' 'a b = 5'
 wait-log '^Box Height: a b = 5 is invalid: a b is not a parameter name: a name has no spaces, use letters, digits and _$'
+# OK follows the preview, which starts a moment after the last key: wait-idle
+# alone can return before it (mitcad#7805).
+wait-log '^Panel Box error: Height: check the value[.]$' 30
 wait-idle 30
 expect-widget-property commandOk enabled false
 mark
-type-in '^Panel Box input height at ' 'gap2 = 5'
+# A name no beginning of which is a parameter, as gap2's is: the preview's ok
+# is then of the whole text.
+type-in '^Panel Box input height at ' 'base = 5'
 wait-log '^Box Height: 5 = 5 mm$'
+wait-log '^Preview Box: ok' 30
 wait-idle 30
 expect-widget-property commandOk enabled true
 focus-main

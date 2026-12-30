@@ -7,15 +7,13 @@
 # check-all sources: tools/ui-scripts/drawing-hole-callout.mitcad-ui tools/ui-scripts/drawing-hole-callout.json
 # A drawing's own hole callout (mitcad#2054, GitHub #438) through the real
 # UI, the shared input script tools/ui-scripts/drawing-hole-callout.mitcad-ui
-# (also run by tools/ui-windows-drawing-hole-callout-test.ps1 and
-# tools/ui-macos-drawing-hole-callout-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/drawing-hole-callout.json: a block with a
-# counterbored hole through it, seen end on in a top view): Hole Callout
-# on the hole writes its lines, its text placed left of the hole puts its
-# arrow on the hole's left (mitcad#2212); Text After typed in its panel
-# goes after them; Text Before TYP goes in front, and on a line of its own
-# once a line break alone is added after it; the drill made larger, the
-# callout follows.
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/drawing-hole-callout.json: a block with a counterbored hole
+# through it, seen end on in a top view): Hole Callout on the hole writes its
+# lines, its text placed left of the hole puts its arrow on the hole's left
+# (mitcad#2212); Text After typed in its panel goes after them; Text Before TYP
+# goes in front, and on a line of its own once a line break alone is added
+# after it; the drill made larger, the callout follows.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-hole-callout-test.sh
@@ -25,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-hole-callout.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-hole-callout.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-hole-callout.mitcad-ui

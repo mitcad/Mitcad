@@ -103,8 +103,7 @@ reporter found with OCCT's own meshing.
 - `app.view_letter_openings_reported`: the reported letters, as exported and
   with their edges' curves in space alone, by themselves and in a STEP
   assembly of 43 032 faces, meshed as the view meshes them.
-- `tools/ui-letter-opening-test.sh`, `app.ui-windows-letter-opening` and
-  `app.ui-macos-letter-opening`: the view's pixels on both halves of an
+- `tools/ui-letter-opening-test.sh`: the view's pixels on both halves of an
   opening, shaded and selected, at three zoom levels, Floating and Docked.
 - `cli.fcstd_bend_reported`: the reported design (from
   `MITCAD_MITCAD_REPORTED`, never committed) with its bend radius set to

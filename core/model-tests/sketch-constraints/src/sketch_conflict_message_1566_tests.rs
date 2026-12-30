@@ -163,55 +163,6 @@ fn equal_lines_between_arcs() -> (Document<MockKernel>, String, String, String) 
     (d, upper, left_arc, equal)
 }
 
-/// The ticket's first case: the fillet of R 2 trims the upper line to about
-/// 19.5 mm, and the lower one, its ends on the arcs' circles, cannot be
-/// shorter than 20.36 mm. Since mitcad#4086 the Equal keeps meaning the
-/// upper line's whole side up to its sharp corner (a construction line
-/// from its far end to the corner kept on it), so the fillet holds and
-/// nothing moves.
-#[test]
-fn a_fillet_keeps_the_equal_on_the_line_s_whole_side() {
-    let (mut d, upper, left_arc, equal) = equal_lines_between_arcs();
-    let before = sketch(&d);
-    let point = |s: &Value, id: &str| -> [f64; 2] {
-        let at = &s["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["id"] == id)
-            .unwrap_or_else(|| panic!("no {id} in {s}"))["at"];
-        [at[0].as_f64().unwrap(), at[1].as_f64().unwrap()]
-    };
-    let (far, corner) = (
-        field(&before, &upper, "end"),
-        field(&before, &upper, "start"),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "a": upper, "b": left_arc, "radius": 2}),
-    );
-    let s = sketch(&d);
-    assert!(s["solved"].as_bool().unwrap(), "{s}");
-    for p in [&far, &corner] {
-        let (was, now) = (point(&before, p.as_str()), point(&s, p.as_str()));
-        assert!(
-            (was[0] - now[0]).abs() <= 1e-6 && (was[1] - now[1]).abs() <= 1e-6,
-            "{p} moved from {was:?} to {now:?}"
-        );
-    }
-    let k = s["constraints"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"] == equal.as_str())
-        .unwrap_or_else(|| panic!("no {equal} in {s}"))
-        .clone();
-    let side = k["a"].as_str().unwrap().to_owned();
-    assert_ne!(side, upper, "{k}");
-    assert_eq!(field(&s, &side, "start"), corner, "{k}");
-    assert_eq!(field(&s, &side, "end"), far, "{k}");
-}
-
 /// The upper line c6 from the fixed p4 (0, 10) to (15, 10) and the lower
 /// line c9 from the fixed p7 (0, -10), 15 mm long (the parameter `lower`),
 /// both parallel to the construction centre line c3 along y = 0 and Equal

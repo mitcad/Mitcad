@@ -3,7 +3,7 @@
 
 The lightest shape (Topology Settings) and the lightest print (Optimize
 Infill) that carry the loads with a wanted safety factor (the model:
-[Simulation studies: the lightest shape and the lightest print](../../core/model-api/src/reference/simulation.md#simulation-studies-the-lightest-shape-and-the-lightest-print);
+[Simulation: the lightest shape and print](../../core/model-api/src/reference/simulation.md#simulation-the-lightest-shape-and-print);
 the user guide's topology and Optimize Infill chapters). The code the two
 share: `simulate/LightestInputs.*` (the choice, the two rows, their checks)
 and `simulate/LightestResults.*` (the results in words, plain Qt Core,
@@ -56,7 +56,8 @@ and `simulate/LightestResults.*` (the results in words, plain Qt Core,
   (the panel read back), "Simulation lightest <study> is at round 2 check",
   "Simulation lightest of <study>: holds yes, end found, mass 0.042, safety
   2.04 of 2, displacement 0.11 of 0.5, buckling 14.2, rounds 3".
-- **Tests**: `tools/ui-simulate-lightest-test.sh` (Linux, Floating and
-  Docked, with pictures of both cards and both results in light and dark),
-  `app.ui-windows-simulate-lightest`, `app.ui-macos-simulate-lightest`, one
-  script for both cards on `tools/ui-scripts/simulate-lightest.json`.
+- **Tests**: `tools/ui-simulate-lightest-test.sh` (Linux), on
+  `tools/ui-scripts/simulate-lightest.json`: `simulate-lightest.mitcad-ui` in
+  the Floating layout (the whole scenario, with pictures of both cards and both
+  results in light and dark), then `simulate-lightest-docked.mitcad-ui` in the
+  Docked one, whose Solve finds the first pass's results in the cache.

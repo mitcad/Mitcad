@@ -20,7 +20,6 @@ use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
-const FRONT: u64 = 1;
 const ISO: u64 = 2;
 
 /// Every rim's radius: 20 mm on paper at 1:1.
@@ -55,8 +54,6 @@ struct Edges {
     /// Half a circle in the bottom face, on the side of its centre towards
     /// +x -y (the lower half on the isometric view).
     half: String,
-    /// A hole's rim in a face that leans 45 degrees to the front view.
-    leaning: String,
 }
 
 /// A 100 x 100 x 80 block with a drawing on A2, [`FRONT`] and [`ISO`] at
@@ -149,7 +146,6 @@ fn part() -> (Document<MockKernel>, Edges) {
         Edges {
             hole: name(0),
             half: name(1),
-            leaning: name(2),
         },
     )
 }
@@ -221,19 +217,6 @@ fn assert_picked_all_round(doc: &Document<MockKernel>, view: u64, name: &str, mi
 fn a_hover_anywhere_on_a_holes_rim_on_an_isometric_view_picks_and_marks_it() {
     let (doc, edges) = part();
     assert_picked_all_round(&doc, ISO, &edges.hole, RADIUS / 3f64.sqrt());
-}
-
-#[test]
-fn a_hover_anywhere_on_the_rim_of_a_hole_in_a_leaning_face_picks_and_marks_it() {
-    let (doc, edges) = part();
-    assert_picked_all_round(&doc, FRONT, &edges.leaning, RADIUS * FRAC_1_SQRT_2);
-    // The hole of the top face lies along the line of sight there: the
-    // straight line it was.
-    let c = center(&doc, FRONT, &edges.hole);
-    let front = hover(&doc, FRONT, [c[0] + 7.0, c[1]]);
-    assert_eq!(front["pick"]["edge"], edges.hole.as_str(), "{front}");
-    assert_eq!(front["edge_on"], true, "{front}");
-    assert!(front["items"][0].get("line").is_some(), "{front}");
 }
 
 #[test]

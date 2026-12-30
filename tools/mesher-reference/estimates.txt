@@ -2,15 +2,15 @@
 # How far the estimate before meshing may be off the finished mesh's elements,
 # in percent of them, for the bodies of check-cases.txt (mitcad#7232):
 # '<body> <percent>' per line. The ctest cli.mesher_reference fails for one
-# further off, either way. The numbers are what the estimates were off by when
-# faces narrower than their elements were not counted yet, and 25 for
-# models-cc62c7c4, the frame with such faces that was 48 % low. Lower a number
-# when its estimate has come nearer.
+# further off, either way. Since mitcad#7760 the estimate counts the sized
+# surface's triangles, and the numbers of the bodies that came nearer are lower
+# (README.md, "What the estimate counts"). Lower a number when its estimate has
+# come nearer.
 netgen-screw 22
 design-08b70d3a 3
 design-0757d788 1
-design-a023be08 28
-design-3a5cefe3 12
-models-cc62c7c4 25
-parts-b317ee17 22
-parts-1693fbda 27
+design-a023be08 12
+design-3a5cefe3 8
+models-cc62c7c4 12
+parts-b317ee17 14
+parts-1693fbda 20

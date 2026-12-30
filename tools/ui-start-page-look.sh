@@ -181,6 +181,8 @@ picture() {
   ui_mark
   ui_step "the project Shop"               ui_click_logged "Start page project Shop"
   ui_expect_new "Start page place: Shop (" "Shop shown"
+  ui_step "Cards"                          ui_click_logged "Start page browse Cards"
+  ui_expect_new "Start page folder Shop/parts/ at" "Shop's folders as buttons"
   ui_mark
   ui_step "its folder parts"               ui_click_logged "Start page folder Shop/parts/"
   ui_expect_new "Start page cards: Shop/parts/" "parts shown"

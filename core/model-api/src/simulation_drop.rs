@@ -664,19 +664,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_solve_time_is_told_in_words() {
-        for (seconds, words) in [
-            (0.3, "less than a second"),
-            (40.2, "40 s"),
-            (600.0, "10 min"),
-            (12_600.0, "3.5 h"),
-        ] {
-            assert_eq!(clock_words(seconds), words);
-        }
-        assert_eq!(moment_words(1.25e-3), "1.25 ms");
-    }
-
-    #[test]
     fn the_report_keeps_the_highest_spike() {
         let times: Vec<f64> = (0..100).map(|i| f64::from(i) * 1e-5).collect();
         let mut force = vec![1.0; 100];

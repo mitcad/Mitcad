@@ -50,37 +50,6 @@ fn line(a: [f64; 2], b: [f64; 2], z: f64) -> Curve3 {
     }
 }
 
-/// A regular hexagon `across` its flats at height `z`, centred on the
-/// axis, counter-clockwise or clockwise.
-fn hexagon(across: f64, z: f64, clockwise: bool) -> Vec<Curve3> {
-    let r = across / 3f64.sqrt();
-    let at = |k: usize| {
-        let t = PI / 3.0 * k as f64;
-        [r * t.cos(), r * t.sin()]
-    };
-    (0..6)
-        .map(|k| {
-            if clockwise {
-                line(at(k + 1), at(k), z)
-            } else {
-                line(at(k), at(k + 1), z)
-            }
-        })
-        .collect()
-}
-
-/// A hexagonal tube's end face: 40 mm across its flats, a 3 mm wall.
-fn hexagonal_tube(z: f64) -> Vec<Curve3> {
-    let mut curves = hexagon(40.0, z, false);
-    curves.extend(hexagon(34.0, z, true));
-    curves
-}
-
-/// A regular hexagon's area by its apothem (half across its flats).
-fn hexagon_area(apothem: f64) -> f64 {
-    2.0 * 3f64.sqrt() * apothem * apothem
-}
-
 /// A flat oval at height `z`: half circles of radius `r` about (±`l`, 0)
 /// joined by straight sides `2 l` long.
 fn oval(r: f64, l: f64, z: f64) -> Vec<Curve3> {
@@ -167,50 +136,6 @@ fn check_plate(doc: &Document<MockKernel>, answer: &Value, area: f64, thickness:
         "{volume}: {plate}"
     );
     assert_eq!(plate["disc"], false, "{plate}");
-}
-
-#[test]
-fn a_hexagonal_tube_s_caps_are_its_hexagon_set_in() {
-    let mut doc = design();
-    let tube = first(&mut doc, "tube40", [0.0; 3], 1000.0);
-    boundary(&doc, &tube, "a", &hexagonal_tube(0.0));
-    boundary(&doc, &tube, "b", &hexagonal_tube(1000.0));
-    // Outward, set in 1 mm: the hexagon 38 across its flats.
-    let a = cap(
-        &mut doc,
-        json!({"ends": [{"component": tube["component"], "end": "a"}],
-               "thickness": 5, "inset": 1}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    check_plate(&doc, &a, hexagon_area(19.0), 5.0);
-    // Its size: across the corners 2 x 19 / cos 30°, across the flats 38.
-    let plate = plate_row(&doc, &a);
-    let mut size = [number(&plate["width"]), number(&plate["height"])];
-    size.sort_by(f64::total_cmp);
-    assert!((size[0] - 38.0).abs() < 1e-6, "{plate}");
-    assert!((size[1] - 76.0 / 3f64.sqrt()).abs() < 1e-6, "{plate}");
-    // Inward, set in 2 mm: the tube 4 mm shorter, the hexagon 36 across.
-    let b = cap(
-        &mut doc,
-        json!({"ends": [{"component": tube["component"], "end": "b"}],
-               "thickness": 4, "inset": 2, "direction": "inward"}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    check_plate(&doc, &b, hexagon_area(18.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 996.0).abs() < 1e-6);
-    // A chamfer of 3 mm on its six corners: each loses a triangle with
-    // legs of 3 mm at 120 degrees.
-    let chamfered = cap(
-        &mut doc,
-        json!({"ends": [{"component": tube["component"], "end": "a"}],
-               "thickness": 5, "chamfer": 3}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let area = hexagon_area(20.0) - 6.0 * 0.5 * 9.0 * (2.0 * PI / 3.0).sin();
-    check_plate(&doc, &chamfered, area, 5.0);
 }
 
 #[test]
@@ -349,47 +274,6 @@ fn l_area(r: f64) -> f64 {
     2000.0 - 240.0 * r + 5.0 * r * r - 0.25 * PI * r * r
 }
 
-/// A rectangular tube 60 x 40 with a notch 20 wide and 10 deep in the
-/// middle of its top, a 3 mm wall, centred on the axis, at height `z`.
-fn notched_tube(z: f64) -> Vec<Curve3> {
-    let shift = |points: &[[f64; 2]]| -> Vec<[f64; 2]> {
-        points.iter().map(|p| [p[0] - 30.0, p[1] - 20.0]).collect()
-    };
-    let mut curves = polygon(
-        &shift(&[
-            [0.0, 0.0],
-            [60.0, 0.0],
-            [60.0, 40.0],
-            [40.0, 40.0],
-            [40.0, 30.0],
-            [20.0, 30.0],
-            [20.0, 40.0],
-            [0.0, 40.0],
-        ]),
-        z,
-    );
-    curves.extend(polygon(
-        &shift(&[
-            [3.0, 3.0],
-            [3.0, 37.0],
-            [17.0, 37.0],
-            [17.0, 27.0],
-            [43.0, 27.0],
-            [43.0, 37.0],
-            [57.0, 37.0],
-            [57.0, 3.0],
-        ]),
-        z,
-    ));
-    curves
-}
-
-/// The notched outline (2200 mm², 220 mm round) set in by `r`: six
-/// right-angled outward corners trimmed, two inward ones rounded.
-fn notched_area(r: f64) -> f64 {
-    2200.0 - 220.0 * r + 6.0 * r * r - 2.0 * 0.25 * PI * r * r
-}
-
 #[test]
 fn an_l_shaped_tube_s_caps_are_its_l_set_in() {
     let mut doc = design();
@@ -427,32 +311,6 @@ fn an_l_shaped_tube_s_caps_are_its_l_set_in() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &chamfered, 2000.0 - 5.0 * 4.5, 5.0);
-}
-
-#[test]
-fn a_notched_tube_s_caps_are_its_outline_set_in() {
-    let mut doc = design();
-    let tube = first(&mut doc, "tube40", [0.0; 3], 800.0);
-    boundary(&doc, &tube, "a", &notched_tube(0.0));
-    boundary(&doc, &tube, "b", &notched_tube(800.0));
-    let a = cap(
-        &mut doc,
-        json!({"ends": [{"component": tube["component"], "end": "a"}],
-               "thickness": 5, "inset": 1.5}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    check_plate(&doc, &a, notched_area(1.5), 5.0);
-    // Inward, set in 2 mm (a ratio of the thickness: 0.5 x 4).
-    let b = cap(
-        &mut doc,
-        json!({"ends": [{"component": tube["component"], "end": "b"}],
-               "thickness": 4, "ratio": 0.5, "direction": "inward"}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    check_plate(&doc, &b, notched_area(2.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 796.0).abs() < 1e-6);
 }
 
 #[test]

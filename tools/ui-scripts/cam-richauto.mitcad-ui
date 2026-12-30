@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The RichAuto DSP controller (mitcad#6457, docs/cam.md "Post-processors"),
 # the shared input script of tools/ui-cam-richauto-test.sh (Linux),
-# tools/ui-windows-cam-richauto-test.ps1 and
-# tools/ui-macos-cam-richauto-test.sh, each in the Floating and the Docked
-# layout, on tools/ui-scripts/cam-richauto.json (a router on grbl whose
-# tools are changed by hand, Setup 1 with Facing 1 and Facing 2, a tool
-# each):
+# each in the Floating and the Docked layout, on
+# tools/ui-scripts/cam-richauto.json (a router on grbl whose tools are changed
+# by hand, Setup 1 with Facing 1 and Facing 2, a tool each):
 #
 #   1. Setup 1's Controller: RichAuto DSP over the machine's grbl; back to
 #      the machine's;

@@ -14,7 +14,9 @@ namespace mitcad::bridge {
 struct FormPatch;
 
 // The patches as faces sewn within `tolerance`, with `closed` one solid
-// (geometry::patch_body).
-std::shared_ptr<geometry::Shape> patch_body(rust::Slice<const FormPatch> patches, bool closed, double tolerance);
+// (geometry::patch_body); `flat_as_planes`: a flat patch a face of its plane
+// (mitcad#7254).
+std::shared_ptr<geometry::Shape> patch_body(rust::Slice<const FormPatch> patches, bool closed, double tolerance,
+                                            bool flat_as_planes);
 
 } // namespace mitcad::bridge

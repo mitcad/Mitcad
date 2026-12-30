@@ -34,7 +34,7 @@ if ! [ -f "$web_browser/component.json" ] || ! compgen -G "$web_browser/mitcad-w
 fi
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-cloud-tutorial-links.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-cloud-tutorial-links.XXXXXX") || exit 2
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null

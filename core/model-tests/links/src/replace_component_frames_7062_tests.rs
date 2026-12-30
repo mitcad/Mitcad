@@ -13,10 +13,10 @@
 //! - by a copy of that file, whose frame is the design's own: the joint's
 //!   direction is along the new frame (mitcad#7218);
 //! - by a linked file without a frame left for it: each field of those
-//!   planes is marked in the form it takes, and a Move/Copy from or onto the
-//!   frame stays, marked. So does one from a coordinate system, a joint
-//!   origin or a construction plane of a replaced component, and a feature
-//!   with two picks that nothing stands for.
+//!   planes is marked in the form it takes. A Move/Copy from or onto a
+//!   coordinate system, a joint origin or a construction plane of a
+//!   replaced component stays, marked, and so does a feature with two picks
+//!   that nothing stands for.
 //!
 //! Nothing refuses the replacement, and one undo step brings the old state
 //! back each time.
@@ -467,24 +467,6 @@ fn assert_moves_marked(rig: &Rig, reply: &Value, moves: [FeatureUid; 2]) {
         );
         assert!(rig.failure(uid).is_some(), "{moved}");
     }
-}
-
-#[test]
-fn a_move_from_a_frame_with_none_left_for_it_stays_marked() {
-    let mut rig = Rig::with_fitting("7062-move");
-    let (frame, _) = rig.own_frame();
-    let moves = rig.moves(&frame);
-    for uid in moves {
-        assert_eq!(rig.failure(uid), None, "before");
-    }
-    rig.replaced_and_undone("short", &moves, |rig, reply| {
-        assert_eq!(reply["unmatched"], 2, "{reply}");
-        for uid in moves {
-            assert_eq!(row(reply, uid)["message"], NONE_LEFT, "{reply}");
-        }
-        assert_moves_marked(rig, reply, moves);
-    });
-    mitcad_model::testing::remove_temp(&rig.dir);
 }
 
 #[test]

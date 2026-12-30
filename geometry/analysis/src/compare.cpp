@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -37,7 +38,9 @@
 #include <Message_ProgressScope.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
+#include <OSD_Parallel.hxx>
 #include <Precision.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -167,6 +170,31 @@ TopoDS_Shape surface_of(const TopoDS_Shape& shape) {
   return faces;
 }
 
+// Runs `each(k)` for every index below `count` on all cores (on the calling
+// thread below 8), then throws the first index's error, if any; a crash
+// inside OCCT on another thread is its index's error too.
+template <class F>
+void on_all_cores(std::size_t count, F&& each) {
+  std::vector<std::exception_ptr> errors(count);
+  OSD_Parallel::For(
+      0, static_cast<int>(count),
+      [&](int i) {
+        const auto k = static_cast<std::size_t>(i);
+        try {
+          OCC_CATCH_SIGNALS
+          each(k);
+        } catch (...) {
+          errors[k] = std::current_exception();
+        }
+      },
+      count < 8);
+  for (const std::exception_ptr& error : errors) {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  }
+}
+
 // The points sampled on a shape, in the order they are to be measured:
 // the first `first_round` of them one on each face that has any.
 struct Samples {
@@ -198,6 +226,31 @@ std::vector<gp_Pnt> face_grid(const BRepAdaptor_Surface& surface, const BRepTopA
     const double v = v0 + (v1 - v0) * (j + 0.5) / side;
     if (classifier.Perform(gp_Pnt2d(u, v)) == TopAbs_IN) {
       points.push_back(surface.Value(u, v));
+    }
+  }
+  return points;
+}
+
+// The points inside a face, about `count` of them, on a grid of its
+// parameter box; none where no grid has a point inside.
+std::vector<gp_Pnt> points_on(const TopoDS_Face& face, std::size_t count) {
+  // An odd grid samples the middle of the parameter range.
+  const auto side = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count)))) | 1;
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const BRepAdaptor_Surface surface(face);
+  const BRepTopAdaptor_FClass2d classifier(face, Precision::PConfusion());
+  std::vector<gp_Pnt> points = face_grid(surface, classifier, u0, u1, v0, v1, side);
+  // A narrow face (a strip, a corner patch, a triangle in a corner of its
+  // parameter box) may have no point of the grid inside: finer grids,
+  // odd too, until one has, as many points as its share at most.
+  for (int finer = 2 * side + 1; points.empty() && finer <= 63; finer = 2 * finer + 1) {
+    points = face_grid(surface, classifier, u0, u1, v0, v1, finer);
+    if (points.size() > count) {
+      points.resize(count);
     }
   }
   return points;
@@ -294,37 +347,24 @@ Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nul
       slivers.Add(face);
     }
   }
-  std::vector<std::vector<gp_Pnt>> on_faces;
+  // Each face's points, on all cores (mitcad#7336: one face after another
+  // the set-up of a comparison of two bodies of 300 faces took 1.1 s), then
+  // in the faces' order.
+  std::vector<std::pair<TopoDS_Face, std::size_t>> sampled;
   for (const auto& [face, face_area] : faces) {
     TopLoc_Location location;
     if (BRep_Tool::Surface(face, location).IsNull() || slivers.Contains(face)) {
       continue;
     }
     const double share = total > 0.0 ? static_cast<double>(target) * face_area / total : 0.0;
-    const auto count = std::max<std::size_t>(4, static_cast<std::size_t>(std::lround(share)));
-    // An odd grid samples the middle of the parameter range.
-    const auto side = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count)))) | 1;
-    double u0 = 0.0;
-    double u1 = 0.0;
-    double v0 = 0.0;
-    double v1 = 0.0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface surface(face);
-    const BRepTopAdaptor_FClass2d classifier(face, Precision::PConfusion());
-    std::vector<gp_Pnt> points = face_grid(surface, classifier, u0, u1, v0, v1, side);
-    // A narrow face (a strip, a corner patch, a triangle in a corner of its
-    // parameter box) may have no point of the grid inside: finer grids,
-    // odd too, until one has, as many points as its share at most.
-    for (int finer = 2 * side + 1; points.empty() && finer <= 63; finer = 2 * finer + 1) {
-      points = face_grid(surface, classifier, u0, u1, v0, v1, finer);
-      if (points.size() > count) {
-        points.resize(count);
-      }
-    }
-    if (!points.empty()) {
-      on_faces.push_back(std::move(points));
-    }
+    sampled.emplace_back(face, std::max<std::size_t>(4, static_cast<std::size_t>(std::lround(share))));
   }
+  std::vector<std::vector<gp_Pnt>> on_faces(sampled.size());
+  on_all_cores(sampled.size(),
+               [&](std::size_t k) { on_faces[k] = points_on(sampled[k].first, sampled[k].second); });
+  on_faces.erase(std::remove_if(on_faces.begin(), on_faces.end(),
+                                [](const std::vector<gp_Pnt>& points) { return points.empty(); }),
+                 on_faces.end());
   Samples out;
   std::size_t rounds = 0;
   for (const std::vector<gp_Pnt>& points : on_faces) {
@@ -843,13 +883,16 @@ public:
     }
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
     TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    std::vector<TopoDS_Face> each;
     for (int i = 1; i <= faces.Extent(); ++i) {
-      Face item;
-      const TopoDS_Face& face = TopoDS::Face(faces(i));
-      BRepBndLib::Add(face, item.box, false);
-      item.projection = std::make_unique<FaceProjection>(face);
-      m_faces.push_back(std::move(item));
+      each.push_back(TopoDS::Face(faces(i)));
     }
+    // (Each face's projection is its own: on all cores, mitcad#7336.)
+    m_faces.resize(each.size());
+    on_all_cores(each.size(), [&](std::size_t k) {
+      BRepBndLib::Add(each[k], m_faces[k].box, false);
+      m_faces[k].projection = std::make_unique<FaceProjection>(each[k]);
+    });
   }
 
   // The distance of `p` from the shape; nothing when no vertex, edge or

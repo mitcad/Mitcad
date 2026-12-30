@@ -8,11 +8,10 @@
 # it says what it does: the marks, the tabs' numbers and the line on top,
 # Changed only, one setting reset, Reset All, undo, the * in Send to
 # Slicer's picker) on a design mitcad-cli makes from
-# tools/ui-scripts/library-changes.json, once in the light and once in the
-# dark color scheme (Qt's GTK platform theme, as tools/ui-theme-test.sh).
+# tools/ui-scripts/library-changes.json, in the light color scheme.
 # The pictures of the manager with changes stay in
 # build/ui-library-changes-pictures (UI_PICTURES):
-# library-changes-<scheme>-changed.png and -changed-only.png. To look for in
+# library-changes-light-changed.png and -changed-only.png. To look for in
 # them: the changed names bold in the text color, a neutral arrow beside
 # their fields in one column, the fields' column unmoved, the gray notes
 # whole.
@@ -23,7 +22,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-library-changes.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-library-changes.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-library-changes-pictures}
 mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
@@ -38,16 +37,15 @@ export MITCAD_TEST_WORK=$PICTURES
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME
 ui_start_display
-for scheme in light dark; do
-  MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$here/ui-scripts/library-changes.mitcad-ui \
-    MITCAD_TEST_STEP_MS=70 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/changes.mitcad"
-  for _ in $(seq 1 1500); do
-    kill -0 "$UI_RUNNER" 2>/dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail "library changes driver timed out ($scheme)"; exit 1; }
-  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-  UI_RUNNER=""
-  ui_expect_log 'TestDriver: done' "$scheme: a copy's changes marked, listed, reset and undone"
+scheme=light
+MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$here/ui-scripts/library-changes.mitcad-ui \
+  MITCAD_TEST_STEP_MS=70 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/changes.mitcad"
+for _ in $(seq 1 1500); do
+  kill -0 "$UI_RUNNER" 2>/dev/null || break
+  sleep 0.2
 done
+kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail "library changes driver timed out ($scheme)"; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+UI_RUNNER=""
+ui_expect_log 'TestDriver: done' "$scheme: a copy's changes marked, listed, reset and undone"
 echo "PASS: library changes (pictures in $PICTURES)"

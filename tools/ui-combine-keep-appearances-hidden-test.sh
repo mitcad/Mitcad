@@ -28,7 +28,7 @@ command -v jq > /dev/null || { echo "jq is required"; exit 2; }
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-combine-keep-appearances-hidden.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-combine-keep-appearances-hidden.XXXXXX") || exit 2
 FILE=$WORK/blocks.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

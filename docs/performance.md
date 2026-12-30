@@ -751,6 +751,21 @@ The faces-crossing check also stops on a cancel request now, as the
 booleans do, so a preview made obsolete by a newer value gives way there
 too.
 
+How near the path comes is looked at between points sampled along it, half
+a reach apart, and then between the stretches from one point to the next
+(`Unfolder::find_return_between`, mitcad#7739). The second look passes over
+the part of the path that cannot have come back yet, tells most of the rest
+from the stretches' chords, and works only the few near ones out on the
+curves. Stretches that touch, within a millionth of the section's width, do
+not come back near: such a sweep skips the check, as does a flat strip whose
+edges touch while its corners reach farther from the path.
+
+Where the pieces of a path that comes back make no sound solid, the path is
+cut at its corners as well (a second plan in the trace), before the sweep in
+one piece is tried: a piece that holds a slight kink and a real corner may not
+be built in one sweep. The trace names such a piece (`piece 3 of 4, with 4
+corners in it, not sound`).
+
 ## Knurls against a modelled thread (mitcad#4861)
 
 A crossed knurl is many faces: with raised points (RGE) of pitch 1.0 on a
@@ -1035,3 +1050,50 @@ none for the tries after it, a copy, another size and the words),
 `geometry.proximity` (the boxes never tell apart shapes within the limit; a
 kept projection's foot is a new one's) and `core.fillet_rib_hub_reported.*`,
 the volumes unchanged.
+
+## A wall that only touches a narrow floor is not split under it (mitcad#7909)
+
+A foot fillet of 1 mm on a post beside the rounded rim of a shelled box is
+refused (`mcp.fillet_foot_refused`, GitHub mitcad/Mitcad#2099). The report
+measured about 41 s for it in 0.98.0. The tries of one bundle check
+(bundle-dev-1377, `MITCAD_DRESSUP_TRIES`, `MITCAD_DRESSUP_TRACE`, a busy
+machine) show 7.0 s on dev:
+
+| Step | Time |
+|---|---|
+| the kernel's roundings, 18 tries, most of them left out as repeats | 0.9 s |
+| the box's walls continued under the floor beside the post, in four searches, refused each time | 4.3 s |
+| the rest of those searches (the body cut with their regions and more) | 1.4 s |
+
+A search past a narrow face takes a wall away and continues it under the
+face: the wall's sides are continued into the material and split it. Here a
+wall rises from the floor by the box's rounded rim, which is tangent to the
+floor. That side continued only touches the floor's plane, so the material
+under the wall and under the floor stays one piece, and the wall is refused
+after a split by up to 15 faces. `joined_beside_foot`
+(`geometry/src/cutouts.cpp`) tells this first, at a point of the wall's foot:
+the side is tangent to the plane there and curves out of the material, no
+other continued face comes near, and there is material on both sides. Only a
+wall the split refuses is left out so; where the check cannot tell, the split
+decides as before. It is told for planar narrow faces and cylinders, cones,
+spheres and tori beside them; the trace then says `only touches the face's
+plane`.
+
+With that the refusal took 5.4 s (bundle-dev-1429). The tries of a later run
+of the same test showed where its time goes:
+
+| Step | Time |
+|---|---|
+| the fillet of the three edges | 3.6 s |
+| of it, the searches past the narrow faces | 2.2 s |
+| of it, the kernel's roundings, five begun at other places of the chain | 1.0 s |
+| two of the three edges tried one at a time, before the 5 s for them were spent | 1.7 s |
+
+The three edges lie on one closed chain round the post. With Tangent Chain on,
+each of them alone selects that chain, so each try built the refused fillet
+again. The MCP servers now ask first (`Kernel::one_fillet_contour`,
+`geometry/src/tangent_chain.cpp`): the edges lie on one tangent chain, and the
+geometry kernel's contour begun at each of them holds them all. That is told
+from the contours alone, no rounding is built. Where the kernel's contour
+stops between two edges of a chain, one may be rounded without the other, and
+the edges are tried as before.

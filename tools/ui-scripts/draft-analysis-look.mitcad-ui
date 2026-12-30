@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
 # How a kept Draft Analysis looks (mitcad#6673, GitHub mitcad/Mitcad#1798):
-# the steps of tools/ui-draft-analysis-look-test.sh, its Windows and macOS
-# twins, after draft-analysis-refine.mitcad-ui in the first window and alone
-# in the second, which opens the design the first one saved (on Linux both
-# in the run's layout, on Windows and macOS Docked, then Floating). On the
-# dark background, then the light one:
+# after draft-analysis-refine.mitcad-ui in the first window (Docked)
+# and alone in the second (Floating), which opens the design the first one
+# saved. On the dark background, then the light one:
 #   1. Each class of the round part (the rim, the slot's floor, the ring's
 #      and the lower wall) is in the color of its legend, and the round wall
 #      is darker where it turns from the light.

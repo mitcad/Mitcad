@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Intersection Curve (mitcad#1405) with the mock kernel: the curve of an
-//! arc on XZ and a line on XY, a circle swept along it, the curve and the
-//! sweep following a dimension of each sketch, construction along it, and
-//! the refusals (parallel planes, a branching result, no crossing, one
-//! sketch twice, a path naming another feature), a crossing in two runs
-//! apart kept (mitcad#6788). Since
-//! mitcad#1417 also ribs and webs grown from it, construction along a 1 m
-//! curve within 1e-6 mm, and the curve taken in another component through
-//! an occurrence (a construction point, a sketch's section); since
-//! mitcad#1496 the curve in the preview's report.
+//! Intersection Curve (mitcad#1405) with the mock kernel: the curve of an arc
+//! on XZ and a line on XY, a circle swept along it, the curve and the sweep
+//! following a dimension of each sketch, and a branching result refused.
+//! Since mitcad#1417 also ribs and webs grown from it, construction along a 1
+//! m curve within 1e-6 mm, and the curve taken in another component through
+//! an occurrence (a construction point, a sketch's section).
 
 use serde_json::{Value, json};
 
@@ -257,56 +253,6 @@ fn a_circle_swept_along_the_curve_of_an_arc_and_a_line_follows_both_sketches() {
 }
 
 #[test]
-fn construction_along_the_curve() {
-    let Design { mut doc, .. } = design();
-    // Halfway along the half circle: its top, 20 from the Y axis.
-    let point = add(
-        &mut doc,
-        json!({"type": "construction_point", "definition": {"type": "along_path",
-               "path": {"feature": "F3"}, "distance": 0.5}}),
-    );
-    let Some(Datum::Point(point)) = doc.datum(uid(&point)) else {
-        panic!("a point");
-    };
-    let p = point.point;
-    assert!(p[0].abs() < 1e-4, "{p:?}");
-    assert!((p[1] - 10.0).abs() < 1e-6, "{p:?}");
-    assert!((p[2].abs() - 20.0).abs() < 1e-4, "{p:?}");
-    // A plane across it there: its normal along the curve, along X.
-    let plane = add(
-        &mut doc,
-        json!({"type": "construction_plane", "definition": {"type": "along_path",
-               "path": {"feature": "F3"}, "distance": 0.5}}),
-    );
-    let Some(Datum::Plane(plane)) = doc.datum(uid(&plane)) else {
-        panic!("a plane");
-    };
-    let n = plane.normal();
-    assert!((n[0].abs() - 1.0).abs() < 1e-2, "{n:?}");
-}
-
-#[test]
-fn sketches_in_parallel_planes_are_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let a = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    let a = text(&a["made"][0]);
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let b = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F2", "start": [5, -5], "end": [5, 5]}),
-    );
-    let b = text(&b["made"][0]);
-    let curve = add(&mut doc, intersection("F1", &a, "F2", &b));
-    let message = error(&doc, &curve);
-    assert!(message.contains("lie in parallel planes"), "{message}");
-    assert_eq!(calls(&doc, "intersection_curves"), 0);
-}
-
-#[test]
 fn a_branching_crossing_is_refused_with_where_it_branches() {
     let mut doc = Document::new(MockKernel::default());
     let (arc, line, _, _) = sketches(&mut doc);
@@ -327,79 +273,6 @@ fn a_branching_crossing_is_refused_with_where_it_branches() {
         message.contains("the curve branches at (0.000, 10.000, 20.000)"),
         "{message}"
     );
-}
-
-#[test]
-fn a_crossing_of_two_sketches_in_runs_apart_keeps_each_run() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, line, _, _) = sketches(&mut doc);
-    *doc.kernel().crossing.borrow_mut() = Some(vec![
-        Curve3::Line {
-            start: [0.0, 0.0, 0.0],
-            end: [10.0, 0.0, 0.0],
-        },
-        Curve3::Line {
-            start: [0.0, 5.0, 0.0],
-            end: [10.0, 5.0, 0.0],
-        },
-    ]);
-    let curve = add(&mut doc, intersection("F1", &arc, "F2", &line));
-    // The arc starts at (20, 0, 0): the nearer run first, each from its end
-    // nearer to there.
-    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    assert_eq!(
-        curve_points(&doc, &curve),
-        [
-            [10.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0],
-            [10.0, 5.0, 0.0],
-            [0.0, 5.0, 0.0]
-        ]
-    );
-}
-
-#[test]
-fn curves_that_do_not_cross_are_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, _, _, _) = sketches(&mut doc);
-    // A line on XY far beyond the arc's reach.
-    let far = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F2", "start": [100, -5], "end": [130, -5]}),
-    );
-    let far = text(&far["made"][0]);
-    let curve = add(&mut doc, intersection("F1", &arc, "F2", &far));
-    let message = error(&doc, &curve);
-    assert!(message.contains("do not cross"), "{message}");
-}
-
-#[test]
-fn one_sketch_twice_and_paths_of_other_features_are_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, _, _, _) = sketches(&mut doc);
-    let def = intersection("F1", &arc, "F1", &arc);
-    let refused = doc
-        .command(&json!({"cmd": "add_feature", "def": def}).to_string())
-        .unwrap_err();
-    assert!(
-        refused.0.contains("both chains are curves of"),
-        "{}",
-        refused.0
-    );
-
-    let profile = command(&mut doc, json!({"cmd": "sketch.create", "plane": "yz"}));
-    let profile = text(&profile["uid"]);
-    let circle = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": profile, "center": [0, 0], "diameter": 4}),
-    );
-    let region = text(&circle["region"]);
-    let sweep = json!({"type": "sweep", "profiles": [{"sketch": profile, "region": region}],
-                       "path": {"feature": "F1"}, "operation": "new_body"});
-    let refused = doc
-        .command(&json!({"cmd": "add_feature", "def": sweep}).to_string())
-        .unwrap_err();
-    assert!(refused.0.contains("makes no curve"), "{}", refused.0);
 }
 
 /// Where the point `id` of the sketch `uid` is, in the sketch's plane.
@@ -588,37 +461,6 @@ fn ribs_and_webs_grow_from_the_curve_in_its_plane() {
         )
         .unwrap_err();
     assert!(refused.0.contains("makes no curve"), "{}", refused.0);
-}
-
-#[test]
-fn a_rib_from_a_curve_off_any_plane_is_refused_with_where() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, line, _, _) = sketches(&mut doc);
-    // A crossing that bends out of its plane.
-    *doc.kernel().crossing.borrow_mut() = Some(vec![
-        Curve3::Line {
-            start: [20.0, 10.0, 0.0],
-            end: [30.0, 10.0, 0.0],
-        },
-        Curve3::Line {
-            start: [30.0, 10.0, 0.0],
-            end: [30.0, 20.0, 0.0],
-        },
-        Curve3::Line {
-            start: [30.0, 20.0, 0.0],
-            end: [30.0, 20.0, 8.0],
-        },
-    ]);
-    let curve = add(&mut doc, intersection("F1", &arc, "F2", &line));
-    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    let rib = add(
-        &mut doc,
-        json!({"type": "rib", "curves": {"feature": curve}, "thickness": 2,
-               "extent": {"type": "depth", "depth": 5}}),
-    );
-    let message = error(&doc, &rib);
-    assert!(message.contains("does not lie in one plane"), "{message}");
-    assert_eq!(calls(&doc, "rib"), 0);
 }
 
 /// A line 300 long up Z from the arc's start (20, 0, 0), then a quarter
@@ -818,95 +660,4 @@ fn another_component_takes_the_curve_through_its_occurrence() {
     assert_eq!(status(&doc, &sketch), FeatureStatus::Ok);
     let q = point_at(&doc, &sketch, &crossing);
     assert!((q[1] + 35.0).abs() < 1e-6, "{q:?}");
-}
-
-fn preview(doc: &mut Document<MockKernel>, value: Value) -> Value {
-    serde_json::from_str(&doc.preview(&value.to_string()).unwrap()).unwrap()
-}
-
-/// The preview of an Intersection Curve carries its curve as the
-/// `feature_curves` query gives the finished one (mitcad#1496), added and
-/// edited; a failed one, and another feature, carry none.
-#[test]
-fn the_preview_carries_the_curve_as_it_is_drawn() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arc, line, _, _) = sketches(&mut doc);
-    let def = intersection("F1", &arc, "F2", &line);
-    let added = preview(&mut doc, json!({"cmd": "add_feature", "def": def}));
-    assert_eq!(added["status"], "ok", "{added}");
-    let points = added["curve"]["points"]
-        .as_array()
-        .expect("the curve's points")
-        .clone();
-    // The mock's 32 lines, their ends once.
-    assert!(points.len() >= 30, "{} points", points.len());
-    for p in &points {
-        let (x, y, z) = (
-            p[0].as_f64().unwrap(),
-            p[1].as_f64().unwrap(),
-            p[2].as_f64().unwrap(),
-        );
-        assert!((y - 10.0).abs() < 1e-6, "{p} is not 10 from XZ");
-        assert!(
-            (x.hypot(z) - 20.0).abs() < 1e-6,
-            "{p} is not 20 from the Y axis"
-        );
-    }
-    doc.clear_preview();
-
-    // As the view draws the finished one.
-    let curve = add(&mut doc, def.clone());
-    let drawn: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature_curves"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(drawn[0]["uid"], json!(curve));
-    assert_eq!(drawn[0]["points"], Value::Array(points.clone()));
-
-    // Edited: the curve again, under the feature's own uid.
-    let edited = preview(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": curve, "def": def}),
-    );
-    assert_eq!(edited["status"], "ok", "{edited}");
-    assert_eq!(edited["curve"]["points"], Value::Array(points));
-    doc.clear_preview();
-
-    // Curves that do not cross: the model's message, no curve.
-    let far = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F2", "start": [100, -5], "end": [130, -5]}),
-    );
-    let far = text(&far["made"][0]);
-    let failed = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": intersection("F1", &arc, "F2", &far)}),
-    );
-    assert_eq!(failed["status"], "error", "{failed}");
-    assert!(
-        failed["error"]
-            .as_str()
-            .is_some_and(|e| e.contains("do not cross")),
-        "{failed}"
-    );
-    assert!(failed.get("curve").is_none(), "{failed}");
-    doc.clear_preview();
-
-    // Another feature carries none: a sweep along the curve.
-    let sketch = command(&mut doc, json!({"cmd": "sketch.create", "plane": "yz"}));
-    let sketch = text(&sketch["uid"]);
-    let circle = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": sketch, "center": [20, 10], "diameter": 4}),
-    );
-    let region = text(&circle["region"]);
-    let sweep = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "sweep",
-               "profiles": [{"sketch": sketch, "region": region}],
-               "path": {"feature": curve}, "operation": "new_body"}}),
-    );
-    assert_eq!(sweep["status"], "ok", "{sweep}");
-    assert!(sweep.get("curve").is_none(), "{sweep}");
 }

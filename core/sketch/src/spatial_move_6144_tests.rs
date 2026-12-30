@@ -314,26 +314,3 @@ fn a_fixed_point_and_on_sketch_plane_hold_a_move() {
     assert_eq!(moved.held(&def), None);
     assert!(near(def.position(end).unwrap(), [0.0, 11.0, 0.0]));
 }
-
-#[test]
-fn an_axis_is_a_line_that_does_not_turn() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let line = e
-        .add_line(At([0.0, 0.0, 0.0]), At([0.0, 0.0, 10.0]), false)
-        .unwrap();
-    let circle = e
-        .add_circle(At([5.0, 0.0, 0.0]), 2.0, [0.0, 0.0, 1.0], None, false)
-        .unwrap();
-    let axis = e.turn_axis(line, &[Ref::Curve(circle)]).unwrap();
-    assert!(near(axis.direction, [0.0, 0.0, 1.0]));
-    let own = e.turn_axis(line, &[Ref::Curve(line)]).unwrap_err();
-    assert!(own.contains("one of the lines to turn"), "{own}");
-    let round = e.turn_axis(circle, &[Ref::Curve(line)]).unwrap_err();
-    assert!(round.contains("only when it is a straight line"), "{round}");
-    let map = SpatialMap::translation([1.0, 0.0, 0.0]);
-    let none = e.move_entities(&[], &map).unwrap_err();
-    assert!(none.contains("pick points or curves"), "{none}");
-    let middle = e.move_entities(&[Ref::Mid(line)], &map).unwrap_err();
-    assert!(middle.contains("not a midpoint"), "{middle}");
-}

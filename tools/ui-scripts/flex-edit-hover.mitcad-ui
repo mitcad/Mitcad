@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Another Flex item's hover text while an edit session runs (mitcad#1971,
-# app/COMMANDS.md "Flex editing"), on the design of tools/ui-flex-edit-test.sh
-# and tools/ui-windows-flex-edit-test.ps1, which run this script after their
-# own steps: Box1 (F1), Flex1 (F2) over the box's top and Flex2 (F3), a short
-# straight hose right of the box. A double-click on Flex1's Timeline cell
-# opens its edit session, which reads the library's types and the end
-# ports; the pointer over Flex2's cell (rolled back while the session runs)
-# shows its tooltip, whose hover text reads Flex2 into state of its own:
-# the session keeps the types and end ports it read, and reads none again.
-# Esc cancels the session.
+# app/COMMANDS.md "Flex editing"), on the design of tools/ui-flex-edit-test.sh,
+# which run this script after their own steps: Box1 (F1), Flex1 (F2) over the
+# box's top and Flex2 (F3), a short straight hose right of the box. A
+# double-click on Flex1's Timeline cell opens its edit session, which reads the
+# library's types and the end ports; the pointer over Flex2's cell (rolled back
+# while the session runs) shows its tooltip, whose hover text reads Flex2 into
+# state of its own: the session keeps the types and end ports it read, and
+# reads none again. Esc cancels the session.
 expect-ever 'View area'
 wait-idle
 

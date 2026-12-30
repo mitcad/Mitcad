@@ -55,6 +55,7 @@
 #include "../framework/Theme.hpp"
 #include "../print/PrintKeys.hpp"
 #include "IamImport.hpp"
+#include "ImportHistoryChoice.hpp"
 
 #include "../platform/MacDialogs.hpp"
 #include "../mcp/LogNames.hpp"
@@ -324,6 +325,7 @@ std::optional<ExportChoice> exportDialog(QWidget* parent, const QString& stem, i
   layout->addLayout(form);
 
   auto* file = new QLineEdit(path);
+  file->setObjectName(QStringLiteral("exportPath"));
   auto* browse = new QPushButton(QObject::tr("Browse…"));
   mac::auxiliaryButton(browse);
   auto* fileRow = new QHBoxLayout;
@@ -2531,7 +2533,7 @@ std::optional<DesignImportPlace> askDesignImportPlace(QWidget* parent, const QSt
   return chosen;
 }
 
-std::optional<bool> askIamImport(QWidget* parent, const QString& file) {
+std::optional<IamImportChoice> askIamImport(QWidget* parent, const QString& file, bool preserveHistory) {
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("importAssembly"));
   dialog.setWindowTitle(QObject::tr("Import Assembly"));
@@ -2545,13 +2547,21 @@ std::optional<bool> askIamImport(QWidget* parent, const QString& file) {
   QSettings settings;
   history->setChecked(iamPartsHistory(settings));
   layout->addWidget(history);
+  // What becomes of their features that do not rebuild (mitcad#7372).
+  auto* preserveRows = new QVBoxLayout;
+  preserveRows->setContentsMargins(panel::kTreeIndentation + 8, 0, 0, 0);
+  layout->addLayout(preserveRows);
+  const ImportHistoryChoice preserve = addImportHistoryChoice(&dialog, preserveRows);
+  preserve.history->setChecked(preserveHistory);
+  preserve.rows->setEnabled(history->isChecked());
+  QObject::connect(history, &QCheckBox::toggled, preserve.rows, &QWidget::setEnabled);
   // (In the dialog before Import is made its default: a button not yet in
   // a dialog keeps the flag without telling the dialog, which then makes
   // its first button, Cancel, the default too, and Enter cancelled.)
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   QPushButton* importButton = buttons->button(QDialogButtonBox::Ok);
   importButton->setText(QObject::tr("&Import"));
-  importButton->setToolTip(QObject::tr("Import the assembly with this choice, which is remembered"));
+  importButton->setToolTip(QObject::tr("Import the assembly with these choices"));
   buttons->button(QDialogButtonBox::Cancel)->setAutoDefault(false);
   importButton->setDefault(true);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2575,7 +2585,12 @@ std::optional<bool> askIamImport(QWidget* parent, const QString& file) {
   qDebug().noquote() << QStringLiteral("Import Assembly: %1, parts with their design history %2")
                             .arg(logname::file(QFileInfo(file).fileName()),
                                  chosen ? QStringLiteral("on") : QStringLiteral("off"));
-  return chosen;
+  if (chosen) {
+    qDebug().noquote() << QStringLiteral("Import Assembly: %1: %2")
+                              .arg(logname::file(QFileInfo(file).fileName()),
+                                   importHistoryChoiceName(preserve.preservesHistory()));
+  }
+  return IamImportChoice{chosen, chosen && preserve.preservesHistory()};
 }
 
 namespace {
@@ -2711,6 +2726,13 @@ QString sldprtHistory(const QJsonObject& report) {
                  .arg(count.value(QStringLiteral("read")).toInt());
   }
   const QString read = kinds.isEmpty() ? QObject::tr("none") : kinds.join(QStringLiteral(", ")).toHtmlEscaped();
+  // Preserve parametric history (mitcad#7372): how far it builds.
+  if (history.value(QStringLiteral("history_preserved")).toBool()) {
+    const QString message =
+        history.value(QStringLiteral("replay")).toObject().value(QStringLiteral("replay_message")).toString();
+    return QObject::tr("%1<br>Features read (translated of read): %2.")
+        .arg(mitcad::modelMessage(message).toHtmlEscaped(), read);
+  }
   if (history.value(QStringLiteral("replayed")).toBool()) {
     return QObject::tr("The part's feature history came in, its replay giving the stored bodies.<br>Features "
                        "read (translated of read): %1.")
@@ -2770,6 +2792,14 @@ bool isSolidcraftImport(const QJsonObject& result) {
   return result.value(QStringLiteral("format")).toString() == QLatin1String("solidcraft");
 }
 
+// The features kept to be repaired (Preserve parametric history,
+// mitcad#7372), among the counts of an import that has some.
+void addKeptCount(QStringList* parts, const QJsonObject& counts, const char* outcome) {
+  if (const int kept = counts.value(QLatin1String(outcome)).toInt(); kept > 0) {
+    *parts << QStringLiteral("%1 %2").arg(kept).arg(QLatin1String(outcome));
+  }
+}
+
 // A SolidCraft design's features by how they came in.
 QString solidcraftCounts(const QJsonObject& result) {
   const QJsonObject counts = result.value(QStringLiteral("counts")).toObject();
@@ -2777,6 +2807,7 @@ QString solidcraftCounts(const QJsonObject& result) {
   for (const char* outcome : {"parametric", "partial", "unmapped", "failed", "skipped"}) {
     parts << QStringLiteral("%1 %2").arg(counts.value(QLatin1String(outcome)).toInt()).arg(QLatin1String(outcome));
   }
+  addKeptCount(&parts, counts, "kept");
   return parts.join(QStringLiteral(", "));
 }
 
@@ -2846,6 +2877,7 @@ QString iptFeatureCounts(const QJsonObject& report) {
   for (const char* outcome : {"parametric", "partial", "fallback", "skipped"}) {
     parts << QStringLiteral("%1 %2").arg(counts.value(QLatin1String(outcome)).toInt()).arg(QLatin1String(outcome));
   }
+  addKeptCount(&parts, counts, "failed");
   return parts.join(QStringLiteral(", "));
 }
 
@@ -2881,6 +2913,7 @@ QString importCounts(const QJsonObject& result) {
   for (const char* outcome : isFreeCadImport(result) ? fcstd : f3d) {
     parts << QStringLiteral("%1 %2").arg(counts.value(QLatin1String(outcome)).toInt()).arg(QLatin1String(outcome));
   }
+  addKeptCount(&parts, counts, "failed");
   return parts.join(QStringLiteral(", "));
 }
 
@@ -2929,13 +2962,27 @@ QString freeCadBodies(const QJsonObject& report, int bodies) {
   }
   int replayed = 0;
   int fallback = 0;
+  int failed = 0;
   for (const QJsonValue& value : features) {
     const QString outcome = value.toObject().value(QStringLiteral("outcome")).toString();
     if (outcome == QLatin1String("parametric") || outcome == QLatin1String("partial")) {
       ++replayed;
     } else if (outcome == QLatin1String("fallback")) {
       ++fallback;
+    } else if (outcome == QLatin1String("failed")) {
+      ++failed;
     }
+  }
+  // Preserve parametric history (mitcad#7372): no stored shape in place of
+  // a feature.
+  if (report.value(QStringLiteral("history_preserved")).toBool()) {
+    return QObject::tr("%1 bodies; of the history's %2 features, %3 were replayed as MitCad features, %4 do not build "
+                       "yet and wait in the timeline to be repaired and %5 were skipped.")
+        .arg(bodies)
+        .arg(features.size())
+        .arg(replayed)
+        .arg(failed)
+        .arg(features.size() - replayed - failed);
   }
   return QObject::tr("%1 bodies; of the history's %2 features, %3 were replayed as MitCad features (checked "
                      "against the shapes FreeCAD stored), %4 came in as their stored shapes (fallback) and %5 "
@@ -3022,6 +3069,10 @@ QString freeCadParameters(const QJsonObject& report, QStringList* kept) {
 }
 
 } // namespace
+
+bool importPreservedHistory(const QJsonObject& result) {
+  return importedDesign(result).value(QStringLiteral("history_preserved")).toBool();
+}
 
 QString importStop(const QJsonObject& result) {
   const QJsonValue stopped = importedDesign(result).value(QStringLiteral("stopped"));
@@ -3405,8 +3456,11 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
   const QString stop = importStop(result);
   const QJsonObject stopped = design.value(QStringLiteral("stopped")).toObject();
   if (stopped.contains(QStringLiteral("item"))) {
-    summary += QObject::tr("<br><b>The import was stopped</b> at %1 (timeline item %2): it and the features "
-                           "after it came in as the file's bodies.")
+    summary += (importPreservedHistory(result)
+                    ? QObject::tr("<br><b>The import was stopped</b> at %1 (timeline item %2): it and the features "
+                                  "after it kept their places in the timeline, without a result.")
+                    : QObject::tr("<br><b>The import was stopped</b> at %1 (timeline item %2): it and the features "
+                                  "after it came in as the file's bodies."))
                    .arg(stopped.value(QStringLiteral("name")).toString().toHtmlEscaped())
                    .arg(stopped.value(QStringLiteral("item")).toInteger());
   } else if (!stop.isEmpty()) {

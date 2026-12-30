@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FaceCommands.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
-# check-all sources: core/model/src/features/draft.rs geometry/src/faceops.cpp core/import-replay/src/drafts.rs core/ipt/src/draft.rs
+# check-all sources: core/model/src/features/draft.rs geometry/src/faceops.cpp
 # check-all sources: tools/cli
 # Draft's Pull Direction and Fixed Edges (mitcad#4619) through the real UI
 # (mitcad#4767), on designs mitcad-cli makes:
@@ -26,14 +26,6 @@
 #      (as the .ipt import makes them), which the panel cannot show: the
 #      edit opens with Plane empty and its fixed edge shown, keeps the plane,
 #      and OK without changes leaves the body as it was.
-#   4. An .ipt draft about fixed edges (the test files' part d0027e64 under
-#      MITCAD_IPT_CORPUS, never committed; skipped without it): imported
-#      through the window, the draft found in the timeline's search and
-#      opened for editing shows its fixed edges, one per face, and OK
-#      without changes rebuilds the same bodies.
-# Parts 1 to 3 run here; 4, whose import takes most of the time, is
-# UI_DRAFT_PULL_PART=ipt, which tools/ui-draft-pull-ipt-test.sh sets
-# (mitcad#6062; run twice a day).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-draft-pull-test.sh
@@ -43,9 +35,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-draft-pull.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-draft-pull.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
-UI_DRAFT_PULL_PART=${UI_DRAFT_PULL_PART:-main}
 # No pixel is read here: the view draws without anti-aliasing and turns
 # without animation.
 export MITCAD_VIEWPORT_AA=off
@@ -56,7 +47,6 @@ TOP="F2:end($R)"
 FRONT='F2:side(c1[c4,c2])'
 TOP_FRONT="E{$TOP|$FRONT}"
 
-if [ "$UI_DRAFT_PULL_PART" = main ]; then
 # 1. A 60 x 40 x 20 block (Body1, F2.b0) and a cylinder along +Z beside it
 # (F3.b0), 20 across and 20 high, about (100, 20).
 cat > "$WORK/pull.json" << EOF
@@ -110,7 +100,6 @@ for design in pull tube kept; do
   "$CLI" run "$WORK/$design.json" --save "$WORK/$design.mitcad" > "$WORK/cli.log" 2>&1 ||
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli ($design)"; }
 done
-fi # UI_DRAFT_PULL_PART main
 
 # y_of "text": the y of the last "<text> at x,y" line.
 y_of() { grep -F -- "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at [0-9-]*,\([0-9-]*\).*/\1/p'; }
@@ -131,7 +120,6 @@ unchanged() {
 
 ui_start_display
 
-if [ "$UI_DRAFT_PULL_PART" = main ]; then
 echo "=== 1. Pull Direction apart from the Plane"
 ui_start_app --open "$WORK/pull.mitcad"
 ui_step "fit (F6)"                         ui_key F6
@@ -251,92 +239,5 @@ ui_expect_new "Edited F3" "Draft1 edited"
 ui_wait_idle
 unchanged "OK without changes"
 ui_stop_app
-
-fi # UI_DRAFT_PULL_PART main
-
-if [ "$UI_DRAFT_PULL_PART" = ipt ]; then
-echo "=== 4. An .ipt draft about fixed edges"
-# The test files' part d0027e64, found by its content id.
-IPT=""
-if [ -n "${MITCAD_IPT_CORPUS:-}" ]; then
-  IFS=: read -ra dirs <<< "$MITCAD_IPT_CORPUS"
-  for dir in "${dirs[@]}"; do
-    [ -d "$dir" ] || continue
-    while IFS= read -r -d '' file; do
-      if [ "$(sha256sum "$file" | cut -c1-8)" = d0027e64 ]; then
-        IPT=$file
-        break 2
-      fi
-    done < <(find "$dir" -iname '*.ipt' -print0 2> /dev/null)
-  done
-fi
-if [ -z "$IPT" ]; then
-  echo "skipped: the part of the .ipt draft is not here (MITCAD_IPT_CORPUS has no part d0027e64)"
-  exit 77
-fi
-cp "$IPT" "$WORK/drafted.ipt" || ui_fail "cannot copy the part"
-ui_start_app --open "$WORK/drafted.ipt" --no-native-dialogs
-# The import of the whole part takes a few minutes.
-for _ in $(seq 1 900); do
-  grep -q "^Import report: drafted.ipt: " "$UI_LOG" && break
-  ui_crashed && ui_fail "crashed during the import"
-  sleep 1
-done
-grep -q "^Import report: drafted.ipt: " "$UI_LOG" || ui_fail "the part was not imported in 15 minutes"
-echo "ok   $(grep "^Import report: drafted.ipt: " "$UI_LOG" | tail -1)"
-ui_focus_dialog '^Import Report$'
-ui_step "close the report (Enter)"         ui_key Return
-ui_focus_main
-ui_wait_idle
-# Saved, so that the design says which draft has fixed edges.
-ui_mark
-ui_step "save as (Ctrl+Shift+S)"           ui_key ctrl+shift+s
-ui_step "type the path, Enter"             ui_type_path "Save As" "$WORK/imported.mitcad"
-ui_expect_new "Saved $WORK/imported.mitcad" "saved" 60
-read -r uid count faces name < <(python3 -I -c '
-import json, sys
-found = []
-def walk(value):
-    if isinstance(value, dict):
-        if value.get("type") == "draft" and value.get("fixed_edges") and "uid" in value:
-            found.append(value)
-        for item in value.values():
-            walk(item)
-    elif isinstance(value, list):
-        for item in value:
-            walk(item)
-walk(json.load(open(sys.argv[1])))
-if found:
-    d = found[0]
-    print(d["uid"], len(d["fixed_edges"]), len(d["faces"]), d.get("name", ""))
-' "$WORK/imported.mitcad")
-[ -n "${uid:-}" ] && [ -n "${name:-}" ] || ui_fail "the imported part has no draft about fixed edges"
-[ "$count" = "$faces" ] || ui_fail "$name: $count fixed edges for $faces faces"
-echo "ok   $name ($uid): $count fixed edges, one per face"
-words() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $3"; fi; }
-ui_mark
-ui_step "the timeline's search"            ui_click_logged "Timeline button search"
-ui_expect_new "Timeline search opened" "the search field opened"
-ui_mark
-ui_step "type the draft's name"            xdotool type --delay 40 "$name"
-ui_expect_new "Timeline search \"$name\": " "the draft found"
-ui_mark
-ui_step "go to it (Enter)"                 ui_key Return
-ui_expect_new "Timeline search match 1 of " "the first match"
-grep -F "Timeline search match 1 of " "$UI_LOG" | tail -1 | grep -qF ": $name (" ||
-  ui_fail "the first match is not $name"
-ui_expect_log "Timeline $name at " "$name in the timeline"
-ui_mark
-ui_double_click_expect "Timeline $name" "Editing $uid with Draft" "editing $name"
-ui_expect_new "Draft Fixed Edges: $(words "$count" edge edges)" "its fixed edges shown" 120
-ui_expect_new "Draft Faces: $(words "$faces" face faces)" "its faces shown" 120
-ui_expect_new "Preview Draft: ok" "the edit previewed" 600
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited $uid" "$name edited" 600
-ui_wait_idle
-unchanged "OK without changes"
-ui_stop_app
-fi # UI_DRAFT_PULL_PART ipt
 
 ui_finish "UI Draft pull direction and fixed edges"

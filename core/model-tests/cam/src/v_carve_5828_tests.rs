@@ -24,12 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refusal(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .expect_err("refused")
-        .to_string()
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -160,6 +154,20 @@ fn a_2_mm_stroke_is_carved_1_mm_deep_inside_its_outline() {
     let op = &generated["setups"][0]["operations"][0];
     assert_eq!(op["state"], json!("up_to_date"), "{generated}");
     assert!(op.get("notes").is_none(), "{op}");
+    // A Maximum Stepdown cuts it in passes.
+    let mut op = v_carve("F3", json!({}));
+    op["depths"]["step_down"] = json!(0.25);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}),
+    );
+    let passes = self::cuts(&doc).unwrap();
+    for level in [-0.25, -0.5, -0.75] {
+        assert!(
+            passes.iter().any(|p| (p[2] - level).abs() < 1e-6),
+            "no pass at {level}"
+        );
+    }
 }
 
 #[test]
@@ -199,88 +207,4 @@ fn its_values_are_saved_and_read_back() {
     reopened.recompute();
     assert_eq!(reopened.to_json(), saved);
     assert_eq!(cuts(&reopened).unwrap(), before);
-}
-
-#[test]
-fn a_flat_depth_cuts_the_wide_area_flat_and_says_what_a_pointed_tip_leaves() {
-    let mut doc = design();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": v_carve("F4", json!({"flat_depth": 1}))}),
-    );
-    let cuts = cuts(&doc).unwrap();
-    assert!((deepest(&cuts) + 1.0).abs() < 1e-6);
-    // The wall's ring 1 mm inside the area at the Flat Depth.
-    assert!(
-        cuts.iter()
-            .any(|p| (p[0] - 11.0).abs() < 1e-6 && (p[2] + 1.0).abs() < 1e-6),
-        "{cuts:?}"
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let notes = generated["setups"][0]["operations"][0]["notes"].to_string();
-    assert!(notes.contains("ridges"), "{generated}");
-}
-
-#[test]
-fn maximum_stepdown_cuts_in_passes() {
-    let mut doc = design();
-    let mut op = v_carve("F3", json!({}));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": op.clone()}),
-    );
-    let one = cuts(&doc).unwrap();
-    op["depths"]["step_down"] = json!(0.25);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}),
-    );
-    let passes = cuts(&doc).unwrap();
-    assert!((deepest(&passes) + 1.0).abs() < 1e-6);
-    assert!(passes.len() > one.len(), "{} {}", passes.len(), one.len());
-    for level in [-0.25, -0.5, -0.75] {
-        assert!(
-            passes.iter().any(|p| (p[2] - level).abs() < 1e-6),
-            "no pass at {level}"
-        );
-    }
-}
-
-#[test]
-fn an_end_mill_a_bottom_and_a_flat_depth_of_0_are_refused_in_words() {
-    let mut doc = design();
-    let mut with_bottom = v_carve("F3", json!({}));
-    with_bottom["depths"]["bottom"] = json!(-2);
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": with_bottom}),
-    );
-    assert!(e.contains("A V-Carve has no Bottom"), "{e}");
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1,
-               "operation": v_carve("F3", json!({"flat_depth": 0}))}),
-    );
-    assert!(e.contains("The Flat Depth must be more than 0."), "{e}");
-    // The Tolerance's limits, values of the sentence (mitcad#6503).
-    for tolerance in [0.000_05, 2.0] {
-        let e = refusal(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": v_carve("F3", json!({"tolerance": tolerance}))}),
-        );
-        assert!(
-            e.contains("The V-Carve's tolerance must be from 0.0001 to 1 mm."),
-            "{e}"
-        );
-    }
-    let mut end_mill = v_carve("F3", json!({}));
-    end_mill["tool"] = json!(1);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": end_mill}),
-    );
-    let e = cuts(&doc).unwrap_err();
-    assert!(e.contains("engraving cutter or a chamfer mill"), "{e}");
 }

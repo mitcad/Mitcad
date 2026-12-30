@@ -9,8 +9,8 @@
 //! linked designs, and left out of packs, title blocks, purge volumes, the
 //! build volume, a CAM setup, a single body, distances, contact and what is
 //! in a tool's way unless it is named, each file that is written without it
-//! saying so; and a feature on an opening's face while the ribs change their
-//! mode.
+//! saying so; a feature on an opening's face while the ribs change their
+//! mode; and the materials of linked ribs and spars (mitcad#7693).
 //!
 //! The expected numbers are worked out here. The wing's chord is the same
 //! everywhere, so its ribs are alike and a spar along a share of the chord
@@ -28,7 +28,9 @@ use mitcad_model::drawing::DecimalSeparator;
 use mitcad_model::features::Brep;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::testing::{MockKernel, remove_temp, unique_temp_dir};
-use mitcad_model::{AccessibilityAnalysis, ComponentKind, Document, FileFormat, REFERENCE_WING};
+use mitcad_model::{
+    AccessibilityAnalysis, ComponentKind, Document, FileFormat, MaterialSource, REFERENCE_WING,
+};
 use mitcad_model_api::DocumentApi;
 
 /// The wing's body, renamed.
@@ -1534,4 +1536,164 @@ fn a_simulation_mesh_takes_the_only_body_that_is_made() {
     edit(&mut doc, "F2", |def| def["source_use"] = json!("physical")).unwrap();
     let both = refused(&doc);
     assert!(both.contains("name the body to mesh"), "{both}");
+}
+
+/// The material of a body, when it has one of its own; None when its
+/// component or nothing gives it one.
+fn material_of(doc: &Document<MockKernel>, body: BodyUid) -> Option<String> {
+    let (material, source) = doc.body_material(body, None);
+    (source == MaterialSource::Body).then(|| material.id.clone())
+}
+
+/// [`material_of`] the body with this name.
+#[track_caller]
+fn own_material(doc: &Document<MockKernel>, name: &str) -> Option<String> {
+    let bodies = doc.bodies();
+    let one = bodies
+        .iter()
+        .find(|one| one.name == name)
+        .unwrap_or_else(|| panic!("no body {name}"));
+    material_of(doc, one.uid)
+}
+
+/// What a rib and the spar are made of.
+#[track_caller]
+fn made_of(doc: &Document<MockKernel>) -> [Option<String>; 2] {
+    ["Rib 1", "Main Spar"].map(|name| own_material(doc, name))
+}
+
+/// Gives the ribs and the spar of the design's Wing Structure these
+/// materials.
+#[track_caller]
+fn make_of(doc: &mut Document<MockKernel>, [rib, spar]: [&str; 2]) {
+    let structure = doc
+        .features()
+        .find(|entry| entry.def.type_name() == "wing_structure")
+        .map(|entry| entry.uid.to_string())
+        .expect("a wing structure");
+    edit(doc, &structure, |def| {
+        def["ribs"][0]["material"] = json!(rib);
+        def["spars"][0]["material"] = json!(spar);
+    })
+    .unwrap();
+}
+
+fn both(materials: [&str; 2]) -> [Option<String>; 2] {
+    materials.map(|id| Some(id.to_owned()))
+}
+
+/// The materials that a Wing Structure gives its bodies come through a
+/// plain link, one with the design's components and one with options, and
+/// follow the file (mitcad#7693).
+#[test]
+fn linked_ribs_and_spars_follow_the_materials_of_their_structure() {
+    let dir = unique_temp_dir("7693-linked");
+    let options = vec![("parameters", json!({"Pitch": "150 mm"}))];
+    for (output, more) in [
+        ("bodies", Vec::new()),
+        ("components", Vec::new()),
+        ("bodies", options),
+    ] {
+        let mut source = built();
+        edit(&mut source, "F2", |def| def["output"] = json!(output)).unwrap();
+        write(&dir, SOURCE, &source);
+        let (mut doc, _) = linking(&dir, SOURCE, &more);
+        assert_eq!(
+            made_of(&doc),
+            both(["wood_balsa", "carbon_fiber"]),
+            "{output} {more:?}"
+        );
+        make_of(&mut source, ["plywood_birch", "wood_spruce"]);
+        write(&dir, SOURCE, &source);
+        doc.update_links(Some(&dir)).unwrap();
+        assert_eq!(
+            made_of(&doc),
+            both(["plywood_birch", "wood_spruce"]),
+            "{output} {more:?}"
+        );
+    }
+    remove_temp(&dir);
+}
+
+/// A joined structure is one body before and after a value of its link
+/// changes, and has a material while all its parts have the same one: with
+/// ribs 150 mm apart the rib of another material is not there any more
+/// (mitcad#7693).
+#[test]
+fn a_linked_joined_structure_takes_its_material_with_other_values() {
+    let dir = unique_temp_dir("7693-joined");
+    let mut source = design(two_panels());
+    // What touches is one solid.
+    source.kernel().counts_solids.set(true);
+    let mut def = structure();
+    def["output"] = json!("joined");
+    def["spars"][0]["material"] = json!("wood_balsa");
+    def["overrides"] = json!([{"rib": "r1:p1.1", "material": "plywood_birch"}]);
+    command(&mut source, json!({"cmd": "add_feature", "def": def}));
+    let made = feature(&source, "F2");
+    assert_eq!(made["status"], "ok", "{made}");
+    write(&dir, SOURCE, &source);
+
+    let kernel = MockKernel::default();
+    kernel.counts_solids.set(true);
+    let options = [("parameters", json!({"Pitch": "100 mm"}))];
+    let (mut doc, component) = linking_in(kernel, &dir, SOURCE, &options);
+    let bodies = doc.component_bodies(component);
+    assert_eq!(own_material(&doc, "Ribs and Spars"), None);
+    command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": component.to_string(),
+               "parameters": {"Pitch": "150 mm"}}),
+    );
+    assert_eq!(doc.component_bodies(component), bodies);
+    assert_eq!(
+        own_material(&doc, "Ribs and Spars").as_deref(),
+        Some("wood_balsa")
+    );
+    remove_temp(&dir);
+}
+
+/// The ribs and spars of a component replaced by a link to its saved design
+/// keep the materials of their Wing Structure and follow the file
+/// (mitcad#7693).
+#[test]
+fn a_structure_replaced_by_its_link_follows_the_files_materials() {
+    let dir = unique_temp_dir("7693-replaced");
+    write(&dir, SOURCE, &built());
+    let (mut doc, component) = linking(&dir, SOURCE, &[("link", json!(false))]);
+    // The link has the component's bodies in their order.
+    let bodies = doc.component_bodies(component);
+    let places = ["Rib 1", "Main Spar"].map(|name| {
+        bodies
+            .iter()
+            .position(|body| doc.body_name(*body) == name)
+            .unwrap_or_else(|| panic!("no body {name}"))
+    });
+    let path = dir.join("replaced.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component.to_string(),
+               "path": path, "base": dir, "replace": true}),
+    );
+    let linked = doc.component_bodies(component);
+    assert_eq!(linked.len(), bodies.len());
+    let parts = places.map(|place| linked[place]);
+    assert_eq!(
+        parts.map(|body| material_of(&doc, body)),
+        both(["wood_balsa", "carbon_fiber"])
+    );
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut file = Document::from_json_at(&text, &path, MockKernel::default()).unwrap();
+    file.kernel().stitch_closes.set(true);
+    file.kernel().physical.set(true);
+    file.recompute();
+    make_of(&mut file, ["plywood_birch", "wood_spruce"]);
+    file.save_file(&path, FileFormat::Auto).unwrap();
+    doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(
+        parts.map(|body| material_of(&doc, body)),
+        both(["plywood_birch", "wood_spruce"])
+    );
+    remove_temp(&dir);
 }

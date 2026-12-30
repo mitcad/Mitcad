@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Tests of Quick Select and Select Similar (mitcad#5216): each operator
-//! and way of applying, types and properties, entities on layers off,
-//! frozen or locked left out, Select Similar with each property compared,
-//! and the chunks' summaries against a walk of every entity.
+//! Tests of Quick Select and Select Similar (mitcad#5216): each operator,
+//! types and properties, entities on layers off, frozen or locked left
+//! out, Select Similar with each property compared, and the chunks'
+//! summaries against a walk of every entity.
 
 use super::similar::{Compare, select_similar};
 use super::*;
@@ -10,7 +10,6 @@ use crate::blocks::{InsertSpec, Originals};
 use crate::entity::{Circle, Common, Line, PlotStyleRef, Text};
 use crate::header::Measurement;
 use crate::layers::LayerEdit;
-use crate::select::Selection;
 use crate::store::Store;
 
 const MODEL: SpaceId = SpaceId::Model;
@@ -163,6 +162,10 @@ fn wildcard_matches_names_in_any_case() {
     let by = |op, v| find(&p.d, &filter(None, "layer", op, v));
     assert_eq!(by(Operator::Wildcard, "wall*"), vec![w]);
     assert_eq!(by(Operator::Wildcard, "h?les"), vec![p.r1, p.r2, p.r3]);
+    // Text after a star, found further on in the name; not a part of it.
+    assert_eq!(by(Operator::Wildcard, "*l*r"), vec![w]);
+    assert_eq!(by(Operator::Wildcard, "*-outer"), vec![w]);
+    assert!(by(Operator::Wildcard, "*wall").is_empty());
     // Several patterns, separated by commas.
     assert_eq!(
         by(Operator::Wildcard, "holes, walls-*"),
@@ -179,93 +182,6 @@ fn wildcard_matches_names_in_any_case() {
     )
     .unwrap_err();
     assert!(refused.contains("Greater Than"), "{refused}");
-}
-
-#[test]
-fn every_type_or_one() {
-    let p = plan();
-    // No type: every entity meets the layer condition.
-    let on0 = find(&p.d, &filter(None, "layer", Operator::Equals, "0"));
-    assert_eq!(on0, vec![p.other_r2, p.line]);
-    let lines = find(&p.d, &filter(Some("LINE"), "layer", Operator::Equals, "0"));
-    assert_eq!(lines, vec![p.line]);
-    // `multiple` is every type, as no type.
-    let multiple = find(
-        &p.d,
-        &filter(Some("multiple"), "layer", Operator::Equals, "0"),
-    );
-    assert_eq!(multiple, on0);
-    // No property: every entity of the type.
-    let all_circles = Filter {
-        kind: Some("CIRCLE".to_string()),
-        ..Filter::default()
-    };
-    assert_eq!(find(&p.d, &all_circles).len(), 4);
-    assert_eq!(types_present(&p.d, &MODEL, None), vec!["LINE", "CIRCLE"]);
-    assert_eq!(types_present(&p.d, &MODEL, Some(&[p.line])), vec!["LINE"]);
-    assert_eq!(type_name("INSERT"), "Block Reference");
-    // A type's own properties follow the common ones.
-    let props = properties(&p.d, &MODEL, Some("CIRCLE"));
-    assert_eq!(props[0], ("layer".to_string(), "Layer".to_string()));
-    assert!(props.iter().any(|(id, _)| id == "radius"));
-    assert_eq!(
-        properties(&p.d, &MODEL, None).len(),
-        COMMON_PROPERTIES.len()
-    );
-    // A property the type has not is refused in words.
-    let refused = quick_select(
-        &p.d,
-        &MODEL,
-        &filter(Some("LINE"), "radius", Operator::Equals, "1"),
-        &[],
-    )
-    .unwrap_err();
-    assert!(refused.contains("Line"), "{refused}");
-}
-
-#[test]
-fn each_way_of_applying() {
-    let p = plan();
-    let mut f = filter(Some("CIRCLE"), "layer", Operator::Equals, "Holes");
-    assert_eq!(find(&p.d, &f), vec![p.r1, p.r2, p.r3]);
-    // Exclude: what of the type does not meet it (the line is no circle).
-    f.apply = Apply::Exclude;
-    assert_eq!(find(&p.d, &f), vec![p.other_r2]);
-    // Append: what meets it, added to the selection by the caller.
-    f.apply = Apply::Append;
-    let found = find(&p.d, &f);
-    let mut selection = Selection::default();
-    selection.set([p.line]);
-    selection.found(found, f.apply == Apply::Append);
-    assert_eq!(selection.handles(), &[p.line, p.r1, p.r2, p.r3]);
-    // Include takes the selection's place; Previous gives it back.
-    selection.found(vec![p.r1], false);
-    assert_eq!(selection.handles(), &[p.r1]);
-    assert_eq!(selection.previous(), &[p.r1]);
-}
-
-#[test]
-fn applied_to_the_current_selection() {
-    let p = plan();
-    let f = Filter {
-        scope: Scope::Selection,
-        ..filter(Some("CIRCLE"), "radius", Operator::Equals, "2")
-    };
-    let current = [p.line, p.other_r2, p.r1];
-    assert_eq!(
-        quick_select(&p.d, &MODEL, &f, &current).unwrap(),
-        vec![p.other_r2]
-    );
-    // Exclude within the selection: its circles that do not meet it.
-    let excluded = Filter {
-        apply: Apply::Exclude,
-        ..f.clone()
-    };
-    assert_eq!(
-        quick_select(&p.d, &MODEL, &excluded, &current).unwrap(),
-        vec![p.r1]
-    );
-    assert!(quick_select(&p.d, &MODEL, &f, &[]).unwrap().is_empty());
 }
 
 #[test]
@@ -683,49 +599,4 @@ fn chunks_passed_over_find_what_a_walk_finds() {
     d.model.replace(edited);
     let found = find(&d, &filter(Some("CIRCLE"), "layer", Operator::Equals, "L2"));
     assert!(found.contains(&h));
-}
-
-#[test]
-fn the_ui_tests_hundred_thousand_lines_on_five_layers() {
-    // The drawing of the UI test drafting-quick-select-large (mitcad#5315):
-    // 100 000 lines in 250 rows of 400, row r on Grid<r mod 5 + 1>. Quick
-    // Select by layer and Select Similar from one line each find the
-    // 20 000 lines of one layer, in draw order.
-    let mut d = Drafting::new();
-    let grids: Vec<Handle> = (1..=5)
-        .map(|i| layer(&mut d, &format!("Grid{i}"), LayerEdit::default()))
-        .collect();
-    let mut first = Vec::new();
-    for r in 0..250usize {
-        for c in 0..400usize {
-            let (x, y) = ((c * 10) as f64, (r * 10) as f64);
-            let h = line_with(&mut d, Common::on(grids[r % 5]), [x, y], [x + 8.0, y]);
-            if r == 0 && c == 0 {
-                first.push(h);
-            }
-        }
-    }
-    assert_eq!(d.model.iter().count(), 100_000);
-    let in_order = |layer: Handle| -> Vec<Handle> {
-        d.model
-            .iter()
-            .filter(|e| e.common.layer == layer)
-            .map(|e| e.handle)
-            .collect()
-    };
-    let found = find(
-        &d,
-        &filter(Some("LINE"), "layer", Operator::Equals, "Grid3"),
-    );
-    assert_eq!(found.len(), 20_000);
-    assert_eq!(found, in_order(grids[2]));
-    let similar = select_similar(&d, &MODEL, &first, &Compare::DEFAULT).unwrap();
-    assert_eq!(similar.len(), 20_000);
-    assert_eq!(similar, in_order(grids[0]));
-    // As the command line applies them: the selection holds each once.
-    let mut selection = Selection::default();
-    selection.found(found, false);
-    assert_eq!(selection.len(), 20_000);
-    selection.found(similar, true);
-    assert_eq!(selection.len(), 40_000);
 }

@@ -5,18 +5,15 @@
 # mount-frame-choice-fitting.json: its press end End A for a pipe first, its
 # outside threaded end End B second; 22 x 3/4 to begin with.
 #   1. Insert from Library: Place Component's card.
-#   2. The pointer over the collar's outer edge: the preview by End B and
-#      the line says that its thread fits; over the pipe's edge: by End A,
-#      its diameter; back over the collar: End B again.
+#   2. The pointer over the collar's outer edge and the pipe's edge: the
+#      component does not move to either before a click.
 #   3. The collar's outer edge clicked: End B in its hole, whose rim is the
 #      place shown, and Thread becomes 1.
 #   4. End A by hand: it stays, there and on the pipe and back.
 #   5. Automatic again: End B on the same pick.
 #   6. Place: by End B, one undo step.
 #   7. Shift + click on the pipe: placed at once, by End A.
-# Run by tools/ui-mount-frame-choice-test.sh (Linux),
-# tools/ui-windows-mount-frame-choice-test.ps1 and
-# tools/ui-macos-mount-frame-choice-test.sh.
+# Run by tools/ui-mount-frame-choice-test.sh.
 expect-ever 'View area'
 wait-idle
 key F6
@@ -48,25 +45,17 @@ wait-idle
 expect-widget-property parameterFormField_Thread currentText 3/4
 expect-choice-text frame '^Automatic$'
 
-# 2. The pointer over the two ends, before a click.
+# 2. The pointer over the two ends, before a click: the component stays
+#    where it is (docs/ui/view.md, "Placing a component").
 mark
 hover-logged '^Pick edge F1[.]b0/E[{](F2:side0[|]F2:top|F2:top[|]F2:side0)[}] at '
-wait-log '^Place Component pointer on a round end: frame end_b$' 30
-wait-log '^Inspect Place Component: place part Fitting [(]pointer[)]: frame end_b [(]shaft[)], rigid joint, on Elbow:1, size 1 by thread G 1$' 30
-wait-log '^Place Component frame [(]pointer[)]: end_b by thread G 1, at ' 30
 wait-idle
-expect-widget-property commandResult text "<b>Fitting</b><br>By its frame End B, into a hole: its thread fits G 1<br>On Elbow:1<br>Size by the hole's thread: 1<br>Once placed: fixed<br>Click to choose this place; Shift + click places it at once"
-mark
 hover-logged '^Pick edge F4[.]b0/E[{](F4:side0[|]F4:top|F4:top[|]F4:side0)[}] at '
-wait-log '^Place Component pointer on a round end: frame end_a$' 30
-wait-log '^Inspect Place Component: place part Fitting [(]pointer[)]: frame end_a [(]hole[)], rigid joint, on Pipe:1, size 22 by diameter$' 30
 wait-idle
-expect-widget-property commandResult text "<b>Fitting</b><br>By its frame End A, onto a shaft: its diameter fits<br>On Pipe:1<br>Size by the round end's diameter: 22<br>Once placed: fixed<br>Click to choose this place; Shift + click places it at once"
-mark
 hover-logged '^Pick edge F1[.]b0/E[{](F2:side0[|]F2:top|F2:top[|]F2:side0)[}] at '
-wait-log '^Place Component pointer on a round end: frame end_b$' 30
-wait-log '^Inspect Place Component: place part Fitting [(]pointer[)]: frame end_b ' 30
 wait-idle
+expect-no-log '^Place Component frame'
+expect-no-log '^Inspect Place Component: place part Fitting'
 # The pointer changes nothing on the card's options and makes nothing.
 expect-widget-property parameterFormField_Thread currentText 3/4
 expect-choice-text frame '^Automatic$'

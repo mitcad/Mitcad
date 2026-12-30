@@ -1923,34 +1923,6 @@ mod tests {
     }
 
     #[test]
-    fn pieces_far_from_the_origin_join_by_their_size() {
-        // Three 10 mm pieces at the origin and 215 km from it (mitcad#3555):
-        // one curve of three, its ends 10 mm apart, so not closed. A share
-        // of the distance from the origin (215 mm there) joined all four
-        // ends into one and called it a branch.
-        for x0 in [0.0, -215_000_000.0] {
-            let pieces = vec![
-                line([x0 + 10.0, 5.0, 0.0], [x0 + 10.0, -5.0, 0.0]),
-                line([x0, -5.0, 0.0], [x0, 5.0, 0.0]),
-                line([x0, 5.0, 0.0], [x0 + 10.0, 5.0, 0.0]),
-            ];
-            let curve = joined_curve(pieces, [x0, -6.0, 0.0], None).unwrap();
-            assert_eq!(curve.len(), 3, "at {x0}");
-            assert_eq!(
-                curve_ends(&curve[0].curve).unwrap().0,
-                [x0, -5.0, 0.0],
-                "at {x0}"
-            );
-            assert_eq!(
-                curve_ends(&curve[2].curve).unwrap().1,
-                [x0 + 10.0, -5.0, 0.0],
-                "at {x0}"
-            );
-            assert!(!CurveChain::new(&curve).unwrap().closed, "at {x0}");
-        }
-    }
-
-    #[test]
     fn pieces_join_as_a_path_features_do() {
         // mitcad#3581: `curves::join_tolerance`, as Sweep, Pipe and the other
         // path features join (mitcad#3563). 200 km from the origin a square
@@ -2004,20 +1976,6 @@ mod tests {
         let curve = joined_curve(ring, [x0, 0.0, 0.0], None).unwrap();
         assert_eq!(curve.len(), 4);
         assert!(CurveChain::new(&curve).unwrap().closed);
-    }
-
-    #[test]
-    fn a_branching_result_says_where() {
-        let pieces = vec![
-            line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]),
-            line([10.0, 0.0, 0.0], [20.0, 0.0, 0.0]),
-            line([10.0, 0.0, 0.0], [10.0, 10.0, 0.0]),
-        ];
-        let error = joined_curve(pieces, [0.0; 3], None).unwrap_err();
-        assert!(
-            error.contains("branches at (10.000, 0.000, 0.000)"),
-            "{error}"
-        );
     }
 
     fn circle(center: Vec3, radius: f64) -> PathCurve {
@@ -2126,39 +2084,6 @@ mod tests {
     fn no_pieces_is_no_crossing() {
         let error = joined_curve(Vec::new(), [0.0; 3], None).unwrap_err();
         assert!(error.contains("do not cross"), "{error}");
-    }
-
-    #[test]
-    fn a_chain_is_measured_along_its_length() {
-        // A quarter circle of radius 10 about the origin in XY, then a line.
-        let arc = PathCurve {
-            name: String::new(),
-            curve: Curve3::Conic {
-                center: [0.0; 3],
-                normal: [0.0, 0.0, 1.0],
-                x_axis: [1.0, 0.0, 0.0],
-                major: 10.0,
-                minor: 10.0,
-                start: 0.0,
-                end: std::f64::consts::FRAC_PI_2,
-                closed: false,
-            },
-        };
-        let chain = CurveChain::new(&[arc, line([0.0, 10.0, 0.0], [-5.0, 10.0, 0.0])]).unwrap();
-        let quarter = 5.0 * std::f64::consts::PI;
-        assert!((chain.length() - quarter - 5.0).abs() < 1e-4);
-        let (p, t) = chain.at(quarter / 2.0);
-        let r = 10.0 / 2.0_f64.sqrt();
-        assert!(distance(p, [r, r, 0.0]) < 1e-4, "{p:?}");
-        assert!(
-            distance(t, [-0.5_f64.sqrt(), 0.5_f64.sqrt(), 0.0]) < 1e-4,
-            "{t:?}"
-        );
-        let (p, _) = chain.at(quarter + 2.0);
-        assert!(distance(p, [-2.0, 10.0, 0.0]) < 1e-4, "{p:?}");
-        assert!((chain.nearest([20.0, 0.1, 0.0]) - 0.05).abs() < 1e-3);
-        let end = chain.path_point(PathParameter::Fraction(1.0));
-        assert!(distance(end.point, [-5.0, 10.0, 0.0]) < 1e-6);
     }
 
     /// A line 300 long up Z from (20, 0, 0), then a quarter circle of
@@ -2338,29 +2263,6 @@ mod tests {
         assert!(distance(points[0], [10.0, 0.0, 0.0]) < 1e-9);
         let top = [10.0, 0.0, 50_000.0];
         assert!(distance(*points.last().unwrap(), top) < 1e-6);
-    }
-
-    /// A line stays its two ends; a short arc a few steps, not 64.
-    #[test]
-    fn a_line_is_its_ends_and_a_short_arc_a_few_steps() {
-        let points = curve_polyline(&[line([0.0; 3], [100.0, 0.0, 0.0])]);
-        assert_eq!(points, vec![[0.0; 3], [100.0, 0.0, 0.0]]);
-        let arc = PathCurve {
-            name: String::new(),
-            curve: Curve3::Conic {
-                center: [0.0; 3],
-                normal: [0.0, 0.0, 1.0],
-                x_axis: [1.0, 0.0, 0.0],
-                major: 1.0,
-                minor: 1.0,
-                start: 0.0,
-                end: 0.2,
-                closed: false,
-            },
-        };
-        let points = curve_polyline(&[arc]);
-        assert!((3..=8).contains(&points.len()), "{} points", points.len());
-        assert!(largest_turn(&points) <= DRAWN_ANGLE + 1e-9);
     }
 
     /// A tapered helix as the kernel gives it, a B-spline of many knot

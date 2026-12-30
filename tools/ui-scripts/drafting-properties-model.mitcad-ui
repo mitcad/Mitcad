@@ -20,9 +20,6 @@
 # clicked. The Model tab shows the extents and 5 % round them, and only
 # that is sure to be in sight whatever the window's shape: every click and
 # drag is there.
-# Run by tools/ui-windows-drafting-properties-model-test.ps1 (Windows),
-# tools/ui-drafting-properties-model-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-properties-model-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

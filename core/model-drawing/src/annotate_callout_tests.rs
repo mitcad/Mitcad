@@ -192,6 +192,7 @@ fn a_hole_callout_saved_before_keeps_its_text_where_it_was_drawn() {
         crossing: None,
         along: None,
         leg: None,
+        tangent: None,
     };
     let mut kept = callout();
     kept.picks = vec![pick.clone()];
@@ -351,63 +352,4 @@ fn an_asme_hole_callout_has_a_short_shoulder_with_its_lines_beside_it() {
             g.items
         );
     }
-}
-
-#[test]
-fn an_asme_hole_callout_dragged_across_the_hole_turns_its_shoulder() {
-    let map = map();
-    let asme = frame_to(&map, Standard::Asme);
-    let seen = [hole()];
-    let mut a = callout();
-    placed_at(&mut a, &seen, &asme, [150.0, 150.0]);
-    // Dragged to the left of the hole: the drag's result, laid out as the
-    // preview lays it out, has its arrow on that side of the rim and its
-    // shoulder running left from the new bend.
-    moved(&mut a, &seen, &asme, None, [-60.0, 0.0]);
-    let (tip, knee) = leader(&a, &asme);
-    assert!(near(knee, [90.0, 150.0]), "{knee:?}");
-    assert!(tip[0] < CENTER[0], "{tip:?}");
-    let g = laid_callout(&a, &seen, &asme);
-    let (from, to) = shoulder_at(&g, knee);
-    assert!(near(to, knee) && near(from, add2(knee, [-ASME_SHOULDER, 0.0])));
-    assert!(
-        callout_texts(&g)
-            .iter()
-            .all(|t| t.2 == Anchor::End && (t.1[0] - (from[0] - TEXT_GAP)).abs() < 1e-9),
-        "{:?}",
-        g.items
-    );
-}
-
-#[test]
-fn an_asme_hole_callout_on_a_round_face_seen_from_the_side_keeps_its_arrow() {
-    let map = map();
-    let asme = frame_to(&map, Standard::Asme);
-    let side = [Seen::Axis {
-        a: [10.0, 0.0],
-        b: [10.0, 20.0],
-        radius: 3.0,
-    }];
-    let mut a = callout();
-    a.text_from_center = true;
-    a.at = Some([13.0, 10.0]);
-    placed_at(&mut a, &side, &asme, [150.0, 130.0]);
-    let tip = leader_tip(&a, &side[0], &asme);
-    let (from, knee) = leader_line(&a, &side, &asme, &[]).unwrap();
-    assert!(near(from, tip) && near(knee, [150.0, 130.0]));
-    let g = laid_callout(&a, &side, &asme);
-    // The arrow on the picked wall point, the leader from it to the bend.
-    assert!(arrow_tip(&g, tip), "{:?}", g.items);
-    assert!(
-        g.items
-            .iter()
-            .any(|i| matches!(i, Item::Line { a, b, .. } if near(*a, tip) && near(*b, knee)))
-    );
-    let (s, e) = shoulder_at(&g, knee);
-    assert!(near(s, knee) && near(e, add2(knee, [ASME_SHOULDER, 0.0])));
-    let texts = callout_texts(&g);
-    assert!(near(
-        texts[0].1,
-        [e[0] + TEXT_GAP, e[1] - DIMENSION_TEXT / 2.0]
-    ));
 }

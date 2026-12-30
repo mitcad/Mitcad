@@ -117,6 +117,7 @@ fn dressup_notes(role: &str) -> Vec<String> {
     let end = "";
     let subjects = [
         format!("{}{role}", check.says("The ")),
+        format!("{}{role}", check.says("A face of the ")),
         format!("{}{role}", check.says("The corner of the ")),
     ];
     let (reaches, mm) = (check.says(" reaches "), check.says(" mm "));
@@ -161,11 +162,10 @@ fn dressup_notes(role: &str) -> Vec<String> {
             check.says(" degrees between the faces"),
         ));
     }
-    notes.push(format!(
-        "{}{}{end}",
-        subjects[0],
-        check.says(" cuts a face it runs over down to a sliver: it leaves a notch there"),
-    ));
+    let notch = check.says(" cuts a face it runs over down to a sliver: it leaves a notch there");
+    let (and, more) = (check.says(" (and "), check.says(" more)"));
+    notes.push(format!("{}{notch}{end}", subjects[0]));
+    notes.push(format!("{}{notch}{and}{{more}}{more}{end}", subjects[0]));
     let the = format!("{}{role}", dressup.says("the "));
     let leaves = dressup.says(" leaves ");
     let left =
@@ -190,7 +190,9 @@ fn dressup_notes(role: &str) -> Vec<String> {
 
 #[test]
 fn the_fillets_notes_are_the_geometrys() {
-    for note in dressup_notes("fillet") {
+    let notes = dressup_notes("fillet");
+    assert_eq!(notes.len(), fillet::GEOMETRY_NOTES.len());
+    for note in notes {
         assert!(fillet::GEOMETRY_NOTES.contains(&note.as_str()), "{note}");
     }
 }
@@ -208,6 +210,7 @@ fn the_chamfers_notes_are_the_geometrys() {
                 .says(" corner type shapes nothing here: no three beveled edges meet at a vertex")
         ));
     }
+    assert_eq!(notes.len(), chamfer::GEOMETRY_NOTES.len());
     for note in notes {
         assert!(chamfer::GEOMETRY_NOTES.contains(&note.as_str()), "{note}");
     }

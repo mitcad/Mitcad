@@ -7,18 +7,15 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentHost.hpp
 # check-all sources: tools/ui-scripts/point-cloud-display.mitcad-ui tools/ui-scripts/point-cloud-display.json tools/cli
 # Point Cloud Display (mitcad#3533) through the real UI, the shared input
-# script tools/ui-scripts/point-cloud-display.mitcad-ui (also run by
-# tools/ui-windows-point-cloud-display-test.ps1 and
-# tools/ui-macos-point-cloud-display-test.sh) on the design mitcad-cli makes
-# of tools/ui-scripts/point-cloud-display.json: a block, a placed
-# component with a sketch, an inclined construction plane and a cloud of
-# 26 points. The panel from the cloud's Browser row sets point size,
-# opacity and colors; its clip keeps the points in a box (typed and
-# dragged), about a face, an origin plane and the inclined plane, and
-# about the placed component's sketch plane while the sketch is edited
-# (a line drawn meanwhile); the Browser row turns the clip off and on,
-# also in the sketch; the design, its undo depth and the cloud's points do
-# not change.
+# script tools/ui-scripts/point-cloud-display.mitcad-ui on the design
+# mitcad-cli makes of tools/ui-scripts/point-cloud-display.json: a block, a
+# placed component with a sketch, an inclined construction plane and a cloud
+# of 26 points. The panel from the cloud's Browser row sets point size,
+# opacity and colors; its clip keeps the points in a box (typed and dragged),
+# about a face, an origin plane and the inclined plane, and about the placed
+# component's sketch plane while the sketch is edited (a line drawn
+# meanwhile); the Browser row turns the clip off and on, also in the sketch;
+# the design, its undo depth and the cloud's points do not change.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-point-cloud-display-test.sh
@@ -27,6 +24,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-point-cloud-display
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

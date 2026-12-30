@@ -464,6 +464,11 @@ public:
   std::vector<JointData> joints;
   // The profile curves' open ends (mitcad#5753), in the model's order.
   std::vector<OpenEndData> openEnds;
+  // Where a profile curve's end touches a curve but is not attached to it
+  // by a shared point or a constraint (the query's `touching_ends`,
+  // mitcad#7657), in sketch coordinates: Open Ends draws a circle round each
+  // and does not count it.
+  std::vector<V2> touchingEnds;
   std::vector<DimensionData> dimensions;
   std::vector<TextData> texts;
   std::vector<PatternData> patterns;

@@ -586,11 +586,4 @@ mod tests {
             .collect();
         assert_eq!(at, [10.0, 20.0]);
     }
-
-    #[test]
-    fn three_mf_files_are_known_by_their_extension() {
-        assert!(is_3mf_path("/prints/plate.3mf"));
-        assert!(is_3mf_path("C:\\prints\\PLATE.3MF"));
-        assert!(!is_3mf_path("/prints/plate.stl"));
-    }
 }

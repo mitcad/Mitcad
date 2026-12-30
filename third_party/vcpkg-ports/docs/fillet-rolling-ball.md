@@ -75,7 +75,23 @@ point (7070).
 
 The sections crowd towards that point, where the projection of the cut on the
 blend may stray: the cut then takes the curve on the blend that the
-intersection made along with it (7105).
+intersection made along with it (7105). Each is measured on the blend's bounds
+and past them, the smaller distance counting, and knots are inserted where a
+curve's poles lie on both sides of a bound before they are moved onto it, so
+that the move bends the curve nowhere else (7140).
+
+Where the ball touches that face, two solutions of the section's equations
+meet (the ball and its mirror image). The sections that the blend's
+approximation asks for near that end are kept on the walked one by the sign
+of the equations' determinant (7115).
+
+Far from the origin the rounding of the coordinates is what limits both the
+sections beside that point and the cut that ends there. A section is found where
+its equations are solved to within that rounding, and the cut is computed with its
+start at the origin and moved back (7816). The contacts' derivative along the
+guide is infinite at that point. Where the equations' derivatives are singular to
+within that rounding they are taken as singular, and the derivative is the finite
+one taken at the origin (7898).
 
 ### 0173-chfi3d-stripe-computed-again-with-occt-inverse-where-rolling-walk-fails
 

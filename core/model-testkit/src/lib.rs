@@ -300,6 +300,10 @@ pub struct MockKernel {
     /// A cut keeps its target's bounds: it takes material from inside the
     /// box, as a member's plumb cuts and birdsmouth notches do (mitcad#521).
     pub cuts_keep_bounds: Cell<bool>,
+    /// Faces that meet in an edge on what a cut leaves (mitcad#6892: a
+    /// hole's wall and the face it opens on, whose edge `edge_curves` gives
+    /// its circle): each pair the result has both faces of.
+    pub cut_edges: RefCell<Vec<(FaceName, FaceName)>>,
     /// A box's faces lie on its bounds (mitcad#524): `face_plane` gives
     /// `bottom` and `top` (-z, +z) and `side0` to `side3` (-y, +x, +y, -x)
     /// there, `face_boxes` each face's slab of the bounds,
@@ -465,6 +469,14 @@ pub struct MockKernel {
     /// history is `empty(<history>)`, without faces, edges or bounds, and
     /// `solid_count` gives it no solid (other shapes are not counted).
     pub empty_results: RefCell<BTreeSet<&'static str>>,
+    /// `boundary_regions` finds no closed region while its tools are at most
+    /// this many (mitcad#7998): a box that leaks, or one whose slit a sheet
+    /// more closes.
+    pub open_until: Cell<usize>,
+    /// Boxes that stand for surface bodies, by their feature (mitcad#7493):
+    /// `solid_count` gives a shape made of these alone no solid, and an
+    /// intersection of such a target or with such a tool has no piece.
+    pub surface_boxes: RefCell<BTreeSet<&'static str>>,
     /// Wrapped Embosses on a turned design (mitcad#1315): with this,
     /// `face_cylinder` gives an extrusion's side its axis along the
     /// extrusion's direction (kept in `extrusion_directions` by feature)
@@ -511,6 +523,10 @@ pub struct MockKernel {
     /// whose bounds overlap the tool's by volume, as a tool that only meets
     /// a target's face leaves it as it was; the others as without this.
     pub cuts_by_bounds: Cell<bool>,
+    /// Joins by the bounds (mitcad#7658): a join touches only the targets
+    /// whose bounds overlap the tool's by volume, so that one that reaches
+    /// none of them fails, as with the geometry kernel.
+    pub joins_by_bounds: Cell<bool>,
     /// Flex routes (mitcad#1713): the problems `flex_route` gives with its
     /// straight route through the nodes; none unless set.
     pub flex_problems: RefCell<Vec<mitcad_model_base::flex::RouteProblem>>,
@@ -526,6 +542,15 @@ pub struct MockKernel {
     /// other is the line where they meet, along the third axis from the
     /// bounds' least to their most; other edges as without this.
     pub box_edges: Cell<bool>,
+    /// With `box_faces` and `box_edges`, an extruded rectangle is a box too
+    /// (mitcad#7286, the welds of a frame's members and plates): the sides
+    /// of every extrusion made while this is on, its two ends and those of a
+    /// part made of it (`end_a`, `end_b`) lie on the bounds, for
+    /// `edge_geometry` and `face_point_normal`.
+    pub extruded_boxes: Cell<bool>,
+    /// The outward normals of those extrusions' sides by face name, shared
+    /// with the kernel's forks (a library part is made in one).
+    pub extruded_sides: Arc<Mutex<BTreeMap<String, [f64; 3]>>>,
     /// The closed or open pockets of every body for Fill Cavity
     /// (mitcad#1818): what `cavity_pieces` gives below the cap besides the
     /// space round the body.
@@ -599,6 +624,11 @@ pub struct MockKernel {
     /// bounds meet into one part (mitcad#2986), so that its parts are the
     /// solids counted.
     pub counts_solids: Cell<bool>,
+    /// The regions an extrusion or a revolution sweeps together fuse where
+    /// they share a piece of a curve, as the kernel fuses touching areas:
+    /// one solid of them, without the walls on it (mitcad#7513). Each region
+    /// is a solid of its own otherwise.
+    pub fuses_regions: Cell<bool>,
     /// Openings in a shape's box (mitcad#3015: a contour's Auto Bottom on
     /// picked edges): rectangles of the XY plane (min, max), the first that
     /// holds a vertical segment's XY deciding, where `segment_crossings`
@@ -999,6 +1029,11 @@ pub struct MockKernel {
     /// gives for those of them the shape has; unsupported without any
     /// (mitcad#6703).
     pub spans_along: RefCell<BTreeMap<String, [f64; 2]>>,
+    /// The cone of a face on one shape, by the shape's history and the face's
+    /// name, with how far the face reaches from the apex along the cone's
+    /// axis: before `face_cones` and `spans_along`, for what a later feature
+    /// left of a tapering thread's cone (mitcad#7638).
+    pub shape_cones: RefCell<BTreeMap<(String, String), MockCone>>,
     /// With `copies_by_bounds`: boxes `points_inside` takes as outside
     /// every shape, the voids a cut leaves that a shape's bounds do not
     /// show (Bend Board's kerfs). A segment not along Z crosses their walls
@@ -1042,6 +1077,9 @@ pub struct MockKernel {
     /// The annotations of files by path, which `read_annotated_file`
     /// gives with what `read_file_structure` reads.
     pub file_annotations: RefCell<BTreeMap<String, ReadAnnotations>>,
+    /// How often the tight box of a shape was asked for (`bounding_box`;
+    /// `enclosing_box` gives the same box without counting, mitcad#7744).
+    pub tight_boxes: Cell<usize>,
 }
 
 /// Each definition's annotations of a tree written, and its views
@@ -1502,6 +1540,31 @@ fn fused_groups(shapes: &[&MockShape]) -> Vec<MockShape> {
         .collect()
 }
 
+/// The solids that sweeping regions together leaves with
+/// [`MockKernel::fuses_regions`]: `parts`, one for each region, those with a
+/// wall in common one solid without it.
+fn fused_regions(parts: Vec<MockShape>) -> Vec<MockShape> {
+    let mut solids: Vec<MockShape> = Vec::new();
+    for part in parts {
+        let mut solid = part;
+        while let Some(at) = solids
+            .iter()
+            .position(|other| other.faces.iter().any(|f| solid.faces.contains(f)))
+        {
+            let other = solids.remove(at);
+            let shared: Vec<FaceName> = other
+                .faces
+                .iter()
+                .filter(|f| solid.faces.contains(f))
+                .cloned()
+                .collect();
+            solid = MockShape::merged(other.history.clone(), &[&other, &solid], &shared);
+        }
+        solids.push(solid);
+    }
+    solids
+}
+
 /// An operation's result made empty ([`MockKernel::empty_results`],
 /// mitcad#1273).
 fn emptied(shape: &MockShape) -> MockShape {
@@ -1765,10 +1828,18 @@ impl MockKernel {
             if dot(normal, sub(origin, middle)) < 0.0 {
                 normal = normal.map(|v| -v);
             }
-            let name = FaceName::side(spec.feature, segment.key.clone());
-            self.side_planes
-                .borrow_mut()
-                .insert(name.to_string(), Plane { origin, normal });
+            let name = FaceName::side(spec.feature, segment.key.clone()).to_string();
+            if self.extruded_boxes.get() {
+                self.extruded_sides
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(name.clone(), normal);
+            }
+            if self.measures_selections.get() {
+                self.side_planes
+                    .borrow_mut()
+                    .insert(name, Plane { origin, normal });
+            }
         }
     }
 
@@ -2400,7 +2471,7 @@ impl Kernel for MockKernel {
                 faces.extend(sides);
             }
             let (min, max) = region.bounds();
-            if self.measures_selections.get() {
+            if self.measures_selections.get() || self.extruded_boxes.get() {
                 self.keep_side_planes(
                     spec,
                     region,
@@ -2449,6 +2520,9 @@ impl Kernel for MockKernel {
             self.rename_faces(part);
         }
         let prisms = self.prisms_of(spec);
+        if self.fuses_regions.get() {
+            parts = fused_regions(parts);
+        }
         if parts.len() == 1 {
             return Ok(MockShape {
                 prisms,
@@ -2528,7 +2602,10 @@ impl Kernel for MockKernel {
             }
             _ => false,
         };
-        if by_bounds || (op == BooleanOp::Cut && self.cuts_by_bounds.get()) {
+        if by_bounds
+            || (op == BooleanOp::Cut && self.cuts_by_bounds.get())
+            || (op == BooleanOp::Join && self.joins_by_bounds.get())
+        {
             for (i, target) in targets.iter().enumerate() {
                 if let (Some(t), Some(b)) = (target.bounds, tool.bounds)
                     && !t.overlaps(&b, -1e-9)
@@ -2538,7 +2615,12 @@ impl Kernel for MockKernel {
             }
         }
         let lost = self.lose.borrow().clone();
-        if op != BooleanOp::Join && self.box_booleans.get() {
+        // With `half_space_cuts` too, a half-space cuts by its plane
+        // (mitcad#7286), below.
+        let plane_cut = op == BooleanOp::Cut
+            && self.half_space_cuts.get()
+            && self.box_planes.borrow().contains_key(&tool.history);
+        if op != BooleanOp::Join && self.box_booleans.get() && !plane_cut {
             let output = if self.box_rooms.get() {
                 self.boolean_with_rooms(op, targets, tool, &lost)
             } else {
@@ -2595,6 +2677,10 @@ impl Kernel for MockKernel {
                 if !touched[i] {
                     continue;
                 }
+                if op == BooleanOp::Intersect && (self.is_surface(target) || self.is_surface(tool))
+                {
+                    continue;
+                }
                 if by_bounds && within_tool(target) {
                     let mut shape = (*target).clone();
                     shape.history = format!("common({},{})", target.history, tool.history);
@@ -2636,6 +2722,15 @@ impl Kernel for MockKernel {
                     }
                     if op == BooleanOp::Cut {
                         self.split_named_faces(&mut shape, target, tool);
+                        for (a, b) in self.cut_edges.borrow().iter() {
+                            let edge = (a.clone(), b.clone());
+                            if shape.has_face(a)
+                                && shape.has_face(b)
+                                && !shape.edges.contains(&edge)
+                            {
+                                shape.edges.push(edge);
+                            }
+                        }
                     }
                     pieces.push(BooleanPiece {
                         shape,
@@ -3213,7 +3308,24 @@ impl Kernel for MockKernel {
 
     fn bounding_box(&self, shape: &MockShape) -> Result<Option<BoundingBox>, KernelError> {
         self.offered("bounding_box", "bounding boxes")?;
+        self.tight_boxes.set(self.tight_boxes.get() + 1);
         Ok(shape.bounds)
+    }
+
+    fn enclosing_box(&self, shape: &MockShape) -> Result<Option<BoundingBox>, KernelError> {
+        self.offered("bounding_box", "bounding boxes")?;
+        Ok(shape.bounds)
+    }
+
+    /// Whether the monitor of `interruptible` is cancelled, for a kernel
+    /// whose operations stop then.
+    fn stop_requested(&self) -> bool {
+        self.stop_on_cancel.get()
+            && self
+                .interrupt
+                .borrow()
+                .as_ref()
+                .is_some_and(|monitor| monitor.is_cancelled())
     }
 
     /// The bounding box's volume and centre, when [`MockKernel::measures`].
@@ -3317,6 +3429,7 @@ impl Kernel for MockKernel {
         if !self.measures_selections.get() {
             return Err(KernelError::Unsupported("measurement"));
         }
+        self.call("measure")?;
         let kind = match selection.name {
             None => "body",
             Some(TopoName::Face(_)) => "face",
@@ -3942,7 +4055,7 @@ impl Kernel for MockKernel {
             .get(&face.to_string())
             .copied();
         if sphere.is_none() && self.box_faces.get() {
-            let side = box_side(plain_role(face));
+            let side = self.side_of(face);
             let (Some((axis, high)), Some(bounds), true) =
                 (side, shape.bounds, shape.has_face(face))
             else {
@@ -4215,6 +4328,9 @@ impl Kernel for MockKernel {
             });
         }
         let mark = self.turn_mark(spec, full);
+        if self.fuses_regions.get() {
+            parts = fused_regions(parts);
+        }
         if parts.len() == 1 {
             let mut shape = parts.remove(0);
             shape.history.push_str(&mark);
@@ -5099,6 +5215,10 @@ impl Kernel for MockKernel {
                     ));
                 }
             }
+            // As before MitCad 0.97 (mitcad#7741).
+            if spec.older_start {
+                last.push_str(" with its older start");
+            }
         }
         let around = mitcad_model_base::curves::is_closed(spec.path)
             && spec.extent1 + spec.extent2 >= 1.0 - 1e-9;
@@ -5739,7 +5859,7 @@ impl Kernel for MockKernel {
         {
             let [a, b] = edge.faces();
             if let (Some((axis_a, high_a)), Some((axis_b, high_b))) =
-                (box_side(plain_role(a)), box_side(plain_role(b)))
+                (self.side_of(a), self.side_of(b))
                 && axis_a != axis_b
             {
                 let along = 3 - axis_a - axis_b;
@@ -6172,6 +6292,7 @@ impl Kernel for MockKernel {
             measures: self.measures.clone(),
             end_cones: self.end_cones.clone(),
             spans_along: self.spans_along.clone(),
+            shape_cones: self.shape_cones.clone(),
             sampled_edges: self.sampled_edges.clone(),
             body_curves: self.body_curves.clone(),
             fail: self.fail.clone(),
@@ -6222,6 +6343,7 @@ impl Kernel for MockKernel {
             half_space_cuts: self.half_space_cuts.clone(),
             box_planes: self.box_planes.clone(),
             cuts_keep_bounds: self.cuts_keep_bounds.clone(),
+            cut_edges: self.cut_edges.clone(),
             box_faces: self.box_faces.clone(),
             stitch_closes: self.stitch_closes.clone(),
             split_faces: self.split_faces.clone(),
@@ -6239,6 +6361,8 @@ impl Kernel for MockKernel {
             blind_hole_floor: self.blind_hole_floor.clone(),
             round_faces: self.round_faces.clone(),
             empty_results: self.empty_results.clone(),
+            open_until: self.open_until.clone(),
+            surface_boxes: self.surface_boxes.clone(),
             extrusion_axes: self.extrusion_axes.clone(),
             extrusion_directions: Arc::clone(&self.extrusion_directions),
             crossing: self.crossing.clone(),
@@ -6249,9 +6373,12 @@ impl Kernel for MockKernel {
             prisms: Arc::clone(&self.prisms),
             face_gaps: self.face_gaps.clone(),
             cuts_by_bounds: self.cuts_by_bounds.clone(),
+            joins_by_bounds: self.joins_by_bounds.clone(),
             flex_problems: self.flex_problems.clone(),
             end_ports: self.end_ports.clone(),
             box_edges: self.box_edges.clone(),
+            extruded_boxes: self.extruded_boxes.clone(),
+            extruded_sides: Arc::clone(&self.extruded_sides),
             cavities: self.cavities.clone(),
             silhouettes: self.silhouettes.clone(),
             box_booleans: self.box_booleans.clone(),
@@ -6261,6 +6388,7 @@ impl Kernel for MockKernel {
             free_edge_copies: self.free_edge_copies.clone(),
             copies_by_size: self.copies_by_size.clone(),
             counts_solids: self.counts_solids.clone(),
+            fuses_regions: self.fuses_regions.clone(),
             openings: self.openings.clone(),
             filled: self.filled.clone(),
             extrude_fail_starts: self.extrude_fail_starts.clone(),
@@ -7143,7 +7271,8 @@ impl Kernel for MockKernel {
     /// `region(<the tools' histories>|<planes>)`. A point on a wall lies on
     /// a face; one without a wall on both sides on some axis is in an open
     /// region, its gap the point moved to the end of the tools' boxes on
-    /// that side.
+    /// that side. No region at all with few tools:
+    /// [`MockKernel::open_until`].
     fn boundary_regions(
         &self,
         feature: FeatureUid,
@@ -7196,7 +7325,8 @@ impl Kernel for MockKernel {
             walls[2].len().saturating_sub(1),
         ];
         let mut regions = Vec::new();
-        for ix in 0..gaps[0] {
+        let open = tools.len() <= self.open_until.get();
+        for ix in 0..if open { 0 } else { gaps[0] } {
             for iy in 0..gaps[1] {
                 for iz in 0..gaps[2] {
                     let at = [ix, iy, iz];
@@ -8931,7 +9061,7 @@ impl Kernel for MockKernel {
             None => (0.0, length(&spec.side1)),
         };
         self.specs.borrow_mut().push(format!(
-            "extrude_face {} {face} key {} {}from {}: {}{}{}{}{}{}",
+            "extrude_face {} {face} key {} {}from {}: {}{}{}{}{}{}{}",
             spec.feature,
             spec.key,
             if spec.reversed { "reversed " } else { "" },
@@ -8964,6 +9094,12 @@ impl Kernel for MockKernel {
                 format!(" profile offset {}", number(spec.profile_offset))
             } else {
                 String::new()
+            },
+            // The older way of an extrusion up to an object (mitcad#7495).
+            if spec.direction_by_offset {
+                " directed by its offset"
+            } else {
+                ""
             }
         ));
         let key = || Some(RoleKey::Face(Box::new(spec.key.clone())));
@@ -9685,7 +9821,7 @@ impl Kernel for MockKernel {
     /// are not counted (as a kernel that cannot tell).
     fn solid_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
         self.offered("solid_count", "solid counts")?;
-        if shape.history.starts_with("empty(") {
+        if shape.history.starts_with("empty(") || self.is_surface(shape) {
             Ok(0)
         } else if self.counts_solids.get() {
             Ok(fused_solids(shape))
@@ -10308,7 +10444,8 @@ impl Kernel for MockKernel {
             .collect())
     }
 
-    /// The spans of `spans_along` of the faces the shape has, together.
+    /// The spans of `shape_cones`, else of `spans_along`, of the faces the
+    /// shape has, together.
     fn faces_along(
         &self,
         shape: &MockShape,
@@ -10317,13 +10454,18 @@ impl Kernel for MockKernel {
     ) -> Result<Option<[f64; 2]>, KernelError> {
         self.offered("faces_along", "faces along an axis")?;
         let spans = self.spans_along.borrow();
-        if spans.is_empty() {
+        let cones = self.shape_cones.borrow();
+        if spans.is_empty() && cones.is_empty() {
             return Err(KernelError::Unsupported("faces along an axis"));
         }
+        let span = |face: String| match cones.get(&(shape.history.clone(), face.clone())) {
+            Some((_, span)) => Some(*span),
+            None => spans.get(&face).copied(),
+        };
         Ok(faces
             .iter()
             .filter(|face| shape.has_face(face))
-            .filter_map(|face| spans.get(&face.to_string()).copied())
+            .filter_map(|face| span(face.to_string()))
             .reduce(|[a, b], [c, d]| [a.min(c), b.max(d)]))
     }
 
@@ -10353,13 +10495,20 @@ impl Kernel for MockKernel {
         })
     }
 
-    /// The cone `face_cones` holds for the face, if the shape has it.
+    /// The cone `shape_cones` or else `face_cones` holds for the face, if the
+    /// shape has it.
     fn face_cone(
         &self,
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::kernel::ConeFace, KernelError> {
         self.offered("face_cone", "face cones")?;
+        let on_shape = (shape.history.clone(), face.to_string());
+        if let Some((cone, _)) = self.shape_cones.borrow().get(&on_shape)
+            && shape.has_face(face)
+        {
+            return Ok(*cone);
+        }
         match self.face_cones.borrow().get(&face.to_string()) {
             Some(cone) if shape.has_face(face) => Ok(*cone),
             _ => Err(KernelError::failed(format!("face {face} is not conical"))),
@@ -13259,6 +13408,51 @@ impl Kernel for MockKernel {
             .cloned()
             .collect())
     }
+
+    // Faces offset alone with the roundings beside them kept (mitcad#7919):
+    // the shape gets the moved face's place, a flat end's through the bounds
+    // along z and a round face's through its cylinder, so that a feature
+    // that reads the size back finds the one it asked for.
+    fn offset_faces_keeping_rounds(
+        &self,
+        _feature: FeatureUid,
+        body: &MockShape,
+        faces: &[FaceName],
+        distance: f64,
+    ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "offset_faces_keeping_rounds",
+            "offset faces keeping the roundings beside them",
+        )?;
+        self.call("offset_faces_keeping_rounds")?;
+        let mut moved = MockShape {
+            history: format!("offset({},{},rounds)", body.history, number(distance)),
+            ..body.clone()
+        };
+        for face in faces {
+            if let Ok(cylinder) = self.cylinder_of(body, face) {
+                let out = if cylinder.internal {
+                    -distance
+                } else {
+                    distance
+                };
+                self.shape_cylinders.borrow_mut().insert(
+                    (moved.history.clone(), face.to_string()),
+                    Cylinder {
+                        radius: cylinder.radius + out,
+                        ..cylinder
+                    },
+                );
+            } else if let Some(bounds) = &mut moved.bounds {
+                match plain_role(face) {
+                    "end" | "end_b" => bounds.max[2] += distance,
+                    "start" | "end_a" => bounds.min[2] -= distance,
+                    _ => {}
+                }
+            }
+        }
+        Ok(moved)
+    }
 }
 
 /// What a continued call's own thread needs of the mock kernel (mitcad#4163,
@@ -14114,6 +14308,31 @@ impl MockKernel {
             .map_or(index % 6, |(axis, high)| 2 * (2 - axis) + usize::from(high))
     }
 
+    /// The side of the bounds a face lies on: a box's, or an extruded
+    /// rectangle's ([`MockKernel::extruded_boxes`], mitcad#7286).
+    fn side_of(&self, face: &FaceName) -> Option<(usize, bool)> {
+        let role = plain_role(face);
+        if let Some(side) = box_side(role) {
+            return Some(side);
+        }
+        if !self.extruded_boxes.get() {
+            return None;
+        }
+        match role {
+            "start" | "end_a" => Some((2, false)),
+            "end" | "end_b" => Some((2, true)),
+            _ => {
+                let normal = *self
+                    .extruded_sides
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&plain_face(face).to_string())?;
+                let axis = (0..3).find(|i| normal[*i].abs() > 1.0 - 1e-9)?;
+                Some((axis, normal[axis] > 0.0))
+            }
+        }
+    }
+
     /// The extrusion a shape is made of, measured exactly
     /// ([`MockKernel::prism_profiles`], mitcad#6562).
     fn prism_of(&self, shape: &MockShape) -> Option<MockPrism> {
@@ -14768,6 +14987,10 @@ fn filled_crossings(boxes: &[BoundingBox], from: [f64; 3], to: [f64; 3]) -> Vec<
     out
 }
 
+/// A cone of [`MockKernel::shape_cones`], with how far its face reaches from
+/// the apex along the axis.
+pub type MockCone = (mitcad_model_base::kernel::ConeFace, [f64; 2]);
+
 /// An opening of [`MockKernel::openings`]: its XY rectangle (min, max) and
 /// its floor's height (None: through).
 pub type MockOpening = ([f64; 2], [f64; 2], Option<f64>);
@@ -14888,6 +15111,18 @@ impl MockKernel {
             .unwrap_or_else(|_| SurfaceGeometry::Other {
                 kind: "plane".to_owned(),
             })
+    }
+
+    /// Whether every box a shape is made of is a surface body
+    /// ([`MockKernel::surface_boxes`]).
+    fn is_surface(&self, shape: &MockShape) -> bool {
+        let surfaces: usize = self
+            .surface_boxes
+            .borrow()
+            .iter()
+            .map(|feature| shape.history.matches(&format!("box({feature}:")).count())
+            .sum();
+        surfaces > 0 && surfaces == shape.history.matches("box(").count()
     }
 
     /// [`MockKernel::openings`]: where a vertical segment over an opening

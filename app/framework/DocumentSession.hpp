@@ -157,6 +157,10 @@ public:
     QJsonObject answer;
     QString error;
     bool cancelled = false;
+    // queriesAsync: something may have changed the document since the job
+    // began (a job that gave way to a command is told of its end after that
+    // command, mitcad#7910): its answers are of the document before.
+    bool modelChanged = false;
     bool succeeded() const { return error.isEmpty() && !cancelled; }
   };
 
@@ -284,7 +288,11 @@ public:
   // mitcad#4944): `read` gets each request's answer on the worker with its
   // index, in order, or the model's refusal of it as `error` (the job goes
   // on with the next). The job gives way as queryAsync's does: a cancelled
-  // result then, after the reads `read` was given. As queryAsync otherwise,
+  // result then, after the reads `read` was given, also the one that was
+  // answered in full although the job was asked to stop meanwhile
+  // (mitcad#7910: dropped, it was measured again from the start). The
+  // result says whether the document may have changed since
+  // (AsyncResult::modelChanged). As queryAsync otherwise,
   // except that it gives way to anything (readsGiveWay): a window's
   // modelBusy does not count it, and every use of the document stops it
   // first (idleDocument, runJob, startAsync, runtimeCommandAsync,
@@ -293,6 +301,14 @@ public:
   using QueriesRead = std::function<void(int index, const QJsonValue& answer, const QString& error)>;
   bool queriesAsync(const QString& label, const QVector<QJsonObject>& requests, QueriesRead read, QObject* context,
                     Completion completion);
+  // A read of the document that is more than one query's answer (a placed
+  // component with its threads modeled, mitcad#7715): `read` runs on the
+  // worker, keeps what the caller wants of it and returns the shapes it read
+  // for the view, which the job then meshes (the final tier). The job gives
+  // way as queriesAsync's does, also while it meshes; an error is the
+  // result's.
+  using DocumentRead = std::function<DisplayShapes(const Document& document)>;
+  bool readAsync(const QString& label, DocumentRead read, QObject* context, Completion completion);
   // Such a job gives way to what the UI thread must do at once while it
   // runs (a window beside Send to Slicer's panel that changes or reads the
   // design, mitcad#1121): cancelled and waited for, its end handled now
@@ -463,6 +479,10 @@ private:
   // until the driver lets it go, also through a cancel: a read that gives
   // way slowly (mitcad#3826).
   std::shared_ptr<std::atomic<bool>> m_testHoldQuery = std::make_shared<std::atomic<bool>>(false);
+  // Hold a read that is waited for with the window running (runReadJob, the
+  // body edges in the sketch plane) before the model's work until the driver
+  // lets it go or it is cancelled (mitcad#7849).
+  std::shared_ptr<std::atomic<bool>> m_testHoldRead = std::make_shared<std::atomic<bool>>(false);
   struct IdleCall {
     QPointer<QObject> context;
     std::function<void()> call;

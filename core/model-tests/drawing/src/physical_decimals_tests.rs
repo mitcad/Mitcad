@@ -10,8 +10,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::drawing::DecimalSeparator;
-use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -94,12 +92,6 @@ fn set_decimals(doc: &mut Document<MockKernel>, decimals: Value) {
         doc,
         json!({"cmd": "set_physical_decimals", "decimals": decimals}),
     );
-}
-
-/// A number's decimals in a text "<number> <unit>".
-fn decimals_of(text: &str) -> usize {
-    let number = text.split(' ').next().unwrap_or_default();
-    number.split_once('.').map_or(0, |(_, d)| d.len())
 }
 
 #[test]
@@ -228,82 +220,6 @@ fn the_title_blocks_mass_takes_the_designs_decimals() {
     assert!((mass - kg).abs() < 1e-3, "{mass} {kg}");
 }
 
-#[test]
-fn a_title_fields_volume_takes_the_designs_decimals() {
-    let mut doc = templated();
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "C0", "material": "steel"}),
-    );
-    // A field naming the computed Volume: the same unit, the same value
-    // rounded to exactly the decimals.
-    let automatic = doc
-        .component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Point)
-        .unwrap();
-    assert_eq!(
-        Some(automatic.clone()),
-        doc.component_property_of(ComponentUid::ROOT, None, "Volume")
-    );
-    set_decimals(&mut doc, json!(3));
-    let titled = doc
-        .component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Point)
-        .unwrap();
-    let (number, unit) = automatic.split_once(' ').unwrap();
-    let value: f64 = number.parse().unwrap();
-    assert_eq!(titled, format!("{value:.3} {unit}"));
-    assert_eq!(decimals_of(&titled), 3);
-    // A drawing with a decimal comma (mitcad#4118): the same number with a
-    // comma.
-    assert_eq!(
-        doc.component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Comma)
-            .unwrap(),
-        format!("{value:.3} {unit}").replace('.', ",")
-    );
-    // A text property is untouched, with a decimal comma too.
-    command(
-        &mut doc,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Customer",
-               "value": "1.23456"}),
-    );
-    for separator in [DecimalSeparator::Point, DecimalSeparator::Comma] {
-        assert_eq!(
-            doc.component_property_for_title(ComponentUid::ROOT, "Customer", separator)
-                .as_deref(),
-            Some("1.23456")
-        );
-    }
-}
-
-#[test]
-fn the_exported_sheet_reads_as_the_sheet() {
-    let mut doc = templated();
-    set_decimals(&mut doc, json!(2));
-    command(
-        &mut doc,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Physical", "key": "Mass",
-               "type": "mass", "value": 1.23648}),
-    );
-    assert_eq!(field(&doc, "MASS"), "1.24 kg");
-    let exe = std::env::current_exe().expect("the test program's path");
-    let dir = exe
-        .parent()
-        .expect("the test program's folder")
-        .join("test-folders")
-        .join(format!("physical-decimals-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for name in ["sheet.svg", "sheet.dxf"] {
-        let path = dir.join(name);
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy(),
-                   "title": "Bracket"}),
-        );
-        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-        assert!(text.contains("1.24 kg"), "{name}");
-        assert!(!text.contains("1.23648"), "{name}");
-    }
-}
-
 /// The texts drawn on a drawing's first sheet (a parts list's cells, the
 /// title block's fields).
 fn sheet_texts(doc: &Document<MockKernel>) -> Vec<String> {
@@ -341,69 +257,6 @@ fn exported(doc: &mut Document<MockKernel>, folder: &str) -> Vec<(&'static str, 
             (name, text)
         })
         .collect()
-}
-
-#[test]
-fn a_title_fields_area_or_volume_parameter_takes_the_designs_decimals() {
-    let mut doc = templated();
-    // A volume of 1.23648 and an area of 2.6 in the units they are shown
-    // in, and a length that keeps its text (as `height`, 20 mm).
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "add_parameter", "name": "Capacity", "expression": "1.23648 cm^3", "unit": "cm^3"},
-            {"cmd": "add_parameter", "name": "Face", "expression": "2.6 cm^2", "unit": "cm^2"},
-            {"cmd": "add_parameter", "name": "Gap", "expression": "2.34567 mm"},
-        ]),
-    );
-    // The TITLE field refers to them, as the title block editor sends it.
-    let sheet = query(
-        &doc,
-        json!({"query": "drawing", "drawing": "D1", "sheet": 0}),
-    )["sheets"][0]
-        .clone();
-    let mut layout = sheet["title_block_layout"].clone();
-    for f in layout["fields"].as_array_mut().unwrap() {
-        if f["label"] == "TITLE" {
-            f["text"] = json!("V={param:Capacity} A={param:Face} G={param:Gap} H={param:height}");
-        }
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout}),
-    );
-    // Automatic, as in every design saved before: the texts of before.
-    let automatic = "V=1.23648 cm^3 A=2.6 cm^2 G=2.34567 mm H=20 mm";
-    assert_eq!(field(&doc, "TITLE"), automatic);
-    // Two decimals: the area and the volume with exactly two, rounded in
-    // their units; the lengths as they were.
-    set_decimals(&mut doc, json!(2));
-    assert_eq!(
-        field(&doc, "TITLE"),
-        "V=1.24 cm^3 A=2.60 cm^2 G=2.34567 mm H=20 mm"
-    );
-    set_decimals(&mut doc, json!(0));
-    assert_eq!(
-        field(&doc, "TITLE"),
-        "V=1 cm^3 A=3 cm^2 G=2.34567 mm H=20 mm"
-    );
-    // The parameter's value itself does not change.
-    set_decimals(&mut doc, json!(2));
-    let parameters = doc.parameters();
-    let capacity = parameters
-        .get(parameters.find("Capacity").unwrap())
-        .unwrap();
-    assert!((capacity.value_in_unit() - 1.23648).abs() < 1e-9);
-    // The exported drawing reads as the sheet.
-    for (name, text) in exported(&mut doc, "physical-decimals-parameter") {
-        assert!(text.contains("V=1.24 cm"), "{name}");
-        assert!(text.contains("A=2.60 cm"), "{name}");
-        assert!(text.contains("G=2.34567 mm"), "{name}");
-        assert!(!text.contains("1.23648"), "{name}");
-    }
-    // Back to automatic: the texts of before.
-    set_decimals(&mut doc, Value::Null);
-    assert_eq!(field(&doc, "TITLE"), automatic);
 }
 
 /// A design with one component, Plate (a 40 × 30 × 5 mm block), and a

@@ -4,7 +4,7 @@
 # check-all sources: app/view/CommandSketches.hpp app/OcctViewer.cpp app/framework/CommandSession.cpp
 # check-all sources: app/commands/ExtrudeCommands.cpp app/browser tools/cli
 # The sketches a command shows for its time (mitcad#546), through the real
-# UI; the Windows test is tools/ui-windows-edit-sketches-test.ps1:
+# UI:
 #   - A design (mitcad-cli): Sketch1 (F1) with two 20 x 20 squares, the
 #     first extruded by Extrude1 (F2), so Sketch1 is hidden as a used
 #     sketch is; Sketch2 (F3) with one square extruded by Extrude2 (F4),

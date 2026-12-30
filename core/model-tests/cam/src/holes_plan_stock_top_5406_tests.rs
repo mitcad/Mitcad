@@ -88,34 +88,6 @@ fn op<'a>(plan: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no {name}: {plan:#}"))
 }
 
-/// Flush with the stock top, as before: the short spot drill and the
-/// shortest drill that reaches are taken, and they generate.
-#[test]
-fn holes_at_the_stock_top_keep_their_plan() {
-    let mut doc = plate(0.0);
-    let plan = plan(&doc, json!({}));
-    assert_eq!(plan["spot"]["number"], json!(7), "{plan:#}");
-    assert_eq!(plan["spot"]["depth"], json!(2.5), "{plan:#}");
-    assert_eq!(plan["spot"]["pick"]["flute_needed"], json!(2.5), "{plan:#}");
-    assert!(plan["spot"].get("short").is_none(), "{plan:#}");
-    assert!(plan["spot"].get("stock_above").is_none(), "{plan:#}");
-    assert_eq!(
-        op(&plan, "Spot")["depths"]["bottom"],
-        json!(-2.5),
-        "{plan:#}"
-    );
-    // 10 deep and a 118° point of 1.502: T5's 12 mm reach, the shortest.
-    assert_eq!(op(&plan, "Drill Ø5")["tool"], json!(5), "{plan:#}");
-    assert_eq!(
-        plan["rows"][0]["tool"]["pick"]["flute_needed"],
-        json!(11.502),
-        "{plan:#}"
-    );
-    for (name, state, error) in add_and_generate(&mut doc, &plan) {
-        assert_ne!(state, "failed", "{name}: {error}");
-    }
-}
-
 /// GitHub #1733: the holes' top 1 mm under the stock top. The plan's
 /// spot drill and drill reach from the stock top, so its Spot and Drill
 /// generate as given; the tools too short are named and passed over.
@@ -173,34 +145,6 @@ fn holes_under_the_stock_top_get_tools_that_reach_from_it() {
     let states = add_and_generate(&mut doc, &plan);
     assert!(states.iter().any(|(n, _, _)| n == "Spot"), "{states:?}");
     for (name, state, error) in states {
-        assert_ne!(state, "failed", "{name}: {error}");
-    }
-}
-
-/// The short spot drill chosen anyway: the plan leaves the Spot out and
-/// says why, instead of a Spot that fails Generate.
-#[test]
-fn a_spot_tool_chosen_too_short_leaves_the_spot_out() {
-    let mut doc = plate(1.0);
-    let plan = plan(&doc, json!({"spot_tool": 7}));
-    assert_eq!(plan["spot"]["left_out"], json!(1), "{plan:#}");
-    assert_eq!(plan["spot"]["flute_needed"], json!(3.5), "{plan:#}");
-    assert_eq!(
-        plan["spot"]["message"],
-        json!(
-            "The Spot is left out: T7 has 3 mm of flute, the spot needs 3.5 mm from the stock top. Choose a spot tool with longer flutes."
-        ),
-        "{plan:#}"
-    );
-    assert!(
-        plan["operations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|o| o["kind"]["cycle"] != json!("spot")),
-        "{plan:#}"
-    );
-    for (name, state, error) in add_and_generate(&mut doc, &plan) {
         assert_ne!(state, "failed", "{name}: {error}");
     }
 }

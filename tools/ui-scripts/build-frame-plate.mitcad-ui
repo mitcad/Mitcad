@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: MIT
+# Steel frames (mitcad#7286), on build-frame-plate.json: a post of square
+# tube 40 x 40 x 3 along Y (y -400 to 400), a rail from its side in two
+# pieces that meet at x = 420, an arm from its side at y = 250, and a brace
+# of round tube 30 x 2 that runs into its axis at (0, -100) at 45 degrees;
+# the square tubes' top sides are at z = 20.
+#   1. Ends: the brace's end at the post gets Joint Cope with a gap of 1 mm
+#      in one undo step.
+#   2. The empty cut sheet: Add Components lists the coped end's template,
+#      which goes on the sheet as wide as the tube is round.
+#   3. Frame Plate, Base Plate: both ends of the post picked; an edge
+#      distance of 10 mm is warned of, 20 mm is not; two plates in one undo
+#      step. One end picked again shows its plate's values: 12 mm thick.
+#   4. End Plate: the arm's end against the post, two holes through the
+#      post's wall, the arm shorter by the plate.
+#   5. Splice Plate: over the two rails' joint, without holes.
+#   6. Gusset: in the corner of the rail and the post.
+#   7. Weld, Whole Frame: one member picked welds every place the members
+#      and their plates meet in one undo step: the bolted joint gets none,
+#      the coped end with its gap is left out with the reason.
+#   8. The Bill of Materials window: the plates with their holes, the coped
+#      brace with its angle and the length to saw, and the welds.
+# Run by tools/ui-build-frame-plate-test.sh (Linux),
+# tools/ui-windows-build-frame-plate-test.ps1 (Windows) and
+# tools/ui-macos-build-frame-plate-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+
+# 1. The brace's end coped to the post.
+mark
+command build.ends
+wait-log '^Command Ends started' 20
+wait-idle
+mark
+click-logged '^Panel Ends input part at '
+wait-log '^Pick places:' 20
+click-view-point -60,-160,15
+wait-log '^Inspect Ends: [^ ]+ end a: ' 30
+wait-idle
+mark
+click-logged '^Panel Ends input joint=cope at '
+wait-log '^Inspect Ends: [^ ]+ end a: .*, cope to [^ ]+ at 45 deg; ' 30
+wait-idle
+mark
+type-in '^Panel Ends input joint_gap at ' '1 mm'
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Ends of .*: end a joint cope with C[0-9]+, gap 1 ?mm$' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number angle '{"query": "build_parts"}' parts.4.copes.a.angle
+expect-near ${angle} 0.785398 1e-6 1e-6
+key Escape
+wait-idle
+
+# 2. Its template on the cut sheet. The Browser opens folded or not as its
+# height takes the rows: folded by Collapse All, then its Drawings opened.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/CutSheet1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/CutSheet1 at '
+wait-log '^Ribbon tabs: CUT SHEET ' 30
+wait-idle
+mark
+click-logged '^Drawing Add Parts at '
+focus-dialog '^Add Components$'
+wait-log '^Cut sheet Add Parts dialog also lists: .*: template of coped end A$' 30
+key Ctrl+a
+key Return
+focus-main
+wait-log '^Drawing sheet drawn: 1 views' 30
+wait-idle 30
+expect-model-text '{"query": "cut_sheet", "drawing": "CutSheet1"}' parts.0.coped '^a$'
+# The way round a tube 30 mm wide.
+capture-model-number around '{"query": "cut_sheet", "drawing": "CutSheet1"}' parts.0.size.0
+expect-near ${around} 94.2478 1e-4 1e-3
+command drawing.close
+wait-idle 30
+command view.fit
+wait-idle
+
+# 3. Base plates under both ends of the post.
+mark
+command build.frame_plate
+wait-log '^Command Frame Plate started' 20
+wait-log '^View hint Frame Plate: Click near the ends the base plates go on' 20
+wait-log '^Inspect Frame Plate: asks: Pick where the plates go[.]$' 20
+wait-idle
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+click-view-point 0,-360,20
+wait-log '^Inspect Frame Plate: base: 1 place\(s\): C[0-9]+ a 120x120x10 x1; 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+# The preview has moved the command card: the whole frame in view again.
+command view.fit
+wait-idle
+mark
+click-view-point 0,360,20
+wait-log '^Inspect Frame Plate: base: 2 place\(s\): C[0-9]+ a 120x120x10 x1, C[0-9]+ b 120x120x10 x1; 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+mark
+type-in '^Panel Frame Plate input edge_distance at ' '10 mm'
+wait-log '^Inspect Frame Plate: base: 2 place\(s\): .*; 0 problem\(s\); [1-9][0-9]* warning\(s\): ' 30
+wait-idle
+mark
+type-in '^Panel Frame Plate input edge_distance at ' '20 mm'
+wait-log '^Inspect Frame Plate: base: 2 place\(s\): .*; 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Frame Plate: 2 plate\(s\) base: .*; 0 bolt part\(s\)$' 60
+wait-log '^Frame Plate lists: 2 x Plate 120 x 120 x 10 \(4 x 13[.]5 mm\)$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# One of them again: its values, a thicker plate.
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+command view.fit
+wait-idle
+mark
+click-view-point 0,-360,20
+wait-log '^Frame Plate: the values of C[0-9]+ \(base\) shown$' 30
+wait-log '^Inspect Frame Plate: base: 1 place\(s\): C[0-9]+ a 120x120x10 x1 \(changed\); 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+mark
+type-in '^Panel Frame Plate input thickness at ' '12 mm'
+wait-log '^Inspect Frame Plate: base: 1 place\(s\): C[0-9]+ a 120x120x12 x1 \(changed\); 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Frame Plate: 1 plate\(s\) base: C[0-9]+ Plate 120 x 120 x 12 on C[0-9]+ \(changed\); 0 bolt part\(s\)$' 60
+wait-log '^Frame Plate lists: .*1 x Plate 120 x 120 x 12 \(4 x 13[.]5 mm\)' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 4. The arm's end plate, against the post's side.
+mark
+qt-choice input_type 'End Plate'
+wait-log '^View hint Frame Plate: Click near the ends that stand against another member' 30
+wait-idle
+type-in '^Panel Frame Plate input thickness at ' '10 mm'
+qt-choice input_holes '2'
+qt-choice input_bolt 'M8'
+type-in '^Panel Frame Plate input edge_distance at ' '15 mm'
+wait-idle
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+command view.fit
+wait-idle
+mark
+click-view-point 60,250,20
+wait-log '^Inspect Frame Plate: end: 1 place\(s\): C[0-9]+ a with C[0-9]+ 120x120x10 x1; 0 problem\(s\); ' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Frame Plate: 1 plate\(s\) end: C[0-9]+ Plate 120 x 120 x 10 on C[0-9]+; 0 bolt part\(s\)$' 60
+wait-log '^Frame Plate lists: .*1 x Plate 120 x 120 x 10 \(2 x 9 mm\)' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 5. A splice plate over the rails' joint.
+mark
+qt-choice input_type 'Splice Plate'
+wait-log '^View hint Frame Plate: Click near the joint of two members in line' 30
+wait-idle
+qt-choice input_holes 'None'
+type-in '^Panel Frame Plate input width at ' '30 mm'
+wait-idle
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+command view.fit
+wait-idle
+mark
+click-view-point 390,0,20
+wait-log '^Inspect Frame Plate: splice: 1 place\(s\): C[0-9]+ b with C[0-9]+ 30x80x10 x1; 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Frame Plate: 1 plate\(s\) splice: C[0-9]+ Plate 30 x 80 x 10 on C[0-9]+; 0 bolt part\(s\)$' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 6. A gusset in the corner of the rail and the post.
+mark
+qt-choice input_type 'Gusset'
+wait-log '^View hint Frame Plate: Click a member near the corner the gusset goes in' 30
+wait-idle
+type-in '^Panel Frame Plate input corner_cut at ' '15 mm'
+wait-idle
+mark
+click-logged '^Panel Frame Plate input places at '
+wait-log '^Pick places:' 20
+command view.fit
+wait-idle
+mark
+click-view-point 70,14,20
+wait-log '^Inspect Frame Plate: gusset: 1 place\(s\): C[0-9]+ [ab] with C[0-9]+ 80x80x10 x1; 0 problem\(s\); 0 warning\(s\)$' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Frame Plate: 1 plate\(s\) gusset: C[0-9]+ Plate 80 x 80 x 10 on C[0-9]+; 0 bolt part\(s\)$' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+key Escape
+wait-idle
+command view.fit
+wait-idle
+
+# 7. Every weld of the frame at once.
+mark
+command build.weld
+wait-log '^Command Weld started' 20
+wait-idle
+mark
+qt-choice input_joints 'Whole Frame'
+wait-log '^Panel Weld input members at ' 30
+wait-idle
+mark
+click-logged '^Panel Weld input members at '
+wait-log '^Pick places:' 20
+click-view-point 250,0,20
+wait-log '^Panel Weld members note: Welds: [1-9][0-9]*, bolted: 1, left out: 1$' 90
+wait-idle 60
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Welded the frame: [1-9][0-9]* weld\(s\), 0 welded already, 1 bolted, 1 left out$' 90
+wait-idle 60
+capture made '^Welded the frame: ([0-9]+) weld'
+expect-undo-depth ${start} 1
+capture-model-number welds '{"query": "welds"}' count
+expect-near ${welds} ${made} 0 0
+expect-ever '^Timeline group .*Welds.* at '
+command edit.undo
+wait-idle 60
+capture-model-number none '{"query": "welds"}' count
+expect-near ${none} 0 0 0
+command edit.redo
+wait-idle 60
+capture-model-number again '{"query": "welds"}' count
+expect-near ${again} ${made} 0 0
+
+# 8. The lists.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Cut list plates: 1 x Plate 120 x 120 x 12, .*, holes 4 x 13[.]5 mm$' 30
+expect-log '^Cut list plates: 1 x Plate 120 x 120 x 10, .*, holes 2 x 9 mm$'
+expect-log '^Cut list plates: 1 x Plate 80 x 80 x 10, '
+expect-log '^Cut list row: 1 x .*, 390[.]0 mm, A square, B square'
+# The longest side: the axis's 424.26 mm less the 14.70 from the post's axis
+# to where the tube's outside first comes 1 mm from the post's side.
+expect-log '^Cut list row: 1 x .*, 409[.]6 mm, A Coped, 45°, B square'
+expect-log '^Welds list: [1-9][0-9]* weld'
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+expect-never 'TestDriver: FAIL'

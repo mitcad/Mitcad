@@ -10,8 +10,12 @@ Tutorials..., in both layouts, Floating and Docked:
 - every lesson listed, not started, and started in a design of its own; its
   page loaded with the bridge, ready, at its first part with its progress
   recorded (step 1 of its parts);
-- Drafting: Begin, then its first guide step (the workspace selector)
-  shown at the blank drawing's part;
+- Drafting: Begin, then its first guide step (the workspace selector), its
+  drawing made as the page tells, and the lesson's pane kept beside the
+  drawing (mitcad#7743): on the sheet, the Model tab, back on the sheet and
+  on a second one, in a narrow window, and in Design once the drawing is
+  closed, the page never loaded again and going on at its next part; once
+  left, no pane beside the drawing opened again, wide or narrow;
 - Drawing: Begin, then Open the bracket: its starting design
   (bracket.mitcad) opened in the lesson's window, its solid read by the
   page, then the Create Drawing part's first guide step; left there and
@@ -42,13 +46,19 @@ Usage:
                               [<browser component>] [<example>]
 
 The helpers (the environment, a run of the application, git) are
-tools/ui-tutorials-test.py's.
+tools/ui-tutorials-test.py's. The test's many small files (the source, the
+fetched library, the installed tutorials, the browser's profile, the
+application's settings, the projects a lesson makes) are in a temporary folder
+on Linux (small_files); <directory> keeps the script, the log, the PDF a
+lesson saves and, of a walk that failed, its projects.
 """
+import contextlib
 import importlib.util
 import json
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 
@@ -84,17 +94,50 @@ WALK_LAYOUT = "floating"
 SETTLE_MS = {"drafting-2d": "50", "drawing-part": "50", "assembly-bottom-up": "100", "assembly-hybrid": "100"}
 
 
-def prepare(directory, example=None, runs=base.LAYOUTS):
-    """The example repository as the source (every tutorial's min_mitcad
-    lowered: a development build has the version of CMakeLists.txt) and a
-    folder for each of `runs`, after what an earlier run left is removed.
-    Returns the source's address and the lessons' manifests."""
+@contextlib.contextmanager
+def small_files(directory):
+    """The folder of the files no one reads after the run, some 600 small
+    ones: the source and each run's own (run_folder). On Linux a temporary
+    folder of the test's own, removed after it:
+    the test cluster's nodes reach the build tree over the network, where
+    making these files, and removing the earlier run's, took up to a quarter
+    of the drawing lesson's time and varied with the network's load
+    (mitcad#7504), and where each version of an assembly lesson's project
+    waited for the file server's disks (mitcad#7810). Elsewhere `directory`,
+    a local disk's, as before."""
+    if not sys.platform.startswith("linux"):
+        yield Path(directory).resolve()
+        return
+    folder = Path(tempfile.mkdtemp(prefix="mitcad-tutorial-lessons-")).resolve()
+    try:
+        yield folder
+    finally:
+        # A browser process that is still ending may write into its profile;
+        # the test runner removes the test's temporary folder in any case.
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_folder(files, run_):
+    """One run's own folder in `files`, run_app's `files`: its cache,
+    installed tutorials, browser profile, settings and recovery files, and a
+    walk's projects."""
+    folder = files / run_
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
+def prepare(directory, files, example=None, runs=base.LAYOUTS):
+    """The example repository as the source, in `files` (every tutorial's
+    min_mitcad lowered: a development build has the version of
+    CMakeLists.txt), and a folder in `directory` for each of `runs`, after
+    what an earlier run left is removed. Returns the source's address and
+    the lessons' manifests."""
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     for name in ["course", "source.git"] + list(runs) + [run_ + ".mitcad-ui" for run_ in runs]:
         base.remove(directory / name)
     example = Path(example).resolve() if example else base.EXAMPLE
-    course = directory / "course"
+    course = files / "course"
     shutil.copytree(example, course)
     # The drawing lesson's bracket: the public tree keeps design files only
     # in the test folders, so while the example has no copy of its own the
@@ -115,8 +158,8 @@ def prepare(directory, example=None, runs=base.LAYOUTS):
     base.git(course, "init", "-q")
     base.git(course, "add", "-A")
     base.git(course, "commit", "-q", "-m", "The example tutorials")
-    source = directory / "source.git"
-    base.git(directory, "clone", "-q", "--bare", str(course), str(source))
+    source = files / "source.git"
+    base.git(files, "clone", "-q", "--bare", str(course), str(source))
     for run_ in runs:
         (directory / run_).mkdir()
     return directory, source.as_posix(), manifests
@@ -181,17 +224,56 @@ def leave():
     return ["mark", "command help.leave_tutorial", "expect-log '^Tutorial: pane closed$' 20", "wait-idle"]
 
 
+def lesson_beside_drawing():
+    """The lesson's pane in sight, its page the same one, and the drawing's
+    bar (its sheets' tabs) not under it."""
+    return [
+        "wait-idle",
+        "expect-widget-property tutorialDock visible true",
+        "expect-widget-property tutorialPage visible true",
+        "expect-widget-property tutorialLeave visible true",
+        "expect-widget-property drawingSheets visible true",
+        "expect-widgets-disjoint tutorialDock drawingBar",
+        "expect-no-log '^Tutorial page loaded'",
+    ]
+
+
+def drafting_in_its_drawing():
+    """From the Drafting lesson's Begin to its fourth part, through the
+    drawing it makes and back to Design; then left, and the drawing opened
+    again without it (mitcad#7743)."""
+    lines = walks.create_drawing() + ["mark", "key Escape", "wait-log '^Drawing tool: selection'"]
+    lines += lesson_beside_drawing()
+    lines += walks.done("blank", 3, walks.part(3, 12, "model-tab"), walks.shown("model"))
+    lines += ["wait-idle", "mark", "click-logged '^Drawing Model tab at '",
+              "wait-log '^Drawing model space shown: D1'", says("done model$")] + lesson_beside_drawing()
+    lines += ["mark", "click-logged '^Drawing Sheet tab 1 at '",
+              "wait-log '^Drawing model space left for sheet 1$'"] + lesson_beside_drawing()
+    lines += ["mark", "click-logged '^Drawing Add Sheet at '",
+              "wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; '"] + lesson_beside_drawing()
+    lines += ["mark", "fit-main-frame 820 760 least"] + lesson_beside_drawing()
+    # Design again: the lesson goes on where it was.
+    lines += ["mark", "command drawing.close", "wait-log '^Drawing closed'", "wait-idle",
+              "expect-widget-property tutorialDock visible true",
+              "expect-no-log '^Tutorial page loaded'"]
+    lines += click("Continue", "model-tab.2") + [walks.part(4, 12, "units")] + leave()
+    lines += ["expect-widget-property tutorialDock visible false"]
+    # Without a lesson.
+    lines += ["window-resize 1280 860", "wait-idle", "mark",
+              "dblclick-logged '^Browser Root/Drawings/Drawing1 at '",
+              "wait-log '^Drawing opened: D1 Drawing1'", "wait-idle",
+              "expect-widget-property drawingSheets visible true",
+              "expect-widget-property tutorialDock visible false",
+              "fit-main-frame 820 760 least", "wait-idle",
+              "expect-widget-property tutorialDock visible false",
+              "window-resize 1280 860", "wait-idle",
+              "mark", "command drawing.close", "wait-log '^Drawing closed'", "wait-idle"]
+    return lines
+
+
 def workflow(source, manifests):
     """The start of every lesson."""
     lines = source_listed(source, manifests, LESSONS)
-
-    # Drafting: the blank drawing's first guide step.
-    lines += started("drafting-2d", manifests["drafting-2d"])
-    lines += click("Begin") + [
-        says("part 2 of 12 blank$"),
-        "expect-log '^Guide: step selector started: ' 30",
-        says("step selector shown$"),
-    ] + leave()
 
     # Drawing: the bracket opened in the lesson's window and read, then the
     # Create Drawing part; left, continued there from the card.
@@ -236,32 +318,42 @@ def workflow(source, manifests):
         "expect-log '^Guide: step new-plate started: target command solid\\.new_component' 30",
         says("step new-plate shown$"),
     ] + leave()
+
+    # Drafting: the blank drawing's part, in its drawing. The last
+    # one: its design is changed, and the next would start in another tab.
+    lines += ["window-resize 1280 860"]
+    lines += started("drafting-2d", manifests["drafting-2d"])
+    lines += click("Begin") + [
+        says("part 2 of 12 blank$"),
+    ] + drafting_in_its_drawing()
     return "\n".join(lines + ["quit"]) + "\n"
 
 
 def run(app, cli, directory, qt_bin=None, component=None, example=None):
     del cli  # the same arguments as the other UI tests; nothing to build here
-    directory, source, manifests = prepare(directory, example)
-    script = workflow(source, manifests)
-    for layout in base.LAYOUTS:
-        (directory / (layout + ".mitcad-ui")).write_text(script, encoding="utf-8")
-        base.run_app(app, directory / layout, layout, qt_bin, component,
-                     script=directory / (layout + ".mitcad-ui"), arguments=("--chrome=" + layout,))
+    with small_files(directory) as files:
+        directory, source, manifests = prepare(directory, files, example)
+        script = workflow(source, manifests)
+        for layout in base.LAYOUTS:
+            (directory / (layout + ".mitcad-ui")).write_text(script, encoding="utf-8")
+            base.run_app(app, directory / layout, layout, qt_bin, component,
+                         script=directory / (layout + ".mitcad-ui"), arguments=("--chrome=" + layout,),
+                         files=run_folder(files, layout))
     print("PASS: the example repository's lessons (Drafting, Drawing, Bottom up, Hybrid) listed and started "
           "from their cards in the Floating and the Docked layout; each page ready at its first part with its "
-          "progress; their first guide steps shown; the drawing lesson's bracket opened and read, then continued "
+          "progress; their first guide steps shown; the drafting lesson's pane kept beside its drawing and back "
+          "in Design; the drawing lesson's bracket opened and read, then continued "
           "from its card at the part it was left at; a checkpoint's check answered in words")
 
 
-def walk_script(lesson, source, manifests, folder):
-    """The walk of one lesson, in `folder`: its start as in workflow(), then
-    every part to Finish."""
-    place = folder.as_posix()
+def walk_script(lesson, source, manifests, folder, projects):
+    """The walk of one lesson, its PDF saved in `folder` and its projects in
+    `projects`: its start as in workflow(), then every part to Finish."""
     steps = {
-        "drafting-2d": lambda: walks.drafting_2d(place + "/plate.pdf"),
-        "drawing-part": lambda: walks.drawing_part(place + "/bracket.pdf"),
-        "assembly-bottom-up": lambda: walks.assembly_bottom_up(place + "/projects"),
-        "assembly-hybrid": lambda: walks.assembly_hybrid(place + "/projects"),
+        "drafting-2d": lambda: walks.drafting_2d(folder.as_posix() + "/plate.pdf"),
+        "drawing-part": lambda: walks.drawing_part(folder.as_posix() + "/bracket.pdf"),
+        "assembly-bottom-up": lambda: walks.assembly_bottom_up(projects.as_posix()),
+        "assembly-hybrid": lambda: walks.assembly_hybrid(projects.as_posix()),
     }[lesson]
     # A size of the window of its own: the places clicked on a sheet and in
     # the view do not depend on the display's.
@@ -274,26 +366,36 @@ def walk(lesson, app, cli, directory, qt_bin=None, component=None, example=None)
     del cli
     if lesson not in LESSONS:
         raise RuntimeError("no lesson %s: %s" % (lesson, ", ".join(LESSONS)))
-    directory, source, manifests = prepare(directory, example, runs=(WALK_LAYOUT,))
-    folder = directory / WALK_LAYOUT
-    (folder / "projects").mkdir()
-    # Git without this computer's own configuration: the versions' author is
-    # the one the lesson's New Project dialog is given.
-    config = folder / "gitconfig"
-    config.write_text("", encoding="utf-8")
-    script = directory / (WALK_LAYOUT + ".mitcad-ui")
-    script.write_text(walk_script(lesson, source, manifests, folder), encoding="utf-8")
-    base.run_app(app, folder, WALK_LAYOUT, qt_bin, component, script=script,
-                 arguments=("--chrome=" + WALK_LAYOUT,),
-                 extra_environment={"MITCAD_PROJECTS_DIR": str(folder / "projects"),
-                                    "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1",
-                                    "MITCAD_TEST_STEP_MS": "10", "MITCAD_TEST_SETTLE_MS": SETTLE_MS[lesson],
-                                    "MITCAD_TEST_STEP_TIMES": "1",
-                                    # What takes the X server's focus: Qt closes
-                                    # an open list when the application loses it.
-                                    "MITCAD_LOG_X_FOCUS": "1",
-                                    # The screen at a failed step, beside the log.
-                                    "MITCAD_TEST_FAILURE_PICTURE": str(folder / "walk")})
+    with small_files(directory) as files:
+        directory, source, manifests = prepare(directory, files, example, runs=(WALK_LAYOUT,))
+        folder = directory / WALK_LAYOUT
+        work = run_folder(files, WALK_LAYOUT)
+        projects = work / "projects"
+        projects.mkdir()
+        # Git without this computer's own configuration: the versions' author is
+        # the one the lesson's New Project dialog is given.
+        config = work / "gitconfig"
+        config.write_text("", encoding="utf-8")
+        script = directory / (WALK_LAYOUT + ".mitcad-ui")
+        script.write_text(walk_script(lesson, source, manifests, folder, projects), encoding="utf-8")
+        try:
+            base.run_app(app, folder, WALK_LAYOUT, qt_bin, component, script=script,
+                         arguments=("--chrome=" + WALK_LAYOUT,), files=work,
+                         extra_environment={"MITCAD_PROJECTS_DIR": str(projects),
+                                            "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1",
+                                            "MITCAD_TEST_STEP_MS": "10", "MITCAD_TEST_SETTLE_MS": SETTLE_MS[lesson],
+                                            "MITCAD_TEST_STEP_TIMES": "1",
+                                            # What takes the X server's focus: Qt closes
+                                            # an open list when the application loses it.
+                                            "MITCAD_LOG_X_FOCUS": "1",
+                                            # The screen at a failed step, beside the log.
+                                            "MITCAD_TEST_FAILURE_PICTURE": str(folder / "walk")})
+        except RuntimeError:
+            # What the lesson had saved until then, beside the log.
+            if work != folder:
+                with contextlib.suppress(OSError):
+                    shutil.copytree(projects, folder / "projects")
+            raise
     if lesson == "drafting-2d":
         walks.check_pdf(folder / "plate.pdf", 2, ("Plate", "PL-001", "ALL DIMENSIONS IN MM. SCALE 1:1"))
     elif lesson == "drawing-part":

@@ -4,8 +4,9 @@
 //!
 //! **BOM Structure** (`Bill of Materials / BOM Structure`) says how a
 //! component enters a Bill of Materials. It is worked out as a library's
-//! values are, Purchased for a library part that is not cut to length and
-//! Normal otherwise, and never stored; a stored value of the same set and
+//! values are, Purchased for a library part that is not cut to length,
+//! Reference for a connector ordered mounted in its profile and Normal
+//! otherwise, and never stored; a stored value of the same set and
 //! key, the user's choice, overrides it.
 //!
 //! - **Normal**: listed, numbered and counted.
@@ -39,6 +40,7 @@
 use std::collections::BTreeMap;
 
 use super::{BomNeed, Document, MaterialSource, PartSignature, PartsListRow};
+use crate::build::{BuildItem, BuildRecord, BuildRole};
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
 use crate::properties::{BOM_SET, BOM_STRUCTURE_KEY, PropertyOwner, PropertyValue};
@@ -161,7 +163,8 @@ impl<K: Kernel> Document<K> {
     /// What a component's BOM Structure is worked out as (mitcad#1985):
     /// Purchased for a library part that is not cut to length, Phantom for
     /// a Drawing Only design's container (mitcad#5815: no part of its own),
-    /// Normal otherwise.
+    /// Reference for a connector that comes mounted in its profile and is
+    /// ordered with it (mitcad#7472), Normal otherwise.
     pub fn bom_structure_default(
         &self,
         component: ComponentUid,
@@ -170,12 +173,32 @@ impl<K: Kernel> Document<K> {
         if self.is_drawing_container(component) {
             return BomStructure::Phantom;
         }
+        if self.comes_mounted(component) {
+            return BomStructure::Reference;
+        }
         let (library, _, cut) = self.library_and_profile(component, row);
         if library && !cut {
             BomStructure::Purchased
         } else {
             BomStructure::Normal
         }
+    }
+
+    /// Whether the component is a connector, or a screw of one, that its
+    /// supplier delivers mounted in the profile (mitcad#7472).
+    fn comes_mounted(&self, component: ComponentUid) -> bool {
+        let components = &self.assembly().components;
+        let record = |c: ComponentUid| self.assembly().component(c)?.build.as_ref();
+        let Some(own) = record(component) else {
+            return false;
+        };
+        let mounted = |r: &BuildRecord| r.connection.as_ref().is_some_and(|c| c.mounted);
+        mounted(own)
+            || own.role == BuildRole::Fastener
+                && components
+                    .iter()
+                    .filter_map(|c| c.build.as_ref())
+                    .any(|r| mounted(r) && r.adds.contains(&BuildItem::Component(component)))
     }
 
     /// A component's BOM Structure: the user's stored choice, else what it

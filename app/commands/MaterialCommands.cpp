@@ -39,8 +39,10 @@
 
 #include "../browser/Bindings.hpp"
 #include "../browser/DocumentHost.hpp"
+#include "../browser/DocumentSnapshot.hpp"
 #include "../browser/LibraryPicker.hpp"
 #include "../framework/Appearances.hpp"
+#include "../framework/InputPicks.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../mcp/LogNames.hpp"
 #include "../print/AppearancePicker.hpp"
@@ -97,6 +99,8 @@ struct MaterialCache {
   // lists are read again.
   QStringList targets;
   bool targetOthers = false;
+  QHash<QString, QString> componentNames; // by uid, as the Browser names them (mitcad#7662)
+  QStringList targetsNamed;               // the row note's targets by name, for its tooltip
 };
 
 const DocumentHost* hostOf(const CommandContext& context) { return dynamic_cast<const DocumentHost*>(&context); }
@@ -122,6 +126,17 @@ void readCache(MaterialCache& cache, const CommandContext& context, bool materia
     }
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Material tools: %1").arg(logname::text(QString::fromUtf8(e.what())));
+  }
+  try {
+    // The Material tool's row note names them.
+    const QJsonObject components =
+        materials ? context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}) : QJsonObject();
+    for (const QJsonValue& value : components.value(QStringLiteral("components")).toArray()) {
+      const QString uid = str(value.toObject(), "uid");
+      cache.componentNames.insert(uid, shownComponentName(uid, str(value.toObject(), "name")));
+    }
+  } catch (const std::exception&) {
+    // The targets are counted, or named without their component.
   }
   QJsonObject configure;
   QJsonArray parameters;
@@ -992,9 +1007,10 @@ void openPicker(const ToolKind& kind, const QString& command, QVector<PickerEntr
       QStringLiteral("input_") + input);
 }
 
-// What the targets have now, for the row under them: "3 bodies: PLA Basic,
-// 1 body: PETG".
-QString materialsNow(const MaterialCache& cache, const CommandState& state, const CommandContext& context) {
+// What the targets have now, for the row under them: "Body1 in Bracket: PLA
+// Basic", "3 bodies: PLA Basic, 1 body: PETG"; the names of several are kept
+// for its tooltip (mitcad#7662).
+QString materialsNow(MaterialCache& cache, const CommandState& state, const CommandContext& context) {
   QVector<TargetState> targets;
   QStringList seen;
   for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
@@ -1006,6 +1022,7 @@ QString materialsNow(const MaterialCache& cache, const CommandState& state, cons
     TargetState target;
     if (item.kind == SelectKind::Component) {
       target.component = true;
+      target.name = cache.componentNames.value(item.owner);
       target.what = QObject::tr("Default");
       for (const QJsonValue& value : cache.designMaterials) {
         if (value.toObject().value(QStringLiteral("components")).toArray().contains(item.owner)) {
@@ -1013,7 +1030,11 @@ QString materialsNow(const MaterialCache& cache, const CommandState& state, cons
         }
       }
     } else {
-      const QString expression = str(bodyRow(cache, item.owner), "material_expr");
+      const QJsonObject row = bodyRow(cache, item.owner);
+      target.name = str(row, "name");
+      // The query names no component for the root's bodies.
+      target.in = cache.componentNames.value(row.value(QStringLiteral("component")).toString(QStringLiteral("C0")));
+      const QString expression = str(row, "material_expr");
       OptionMapping mapping;
       if (!expression.isEmpty()) {
         target.what = OptionMapping::parse(expression, &mapping) ? QObject::tr("varies with %1").arg(mapping.option)
@@ -1036,6 +1057,7 @@ QString materialsNow(const MaterialCache& cache, const CommandState& state, cons
     }
     targets.append(target);
   }
+  cache.targetsNamed = targetsListed(targets);
   return targetsSummary(targets);
 }
 
@@ -1505,6 +1527,9 @@ CommandDef materialCommand(const CommandContext& context) {
       })
       .withRowNote([cache](const CommandState& state, const CommandContext& model) {
         return materialsNow(*cache, state, model);
+      })
+      .withRowNoteTip([cache](const CommandState&, const CommandContext&) {
+        return inputPicksTooltip(cache->targetsNamed, QString());
       })
       .withOnChange([cache, kind](CommandState& state, const CommandContext&) {
         noteTargets(*cache, state);

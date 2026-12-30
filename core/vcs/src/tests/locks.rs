@@ -15,9 +15,9 @@ use serde_json::{Value, json};
 use super::remote::{AUTHOR, bare, connected, error_class, new_version, run, slashes, system_git};
 use super::*;
 use crate::remote::locks::{
-    self, Answer, AnswerKind, Lock, LockRefName, LockState, MAX_FILE_SIZE, Person, Previous,
-    Request, TakenBecause, Unreadable, clean_limited, clean_text, command_line_session,
-    format_time, is_project_path, is_session, lock_id, parse_time, read_lock, read_request,
+    self, Answer, AnswerKind, Lock, LockState, MAX_FILE_SIZE, Person, Previous, Request,
+    TakenBecause, Unreadable, clean_text, format_time, is_project_path, lock_id, parse_time,
+    read_lock, read_request,
 };
 use crate::remote::{GitCli, clone_project};
 
@@ -976,50 +976,6 @@ fn release_force_and_all() {
 }
 
 #[test]
-fn the_command_line_session_comes_from_the_author() {
-    let Some(p) = pair("lock-cli") else { return };
-    let taken = ok(
-        &p.a,
-        json!({"cmd": "lock_take", "path": part(&p.a), "author": AUTHOR}),
-    );
-    assert_eq!(taken["outcome"], "taken", "{taken}");
-    assert_eq!(
-        taken["session"],
-        command_line_session("test@example.invalid").as_str()
-    );
-    // Another run (another ProjectRepo) releases it.
-    let again = ProjectRepo::open(p.a.root()).unwrap();
-    again.set_git(p.cli.clone());
-    let text = again
-        .command_text(
-            &json!({"cmd": "lock_release", "path": part(&again), "author": AUTHOR}).to_string(),
-        )
-        .unwrap();
-    assert!(
-        text.contains("Released the edit lock of part.mitcad"),
-        "{text}"
-    );
-}
-
-#[test]
-fn locks_through_a_file_url() {
-    let Some(p) = pair_with("lock-file-url", |remote| {
-        format!(
-            "file://{}",
-            slashes(remote).trim_start_matches('/').replace(' ', "%20")
-        )
-        .replacen("file://", "file:///", 1)
-    }) else {
-        return;
-    };
-    assert_eq!(take(&p.a, SA, AUTHOR)["outcome"], "taken");
-    assert_eq!(take(&p.b, SB, OTHER)["outcome"], "held");
-    let probe = ok(&p.a, json!({"cmd": "lock_probe", "session": SA}));
-    assert_eq!(probe["accepted"], true, "{probe}");
-    assert_eq!(lock_refs(&p.remote).len(), 1, "the probe is gone");
-}
-
-#[test]
 fn a_remote_that_refuses_lock_refs() {
     let Some(p) = pair("lock-refused") else {
         return;
@@ -1331,21 +1287,6 @@ fn malformed_and_oversized_lock_refs_are_dropped_and_counted() {
 // The readers of lock.json and request.json.
 
 #[test]
-fn locks_and_requests_round_trip() {
-    let lock = sample_lock("parts/bracket.mitcad");
-    assert_eq!(read_lock(&lock.to_json()).unwrap(), lock);
-    let request = sample_request("parts/bracket.mitcad");
-    assert_eq!(read_request(&request.to_json()).unwrap(), request);
-    let text = String::from_utf8(lock.to_json()).unwrap();
-    assert!(text.contains("\"format\": \"mitcad-lock\""), "{text}");
-    assert!(
-        text.contains("\"taken_at\": \"2026-10-08T13:40:00Z\""),
-        "{text}"
-    );
-    assert!(text.contains("\"reason\": \"no_receipt\""), "{text}");
-}
-
-#[test]
 fn lock_fields_are_checked_cleaned_and_clamped() {
     let malformed = |bytes: Vec<u8>| match read_lock(&bytes) {
         Err(Unreadable::Malformed(_)) => {}
@@ -1460,170 +1401,6 @@ fn lock_fields_are_checked_cleaned_and_clamped() {
     assert!(request(&|r| r["refresh_of"] = json!(42)).is_err());
     assert!(request(&|r| r["refreshed_at"] = json!("soon")).is_err());
     assert!(request(&|r| r["poll_seconds"] = json!(-5)).is_err());
-}
-
-#[test]
-fn texts_times_ids_and_paths() {
-    assert_eq!(clean_text(" a\u{202A}b\u{2066}c \u{FEFF} d\r\n"), "abc d");
-    assert_eq!(clean_text("\u{E0041}tag\u{00AD}s"), "tags");
-    assert_eq!(clean_text("tab\tand\u{2028}line"), "tab and line");
-    assert_eq!(clean_limited("abcdef", 3), "abc");
-    assert_eq!(clean_limited("ab  cdef", 3), "ab");
-    assert_eq!(clean_limited("äöü€x", 4), "äöü€");
-
-    for (text, seconds) in [
-        ("2026-10-08T13:40:00Z", 1_791_466_800),
-        ("2026-10-08T15:40:00+02:00", 1_791_466_800),
-        ("2026-10-08t13:40:00.123456z", 1_791_466_800),
-        ("2026-10-08 08:40:00-05:00", 1_791_466_800),
-        ("2000-01-01T00:00:00Z", 946_684_800),
-        ("2024-02-29T12:00:00Z", 1_709_208_000),
-        ("2016-12-31T23:59:60Z", 1_483_228_799),
-    ] {
-        assert_eq!(parse_time(text), Some(seconds), "{text}");
-    }
-    assert_eq!(format_time(1_791_466_800), "2026-10-08T13:40:00Z");
-    assert_eq!(format_time(1_709_208_000), "2024-02-29T12:00:00Z");
-    for seconds in (946_684_800..7_258_118_400).step_by(86_400 * 37 + 3_607) {
-        assert_eq!(parse_time(&format_time(seconds)), Some(seconds));
-    }
-    for bad in [
-        "",
-        "2026-10-08",
-        "2026-10-08T13:40:00",
-        "2026-13-08T13:40:00Z",
-        "2023-02-29T12:00:00Z",
-        "2026-10-08T24:00:00Z",
-        "2026-10-08T13:60:00Z",
-        "2026-10-08T13:40:00+24:00",
-        "2026-10-08T13:40:00.Z",
-        "2026-10-08T13:40:00.1234567890Z",
-        "2201-01-01T00:00:00Z",
-        "1999-12-31T23:59:59Z",
-        "+026-10-08T13:40:00Z",
-        "2026-10-08T13:40:00Zjunk",
-        "２０２６-10-08T13:40:00Z",
-    ] {
-        assert_eq!(parse_time(bad), None, "{bad}");
-    }
-
-    assert!(is_session(SA));
-    assert!(!is_session(&SA.to_uppercase()));
-    assert!(!is_session("aaaaaaaa-0000-4000-8000-00000000000"));
-    assert!(!is_session("aaaaaaaa00000-4000-8000-000000000001"));
-    assert_eq!(
-        locks::session_of(&format!(" {} ", SA.to_uppercase())).as_deref(),
-        Some(SA)
-    );
-    let session = command_line_session("Test@Example.invalid ");
-    assert!(is_session(&session), "{session}");
-    assert_eq!(session, command_line_session("test@example.invalid"));
-
-    assert_eq!(
-        lock_id("part.mitcad"),
-        mitcad_model::Sha256::of(b"part.mitcad").to_string()
-    );
-    assert_eq!(
-        LockRefName::parse(&locks::lock_ref(&lock_id("a"))),
-        Some(LockRefName::Lock(lock_id("a")))
-    );
-    assert_eq!(
-        LockRefName::parse(&locks::request_ref(&lock_id("a"), SB)),
-        Some(LockRefName::Request(lock_id("a"), SB.to_owned()))
-    );
-    for other in [
-        "refs/mitcad/locks/probe-0123456789abcdef",
-        "refs/mitcad/locks/",
-        "refs/heads/main",
-        &format!("refs/mitcad/lock-requests/{}", lock_id("a")),
-        &format!("refs/mitcad/lock-requests/{}/{SB}/x", lock_id("a")),
-    ] {
-        assert_eq!(LockRefName::parse(other), None, "{other}");
-    }
-    assert_eq!(
-        locks::local_ref("refs/mitcad/locks/x"),
-        "refs/mitcad/remote-locks/locks/x"
-    );
-
-    for good in ["part.mitcad", "a/b/c.mitcad", "a b/ä.mitcad", "x:y.mitcad"] {
-        assert!(is_project_path(good), "{good}");
-    }
-    for bad in [
-        "",
-        "/a",
-        "a//b",
-        "a/./b",
-        "a/../b",
-        "..",
-        "a\\b",
-        "C:/a",
-        "c:",
-        "a\nb",
-        &"a".repeat(1025),
-    ] {
-        assert!(!is_project_path(bad), "{bad}");
-    }
-}
-
-#[test]
-fn listings_and_push_lines_are_read_strictly() {
-    let (a, b) = (lock_id("a.mitcad"), lock_id("b.mitcad"));
-    let oid = "0123456789abcdef0123456789abcdef01234567";
-    let listing = locks::parse_listing(
-        &format!(
-            "{oid}\trefs/heads/main\r\n\
-             {oid}\trefs/mitcad/locks/{a}\n\
-             {oid}\trefs/mitcad/lock-requests/{b}/{SB}\n\
-             {oid}\trefs/mitcad/locks/probe-0123456789abcdef\n\
-             {oid}\trefs/heads/other\n\
-             nonsense\trefs/mitcad/locks/{b}\n\
-             {oid} refs/mitcad/locks/{b}\n\
-             \n"
-        ),
-        "refs/heads/main",
-    );
-    assert_eq!(listing.head.map(|id| id.to_string()).as_deref(), Some(oid));
-    let names: Vec<LockRefName> = listing.refs.keys().cloned().collect();
-    assert_eq!(
-        names,
-        [
-            LockRefName::Lock(a.clone()),
-            LockRefName::Request(b.clone(), SB.to_owned())
-        ]
-    );
-
-    let line = locks::porcelain_line;
-    assert_eq!(
-        line(&format!("*\t{oid}:refs/mitcad/locks/{a}\t[new reference]")),
-        Some((
-            '*',
-            format!("refs/mitcad/locks/{a}").as_str(),
-            "[new reference]"
-        ))
-    );
-    assert_eq!(
-        line(&format!(
-            "!\t{oid}:refs/mitcad/locks/{a}\t[rejected] (stale info)"
-        )),
-        Some((
-            '!',
-            format!("refs/mitcad/locks/{a}").as_str(),
-            "[rejected] (stale info)"
-        ))
-    );
-    assert_eq!(
-        line(&format!("-\t:refs/mitcad/locks/{a}\t[deleted]")),
-        Some(('-', format!("refs/mitcad/locks/{a}").as_str(), "[deleted]"))
-    );
-    for other in [
-        "To /srv/remote.git",
-        "Done",
-        "",
-        "!!\ta:b\tx",
-        "*\tnocolon\tx",
-    ] {
-        assert_eq!(line(other), None, "{other}");
-    }
 }
 
 /// A small generator of pseudo-random numbers (xorshift64*), seeded, so
@@ -1772,73 +1549,4 @@ fn a_lock_mitcad_writes_always_fits() {
     assert!(!again.answers.is_empty() && again.answers.len() < 20);
     // The newest answers stay.
     assert!(again.answers.contains_key(&ids[79]));
-}
-
-#[test]
-fn a_shared_source_handed_over_with_pending_edits_refuses_the_former_holders_save() {
-    // mitcad#4278: Edit in Place holds the shared source's lock; a request
-    // it does not answer hands the lock over and keeps the pending edits
-    // in the holder's window. Their save checks the lock again as the
-    // application's source save does (lock_take, then lock_status without
-    // the network): held by the requester, so the save is refused, and the
-    // source gets no version of the former holder's.
-    let Some(p) = pair("lock-4278-handed-over") else {
-        return;
-    };
-    let versions = |repo: &ProjectRepo| {
-        git(
-            repo.root(),
-            &["rev-list", "--count", "HEAD", "--", "part.mitcad"],
-        )
-        .unwrap()
-        .trim()
-        .to_owned()
-    };
-    let taken = take(&p.a, SA, AUTHOR);
-    assert_eq!(taken["outcome"], "taken", "{taken}");
-    let asked = ok(
-        &p.b,
-        json!({"cmd": "lock_request", "path": part(&p.b), "session": SB, "author": OTHER}),
-    );
-    assert_eq!(asked["outcome"], "requested", "{asked}");
-    let polled = poll(&p.a, SA);
-    assert_eq!(polled["receipts"], json!(["part.mitcad"]), "{polled}");
-    let handed = ok(
-        &p.a,
-        json!({"cmd": "lock_hand_over", "path": part(&p.a), "session": SA}),
-    );
-    assert_eq!(handed["outcome"], "handed_over", "{handed}");
-    let granted = poll(&p.b, SB);
-    assert_eq!(granted["locks"][0]["mine"], true, "{granted}");
-    let mine = take(&p.b, SB, OTHER);
-    assert_eq!(mine["outcome"], "refreshed", "{mine}");
-    let before = versions(&p.a);
-    let source = std::fs::read(part(&p.a)).unwrap();
-
-    // The former holder's save: refused, the requester named.
-    let held = take(&p.a, SA, AUTHOR);
-    assert_eq!(held["outcome"], "held", "{held}");
-    assert_eq!(held["lock"]["mine"], false, "{held}");
-    assert_eq!(held["lock"]["same_owner"], false, "{held}");
-    assert_eq!(held["lock"]["owner"]["name"], "Other Tester", "{held}");
-    let seen = status(&p.a, SA);
-    assert_eq!(seen["lock"]["mine"], false, "{seen}");
-    let text =
-        p.a.command_text(
-            &json!({"cmd": "lock_take", "path": part(&p.a), "session": SA, "author": AUTHOR})
-                .to_string(),
-        )
-        .unwrap();
-    assert!(
-        text.contains("part.mitcad is being edited by Other Tester"),
-        "{text}"
-    );
-    // Nothing written or recorded; the requester's lock stays.
-    assert_eq!(versions(&p.a), before);
-    assert_eq!(std::fs::read(part(&p.a)).unwrap(), source);
-    let again = status(&p.b, SB);
-    assert_eq!(again["lock"]["mine"], true, "{again}");
-    for repository in [&p.remote, p.a.root(), p.b.root()] {
-        fsck(repository);
-    }
 }

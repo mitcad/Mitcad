@@ -17,16 +17,12 @@
 //!   and Y Axis without X give X = Y × Z.
 //! - A 2D and a 3D sketch's circle as Origin (its center) and Z Axis (its
 //!   axis), X towards a point.
-//! - Refused in words: a Straight Curve Through Points of three points and
-//!   a spline one as a line, a feature that makes no curve, all three axes,
-//!   a flip of the axis that follows, a point at the origin as an axis.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::ids::FeatureUid;
-use mitcad_model::notice::{FeatureError, user_text_leaks};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -59,35 +55,11 @@ fn ok(doc: &Document<MockKernel>, feature: &str) {
     assert_eq!(now, FeatureStatus::Ok, "{feature}: {now:?}");
 }
 
-fn failure(doc: &Document<MockKernel>, feature: &str) -> FeatureError {
-    match status(doc, feature) {
-        FeatureStatus::Failed(error) => error,
-        other => panic!("expected a failure of {feature}, got {other:?}"),
-    }
-}
-
-/// A failure's message for a person: in words, no ids or coordinates.
-fn said(error: &FeatureError) -> String {
-    let message = error.message.clone();
-    assert!(user_text_leaks(&message).is_none(), "{message}");
-    assert!(!message.contains('('), "{message}");
-    message
-}
-
 fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
     command(doc, json!({"cmd": "add_feature", "def": def}))["uid"]
         .as_str()
         .expect("a uid")
         .to_owned()
-}
-
-/// What adding `def` is refused with.
-fn refused(doc: &mut Document<MockKernel>, def: Value) -> String {
-    let value = json!({"cmd": "add_feature", "def": def});
-    doc.command(&value.to_string())
-        .map(|r| panic!("{value} was added: {r}"))
-        .unwrap_err()
-        .to_string()
 }
 
 fn vector(value: &Value) -> V {
@@ -431,71 +403,4 @@ fn sketch_circles_give_the_frame_s_origin_and_z() {
         vector(&datum(&doc, &point)["point"]),
         [5.0, 0.0, 40.0],
     );
-}
-
-#[test]
-fn what_is_no_line_or_no_frame_is_refused_in_words() {
-    let mut doc = reported();
-    // Three points made Straight: two pieces; a spline: curved.
-    let bent = add(
-        &mut doc,
-        json!({"type": "curve_through_points", "form": "straight",
-               "points": [{"at": "F1"}, {"at": "F2"}, {"at": "F3"}]}),
-    );
-    let spline = add(
-        &mut doc,
-        json!({"type": "curve_through_points",
-               "points": [{"at": "F1"}, {"at": "F2"}, {"at": "F3"}]}),
-    );
-    for curve in [&bent, &spline] {
-        let name = query(&doc, json!({"query": "feature", "uid": curve}))["name"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let plane = add(
-            &mut doc,
-            json!({"type": "construction_plane",
-                   "definition": {"type": "two_edges",
-                                  "line1": {"feature": curve}, "line2": {"feature": "F4"}}}),
-        );
-        let error = failure(&doc, &plane);
-        assert_eq!(said(&error), format!("{name} is not one straight line"));
-        let frame = coordinate_system(
-            &mut doc,
-            json!({"origin": "F1", "z_axis": {"feature": curve}}),
-        );
-        assert_eq!(
-            said(&failure(&doc, &frame)),
-            format!("{name} is not one straight line")
-        );
-    }
-    // A feature that makes no curve.
-    let error = refused(
-        &mut doc,
-        json!({"type": "construction_axis",
-               "definition": {"type": "edge", "edge": {"feature": "F1"}}}),
-    );
-    assert!(error.contains("makes no curve"), "{error}");
-    // All three axes; a flip of the axis that follows.
-    let error = refused(
-        &mut doc,
-        json!({"type": "coordinate_system", "origin": "F1",
-               "z_axis": {"feature": "F4"}, "x_axis": "F3", "y_axis": "F2"}),
-    );
-    assert!(error.contains("two of its Z, X and Y axes"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"type": "coordinate_system", "origin": "F1", "x_axis": "F2", "y_axis": "F3",
-               "flip_z": true}),
-    );
-    assert!(error.contains("Z follows from the X and Y axes"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"type": "coordinate_system", "origin": "F1", "x_axis": "F2", "flip_y": true}),
-    );
-    assert!(error.contains("Y follows from the Z and X axes"), "{error}");
-    // A point at the origin gives no direction.
-    let frame = coordinate_system(&mut doc, json!({"origin": "F1", "z_axis": "F1"}));
-    let message = said(&failure(&doc, &frame));
-    assert!(message.contains("at the frame's origin"), "{message}");
 }

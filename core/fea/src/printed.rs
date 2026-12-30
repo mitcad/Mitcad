@@ -826,6 +826,34 @@ fn element_shells(mesh: &Mesh, layout: &PrintLayout) -> Vec<ElementShell> {
         .collect()
 }
 
+/// The shell of a print in a mesh's elements, kept for the prints of other
+/// infills (mitcad#7781): it follows the walls, the skins and the build
+/// direction, not the infill. Each element's takes the distances from up to 36
+/// of its points to the faces near them, and a search for the lightest print
+/// tries up to some forty prints of one shell.
+#[derive(Clone, Debug)]
+pub struct PrintShell {
+    build: [f64; 3],
+    thickness: Thicknesses,
+    shells: Vec<ElementShell>,
+}
+
+impl PrintShell {
+    /// The shell of the print `layout` in the elements of `mesh`.
+    fn new(mesh: &Mesh, layout: &PrintLayout) -> Self {
+        Self {
+            build: layout.build,
+            thickness: layout.thicknesses(),
+            shells: element_shells(mesh, layout),
+        }
+    }
+
+    /// Whether the print `layout` has this shell, in the same mesh.
+    fn is_of(&self, layout: &PrintLayout) -> bool {
+        self.build == layout.build && self.thickness == layout.thicknesses()
+    }
+}
+
 /// A share this near 1 is the whole element.
 const WHOLE: f64 = 1.0 - 1e-9;
 
@@ -1245,6 +1273,20 @@ pub fn zoned_materials(
     bodies: &[PrintedBody],
     infills: &[ElementInfill],
 ) -> Result<(Vec<Constitutive>, PrintedResults), String> {
+    zoned_materials_after(&mut None, mesh, layout, bodies, infills)
+}
+
+/// [`zoned_materials`] of one of several prints of the same `mesh`
+/// (mitcad#7781): `last` is the shell of the print before, none for the first
+/// one. It is taken when this print has it too, else this one's is found and
+/// left there.
+pub fn zoned_materials_after(
+    last: &mut Option<PrintShell>,
+    mesh: &Mesh,
+    layout: &PrintLayout,
+    bodies: &[PrintedBody],
+    infills: &[ElementInfill],
+) -> Result<(Vec<Constitutive>, PrintedResults), String> {
     layout.check()?;
     for body in bodies {
         body.solid.check()?;
@@ -1254,11 +1296,15 @@ pub fn zoned_materials(
     }
     let (law, calibrated) = infill_law(&layout.infill_pattern);
     let uniform = ElementInfill::uniform(law, layout.infill_density);
-    let shells = element_shells(mesh, layout);
+    let shell = last
+        .take()
+        .filter(|shell| shell.is_of(layout))
+        .unwrap_or_else(|| PrintShell::new(mesh, layout));
+    let shells = &last.insert(shell).shells;
     let mut materials = Vec::with_capacity(mesh.elements.len());
     let mut relative = Vec::with_capacity(mesh.elements.len());
     let mut layers = Vec::with_capacity(mesh.elements.len());
-    for (index, (element, shell)) in mesh.elements.iter().zip(&shells).enumerate() {
+    for (index, (element, shell)) in mesh.elements.iter().zip(shells).enumerate() {
         let body = bodies
             .get(element.body)
             .ok_or_else(|| format!("no printed material for body {}", element.body))?;

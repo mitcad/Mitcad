@@ -11,7 +11,10 @@ Back to the [port's README](../README.md).
   standard line programs get a geometry stage that draws each segment as
   a screen-space quad of the line's width, keeping the line's depth, its
   stipple pattern and its colours. Compatibility profiles, OpenGL ES and
-  lines of width 1 are drawn as before.
+  lines of width 1 are drawn as before. It also adds two tests that an
+  application turns on: of [lines](#lines-tested-against-the-faces-depth-at-their-centre-mitcad5450)
+  and of [points' markers](#points-markers-tested-against-the-faces-depth-at-their-centre-mitcad7897)
+  against a copy of the faces' depth, at their centre.
 
 ## The case
 
@@ -105,8 +108,7 @@ depth there, so lines of any width over one segment are at one depth.
   and wider at Thick, the plain sketch line at least 2 (less the driver's
   half pixel). It keeps the view's frame after each measurement. Without
   the patch every one of them is 1 device pixel wide. The same steps run
-  in `tools/ui-selection-look-test.sh` (Linux, ratio 1 and 2) and
-  `app.ui-windows-selection-look` (ratio 1 and 1.25), whose compatibility
+  in `app.ui-windows-selection-look` (ratio 1 and 1.25), whose compatibility
   profiles drew the widths before.
 - No test with OCCT alone in `geometry/tests/`: the defect exists only in
   a core-profile context, which those tests do not create. The patch was
@@ -213,9 +215,47 @@ pixel from its centre, are on average at least 0.35 of the way from the
 plate's colour to the Edge colour (`expect-view-line-beside`), at 1 and
 at 10 mm per device pixel. A line drawn over its own side only leaves
 them about 0 without multisampling and about 0.1 to 0.25 with four
-samples. `tools/ui-edges-behind-plate-test.sh` and
-`tools/ui-edges-behind-plate-reported-test.sh` keep their checks: no
+samples. `tools/ui-edges-behind-plate-test.sh` keeps its check: no
 edge behind the plate shows through it. The patch's own drawing of wide
 lines in a core profile was checked with OCCT alone in the OCCT lab
 (a line of width 4 in a core profile 4 pixels wide, in a compatibility
 profile too).
+
+## Points' markers tested against the faces' depth at their centre (mitcad#7897)
+
+A sketch's lines were hidden by the bodies' own depth since mitcad#7107; the
+markers of its points still met the depth that is pushed back for the
+bodies' edges. A marker is a point sprite with one depth across its whole
+size. Over a 5 mm plate seen along (-0.457, 0.785, -0.419) at 10 mm per
+pixel, whose depth is pushed back 21.7 mm, half of the marker of a point
+11.9 mm behind it along the line of sight showed. And of a marker lying on a
+slanting face the part was cut off over which the face comes nearer than the
+marker's centre.
+
+- `Graphic3d_ShaderFlags_LineFacesDepth` on a point program: no geometry
+  stage, and the test at the end of the vertex stage
+  (`pointFacesVertSrc`), so once for each marker, which is drawn whole or
+  not at all. The faces' depth at the centre's pixel is carried from each of
+  the pixel's samples to the centre along the face's slope, as for a line,
+  but the slope is taken on the other side where it is not even on the first
+  one (a marker at a corner of its face), and where it is even on neither (a
+  face narrower than three pixels) the deepest of the four pixels around the
+  centre stands for it. The deepest of the samples counts. The allowance is a
+  line's: 1.5 `occLineFacesDepthStep`, and 0.5 for each pixel carried.
+- A marker in sight is brought 1.5 steps in front of the nearest face under
+  it, where that is nearer than its centre (every second pixel of its square
+  is read). It so covers the edge of a face beside it. A larger marker drawn
+  later at the same place (a selected point's ball) is never behind the
+  smaller one.
+- `OpenGl_ShaderManager::SetLineFacesDepth(samples, depth step, points)`:
+  points only when asked. `BindMarkerProgram` passes the places of the
+  framebuffer's samples (`glGetMultisamplefv`, up to 16), as a vertex stage
+  has no `gl_SamplePosition`.
+
+MitCad turns it on for what lies on no body (`BodyStencilFrame::drawFreeLines`
+and the hovers of it), not for a body's own vertices.
+
+Test: `tools/ui-sketch-behind-plate-test.sh`: a sketch's point 5 mm behind
+the plate, plain and selected, leaves every pixel of the plate in the plate's
+color, and the selected points on a face and on its edge are whole in the
+isometric view at 1 mm per pixel and at the shallow angle at 10 mm.

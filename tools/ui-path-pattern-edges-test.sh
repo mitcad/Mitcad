@@ -7,9 +7,7 @@
 # check-all sources: tools/ui-scripts/path-pattern-edges.mitcad-ui tools/ui-scripts/path-pattern-edges.json
 # check-all sources: tools/ui-scripts/path-pattern-edges-check.json
 # Pattern on Path along a body's edges with Tangent Chain (mitcad#2105,
-# GitHub mitcad/Mitcad#322) through the real UI, the shared input script
-# (also run by tools/ui-windows-path-pattern-edges-test.ps1 and
-# tools/ui-macos-path-pattern-edges-test.sh):
+# GitHub mitcad/Mitcad#322) through the real UI, the shared input script:
 #   tools/ui-scripts/path-pattern-edges.mitcad-ui on the block that
 #   mitcad-cli makes (tools/ui-scripts/path-pattern-edges.json): one top
 #   edge picked as the path, its hover showing the tangent chain of five
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-path-pattern-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-path-pattern-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 design=$work/path-pattern-edges.mitcad

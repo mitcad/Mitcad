@@ -25,9 +25,7 @@
 #      there; twice over the view it shows Box and Smooth again, the camera,
 #      the picks and the typed value kept and no undo step made; a Display
 #      chosen by Tab is there at the next opening.
-# Run by tools/ui-form-pick-slide-test.sh (Linux),
-# tools/ui-windows-form-pick-slide-test.ps1 (Windows) and
-# tools/ui-macos-form-pick-slide-test.sh (macOS), Floating and Docked.
+# Run by tools/ui-form-pick-slide-test.sh, Floating and Docked.
 # A person's press in the view gives it the keyboard, the driver's does not
 # (TestDriver.cpp, giveClickFocus): focus-widget modelView gives it where a
 # key is meant for the view, focus-main the later steps their window again.

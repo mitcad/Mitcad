@@ -16,9 +16,8 @@
 #      reported case) from the menu its button's corner opens.
 #   2. Single buttons: Point and Center to Center Slot.
 #   3. A constraint: Tangent.
-# Run by tools/ui-windows-sketch-palette-checked-look-test.ps1 (Windows)
-# and tools/ui-macos-sketch-palette-checked-look-test.sh (macOS), once for
-# each layout and theme; tools/ui-sketch-palette-checked-look-test.sh
+# Run by tools/ui-windows-sketch-palette-checked-look-test.ps1 (Windows), once
+# for each layout and theme; tools/ui-sketch-palette-checked-look-test.sh
 # (Linux) takes the same steps with the pointer and keys of its display.
 expect-ever '^Theme: ${MITCAD_TEST_PALETTE_THEME} \(preference' 30
 wait-idle

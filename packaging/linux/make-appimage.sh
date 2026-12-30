@@ -16,7 +16,7 @@
 #      system's: linuxdeploy's exclude list, and ours: GLib (below),
 #      libcups, Wayland's libraries and the GPU drivers. The libraries
 #      nothing in the AppDir needs then go, and the ELF files are
-#      stripped.
+#      stripped (strip-elf-files.sh).
 #      The AppImage's entry point is packaging/linux/AppRun (mitcad#1170):
 #      `MitCad.AppImage cli <arguments>` runs the bundled mitcad-cli,
 #      anything else MitCad.
@@ -293,6 +293,10 @@ kept=()
 for ((i = 0; i < ${#executables[@]}; i++)); do
   [ "${executables[i]}" = --library ] && kept+=("$(basename "${executables[i + 1]}")")
 done
+# Searched as a whole text, never through a pipe into grep -q: that fails
+# under pipefail when printf still writes after the match (SIGPIPE), and
+# the library would go (mitcad#7771).
+kept_names=$(printf '%s\n' "${kept[@]}")
 while :; do
   needed=$(find "$APPDIR/usr" -type f -print0 | while IFS= read -r -d '' file; do
     if [ "$(head -c 4 "$file" | od -An -c | tr -d ' ')" = '177ELF' ]; then
@@ -302,7 +306,7 @@ while :; do
   unneeded=()
   for library in "$APPDIR"/usr/lib/*.so*; do
     name=$(basename "$library")
-    if [ -f "$library" ] && ! grep -qxF "$name" <<< "$needed" && ! printf '%s\n' "${kept[@]}" | grep -qxF "$name"; then
+    if [ -f "$library" ] && ! grep -qxF "$name" <<< "$needed" && ! grep -qxF "$name" <<< "$kept_names"; then
       unneeded+=("$library")
     fi
   done
@@ -371,12 +375,9 @@ fi
 # linuxdeploy does not strip a file whose RUNPATH starts with $ORIGIN (a
 # precaution for old versions of strip), which is every file it deployed:
 # strip them here (the debug information of a debug build's executables
-# and libraries; the symbols a dynamic linker needs stay).
-while IFS= read -r -d '' file; do
-  if [ "$(head -c 4 "$file" | od -An -c | tr -d ' ')" = '177ELF' ] && readelf -S "$file" | grep -q ' \.symtab '; then
-    strip --strip-unneeded "$file"
-  fi
-done < <(find "$APPDIR/usr" -type f -print0)
+# and libraries; the symbols a dynamic linker needs stay). It stops at a
+# file that is not stripped afterwards.
+bash "$(dirname "$0")/strip-elf-files.sh" "$APPDIR/usr"
 
 # A trial's identity file, or another file for the programs' folder (see
 # the header).

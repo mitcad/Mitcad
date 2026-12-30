@@ -3,7 +3,9 @@
 # mitcad#6104): Drafting, Drawing, Bottom up and Hybrid.
 # tutorial-lessons: each started from its card in Help > Tutorials... in
 # the Floating and the Docked layout, its page ready at its first part with
-# its progress and its first guide step shown; the drawing lesson's bracket
+# its progress and its first guide step shown; the drafting lesson's pane
+# kept beside its drawing, wide and narrow, and back in Design, and gone once
+# the lesson is left (mitcad#7743); the drawing lesson's bracket
 # opened and read by its page, then continued from its card at the part it
 # was left at; a checkpoint's check answered in words. Two runs of the
 # application.

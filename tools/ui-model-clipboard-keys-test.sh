@@ -27,13 +27,9 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # a test of its own, tools/ui-model-clipboard-keys-docked-test.sh, which
 # runs this script with docked.
 UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
-# The design and the logs, written again by each run; a folder a layout, as
-# the two tests may run at the same time.
-work=$root/build/ui-model-clipboard-keys-$UI_LAYOUT_PASS
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-model-clipboard-keys.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/model-clipboard-keys.mitcad-ui
 export MITCAD_TEST_STEP_MS=50
 # The read-only window's design is one that another computer edits.

@@ -28,9 +28,6 @@
 #      model (10 x 10 from 300,200): the view holds the whole extents, its
 #      frame 200 x 100 centred between the corners, never a frame-sized
 #      crop (mitcad#5593).
-# Run by tools/ui-windows-drafting-plot-to-sheet-5584-test.ps1 (Windows),
-# tools/ui-drafting-plot-to-sheet-5584-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-plot-to-sheet-5584-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -233,6 +230,6 @@ wait-log '^Drawing model space view placed: view [0-9]+ at 305,205, scale 1:1, f
 wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
 expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":1,[^{}]*"window":\{"max":\[200,100\],"min":\[0,0\]\}'
-look-picture plot-to-sheet-5593-model-space-view-1-1
 expect-no-log '^Drawing command refused'
+
 command drawing.close

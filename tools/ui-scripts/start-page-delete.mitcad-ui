@@ -10,9 +10,8 @@
 #      Design card: nothing is deleted, no question asked, no undo step.
 #   4. Back on the Solid tab the block is there, nothing selected, the
 #      undo depth as before.
-# Run by tools/ui-start-page-delete-test.sh (Linux) and
-# tools/ui-windows-start-page-delete-test.ps1 (Windows), in the Floating
-# and the Docked layout.
+# Run by tools/ui-start-page-delete-test.sh (Linux), in the Floating and the
+# Docked layout.
 expect-ever '^Start page at launch: off \(a file opens\)$' 30
 expect-ever 'View area' 30
 wait-idle

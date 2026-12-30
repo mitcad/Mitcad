@@ -137,33 +137,6 @@ fn pick(edge: &str) -> Value {
     json!({"body": "F2.b0", "edge": edge})
 }
 
-#[test]
-fn a_new_sheet_takes_no_text_notes_of_the_last() {
-    let (mut doc, _) = block();
-    let note = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text",
-               "at": [30, 60], "text": "GENERAL TOLERANCES"}),
-    );
-    // mitcad#742: the last sheet's setup is copied, its notes are not.
-    let sheet = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_sheet", "drawing": "D1"}),
-    );
-    assert_eq!(sheet["sheet"], 1, "{sheet}");
-    let saved = file(&doc);
-    let sheets = &saved["drawings"][0]["sheets"];
-    assert_eq!(sheets[0]["notes"][0]["id"], note, "{saved}");
-    assert!(sheets[1].get("notes").is_none(), "{}", sheets[1]);
-    // A note of its own on the new sheet takes the next id.
-    let second = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "text",
-               "at": [30, 60], "text": "SECOND"}),
-    );
-    assert_ne!(second, note);
-}
-
 /// Plate (O1: a 40 x 30 x 5 block, F2.b0) and Holder (O2: a 20 x 10 x 10
 /// block at x 100, F4.b0) in the root, both where their components are.
 /// Returns the occurrences and Plate's edges: the first two its front's

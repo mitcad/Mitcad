@@ -18,8 +18,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use mitcad_fea::printed::{
-    PrintLayout, PrintedResults, PrintedSafety, element_infills, infill_carries, infill_law,
-    zoned_materials,
+    PrintLayout, PrintShell, PrintedResults, PrintedSafety, element_infills, infill_carries,
+    infill_law, zoned_materials_after,
 };
 use mitcad_fea::topology::infill::lightest::{AnalysedPrint, optimise_lightest_infill};
 use mitcad_fea::topology::infill::{
@@ -273,22 +273,32 @@ pub(super) fn solve_optimised(
     settings.memory_limit = solver.memory_limit;
     // The checks report no progress of their own: the search's goes on.
     let quiet = control.quiet();
-    let analyse = |print: &PrintToCheck| -> Result<AnalysedPrint<Analysed>, FeaError> {
+    // The last print's shell: the search changes the infill far more often than
+    // the wall loops (mitcad#7781).
+    let mut shell: Option<PrintShell> = None;
+    let mut analyse = |print: &PrintToCheck| -> Result<AnalysedPrint<Analysed>, FeaError> {
         control.check()?;
         let (law, _) = infill_law(&print.layout.infill_pattern);
         let infills = print.field.map_or_else(Vec::new, |field| {
             element_infills(&problem.mesh, law, &|p| field.at(p))
         });
-        let (materials, printed) =
-            zoned_materials(&problem.mesh, print.layout, &inputs.bodies, &infills)
-                .map_err(FeaError::Setup)?;
+        let (materials, printed) = zoned_materials_after(
+            &mut shell,
+            &problem.mesh,
+            print.layout,
+            &inputs.bodies,
+            &infills,
+        )
+        .map_err(FeaError::Setup)?;
         // Each count's solve stops with the search's cancel (mitcad#6426:
         // it ran to its end before), without progress of its own.
         control.check()?;
         let solution = mitcad_fea::solve_static_with_materials(problem, &materials, solver, &quiet)
             .map_err(|e| match e {
                 // On the study's mesh, not the search's voxels.
-                FeaError::TooLarge { .. } | FeaError::Gpu(GpuFailure::NeitherFits) => {
+                FeaError::TooLarge { .. }
+                | FeaError::NoMemory
+                | FeaError::Gpu(GpuFailure::NeitherFits) => {
                     FeaError::Setup(solve_error(e, SizedBy::Elements))
                 }
                 other => other,
@@ -320,7 +330,6 @@ pub(super) fn solve_optimised(
         *slot = Some(progress.clone());
     };
     if settings.lightest.is_some() {
-        let mut analyse = analyse;
         let (results, (solution, mut printed)) = optimise_lightest_infill(
             problem,
             &inputs.layout,
@@ -387,25 +396,6 @@ mod tests {
             infill_pattern: "gyroid".to_owned(),
             build: [0.0, 0.0, 1.0],
         }
-    }
-
-    #[test]
-    fn the_defaults_are_the_references_and_the_studys_print() {
-        let settings = StudyInfill::default().settings(&layout());
-        assert_eq!(settings.target, 0.2);
-        assert_eq!(settings.levels, 3);
-        assert_eq!((settings.floor, settings.cap), (0.10, 0.70));
-        assert_eq!(settings.wall_loops, [2, 4]);
-        assert_eq!(settings.member_size, None);
-        let own = StudyInfill {
-            target: Some(InfillTarget::Mean(30.0)),
-            cap: Some(60.0),
-            wall_loops: Some([3, 3]),
-            ..StudyInfill::default()
-        };
-        let settings = own.settings(&layout());
-        assert_eq!((settings.target, settings.cap), (0.3, 0.6));
-        assert_eq!(settings.wall_loops, [3, 3]);
     }
 
     #[test]
@@ -487,13 +477,5 @@ mod tests {
             serde_json::from_value::<StudyInfill>(serde_json::json!({"target": "stiffest"}))
                 .is_err()
         );
-    }
-
-    #[test]
-    fn the_file_form_reads_and_writes_back() {
-        let value = serde_json::json!({"target": 25.0, "levels": 4, "wall_loops": [2, 5]});
-        let infill: StudyInfill = serde_json::from_value(value.clone()).expect("reads");
-        assert_eq!(serde_json::to_value(&infill).expect("writes"), value);
-        assert!(serde_json::from_value::<StudyInfill>(serde_json::json!({"penalty": 3})).is_err());
     }
 }

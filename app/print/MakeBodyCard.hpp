@@ -8,10 +8,16 @@
 // (mitcad#1239): the printer, the process profile, the material and every
 // print value set on the body, its occurrences or its components rather
 // than taken from a profile, each with the icon of the level that gives it
-// (body, occurrence, component). The printer is the whole design's (its
-// root); the process, the material and the values are the body's. Each is
-// edited here; the window asks the model and sets them (MainWindowMake.cpp),
-// each one undo step. The printer and the process are chosen in
+// (body, occurrence, component). The values are edited in the settings
+// form's own fields (SettingField, mitcad#7719): a drop-down for a choice,
+// Yes or No, a number with its unit, a color button. While the body prints
+// 100 % sparse infill, or has an Infill Zone of 100 %, the pattern has a
+// row wherever its value comes from, with the patterns that do not work at
+// 100 % grayed and a warning when the one in effect is one of them. The
+// printer is the whole design's (its root); the process, the material and
+// the values are the body's. Each is edited here; the window asks the model
+// and sets them (MainWindowMake.cpp), each one undo step. The printer and
+// the process are chosen in
 // searchable pickers as Send to Slicer's (PickerComboBox,
 // profilePickerRows): the design's and the libraries' profiles, a
 // library's copied into the design as it is chosen; their last rows open
@@ -34,24 +40,28 @@
 
 #include <QGroupBox>
 #include <QHash>
+#include <QJsonValue>
 #include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
+#include "PrintKeys.hpp"
 #include "ProfilePickerRows.hpp"
 #include "SlicerMaterialRows.hpp"
 
 class QComboBox;
 class QGridLayout;
 class QLabel;
-class QLineEdit;
 
 namespace mitcad {
 
 class PickerComboBox;
+class SettingField;
 
-// A print value set on a level, as the card shows it.
+// A print value set on a level, as the card shows it; or the pattern of a
+// body that prints 100 % infill (mitcad#7719, `fullInfill`), wherever it
+// comes from.
 struct MakeCardValue {
   QString set;   // "printer" or "process"
   QString key;   // the key map's ("perimeters")
@@ -59,9 +69,15 @@ struct MakeCardValue {
   QString text;  // its value as shown ("5", "0.2 mm")
   QString level; // the level that sets it: body, occurrence or component
   QString owner; // that level's name ("Body1", "Root")
+  QJsonValue value = QJsonValue(QJsonValue::Undefined); // as the model gives it; undefined: the slicer's default
+  // Not set on a level, shown for 100 % infill: `profile` the process that
+  // gives it (then without a level), empty for the slicer's default.
+  bool fullInfill = false;
+  QString profile;
   bool operator==(const MakeCardValue& other) const {
     return set == other.set && key == other.key && name == other.name && text == other.text &&
-           level == other.level && owner == other.owner;
+           level == other.level && owner == other.owner && value == other.value &&
+           fullInfill == other.fullInfill && profile == other.profile;
   }
 };
 
@@ -97,6 +113,14 @@ struct MakeCardData {
   QVector<ProfilePickerRow> printers;
   QVector<ProfilePickerRow> processes;
   QVector<MakeCardValue> values;
+  // The design's slicer (designDialectOf), whose numbers and percentages the
+  // fields take, and what the body prints its sparse infill with, from any
+  // level or profile (undefined: the slicer's default): the density, the
+  // pattern, and whether an Infill Zone of it is 100 % (mitcad#7719).
+  QString dialect;
+  QJsonValue density = QJsonValue(QJsonValue::Undefined);
+  QJsonValue pattern = QJsonValue(QJsonValue::Undefined);
+  bool fullZone = false;
   // How it lies on the print bed, its print orientation (mitcad#2910):
   // "face" (a print bed face), "down" (a direction: `down`, three numbers
   // in the body's own coordinates) or empty for none, when the export lays
@@ -119,7 +143,8 @@ struct MakeCardData {
            printerId == other.printerId && printerLevel == other.printerLevel && printerOwner == other.printerOwner &&
            process == other.process && processId == other.processId && processLevel == other.processLevel &&
            processOwner == other.processOwner && printers == other.printers && processes == other.processes &&
-           values == other.values && orientation == other.orientation && down == other.down &&
+           values == other.values && dialect == other.dialect && density == other.density &&
+           pattern == other.pattern && fullZone == other.fullZone && orientation == other.orientation && down == other.down &&
            orientationError == other.orientationError && selectedFace == other.selectedFace &&
            printDepth == other.printDepth;
   }
@@ -130,7 +155,9 @@ struct MakeCardData {
 // (component Root); printer Bench (component Root); process Standard
 // (component Root); own: Walls = 5 (body Body1); on the bed: automatic"
 // (mitcad#2910: "a face", "top down", "another direction", with
-// " (not used)" when it cannot be used).
+// " (not used)" when it cannot be used); at the end "; at 100 % infill:
+// Sparse infill pattern = Slicer default" for a pattern shown for that alone
+// (mitcad#7719).
 QString makeCardSummary(const MakeCardData& data);
 
 // The side of a body a direction down onto the bed names (mitcad#2910), in
@@ -158,19 +185,29 @@ class MakeBodyCard : public QGroupBox {
 public:
   explicit MakeBodyCard(QWidget* parent = nullptr);
 
+  // The key table its fields are made from; before the first setData.
+  void setKeys(const PrintKeyTable& keys) { m_keys = keys; }
+  const PrintKeyTable& keys() const { return m_keys; }
+
   // Shows the body's data; the rows are made again only when it changed,
   // so that a field being edited keeps its place. True when it changed.
   bool setData(const MakeCardData& card);
   const MakeCardData& data() const { return m_data; }
   // A setting added without a value to start from (the slicer's default:
-  // mitcad#1178): a body row with an empty field, shown until a value
-  // typed there is set (the data then has it), another body is shown or
+  // mitcad#1178): a body row on Slicer default, shown until a value typed
+  // or chosen there is set (the data then has it), another body is shown or
   // its remove button drops it. `value.level` is "body".
   void addPending(const MakeCardValue& value);
   const MakeCardValue& pending() const { return m_pending; }
-  // Gives a value's field the keyboard, its text selected; false when the
-  // card has no such field.
+  // Whether the card has a value's field.
+  bool shows(const QString& key) const { return m_fields.contains(key); }
+  // Gives a value's field the keyboard, its text selected, and opens the
+  // list of a choice on Slicer default (SettingField::startEditing); false
+  // when the card has no such field.
   bool focusValue(const QString& key);
+  // The rows made again from the data: after a refused change, whose field
+  // shows what was asked for.
+  void reset() { rebuild(); }
   // Whether Send to Slicer can start now (mitcad#1377): its button is
   // greyed where the command is.
   void setSendEnabled(bool enabled);
@@ -203,12 +240,13 @@ signals:
   // A picker's last row, Printers… or Processes… (`kind` printer or
   // process): the manager on `key`, the one chosen now (empty: none).
   void managerRequested(const QString& kind, const QString& key);
-  // A value typed and confirmed (Enter, or the field left changed).
-  void valueEdited(const QString& set, const QString& key, const QString& text);
+  // A value typed and confirmed (Enter, or the field left changed), or
+  // chosen.
+  void valueEdited(const QString& set, const QString& key, const QJsonValue& value);
   // Add Print Value… clicked.
   void addValueRequested();
-  // A body value's remove button clicked (not a pending one's: the card
-  // drops that itself).
+  // A body value's remove button clicked, or its field emptied (not a
+  // pending one's: the card drops that itself).
   void valueRemoved(const QString& set, const QString& key, const QString& name);
   // Send to Slicer clicked (mitcad#1377).
   void sendRequested();
@@ -223,6 +261,8 @@ signals:
 private:
   void rebuild();
   QLabel* levelIcon(const QString& level, const QString& owner);
+  // A value's field: the settings form's, as wide as the card.
+  SettingField* valueField(const MakeCardValue& value, bool pending);
   // A printer or process picker (`kind`) of the rows, on `current`.
   PickerComboBox* profilePicker(const QString& kind, const QVector<ProfilePickerRow>& rows, const QString& current,
                                 const QString& currentName);
@@ -231,6 +271,7 @@ private:
   // On the bed (mitcad#2910): the body's print orientation.
   QComboBox* orientationPicker();
 
+  PrintKeyTable m_keys;
   MakeCardData m_data;
   MakeCardValue m_pending; // key empty: none
   bool m_hasData = false;
@@ -238,7 +279,7 @@ private:
   PickerComboBox* m_printer = nullptr;
   PickerComboBox* m_process = nullptr;
   PickerComboBox* m_material = nullptr;
-  QHash<QString, QLineEdit*> m_fields;    // the values' fields, by key
+  QHash<QString, SettingField*> m_fields; // the values' fields, by key
   QHash<QString, QWidget*> m_removes;     // the body values' remove buttons, by key
   QHash<QString, QString> m_icons;        // the values' level icons, by key
   QWidget* m_add = nullptr;               // Add Print Value…

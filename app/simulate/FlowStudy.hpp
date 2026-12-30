@@ -43,6 +43,10 @@ bool isFlowKind(const QString& kind);
 bool takesUnpicked(const QString& kind, bool mesh, bool reference);
 // The kinds in their tabs' order: aerodynamics, propeller, pump, airflow.
 const QStringList& flowKinds();
+// Whether a study lists the design's parameters, runs a range of them and
+// keeps results: a flow study, and a loudspeaker study (mitcad#7998), which
+// has walls of a material and is no flow study otherwise.
+bool listsParameters(const QString& kind);
 // Whether a design parameter's change solves the study again at once: all
 // but the airflow, whose solve takes minutes (Solve starts it).
 bool solvesAtOnce(const QString& kind);

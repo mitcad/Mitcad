@@ -17,23 +17,39 @@ pub fn asked(name: &str) -> bool {
     }
 }
 
-fn solved(body: Body, length: f64, reynolds: f64, cells: f64) -> Results {
+/// The flow around a body. One the solver gives up on is a miss, told with the
+/// others: the case's later flows still run.
+fn solved(
+    misses: &mut Misses,
+    what: &str,
+    body: Body,
+    length: f64,
+    reynolds: f64,
+    cells: f64,
+) -> Option<Results> {
     let problem = wind(body, length, reynolds, cells);
-    let results = solve_with(
+    match solve_with(
         &problem,
         &Control::none(),
         &Travel::default(),
         Compute::Auto,
-    )
-    .expect("a flow");
-    println!(
-        "Re {reynolds}, {cells} cells on {}: {:.0} s, {} after {:.0} lengths",
-        results.device,
-        results.seconds,
-        results.ended.as_str(),
-        results.travel
-    );
-    results
+    ) {
+        Ok(results) => {
+            println!(
+                "{what}, Re {reynolds}, {cells} cells on {}: {:.0} s, {} after {:.0} lengths",
+                results.device,
+                results.seconds,
+                results.ended.as_str(),
+                results.travel
+            );
+            Some(results)
+        }
+        Err(error) => {
+            println!("{what}, Re {reynolds}, {cells} cells: no flow, {error:?}");
+            misses.hold(false, format!("{what} at Re {reynolds}: {error}"));
+            None
+        }
+    }
 }
 
 pub fn row(what: &str, value: f64, published: f64) {
@@ -129,25 +145,29 @@ fn the_sphere_to_300_at_64_cells() {
     if !asked("sphere") {
         return;
     }
-    let ball = || sphere(100.0, [0.0; 3]);
-    let steady = solved(ball(), 100.0, 100.0, 64.0);
-    row("sphere, Re 100, drag", steady.summary.force[0], 1.08);
-    let tilted = solved(ball(), 100.0, 250.0, 64.0);
-    let [drag, side, lift] = tilted.summary.force;
-    row("sphere, Re 250, drag", drag, 0.70);
-    row("sphere, Re 250, force across", side.hypot(lift), 0.0615);
-    let shedding = solved(ball(), 100.0, 300.0, 64.0);
-    let [drag_300, side, lift] = shedding.summary.force;
-    row("sphere, Re 300, drag", drag_300, 0.656);
-    row("sphere, Re 300, force across", side.hypot(lift), 0.069);
-    // Zero when no frequency is told.
-    let often = shedding.summary.shedding.unwrap_or(0.0);
-    row("sphere, Re 300, Strouhal number", often, 0.137);
     let mut misses = Misses::default();
-    misses.hold(off(steady.summary.force[0], 1.08) < 0.05, "drag at Re 100");
-    misses.hold(off(drag, 0.70) < 0.05, "drag at Re 250");
-    misses.hold(off(drag_300, 0.656) < 0.05, "drag at Re 300");
-    misses.hold(off(often, 0.137) < 0.05, "Strouhal number at Re 300");
+    let ball = || sphere(100.0, [0.0; 3]);
+    if let Some(steady) = solved(&mut misses, "sphere", ball(), 100.0, 100.0, 64.0) {
+        let drag = steady.summary.force[0];
+        row("sphere, Re 100, drag", drag, 1.08);
+        misses.hold(off(drag, 1.08) < 0.05, "drag at Re 100");
+    }
+    if let Some(tilted) = solved(&mut misses, "sphere", ball(), 100.0, 250.0, 64.0) {
+        let [drag, side, lift] = tilted.summary.force;
+        row("sphere, Re 250, drag", drag, 0.70);
+        row("sphere, Re 250, force across", side.hypot(lift), 0.0615);
+        misses.hold(off(drag, 0.70) < 0.05, "drag at Re 250");
+    }
+    if let Some(shedding) = solved(&mut misses, "sphere", ball(), 100.0, 300.0, 64.0) {
+        let [drag, side, lift] = shedding.summary.force;
+        row("sphere, Re 300, drag", drag, 0.656);
+        row("sphere, Re 300, force across", side.hypot(lift), 0.069);
+        // Zero when no frequency is told.
+        let often = shedding.summary.shedding.unwrap_or(0.0);
+        row("sphere, Re 300, Strouhal number", often, 0.137);
+        misses.hold(off(drag, 0.656) < 0.05, "drag at Re 300");
+        misses.hold(off(often, 0.137) < 0.05, "Strouhal number at Re 300");
+    }
     misses.told();
 }
 
@@ -173,7 +193,10 @@ fn the_sphere_to_10000_at_100_cells() {
     assert!(off(morrison(1000.0), 0.484) < 0.01);
     let mut misses = Misses::default();
     for reynolds in [1000.0, 3000.0, 10_000.0] {
-        let results = solved(sphere(100.0, [0.0; 3]), 100.0, reynolds, 100.0);
+        let ball = sphere(100.0, [0.0; 3]);
+        let Some(results) = solved(&mut misses, "sphere", ball, 100.0, reynolds, 100.0) else {
+            continue;
+        };
         let drag = results.summary.force[0];
         row(
             &format!("sphere, Re {reynolds}, drag"),
@@ -215,13 +238,16 @@ fn low_plates_at_300() {
     for aspect in [1.0, 2.0, 4.0] {
         for degrees in [10.0f64, 30.0] {
             let angle = degrees.to_radians();
-            let results = solved(plate(c, aspect * c, angle), c, 300.0, 40.0);
+            let what = format!("plate, aspect {aspect}, {degrees} degrees");
+            let body = plate(c, aspect * c, angle);
+            let Some(results) = solved(&mut misses, &what, body, c, 300.0, 40.0) else {
+                continue;
+            };
             // On the plate's own area.
             let scale = results.numbers.frontal_area / (aspect * c * c);
             let [drag, _, lift] = results.summary.force.map(|f| f * scale);
             let two = 2.0 / aspect;
             let helmbold = std::f64::consts::TAU * angle / ((1.0 + two * two).sqrt() + two);
-            let what = format!("plate, aspect {aspect}, {degrees} degrees");
             println!("| {what}, drag | {drag:.4} | | |");
             row(&format!("{what}, lift beside Helmbold's"), lift, helmbold);
             misses.hold(lift > 0.0 && drag > 0.0, format!("{what}, direction"));

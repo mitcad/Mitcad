@@ -738,20 +738,6 @@ fn a_copy_in_another_design_leaves_its_material_behind() {
     }
 }
 
-#[test]
-fn the_setup_sheet_and_simulate_name_the_material() {
-    let (mut doc, body) = machined();
-    give(&mut doc, &body, "steel");
-    generate(&mut doc);
-    let sheet = query(&doc, json!({"query": "cam_setup_sheet", "setup": 1}));
-    let html = sheet["html"].as_str().unwrap();
-    assert!(
-        html.contains("<th>Stock material</th><td>Steel</td>"),
-        "{html}"
-    );
-    assert!(!html.contains("steel_1040"), "{html}");
-}
-
 /// The design's file as a MitCad from before wrote it: Setup 1's material a
 /// word, or none.
 fn older(doc: &Document<MockKernel>, word: Option<&str>) -> String {

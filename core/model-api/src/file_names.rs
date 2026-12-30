@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The design's file name (mitcad#6006; `reference/parameters.md`, "A
-//! design's file name as a computed value"): the application's command
+//! design's file name as a value"): the application's command
 //! `set_file_name`, which gives the document the name its file has now, the
 //! root's computed `File name`.
 

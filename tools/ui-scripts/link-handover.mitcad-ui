@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A link of a later start reaches the running MitCad (mitcad#2403) through
+# the named pipe of Windows, with MitCad Cloud off: the wrapper starts a
+# second MitCad with the link while this one waits, and the running one says
+# that MitCad Cloud is off. Run by tools/ui-windows-link-scheme-test.ps1; on
+# Linux tools/ui-cloud-links-test.sh hands a link over and opens it.
+wait-idle
+expect-ever '^Links: listening for the links of later starts$'
+wait-log '^Cloud link from another start: cloud/open .*; parser: ok; policy: refused [(]MitCad Cloud is off[)]$' 120
+focus-dialog '^MitCad Cloud Link$|^This link opens a project from MitCad Cloud, which is off[.]'
+key Return
+focus-main
+expect-never 'TestDriver: FAIL'

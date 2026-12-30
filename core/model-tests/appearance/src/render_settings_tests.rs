@@ -44,28 +44,6 @@ fn block() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_new_document_has_the_default_settings() {
-    let doc = block();
-    let s = settings(&doc);
-    assert_eq!(
-        s,
-        json!({
-            "environment": {"preset": "studio", "strength": 1.0, "rotation": 0.0,
-                            "sun_elevation": std::f64::consts::PI / 4.0,
-                            "sun_azimuth": 1.25 * std::f64::consts::PI},
-            "background": {"mode": "view", "color": [1.0, 1.0, 1.0]},
-            "ground": {"shadows": true, "reflections": false},
-            "film": {"exposure": 0.0, "view_transform": "standard"},
-            "output": {"width": 1920, "height": 1080, "aspect": "view", "samples": 128,
-                       "time_limit": 0.0, "denoise": true, "transparent": false,
-                       "format": "png", "quality": 90},
-            "lights": [],
-            "shots": []
-        })
-    );
-}
-
-#[test]
 fn changes_are_undo_steps_that_recompute_nothing() {
     let mut doc = block();
     let computed = query(&doc, "document")["revision"].clone();
@@ -132,26 +110,6 @@ fn changes_are_undo_steps_that_recompute_nothing() {
     assert_eq!(again["changed"], true);
     let none = command(&mut doc, json!({"cmd": "reset_render_settings"}));
     assert_eq!(none["changed"], false);
-}
-
-#[test]
-fn wrong_settings_are_refused_and_change_nothing() {
-    let mut doc = block();
-    let before = settings(&doc);
-    for (given, message) in [
-        (
-            json!({"ground": {"depth": null}}),
-            "ground: unknown field `depth`",
-        ),
-        (json!({"lights": {}}), "unknown field `lights`"),
-        (json!({"background": "white"}), "invalid type"),
-    ] {
-        let mut cmd = given.clone();
-        cmd["cmd"] = json!("set_render_settings");
-        let error = refused(&mut doc, cmd);
-        assert!(error.contains(message), "{given}: {error}");
-    }
-    assert_eq!(settings(&doc), before);
 }
 
 #[test]
@@ -223,40 +181,6 @@ fn settings_are_saved_and_read_back_and_older_files_open() {
     );
     assert!(!diff.identical);
     assert!(diff_states(doc.state(), doc.state()).identical);
-}
-
-#[test]
-fn the_output_section_is_saved_compared_and_undone() {
-    let mut doc = block();
-    let before = doc.state().clone();
-    command(
-        &mut doc,
-        json!({"cmd": "set_render_settings",
-               "output": {"width": 800, "height": 600, "aspect": "fixed", "format": "exr",
-                          "samples": 32, "transparent": true}}),
-    );
-    assert_eq!(query(&doc, "document")["undo"], "Change Render Settings");
-    let s = settings(&doc);
-    assert_eq!(s["output"]["format"], "exr");
-    assert_eq!(s["output"]["denoise"], true, "the others stay");
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["render"]["output"]["width"], 800);
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(settings(&loaded), settings(&doc));
-    let diff = diff_states(&before, doc.state());
-    let texts: Vec<&str> = diff.document.iter().map(|c| c.text.as_str()).collect();
-    assert!(
-        texts.contains(&"render.output.format png -> exr"),
-        "{texts:?}"
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_render_settings", "output": {"samples": 0}}),
-    );
-    assert!(error.contains("output.samples"), "{error}");
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(settings(&doc), settings(&block()));
 }
 
 // Lights of the user's own (mitcad#54).

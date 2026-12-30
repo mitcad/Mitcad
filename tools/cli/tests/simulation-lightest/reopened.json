@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design print.json saved (mitcad#6645): both studies read back with the target Lightest as they were, still ready to solve, the shape's body and the infill zones in the design."},
+  {"expect": {"query": {"query": "simulation_studies"}, "result": [
+    {"name": "Arm", "kind": "topology", "topology": {"target": "lightest", "min_safety_factor": 2, "max_displacement": 1,
+      "voxel_size": 5, "max_iterations": 40}},
+    {"name": "Print", "kind": "print_strength", "infill": {"target": "lightest", "min_safety_factor": 2,
+      "wall_loops": [2, 2], "voxel_size": 4, "max_iterations": 15}}]}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Arm"}, "result": {"ready": true, "problems": []}}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Print"}, "result": {"ready": true, "problems": []}}},
+  {"expect": {"feature": "Arm Body", "status": "ok"}},
+  {"expect": {"feature": "InfillZones1", "status": "ok"}},
+
+  {"comment": "A copy of a study keeps its target; another target drops what belongs to Lightest alone."},
+  {"cmd": "copy_simulation_study", "name": "Arm", "new_name": "Arm 2"},
+  {"expect": {"query": {"query": "simulation_studies"}, "some": {"name": "Arm 2",
+    "topology": {"target": "lightest", "min_safety_factor": 2, "max_displacement": 1}}}},
+  {"cmd": "edit_simulation_study", "name": "Arm 2", "topology": {"volume_fraction": 0.4, "min_safety_factor": 1.5}},
+  {"expect": {"query": {"query": "simulation_studies"}, "some": {"name": "Arm 2",
+    "topology": {"volume_fraction": 0.4, "min_safety_factor": 1.5}}}},
+  {"expect": {"query": {"query": "simulation_studies"}, "some": {"name": "Arm", "topology": {"target": "lightest"}}}}
+]

@@ -356,6 +356,14 @@ def row_thread(basis=None):
     return {"standard": "custom", "custom": dict({"major": "d", "pitch": "P"}, **({"basis": basis} if basis else {}))}
 
 
+def none_of(parameter, values):
+    """The condition that `parameter` has none of `values` (expressions:
+    `5 mm`, `'ST3.5'`), for a feature of a size left out of the other sizes'
+    rows. (`and` is a function of the expression language, no operator.)"""
+    others = [f"{parameter} <> {value}" for value in values]
+    return others[0] if len(others) == 1 else f"and({'; '.join(others)})"
+
+
 def minor_diameter(major="d", pitch="P"):
     """The bore of an inside thread, as an expression of its size."""
     return f"{major} - {MINOR_PITCHES} * {pitch}"
@@ -980,14 +988,14 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     commands += lights
     commands.append(dict(view, cmd="add_named_view", name="Preview", replace=True))
     work = tempfile.mkdtemp(prefix="preview-", dir=scratch)
-    script = os.path.join(work, "studio.json")
     staged = os.path.join(work, "staged.mitcad")
     image = os.path.join(work, "render.png")
-    with open(script, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(commands, f, indent=1)
-    result = run([cli, "run", script, "--open", design, "--save", staged])
-    if result.returncode != 0:
-        raise PreviewError(f"the studio could not be set up: {tail(result)}")
+    try:
+        # Its report is kept: the staged design is not opened again to see
+        # whether its threads were made (mitcad#7628).
+        run_commands(cli, commands, staged, work, name="studio", design=design)
+    except PreviewError as e:
+        raise PreviewError(f"the studio could not be set up: {e}")
     how = "rendered"
     if threads:
         # A thread the copy could not model leaves the shank plain.
@@ -997,6 +1005,7 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     result = run([cli, "render", staged, "-o", image, "--view", "Preview", "--size", f"{RENDER_SIZE}x{RENDER_SIZE}",
                   "--samples", str(STUDIO["samples"]), "--transparent", "--format", "png"]
                  + ([] if STUDIO["denoise"] else ["--no-denoise"]) + worker_arguments(worker))
+    _REPORTS.pop(os.path.abspath(staged), None)
     if result.returncode != 0 or not os.path.isfile(image):
         raise PreviewError(f"mitcad-cli render failed: {tail(result)}")
     with open(image, "rb") as f:

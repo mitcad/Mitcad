@@ -91,7 +91,7 @@ ui_step "distance 50"                    ui_type_in "Panel Extrude input distanc
 ui_expect_new "Preview Extrude: " "previewed"
 operation=$(grep -o "Extrude: \(automatic \)\?Operation = [A-Za-z ]*" "$UI_LOG" | tail -1 | sed 's/.*= //')
 case ${operation:-New Body} in
-"New Body") downs=2 ;;
+"New Body") downs=3 ;;
 Join) downs=1 ;;
 Cut) downs=0 ;;
 *) ui_fail "unexpected operation '$operation'" ;;

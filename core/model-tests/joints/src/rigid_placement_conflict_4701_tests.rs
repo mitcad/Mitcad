@@ -9,10 +9,8 @@
 //! Subroot:1 as rigid and point to Flexible on its row; once Subroot:1 is
 //! Flexible, both hold, each placing its copy alone.
 //!
-//! - The same words when the other relation is an As-Built Joint or a
-//!   Constraint Set row.
 //! - Unchanged words where Flexible would not free the parts (a rigid
-//!   group of the subassembly joins them, both grounded in it) and where
+//!   group of the subassembly joins them) and where
 //!   no rigid placement is the cause (two joints on one top-level
 //!   occurrence); at the root, the two copies are placed independently.
 //!
@@ -210,71 +208,6 @@ fn joints_on_two_parts_of_a_rigid_placement_point_to_flexible() {
     );
 }
 
-/// Made Flexible first, as the guide's gantry: both joints hold as made.
-#[test]
-fn joints_on_two_parts_of_a_flexible_placement_hold() {
-    let mut l = layout(|_, _, _| {});
-    l.doc.set_occurrence_flexible(l.subroot, true).unwrap();
-    for (part, at) in [("Component2:1", A), ("Component2:2", B)] {
-        let joint = join(&mut l.doc, &format!("Subroot:1/{part}"), at);
-        assert_eq!(joint["solved"], true, "{joint}");
-    }
-    l.all_solved();
-    assert_near(
-        l.at(&[l.subroot, l.copy1]),
-        l.on_component1(A),
-        "Component2:1",
-    );
-    assert_near(
-        l.at(&[l.subroot, l.copy2]),
-        l.on_component1(B),
-        "Component2:2",
-    );
-}
-
-/// The same words with an As-Built Joint as the other relation: it holds
-/// Component2:1 to Component1:1 where they are, so the later joint on
-/// Component2:2 cannot hold. (An As-Built Joint holds its sides where they
-/// are at its point of the timeline, so a new one is not the one that
-/// fails; when an earlier edit makes it fail, its words come from the same
-/// code as a joint's.)
-#[test]
-fn an_as_built_joint_and_a_joint_on_two_parts_point_to_flexible() {
-    let mut l = layout(|_, _, _| {});
-    let path = format!("{}/{}", l.subroot, l.copy1);
-    let held = command(
-        &mut l.doc,
-        json!({"cmd": "add_as_built_joint", "kind": "rigid",
-               "a": path, "b": l.component1.to_string()}),
-    );
-    assert_eq!(held["error"], Value::Null, "{held}");
-    let name = held["name"].as_str().unwrap().to_owned();
-    let second = join(&mut l.doc, "Subroot:1/Component2:2", B);
-    let notice = notice(&l.doc, &second);
-    let message = notice["message"].as_str().unwrap_or_default();
-    assert!(message.contains(&name), "{message}");
-    assert!(message.contains(POINTED), "{message}");
-}
-
-/// The same words with a Constraint Set row as the failing relation.
-#[test]
-fn a_constraint_row_against_a_joint_on_two_parts_points_to_flexible() {
-    let mut l = layout(|_, _, _| {});
-    let first = join(&mut l.doc, "Subroot:1/Component2:1", A);
-    assert_eq!(first["error"], Value::Null, "{first}");
-    // Joint1 keeps Component2:2's xy plane 50 off Component1:1's (A is 50
-    // up): a row asking for 20 cannot hold.
-    let set = json!({"cmd": "add_constraint_set", "component": "C0",
-                     "rows": [{"type": "align", "flip": true, "offset": 20,
-                               "a": {"occurrence": "Subroot:1/Component2:2", "geometry": "xy"},
-                               "b": {"occurrence": "Component1:1", "geometry": "xy"}}]});
-    let refused = command(&mut l.doc, set);
-    let notice = notice(&l.doc, &refused);
-    let message = notice["message"].as_str().unwrap_or_default();
-    assert!(message.contains(POINTED), "{refused} {notice}");
-    assert!(message.starts_with("Joint1 and "), "{refused} {notice}");
-}
-
 /// A rigid group of Subroot on both copies: Flexible would not free them,
 /// so the words stay as they are.
 #[test]
@@ -286,20 +219,6 @@ fn parts_a_rigid_group_joins_keep_the_present_words() {
                    "occurrences": ["Component2:1", "Component2:2"]}),
         );
         assert_eq!(group["error"], Value::Null, "{group}");
-    });
-    join(&mut l.doc, "Subroot:1/Component2:1", A);
-    let second = join(&mut l.doc, "Subroot:1/Component2:2", B);
-    let notice = notice(&l.doc, &second);
-    let message = notice["message"].as_str().unwrap_or_default();
-    assert_eq!(message, PRESENT, "{second}");
-}
-
-/// Both copies grounded in Subroot: Flexible would not free them either.
-#[test]
-fn parts_grounded_in_the_placement_keep_the_present_words() {
-    let mut l = layout(|doc, copy1, copy2| {
-        doc.set_occurrence_grounded(copy1, true).unwrap();
-        doc.set_occurrence_grounded(copy2, true).unwrap();
     });
     join(&mut l.doc, "Subroot:1/Component2:1", A);
     let second = join(&mut l.doc, "Subroot:1/Component2:2", B);

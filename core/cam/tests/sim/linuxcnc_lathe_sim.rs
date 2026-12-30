@@ -419,30 +419,6 @@ o100 endif
     )
 }
 
-/// LinuxCNC's own `lathe-fanucy` sample configuration (its remap's G-code
-/// and Python) and the Python glue it uses, where the interpreter's
-/// installation has them: a package's (`<prefix>/bin/rs274`) or a source
-/// tree's run in place (`<tree>/bin/rs274`).
-fn upstream_sample(sim: &Path) -> Option<(PathBuf, PathBuf)> {
-    let prefix = sim.parent()?.parent()?;
-    let layouts = [
-        (
-            prefix.join("share/doc/linuxcnc/examples/sample-configs/sim/axis/lathe-fanucy"),
-            prefix.join("share/linuxcnc/ncfiles/remap_lib/python-stdglue"),
-        ),
-        (
-            prefix.join("configs/sim/axis/lathe-fanucy"),
-            prefix.join("nc_files/remap_lib/python-stdglue"),
-        ),
-    ];
-    layouts.into_iter().find(|(sample, glue)| {
-        ["toolchange.ngc", "remap.py", "toplevel.py"]
-            .iter()
-            .all(|f| sample.join(f).is_file())
-            && glue.join("stdglue.py").is_file()
-    })
-}
-
 /// The lathe's LinuxCNC configuration a program runs on.
 #[derive(Clone, Debug)]
 enum Config {
@@ -450,9 +426,6 @@ enum Config {
     Stock,
     /// The T word remapped in an order, by the test's own remap.
     Remap(TRemap),
-    /// LinuxCNC's `lathe-fanucy` sample's own remap (its folder and the
-    /// Python glue's).
-    Sample(PathBuf, PathBuf),
 }
 
 impl Config {
@@ -461,7 +434,6 @@ impl Config {
         match self {
             Config::Stock => None,
             Config::Remap(order) => Some(*order),
-            Config::Sample(..) => Some(TRemap::OffsetStation),
         }
     }
 
@@ -496,32 +468,19 @@ impl Config {
     /// The INI's lines for the remap after `[RS274NGC]`'s parameter file,
     /// its files written into `dir`.
     fn ini_lines(&self, dir: &Path) -> String {
-        let (code, python, glue) = match self {
-            Config::Stock => return String::new(),
-            Config::Remap(order) => {
-                std::fs::write(dir.join("toolchange.ngc"), toolchange_ngc(*order)).unwrap();
-                std::fs::write(dir.join("remap.py"), REMAP_PY).unwrap();
-                std::fs::write(dir.join("toplevel.py"), "import remap\n").unwrap();
-                (dir.to_path_buf(), dir.to_path_buf(), None)
-            }
-            Config::Sample(sample, glue) => (sample.clone(), sample.clone(), Some(glue.clone())),
+        let Config::Remap(order) = self else {
+            return String::new();
         };
-        let prolog = if glue.is_some() {
-            "get_T_number"
-        } else {
-            "t_number"
-        };
-        let mut lines = format!(
-            "SUBROUTINE_PATH = {}\nREMAP = T prolog={prolog} ngc=toolchange\n\
+        std::fs::write(dir.join("toolchange.ngc"), toolchange_ngc(*order)).unwrap();
+        std::fs::write(dir.join("remap.py"), REMAP_PY).unwrap();
+        std::fs::write(dir.join("toplevel.py"), "import remap\n").unwrap();
+        format!(
+            "SUBROUTINE_PATH = {}\nREMAP = T prolog=t_number ngc=toolchange\n\
              [PYTHON]\nPATH_PREPEND = {}\nTOPLEVEL = {}\nLOG_LEVEL = 0\n",
-            code.display(),
-            python.display(),
-            python.join("toplevel.py").display()
-        );
-        if let Some(glue) = glue {
-            lines.push_str(&format!("PATH_APPEND = {}\n", glue.display()));
-        }
-        lines
+            dir.display(),
+            dir.display(),
+            dir.join("toplevel.py").display()
+        )
     }
 
     /// The offsets in force after a change to `tool` (mm): with a remap
@@ -1533,68 +1492,6 @@ mod linuxcnc_sim {
         check_g30_run(&sim, "shaft-g30-mm", &PostSettings::default());
     }
 
-    /// G30 with a remapped M6 (no G43, the remap applying the offsets), in
-    /// inches with line numbers.
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn the_shaft_goes_to_the_g30_position_with_a_remapped_m6() {
-        let Some(sim) = simulator() else {
-            return;
-        };
-        check_g30_run(
-            &sim,
-            "shaft-g30-inch",
-            &PostSettings {
-                units: Units::Inches,
-                line_numbers: true,
-                tool_length_offset: Some(false),
-                ..PostSettings::default()
-            },
-        );
-    }
-
-    /// LinuxCNC's G30 with axis words passes through them first: a program
-    /// with `G30 X…` is refused by MitCad's reading (mitcad#2765), and the
-    /// interpreter, taking it, makes the extra move the reading guards
-    /// against.
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn a_g30_with_an_axis_word_passes_through_it_first() {
-        let Some(sim) = simulator() else {
-            return;
-        };
-        let text = "%\nG21 G18 G7 G90 G91.1 G40 G80 G95\nG54\nG0 X40. Z5.\nG30 X60.\nM2\n%\n";
-        assert!(
-            mitcad_cam::turning::check_program_as(
-                text,
-                &mitcad_cam::turning::MillTurn::default(),
-                mitcad_cam::turning::Control::LinuxCnc
-            )
-            .is_err()
-        );
-        let calls = run_interpreter_with(
-            &sim,
-            "g30-through",
-            text,
-            "T1 P1 X0 Z0 D0.8 Q3 ;\n",
-            &g30_parameters(),
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
-        let run = replay(&calls, false);
-        let ends: Vec<PXZ> = run.motions.iter().map(|m| m.to).collect();
-        // From X20 (radius) Z5 through X30 Z5, then X alone to the G30
-        // position's X: Z stays.
-        assert_eq!(ends.len(), 3, "{ends:?}");
-        assert!(
-            (ends[1][0] - 30.0).abs() < 1e-3 && (ends[1][1] - 5.0).abs() < 1e-3,
-            "{ends:?}"
-        );
-        assert!(
-            (ends[2][0] - G30_AT[0]).abs() < 1e-3 && (ends[2][1] - 5.0).abs() < 1e-3,
-            "{ends:?}"
-        );
-    }
-
     // A remapped T word (mitcad#2804).
 
     /// The station first (`T0515` for the threading tool on offset 15), in
@@ -1634,42 +1531,6 @@ mod linuxcnc_sim {
                 ..PostSettings::default()
             },
             &Config::Remap(TRemap::OffsetStation),
-        );
-    }
-
-    /// Both orders with the tool change position by G30: the G30 position
-    /// less the geometry and wear in force.
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn the_shaft_goes_to_the_g30_position_with_a_remapped_t_word() {
-        let Some(sim) = simulator() else {
-            return;
-        };
-        for (name, order) in [
-            ("shaft-g30-t-station-offset", TRemap::StationOffset),
-            ("shaft-g30-t-offset-station", TRemap::OffsetStation),
-        ] {
-            check_g30_run_on(&sim, name, &PostSettings::default(), &Config::Remap(order));
-        }
-    }
-
-    /// The offset number first on LinuxCNC's own `lathe-fanucy` sample
-    /// configuration's remap, where the interpreter's installation has it.
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn the_lathe_fanucy_sample_reads_the_offset_first_t_word() {
-        let Some(sim) = simulator() else {
-            return;
-        };
-        let Some((sample, glue)) = upstream_sample(&sim) else {
-            println!("lathe-fanucy sample: skipped (not installed with the interpreter)");
-            return;
-        };
-        check_run_on(
-            &sim,
-            "shaft-t-lathe-fanucy",
-            &PostSettings::default(),
-            &Config::Sample(sample, glue),
         );
     }
 

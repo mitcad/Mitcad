@@ -79,11 +79,12 @@ void updateLinkTests() {
   }
   CHECK(mitcad::linkProblem(dropped()));
   CHECK(!mitcad::linkProblem(QStringLiteral("slide is up to date")));
-  // A body of the linked design that could not be built is named in a
+  // A link given its renamed file (mitcad#7826).
+  CHECK(!mitcad::linkProblem(QStringLiteral("slide is linked to parts/rail.mitcad now")));
+  // A feature of the linked design that could not be built is named in a
   // warning beside the line of the design taken (mitcad#6946).
   const QString unbuilt = QStringLiteral(
-      "bracket: the body Body1 of its design could not be read, as SheetContour1 could not be built: its lines are "
-      "not joined end to end");
+      "bracket: SheetContour1 in bracket could not be built: its lines are not joined end to end");
   const QList<mitcad::LinkLine> partly =
       mitcad::linkLines(QJsonArray{QStringLiteral("bracket is updated from bracket.mitcad"), unbuilt});
   CHECK(partly.size() == 2);
@@ -91,6 +92,46 @@ void updateLinkTests() {
     CHECK(partly.at(0).level == mitcad::NoticeLevel::Information);
     CHECK(partly.at(1).text == unbuilt);
     CHECK(partly.at(1).level == mitcad::NoticeLevel::Warning);
+  }
+}
+
+void unreadFileTests() {
+  // A linked file not read (mitcad#7827): its path goes with its own line,
+  // which carries the agents' detail in the answer.
+  const QString gone = QStringLiteral("part: its file is not a design that can be read");
+  const QString detailed = gone + QStringLiteral("\n[placed: {\"occurrence\":\"O3\"}]");
+  const QString path = QStringLiteral("/work/part.mitcad");
+  const QJsonArray unread{QJsonObject{{QStringLiteral("message"), detailed}, {QStringLiteral("path"), path}}};
+  const QList<mitcad::LinkLine> lines = mitcad::linkLines(QJsonArray{dropped(), detailed}, unread);
+  CHECK(lines.size() == 2);
+  if (lines.size() == 2) {
+    CHECK(lines.at(0).files.isEmpty());
+    CHECK(lines.at(1).text == gone);
+    CHECK(lines.at(1).files == QStringList{path});
+  }
+}
+
+void replacedNameTests() {
+  // Names of a file saved before it recorded them, taken from the linked
+  // design (mitcad#7823): done, so information, with both names and the way
+  // back; a value lost in the same reading is still a warning, also of a
+  // joint whose name has the words.
+  const QString renamed = QStringLiteral(
+      "slide: Joint1 is now called Key slide, as in slide.mitcad; if you chose the old name in this design, rename "
+      "it again");
+  const QString lost = QStringLiteral(
+      "slide:1: its own value of Pin is now called Bolt is dropped, as slide.mitcad no longer has the joint");
+  const QList<mitcad::LinkLine> alone = mitcad::linkLines(QJsonArray{renamed});
+  CHECK(alone.size() == 1);
+  if (alone.size() == 1) {
+    CHECK(alone.first().text == renamed);
+    CHECK(alone.first().level == mitcad::NoticeLevel::Information);
+  }
+  const QList<mitcad::LinkLine> mixed = mitcad::linkLines(QJsonArray{renamed, lost});
+  CHECK(mixed.size() == 2);
+  if (mixed.size() == 2) {
+    CHECK(mixed.at(0).level == mitcad::NoticeLevel::Information);
+    CHECK(mixed.at(1).level == mitcad::NoticeLevel::Warning);
   }
 }
 
@@ -115,7 +156,9 @@ void finishEditInPlaceTests() {
 int linkLinesTests() {
   commandAnswerTests();
   updateLinkTests();
+  replacedNameTests();
   finishEditInPlaceTests();
+  unreadFileTests();
   return failures;
 }
 

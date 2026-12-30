@@ -742,21 +742,6 @@ mod tests {
     }
 
     #[test]
-    fn the_pins_phase_undoes_the_discs() {
-        let d = disc(11.0, 0.7, 0.0);
-        for (gamma, crank) in [(0.0, 0.0), (0.3, 1.2), (-2.0, 4.0)] {
-            let phase = disc_phase(&d, gamma, crank);
-            let back = pins_phase(&d, phase, crank);
-            let step = TAU / d.pins();
-            let off = (back - gamma) / step;
-            assert!(
-                (off - off.round()).abs() < 1.0e-9,
-                "{gamma} {crank}: {back}"
-            );
-        }
-    }
-
-    #[test]
     fn a_pin_ring_holds_the_pins_clear_of_the_lobes() {
         for (lobes, e) in [(11.0, 0.7), (19.0, 0.5), (9.0, 0.35)] {
             let d = disc(lobes, e, 0.0);

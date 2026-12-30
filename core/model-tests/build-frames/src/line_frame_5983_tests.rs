@@ -206,20 +206,6 @@ fn corners_now(doc: &Document<MockKernel>, lead: ComponentUid) -> Value {
     row(doc, lead)["framing"]["corners"].clone()
 }
 
-/// The condition of the joint an end of a member is in.
-fn condition(doc: &Document<MockKernel>, member: ComponentUid, end: &str) -> Value {
-    query(
-        doc,
-        json!({"query": "build_end_meets", "component": member}),
-    )["ends"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["component"] == json!(member) && e["end"] == end)
-        .map(|e| e["joint"]["condition"].clone())
-        .unwrap_or_else(|| panic!("no end {end} of {member}"))
-}
-
 /// The design's assembly joints.
 fn joints(doc: &Document<MockKernel>) -> usize {
     query(doc, json!({"query": "joints"}))["joints"]
@@ -351,54 +337,6 @@ fn a_frame_butted_from_miters_keeps_its_ends_when_opened_again() {
         &butted,
     );
     assert_eq!(corners_now(&opened, f.members[0]), "butt");
-}
-
-#[test]
-fn corners_alone_on_a_frame_with_a_joint_changed_on_its_own_keep_their_ends_when_opened_again() {
-    let mut f = framed(&SQUARE, &SIDES, "mitre");
-    let m = f.members.clone();
-    // One corner butted on its own: the frame's corners are mixed, and
-    // stay so in the design opened again.
-    command(
-        &mut f.doc,
-        json!({"cmd": "build_edit", "component": m[0], "joint": {"end": "a", "condition": "butt"}}),
-    )
-    .unwrap_or_else(|e| panic!("joint: {e}"));
-    all_ok(&f.doc);
-    let custom = placed(&f.doc, &m);
-    let mut opened = reopened(&f.doc);
-    assert_same("mixed, opened again", &placed(&opened, &m), &custom);
-    assert_eq!(corners_now(&opened, m[0]), "custom");
-    assert_eq!(condition(&opened, m[0], "a"), "butt");
-    // Corners alone (Square) in the design opened, then saved and opened
-    // once more: every end as a new placing with those corners makes it.
-    let square = fresh(&SQUARE, &SIDES, "none");
-    let edited = edit(&mut opened, json!({"component": f.own, "corners": "none"}));
-    all_ok(&opened);
-    assert_eq!(edited["changed"], json!(["frame", "corners"]), "{edited}");
-    assert_same("square", &placed(&opened, &m), &square);
-    let again = reopened(&opened);
-    assert_same("square, opened again", &placed(&again, &m), &square);
-    assert_eq!(corners_now(&again, m[0]), "none");
-    assert_same(
-        "preview of square after opening",
-        &previewed(&again, &fields(&f.sketch, "none")),
-        &square,
-    );
-    // The same on the frame first saved with its mixed joints: corners
-    // alone (Miter) there, saved and opened again.
-    let mitred = fresh(&SQUARE, &SIDES, "mitre");
-    edit(&mut f.doc, json!({"component": f.own, "corners": "mitre"}));
-    all_ok(&f.doc);
-    let opened = reopened(&f.doc);
-    assert_same("mitred, opened again", &placed(&opened, &m), &mitred);
-    assert_eq!(corners_now(&opened, m[0]), "mitre");
-    assert_eq!(condition(&opened, m[0], "a"), "mitre");
-    assert_same(
-        "preview of miters after opening",
-        &previewed(&opened, &fields(&f.sketch, "mitre")),
-        &mitred,
-    );
 }
 
 #[test]

@@ -33,4 +33,13 @@ rust::Vec<TangentChain> tangent_chains(const geometry::Shape& shape, bool faces)
   return result;
 }
 
+bool one_fillet_contour(const geometry::Shape& shape, rust::Slice<const rust::String> edges) {
+  std::vector<std::string> names;
+  names.reserve(edges.size());
+  for (const rust::String& edge : edges) {
+    names.push_back(std::string(edge));
+  }
+  return geometry::one_fillet_contour(shape, names);
+}
+
 } // namespace mitcad::bridge

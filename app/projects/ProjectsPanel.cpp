@@ -2766,12 +2766,9 @@ bool ProjectsPanel::dropTarget(const QTreeWidgetItem* dragged, const QTreeWidget
   case RowType::Message:
     return false;
   }
-  const QString from = pathOf(dragged);
-  if (!between && dirOf(from) == target) {
-    return false; // where it is
-  }
-  if (type == RowType::Folder && (target == from || target.startsWith(from + QLatin1Char('/')))) {
-    return false; // into itself
+  // Only designs go between projects (above).
+  if (!between && !movesInto(pathOf(dragged), type == RowType::Folder, target)) {
+    return false; // where it is, or a folder into itself
   }
   if (folder != nullptr) {
     *folder = target;

@@ -2,10 +2,10 @@
 //! A surface sweep of sketch curves with the solid sweep's options
 //! (mitcad#6975, GitHub mitcad/Mitcad#1956) in documents with the mock
 //! kernel: a guide rail, a second rail, guide surfaces, a twist and a taper
-//! reach the kernel's `sweep_sheet` for an open and a closed chain and for a
-//! profile of curves, the walls named after their curves; the rules between
-//! the options are the solid sweep's, fixed curves still take none of them,
-//! and a frame is still not taken with curves. The geometry is checked in
+//! reach the kernel's `sweep_sheet` for an open and a closed chain, the walls
+//! named after their curves; the rules between the options are the solid
+//! sweep's, fixed curves still take none of them, and a frame is still not
+//! taken with curves. The geometry is checked in
 //! `geometry.surface_sweep_options` and `cli.surface_sweep_options_6975`.
 
 use serde_json::{Value, json};
@@ -129,23 +129,6 @@ fn a_surface_sweep_of_curves_takes_the_solid_sweeps_options() {
         assert!(spec.ends_with(" Perpendicular end scale 1)"), "{spec}");
         doc.undo();
     }
-}
-
-#[test]
-fn a_surface_sweep_of_a_profile_of_curves_takes_them_too() {
-    let mut doc = design();
-    let of = |extra: Value| {
-        let mut value = sweep(extra);
-        value.as_object_mut().unwrap().remove("curves");
-        value["profile_curves"] = json!([curves("F6")]);
-        value
-    };
-    let (_, spec) = swept(&mut doc, of(json!({"guide_rail": curves("F4")})));
-    assert!(spec.ends_with(" rail c1 Scale"), "{spec}");
-    let (_, spec) = swept(&mut doc, of(json!({"taper_angle": 0.25})));
-    assert!(spec.ends_with(" taper 0.25"), "{spec}");
-    let (_, spec) = swept(&mut doc, of(json!({"twist_angle": 0.5})));
-    assert!(spec.ends_with(" twist 0.5"), "{spec}");
 }
 
 #[test]

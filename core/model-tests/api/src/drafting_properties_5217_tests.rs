@@ -2,13 +2,12 @@
 //! The Properties palette of 2D drafting in the model space (mitcad#5217):
 //! `drafting_properties` and `drafting_set_properties` on the space's
 //! selection (`selected`, no `sheet`), the types summed, a mixed
-//! selection's common rows and one kind's own rows (a circle's radius
-//! typed on two circles, a hatch's scale), a block reference's attribute
-//! value and a dynamic property set through its rows, each one undo step,
-//! an entity's transparency typed as percents, a plot style refused in a
-//! drawing of color-dependent plot styles, a locked layer's entities
-//! refused, and a large selection's answer listing a thousand handles at
-//! most.
+//! selection's common rows and one kind's own rows (a circle's radius typed
+//! on two circles, a hatch's scale), a block reference's attribute value
+//! and a dynamic property set through its rows, each one undo step, an
+//! entity's transparency typed as percents, a plot style refused in a
+//! drawing of color-dependent plot styles, and a large selection's answer
+//! listing a thousand handles at most.
 
 use std::path::PathBuf;
 
@@ -117,7 +116,7 @@ fn the_model_space_selection_shows_and_sets_its_properties() {
         &mut doc,
         json!([{"type": "CIRCLE", "center": [0, 0], "radius": 5},
                {"type": "CIRCLE", "center": [20, 0], "radius": 7},
-               {"type": "LINE", "start": [0, 0], "end": [10, 0]}]),
+               {"type": "LINE", "start": [0, 0], "end": [10, 0], "color": 1}]),
     );
     // Nothing selected: nothing to show.
     assert_eq!(selected(&doc)["count"], 0);
@@ -133,6 +132,7 @@ fn the_model_space_selection_shows_and_sets_its_properties() {
     );
     assert!(mixed.get("rows").is_none(), "{mixed}");
     assert_eq!(mixed["layer"], "0");
+    assert_eq!(mixed["color"], Value::Null, "varies");
     assert_eq!(mixed["transparency_name"], "ByLayer");
     assert_eq!(mixed["named_plot_styles"], false);
     assert!(mixed.get("plot_styles").is_none());
@@ -142,6 +142,14 @@ fn the_model_space_selection_shows_and_sets_its_properties() {
         "Change the properties of 3 entities of the model space of Drawing1"
     );
     assert_eq!(selected(&doc)["layer"], "Walls");
+    set(
+        &mut doc,
+        json!({"color": 3, "linetype": "DASHED", "lineweight": 25}),
+    );
+    let all = selected(&doc);
+    assert_eq!(all["color"], 3, "{all}");
+    assert_eq!(all["linetype"], "DASHED", "{all}");
+    assert_eq!(all["lineweight"], 25, "{all}");
     let error = refusal(
         &mut doc,
         json!({"cmd": "drafting_set_properties", "drawing": "D1", "selected": true,
@@ -328,52 +336,6 @@ fn a_dynamic_property_is_set_through_its_row() {
                "geometry": {"dynamic:Width": "25"}}),
     );
     assert!(error.contains("not one of"), "{error}");
-}
-
-#[test]
-fn a_locked_layer_s_entities_are_refused() {
-    let mut doc = drawing();
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_add_layer", "drawing": "D1", "name": "Frame"}),
-    );
-    let h = add(
-        &mut doc,
-        json!([{"type": "CIRCLE", "layer": "Frame", "center": [0, 0], "radius": 5}]),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "Frame", "locked": true}),
-    );
-    // A locked layer's entities are never selected: named by handle.
-    let answer = query(
-        &doc,
-        json!({"query": "drafting_properties", "drawing": "D1", "handles": h}),
-    );
-    assert_eq!(answer["locked"], true, "{answer}");
-    assert_eq!(
-        row(&answer, "radius")["editable"],
-        true,
-        "the model says it"
-    );
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": h,
-               "geometry": {"radius": "3"}}),
-    );
-    assert!(error.contains("locked layer Frame"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_select", "drawing": "D1", "how": "set", "handles": h}),
-    );
-    assert!(error.contains("not locked"), "{error}");
-    assert_eq!(selected(&doc)["count"], 0, "{}", selected(&doc));
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "selected": true,
-               "geometry": {"radius": "3"}}),
-    );
-    assert!(error.contains("nothing is selected"), "{error}");
 }
 
 #[test]

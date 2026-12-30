@@ -79,6 +79,7 @@
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -122,6 +123,7 @@
 #include "face_join.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "moved_seams.hpp"
 #include "parting_draft.hpp"
 #include "mitcad/geometry/cancel.hpp"
@@ -649,14 +651,21 @@ void spread_own_offsets(const Shape& body, const std::set<int>& removed, double 
     }
   }
   // The angle below which the kernel's offset takes two faces for meeting
-  // smoothly (BRepOffset_MakeOffset::MakeOffsetShape).
+  // smoothly (BRepOffset_MakeOffset::MakeOffsetShape), and the offsets, by
+  // which only an edge as wide as they part there is smooth (mitcad#7738).
   double tolerance = kTolerance;
   for (TopExp_Explorer it(body.occt(), TopAbs_VERTEX); it.More(); it.Next()) {
     tolerance = std::max(tolerance, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
   }
   const double angle =
       4.0 * std::asin(std::min(tolerance / (std::abs(offset * 0.5) + Precision::Confusion()), 1.0));
-  const BRepOffset_Analyse analyse(kept, angle);
+  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> depths;
+  for (const auto& [face, distance] : own) {
+    depths.Bind(body.face(face), distance);
+  }
+  BRepOffset_Analyse analyse;
+  analyse.SetDepth(offset, depths);
+  analyse.Perform(kept, angle);
   const auto value = [&](int f) { return own.count(f) > 0 ? own.at(f) : offset; };
   const auto differ = [](double a, double b) { return std::abs(a - b) > kTolerance; };
   const auto refuse = [&](int a, int b, const std::string& said) {
@@ -1782,8 +1791,9 @@ std::optional<PastTheEdge> part_past_the_edge(const Shape& body, const std::set<
         covered = false;
         break;
       }
+      detail::DistanceTo to_part(toward_part);
       for (const gp_Pnt& point : face_points(face)) {
-        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), toward_part);
+        const BRepExtrema_DistShapeShape& distance = to_part.measure(point);
         if (!distance.IsDone() || distance.Value() > thickness) {
           detail::shell_trace("past the edge: a face on the removed face's plane facing the other way reaches " +
                               (distance.IsDone() ? std::to_string(distance.Value()) : std::string("?")) +
@@ -2814,10 +2824,11 @@ struct WallCrossing : std::runtime_error {
 };
 
 // (mitcad#6761) Refuses a shell's built wall whose faces cross each other, and
-// notes on it the faces that cannot be drawn (once: a wall inside and
-// outside is looked at again when it is whole): both pass the checker of
-// check_shell, which looks at each face alone. `thickness` is the thickest
-// wall of the shell.
+// notes on it the faces that cannot be drawn: both pass the checker of
+// check_shell, which looks at each face alone. A check that did not finish is
+// noted too (mitcad#7333): the wall may cross where it had not looked. Each
+// note once: a wall inside and outside is looked at again when it is whole.
+// `thickness` is the thickest wall of the shell.
 //
 // (A wall with a face that cannot be drawn is a valid solid and stays the
 // shell's: the cavity is not tried in its place. It gave the reporter's body
@@ -2828,11 +2839,14 @@ void check_faces_apart(const std::string& feature, const Shape& body, Shape& wal
   if (!faults.crossing.empty()) {
     throw WallCrossing(faults.crossing);
   }
+  const std::vector<std::string>& notes = wall.notes();
+  if (faults.unfinished && std::find(notes.begin(), notes.end(), detail::kWallUnchecked) == notes.end()) {
+    wall.add_note(detail::kWallUnchecked);
+  }
   if (faults.undrawn.empty()) {
     return;
   }
   detail::shell_trace("the wall is kept, with faces that cannot be drawn");
-  const std::vector<std::string>& notes = wall.notes();
   if (std::none_of(notes.begin(), notes.end(), [](const std::string& note) {
         return note == detail::kWallFaceUndrawn || note == detail::kWallFacesUndrawn;
       })) {
@@ -4875,6 +4889,139 @@ std::vector<std::pair<int, int>> turned_edges(const Shape& body, const std::set<
 
 namespace {
 
+// The most groups of faces a Tangent Chain may leave for the shell's cavity
+// (chain_leftovers).
+constexpr std::size_t kMostChainGroups = 8;
+
+// (mitcad#7190) How far past an edge between a face the chain removed and one
+// it left the wall inside the face left would have to run on before it meets
+// the removed face's side: `inside` over the tangent of the angle the two
+// faces meet at (the largest of the angles is_smooth looks at). The least of
+// the edges of `group`, and its angle; none where no edge has one below a
+// right angle.
+struct WallRunOn {
+  double length = 0.0;
+  double angle = 0.0;
+};
+
+std::optional<WallRunOn> least_wall_run_on(
+    const Shape& body, const std::set<int>& group, const std::set<int>& removed, double inside,
+    const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+        faces_of_edge) {
+  std::optional<WallRunOn> flattest;
+  for (int e = 1; e <= faces_of_edge.Extent(); ++e) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of_edge.FindKey(e));
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    int left = -1;
+    int taken = -1;
+    for (const TopoDS_Shape& face : faces_of_edge(e)) {
+      const int f = body.face_index(face);
+      if (group.count(f) > 0) {
+        left = f;
+      } else if (removed.count(f) > 0) {
+        taken = f;
+      }
+    }
+    if (left < 0 || taken < 0) {
+      continue;
+    }
+    double angle = 0.0;
+    bool known = true;
+    for (const double t : {0.1, 0.5, 0.9}) {
+      const std::optional<double> at = detail::normal_angle_near(edge, body.face(left), body.face(taken), t);
+      known = known && at.has_value();
+      angle = std::max(angle, at.value_or(0.0));
+    }
+    if (!known || !(angle > 0.0) || !(angle < kHalfPi)) {
+      continue;
+    }
+    if (!flattest || angle < flattest->angle) {
+      flattest = WallRunOn{inside / std::tan(angle), angle};
+    }
+  }
+  return flattest;
+}
+
+// (mitcad#7190) Why the cavity is not tried on the faces a Tangent Chain left
+// of a body it took most of, where the kernel's own wall fails on them; empty
+// where it is tried. The chain runs on over edges smooth within a thousandth
+// of a radian and stops at one a hair sharper, so on a body with every edge
+// rounded it can leave faces here and there:
+// - many groups that share no edge,
+// - scraps no larger than twice the wall,
+// - a face met almost smoothly by one the chain took: the wall inside it, moved
+//   in by the wall while the removed face stays, would meet that face's side
+//   only further past their edge than the faces left there are wide, so it has
+//   no end there.
+// The cavity offsets the whole body with every removed face moved out and then
+// looks where the faces of that offset cross: on a reporter's planter (506
+// faces, 502 of them taken, the 4 left one by one) the offset's faces, spline
+// offsets lying almost along each other, were being split when 200 s had gone,
+// with no word of the chain. A few larger groups that meet the removed faces at
+// an angle (two ends of a block whose sides all went) still go to the cavity.
+std::string chain_leftovers(const Shape& body, const std::set<int>& removed, double inside) {
+  const std::vector<std::vector<int>> groups = kept_groups(body, removed);
+  if (groups.size() > kMostChainGroups) {
+    return "the faces left fall apart into " + std::to_string(groups.size()) + " groups that share no edge";
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  for (const std::vector<int>& group : groups) {
+    Bnd_Box box;
+    for (const int f : group) {
+      box.Add(detail::box_of(body.face(f)));
+    }
+    if (box.IsVoid()) {
+      continue;
+    }
+    const double across = std::sqrt(box.SquareExtent());
+    if (across <= 2.0 * inside) {
+      return "a group of the faces left is no larger than twice the wall";
+    }
+    const std::optional<WallRunOn> run_on =
+        least_wall_run_on(body, std::set<int>(group.begin(), group.end()), removed, inside, faces_of_edge);
+    if (detail::shell_tracing()) {
+      std::string names;
+      for (std::size_t i = 0; i < group.size() && i < 4; ++i) {
+        names += (names.empty() ? "" : ", ") + detail::primary_name(body, group[i]);
+      }
+      char line[160];
+      std::snprintf(line, sizeof line, ", %.3f mm across; the flattest edge to a removed face at %.4f degrees", across,
+                    run_on ? run_on->angle * 90.0 / kHalfPi : -1.0);
+      detail::shell_trace("Tangent Chain left " + std::to_string(group.size()) + " faces together (" + names + ")" +
+                          line);
+    }
+    if (run_on && run_on->length > across) {
+      return "a face left meets one the chain took almost smoothly, so the wall inside it has no end there";
+    }
+  }
+  return std::string();
+}
+
+// (mitcad#7190) The most roundings tighter than the wall the cavity takes away
+// from a body. It extends the faces beside them over all of them at once: 210
+// exact ones of a pot took 12 s, and with the 420 spline ones of a reporter's
+// planter it had not ended after 200 s. Past this many the kernel's own wall
+// is the only way, and where that fails the shell says so.
+constexpr std::size_t kMostRoundingsTakenAway = 256;
+
+// The refusal of a shell whose kernel wall failed (`failure`) on a body with so
+// many roundings tighter than the wall, `tight`: those painted.
+std::string many_roundings_error(const Shape& body, const std::vector<int>& tight, const std::string& failure) {
+  std::vector<ErrorPlace> places;
+  for (const int f : tight) {
+    if (!body.face_names(f).empty()) {
+      places.push_back(face_place(detail::primary_name(body, f)));
+    }
+  }
+  const std::string said = "shell failed; the body has " + std::to_string(tight.size()) +
+                           " rounded faces tighter than the wall is thick: shell it before its edges are rounded, or "
+                           "make the wall thinner than the roundings";
+  return with_detail(placed_error(said, said, places), "; the shell failed with: " + error_message(failure));
+}
+
 // The shell of `body` as shell() makes it, once the seams are where the
 // kernel's offset can take them. Without `worded` (mitcad#5467: a try whose
 // failure shell() drops, another try's failure standing), a failure is
@@ -4915,6 +5062,10 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
     carried = removing > picked && 2 * removing > static_cast<std::size_t>(body.face_count());
   }
   refuse_long_threads(body, as_set(faces));
+  // (mitcad#7190) Why the cavity is not tried on what the chain left; empty
+  // where it is.
+  const std::string leftovers =
+      carried && spec.inside > 0.0 ? chain_leftovers(body, as_set(faces), spec.inside) : std::string();
   // A shell that fails after Tangent Chain carried the removal on over most
   // of the body's faces says so (`failure` the error it failed with), the
   // faces left painted.
@@ -4931,8 +5082,19 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
                                                          std::to_string(body.face_count()) + " faces removed, " +
                                                          std::to_string(picked) + " picked)",
                                     places),
-                       "; the shell failed with: " + error_message(failure));
+                       "; the shell failed with: " + error_message(failure) +
+                           (leftovers.empty() ? std::string() : "; " + leftovers));
   };
+  // (mitcad#7190) The chain left nothing but roundings no wider than the wall
+  // (scraps beside an edge a hair too sharp for it): no wall inside them has
+  // an inside, and the kernel's offset and every way of the cavity would run
+  // for minutes to find none. Said at once.
+  if (carried && spec.outside == 0.0 && spec.own.empty() &&
+      detail::every_inside_vanishes(body, as_set(faces), spec.inside)) {
+    detail::shell_trace("the faces the chain left all close up under the wall: nothing is built");
+    throw std::runtime_error(carried_error("shell failed; every face left curves away more tightly than the wall is "
+                                           "thick, so the wall has no inside"));
+  }
   const auto chained = [&](auto&& build) -> ShapePtr {
     if (!carried) {
       return build();
@@ -4943,7 +5105,12 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
       throw;
     } catch (const Standard_OutOfMemory&) {
       throw;
-    } catch (const WallCrossing&) {
+    } catch (const WallCrossing& crossing) {
+      // (mitcad#7190) The walls of what the chain left in pieces cross each
+      // other, and no cavity took them apart: the chain is why.
+      if (!leftovers.empty()) {
+        throw std::runtime_error(carried_error(crossing.what()));
+      }
       throw;
     } catch (const detail::WallUnchecked&) {
       throw;
@@ -4987,6 +5154,8 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
       const std::set<int> removed = as_set(faces);
       const auto inside_wall = [&](const Shape* outer, auto&& primary) {
         detail::clear_cavity_stop();
+        // (mitcad#7190) The roundings the cavity would take away.
+        std::vector<int> tight;
         try {
           return or_by_cavity(
               [&] {
@@ -5023,6 +5192,17 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
                 return wall;
               },
               [&] {
+                if (!leftovers.empty()) {
+                  detail::shell_trace("Tangent Chain took most of the body's faces and " + leftovers +
+                                      ": the cavity is not tried");
+                  return ShapePtr();
+                }
+                tight = detail::roundings_tighter_than_wall(body, removed, spec.inside);
+                if (tight.size() > kMostRoundingsTakenAway) {
+                  detail::shell_trace(std::to_string(tight.size()) +
+                                      " roundings tighter than the wall: the cavity is not tried");
+                  return ShapePtr();
+                }
                 return traced("the cavity",
                               [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); });
               },
@@ -5040,6 +5220,16 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
           if (!worded) {
             detail::shell_trace("this try's failure is not the one said: it is not put in words");
             throw;
+          }
+          // (mitcad#7190) What is said of these is that the chain took the
+          // faces (carried_error). The words below would ask the kernel and
+          // the cavity again whether Rounded builds the wall.
+          if (!leftovers.empty()) {
+            throw;
+          }
+          // (mitcad#7190) Nor for the roundings the cavity was not tried with.
+          if (tight.size() > kMostRoundingsTakenAway) {
+            throw std::runtime_error(many_roundings_error(body, tight, error.what()));
           }
           // (mitcad#6268) A check of the cavity's wall that raised an error,
           // read before the Rounded shell's own cavity, asked below, clears

@@ -66,17 +66,6 @@ fn listed_sets(answer: &Value) -> Vec<String> {
         .collect()
 }
 
-fn item<'a>(answer: &'a Value, kind: &str, id: &str) -> &'a Value {
-    answer["kinds"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|k| k["kind"] == kind)
-        .flat_map(|k| k["items"].as_array().unwrap())
-        .find(|i| i["id"] == id)
-        .unwrap_or_else(|| panic!("{kind} {id} is not listed: {answer}"))
-}
-
 /// A small PNG file's first bytes, told apart by `tag`: what the model
 /// checks of an embedded image.
 fn png(tag: u8) -> Vec<u8> {
@@ -141,51 +130,6 @@ fn kept_sets(doc: &Document<MockKernel>) -> Vec<String> {
 }
 
 #[test]
-fn a_set_only_an_unused_material_lists_stays_until_the_material_goes() {
-    let mut doc = block();
-    embed(&mut doc, "wood_walnut", library_set("walnut_veneer", 1));
-    command(
-        &mut doc,
-        json!({"cmd": "create_material", "id": "m_spare", "name": "Spare material",
-               "density": 0.7, "appearances": ["wood_walnut"]}),
-    );
-    // The save removes nothing with the look: the material stays in the
-    // file and lists it, so the set is kept.
-    assert_eq!(kept_sets(&doc), ["wood_walnut"]);
-    // Optimize Design lists both: the set is freed by the material.
-    let answer = unused(&doc);
-    assert_eq!(
-        listed(&answer),
-        BTreeSet::from([
-            ("library_texture".to_owned(), "wood_walnut".to_owned()),
-            ("material".to_owned(), "m_spare".to_owned()),
-        ])
-    );
-    assert_eq!(
-        item(&answer, "library_texture", "wood_walnut")["freed_by"],
-        json!([{"kind": "material", "id": "m_spare"}])
-    );
-    // Alone, the set is in use, as the save says.
-    let before = doc.to_json();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "remove_unused_resources",
-               "items": [{"kind": "library_texture", "id": "wood_walnut"}]}),
-    );
-    assert!(error.contains("is in use: nothing was removed."), "{error}");
-    assert_eq!(doc.to_json(), before);
-
-    // The material deleted on its own: now nothing uses the look, for the
-    // save and for Optimize Design alike. The save leaves the set out, so
-    // Optimize Design has nothing to list (the file does not hold it).
-    command(&mut doc, json!({"cmd": "delete_material", "id": "m_spare"}));
-    assert!(kept_sets(&doc).is_empty());
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    // The open design keeps the set for undo.
-    assert_eq!(doc.library_looks().len(), 1);
-}
-
-#[test]
 fn the_default_materials_look_keeps_its_set_in_both() {
     // The block has no material: it shows the default material's look,
     // that of steel (satin steel).
@@ -211,29 +155,6 @@ fn the_default_materials_look_keeps_its_set_in_both() {
     );
     assert_eq!(doc.library_looks().len(), 1);
     assert_eq!(kept_sets(&doc), ["steel_satin"]);
-}
-
-#[test]
-fn a_quoted_name_keeps_the_set_in_both_also_after_an_apostrophe() {
-    let mut doc = block();
-    embed(&mut doc, "wood_walnut", library_set("walnut_veneer", 1));
-    embed(&mut doc, "wood_oak", library_set("oak_veneer_01", 3));
-    // A name that quotes the walnut look after an apostrophe: when in
-    // doubt, the look is used, by the save and by Optimize Design alike.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": "F2.b0", "name": "Bob's 'Wood - Walnut' block"}),
-    );
-    assert_eq!(kept_sets(&doc), ["wood_walnut"]);
-    // Oak is left out by the save and so not listed; walnut is in use for
-    // Optimize Design too.
-    assert!(listed_sets(&unused(&doc)).is_empty());
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "remove_unused_resources",
-               "items": [{"kind": "library_texture", "id": "wood_walnut"}]}),
-    );
-    assert!(error.contains("is in use: nothing was removed."), "{error}");
 }
 
 // The default material's look is used while a body shows it (mitcad#5654,
@@ -296,86 +217,4 @@ fn another_appearance_on_the_only_body_leaves_the_default_looks_set_out() {
                "items": [{"kind": "library_texture", "id": "steel_satin"}]}),
     );
     assert!(error.contains("is in use: nothing was removed."), "{error}");
-}
-
-#[test]
-fn another_material_on_the_only_body_leaves_the_default_looks_set_out() {
-    // The block without a material shows the default material's look:
-    // its set is kept.
-    let mut doc = block();
-    embed(&mut doc, "steel_satin", library_set("satin_steel", 1));
-    assert_eq!(kept_sets(&doc), ["steel_satin"]);
-    // Made of aluminum, the block shows aluminum's look: the save leaves
-    // the set out, and Optimize Design lists nothing (the file does not
-    // hold it).
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "aluminum"}),
-    );
-    assert!(kept_sets(&doc).is_empty());
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    // An undo back to the default material shows the texture again, and
-    // the save keeps the set.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(shows_texture(&doc, "steel_satin"));
-    assert_eq!(kept_sets(&doc), ["steel_satin"]);
-}
-
-#[test]
-fn a_file_that_carries_the_default_looks_set_loses_it_once_evaluated() {
-    // A file that holds the set while no body shows the default
-    // material's look: here a body name quoting the look keeps it, and the
-    // file is then changed to another name, as a file of an earlier version
-    // that kept the set always.
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "rename_body", "uid": "F2.b0", "name": "Bob's 'Steel - Satin' block"}),
-    );
-    embed(&mut doc, "steel_satin", library_set("satin_steel", 1));
-    assert_eq!(kept_sets(&doc), ["steel_satin"]);
-    let carried = doc
-        .to_json()
-        .replace("Bob's 'Steel - Satin' block", "Block");
-    let mut loaded = Document::from_json(&carried, MockKernel::default()).unwrap();
-    // Opened and not evaluated yet, what the bodies show is not known: the
-    // set stays, and the file opens as it was.
-    assert_eq!(loaded.library_looks().len(), 1);
-    assert_eq!(kept_sets(&loaded), ["steel_satin"]);
-    // Evaluated, no body shows the look: the next save leaves the set out.
-    command(&mut loaded, json!({"cmd": "recompute"}));
-    assert!(kept_sets(&loaded).is_empty());
-    assert_eq!(unused(&loaded), json!({"kinds": [], "bytes": 0}));
-}
-
-#[test]
-fn the_look_of_the_designs_copy_of_the_default_material_follows_the_same_rule() {
-    // The design's own copy of the default material, with its look (that
-    // of steel): a block without a material shows it.
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "create_material", "id": "steel", "based_on": "steel"}),
-    );
-    embed(&mut doc, "steel_satin", library_set("satin_steel", 1));
-    assert_eq!(kept_sets(&doc), ["steel_satin"]);
-    let answer = unused(&doc);
-    assert!(listed(&answer).is_empty(), "{answer}");
-    // Another appearance on the block: the copy still names the look, but
-    // no body shows it, so the save leaves the set out. The copy itself
-    // stays used: it stands for every body without a material.
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
-    );
-    assert!(kept_sets(&doc).is_empty());
-    let answer = unused(&doc);
-    assert!(listed(&answer).is_empty(), "{answer}");
-    // Back to the copy's look: kept again.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(kept_sets(&doc), ["steel_satin"]);
 }

@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <utility>
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -18,7 +19,9 @@
 #include <QEvent>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
@@ -28,6 +31,12 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QRect>
+#include <QResizeEvent>
+#include <QScopedValueRollback>
+#include <QScrollBar>
+#include <QShowEvent>
+#include <QSize>
 #include <QSpinBox>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -37,6 +46,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "CloudAddress.hpp"
@@ -152,6 +162,93 @@ QString describeForSharing(const QJsonObject& answer, bool& ok) {
       .arg(files.mid(0, 5).join(QStringLiteral(", ")));
 }
 
+// Project Settings' form above its buttons (mitcad#7822): as tall as its
+// sections where the screen has room, scrolling where it has not. It scrolls
+// up and down only: while it scrolls the scroll bar gets its width beside the
+// form, never out of it.
+class SettingsFormArea : public FittingScrollArea {
+public:
+  explicit SettingsFormArea(QWidget* form) {
+    setObjectName(QStringLiteral("projectSettingsForm"));
+    verticalScrollBar()->setObjectName(QStringLiteral("projectSettingsFormScroll"));
+    horizontalScrollBar()->setObjectName(QStringLiteral("projectSettingsFormSideways"));
+    // The AppKit secondary window scrolls its whole body itself: the form is
+    // laid out in it, not in a second scroll view.
+    setProperty("nativeWindowBody", true);
+    setWidgetResizable(true);
+    setFrameShape(QFrame::NoFrame);
+    setMinimumHeight(kLeastHeight);
+    // No Tab stop of its own: Tab goes from field to field.
+    setFocusPolicy(Qt::NoFocus);
+    setWidget(form);
+    // The dialog's own background under the form (setWidget turns the
+    // filling on).
+    form->setAutoFillBackground(false);
+    viewport()->setAutoFillBackground(false);
+    // The field the keyboard comes to is in sight, however it came there: Tab
+    // within the form scrolls by itself, but not Tab from the buttons below,
+    // a shortcut letter or a field given the keyboard. Not a click, which
+    // must not move what it presses, nor the window becoming active, which
+    // keeps the place scrolled to.
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget* from, QWidget* to) {
+      if (from != nullptr && to != nullptr && isVisible() && QGuiApplication::mouseButtons() == Qt::NoButton) {
+        reveal(to);
+      }
+    });
+  }
+
+  // The size of the whole form, whatever the area's size is.
+  QSize formSize() const { return FittingScrollArea::sizeHint(); }
+
+  // Whether the form scrolls: the scroll bar's width is kept beside it.
+  bool roomForBar() const { return m_roomForBar; }
+
+  // True when that changed.
+  bool setRoomForBar(bool on) {
+    if (on == m_roomForBar) {
+      return false;
+    }
+    m_roomForBar = on;
+    updateGeometry();
+    return true;
+  }
+
+  // Scrolls to a widget of the form, at its place in the layout as it is now.
+  void reveal(QWidget* shown) {
+    if (shown == nullptr || widget() == nullptr || !widget()->isAncestorOf(shown)) {
+      return;
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    ensureWidgetVisible(shown);
+  }
+
+  QSize sizeHint() const override { return formSize() + QSize(barWidth(), 0); }
+
+  QSize minimumSizeHint() const override {
+    QSize least = FittingScrollArea::minimumSizeHint();
+    if (widget() == nullptr) {
+      return least;
+    }
+    int width = widget()->minimumSizeHint().width() + 2 * frameWidth() + barWidth();
+    // A form wider than the screen (a long folder, large text) also scrolls
+    // sideways: the window stays on the screen.
+    const QRect room = screenRoomOf(this);
+    if (room.isValid()) {
+      width = std::min(width, room.width() - typicalWindowFrame().width() - kSideMargins);
+    }
+    least.setWidth(std::max(least.width(), width));
+    return least;
+  }
+
+private:
+  static constexpr int kLeastHeight = 240; // as New Project's form
+  static constexpr int kSideMargins = 48;  // the dialog's margins beside the form, at most
+
+  int barWidth() const { return m_roomForBar ? verticalScrollBar()->sizeHint().width() : 0; }
+
+  bool m_roomForBar = false;
+};
+
 class ProjectSettingsDialog : public QDialog {
 public:
   ProjectSettingsDialog(QWidget* parent, QString root, const ProjectSettingsHost& host);
@@ -161,10 +258,17 @@ public:
   bool moveRequested() const { return m_moveRequested; }
 
 protected:
+  bool event(QEvent* event) override;
   void changeEvent(QEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
+  void showEvent(QShowEvent* event) override;
   void reject() override;
 
 private:
+  // The window as tall as its contents, within the screen, the form
+  // scrolling where that is too low (mitcad#7822). A window the user made
+  // so low that the form scrolls keeps that size.
+  void fitForm();
   void read();
   void showKind();
   // A Storage choice made (mitcad#2628): what changing to it does
@@ -209,6 +313,14 @@ private:
   bool m_moveRequested = false;
   bool m_reading = false;
   QPointer<RemoteTask> m_task;
+
+  SettingsFormArea* m_form = nullptr;
+  bool m_fitting = false;
+  QSize m_fittedSize; // the window's size as fitForm left it
+  // The sizes of the form and of the message below it that the window was
+  // fitted to: another one fits it again.
+  QSize m_fittedForm;
+  QSize m_fittedProblem;
 
   QRadioButton* m_local = nullptr;
   QRadioButton* m_cloud = nullptr; // Git
@@ -256,11 +368,19 @@ private:
 ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, const ProjectSettingsHost& host)
     : QDialog(parent), m_root(std::move(root)), m_host(host) {
   setWindowTitle(Text::tr("Project Settings - %1").arg(QFileInfo(m_root).fileName()));
-  auto* layout = new QVBoxLayout(this);
+  // The sections scroll above the message and the buttons where the screen
+  // is too low for them (mitcad#7822).
+  auto* outer = new QVBoxLayout(this);
+  auto* form = new QWidget;
+  auto* layout = new QVBoxLayout(form);
+  layout->setContentsMargins(0, 0, 0, 0);
+  m_form = new SettingsFormArea(form);
+  outer->addWidget(m_form, 1);
   m_top = new QFormLayout;
   auto* folder = new QLabel(QDir::toNativeSeparators(m_root));
   folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
   auto* show = new QPushButton(Text::tr("Show in &Folder"));
+  show->setObjectName(QStringLiteral("projectSettingsShowFolder"));
   show->setAutoDefault(false);
   auto* folderRow = new QHBoxLayout;
   folderRow->addWidget(folder, 1);
@@ -442,11 +562,14 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   m_instructions = new ProjectInstructionsSection(m_root, std::move(instructionsHost));
   layout->addWidget(m_instructions);
 
+  // Below the form, so that it is in sight wherever the form is scrolled to.
   m_problem = note();
+  m_problem->setObjectName(QStringLiteral("projectSettingsProblem"));
   setErrorStyleSheet(m_problem);
-  layout->addWidget(m_problem);
+  outer->addWidget(m_problem);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
   m_close = buttons->button(QDialogButtonBox::Close);
+  m_close->setObjectName(QStringLiteral("projectSettingsClose"));
   // Remove Project... (mitcad#1562): its confirmation comes after the
   // dialog closed.
   if (m_host.removeProject) {
@@ -461,9 +584,10 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
       QDialog::accept();
     });
   }
-  layout->addWidget(buttons);
+  outer->addWidget(buttons);
   mac::styleDialogButtons(buttons, nullptr, true);
   mac::styleDialog(this);
+  layout->setSpacing(outer->spacing()); // the sections as far apart as the dialog's rows
 
   read();
 
@@ -710,7 +834,75 @@ void ProjectSettingsDialog::showKind() {
       m_fields->m_locksNote->setVisible(!accepted);
     });
   }
-  fitWindowToContents(this);
+  fitForm();
+}
+
+void ProjectSettingsDialog::fitForm() {
+  if (m_fitting) {
+    return;
+  }
+  const QScopedValueRollback<bool> fitting(m_fitting, true);
+  if (testAttribute(Qt::WA_DontShowOnScreen)) {
+    // Shown by AppKit, whose window scrolls and fits the form itself.
+    fitWindowToContents(this);
+    return;
+  }
+  const bool sizedByUser = m_fittedSize.isValid() && size() != m_fittedSize;
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  if (sizedByUser && m_form->roomForBar()) {
+    // Made low by the user: the form goes on scrolling at that size.
+    m_form->setRoomForBar(m_form->verticalScrollBar()->maximum() > 0);
+    capWindowToScreen(this);
+  } else {
+    // Twice at most: once more when the form starts or stops scrolling, for
+    // the scroll bar's width.
+    for (int pass = 0; pass < 2; ++pass) {
+      fitWindowToContents(this, sizedByUser ? FitMode::GrowOnly : FitMode::Fit);
+      if (!m_form->setRoomForBar(height() < sizeHint().height())) {
+        break;
+      }
+    }
+    if (!sizedByUser) {
+      m_fittedSize = size();
+    }
+  }
+  m_fittedForm = m_form->formSize();
+  m_fittedProblem = m_problem->sizeHint();
+}
+
+bool ProjectSettingsDialog::event(QEvent* event) {
+  const bool handled = QDialog::event(event);
+  // A field, a note or a message shown, hidden or of another length: the
+  // window follows. Its size does not count here, so fitting ends.
+  if (event->type() == QEvent::LayoutRequest && !m_fitting && isVisible() && !testAttribute(Qt::WA_DontShowOnScreen) &&
+      (m_form->formSize() != m_fittedForm || m_problem->sizeHint() != m_fittedProblem)) {
+    fitForm();
+  }
+  return handled;
+}
+
+void ProjectSettingsDialog::resizeEvent(QResizeEvent* event) {
+  QDialog::resizeEvent(event);
+  // The form is laid out in the new size already.
+  if (!m_fitting && isVisible()) {
+    m_form->setRoomForBar(m_form->verticalScrollBar()->maximum() > 0);
+  }
+}
+
+void ProjectSettingsDialog::showEvent(QShowEvent* event) {
+  QDialog::showEvent(event);
+  if (testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  // The window frame is known once shown, on some systems only a moment
+  // later: its real size is taken off the screen.
+  fitForm();
+  keepWindowOnScreen(this);
+  TestSync::singleShot(100, this, [this] {
+    if (isVisible()) {
+      fitForm();
+    }
+  });
 }
 
 void ProjectSettingsDialog::logState() const {
@@ -800,7 +992,12 @@ void ProjectSettingsDialog::storageChosen(ProjectStorage chosen) {
       }
       m_section->recheck();
     }
-    fitWindowToContents(this);
+    fitForm();
+    if (cloud) {
+      // The section in sight down to Share, and its first field in any case.
+      m_form->reveal(m_shareBox);
+      m_form->reveal(m_section->firstField());
+    }
     return;
   }
   if (change == StorageChange::StopSyncing) {
@@ -912,6 +1109,7 @@ void ProjectSettingsDialog::shareFinished(RemoteTask* done, const QString& url, 
     m_shareBox->setEnabled(false);
     m_progressText->setText(Text::tr("Sending the project's versions to %1…").arg(url));
     m_progress->show();
+    m_form->reveal(m_progress);
     connect(task, &RemoteTask::finished, this,
             [this, task, url, author] { shareFinished(task, url, author, QJsonObject()); });
     qInfo().noquote() << QStringLiteral("Project Settings: share to %1").arg(url);

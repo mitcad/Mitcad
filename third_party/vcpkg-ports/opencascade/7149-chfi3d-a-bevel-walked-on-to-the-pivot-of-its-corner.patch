@@ -1,0 +1,290 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a bevel walked on until its contact comes to the corner's pivot
+(mitcad#7149, after 7131).
+
+The case: a boss standing across the rim between a flat top and a cone falling
+away from it, its axis inside the rim, both arcs of its foot chamfered at
+once: "compute of chamfer failed". Each arc alone was built.
+
+Where two chamfers meet at a vertex on a common face (the boss's wall here),
+ExtentSpineOnCommonFace runs their guide lines on past the vertex by what the
+two contacts on that face need to meet. The contact on the other face of each
+has to come to the pivot (the rim), and where the edge crosses the pivot
+aslant it does so only farther on, by about the distance over the tangent of
+the angle between them. The walk ended before it, the bevel's end lay on no
+edge, and PerformTwoCornerbyInter returned at once.
+
+- ChFi3d_ReachOfPivot (new): how far past the vertex the contact on the other
+  face comes to the pivot, the pivot itself followed, so a bent one too.
+- ChFi3d_ExtentToPivot (new), called by ExtentTwoCorner after
+  ExtentSpineOnCommonFace: where the guide line would be walked less far
+  than that, with the hundredth of its length that every guide is walked past
+  its end, it is run on by half as much again. No guide line is shortened,
+  and one that reaches the pivot stays as it is.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7149.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+index baaebe15..7cd5de61 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -27,6 +27,9 @@
+ #include <BRepBlend_Walking.hxx>
+ #include <BRepTools.hxx>
+ #include <BRep_Tool.hxx>
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepAdaptor_Curve2d.hxx>
++#include <BRepAdaptor_Surface.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder_0.hxx>
+ #include <ChFi3d_ChBuilder.hxx>
+@@ -40,6 +43,7 @@
+ #include <NCollection_List.hxx>
+ #include <ChFiDS_Stripe.hxx>
+ #include <NCollection_Array1.hxx>
++#include <Precision.hxx>
+ #include <NCollection_HArray1.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <ElSLib.hxx>
+@@ -47,6 +51,8 @@
+ #include <Standard_ConstructionError.hxx>
+ #include <Standard_DomainError.hxx>
+ #include <Standard_NotImplemented.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+@@ -240,6 +246,220 @@ void ExtentSpineOnCommonFace(occ::handle<ChFiDS_Spine>& Spine1,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ReachOfPivot
++// purpose  : How far past its end at V, along its tangent there, a guide
++//            line has to run for the contact of its bevel at the distance
++//            theDist on the face theFo, not the common one, to come to the
++//            pivot, the edge between theFo and the other bevel's face. 0
++//            where the contact comes to it before V, or not at all within
++//            the pivot's length.
++//            (theTg: the guide line's tangent at V, running out past V.)
++//=======================================================================
++
++static double ChFi3d_ReachOfPivot(const TopoDS_Edge&   thePivot,
++                                  const TopoDS_Edge&   theEdge,
++                                  const TopoDS_Face&   theFo,
++                                  const TopoDS_Vertex& theV,
++                                  const gp_Vec&        theTg,
++                                  const double         theDist)
++{
++  if (theDist <= Precision::Confusion() || BRep_Tool::Degenerated(thePivot)
++      || BRep_Tool::IsClosed(thePivot))
++  {
++    return 0.;
++  }
++  // The side of the guide line theFo lies on, at V.
++  TopoDS_Face aFo = theFo;
++  aFo.Orientation(TopAbs_FORWARD);
++  TopAbs_Orientation anOr = TopAbs_EXTERNAL;
++  for (TopExp_Explorer anEx(aFo, TopAbs_EDGE); anEx.More(); anEx.Next())
++  {
++    if (anEx.Current().IsSame(theEdge))
++    {
++      anOr = anEx.Current().Orientation();
++      break;
++    }
++  }
++  if (anOr != TopAbs_FORWARD && anOr != TopAbs_REVERSED)
++  {
++    return 0.;
++  }
++  const TopoDS_Edge   anE = TopoDS::Edge(theEdge.Oriented(anOr));
++  BRepAdaptor_Surface aS(aFo, false);
++  BRepAdaptor_Curve2d aPC(anE, aFo);
++  const gp_Pnt2d      aUV = aPC.Value(BRep_Tool::Parameter(theV, anE, aFo));
++  gp_Pnt              aP;
++  gp_Vec              aDu, aDv;
++  aS.D1(aUV.X(), aUV.Y(), aP, aDu, aDv);
++  const gp_Vec aN = aDu.Crossed(aDv);
++  if (aN.Magnitude() <= gp::Resolution())
++  {
++    return 0.;
++  }
++  // (The face lies on the left of its edges; theTg runs along the edge's
++  // direction in the face where V is its last vertex.)
++  gp_Vec anIn = aN.Normalized().Crossed(theTg);
++  if (!TopExp::LastVertex(anE, true).IsSame(theV))
++  {
++    anIn.Reverse();
++  }
++
++  // The pivot followed from V until it is theDist from the guide line's
++  // tangent.
++  const BRepAdaptor_Curve aC(thePivot);
++  const bool   atFirst = TopExp::FirstVertex(thePivot).IsSame(theV);
++  const double w0      = atFirst ? aC.FirstParameter() : aC.LastParameter();
++  const double w1      = atFirst ? aC.LastParameter() : aC.FirstParameter();
++  const gp_Pnt aV      = aC.Value(w0);
++  const auto   anAway  = [&](const double w) {
++    const gp_Vec aTo(aV, aC.Value(w));
++    const gp_Vec aSide = aTo - aTo.Dot(theTg) * theTg;
++    return aSide.Dot(anIn) > 0. ? aSide.Magnitude() : 0.;
++  };
++  const int aNb = 200;
++  double    wa = w0, wb = w0;
++  for (int i = 1; i <= aNb; i++)
++  {
++    wb = w0 + (w1 - w0) * i / aNb;
++    if (anAway(wb) >= theDist)
++    {
++      break;
++    }
++    if (i == aNb)
++    {
++      return 0.;
++    }
++    wa = wb;
++  }
++  for (int i = 0; i < 60; i++)
++  {
++    const double w = 0.5 * (wa + wb);
++    (anAway(w) >= theDist ? wb : wa) = w;
++  }
++  return std::max(0., gp_Vec(aV, aC.Value(wb)).Dot(theTg));
++}
++
++//=======================================================================
++// function : ChFi3d_ExtentToPivot
++// purpose  : Two chamfers that meet at V on a common face
++//            (ExtentSpineOnCommonFace, which extends their guide lines by
++//            what their contacts on that face need): where the contact of
++//            one on its other face comes to the pivot, the edge at V between
++//            the two other faces, only farther past V, its guide line is
++//            extended for that as well. The bevel ended short of the pivot
++//            otherwise, on no edge, and the corner was not built (the foot
++//            of a boss across a rim that it crosses aslant, mitcad#7149).
++//            A guide line that reaches so far as it is stays as it is.
++//            (theF and theD: the faces of each and its distances on them, in
++//            pairs.)
++//=======================================================================
++
++static void ChFi3d_ExtentToPivot(const occ::handle<ChFiDS_Spine> (&theSpine)[2],
++                                 const int (&theIedge)[2],
++                                 const bool (&isFirst)[2],
++                                 const TopoDS_Vertex& theV,
++                                 const TopoDS_Face (&theF)[4],
++                                 const double (&theD)[4],
++                                 const ChFiDS_Map& theVEMap,
++                                 const ChFiDS_Map& theEFMap)
++{
++  // The faces that are not the common one.
++  int anOther[2] = {-1, -1};
++  for (int a = 0; a < 2; a++)
++  {
++    for (int b = 2; b < 4; b++)
++    {
++      if (!theF[a].IsNull() && !theF[b].IsNull() && theF[a].IsSame(theF[b]))
++      {
++        if (anOther[0] >= 0)
++        {
++          return; // (both faces in common: no pivot)
++        }
++        anOther[0] = 1 - a;
++        anOther[1] = 5 - b;
++      }
++    }
++  }
++  if (anOther[0] < 0 || theF[anOther[0]].IsNull() || theF[anOther[1]].IsNull() || !theVEMap.Contains(theV))
++  {
++    return;
++  }
++  TopoDS_Edge aPivot;
++  for (const TopoDS_Shape& anE : theVEMap(theV))
++  {
++    if (!theEFMap.Contains(anE) || anE.IsSame(theSpine[0]->Edges(theIedge[0]))
++        || anE.IsSame(theSpine[1]->Edges(theIedge[1])))
++    {
++      continue;
++    }
++    bool isOn[2] = {false, false};
++    for (const TopoDS_Shape& aFace : theEFMap(anE))
++    {
++      isOn[0] = isOn[0] || aFace.IsSame(theF[anOther[0]]);
++      isOn[1] = isOn[1] || aFace.IsSame(theF[anOther[1]]);
++    }
++    if (isOn[0] && isOn[1])
++    {
++      aPivot = TopoDS::Edge(anE);
++      break;
++    }
++  }
++  if (aPivot.IsNull())
++  {
++    return;
++  }
++  for (int i = 0; i < 2; i++)
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = theSpine[i];
++    if (aSp->IsPeriodic())
++    {
++      continue;
++    }
++    gp_Pnt aP;
++    gp_Vec aTg;
++    aSp->D1(aSp->Absc(theV), aP, aTg);
++    if (aTg.Magnitude() <= gp::Resolution())
++    {
++      continue;
++    }
++    aTg.Normalize();
++    if (isFirst[i])
++    {
++      aTg.Reverse();
++    }
++    const double aNeeded =
++      ChFi3d_ReachOfPivot(aPivot, aSp->Edges(theIedge[i]), theF[anOther[i]], theV, aTg, theD[anOther[i]]);
++    if (aNeeded <= Precision::Confusion())
++    {
++      continue;
++    }
++    // (PerformSetOfSurfOnElSpine walks every guide a hundredth of its length
++    // past its end. A tenth to spare: a contact that ends just about at the
++    // pivot is found on it or not by chance.)
++    const double aLast  = aSp->LastParameter(aSp->NbEdges());
++    const double aRunOn = (isFirst[i] ? -aSp->FirstParameter() : aSp->LastParameter() - aLast)
++                          + 0.01 * (aSp->LastParameter() - aSp->FirstParameter());
++    if (aRunOn >= 1.1 * aNeeded)
++    {
++      continue;
++    }
++    // (Half as much again, as ExtentSpineOnCommonFace: the contact is
++    // walked on a curved face, its way here is measured beside a line.)
++    const double aReach = 1.5 * aNeeded;
++    if (isFirst[i])
++    {
++      aSp->SetFirstParameter(-aReach);
++      aSp->SetFirstTgt(0.);
++    }
++    else
++    {
++      aSp->SetLastParameter(aLast + aReach);
++      aSp->SetLastTgt(aLast);
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ ChFi3d_ChBuilder::ChFi3d_ChBuilder(const TopoDS_Shape& S, const double Ta)
+@@ -2241,6 +2461,7 @@ void ChFi3d_ChBuilder::ExtentTwoCorner(const TopoDS_Vertex&
+   {
+ 
+     ExtentSpineOnCommonFace(Spine[0], Spine[1], V, dis[0], dis[1], isfirst[0], isfirst[1]);
++    ChFi3d_ExtentToPivot(Spine, Iedge, isfirst, V, F, d, myVEMap, myEFMap);
+   }
+ }
+ 

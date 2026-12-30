@@ -44,7 +44,9 @@ pub struct Outcome {
     /// Its resource locks.
     pub locks: Vec<String>,
     /// A test that did not pass: the lines of its log that name its
-    /// failures (`ctest::failure_lines`, mitcad#2614).
+    /// failures (`ctest::failure_lines`, mitcad#2614). One that passed or
+    /// skipped itself: its findings (`ctest::finding_lines`), which only
+    /// the run's output shows.
     pub quotes: Vec<String>,
     /// The cluster node it ran on (mitcad#2843); None: the machine of the
     /// run.

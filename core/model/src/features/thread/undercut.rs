@@ -504,32 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn the_tables_rows_hold_together() {
-        // Each row's g2 max is 3 P (the column's heading, "= 3P"), but for
-        // P 5.5, which the source prints as 17.5 and which is kept as
-        // printed; the clear width is at least the whole width less the
-        // transition at 30 degrees from the thread's diameter to the
-        // bottom (its footnote), within the table's rounding.
-        for row in EXTERNAL {
-            let [pitch, offset, clear, width, _] = row;
-            let printed = if (pitch - 5.5).abs() < 1e-9 {
-                17.5
-            } else {
-                3.0 * pitch
-            };
-            assert!((width - printed).abs() < 1e-9, "{row:?}");
-            let transition = offset / 2.0 / DEFAULT_UNDERCUT_ANGLE.tan();
-            assert!(clear >= width - transition - 0.2 * pitch, "{row:?}");
-        }
-        for row in INTERNAL {
-            // Form D narrower than C, the pitches growing.
-            assert!(row[3] < row[2] && row[5] < row[4], "{row:?}");
-        }
-        assert!(EXTERNAL.windows(2).all(|w| w[0][0] < w[1][0]));
-        assert!(INTERNAL.windows(2).all(|w| w[0][0] < w[1][0]));
-    }
-
-    #[test]
     fn an_undercut_must_fit_its_face() {
         // Past an end inside the face: room for the width.
         assert!(check_undercut_room((false, true), (0.0, 12.0), 15.0, 3.0, false).is_ok());

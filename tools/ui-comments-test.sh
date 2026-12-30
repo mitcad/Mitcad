@@ -20,16 +20,14 @@
 #   - Comment Pins in the navigation bar hides and shows the pins.
 # Then saved, and opened again in the Floating layout: C1 addressed, its
 # pin in the view, its row in the panel after a click on the pin.
-# tools/ui-windows-comments-test.ps1 (ctest app.ui-windows-comments) does
-# the same in the Windows VM.
 # Then (mitcad#2010) the shared steps tools/ui-scripts/comments-thread.
-# mitcad-ui on an empty design (also run by app.ui-windows-comments-thread
-# and app.ui-macos-comments-thread): Add Comment with Whole Design and the
-# browser root row's Add Comment…, an agent's long reply of several lines
-# shown in full in the details pane, the comment's row showing the whole
-# thread, "Open, waiting for your answer" until the user answers, and
-# Reply… showing the reply it answers. The same steps check Add Comment's
-# hint without a text and its OK and Share with AI (mitcad#7113).
+# mitcad-ui on an empty design (also run by app.ui-windows-comments-thread):
+# Add Comment with Whole Design and the browser root row's Add Comment…, an
+# agent's long reply of several lines shown in full in the details pane, the
+# comment's row showing the whole thread, "Open, waiting for your answer" until
+# the user answers, and Reply… showing the reply it answers. The same steps
+# check Add Comment's hint without a text and its OK and Share with AI
+# (mitcad#7113).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-comments-test.sh [screenshot.png]
@@ -41,7 +39,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-comments.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-comments.XXXXXX") || exit 2
 BRIDGE=""
 trap '[ -n "$BRIDGE" ] && kill "$BRIDGE" 2> /dev/null; ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/design.mitcad

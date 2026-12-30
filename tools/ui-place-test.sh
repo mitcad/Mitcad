@@ -9,8 +9,7 @@
 # and centre (Cylinder1 F3), a GT2 pulley on XY at (0, 80) (Pulley1 F4) and
 # one beside it by `belt_with`, 80 mm along X (Pulley2 F5), a spur gear on
 # XY at (0, -80) (Gear1 F6) and one meshing it at 90 degrees by
-# `mesh_with.angle` (Gear2 F7). The Windows counterpart is
-# tools/ui-windows-place-test.ps1 (ctest app.ui-windows-place):
+# `mesh_with.angle` (Gear2 F7):
 #   1. Cylinder1 edited: it opens on XY, 100 mm from the Y axis and 0 from
 #      the X axis, no typed coordinates; 25 high, OK: saved with its plane
 #      and centre as before (the placement unchanged).

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Free Move's rings dragged round (mitcad#6118), for the tests that source
 # ui-test-lib.sh first: ui-move-free-rings-test.sh on a design mitcad-cli
-# makes, ui-move-free-rings-reported-test.sh on the reported one. This file
-# is not a script. The test sets WORK, its folder.
+# makes. This file is not a script. The test sets WORK, its folder.
 
 # ring_path camera tx ty tz key cx cy scale degrees...: where a drag of the
 # ring `key` (rx, ry or rz) goes on the screen. The first line is the press:

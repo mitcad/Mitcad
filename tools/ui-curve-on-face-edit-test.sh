@@ -3,9 +3,8 @@
 # check-all sources: app/commands/SweepCommands.cpp app/framework/CommandSessionHover.cpp core/model/src/features/curve_on_face.rs core/model/src/document/datums.rs geometry/src/curve_on_face.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/curve-on-face-edit.mitcad-ui tools/ui-scripts/curve-on-face-edit.json
 # Curve on Face edited like a spline (mitcad#4145) through the real UI: the
-# shared input script tools/ui-scripts/curve-on-face-edit.mitcad-ui (also
-# run by tools/ui-windows-curve-on-face-edit-test.ps1) on a block with two
-# curves on its top that mitcad-cli makes
+# shared input script tools/ui-scripts/curve-on-face-edit.mitcad-ui on a block
+# with two curves on its top that mitcad-cli makes
 # (tools/ui-scripts/curve-on-face-edit.json). Two points clicked, a third
 # inserted by a click on the curve between them, dragged along the top, the
 # start held Tangent to one curve and marked at that curve's end, the last
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-curve-on-face-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-curve-on-face-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/curve-on-face-edit.mitcad-ui

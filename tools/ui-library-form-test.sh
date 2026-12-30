@@ -7,14 +7,16 @@
 # check-all sources: app/browser/BrowserController.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
 # check-all sources: tools/ui-scripts/library-form.mitcad-ui tools/ui-scripts/library-form.json
 # check-all sources: tools/ui-scripts/library-form-cable-box.json
+# check-all sources: core/model/src/document/component_options.rs core/model/src/document/replace_component.rs
 # The form of a configurable library design in Place Component, where Insert
 # from Library leads (mitcad#6923), and in Edit Options (mitcad#2691, docs/parameter-forms.md places 2 and 3) through the
 # real UI, the shared input script tools/ui-scripts/library-form.mitcad-ui
 # (also run by tools/ui-macos-library-form-test.sh), with a library of one
 # synthetic cable box made here (mitcad-cli) and fetched from a local git
 # repository: the form on the card and not in the window, Length typed and placed,
-# the same values inserted again reusing the component, and Edit Options
-# changing one occurrence only.
+# the same values inserted again reusing the component, Edit Options
+# changing one occurrence only, and a box placed unchanged named after its
+# length by each Edit Options (mitcad#7601).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-form-test.sh
@@ -34,7 +36,7 @@ g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev
 "$cli" library init "$lib" --id test-forms --name "Test forms" --license MIT > /dev/null || ui_fail 'library init'
 "$cli" run "$here/ui-scripts/library-form-cable-box.json" --save "$work/cable-box.mitcad" \
   > "$work/cable-box.log" 2>&1 || { cat "$work/cable-box.log"; ui_fail 'mitcad-cli: the cable box'; }
-"$cli" library add "$lib" "$work/cable-box.mitcad" --id cable-box --name "Cable box" --designation "Cable box" \
+"$cli" library add "$lib" "$work/cable-box.mitcad" --id cable-box --name "Cable box" --designation "Cable box {Length}" \
   --category boxes > /dev/null || ui_fail 'library add cable-box'
 g "$lib" add -A
 g "$lib" commit -q -m 'Test design'

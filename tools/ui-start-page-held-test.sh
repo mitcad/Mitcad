@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-page-held.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-page-held.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 

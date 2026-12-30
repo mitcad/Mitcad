@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
-//! Preserve component source identities when project files move (mitcad#168).
-//! Work on file JSON so B-rep references and unknown optional fields survive.
+//! Preserve component source identities when project files move (mitcad#168),
+//! and repair the links to a file that was moved outside MitCad
+//! (mitcad#7826). Work on file JSON so B-rep references and unknown optional
+//! fields survive.
 
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mitcad_model::file::brep_references;
+use mitcad_model::file::{brep_references, linked_paths};
 use serde_json::Value;
 
 use crate::remote::{ErrorClass, RemoteError};
@@ -15,6 +19,87 @@ pub(super) struct LinkRewrite {
     pub before: String,
     pub after: String,
     pub bytes: Vec<u8>,
+    /// The files its changed links name now.
+    pub targets: Vec<PathBuf>,
+}
+
+/// Why the project's component links change.
+pub(super) enum LinkWork {
+    /// A design or folder is moved in the project.
+    Move { from: PathBuf, to: PathBuf },
+    /// Files that are not where the links say have been found: each link's
+    /// file, as [`physical_path`] gives it, and the file found.
+    Repair {
+        links: Vec<(PathBuf, PathBuf)>,
+        /// Designs left as they are: the open one, whose links the model
+        /// repairs.
+        skip: Vec<PathBuf>,
+    },
+}
+
+impl LinkWork {
+    fn skips(&self, design: &Path) -> bool {
+        match self {
+            Self::Move { .. } => false,
+            Self::Repair { skip, .. } => skip.iter().any(|s| crate::same_folder(s, design)),
+        }
+    }
+
+    /// Where the design at `path` is afterwards.
+    fn destination(&self, path: &Path) -> PathBuf {
+        match self {
+            Self::Move { from, to } => moved_path(path, from, to),
+            Self::Repair { .. } => None,
+        }
+        .unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The file that a link to `file` names afterwards; None: the same.
+    fn target(&self, file: &Path) -> Result<Option<PathBuf>, VcsError> {
+        Ok(match self {
+            Self::Move { from, to } => moved_path(file, from, to),
+            Self::Repair { links, .. } => {
+                let file = physical_path(file)?;
+                links
+                    .iter()
+                    .find(|(from, _)| *from == file)
+                    .map(|(_, to)| to.clone())
+            }
+        })
+    }
+
+    fn unsaved(&self, design: &str) -> String {
+        match self {
+            Self::Move { .. } => format!(
+                "{design} has unsaved changes; save it before moving project files so its component links can be checked"
+            ),
+            Self::Repair { .. } => format!(
+                "{design} has unsaved changes; save it before the project's links are repaired so its component links can be checked"
+            ),
+        }
+    }
+
+    fn unreadable(&self, design: &str, error: &str) -> String {
+        match self {
+            Self::Move { .. } => format!(
+                "cannot check component links in {design}: {error}; repair this design before moving project files"
+            ),
+            Self::Repair { .. } => format!(
+                "cannot check component links in {design}: {error}; repair this design before the project's links are repaired"
+            ),
+        }
+    }
+
+    fn open(&self, design: &str) -> String {
+        match self {
+            Self::Move { .. } => format!(
+                "{design} is open and its component links must change; close this design before moving the source, then reopen it"
+            ),
+            Self::Repair { .. } => format!(
+                "{design} is open and its component links must change; close this design before the project's links are repaired, then reopen it"
+            ),
+        }
+    }
 }
 
 fn refusal(message: impl Into<String>) -> VcsError {
@@ -23,11 +108,18 @@ fn refusal(message: impl Into<String>) -> VcsError {
 
 /// Resolve an existing ancestor too: a modified document's file may
 /// already be missing, while its project folder is opened through an alias.
-fn physical_path(path: &Path) -> Result<PathBuf, VcsError> {
+pub(super) fn physical_path(path: &Path) -> Result<PathBuf, VcsError> {
     let path = absolute(path)?;
     for ancestor in path.ancestors() {
         if let Ok(canonical) = fs::canonicalize(ancestor) {
-            return Ok(canonical.join(path.strip_prefix(ancestor).expect("ancestor")));
+            let rest = path.strip_prefix(ancestor).expect("ancestor");
+            // All of it is there: joining an empty rest would end the path
+            // with `/`, and a file so named is not found.
+            return Ok(if rest.as_os_str().is_empty() {
+                canonical
+            } else {
+                canonical.join(rest)
+            });
         }
     }
     Ok(path)
@@ -36,13 +128,21 @@ fn physical_path(path: &Path) -> Result<PathBuf, VcsError> {
 /// Lexical first (also works for a missing source); canonical paths also
 /// recognise existing sources spelled with different case or an alias.
 fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    // The file itself: joining an empty rest would end its path with `/`.
+    let below = |tail: &Path| {
+        if tail.as_os_str().is_empty() {
+            to.to_path_buf()
+        } else {
+            to.join(tail)
+        }
+    };
     if let Ok(tail) = path.strip_prefix(from) {
-        return Some(to.join(tail));
+        return Some(below(tail));
     }
     let (Ok(path), Ok(from)) = (fs::canonicalize(path), fs::canonicalize(from)) else {
         return None;
     };
-    path.strip_prefix(from).ok().map(|tail| to.join(tail))
+    path.strip_prefix(from).ok().map(below)
 }
 
 fn relative_path(target: &Path, directory: &Path) -> PathBuf {
@@ -113,10 +213,9 @@ impl ProjectRepo {
     /// Prepare all link edits before any filesystem mutation. Open owners
     /// are refused: their undo states or unsaved commands could put an old
     /// path back on disk. The application supplies every window's paths.
-    pub(super) fn move_link_rewrites(
+    pub(super) fn link_rewrites(
         &self,
-        from: &str,
-        to: &str,
+        work: &LinkWork,
         command: &Value,
     ) -> Result<Vec<LinkRewrite>, VcsError> {
         let root = self.root();
@@ -128,28 +227,28 @@ impl ProjectRepo {
             .flatten()
         {
             if let Some(path) = path.as_str()
+                && !work.skips(Path::new(path))
                 && physical_path(Path::new(path))?.starts_with(&physical_root)
             {
-                return Err(refusal(format!(
-                    "{path} has unsaved changes; save it before moving project files so its component links can be checked"
-                )));
+                return Err(refusal(work.unsaved(path)));
             }
         }
-        let from = root.join(from);
-        let to = root.join(to);
         let mut rewrites = Vec::new();
         for path in designs_in(root)? {
+            if work.skips(&path) {
+                continue;
+            }
             let before = self.relative(&path)?;
-            let destination = moved_path(&path, &from, &to).unwrap_or_else(|| path.clone());
+            let destination = work.destination(&path);
             let parent = path.parent().expect("design inside project");
             let next_parent = destination.parent().expect("destination inside project");
             let text = fs::read_to_string(&path).map_err(|e| io_error("read", &path, e))?;
-            brep_references(&text).map_err(|e| refusal(format!(
-                "cannot check component links in {before}: {e}; repair this design before moving project files"
-            )))?;
+            brep_references(&text)
+                .map_err(|e| refusal(work.unreadable(&before, &e.to_string())))?;
             let mut design: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
                 .map_err(|e| refusal(format!("cannot read {before}: {e}")))?;
             let mut changed = false;
+            let mut targets = Vec::new();
             if let Some(components) = design.get_mut("components") {
                 let components = components
                     .as_array_mut()
@@ -171,10 +270,11 @@ impl ProjectRepo {
                     })?;
                     let source = Path::new(given);
                     let resolved = absolute(&parent.join(source))?;
-                    let mapped = moved_path(&resolved, &from, &to);
+                    let mapped = work.target(&resolved)?;
                     if mapped.is_none() && (source.is_absolute() || parent == next_parent) {
                         continue;
                     }
+                    let given_file = mapped.clone();
                     let target = mapped.unwrap_or(resolved);
                     let new_path = if source.is_relative() {
                         relative_path(&target, next_parent)
@@ -184,6 +284,7 @@ impl ProjectRepo {
                     let new_path = path_text(&new_path)?;
                     if new_path != given {
                         link["path"] = Value::String(new_path);
+                        targets.extend(given_file);
                         changed = true;
                     }
                 }
@@ -199,9 +300,7 @@ impl ProjectRepo {
                 .filter_map(Value::as_str)
                 .any(|open| crate::same_folder(Path::new(open), &path));
             if open {
-                return Err(refusal(format!(
-                    "{before} is open and its component links must change; close this design before moving the source, then reopen it"
-                )));
+                return Err(refusal(work.open(&before)));
             }
             let mut bytes =
                 serde_json::to_vec_pretty(&design).map_err(|e| VcsError::File(e.to_string()))?;
@@ -210,8 +309,69 @@ impl ProjectRepo {
                 before,
                 after: self.relative(&destination)?,
                 bytes,
+                targets,
             });
         }
         Ok(rewrites)
     }
+
+    /// A design that a repair would make a component of itself, and the file
+    /// its link gets that leads back to it: each design is followed from the
+    /// files its own links get only, along the links as they are after the
+    /// repair.
+    pub(super) fn design_in_itself<'a>(
+        &self,
+        work: &LinkWork,
+        rewrites: &'a [LinkRewrite],
+    ) -> Result<Option<(&'a str, &'a Path)>, VcsError> {
+        let root = physical_path(self.root())?;
+        // Each file is read once.
+        let mut links: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+        for rewrite in rewrites {
+            let design = physical_path(&self.root().join(&rewrite.before))?;
+            for target in &rewrite.targets {
+                let mut seen = BTreeSet::new();
+                let mut queue = vec![physical_path(target)?];
+                while let Some(file) = queue.pop() {
+                    if file == design {
+                        return Ok(Some((rewrite.before.as_str(), target.as_path())));
+                    }
+                    if !seen.insert(file.clone()) {
+                        continue;
+                    }
+                    let next = match links.entry(file) {
+                        Entry::Occupied(known) => known.into_mut(),
+                        Entry::Vacant(new) => {
+                            let read = links_after(work, &root, new.key())?;
+                            new.insert(read)
+                        }
+                    };
+                    queue.extend(next.iter().cloned());
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The files that the design `file` links once the work is done, as
+/// [`physical_path`] gives them. A design of `skip` counts as repaired too:
+/// the model repairs its links. Only designs below `root` are repaired; a
+/// file that is not there or cannot be read links nothing.
+fn links_after(work: &LinkWork, root: &Path, file: &Path) -> Result<Vec<PathBuf>, VcsError> {
+    let Ok(text) = fs::read_to_string(file) else {
+        return Ok(Vec::new());
+    };
+    let folder = file.parent().unwrap_or(Path::new(""));
+    let mut files = Vec::new();
+    for path in linked_paths(&text) {
+        let linked = absolute(&folder.join(path))?;
+        let mapped = if file.starts_with(root) {
+            work.target(&linked)?
+        } else {
+            None
+        };
+        files.push(physical_path(&mapped.unwrap_or(linked))?);
+    }
+    Ok(files)
 }

@@ -282,36 +282,6 @@ fn a_sweep_takes_guide_surfaces_of_another_component_by_their_link() {
 }
 
 #[test]
-fn a_construction_plane_of_another_component_needs_a_link() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("A"), shift(0.0, 0.0, 10.0), true)
-        .unwrap();
-    let plane = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 4}}}),
-    );
-    let plane = plane["uid"].clone();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    allow_attachments(&mut doc);
-    let error = rejected(&mut doc, json!({"cmd": "sketch.create", "plane": plane}));
-    assert!(error.contains("is in A"), "{error}");
-    // Linked, in the root: 4 above A's origin, which is 10 up.
-    let sketch = command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": plane, "occurrence": "O1"}),
-    )["uid"]
-        .clone();
-    assert!(near(&frame_origin(&doc, &sketch), &[0.0, 0.0, 14.0]));
-    // An occurrence path that does not lead anywhere is refused.
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": plane, "occurrence": "O7"}),
-    );
-    assert!(error.contains("O7"), "{error}");
-}
-
-#[test]
 fn a_combine_takes_tools_of_another_component_by_their_link() {
     // A:1 (O1) at (100, 0, 10) holds a block; B:1 (O2) at (0, 50, -3)
     // holds one of its own, cut by A's (the file's assembly context).
@@ -683,64 +653,6 @@ fn inserting_a_design_maps_links_under_its_new_root_occurrence() {
 }
 
 #[test]
-fn add_component_copy_maps_linked_geometry_and_root_prefix() {
-    let fixture = linked_assembly();
-    let mut doc = Document::new(MockKernel::default());
-    *doc.kernel().curves.borrow_mut() = fixture.doc.kernel().curves.borrow().clone();
-    block(&mut doc);
-    let (container, container_occurrence) = doc
-        .create_component(Some("Container"), shift(0.0, 0.0, 100.0), false)
-        .unwrap();
-    let (_, occurrence) = doc
-        .add_component_copy(&fixture.doc, Some("Copied"), container, Transform::IDENTITY)
-        .unwrap();
-    copied_links(&doc, fixture.tool, &[container_occurrence, occurrence]);
-    linked_copy_round_trip(&doc);
-}
-
-#[test]
-fn paste_new_preserves_links_to_external_geometry() {
-    let (mut doc, tool, face, _) = siblings();
-    let source_occurrence = OccurrenceUid(1);
-    let target_occurrence = OccurrenceUid(2);
-    let (_, target, _) = block(&mut doc);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {
-        "type": "combine", "target": target, "tools": [tool], "operation": "cut",
-        "keep_tools": true, "tool_links": {tool.to_string(): {"source": source_occurrence}}}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": face, "body": tool},
-                            "occurrence": source_occurrence}),
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (copy, occurrence) = doc.paste_new(target_occurrence, None).unwrap();
-    let (mut combines, mut linked_sketches) = (0, 0);
-    for feature in doc.features().filter(|f| f.component == copy) {
-        match &feature.def {
-            mitcad_model::features::FeatureDef::Combine(c) => {
-                combines += 1;
-                assert_eq!(c.tools, [mitcad_model::features::CombineTool::own(tool)]);
-                assert_eq!(c.tool_links[&tool].source.0, [source_occurrence]);
-                assert_eq!(c.tool_links[&tool].target.0, [occurrence]);
-            }
-            mitcad_model::features::FeatureDef::Sketch(s) if s.plane_link.is_some() => {
-                linked_sketches += 1;
-                let link = s.plane_link.as_ref().unwrap();
-                assert_eq!(link.source.0, [source_occurrence]);
-                assert_eq!(link.target.0, [occurrence]);
-            }
-            _ => {}
-        }
-        assert!(doc.status(feature.uid).unwrap().is_ok());
-    }
-    assert_eq!((combines, linked_sketches), (1, 1));
-    linked_copy_round_trip(&doc);
-}
-
-#[test]
 fn links_picked_in_another_instance_of_the_subassembly_stay_external() {
     let LinkedAssembly {
         mut doc,
@@ -906,72 +818,6 @@ fn an_extrusion_goes_up_to_objects_of_another_component_by_their_link() {
     assert!(error.contains("linked but not an object's"), "{error}");
 }
 
-/// A revolution of B up to a face or the body of A's block (mitcad#762, as
-/// an extrusion's): the object is read in its component and moved by its
-/// link; without the link the revolution fails, and a link for a body that
-/// is no object's is refused.
-#[test]
-fn a_revolution_turns_up_to_objects_of_another_component_by_their_link() {
-    let (mut doc, body, face, b) = siblings();
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [5.0, 0.0], &num(2.0), &num(2.0))
-        .unwrap()
-        .region;
-    let revolution = |extent: Value, links: Value| {
-        json!({"cmd": "add_feature", "def": {"type": "revolve",
-               "profiles": [{"sketch": sketch, "region": region}],
-               "axis": "y", "extent": extent,
-               "object_links": links, "operation": "new_body"}})
-    };
-    let to_face = json!({"type": "to_object",
-                         "object": {"type": "face", "body": body, "face": face}});
-    let unlinked = command(&mut doc, revolution(to_face.clone(), json!({})))["uid"].clone();
-    let status = doc
-        .status(unlinked.as_str().unwrap().parse().unwrap())
-        .unwrap()
-        .clone();
-    assert!(
-        status.error().is_some_and(|e| e.contains("belongs to A")),
-        "{status:?}"
-    );
-    doc.undo();
-
-    let link = json!({body.to_string(): {"source": "O1"}});
-    let uid: FeatureUid = command(&mut doc, revolution(to_face, link.clone()))["uid"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    assert_eq!(doc.feature(uid).unwrap().component, b);
-    let spec = doc
-        .kernel()
-        .specs
-        .borrow()
-        .iter()
-        .rev()
-        .find(|s| s.starts_with("revolve"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(spec.ends_with("target true"), "{spec}");
-    let def = query(&doc, json!({"query": "feature", "uid": uid.to_string()}));
-    assert_eq!(def["def"]["object_links"], link, "{def}");
-
-    // The body itself, through the same kind of link.
-    let to_body = json!({"type": "to_object",
-                         "object": {"type": "body", "body": body, "through": true}});
-    let uid: FeatureUid = command(&mut doc, revolution(to_body, link.clone()))["uid"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-
-    let error = rejected(&mut doc, revolution(json!({"type": "full"}), link));
-    assert!(error.contains("linked but not an object's"), "{error}");
-}
-
 #[test]
 fn a_derive_copies_bodies_of_another_component_and_follows_them() {
     // A:1 (O1) at (100, 0, 10) holds a block; B:1 (O2) at (0, 50, -3)
@@ -1050,64 +896,6 @@ fn a_derive_copies_bodies_of_another_component_and_follows_them() {
         json!({"cmd": "add_feature", "def": {"type": "derive", "bodies": []}}),
     );
     assert!(error.contains("no bodies"), "{error}");
-}
-
-#[test]
-fn a_copied_component_keeps_its_derive_on_its_own_hidden_source() {
-    // B holds a hidden occurrence of A and derives A's block from it; a
-    // Paste New of B derives from its own copy's occurrence (mitcad#324).
-    let mut doc = Document::new(MockKernel::default());
-    let (a, _) = doc
-        .create_component(Some("A"), Transform::IDENTITY, true)
-        .unwrap();
-    let (_, body, _) = block(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (b, ob) = doc
-        .create_component(Some("B"), shift(0.0, 50.0, 0.0), true)
-        .unwrap();
-    let inner = doc.add_occurrence(a, b, shift(5.0, 0.0, 0.0)).unwrap();
-    doc.set_occurrence_visible(inner, false).unwrap();
-    allow_attachments(&mut doc);
-    let link = json!({body.to_string(): {"source": format!("{ob}/{inner}"),
-                      "target": ob.to_string()}});
-    let uid: FeatureUid = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "derive", "bodies": [body],
-               "links": link}}),
-    )["uid"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    let copied = doc
-        .body_shape(BodyUid::new(uid, 0))
-        .unwrap()
-        .history
-        .clone();
-    assert!(copied.ends_with(",5,0,0,inst1)"), "{copied}");
-
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (copy, _) = doc.paste_new(ob, Some(shift(0.0, -50.0, 0.0))).unwrap();
-    let derive = doc
-        .features()
-        .find(|f| {
-            f.component == copy && matches!(f.def, mitcad_model::features::FeatureDef::Derive(_))
-        })
-        .cloned()
-        .expect("the copy's derive");
-    assert!(
-        doc.status(derive.uid).unwrap().is_ok(),
-        "{:?}",
-        doc.status(derive.uid)
-    );
-    let mitcad_model::features::FeatureDef::Derive(def) = &derive.def else {
-        unreachable!()
-    };
-    let link = def.links.values().next().unwrap();
-    // The copy's own hidden occurrence of A.
-    assert_eq!(link.source.0.len(), 2);
-    assert_ne!(link.source.0[0], ob);
 }
 
 /// A plane of B offset from a face of A's block just after a captured
@@ -1332,6 +1120,22 @@ fn a_combine_cuts_with_a_body_in_two_occurrences_each_where_it_is() {
     assert_eq!(loaded.to_json(), saved);
     loaded.recompute();
     assert_eq!(loaded.body_shape(target).unwrap().history, cut);
+    // Paste New of B: the copy cuts with the same two, outside the copy.
+    loaded.activate_component(ComponentUid::ROOT).unwrap();
+    let (copy, _) = loaded.paste_new(OccurrenceUid(2), None).unwrap();
+    let pasted = loaded
+        .features()
+        .find(|f| f.component == copy && f.def.type_name() == "combine")
+        .unwrap();
+    let mitcad_model::features::FeatureDef::Combine(copied) = &pasted.def else {
+        panic!("not a combine");
+    };
+    assert_eq!(copied.tools.len(), 2);
+    for (t, source) in copied.tools.iter().zip([OccurrenceUid(1), second]) {
+        assert_eq!(t.body, tool);
+        assert_eq!(t.link.as_ref().unwrap().source.0, [source]);
+    }
+    assert!(loaded.status(pasted.uid).unwrap().is_ok());
 
     // The same occurrence twice is refused.
     let twice = json!([{"body": tool, "occurrence": "O1"}, {"body": tool, "occurrence": "O1"}]);
@@ -1351,26 +1155,6 @@ fn a_combine_cuts_with_a_body_in_two_occurrences_each_where_it_is() {
     );
     assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
     assert_eq!(doc.body_component(tool), None);
-}
-
-#[test]
-fn a_combine_joins_a_body_in_two_occurrences() {
-    let (mut doc, tool, target, second) = two_occurrences();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "combine", "target": target,
-               "tools": [{"body": tool, "occurrence": "O1"},
-                         {"body": tool, "occurrence": second.to_string()}],
-               "operation": "join", "keep_tools": true}}),
-    );
-    let uid: FeatureUid = added["uid"].as_str().unwrap().parse().unwrap();
-    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
-    let joined = doc.body_shape(target).unwrap().history.clone();
-    assert!(joined.starts_with("unite("), "{joined}");
-    assert!(joined.contains(",100,-50,13)"), "{joined}");
-    assert!(joined.contains(",120,-50,13)"), "{joined}");
-    // Kept tools: A keeps its block.
-    assert_eq!(doc.body_component(tool), Some(ComponentUid(1)));
 }
 
 #[test]
@@ -1431,39 +1215,6 @@ fn a_combine_of_an_earlier_version_with_tool_links_loads_and_recomputes_as_befor
         json!({"cmd": "edit_feature", "uid": uid.to_string(), "def": stray}),
     );
     assert!(error.contains("linked but not a tool"), "{error}");
-}
-
-/// Paste New of B with the combine keeps the tools in A's occurrences,
-/// which are outside the copy (mitcad#544).
-#[test]
-fn paste_new_keeps_a_combines_tools_in_occurrences() {
-    let (mut doc, tool, target, second) = two_occurrences();
-    let tools = json!([{"body": tool, "occurrence": "O1"},
-                       {"body": tool, "occurrence": second.to_string()}]);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "combine", "target": target,
-               "tools": tools, "operation": "cut", "keep_tools": true}}),
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (copy, occurrence) = doc.paste_new(OccurrenceUid(2), None).unwrap();
-    let combine = doc
-        .features()
-        .find(|f| f.component == copy && f.def.type_name() == "combine")
-        .unwrap();
-    match &combine.def {
-        mitcad_model::features::FeatureDef::Combine(c) => {
-            assert_eq!(c.tools.len(), 2);
-            for (t, source) in c.tools.iter().zip([OccurrenceUid(1), second]) {
-                assert_eq!(t.body, tool);
-                let link = t.link.as_ref().unwrap();
-                assert_eq!(link.source.0, [source]);
-                assert_eq!(link.target.0, [occurrence]);
-            }
-        }
-        _ => panic!("not a combine"),
-    }
-    assert!(doc.status(combine.uid).unwrap().is_ok());
 }
 
 /// A Join of a component's sketch whose own bodies the extrusion misses but

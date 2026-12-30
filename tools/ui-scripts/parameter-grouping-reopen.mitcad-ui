@@ -6,8 +6,7 @@
 # parameter-grouping-second.mitcad-ui), its view
 # ${MITCAD_TEST_GROUPED} ("model location (all parameters)", "parameter
 # name (user parameters)"). Run by tools/ui-parameter-grouping-test.sh
-# (Linux), tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
-# tools/ui-macos-parameter-grouping-test.sh (macOS) once per design.
+# (Linux) once per design.
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

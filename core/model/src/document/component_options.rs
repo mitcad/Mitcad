@@ -18,13 +18,19 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::component_reuse::{ProductKey, per_occurrence_texts, renamed_after_values};
-use super::components::{
-    check_transform, design_digest, file_label, followed_link, recorded_link_path, resolve_path,
+use super::component_reuse::{
+    ProductKey, per_occurrence_names, per_occurrence_texts, renamed_after_values,
 };
+use super::components::{
+    check_transform, file_label, followed_link, named_file, recorded_link_path, resolve_path,
+};
+use super::design_digest::{design_digest, digest_now};
 use super::link_tree_options::option_text;
+use super::link_updates::UnreadLinkFile;
+use super::linked_component_names::DesignName;
 use super::linked_looks::{
-    LookOrigin, PartLooks, PartSources, Recorded, paints_faces, part_sources,
+    LookOrigin, PartLooks, PartSources, Recorded, may_paint_faces, part_sources, places_grain,
+    taken_line, wants_grain,
 };
 use super::linked_policy::{LinkedPolicies, policy_to_take, whole_design_policy};
 use super::mounts::{Inserted, MountFrame, listed_mounts};
@@ -189,7 +195,7 @@ fn part_input(state: &DocState, def: &DerivedPartDef) -> DerivedPartDef<ValueInp
 }
 
 /// A derived part's definition.
-fn part_def(state: &DocState, part: FeatureUid) -> Result<DerivedPartDef, ModelError> {
+pub(super) fn part_def(state: &DocState, part: FeatureUid) -> Result<DerivedPartDef, ModelError> {
     match state.entry(part).map(|e| &e.def) {
         Some(FeatureDef::DerivedPart(def)) => Ok(def.clone()),
         Some(_) => Err(invalid(format!("{part} is not a derived part"))),
@@ -349,6 +355,13 @@ pub(super) struct OptionsUpdate {
     pub references: Option<super::link_references::ReferenceUpdate>,
 }
 
+impl OptionsUpdate {
+    /// Whether it gives any body a grain direction (mitcad#7659).
+    pub(super) fn gives_grain(&self) -> bool {
+        super::linked_looks::gives_grain(given_looks(&self.looks))
+    }
+}
+
 /// A part's record and name after its options, row or version changed:
 /// a library part's record takes the combination's row and designation.
 /// A name the model gave follows the values (mitcad#2030, mitcad#2691):
@@ -412,15 +425,48 @@ fn refresh_record_of(
     configured: &DocState,
     old_per: &[String],
 ) {
-    let Some(c) = state.assembly.component(component) else {
-        return;
-    };
-    if c.build.is_some() {
-        return;
+    if let Some(change) = record_change(state, component, source, config, configured, old_per) {
+        change.apply(state, component);
     }
-    let Some(source) = state.library_sources.get(source) else {
-        return;
-    };
+}
+
+/// What changed options make of a component's name and library record.
+struct RecordChange {
+    /// The name it takes, before it is made free; None: it keeps its own.
+    name: Option<String>,
+    /// A library part's record.
+    library: Option<LibraryRef>,
+}
+
+impl RecordChange {
+    /// Gives `component` the name, made free, and the record.
+    fn apply(self, state: &mut DocState, component: ComponentUid) {
+        if let Some(name) = self.name {
+            state.name_by_model(component, &name);
+        }
+        if let Some(library) = self.library
+            && let Some(c) = state.assembly.component_mut(component)
+        {
+            c.library = Some(library);
+        }
+    }
+}
+
+/// The change [`refresh_record_of`] makes; None for a BUILD part and a
+/// component or source that is not there.
+fn record_change(
+    state: &DocState,
+    component: ComponentUid,
+    source: SourceId,
+    config: Option<&str>,
+    configured: &DocState,
+    old_per: &[String],
+) -> Option<RecordChange> {
+    let c = state.assembly.component(component)?;
+    if c.build.is_some() {
+        return None;
+    }
+    let source = state.library_sources.get(source)?;
     let (old_base, new_base, reference) = match &c.library {
         Some(old) => {
             let combination = part_options::combination(
@@ -439,17 +485,43 @@ fn refresh_record_of(
                 Some(reference),
             )
         }
-        None => (source.name.clone(), source.name.clone(), None),
+        // A design file's: what its component is named by (mitcad#7917).
+        None => {
+            let base = state.source_name_base(component).unwrap_or(&source.name);
+            (base.to_owned(), base.to_owned(), None)
+        }
     };
     let new_per = per_occurrence_texts(configured);
-    let new_name = renamed_after_values(&c.name, (&old_base, old_per), (&new_base, &new_per))
-        .map(|name| state.free_component_name(&name));
-    let c = state.assembly.component_mut(component).expect("checked");
-    if let Some(name) = new_name {
-        c.name = name;
-    }
-    if let Some(reference) = reference {
-        c.library = Some(reference);
+    // A name given in this design stays.
+    let name = if state.has_own_name(component) {
+        None
+    } else {
+        renamed_after_values(&c.name, (&old_base, old_per), (&new_base, &new_per))
+    };
+    Some(RecordChange {
+        name,
+        library: reference,
+    })
+}
+
+impl DocState {
+    /// The free name the library part `component` takes for the name
+    /// `kept` of the part it replaces with other options (mitcad#7601), by
+    /// the rule of [`refresh_record`]: the name its designation gives when
+    /// `kept` was made from the designation `was`; None when `kept` stays
+    /// (a name the user typed, or the same designation). The name its
+    /// insert gave `component` is given up for it.
+    pub(super) fn name_after_designation(
+        &mut self,
+        component: ComponentUid,
+        kept: &str,
+        was: &str,
+    ) -> Option<String> {
+        let c = self.assembly.component_mut(component)?;
+        let now = c.library.as_ref()?.designation.as_str();
+        let wanted = renamed_after_values(kept, (was, &[]), (now, &[]))?;
+        c.name.clear();
+        Some(self.free_component_name(&wanted))
     }
 }
 
@@ -596,6 +668,9 @@ struct OptionsInsert {
     /// (mitcad#949); empty: the row's first.
     standard: String,
     library: bool,
+    /// What a design file calls its component (mitcad#7917); None for a
+    /// library's, named by its designation.
+    named: Option<DesignName>,
     /// The design's policy, which its component takes (mitcad#220).
     policy: Policy,
     path: String,
@@ -688,6 +763,7 @@ impl<K: Kernel> Document<K> {
             config: part.config.clone(),
             standard: part.standard.clone(),
             library: true,
+            named: None,
             policy,
             path: read.path.clone(),
             digest,
@@ -736,6 +812,7 @@ impl<K: Kernel> Document<K> {
             config: options.config.clone(),
             standard: String::new(),
             library: false,
+            named: Some(DesignName::of(&design, path)),
             policy: design.assembly.root_policy,
             path: recorded,
             digest: design_digest(&text),
@@ -772,6 +849,7 @@ impl<K: Kernel> Document<K> {
             config,
             standard,
             library,
+            named,
             policy,
             path,
             digest,
@@ -852,6 +930,8 @@ impl<K: Kernel> Document<K> {
         let wanted = options.name.clone().unwrap_or_else(|| {
             if library && !combination.designation.is_empty() {
                 combination.designation.clone()
+            } else if let Some(named) = &named {
+                named.base.clone()
             } else {
                 source.name.clone()
             }
@@ -925,7 +1005,7 @@ impl<K: Kernel> Document<K> {
         // The overlaps the design accepts (mitcad#7242).
         let overlaps = configured.state.overlaps_for_links();
         let label = format!("Insert {}", label.unwrap_or_else(|| wanted.clone()));
-        self.apply(|state| {
+        let inserted = self.apply(|state| {
             state.library_sources.keep(&source);
             let mut made_all: Vec<Inserted> = Vec::with_capacity(units.len());
             let mut part_features = Vec::with_capacity(units.len());
@@ -977,6 +1057,7 @@ impl<K: Kernel> Document<K> {
                     envelope: None,
                     frames: Vec::new(),
                     looks: false,
+                    grain: false,
                     given: Vec::new(),
                     parts: None,
                     unlinked: Vec::new(),
@@ -985,6 +1066,11 @@ impl<K: Kernel> Document<K> {
                     references: linked,
                     policy: true,
                     overlaps: overlaps.clone(),
+                    // Its derived part finds them.
+                    failures: Vec::new(),
+                    naming: named
+                        .as_ref()
+                        .map(|named| named.naming(options.name.is_some(), &wanted)),
                 });
                 component.library = reference
                     .clone()
@@ -1021,7 +1107,13 @@ impl<K: Kernel> Document<K> {
             let mut inserted = made_all.remove(lead);
             inserted.others = made_all;
             Ok((label, inserted))
-        })
+        })?;
+        // What failed in its design (mitcad#7658), which the parts warn of.
+        self.say_failures(inserted.component);
+        for other in &inserted.others {
+            self.say_failures(other.component);
+        }
+        Ok(inserted)
     }
 
     /// The values an insert gives its source, evaluated in the design's
@@ -1047,10 +1139,30 @@ impl<K: Kernel> Document<K> {
     /// occurrences goes (`removed`). A component whose source keeps
     /// options per occurrence changes with its variants, each keeping its
     /// own per-occurrence values (`component_reuse.rs`).
+    ///
+    /// What fails in the source in the new values is said with the
+    /// command's answer (mitcad#7658); the part warns of it.
     pub fn set_component_parameters(
         &mut self,
         change: &OptionsChange,
     ) -> Result<OptionsChanged, ModelError> {
+        let changed = self.set_options(change)?;
+        // (A design linked with its components says them as it is read.)
+        if self.state.options_part(changed.component).is_some() {
+            let mut told = self.state.inserted_together(changed.component);
+            // Its variants changed with it (mitcad#7202).
+            if change.occurrence.is_none() {
+                told.extend(self.variants(changed.component));
+            }
+            for part in told {
+                self.say_failures(part);
+            }
+        }
+        Ok(changed)
+    }
+
+    /// [`Document::set_component_parameters`] but for what is said of it.
+    fn set_options(&mut self, change: &OptionsChange) -> Result<OptionsChanged, ModelError> {
         if change.modeled_threads.is_some() && !self.state.is_library_component(change.component) {
             return Err(invalid(format!(
                 "{} is not a library component: its threads are changed in its own design",
@@ -1418,6 +1530,97 @@ impl<K: Kernel> Document<K> {
         renumbered
     }
 
+    /// The library parts with options whose values an edit of this design's
+    /// parameters changes in `next` take the record of their combination
+    /// now, and a name the model gave follows it (mitcad#7601), as when
+    /// their options are changed ([`refresh_record`]), in the edit's undo
+    /// step. A combination the source's rules refuse leaves both as they
+    /// were, for the next one it allows to follow; a part whose record the
+    /// edit itself changed has them already. The version recorded stays.
+    /// `result`: the evaluation of `next`, when it was evaluated; it stays
+    /// that of `next`.
+    pub(super) fn follow_part_records(
+        &self,
+        next: &mut DocState,
+        result: Option<&mut Recomputed<K::Shape>>,
+    ) {
+        if next.parameters == self.state.parameters {
+            return;
+        }
+        let library_of = |state: &DocState, component: ComponentUid| -> Option<LibraryRef> {
+            state.assembly.component(component)?.library.clone()
+        };
+        let mut changes: Vec<(ComponentUid, RecordChange)> = Vec::new();
+        for (component, part) in next.linked_option_parts() {
+            let Some(library) = library_of(next, component) else {
+                continue;
+            };
+            if library_of(&self.state, component).as_ref() != Some(&library) {
+                continue;
+            }
+            let (Ok(old), Ok(def)) = (part_def(&self.state, part), part_def(next, part)) else {
+                continue;
+            };
+            let (values, pinned) = part_options::part_values(&def, &next.parameters, part);
+            if part_options::part_values(&old, &self.state.parameters, part).0 == values {
+                continue;
+            }
+            let Some(source) = next.library_sources.get(def.source) else {
+                continue;
+            };
+            let config = def.config.as_deref();
+            let Ok(configured) = part_options::configure(source, config, &values, &pinned) else {
+                continue;
+            };
+            if configured.broken.is_some() {
+                continue;
+            }
+            // The per-occurrence values a variant's name shows.
+            let old_per = if per_occurrence_names(&configured.state).is_empty() {
+                Vec::new()
+            } else {
+                self.per_occurrence_texts_of(component)
+            };
+            let Some(mut change) = record_change(
+                next,
+                component,
+                def.source,
+                config,
+                &configured.state,
+                &old_per,
+            ) else {
+                continue;
+            };
+            if let Some(record) = &mut change.library {
+                record.rev.clone_from(&library.rev);
+                record.label.clone_from(&library.label);
+            }
+            if change.name.is_some() || change.library.as_ref() != Some(&library) {
+                changes.push((component, change));
+            }
+        }
+        if changes.is_empty() {
+            return;
+        }
+        let evaluated = next.assembly.clone();
+        // The old names go first, so that two parts that trade sizes in one
+        // edit each take the plain name the other leaves.
+        for (component, change) in &changes {
+            if change.name.is_some()
+                && let Some(c) = next.assembly.component_mut(*component)
+            {
+                c.name.clear();
+            }
+        }
+        for (component, change) in changes {
+            change.apply(next, component);
+        }
+        // Names and records are nothing evaluation reads.
+        if let Some(result) = result {
+            result.take_alike_assembly(&evaluated, &next.assembly);
+        }
+    }
+
     /// The components linked with options record the bodies of their designs
     /// that their parts have in `result`, the evaluation of `next`, each
     /// under its number (mitcad#6305). Those whose bodies are others than
@@ -1481,7 +1684,12 @@ impl<K: Kernel> Document<K> {
             else {
                 continue;
             };
-            if !others && !configured.state.binds_looks() && !paints_faces(&configured.state) {
+            // What other values can change on the same bodies.
+            let looks_vary = configured.state.binds_looks()
+                || may_paint_faces(&configured.state)
+                || configured.state.structure_materials_vary()
+                || places_grain(&configured.state);
+            if !others && !looks_vary {
                 continue;
             }
             let library = next
@@ -1826,9 +2034,8 @@ impl<K: Kernel> Document<K> {
         changes: &[LibraryChange],
     ) -> Result<Vec<String>, ModelError> {
         let mut planned = Vec::with_capacity(changes.len());
-        // The bodies the parts' designs show that could not be built
-        // (mitcad#7200).
-        let mut unbuilt = Vec::new();
+        // The lines of what failed in the parts' designs (mitcad#7200).
+        let mut failed = Vec::new();
         for change in changes {
             let c = self
                 .state
@@ -1910,18 +2117,19 @@ impl<K: Kernel> Document<K> {
             let own = bodies.as_deref().unwrap_or(&[]);
             let configured = configured_part(&self.state, part, &source, change.config.as_deref());
             // What another reading left there.
-            let _ = self.take_unbuilt_bodies();
+            let _ = self.take_failed_features();
             let looks = configured
                 .as_ref()
                 .map_err(ModelError::clone)
                 .and_then(|configured| {
                     self.part_looks(configured, &source, &library_origin(&source), own)
                 });
-            // Its bodies there that could not be built (mitcad#7200).
+            // What failed there (mitcad#7200, mitcad#7658).
             if let (Ok(configured), false) =
                 (&configured, matches!(looks, Err(ModelError::Cancelled)))
             {
-                unbuilt.extend(self.options_unbuilt_lines(&c.name, configured, &read.path, own)?);
+                let names = (c.name.as_str(), source.label());
+                failed.extend(self.options_failure_lines(names, configured, &read.path, own)?);
             }
             let looks = match looks {
                 Ok(looks) => Some(looks),
@@ -1956,7 +2164,8 @@ impl<K: Kernel> Document<K> {
             _ => "Update Library Components".to_owned(),
         };
         let known = part_sources(&self.result);
-        self.apply(|state| {
+        let said = self.link_messages.len();
+        let mut lines = self.apply(|state| {
             let mut lines = Vec::with_capacity(planned.len());
             for (component, part, mut source, config, line, looks, old_per, bodies, policy) in
                 planned
@@ -1992,9 +2201,16 @@ impl<K: Kernel> Document<K> {
                 }
                 lines.push(line);
             }
-            lines.extend(unbuilt);
+            lines.extend(failed);
             Ok((label, lines))
-        })
+        })?;
+        // What the edit says of the faces that are gone (mitcad#7934) is
+        // among the update's lines.
+        lines.extend(
+            self.link_messages
+                .drain(said.min(self.link_messages.len())..),
+        );
+        Ok(lines)
     }
 
     /// Linked designs with options whose files changed (part of
@@ -2003,16 +2219,19 @@ impl<K: Kernel> Document<K> {
     /// source, the new digest and what the source gives the part's bodies
     /// (mitcad#1923); a line per file that changed or could not be read. A
     /// link made before mitcad#1921 (`ExternalLink::looks` false) takes
-    /// the materials of its file once, even when the file is unchanged. The
+    /// the materials of its file once, even when the file is unchanged, and
+    /// one made before mitcad#7659 the grain directions. The
     /// design policies the files give go into `policies` (mitcad#6600: an
-    /// unchanged file's for a link that did not take it yet). A body the
-    /// changed design shows in the part's row and values that could not be
-    /// built is named with the reason in a line of its own (mitcad#7200).
+    /// unchanged file's for a link that did not take it yet). What failed in
+    /// the changed design in the part's row and values is named with the
+    /// reason in a line of its own (mitcad#7200); the part itself warns of it
+    /// (mitcad#7658).
     pub(super) fn options_file_updates(
         &self,
         base: Option<&Path>,
         only: &dyn Fn(ComponentUid) -> bool,
         messages: &mut Vec<String>,
+        unread_files: &mut Vec<UnreadLinkFile>,
         policies: &mut LinkedPolicies,
     ) -> Result<Vec<OptionsUpdate>, ModelError> {
         let mut updates = Vec::new();
@@ -2034,6 +2253,9 @@ impl<K: Kernel> Document<K> {
                 Ok(resolved) => resolved,
                 Err(why) => {
                     messages.push(why.kept_design(&c.name));
+                    if let Some(file) = named_file(&link.path, base) {
+                        unread_files.extend(UnreadLinkFile::of_last(messages, &file));
+                    }
                     continue;
                 }
             };
@@ -2044,10 +2266,11 @@ impl<K: Kernel> Document<K> {
                         "{}: cannot read {} ({e}); it keeps the design saved with the project",
                         c.name, link.path
                     ));
+                    unread_files.extend(UnreadLinkFile::of_last(messages, &resolved));
                     continue;
                 }
             };
-            let digest = design_digest(&text);
+            let digest = digest_now(&link.digest, &text);
             let origin = LookOrigin::Folder(resolved.parent().map(Path::to_path_buf));
             if digest == link.digest {
                 if !link.policy
@@ -2057,21 +2280,22 @@ impl<K: Kernel> Document<K> {
                     messages.extend(self.state.taken_policy_line(&taken, &link.path));
                     policies.push(taken);
                 }
-                if !link.looks {
+                if !link.looks || wants_grain(link, &text) {
                     // Saved before mitcad#1921: the materials of the source
-                    // it keeps, once.
+                    // it keeps, once; or before mitcad#7659: the grain
+                    // directions.
                     let kept = part_def(&self.state, part)
                         .ok()
                         .and_then(|def| self.state.library_sources.get(def.source).cloned());
                     if let Some(source) = kept {
                         let looks = self.update_looks(part, &source, &origin, &c.name, messages)?;
                         if looks.is_some() {
-                            if part_gives_any(&looks) {
-                                messages.push(format!(
-                                    "{} takes the materials of {}",
-                                    c.name, link.path
-                                ));
-                            }
+                            messages.extend(taken_line(
+                                &c.name,
+                                link,
+                                given_looks(&looks),
+                                &link.path,
+                            ));
                             updates.push(OptionsUpdate {
                                 component: c.uid,
                                 part,
@@ -2099,9 +2323,9 @@ impl<K: Kernel> Document<K> {
                     messages.push(format!("{} is updated from {}", c.name, link.path));
                     policies.extend(policy);
                     // What another reading left there.
-                    let _ = self.take_unbuilt_bodies();
+                    let _ = self.take_failed_features();
                     let looks = self.update_looks(part, &source, &origin, &c.name, messages)?;
-                    let mut unbuilt = Vec::new();
+                    let mut failed = Vec::new();
                     // Its sketches and construction geometry read again in
                     // its row and values (mitcad#4271); a part whose values
                     // the changed design's rules refuse fails with the rule
@@ -2115,8 +2339,8 @@ impl<K: Kernel> Document<K> {
                             // bodies nothing and brings no sketches was not
                             // evaluated above.
                             if !matches!(read, Err(ModelError::Cancelled)) {
-                                unbuilt = self.options_unbuilt_lines(
-                                    &c.name,
+                                failed = self.options_failure_lines(
+                                    (c.name.as_str(), source.label()),
                                     &configured,
                                     &link.path,
                                     &[],
@@ -2134,7 +2358,7 @@ impl<K: Kernel> Document<K> {
                         }
                         Err(_) => None,
                     };
-                    messages.extend(unbuilt);
+                    messages.extend(failed);
                     updates.push(OptionsUpdate {
                         component: c.uid,
                         part,
@@ -2144,24 +2368,27 @@ impl<K: Kernel> Document<K> {
                         references,
                     });
                 }
-                Err(e) => messages.push(format!(
-                    "{}: {e}; it keeps the design saved with the project",
-                    c.name
-                )),
+                Err(e) => {
+                    messages.push(format!(
+                        "{}: {e}; it keeps the design saved with the project",
+                        c.name
+                    ));
+                    unread_files.extend(UnreadLinkFile::of_last(messages, &resolved));
+                }
             }
         }
         Ok(updates)
     }
 
-    /// A line for each body the design `configured` (that of the component
-    /// `name`, linked with options, in its row and values, read from
-    /// `path`) shows and could not build (mitcad#7200): of the evaluation
+    /// A line for each feature that failed in the design `configured` (the
+    /// source `source` of the component `name`, linked with options, in its
+    /// row and values, read from `path`, mitcad#7200): of the evaluation
     /// that read it just now, else of one made for them. `only`: the
     /// component's bodies by name when it is one part of a library design of
     /// several parts (mitcad#2909), else empty.
-    fn options_unbuilt_lines(
+    fn options_failure_lines(
         &self,
-        name: &str,
+        (name, source): (&str, String),
         configured: &DocState,
         path: &str,
         only: &[String],
@@ -2169,17 +2396,18 @@ impl<K: Kernel> Document<K> {
         if !self.linked_design_evaluated() {
             self.recompute_linked(configured, path)?;
         }
-        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
-        Ok(unbuilt
+        let failed = self.take_failed_features().unwrap_or_default();
+        Ok(failed
             .iter()
-            .filter(|body| body.is_one_of(only))
-            .map(|body| body.line(name))
+            .filter(|feature| feature.concerns_named(only))
+            .map(|feature| feature.failure.line(name, &source))
             .collect())
     }
 
     /// Library parts with options linked before mitcad#1921 (part of
     /// `update_links`): each takes the materials and appearances of the
-    /// source the design keeps for it, once (mitcad#1923).
+    /// source the design keeps for it, once (mitcad#1923); one linked
+    /// before mitcad#7659 the grain directions.
     pub(super) fn options_library_look_updates(
         &self,
         messages: &mut Vec<String>,
@@ -2189,29 +2417,25 @@ impl<K: Kernel> Document<K> {
             let (Some(link), Some(library), None) = (&c.link, &c.library, &c.build) else {
                 continue;
             };
-            if link.looks {
-                continue;
-            }
             let Some(part) = self.state.options_part(c.uid) else {
                 continue;
             };
             let Some(source) = part_def(&self.state, part)
                 .ok()
-                .and_then(|def| self.state.library_sources.get(def.source).cloned())
+                .and_then(|def| self.state.library_sources.get(def.source))
+                .filter(|source| {
+                    let text = source.design.text().unwrap_or_default();
+                    !link.looks || wants_grain(link, text)
+                })
+                .cloned()
             else {
                 continue;
             };
             let origin = library_origin(&source);
             let looks = self.update_looks(part, &source, &origin, &c.name, messages)?;
             if looks.is_some() {
-                if part_gives_any(&looks) {
-                    messages.push(format!(
-                        "{} takes the materials of {} {}",
-                        c.name,
-                        library.library,
-                        library.version_text()
-                    ));
-                }
+                let from = format!("{} {}", library.library, library.version_text());
+                messages.extend(taken_line(&c.name, link, given_looks(&looks), &from));
                 updates.push(OptionsUpdate {
                     component: c.uid,
                     part,
@@ -2360,12 +2584,13 @@ pub(super) fn rows_json(answer: &mut Value, design: &DocState, config: Option<&s
     answer["rows_by_options"] = Value::from(table.rows_by_options());
 }
 
-/// Whether looks taken give any body a material or an appearance.
-fn part_gives_any(looks: &Option<PartLooks>) -> bool {
+/// What looks taken give the part's bodies; nothing when the source gives
+/// none or it could not be taken.
+fn given_looks(looks: &Option<PartLooks>) -> &[super::linked_looks::SourceLook] {
     looks
         .as_ref()
         .and_then(|looks| looks.as_deref())
-        .is_some_and(super::linked_looks::gives_any)
+        .unwrap_or_default()
 }
 
 /// A library part linked as its bodies in its row whose design has options
@@ -2374,8 +2599,10 @@ fn part_gives_any(looks: &Option<PartLooks>) -> bool {
 /// there to change. `configure` reads them from its library design in its
 /// row; a change replaces it, in every place or in the one occurrence, by
 /// the same library part inserted with the values (Replace Component keeps
-/// its occurrences, the joints on them and its name), one undo step
-/// `Change Options of …`.
+/// its occurrences and the joints on them), one undo step `Change Options
+/// of …`. In every place its name follows its designation as any later
+/// change's does (mitcad#7601): one the model gave takes the new one, one
+/// the user typed stays.
 impl<K: Kernel> Document<K> {
     /// The library reference of such a part; None for any other component
     /// (one with a derived part, a BUILD part, a linked tree with options).
@@ -2515,7 +2742,9 @@ impl<K: Kernel> Document<K> {
             return Err(invalid(format!("the threads of {name} are not modeled")));
         }
         let occurrence = match change.occurrence {
-            Some(occurrence) => occurrence,
+            // Another component's is refused (mitcad#7608): the replacement
+            // would take that component's place.
+            Some(occurrence) => self.own_occurrence(component, occurrence)?.uid,
             None => self
                 .state
                 .assembly
@@ -2524,6 +2753,16 @@ impl<K: Kernel> Document<K> {
                 .next()
                 .ok_or_else(|| invalid(format!("{name} is not placed")))?,
         };
+        // The only occurrence is the whole component, as for a component
+        // with options (`set_occurrence_options`): it keeps a name the user
+        // typed, and the old component goes.
+        let whole = change.occurrence.is_none()
+            || self
+                .state
+                .assembly
+                .occurrences_of(component)
+                .map(|o| o.uid)
+                .eq([occurrence]);
         let config = change.config.clone().or_else(|| reference.config.clone());
         let with = self.remade(component, config.as_deref())?;
         let parameters: BTreeMap<String, ValueInput> = change
@@ -2534,7 +2773,7 @@ impl<K: Kernel> Document<K> {
         let replace = super::ReplaceOptions {
             occurrence,
             own_values: false,
-            all: change.occurrence.is_none(),
+            all: whole,
             with,
             base: None,
             name: None,
@@ -2543,7 +2782,7 @@ impl<K: Kernel> Document<K> {
             modeled_threads: change.modeled_threads == Some(true),
         };
         let depth = self.undo_depth();
-        let replaced = self.replace_component(&replace)?;
+        let replaced = self.replace_own_options(&replace, Some(&reference.designation))?;
         self.merge_undo(depth, &format!("Change Options of {name}"));
         let new = replaced.component;
         let part = self

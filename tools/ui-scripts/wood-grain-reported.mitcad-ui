@@ -4,8 +4,7 @@
 # from ${MITCAD_TEST_WORK}/plates.mitcad: two 3 mm plates of the built-in
 # Pine side by side in a component (Body1 F3.b0 and Body2 F4.b0 in O1), 40
 # and 30 mm wide and 200 mm long, joined along their long sides, whose grain
-# read as one board. The steps of tools/ui-wood-grain-reported-test.sh
-# (Linux, xdotool and screen dumps) through the in-process driver; run by
+# read as one board. Run by
 # tools/ui-macos-wood-grain-reported-test.sh and
 # tools/ui-windows-wood-grain-reported-test.ps1, which measure the pictures
 # with tools/ui-wood-grain-joint.py and check the grain offsets in the log.

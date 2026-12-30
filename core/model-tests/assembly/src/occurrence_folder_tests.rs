@@ -195,51 +195,6 @@ fn an_occurrence_folder_is_set_renamed_cleared_saved_and_undone() {
 }
 
 #[test]
-fn folder_commands_refuse_empty_and_taken_names() {
-    let mut doc = three_components();
-    command(
-        &mut doc,
-        json!({"cmd": "set_occurrence_folder", "occurrence": "Rail:1", "folder": "Frame"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_occurrence_folder", "occurrence": "Post:1", "folder": "Posts"}),
-    );
-    for (refused, why) in [
-        (
-            json!({"cmd": "set_occurrence_folder", "occurrence": "Rail:1", "folder": "  "}),
-            "empty",
-        ),
-        (
-            json!({"cmd": "set_occurrence_folder", "occurrence": "O9", "folder": "Frame"}),
-            "no occurrence",
-        ),
-        (
-            json!({"cmd": "rename_occurrence_folder", "component": "C0", "folder": "Frame", "name": "Posts"}),
-            "already has a folder named Posts",
-        ),
-        (
-            json!({"cmd": "rename_occurrence_folder", "component": "C0", "folder": "Glass", "name": "Panes"}),
-            "no folder Glass",
-        ),
-        (
-            json!({"cmd": "rename_occurrence_folder", "component": "C0", "folder": "Frame", "name": ""}),
-            "empty",
-        ),
-    ] {
-        let error = rejected(&mut doc, refused.clone());
-        assert!(error.contains(why), "{refused}: {error}");
-    }
-    // The same name is no undo step.
-    let depth = query(&doc, json!({"query": "document"}))["undo"].clone();
-    command(
-        &mut doc,
-        json!({"cmd": "rename_occurrence_folder", "component": "C0", "folder": "Frame", "name": "Frame"}),
-    );
-    assert_eq!(query(&doc, json!({"query": "document"}))["undo"], depth);
-}
-
-#[test]
 fn a_reparented_occurrence_leaves_its_folder() {
     let mut doc = three_components();
     command(

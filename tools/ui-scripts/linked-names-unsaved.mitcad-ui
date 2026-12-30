@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# mitcad#7823 (GitHub mitcad/Mitcad#2084): holder.mitcad, saved before
+# MitCad recorded the names of linked relationships, calls the joint of
+# its linked design Joint1, which that design renamed Key slide. Opened, it
+# has the new name, said as information, and is modified: Update All Links
+# finds nothing and leaves it so, Close asks, Cancel keeps the change and
+# Don't Save the file, so that opening it again says and does the same.
+# Saved without another edit it is not modified, closes without a question
+# and opens without the line. Then top.mitcad, which links sub.mitcad, a
+# design saved as early: edited in place it is read from its file and
+# modified before any edit; Discard leaves its file as it was. All geometry
+# is synthetic. Run by tools/ui-linked-names-unsaved-test.sh, which reads
+# the files afterwards.
+wait-idle
+wait-log '^Timeline Key slide at ' 30
+expect-ever '^Message band: info Slider: Joint1 is now called Key slide, as in source[.]mitcad; if you chose the old name in this design, rename it again$'
+expect-never '^Message band: warning Slider: '
+expect-document-modified yes
+
+# Nothing to update; the change stays.
+mark
+context-menu-logged '^Browser Root/Slider:1 at ' 'Link/Update All Links'
+wait-log '^Update All Links: 0 updated; Every linked design is up to date$'
+wait-idle
+expect-document-modified yes
+
+# Close asks: Cancel keeps the change pending.
+mark
+command file.close
+wait-log '^Save question: holder[.]mitcad$'
+focus-dialog '^Save changes to holder[.]mitcad[?]$'
+button '^Cancel$'
+focus-main
+wait-idle
+expect-document-modified yes
+expect-no-log '^Last design closed: '
+
+# Don't Save leaves the file: opened again, it takes the name again.
+mark
+command file.close
+wait-log '^Save question: holder[.]mitcad$'
+focus-dialog '^Save changes to holder[.]mitcad[?]$'
+button "^Don't Save$"
+wait-log '^Last design closed: Start page$'
+focus-main
+mark
+open-file '${MITCAD_TEST_WORK}/holder.mitcad'
+wait-log '^Message band: info Slider: Joint1 is now called Key slide, '
+wait-idle
+expect-document-modified yes
+
+# Saved without another edit: no question, and no line on opening. (The
+# timeline's places are logged only when they change, and are those of the
+# last opening: the joint's name is read from the line of the colors.)
+mark
+command file.save
+wait-log '^Saved .*/holder[.]mitcad$'
+wait-idle
+expect-document-modified no
+mark
+command file.close
+wait-log '^Last design closed: Start page$'
+expect-no-log '^Save question: '
+mark
+open-file '${MITCAD_TEST_WORK}/holder.mitcad'
+wait-log '^Opened .*/holder[.]mitcad$' 30
+wait-idle
+expect-log '^Timeline feature colors: .*, Key slide #'
+expect-no-log ' is now called '
+expect-document-modified no
+
+# Edit in Place reads sub.mitcad from its file: modified before any edit.
+mark
+command file.close
+wait-log '^Last design closed: Start page$'
+mark
+open-file '${MITCAD_TEST_WORK}/top.mitcad'
+wait-log '^Browser Root/Sub:1 at ' 30
+wait-idle
+expect-document-modified no
+mark
+context-menu-logged '^Browser Root/Sub:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: sub[.]mitcad read, 1 bodies of the assembly$' 30
+expect-log '^Message band: info Slider: Joint1 is now called Key slide, '
+wait-idle
+expect-document-modified yes
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to sub[.]mitcad'
+button '^Discard$'
+focus-main
+wait-log '^Finish Edit in Place C[0-9]+: unchanged, unsaved; no undo step$'
+wait-idle
+expect-document-modified no
+quit

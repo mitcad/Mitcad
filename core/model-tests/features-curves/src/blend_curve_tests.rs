@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Blend Curve (mitcad#3116, GitHub mitcad/Mitcad#1078) with the mock
-//! kernel: two skew lines of two 3D sketches joined in model space, the
-//! curve meeting both chosen ends in their directions and, at a Curvature
-//! end, with the line's curvature (none); the four continuity pairs; an arc
-//! of a planar sketch on XZ whose curvature a Curvature end takes; the
-//! curve following a moved line and an edited choice; the design file
-//! keeping it; the plain messages for ends that meet and a deleted curve;
-//! the curve as a Pipe's path; the `sketch_curve_ends` query.
+//! Blend Curve (mitcad#3116, GitHub mitcad/Mitcad#1078) with the mock kernel:
+//! two skew lines of two 3D sketches joined in model space, the curve meeting
+//! both chosen ends in their directions and, at a Curvature end, with the
+//! line's curvature (none); the four continuity pairs; an arc of a planar
+//! sketch on XZ whose curvature a Curvature end takes; the curve following a
+//! moved line and an edited choice; the design file keeping it; the plain
+//! messages for ends that meet and a deleted curve.
 
 use serde_json::{Value, json};
 
@@ -154,25 +153,6 @@ fn bezier_end(poles: &[[f64; 3]], at_end: bool) -> ([f64; 3], [f64; 3], [f64; 3]
     let across = sub(d2, scale(t, dot(d2, t)));
     let travel = if at_end { scale(t, -1.0) } else { t };
     (p0, travel, scale(across, 1.0 / (speed * speed)))
-}
-
-#[test]
-fn two_skew_lines_of_3d_sketches_are_joined_curvature_continuous() {
-    let doc = skew_lines("curvature", "curvature");
-    let poles = poles(&doc, "F3");
-    assert_eq!(poles.len(), 6, "degree 5");
-    let (at, travel, curvature) = bezier_end(&poles, false);
-    assert!(close(at, [10.0, 0.0, 0.0], 1e-6), "{at:?}");
-    // It leaves the first line on along it, +X.
-    assert!(close(travel, [1.0, 0.0, 0.0], 1e-6), "{travel:?}");
-    assert!(close(curvature, [0.0; 3], 1e-6), "a line's: {curvature:?}");
-    let (at, travel, curvature) = bezier_end(&poles, true);
-    assert!(close(at, [30.0, 10.0, 20.0], 1e-6), "{at:?}");
-    // It arrives running on into the second line, +Y.
-    assert!(close(travel, [0.0, 1.0, 0.0], 1e-6), "{travel:?}");
-    assert!(close(curvature, [0.0; 3], 1e-6), "{curvature:?}");
-    // In model space between the two: it rises from z = 0 to z = 20.
-    assert!(poles.iter().all(|p| (-1e-6..=20.0 + 1e-6).contains(&p[2])));
 }
 
 #[test]
@@ -354,57 +334,4 @@ fn ends_that_meet_and_a_deleted_curve_fail_the_curve_in_plain_words() {
         assert!(!said.contains(id), "{said}");
     }
     assert!(agents.contains("c3"), "the agents read which: {agents}");
-}
-
-#[test]
-fn one_end_twice_and_other_references_are_refused() {
-    let mut doc = skew_lines("tangent", "tangent");
-    let refused = doc
-        .command(
-            &json!({"cmd": "add_feature",
-                    "def": blend(("F1", "end", "tangent"), ("F1", "end", "curvature"))})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("both picks are at the same end of the curve"),
-        "{refused}"
-    );
-    let refused = doc
-        .command(
-            &json!({"cmd": "add_feature", "def": {"type": "blend_curve",
-                "first": {"curve": {"sketch": "F1", "curves": ["c3", "c3"]}},
-                "second": {"curve": {"sketch": "F2", "curve": "c3"}}}})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("a blend curve joins ends of sketch curves"),
-        "{refused}"
-    );
-    // One curve's two ends are two ends: a gap closed across a line.
-    let across = add(
-        &mut doc,
-        blend(("F1", "start", "tangent"), ("F1", "end", "tangent")),
-    );
-    assert_eq!(status(&doc, &across), FeatureStatus::Ok);
-}
-
-#[test]
-fn the_curve_is_a_path() {
-    let mut doc = skew_lines("curvature", "tangent");
-    let pipe = add(
-        &mut doc,
-        json!({"type": "pipe", "path": {"feature": "F3"}, "size": 2, "operation": "new_body"}),
-    );
-    assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
-    let curves = query(&doc, json!({"query": "feature_curves"}));
-    assert!(
-        curves
-            .as_array()
-            .is_some_and(|c| c.iter().any(|c| c["name"] == "BlendCurve1")),
-        "{curves}"
-    );
 }

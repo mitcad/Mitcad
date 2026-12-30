@@ -11,7 +11,7 @@ ribbon-tab BUILD
 command view.fit
 wait-idle
 
-# As it opens: Stainless steel, with joints and shapes it lacks dimmed, the
+# As it opens: Stainless steel, with joints and shapes it lacks hidden, the
 # free ends marked in the view.
 mark
 command build.piping

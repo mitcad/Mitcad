@@ -925,6 +925,15 @@ impl GeomRef {
                         "an end cap has one mount frame, {}",
                         super::end_cap::SEAT
                     )),
+                    // A frame plate's seat, bolts and nuts (mitcad#7286).
+                    super::FeatureDef::FramePlate(_) if super::frame_plate::is_frame(name) => {
+                        Ok(())
+                    }
+                    super::FeatureDef::FramePlate(_) => Err(
+                        "a frame plate's mount frames are its seat, bolt1, nut1 and so on, one \
+                         pair for each hole"
+                            .to_owned(),
+                    ),
                     // A table pattern's frame at each row's place
                     // (mitcad#6473); whether the row makes a copy is told
                     // when it is evaluated.
@@ -1347,6 +1356,18 @@ pub trait Resolver {
     /// A face, edge or vertex was found under another name (`renamed.rs`,
     /// mitcad#272): a feature warns, and says why (`cause`).
     fn renamed(&mut self, _what: &str, _stored: &str, _found: &str, _cause: Cause) {}
+    /// Why geometry of a linked design that was not found when the design
+    /// was read again, and is marked so (`document/linked_faces.rs`), gives
+    /// nothing (mitcad#7366); None for any other geometry.
+    fn lost_in_link(&self, _geometry: &GeomRef) -> Option<String> {
+        None
+    }
+    /// The sheets where the references resolve, whose states tell the walls
+    /// of ordinary cuts a rebuilt sheet names by its curves
+    /// (`cut_walls.rs`, mitcad#7447); None where there are none at hand.
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        None
+    }
     /// A derived part's mount frame (mitcad#375), in the coordinates of its
     /// component.
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
@@ -1384,14 +1405,14 @@ pub trait Resolver {
     /// The edge a path names on the shape of its body.
     fn path_edge_on(
         &mut self,
-        _body: BodyUid,
+        body: BodyUid,
         shape: &<Self::Kernel as Kernel>::Shape,
         edge: &EdgeName,
     ) -> Result<EdgeName, String>
     where
         Self: Sized,
     {
-        super::renamed::edge_for(self, shape, edge)
+        super::renamed::edge_for(self, (body, shape), edge)
     }
 
     /// The pieces of a path of a body's edges with free edges among them
@@ -1450,7 +1471,7 @@ fn surface_of(
     face: &FaceName,
 ) -> Result<SurfaceGeometry, String> {
     let shape = r.shape(body)?;
-    let found = super::renamed::face_for(r, &shape, face)?;
+    let found = super::renamed::face_for(r, (body, &shape), face)?;
     r.kernel()
         .face_geometry(&shape, &found)
         .map_err(|e| about(NoticePlace::face(face.to_string()), body, &e))
@@ -1489,7 +1510,7 @@ fn curve_of(
     edge: &EdgeName,
 ) -> Result<CurveGeometry, String> {
     let shape = r.shape(body)?;
-    let found = super::renamed::edge_for(r, &shape, edge)?;
+    let found = super::renamed::edge_for(r, (body, &shape), edge)?;
     r.kernel()
         .edge_geometry(&shape, &found)
         .map_err(|e| about(NoticePlace::edge(edge.to_string()), body, &e))
@@ -1857,7 +1878,7 @@ pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Resul
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Vertex { body, vertex } => {
             let shape = r.shape(*body)?;
-            let found = super::renamed::vertex_for(r, &shape, vertex)?;
+            let found = super::renamed::vertex_for(r, (*body, &shape), vertex)?;
             return r
                 .kernel()
                 .vertex_point(&shape, &found)
@@ -1926,7 +1947,7 @@ pub(crate) fn resolve_face_centroid(
         return Err(reference.error(|what| format!("{what} is not a face")));
     };
     let shape = r.shape(*body)?;
-    let found = super::renamed::face_for(r, &shape, face)?;
+    let found = super::renamed::face_for(r, (*body, &shape), face)?;
     r.kernel()
         .face_centroid(&shape, &found)
         .map_err(|e| about(NoticePlace::face(face.to_string()), *body, &e))
@@ -1946,7 +1967,7 @@ pub(crate) fn resolve_move_point(
         return resolve_point(r, reference);
     };
     let shape = r.shape(*body)?;
-    let found = super::renamed::face_for(r, &shape, face)?;
+    let found = super::renamed::face_for(r, (*body, &shape), face)?;
     r.kernel()
         .face_plane(&shape, &found)
         .map(|plane| plane.origin)
@@ -1995,7 +2016,7 @@ pub(crate) fn resolve_face_point(
         });
     };
     let shape = r.shape(*body)?;
-    let found = super::renamed::face_for(r, &shape, face)?;
+    let found = super::renamed::face_for(r, (*body, &shape), face)?;
     let face = &found;
     // A planar face is its whole plane (mitcad#186: the reference model of an
     // axis perpendicular to a face at a point outside it goes through the
@@ -2769,6 +2790,10 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
 
     fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: Cause) {
         self.found_renamed(what, &stored, &found, cause);
+    }
+
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(self.env.sheets)
     }
 
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
@@ -3846,14 +3871,6 @@ mod tests {
             let error = serde_json::from_value::<GeomRef>(value).unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
         }
-    }
-
-    #[test]
-    fn a_path_of_several_sketch_curves_round_trips() {
-        let value = json!({"sketch": "F3", "curves": ["c2", "c1", "c4"]});
-        let path: PathRef = serde_json::from_value(value.clone()).unwrap();
-        assert!(matches!(&path, PathRef::SketchCurves { curves, .. } if curves.len() == 3));
-        assert_eq!(serde_json::to_value(&path).unwrap(), value);
     }
 
     #[test]

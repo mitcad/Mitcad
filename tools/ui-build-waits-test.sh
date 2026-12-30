@@ -71,7 +71,10 @@ waits() {
   fi
 }
 
-waits "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  waits "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   waits "Docked" --chrome=docked
 fi

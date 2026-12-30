@@ -446,6 +446,10 @@ impl<K: Kernel> Resolver for ReadResolver<'_, K> {
         self.kernel
     }
 
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        Some(&self.result.sheets)
+    }
+
     fn name(&self, uid: FeatureUid) -> String {
         self.source
             .entry(uid)
@@ -692,8 +696,9 @@ impl<K: Kernel> Document<K> {
     /// construction geometry, in the coordinates they are read in (its one
     /// component's when `top` is given), each recording where it comes
     /// from (mitcad#3643), with what the design gives each. What of that
-    /// lies in the body's coordinates, its threads and the direction it is
-    /// printed in, is moved with it (mitcad#7255).
+    /// lies in the body's coordinates, its threads, the direction it is
+    /// printed in and its grain direction (mitcad#7659), is moved with it
+    /// (mitcad#7255).
     fn reference_bodies(
         &self,
         source: &DocState,
@@ -717,7 +722,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             for look in &mut looks {
-                look.turn_print_down(&inverse);
+                look.turn(&inverse);
             }
             for body in &mut bodies {
                 body.shape = self

@@ -7,16 +7,14 @@
 # check-all sources: tools/ui-scripts/browser-widths.json
 # The Browser's width in the Floating layout (mitcad#1932) through the real
 # UI, the shared input scripts tools/ui-scripts/browser-widths.mitcad-ui and
-# browser-widths-restart.mitcad-ui (also run by
-# tools/ui-windows-browser-widths-test.ps1 and
-# tools/ui-macos-browser-widths-test.sh) on a design that mitcad-cli makes
+# browser-widths-restart.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/browser-widths.json). Rows at the start without a saved
-# choice (mitcad#2144); with Rows a long component name
-# widens the rows and the card so that it shows in full, a longer one stops
-# at a third of the view and is elided (its tooltip has it in full), a
-# limit changed in Preferences takes effect at once, the card shrinks back
-# and a click beside the rows reaches the view; with Card the dragged width
-# grip widens the card and the width comes back after a restart.
+# choice (mitcad#2144); with Rows a long component name widens the rows and the
+# card so that it shows in full, a longer one stops at a third of the view and
+# is elided (its tooltip has it in full), a limit changed in Preferences takes
+# effect at once, the card shrinks back and a click beside the rows reaches the
+# view; with Card the dragged width grip widens the card and the width comes
+# back after a restart.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-widths-test.sh
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-browser-widths.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-browser-widths.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/browser-widths.json" --save "$work/browser-widths.mitcad" || exit 1

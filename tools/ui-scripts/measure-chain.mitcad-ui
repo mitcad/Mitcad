@@ -9,8 +9,7 @@
 # and clear of the readout's callouts (at (90, -20, 0) Docked on the
 # Windows VM's 1024 x 768 screen the click hit the first pick's callout,
 # 0.94.0-rc3). Run by
-# tools/ui-measure-chain-test.sh, tools/ui-windows-measure-chain-test.ps1
-# and tools/ui-macos-measure-chain-test.sh. From the top:
+# tools/ui-measure-chain-test.sh. From the top:
 #   1. Faces, Edges and Vertices: the corners A = (0, 0, 10) and
 #      B = (40, 0, 10), Distance 40 mm; Ctrl + click on C = (40, 20, 10):
 #      Selection 1 = B, Selection 2 = C, Distance 20 mm with Δy 20 mm (from

@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # mitcad#1649: the project picker's New Folder. The runner
-# (tools/ui-picker-new-folder-test.sh, the Windows
-# tools/ui-windows-picker-new-folder-test.ps1) made the Local project Shop
-# (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad recorded,
-# and opened the loose design gear.mitcad, which is in no project; the
-# Projects panel is shown, with no project open (it lists the open projects
-# only, mitcad#2469: Shop comes in once gear is saved there). All designs
-# are synthetic.
+# (tools/ui-picker-new-folder-test.sh) made the Local project Shop
+# (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad recorded, and
+# opened the loose design gear.mitcad, which is in no project; the Projects
+# panel is shown, with no project open (it lists the open projects only,
+# mitcad#2469: Shop comes in once gear is saved there). All designs are
+# synthetic.
 wait-idle
 expect-ever '^Projects panel: no project open: ' 30
 

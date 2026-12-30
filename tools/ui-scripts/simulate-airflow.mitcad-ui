@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # External flow studies in the Simulate workspace (mitcad#6076, mitcad#7164, app/COMMANDS.md
 # "The Simulate workspace: External Flow"), the input script of
-# tools/ui-simulate-airflow-test.sh, tools/ui-windows-simulate-airflow-test.ps1
-# and tools/ui-macos-simulate-airflow-test.sh, run in the Floating layout on
+# tools/ui-simulate-airflow-test.sh, run in the Floating layout on
 # tools/ui-scripts/simulate-airflow.json (a round bar 20 mm across and 20 mm
 # long), solved on the processor (what the Docked layout places of it:
 # simulate-airflow-docked.mitcad-ui):
@@ -161,7 +160,7 @@ click-logged '^Panel External Flow Results input section at '
 wait-log '^Simulation section: ExternalFlow1 [1-9][0-9]* cut triangles$'
 wait-idle
 mark
-qt-choice input_colors 'Green to Red'
+qt-choice input_colors 'Traffic Palette'
 wait-log '^Simulation view options: ExternalFlow1 colors green_to_red$'
 wait-idle
 mark

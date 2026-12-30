@@ -27,6 +27,7 @@
 #include "commands/HolePresets.hpp"
 #include "commands/JointNaming.hpp"
 #include "files/Print3d.hpp"
+#include "files/StartBrowser.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/CommandSearchPlace.hpp"
 #include "framework/MessageBandTime.hpp"
@@ -135,6 +136,8 @@ void storeUnchanged() {
   setHistoryRowSpacing(historyRowSpacing());
   setSketchStepsPlace(sketchStepsPlace());
   setTimelineDragOut(timelineDragOut());
+  // Not of Preferences: the Start page's Tree or Cards (mitcad#7844).
+  start::saveView(start::loadView());
   for (const KindNaming which : {KindNaming::Joints, KindNaming::MotionLinks}) {
     setNamesByType(which, namesByType(which));
     setNamesFollowType(which, namesFollowType(which));

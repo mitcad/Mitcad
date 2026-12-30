@@ -35,11 +35,9 @@
 //   solid of the kept faces' area times the wall, without a note, well
 //   within the time limit.
 // - four_rails_thicken_offset: the same loft as a surface thickened 1 mm
-//   symmetric, and the solid loft's side faces moved 0.5 mm out by Offset
-//   Face: each a valid single solid of the volume its area gives, within
-//   kOtherSeconds each. The side moved 0.5 mm in is a known failure
-//   (docs/development.md, "Known failures in geometry tests"): refused in
-//   words.
+//   symmetric, and the solid loft's side faces moved 0.5 mm out and 0.5 mm
+//   in by Offset Face: each a valid single solid of the volume its area
+//   gives, within kOtherSeconds each.
 
 #include <algorithm>
 #include <chrono>
@@ -377,16 +375,6 @@ gp_Pnt rail_point_at(const g::Path& rail, double z) {
   return curve->Value((a + b) / 2);
 }
 
-// A refusal a person can read: words, none of the kernel's own names. A
-// placed error (`[placed: {"message":…,"detail":…,"places":…}]`) is read
-// by its message; its detail, for the trace, may name the kernel's error.
-bool in_words(const std::string& refusal) {
-  const std::size_t detail = refusal.find("\"detail\":");
-  const std::string message = detail == std::string::npos ? refusal : refusal.substr(0, detail);
-  return !message.empty() && message.find("Standard_") == std::string::npos &&
-         message.find("BRepOffset_") == std::string::npos && message.find("StdFail") == std::string::npos;
-}
-
 // The time the thicken and each move may take (s): half the time limit of a
 // feature's rebuild (300 s), on a loaded check machine.
 constexpr double kOtherSeconds = 150.0;
@@ -594,25 +582,14 @@ void four_rails_thicken_offset() {
     std::printf("four rails, the side 0.5 mm out: %.4f of its area %.4f mm2 times 0.5 mm\n", share, side_area);
     CHECK(share > 0.97 && share < 1.07);
   }
-  // A known failure: the geometry kernel's offset leaves gaps between the
-  // body's faces, so the side cannot be moved in (no ticket of its own).
-  const char* const inwards = "four rails, Offset Face of the side 0.5 mm in";
-  std::string refusal;
-  const g::ShapePtr in =
-      timed(inwards, [&] { return g::offset_faces("F10", *loft, sides, -0.5, false); }, kOtherSeconds, refusal);
-  if (!in) {
-    CHECK(in_words(refusal));
-    std::printf("%s: known failure (the kernel's offset does not close up)\n", inwards);
-    return;
+  // Moved in, it loses some 1 % less than that.
+  const g::ShapePtr in = built("four rails, Offset Face of the side 0.5 mm in",
+                               [&] { return g::offset_faces("F10", *loft, sides, -0.5, false); }, kOtherSeconds);
+  if (in) {
+    const double share = (before - volume_of(in->occt())) / (0.5 * side_area);
+    std::printf("four rails, the side 0.5 mm in: %.4f of its area %.4f mm2 times 0.5 mm\n", share, side_area);
+    CHECK(share > 0.93 && share < 1.03);
   }
-  const double share = (before - volume_of(in->occt())) / (0.5 * side_area);
-  const bool right = BRepCheck_Analyzer(in->occt()).IsValid() && count(in->occt(), TopAbs_SOLID) == 1 &&
-                     share > 0.93 && share < 1.03;
-  std::fprintf(stderr, "%s: %s: %.4f of the side's area times 0.5 mm taken off\n", inwards,
-               right ? "unexpected pass: check it as the one 0.5 mm out in the change that fixed it"
-                     : "a wrong body instead of a refusal",
-               share);
-  CHECK(in == nullptr);
 }
 
 struct Part {

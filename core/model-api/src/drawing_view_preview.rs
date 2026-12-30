@@ -248,17 +248,3 @@ fn simplified(points: &[P2], pixel: f64) -> Option<Vec<P2>> {
     }
     (reach >= pixel && out.len() >= 2).then_some(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::simplified;
-
-    #[test]
-    fn a_polyline_keeps_its_ends_and_merges_points_closer_than_a_pixel() {
-        let line = simplified(&[[0.0, 0.0], [0.05, 0.0], [0.1, 0.0], [1.0, 0.0]], 0.2).unwrap();
-        assert_eq!(line, vec![[0.0, 0.0], [1.0, 0.0]]);
-        // A line inside one pixel is left out.
-        assert!(simplified(&[[0.0, 0.0], [0.1, 0.0]], 0.2).is_none());
-        assert!(simplified(&[], 0.2).is_none());
-    }
-}

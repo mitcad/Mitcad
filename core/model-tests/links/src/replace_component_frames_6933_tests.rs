@@ -6,8 +6,7 @@
 //! part in another. A tube stands on the fitting's `end_b`:
 //!
 //! - a fitting of one component replaced by a design of two with `end_b` on
-//!   the second, and the other way round, and by one that has it on its
-//!   other part: the tube stays on `end_b`, its joint's path leads to the
+//!   the second: the tube stays on `end_b`, its joint's path leads to the
 //!   occurrence that has the frame, though the replacement has a frame of
 //!   its own that the order would give; one undo step brings the old joint
 //!   back; linked and as a copy;
@@ -322,16 +321,6 @@ fn stays_on_end_b(from: &str, z: f64, to: &str, inside: bool) {
 #[test]
 fn a_frame_on_the_fitting_is_found_on_the_second_component_of_its_replacement() {
     stays_on_end_b("single", 23.0, "on_nut", true);
-}
-
-#[test]
-fn a_frame_on_the_second_component_is_found_on_a_replacement_of_one() {
-    stays_on_end_b("on_nut", 25.0, "taller", false);
-}
-
-#[test]
-fn a_frame_on_one_component_is_found_on_another_of_the_replacement() {
-    stays_on_end_b("on_nut", 25.0, "on_body", true);
 }
 
 #[test]

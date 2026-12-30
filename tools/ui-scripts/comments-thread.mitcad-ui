@@ -16,9 +16,8 @@
 #   6. OK and Share with AI (mitcad#7113), clicked with the pointer: C3
 #      added and approved for the AI assistants; one undo step, which takes
 #      it away.
-# Run by tools/ui-comments-test.sh (Linux), tools/ui-windows-comments-
-# thread-test.ps1 (Windows) and tools/ui-macos-comments-thread-test.sh
-# (macOS).
+# Run by tools/ui-comments-test.sh (Linux) and
+# tools/ui-windows-comments-thread-test.ps1 (Windows).
 wait-idle
 expect-ever '^Comments: none$' 30
 

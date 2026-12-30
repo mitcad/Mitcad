@@ -3,11 +3,9 @@
 # check-all sources: app/commands/SilhouetteCurveCommand.cpp core/model/src/features/silhouette_curve.rs geometry/src/face_outline.cpp geometry/src/isocline_fit.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/silhouette-curve.mitcad-ui tools/ui-scripts/silhouette-curve.json
 # Silhouette Curve's panel (mitcad#7003) through the real UI: the shared
-# input script tools/ui-scripts/silhouette-curve.mitcad-ui (also run by
-# tools/ui-windows-silhouette-curve-test.ps1 and
-# tools/ui-macos-silhouette-curve-test.sh) on a lying cylinder that
-# mitcad-cli makes (tools/ui-scripts/silhouette-curve.json). The side and the
-# Z axis picked, a draft angle of 3 degrees, Flip, OK; reopened, the angle
+# input script tools/ui-scripts/silhouette-curve.mitcad-ui on a lying cylinder
+# that mitcad-cli makes (tools/ui-scripts/silhouette-curve.json). The side and
+# the Z axis picked, a draft angle of 3 degrees, Flip, OK; reopened, the angle
 # back to 0, OK.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -18,7 +16,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-silhouette-curve.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-silhouette-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/silhouette-curve.mitcad-ui

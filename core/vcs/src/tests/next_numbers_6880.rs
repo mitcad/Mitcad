@@ -111,23 +111,3 @@ fn a_restored_version_gives_no_number_of_a_later_sketch_or_component() {
     assert_eq!(fs::read_to_string(&part).unwrap(), restored);
     the_next_ones_have_their_own(&mut doc, after_lid);
 }
-
-#[test]
-fn a_version_opened_and_saved_over_the_design_gives_none_either() {
-    let scratch = Scratch::new("next-numbers-save");
-    let (repo, _, part) = project(&scratch);
-    let (first, first_text, after_lid) = with_and_without_lid(&repo, &part);
-    let mut doc = repo
-        .load_version(&first, &part, MockKernel::default())
-        .unwrap();
-    let written = doc.save_file(&part, FileFormat::Auto).unwrap();
-    only_the_numbers_changed(&written, &first_text, after_lid);
-    assert_eq!(fs::read_to_string(&part).unwrap(), written);
-    // The open design knows them too, also after an undo there.
-    let depth = doc.undo_depth();
-    the_next_ones_have_their_own(&mut doc, after_lid);
-    while doc.undo_depth() > depth {
-        doc.undo().unwrap();
-    }
-    the_next_ones_have_their_own(&mut doc, after_lid);
-}

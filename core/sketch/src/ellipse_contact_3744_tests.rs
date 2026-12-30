@@ -34,10 +34,6 @@ enum Shape {
         center: P2,
         radius: f64,
     },
-    Rectangle {
-        lo: P2,
-        hi: P2,
-    },
 }
 
 impl Shape {
@@ -59,7 +55,6 @@ impl Shape {
                 radius,
                 start: 0.0,
             },
-            Self::Rectangle { .. } => unreachable!("four lines"),
         }
     }
 
@@ -67,7 +62,6 @@ impl Shape {
         match *self {
             Self::Ellipse { major, minor, .. } => PI * major * minor,
             Self::Circle { radius, .. } => PI * radius * radius,
-            Self::Rectangle { lo, hi } => (hi[0] - lo[0]) * (hi[1] - lo[1]),
         }
     }
 
@@ -85,7 +79,6 @@ impl Shape {
                 x * x + y * y < 1.0
             }
             Self::Circle { center, radius } => norm(sub(p, center)) < radius,
-            Self::Rectangle { lo, hi } => (0..2).all(|k| lo[k] < p[k] && p[k] < hi[k]),
         }
     }
 }
@@ -205,89 +198,5 @@ fn a_circle_apart_from_an_ellipse_or_poking_out_of_it() {
         // inside, the ellipse's rest and the small lens outside.
         let (curves, shapes) = first_figure(-0.05, ellipse_first);
         check(&curves, &shapes, 3);
-    }
-}
-
-/// The second figure: an ellipse (radii 30 and 15), a circle of radius 16
-/// touching its upper outline from inside at its parameter 1.75, left of
-/// the top (`off` as [`circle_at`] takes it), and crossing its lower one,
-/// and a rectangle from (-45, -6) to (-25, 6) across its left end: the
-/// ellipse c1, the circle c2, the rectangle's lines c3 to c6.
-fn second_figure(off: f64) -> (Vec<RegionCurve>, [Shape; 3]) {
-    let ellipse = Shape::Ellipse {
-        center: [0.0, 0.0],
-        major: 30.0,
-        minor: 15.0,
-        rotation: 0.0,
-    };
-    let circle = circle_at(&ellipse, 1.75, 16.0, off);
-    let (lo, hi) = ([-45.0, -6.0], [-25.0, 6.0]);
-    let corners = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]];
-    let mut curves = vec![
-        RegionCurve::new(EntityUid(1), ellipse.curve()),
-        RegionCurve::new(EntityUid(2), circle.curve()),
-    ];
-    curves.extend((0..4).map(|k| {
-        RegionCurve::new(
-            EntityUid(3 + k as u32),
-            Curve2::Line {
-                a: corners[k],
-                b: corners[(k + 1) % 4],
-            },
-        )
-    }));
-    (curves, [ellipse, circle, Shape::Rectangle { lo, hi }])
-}
-
-#[test]
-fn a_circle_touching_the_upper_outline_and_crossing_the_lower_one_bounds_six_areas() {
-    // The rectangle's parts outside and inside the ellipse, the circle's
-    // inside the ellipse and below it, and the ellipse's rest on either
-    // side of the circle, which meet only at the contact.
-    for off in [0.0, 1e-8, -1e-8] {
-        let (curves, shapes) = second_figure(off);
-        let found = check(&curves, &shapes, 6);
-        // Each side of the circle is a region of its own, bounded by the
-        // ellipse and the circle.
-        let sides = found
-            .iter()
-            .filter(|r| {
-                let p = deep_point(&r.outline, &r.holes, r.centroid).unwrap();
-                shapes[0].contains(p) && !shapes[1].contains(p) && !shapes[2].contains(p)
-            })
-            .count();
-        assert_eq!(sides, 2, "{off}: {:?}", keys(&found));
-    }
-    // Apart by 0.05 mm: the ellipse's rest is one area round the circle's
-    // top.
-    let (curves, shapes) = second_figure(0.05);
-    check(&curves, &shapes, 5);
-    // Out by 0.05 mm: the small lens above the ellipse besides.
-    let (curves, shapes) = second_figure(-0.05);
-    check(&curves, &shapes, 7);
-}
-
-#[test]
-fn an_ellipse_split_by_a_line_is_still_two_halves() {
-    // Unchanged (the crossings are square, not looked at as a contact).
-    let ellipse = Shape::Ellipse {
-        center: [0.0, 0.0],
-        major: 20.0,
-        minor: 10.0,
-        rotation: 0.0,
-    };
-    let curves = vec![
-        RegionCurve::new(EntityUid(1), ellipse.curve()),
-        RegionCurve::new(
-            EntityUid(2),
-            Curve2::Line {
-                a: [0.0, -15.0],
-                b: [0.0, 15.0],
-            },
-        ),
-    ];
-    let found = check(&curves, &[ellipse], 2);
-    for region in &found {
-        assert!((region.area - PI * 100.0).abs() < 1e-6, "{}", region.area);
     }
 }

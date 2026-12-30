@@ -4,11 +4,10 @@
 # check-all sources: app/framework/PreferencesPageList.hpp app/framework/PreferencesSearch.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/preferences-pages.mitcad-ui
 # Preferences' pages under their groups (mitcad#5812) in the Settings window
-# of the Qt frontend: the shared input script
-# tools/ui-scripts/preferences-pages.mitcad-ui of
-# tools/ui-preferences-pages-test.sh on a new design. The old page id
-# `display` opens Appearance under the Look heading of the page list, every
-# row of the forms has its place, the search finds "anaglyph", "calibrate",
+# of the Qt frontend: the input script
+# tools/ui-scripts/preferences-pages.mitcad-ui on a new design. The old page id
+# `display` opens Appearance under the Look heading of the page list, every row
+# of the forms has its place, the search finds "anaglyph", "calibrate",
 # "autosave", "slicer" and "dark" on the panes that hold those settings now,
 # Extrude's card and the selection card have panes of their own, and the
 # settings split off Display's rows are on 3D View, Sketch and Design.
@@ -21,7 +20,7 @@ if [ "$#" != 2 ]; then
 fi
 ui_init "$1" "$2"
 UI_TIMEOUT=300
-# Closes the Settings window, as in ui-macos-preferences-search-test.sh.
+# Closes the Settings window.
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 MITCAD_TEST_INPUT=$here/ui-scripts/preferences-pages.mitcad-ui \
   ui_run_app preferences-pages --ui=qt --no-native-dialogs --no-recovery --no-mcp

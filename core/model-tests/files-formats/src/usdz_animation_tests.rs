@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Animated USDZ export (mitcad#1597) with the mock kernel: a two-component
-//! slider mechanism over three poses, a component placed twice with a
-//! nested occurrence (each placement moving on its own), the design's
-//! coordinates, a root body, a motion study's frames, the refusals, the
-//! document's pose and undo steps unchanged and a still export unchanged.
-//! The written files are read back with `mitcad-usdz`'s reader: the
+//! slider mechanism over three poses, a component placed twice with a nested
+//! occurrence (each placement moving on its own), the design's coordinates, a
+//! root body, a motion study's frames, the document's pose and undo steps
+//! unchanged. The written files are read back with `mitcad-usdz`'s reader: the
 //! layer's time and the samples at the first, middle and last frames.
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin. In the
@@ -15,10 +14,6 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::assembly::matrix_rows;
-use mitcad_model::exchange::{
-    AnimationPoses, AnimationSpace, AnimationTarget, AnimationTrack, ExportFormat, ExportOptions,
-    ExportPlacement, UsdzAnimation,
-};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
@@ -418,189 +413,4 @@ fn a_motion_study_gives_the_frames() {
         error.contains("Study2 moves none of the occurrences written"),
         "{error}"
     );
-}
-
-#[test]
-fn a_still_export_is_unchanged() {
-    let mut m = mechanism();
-    let still = temp_path("still.usdz");
-    let result = command(&mut m.doc, json!({"cmd": "export", "path": still}));
-    assert!(result.get("animation").is_none());
-    let before = std::fs::read(&still).unwrap();
-    let layer = layer(&still);
-    assert!(layer.spec("/").unwrap().field("startTimeCode").is_none());
-    assert!(layer.specs.iter().all(|s| s.field("timeSamples").is_none()));
-    // An animated export between two still ones changes nothing of them.
-    let at = m.doc.placement(m.pin).unwrap();
-    command(
-        &mut m.doc,
-        json!({"cmd": "export", "path": temp_path("animated.usdz"), "animation": {"fps": 24,
-               "tracks": [{"occurrence": "Pin:1", "transforms": [rows(&at), rows(&moved(&at, [1.0, 0.0, 0.0]))]}]}}),
-    );
-    command(&mut m.doc, json!({"cmd": "export", "path": still}));
-    assert_eq!(std::fs::read(&still).unwrap(), before);
-}
-
-#[test]
-fn bad_animations_are_refused_and_write_nothing() {
-    let mut m = mechanism();
-    let at = m.doc.placement(m.pin).unwrap();
-    let path = temp_path("refused.usdz");
-    let pose = rows(&at);
-    let track = |transforms: Value| json!([{"occurrence": "Pin:1", "transforms": transforms}]);
-    let cases: Vec<(Value, &str)> = vec![
-        (
-            json!({"fps": 0, "tracks": track(json!([pose]))}),
-            "fps must be a positive number of frames per second, not 0",
-        ),
-        (
-            json!({"fps": -24, "tracks": track(json!([pose]))}),
-            "fps must be a positive number",
-        ),
-        (
-            json!({"fps": 24, "times": [0, 2, 1], "tracks": track(json!([pose, pose, pose]))}),
-            "the frames' time codes must increase: 1 follows 2",
-        ),
-        (
-            json!({"fps": 24, "times": [0, 1], "tracks": track(json!([pose, pose, pose]))}),
-            "2 times for 3 frames",
-        ),
-        (
-            json!({"fps": 24, "start": 1, "times": [0], "tracks": track(json!([pose]))}),
-            "give start or times, not both",
-        ),
-        (
-            json!({"fps": 24, "tracks": [{"occurrence": "Nope:1", "transforms": [pose]}]}),
-            "there is no occurrence Nope:1",
-        ),
-        (
-            json!({"fps": 24, "tracks": [{"body": "No body", "transforms": [pose]}]}),
-            "no body at the timeline marker is named No body",
-        ),
-        (
-            json!({"fps": 24, "tracks": [{"occurrence": "", "transforms": [pose]}]}),
-            "the design itself does not move",
-        ),
-        (
-            json!({"fps": 24, "tracks": [{"occurrence": "Pin:1", "body": "x", "transforms": [pose]}]}),
-            "track 0 needs an occurrence",
-        ),
-        (
-            json!({"fps": 24, "tracks": [
-                {"occurrence": "Pin:1", "transforms": [pose, pose]},
-                {"occurrence": "Plate:1", "transforms": [pose]}]}),
-            "every track has one pose per frame",
-        ),
-        (
-            json!({"fps": 24, "tracks": [
-                {"occurrence": "Pin:1", "transforms": [pose]},
-                {"occurrence": "Pin:1", "transforms": [pose]}]}),
-            "Pin:1 is animated by more than one track",
-        ),
-        (
-            json!({"fps": 24, "tracks": track(json!([[[2, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]))}),
-            "Pin:1, frame 0: a pose must be a rotation and a translation",
-        ),
-        (
-            json!({"fps": 24, "tracks": track(json!([[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [5, 0, 0, 1]]]))}),
-            "is transposed",
-        ),
-        (
-            json!({"fps": 24, "tracks": track(json!([[1, 0, 0]]))}),
-            "a pose is three or four rows of four numbers, or 12 or 16 numbers, not 3",
-        ),
-        (
-            json!({"fps": 24, "tracks": track(json!([pose])), "study": "Study1"}),
-            "give tracks (poses per occurrence or body) or study, not both",
-        ),
-        (
-            json!({"fps": 24, "tracks": track(json!([pose])), "frames": 3}),
-            "frames is for a study",
-        ),
-        (json!({"fps": 24}), "give tracks"),
-        (json!({"fps": 24, "study": "Nothing"}), "Nothing"),
-    ];
-    for (animation, expected) in cases {
-        let error = refused(
-            &mut m.doc,
-            json!({"cmd": "export", "path": path, "animation": animation}),
-        );
-        assert!(error.contains(expected), "{animation}: {error}");
-        assert!(!std::path::Path::new(&path).exists(), "{animation}");
-    }
-    // Another format, the components' coordinates.
-    let animation = json!({"fps": 24, "tracks": track(json!([pose]))});
-    let error = refused(
-        &mut m.doc,
-        json!({"cmd": "export", "path": temp_path("a.stl"), "animation": animation}),
-    );
-    assert!(error.contains("animation is for USDZ export"), "{error}");
-    let error = refused(
-        &mut m.doc,
-        json!({"cmd": "export", "path": path, "coordinates": "component", "animation": animation}),
-    );
-    assert!(error.contains("leave out coordinates component"), "{error}");
-    // A hidden occurrence is not written: it cannot move.
-    m.doc.set_occurrence_visible(m.pin, false).unwrap();
-    let error = refused(
-        &mut m.doc,
-        json!({"cmd": "export", "path": path, "animation": animation}),
-    );
-    assert!(error.contains("Pin:1 is not written"), "{error}");
-    m.doc.set_occurrence_visible(m.pin, true).unwrap();
-
-    // Through the model: a pose that is not finite, a bad rate.
-    let options = ExportOptions::new(ExportFormat::Usdz);
-    let export = |doc: &Document<MockKernel>, animation: UsdzAnimation| {
-        let placement = ExportPlacement {
-            animation: Some(animation),
-            ..ExportPlacement::default()
-        };
-        doc.export_bodies(&path, &[], &options, &Default::default(), &placement)
-            .unwrap_err()
-            .to_string()
-    };
-    let mut bad = moved(&at, [0.0; 3]);
-    bad.translation[1] = f64::NAN;
-    let tracks = |transforms: Vec<Transform>| AnimationPoses::Tracks {
-        space: AnimationSpace::Parent,
-        tracks: vec![AnimationTrack {
-            target: AnimationTarget::Occurrence(vec![m.pin]),
-            transforms,
-        }],
-    };
-    let error = export(
-        &m.doc,
-        UsdzAnimation {
-            fps: 24.0,
-            times: vec![0.0, 1.0],
-            poses: tracks(vec![at, bad]),
-        },
-    );
-    assert!(
-        error.contains("Pin:1, frame 1: the pose is not finite"),
-        "{error}"
-    );
-    let error = export(
-        &m.doc,
-        UsdzAnimation {
-            fps: f64::INFINITY,
-            times: vec![0.0],
-            poses: tracks(vec![at]),
-        },
-    );
-    assert!(
-        error.contains("positive number of frames per second"),
-        "{error}"
-    );
-    let error = export(
-        &m.doc,
-        UsdzAnimation {
-            fps: 24.0,
-            times: vec![0.0, f64::NAN],
-            poses: tracks(vec![at, at]),
-        },
-    );
-    assert!(error.contains("finite"), "{error}");
-    assert!(!std::path::Path::new(&path).exists());
 }

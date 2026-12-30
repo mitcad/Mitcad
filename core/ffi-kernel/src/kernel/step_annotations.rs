@@ -259,10 +259,7 @@ pub(super) fn to_bridge(from: &FileAnnotation) -> Annotation {
 
 /// An annotation read, from the C++ side.
 pub(super) fn from_bridge(from: Annotation) -> FileAnnotation {
-    let mut points = from
-        .points
-        .chunks_exact(3)
-        .map(|point| [point[0], point[1], point[2]]);
+    let mut points = from.points.as_chunks::<3>().0.iter().copied();
     let lines = from
         .line_points
         .iter()

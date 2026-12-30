@@ -1,0 +1,170 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: the section of the offsets of a crease's two faces is not a border of one
+of them only because the border's vertices are wide enough to reach it
+(mitcad#7704, after 7605; found on a body made for the lab, not a reported one).
+
+The case: a block whose front bends one way by a sine of 0.14, its edges and
+vertices known to 0.03, shelled 1 inside, Rounded, on the side where the join is
+the section of the two offsets: no wall. With 0.025 it is built, and with 0.03
+2 deep. So with a sine of 0.2 and 0.045, and of 0.37 and 0.03.
+
+The origin: the borders of an offset have the tolerance of the edges they come
+from (BRepOffset_Offset). The border along the crease runs beside the section, at
+the offset times the tangent of half the angle: 0.0697 for 0.14, 0.193 for 0.37.
+The pave filler finds the section, exact to 2e-6, and takes it for the border
+(IsExistingPaveBlock, 0.0697 and 0.1926 apart), whose vertices reach its ends:
+they are 0.0397 wide after it, and 0.193. For 0.14 it had put those two vertices
+on the section itself. It keeps no piece of it. The crease has no edge on either
+offset, their loops stay open, and the offset is not done. The angle within which
+the analysis takes faces for tangent has no part in it: 0.37 is outside.
+
+Patch 7243, before this one in the chain now, lets a vertex widened only to be put
+on a section count with its own tolerance there (MatchTolerance). As the code
+reads, the border is then taken within twice the edges' tolerance (a block common
+to both offsets): 0.06 for 0.03, short of 0.0697, but 0.15 for 0.075. So the case
+of 0.14 and 0.075 is the one left for this patch; that was not measured without it.
+
+The mend: where the filler kept nothing of a crease's section, the one curve it
+found for the pair is the section, with vertices of its own (SectionTakenForBorder,
+BRepOffset_Tool). It has to lie on both offsets from end to end, what the filler
+asks of a piece, and beside every border of both. A section that does lie on a
+border is that border, and the filler is right: so it is in the intersection join,
+whose offsets are extended up to each other. (Without that condition a channel
+that meets a groove lost its Sharp walls, and a drafted boss got another volume.)
+No edge's tolerance is changed, and nothing is intersected again.
+
+The limit: a section is on a border within ten times its own tolerance (that of
+the curve, at least the confusion), as SectionBetweenTouches and
+SectionWithoutVertex take two curves for one. Measured: 0 for the sections on a
+border, and 0.0697 and more beside one, with a curve's tolerance of 1.5e-7 to
+2.2e-6. The border's own tolerance is no measure of it: with edges known to 0.075
+the section 0.0697 beside the border is built too.
+
+It has no handler of exceptions.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7704.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 668fb4e7..9948fb99 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -7711,6 +7711,102 @@ static bool SectionBetweenTouches(const BOPDS_PDS&                     theDS,
+   return aFound != nullptr;
+ }
+ 
++//=======================================================================
++// function : SectionTakenForBorder
++// purpose  : (mitcad#7704) The section of the offsets of a crease's two faces
++//            that the pave filler found and took for a border of one of them.
++//            The borders of an offset have the tolerance of the edges they
++//            come from, and where the join is the section, the border runs
++//            beside it, by the offset times the tangent of half the angle of
++//            the faces. Where the border's vertices are wide enough to reach
++//            the section's ends, the section is that border for the filler
++//            (IsExistingPaveBlock), and it keeps no piece of it: the crease had no
++//            edge on either offset, and their loops stayed open. The curve is
++//            taken here as found, with vertices of its own. Only the one curve
++//            of the pair, on both offsets from end to end, as the filler asks
++//            of a piece itself, and beside every border: a section that lies on
++//            one within its own tolerance is that border, and the filler is
++//            right (the sections of the intersection join, whose offsets are
++//            extended up to each other).
++//=======================================================================
++static bool SectionTakenForBorder(const BOPDS_PDS&                     theDS,
++                                  const TopoDS_Face&                   theF1,
++                                  const TopoDS_Face&                   theF2,
++                                  const occ::handle<IntTools_Context>& theContext,
++                                  TopoDS_Edge&                         theSection)
++{
++  const BOPDS_Curve* aFound = nullptr;
++  for (int iFF = 0; iFF < theDS->InterfFF().Length(); ++iFF)
++  {
++    const BOPDS_InterfFF& aFF = theDS->InterfFF()(iFF);
++    for (int iC = 0; iC < aFF.Curves().Length(); ++iC)
++    {
++      const BOPDS_Curve& aCurve = aFF.Curves()(iC);
++      if (aFF.TangentFaces() || !aCurve.PaveBlocks().IsEmpty() || !aCurve.Curve().HasBounds())
++      {
++        return false;
++      }
++      if (aFound == nullptr)
++      {
++        aFound = &aCurve;
++        continue;
++      }
++      // (the one section traced twice is one section)
++      const double aTol =
++        10. * std::max(std::max(aCurve.Tolerance(), aCurve.TangentialTolerance()), Precision::Confusion());
++      if (!IsSameSection(aFound->Curve(), aCurve.Curve(), aTol))
++      {
++        return false;
++      }
++    }
++  }
++  if (aFound == nullptr)
++  {
++    return false;
++  }
++  const IntTools_Curve& aIC = aFound->Curve();
++  double                aT[2];
++  gp_Pnt                aP[2];
++  aIC.Bounds(aT[0], aT[1], aP[0], aP[1]);
++  const double aTolC = std::max(std::max(aFound->Tolerance(), aFound->TangentialTolerance()), Precision::Confusion());
++  if (aP[0].Distance(aP[1]) <= 2. * aTolC || !theContext->IsValidPointForFaces(aP[0], theF1, theF2, aTolC)
++      || !theContext->IsValidPointForFaces(aP[1], theF1, theF2, aTolC)
++      || !theContext->IsValidBlockForFaces(aT[0], aT[1], aIC, theF1, theF2, aTolC))
++  {
++    return false;
++  }
++  // Beside the borders all along, whole or in pieces, not on one.
++  constexpr int THE_NB_SAMPLES = 8;
++  for (int n = 1; n < THE_NB_SAMPLES; ++n)
++  {
++    const TopoDS_Vertex aAt =
++      BRepLib_MakeVertex(aIC.Curve()->Value(aT[0] + (aT[1] - aT[0]) * n / THE_NB_SAMPLES)).Vertex();
++    for (const TopoDS_Face& aF : {theF1, theF2})
++    {
++      for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++      {
++        if (BRep_Tool::Degenerated(TopoDS::Edge(aExp.Current())))
++        {
++          continue;
++        }
++        const BRepExtrema_DistShapeShape aDist(aAt, aExp.Current());
++        if (!aDist.IsDone() || aDist.NbSolution() == 0 || aDist.Value() <= 10. * aTolC)
++        {
++          return false;
++        }
++      }
++    }
++  }
++  TopoDS_Vertex aV[2];
++  for (int j = 0; j < 2; ++j)
++  {
++    BRep_Builder().MakeVertex(aV[j], aP[j], aTolC);
++  }
++  BOPTools_AlgoTools::MakeEdge(aIC, aV[0], aT[0], aV[1], aT[1], aTolC, theSection);
++  BOPTools_AlgoTools::MakePCurve(theSection, theF1, theF2, aIC, true, true, theContext);
++  return true;
++}
++
+ //=======================================================================
+ // function : RunsAlong
+ // purpose  : (mitcad#6339) Whether theC1 between its bounds lies within
+@@ -8312,8 +8408,10 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   }
+ 
+   // (mitcad#5367) a tube and a face, whose section got no edge
++  // (mitcad#7704) or the faces of a crease, whose section got none
+   TopoDS_Edge aWithoutVertex;
+-  if (RefEdge.IsNull() && SectionWithoutVertex(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex))
++  if (RefEdge.IsNull() ? SectionWithoutVertex(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex)
++                       : TrueEdges.IsEmpty() && SectionTakenForBorder(aPF.PDS(), F1, F2, aPF.Context(), aWithoutVertex))
+   {
+     L1.Clear();
+     L2.Clear();

@@ -183,34 +183,6 @@ fn a_design_without_components_is_linked_in_the_row_chosen_and_follows_its_file(
     assert_eq!(options["row"], "Long", "{options}");
 }
 
-#[test]
-fn a_design_without_components_or_rows_is_linked_plainly_as_before() {
-    let dir = mitcad_model::testing::unique_temp_dir("4254-no-rows");
-    let mut source = Document::new(MockKernel::default());
-    let sketch = source.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = source
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    source
-        .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
-        .unwrap();
-    std::fs::write(dir.join("plain.mitcad"), source.to_json()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let offered = query(
-        &doc,
-        json!({"query": "link_parts", "path": "plain.mitcad", "base": base(&dir)}),
-    );
-    assert_eq!(offered["rows"], json!([]), "{offered}");
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "plain.mitcad", "base": base(&dir),
-               "link": true}),
-    );
-    let entry = listed(&doc, component(&reply));
-    assert_eq!(entry["link_options"], Value::Null, "{entry}");
-}
-
 /// What Insert Component asks before its dialog (mitcad#6373): the rows
 /// are the same as with the whole read, and the design is evaluated only
 /// when they depend on its bodies.

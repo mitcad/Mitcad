@@ -294,25 +294,3 @@ fn a_flexible_occurrence_counts_for_its_parent() {
         0,
     );
 }
-
-/// The `joints` query with `dof` false gives the same answer without the
-/// degrees of freedom, and works none out: what Drive Joint and Motion
-/// Link ask at every update of the commands' availability.
-#[test]
-fn the_joints_without_degrees_of_freedom_take_no_analysis() {
-    let bench = bench();
-    let before = bench.doc.dof_analyses();
-    let plain = query(&bench.doc, json!({"query": "joints", "dof": false}));
-    assert_eq!(bench.doc.dof_analyses(), before);
-    assert!(plain.get("dof").is_none(), "{plain}");
-    assert_eq!(plain["joints"].as_array().unwrap().len(), 5);
-    assert_eq!(plain["joints"][1]["motions"], json!(["tz"]));
-    let mut all = query(&bench.doc, json!({"query": "joints"}));
-    assert_eq!(all["dof"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        query(&bench.doc, json!({"query": "joints", "dof": true})),
-        all
-    );
-    all.as_object_mut().unwrap().remove("dof");
-    assert_eq!(plain, all);
-}

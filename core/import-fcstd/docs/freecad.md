@@ -771,6 +771,12 @@ A reported assembly's last fallbacks and partial sketches.
 
 ## Not translated (fallback)
 
+With `preserve_history` (*Preserve parametric history*, mitcad#7372,
+`core/import-fcstd/src/preserve.rs`) none of these come in as their stored
+shapes: a definition that fails or differs stays (`failed` or `partial` in
+the report), and an object without one is a placeholder with the reason.
+What follows is *Preserve geometry*, the default.
+
 Part sweeps (mitcad#548) through several sections of which one is an
 open wire or a wire in no plane (MitCad's loft of curve sections takes no
 centre line), and of a section of several wires; Part extrusions
@@ -1048,7 +1054,9 @@ and the folders beside them (reported documents): no fallback (a document
 that falls back is in the lab queue by its content id; the count an entry
 could allow, mitcad#1557, went with mitcad#2739), the Body's volume within
 the bounds it gives (FreeCAD's within 1e-6 relative), and the outcomes of
-the objects listed for it. A full run for
+the objects listed for it. Its documents are checked several at once too,
+the longest first, so the test takes as long as its longest document
+(mitcad#7641). A full run for
 numbers before and after a change:
 `MITCAD_CORPUS_JOBS=8 ctest --test-dir build/dev -R freecad.corpus -V`,
 or with a release build's CLI

@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The command panel's icons at a size of their own (mitcad#7665): the plate and the box of joint-face-offsets.json (Plate:1 grounded, its top face's corner at (0, 0, 10); Box:1 at (150, 0, 0), its top face's corner at (150, 0, 15)) for Joint, and in the root a sketch (F3) with a free 20 x 20 rectangle at (0, -60) for Extrude."},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 100, "width": 60, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Box", "transform": {"translation": [150, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 30, "height": 15, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Plate:1"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, -60], "width": 20, "height": 20}
+]

@@ -13,6 +13,7 @@ use serde_json::Value;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::simulation::bolts::{BoltSpec, PreloadSpec};
 use mitcad_model::simulation::contacts::{ContactType, StudyContact};
+use mitcad_model::simulation::loudspeaker_response::StudyDriver;
 use mitcad_model::simulation::printed::{PrintSource, ResolvedPrint, Sourced};
 use mitcad_model::simulation::structural::Idealisation;
 use mitcad_model::simulation::{SimulationStudy, StudyKind};
@@ -29,6 +30,9 @@ pub(crate) struct SetupExtras {
     pub bolt_materials: BTreeMap<String, String>,
     /// A print strength study's print values with where they come from.
     pub print: Option<ResolvedPrint>,
+    /// A loudspeaker study's drivers with their data (mitcad#7998); none when
+    /// they cannot be read, which the results then say.
+    pub drivers: Vec<StudyDriver>,
 }
 
 /// The names of a body in the study's list, one per placement.

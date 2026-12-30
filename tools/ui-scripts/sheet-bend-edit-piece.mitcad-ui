@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# A Bend edited without a new pick keeps the piece of the side it was made on
+# (mitcad#7820; app/command-notes/sheet-wall-picks.md), on
+# sheet-bend-edit-piece.json (the double bend F11 on the joined 10 mm of a
+# side the body has as one edge 50 long):
+#   SheetBend1 edited: its fixed wall is found under the name the body has
+#   for the whole side. Angle 60, OK: the bend is still on the joined piece,
+#   the curve of Sketch3 (F6), not on the longer piece the cut left.
+# Run by tools/ui-sheet-bend-edit-piece-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+expect-ever '^Timeline SheetBend1 at '
+mark
+dblclick-logged '^Timeline SheetBend1 at '
+wait-log '^Editing F11 with Bend$'
+wait-log '^Bend stationary where the feature finds it: face F[57]:side[(]' 30
+wait-log '^Preview Bend: ok' 30
+wait-idle
+mark
+type-in '^Panel Bend input angle at ' '60'
+wait-log '^Preview Bend: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Edited F11$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.stationary.curve.sketch' '^F6$'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.moving.curve.sketch' '^F8$'

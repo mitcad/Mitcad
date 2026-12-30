@@ -38,12 +38,12 @@
 #      selection's, no pattern of its triangles inside the cylinder's side.
 #   5. Sketch1 edited, its line selected: its highlight in the view and
 #      the overlay's in the chosen color (#ffff00) and width.
-# Run by tools/ui-selection-look-test.sh (at device pixel ratio 1 and 2),
-# tools/ui-selection-look-small-screen-test.sh (at the fractional 1.25)
-# and, in the Windows build VM, tools/ui-windows-selection-look-test.ps1
-# (at 1 and 1.25: its 1024 x 768 screen leaves the Docked window no view
-# at 2), and tools/ui-macos-selection-look-test.sh, where Preferences is
-# the Settings window (no OK, a change saved as it is made): the wrapper
+# Run in the Windows build VM by tools/ui-windows-selection-look-test.ps1
+# (at device pixel ratio 1 and 1.25: its 1024 x 768 screen leaves the
+# Docked window no view at 2) and on a screen of that size on Linux by
+# tools/ui-selection-look-small-screen-test.sh, and on macOS by
+# tools/ui-macos-selection-look-test.sh, where Preferences is the Settings
+# window (no OK, a change saved as it is made): the wrapper
 # sets MITCAD_TEST_PREFERENCES_DONE, the key that closes Preferences
 # keeping the changes (Return for OK, ctrl+w for the Settings window).
 wait-idle

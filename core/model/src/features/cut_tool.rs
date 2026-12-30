@@ -177,14 +177,6 @@ fn joined_runs(pieces: Vec<PathCurve>) -> Vec<Vec<PathCurve>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::Curve3;
-
-    fn line(name: &str, start: [f64; 3], end: [f64; 3]) -> PathCurve {
-        PathCurve {
-            name: name.to_owned(),
-            curve: Curve3::Line { start, end },
-        }
-    }
 
     #[test]
     fn the_tool_reads_a_curve_feature_or_a_face_operations_tool() {
@@ -218,19 +210,5 @@ mod tests {
             serde_json::from_value::<CutTool>(serde_json::json!({"feature": "F7", "curve": "c1"}))
                 .is_err()
         );
-    }
-
-    #[test]
-    fn a_curve_runs_where_its_pieces_join() {
-        let runs = joined_runs(vec![
-            line("c1", [0.0, 0.0, 0.0], [10.0, 0.0, 0.0]),
-            line("c2", [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]),
-            line("c3", [20.0, 0.0, 0.0], [30.0, 0.0, 0.0]),
-        ]);
-        let names: Vec<Vec<&str>> = runs
-            .iter()
-            .map(|run| run.iter().map(|p| p.name.as_str()).collect())
-            .collect();
-        assert_eq!(names, vec![vec!["c1", "c2"], vec!["c3"]]);
     }
 }

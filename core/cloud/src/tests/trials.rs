@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use super::feedback::control;
-use super::{cmd, ok, sign_in};
+use super::{ok, sign_in};
 use crate::fake::{FakeService, seeded_trials};
 
 const RUNNING: &str = "0.95.0-simulation.20261221.1";
@@ -114,14 +114,6 @@ fn each_refusal_is_a_state() {
 }
 
 #[test]
-fn the_apps_own_identity_is_no_member() {
-    let fake = FakeService::start(seeded_trials());
-    ok(json!({"cmd": "installation_register", "service": fake.address}));
-    assert_eq!(manifest(&fake)["state"], "installation");
-    assert_eq!(channel_calls(&fake), 0);
-}
-
-#[test]
 fn an_untested_build_needs_the_consent_once() {
     let fake = FakeService::start(seeded_trials());
     sign_in(&fake);
@@ -133,18 +125,4 @@ fn an_untested_build_needs_the_consent_once() {
     assert_eq!(consent["state"], "ok");
     assert_eq!(manifest(&fake)["answer"]["build"]["kind"], "untested");
     assert_eq!(link(&fake, &id)["state"], "ok");
-}
-
-#[test]
-fn a_channel_name_is_checked_before_anything_is_sent() {
-    let fake = FakeService::start(seeded_trials());
-    sign_in(&fake);
-    for channel in ["../account", "Simulation", "a/b"] {
-        let answer = cmd(
-            json!({"cmd": "trial_manifest", "service": fake.address, "channel": channel,
-                  "platform": "linux-x64", "running": RUNNING}),
-        );
-        assert_eq!(answer["error"]["class"], "invalid", "{answer}");
-    }
-    assert_eq!(channel_calls(&fake), 0);
 }

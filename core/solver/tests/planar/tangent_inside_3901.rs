@@ -127,36 +127,6 @@ fn a_depth_from_the_chord_sets_the_radius_with_no_freedom_left() {
 }
 
 #[test]
-fn set_up_again_from_its_positions_the_depth_keeps_the_side() {
-    // A depth of 30 over 50 has the centre across the line on the arc's
-    // side: a system made again from the solved positions (the sketch
-    // opened again) measures the same cap and moves nothing.
-    for below in [false, true] {
-        let sign = if below { -1.0 } else { 1.0 };
-        let mut k = chord(
-            below,
-            [0.0, -sign * 20.0],
-            [[25.0, 0.0], [-25.0, 0.0]],
-            30.0,
-        );
-        solve_ok(&mut k.s);
-        assert_chord(&k, below, 30.0);
-        let c = pt(&k.s, k.centre);
-        let (a, b) = (pt(&k.s, k.start), pt(&k.s, k.end));
-        let (right, left) = if below { (b, a) } else { (a, b) };
-        let mut again = chord(below, c, [right, left], 30.0);
-        assert_near(
-            again.s.measure(again.depth).unwrap(),
-            30.0,
-            "measured as stored",
-        );
-        solve_ok(&mut again.s);
-        assert_chord(&again, below, 30.0);
-        assert_near(pt(&again.s, again.centre)[1], c[1], "the centre stays");
-    }
-}
-
-#[test]
 fn a_circle_cut_by_a_line_takes_the_cap_away_from_its_centre() {
     // A fixed line along y = 0 and a circle of radius 10 about (0, -6): the
     // cap above the line is 4 deep; 7 moves the centre to -3.

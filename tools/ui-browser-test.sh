@@ -376,6 +376,11 @@ done
 grep -qE "Browser radio Root/Component[0-9]+:1 at" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") ||
   ui_fail "the new component has no row"
 echo "ok   its row is there"
+# It has the keyboard (mitcad#7598; the names: ui-hybrid-test.sh), here also
+# in the Docked pass.
+ui_step "F2, no row clicked"             ui_key F2
+ui_expect_new "Renaming Root/Component" "F2 edits the new component's name"
+ui_step "leave the name (Esc)"           ui_key Escape
 
 echo "--- The origin: Create Sketch, Look At"
 ui_mark

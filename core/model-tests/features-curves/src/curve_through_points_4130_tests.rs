@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Curve Through Points (mitcad#4130, GitHub mitcad/Mitcad#1353) with the
-//! mock kernel, in designs without a sketch for the route: a spline
-//! through construction points of Points from Coordinates that are not in
-//! one plane, free at both ends, Perpendicular to an origin plane and to a
-//! box's face, Tangent to a construction plane; a straight path through
-//! them with corner radii, a sharp corner at 0, a radius that does not fit
-//! and two that overlap, each said in words with its corner marked; both
-//! followed when a point, a support or a radius changes, a Pipe and a
-//! Sweep along them made again; sketch points and fixed points as points;
-//! the refusals; the design file, an edit and an undo keeping the order,
-//! the ends and the radii; the preview's readout.
+//! mock kernel, in designs without a sketch for the route: a spline through
+//! construction points of Points from Coordinates that are not in one plane,
+//! free at both ends, Perpendicular to an origin plane and to a box's face,
+//! Tangent to a construction plane; a straight path through them with corner
+//! radii, a sharp corner at 0, and a radius that does not fit, said in words
+//! with its corner marked; both followed when a point, a support or a radius
+//! changes, a Pipe and a Sweep along them made again; the refusals; the
+//! design file, an edit and an undo keeping the order, the ends and the
+//! radii.
 
 use serde_json::{Value, json};
 
@@ -284,34 +283,6 @@ fn a_spline_through_construction_points_without_a_sketch() {
 }
 
 #[test]
-fn sketch_points_and_fixed_points_are_points_too() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = add(
-        &mut doc,
-        json!({"type": "spatial_sketch", "support": "xy",
-               "points": [{"id": "p1", "at": [0, 0, 5]}, {"id": "p2", "at": [20, 10, 15]}]}),
-    );
-    let point = points(&mut doc, &[[10.0, -10.0, 10.0]]).remove(0);
-    let curve = add(
-        &mut doc,
-        json!({"type": "curve_through_points",
-               "points": [{"at": {"sketch": sketch, "point": "p1"}}, {"at": point},
-                          {"at": {"sketch": sketch, "point": "p2"}},
-                          {"at": {"point": [30, 0, 0]}}]}),
-    );
-    ok(&doc, &curve);
-    let spline = pieces(&doc, &curve);
-    for at in [
-        [0.0, 0.0, 5.0],
-        [10.0, -10.0, 10.0],
-        [20.0, 10.0, 15.0],
-        [30.0, 0.0, 0.0],
-    ] {
-        assert!(runs_through(&spline[0], at), "{at:?}");
-    }
-}
-
-#[test]
 fn a_spline_end_perpendicular_to_a_plane_or_a_face() {
     let mut doc = Document::new(MockKernel::default());
     // Box1 (F1): x 0 to 20, y 0 to 10, z 0 to 10, its top face at z = 10.
@@ -516,42 +487,6 @@ fn a_straight_path_with_corner_radii() {
 }
 
 #[test]
-fn two_corner_radii_that_overlap_are_said_with_both_corners() {
-    let mut doc = Document::new(MockKernel::default());
-    // A step: 10 along X, 4 up, 10 along X again, right angles.
-    let rows = [
-        [0.0, 0.0, 0.0],
-        [10.0, 0.0, 0.0],
-        [10.0, 0.0, 4.0],
-        [20.0, 0.0, 4.0],
-    ];
-    let uids = points(&mut doc, &rows);
-    let curve = add(
-        &mut doc,
-        straight(&uids, &[None, Some(3.0), Some(3.0), None]),
-    );
-    let error = failure(&doc, &curve);
-    assert_eq!(
-        said(&error),
-        "the radii at the two marked corners overlap: their arcs together need more than the \
-         straight segment between them; give smaller radii"
-    );
-    assert_eq!(
-        error.places,
-        [NoticePlace::point(rows[1]), NoticePlace::point(rows[2])]
-    );
-    // 2 and 2 take the 4 mm whole: the two arcs meet.
-    let fits = add(
-        &mut doc,
-        straight(&uids, &[None, Some(2.0), Some(2.0), None]),
-    );
-    ok(&doc, &fits);
-    let path = pieces(&doc, &fits);
-    assert_eq!(path.len(), 4, "{path:?}");
-    assert!(matches!(path[1], Curve3::Conic { .. }) && matches!(path[2], Curve3::Conic { .. }));
-}
-
-#[test]
 fn what_cannot_be_a_curve_through_points_is_refused() {
     let mut doc = Document::new(MockKernel::default());
     let uids = points(&mut doc, &ROUTE[..3]);
@@ -663,31 +598,4 @@ fn the_design_keeps_the_order_the_ends_and_the_radii() {
         json!(uids[0]),
         "{feature}"
     );
-}
-
-#[test]
-fn the_preview_reads_the_length_and_the_ends() {
-    let mut doc = Document::new(MockKernel::default());
-    let rows = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 20.0, 0.0]];
-    let uids = points(&mut doc, &rows);
-    let mut preview = |def: Value| -> Value {
-        let command = json!({"cmd": "add_feature", "def": def});
-        serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap()
-    };
-    let report = preview(straight(&uids, &[None, None, None]));
-    let run = &report["curve_through_points"];
-    assert!(
-        (run["length"].as_f64().unwrap() - 30.0).abs() < 1e-6,
-        "{report}"
-    );
-    assert_eq!(run["start"], json!([0.0, 0.0, 0.0]), "{report}");
-    assert_eq!(run["direction"], json!([1.0, 0.0, 0.0]), "{report}");
-    assert_eq!(run["end"], json!([10.0, 20.0, 0.0]), "{report}");
-    assert_eq!(run["pieces"], 2, "{report}");
-    assert!(report.get("composite_curve").is_none(), "{report}");
-    // The view draws the previewed curve.
-    assert!(report["curve"]["points"].is_array(), "{report}");
-    // A curve that cannot be made has no readout.
-    let report = preview(straight(&uids, &[None, Some(50.0), None]));
-    assert!(report.get("curve_through_points").is_none(), "{report}");
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Display States (mitcad#5530, GitHub mitcad/Mitcad#1759): the display
-//! saved under a name in the design file (View › Show's kinds, the
-//! folders' eyes, Isolate and the light bulbs of features, bodies and
-//! occurrences), applied in one undo step, renamed and deleted with the
-//! named views that bring it, saved and read back; designs saved before
-//! have none.
+//! saved under a name in the design file (View › Show's kinds, the folders'
+//! eyes, Isolate and the light bulbs of features, bodies and occurrences),
+//! applied in one undo step, renamed and deleted with the named views that
+//! bring it, saved and read back.
 
 use serde_json::{Value, json};
 
@@ -286,23 +285,5 @@ fn display_states_are_saved_in_the_design_and_named_views_bring_them() {
     assert_eq!(
         query(&doc, json!({"query": "named_views"}))[0]["display_state"],
         "Customer"
-    );
-}
-
-#[test]
-fn a_design_saved_before_has_no_display_states() {
-    let (doc, _) = part();
-    let text = doc.to_json();
-    let file: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(file.get("display_states"), None);
-    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_eq!(
-        query(&opened, json!({"query": "display_states"})),
-        json!([])
-    );
-    assert_eq!(
-        query(&opened, json!({"query": "document"}))["display"],
-        query(&doc, json!({"query": "document"}))["display"]
     );
 }

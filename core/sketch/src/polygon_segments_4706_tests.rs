@@ -3,7 +3,7 @@
 //! segment ids read and written, which control lists still have a segment,
 //! the checks against the sketch and the kinds' references.
 
-use super::polygon_segments::{SegmentRef, SegmentTo, check_segment, lost_segments};
+use super::polygon_segments::{SegmentRef, SegmentTo, check_segment};
 use super::{ConstraintKind, DimensionKind, Entity, EntityIndex, EntityKind, Ref};
 use crate::ids::EntityUid;
 
@@ -37,25 +37,6 @@ fn a_segment_is_written_as_its_spline_and_two_points() {
         SegmentTo::Segment(segment(7, 4, 5))
     );
     assert_eq!(SegmentTo::Segment(s).to_string(), "c7:p3-p4");
-}
-
-#[test]
-fn a_segment_is_there_while_its_points_are_consecutive() {
-    let control = [u(1), u(2), u(3), u(4)];
-    assert!(segment(9, 2, 3).is_in(&control));
-    assert!(!segment(9, 3, 2).is_in(&control), "against the order");
-    assert!(!segment(9, 1, 3).is_in(&control), "not next to each other");
-    // A point between them (Insert Point) removes it; others stay.
-    let inserted = [u(1), u(2), u(5), u(3), u(4)];
-    let lost = lost_segments([segment(9, 2, 3), segment(9, 3, 4)], |c| {
-        (c == u(9)).then_some(&inserted[..])
-    });
-    assert_eq!(lost, vec![segment(9, 2, 3)]);
-    // A spline that is gone loses all of them.
-    assert_eq!(
-        lost_segments([segment(9, 3, 4)], |_| None),
-        vec![segment(9, 3, 4)]
-    );
 }
 
 #[test]

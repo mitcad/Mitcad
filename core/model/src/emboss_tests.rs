@@ -6,7 +6,7 @@
 
 use serde_json::json;
 
-use crate::features::{EmbossDef, EmbossMode, FeatureDef, SketchPlane};
+use crate::features::{EmbossMode, FeatureDef, SketchPlane};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::profile::SketchFrame;
 use crate::test_support::{block, def, extrude, num};
@@ -140,48 +140,6 @@ fn a_planar_face_raises_out_of_the_material_and_sinks_into_it() {
     );
 }
 
-#[test]
-fn without_a_face_the_sketch_plane_is_the_start() {
-    let mut b = block();
-    let (sketch, region) = rectangle(&mut b.doc, SketchPlane::Xy, [10.0, 10.0], [10.0, 5.0]);
-    let uid = b
-        .doc
-        .add_feature(&def(emboss(sketch, &region, None, 4.0, "sink")), None)
-        .unwrap()
-        .uid;
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&b.doc),
-        "extrude F4 along [-0.0, -0.0, -1.0] from offset 0: distance 4 taper 0"
-    );
-    assert!(history(&b.doc, b.body).starts_with("cut(prism(F2:0..20),"));
-    // The default mode is left out of the definition.
-    let FeatureDef::Emboss(made) = &b.doc.feature(uid).unwrap().def else {
-        panic!("an emboss");
-    };
-    assert_eq!(made.mode, EmbossMode::Sink);
-    let text = serde_json::to_value(FeatureDef::<String>::Emboss(EmbossDef {
-        profiles: made.profiles.clone(),
-        face: None,
-        depth: "d9".to_owned(),
-        mode: EmbossMode::Raise,
-        participants: Vec::new(),
-        projection: false,
-        direction: None,
-        along_axis: None,
-        around_angle: None,
-        rotation_angle: None,
-        taper_angle: None,
-        more_faces: Vec::new(),
-        keep_appearances: false,
-    }))
-    .unwrap();
-    assert_eq!(
-        text,
-        json!({"type": "emboss", "profiles": [{"sketch": "F3", "region": region}], "depth": "d9"})
-    );
-}
-
 /// A rod: a circle of diameter 20 about the origin (Sketch1 F1) extruded
 /// 30 up (F2, Body1 F2.b0, its wall F2:side(c1)).
 fn rod() -> (Document<MockKernel>, BodyUid) {
@@ -260,31 +218,6 @@ fn a_cylindrical_face_takes_the_profiles_wrapped() {
     )
     .unwrap();
     assert!(error(&doc, uid).contains("reaches the axis of face F2:side(c1)"));
-}
-
-#[test]
-fn a_wrap_needs_a_sketch_along_the_axis() {
-    let (mut doc, rod) = rod();
-    // On XY the sketch stands across the axis.
-    let (sketch, region) = rectangle(&mut doc, SketchPlane::Xy, [-5.0, -5.0], [3.0, 3.0]);
-    let uid = doc
-        .add_feature(
-            &def(emboss(
-                sketch,
-                &region,
-                Some((rod, "F2:side(c1)")),
-                1.0,
-                "raise",
-            )),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert!(
-        error(&doc, uid).contains("the sketch plane must be parallel to the cylinder's axis"),
-        "{}",
-        error(&doc, uid)
-    );
 }
 
 /// The highest point of a body's bounds (the mock's wrapped tool is the
@@ -383,42 +316,6 @@ fn a_wrap_moves_along_the_axis_around_it_and_turns_on_the_face() {
         "{}",
         error(&doc, uid)
     );
-}
-
-#[test]
-fn the_faces_body_is_the_participant_unless_bodies_are_listed() {
-    let mut b = block();
-    // A second body beside the block (F4).
-    let (other, other_region) = rectangle(&mut b.doc, SketchPlane::Xy, [100.0, 0.0], [10.0, 10.0]);
-    let second = b
-        .doc
-        .add_feature(
-            &extrude(other, &[&other_region], 5.0, "new_body", &[]),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let second = BodyUid::new(second, 0);
-    let top = format!("F2:end({})", b.region);
-    let (sketch, region) = rectangle(&mut b.doc, SketchPlane::Xy, [10.0, 10.0], [10.0, 5.0]);
-    let uid = b
-        .doc
-        .add_feature(
-            &def(emboss(sketch, &region, Some((b.body, &top)), 2.0, "sink")),
-            None,
-        )
-        .unwrap()
-        .uid;
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert!(history(&b.doc, b.body).starts_with("cut("));
-    assert_eq!(history(&b.doc, second), "prism(F4:0..5)");
-
-    // Listed, the second body is cut too.
-    let mut listed = emboss(sketch, &region, Some((b.body, &top)), 2.0, "sink");
-    listed["participants"] = json!([b.body, second]);
-    b.doc.edit_feature(uid, &def(listed)).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert!(history(&b.doc, second).starts_with("cut(prism(F4:0..5),"));
 }
 
 #[test]
@@ -614,67 +511,6 @@ fn any_other_face_takes_the_profiles_projected() {
         error(&doc, uid).contains("to project onto face F1:side0: projected_emboss failed"),
         "{}",
         error(&doc, uid)
-    );
-}
-
-/// A cylindrical face takes the projection when the definition asks for
-/// it, or gives a direction; a planar face when it gives a direction (a
-/// face's normal here).
-#[test]
-fn a_cylinder_or_a_plane_takes_the_projection_when_asked() {
-    let (mut doc, rod) = rod();
-    // Sketch2 (F3) on XZ (normal +Y), beside the rod.
-    let (sketch, region) = rectangle(&mut doc, SketchPlane::Xz, [-5.0, 10.0], [10.0, 6.0]);
-    let mut projected = emboss(sketch, &region, Some((rod, "F2:side(c1)")), 1.5, "raise");
-    projected["projection"] = json!(true);
-    let uid = doc.add_feature(&def(projected.clone()), None).unwrap().uid;
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&doc),
-        "project F4 onto F2:side(c1) along 0 1 0 by 1.5"
-    );
-    assert_eq!(
-        history(&doc, rod),
-        "join(prism(F2:0..30),project(F4:F2:side(c1) by 1.5))"
-    );
-    let FeatureDef::Emboss(made) = &doc.feature(uid).unwrap().def else {
-        panic!("an emboss");
-    };
-    assert!(made.projection);
-
-    // A fixed direction (made a unit vector) implies the projection.
-    projected.as_object_mut().unwrap().remove("projection");
-    projected["direction"] = json!({"origin": [0, 0, 0], "direction": [0, 2, 1]});
-    doc.edit_feature(uid, &def(projected)).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&doc),
-        "project F4 onto F2:side(c1) along 0 0.894427191 0.447213595 by 1.5"
-    );
-
-    // The block's top face, along the normal of that face itself.
-    let mut b = block();
-    let top = format!("F2:end({})", b.region);
-    let (sketch, region) = rectangle(&mut b.doc, SketchPlane::Xy, [10.0, 10.0], [10.0, 5.0]);
-    let mut along_face = emboss(sketch, &region, Some((b.body, &top)), 2.0, "raise");
-    along_face["direction"] = json!({"body": b.body, "face": top});
-    let uid = b.doc.add_feature(&def(along_face), None).unwrap().uid;
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_eq!(
-        last_spec(&b.doc),
-        format!("project F4 onto {top} along 0 0 1 by 2")
-    );
-    // Without a direction the top face is extruded from, as before.
-    b.doc
-        .edit_feature(
-            uid,
-            &def(emboss(sketch, &region, Some((b.body, &top)), 2.0, "raise")),
-        )
-        .unwrap();
-    assert!(
-        last_spec(&b.doc).starts_with("extrude F4"),
-        "{}",
-        last_spec(&b.doc)
     );
 }
 

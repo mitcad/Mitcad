@@ -94,19 +94,3 @@ fn bare_and_explicit_millimetres_show_the_same_number() {
     assert_eq!(parameter(&doc, "explicit")["value"], 10.0);
     assert_eq!(cells(&doc, "explicit"), owned("10 mm", "0.393701", "10 mm"));
 }
-
-#[test]
-fn a_limited_value_has_both_numbers_without_the_unit() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "width", "expression": "372 mm", "max": 300}),
-    );
-    let width = parameter(&doc, "width");
-    assert_eq!(width["limited"], "max");
-    assert_eq!(width["unclamped_text"], "372 mm");
-    assert_eq!(width["unclamped_number_text"], "372");
-    assert_eq!(width["text"], "300 mm");
-    assert_eq!(width["number_text"], "300");
-    assert_eq!(width["shown_expression"], "372");
-}

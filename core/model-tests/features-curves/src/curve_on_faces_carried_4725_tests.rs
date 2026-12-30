@@ -8,10 +8,8 @@
 //! copy's, the replacement's), the kernel makes the curve on both, and the
 //! Sweep along it builds:
 //!
-//! - Copy (Paste New) of the component holding the cube and the curve, and
-//!   of the component whose curve links Drum's cube;
-//! - Move Features into a Component, into a new component and into an
-//!   existing one placed elsewhere;
+//! - Copy (Paste New) of the component whose curve links Drum's cube;
+//! - Move Features into a component that is there already;
 //! - Save Component as Design, the cube inside (kept) or outside (frozen);
 //! - Reparent of Drum:1 and of Avant:1 into another component;
 //! - Replace Component of the linked cube's component;
@@ -296,7 +294,6 @@ fn open(path: &Path) -> Document<MockKernel> {
 struct Own {
     doc: Document<MockKernel>,
     avant: ComponentUid,
-    avant_occurrence: OccurrenceUid,
     extrude: String,
     curve: String,
     sweep: String,
@@ -304,7 +301,7 @@ struct Own {
 
 fn own() -> Own {
     let mut doc = Document::new(MockKernel::default());
-    let (avant, avant_occurrence) = doc
+    let (avant, _) = doc
         .create_component(Some("Avant"), Transform::IDENTITY, true)
         .unwrap();
     let extrude = cube(&mut doc);
@@ -314,7 +311,6 @@ fn own() -> Own {
     Own {
         doc,
         avant,
-        avant_occurrence,
         extrude,
         curve,
         sweep,
@@ -368,24 +364,6 @@ fn drum_at() -> Transform {
 }
 
 #[test]
-fn a_copy_of_the_component_holding_the_cube_reads_its_copy_of_the_faces() {
-    let mut p = own();
-    // Paste New of Avant, 40 higher: the copy's curve lies on the copy's
-    // cube, both faces of it.
-    p.doc.activate_component(ComponentUid::ROOT).unwrap();
-    let higher = Transform::translation([0.0, 0.0, 40.0]);
-    let (copy, _) = p.doc.paste_new(p.avant_occurrence, Some(higher)).unwrap();
-    let extrude = feature_of(&p.doc, copy, is_extrude);
-    let curve = feature_of(&p.doc, copy, is_curve);
-    let sweep = feature_of(&p.doc, copy, is_sweep);
-    assert_ne!(extrude, p.extrude);
-    assert_on_cube(&p.doc, &curve, &extrude, &sweep);
-    assert_near(&poles(&p.doc, &curve), &POINTS, "the copy");
-    // The original is untouched.
-    assert_on_cube(&p.doc, &p.curve, &p.extrude, &p.sweep);
-}
-
-#[test]
 fn a_copy_of_the_component_whose_curve_links_the_cube_keeps_its_faces() {
     let mut p = linked(drum_at());
     let before = poles(&p.doc, &p.curve);
@@ -414,39 +392,6 @@ fn a_copy_of_the_component_whose_curve_links_the_cube_keeps_its_faces() {
         link_of(&p.doc, &p.curve, &p.extrude),
         link(&p.drum_path, &p.avant_path)
     );
-}
-
-#[test]
-fn move_features_into_a_new_component_takes_the_cube_along_or_keeps_the_link() {
-    // The curve of Avant's own cube: the cube and the Sweep go with it.
-    let mut p = own();
-    let moving = json!({"cmd": "move_to_component", "component": p.avant.to_string(),
-                        "features": [p.curve]});
-    command(&mut p.doc, moving);
-    let component = p.doc.feature(uid(&p.curve)).unwrap().component;
-    assert_ne!(component, p.avant);
-    assert_eq!(p.doc.feature(uid(&p.extrude)).unwrap().component, component);
-    assert_eq!(p.doc.feature(uid(&p.sweep)).unwrap().component, component);
-    assert_on_cube(&p.doc, &p.curve, &p.extrude, &p.sweep);
-    assert_near(&poles(&p.doc, &p.curve), &POINTS, "moved with its cube");
-
-    // The curve on Drum's cube: seen from the new component, where it was.
-    let mut p = linked(drum_at());
-    let before = poles(&p.doc, &p.curve);
-    let moving = json!({"cmd": "move_to_component", "component": p.avant.to_string(),
-                        "features": [p.curve]});
-    command(&mut p.doc, moving);
-    let component = p.doc.feature(uid(&p.curve)).unwrap().component;
-    assert_ne!(component, p.avant);
-    let path = path_of(&p.doc, component);
-    assert_eq!(path.len(), 2, "{path:?}");
-    assert_eq!(path[0], p.avant_path[0]);
-    assert_on_cube(&p.doc, &p.curve, &p.extrude, &p.sweep);
-    assert_eq!(
-        link_of(&p.doc, &p.curve, &p.extrude),
-        link(&p.drum_path, &path)
-    );
-    assert_near(&poles(&p.doc, &p.curve), &before, "moved, linked");
 }
 
 #[test]

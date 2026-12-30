@@ -75,31 +75,6 @@ fn add(doc: &mut Document<MockKernel>, entities: Value) -> Vec<Value> {
 }
 
 #[test]
-fn a_new_drawing_lists_layer_0_and_its_line_types() {
-    let doc = drawing();
-    let answer = layers(&doc);
-    assert_eq!(answer["current"], "0", "{answer}");
-    let zero = layer(&answer, "0");
-    assert_eq!(zero["color"], 7);
-    assert_eq!(zero["color_name"], "White");
-    assert_eq!(zero["rgb"], "#ffffff");
-    assert_eq!(zero["linetype"], "Continuous");
-    assert_eq!(zero["lineweight"], -3);
-    assert_eq!(zero["on"], true);
-    assert_eq!(zero["current"], true);
-    let linetypes: Vec<&str> = answer["linetypes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l["name"].as_str().unwrap())
-        .collect();
-    assert!(linetypes.contains(&"DASHED"), "{linetypes:?}");
-    assert!(!answer["library"].as_array().unwrap().is_empty());
-    assert_eq!(answer["lineweights"].as_array().unwrap().len(), 25);
-    assert_eq!(answer["isolated"], false);
-}
-
-#[test]
 fn a_layer_is_added_and_edited_one_undo_step_each() {
     let mut doc = drawing();
     let added = command(
@@ -167,6 +142,10 @@ fn layer_edits_are_refused_in_words() {
         (
             json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "0", "name": "Base"}),
             "keeps its name",
+        ),
+        (
+            json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "Walls", "name": "0"}),
+            "already",
         ),
         (
             json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "0", "frozen": true}),
@@ -249,79 +228,6 @@ fn an_entity_by_layer_is_drawn_in_its_layer_s_properties() {
 }
 
 #[test]
-fn a_selection_s_layer_and_line_type_are_changed_in_the_properties_palette() {
-    let mut doc = drawing();
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_add_layer", "drawing": "D1", "name": "Hidden"}),
-    );
-    let h = add(
-        &mut doc,
-        json!([{"type": "LINE", "start": [0, 0], "end": [10, 0]},
-               {"type": "CIRCLE", "center": [0, 0], "radius": 5, "color": 1}]),
-    );
-    let both = properties(&doc, None, &[&h[0], &h[1]]);
-    assert_eq!(both["count"], 2);
-    assert_eq!(both["type"], Value::Null, "two types");
-    assert_eq!(both["layer"], "0");
-    assert_eq!(both["color"], Value::Null, "varies");
-    assert!(both.get("geometry").is_none(), "only for one entity");
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h[0], h[1]],
-               "layer": "Hidden", "linetype": "DASHED", "lineweight": 25}),
-    );
-    assert_eq!(
-        undo_label(&doc),
-        "Change the properties of 2 entities of the model space of Drawing1"
-    );
-    let both = properties(&doc, None, &[&h[0], &h[1]]);
-    assert_eq!(both["layer"], "Hidden");
-    assert_eq!(both["linetype"], "DASHED");
-    assert_eq!(both["lineweight"], 25);
-    assert_eq!(both["color"], Value::Null, "what it does not set stays");
-    // Back to by layer.
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h[0]],
-               "linetype": "ByLayer", "color": 256}),
-    );
-    let one = properties(&doc, None, &[&h[0]]);
-    assert_eq!(one["linetype"], "ByLayer");
-    assert_eq!(one["color_name"], "ByLayer");
-    // A circle's own geometry.
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h[1]],
-               "geometry": {"diameter": "30", "center": "5,6"}}),
-    );
-    let circle = properties(&doc, None, &[&h[1]]);
-    let value = |key: &str| {
-        circle["geometry"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|g| g["key"] == key)
-            .unwrap()["value"]
-            .clone()
-    };
-    assert_eq!(value("radius"), 15.0);
-    assert_eq!(value("center"), json!([5.0, 6.0]));
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h[0], h[1]],
-               "geometry": {"radius": "3"}}),
-    );
-    assert!(error.contains("one kind"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h[0]],
-               "geometry": {"radius": "3"}}),
-    );
-    assert!(error.contains("no value"), "{error}");
-}
-
-#[test]
 fn entities_on_a_locked_layer_are_not_edited() {
     let mut doc = drawing();
     command(
@@ -347,6 +253,17 @@ fn entities_on_a_locked_layer_are_not_edited() {
         json!({"cmd": "drafting_match_layer", "drawing": "D1", "handles": [h[0]], "layer": "0"}),
     );
     assert!(error.contains("locked"), "{error}");
+    // Nor selected by a command.
+    let mut input = |input: Value| {
+        command(
+            &mut doc,
+            json!({"cmd": "drafting_command_line", "drawing": "D1", "input": input}),
+        )
+    };
+    input(json!({"input": "text", "text": "erase"}));
+    let r = input(json!({"input": "selection", "handles": [h[0]]}));
+    let message = r["message"].as_str().unwrap_or_default();
+    assert!(message.contains("locked layer"), "{r}");
 }
 
 #[test]
@@ -535,6 +452,24 @@ fn a_layer_is_frozen_in_one_model_space_viewport_only() {
                "thaw": ["walls"]}),
     );
     assert_eq!(in_view(&doc, views[0]), false);
+    // Layer Freeze on the command line in the viewport: there only too.
+    let line = add(
+        &mut doc,
+        json!([{"type": "LINE", "layer": "Walls", "start": [0, 10], "end": [100, 10]}]),
+    );
+    for input in [
+        json!({"input": "text", "text": "layfrz"}),
+        json!({"input": "selection", "handles": line}),
+    ] {
+        command(
+            &mut doc,
+            json!({"cmd": "drafting_command_line", "drawing": "D1", "sheet": 0,
+                   "view": views[0], "input": input}),
+        );
+    }
+    assert_eq!(in_view(&doc, views[0]), true);
+    assert_eq!(in_view(&doc, views[1]), false);
+    assert_eq!(layer(&layers(&doc), "Walls")["frozen"], false);
     let error = refusal(
         &mut doc,
         json!({"cmd": "drafting_viewport_layers", "drawing": "D1", "view": 999,
@@ -584,31 +519,4 @@ fn line_types_are_loaded_and_the_line_display_set() {
         json!({"cmd": "drafting_line_display", "drawing": "D1", "ltscale": 0}),
     );
     assert!(error.contains("more than 0"), "{error}");
-}
-
-#[test]
-fn a_sheet_s_entities_have_properties_too() {
-    let mut doc = drawing();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [
-            {"type": "LINE", "start": [10, 10], "end": [50, 10]}]}),
-    );
-    let h = added["handles"][0].clone();
-    let answer = properties(&doc, Some(0), &[&h]);
-    assert_eq!(answer["count"], 1, "{answer}");
-    // A handle not in the space (a view's annotation number) is left out.
-    let answer = properties(&doc, Some(0), &[&h, &json!("FFFFF")]);
-    assert_eq!(answer["count"], 1, "{answer}");
-    assert_eq!(answer["handles"], json!([h]));
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "sheet": 0,
-               "handles": [h], "linetype": "PHANTOM"}),
-    );
-    assert_eq!(properties(&doc, Some(0), &[&h])["linetype"], "PHANTOM");
-    assert_eq!(
-        undo_label(&doc),
-        "Change the properties of an entity of the paper space of Sheet1 of Drawing1"
-    );
 }

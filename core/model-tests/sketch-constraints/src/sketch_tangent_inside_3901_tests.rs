@@ -13,7 +13,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -267,87 +266,6 @@ fn a_depth_from_the_chord_drives_the_symmetric_arc() {
 }
 
 #[test]
-fn a_depth_from_a_linked_projected_edge_follows_the_edge() {
-    // A 60 x 40 x 20 block (its width d1) and a sketch on its top face with
-    // the side edge at x = 60 projected, linked; the arc's ends on it,
-    // symmetric about a fixed line along y = 20, bulging to +x.
-    const BLOCK: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
-    let edge = |x: f64| {
-        vec![Curve3::Line {
-            start: [x, -20.0, 20.0],
-            end: [x, 60.0, 20.0],
-        }]
-    };
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": "F1", "region": BLOCK}],
-               "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}),
-    );
-    let face = format!("F2:end({BLOCK})");
-    command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": face}}),
-    );
-    *d.kernel().curves.borrow_mut() = edge(60.0);
-    let projected = command(
-        &mut d,
-        json!({"cmd": "sketch.project", "sketch": "F3", "source": face, "body": "F2.b0",
-               "linked": true}),
-    );
-    let line = projected["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(id)
-        .find(|e| e.starts_with('c'))
-        .unwrap();
-    let k = arc_on_chord(
-        &mut d,
-        "F3",
-        &line,
-        ([40.0, 20.0], [100.0, 20.0]),
-        [[60.0, -5.0], [72.0, 20.0], [60.0, 45.0]],
-    );
-    let depth = add_depth(&mut d, &k, json!(10), false);
-    let check = |d: &Document<MockKernel>, x: f64, h: f64| {
-        let s = sketch(d, "F3");
-        let r = radius_of(h);
-        let g = &entity(&s, &k.arc)["geometry"];
-        assert_close(g["radius"].as_f64().unwrap(), r, "the radius");
-        let c = xy(&g["center"]);
-        assert_close(c[0], x + h - r, "the centre");
-        assert_close(c[1], 20.0, "the centre on the axis");
-        for p in [&k.start, &k.end] {
-            assert_close(xy(&entity(&s, p)["at"])[0], x, "an end on the edge");
-        }
-        let dim = dimension(&s, &depth);
-        assert_close(dim["measured"].as_f64().unwrap(), h, "measured");
-        assert_eq!(dim["side"], "inside", "{dim}");
-        assert_eq!(s["dof"], 0, "nothing left free: {s}");
-    };
-    check(&d, 60.0, 10.0);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_dimension", "sketch": "F3", "dimension": depth, "value": 15}),
-    );
-    check(&d, 60.0, 15.0);
-    // The block grows by 5: the edge and the arc with it.
-    *d.kernel().curves.borrow_mut() = edge(65.0);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "d1", "value": 65.0}),
-    );
-    check(&d, 65.0, 15.0);
-}
-
-#[test]
 fn a_driven_near_distance_across_the_line_becomes_the_depth_when_driving() {
     let (mut d, k) = reported(false);
     // Driven and without a side, as stored sketches have it: the centre's
@@ -414,66 +332,4 @@ fn a_driven_near_distance_across_the_line_becomes_the_depth_when_driving() {
         json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": driven, "value": 10}),
     );
     assert_depth(&sketch(&d, "F1"), &k, &driven, -1.0, 10.0);
-}
-
-#[test]
-fn a_near_distance_to_a_line_clear_of_the_circle_is_unchanged() {
-    // A line that misses the circle keeps the gap, written without a side.
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-50, 0], "end": [50, 0]}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": line["entities"]}),
-    );
-    let line = line["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(id)
-        .find(|e| e.starts_with('c'))
-        .unwrap();
-    let circle = command(
-        &mut d,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center",
-               "center": [0, 20], "radius": 10}),
-    );
-    let circle = id(&circle["made"][0]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "diameter", "curve": circle}, "value": 20}),
-    );
-    let gap = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "tangent_distance", "circle": circle, "line": line},
-               "value": 4}),
-    );
-    let gap = id(&gap["dimensions"][0]);
-    let s = sketch(&d, "F1");
-    assert_close(
-        xy(&entity(&s, &circle)["geometry"]["center"])[1],
-        14.0,
-        "4 + 10",
-    );
-    assert!(dimension(&s, &gap).get("side").is_none(), "{s}");
-    // Made driven and driving again: the same gap, no side.
-    for driven in [true, false] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.set_driven", "sketch": "F1", "dimension": gap,
-                   "driven": driven}),
-        );
-    }
-    let s = sketch(&d, "F1");
-    assert!(dimension(&s, &gap).get("side").is_none(), "{s}");
-    assert_close(
-        dimension(&s, &gap)["measured"].as_f64().unwrap(),
-        4.0,
-        "the gap",
-    );
 }

@@ -5,13 +5,11 @@
 # check-all sources: tools/ui-scripts/timeline-auto-fix.json
 # Acknowledged warnings (mitcad#1935, GitHub mitcad/Mitcad#380) through
 # the real UI, the shared input script
-# tools/ui-scripts/acknowledge-warning.mitcad-ui (also run by
-# tools/ui-windows-acknowledge-warning-test.ps1 and
-# tools/ui-macos-acknowledge-warning-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/timeline-auto-fix.json): an extrusion whose
-# region a sketch change split warns; Acknowledge Warning takes it out of
-# the warnings badge and its cell is no longer yellow, Show Warning Again
-# brings both back, and the badge's menu acknowledges it too.
+# tools/ui-scripts/acknowledge-warning.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/timeline-auto-fix.json): an extrusion whose region a
+# sketch change split warns; Acknowledge Warning takes it out of the warnings
+# badge and its cell is no longer yellow, Show Warning Again brings both back,
+# and the badge's menu acknowledges it too.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-acknowledge-warning-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-acknowledge-warning.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-acknowledge-warning.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/acknowledge-warning.mitcad-ui

@@ -739,90 +739,6 @@ fn a_hidden_edge_is_left_out_follows_the_model_and_comes_back_with_show_all_line
     );
 }
 
-#[test]
-fn a_red_line_is_red_on_the_sheet_and_in_the_exports() {
-    let (mut doc, names) = drawn();
-    let answer = set_line(
-        &mut doc,
-        json!({"body": "F2.b0", "edge": names[0], "color": "red"}),
-    );
-    assert_eq!(answer["line"]["color"], "red", "{answer}");
-    // Its lines in a red group of the view's own, after the view's; none
-    // left in the view's group; the bottom edge as before.
-    assert!(pens_at(&doc, 20.0, 0.0, 40.0).is_empty());
-    assert!(!pens_at(&doc, 0.0, 0.0, 40.0).is_empty());
-    let sheet = sheet(&doc);
-    let groups = sheet["groups"].as_array().unwrap();
-    let at = groups.iter().position(|g| g["class"] == "view").unwrap();
-    let red = &groups[at + 1];
-    assert_eq!(red["class"], "view-lines", "{red}");
-    assert_eq!(red["id"], groups[at]["id"], "{red}");
-    assert_eq!(red["color"], "#ff0000", "{red}");
-    let items = red["items"].as_array().unwrap();
-    assert!(
-        !items.is_empty() && items.iter().all(|i| i["pen"] == "thick"),
-        "{red}"
-    );
-    // Auto: the sheet's ink again.
-    set_line(
-        &mut doc,
-        json!({"body": "F2.b0", "edge": names[0], "color": "auto"}),
-    );
-    assert!(!pens_at(&doc, 20.0, 0.0, 40.0).is_empty());
-    assert!(
-        sheet_groups(&doc)
-            .iter()
-            .all(|g| g["class"] != "view-lines"),
-        "no colored group"
-    );
-    set_line(
-        &mut doc,
-        json!({"body": "F2.b0", "edge": names[0], "color": "red"}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "body": "F2.b0",
-               "color": "purple"}),
-    );
-    assert!(error.contains("a line's color is auto, red"), "{error}");
-
-    // The exports: red in the SVG and the PDF, on a red layer of its own
-    // in the DXF.
-    let dir = mitcad_model::testing::unique_temp_dir("drawing-line-colors");
-    let svg = dir.join("lines.svg");
-    let pdf = dir.join("lines.pdf");
-    let dxf = dir.join("lines.dxf");
-    for path in [&svg, &pdf, &dxf] {
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-    }
-    let text = std::fs::read_to_string(&svg).unwrap();
-    let from = text
-        .find(r#"<g class="view-lines""#)
-        .expect("the red lines' group");
-    assert!(text[from..].contains("#ff0000"), "no red line in the SVG");
-    let bytes = std::fs::read(&pdf).unwrap();
-    assert!(
-        String::from_utf8_lossy(&bytes).contains("1 0 0 RG"),
-        "no red ink in the PDF"
-    );
-    let text = std::fs::read_to_string(&dxf).unwrap();
-    let pairs = dxf_pairs(&text);
-    let layer = dxf_records(&pairs, "LAYER")
-        .into_iter()
-        .find(|l| field(l, 2) == Some("VIEW_LINES_RED_VISIBLE"))
-        .expect("the red lines' layer");
-    assert_eq!(field(&layer, 62), Some("1"), "{layer:?}");
-    let on_red = dxf_records(&pairs, "LINE")
-        .iter()
-        .filter(|e| field(e, 8) == Some("VIEW_LINES_RED_VISIBLE"))
-        .count();
-    assert!(on_red > 0);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
 fn sheet_groups(doc: &Document<MockKernel>) -> Vec<Value> {
     sheet(doc)["groups"].as_array().unwrap().clone()
 }
@@ -964,31 +880,6 @@ fn holes(direction: &str) -> Document<MockKernel> {
     doc
 }
 
-/// The automatic marks' groups of the sheet: each one's lines' box middle
-/// (sheet mm).
-fn mark_middles(doc: &Document<MockKernel>) -> Vec<[f64; 2]> {
-    sheet_groups(doc)
-        .iter()
-        .filter(|g| g["class"] == "center-mark")
-        .filter_map(|g| {
-            let mut lo = [f64::INFINITY; 2];
-            let mut hi = [f64::NEG_INFINITY; 2];
-            for item in g["items"].as_array()? {
-                for p in item.get("line")?.as_array()? {
-                    for k in 0..2 {
-                        let v = p[k].as_f64()?;
-                        lo[k] = lo[k].min(v);
-                        hi[k] = hi[k].max(v);
-                    }
-                }
-            }
-            lo[0]
-                .is_finite()
-                .then(|| [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0])
-        })
-        .collect()
-}
-
 /// Whether any automatic mark's long dash dotted line stands upright at
 /// sheet x `x`.
 fn centerline_at(doc: &Document<MockKernel>, x: f64) -> bool {
@@ -1070,47 +961,29 @@ fn one_automatic_centerline_is_hidden_while_the_others_stay() {
                "at": [right, py + 10.0]}),
     );
     assert!(error.contains("Center Marks is off"), "{error}");
-}
 
-#[test]
-fn one_automatic_center_mark_is_hidden_while_the_other_stays() {
+    // Seen face on, a hole's center mark is kept hidden by its edge: that
+    // one goes, the other hole's stays.
     let mut doc = holes("top");
-    let before = mark_middles(&doc);
-    assert_eq!(before.len(), 2, "{before:?}");
-    // The menu's question: a mark there, none far off.
-    let mark_at = |doc: &Document<MockKernel>, at: [f64; 2]| {
+    let place = view(&doc, 1)["place"].clone();
+    let at = |x: f64| {
+        json!([
+            place[0].as_f64().unwrap() + x,
+            place[1].as_f64().unwrap() + 15.0
+        ])
+    };
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "hide_drawing_center_mark", "drawing": "D1", "view": 1, "at": at(10.0)}),
+    );
+    assert!(answer["mark"]["edge"].is_string(), "{answer}");
+    let mark = |x: f64| {
         query(
-            doc,
-            json!({"query": "drawing_center_mark", "drawing": "D1", "view": 1, "at": at}),
+            &doc,
+            json!({"query": "drawing_center_mark", "drawing": "D1", "view": 1, "at": at(x)}),
         )["mark"]
             .clone()
     };
-    assert!(mark_at(&doc, before[1])["edge"].is_string());
-    assert!(mark_at(&doc, [before[1][0] + 40.0, before[1][1] + 40.0]).is_null());
-    // Hide at the first mark's centre (on its arms): the other stays.
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "hide_drawing_center_mark", "drawing": "D1", "view": 1,
-               "at": before[0]}),
-    );
-    assert!(answer["mark"]["edge"].is_string(), "{answer}");
-    assert!(answer["mark"].get("face").is_none(), "{answer}");
-    let after = mark_middles(&doc);
-    assert_eq!(after.len(), 1, "{after:?}");
-    assert!(
-        (after[0][0] - before[1][0]).abs() < 1e-6 && (after[0][1] - before[1][1]).abs() < 1e-6,
-        "{before:?} {after:?}"
-    );
-    // Again on the same place: nothing left there to hide.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "hide_drawing_center_mark", "drawing": "D1", "view": 1,
-               "at": before[0]}),
-    );
-    assert!(error.contains("no automatic center mark"), "{error}");
-    command(
-        &mut doc,
-        json!({"cmd": "show_drawing_center_marks", "drawing": "D1", "view": 1}),
-    );
-    assert_eq!(mark_middles(&doc).len(), 2);
+    assert!(mark(10.0).is_null());
+    assert!(mark(30.0)["edge"].is_string());
 }

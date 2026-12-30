@@ -8,7 +8,6 @@
 use std::collections::BTreeSet;
 
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
-use fieldcraft_mesh::tet::tet_quality_stats;
 use mitcad_fea::element::smallest_jacobian_ratio;
 use mitcad_fea::mesh::TET10_FACES;
 use mitcad_vec3::{self as v3, Vec3};
@@ -168,7 +167,7 @@ pub fn check(
         .iter()
         .map(|e| [e[0], e[1], e[2], e[3]].map(|n| n as u32))
         .collect();
-    let stats = tet_quality_stats(&mesh.nodes, &corners)
+    let stats = crate::quadratic::stats(&mesh.nodes, &corners)
         .map_err(|_| MeshError::Failed("the elements' quality could not be measured".to_owned()))?;
     control.check()?;
     let mut radius_ratios = [0; 10];

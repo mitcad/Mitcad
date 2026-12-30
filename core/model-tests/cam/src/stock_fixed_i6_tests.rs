@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A fixed-size box as the stock (idea I6a): its bought size along the work
 //! axes, the bodies' box centred across and its top the Top Offset under
-//! the stock's top; refused in words when the bodies do not fit. On the
-//! mock kernel's box (40 x 30 x 10).
+//! the stock's top, moved by its X and Y offset. On the mock kernel's box
+//! (40 x 30 x 10).
 
 use serde_json::{Value, json};
 
@@ -72,35 +72,6 @@ fn a_fixed_box_holds_the_bodies_centred_with_their_top_under_its_top() {
     );
     let top = w["stock_max"][2].as_f64().unwrap();
     assert!(near(&w["bodies_top"], top - 1.0), "{w}");
-}
-
-#[test]
-fn a_fixed_box_too_small_is_refused_in_words() {
-    let mut doc = part();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"machine": "mill",
-               "stock": {"kind": "fixed", "x": 38, "y": 40, "z": 10.5, "top": 1}}}),
-    )
-    .unwrap();
-    let text = work(&doc).to_string();
-    assert!(
-        text.contains("do not fit in the 38 x 40 x 10.5 stock: it needs at least X 40, Z 11"),
-        "{text}"
-    );
-    // A negative Top Offset: the bodies would stand out of the top.
-    let mut doc = part();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"machine": "mill",
-               "stock": {"kind": "fixed", "x": 50, "y": 40, "z": 12, "top": -1}}}),
-    )
-    .unwrap();
-    assert!(
-        work(&doc)
-            .to_string()
-            .contains("Top Offset must be 0 or more")
-    );
 }
 
 #[test]

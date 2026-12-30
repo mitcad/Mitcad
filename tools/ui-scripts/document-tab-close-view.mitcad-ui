@@ -34,8 +34,7 @@
 # only, in the window's composition, fails there; its pictures are
 # screen-0.png … screen-11.png (and each one's -frame.png) in
 # MITCAD_TEST_WORK. Run by tools/ui-document-tab-close-view-test.sh (Xvfb)
-# and tools/ui-document-tab-close-view-xwayland-test.sh (a headless
-# Weston with XWayland, on NVIDIA's EGL where the machine has it).
+# (a headless Weston with XWayland, on NVIDIA's EGL where the machine has it).
 wait-idle 60
 window-resize 1280 800
 wait-log '^OpenGL renderer: ' 30

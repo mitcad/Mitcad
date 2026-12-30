@@ -18,7 +18,8 @@
 //!   panel gone on straight, shrunk by `cos t`.
 //! - **Pointed.** Straight from `S` to the end point.
 //! - **Beveled.** The panel gone on straight to a plane.
-//! - **Raked** is in `rake.rs`.
+//! - **Raked** is in `rake.rs`, **guided** in `guided.rs`, a **winglet** in
+//!   `winglet.rs`.
 //!
 //! **Alignment.** The end point, or that point of a raked tip's end, is put on
 //! the line of a point of the chord, gone on past the last station as seen from
@@ -44,6 +45,8 @@ use crate::shell::{Cap, FaceEdge, Patch, Role, Shell, in_plane, midway, plane_fa
 use crate::spec::{QUARTER, Side, TipSpec};
 use crate::spline::{Curve, Jet, clamped, eval, fitted, flat, greatest, refined};
 use crate::wing::{MIN_SPAN, Row, Skin, StationPlace, Wing};
+use crate::winglet::Winglet;
+use crate::{guided, winglet};
 
 /// How far from its plane a face may be to be made a plane one, as a share
 /// of the chord: far below what the kernel tells apart.
@@ -76,9 +79,16 @@ pub(crate) struct Tip {
     volume: f64,
     tolerance: f64,
     aligned: Option<TipAlignment>,
+    /// A winglet's stations and lengths.
+    pub(crate) winglet: Option<Winglet>,
 }
 
 impl Wing {
+    /// The winglet's stations and lengths; None on a wing without one.
+    pub fn winglet(&self) -> Option<&Winglet> {
+        self.tip().and_then(|tip| tip.winglet.as_ref())
+    }
+
     /// The line that the wingtip's end is aligned to; None without an
     /// alignment.
     pub fn tip_alignment(&self) -> Option<TipAlignment> {
@@ -87,6 +97,13 @@ impl Wing {
 }
 
 impl Tip {
+    /// How long it is along the wing.
+    pub(crate) fn developed(&self) -> f64 {
+        self.winglet
+            .as_ref()
+            .map_or(self.extension, |winglet| winglet.developed_length)
+    }
+
     pub(crate) fn shell(&self) -> Shell {
         Shell {
             patches: self.patches.clone(),
@@ -122,6 +139,7 @@ impl Tip {
             volume,
             tolerance: Shell::tolerance_of(volume, surface, end.tolerance),
             aligned: None,
+            winglet: None,
         }
     }
 
@@ -142,8 +160,9 @@ pub(crate) struct End<'a> {
     pub place: &'a StationPlace,
     pub row: Row,
     /// How its poles go on along z.
-    lines: Row,
-    knots: Vec<f64>,
+    pub lines: Row,
+    /// The full knot vector of the section's curves.
+    pub knots: Vec<f64>,
     /// How far a face may be from its shape, mm.
     pub tolerance: f64,
 }
@@ -267,14 +286,16 @@ pub(crate) fn build(wing: &Wing, spec: &TipSpec) -> Result<Option<Tip>, String> 
     let end = End::new(wing)?;
     // What an alignment is to, and the point that then lies there.
     let mut aligned = None;
-    let mut tip = match *spec {
+    let mut tip = match spec {
         TipSpec::Flat => return Ok(None),
-        TipSpec::Beveled {
+        TipSpec::Guided(guided) => return guided::guided(&end, guided).map(Some),
+        TipSpec::Winglet(winglet) => return winglet::winglet(&end, winglet).map(Some),
+        &TipSpec::Beveled {
             extension,
             rotation,
         } => beveled(&end, extension, rotation)?,
-        TipSpec::Rounded { extension } => rounded(&end, extension)?,
-        TipSpec::Elliptical {
+        &TipSpec::Rounded { extension } => rounded(&end, extension)?,
+        &TipSpec::Elliptical {
             extension,
             termination_ratio,
             alignment,
@@ -290,7 +311,7 @@ pub(crate) fn build(wing: &Wing, spec: &TipSpec) -> Result<Option<Tip>, String> 
             aligned = alignment.map(|ratio| (ratio, add_scaled(to.0, to.1, extension)));
             elliptical(&end, extension, to)?
         }
-        TipSpec::Pointed {
+        &TipSpec::Pointed {
             extension,
             termination_ratio,
             alignment,
@@ -309,7 +330,7 @@ pub(crate) fn build(wing: &Wing, spec: &TipSpec) -> Result<Option<Tip>, String> 
             let skin = Skin::ruled(0.0, 1.0, [end.row.clone(), last]);
             Tip::new(&end, extension, skin.patches(wing.knots(), ROLES), None)
         }
-        TipSpec::Raked {
+        &TipSpec::Raked {
             extension,
             sweep,
             alignment,

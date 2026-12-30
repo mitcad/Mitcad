@@ -155,8 +155,10 @@ folder again. You can still click the eye of an item while its folder is
 hidden: the change shows when you turn the folder on. A body that
 follows **Show When** keeps its condition. Each click of a folder's eye
 is one Undo step (**Hide Sketches**, **Show Sketches**). The design saves
-the folders' eyes; in a project they are yours alone, as **View › Show**
-is. A design saved before keeps every folder on. To turn on or off the
+the folders' eyes, as it saves **View › Show**: everyone who opens the
+design sees the same, also in a project, where a change of them is a
+change of the design that Save records as a version. A design saved
+before keeps every folder on. To turn on or off the
 eyes of all the items in a folder, right-click the folder and choose
 **Show All** or **Hide All**; Show All also turns on the folder's eye.
 
@@ -267,8 +269,8 @@ curves. You can still select
 it in the Browser. Its row has a small crossed pointer in the accent
 color left of its eye (tooltip **Not selectable in the view**). Turn
 **Selectable** on again in the same menu to pick it as before. Each
-change is one Undo step; the design keeps it, and in a project it is
-yours alone, as **Isolate** is. In a component placed more than once,
+change is one Undo step, and the design keeps it. Only **Isolate** is
+yours alone in a project. In a component placed more than once,
 the row you use decides: the body or sketch is not selectable in that
 copy only, and the other copies stay selectable. The sketch you are
 editing can always be picked.
@@ -446,8 +448,8 @@ Use these entries in a large assembly, where it is slow to click the
 eyes of each component. The eyes do not change, except the eye of the
 Origin folder (see below). The Browser shows the
 rows of a hidden kind in gray. When you turn the kind on again, the view
-shows what the eyes show. The design saves the entries. Each
-change is an Undo step.
+shows what the eyes show. The design saves the entries, also in a
+project. Each change is an Undo step.
 
 **Show or hide a kind in one subassembly.** Right-click a component in
 the Browser and point to **Show in Subassembly**. The submenu has the
@@ -468,7 +470,9 @@ States** folder, under **Named Views**. Double-click a state to bring
 its display back in one Undo step. Right-click a state for **Apply
 Display State**, **Update with Current Display**, **Rename** and
 **Delete**. Items that you add after you save a state keep their own
-eyes. The states are in the design file, so everyone who opens the
+eyes. A state that hides a component's origins also hides those of the
+component that a change of options or **Replace Component…** puts in its
+place. The states are in the design file, so everyone who opens the
 design has them, also in a project. To show a state with a named view,
 right-click the named view and choose the state under **Display State**.
 A render shot, a drawing view and an export of the visible bodies can
@@ -526,7 +530,9 @@ icon. To find them in the same place on every row, choose **Right** for
 Browser and Timeline: the radio buttons and the eyes then stand in a column at the
 Browser's right edge, the eyes left of the radio buttons, whatever the
 row's depth or the length of its name. A long name is cut short before
-them. **Classic** puts them back. Press F2 to rename a row.
+them. **Classic** puts them back. Press F2 to rename a row. After **New
+Component** in the menu of a component's row, the row of the new
+component is selected, so you can press F2 and type its name at once.
 
 **Row spacing.** To see more rows in a short Browser, or to make the
 rows easier to read and click, set **Browser row spacing** in
@@ -703,18 +709,24 @@ down the rows to find the parts of a large assembly one after the other.
 
 **Hide in the view.** In the view, the context menu of a face, an edge,
 a vertex or a body has the entry **Hide**. It holds two entries. When
-only the first one fits, **Hide Body** is in the menu itself:
+only the first one fits, **Hide Body** is in the menu itself. The
+context menu of a joint origin, such as a mount frame, has **Hide** too:
 
 - **Hide Body** hides the bodies of everything that is selected.
 - **Hide Component** hides the occurrences that put these bodies in
   place. The bodies of the root have no such entry.
+- **Hide Joint Origin** hides the joint origin that is selected.
+- **Hide Origins of** and the name of a component hides the origin and
+  all the joint origins of that component, as **In the View › Hide
+  Origins** on its row in the Browser does.
 
 When there are several bodies or components, the entries count them
 ("Hide 3 Bodies"). These entries do what the eyes do. One Undo step
 undoes them.
 
-**Hide/Show with a key.** Select bodies, components, sketches or
-construction geometry, in the view or in the Browser, and press **V**
+**Hide/Show with a key.** Select bodies, components, sketches,
+construction geometry or joint origins, in the view or in the Browser,
+and press **V**
 (the command **Hide/Show**, also in the command search). All of them are
 hidden. Press V again with the same selection and they are shown again.
 When the selection has hidden and shown items, the first one you
@@ -940,8 +952,8 @@ these entries:
 - Move to Component (for bodies, sketches and construction geometry; for
   a body: with the bodies of the same component and occurrence that are
   selected with the row)
-- Move to Folder and Remove from Folder (for bodies and components; refer
-  to **Folders** below)
+- Move to Folder and Remove from Folder (for bodies, components, sketches
+  and construction geometry; refer to **Folders** below)
 - Order: Move Up and Move Down (for components; refer to **The order of the
   components** below)
 - Create Sketch
@@ -975,12 +987,14 @@ level at a time. The arrow of the top row still folds the top row.
 Collapse All changes only what the Browser shows. It changes nothing in
 the design, and no light bulb changes.
 
-**Folders.** Put bodies and components into folders to keep the
-Browser in order, for example the profiles of a frame by size. A folder
-is only a group in the Browser. It changes no geometry, timeline, bill
-of materials, joint, drawing or export.
+**Folders.** Put bodies, components, sketches and construction geometry
+into folders to keep the Browser in order, for example the profiles of a
+frame by size, or the sketches of a wing. A folder is only a group in the
+Browser. It changes no geometry, timeline, bill of materials, joint,
+drawing or export.
 
-1. Select the rows of the bodies or of the components.
+1. Select the rows of the bodies, of the components, of the sketches or
+   of the construction geometry.
 2. Right-click one of them and choose **Move to New Folder**. When there are
    other folders already, choose **Move to Folder › New Folder**.
 3. Type the name of the folder (MitCad proposes Folder1, Folder2, …) and
@@ -988,13 +1002,17 @@ of materials, joint, drawing or export.
 
 **Move to Folder** also lists those folders.
 **Remove from Folder** takes the rows out of their folder. You can also
-drag the rows onto the row of a folder, and drag them out onto the
-**Bodies** folder or onto the row of the component that holds them. While
+drag the rows onto the row of a folder. To take them out, drag them onto
+the **Bodies**, **Sketches** or **Construction** folder that they belong
+to, or drag components onto the row of the component that holds them. While
 you drag, a green frame shows the row that takes them, and a red frame a
 row that does not.
 
-The folders of bodies are in the Bodies folder of their component. The
-folders of components are among the components of their parent. The
+The folders of bodies are in the Bodies folder of their component, the
+folders of sketches in its Sketches folder, and the folders of planes,
+axes, points and other construction geometry in its Construction folder.
+Each of these has its own folders: a sketch cannot go into a folder of the
+Construction folder. The folders of components are among the components of their parent. The
 folders come first, in the order of their first rows, then the rows in no
 folder. A folder is closed when it first shows. Its eye is on while
 something in it is shown. Click the eye to show or hide everything in the
@@ -1002,8 +1020,9 @@ folder. The menu of a folder's row has **Rename** and **Dissolve
 Folder**. **Dissolve Folder** removes the folder only: everything in it
 stays in the design. Each change is one Undo step, and the design keeps
 the folders. A component that you move into another component (**Move to
-Component…**) comes out of its folder. A folder cannot be in another
-folder.
+Component…**) comes out of its folder. A sketch or a construction item in
+a construction set shows in the set. It shows in its folder again when it
+leaves the set. A folder cannot be in another folder.
 
 **Selection sets.** A selection set keeps a few items that you use often
 at hand: bodies, components, sketches, construction geometry, joints and
@@ -1372,6 +1391,12 @@ title row, between Edit Parameters and Help:
   distance**.
 - **Project** in a sketch: Preferences › Sketch › **Project the face's
   edges into a sketch on a face**.
+- Commands with options shown as buttons with pictures, and none of the
+  settings above (Joint, As-Built Joint, Gear, Hole, Measure, Move,
+  the Build commands and others): Preferences › Design › **Use drop-down
+  lists for command options**. When it is on, the buttons are drop-down
+  lists of the options' names in every command panel. It is off by
+  default. An open panel follows a change at once.
 - The **Selection card** (the card of what you selected, outside
   commands): Preferences › **Selection card**, the lines the card shows.
   Its button is at the right end of the card's first row, after the
@@ -1517,9 +1542,12 @@ in the Sketch Palette (refer to [Sketch mode](sketches.md#sketch-mode)).
 
 **What you pick in the view.** When you click a face, an edge or a body
 in the 3D view, the timeline marks the feature that made it with a
-dashed ring, and the History list marks its row. If the body
-is in a placed component, or you click an occurrence, the timeline also
-marks the features that insert, move or join that occurrence:
+dashed ring, and the History list marks its row. For a wall of a sheet
+metal body, this is the feature that made that wall: the curved wall at a
+rounded corner marks its Corner Round, not the feature that made the
+sheet. If the body is in a placed component, or you click an occurrence,
+the timeline also marks the features that insert, move or join that
+occurrence:
 
 - The feature that made or linked its component, or the pattern that
   placed it
@@ -1665,11 +1693,13 @@ design changes only in that design, so Delete leaves it in place. When you
 select such features together with features of your own, MitCad shows one
 question before it deletes anything. The question lists what will be
 deleted, what will stay and why. A feature of your own also stays when a
-feature of a linked design uses it. Click **Delete** to delete only the
-listed features, or **Cancel** to change nothing. One Undo brings back all
-that was deleted. When nothing in the selection can be deleted, the message
-band says so and why. For a linked design it also has **Edit in Place** and
-**Open Linked Design**, which open the design that has the features.
+feature of a linked design uses it. The question is the same when you select
+a body of a linked design together with features of your own. Click
+**Delete** to delete only what is listed to be deleted, or **Cancel** to
+change nothing. One Undo brings back all that was deleted. When nothing in
+the selection can be deleted, the message band says so and why. For a linked
+design it also has **Edit in Place** and **Open Linked Design**, which open
+the design that has the features.
 
 **Feature names.** Features can have the same name. For example, you can
 name a sketch and the extrude made from it both Holder. A name cannot be
@@ -2109,7 +2139,8 @@ only shows: nothing in the design changes. When the design changes
 while the window is open, for example with an Undo or a recompute, the
 window lists the design as it is now: an object
 that is gone has no row and no highlight. If the object the window shows
-is gone itself, the window says so.
+is gone itself, the window says so. The window's title names the object
+you opened it for, also after you rename it.
 
 The setups and operations of the CAM are listed too, for example **Pocket 1
 in Setup 1** under **Used By** of the sketch it cuts. A setup is made from
@@ -2645,7 +2676,9 @@ set by a *Measured Parameter* at its place in the timeline
 ([Inspect: Measure](modify-features.md#inspect-measure-annotations-and-section-analysis)).
 Use its name in the features after it; MitCad refuses a use by a feature
 before it and names both. You can rename it and see where it is used as
-for any other parameter.
+for any other parameter. **Wing Parameter** keeps a value of a wing, such as
+its span or the mass of its parts, the same way
+([Wing Structure](create-features.md#wing-structure)).
 
 **Parameter names.** A name starts with a letter or `_` and has only
 letters, digits and `_`: `PatternExtent` or `pattern_extent`, not

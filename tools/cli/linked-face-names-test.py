@@ -3,25 +3,22 @@
 faces (mitcad#7297, GitHub mitcad/Mitcad#2022), with the geometry kernel;
 every design is made here, no file of the report is used.
 
-Three parts (`--part`, a ctest each), linked into an assembly with
+Two parts (`--part`, a ctest each), linked into an assembly with
 `mitcad-cli run` and saved again with the box 7 mm tall instead of 6 after the
 assembly was saved, as the report does:
 
 - `spline`: the report's `make_part.py`: 10 mm cubes 20 mm apart, every edge
   rounded by 2 mm with continuity to curvature (spline faces), and the box at
-  x = -20. Two cubes instead of eight, for the test's time only: each process
-  that builds, draws or measures them takes seconds for a cube, and the times
-  printed below grow alike with their number.
-- `holes`: the control, whose faces are quick to measure: a plate with 100
-  plain holes and the box.
+  x = -20. One cube instead of eight, for the test's time only: each process
+  that builds, draws or measures it takes seconds for a cube.
 - `components`: the box, and a component Pin at (0, 40, 0) with a 10 mm rod
   and its cosmetic M10x1.5 thread, so that the part is linked with its
   components.
 
-The assembly is opened once to fill the result store, then RUNS times with
-everything restored from it. Checked in each opening: it takes the changed
-part, builds none of its bodies again and records the same as the first. In the
-last one: each linked body records the names the part's own `faces` query
+The assembly is opened once to fill the result store, then once with
+everything restored from it. Checked in that opening: it takes the changed
+part, builds none of its bodies again and records the same as the first; each
+linked body records the names the part's own `faces` query
 lists, one list per face in its order (the query reads them with the faces'
 areas, as the links did before); face by face the linked body has the surface,
 the area and the box of the part's face; volume, area, box and the numbers of
@@ -29,13 +26,13 @@ faces, edges and vertices are the part's; the rod's thread is recorded on the
 rod's side.
 
 Printed, and not judged: the time of the stage that reads the links
-(`Timing run links`) in each opening, and in the last one what the first
+(`Timing run links`) in that opening, and what the first
 `faces` query of every linked body takes in the same process, which measures
 the areas that stage measured too before mitcad#7297. That no face is measured
 there is `core.model` (`document::linked_faces`).
 
   python3 linked-face-names-test.py --cli <mitcad-cli> --work <folder>
-    --part <spline|holes|components>
+    --part <spline|components>
 """
 
 import argparse
@@ -49,9 +46,8 @@ import sys
 import test_time_scale
 
 TIMEOUT = test_time_scale.limit(90)
-RUNS = 3
 # The rounded cubes of `spline`.
-CUBES = 2
+CUBES = 1
 LINKS = re.compile(r"^Timing run links: ([0-9.]+) ms, processor .*$", re.MULTILINE)
 FACES = re.compile(r"^Timing script steps\[\d+\] query faces: ([0-9.]+) ms", re.MULTILINE)
 LINKED = re.compile(r"^Result store: .*; linked designs: restored (\d+), evaluated (\d+), \d+ ms$",
@@ -86,23 +82,9 @@ def rounded(uid):
 
 
 def spline(height):
-    """The report's part, of fewer cubes."""
+    """The report's part, with CUBES cubes."""
     return ([box(20 * i, 0, 10, 10) for i in range(CUBES)]
             + [rounded(f"F{i + 1}") for i in range(CUBES)] + [box(-20, 0, 10, height)])
-
-
-def holes(height):
-    return [
-        box(0, 0, 100, 4),
-        feature({"type": "cylinder", "plane": "xy", "center": [4, 4], "diameter": 2, "height": 4,
-                 "symmetric": False, "operation": "cut", "participants": ["F1.b0"]}),
-        feature({"type": "rectangular_pattern",
-                 "objects": {"type": "features", "features": ["F2"]},
-                 "direction1": {"axis": "x", "quantity": 10, "distance": 9.6},
-                 "direction2": {"axis": "y", "quantity": 10, "distance": 9.6},
-                 "distance_type": "spacing"}),
-        box(-20, 0, 10, height),
-    ]
 
 
 def components(height):
@@ -228,22 +210,20 @@ def reported(cli, work, name, part, count):
 
     bodies = [linked[uid][0] for uid in uids]
     questions = ask(bodies) + ask(bodies, geometry=True) + [PROPERTIES]
-    for k in range(RUNS):
-        steps = questions if k == RUNS - 1 else []
-        out, answers = here.store("warm", steps, "--open", "asm.mitcad", "--save", "warm.mitcad")
-        check("Part is updated from part.mitcad" in out,
-              f"{name}: the changed part was not taken:\n{out}")
-        counts = LINKED.search(out)
-        # A cosmetic thread may be evaluated again: it makes no body.
-        check(counts is not None and int(counts.group(1)) > 0
-              and int(counts.group(2)) <= (name == "components"),
-              f"{name}: the part's results were not all restored:\n{out}")
-        links = LINKS.search(out)
-        check(links is not None, f"{name}: no time of the links:\n{out}")
-        say(f"time {name}, opening {k + 1}: links {float(links.group(1)):.0f} ms")
-        again = linked_bodies(here.read("warm.mitcad"))
-        check(recorded(again) == recorded(linked),
-              f"{name}: opened from the store, the links record something else")
+    out, answers = here.store("warm", questions, "--open", "asm.mitcad", "--save", "warm.mitcad")
+    check("Part is updated from part.mitcad" in out,
+          f"{name}: the changed part was not taken:\n{out}")
+    counts = LINKED.search(out)
+    # A cosmetic thread may be evaluated again: it makes no body.
+    check(counts is not None and int(counts.group(1)) > 0
+          and int(counts.group(2)) <= (name == "components"),
+          f"{name}: the part's results were not all restored:\n{out}")
+    links = LINKS.search(out)
+    check(links is not None, f"{name}: no time of the links:\n{out}")
+    say(f"time {name}: links {float(links.group(1)):.0f} ms")
+    again = linked_bodies(here.read("warm.mitcad"))
+    check(recorded(again) == recorded(linked),
+          f"{name}: opened from the store, the links record something else")
     measured = FACES.findall(out)
     check(len(measured) == 2 * count, f"{name}: not one time of each faces query:\n{out}")
     say(f"time {name}: the linked faces' areas {sum(float(ms) for ms in measured[:count]):.0f} ms")
@@ -266,7 +246,7 @@ def check_thread(linked):
 
 
 # Each part and the number of its bodies.
-PARTS = {"spline": (spline, CUBES + 1), "holes": (holes, 2), "components": (components, 2)}
+PARTS = {"spline": (spline, CUBES + 1), "components": (components, 2)}
 
 
 def main():

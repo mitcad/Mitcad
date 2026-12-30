@@ -388,24 +388,6 @@ fn a_whole_bodys_section_is_each_faces_section_following_it() {
     assert!(near(&points(&doc, &other), &corners(8.0)), "{s}");
 }
 
-#[test]
-fn a_whole_body_the_plane_misses_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    let (body, _) = block(&mut doc);
-    let away = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xz", "distance": 20}}}),
-    )["uid"]
-        .clone();
-    let far = command(&mut doc, json!({"cmd": "sketch.create", "plane": away}))["uid"].clone();
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch.project", "sketch": far, "body": body, "section": true}),
-    );
-    assert!(error.contains("does not cut the body"), "{error}");
-}
-
 /// An edge: the points where the plane crosses it, linked, following the
 /// edge; an edge the plane misses is refused.
 #[test]

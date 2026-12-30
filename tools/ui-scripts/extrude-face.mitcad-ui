@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+# Extrude with a planar body face as the profile (mitcad#535), the input
+# script of tools/ui-extrude-face-test.sh, which makes the three designs with
+# mitcad-cli in MITCAD_TEST_WORK and starts the application on the first:
+#   1. imported.mitcad: a 20 mm cube read back from STEP (Base1, F1.b0), no
+#      sketch at all.
+#   2. block.mitcad: a 20 mm cube from a sketch (Body1, F2.b0), a sphere
+#      beside it (F3.b0) and an unused square sketch (Sketch3, F4).
+#   3. turned.mitcad: a square sketch in the active component Brace, whose
+#      occurrence is turned a quarter about X.
+# The second and the third open in windows of their own, so that the test
+# starts the application once (mitcad#7880).
+
+# 1. A face of an imported body, picked in the command.
+expect-ever '^Bodies shown: F1[.]b0' 30
+wait-idle
+focus-main
+key F6
+wait-idle
+mark
+key e
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: nothing'
+wait-log '^Pick places:'
+mark
+click-pick 'face F1[.]b0/F1:import[(]'
+wait-log '^Extrude Profiles: 1 face [[]face F1:import[(]'
+# A new Extrude starts at 0 mm and chooses nothing until a distance is typed
+# (mitcad#2481). Join: out of the cube.
+type-in '^Panel Extrude input distance at ' '5'
+wait-log '^Extrude: automatic Operation = Join' 30
+wait-log '^Preview Extrude: ok' 30
+mark
+key Return
+wait-log '^Added extrude [(]Join[)], distance 5, of a face' 30
+capture joined '^Body [^(]* [(]F1[.]b0[)]: volume 8000[.]000 -> ([0-9.]+) mm3' 30
+expect-near ${joined} 10000 1e-6 0
+wait-idle
+
+# Edited from the timeline: the face is found where the feature finds it,
+# before its own extrusion joined it away. The arrow along its normal, a
+# preview as the edit opens, no refusal.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude'
+wait-log '^Extrude Profiles: 1 face [[]face F1:import[(]'
+wait-log '^Manipulator Extrude distance at '
+wait-log '^Preview Extrude: ok' 30
+expect-no-log 'Extrude takes a planar face'
+mark
+type-in '^Panel Extrude input distance at ' '8'
+wait-log '^Preview Extrude: ok' 30
+mark
+key Return
+wait-log 'Edited F2' 30
+capture edited '^Body [^(]* [(]F1[.]b0[)]: volume 10000[.]000 -> ([0-9.]+) mm3' 30
+expect-near ${edited} 11200 1e-6 0
+wait-idle
+
+# One undo goes back to 5 mm.
+mark
+key ctrl+z
+wait-log 'Undo: Edit Extrude1' 30
+capture undone '^Body [^(]* [(]F1[.]b0[)]: volume 11200[.]000 -> ([0-9.]+) mm3' 30
+expect-near ${undone} 10000 1e-6 0
+wait-idle
+
+# 2. Faces beside an unused sketch.
+mark
+open-file '${MITCAD_TEST_WORK}/block.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Bodies shown: F2[.]b0' 30
+wait-idle
+focus-main
+key F6
+wait-idle
+
+# Nothing selected: the unused square is the profile. A click on the cube's
+# side is not taken beside it, and the status bar says what to click instead
+# (mitcad#868); no error in the panel.
+mark
+key e
+wait-log '^Extrude Profiles: 1 profile'
+wait-log '^Pick refused face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+wait-idle
+mark
+click-logged '^Pick refused face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+wait-log '^Extrude Profiles: face F2:side[(]c2[[]c1,c3[]][)] of F2[.]b0 not taken: Profiles holds sketch profiles'
+expect-no-log 'Panel Extrude error'
+expect-no-log 'Extrude Profiles: 2 '
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+
+# The cube's side x = 20 selected, then E: the side is the profile, not the
+# square. Join at first, New Body chosen by hand, a taper of 5 degrees
+# (mitcad#547): 2000 + 1000 t + 500 t^2 / 3 mm3 with t = tan 5 degrees.
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+wait-log '^Selected: 1 face [[]face F2:side[(]c2[[]c1,c3[]][)] of F2[.]b0'
+mark
+key e
+wait-log '^Extrude Profiles: 1 face [[]face F2:side[(]c2[[]c1,c3[]][)] of F2[.]b0'
+expect-no-log 'Extrude Profiles: 1 profile'
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Extrude: automatic Operation = Join' 30
+mark
+qt-choice input_operation 'New Body'
+wait-log '^Extrude: Operation = New Body'
+type-in '^Panel Extrude input distance at ' '5'
+wait-log '^Preview Extrude: ok' 30
+mark
+type-in '^Panel Extrude input taper at ' '5'
+wait-log '^Preview Extrude: ok' 30
+expect-no-log 'Panel Extrude error'
+mark
+key Return
+wait-log '^Added extrude [(]New Body[)], distance 5, of a face' 30
+capture tapered '^New body [^(]* [(]F5[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${tapered} 2088.764375 1e-6 0
+wait-idle
+key Escape
+wait-idle
+
+# The context menu on the cube's top: Solid > Extrude starts with the top;
+# 5 mm into the cube is Cut, chosen automatically.
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/F2:end[(]r[{]c1[[]c4,c2[]]' right
+wait-log '^Selected: 1 face [[]face F2:end[(]r[{]c1[[]c4,c2[]],c2[[]c1,c3[]],c3[[]c2,c4[]],c4[[]c3,c1[]][}][)] of F2[.]b0'
+wait-log '^Context menu: '
+mark
+popup 'Solid/Extrude'
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 face [[]face F2:end[(]r[{]c1[[]c4,c2[]],c2[[]c1,c3[]],c3[[]c2,c4[]],c4[[]c3,c1[]][}][)] of F2[.]b0'
+expect-no-log 'Extrude Profiles: 1 profile'
+mark
+type-in '^Panel Extrude input distance at ' '-5'
+wait-log '^Extrude: automatic Operation = Cut' 30
+wait-log '^Preview Extrude: ok' 30
+mark
+key Return
+wait-log '^Added extrude [(]Cut[)], distance -5, of a face' 30
+capture cut '^Body Body1 [(]F2[.]b0[)]: volume 8000[.]000 -> ([0-9.]+) mm3' 30
+expect-near ${cut} 6000 1e-6 0
+wait-idle
+key Escape
+wait-idle
+
+# The sphere's face selected, then E: refused on the panel as not planar,
+# and the square does not stand in for it.
+idle-pick-places
+mark
+click-pick 'face F3[.]b0/F3:side0 at '
+wait-log '^Selected: 1 face [[]face F3:side0 of F3[.]b0'
+mark
+key e
+wait-log 'refused as the profile'
+wait-log '^Panel Extrude error: Extrude takes a planar face; the selected face is not planar[.]' 20
+expect-no-log 'Extrude Profiles: 1 profile'
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+
+# 3. A sketch in a turned occurrence: the arrow along its normal in the
+# design (mitcad#958). Brace:1 turns the component's +Z to the design's -Y.
+# Brace stays active: Extrude takes a profile by itself only of the active
+# component's sketches (mitcad#3642).
+mark
+open-file '${MITCAD_TEST_WORK}/turned.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+focus-main
+key F6
+wait-idle
+mark
+key e
+wait-log '^Extrude Profiles: 1 profile [[]profile r[{]c1[[]c4,c2[]],c2[[]c1,c3[]],c3[[]c2,c4[]],c4[[]c3,c1[]][}] of F1' 20
+wait-log '^Manipulator Extrude distance at '
+wait-log '^Arrow direction Extrude distance: 0[.]000,-1[.]000,0[.]000'
+expect-no-log '^Arrow direction Extrude distance: 0[.]000,0[.]000,1[.]000'
+key Escape
+wait-log '^Command Extrude cancelled'
+expect-never 'Recompute failed|TestDriver: FAIL'

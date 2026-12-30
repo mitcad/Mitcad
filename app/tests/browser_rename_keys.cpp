@@ -6,8 +6,10 @@
 // Down goes to the row above or below it, not from the root. A body's row
 // keeps its key; a selection set's row, whose key holds its name, comes
 // back under a new key. A refused rename keeps the row with its old name.
+// And after New Component (mitcad#7598): the new row takes the keyboard.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
+#include "framework/ChromeStyle.hpp"
 
 #include <cstdio>
 
@@ -15,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -183,12 +186,112 @@ void refusedTests() {
   CHECK(tree->selectedItems().size() == 1);
 }
 
+// Root with Frame (C1) placed twice, Frame:1 (O1) and Frame:2 (O2); `made`:
+// with the new Component1 (C2) in it, active, one occurrence (O3) shown in
+// both.
+DocumentSnapshot frames(bool made) {
+  DocumentSnapshot snapshot;
+  const auto addComponent = [&snapshot](const QString& uid, const QString& name) {
+    DocumentSnapshot::Component component;
+    component.uid = uid;
+    component.name = name;
+    snapshot.components.append(component);
+  };
+  addComponent(QStringLiteral("C0"), QStringLiteral("Root"));
+  addComponent(QStringLiteral("C1"), QStringLiteral("Frame"));
+  if (made) {
+    addComponent(QStringLiteral("C2"), QStringLiteral("Component1"));
+  }
+  for (const int number : {1, 2}) {
+    DocumentSnapshot::Occurrence frame;
+    frame.uid = QStringLiteral("O%1").arg(number);
+    frame.path = frame.uid;
+    frame.name = QStringLiteral("Frame:%1").arg(number);
+    frame.component = QStringLiteral("C1");
+    if (made) {
+      DocumentSnapshot::Occurrence inside;
+      inside.uid = QStringLiteral("O3");
+      inside.path = frame.path + QStringLiteral("/O3");
+      inside.name = QStringLiteral("Component1:1");
+      inside.component = QStringLiteral("C2");
+      frame.children.append(inside);
+    }
+    snapshot.occurrences.append(frame);
+  }
+  snapshot.activeComponent = made ? QStringLiteral("C2") : QStringLiteral("C0");
+  return snapshot;
+}
+
+// New Component on the row Frame:2 while Root is the current row
+// (mitcad#7598): the new row in that branch, its folded parent opened, is
+// the current and only selected row with the keyboard, and F2 edits its
+// component's name; the other branch stays folded.
+void newComponentTests(ChromeStyle style, bool highlight) {
+  BrowserPanel panel;
+  panel.setHighlightActive(highlight);
+  panel.resize(360, 720);
+  panel.rebuild(frames(false), false);
+  panel.show();
+  auto* tree = panel.findChild<QTreeWidget*>();
+  CHECK(tree != nullptr);
+  if (tree == nullptr) {
+    return;
+  }
+  const int failedBefore = failures;
+  tree->setCurrentItem(tree->topLevelItem(0));
+  const DocumentSnapshot after = frames(true);
+  panel.rebuild(after, false);
+  QTreeWidgetItem* first = rowNamed(tree, QStringLiteral("Frame:1"));
+  QTreeWidgetItem* second = rowNamed(tree, QStringLiteral("Frame:2"));
+  CHECK(first != nullptr && second != nullptr);
+  if (first == nullptr || second == nullptr) {
+    return;
+  }
+  first->setExpanded(false);
+  second->setExpanded(false);
+
+  const QString path = after.occurrencePathNear(QStringLiteral("O3"), QStringLiteral("O2"));
+  CHECK(path == QStringLiteral("O2/O3"));
+  CHECK(panel.focusComponentRow(QStringLiteral("C2"), path));
+  QTreeWidgetItem* current = tree->currentItem();
+  CHECK(current != nullptr && current->parent() == second);
+  CHECK(tree->selectedItems() == QList<QTreeWidgetItem*>{current});
+  CHECK(second->isExpanded());
+  CHECK(!first->isExpanded());
+  CHECK(panel.focusWidget() == tree);
+  press(tree, Qt::Key_F2);
+  const auto* editor = qobject_cast<QLineEdit*>(tree->indexWidget(tree->currentIndex()));
+  CHECK(editor != nullptr && editor->text() == QStringLiteral("Component1"));
+  CHECK(tree->currentItem() == current);
+  if (failures != failedBefore) {
+    std::fprintf(stderr, "browser_rename_keys.cpp: the failures above: New Component, %s, highlight %s\n",
+                 style == ChromeStyle::Floating ? "Floating" : "Docked", highlight ? "on" : "off");
+  }
+}
+
+void newComponentCases() {
+  const ChromeStyle was = chromeStyle();
+  for (const ChromeStyle style : {ChromeStyle::Floating, ChromeStyle::Docked}) {
+    setChromeStyle(style);
+    for (const bool highlight : {false, true}) {
+      newComponentTests(style, highlight);
+    }
+  }
+  setChromeStyle(was);
+  // Made beside a component that takes none, itself in Frame:2: the row in
+  // that branch; no branch named: the first.
+  const DocumentSnapshot after = frames(true);
+  CHECK(after.occurrencePathNear(QStringLiteral("O3"), QStringLiteral("O2/O4")) == QStringLiteral("O2/O3"));
+  CHECK(after.occurrencePathNear(QStringLiteral("O3"), QString()) == QStringLiteral("O1/O3"));
+}
+
 } // namespace
 
 int browserRenameKeysTests() {
   failures = 0;
   renameTests();
   refusedTests();
+  newComponentCases();
   return failures;
 }
 MITCAD_UNIT_TEST(browserRenameKeysTests);

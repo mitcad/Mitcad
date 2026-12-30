@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! An assembly's own construction geometry and patterns (mitcad#3657, see
-//! `reference/assemblies.md`, "Datums and patterns of components in an assembly"): the
+//! `reference/assemblies.md`, "Assembly datums and patterns"): the
 //! commands `release_pattern_copy`, run by `Document::release_pattern_copy`,
 //! and `freeze_datum`, run by `Document::freeze_datum`.
 

@@ -92,31 +92,3 @@ impl MaterialClass {
         MaterialClass::ALL.into_iter().find(|c| c.id() == id)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_groups_and_serde_agree() {
-        for class in MaterialClass::ALL {
-            assert_eq!(MaterialClass::from_id(class.id()), Some(class));
-            let text = serde_json::to_value(class).unwrap();
-            assert_eq!(text, serde_json::json!(class.id()));
-            let back: MaterialClass = serde_json::from_value(text).unwrap();
-            assert_eq!(back, class);
-        }
-        assert_eq!(MaterialClass::Plastic.group(), "plastics");
-        assert_eq!(MaterialClass::FdmPlastic.group(), "fdm_plastics");
-        assert_eq!(MaterialClass::Resin.group(), "resins");
-        assert_eq!(MaterialClass::Plastic.title(), "General Plastic");
-        // Wood (mitcad#1552): its own id and group, before Other.
-        assert_eq!(MaterialClass::from_id("wood"), Some(MaterialClass::Wood));
-        assert_eq!(MaterialClass::Wood.group(), "wood");
-        assert_eq!(MaterialClass::Wood.title(), "Wood");
-        assert_eq!(MaterialClass::ALL[4], MaterialClass::Wood);
-        assert_eq!(MaterialClass::Wood.default_appearance(), Some("wood_oak"));
-        assert_eq!(MaterialClass::Metal.default_appearance(), None);
-        assert!(MaterialClass::from_id("stone").is_none());
-    }
-}

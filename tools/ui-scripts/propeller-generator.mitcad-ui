@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# Propeller (mitcad#7254; app/command-notes/propeller.md), in an empty
+# design:
+#   1. Placed on XY by its row in the browser, with its defaults: the
+#      preview shows it, the view the way it pulls and turns, its leading
+#      edge and Station 4. An ellipse made a circle is one in the preview;
+#      a duplicate of a station whose chord is named has the chord, not the
+#      name. Cancel leaves no body and no parameter.
+#   2. The user guide's propeller: a station inserted after Station 4 has
+#      the chord the blade has there, 26 mm at 105 mm, and gets a profile of
+#      its own; Station 4's chord is named MiddleChord. Counterclockwise
+#      turns it the other way and pulls the same way. OK: one solid whose
+#      sections are those asked for.
+#   3. Edited from the timeline: what was typed is back; a bore wider than
+#      the hub is refused in words, and Cancel leaves the propeller. Edited
+#      again: Blade Angles start with the angles the blade has; four blades,
+#      hub and blades apart.
+#   4. Undo and Redo.
+# Run by tools/ui-propeller-generator-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. The defaults previewed on XY, and canceled.
+mark
+command solid.propeller
+expect-log '^Command Propeller started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Propeller: .*plane xy' 30
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-log '^Preview bodies: .* new' 10
+expect-log '^Preview marker direction Propeller Pulls: 0.000,0.000,1.000$' 10
+expect-log '^Preview marker direction Propeller Rotation: 0.000,1.000,0.000$' 10
+expect-log '^Preview marker Propeller Leading edge world ' 10
+expect-log '^Propeller station highlighted: Station 4$' 10
+expect-input-text designation '^NACA 2412$'
+expect-choice-text selected '^Station 4$'
+capture-model-number oval '{"query":"propeller_blade","preview":true}' stations.2.thickness
+expect-near ${oval} 11 2e-3 0
+mark
+qt-choice input_stations.2.section 'Circle'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+capture-model-number round '{"query":"propeller_blade","preview":true}' stations.2.thickness
+expect-near ${round} 20 2e-3 0
+mark
+type-in '^Panel Propeller input stations[.]3[.]chord at ' 'MiddleChord = 34 mm'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+button '^Duplicate$'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-choice-text selected '^Station 5$'
+expect-input-text stations.4.chord '^34 ?mm$'
+mark
+button '^Cancel$'
+wait-log '^Command Propeller cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0' '^null$'
+expect-model-text '{"query":"parameters"}' '0' '^null$'
+
+# 2. The propeller of the user guide, with a station more.
+mark
+command solid.propeller
+expect-log '^Command Propeller started' 30
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Propeller: .*plane xy' 30
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+button '^Insert After$'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-log '^Propeller station highlighted: Station 5$' 10
+expect-choice-text selected '^Station 5$'
+expect-input-text stations.4.radius_ratio '^70 ?%$'
+expect-input-text stations.4.chord '^26([.]0+)? ?mm$'
+mark
+qt-choice input_stations.4.profile_of 'Own Profile'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+type-in '^Panel Propeller input own_designation at ' 'NACA 0018'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-input-text own_thickness_ratio '^18 ?%$'
+expect-input-text thickness_ratio '^12 ?%$'
+mark
+qt-choice input_selected 'Station 4'
+expect-log '^Propeller station highlighted: Station 4$' 10
+wait-idle
+mark
+type-in '^Panel Propeller input stations[.]3[.]chord at ' 'MiddleChord = 34 mm'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+type-in '^Panel Propeller input designation at ' 'NACA 4412'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+qt-choice input_rotation 'Counterclockwise'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-log '^Preview marker direction Propeller Pulls: 0.000,0.000,1.000$' 10
+expect-log '^Preview marker direction Propeller Rotation: 0.000,-1.000,0.000$' 10
+mark
+button '^OK$'
+wait-log '^Added propeller [(]Joined Solid[)], 3 blades, diameter 300, counterclockwise, pitch 150, tip elliptical, 6 stations, NACA 4412$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bodies"}' '1' '^null$'
+capture-model-number middle '{"query":"section","plane":{"origin":[75,0,0],"normal":[1,0,0]},"bodies":["F1.b0"]}' area
+expect-near ${middle} 95.366 2e-3 0
+capture-model-number inserted '{"query":"propeller_blade","uid":"F1"}' stations.4.thickness
+expect-near ${inserted} 4.68 2e-3 0
+capture-model-number angle '{"query":"propeller_blade","uid":"F1"}' stations.4.blade_angle_deg
+expect-near ${angle} 12.809 0 0.001
+
+# 3. Edited: what was typed is back; a bore wider than the hub is refused.
+mark
+dblclick-logged '^Timeline Propeller1 at '
+wait-log '^Editing F1 with Propeller$' 30
+wait-log '^Preview Propeller: ok' 60
+wait-idle
+expect-input-text diameter '^300 ?mm$'
+expect-input-text designation '^NACA 4412$'
+expect-input-text stations.3.chord '^34 ?mm$'
+expect-input-text stations.4.radius_ratio '^70 ?%$'
+expect-choice-text rotation '^Counterclockwise$'
+expect-choice-text selected '^Station 4$'
+mark
+type-in '^Panel Propeller input bore_diameter at ' '45 mm'
+wait-log '^Preview Propeller: failed: .*bore is too large' 30
+wait-log '^Panel Propeller error: .*bore is too large' 10
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Propeller cancelled' 30
+wait-idle
+capture-model-number kept '{"query":"section","plane":{"origin":[75,0,0],"normal":[1,0,0]},"bodies":["F1.b0"]}' area
+expect-near ${kept} ${middle} 1e-9 0
+mark
+dblclick-logged '^Timeline Propeller1 at '
+wait-log '^Editing F1 with Propeller$' 30
+wait-log '^Preview Propeller: ok' 60
+wait-idle
+mark
+qt-choice input_twist 'Blade Angles'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-input-text stations.3.blade_angle '^17[.]657 ?(deg|°)$'
+mark
+type-in '^Panel Propeller input count at ' '4'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+qt-choice input_output 'Hub and Blades'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+expect-model-text '{"query":"bodies"}' '4.uid' '^F1[.]b[0-9]+$'
+expect-model-text '{"query":"bodies"}' '5' '^null$'
+capture-model-number spacing '{"query":"propeller_blade","uid":"F1"}' spacing_deg
+expect-near ${spacing} 90 0 1e-9
+
+# 4. Undo and Redo.
+command edit.undo
+wait-idle
+expect-model-text '{"query":"bodies"}' '1' '^null$'
+capture-model-number undone '{"query":"section","plane":{"origin":[75,0,0],"normal":[1,0,0]},"bodies":["F1.b0"]}' area
+expect-near ${undone} ${middle} 1e-9 0
+command edit.redo
+wait-idle
+expect-model-text '{"query":"bodies"}' '4.uid' '^F1[.]b[0-9]+$'
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

@@ -7,8 +7,7 @@
 # the two pieces it was found as, where the occurrence shows the sketch,
 # x 70 to 130 (the rectangle's -30 to 30 moved by the component's 100),
 # not at the component's own origin; moving away clears them.
-# Run by tools/ui-notice-places-test.sh (Linux) and
-# tools/ui-windows-notice-places-test.ps1 (Windows).
+# Run by tools/ui-notice-places-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

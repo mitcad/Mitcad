@@ -48,3 +48,6 @@ mod symmetric_to_object_6958_tests;
 // Extrusions up to an object of designs saved before MitCad 0.97 keep the
 // way they went (mitcad#7491).
 mod extrude_directions_7491_tests;
+// New Bodies and New Components of Extrude and Revolve: a body or a component
+// of its own for each selected area (mitcad#7513).
+mod area_operations_7513_tests;

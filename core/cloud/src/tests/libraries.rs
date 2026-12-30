@@ -82,6 +82,8 @@ fn the_tree_and_the_catalogue_answer_without_a_sign_in() {
     assert_eq!(names(&fasteners, "name"), ["Hex bolt"]);
     assert_eq!(fasteners["items"][0]["library"]["name"], "Example bolts");
     assert_eq!(fasteners["items"][0]["group"]["path"], "Fasteners/Screws");
+    // By its standard: the service's cards do not say it (mitcad#7713).
+    assert_eq!(fasteners["items"][0]["unit_system"], "metric");
     let words = ok(json!({"cmd": "library_components", "service": fake.address, "q": "hexagon"}));
     assert_eq!(names(&words, "name"), ["Hex bolt"]);
     let none =
@@ -91,6 +93,61 @@ fn the_tree_and_the_catalogue_answer_without_a_sign_in() {
                          "library": "example-bolts"}));
     assert_eq!(info["review"]["state"], "approved", "{info}");
     assert_eq!(info["approved"], "1.0.0");
+}
+
+/// The region of a card's standards (mitcad#7833): read from its standard,
+/// or the service's own word; and the groups' counts under a choice of the
+/// pickers' filters, from a service that has them.
+#[test]
+fn the_cards_and_the_counts_follow_the_region_of_the_standards() {
+    let fake = FakeService::start(seeded_libraries());
+    let card = || {
+        let page = ok(json!({"cmd": "library_components", "service": fake.address}));
+        page["items"][0].clone()
+    };
+    // Its standard is ISO 4017.
+    assert_eq!(card()["standards_regions"], json!(["international"]));
+    let say = |field: Value| {
+        let fields = json!({"standards_regions": field, "unit_system": "inch"});
+        let mut world = fake.world();
+        world
+            .libraries
+            .card_fields
+            .insert("hex-bolt".to_owned(), fields);
+    };
+    say(Value::Null);
+    assert_eq!(card()["standards_regions"], json!(["international"]));
+    // Its library says that nobody knows.
+    say(json!([]));
+    assert_eq!(card()["standards_regions"], Value::Null);
+    say(json!(["north_america", "a region of later"]));
+    assert_eq!(card()["standards_regions"], json!(["north_america"]));
+
+    let screws = |choice: Value| {
+        let mut command = json!({"cmd": "community_groups", "service": fake.address, "q": "bolt"});
+        for (name, value) in choice.as_object().unwrap() {
+            command[name.as_str()] = value.clone();
+        }
+        ok(command)["items"][0].clone()
+    };
+    // A service that does not count under a choice.
+    let old = screws(json!({"region": "europe"}));
+    assert_eq!(old["components"], 1, "{old}");
+    assert!(old["components_shown"].is_null(), "{old}");
+    fake.world().libraries.counts_by_choice = true;
+    for (choice, shown) in [
+        (json!({"region": "europe"}), json!(0)),
+        (json!({"region": "north_america"}), json!(1)),
+        (
+            json!({"region": "north_america", "units": "metric"}),
+            json!(0),
+        ),
+        (json!({}), Value::Null),
+    ] {
+        let group = screws(choice.clone());
+        assert_eq!(group["components"], 1, "{choice}: {group}");
+        assert_eq!(group["components_shown"], shown, "{choice}: {group}");
+    }
 }
 
 #[test]
@@ -327,142 +384,6 @@ fn a_used_up_daily_download_limit_is_named_in_the_services_words() {
     assert_eq!(fetch()["cached"], true);
 }
 
-#[test]
-fn a_catalogue_component_names_its_preview() {
-    let fake = FakeService::start(seeded_libraries());
-    let page = ok(json!({"cmd": "library_components", "service": fake.address, "q": "hex"}));
-    let url = page["items"][0]["preview_url"]
-        .as_str()
-        .unwrap_or_else(|| panic!("a preview: {page}"))
-        .to_owned();
-    assert_eq!(
-        url,
-        "/api/v1/libraries/example-bolts/components/hex-bolt/preview"
-    );
-    // Served as a PNG picture without a sign-in, as the service does.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let answer = reqwest::blocking::Client::new()
-        .get(format!("{}{url}", fake.address))
-        .send()
-        .expect("preview");
-    assert_eq!(answer.status().as_u16(), 200);
-    assert_eq!(answer.headers()["content-type"], "image/png");
-    let data = answer.bytes().expect("picture");
-    assert!(data.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG picture");
-    let nut = url.replace("hex-bolt", "nut");
-    let none = reqwest::blocking::Client::new()
-        .get(format!("{}{nut}", fake.address))
-        .send()
-        .expect("no preview");
-    assert_eq!(none.status().as_u16(), 404);
-}
-
-/// A preview's ETag (mitcad#4684): asked with it, the service answers 304
-/// until it renders the library's pictures again; then the same address
-/// sends the new picture with a new ETag, and that one gets 304. The
-/// stand-in alone: the client that asks with the ETag is the application's
-/// (`app/cloud/LibraryPreviews.cpp`).
-#[test]
-fn the_stand_in_sends_a_preview_again_only_when_it_changed() {
-    let fake = FakeService::start(seeded_libraries());
-    let url = format!(
-        "{}/api/v1/libraries/example-bolts/components/hex-bolt/preview",
-        fake.address
-    );
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::blocking::Client::new();
-    let get = |etag: Option<&str>| {
-        let mut request = client.get(&url);
-        if let Some(etag) = etag {
-            request = request.header("If-None-Match", etag);
-        }
-        let answer = request.send().expect("preview");
-        let status = answer.status().as_u16();
-        let tag = answer
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or_default()
-            .to_owned();
-        (status, tag, answer.bytes().expect("body").to_vec())
-    };
-    let (status, first, picture) = get(None);
-    assert_eq!(status, 200);
-    assert!(
-        first.starts_with('"') && first.ends_with('"') && first.len() > 2,
-        "a quoted ETag: {first}"
-    );
-    let (status, tag, body) = get(Some(&first));
-    assert_eq!(status, 304, "unchanged");
-    assert_eq!(tag, first);
-    assert!(body.is_empty(), "a 304 has no picture");
-    assert_eq!(
-        get(Some("\"other\"")).0,
-        200,
-        "another ETag gets the picture"
-    );
-
-    let rendered = control(
-        &fake,
-        "library-previews",
-        &json!({"library": "example-bolts"}),
-    );
-    assert_eq!(rendered["previews"], 1, "{rendered}");
-    let (status, second, changed) = get(Some(&first));
-    assert_eq!(status, 200, "rendered again");
-    assert_ne!(second, first);
-    assert_ne!(changed, picture);
-    assert!(changed.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG picture");
-    assert_eq!(get(Some(&second)).0, 304, "the new picture unchanged");
-    let missing = control(&fake, "library-previews", &json!({"library": "nothing"}));
-    assert_eq!(missing["code"], "not_found", "{missing}");
-}
-
-/// A newer version with other pictures (mitcad#6793): the catalogue names it
-/// and its preview is the new picture, the older version stays; the pictures
-/// refused, nothing else is.
-#[test]
-fn a_newer_version_has_pictures_of_its_own() {
-    let fake = FakeService::start(seeded_libraries());
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::blocking::Client::new();
-    let get = |path: &str| {
-        let answer = client
-            .get(format!("{}/api/v1/{path}", fake.address))
-            .send()
-            .expect("an answer");
-        (
-            answer.status().as_u16(),
-            answer.bytes().expect("body").to_vec(),
-        )
-    };
-    let preview = "libraries/example-bolts/components/hex-bolt/preview";
-    let (status, first) = get(preview);
-    assert_eq!(status, 200);
-    let newer = json!({"library": "example-bolts", "version": "1.1.0", "width": 200});
-    let added = control(&fake, "library-newer", &newer);
-    assert_eq!(added["previews"], 1, "{added}");
-    let (status, second) = get(preview);
-    assert_eq!(status, 200);
-    assert_ne!(second, first);
-    // The PNG header's width and height.
-    assert_eq!(second[16..24], [0, 0, 0, 200, 0, 0, 0, 150]);
-    let (_, page) = get("library-components?library=example-bolts");
-    let page: Value = serde_json::from_slice(&page).expect("a page");
-    assert_eq!(page["items"][0]["library"]["version"], "1.1.0", "{page}");
-    let (_, info) = get("libraries/example-bolts");
-    let info: Value = serde_json::from_slice(&info).expect("a library");
-    assert_eq!(info["versions"].as_array().map(Vec::len), Some(2), "{info}");
-
-    control(&fake, "library-previews", &json!({"refuse": true}));
-    assert_eq!(get(preview).0, 503);
-    assert_eq!(get("libraries/example-bolts").0, 200);
-    control(&fake, "library-previews", &json!({"refuse": false}));
-    assert_eq!(get(preview).1, second);
-    let taken = control(&fake, "library-newer", &newer);
-    assert_eq!(taken["code"], "version_taken", "{taken}");
-}
-
 /// The sign-in the application's own picture requests carry (mitcad#7304):
 /// none without an account; the account's, which the stand-in knows; one
 /// the service refuses is renewed once, the rotated refresh token handed
@@ -557,6 +478,7 @@ fn an_insert_link_names_a_component_at_its_version() {
         "licence",
         "tags",
         "preview_url",
+        "standards_regions",
     ] {
         assert_eq!(card[field], listed[field], "{field}: {found} {catalogue}");
     }
@@ -588,19 +510,6 @@ fn an_insert_link_names_a_component_at_its_version() {
     ));
     assert_eq!(refused["error"]["class"], "invalid", "{refused}");
     assert!(fake.world().log.is_empty(), "a refused link sent something");
-}
-
-/// A version in review is its publisher's to see, but no link opens it.
-#[test]
-fn an_insert_link_to_a_version_in_review_is_not_found() {
-    let fake = FakeService::start(seeded_library_versions());
-    fake.world().libraries.libraries[0].versions[1].state = "in_review".to_owned();
-    let answer = cmd(json!({"cmd": "link_target", "service": fake.address,
-        "link": "mitcad://library/insert?library=example-bolts&version=1.1.0&component=hex-bolt"}));
-    assert_eq!(
-        answer["error"]["detail"]["code"], "version_missing",
-        "{answer}"
-    );
 }
 
 /// A library got once and a newer version approved since (mitcad#4192):

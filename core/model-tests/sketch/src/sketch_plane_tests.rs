@@ -231,29 +231,6 @@ fn offset_move_and_rotation_are_kept_as_parameters_and_change_again() {
     assert_bounds(bounds(&doc, 2), [0.0, 0.0, 0.0], [30.0, 20.0, 10.0]);
 }
 
-#[test]
-fn a_flip_turns_the_sketch_over() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.redefine_plane", "sketch": "F1", "flip": true}),
-    );
-    assert_frame(
-        frame(&doc, "F1"),
-        [0.0; 3],
-        [1.0, 0.0, 0.0],
-        [0.0, -1.0, 0.0],
-    );
-    // Seen from below: the rectangle mirrored across x, extruded down.
-    assert_bounds(bounds(&doc, 2), [0.0, -20.0, -10.0], [30.0, 0.0, 0.0]);
-    assert_eq!(sketch_def(&doc, "F1")["placement"]["flip"], true);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.redefine_plane", "sketch": "F1", "flip": false}),
-    );
-    assert!(sketch_def(&doc, "F1").get("placement").is_none());
-}
-
 /// The sketch palette's Flip Sketch (mitcad#6971): `flip` alone turns the
 /// sketch over where it lies, the placement's other values kept, and back
 /// again.

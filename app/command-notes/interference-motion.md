@@ -53,7 +53,6 @@ out).
   `Browser analysis Interference1: the design has changed since`.
 - **Tests:** app.unit (`app/tests/interference_motion.cpp`: the rows, the
   marked ranges, the positions' texts, the slider), ui-interference-motion
-  (Linux), `app.ui-windows-interference-motion` and
-  `app.ui-macos-interference-motion`, all with
+  with
   `tools/ui-scripts/interference-motion.mitcad-ui` and
   `interference-motion-dark.mitcad-ui`: a door that hits a pipe.

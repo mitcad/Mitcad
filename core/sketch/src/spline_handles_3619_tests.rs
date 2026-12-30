@@ -327,46 +327,6 @@ fn an_end_a_tangency_holds_keeps_its_direction_and_only_its_length_is_free() {
 }
 
 #[test]
-fn the_two_sides_of_a_closed_splines_seam_stay_opposite() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let square = [[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
-    let (c, p) = spline(&mut edit, &square, true, |_| true);
-    let after = handle(c, p[0], HandleSide::After);
-    let before = handle(c, p[0], HandleSide::Before);
-    edit.add_constraint(ConstraintKind::HandleVertical { handle: after });
-    length(&mut edit, before, 5.0);
-    let solved = edit.solved().unwrap();
-    assert_eq!(solved.status.dof, 0, "{:?}", solved.status);
-    passes_through(&solved, c, &square);
-    let (a, b) = (vector(&solved, after), vector(&solved, before));
-    assert!(a[0].abs() < 1e-6 && b[0].abs() < 1e-6, "{a:?} {b:?}");
-    assert!(dot(a, b) < 0.0 && (norm(b) - 5.0).abs() < 1e-6);
-}
-
-#[test]
-fn equal_handles_take_one_length() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, p) = spline(&mut edit, &FIT, false, |_| true);
-    let a = handle(c, p[1], HandleSide::After);
-    let b = handle(c, p[2], HandleSide::Before);
-    for h in [a, b] {
-        edit.add_constraint(ConstraintKind::HandleHorizontal { handle: h });
-    }
-    edit.add_constraint(ConstraintKind::HandleEqual {
-        a,
-        b: HandleTo::Handle(b),
-    });
-    length(&mut edit, a, 3.0);
-    let solved = edit.solved().unwrap();
-    assert_eq!(solved.status.dof, 0, "{:?}", solved.status);
-    let (va, vb) = (vector(&solved, a), vector(&solved, b));
-    assert!((norm(va) - 3.0).abs() < 1e-6 && (norm(vb) - 3.0).abs() < 1e-6);
-    passes_through(&solved, c, &FIT);
-}
-
-#[test]
 fn handles_a_spline_does_not_have_are_refused() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");

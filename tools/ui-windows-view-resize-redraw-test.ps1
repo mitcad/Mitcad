@@ -5,20 +5,19 @@
 # The 3D view drawn again in full after each window resize and still
 # answering afterwards (mitcad#2967, GitHub mitcad/Mitcad#980: on Windows
 # with Intel UHD Graphics the newly shown part of a resized or maximized
-# window stayed black and MitCad stopped answering) in the build VM, as
-# tools/ui-view-resize-redraw-test.sh on Linux: the shared steps
-# tools/ui-scripts/view-resize-redraw.mitcad-ui on the empty design MitCad
-# starts with, in the Floating and the Docked layout. Four resizes, each
-# logged once its size rests as drawn again at the view's size; a maximize
-# and a restore (no resize in session 0, which does not maximize the
-# window); then Top turns the camera, and the empty view orbits and pans.
-# A resize keeps the samples the view chose at its start while its size
-# changes and once it rests, as on Linux and macOS: the "Viewport MSAA"
-# line's, none on Intel's driver (mitcad#2874: with four such computers
-# froze or stayed unpainted at a resize), four by default elsewhere; every
-# "View resize:" line says so. The orbit's and the pan's "View navigation
-# timing:" lines are printed: on a computer with the affected graphics they
-# are the pan and orbit timing the ticket asks to record.
+# window stayed black and MitCad stopped answering) in the build VM: the shared
+# steps tools/ui-scripts/view-resize-redraw.mitcad-ui on the empty design
+# MitCad starts with, in the Floating and the Docked layout. Four resizes, each
+# logged once its size rests as drawn again at the view's size; a maximize and
+# a restore (no resize in session 0, which does not maximize the window); then
+# Top turns the camera, and the empty view orbits and pans. A resize keeps the
+# samples the view chose at its start while its size changes and once it rests,
+# as on Linux and macOS: the "Viewport MSAA" line's, none on Intel's driver
+# (mitcad#2874: with four such computers froze or stayed unpainted at a
+# resize), four by default elsewhere; every "View resize:" line says so. The
+# orbit's and the pan's "View navigation timing:" lines are printed: on a
+# computer with the affected graphics they are the pan and orbit timing the
+# ticket asks to record.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-view-resize-redraw-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(

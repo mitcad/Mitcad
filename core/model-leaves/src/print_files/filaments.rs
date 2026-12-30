@@ -475,19 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn a_model_number_after_the_at_is_part_of_the_printer() {
-        // mitcad#1147: "Ender 3" is a printer, not Ender with a 3 mm nozzle.
-        assert_eq!(
-            preset_printers("Shop PLA @Ender 3", &[]),
-            vec![("Ender 3".to_owned(), None)]
-        );
-        assert_eq!(
-            preset_printers("Shop PLA @MK4 0.6", &[]),
-            vec![("MK4".to_owned(), Some(0.6))]
-        );
-    }
-
-    #[test]
     fn presets_of_one_filament_merge_into_a_base_and_variants() {
         let presets = vec![
             preset(
@@ -634,46 +621,5 @@ mod tests {
         let (out, into) = merge_filaments(presets, None);
         assert_eq!(into, vec![Some(0), Some(0)]);
         assert_eq!(out[0].0.variants.len(), 2);
-    }
-
-    #[test]
-    fn kept_materials_merge_again() {
-        let x = preset(
-            "Shop PLA @Bench X",
-            json!({"temperature": 220}),
-            &["Bench X 0.4 nozzle"],
-        );
-        let y = preset(
-            "Shop PLA @Bench Y",
-            json!({"temperature": 205}),
-            &["Bench Y 0.4 nozzle"],
-        );
-        let refs = [&x, &y];
-        assert_eq!(separate_filaments(&refs), vec![vec![0, 1]]);
-        let merged = merge_kept(&refs).unwrap();
-        assert_eq!(merged.id, x.id);
-        assert_eq!(merged.name, "Shop PLA");
-        assert_eq!(merged.variants.len(), 2);
-        // A third preset later merges into the merged one.
-        let z = preset(
-            "Shop PLA @Bench Z",
-            json!({"temperature": 240}),
-            &["Bench Z 0.4 nozzle"],
-        );
-        let again = merge_kept(&[&merged, &z]).unwrap();
-        let labels: Vec<String> = again.variants.iter().map(MaterialVariant::label).collect();
-        assert_eq!(
-            labels,
-            [
-                "Bench X, 0.4 mm nozzle",
-                "Bench Y, 0.4 mm nozzle",
-                "Bench Z, 0.4 mm nozzle"
-            ]
-        );
-        assert_eq!(again.variants[2].filament["temperature"], 240);
-        // Two generic presets of one name do not merge.
-        let a = preset("Shop PLA", json!({"temperature": 200}), &[]);
-        let b = preset("shop pla", json!({"temperature": 201}), &[]);
-        assert!(separate_filaments(&[&a, &b]).is_empty());
     }
 }

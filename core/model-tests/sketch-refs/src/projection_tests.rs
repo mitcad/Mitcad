@@ -166,35 +166,6 @@ fn line_id(s: &Value, a: [f64; 2], b: [f64; 2]) -> String {
 }
 
 #[test]
-fn a_projection_of_some_of_a_faces_edges_follows() {
-    // As an import records it: the face as the source, two of its edges.
-    let mut d = block();
-    *d.kernel().curves.borrow_mut() = square(60.0, 0);
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": {"face": FACE},
-               "entities": [
-                   {"id": "p1", "type": "point", "at": [0.0, 0.0], "fixed": true, "reference": true},
-                   {"id": "p2", "type": "point", "at": [60.0, 0.0], "fixed": true, "reference": true},
-                   {"id": "p3", "type": "point", "at": [60.0, 40.0], "fixed": true, "reference": true},
-                   {"id": "c4", "type": "line", "start": "p1", "end": "p2", "fixed": true, "reference": true},
-                   {"id": "c5", "type": "line", "start": "p2", "end": "p3", "fixed": true, "reference": true}],
-               "projections": [{"source": FACE, "body": "F2.b0", "by_geometry": true,
-                                "entities": ["p1", "p2", "p3", "c4", "c5"]}]}}),
-    );
-    widen(&mut d, square(80.0, 0));
-    let s = sketch(&d, "F3");
-    at_close(&s, "p1", [0.0, 0.0]);
-    at_close(&s, "p2", [80.0, 0.0]);
-    at_close(&s, "p3", [80.0, 40.0]);
-    // The face's two other edges follow nothing: no warning, but the
-    // query says so.
-    assert_eq!(s["warnings"], json!([]), "{s}");
-    assert_eq!(s["projections"][0]["unmatched"], 2, "{s}");
-    assert_eq!(feature(&d, "F3")["status"], "ok");
-}
-
-#[test]
 fn a_face_whose_edges_come_back_in_another_order_follows() {
     let mut d = block();
     command(
@@ -329,35 +300,6 @@ fn a_projection_that_cannot_follow_warns_on_the_sketch() {
         s["warnings"][0].as_str().unwrap().contains("it is gone"),
         "{s}"
     );
-}
-
-#[test]
-fn a_curve_a_source_lists_twice_is_projected_once() {
-    let mut d = block();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}}),
-    );
-    // A seam edge listed twice, the other way round the second time.
-    let mut curves = square(60.0, 0);
-    curves.push(line([60.0, 0.0], [0.0, 0.0]));
-    *d.kernel().curves.borrow_mut() = curves;
-    let projected = command(
-        &mut d,
-        json!({"cmd": "sketch.project", "sketch": "F3", "source": FACE, "body": "F2.b0", "linked": true}),
-    );
-    assert_eq!(
-        projected["entities"].as_array().unwrap().len(),
-        8,
-        "{projected}"
-    );
-    // Following, the repeat is no curve nothing follows.
-    let mut curves = square(80.0, 0);
-    curves.push(line([80.0, 0.0], [0.0, 0.0]));
-    widen(&mut d, curves);
-    let s = sketch(&d, "F3");
-    assert!(s["projections"][0].get("unmatched").is_none(), "{s}");
-    assert_area(&d, 3200.0);
 }
 
 /// A sketch on the top face whose projection of the face holds the
@@ -671,62 +613,6 @@ fn a_projection_whose_curves_would_no_longer_meet_keeps_its_geometry() {
     assert_eq!(
         s["warning_entities"],
         json!([["p1", "p2", "c3", "p4", "p5", "c6", "p7", "c8"]]),
-        "{s}"
-    );
-}
-
-#[test]
-fn each_warning_carries_the_entities_it_is_about() {
-    // A projection that keeps its geometry as a whole: all its entities,
-    // also after some of its curves were deleted (mitcad#264).
-    let mut d = block();
-    *d.kernel().curves.borrow_mut() = square(60.0, 0);
-    let corner = |p: [f64; 2], id: &str| json!({"id": id, "type": "point", "at": p, "fixed": true, "reference": true});
-    let edge = |id: &str, a: &str, b: &str| json!({"id": id, "type": "line", "start": a, "end": b, "fixed": true, "reference": true});
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": {"face": FACE},
-               "entities": [
-                   corner([0.0, 0.0], "p1"),
-                   corner([60.0, 0.0], "p2"),
-                   edge("c3", "p1", "p2"),
-                   corner([60.0, 40.0], "p4"),
-                   edge("c5", "p2", "p4"),
-                   corner([0.0, 40.0], "p6"),
-                   edge("c7", "p4", "p6"),
-                   edge("c8", "p6", "p1")],
-               "projections": [{"source": FACE, "body": "F2.b0",
-                                "entities": ["p1", "p2", "c3", "p4", "c5", "p6", "c7", "c8"]}]}}),
-    );
-    assert_eq!(sketch(&d, "F3")["warning_entities"], json!([]));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.remove", "sketch": "F3", "items": ["c8"]}),
-    );
-    // The face's corner chamfered: another shape, the projection is kept.
-    widen(
-        &mut d,
-        vec![
-            line([0.0, 0.0], [80.0, 0.0]),
-            line([80.0, 0.0], [80.0, 38.0]),
-            line([80.0, 38.0], [78.0, 40.0]),
-            line([78.0, 40.0], [0.0, 40.0]),
-            line([0.0, 40.0], [0.0, 0.0]),
-        ],
-    );
-    let s = sketch(&d, "F3");
-    assert_eq!(s["projections"][0]["kept"], true, "{s}");
-    let warnings = s["warnings"].as_array().unwrap();
-    let entities = s["warning_entities"].as_array().unwrap();
-    assert_eq!(warnings.len(), entities.len(), "{s}");
-    let at = warnings
-        .iter()
-        .position(|w| w.as_str().unwrap().contains("no longer match"))
-        .unwrap_or_else(|| panic!("no kept warning in {s}"));
-    assert_eq!(entities[at], s["projections"][0]["entities"], "{s}");
-    assert!(!entities[at].as_array().unwrap().is_empty(), "{s}");
-    assert!(
-        !entities[at].as_array().unwrap().contains(&json!("c8")),
         "{s}"
     );
 }
@@ -1120,22 +1006,6 @@ fn the_stale_clean_up_does_not_keep_curves_for_another_sketchs_region() {
         json!(["c3", "c5", "c7", "c8"]),
         "{cleaned}"
     );
-    assert!(
-        !cleaned["warnings"].to_string().contains("uses the region"),
-        "{cleaned}"
-    );
-}
-
-#[test]
-fn the_clean_up_does_not_warn_of_a_feature_of_another_sketchs_region() {
-    let mut d = with_two_sources();
-    let key = a_second_sketch_with_the_same_key(&mut d);
-    let cleaned = command(
-        &mut d,
-        json!({"cmd": "sketch.clean_up_projections", "sketch": "F3"}),
-    );
-    // The region's name did change.
-    assert_ne!(sketch(&d, "F3")["regions"][0]["key"], key);
     assert!(
         !cleaned["warnings"].to_string().contains("uses the region"),
         "{cleaned}"

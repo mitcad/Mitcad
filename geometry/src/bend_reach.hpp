@@ -47,6 +47,23 @@ double farthest_along(const std::vector<TopoDS_Edge>& edges, const gp_Pnt& from,
 // later, or nowhere.
 bool square_to(const std::vector<TopoDS_Edge>& edges, const gp_Dir& along);
 
+// (mitcad#7561) No point of the edges is farther than this from `from`, by
+// their box.
+double reach_within(const std::vector<TopoDS_Edge>& edges, const gp_Pnt& from);
+
+// (mitcad#7561) Whether the spine is known to be smooth with no bend tighter
+// than `radius` (infinite: a straight one): a profile square to it that
+// reaches less far than that runs forwards all along, so its solid cannot be
+// turned inside out. Looked at span by span; false also where that does not
+// tell (a corner, a curve that turns fast between two of the points looked
+// at, an offset curve).
+bool bends_wider_than(const Spine& spine, double radius);
+
+// (mitcad#7561) Whether the spine is known to run one way through the planes
+// square to `normal`, never near along them: a profile in such a plane,
+// moved along it without turning, passes no place twice.
+bool runs_one_way(const Spine& spine, const gp_Dir& normal);
+
 // The edges of the loops' wires.
 std::vector<TopoDS_Edge> loop_edges(const std::vector<NamedWire>& loops);
 

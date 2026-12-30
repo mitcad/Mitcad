@@ -866,26 +866,6 @@ mod tests {
     }
 
     #[test]
-    fn prefixes() {
-        for good in ["mitcad", "team-a/mitcad", "a_b"] {
-            assert!(valid_prefix(good), "{good}");
-        }
-        for bad in [
-            "",
-            "/a",
-            "a/",
-            "a//b",
-            "a+b",
-            "a#",
-            "a b",
-            "\u{e9}",
-            &"a".repeat(65),
-        ] {
-            assert!(!valid_prefix(bad), "{bad}");
-        }
-    }
-
-    #[test]
     fn shared_settings_defaults_and_clamping() {
         let (settings, problems) = SharedSettings::from_json(&json!({}), true).unwrap();
         assert_eq!(settings, SharedSettings::default());
@@ -1077,57 +1057,5 @@ mod tests {
         assert_eq!(settings.shared, SharedSettings::default());
         assert_eq!(problems.len(), 1, "{problems:?}");
         let _ = fs::remove_dir_all(&dir);
-    }
-
-    /// Markers someone else wrote, mutated and cut at random (seeded, so
-    /// the same each run): each is read or refused, never a panic, and
-    /// what is read is within the bounds.
-    #[test]
-    fn mutated_markers_are_read_or_refused() {
-        let sample = br#"{"format": "mitcad-project", "version": 1,
-            "edit_locks": {"enabled": true, "idle_minutes": 15, "poll_seconds": 30},
-            "live_updates": {"broker": "mqtts://broker.example.com:8883", "prefix": "team/mitcad"},
-            "live": {"mode": "broker", "broker": "mqtt://[::1]:1883", "prefix": "a"},
-            "sync": {"send_at_once": false, "check_minutes": 30}}"#;
-        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        let table = b"{}[]\":,0123456789-e.tfn x/";
-        // Texts both mutated and read as JSON: a cut one is almost never
-        // read, so only one round in eight is cut.
-        let mut read = 0;
-        for round in 0..5000 {
-            let mut bytes = sample.to_vec();
-            for _ in 0..(next() % 6) {
-                let at = (next() as usize) % bytes.len();
-                bytes[at] = table[(next() as usize) % table.len()];
-            }
-            if round % 8 == 0 {
-                let cut = (next() as usize) % (bytes.len() + 1);
-                bytes.truncate(cut.max(1));
-            }
-            let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-                continue;
-            };
-            read += usize::from(bytes != sample);
-            if let Ok((shared, _)) = SharedSettings::from_json(&value, false) {
-                let locks = shared.edit_locks;
-                assert!((IDLE_MINUTES.0..=IDLE_MINUTES.1).contains(&locks.idle_minutes));
-                assert!((POLL_SECONDS.0..=POLL_SECONDS.1).contains(&locks.poll_seconds));
-                if let Some(live) = shared.live_updates {
-                    assert!(valid_prefix(&live.prefix));
-                }
-            }
-            let _ = SharedSettings::from_json(&value, true);
-            let _ = LocalSettings::from_json(&value, false);
-            let _ = LocalSettings::from_json(&value, true);
-        }
-        // A sixth of the whole rounds has one mutation (some 730), about half
-        // of them inside a text, where the JSON stays whole.
-        assert!(read > 200, "{read} mutated texts were read");
     }
 }

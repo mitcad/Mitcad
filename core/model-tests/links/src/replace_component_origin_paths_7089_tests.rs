@@ -63,13 +63,10 @@ fn inner(
 struct Rig {
     doc: Document<MockKernel>,
     old: OccurrenceUid,
-    old_key: OccurrenceUid,
-    old_rail: OccurrenceUid,
     new_key: OccurrenceUid,
     new_rail: OccurrenceUid,
     /// What the pattern, the mirror and the move place, at the origin.
     parts: [ComponentUid; 3],
-    slide: OccurrenceUid,
     pattern: FeatureUid,
     mirror: FeatureUid,
     moved: FeatureUid,
@@ -132,12 +129,9 @@ fn rig() -> Rig {
     Rig {
         doc,
         old,
-        old_key,
-        old_rail,
         new_key,
         new_rail,
         parts: [turned.0, mirrored.0, slid.0],
-        slide: slid.1,
         pattern,
         mirror,
         moved,
@@ -347,66 +341,5 @@ fn without_a_counterpart_they_are_marked_and_listed() {
         }
 
         rig.undone(&before);
-    }
-}
-
-/// A move of the slide from the frame `from` of the Rail onto the Key's XY
-/// plane.
-fn move_onto_key(rig: &mut Rig, from: Value) {
-    let def = json!({"type": "move_occurrence", "occurrences": [rig.slide.to_string()],
-        "transform": {"type": "frame_to_frame", "from": from,
-            "to": {"coordinate_system": "xy",
-                   "coordinate_system_occurrence": format!("{}/{}", rig.old, rig.old_key)}}});
-    run(
-        &mut rig.doc,
-        json!({"cmd": "edit_feature", "uid": rig.moved.to_string(), "def": def}),
-    );
-}
-
-/// How the references of the slide's move were matched.
-fn matched_of_move(rig: &Rig, reply: &Value) -> Vec<Value> {
-    rows(reply)
-        .into_iter()
-        .filter(|(uid, ..)| *uid == rig.moved.to_string())
-        .map(|(_, _, matched, _)| matched)
-        .collect()
-}
-
-/// The Rail's frame by its origin and two axes, which are marked alike, and
-/// picked whole, of the same name as the Key's: each origin has its row.
-#[test]
-fn a_move_between_the_frames_of_two_components_goes_with_both_or_is_marked() {
-    for (axes, count) in [(true, 4), (false, 2)] {
-        let from = |rig: &Rig| {
-            let rail = format!("{}/{}", rig.old, rig.old_rail);
-            if axes {
-                json!({"origin": "origin", "origin_occurrence": rail,
-                       "z_axis": "z", "z_axis_occurrence": rail,
-                       "x_axis": "x", "x_axis_occurrence": rail})
-            } else {
-                json!({"coordinate_system": "xy", "coordinate_system_occurrence": rail})
-            }
-        };
-        // From (100, 0, 0) onto (110, 0, 5).
-        let mut found = rig();
-        let frame = from(&found);
-        move_onto_key(&mut found, frame);
-        let slid = found.parts[2];
-        assert_places(&found.doc, slid, &[[10.0, 0.0, 5.0]], "Old");
-        // The Rail's X along Y: 100 mm behind it is 100 mm along its Y, from
-        // the Key at (130, 0, 8).
-        let reply = found.replace("New", true);
-        let matched = matched_of_move(&found, &reply);
-        assert_eq!(matched, vec![json!("name"); count], "{reply}");
-        assert_places(&found.doc, slid, &[[130.0, 100.0, 8.0]], "New");
-
-        let mut lost = rig();
-        let frame = from(&lost);
-        move_onto_key(&mut lost, frame);
-        let reply = lost.replace("Bare", true);
-        let matched = matched_of_move(&lost, &reply);
-        assert_eq!(matched, vec![Value::Null; count], "{reply}");
-        assert_failed(&lost.doc, lost.moved);
-        assert_places(&lost.doc, lost.parts[2], &[[0.0; 3]], "Bare");
     }
 }

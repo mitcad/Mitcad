@@ -214,6 +214,9 @@ impl<K: Kernel> Document<K> {
     pub fn state_to_edit(&self) -> DocState {
         let mut state = self.state.clone();
         self.saved_numbers.keep_from(&mut state);
+        // A design saved before mitcad#7673: its bodies' directions as they
+        // are now, to follow the bodies through the edit.
+        self.settle_body_directions(&mut state);
         state
     }
 

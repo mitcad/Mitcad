@@ -15,9 +15,7 @@
 #   5. OK: the wing, eleven ribs and four spar pieces, with the volumes of
 #      tools/wing-structure-reference.py, and the wing hidden in the same
 #      undo step. An edit shows it through all the same.
-# Run by tools/ui-wing-structure-test.sh (Linux),
-# tools/ui-windows-wing-structure-test.ps1 (Windows) and
-# tools/ui-macos-wing-structure-test.sh (macOS).
+# Run by tools/ui-wing-structure-test.sh.
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 model-command '{"cmd":"add_feature","def":{"type":"wing","plane":"xy","root_chord":"300 mm","root_profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"12 %"},"sections":[{"id":"p1","span":"600 mm","chord":"240 mm"},{"id":"p2","span":"400 mm","chord":"150 mm","profile":{"type":"naca_four_digit","camber_ratio":"0 %","camber_position_ratio":"0 %","thickness_ratio":"12 %"}}],"operation":"new_body"}}'

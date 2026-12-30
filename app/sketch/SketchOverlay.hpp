@@ -213,7 +213,8 @@ public:
   // projected curve, mitcad#4536; the custom width of fully constrained
   // curves where that style is on, mitcad#3201; else the plain width), of
   // those that come near `area` (view pixels). Not a line standing for a
-  // sketch axis, which the overlay draws itself.
+  // sketch axis, which the overlay draws itself, nor a body edge a tool can
+  // pick (mitcad#7744), which is no curve of the sketch.
   static std::vector<CurveStroke> curveStrokes(const SketchModel& model, const Projection& projection,
                                                const SketchView& viewer, const QRectF& area);
   // The halos of `halos` as paintDimensionHalo paints them, each one that
@@ -473,8 +474,11 @@ private:
   void paintSplineHandles(QPainter& painter) const;
   // Show Open Ends' marks (mitcad#5753): a hollow square in SketchOpenEnd
   // round each of the model's open ends, over the curves and their point
-  // markers, which show and are picked through it. Logged when what it
-  // draws changes ("Sketch open ends drawn: 6 on a light background").
+  // markers, which show and are picked through it, and a hollow circle of
+  // the same size round each end that touches a curve but is not attached
+  // (mitcad#7657). Logged when what it draws changes ("Sketch open ends
+  // drawn: 6 on a light background", "Sketch touching ends drawn: 1 on a
+  // light background").
   void paintOpenEnds(QPainter& painter);
   // The control polygons of the control point splines (mitcad#4358): thin
   // dashed lines between each one's control points in its curve's colour
@@ -659,6 +663,8 @@ private:
   QString m_loggedHoverOverPreview;
   // The last "Sketch open ends drawn:" line logged (mitcad#5753).
   QString m_loggedOpenEnds;
+  // The last "Sketch touching ends drawn:" line logged (mitcad#7657).
+  QString m_loggedTouchingEnds;
   // The last "Sketch symbol hover:" line logged (mitcad#5820).
   QString m_loggedSymbolHover = QStringLiteral("none");
 };

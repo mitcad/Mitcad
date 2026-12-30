@@ -21,13 +21,19 @@
 //! straight, so that the quarter chord's bends, and the outer section's part
 //! on a chord of 1 is `s`.
 //!
+//! On a panel that goes over into its neighbor without an edge
+//! (`ChordLaw::Joined`, `flow.rs`) the quarter chord's place, the chord, the
+//! incidence, the pivot and every point of the section at its own size are
+//! cubics of `s` instead.
+//!
 //! **Faces.** Without a twist every point of a section goes along a straight
 //! line and the face between two stations is ruled. With one it goes round
 //! the twist axis: the face is then a cubic spline along the span (C2)
 //! through as many exact sections as keep it within [`FIT_TOLERANCE`] of the
 //! wing's longest chord, with the exact derivatives at the two stations. So is
 //! that of an elliptical panel, whose sections lie the closer together the
-//! more the chord bends. Both the face and the panel's true section are splines on the sections' knots,
+//! more the chord bends, and that of a panel without an edge to its neighbor.
+//! Both the face and the panel's true section are splines on the sections' knots,
 //! so no point of one is farther from the other at the same place than their
 //! control points are, and those are compared.
 
@@ -38,9 +44,12 @@ use mitcad_sketch::airfoil::{
 use mitcad_sketch::geometry::{Nurbs, P2, dist};
 use mitcad_vec3::{Vec3, add_scaled, distance, norm};
 
+use crate::flow::{self, Cubic, Flow, PlaceSlope};
 use crate::law::{ChordArc, Spread};
 use crate::measure::greatest_thickness;
-use crate::spec::{ChordLaw, PanelSpec, QUARTER, Side, Station, WingSpec};
+use crate::spec::{
+    ChordLaw, EndProfile, PanelSpec, QUARTER, Side, Station, TipSpec, Transition, WingSpec,
+};
 use crate::spline::{Basis, clamped, flat, larger};
 use crate::tips::{self, Tip};
 
@@ -90,6 +99,8 @@ pub struct Panel {
     sections: Vec<f64>,
     /// An elliptical one's.
     bend: Option<Bend>,
+    /// Of one that goes over into a neighbor without an edge.
+    flow: Option<Flow>,
 }
 
 /// How the chord of an elliptical panel goes.
@@ -150,6 +161,8 @@ pub struct Wing {
     panels: Vec<Panel>,
     /// On a chord of 1, a station each, all on the same knots.
     sections: Vec<UnitSection>,
+    /// The section at the end of a wingtip that has one of its own.
+    end_section: Option<UnitSection>,
     /// The knots of the section curves.
     stations_u: Vec<f64>,
     tolerance: f64,
@@ -194,7 +207,7 @@ impl Row {
     }
 
     /// The farthest pole of one from the same pole of the other.
-    fn far(&self, other: &Self) -> f64 {
+    pub fn far(&self, other: &Self) -> f64 {
         let all = |row: &Self| -> Vec<Vec3> { [&row.upper[..], &row.lower[..]].concat() };
         all(self)
             .iter()
@@ -226,7 +239,7 @@ impl Skin {
 
     /// The cubic spline through sections at `at`, with the derivatives
     /// `start` and `end` at its ends.
-    fn through(at: &[f64], sections: &[Row], start: &Row, end: &Row) -> Self {
+    pub fn through(at: &[f64], sections: &[Row], start: &Row, end: &Row) -> Self {
         let count = at.len() + 2;
         let side = |side: Side| -> Vec<Vec<Vec3>> {
             let mut rows = vec![Vec::new(); count];
@@ -253,7 +266,7 @@ impl Skin {
     }
 
     /// The row of poles of the curves at `v`.
-    fn at(&self, v: f64) -> Row {
+    pub fn at(&self, v: f64) -> Row {
         let degree = self.degree as usize;
         let knots = flat(&self.knots, &self.mults);
         let basis = Basis::at(degree, &knots, self.rows.len(), v);
@@ -295,7 +308,26 @@ struct Motion {
     /// The chord and how it changes along z where the profile goes by the
     /// share: on an elliptical panel.
     own: Option<(f64, f64)>,
+    /// On a panel without an edge to its neighbor.
+    cubic: Option<OnCubic>,
 }
+
+/// Where on its cubics a panel without an edge to its neighbor is.
+#[derive(Clone, Copy)]
+struct OnCubic {
+    at: Cubic,
+    /// The chord there.
+    chord: f64,
+    /// How the chord changes along z at the panel's two ends.
+    ends: [f64; 2],
+}
+
+/// How a point or a direction of the section at its own size changes along z
+/// at the panel's two ends; only asked for on a panel without an edge to its
+/// neighbor.
+type Slopes = [P2; 2];
+
+const NO_SLOPES: Slopes = [[0.0; 2]; 2];
 
 impl Motion {
     /// A vector in the chord's own directions and its derivative, turned by
@@ -313,18 +345,34 @@ impl Motion {
         )
     }
 
-    /// The outer section's part of the blend on a chord of 1.
-    fn part(&self) -> f64 {
-        if self.own.is_some() {
-            return self.share;
+    /// How far along a chord of 1 a point of the section is that is so far at
+    /// the two ends.
+    fn along(&self, inner: f64, outer: f64, slopes: [f64; 2]) -> f64 {
+        if let Some(cubic) = &self.cubic {
+            let ends = [self.chords[0] * inner, self.chords[1] * outer];
+            return cubic.at.of(ends, slopes).0 / cubic.chord;
         }
-        let chord = self.chords[0] + self.share * (self.chords[1] - self.chords[0]);
-        self.share * self.chords[1] / chord
+        let part = if self.own.is_some() {
+            self.share
+        } else {
+            let chord = self.chords[0] + self.share * (self.chords[1] - self.chords[0]);
+            self.share * self.chords[1] / chord
+        };
+        inner + part * (outer - inner)
     }
 
     /// The blend of the inner and the outer end's vector at their own sizes,
     /// or on a chord of 1 and then at the chord's.
-    fn blend(&self, inner: P2, outer: P2) -> (P2, P2) {
+    fn blend(&self, inner: P2, outer: P2, slopes: Slopes) -> (P2, P2) {
+        if let Some(cubic) = &self.cubic {
+            let [x, y] = [0, 1].map(|k| {
+                cubic.at.of(
+                    [self.chords[0] * inner[k], self.chords[1] * outer[k]],
+                    [slopes[0][k], slopes[1][k]],
+                )
+            });
+            return ([x.0, y.0], [x.1, y.1]);
+        }
         if let Some((chord, slope)) = self.own {
             let on = [0, 1].map(|k| inner[k] + self.share * (outer[k] - inner[k]));
             return (
@@ -340,15 +388,27 @@ impl Motion {
         )
     }
 
+    /// The slopes of the point of the chord at `ratio`.
+    fn on_chord(&self, ratio: f64) -> Slopes {
+        self.cubic.map_or(NO_SLOPES, |cubic| {
+            cubic.ends.map(|slope| [ratio * slope, 0.0])
+        })
+    }
+
+    /// The point of the chord at `ratio`.
+    fn chord_point(&self, ratio: f64) -> (Vec3, Vec3) {
+        self.point([ratio, 0.0], [ratio, 0.0], self.on_chord(ratio))
+    }
+
     /// A direction of the section curves.
-    fn vector(&self, inner: P2, outer: P2) -> (Vec3, Vec3) {
-        let (w, dw) = self.blend(inner, outer);
+    fn vector(&self, inner: P2, outer: P2, slopes: Slopes) -> (Vec3, Vec3) {
+        let (w, dw) = self.blend(inner, outer, slopes);
         self.turned(w, dw)
     }
 
     /// A point of the section curves.
-    fn point(&self, inner: P2, outer: P2) -> (Vec3, Vec3) {
-        let (w, dw) = self.blend(inner, outer);
+    fn point(&self, inner: P2, outer: P2, slopes: Slopes) -> (Vec3, Vec3) {
+        let (w, dw) = self.blend(inner, outer, slopes);
         let (at, slope) = self.turned([w[0] - self.ahead, w[1]], [dw[0] - self.ahead_slope, dw[1]]);
         (
             [self.pivot[0] + at[0], self.pivot[1] + at[1], self.z],
@@ -369,6 +429,17 @@ impl StationPlace {
             pivot_ratio: self.pivot_ratio,
             x: self.x + (self.pivot_ratio - QUARTER) * self.chord,
             y: self.y,
+        }
+    }
+
+    /// What changes along the span but the place along it.
+    fn values(&self) -> PlaceSlope {
+        PlaceSlope {
+            x: self.x,
+            y: self.y,
+            chord: self.chord,
+            incidence: self.incidence,
+            pivot_ratio: self.pivot_ratio,
         }
     }
 
@@ -509,23 +580,29 @@ impl Wing {
             let which = if only { Which::OnlyTip } else { Which::Section };
             check_station(&panel.outer, which)?;
         }
+        let joins = joins(spec)?;
         let stations = places(spec);
-        let sections = fitted_sections(spec)?;
+        let (sections, end_section) = fitted_sections(spec)?;
         let longest = stations.iter().map(|s| s.chord).fold(0.0, f64::max);
+        let lengths: Vec<f64> = stations.windows(2).map(|w| w[1].z - w[0].z).collect();
+        let values: Vec<PlaceSlope> = stations.iter().map(StationPlace::values).collect();
+        let flows = flow::flows(&lengths, &joins, &values, &sections);
         let mut wing = Self {
             spec: spec.clone(),
             panels: spec
                 .panels
                 .iter()
                 .zip(stations.windows(2))
-                .map(|(panel, ends)| Panel {
+                .zip(flows)
+                .map(|((panel, ends), flow)| Panel {
                     number: panel.number,
                     name: panel.name.clone(),
                     start: ends[0].z,
                     end: ends[1].z,
                     sections: Vec::new(),
+                    flow,
                     bend: match panel.chord_law {
-                        ChordLaw::Linear => None,
+                        ChordLaw::Linear | ChordLaw::Joined(_) => None,
                         ChordLaw::Elliptical { arc } => Some(Bend {
                             arc: ChordArc::new(arc, [ends[0].chord, ends[1].chord]),
                             behind: panel.sweep_reference_ratio - QUARTER,
@@ -536,12 +613,14 @@ impl Wing {
             stations,
             stations_u: sections[0].upper.distinct_knots().0,
             sections,
+            end_section,
             tolerance: FIT_TOLERANCE * longest,
             least_edge: 0.0,
             tip: None,
         };
         wing.check_trailing_edge()?;
         for panel in 0..wing.panels.len() {
+            wing.check_flow(panel)?;
             wing.check_blend(panel)?;
             wing.panels[panel].sections = wing.enough_sections(panel)?;
         }
@@ -562,6 +641,36 @@ impl Wing {
     /// From the root to the wingtip's farthest point.
     pub fn overall_half_span(&self) -> f64 {
         self.half_span() + self.tip.as_ref().map_or(0.0, |tip| tip.extension)
+    }
+
+    /// From the root to the wingtip's end along the wing: the length of the
+    /// quarter chord's line as seen from the front, a winglet's with it.
+    /// Another wingtip counts as far as it reaches.
+    pub fn developed_half_span(&self) -> f64 {
+        /// Two Gauss points on so many parts of a panel that bends.
+        const PARTS: usize = 64;
+        let panels: f64 = self
+            .stations
+            .windows(2)
+            .zip(&self.panels)
+            .map(|(w, panel)| {
+                let (length, rise) = (w[1].z - w[0].z, w[1].y - w[0].y);
+                let Some(flow) = &panel.flow else {
+                    return length.hypot(rise);
+                };
+                let off = 0.5 / 3.0f64.sqrt();
+                (0..PARTS)
+                    .flat_map(|i| [0.5 - off, 0.5 + off].map(|at| (i as f64 + at) / PARTS as f64))
+                    .map(|share| {
+                        let slope = Cubic::at(share, length)
+                            .of([w[0].y, w[1].y], flow.places.map(|p| p.y))
+                            .1;
+                        0.5 * length / PARTS as f64 * slope.hypot(1.0)
+                    })
+                    .sum()
+            })
+            .sum();
+        panels + self.tip.as_ref().map_or(0.0, Tip::developed)
     }
 
     /// From the root outwards.
@@ -592,11 +701,15 @@ impl Wing {
             .windows(2)
             .zip(&self.panels)
             .map(|(w, panel)| {
-                let mean = match &panel.bend {
+                let length = w[1].z - w[0].z;
+                let mut mean = match &panel.bend {
                     Some(bend) => bend.arc.mean(),
                     None => 0.5 * (w[0].chord + w[1].chord),
                 };
-                mean * (w[1].z - w[0].z)
+                if let Some(flow) = &panel.flow {
+                    mean += length * (flow.places[0].chord - flow.places[1].chord) / 12.0;
+                }
+                mean * length
             })
             .sum()
     }
@@ -631,8 +744,9 @@ impl Wing {
     pub fn surface(&self, panel: usize, side: Side, u: f64, z: f64) -> SurfacePoint {
         let (motion, past) = self.motion_at(panel, z);
         let [a, b] = [panel, panel + 1].map(|i| unit_curve(&self.sections[i], side).eval(u));
-        let (at, dz) = motion.point(a[0], b[0]);
-        let (du, turn) = motion.vector(a[1], b[1]);
+        let [on, across] = self.curve_slopes(panel, side, u);
+        let (at, dz) = motion.point(a[0], b[0], on);
+        let (du, turn) = motion.vector(a[1], b[1], across);
         SurfacePoint {
             at: add_scaled(at, dz, past),
             du: add_scaled(du, turn, past),
@@ -647,11 +761,11 @@ impl Wing {
         let panel = self.panel_at(z);
         let (motion, _) = self.motion_at(panel, z);
         let ratio = chord_ratio.clamp(0.0, 1.0);
-        let part = motion.part();
         let along = |side: Side, u: f64| {
             let [a, b] =
                 [panel, panel + 1].map(|i| unit_curve(&self.sections[i], side).point(u)[0]);
-            a + part * (b - a)
+            let [on, _] = self.curve_slopes(panel, side, u);
+            motion.along(a, b, on.map(|slope| slope[0]))
         };
         let of = |side: Side, u: f64| self.surface(panel, side, u, z).at;
         let upper = parameter(ratio, &|u| along(Side::Upper, u));
@@ -672,9 +786,14 @@ impl Wing {
     /// [`Wing::at`] has as `chord_line`, without a search for the others.
     pub fn chord_point(&self, z: f64, chord_ratio: f64) -> Vec3 {
         let (motion, past) = self.motion_at(self.panel_at(z), z);
-        let ratio = chord_ratio.clamp(0.0, 1.0);
-        let (at, slope) = motion.point([ratio, 0.0], [ratio, 0.0]);
+        let (at, slope) = motion.chord_point(chord_ratio.clamp(0.0, 1.0));
         add_scaled(at, slope, past)
+    }
+
+    /// Whether the panel bends into a neighbor without an edge between them:
+    /// its values are cubics along the span.
+    pub fn bends(&self, panel: usize) -> bool {
+        self.panels[panel].flow.is_some()
     }
 
     /// The station that a panel split at `share` of its span gets there, so
@@ -683,6 +802,14 @@ impl Wing {
         let Some(ends) = self.stations.get(panel..panel + 2) else {
             return Err("the wing has no such panel".to_owned());
         };
+        if self.panels[panel].flow.is_some() {
+            return Err(
+                "a panel with a tangent or a smooth transition bends between its two stations, and \
+                 split in two it would have another shape: set its transitions to a break, split \
+                 it, then choose them again"
+                    .to_owned(),
+            );
+        }
         let span = ends[1].z - ends[0].z;
         if !(share * span >= MIN_SPAN && (1.0 - share) * span >= MIN_SPAN) {
             return Err(
@@ -772,8 +899,49 @@ impl Wing {
     /// The chord's point at `ratio` at the last station, and how it goes on
     /// for each millimeter along z.
     pub(crate) fn outward_point(&self, ratio: f64) -> (Vec3, Vec3) {
-        self.motion(self.panels.len() - 1, 1.0)
-            .point([ratio, 0.0], [ratio, 0.0])
+        self.motion(self.panels.len() - 1, 1.0).chord_point(ratio)
+    }
+
+    /// How the values and the poles of the last section, at their own size in
+    /// the chord's directions, go on along z.
+    pub(crate) fn outward_slopes(&self) -> (PlaceSlope, UnitSection) {
+        let last = self.panels.len() - 1;
+        if let Some(flow) = &self.panels[last].flow {
+            return (flow.places[1], flow.sections[1].clone());
+        }
+        let (a, b) = (&self.stations[last], &self.stations[last + 1]);
+        let motion = self.motion(last, 1.0);
+        let slope = |from: f64, to: f64| (to - from) / motion.length;
+        let mut place = PlaceSlope {
+            x: slope(a.x, b.x),
+            y: slope(a.y, b.y),
+            chord: slope(a.chord, b.chord),
+            incidence: slope(a.incidence, b.incidence),
+            pivot_ratio: slope(a.pivot_ratio, b.pivot_ratio),
+        };
+        if let (Some(bend), Some((_, bent))) = (&self.panels[last].bend, motion.own) {
+            place.x += bend.behind * (place.chord - bent);
+            place.chord = bent;
+        }
+        let mut section = self.sections[last + 1].clone();
+        for (curve, side) in [
+            (&mut section.upper, Side::Upper),
+            (&mut section.lower, Side::Lower),
+        ] {
+            let inner = &unit_curve(&self.sections[last], side).control;
+            for (pole, from) in curve.control.iter_mut().zip(inner) {
+                *pole = motion.blend(*from, *pole, NO_SLOPES).1;
+            }
+        }
+        (place, section)
+    }
+
+    /// The section at the end of a wingtip that has a section there, on a
+    /// chord of 1.
+    pub(crate) fn end_unit(&self) -> &UnitSection {
+        self.end_section
+            .as_ref()
+            .unwrap_or_else(|| self.last_unit())
     }
 
     /// Places along the last panel, its two ends among them, that show the
@@ -783,23 +951,25 @@ impl Wing {
         let last = self.panels.len() - 1;
         let [a, b] = [&self.stations[last], &self.stations[last + 1]];
         let turn = b.incidence - a.incidence;
+        let straight = !self.bends(last) && turn == 0.0 && a.pivot_ratio == b.pivot_ratio;
         let shares = match &self.panels[last].bend {
             Some(bend) => Spread::new(&bend.arc, turn).places(SPANS),
-            None if turn == 0.0 && a.pivot_ratio == b.pivot_ratio => vec![0.0, 1.0],
+            None if straight => vec![0.0, 1.0],
             None => (0..=SPANS).map(|i| i as f64 / SPANS as f64).collect(),
         };
         shares.iter().map(|s| a.z + s * (b.z - a.z)).collect()
     }
 
-    /// Whether the panel's chord goes along an arc.
+    /// Whether the panel's chord goes along an arc or a cubic: its surfaces
+    /// then bend also where its quarter chord does not.
     pub(crate) fn is_bent(&self, panel: usize) -> bool {
-        self.panels[panel].bend.is_some()
+        self.panels[panel].bend.is_some() || self.bends(panel)
     }
 
     /// The chord at the last station as a vector, and how it changes along z.
     pub(crate) fn outward_chord(&self) -> (Vec3, Vec3) {
-        self.motion(self.panels.len() - 1, 1.0)
-            .vector([1.0, 0.0], [1.0, 0.0])
+        let motion = self.motion(self.panels.len() - 1, 1.0);
+        motion.vector([1.0, 0.0], [1.0, 0.0], motion.on_chord(1.0))
     }
 
     pub(crate) fn station_row(&self, station: usize) -> Result<Row, String> {
@@ -833,13 +1003,56 @@ impl Wing {
             place.x += bend.behind * (place.chord - chord);
             place.chord = chord;
         }
+        if let Some(flow) = &self.panels[panel].flow {
+            let ends = [&self.stations[panel], &self.stations[panel + 1]];
+            let cubic = Cubic::at(share, ends[1].z - ends[0].z);
+            let of = |values: [f64; 2], slopes: [f64; 2]| cubic.of(values, slopes).0;
+            place.x = of(ends.map(|e| e.x), flow.places.map(|p| p.x));
+            place.y = of(ends.map(|e| e.y), flow.places.map(|p| p.y));
+            place.chord = of(ends.map(|e| e.chord), flow.places.map(|p| p.chord));
+            place.incidence = of(ends.map(|e| e.incidence), flow.places.map(|p| p.incidence));
+            place.pivot_ratio = of(
+                ends.map(|e| e.pivot_ratio),
+                flow.places.map(|p| p.pivot_ratio),
+            );
+        }
         place
+    }
+
+    /// How the point of a panel's section curves at `u` and their derivative
+    /// there, at their own size, change along z at the panel's two ends.
+    fn curve_slopes(&self, panel: usize, side: Side, u: f64) -> [Slopes; 2] {
+        let Some(flow) = &self.panels[panel].flow else {
+            return [NO_SLOPES; 2];
+        };
+        let [inner, outer] = [0, 1].map(|k: usize| unit_curve(&flow.sections[k], side).eval(u));
+        [[inner[0], outer[0]], [inner[1], outer[1]]]
     }
 
     /// The section of a panel on a chord of 1.
     fn unit_section(&self, panel: usize, share: f64) -> Result<UnitSection, String> {
         let [a, b] = [&self.stations[panel], &self.stations[panel + 1]];
-        let part = if self.is_bent(panel) {
+        if let Some(flow) = &self.panels[panel].flow {
+            let cubic = Cubic::at(share, b.z - a.z);
+            let chord = self.place(panel, share).chord;
+            let mut made = self.sections[panel].clone();
+            for (curve, side) in [
+                (&mut made.upper, Side::Upper),
+                (&mut made.lower, Side::Lower),
+            ] {
+                let outer = &unit_curve(&self.sections[panel + 1], side).control;
+                let [from, to] =
+                    [0, 1].map(|k: usize| &unit_curve(&flow.sections[k], side).control);
+                for (i, pole) in curve.control.iter_mut().enumerate() {
+                    *pole = [0, 1].map(|k| {
+                        let ends = [a.chord * pole[k], b.chord * outer[i][k]];
+                        cubic.of(ends, [from[i][k], to[i][k]]).0 / chord
+                    });
+                }
+            }
+            return Ok(made);
+        }
+        let part = if self.panels[panel].bend.is_some() {
             share
         } else {
             share * b.chord / a.towards(b, share).chord
@@ -871,7 +1084,26 @@ impl Wing {
             chord = bent;
             own = Some((place.chord, bent));
         }
-        let pivot = slope(a.pivot_ratio, b.pivot_ratio);
+        let mut pivot = slope(a.pivot_ratio, b.pivot_ratio);
+        let (mut rise, mut turn) = (slope(a.y, b.y), slope(a.incidence, b.incidence));
+        let mut cubic = None;
+        if let Some(flow) = &self.panels[panel].flow {
+            let at = Cubic::at(share, length);
+            let of = |values: [f64; 2], slopes: [f64; 2]| at.of(values, slopes).1;
+            quarter = of([a.x, b.x], flow.places.map(|p| p.x));
+            rise = of([a.y, b.y], flow.places.map(|p| p.y));
+            chord = of([a.chord, b.chord], flow.places.map(|p| p.chord));
+            turn = of([a.incidence, b.incidence], flow.places.map(|p| p.incidence));
+            pivot = of(
+                [a.pivot_ratio, b.pivot_ratio],
+                flow.places.map(|p| p.pivot_ratio),
+            );
+            cubic = Some(OnCubic {
+                at,
+                chord: place.chord,
+                ends: flow.places.map(|p| p.chord),
+            });
+        }
         let (sin, cos) = place.incidence.sin_cos();
         // The pivot moves along the chord with its share and the chord.
         let ahead_slope = pivot * place.chord + place.pivot_ratio * chord;
@@ -884,13 +1116,14 @@ impl Wing {
                 place.x + (place.pivot_ratio - QUARTER) * place.chord,
                 place.y,
             ],
-            pivot_slope: [quarter + ahead_slope - QUARTER * chord, slope(a.y, b.y)],
+            pivot_slope: [quarter + ahead_slope - QUARTER * chord, rise],
             ahead: place.pivot_ratio * place.chord,
             ahead_slope,
             sin,
             cos,
-            turn: slope(a.incidence, b.incidence),
+            turn,
             own,
+            cubic,
         }
     }
 
@@ -908,9 +1141,17 @@ impl Wing {
         let motion = self.motion(panel, share);
         let side = |side: Side| {
             let [a, b] = [panel, panel + 1].map(|i| &unit_curve(&self.sections[i], side).control);
+            let slopes = |i: usize| match &self.panels[panel].flow {
+                Some(flow) => flow
+                    .sections
+                    .each_ref()
+                    .map(|section| unit_curve(section, side).control[i]),
+                None => NO_SLOPES,
+            };
             a.iter()
                 .zip(b)
-                .map(|(a, b)| motion.point(*a, *b).1)
+                .enumerate()
+                .map(|(i, (a, b))| motion.point(*a, *b, slopes(i)).1)
                 .collect()
         };
         Row {
@@ -998,6 +1239,13 @@ impl Wing {
                          a longer chord at its narrow end or less twist",
                         self.panels[panel].name
                     )
+                } else if self.bends(panel) {
+                    format!(
+                        "the panel “{}” bends too sharply to go over into the next one without an \
+                         edge: use less difference between its stations or a longer span, or set \
+                         the transition to a break",
+                        self.panels[panel].name
+                    )
                 } else if only {
                     "the wing's tip is twisted too far against its root for so short a panel: use \
                      less twist or a longer span"
@@ -1052,11 +1300,40 @@ impl Wing {
         Ok(())
     }
 
+    /// Values that go along cubics can leave the range the stations' are in:
+    /// there is a section all along the panel.
+    fn check_flow(&self, panel: usize) -> Result<(), String> {
+        const PLACES: usize = 32;
+        if !self.bends(panel) {
+            return Ok(());
+        }
+        for i in 1..PLACES {
+            let share = i as f64 / PLACES as f64;
+            let place = self.place(panel, share);
+            let whole =
+                place.chord > 0.0 && place.incidence.abs() < std::f64::consts::FRAC_PI_2 && {
+                    let unit = self.unit_section(panel, share)?;
+                    let end = |curve: &Nurbs| curve.control[curve.control.len() - 1];
+                    unit.is_sharp()
+                        || place.chord * dist(end(&unit.upper), end(&unit.lower)) >= self.least_edge
+                };
+            if !whole {
+                return Err(format!(
+                    "without an edge to its neighbor the panel “{}” bends so far that its section \
+                     is lost between its two stations: use less difference in chord and twist, a \
+                     longer span, or set the transition to a break",
+                    self.panels[panel].name
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Two different profiles blend into sections of their own: none of
     /// them crosses itself.
     fn check_blend(&self, panel: usize) -> Result<(), String> {
         const BETWEEN: usize = 16;
-        if self.sections[panel] == self.sections[panel + 1] {
+        if !self.bends(panel) && self.sections[panel] == self.sections[panel + 1] {
             return Ok(());
         }
         for i in 1..BETWEEN {
@@ -1109,6 +1386,22 @@ fn parameter(ratio: f64, along: &dyn Fn(f64) -> f64) -> f64 {
     0.5 * (low + high)
 }
 
+/// What is between each two panels; None: an edge.
+fn joins(spec: &WingSpec) -> Result<Vec<Option<Transition>>, String> {
+    spec.panels
+        .windows(2)
+        .map(|pair| match (pair[0].chord_law, pair[1].chord_law) {
+            (ChordLaw::Joined(_), ChordLaw::Elliptical { .. }) => Err(format!(
+                "the panel “{}” has an elliptical chord distribution, which gives it a course of \
+                 its own: make its chord linear or set the transition into it to a break",
+                pair[1].name
+            )),
+            (ChordLaw::Joined(transition), _) => Ok(Some(transition)),
+            _ => Ok(None),
+        })
+        .collect()
+}
+
 /// Where the stations are.
 fn places(spec: &WingSpec) -> Vec<StationPlace> {
     let root = &spec.root;
@@ -1138,8 +1431,47 @@ fn places(spec: &WingSpec) -> Vec<StationPlace> {
     stations
 }
 
-/// The stations' sections on a chord of 1, all on the same knots.
-fn fitted_sections(spec: &WingSpec) -> Result<Vec<UnitSection>, String> {
+/// The airfoil at the end of a wingtip that has a section there, and its
+/// trailing edge on a chord of 1.
+fn tip_section(
+    spec: &WingSpec,
+) -> Result<Option<(&AirfoilProfile<f64>, UnitTrailingEdge)>, String> {
+    let (end, chord): (&Option<EndProfile>, f64) = match &spec.tip {
+        TipSpec::Winglet(winglet) => {
+            if !(winglet.chord.is_finite() && winglet.chord >= MIN_SPAN) {
+                return Err(
+                    "the chord at the winglet's tip is zero or too short to model".to_owned(),
+                );
+            }
+            (&winglet.end, winglet.chord)
+        }
+        TipSpec::Guided(guided) => match guided.end_chord() {
+            Some(chord) => (&guided.end, chord),
+            None if guided.end.is_some() => {
+                return Err(
+                    "the wingtip's two guide curves meet in a point, so there is no place for an \
+                     end profile: leave the profile out or end the curves apart"
+                        .to_owned(),
+                );
+            }
+            None => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let last = spec.panels.last().map_or(&spec.root, |panel| &panel.outer);
+    let (profile, edge) = match end {
+        Some(end) => (&end.profile, &end.trailing_edge),
+        None => (&last.profile, &last.trailing_edge),
+    };
+    profile
+        .check()
+        .map_err(|error| format!("profile of the wingtip: {error}"))?;
+    Ok(Some((profile, edge.on_unit_chord(chord)?)))
+}
+
+/// The stations' sections on a chord of 1 and the one at the wingtip's end,
+/// all on the same knots.
+fn fitted_sections(spec: &WingSpec) -> Result<(Vec<UnitSection>, Option<UnitSection>), String> {
     let stations: Vec<&Station> = std::iter::once(&spec.root)
         .chain(spec.panels.iter().map(|p| &p.outer))
         .collect();
@@ -1169,14 +1501,38 @@ fn fitted_sections(spec: &WingSpec) -> Result<Vec<UnitSection>, String> {
         });
         which.push(at);
     }
+    let end = tip_section(spec)?.map(|own| {
+        wanted.iter().position(|w| *w == own).unwrap_or_else(|| {
+            wanted.push(own);
+            wanted.len() - 1
+        })
+    });
     let fitted = UnitSection::matched(&wanted).map_err(|error| {
         // Whose fault it is, where one of them is not even a section alone.
         let own = which.iter().enumerate().find_map(|(i, at)| {
             let (profile, edge) = wanted[*at];
             UnitSection::new(profile, edge).err().map(|e| named(i, e))
         });
-        own.unwrap_or(error)
+        let of_the_tip = || {
+            let (profile, edge) = wanted[end?];
+            let error = UnitSection::new(profile, edge).err()?;
+            Some(format!("profile of the wingtip: {error}"))
+        };
+        own.or_else(of_the_tip).unwrap_or(error)
     })?;
+    if end.is_some_and(|end| {
+        fitted[end].is_sharp() != fitted[0].is_sharp()
+            && which
+                .iter()
+                .all(|at| fitted[*at].is_sharp() == fitted[0].is_sharp())
+    }) {
+        return Err(
+            "the wingtip's end and the wing do not fit together: one of them has a sharp trailing \
+             edge and the other does not. Choose a sharp or a custom trailing edge for the wing, \
+             or another profile for the wingtip"
+                .to_owned(),
+        );
+    }
     if fitted.iter().any(|s| s.is_sharp() != fitted[0].is_sharp()) {
         return Err(if several {
             "some sections of the wing have a sharp trailing edge and others do not: choose a \
@@ -1188,7 +1544,10 @@ fn fitted_sections(spec: &WingSpec) -> Result<Vec<UnitSection>, String> {
                 .to_owned()
         });
     }
-    Ok(which.iter().map(|at| fitted[*at].clone()).collect())
+    Ok((
+        which.iter().map(|at| fitted[*at].clone()).collect(),
+        end.map(|at| fitted[at].clone()),
+    ))
 }
 
 /// The name of the section between two profiles: both of theirs.

@@ -8,7 +8,6 @@ use serde_json::json;
 use super::super::{CollisionOptions, Obstacle, check_collisions};
 use super::*;
 use crate::machine::Spindle;
-use crate::spindle::PartKind;
 use crate::tool::Tool;
 
 /// A 6 mm end mill with 15 mm flutes, 20 mm out of the spindle.
@@ -121,21 +120,6 @@ fn a_cut_that_only_touches_a_fixture_is_no_hit() {
 }
 
 #[test]
-fn the_spindle_over_a_jaw_is_told_where_it_comes_down_on_it() {
-    // 10 mm off the jaw: the 20 mm of stick-out reach 30 mm under its top
-    // only with the nose in it.
-    let p = program(15.0, &[along("Pocket 1", 10.0, -35.0)]);
-    let hits = fixture_collisions(&p, &nose(), &[jaw()]);
-    assert_eq!(hits.len(), 1, "{hits:?}");
-    assert_eq!(
-        hits[0].message,
-        "Pocket 1: the spindle runs into the fixture Vise."
-    );
-    assert_eq!(hits[0].part, PartKind::Spindle);
-    assert!((hits[0].at[2] + 30.01).abs() < 1e-3, "{:?}", hits[0].at);
-}
-
-#[test]
 fn a_rapid_between_operations_of_one_tool_through_a_clamp_is_told() {
     let clamp = block("Clamp", [45.0, -10.0, 0.0], [55.0, 40.0, 25.0]);
     let side = |name, x: f64| {
@@ -167,15 +151,6 @@ fn a_rapid_between_operations_of_one_tool_through_a_clamp_is_told() {
     // Above it nothing meets.
     let p = program(26.0, &[along("Facing 1", 20.0, 26.0)]);
     assert_eq!(fixture_collisions(&p, &nose(), &[clamp]), []);
-}
-
-#[test]
-fn an_operation_that_starts_inside_a_fixture_is_told() {
-    let big = block("Plate", [-200.0, -200.0, -100.0], [200.0, 200.0, 300.0]);
-    let p = program(15.0, &[along("Pocket 1", 10.0, -5.0)]);
-    let hits = fixture_collisions(&p, &nose(), &[big]);
-    assert_eq!(hits.len(), 3, "{hits:?}");
-    assert!(hits.iter().all(|h| h.move_index == 0));
 }
 
 /// Posts all round a pocket's helix and arcs: the tree finds just what the

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Results panel's note on the shown range (mitcad#7146, app/COMMANDS.md
-// "Simulate: Hide Mesh, and which way Green to Red runs"): the lowest and the
-// highest value with their colors, whether the results are out of date, and
+// "Simulate: Hide Mesh, and which way the Traffic Palette runs"): the lowest
+// and the highest value with their colors, whether the results are out of date, and
 // the values nothing drawn shows. Each line is one or two whole sentences of
 // the catalogs, looked up as one text, with places for values with their
 // units only. Plain Qt Core.

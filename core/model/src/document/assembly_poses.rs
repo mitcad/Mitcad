@@ -221,9 +221,14 @@ impl<K: Kernel> Document<K> {
             return Err(error);
         }
         let saved = !self.is_modified();
+        let opened = self.only_opening_changed();
         self.state_changed();
         if saved {
             self.saved_revision = Some(self.revision);
+        }
+        // One that only its opening changed stays so too (mitcad#7823).
+        if opened {
+            self.opened_renamed = Some(self.revision);
         }
         Ok(())
     }

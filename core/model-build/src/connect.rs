@@ -48,6 +48,7 @@ use mitcad_model::joints::{JointKind, Motion, SlideAxis};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::library::LibraryRequest;
 use mitcad_model::part_options::PartValue;
+use mitcad_model::standards_region::StandardsRegion;
 use mitcad_model::transform::Transform;
 use mitcad_model::{DocState, Document, ModelError};
 
@@ -95,6 +96,20 @@ pub struct ConnectInput {
     /// the command, set where connectors are planned together or anew.
     #[serde(skip)]
     pub aside: Aside,
+    // Ways of joining two profiles (mitcad#7472, `connection.rs`).
+    /// A library's connection instead of `part`: its parts and its holes in
+    /// both profiles.
+    #[serde(default)]
+    pub connection: Option<crate::ConnectionInput>,
+    /// More junctions connected the same way, in one undo step.
+    #[serde(default)]
+    pub junctions: Vec<String>,
+    /// What connects the profiles there now goes first.
+    #[serde(default)]
+    pub replace: bool,
+    /// Only takes what connects them away.
+    #[serde(default)]
+    pub disconnect: bool,
 }
 
 /// Which slot of a side a connector goes on (mitcad#3654): `build_connect`'s
@@ -356,26 +371,31 @@ fn origin_of(path: &[OccurrenceUid], part: FeatureUid, name: &str) -> JointOrigi
 
 /// A library reference resolved against the library it came with: its
 /// URL and version when it names the same library, else the library's
-/// default branch.
-pub(crate) fn request_of(reference: &PartRef, with: &LibrarySourceDef) -> PartInput {
-    let same = reference.library == with.library.library || reference.library.is_empty();
+/// default branch. It is named by the standards of `region`, as the part it
+/// comes with (mitcad#7938).
+pub(crate) fn request_of(
+    reference: &PartRef,
+    with: &mitcad_model::library::LibraryRef,
+    region: Option<StandardsRegion>,
+) -> PartInput {
+    let same = reference.library == with.library || reference.library.is_empty();
     PartInput {
         library: Some(if reference.library.is_empty() {
-            with.library.library.clone()
+            with.library.clone()
         } else {
             reference.library.clone()
         }),
         url: if !reference.url.is_empty() {
             reference.url.clone()
         } else if same {
-            with.library.url.clone()
+            with.url.clone()
         } else {
             String::new()
         },
         rev: Some(if !reference.rev.is_empty() {
             reference.rev.clone()
         } else if same {
-            with.library.rev.clone()
+            with.rev.clone()
         } else {
             "HEAD".to_owned()
         }),
@@ -384,6 +404,7 @@ pub(crate) fn request_of(reference: &PartRef, with: &LibrarySourceDef) -> PartIn
         source: None,
         parameters: BTreeMap::new(),
         section: None,
+        standards_region: region,
     }
 }
 
@@ -410,6 +431,12 @@ pub(crate) fn make_piece(
             }
         }
     } else {
+        // Its rows' standards, for a source saved without them, as
+        // `make_part` keeps them: the one it is named by is of them
+        // (mitcad#7938).
+        if piece.record.standard.is_some() {
+            state.library_sources.keep(&piece.source.def);
+        }
         piece.source.def.id
     };
     let name = state.free_component_name(&piece.name);
@@ -464,6 +491,8 @@ pub(crate) fn make_piece(
             start: BTreeMap::new(),
             offset_from: Default::default(),
             gap: None,
+            place: None,
+            aim: None,
         }),
         active,
     )?;
@@ -563,6 +592,7 @@ fn plan_refit<K: Kernel>(
         part: PartInput {
             source: Some(id),
             config: info.def.as_ref().and_then(|d| d.config.clone()),
+            standards_region: info.record.standards_region(),
             ..PartInput::default()
         },
         fasteners: true,
@@ -622,6 +652,11 @@ pub(crate) fn refasten<K: Kernel>(
             "the component is no connector: it brings no fasteners",
         ));
     };
+    if info.record.connection.is_some() {
+        return Err(refuse(
+            "its screws belong to the connection: choose another connection instead",
+        ));
+    }
     if input.at.is_some()
         || input.rotate.is_some()
         || input.flip.is_some()
@@ -708,6 +743,85 @@ pub(crate) fn refasten<K: Kernel>(
         Ok((label, ()))
     })?;
     Ok((vec!["fasteners".to_owned()], warnings))
+}
+
+/// A slot connector where its junction puts it now that the profiles there
+/// are others (mitcad#7465): its joint and the holes it needs edited, its
+/// fasteners staying on its frames. One placed by hand elsewhere than at a
+/// junction, or by a timber or an outer connector's rules, stays.
+pub(crate) fn place_connector_again<K: Kernel>(
+    doc: &mut Document<K>,
+    component: ComponentUid,
+) -> Result<(), ModelError> {
+    let Some(info) = doc.part_info(component) else {
+        return Ok(());
+    };
+    let (Some(junction), Some(joint), Some(id), Some(part)) = (
+        info.record.junction.clone(),
+        info.record.joint,
+        info.record.source,
+        info.part,
+    ) else {
+        return Ok(());
+    };
+    let slot_connector =
+        info.meta.wood.is_none() && info.meta.connector.as_ref().is_some_and(|c| !c.is_outer());
+    if !slot_connector {
+        return Ok(());
+    }
+    let holes: Vec<FeatureUid> = info
+        .record
+        .adds
+        .iter()
+        .filter_map(|item| match item {
+            BuildItem::Feature(f) => Some(*f),
+            BuildItem::Component(_) => None,
+        })
+        .collect();
+    let plan = doc.plan_connect(&ConnectInput {
+        junction,
+        part: PartInput {
+            source: Some(id),
+            config: info.config(),
+            ..PartInput::default()
+        },
+        fasteners: false,
+        machining: !holes.is_empty(),
+        flip: info.record.connector_flip,
+        slot: info.record.connector_slot.map(SlotChoice::Number),
+        ..ConnectInput::default()
+    })?;
+    let mut def =
+        joint_input(doc, joint).ok_or_else(|| refuse(format!("{}'s joint is gone", info.name)))?;
+    let piece = &plan.connector;
+    if let Some(own) = &piece.own {
+        def.a.geometry = GeomRef::Mount {
+            feature: part,
+            name: own.clone(),
+        };
+    }
+    def.b = piece.b.clone();
+    def.flip = piece.flip;
+    def.angle = (piece.angle.abs() > 1e-12).then_some(ValueInput::Number(piece.angle));
+    if let Some((motion, value)) = &piece.slide_value {
+        def.position.insert(*motion, value.clone());
+    }
+    let mut hole_defs = Vec::new();
+    if holes.len() == plan.holes.len() {
+        for (uid, hole) in holes.iter().zip(&plan.holes) {
+            let hole_def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
+                .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
+            hole_defs.push((*uid, hole_def));
+        }
+    }
+    let label = format!("Edit {}", info.name);
+    doc.apply(|state| {
+        state.edit_feature(joint, &FeatureDef::Joint(def))?;
+        for (uid, hole_def) in &hole_defs {
+            state.edit_feature(*uid, hole_def)?;
+        }
+        Ok((label, ()))
+    })
 }
 
 /// The new part's evaluated frames and box in its own coordinates.
@@ -1216,7 +1330,7 @@ fn fastener_hardware<K: Kernel>(
         let Some(reference) = reference else {
             continue;
         };
-        let part = request_of(reference, &source.def);
+        let part = request_of(reference, &source.def.library, source.region);
         let used = match doc.fastener_source(&part) {
             Ok(used) => used,
             Err(e) => {
@@ -1302,8 +1416,7 @@ fn fastener_hardware<K: Kernel>(
             }
             let used = &part.used;
             let flabel = used.def.label();
-            let designation =
-                crate::parts::designation(&used.def, used.config.as_deref(), &BTreeMap::new());
+            let (designation, standard) = used.named(&BTreeMap::new());
             out.in_hole.push(hole);
             out.pieces.push(Piece {
                 name: if designation.is_empty() {
@@ -1334,6 +1447,7 @@ fn fastener_hardware<K: Kernel>(
                 record: BuildRecord {
                     role: BuildRole::Fastener,
                     rule: Some(CONNECT_RULE),
+                    standard,
                     ..BuildRecord::default()
                 },
             });
@@ -1343,7 +1457,7 @@ fn fastener_hardware<K: Kernel>(
 }
 
 /// Whether two placements are the same within a nanometre.
-fn same_place(a: &Transform, b: &Transform) -> bool {
+pub(crate) fn same_place(a: &Transform, b: &Transform) -> bool {
     parts(a)
         .iter()
         .zip(parts(b).iter())
@@ -1351,15 +1465,18 @@ fn same_place(a: &Transform, b: &Transform) -> bool {
 }
 
 /// A source the design holds, as BUILD uses it; one without `build` (a
-/// screw) as a fastener.
+/// screw) as a fastener. What it brings is named by the standards of
+/// `region` (mitcad#7938).
 fn held_source<K: Kernel>(
     doc: &Document<K>,
     id: crate::SourceId,
     config: Option<String>,
+    region: Option<StandardsRegion>,
 ) -> Option<SourceUse> {
     let part = PartInput {
         source: Some(id),
         config: config.clone(),
+        standards_region: region,
         ..PartInput::default()
     };
     if let Ok(used) = doc.source_use(&part) {
@@ -1374,6 +1491,7 @@ fn held_source<K: Kernel>(
         def,
         new: false,
         config,
+        region,
     })
 }
 
@@ -1411,7 +1529,7 @@ fn reversed_fasteners<K: Kernel>(
             let config = doc
                 .part_info(c.uid)
                 .and_then(|i| i.def.and_then(|d| d.config));
-            let used = held_source(doc, source, config)?;
+            let used = held_source(doc, source, config, record.standards_region())?;
             let in_slot = used
                 .meta
                 .frames
@@ -1454,6 +1572,7 @@ fn unholed<K: Kernel>(doc: &Document<K>) -> Vec<Unholed> {
         if record.role != BuildRole::Connector
             || record.rule != Some(CONNECT_RULE)
             || record.junction.is_none()
+            || record.connection.is_some()
         {
             continue;
         }
@@ -1464,7 +1583,7 @@ fn unholed<K: Kernel>(doc: &Document<K>) -> Vec<Unholed> {
         let config = doc
             .part_info(c.uid)
             .and_then(|i| i.def.and_then(|d| d.config));
-        let Some(source) = held_source(doc, id, config) else {
+        let Some(source) = held_source(doc, id, config, record.standards_region()) else {
             continue;
         };
         let Some(meta) = source.meta.connector.as_ref() else {
@@ -1821,13 +1940,22 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 .map(|(n, t)| vec![((*n).clone(), **t)])
                 .unwrap_or_default(),
             ConnectRule::Current => {
+                // One that goes on a's end goes on the end that meets
+                // (mitcad#7472), not on the first of the two.
+                let on_end = mate_a.to == "end" && a.frame_kind(&a_end) == "end";
                 let best = candidates
                     .iter()
                     .map(|(_, t)| facing(t))
                     .fold(f64::NEG_INFINITY, f64::max);
                 let mut side: Vec<(String, Transform)> = candidates
                     .iter()
-                    .filter(|(_, t)| facing(t) >= best - 1e-6)
+                    .filter(|(n, t)| {
+                        if on_end {
+                            **n == a_end
+                        } else {
+                            facing(t) >= best - 1e-6
+                        }
+                    })
                     .map(|(n, t)| ((*n).clone(), **t))
                     .collect();
                 side.sort_by(|x, y| {
@@ -1888,6 +2016,9 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         } else {
             None
         };
+        // On a's end nothing runs along a: no length to go back from, and it
+        // turns about the end's axis (mitcad#7472).
+        let on_end = rule == ConnectRule::Current && a.frame_kind(&a_frame_name) == "end";
         // The connector with mate `first` on a's frame and `second` on b.
         let seat_with = |first: &crate::Mate, second: Option<&crate::Mate>| {
             let own_first = *mounts
@@ -1903,7 +2034,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 }
                 None => (0.0, false),
             };
-            let (value, tx) = match (a_end_b, a.length) {
+            let (value, tx) = match (a_end_b && !on_end, a.length) {
                 (true, Some((id, l))) => {
                     let back = seat.map_or(0.0, |s| snap(l - s));
                     let d = h + back;
@@ -1930,14 +2061,29 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     (ValueInput::Number(d), d)
                 }
             };
-            let angle = if turn { PI } else { 0.0 };
             let frame_b = self
                 .path_transform(&a_path)
                 .after(&a_frame)
                 .after(&Transform::translation([tx, 0.0, 0.0]));
-            let placement = frame_b
-                .after(&mitcad_model::internal::joints::alignment(angle, 0.0, true))
-                .after(&inverse(&own_first));
+            let placed_at = |angle: f64| {
+                frame_b
+                    .after(&mitcad_model::internal::joints::alignment(angle, 0.0, true))
+                    .after(&inverse(&own_first))
+            };
+            // On an end: the first quarter turn that lays the second mate's
+            // x along b's slot.
+            let quarter = second
+                .and_then(|m| mounts.get(&m.frame))
+                .filter(|_| on_end && on_side)
+                .and_then(|own_second| {
+                    [0.0, 0.5, 1.0, 1.5].into_iter().map(|q| q * PI).find(|q| {
+                        let x = placed_at(*q).apply_vector(x_axis(own_second));
+                        let along = dot(self.host_placement().apply_vector(x), junction.b_axis);
+                        along.abs() > 1.0 - 1e-6
+                    })
+                });
+            let angle = quarter.unwrap_or(if turn { PI } else { 0.0 });
+            let placement = placed_at(angle);
             Ok::<Seated, ModelError>(Seated {
                 own: first.frame.clone(),
                 value,
@@ -2031,8 +2177,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         } else {
             (a_frame_name, seated.placement)
         };
-        let designation =
-            crate::parts::designation(&source.def, source.config.as_deref(), &BTreeMap::new());
+        let (designation, standard) = source.named(&BTreeMap::new());
         let name = input.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
                 label.clone()
@@ -2062,6 +2207,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     Some(SlotChoice::Number(n)) => Some(n),
                     _ => None,
                 },
+                standard,
                 ..BuildRecord::default()
             },
         };
@@ -2153,6 +2299,15 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
     }
 
     fn build_connect(&mut self, input: &ConnectInput) -> Result<Placed, ModelError> {
+        // A library's connection, several junctions, one connected already
+        // (mitcad#7472).
+        if input.connection.is_some()
+            || !input.junctions.is_empty()
+            || input.replace
+            || input.disconnect
+        {
+            return crate::connection::ConnectionBuild::build_connection(self, input);
+        }
         // Timber (mitcad#478): joinery, wood fasteners, outer connectors.
         if input.joint.is_some() {
             return self.build_joinery(input);
@@ -2216,7 +2371,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     fits: None,
                     set: Vec::new(),
                     members,
-                    frame: None,
+                    ..Placed::default()
                 },
             ))
         })
@@ -2263,6 +2418,36 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             }
             return Ok(None);
         }
+        // A connection's Flip (mitcad#7472): made again the other way round.
+        if let Some(record) = info.record.connection.clone() {
+            if input.slot.is_some() {
+                return Err(refuse(format!(
+                    "{} is on every slot its connection needs: it has no Slot",
+                    info.name
+                )));
+            }
+            let flip = input.flip.unwrap_or(info.record.connector_flip);
+            if flip != info.record.connector_flip {
+                crate::connection::ConnectionBuild::build_connection(
+                    self,
+                    &ConnectInput {
+                        junction: info.record.junction.clone().unwrap_or_default(),
+                        connection: Some(crate::ConnectionInput {
+                            library: record.library.clone(),
+                            url: record.url.clone(),
+                            rev: record.rev.clone(),
+                            id: record.id.clone(),
+                            mounted: record.mounted,
+                            flip,
+                            standards_region: record.standards_region,
+                        }),
+                        replace: true,
+                        ..ConnectInput::default()
+                    },
+                )?;
+            }
+            return Ok(Some(vec!["flip".to_owned()]));
+        }
         let (Some(junction), Some(joint), Some(id), Some(part)) = (
             info.record.junction.clone(),
             info.record.joint,
@@ -2288,7 +2473,8 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             ));
         }
         let config = info.def.as_ref().and_then(|d| d.config.clone());
-        let Some(source) = held_source(self, id, config.clone()) else {
+        let region = info.record.standards_region();
+        let Some(source) = held_source(self, id, config.clone(), region) else {
             return Err(refuse(format!("{}'s source is gone", info.name)));
         };
         // Slot connectors only: timber's are placed by their own rules.
@@ -2337,6 +2523,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             part: PartInput {
                 source: Some(id),
                 config,
+                standards_region: region,
                 ..PartInput::default()
             },
             fasteners: refit,
@@ -2465,7 +2652,8 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 continue;
             };
             let config = info.def.as_ref().and_then(|d| d.config.clone());
-            let Some(source) = held_source(self, id, config.clone()) else {
+            let region = info.record.standards_region();
+            let Some(source) = held_source(self, id, config.clone(), region) else {
                 continue;
             };
             // Slot connectors only: timber's are placed by their own rules.
@@ -2545,7 +2733,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 let fconfig = self
                     .part_info(*c)
                     .and_then(|i| i.def.and_then(|d| d.config));
-                let Some(used) = held_source(self, fid, fconfig) else {
+                let Some(used) = held_source(self, fid, fconfig, r.standards_region()) else {
                     continue;
                 };
                 let Ok((_, fbounds)) = evaluated(self, &used, &[]) else {
@@ -2938,11 +3126,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 thread_end: false,
             }),
         };
-        let designation = crate::parts::designation(
-            &source.def,
-            source.config.as_deref(),
-            &sized.into_iter().collect(),
-        );
+        let (designation, standard) = source.named(&sized.into_iter().collect());
         let name = input.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
                 label.clone()
@@ -2955,7 +3139,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         if panel.on_surface()
             && let Some(clamp) = &panel.clamp
         {
-            let part = request_of(clamp, &source.def);
+            let part = request_of(clamp, &source.def.library, source.region);
             match self.fastener_source(&part) {
                 Ok(used) => {
                     let (cmounts, cbounds) = evaluated(self, &used, &[])?;
@@ -2985,6 +3169,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     for tx in at {
                         let record = BuildRecord {
                             role: BuildRole::Fastener,
+                            standard: used.standard(&BTreeMap::new()),
                             ..BuildRecord::default()
                         };
                         clamps.push(Piece {
@@ -3021,6 +3206,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 slide_value: None,
                 record: BuildRecord {
                     role: BuildRole::Panel,
+                    standard,
                     ..BuildRecord::default()
                 },
             },
@@ -3099,7 +3285,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     fits: Some((plan.fits, plan.reason.clone())),
                     set: Vec::new(),
                     members: Vec::new(),
-                    frame: None,
+                    ..Placed::default()
                 },
             ))
         })
@@ -3146,6 +3332,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         // sketch line (mitcad#2234): left square, in the same undo step.
         let orphaned = crate::conditions::ConditionsCrateOps::orphaned_joints(self, &targets);
         let depth = self.undo_depth();
+        let held = self.held_sides();
         let mut removed = self.apply_deletion(|state| {
             let mut out = RemoveResult::default();
             let mut freed_of = Vec::new();
@@ -3158,6 +3345,9 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     freed_of.push((c, plan.name.clone()));
                 }
             }
+            // With the sides of the joints that went, what is joined to them
+            // stays where it is (mitcad#7950).
+            state.hold_sides(out.features.iter().copied(), &BTreeSet::new(), &held);
             // The parts that stayed, freed of what went, in words
             // (mitcad#1811); one a later plan removed is not among them.
             for (c, from) in freed_of {
@@ -3256,6 +3446,7 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                         def,
                         new: false,
                         config: part.config.clone(),
+                        region: part.standards_region,
                     });
                 }
                 let resolver = self
@@ -3275,10 +3466,15 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                         .library_sources
                         .find(&read.library, &read.component, &read.rev)
                     {
-                        Some(id) => (
-                            state.library_sources.get(id).cloned().expect("found"),
-                            false,
-                        ),
+                        Some(id) => {
+                            let mut kept = state.library_sources.get(id).cloned().expect("found");
+                            // Saved without its rows' standards: the one of
+                            // the region is among them (mitcad#7938).
+                            if part.standards_region.is_some() {
+                                kept.take_rows(&read);
+                            }
+                            (kept, false)
+                        }
                         None => (
                             LibrarySourceDef::from_library(state.library_sources.next_id(), &read)
                                 .map_err(refuse)?,
@@ -3293,6 +3489,7 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                     def,
                     new,
                     config: part.config.clone(),
+                    region: part.standards_region,
                 })
             }
             // A source of the design named by its id (Mount Component's
@@ -3312,6 +3509,7 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                         def,
                         new: false,
                         config: part.config.clone(),
+                        region: part.standards_region,
                     }),
                     _ => Err(e),
                 }
@@ -3377,6 +3575,8 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                 components.insert(c.uid);
             }
         }
+        // The frame plates on what goes, with their bolts (mitcad#7286).
+        crate::frame_plate::plates_of_removed(self, &mut components, &mut features);
         // Other parts' bound lengths that end on (or start from) what goes.
         let mut others = Vec::new();
         for part in self.build_parts_info() {
@@ -3521,6 +3721,12 @@ pub(crate) fn apply_remove(
 ) -> Result<RemoveResult, ModelError> {
     let components = &plan.components;
     let component = plan.component;
+    // A hole that another connection needs too stays, on that one
+    // (mitcad#7472).
+    let kept = crate::connection::kept_holes(&state.assembly, components);
+    for hole in &kept {
+        crate::connection::stand_again(state, hole)?;
+    }
     let mut detached = Vec::new();
     for (other, bound, part) in &plan.others {
         if state.position(*bound).is_none() {
@@ -3541,12 +3747,17 @@ pub(crate) fn apply_remove(
     crate::frames::hand_over_frame(state, components);
     // An end cap's member that stays gets its length back (mitcad#2243).
     crate::end_cap::release_caps(state, components)?;
+    // A frame plate's likewise, and an end coped to a member that goes
+    // (mitcad#7286).
+    crate::frame_plate::release_plates(state, components)?;
+    crate::cope::release_copes(state, components)?;
     let mut removed = Vec::new();
     let features: BTreeSet<FeatureUid> = plan
         .features
         .iter()
         .copied()
         .filter(|f| state.position(*f).is_some())
+        .filter(|f| !kept.iter().any(|h| h.hole == *f || h.stands_on.contains(f)))
         .collect();
     if !features.is_empty() {
         let mut all = features.clone();
@@ -3604,7 +3815,11 @@ pub(crate) fn apply_remove(
 /// The information that a part placed on a removed one stays where it was
 /// (mitcad#1811): in words with the components' names, its occurrence
 /// painted.
-fn freed_notice(state: &DocState, component: ComponentUid, from: &str) -> mitcad_model::Notice {
+pub(crate) fn freed_notice(
+    state: &DocState,
+    component: ComponentUid,
+    from: &str,
+) -> mitcad_model::Notice {
     let notice = mitcad_model::Notice::info(format!(
         "{} stays where it was, no longer placed on {from}.",
         state.assembly.name(component)
@@ -3729,13 +3944,16 @@ pub(crate) fn hole_def(
         "placement": {"type": "plane", "plane": {"mount": format!("{feature}:mount({frame})")},
                       "points": [point]},
         "diameter": diameter,
-        "extent": match hole.depth.as_ref().and_then(|d| d.millimetres()) {
+        "extent": match hole.depth.as_ref().and_then(|d| d.millimetres()).filter(|_| !hole.through) {
             Some(depth) => json!({"type": "distance", "depth": depth}),
             None => json!({"type": "through_all"}),
         },
     });
     if let Some(thread) = hole.thread.as_ref().filter(|t| !t.trim().is_empty()) {
         def["thread"] = json!({"designation": thread.trim()});
+    }
+    if let Some(kind) = crate::connection::mouth_def(hole) {
+        def["kind"] = kind;
     }
     Some(def)
 }

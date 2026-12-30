@@ -6,15 +6,14 @@
 # check-all sources: tools/ui-scripts/browser-used-sketches.mitcad-ui tools/ui-scripts/browser-used-sketches.json
 # Show used sketches under their features (mitcad#1699) through the real
 # UI, the shared input script tools/ui-scripts/browser-used-sketches.mitcad-ui
-# (also run by tools/ui-windows-browser-used-sketches-test.ps1) on a design
-# that mitcad-cli makes (tools/ui-scripts/browser-used-sketches.json): with
-# the preference off (the default) the Browser is as before; turned on in
-# Preferences it gets a Features folder at once, Extrude1 and Extrude2 each
-# with Sketch1 under them and its shared mark, Extrude3 with Sketch3 and no
-# mark, Sketch2 (no feature uses it) left in Sketches; a click on one of
-# Sketch1's rows selects both; a feature row's menu is the timeline's; Edit
-# Sketch from Sketch1's row under Extrude2 opens Sketch1; turned off, the
-# rows are as before again.
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/browser-used-sketches.json): with the preference off (the
+# default) the Browser is as before; turned on in Preferences it gets a
+# Features folder at once, Extrude1 and Extrude2 each with Sketch1 under them
+# and its shared mark, Extrude3 with Sketch3 and no mark, Sketch2 (no feature
+# uses it) left in Sketches; a click on one of Sketch1's rows selects both; a
+# feature row's menu is the timeline's; Edit Sketch from Sketch1's row under
+# Extrude2 opens Sketch1; turned off, the rows are as before again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-used-sketches-test.sh
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-browser-used-sketches.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-browser-used-sketches.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/browser-used-sketches.mitcad-ui

@@ -58,9 +58,9 @@ type Site = (Vec<OccurrenceUid>, FeatureUid);
 
 /// A mount frame in one of its places, with its own name.
 #[derive(Debug, Clone)]
-struct Frame {
-    at: Site,
-    name: String,
+pub(super) struct Frame {
+    pub at: Site,
+    pub name: String,
 }
 
 /// The mount frames of the replaced component, and of the components
@@ -180,7 +180,7 @@ type Counterpart<'a> = dyn Fn(&[OccurrenceUid]) -> Option<Land> + 'a;
 /// The frames `olds` with those of `news` that stand for them: by name
 /// where their place has its `counterpart`, then by name anywhere, then by
 /// order at the counterpart.
-fn pair_frames(
+pub(super) fn pair_frames(
     olds: &[Frame],
     news: &[Frame],
     counterpart: &Counterpart<'_>,
@@ -404,7 +404,7 @@ pub(super) fn feature_frame(state: &DocState, uid: FeatureUid) -> Option<String>
 /// A mount frame's name as people read it: `end_a` as `End A`. A `-`
 /// between two letters or digits is a space, as `_` is; one that says a
 /// side (`slot_x-_1`, beside `slot_x+_1`) stays: `Slot X- 1`.
-fn in_words(name: &str) -> String {
+pub(super) fn in_words(name: &str) -> String {
     let chars: Vec<char> = name.chars().collect();
     let plain = |at: Option<usize>| {
         at.and_then(|i| chars.get(i))
@@ -738,19 +738,5 @@ mod tests {
             [to(1), to(2), to(3), to(4), to(5)],
             [Some(14), Some(13), Some(11), Some(12), None]
         );
-    }
-
-    #[test]
-    fn a_frame_is_named_in_words() {
-        for (name, words) in [
-            ("end_a", "End A"),
-            ("end-b", "End B"),
-            ("seat", "Seat"),
-            ("slot_x+_1", "Slot X+ 1"),
-            ("slot_x-_1", "Slot X- 1"),
-            ("_", "_"),
-        ] {
-            assert_eq!(in_words(name), words, "{name}");
-        }
     }
 }

@@ -961,7 +961,7 @@ impl<K: Kernel> Document<K> {
 
 #[cfg(test)]
 mod tests {
-    use super::{name_prefix, rename_steps};
+    use super::rename_steps;
 
     /// The names `held` after the steps, each checked to take a name that is
     /// free then.
@@ -995,13 +995,5 @@ mod tests {
             ("B C A E D _renamed_1_", 7)
         );
         assert_eq!(after(&["A"], &[]).1, 0);
-    }
-
-    #[test]
-    fn a_components_name_starts_a_parameters_name() {
-        assert_eq!(name_prefix("Common"), "Common");
-        assert_eq!(name_prefix("Common Things (2)"), "Common_Things_2");
-        assert_eq!(name_prefix("100 frame"), "_100_frame");
-        assert_eq!(name_prefix("Rør_ydre"), "Rør_ydre");
     }
 }

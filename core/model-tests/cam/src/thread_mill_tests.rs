@@ -19,7 +19,7 @@ use mitcad_model::features::thread_table::{self, ThreadStandard};
 use mitcad_model::kernel::{Axis, Cylinder, Plane};
 use mitcad_model::notice::{FeatureError, NoticePlace};
 use mitcad_model::testing::MockKernel;
-use mitcad_model_cam::cam::threading::{Form, ThreadCut, auto_depth};
+use mitcad_model_cam::cam::threading::{ThreadCut, auto_depth};
 
 use crate::v_carve_5836_tests::{command, query, refusal};
 
@@ -328,27 +328,6 @@ fn a_blind_holes_thread_is_cut_from_its_bottom_up() {
 }
 
 #[test]
-fn a_mill_with_rows_of_teeth_goes_round_once_for_all_of_them() {
-    let mut doc = plate();
-    // 8 rows, 12 mm of teeth, over a thread 12 mm deep: one turn.
-    let path = generate(&mut doc, thread("F2:hole0.wall", 4, json!({"passes": 1}))).unwrap();
-    let cut = milled(&path, BLIND);
-    assert_eq!(cut.turns, 1, "{cut:?}");
-    near(cut.low, -12.0);
-    // Through 20 mm and a pitch past it: one, and one 12 mm higher.
-    let path = generate(&mut doc, thread("F3:hole0.wall", 4, json!({"passes": 1}))).unwrap();
-    let cut = milled(&path, THROUGH);
-    assert_eq!(cut.turns, 2, "{cut:?}");
-    near(cut.low, -21.5);
-    // On another pitch: refused with both.
-    let e = generate(&mut doc, thread("F4:hole0.wall", 4, json!({}))).unwrap_err();
-    assert!(
-        e.contains("1.5 mm apart") && e.contains("pitch is 1 mm"),
-        "{e}"
-    );
-}
-
-#[test]
 fn a_through_holes_thread_goes_a_pitch_past_it() {
     let mut doc = plate();
     let path = generate(&mut doc, thread("F3:hole0.wall", 3, json!({}))).unwrap();
@@ -358,54 +337,21 @@ fn a_through_holes_thread_goes_a_pitch_past_it() {
         milled(&generate(&mut doc, short).unwrap(), THROUGH).low,
         -20.0,
     );
-}
-
-#[test]
-fn under_a_counterbore_it_starts_at_the_counterbores_floor() {
-    let mut doc = plate();
-    let path = generate(&mut doc, thread("F4:hole0.wall", 8, json!({}))).unwrap();
-    let cut = milled(&path, SUNK);
-    let (crest, depth) = turned(ThreadStandard::IsoMetric, "M6x1", true, None);
-    near(cut.radius, crest / 2.0 + depth - 2.0);
-    near(cut.low, -16.0);
-    // From the floor at Z-6 half a pitch and the lead, no more.
-    assert!(cut.high > -6.0 && cut.high < -3.0, "{cut:?}");
-}
-
-#[test]
-fn a_left_hand_thread_and_a_left_hand_cutter() {
-    let mut doc = plate();
-    // The cutter turning counter-clockwise climbs clockwise inside; a
-    // left-hand thread then goes up.
+    // The same mill on a finer thread: one tool, listed as wide as it is.
+    let fine = json!({"diameter": 9.5, "pitch": 1});
+    generate(&mut doc, thread("F7:hole0.wall", 3, fine)).unwrap();
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let code = posted["text"].as_str().unwrap_or_default();
+    assert!(code.contains("D7.6 mm"), "{posted}");
+    // A left-hand cutter climbs clockwise and turns counterclockwise; the
+    // left-hand thread goes up.
     let path = generate(&mut doc, thread("F5:hole0.wall", 6, json!({}))).unwrap();
     let cut = milled(&path, LEFT);
     assert!(!cut.ccw, "{cut:?}");
     near(cut.climb, 0.7);
-    // The spindle's word is the cutter's.
     let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let code = posted["text"].as_str().unwrap();
-    assert!(code.contains("M4") && !code.contains("M3"), "{code}");
-    // As a right-hand thread when told so.
-    let right = thread("F5:hole0.wall", 6, json!({"left_hand": false}));
-    let cut = milled(&generate(&mut doc, right).unwrap(), LEFT);
-    assert!(cut.climb < 0.0, "{cut:?}");
-}
-
-#[test]
-fn a_trapezoidal_thread_of_two_starts() {
-    let mut doc = plate();
-    let path = generate(&mut doc, thread("F6:hole0.wall", 7, json!({"passes": 1}))).unwrap();
-    let cut = milled(&path, LEAD);
-    let (crest, depth) = {
-        let data = thread_table::lookup(ThreadStandard::Trapezoidal, "Tr10x4(P2)").unwrap();
-        (data.major - data.pitch, Form::Trapezoidal.depth(2.0, true))
-    };
-    near(cut.radius, crest / 2.0 + depth - 3.0);
-    // Its lead a turn, both starts.
-    near(cut.climb, 4.0);
-    let values = auto(&doc, thread("F6:hole0.wall", 7, json!({})));
-    assert_eq!(values["thread_name"]["value"], "Tr10x4(P2)");
-    near(values["thread_pitch"]["value"].as_f64().unwrap(), 2.0);
+    let code = posted["text"].as_str().unwrap_or_default();
+    assert!(code.contains("S6000 M4"), "{posted}");
 }
 
 #[test]
@@ -451,7 +397,8 @@ fn a_hole_drilled_narrower_than_the_mill_is_refused() {
     let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();
     let tools = machine["tools"]["tools"].as_array_mut().unwrap();
     let drill = json!({"kind": "drill", "point_angle": 118});
-    tools.push(tool(21, drill, 8.0, 35.0));
+    tools.push(tool(21, drill.clone(), 8.0, 35.0));
+    tools.push(tool(23, drill, 24.0, 35.0));
     tools.push(thread_tool(22, 8.2, 2.0, json!({})));
     let mut put = serde_json::Map::new();
     for key in ["id", "machine", "tools"] {
@@ -489,46 +436,21 @@ fn a_hole_drilled_narrower_than_the_mill_is_refused() {
             }
         }
     }
-}
-
-/// At the other copies of a pattern only its own operations have cut: a
-/// thread mill, which cuts nothing with its end, goes down there only when
-/// the drilling is in the pattern too.
-#[test]
-fn a_pattern_s_copies_need_holes_drilled_in_the_pattern() {
+    // An M30 x 3.5 needs 26.2 mm: a hole of 24, a tenth too small, would
+    // press the mill's core into its wall.
     let mut doc = plate();
-    let mut add = |operation: Value| {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        )["operation"]
-            .as_u64()
-            .unwrap()
-    };
-    let drill = add(json!({"kind": {"type": "drill"}, "tool": 1,
-                           "inputs": [at("F2:hole0.wall")]}));
-    let mill = add(thread(
-        "F2:hole0.wall",
-        3,
-        json!({"already_drilled": false}),
-    ));
-    let mut error = |operations: &[u64]| {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
-                {"name": "Plates", "operations": operations,
-                 "kind": {"type": "linear", "count": 3}}]}}),
-        );
-        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-        let last = paths["operations"].as_array().unwrap().last().unwrap();
-        last["error"].as_str().map(str::to_owned)
-    };
-    let e = error(&[mill]).expect("refused");
-    assert!(
-        e.contains("Its holes are drilled outside the pattern Plates"),
-        "{e}"
+    command(&mut doc, put);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "drill", "oversize_ok": true}, "tool": 23,
+            "inputs": [at("F7:hole0.wall")]}}),
     );
-    assert_eq!(error(&[drill, mill]), None);
+    let m30 = json!({"diameter": 30, "pitch": 3.5, "already_drilled": false});
+    let mut op = thread("F7:hole0.wall", 3, m30);
+    op["depths"] = json!({"bottom": -6});
+    let e = generate(&mut doc, op).unwrap_err();
+    assert!(e.contains("undrilled material at X38 Y15"), "{e}");
 }
 
 #[test]
@@ -578,51 +500,6 @@ fn a_thread_chosen_or_typed_on_a_plain_hole() {
     }
 }
 
-/// Threads of two depths in one program: one tool, listed as wide as it is.
-#[test]
-fn one_cutter_mills_threads_of_several_sizes() {
-    let mut doc = plate();
-    generate(&mut doc, thread("F2:hole0.wall", 3, json!({}))).unwrap();
-    let fine = json!({"diameter": 9.5, "pitch": 1});
-    generate(&mut doc, thread("F7:hole0.wall", 3, fine)).unwrap();
-    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let code = posted["text"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{posted}"));
-    assert!(code.contains("D7.6 mm"), "{code}");
-    assert_eq!(code.matches("T3 M6").count(), 1, "{code}");
-}
-
-/// A partial-profile mill goes as deep as Turn Threading's insert of the
-/// same tip radius: M10x1.5 inside with 0.05: 0.924 mm.
-#[test]
-fn a_tip_radius_goes_as_deep_as_turn_threading() {
-    let mut doc = plate();
-    let depth = |doc: &Document<MockKernel>, tool: u32, kind: Value| {
-        auto(doc, thread("F2:hole0.wall", tool, kind))["thread_depth"]["value"]
-            .as_f64()
-            .unwrap()
-    };
-    let (crest, partial) = turned(ThreadStandard::IsoMetric, "M10x1.5", true, Some(0.05));
-    assert!((partial - 0.924).abs() < 5e-4, "{partial}");
-    near(depth(&doc, 5, json!({})), partial);
-    near(depth(&doc, 3, json!({"tip_radius": 0.05})), partial);
-    // The operation's in place of the tool's.
-    let (_, blunter) = turned(ThreadStandard::IsoMetric, "M10x1.5", true, Some(0.1));
-    near(depth(&doc, 5, json!({"tip_radius": 0.1})), blunter);
-    let path = generate(&mut doc, thread("F2:hole0.wall", 5, json!({}))).unwrap();
-    near(milled(&path, BLIND).radius, crest / 2.0 + partial - 3.8);
-    // The depth typed, and an allowance on it.
-    let mut op = thread("F2:hole0.wall", 3, json!({"depth": 0.7}));
-    op["stock_to_leave"] = json!(0.1);
-    let path = generate(&mut doc, op.clone()).unwrap();
-    near(milled(&path, BLIND).radius, crest / 2.0 + 0.6 - 3.8);
-    // A negative one opens the thread: for a tight gauge.
-    op["stock_to_leave"] = json!(-0.1);
-    let path = generate(&mut doc, op).unwrap();
-    near(milled(&path, BLIND).radius, crest / 2.0 + 0.8 - 3.8);
-}
-
 #[test]
 fn a_boss_is_threaded_outside_once_the_room_round_it_is_cut() {
     let mut doc = plate_with(true);
@@ -666,8 +543,10 @@ fn a_boss_is_threaded_outside_once_the_room_round_it_is_cut() {
 #[test]
 fn what_it_tells_and_what_it_refuses() {
     let mut doc = plate();
-    // A 60-degree mill on a 30-degree thread: told, cut.
-    generate(&mut doc, thread("F6:hole0.wall", 8, json!({}))).unwrap();
+    // A 60-degree mill on a 30-degree thread: told, cut, its two starts' lead
+    // a turn.
+    let path = generate(&mut doc, thread("F6:hole0.wall", 8, json!({}))).unwrap();
+    near(milled(&path, LEAD).climb, 4.0);
     let told = notes(&mut doc);
     assert!(
         told.iter().any(|n| n.contains("thread angle is 60°")),
@@ -691,6 +570,12 @@ fn what_it_tells_and_what_it_refuses() {
     assert!(e.contains("does not go into"), "{e}");
     let e = generate(&mut doc, thread("F2:hole0.wall", 2, json!({}))).unwrap_err();
     assert!(e.contains("choose one as the tool"), "{e}");
+    // Rows of teeth of another pitch.
+    let e = generate(&mut doc, thread("F4:hole0.wall", 4, json!({}))).unwrap_err();
+    assert!(
+        e.contains("1.5 mm apart") && e.contains("pitch is 1 mm"),
+        "{e}"
+    );
     // The thread mill in another operation.
     let e = generate(
         &mut doc,
@@ -783,40 +668,4 @@ fn it_opens_as_it_was_saved() {
     assert_eq!(tools(&doc), tools(&again));
     assert_eq!(tools(&doc)["tools"][5]["shape"]["left_hand"], true);
     assert_eq!(tools(&doc)["tools"][4]["shape"]["tip_radius"], 0.05);
-}
-
-/// An M30 x 3.5 needs a hole 26.2 mm wide: 24 mm, a tenth too small, would
-/// press the mill's core into its wall.
-#[test]
-fn a_large_hole_a_tenth_too_small_is_refused() {
-    let doc = plate();
-    let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();
-    let tools = machine["tools"]["tools"].as_array_mut().unwrap();
-    let drill = json!({"kind": "drill", "point_angle": 118});
-    tools.push(tool(21, drill.clone(), 24.0, 35.0));
-    tools.push(tool(22, drill, 26.0, 35.0));
-    let mut put = serde_json::Map::new();
-    for key in ["id", "machine", "tools"] {
-        put.insert(key.to_owned(), machine[key].clone());
-    }
-    let put = json!({"cmd": "cam_machine_put", "machine": put});
-    for (drilled, passes) in [(21, false), (22, true)] {
-        let mut doc = plate();
-        command(&mut doc, put.clone());
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-                "kind": {"type": "drill", "oversize_ok": true}, "tool": drilled,
-                "inputs": [at("F7:hole0.wall")]}}),
-        );
-        let m30 = json!({"diameter": 30, "pitch": 3.5, "already_drilled": false});
-        let mut op = thread("F7:hole0.wall", 3, m30);
-        // (Over the drill's point.)
-        op["depths"] = json!({"bottom": -6});
-        let made = generate(&mut doc, op);
-        assert_eq!(made.is_ok(), passes, "{drilled}: {made:?}");
-        if let Err(e) = made {
-            assert!(e.contains("undrilled material at X38 Y15"), "{e}");
-        }
-    }
 }

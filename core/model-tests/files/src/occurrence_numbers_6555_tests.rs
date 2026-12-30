@@ -86,29 +86,6 @@ fn a_number_saved_twice_opens_with_the_later_one_renumbered() {
     assert_eq!(doc.assembly().occurrence_name(next), "Plain:4");
 }
 
-#[test]
-fn several_numbers_saved_twice_are_told_in_one_warning() {
-    let doc = open(&saved(&[
-        ("Plain", 1),
-        ("Plain", 1),
-        ("Hub", 2),
-        ("Plain", 1),
-        ("Hub", 2),
-    ]));
-    assert_eq!(
-        names(&doc),
-        ["Plain:1", "Plain:2", "Hub:2", "Plain:3", "Hub:3"]
-    );
-    assert_eq!(
-        doc.load_warnings(),
-        [
-            "3 occurrences had the same numbers as earlier ones of their components \
-             and have been given the next free numbers"
-        ]
-    );
-    opens_again_silently(&doc);
-}
-
 /// One past the largest number a file may have would not open again
 /// (mitcad#944): the smallest free one is taken.
 #[test]

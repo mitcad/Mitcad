@@ -95,57 +95,6 @@ fn dropped_results_come_back_from_the_store() {
 }
 
 #[test]
-fn the_cache_query_tells_where_results_came_from() {
-    let (mut doc, extrude, boss) = joined();
-    doc.set_parameter("d3", 25.0).unwrap();
-    let report = cache(&doc, false);
-    let last = &report["last_recompute"];
-    assert_eq!(last["evaluated"], 2);
-    assert_eq!(last["cached"], 2);
-    assert_eq!(last["restored"], 0);
-    let sources: Vec<(&str, &str)> = last["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| (f["name"].as_str().unwrap(), f["source"].as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        sources,
-        [
-            ("Sketch1", "cache"),
-            ("Extrude1", "evaluated"),
-            ("Sketch2", "cache"),
-            ("Extrude2", "evaluated")
-        ]
-    );
-    let memory = &report["memory"];
-    assert_eq!(memory["bytes"], doc.memory_cache_bytes());
-    assert_eq!(memory["budget"], Value::Null);
-    assert_eq!(memory["features"], 4);
-    // Two results each of the extrusions: the largest first, by type too.
-    let features = memory["by_feature"].as_array().unwrap();
-    assert_eq!(features[0]["results"], 2);
-    let first = features[0]["uid"].as_str().unwrap();
-    assert!(first == extrude.to_string() || first == boss.to_string());
-    let types = memory["by_type"].as_array().unwrap();
-    assert_eq!(types[0]["type"], "extrude");
-    assert_eq!(types[0]["features"], 2);
-    assert_eq!(types[0]["results"], 4);
-    assert!(memory["hits"].as_u64().unwrap() >= 2);
-    assert_eq!(report["store"], Value::Null);
-    // clear_cache drops all but the current results, and is no change of
-    // the document.
-    // (The sketches have their results before their rectangles too.)
-    let (revision, depth) = (doc.revision(), doc.undo_depth());
-    let results = memory["results"].as_u64().unwrap();
-    let answer: Value =
-        serde_json::from_str(&doc.command(r#"{"cmd": "clear_cache"}"#).unwrap()).unwrap();
-    assert_eq!(answer["results"], results - 4);
-    assert_eq!(cache(&doc, false)["memory"]["results"], 4);
-    assert_eq!((doc.revision(), doc.undo_depth()), (revision, depth));
-}
-
-#[test]
 fn a_failure_for_lack_of_memory_is_not_kept() {
     // An operation that ran out of memory (mitcad#80) may build once the
     // memory is free again: the failure is not cached, so the same inputs

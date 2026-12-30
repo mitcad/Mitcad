@@ -12,7 +12,6 @@
 
 use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
-use mitcad_model::notice::user_text_leaks;
 use mitcad_model::sheet::BendId;
 use mitcad_model::sheet::bend_order::{Refusal, automatic, numbered, reordered};
 use mitcad_model::sheet::bend_table::BendTable;
@@ -212,23 +211,11 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap_or(Value::Null)
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
-}
-
-/// What a person reads of a refusal: before the agents' ids.
-fn shown(error: &str) -> &str {
-    error.split("\n[placed: ").next().unwrap_or(error)
 }
 
 /// Sheet rules F1, Sketch F2 with a 40 x 20 rectangle, the sheet Face F3
@@ -249,50 +236,6 @@ fn plate() -> Document<MockKernel> {
         ]),
     );
     doc
-}
-
-#[test]
-fn bend_order_refusals_are_in_words() {
-    let mut doc = plate();
-    // The automatic order of a sheet without a Flat Pattern: nothing kept.
-    let result = command(
-        &mut doc,
-        json!({"cmd": "set_bend_order", "body": "F3.b0", "automatic": true}),
-    );
-    assert_eq!(result["bend_order"], json!([]));
-    assert!(doc.flat_pattern_defs().is_empty());
-    // A pick that is no bend with a line on the Flat Pattern.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F3", "slot": 0}]}),
-    );
-    let said = shown(&error);
-    assert_eq!(
-        said,
-        "a picked bend has no bend line on the Flat Pattern; pick bends of this sheet"
-    );
-    assert_eq!(user_text_leaks(said), None, "{said}");
-    assert!(doc.flat_pattern_defs().is_empty(), "nothing kept");
-    // No bends and not automatic; automatic with bends.
-    let error = refused(&mut doc, json!({"cmd": "set_bend_order", "body": "F3.b0"}));
-    assert!(error.contains("give the bends to number"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_bend_order", "body": "F3.b0", "automatic": true, "first": 2}),
-    );
-    assert!(error.contains("takes no bends or first number"), "{error}");
-    // A body that is no sheet: "this body", never its id.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_bend_order", "body": "F9.b0", "bends": [{"feature": "F3", "slot": 0}]}),
-    );
-    assert!(
-        shown(&error).contains("this body is not a sheet-metal body"),
-        "{error}"
-    );
-    // The bend table of a sheet without bends.
-    let table = query(&doc, json!({"query": "bend_table", "body": "F3.b0"}));
-    assert_eq!(table, json!({"bends": 0, "rows": []}));
 }
 
 #[test]

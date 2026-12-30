@@ -4,9 +4,8 @@
 # Simulate workspace (mitcad#6149, app/COMMANDS.md "The Simulate workspace:
 # load cases, forces by geometry, reactions and the mesh before the solve"),
 # the input script of tools/ui-simulate-loads-test.sh,
-# tools/ui-windows-simulate-loads-test.ps1 and
-# tools/ui-macos-simulate-loads-test.sh, run in the Floating and the Docked
-# layout on tools/ui-scripts/simulate-loads.json in a 1280 x 800 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-loads.json in a 1280 x 800 window:
 #
 #   1. Force on the bar's slanted end, Normal to Face, 100 N;
 #   2. Rotation about the cylinder's axis, 3000 rpm: its glyph in the view;
@@ -87,6 +86,9 @@ wait-log '^Load case added in the panel: Case 1$'
 wait-log '^Panel Load Cases label loads[.]0[.]acts: Force1$'
 wait-log '^Panel Load Cases label loads[.]1[.]acts: Rotation1$'
 wait-idle
+# A list's check box is named by its row's label, for screen readers
+# (mitcad#7922).
+expect-accessible-name input_loads.1.acts '^Rotation1$'
 type-in '^Panel Load Cases input name at ' 'Working'
 mark
 click-logged '^Panel Load Cases action cases_note[.]0 at '

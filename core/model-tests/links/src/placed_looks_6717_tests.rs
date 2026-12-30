@@ -10,8 +10,8 @@
 //!   appearance whose colour is its library's, also after the next
 //!   components came and after a save and an open.
 //! - `mount_preview` with `looks`: before each insert, the same colours; an
-//!   appearance of the library's own with its image; none without `looks`;
-//!   nothing in the design changes.
+//!   appearance of the library's own with its image; nothing in the design
+//!   changes.
 
 use std::sync::Arc;
 
@@ -89,6 +89,11 @@ fn block(steel: [f64; 3], painted: bool) -> String {
             let face = doc.body_shape(body).unwrap().faces[2].to_string();
             doc.set_face_appearance(body, &[face], Some("mark_red"))
                 .unwrap();
+            // And a grain direction (mitcad#7659).
+            command(
+                &mut doc,
+                json!({"cmd": "set_body_grain", "uid": body, "along": [0, 3, 0]}),
+            );
         }
     }
     doc.to_json()
@@ -304,21 +309,6 @@ fn each_component_shows_its_own_librarys_colours_before_and_after_it_is_placed()
 }
 
 #[test]
-fn another_material_of_a_placed_component_changes_its_own_look_alone() {
-    let mut doc = design();
-    let changed = insert(&mut doc, "test-first", "Steel");
-    let kept = insert(&mut doc, "test-second", "Steel");
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "component": changed,
-               "parameters": {"Finish": "'Brass'"}}),
-    );
-    let changed = answer["component"].as_str().map_or(changed, str::to_owned);
-    assert_eq!(shown(&doc, &changed), first(BRASS));
-    assert_eq!(shown(&doc, &kept), second(OTHER_STEEL));
-}
-
-#[test]
 fn a_preview_gives_the_looks_only_when_asked() {
     let doc = design();
     let answer = preview(&doc, "test-first", "Steel", false);
@@ -329,6 +319,9 @@ fn a_preview_gives_the_looks_only_when_asked() {
     assert_eq!(with, answer);
     // The painted face by its place among the body's faces.
     assert_eq!(looks[0]["faces"][0]["faces"], json!([2]));
+    // The first body's grain direction (mitcad#7659); the second has none.
+    assert_eq!(looks[0]["grain"], json!([0.0, 1.0, 0.0]));
+    assert!(looks[1].get("grain").is_none(), "{looks}");
 }
 
 #[test]

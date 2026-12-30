@@ -1,8 +1,0 @@
-[
-  {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drawing-fit-scale.mitcad-ui (mitcad#6948): a block 100 x 60 x 40 (F1.b0). Drawing1 (D1, a sheet 400 x 50 mm, mm) has its front view at 1:10 with the block's box in the middle at (110, 25), left of the title block, which is as high as the sheet's frame, so that nothing is left above it for views. All geometry is synthetic."},
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-    "length": 100, "width": 60, "height": 40, "operation": "new_body"}},
-  {"cmd": "add_drawing", "size": {"width": 400, "height": 50}},
-  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [110, 25], "scale": "1:10"}
-]

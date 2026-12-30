@@ -1456,17 +1456,27 @@ private:
     }
     // The sketch's points and curves, the body edges and vertices the view
     // adds (mitcad#256, mitcad#866); the axes and the origin run across the
-    // view, and count only under the pointer (below).
+    // view, and count only under the pointer (below). Gone through at each
+    // move of the pointer and each frame, so the cheap tests come first
+    // (mitcad#7744): a threaded body alone adds thousands of points and
+    // curves, and the origin and the axes are looked for among all of them.
     for (const PointData& p : model.points) {
-      if (p.id != hover && p.axis.isEmpty() && !model.isAxisOrOrigin(p.id) && dist(p.at, *reachMiddle) <= reachRadius) {
+      if (p.id != hover && p.axis.isEmpty() && dist(p.at, *reachMiddle) <= reachRadius && !model.isAxisOrOrigin(p.id)) {
         PreviewInk ink;
         ink.points.push_back(square(p.at));
         take(p.id, ink);
       }
     }
     for (const CurveData& c : model.curves) {
-      if (c.id == hover || !c.axis.isEmpty() || model.isAxisOrOrigin(c.id) ||
-          c.curve.distanceTo(*reachMiddle) > reachRadius) {
+      // Only a line, a circle or an arc makes a dimension with another pick
+      // (decide()). A spline or an ellipse is not measured (mitcad#7744):
+      // its nearest point takes hundreds of evaluations, which over a
+      // threaded body held the window for a second at each move and frame.
+      if (!c.isLine() && !c.isCircular()) {
+        continue;
+      }
+      if (c.id == hover || !c.axis.isEmpty() || c.curve.distanceTo(*reachMiddle) > reachRadius ||
+          model.isAxisOrOrigin(c.id)) {
         continue;
       }
       PreviewInk ink;

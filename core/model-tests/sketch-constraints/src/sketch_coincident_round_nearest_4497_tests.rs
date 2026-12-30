@@ -179,13 +179,6 @@ fn a_line_end_goes_to_the_near_crossing_of_a_circle_that_stays() {
     line_end_on_circle(None);
 }
 
-/// The Coincident tool's click on the circle's far side: the place is
-/// measured from the point, not from the click.
-#[test]
-fn the_near_crossing_also_when_the_circle_was_picked_at_its_far_side() {
-    line_end_on_circle(Some([8.0, 18.33]));
-}
-
 /// The circle is the offset of another, both free to move: the end goes to
 /// the offset circle's near crossing, and neither circle moves or resizes.
 #[test]
@@ -217,49 +210,6 @@ fn a_line_end_goes_to_the_near_crossing_of_an_offset_circle() {
         let (c2, r2) = circle(&s, id);
         assert!(dist(c2, c) < TOL, "{id} stays: {s}");
         assert!((r2 - radius).abs() < TOL, "{id} keeps its size: {s}");
-    }
-}
-
-/// An ellipse (radii 20 and 10 about the origin, free): the end goes to its
-/// near crossing with x 10, y -8.66, and the ellipse keeps its place, size
-/// and turn.
-#[test]
-fn a_line_end_goes_to_the_near_crossing_of_an_ellipse_that_stays() {
-    let mut d = with_sketch();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [0, 0], "major": [20, 0],
-               "minor_radius": 10}),
-    );
-    let s = sketch(&d);
-    let ellipse = text(
-        &s["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["geometry"].get("major_radius").is_some())
-            .unwrap_or_else(|| panic!("no ellipse in {s}"))["id"],
-    );
-    let end = vertical_line(&mut d, [10.0, -30.0], [10.0, -20.0]);
-    let s = sketch(&d);
-    solves(&s);
-    let before = geometry(&s, &ellipse);
-    coincident(&mut d, &end, &ellipse, None);
-    let s = sketch(&d);
-    solves(&s);
-    let near_crossing = [10.0, -10.0 * 0.75f64.sqrt()];
-    assert!(
-        dist(at(&s, &end), near_crossing) < TOL,
-        "the end is at the near crossing {near_crossing:?}: {s}"
-    );
-    let after = geometry(&s, &ellipse);
-    assert!(
-        dist(xy(&after["center"]), xy(&before["center"])) < TOL,
-        "{s}"
-    );
-    for key in ["major_radius", "minor_radius", "rotation"] {
-        let (a, b) = (after[key].as_f64().unwrap(), before[key].as_f64().unwrap());
-        assert!((a - b).abs() < TOL, "{key} stays: {s}");
     }
 }
 

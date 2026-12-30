@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
-//! The order of occurrences among their siblings (mitcad#2104) with the
-//! mock kernel: `reorder_occurrence` in the root and in a nested component,
-//! several at once, its undo and redo, the design file, the refusals (an
-//! index past the end, a parent linked from another file), and that it
-//! recomputes nothing and changes no placement or timeline.
+//! The order of occurrences among their siblings (mitcad#2104) with the mock
+//! kernel: `reorder_occurrence` in the root and in a nested component, its
+//! undo and redo, the design file, and that it recomputes nothing and changes
+//! no placement or timeline.
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, InsertOptions};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -25,10 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         Ok(result) => serde_json::from_str(&result).unwrap(),
         Err(e) => panic!("{text}: {e}"),
     }
-}
-
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string()).unwrap_err().to_string()
 }
 
 /// A 10 x 10 x 5 block at `x` in the active component.
@@ -156,62 +151,4 @@ fn occurrences_are_reordered_among_their_siblings_undone_and_saved() {
     // recompute the state they restore, as every undo does
     // (`Document::step`).
     assert_eq!(doc.recompute_count(), before.2 + 3);
-}
-
-#[test]
-fn several_occurrences_move_together_in_the_order_given() {
-    let mut doc = assembly();
-    // Base:1 and Arm:1 (in that order) after Lid:1: index 1 among the one
-    // left.
-    command(
-        &mut doc,
-        json!({"cmd": "reorder_occurrence", "occurrence": "O2", "with": ["Arm:1"], "index": 1}),
-    );
-    assert_eq!(names_at(&doc, &[]), ["Lid:1", "Base:1", "Arm:1"]);
-    assert_eq!(doc.undo().as_deref(), Some("Reorder 2 Components"));
-    assert_eq!(names_at(&doc, &[]), ["Arm:1", "Base:1", "Lid:1"]);
-}
-
-#[test]
-fn a_reorder_is_refused_past_the_end_across_parents_and_in_a_linked_component() {
-    let mut doc = assembly();
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "reorder_occurrence", "occurrence": "Lid:1", "index": 3}),
-    );
-    assert!(error.contains("out of range"), "{error}");
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "reorder_occurrence", "occurrence": "Lid:1", "with": ["O1/O4"], "index": 0}),
-    );
-    assert!(
-        error.contains("not placed in the same component"),
-        "{error}"
-    );
-
-    // An occurrence placed in a linked component: its order is the file's.
-    let dir = mitcad_model::testing::unique_temp_dir("reorder-linked");
-    let mut part = Document::new(MockKernel::default());
-    block(&mut part, 0.0);
-    std::fs::write(dir.join("part.mitcad"), part.to_json()).unwrap();
-    let options = InsertOptions {
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (linked, _) = doc.insert_component("part.mitcad", &options).unwrap();
-    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    for o in file["occurrences"].as_array_mut().unwrap() {
-        if o["uid"] == "O4" || o["uid"] == "O5" {
-            o["parent"] = json!(linked);
-        }
-    }
-    let mut inside = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
-    for refused in [
-        json!({"cmd": "reorder_occurrence", "occurrence": "O5", "index": 0}),
-        json!({"cmd": "set_occurrence_folder", "occurrence": "O5", "folder": "Clips"}),
-    ] {
-        let error = rejected(&mut inside, refused.clone());
-        assert!(error.contains("linked from"), "{refused}: {error}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 }

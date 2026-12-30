@@ -13,9 +13,7 @@
 #   grow and shrink with each preview). The panel's size and the
 #   height it needs are the same in the lines of the busy mark ("…, panel
 #   WxH, needs H"); the runner checks every such line of the drag.
-# Run by tools/ui-panel-busy-mark-test.sh (Linux),
-# tools/ui-windows-panel-busy-mark-test.ps1 (Windows) and
-# tools/ui-macos-panel-busy-mark-test.sh (macOS).
+# Run by tools/ui-panel-busy-mark-test.sh (Linux).
 expect-ever 'View area'
 wait-idle 60
 window-resize 1400 990

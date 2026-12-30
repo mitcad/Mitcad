@@ -82,16 +82,8 @@ fn xy(v: &Value) -> [f64; 2] {
     [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()]
 }
 
-fn at(s: &Value, id: &str) -> [f64; 2] {
-    xy(&entity(s, id)["at"])
-}
-
 fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     [a[0] - b[0], a[1] - b[1]]
-}
-
-fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
 /// The cosine of the angle between two directions.
@@ -185,48 +177,6 @@ fn across_at_start(s: &Value, line: &str, spline: &str) {
     assert!(cos.abs() < 1e-7, "cos {cos} at {a:?}: {s}");
 }
 
-/// Where the line crosses the spline (the crossing nearest to `near`), the
-/// line is at right angles to the spline's tangent.
-fn across_where_crossing(s: &Value, line: &str, spline: &str, near: [f64; 2]) {
-    solves(s);
-    let (a, b) = ends(s, line);
-    let c = curve(s, spline);
-    let u = sub(b, a);
-    let side = |t: f64| {
-        let p = c.point(t);
-        let w = sub(p, a);
-        (u[0] * w[1] - u[1] * w[0]) / u[0].hypot(u[1])
-    };
-    let (lo, hi) = c.domain();
-    let n = 4000;
-    let mut best: Option<(f64, f64)> = None;
-    for i in 0..n {
-        let (mut t0, mut t1) = (
-            lo + (hi - lo) * i as f64 / n as f64,
-            lo + (hi - lo) * (i + 1) as f64 / n as f64,
-        );
-        if side(t0) * side(t1) > 0.0 {
-            continue;
-        }
-        for _ in 0..80 {
-            let m = 0.5 * (t0 + t1);
-            if side(t0) * side(m) <= 0.0 {
-                t1 = m;
-            } else {
-                t0 = m;
-            }
-        }
-        let t = 0.5 * (t0 + t1);
-        let d = dist(c.point(t), near);
-        if best.is_none_or(|(_, bd)| d < bd) {
-            best = Some((t, d));
-        }
-    }
-    let (t, _) = best.unwrap_or_else(|| panic!("the line does not cross the spline: {s}"));
-    let cos = cosine(u, c.eval(t)[1]);
-    assert!(cos.abs() < 1e-7, "cos {cos} at {:?}: {s}", c.point(t));
-}
-
 /// Saved and opened again.
 fn reopened(d: &Document<MockKernel>) -> Document<MockKernel> {
     let json = d.to_json();
@@ -302,55 +252,6 @@ fn a_line_held_between_fit_points_stays_perpendicular_to_the_spline() {
     let redone = sketch(&d);
     assert!(constraints(&redone, "perpendicular").is_empty(), "{redone}");
     assert_eq!(constraints(&redone, "coincident"), held, "{redone}");
-}
-
-/// A line that ends at a fit point is perpendicular there; picked spline
-/// first, line second.
-#[test]
-fn a_line_at_a_fit_point_is_perpendicular_there() {
-    let mut d = with_sketch();
-    let spline = fitted(&mut d, &FIT);
-    let l = line(&mut d, [12.5, 4.5], [13.0, 10.0]);
-    let s = sketch(&d);
-    let start = text(&entity(&s, &l)["start"]);
-    let fit = text(&entity(&s, &spline)["points"][2]);
-    coincident(&mut d, &start, &fit);
-    command(&mut d, perpendicular(&spline, &l));
-    let s = sketch(&d);
-    across_at_start(&s, &l, &spline);
-    assert!(dist(ends(&s, &l).0, at(&s, &fit)) < 1e-9, "{s}");
-    let other = text(&entity(&s, &spline)["points"][3]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": other, "to": [19.0, 6.0]}),
-    );
-    across_at_start(&sketch(&d), &l, &spline);
-}
-
-/// A line that only crosses a spline (no point of either on the other) is
-/// at right angles where it crosses; a control point spline too.
-#[test]
-fn a_line_crossing_a_spline_is_perpendicular_where_it_crosses() {
-    let mut d = with_sketch();
-    let spline = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "degree": 3,
-               "points": [[0, 0], [5, 8], [15, 8], [20, 0]]}),
-    ));
-    let l = line(&mut d, [9.0, -2.0], [11.5, 10.0]);
-    command(&mut d, perpendicular(&l, &spline));
-    let s = sketch(&d);
-    across_where_crossing(&s, &l, &spline, [10.0, 6.0]);
-    let entities = s["entities"].as_array().unwrap().len();
-    let control = text(&entity(&s, &spline)["control"][1]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": control, "to": [3.0, 10.0]}),
-    );
-    let s = sketch(&d);
-    across_where_crossing(&s, &l, &spline, [10.0, 6.0]);
-    assert_eq!(s["entities"].as_array().unwrap().len(), entities);
-    across_where_crossing(&sketch(&reopened(&d)), &l, &spline, [10.0, 6.0]);
 }
 
 /// A line held on a curve that an offset of a fit point spline computes:

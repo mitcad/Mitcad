@@ -18,8 +18,7 @@
 #      file; Assign Missing Part Numbers gives the three parts without one
 #      distinct numbers of the sequence, in both designs, and Project
 #      Settings shows the next one.
-# Run by tools/ui-bom-edit-test.sh (Linux) and
-# tools/ui-windows-bom-edit-test.ps1 (Windows).
+# Run by tools/ui-bom-edit-test.sh (Linux).
 wait-idle 60
 
 # 0. The drawing before: its list's items, a balloon on each and no part

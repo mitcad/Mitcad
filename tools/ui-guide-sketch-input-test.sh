@@ -8,14 +8,12 @@
 # check-all sources: tools/ui-scripts/guide-sketch-input.mitcad-ui
 # A tutorial's guide steps on the learner's sketch input one interaction at
 # a time (mitcad#2440, GitHub mitcad/Mitcad#628) through the real UI, the
-# shared input script tools/ui-scripts/guide-sketch-input.mitcad-ui (also
-# run by tools/ui-windows-guide-sketch-input-test.ps1 and
-# tools/ui-macos-guide-sketch-input-test.sh) in an empty design: a plane
-# step holds back a sketch on XZ and is done by one on XY; a point step
-# holds back the 2-Point Rectangle's first corner off the origin and is
-# done by the one at the origin; a value step holds back the opposite
-# corner without the width typed and Enter with another width, and is done
-# by the width typed.
+# shared input script tools/ui-scripts/guide-sketch-input.mitcad-ui in an empty
+# design: a plane step holds back a sketch on XZ and is done by one on XY; a
+# point step holds back the 2-Point Rectangle's first corner off the origin and
+# is done by the one at the origin; a value step holds back the opposite corner
+# without the width typed and Enter with another width, and is done by the
+# width typed.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-guide-sketch-input-test.sh

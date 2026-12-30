@@ -20,9 +20,7 @@
 #      design as it was.
 #   6. Saved (tools/ui-scripts/extend-setback-to-check.json checks the
 #      file; extend-setback-to-reopen.mitcad-ui opens it again).
-# Run by tools/ui-extend-setback-to-test.sh (Linux),
-# tools/ui-windows-extend-setback-to-test.ps1 (Windows) and
-# tools/ui-macos-extend-setback-to-test.sh (macOS).
+# Run by tools/ui-extend-setback-to-test.sh (Linux).
 expect-ever 'View area' 60
 wait-idle 60
 command view.fit

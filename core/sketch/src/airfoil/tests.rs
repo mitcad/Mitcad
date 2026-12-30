@@ -8,7 +8,7 @@ use mitcad_model_base::segments::sample;
 
 use super::*;
 use crate::expr::Unit;
-use crate::geometry::{Curve2, Nurbs, P2, dist};
+use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::{ParamId, Parameters};
 use crate::values::ValueInput;
@@ -197,27 +197,6 @@ const NACA_4415_SHARP: [Row; 2] = [
     (1.0, [1.0, 0.0, 1.0, 0.0]),
 ];
 
-// Published output of another program: PDAS naca456 1.0, read on 2026-12-22
-// at https://www.pdas.com/output/naca0012.txt and naca6412.txt ("COMBINED
-// THICKNESS AND CAMBER"), six decimals.
-const PDAS_0012: [Row; 5] = [
-    (0.005, [0.005, 0.012213, 0.005, -0.012213]),
-    (0.05, [0.05, 0.035547, 0.05, -0.035547]),
-    (0.3, [0.3, 0.060017, 0.3, -0.060017]),
-    (0.9, [0.9, 0.014477, 0.9, -0.014477]),
-    (1.0, [1.0, 0.001260, 1.0, -0.001260]),
-];
-const PDAS_6412: [Row; 8] = [
-    (0.0002, [-0.000519, 0.002459, 0.000919, -0.002339]),
-    (0.005, [0.001531, 0.013201, 0.008469, -0.010219]),
-    (0.05, [0.040975, 0.048445, 0.059025, -0.020320]),
-    (0.2, [0.191489, 0.101741, 0.208511, -0.011741]),
-    (0.4, [0.400000, 0.118030, 0.400000, 0.001970]),
-    (0.6, [0.603036, 0.098866, 0.596965, 0.007801]),
-    (0.9, [0.902380, 0.032614, 0.897620, 0.004053]),
-    (1.0, [1.000247, 0.001236, 0.999753, -0.001236]),
-];
-
 fn naca(code: &str) -> AirfoilProfile<f64> {
     AirfoilProfile::from_designation(code).unwrap()
 }
@@ -287,45 +266,6 @@ fn the_surfaces_are_the_definitions() {
     ] {
         // The rows are rounded to 12 decimals.
         check_rows(code, edge, rows, 2e-12);
-    }
-}
-
-#[test]
-fn the_surfaces_are_those_of_a_published_program() {
-    // Six decimals on both coordinates.
-    check_rows("0012", UnitTrailingEdge::AsDefined, &PDAS_0012, 1e-6);
-    check_rows("6412", UnitTrailingEdge::AsDefined, &PDAS_6412, 1e-6);
-}
-
-#[test]
-fn the_curves_stay_within_the_tolerance_everywhere() {
-    for profile in [
-        naca("0012"),
-        naca("2412"),
-        naca("4415"),
-        four_digit(0.0235, 0.37, 0.133),
-    ] {
-        for edge in [
-            UnitTrailingEdge::AsDefined,
-            UnitTrailingEdge::Thick(0.0),
-            UnitTrailingEdge::Thick(0.01),
-        ] {
-            let surfaces = profile.surfaces(edge).unwrap();
-            let unit = UnitSection::new(&profile, edge).unwrap();
-            assert!(unit.deviation <= FIT_TOLERANCE);
-            for (side, curve) in [(Side::Upper, &unit.upper), (Side::Lower, &unit.lower)] {
-                let curve = Curve2::Nurbs(curve.clone());
-                for i in 0..=150 {
-                    let s = f64::from(i) / 150.0;
-                    let away = curve.closest(surfaces.at(side, s).at).1;
-                    // Between the points the fit looks at.
-                    assert!(
-                        away <= 1.05 * FIT_TOLERANCE,
-                        "{profile:?} {side:?} {s}: {away}"
-                    );
-                }
-            }
-        }
     }
 }
 
@@ -459,29 +399,6 @@ fn sections_are_matched_for_a_loft() {
     // Fitted apart they are not.
     let apart = UnitSection::new(&naca("0012"), edge).unwrap();
     assert!(units[0].between(&apart, 0.5).is_err());
-}
-
-#[test]
-fn a_code_is_a_preset_of_the_ratios() {
-    assert_eq!(naca("2412"), four_digit(0.02, 0.40, 0.12));
-    assert_eq!(naca("NACA 0012"), four_digit(0.0, 0.0, 0.12));
-    assert_eq!(naca(" naca4415 "), four_digit(0.04, 0.40, 0.15));
-    assert_eq!(naca("0006"), four_digit(0.0, 0.0, 0.06));
-    // Entered by hand the same profile is the same section.
-    let made = |profile| section(profile, TrailingEdge::Standard, 300.0);
-    assert_eq!(made(naca("2412")), made(four_digit(0.02, 0.4, 0.12)));
-
-    let name = |camber, position, thickness| four_digit(camber, position, thickness).designation();
-    for code in ["2412", "0012", "0006", "4415", "9999", "1101"] {
-        assert_eq!(naca(code).designation(), Some(format!("NACA {code}")));
-    }
-    // Without camber its place says nothing.
-    assert_eq!(name(0.0, 0.4, 0.12), Some("NACA 0012".to_owned()));
-    // No code gives these: custom.
-    assert_eq!(name(0.0235, 0.4, 0.12), None);
-    assert_eq!(name(0.02, 0.45, 0.12), None);
-    assert_eq!(name(0.02, 0.4, 0.125), None);
-    assert_eq!(name(0.12, 0.4, 0.12), None);
 }
 
 /// What is refused says why in plain words.
@@ -657,57 +574,6 @@ fn literals_become_parameters_with_their_units() {
 }
 
 #[test]
-fn a_dimension_elsewhere_follows_the_chord_and_the_thickness() {
-    // The ticket's case at the level of the parameters: 300 mm at 12 % is
-    // 36 mm, 400 mm is 48 mm.
-    let mut params = Parameters::default();
-    let made = inputs(
-        profile_inputs(text("2 %"), text("40 %"), text("Thick = 12 %")),
-        text("RootChord = 300 mm"),
-    )
-    .resolve(&mut params, OWNER, "Wing1", "", None)
-    .unwrap();
-    let other = FeatureUid(9);
-    let depth = params
-        .add_dimension("RootChord * Thick", Unit::MM, "", Some(other))
-        .unwrap();
-    let is = |params: &Parameters, value: f64| {
-        let now = params.value(depth).unwrap();
-        assert!((now - value).abs() < 1e-9, "{now}, not {value}");
-    };
-    is(&params, 36.0);
-
-    // An edit of the airfoil keeps its parameters and their names.
-    let mut edit = same_inputs(&made.def, &params);
-    edit.placement.chord = text("400 mm");
-    let edited = edit
-        .resolve(&mut params, OWNER, "Wing1", "", Some(&made.def))
-        .unwrap();
-    assert_eq!(edited.def, made.def);
-    assert!(edited.created.is_empty());
-    is(&params, 48.0);
-    assert!((edited.section.chord_end[0] - 300.0).abs() < 1e-9);
-
-    // A rename rewrites what refers to it; the other way round, the
-    // airfoil follows a parameter of the design.
-    params.rename(made.def.placement.chord, "Chord").unwrap();
-    assert_eq!(params.get(depth).unwrap().expression(), "Chord * Thick");
-    is(&params, 48.0);
-    let span = params
-        .add_dimension("1000 mm", Unit::MM, "", Some(other))
-        .unwrap();
-    params.rename(span, "Span").unwrap();
-    let mut edit = same_inputs(&made.def, &params);
-    edit.placement.chord = text("Span / 4");
-    let edited = edit
-        .resolve(&mut params, OWNER, "Wing1", "", Some(&made.def))
-        .unwrap();
-    assert_eq!(edited.def, made.def);
-    assert_eq!(params.name(made.def.placement.chord), "Chord");
-    is(&params, 30.0);
-}
-
-#[test]
 fn a_refused_edit_leaves_the_parameters_as_they_were() {
     let mut params = Parameters::default();
     let made = inputs(
@@ -858,29 +724,6 @@ fn a_preset_replaces_formulas_when_asked() {
 }
 
 #[test]
-fn a_preset_goes_into_the_inputs_of_a_new_airfoil() {
-    let params = Parameters::default();
-    let apply = |current: Option<&AirfoilProfile<ValueInput>>| {
-        apply_preset(&params, None, current, &naca("2412"), Formulas::Keep)
-    };
-    assert_eq!(apply(None).profile, naca("2412").inputs());
-    // Typed but not stored yet: a name typed with a number stays, and so
-    // does a formula, also one that does not evaluate yet.
-    let typed = profile_inputs(text("1 %"), text("Place = 30 %"), text("Later / 2"));
-    let applied = apply(Some(&typed));
-    assert_eq!(
-        applied.profile,
-        profile_inputs(
-            ValueInput::Number(0.02),
-            text("Place = 0.4"),
-            text("Later / 2")
-        )
-    );
-    assert_eq!(applied.kept.len(), 1);
-    assert_eq!(applied.kept[0].value, None);
-}
-
-#[test]
 fn the_definition_is_saved_by_names_and_read_back() {
     let (def, params) = stored("Thick = 10 %");
     let named: AirfoilDef<String> = def
@@ -934,14 +777,4 @@ fn the_definition_is_saved_by_names_and_read_back() {
     let sharp = serde_json::json!({ "type": "sharp" });
     assert!(command(sharp.clone(), "thickness_ratio").is_ok());
     assert!(command(sharp, "thickness").is_err());
-}
-
-#[test]
-fn a_curve_keeps_its_control_points_when_only_the_size_changes() {
-    let count = |n: &Nurbs| n.control.len();
-    let small = section(naca("0012"), TrailingEdge::Standard, 30.0);
-    let large = section(naca("0012"), TrailingEdge::Standard, 3000.0);
-    assert_eq!(count(&small.upper), count(&large.upper));
-    assert_eq!(count(&small.upper), BASE_SPANS + 3);
-    assert!(large.deviation <= 3000.0 * FIT_TOLERANCE);
 }

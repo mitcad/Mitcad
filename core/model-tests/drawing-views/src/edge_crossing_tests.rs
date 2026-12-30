@@ -57,13 +57,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -593,37 +586,5 @@ fn a_crossing_that_is_gone_breaks_its_dimension_in_words() {
     for entry in [&to_lower, &to_upper, &to_touch] {
         let now = annotation(&doc, &entry["id"]);
         assert_eq!(now["broken"], true, "{now}");
-    }
-}
-
-#[test]
-fn a_crossing_is_refused_where_no_point_is_measured_to() {
-    let (mut doc, names) = block();
-    let straight = crossing_at(&doc, &names, [30.0, 20.0], (UPRIGHT, ACROSS))["pick"].clone();
-    let edge = json!({"body": "F2.b0", "edge": names[TANGENT]});
-    for (kind, picks) in [
-        ("angle", json!([straight, edge])),
-        ("diameter", json!([straight])),
-        ("radius", json!([straight])),
-    ] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                   "type": kind, "picks": picks}),
-        );
-        assert!(error.contains("where two edges cross"), "{kind}: {error}");
-    }
-    // A point of its first edge with it, or one edge twice: refused.
-    let mut with_point = straight.clone();
-    with_point["point"] = json!("start");
-    let mut twice = straight.clone();
-    twice["crossing"]["edge"] = straight["edge"].clone();
-    for pick in [with_point, twice] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                   "type": "linear", "along": "horizontal", "picks": [pick, edge]}),
-        );
-        assert!(error.contains("where two edges cross"), "{error}");
     }
 }

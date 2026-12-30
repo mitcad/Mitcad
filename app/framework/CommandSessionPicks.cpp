@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <exception>
 #include "ModelMessages.hpp"
+#include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -21,6 +23,7 @@
 #include "InputPicks.hpp"
 #include "ParameterPicker.hpp"
 #include "UserText.hpp"
+#include "mitcad/geometry/shape.hpp"
 
 namespace mitcad {
 namespace {
@@ -387,7 +390,39 @@ QString goneText(SelectKind kind, int count, const QString& input) {
   }
 }
 
+// The same of picks whose body is not in the model: not said to be gone, as
+// a linked design read again may have the same geometry on another body
+// (mitcad#7366).
+QString bodyGoneText(int count, const QString& input) {
+  return count == 1 ? QObject::tr("The body picked for %1 is not here now: pick it again").arg(input)
+                    : QObject::tr("Bodies picked for %1 are not here now: pick them again").arg(input);
+}
+
+bool isOnBody(const SelectionItem& item) {
+  return item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex;
+}
+
 } // namespace
+
+bool CommandSession::pickIsGone(const Slot& slot) const {
+  if (!slot.def->repicksWhenGone || !isEditing() || m_host.modelBusy()) {
+    return false;
+  }
+  const Selection& items = m_state.items(slot.key);
+  return std::any_of(items.cbegin(), items.cend(), [this](const SelectionItem& item) {
+    if (!isOnBody(item)) {
+      return false;
+    }
+    const std::shared_ptr<geometry::Shape> shape = m_host.bodyShape(item.owner);
+    if (!shape) {
+      return true;
+    }
+    const std::string name = item.name.toStdString();
+    return !(item.kind == SelectKind::Face   ? !shape->matching_faces(name).empty()
+             : item.kind == SelectKind::Edge ? shape->resolves_edge(name)
+                                             : shape->resolves_vertex(name));
+  });
+}
 
 QString CommandSession::markMissingPicks(const QJsonObject& report) {
   // The places the error notices name: the references the model did not
@@ -432,8 +467,14 @@ QString CommandSession::markMissingPicks(const QJsonObject& report) {
     QList<SelectKind> kinds;
     QHash<unsigned, int> counts;
     QStringList logged;
+    int bodies = 0; // the picks whose body is not here (mitcad#7366)
     for (const int index : std::as_const(missing)) {
       const SelectKind kind = items[index].kind;
+      if (isOnBody(items[index]) && !m_host.bodyShape(items[index].owner)) {
+        ++bodies;
+        logged << items[index].logDescription();
+        continue;
+      }
       if (!kinds.contains(kind)) {
         kinds << kind;
       }
@@ -444,11 +485,14 @@ QString CommandSession::markMissingPicks(const QJsonObject& report) {
     for (const SelectKind kind : std::as_const(kinds)) {
       lines << goneText(kind, counts.value(static_cast<unsigned>(kind)), label);
     }
+    if (bodies > 0) {
+      lines << bodyGoneText(bodies, label);
+    }
     // The panel's list names each pick in words (mitcad#1741), the missing
     // ones marked: from the picks as they are now, never by their count
     // alone (mitcad#1844: a pick removed and another added left the words
     // of the earlier picks).
-    const QStringList words = pickWords(items, [this](const SelectionItem& item) { return m_host.itemText(item); });
+    const QStringList words = wordsOfPicks(*slot.def, items);
     if (words != std::as_const(m_state).itemWords(slot.key)) {
       m_state.setItemWords(slot.key, words);
       changed = true;
@@ -501,7 +545,7 @@ void CommandSession::markNoticedPicks(const QJsonObject& report) {
     // read the model, so not while a job computes it (the kinds' words
     // until then).
     if (!m_host.modelBusy()) {
-      const QStringList words = pickWords(items, [this](const SelectionItem& item) { return m_host.itemText(item); });
+      const QStringList words = wordsOfPicks(*slot.def, items);
       if (words != std::as_const(m_state).itemWords(slot.key)) {
         m_state.setItemWords(slot.key, words);
       }

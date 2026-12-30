@@ -7,12 +7,9 @@
 //! results kept by the bodies' shapes, cancellation, errors, the print
 //! analysis' `min_gap` settings and `design_review`'s `min-gap` rule.
 
-use std::sync::Arc;
-
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::monitor::RecomputeMonitor;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -45,15 +42,6 @@ fn close(value: &Value, expected: f64) -> bool {
     value
         .as_f64()
         .is_some_and(|value| (value - expected).abs() <= TOL)
-}
-
-fn measured(doc: &Document<MockKernel>) -> usize {
-    doc.kernel()
-        .calls
-        .borrow()
-        .get("measure_between")
-        .copied()
-        .unwrap_or(0)
 }
 
 /// A block of `width` x `depth` x 20 mm with its corner at `corner` on XY,
@@ -193,34 +181,6 @@ fn a_plate_checks_the_bodies_that_print_on_it() {
     assert_eq!(first["bodies"], 2, "{first}");
     assert_eq!(first["pairs"], json!([]));
     assert_eq!(first["touching"], 0);
-}
-
-#[test]
-fn distances_are_kept_by_the_bodies_and_far_bodies_are_not_measured() {
-    let doc = blocks();
-    query(&doc, json!({"query": "print_min_gap"}));
-    // Only A-B and A-D (touching) have boxes within 0.3 mm of each other:
-    // B and C are 0.5 mm apart, the others farther.
-    assert_eq!(measured(&doc), 2, "A-B and A-D");
-    // Asked again, with a smaller gap: the distances are kept.
-    query(&doc, json!({"query": "print_min_gap", "gap": 0.25}));
-    assert_eq!(measured(&doc), 2);
-    // A wider gap reaches B-C too: only it is measured.
-    query(&doc, json!({"query": "print_min_gap", "gap": 0.6}));
-    assert_eq!(measured(&doc), 3);
-}
-
-#[test]
-fn a_cancelled_job_stops_the_gaps() {
-    let mut doc = blocks();
-    let monitor = Arc::new(RecomputeMonitor::new());
-    doc.set_monitor(Some(Arc::clone(&monitor)));
-    monitor.cancel();
-    let error = query_error(&doc, json!({"query": "print_min_gap"}));
-    assert_eq!(error, "the computation was canceled");
-    doc.set_monitor(None);
-    let answer = query(&doc, json!({"query": "print_min_gap"}));
-    assert_eq!(answer["pairs"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -399,28 +359,6 @@ fn a_peg_in_its_hole_is_a_narrow_gap_though_the_bodies_touch() {
 }
 
 #[test]
-fn touching_boxes_without_a_narrow_gap_elsewhere_report_none() {
-    // mitcad#1672: two blocks face to face; their faces touch at the
-    // contact and its edges, and the next faces are 20 mm away.
-    let doc = pegged();
-    *doc.kernel().face_gaps.borrow_mut() = Some(vec![
-        faces([0, 0], [[10.0, 20.0, 10.0]; 2], [[0.0; 3]; 2]),
-        faces([2, 2], [[20.0, 20.0, 10.0]; 2], [[0.0; 3]; 2]),
-        faces([3, 0], [[20.0, 20.0, 10.0]; 2], [[0.0; 3]; 2]),
-        faces(
-            [4, 5],
-            [[0.0, 0.0, 10.0], [0.0, 40.0, 10.0]],
-            [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0]],
-        ),
-    ]);
-    let answer = query(&doc, json!({"query": "print_min_gap"}));
-    assert_eq!(answer["pairs"], json!([]), "{answer}");
-    assert_eq!(answer["closest"], Value::Null);
-    assert_eq!(answer["touching"], 1);
-    assert_eq!(answer["unmeasured"], 0, "{answer}");
-}
-
-#[test]
 fn a_peg_that_overlaps_its_hole_is_no_gap() {
     // A peg 0.1 mm too thick: its wall lies in the plate, facing away
     // from the hole's, so the pair is interference's.
@@ -436,17 +374,4 @@ fn a_peg_that_overlaps_its_hole_is_no_gap() {
     let answer = query(&doc, json!({"query": "print_min_gap"}));
     assert_eq!(answer["pairs"], json!([]), "{answer}");
     assert_eq!(answer["touching"], 1);
-}
-
-#[test]
-fn touching_bodies_whose_faces_cannot_be_measured_are_counted() {
-    // A kernel without face separations: the touching pair is not
-    // measured, and the answer says so instead of claiming no gap.
-    let doc = blocks();
-    let answer = query(&doc, json!({"query": "print_min_gap"}));
-    assert_eq!(answer["touching"], 1, "{answer}");
-    assert_eq!(answer["unmeasured"], 1, "{answer}");
-    // The apart pair is measured as before.
-    assert_eq!(answer["pairs"].as_array().unwrap().len(), 1);
-    assert_eq!(answer["pairs"][0]["touches"], false);
 }

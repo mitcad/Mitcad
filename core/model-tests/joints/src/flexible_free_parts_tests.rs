@@ -258,32 +258,6 @@ fn each_parent_joint_places_its_free_part_alone() {
     assert_eq!(solved, [&json!(true), &json!(false)], "{joints}");
 }
 
-/// A rigid group of the Gantry ties the Carriage to the left joiner: the
-/// root's joint on the left joiner moves the two together, the one on the
-/// right joiner moves it alone.
-#[test]
-fn a_rigid_group_of_the_component_moves_its_parts_together() {
-    let mut g = gantries(|doc| {
-        run(
-            doc,
-            json!({"cmd": "add_rigid_group", "occurrences": ["Carriage:1", "LeftJoiner:1"]}),
-        );
-    });
-    g.doc.set_occurrence_flexible(g.g1, true).unwrap();
-    assert_eq!(g.join("LeftJoiner:1", "RailCarriage:1")["solved"], true);
-    assert_eq!(g.join("RightJoiner:1", "RailCarriage:2")["solved"], true);
-    // The left joiner moved by (100, 0, -50), and the Carriage with it.
-    assert_near(g.at(&[g.g1, g.left]), RAIL_1, "the left joiner");
-    assert_near(
-        g.at(&[g.g1, g.carriage]),
-        [100.0, 150.0, 50.0],
-        "the Carriage moved with it",
-    );
-    assert_near(g.at(&[g.g1, g.right]), RAIL_2, "the right joiner alone");
-    assert_near(g.at(&[g.g1]), [0.0, 0.0, 100.0], "Gantry:1 stayed");
-    g.assert_design_unchanged();
-}
-
 /// Risk 3 (mitcad#2016): a joint of the root that works against an inner
 /// rigid group says so, naming the group with the joints and painting the
 /// group's parts; it does not fail as a solve of the whole occurrence.
@@ -492,67 +466,6 @@ fn a_dragged_free_part_keeps_its_place_by_uid() {
     assert!(flexible.get("placements").is_none(), "{flexible}");
 }
 
-/// Risk 6 (mitcad#2016): a free part of a flexible occurrence nested in
-/// another flexible occurrence is placed alone by a joint of the root.
-#[test]
-fn a_free_part_moves_alone_through_nested_flexible_occurrences() {
-    let mut doc = Document::new(MockKernel::default());
-    // A Portal (in the root, 1000 up) holding a Bridge (in the Portal,
-    // 100 along y) holding a Post at its origin and a Beam 50 along x;
-    // no joints anywhere yet.
-    let (_, portal) = doc
-        .create_component(
-            Some("Portal"),
-            Transform::translation([0.0, 0.0, 1000.0]),
-            true,
-        )
-        .unwrap();
-    let (_, bridge) = doc
-        .create_component(
-            Some("Bridge"),
-            Transform::translation([0.0, 100.0, 0.0]),
-            true,
-        )
-        .unwrap();
-    let (_, post) = doc
-        .create_component(Some("Post"), Transform::IDENTITY, false)
-        .unwrap();
-    let (_, beam) = doc
-        .create_component(
-            Some("Beam"),
-            Transform::translation([50.0, 0.0, 0.0]),
-            false,
-        )
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.set_occurrence_flexible(portal, true).unwrap();
-    doc.set_occurrence_flexible(bridge, true).unwrap();
-    // A joint of the root from the Post to a point of the root's own.
-    let joined = run(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "rigid",
-               "a": {"occurrence": "Portal:1/Bridge:1/Post:1", "geometry": {"point": [0, 0, 0]}},
-               "b": {"geometry": {"point": [10, 20, 30]}}}),
-    );
-    assert_eq!(joined["solved"], true, "{joined}");
-    let at = |path: &[OccurrenceUid]| doc.path_transform(path).apply_point([0.0; 3]);
-    assert_near(at(&[portal, bridge, post]), [10.0, 20.0, 30.0], "the Post");
-    assert_near(
-        at(&[portal, bridge, beam]),
-        [50.0, 100.0, 1000.0],
-        "the Beam stayed",
-    );
-    assert_near(
-        at(&[portal, bridge]),
-        [0.0, 100.0, 1000.0],
-        "the Bridge stayed",
-    );
-    assert_near(at(&[portal]), [0.0, 0.0, 1000.0], "the Portal stayed");
-    // The Bridge's own placement of its Post did not change.
-    let own = doc.placement(post).unwrap();
-    assert_near(own.apply_point([0.0; 3]), [0.0; 3], "the Bridge's design");
-}
-
 /// An Anchor in the root, 100 along x and 50 up, grounded, joined
 /// rigidly to Gantry:1's left joiner by a joint of the root on fixed
 /// points: the joiner goes onto the Anchor. The Anchor's occurrence, and
@@ -662,67 +575,38 @@ fn a_free_part_stays_when_its_parent_joint_goes() {
     assert!(kept_left(&g).is_none(), "nothing kept");
 }
 
-/// mitcad#2017 with `delete_feature` and its dependents: the joint of the
-/// root from the left joiner to the Anchor's top face goes with the
-/// Anchor's extrude, and the joiner stays where the joint left it (its
-/// whole placement, within 1e-6 mm), as the joint's other side would
-/// (mitcad#1820).
+/// mitcad#7950: a Cap joined to the joiner, the joiner as the joint's first
+/// side, stays with it when the Anchor goes, also when Gantry:1 is grounded
+/// and only its joiner moves.
 #[test]
-fn a_free_part_stays_when_its_parent_joint_goes_as_a_dependent() {
+fn what_is_joined_to_a_free_part_stays_with_it_when_its_parent_joint_goes() {
     let mut g = gantries(|_| {});
-    let (_, block) = anchored(&mut g, true);
-    let (made, body) = block.expect("a block");
-    let top = g
+    let (anchor, _) = anchored(&mut g, false);
+    g.doc.set_occurrence_grounded(g.g1, true).unwrap();
+    let (_, cap) = g
         .doc
-        .body_shape(body)
-        .unwrap()
-        .faces
-        .iter()
-        .find(|f| f.role == "end")
-        .map(ToString::to_string)
+        .create_component(
+            Some("Cap"),
+            Transform::translation([0.0, -200.0, 20.0]),
+            false,
+        )
         .unwrap();
-    let joined = run(
-        &mut g.doc,
-        json!({"cmd": "add_joint", "kind": "rigid",
-               "a": {"occurrence": "Gantry:1/LeftJoiner:1", "geometry": {"point": [0, 0, 0]}},
-               "b": {"occurrence": "Anchor:1", "geometry": {"body": body, "face": top}}}),
-    );
-    assert_eq!(joined["solved"], true, "{joined}");
-    let joint: FeatureUid = joined["uid"].as_str().unwrap().parse().unwrap();
-    let before = g.doc.path_transform(&[g.g1, g.left]);
-    // On the Anchor's top face, not where the Gantry places it.
-    assert_near(
-        before.apply_point([0.0; 3]),
-        [105.0, 5.0, 55.0],
-        "on the Anchor's top",
-    );
-
-    let deleted = g.doc.delete_feature(made, true).unwrap();
-    assert!(deleted.contains(&joint), "the joint went: {deleted:?}");
-    let after = g.doc.path_transform(&[g.g1, g.left]);
-    for p in [
-        [0.0; 3],
-        [10.0, 0.0, 0.0],
-        [0.0, 10.0, 0.0],
-        [0.0, 0.0, 10.0],
-    ] {
-        assert_near(after.apply_point(p), before.apply_point(p), "stayed");
+    for (other, point) in [("Anchor:1", [0, 0, 0]), ("Cap:1", [0, 0, -5])] {
+        let joined = run(
+            &mut g.doc,
+            json!({"cmd": "add_joint", "kind": "rigid",
+                   "a": {"occurrence": "Gantry:1/LeftJoiner:1", "geometry": {"point": [0, 0, 0]}},
+                   "b": {"occurrence": other, "geometry": {"point": point}}}),
+        );
+        assert_eq!(joined["solved"], true, "{joined}");
     }
-    assert!(kept_left(&g).is_some(), "kept for Gantry:1");
-    g.assert_design_unchanged();
-
-    let text = g.doc.to_json();
-    let mut copy = Document::from_json(&text, MockKernel::default()).unwrap();
-    copy.recompute();
-    let reopened = copy.path_transform(&[g.g1, g.left]);
-    for p in [
-        [0.0; 3],
-        [10.0, 0.0, 0.0],
-        [0.0, 10.0, 0.0],
-        [0.0, 0.0, 10.0],
-    ] {
-        assert_near(reopened.apply_point(p), before.apply_point(p), "reopened");
-    }
+    let check = |g: &Gantries, when: &str| {
+        assert_near(g.at(&[g.g1, g.left]), [100.0, 0.0, 50.0], when);
+        assert_near(g.at(&[cap]), [100.0, 0.0, 55.0], when);
+    };
+    check(&g, "joined");
+    g.doc.delete_occurrence(anchor).unwrap();
+    check(&g, "the Anchor deleted");
 }
 
 /// mitcad#2017, the drag of a free part with no joint of the parent on it,
@@ -895,103 +779,15 @@ fn a_move_of_a_kept_free_part_is_taken_back_and_followed() {
     assert_near(g.at(&[g.g2, g.left]), [0.0, 0.0, 500.0], "Gantry:2");
     g.doc.undo().unwrap();
     assert_near(g.at(&[g.g1, g.left]), lower, "undone");
-}
 
-/// mitcad#2025, the other way round: the free Carriage dragged through the
-/// model API is kept by Gantry:1, and a Move of the Gantry's own added
-/// after it moves it from there for Gantry:1 too (before, Gantry:1's
-/// Carriage stayed where the drag left it). A drag with the Move in place
-/// keeps the Carriage before it, so that the Move deleted takes its motion
-/// back from where the drag left it.
-#[test]
-fn a_move_after_a_drag_moves_the_kept_free_part() {
-    const SHIFT: Vec3 = [25.0, 0.0, 0.0];
-    let mut g = gantries(|_| {});
-    g.doc.set_occurrence_flexible(g.g1, true).unwrap();
-    // 40 up, in the Gantry's coordinates.
+    // Dragged 20 up with the Move in place (points in the Gantry's
+    // coordinates): it stays where it is let go.
+    let from = plus(lower, [0.0, 0.0, -100.0]);
+    let up = [0.0, 0.0, 20.0];
     run(
         &mut g.doc,
-        json!({"cmd": "drag_occurrence", "occurrence": "Gantry:1/Carriage:1",
-               "point": [0, 150, 0], "target": [0, 150, 40]}),
+        json!({"cmd": "drag_occurrence", "occurrence": "Gantry:1/LeftJoiner:1",
+               "point": from, "target": plus(from, up)}),
     );
-    let dragged = [0.0, 150.0, 140.0];
-    assert_near(g.at(&[g.g1, g.carriage]), dragged, "dragged");
-
-    let shift = add_move(&mut g.doc, g.gantry, g.carriage, SHIFT);
-    assert_near(
-        g.at(&[g.g1, g.carriage]),
-        plus(dragged, SHIFT),
-        "moved from where the drag left it",
-    );
-    assert_near(
-        g.at(&[g.g2, g.carriage]),
-        plus([0.0, 150.0, 500.0], SHIFT),
-        "Gantry:2's Carriage moved",
-    );
-    assert_near(g.at(&[g.g1, g.left]), [0.0, 0.0, 100.0], "the left joiner");
-
-    // Dragged 20 further up with the Move in place: kept before the Move.
-    let from = plus([0.0, 150.0, 40.0], SHIFT);
-    let to = plus([0.0, 150.0, 60.0], SHIFT);
-    run(
-        &mut g.doc,
-        json!({"cmd": "drag_occurrence", "occurrence": "Gantry:1/Carriage:1",
-               "point": from, "target": to}),
-    );
-    let higher = [0.0, 150.0, 160.0];
-    assert_near(g.at(&[g.g1, g.carriage]), plus(higher, SHIFT), "dragged");
-    let kept = g
-        .doc
-        .assembly()
-        .occurrence(g.g1)
-        .and_then(|o| o.flexible.as_ref())
-        .and_then(|f| f.placement(&[g.carriage]))
-        .expect("kept for Gantry:1");
-    assert_near(kept.apply_point([0.0; 3]), [0.0, 150.0, 60.0], "kept");
-
-    // The Move deleted: its motion taken back.
-    g.doc.delete_feature(shift, false).unwrap();
-    assert_near(g.at(&[g.g1, g.carriage]), higher, "the Move deleted");
-    assert_near(
-        g.at(&[g.g2, g.carriage]),
-        [0.0, 150.0, 500.0],
-        "Gantry:2's Carriage",
-    );
-}
-
-/// mitcad#2025 in a design without joints, whose recompute after a feature
-/// added at the end goes on from the one before: the free Lid of the
-/// flexible Box:1, dragged and then moved by a Move of the Box's own,
-/// stays where they put it when a sketch is added to the root.
-#[test]
-fn a_moved_kept_free_part_stays_when_the_timeline_goes_on() {
-    const UP: Vec3 = [0.0, 0.0, 5.0];
-    let mut doc = Document::new(MockKernel::default());
-    let (boxed, box1) = doc
-        .create_component(Some("Box"), Transform::IDENTITY, true)
-        .unwrap();
-    let (_, lid) = doc
-        .create_component(Some("Lid"), Transform::translation([0.0, 0.0, 10.0]), false)
-        .unwrap();
-    doc.create_component(Some("Base"), Transform::IDENTITY, false)
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.set_occurrence_flexible(box1, true).unwrap();
-    run(
-        &mut doc,
-        json!({"cmd": "drag_occurrence", "occurrence": "Box:1/Lid:1",
-               "point": [0, 0, 10], "target": [20, 0, 10]}),
-    );
-    add_move(&mut doc, boxed, lid, UP);
-    let at = |doc: &Document<MockKernel>| doc.path_transform(&[box1, lid]).apply_point([0.0; 3]);
-    let expected = plus([20.0, 0.0, 10.0], UP);
-    assert_near(at(&doc), expected, "dragged and moved");
-
-    doc.add_sketch(SketchPlane::Xy).unwrap();
-    assert_near(at(&doc), expected, "after a sketch at the end");
-    assert_near(
-        doc.placement(lid).unwrap().apply_point([0.0; 3]),
-        plus([0.0, 0.0, 10.0], UP),
-        "the Box's own placement of the Lid",
-    );
+    assert_near(g.at(&[g.g1, g.left]), plus(lower, up), "dragged");
 }

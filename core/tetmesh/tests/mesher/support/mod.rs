@@ -139,6 +139,74 @@ pub fn quarter_tube(inner: f64, outer: f64, length: f64, n: [usize; 3]) -> Surfa
     )
 }
 
+/// A rectangular tube along Z from z = 0, `length` long at y = 0 and longer by
+/// `slope` for each mm of y, 26 x 51 mm outside with walls of 1.5 mm, its
+/// roundings 4.5 mm outside and 1.5 mm inside in `round` pieces each: faces
+/// 0 to 7 the roundings and sides outside, in turn, 8 to 15 those inside,
+/// 16 and 17 the ends.
+pub fn rounded_tube(length: f64, slope: f64, round: usize) -> SurfaceMesh {
+    let quarters = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+    let mut t = Triangulation::default();
+    let mut surfaces = Vec::new();
+    // Each loop: its roundings' centres and radius, and the way out of the
+    // material at its sides.
+    let loops = [([8.5, 21.0], 4.5, 1.0), ([10.0, 22.5], 1.5, -1.0)];
+    for (centre, radius, out) in loops {
+        for (q, sign) in quarters.iter().enumerate() {
+            let at = [centre[0] * sign[0], centre[1] * sign[1], 0.0];
+            surfaces.push(FaceSurface::Cylinder {
+                origin: at,
+                axis: [0.0, 0.0, 1.0],
+                radius,
+            });
+            let side = [[0.0, 1.0], [-1.0, 0.0], [0.0, -1.0], [1.0, 0.0]][q];
+            let point = [at[0] + radius * side[0], at[1] + radius * side[1], 0.0];
+            surfaces.push(plane(point, [out * side[0], out * side[1], 0.0]));
+        }
+    }
+    surfaces.push(plane([0.0; 3], [0.0, 0.0, -1.0]));
+    let up = v3::unit([0.0, -slope, 1.0]).expect("a direction");
+    surfaces.push(plane([0.0, 0.0, length], up));
+    // The points: both loops at z = 0, then both at the other end.
+    let n = 4 * (round + 1);
+    for top in [false, true] {
+        for (centre, radius, _) in loops {
+            for (q, sign) in quarters.iter().enumerate() {
+                for i in 0..=round {
+                    let angle = FRAC_PI_2 * (q as f64 + i as f64 / round as f64);
+                    let x = centre[0] * sign[0] + radius * angle.cos();
+                    let y = centre[1] * sign[1] + radius * angle.sin();
+                    let z = if top { length + slope * y } else { 0.0 };
+                    t.points.push([x, y, z]);
+                }
+            }
+        }
+    }
+    let mut add = |face: usize, quad: [usize; 4]| {
+        let [a, b, c, d] = quad.map(|v| v as u32);
+        t.triangles.extend([[a, b, c], [a, c, d]]);
+        t.faces.extend([face as u32; 2]);
+    };
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let face = 2 * (i / (round + 1)) + usize::from(i % (round + 1) == round);
+        let (inside, top) = (n, 2 * n);
+        add(face, [i, j, top + j, top + i]);
+        add(
+            8 + face,
+            [inside + j, inside + i, top + inside + i, top + inside + j],
+        );
+        add(16, [i, inside + i, inside + j, j]);
+        add(17, [top + i, top + j, top + inside + j, top + inside + i]);
+    }
+    SurfaceMesh {
+        triangulation: t,
+        surfaces,
+        reference: None,
+        volume: None,
+    }
+}
+
 /// A solid cylinder about Z of `radius` from z = 0 to `length`, as the
 /// kernel gives one: its side in two halves (faces 0, y ≥ 0, and 1,
 /// y ≤ 0, so that the side's seams and the ends' circles are edges between

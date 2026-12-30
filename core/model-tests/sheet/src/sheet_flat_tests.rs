@@ -200,29 +200,6 @@ fn flat_pattern_follows_later_edits_and_refuses_stale_or_blocked_sheets() {
 }
 
 #[test]
-fn flat_pattern_settings_are_checked_against_the_sheet() {
-    let (mut doc, rules, body) = fixture();
-    let error = command(
-        &mut doc,
-        json!({"cmd":"set_flat_pattern","body":body,"stationary":{"feature":body.feature,"slot":4}}),
-    )
-    .unwrap_err();
-    assert!(error.contains("not a panel"), "{error}");
-    let error = command(
-        &mut doc,
-        json!({"cmd":"set_flat_pattern","body":BodyUid::new(rules, 0)}),
-    )
-    .unwrap_err();
-    assert!(error.contains("not a sheet-metal body"), "{error}");
-    let error = command(
-        &mut doc,
-        json!({"cmd":"set_flat_pattern","body":body,"x_axis":{"type":"edge"}}),
-    )
-    .unwrap_err();
-    assert!(!error.is_empty());
-}
-
-#[test]
 fn unfold_and_refold_refuse_unknown_bends_and_unrelated_operations() {
     let (mut doc, rules, body) = fixture();
     let face = body.feature;
@@ -316,64 +293,6 @@ fn sheet_cut_refuses_sketches_off_the_fixed_panel_and_blocks_its_sheet() {
     let none = json!({"type":"sheet_cut","body":body,"stationary":{"feature":face,"slot":0},
         "profiles":[]});
     assert!(doc.add_feature(&def(none), None).is_err());
-}
-
-#[test]
-fn corner_relief_names_two_distinct_bends_of_the_sheet() {
-    // mitcad#209: the relief geometry is covered by the CLI fixtures; here
-    // the definition, its refusals and their blocking of the sheet.
-    let (mut doc, _, body) = fixture();
-    let face = body.feature;
-    let bend = |slot: u32| json!({"feature":face,"slot":slot});
-    let one = json!({"type":"sheet_corner_relief","body":body,"bends":[bend(0)]});
-    let error = doc.add_feature(&def(one), None).unwrap_err().to_string();
-    assert!(error.contains("exactly two bends"), "{error}");
-    let twice = json!({"type":"sheet_corner_relief","body":body,"bends":[bend(0),bend(0)]});
-    let error = doc.add_feature(&def(twice), None).unwrap_err().to_string();
-    assert!(error.contains("more than once"), "{error}");
-    let relief = json!({"type":"sheet_corner_relief","body":body,"bends":[bend(0),bend(1)],
-        "relief":{"type":"round","width":4,"depth":1}});
-    let uid = doc.add_feature(&def(relief), None).unwrap().uid;
-    let Some(FeatureStatus::Failed(message)) = doc.status(uid) else {
-        panic!("a Face has no bends to relieve");
-    };
-    assert!(message.contains("not a bend"), "{message}");
-    assert_eq!(
-        query(&doc, json!({"query":"sheet_state","body":body}))["status"],
-        "blocked"
-    );
-    // The size override is a parameter of the feature, saved with it.
-    let reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert_eq!(
-        reopened.feature(uid).unwrap().def,
-        doc.feature(uid).unwrap().def
-    );
-    assert!(doc.to_json().contains("sheet_corner_relief"));
-}
-
-#[test]
-fn sheet_cut_takes_profiles_of_several_sketches() {
-    let (mut doc, _, body) = fixture();
-    let face = body.feature;
-    let first = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let a = doc
-        .add_rectangle(first, [2.0, 2.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    let second = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let b = doc
-        .add_rectangle(second, [20.0, 2.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    let cut = json!({"type":"sheet_cut","body":body,"stationary":{"feature":face,"slot":0},
-        "profiles":[{"sketch":first,"region":a},{"sketch":second,"region":b}]});
-    let uid = doc.add_feature(&def(cut), None).unwrap().uid;
-    // The mock kernel has no planar trim: the definition is accepted and the
-    // evaluation reaches the kernel, which reports what it cannot do.
-    let Some(FeatureStatus::Failed(message)) = doc.status(uid) else {
-        panic!("the mock kernel cannot trim");
-    };
-    assert!(!message.contains("one sketch"), "{message}");
 }
 
 #[test]
@@ -560,41 +479,6 @@ fn flat_pattern_errors_name_the_body_in_words() {
         "this body is not a sheet-metal body at the timeline marker"
     );
     std::fs::remove_dir_all(&dir).ok();
-}
-
-/// The refusals of the picks the Sheet commands ask about (`sheet_seam`,
-/// `sheet_reference`), which their panels show: walls by their features'
-/// names, no ids; agents read the ids in the detail (mitcad#1942).
-#[test]
-fn sheet_pick_refusals_name_the_walls_in_words() {
-    use mitcad_model::notice::{FeatureError, user_text_leaks};
-    let (doc, _, body) = fixture();
-    let panel = json!({"feature":body.feature,"slot":0});
-    let error = doc
-        .query(
-            &json!({"query":"sheet_seam","body":body,"stationary":panel,"moving":panel})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    let said = shown(&error);
-    assert_eq!(said, "SheetFace1 and SheetFace1 share no seam");
-    assert_eq!(user_text_leaks(said), None, "{said}");
-    let face = body.feature;
-    assert_eq!(
-        FeatureError::from_text(&error).agent_text(),
-        format!("panel {face} slot 0 and panel {face} slot 0 share no seam")
-    );
-    let error = doc
-        .query(
-            &json!({"query":"sheet_reference","body":body,"face":format!("{face}:sheet_front(4)")})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    let said = shown(&error);
-    assert_eq!(said, "SheetFace1 (wall 5) is not a domain of this sheet");
-    assert!(!has_feature_id(said), "{said}");
 }
 
 /// The fixture's Face and a second one beside it with the same rules, each

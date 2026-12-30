@@ -11,8 +11,7 @@
 #   3. With the square taken out again, a click on the top face where no
 #      region is under the cursor still picks the face, which the input
 #      takes as a profile.
-# Run by tools/ui-region-pick-inside-body-test.sh (Linux) and
-# tools/ui-windows-region-pick-inside-body-test.ps1 (Windows).
+# Run by tools/ui-region-pick-inside-body-test.sh (Linux).
 wait-idle
 command view.top
 command view.fit

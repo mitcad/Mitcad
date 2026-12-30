@@ -37,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::bodies::faces_label;
+use super::face_look_entries::FaceLookChange;
 use super::{BodyAttributes, DocState, Document, ModelError, invalid};
 use crate::appearance;
 use crate::expr::{Expr, Value, replace_references, with_decimal_points};
@@ -682,15 +683,21 @@ impl<K: Kernel> Document<K> {
         let text = self
             .state
             .checked_binding(BindingKind::Appearance, expression)?;
-        let names = self.checked_faces(uid, faces)?;
-        let what = faces_label(names.len());
+        let change = if text.is_some() {
+            FaceLookChange::Lay { plain: false }
+        } else {
+            FaceLookChange::Unbind
+        };
+        let claimed = self.claim_face_looks(uid, faces, change)?;
+        let what = faces_label(claimed.given);
         let verb = if text.is_some() {
             format!("Set Appearance of {what} of")
         } else {
             format!("Clear Appearance Expression of {what} of")
         };
         self.bind_body(uid, &verb, |a| {
-            for name in names {
+            *a = claimed.attributes;
+            for name in claimed.names {
                 match &text {
                     Some(text) => {
                         a.face_appearance_exprs.insert(name, text.clone());

@@ -21,8 +21,7 @@ facts it checks have narrow tests of their own on synthetic cases:
 - body names and body folders: mitcad-import
   `a_body_comes_in_with_the_files_name_and_in_its_body_folder`,
   mitcad-f3d-design `reads_the_number_of_a_bodys_default_name`,
-  core.model.assembly `an_import_names_bodies_and_sets_their_folders_at_once`,
-  `bodies_of_different_components_may_share_a_name`;
+  core.model.assembly `an_import_names_bodies_and_sets_their_folders_at_once`;
 - visibility: mitcad-import `a_body_the_file_hides_comes_in_hidden`,
   `a_stored_solid_no_body_record_names_is_hidden`; mitcad-f3d-design
   `reads_a_body_records_light_bulb`; sketches' light bulbs:

@@ -36,6 +36,7 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(pipeCommand(context));
   registry.add(wingCommand(context)); // mitcad#6185
   registry.add(wingStructureCommand(context)); // mitcad#7196
+  registry.add(propellerCommand(context)); // mitcad#7254
   // the curve tools' Intersection Curve (mitcad#1405), Helix Curve
   // (mitcad#1777) and Isoparametric Curve (mitcad#2522),
   registry.add(intersectionCurveCommand(context));

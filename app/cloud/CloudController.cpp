@@ -1784,6 +1784,20 @@ void CloudController::afterUpload(const QJsonObject& answer) {
                                                                                        : cloudErrorClass(answer))
                                                   : stopped);
   releaseUploadLocks(m_root, uploaded);
+  // Saves that had changed nothing but what is hidden or shown met a newer
+  // version, which was taken without asking (mitcad#7679).
+  QString taken;
+  for (const QJsonValue& value : uploaded.value(QStringLiteral("taken")).toArray()) {
+    const QString path = QDir(m_root).filePath(value.toString());
+    qInfo().noquote() << QStringLiteral("Cloud: took the newer version of %1, only the display differed here")
+                             .arg(logname::file(value.toString()));
+    if (QDir::cleanPath(path) == QDir::cleanPath(m_design) && !m_host.modified()) {
+      m_host.reload(path);
+    }
+    taken = tr("Someone else saved a newer version of %1 first. It was taken: you had changed only what is hidden or "
+               "shown.")
+                .arg(fileName(path));
+  }
   // A chat conversation a design file held, kept outside the project before
   // the file was uploaded without it (mitcad#3620).
   const QString kept = keptConversationsText(uploaded.value(QStringLiteral("kept")).toArray());
@@ -1797,6 +1811,8 @@ void CloudController::afterUpload(const QJsonObject& answer) {
   }
   if (!cloudErrorClass(answer).isEmpty() && cloudErrorClass(answer) != QLatin1String("sign_in_ended")) {
     m_host.status(cloudErrorText(answer), true);
+  } else if (!taken.isEmpty()) {
+    m_host.status(kept.isEmpty() ? taken : taken + QLatin1Char(' ') + kept, false);
   } else if (!leftOut.isEmpty()) {
     m_host.status(kept.isEmpty() ? leftOut : leftOut + QLatin1Char(' ') + kept, true);
   } else if ((!sent.isEmpty() || versions > 0) && stopped.isEmpty()) {

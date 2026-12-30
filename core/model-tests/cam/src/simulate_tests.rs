@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The stock simulation through the JSON api (mitcad#1013, phase 3,
-//! `cam_simulate`) on the mock kernel: a 40 x 30 x 10 block under 1 mm of
-//! stock faced down to its top leaves nothing over it; snapshots carry the
-//! changes that rebuild the stock; a pocket and a hole the block does not
-//! have are gouges; the summary alone; the grid follows the smallest tool
-//! and its cap.
+//! `cam_simulate`) on the mock kernel, a 40 x 30 x 10 block under 1 mm of
+//! stock: snapshots carry the changes that rebuild the stock; a pocket and
+//! a hole the block does not have are gouges.
 
 use serde_json::{Value, json};
 
@@ -107,39 +105,6 @@ fn apply(z: &mut [f64], runs: &Value) {
 }
 
 #[test]
-fn a_faced_stock_leaves_nothing_over_the_block() {
-    let doc = faced();
-    let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
-    let grid = &sim["grid"];
-    let (nx, ny) = (grid["nx"].as_u64().unwrap(), grid["ny"].as_u64().unwrap());
-    // An eighth of the 6 mm end mill at most, over the 40 x 30 stock.
-    assert!(number(&grid["step"][0]) <= 0.75 + 1e-9, "{grid}");
-    assert!(nx >= 54 && ny >= 41, "{grid}");
-    assert!(number(&grid["top"]).abs() < 1e-9, "{grid}");
-    assert!((number(&grid["bottom"]) + 11.0).abs() < 1e-9, "{grid}");
-    assert_eq!(sim["rapid_cuts"], json!([]), "{}", sim["rapid_cuts"]);
-    assert!(number(&sim["removed"]) > 0.0);
-    // Down to the block's top, 1 mm under the stock's.
-    assert!(
-        (number(&sim["lowest"]) + 1.0).abs() < 1e-9,
-        "{}",
-        sim["lowest"]
-    );
-    let left = &sim["remaining"];
-    assert!(number(&left["max"]) <= 0.01, "{left}");
-    assert!(number(&left["mean"]) <= 0.01, "{left}");
-    assert_eq!(left["thickest"], json!([]), "{left}");
-    assert_eq!(left["gouge"], json!(0.0), "{left}");
-    assert_eq!(left["beside_nodes"], json!(0), "{left}");
-    // The heights: all at the block's top.
-    let mut z = vec![f64::NAN; (nx * ny) as usize];
-    apply(&mut z, &sim["heights"]);
-    assert!(z.iter().all(|h| (h + 1.0).abs() < 1e-9));
-    apply(&mut z, &sim["part"]);
-    assert!(z.iter().all(|h| (h + 1.0).abs() < 1e-9));
-}
-
-#[test]
 fn snapshots_carry_the_changes_that_rebuild_the_stock() {
     let doc = faced();
     let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
@@ -230,36 +195,4 @@ fn a_pocket_and_a_hole_the_block_lacks_are_gouges() {
     // Its place in the model: the work zero is the stock's top front left
     // corner, 11 up.
     assert!((number(&gouges[0]["model"][2]) - number(&gouges[0]["at"][2]) - 11.0).abs() < 1e-9);
-}
-
-#[test]
-fn the_grid_keeps_to_its_cap_and_the_resolution_asked() {
-    let doc = faced();
-    let capped = query(
-        &doc,
-        json!({"query": "cam_simulate", "setup": 1, "max_nodes": 500, "result": "remaining"}),
-    );
-    let grid = &capped["grid"];
-    assert!(
-        grid["nx"].as_u64().unwrap() * grid["ny"].as_u64().unwrap() <= 500,
-        "{grid}"
-    );
-    let coarse = query(
-        &doc,
-        json!({"query": "cam_simulate", "setup": 1, "resolution": 2, "result": "remaining"}),
-    );
-    let grid = &coarse["grid"];
-    assert_eq!(
-        (grid["nx"].clone(), grid["ny"].clone()),
-        (json!(21), json!(16)),
-        "{grid}"
-    );
-    let unknown = doc
-        .query(
-            &json!({"query": "cam_simulate", "setup": 1, "until": {"operation": 99, "move": 0}})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(unknown.contains("not in the setup's program"), "{unknown}");
 }

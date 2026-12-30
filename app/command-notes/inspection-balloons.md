@@ -4,7 +4,7 @@
 Three tools of the DRAWING tab's Tables group after Balloon, and two
 commands. The items and their numbers, what the table lists and the PDF's
 fields are the model's
-([the API reference](../../core/model-api/src/reference/drawing-annotations.md#inspection-balloons-fiducials-and-inspection-tables));
+([the API reference](../../core/model-api/src/reference/drawing-annotations.md#inspection-balloons-and-tables));
 the tools' definitions are in `app/drawings/DrawingTools.cpp`, what they do
 on the sheet in `app/drawings/DrawingInspection.cpp`.
 

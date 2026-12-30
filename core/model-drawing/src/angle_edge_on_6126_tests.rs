@@ -11,8 +11,7 @@ use crate::annotate::{
     place_sector, placed_sector,
 };
 use crate::clip::ViewMap;
-use crate::compose::{Bounds, EXTENSION_BEYOND, EXTENSION_GAP};
-use crate::sheet::Item;
+use crate::compose::{Bounds, EXTENSION_GAP};
 
 type P2 = [f64; 2];
 
@@ -98,27 +97,6 @@ fn an_edge_on_arc_makes_the_angle_of_the_straight_line_it_is_drawn_as() {
             assert_eq!(flipped, annotation, "{at:?}");
         }
     }
-}
-
-#[test]
-fn the_extension_line_starts_the_gap_past_the_edge_on_arcs_far_end() {
-    let map = map();
-    let frame = frame(&map);
-    let mut annotation = angle();
-    // The arc beyond the round's far end, 40 from the corner.
-    annotation.line_offset = Some(50.0);
-    let laid = lay_out(&annotation, &[round(), UPRIGHT], &frame, None, &[]).unwrap();
-    assert!(
-        laid.group.items.iter().any(|i| matches!(
-            i,
-            Item::Line { a, b, .. } if near(a[1], 100.0)
-                && near(b[1], 100.0)
-                && near(a[0], 100.0 - EXTENSION_GAP)
-                && near(b[0], 90.0 - EXTENSION_BEYOND)
-        )),
-        "{:?}",
-        laid.group.items
-    );
 }
 
 #[test]

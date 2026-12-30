@@ -130,6 +130,17 @@ fn windows_crossings_and_clicks_select_by_the_rule_never_a_locked_layer() {
                "shift": true}),
     );
     assert_eq!(selected(&doc), vec![h[0].clone()]);
+    // A window adds too; with Shift it takes out.
+    select(
+        &mut doc,
+        json!({"how": "click", "at": [20, 50], "tolerance": 0.5, "rule": "classic"}),
+    );
+    let mut window = json!({"how": "window", "corners": [[-1, -1], [101, 1]], "rule": "classic"});
+    select(&mut doc, window.clone());
+    assert_eq!(selected(&doc).len(), 3);
+    window["shift"] = json!(true);
+    select(&mut doc, window);
+    assert_eq!(selected(&doc), vec![h[1].clone()]);
     // Selecting makes no undo step.
     assert_eq!(undo_label(&doc), before);
 }

@@ -5,16 +5,14 @@
 # check-all sources: tools/ui-scripts/panel-message-top.json tools/cli
 # One update for the whole application (mitcad#1890) through the real UI,
 # the shared input script tools/ui-scripts/update-one-row.mitcad-ui (also
-# run by tools/ui-windows-update-one-row-test.ps1 and
-# tools/ui-macos-update-one-row-test.sh) with the update tests' fake offer
-# (the driver's step update-fake-offer: no server, no request), on two
+# run by tools/ui-windows-update-one-row-test.ps1) with the update tests' fake
+# offer (the driver's step update-fake-offer: no server, no request), on two
 # cubes that mitcad-cli makes: Install accepted in the first design's window, a
-# second design opened shows the download in its row at once, the first
-# design closed leaves the row in the second, where the download goes on
-# and reaches "downloaded"; then Exit during a download asks, and Keep
-# Downloading keeps MitCad open until it is downloaded. (The update was
-# the window's: closing the design that accepted it closed its row and
-# dropped the download.)
+# second design opened shows the download in its row at once, the first design
+# closed leaves the row in the second, where the download goes on and reaches
+# "downloaded"; then Exit during a download asks, and Keep Downloading keeps
+# MitCad open until it is downloaded. (The update was the window's: closing the
+# design that accepted it closed its row and dropped the download.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-update-one-row-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-update-one-row.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-update-one-row.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 for name in first second; do
   "$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/$name.mitcad" || exit 1

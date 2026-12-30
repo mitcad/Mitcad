@@ -21,8 +21,9 @@ use mitcad_model::DocState;
 
 use super::index::{DesignRead, IndexedThreads, LIBRARY_INDEX, LibraryIndex};
 use super::kept::{ByCommit, lock};
-use super::manifest::ManifestComponent;
+use super::manifest::{Manifest, ManifestComponent};
 use super::numbers::{SizeNames, design_sizes, file_sizes};
+use super::search::Texts;
 use super::{LibraryRepo, api};
 
 /// How much text the designs have whose whole states are kept for
@@ -58,6 +59,7 @@ struct KeptDesign {
 pub(super) struct KeptVersion {
     index: Once<Arc<LibraryIndex>>,
     designs: Mutex<HashMap<Key, Arc<KeptDesign>>>,
+    texts: Once<Arc<Vec<Texts>>>,
 }
 
 impl KeptVersion {
@@ -255,6 +257,28 @@ impl<'a> Designs<'a> {
             },
         };
         sizes.insert(Arc::new(read)).clone()
+    }
+
+    /// What a search reads of the version's components (mitcad#7929), in the
+    /// order of its `manifest`: made at the first search. Their sizes are the
+    /// manifest's rows and those of the index; no design is opened for them.
+    pub fn texts(&self, manifest: &Manifest) -> Arc<Vec<Texts>> {
+        let mut texts = lock(&self.version.texts);
+        if let Some(kept) = &*texts {
+            return kept.clone();
+        }
+        let made = manifest
+            .components
+            .iter()
+            .map(|c| {
+                let table = self
+                    .indexed(c)
+                    .and_then(|read| api::design_table(&read.json));
+                let sizes = table.map_or_else(Vec::new, |table| api::row_sizes(&table));
+                Texts::of_component(manifest, c, &sizes)
+            })
+            .collect();
+        texts.insert(Arc::new(made)).clone()
     }
 
     /// A component's design from the version's index: None when the index

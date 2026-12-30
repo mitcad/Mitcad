@@ -204,3 +204,13 @@ if(BUILD_TESTING)
     COMMAND bash "${PROJECT_SOURCE_DIR}/tools/check-linux-packages-clean-system.sh"
             "${CMAKE_BINARY_DIR}/linux-packages-clean-system-self-test")
 endif()
+
+# The AppImage's strip step (packaging/linux/strip-elf-files.sh) with
+# stand-ins for readelf and strip (mitcad#7769): no AppImage.
+if(BUILD_TESTING)
+  add_test(NAME repo.strip-elf-files
+    COMMAND bash "${PROJECT_SOURCE_DIR}/tools/check-strip-elf-files.sh"
+            "${CMAKE_BINARY_DIR}/strip-elf-files-self-test")
+  set_tests_properties(repo.strip-elf-files PROPERTIES REQUIRED_FILES
+    "${PROJECT_SOURCE_DIR}/packaging/linux/strip-elf-files.sh")
+endif()

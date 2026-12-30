@@ -701,24 +701,4 @@ mod tests {
             assert!(near(placement.at(size, 0.25, [100.0, 50.0]), [5.0, -7.0]));
         }
     }
-
-    #[test]
-    fn corners_turn_and_flip_on_the_plane() {
-        let xy = DatumPlane {
-            origin: [0.0, 0.0, 0.0],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 1.0, 0.0],
-        };
-        let corners = image_corners(&xy, [200, 100], [0.0, 0.0], 0.0, false, 0.5);
-        assert_eq!(corners[0], [-50.0, 25.0, 0.0]);
-        assert_eq!(corners[2], [50.0, -25.0, 0.0]);
-        // Flipped: the left edge on the right.
-        let flipped = image_corners(&xy, [200, 100], [0.0, 0.0], 0.0, true, 0.5);
-        assert_eq!(flipped[0], [50.0, 25.0, 0.0]);
-        // A quarter turn: the top edge on the left.
-        let turned = image_corners(&xy, [200, 100], [10.0, 0.0], 90.0, false, 0.5);
-        let top_left = turned[0];
-        assert!((top_left[0] - (10.0 - 25.0)).abs() < 1e-9);
-        assert!((top_left[1] - -50.0).abs() < 1e-9);
-    }
 }

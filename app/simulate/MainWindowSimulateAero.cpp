@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The aircraft of an aerodynamics study in the Simulate workspace
 // (mitcad#6073, app/COMMANDS.md "The Simulate workspace: Aircraft"):
-// Surfaces (the wing, tailplane, fin and fuselage by their bodies, and what
-// was read off them, each section's chord and twist to correct), Control
+// Surfaces (the wing, tailplane, fin and fuselage by their bodies or, for the
+// first three, by a wing of the design they are linked to (mitcad#7785), and
+// what was read off them, each section's chord and twist to correct), Control
 // Surfaces, Mass and Balance and Flight Conditions. Every panel shows the
 // value MitCad found in an empty field; a typed one is the study's own. OK
 // writes the study's `aerodynamics` object back whole, in one undo step.
@@ -13,6 +14,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "AircraftLink.hpp"
 #include "AircraftSections.hpp"
 #include "FlowStudy.hpp"
 #include "KeptInUnit.hpp"
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <iterator>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -42,7 +45,8 @@ using Choices = QVector<QPair<QString, QString>>;
 [[maybe_unused]] const char* const kAircraftChoices[] = {
     QT_TRANSLATE_NOOP("Choice", "Usual"),   QT_TRANSLATE_NOOP("Choice", "Trained model"),
     QT_TRANSLATE_NOOP("Choice", "Estimate"), QT_TRANSLATE_NOOP("Choice", "Found from the bodies"),
-    QT_TRANSLATE_NOOP("Choice", "Custom")};
+    QT_TRANSLATE_NOOP("Choice", "Custom"),  QT_TRANSLATE_NOOP("Choice", "None"),
+    QT_TRANSLATE_NOOP("Choice", "A wing that is gone")};
 
 // The parts of the aircraft Surfaces takes, each by its bodies.
 struct AircraftPart {
@@ -59,7 +63,10 @@ struct ControlPart {
   const char* on;
 };
 constexpr ControlPart kControlParts[] = {
-    {"elevator", "Elevator", "tailplane"}, {"aileron", "Ailerons", "wing"}, {"rudder", "Rudder", "fin"}};
+    {"elevator", "Elevator", "tailplane"},
+    {"aileron", "Ailerons", "wing"},
+    {"rudder", "Rudder", "fin"},
+    {"flap", "Flaps", "wing"}};
 
 const QString kUsual = QStringLiteral("");
 const QString kFound = QStringLiteral("");
@@ -191,6 +198,50 @@ QJsonObject stationOf(const QJsonObject& read, const QString& surface, const QSt
   return QJsonObject();
 }
 
+// The features of the design with their types, for the wings a surface can be
+// linked to; none when the model does not answer.
+QJsonObject featuresOf(const CommandContext& context) {
+  try {
+    const QJsonObject timeline = context.queryObject({{QStringLiteral("query"), QStringLiteral("timeline")}});
+    return {{QStringLiteral("features"), timeline.value(QStringLiteral("features"))}};
+  } catch (const std::exception&) {
+    return QJsonObject();
+  }
+}
+
+QJsonArray designFeatures(const CommandState& state) {
+  return state.object(QStringLiteral("design")).value(QStringLiteral("features")).toArray();
+}
+
+QString linkInput(const QString& part) { return part + QStringLiteral("_wing"); }
+QString linkControlsInput(const QString& part) { return part + QStringLiteral("_wing_controls"); }
+
+// The link of a part as the panel has it, to compare with the study's.
+QJsonObject linkPicked(const CommandState& state, const QString& part) {
+  const QString feature = state.choice(linkInput(part));
+  if (feature.isEmpty()) {
+    return QJsonObject();
+  }
+  return {{QStringLiteral("feature"), feature},
+          {QStringLiteral("controls"), state.checked(linkControlsInput(part))}};
+}
+
+// Whether a surface of the study is linked to a wing.
+bool anyLinked(const QJsonObject& aircraft) {
+  const QJsonArray surfaces = aircraft.value(QStringLiteral("surfaces")).toArray();
+  return std::any_of(surfaces.begin(), surfaces.end(), [](const QJsonValue& surface) {
+    return !simulate::linkedFeature(surface.toObject()).isEmpty();
+  });
+}
+
+// Whether the surface a control surface of this kind is on is linked.
+bool linkedOn(const CommandState& state, const QString& kind) {
+  const QJsonArray surfaces =
+      aircraftOf(state.object(QStringLiteral("study"))).value(QStringLiteral("surfaces")).toArray();
+  return !simulate::linkedFeature(simulate::surfaceNamed(surfaces, state.choice(kind + QStringLiteral("_surface"))))
+              .isEmpty();
+}
+
 } // namespace
 
 QJsonObject MainWindow::aircraftRead(const QString& study, QString* why) {
@@ -232,6 +283,10 @@ QStringList MainWindow::aircraftReadLines(const QJsonObject& read) const {
                  .arg(str(surface, "name"), length(surface, "span"), length(surface, "mean_chord"),
                       shownNumber(surface.value(QStringLiteral("sweep")).toDouble(), 1),
                       shownNumber(surface.value(QStringLiteral("dihedral")).toDouble(), 1));
+    const QString linked = str(surface.value(QStringLiteral("linked")).toObject(), "name");
+    if (!linked.isEmpty()) {
+      lines << tr("%1: the shape of %2").arg(str(surface, "name"), linked);
+    }
     for (const QJsonValue& note : surface.value(QStringLiteral("notes")).toArray()) {
       lines << modelMessage(note.toString());
     }
@@ -264,9 +319,36 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
   const auto surfaceInputs = [](const char* id, const QString& label, const QString& bodies,
                                     const QString& source) {
     const QString key = QString::fromLatin1(id);
-    const auto picked = [key](const CommandState& state) { return !state.items(key).isEmpty(); };
+    const auto picked = [key](const CommandState& state) {
+      return !state.items(key).isEmpty() || !state.choice(linkInput(key)).isEmpty();
+    };
     return std::vector<InputDef>{
         selectionInput(key, label, SelectKind::Body, 0, 0).withTooltip(bodies),
+        // A wing of the design in place of the bodies' reading (mitcad#7785).
+        choiceInput(linkInput(key), tr("Linked Wing"), {}, QString())
+            .withChoices([key](const CommandState& state) {
+              Choices choices{{QString(), QStringLiteral("None")}};
+              choices += simulate::linkableWings(designFeatures(state));
+              // One that is gone stays shown until another is chosen.
+              const QString chosen = state.choice(linkInput(key));
+              const bool there = std::any_of(choices.cbegin(), choices.cend(),
+                                             [&chosen](const auto& choice) { return choice.first == chosen; });
+              if (!there) {
+                choices.append(qMakePair(chosen, QStringLiteral("A wing that is gone")));
+              }
+              return choices;
+            })
+            .withVisible([key](const CommandState& state) {
+              return !state.choice(linkInput(key)).isEmpty() ||
+                     !simulate::linkableWings(designFeatures(state)).isEmpty();
+            })
+            .withTooltip(tr("Takes the shape from a Wing, and the mass from its bodies or a Wing Structure's parts")),
+        checkInput(linkControlsInput(key), tr("Use Its Control Surfaces"), true)
+            .withVisible([key](const CommandState& state) {
+              return simulate::featureType(designFeatures(state), state.choice(linkInput(key))) ==
+                     QStringLiteral("wing_structure");
+            })
+            .withTooltip(tr("The control surfaces of the Wing Structure are the aircraft's too")),
         checkInput(key + QStringLiteral("_mirror"), tr("Half Is Modeled"))
             .withVisible(picked)
             .withTooltip(tr("The other half is its mirror image, in the mass too")),
@@ -306,6 +388,15 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
                     const QString key = QString::fromLatin1(id);
                     changed = changed || bodiesOf(state.items(key)) != before.value(key).toArray();
                   }
+                  bool relinked = false;
+                  for (const AircraftPart& part : kSurfaceParts) {
+                    const QString key = QString::fromLatin1(part.id);
+                    relinked = relinked || linkPicked(state, key) != before.value(linkInput(key)).toObject();
+                  }
+                  if (relinked) {
+                    note.text = tr("OK reads the wings linked and the bodies picked.");
+                    return note;
+                  }
                   if (changed) {
                     note.text = tr("OK reads the bodies picked.");
                     return note;
@@ -319,7 +410,13 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
                   return note;
                 },
                 nullptr)
-          .withHeading(tr("Read from the bodies")));
+          .withHeading(tr("Read from the bodies"))
+          .withHeadingFor([](const CommandState& state) {
+            const bool linked = std::any_of(std::begin(kSurfaceParts), std::end(kSurfaceParts), [&](const auto& part) {
+              return !state.choice(linkInput(QString::fromLatin1(part.id))).isEmpty();
+            });
+            return linked ? tr("Read from the design") : tr("Read from the bodies");
+          }));
   // One section at a time: its chord and twist as read, or typed over.
   const auto hasStations = [](const CommandState& state) {
     return !state.object(QStringLiteral("read")).value(QStringLiteral("surfaces")).toArray().isEmpty();
@@ -379,7 +476,13 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
       return state.text(id).trimmed().isEmpty() ? QString() : tr("The study's own value");
     };
   };
-  const auto readSource = [](const CommandState&, const CommandContext&) { return tr("Read from the bodies"); };
+  const auto readSource = [](const CommandState& state, const CommandContext&) {
+    const QJsonObject surface =
+        firstWith(state.object(QStringLiteral("read")).value(QStringLiteral("surfaces")).toArray(), "name",
+                  state.choice(QStringLiteral("section_of")));
+    return surface.value(QStringLiteral("linked")).isObject() ? tr("Read from the linked wing")
+                                                              : tr("Read from the bodies");
+  };
   def.inputs.append(
       valueInput(QStringLiteral("chord"), tr("Chord"), ValueKind::Length, QString())
           .withAutoFromModel([this](const CommandState& state, const CommandContext&) {
@@ -409,8 +512,9 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
           .withTooltip(tr("The section's angle to the direction of flight, nose up; empty: as read")));
 
   def.enabled = [this] { return isAircraftStudy(simulationStudy()); };
-  const auto fill = [this, typed](const QString& study, CommandState& state) {
+  const auto fill = [this, typed](const QString& study, CommandState& state, const CommandContext& context) {
     typed->clear();
+    state.setObject(QStringLiteral("design"), featuresOf(context));
     const QJsonObject definition = m_snapshot.simulationStudy(study);
     const QJsonObject aircraft = aircraftOf(definition);
     state.setObject(QStringLiteral("study"), definition);
@@ -422,6 +526,9 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
       const Selection picks = picksOf(surface.value(QStringLiteral("bodies")).toArray());
       state.setItems(id, picks);
       picked.insert(id, bodiesOf(picks));
+      state.setChoice(linkInput(id), simulate::linkedFeature(surface));
+      state.setChecked(linkControlsInput(id), simulate::linkedControls(surface));
+      picked.insert(linkInput(id), linkPicked(state, id));
       state.setChecked(id + QStringLiteral("_mirror"), surface.value(QStringLiteral("mirror")).toBool());
       state.setChecked(id + QStringLiteral("_table"), !surface.value(QStringLiteral("section")).toArray().isEmpty());
       state.setChoice(id + QStringLiteral("_source"), str(surface, "section_source"));
@@ -486,9 +593,11 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
                                                         : simulate::loggedText(
                                                               aircraftReadLines(read).join(QStringLiteral("; "))));
   };
-  def.init = [this, fill](CommandState& state, const CommandContext&) { fill(simulationStudy(), state); };
-  def.load = [fill, typed](const QJsonObject& entry, CommandState& state, const CommandContext&) {
-    fill(str(entry, "study"), state);
+  def.init = [this, fill](CommandState& state, const CommandContext& context) {
+    fill(simulationStudy(), state, context);
+  };
+  def.load = [fill, typed](const QJsonObject& entry, CommandState& state, const CommandContext& context) {
+    fill(str(entry, "study"), state, context);
     // A surface's row in the Browser: its sections.
     const QString name = str(entry, "surface");
     const QJsonObject surface =
@@ -542,13 +651,15 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
       const QString id = QString::fromLatin1(part.id);
       QJsonObject surface = firstWith(surfaces, "role", id);
       const QJsonArray bodies = bodiesOf(state.items(id));
-      if (bodies.isEmpty()) {
+      const QString link = state.choice(linkInput(id));
+      if (bodies.isEmpty() && link.isEmpty()) {
         surface = QJsonObject();
       } else {
         if (surface.isEmpty()) {
           surface = {{QStringLiteral("name"), QString::fromLatin1(part.name)}, {QStringLiteral("role"), id}};
         }
         surface.insert(QStringLiteral("bodies"), bodies);
+        surface = simulate::linkedSurface(surface, link, state.checked(linkControlsInput(id)));
         surface.remove(QStringLiteral("mirror"));
         if (state.checked(id + QStringLiteral("_mirror"))) {
           surface.insert(QStringLiteral("mirror"), true);
@@ -622,14 +733,42 @@ CommandDef MainWindow::aircraftControlsCommand() {
   def.id = QStringLiteral("simulate.aircraft_controls");
   def.name = tr("Control Surfaces");
   def.icon = QStringLiteral("aircraft-controls");
-  def.tooltip = tr("Tells where the elevator, the ailerons and the rudder are");
+  def.tooltip = tr("Tells where the elevator, the ailerons, the rudder and the flaps are");
   def.keywords = {QStringLiteral("aerodynamics"), QStringLiteral("aircraft"), QStringLiteral("elevator"),
-                  QStringLiteral("aileron"),      QStringLiteral("rudder"),   QStringLiteral("hinge")};
+                  QStringLiteral("aileron"),      QStringLiteral("rudder"),   QStringLiteral("flap"),
+                  QStringLiteral("hinge")};
   def.editedKind = QStringLiteral("aircraft control surface");
-  const QString labels[] = {tr("Elevator"), tr("Ailerons"), tr("Rudder")};
+  const QString labels[] = {tr("Elevator"), tr("Ailerons"), tr("Rudder"), tr("Flaps")};
   const QString tips[] = {tr("The aircraft has an elevator: it balances the flight at each speed"),
                           tr("The aircraft has ailerons: one goes up as the other goes down"),
-                          tr("The aircraft has a rudder")};
+                          tr("The aircraft has a rudder"),
+                          tr("The aircraft has flaps: both go down together, and you set how far")};
+  // The control surfaces of the linked Wing Structures (mitcad#7785), which
+  // the aircraft has without any of the study's own.
+  const auto ofWings = [](const CommandState& state) {
+    return simulate::wingControls(state.object(QStringLiteral("read")),
+                                  aircraftOf(state.object(QStringLiteral("study"))));
+  };
+  def.inputs.append(noteInput(
+                        QStringLiteral("wing_note"),
+                        [ofWings](const CommandState& state) {
+                          QStringList lines;
+                          const auto percent = [](const QJsonObject& control, const char* key) {
+                            return shownNumber(100.0 * control.value(QLatin1String(key)).toDouble(), 0);
+                          };
+                          for (const QJsonValue& value : ofWings(state)) {
+                            const QJsonObject control = value.toObject();
+                            lines << tr("%1: %2 to %3\u00a0% of %4, hinge at %5\u00a0%")
+                                         .arg(str(control, "name"), percent(control, "from"), percent(control, "to"),
+                                              str(control, "surface"), percent(control, "hinge"));
+                          }
+                          InputNote note;
+                          note.text = lines.join(QLatin1Char('\n'));
+                          return note;
+                        },
+                        nullptr)
+                        .withHeading(tr("From the linked wing"))
+                        .withVisible([ofWings](const CommandState& state) { return !ofWings(state).isEmpty(); }));
   int index = 0;
   for (const ControlPart& part : kControlParts) {
     const QString id = QString::fromLatin1(part.kind);
@@ -645,7 +784,9 @@ CommandDef MainWindow::aircraftControlsCommand() {
       const QString input = id + QLatin1Char('_') + QLatin1String(key);
       return valueInput(input, label, ValueKind::Unitless, QString())
           .withAutoFromModel(read(key))
-          .withAutoSource([](const CommandState&, const CommandContext&) { return tr("Read from its bodies"); })
+          .withAutoSource([id](const CommandState& state, const CommandContext&) {
+            return linkedOn(state, id) ? tr("Read from the linked wing") : tr("Read from its bodies");
+          })
           .withRowNote([input](const CommandState& state, const CommandContext&) {
             return state.text(input).trimmed().isEmpty() ? QString() : tr("The study's own value");
           })
@@ -669,10 +810,10 @@ CommandDef MainWindow::aircraftControlsCommand() {
     def.inputs.append(selectionInput(id + QStringLiteral("_bodies"), tr("Bodies"), SelectKind::Body, 0, 2)
                           .withVisible(on)
                           .withTooltip(tr("Its body, or the left and the right one; none: a part of the surface")));
-    def.inputs.append(share("from", tr("From (%)"), tr("Where it begins, from the root to the tip; empty: read from its bodies")));
-    def.inputs.append(share("to", tr("To (%)"), tr("Where it ends, from the root to the tip; empty: read from its bodies")));
+    def.inputs.append(share("from", tr("From (%)"), tr("Where it begins, from the root to the tip; empty: as read")));
+    def.inputs.append(share("to", tr("To (%)"), tr("Where it ends, from the root to the tip; empty: as read")));
     def.inputs.append(share("hinge", tr("Hinge (%)"),
-                            tr("The hinge's place along the chord; 0: all of it turns; empty: read from its bodies")));
+                            tr("The hinge's place along the chord; 0: all of it turns; empty: as read")));
     ++index;
   }
   def.enabled = [this] { return isAircraftStudy(simulationStudy()); };
@@ -682,7 +823,8 @@ CommandDef MainWindow::aircraftControlsCommand() {
     const QJsonObject aircraft = aircraftOf(definition);
     const QJsonArray surfaces = aircraft.value(QStringLiteral("surfaces")).toArray();
     const QJsonArray controls = aircraft.value(QStringLiteral("controls")).toArray();
-    state.setObject(QStringLiteral("read"), controls.isEmpty() ? QJsonObject() : aircraftRead(study));
+    const bool reads = !controls.isEmpty() || anyLinked(aircraft);
+    state.setObject(QStringLiteral("read"), reads ? aircraftRead(study) : QJsonObject());
     QStringList shown;
     for (const ControlPart& part : kControlParts) {
       const QString id = QString::fromLatin1(part.kind);
@@ -724,6 +866,27 @@ CommandDef MainWindow::aircraftControlsCommand() {
       if (state.choice(id + QStringLiteral("_surface")).isEmpty()) {
         return Built::failure(MainWindow::tr("Tell the surfaces first: Surfaces."), id);
       }
+      const QJsonObject aircraft = aircraftOf(state.object(QStringLiteral("study")));
+      const QString on = state.choice(id + QStringLiteral("_surface"));
+      if (linkedOn(state, id)) {
+        // One of the linked wing's has its place; one the study had already
+        // may take the place of such a one, and the study's reading tells
+        // when it does not.
+        const bool known =
+            !firstWith(aircraft.value(QStringLiteral("controls")).toArray(), "kind", id).isEmpty() ||
+            !simulate::wingControl(state.object(QStringLiteral("read")), aircraft, id, on).isEmpty();
+        if (known) {
+          continue;
+        }
+        for (const char* key : {"from", "to", "hinge"}) {
+          const QString input = id + QLatin1Char('_') + QLatin1String(key);
+          if (!typedNumber(state, input)) {
+            return Built::failure(
+                MainWindow::tr("The linked wing has no such control surface: type From, To and Hinge."), input);
+          }
+        }
+        continue;
+      }
       if (!state.items(id + QStringLiteral("_bodies")).isEmpty()) {
         continue;
       }
@@ -748,7 +911,12 @@ CommandDef MainWindow::aircraftControlsCommand() {
         control = QJsonObject();
       } else {
         if (control.isEmpty()) {
-          control = {{QStringLiteral("name"), QString::fromLatin1(part.name)}, {QStringLiteral("kind"), id}};
+          // One of the linked wing's is corrected under its own name.
+          const QString own = str(simulate::wingControl(state.object(QStringLiteral("read")), aircraftOf(definition), id,
+                                                        state.choice(id + QStringLiteral("_surface"))),
+                                  "name");
+          control = {{QStringLiteral("name"), own.isEmpty() ? QString::fromLatin1(part.name) : own},
+                     {QStringLiteral("kind"), id}};
         }
         control.insert(QStringLiteral("surface"), state.choice(id + QStringLiteral("_surface")));
         control.insert(QStringLiteral("bodies"), bodiesOf(state.items(id + QStringLiteral("_bodies"))));

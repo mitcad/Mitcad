@@ -4,8 +4,8 @@
 //! `mesh_simulation_study` (Generate Mesh), the query
 //! `simulation_mesh_estimate` (Mesh Settings' element count), and
 //! `simulation_mesh` of a mesh made without a solve. See
-//! `reference/simulation.md`, "Simulation studies: load cases, forces by
-//! geometry, reactions and the mesh before the solve".
+//! `reference/simulation.md`, "Simulation: load cases, forces and
+//! reactions".
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -59,7 +59,9 @@ pub fn prepare_simulation_mesh<K: Kernel>(
     doc: &Document<K>,
     request: &str,
 ) -> Result<PreparedMeshing, ApiError> {
-    let command: SimulationMeshCommand = super::parse(super::read_json(request)?, "command")?;
+    let request = super::read_json(request)?;
+    super::unfinished::refuse_command(doc, &request)?;
+    let command: SimulationMeshCommand = super::parse(request, "command")?;
     match command {
         SimulationMeshCommand::MeshSimulationStudy { name } => prepare(doc, name),
     }
@@ -278,7 +280,9 @@ pub fn prepare_simulation_mesh_estimate<K: Kernel>(
     doc: &Document<K>,
     request: &str,
 ) -> Result<PreparedMeshEstimate<K>, ApiError> {
-    let query: EstimateQuery = super::parse(super::read_json(request)?, "query")?;
+    let request = super::read_json(request)?;
+    super::unfinished::refuse_query(doc, &request)?;
+    let query: EstimateQuery = super::parse(request, "query")?;
     let job = doc.prepare_simulation_mesh_estimate(&query.study, query.mesh)?;
     Ok(PreparedMeshEstimate {
         study: query.study,

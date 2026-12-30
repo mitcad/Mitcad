@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-body-paste-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-body-paste-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 # content_id file: the first 8 hex digits of its SHA-256.

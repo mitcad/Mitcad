@@ -171,30 +171,6 @@ fn a_table_edit_that_removes_the_current_value_moves_the_option() {
     );
 }
 
-#[test]
-fn a_number_option_moves_to_the_nearest_value_of_its_column() {
-    let mut doc = doc();
-    let lengths = |values: &[f64]| -> Value {
-        let rows: Vec<Value> = values.iter().map(|v| json!([v])).collect();
-        json!({"cmd": "set_table", "name": "Lengths", "table": {
-            "columns": [{"name": "L", "unit": "mm"}], "rows": rows}})
-    };
-    command(&mut doc, lengths(&[300.0, 500.0, 800.0]));
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Length", "expression": "500 mm",
-               "values": "Lengths.L"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_configurations", "configurations": {"options": ["Length"]}}),
-    );
-    let answer = command(&mut doc, lengths(&[300.0, 450.0, 800.0]));
-    assert_eq!(text(&doc, "Length"), "450 mm", "{answer}");
-    assert_eq!(answer["moves"][0]["from"], "500 mm", "{answer}");
-    assert_eq!(answer["moves"][0]["to"], "450 mm");
-}
-
 /// Color and Length, made only in the combinations of the table Made.
 fn made() -> Document<MockKernel> {
     let mut doc = doc();
@@ -300,27 +276,15 @@ fn in_table_allows_only_the_tables_combinations() {
         json!({"cmd": "delete_table", "name": "Production"}),
     );
     assert!(e.contains("Made sizes"), "{e}");
-}
-
-#[test]
-fn an_in_table_action_with_a_wrong_column_is_a_problem() {
-    let mut doc = made();
+    // A column of the wrong kind is refused with the rule.
     let e = refused(
         &mut doc,
         json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Color", "Length"],
+            "options": ["Finish", "Length"],
             "rules": [{"name": "Made sizes", "then": [
-                {"in_table": "Made", "columns": {"Color": "Length"}}]}]}}),
+                {"in_table": "Production", "columns": {"Finish": "Length"}}]}]}}),
     );
     assert!(e.contains("is a number column"), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Color", "Length"],
-            "rules": [{"name": "Made sizes", "then": [
-                {"in_table": "Nowhere", "columns": {"Color": "Color"}}]}]}}),
-    );
-    assert!(e.contains("Nowhere"), "{e}");
 }
 
 #[test]

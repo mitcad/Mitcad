@@ -175,30 +175,30 @@ impl DocState {
         state
     }
 
-    /// Places the component `feature` made, when it made one that `before`
-    /// was not, in `beside` instead of the feature's own component
+    /// Places the components `feature` made, those that `before` does not
+    /// have, in `beside` instead of the feature's own component
     /// ([`Document::component_parent_beside`], mitcad#292).
     #[doc(hidden)]
     pub fn place_made_beside(
         &mut self,
         feature: FeatureUid,
-        before: Option<ComponentUid>,
+        before: &[ComponentUid],
         beside: Option<(ComponentUid, Transform)>,
     ) {
         let Some((parent, transform)) = beside else {
             return;
         };
-        let Some(made) = self
+        let made: Vec<ComponentUid> = self
             .assembly
-            .created_by(feature)
-            .filter(|m| Some(*m) != before)
-        else {
-            return;
-        };
-        let occurrence = self.assembly.occurrences_of(made).next().map(|o| o.uid);
-        if let Some(o) = occurrence.and_then(|uid| self.assembly.occurrence_mut(uid)) {
-            o.parent = parent;
-            o.transform = transform;
+            .all_created_by(feature)
+            .filter(|m| !before.contains(m))
+            .collect();
+        for made in made {
+            let occurrence = self.assembly.occurrences_of(made).next().map(|o| o.uid);
+            if let Some(o) = occurrence.and_then(|uid| self.assembly.occurrence_mut(uid)) {
+                o.parent = parent;
+                o.transform = transform;
+            }
         }
     }
 
@@ -615,15 +615,15 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// For an edit of `feature`: the component it made before, and where a
-    /// component the edit makes goes instead of its own component
+    /// For an edit of `feature`: the components it made before, and where
+    /// one the edit makes goes instead of its own component
     /// ([`Document::component_parent_beside`]).
     #[doc(hidden)]
     pub fn made_and_beside(
         &self,
         feature: FeatureUid,
-    ) -> (Option<ComponentUid>, Option<(ComponentUid, Transform)>) {
-        let made = self.state.assembly.created_by(feature);
+    ) -> (Vec<ComponentUid>, Option<(ComponentUid, Transform)>) {
+        let made = self.state.assembly.all_created_by(feature).collect();
         let beside = self
             .state
             .entry(feature)

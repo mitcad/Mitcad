@@ -46,6 +46,9 @@ constexpr double kDegree = 0.017453292519943295769;
 
 QString s(const char* text) { return QString::fromUtf8(text); }
 
+// A text to read: ~ is a nonbreaking space (mitcad#7579).
+QString read(const char* text) { return s(text).replace(QLatin1Char('~'), QChar(0x00A0)); }
+
 QJsonObject range(double from, double to) { return {{s("from"), from}, {s("to"), to}}; }
 
 QJsonObject turn(double from, double to) {
@@ -149,7 +152,7 @@ void collisionTests() {
   grows.insert(s("volume_at_start"), 2.0);
   const Inspection several = interferenceMotionInspection(answerOf(turn(0, 90), QJsonArray{grows}), view);
   CHECK(several.values[0].value.startsWith(s("10° to 20° and 1 more\n8 mm³")));
-  CHECK(several.values[0].tip.contains(s("40° to 50°")) && several.values[0].tip.contains(s("2 mm³ from the start")));
+  CHECK(several.values[0].tip.contains(s("40° to 50°")) && several.values[0].tip.contains(read("2~mm³ from the start")));
 }
 
 void closeAndStartTests() {
@@ -278,8 +281,25 @@ void acceptedTests() {
   const Inspection grown = interferenceMotionInspection(answerOf(turn(0, 90), QJsonArray{grows}), view);
   CHECK(grown.values.size() == 1 && grown.groups.empty());
   CHECK(grown.values[0].detail ==
-        s("Grown: accepted 400 mm³, now 600 mm³; accepted 2 mm deep, now 3 mm; at 45°"));
+        read("Grown: accepted 400~mm³, now 600~mm³; accepted 2~mm deep, now 3~mm; at 45°"));
   CHECK(grown.text.contains(s("Grown")) && grown.log.endsWith(s("(grown)")));
+
+  // A slide in inches: its positions are kept with their unit too.
+  QJsonObject slid = grows;
+  QJsonObject elsewhere = grows.value(s("grown")).toObject();
+  elsewhere.insert(s("in"), QJsonArray{s("volume")});
+  elsewhere.insert(s("at"), 50.8);
+  slid.insert(s("grown"), elsewhere);
+  slid.insert(s("first"), 25.4);
+  slid.insert(s("ranges"), QJsonArray{range(25.4, 76.2)});
+  slid.insert(s("at"), 63.5);
+  InterferenceMotionView inches = view;
+  inches.lengthUnit = s("in");
+  const Inspection slide = interferenceMotionInspection(
+      answerOf({{s("joint"), s("F9")}, {s("motion"), s("tz")}, {s("unit"), s("mm")}}, QJsonArray{slid}), inches);
+  CHECK(slide.values.size() == 1 &&
+        slide.values[0].detail == read("Grown: accepted 0.0244095~in³, now 0.0366142~in³; at 2~in"));
+  CHECK(slide.values.size() == 1 && slide.values[0].tip == read("First contact at 1~in. Overlaps: 1~in to 3~in"));
 
   // One that could not be compared is no accepted one, and says why.
   QJsonObject open = collides(41.23, 63.1, 52.5, 600.0);

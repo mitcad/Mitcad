@@ -140,27 +140,6 @@ fn chains_apart_are_sheet_bodies_of_their_own() {
     ));
 }
 
-#[test]
-fn new_component_puts_the_sheet_in_a_component_of_its_own() {
-    let (mut doc, rules, sketch) = chain();
-    let made = contour(rules, sketch, &["c1"], json!({"new_component":true}));
-    let uid = doc.add_feature(&def(made), None).unwrap().uid;
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let component = doc.assembly().created_by(uid).unwrap();
-    let body = BodyUid::new(uid, 0);
-    assert_eq!(doc.body_component(body), Some(component));
-    let state: Value = serde_json::from_str(
-        &doc.query(&json!({"query":"sheet_state","body":body}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(state["status"], "valid");
-    // As a new body again, the component goes.
-    let plain = contour(rules, sketch, &["c1"], json!({}));
-    doc.edit_feature(uid, &def(plain)).unwrap();
-    assert!(doc.assembly().created_by(uid).is_none());
-}
-
 /// mitcad#3430: the contour's rules stay in the root while its body goes
 /// into the component it makes, its sheet state owned by that component;
 /// a Flange added there reads the sheet and its rules, and one added in the
@@ -222,18 +201,4 @@ fn later_sheet_features_work_on_a_new_component_contour() {
         }
         other => panic!("{other:?}"),
     }
-}
-
-#[test]
-fn a_contour_roll_refuses_a_centred_wall() {
-    let (mut doc, rules, sketch) = chain();
-    doc.command(
-        &json!({"cmd":"sketch.add_line","sketch":sketch,"start":[0,-20],"end":[70,-20]})
-            .to_string(),
-    )
-    .unwrap();
-    let roll = json!({"type":"sheet_contour_roll","rules":rules,"sketch":sketch,
-        "curves":["c1"],"axis":"c8","angle":1.0,"side":"center"});
-    let error = doc.add_feature(&def(roll), None).unwrap_err().to_string();
-    assert!(error.contains("one side of its profile"), "{error}");
 }

@@ -19,9 +19,7 @@
 #      menu then opens and its Collapse All runs.
 #   6. Quit (File › Exit) with the menu of Part:1 open: MitCad quits; the
 #      runner checks that the session ended cleanly.
-# Run by tools/ui-context-menu-close-browser-test.sh (Linux),
-# tools/ui-windows-context-menu-close-browser-test.ps1 (Windows) and
-# tools/ui-macos-context-menu-close-browser-test.sh (macOS).
+# Run by tools/ui-macos-context-menu-close-browser-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 window-resize 1280 800

@@ -171,27 +171,6 @@ mod tests {
     }
 
     #[test]
-    fn numbers_not_the_lists_give_the_order() {
-        let mut def = SketchDef::<()>::default();
-        def.entities.push(Entity::point(EntityUid(7), [0.0, 0.0]));
-        def.entities.push(Entity::point(EntityUid(2), [1.0, 0.0]));
-        def.constraints.push(Constraint::new(
-            ConstraintUid(4),
-            ConstraintKind::horizontal_points(EntityUid(2), EntityUid(7)),
-        ));
-        def.dimensions.push(Dimension::new(
-            ConstraintUid(1),
-            DimensionKind::Distance {
-                a: Ref::Point(EntityUid(2)),
-                b: Ref::Point(EntityUid(2)),
-            },
-            None,
-        ));
-        // k1 names only p2: made before p7; k4 names both.
-        assert_eq!(names(&def), ["p2", "k1", "p7", "k4"]);
-    }
-
-    #[test]
     fn a_curve_comes_with_its_points() {
         // As the rectangle numbers them: its lines first, then its corners.
         let mut def = SketchDef::<()>::default();

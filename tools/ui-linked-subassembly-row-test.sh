@@ -10,16 +10,13 @@
 # check-all sources: tools/ui-scripts/linked-subassembly-row-holder.json
 # A design linked with its components in a configuration row (mitcad#2695)
 # through the real UI, the shared input script
-# tools/ui-scripts/linked-subassembly-row.mitcad-ui (also run by
-# tools/ui-windows-linked-subassembly-row-test.ps1 and
-# tools/ui-macos-linked-subassembly-row-test.sh). mitcad-cli writes the
-# design to link (frame.mitcad: Rail:1, Length long, with the rows Short
-# and Long) and an empty design beside it, which the app opens. Insert
-# Component > Linked > Whole design in the row Long links the design with
-# its components in that row (the `components` query's
-# link_options.config); Edit Options... from the linked component's
-# Browser row changes it to the row Short in one undo step, and Undo takes
-# it back.
+# tools/ui-scripts/linked-subassembly-row.mitcad-ui. mitcad-cli writes the
+# design to link (frame.mitcad: Rail:1, Length long, with the rows Short and
+# Long) and an empty design beside it, which the app opens. Insert Component >
+# Linked > Whole design in the row Long links the design with its components in
+# that row (the `components` query's link_options.config); Edit Options... from
+# the linked component's Browser row changes it to the row Short in one undo
+# step, and Undo takes it back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that the path can be typed.
@@ -30,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-linked-subassembly-row.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-linked-subassembly-row.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/linked-subassembly-row-source.json" --save "$work/frame.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design to link"; exit 1; }

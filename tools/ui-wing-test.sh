@@ -8,9 +8,7 @@
 # XY canceled without a trace, the user guide's panel on XZ from user
 # parameters (volume and center of mass), edited with its values back, a
 # span of 0 refused in words, a tip profile of its own, a changed root
-# chord, Undo and Redo. The shared steps are tools/ui-scripts/wing.mitcad-ui;
-# the Windows twin is tools/ui-windows-wing-test.ps1, the macOS one
-# tools/ui-macos-wing-test.sh.
+# chord, Undo and Redo. The shared steps are tools/ui-scripts/wing.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wing-test.sh
@@ -19,7 +17,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-wing.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-wing.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50 MITCAD_TEST_INPUT=$here/ui-scripts/wing.mitcad-ui
 ui_start_display
@@ -43,7 +41,10 @@ wing() {
     "$name: a wing previewed, canceled, made from parameters, edited and followed by its root chord"
 }
 
-wing "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  wing "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   wing "Docked" --chrome=docked
 fi

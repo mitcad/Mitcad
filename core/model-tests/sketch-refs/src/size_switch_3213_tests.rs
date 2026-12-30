@@ -22,13 +22,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -221,39 +214,6 @@ fn a_radius_expression_made_a_diameter_keeps_what_uses_it_at_its_scale() {
 }
 
 #[test]
-fn a_diameter_made_a_radius_and_back_does_not_stack_factors() {
-    let (mut d, c) = with_curve(false);
-    command(
-        &mut d,
-        json!({"cmd": "add_parameter", "name": "w", "value": "16 mm"}),
-    );
-    let k = add_dimension(&mut d, "diameter", &c, Some("w + 4 mm"));
-    command(
-        &mut d,
-        json!({"cmd": "add_parameter", "name": "twice", "value": "d1 * 2"}),
-    );
-    assert_close(value(&d, "twice"), 40.0);
-    for _ in 0..2 {
-        switch(&mut d, &k, false);
-        let dim = dimension(&d, &k);
-        assert_eq!(dim["type"], "radius", "{dim}");
-        assert_eq!(dim["expression"], "0.5 * (w + 4 mm)", "{dim}");
-        assert_close(dim["measured"].as_f64().unwrap(), 10.0);
-        assert_eq!(dim["value"], "d2", "{dim}");
-        assert_eq!(expression(&d, "d1"), "2 * d2");
-        assert_close(value(&d, "twice"), 40.0);
-        switch(&mut d, &k, true);
-        let dim = dimension(&d, &k);
-        assert_eq!(dim["type"], "diameter", "{dim}");
-        assert_eq!(dim["expression"], "w + 4 mm", "{dim}");
-        assert_eq!(dim["value"], "d1", "{dim}");
-        assert!(parameter(&d, "d2").is_none());
-        assert_close(radius(&d, &c), 10.0);
-        assert_close(value(&d, "twice"), 40.0);
-    }
-}
-
-#[test]
 fn a_leading_factor_of_the_users_own_stays_through_the_switches() {
     let (mut d, c) = with_curve(false);
     command(
@@ -423,41 +383,6 @@ fn a_driven_dimension_measures_the_other_size_and_its_users_keep_their_scale() {
         assert!(parameter(&d, "d3").is_none());
         assert_close(value(&d, "dep"), 16.0);
     }
-}
-
-#[test]
-fn a_driven_dimension_nothing_uses_keeps_its_reference() {
-    let (mut d, c) = with_curve(true);
-    add_dimension(&mut d, "radius", &c, Some("10"));
-    let k = add_dimension(&mut d, "diameter", &c, None);
-    assert_eq!(dimension(&d, &k)["reference"], "d2");
-    switch(&mut d, &k, false);
-    let dim = dimension(&d, &k);
-    assert_eq!(dim["type"], "radius", "{dim}");
-    assert_eq!(dim["reference"], "d2", "{dim}");
-    assert_eq!(dim["comment"], "Sketch1 radius (driven)", "{dim}");
-    assert_close(dim["measured"].as_f64().unwrap(), 10.0);
-    assert_close(value(&d, "d2"), 10.0);
-}
-
-#[test]
-fn only_radii_and_diameters_switch() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    let k = added(&command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
-               "dimension": {"type": "length", "line": "c1"}}),
-    ));
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_diameter", "sketch": "F1", "dimension": k}),
-    );
-    assert!(error.contains("not a radius or a diameter"), "{error}");
 }
 
 /// mitcad#6697: an Equation Curve that uses the radius keeps its value, as

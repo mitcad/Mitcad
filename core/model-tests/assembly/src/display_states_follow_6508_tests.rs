@@ -234,32 +234,6 @@ fn a_display_state_s_isolate_follows_the_moves() {
     }
 }
 
-#[test]
-fn a_display_state_s_isolate_follows_a_body_into_an_existing_component() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arm_component, arm) = place(&mut doc, ComponentUid::ROOT, "Arm");
-    let body = add_box(&mut doc);
-    let (bin_component, bin) = place(&mut doc, ComponentUid::ROOT, "Bin");
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    run(
-        &mut doc,
-        json!({"cmd": "set_isolation", "items": [{"body": body, "occurrence": arm}]}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_display_state", "name": "Block"}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "move_to_component", "component": arm_component,
-               "features": [body.feature], "source_occurrence": arm,
-               "destination": {"kind": "existing", "component": bin_component, "occurrence": bin}}),
-    );
-    for items in isolated(&doc) {
-        assert_eq!(items, json!([{"body": body, "occurrence": bin}]));
-    }
-}
-
 /// Surface bodies hidden in a part at one placement of the sub-assembly,
 /// in the design and in a state; `own`: the sub-assembly has a surface
 /// body of its own, which stays shown. Replaced with a link, the part's
@@ -316,9 +290,6 @@ fn replaced_surfaces(own: bool) {
 #[test]
 fn surfaces_hidden_in_a_part_stay_hidden_in_the_link() {
     replaced_surfaces(false);
-}
-
-#[test]
-fn a_shown_surface_of_the_link_stays_shown_beside_a_hidden_one() {
+    // And do not take a shown surface of the link with them.
     replaced_surfaces(true);
 }

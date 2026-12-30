@@ -14,10 +14,10 @@
 # the new body ends on the plane through the point parallel to XY: 35 mm
 # long, 7000 mm3.
 # Then the same in a component (mitcad#1599), through the shared driver
-# script tools/ui-scripts/extrude-to-point-component.mitcad-ui (also
-# app.ui-windows-extrude-to-point): editing an extrusion up to a sketch
-# point, a hole down to one and an extrusion from a sketch line keeps the
-# loaded object, previews and is not refused as another occurrence's.
+# script tools/ui-scripts/extrude-to-point-component.mitcad-ui: editing an
+# extrusion up to a sketch point, a hole down to one and an extrusion from a
+# sketch line keeps the loaded object, previews and is not refused as another
+# occurrence's.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-to-point-test.sh
@@ -28,7 +28,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-extrude-to-point.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-extrude-to-point.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 

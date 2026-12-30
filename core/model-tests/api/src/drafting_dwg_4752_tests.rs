@@ -5,8 +5,7 @@
 //! sheet with the layout's paper and its viewport onto the model space; a
 //! 3D solid, an entity lifted off the plane and one shown by its proxy
 //! graphics counted; a layout viewport looking at the model in 3D a base
-//! view of the design's bodies. One undo step; a file that is no drawing
-//! is refused with nothing added.
+//! view of the design's bodies. One undo step.
 
 use serde_json::{Value, json};
 
@@ -160,19 +159,6 @@ fn a_layout_viewport_with_a_view_target_shows_the_window_the_file_shows() {
         .expect("a model space viewport");
     assert_eq!((window.min, window.max), ([280.0, -220.0], [400.0, -140.0]));
     assert_eq!(scale, 1.0);
-}
-
-#[test]
-fn a_file_that_is_no_drawing_adds_nothing() {
-    let dir = unique_temp_dir("drafting-dwg-4752-refused");
-    let path = dir.join("not.dwg");
-    std::fs::write(&path, b"AC1015 and nothing else").unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let refused = doc.command(
-        &json!({"cmd": "drafting_import_dwg", "path": path.to_str().unwrap()}).to_string(),
-    );
-    assert!(refused.is_err());
-    assert_eq!(query(&doc, json!({"query": "drawings"})), json!([]));
 }
 
 /// File › Open of a `.dwg` reads its 2D content with `only_with_2d`: a

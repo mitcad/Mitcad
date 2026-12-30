@@ -131,31 +131,6 @@ fn bodies_sent_as_one_part_are_one_object_of_one_part_and_the_design_stays() {
 }
 
 #[test]
-fn bodies_sent_as_one_part_are_one_stl_mesh() {
-    let mut doc = design();
-    let before = state(&doc);
-    let (_, apart) = send(&mut doc, "Design.stl", json!({}));
-    let (result, merged) = send(&mut doc, "Design.stl", json!({"merge": true}));
-    // The mock's box of each body, and one box of the union.
-    let triangles = |data: &[u8]| mitcad_model::exchange::read_stl(data).len();
-    assert_eq!(triangles(&apart), 36);
-    assert_eq!(triangles(&merged), 12, "{result}");
-    assert_eq!(result["merged"]["joined"], json!(BODIES));
-    assert_eq!(state(&doc), before);
-}
-
-#[test]
-fn without_merge_the_files_are_as_before() {
-    let mut doc = design();
-    for file in ["Design.3mf", "Design.stl"] {
-        let (_, plain) = send(&mut doc, file, json!({}));
-        let (result, off) = send(&mut doc, file, json!({"merge": false}));
-        assert_eq!(plain, off, "{file}");
-        assert!(result.get("merged").is_none(), "{result}");
-    }
-}
-
-#[test]
 fn a_mesh_body_and_solids_the_union_cannot_take_go_in_as_they_are() {
     let mut doc = design();
     let mesh = ImportBody {

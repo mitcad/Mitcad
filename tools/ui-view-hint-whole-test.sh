@@ -132,7 +132,10 @@ run() {
 
 ui_start_display
 unset MITCAD_TEST_COLOR_SCHEME
-run Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run Floating --chrome=floating
+fi
 if ui_layout_part docked; then
   run Docked
 fi

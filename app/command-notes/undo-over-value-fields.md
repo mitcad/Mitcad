@@ -34,7 +34,7 @@ nothing (GitHub mitcad/Mitcad#2015).
   typed into, and a command panel's fields, whose session has its own undo
   (mitcad#1713).
 - **Tests:** the unit test `historyKeysTests` (`tests/history_keys.cpp`);
-  `tools/ui-sketch-field-undo-test.sh` (Linux),
-  `app.ui-windows-sketch-field-undo` and `app.ui-macos-sketch-field-undo`
+  `tools/ui-sketch-field-undo-test.sh` (Linux) and
+  `app.ui-macos-sketch-field-undo`
   with `tools/ui-scripts/sketch-field-undo.mitcad-ui`; on a drawing's sheet
   step 6 of `tools/ui-scripts/drawing-sketch-editor.mitcad-ui`.

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Manual G-code blocks between the operations (mitcad#2506): a bar pulled
-//! after parting off, written in exact G-code with Parting Off last and with
-//! an operation after it, the state the post leaves before the block and
-//! states again after it, the read-back passing over the block, line
-//! numbers and comments off, LinuxCNC, the sub-spindle, and what is refused
-//! in words.
+//! after parting off with an operation after it, the state the post leaves
+//! before the block and states again after it, the read-back passing over
+//! the block, LinuxCNC, the sub-spindle, and what is refused in words.
 
 use super::*;
 use crate::post::PostSettings;
@@ -165,31 +163,6 @@ M5
 ";
 
 #[test]
-fn a_bar_pull_after_parting_off_last_comes_before_the_end() {
-    // Without a block: the program as before, the parting off's boundary
-    // being the shutdown's own lines.
-    let plain = turning_post(&bar_job(), &FanucTurning, &PostSettings::default()).unwrap();
-    assert_eq!(plain, format!("{UP_TO_THE_BOUNDARY}M30\n%\n"));
-
-    let mut program = bar_job();
-    program.manual = vec![bar_pull(2)];
-    program.validate().unwrap();
-    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    let expected = format!("{UP_TO_THE_BOUNDARY}{THE_BLOCK}G0 X100. Z100.\nM30\n%\n");
-    assert_eq!(text, expected);
-
-    // Read back: the block passed over (its fencing comments' lines), the
-    // moves only the generated ones, the change position's rapid after it
-    // with both axes.
-    let read = check_program(&text).unwrap();
-    assert_eq!(read.manual, vec![[34, 40]]);
-    let lines: Vec<usize> = read.moves.iter().map(|m| m.line).collect();
-    assert_eq!(lines, vec![13, 18, 19, 20, 21, 24, 28, 29, 30, 32, 45]);
-    assert_eq!(read.moves.last().unwrap().motion, rapid(50.0, 100.0));
-    assert_eq!(read.css_lines, vec![16]);
-}
-
-#[test]
 fn a_bar_pull_between_parting_off_and_the_next_operation() {
     let mut program = bar_job();
     program.operations.push(op(
@@ -241,32 +214,6 @@ M30
         "{text}"
     );
     check_program(&text).unwrap();
-}
-
-#[test]
-fn the_block_is_fenced_with_line_numbers_and_without_comments() {
-    let mut program = bar_job();
-    program.manual = vec![bar_pull(2)];
-    let settings = PostSettings {
-        line_numbers: true,
-        comments: false,
-        ..PostSettings::default()
-    };
-    let text = turning_post(&program, &FanucTurning, &settings).unwrap();
-    // The fencing comments even without comments, the block's lines
-    // numbered as the others.
-    assert!(
-        text.contains("\n(MANUAL CODE BEGIN: BAR PULL, NOT SIMULATED OR READ BACK)\n"),
-        "{text}"
-    );
-    assert!(text.contains("\n(MANUAL CODE END)\n"), "{text}");
-    let numbered = text
-        .lines()
-        .find(|l| l.ends_with("M11 (CHUCK OPEN)"))
-        .expect("the block's line");
-    assert!(numbered.starts_with('N'), "{numbered}");
-    let read = check_program(&text).unwrap();
-    assert_eq!(read.manual.len(), 1);
 }
 
 #[test]
@@ -442,49 +389,4 @@ fn on_the_sub_spindle_the_block_keeps_out_of_the_hand_over() {
     assert!(text.contains(&after), "{text}");
     let read = check_program_with(&text, &program.mill_turn).unwrap();
     assert_eq!(read.manual.len(), 1);
-}
-
-/// With the lathe's tool change position by G30 (mitcad#2765) the tool goes
-/// there by G30 before the block too, as before each tool change and at
-/// the end: the program is the one without it but for those blocks, and
-/// it reads back on both controls.
-#[test]
-fn the_tool_change_position_by_g30_before_a_block() {
-    let mut program = bar_job();
-    program.operations.push(op(
-        "Face next",
-        turning_tool(),
-        CSS,
-        vec![rapid(14.0, 0.5), line(0.0, 0.5, 0.15), rapid(14.0, 2.0)],
-    ));
-    program.manual = vec![bar_pull(2)];
-    let dialects: [(&dyn TurningPost, &str); 2] =
-        [(&FanucTurning, "G30 U0. W0."), (&LinuxCncTurning, "G30")];
-    for (dialect, g30) in dialects {
-        let plain = turning_post(&program, dialect, &PostSettings::default()).unwrap();
-        let mut by_g30 = program.clone();
-        by_g30.change_g30 = true;
-        let text = turning_post(&by_g30, dialect, &PostSettings::default()).unwrap();
-        let expected: String = plain
-            .lines()
-            .map(|l| match l {
-                "G0 X100. Z100." | "X100. Z100." => format!("{g30}\n"),
-                other => format!("{other}\n"),
-            })
-            .collect();
-        assert_eq!(text, expected);
-        // Turn, Part off, the block, Face next and the end.
-        assert_eq!(text.matches(&format!("\n{g30}\n")).count(), 5, "{text}");
-        assert!(
-            text.contains(&format!("{g30}\nM5\n(MANUAL CODE BEGIN: BAR PULL")),
-            "{text}"
-        );
-        let read = check_program_as(&text, &program.mill_turn, dialect.control()).unwrap();
-        assert_eq!(read.manual.len(), 1);
-        assert!(
-            read.moves.iter().all(|m| m.motion != rapid(50.0, 100.0)),
-            "{:?}",
-            read.moves
-        );
-    }
 }

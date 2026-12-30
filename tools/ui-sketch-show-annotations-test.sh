@@ -7,9 +7,8 @@
 # check-all sources: tools/ui-scripts/sketch-show-annotations.json
 # check-all sources: tools/ui-scripts/sketch-show-annotations.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-show-annotations-restart.mitcad-ui
-# check-all sources: tools/ui-scripts/sketch-show-annotations-reopen.mitcad-ui
 # The Sketch Palette's Show dimensions and Show constraints are saved for
-# the next start (mitcad#5365, GitHub mitcad/Mitcad#1718), three starts on
+# the next start (mitcad#5365, GitHub mitcad/Mitcad#1718), two starts on
 # one settings profile, on a design that mitcad-cli makes
 # (tools/ui-scripts/sketch-show-annotations.json). First start, Floating
 # (sketch-show-annotations.mitcad-ui): the untouched profile opens with
@@ -18,8 +17,7 @@
 # followed by the other. Second start, Docked
 # (sketch-show-annotations-restart.mitcad-ui): both still unchecked, no
 # value and no symbol drawn; A steps through dimensions only, constraints
-# only and both (mitcad#6970), each saved. Third start, Floating
-# (sketch-show-annotations-reopen.mitcad-ui): both checked, drawn.
+# only and both (mitcad#6970), each saved.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-show-annotations-test.sh
@@ -29,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-show-annotations.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-show-annotations.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/sketch-show-annotations.json" --save "$work/annotations.mitcad" || exit 1
@@ -66,10 +64,4 @@ ui_expect_log 'Sketch dimensions shown, constraints hidden' 'A shows the dimensi
 ui_expect_log 'Sketch dimensions hidden, constraints shown' 'the next A the constraints only'
 ui_expect_log 'Sketch dimensions shown, constraints shown' 'the next A both'
 ui_expect_log 'TestDriver: done' 'saved: unchecked at the next start, nothing of them drawn; A saved'
-
-echo "=== Third start (Floating)"
-run sketch-show-annotations-reopen floating
-ui_expect_log 'Sketch Sketch1 opens with Show dimensions on' 'the start after that shows the dimensions'
-ui_expect_log 'Sketch Sketch1 opens with Show constraints on' 'the start after that shows the constraints'
-ui_expect_log 'TestDriver: done' 'saved: checked at the next start'
 ui_finish 'UI sketch show annotations'

@@ -14,14 +14,15 @@
 //! 31 s before any of it was parallel. The classes depend on the mesh alone and are taken one after
 //! another, so the mesh is the same whatever the number of threads.
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
-use fieldcraft_model::ElementKind;
 use mitcad_fea::mesh::TET10_EDGES;
 use mitcad_vec3::{self as v3, Vec3};
 
 use super::boundary::{Star, bulge, directions, mean_edge, places, put_back};
 use super::goal::{Floors, Goal, Place, StarQuality};
-use super::{DIFFERENCE, Freedom, GOOD, HALVINGS, STEPS, Shape, Stars, corners4, form};
+use super::{
+    DIFFERENCE, Freedom, GOOD, HALVINGS, STEPS, Shape, Stars, corners4, form, radius_ratio,
+};
+use crate::certified;
 use crate::volume::VolumeMesh;
 
 /// The nodes one task places: a node takes some tens of microseconds.
@@ -36,7 +37,7 @@ pub(super) fn classes(mesh: &VolumeMesh, stars: &Stars, nodes: &[usize]) -> Vec<
     // The last node a neighbour of which was seen in each class.
     let mut seen_by: Vec<usize> = Vec::new();
     for &n in nodes {
-        for &e in &stars.of[&n] {
+        for &e in stars.of(n) {
             for other in corners4(&mesh.elements[e]) {
                 if let Some(seen) = seen_by.get_mut(class_of[other]) {
                     *seen = n;
@@ -76,6 +77,24 @@ fn quality(star: &Star, p: Vec3) -> Option<StarQuality> {
     Some(quality)
 }
 
+/// [`Goal::objective`] of [`quality`], from the radius ratios alone.
+fn objective(star: &Star, p: Vec3, goal: Goal) -> Option<f64> {
+    let (mut inverse, mut sum) = (0.0, 0.0);
+    for &(mut x, k) in star {
+        x[k] = p;
+        let ratio = radius_ratio(&x);
+        if ratio.is_nan() || ratio <= 1e-9 {
+            return None;
+        }
+        inverse += 1.0 / ratio;
+        sum += ratio;
+    }
+    Some(match goal {
+        Goal::Worst => inverse,
+        Goal::Mean { .. } => -sum,
+    })
+}
+
 /// Where node `n`, `star` the elements round it, goes: up to [`STEPS`]
 /// steps of steepest descent of its goal's measure ([`Goal`]) within its
 /// freedom, with a backtracking line search, each kept only when the goal
@@ -107,11 +126,8 @@ pub(super) fn settle(
         let Some(dirs) = directions(shape, freedom, p) else {
             break;
         };
-        let measure = |t: f64, d: Vec3| {
-            onto(v3::add_scaled(p, d, t))
-                .and_then(|q| quality(&star, q))
-                .map(|s| goal.objective(&s))
-        };
+        let measure =
+            |t: f64, d: Vec3| onto(v3::add_scaled(p, d, t)).and_then(|q| objective(&star, q, goal));
         let mut g = [0.0; 3];
         let mut known = true;
         for &d in &dirs {
@@ -130,12 +146,13 @@ pub(super) fn settle(
         let mut taken = false;
         for _ in 0..HALVINGS {
             if let Some(q) = onto(v3::add_scaled(p, g, -step))
+                && let Some(e1) = objective(&star, q, goal)
+                && e1 < e0
                 && let Some(s1) = quality(&star, q)
-                && goal.objective(&s1) < e0
                 && goal.allows(s1.place.low.ratio, now.low.ratio, GOOD)
                 && floors.keeps(&s1.place, &now)
             {
-                (p, e0, now) = (q, goal.objective(&s1), s1.place);
+                (p, e0, now) = (q, e1, s1.place);
                 taken = true;
                 break;
             }
@@ -209,10 +226,10 @@ pub(super) fn moved(
             .find(|x| x.0 == m)
             .map_or(mesh.nodes[m], |x| x.1)
     };
-    let valid = star.iter().filter(|&&e| on_curved || curved[e]).all(|&e| {
-        element_validity(ElementKind::Tet10, &mesh.elements[e].map(place))
-            .is_ok_and(|check| check.validity == Validity::Valid)
-    });
+    let valid = star
+        .iter()
+        .filter(|&&e| on_curved || curved[e])
+        .all(|&e| certified::valid(&mesh.elements[e].map(place)));
     if valid { Moved::To(nodes) } else { Moved::Held }
 }
 

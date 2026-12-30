@@ -19,9 +19,7 @@
 # (reveal-widget input_kind_<type>) before its logged place is clicked.
 # The command's name is "Gear" in English and "Engranaje" in Spanish, the
 # Type's label "Type" or "Tipo", the Origin folder "Origin" or "Origen".
-# Run by tools/ui-gear-panel-fit-test.sh (Linux),
-# tools/ui-windows-gear-panel-fit-test.ps1 (Windows) and
-# tools/ui-macos-gear-panel-fit-test.sh (macOS).
+# Run by tools/ui-gear-panel-fit-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1280 720

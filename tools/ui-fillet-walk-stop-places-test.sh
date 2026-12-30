@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-walk-stop-places.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-walk-stop-places.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # mitcad-cli's output; of the kernel's many trace lines the first that say
 # where a walk started, got to and failed.
@@ -67,7 +67,10 @@ stop_places() {
   ui_expect_log 'TestDriver: done' "$name: every step ran"
 }
 
-stop_places Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  stop_places Floating --chrome=floating
+fi
 if ui_layout_part docked; then
   stop_places Docked --chrome=docked
 fi

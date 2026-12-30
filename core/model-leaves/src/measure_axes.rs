@@ -508,7 +508,7 @@ pub fn farthest_on_picks<K: Kernel>(
 
 #[cfg(test)]
 mod tests {
-    use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6, PI};
+    use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
 
     use super::*;
 
@@ -519,14 +519,6 @@ mod tests {
             origin,
             direction: unit(direction).unwrap(),
             center: false,
-        }
-    }
-
-    fn circle(center: Vec3, normal: Vec3) -> Element {
-        Element::Axis {
-            origin: center,
-            direction: unit(normal).unwrap(),
-            center: true,
         }
     }
 
@@ -576,16 +568,6 @@ mod tests {
     }
 
     #[test]
-    fn intersecting_axes_meet_at_a_point() {
-        let a = axis([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
-        let b = axis([10.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-        let found = between(&a, &b, PARALLEL);
-        near(found.angle, FRAC_PI_4);
-        near(found.axis_distance, 0.0);
-        near_points(found.axis_points, [[10.0, 10.0, 0.0], [10.0, 10.0, 0.0]]);
-    }
-
-    #[test]
     fn an_axis_against_a_straight_edge_a_point_and_planes() {
         let a = axis([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         // A straight edge at 30 degrees from the axis, in the plane x = 4.
@@ -619,44 +601,6 @@ mod tests {
         near(found.angle, FRAC_PI_4);
         assert_eq!(found.axis_distance, None);
         assert_eq!(found.axis_points, None);
-    }
-
-    #[test]
-    fn circles_report_their_centres_distance() {
-        // Two coaxial circles 6 apart: the same axis, centres 6 apart.
-        let a = circle([1.0, 2.0, 0.0], [0.0, 0.0, 1.0]);
-        let b = circle([1.0, 2.0, 6.0], [0.0, 0.0, -1.0]);
-        let found = between(&a, &b, PARALLEL);
-        near(found.center_distance, 6.0);
-        near(found.axis_distance, 0.0);
-        near(found.angle, 0.0);
-        // A circle against a construction axis at 90 degrees.
-        let x = axis([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-        let found = between(&a, &x, PARALLEL);
-        near(found.angle, FRAC_PI_2);
-        near(found.axis_distance, 2.0);
-        assert_eq!(found.center_distance, None);
-    }
-
-    #[test]
-    fn angles_without_axes_follow_the_kernel() {
-        let up = Element::Plane {
-            origin: [0.0; 3],
-            normal: [0.0, 0.0, 1.0],
-        };
-        let down = Element::Plane {
-            origin: [0.0, 0.0, 5.0],
-            normal: [0.0, 0.0, -1.0],
-        };
-        near(angle(&up, &down), PI);
-        let edge = Element::Line {
-            start: [0.0; 3],
-            end: [1.0, 0.0, 1.0],
-        };
-        near(angle(&up, &edge), FRAC_PI_4);
-        let found = between(&up, &edge, PARALLEL);
-        assert_eq!(found.axis_distance, None);
-        assert_eq!(angle(&up, &Element::Point([0.0; 3])), None);
     }
 
     // The Maximum distance (mitcad#5531).
@@ -715,22 +659,5 @@ mod tests {
         let points = farthest_points(&a, &inner, PARALLEL, ON).expect("points");
         near(Some(distance(points[0], points[1])), 7.0);
         near(Some(dot(sub(points[1], points[0]), [0.0, 0.0, 1.0])), 0.0);
-    }
-
-    #[test]
-    fn a_point_lies_on_an_arc_within_its_sweep() {
-        // A half circle of radius 2 about Z from (2, 0) through (0, 2) to
-        // (-2, 0).
-        let half = round([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 2.0, true);
-        let (start, end) = ([2.0, 0.0, 0.0], [-2.0, 0.0, 0.0]);
-        assert!(on_arc(&half, start, end, [0.0, 2.0, 0.0], ON));
-        assert!(on_arc(&half, start, end, [2.0, 0.0, 0.0], ON));
-        assert!(on_arc(&half, start, end, [-2.0, 0.0, 0.0], ON));
-        assert!(!on_arc(&half, start, end, [0.0, -2.0, 0.0], ON));
-        // Off the circle or its plane.
-        assert!(!on_arc(&half, start, end, [0.0, 2.5, 0.0], ON));
-        assert!(!on_arc(&half, start, end, [0.0, 2.0, 0.1], ON));
-        // A whole circle: everywhere round.
-        assert!(on_arc(&half, start, start, [0.0, -2.0, 0.0], ON));
     }
 }

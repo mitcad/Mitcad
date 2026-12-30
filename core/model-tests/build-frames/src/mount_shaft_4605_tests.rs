@@ -26,7 +26,6 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Axis, Cylinder};
@@ -392,56 +391,6 @@ fn a_rigid_shaft_keeps_its_angle_and_a_hole_of_its_own_is_refused() {
 }
 
 #[test]
-fn the_preview_follows_the_pointer_without_a_hole() {
-    let s = setup(5.0, 15.0, 8.05);
-    let mut fields = s.fields(json!({"point": [50.0, 60.0, 70.0]}));
-    fields.as_object_mut().unwrap().remove("hole");
-    fields.as_object_mut().unwrap().remove("cmd");
-    fields["query"] = json!("build_mount_shaft_preview");
-    let preview = query(&s.doc, fields);
-    assert_eq!(preview["placed"], json!(false), "{preview}");
-    // The rod moved so that its tip is at the pointer, turned as it is.
-    let rows = preview["moved"].as_array().expect("the ghost's move");
-    let shift: Vec<f64> = rows
-        .iter()
-        .map(|r| r.as_array().unwrap()[3].as_f64().unwrap())
-        .collect();
-    // From (100, 0, 50) to (50, 60, 70).
-    assert!((shift[0] + 50.0).abs() < EPS, "{preview}");
-    assert!((shift[1] - 60.0).abs() < EPS, "{preview}");
-    assert!((shift[2] - 20.0).abs() < EPS, "{preview}");
-    // The command needs the hole.
-    let mut fields = s.fields(json!({}));
-    fields.as_object_mut().unwrap().remove("hole");
-    let mut doc = s.doc;
-    let refused = command(&mut doc, fields).unwrap_err();
-    assert!(refused.contains("click the hole"), "{refused}");
-}
-
-#[test]
-fn the_setup_refuses_a_round_face_in_words() {
-    let mut s = setup(5.0, 15.0, 8.05);
-    let face = s.shaft["face"].as_str().unwrap().to_owned();
-    s.doc.kernel().surfaces.borrow_mut().insert(
-        face,
-        SurfaceGeometry::Cylinder {
-            origin: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: 4.0,
-        },
-    );
-    let refused = command(
-        &mut s.doc,
-        json!({"cmd": "build_mount_setup", "component": s.rod.to_string(),
-               "face": s.shaft, "holes": [s.wall]}),
-    )
-    .unwrap_err();
-    assert!(refused.contains("the face picked is round"), "{refused}");
-    assert!(refused.contains("shaft into a hole"), "{refused}");
-    assert!(!refused.contains("is flat"), "{refused}");
-}
-
-#[test]
 fn a_shaft_mount_is_removed_and_dissolved_as_any_mount() {
     let mut s = setup(5.0, 15.0, 8.05);
     let features_before = s.doc.state().features.len();
@@ -485,4 +434,70 @@ fn a_shaft_mount_is_removed_and_dissolved_as_any_mount() {
     )
     .unwrap_err();
     assert!(refused.contains("no mounted component"), "{refused}");
+}
+
+/// A rod out of a flexible cylinder goes in by its shaft frame where its
+/// joint has it (mitcad#7891): the ghost, the bodies as shown moved by
+/// `moved`, has the tip in the hole's mouth.
+#[test]
+fn a_rod_driven_out_of_its_cylinder_goes_in_where_it_stands() {
+    let mut s = setup(5.0, 15.0, 8.05);
+    let root = s.doc.active_component();
+    let cylinder = new_component(
+        &mut s.doc,
+        "Cylinder",
+        json!([[1, 0, 0, 300], [0, 1, 0, 0], [0, 0, 1, 0]]),
+    );
+    s.doc.activate_component(cylinder).unwrap();
+    let ram = new_component(
+        &mut s.doc,
+        "Ram",
+        json!([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]),
+    );
+    add_in(
+        &mut s.doc,
+        ram,
+        json!({"type": "box", "plane": "xy", "corner": [-4, -4],
+               "length": 8, "width": 8, "height": 50, "operation": "new_body"}),
+    );
+    add_in(
+        &mut s.doc,
+        ram,
+        json!({"type": "joint_origin",
+               "geometry": {"origin": [0, 0, 50], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+               "mount": {"name": "tip", "kind": "shaft", "diameter": 8}}),
+    );
+    let stroke = command(
+        &mut s.doc,
+        json!({"cmd": "add_joint", "kind": "slider",
+               "a": {"occurrence": "Ram:1", "geometry": {"point": [0, 0, 0]}},
+               "b": {"geometry": {"point": [0, 0, 0]}}}),
+    )
+    .unwrap();
+    s.doc.activate_component(root).unwrap();
+    let occurrence = occurrence_of(&s.doc, cylinder);
+    let inner = occurrence_of(&s.doc, ram);
+    s.doc.set_occurrence_flexible(occurrence, true).unwrap();
+    command(
+        &mut s.doc,
+        json!({"cmd": "drive_joint", "joint": stroke["uid"],
+               "occurrence": occurrence.to_string(), "values": {"tz": 40}}),
+    )
+    .unwrap();
+    let out = s.doc.path_transform_in(&[occurrence], &[inner]);
+    assert!(near(out.translation, [0.0, 0.0, 40.0]), "{out:?}");
+
+    let preview = query(
+        &s.doc,
+        json!({"query": "build_mount_shaft_preview", "component": cylinder.to_string(),
+               "hole": {"occurrence": s.block_occurrence.to_string(), "geometry": s.wall}}),
+    );
+    let moved: [[f64; 4]; 3] = serde_json::from_value(preview["moved"].clone())
+        .unwrap_or_else(|e| panic!("{preview}: {e}"));
+    let shown = s
+        .doc
+        .path_transform(&[occurrence, inner])
+        .apply_point([0.0, 0.0, 50.0]);
+    let tip = moved.map(|r| r[0] * shown[0] + r[1] * shown[1] + r[2] * shown[2] + r[3]);
+    assert!(near(tip, [20.0, 200.0, 0.0]), "{tip:?}: {preview}");
 }

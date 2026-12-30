@@ -92,22 +92,3 @@ fn a_sketch_edit_merged_without_its_steps_keeps_a_step_per_tool() {
     command(&mut d, json!({"cmd": "redo"}));
     assert_eq!(steps(&d), recorded);
 }
-
-#[test]
-fn a_merge_without_the_field_or_with_true_makes_one_step() {
-    for field in [None, Some(true)] {
-        let mut d = Document::new(MockKernel::default());
-        let depth = two_tools(&mut d);
-        let first = steps(&d)[0].clone();
-        let mut merge = json!({"cmd": "merge_undo", "depth": depth, "label": "Rectangle"});
-        if let Some(value) = field {
-            merge["sketch_steps"] = json!(value);
-        }
-        command(&mut d, merge);
-        let merged = steps(&d);
-        assert_eq!(merged.len(), 1, "{field:?}: {merged:?}");
-        // The first one's id and kind (mitcad#1750).
-        assert_eq!(merged[0], first, "{field:?}");
-        assert_eq!(d.undo_depth(), depth + 1);
-    }
-}

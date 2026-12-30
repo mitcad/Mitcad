@@ -31,7 +31,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-simulate-airflow.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-simulate-airflow.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 # No multisampling (as mitcad#5989): the test reads the log and the panels'
 # geometry, never the view's pixels.

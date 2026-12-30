@@ -4,7 +4,10 @@ The BUILD tab's planning (mitcad#375; [reference/build.md](../model-api/src/refe
 "BUILD: profile assemblies"): placing and editing parts, connectors,
 panels, timber members and their joinery, spacing sets, timber frames,
 fasteners, the junctions where profiles meet, end caps (`end_cap.rs`,
-mitcad#2243) and the cut list.
+mitcad#2243), the plates of steel frames (`frame_plate.rs`), ends coped to
+another tube (`cope.rs`) and all the welds of a frame (`frame_welds.rs`;
+all mitcad#7286), placed profiles made from another part in their places
+(`part_swap.rs`, mitcad#7465) and the cut list.
 
 The crate sits above `mitcad-model` and below `mitcad-model-api`
 (mitcad#777), so that an edit of BUILD planning recompiles only this crate

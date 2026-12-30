@@ -105,5 +105,4 @@ piece past the end), it now takes that surface, and the two are one face.
   such rounding is invalid; without 1571 those on the synthetic body whose
   seam runs up at y = 25; without 1572 MitCad's results name each side's
   rounding as two pieces.
-- The part through the UI: `tools/ui-fillet-boss-tangent-test.sh`
-  (`app.ui-windows-fillet-boss-tangent` on Windows).
+- The part through the UI: `tools/ui-fillet-boss-tangent-test.sh`.

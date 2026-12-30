@@ -798,6 +798,44 @@ QJsonObject relation(const QString& type, const QString& a, const QString& b) {
 
 } // namespace
 
+std::optional<Snap> snapHeldAt(const SketchModel& model, const Snap& snap, const V2& place) {
+  if (!snap.onGeometry()) {
+    return std::nullopt;
+  }
+  if (dist(place, snap.at) <= kTouchOn) {
+    return snap;
+  }
+  if (!snap.alongCurve()) {
+    return std::nullopt;
+  }
+  Snap held = snap;
+  held.at = place;
+  held.level.clear();
+  held.plumb.clear();
+  double off = std::numeric_limits<double>::max();
+  if (snap.onBody()) {
+    off = snap.bodyItem.curve.distanceTo(place);
+  } else if (!snap.axis.isEmpty()) {
+    off = std::abs(snap.axis == QStringLiteral("x") ? place.y : place.x);
+  } else if (snap.segment) {
+    if (const auto segment = model.segment(snap.curve)) {
+      off = Curve2::line(segment->from, segment->to).distanceTo(place);
+    }
+  } else if (const CurveData* curve = curveOf(model, snap.curve)) {
+    if (snap.extended) {
+      double t = 0.0;
+      off = dist(lineFoot(curve->curve, place, &t), place);
+      held.extended = t < 0.0 || t > 1.0;
+    } else {
+      off = curve->curve.distanceTo(place);
+    }
+  }
+  if (off > kTouchOn) {
+    return std::nullopt;
+  }
+  return held;
+}
+
 QString axisAlignment(const V2& a, const V2& b) {
   const V2 d = b - a;
   if (norm(d) <= kAligned) {
@@ -982,6 +1020,31 @@ std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, 
   // On the direction itself: a level or plumb `d` keeps `from`'s y or x
   // exactly, so the inferred constraint needs no motion.
   const V2 crossing = from + d * t;
+  if (dist(crossing, snap.at) > tolerance) {
+    return std::nullopt;
+  }
+  Snap moved = snap;
+  moved.at = crossing;
+  return moved;
+}
+
+std::optional<Snap> alignedGuideSnap(const Snap& snap, const V2& from, const V2& toward, double tolerance) {
+  const bool level = !snap.level.isEmpty();
+  if (snap.kind != Snap::Kind::Aligned || level == !snap.plumb.isEmpty()) {
+    return std::nullopt;
+  }
+  const V2 d = toward - from;
+  // Across the guide: up or down to a level one, sideways to a plumb one.
+  const double across = level ? d.y : d.x;
+  if (norm(d) <= 0.0 || std::abs(across) <= 1e-9 * norm(d)) {
+    return std::nullopt; // along the guide: they cross nowhere
+  }
+  const double t = (level ? snap.at.y - from.y : snap.at.x - from.x) / across;
+  if (t <= 0.0) {
+    return std::nullopt;
+  }
+  V2 crossing = from + d * t;
+  (level ? crossing.y : crossing.x) = level ? snap.at.y : snap.at.x;
   if (dist(crossing, snap.at) > tolerance) {
     return std::nullopt;
   }

@@ -20,7 +20,7 @@
 # and the base feature of the body pasted is the item's translation.
 # #0 is an empty base feature (skipped, nothing to build).
 parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27
-check time: 85
+check time: 35
 # Back in the test (mitcad#5497): with the letters' pieces selected, #17
 # fell back in bundle-dev-962 (16.12.2026): every profile loop through the
 # points where the circle crosses those two letters was refused ("it does

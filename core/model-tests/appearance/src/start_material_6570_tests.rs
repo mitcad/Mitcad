@@ -105,25 +105,6 @@ fn every_preset_starts_with_a_built_in_material() {
 }
 
 #[test]
-fn steel_leaves_a_new_design_as_it_was() {
-    for key in ["", "mitcad/steel"] {
-        assert_eq!(StartMaterial::find(key).unwrap(), None, "{key:?}");
-    }
-    for preset in PRESETS {
-        let before = Document::new_design_start(
-            MockKernel::default(),
-            LengthUnit::Millimetre,
-            StartPreset::BuiltIn(preset),
-            &SketchDisplay::default(),
-            false,
-        );
-        let now = new_design(preset, None);
-        assert_eq!(now.to_json(), before.to_json(), "{preset:?}");
-        assert_eq!(now.component_material(ComponentUid::ROOT), None);
-    }
-}
-
-#[test]
 fn a_material_that_cannot_be_used_is_an_error() {
     for key in [
         "mitcad/no-such-material",

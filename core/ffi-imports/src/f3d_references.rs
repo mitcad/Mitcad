@@ -496,6 +496,8 @@ impl crate::Document {
                 Planned::Done(_) => None,
             })
             .collect();
+        // (Named as the design's other phases, mitcad#6827.)
+        let name = crate::f3d_import::traced_name(path, options);
         // The design opened only: the documents its documents refer to are
         // imported in their threads one after another, so that at most
         // `threads` documents are imported at once.
@@ -505,7 +507,7 @@ impl crate::Document {
             1
         };
         crate::f3d_import::trace_phase(
-            label,
+            &name,
             &format!(
                 "importing {} documents it refers to, {workers} at a time",
                 tasks.len()
@@ -524,7 +526,7 @@ impl crate::Document {
                 for _ in 0..workers {
                     let work = || {
                         loop {
-                            wait_for_room(&running, options, label, &waited);
+                            wait_for_room(&running, options, &name, &waited);
                             let Some(task) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) else {
                                 break;
                             };
@@ -553,7 +555,7 @@ impl crate::Document {
                 import(task);
             }
         }
-        crate::f3d_import::trace_phase(label, "the documents it refers to imported", options);
+        crate::f3d_import::trace_phase(&name, "the documents it refers to imported", options);
         for plan in planned {
             let task = match plan {
                 Planned::Done(entry) => {
@@ -635,7 +637,7 @@ impl Drop for Running<'_> {
 fn wait_for_room(
     running: &AtomicUsize,
     options: &TimelineOptions,
-    label: &str,
+    name: &str,
     waited: &AtomicBool,
 ) {
     loop {
@@ -649,7 +651,7 @@ fn wait_for_room(
         }
         if !waited.swap(true, Ordering::Relaxed) {
             crate::f3d_import::trace_phase(
-                label,
+                name,
                 "memory is tight: the next document waits for one being imported",
                 options,
             );

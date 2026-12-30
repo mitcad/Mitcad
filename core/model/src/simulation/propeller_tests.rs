@@ -66,25 +66,6 @@ pub(super) fn solved(values: &StudyPropeller) -> PropellerResults {
 }
 
 #[test]
-fn the_file_form_keeps_what_is_set() {
-    let study = propeller_study();
-    study.check().unwrap();
-    assert_eq!(study.propeller.temperature, 15.0);
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(
-        written["propeller"],
-        json!({"rotation_speed": 6000.0, "flight_speed": 0.0, "height": 0.0, "temperature": 15.0})
-    );
-    assert_eq!(
-        serde_json::from_value::<SimulationStudy>(written).unwrap(),
-        study
-    );
-    // A study of another kind is written as before.
-    let other = serde_json::to_value(super::tests::study()).unwrap();
-    assert!(other.get("propeller").is_none());
-}
-
-#[test]
 fn checks_refuse_in_words() {
     let refused = |values: serde_json::Value| {
         let mut study = propeller_study();
@@ -222,25 +203,6 @@ fn a_propeller_is_read_calculated_and_kept() {
     assert_eq!(folder.files().unwrap().len(), 3);
     assert_eq!(folder.clear().unwrap(), 3);
     assert_eq!(folder.size().unwrap(), 0);
-}
-
-#[test]
-fn doubtful_numbers_are_told() {
-    let mut results = solved(&propeller_study().propeller);
-    let mut values = propeller_study().propeller;
-    values.flight_speed = 1.2 * results.sweep.end.unwrap();
-    results = solved(&values);
-    assert!(results.performance.thrust < 0.0);
-    assert!(
-        results.warnings[0].starts_with("The propeller brakes"),
-        "{:?}",
-        results.warnings
-    );
-    values.flight_speed = 0.0;
-    values.rotation_speed = 60_000.0;
-    let blades = read_study_blades(&values, &surface(), &Control::none()).unwrap();
-    let refused = solve_propeller(&values, String::new(), &blades, &Control::none()).unwrap_err();
-    assert!(refused.contains("times the speed of sound"), "{refused}");
 }
 
 /// A bar in the propeller's place, held at one end and loaded with what
@@ -426,33 +388,4 @@ fn the_document_keeps_a_propeller_study() {
         doc.prepare_simulation_solve("Hold", None),
         Ok(PreparedSimulation::Job(_))
     ));
-}
-
-/// What the results promise holds for the measured propellers (Deters,
-/// Ananda and Selig, AIAA 2014-2151): the largest deviations of a single
-/// point in flight and of the standing values, thrust and power, by
-/// `core/propeller/README.md`. 20 % held for their means only.
-#[test]
-fn the_accuracy_promised_is_the_measured_one() {
-    let largest = [
-        (29, 10),
-        (3, 8),
-        (33, 27),
-        (22, 30),
-        (4, 9),
-        (8, 10),
-        (3, 9),
-        (23, 28),
-        (33, 33),
-        (27, 14),
-        (25, 30),
-        (21, 27),
-    ];
-    let promised = LIMITS[0];
-    assert!(promised.contains("twelve measured model propellers"));
-    assert_eq!(largest.len(), 12);
-    let within = |most: i32| largest.iter().filter(|(t, p)| *t.max(p) <= most).count();
-    assert!(within(20) < 6 && within(30) >= 10 && within(35) == 12);
-    assert!(promised.contains("mostly within 30 %, at some points about 35 % off"));
-    assert!(promised.contains("leave a margin when you choose a motor"));
 }

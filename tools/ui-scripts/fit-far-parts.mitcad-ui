@@ -13,6 +13,20 @@
 #   3. The far cube selected in the Browser and fitted: it is drawn where it
 #      is, its nearest upright edge solid.
 #   4. Nothing selected and F6: the near cubes again.
+#   5. View > Turntable (mitcad#7100) turns about the middle of the near
+#      cubes, (-3.5, 0, -5): after a part of a turn they are still in the view
+#      (looked at from the first direction again, for the edge's check).
+#   6. Export Turntable turns about the same middle: 4 frames, a quarter turn
+#      apart. The runner checks that each shows the near cubes.
+#   7. The far cube selected and fitted, then Export Turntable of an exploded
+#      view with Follow the parts: it frames the near cubes, and each frame
+#      shows them (the runner again), though the view shows the far one.
+#   8. From that view of the far cube a library component's preview
+#      (mitcad#7847): the near cubes fill the most of it.
+#   9. ui_camera with frame "shown", from there too: the near cubes are in the
+#      view, drawn about the origin again.
+# Scenarios 10 to 12, the rendered ones, are in
+# fit-far-parts-rendered.mitcad-ui, which runs beside this one.
 # Run by tools/ui-fit-far-parts-test.sh.
 wait-log '^Import report verdict: far\.iam: ' 300
 expect-ever '^Import report summary: .*the placements could not be compared, as the file does not keep where it displayed them; 4 of 4 components. bodies lie'
@@ -92,4 +106,102 @@ wait-log '^Fit: everything shown$' 20
 wait-log '^View: drawn about the origin$' 20
 wait-idle
 expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+
+# 5. The view's turntable, a part of a turn.
+mark
+command view.turntable
+wait-log '^View turntable on: about the design.s Z axis through [(]-3[.]500, -?0[.]000, -5[.]000[)] at '
+# About 24 degrees at the default 30 a second. A turn about the middle of all
+# parts, 13 000 km away, loses the near cubes with its first degree.
+sleep 800
+command view.turntable
+wait-log '^View turntable off [(]a second click[)]: [0-9]{2,3}[.][0-9] deg in '
+wait-idle
+view-look -1,1,-1
+wait-idle
+move-view-point -17,-13,15
+wait-idle
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+
+# 6. The exported turn.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput 'PNG frames'
+qt-choice turntableAxis 'Z axis of the design'
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+wait-log '^Turntable dialog: size = custom$'
+focus-widget turntableWidth
+key ctrl+a
+type 640
+focus-widget turntableHeight
+key ctrl+a
+type 360
+focus-widget turntableFrames
+key ctrl+a
+type 4
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/turn-frames"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable started: 4 frames of 360 deg about z through [(]-3[.]500, -?0[.]000, -5[.]000[)] along '
+wait-log '^Turntable done: 4 frames' 60
+expect-no-log '^Turntable failed'
+wait-idle
+
+# 7. An exploded view's frames that follow the parts, from a view of the far
+# cube: the near cube at (0, -30, 0) goes 30 mm on along -y.
+model-command '{"cmd":"add_explode_view","name":"Explode1","steps":[{"occurrences":["cube:3"],"distance":30,"direction":"-y","seconds":1}]}'
+wait-idle
+click-logged '^Browser Root/cube:4 at '
+wait-idle
+mark
+key F6
+wait-log '^View: drawn about a group far away$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableAnimate 'Exploded View'
+qt-choice turntableContent 'Explode1'
+qt-choice turntableFraming 'Follow the parts'
+focus-widget turntableFps
+key ctrl+a
+type 4
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/explode-frames"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable framing: follow the parts, 2 fits, target [(]-3[.]500, -?0[.]000, -5[.]000[)] to [(]-3[.]500, -15[.]000, -5[.]000[)], height [0-9]{2,3}[.][0-9]{3} to [0-9]{2,3}[.][0-9]{3} mm, ' 60
+wait-log '^Turntable done: 4 frames' 60
+wait-log '^Turntable pose: the design shown as it was$' 30
+expect-no-log '^Turntable failed'
+wait-idle
+
+# 8. The library preview, from the view of the far cube. In 512 pixels the
+# cubes reach from about 114,143 to 398,359.
+focus-main
+mark
+save-library-preview '${MITCAD_TEST_WORK}/preview.png'
+wait-log '^Library preview 512 x 512: the bodies at (9[0-9]|1[0-9]{2}),1[0-9]{2} to [34][0-9]{2},[34][0-9]{2} ' 30
+wait-idle
+
+# 9. An agent's camera on what is shown.
+mark
+mcp-tool ui_camera '{"frame":"shown"}'
+wait-log '^View: drawn about the origin$' 20
+wait-idle
+move-view-point -17,-13,15
+wait-idle
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+
 expect-never 'TestDriver: FAIL'

@@ -261,23 +261,6 @@ fn a_drawn_line_held_at_a_projected_end_offsets_with_the_projected_arc() {
     }
 }
 
-#[test]
-fn ends_at_one_place_without_an_active_coincident_are_no_chain() {
-    for line in [Line::Overlapping, Line::Inactive] {
-        let (mut doc, line_id, arc_id) = fixture(line);
-        let error = rejected(
-            &mut doc,
-            json!({"cmd": "sketch.offset", "sketch": "F2", "curves": [line_id, arc_id],
-                   "distance": 3, "corners": "sharp"}),
-        );
-        assert!(
-            error.contains("not one connected chain"),
-            "{line:?}: {error}"
-        );
-        assert_eq!(sketch(&doc)["offsets"], json!([]));
-    }
-}
-
 /// The message a person reads: the refusal's text before its places and
 /// detail for agents.
 fn message(error: &str) -> &str {

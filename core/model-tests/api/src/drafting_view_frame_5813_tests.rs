@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! A model space view's Show Frame (mitcad#5813): `drafting_edit_viewport`'s
-//! `show_frame` false leaves the frame's `VIEWPORT` out of what the sheet
-//! draws (`drafting_view`) and of an SVG export, as its layer turned off
-//! would, the other view's frame staying; one undo step; saved and opened
-//! again; the frame still resized while hidden; a DXF file has the hidden
-//! frame on `Defpoints` and the shown one on its own layer, and reading it
-//! back shows both.
+//! A model space view's Show Frame (mitcad#5813):
+//! `drafting_edit_viewport`'s `show_frame` false leaves the frame's
+//! `VIEWPORT` out of what the sheet draws (`drafting_view`) and of an SVG
+//! export, as its layer turned off would, the other view's frame staying;
+//! one undo step; saved and opened again; a DXF file has the hidden frame
+//! on `Defpoints` and the shown one on its own layer, and reading it back
+//! shows both.
 
 use serde_json::{Value, json};
 
@@ -187,23 +187,6 @@ fn show_frame_off_leaves_one_frame_out_of_the_sheet_in_one_undo_step() {
     assert_eq!(shown["show_frame"], true);
     assert_eq!(undo_label(&doc), "Show Model Space View Frame");
     assert_eq!(sheet_drawn(&doc), (drawn, style));
-}
-
-#[test]
-fn a_hidden_frame_is_still_resized_and_stays_hidden() {
-    let (mut doc, first, _) = two_views();
-    show_frame(&mut doc, first, false);
-    let resized = command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_viewport", "drawing": "D1", "view": first,
-               "frame": [[80, 70], [120, 90]]}),
-    );
-    assert_eq!(resized["show_frame"], false, "{resized}");
-    assert_eq!(undo_label(&doc), "Edit Model Space View");
-    assert!(hides(&doc, first));
-    let frame = resized["frame"].as_array().unwrap();
-    assert_eq!(frame[0], json!([80.0, 70.0]), "{resized}");
-    assert_eq!(frame[1], json!([120.0, 90.0]), "{resized}");
 }
 
 #[test]

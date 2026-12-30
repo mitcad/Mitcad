@@ -9,6 +9,7 @@
 // a surface of two parts no edge joins thickened part by part (mitcad#2600).
 // Every operation leaves its inputs as they are (the input check is on).
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -172,6 +173,23 @@ void test_an_open_box_is_stitched_patched_and_closed() {
       BRepAdaptor_Curve curve(tray->edge(e));
       CHECK(std::abs(curve.Value(curve.FirstParameter()).Z() - 20) < 1e-6);
       CHECK(std::abs(curve.Value(curve.LastParameter()).Z() - 20) < 1e-6);
+    }
+  }
+  // The openings by edge, worked out once and kept with the body: a pick
+  // names each free edge under the pointer by them (mitcad#8048). The four
+  // walls alone have two openings along the same faces, told apart by their
+  // place among those.
+  const g::ShapePtr walls = g::stitch({sides[1].get(), sides[2].get(), sides[3].get(), sides[4].get()}, 0.0);
+  const std::shared_ptr<const g::OpenBoundaryIndex> index = g::open_boundary_index(*walls);
+  CHECK(g::open_boundary_index(*walls) == index);
+  CHECK(index->boundaries.size() == 2 && index->among_same_faces == std::vector<int>({0, 1}));
+  CHECK(index->of_edge.size() == static_cast<std::size_t>(walls->edge_count()));
+  for (int e = 0; e < walls->edge_count(); ++e) {
+    const int at = index->of_edge[static_cast<std::size_t>(e)];
+    CHECK((at >= 0) == walls->edge_name(e).empty()); // the corners between the walls are no opening's
+    for (int k = 0; k < static_cast<int>(index->boundaries.size()); ++k) {
+      const std::vector<int>& edges = index->boundaries[static_cast<std::size_t>(k)].edges;
+      CHECK((std::find(edges.begin(), edges.end(), e) != edges.end()) == (at == k));
     }
   }
   g::PatchLoop opening;

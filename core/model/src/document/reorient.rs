@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{DocState, Document, ModelError, invalid};
+use crate::features::cut_walls::CutWalls;
+use crate::features::renamed::find_face_in;
 use crate::features::sketch::FrameDef;
 use crate::features::{FeatureDef, FeatureEntry};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
@@ -145,6 +147,7 @@ impl<K: Kernel> Document<K> {
         let old_frames = sketch_frames(&old_whole);
 
         let mut next = self.state.clone();
+        self.settle_body_directions(&mut next);
         let turned = turned_components(&next);
         let mut report = ReorientReport::default();
         let reversed = self.reversed_wraps(&old_whole, turn, &turned);
@@ -477,7 +480,8 @@ impl<K: Kernel> Document<K> {
             else {
                 continue;
             };
-            let name = match crate::features::renamed::find_face(&self.kernel, shape, &face.face) {
+            let walls = CutWalls::of(Some(&whole.sheets)).on(face.body);
+            let name = match find_face_in(&self.kernel, shape, walls, &face.face) {
                 Ok(None) => face.face.clone(),
                 Ok(Some(found)) => found,
                 Err(_) => continue,
@@ -933,6 +937,20 @@ fn turn_state(
     // Values along the model axes (a Move's x, y, z) went with their axes;
     // those of an axis that now runs the other way are negated.
     negate_parameters(state, &negated)?;
+    // The bodies' grain directions and directions down onto the print bed
+    // (mitcad#7673) turn with what makes the bodies; the Move turns those of
+    // an imported body, kept as it lay before its moves.
+    let imported: BTreeSet<FeatureUid> = bases.iter().map(|(uid, _)| *uid).collect();
+    let made_turned: BTreeSet<FeatureUid> = state
+        .features
+        .iter()
+        .filter(|f| turned.contains(&f.component))
+        .map(|f| f.uid)
+        .collect();
+    let turns = |body: BodyUid, as_it_lies: bool| {
+        made_turned.contains(&body.feature) && (as_it_lies || !imported.contains(&body.feature))
+    };
+    state.turn_kept_directions(&turns, &turn.transform());
     // Imported bodies: a Move right after each base feature turns them. A
     // base feature without bodies (an import's that keeps none of a
     // component's stored bodies) has nothing to turn and gets none

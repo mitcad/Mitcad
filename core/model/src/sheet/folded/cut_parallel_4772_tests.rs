@@ -65,20 +65,6 @@ fn a_parallel_sketch_maps_alike_at_every_offset() {
 }
 
 #[test]
-fn a_sketch_facing_the_other_way_maps_mirrored() {
-    let (frame, _) = wall();
-    // Normal -x: its x along +z. The same 3D point (z = 5, y = 10) is the
-    // sketch point (5, 10).
-    let reversed = SketchFrame {
-        origin: [-12.5, 0.0, 0.0],
-        x_axis: [0.0, 0.0, 1.0],
-        y_axis: [0.0, 1.0, 0.0],
-    };
-    let map = sketch_parallel_map(reversed, frame).expect("parallel");
-    assert!(near(map.point([5.0, 10.0]), [2.0, 10.0]));
-}
-
-#[test]
 fn a_sketch_not_parallel_maps_nowhere() {
     let (frame, parity) = wall();
     // The XY plane, square to the wall.

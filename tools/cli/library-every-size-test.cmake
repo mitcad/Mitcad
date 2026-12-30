@@ -13,14 +13,31 @@
 # ISO 4762's 4800 rows and its time (mitcad#6366). Nothing goes over the
 # network. A library's versions and updates are library-test.cmake's.
 #
+# The library, its cache and the saved designs go to the folder the test
+# runner made for this test alone (TMPDIR, `mitcad-test-...`: on the machine
+# the test runs on, removed after it), else to WORK (mitcad#7629). The
+# library alone goes to the archive MADE at the end, for
+# library-every-size-threads-test.py (mitcad#7715).
+#
 # cmake -DCLI=<mitcad-cli> -DPYTHON=<python3> -DGENERATOR=<make-fastener-library.py>
-#       -DWORK=<folder> -P library-every-size-test.cmake
+#       -DWORK=<folder> -DMADE=<archive> -P library-every-size-test.cmake
 
-foreach(var CLI PYTHON GENERATOR WORK)
+foreach(var CLI PYTHON GENERATOR WORK MADE)
   if(NOT DEFINED ${var})
     message(FATAL_ERROR "library-every-size-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+
+# A check node reaches the build folder over the network, where the test at
+# times waited 10 s and more for the designs that the generator saves and
+# opens again, on top of 36 s of processor time (mitcad#7629).
+if(DEFINED ENV{TMPDIR})
+  file(TO_CMAKE_PATH "$ENV{TMPDIR}" own)
+  string(REGEX REPLACE "/+$" "" own "${own}")
+  if(own MATCHES "/mitcad-test-[^/]*$" AND IS_DIRECTORY "${own}")
+    set(WORK "${own}/library-every-size")
+  endif()
+endif()
 
 set(ENV{MITCAD_LIBRARIES_DIR} "${WORK}/cache")
 set(ENV{GIT_CONFIG_NOSYSTEM} 1)
@@ -45,12 +62,14 @@ function(expect pattern what)
 endfunction()
 
 # Where the test's time goes (mitcad#7010): the seconds since its start at
-# the end of each part, in its log.
+# the end of each part, in its log; `parts` has them for the check's log.
 string(TIMESTAMP started "%s")
+set(parts "")
 function(done part)
   string(TIMESTAMP now "%s")
   math(EXPR seconds "${now} - ${started}")
   message(STATUS "${seconds} s: ${part}")
+  set(parts "${parts}${part} at ${seconds} s, " PARENT_SCOPE)
 endfunction()
 
 file(REMOVE_RECURSE "${WORK}")
@@ -67,6 +86,8 @@ file(WRITE "${WORK}/gitconfig" "")
 # 45 degrees (perimeter c^2 / 2 - 2 sqrt(3) c^3 / 3); the nuts' (bored at
 # their threads' minor diameter d - 1.0825317547 P, mitcad#6716) and the
 # washers' exact.
+# Made with --strict: a thread or a head's edge that the generator had to
+# leave out ends it (mitcad#7715: the tapping screws' sizes but one had none).
 # A DIN-only row of each kind (mitcad#949) is named by its DIN standard:
 # DIN 912 M6x8, DIN 933's own head M10x20, DIN 934's M10. The inch
 # fasteners (mitcad#3195) and the blind rivet nuts (mitcad#4346) are made
@@ -81,15 +102,15 @@ file(WRITE "${WORK}/gitconfig" "")
 # all in inches times 25.4 mm.
 set(all "${WORK}/all-sizes/mitcad-parts")
 execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}" --version 1.0.0 --no-render
-                        --commit --jobs 3
+                        --commit --jobs 3 --strict
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed with every size (${status}):\n${out}${err}")
 endif()
-expect("mitcad-parts 1.0.0: 24 components" "the generator's summary with every size")
+expect("mitcad-parts 1.0.0: 25 components" "the generator's summary with every size")
 done("the library of every size made")
 cli(ok library check "${all}")
-expect("mitcad-parts: 24 components, no errors" "the check of every size")
+expect("mitcad-parts: 25 components, no errors" "the check of every size")
 cli(ok library fetch "${all}")
 cli(ok library show mitcad-parts --rev v1.0.0)
 # Kept for the inch fasteners and the rivet nuts below, after the searches.
@@ -468,3 +489,11 @@ file(WRITE "${WORK}/rivet-nut-mounts.json" "[
 ]")
 cli(ok run "${WORK}/rivet-nut-mounts.json")
 done("the choosers and the mounted fasteners")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${MADE}" mitcad-parts WORKING_DIRECTORY "${WORK}/all-sizes"
+                RESULT_VARIABLE status ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "the library was not put into ${MADE} (${status}):\n${err}")
+endif()
+# ("measured: " takes the line into the check's log, passed or not: a slow
+# run's part is known after the next check has overwritten the test's log.)
+message(STATUS "measured: ${parts}in ${WORK}")

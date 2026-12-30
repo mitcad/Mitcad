@@ -27,11 +27,10 @@
 #      they were, one step, undone and redone; Header Style's Bold (undone
 #      and redone), Italic and Underline, each one step ("Drawing table 1
 #      header drawn: row <side>, <style>; grid from <bottom> to <top> mm").
+#   6. Split After Rows 1 (mitcad#5522): two blocks; Split Direction Right.
 # Each step is checked by what the sheet draws ("Drawing table 1 columns:
 # <key> "<header>" <alignment> <width mm> | …; <height> mm high").
-# Run by tools/ui-drawing-table-columns-test.sh (Linux),
-# tools/ui-windows-drawing-table-columns-test.ps1 (Windows) and
-# tools/ui-macos-drawing-table-columns-test.sh (macOS).
+# Run by tools/ui-drawing-table-columns-test.sh (Linux).
 expect-ever 'View area' 30
 set-setting drawings/panelWidth 230
 wait-idle
@@ -417,3 +416,24 @@ wait-idle
 expect-undo-depth ${start} 13
 expect-widget-property drawingTableHeader_underline checked true
 expect-no-log '^Drawing command refused'
+# 6. Split After Rows 1 (mitcad#5522): two blocks; Split Direction Right.
+reveal-widget drawingTableSplitRows
+wait-idle
+expect-no-widget drawingTableSplitSide
+mark
+focus-widget drawingTableSplitRows
+key ctrl+a
+type '1'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_rows":1\})'
+wait-log '^Drawing table 1 split into 2 blocks: '
+wait-idle
+reveal-widget drawingTableSplitSide
+wait-idle
+mark
+qt-choice drawingTableSplitSide Right
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_side":"right"\})'
+wait-log '^Drawing table 1 split into 2 blocks: '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 15

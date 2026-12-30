@@ -1862,6 +1862,24 @@ void renderLookTests() {
   CHECK(brighter.second == plain.second); // the shadow over the background stays
   const auto filmic = shown(Look{0.0f, ViewTransform::Filmic});
   CHECK(filmic.first.red() != plain.first.red() && filmic.second == plain.second);
+
+  // A frame of many rows, converted in blocks at once (mitcad#7610): each
+  // row, from the bottom up, as it is converted alone.
+  constexpr int rows = 100;
+  std::vector<std::uint16_t> tall;
+  for (int y = 0; y < rows; ++y) {
+    const std::uint16_t light = half(static_cast<float>(y) / rows);
+    tall.insert(tall.end(), {light, light, light, half(1.0f), 0, light, 0, half(0.5f)});
+  }
+  const QImage together = mitcad::render::displayImage(tall.data(), 2, rows, Qt::white, Qt::white, Look());
+  int different = 0;
+  for (int y = 0; y < rows; ++y) {
+    const QImage alone = mitcad::render::displayImage(tall.data() + static_cast<std::size_t>(rows - 1 - y) * 8, 2, 1,
+                                                      Qt::white, Qt::white, Look());
+    different += together.copy(0, y, 2, 1) == alone ? 0 : 1;
+  }
+  CHECK(different == 0);
+  CHECK(QColor(together.pixel(0, 0)).red() > 250 && QColor(together.pixel(0, rows - 1)).red() == 0);
 }
 
 // The final render's image (mitcad#48): opaque 8 bits as the view shows
@@ -3411,6 +3429,20 @@ void selectionEntryTests() {
   // A piece listed after its region goes; before it, both stay (the region
   // means more), and a click on another piece keeps the listed one once.
   CHECK(mitcad::uniqueProfiles({split, tip}, pieces).size() == 1);
+  // A dense sketch's hundreds of profiles (mitcad#6402): each one's regions
+  // asked once, not for every pair.
+  int regionsAsked = 0;
+  Selection many;
+  for (int i = 0; i < 271; ++i) {
+    many.append(profile("F1", QStringLiteral("r{c%1}").arg(i).toUtf8().constData()));
+  }
+  many.append(many.first());
+  const Selection manyOnce = mitcad::uniqueProfiles(many, [&regionsAsked](const SelectionItem& item) {
+    ++regionsAsked;
+    return QStringList{item.name};
+  });
+  CHECK(manyOnce.size() == 271);
+  CHECK(regionsAsked <= 272);
   Selection both = mitcad::uniqueProfiles({tip, split}, pieces);
   CHECK(both.size() == 2);
   CHECK(mitcad::removeEntry(both, mainPiece, pieces) == 1);
@@ -3499,6 +3531,32 @@ void viewNavigationTests() {
   CHECK(wheel.update(now + 200 + quiet, false) == Change::Ended);
   wheel.cameraMoved(now + 1000);
   CHECK(wheel.update(now + 1000, false) == Change::None && !wheel.active());
+  // A wheel step whose frame takes longer than the quiet time (a large
+  // assembly, mitcad#8048): the quiet time counts from the frame, and a step
+  // soon after it goes on with the same navigation.
+  ViewNavigation slow;
+  constexpr int frame = 5 * quiet;
+  slow.stepped(0);
+  CHECK(slow.update(0, false) == Change::Started);
+  slow.cameraMoved(frame);
+  CHECK(slow.update(frame, false) == Change::None && slow.active() && slow.quietLeft(frame) == quiet);
+  slow.stepped(frame + 100);
+  CHECK(slow.update(frame + 100, false) == Change::None);
+  slow.cameraMoved(2 * frame + 100);
+  CHECK(slow.update(2 * frame + 100, false) == Change::None);
+  CHECK(slow.update(2 * frame + 100 + quiet, false) == Change::Ended);
+  // One evaluated only after such a frame (a resize) still navigates.
+  slow.stepped(now = 20000);
+  slow.cameraMoved(now + frame);
+  CHECK(slow.update(now + frame, false) == Change::Started);
+  CHECK(slow.update(now + frame + quiet, false) == Change::Ended);
+  // A step that moved no camera ends after its quiet time, and a later
+  // camera change is none of its.
+  slow.stepped(now = 40000);
+  CHECK(slow.update(now, false) == Change::Started);
+  CHECK(slow.update(now + quiet, false) == Change::Ended);
+  slow.cameraMoved(now + frame);
+  CHECK(slow.update(now + frame, false) == Change::None && !slow.active());
   // A camera animation navigates while it runs; a trackpad scroll's drag
   // while it is on, and its quiet time after it.
   ViewNavigation other;

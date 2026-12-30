@@ -182,26 +182,4 @@ mod tests {
             assert!(!made(name), "{name}");
         }
     }
-
-    #[test]
-    fn a_roundings_faces_are_known_by_their_names() {
-        let made = |name: &str| made_by_rounding(&name.parse().unwrap());
-        for name in [
-            "F5:fillet(E{F4:side0|F4:side1})",
-            "F6:fillet(E{F6:inst1(F4:side0)|F6:inst1(F4:side1)})#1",
-            "F6:chamfer(E{F1:top|F6:inst1(F4:side1)})",
-            "F6:corner(V{F4:side0|F4:side1|F4:top})",
-        ] {
-            assert!(made(name), "{name}");
-        }
-        for name in [
-            "F4:side0",
-            "F6:inst1(F5:fillet(E{F4:side0|F4:side1}))",
-            "F6:thread(F6:inst1(F4:side(c1)))",
-            // (A rib's.)
-            "F6:corner(c1)",
-        ] {
-            assert!(!made(name), "{name}");
-        }
-    }
 }

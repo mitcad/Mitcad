@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Asking before keeping a change that moves components off assembly
 //! constraints (mitcad#5818, GitHub mitcad/Mitcad#1828;
-//! `reference/assemblies.md`, "Asking before moving components off
-//! assembly constraints").
+//! `reference/assemblies.md`, "Asking before moves off
+//! constraints").
 //!
 //! A constraint set places its components where it is in the timeline; a
 //! later placement (a Move of components, a Captured Position) may move

@@ -16,8 +16,8 @@
 #      distance 22 mm.
 # A plane gap's Distance and its distinct Minimum distance are
 # tools/ui-scripts/measure-planar.mitcad-ui's. Run by
-# tools/ui-measure-points-test.sh, tools/ui-windows-measure-points-test.ps1
-# and tools/ui-macos-measure-points-test.sh.
+# tools/ui-windows-measure-points-test.ps1 and
+# tools/ui-macos-measure-points-test.sh.
 wait-idle
 command view.top
 command view.fit

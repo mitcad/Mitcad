@@ -25,7 +25,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-docked-tabs-narrow.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-docked-tabs-narrow.XXXXXX") || exit 2
 FILE=$WORK/cube.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

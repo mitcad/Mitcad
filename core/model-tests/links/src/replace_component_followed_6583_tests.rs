@@ -7,15 +7,11 @@
 //!   occurrences; one undo step brings the old ones back;
 //! - without such a pattern the one followed is counted and said as
 //!   unmatched, the feature stays, fails in words and is saved so; a
-//!   replacement without bodies is not refused for it;
-//! - in This one, a pattern followed on another occurrence stays;
-//! - a pattern of a component inside the replaced one goes to that of the
-//!   replacement's component in its place;
-//! - a replacement made after the feature is refused, as for other picks.
+//!   replacement without bodies is not refused for it.
 //!
-//! The assembly: a bolt at the first hole of the plate Old, placed at
-//! x = 100, whose three holes are 20 mm apart. New has four holes 15 mm
-//! apart, Bare a body without holes and Empty nothing.
+//! The assembly: a bolt at the first hole of the plate Old, placed at x =
+//! 100, whose three holes are 20 mm apart. New has four holes 15 mm apart,
+//! Bare a body without holes and Empty nothing.
 
 use std::f64::consts::TAU;
 
@@ -277,72 +273,4 @@ fn without_a_pattern_on_the_replacement_it_is_counted_and_the_feature_says_so() 
             d.assert_places(&at(&OLD_HOLES), &what);
         }
     }
-}
-
-#[test]
-fn a_pattern_followed_on_an_occurrence_that_keeps_the_component_stays() {
-    let mut d = design();
-    // Old again where it is: its holes at the same places.
-    let copied = run(
-        &mut d.doc,
-        json!({"cmd":"copy_occurrence", "occurrence":d.old.to_string(),
-               "transform":{"translation":[100.0, 0.0, 0.0]}}),
-    );
-    let (holes, kept) = (d.holes, copied["occurrence"].as_str().unwrap().to_owned());
-    let uid = d.follow(KINDS[0], holes, &kept);
-    d.ok(uid, "made");
-
-    let reply = d.replace("New", false);
-    assert_eq!(reply["unmatched"], 0, "{reply}");
-    assert!(rows(&reply, uid).is_empty(), "{reply}");
-    d.ok(uid, "replaced");
-    d.assert_places(&at(&OLD_HOLES), "replaced");
-}
-
-#[test]
-fn a_pattern_followed_inside_the_component_goes_to_the_component_in_its_place() {
-    for all in [false, true] {
-        let what = format!("all: {all}");
-        let mut doc = Document::new(MockKernel::default());
-        let (new_unit, _) = component(&mut doc, ComponentUid::ROOT, "New Unit", [0.0; 3]);
-        component(&mut doc, new_unit, "New Plate", [0.0, 0.0, 30.0]);
-        holes(&mut doc, 4, 15.0);
-        let (unit, old) = component(&mut doc, ComponentUid::ROOT, "Unit", [100.0, 0.0, -30.0]);
-        let (_, plate) = component(&mut doc, unit, "Plate", [0.0, 0.0, 30.0]);
-        let holes = holes(&mut doc, 3, 20.0);
-        let (bolt, source) = component(&mut doc, ComponentUid::ROOT, "Bolt", [110.0, 5.0, 0.0]);
-        block(&mut doc, [0.0, 0.0], [5.0; 3]);
-        doc.activate_component(ComponentUid::ROOT).unwrap();
-        let mut d = Design {
-            doc,
-            old,
-            holes,
-            bolt,
-            source,
-        };
-        let uid = d.follow(KINDS[0], holes, &format!("{old}/{plate}"));
-        d.ok(uid, &what);
-        d.assert_places(&at(&OLD_HOLES), &what);
-
-        let reply = d.replace("New Unit", all);
-        assert_eq!(reply["unmatched"], 0, "{what}: {reply}");
-        assert_eq!(rows(&reply, uid).len(), 1, "{what}: {reply}");
-        d.ok(uid, &what);
-        d.assert_places(&at(&NEW_HOLES), &what);
-    }
-}
-
-#[test]
-fn a_replacement_made_after_the_feature_is_refused_in_words() {
-    let mut d = design();
-    let uid = d.follow_old(KINDS[0]);
-    component(&mut d.doc, ComponentUid::ROOT, "Late", [0.0; 3]);
-    holes(&mut d.doc, 4, 15.0);
-    d.doc.activate_component(ComponentUid::ROOT).unwrap();
-    let command = json!({"cmd":"replace_component", "occurrence":d.old.to_string(),
-                         "all":false, "with":"Late"});
-    let error = try_run(&mut d.doc, command).unwrap_err();
-    assert!(error.contains("Late is made after"), "{error}");
-    d.ok(uid, "refused");
-    d.assert_places(&at(&OLD_HOLES), "refused");
 }

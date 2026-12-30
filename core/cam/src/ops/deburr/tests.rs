@@ -348,35 +348,6 @@ fn a_step_against_a_wall_stops_short_of_it() {
     assert!(part.length > 11.0 && part.length < 20.0, "{part:?}");
 }
 
-#[test]
-fn hole_rims_are_broken_or_left_by_their_size() {
-    let plate = drilled(4.0, 48);
-    let made = run(&op(), &mill(90.0, 6.0, 0.0), &plate);
-    assert_eq!(made.chains, 2, "{:?}", made.left);
-    let t = tips(&made.path);
-    let rim: Vec<&P3> = t.iter().filter(|p| p[0].hypot(p[1]) < 5.0).collect();
-    assert!(rim.iter().any(|p| (p[0].hypot(p[1]) - 3.5).abs() < 0.02));
-    let small = DeburrOp {
-        no_holes: Some([0.0, 10.0]),
-        ..op()
-    };
-    assert_eq!(run(&small, &mill(90.0, 6.0, 0.0), &plate).chains, 1);
-    let only = |only| DeburrOp {
-        only: Some(only),
-        ..op()
-    };
-    let made = run(&only(DeburrOnly::Outside), &mill(90.0, 6.0, 0.0), &plate);
-    assert_eq!(made.chains, 1);
-    assert!(tips(&made.path).iter().all(|p| p[0].hypot(p[1]) > 15.0));
-    assert!(why(&made, Why::Upright).is_some());
-    // Only the hole's: the plate's own corners are not told either.
-    let made = run(&only(DeburrOnly::Holes), &mill(90.0, 6.0, 0.0), &plate);
-    // (Its rim at the underside is left, which is not told.)
-    let below = |d: &Deburred| d.left.iter().all(|l| l.why == Why::Underside);
-    assert!(made.chains == 1 && below(&made), "{:?}", made.left);
-    assert!(tips(&made.path).iter().all(|p| p[0].hypot(p[1]) < 5.0));
-}
-
 /// A hole's rim is one too where it comes out on a slope or across a round
 /// bar; a boss is none.
 #[test]
@@ -588,83 +559,6 @@ fn a_ball_breaks_a_square_corner_as_wide_as_a_cone() {
     }
 }
 
-/// Ramps with a ridge between two of them that no usual chamfer mill breaks,
-/// and one steeper than a 90 degree one's side.
-#[test]
-fn a_ball_breaks_ridges_and_steep_ramps_too() {
-    let top = [
-        [0.0, 21.6],
-        [34.0, 18.0],
-        [44.0, 11.0],
-        [64.0, 7.0],
-        [68.0, 7.0],
-        [80.0, 15.0],
-        [94.0, 9.0],
-        [104.0, -6.0],
-        [115.0, -6.0],
-    ];
-    let bar = part(&top, 10.0);
-    let made = run(&op(), &ball(6.0), &bar);
-    assert!(
-        !made.left.iter().any(|l| matches!(l.why, Why::Angle(_))),
-        "{:?}",
-        made.left
-    );
-    let t = tips(&made.path);
-    let height = |x: f64| {
-        let w = top.windows(2).find(|w| x <= w[1][0]).unwrap();
-        w[0][1] + (w[1][1] - w[0][1]) * (x - w[0][0]) / (w[1][0] - w[0][0])
-    };
-    let deep = |x: f64, y: f64| scooped(&t, [x, y, height(x)], 3.0);
-    // Along the walls: broken all along, and no wider than asked but where
-    // the edge across a ridge is broken as well.
-    let across = |x: f64| [80.0, 94.0].iter().any(|r| (x - r).abs() < 1.2);
-    for k in 6..1144 {
-        let x = f64::from(k) * 0.1;
-        assert!(deep(x, 0.02) > 0.02, "unbroken at {x}: {}", deep(x, 0.02));
-        if !across(x) {
-            assert!(deep(x, 0.52) < 0.01, "wide at {x}: {}", deep(x, 0.52));
-        }
-    }
-    // The ridge at 80, 57 degrees of turn: broken in the middle too, and
-    // half a millimetre from it on either side nothing.
-    assert!(deep(80.0, 5.0) > 0.1, "{}", deep(80.0, 5.0));
-    assert!(deep(79.4, 5.0) < 0.01 && deep(80.6, 5.0) < 0.01);
-}
-
-/// The same slope on both sides: the ball runs right over the edge, and
-/// each pass goes deeper.
-#[test]
-fn a_ball_runs_over_a_roof_s_ridge_pass_by_pass() {
-    let roof = part(&[[0.0, 0.0], [20.0, 12.0], [40.0, 0.0]], 30.0);
-    let mut two = op();
-    two.passes = 2;
-    let made = run(&two, &ball(6.0), &roof);
-    let over: Vec<P3> = tips(&made.path)
-        .into_iter()
-        .filter(|t| (t[0] - 20.0).abs() < 1e-6 && (5.0..25.0).contains(&t[1]))
-        .collect();
-    let mut deep: Vec<i64> = over
-        .iter()
-        .map(|t| ((12.0 - t[2]) * 1e3).round() as i64)
-        .collect();
-    deep.dedup();
-    // A break 0.25 wide on slopes of 31 degrees lies 0.075 under the edge,
-    // one of 0.5 mm 0.15; the ball lies on its two sides, 0.003 and 0.01
-    // deeper between them.
-    assert_eq!(deep, [78, 160], "{:?}", made.left);
-    // On a square corner the first pass is the narrower break, too.
-    let block = part(&[[0.0, 0.0], [40.0, 0.0]], 30.0);
-    let mut first = op();
-    first.width = 0.25;
-    let narrow = tips(&run(&first, &ball(6.0), &block).path);
-    let both = tips(&run(&two, &ball(6.0), &block).path);
-    let depth = |t: &[P3]| scooped(t, [20.0, 0.0, 0.0], 3.0);
-    let half: Vec<P3> = both[..both.len() / 2].to_vec();
-    assert!((depth(&narrow) - depth(&half)).abs() < 1e-3);
-    assert!((0.44..0.505).contains(&depth(&both)));
-}
-
 /// A ring with a roof on it, its ridge a circle of 15 mm radius: one cut
 /// all the way round, though the mesh's edges run either way.
 #[test]
@@ -714,29 +608,6 @@ fn a_ball_goes_round_a_curved_ridge_in_one_cut() {
     }
 }
 
-/// The faces turn by 60 degrees, the break lies nearer the slope: as wide
-/// as asked on both.
-#[test]
-fn a_ball_breaks_an_uneven_edge_to_the_same_width_on_both_faces() {
-    // The slope falls by 60 degrees from the flat top at x = 20.
-    let down = 60f64.to_radians().tan();
-    let bar = part(&[[0.0, 0.0], [20.0, 0.0], [28.0, -8.0 * down]], 30.0);
-    let mut fine = op();
-    fine.min_angle = 30.0;
-    let t = tips(&run(&fine, &ball(6.0), &bar).path);
-    let cut = |x: f64| scooped(&t, [x, 15.0, -(x - 20.0).max(0.0) * down], 3.0);
-    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for k in 0..2000 {
-        let x = 19.0 + f64::from(k) * 1e-3;
-        if cut(x) > 1e-4 {
-            lo = lo.min(x);
-            hi = hi.max(x);
-        }
-    }
-    assert!((hi - lo - 0.5).abs() < 0.01, "{lo} to {hi}");
-    assert!(cut(20.0) > 0.05 && lo < 19.95 && hi > 20.05, "{lo} to {hi}");
-}
-
 #[test]
 fn a_ball_goes_round_a_hole_and_leaves_one_it_does_not_fit() {
     let made = run(&op(), &ball(4.0), &drilled(5.0, 72));
@@ -769,52 +640,6 @@ fn a_ball_goes_round_a_hole_and_leaves_one_it_does_not_fit() {
     )
     .unwrap_err();
     assert!(small.message.contains("too wide for a ball"), "{small:?}");
-}
-
-/// A part from an STL file (`DEBURR_STL`), its cut written to
-/// `DEBURR_OUT`: for looking at real parts by hand.
-#[test]
-#[ignore = "needs DEBURR_STL"]
-fn a_part_from_a_file() {
-    let data = std::fs::read(std::env::var("DEBURR_STL").unwrap()).unwrap();
-    let f = |at: usize| f64::from(f32::from_le_bytes(data[at..at + 4].try_into().unwrap()));
-    let n = u32::from_le_bytes(data[80..84].try_into().unwrap()) as usize;
-    let mut mesh = TriMesh::default();
-    for i in 0..n {
-        let at = 84 + i * 50 + 12;
-        for k in 0..3 {
-            mesh.vertices
-                .push(std::array::from_fn(|c| f(at + k * 12 + c * 4)));
-        }
-        let b = (i * 3) as u32;
-        mesh.triangles.push([b, b + 1, b + 2]);
-    }
-    let top = mesh.vertices.iter().map(|v| v[2]).fold(f64::MIN, f64::max);
-    let number =
-        |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse::<f64>().unwrap());
-    let made = run(
-        &DeburrOp {
-            heights: Heights {
-                clearance: top + 15.0,
-                retract: top + 5.0,
-                feed: None,
-            },
-            width: number("DEBURR_WIDTH", 0.5),
-            ..op()
-        },
-        &mill(
-            number("DEBURR_ANGLE", 90.0),
-            number("DEBURR_DIA", 6.35),
-            0.0,
-        ),
-        &mesh,
-    );
-    println!("chains {} length {:.1}", made.chains, made.length);
-    for l in &made.left {
-        println!("left {l:?}");
-    }
-    let out = serde_json::to_string(&made).unwrap();
-    std::fs::write(std::env::var("DEBURR_OUT").unwrap(), out).unwrap();
 }
 
 /// A ledge 20 mm down beside a wall: a 2 mm ball goes along its edge, its

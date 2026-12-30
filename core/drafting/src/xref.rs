@@ -51,7 +51,7 @@
 //! detaching and binding look at every entity of the drawing once, as a
 //! changed block's references are updated ([`Drafting::block_changed`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -867,13 +867,15 @@ const LOOP: &str =
 
 /// What loading a drawing's external references from their files did
 /// (mitcad#5192).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Loading {
     /// References loaded, nested ones among them.
     pub loaded: usize,
     /// References whose files were not found or could not be read: they
     /// show nothing.
     pub missing: usize,
+    /// The files looked for of those missing, each once (mitcad#7827).
+    pub missing_files: Vec<String>,
     /// References not loaded as they refer back to a drawing that holds
     /// them.
     pub loops: usize,
@@ -971,7 +973,7 @@ fn load_references(
     }
     let folder = file.parent().map(Path::to_path_buf);
     let mut tried: BTreeSet<Handle> = BTreeSet::new();
-    let mut failed: BTreeSet<Handle> = BTreeSet::new();
+    let mut failed: BTreeMap<Handle, PathBuf> = BTreeMap::new();
     loop {
         // A reference loaded brings its nested ones: they come round too.
         let next: Vec<(Handle, String)> = d
@@ -1000,7 +1002,7 @@ fn load_references(
                 continue;
             }
             let Ok(mut source) = read(&target) else {
-                failed.insert(h);
+                failed.insert(h, target);
                 continue;
             };
             chain.push(key);
@@ -1017,7 +1019,7 @@ fn load_references(
             found.loaded += inner.loaded;
             found.overlays += inner.overlays;
             if reload(d, h, &source).is_err() {
-                failed.insert(h);
+                failed.insert(h, target);
                 continue;
             }
             // What the file held, for Edit Reference (mitcad#5215).
@@ -1025,7 +1027,14 @@ fn load_references(
             found.loaded += 1;
         }
     }
-    found.missing = failed.iter().filter(|h| empty_block(d, **h)).count();
+    for (_, target) in failed.iter().filter(|(h, _)| empty_block(d, **h)) {
+        found.missing += 1;
+        let file = std::path::absolute(target).unwrap_or_else(|_| target.clone());
+        let file = file.to_string_lossy().into_owned();
+        if !found.missing_files.contains(&file) {
+            found.missing_files.push(file);
+        }
+    }
     Ok(found)
 }
 

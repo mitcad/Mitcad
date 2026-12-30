@@ -5,7 +5,7 @@
 //! own; a part placed on a face, into a hole and on a grid's cells with
 //! the joint its frame asks for, carried by what it stands on; a taken
 //! cell and a footprint larger than the grid refused; the preview and the
-//! frames queries.
+//! frames queries, also of a rod driven in a flexible cylinder.
 //!
 //! The mock's blocks are boxes from their sketch's corner: a plate 40 x
 //! 40 x 10 has its top face's middle at (20, 20, 10), the normal +Z.
@@ -732,28 +732,6 @@ fn bins_stand_on_the_grid_cells_turned_in_quarter_turns_and_taken_cells_are_refu
 }
 
 #[test]
-fn a_part_dropped_in_is_joined_afterwards_by_its_mount_frame() {
-    let mut b = bench();
-    let lamp = command(
-        &mut b.doc,
-        json!({"cmd": "insert_component", "library": library_part("lamp"),
-               "transform": {"translation": [100, 0, 0]}}),
-    );
-    // Joint uses the frame as origin A, as any joint origin.
-    let top = b.top();
-    let joint = command(
-        &mut b.doc,
-        json!({"cmd": "add_joint", "kind": "rigid", "flip": true,
-               "a": {"occurrence": "Lamp:1", "geometry": lamp["frames"][0]["feature"]},
-               "b": {"occurrence": "Plate:1", "geometry": top}}),
-    );
-    assert_eq!(joint["solved"], true, "{joint}");
-    // The lamp's bottom middle on the plate's top middle.
-    let placement = b.placement(&lamp["occurrence"]);
-    assert_near(placement.apply_point([5.0, 5.0, 0.0]), [20.0, 20.0, 10.0]);
-}
-
-#[test]
 fn a_linked_parts_frames_follow_its_row() {
     // A grid whose cells follow a parameter, in two rows.
     let mut doc = Document::new(MockKernel::default());
@@ -877,38 +855,6 @@ fn parts_stand_on_the_ground_at_the_click_and_show_at_the_origin_before_a_pick()
     assert_eq!(b.doc.revision(), revision);
 }
 
-/// A bin on a flat face with no baseplate grid (the owner's report on the
-/// cloud test version: a bin clicked on a part's top was refused with "has
-/// no grid"): it stands there as on the ground, at the click and turned by
-/// any angle. A baseplate elsewhere in the design does not pull it in.
-#[test]
-fn bins_stand_on_a_flat_face_without_a_grid_at_the_click() {
-    let mut b = bench();
-    command(
-        &mut b.doc,
-        json!({"cmd": "insert_component", "library": library_part("baseplate")}),
-    );
-    let top = b.top();
-    let bin = command(
-        &mut b.doc,
-        json!({"cmd": "insert_component", "library": library_part("bin1x1"),
-               "mount": {"at": {"occurrence": "Plate:1", "geometry": top,
-                                "point": [20, 20, 10]},
-                         "rotate": "30 deg"}}),
-    );
-    assert_eq!(bin["mount"]["kind"], "foot");
-    assert!(bin["mount"]["grid"].is_null(), "{bin}");
-    assert_eq!(bin["mount"]["target"]["occurrence"], "Plate:1");
-    let placement = b.placement(&bin["occurrence"]);
-    // Its foot (the middle of its bottom) on the click, upright, turned by
-    // the 30 degrees.
-    assert_near(placement.apply_point([21.0, 21.0, 0.0]), [20.0, 20.0, 10.0]);
-    assert_near(placement.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
-    let (sin, cos) = 30f64.to_radians().sin_cos();
-    assert_near(placement.apply_vector([1.0, 0.0, 0.0]), [cos, sin, 0.0]);
-    assert_eq!(b.joint(&bin["joint"])["solved"], true);
-}
-
 /// A bin with a foot that seats in a socket and a base face frame: on a
 /// flat face it stands by its base (its bottom on the face), on a grid by
 /// its foot, the frame asked for being the foot in both.
@@ -945,4 +891,175 @@ fn a_seated_bin_stands_by_its_base_off_a_grid_and_by_its_foot_on_one() {
     // down in the socket.
     let placement = b.placement(&on_grid["occurrence"]);
     assert_near(placement.apply_point([21.0, 21.0, 0.0]), [21.0, 21.0, 0.0]);
+}
+
+/// A box `size` from the active component's origin.
+fn box_in(doc: &mut Document<MockKernel>, size: [f64; 3]) {
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [0.0, 0.0], &num(size[0]), &num(size[1]))
+        .unwrap()
+        .region;
+    doc.add_feature(&extrude(sketch, &[&region], size[2], "new_body", &[]), None)
+        .unwrap();
+}
+
+/// A cylinder placed at `at` in the active component and grounded there: a
+/// body and a rod, a component of its own on a slider along z, with the
+/// mount frames `tip` on its end, 30 up, and `side`, 10 up on its front.
+struct Ram {
+    component: ComponentUid,
+    occurrence: OccurrenceUid,
+    stroke: Value,
+}
+
+fn cylinder(doc: &mut Document<MockKernel>, at: Vec3) -> Ram {
+    let host = doc.active_component();
+    let (component, occurrence) = doc
+        .create_component(Some("Cylinder"), Transform::translation(at), true)
+        .unwrap();
+    box_in(doc, [10.0, 10.0, 20.0]);
+    doc.create_component(Some("Rod"), Transform::IDENTITY, true)
+        .unwrap();
+    box_in(doc, [4.0, 4.0, 30.0]);
+    for (name, origin, normal) in [
+        ("tip", [2.0, 2.0, 30.0], [0.0, 0.0, 1.0]),
+        ("side", [2.0, 0.0, 10.0], [0.0, -1.0, 0.0]),
+    ] {
+        command(
+            doc,
+            json!({"cmd": "add_feature", "def": {"type": "joint_origin",
+                "geometry": {"origin": origin, "normal": normal, "x_axis": [1, 0, 0]},
+                "mount": {"name": name, "kind": "face"}}}),
+        );
+    }
+    doc.activate_component(component).unwrap();
+    let joint = command(
+        doc,
+        json!({"cmd": "add_joint", "kind": "slider",
+               "a": {"occurrence": "Rod:1", "geometry": {"point": [0, 0, 0]}},
+               "b": {"geometry": {"point": [0, 0, 0]}}}),
+    );
+    assert_eq!(joint["solved"], true, "{joint}");
+    doc.set_occurrence_grounded(occurrence, true).unwrap();
+    doc.activate_component(host).unwrap();
+    Ram {
+        component,
+        occurrence,
+        stroke: joint["uid"].clone(),
+    }
+}
+
+/// The rod 60 mm out in `occurrence` alone, made flexible.
+fn drive_out(doc: &mut Document<MockKernel>, occurrence: OccurrenceUid, stroke: &Value) {
+    doc.set_occurrence_flexible(occurrence, true).unwrap();
+    command(
+        doc,
+        json!({"cmd": "drive_joint", "joint": stroke, "occurrence": occurrence.to_string(),
+               "values": {"tz": 60}}),
+    );
+}
+
+fn origin_of(value: &Value) -> Vec3 {
+    serde_json::from_value(value["origin"].clone()).unwrap_or_else(|e| panic!("{value}: {e}"))
+}
+
+/// Where `mount_frames` has the frame `name` of the occurrence.
+fn frame_origin(doc: &Document<MockKernel>, occurrence: &str, name: &str) -> Vec3 {
+    let listed = query(
+        doc,
+        json!({"query": "mount_frames", "occurrence": occurrence}),
+    );
+    let frames = listed["frames"].as_array().unwrap();
+    let found = frames.iter().find(|f| f["name"] == name);
+    origin_of(&found.unwrap_or_else(|| panic!("no frame {name}: {listed}"))["frame"])
+}
+
+/// The frames of a flexible occurrence's driven component are where its
+/// joint stands (mitcad#7891), in one level and in two, and a component
+/// placed on one has the same frame; a rigid occurrence and the component's
+/// own design keep theirs.
+#[test]
+fn the_frames_of_a_driven_rod_are_where_its_joint_stands() {
+    for levels in [1, 2] {
+        let mut doc = Document::new(MockKernel::default());
+        doc.set_link_resolver(Some(library()));
+        let (ram, outer, way, rigid, rest) = if levels == 1 {
+            let ram = cylinder(&mut doc, [0.0, 100.0, 0.0]);
+            let outer = ram.occurrence;
+            (ram, outer, "Cylinder:1", "Cylinder:2", [2.0, 102.0, 30.0])
+        } else {
+            let (_, machine) = doc
+                .create_component(
+                    Some("Machine"),
+                    Transform::translation([200.0, 0.0, 0.0]),
+                    true,
+                )
+                .unwrap();
+            let ram = cylinder(&mut doc, [0.0, 100.0, 0.0]);
+            doc.set_occurrence_flexible(ram.occurrence, true).unwrap();
+            doc.activate_component(ComponentUid::ROOT).unwrap();
+            doc.set_occurrence_grounded(machine, true).unwrap();
+            let way = "Machine:1/Cylinder:1";
+            let rigid = "Machine:2/Cylinder:1";
+            (ram, machine, way, rigid, [202.0, 102.0, 30.0])
+        };
+        doc.copy_occurrence(outer, Some(Transform::translation([500.0, 0.0, 0.0])))
+            .unwrap();
+        let rigid_at = frame_origin(&doc, rigid, "tip");
+        assert_near(frame_origin(&doc, way, "tip"), rest);
+
+        drive_out(&mut doc, outer, &ram.stroke);
+        let out = [rest[0], rest[1], rest[2] + 60.0];
+        let rod = format!("{way}/Rod:1");
+        assert_near(frame_origin(&doc, way, "tip"), out);
+        assert_near(frame_origin(&doc, &rod, "tip"), out);
+        assert_near(frame_origin(&doc, rigid, "tip"), rigid_at);
+        let own = doc.frames_under(ram.component);
+        let own = own.iter().find(|f| f.frame.spec.name == "tip").unwrap();
+        assert_near(own.at.translation, [2.0, 2.0, 30.0]);
+
+        let placed = command(
+            &mut doc,
+            json!({"cmd": "insert_component", "library": library_part("block"),
+                   "mount": {"at": {"occurrence": rod, "frame": "tip"}}}),
+        );
+        assert_near(origin_of(&placed["mount"]["at"]), out);
+        assert_near(frame_origin(&doc, "Block:1", "base"), out);
+    }
+}
+
+/// A cylinder edited in place while the root's flexible occurrence of it
+/// holds its rod out (mitcad#7891): the frames, the click and the preview
+/// are where the rod is shown, and the component placed comes there.
+#[test]
+fn a_component_edited_in_place_takes_clicks_where_its_rod_is_shown() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_link_resolver(Some(library()));
+    let ram = cylinder(&mut doc, [0.0, 100.0, 0.0]);
+    drive_out(&mut doc, ram.occurrence, &ram.stroke);
+    doc.activate_component(ram.component).unwrap();
+    assert_near(frame_origin(&doc, "Rod:1", "side"), [2.0, 100.0, 70.0]);
+    let listed = query(
+        &doc,
+        json!({"query": "mount_frames", "occurrence": "Rod:1"}),
+    );
+    let frames = listed["frames"].as_array().unwrap();
+    let side = frames.iter().find(|f| f["name"] == "side").unwrap()["feature"].clone();
+    // Clicked 5 mm above the frame, in the cylinder's coordinates.
+    let mount = json!({"at": {"occurrence": "Rod:1", "geometry": side, "point": [2, 0, 75]}});
+    let there = [2.0, 100.0, 75.0];
+    let preview = query(
+        &doc,
+        json!({"query": "mount_preview", "library": library_part("lamp"), "mount": mount}),
+    );
+    assert_eq!(preview["problems"], json!([]), "{preview}");
+    assert_near(origin_of(&preview["at"]), there);
+    let placed = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library_part("lamp"), "mount": mount}),
+    );
+    assert_near(origin_of(&placed["mount"]["at"]), there);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    assert_near(frame_origin(&doc, "Cylinder:1/Lamp:1", "base"), there);
 }

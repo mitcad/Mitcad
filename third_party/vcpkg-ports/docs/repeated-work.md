@@ -1,4 +1,4 @@
-# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696, 6072, 7270, 7296
+# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696, 6072, 7270, 7296, 7807
 
 These patches change no result (6072 none beyond rounding, and where two
 points of a surface fit, the one nearer the point before). Each removes repeated work that made an
@@ -57,6 +57,10 @@ The same kind of bound for booleans on faces that run many turns is in
   intersected with, instead of once for each piece, and finds a kept
   polyhedron by its bounds instead of going through all of them
   (mitcad#7296).
+- **7807** finds the section of two offsets along a crease that turns before
+  their faces are intersected, which it needs nothing of, and leaves the
+  intersection out; and intersects two offset faces once, not once for each
+  edge they share (mitcad#7807).
 
 ## 0006 to 0009: booleans and the checker
 
@@ -349,6 +353,56 @@ two checks, those of the reported design 39 to 44 s; the report's shell had
 been stopped after 300 s. What is left is the
 offsets' own polyhedra, once per piece, and `GeomLib_CheckCurveOnSurface`.
 
+## 7807: the section along a crease that turns
+
+### 7807-brepoffset-section-along-a-turning-crease-before-the-walk
+
+`BRepOffset_Tool::Inter3D` gives an edge the section of its two faces' offsets.
+It ran the pave filler on the two enlarged offset faces, and that was nearly all
+of the time of a shell on a tube lofted into a stadium, in two ways for nothing:
+
+- Port patch 6146 finds the section of the offsets of a crease that turns from
+  concave to convex, or runs on into one that turns, along the crease itself
+  ([a crease turning inside its edge](offset-crease-turning-2418.md)), and uses
+  none of the filler's pieces. The filler ran first all the same. `Inter3D` now
+  looks along the crease first, by the same functions with the same arguments,
+  and intersects the faces only where that finds no whole section.
+  `JoinCreaseAcrossInnerTangency` does its first part (along the crease) without
+  the walk's pieces and its second (the pieces joined across the tangencies) with
+  them, so that neither is computed twice.
+- The edges of a rim that is split at its turns, or at a seam, have the same two
+  offset faces, and the filler ran again for each of them. One offset
+  (`BRepOffset_Tool::PairsKept`) now keeps a run and takes it for the next edge.
+
+A run is taken again only where the filler would do the very same: all it reads
+of the faces is identical (the surfaces, the edges and vertices, their curves,
+ranges, points and tolerances), and the run changed nothing of that. One that
+widened the faces' tolerances is not kept. Each edge gets vertices and edges of
+its own from it (`BOPDS_DS::ReplaceShape`), as `Inter3D` gives them curves on the
+faces and wider tolerances. `BRepOffset_Tool::ThreadWorkCounts` counts the
+creases asked for and walked, and the pairs of faces asked for and intersected.
+
+OCCT lab (29.12.2026), case `7807-turning-creases-without-the-walk`, the same
+walls with and without the patch; the seconds are of the offset with the wall's
+volume and check, one run each:
+
+| Tube, centres from the axis, wall | Join | Without | With |
+|---|---|---|---|
+| 50, 90, 2 mm | Sharp | 1.08 | 0.75 |
+| 46.8, 90, 1 mm | Sharp | 1.09 | 0.59 |
+| 46.86, 90, 1 mm | Sharp | 1.05 | 0.91 |
+| 50, 90, 2 mm | Rounded | 0.54 | 0.26 |
+| 50, 90, 1 mm | Rounded | 0.77 | 0.32 |
+| 50, 60, 2 mm | Rounded | 0.78 | 0.38 |
+| 45, 45, 1 mm | Rounded | 0.82 | 0.38 |
+
+The first body Rounded asks for 10 pairs of faces, 3 different ones, and 5 are
+intersected: two again, as the first run had widened the faces' tolerances.
+
+The lab's shared set (`cases --ready`, 547 cases, against the chain without the
+patch): none differs. OCCT's offset, blend and chamfer groups (2760 cases): none
+fixed, none broken, none changed; 1351 the same, 169 failing both ways, 1240
+skipped.
 ## 1696: a rounding's try over a narrow face
 
 ### 1696-chfi3d-narrow-face-try-refused-by-its-analytic-pieces-walks-no-guide-past-the-spine
@@ -518,10 +572,15 @@ OCCT's blend and chamfer groups (754 cases) none is fixed, broken or changed:
   (how often a curve is sampled, on a surface of one piece and of 400), and
   the ctests `geometry.shell_loft_blunt_to_sharp_edge.wall_1` and
   `.wall_0_8`.
+- 7807: mitcad#7807,
+  `geometry/tests/port/p6146-crease-turning-on-a-crowded-section.cpp`
+  (`geometry.port.6146`: the walls' volumes as before, fewer creases walked than
+  asked for and fewer pairs intersected than asked for; the counters are the
+  patch's, so the test does not compile without it), and
+  `geometry.shell_round_to_stadium`.
 - 1696: mitcad#1824, mitcad#2065,
   `geometry/tests/test_fillet_consumed_strip.cpp` (the same result, the
-  fillet within 15 s), `tools/ui-fillet-chain-remark-test.sh` (the reported
-  design's faces named as without the patch), and the dressup, fillet,
+  fillet within 15 s), and the dressup, fillet,
   chamfer and port ctests of `geometry`, whose results are OCCT's without
   it.
 - 6072: mitcad#6072,

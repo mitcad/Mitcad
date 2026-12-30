@@ -31,6 +31,11 @@ pub enum SheetPosition {
     /// sin(min(|angle|, 90 degrees))` (mitcad#242, the `.f3d` flanges
     /// "tangent to the side face", hems among them).
     SideTangent,
+    /// The moving tangent line on the fold's line: the bend starts its
+    /// whole allowance before the line and ends at it (mitcad#7179, the
+    /// `.solidcraft` folds at `end`). A Fold's and a Jog's; a flange refuses
+    /// it (`check_flange_position`).
+    BendEnd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -874,6 +879,19 @@ pub(crate) fn settle(def: &mut FeatureDef, old: Option<&FeatureDef>) {
     }
 }
 
+/// A bend that ends at the line is a Fold's and a Jog's, not a flange's
+/// (mitcad#7179).
+pub(super) fn check_flange_position(position: SheetPosition) -> Result<(), String> {
+    if position == SheetPosition::BendEnd {
+        return Err(
+            "Only a Fold or a Jog can end its bend at the line. Choose another Position for the \
+             flange."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 fn check_corners(corners: &[SheetCorner], slots: &[CornerSlot]) -> Result<(), String> {
     if corners.is_empty() {
         return Err("no sheet corners selected".into());
@@ -912,6 +930,7 @@ impl FeatureInfo for SheetFlangeDef {
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
+        check_flange_position(self.position)?;
         if let Some(profile) = self.profile {
             c.sketch(profile)?;
         }

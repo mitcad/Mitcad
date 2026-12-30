@@ -35,6 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::copy::Standing;
 use super::timeline_entries::TimelineEntryKind;
 use super::{DocState, Document, Follow, ModelError, invalid};
 use crate::features::extrude_scope::{ComponentMove, MovedFeature};
@@ -669,6 +670,7 @@ impl<K: Kernel> Document<K> {
                 !staying.is_empty()
             })
             .collect();
+        let standing = self.standing();
         self.apply_move(|state| {
             let mut moved = Vec::with_capacity(groups.len());
             for (i, group) in groups.iter().enumerate() {
@@ -732,6 +734,7 @@ impl<K: Kernel> Document<K> {
                     &features,
                     &m.bodies,
                     everything,
+                    &standing,
                 );
             }
             let label = match moved.as_slice() {
@@ -838,6 +841,7 @@ impl<K: Kernel> Document<K> {
         let moved_bodies: Vec<BodyUid> = def.bodies.clone();
         let label = format!("Move History into {}", a.name(made));
         let keeps = !usage.owned.is_empty();
+        let standing = self.standing();
         self.apply_move(|state| {
             set_component(state, &features, made);
             follow_cut_scopes(
@@ -855,7 +859,15 @@ impl<K: Kernel> Document<K> {
                     keeps,
                 },
             );
-            follow_references(state, source, occurrence, &going, &moved_bodies, false);
+            follow_references(
+                state,
+                source,
+                occurrence,
+                &going,
+                &moved_bodies,
+                false,
+                &standing,
+            );
             // The feature that stood for the component in the timeline goes:
             // an entry takes its place (mitcad#6671).
             if let Some(position) = state.position(feature) {
@@ -1043,7 +1055,10 @@ pub(super) fn follow_into(
         },
     );
     let going: BTreeSet<FeatureUid> = moved.iter().copied().collect();
-    follow_references(state, source, occurrence, &going, bodies, false);
+    // (All the bodies the component has go, so it is alike which of them a
+    // face is on.)
+    let standing = Standing::default();
+    follow_references(state, source, occurrence, &going, bodies, false, &standing);
 }
 
 /// The occurrence paths that lead to `source` and name geometry of the
@@ -1052,7 +1067,8 @@ pub(super) fn follow_into(
 /// comments and drawings' recorded bodies and picks (mitcad#1318). Links
 /// of the moved features to geometry elsewhere are now seen from the new
 /// occurrence. In a move of everything, a joint's side that is `source`
-/// itself becomes the new occurrence.
+/// itself becomes the new occurrence. `standing` is where the bodies stood
+/// before.
 fn follow_references(
     state: &mut DocState,
     source: ComponentUid,
@@ -1060,6 +1076,7 @@ fn follow_references(
     moved: &BTreeSet<FeatureUid>,
     bodies: &[BodyUid],
     everything: bool,
+    standing: &Standing,
 ) {
     let assembly = state.assembly.clone();
     let ends_in_source = |from: ComponentUid, path: &[OccurrenceUid]| {
@@ -1162,11 +1179,12 @@ fn follow_references(
                     }
                 }
             }
-            // An Envelope of bodies that went (mitcad#1276): it reads them
-            // where the new occurrence places them.
+            // An Envelope of bodies that went (mitcad#1276), or of geometry
+            // (mitcad#7911): it reads them where the new occurrence places
+            // them.
             FeatureDef::Envelope(envelope)
                 if !own
-                    && envelope.bodies.iter().any(|b| moved.contains(&b.feature))
+                    && envelope.source_features().any(|f| moved.contains(&f))
                     && ends_in_source(component, &envelope.occurrence.0) =>
             {
                 envelope.occurrence.0.push(occurrence);
@@ -1212,7 +1230,7 @@ fn follow_references(
     // Image references, gravity, the CAM and mass overrides at one
     // placement (mitcad#6507), analyses and unselectable items
     // (mitcad#6520), annotations and where sketches were made (mitcad#6523).
-    state.follow_placed_moved(moved, bodies, &through);
+    state.follow_placed_moved(moved, bodies, &through, standing);
 }
 
 fn follow_origin(

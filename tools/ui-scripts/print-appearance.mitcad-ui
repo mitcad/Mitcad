@@ -20,8 +20,6 @@
 #   7. Undo takes the setting away.
 #   8. Enter pressed while the relief is being made is OK once it is ready.
 # MITCAD_TEST_PICTURE names the pictures of the card and the relief.
-# Run by tools/ui-print-appearance-test.sh (Linux, Floating and Docked) and
-# tools/ui-windows-print-appearance-test.ps1.
 expect-ever 'View area'
 wait-idle
 window-resize 1280 860

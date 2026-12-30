@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: MIT
+# The workspaces by their keys, and Fixed by its key from Design
+# (mitcad#7828, GitHub mitcad/Mitcad#2076), on keyboard-shortcuts-open.json
+# after a restart with the keys that keyboard-shortcuts-open.mitcad-ui
+# applied: Ctrl+Alt+1 to 5 for Design, Simulate, Make, Render and Drawing,
+# Ctrl+Alt+6 for Extrude, Ctrl+Alt+8 for Fixed.
+#   1. Simulate, Make and Design. With all of Make's tabs hidden Switch to
+#      Make is off and its key does nothing; with Laser back it shows it.
+#   2. In a sketch all are off; after it they are on.
+#   3. Render and back, the view mode of before; Drawing asks for the first
+#      drawing, canceled; with a drawing it opens, and Design closes it.
+#   4. A side face selected in Design, Fixed's key: Simulate's last tab is
+#      Static, the current study the modal one, so its Modal tab is shown and
+#      Fixed starts once, for that study. For the thermal study it is off:
+#      no tab changes and nothing is made.
+#   5. Fixed's key made a sequence that starts with Extrude's key: the static
+#      study chosen in the Browser, its Static tab shown although Modal was
+#      last, and Fixed starts for it.
+# Run by the same tests as keyboard-shortcuts-open.mitcad-ui.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+expect-ever '^Ribbon workspace at ' 30
+command view.fit
+wait-idle
+
+# 1. The model's workspaces.
+focus-widget modelView
+mark
+key Ctrl+Alt+2
+wait-log '^Ribbon workspace chosen: SIMULATE$'
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+key Ctrl+Alt+3
+wait-log '^Ribbon tab shown: MAKE_PRINT$'
+wait-idle
+key Ctrl+Alt+1
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+mark
+click-logged '^Ribbon tabs button at '
+popup '3D Print'
+wait-log '^Ribbon tab MAKE_PRINT hidden$'
+wait-idle
+click-logged '^Ribbon tabs button at '
+popup CNC
+wait-log '^Ribbon tab MAKE_CNC hidden$'
+wait-idle
+click-logged '^Ribbon tabs button at '
+popup Saw
+wait-log '^Ribbon tab MAKE_SAW hidden$'
+wait-idle
+expect-command-enabled window.workspace_make true
+click-logged '^Ribbon tabs button at '
+popup Laser
+wait-log '^Ribbon tab MAKE_LASER hidden$'
+wait-idle
+expect-command-enabled window.workspace_make false
+expect-command-enabled window.workspace_simulate true
+focus-widget modelView
+mark
+key Ctrl+Alt+3
+sleep 300
+expect-no-log '^Ribbon (workspace chosen|tab shown): '
+click-logged '^Ribbon tabs button at '
+popup Laser
+wait-log '^Ribbon tab MAKE_LASER shown$'
+wait-idle
+expect-command-enabled window.workspace_make true
+focus-widget modelView
+key Ctrl+Alt+3
+wait-log '^Ribbon tab shown: MAKE_LASER$'
+wait-idle
+key Ctrl+Alt+1
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+
+# 2. Locked in a sketch, as the selector is.
+mark
+command sketch.create
+click-logged 'Datum xy'
+wait-log '^Ribbon tab shown: SKETCH' 20
+wait-idle
+expect-command-enabled window.workspace_simulate false
+expect-command-enabled window.workspace_render false
+expect-command-enabled window.workspace_drawing false
+focus-widget modelView
+mark
+key Ctrl+Alt+2
+sleep 300
+expect-no-log '^Ribbon (workspace chosen|tab shown): '
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-idle
+expect-command-enabled window.workspace_simulate true
+
+# 3. Render and Drawing.
+focus-widget modelView
+mark
+key Ctrl+Alt+4
+wait-log '^Ribbon workspace: RENDER [(]tabs RENDER[)]$'
+wait-log '^Workspace RENDER: the rendered view (on|not available)$'
+wait-idle
+mark
+key Ctrl+Alt+1
+wait-log '^Workspace RENDER left: the rendered view off$'
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+focus-widget modelView
+mark
+key Ctrl+Alt+5
+wait-log '^Create Drawing dialog opened$'
+focus-dialog '^Create Drawing$'
+key Escape
+focus-main
+wait-log '^Create Drawing cancelled$'
+wait-idle
+expect-no-log '^Ribbon workspace: DRAWING '
+expect-command-enabled window.workspace_drawing true
+model-command '{"cmd":"add_drawing","size":"A3"}'
+wait-idle
+focus-widget modelView
+mark
+key Ctrl+Alt+5
+wait-log '^Workspace DRAWING: opened D1$'
+wait-log '^Ribbon workspace: DRAWING '
+wait-idle
+mark
+key Ctrl+Alt+1
+wait-log '^Workspace DESIGN: the drawing closed$'
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+
+# 4. Fixed by one key, for the last study; not for one that takes none. Only
+# the studies unfolded in the Browser first, in sight on a small screen.
+command view.fit
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/Thermal1 at ' 30
+wait-log '^Browser Root/Simulation Studies/Static1 at ' 30
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+focus-widget modelView
+mark
+key Ctrl+Alt+8
+wait-log '^Simulation study shown for a key: Modal1 [(]SIMULATE_MODAL[)]$'
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+wait-log '^Command Fixed started'
+wait-idle
+expect-no-log '^Ribbon tab shown: SIMULATE_STATIC$'
+mark
+key Return
+wait-log '^Simulation support added in Modal1: Fixed1 fixed$'
+wait-idle
+# The panel opened once: none is left, and none starts again.
+expect-no-log '^Command Fixed started'
+key Escape
+focus-widget modelView
+key Ctrl+Alt+1
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+mark
+click-logged '^Browser Root/Simulation Studies/Thermal1 at '
+wait-idle
+expect-command-enabled simulate.fixed false
+focus-widget modelView
+mark
+key Ctrl+Alt+8
+sleep 500
+wait-idle
+expect-no-log '^(Command Fixed started|Ribbon tab shown: |Simulation (study shown|support))'
+
+# 5. A sequence, for a study of another type than the last tab's.
+click-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-idle
+expect-command-enabled simulate.fixed true
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
+wait-idle
+wait-log '^Ribbon button simulate[.]fixed at '
+click-logged '^Ribbon button simulate[.]fixed at ' left ctrl
+wait-log '^Keyboard Shortcuts at Fixed$'
+focus-dialog '^Keyboard Shortcuts$'
+expect-widget-property shortcutSetChooser currentText Desk
+expect-widget-property shortcutRememberExpanded checked true
+expect-widget-whole shortcutRememberExpanded
+key Return
+wait-log '^Keyboard Shortcuts recording: Fixed \| '
+key Ctrl+Alt+6 f Return
+wait-log '^Keyboard Shortcuts key: Fixed \| [^|]+ = Ctrl\+Alt\+6, F$'
+button '^OK$'
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+workspace DESIGN
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+click-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
+wait-log '^Selected: 1 face'
+focus-widget modelView
+mark
+key Ctrl+Alt+6 f
+wait-log '^Simulation study shown for a key: Static1 [(]SIMULATE_STATIC[)]$'
+wait-log '^Command Fixed started'
+wait-idle
+expect-no-log '^(Command Extrude started|Ribbon tab shown: SIMULATE_MODAL$)'
+key Return
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+wait-idle
+expect-never 'Conflicting saved shortcuts are disabled|TestDriver: FAIL|Simulation support refused'

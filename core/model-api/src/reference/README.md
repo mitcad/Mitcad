@@ -6,6 +6,13 @@ generated API reference (`tools/api-reference`) read the files in this order
 
 A new section goes at the end of its topic's file; no list names its headings.
 
+An agent sees the headings in two steps. `model_reference` without arguments
+gives the contents: each topic's title (a file's `#` heading) with the `##`
+headings of its sections. `model_reference {"topic": "Sheet metal"}` gives one
+topic's `##` and `###` headings. Both come in pages when they grow long, so a
+heading needs no shortening for room: write it for its reader, and give a
+section that agents should see in the contents a `##` heading.
+
 | Topic file | Holds |
 |---|---|
 | [core.md](core.md) | MitCad document API: the overview, values, units and expressions, identities and topological names, references to geometry, errors, the classes of commands and queries, the timeline, scripts, the design policy, adding to the API, progress and caches |

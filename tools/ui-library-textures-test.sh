@@ -12,7 +12,8 @@
 #     fetched into the texture cache and embedded in the design, which
 #     keeps them as library_textures.
 #   - A second design on the same machine takes walnut from the cache: no
-#     question, no request.
+#     question, no request. Wood - Beech after it (mitcad#7578), whose set is
+#     not in the cache, is fetched without another question and embedded.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-textures-test.sh
@@ -36,8 +37,8 @@ expect_file() {
   echo "ok   $4"
 }
 
-# The answers: walnut's list of files (2k: base colour, normal and
-# roughness as PNG) and the images.
+# The answers: walnut's and beech's lists of files (2k: base colour, normal
+# and roughness as PNG) and the images.
 python3 - "$WORK/fixtures" << 'EOF'
 import hashlib, json, os, struct, sys, zlib
 
@@ -54,15 +55,16 @@ def write(path, data):
 
 root = sys.argv[1]
 api, dl = "api.polyhaven.com", "dl.polyhaven.org"
-files = {}
-for key, name, rgb in [("Diffuse", "diff", (107, 74, 48)), ("nor_gl", "nor_gl", (128, 128, 255)),
-                       ("Rough", "rough", (150, 150, 150))]:
-    data = png(32, 32, rgb)
-    path = f"file/Textures/png/2k/walnut_veneer/walnut_veneer_{name}_2k.png"
-    write(f"{root}/{dl}/{path}", data)
-    files.setdefault(key, {})["2k"] = {"png": {"url": f"https://{dl}/{path}", "size": len(data),
-                                              "md5": hashlib.md5(data).hexdigest()}}
-write(f"{root}/{api}/files/walnut_veneer", json.dumps(files).encode())
+for asset, wood in [("walnut_veneer", (107, 74, 48)), ("romantic_veneer", (210, 190, 166))]:
+    files = {}
+    for key, name, rgb in [("Diffuse", "diff", wood), ("nor_gl", "nor_gl", (128, 128, 255)),
+                           ("Rough", "rough", (150, 150, 150))]:
+        data = png(32, 32, rgb)
+        path = f"file/Textures/png/2k/{asset}/{asset}_{name}_2k.png"
+        write(f"{root}/{dl}/{path}", data)
+        files.setdefault(key, {})["2k"] = {"png": {"url": f"https://{dl}/{path}", "size": len(data),
+                                                  "md5": hashlib.md5(data).hexdigest()}}
+    write(f"{root}/{api}/files/{asset}", json.dumps(files).encode())
 EOF
 export MITCAD_TEXTURE_FIXTURES=$WORK/fixtures
 export MITCAD_TEXTURES_DIR=$WORK/cache
@@ -79,14 +81,14 @@ for target in "$FILE" "$SECOND"; do
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 done
 
-# set_walnut: Wood - Walnut on Body1 with the Appearance tool.
-set_walnut() {
+# set_look name id: the library's look on Body1 with the Appearance tool.
+set_look() {
   ui_step "right-click Body1"             ui_click_logged "Browser Root/Bodies/Body1" 3
   ui_step "Appearance > More..."          ui_menu_choose "Appearance" "More..."
   ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the box"
-  ui_step "the picker: Wood - Walnut"     ui_picker_choose "Panel Appearance input value" "Appearance picker" "Wood - Walnut"
+  ui_step "the picker: $1"     ui_picker_choose "Panel Appearance input value" "Appearance picker" "$1"
   ui_step "OK (Enter)"                    ui_key Return
-  ui_expect_new "Appearance wood_walnut for 1 body(ies)" "Wood - Walnut on the box"
+  ui_expect_new "Appearance $2 for 1 body(ies)" "$1 on the box"
 }
 
 ui_start_display
@@ -95,7 +97,7 @@ ui_expect_log "Opened $FILE" "the box opened"
 
 echo "--- Walnut set: asked once, fetched, embedded"
 ui_mark
-set_walnut
+set_look "Wood - Walnut" wood_walnut
 ui_focus_dialog '^Texture from the Internet$'
 ui_step "Yes"                           ui_key alt+y
 ui_expect_new "Library texture: wood_walnut asked, yes" "asked once, Yes"
@@ -127,7 +129,7 @@ ui_start_app --open "$SECOND"
 UI_MARK=0 # a new log
 ui_expect_new "Opened $SECOND" "the second box opened"
 ui_mark
-set_walnut
+set_look "Wood - Walnut" wood_walnut
 ui_expect_new "Library texture: wood_walnut from the cache (polyhaven/walnut_veneer/2k)" "walnut from the cache"
 ui_expect_new "Library texture: wood_walnut embedded (polyhaven/walnut_veneer/2k, 3 maps)" "embedded in it"
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Texture request\|Library texture: wood_walnut asked"; then
@@ -140,5 +142,20 @@ ui_key ctrl+s
 ui_expect_new "Saved $SECOND" "saved"
 expect_file "$SECOND" '[t["appearance"] for t in doc["library_textures"]]' "['wood_walnut']" \
   "the second file keeps walnut's set too"
+
+echo "--- Beech in it: fetched, allowed already"
+ui_mark
+set_look "Wood - Beech" wood_beech
+ui_expect_new "Texture request https://api.polyhaven.com/files/romantic_veneer" "beech's files asked for"
+ui_expect_new "Library texture: wood_beech embedded (polyhaven/romantic_veneer/2k, 3 maps)" "embedded in the design"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Library texture: wood_beech asked"; then
+  ui_fail "asked again though the internet is allowed"
+fi
+ui_focus_main
+ui_mark
+ui_key ctrl+s
+ui_expect_new "Saved $SECOND" "saved"
+expect_file "$SECOND" '[t["texture"]["source"]["asset"] for t in doc["library_textures"] if t["appearance"] == "wood_beech"]' \
+  "['romantic_veneer']" "the file keeps beech's set"
 
 ui_finish "The library looks' textures from the internet"

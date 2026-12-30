@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! External references clipped, opened and edited in place in 2D drafting
-//! (mitcad#5215; `reference/drafting.md` "2D drafting: references clipped, opened
-//! and edited in place"): `drafting_clip_xref` gives a block reference or
+//! (mitcad#5215; `reference/drafting.md` "References clipped, opened and
+//! edited"): `drafting_clip_xref` gives a block reference or
 //! an external reference a clip boundary (a rectangle or a polygon in the
 //! space's coordinates, kept in the reference's block coordinates), turns
 //! it on or off, inverts it, deletes it or draws it as a polyline;

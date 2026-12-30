@@ -10,9 +10,8 @@
 #      a corner are dragged, then maximized and restored: none of the
 #      view's controls above the page at any turn of the event loop.
 #   3. New Design: the Home, Pan and Zoom buttons show at the cube and work.
-# Run by tools/ui-start-page-resize-test.sh (Linux) and
-# tools/ui-windows-start-page-resize-test.ps1 (Windows), Floating and
-# Docked, with MITCAD_START_PAGE=1.
+# Run by tools/ui-start-page-resize-test.sh (Linux), Floating and Docked, with
+# MITCAD_START_PAGE=1.
 
 # 1. The page at launch.
 expect-ever '^Start page at launch: shown$' 30

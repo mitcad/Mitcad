@@ -4,9 +4,7 @@
 # Floating layout; its rows in timeline order, the marker dragged between
 # them, a group folded, a sketch's eye, Rename in a row, and the strip
 # back. The Linux test's shared input script
-# (tools/ui-timeline-history-list-test.sh);
-# ui-windows-timeline-history-list-docked.cmake has the Docked layout,
-# ui-windows-timeline-history-list-drag.cmake the marker's drags.
+# (tools/ui-timeline-history-list-test.sh).
 add_test(NAME app.ui-windows-timeline-history-list
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-timeline-history-list-test.ps1" -Run floating

@@ -5,14 +5,12 @@
 # check-all sources: tools/ui-scripts/sketch-trim-drag.mitcad-ui tools/ui-scripts/sketch-trim-drag.json
 # check-all sources: tools/ui-scripts/sketch-trim-drag-verify.py
 # Trim's drag (mitcad#2524, GitHub mitcad/Mitcad#657), the shared input
-# script tools/ui-scripts/sketch-trim-drag.mitcad-ui (also run by
-# tools/ui-windows-sketch-trim-drag-test.ps1 and
-# tools/ui-macos-sketch-trim-drag-test.sh): a drag that starts on a curve
-# trims nothing while the button is held and Esc drops it; a drag from
-# empty space shows and then trims three pieces back to their crossings as
-# one undo step, which one Undo takes back; a plain click trims one piece;
-# with Trim ended a left drag selects with a window. The captured sketches
-# are checked by tools/ui-scripts/sketch-trim-drag-verify.py.
+# script tools/ui-scripts/sketch-trim-drag.mitcad-ui: a drag that starts on a
+# curve trims nothing while the button is held and Esc drops it; a drag from
+# empty space shows and then trims three pieces back to their crossings as one
+# undo step, which one Undo takes back; a plain click trims one piece; with
+# Trim ended a left drag selects with a window. The captured sketches are
+# checked by tools/ui-scripts/sketch-trim-drag-verify.py.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-trim-drag-test.sh
@@ -22,7 +20,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-trim-drag.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-trim-drag.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

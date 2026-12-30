@@ -1084,7 +1084,13 @@ triangle). No code of other optimisers is read.
   diagonal, the same in every cube), each vertex at least a twentieth of
   its edge from either end, so the surface is closed and every edge has two
   triangles; Taubin's smoothing (λ 0.5, μ −0.53); closed pieces enclosing
-  less than eight voxels dropped.
+  less than eight voxels dropped. The empty layer pulls the surface inwards at
+  the design space's faces where a voxel there is not full. A lightest shape is
+  cut flush with them instead (`iso_surface_within`, mitcad#7197): the
+  space's faces close the surface, on a lattice of half voxels whose values are the
+  means of the space's voxels that meet there (`flush.rs`). Its members are
+  a few voxels thick, and pulled inwards they were the thinnest at their edges and
+  uneven along their length. Four of Taubin's steps smooth there as far as one here.
 - **Results file** version 7 (9 since mitcad#4810, below): the grid, each voxel's role and density, the
   history, how it ended, the method, the penalty, the design space's
   volume, the target and the shape's check (`Verification`, made by the
@@ -1108,7 +1114,8 @@ along the tool, printed voxels no denser than their supports; the grid's
 symmetric placement and padding; stopping after the third iteration with its
 design; a small cantilever converging to its volume, mostly solid or void),
 `core/voxel` (`src/iso.rs`: a ball of voxels as a closed surface of genus 0
-within 6 % of its volume, a speck dropped) and `tests/topology/` (the MBB beam
+within 6 % of its volume, a speck dropped, a bar flush with the faces of its
+space, a slanted one with straight sides, any densities in any space closed) and `tests/topology/` (the MBB beam
 of the papers; a bent bar's supports and load on every voxel of a coarse mesh's
 faces, a plate's thickness; a cantilever milled from both sides, an obstacle
 empty and a kept face full; what is refused; the results file).
@@ -1240,6 +1247,14 @@ multigrid hierarchy and for topology optimisation's voxel system.
   default feature `gpu`; without it every solve runs on the CPU. Its
   crates' licences are in the packages' third-party notices; cargo-deny
   checks them.
+- **A driver that ends the program is not opened** (mitcad#7746, in
+  `mitcad-gpu`, so for the airflow solver too): the older line of Intel's
+  Windows driver (the last two numbers of its version below 101.3000, as on
+  UHD Graphics 620) stops the whole program inside `vkCreateDescriptorPool`
+  while wgpu makes a Vulkan device: wgpu makes a pool without sizes for its
+  layout without bindings, before any kernel. No error comes back that
+  could be caught. Such a GPU is opened over DX12, and without DX12 the CPU
+  solves.
 - **CPU backend** (f64, the reference): conjugate gradients with the
   multigrid V-cycle (symmetric Gauss–Seidel smoothing) or, for voxels,
   the diagonal; it reaches the tolerance itself, as before.
@@ -1284,8 +1299,11 @@ multigrid hierarchy and for topology optimisation's voxel system.
   second copy of each filled buffer until then, and all of them at once would
   need the system's memory twice. What was made is
   freed first, and the solution names the GPU that was too small
-  (`gpu_full`; `solver.fallback` in the API). Where the computer has no
-  memory for the CPU's vectors either, the solve is refused
+  (`gpu_full`; `solver.fallback` in the API). So it goes with a system whose
+  copy on a GPU that uses the computer's own memory (every adapter but a
+  discrete one) does not fit beside the hierarchy in
+  `SolverSettings::memory_limit` (`compute::Footprint`, mitcad#7364). Where
+  the computer has no memory for the CPU's vectors either, the solve is refused
   (`GpuFailure::NeitherFits`). A device that stopped is opened again for the
   next solve (`Kept`). Tests plan the faults (`mitcad_gpu::testing`). A
   device that fails while solving stops the solve with that reason in
@@ -1811,6 +1829,50 @@ The GPU backend's cycle did not change. `MITCAD_SOLVE_STAGES=1` prints how
 long each stage of a study's solve took
 (`core/model/src/simulation/stage_times.rs`).
 
+## A solve's preparation and the computer's memory (mitcad#7364)
+
+A reported solve on Windows ended with the program, without a word, some ten
+seconds into its solver's preparation, the window no longer answering before
+that. Its log does not say what failed. These ways to such an end were in the
+code:
+
+- **The copy on a GPU.** wgpu's `create_buffer_init` maps the buffer it
+  makes and panics when the memory did not hold it; on the solve's thread
+  that ended the program. A refused buffer is an error since mitcad#7295
+  ("The choice" above). `mitcad_gpu::Device::filled` writes a buffer in parts
+  of 16 MiB, each on the device before the next, so no second copy of the
+  system waits on the way. wgpu's own memory budget
+  (`memory_budget_thresholds`) stays off: it foretells a refusal from one of
+  the device's memories alone, where the allocation would go to another, and
+  refused 16 bytes on a graphics card of 8 GB.
+- **A GPU in the computer's memory** was given a system whose size had been
+  held against the memory allowed without that copy ("The choice" above).
+- **The set-up's products** were put together from the threads' parts: in
+  memory twice, the parts grown to up to twice their size. Their entries are
+  counted first and written where they stay (`amg::Rect::matmul`), the same
+  to the bit.
+- **The assembly** made the matrix of any mesh before its size was looked
+  at. `solver::check_size` refuses by the pattern's size what neither solver
+  could hold.
+- **An allocation the system refuses** ends a Rust program. The arrays with a
+  number for each entry of the matrix or the factor are asked for first
+  (`memory`), and the analysis ends with `FeaError::NoMemory`. A convergence
+  that has solved a mesh before keeps its results, as when a finer mesh is
+  too large.
+
+`Control::with_notes` tells what is known of each system as soon as it is
+(`SystemNote`: the mesh assembled, the method with its memory and the memory
+allowed, the device with the bytes held and copied, before the copy is made).
+The application writes them into its session log, so that a report of such an
+end says how far it came.
+
+Tests: `compute`'s and `memory`'s own, `a_buffer_filled_in_parts_holds_its_contents`
+(`tests/solver/gpu_backend.rs`), `cancel_and_memory_limit`
+(`tests/solver/static_analysis.rs`); on the reported design
+`cli.simulation_solver_preparation_reported` and, twice a day,
+`cli.simulation_solver_preparation_first_mesh` and
+`tools/ui-simulate-solver-preparation-reported-test.sh`.
+
 ## A nonlinear study on several cores (mitcad#7009)
 
 A nonlinear analysis builds and solves a system of its own in every iteration
@@ -1948,6 +2010,35 @@ Engng. 43, 1998). No code of other optimisers is read.
   heavy: many voxels at four fifths of the limit weigh in it as much as a few
   at all of it. The voxels beside a kept region are held by the stress at
   their centre only, as the body's factor is judged outside them.
+- **A shape's members form under a wider filter** (`EARLY_RADIUS`,
+  mitcad#7197). By the closed form several thin members side by side weigh as
+  much as one that carries what they do together, but more as bodies: each bends
+  at its ends and has joints. So at the projection's first two β, 1 and 2 of 16,
+  where the members form, the filter has twice the smallest member's radius, with
+  which a thin member costs as much as a thicker one. From the third on it has the
+  radius itself, which slims what is there; a voxel emptied by then has no slope
+  to come back by.
+- **A shape's members form by their energy** (`energies`, `halfway`,
+  mitcad#7197). A bar held at an end bends there a little, and with a limit for
+  every voxel's stress members that only brace it pay for themselves while the
+  bars are thick; the steeper projections slim the bars, and the braces stay. So
+  at the same first two β each load case's energy has a limit as well, a
+  constraint of the method of moving asymptotes by its logarithm: `F·u` over
+  `V σ² / E`, what the volume takes up at the allowed stress, is held at the
+  square root of the full design space's. The mean stress then lies halfway, as
+  the logarithm, between the full space's and the allowed one; bending counts by
+  the square of its share, and its peaks stay under the voxels' own limits, which
+  still keep members off a sharp inner corner. For one load case the least volume
+  for a stiffness and that for a strength have the same shape (Michell's). From
+  the third β on the stresses alone decide.
+- **β grows when a shape has settled at the one it has** (`formed`,
+  mitcad#7197), in the first round: no limit passed by more than 5 % and the
+  volume within a hundredth over ten iterations. A steeper projection keeps the
+  members there are, so after a count of iterations alone it kept half formed
+  ones, which broke in the first body and had the whole shape made thicker. For
+  this the first round takes up to twice `max_iterations`. More rounds would not
+  help: they start at half the largest β, too steep to lose a member, and an
+  analysed body takes as long as some forty iterations.
 - **A print's limits**: the P-norm (P = 8) of how much of their strength the
   voxels use in every load case, and that of the loaded nodes' movements: one
   adjoint solve per load case each. Both are scaled by the largest value over
@@ -1975,8 +2066,29 @@ Engng. 43, 1998). No code of other optimisers is read.
   filtered densities at another level (`Pipeline::at_level`; the dilated and
   eroded designs of Wang, Lazarov and Sigmund, "On projection methods,
   convergence and robust formulations in topology optimization", Struct.
-  Multidisc. Optim. 43, 2011), which moves it without the voxels' steps; a
-  print's zones keep their shapes and take other densities.
+  Multidisc. Optim. 43, 2011), which moves it without the voxels' steps; a body
+  a tenth weaker than a thinner one has an unlucky mesh, and is taken for as strong
+  (`UNLUCKY`); a print's zones keep their shapes and take other densities.
+- **Straight and full before the first body** (`straightened`, mitcad#7197). The
+  projection asks no more of a voxel once its filtered density is about two thirds,
+  so the inside of an optimised design is left anywhere above that. The surface's steps
+  change every voxel whose filtered density is neither near 0 nor near 1, so they
+  took material from there too, and where it fell under the level a pit opened, with
+  two to three times the stress. So each voxel gets as full as the cut shape
+  fills it (`Pipeline::refilled`, by `filled_within` of `mitcad-voxel`): 1 inside, 0
+  outside, a part of it on the surface, which stays where it was. And a slanted
+  member of whole voxels is crooked: off its line by a seventh of a voxel it has 40 %
+  more stress in a bar two thick. So the voxels' values are averaged along the member
+  they lie in (`slender`), Gaussian with a standard deviation of three voxels. Which
+  way a member runs is the way its densities change the least, by their structure
+  tensor (Weickert, "Coherence-enhancing diffusion filtering", Int. J. Comput. Vis. 31,
+  1999); at joints, corners and small holes, where there is no such way, the mean
+  reaches hardly any distance. The steps of the surface are averaged in the same way,
+  as a step at one place of a slender member leaves a wave. A search given few
+  iterations may stop at a design that comes apart where it is cut. Filled, it has
+  lost what lay below the cut, and no level joins it again; so when none of its
+  bodies can be analysed, the levels are tried on the design as it was optimised
+  (`made_even`).
 - **The surface grows by its own stress** (`growth`): a body has a tenth to a
   third more stress than its voxels where a member meets what holds or loads
   it and along rounded edges. A lower limit for all voxels makes the whole
@@ -1986,11 +2098,20 @@ Engng. 43, 1998). No code of other optimisers is read.
   structural shape optimization based on biological growth", Int. J. Fatigue
   12, 1990). Each step goes by the logarithm of what is used, averaged over
   twice the smallest member's radius so that no mesh's noise makes the surface
-  wavy, and changes only the voxels about the surface. What the largest use
-  beside a place is still off adds to every later step there, so that a member
-  grows where it is weak and not over its whole length; from the first step on
-  that brings the body no nearer to its limits, what the whole body is off adds
-  everywhere (a place at the design space's edge cannot grow, and a bent member
+  wavy, and changes only the voxels about the surface. That average takes a thin
+  member's two sides together, and a bar made of voxels is not quite straight:
+  off its force's line by `e` it has `1 ± 6 e / t` times its stress on its sides, 40 %
+  more for a seventh of a voxel in a bar two thick. So half of what a side's own
+  average (`by_side`: the voxels where the filtered densities rise the same way)
+  is off the average of all moves that side as well (`OWN_SIDE`), and the bar gets
+  straight instead of thicker. A
+  step of the surface makes a thin member stronger by more than a thick one, so under three voxels of
+  thickness the step goes by the member's volume over its surface
+  (`by_thickness`); with one gain for all such members went back and forth. What
+  the largest use beside a place is still off adds to every later step there, so that a member
+  grows where it is weak and not over its whole length; each step that brings
+  the body no nearer to its limits doubles how far round its weak places that
+  adds (a place at the design space's edge cannot grow, and a bent member
   gets stronger by its whole depth). At most eleven steps, an analysis each; a
   step after which the body falls apart, or has a fifth less than the best
   before it, is halved. The steps end with a body on the limits that is hardly lighter than
@@ -2000,7 +2121,25 @@ Engng. 43, 1998). No code of other optimisers is read.
   less than 3 % lighter (`AS_LIGHT`) than the lightest that holds does not
   hold, that one is the result, with more than 5 % to spare; but not with 10 %
   or more (`FAR_OVER`), when the lighter one only had an unlucky mesh. Else a
-  body still off its limits is made evenly thicker or thinner.
+  body still off its limits is made evenly thicker or thinner, by its volume
+  (`level_of`) and not by a step of the level: the growth's small changes can leave
+  the densities flat beside the surface, and a level meant for a twentieth more
+  material gave a fifth. It asks for no more than the volume at the lowest level.
+- **The body's surface** (`iso_surface_within` of `mitcad-voxel`) is flush with the
+  design space's faces and has no waves of its own. A surface with waves of the
+  depth `a` and the length `l` has about `1 + 4 π a / l` times its stress in the
+  troughs, so waves a voxel long and a twentieth of one deep give a member half as
+  much again. Closed by a layer of empty voxels, and with the tetrahedra's one
+  diagonal, a member's edges along a face of the space came out bevelled in teeth on
+  one of its sides, and the smoothing made such waves of them. So the space itself
+  is cut, on a lattice of half voxels, and its faces close the surface. The smoothing
+  keeps the points of the space's flat faces in their planes and those of an edge on
+  that edge (`fair_on_faces`): with the points of the sides mixed in, the edges got
+  waves again, and a slanted bar two voxels thick up to twice its stress there. The steps
+  of a design space's slanted face are not flat (`Cut::flat`) and are smoothed away. The
+  coarsening of the triangles and the mesh of the body (`plane_faces`) keep those edges.
+  The shape of another target is meshed as one free-form face, also where it has flat
+  sides (`body_surface`).
 - **A displacement** (`stiffen`) is a matter of the whole shape: a bar bent by
   a twentieth of its thickness has nearly a straight one's stresses, and its
   pulled end moves sideways too. So each step of the surface gets the least
@@ -2046,7 +2185,11 @@ Engng. 43, 1998). No code of other optimisers is read.
   same), so after each analysis every voxel's use of its strength is
   multiplied by the print's own there over the voxel's (`Count::fit`), after
   the first time by the mean of the new ratio and the last one. The count with the lightest whole part is taken, its shell included;
-  one that is no lighter even with the lowest infill is not tried.
+  one that is no lighter even with the lowest infill is not tried. A count
+  takes up to some forty analyses. What they share is found once
+  (mitcad#7781): each element's shell, which follows the walls, the skins and
+  the build direction (`printed::PrintShell`, kept by the caller), and where the
+  zones are while only their densities change (`ZonePlaces`).
 - **Buckling** is the caller's: the model runs `solve_buckling` on the body
   that became the result. It is not a constraint of the optimisation.
 - **A design that has not settled** when its iterations end says so
@@ -2059,20 +2202,26 @@ Engng. 43, 1998). No code of other optimisers is read.
 - **Results file** version 18: the search at the end of the topology's and of
   the infill optimisation's part.
 
-Tests: the ctest `core.fea.lightest`
+Tests: the ctests `core.fea.lightest.*`
 ([`core/model-tests/lightest`](../model-tests/README.md), a crate above the
 model, whose solve makes the bodies): a pulled bar takes `F L / σ`, within 3 %
-under and 15 % over, and twice that for twice the load; a force beside a wall at
-most 1.8 times Michell's `2 F L / σ` (his bars are thin and pinned; those of a
-grid that is solved in seconds are two voxels thick, clamped and joined, and
-bend); a displacement `F L² / (E δ)`; the bodies of a cantilever, an L-shaped
-bracket and a part with two load cases have the wanted factor and at most a
-tenth more; a space too weak, a cancelled search and one out of rounds say so;
-bent bars 2, 3, 4 and 8 voxels thick show `M c / I`; a bent print is no heavier
-than the lightest uniform infill that holds, found by halving, and denser at its
-root; a pull across the layers is decided by their adhesion. In `src/topology/`
-the local limits' derivatives against differences, the bringing onto the limits,
-the surface's growth, the least more that keeps a displacement and its
-derivatives against differences, the steering, the choice of the result, the
-levels, the voxels' fit to the print, and the strengths' slopes against
-differences.
+under and 15 % over, and twice that for twice the load; a force beside a wall
+at most 25 % over Michell's `2 F L / σ`, with bars thin beside their length as
+his are (two voxels thick and 34 long: clamped at the wall they also bend, by
+`1.5 t / l` of their stress there, so short thick ones weigh more; what these
+voxels can reach is worked out in the test, about 16 % over) and a pad no higher than one bar cut across, as the
+closed form is of a force at a point; the ratio, the body's members and what the
+voxels had at each β are in the output of `core.fea.lightest.bracket`, and a
+picture of the voxels at the end of each β when it fails; a displacement
+`F L² / (E δ)`; the bodies of a cantilever, an L-shaped bracket and a part with
+two load cases have the wanted factor and at most a tenth more; a space too
+weak, a cancelled search and one out of rounds say so; bent bars 2, 3, 4 and 8
+voxels thick show `M c / I`; a bent print is no heavier than the lightest
+uniform infill that holds, found by halving, and denser at its root; a pull
+across the layers is decided by their adhesion. In `src/topology/` the
+local limits' derivatives against differences, the bringing onto the limits, the
+surface's growth, the soft inside filled and slanted members straightened (`slender`),
+a body for a design that comes apart where it is cut,
+the least more that keeps a displacement and its derivatives against
+differences, the steering, the choice of the result, the levels, the voxels' fit to
+the print, and the strengths' slopes against differences.

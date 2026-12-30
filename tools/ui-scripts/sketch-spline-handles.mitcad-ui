@@ -29,8 +29,7 @@
 #   8. Sketch Dimension: that tip and the line c7, then Distance in the
 #      right-click menu: 23.00 from the line, not the angle; the sketch
 #      fully constrained; Undo and Redo.
-# Run by tools/ui-sketch-spline-handles-test.sh (Linux),
-# app.ui-windows-sketch-spline-handles and app.ui-macos-sketch-spline-handles.
+# Run by tools/ui-sketch-spline-handles-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '

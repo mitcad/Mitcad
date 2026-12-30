@@ -1,5 +1,5 @@
 {
-  "about": "Typical densities and Young's moduli of common woods and wood-based panels for MitCad's bundled material dataset (mitcad#1552). MitCad's own data (MIT licence): each value was checked against the public source its reference names, as docs/material-files.md lists them with their addresses (9.11.2026). A value the source does not give is left out.",
+  "about": "Typical densities and Young's moduli of common woods and wood-based panels for MitCad's bundled material dataset (mitcad#1552). MitCad's own data (MIT licence): each value was checked against the public source its reference names, as docs/material-files.md lists them with their addresses (9.11.2026; the beech, mitcad#7578, 28.12.2026). A value the source does not give is left out.",
   "format": "mitcad-materials",
   "version": 1,
   "units": {"density": "kg/m3", "stress": "GPa"},
@@ -11,6 +11,7 @@
     {"id": "panel/plywood_eucalyptus", "name": "Plywood - eucalyptus", "class": "wood", "density": 600, "reference": {"source": "S&J Woods", "material": "S&J Eucalyptus Throughout Hardwood Plywood"}},
     {"id": "panel/plywood_pine", "name": "Plywood - pine", "class": "wood", "density": 500, "reference": {"source": "Plytech", "material": "Plytech Teco Radiata Structural"}},
     {"id": "panel/plywood_spruce", "name": "Plywood - spruce", "class": "wood", "density": 460, "reference": {"source": "WISA", "material": "WISA spruce plywood"}},
+    {"id": "wood/beech", "name": "Wood - Beech", "class": "wood", "density": 710, "youngs_modulus": 14.31, "reference": {"source": "The Wood Database", "material": "European beech (Fagus sylvatica)"}},
     {"id": "wood/birch", "name": "Wood - Birch", "class": "wood", "density": 690, "youngs_modulus": 13.86, "reference": {"source": "The Wood Database", "material": "Yellow birch (Betula alleghaniensis)"}},
     {"id": "wood/cedar", "name": "Wood - Cedar", "class": "wood", "density": 370, "youngs_modulus": 7.66, "reference": {"source": "The Wood Database", "material": "Western red cedar (Thuja plicata)"}},
     {"id": "wood/cherry", "name": "Wood - Cherry", "class": "wood", "density": 560, "youngs_modulus": 10.3, "reference": {"source": "The Wood Database", "material": "Black cherry (Prunus serotina)"}},

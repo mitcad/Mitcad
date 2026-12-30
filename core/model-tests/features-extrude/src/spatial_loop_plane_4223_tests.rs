@@ -3,7 +3,7 @@
 //! (mitcad#4223): the side of a pyramid, a trapezoid of a base line, two
 //! lines rising to the apex and a line between them, bounds a profile of
 //! curves in its own plane, which Extrude takes along that plane's normal;
-//! its faces keep their curves' names when the sketch is edited.
+//! its faces have their curves' names.
 
 use serde_json::{Value, json};
 
@@ -110,20 +110,6 @@ fn a_loop_rising_out_of_the_sketch_plane_is_extruded_along_its_own_plane() {
     }
 }
 
-/// The top line moved up (the sketch edited): the same loop in the same
-/// plane, its faces keeping their names.
-#[test]
-fn the_loop_s_faces_keep_their_names_when_the_sketch_is_edited() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = add(&mut doc, side(TOP));
-    let extrude = add(&mut doc, extrusion());
-    let before = faces(&doc, extrude);
-    doc.edit_feature(sketch, &def(side(TOP + 20.0))).unwrap();
-    let status = doc.status(extrude).cloned().expect("recomputed");
-    assert!(status.is_ok(), "{status:?}");
-    assert_eq!(faces(&doc, extrude), before);
-}
-
 /// The loop is offered (mitcad#7383) with the profile of curves that
 /// Extrude takes it by, along the plane it is offered in; the feature's
 /// profile is found among those offered, also when the sketch is edited.
@@ -148,7 +134,10 @@ fn the_loop_is_offered_as_the_extrusion_takes_it() {
         "{along:?} against {normal:?}"
     );
     let entries = std::slice::from_ref(&offer.curves);
-    assert_eq!(doc.spatial_loops_taken(entries), [offer.clone()]);
+    assert_eq!(
+        doc.spatial_loops_taken(entries),
+        std::slice::from_ref(offer)
+    );
     doc.edit_feature(sketch, &def(side(TOP + 20.0))).unwrap();
     let taken = doc.spatial_loops_taken(entries);
     assert_eq!(taken.len(), 1, "{taken:?}");

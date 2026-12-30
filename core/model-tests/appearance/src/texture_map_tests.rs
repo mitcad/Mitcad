@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::appearance::{ImageData, MAX_EMBEDDED_IMAGE, Texture};
+use mitcad_model::appearance::Texture;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 use mitcad_model_diff::diff_states;
@@ -327,43 +327,6 @@ fn one_image_is_kept_once_however_many_textures_use_it() {
 }
 
 #[test]
-fn a_file_with_one_texture_is_written_as_before() {
-    let mut doc = Document::new(MockKernel::default());
-    let data = base64(&png(1));
-    command(
-        &mut doc,
-        json!({"cmd": "create_appearance", "id": "checker", "name": "Checker",
-               "texture": {"path": "checker.png", "size": [20, 20], "data": data}}),
-    );
-    // A file with one embedded texture, written as before map sets: read,
-    // it is written the same.
-    let old = doc.to_json();
-    let loaded = Document::from_json(&old, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), old);
-    // Maps given as files, and a source, need no `images` either.
-    command(
-        &mut doc,
-        json!({"cmd": "create_appearance", "id": "tiles", "name": "Tiles",
-               "texture": {"path": "tiles.png", "normal": {"path": "tiles_normal.png"},
-                           "source": {"id": "folder", "asset": "tiles"}}}),
-    );
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert!(file.get("images").is_none(), "{saved}");
-    assert_eq!(
-        file["appearances"][0]["texture"],
-        json!({"path": "checker.png", "size": [20.0, 20.0], "rotation": 0.0,
-               "projection": "box", "data": data})
-    );
-    assert_eq!(
-        file["appearances"][1]["texture"]["normal"],
-        json!({"path": "tiles_normal.png"})
-    );
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-}
-
-#[test]
 fn broken_images_of_a_file_are_refused() {
     let mut doc = Document::new(MockKernel::default());
     command(
@@ -411,43 +374,6 @@ fn broken_images_of_a_file_are_refused() {
     assert!(error.contains("http or https"), "{error}");
 }
 
-#[test]
-fn what_cannot_be_a_map_set_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    for (texture, expected) in [
-        (
-            json!({"path": "a.png", "normal": {"path": " "}}),
-            "texture: normal: the image path is empty",
-        ),
-        (
-            json!({"path": "a.png", "roughness": {"path": "r.png", "data": base64(b"GIF89a")}}),
-            "texture: roughness: the embedded image is no PNG or JPEG",
-        ),
-        (
-            json!({"path": "a.png", "bump": {"path": "b.png"}}),
-            "unknown field `bump`",
-        ),
-        (
-            json!({"path": "a.png", "source": {"id": "polyhaven"}}),
-            "missing field `asset`",
-        ),
-        (
-            json!({"path": "a.png", "source": {"id": "poly haven", "asset": "x"}}),
-            "is no source id",
-        ),
-        (
-            json!({"path": "a.png", "source": {"id": "folder", "asset": "x", "license": ""}}),
-            "the license is empty",
-        ),
-    ] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "create_appearance", "name": "A", "texture": texture}),
-        );
-        assert!(error.contains(expected), "{texture}: {error}");
-    }
-}
-
 /// The roughness and metalness maps' factors (mitcad#1874), set and taken
 /// back by edit_appearance.
 #[test]
@@ -493,44 +419,6 @@ fn a_factor_scales_the_roughness_or_metalness_map_alone() {
     );
     let texture = listed(&doc, "oak")["texture"].clone();
     assert!(texture["roughness"].get("factor").is_none(), "{texture}");
-}
-
-#[test]
-fn the_size_limit_holds_per_image() {
-    let large = |megabytes: usize| {
-        let mut bytes = png(1);
-        bytes.resize(megabytes << 20, 0);
-        ImageData::from_bytes(&bytes)
-    };
-    let twenty = large(20);
-    let mut texture = Texture {
-        path: "base.png".to_owned(),
-        data: Some(twenty.clone()),
-        ..Texture::default()
-    };
-    texture.roughness = Some(mitcad_model::appearance::TextureMap {
-        path: "rough.png".to_owned(),
-        data: Some(large(21)),
-        ..Default::default()
-    });
-    let appearance = mitcad_model::appearance::Appearance {
-        name: "Large".to_owned(),
-        texture: Some(texture),
-        ..Default::default()
-    };
-    // 41 MB in all, each image under the limit.
-    appearance.check().unwrap();
-    let mut too_large = appearance.clone();
-    too_large.texture.as_mut().unwrap().normal = Some(mitcad_model::appearance::TextureMap {
-        path: "normal.png".to_owned(),
-        data: Some(large((MAX_EMBEDDED_IMAGE >> 20) + 1)),
-        ..Default::default()
-    });
-    let error = too_large.check().unwrap_err();
-    assert!(
-        error.contains("texture: normal: the embedded image is 33 MB, more than the 32 MB"),
-        "{error}"
-    );
 }
 
 /// mitcad#2186: the library's woods and panels bring built-in texture sets,

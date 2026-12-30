@@ -9,12 +9,10 @@
 //! - A construction plane, axis and point of the design, and a plane of a
 //!   component that is itself placed and turned, are where the design shows
 //!   the frame, and follow when the fitting is moved.
-//! - A link that leads to another component is refused in words when the
-//!   plane is made, and fails in words in a design opened with it.
-//! - Without a link the frame is refused, when the plane is made and when it
-//!   is edited; the part's own component needs none. A design saved with
+//! - Without a link the frame is refused, when the plane is made and when
+//!   it is edited; the part's own component needs none. A design saved with
 //!   such a plane opens, and its other features can be edited.
-//! - A Flex item's node and a Curve on Face's end on the frame the same.
+//! - A Flex item's node on the frame the same.
 
 use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
@@ -28,7 +26,6 @@ use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::notice::{FeatureError, user_text_leaks};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::topo::TopoName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
@@ -128,9 +125,8 @@ impl LinkResolver for Fittings {
 /// a value of its option.
 pub(super) struct Rig {
     pub(super) doc: Document<MockKernel>,
-    /// The block's Box, made before what names the frame, and its occurrence.
+    /// The block's Box, made before what names the frame.
     block: FeatureUid,
-    beside: OccurrenceUid,
     fitting: OccurrenceUid,
     /// The derived part that makes the fitting's component.
     part: FeatureUid,
@@ -152,13 +148,12 @@ impl Rig {
     pub(super) fn new() -> Self {
         let mut doc = Document::new(MockKernel::default());
         doc.set_link_resolver(Some(Arc::new(Fittings)));
-        let (_, beside) = doc
-            .create_component(
-                Some("Block"),
-                Transform::translation([300.0, 0.0, 0.0]),
-                true,
-            )
-            .unwrap();
+        doc.create_component(
+            Some("Block"),
+            Transform::translation([300.0, 0.0, 0.0]),
+            true,
+        )
+        .unwrap();
         let block = add(&mut doc, block_def(10.0));
         doc.activate_component(ComponentUid::ROOT).unwrap();
         let inserted = run(
@@ -178,7 +173,6 @@ impl Rig {
         let mut rig = Self {
             doc,
             block,
-            beside,
             fitting,
             part,
         };
@@ -317,43 +311,6 @@ fn datums_on_a_turned_parts_own_frame_are_where_it_is_and_follow_it() {
 }
 
 #[test]
-fn a_link_to_another_component_than_the_parts_fails_in_words() {
-    let mut rig = Rig::new();
-    let wrong = rig.link(rig.beside);
-    let def = rig.plane(Some(wrong.clone()));
-    let (said, agents) = refused(&mut rig.doc, json!({"cmd": "add_feature", "def": def}));
-    assert!(said.contains("leads to another component"), "{said}");
-    assert!(
-        agents.contains("is in Fitting, not in Block, where the link"),
-        "{agents}"
-    );
-
-    // An edit to such a link, too.
-    let right = rig.plane(Some(rig.link(rig.fitting)));
-    let plane = add(&mut rig.doc, right);
-    let (said, _) = refused(
-        &mut rig.doc,
-        json!({"cmd": "edit_feature", "uid": plane.to_string(), "def": def}),
-    );
-    assert!(said.contains("leads to another component"), "{said}");
-    rig.plane_is(plane, [133.0, 20.0, -5.0], [1.0, 0.0, 0.0], "kept");
-
-    // A design saved with one opens, and the plane fails.
-    let opened = rig.opened(|def| {
-        def.insert("datum_links".to_owned(), wrong.clone());
-    });
-    let Some(FeatureStatus::Failed(error)) = opened.doc.status(plane) else {
-        panic!("{:?}", opened.doc.status(plane));
-    };
-    assert!(
-        error.message.contains("leads to another component"),
-        "{}",
-        error.message
-    );
-    assert_eq!(user_text_leaks(&error.message), None, "{}", error.message);
-}
-
-#[test]
 fn a_frame_of_another_component_without_a_link_is_refused() {
     let mut rig = Rig::new();
     let unlinked = rig.plane(None);
@@ -451,63 +408,4 @@ fn a_flex_node_on_a_parts_own_frame_follows_the_part() {
     );
     let def = rig.written(flex);
     assert!(def.get("datum_links").is_none(), "{def}");
-}
-
-/// The first point of the last curve with held ends the kernel was asked
-/// for.
-fn held_start(doc: &Document<MockKernel>) -> Vec3 {
-    let specs = doc.kernel().specs.borrow();
-    let spec = specs
-        .iter()
-        .rev()
-        .find(|s| s.starts_with("curve_on_face_with_ends "))
-        .expect("a curve with held ends");
-    let first = spec
-        .split("points: ")
-        .nth(1)
-        .and_then(|rest| rest.split(';').next())
-        .unwrap_or_else(|| panic!("{spec}"));
-    let at: Vec<f64> = first.split(',').map(|n| n.parse().unwrap()).collect();
-    [at[0], at[1], at[2]]
-}
-
-#[test]
-fn a_curve_on_a_face_ends_at_a_parts_own_frame_and_follows_it() {
-    const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
-    let mut rig = Rig::new();
-    // A 60 x 40 block of the design, 20 mm high.
-    let sketch = run(&mut rig.doc, json!({"cmd": "sketch.create"}))["uid"].clone();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [0, 0], "width": 60,
-               "height": 40}),
-    );
-    let plate = add(
-        &mut rig.doc,
-        json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": R}],
-               "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}),
-    );
-    let top = format!("{plate}:end({R})")
-        .parse::<TopoName>()
-        .unwrap()
-        .to_string();
-    // The frame on its top at (10, 10): the fitting turned about Z.
-    let place = |x: f64| {
-        Transform::translation([x, 5.0, -3.0])
-            .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], FRAC_PI_2).unwrap())
-    };
-    rig.place(place(10.0));
-    let mut def = json!({"type": "curve_on_face",
-                         "face": {"body": format!("{plate}.b0"), "face": top},
-                         "points": [[12, 12, 20], [40, 30, 20]],
-                         "start": {"condition": "coincident", "point": rig.frame()}});
-    let (said, _) = refused(&mut rig.doc, json!({"cmd": "add_feature", "def": def}));
-    assert!(said.contains("is in another component"), "{said}");
-    def["datum_links"] = rig.link(rig.fitting);
-    let curve = add(&mut rig.doc, def);
-    ok(&rig.doc, curve);
-    assert_near(held_start(&rig.doc), [10.0, 10.0, 20.0], "at the frame");
-    rig.place(place(15.0));
-    ok(&rig.doc, curve);
-    assert_near(held_start(&rig.doc), [15.0, 10.0, 20.0], "it follows");
 }

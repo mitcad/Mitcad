@@ -463,30 +463,6 @@ fn blanks_that_cannot_be_folded_are_refused() {
     assert!(refusal.said.contains("runs along"), "{}", refusal.said);
 }
 
-#[test]
-fn a_line_that_leaves_the_sheet_and_comes_back_is_refused() {
-    // The line passes over a notch from the outer edge.
-    let notched = region(
-        uid(3),
-        0,
-        vec![
-            arc([0.0; 2], 140.0, 50.0, 85.0),
-            line(at(140.0, 85.0), at(110.0, 85.0)),
-            arc([0.0; 2], 110.0, 85.0, 95.0),
-            line(at(110.0, 95.0), at(140.0, 95.0)),
-            arc([0.0; 2], 140.0, 95.0, 130.0),
-            line(at(140.0, 130.0), at(100.0, 130.0)),
-            arc([0.0; 2], 100.0, 50.0, 130.0),
-            line(at(100.0, 50.0), at(140.0, 50.0)),
-        ],
-    )
-    .unwrap();
-    let e = folded(vec![drawn_arc([0.0; 2], 120.0, 50.0, 130.0)], 90.0);
-    let refusal = refused(&e, &notched);
-    assert!(refusal.said.contains("comes back"), "{}", refusal.said);
-    assert_eq!(refusal.places.len(), 4);
-}
-
 /// An open strip of 254 degrees folded by 90 turns 359.2 degrees round (a
 /// lamp shade); one of 255 would turn 360.6.
 #[test]

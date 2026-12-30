@@ -13,6 +13,7 @@ none of them. What each end leaves in the crash folder and the log folder:
 | A pure virtual call | the process, from `_set_purecall_handler` | `FATAL_APP_EXIT` |
 | `__fastfail`: a `/GS` failure, Rust's abort | the crash module, from outside | `FAST_FAIL`, the code in `message` |
 | A corrupt heap that the heap finds | the crash module, from outside | `HEAP_CORRUPTION` |
+| A fault while the crashed thread holds the heap's lock | the crash module, from outside | `EXCEPTION_…`, `CXX_EXCEPTION` |
 | `TerminateProcess`, the task manager | nobody | none |
 
 Each end that is written leaves one `crash-<time>-<pid>.crash` and one
@@ -44,6 +45,16 @@ The heap's lock may be held then, so the process writes nothing itself: the
 handler passes the exception on with `RaiseFailFastException`, which goes to
 Windows Error Reporting past every other handler.
 
+The heap does not always find the damage: it can fault on an address it
+reads from the damaged block (mitcad#7667). That is an unhandled exception
+like any other, but the crashed thread still holds the heap's lock, and no
+other thread of the process can write a report. So the exception filter
+first lets a thread of its own take the lock. When that thread has not
+ended after three seconds, the filter leaves the exception to the crash
+module in the same way. It does so too when its own report is not written
+after a minute. Without the module the process tries to write the report
+itself.
+
 **An end that left no dump** (`app/framework/EndRecord.cpp`): the next start
 reads Windows' application log since that session's start, on a thread of its
 own, for an *Application Error* (1000) or an *Application Hang* (1002) of the
@@ -64,7 +75,9 @@ Windows keeps no exit code of a process that is gone.
 
 **Tests.** `MITCAD_TEST_CRASH=<process>-<end>` (`app`, `import-worker`,
 `render-worker`; `fast-fail`, `heap-corruption`, `invalid-parameter`,
-`pure-call`, `stack-overflow`, `abort`) really ends the process so.
+`pure-call`, `stack-overflow`, `abort`, `heap-fault`) really ends the
+process so; `heap-fault` is a fault under the heap's lock, and
+`heap-corruption` leaves either signal of a corrupt heap.
 `tools/ui-windows-process-ends-test.ps1` (ctest
 `app.ui-windows-process-ends`) makes them all and reads what is left; the
 unit test `process_end_reports` reads the texts on every platform.

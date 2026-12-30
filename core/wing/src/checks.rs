@@ -38,6 +38,16 @@ pub enum FindingKind {
     PanelTransition,
     /// Made by the caller, who knows the overrides.
     UnresolvedOverride,
+    /// Edge stock and a spar, a tip or another member in one place.
+    EdgeConflict,
+    /// A skin and what lies under it do not touch, or lie in each other.
+    SkinFit,
+    /// An opening that would make a rib lighter does not fit.
+    OpeningSkipped,
+    /// A joiner that does not go in, or not deep enough.
+    JoinerFit,
+    /// A control surface that touches something on its way.
+    ControlTravel,
 }
 
 impl FindingKind {
@@ -53,6 +63,11 @@ impl FindingKind {
             Self::PastEnd => "past_end",
             Self::PanelTransition => "panel_transition",
             Self::UnresolvedOverride => "unresolved_override",
+            Self::EdgeConflict => "edge_conflict",
+            Self::SkinFit => "skin_fit",
+            Self::OpeningSkipped => "opening_skipped",
+            Self::JoinerFit => "joiner_fit",
+            Self::ControlTravel => "control_travel",
         }
     }
 }
@@ -64,6 +79,8 @@ pub struct Finding {
     pub rib: Option<RibKey>,
     /// The numbers of the spars it is about.
     pub spars: Vec<u32>,
+    /// The parts beside the ribs and the spars, as [`crate::Refusal`] has them.
+    pub parts: Vec<(char, u32)>,
     /// A whole sentence without ids.
     pub message: String,
     /// Places to highlight, in the wing's coordinates.
@@ -179,6 +196,7 @@ pub fn rib_findings(
             kind,
             rib: Some(key),
             spars,
+            parts: Vec::new(),
             message: message.to_owned(),
             points,
             amount,
@@ -443,7 +461,7 @@ fn corners_out(place: &Place<'_>, corners: [Vec3; 4], best: &mut Option<(f64, Ve
 
 /// The greatest excursion of a member out of the envelope, and where: in
 /// the sections at the run's ends, at the wing's stations and between.
-fn excursion(wing: &Wing, skin: Allowances, member: &Member) -> Option<(f64, Vec3)> {
+pub(crate) fn excursion(wing: &Wing, skin: Allowances, member: &Member) -> Option<(f64, Vec3)> {
     // One that follows the wing has its bends near together.
     let parts = if member.runs.len() > 16 { 1 } else { 8 };
     let mut best: Option<(f64, Vec3)> = None;
@@ -761,6 +779,7 @@ fn transition(a: &Member, b: &Member) -> Option<Finding> {
         kind: FindingKind::PanelTransition,
         rib: None,
         spars: vec![a.spar],
+        parts: Vec::new(),
         message: message.to_owned(),
         points,
         amount: Some(amount),
@@ -797,6 +816,26 @@ fn transition(a: &Member, b: &Member) -> Option<Finding> {
     })
 }
 
+/// How deep two members stand in each other, and where; None where they do
+/// not, or where one lies in the other's bore.
+pub(crate) fn clash(a: &Member, b: &Member) -> Option<(f64, Vec3)> {
+    let mut deepest: Option<(f64, Vec3)> = None;
+    let others: Vec<Body<'_>> = b.runs.iter().map(Body::new).collect();
+    for p in a.runs.iter().map(Body::new) {
+        for q in others.iter().filter(|q| p.near(q)) {
+            let Some(deep) = overlap_of(&p, q) else {
+                continue;
+            };
+            let fits = in_bore(p.run, q.run) || in_bore(q.run, p.run);
+            if deep > CONTACT && !fits && deepest.is_none_or(|d| deep > d.0) {
+                let [m, n] = nearest([p.run.from, p.run.to], [q.run.from, q.run.to]);
+                deepest = Some((deep, scale(add(m, n), 0.5)));
+            }
+        }
+    }
+    deepest
+}
+
 /// The findings about the members of all spars on one half: out of the
 /// envelope, from one panel to the next, and through each other.
 pub fn member_findings(
@@ -804,13 +843,24 @@ pub fn member_findings(
     skin: Allowances,
     members: &[Member],
 ) -> Result<Vec<Finding>, String> {
+    member_findings_under(wing, &|_| skin, members)
+}
+
+/// [`member_findings`] where what the skin takes is not the same for all
+/// members.
+pub fn member_findings_under(
+    wing: &Wing,
+    skin: &dyn Fn(&Member) -> Allowances,
+    members: &[Member],
+) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
     for member in members {
-        if let Some((far, at)) = excursion(wing, skin, member) {
+        if let Some((far, at)) = excursion(wing, skin(member), member) {
             findings.push(Finding {
                 kind: FindingKind::Envelope,
                 rib: None,
                 spars: vec![member.spar],
+                parts: Vec::new(),
                 message: "A spar stands out of the room the skin leaves inside the wing."
                     .to_owned(),
                 points: vec![at],
@@ -855,6 +905,7 @@ pub fn member_findings(
                     kind: FindingKind::SparInterference,
                     rib: None,
                     spars: vec![b.spar, a.spar],
+                    parts: Vec::new(),
                     message: "Two spars run through each other.".to_owned(),
                     points: vec![at],
                     amount: Some(deep),

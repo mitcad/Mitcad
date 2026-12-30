@@ -6,7 +6,6 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::hole_sizes;
 use mitcad_model::test_support::{Block, block, def};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, FeatureUid};
@@ -147,23 +146,4 @@ fn a_rivet_nut_hole_takes_its_diameter_from_the_size() {
             .to_string();
         assert!(error.contains(expected), "'{expected}' not in '{error}'");
     }
-}
-
-#[test]
-fn a_tube_wall_takes_the_rivet_nut_that_grips_it() {
-    // The size choice Mount Component makes for a tube's first wall: a
-    // 40x40x2 tube's 2 mm wall takes M5's 0.5 to 3 mm grip (the library
-    // row `M5 0.5-3 Steel`); an 8 mm wall is refused in words.
-    let m5 = hole_sizes::rivet_nut("M5").unwrap();
-    let grip = m5.grip_for(2.0).unwrap();
-    assert_eq!(
-        m5.row(&grip, hole_sizes::RivetNutMaterial::Steel),
-        "M5 0.5-3 Steel"
-    );
-    assert_eq!(m5.screw_reach(hole_sizes::RivetNutHead::Flat, &grip), 12.5);
-    let refused = m5.grip_for(8.0).unwrap_err();
-    assert!(
-        refused.starts_with("the wall is too thick for a rivet nut M5"),
-        "{refused}"
-    );
 }

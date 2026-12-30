@@ -56,6 +56,7 @@ pub use changer::{
     check_tool_changes_per_operation, check_with_tool_changes,
 };
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -65,7 +66,7 @@ use self::gjk::{Convex, distance};
 use crate::machine::{Bounds, Machine, Placement};
 use crate::post::MoveLines;
 use crate::program::Program;
-use crate::spindle::{Frustum, PartKind, PartShape, SpindleAssembly, SpindleModel};
+use crate::spindle::{Frustum, PartKind, PartShape, SpindleAssembly, SpindleModel, SpindlePart};
 use crate::stock::{Cutter, Grid, HeightMap, MaxPyramid, RAPID_TOLERANCE, Removal};
 use crate::toolpath::{Move, P3, arc_sweep};
 use mitcad_vec3::{add, cross, dot, sub};
@@ -223,6 +224,12 @@ pub struct CollisionOptions {
     pub shank_clearance: f64,
     #[serde(default)]
     pub holder_clearance: f64,
+    /// How far a shank may go into the side of the stock (mm): one as wide
+    /// as the cutter follows it down a wall deeper than the flutes, and only
+    /// rubs where a level lies a hair outside those above it. 0: none. Never
+    /// into a fixture or a zone, which no cutter was at before it.
+    #[serde(default)]
+    pub shank_rub: f64,
 }
 
 fn default_arc_tolerance() -> f64 {
@@ -242,6 +249,7 @@ impl Default for CollisionOptions {
             max_nodes: default_max_nodes(),
             shank_clearance: 0.0,
             holder_clearance: 0.0,
+            shank_rub: 0.0,
         }
     }
 }
@@ -257,6 +265,24 @@ impl CollisionOptions {
             _ => self.holder_clearance,
         };
         if c.is_finite() { c.max(0.0) } else { 0.0 }
+    }
+}
+
+impl CollisionOptions {
+    /// `part`, a shank slimmer by what it may rub.
+    fn rubbing<'a>(&self, part: &'a SpindlePart) -> Cow<'a, SpindlePart> {
+        let mut part = Cow::Borrowed(part);
+        if part.kind == PartKind::Shank
+            && !part.cutting
+            && self.shank_rub > 0.0
+            && let PartShape::Revolved { sections } = &mut part.to_mut().shape
+        {
+            for s in sections {
+                s.r0 = (s.r0 - self.shank_rub).max(0.0);
+                s.r1 = (s.r1 - self.shank_rub).max(0.0);
+            }
+        }
+        part
     }
 }
 
@@ -706,6 +732,9 @@ struct PreparedPart {
     /// The clearance asked of it, included in `margin` (idea HA1).
     clearance: f64,
     pieces: Vec<PartPiece>,
+    /// The pieces the stock is held against, slimmer by what a shank may
+    /// rub it ([`CollisionOptions::shank_rub`]); none: the same.
+    against_stock: Option<Vec<PartPiece>>,
     /// A point inside the part (tip frame), for the inside test.
     anchor: P3,
 }
@@ -728,7 +757,13 @@ struct Field {
     map: HeightMap,
     pyramid: MaxPyramid,
     obstacle: usize,
+    /// Whether arcs are cut within [`ARC_CLOSE`]: where the shank goes down
+    /// beside the walls, which chords farther off leave a skin on.
+    close: bool,
 }
+
+/// How far a chord may be off an arc of a cut the shank goes down in (mm).
+const ARC_CLOSE: f64 = 0.005;
 
 impl Field {
     fn new(map: HeightMap, obstacle: usize) -> Field {
@@ -736,6 +771,7 @@ impl Field {
             pyramid: MaxPyramid::new(&map),
             map,
             obstacle,
+            close: false,
         }
     }
 
@@ -775,13 +811,15 @@ impl Field {
     }
 
     /// Cuts the map by the cutter's end along a leg of the tip, arcs as
-    /// chords within a quarter of the grid's step.
+    /// chords within a quarter of the grid's step, or [`ARC_CLOSE`].
     fn cut(&mut self, cutter: &Cutter, leg: &Leg) -> Removal {
         let removal = match *leg {
             Leg::Line { a, b } => self.map.cut_line(cutter, a, b),
             Leg::Arc { radius, sweep, .. } => {
                 let g = self.map.grid;
-                let tol = (g.step[0].min(g.step[1]) / 4.0).clamp(1e-4, radius.max(1e-4));
+                let most = if self.close { ARC_CLOSE } else { f64::INFINITY };
+                let tol = (g.step[0].min(g.step[1]) / 4.0).min(most);
+                let tol = tol.clamp(1e-4, radius.max(1e-4));
                 let step = 2.0 * (1.0 - tol / radius.max(1e-12)).clamp(-1.0, 1.0).acos();
                 let n = ((sweep.abs() / step.max(1e-3)).ceil() as usize).clamp(1, 1 << 16);
                 let mut out = Removal::default();
@@ -941,6 +979,7 @@ fn prepare_part(p: &crate::spindle::SpindlePart) -> PreparedPart {
         margin: p.margin.max(0.0),
         clearance: 0.0,
         pieces,
+        against_stock: None,
         anchor,
     }
 }
@@ -1102,7 +1141,8 @@ struct LegAt {
 /// Checks the program's moves for collisions of the spindle assembly (the
 /// spindle `model` with each operation's tool) with the obstacles (the
 /// module's documentation). One collision per operation, part and
-/// obstacle: the first.
+/// obstacle: the first. It leaves off at a Cancel ([`crate::stop`]): what
+/// it gives then is not to be used.
 pub fn check_collisions(
     program: &Program,
     model: &SpindleModel,
@@ -1170,6 +1210,9 @@ pub fn check_collisions_per_operation(
 /// (mm, idea HA1).
 const CLEARANCE_SLACK: f64 = 0.01;
 
+/// After how many moves the check asks for a Cancel again.
+const ASKED_EVERY: usize = 64;
+
 /// [`check_collisions_per_operation`] with the clearances as asked.
 fn check_once(
     program: &Program,
@@ -1231,6 +1274,9 @@ fn check_once(
             .iter()
             .map(|p| {
                 let mut prepared = prepare_part(p);
+                if let Cow::Owned(slimmer) = options.rubbing(p) {
+                    prepared.against_stock = Some(prepare_part(&slimmer).pieces);
+                }
                 prepared.clearance = options.clearance_of(p);
                 // Closer than the clearance, not at it: a part passing
                 // exactly 1 mm off is clear of a 1 mm clearance.
@@ -1238,6 +1284,11 @@ fn check_once(
                 prepared
             })
             .collect();
+        let over = (op.tool.above_flutes().first()).map_or(f64::INFINITY, |c| c[0]);
+        let lowest = (op.toolpath.moves.iter()).fold(f64::INFINITY, |z, m| z.min(m.to()[2]));
+        for f in &mut fields {
+            f.close = lowest + over < f.pyramid.max(f.pyramid.top(), 0, 0);
+        }
         let cutter = Cutter::of(&op.tool);
         let mut done = vec![vec![false; prepared.len()]; parts.len()];
         let mut plunges: Vec<Plunge> = Vec::new();
@@ -1284,6 +1335,9 @@ fn check_once(
             }
         };
         for (mi, m) in op.toolpath.moves.iter().enumerate() {
+            if mi.is_multiple_of(ASKED_EVERY) && crate::stop::asked() {
+                return report;
+            }
             let rapid = matches!(m, Move::Rapid { .. });
             for (leg, line) in legs(at, m) {
                 let leg_at = LegAt {
@@ -1451,7 +1505,11 @@ fn check_leg(
             {
                 contact = Some(0.0);
             }
-            for pp in &part.pieces {
+            let pieces = match &part.against_stock {
+                Some(slimmer) if obstacle.kind == ObstacleKind::Stock => slimmer,
+                _ => &part.pieces,
+            };
+            for pp in pieces {
                 let swept_box = Bounds {
                     min: add(pp.aabb.min, hull_box.min),
                     max: add(pp.aabb.max, hull_box.max),

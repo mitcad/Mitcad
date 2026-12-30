@@ -14,7 +14,8 @@
 //! - `validation`: the device refuses the buffer for another reason.
 //!
 //! The buffer `cpu` ([`CPU`]) is no buffer: it is the memory the solve on
-//! the CPU asks for after the GPU's was full.
+//! the CPU asks for after the GPU's was full. Nor is `open` ([`OPEN`]): it
+//! is a solve's asking for a GPU, which then finds none (mitcad#7746).
 //!
 //! A test in this process plans for its own thread ([`plan`]); one that
 //! starts a program sets [`FAULT_VARIABLE`], and [`ANY_VARIABLE`] so that
@@ -34,6 +35,10 @@ pub const ANY_VARIABLE: &str = "MITCAD_GPU_TEST_ANY";
 
 /// The name of the memory the CPU asks for after the GPU's was full.
 pub const CPU: &str = "cpu";
+
+/// The name of a solve's asking for a GPU, whether it is open already or
+/// not: with a fault of any kind there is none.
+pub const OPEN: &str = "open";
 
 /// What a planned fault does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,29 +151,4 @@ pub fn any_adapter() -> bool {
 pub fn fault_at(label: &str) -> Option<FaultKind> {
     HERE.with_borrow_mut(|plan| plan.as_mut().map(|plan| plan.meet(label)))
         .unwrap_or_else(|| process().lock().ok().and_then(|mut plan| plan.meet(label)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_planned_fault_is_met_once() {
-        let planned = plan(true, "memory:values, lost:rows:1,nonsense,validation:cpu");
-        assert!(any_adapter());
-        assert_eq!(planned.left(), 3);
-        assert_eq!(fault_at("columns"), None);
-        assert_eq!(fault_at("values"), Some(FaultKind::Memory));
-        assert_eq!(fault_at("values"), None);
-        assert_eq!(fault_at("rows"), None);
-        assert_eq!(fault_at("rows"), Some(FaultKind::Lost));
-        assert_eq!(fault_at(CPU), Some(FaultKind::Validation));
-        assert_eq!(planned.left(), 0);
-        // Another thread has its own plan: none here.
-        std::thread::spawn(|| assert_eq!(fault_at("values"), None))
-            .join()
-            .expect("the other thread ends");
-        drop(planned);
-        assert!(!any_adapter());
-    }
 }

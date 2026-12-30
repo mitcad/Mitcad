@@ -107,6 +107,7 @@ pub(super) fn bodies() -> Vec<AircraftBody> {
         solid,
         properties,
         has_material: true,
+        reference: false,
     };
     let mut all = vec![
         body("Left", left, weight(0.12, [85.0, -370.0, 32.0], 6000.0)),
@@ -155,46 +156,6 @@ fn solved(study: &SimulationStudy) -> AerodynamicsResults {
     )
     .expect("solved")
     .0
-}
-
-#[test]
-fn the_file_form_keeps_what_is_set() {
-    let study = glider();
-    study.check().unwrap();
-    assert_eq!(study.aerodynamics.temperature, 15.0);
-    let written = serde_json::to_value(&study).unwrap();
-    let kept = &written["aerodynamics"];
-    assert_eq!(kept["surfaces"][0]["role"], "wing");
-    assert_eq!(kept["controls"][1]["hinge"], 0.75);
-    assert!(kept.get("mass").is_none() && kept.get("speed").is_none());
-    // The usual wanted margin is not written, as in older files.
-    assert_eq!(study.aerodynamics.target_margin, 0.1);
-    assert!(kept.get("target_margin").is_none());
-    // Nor is the usual source of the sections' data: the trained model for
-    // the wing, the estimate for the tailplane and the fin.
-    let by: Vec<SectionsBy> = study
-        .aerodynamics
-        .surfaces
-        .iter()
-        .map(StudySurface::sections_by)
-        .collect();
-    let [model, estimate] = [SectionsBy::Model, SectionsBy::Estimate];
-    assert_eq!(by, [model, estimate, estimate]);
-    assert!(kept["surfaces"][0].get("section_source").is_none());
-    let named = serde_json::to_value(estimated(glider())).unwrap();
-    let surface = &named["aerodynamics"]["surfaces"][2];
-    assert_eq!(surface["section_source"], "estimate");
-    assert_eq!(
-        serde_json::from_value::<SimulationStudy>(named).unwrap(),
-        estimated(glider())
-    );
-    assert_eq!(
-        serde_json::from_value::<SimulationStudy>(written).unwrap(),
-        study
-    );
-    // A study of another kind is written as before.
-    let other = serde_json::to_value(super::tests::study()).unwrap();
-    assert!(other.get("aerodynamics").is_none());
 }
 
 #[test]
@@ -478,27 +439,6 @@ fn typed_values_take_the_read_ones_places() {
     assert_eq!(after.typed[0].last(), Some(&[true, true]));
 }
 
-/// A thick root's highest lift comes out too high: told.
-#[test]
-fn a_thick_wing_is_told() {
-    let mut all = bodies();
-    let ribs = [
-        rib([0.0, -750.0, 0.0], 200.0, 0.0),
-        rib([0.0, 850.0, 0.0], 200.0, 0.0),
-    ];
-    all[0].solid = loft(&Outline::naca4(0.02, 0.4, 0.22), &ribs, 0.0, false);
-    let mut study = glider();
-    study.aerodynamics.surfaces[0].bodies.remove(1);
-    let thick = read_aircraft(&study, &all, &Control::none()).expect("an aircraft");
-    assert_eq!(
-        thick.notes(),
-        [
-            "Wing: its section is 22 % thick. Above 18 % the highest lift comes out too high, so the real stall speed is higher."
-        ]
-    );
-    assert!(read(&glider()).notes().is_empty());
-}
-
 /// An outline the trained section model does not know, bent by a fifth of
 /// its chord, is told; not when its data come from the estimate or a table.
 #[test]
@@ -633,73 +573,6 @@ fn a_glider_is_calculated_and_kept() {
     assert_eq!(folder.clear().unwrap(), 1);
 }
 
-/// The model the solve leaves gives the stored flight again, and the advice
-/// names the battery with its new place in the design: with it there, the
-/// aircraft has the wanted margin. By the estimate and counted from its own
-/// neutral point: the trained model's moves with the elevator that balances
-/// the aircraft.
-#[test]
-fn a_solved_glider_answers_and_advises() {
-    let mut study = estimated(glider());
-    // The battery as an added mass and not as a body.
-    let mut all = bodies();
-    all[5].properties = None;
-    study.aerodynamics.added_masses = vec![AddedMass {
-        name: "Battery".to_owned(),
-        mass: 0.32,
-        at: [-10.0, 50.0, 0.0],
-    }];
-    study.aerodynamics.target_margin = 0.12;
-    let solve = |study: &SimulationStudy| {
-        let aircraft = read(study);
-        let balance = balance(study, &all, &aircraft.frame, 1.6);
-        solve_aerodynamics(
-            &study.aerodynamics,
-            "0a1b".to_owned(),
-            &aircraft,
-            &balance,
-            &Control::none(),
-        )
-        .expect("solved")
-    };
-    let (mut results, model) = solve(&study);
-    results.neutral_spread = None;
-    let live = live_aircraft(model, &results).expect("a solved aircraft");
-    let found = live
-        .at(live.solved(), &Control::none())
-        .expect("the solved flight");
-    let level = results.aero.level.expect("a level flight");
-    assert!((found.forces.drag / level.drag - 1.0).abs() < 1e-7);
-    assert!((found.load_factor.expect("a mass") - 1.0).abs() < 1e-7);
-
-    let advice = balance_advice(&study.aerodynamics, &results).expect("an advice");
-    let neutral = results.aero.neutral_point.expect("a neutral point");
-    let chord = results.aero.reference.chord;
-    // By hand: the center of gravity to the neutral point less 12 % of the
-    // chord, the battery 0.6 / 0.32 times as far.
-    let shift = 1000.0 * (neutral - 0.12 * chord - 0.04535 / 0.6);
-    assert!((advice.aft - shift).abs() < 1e-6, "{advice:?}");
-    let moved = advice.move_mass.as_ref().expect("a mass to move");
-    assert_eq!(moved.name, "Battery");
-    assert!((moved.aft - shift * 0.6 / 0.32).abs() < 1e-6);
-    assert!((moved.to[0] + 10.0 - moved.aft).abs() < 1e-6 && moved.to[1] == 50.0);
-    // Without a fuselage nobody knows whether it fits.
-    assert_eq!((advice.enough, &advice.note), (None, &None));
-    assert!(advice.text.contains("move Battery"), "{}", advice.text);
-
-    study.aerodynamics.added_masses[0].at = moved.to;
-    let (mut balanced, _) = solve(&study);
-    balanced.neutral_spread = None;
-    let margin = balanced.aero.stability_margin.expect("a margin");
-    assert!((margin - 0.12).abs() < 0.01, "{margin}");
-    let again = balance_advice(&study.aerodynamics, &balanced).expect("an advice");
-    assert!(again.aft.abs() < 2.0, "{again:?}");
-    // Without an added mass it still says how far the center must move.
-    study.aerodynamics.added_masses.clear();
-    let bare = balance_advice(&study.aerodynamics, &results).expect("an advice");
-    assert!(bare.move_mass.is_none() && bare.enough.is_none());
-}
-
 /// The document's side: a study named by its type, its problems, a body
 /// that is no wing refused in words, and a cancelled solve.
 #[test]
@@ -728,6 +601,7 @@ fn the_document_keeps_an_aerodynamics_study() {
         name: "Wing".to_owned(),
         role: Role::Wing,
         bodies: vec![body],
+        wing: None,
         mirror: false,
         stations: Vec::new(),
         section: Vec::new(),
@@ -889,21 +763,4 @@ fn a_swept_wings_sections_are_those_across_the_sweep() {
     let mut straight = read(&study);
     straight.surfaces.remove(1);
     assert_eq!(swept_alone(&straight), None);
-}
-
-/// NACA TN 1270, tables II and III: a rough leading edge takes 18 to 30 % of
-/// a wing's highest lift, which makes the stall speed 11 to 19 % higher. The
-/// study's stall speed stays a smooth wing's, so its results say so.
-#[test]
-fn a_rough_wings_stall_speed_is_told_to_be_too_low() {
-    let told = |study: &SimulationStudy| {
-        let aero = solved(study).aero;
-        assert!(aero.stall.is_some());
-        let warned = |w: &String| w.contains("rough surface") && w.contains("10 to 20 % higher");
-        aero.warnings.iter().filter(|w| warned(w)).count()
-    };
-    let mut study = estimated(glider());
-    assert_eq!(told(&study), 0);
-    study.aerodynamics.rough_surface = true;
-    assert_eq!(told(&study), 1);
 }

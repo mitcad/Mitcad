@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Dimension styles of a drawing's 2D drafting (mitcad#5031; `reference/drafting.md`
-//! "2D drafting: a dimension style's own variables"): the command
+//! "A dimension style's own variables"): the command
 //! `drafting_edit_dim_style` sets variables of a named style by their DXF
 //! names, one undo step; the query `drafting_dim_styles` lists the styles
 //! with the variables their dimensions are drawn with. The work is the

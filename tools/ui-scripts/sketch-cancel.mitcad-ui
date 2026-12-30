@@ -22,8 +22,7 @@
 #      Edit 3DSketch1.
 #   6. Edit 3DSketch1 and the Line tool with a pending point: the app
 #      quits with the tool running, without a crash (mitcad#2263).
-# Run by tools/ui-sketch-cancel-test.sh (Linux) and
-# tools/ui-windows-sketch-cancel-test.ps1 (Windows).
+# Run by tools/ui-sketch-cancel-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 capture-undo-depth baseline

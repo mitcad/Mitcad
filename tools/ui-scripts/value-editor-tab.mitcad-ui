@@ -17,10 +17,8 @@
 # The preview is awaited only after a typed key changes a value: Tab,
 # Shift+Tab and Enter keep the value the preview already shows, so they
 # recompute nothing.
-# Run by tools/ui-value-editor-tab-test.sh (Linux),
-# tools/ui-macos-value-editor-tab-test.sh (macOS) and
-# tools/ui-windows-value-editor-tab-test.ps1 (Windows) in the Floating and
-# the Docked layout.
+# Run by tools/ui-value-editor-tab-test.sh (Linux) in the Floating and the
+# Docked layout.
 expect-ever 'View area'
 wait-idle
 command view.iso

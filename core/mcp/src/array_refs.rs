@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! References between the entries of a `model_command` array
-//! (mitcad#1897, `core/model-api/src/reference/core.md` "References between the
-//! entries of a command array"). An entry names its result with
+//! (mitcad#1897, `core/model-api/src/reference/core.md` "References within a
+//! command array"). An entry names its result with
 //! `"as": "<name>"`; a later entry takes a value of that result with
 //! `{"ref": "<name>.<path>"}` wherever it takes an id or a point, so that an
 //! agent never predicts the ids an earlier entry will make.
@@ -12,6 +12,10 @@
 //!   point input as written): `arc1.end` is `arc1.inputs.end`, the point at
 //!   the arc's `end` as written, never the stored end of an arc turned
 //!   counter-clockwise; `outline.points.0` is a spline's first point.
+//! - A text with references inside it (mitcad#7465): `{"ref":
+//!   "<a.part>:mount(end_b)"}` is the text with each `<name.path>` replaced
+//!   by its value, a text or a number. Only a `ref` text is read so: `<` in
+//!   any other text is that character.
 //! - [`check_refs`] runs before any entry: malformed names and references,
 //!   names used twice, and references to no entry or to this or a later one
 //!   refuse the array with nothing run. [`resolve_entry`] runs right before
@@ -104,12 +108,62 @@ fn split_ref(text: &str) -> Result<(&str, Vec<&str>), String> {
     Ok((name, path))
 }
 
-/// Every reference text in `value`, or why one is malformed.
+/// A piece of a reference's text (mitcad#7465): plain text as it is, or
+/// the `name.path` of a `<name.path>` in it.
+enum Piece<'a> {
+    Plain(&'a str),
+    Ref(&'a str),
+}
+
+/// The pieces of a text with references inside it, `<a.part>:mount(end_b)`;
+/// None for a text without `<` and `>`, which is one reference itself.
+fn pieces(text: &str) -> Result<Option<Vec<Piece<'_>>>, String> {
+    if !text.contains(['<', '>']) {
+        return Ok(None);
+    }
+    let form = || {
+        format!(
+            "{{\"ref\": \"{}\"}}: each < in it starts a reference that > ends, such as \
+             \"<a.part>:mount(end_b)\"",
+            echoed(text)
+        )
+    };
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(['<', '>']) {
+        let (plain, from) = rest.split_at(start);
+        if !plain.is_empty() {
+            out.push(Piece::Plain(plain));
+        }
+        let (inner, after) = from
+            .strip_prefix('<')
+            .and_then(|inner| inner.split_once('>'))
+            .ok_or_else(form)?;
+        if inner.contains('<') {
+            return Err(form());
+        }
+        out.push(Piece::Ref(inner));
+        rest = after;
+    }
+    if !rest.is_empty() {
+        out.push(Piece::Plain(rest));
+    }
+    Ok(Some(out))
+}
+
+/// Every reference text in `value`, or why one is malformed: those inside a
+/// text one by one.
 fn collect_refs<'a>(value: &'a Value, found: &mut Vec<&'a str>) -> Result<(), String> {
     match value {
         Value::Object(map) if map.contains_key("ref") => match (map.len(), &map["ref"]) {
             (1, Value::String(text)) => {
-                found.push(text);
+                match pieces(text)? {
+                    Some(pieces) => found.extend(pieces.iter().filter_map(|piece| match piece {
+                        Piece::Ref(inner) => Some(*inner),
+                        Piece::Plain(_) => None,
+                    })),
+                    None => found.push(text),
+                }
                 Ok(())
             }
             _ => Err(format!(
@@ -360,7 +414,7 @@ pub fn resolve_entry(entries: &[&Value], i: usize, results: &[Value]) -> Result<
     if let Value::Object(map) = &mut resolved {
         map.remove("as");
     }
-    let mut resolve = |text: &str, field: Option<&str>| -> Result<Value, String> {
+    let named_value = |text: &str| -> Result<Value, String> {
         let (name, path) = split_ref(text)?;
         let j = *named.get(name).ok_or_else(|| {
             format!(
@@ -375,10 +429,36 @@ pub fn resolve_entry(entries: &[&Value], i: usize, results: &[Value]) -> Result<
                 echoed(text)
             )
         })?;
-        let value = lookup(result, &path, text, j)?;
-        match wrong_kind(&cmd, field, value, text) {
+        lookup(result, &path, text, j).cloned()
+    };
+    let mut resolve = |text: &str, field: Option<&str>| -> Result<Value, String> {
+        let value = match pieces(text)? {
+            None => named_value(text)?,
+            Some(pieces) => {
+                let mut whole = String::new();
+                for piece in pieces {
+                    match piece {
+                        Piece::Plain(plain) => whole.push_str(plain),
+                        Piece::Ref(inner) => match named_value(inner)? {
+                            Value::String(value) => whole.push_str(&value),
+                            Value::Number(value) => whole.push_str(&value.to_string()),
+                            other => {
+                                return Err(format!(
+                                    "{{\"ref\": \"{}\"}}: <{}> is {}, not a text or a number",
+                                    echoed(text),
+                                    echoed(inner),
+                                    echoed(&other.to_string())
+                                ));
+                            }
+                        },
+                    }
+                }
+                Value::String(whole)
+            }
+        };
+        match wrong_kind(&cmd, field, &value, text) {
             Some(error) => Err(error),
-            None => Ok(value.clone()),
+            None => Ok(value),
         }
     };
     if let Value::Object(map) = &mut resolved {
@@ -591,32 +671,51 @@ mod tests {
         assert_eq!(resolved(&fillet, 1, &results).unwrap()["a"], "c3");
     }
 
-    /// An open spline's result names its ends (mitcad#4247): `s.start` and
-    /// `s.end` take them; a closed spline's has none, and `s.end` is refused.
+    /// References inside a text (mitcad#7465): each replaced by its value,
+    /// checked before the array runs as a reference alone is; `<` in a text
+    /// that is no reference stays as it is.
     #[test]
-    fn a_splines_ends_are_taken_by_name_and_a_closed_ones_are_refused() {
-        let entries = [
-            json!({"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [10, 8], [20, 0]],
-                   "as": "s"}),
-            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": {"ref": "s.end"},
-                   "end": {"ref": "s.start"}}),
-        ];
+    fn a_reference_inside_a_text_takes_texts_and_numbers() {
+        let placed = json!({"cmd": "build_place", "part": {"source": "S1"}, "as": "a"});
+        let result = json!({"part": "F7", "occurrence": "O3", "mounts": ["end_a", "end_b"],
+                            "size": 40, "bound": null});
+        let at = |text: &str| {
+            json!({"cmd": "build_place", "part": {"source": "S1"}, "name": "a <b.c> d",
+                   "at": {"occurrence": {"ref": "a.occurrence"},
+                          "geometry": {"mount": {"ref": text}}}})
+        };
+        let entries = [placed.clone(), at("<a.part>:mount(<a.mounts.1>)")];
         assert_eq!(refs(&entries), Ok(()));
-        let open = json!({"made": ["c4"],
-                          "inputs": {"points": ["p1", "p2", "p3"], "start": "p1", "end": "p3"}});
-        let line = resolved(&entries, 1, &[open]).unwrap();
-        assert_eq!(line["start"], "p3");
-        assert_eq!(line["end"], "p1");
-        let to_end = [
-            entries[0].clone(),
-            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": {"ref": "s.end"},
-                   "end": [20, -10]}),
-        ];
-        let closed = json!({"made": ["c4"], "inputs": {"points": ["p1", "p2", "p3"]}});
-        let error = resolved(&to_end, 1, &[closed]).unwrap_err();
-        assert!(
-            error.contains("the result of entry 0 has no end"),
-            "{error}"
-        );
+        let entry = resolved(&entries, 1, std::slice::from_ref(&result)).unwrap();
+        assert_eq!(entry["at"]["geometry"], json!({"mount": "F7:mount(end_b)"}));
+        assert_eq!(entry["at"]["occurrence"], "O3");
+        assert_eq!(entry["name"], "a <b.c> d");
+        let entries = [placed.clone(), at("<a.size> mm")];
+        let entry = resolved(&entries, 1, std::slice::from_ref(&result)).unwrap();
+        assert_eq!(entry["at"]["geometry"]["mount"], "40 mm");
+        // A list and nothing are no text.
+        for value in ["a.mounts", "a.bound"] {
+            let entries = [placed.clone(), at(&format!("<{value}>:mount(end_b)"))];
+            let error = resolved(&entries, 1, std::slice::from_ref(&result)).unwrap_err();
+            assert!(error.contains("not a text or a number"), "{error}");
+        }
+        // Before anything runs: each name in the text, and its form.
+        for (text, says) in [
+            (
+                "<a.part>:mount(<c.name>)",
+                "no entry of the array is named “c”",
+            ),
+            ("<a>:mount(end_b)", "is no reference"),
+            ("<a.part:mount(end_b)", "each < in it starts a reference"),
+            ("a.part>:mount(end_b)", "each < in it starts a reference"),
+            ("<<a.part>>", "each < in it starts a reference"),
+        ] {
+            let (entry, error) = refs(&[placed.clone(), at(text)]).unwrap_err();
+            assert_eq!(entry, 1, "{error}");
+            assert!(error.contains(says), "{text}: {error}");
+        }
+        let (entry, error) = refs(&[at("<a.part>:mount(end_b)"), placed]).unwrap_err();
+        assert_eq!(entry, 0);
+        assert!(error.contains("runs after this one"), "{error}");
     }
 }

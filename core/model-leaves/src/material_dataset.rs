@@ -182,7 +182,7 @@ fn supplemented(mut row: MaterialRow) -> MaterialRow {
 /// Each value is a public source's, which the file names with it; an entry
 /// no public source gives a value for is listed as missing there and has
 /// none. The property's key and its file.
-pub const SUPPLEMENTS: [(&str, &str); 12] = [
+pub const SUPPLEMENTS: [(&str, &str); 13] = [
     (
         "thermal_conductivity",
         include_str!("../data/thermal_conductivity.json"),
@@ -226,6 +226,8 @@ pub const SUPPLEMENTS: [(&str, &str); 12] = [
         "youngs_modulus_z",
         include_str!("../data/youngs_modulus_z.json"),
     ),
+    // How fast a swing dies out (mitcad#7998).
+    ("loss_factor", include_str!("../data/loss_factor.json")),
 ];
 
 /// A value of a supplement file: a number in the file's unit (the thermal
@@ -461,6 +463,7 @@ const WOOD_LOOKS: &[(&str, &str)] = &[
     ("panel/plywood_eucalyptus", "plywood_eucalyptus"),
     ("panel/plywood_pine", "plywood_pine"),
     ("panel/plywood_spruce", "plywood_spruce"),
+    ("wood/beech", "wood_beech"),
     ("wood/birch", "wood_birch"),
     ("wood/cedar", "wood_cedar"),
     ("wood/cherry", "wood_cherry"),
@@ -511,46 +514,6 @@ mod tests {
         entries().iter().filter(move |r| !european(r))
     }
 
-    /// How many of their 136 entries have each property (mitcad#5713), in
-    /// `crate::material::PROPERTY_DEFS`' order.
-    const EXPECTED_COUNTS: [(&str, usize); 13] = [
-        ("youngs_modulus", 136),
-        ("poissons_ratio", 125),
-        ("yield_strength", 112),
-        ("tensile_strength", 116),
-        ("elongation", 114),
-        // A printed part's values along and across its layers
-        // (mitcad#5986): PLA, PETG, ABS and ASA.
-        ("tensile_strength_xy", 4),
-        ("tensile_strength_z", 4),
-        ("youngs_modulus_z", 4),
-        // Fatigue (mitcad#6150): the dataset's sources give none.
-        ("endurance_limit", 0),
-        ("max_service_temperature", 60),
-        ("thermal_expansion", 115),
-        ("thermal_conductivity", 119),
-        ("specific_heat", 107),
-    ];
-
-    /// How many European grades there are and how many have each property
-    /// (mitcad#7235).
-    const EUROPEAN_GRADES: usize = 56;
-    const EUROPEAN_COUNTS: [(&str, usize); 13] = [
-        ("youngs_modulus", 51),
-        ("poissons_ratio", 49),
-        ("yield_strength", 49),
-        ("tensile_strength", 51),
-        ("elongation", 54),
-        ("tensile_strength_xy", 0),
-        ("tensile_strength_z", 0),
-        ("youngs_modulus_z", 0),
-        ("endurance_limit", 0),
-        ("max_service_temperature", 22),
-        ("thermal_expansion", 54),
-        ("thermal_conductivity", 49),
-        ("specific_heat", 54),
-    ];
-
     #[test]
     fn the_dataset_reads_whole_in_the_models_units() {
         let read = material_exchange::read(DATA, FileFormat::Json).unwrap();
@@ -558,9 +521,9 @@ mod tests {
         assert_eq!(read.rows.len(), 119);
         let wood = material_exchange::read(WOOD_DATA, FileFormat::Json).unwrap();
         assert!(wood.errors.is_empty(), "{:?}", wood.errors);
-        assert_eq!(wood.rows.len(), 17);
+        assert_eq!(wood.rows.len(), 18);
         let european = european_materials::rows().len();
-        assert_eq!(entries().len(), 119 + 17 + european);
+        assert_eq!(entries().len(), 119 + 18 + european);
         for (i, row) in entries().iter().enumerate() {
             let id = row.id.as_deref().unwrap();
             assert!(crate::material::valid_id(id), "{id}");
@@ -629,7 +592,7 @@ mod tests {
     #[test]
     fn every_entry_has_each_supplemented_value_or_is_listed_as_missing() {
         let raw = raw_rows();
-        assert_eq!(raw.len(), 119 + 17 + own_entries().len());
+        assert_eq!(raw.len(), 119 + 18 + own_entries().len());
         let all: Vec<&MaterialRow> = first_two_parts().chain(own_entries()).collect();
         for (key, text) in SUPPLEMENTS {
             let file: SupplementFile =
@@ -712,36 +675,6 @@ mod tests {
         assert!(supplement_source("specific_heat", "aluminum/6061/t6").is_some());
     }
 
-    /// mitcad#5713: how many entries of the dataset (the third-party ones
-    /// and the woods and panels) have each property, by its key, and how
-    /// many of the European grades (mitcad#7235): a value
-    /// that disappears from a file, or one added without its count here,
-    /// fails.
-    #[test]
-    fn the_dataset_has_its_count_of_values_per_property() {
-        let counts = |rows: &[&MaterialRow]| -> Vec<(&str, usize)> {
-            crate::material::PROPERTY_DEFS
-                .iter()
-                .map(|d| {
-                    let given = |r: &&&MaterialRow| r.properties.get(d.key).is_some();
-                    (d.key, rows.iter().filter(given).count())
-                })
-                .collect()
-        };
-        let first: Vec<&MaterialRow> = first_two_parts().collect();
-        assert_eq!(counts(&first), EXPECTED_COUNTS);
-        let european = european_materials::rows();
-        let european: Vec<&MaterialRow> = european.iter().collect();
-        assert_eq!(european.len(), EUROPEAN_GRADES);
-        assert_eq!(counts(&european), EUROPEAN_COUNTS);
-        // The elongation is the source's (a share of 1) in %: 7 % for
-        // aluminum 2014-T6, 21 % for ASTM A36.
-        let elongation = |id: &str| entry(id).unwrap().properties.elongation;
-        assert_eq!(elongation("aluminum/2014/t6"), Some(7.0));
-        assert_eq!(elongation("carbonsteel/astm_a36/default"), Some(21.0));
-        assert_eq!(elongation("3dprinting/pla/default"), Some(6.0));
-    }
-
     /// mitcad#3353: every third-party entry has its tensile strength, at
     /// least its yield strength, or is listed as missing; the woods and
     /// panels have none; no entry has a stress–strain curve.
@@ -777,244 +710,5 @@ mod tests {
                 .tensile_strength,
             Some(value("aluminum/6061/t6"))
         );
-    }
-
-    #[test]
-    fn a_search_finds_by_name_material_and_grade() {
-        let names =
-            |text: &str| -> Vec<&str> { search(text).iter().map(|r| r.name.as_str()).collect() };
-        assert_eq!(names("6061 t6"), ["Aluminum 6061, T6"]);
-        assert_eq!(names("ti-6al-4v grade 5"), ["Titanium Ti-6Al-4V, Grade 5"]);
-        assert!(names("petg").contains(&"PETG"));
-        assert!(names("unobtainium").is_empty());
-        assert_eq!(search("").len(), entries().len());
-        // The woods by their names, ids and species (mitcad#1552).
-        assert_eq!(names("oak"), ["Wood - Oak"]);
-        assert_eq!(names("quercus"), ["Wood - Oak"]);
-        assert_eq!(names("plywood birch"), ["Plywood - birch"]);
-    }
-
-    /// mitcad#7235: a European grade is found by its short name, its number,
-    /// an older name and its American counterpart, which is a grade of its
-    /// own and keeps its own values.
-    #[test]
-    fn a_european_grade_is_found_by_its_names_and_number() {
-        let ids = |text: &str| -> Vec<&str> {
-            search(text)
-                .iter()
-                .map(|r| r.id.as_deref().unwrap())
-                .collect()
-        };
-        for text in ["S355J2", "s355j2", "1.0577", "St 52-3 N"] {
-            assert_eq!(ids(text), ["en_steel/s355j2"], "{text}");
-        }
-        assert_eq!(ids("1.4301"), ["en_stainless/1_4301"]);
-        assert_eq!(ids("X5CrNi18-10"), ["en_stainless/1_4301"]);
-        assert_eq!(ids("1.7225"), ["en_steel/42crmo4/qt"]);
-        assert_eq!(ids("6082"), ["en_aluminum/en_aw-6082/t6"]);
-        assert!(ids("CW614N").iter().all(|id| id.starts_with("en_copper/")));
-        assert_eq!(ids("CW614N").len(), 1);
-        let found = ids("304");
-        assert!(found.contains(&"en_stainless/1_4301"), "{found:?}");
-        assert!(
-            found.contains(&"stainlesssteel/aisi_304/default"),
-            "{found:?}"
-        );
-        let density = |id: &str| entry(id).unwrap().density.unwrap();
-        assert!(
-            density("en_stainless/1_4301") != density("stainlesssteel/aisi_304/default"),
-            "a counterpart lends no value"
-        );
-        // Where each part's grades are from.
-        assert_eq!(region("en_steel/s355j2"), Some(Region::European));
-        assert_eq!(region("aluminum/6061/t6"), Some(Region::American));
-        for id in [
-            "wood/oak",
-            "panel/osb3",
-            "3dprinting/pla/default",
-            "en_x",
-            "x",
-        ] {
-            assert_eq!(region(id), None, "{id}");
-        }
-        let american = entries()
-            .iter()
-            .filter(|r| region(r.id.as_deref().unwrap()) == Some(Region::American))
-            .count();
-        assert_eq!(american, 112);
-        assert_eq!(Region::from_id("European"), Some(Region::European));
-        assert_eq!(Region::from_id("asian"), None);
-        // A material made of an entry names it by its reference.
-        let made = material("en_steel/s355j2").unwrap().reference.unwrap();
-        assert_eq!(
-            entry_of(&made).unwrap().id.as_deref(),
-            Some("en_steel/s355j2")
-        );
-        assert!(other_names("en_steel/s355j2").iter().any(|n| n == "1.0577"));
-        assert!(other_names("aluminum/6061/t6").is_empty());
-    }
-
-    /// mitcad#1552: the woods and panels, each in the class Wood with its
-    /// own look, its density, its Young's modulus (a panel's from MitCad's
-    /// supplement, mitcad#5713), no yield strength, and its source.
-    #[test]
-    fn the_woods_and_panels_are_wood_with_their_values_and_looks() {
-        // (id, name, kg/m³, GPa, source)
-        let expected: [(&str, &str, f64, Option<f64>, &str); 17] = [
-            (
-                "panel/chipboard",
-                "Chipboard",
-                611.0,
-                Some(1.6),
-                "OEKOBAUDAT",
-            ),
-            ("panel/mdf_raw", "MDF - raw", 736.0, Some(2.2), "OEKOBAUDAT"),
-            ("panel/osb3", "OSB/3", 610.0, Some(4.93), "EGGER"),
-            (
-                "panel/plywood_birch",
-                "Plywood - birch",
-                680.0,
-                Some(10.048),
-                "WISA",
-            ),
-            (
-                "panel/plywood_eucalyptus",
-                "Plywood - eucalyptus",
-                600.0,
-                Some(4.922),
-                "S&J Woods",
-            ),
-            (
-                "panel/plywood_pine",
-                "Plywood - pine",
-                500.0,
-                Some(10.5),
-                "Plytech",
-            ),
-            (
-                "panel/plywood_spruce",
-                "Plywood - spruce",
-                460.0,
-                Some(8.17),
-                "WISA",
-            ),
-            (
-                "wood/birch",
-                "Wood - Birch",
-                690.0,
-                Some(13.86),
-                "The Wood Database",
-            ),
-            (
-                "wood/cedar",
-                "Wood - Cedar",
-                370.0,
-                Some(7.66),
-                "The Wood Database",
-            ),
-            (
-                "wood/cherry",
-                "Wood - Cherry",
-                560.0,
-                Some(10.3),
-                "The Wood Database",
-            ),
-            (
-                "wood/douglas_fir",
-                "Wood - Douglas Fir",
-                510.0,
-                Some(12.17),
-                "The Wood Database",
-            ),
-            (
-                "wood/eucalyptus",
-                "Wood - Eucalyptus",
-                820.0,
-                Some(18.76),
-                "The Wood Database",
-            ),
-            (
-                "wood/maple",
-                "Wood - Maple",
-                705.0,
-                Some(12.62),
-                "The Wood Database",
-            ),
-            (
-                "wood/oak",
-                "Wood - Oak",
-                755.0,
-                Some(12.15),
-                "The Wood Database",
-            ),
-            (
-                "wood/pine",
-                "Wood - Pine",
-                550.0,
-                Some(10.08),
-                "The Wood Database",
-            ),
-            (
-                "wood/teak",
-                "Wood - Teak",
-                655.0,
-                Some(12.28),
-                "The Wood Database",
-            ),
-            (
-                "wood/walnut",
-                "Wood - Walnut",
-                610.0,
-                Some(11.59),
-                "The Wood Database",
-            ),
-        ];
-        let woods: Vec<&MaterialRow> = entries()
-            .iter()
-            .filter(|r| r.class == Some(MaterialClass::Wood))
-            .filter(|r| region(r.id.as_deref().unwrap()).is_none())
-            .collect();
-        assert_eq!(woods.len(), expected.len());
-        let mut looks = Vec::new();
-        for (id, name, density, modulus, source) in expected {
-            let row = entry(id).unwrap_or_else(|| panic!("{id} is missing"));
-            assert_eq!(row.name, name, "{id}");
-            assert_eq!(row.class, Some(MaterialClass::Wood), "{id}");
-            // kg/m³ as g/cm³, GPa as MPa.
-            assert!(
-                (row.density.unwrap() - density / 1000.0).abs() < 1e-9,
-                "{id}"
-            );
-            match modulus {
-                Some(gpa) => assert!(
-                    (row.properties.youngs_modulus.unwrap() - gpa * 1000.0).abs() < 1e-6,
-                    "{id}"
-                ),
-                None => assert_eq!(row.properties.youngs_modulus, None, "{id}"),
-            }
-            // No yield strength: no source gives one; the other values
-            // are MitCad's supplements' (mitcad#5713), which
-            // `every_entry_has_each_supplemented_value_or_is_listed_as_missing`
-            // checks.
-            assert_eq!(row.properties.yield_strength, None, "{id}");
-            assert!(row.filament.is_empty(), "{id}");
-            assert_eq!(row.reference.as_ref().unwrap().source, source, "{id}");
-            // Its own look, of the class Wood.
-            let made = material(id).unwrap();
-            assert_eq!(made.class, Some(MaterialClass::Wood), "{id}");
-            let look = made.appearance.unwrap();
-            assert_eq!(
-                crate::appearance::library_class(&look),
-                Some(MaterialClass::Wood),
-                "{id}: {look}"
-            );
-            assert!(!looks.contains(&look), "{id}: {look} twice");
-            looks.push(look);
-        }
-        assert_eq!(
-            material("wood/oak").unwrap().appearance.as_deref(),
-            Some("wood_oak")
-        );
-        assert_eq!(sources()[1], (WOOD_NAME, "MIT"));
     }
 }

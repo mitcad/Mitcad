@@ -5,18 +5,18 @@
 //! body's triangle mesh, in one set of coordinates.
 //!
 //! What a half frees is Accessibility Analysis'
-//! ([`accessibility::reach_of_no_width`]) along the pull, with a ball far smaller than the part: a wall along the
-//! pull slides out. The thickness of a place is the diameter of the largest
-//! ball in the material that touches the surface there: at the middle of a
-//! wall the wall's own, in a boss or where walls meet more, whichever way
-//! its faces look.
+//! ([`Analysed::reach_of_no_width`]) along the pull, with a ball far smaller
+//! than the part: a wall along the pull slides out. The thickness of a place
+//! is the diameter of the largest ball in the material that touches the
+//! surface there: at the middle of a wall the wall's own, in a boss or where
+//! walls meet more, whichever way its faces look.
 
 use std::collections::BTreeMap;
 
 use mitcad_vec3::{Vec3, dot, scale, sub};
 
 use super::{Patch, Surface};
-use crate::accessibility::{self, Obstacles};
+use crate::accessibility::{self, Analysed, Obstacles};
 use crate::monitor::Cancelled;
 
 const BALL: f64 = 0.05;
@@ -38,9 +38,16 @@ pub fn undercut_triangles(
     pull: Vec3,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<usize>, Cancelled> {
-    let from = |direction: Vec3| {
-        accessibility::reach_of_no_width(surface.mesh, direction, BALL, BALL_CUT, cancelled)
-    };
+    hidden_from_both(&Analysed::new(surface.mesh), pull, cancelled)
+}
+
+/// What neither side of the pull reaches of the body.
+fn hidden_from_both(
+    body: &Analysed,
+    pull: Vec3,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Vec<usize>, Cancelled> {
+    let from = |direction: Vec3| body.reach_of_no_width(direction, BALL, BALL_CUT, cancelled);
     let (up, down) = (from(pull)?, from(scale(pull, -1.0))?);
     Ok(up
         .iter()
@@ -68,9 +75,10 @@ pub fn best_pull(
     draft: f64,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Option<(Vec3, Vec<usize>)>, Cancelled> {
+    let body = Analysed::new(surface.mesh);
     let mut best: Option<(f64, f64, Vec3, Vec<usize>)> = None;
     for &pull in directions {
-        let triangles = undercut_triangles(surface, pull, cancelled)?;
+        let triangles = hidden_from_both(&body, pull, cancelled)?;
         let hidden: f64 = undercuts(surface, &triangles).iter().map(|p| p.area).sum();
         let limit = draft.to_radians().sin() - 1e-9;
         let steep: f64 = (0..surface.len())

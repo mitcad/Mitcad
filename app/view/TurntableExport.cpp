@@ -51,6 +51,7 @@
 #include "render/RenderDevice.hpp"
 #include "render/RenderMode.hpp"
 #include "render/ShownScene.hpp"
+#include "view/FarGroups.hpp"
 #include "view/Turntable.hpp"
 #include "view/TurntableAnimation.hpp"
 #include "view/TurntableDialog.hpp"
@@ -340,14 +341,14 @@ private:
       if (!pose(place.time, place.time, static_cast<int>(std::floor(place.position)))) {
         return;
       }
-      addFit(place, m_viewer.bodiesBox());
+      addFit(place, m_viewer.framedBodiesBox());
     } else {
       const int frame = m_framingStep - placed;
       const double time = timeOf(frame);
       if (!pose(time, frame == 0 ? time : timeOf(frame - 1), frame)) {
         return;
       }
-      const Bnd_Box box = m_viewer.bodiesBox();
+      const Bnd_Box box = m_viewer.framedBodiesBox();
       m_boxes.push_back(box);
       while (study && m_nextPlace < m_fitPlaces.size() &&
              std::lround(m_fitPlaces[m_nextPlace].position) <= frame) {
@@ -564,10 +565,9 @@ private:
       m_viewer.backgroundColors(m_top, m_bottom);
     }
     m_scenePath = m_renderFolder->filePath(QStringLiteral("scene.glb"));
-    render::ShownScene written;
     std::string error;
     // An animation's scene is written at each frame, from the posed bodies.
-    if (!m_played && !render::writeShownScene(m_viewer, m_renderFolder->path(), m_scenePath, written, error)) {
+    if (const occ::handle<Graphic3d_Camera> first = cameraOf(0); !m_played && !writeFrameScene(*first, error)) {
       fail(QObject::tr("Could not export the turntable: the scene cannot be written (%1).").arg(QString::fromStdString(error)),
            QStringLiteral("the scene cannot be written: %1").arg(QString::fromStdString(error)));
       return false;
@@ -612,8 +612,50 @@ private:
     if (m_played) {
       qInfo().noquote() << QStringLiteral("Turntable render scene: written at each frame, worker %1").arg(m_worker);
     } else {
-      qInfo().noquote() << QStringLiteral("Turntable render scene: %1 bodies, worker %2").arg(written.bodies).arg(m_worker);
+      qInfo().noquote() << QStringLiteral("Turntable render scene: %1 bodies, worker %2").arg(m_sceneBodies).arg(m_worker);
     }
+    return true;
+  }
+
+  // The render camera of a frame's camera.
+  render::Camera renderCameraOf(const Graphic3d_Camera& turned) const {
+    render::Camera camera;
+    const auto xyz = [](const gp_XYZ& v) { return std::array<double, 3>{v.X(), v.Y(), v.Z()}; };
+    camera.eye = xyz(turned.Eye().XYZ());
+    camera.target = xyz(turned.Center().XYZ());
+    camera.up = xyz(turned.Up().XYZ());
+    camera.perspective = !turned.IsOrthographic();
+    // Framed to follow the parts the camera has the frame's aspect already.
+    camera.halfHeight = turned.ViewDimensions().Y() / 2.0;
+    // The frame's aspect: its height shows the view's height, as the view
+    // style's frames do.
+    camera.aspect = static_cast<double>(m_choice.size.width()) / m_choice.size.height();
+    // About the group of bodies it looks at, without others absurdly far
+    // away (mitcad#7853), by the frame's own direction, exact also halfway to
+    // them.
+    if (const std::optional<RenderedGroup> group = renderedGroup(turned, m_sceneGroups, m_choice.size.height())) {
+      render::frameGroup(camera, *group);
+    }
+    return camera;
+  }
+
+  // The scene file for a frame seen through `turned`: of the shown bodies as
+  // they are posed (their meshes the ones the view has), about the group the
+  // frame shows (render::originOf). An animation's is written for each frame,
+  // else one does for all unless the turn comes to look at another group.
+  bool writeFrameScene(const Graphic3d_Camera& turned, std::string& error) {
+    if (!m_played && m_sceneOrigin && render::originOf(renderCameraOf(turned), m_sceneBox) == *m_sceneOrigin) {
+      return true;
+    }
+    const render::ShownScene shown = render::readShownScene(m_viewer, m_renderFolder->path());
+    m_sceneGroups = shown.groups;
+    m_sceneBox = shown.box;
+    m_sceneBodies = shown.bodies;
+    const render::Origin origin = render::originOf(renderCameraOf(turned), m_sceneBox);
+    if (!render::writeShownScene(shown, origin, m_scenePath, error)) {
+      return false;
+    }
+    m_sceneOrigin = origin;
     return true;
   }
 
@@ -621,38 +663,24 @@ private:
     if (m_done) {
       return;
     }
+    const occ::handle<Graphic3d_Camera> turned = cameraOf(m_frame);
+    std::string error;
+    if (!writeFrameScene(*turned, error)) {
+      fail(QObject::tr("Could not render the frame %1: the scene cannot be written (%2).")
+               .arg(m_frame + 1)
+               .arg(QString::fromStdString(error)),
+           QStringLiteral("frame %1 scene not written: %2").arg(m_frame + 1).arg(QString::fromStdString(error)));
+      return;
+    }
     if (m_played) {
-      // The frame's pose: the shown bodies placed anew, their meshes the
-      // ones the view has.
-      render::ShownScene written;
-      std::string error;
-      if (!render::writeShownScene(m_viewer, m_renderFolder->path(), m_scenePath, written, error)) {
-        fail(QObject::tr("Could not render the frame %1: the scene cannot be written (%2).")
-                 .arg(m_frame + 1)
-                 .arg(QString::fromStdString(error)),
-             QStringLiteral("frame %1 scene not written: %2").arg(m_frame + 1).arg(QString::fromStdString(error)));
-        return;
-      }
       qDebug().noquote() << QStringLiteral("Turntable render scene of frame %1: %2 bodies")
                                 .arg(m_frame + 1)
-                                .arg(written.bodies);
+                                .arg(m_sceneBodies);
     }
-    const occ::handle<Graphic3d_Camera> turned = cameraOf(m_frame);
-    render::Camera camera;
-    const auto xyz = [](const gp_XYZ& v) { return std::array<double, 3>{v.X(), v.Y(), v.Z()}; };
-    camera.eye = xyz(turned->Eye().XYZ());
-    camera.target = xyz(turned->Center().XYZ());
-    camera.up = xyz(turned->Up().XYZ());
-    camera.perspective = !turned->IsOrthographic();
-    // Framed to follow the parts the camera has the frame's aspect already.
-    camera.halfHeight = turned->ViewDimensions().Y() / 2.0;
-    // The frame's aspect: its height shows the view's height, as the view
-    // style's frames do.
-    camera.aspect = static_cast<double>(m_choice.size.width()) / m_choice.size.height();
     m_renderDirection = turned->Direction();
     QJsonObject job = render::finalJob(m_settings, m_host.documentFolder(), m_scenePath,
-                                       render::finalView(camera, m_choice.size), framePath(m_frame + 1), m_top,
-                                       m_bottom, QString());
+                                       render::finalView(renderCameraOf(*turned), m_choice.size),
+                                       framePath(m_frame + 1), m_top, m_bottom, QString(), *m_sceneOrigin);
     job.insert(QStringLiteral("device"), render::renderDeviceChoice());
     if (!m_render->start(m_worker, job, m_renderFolder->filePath(QStringLiteral("job.json")))) {
       return; // failed() follows
@@ -864,6 +892,13 @@ private:
   std::unique_ptr<QTemporaryDir> m_renderFolder;
   QJsonObject m_settings;
   QString m_scenePath;
+  // The scene file's bodies: how many, their groups absurdly far apart
+  // (render::ShownScene::groups), their box, and the place it is written
+  // about; none before the first (writeFrameScene).
+  std::size_t m_sceneBodies = 0;
+  std::vector<Bnd_Box> m_sceneGroups;
+  Bnd_Box m_sceneBox;
+  std::optional<render::Origin> m_sceneOrigin;
   QString m_worker;
   QColor m_top;
   QColor m_bottom;
@@ -917,13 +952,14 @@ std::optional<SelectionItem> axisItemOf(const Selection& selection) {
 }
 
 // The turntable's axis `key` through the middle of the shown bodies' box
-// (else the start camera's target): the design's Z, Y or X, the view's up,
-// or the selected item's axis as the measure query gives it; nullopt when
+// (OcctViewer::framedBodiesBox; else the start camera's target): the
+// design's Z, Y or X, the view's up, or the selected item's axis as the
+// measure query gives it; nullopt when
 // the selection has none. The export and its Preview alike.
 std::optional<gp_Ax1> turntableAxisOf(OcctViewer& viewer, DocumentHost& host, const QString& key,
                                       const Graphic3d_Camera& start, const std::optional<SelectionItem>& axisItem) {
   gp_Pnt centre = start.Center();
-  const Bnd_Box box = viewer.bodiesBox();
+  const Bnd_Box box = viewer.framedBodiesBox();
   if (!box.IsVoid()) {
     double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
     box.Get(x0, y0, z0, x1, y1, z1);
@@ -976,7 +1012,7 @@ void ViewController::exportTurntable() {
   const std::optional<SelectionItem> axisItem = currentSelection ? axisItemOf(currentSelection()) : std::nullopt;
   TurntableDialogInput input;
   const QString name = m_documentName.isEmpty() ? tr("Turntable") : m_documentName;
-  const QString folder = dialogStartFolder(DialogGroup::Export, m_host.documentFolder());
+  const QString folder = m_host.exportStartFolder(m_host.documentFolder());
   input.start = folder.isEmpty() ? name + QStringLiteral(".mp4") : QDir(folder).filePath(name + QStringLiteral(".mp4"));
   input.view = m_viewer.size();
   input.renderer = m_render != nullptr;

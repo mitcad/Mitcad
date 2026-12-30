@@ -52,9 +52,14 @@ struct PlacedBody {
 
 // The bodies of `shape` (`analysis_shape` `mount_preview`: the body itself
 // for one, else a compound of them) in the looks `looks` (`mount_preview`'s,
-// one per body in the same order). None when the two do not fit together:
-// the preview then keeps its usual look.
-std::vector<PlacedBody> placedBodiesOf(const QJsonArray& looks, const TopoDS_Shape& shape);
+// one per body in the same order). `placement`: where `shape` has the
+// component, which turns the bodies' grain directions, given in the
+// component's coordinates (mitcad#7659). None when the two do not fit
+// together: the preview then keeps its usual look.
+std::vector<PlacedBody> placedBodiesOf(const QJsonArray& looks, const TopoDS_Shape& shape, const gp_Trsf& placement);
+
+// Whether any body in `looks` has a grain direction of its own.
+bool looksHaveGrain(const QJsonArray& looks);
 
 // The bodies an occurrence of the design places (a path from the root), its
 // sub-occurrences' too, in their looks, each drawn at every one of `moves`

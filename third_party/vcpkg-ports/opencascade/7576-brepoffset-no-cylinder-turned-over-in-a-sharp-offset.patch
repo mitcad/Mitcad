@@ -1,0 +1,748 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_MakeOffset, sharp joins: a round boss thinner than twice the offset
+is deep, and a round bore thinner than twice an offset outside (mitcad#7576).
+
+A box 40 x 40 x 20 with a boss of radius 2.4 on it, offset 2.5 inside, came back
+done and valid with the boss's wall in it turned over: a cylinder of radius 0.1
+with the boss's end on it, its edges 2.3 from the body. BRepOffset_Offset knows
+such a face (BRepOffset_Reversed, BRepOffset_Degenerated); the arc join stores
+none (BuildOffsetByArc), the intersection join built it like any other.
+
+Past the axis of a cylinder or the centre of a sphere the point an offset point
+comes from is the farthest of its circle, not the nearest: every such point is
+nearer to the face than the offset is deep, by up to twice what the offset goes
+past the axis. So no part of a face turned over bounds an offset.
+
+1. DropTurnedOverRounds, after FindVanishingFaces: the cylinders and spheres that
+   the offset turns over (TurnedOverRound), with the faces that lie within them (a
+   boss's end, a blind bore's bottom: LiesWithinRound, no farther from the axis
+   than the radius, within the wall's edges' tolerance), get no offset. They
+   vanish across nothing: no faces beyond them are intersected for them. Only
+   where each face beside them closes without them (ClosesWithoutFaces): a wire
+   all along them goes with them, the hole a boss stands in, but not an outer one;
+   of a wire partly along them, the edges on both sides of the gap lie between the
+   same two faces (a boss across an edge), whose offsets have one section there.
+   Not beside a removed face or a free edge, nor where nothing else is left.
+2. WithoutHolesToVanished: a face whose other edges are all smooth is no
+   enlarged one, its offset is the parallel of its own wires. The hole goes from
+   it too.
+3. HasTurnedOverFace, at the end: an offset with the image of such a face in it
+   all the same is not done (BRepOffset_UnknownError). Not where the face goes past
+   its axis by no more than half its own tolerance, that of its edges or the
+   offset's: a rounding offset by its own radius, as stored, is such a sliver and
+   closes the offset.
+4. ReachesFaceWithin, at the end: a face dropped as it lies within a round can go
+   on past the round's foot, along its axis: the wall and the bottom of a hole
+   through a boss into the body, a pin that stands in a blind bore and out of it.
+   There it still bounds the offset. An offset nearer to such a face than that
+   one's own offset is deep, within the tolerances, is not done either; the end of
+   a boss, or a hole that ends above its foot, lies beyond the face beside it.
+
+With a radius over the offset (2.6 at 2.5) nothing changes. Not covered, and not
+done: a boss across the seam of the face it stands on, and one whose foot a
+chamfer or a rounding leaves. Thickening is as before (it has no part in this).
+A torus turned over is not looked at.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7576.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 482a6167..8ea4c844 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -51,6 +51,9 @@
+ #include <NCollection_Map.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <BRepOffset_Fold.hxx>
++#include <BRepOffset.hxx>
++#include <BRepBndLib.hxx>
++#include <Bnd_Box.hxx>
+ #include <BRepOffset_Inter2d.hxx>
+ #include <BRepOffset_Inter3d.hxx>
+ #include <BRepOffset_MakeOffset.hxx>
+@@ -371,6 +374,31 @@ static void FindVanishingFaces(
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped    = nullptr,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   thePastCap    = nullptr);
+ 
++static void DropTurnedOverRounds(
++  const TopoDS_Shape&                                                             theShape,
++  const BRepOffset_Analyse&                                                       theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>&       theFaceOffset,
++  const double                                                                    theOffset,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theCapOfEdge,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                         theVanished,
++  NCollection_List<TopoDS_Shape>&                                                 theAcross,
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&                  theWithin);
++
++static bool ReachesFaceWithin(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&      theWithin,
++                              const TopoDS_Shape&                                                       theShape,
++                              const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                              const double                                                              theOffset,
++                              const double                                                              theTol,
++                              const BRepAlgo_Image&                                                     theImages,
++                              const TopoDS_Shape&                                                       theResult);
++
++static bool HasTurnedOverFace(const TopoDS_Shape&                                                       theShape,
++                              const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                              const double                                                              theOffset,
++                              const double                                                              theTol,
++                              const BRepAlgo_Image&                                                     theImages,
++                              const TopoDS_Shape&                                                       theResult);
++
+ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theDropped,
+                                 const double                                                  theOffset,
+                                 BRepOffset_Analyse&                                           theAnalyse);
+@@ -4961,6 +4989,8 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFDroppedBesideTube, aMFRemoved;
+   // (mitcad#4431) the faces whose offsets lie past a cap, of this run
+   myFacesPastCaps.Clear();
++  // (mitcad#7576) the faces dropped as they lie within a round boss or bore
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aMFWithinRounds;
+   if (!myThickening && !(myInter && myIsPlanar && myJoin == GeomAbs_Intersection)
+       && (std::abs(myOffset) > Precision::Confusion() || !myFaceOffset.IsEmpty()))
+   {
+@@ -4985,6 +5015,19 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+                        myJoin == GeomAbs_Arc && !myInter ? &aMFBesideTube : nullptr,
+                        &aMFDroppedBesideTube,
+                        myJoin == GeomAbs_Arc && !myInter ? &myFacesPastCaps : nullptr);
++    if (myJoin == GeomAbs_Intersection)
++    {
++      // (the round bosses and bores no thicker than twice the offset,
++      // mitcad#7576; the arc join stores no face that is turned over)
++      DropTurnedOverRounds(myFaceComp,
++                           myAnalyse,
++                           myFaceOffset,
++                           myOffset,
++                           aCapOfEdge,
++                           aMFVanished,
++                           aLAcross,
++                           aMFWithinRounds);
++    }
+     // (the removed faces get no offset)
+     for (int i = 1; i <= myFaces.Extent(); ++i)
+     {
+@@ -5633,6 +5676,22 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     return;
+   }
+ 
++  // (mitcad#7576) Nor with a face the offset turned over in it, nor where it
++  // comes nearer than the offset to a face dropped with such a one.
++  if (!myThickening && myJoin == GeomAbs_Intersection
++      && (HasTurnedOverFace(myFaceComp, myFaceOffset, myOffset, myTol, myInitOffsetFace, myOffsetShape)
++          || ReachesFaceWithin(aMFWithinRounds,
++                               myFaceComp,
++                               myFaceOffset,
++                               myOffset,
++                               myTol,
++                               myInitOffsetFace,
++                               myOffsetShape)))
++  {
++    myError = BRepOffset_UnknownError;
++    return;
++  }
++
+   myDone = true;
+   // (mitcad#6614) Not when solids come out as no body, with sharp joins.
+   if (isOfSolids
+@@ -7991,6 +8050,587 @@ static void FindVanishingFaces(
+   }
+ }
+ 
++//=======================================================================
++// function : TurnedOverRound
++// purpose  : (mitcad#7576) Whether the offset of theF by theOffset turns
++//            over: theF is a cylinder or a sphere, and the offset takes it to
++//            its axis or its centre or past it, as BRepOffset_Offset finds it
++//            (BRepOffset_Reversed, BRepOffset_Degenerated). theRound is its
++//            surface in its place, thePast how far past the axis the offset
++//            comes.
++//            Every point of such an offset lies nearer to theF than the offset
++//            is deep, but for the one it is the offset of: past the axis that
++//            one is the farthest of its circle, not the nearest. So no part of
++//            it bounds the offset of a body.
++//=======================================================================
++static bool TurnedOverRound(const TopoDS_Face&         theF,
++                            const double               theOffset,
++                            occ::handle<Geom_Surface>& theRound,
++                            double&                    thePast)
++{
++  TopLoc_Location                             aLoc;
++  occ::handle<Geom_Surface>                   aS = BRep_Tool::Surface(theF, aLoc);
++  occ::handle<Geom_RectangularTrimmedSurface> aTrimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(aS);
++  if (!aTrimmed.IsNull())
++  {
++    aS = aTrimmed->BasisSurface();
++  }
++  if (aS.IsNull() || theOffset == 0.
++      || (!aS->IsKind(STANDARD_TYPE(Geom_CylindricalSurface)) && !aS->IsKind(STANDARD_TYPE(Geom_SphericalSurface))))
++  {
++    return false;
++  }
++  BRepOffset_Status               aStatus = BRepOffset_Good;
++  const occ::handle<Geom_Surface> anOff =
++    BRepOffset::Surface(aS, theF.Orientation() == TopAbs_REVERSED ? -theOffset : theOffset, aStatus);
++  if (aStatus != BRepOffset_Reversed && aStatus != BRepOffset_Degenerated)
++  {
++    return false;
++  }
++  thePast = 0.;
++  if (aStatus == BRepOffset_Reversed)
++  {
++    const occ::handle<Geom_CylindricalSurface> aCyl = occ::down_cast<Geom_CylindricalSurface>(anOff);
++    const occ::handle<Geom_SphericalSurface>   aSph = occ::down_cast<Geom_SphericalSurface>(anOff);
++    thePast = !aCyl.IsNull() ? aCyl->Radius() : (!aSph.IsNull() ? aSph->Radius() : 0.);
++  }
++  theRound = aLoc.IsIdentity() ? aS : occ::down_cast<Geom_Surface>(aS->Transformed(aLoc.Transformation()));
++  return true;
++}
++
++//=======================================================================
++// function : LiesWithinRound
++// purpose  : (mitcad#7576) Whether theF lies within theTol inside the
++//            cylinder or the sphere theRound (the cylinder without its ends):
++//            the end of a round boss, the bottom of a blind bore. The distance
++//            from an axis or a point has its greatest value over a plane, a
++//            cylinder or a cone on the face's boundary; other surfaces are
++//            looked at inside it too.
++//=======================================================================
++static bool LiesWithinRound(const TopoDS_Face& theF, const occ::handle<Geom_Surface>& theRound, const double theTol)
++{
++  const occ::handle<Geom_CylindricalSurface> aCyl = occ::down_cast<Geom_CylindricalSurface>(theRound);
++  const occ::handle<Geom_SphericalSurface>   aSph = occ::down_cast<Geom_SphericalSurface>(theRound);
++  if (aCyl.IsNull() && aSph.IsNull())
++  {
++    return false;
++  }
++  const auto isInside = [&](const gp_Pnt& theP) {
++    return !aCyl.IsNull() ? gp_Lin(aCyl->Axis()).Distance(theP) <= aCyl->Radius() + theTol
++                          : aSph->Location().Distance(theP) <= aSph->Radius() + theTol;
++  };
++  constexpr int aNbOnEdge = 64;
++  for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    if (BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    const BRepAdaptor_Curve aC(aE);
++    const double            aT1 = aC.FirstParameter(), aT2 = aC.LastParameter();
++    if (Precision::IsInfinite(aT1) || Precision::IsInfinite(aT2))
++    {
++      return false;
++    }
++    for (int i = 0; i <= aNbOnEdge; ++i)
++    {
++      if (!isInside(aC.Value(aT1 + (aT2 - aT1) * i / aNbOnEdge)))
++      {
++        return false;
++      }
++    }
++  }
++  const BRepAdaptor_Surface aS(theF);
++  if (aS.GetType() == GeomAbs_Plane || aS.GetType() == GeomAbs_Cylinder || aS.GetType() == GeomAbs_Cone)
++  {
++    return true;
++  }
++  constexpr int aNbInside = 16;
++  const double  aU1 = aS.FirstUParameter(), aU2 = aS.LastUParameter();
++  const double  aV1 = aS.FirstVParameter(), aV2 = aS.LastVParameter();
++  for (int i = 0; i <= aNbInside; ++i)
++  {
++    for (int j = 0; j <= aNbInside; ++j)
++    {
++      if (!isInside(aS.Value(aU1 + (aU2 - aU1) * i / aNbInside, aV1 + (aV2 - aV1) * j / aNbInside)))
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : FaceBeyondVanished
++// purpose  : (mitcad#7576) The face whose offset meets that of theF at the
++//            image of its edge theE: the one across theE or, where that one
++//            vanishes, the one kept beyond it (theAcross).
++//=======================================================================
++static TopoDS_Shape FaceBeyondVanished(const TopoDS_Face&                                            theF,
++                                       const TopoDS_Edge&                                            theE,
++                                       const BRepOffset_Analyse&                                     theAnalyse,
++                                       const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
++                                       const NCollection_List<TopoDS_Shape>&                         theAcross)
++{
++  const TopoDS_Shape aNext = OtherFace(theAnalyse, theE, theF);
++  if (aNext.IsNull() || !theVanished.Contains(aNext))
++  {
++    return aNext;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theAcross); it.More(); it.Next())
++  {
++    TopoDS_Shape aPair[4];
++    for (int k = 0; k < 4; ++k)
++    {
++      aPair[k] = it.Value();
++      if (k < 3)
++      {
++        it.Next();
++      }
++    }
++    for (int k = 0; k < 4; k += 2)
++    {
++      if (aPair[k].IsSame(theF) && aPair[k + 1].IsSame(theE))
++      {
++        return aPair[2 - k];
++      }
++    }
++  }
++  return TopoDS_Shape();
++}
++
++//=======================================================================
++// function : ClosesWithoutFaces
++// purpose  : (mitcad#7576) Whether the offset of theF closes when the faces
++//            theDropped beside it have none. A wire all along them goes with
++//            them (the hole a boss leaves in the face it stands on), but not
++//            the outer one; of another wire, the edges on both sides of each
++//            run along them lie between theF and one and the same face, the
++//            crease the boss stands across, whose offset is one with the run.
++//=======================================================================
++static bool ClosesWithoutFaces(const TopoDS_Face&                                            theF,
++                               const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theDropped,
++                               const BRepOffset_Analyse&                                     theAnalyse,
++                               const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
++                               const NCollection_List<TopoDS_Shape>&                         theAcross)
++{
++  const TopoDS_Face aF     = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  const TopoDS_Wire anOuter = BRepTools::OuterWire(aF);
++  for (TopoDS_Iterator itW(aF); itW.More(); itW.Next())
++  {
++    if (itW.Value().ShapeType() != TopAbs_WIRE)
++    {
++      continue;
++    }
++    const TopoDS_Wire&                aW = TopoDS::Wire(itW.Value());
++    NCollection_Sequence<TopoDS_Edge> anEdges;
++    NCollection_Sequence<bool>        isAlong;
++    int                               aNbAlong = 0;
++    for (BRepTools_WireExplorer aExp(aW, aF); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Edge&  aE     = aExp.Current();
++      const TopoDS_Shape  aNext  = OtherFace(theAnalyse, aE, theF);
++      const bool          isDrop = !aNext.IsNull() && theDropped.Contains(aNext);
++      anEdges.Append(aE);
++      isAlong.Append(isDrop);
++      aNbAlong += isDrop ? 1 : 0;
++    }
++    int aNbDropped = 0;
++    for (TopExp_Explorer aExp(aW, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Shape aNext = OtherFace(theAnalyse, TopoDS::Edge(aExp.Current()), theF);
++      aNbDropped += !aNext.IsNull() && theDropped.Contains(aNext) ? 1 : 0;
++    }
++    if (aNbAlong != aNbDropped)
++    {
++      return false; // (the wire is not walked whole)
++    }
++    if (aNbAlong == 0)
++    {
++      continue;
++    }
++    const int aNb = anEdges.Length();
++    if (aNbAlong == aNb)
++    {
++      if (aW.IsSame(anOuter))
++      {
++        return false;
++      }
++      continue;
++    }
++    for (int i = 1; i <= aNb; ++i)
++    {
++      const int aPrev = i == 1 ? aNb : i - 1;
++      if (!isAlong(i) || isAlong(aPrev))
++      {
++        continue;
++      }
++      int aNext = i;
++      while (isAlong(aNext))
++      {
++        aNext = aNext == aNb ? 1 : aNext + 1;
++      }
++      TopoDS_Shape aBeyond[2];
++      const int    aSide[2] = {aPrev, aNext};
++      for (int k = 0; k < 2; ++k)
++      {
++        const TopoDS_Edge& aE = anEdges(aSide[k]);
++        if (BRep_Tool::Degenerated(aE))
++        {
++          return false;
++        }
++        aBeyond[k] = FaceBeyondVanished(theF, aE, theAnalyse, theVanished, theAcross);
++        // (a smooth edge's image is the edge's own offset, which ends where
++        // the edge does; not that of an edge to a face that vanishes)
++        const TopoDS_Shape aBeside = OtherFace(theAnalyse, aE, theF);
++        if (aBeyond[k].IsNull() || theAnalyse.Type(aE).IsEmpty()
++            || (aBeyond[k].IsSame(aBeside) && theAnalyse.Type(aE).First().Type() == ChFiDS_Tangential))
++        {
++          return false;
++        }
++      }
++      if (!aBeyond[0].IsSame(aBeyond[1]))
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : DropTurnedOverRounds
++// purpose  : (mitcad#7576) The sharp join. The round bosses and bores no
++//            thicker than twice the offset: the faces the offset turns over
++//            (TurnedOverRound) that stay after FindVanishingFaces, with the
++//            faces that lie within them (a boss's end, a blind bore's bottom).
++//            They vanish as a whole, across nothing: they go to theVanished,
++//            and the pairs of theAcross between them go. Only where each face
++//            beside them closes without them (ClosesWithoutFaces) and none of
++//            them lies at a removed face or a free edge; the others stay, and
++//            HasTurnedOverFace refuses the offset with one of them in it.
++//            The faces that lie within go to theWithin too: one that goes on
++//            past the round's foot, a hole through a boss into the body,
++//            still bounds the offset there, and ReachesFaceWithin refuses the
++//            offset made without it.
++//=======================================================================
++static void DropTurnedOverRounds(
++  const TopoDS_Shape&                                                             theShape,
++  const BRepOffset_Analyse&                                                       theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>&       theFaceOffset,
++  const double                                                                    theOffset,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theCapOfEdge,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                         theVanished,
++  NCollection_List<TopoDS_Shape>&                                                 theAcross,
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&                  theWithin)
++{
++  NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher> aTurned;
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>                                aFaces;
++  TopExp::MapShapes(theShape, TopAbs_FACE, aFaces);
++  for (int i = 1; i <= aFaces.Extent(); ++i)
++  {
++    occ::handle<Geom_Surface> aRound;
++    double                    aPast = 0.;
++    if (!theVanished.Contains(aFaces(i))
++        && TurnedOverRound(TopoDS::Face(aFaces(i)), FaceOffsetValue(aFaces(i), theFaceOffset, theOffset), aRound, aPast))
++    {
++      aTurned.Add(aFaces(i), aRound);
++    }
++  }
++  if (aTurned.IsEmpty())
++  {
++    return;
++  }
++  // The faces connected with theSeed by edges, of those theIsIn takes.
++  const auto aConnected = [&](const TopoDS_Shape& theSeed, const auto& theIsIn) {
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aGroup;
++    aGroup.Add(theSeed);
++    for (int i = 1; i <= aGroup.Extent(); ++i)
++    {
++      const TopoDS_Shape aF = aGroup(i);
++      for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++      {
++        const TopoDS_Face aNext = OtherFace(theAnalyse, TopoDS::Edge(aExp.Current()), aF);
++        if (!aNext.IsNull() && theIsIn(aNext))
++        {
++          aGroup.Add(aNext);
++        }
++      }
++    }
++    return aGroup;
++  };
++  // The turned faces, and the others in the parts they leave of the shape
++  // that lie within a turned face beside them.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGoing, aSeen;
++  for (int i = 1; i <= aTurned.Extent(); ++i)
++  {
++    aGoing.Add(aTurned.FindKey(i));
++  }
++  for (int i = 1; i <= aTurned.Extent(); ++i)
++  {
++    const TopoDS_Shape& aT   = aTurned.FindKey(i);
++    const double        aTol = std::max(Precision::Confusion(), BRep_Tool::MaxTolerance(aT, TopAbs_EDGE));
++    for (TopExp_Explorer aExp(aT, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Face aNext = OtherFace(theAnalyse, TopoDS::Edge(aExp.Current()), aT);
++      if (aNext.IsNull() || aGoing.Contains(aNext))
++      {
++        continue;
++      }
++      const auto aPart = aConnected(aNext, [&](const TopoDS_Shape& theF) { return !aTurned.Contains(theF); });
++      bool       isIn  = true;
++      for (int k = 1; k <= aPart.Extent() && isIn; ++k)
++      {
++        isIn = LiesWithinRound(TopoDS::Face(aPart(k)), aTurned(i), aTol);
++      }
++      for (int k = 1; k <= aPart.Extent() && isIn; ++k)
++      {
++        aGoing.Add(aPart(k));
++      }
++    }
++  }
++  // Each connected group of them goes, or stays, as a whole.
++  for (int i = 1; i <= aTurned.Extent(); ++i)
++  {
++    if (!aSeen.Add(aTurned.FindKey(i)))
++    {
++      continue;
++    }
++    const auto aGroup =
++      aConnected(aTurned.FindKey(i), [&](const TopoDS_Shape& theF) { return aGoing.Contains(theF); });
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>        aDropped;
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aBeside;
++    for (int k = 1; k <= aGroup.Extent(); ++k)
++    {
++      aSeen.Add(aGroup(k));
++      aDropped.Add(aGroup(k));
++    }
++    bool isToGo = true;
++    for (int k = 1; k <= aGroup.Extent() && isToGo; ++k)
++    {
++      const TopoDS_Face& aF = TopoDS::Face(aGroup(k));
++      for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More() && isToGo; aExp.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++        if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, aF))
++        {
++          continue;
++        }
++        const TopoDS_Face aNext = OtherFace(theAnalyse, aE, aF);
++        isToGo                  = !aNext.IsNull() && !theCapOfEdge.IsBound(aE);
++        if (isToGo && !aDropped.Contains(aNext) && !theVanished.Contains(aNext))
++        {
++          aBeside.Add(aNext);
++        }
++      }
++    }
++    // (a pair across a face that vanishes, a boss's end rounded, goes with
++    // both its faces)
++    NCollection_List<TopoDS_Shape> aLeft;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theAcross); it.More() && isToGo; it.Next())
++    {
++      TopoDS_Shape aPair[4];
++      for (int k = 0; k < 4; ++k)
++      {
++        aPair[k] = it.Value();
++        if (k < 3)
++        {
++          it.Next();
++        }
++      }
++      const bool isFirst = aDropped.Contains(aPair[0]);
++      isToGo             = isFirst == aDropped.Contains(aPair[2]);
++      for (int k = 0; k < 4 && !isFirst; ++k)
++      {
++        aLeft.Append(aPair[k]);
++      }
++    }
++    // (nothing beside them: the whole body is that thin)
++    isToGo = isToGo && !aBeside.IsEmpty();
++    for (int k = 1; k <= aBeside.Extent() && isToGo; ++k)
++    {
++      isToGo = ClosesWithoutFaces(TopoDS::Face(aBeside(k)), aDropped, theAnalyse, theVanished, aLeft);
++    }
++    if (!isToGo)
++    {
++      continue;
++    }
++    theAcross = aLeft;
++    theVanished.Unite(aDropped);
++    for (int k = 1; k <= aGroup.Extent(); ++k)
++    {
++      if (!aTurned.Contains(aGroup(k)))
++      {
++        theWithin.Add(aGroup(k));
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : ReachesFaceWithin
++// purpose  : (mitcad#7576) Whether the offset of a face of theShape in
++//            theResult comes nearer to one of theWithin, the faces dropped as
++//            they lie within a round boss or bore (DropTurnedOverRounds), than
++//            that one's own offset is deep. Such a face bounds the offset, and
++//            theResult lacks its part: a hole through a boss into the body
++//            crosses the offset of the face the boss stands on. The end of a
++//            boss and the bottom of a blind bore lie on the other side of that
++//            face, no nearer to its offset than the face itself.
++//=======================================================================
++static bool ReachesFaceWithin(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&      theWithin,
++                              const TopoDS_Shape&                                                       theShape,
++                              const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                              const double                                                              theOffset,
++                              const double                                                              theTol,
++                              const BRepAlgo_Image&                                                     theImages,
++                              const TopoDS_Shape&                                                       theResult)
++{
++  if (theWithin.IsEmpty())
++  {
++    return false;
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anInResult;
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    anInResult.Add(aExp.Current());
++  }
++  // (not the faces that close the offset at a removed one)
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anOffsets;
++  for (TopExp_Explorer aExp(theShape, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    if (!theImages.HasImage(aExp.Current()))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theImages.Image(aExp.Current())); it.More(); it.Next())
++    {
++      if (anInResult.Contains(it.Value()))
++      {
++        anOffsets.Add(it.Value());
++      }
++    }
++  }
++  for (int i = 1; i <= theWithin.Extent(); ++i)
++  {
++    const TopoDS_Shape& aF    = theWithin(i);
++    const double        aDeep = std::abs(FaceOffsetValue(aF, theFaceOffset, theOffset));
++    const double        aTolF = std::max(theTol, BRep_Tool::MaxTolerance(aF, TopAbs_EDGE));
++    Bnd_Box             aBoxF;
++    BRepBndLib::Add(aF, aBoxF);
++    aBoxF.Enlarge(aDeep);
++    for (int k = 1; k <= anOffsets.Extent(); ++k)
++    {
++      Bnd_Box aBox;
++      BRepBndLib::Add(anOffsets(k), aBox);
++      if (aBoxF.IsOut(aBox))
++      {
++        continue;
++      }
++      const BRepExtrema_DistShapeShape aDist(aF, anOffsets(k));
++      if (!aDist.IsDone() || aDist.Value() < aDeep - aTolF - BRep_Tool::MaxTolerance(anOffsets(k), TopAbs_EDGE))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : HasTurnedOverFace
++// purpose  : (mitcad#7576) Whether theResult has a face that is the offset,
++//            turned over (TurnedOverRound), of a face of theShape: parts of
++//            it lie less deep in the body than the offset by twice as much as
++//            it goes past the axis. Within the tolerances of the face and its
++//            edges that is no fault: a rounding offset by its own radius, as
++//            stored, is a sliver that closes the offset.
++//=======================================================================
++static bool HasTurnedOverFace(const TopoDS_Shape&                                                       theShape,
++                              const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                              const double                                                              theOffset,
++                              const double                                                              theTol,
++                              const BRepAlgo_Image&                                                     theImages,
++                              const TopoDS_Shape&                                                       theResult)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aLeft;
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    aLeft.Add(aExp.Current());
++  }
++  for (TopExp_Explorer aExp(theShape, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Face&        aF = TopoDS::Face(aExp.Current());
++    occ::handle<Geom_Surface> aRound;
++    double                    aPast = 0.;
++    if (!theImages.HasImage(aF) || !TurnedOverRound(aF, FaceOffsetValue(aF, theFaceOffset, theOffset), aRound, aPast)
++        || 2. * aPast <= std::max(theTol, BRep_Tool::MaxTolerance(aF, TopAbs_EDGE)))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theImages.Image(aF)); it.More(); it.Next())
++    {
++      if (aLeft.Contains(it.Value()))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : WithoutHolesToVanished
++// purpose  : (mitcad#7576) The offset theOF of theF, made as the parallel of
++//            each of its edges, without the wires whose edges all go to faces
++//            that vanish and have no image: the hole of a boss that vanishes,
++//            in a face whose other edges are all smooth.
++//=======================================================================
++static TopoDS_Face WithoutHolesToVanished(
++  const TopoDS_Face&                                                              theF,
++  const BRepOffset_Offset&                                                        theOF,
++  const BRepOffset_Analyse&                                                       theAnalyse,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   theVanished,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theBuild)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGone;
++  for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE    = TopoDS::Edge(aExp.Current());
++    const TopoDS_Shape aNext = OtherFace(theAnalyse, aE, theF);
++    if (!aNext.IsNull() && theVanished.Contains(aNext) && !theBuild.IsBound(aE))
++    {
++      aGone.Add(theOF.Generated(aE));
++    }
++  }
++  const TopoDS_Face& aOF = theOF.Face();
++  if (aGone.IsEmpty())
++  {
++    return aOF;
++  }
++  const TopoDS_Shape aForward = aOF.Oriented(TopAbs_FORWARD);
++  const TopoDS_Wire  anOuter  = BRepTools::OuterWire(TopoDS::Face(aForward));
++  TopoDS_Shape       aNew     = aForward.EmptyCopied();
++  int                aNbGone  = 0;
++  for (TopoDS_Iterator it(aForward); it.More(); it.Next())
++  {
++    bool isGone = it.Value().ShapeType() == TopAbs_WIRE && !it.Value().IsSame(anOuter);
++    for (TopExp_Explorer aExp(it.Value(), TopAbs_EDGE); aExp.More() && isGone; aExp.Next())
++    {
++      isGone = aGone.Contains(aExp.Current());
++    }
++    if (isGone)
++    {
++      ++aNbGone;
++      continue;
++    }
++    BRep_Builder().Add(aNew, it.Value());
++  }
++  return aNbGone == 0 ? aOF : TopoDS::Face(aNew.Oriented(aOF.Orientation()));
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::BuildOffsetByInter(
+@@ -8587,6 +9227,11 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+     TopoDS_Face OF = MapSF(FI).Face();
+     // (A face not enlarged whose loops were made again, GetEnlargedFaces,
+     // takes their images as an enlarged one: mitcad#3599.)
++    if (pVanished && !MES.IsBound(OF) && !IMOE.HasImage(OF))
++    {
++      // (mitcad#7576)
++      OF = WithoutHolesToVanished(TopoDS::Face(FI), MapSF(FI), myAnalyse, aMFVanished, Build);
++    }
+     if (MES.IsBound(OF) || IMOE.HasImage(OF))
+     {
+       if (MES.IsBound(OF))

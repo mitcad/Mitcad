@@ -10,11 +10,7 @@
 #   3. Restore Defaults of the Sketch page: the construction lines in the
 #      default colour again (tools/ui-plane-construction-colors-test.sh
 #      compares it with the first run's).
-# Run by tools/ui-plane-construction-colors-test.sh (Linux, Docked),
-# tools/ui-windows-plane-construction-colors-test.ps1 (Windows, Docked) and
-# tools/ui-macos-plane-construction-colors-test.sh (macOS, Docked), where
-# Preferences is the Settings window: Restore Defaults closes it and opens
-# a new one on the same pane.
+# Run by tools/ui-plane-construction-colors-test.sh (Linux, Docked).
 wait-idle
 expect-ever '^View plane color: #505a64, [1-9][0-9]* planes in #505a64 outlined #[0-9a-f]{6}$'
 expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #20a0a0, dashed$'

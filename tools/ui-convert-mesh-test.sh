@@ -20,8 +20,6 @@
 #      counted, the mesh body kept and shown.
 #   4. Insert Mesh of the cube again with Convert to solid (remembered on):
 #      a solid at once, one undo step with the import.
-# The Windows counterpart is tools/ui-windows-convert-mesh-test.ps1 (ctest
-# app.ui-windows-convert-mesh).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-convert-mesh-test.sh [screenshot.png]

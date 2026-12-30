@@ -676,3 +676,7 @@ mod drafting_detail_6960_tests;
 // Edit in Place of a component that a linked design links in turn from
 // another file (mitcad#7205).
 mod nested_link_edit_7205_tests;
+
+// A command array's set_parameter entries with plain values, set with one
+// rebuild (mitcad#7909).
+mod parameters_together_7909_tests;

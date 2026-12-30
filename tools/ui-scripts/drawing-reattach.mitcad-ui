@@ -155,6 +155,9 @@ mark
 click-logged '^Drawing panel drawingAnnotationReattach at '
 wait-log '^Drawing Re-attach: annotation 4 from pick 2 of 2 on view 1$'
 wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 4: not shown$'
+# Nothing marked for the lost one, the other original marked (mitcad#7753).
+wait-log '^Drawing Re-attach marks: made none, asked none$'
+wait-log '^Drawing Re-attach marks waiting: 1$'
 wait-idle
 mark
 drawing-sheet-click 155 150

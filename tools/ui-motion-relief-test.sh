@@ -26,12 +26,9 @@ root=$(cd "$here/.." && pwd)
 # shellcheck source=tools/ui-motion-relief-lib.sh
 . "$here/ui-motion-relief-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# One folder of its own under build/, written again by each run.
-work=$root/build/ui-motion-relief${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open.
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-motion-relief.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/motion-relief.json" --save "$work/design.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
 path=$here/ui-scripts/motion-relief-path.mitcad-ui

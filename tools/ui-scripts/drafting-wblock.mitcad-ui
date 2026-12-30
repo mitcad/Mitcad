@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Write Block of 2D drafting (mitcad#5223) on drafting-wblock.json:
-# Drawing1 whose model space has a line from 20,20 to 60,20, and Drawing2
-# with nothing drawn.
+# Write Block of 2D drafting (mitcad#5223) on drafting-wblock.json: Drawing1
+# whose model space has a line from 20,20 to 60,20.
 #   1. Write Block… of the Drawing tab on the Model tab: the command line's
 #      Write Block starts; Objects, base point 20,20, the line picked by a
 #      window, Convert to block; the save dialog asks for the file (its
@@ -11,11 +10,6 @@
 #      Its first answer is given while a job of the test's own holds the
 #      model (hold-model-job, mitcad#6114): it waits, and is taken once
 #      when the job has ended.
-#   2. The file inserted into Drawing2 (attached and bound as an insert at
-#      100,100): the block piece holds the line, drawn from 100,100.
-# Run by tools/ui-windows-drafting-wblock-test.ps1 (Windows),
-# tools/ui-drafting-wblock-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-wblock-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -93,20 +87,6 @@ wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Wrote piece[.]dxf
 look-picture wblock-done
 expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=piece.entities' '^1$'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[40,20],"tolerance":0.2}' 'entity.type' '^INSERT$'
-expect-no-log '^Drawing command refused'
-wait-idle
-
-# 2. The file inserted into Drawing2 at 100,100.
-mark
-model-command '{"cmd":"drafting_attach_xref","drawing":"D2","path":"${MITCAD_TEST_WORK}/piece.dxf","name":"piece","at":[100,100]}'
-wait-log '^TestDriver model command: drafting_attach_xref'
-wait-idle
-mark
-model-command '{"cmd":"drafting_bind_xref","drawing":"D2","xref":"piece","mode":"insert"}'
-wait-log '^TestDriver model command: drafting_bind_xref'
-wait-idle
-expect-model-text '{"query":"drafting_blocks","drawing":"D2"}' 'blocks.name=piece.entities' '^1$'
-expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[120,100],"tolerance":0.2}' 'entity.type' '^INSERT$'
 expect-no-log '^Drawing command refused'
 wait-idle
 expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

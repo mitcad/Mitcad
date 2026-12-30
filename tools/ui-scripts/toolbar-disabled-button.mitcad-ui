@@ -10,8 +10,7 @@
 #   2. Sweep pinned in Create: Unpin from Toolbar from its button's menu.
 #   3. The Pattern split button (Customize Toolbar…): Reset This Group from
 #      its menu takes it off the toolbar again.
-# Run by tools/ui-toolbar-disabled-button-test.sh (Linux) and
-# tools/ui-windows-toolbar-disabled-button-test.ps1 (Windows).
+# Run by tools/ui-toolbar-disabled-button-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon button solid\.revolve at ' 30

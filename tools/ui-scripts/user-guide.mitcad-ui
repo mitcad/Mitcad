@@ -2,9 +2,8 @@
 # The User Guide in English (mitcad#1032, mitcad#6129), from the Start
 # page's Resources, from the menu bar's Help menu and from the command
 # search: the address of the guide's start on GitHub, at the release's tag
-# or main. The Floating run of tools/ui-user-guide-test.sh and
-# tools/ui-windows-user-guide-test.ps1, with MITCAD_START_PAGE=1;
-# user-guide-ko.mitcad-ui is the same in Korean, Docked.
+# or main. The Floating run of tools/ui-user-guide-test.sh, with
+# MITCAD_START_PAGE=1; user-guide-ko.mitcad-ui is the same in Korean, Docked.
 # MITCAD_TEST_LOG_URLS=1 logs the address instead of opening the browser.
 expect-ever '^Start page shown$' 30
 wait-idle

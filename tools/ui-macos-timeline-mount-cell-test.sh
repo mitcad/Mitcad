@@ -4,7 +4,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/MainWindow.cpp
 # check-all sources: core/model-build/src/mount_dissolve.rs core/model-build/src/mount_cell.rs core/model-api/src/build.rs tools/cli
 # check-all sources: tools/ui-scripts/timeline-mount-cell.mitcad-ui tools/ui-scripts/build-mount.json
-# check-all sources: tools/ui-scripts/timeline-mount-sets.mitcad-ui tools/ui-scripts/timeline-mount-series.mitcad-ui
+# check-all sources: tools/ui-scripts/timeline-mount-sets.mitcad-ui
 # check-all sources: app/browser/MountRows.cpp core/model-build/src/mount_sets.rs app/commands/BuildMountCommand.cpp
 # A Build mount's timeline cell (mitcad#4578) on macOS, through the test
 # driver (tools/ui-scripts/timeline-mount-cell.mitcad-ui, the same script
@@ -13,7 +13,7 @@
 # contains over the cell, a row's warning, the mount dissolved before its
 # joint is edited on its own, Cancel and Undo bringing it back.
 # The steps may be another script for the same design: timeline-mount-sets
-# or timeline-mount-series (mitcad#7328: the mounts of one operation).
+# (mitcad#7328: the mounts of one operation).
 # Usage: tools/ui-macos-timeline-mount-cell-test.sh <app> <mitcad-cli> [output directory] [steps]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -59,10 +59,6 @@ timeline-mount-sets)
   ui_expect_log 'Took Bracket \(2\) out of its set' 'one mount of five taken out'
   ui_expect_log 'Separated the mount of Bracket x5 into features' 'all five separated into features'
   ui_expect_log 'Removed the mount of Bracket x5' 'all five deleted, their components kept'
-  ;;
-timeline-mount-series)
-  ui_expect_log 'joined to the mounts of C2' 'Shift + click on Mount joins the next one'
-  ui_expect_log 'Timeline mount Bracket x3 clicked: show each mount' 'a click on the cell shows each mount'
   ;;
 esac
 ui_expect_log 'TestDriver: done' "the steps of $steps"

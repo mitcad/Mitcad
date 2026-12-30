@@ -1,0 +1,150 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A contact over both tips of a closed surface of revolution that starts and ends beside
+one of them (mitcad#7502).
+
+The case. A closed body of revolution is cut by a plane along its axis and the round
+edge between the two is rounded, its seam on the side cut away. The edge is two halves
+then, which meet on the seam beside the tips. The walk round it starts 0.0019 of the
+first half past such a place, and so does the contact end there: a few hundredths past
+the tip.
+
+What went wrong. A body with a brim, rounded with 0.15 (the contact runs over both
+tips), was valid with a volume of 77.656743 for 153.299324, and with 0.14 (beside both,
+across the seam) with 64.621052 for 153.316335.
+
+The causes, all in what patches 6246 and 6310 do after the walk:
+- ChFi3d_ContactOverTip looked for the place nearest to a tip beside the nearest of its
+  samples. The first and the last sample of a closed contact are one point, and with
+  the tip between the last two they are the nearest alike, but for rounding. Where the
+  first was taken the tip was not found: the contact was not cut there, its turn's jump
+  of half a turn was approximated as it was (10.65 off, with the seam at 180 and 0.15),
+  and no sample lay near enough to the tip to tell. It is looked for beside each sample
+  now that no neighbour is nearer than, and the nearest place of all is taken.
+- The samples by which a part of the contact is followed end at its end, which came out
+  of t0 + (t1 - t0) * i / NB a rounding past it: a part shorter than a step had none,
+  and the walk was not taken. The last one is the end itself now, and the finer steps
+  beside a tip go on from the other end of a closed contact.
+- A walk that is not taken left the guide's range as it had set it
+  (ChFi3d_Builder::ComputeData: a closed guide starts where the walk started). The
+  piece walked before it, one half of the edge, then passed for the whole: the other
+  half was not rounded. The range is given back now, and the next piece goes on over
+  the other half. No body known comes here any more with the two above mended; without
+  the first of them this one alone gives 153.316333 with 0.14, and none with 0.149.
+
+Why the check took the bodies for valid. With one half rounded, the stripe of a closed
+edge ends in the point it starts from: the two ends of the half, 7.7 apart, became one
+vertex with a tolerance of 16, and the check asks only that an edge's ends lie within
+their vertices' tolerances. With the tip missed, the contact's curve on the face runs
+over the tip in one step of the turn: all of it is one point in space, so that it lies
+on its edge, but the area it bounds on the face's parameters is another one.
+
+No tolerance or limit is added.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7502.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 67ecb1c6..6c2259a9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -2820,6 +2820,17 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     }
+     const double aFirst1 = First, aLast1 = Last;
+     const int    aIntf1 = intf, aIntl1 = intl;
++    // (Round a closed edge a walk sets the guide's range to its own, ComputeData. That of one not taken is
++    // none of the piece's: read after it, the edge passed for rounded all round, mitcad#7502.)
++    const double aGuideFirst = HGuide->FirstParameter(), aGuideLast = HGuide->LastParameter();
++    const auto   aGiveGuideBack = [&]() {
++      if (HGuide->FirstParameter() != aGuideFirst || HGuide->LastParameter() != aGuideLast)
++      {
++        HGuide->FirstParameter(aGuideFirst);
++        HGuide->LastParameter(aGuideLast);
++        HGuide->SetOrigin(aGuideFirst);
++      }
++    };
+     for (int aSide = 1; aSide <= 2; aSide++)
+     {
+       if (theReach != nullptr && theReach[aSide - 1] <= 0.)
+@@ -2892,6 +2903,7 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+         done = true;
+         return true;
+       }
++      aGiveGuideBack();
+     }
+     First = aFirst1;
+     Last  = aLast1;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index ffe6e4e4..41d4b6ed 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -357,24 +357,35 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+     }
+     const auto anAt  = [&](const double t) { return theChart->ToTip(k, aLine->EvalD2(t)); };
+     const auto aFrom = [&](const double t) { return anAt(t).Point.Distance(gp_Pnt2d(0., 0.)); };
+-    double     aMin  = t0;
+-    for (int i = 1; i <= NB; i++)
++    // (Looked for beside every sample that none of its neighbours is nearer than. A closed contact starts and
++    // ends at one place: with the tip a little before it, its start and its end are the nearest samples alike,
++    // and beside the start alone the tip was missed, mitcad#7502.)
++    NCollection_Array1<double> aDist(0, NB);
++    for (int i = 0; i <= NB; i++)
+     {
+-      const double t = t0 + (t1 - t0) * i / NB;
+-      if (aFrom(t) < aFrom(aMin))
+-      {
+-        aMin = t;
+-      }
++      aDist[i] = aFrom(t0 + (t1 - t0) * i / NB);
+     }
+-    double lo = std::max(t0, aMin - (t1 - t0) / NB), hi = std::min(t1, aMin + (t1 - t0) / NB);
+-    for (int i = 0; i < 100 && hi - lo > 4. * RealEpsilon() * std::max(1., std::abs(hi)); i++)
++    aTip.Off = RealLast();
++    for (int i = 0; i <= NB; i++)
+     {
+-      const double              t = 0.5 * (lo + hi);
+-      const Geom2d_Curve::ResD2 aP = anAt(t);
+-      (aP.Point.X() * aP.D1.X() + aP.Point.Y() * aP.D1.Y() < 0. ? lo : hi) = t;
++      if ((i > 0 && aDist[i - 1] < aDist[i]) || (i < NB && aDist[i + 1] < aDist[i]))
++      {
++        continue;
++      }
++      double lo = t0 + (t1 - t0) * std::max(i - 1, 0) / NB, hi = t0 + (t1 - t0) * std::min(i + 1, NB) / NB;
++      for (int j = 0; j < 100 && hi - lo > 4. * RealEpsilon() * std::max(1., std::abs(hi)); j++)
++      {
++        const double              t = 0.5 * (lo + hi);
++        const Geom2d_Curve::ResD2 aP = anAt(t);
++        (aP.Point.X() * aP.D1.X() + aP.Point.Y() * aP.D1.Y() < 0. ? lo : hi) = t;
++      }
++      const double t = 0.5 * (lo + hi), d = aFrom(t);
++      if (d < aTip.Off)
++      {
++        aTip.At  = t;
++        aTip.Off = d;
++      }
+     }
+-    aTip.At    = 0.5 * (lo + hi);
+-    aTip.Off   = aFrom(aTip.At);
+     aTip.Speed = anAt(aTip.At).D1.Magnitude();
+     // (A contact this near to the tip runs over it, as one this near to a seam lies along it, mitcad#6270:
+     // with a wider reach here one beside the seam was cut at the tip but not taken along the seam, with a
+@@ -399,13 +410,14 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   NCollection_DynamicArray<double> aT;
+   for (int i = 0; i <= NB; i++)
+   {
+-    aT.Append(t0 + (t1 - t0) * i / NB);
++    aT.Append(i == NB ? t1 : t0 + (t1 - t0) * i / NB); // (its very end: a part may hold no other sample)
+   }
+   for (const TipSide& aTip : aTips)
+   {
+     for (double d = (t1 - t0) / NB; d * aTip.Speed > 0.5 * Precision::Confusion(); d *= 0.8)
+     {
+-      for (const double t : {aTip.At - d, aTip.At + d})
++      // (And from the other end on, where the contact closes beside the tip, mitcad#7502.)
++      for (const double t : {aTip.At - d, aTip.At + d, aTip.At - d + (t1 - t0), aTip.At + d - (t1 - t0)})
+       {
+         if (t > t0 && t < t1)
+         {

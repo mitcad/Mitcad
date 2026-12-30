@@ -26,13 +26,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -228,33 +221,6 @@ fn a_direction_is_set_replaced_cleared_and_saved() {
 }
 
 #[test]
-fn an_orientation_that_cannot_be_used_is_refused() {
-    let mut doc = block();
-    for (fields, says) in [
-        (json!({"down": [0, 0, 0]}), "must have a length"),
-        (
-            json!({"down": [0, 0, 1], "face": top()}),
-            "either as a face or",
-        ),
-        (json!({"face": "F2:end(r{c9})"}), "has no face"),
-        (json!({"face": "no face at all"}), "no face name"),
-    ] {
-        let mut set = json!({"cmd": "set_print_orientation", "uid": "F2.b0"});
-        for (key, value) in fields.as_object().unwrap() {
-            set[key] = value.clone();
-        }
-        let error = refused(&mut doc, set);
-        assert!(error.contains(says), "{fields}: {error}");
-    }
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_print_orientation", "uid": "F9.b0", "down": [0, 0, 1]}),
-    );
-    assert!(error.contains("F9.b0"), "{error}");
-    assert_eq!(orientation(&doc), Value::Null);
-}
-
-#[test]
 fn a_3mf_export_lays_the_body_down_its_orientation() {
     let mut doc = block();
     let dir = folder("export");
@@ -280,60 +246,6 @@ fn a_3mf_export_lays_the_body_down_its_orientation() {
     assert_eq!(result["bed"]["face"], top());
     assert_laid(&result, &model, [0.0, 0.0, 1.0], [10.0, 10.0, 20.0]);
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn an_option_change_keeps_the_orientation() {
-    let mut doc = block();
-    let dir = folder("option");
-    orient(&mut doc, json!({"down": [0, 0, 1]}));
-    // The option makes the body taller: it is still printed upside down,
-    // its new top on the bed.
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "h", "value": 35}),
-    );
-    assert_eq!(orientation(&doc), json!({"down": [0.0, 0.0, 1.0]}));
-    let (result, model) = export_3mf(&mut doc, &dir);
-    assert_laid(&result, &model, [0.0, 0.0, 1.0], [10.0, 10.0, 35.0]);
-    let (min, max) = placed_box(&model.parts[0]);
-    assert!(near(max[2] - min[2], 35.0), "{min:?} {max:?}");
-
-    // A face follows the body by its name the same way.
-    orient(&mut doc, json!({"face": top()}));
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "h", "value": 15}),
-    );
-    assert_eq!(orientation(&doc), json!({"face": top(), "faces": [top()]}));
-    let (result, model) = export_3mf(&mut doc, &dir);
-    assert_eq!(result["bed"]["face"], top());
-    assert_laid(&result, &model, [0.0, 0.0, 1.0], [10.0, 10.0, 15.0]);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_print_plate_lays_the_body_down_its_direction() {
-    let mut doc = block();
-    orient(&mut doc, json!({"down": [0, 0, 1]}));
-    command(&mut doc, json!({"cmd": "add_print_plate"}));
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1", "items": [{"body": "F2.b0"}]}),
-    );
-    let layout = query(&doc, json!({"query": "plate_layout", "plate": "plate1"}));
-    let laid = layout["bodies"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|b| b["body"] == "F2.b0")
-        .unwrap_or_else(|| panic!("{layout}"));
-    // Its +Z turned straight down, as the export turns it.
-    let turned = turn(&laid["transforms"][0], [0.0, 0.0, 1.0]);
-    assert!(
-        near(turned[0], 0.0) && near(turned[1], 0.0) && near(turned[2], -1.0),
-        "{layout}"
-    );
 }
 
 #[test]

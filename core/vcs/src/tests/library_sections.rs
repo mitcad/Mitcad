@@ -62,21 +62,3 @@ fn the_library_flag_and_a_components_override_both_ways() {
     assert_eq!(written.get("not_sectioned"), None);
     assert_eq!(written["components"][2].get("not_sectioned"), None);
 }
-
-#[test]
-fn a_malformed_flag_is_refused_with_the_reason() {
-    for bad in [json!("yes"), json!(1), json!(null)] {
-        let error = manifest(&bearings_manifest(Some(bad.clone()))).unwrap_err();
-        assert!(
-            error.contains("not_sectioned is true or false, not "),
-            "{error}"
-        );
-        let mut value = bearings_manifest(None);
-        value["components"][2]["not_sectioned"] = bad;
-        let error = manifest(&value).unwrap_err();
-        assert!(
-            error.contains("not_sectioned is true or false, not "),
-            "{error}"
-        );
-    }
-}

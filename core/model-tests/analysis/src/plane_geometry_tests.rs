@@ -803,10 +803,36 @@ fn a_cancel_inside_a_body_stops_its_read() {
     let monitor = std::sync::Arc::new(mitcad_model::RecomputeMonitor::new());
     doc.set_monitor(Some(monitor.clone()));
     *doc.kernel().cancel_on.borrow_mut() = Some(("curves_of", monitor.clone()));
+    // The listing of the body's edges stops there too (mitcad#7744): no
+    // other edge is asked for its curve.
+    doc.kernel().stop_on_cancel.set(true);
+    let asked = doc.kernel().count("curves_of");
     let answer = doc.query(&request.to_string());
     assert!(monitor.is_cancelled());
     assert!(answer.is_err(), "a cancelled read answered {answer:?}");
+    assert_eq!(doc.kernel().count("curves_of"), asked + 1);
+    doc.kernel().stop_on_cancel.set(false);
     doc.kernel().cancel_on.borrow_mut().take();
     doc.set_monitor(None);
     assert_eq!(plane_geometry_all(&doc, &above), full);
+}
+
+/// The body's tight box, seconds of work for a threaded or knurled body, is
+/// asked for only by an edge whose distance from the plane lies between the
+/// tolerance of a body of 1 mm and that of the cheap box (mitcad#7744), and
+/// then decides as before: the block's tolerance is 7.5e-5 mm.
+#[test]
+fn the_tight_box_is_asked_only_where_it_decides() {
+    let Block { mut doc, top, .. } = block();
+    for (distance, in_plane, boxes) in [(1e-7, 8, 0), (5e-5, 8, 1), (1e-3, 0, 0)] {
+        let sketch = sketch_off_the_top(&mut doc, &top, distance);
+        let before = doc.kernel().tight_boxes.get();
+        let items = plane_geometry(&doc, &sketch);
+        assert_eq!(items.len(), in_plane, "{distance} mm off: {items:?}");
+        assert_eq!(
+            doc.kernel().tight_boxes.get(),
+            before + boxes,
+            "{distance} mm off"
+        );
+    }
 }

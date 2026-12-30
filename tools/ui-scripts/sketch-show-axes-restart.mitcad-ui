@@ -4,7 +4,7 @@
 # (sketch-show-axes.mitcad-ui) left it unchecked; this start opens Sketch1
 # of sketch-show-axes.json with it still unchecked and its x and y lines
 # hidden, the saved choice. Checked again: the lines drawn and the choice
-# saved, which the next start reads (sketch-show-axes-reopen.mitcad-ui).
+# saved.
 # Run by tools/ui-sketch-show-axes-test.sh (Linux).
 expect-ever 'View area'
 wait-idle

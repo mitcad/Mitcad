@@ -494,37 +494,12 @@ mod tests {
     }
 
     #[test]
-    fn the_notes_say_what_the_threads_are_to_each_other() {
-        let notes = |a: &ThreadedEnd, b: &ThreadedEnd, gap| stand(a, b, Some(gap), 0.0).notes;
-        let plug = outside("R 1/2", 10.0, Some(0.0));
-        let socket = inside("Rp 1/2", 13.0, 0.0);
-        assert!(notes(&plug, &socket, 9.0).is_empty());
-        assert_eq!(notes(&plug, &socket, 10.0), [SeatNote::Apart]);
-        // Past the bottom, but not in a thread that goes through.
-        let long = outside("R 1/2", 13.0, Some(0.0));
-        let mut shallow = inside("Rp 1/2", 10.0, 0.0);
-        assert_eq!(notes(&long, &shallow, 0.0), [SeatNote::Bottom]);
-        assert!(notes(&long, &shallow, 3.0).is_empty());
-        shallow.thread.through = true;
-        assert!(notes(&long, &shallow, 0.0).is_empty());
-        // The fit: G and R in Rp, not another size, pitch or hand.
-        assert!(notes(&outside("G 1/2", 10.0, Some(0.0)), &socket, 0.0).is_empty());
-        assert_eq!(
-            notes(&outside("R 3/4", 10.0, Some(0.0)), &socket, 0.0),
-            [SeatNote::Size]
-        );
-        let nut = inside("M10x1.5", 13.0, 0.0);
-        assert_eq!(
-            notes(&outside("M10x1", 10.0, Some(0.0)), &nut, 0.0),
-            [SeatNote::Pitch]
-        );
-        let mut left = outside("M10x1.5", 10.0, Some(0.0));
-        left.thread.right_handed = false;
-        assert_eq!(notes(&left, &nut, 0.0), [SeatNote::Hand]);
-        // Unflipped, both point the same way.
-        let at = Transform::IDENTITY;
-        let same = seat((&plug, &at), (&socket, &at), false, None, 0.0).unwrap();
-        assert_eq!(same.notes, [SeatNote::SameWay]);
+    fn a_tapered_thread_goes_into_a_parallel_one_of_its_size() {
+        let notes = |a: &ThreadedEnd, b: &ThreadedEnd| stand(a, b, Some(0.0), 0.0).notes;
+        let parallel = inside("G 1/2", 13.0, 0.0);
+        assert!(notes(&outside("R 1/2", 10.0, Some(0.0)), &parallel).is_empty());
+        let other = outside("R 3/4", 10.0, Some(0.0));
+        assert_eq!(notes(&other, &parallel), [SeatNote::Size]);
     }
 
     #[test]

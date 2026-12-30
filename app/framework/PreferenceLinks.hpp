@@ -67,12 +67,17 @@ inline constexpr char kExtrudeStartLink[] = "extrude_start";
 inline constexpr char kDefaultDistanceLink[] = "default_distance";
 // Project's Project the Face's Edges into a Sketch on a Face (mitcad#4700).
 inline constexpr char kProjectFaceLink[] = "project_face_on_create";
+// Every icon choice of a command panel as a list of its options' names
+// (mitcad#7660, ChoiceDropDowns.hpp).
+inline constexpr char kChoiceListsLink[] = "choice_lists";
 // The card-level links (mitcad#5827, PreferenceApplies::Card): the
 // settings of Extrude's card, of a card whose distance starts at Default
-// distance (Chamfer, Offset Face, ...), and of Project's card.
+// distance (Chamfer, Offset Face, ...), of Project's card, and of a card
+// with choices shown as icon buttons and none of the others (Joint, Gear).
 inline constexpr char kExtrudeSettingsLink[] = "extrude_settings";
 inline constexpr char kDistanceSettingsLink[] = "distance_settings";
 inline constexpr char kProjectSettingsLink[] = "project_settings";
+inline constexpr char kChoiceListsSettingsLink[] = "choice_lists_settings";
 // The Selection card's settings (mitcad#6009): the lines it shows, on its
 // own page (mitcad#5812). Not a command card: the card makes the button
 // itself (MainWindow::createSelectionCardSettingsButton).
@@ -92,8 +97,9 @@ QString cardLinkOf(const QString& fieldLink);
 // settings for the Operation of a command with `autoOperation`
 // (CommandSession::startAutoOperation), the card-level link of an input's
 // InputDef::preferenceLink, Default distance for a `defaultDistance`
-// length (CommandSession::setDefaults), in that order. Empty for a command
-// with none: its card has no settings button. The same for a new feature
+// length (CommandSession::setDefaults), the drop-down lists for an icon
+// choice (InputDef::iconChoice, mitcad#7660), in that order. Empty for a
+// command with none: its card has no settings button. The same for a new feature
 // and an edit. With the card's `state`, a `preferenceLink` counts only
 // while the card shows its input's row (InputDef::visible): Project on a
 // drawing sketch does not show its box for the next sketch on a face
@@ -153,7 +159,11 @@ public:
 // every layout, theme and platform style. A window that becomes active
 // with no widget to give the keyboard to (a card in a window of its own,
 // whose keys go on to the 3D view) does not give it to this button: only
-// Tab does, and a window that had it here gives it back. Logged as
+// Tab does, and a window that had it here gives it back. Nor does it take
+// the keyboard of a field that is hidden or disabled (mitcad#7660), which Qt
+// hands on in the window's Tab order, also as a drop-down's list closes
+// (mitcad#7863, KeyboardStop.hpp): Return stays the card's OK; Tab from
+// a widget that hides once it lost the keyboard does reach it. Logged as
 // "Preference link <id> opened" when used. Named by its owner.
 class PreferenceLinkButton : public QToolButton {
   Q_OBJECT
@@ -183,9 +193,6 @@ private:
   void applyTexts();
 
   QString m_id;
-  // It has its window's keyboard, given to it by Tab, also while another
-  // window is the active one.
-  bool m_keyboard = false;
 };
 
 // A card's settings button (mitcad#5804, the Sketch Palettes; the card
@@ -193,7 +200,9 @@ private:
 // flat, at the right end of the card's title row (before Help where the
 // card has one). A click, Space or Return opens Preferences on the whole
 // page `page` (PreferenceLinks::openPage); its tooltip and accessible name
-// say so ("Opens Preferences › Sketch"; Settings on macOS). `pageName` is
+// say so ("Opens Preferences › Sketch"; Settings on macOS). As the button
+// above it takes the keyboard from the user's Tab only, so that Space stays
+// the sketch tool's (KeyboardStop.hpp). `pageName` is
 // the page's name as Preferences shows it, translated in the context View
 // (QT_TRANSLATE_NOOP("View", "Sketch")). Named by its owner.
 class PreferencePageButton : public QToolButton {
@@ -207,6 +216,8 @@ public:
   QString pagePath() const;
 
 protected:
+  void focusInEvent(QFocusEvent* event) override;
+  void focusOutEvent(QFocusEvent* event) override;
   void changeEvent(QEvent* event) override;
 
 private:

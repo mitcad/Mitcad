@@ -4,9 +4,7 @@
 # check-all sources: app/framework/TestDriver.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-conic.mitcad-ui tools/ui-scripts/sketch-conic.json
 # Conic Curve and Edit Rho (mitcad#2236), the shared input script
-# tools/ui-scripts/sketch-conic.mitcad-ui (also run by
-# tools/ui-windows-sketch-conic-test.ps1 and
-# tools/ui-macos-sketch-conic-test.sh): a conic drawn by three clicks with
+# tools/ui-scripts/sketch-conic.mitcad-ui: a conic drawn by three clicks with
 # Rho 0.7 typed, then its Rho changed to 0.3 from its right-click menu.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -17,7 +15,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-conic.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-conic.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

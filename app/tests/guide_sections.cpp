@@ -92,7 +92,11 @@ int guideSectionsTests() {
   CHECK(headings.contains(QStringLiteral("Router Edge")));
   CHECK(headings.size() > 50);
   for (const QString& heading : headings) {
-    const QString chapter = mitcad::guideChapter(heading);
+    QString chapter = mitcad::guideChapter(heading);
+    // An unfinished feature's chapter (mitcad#7998) is in a folder of its own.
+    if (chapter.startsWith(QStringLiteral("experimental/"))) {
+      chapter.remove(0, 13);
+    }
     if (chapter.isEmpty() || !chapter.endsWith(QStringLiteral(".md")) || chapter.contains(QLatin1Char('/'))) {
       std::fprintf(stderr, "guide_sections.cpp: the section \"%s\" has no chapter file (\"%s\")\n",
                    heading.toUtf8().constData(), chapter.toUtf8().constData());

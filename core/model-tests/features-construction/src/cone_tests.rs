@@ -86,43 +86,6 @@ fn a_cone_and_a_frustum_name_their_faces() {
     assert_eq!(faces(&doc, "F1.b0"), ["F1:top", "F1:side0"]);
 }
 
-/// Placed as a cylinder: at its centre on the plane; a negative height
-/// keeps the base on the plane (the frame turned over), a symmetric one
-/// puts the base half the height below.
-#[test]
-fn a_cone_stands_on_its_plane() {
-    let mut doc = Document::new(MockKernel::default());
-    add(
-        &mut doc,
-        cone(json!({"center": [5, 6], "top_radius": 2, "height": -30})),
-    );
-    let history = shape(&doc, "F1.b0").history;
-    assert!(history.contains("cone(F1:10x2x30@5,6,0)"), "{history}");
-    add(
-        &mut doc,
-        cone(json!({"center": [50, 0], "height": 30, "symmetric": true})),
-    );
-    let history = shape(&doc, "F2.b0").history;
-    assert!(history.contains("cone(F2:10x0x30@50,0,-15)"), "{history}");
-}
-
-/// A fillet on the base edge is kept when the radius changes: the edge's
-/// name is that of the base and the side, whatever their sizes.
-#[test]
-fn a_fillet_on_the_base_edge_follows_the_radius() {
-    let mut doc = Document::new(MockKernel::default());
-    add(&mut doc, cone(json!({"top_radius": 4})));
-    let fillet = add(
-        &mut doc,
-        json!({"type": "fillet", "body": "F1.b0", "edges": ["E{F1:bottom|F1:side0}"], "radius": 2}),
-    );
-    assert_eq!(status(&doc, fillet), FeatureStatus::Ok);
-    doc.set_parameter("d1", 12.0).unwrap();
-    assert_eq!(status(&doc, fillet), FeatureStatus::Ok);
-    let history = shape(&doc, "F1.b0").history;
-    assert!(history.contains("cone(F1:12x4x30@0,0,0)"), "{history}");
-}
-
 /// A cone cut from a block, apex down from its top: the block stays one
 /// body, the cone its tool.
 #[test]

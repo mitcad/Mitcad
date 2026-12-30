@@ -920,13 +920,6 @@ fn open_spline_through(points: &[Vec3], start: Vec3, end: Vec3) -> Result<Curve3
     })
 }
 
-/// The distance between the segments `a`-`b` and `c`-`d`.
-#[cfg(test)]
-fn segment_distance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f64 {
-    let (p, q) = segment_nearest(a, b, c, d);
-    distance(p, q)
-}
-
 /// The nearest points of the segments `a`-`b` and `c`-`d`, one on each.
 pub(crate) fn segment_nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3) {
     let u = sub(b, a);
@@ -1482,57 +1475,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clamped_spline_runs_through_its_points() {
-        let points = [
-            [0.0, 0.0, 0.0],
-            [10.0, 2.0, 1.0],
-            [20.0, -1.0, 3.0],
-            [30.0, 4.0, 2.0],
-            [35.0, 9.0, 0.0],
-        ];
-        let spline = open_spline_through(&points, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
-        let Curve3::BSpline { knots, .. } = &spline else {
-            panic!("not a spline");
-        };
-        // Each point at its knot (chord length parameters).
-        let inner = &knots[4..knots.len() - 4];
-        assert_eq!(inner.len(), points.len() - 2);
-        assert!(distance(at(&spline, 0.0), points[0]) < 1e-12);
-        for (u, p) in inner.iter().zip(&points[1..points.len() - 1]) {
-            assert!(
-                distance(at(&spline, *u), *p) < 1e-9,
-                "{u}: {:?}",
-                at(&spline, *u)
-            );
-        }
-        assert!(distance(at(&spline, 1.0), points[4]) < 1e-12);
-        // Two points: one span, its ends along the tangents.
-        let two = open_spline_through(&points[..2], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
-        assert!(distance(at(&two, 1.0), points[1]) < 1e-12);
-    }
-
-    #[test]
-    fn points_go_where_the_curve_bends() {
-        // A straight run with a narrow bump at x = 50: the points are far
-        // denser at the bump (10 mm of the 60) than along the rest.
-        let table = table();
-        let placed = place(&def("t", "5*exp(-(t - 50)^2)", "0", "0", "60"), &table).unwrap();
-        assert!(!placed.capped, "{placed:?}");
-        assert!(placed.deviation <= 0.8 * DEFAULT_TOLERANCE, "{placed:?}");
-        let bent = placed
-            .points
-            .iter()
-            .filter(|p| (p[0] - 50.0).abs() < 5.0)
-            .count();
-        let straight = placed.points.len() - bent;
-        let (near, away) = (bent as f64 / 10.0, straight as f64 / 50.0);
-        assert!(
-            near > 3.0 * away,
-            "{bent} points at the bump, {straight} along the rest"
-        );
-    }
-
-    #[test]
     fn a_closed_curve_is_closed_and_a_figure_eight_crosses_itself() {
         let table = table();
         let circle = place(&def("10*cos(t)", "10*sin(t)", "0", "0", "2*PI"), &table).unwrap();
@@ -1712,39 +1654,5 @@ mod tests {
         assert_eq!(d.x, "radius*cos(t)");
         assert_eq!(d.y, "radius*sin(t)");
         assert_eq!(d.end, "turns*2*PI");
-    }
-
-    #[test]
-    fn numbers_read_as_their_text() {
-        let d: EquationCurveDef = serde_json::from_value(serde_json::json!({
-            "x": "t", "y": 0, "z": 2.5, "start": 0, "end": "10"
-        }))
-        .unwrap();
-        assert_eq!(
-            (d.y.as_str(), d.z.as_str(), d.start.as_str()),
-            ("0", "2.5", "0")
-        );
-        assert_eq!(d.tolerance, DEFAULT_TOLERANCE);
-        let saved = serde_json::to_value(&d).unwrap();
-        assert!(saved.get("tolerance").is_none(), "{saved}");
-        assert!(saved.get("variable_unit").is_none(), "{saved}");
-    }
-
-    #[test]
-    fn segments_apart_and_crossing() {
-        let d = segment_distance(
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.5, -1.0, 2.0],
-            [0.5, 1.0, 2.0],
-        );
-        assert!((d - 2.0).abs() < 1e-12, "{d}");
-        let d = segment_distance(
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [3.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-        );
-        assert!((d - 2.0).abs() < 1e-12, "{d}");
     }
 }

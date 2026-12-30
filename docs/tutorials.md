@@ -458,6 +458,13 @@ The pane opens at the left. A page moves it where its step needs it with
 | `"left"` | The left column, under the Browser. | A dock at the left, beside the Browser. |
 | `"right"` | The right column, from the toolbar to the timeline; the Browser at the left stays in sight and takes clicks. | A dock at the right. |
 
+While a drawing is open the pane stays in its place beside it. In the
+Floating layout it stands under the Drawings card at the left, or at the
+right, and in a small window it is narrower than its usual 360 px, so that
+the sheet and the drawing's bar keep clear of it; where the pane at the right
+would leave the drawing too little room, it stands under the Drawings card
+too.
+
 Centre suits an introduction, an illustration or a step's review; left a
 sketch or a modeling step worked in the view; right a step in the
 Browser. While the pane is centered, clicks in the view are held back as a
@@ -926,9 +933,7 @@ Sketch1, …`, `Guide: step <id> entity at x,y` (the middle of the outline,
 in the top window's coordinates, as it follows the camera), `Guide: step <id>
 pick sketch curve c2 of F1, not its sketch curve c3 of Sketch1`, `Guide:
 step <id> done: sketch curve c3 of Sketch1 picked` and `Guide: step <id>
-target missing: …`. MitCad's UI test `app.ui-*-guide-entity`
-(`tools/ui-scripts/guide-entity.mitcad-ui`) takes a rectangle's right side
-through picks of its other sides, a zoom and turns of the view. A MitCad
+target missing: …`. A MitCad
 without exact entities refuses such a step ("A step's target takes
 exactly one of …"); a page that catches the refusal can show a kind's pick
 step instead.
@@ -944,7 +949,9 @@ on is named by the command id that started it, and `mitcad.state()`'s
   `make.split_for_bed`, any workspace's), also over a sketch or over
   another command (Measure);
 - Create Sketch waiting for its plane: `sketch.create` (`sketch.create_3d`
-  for a 3D sketch);
+  for a 3D sketch), or the curve chosen in the 3D Curves menus
+  (`sketch.line_3d`, `sketch.spline_3d`), whose sketch tool
+  (`sketch.line`, `sketch.spline`) is on once the plane is picked;
 - a sketch's drawing or editing tool: its command's id (`sketch.rectangle`,
   `sketch.circle`, `sketch.dimension`, a 3D sketch's too); an empty text
   for a tool no command started (one an edit's double-click started,
@@ -1291,7 +1298,12 @@ page, and a walk presses an item's button only after that line: `part N of
 M` is said earlier, before MitCad has answered where the pane is. The
 public tree keeps design files only in its test folders, so while the
 example has no `designs/bracket.mitcad` of its own the test puts the same
-design (`tools/cli/tests/v1_boss.mitcad`) into its copy of the example.
+design (`tools/cli/tests/v1_boss.mitcad`) into its copy of the example. On
+Linux that copy, the fetched library, the installed tutorials, the
+browser's profile (mitcad#7504), MitCad's settings and the projects a lesson
+makes (mitcad#7810) are in a temporary folder of the run's own; the script,
+the log and the PDF a lesson saves stay in the test's folder, and a walk that
+fails leaves a copy of its projects there.
 
 ## Making and publishing a tutorial
 

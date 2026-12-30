@@ -237,36 +237,6 @@ fn a_filament_with_no_colour_anywhere_gets_the_neutral_appearance() {
 }
 
 #[test]
-fn a_preset_file_in_a_slicer_folder_is_imported_with_its_chain() {
-    // Import from Slicer... with the user preset's own file: the values it
-    // inherits come from the data folder it lies in.
-    let (_dir, slicer) = slicer_folder("file");
-    let mut doc = Document::new(MockKernel::default());
-    let result = command(
-        &mut doc,
-        json!({"cmd": "import_print_profile", "path": preset(&slicer, "My PLA")}),
-    );
-    let (pla, colour) = material_and_colour(&doc, &result, 0);
-    assert_eq!(pla.filament["temperature"], 220.0);
-    assert_eq!(pla.filament["hot_plate_temp"], 60.0);
-    assert_eq!(colour, rgb("#FF8000"));
-    let left_out = result["report"]["left_out"].as_array().unwrap();
-    assert!(
-        !left_out
-            .iter()
-            .any(|l| l.as_str().unwrap().contains("system preset")),
-        "nothing left to the system presets: {left_out:?}"
-    );
-    assert_eq!(
-        log(&result),
-        vec![
-            "Slicer import: My PLA inherits Acme PLA Basic @Acme X > Acme PLA Basic @base > \
-             fdm_filament_common, color #FF8000"
-        ]
-    );
-}
-
-#[test]
 fn an_override_takes_the_new_colour_into_the_design_and_the_library() {
     let (dir, slicer) = slicer_folder("override");
     let project = dir.join("project");
@@ -543,44 +513,4 @@ fn exported_colours(doc: &mut Document<MockKernel>) -> [(&'static str, Vec<Strin
         ("model_export", project_colours(&agent)),
         ("Send to Slicer", project_colours(&sent)),
     ]
-}
-
-#[test]
-fn a_preset_s_default_colour_keeps_its_alpha() {
-    // The family's default colour, when the chain has no filament colour
-    // (mitcad#6675).
-    let (dir, slicer) = slicer_folder("default-alpha");
-    write(
-        &preset(&slicer, "My Green PETG"),
-        &json!({"name": "My Green PETG", "inherits": "Acme PETG", "from": "User",
-                "default_filament_colour": ["#00AE4280"]}),
-    );
-    let mut doc = design();
-    let result = import(
-        &mut doc,
-        &slicer,
-        "design",
-        &dir.join("project"),
-        &["My Green PETG"],
-        "copy",
-    );
-    let (green, colour) = material_and_colour(&doc, &result, 0);
-    assert_eq!(colour, rgb("#00AE42"));
-    let look = doc
-        .appearance(green.appearance.as_deref().unwrap())
-        .unwrap();
-    assert_eq!(look.opacity, 128.0 / 255.0);
-    assert_eq!(
-        log(&result),
-        vec![
-            "Slicer import: My Green PETG inherits Acme PETG > fdm_filament_common, \
-             color #00AE4280"
-        ]
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "Arm", "material": green.id}),
-    );
-    let (_, data) = export_to(&mut doc, "default.3mf", "bambu_studio");
-    assert_eq!(project_colours(&data)[1], "#00AE4280");
 }

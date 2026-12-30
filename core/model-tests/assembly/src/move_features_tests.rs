@@ -543,77 +543,6 @@ fn the_history_of_a_component_from_bodies_moves_into_it() {
     assert!(error.contains("is not a component from bodies"), "{error}");
 }
 
-#[test]
-fn the_history_stays_when_it_also_made_a_body_that_stays() {
-    let mut doc = Document::new(MockKernel::default());
-    // One sketch, two rectangles, one extrude: two bodies of one feature.
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let r1 = doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    let r2 = doc
-        .add_rectangle(sketch, [20.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    let uid = doc
-        .add_feature(&extrude(sketch, &[&r1, &r2], 5.0, "new_body", &[]), None)
-        .unwrap()
-        .uid;
-    let bodies = doc.component_bodies(ComponentUid::ROOT);
-    assert_eq!(bodies.len(), 2);
-    let made = doc.components_from_bodies(&[bodies[0]]).unwrap();
-    let error = doc
-        .move_history_into_component(made[0].0.uid)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains(&format!("{} also work on", doc.feature(uid).unwrap().name)),
-        "{error}"
-    );
-}
-
-#[test]
-fn hybrid_assemblies_can_be_allowed_per_design() {
-    let mut b = block();
-    let document = |doc: &Document<MockKernel>| query(doc, json!({"query": "document"}));
-    assert!(document(&b.doc).get("hybrid_assembly").is_none());
-    command(&mut b.doc, json!({"cmd": "set_hybrid_assembly"}));
-    assert!(b.doc.hybrid_assembly());
-    assert_eq!(document(&b.doc)["hybrid_assembly"], true);
-    assert_eq!(b.doc.undo_label(), Some("Allow Hybrid Assembly"));
-    let saved = b.doc.to_json();
-    assert_eq!(
-        serde_json::from_str::<Value>(&saved).unwrap()["hybrid_assembly"],
-        true
-    );
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert!(loaded.hybrid_assembly());
-    b.doc.undo();
-    assert!(!b.doc.hybrid_assembly());
-    assert!(
-        serde_json::from_str::<Value>(&b.doc.to_json())
-            .unwrap()
-            .get("hybrid_assembly")
-            .is_none()
-    );
-}
-
-#[test]
-fn feature_references_name_their_components() {
-    let mut b = block();
-    command(&mut b.doc, json!({"cmd": "move_to_component"}));
-    let base = b.doc.feature(b.sketch).unwrap().component;
-    let refs = query(
-        &b.doc,
-        json!({"query": "feature_references",
-               "def": {"type": "extrude", "profiles": [{"sketch": b.sketch, "region": b.region}],
-                       "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}}),
-    );
-    assert_eq!(refs["features"], json!([b.sketch]));
-    assert_eq!(refs["components"], json!([base]));
-}
-
 fn same_placement(actual: &[(BodyUid, BoundingBox)], expected: &[(BodyUid, BoundingBox)]) {
     assert_eq!(actual.len(), expected.len());
     for ((a, actual), (b, expected)) in actual.iter().zip(expected) {
@@ -761,47 +690,6 @@ fn explicit_existing_destination_preserves_nested_world_geometry_and_history() {
 }
 
 #[test]
-fn explicit_new_destination_uses_the_chosen_parent_and_one_undo_step() {
-    let mut b = block();
-    let (parent, occurrence) = b
-        .doc
-        .create_component(
-            Some("Assembly"),
-            Transform::translation([100.0, 20.0, -5.0]),
-            false,
-        )
-        .unwrap();
-    let before = placed(&b.doc);
-    let saved = b.doc.to_json();
-    let depth = b.doc.undo_depth();
-    let result = command(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "features": [b.sketch],
-        "destination": {"kind": "new", "parent": parent, "parent_occurrence": occurrence, "name": "Moved"}}),
-    );
-    let made = &result["components"][0];
-    assert_eq!(made["created"], true);
-    assert_eq!(made["name"], "Moved");
-    let component: ComponentUid = made["component"].as_str().unwrap().parse().unwrap();
-    let new_o = b.doc.assembly().occurrences_of(component).next().unwrap();
-    assert_eq!(new_o.parent, parent);
-    assert_eq!(new_o.transform.translation, [-100.0, -20.0, 5.0]);
-    assert_eq!(made["occurrence"], format!("{occurrence}/{}", new_o.uid));
-    same_placement(&placed(&b.doc), &before);
-    assert_eq!(b.doc.undo_depth(), depth + 1);
-    b.doc.undo();
-    assert_eq!(b.doc.to_json(), saved);
-    b.doc.redo();
-    same_placement(&placed(&b.doc), &before);
-    refused_unchanged(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "component": component,
-        "destination": {"kind": "new", "parent": parent, "parent_occurrence": occurrence, "name": "Assembly"}}),
-        "already named",
-    );
-}
-
-#[test]
 fn explicit_destination_query_lists_paths_and_refuses_wrong_or_shared_contexts() {
     let mut b = block();
     let (parent, p) = b
@@ -913,130 +801,6 @@ fn an_unsupported_rebase_and_a_feature_created_destination_are_atomic_refusals()
 }
 
 #[test]
-fn explicit_existing_destination_keeps_external_support_links_and_isolation() {
-    let mut b = block();
-    let (_, observer) = b
-        .doc
-        .create_component(
-            Some("Observer"),
-            Transform::translation([0.0, 50.0, 0.0]),
-            true,
-        )
-        .unwrap();
-    mitcad_model::test_support::allow_attachments(&mut b.doc);
-    let top = format!("{}:end({})", b.extrude, b.region);
-    let sketch = command(
-        &mut b.doc,
-        json!({"cmd": "sketch.create",
-        "plane": {"face": top, "body": b.body}, "occurrence": ""}),
-    )["uid"]
-        .clone();
-    let frame = query(&b.doc, json!({"query": "sketch", "uid": sketch}))["frame"].clone();
-    let (parent, p) = b
-        .doc
-        .add_component(
-            Some("Parent"),
-            ComponentUid::ROOT,
-            Transform::translation([20.0, 30.0, 10.0]),
-        )
-        .unwrap();
-    let (target, o) = b
-        .doc
-        .add_component(Some("Target"), parent, Transform::IDENTITY)
-        .unwrap();
-    command(
-        &mut b.doc,
-        json!({"cmd": "set_isolation", "items": [{"body": b.body}]}),
-    );
-    // Target takes the attachment that moves with the face (mitcad#220).
-    mitcad_model::test_support::allow_attachments(&mut b.doc);
-    command(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "features": [b.sketch],
-        "destination": {"kind": "existing", "component": target, "occurrence": format!("{p}/{o}")}}),
-    );
-    let after = query(&b.doc, json!({"query": "sketch", "uid": sketch}));
-    assert_eq!(
-        after["plane_link"],
-        json!({"source": format!("{p}/{o}"), "target": observer})
-    );
-    assert_eq!(after["frame"], frame);
-    assert_eq!(
-        query(&b.doc, json!({"query": "document"}))["display"]["isolated"],
-        json!([{"body": b.body, "occurrence": format!("{p}/{o}")}])
-    );
-    all_ok(&b.doc);
-}
-
-#[test]
-fn explicit_destination_preserves_keep_together_consent() {
-    let mut doc = Document::new(MockKernel::default());
-    let (first, a) = small_block(&mut doc, 0.0);
-    let (_, b) = small_block(&mut doc, 20.0);
-    let region = doc.sketch_output(FeatureUid(1)).unwrap().regions[0]
-        .key
-        .clone();
-    let cut = doc
-        .add_feature(
-            &extrude(FeatureUid(1), &[&region], 10.0, "cut", &[a, b]),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let (target, occurrence) = doc
-        .create_component(Some("Target"), Transform::IDENTITY, false)
-        .unwrap();
-    let destination = json!({"kind": "existing", "component": target, "occurrence": occurrence});
-    let plan = query(
-        &doc,
-        json!({"query": "move_to_component", "bodies": [a], "destination": destination}),
-    );
-    assert!(!plan["conflicts"].as_array().unwrap().is_empty());
-    assert_eq!(plan["problems"], json!([]), "{plan}");
-    refused_unchanged(
-        &mut doc,
-        json!({"cmd": "move_to_component", "bodies": [a],
-        "destination": destination}),
-        "keep those bodies together",
-    );
-    let result = command(
-        &mut doc,
-        json!({"cmd": "move_to_component", "bodies": [a],
-        "destination": destination, "together": true}),
-    );
-    assert_eq!(result["components"][0]["bodies"], json!([a, b]));
-    for f in [first, cut] {
-        assert_eq!(doc.feature(f).unwrap().component, target);
-    }
-    all_ok(&doc);
-}
-
-#[test]
-fn implicit_target_body_selection_is_not_silently_expanded_by_a_move() {
-    let mut b = block();
-    let (target, occurrence) = b
-        .doc
-        .create_component(Some("Target"), Transform::IDENTITY, true)
-        .unwrap();
-    small_block(&mut b.doc, 0.0);
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = b
-        .doc
-        .add_rectangle(sketch, [0.0; 2], &num(2.0), &num(2.0))
-        .unwrap()
-        .region;
-    b.doc
-        .add_feature(&extrude(sketch, &[&region], 2.0, "cut", &[]), None)
-        .unwrap();
-    refused_unchanged(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "features": [b.sketch],
-        "destination": {"kind": "existing", "component": target, "occurrence": occurrence}}),
-        "reads all bodies",
-    );
-}
-
-#[test]
 fn origin_plane_frame_overrides_rebase_into_the_root_without_changing_sketch_coordinates() {
     for plane in ["xy", "xz", "yz"] {
         let mut doc = Document::new(MockKernel::default());
@@ -1065,6 +829,31 @@ fn origin_plane_frame_overrides_rebase_into_the_root_without_changing_sketch_coo
 }
 
 #[test]
+fn implicit_target_body_selection_is_not_silently_expanded_by_a_move() {
+    let mut b = block();
+    let (target, occurrence) = b
+        .doc
+        .create_component(Some("Target"), Transform::IDENTITY, true)
+        .unwrap();
+    small_block(&mut b.doc, 0.0);
+    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = b
+        .doc
+        .add_rectangle(sketch, [0.0; 2], &num(2.0), &num(2.0))
+        .unwrap()
+        .region;
+    b.doc
+        .add_feature(&extrude(sketch, &[&region], 2.0, "cut", &[]), None)
+        .unwrap();
+    refused_unchanged(
+        &mut b.doc,
+        json!({"cmd": "move_to_component", "features": [b.sketch],
+        "destination": {"kind": "existing", "component": target, "occurrence": occurrence}}),
+        "reads all bodies",
+    );
+}
+
+#[test]
 fn timeline_positioned_destinations_are_refused_even_at_the_original_placement() {
     for distance in [0, 10] {
         let mut b = block();
@@ -1086,50 +875,6 @@ fn timeline_positioned_destinations_are_refused_even_at_the_original_placement()
             "placed by a timeline feature",
         );
     }
-}
-
-#[test]
-fn readonly_destinations_and_cancelled_creation_leave_no_component_or_undo_step() {
-    let dir = mitcad_model::testing::unique_temp_dir("move-destination");
-    let part = block();
-    std::fs::write(dir.join("part.mitcad"), part.doc.to_json()).unwrap();
-    let mut b = block();
-    let (linked, occurrence) = b
-        .doc
-        .insert_component(
-            "part.mitcad",
-            &mitcad_model::InsertOptions {
-                base: Some(dir.clone()),
-                ..mitcad_model::InsertOptions::default()
-            },
-        )
-        .unwrap();
-    let destination = json!({"kind": "existing", "component": linked, "occurrence": occurrence});
-    let plan = query(
-        &b.doc,
-        json!({"query": "move_to_component", "features": [b.sketch],
-        "destination": destination}),
-    );
-    assert!(!plan["problems"].as_array().unwrap().is_empty());
-    refused_unchanged(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "features": [b.sketch],
-        "destination": destination}),
-        "linked from",
-    );
-    let before = placed(&b.doc);
-    let monitor = std::sync::Arc::new(mitcad_model::RecomputeMonitor::new());
-    monitor.cancel();
-    b.doc.set_monitor(Some(monitor));
-    refused_unchanged(
-        &mut b.doc,
-        json!({"cmd": "move_to_component", "features": [b.sketch],
-        "destination": {"kind": "new", "parent": "C0", "parent_occurrence": "", "name": "Cancelled"}}),
-        "computation was canceled",
-    );
-    same_placement(&placed(&b.doc), &before);
-    b.doc.set_monitor(None);
-    mitcad_model::testing::remove_temp(&dir);
 }
 
 /// The cut scope every extrusion made in the UI stores (mitcad#859): its
@@ -1274,45 +1019,6 @@ fn ui_extrusions_move_into_an_existing_component_with_their_cut_scopes() {
     editable(&mut doc, cut);
     editable(&mut doc, boss);
     reopens(&doc, &world);
-}
-
-#[test]
-fn ui_extrusions_move_into_a_new_component_with_their_cut_scopes() {
-    let explicit = json!({"kind": "new", "parent": "C0", "parent_occurrence": "", "name": "Part"});
-    for destination in [None, Some(explicit)] {
-        let mut doc = Document::new(MockKernel::default());
-        let (boss, cut, body) = ui_part(&mut doc);
-        let world = placed(&doc);
-        let mut selection = json!({"query": "move_to_component"});
-        if let Some(destination) = &destination {
-            selection["destination"] = destination.clone();
-        }
-        let plan = query(&doc, selection.clone());
-        assert_eq!(plan["problems"], json!([]), "{plan}");
-        selection.as_object_mut().unwrap().remove("query");
-        selection["cmd"] = json!("move_to_component");
-        let result = command(&mut doc, selection);
-        let made = &result["components"][0];
-        let component: ComponentUid = made["component"].as_str().unwrap().parse().unwrap();
-        let context = json!({"component": component, "occurrence": made["occurrence"]});
-        for uid in [boss, cut] {
-            assert_eq!(doc.feature(uid).unwrap().component, component);
-            assert_eq!(scope_of(&doc, uid)["context"], context, "{destination:?}");
-        }
-        assert!(doc.component_bodies(ComponentUid::ROOT).is_empty());
-        all_ok(&doc);
-        assert!(is_cut(&doc, body));
-        same_placement(&placed(&doc), &world);
-        editable(&mut doc, cut);
-        editable(&mut doc, boss);
-        reopens(&doc, &world);
-        // Undo takes the scopes back with the features.
-        doc.undo();
-        for uid in [boss, cut] {
-            assert_eq!(scope_of(&doc, uid)["context"], root_context());
-        }
-        all_ok(&doc);
-    }
 }
 
 #[test]

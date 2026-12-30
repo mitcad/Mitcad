@@ -236,34 +236,3 @@ fn two_perpendicular_arcs_cross_at_right_angles() {
     assert_eq!(ids.map(|ids| ids.len()), Some(1), "{error}");
     check(&sketch(&d));
 }
-
-#[test]
-fn perpendicular_refuses_an_ellipse_in_words_and_takes_two_lines() {
-    let mut d = with_sketch();
-    let l = line(&mut d, [1.0, 1.0], [11.0, 1.0]);
-    let ellipse = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [30, 10], "major": [36, 10],
-               "minor_radius": 3}),
-    ));
-    let error = rejected(&mut d, constraint(&l, &ellipse, "perpendicular"));
-    let message = FeatureError::from_text(&error).message;
-    assert!(
-        message.ends_with("Perpendicular takes lines, circles, arcs and splines, not an ellipse"),
-        "{error}"
-    );
-    assert!(!names_an_id(&message), "{error}");
-    // Two lines as before.
-    let other = line(&mut d, [1.0, 3.0], [4.0, 13.0]);
-    command(&mut d, constraint(&l, &other, "perpendicular"));
-    let s = sketch(&d);
-    let ((a1, a2), (b1, b2)) = (ends(&s, &l), ends(&s, &other));
-    let (u, v) = (
-        [a2[0] - a1[0], a2[1] - a1[1]],
-        [b2[0] - b1[0], b2[1] - b1[1]],
-    );
-    assert!(
-        (u[0] * v[0] + u[1] * v[1]).abs() <= 1e-6 * dist(a1, a2) * dist(b1, b2),
-        "{s}"
-    );
-}

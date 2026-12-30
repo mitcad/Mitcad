@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Extrude's drop-downs (Preferences › Display › Use drop-down lists for
-# Extrude options, mitcad#5705) in the dark theme at Text size and Icon
+# Extrude's drop-downs (Preferences › Design › Use drop-down lists for
+# command options, mitcad#5705) in the dark theme at Text size and Icon
 # size 200 % in the narrow panel (mitcad#5716), the third run of
 # tools/ui-extrude-drop-downs-test.sh (Docked and Floating), MitCad started
 # with appearance/theme dark, appearance/textSize and appearance/iconSize

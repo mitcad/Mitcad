@@ -24,10 +24,10 @@ use mitcad_model_drawing::P2;
 use mitcad_model_drawing::annotate::{
     AnnotationType, Drawn, PickPoint, Seen, SketchItem, ViewPick, Want, is_view_arc,
 };
-use mitcad_vec3::vec2::{sub as sub2, unit as unit2};
+use mitcad_vec3::vec2::{add as add2, scale as mul2, sub as sub2, unit as unit2};
 
 use super::{
-    Candidate, DrawingAnnotationsLocal, Found, ViewAt, in_view_plane, ref_pick, silhouettes,
+    AXES, Candidate, DrawingAnnotationsLocal, Found, ViewAt, in_view_plane, ref_pick, silhouettes,
     tangents, whole,
 };
 
@@ -190,8 +190,9 @@ pub(super) fn centre_of(mut c: Candidate) -> Candidate {
 /// centre and, after a first pick, its near and far tangent points (square
 /// to the first pick's straight edge, else along the line from its point
 /// `from`, view mm). A whole circle's tangent points are listed by a press
-/// held still (`held`) only, as a model circle's. Where a point of the
-/// model lies there, that point.
+/// held still (`held`) only, as a model circle's; that press also lists a
+/// circle's and an arc's points along the view's x and y (mitcad#7829).
+/// Where a point of the model lies there, that point.
 pub(super) fn with_points<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
@@ -218,6 +219,17 @@ pub(super) fn with_points<K: Kernel>(
                     .into_iter()
                     .filter_map(|d| tangents::extreme_pick(doc, view, &c, d)),
             );
+        }
+        // And in the list its quadrants along the view's x and y
+        // (mitcad#7829), an arc's where its sweep reaches them.
+        if held && let Seen::Circle { center, radius, .. } = c.found.seen {
+            points.extend(AXES.iter().filter_map(|&d| {
+                let quadrant = add2(center, mul2(d, radius));
+                tangents::extreme_pick(doc, view, &c, d).filter(|point| {
+                    let off = sub2(point.found.seen.point(), quadrant);
+                    off[0].hypot(off[1]) <= 1e-6
+                })
+            }));
         }
         for point in points {
             let p = point.found.seen.point();
@@ -266,14 +278,14 @@ pub(super) fn word(view: &ViewAt<'_>, pick: &ViewPick) -> Option<&'static str> {
     let circle = view.view_arcs.iter().any(|i| {
         matches!(i, SketchItem::Arc { id, start, end, .. } if *id == arc && is_circle(*start, *end))
     });
-    Some(
-        match (circle, pick.point.is_some(), pick.extreme.is_some()) {
-            (true, true, _) => "circle_center",
-            (true, _, true) => "circle_point",
-            (true, ..) => "circle",
-            (false, true, _) => "arc_center",
-            (false, _, true) => "arc_point",
-            (false, ..) => "arc",
-        },
-    )
+    // A side it keeps (mitcad#7829) is a tangent point too.
+    let tangent = pick.extreme.is_some() || pick.tangent.is_some();
+    Some(match (circle, pick.point.is_some(), tangent) {
+        (true, true, _) => "circle_center",
+        (true, _, true) => "circle_point",
+        (true, ..) => "circle",
+        (false, true, _) => "arc_center",
+        (false, _, true) => "arc_point",
+        (false, ..) => "arc",
+    })
 }

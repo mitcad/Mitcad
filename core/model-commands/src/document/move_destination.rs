@@ -203,6 +203,7 @@ impl<K: Kernel> MoveDestinationCommands<K> for Document<K> {
                 && self.features().all(|f| f.component != context.component)
                 && self.assembly().children(context.component).next().is_none();
         let target_world = self.path_transform(&context.target);
+        let standing = self.standing();
         let verify = |result: &Recomputed<K::Shape>| {
             for (uid, name, before, used) in &planes {
                 let Some(Datum::Plane(after)) = result.datums.get(uid).map(|d| d.value) else {
@@ -279,7 +280,7 @@ impl<K: Kernel> MoveDestinationCommands<K> for Document<K> {
             // (mitcad#6507), whose measured centers are in the component's
             // coordinates; analyses and unselectable items (mitcad#6520),
             // annotations and where sketches were made (mitcad#6523).
-            state.follow_placed_moved(&moved, &group.bodies, &at_target);
+            state.follow_placed_moved(&moved, &group.bodies, &at_target, &standing);
             state.keep_unselectable(&moved, &group.bodies, &context.source, &target);
             if !created {
                 state.rebase_masses(&group.bodies, &context.transform);
@@ -288,6 +289,9 @@ impl<K: Kernel> MoveDestinationCommands<K> for Document<K> {
                 state.rebase_nests(&group.bodies, &context.transform);
                 state.rebase_annotations(&moved, &group.bodies, &context.transform);
                 state.rebase_overlaps(&group.bodies, &context.transform);
+                // Their grain directions and directions down onto the
+                // print bed (mitcad#7678).
+                state.rebase_directions(&moved, &context.transform);
             }
             // Comments, decals and drawings' recorded bodies and picks of
             // the moved bodies (mitcad#2555), as Move into Component's.

@@ -29,6 +29,7 @@ button '^Yes$'
 wait-log '^Could not save .*/copy[.]mitcad:' 60
 wait-log 'cannot write .*/copy[.]mitcad: could not open it for writing: ' 10
 focus-dialog '^MitCad$' 30
+expect-widget-property messageBox icon Critical
 key Return
 focus-main
 wait-idle

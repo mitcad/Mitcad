@@ -4,13 +4,12 @@
 # check-all sources: core/serp core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: tools/ui-scripts/serp.mitcad-ui
 # .serp files (mitcad#1870) through the real UI, the shared input script
-# tools/ui-scripts/serp.mitcad-ui (also run by tools/ui-windows-serp-test.ps1
-# and tools/ui-macos-serp-test.sh) on the import's test file written by
-# mitcad-cli serp-test-file (B-reps OCCT wrote in its binary format, a
-# mesh, a hidden object, a block placed twice): --open of it makes a new
-# document of its five bodies, the block a component placed twice, nothing
-# asked; File > Import of it into that design asks where it goes and makes
-# a component named after the file; one undo step takes it back.
+# tools/ui-scripts/serp.mitcad-ui on the import's test file written by
+# mitcad-cli serp-test-file (B-reps OCCT wrote in its binary format, a mesh, a
+# hidden object, a block placed twice): --open of it makes a new document of
+# its five bodies, the block a component placed twice, nothing asked; File >
+# Import of it into that design asks where it goes and makes a component named
+# after the file; one undo step takes it back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-serp-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-serp.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-serp.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 

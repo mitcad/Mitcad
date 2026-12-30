@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Draft Analysis (mitcad#2166, GitHub mitcad/Mitcad#535), the shared input
 # script of tools/ui-draft-analysis-test.sh (Linux),
-# tools/ui-windows-draft-analysis-test.ps1 (Windows) and
-# tools/ui-macos-draft-analysis-test.sh (macOS), on draft-analysis.json
-# saved as draft-part.mitcad in the work folder: a 40 x 30 mm base (Body1)
-# extruded 10 mm with a 2 degree taper (walls at -2 degrees of draft from
-# +Z), a 20 x 10 mm boss on it with square walls (0 degrees), and Plane1,
-# the XZ plane moved 5 mm. With t = 10 tan 2 degrees and s = 10 / cos 2
-# degrees: the top faces (40 + 2t)(30 + 2t) = 1249.38 mm2, the boss' walls
-# 600 mm2, the base's walls (140 + 4t) s = 1414.83 mm2, the bottom 1200 mm2;
+# on draft-analysis.json saved as draft-part.mitcad in the work folder: a 40 x
+# 30 mm base (Body1) extruded 10 mm with a 2 degree taper (walls at -2 degrees
+# of draft from +Z), a 20 x 10 mm boss on it with square walls (0 degrees), and
+# Plane1, the XZ plane moved 5 mm. With t = 10 tan 2 degrees and s = 10 / cos 2
+# degrees: the top faces (40 + 2t)(30 + 2t) = 1249.38 mm2, the boss' walls 600
+# mm2, the base's walls (140 + 4t) s = 1414.83 mm2, the bottom 1200 mm2;
 # 4464.21 mm2 in all. ASCII only: the Windows runner copies it as ASCII.
 #   1. Inspect > Draft Analysis with the shown body, pulled along +Z at 1
 #      degree: along 1249.4, under 600.0 (the boss' walls), against 2614.8
@@ -82,6 +80,46 @@ key escape
 wait-log '^Command Draft Analysis cancelled' 20
 wait-log '^Draft analysis Draft1: pull [(]0, -?1, 0[)], angle 3: ' 60
 wait-idle 60
+
+# Thickness Analysis with its two limits, kept as shown.
+mark
+command inspect.thickness_analysis
+wait-log '^Thickness Analysis Bodies: 1 body' 20
+click-logged '^Panel Thickness Analysis input rules at '
+wait-log '^Panel Thickness Analysis input minimum at [0-9]+,[0-9]+$' 20
+type-in '^Panel Thickness Analysis input minimum at [0-9]+,[0-9]+$' '2.5 mm'
+type-in '^Panel Thickness Analysis input maximum at [0-9]+,[0-9]+$' '4 mm'
+wait-log '^Inspect Thickness Analysis: thinnest [0-9.]+ mm on Body1, thickest [0-9.]+ mm on Body1, under 2[.]5 mm: .*, over 4 mm: ' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Kept Thickness Analysis as Thickness1' 30
+wait-log '^Thickness analysis Thickness1: .*, under 2[.]5 mm: .*, over 4 mm: ' 60
+wait-idle 60
+
+# Symmetry Check about Plane1 with its own tolerance, kept as shown.
+mark
+command inspect.symmetry_check
+wait-log '^Symmetry Check Bodies: 1 body' 20
+click-logged '^Panel Symmetry Check input plane at '
+click-logged '^Browser Root/Construction/Plane1 at '
+type-in '^Panel Symmetry Check input tolerance at [0-9]+,[0-9]+$' '0.05 mm'
+wait-log '^Inspect Symmetry Check: plane [(][^)]*[)] normal [(]0, -?1, 0[)], tolerance 0[.]05 mm: Body1 ' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Kept Symmetry Check as Symmetry1' 30
+wait-log '^Symmetry check Symmetry1: plane [(][^)]*[)] normal [(]0, -?1, 0[)], tolerance 0[.]05 mm: ' 60
+wait-idle 60
+
+# Continuity Analysis of the part: sharp edges only.
+mark
+command inspect.continuity_analysis
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Inspect Continuity Analysis: [1-9][0-9]* edges: g2 0, g1 0, g0 [1-9][0-9]*, none 0, unmeasured 0; ' 60
+wait-idle 60
+key Escape
+wait-log '^Command Continuity Analysis cancelled$' 20
 
 # Saved: the runner finds the analysis in the file.
 mark

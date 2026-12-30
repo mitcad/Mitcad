@@ -22,6 +22,10 @@
 //!   longest first, until it is ruled out, shorter than
 //!   [`PairSettings::graze`], or the pair's measurements are used up. What
 //!   is left then is [`PairFound::unchecked`].
+//! - **Bodies that slide on each other all the way** (a pin turning in its
+//!   hole) are told at once ([`PairMotion::slides_throughout`],
+//!   mitcad#7642): what touches at the start and only moves along itself
+//!   from there needs no measurement at the positions after it.
 //! - **The start.** Bodies that touch where the motion starts do not run
 //!   into each other as long as no overlap appears; bodies that overlap
 //!   there, as long as it does not grow ([`Start`]).
@@ -261,6 +265,14 @@ pub trait PairMotion {
     /// from `a` to `b` only slide along themselves, so that nothing comes
     /// closer by it.
     fn slides(&mut self, a: f64, b: f64, movement: f64, keep: f64) -> Result<bool, Halt>;
+
+    /// Whether the two, which touch at the first of `positions`, only slide
+    /// along themselves from there to every other one, so that they overlap
+    /// at none: an answer that takes no measurement. False where it cannot
+    /// be told.
+    fn slides_throughout(&mut self, _positions: &[f64]) -> Result<bool, Halt> {
+        Ok(false)
+    }
 }
 
 /// How a pair is searched.
@@ -465,7 +477,14 @@ impl PairSearch {
         if halted.is_some() {
             unchecked.extend(ends(grid));
         } else {
-            halted = self.rule_out(pair, grid, &mut unchecked).err();
+            match self.slides_throughout(pair, grid) {
+                Ok(true) => {}
+                Ok(false) => halted = self.rule_out(pair, grid, &mut unchecked).err(),
+                Err(halt) => {
+                    unchecked.extend(ends(grid));
+                    halted = Some(halt);
+                }
+            }
         }
         let mut found = PairFound {
             start: self.start,
@@ -520,6 +539,20 @@ impl PairSearch {
             },
         };
         Ok(())
+    }
+
+    /// Whether bodies that touch at the start slide on each other over the
+    /// whole of `grid`, the middles of its spans asked too.
+    fn slides_throughout(&self, pair: &mut impl PairMotion, grid: &[f64]) -> Result<bool, Halt> {
+        if self.start != Start::Touching {
+            return Ok(false);
+        }
+        let positions: Vec<f64> = grid
+            .windows(2)
+            .flat_map(|w| [w[0], f64::midpoint(w[0], w[1])])
+            .chain(grid.last().copied())
+            .collect();
+        pair.slides_throughout(&positions)
     }
 
     /// Rules the spans of `grid` out or halves them, the one the bodies

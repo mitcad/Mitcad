@@ -15,7 +15,8 @@
 #      build machine (mitcad#2358); every ELF file finds its libraries
 #      inside it or in the system's library folders (ldd with an empty
 #      environment), none in the build's, Qt's or vcpkg's folders, and its
-#      RUNPATHs stay inside it. Each OCCT library calls its own copies of
+#      RUNPATHs stay inside it. No ELF file has debug information
+#      (mitcad#7769). Each OCCT library calls its own copies of
 #      the functions it defines (tools/occt-own-functions-test.sh,
 #      mitcad#2881). Static checks of what a user's system must
 #      have (mitcad#789), in seconds: no ELF file (nor the AppImage's
@@ -44,10 +45,10 @@
 #      renders the demo block with them (on the GPU, with the AppImage's
 #      kernels, when the worker has a CUDA device; mitcad#50). A release
 #      build (mitcad#202: configured with MITCAD_RENDER_REQUIRED_DEVICES
-#      naming CUDA, or --require-cuda) fails without the CUDA kernels and
-#      cuew's licence, and unless the worker lists CUDA among its GPU types,
-#      whether or not this machine has a GPU. HIP's kernels and the oneAPI
-#      device's libraries need their licences where they are (mitcad#7165).
+#      naming CUDA, or --require-cuda) fails without the CUDA and HIP
+#      kernels, the libraries of the oneAPI device and their licences, and
+#      unless the worker lists CUDA, HIP and ONEAPI among its GPU types
+#      (mitcad#7165), whether or not this machine has a GPU.
 #   2c. The bundled mitcad-cli as an AI assistant starts it (mitcad#1170):
 #      the AppImage's AppRun runs it for `MitCad.AppImage cli ...`
 #      (`cli --version` prints the CLI's version, the AppImage's), and with
@@ -113,9 +114,9 @@
 # Usage: tools/appimage-test.sh [--skip-stale] [--require-cuda] [--host-floors] [--browser <component>] <AppImage> [<built mitcad>] [<mitcad-release>]
 #   --skip-stale (the ctest app.appimage): exit 77, skipped, when there is
 #   no AppImage newer than the built mitcad.
-#   --require-cuda: the AppImage must have a release's GPU device, CUDA;
-#   implied when the built mitcad's build folder (its CMakeCache.txt)
-#   requires CUDA.
+#   --require-cuda: the AppImage must have a release's GPU devices (CUDA,
+#   HIP and oneAPI); implied when the built mitcad's build folder (its
+#   CMakeCache.txt) requires CUDA.
 #   --host-floors: the newest glibc, GLIBCXX and CXXABI the AppImage may
 #   need are this system's, not the oldest supported system's: for a trial
 #   version, which runs on systems as new as the one it was packaged on.
@@ -390,7 +391,9 @@ entry=$DIR/AppRun
 echo "ok   the entry point runs mitcad-cli for 'cli', else mitcad"
 # The HEIF decoder of image references (mitcad#850) when mitcad links it
 # (MITCAD_HEIF): shared libraries of their own, and their licence texts.
-if readelf -d "$DIR/usr/bin/mitcad" | grep -q 'NEEDED.*libheif'; then
+# readelf's output is read whole before it is searched (mitcad#7769).
+dynamic=$(readelf -d "$DIR/usr/bin/mitcad") || ui_fail "readelf could not read usr/bin/mitcad"
+if grep -q 'NEEDED.*libheif' <<< "$dynamic"; then
   for library in libheif libde265; do
     compgen -G "$DIR/usr/lib/$library.so*" > /dev/null || ui_fail "the AppImage has no $library"
     [ -e "$DIR/usr/share/doc/mitcad/licenses/vcpkg/$library/copyright" ] ||
@@ -511,6 +514,8 @@ FATBINS=$(compgen -G "$DIR/usr/lib/mitcad/cycles/lib/kernel_gfx*.fatbin.zst" | w
 if [ "$FATBINS" -gt 0 ]; then
   [ -e "$DIR/usr/share/doc/mitcad/licenses/cycles/hipew-license.txt" ] || ui_fail "the AppImage has HIP kernels but no hipew licence"
   echo "ok   $FATBINS HIP kernels ($(du -ch "$DIR"/usr/lib/mitcad/cycles/lib/kernel_gfx* | tail -1 | cut -f1)) and hipew's licence"
+elif [ "$REQUIRE_CUDA" = 1 ]; then
+  ui_fail "a release AppImage without HIP kernels (usr/lib/mitcad/cycles/lib/kernel_gfx*.fatbin.zst)"
 else
   echo "note no HIP kernels (a renderer without its HIP device)"
 fi
@@ -524,6 +529,8 @@ if [ -e "$DIR/usr/lib/libcycles_kernel_oneapi_jit.so" ]; then
   done
   compgen -G "$DIR/usr/lib/libze_loader.so*" > /dev/null && ui_fail "the AppImage bundles libze_loader, which comes with the GPU's driver"
   echo "ok   the oneAPI kernels ($(du -h "$DIR/usr/lib/libcycles_kernel_oneapi_jit.so" | cut -f1)), the SYCL runtime and their licences"
+elif [ "$REQUIRE_CUDA" = 1 ]; then
+  ui_fail "a release AppImage without oneAPI kernels (usr/lib/libcycles_kernel_oneapi_jit.so)"
 else
   echo "note no oneAPI kernels (a renderer without its oneAPI device)"
 fi
@@ -558,6 +565,9 @@ while IFS= read -r -d '' file; do
   [ "$(head -c 4 "$file" | od -An -c | tr -d ' ')" = '177ELF' ] || continue
   elves=$((elves + 1))
   relative=${file#"$DIR"/}
+  sections=$(readelf -SW "$file") || ui_fail "$relative: readelf could not read its sections"
+  [[ $sections != *" .debug_info "* ]] ||
+    ui_fail "$relative has debug information (.debug_info), which packaging/linux/strip-elf-files.sh strips"
   dynamic=$(readelf -d "$file" 2> /dev/null)
   runpath=$(sed -n 's/.*(R*U*N*PATH).*\[\(.*\)\]$/\1/p' <<< "$dynamic")
   runpaths=$(tr ':' '\n' <<< "$runpath")
@@ -604,6 +614,7 @@ done < <(find "$DIR" -type f -print0)
 [ "$elves" -gt 50 ] || ui_fail "only $elves ELF files"
 [ "$qt_users" -gt 0 ] || ui_fail "no ELF file links Qt"
 echo "ok   $elves ELF files: libraries inside the AppImage or the system's, RUNPATHs inside it, Qt only the AppImage's"
+echo "ok   no ELF file has debug information"
 echo "ok   the AppImage needs glibc $glibc or newer (at most $GLIBC_FLOOR), libstdc++ at most GLIBCXX_$GLIBCXX_FLOOR and CXXABI_$CXXABI_FLOOR"
 # Where the programs find the texture images (mitcad#2358): the model
 # looks beside the running program first (usr/bin/../share/mitcad/textures
@@ -764,12 +775,14 @@ if python3 -c 'import json, sys; sys.exit(0 if any(d.get("type") == "CUDA" for d
   grep -q "(CUDA) (asked for auto)" <<< "$device" || ui_fail "the AppImage's worker did not render on the GPU: $device"
 fi
 echo "ok   ${device:-no render device logged}"
-# The GPU type a release renders on, CUDA, listed on a machine without such a
+# The GPU types a release renders on, listed on a machine without such a
 # GPU too (mitcad#7165).
 gpu_types=$(python3 -c 'import json, sys; print(" ".join(t["type"] for t in json.loads(sys.argv[1]).get("gpu_types", [])))' \
   "$worker_devices" 2> /dev/null) || gpu_types=""
 if [ "$REQUIRE_CUDA" = 1 ]; then
-  [[ " $gpu_types " == *" CUDA "* ]] || ui_fail "a release's worker does not list CUDA among its GPU types: $worker_devices"
+  for type in CUDA HIP ONEAPI; do
+    [[ " $gpu_types " == *" $type "* ]] || ui_fail "a release's worker does not list $type among its GPU types: $worker_devices"
+  done
 fi
 echo "ok   the worker's GPU types: ${gpu_types:-none}"
 ui_stop_app

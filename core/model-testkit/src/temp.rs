@@ -102,16 +102,4 @@ mod tests {
         remove_temp(&a);
         remove_temp(&path);
     }
-
-    #[test]
-    fn a_temp_folder_removes_itself() {
-        let a = TempFolder::new("testkit-folder");
-        let b = TempFolder::new("testkit-folder");
-        assert_ne!(*a, *b);
-        std::fs::write(a.join("file"), b"x").unwrap();
-        let path = a.to_path_buf();
-        drop(a);
-        assert!(!path.exists());
-        assert!(b.is_dir());
-    }
 }

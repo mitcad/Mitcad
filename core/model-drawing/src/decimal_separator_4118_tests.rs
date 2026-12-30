@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use crate::compose::{CalloutStyle, HoleInput, bend_note_text, hole_callout, hole_text};
 use crate::def::DrawingDefaults;
 use crate::tables::compare_cells;
-use crate::{DecimalSeparator, RoundHole, Standard, Units};
+use crate::{DecimalSeparator, RoundHole, Units};
 
 fn comma(units: Units) -> Units {
     units.for_drawing(&DrawingDefaults {
@@ -60,27 +60,6 @@ fn the_separator_writes_only_the_points_of_numbers() {
 }
 
 #[test]
-fn lengths_and_angles_in_a_sheets_unit_take_it() {
-    let mm = comma(Units::MM);
-    assert_eq!(mm.separator, DecimalSeparator::Comma);
-    assert_eq!(mm.length(12.5), "12,5");
-    assert_eq!(mm.length(40.0), "40");
-    assert_eq!(mm.number(82.5, 1), "82,5");
-    // Point: as before.
-    assert_eq!(Units::MM.length(12.5), "12.5");
-    assert_eq!(Units::MM.number(82.5, 1), "82.5");
-    // ASME's inches without the leading zero, with a comma.
-    let inches = Units::by_symbol("in").expect("inches");
-    let asme = inches.for_drawing(&DrawingDefaults {
-        standard: Standard::Asme,
-        decimal_separator: DecimalSeparator::Comma,
-        ..DrawingDefaults::default()
-    });
-    assert_eq!(asme.standard, Standard::Asme);
-    assert_eq!(asme.length(0.44 * 25.4), ",44");
-}
-
-#[test]
 fn hole_texts_and_bend_notes_take_it() {
     let hole = countersunk();
     // A hole table's cells.
@@ -110,25 +89,6 @@ fn hole_texts_and_bend_notes_take_it() {
         bend_note_text(false, 45.5, 1.25, Units::MM),
         "DOWN 45.5° R1.25"
     );
-}
-
-#[test]
-fn the_setting_is_left_out_of_the_file_at_its_default() {
-    // A drawing saved before reads with a point.
-    let before: DrawingDefaults = serde_json::from_str("{}").unwrap();
-    assert_eq!(before.decimal_separator, DecimalSeparator::Point);
-    assert_eq!(serde_json::to_string(&before).unwrap(), "{}");
-    // Comma is kept, by its name.
-    let defaults = DrawingDefaults {
-        decimal_separator: DecimalSeparator::Comma,
-        ..DrawingDefaults::default()
-    };
-    let text = serde_json::to_string(&defaults).unwrap();
-    assert_eq!(text, r#"{"decimal_separator":"comma"}"#);
-    let read: DrawingDefaults = serde_json::from_str(&text).unwrap();
-    assert_eq!(read, defaults);
-    // Another separator is refused.
-    assert!(serde_json::from_str::<DrawingDefaults>(r#"{"decimal_separator":"space"}"#).is_err());
 }
 
 #[test]

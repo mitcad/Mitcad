@@ -53,6 +53,7 @@ import argparse
 import concurrent.futures
 import os
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 # Qt's own contexts: Qt's catalogue of the language translates them (the
@@ -219,22 +220,53 @@ def check(lookups, catalogues, written=None):
 
 
 # The sources whose texts the application may look up: MitCad's own (app/,
-# the model's names in core/), not the catalogues, builds or tests' caches.
+# the model's names in core/), not the catalogues, builds or caches, nor the
+# tests' sources (app/tests, each crate's tests/, the model's test crates):
+# a text only a test writes is never looked up, and they are a third of the
+# files (mitcad#7683).
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".h", ".mm", ".rs", ".json")
-SKIPPED_FOLDERS = frozenset(("build", "target", ".git", "__pycache__", "translations"))
+SKIPPED_FOLDERS = frozenset(("build", "target", ".git", "__pycache__", "translations",
+                             "tests", "model-tests", "model-testkit"))
+# How many source files are read at a time. The time goes to waiting for the
+# file system, not to computing, so this is not a count of cores.
+SOURCE_READERS = 16
+
+
+def source_folder(folder):
+    """(source files, folders to go on in) of one folder, each a path."""
+    files = []
+    folders = []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                if entry.name not in SKIPPED_FOLDERS:
+                    folders.append(entry.path)
+            elif entry.name.endswith(SOURCE_SUFFIXES):
+                files.append(entry.path)
+    return files, folders
+
+
+def read_source(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
 
 
 def source_texts(root):
-    """Every source file under root/app and root/core, each one text."""
-    parts = []
-    for top in ("app", "core"):
-        for current, folders, names in os.walk(os.path.join(root, top)):
-            folders[:] = sorted(name for name in folders if name not in SKIPPED_FOLDERS)
-            for name in sorted(names):
-                if name.endswith(SOURCE_SUFFIXES):
-                    with open(os.path.join(current, name), encoding="utf-8", errors="replace") as f:
-                        parts.append(f.read())
-    return parts
+    """Every source file under root/app and root/core, each one text, in the
+    order of their paths.
+
+    The folders are listed and the files read side by side (mitcad#7683): on
+    a node that reads the tree over the network and has not read it yet, each
+    of the thousands of files waits for the server a few times. Read one after
+    the other, the check took 39 and 49 s there for 8 s of computing."""
+    files = []
+    folders = [path for path in (os.path.join(root, top) for top in ("app", "core")) if os.path.isdir(path)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=SOURCE_READERS) as pool:
+        while folders:
+            level = list(pool.map(source_folder, folders))
+            files.extend(path for found, _ in level for path in found)
+            folders = [path for _, deeper in level for path in deeper]
+        return list(pool.map(read_source, sorted(files)))
 
 
 def literal(text):
@@ -459,7 +491,20 @@ def self_test():
     several = writer(lambda: ['tr("First file");\nauto open = "', 'Continued";\ntr("Second file");\n'])
     expect(several("First file") and several("Second file") and several("\nContinued") and
            not several("tr("), "the literals of several source files were not told apart")
-    gone ={("MainWindow", "Gone text", ""): "-", ("MainWindow", "Marked nowhere", ""): "-",
+    # The sources read from a tree (mitcad#7683): every folder of app/ and
+    # core/ at any depth, but no test's source, catalogue or other file.
+    with tempfile.TemporaryDirectory() as root:
+        for path, text in (("app/Top.cpp", "top"), ("app/a/b/Deep.hpp", "deep"), ("core/model/src/lib.rs", "model"),
+                           ("app/tests/unit/Test.cpp", "test"), ("core/model/tests/it.rs", "test"),
+                           ("core/model-tests/api/it.rs", "test"), ("app/translations/old.cpp", "catalogue"),
+                           ("app/a/notes.md", "notes"), ("tools/Tool.cpp", "tool")):
+            os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+            with open(os.path.join(root, path), "w", encoding="utf-8") as f:
+                f.write(text)
+        texts = source_texts(root)
+        expect(texts == ["top", "deep", "model"], "the sources read from a tree were %r" % texts)
+
+    gone = {("MainWindow", "Gone text", ""): "-", ("MainWindow", "Marked nowhere", ""): "-",
             ("MainWindow", "Two\nlines", ""): "-", ("MainWindow", "Open", ""): "-"}
     problems, stale = check(gone, complete, written)
     expect(stale == [("MainWindow", "Gone text", "")], "the stale lookups were %r" % stale)

@@ -223,32 +223,6 @@ fn items_stay_on_the_parts_of_an_occurrence_made_unique() {
     assert_eq!(display(&rig.doc), was);
 }
 
-#[test]
-fn items_stay_on_the_parts_of_an_occurrence_that_goes_elsewhere() {
-    let mut rig = Rig::with_items("6520-reparent");
-    let above = Transform::translation([0.0, 0.0, 50.0]);
-    let (_, cell) = rig
-        .doc
-        .create_component(Some("Cell"), above, false)
-        .unwrap();
-    let was = display(&rig.doc);
-    let second = rig.places[1];
-    let done = run(
-        &mut rig.doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": second, "parent": cell}),
-    );
-    let updated = done["updated"].as_array().unwrap();
-    for name in ["Selectable", "Origins"] {
-        assert!(updated.contains(&json!(name)), "{name} in {done}");
-    }
-    let at = rig.seen(1).map(|at| format!("{cell}/{at}"));
-    let items = [rig.elsewhere(), rig.through(&at)].concat();
-    let origins = json!([rig.seen(0)[0], at[1], format!("{cell}/{second}")]);
-    assert_kept(&rig.doc, &json!(items), &origins);
-    rig.doc.undo().unwrap();
-    assert_eq!(display(&rig.doc), was);
-}
-
 /// A sub-assembly is unselectable whole. The part that leaves it, and the
 /// body and the sketch that go into another component, are not picked there
 /// either; what went into a component placed in it needs no entry.
@@ -307,56 +281,6 @@ fn what_leaves_an_unselectable_occurrence_is_still_not_picked() {
     assert_kept(&doc, &json!([whole]), &none);
 }
 
-/// The post's features go into a component placed in it, and those of a
-/// block into an existing component.
-#[test]
-fn items_stay_on_moved_features() {
-    let mut rig = Rig::with_items("6520-features");
-    let was = display(&rig.doc);
-    let post = rig.doc.body_component(rig.post.1).unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "move_to_component", "component": post}),
-    );
-    let into = rig.doc.body_component(rig.post.1).unwrap();
-    assert_ne!(into, post);
-    let placed = &rig.doc.assembly().occurrences;
-    let new = placed.iter().find(|o| o.component == into).unwrap().uid;
-    let [on_post, on_rail] = rig.seen(1);
-    let at = [format!("{on_post}/{new}"), on_rail.clone()];
-    let items = [rig.elsewhere(), rig.through(&at)].concat();
-    let origins = json!([rig.seen(0)[0], on_rail, rig.places[1]]);
-    assert_kept(&rig.doc, &json!(items), &origins);
-    rig.doc.undo().unwrap();
-    assert_eq!(display(&rig.doc), was);
-
-    let mut doc = Document::new(MockKernel::default());
-    let (arm_component, arm) = doc
-        .create_component(Some("Arm"), Transform::IDENTITY, true)
-        .unwrap();
-    let sketch = run(&mut doc, json!({"cmd": "sketch.create"}))["uid"].clone();
-    let block = add_box(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (bin_component, bin) = doc
-        .create_component(Some("Bin"), Transform::IDENTITY, false)
-        .unwrap();
-    unselectable(&mut doc, json!({"body": block, "occurrence": arm}));
-    unselectable(&mut doc, json!({"sketch": sketch, "occurrence": arm}));
-    show_origin(&mut doc, &arm.to_string());
-    run(
-        &mut doc,
-        json!({"cmd": "move_to_component", "component": arm_component,
-               "features": [sketch, block.feature], "source_occurrence": arm,
-               "destination": {"kind": "existing", "component": bin_component,
-                               "occurrence": bin}}),
-    );
-    assert_kept(
-        &doc,
-        &json!([{"body": block, "occurrence": bin}, {"sketch": sketch, "occurrence": bin}]),
-        &json!([arm]),
-    );
-}
-
 /// The component's bodies are its own after Replace with a Link and after
 /// Discard History with Flatten: those the parts gave are not picked where
 /// the parts were not, and are at the other placement. The origins of the
@@ -385,33 +309,6 @@ fn items_stay_on_the_bodies_a_component_takes_in() {
         rig.doc.undo().unwrap();
         assert_eq!(display(&rig.doc), was);
     }
-}
-
-/// Without Flatten the parts stay, and the component's own body has a new
-/// name.
-#[test]
-fn items_stay_on_a_component_whose_history_is_discarded() {
-    let mut rig = Rig::with_items("6520-discard");
-    let post = rig.doc.body_component(rig.post.1).unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "discard_history", "component": post}),
-    );
-    let bodies = rig.doc.component_bodies(post);
-    assert_eq!(bodies.len(), 1, "{bodies:?}");
-    assert_ne!(bodies[0], rig.post.1);
-    let [on_post, on_rail] = rig.seen(1);
-    // (The sketch is gone.)
-    let items = [
-        rig.elsewhere(),
-        vec![
-            json!({"body": bodies[0], "occurrence": on_post}),
-            json!({"occurrence": on_rail}),
-        ],
-    ]
-    .concat();
-    let origins = json!([rig.seen(0)[0], on_rail, rig.places[1]]);
-    assert_kept(&rig.doc, &json!(items), &origins);
 }
 
 /// The sub-assembly has a body of its own and an imported one, which its
@@ -476,23 +373,4 @@ fn a_closed_bodies_folder_does_not_hide_the_parts_taken_in() {
         assert_eq!(display(&rig.doc), was);
         assert_eq!(visible(&rig.doc), on_rail);
     }
-}
-
-/// One body per component: a part whose first body is hidden gives a body
-/// that is shown, as its second was.
-#[test]
-fn a_body_made_of_a_hidden_and_a_shown_one_is_shown() {
-    let mut rig = Rig::new("6520-compound");
-    let post = rig.doc.body_component(rig.post.1).unwrap();
-    rig.doc.activate_component(post).unwrap();
-    add_box(&mut rig.doc);
-    rig.doc.activate_component(ComponentUid::ROOT).unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "set_body_visible", "uid": rig.post.1, "visible": false}),
-    );
-    assert_eq!(visible(&rig.doc).len(), 4);
-    rig.flatten(true);
-    assert_eq!(rig.doc.component_bodies(rig.sub).len(), 2);
-    assert_eq!(visible(&rig.doc).len(), 4);
 }

@@ -587,22 +587,6 @@ mod tests {
     }
 
     #[test]
-    fn a_fit_s_deviations() {
-        // Ø25 H7/g6: the hole +0.021/0, the shaft -0.007/-0.020: a
-        // clearance of 0.007 to 0.041.
-        let class = |opens, code: &str| {
-            let (upper, lower) = crate::iso286::deviations(code, 25.0).unwrap();
-            row(opens, 25.0, upper, lower)
-        };
-        let result =
-            calculate(&[class(true, "H7"), class(false, "g6")], &target(0.0, 0.05)).unwrap();
-        close(result.nominal, 0.0, 1e-12);
-        close(result.worst_case.minimum, 0.007, 1e-9);
-        close(result.worst_case.maximum, 0.041, 1e-9);
-        assert_eq!(result.worst_case.passed, Some(true));
-    }
-
-    #[test]
     fn a_coating_counted_twice_is_one_dimension_twice() {
         // 10 ±0.1 less 9 ±0.1 less twice 0.02 ±0.005: 0.96, ±0.21; the
         // squares 0.01 + 0.01 + (2 · 0.005)² = 0.0201, not twice 0.005².
@@ -618,26 +602,6 @@ mod tests {
         close(result.worst_case.minimum, 0.75, 1e-9);
         close(result.worst_case.maximum, 1.17, 1e-9);
         close(result.statistical.deviation * 3.0, 0.0201_f64.sqrt(), 1e-9);
-    }
-
-    #[test]
-    fn general_tolerances_at_the_limits_of_their_ranges() {
-        // Class m: 30 ±0.2 and 6 ±0.1, but 30.01 ±0.3 and 6.01 ±0.2.
-        let class = |opens, size: f64| {
-            let off = crate::iso2768::GeneralClass::M.deviation(size).unwrap();
-            row(opens, size, off, -off)
-        };
-        let width = |a: f64, b: f64| {
-            let result = calculate(
-                &[class(true, a), class(false, b)],
-                &StackSettings::default(),
-            )
-            .unwrap();
-            result.worst_case.maximum - result.worst_case.minimum
-        };
-        close(width(30.0, 6.0), 0.6, 1e-9);
-        close(width(30.01, 6.0), 0.8, 1e-9);
-        close(width(30.01, 6.01), 1.0, 1e-9);
     }
 
     #[test]

@@ -15,9 +15,7 @@
 #      gallery's categories; Publish makes the publication (no 3D view: the
 #      project's designs are not on this computer).
 #   6. The card then says Published.
-# Run by tools/ui-start-project-card-test.sh (Linux),
-# tools/ui-windows-start-project-card-test.ps1 (Windows) and
-# tools/ui-macos-start-project-card-test.sh (macOS).
+# Run by tools/ui-start-project-card-test.sh (Linux).
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

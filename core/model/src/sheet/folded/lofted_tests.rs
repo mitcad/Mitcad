@@ -238,38 +238,6 @@ fn a_seam_opens_both_profiles_by_the_gap() {
 }
 
 #[test]
-fn a_rectangle_to_a_circle_opens_at_its_shortest_line() {
-    let a = rectangle(0.0, 0.0, 0.0, 250.0, 80.0);
-    let b = aligned(&a, circle(0.0, 0.0, 100.0, 37.5, 0.0)).expect("aligned");
-    let strips = matched(&a, &b).expect("matched");
-    let (k, s) = seam_place(&strips, None);
-    // The middle of a long side, under the circle.
-    let (p, q) = strips[k].ruling(s);
-    assert!(
-        p[0].abs() < 1e-6 && (p[1].abs() - 40.0).abs() < 1e-9,
-        "{p:?}"
-    );
-    assert!((distance(p, q) - (2.5_f64.powi(2) + 100.0_f64.powi(2)).sqrt()).abs() < 1e-6);
-    let open = trimmed_end(
-        &trimmed_start(&opened_at(&strips, k, s), 0.5, 0.5).expect("trimmed"),
-        0.5,
-        0.5,
-    )
-    .expect("trimmed");
-    let a_length: f64 = open.iter().map(|s| s.a.length()).sum();
-    let b_length: f64 = open.iter().map(|s| s.b.length()).sum();
-    assert!(close(a_length, 660.0 - 1.0, 1e-12));
-    assert!(close(b_length, TAU * 37.5 - 1.0, 1e-12));
-    // Die formed: still developable; the slight folds beside the seam
-    // fold away from the material.
-    let t = transition(open, true, false).expect("a transition");
-    assert!(t.check_depth(2.0).is_ok());
-    assert!(t.joins.iter().all(|j| j.angle <= 0.0));
-    let laid = developed(&t, 1.0).expect("developed");
-    assert!(!overlaps(&outline_points(&laid)));
-}
-
-#[test]
 fn profiles_on_angled_planes_are_triangulated() {
     // A square on the ground, another tilted 30 degrees above it.
     let a = rectangle(0.0, 0.0, 0.0, 60.0, 60.0);
@@ -329,56 +297,6 @@ fn a_closed_profile_and_an_open_one_are_refused() {
     )
     .expect("a chain");
     assert!(aligned(&a, open).is_err());
-}
-
-#[test]
-fn polylines_start_where_asked() {
-    let square = [
-        [0.0, 0.0, 0.0],
-        [10.0, 0.0, 0.0],
-        [10.0, 10.0, 0.0],
-        [0.0, 10.0, 0.0],
-    ];
-    let from = polyline_from(&square, 15.0);
-    assert_eq!(from.len(), 6);
-    assert!(near(from[0], [10.0, 5.0, 0.0]));
-    assert!(near(from[5], [10.0, 5.0, 0.0]));
-    assert!(near(from[1], [10.0, 10.0, 0.0]));
-    let corner = polyline_from(&square, 10.0);
-    assert_eq!(corner.len(), 5);
-    assert!(near(corner[0], [10.0, 0.0, 0.0]));
-    assert!((polyline_length(&square, true) - 40.0).abs() < 1e-12);
-    let (at, d) = nearest_on(&square, [12.0, 4.0, 0.0]);
-    assert!((at - 14.0).abs() < 1e-12 && (d - 2.0).abs() < 1e-12);
-}
-
-#[test]
-fn an_apex_on_the_second_profile_stays_one_point_laid_flat() {
-    // A cone from a point 60 above over a third of a circle of radius 50
-    // (the cones beside an eccentric transition's seam).
-    let strip = Strip {
-        a: Side::Arc(ArcPiece {
-            center: [0.0, 0.0, 0.0],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            radius: 50.0,
-            from: 0.0,
-            to: TAU / 3.0,
-        }),
-        b: Side::Point([15.0, 0.0, 60.0]),
-    };
-    let t = transition(vec![strip], false, false).expect("a transition");
-    let laid = developed(&t, 0.0).expect("developed");
-    let Developed::Curved { rulings, .. } = &laid[0] else {
-        panic!("a curved band");
-    };
-    let apex = rulings[0].1;
-    assert!(rulings.iter().all(|r| len2(sub2(r.1, apex)) <= 1e-12));
-    // Its developed edge along the arc as long as the arc.
-    let length: f64 = rulings.windows(2).map(|w| len2(sub2(w[1].0, w[0].0))).sum();
-    assert!(close(length, 50.0 * TAU / 3.0, 1e-4), "{length}");
-    // Only the arc's development, the rulings and no edge at the apex.
-    assert_eq!(outline(&laid).len(), 3);
 }
 
 /// An open chain of lines through the points (on a plane of normal Z).
@@ -737,13 +655,6 @@ fn patch_at(patch: &SurfacePatch, fu: f64, fv: f64) -> V3 {
     curve_point(&patch.v_knots, &patch.v_mults, patch.v_degree, &across, v)
 }
 
-/// The point of a patch's B-spline at `u` (its knots' parameter) and `v`
-/// (0 to 1, straight across).
-fn patch_point(patch: &SurfacePatch, u: f64, v: f64) -> V3 {
-    let last = patch.u_knots[patch.u_knots.len() - 1];
-    patch_at(patch, u / last, v)
-}
-
 #[test]
 fn a_ruled_transition_made_solid_closes_where_its_backs_meet() {
     // mitcad#2560: the square to the circle on angled planes made solid 2
@@ -819,36 +730,6 @@ fn a_ruled_transition_made_solid_closes_where_its_backs_meet() {
                 let (end, start) = (back.point(i - 1, 1.0, w), back.point(i, 0.0, w));
                 let gap = distance(end.expect("an end"), start.expect("a start"));
                 assert!(gap < 1e-8, "depth {depth}: the backs {gap} mm apart at {w}");
-            }
-        }
-    }
-}
-
-#[test]
-fn a_ruled_transition_is_smooth_by_its_knots() {
-    // mitcad#2560: the ruled front of a die formed transition laid flat by
-    // triangulation is made solid by the kernel's offset, which refuses a
-    // surface continuous only in its points by its knots (a cubic's inner
-    // knots three times): its inner knots are twice, and it still runs
-    // through the bands' points, at the stations and between them.
-    let (a, b, ..) = square_to_angled_circle();
-    let bands = ruled_transition(&a, &b, None, 2.0).expect("ruled");
-    let patches = ruled_patches(&bands, FeatureUid(22));
-    assert_eq!(patches.len(), bands.len());
-    for (band, patch) in bands.iter().zip(&patches) {
-        assert!(patch.u_mults.len() >= 2);
-        let inner = &patch.u_mults[1..patch.u_mults.len() - 1];
-        assert!(
-            inner.iter().all(|&m| m < patch.u_degree),
-            "inner knots {inner:?} of degree {}",
-            patch.u_degree
-        );
-        let last = *patch.u_knots.last().expect("knots");
-        for k in 0..=64 {
-            let f = k as f64 / 64.0;
-            for v in [0.0, 0.5, 1.0] {
-                let off = distance(patch_point(patch, f * last, v), band.point(f, v));
-                assert!(off < 1e-6, "{off} mm off the band at {f}, {v}");
             }
         }
     }

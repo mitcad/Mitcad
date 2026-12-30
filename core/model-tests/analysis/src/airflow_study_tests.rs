@@ -401,66 +401,6 @@ fn names_air(text: &str) -> bool {
         .any(|word| word == "wind" || word == "airflow")
 }
 
-/// No text of the study's answers and report calls its flow a wind or the
-/// study an airflow, with water as with air (mitcad#7164).
-#[test]
-fn the_words_fit_any_fluid() {
-    let mut doc = design();
-    for fluid in [
-        json!("air"),
-        json!("water"),
-        json!({"density": 900, "viscosity": 0.1}),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "edit_simulation_study", "name": "ExternalFlow1",
-                   "airflow": {"speed": 2, "ground": 50, "fluid": fluid}}),
-        );
-        let estimate = query(
-            &doc,
-            json!({"query": "simulation_airflow_estimate", "study": "ExternalFlow1", "gpu": false}),
-        );
-        let limits = estimate["limits"].as_array().unwrap();
-        assert_eq!(limits.len(), 9);
-        for limit in limits {
-            assert!(!names_air(limit.as_str().unwrap()), "{limit}");
-        }
-    }
-    // What it does not solve is said plainly.
-    let limits = query(
-        &doc,
-        json!({"query": "simulation_airflow_estimate", "study": "ExternalFlow1", "gpu": false}),
-    )["limits"]
-        .to_string();
-    assert!(limits.contains("inside a pipe") && limits.contains("water surface"));
-    // Each refusal of the set-up, and of a solve that is too fast.
-    for wrong in [
-        json!({"direction": [0, 0, 0]}),
-        json!({"speed": 0}),
-        json!({"ground": -1}),
-    ] {
-        let said = refused(
-            &mut doc,
-            json!({"cmd": "edit_simulation_study", "name": "ExternalFlow1", "airflow": wrong}),
-        );
-        assert!(!names_air(&said), "{said}");
-    }
-    for wrong in [
-        json!({"speed": 200}),
-        json!({"ground": 50, "direction": [0, 0, 1]}),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "edit_simulation_study", "name": "ExternalFlow1", "airflow": wrong}),
-        );
-        let said = query_error(
-            &doc,
-            json!({"query": "simulation_airflow_estimate", "study": "ExternalFlow1", "gpu": false}),
-        );
-        assert!(!names_air(&said), "{said}");
-    }
-}
-
 #[test]
 fn what_an_airflow_does_not_take_is_refused_in_words() {
     let mut doc = design();

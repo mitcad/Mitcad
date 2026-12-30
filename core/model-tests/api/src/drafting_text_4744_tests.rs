@@ -134,8 +134,9 @@ fn text_styles_are_added_edited_and_listed() {
 fn texts_multileaders_and_tables_are_one_undo_step_each() {
     let mut doc = drawing();
     typed(&mut doc, "t");
-    typed(&mut doc, "0,50");
-    typed(&mut doc, "40,40");
+    // Its box drawn upwards: the text at the top left all the same.
+    typed(&mut doc, "0,40");
+    typed(&mut doc, "40,50");
     typed(&mut doc, "First line\nsecond");
     let r = enter(&mut doc);
     assert_eq!(r["ended"], "finished", "{r}");
@@ -171,6 +172,7 @@ fn texts_multileaders_and_tables_are_one_undo_step_each() {
     let e = entities(&doc);
     assert_eq!(kinds(&e), ["MTEXT", "MULTILEADER", "ACAD_TABLE"], "{e:?}");
     assert_eq!(e[0]["text"], "First line\\Psecond");
+    assert_eq!(e[0]["at"], json!([0.0, 50.0]));
     // One undo takes back the whole table, one more the multileader.
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(kinds(&entities(&doc)), ["MTEXT", "MULTILEADER"]);

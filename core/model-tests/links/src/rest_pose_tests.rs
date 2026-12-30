@@ -4,15 +4,14 @@
 //! moves earlier in its timeline read again in its order (mitcad#2902,
 //! GitHub mitcad/Mitcad#929), with the mock kernel.
 //!
-//! The design: Base:1 grounded; Key:1 slides along x on it (Joint1, rest
-//! 0, driven to 20 in the file) and is held by a ball joint (Joint2) on a
+//! The design: Base:1 grounded; Key:1 slides along x on it (Joint1, rest 0,
+//! driven to 20 in the file) and is held by a ball joint (Joint2) on a
 //! point of the root 20 along x, which cannot hold with Joint1 at rest;
 //! Other:1 slides along x on the Base too (Joint3, driven in the file, no
 //! rest), a mechanism of its own. Linked whole, Key's mechanism keeps the
 //! values the file has, with a line saying so, and Other's comes in at
-//! rest. A rigid group the design adds before its joints is read again
-//! before them, and one added last goes after the design's joints and
-//! before the joints the parent made later.
+//! rest. A rigid group the design adds last goes after the design's joints
+//! and before the joints the parent made later.
 
 use std::path::{Path, PathBuf};
 
@@ -226,41 +225,6 @@ fn a_mechanism_that_does_not_hold_at_rest_keeps_the_file_s_values() {
     assert_near(at(&doc, occurrence, "Other:1"), [0.0, 20.0, 10.0], "Other");
 }
 
-#[test]
-fn a_design_without_such_a_mechanism_comes_in_at_rest_without_a_line() {
-    // Without the ball joint, Key's slider comes in at its rest value.
-    let mut source = mechanism(5.0);
-    let ball = source.features().find(|f| f.name == "Joint2").unwrap().uid;
-    run(
-        &mut source,
-        json!({"cmd": "delete_feature", "uid": ball.to_string()}),
-    );
-    let dir = saved("2902-rest-plain", &source);
-    let mut doc = Document::new(MockKernel::default());
-    let (linked, occurrence) = insert(&mut doc, &dir);
-    assert_eq!(tree_features(&doc, linked).len(), 2);
-    assert_near(
-        at(&doc, occurrence, "Key:1"),
-        [0.0, 0.0, 10.0],
-        "Key at rest",
-    );
-    assert_near(at(&doc, occurrence, "Other:1"), [0.0, 20.0, 10.0], "Other");
-
-    // Read again (the file changed): no line about rest values.
-    run(
-        &mut source,
-        json!({"cmd": "drive_joint", "joint": "Joint3", "values": {"tx": 9}}),
-    );
-    write_source(&dir, &source);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "Mechanism", "base": base(&dir)}),
-    );
-    assert_eq!(reply["updated"], json!([linked.to_string()]), "{reply}");
-    let messages = reply["messages"].to_string();
-    assert!(!messages.contains("rest values"), "{messages}");
-}
-
 /// The design with Pin:1 above the Key, and a rigid group of the Key and
 /// the Pin when `group`: before the joints (`first`) or last.
 fn grouped(group: bool, first: bool) -> Document<MockKernel> {
@@ -299,23 +263,6 @@ fn grouped(group: bool, first: bool) -> Document<MockKernel> {
 }
 
 #[test]
-fn a_rigid_group_the_design_adds_before_its_joint_is_read_again_before_it() {
-    let dir = saved("2902-group-first", &grouped(false, false));
-    let mut doc = Document::new(MockKernel::default());
-    let (linked, _) = insert(&mut doc, &dir);
-    assert_eq!(tree_features(&doc, linked).len(), 1);
-
-    write_source(&dir, &grouped(true, true));
-    run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "Mechanism", "base": base(&dir)}),
-    );
-    let made = tree_features(&doc, linked);
-    assert_eq!(made.len(), 2, "{made:?}");
-    assert!(is_group(&doc, made[0]), "the group before the joint");
-}
-
-#[test]
 fn a_rigid_group_the_design_adds_last_goes_before_the_parent_s_later_joints() {
     let dir = saved("2902-group-last", &grouped(false, false));
     let mut doc = Document::new(MockKernel::default());
@@ -349,4 +296,15 @@ fn a_rigid_group_the_design_adds_last_goes_before_the_parent_s_later_joints() {
         position(&doc, made[1]) < position(&doc, parent),
         "the group before the joint made here after the link"
     );
+
+    // The design moves the group before its joint: read again, it is
+    // before the joint here too.
+    write_source(&dir, &grouped(true, true));
+    run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "Mechanism", "base": base(&dir)}),
+    );
+    let made = tree_features(&doc, linked);
+    assert_eq!(made.len(), 2, "{made:?}");
+    assert!(is_group(&doc, made[0]), "the group before the joint");
 }

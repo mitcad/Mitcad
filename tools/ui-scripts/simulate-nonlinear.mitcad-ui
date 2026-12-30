@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Nonlinear studies in the Simulate workspace (mitcad#3279, app/COMMANDS.md "The
 # Simulate workspace: nonlinear studies"), the input script of
-# tools/ui-simulate-nonlinear-test.sh and app.ui-windows-simulate-nonlinear,
-# on tools/ui-scripts/simulate-nonlinear.json (a 100 x 20 x 10 block and the
-# material Shop steel with its elastic values, yield and tensile strength
-# and no stress–strain curve):
+# tools/ui-simulate-nonlinear-test.sh, on
+# tools/ui-scripts/simulate-nonlinear.json (a 100 x 20 x 10 block and the
+# material Shop steel with its elastic values, yield and tensile strength and
+# no stress–strain curve):
 #
 #   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type
 #      Nonlinear;
@@ -18,7 +18,7 @@
 #   4. Results: the last step shown with the tensile strength against its
 #      largest stress (mitcad#3354); the equivalent plastic strain; Animate
 #      Steps shows the steps one after another, Escape stops it; before it
-#      the displacement along Z in Green to Red, whose legend and note have
+#      the displacement along Z in Traffic Palette, whose legend and note have
 #      the magnitude of the downward movement as the red end (mitcad#7529);
 #   5. Convergence lists the iterations of each step; Load–Displacement
 #      lists the displacement at a point at each step and draws them as a
@@ -124,8 +124,8 @@ wait-log '^Simulation results overlay: Nonlinear1 Step 2 plastic_strain, '
 mark
 qt-choice input_quantity 'Displacement Z'
 wait-log '^Simulation results overlay: Nonlinear1 Step 2 displacement_z, .* -[0-9.e-]+ mm to '
-qt-choice input_colors 'Green to Red'
-wait-log '^Simulation legend: Displacement Z, Step 2 [(]magnitude[)]: 0 mm to [0-9.e-]+ mm; .*colors: Green to Red'
+qt-choice input_colors 'Traffic Palette'
+wait-log '^Simulation legend: Displacement Z, Step 2 [(]magnitude[)]: 0 mm to [0-9.e-]+ mm; .*palette: Traffic Palette'
 wait-log '^Panel Results note legend: Magnitude 0${nbsp}mm [(]green[)] to [0-9.e-]+${nbsp}mm [(]red[)]'
 reveal-widget input_animate_steps
 wait-idle

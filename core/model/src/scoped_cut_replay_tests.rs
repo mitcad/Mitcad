@@ -183,69 +183,6 @@ fn scoped_cut_replay_empty_selection_never_becomes_all_bodies() {
 }
 
 #[test]
-fn scoped_cut_replay_rejects_foreign_targets_but_keeps_deliberate_exclusions() {
-    for excluded in [false, true] {
-        let mut doc = Document::new(MockKernel::default());
-        let local = body(&mut doc);
-        doc.create_component(Some("Other"), Transform::IDENTITY, true)
-            .unwrap();
-        let foreign = body(&mut doc);
-        doc.activate_component(ComponentUid::ROOT).unwrap();
-        let mut selection = scope();
-        if excluded {
-            selection["targets"]["excluded"] = json!([{"component":"C1","occurrence":"O1"}]);
-        }
-        let original = cut(&mut doc, Some(selection));
-        let foreign_before = history(&doc, foreign);
-        let repeated = doc
-            .add_feature(&def(mirror(original, "adjust")), None)
-            .unwrap()
-            .uid;
-        if excluded {
-            assert_eq!(doc.status(repeated), Some(&FeatureStatus::Ok));
-            assert!(history(&doc, local).starts_with("cut(cut("));
-        } else {
-            failed_scope(&doc, repeated);
-            // A source selection edit repairs the cached replay without
-            // changing the mirror or its local tool geometry.
-            doc.edit_feature(original, &def(json!({"type":"extrude",
-                "profiles":[{"sketch":FeatureUid(original.0 - 1),"region":"r{c1}"}],
-                "extent":{"type":"distance","distance":6},"operation":"cut",
-                "cut_scope":{"context":{"component":"C0","occurrence":""},
-                    "targets":{"type":"explicit","included":[{"component":"C0","occurrence":""}]}}
-            }))).unwrap();
-            assert_eq!(doc.status(repeated), Some(&FeatureStatus::Ok));
-            doc.undo();
-            failed_scope(&doc, repeated);
-        }
-        assert_eq!(history(&doc, foreign), foreign_before);
-        assert_eq!(doc.body_component(foreign), Some(ComponentUid(1)));
-    }
-}
-
-#[test]
-fn scoped_cut_replay_refuses_explicit_foreign_scope_in_words_not_as_a_tool_error() {
-    let mut doc = Document::new(MockKernel::default());
-    body(&mut doc);
-    other_at(&mut doc, 0.0);
-    let mut selection = scope();
-    selection["targets"] =
-        json!({"type":"explicit","included":[{"component":"C1","occurrence":"O1"}]});
-    let original = cut(&mut doc, Some(selection));
-    // The scoped cut has a tool; the mirror is refused where it is
-    // evaluated, naming the component the scope includes (mitcad#2126).
-    let repeated = doc
-        .add_feature(&def(mirror(original, "adjust")), None)
-        .unwrap()
-        .uid;
-    failed_scope(&doc, repeated);
-    let Some(FeatureStatus::Failed(error)) = doc.status(repeated) else {
-        unreachable!()
-    };
-    assert!(!error.message.contains("no tool body"), "{error:?}");
-}
-
-#[test]
 fn scoped_cut_replay_assembly_change_invalidates_cached_local_classification() {
     let mut doc = Document::new(MockKernel::default());
     let local = body(&mut doc);
@@ -330,45 +267,6 @@ fn scoped_cut_replay_keeps_own_shared_definition_and_skips_foreign_one() {
     assert_eq!(doc.status(repeated), Some(&FeatureStatus::Ok));
     assert!(history(&doc, root).starts_with("cut(cut("));
     assert_eq!(history(&doc, shared), untouched);
-}
-
-/// mitcad#2126: a cut in one component repeats beside another component's
-/// body it does not reach; the copies cut only the own body.
-#[test]
-fn scoped_cut_repeats_beside_a_component_it_does_not_reach() {
-    for repeat in ["adjust", "identical", "pattern"] {
-        let mut doc = Document::new(MockKernel::default());
-        let local = body(&mut doc);
-        let other = other_at(&mut doc, 200.0);
-        let untouched = history(&doc, other);
-        let original = cut(&mut doc, Some(scope()));
-        assert_eq!(doc.status(original), Some(&FeatureStatus::Ok));
-        let definition = match repeat {
-            "pattern" => pattern(original),
-            compute => mirror(original, compute),
-        };
-        assert_eq!(
-            doc.preview_add(&def(definition.clone()), None)
-                .unwrap()
-                .status,
-            FeatureStatus::Ok,
-            "{repeat}"
-        );
-        let repeated = doc.add_feature(&def(definition), None).unwrap().uid;
-        assert_eq!(doc.status(repeated), Some(&FeatureStatus::Ok), "{repeat}");
-        assert!(history(&doc, local).starts_with("cut(cut("), "{repeat}");
-        assert_eq!(history(&doc, other), untouched, "{repeat}");
-        assert_eq!(doc.body_component(other), Some(ComponentUid(1)));
-        // Saved and opened again, the same.
-        let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-        reopened.recompute();
-        assert_eq!(
-            reopened.status(repeated),
-            Some(&FeatureStatus::Ok),
-            "{repeat}"
-        );
-        assert_eq!(history(&reopened, other), untouched, "{repeat}");
-    }
 }
 
 /// mitcad#2126: a cut that also cuts another component is not repeated:

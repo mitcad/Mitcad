@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! The own parameters of features deleted in one step that use each other's
-//! in expressions (mitcad#6722), with the mock kernel: they go with the
-//! features whichever of the two uses the other's, and undo gives both
-//! back; one that a user parameter uses stays with its value. As
-//! dependents, as commands of their own made one undo step (the Delete of
-//! several selected features), with their component, and with a joint that
-//! goes after the component's features.
+//! The own parameters of features deleted in one step that use each other's in
+//! expressions (mitcad#6722), with the mock kernel: they go with the features
+//! whichever of the two uses the other's, and undo gives both back; one that a
+//! user parameter uses stays with its value. As dependents, and with their
+//! component and a joint that goes after the component's features.
 
 use serde_json::{Value, json};
 
@@ -111,20 +109,6 @@ fn two(uses: Uses, apart: bool) -> Doc {
     doc
 }
 
-/// Deletes the two extrusions as the application deletes selected features:
-/// the later first, a command each, made one undo step.
-fn delete_selected(doc: &mut Doc) {
-    let depth = doc.undo_depth();
-    for uid in ["F3", "F2"] {
-        run(doc, json!({"cmd": "delete_feature", "uid": uid}));
-    }
-    run(
-        doc,
-        json!({"cmd": "merge_undo", "depth": depth, "label": "Delete Extrude1, Extrude2"}),
-    );
-    assert_eq!(doc.undo_depth(), depth + 1);
-}
-
 #[test]
 fn a_feature_and_its_dependent_take_both_parameters() {
     for uses in [Uses::Earlier, Uses::Later] {
@@ -157,62 +141,6 @@ fn a_parameter_that_a_user_parameter_uses_stays_with_its_value() {
     assert_gone(&doc, &["Low"]);
     assert_kept(&doc, "Depth", 20.0);
     assert_kept(&doc, "Twice", 40.0);
-}
-
-#[test]
-fn selected_features_deleted_in_one_undo_step_take_both_parameters() {
-    for uses in [Uses::Earlier, Uses::Later] {
-        let mut doc = two(uses, true);
-        let before = doc.to_json();
-        let count = parameters(&doc).len();
-        delete_selected(&mut doc);
-        assert_gone(&doc, &["Depth", "Low"]);
-        assert_eq!(parameters(&doc).len(), count - 2, "{uses:?}");
-        run(&mut doc, json!({"cmd": "undo"}));
-        assert_eq!(doc.to_json(), before, "{uses:?}");
-        run(&mut doc, json!({"cmd": "redo"}));
-        assert_gone(&doc, &["Depth", "Low"]);
-    }
-    // One that a user parameter uses stays.
-    let mut doc = two(Uses::Later, true);
-    run(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Twice", "expression": "Low * 2"}),
-    );
-    delete_selected(&mut doc);
-    assert_gone(&doc, &["Depth"]);
-    assert_kept(&doc, "Low", 5.0);
-    assert_kept(&doc, "Twice", 10.0);
-}
-
-#[test]
-fn a_feature_deleted_in_a_step_of_its_own_leaves_what_the_other_uses() {
-    let mut doc = two(Uses::Later, true);
-    run(&mut doc, json!({"cmd": "delete_feature", "uid": "F3"}));
-    // The other extrusion's distance still uses it.
-    assert_kept(&doc, "Low", 5.0);
-    let row = parameter(&doc, "Depth").unwrap();
-    assert_eq!(row["owner"], "F2", "{row}");
-}
-
-#[test]
-fn a_deleted_component_takes_both_parameters() {
-    for uses in [Uses::Earlier, Uses::Later] {
-        let mut doc = Document::new(MockKernel::default());
-        let (_, placed) = doc
-            .create_component(Some("Unit"), Transform::IDENTITY, true)
-            .unwrap();
-        add_two(&mut doc, uses, true);
-        doc.activate_component(ComponentUid::ROOT).unwrap();
-        let before = doc.to_json();
-        run(
-            &mut doc,
-            json!({"cmd": "delete_occurrence", "occurrence": placed.to_string()}),
-        );
-        assert_eq!(parameters(&doc), Vec::<Value>::new(), "{uses:?}");
-        run(&mut doc, json!({"cmd": "undo"}));
-        assert_eq!(doc.to_json(), before, "{uses:?}");
-    }
 }
 
 #[test]

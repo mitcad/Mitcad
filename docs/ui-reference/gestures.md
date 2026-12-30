@@ -89,8 +89,9 @@
   error colour with the reason as its label, and the click there changes
   nothing of what was placed. Ctrl held hides a feature's preview and its
   handles (mitcad#1421), but not the picks' markers: they say what a
-  Ctrl + click does there. A preview that
-  follows the pointer over a surface keeps following on that surface's
+  Ctrl + click does there. A component does not follow the pointer
+  ([Placing a component](../ui/view.md#placing-a-component)); over a grid,
+  where it may, the preview keeps following on that surface's
   plane across its gaps, holes and small faces, and stays where it was
   shown last when the pointer leaves it; it never jumps back to a default
   place (the origin) once it has shown a real one.

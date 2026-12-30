@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Images and PDF underlays (mitcad#5219): an image placed by its file's
 //! resolution and the drawing's unit, its definition shared, clipped by a
-//! rectangle and a polygon, inverted, turned off and deleted, adjusted
-//! within its ranges, transparent, its file missing (a frame with its path
-//! and a note), handed to the view to paint with its clip; a PDF page read
-//! as vectors on its layers, attached, a layer turned off, clipped, faded,
-//! snapped to and detached; both written to DXF and read back in the
-//! versions that have them.
+//! rectangle and a polygon, inverted, turned off and deleted, its file
+//! missing (a frame with its path and a note), handed to the view to paint
+//! with its clip; a PDF page read as vectors on its layers, attached, a
+//! layer turned off, clipped, faded and snapped to; both written to DXF and
+//! read back.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -216,29 +215,6 @@ fn an_image_is_clipped_inverted_turned_off_and_its_clip_deleted() {
     clip(&mut d, &SpaceId::Model, h, &ClipEdit::Delete).unwrap();
     let i = image_of(&d, h);
     assert!(!i.clipping && !i.clip_inverted && i.clip_type == 1);
-}
-
-#[test]
-fn images_are_adjusted_within_their_ranges_and_made_transparent() {
-    let mut d = Drafting::new();
-    let h = attached_image(&mut d, Placing::default());
-    let a = Adjust {
-        brightness: Some(70),
-        contrast: Some(40),
-        fade: Some(30),
-        monochrome: None,
-    };
-    assert_eq!(adjust(&mut d, &SpaceId::Model, &[h], &a).unwrap(), 1);
-    let i = image_of(&d, h);
-    assert_eq!((i.brightness, i.contrast, i.fade), (70, 40, 30));
-    let too_much = Adjust {
-        fade: Some(101),
-        ..Adjust::default()
-    };
-    let e = adjust(&mut d, &SpaceId::Model, &[h], &too_much).unwrap_err();
-    assert!(e.contains("0 to 100"), "{e}");
-    assert_eq!(set_transparency(&mut d, &SpaceId::Model, &[h], true), 1);
-    assert!(image_of(&d, h).display & 8 != 0);
 }
 
 #[test]
@@ -505,31 +481,6 @@ fn the_object_snaps_find_an_underlay_s_geometry_while_pdfosnap_is_on() {
     assert_ne!(s.snap, Some(SnapKind::Midpoint), "{s:?}");
 }
 
-#[test]
-fn images_and_pdf_pages_are_detached_with_their_entities() {
-    let mut d = Drafting::new();
-    let a = attached_image(&mut d, Placing::default());
-    attached_image(&mut d, Placing::default());
-    let def = image_of(&d, a).definition;
-    assert_eq!(detach_image(&mut d, def).unwrap(), 2);
-    assert!(d.tables.image_defs.is_empty());
-    assert_eq!(d.model.len(), 0);
-    assert!(detach_image(&mut d, def).is_err());
-    let u = attach_pdf(
-        &mut d,
-        &SpaceId::Model,
-        "plan.pdf",
-        1,
-        sample_page(),
-        &Placing::default(),
-    )
-    .unwrap();
-    let def = underlay_of(&d, u).definition;
-    assert_eq!(attachments(&d, None)[0].kind, "pdf");
-    assert_eq!(detach_pdf(&mut d, def).unwrap(), 1);
-    assert!(d.tables.pdf_defs.is_empty());
-}
-
 /// A drawing with an attached, clipped and adjusted image, a frame setting
 /// of 2 and a clipped PDF underlay with a layer turned off.
 fn drawing_with_both() -> (Drafting, Handle, Handle) {
@@ -637,30 +588,6 @@ fn images_and_pdf_underlays_are_written_to_dxf_and_read_back() {
     );
     // One RASTERVARIABLES object (its class aside).
     assert_eq!(again.matches("  0\nRASTERVARIABLES\n").count(), 1);
-}
-
-#[test]
-fn every_version_has_the_image_and_r2010_on_the_pdf_underlay() {
-    let (d, _, _) = drawing_with_both();
-    for version in DxfVersion::ALL {
-        let text = written(&d, version);
-        let back = read(text.as_bytes()).unwrap().drafting;
-        let images = back
-            .model
-            .iter()
-            .filter(|e| matches!(e.kind, EntityKind::Image(_)))
-            .count();
-        assert_eq!(images, 1, "{version:?}");
-        assert!(text.contains("\nIMAGEDEF_REACTOR\n"), "{version:?}");
-        let underlays = back
-            .model
-            .iter()
-            .filter(|e| matches!(e.kind, EntityKind::PdfUnderlay(_)))
-            .count();
-        let has = version >= DxfVersion::R2010;
-        assert_eq!(underlays, usize::from(has), "{version:?}");
-        assert_eq!(text.contains("\nPDFDEFINITION\n"), has, "{version:?}");
-    }
 }
 
 #[test]

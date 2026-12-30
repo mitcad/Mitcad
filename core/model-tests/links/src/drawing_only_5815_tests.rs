@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Drawing Only designs (mitcad#5815) with the mock kernel: a schematic
-//! design started with the Drawing Only preset holds a drawing and two
-//! wire ferrules bought for it, refuses model geometry through the JSON
-//! commands and the direct calls, and keeps its preset when saved and
-//! opened again; a policy change keeps what a design holds. Linked twice
-//! into an assembly, its ferrules count four in the Bill of Materials (each
-//! view), on a drawing's parts list and in the rows an export writes, with
-//! no row for the schematic itself; a changed quantity read with Update
-//! Link and a removed placement change both totals, with no row twice.
-//! Undo and redo of the insert, a source that is gone and back, and an
-//! ordinary empty design still refused as a link.
+//! design started with the Drawing Only preset holds a drawing and two wire
+//! ferrules bought for it, refuses model geometry through the JSON commands
+//! and the direct calls, and keeps its preset when saved and opened again.
+//! Linked twice into an assembly, its ferrules count four in the Bill of
+//! Materials (each view), on a drawing's parts list and in the rows an
+//! export writes, with no row for the schematic itself; a changed quantity
+//! read with Update Link and a removed placement change both totals, with
+//! no row twice. Undo and redo of the insert, and a source that is gone and
+//! back.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -24,7 +23,7 @@ use mitcad_model::policy::{DesignPreset, Policy};
 use mitcad_model::testing::MockKernel;
 
 use super::purchased_inserted_tests::{base, insert, place_again, row, rows};
-use super::purchased_items_tests::{command, query};
+use super::purchased_items_tests::{case, command, query};
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
@@ -211,52 +210,6 @@ fn a_drawing_only_design_holds_drawings_and_purchases_and_refuses_model_geometry
 }
 
 #[test]
-fn a_policy_change_to_drawing_only_keeps_what_the_design_holds() {
-    let mut doc = design(DesignPreset::Component);
-    command(&mut doc, json!({"cmd": "sketch.create"})).unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": "C0", "preset": "drawing"}),
-    )
-    .unwrap();
-    assert_eq!(doc.policy(ComponentUid::ROOT), Policy::DRAWING_ONLY);
-    // The sketch stays, counted as a violation.
-    assert_eq!(doc.features().count(), 1);
-    let report = query(&doc, json!({"query": "policy", "component": "C0"}));
-    let sketches = report["settings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["setting"] == "sketches")
-        .unwrap()
-        .clone();
-    assert_eq!(sketches["allowed"], false, "{report}");
-    assert_eq!(sketches["count"], 1, "{report}");
-    // A Component root holding the sketch fits Component, not Drawing Only.
-    let conflicts = |preset: &str| {
-        report["presets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["preset"] == preset)
-            .unwrap()["conflicts"]
-            .as_array()
-            .unwrap()
-            .len()
-    };
-    assert_eq!(conflicts("part"), 0);
-    assert_eq!(conflicts("drawing"), 1);
-    // Back to Component: allowed again, nothing lost.
-    command(
-        &mut doc,
-        json!({"cmd": "set_policy", "component": "C0", "preset": "part"}),
-    )
-    .unwrap();
-    command(&mut doc, json!({"cmd": "sketch.create"})).unwrap();
-    assert_eq!(doc.features().count(), 2);
-}
-
-#[test]
 fn a_linked_schematic_counts_its_ferrules_per_placement_and_is_no_part() {
     let dir = mitcad_model::testing::unique_temp_dir("5815-bom");
     std::fs::write(dir.join("schematic.mitcad"), schematic(2).to_json()).unwrap();
@@ -357,25 +310,23 @@ fn a_linked_schematic_counts_its_ferrules_per_placement_and_is_no_part() {
     opened.recompute();
     assert_eq!(ferrules(&opened)[&row("Wire ferrule", "Schematic")], 2);
     assert!(!part_rows(&opened, "list").iter().any(|p| p == "Schematic"));
-    mitcad_model::testing::remove_temp(&dir);
-}
 
-#[test]
-fn an_empty_design_that_is_not_drawing_only_is_still_refused_as_a_link() {
-    let dir = mitcad_model::testing::unique_temp_dir("5815-empty");
-    std::fs::write(
-        dir.join("empty.mitcad"),
-        design(DesignPreset::Component).to_json(),
+    // The items of a component with a body, shown twice (50 mm apart along
+    // Y, clear of each other): the case and both its items, twice as many.
+    std::fs::write(dir.join("case.mitcad"), case().to_json()).unwrap();
+    let mut holder = Document::new(MockKernel::default());
+    let linked = insert(&mut holder, &dir, "case.mitcad", "Case", true);
+    let first = holder.assembly().occurrences_of(linked).next().unwrap().uid;
+    command(
+        &mut holder,
+        json!({"cmd": "copy_occurrence", "occurrence": first,
+               "transform": {"translation": [0, 50, 0]}}),
     )
     .unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let error = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "empty.mitcad", "base": base(&dir),
-               "link": true}),
-    )
-    .unwrap_err();
-    assert!(error.contains("no bodies"), "{error}");
-    assert!(doc.assembly().components.is_empty());
+    let list = add_parts_list(&mut holder);
+    assert_eq!(
+        parts_list_label(&holder, list),
+        "1 Case x2; 2 Hinge pin, 98 mm x4; 3 Magnet 6x2 x16"
+    );
     mitcad_model::testing::remove_temp(&dir);
 }

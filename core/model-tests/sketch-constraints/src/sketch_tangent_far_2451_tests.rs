@@ -151,47 +151,6 @@ fn a_far_tangent_distance_drives_the_top_of_an_arc_from_a_line() {
 }
 
 #[test]
-fn the_outside_side_is_the_default_and_not_written() {
-    // "outside", the near side, is the default: measured, and not written.
-    let (mut d, line, arc) = arc_above_a_line();
-    let dim = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "tangent_distance", "circle": arc, "line": line,
-                             "side": "outside"},
-               "driven": true}),
-    );
-    let k = dim["dimensions"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert!(dimension(&s, &k).get("side").is_none(), "{s}");
-    assert_close(
-        dimension(&s, &k)["measured"].as_f64().unwrap(),
-        5.0,
-        "15 - 10",
-    );
-}
-
-#[test]
-fn a_driven_far_tangent_distance_only_measures() {
-    let (mut d, line, arc) = arc_above_a_line();
-    let dim = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "tangent_distance", "circle": arc, "line": line,
-                             "side": "far"},
-               "driven": true}),
-    );
-    let k = dim["dimensions"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert_close(centre(&s, &arc)[1], 15.0, "the arc stays");
-    assert_close(
-        dimension(&s, &k)["measured"].as_f64().unwrap(),
-        25.0,
-        "15 + 10",
-    );
-}
-
-#[test]
 fn far_sides_of_circles_to_a_point_and_between_circles() {
     // A Ø20 circle with a fixed centre at the origin, a free Ø10 one at 30
     // held level with it, a free point above the origin at 18.

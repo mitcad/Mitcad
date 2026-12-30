@@ -12,14 +12,11 @@
 # section's sketch opened from the edit and finished (mitcad#6198); a new surface loft
 # along a Centerline picked with Guide Type Centerline reports its
 # connection lines, opens a section's sketch from the panel and comes back.
-# The shared input script tools/ui-scripts/loft-matching.mitcad-ui (also run
-# by tools/ui-windows-loft-matching-test.ps1 and
-# tools/ui-macos-loft-matching-test.sh) on a design that mitcad-cli makes
-# (tools/ui-scripts/loft-matching.json).
+# The shared input script tools/ui-scripts/loft-matching.mitcad-ui on a design
+# that mitcad-cli makes (tools/ui-scripts/loft-matching.json).
 #
 # UI_CHROME=docked or floating runs it in that layout, UI_LOFT_NEW_ONLY=1 the
-# script's part 2 only, the new surface loft (both: tools/
-# ui-loft-matching-small-screen-test.sh).
+# script's part 2 only, the new surface loft.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-loft-matching-test.sh
@@ -29,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-loft-matching.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-loft-matching.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 script=$here/ui-scripts/loft-matching.mitcad-ui
@@ -45,7 +42,7 @@ export MITCAD_TEST_INPUT=$script
 design=$work/loft-matching.mitcad
 "$cli" run "$here/ui-scripts/loft-matching.json" --save "$design" || exit 1
 ui_start_display
-ui_start_app --ui=qt --no-mcp ${UI_CHROME:+"--chrome=$UI_CHROME"} --open "$design"
+ui_start_app --ui=qt --no-mcp --open "$design"
 for _ in $(seq 1 1200); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2

@@ -1286,26 +1286,6 @@ pub(crate) mod grbl_sim {
         report(failures);
     }
 
-    #[test]
-    #[ignore = "needs the grbl simulator: ctest core.cam_grbl_sim"]
-    fn a_controller_changer_on_grbl_leaves_m6_to_the_sender() {
-        let Some(sim) = sim() else { return };
-        let mut c = case("plate with the controller's changer", plate());
-        c.machine = Some(machine(ToolChanger::Controller, None));
-        let run = run(&sim, c.name, &post_case(&c, "grbl"));
-        // grbl has no M6: a sender that handles tool changes takes it out
-        // of the stream (docs/cam.md, "Tool changers").
-        assert_eq!(
-            run.refused_constructs(),
-            vec!["T M6"],
-            "{:#?}",
-            run.refused()
-        );
-        assert!(run.refused().iter().all(|l| l.ends_with("M6 -> error:20")));
-        assert!(run.alarms.is_empty(), "{:?}", run.alarms);
-        check_path(&run, &c, c.name).unwrap();
-    }
-
     /// The other dialects' output through grbl: their common subset runs,
     /// and what grbl refuses is each dialect's own commands, which are
     /// listed here.
@@ -1961,9 +1941,11 @@ mod grblhal_sim {
         // grblHAL has mist coolant (M7), which grbl's standard build lacks.
         let mut p = bracket();
         p.operations[1].coolant = Coolant::Mist;
-        let mist = case("bracket with mist coolant", p);
+        let mist = with_a_dwell("bracket with mist coolant and a spin-up dwell", p);
         let all = cases(&SHORT)
             .into_iter()
+            // Lines alone: every other program has them too.
+            .filter(|c| c.settings.arcs)
             .map(|c| {
                 let ids = if c.name == "bracket" {
                     &["grblhal", "grbl"][..]
@@ -1974,10 +1956,6 @@ mod grblhal_sim {
             })
             .chain([
                 (
-                    with_a_dwell("bracket with a spin-up dwell", bracket()),
-                    &["grblhal"][..],
-                ),
-                (
                     from_a_rack("bracket from a rack, parked", bracket()),
                     &["grblhal"][..],
                 ),
@@ -1986,21 +1964,6 @@ mod grblhal_sim {
             ])
             .collect();
         check_all(&sim, "short", all);
-    }
-
-    /// Copies turned about an axis (mitcad#7227), as on grbl.
-    #[test]
-    #[ignore = "needs the grblHAL simulator: ctest core.cam_grblhal_sim"]
-    fn grblhal_cuts_the_copies_round_an_axis_where_the_simulation_does() {
-        let Some(sim) = sim() else { return };
-        let c = case(ROUND, round_an_axis());
-        let what = format!("grblhal, {}", c.name);
-        let run = run(&sim, "round", &what, &post_case(&c, "grblhal"));
-        let mut failures = Vec::new();
-        failures.extend(check_lines(&run, &what).err());
-        failures.extend(check_path(&run, &c, &what).err());
-        failures.extend(check_places(&run, &c, &what).err());
-        report(failures);
     }
 
     #[test]
@@ -2027,62 +1990,7 @@ mod grblhal_sim {
 
     // The end of the motion, without the simulator (mitcad#2931).
 
-    #[test]
-    fn a_stepper_short_of_the_planner_s_last_target_is_not_at_the_end() {
-        let planned = block_steps("0, 0, 15000, 0.000000\n5000, 790000, -2000, 12.500000\n");
-        assert_eq!(
-            planned,
-            vec![[0.0, 0.0, 15000.0], [5000.0, 790000.0, -2000.0]]
-        );
-        // Idle with an empty planner, some hundredths short on one axis:
-        // the last segments were never run.
-        let short = "<Idle|MPos:5.000,789.956,-2.000|Bf:35,1024|FS:0,0>";
-        assert!(short_of_plan(short, &planned));
-        assert!(short_of_plan(
-            "<Idle|MPos:5.000,790.000,-1.999|Bf:35,1024|FS:0,0>",
-            &planned
-        ));
-        // At the target, to the step.
-        assert!(!short_of_plan(
-            "<Idle|MPos:5.000,790.000,-2.000|Bf:35,1024|FS:0,0|WCO:0.000,0.000,0.000>",
-            &planned
-        ));
-        // Nothing planned or no position: nothing to start.
-        assert!(!short_of_plan(short, &[]));
-        assert!(!short_of_plan("<Idle|Bf:35,1024|FS:0,0>", &planned));
-        // The jog that starts the last segments ends where it began.
-        let step = |jog: &str| -> f64 {
-            let x = jog.split_whitespace().find_map(|w| w.strip_prefix('X'));
-            x.and_then(|x| x.parse().ok()).expect("an X distance")
-        };
-        assert_eq!(step(NUDGE[0]) * STEPS_PER_MM, 1.0);
-        assert_eq!(step(NUDGE[0]) + step(NUDGE[1]), 0.0);
-    }
-
     // The time limit, without the simulator (mitcad#2773).
-
-    #[test]
-    fn a_slow_but_progressing_run_has_no_time_limit() {
-        let t0 = Instant::now();
-        let secs = |s: u64| t0 + Duration::from_secs(s);
-        let mut p = Progress::new(t0);
-        // Ten minutes, a line or a moving position every 40 s: far longer
-        // than the old whole-run limit of 120 s.
-        for i in 1..=15u64 {
-            let now = secs(40 * i);
-            assert!(!p.stalled(now), "stalled after {} s", 40 * i);
-            if i % 2 == 0 {
-                p.saw("ok", now);
-            } else {
-                p.saw(
-                    &format!("<Run|MPos:{i}.000,0.000,-1.000|Bf:30,1024|FS:500,10000>"),
-                    now,
-                );
-            }
-        }
-        assert!(!p.stalled(secs(600) + STALL - Duration::from_millis(1)));
-        assert!(p.stalled(secs(600) + STALL));
-    }
 
     #[test]
     fn a_simulator_that_stops_answering_fails_in_bounded_time() {

@@ -28,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-section-drag.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-section-drag.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-section-drag.mitcad-ui
 ui_start_display
@@ -67,5 +67,8 @@ drags() {
 if ui_layout_part docked; then
   drags "Docked" --chrome=docked
 fi
-drags "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  drags "Floating" --chrome=floating
+fi
 ui_finish 'UI drawing section drag'

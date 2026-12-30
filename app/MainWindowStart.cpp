@@ -375,6 +375,13 @@ void MainWindow::createStartPage() {
   host.deleteFolder = [this](const ProjectRow& project, const QString& path) {
     return deleteInProject(project.root, path, true, &project);
   };
+  // A project's other files (mitcad#7844): the panel's Open, Delete and Add
+  // Files….
+  host.openFile = [this](const QString& path) { openProjectFile(path); };
+  host.deleteFile = [this](const ProjectRow& project, const QString& path) {
+    return deleteInProject(project.root, path, false, &project);
+  };
+  host.addFiles = [this](const QString& root, const QString& folder) { return addFilesToProject(root, folder, {}); };
   // The project view's New Folder… (mitcad#5961): the Projects panel's
   // create_folder (a version of its own, sent as the panel's).
   host.newFolder = [this](const QString& root, const QString& path, QString* nameRefused) {
@@ -700,10 +707,15 @@ void MainWindow::ribbonTabShown(const QString& tab) {
   followSimulationGlyphs(); // only in the Simulate workspace (mitcad#3881, mitcad#5712)
   followSimulationResultsTab(); // the tab's study's results while they are on (mitcad#5924)
   // The Simulate buttons follow the tab's study (mitcad#5947): each type's
-  // tab has a study of its own, or none.
-  if (Ribbon::workspaceOfTab(tab) == QLatin1String("SIMULATE")) {
+  // tab has a study of its own, or none. So they do when Simulate is left,
+  // for the current study then, whose tab may be another (mitcad#7828: the
+  // key of Fixed).
+  const bool simulate = Ribbon::workspaceOfTab(tab) == QLatin1String("SIMULATE");
+  if (simulate || m_simulateTabShown) {
     updateActions();
   }
+  m_simulateTabShown = simulate;
+  updateWorkspaceActions(); // none over the Start page
 }
 
 void MainWindow::keepStartPageInStep() {

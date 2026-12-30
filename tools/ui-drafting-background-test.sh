@@ -3,15 +3,13 @@
 # check-all sources: app/drawings app/view/ViewController.cpp app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: tools/ui-scripts/drafting-background.mitcad-ui tools/ui-scripts/drafting-background.json
 # The backgrounds of 2D drafting (mitcad#5227) through the real UI, the
-# shared input script tools/ui-scripts/drafting-background.mitcad-ui (also
-# run by tools/ui-windows-drafting-background-test.ps1 and
-# tools/ui-macos-drafting-background-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-background.json: Drawing1 with a line in
-# its model space), on the Light theme: the line in black on the theme's
-# background; Model space background #202020 and Sheet paper #fff0c0
-# chosen in Preferences › Display, the line's ink white along it and the
-# chosen background beside it, the sheet's paper in its color; both back
-# to their defaults, the line in black again; the Theme changed to Dark
+# shared input script tools/ui-scripts/drafting-background.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-background.json:
+# Drawing1 with a line in its model space), on the Light theme: the line in
+# black on the theme's background; Model space background #202020 and Sheet
+# paper #fff0c0 chosen in Preferences › Display, the line's ink white along it
+# and the chosen background beside it, the sheet's paper in its color; both
+# back to their defaults, the line in black again; the Theme changed to Dark
 # and back with the sheet shown, the area round its paper following
 # (mitcad#6869).
 #
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-background.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-background.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-background.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

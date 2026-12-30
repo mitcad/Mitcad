@@ -123,18 +123,6 @@ QJsonObject renderPicture(const mitcad::Document& document, const QJsonObject& r
     warnings.append(QStringLiteral("a texture image is not drawn: %1").arg(line));
   }
 
-  QTemporaryDir dir;
-  if (!dir.isValid()) {
-    return refusal("render_worker_failed", QStringLiteral("no temporary folder: %1").arg(dir.errorString()));
-  }
-  const QString scenePath = dir.filePath(QStringLiteral("scene.glb"));
-  std::string error;
-  if (!render::writeSceneFile(render::sceneOf(scene.bodies), QDir::toNativeSeparators(scenePath).toStdString(),
-                              error)) {
-    return refusal("render_worker_failed",
-                   QStringLiteral("the scene cannot be written: %1").arg(QString::fromStdString(error)));
-  }
-
   // The server's camera: its height spans the picture's.
   const QJsonObject view = request.value(QStringLiteral("camera")).toObject();
   render::Camera camera;
@@ -144,6 +132,23 @@ QJsonObject renderPicture(const mitcad::Document& document, const QJsonObject& r
   camera.perspective = view.value(QStringLiteral("projection")).toString() == QLatin1String("perspective");
   camera.halfHeight = view.value(QStringLiteral("height")).toDouble(100.0) / 2.0;
   camera.aspect = static_cast<double>(pixels.width()) / pixels.height();
+  // Rendered about the group of bodies it looks at, without others absurdly
+  // far away, and about that group's middle where it is far from the design's
+  // origin (mitcad#7853).
+  render::frameGroup(camera, pixels, render::sceneGroups(scene, std::max(pixels.width(), pixels.height())));
+  const render::SceneUpdate placed = render::sceneOf(scene.bodies);
+  const render::Origin origin = render::originOf(camera, render::sceneBox(placed));
+
+  QTemporaryDir dir;
+  if (!dir.isValid()) {
+    return refusal("render_worker_failed", QStringLiteral("no temporary folder: %1").arg(dir.errorString()));
+  }
+  const QString scenePath = dir.filePath(QStringLiteral("scene.glb"));
+  std::string error;
+  if (!render::writeSceneFile(placed, QDir::toNativeSeparators(scenePath).toStdString(), error, origin)) {
+    return refusal("render_worker_failed",
+                   QStringLiteral("the scene cannot be written: %1").arg(QString::fromStdString(error)));
+  }
 
   QColor top;
   QColor bottom;
@@ -154,7 +159,7 @@ QJsonObject renderPicture(const mitcad::Document& document, const QJsonObject& r
   }
   const QString imagePath = dir.filePath(QStringLiteral("picture.png"));
   QJsonObject job = render::finalJob(settings, folder, scenePath, render::finalView(camera, pixels), imagePath, top,
-                                     bottom, QString());
+                                     bottom, QString(), origin);
   job.insert(QStringLiteral("device"), QStringLiteral("auto"));
 
   render::FinalRender final;

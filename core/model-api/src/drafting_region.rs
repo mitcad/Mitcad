@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Regions of 2D drafting as JSON (mitcad#5218; `reference/drafting.md` "2D
-//! drafting: regions"): `drafting_boundary` makes closed polylines or
+//! Regions of 2D drafting as JSON (mitcad#5218; `reference/drafting.md` "Drafting
+//! regions"): `drafting_boundary` makes closed polylines or
 //! regions of the areas around points, `drafting_region` makes regions of
 //! closed objects, `drafting_region_boolean` unites, subtracts or
 //! intersects regions; each one undo step. The command line's Boundary,

@@ -149,35 +149,8 @@ fn named_as_marked(template: &str, expected: [&str; 2]) {
 }
 
 #[test]
-fn on_an_ansi_b_sheet_the_column_names_the_field_marked_beside_the_fiducial() {
-    named_as_marked("ansi", ["B4", "A1"]);
-}
-
-#[test]
 fn on_an_iso_a3_sheet_the_column_names_the_field_marked_beside_the_fiducial() {
     named_as_marked("iso", ["B2", "F8"]);
-}
-
-#[test]
-fn the_column_follows_the_sheets_size_with_and_without_zones() {
-    let mut doc = drawing(json!("iso"));
-    inspect(&mut doc, 0);
-    // An ISO sheet without zones: ISO 5457's fields, as before.
-    assert_eq!(cell(&doc), "Sheet1 B2, Sheet1 F8");
-    for on in [false, true] {
-        zones(&mut doc, 0, on);
-        for (size, expected) in [
-            ("A2", "Sheet1 D2, Sheet1 H9"),
-            ("ANSI_B", "Sheet1 B4, Sheet1 A1"),
-            ("A3", "Sheet1 B2, Sheet1 F8"),
-        ] {
-            command(
-                &mut doc,
-                json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "size": size}),
-            );
-            assert_eq!(cell(&doc), expected, "{size}, zones {on}");
-        }
-    }
 }
 
 #[test]

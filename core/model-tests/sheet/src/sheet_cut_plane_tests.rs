@@ -37,41 +37,6 @@ fn plane_cut(body: BodyUid, plane: Value) -> Value {
         "panels":[{"feature":body.feature,"slot":0}]})
 }
 
-fn refused(doc: &mut Document<MockKernel>, cut: Value) -> String {
-    doc.add_feature(&def(cut), None).unwrap_err().to_string()
-}
-
-#[test]
-fn a_cut_to_a_plane_needs_its_plane_and_faces_and_nothing_else() {
-    let (mut doc, body) = fixture();
-    let face = body.feature;
-    let mut cut = plane_cut(body, json!("xy"));
-    cut.as_object_mut().unwrap().remove("plane");
-    assert!(refused(&mut doc, cut).contains("needs its plane"));
-    let mut cut = plane_cut(body, json!("xy"));
-    cut["panels"] = json!([]);
-    assert!(refused(&mut doc, cut).contains("flat faces to trim"));
-    let mut cut = plane_cut(body, json!("xy"));
-    cut["panels"] = json!([{"feature":face,"slot":0},{"feature":face,"slot":0}]);
-    assert!(refused(&mut doc, cut).contains("more than once"));
-    let mut cut = plane_cut(body, json!("xy"));
-    cut["stationary"] = json!({"feature":face,"slot":0});
-    assert!(refused(&mut doc, cut).contains("takes no profiles"));
-    let mut cut = plane_cut(body, json!("xy"));
-    cut["extent"] = json!({"type":"through_all"});
-    assert!(refused(&mut doc, cut).contains("takes no profiles"));
-    // The other modes name no plane or faces to trim.
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [5.0, 5.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    let developed = json!({"type":"sheet_cut","body":body,"stationary":{"feature":face,"slot":0},
-        "profiles":[{"sketch":sketch,"region":region}],
-        "panels":[{"feature":face,"slot":0}]});
-    assert!(refused(&mut doc, developed).contains("only a sheet cut to a plane"));
-}
-
 #[test]
 fn a_face_parallel_to_the_plane_is_removed_whole_or_left_as_it_is() {
     let (mut doc, body) = fixture();

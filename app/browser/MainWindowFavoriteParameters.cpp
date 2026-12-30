@@ -229,7 +229,7 @@ void MainWindow::addFavoriteParametersCard() {
   // two; mitcad#2691).
   m_floating->addCard(card, FloatingLayout::Anchor::TopLeft,
                       {250, [content] { return content->contentHeight(); }, 1.0, shown && !m_configurationShowsForm,
-                       [content](int) { return std::max(250, favoritesWidth(content) + 16); }});
+                       [content](int, int) { return std::max(250, favoritesWidth(content) + 16); }});
   m_floating->watchContent(content);
   connect(content, &FavoriteParametersCard::contentChanged, m_floating, &FloatingLayout::requestLayout);
   m_favoriteParametersContainer = card;

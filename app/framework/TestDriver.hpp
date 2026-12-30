@@ -280,7 +280,8 @@
 //                           wxh (rows h high); command panel x,y wxh (n
 //                           fields, OK whole)"; with `any` the device
 //                           pixel ratio is not checked
-//   expect-text-icon-size <text%> <icon%> <family|system>  Preferences'
+//   expect-text-icon-size <text%> <icon%> <family|system> [<panel%>]
+//                           Preferences'
 //                           Text size, Icon size and Font as this run
 //                           applied them (mitcad#1556): the application
 //                           font in that family (system: the platform's)
@@ -292,7 +293,17 @@
 //                           each button as large as its icon; logs "Text
 //                           and icon size layout: font F, P pt; browser
 //                           icons WxH; ribbon n buttons, icons WxH; quick
-//                           access n buttons"
+//                           access n buttons". The icons of the command
+//                           panel shown, if any (required with <panel%>,
+//                           Command panel icon size, mitcad#7665; without
+//                           it none is chosen and they are at Icon size):
+//                           its symbol at 24, its icon choices at 20, its
+//                           tiles at 24 and the buttons beside its rows at
+//                           16 times it, each button at least as large as
+//                           its icon, whole across the panel and over no
+//                           other, the page without a sideways scroll
+//                           range; logs "Command panel icons: P%, symbol S,
+//                           n choices, icons I"
 //   collapse-card <object-name> true|false  use the card's chevron button
 //   expect-setting <key> <value>     the current saved QSettings value
 //   set-setting <key> <value>        saves a QSettings value (text)
@@ -554,6 +565,9 @@
 //                           from a captured place
 //   click-view-point <x,y,z> [button] [mods]  a click at a model point's
 //                           place
+//   click-view-point-now <x,y,z> [button] [mods]  the same without waiting
+//                           for the model: a click while a preview computes
+//                           (mitcad#7526)
 //   click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]  a click dx
 //                           logical pixels right of and dy below a model
 //                           point's place (beside an outline, mitcad#3583)
@@ -802,6 +816,15 @@
 //                           over it, its whole text showing; kept-off: on
 //                           its value a card or the view's edge would hide
 //                           a part of it (mitcad#6950)
+//   expect-sketch-field-cues <field> moved|clear|released <marks> <guides>
+//                           a drawing tool's value field with so many of
+//                           Point Alignment's marks and dashed guides on
+//                           show (mitcad#7600): moved: on its value it would
+//                           cross one, and it is off them, the preview and
+//                           the pointer, over its value or with a leader to
+//                           it; clear: the same wherever its value is;
+//                           released: a length that lies where the preview
+//                           alone puts it (0 0: no cue shows)
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
 //                           only, e.g. Shift during a drag (mitcad#1538)
@@ -957,6 +980,10 @@
 //                           "Rim: " when none is "Rim: *" (mitcad#1935)
 //   popup-now <entry>       popup without waiting for the model: the entry
 //                           chosen while a job computes it (mitcad#2500)
+//   row-click <command id> [button] [mods]  the pointer's press and release
+//                           on the command's row of the open menu, where
+//                           popup only chooses the entry (mitcad#7828:
+//                           Ctrl-click)
 //   expect-popup-entries <regex>  the open popup menu's shown entries,
 //                           joined with " | " ("Name (disabled)" for a
 //                           disabled one, no separators), match; logs
@@ -1114,6 +1141,12 @@
 //   expect-picking-on-job <job> probe a visible body during the next actual
 //                           job: MoveTo must reject it without model reads;
 //                           fails if the armed job never starts
+//   pick-faces-on-job <job> two different visible faces picked one after the
+//                           other, as the view reports two clicks, when the
+//                           next job of that name starts; fails if it never
+//                           starts (mitcad#7748).
+//                           Logs "Two faces picked as <job> started: <face>
+//                           then <face>"
 //   native-type-now <id> <text> native edit without waiting for idleness;
 //                           these exercise preview cancellation and races
 //   native-key-now <key>... key input without waiting for model idleness
@@ -1365,6 +1398,12 @@
 //                           queryAsync) before the model's work until
 //                           released, also through a cancel: a read that
 //                           gives way slowly (mitcad#3826)
+//   hold-model-read true|false hold the reads that are waited for with the
+//                           window running (the body edges in the sketch
+//                           plane, DocumentSession::runReadJob) before the
+//                           model's work until released or cancelled: a
+//                           read that takes long, for as long as the
+//                           test's steps need it (mitcad#7849)
 //   kernel-hang <seconds>   from now on the geometry kernel's calls that
 //                           may not return (core/ffi-kernel/src/kernel/abandon.rs)
 //                           first wait that long, deaf to any cancel, as
@@ -1681,6 +1720,11 @@
 //                           (50 to 300) of the run's font at its first such
 //                           step, as when the system's font changes while
 //                           MitCad runs (mitcad#5570)
+//   screen-room <w> <h>|off   the available area, in logical pixels, that
+//                           windows fitted to the screen take as the
+//                           screen's from now on (framework/FitToScreen.hpp),
+//                           and expect-dialog-fits with them: a low or a tall
+//                           screen in one run (mitcad#7822); off: the real one
 //   expect-file <path> [seconds]   the file or folder exists
 //   expect-files <dir> <glob> <count> [seconds]   <count> files in <dir>
 //                           match the glob (hidden ones included)
@@ -1994,7 +2038,11 @@ private:
   void testRibbonScroll(const QString& expected);
   void testDesignChrome();
   void testInterfaceSize(double ratio);
-  void testTextIconSize(int textPercent, int iconPercent, const QString& family);
+  // `panelPercent`: Command panel icon size (mitcad#7665), 0: none chosen.
+  void testTextIconSize(int textPercent, int iconPercent, const QString& family, int panelPercent);
+  // The shown command panel's icons at `panelPercent`; no panel passes
+  // unless it is `required`.
+  bool panelIconsFit(int panelPercent, bool required);
   // The accessibility tree of the window in front, walked as a client
   // reads it, logged (mitcad#2227); over `maxNodes` nodes or `maxMs` ms
   // fails (0: no limit); `detail` > 0 lists the subtrees of that many
@@ -2003,6 +2051,13 @@ private:
   // Windows: `client` (mitcad-uia-walk) reads the window through UI
   // Automation in one bulk read; a failed read or one over `maxMs` fails.
   void testUiaWalk(int line, const QString& client, int maxMs);
+  // macOS (mitcad#7362): the shown windows read through their native
+  // accessibility elements, with those of the step before (the ones that
+  // are gone too); and `client` (mitcad-ax-walk) reading them from its own
+  // process until testAxClientEnd().
+  void testNativeAccessibility(int line);
+  void testAxClient(int line, const QString& client);
+  void testAxClientEnd(int line);
   void testNavigationRuntime();
   void testNavigationRelease();
   void testNavigationGestureState();

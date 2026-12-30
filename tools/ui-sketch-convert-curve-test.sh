@@ -5,13 +5,11 @@
 # check-all sources: core/model-api/src/sketch_convert_curve.rs
 # check-all sources: tools/ui-scripts/sketch-convert-curve.mitcad-ui tools/ui-scripts/sketch-convert-curve.json
 # Convert to Curve (mitcad#3633), the shared input script
-# tools/ui-scripts/sketch-convert-curve.mitcad-ui (also run by
-# tools/ui-windows-sketch-convert-curve-test.ps1 and
-# tools/ui-macos-sketch-convert-curve-test.sh), in the Floating and the
-# Docked layout: the Sketch tab's Modify menu offers it; a double-clicked
-# path of seven lines previewed as one spline and cancelled with nothing
-# changed; a tolerance the fit cannot meet refused; OK makes one spline on
-# the path's end points as one undo step; Undo and Redo.
+# tools/ui-scripts/sketch-convert-curve.mitcad-ui, in the Floating and the
+# Docked layout: the Sketch tab's Modify menu offers it; a double-clicked path
+# of seven lines previewed as one spline and cancelled with nothing changed; a
+# tolerance the fit cannot meet refused; OK makes one spline on the path's end
+# points as one undo step; Undo and Redo.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-convert-curve-test.sh
@@ -21,7 +19,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-convert-curve.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-convert-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \

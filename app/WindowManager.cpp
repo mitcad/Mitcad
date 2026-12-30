@@ -9,6 +9,8 @@
 #include "framework/Dialogs.hpp"
 #include "framework/DockState.hpp"
 #include "framework/InterfaceSize.hpp"
+#include "framework/MenuBarReveal.hpp"
+#include "framework/MenuSort.hpp"
 #include "framework/OpenSteps.hpp"
 #include "framework/OpeningDesign.hpp"
 #include "framework/SessionEnd.hpp"
@@ -766,6 +768,7 @@ void WindowManager::installWindowMenu(MainWindow* window) {
       // (mitcad#2142).
       if (!document->hasDesign()) continue;
       QAction* action = menu->addAction(document->documentName());
+      listMenuEntry(action); // the designs keep their order below the commands
       action->setCheckable(true);
       action->setChecked(document == activeWindow());
       action->setProperty("mitcadNativeActionId", QStringLiteral("window.activate.") + handle(document));
@@ -779,6 +782,9 @@ void WindowManager::installWindowMenu(MainWindow* window) {
 #endif
   };
   connect(menu, &QMenu::aboutToShow, window, rebuild);
+  // Sort menus alphabetically (mitcad#7914): its commands from A to Z, after
+  // it was filled. On macOS it is the system menu bar's.
+  if (MenuBarSettings::offered()) orderMenuWhenShown(menu);
   connect(this, &WindowManager::windowsChanged, window, [window, rebuild] {
     // Activation may come from one of the menu's own actions. Replace its
     // list after that QAction has finished dispatching, not underneath it.

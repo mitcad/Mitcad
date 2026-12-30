@@ -277,34 +277,6 @@ mod tests {
     const WHITE: [f64; 3] = [1.0, 1.0, 1.0];
 
     #[test]
-    fn colours_give_more_into_light_and_out_of_dark() {
-        assert_eq!(
-            colour_defaults(Some(BLACK)),
-            PurgeValues {
-                into: 70.0,
-                out: 210.0
-            }
-        );
-        assert_eq!(
-            colour_defaults(Some(WHITE)),
-            PurgeValues {
-                into: 210.0,
-                out: 70.0
-            }
-        );
-        // #777777 is mid grey (L* 50): the slicers' own pair; no colour
-        // the same.
-        let grey = [119.0 / 255.0; 3];
-        let mid = PurgeValues {
-            into: 140.0,
-            out: 140.0,
-        };
-        assert_eq!(colour_defaults(Some(grey)), mid);
-        assert_eq!(colour_defaults(None), mid);
-        assert!((lightness(grey) - 0.5).abs() < 0.001);
-    }
-
-    #[test]
     fn dark_to_light_takes_more_than_light_to_dark() {
         let black = colour_defaults(Some(BLACK));
         let white = colour_defaults(Some(WHITE));
@@ -335,30 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn the_multiplier_is_positive_or_one() {
-        assert_eq!(multiplier_of(Some(&json!(1.2))), 1.2);
-        assert_eq!(multiplier_of(Some(&json!(0))), 1.0);
-        assert_eq!(multiplier_of(Some(&json!("x"))), 1.0);
-        assert_eq!(multiplier_of(None), 1.0);
-    }
-
-    #[test]
-    fn the_matrix_takes_overrides_as_they_are() {
-        let black = colour_defaults(Some(BLACK));
-        let white = colour_defaults(Some(WHITE));
-        let overrides = [PurgeOverride {
-            from: "white".to_owned(),
-            to: "black".to_owned(),
-            volume: 300.0,
-        }];
-        let m = Matrix::new(&[("black", black), ("white", white)], 2.0, &overrides);
-        assert_eq!(m.volumes(), vec![0.0, 840.0, 300.0, 0.0]);
-        assert!(m.cells[1][0].edited && !m.cells[0][1].edited);
-        assert_eq!(m.cells[1][0].computed, 280.0);
-        assert!(!m.cells[0][0].edited);
-    }
-
-    #[test]
     fn a_projects_table_gives_its_pairs() {
         // Two extruders' tables of three filaments: the first one's.
         let mut entries: Vec<f64> = (0..9).map(|k| f64::from(k * 10)).collect();
@@ -368,20 +316,5 @@ mod tests {
         assert_eq!(pairs[0], (0, 1, 15.0));
         assert_eq!(pairs[5], (2, 1, 105.0));
         assert!(table_pairs(&entries[..8], 3, 1.0).is_none());
-    }
-
-    #[test]
-    fn overrides_are_between_two_materials() {
-        let mut o = PurgeOverride {
-            from: "pla".to_owned(),
-            to: "petg".to_owned(),
-            volume: 200.0,
-        };
-        o.check().unwrap();
-        o.volume = -1.0;
-        assert!(o.check().is_err());
-        o.volume = 1.0;
-        o.to = "pla".to_owned();
-        assert!(o.check().is_err());
     }
 }

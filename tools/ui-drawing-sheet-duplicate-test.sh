@@ -8,8 +8,8 @@
 # the input script tools/ui-scripts/drawing-sheet-duplicate.mitcad-ui on a
 # design that mitcad-cli makes (tools/ui-scripts/drawing-sheet-duplicate.json:
 # a drawing with a front view, a view projected from it and a note, and a
-# second drawing of one sheet), run twice: in the Docked layout and in the
-# Floating one. Duplicate Sheet on a tab's menu adds a copy of the sheet
+# second drawing of one sheet), run in the Floating layout (Docked in this
+# test's twin). Duplicate Sheet on a tab's menu adds a copy of the sheet
 # after it and shows it, Undo and Redo one step; a window from left to
 # right takes what lies inside it, one from right to left what it crosses;
 # Delete deletes the selection in one step; Copy on the menu and Ctrl+V at
@@ -24,7 +24,10 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-sheet-duplicate.XXXXXX")
+# The node's own folder in a check: the build tree is on the network there,
+# and the design's save, copy and opening wait whenever the file server
+# stalls (mitcad#7802).
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-sheet-duplicate.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-sheet-duplicate.mitcad-ui
@@ -53,9 +56,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing sheet duplicate'

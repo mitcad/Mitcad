@@ -44,6 +44,7 @@ temperatures in the unit the user prefers.
 | `stress_strain_curve` | stress | The stress–strain curve of a tensile test (mitcad#3353): `[strain, true stress]` points in order, the first the yield point the curve starts from; the strain is the total strain (no unit), the stress in the file's stress unit. [Below](#stress-strain-curves). |
 | `endurance_limit` | stress | The stress amplitude a smooth specimen stands without end when it is fully reversed, above 0 (mitcad#6150). |
 | `sn_curve` | stress | The S-N curve of a fatigue test (mitcad#6150): `[cycles, stress amplitude]` points in order. [Below](#s-n-curves). |
+| `loss_factor` | | How fast a swing dies out in the material: twice its share of critical damping, above 0 and at most 1 (mitcad#7998). A CSV file has the column only when a material in it gives one. |
 | `max_service_temperature` | temperature | The maximum service temperature, above absolute zero. |
 | `thermal_expansion` | expansion | The coefficient of thermal expansion. |
 | `thermal_conductivity` | conductivity | The thermal conductivity, above 0 (thermal simulation studies need it, mitcad#3277). |
@@ -219,12 +220,13 @@ material of the design in its place) or keep both (the file's numbered,
 ## The woods and panels
 
 MitCad's own part of the bundled dataset (mitcad#1552, GitHub
-mitcad/Mitcad#211): 10 solid woods and 7 wood-based panels in the class
+mitcad/Mitcad#211): 11 solid woods and 7 wood-based panels in the class
 Wood, `core/model-leaves/data/wood_materials.json`, MIT like MitCad's code,
 compiled into the model beside the third-party dataset
 (`core/model-leaves/src/material_dataset.rs`). The entries came from a user's
-contribution; each value was checked against the public source its
-`reference` names (9.11.2026) before it went in, and a value the source
+contribution, the beech from a user's wish (mitcad#7578); each value was
+checked against the public source its `reference` names (9.11.2026, the
+beech 28.12.2026) before it went in, and a value the source
 does not give is left out (no Young's modulus for the panels, no other
 property for any of them; mitcad#5713 added the panels' moduli and the
 thermal values from other public sources, [below](#mitcads-own-values)).
@@ -240,6 +242,7 @@ to check them against the supplier's data.
 | `panel/plywood_eucalyptus` | Plywood - eucalyptus | 600 kg/m³ | | S&J Woods (sj-woods.co), Eucalyptus Throughout Hardwood Plywood: average density, approx. |
 | `panel/plywood_pine` | Plywood - pine | 500 kg/m³ | | Plytech, Teco Radiata Structural data sheet (plytech.co.nz): average density |
 | `panel/plywood_spruce` | Plywood - spruce | 460 kg/m³ | | WISA, sizes, thicknesses and weights (wisa.com): spruce plywood, ±50 kg/m³ |
+| `wood/beech` | Wood - Beech | 710 kg/m³ | 14.31 GPa | The Wood Database ([European beech](https://www.wood-database.com/european-beech/)), European beech (Fagus sylvatica) |
 | `wood/birch` | Wood - Birch | 690 kg/m³ | 13.86 GPa | The Wood Database (wood-database.com), yellow birch (Betula alleghaniensis) |
 | `wood/cedar` | Wood - Cedar | 370 kg/m³ | 7.66 GPa | The Wood Database, western red cedar (Thuja plicata) |
 | `wood/cherry` | Wood - Cherry | 560 kg/m³ | 10.3 GPa | The Wood Database, black cherry (Prunus serotina) |
@@ -256,10 +259,21 @@ at 12 % moisture content. The contribution named the particleboard
 "Chipboard P5"; its source is an average of uncoated particleboard of all
 use classes, not of class P5, so the entry is named Chipboard.
 
-Each entry has a look of its own in the appearance library, colours only
-(no textures): `panel_chipboard`, `panel_mdf`, `panel_osb`,
+The beech is European beech (Fagus sylvatica), the beech of European
+timber yards; the American beech (Fagus grandifolia) is another species. Its
+page gives a specific gravity of 0.71 at 12 % moisture content, which its
+710 kg/m³ agrees with. The sources of MitCad's own values that name their
+species ([below](#mitcads-own-values)) give no European beech, so its
+thermal conductivity, Poisson's ratio and strengths are listed as missing;
+its specific heat and thermal expansion are those of wood in general.
+
+Each entry has a look of its own in the appearance library. The oak's,
+walnut's and maple's are colours only; each of the others has a texture set
+of its own that MitCad ships, laid along the grain
+([the textures](../core/model-base/textures/README.md)):
+`panel_chipboard`, `panel_mdf`, `panel_osb`,
 `plywood_birch`, `plywood_eucalyptus`, `plywood_pine`, `plywood_spruce`,
-`wood_birch`, `wood_cedar`, `wood_cherry`, `wood_douglas_fir`,
+`wood_beech`, `wood_birch`, `wood_cedar`, `wood_cherry`, `wood_douglas_fir`,
 `wood_eucalyptus`, `wood_maple`, `wood_oak`, `wood_pine`, `wood_teak`,
 `wood_walnut`; all of the class Wood.
 
@@ -325,8 +339,8 @@ ones mitcad#5713 added, each with its source in the file, are listed in
 **Missing** (no value, since mitcad#5713 filled the others): the carbon
 steel ASTM A516; the low-alloy steels ASTM A514 (its source gives a range,
 not a value), A517, A533, A588 (a range too), A633, A656, A710, HY-80 and
-HY-100; and the eucalyptus (blue gum). A user can give any of them on the
-material made from the entry.
+HY-100; and the woods beech and eucalyptus (blue gum). A user can give any
+of them on the material made from the entry.
 
 ## Tensile strengths
 
@@ -357,7 +371,7 @@ property the dataset's files leave out where a public source gives one
 (mitcad#5713), one file per property in `core/model-leaves/data/`, MIT like
 MitCad's code: `thermal_expansion.json`, `specific_heat.json`,
 `max_service_temperature.json`, `youngs_modulus.json`,
-`poissons_ratio.json`, `yield_strength.json`, `elongation.json`,
+`poissons_ratio.json`, `loss_factor.json` (mitcad#7998), `yield_strength.json`, `elongation.json`,
 `tensile_strength.json` and `thermal_conductivity.json`, and for the
 printing materials a printed part's values along and across its layers
 (mitcad#5986), `tensile_strength_xy.json`, `tensile_strength_z.json` and `youngs_modulus_z.json`. Each file names
@@ -378,19 +392,20 @@ woods is one its family of materials can have
 (`core/model-leaves/src/material_values_tests.rs`), so that a slip of a decimal
 place fails.
 
-| Property | Unit | What it is | Entries with one (of 136) |
+| Property | Unit | What it is | Entries with one (of 137) |
 |---|---|---|---|
-| Young's modulus | MPa | The modulus of elasticity in tension; the panels' the bending modulus | 136 |
-| Poisson's ratio | | The ratio of lateral to axial strain; a wood's an [assumption](material-values.md#poissons-ratio) | 125 |
+| Young's modulus | MPa | The modulus of elasticity in tension; the panels' the bending modulus | 137 |
+| Poisson's ratio | | The ratio of lateral to axial strain; a wood's an [assumption](material-values.md#poissons-ratio) | 132 |
+| Loss factor | | How fast a swing dies out in the bare material (mitcad#7998): twice its share of critical damping; a metal's the [order of size](material-values.md#loss-factor-mitcad7998) only | 101 |
 | Yield strength | MPa | The yield strength (a metal's 0.2 % offset one) | 112 |
 | Tensile strength | MPa | The ultimate tensile strength | 116 |
 | Elongation at break | % | The elongation of a tensile test at break, of the gauge length | 114 |
 | Tensile strength across layers | MPa | A printed part's tensile strength along the build direction, its layer adhesion (mitcad#5986; printing materials only) | 4 |
 | Young's modulus across layers | MPa | A printed part's Young's modulus along the build direction (mitcad#5986; printing materials only) | 4 |
 | Maximum service temperature | °C | The highest temperature of continued service a source states | 60 |
-| Coefficient of thermal expansion | µm/(m·°C) | The mean linear expansion near room temperature | 115 |
+| Coefficient of thermal expansion | µm/(m·°C) | The mean linear expansion near room temperature | 116 |
 | Thermal conductivity | W/(m·K) | The heat flow through a unit cube for a unit temperature difference | 119 |
-| Specific heat capacity | J/(kg·K) | The heat a kilogram takes for a degree, near room temperature | 107 |
+| Specific heat capacity | J/(kg·K) | The heat a kilogram takes for a degree, near room temperature | 108 |
 
 The values, their sources and conditions and the entries left without
 one, property by property: [material-values.md](material-values.md). The
@@ -491,8 +506,8 @@ Every built-in material has Young's modulus, Poisson's ratio, the thermal
 conductivity, the thermal expansion and the specific heat, except where no
 public source gives one: Water (a liquid: no Young's modulus or Poisson's
 ratio, and only a volumetric expansion), Resin - Standard's, POM's and Wood -
-Pine's Poisson's ratio, and Plywood - birch's and MDF - raw's Poisson's
-ratio, thermal expansion and specific heat. Carbon Fiber has only its
+Pine's Poisson's ratio, and Plywood - birch's and MDF - raw's
+thermal expansion and specific heat. Carbon Fiber has only its
 density, and Wood - Balsa and Wood - Spruce have no Young's modulus,
 Poisson's ratio or thermal conductivity: give a copy the values of your
 material for a study.

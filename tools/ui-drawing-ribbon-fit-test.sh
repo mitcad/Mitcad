@@ -6,15 +6,14 @@
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/drawing-ribbon-fit.mitcad-ui tools/ui-scripts/drawing-ribbon-fit.json
 # The DRAWING tab's groups at 1280 px (mitcad#2066) through the real UI, the
-# shared input script tools/ui-scripts/drawing-ribbon-fit.mitcad-ui (also
-# run by tools/ui-windows-drawing-ribbon-fit-test.ps1 and
-# tools/ui-macos-drawing-ribbon-fit-test.sh) on a box with one drawing that
-# mitcad-cli makes (tools/ui-scripts/drawing-ribbon-fit.json), in the
-# Floating and the Docked layout: in a 1280 x 800 window the drawing's
-# Dimensions, Text, Symbols and Tables groups stay whole, with the labels
-# under the icons and without (each group shows buttons for its main tools,
-# the rest are rows of its menu). The pictures of each layout with and
-# without labels are kept in the test's folder (MITCAD_UI_LOG_DIR when
+# shared input script tools/ui-scripts/drawing-ribbon-fit.mitcad-ui on a box
+# with one drawing that mitcad-cli makes
+# (tools/ui-scripts/drawing-ribbon-fit.json), in the Floating and the Docked
+# layout: in a 1280 x 800 window the drawing's Dimensions, Text, Symbols and
+# Tables groups stay whole, with the labels under the icons and without (each
+# group shows buttons for its main tools, the rest are rows of its menu). The
+# pictures of each layout with and without labels are kept in the test's folder
+# (MITCAD_UI_LOG_DIR when
 # check-all gives one).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-ribbon-fit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-ribbon-fit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-ribbon-fit.mitcad-ui
 "$cli" run "$here/ui-scripts/drawing-ribbon-fit.json" --save "$work/plate.mitcad" || exit 1

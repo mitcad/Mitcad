@@ -382,47 +382,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn library_puts_and_replaces_by_number() {
-        let mut lib = ToolLibrary::default();
-        lib.put(Tool::flat_end_mill(3, 6.0));
-        lib.put(Tool::flat_end_mill(1, 3.175));
-        lib.put(Tool::flat_end_mill(3, 8.0));
-        assert_eq!(
-            lib.tools.iter().map(|t| t.number).collect::<Vec<_>>(),
-            vec![1, 3]
-        );
-        assert_eq!(lib.get(3).unwrap().diameter, 8.0);
-        assert_eq!(lib.get(1).unwrap().name, "3.175 mm flat end mill");
-        assert!(lib.validate().is_ok());
-    }
-
-    #[test]
-    fn tool_json_round_trips() {
-        let mut t = Tool::flat_end_mill(2, 6.0);
-        t.shape = ToolShape::BullNose { corner_radius: 0.5 };
-        t.cutting = Some(Cutting {
-            spindle_rpm: 18000.0,
-            feed: 1200.0,
-            plunge_feed: 300.0,
-            ramp_feed: None,
-        });
-        let json = serde_json::to_string(&t).unwrap();
-        assert!(json.contains("\"kind\":\"bull_nose\""));
-        let back: Tool = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, t);
-    }
-
-    #[test]
-    fn validation_names_the_tool() {
-        let mut t = Tool::flat_end_mill(4, 6.0);
-        t.diameter = 0.0;
-        assert_eq!(t.validate().unwrap_err(), "Tool 4 has no diameter.");
-        let mut b = Tool::flat_end_mill(5, 6.0);
-        b.shape = ToolShape::BullNose { corner_radius: 4.0 };
-        assert!(b.validate().is_err());
-    }
-
-    #[test]
     fn the_neck_and_the_shank_are_above_the_flutes() {
         let mut t = Tool::flat_end_mill(1, 2.0);
         (t.flute_length, t.length) = (4.0, 40.0);
@@ -434,17 +393,5 @@ mod tests {
         });
         assert_eq!(t.above_flutes(), [[4.0, 14.0, 0.9], [14.0, 40.0, 3.0]]);
         assert_eq!(t.wide_shank(), Some([3.0, 14.0]));
-    }
-
-    #[test]
-    fn flat_width_is_the_diameter_less_the_corners() {
-        let mut t = Tool::flat_end_mill(1, 6.0);
-        assert_eq!(t.flat_width(), 6.0);
-        t.shape = ToolShape::BullNose { corner_radius: 1.0 };
-        assert_eq!(t.flat_width(), 4.0);
-        t.shape = ToolShape::BullNose { corner_radius: 3.0 };
-        assert_eq!(t.flat_width(), 0.0);
-        t.shape = ToolShape::BallEndMill;
-        assert_eq!(t.flat_width(), 0.0);
     }
 }

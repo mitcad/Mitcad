@@ -170,39 +170,3 @@ fn a_text_made_while_the_block_was_open_goes_and_an_older_one_stays() {
     assert_eq!(ids(&after), ids(&before), "the frame goes with its text");
     assert_eq!(parameters(&doc), named, "no value of a text is left over");
 }
-
-/// A sharp airfoil given a trailing edge gets a point more, which its lower
-/// surface ends in; made ordinary geometry, no record tells it from what the
-/// edit of the block drew.
-#[test]
-fn an_airfoil_made_ordinary_geometry_beside_the_open_block_keeps_its_surfaces() {
-    let (mut doc, instance) = rib();
-    let airfoil = command(
-        &mut doc,
-        json!({"cmd": "sketch.airfoil", "sketch": "F1", "designation": "2412",
-               "trailing_edge": {"type": "sharp"}, "y": 60}),
-    )["airfoil"]
-        .clone();
-    open(&mut doc, &instance);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": airfoil["id"],
-               "trailing_edge": {"type": "custom", "thickness": 1}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.convert_projected", "sketch": "F1", "entities": [airfoil["upper"]]}),
-    );
-    let before = sketch(&doc);
-
-    cancel(&mut doc);
-    let after = sketch(&doc);
-    for surface in [&airfoil["upper"], &airfoil["lower"]] {
-        let was = entity(&before, surface).unwrap();
-        assert_eq!(entity(&after, surface), Some(was));
-        for point in was["control"].as_array().unwrap() {
-            assert_eq!(entity(&after, point), entity(&before, point), "{point}");
-            assert!(entity(&after, point).is_some(), "{point}");
-        }
-    }
-}

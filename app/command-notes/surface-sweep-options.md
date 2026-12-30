@@ -5,7 +5,7 @@ The **Surface Sweep** panel (`surfaceSweepCommand` in
 `app/commands/SurfaceCommands.cpp`) has the solid Sweep's **Type** and what
 goes with it, for profiles and for sketch curves (GitHub
 mitcad/Mitcad#1956; the model's
-[options of curves](../../core/model-api/src/reference/sweeps-surfaces.md#surface-sweeps-of-curves-with-a-sweeps-options)):
+[options of curves](../../core/model-api/src/reference/sweeps-surfaces.md#surface-sweeps-with-sweep-options)):
 
 - **Single Path** (`single`, the default): Orientation, **Taper Angle**
   (`taper`) and **Twist Angle** (`twist`); a zero writes nothing.

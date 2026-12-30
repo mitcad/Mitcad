@@ -9,17 +9,15 @@
 # check-all sources: tools/ui-scripts/preferences-restore.mitcad-ui
 # Preferences › Restore Defaults (mitcad#1887, GitHub mitcad/Mitcad#357)
 # through the real UI, the shared input script
-# tools/ui-scripts/preferences-restore.mitcad-ui (also run by
-# tools/ui-windows-preferences-restore-test.ps1 and
-# tools/ui-macos-preferences-restore-test.sh) on a new design: preferences
+# tools/ui-scripts/preferences-restore.mitcad-ui on a new design: preferences
 # changed on 3D View, Appearance, Browser and Timeline, General, Design,
-# Sketch, Assembly, Drawings and Files and Saving (mitcad#6407: Toolbar
-# labels, Ctrl+Tab switches, sketch angles' zeros, joints named after their
-# type, drawing view previews and the Quick Snapshot format had no reset);
-# Restore Defaults › Current Group on 3D View, confirmed, puts only 3D View
-# back to its defaults (shown at once and saved, the other pages keep their
-# changes); › All Settings, confirmed, puts every page back, while a recent
-# file, a library source and a folder searched for missing files stay.
+# Sketch, Assembly, Drawings and Files and Saving (mitcad#6407: Toolbar labels,
+# Ctrl+Tab switches, sketch angles' zeros, joints named after their type,
+# drawing view previews and the Quick Snapshot format had no reset); Restore
+# Defaults › Current Group on 3D View, confirmed, puts only 3D View back to its
+# defaults (shown at once and saved, the other pages keep their changes); › All
+# Settings, confirmed, puts every page back, while a recent file, a library
+# source and a folder searched for missing files stay.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-restore-test.sh

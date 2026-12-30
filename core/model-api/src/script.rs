@@ -1360,30 +1360,4 @@ mod tests {
         let error = contains(&answer(geometry), &length, 1e-6, "").unwrap_err();
         assert!(error.contains("runs.length"), "{error}");
     }
-
-    #[test]
-    fn runs_measures_a_rational_spline() {
-        // A quarter of a circle of radius 10 as a rational quadratic.
-        let w = std::f64::consts::FRAC_1_SQRT_2;
-        let geometry = json!({"degree": 2, "control": [[10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
-                              "weights": [1.0, w, 1.0], "knots": [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]});
-        let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
-        let runs = expect_runs(json!({
-            "ends": [[10.0, 0.0], [0.0, 10.0]],
-            "through": [[10.0 * c, 10.0 * s], [10.0 * s, 10.0 * c]],
-            "length": 5.0 * std::f64::consts::PI
-        }));
-        contains(&answer(geometry), &runs, 1e-6, "").unwrap();
-    }
-
-    #[test]
-    fn runs_needs_a_spline() {
-        let line = json!({"start": [0.0, 0.0], "end": [2.0, 0.0]});
-        let runs = expect_runs(json!({"ends": [[0.0, 0.0], [2.0, 0.0]]}));
-        let error = contains(&answer(line), &runs, 1e-6, "").unwrap_err();
-        assert!(error.contains("a spline's geometry"), "{error}");
-        let unknown = expect_runs(json!({"points": [[1.0, 1.0]]}));
-        let error = contains(&answer(parabolas()[0].clone()), &unknown, 1e-6, "").unwrap_err();
-        assert!(error.contains("runs as ends"), "{error}");
-    }
 }

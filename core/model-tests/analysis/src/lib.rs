@@ -173,3 +173,5 @@ mod accepted_overlaps_7242_tests;
 // Modelled threads in bodies scaled after them or joined to others
 // (mitcad#7416).
 mod threads_in_scaled_bodies_7416_tests;
+// The measure query stopped by its job's cancel (mitcad#7910).
+mod measure_stopped_7910_tests;

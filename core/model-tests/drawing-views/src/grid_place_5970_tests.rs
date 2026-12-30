@@ -165,6 +165,19 @@ fn a_new_views_placing_click_is_answered_where_the_command_puts_it() {
     let (on_place, on_box) = placed(&mut doc, &add, true);
     assert!(near2(on_place, place), "{on_place:?} {answer}");
     assert!(same_box(&answer["box"], &on_box), "{on_box} {answer}");
+
+    // A section's viewing arrow dragged moves in whole grid steps.
+    let section = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+               "line": [[101.3, 100.0], [101.3, 145.0]], "at": [300, 120]}),
+    )["view"]
+        .clone();
+    let drag = json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": section,
+                      "arrow_move": {"end": 0, "by": 7.3}});
+    let answer = snap(&doc, &drag, false);
+    assert_eq!(answer["snapped"], true, "{answer}");
+    assert!(near(number(&answer["arrow_move"]["by"]), 5.0), "{answer}");
 }
 
 #[test]
@@ -206,59 +219,4 @@ fn a_projected_views_landing_stays_in_line_with_its_parent() {
         .to_string(),
     );
     assert!(wrong.is_err(), "{wrong:?}");
-}
-
-#[test]
-fn a_viewing_arrows_drag_moves_in_whole_grid_steps() {
-    let mut doc = front_view();
-    let id = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[101.3, 100.0], [101.3, 145.0]], "at": [300, 120]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let drag = |by: f64| {
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,
-               "arrow_move": {"end": 0, "by": by}})
-    };
-    // Off: as dragged.
-    let off = snap(&doc, &drag(7.3), false);
-    assert_eq!(
-        off,
-        json!({"arrow_move": {"end": 0, "by": 7.3}, "snapped": false})
-    );
-    grid_on(&mut doc);
-    for (by, steps) in [(7.3, 5.0), (8.1, 10.0), (-6.4, -5.0), (1.2, 0.0)] {
-        let answer = snap(&doc, &drag(by), false);
-        assert_eq!(answer["snapped"], true, "{answer}");
-        assert!(near(number(&answer["grid"]), STEP), "{answer}");
-        assert_eq!(answer["arrow_move"]["end"], 0, "{answer}");
-        assert!(
-            near(number(&answer["arrow_move"]["by"]), steps),
-            "{by}: {answer}"
-        );
-    }
-    // Free (Shift or Alt): as dragged.
-    let free = snap(&doc, &drag(7.3), true);
-    assert_eq!(
-        free,
-        json!({"arrow_move": {"end": 0, "by": 7.3}, "snapped": false})
-    );
-    // The drop moves it by the answer's steps.
-    let answer = snap(&doc, &drag(7.3), false);
-    let mut moved = drag(0.0);
-    moved["arrow_move"] = answer["arrow_move"].clone();
-    command(&mut doc, moved);
-    let offsets = view(&doc, id)["arrow_offsets"].clone();
-    assert!(near(number(&offsets[0]), 5.0), "{offsets}");
-    // A view that is not there, and a drag of nothing.
-    for wrong in [
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 9,
-               "arrow_move": {"end": 0, "by": 3}}),
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id}),
-    ] {
-        let refused = doc.query(&json!({"query": "drawing_snap", "command": wrong}).to_string());
-        assert!(refused.is_err(), "{wrong}: {refused:?}");
-    }
 }

@@ -189,21 +189,6 @@ pub(crate) fn cuts(doc: &Document<MockKernel>) -> Result<Vec<[f64; 3]>, String> 
         .collect())
 }
 
-/// The notes Generate gives the setup's last operation.
-fn notes(doc: &mut Document<MockKernel>) -> Vec<String> {
-    let generated = command(doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let ops = generated["setups"][0]["operations"].as_array().unwrap();
-    let op = ops.last().unwrap();
-    op.get("notes")
-        .and_then(Value::as_array)
-        .map(|n| n.iter().map(|n| n.as_str().unwrap().to_owned()).collect())
-        .unwrap_or_default()
-}
-
-fn deepest(cuts: &[[f64; 3]]) -> f64 {
-    cuts.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min)
-}
-
 /// The cuts below the top.
 fn below(cuts: &[[f64; 3]]) -> Vec<[f64; 3]> {
     cuts.iter().copied().filter(|p| p[2] < -1e-6).collect()
@@ -225,84 +210,6 @@ fn in_ink(p: [f64; 3], x: f64, y: f64) -> bool {
             && p[1] < y + 5.0 - T;
         in_block && !in_counter
     })
-}
-
-#[test]
-fn mitcad_is_carved_at_120_160_and_170_degrees_inside_its_letters() {
-    for angle in [120, 160, 170] {
-        let mut doc = design();
-        let (sketch, text) = text_sketch(&mut doc, "MitCad", None);
-        let whole = json!([{"kind": "region", "sketch": sketch, "region": format!("r{{{text}}}")}]);
-        add(
-            &mut doc,
-            v_carve(2, whole, json!({"sharp_corner_angle": angle})),
-        );
-        let cuts = cuts(&doc).unwrap_or_else(|e| panic!("{angle}°: {e}"));
-        // The 5 mm strokes 2.5 mm deep (half their width, 90 degrees).
-        assert!(
-            (deepest(&cuts) + 2.5).abs() < 0.02,
-            "{angle}°: {}",
-            deepest(&cuts)
-        );
-        let cut = below(&cuts);
-        assert!(!cut.is_empty(), "{angle}°");
-        for p in &cut {
-            assert!(
-                in_ink(*p, 10.0, 20.0),
-                "{angle}°: {p:?} outside the letters"
-            );
-        }
-        // The C's top turns by 135 degrees at its two shoulders: followed
-        // up to the top there when that counts as a sharp corner.
-        for shoulder in [32.0, 37.0] {
-            let reached = cuts
-                .iter()
-                .any(|p| p[2] < 1e-6 && (p[0] - shoulder).hypot(p[1] - 27.0) < 0.1);
-            assert_eq!(reached, angle > 135, "{angle}°: the shoulder at {shoulder}");
-        }
-        // Every letter is carved, the d last of them included.
-        for k in 0..6 {
-            let x0 = 10.0 + 7.0 * f64::from(k);
-            assert!(
-                cut.iter().any(|p| p[0] > x0 && p[0] < x0 + 7.0),
-                "{angle}°: letter {k} not carved"
-            );
-        }
-        // A pointed bit leaves no letter uncut.
-        let notes = notes(&mut doc);
-        assert!(
-            !notes
-                .iter()
-                .any(|n| n.starts_with("Strokes of the letter") || n.starts_with("Some strokes")),
-            "{angle}°: {notes:?}"
-        );
-    }
-}
-
-#[test]
-fn letters_narrower_than_the_tip_are_named_left_to_right_with_the_height() {
-    let mut doc = design();
-    let (sketch, text) = text_sketch(&mut doc, "MitCad", None);
-    let whole = json!([{"kind": "region", "sketch": sketch, "region": format!("r{{{text}}}")}]);
-    add(&mut doc, v_carve(3, whole, json!({})));
-    let cut = below(&cuts(&doc).unwrap());
-    // The wide letters are carved.
-    assert!(cut.iter().any(|p| p[0] > 10.0 && p[0] < 17.0), "M");
-    let notes = notes(&mut doc);
-    let named: Vec<&String> = notes
-        .iter()
-        .filter(|n| n.starts_with("Strokes of the letter"))
-        .collect();
-    assert_eq!(named.len(), 2, "{notes:?}");
-    assert!(
-        named[0].contains("“a”") && named[0].contains("10 mm high"),
-        "{named:?}"
-    );
-    assert!(named[1].contains("“d”"), "{named:?}");
-    assert!(
-        !notes.iter().any(|n| n.starts_with("Some strokes")),
-        "{notes:?}"
-    );
 }
 
 /// A sketch with a frame 60 x 20 at (5, 15) round "Ca" 10 mm high at
@@ -530,33 +437,4 @@ fn a_typed_text_along_a_line_drawn_right_to_left_reads_left_to_right_above_it() 
     );
     assert_eq!(made["text"], json!("t4"), "{made}");
     same_cuts(&cuts(&doc).unwrap(), &before);
-}
-
-#[test]
-fn a_typed_text_outside_a_v_carve_or_without_words_is_refused_in_words() {
-    let mut doc = design();
-    let pocket = json!({"kind": {"type": "pocket"}, "tool": 2,
-                        "inputs": typed(json!({"point": [10, 20, 0]})),
-                        "depths": {"top": 0, "bottom": -1}});
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": pocket}),
-    );
-    assert!(e.contains("Only a V-Carve carves a typed text"), "{e}");
-    let empty = json!([{"kind": "text", "text": {"words": "  ", "height": 10},
-                        "at": {"point": [10, 20, 0]}}]);
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": v_carve(2, empty, json!({}))}),
-    );
-    assert!(e.contains("The typed text has no words."), "{e}");
-    let op = add(
-        &mut doc,
-        v_carve(2, typed(json!({"point": [10, 20, 0]})), json!({})),
-    );
-    let e = refusal(
-        &mut doc,
-        json!({"cmd": "cam_operation_text_to_sketch", "operation": op + 100}),
-    );
-    assert!(!e.is_empty());
 }

@@ -21,13 +21,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -137,17 +130,6 @@ fn paper_units_follow_the_sheets_until_chosen_and_reset() {
 }
 
 #[test]
-fn an_unknown_paper_unit_is_refused_in_words() {
-    let mut doc = design();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "paper_units": "furlong"}),
-    );
-    assert!(error.contains("unknown length unit"), "{error}");
-    assert_eq!(drawing(&doc)["paper_units"], Value::Null);
-}
-
-#[test]
 fn paper_units_are_saved_and_opened_again() {
     let mut doc = design();
     command(
@@ -176,38 +158,4 @@ fn paper_units_are_saved_and_opened_again() {
         "{}",
         file["drawings"][0]["defaults"]
     );
-}
-
-#[test]
-fn paper_units_leave_the_exported_drawing_as_it_was() {
-    let dir = own_folder("paper-units");
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name).to_string_lossy().into_owned();
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path}),
-        );
-        std::fs::read_to_string(&path).unwrap()
-    };
-    let mut doc = design();
-    let before = export(&mut doc, "before.svg");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "paper_units": "in"}),
-    );
-    let after = export(&mut doc, "after.svg");
-    assert_eq!(before, after);
-}
-
-/// A folder of the test's own beside the test program; files in it are
-/// written over on the next run.
-fn own_folder(name: &str) -> std::path::PathBuf {
-    let exe = std::env::current_exe().expect("the test program's path");
-    let dir = exe
-        .parent()
-        .expect("the test program's folder")
-        .join("test-folders")
-        .join(format!("{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }

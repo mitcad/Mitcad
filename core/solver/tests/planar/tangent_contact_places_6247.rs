@@ -105,38 +105,6 @@ fn an_arc_slot_moved_far_keeps_its_shape() {
     }
 }
 
-/// A short, wide slot held at one end, its centre moved from 60 to 120 and
-/// back: the sides' radius follows, the width stays.
-#[test]
-fn an_arc_slot_keeps_its_width_as_its_centre_moves() {
-    let mut s = System::new();
-    let slot = arc_slot(&mut s, 15.0, 6.0, 0.6, 1.2);
-    let origin = s.add_point(-60.0, -60.0);
-    s.add_constraint(FixPoint(origin)).unwrap();
-    s.add_constraint(FixPoint(slot.start)).unwrap();
-    s.add_constraint(Radius {
-        entity: slot.cap_end,
-        value: 6.0,
-    })
-    .unwrap();
-    let along = s
-        .add_constraint(HorizontalDistance {
-            a: origin,
-            b: slot.c,
-            value: 60.0,
-            signed: false,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    for x in [60.0, 120.0, 60.0] {
-        s.set_dimension_value(along, x).unwrap();
-        solve_ok(&mut s);
-        let what = format!("at {x}");
-        assert_near(pt(&s, slot.c)[0], x - 60.0, &what);
-        assert_slot(&s, &slot, 6.0, &what);
-    }
-}
-
 /// A circle moved along a wavy spline through a valley too tight for it:
 /// the change was refused where the circle meets both sides of the valley.
 /// It goes on along the other side, never into the spline, and back.

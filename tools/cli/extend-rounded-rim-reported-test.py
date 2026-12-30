@@ -200,8 +200,8 @@ class State:
         check(body is not None, f"{path}: no body {BODY} in {[b.get('uid') for b in bodies]}")
         self.path = path
         self.body = body
-        self.faces = sorted(n for f in query({"query": "faces", "body": BODY}) for n in f["names"])
-        edges = query({"query": "edges", "body": BODY, "geometry": True})
+        self.faces = sorted(n for f in query({"query": "faces", "body": BODY, "most": 100000}) for n in f["names"])
+        edges = query({"query": "edges", "body": BODY, "geometry": True, "most": 100000})
         # A free edge (of one face only) has no name.
         self.free = [e for e in edges if e.get("name") is None]
         check(all(e.get("bbox") for e in self.free), f"{path}: a free edge without a box: {self.free}")

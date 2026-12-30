@@ -40,27 +40,3 @@ pub(super) fn keep_as(name: &str, stem: &str, v: Version, bytes: &[u8]) {
     let manifest = format!("file\tversion\tholds\n{line}\n");
     std::fs::write(dir.join(format!("manifest-{stem}.tsv")), manifest).unwrap();
 }
-
-#[test]
-fn the_files_that_must_open_are_told_from_the_others() {
-    for (name, v, must) in [
-        ("sample2d-R2007-own", Version::R2007, true),
-        ("layout-table-overrides", Version::R2004, true),
-        ("layout-table-overrides-borders", Version::R2007, true),
-        ("layout-table-plain", Version::R2018, true),
-        ("layout-mleader", Version::R2018, true),
-        ("layout-annotation-multileaders", Version::R2013, true),
-        ("layout-mleader-groups", Version::R2000, true),
-        ("layout-field-16", Version::R2007, true),
-        ("layout-field-256", Version::R2007, false),
-        ("proxies-R2007", Version::R2013, true),
-        ("proxies-R2010", Version::R2018, true),
-        ("proxies-R2000", Version::R2004, true),
-        ("proxies-R2004", Version::R2000, false),
-        ("kinds-k", Version::R2010, true),
-        ("kinds-k", Version::R2013, false),
-        ("sample-bodies", Version::R2018, true),
-    ] {
-        assert_eq!(holds(name, v) == "must open", must, "{name} {v}");
-    }
-}

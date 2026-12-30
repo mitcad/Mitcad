@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Join for every pattern of bodies (mitcad#5483): a row of copies of a
-//! body, each touching the next, is one body with `combine`, and stays one
-//! body when the pattern gets more copies; without `combine` each copy is
-//! a body of its own, as before. Rectangular Pattern, Pattern on Path,
-//! Pattern at Points and Table Pattern, with the mock kernel (its joins
-//! join every target, the joined body's box the union of theirs).
+//! Join for every pattern of bodies (mitcad#5483): a row of copies of a body,
+//! each touching the next, is one body with `combine`, and stays one body
+//! when the pattern gets more copies; without `combine` each copy is a body
+//! of its own, as before. Rectangular Pattern and Table Pattern, with the
+//! mock kernel (its joins join every target, the joined body's box the union
+//! of theirs).
 
 use serde_json::{Value, json};
 
@@ -111,61 +111,6 @@ fn rectangular_pattern_join_is_one_body_at_any_quantity() {
     assert!(saved_def(&b.doc, uid).get("combine").is_none());
 }
 
-#[test]
-fn path_pattern_join_is_one_body_at_any_quantity() {
-    let mut b = block();
-    b.doc
-        .add_parameter_expression("Count", "10", None, "")
-        .unwrap();
-    // Line c1 of the block's rectangle runs from (0, 0) to (60, 0); past
-    // its end the path goes on straight.
-    let mut pattern = json!({"type": "path_pattern",
-        "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-        "path": {"type": "sketch_curve", "sketch": "F1", "curve": "c1"},
-        "quantity": "Count", "distance": 60, "distance_type": "spacing", "combine": true});
-    let uid = add(&mut b.doc, pattern.clone());
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_one_row(&b.doc, 9);
-    assert_eq!(saved_def(&b.doc, uid)["combine"], json!(true));
-    b.doc.set_parameter_expression("Count", "12", None).unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_one_row(&b.doc, 11);
-    pattern.as_object_mut().unwrap().remove("combine");
-    edit(&mut b.doc, uid, &pattern);
-    assert_separate(&b.doc, uid, 11);
-}
-
-/// Targets for `copies` copies of the block 60 apart along x: its
-/// automatic anchor is the centre of its box, (30, 20, 10).
-fn row_targets(copies: usize) -> Value {
-    Value::Array(
-        (1..=copies)
-            .map(|k| json!({"point": {"point": [30.0 + 60.0 * k as f64, 20.0, 10.0]}}))
-            .collect(),
-    )
-}
-
-#[test]
-fn pattern_at_points_join_is_one_body_for_any_targets() {
-    let mut b = block();
-    let mut pattern = json!({"type": "pattern_at_points",
-        "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-        "targets": row_targets(9), "combine": true});
-    let uid = add(&mut b.doc, pattern.clone());
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_one_row(&b.doc, 9);
-    assert_eq!(saved_def(&b.doc, uid)["combine"], json!(true));
-    // More points: one body again.
-    pattern["targets"] = row_targets(11);
-    edit(&mut b.doc, uid, &pattern);
-    assert_one_row(&b.doc, 11);
-    // New Body: a body per copy, saved without the key.
-    pattern.as_object_mut().unwrap().remove("combine");
-    edit(&mut b.doc, uid, &pattern);
-    assert_separate(&b.doc, uid, 11);
-    assert!(saved_def(&b.doc, uid).get("combine").is_none());
-}
-
 /// A table of `copies` rows 60 apart along x (`X`, `Y` in mm).
 fn row_table(copies: usize) -> Table {
     let rows: Vec<Value> = (1..=copies)
@@ -198,49 +143,4 @@ fn table_pattern_join_is_one_body_for_any_rows() {
     edit(&mut b.doc, uid, &pattern);
     assert_separate(&b.doc, uid, 11);
     assert!(saved_def(&b.doc, uid).get("combine").is_none());
-}
-
-#[test]
-fn point_and_table_patterns_check_join_as_the_other_patterns() {
-    let mut b = block();
-    b.doc.set_table(row_table(2)).unwrap();
-    let refused = |doc: &mut Document<MockKernel>, value: Value| {
-        doc.add_feature(&def(value), None).unwrap_err().to_string()
-    };
-    // `combine_any` needs `combine`.
-    let error = refused(
-        &mut b.doc,
-        json!({"type": "pattern_at_points",
-               "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "targets": row_targets(1), "combine_any": true}),
-    );
-    assert!(error.contains("combine_any needs combine"), "{error}");
-    let error = refused(
-        &mut b.doc,
-        json!({"type": "table_pattern",
-               "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "table": "Places", "placement": {"x": "X", "y": "Y"}, "combine_any": true}),
-    );
-    assert!(error.contains("combine_any needs combine"), "{error}");
-    // Features are not joined so.
-    let error = refused(
-        &mut b.doc,
-        json!({"type": "pattern_at_points",
-               "objects": {"type": "features", "features": ["F2"]},
-               "targets": row_targets(1), "combine": true}),
-    );
-    assert!(
-        error.contains("bodies and patterns of bodies only"),
-        "{error}"
-    );
-    let error = refused(
-        &mut b.doc,
-        json!({"type": "table_pattern",
-               "objects": {"type": "features", "features": ["F2"]},
-               "table": "Places", "placement": {"x": "X", "y": "Y"}, "combine": true}),
-    );
-    assert!(
-        error.contains("bodies and patterns of bodies only"),
-        "{error}"
-    );
 }

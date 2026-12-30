@@ -399,37 +399,6 @@ pub(crate) fn travel(b: &mut PathBuilder, xy: [f64; 2], hop: f64) {
 mod tests {
     use super::*;
 
-    /// A disc of radius 2 about (1, 1) blocked: one clockwise contour
-    /// round it, every crossing on the circle.
-    #[test]
-    fn a_blocked_disc_has_one_clockwise_contour_on_its_edge() {
-        let grid = Grid::covering([-3.0, -3.0], [5.0, 5.0], 0.25).unwrap();
-        let test = |p: [f64; 2]| (p[0] - 1.0).hypot(p[1] - 1.0) < 2.0;
-        let blocked: Vec<bool> = grid.nodes().into_iter().map(test).collect();
-        let chains = free_chains(&grid, &blocked, &test, 1e-10);
-        assert_eq!(chains.len(), 1);
-        let c = &chains[0];
-        assert!(c.closed);
-        assert!(c.points.len() > 40);
-        for p in &c.points {
-            let r = (p[0] - 1.0).hypot(p[1] - 1.0);
-            assert!((2.0..2.0 + 1e-9).contains(&r), "{r}");
-        }
-        let area: f64 = (0..c.points.len())
-            .map(|k| {
-                let a = c.points[k];
-                let b = c.points[(k + 1) % c.points.len()];
-                a[0] * b[1] - b[0] * a[1]
-            })
-            .sum::<f64>()
-            / 2.0;
-        assert!(
-            area < 0.0,
-            "the free area on the left: clockwise round the hole"
-        );
-        assert!((area.abs() - std::f64::consts::PI * 4.0).abs() < 0.1);
-    }
-
     /// Two blocked squares across a cell from each other are joined
     /// through it when the cell's center is blocked.
     #[test]

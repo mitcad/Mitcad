@@ -137,9 +137,12 @@ study on it with MitCad's solver and keeps the answer as
 
 The agreed study (`core/model/src/simulation/reference_results.rs`) needs
 no faces named, so both meshes get the same one: a steel body (210 000 MPa,
-Poisson's ratio 0.3) held where it lies flat on its bounding box's lowest
-side along X, Y or Z (the first of them with a flat face there; its plane
-is stored), under gravity along the next axis. The agreed points are up to
+Poisson's ratio 0.3) held on an elastic bed where it lies flat on its bounding
+box's lowest side along X, Y or Z (the first of them with a flat face there; its
+plane and the bed's stiffness are stored), under gravity along the next axis.
+Displacements are measured from the held side's own motion. The reference's
+values are of its mesh split into eight pieces an element, once or twice; why
+both: "What the first comparison showed", below. The agreed points are up to
 eight places inside the body, spread apart, at least an element size from
 its surface and in the far three quarters from the support, so neither the
 held side's edge nor a re-entrant corner of the body is among them.
@@ -157,6 +160,17 @@ alone and is named in a line of its own. A body without an agreed point (no
 element far enough from the surface: a thin part) is held to the largest
 displacement alone. The test says of how many bodies it asked displacements,
 and of how many stresses.
+
+When the study has changed and the meshes have not (mitcad#7358), `--again`
+solves on them again. Netgen is not needed, any Python 3 runs it:
+
+    python3 -I tools/mesher-reference/netgen-reference.py --again build/dev/tools/cli/mitcad-cli <out folder> [name ...]
+
+The folder must still hold the `*.mesh.json` files. The results of every body, or
+of those named, and `index.json` are written anew. A solve of a split mesh may
+take 8 GiB and has up to 250 000 elements, a million degrees of freedom. Stored
+results of the study before its elastic bed are not compared: the test names them
+and counts their bodies as without results.
 
 Writing the set again (mitcad#7318): into a new folder, since the tool copies
 the STEP files beside its list into it, with the stored `list.tsv` as the list;
@@ -176,7 +190,77 @@ these and `list.tsv`. The meshes, `<name>.mesh.json`, are read only by
 set (250 of the 259 MB of the set of 27.12.2026); `index.json` keeps their names
 and SHA-256 and says so as `not_stored`.
 
+### What the first comparison showed (mitcad#7358)
+
+The set of 27.12.2026 was compared for the first time on 28.12.2026, and four
+bodies were over the limits: netgen-screw, models-cc62c7c4, parts-1693fbda and
+design-3a5cefe3. MitCad's meshes were not the cause on three of them, the study
+and the reference's values were. It was found by solving the study on each
+reference mesh with its elements split into eight pieces of the same shape
+(a calculation apart from MitCad, which gives the stored values of the mesh as it
+is to every digit printed):
+
+- **The study.** The held side was fixed, and the edge of a fixed side is a place
+  where the stress has no limit, as at a re-entrant corner, which criterion 2
+  leaves out. 90 % of the screw's error lay in the 73 of its 991 elements that
+  touch that side (95 % on a plain block, 68 % on parts-1693fbda), and two splits
+  moved its largest displacement by 2.3 % and then 1.3 % more. On the elastic bed
+  they move it by 1.6 % and 0.5 %, as a study without such a place does. A bed also
+  lets the body move as a whole, which would make the 1 % easier to hold, so the
+  displacements are measured from the held side's own motion.
+- **The reference's values** carried the error of the reference mesh, as large as
+  the limits. Against the same mesh split, on the bed:
+
+| Body | Largest displacement | Stress at a point, the farthest | MitCad's stresses against the new values, the farthest |
+|---|---|---|---|
+| netgen-screw | -2.1 % | 2.0 % | 2.5 % |
+| parts-1693fbda | -0.9 % | 3.6 % | 1.9 % |
+| design-3a5cefe3 | -0.3 % | 3.8 % | 1.7 % |
+| design-a023be08 | 0.0 % | 1.0 % | 1.9 % |
+| design-0757d788 | 0.0 % | 0.4 % | 1.3 % |
+| design-08b70d3a | 0.0 % | 0.8 % | 1.1 % |
+
+The last column holds the stresses MitCad's meshes gave on 28.12.2026 to them,
+corrected by what the bed changes on the reference mesh. The limits are as they
+were, 1 % and 3 %, and MitCad's side is still its mesh as it is, with the stresses
+a probe shows. Its displacements on the bed are not known before the next run.
+
+**Which side was nearer the truth** was asked again without the reference meshes:
+the release candidate 0.98.0-rc2 itself solved the first comparison's study, the
+side still fixed, on finer meshes of its own. Against the finest of them the
+largest displacement was:
+
+| Body | Reference, stored (elements) | MitCad at the size (elements) | MitCad's finest (elements, share of the size) |
+|---|---|---|---|
+| netgen-screw | -3.7 % (991) | -1.4 % (2 640) | 3.581e-5 mm (60 789, 0.3) |
+| parts-1693fbda | -1.4 % (3 308) | -0.4 % (6 220) | 1.650e-5 mm (55 488, 0.34) |
+| design-3a5cefe3 | -0.4 % (4 841) | -0.2 % (7 311) | 5.785e-6 mm (67 591, 0.45) |
+| models-cc62c7c4 | -6.7 % (1 801) | -3.6 % (4 787) | 1.066e-3 mm (58 172, 0.25) |
+
+MitCad's mesh was the nearer one there and at each of the 24 agreed points'
+displacements. The stresses of the split reference meshes agree with MitCad's
+finest meshes within 0.3 % at the screw's points, 0.5 % at those of
+parts-1693fbda and 1.0 % at those of design-3a5cefe3, where the stored ones were
+up to 2.0 %, 3.5 % and 4.6 % off. So two meshers' meshes, made finer in two ways,
+lead to the same values, and those are what the comparison now holds MitCad to.
+
+### The body the size does not resolve (mitcad#7358)
+
+models-cc62c7c4 is two frames of 2 mm walls, one on the other, joined along a
+strip 1 mm wide, and both meshers mesh it at 3.9 mm. Held fixed, MitCad's largest
+displacement is 3.8 % under that of the reference mesh split twice, and the
+reference mesh as it is 6.9 % under. So MitCad's mesh is the nearer one, and still
+over the 1 %. The error lies along the strip at both ends of the frames. The
+size field makes elements smaller along short edges, and this strip's edges are
+long; only the strip is narrow. It is in `known-worse.txt` for its results alone:
+its mesh is held to the reference's like the others'.
+
 ### The bodies without results (mitcad#7358)
+
+This is the set of 27.12.2026, before the splits. Four of its 28 bodies with results
+have over 31 250 elements, too many to split even once (parts-679f1ca7,
+parts-b4b42a8d, models-7c30bb48, parts-946084f3), so 24 are left to have results of
+the study as it is now.
 
 Of the 52 bodies written on 27.12.2026 with Netgen 6.2.2608, 28 have results. On
 15 an element is refused as inverted or flat: every element's corners make a
@@ -221,8 +305,9 @@ estimated:
 Dealt out to four workers as the ctest does it, the eight take 50 s, 67 s at the
 upper quartile's rate and 117 s if every solve were as slow as the slowest. All
 eleven would take 104 s. parts-e57f3bb9 has no results and is off the list too.
-Measured: not yet. The next bundle check's `results.tsv` has each body's
-seconds.
+Measured on 28.12.2026 with the results in place: 27 s and 30 s for the twelve
+bodies of the list before, so the estimate was high. The reference's splits add
+nothing to it: the test solves on MitCad's mesh alone.
 
 ## Speed (criterion 3)
 
@@ -259,7 +344,7 @@ per body (the element counts of the uniform field, the whole field and its
 sources, the run's outcome, time and elements, the elements' sizes against
 the field, the slowest stages and the faces adding the most elements) is
 printed and written to `diagnosis.tsv`. What the answer holds:
-`core/model-api/src/reference/simulation.md`, "Simulation studies: the analysis mesher's diagnosis".
+`core/model-api/src/reference/simulation.md`, "Simulation: the mesher's diagnosis".
 The line also gives the surface's points and needles as the kernel gave
 them and as sized to the field before the volume (`core/tetmesh/README.md`,
 "The surface sized to the field"), and when the sized surface's
@@ -1103,3 +1188,64 @@ In the bundle check of 27.12.2026 parts-e57f3bb9 was still worse: 0.253 against
 0.338 (8 135 elements). It has no finite element results, so it is off
 `check-cases.txt` and `known-worse.txt` since mitcad#7358; compare-all compares it
 with the others, and its next run shows `narrow-tips` in the `stages:` lines.
+
+## What the estimate counts (mitcad#7760)
+
+`cli.mesher_reference` failed on dev from 28.12.2026 on, five bodies' estimates
+further off than `estimates.txt` allowed. The meshes had changed and the estimate
+had not. Of the two changes of mitcad#7364 to the surface's sizing the first made
+it: 461a764b4b, where an edge whose middle lies right beside a corner facing it
+waits for the flips. bundle-dev-1334's checks of 27.12.2026 had that change
+without the second (d9f6fbb0c5) and made the counts of today for every body;
+the checks without either made the counts before.
+
+The rule leaves other triangles, not many more: a box of 30 x 10 x 10 mm at
+1.7 mm has 1,240 where it had 1,216, and 4,560 elements for 4,272. A cube of
+10 mm at 0.87 mm, whose edges are halved evenly, has the same 3,072 as before
+and the same 14,227 elements. These triangle counts are from a copy of the
+sizing's rules in Python, apart from the mesher; with the estimate's own terms
+added, the copy came within 2 % of the estimates that the checks had printed for
+the four bodies below marked with a star, and gave those of the boxes. On the
+5 mm plate parts-a7edd299, which is off the check's list, it was 6 % under.
+
+It also showed why the estimates were low before the change too:
+
+- **A thick body** has more elements the more triangles its surface has for each
+  square of the size. The boxes have 2.30 and 2.56 of them, the cube 3.88, as
+  its edges are halved to 0.72 of the size. The volume's count knew nothing of
+  that, so the cube was 28 % low for a reason not known until now.
+- **A thin wall** has 1.5 elements for each triangle of the finished mesh, and the
+  estimate multiplied that by the triangles of the sized surface, which are
+  about a quarter fewer.
+
+So each triangle of the sized surface now counts for 1.95 elements, less what the
+volume's count holds for it, and the volume for 0.84 of its regular elements.
+
+In a thin wall that holds only where the refinement divides the elements it
+starts from. bundle-dev-1357's check of 28.12.2026 counted 1.95 everywhere: the
+bodies here came within their limits, but a plain plate of 60 x 40 x 3 mm at
+5 mm, in a model test, was estimated at 1,263 elements and has 927. Its two sides
+are divided alike, and by the copy none of the 876 tetrahedra it starts from is
+one the refinement divides (`badness` in FieldCraft's `refine.rs`), so its prisms
+keep their three tetrahedra, 1.5 for each triangle. The frame models-cc62c7c4 has
+such tetrahedra at about a third of its walls' corners, and plates have smaller
+sizes along their holes and narrow sides. So a thin wall's corner counts 1.95
+where it touches a tetrahedron that is divided or a narrow face's smaller size
+reaches it, and 1.5 elsewhere:
+
+| Body | Estimated before | 1.95 everywhere, printed | Estimated now | Made |
+|---|---|---|---|---|
+| design-0757d788 | 7,857 | 8,250 | the same | 8,233 |
+| design-08b70d3a | 4,145 | 4,589 | the same | 4,560 |
+| design-a023be08 | 10,309 | 13,245 | the same | 14,227 |
+| design-3a5cefe3 * | 6,490 | 7,417 | the same | 7,333 |
+| models-cc62c7c4 * | 3,715 | 4,891 | about 4,500 | 4,738 |
+| parts-b317ee17 * | 5,771 | 7,588 | about 7,200 | 7,473 |
+| parts-1693fbda * | 4,579 | 5,724 | the same | 6,778 |
+| netgen-screw | 2,092 | 2,545 | 2,200 to 2,545 | 2,755 |
+| The plain plate | | 1,263 | about 980 | 927 |
+
+"Estimated now" is the printed number less what the copy takes off for the walls
+left as they are, not a run's. "The same" are bodies without walls thinner than
+1.26 sizes. The screw, with its cones and rings, is not in the copy. No allowed
+value was raised.

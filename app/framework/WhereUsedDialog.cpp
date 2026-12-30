@@ -296,6 +296,11 @@ constexpr FieldLabel kSketchValueLabels[] = {
     {"chord_distribution.end_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Arc at Outer End")},
     {"alignment.chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Alignment")},
     {"wingtip.chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "End Chord")},
+    // A winglet's (mitcad#7785).
+    {"wingtip.cant_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Cant Angle")},
+    {"wingtip.toe_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Toe Angle")},
+    {"wingtip.chord", QT_TRANSLATE_NOOP("WhereUsedField", "Winglet Tip Chord")},
+    {"wingtip.junction_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Junction Radius")},
     // A sketch airfoil's (mitcad#6184), as its panel names them; the last
     // two parts of `airfoils[k1].profile.camber_ratio`.
     {"placement.chord", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Length")},
@@ -320,6 +325,20 @@ constexpr FieldLabel kSketchValueLabels[] = {
     {"profile.leading_edge_index", QT_TRANSLATE_NOOP("WhereUsedField", "Leading Edge Index")},
     {"profile.thickness_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Thickness Position")},
     {"profile.uniform_load_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Uniform Load")},
+    // A propeller's stations, tip and hub transition (mitcad#7254); a
+    // station's own profile by the lines above.
+    {"stations.blade_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Station Blade Angle")},
+    {"stations.chord", QT_TRANSLATE_NOOP("WhereUsedField", "Station Chord")},
+    {"stations.diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Station Diameter")},
+    {"stations.radius", QT_TRANSLATE_NOOP("WhereUsedField", "Station Distance")},
+    {"stations.radius_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Station Distance")},
+    {"stations.thickness", QT_TRANSLATE_NOOP("WhereUsedField", "Station Thickness")},
+    {"tip.chord_reference_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Chord Reference")},
+    {"tip.end_chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip End Chord")},
+    {"tip.length", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Length")},
+    {"tip.rake_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Rake Angle")},
+    {"transition.growth_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Size at Hub")},
+    {"transition.length", QT_TRANSLATE_NOOP("WhereUsedField", "Transition Length")},
 };
 
 // A sketch dimension's kind (core/sketch: DimensionKind and a 3D sketch's

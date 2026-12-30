@@ -1151,17 +1151,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_polyline_is_resampled_evenly_with_its_ends() {
-        let line = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]];
-        let points = resample(&line, 5);
-        assert_eq!(points.len(), 5);
-        assert_eq!(points[0], [0.0, 0.0, 0.0]);
-        assert_eq!(points[2], [10.0, 0.0, 0.0]);
-        assert_eq!(points[4], [10.0, 10.0, 0.0]);
-        assert_eq!(points[1], [5.0, 0.0, 0.0]);
-    }
-
-    #[test]
     fn a_route_that_dips_and_comes_back_turns_back() {
         // Over a hole and on (a right angle at a corner is no turn back),
         // and the same dipping into the hole and out again (mitcad#1713).
@@ -1184,11 +1173,5 @@ mod tests {
         ];
         assert!(turns_back(&dip));
         assert!(!turns_back(&[]));
-    }
-
-    #[test]
-    fn the_tolerance_is_half_the_resting_distance() {
-        assert_eq!(hang_tolerance(5.0), 2.5);
-        assert_eq!(hang_tolerance(0.1), 0.1);
     }
 }

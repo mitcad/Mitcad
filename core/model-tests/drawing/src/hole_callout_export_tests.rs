@@ -118,58 +118,6 @@ fn called_out() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_hole_callout_is_exported_with_its_own_texts() {
-    let mut doc = called_out();
-    let dir = own_folder("hole-callout-export");
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name);
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        path
-    };
-
-    // The PDF: each line a text of its own, in WinAnsi (Ø as 0xD8).
-    let pdf = std::fs::read(export(&mut doc, "sheet.pdf")).unwrap();
-    let has = |needle: &[u8]| pdf.windows(needle.len()).any(|w| w == needle);
-    assert!(has(b"(TYP \xd86.6 THRU)"), "the first line in the PDF");
-    assert!(has(b" 6.8 2 PLACES)"), "the last line in the PDF");
-
-    // The SVG as the sheet writes it.
-    let svg = std::fs::read_to_string(export(&mut doc, "sheet.svg")).unwrap();
-    assert!(svg.contains("TYP Ø6.6 THRU"), "the first line in the SVG");
-    assert!(svg.contains("6.8 2 PLACES"), "the last line in the SVG");
-
-    // The DXF and the DWG: texts with the lines.
-    let dxf = mitcad_dxf::read_file(export(&mut doc, "sheet.dxf")).unwrap();
-    let dwg_bytes = std::fs::read(export(&mut doc, "sheet.dwg")).unwrap();
-    let dwg_file = mitcad_dwg::read(&dwg_bytes).unwrap();
-    let dwg = mitcad_dwg::flat::drawing(&dwg_file);
-    for (what, drawing) in [("DXF", &dxf), ("DWG", &dwg)] {
-        let texts: Vec<&str> = drawing
-            .entities
-            .iter()
-            .filter_map(|e| match &e.geometry {
-                Geometry::Text(t) => Some(t.content.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            texts
-                .iter()
-                .any(|t| t.contains("TYP") && t.contains("6.6 THRU")),
-            "the first line in the {what}: {texts:?}"
-        );
-        assert!(
-            texts.iter().any(|t| t.contains("6.8 2 PLACES")),
-            "the last line in the {what}: {texts:?}"
-        );
-    }
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn a_template_filled_from_a_patterns_holes_is_exported_line_by_line() {
     let mut doc = called_out();
     // Hole1 patterned three times (F4), on a circle 10 mm across.

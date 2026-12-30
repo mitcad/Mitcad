@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Mount Component (mitcad#4345; app/COMMANDS.md, "Mount Component";
 // reference/linked-designs.md, "Mount Component"): any component of the design (a
-// bracket, a motor, a plate, one inserted from the web) put on a profile's
-// side by its mount face and its mount holes. A component without its
+// bracket, a motor, a plate, one inserted from the web) put on a flat face of
+// any solid body (mitcad#6892, app/command-notes/mount-on-a-face.md) or a
+// profile's side by its mount face and its mount holes. A component without its
 // mount setup gets it from two picks first (its flat face and one or more
 // of its holes: `build_mount_setup`); then a click on a profile's side
 // places it (`build_mount`) at its offset from End A, End B or the middle,
@@ -20,8 +21,7 @@
 // holes are picked; a face picked picks its holes of the most common size,
 // and a slot is one hole at its centre. A round Mount Face (mitcad#4605)
 // mounts the component as a shaft into a hole of any body instead
-// (`build_mount_shaft`): the profile's rows hide, the shaft's ghost
-// follows the pointer into the hole under it, and a click on a hole's
+// (`build_mount_shaft`): the profile's rows hide, and a click on a hole's
 // round face or rim puts it in.
 #include "BuildMountCommand.hpp"
 
@@ -31,6 +31,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QCoreApplication>
@@ -47,18 +48,23 @@
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "../browser/DocumentHost.hpp"
 #include "../build/BuildCatalog.hpp"
 #include "../build/BuildModel.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/KeyNames.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../library/KeptThreads.hpp"
 #include "../library/PlacedLooks.hpp"
 #include "CommandSupport.hpp"
+#include "PlaceInputs.hpp"
 #include "mcp/LogNames.hpp"
 
 namespace mitcad {
@@ -68,6 +74,35 @@ const QString kComponent = QStringLiteral("component");
 const QString kFace = QStringLiteral("mount_face");
 const QString kHoles = QStringLiteral("mount_holes");
 const QString kSide = QStringLiteral("side");
+// On a flat face (mitcad#6892): the two straight edges the middle of the
+// mount holes is measured from, its distances and its angle; whose the holes
+// are, and which of several places over holes that are there already.
+const QString kReference1 = QStringLiteral("reference1");
+const QString kDistance1 = QStringLiteral("distance1");
+const QString kReference2 = QStringLiteral("reference2");
+const QString kDistance2 = QStringLiteral("distance2");
+const QString kAngle = QStringLiteral("angle");
+const QString kHolesIn = QStringLiteral("holes_in");
+// The Position choice's row for no place over the holes that are there.
+const QString kOffHoles = QStringLiteral("none");
+const QString kOffHolesLabel = QStringLiteral("Off the Holes");
+[[maybe_unused]] const char* const kOffHolesNoop = QT_TRANSLATE_NOOP("Choice", "Off the Holes");
+const QString kMatch = QStringLiteral("match");
+// Where it lies on the face (no input of its own; empty on a profile's
+// side): `measured` (`edges`, `middle`, `circle`, `existing`), the edges'
+// references `edge1` and `edge2`, the `existing` holes and the `matches`
+// (each place over holes that are there: its `existing` and `angle`).
+const QString kFacePlace = QStringLiteral("face_place");
+// Whether Holes In is offered on what was clicked (no input of its own): a
+// component placed more than once that is not linked.
+const QString kHolesChoice = QStringLiteral("holes_choice");
+// Place On's face, kept while a click on an edge takes its place in the
+// row for a moment (no input of its own).
+const QString kFaceItem = QStringLiteral("face_item");
+const cmd::Choices kHolesIns = {{QStringLiteral("occurrence"), QStringLiteral("This Occurrence Only")},
+                                {QStringLiteral("all"), QStringLiteral("All Occurrences")}};
+[[maybe_unused]] const char* const kHolesInLabels[] = {QT_TRANSLATE_NOOP("Choice", "This Occurrence Only"),
+                                                       QT_TRANSLATE_NOOP("Choice", "All Occurrences")};
 const QString kFrom = QStringLiteral("from");
 const QString kOffset = QStringLiteral("offset");
 const QString kAcross = QStringLiteral("across");
@@ -207,7 +242,8 @@ bool keptSide(const CommandState& state) {
     return false;
   }
   const QJsonObject edit = state.object(kEdit);
-  return edit.value(kSide).isString() && edit.value(QStringLiteral("at")).isObject();
+  return (edit.value(kSide).isString() || !state.object(kFacePlace).isEmpty()) &&
+         edit.value(QStringLiteral("at")).isObject();
 }
 
 // A shaft into a hole (mitcad#4605; reference/linked-designs.md, "Mount Component: a shaft
@@ -221,10 +257,6 @@ const QString kShaftJoint = QStringLiteral("shaft_joint");
 const QString kShaftAngle = QStringLiteral("shaft_angle");
 const QString kShaftFlip = QStringLiteral("shaft_flip");
 const QString kClearance = QStringLiteral("clearance");
-// Where the pointer is while no hole is picked (no input of its own): the
-// point (in the Build host) and, over a round face or edge, that hole; the
-// shaft's ghost follows it.
-const QString kShaftHover = QStringLiteral("shaft_hover");
 const cmd::Choices kShaftJoints = {{QStringLiteral("revolute"), QStringLiteral("Turns freely")},
                                    {QStringLiteral("rigid"), QStringLiteral("Rigid")}};
 [[maybe_unused]] const char* const kShaftChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "Turns freely"),
@@ -250,6 +282,31 @@ bool shaftMount(const CommandState& state) {
 // The rows of a mount on a profile's side: hidden for a shaft.
 bool profileMount(const CommandState& state) {
   return !shaftMount(state);
+}
+
+// On a flat face that is no profile's side (mitcad#6892).
+bool faceMount(const CommandState& state) {
+  return profileMount(state) && !state.object(kFacePlace).isEmpty();
+}
+
+// The rows of a profile's side alone: hidden on a flat face.
+bool sideMount(const CommandState& state) {
+  return profileMount(state) && !faceMount(state);
+}
+
+// What the place on the face is measured from.
+QString measuredFrom(const CommandState& state) {
+  return str(state.object(kFacePlace), "measured");
+}
+
+bool onExistingHoles(const CommandState& state) {
+  return faceMount(state) && measuredFrom(state) == QStringLiteral("existing");
+}
+
+// Whether the angle is typed: two holes that are there give it.
+bool angleTyped(const CommandState& state) {
+  return faceMount(state) &&
+         (!onExistingHoles(state) || state.object(kFacePlace).value(QStringLiteral("existing")).toArray().size() < 2);
 }
 
 // A shaft mount edited whose hole is the one its record keeps: the request
@@ -438,9 +495,9 @@ const cmd::Choices kHoleKinds = {{QStringLiteral("auto"), QStringLiteral("Auto")
                                  {QStringLiteral("slot_nut"), QStringLiteral("Slot nut")},
                                  {QStringLiteral("rivet_nut"), QStringLiteral("Rivet nut")}};
 const cmd::Choices kDepths = {{QStringLiteral("first_wall"), QStringLiteral("First wall")},
-                              {QStringLiteral("through"), QStringLiteral("Through profile")},
+                              {QStringLiteral("through"), QStringLiteral("Through")},
                               {QStringLiteral("distance"), QStringLiteral("Distance")}};
-// Profile Hole and Depth as rows of icon buttons (mitcad#4533, as Source;
+// Hole and Depth as rows of icon buttons (mitcad#4533, as Source;
 // docs/ui-conventions.md), their labels above their tooltips.
 const QHash<QString, QString> kHoleIcons = {{QStringLiteral("auto"), QStringLiteral("build-mount-hole-auto")},
                                             {QStringLiteral("none"), QStringLiteral("build-mount-hole-none")},
@@ -518,7 +575,7 @@ QString sizeChoice(const QString& size) {
     QT_TRANSLATE_NOOP("Choice", "Tapped"),
     QT_TRANSLATE_NOOP("Choice", "Slot nut"),
     QT_TRANSLATE_NOOP("Choice", "First wall"),
-    QT_TRANSLATE_NOOP("Choice", "Through profile"),
+    QT_TRANSLATE_NOOP("Choice", "Through"),
     QT_TRANSLATE_NOOP("Choice", "Distance"),
     QT_TRANSLATE_NOOP("Choice", "Auto: from the hole"),
     QT_TRANSLATE_NOOP("Choice", "Socket head ISO 4762 / DIN 912"),
@@ -533,9 +590,13 @@ QString sizeChoice(const QString& size) {
     QT_TRANSLATE_NOOP("Choice", "From Library…"),
     QT_TRANSLATE_NOOP("Choice", "From Web…")};
 
-// Whether a Profile Hole kind is offered in a state: Rivet nut only where
-// no slot lies under a hole of the picked side (its icon button hidden).
+// Whether a Hole kind is offered in a state: Rivet nut only where no slot
+// lies under a hole of the picked side, Slot nut on a profile's side only
+// (their icon buttons hidden).
 bool holeKindOffered(const CommandState& state, const QString& kind) {
+  if (kind == QStringLiteral("slot_nut")) {
+    return !faceMount(state);
+  }
   return kind != QStringLiteral("rivet_nut") || !state.checked(QStringLiteral("side_has_slot"));
 }
 
@@ -584,10 +645,36 @@ cmd::Choices screwKinds(const CommandState&) {
   return out;
 }
 
-// A profile's end face (its `end_a` or `end_b`, as Build names them):
-// Profile Side takes the long sides only (mitcad#4533).
-bool isEndFace(const SelectionItem& item) {
-  return item.name.endsWith(QStringLiteral(":end_a")) || item.name.endsWith(QStringLiteral(":end_b"));
+// An item kept in the panel's state, and back (kFaceItem).
+QJsonObject keptItem(const SelectionItem& item) {
+  return QJsonObject{{QStringLiteral("kind"), static_cast<double>(static_cast<unsigned>(item.kind))},
+                     {QStringLiteral("owner"), item.owner},
+                     {QStringLiteral("name"), item.name},
+                     {QStringLiteral("geometry"), item.geometry},
+                     {QStringLiteral("occurrence"), item.occurrence}};
+}
+
+SelectionItem itemOfKept(const QJsonObject& kept) {
+  SelectionItem item;
+  item.kind = static_cast<SelectKind>(static_cast<unsigned>(kept.value(QStringLiteral("kind")).toDouble()));
+  item.owner = str(kept, "owner");
+  item.name = str(kept, "name");
+  item.geometry = str(kept, "geometry");
+  item.occurrence = str(kept, "occurrence");
+  return item;
+}
+
+// What Place On takes: a flat face, and, once the component lies on one, a
+// straight edge of the same body as the reference it runs with most nearly
+// (mitcad#6892). An item without its geometry's kind is left to the model.
+bool flatFace(const SelectionItem& item) {
+  return item.kind == SelectKind::Face && (item.geometry.isEmpty() || item.geometry == QStringLiteral("plane"));
+}
+
+bool edgeOfFace(const SelectionItem& item, const CommandState& state) {
+  const Selection face = state.items(kSide);
+  return item.kind == SelectKind::Edge && cmd::isLine(item) && !face.isEmpty() && item.owner == face.first().owner &&
+         item.occurrence == face.first().occurrence;
 }
 
 bool rivetNuts(const CommandState& state) {
@@ -628,7 +715,6 @@ void noteSetup(const SelectionItem& item, CommandState& state, const CommandCont
   state.setItems(kFace, Selection());
   state.setItems(kHoles, Selection());
   state.setItems(kShaftHole, Selection());
-  state.setObject(kShaftHover, QJsonObject());
   qDebug().noquote() << QStringLiteral("Mount Component: %1 %2")
                             .arg(component, setup ? QStringLiteral("has its mount setup")
                                                   : QStringLiteral("needs its mount setup"));
@@ -661,15 +747,49 @@ bool needsSetup(const CommandState& state) {
 // The panel's fields as build_mount's (without the component and at).
 QJsonObject mountFields(const CommandState& state) {
   QJsonObject fields;
-  if (cmd::nonZero(state, kAcross)) {
-    fields.insert(kAcross, state.expression(kAcross));
+  if (faceMount(state)) {
+    // Where it lies on a flat face (mitcad#6892).
+    const QJsonObject on = state.object(kFacePlace);
+    const QString measured = measuredFrom(state);
+    QJsonObject place;
+    if (measured == QStringLiteral("existing")) {
+      fields.insert(QStringLiteral("existing"), on.value(QStringLiteral("existing")));
+    } else {
+      const bool edges = measured == QStringLiteral("edges");
+      if (edges) {
+        place.insert(QStringLiteral("edge1"), on.value(QStringLiteral("edge1")));
+        place.insert(QStringLiteral("edge2"), on.value(QStringLiteral("edge2")));
+      } else {
+        fields.insert(QStringLiteral("center"), measured);
+      }
+      if (edges || cmd::nonZero(state, kDistance1)) {
+        place.insert(QStringLiteral("offset1"), state.expression(kDistance1));
+      }
+      if (edges || cmd::nonZero(state, kDistance2)) {
+        place.insert(QStringLiteral("offset2"), state.expression(kDistance2));
+      }
+    }
+    if (angleTyped(state) && cmd::nonZero(state, kAngle)) {
+      place.insert(kAngle, state.expression(kAngle));
+    }
+    if (!place.isEmpty()) {
+      fields.insert(QStringLiteral("place"), place);
+    }
+  } else {
+    if (cmd::nonZero(state, kAcross)) {
+      fields.insert(kAcross, state.expression(kAcross));
+    }
+    const QString turn = state.choice(kRotate);
+    if (!turn.isEmpty() && turn != QStringLiteral("0")) {
+      fields.insert(kRotate, QStringLiteral("%1 deg").arg(turn));
+    }
+    if (state.checked(kFlip)) {
+      fields.insert(kFlip, true);
+    }
   }
-  const QString turn = state.choice(kRotate);
-  if (!turn.isEmpty() && turn != QStringLiteral("0")) {
-    fields.insert(kRotate, QStringLiteral("%1 deg").arg(turn));
-  }
-  if (state.checked(kFlip)) {
-    fields.insert(kFlip, true);
+  // Whose the holes are, where it can be chosen (mitcad#6892).
+  if (state.checked(kHolesChoice)) {
+    fields.insert(kHolesIn, state.choice(kHolesIn));
   }
   QJsonObject hole{{kDepth, state.choice(kDepth)}};
   if (state.choice(kHole) != QStringLiteral("auto")) {
@@ -719,7 +839,30 @@ QJsonObject mountFields(const CommandState& state) {
     fields.insert(QStringLiteral("repeat"), QJsonObject{{kCount, repeatCount(state)},
                                                         {QStringLiteral("distance"), state.expression(kSpacing)}});
   }
+  // What names the screws it puts in (mitcad#7938).
+  build::nameByRegion(fields);
   return fields;
+}
+
+// What Place On asks for (mitcad#6892).
+QString placeOnPrompt() {
+  return QObject::tr("Click a flat face or a side of a profile to mount it on.");
+}
+
+// The setup's picks of a component that has none yet, as the preview reads
+// them (mitcad#4533); build_mount refuses them.
+void addSetup(QJsonObject& request, const CommandState& state) {
+  const Selection face = state.items(kFace);
+  const Selection holes = state.items(kHoles);
+  if (state.checked(kHasSetup) || face.isEmpty() || holes.isEmpty()) {
+    return;
+  }
+  QJsonArray picked;
+  for (const SelectionItem& item : holes) {
+    picked.append(item.reference());
+  }
+  request.insert(QStringLiteral("setup"),
+                 QJsonObject{{QStringLiteral("face"), face.first().reference()}, {QStringLiteral("holes"), picked}});
 }
 
 // build_mount's (or build_mount_preview's) whole request; none, with the
@@ -737,7 +880,7 @@ std::optional<QJsonObject> mountRequest(const CommandState& state, const Command
     at->remove(QStringLiteral("point"));
     at->remove(QStringLiteral("snap"));
   } else if (state.items(kSide).isEmpty()) {
-    problem = QObject::tr("Click a side of a profile to mount it on.");
+    problem = placeOnPrompt();
     return std::nullopt;
   } else {
     at = build::atOf(kSide, state, model, problem);
@@ -745,34 +888,323 @@ std::optional<QJsonObject> mountRequest(const CommandState& state, const Command
   if (!at) {
     return std::nullopt;
   }
-  // From the end From names, 0 by default (mitcad#4533).
-  at->insert(QStringLiteral("offset"), state.expression(kOffset));
-  at->insert(QStringLiteral("from"), state.choice(kFrom));
+  if (faceMount(state)) {
+    // Its place is measured on the face (mountFields), not by the click.
+    for (const QString& key : {QStringLiteral("point"), QStringLiteral("snap"), kOffset, kFrom}) {
+      at->remove(key);
+    }
+  } else {
+    // From the end From names, 0 by default (mitcad#4533).
+    at->insert(QStringLiteral("offset"), state.expression(kOffset));
+    at->insert(QStringLiteral("from"), state.choice(kFrom));
+  }
   QJsonObject request = mountFields(state);
   request.insert(kComponent, component);
   request.insert(QStringLiteral("at"), *at);
   // An edit (mitcad#4533) on the side it was loaded with keeps the side
   // frame its record names; a side picked again has its frame found anew.
-  if (editing(state)) {
+  if (editing(state) && !faceMount(state)) {
     const QJsonObject edit = state.object(kEdit);
     if ((keptSide(state) || state.items(kSide).first().reference() == edit.value(QStringLiteral("side_geometry"))) &&
         edit.value(kSide).isString()) {
       request.insert(kSide, edit.value(kSide));
     }
   }
-  // A component without its setup yet: the preview reads the picks as
-  // the setup Mount makes (mitcad#4533); build_mount refuses them.
-  const Selection face = state.items(kFace);
-  const Selection holes = state.items(kHoles);
-  if (!state.checked(kHasSetup) && !face.isEmpty() && !holes.isEmpty()) {
-    QJsonArray picked;
-    for (const SelectionItem& item : holes) {
-      picked.append(item.reference());
-    }
-    request.insert(QStringLiteral("setup"),
-                   QJsonObject{{QStringLiteral("face"), face.first().reference()}, {QStringLiteral("holes"), picked}});
-  }
+  addSetup(request, state);
   return request;
+}
+
+// --- On a flat face (mitcad#6892)
+
+// The model's preview of the component at `at` (build_mount's) with no holes
+// and no screws, measured as `place` says; empty when it cannot be.
+QJsonObject placedAt(const QJsonObject& at, const QJsonObject& place, const CommandState& state,
+                     const CommandContext& model) {
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("build_mount_preview")},
+                    {kComponent, mountedComponent(state, model)},
+                    {QStringLiteral("at"), at},
+                    {kHole, QJsonObject{{QStringLiteral("kind"), QStringLiteral("none")}}}};
+  if (!place.isEmpty()) {
+    query.insert(QStringLiteral("place"), place);
+  }
+  addSetup(query, state);
+  try {
+    return model.queryObject(query);
+  } catch (const std::exception& error) {
+    qDebug().noquote() << QStringLiteral("Mount Component: no place there: %1").arg(logname::text(modelText(error)));
+    return QJsonObject();
+  }
+}
+
+// The answer at a click or under the pointer: with the panel's angle when
+// it is on a flat face (a profile's side has none).
+QJsonObject answerAt(const QJsonObject& at, const CommandState& state, const CommandContext& model) {
+  const QJsonObject answer = placedAt(at, QJsonObject(), state, model);
+  if (!answer.value(QStringLiteral("on_face")).isObject() || !cmd::nonZero(state, kAngle)) {
+    return answer;
+  }
+  const QJsonObject turned = placedAt(at, QJsonObject{{kAngle, state.expression(kAngle)}}, state, model);
+  return turned.isEmpty() ? answer : turned;
+}
+
+// build_mount's `at` of the face picked, without the click.
+QJsonObject faceAt(const CommandState& state, const CommandContext& model) {
+  QString problem;
+  QJsonObject at = keptSide(state) ? state.object(kEdit).value(QStringLiteral("at")).toObject()
+                                   : build::atOf(kSide, state, model, problem).value_or(QJsonObject());
+  for (const QString& key : {QStringLiteral("point"), QStringLiteral("snap"), kOffset, kFrom}) {
+    at.remove(key);
+  }
+  return at;
+}
+
+// An edge of the face as an item of the view; an invalid one for an edge it
+// cannot show.
+SelectionItem edgeItem(const QJsonValue& reference, const QJsonObject& at, const CommandContext& model) {
+  return build::itemOfTarget(QJsonObject{{QStringLiteral("occurrence"), at.value(QStringLiteral("occurrence"))},
+                                         {QStringLiteral("geometry"), reference}},
+                             model)
+      .value_or(SelectionItem());
+}
+
+void showReferences(const QJsonObject& on, const QJsonObject& at, CommandState& state, const CommandContext& model) {
+  const auto shown = [&](const QString& row, const QString& key) {
+    const SelectionItem item =
+        on.value(key).isObject() ? edgeItem(on.value(key), at, model) : SelectionItem();
+    state.setItems(row, item.isValid() ? Selection{item} : Selection());
+  };
+  shown(kReference1, QStringLiteral("edge1"));
+  shown(kReference2, QStringLiteral("edge2"));
+}
+
+// An angle of the model (radians) as the panel's text.
+QString degreesText(double radians) {
+  return cmd::number(std::round(radians * 180.0 / 3.14159265358979323846 * 1000.0) / 1000.0) + QChar(0x00B0);
+}
+
+// Whether Holes In is offered, and its choice, from a preview's
+// `holes_in`: a component placed more than once that is not linked.
+void noteHolesIn(const QJsonObject& answer, CommandState& state) {
+  const QString choice = str(answer, "holes_in");
+  state.setChecked(kHolesChoice, !choice.isEmpty());
+  if (!choice.isEmpty()) {
+    state.setChoice(kHolesIn, choice);
+  }
+}
+
+// Distance 1 and 2, rounded by `step` mm (0: to a thousandth); they and the
+// angle are evaluated anew by the panel.
+void setDistances(double first, double second, double step, CommandState& state, const CommandContext& model) {
+  const double by = step > 0.0 ? step : 0.001;
+  const auto text = [&](double value) { return cmd::lengthText(std::round(value / by) * by, model); };
+  state.setText(kDistance1, text(first));
+  state.setText(kDistance2, text(second));
+  for (const QString& key : {kDistance1, kDistance2, kAngle}) {
+    state.setValue(key, std::numeric_limits<double>::quiet_NaN());
+  }
+}
+
+// Fills the rows of the place on the face from a preview's `on_face`: a
+// click's distances rounded by `step` mm (0: as they are).
+void takeFacePlace(const QJsonObject& onFace, double step, CommandState& state, const CommandContext& model) {
+  QJsonObject on{{QStringLiteral("measured"), onFace.value(QStringLiteral("measured_from"))},
+                 {QStringLiteral("matches"), onFace.value(QStringLiteral("matches"))}};
+  const QJsonObject fields = onFace.value(QStringLiteral("fields")).toObject();
+  if (fields.value(QStringLiteral("existing")).isArray()) {
+    on.insert(QStringLiteral("existing"), fields.value(QStringLiteral("existing")));
+  }
+  const QJsonArray edges = onFace.value(QStringLiteral("edges")).toArray();
+  if (edges.size() == 2) {
+    on.insert(QStringLiteral("edge1"), edges[0].toObject().value(QStringLiteral("geometry")));
+    on.insert(QStringLiteral("edge2"), edges[1].toObject().value(QStringLiteral("geometry")));
+  }
+  state.setObject(kFacePlace, on);
+  showReferences(on, faceAt(state, model), state, model);
+  const QJsonArray distances = onFace.value(QStringLiteral("distances")).toArray();
+  setDistances(distances.at(0).toDouble(), distances.at(1).toDouble(), step, state, model);
+  state.setChoice(kMatch, onExistingHoles(state) ? QStringLiteral("0") : kOffHoles);
+  // A slot nut goes into a profile's slot only.
+  if (state.choice(kHole) == QStringLiteral("slot_nut")) {
+    state.setChoice(kHole, QStringLiteral("auto"));
+  }
+  qInfo().noquote() << QStringLiteral("Mount Component: on a flat face, measured from %1: %2, %3; %4 place(s) on holes")
+                           .arg(measuredFrom(state), state.text(kDistance1), state.text(kDistance2))
+                           .arg(onFace.value(QStringLiteral("matches")).toArray().size());
+}
+
+// Nothing is left of where it lay on a flat face, nor of whose the holes
+// were: the next click in Place On tells.
+void clearFacePlace(CommandState& state) {
+  state.setObject(kFacePlace, QJsonObject());
+  state.setItems(kReference1, Selection());
+  state.setItems(kReference2, Selection());
+  state.setChecked(kHolesChoice, false);
+}
+
+// A click on a flat face or a profile's side: which it is, as the model
+// tells it, and on a face where the component goes there. The click snaps
+// to holes that are there and to the face's middle (the model's), else to
+// its vertices, centres and edges' middles as Place On's clicks.
+void placeOnPick(const SelectionItem& item, CommandState& state, const CommandContext& model) {
+  clearFacePlace(state);
+  QString problem;
+  std::optional<QJsonObject> at = build::atOf(kSide, state, model, problem);
+  if (!at) {
+    return;
+  }
+  const std::optional<double> snap = build::pickSnap(kSide, state);
+  if (snap) {
+    at->insert(QStringLiteral("snap"), *snap);
+  }
+  QJsonObject answer = answerAt(*at, state, model);
+  QJsonObject onFace = answer.value(QStringLiteral("on_face")).toObject();
+  double step = 0.0;
+  const QString measured = str(onFace, "measured_from");
+  const QJsonArray distances = onFace.value(QStringLiteral("distances")).toArray();
+  const bool snapped = measured == QStringLiteral("existing") ||
+                       (measured == QStringLiteral("middle") && std::abs(distances.at(0).toDouble()) < 1e-9 &&
+                        std::abs(distances.at(1).toDouble()) < 1e-9);
+  if (!onFace.isEmpty() && !snapped && snap) {
+    const std::optional<gp_Pnt> onto = cmd::snapOnFace(item, *snap, model);
+    if (onto) {
+      gp_Pnt world = *onto;
+      if (const std::optional<gp_Trsf> placement = build::worldOf(item.occurrence, model)) {
+        world.Transform(*placement);
+      }
+      at->insert(QStringLiteral("point"), build::pointJson(build::inHost(world, model)));
+      at->remove(QStringLiteral("snap"));
+      const QJsonObject there = answerAt(*at, state, model);
+      if (there.value(QStringLiteral("on_face")).isObject()) {
+        answer = there;
+        onFace = there.value(QStringLiteral("on_face")).toObject();
+      }
+    } else {
+      step = cmd::clickStep(*snap / build::kSnapPixels);
+    }
+  }
+  noteHolesIn(answer, state);
+  if (!onFace.isEmpty()) {
+    takeFacePlace(onFace, step, state, model);
+  }
+}
+
+// The model's preview of the place the panel holds, with no holes and no
+// screws: its `on_face`, empty off a flat face or when it cannot be. With
+// `from` (its `measure_from`) measured from another edge there.
+QJsonObject faceNow(const CommandState& state, const CommandContext& model, const QJsonObject& from = QJsonObject()) {
+  QString problem;
+  std::optional<QJsonObject> request = mountRequest(state, model, problem);
+  if (!request) {
+    return QJsonObject();
+  }
+  request->insert(QStringLiteral("query"), QStringLiteral("build_mount_preview"));
+  request->insert(kHole, QJsonObject{{QStringLiteral("kind"), QStringLiteral("none")}});
+  request->remove(QStringLiteral("hardware"));
+  request->remove(QStringLiteral("repeat"));
+  if (!from.isEmpty()) {
+    request->insert(QStringLiteral("measure_from"), from);
+  }
+  try {
+    return model.queryObject(*request).value(QStringLiteral("on_face")).toObject();
+  } catch (const std::exception&) {
+    return QJsonObject();
+  }
+}
+
+// Off the holes that gave its turn, the component keeps that turn as its
+// angle.
+void keepTurn(const QJsonObject& now, CommandState& state) {
+  if (!angleTyped(state)) {
+    const double turn = now.value(kAngle).toDouble();
+    state.setText(kAngle, degreesText(turn));
+    // Read before the panel evaluates the text.
+    state.setExpression(kAngle, cmd::number(turn * 180.0 / 3.14159265358979323846) + QStringLiteral(" deg"));
+    state.setValue(kAngle, turn);
+  }
+}
+
+// Position over the holes that are there, chosen in its row: another of
+// the places, or off them, measured from the edges where it is.
+void chooseMatch(CommandState& state, const CommandContext& model) {
+  QJsonObject on = state.object(kFacePlace);
+  const QJsonArray matches = on.value(QStringLiteral("matches")).toArray();
+  if (state.choice(kMatch) == kOffHoles) {
+    const QJsonObject now = onExistingHoles(state) ? faceNow(state, model) : QJsonObject();
+    const std::optional<gp_Pnt> where = pointFrom(now.value(QStringLiteral("at")));
+    if (!where) {
+      return;
+    }
+    keepTurn(now, state);
+    QJsonObject at = faceAt(state, model);
+    at.insert(QStringLiteral("point"), build::pointJson(build::inHost(*where, model)));
+    const QJsonObject onFace = answerAt(at, state, model).value(QStringLiteral("on_face")).toObject();
+    if (!onFace.isEmpty()) {
+      takeFacePlace(onFace, 0.0, state, model);
+    }
+    return;
+  }
+  const int k = state.choice(kMatch).toInt();
+  if (k < 0 || k >= matches.size()) {
+    return;
+  }
+  on.insert(QStringLiteral("measured"), QStringLiteral("existing"));
+  on.insert(QStringLiteral("existing"), matches[k].toObject().value(QStringLiteral("existing")));
+  on.remove(QStringLiteral("edge1"));
+  on.remove(QStringLiteral("edge2"));
+  state.setObject(kFacePlace, on);
+  showReferences(on, faceAt(state, model), state, model);
+  qInfo().noquote() << QStringLiteral("Mount Component: position %1 of %2 on the holes that are there")
+                           .arg(k + 1)
+                           .arg(matches.size());
+}
+
+// An edge as Reference 1 (`which` 0) or 2 (1), or as the one it runs with
+// most nearly (-1): the component stays where it is, and the model measures
+// its distances anew and says which reference the edge is
+// (build_mount_preview's `measure_from`, mitcad#7709). False when the edge
+// cannot be measured from.
+bool measureFromEdge(const SelectionItem& edge, int which, CommandState& state, const CommandContext& model) {
+  QJsonObject from{{QStringLiteral("edge"), edge.reference()}};
+  if (which >= 0) {
+    from.insert(QStringLiteral("reference"), which + 1);
+  }
+  const QJsonObject now = faceNow(state, model, from);
+  const QJsonArray edges = now.value(QStringLiteral("edges")).toArray();
+  if (edges.size() != 2) {
+    return false;
+  }
+  QJsonObject on = state.object(kFacePlace);
+  on.insert(QStringLiteral("measured"), QStringLiteral("edges"));
+  on.insert(QStringLiteral("edge1"), edges[0].toObject().value(QStringLiteral("geometry")));
+  on.insert(QStringLiteral("edge2"), edges[1].toObject().value(QStringLiteral("geometry")));
+  on.remove(QStringLiteral("existing"));
+  keepTurn(now, state);
+  state.setChoice(kMatch, kOffHoles);
+  state.setObject(kFacePlace, on);
+  showReferences(on, faceAt(state, model), state, model);
+  const QJsonArray distances = now.value(QStringLiteral("distances")).toArray();
+  setDistances(distances.at(0).toDouble(), distances.at(1).toDouble(), 0.0, state, model);
+  qInfo().noquote() << QStringLiteral("Mount Component: measured from another edge: %1, %2")
+                           .arg(state.text(kDistance1), state.text(kDistance2));
+  return true;
+}
+
+QString notMeasured() {
+  return QObject::tr("Click a straight edge of the face that is not parallel to the other reference.");
+}
+
+// The places over holes that are there, as the Position row lists them: the
+// nearest to the click first.
+cmd::Choices matchChoices(const CommandState& state) {
+  cmd::Choices out;
+  const QJsonArray matches = state.object(kFacePlace).value(QStringLiteral("matches")).toArray();
+  for (int k = 0; k < matches.size(); ++k) {
+    out.append({QString::number(k), QObject::tr("Position %1, at %2")
+                                        .arg(k + 1)
+                                        .arg(degreesText(matches[k].toObject().value(kAngle).toDouble()))});
+  }
+  out.append({kOffHoles, kOffHolesLabel});
+  return out;
 }
 
 // The end of the profile nearest the click (mitcad#4533): the From whose
@@ -910,7 +1342,89 @@ Selection slotRim(const SelectionItem& item, const CommandContext& model) {
 // view: the component's own face (mitcad#6698: "the flat face that lies on
 // the profile" read as a face of the profile, which the isolation hides).
 QString mountFacePrompt() {
-  return QObject::tr("Click the component's flat face that will lie on the profile, or a round face for a shaft");
+  return QObject::tr("Click the component's own flat face to mount it by, or a round face for a shaft");
+}
+
+// The handles of the place on a face (mitcad#6892), from the shown
+// preview's report (`on_face`, in the design's coordinates): a distance's
+// dimension from its reference to the middle of the mount holes.
+std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
+distanceHandle(int which) {
+  return [which](const CommandState& state, const CommandContext&,
+                 const QJsonObject& report) -> std::optional<Manipulator> {
+    const QJsonObject on = report.value(QStringLiteral("on_face")).toObject();
+    const std::optional<gp_Pnt> at = pointFrom(on.value(QStringLiteral("at")));
+    const std::optional<gp_Pnt> way = pointFrom(on.value(QStringLiteral("ways")).toArray().at(which));
+    if (!faceMount(state) || !at || !way || way->Distance(gp_Pnt()) < 1e-9) {
+      return std::nullopt;
+    }
+    const gp_Dir along(way->XYZ());
+    const double value = on.value(QStringLiteral("distances")).toArray().at(which).toDouble();
+    Manipulator m = cmd::arrow(at->Translated(gp_Vec(along) * -value), along);
+    m.valueBox = true;
+    m.valueScale = false; // dragged by the zoom's step, as a click rounds it
+    return m;
+  };
+}
+
+// The angle's ring there, 0 along the face's longest straight edge.
+std::optional<Manipulator> angleHandle(const CommandState& state, const CommandContext&, const QJsonObject& report) {
+  const QJsonObject on = report.value(QStringLiteral("on_face")).toObject();
+  const QJsonObject frame = on.value(QStringLiteral("frame")).toObject();
+  const std::optional<gp_Pnt> at = pointFrom(on.value(QStringLiteral("at")));
+  const std::optional<gp_Pnt> x = pointFrom(frame.value(QStringLiteral("x")));
+  const std::optional<gp_Pnt> z = pointFrom(frame.value(QStringLiteral("z")));
+  if (!angleTyped(state) || !at || !x || !z || x->Distance(gp_Pnt()) < 1e-9 || z->Distance(gp_Pnt()) < 1e-9) {
+    return std::nullopt;
+  }
+  Manipulator m = cmd::ring(*at, gp_Dir(z->XYZ()));
+  m.reference = gp_Dir(x->XYZ());
+  m.valueBox = true;
+  m.boxAtZero = false;
+  return m;
+}
+
+// A Reference row: the straight edge its distance is measured from, else
+// what stands in for it.
+InputDef referenceInput(int which, DocumentHost& host) {
+  const QString key = which == 0 ? kReference1 : kReference2;
+  InputDef input =
+      selectionInput(key, which == 0 ? QObject::tr("Reference 1") : QObject::tr("Reference 2"), SelectKind::Edge, 0, 1)
+          .withAccepts([](const SelectionItem& item) { return cmd::isLine(item); })
+          .withPickRule([](const CommandState&) { return SelectFilter(SelectKind::Edge); }, edgeOfFace)
+          .withOnChange([key, which, &host](CommandState& state, const CommandContext& model) {
+            const Selection line = state.items(key);
+            if (!line.isEmpty() && measureFromEdge(line.first(), which, state, model)) {
+              return;
+            }
+            // Emptied, or no line to measure from: as it was.
+            showReferences(state.object(kFacePlace), faceAt(state, model), state, model);
+            if (!line.isEmpty()) {
+              host.showStatus(notMeasured(), NoticeLevel::Hint);
+            }
+          })
+          .withItemsText([](const Selection& items, const CommandState&, const CommandContext&) {
+            return items.isEmpty() ? QString() : QObject::tr("Edge");
+          })
+          .withVisible(faceMount)
+          .withTooltip(which == 0 ? QObject::tr("The edge Distance 1 is measured from; the nearest straight edge "
+                                                "until you pick one")
+                                  : QObject::tr("The edge Distance 2 is measured from; the nearest straight edge "
+                                                "until you pick one"));
+  input.emptyShows = [](const CommandState& state) -> std::pair<QString, QColor> {
+    const QString measured = measuredFrom(state);
+    return {measured == QStringLiteral("existing") ? QObject::tr("Existing hole")
+            : measured == QStringLiteral("circle") ? QObject::tr("Center")
+            : measured == QStringLiteral("middle") ? QObject::tr("Middle")
+                                                   : QObject::tr("Edge"),
+            QColor()};
+  };
+  input.color = cmd::referenceColor(which);
+  return input;
+}
+
+bool distancesShown(const CommandState& state) {
+  return faceMount(state) && !onExistingHoles(state);
 }
 
 // Whether the setup's picks are shown: a component picked that has no
@@ -1075,19 +1589,30 @@ QJsonArray markersJson(const std::vector<PreviewMarker>& markers) {
   return out;
 }
 
-// A hole of the preview in words: "Hole 1: tapped M5, screw 16 mm".
+// A hole of the preview in words: "Hole 1: tapped M5, screw 16 mm", "Hole 1:
+// existing hole, M5 thread"; a size and its unit on one line.
 QString holeText(const QJsonObject& hole, int k) {
   const QString kind = str(hole, "kind");
+  const QJsonObject existing = hole.value(QStringLiteral("existing")).toObject();
   QString what;
-  if (kind == QStringLiteral("drill")) {
-    what = QObject::tr("drilled Ø%1 mm").arg(cmd::number(std::round(hole.value(QStringLiteral("drill")).toDouble() * 100.0) / 100.0));
+  if (!existing.isEmpty()) {
+    const QString thread = str(existing, "thread");
+    what = thread.isEmpty()
+               ? unitsJoined(QObject::tr("existing hole, Ø%1 mm"), "1")
+                     .arg(cmd::number(std::round(existing.value(QStringLiteral("diameter")).toDouble() * 100.0) / 100.0))
+               : QObject::tr("existing hole, %1 thread").arg(thread);
+  } else if (str(hole, "fit") == QStringLiteral("no_material")) {
+    what = QObject::tr("past the edge of the face or over an opening");
+  } else if (kind == QStringLiteral("drill")) {
+    what = unitsJoined(QObject::tr("drilled Ø%1 mm"), "1")
+               .arg(cmd::number(std::round(hole.value(QStringLiteral("drill")).toDouble() * 100.0) / 100.0));
   } else if (kind == QStringLiteral("tapped")) {
     what = QObject::tr("tapped %1").arg(str(hole, "thread"));
   } else if (kind == QStringLiteral("slot_nut")) {
     what = QObject::tr("a slot nut, no hole");
   } else if (kind == kRivetNut) {
     const QJsonObject nut = hole.value(kRivetNut).toObject();
-    what = QObject::tr("a rivet nut %1 for a %2 mm wall (grip %3 mm) in a Ø%4 mm hole")
+    what = unitsJoined(QObject::tr("a rivet nut %1 for a %2 mm wall (grip %3 mm) in a Ø%4 mm hole"), "234")
                .arg(str(nut, "size"))
                .arg(cmd::number(std::round(nut.value(QStringLiteral("wall")).toDouble() * 100.0) / 100.0))
                .arg(str(nut, "grip"))
@@ -1097,7 +1622,8 @@ QString holeText(const QJsonObject& hole, int k) {
   }
   QString line = QObject::tr("Hole %1: %2").arg(k).arg(what);
   if (hole.value(QStringLiteral("screw_length")).isDouble()) {
-    line += QObject::tr(", screw %1 mm").arg(cmd::number(hole.value(QStringLiteral("screw_length")).toDouble()));
+    line += unitsJoined(QObject::tr(", screw %1 mm"), "1")
+                .arg(cmd::number(hole.value(QStringLiteral("screw_length")).toDouble()));
   }
   return line;
 }
@@ -1127,6 +1653,11 @@ QString screwChoiceOf(const QJsonObject& hardware) {
     }
   }
   return any.isEmpty() ? QStringLiteral("iso4762") : any;
+}
+
+// A length in millimetres for the panel's texts, to a hundredth.
+QString mmText(double value) {
+  return cmd::number(std::round(value * 100.0) / 100.0);
 }
 
 // The component drawn where a preview puts it (mitcad#4533): its bodies
@@ -1181,9 +1712,96 @@ void drawMoved(const QJsonObject& answer, const QString& component, bool copies,
   }
 }
 
-// A length in millimetres for the panel's texts, to a hundredth.
-QString mmText(double value) {
-  return cmd::number(std::round(value * 100.0) / 100.0);
+// The component of a preview's answer drawn where it goes (mitcad#4533), not
+// also where it is now (item 29), unless Mount leaves it there: a component
+// mounted already gets a mounted copy (Shift+Mount's next side,
+// build_mount's `copy`), the ghost showing where the copy goes.
+void drawMount(const QJsonObject& answer, const CommandState& state, const CommandContext& model, Inspection& result) {
+  const QString component = mountedComponent(state, model);
+  const QJsonArray mounts = editing(state) ? QJsonArray() : mountsOf(model);
+  const bool copies = std::any_of(mounts.cbegin(), mounts.cend(), [&component](const QJsonValue& mount) {
+    return str(mount.toObject(), "component") == component;
+  });
+  drawMoved(answer, component, copies, model, result);
+}
+
+// A preview's holes marked by their numbers, and beside them the holes of
+// the face its mount holes fit (mitcad#6892) by their diameters.
+std::vector<PreviewMarker> holeMarkers(const QJsonObject& answer) {
+  std::vector<PreviewMarker> markers;
+  int k = 0;
+  for (const QJsonValue& value : answer.value(QStringLiteral("holes")).toArray()) {
+    ++k;
+    const QJsonObject at = value.toObject().value(QStringLiteral("at")).toObject();
+    if (const std::optional<gp_Pnt> point = pointFrom(at.value(QStringLiteral("origin")))) {
+      markers.push_back({QString::number(k), *point});
+    }
+  }
+  const QJsonArray matches =
+      answer.value(QStringLiteral("on_face")).toObject().value(QStringLiteral("matches")).toArray();
+  for (const QJsonValue& match : matches) {
+    for (const QJsonValue& value : match.toObject().value(QStringLiteral("holes")).toArray()) {
+      const QJsonObject hole = value.toObject();
+      const std::optional<gp_Pnt> centre = pointFrom(hole.value(QStringLiteral("centre")));
+      // A hole of several places once, and none under a number.
+      if (centre && std::none_of(markers.cbegin(), markers.cend(), [&centre](const PreviewMarker& marker) {
+            return marker.point.Distance(*centre) < 0.05;
+          })) {
+        markers.push_back({QStringLiteral("Ø%1").arg(cmd::number(
+                               std::round(hole.value(QStringLiteral("diameter")).toDouble() * 100.0) / 100.0)),
+                           *centre});
+      }
+    }
+  }
+  return markers;
+}
+
+// A preview on a flat face in the log: "mount Bracket on a face of Plate,
+// edges 30 40, angle 0: drill M5, …" (UI tests).
+QString faceLog(const QJsonObject& answer, const QStringList& holes) {
+  const QJsonObject on = answer.value(QStringLiteral("on_face")).toObject();
+  const QJsonArray distances = on.value(QStringLiteral("distances")).toArray();
+  QString where = str(on, "measured_from");
+  if (where != QStringLiteral("existing")) {
+    where += QStringLiteral(" %1 %2").arg(mmText(distances.at(0).toDouble()), mmText(distances.at(1).toDouble()));
+  }
+  return QStringLiteral("mount %1 on a face of %2, %3, angle %4: %5")
+      .arg(str(answer, "name"), str(answer, "target_name"), where,
+           mmText(on.value(QStringLiteral("angle")).toDouble() * 180.0 / 3.14159265358979323846),
+           holes.join(QStringLiteral(", ")));
+}
+
+// A mount hole past the face's edge or over an opening (mitcad#6892): Mount
+// is not available, the panel says why and shows the holes while the
+// pointer is over the message; of Count's copies the first that does not
+// fit is named.
+void blockMount(const QJsonObject& answer, Inspection& result) {
+  const QJsonObject blocked = answer.value(QStringLiteral("blocked")).toObject();
+  if (!blocked.isEmpty()) {
+    QJsonArray places;
+    for (const QJsonValue& hole : blocked.value(QStringLiteral("holes")).toArray()) {
+      places.append(QJsonObject{
+          {QStringLiteral("kind"), QStringLiteral("point")},
+          {QStringLiteral("at"),
+           hole.toObject().value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"))}});
+    }
+    result.error = modelMessage(str(blocked, "message"));
+    result.notices = QJsonArray{QJsonObject{{QStringLiteral("level"), QStringLiteral("error")},
+                                            {QStringLiteral("message"), result.error},
+                                            {QStringLiteral("places"), places}}};
+    result.log += QStringLiteral("; blocked, %1 hole(s) off the face").arg(places.size());
+    return;
+  }
+  const QJsonArray copies = answer.value(QStringLiteral("copies")).toArray();
+  for (int k = 0; k < copies.size(); ++k) {
+    const QString reason = str(copies[k].toObject(), "blocked");
+    if (!reason.isEmpty()) {
+      // The first one is mount 1 of the set.
+      result.error = modelMessage(QStringLiteral("copy %1 does not fit: %2").arg(k + 2).arg(reason));
+      result.log += QStringLiteral("; blocked, copy %1").arg(k + 2);
+      return;
+    }
+  }
 }
 
 // A pick of a hole as build_mount_shaft's `hole`: its occurrence path from
@@ -1235,9 +1853,9 @@ QJsonObject pickedShaftHole(const CommandState& state, const CommandContext& mod
 }
 
 // The preview of a shaft into a hole (mitcad#4605): with no hole picked the
-// ghost follows the pointer, into the hole under it or with its tip at the
-// pointer; the panel names the shaft's and the hole's diameters, the depth
-// and the joint, and warns of a fit that is off.
+// shaft stays where it is (docs/ui/view.md, "Placing a component"); the
+// panel names the shaft's and the hole's diameters, the depth and the joint,
+// and warns of a fit that is off.
 Inspection inspectShaft(const CommandState& state, const CommandContext& model) {
   Inspection result;
   const QString component = mountedComponent(state, model);
@@ -1245,37 +1863,16 @@ Inspection inspectShaft(const CommandState& state, const CommandContext& model) 
   query.insert(QStringLiteral("query"), QStringLiteral("build_mount_shaft_preview"));
   const QJsonObject hole = pickedShaftHole(state, model);
   const bool picked = !state.items(kShaftHole).isEmpty() || editing(state);
-  const QJsonObject hover = state.object(kShaftHover);
   if (!hole.isEmpty()) {
     query.insert(kHole, hole);
-  } else if (!picked && hover.contains(QStringLiteral("geometry"))) {
-    QJsonObject under = hover;
-    under.remove(QStringLiteral("point"));
-    query.insert(kHole, under);
-  }
-  if (!picked && hover.contains(QStringLiteral("point"))) {
-    query.insert(QStringLiteral("point"), hover.value(QStringLiteral("point")));
   }
   QJsonObject answer;
   try {
     answer = model.queryObject(query);
   } catch (const std::exception& error) {
-    // Over something that is no hole: the ghost at the pointer.
-    bool followed = false;
-    if (!picked && query.contains(kHole) && query.contains(QStringLiteral("point"))) {
-      query.remove(kHole);
-      try {
-        answer = model.queryObject(query);
-        followed = true;
-      } catch (const std::exception&) {
-        followed = false;
-      }
-    }
-    if (!followed) {
-      result.error = errorText(error);
-      result.log = QStringLiteral("shaft not previewed: %1").arg(logname::text(modelText(error)));
-      return result;
-    }
+    result.error = errorText(error);
+    result.log = QStringLiteral("shaft not previewed: %1").arg(logname::text(modelText(error)));
+    return result;
   }
   drawMoved(answer, component, false, model, result);
   QStringList lines;
@@ -1309,51 +1906,22 @@ Inspection inspectShaft(const CommandState& state, const CommandContext& model) 
   result.report = {{QStringLiteral("markers"), markersJson(markers)}};
   result.text = lines.join(QStringLiteral("<br>"));
   if (!picked) {
-    // The hole is still to be clicked: the ghost shows where it would go.
     result.viewHint = QObject::tr("Click a hole to put the shaft in: its round face or its rim");
     result.error = QObject::tr("Click the hole the shaft goes into.");
     result.asks = true;
   }
   result.log = answer.value(QStringLiteral("placed")).toBool()
-                   ? QStringLiteral("shaft %1 into a hole Ø%2%3, depth %4, %5, %6 warning(s)")
-                         .arg(str(answer, "name"), mmText(bore.toDouble()),
-                              picked ? QString() : QStringLiteral(" under the pointer"), mmText(depth),
-                              str(answer, "joint"))
+                   ? QStringLiteral("shaft %1 into a hole Ø%2, depth %3, %4, %5 warning(s)")
+                         .arg(str(answer, "name"), mmText(bore.toDouble()), mmText(depth), str(answer, "joint"))
                          .arg(answer.value(QStringLiteral("warnings")).toArray().size())
-               : hover.contains(QStringLiteral("point")) ? QStringLiteral("shaft %1 at the pointer").arg(str(answer, "name"))
-                                                         : QStringLiteral("shaft %1 waiting for its hole").arg(str(answer, "name"));
+                   : QStringLiteral("shaft %1 waiting for its hole").arg(str(answer, "name"));
   // While it asks for the hole the inspection's own line says what it asks
-  // ("Inspect Mount Component: asks: …"): where the ghost stands, for the
-  // UI tests, in a line of its own.
+  // ("Inspect Mount Component: asks: …"): what it waits with, for the UI
+  // tests, in a line of its own.
   if (!picked) {
     qInfo().noquote() << QStringLiteral("Mount Component: before the hole's click: %1").arg(result.log);
   }
   return result;
-}
-
-// The pointer over the view while a shaft's hole is still to be clicked
-// (mitcad#4605): the point, and the round face or edge under it as the
-// hole; true when it changed, so that the ghost follows.
-bool hoverShaft(const SelectionItem& item, CommandState& state, const CommandContext& model) {
-  QJsonObject hover;
-  if (shaftMount(state) && state.items(kShaftHole).isEmpty() && !editing(state) && item.isValid() && item.at) {
-    const QJsonArray xyz = build::pickRecord(item, model).value(QStringLiteral("point")).toArray();
-    if (xyz.size() == 3) {
-      const gp_Pnt point(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble());
-      hover.insert(QStringLiteral("point"), build::pointJson(build::inHost(point, model)));
-    }
-    if (roundItem(item)) {
-      if (const std::optional<QString> path = build::pathFromHost(item, model)) {
-        hover.insert(QStringLiteral("occurrence"), *path);
-        hover.insert(QStringLiteral("geometry"), item.reference());
-      }
-    }
-  }
-  if (hover == state.object(kShaftHover)) {
-    return false;
-  }
-  state.setObject(kShaftHover, hover);
-  return true;
 }
 
 // The record's angle as the panel's text: as written, a number in radians
@@ -1398,6 +1966,53 @@ void loadShaft(const QJsonObject& entry, const QJsonObject& mount, CommandState&
   qInfo().noquote() << QStringLiteral("Mount Component: editing the shaft mount of %1 (depth %2, %3, hole %4)")
                            .arg(component, state.text(kShaftDepth), state.choice(kShaftJoint),
                                 holeGeometry.isNull() ? QStringLiteral("kept") : QStringLiteral("shown"));
+}
+
+// An edited mount's Holes In and its Position over holes that are there
+// (mitcad#6892): `holesIn` is what its record keeps.
+void loadFaceChoices(const QString& holesIn, CommandState& state, const CommandContext& model) {
+  QString problem;
+  std::optional<QJsonObject> request = mountRequest(state, model, problem);
+  if (!request) {
+    return;
+  }
+  request->insert(QStringLiteral("query"), QStringLiteral("build_mount_preview"));
+  request->insert(kHole, QJsonObject{{QStringLiteral("kind"), QStringLiteral("none")}});
+  request->remove(QStringLiteral("hardware"));
+  request->remove(QStringLiteral("repeat"));
+  QJsonObject answer;
+  try {
+    answer = model.queryObject(*request);
+  } catch (const std::exception&) {
+    return; // the preview says what is wrong
+  }
+  noteHolesIn(answer, state);
+  if (state.checked(kHolesChoice) && !holesIn.isEmpty()) {
+    state.setChoice(kHolesIn, holesIn);
+  }
+  if (!faceMount(state)) {
+    return;
+  }
+  QJsonObject on = state.object(kFacePlace);
+  const QJsonObject onFace = answer.value(QStringLiteral("on_face")).toObject();
+  QJsonArray matches = onFace.value(QStringLiteral("matches")).toArray();
+  state.setChoice(kMatch, kOffHoles);
+  if (onExistingHoles(state)) {
+    int found = -1;
+    for (int k = 0; k < matches.size() && found < 0; ++k) {
+      if (matches[k].toObject().value(QStringLiteral("existing")) == on.value(QStringLiteral("existing"))) {
+        found = k;
+      }
+    }
+    if (found < 0) {
+      matches.prepend(QJsonObject{{QStringLiteral("existing"), on.value(QStringLiteral("existing"))},
+                                  {kAngle, onFace.value(kAngle)}});
+      found = 0;
+    }
+    state.setChoice(kMatch, QString::number(found));
+  }
+  on.insert(QStringLiteral("matches"), matches);
+  state.setObject(kFacePlace, on);
 }
 
 // Fills the panel from the mount that made the feature edited (mitcad#4533;
@@ -1469,8 +2084,29 @@ void loadMount(const QJsonObject& def, CommandState& state, const CommandContext
   const std::optional<SelectionItem> side = build::itemOfTarget(at, model);
   if (side) {
     state.setItems(kSide, Selection{*side});
+    state.setObject(kFaceItem, keptItem(*side));
     sideGeometry = side->reference();
   }
+  // Where it lies on a flat face (mitcad#6892), as its record keeps it.
+  const QJsonObject place = mount.value(QStringLiteral("place")).toObject();
+  const QJsonArray existing = mount.value(QStringLiteral("existing")).toArray();
+  const QString center = str(mount, "center");
+  if (!existing.isEmpty() || !center.isEmpty() || place.value(QStringLiteral("edge1")).isObject()) {
+    QJsonObject on{{QStringLiteral("measured"), !existing.isEmpty() ? QStringLiteral("existing")
+                                                : !center.isEmpty() ? center
+                                                                    : QStringLiteral("edges")}};
+    if (!existing.isEmpty()) {
+      on.insert(QStringLiteral("existing"), existing);
+    } else if (center.isEmpty()) {
+      on.insert(QStringLiteral("edge1"), place.value(QStringLiteral("edge1")));
+      on.insert(QStringLiteral("edge2"), place.value(QStringLiteral("edge2")));
+    }
+    state.setObject(kFacePlace, on);
+    showReferences(on, at, state, model);
+  }
+  state.setText(kDistance1, lengthText(place.value(QStringLiteral("offset1")), QStringLiteral("0 mm")));
+  state.setText(kDistance2, lengthText(place.value(QStringLiteral("offset2")), QStringLiteral("0 mm")));
+  state.setText(kAngle, angleText(place.value(kAngle)));
   // Without a face to show, the record's place and side frame stand for
   // the side until another is clicked (keptSide).
   state.setObject(kEdit, QJsonObject{{kComponent, component},
@@ -1530,6 +2166,9 @@ void loadMount(const QJsonObject& def, CommandState& state, const CommandContext
   }
   // Rivet nut is offered where no slot lies under the holes.
   state.setChecked(kSideHasSlot, slotUnderHoles(state, model));
+  // Whose the holes are, and the places over holes that are there
+  // (mitcad#6892), as the model tells them of the mount.
+  loadFaceChoices(str(mount, "holes_in"), state, model);
   qInfo().noquote() << QStringLiteral("Mount Component: editing the mount of %1 (%2 from %3, %4 hole(s), %5)")
                            .arg(component, state.text(kOffset), state.choice(kFrom), state.choice(kHole),
                                 hardwareValue.isObject() ? QStringLiteral("screws") : QStringLiteral("no screws"));
@@ -1547,15 +2186,16 @@ void readScrews(const CommandState& state, const CommandContext& model) {
 }
 
 // The edit of a mount goes on as a new mount of the same component (Shift +
-// click on Mount, mitcad#7314): the side and what the record kept of it go,
-// so that the next side clicked is the copy's; From and Profile Hole then
-// follow that side as for any new mount. The component stays with its
-// setup, and so do Offset, Across, Rotate, Flip, Count, Spacing, the holes
-// and the screws as the panel has them.
+// click on Mount, mitcad#7314): the side or the face and what the record
+// kept of it go, so that the next one clicked is the copy's; From, Hole and
+// a face's distances then follow the click as for any new mount. The
+// component stays with its setup, and so do Offset, Across, Rotate, Flip,
+// Angle, Count, Spacing, the holes and the screws as the panel has them.
 void copyMount(CommandState& state, const CommandContext& model) {
   const QJsonObject edit = state.object(kEdit);
   state.setObject(kEdit, QJsonObject());
   state.setItems(kSide, Selection());
+  clearFacePlace(state);
   state.setChecked(kSideHasSlot, false);
   readScrews(state, model);
   qInfo().noquote() << QStringLiteral("Mount Component: a copy of %1 next, %2 along the side")
@@ -1601,11 +2241,11 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
   def.id = QStringLiteral("build.mount");
   def.name = QObject::tr("Mount Component");
   def.icon = QStringLiteral("build-mount");
-  def.tooltip = QObject::tr("Puts a component on a profile, cutting its holes, or a shaft into a hole");
+  def.tooltip = QObject::tr("Puts a component on a face or a profile with its holes, or a shaft in a hole");
   def.keywords = {QStringLiteral("mount"),   QStringLiteral("bracket"), QStringLiteral("motor"),
                   QStringLiteral("plate"),   QStringLiteral("holes"),   QStringLiteral("screws"),
                   QStringLiteral("profile"), QStringLiteral("build"),   QStringLiteral("shaft"),
-                  QStringLiteral("rod"),     QStringLiteral("pin")};
+                  QStringLiteral("rod"),     QStringLiteral("pin"),     QStringLiteral("face")};
   def.inputs = {
       // Where the component comes from (mitcad#4374): the design, a library
       // part inserted as a copy, or a download of Component from Web; the
@@ -1644,7 +2284,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
                      1, 1)
           .withOnPick([](const SelectionItem& item, CommandState& state,
                          const CommandContext& model) { noteSetup(item, state, model); },
-                      false) // not kept: once full, the next click goes to the profile's side
+                      false) // not kept: once full, the next click goes to Place On
           // One brought in From Web… comes preselected: its setup known.
           .withOnPickPreselected()
           // A mount edited keeps its component (mitcad#4533).
@@ -1660,7 +2300,6 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
             // its own; the next click goes to a hole anywhere.
             if (shaftMount(state)) {
               state.setItems(kHoles, Selection());
-              state.setObject(kShaftHover, QJsonObject());
               host.endMountIsolation();
               qInfo().noquote() << QStringLiteral("Mount Component: a round mount face: a shaft into a hole");
               return;
@@ -1674,7 +2313,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
               host.endMountIsolation();
             }
           })
-          .withTooltip(QObject::tr("Its flat face that lies on the profile, or a round face: a shaft into a hole")),
+          .withTooltip(QObject::tr("Its flat face that lies on the other component, or a round face: a shaft into a "
+                                   "hole")),
       selectionInput(kHoles, QObject::tr("Mount Holes"), SelectKind::Edge | SelectKind::Face, 1, 64)
           .withMissingText([](const CommandState&, const CommandContext&) {
             return QObject::tr("Click its mount holes");
@@ -1707,8 +2347,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withTooltip(QObject::tr("Its holes on that face: a rim, a hole's wall or a slot's edge; "
                                    "same-size holes are marked")),
       // A shaft into a hole (mitcad#4605): the hole, then how it sits.
-      // No minimum: the preview asks for the hole while its ghost follows
-      // the pointer, and an edit's hole may be its record's alone.
+      // No minimum: the preview asks for the hole, and an edit's hole may be
+      // its record's alone.
       // Mount Face keeps its picks (onPick's keepOnRepick), so the hole
       // takes the next click once the round face shows it.
       selectionInput(kShaftHole, QObject::tr("Hole"), SelectKind::Face | SelectKind::Edge, 0, 1)
@@ -1719,9 +2359,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
             return editing(state) ? QString()
                                   : QObject::tr("Click a hole to put the shaft in: its round face or its rim");
           })
-          // Any face, so that the pointer over a flat one still finds it
-          // and the ghost stands there (hoverShaft); a click takes only a
-          // round one (onPick).
+          // Any face, so that a click on a flat one says what to click; only
+          // a round one is taken (onPick).
           .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Face || roundItem(item); })
           .withRefusedHint([](const SelectionItem& item, const CommandState&) {
             return roundItem(item) ? QString() : QObject::tr("Click a hole: its round face or its rim.");
@@ -1735,7 +2374,6 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
               return;
             }
             build::recordPick(kShaftHole, item, state, model);
-            state.setObject(kShaftHover, QJsonObject());
             qInfo().noquote() << QStringLiteral("Mount Component: the shaft's hole picked (%1)").arg(item.geometry);
           })
           .withTooltip(QObject::tr("The hole the shaft goes into: its round face or its rim")),
@@ -1758,27 +2396,50 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withTooltip(QObject::tr("How much smaller than the hole the shaft may be without a warning")),
       // Shown once the component's setup is there or picked: then the next
       // click goes to it.
-      selectionInput(kSide, QObject::tr("Profile Side"), SelectKind::Face, 1, 1)
-          .withMissingText([](const CommandState&, const CommandContext&) {
-            return QObject::tr("Click a side of a profile to mount it on.");
-          })
+      selectionInput(kSide, QObject::tr("Place On"), SelectKind::Face | SelectKind::Edge, 1, 1)
+          .withMissingText([](const CommandState&, const CommandContext&) { return placeOnPrompt(); })
           // Hidden in an edit whose side only its record keeps
           // (keptSide): nothing to show, and nothing missing; hidden for a
           // shaft (mitcad#4605).
           .withVisible([](const CommandState& state) {
             return (state.checked(kHasSetup) || setupPicked(state)) && !keptSide(state) && profileMount(state);
           })
-          // A long side, not an end face (mitcad#4533).
-          .withAccepts([](const SelectionItem& item) { return !isEndFace(item); })
+          // Any flat face (mitcad#6892); on one, also a straight edge of
+          // its body: the reference it runs with most nearly.
+          .withAccepts([](const SelectionItem& item) { return flatFace(item) || cmd::isLine(item); })
+          .withPickRule(
+              [](const CommandState& state) {
+                return faceMount(state) ? SelectFilter(SelectKind::Face | SelectKind::Edge)
+                                        : SelectFilter(SelectKind::Face);
+              },
+              [](const SelectionItem& item, const CommandState& state) {
+                return flatFace(item) || (faceMount(state) && edgeOfFace(item, state));
+              })
           .withRefusedHint([](const SelectionItem& item, const CommandState&) {
-            return isEndFace(item) ? QObject::tr("Click a side of the profile, not its end.") : QString();
+            return item.kind == SelectKind::Face && !flatFace(item) ? QObject::tr("Click a flat face.") : QString();
           })
-          // Not a side out of sight through the end (mitcad#7314).
+          // Not a face out of sight through a round one (mitcad#7314).
           .withRefusedFaceHides()
           // Its highlight under the component, never over it (mitcad#4533).
           .withoutThroughCopy()
-          .withOnPick([](const SelectionItem& item, CommandState& state, const CommandContext& model) {
+          .withOnPick([&host](const SelectionItem& item, CommandState& state, const CommandContext& model) {
+            if (item.kind == SelectKind::Edge) {
+              // A reference: Place On keeps the face it is on.
+              const SelectionItem face = itemOfKept(state.object(kFaceItem));
+              state.setItems(kSide, face.isValid() ? Selection{face} : Selection());
+              if (!measureFromEdge(item, -1, state, model)) {
+                host.showStatus(notMeasured(), NoticeLevel::Hint);
+              }
+              return;
+            }
+            state.setObject(kFaceItem, keptItem(item));
             build::recordPick(kSide, item, state, model);
+            // On a flat face, or a side of a profile (mitcad#6892).
+            placeOnPick(item, state, model);
+            if (faceMount(state)) {
+              state.setChecked(kSideHasSlot, false);
+              return;
+            }
             // From the end nearest the click; the Offset as it is (0, or
             // what was typed).
             const QString from = nearestEnd(state, model);
@@ -1795,42 +2456,82 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
             qDebug().noquote() << QStringLiteral("Mount Component: %1 under the holes")
                                       .arg(slot ? QStringLiteral("a slot") : QStringLiteral("no slot"));
           })
+          .withOnChange([](CommandState& state, const CommandContext&) {
+            // Emptied: nothing is left of where it was.
+            if (state.items(kSide).isEmpty() && !keptSide(state)) {
+              state.setObject(kFacePlace, QJsonObject());
+              state.setChecked(kHolesChoice, false);
+            }
+          })
           .withShiftClickApplies()
           //: %1 a modifier's name: "Shift+click mounts at once".
-          .withTooltip(QObject::tr("Click a side of a profile; %1+click mounts at once")
+          .withTooltip(QObject::tr("Click a flat face or a side of a profile; %1+click mounts at once")
                            .arg(nativeModifierText(Qt::ShiftModifier))),
+      // On a flat face (mitcad#6892): over holes that are there, or two
+      // distances from its edges, its middle or its center, and an angle.
+      choiceInput(kMatch, QObject::tr("Position"), cmd::Choices{{kOffHoles, kOffHolesLabel}},
+                  kOffHoles)
+          .withChoices(matchChoices)
+          .withVisible([](const CommandState& state) {
+            return faceMount(state) && !state.object(kFacePlace).value(QStringLiteral("matches")).toArray().isEmpty();
+          })
+          .withOnChange(chooseMatch)
+          .withTooltip(QObject::tr("Where its mount holes lie over holes that are there: the screws go into those")),
+      referenceInput(0, host),
+      valueInput(kDistance1, QObject::tr("Distance 1"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withPreviewManipulator(distanceHandle(0))
+          .withBesidePrevious()
+          .withVisible(distancesShown)
+          .withTooltip(QObject::tr("From Reference 1 to the middle of the mount holes")),
+      referenceInput(1, host),
+      valueInput(kDistance2, QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withPreviewManipulator(distanceHandle(1))
+          .withBesidePrevious()
+          .withVisible(distancesShown)
+          .withTooltip(QObject::tr("From Reference 2 to the middle of the mount holes")),
+      valueInput(kAngle, QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0") + QChar(0x00B0))
+          .withPreviewManipulator(angleHandle)
+          .withVisible(angleTyped)
+          .withTooltip(QObject::tr("Turns it on the face; 0 is along the face's longest straight edge")),
       // The rows of a mount on a profile's side, hidden for a shaft
       // (mitcad#4605).
       choiceInput(kFrom, QObject::tr("From"), kFroms, QStringLiteral("a"))
-          .withVisible(profileMount)
+          .withVisible(sideMount)
           .withTooltip(QObject::tr("The end the Offset is measured from; a click on the side takes the nearest")),
       valueInput(kOffset, QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withVisible(profileMount)
+          .withVisible(sideMount)
           .withTooltip(QObject::tr("Along the profile, to the component's near side from End A or End B")),
       valueInput(kAcross, QObject::tr("Across"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withVisible(profileMount)
+          .withVisible(sideMount)
           .withTooltip(QObject::tr("Across the side from its middle")),
       choiceInput(kRotate, QObject::tr("Rotate"), kTurns, QStringLiteral("0"))
-          .withVisible(profileMount)
+          .withVisible(sideMount)
           .withTooltip(QObject::tr("Turns the component in quarter turns about the side's normal")),
       checkInput(kFlip, QObject::tr("Flip"))
-          .withVisible(profileMount)
+          .withVisible(sideMount)
           .withTooltip(QObject::tr("End for end along the profile")),
       // Copies along the same side (mitcad#4606): build_mount's `repeat`,
       // each copy its own component, mount, holes and screws.
       valueInput(kCount, QObject::tr("Count"), ValueKind::Unitless, QStringLiteral("1"))
           .withStepMinimum(1)
           .withVisible(repeatShown)
-          .withTooltip(QObject::tr("How many to mount along the side, this one first; each copy has its own holes")),
+          .withTooltip(QObject::tr("How many to mount in a row, this one first; each copy has its own holes")),
       valueInput(kSpacing, QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("100 mm"))
           .withVisible(repeats)
-          .withTooltip(QObject::tr("From one to the next along the profile, away from the end From names")),
-      choiceInput(kHole, QObject::tr("Profile Hole"), kHoleKinds, QStringLiteral("auto"))
+          .withTooltip(QObject::tr("From one to the next: along the profile, or along Reference 1 on a face")),
+      choiceInput(kHole, QObject::tr("Hole"), kHoleKinds, QStringLiteral("auto"))
           .withVisible(profileMount)
           .withChoiceOffered(holeKindOffered)
           .withChoiceIcons(kHoleIcons)
-          .withTooltip(QObject::tr("Auto: a slot nut where the hole is over a slot, else a drilled hole; "
-                                   "Rivet nut: in a tube's wall")),
+          .withTooltip(QObject::tr("Auto: uses a hole that is there, a slot nut over a slot, else drills; "
+                                   "Rivet nut: in a wall")),
+      // Whose the holes are (mitcad#6892): asked only of a component placed
+      // more than once that is not linked.
+      choiceInput(kHolesIn, QObject::tr("Holes In"), kHolesIns, QStringLiteral("occurrence"))
+          .withVisible([](const CommandState& state) {
+            return profileMount(state) && state.checked(kHolesChoice) && state.choice(kHole) != QStringLiteral("none");
+          })
+          .withTooltip(QObject::tr("Which occurrences of the component it is mounted on get the holes")),
       choiceInput(kRivetHead, QObject::tr("Head"), kRivetHeads, QStringLiteral("flat"))
           .withVisible([](const CommandState& state) { return rivetNuts(state) && profileMount(state); })
           .withTooltip(QObject::tr("The rivet nut's head: a flat collar or a thin reduced one")),
@@ -1840,11 +2541,11 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       choiceInput(kDepth, QObject::tr("Depth"), kDepths, QStringLiteral("first_wall"))
           .withChoiceIcons(kDepthIcons)
           .withVisible([](const CommandState& state) { return !rivetNuts(state) && profileMount(state); })
-          .withTooltip(QObject::tr("How deep the profile's holes go: through its first wall, through the whole "
-                                   "profile, or the Distance")),
+          .withTooltip(QObject::tr("How deep the holes go: through the first wall, through the whole body, or "
+                                   "the Distance")),
       valueInput(kDistance, QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
           .withVisible([](const CommandState& state) { return !rivetNuts(state) && profileMount(state); })
-          .withTooltip(QObject::tr("How deep the profile's holes go into it from the side's face")),
+          .withTooltip(QObject::tr("How deep the holes go from the face")),
       checkInput(kScrews, QObject::tr("Screws"))
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Library screws in the holes, their length chosen for the component and hole")),
@@ -1878,7 +2579,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       choiceInput(kSize, QObject::tr("Size"), kSizes, kSizeAuto)
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Auto: the size the component's holes clear; "
-                                   "or a size for the profile's holes and screws")),
+                                   "or a size for the holes and screws")),
       checkInput(kWasher, QObject::tr("Washer"), true)
           .withVisible(profileMount)
           .withTooltip(QObject::tr("A washer under each screw's head; none under a countersunk head")),
@@ -1889,7 +2590,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withVisible(profileMount)
           .withTooltip(QObject::tr("0: the next standard length up from what the screw needs")),
   };
-  def.enabled = [&context] { return build::hasBuildParts(context); };
+  // On any body's flat face (mitcad#6892), not only on a profile.
+  def.enabled = [&context] { return cmd::hasBodies(context) || build::hasBuildParts(context); };
   // A mount is edited later (mitcad#4533): a double-click on any feature
   // it made (its joint, points and holes) opens this panel with its
   // settings, and OK changes it with build_mount_edit. Holes, points and
@@ -1898,19 +2600,19 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
   def.editsMade = [&context](const QJsonObject& feature) {
     const QString type = str(feature, "type");
     if (type != QStringLiteral("hole") && type != QStringLiteral("construction_point") &&
-        type != QStringLiteral("joint")) {
+        type != QStringLiteral("construction_plane") && type != QStringLiteral("joint")) {
       return false;
     }
-    // A mount's hole stands on a side frame (`plane` `{"mount": …}`): other
-    // holes are not asked about.
-    if (type == QStringLiteral("hole") && !feature.value(QStringLiteral("placement"))
-                                               .toObject()
-                                               .value(QStringLiteral("at"))
-                                               .toObject()
-                                               .value(QStringLiteral("plane"))
-                                               .toObject()
-                                               .contains(QStringLiteral("mount"))) {
-      return false;
+    // A mount's hole stands at a point of its own, on a side frame (`plane`
+    // `{"mount": …}`), on a face or on the assembly's plane of the mount
+    // (mitcad#6892): other holes are not asked about.
+    if (type == QStringLiteral("hole")) {
+      const QJsonObject at =
+          feature.value(QStringLiteral("placement")).toObject().value(QStringLiteral("at")).toObject();
+      if (!at.value(QStringLiteral("plane")).toObject().contains(QStringLiteral("mount")) &&
+          !at.contains(QStringLiteral("point"))) {
+        return false;
+      }
     }
     return !mountMaking(str(feature, "uid"), context).isEmpty();
   };
@@ -1938,9 +2640,6 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
   // The libraries' screws for Screw (mitcad#4533), and the choices logged.
   def.init = [](CommandState& state, const CommandContext& model) { readScrews(state, model); };
   def.previewMarkers = markersOfReport;
-  // A shaft's ghost follows the pointer until its hole is clicked
-  // (mitcad#4605): into the hole under it, else its tip at the pointer.
-  def.hoverPreview = hoverShaft;
   // The view goes to a component whose face is asked for, and back
   // (mitcad#7326); it and the isolation for the setup picks end with the
   // panel.
@@ -1999,50 +2698,47 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       result.report = {{QStringLiteral("markers"), build::fromEndMarkers(fromEndsAlone(*request, model))}};
       return result;
     }
-    // The component drawn where it goes (mitcad#4533), not also where it
-    // is now (item 29), unless Mount leaves it there: a component mounted
-    // already gets a mounted copy (Shift+Mount's next side, build_mount's
-    // `copy`), the ghost showing where the copy goes.
-    {
-      const QString component = str(*request, "component");
-      const QJsonArray mounts = editing(state) ? QJsonArray() : mountsOf(model);
-      const bool copies = std::any_of(mounts.cbegin(), mounts.cend(), [&component](const QJsonValue& mount) {
-        return str(mount.toObject(), "component") == component;
-      });
-      drawMoved(answer, component, copies, model, result);
-    }
+    drawMount(answer, state, model, result);
     QStringList lines;
     if (needsSetup(state)) {
       lines << QObject::tr("%n mount hole(s) picked: Mount sets the component up and mounts it.", "",
                            static_cast<int>(state.items(kHoles).size()));
     }
     QStringList logged;
-    std::vector<PreviewMarker> markers;
+    const QJsonObject onFace = answer.value(QStringLiteral("on_face")).toObject();
+    const std::vector<PreviewMarker> markers = holeMarkers(answer);
     int k = 0;
     for (const QJsonValue& value : answer.value(QStringLiteral("holes")).toArray()) {
       const QJsonObject hole = value.toObject();
       ++k;
       lines << holeText(hole, k);
-      logged << QStringLiteral("%1 %2%3").arg(str(hole, "kind"), str(hole, "size"),
-                                              hole.value(QStringLiteral("screw_length")).isDouble()
-                                                  ? QStringLiteral(" x%1").arg(hole.value(QStringLiteral("screw_length")).toDouble())
-                                                  : QString());
-      const QJsonObject at = hole.value(QStringLiteral("at")).toObject();
-      if (const std::optional<gp_Pnt> point = pointFrom(at.value(QStringLiteral("origin")))) {
-        markers.push_back({QString::number(k), *point});
-      }
+      const QJsonObject existing = hole.value(QStringLiteral("existing")).toObject();
+      logged << QStringLiteral("%1 %2%3").arg(
+          existing.isEmpty() ? str(hole, "kind") : QStringLiteral("existing"),
+          existing.isEmpty() || str(existing, "thread").isEmpty() ? str(hole, "size") : str(existing, "thread"),
+          hole.value(QStringLiteral("screw_length")).isDouble()
+              ? QStringLiteral(" x%1").arg(hole.value(QStringLiteral("screw_length")).toDouble())
+              : QString());
+    }
+    // Whose the holes are, when not the component's own (mitcad#6892).
+    const QString note = str(answer, "holes_note");
+    if (!note.isEmpty()) {
+      lines << modelMessage(note).toHtmlEscaped();
+      qInfo().noquote() << QStringLiteral("Mount Component: %1").arg(note);
     }
     for (const QJsonValue& warning : answer.value(QStringLiteral("warnings")).toArray()) {
-      lines << warning.toString().toHtmlEscaped();
+      lines << modelMessage(warning.toString()).toHtmlEscaped();
     }
     // The copies of Count and Spacing (mitcad#4606), each with its own holes.
     const QJsonArray repeatCopies = answer.value(QStringLiteral("copies")).toArray();
     QStringList copyOffsets;
     for (const QJsonValue& copy : repeatCopies) {
-      copyOffsets << QString::number(copy.toObject().value(QStringLiteral("offset")).toDouble());
+      if (onFace.isEmpty()) {
+        copyOffsets << QString::number(copy.toObject().value(QStringLiteral("offset")).toDouble());
+      }
     }
     if (!repeatCopies.isEmpty()) {
-      lines << QObject::tr("%n copy(ies) after it along the side, %1 apart, each with its own holes.", "",
+      lines << QObject::tr("%n copy(ies) after it, %1 apart, each with its own holes.", "",
                            static_cast<int>(repeatCopies.size()))
                    .arg(state.expression(kSpacing).toHtmlEscaped());
     }
@@ -2054,10 +2750,21 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
     }
     result.report = {{QStringLiteral("markers"), marks}};
     result.text = lines.join(QStringLiteral("<br>"));
-    result.log = QStringLiteral("mount %1 on %2 %3 from %4 %5: %6")
-                     .arg(str(answer, "name"), str(answer, "side"), state.expression(kOffset), state.choice(kFrom))
-                     .arg(answer.value(QStringLiteral("offset")).toDouble())
-                     .arg(logged.join(QStringLiteral(", ")));
+    if (onFace.isEmpty()) {
+      result.log = QStringLiteral("mount %1 on %2 %3 from %4 %5: %6")
+                       .arg(str(answer, "name"), str(answer, "side"), state.expression(kOffset), state.choice(kFrom))
+                       .arg(answer.value(QStringLiteral("offset")).toDouble())
+                       .arg(logged.join(QStringLiteral(", ")));
+    } else {
+      // On a flat face (mitcad#6892): its handles stand by this.
+      result.report.insert(QStringLiteral("on_face"), onFace);
+      result.log = faceLog(answer, logged);
+      blockMount(answer, result);
+    }
+    // Also where Holes In chose it, which has no note.
+    if (answer.value(QStringLiteral("holes_in_assembly")).toBool()) {
+      result.log += QStringLiteral("; machined in the assembly");
+    }
     if (!copyOffsets.isEmpty()) {
       result.log += QStringLiteral("; copies at %1").arg(copyOffsets.join(QStringLiteral(", ")));
     }
@@ -2117,12 +2824,14 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       // panel holds, one undo step; a field turned off is cleared (null),
       // a side picked again has its frame found anew.
       command.insert(QStringLiteral("cmd"), QStringLiteral("build_mount_edit"));
-      for (const QString& key : {kAcross, kRotate, QStringLiteral("hardware"), kSide}) {
+      for (const QString& key : {kAcross, kRotate, QStringLiteral("hardware"), kSide, QStringLiteral("place"),
+                                 QStringLiteral("center"), QStringLiteral("existing"), kHolesIn,
+                                 QStringLiteral("standards_region")}) {
         if (!command.contains(key)) {
           command.insert(key, QJsonValue(QJsonValue::Null));
         }
       }
-      command.insert(kFlip, state.checked(kFlip));
+      command.insert(kFlip, state.checked(kFlip) && !faceMount(state));
       // A set made by Count and Spacing back to one mount (mitcad#4606):
       // Count 1 removes the copies (mountFields gives the repeat for two or
       // more, which edits the whole set).
@@ -2257,6 +2966,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
     }
     // The next side click mounts the next one (Shift + click on Mount).
     state.setItems(kSide, Selection());
+    clearFacePlace(state);
     return true;
   };
   return def;
@@ -2398,6 +3108,11 @@ CommandDef buildMountSetupCommand(DocumentHost& host, const CommandContext& cont
     qInfo().noquote() << QStringLiteral("Mount Setup: %1 set up with %2 hole(s) and replaced")
                              .arg(pending.name)
                              .arg(holes.size());
+    // The replacement's threads that stay cosmetic (mitcad#7715).
+    if (const QString kept = keptThreadsText(answer); !kept.isEmpty()) {
+      host.showStatus(withKeptThreads(QObject::tr("Replaced the component with %1.").arg(pending.name), kept),
+                      NoticeLevel::Warning);
+    }
     pending = PendingMountReplace();
     return true;
   };

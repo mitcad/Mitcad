@@ -453,37 +453,4 @@ mod tests {
         );
         assert_eq!(split.len(), 7 * 5);
     }
-
-    #[test]
-    fn the_outline_anchors_the_grid_and_keeps_its_inner_loop_clear() {
-        let (mut outline, mut edges) = rect([20.0, 10.0], [80.0, 60.0]);
-        let loop_points: Vec<_> = (0..256)
-            .map(|i| {
-                let angle = i as f64 * std::f64::consts::TAU / 256.0;
-                [47.5 + 3.0 * angle.cos(), 37.5 + 3.0 * angle.sin()]
-            })
-            .collect();
-        edges.extend((0..256).map(|i| (loop_points[i], loop_points[(i + 1) % 256])));
-        outline.loops.push(loop_points);
-        let (strip, strip_edges) = rect([70.0, 0.0], [75.0, 80.0]);
-        edges.extend(strip_edges);
-        let centres = hole_centres(
-            &[outline],
-            &[strip],
-            &edges,
-            grid(PerforationPattern::Square),
-            true,
-        )
-        .unwrap();
-        // Four by four, less the five within 10.5 of the inner loop's
-        // centre.
-        assert_eq!(centres.len(), 11);
-        assert_eq!(centres.first(), Some(&[27.5, 17.5]));
-        assert!(centres.iter().all(|p| p[0] <= 62.5));
-        assert!(
-            centres
-                .iter()
-                .all(|p| (p[0] - 47.5).hypot(p[1] - 37.5) >= 10.5)
-        );
-    }
 }

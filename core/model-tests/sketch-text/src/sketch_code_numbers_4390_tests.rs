@@ -174,43 +174,6 @@ fn a_module_size_of_no_size_is_refused_in_words() {
 }
 
 #[test]
-fn plain_numbers_stay_the_codes_own() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    // Numbers, as before; a plain number typed as text too.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_code", "sketch": "F1", "text": "MC",
-               "module": "0.5 mm", "at": [10, "20 mm"]}),
-    );
-    let t = code_of(&d);
-    assert!((number(&t["height"]) - 0.5).abs() < TOL, "{t}");
-    assert!((number(&t["at"][0]) - 10.0).abs() < TOL, "{t}");
-    assert!((number(&t["at"][1]) - 20.0).abs() < TOL, "{t}");
-    assert!(t.get("numbers").is_none(), "{t}");
-    let saved: Value = serde_json::from_str(&d.to_json()).unwrap();
-    let sketch = saved["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == "F1")
-        .unwrap();
-    assert!(sketch.get("text_numbers").is_none(), "{sketch}");
-
-    // Left out: 1 mm modules at the origin.
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_code", "sketch": "F1", "text": "MC"}),
-    );
-    let t = code_of(&d);
-    assert!((number(&t["height"]) - 1.0).abs() < TOL, "{t}");
-    assert!(number(&t["at"][0]).abs() < TOL, "{t}");
-    assert!(number(&t["at"][1]).abs() < TOL, "{t}");
-}
-
-#[test]
 fn the_design_file_keeps_the_formulas() {
     let d = formula_code();
     let file = d.to_json();

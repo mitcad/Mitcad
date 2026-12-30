@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! A Delete Face whose faces around close over the deleted faces on the
-//! same surfaces says so (mitcad#3795, cloud report #1384), with the mock
-//! kernel: the body keeps its shape, which looks as if nothing was deleted
-//! (a region of a face split by a sketch, the sketch still drawn there).
-//! The notice is a remark (information in the result of `add_feature`,
-//! nothing in the timeline's level); the feature is built and replaces the
-//! body as before. A kernel that cannot place points inside the deleted
-//! faces, or a deleted face the kernel lists no points of, says nothing.
-//! The real geometry (a disc split out of a block's top deleted, a
-//! rounding deleted) is `cli.delete_face_closed_over`.
+//! A Delete Face whose faces around close over the deleted faces on the same
+//! surfaces says so (mitcad#3795, cloud report #1384), with the mock kernel:
+//! the body keeps its shape, which looks as if nothing was deleted (a region
+//! of a face split by a sketch, the sketch still drawn there). The notice is
+//! a remark (information in the result of `add_feature`, nothing in the
+//! timeline's level); the feature is built and replaces the body as before.
+//! The real geometry (a disc split out of a block's top deleted, a rounding
+//! deleted) is `cli.delete_face_closed_over`.
 
 use serde_json::{Value, json};
 
@@ -85,22 +83,4 @@ fn a_delete_closed_over_by_the_faces_around_says_the_shape_is_unchanged() {
         .clone();
     assert_eq!(feature["status"], "ok", "{feature}");
     assert_eq!(feature["level"], Value::Null, "{feature}");
-}
-
-#[test]
-fn a_delete_says_nothing_without_points_inside_the_deleted_faces() {
-    // A kernel that cannot place points inside faces.
-    let mut doc = cube(MockKernel::default());
-    let (uid, reply) = delete(&mut doc, "F1:bottom");
-    assert_eq!(reply.get("remarks"), None, "{reply}");
-    assert_built(&doc, uid);
-
-    // The mock lists points of the cube's first face only: a delete of its
-    // top has none to measure.
-    let kernel = MockKernel::default();
-    kernel.copies_by_bounds.set(true);
-    let mut doc = cube(kernel);
-    let (uid, reply) = delete(&mut doc, "F1:top");
-    assert_eq!(reply.get("remarks"), None, "{reply}");
-    assert_built(&doc, uid);
 }

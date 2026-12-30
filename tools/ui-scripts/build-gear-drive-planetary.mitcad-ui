@@ -13,9 +13,7 @@
 #      sun teeth: OK changes the drive in place in one undo step
 #      (mitcad#2827: the sun keeps its feature), the ring's teeth 84, the
 #      ratio 4.5.
-# Run by tools/ui-build-gear-drive-test.sh (Linux),
-# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
-# tools/ui-macos-build-gear-drive-test.sh (macOS).
+# Run by tools/ui-build-gear-drive-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

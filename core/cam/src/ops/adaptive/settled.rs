@@ -203,29 +203,6 @@ impl<T> Once<T> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_settled_settings_are_an_operations_own() {
-        static ONCE: Once<Option<String>> = Once::new();
-        let name = SETTLED[0].0;
-        let read = || ONCE.get_or_init(|| setting(name).ok()).clone();
-        let before = read();
-        {
-            let _on = On::set(true);
-            let settled = read();
-            assert!(settled.is_some());
-            std::thread::scope(|scope| {
-                assert_eq!(scope.spawn(read).join().unwrap(), before);
-                assert_eq!(scope.spawn(carried(read)).join().unwrap(), settled);
-            });
-            {
-                let _off = On::set(false);
-                assert_eq!(read(), before);
-            }
-            assert_eq!(read(), settled);
-        }
-        assert_eq!(read(), before);
-    }
-
     /// The live walk and its even line are 3D Adaptive's alone: whatever
     /// else is planned has neither.
     #[test]

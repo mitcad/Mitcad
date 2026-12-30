@@ -2,7 +2,8 @@
 //! A symmetric sparse matrix in compressed rows, both triangles stored
 //! (the matrix-vector product of the iterative solver reads rows whole).
 
-use crate::parallel;
+use crate::error::FeaError;
+use crate::{memory, parallel};
 
 /// A square sparse matrix in compressed sparse rows; the columns of each
 /// row ascend.
@@ -37,6 +38,26 @@ impl CsrMatrix {
             cols,
             vals,
         }
+    }
+
+    /// [`Self::from_pattern`], [`FeaError::NoMemory`] when the system has
+    /// none left for the entries.
+    pub(crate) fn try_from_pattern(rows: Vec<Vec<usize>>) -> Result<Self, FeaError> {
+        let n = rows.len();
+        let entries = rows.iter().map(Vec::len).sum();
+        let mut row_start = memory::with_room(n + 1)?;
+        row_start.push(0);
+        let mut cols = memory::with_room(entries)?;
+        for row in rows {
+            cols.extend(row);
+            row_start.push(cols.len());
+        }
+        Ok(Self {
+            n,
+            row_start,
+            cols,
+            vals: memory::zeros(entries)?,
+        })
     }
 
     /// Stored entries.

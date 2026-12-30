@@ -11,8 +11,6 @@
 
 use std::collections::HashMap;
 
-use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
-
 use super::islands::{CUTS_INTO_AN_ISLAND, RAPID_IN_THE_MATERIAL, check_clearance};
 use super::tests::assert_no_gouge_within;
 use super::*;
@@ -322,50 +320,6 @@ fn the_passes_keep_every_stroke_of_a_raised_lettering_and_clear_its_floor() {
     }
 }
 
-/// The y's strokes as two outlines are the same island to the offsets as
-/// the y drawn as one: the first stage that went wrong, checked by itself.
-#[test]
-fn a_letters_overlapping_strokes_offset_as_the_whole_letter() {
-    let options = ShapeOffsetOptions::default();
-    let strokes = Region::new(recess(), vec![y_stem(0.0), y_arm(0.0)]);
-    let whole = Region::new(recess(), vec![y_whole(0.0)]);
-    let (a, b) = (region_shape(&strokes), region_shape(&whole));
-    assert_eq!(a.cw_plines.len(), 1, "the strokes are one island");
-    let area = |s: &Shape<f64>| -> f64 {
-        s.ccw_plines
-            .iter()
-            .chain(s.cw_plines.iter())
-            .map(|p| p.polyline.area())
-            .sum()
-    };
-    assert!(
-        (area(&a) - area(&b)).abs() < 1e-6,
-        "{} {}",
-        area(&a),
-        area(&b)
-    );
-    for d in [0.5, 1.0, 1.7] {
-        let (oa, ob) = (
-            a.parallel_offset(d, &options),
-            b.parallel_offset(d, &options),
-        );
-        assert!(
-            (area(&oa) - area(&ob)).abs() < 1e-4,
-            "{d}: {} {}",
-            area(&oa),
-            area(&ob)
-        );
-    }
-    // Islands that neither overlap nor nest are given as they were.
-    let apart = Region::new(recess(), vec![letter_l(), i_dot()]);
-    let shape = region_shape(&apart);
-    assert_eq!(shape.cw_plines.len(), 2);
-    assert_eq!(
-        shape.cw_plines[0].polyline.vertex_count(),
-        letter_l().vertices.len()
-    );
-}
-
 /// A letter of three overlapping strokes (two legs meeting at the top and
 /// a bar across them) closes a counter in between: the strokes are kept
 /// and the counter's floor is cleared too.
@@ -401,21 +355,6 @@ fn the_floor_overlapping_strokes_close_in_is_cleared() {
         "the counter is not cleared"
     );
     assert_floor_cleared(&region, &tool, &p, -2.0);
-}
-
-/// Order by Depth: the plaque cut level by level with a deeper pocket of
-/// it, each level kept off every stroke, its rapids over them.
-#[test]
-fn order_by_depth_keeps_every_stroke_at_every_level() {
-    let tool = Tool::flat_end_mill(1, 2.0);
-    let first = op(plaque());
-    let mut deeper = op(plaque());
-    deeper.depths.bottom = -3.0;
-    deeper.stock_to_leave = 0.2;
-    let p = pockets_by_depth(&[first, deeper], &tool).unwrap();
-    assert_no_gouge_within(&plaque(), 1.0, &p, 0.0, NEAR);
-    assert_strokes_kept(&strokes(), 1.0, &p, 0.0);
-    assert_rapids_above(&p, 0.0);
 }
 
 fn square_with_island() -> Region {

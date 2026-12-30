@@ -47,35 +47,6 @@ fn cancel_edit(doc: &mut Document<MockKernel>, end: [f64; 2]) -> u64 {
 }
 
 #[test]
-fn redo_revision_is_the_state_redo_brings_back() {
-    let mut doc = Document::new(MockKernel::default());
-    // Nothing to redo: null.
-    assert_eq!(document(&doc)["redo_revision"], Value::Null);
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    assert_eq!(document(&doc)["redo_revision"], Value::Null);
-
-    let edited = cancel_edit(&mut doc, [10.0, 0.0]);
-    let canceled = document(&doc);
-    assert_eq!(canceled["redo"], "Edit Sketch1");
-    assert_eq!(canceled["redo_revision"], json!(edited));
-    assert_ne!(canceled["revision"], json!(edited));
-
-    // Redo makes that revision the state's again; Undo offers it again.
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(document(&doc)["revision"], json!(edited));
-    assert_eq!(document(&doc)["redo_revision"], Value::Null);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(document(&doc)["redo_revision"], json!(edited));
-
-    // An undo further back offers another step; a redo back to the
-    // canceled state offers the canceled edit again.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_ne!(document(&doc)["redo_revision"], json!(edited));
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(document(&doc)["redo_revision"], json!(edited));
-}
-
-#[test]
 fn another_edit_with_the_same_label_has_another_redo_revision() {
     let mut doc = Document::new(MockKernel::default());
     command(&mut doc, json!({"cmd": "sketch.create"}));

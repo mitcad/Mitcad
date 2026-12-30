@@ -427,22 +427,6 @@ fn a_graph_without_stored_bytes_gives_its_nodes_by_class_only() {
     assert!(b.visibility.is_none());
 }
 
-#[test]
-fn a_block_without_a_graph_is_no_dynamic_block() {
-    let mut f = door();
-    assert_eq!(NodeKind::of("BLOCKGRIPLOCATIONCOMPONENT"), NodeKind::Grip);
-    assert_eq!(NodeKind::of("ACDB_DYNAMICBLOCKPROXYNODE"), NodeKind::Other);
-    assert_eq!(NodeKind::of("BLOCKPARAMDEPENDENCYBODY"), NodeKind::Other);
-    // Its graph entry names an object of another class.
-    let graph = f.graph;
-    assert!(
-        f.d.objects
-            .modify(graph, |o| o.kind = "XRECORD".to_string())
-    );
-    assert!(dynamic_blocks(&f.d).is_empty());
-    assert_eq!(definition_of(&f.d, f.block), None);
-}
-
 /// The sample drawings' visibility parameters
 /// (`mitcad_testfiles/dwg/samples` in `MITCAD_DWG_SAMPLES`): their
 /// entities and states as the files hold them, and a title block

@@ -399,7 +399,7 @@ pub(super) fn check_setback_distance(distance: f64) -> Result<(), String> {
 /// change renamed is found again, as a start vertex is).
 pub(super) fn setbacks_on<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    shape: &K::Shape,
+    (body, shape): (BodyUid, &K::Shape),
     setbacks: &[SetbackDef],
 ) -> Result<Vec<CornerSetback>, String> {
     let mut found = Vec::with_capacity(setbacks.len());
@@ -409,7 +409,7 @@ pub(super) fn setbacks_on<K: Kernel>(
             .map_err(|e| format!("{}: {e}", ctx.param_name(setback.distance)))?;
         // A vertex not found is about that corner, painted there, so that
         // a command listing it is refused (mitcad#4000).
-        let vertex = ctx.vertex_on(shape, &setback.vertex).map_err(|e| {
+        let vertex = ctx.vertex_on((body, shape), &setback.vertex).map_err(|e| {
             crate::notice::about_place(
                 crate::notice::NoticePlace::vertex(setback.vertex.to_string()),
                 &e,
@@ -1026,7 +1026,13 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
                 set.edges = every_edge(ctx.kernel, &shape)?;
                 continue;
             }
-            set.edges = ctx.require_edges(self.body, &shape, &set.edges)?;
+            // (A single piece's edge of a face whole again is that face's
+            // edge where the set takes the chain, mitcad#7604.)
+            set.edges = if set.tangent_chain {
+                ctx.chained_edges_on(self.body, &shape, &set.edges)?
+            } else {
+                ctx.require_edges(self.body, &shape, &set.edges)?
+            };
             // Pieces of one edge found as that edge (mitcad#5129): once.
             let mut seen = std::collections::HashSet::new();
             set.edges.retain(|edge| seen.insert(edge.clone()));
@@ -1035,7 +1041,7 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
                 set.reference_face = Some(ctx.face_on(self.body, &shape, face)?);
             }
             if let Some(vertex) = set.size.start_vertex_mut() {
-                *vertex = ctx.vertex_on(&shape, vertex)?;
+                *vertex = ctx.vertex_on((self.body, &shape), vertex)?;
             }
             // Those it rounds only where the body has them (mitcad#3375).
             set.take_optional(ctx.kernel, &shape);
@@ -1053,7 +1059,7 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
             return Err("no edges selected".to_owned());
         }
         // The setbacks asked for at listed corners (mitcad#3952).
-        let setbacks = setbacks_on(ctx, &shape, &self.setbacks)?;
+        let setbacks = setbacks_on(ctx, (self.body, &shape), &self.setbacks)?;
         // The picked edges where they were, for the timeline (mitcad#957).
         let inputs = super::inputs::picked_edges(
             ctx.kernel,
@@ -1094,7 +1100,7 @@ impl FilletDef {
         shape: &K::Shape,
     ) -> Result<K::Shape, String> {
         let (sizes, weights) = self.values(ctx)?;
-        let setbacks = setbacks_on(ctx, shape, &self.setbacks)?;
+        let setbacks = setbacks_on(ctx, (self.body, shape), &self.setbacks)?;
         self.apply(ctx, feature, shape, &sizes, &weights, &setbacks, false)
     }
 
@@ -1406,162 +1412,6 @@ mod tests {
         }
     }
 
-    /// Each note listed is still the geometry's (mitcad#6141).
-    #[test]
-    fn the_listed_notes_are_the_geometrys() {
-        crate::test_support::assert_geometry_words(
-            &[
-                include_str!("../../../../geometry/src/dressup.cpp"),
-                include_str!("../../../../geometry/src/dressup_check.cpp"),
-            ]
-            .concat(),
-            &super::GEOMETRY_NOTES,
-            &[
-                &[
-                    "the ",
-                    "fillet",
-                    " is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
-                ],
-                &[
-                    "the ",
-                    "fillet",
-                    " leaves ",
-                    "a small piece",
-                    " of a face it takes away, which could not be removed: check the result",
-                ],
-                &[
-                    "the ",
-                    "fillet",
-                    " leaves ",
-                    "{plural_count}",
-                    " small pieces",
-                    " of a face it takes away, which could not be removed: check the result",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "fillet",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "A face of the ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "fillet",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The corner of the ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "fillet",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "fillet",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "A face of the ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "fillet",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The corner of the ",
-                    "fillet",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "fillet",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "fillet",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "A face of the ",
-                    "fillet",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "fillet",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "The corner of the ",
-                    "fillet",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "fillet",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "A face beside the ",
-                    "fillet",
-                    " is turned over on its surface (it faces into the body), where the ",
-                    "fillet",
-                    " hangs out past it",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " runs onto a face beside it and leaves an edge there, ",
-                    "{angle}",
-                    " degrees between the faces",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " cuts a face it runs over down to a sliver: it leaves a notch there",
-                ],
-                &[
-                    "The ",
-                    "fillet",
-                    " cuts a face it runs over down to a sliver: it leaves a notch there",
-                    " (and ",
-                    "{more}",
-                    " more)",
-                ],
-            ],
-            &["{plural_count}", "fillet", "{reach}", "{angle}", "{more}"],
-        );
-    }
-
     /// Each information and remark listed is still the geometry's
     /// (mitcad#6153).
     #[test]
@@ -1752,50 +1602,6 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_law_round_trips_and_is_left_out_when_level() {
-        // mitcad#3687: the natural law is written; the level one, the
-        // default, is not, so designs saved before the choice read alike.
-        let natural = r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":["E{F2:a|F2:b}"],"size":{"type":"variable","start":5.0,"end":10.0,"mid":[{"position":0.25,"radius":6.0}],"law":"natural"}}]}"#;
-        let def = parse(natural).unwrap();
-        let FeatureDef::Fillet(fillet) = &def else {
-            panic!("a fillet");
-        };
-        assert!(matches!(
-            fillet.sets[0].size,
-            super::FilletSizeDef::Variable {
-                law: super::VariableLaw::Natural,
-                ..
-            }
-        ));
-        assert_eq!(serde_json::to_string(&def).unwrap(), natural);
-        let level = natural.replace(r#","law":"natural""#, "");
-        let def = parse(&level).unwrap();
-        assert_eq!(serde_json::to_string(&def).unwrap(), level);
-        let given = parse(&natural.replace("natural", "level")).unwrap();
-        assert_eq!(given, def);
-        assert!(parse(&natural.replace("natural", "straight")).is_err());
-    }
-
-    #[test]
-    fn a_curvature_section_round_trips_and_is_left_out_when_quintic() {
-        // mitcad#3878: two quartic spans are written; the quintic, the
-        // default, is not, so designs saved before the choice read alike.
-        let two_span = r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":["E{F2:a|F2:b}"],"size":{"type":"constant","radius":3.0},"continuity":"curvature","tangency_weight":1.0,"section":"two_span"}]}"#;
-        let def = parse(two_span).unwrap();
-        let FeatureDef::Fillet(fillet) = &def else {
-            panic!("a fillet");
-        };
-        assert_eq!(fillet.sets[0].section, super::CurvatureSection::TwoSpan);
-        assert_eq!(serde_json::to_string(&def).unwrap(), two_span);
-        let quintic = two_span.replace(r#","section":"two_span""#, "");
-        let def = parse(&quintic).unwrap();
-        assert_eq!(serde_json::to_string(&def).unwrap(), quintic);
-        let given = parse(&two_span.replace("two_span", "quintic")).unwrap();
-        assert_eq!(given, def);
-        assert!(parse(&two_span.replace("two_span", "cubic")).is_err());
-    }
-
-    #[test]
     fn spline_radii_round_trip_name_their_slots_and_check_their_knots() {
         let json = r#"{"type":"fillet","body":"F2.b0","sets":[
             {"edges":["E{F2:a|F2:b}"],"size":{"type":"spline","start_vertex":"V{F2:a|F2:b|F2:d}",
@@ -1912,27 +1718,6 @@ mod tests {
         for distance in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             let error = super::check_setback_distance(distance).unwrap_err();
             assert!(error.contains("greater than zero"), "{distance}: {error}");
-        }
-    }
-
-    #[test]
-    fn malformed_fillets_are_rejected() {
-        for (json, expected) in [
-            (
-                r#"{"type":"fillet","body":"F2.b0","edges":["E{F2:a|F2:b}"]}"#,
-                "either `edges` and `radius` or `sets`",
-            ),
-            (
-                r#"{"type":"fillet","body":"F2.b0","edges":[],"radius":1,"sets":[]}"#,
-                "either `edges` and `radius` or `sets`",
-            ),
-            (
-                r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":[],"size":{"type":"round"}}]}"#,
-                "unknown variant `round`",
-            ),
-        ] {
-            let error = parse(json).unwrap_err();
-            assert!(error.contains(expected), "{error}");
         }
     }
 

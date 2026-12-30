@@ -4,12 +4,12 @@
 # check-all sources: app/files/MainWindowProjects.cpp app/cloud/MainWindowCloud.cpp app/MainWindowStart.cpp
 # check-all sources: app/files/StartAddCard.cpp tools/ui-scripts/project-storage.mitcad-ui tools/ui-scripts/panel-message-top.json
 # A project's Storage as one control (mitcad#2628) on macOS, in the Qt
-# frontend, as tools/ui-project-storage-test.sh on Linux, against the
-# stand-in for the service that mitcad-cli serves (cloud test-server), by
-# the shared steps tools/ui-scripts/project-storage.mitcad-ui: New Project
-# and Project Settings offer Local and Git while MitCad Cloud is off and
-# MitCad Cloud too once it is on; New Project's MitCad Cloud opens its card;
-# Project Settings' change Local -> MitCad Cloud opens the card's move form.
+# frontend, against the stand-in for the service that mitcad-cli serves (cloud
+# test-server), by the shared steps
+# tools/ui-scripts/project-storage.mitcad-ui: New Project and Project Settings
+# offer Local and Git while MitCad Cloud is off and MitCad Cloud too once it
+# is on; New Project's MitCad Cloud opens its card; Project Settings' change
+# Local -> MitCad Cloud opens the card's move form.
 # Usage: tools/ui-macos-project-storage-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

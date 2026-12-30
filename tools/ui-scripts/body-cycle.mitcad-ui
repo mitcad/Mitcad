@@ -22,8 +22,7 @@
 #      Plate in Part:2 leaves Core in Part:2 out: the next N ends the cycle.
 #   4. Keyboard Shortcuts: Cycle Bodies has N; F7 given to it, N no longer
 #      cycles and F7 does; End Cycle in View > Body Cycle.
-# Run by tools/ui-body-cycle-test.sh (Linux) and
-# tools/ui-windows-body-cycle-test.ps1 (Windows).
+# Run by tools/ui-body-cycle-test.sh (Linux).
 wait-idle 30
 command view.iso
 command view.fit

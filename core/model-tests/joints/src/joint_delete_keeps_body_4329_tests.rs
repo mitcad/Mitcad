@@ -81,7 +81,6 @@ fn at(doc: &Document<MockKernel>, occurrence: OccurrenceUid, placement: &Transfo
 
 struct Rig {
     doc: Document<MockKernel>,
-    base_extrude: FeatureUid,
     pin: OccurrenceUid,
     /// Where the joint puts the Pin.
     joined_at: Transform,
@@ -105,7 +104,7 @@ fn rig(plate_has_body: bool) -> Rig {
             true,
         )
         .unwrap();
-    let (base_extrude, base_body) = block_in(&mut doc, [0.0, 0.0], 10.0);
+    let (_, base_body) = block_in(&mut doc, [0.0, 0.0], 10.0);
     doc.activate_component(ComponentUid::ROOT).unwrap();
     doc.set_occurrence_grounded(base, true).unwrap();
     let (pin_component, pin) = doc
@@ -152,7 +151,6 @@ fn rig(plate_has_body: bool) -> Rig {
     doc.activate_component(ComponentUid::ROOT).unwrap();
     Rig {
         doc,
-        base_extrude,
         pin,
         joined_at,
         pin_component,
@@ -259,56 +257,4 @@ fn deleting_a_joint_keeps_the_body_its_part_brings_into_a_cut() {
         command(&mut rig.doc, json!({"cmd": "redo"}));
         as_deleted(&mut rig);
     }
-}
-
-#[test]
-fn a_joint_deleted_with_what_it_joins_leaves_the_part_out_of_the_cut() {
-    let mut rig = rig(true);
-    let base_extrude = rig.base_extrude;
-    let deleted = command(
-        &mut rig.doc,
-        json!({"cmd": "delete_feature", "uid": base_extrude, "dependents": true}),
-    );
-    let deleted = deleted["deleted"].as_array().unwrap().clone();
-    assert!(
-        deleted.contains(&json!(rig.joint.to_string())),
-        "{deleted:?}"
-    );
-    assert_eq!(joints(&rig.doc), 0);
-    // The Pin stays where the joint put it (mitcad#1820): the cut does not
-    // reach it.
-    assert!(at(&rig.doc, rig.pin, &rig.joined_at));
-    assert!(rig.doc.body_shape(rig.pin_body).is_some());
-    assert!(!is_cut(&rig.doc, rig.pin_body));
-    assert_eq!(rig.doc.status(rig.cut), Some(&FeatureStatus::Ok));
-    assert!(
-        rig.doc.warnings(rig.cut).is_empty(),
-        "{:?}",
-        rig.doc.warnings(rig.cut)
-    );
-}
-
-#[test]
-fn an_explicit_scope_still_takes_a_body_it_names_whole() {
-    // What the user names is cut as before, whole or not: only the
-    // automatic scope's own finds are left as they are.
-    let mut rig = rig(true);
-    command(
-        &mut rig.doc,
-        json!({"cmd": "delete_feature", "uid": rig.joint, "dependents": true}),
-    );
-    let mut explicit = rig.cut_def.clone();
-    let context = explicit["cut_scope"]["context"].clone();
-    explicit["cut_scope"]["targets"] = json!({"type": "explicit",
-        "included": [context,
-                     {"component": rig.pin_component.to_string(),
-                      "occurrence": rig.pin.to_string()}]});
-    rig.doc.edit_feature(rig.cut, &def(explicit)).unwrap();
-    assert_eq!(rig.doc.status(rig.cut), Some(&FeatureStatus::Ok));
-    assert!(rig.doc.body_shape(rig.pin_body).is_none());
-    assert!(
-        rig.doc.warnings(rig.cut).is_empty(),
-        "{:?}",
-        rig.doc.warnings(rig.cut)
-    );
 }

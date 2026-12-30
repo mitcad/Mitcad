@@ -17,9 +17,10 @@
 #      Icons only), General (Ctrl+Tab switches In tab order), Sketch (Trim
 #      trailing zeros from sketch angles on), Assembly (Name new joints
 #      after their type on), Drawings (Preview drawing views while placing
-#      off) and Files and Saving (Quick Snapshot format JPEG); a recent file
-#      and a library source saved beside them, and a folder searched for
-#      missing files, which Assembly's reset keeps.
+#      off) and Files and Saving (Quick Snapshot format JPEG, and Follow the
+#      initial folder on, mitcad#7912); a recent file and a library source
+#      saved beside them, and a folder searched for missing files, which
+#      Assembly's reset keeps.
 #   2. 3D View, Restore Defaults › Current Group (3D View): the question
 #      says what is reset and what is kept; Restore Defaults puts 3D View
 #      back to its defaults, the page shows them at once and the settings
@@ -29,9 +30,7 @@
 #   3. Restore Defaults › All Settings: the other pages back to their
 #      defaults too, shown and saved; the recent file, the library source
 #      and the folder searched for missing files stay.
-# Run by tools/ui-preferences-restore-test.sh (Linux),
-# tools/ui-windows-preferences-restore-test.ps1 (Windows) and
-# tools/ui-macos-preferences-restore-test.sh (macOS).
+# Run by tools/ui-preferences-restore-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting recentFiles kept-recent.mitcad
@@ -141,12 +140,16 @@ expect-setting drawing/previewViewsWhilePlacing false
 mark
 command tools.preferences.files
 focus-dialog '^(Preferences|Settings)$'
+focus-widget followInitialFolder
+key space
+expect-widget-property followInitialFolder checked true
 qt-choice preferencesQuickSnapshotFormat JPEG
 key Return
 wait-log '^Preferences: quick snapshot format jpeg$'
 focus-main
 wait-idle
 expect-setting view/quick_snapshot_format jpeg
+expect-setting documents/followInitialFolder true
 
 # 2. Restore Defaults › Current Group on 3D View.
 mark
@@ -185,6 +188,7 @@ expect-setting sketch/trimAngleZeros true
 expect-setting assembly/jointNamesByType true
 expect-setting drawing/previewViewsWhilePlacing false
 expect-setting view/quick_snapshot_format jpeg
+expect-setting documents/followInitialFolder true
 
 # 3. Restore Defaults › All Settings.
 mark
@@ -225,6 +229,9 @@ expect-setting sketch/trimAngleZeros false
 expect-setting assembly/jointNamesByType false
 expect-setting drawing/previewViewsWhilePlacing true
 expect-setting view/quick_snapshot_format png
+# mitcad#7912.
+expect-widget-property followInitialFolder checked false
+expect-setting documents/followInitialFolder false
 expect-setting recentFiles kept-recent.mitcad
 expect-setting libraries/sources kept-library-sources
 expect-setting import/iamSearchFolders kept-search-folder

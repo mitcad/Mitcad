@@ -134,41 +134,6 @@ fn the_tip_follows_the_sloped_edge_beside_it() {
 }
 
 #[test]
-fn the_cone_sweeps_the_asked_width_across_the_slope() {
-    let tool = mill();
-    let p = chamfer(&op(vec![ramp_edge(20.0, 5.0)], 1.0, 0.5), &tool, &[]).unwrap();
-    // The tool's tip at points 0.01 apart along its cutting moves.
-    let mut tips: Vec<[f64; 3]> = Vec::new();
-    let mut from = [f64::NAN; 3];
-    for m in &p.moves {
-        let to = m.to();
-        if matches!(m, Move::Line { .. }) && from.iter().all(|v| v.is_finite()) {
-            let n = ((to[1] - from[1]).abs() / 0.01).ceil().max(1.0) as usize;
-            for i in 0..=n {
-                let t = i as f64 / n as f64;
-                tips.push(std::array::from_fn(|k| from[k] + (to[k] - from[k]) * t));
-            }
-        }
-        from = to;
-    }
-    // The lowest the cone (45 degrees from its axis) comes over a point.
-    let cut = |x: f64, y: f64| {
-        tips.iter()
-            .map(|c| c[2] + (x - c[0]).hypot(y - c[1]))
-            .fold(f64::INFINITY, f64::min)
-    };
-    for y in [4.0, 10.0, 16.0] {
-        let top = ramp_top(y);
-        // On the ramp's top: cut up to 1 mm in from the wall, not beyond.
-        assert!(cut(20.0 - 0.98, y) < top, "at {y}");
-        assert!(cut(20.0 - 1.02, y) > top, "at {y}");
-        // Down the wall about as deep as on a level edge.
-        let down = top - cut(20.0, y);
-        assert!((0.95..=1.0).contains(&down), "at {y}: {down}");
-    }
-}
-
-#[test]
 fn the_stock_simulation_cuts_the_sloped_chamfer_and_nothing_beside_it() {
     let tool = mill();
     let p = chamfer(&op(vec![ramp_edge(20.0, 5.0)], 1.0, 0.5), &tool, &[]).unwrap();
@@ -248,34 +213,20 @@ fn the_ramp_itself_is_its_own_chamfer() {
     let longer = sections(&o, &tool, 30.0, &[]);
     let r = chamfer(&o, &tool, &longer);
     assert!(r.is_ok(), "{r:?}");
-}
-
-#[test]
-fn the_run_out_follows_the_wall_past_a_last_piece_a_little_off_its_way() {
-    // The chain's last piece a chord of a curve read as points, 3.7
-    // degrees off the wall's way at its end (toward the part), the wall
-    // going on straight past it level at the top (the reported design's
-    // ellipse along a rounding, mitcad#4157): the wall past the end is
-    // the chamfer's run-out, not the waste side.
-    let tool = mill();
+    // The reported design's edge ends in a chord of a curve, 3.7 degrees
+    // off the wall's way: the wall past it is still the run-out.
     let chord = ChamferEdge {
         contour: Contour::open(vec![
             Vertex::line(20.0, 0.0),
             Vertex::line(20.016, 19.75),
             Vertex::line(20.0, 20.0),
         ]),
-        top: 5.0,
-        side: Side::Outside,
         heights: vec![0.0, ramp_top(19.75), 5.0],
+        ..ramp_edge(20.0, 5.0)
     };
     let o = op(vec![chord], 1.0, 0.5);
-    let longer = sections(&o, &tool, 30.0, &[]);
-    let r = chamfer(&o, &tool, &longer);
+    let r = chamfer(&o, &tool, &sections(&o, &tool, 30.0, &[]));
     assert!(r.is_ok(), "{r:?}");
-    // A block standing on the waste side past the end is still refused.
-    let past = Contour::rectangle([20.3, 20.8], [25.0, 25.0]);
-    let part = sections(&o, &tool, 20.0, &[(past, 5.0)]);
-    assert!(chamfer(&o, &tool, &part).is_err());
 }
 
 #[test]
@@ -354,24 +305,4 @@ fn level_and_sloped_edges_in_one_chamfer() {
     let mut low = op(vec![ramp_edge(20.0, 5.0)], 1.0, 0.5);
     low.heights.retract = 2.0;
     assert!(chamfer(&low, &tool, &[]).is_err());
-}
-
-#[test]
-fn json_of_a_sloped_edge() {
-    let e = ramp_edge(20.0, 5.0);
-    let v = serde_json::to_value(&e).unwrap();
-    assert_eq!(v["heights"], serde_json::json!([0.0, 5.0]));
-    let back: ChamferEdge = serde_json::from_value(v).unwrap();
-    assert_eq!(back, e);
-    // A level edge writes no heights.
-    let level = ChamferEdge {
-        heights: Vec::new(),
-        ..e
-    };
-    assert!(
-        serde_json::to_value(&level)
-            .unwrap()
-            .get("heights")
-            .is_none()
-    );
 }

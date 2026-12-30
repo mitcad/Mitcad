@@ -1032,6 +1032,40 @@ void followActiveSpace(QObject* context, std::function<void()> changed) {
                    [observer] { [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:observer]; });
 }
 
+namespace {
+// The last item of the system's menu bar clicked with Command alone held;
+// not valid when there is none, or it was taken.
+QElapsedTimer commandMenuClick;
+// Qt runs the item's action from its event loop, right after the click. A
+// click on an item that is no command is not taken for the next one.
+constexpr qint64 kMenuClickMs = 500;
+} // namespace
+
+void watchMenuClicks() {
+  static id observer = nil;
+  if (observer != nil) return;
+  observer = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSMenuWillSendActionNotification
+                  object:nil
+                   queue:nil
+              usingBlock:^(NSNotification*) {
+                NSEvent* event = NSApp.currentEvent;
+                const NSEventModifierFlags keys = NSEventModifierFlagCommand | NSEventModifierFlagShift |
+                                                  NSEventModifierFlagOption | NSEventModifierFlagControl;
+                commandMenuClick.invalidate();
+                if (event != nil && event.type == NSEventTypeLeftMouseUp &&
+                    (event.modifierFlags & keys) == NSEventModifierFlagCommand) {
+                  commandMenuClick.start();
+                }
+              }];
+}
+
+bool takeCommandMenuClick() {
+  const bool clicked = commandMenuClick.isValid() && commandMenuClick.elapsed() < kMenuClickMs;
+  commandMenuClick.invalidate();
+  return clicked;
+}
+
 bool chooseSystemMenuItem(const QString& title, QString& error) {
   if (qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT")) {
     error = QStringLiteral("only a UI script chooses an item of the system's menu bar");

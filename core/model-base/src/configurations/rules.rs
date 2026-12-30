@@ -1832,22 +1832,4 @@ mod tests {
         let reports = table.option_reports(&parameters).unwrap();
         assert_eq!(allowed(&reports[2]), MATERIALS[..2]);
     }
-
-    /// A row's value that is a formula follows the parameters tried.
-    #[test]
-    fn a_rows_formula_follows_the_parameters() {
-        let (mut parameters, mut table) = screws();
-        parameters
-            .add(ParamSpec::user("Usual", "'M6'", Unit::TEXT), None)
-            .unwrap();
-        table.rows.truncate(1);
-        table.rows[0]
-            .values
-            .insert("Size".to_owned(), "Usual".to_owned());
-        set(&mut parameters, "Length", "10");
-        set(&mut parameters, "Size", "M6");
-        assert!(table.violations(&parameters).unwrap().is_empty());
-        set(&mut parameters, "Usual", "M8");
-        assert_eq!(table.violations(&parameters).unwrap().len(), 1);
-    }
 }

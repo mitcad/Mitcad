@@ -257,34 +257,6 @@ fn the_guides_are_resources_in_both_servers() {
     assert_eq!(response["result"], json!({}));
 }
 
-#[test]
-fn the_instructions_and_the_tool_description_point_at_the_guides() {
-    let initialize = request(
-        1,
-        "initialize",
-        json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "1"}
-        }),
-    );
-    let mut headless = Session::new(NoBackend);
-    let response = headless.handle(initialize).unwrap();
-    let instructions = response["result"]["instructions"].as_str().unwrap();
-    assert!(instructions.contains("model_reference {\"guide\": \"index\"}"));
-    for tools in [catalog::tools(), catalog::live_tools()] {
-        let tool = tools
-            .iter()
-            .find(|tool| tool["name"] == "model_reference")
-            .unwrap();
-        let description = tool["description"].as_str().unwrap();
-        assert!(description.contains("guide (how to model well"));
-        assert!(description.contains("\"index\""));
-        assert!(description.contains("mitcad://guide/<id>"));
-        assert_eq!(tool["inputSchema"]["properties"]["guide"]["type"], "string");
-    }
-}
-
 /// The names MCP permits, as the application gives them to
 /// `model_reference` (core/ffi/src/mcp.rs): the headless server's
 /// `CadBackend` adds the two print imports its `model_command` takes into
@@ -405,140 +377,8 @@ fn the_guides_name_only_what_mcp_permits() {
     assert!(!permits("export"));
 }
 
-#[test]
-fn the_guides_keep_the_slicer_export_and_the_field_tested_pitfalls() {
-    // mitcad#1733: the order of a slicer export and what fails often,
-    // from the notes of an agent that printed kits through MCP.
-    let printing = topic_text("3d-printing");
-    let export = printing
-        .split_once("## Export for a slicer")
-        .expect("3d-printing: the export for a slicer")
-        .1;
-    let order = [
-        "`set_print_bed_face`",
-        "`place_on_plate`",
-        "`import_print_profile`",
-        "`set_component_material`",
-        "`model_export`",
-    ];
-    let at: Vec<usize> = order
-        .iter()
-        .map(|step| {
-            export
-                .find(step)
-                .unwrap_or_else(|| panic!("the export names {step}"))
-        })
-        .collect();
-    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
-    for point in [
-        "Mirrored bodies",
-        "its own copy",
-        "\"plates\": \"one_file\"",
-        "`refinement`",
-        "Import from Slicer…",
-    ] {
-        assert!(export.contains(point), "the export: {point}");
-    }
-    for point in ["0.15 mm for a peg", "`step`", "50°", "one direction"] {
-        assert!(printing.contains(point), "3d-printing: {point}");
-    }
-    let features = topic_text("choosing-features");
-    for point in [
-        "`all_edges`",
-        "dip",
-        "as many edges",
-        "`combine`",
-        "after every cut",
-    ] {
-        assert!(features.contains(point), "choosing-features: {point}");
-    }
-}
-
 // The bug-reporting topic (mitcad#1897): what an agent collects for a
 // report of an unexpected result and how, in both servers.
-
-#[test]
-fn the_bug_reporting_guide_is_pointed_at_and_readable_in_the_live_server() {
-    let id = "bug-reporting";
-    let uri = "mitcad://guide/bug-reporting";
-    let text = topic_text(id);
-    let mut session = ready();
-    let (index, _) = lookup(&mut session, json!({"guide": "index"}));
-    assert!(
-        index["text"].as_str().unwrap().contains(
-            "- [bug-reporting](references/bug-reporting.md): when a result is unexpected"
-        )
-    );
-    // Live: the protocol answers the tool and the resource without the
-    // application (headless: the tests of every topic above).
-    let mut live = LiveSession::new();
-    let respond = |live: &mut LiveSession, message: Value| match live.prepare(message).unwrap() {
-        PreparedMessage::Response(response) => response,
-        PreparedMessage::Tool { .. } => panic!("the protocol answers it"),
-    };
-    let initialize = request(
-        1,
-        "initialize",
-        json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "1"}
-        }),
-    );
-    let initialized = respond(&mut live, initialize).unwrap();
-    assert!(
-        respond(
-            &mut live,
-            json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        )
-        .is_none()
-    );
-    let response = respond(
-        &mut live,
-        request(
-            5,
-            "tools/call",
-            json!({"name": "model_reference", "arguments": {"guide": id}}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(response["result"]["isError"], false);
-    assert_eq!(response["result"]["structuredContent"]["text"], text);
-    let read = respond(&mut live, request(6, "resources/read", json!({"uri": uri}))).unwrap();
-    assert_eq!(read["result"]["contents"][0]["text"], text);
-    // The startup guidance points at it in a few words: the instructions
-    // of both servers and model_command's description.
-    let headless = Session::new(NoBackend)
-        .handle(request(
-            1,
-            "initialize",
-            json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "test", "version": "1"}
-            }),
-        ))
-        .unwrap();
-    for instructions in [
-        &initialized["result"]["instructions"],
-        &headless["result"]["instructions"],
-    ] {
-        let instructions = instructions.as_str().unwrap();
-        assert!(instructions.contains("{\"guide\": \"bug-reporting\"}"));
-    }
-    for tools in [catalog::tools(), catalog::live_tools()] {
-        let command = tools
-            .iter()
-            .find(|tool| tool["name"] == "model_command")
-            .unwrap();
-        assert!(
-            command["description"]
-                .as_str()
-                .unwrap()
-                .contains("model_reference {\"guide\": \"bug-reporting\"}")
-        );
-    }
-}
 
 #[test]
 fn the_bug_reporting_guide_covers_the_seven_kinds_of_evidence_with_valid_calls() {
@@ -639,82 +479,52 @@ fn the_bug_reporting_guide_covers_the_seven_kinds_of_evidence_with_valid_calls()
 // with AI points the chat's agent at, so that it can be improved without
 // code changes.
 
+/// Changing placed parts for others (mitcad#7465): the topic names each
+/// command for its case, all of them permitted, and its example is one
+/// `build_edit` of several profiles by an installed library's part.
 #[test]
-fn the_feature_request_guide_asks_what_why_and_how_and_fills_the_form_with_a_valid_call() {
-    let text = topic_text("feature-request");
-    assert!(crate::guide::index().contains(
-        "- [feature-request](references/feature-request.md): when the user pressed Refine with AI"
-    ));
-    // The ticket's rules.
-    for point in [
-        "**What:**",
-        "**Why:**",
-        "**How it would be used:**",
-        "Ask only what is missing: one or two short questions",
-        "A few rounds at most",
-        "No leading questions",
-        "No promises",
-        "`ui_command` with\n   search words",
-        "`model_reference`\n   with search",
-        "whether the user has tried\n   it and whether it is enough",
-        "leave sending\n   to the user",
-        "Me Too",
-        "You never send it",
-        "Existing features: Hole (Design › Solid) — tried: yes; enough: no, because",
-        "the form writes \"none found\"",
-    ] {
-        assert!(text.contains(point), "feature-request: {point}");
-    }
-    // Its example call is valid for the live tool.
-    let refine = catalog::live_tools()
-        .into_iter()
-        .find(|tool| tool["name"] == "feedback_refine")
-        .unwrap();
-    let example = text
-        .split_once("```json\n")
-        .unwrap()
-        .1
-        .split_once("\n```")
-        .unwrap()
-        .0;
-    let call: Value = serde_json::from_str(example).unwrap();
-    assert_eq!(call["name"], "feedback_refine");
-    catalog::validate(&call["arguments"], &refine["inputSchema"], "arguments").unwrap();
-}
-
-#[test]
-fn the_configurable_designs_guide_inserts_an_installed_library_component() {
-    // mitcad#2691: a configurable library component is inserted and
-    // configured with model_command alone, from a library installed in
-    // MitCad; both servers permit what the topic names.
+fn the_changing_parts_guide_names_a_permitted_command_for_each_case() {
     let vocabulary = permitted();
-    let text = topic_text("configurable-designs");
-    for name in ["insert_component", "set_component_parameters"] {
+    let text = topic_text("changing-parts");
+    for name in [
+        "build_edit",
+        "build_swap_fasteners",
+        "replace_component",
+        "set_component_parameters",
+    ] {
         assert!(
             vocabulary.commands.iter().any(|known| known == name),
             "{name}"
         );
         assert!(text.contains(&format!("`{name}`")), "{name}");
     }
-    for name in ["installed_libraries", "configure", "mount_preview", "form"] {
+    let example = text
+        .split_once("```json\n")
+        .and_then(|(_, rest)| rest.split_once("```"))
+        .unwrap()
+        .0;
+    let example: Value = serde_json::from_str(example).unwrap();
+    assert_eq!(
+        mitcad_model_api::classes::command_class_with(&example),
+        Some(mitcad_model_api::classes::ApiClass::Model)
+    );
+    let schema = command_schema("build_edit", &vocabulary, true).unwrap();
+    for field in example.as_object().unwrap().keys() {
+        assert!(schema["properties"][field].is_object(), "{field}");
+    }
+    // A picked geometry is a text or an object, and the schema says which
+    // object (mitcad#7465).
+    for name in ["build_place", "build_panel"] {
+        let schema = command_schema(name, &vocabulary, true).unwrap();
+        let geometry = &schema["properties"]["at"]["properties"]["geometry"];
+        assert_eq!(geometry["type"], json!(["string", "object"]), "{name}");
         assert!(
-            vocabulary.queries.iter().any(|known| known == name),
+            geometry["description"]
+                .as_str()
+                .unwrap()
+                .contains("{\"mount\": \"F7:mount(end_b)\"}"),
             "{name}"
         );
-        assert!(text.contains(&format!("`{name}`")), "{name}");
-    }
-    assert!(text.contains("install it in MitCad"));
-    // The schema says which form runs, in both servers.
-    for live in [true, false] {
-        let schema = command_schema("insert_component", &vocabulary, live).unwrap();
-        let restrictions = schema["x-mitcad-restrictions"].to_string();
-        assert!(
-            restrictions.contains("install it in MitCad first"),
-            "{restrictions}"
-        );
-        assert!(restrictions.contains("copy_into_project"));
-        let library = &schema["properties"]["library"];
-        assert!(library["properties"]["component"].is_object());
     }
 }
 

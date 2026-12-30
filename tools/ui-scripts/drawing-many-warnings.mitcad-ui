@@ -13,9 +13,7 @@
 #   3. The drawing opened again: its view at 1:20 with the warning said
 #      once.
 #   No "UI not responding" line of the hang watchdog all along.
-# Run by tools/ui-drawing-many-warnings-test.sh (Linux),
-# tools/ui-windows-drawing-many-warnings-test.ps1 (Windows) and
-# tools/ui-macos-drawing-many-warnings-test.sh (macOS).
+# Run by tools/ui-drawing-many-warnings-test.sh (Linux).
 wait-idle
 # The browser folded the same way on every platform's screen: Collapse All,
 # then the Drawings folder opened to reach Drawing1's row.

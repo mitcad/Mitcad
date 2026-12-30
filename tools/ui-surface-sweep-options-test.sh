@@ -13,18 +13,16 @@
 # twisted Single Path and then given a taper; the saved design has the twist
 # and the taper and no rail.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). Its files stay in
-# build/ui-surface-sweep-options, written over by the next run.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-sweep-options-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-surface-sweep-options
-mkdir -p "$work"
-ui_clear_design_locks "$work"
-trap ui_cleanup EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-sweep-options.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/surface-sweep-options.mitcad-ui
 design=$work/surface-sweep-options.mitcad

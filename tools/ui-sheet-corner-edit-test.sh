@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/sheet-corner-edit.mitcad-ui tools/ui-scripts/sheet-corner-edit.json tools/cli
 # A saved Corner Round beside a bend edited from the timeline (mitcad#1766)
 # through the real UI, the shared input script
-# tools/ui-scripts/sheet-corner-edit.mitcad-ui (also run by
-# tools/ui-windows-sheet-corner-edit-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/sheet-corner-edit.json): once the timeline is
-# rolled back to the feature, the model's sheet_corner_edges finds its
-# corner on the edge between the flange's wall and the bend's side, which
-# the panel lists and the view highlights.
+# tools/ui-scripts/sheet-corner-edit.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/sheet-corner-edit.json): once the timeline is rolled
+# back to the feature, the model's sheet_corner_edges finds its corner on the
+# edge between the flange's wall and the bend's side, which the panel lists and
+# the view highlights.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-corner-edit-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-corner-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-corner-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-corner-edit.mitcad-ui

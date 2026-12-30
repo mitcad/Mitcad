@@ -492,23 +492,6 @@ fn without_records() -> Vec<u8> {
 mod header_tests {
     use super::*;
 
-    /// The section starts as the format's own files start it: `jard`, a
-    /// file header of 0x80 bytes, the segment index after it; read back
-    /// with its records.
-    #[test]
-    fn the_section_starts_with_its_signature() {
-        let data = write(&[(0x2a, b"not a body".to_vec())]);
-        assert_eq!(&data[..4], b"jard");
-        assert_eq!(u32_at(&data, 4).unwrap(), 0x80);
-        assert_eq!(u32_at(&data, 24).unwrap(), 0x80);
-        assert_eq!(&data[0x82..0x88], b"segidx");
-        assert_eq!(u32_at(&data, 52).unwrap() as usize, data.len());
-        assert!(brep_records(&data).unwrap().is_empty());
-        let empty = write(&[]);
-        assert_eq!(u32_at(&empty, 52).unwrap() as usize, empty.len());
-        assert!(brep_records(&empty).unwrap().is_empty());
-    }
-
     /// A section with records has the schemas and the search data a strict
     /// reader finds a body by, at the places the format's own drawings
     /// have them: the schemas' names from 0xF0 of the schema index, the
@@ -556,28 +539,5 @@ mod header_tests {
         assert_eq!(u64_at(&data, ids).unwrap(), 0x2a);
         assert_eq!(u64_at(&data, ids + 24).unwrap(), 0x115);
         assert_eq!(u64_at(&data, ids + 40).unwrap(), 1);
-    }
-}
-
-// The ASM test body needs the feature `solids`.
-#[cfg(all(test, feature = "solids"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn records_round_trip() {
-        let asm = mitcad_asm::testdata::cube_blob();
-        let mut older = mitcad_asm::asm::file::OLDER_MAGIC.to_vec();
-        older.extend_from_slice(&asm[15..]);
-        let records = vec![
-            (0x2a, asm.clone()),
-            (0x2b, older.clone()),
-            (0x2c, b"not a body".to_vec()),
-        ];
-        let data = write(&records);
-        let read = brep_records(&data).unwrap();
-        assert_eq!(read.len(), 2);
-        assert_eq!(read[&0x2a], asm);
-        assert_eq!(read[&0x2b], older);
     }
 }

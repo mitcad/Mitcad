@@ -17,8 +17,7 @@
 #   4. Save and Save As write the design; the app quits cleanly.
 # The runners count the attempt, the failure and the message (exactly one
 # each) and check that the hang watchdog logged no hang.
-# Run by tools/ui-gl-reset-lost-test.sh (Linux) and
-# tools/ui-windows-gl-reset-lost-test.ps1 (Windows).
+# Run by tools/ui-gl-reset-lost-test.sh (Linux).
 wait-idle 60
 
 # 1. The view attached; an unsaved change.

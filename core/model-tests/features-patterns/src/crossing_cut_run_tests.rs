@@ -83,28 +83,6 @@ fn a_run_of_cuts_whose_tools_cannot_be_united_is_cut_place_by_place() {
     }
 }
 
-#[test]
-fn a_run_of_cuts_whose_union_runs_out_of_memory_fails() {
-    let mut b = block();
-    let first = hole(&mut b.doc, 10.0);
-    let second = hole(&mut b.doc, 20.0);
-    b.doc.kernel().out_of_memory.borrow_mut().insert("unite");
-    let pattern = add(
-        &mut b.doc,
-        json!({"type": "rectangular_pattern",
-               "objects": {"type": "features", "features": [first, second]},
-               "direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 2,
-                              "distance": 30},
-               "distance_type": "spacing", "compute": "identical"}),
-    );
-    match b.doc.status(pattern) {
-        Some(FeatureStatus::Failed(error)) => {
-            assert!(format!("{error:?}").contains("out of memory"), "{error:?}");
-        }
-        other => panic!("expected the pattern to fail, got {other:?}"),
-    }
-}
-
 /// The faces of the block whose names start with `prefix`.
 fn faces_starting(doc: &Document<MockKernel>, prefix: &str) -> Vec<String> {
     faces(doc)

@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: MIT
-"""Combine Join on the copies of a wrapped tube segment round a ring
-(mitcad#6829, MitCad Cloud report 2478; the design is never committed), with
-the real kernel.
-
-A diagnosis script, run by hand, not a registered test: a ctest runs at most
-100 s, and the design alone takes 180 s to evaluate, each pair's Join 150 to
-230 s. The pairs do not join yet (what is known of the cause is below); a
-fault it shows becomes a registered test as small bodies that show it.
+"""Combine on the copies of a wrapped tube segment round a ring
+(mitcad#6829, mitcad#7122, mitcad#7213, mitcad#7344, MitCad Cloud report 2478; the design is never
+committed), with the real kernel. The ctests cli.combine_wrapped_tube_ring_reported.<part>
+(ctests/combine-wrapped-tube-ring-reported.cmake); the faults themselves are
+shown on small bodies by geometry.port.7122 and geometry.port.7213.
 
 The design is the reporter's `.mitcad` in `cloud-2478/` under
 MITCAD_MITCAD_REPORTED, found by its content id (or its archive's). A woven
@@ -15,17 +12,21 @@ Body (F83) at a radius of 119.3663 mm, where 75 of them close the turn, and
 repeated 76 times over 360 degrees by Circular Pattern (F84: Body18 to
 Body92, F84.b0 to b74). So each copy overlaps the next by a 76th of its
 length, about 0.13 mm. The reporter's Join of two of them failed with "the
-union failed": OCCT ended the exact union with an error, and the union
-(geometry/src/pattern.cpp, `united`) gave up there; now it goes on with the
-larger body first and the fuzzy values, and makes a union of many of its
-halves.
+union failed".
 
-What the first run showed: with Body18 OCCT ends the exact union with
-BOPAlgo_AlertBuilderFailed; with Body92 it gives one solid, edges of three
-faces left unused, that is not valid; no fuzzy value mends either. At both
-ends of the segment its lowest pipe grazes the 0.0001 mm thick band, about
-1.5e-5 mm deep, and the Join of that band (F73) leaves an edge there 0.011 mm
-long with a tolerance of 0.012 mm, on four faces.
+Four faults of OCCT's boolean did that, all mended by port patch 7122:
+
+- In the middle of each overlap a pipe and its copy touch and cross in a
+  point, where four lines of their section meet. The lines ended up to 0.001
+  mm short of it or were not found, so the pipes' faces were not split.
+- At both ends of the segment its lowest pipe grazes the 0.0001 mm thick
+  band, about 1.5e-5 mm deep. The Join of that band (F73) widened a vertex to
+  reach a crossing 0.002 mm away, took two edges 0.012 mm apart for one, and
+  left an edge there with that tolerance on four faces.
+- The walk along the circle in which a bent pipe and its copy cross ended at
+  the pipe's seam without its other half: up to 0.5 mm of it was missing.
+- The line of one copy's end plane ended halfway across faces of the other
+  that are 0.00005 mm wide.
 
 The parts:
 
@@ -36,9 +37,19 @@ The parts:
   preview's result). One solid that OCCT's checker finds valid, of both
   volumes less one overlap (OVERLAP, a share of a copy), with faces of the
   tool; the tool is gone and no piece is left.
+- flat: Body8 before it is bent (the marker after Extrude5, F78) and a copy
+  of it moved along by the ring's pitch, joined, intersected and cut in both
+  orders (mitcad#7213: the intersection held next to nothing, and the cuts
+  removed nothing and were not valid, where the join was right). Every body
+  left is a valid solid, and the volumes are the exact ones.
+- bent-Body18, bent-Body92: Body8 as the design has it, bent, and that
+  neighbour intersected and cut in both orders (mitcad#7344: they shared
+  nothing, and a cut removed nothing; it took patches 7122 and 7213
+  together). Every body left is a valid solid, the intersection holds the
+  overlap, and it and each cut together hold one copy.
 - ring: Body8 joined with the 75 others in one Combine: one valid solid of
   76 copies less 76 overlaps, no other body left. Only when named: it ran
-  over 40 minutes and took 14 GB where the pairs do not join.
+  over 40 minutes and took 14 GB where the pairs did not join.
 
 Every part prints the union's trace (MITCAD_UNION_TRACE: each union made,
 with OCCT's errors and warnings) as it comes, so that a run stopped for its
@@ -76,14 +87,26 @@ STORE = "store"
 VOLUME = "volume.json"  # Body8's volume, the part store's
 NEVER_MS = "1000000000"  # writes nothing to the store
 PAIRS = {f"Body8-{NAMES[tool]}": tool for tool in (OTHERS[0], OTHERS[-1])}
-PARTS = [STORE, *PAIRS, "ring"]
+FLAT = "flat"
+BENT = {f"bent-{NAMES[tool]}": tool for tool in (OTHERS[0], OTHERS[-1])}
+BENT_SHARED = 37.349  # mm3, what two bent neighbours share
+BENT_ROOM = 0.1  # mm3, for it, and for an intersection and a cut together against one copy
+PARTS = [STORE, *PAIRS, FLAT, *BENT, "ring"]
+FLAT_MARKER = 25  # features before the marker: F78 is the last of them
+PITCH = 9.8684  # mm, the copy's move along x
+COPY = f"{NEW}.b0"  # the moved copy: the move is the next feature
+FLAT_VOLUME = 998.607  # mm3, the piece before it is bent
+# What each operation holds, all bodies together, in mm3
+FLAT_HELD = {"intersect": 31.878, "cut": 966.729, "join": 1965.336}
+FLAT_ROOM = 0.02  # mm3, for the volumes' integration
 TRACE = "union-trace: "
 
 BODIES = {"query": "bodies", "properties": True}
 # What the failed Join's text for agents says, which mitcad-cli prints: the
 # bodies by their ids. (The message a person reads names them as the browser
 # does: combine_lost_body_4219_tests.)
-NAMED = re.compile(r"could not join F\d+\.b\d+, F\d+\.b\d+")
+# Either two that did not join, or the body a wrong union lost.
+NAMED = re.compile(r"could not join F\d+\.b\d+, F\d+\.b\d+|\blost F\d+\.b\d+")
 
 
 def geometry(uid):
@@ -187,6 +210,85 @@ def join_case(name, cli, work, design, store, volume, tools, seams, dump):
     return failures
 
 
+def combined(name, cli, work, design, store, before, others, operation, target, tool):
+    """`target` combined with `tool` after the steps `before`: the volume the
+    bodies left (but `others`) hold together, their number, and what is wrong
+    with them (none a valid solid)."""
+    steps = before + [{"cmd": "add_feature", "def": {"type": "combine", "target": target, "tools": [tool],
+                                                     "operation": operation}}]
+    ran, answers, output = run_case(name, cli, work, design, steps, [BODIES], store)
+    if not ran:
+        return None, 0, [f"{name} failed:\n  " + "\n  ".join(output.splitlines()[-12:])]
+    after = bodies_of(answers[0])
+    left = sorted(set(after) - others)
+    volumes = [volume_of(after, uid) for uid in left]
+    held = None if not left or None in volumes else sum(volumes)
+    print(f"     {name}: {len(left)} bodies, {held} mm3")
+    if held is None:
+        return None, len(left), [f"{name} leaves no body with a volume: {left[:8]}"]
+    # Once more for the check, now that the bodies' ids are known
+    ran, answers, output = run_case(f"{name}-check", cli, work, design, steps,
+                                    [{**geometry(TARGET), "bodies": left}], store)
+    checked = {b.get("body"): b for b in (answers[0] or {}).get("bodies") or []} if ran else {}
+    wrong = [uid for uid in left
+             if (checked.get(uid) or {}).get("kind") != "solid" or checked[uid].get("valid") is not True]
+    if wrong:
+        return held, len(left), [f"{name}: {len(wrong)} of {len(left)} bodies are no valid solids: {wrong[:8]}"]
+    return held, len(left), []
+
+
+def flat_case(cli, work, design, store):
+    """Body8 before it is bent and its moved copy, by each operation in both
+    orders: valid solids of the exact volume."""
+    before = [
+        {"cmd": "set_marker", "position": FLAT_MARKER},
+        {"cmd": "add_feature", "def": {"type": "move", "bodies": [TARGET], "copy": True,
+                                       "transform": {"type": "translate_xyz", "x": PITCH, "y": 0, "z": 0}}}]
+    ran, answers, output = run_case("two", cli, work, design, before, [BODIES], store)
+    if not ran:
+        return ["the copy failed:\n  " + "\n  ".join(output.splitlines()[-12:])]
+    there = bodies_of(answers[0])
+    failures = [f"{uid} holds {volume_of(there, uid)} mm3 before it is bent, not {FLAT_VOLUME}"
+                for uid in (TARGET, COPY) if abs((volume_of(there, uid) or 0.0) - FLAT_VOLUME) > FLAT_ROOM]
+    if failures:
+        return failures
+    others = set(there) - {TARGET, COPY}
+    for operation, volume in FLAT_HELD.items():
+        for name, target, tool in ((operation, TARGET, COPY), (f"{operation}-reversed", COPY, TARGET)):
+            held, left, wrong = combined(name, cli, work, design, store, before, others, operation, target, tool)
+            failures += wrong
+            if held is not None and abs(held - volume) > FLAT_ROOM:
+                failures.append(f"{name} holds {held} mm3 in {left} bodies, not {volume}")
+            if operation == "join" and held is not None and left != 1:
+                failures.append(f"{name} gives {left} bodies, not one")
+    if not failures:
+        print(f"ok   {FLAT}: {FLAT_HELD} mm3 in both orders")
+    return failures
+
+
+def bent_case(part, cli, work, design, store, volume, tool):
+    """Body8 and its neighbour `tool`, bent, intersected and cut in both
+    orders: valid solids, one overlap, and with it one copy."""
+    others = {TARGET, *OTHERS} - {TARGET, tool}
+    failures = []
+    for order, target, other in (("", TARGET, tool), ("-reversed", tool, TARGET)):
+        held = {}
+        for operation in ("intersect", "cut"):
+            held[operation], _left, wrong = combined(operation + order, cli, work, design, store, [], others,
+                                                     operation, target, other)
+            failures += wrong
+        if None in held.values():
+            continue
+        if abs(held["intersect"] - BENT_SHARED) > BENT_ROOM:
+            failures.append(f"intersect{order} holds {held['intersect']} mm3, not {BENT_SHARED}")
+        if abs(held["intersect"] + held["cut"] - volume) > BENT_ROOM:
+            failures.append(f"intersect{order} and cut{order} hold {held['intersect'] + held['cut']} mm3 together, "
+                            f"not one copy's {volume}")
+    if not failures:
+        print(f"ok   {part}: the overlap and the rest are one copy in both orders")
+    return failures
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser()
@@ -198,7 +300,7 @@ def main():
     filled = os.path.join(root, STORE)
     store = os.path.join(root, "results")
     failures = []
-    for part in [STORE, *PAIRS] if args.part is None else [args.part]:
+    for part in [STORE, *PAIRS, FLAT, *BENT] if args.part is None else [args.part]:
         work = os.path.join(root, part)
         design = find_design(work, FOLDER, SKIP, ids=IDS)
         if design is None:
@@ -207,6 +309,11 @@ def main():
             found = fill_store(args.cli, work, design, store)
         else:
             volume = load(os.path.join(filled, VOLUME))
+        if part == FLAT:
+            found = flat_case(args.cli, work, design, store)
+        elif part in BENT:
+            found = bent_case(part, args.cli, work, design, store, volume, BENT[part])
+        elif part != STORE:
             tools = [PAIRS[part]] if part in PAIRS else OTHERS
             found = join_case(part, args.cli, work, design, store, volume, tools,
                               1 if part in PAIRS else COPIES, dump=part in PAIRS)

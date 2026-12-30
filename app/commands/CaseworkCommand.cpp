@@ -93,16 +93,26 @@ const QString kNone = QStringLiteral("none");
 QJsonObject hardwareParts(const CommandContext& context) {
   QJsonArray hinges;
   QJsonArray slides;
-  QJsonObject answer;
-  try {
-    answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("installed_libraries")}});
-  } catch (const std::exception&) {
-    // No libraries here: no hardware to offer.
-  }
-  for (const QJsonValue& value : answer.value(QStringLiteral("libraries")).toArray()) {
+  // The libraries' parts of a word, every one with its rows.
+  const auto found = [&context](const QString& word) -> QJsonArray {
+    try {
+      return context
+          .queryObject({{QStringLiteral("query"), QStringLiteral("installed_libraries")},
+                        {QStringLiteral("search"), word},
+                        {QStringLiteral("detail"), true},
+                        {QStringLiteral("limit"), 100000}})
+          .value(QStringLiteral("libraries"))
+          .toArray();
+    } catch (const std::exception&) {
+      // No libraries here: no hardware to offer.
+      return {};
+    }
+  };
+  // A part of both words is a hinge, listed once.
+  const auto add = [&hinges, &slides](const QJsonValue& value, bool wantHinges) {
     const QJsonObject library = value.toObject();
     if (library.value(QStringLiteral("needs_mitcad")).isObject()) {
-      continue; // for a newer MitCad (mitcad#7272): nothing of it is placed
+      return; // for a newer MitCad (mitcad#7272): nothing of it is placed
     }
     for (const QJsonValue& entry : library.value(QStringLiteral("components")).toArray()) {
       const QJsonObject part = entry.toObject();
@@ -111,7 +121,7 @@ QJsonObject hardwareParts(const CommandContext& context) {
       const QString words = (id + QLatin1Char(' ') + name).toLower();
       const bool hinge = words.contains(QStringLiteral("hinge"));
       const bool slide = words.contains(QStringLiteral("slide"));
-      if (!hinge && !slide) {
+      if (wantHinges ? !hinge : (hinge || !slide)) {
         continue;
       }
       QStringList rows;
@@ -136,6 +146,12 @@ QJsonObject hardwareParts(const CommandContext& context) {
                                 {QStringLiteral("library"), reference}});
       }
     }
+  };
+  for (const QJsonValue& value : found(QStringLiteral("hinge"))) {
+    add(value, true);
+  }
+  for (const QJsonValue& value : found(QStringLiteral("slide"))) {
+    add(value, false);
   }
   return {{QStringLiteral("hinges"), hinges}, {QStringLiteral("slides"), slides}};
 }

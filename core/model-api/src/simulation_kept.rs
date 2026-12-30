@@ -5,8 +5,8 @@
 //! change, results kept under names, the `simulation_comparison` query,
 //! Use These Values, and a parameter's range (`solve_simulation_range`,
 //! `simulation_range`, `simulation_range_estimate`). See
-//! `reference/simulation.md`, "Simulation studies: parameters, kept results
-//! and ranges".
+//! `reference/simulation.md`, "Simulation: parameters and kept
+//! results".
 //!
 //! The comparison and a range answer in the same shape: `rows`, and beside
 //! them each parameter, setting, number and curve once with a value per
@@ -218,7 +218,9 @@ pub fn prepare_simulation_range<K: Kernel>(
     doc: &Document<K>,
     request: &str,
 ) -> Result<PreparedRange<K>, ApiError> {
-    let command: SimulationKeptCommand = super::parse(super::read_json(request)?, "command")?;
+    let request = super::read_json(request)?;
+    super::unfinished::refuse_command(doc, &request)?;
+    let command: SimulationKeptCommand = super::parse(request, "command")?;
     match command {
         SimulationKeptCommand::SolveSimulationRange {
             name,

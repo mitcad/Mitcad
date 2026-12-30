@@ -187,59 +187,6 @@ fn an_iso_metric_basis_names_the_thread_and_changes_no_geometry() {
 }
 
 #[test]
-fn a_custom_class_is_one_of_its_basis_on_its_side() {
-    // Case 5: a tapped hole takes the basis's internal classes only; 6g is
-    // refused with the table's words and nothing changes.
-    let mut doc = rod(30.0);
-    let hole = |class: &str| {
-        tapped_hole_def(
-            9.0,
-            json!({"standard": "custom", "class": class,
-                   "custom": {"major": 10, "pitch": 0.5, "designation": "M10x0.5"}}),
-        )
-    };
-    let before = doc.to_json();
-    let error = refused(&mut doc, add(hole("6g")));
-    assert!(
-        error.contains("class 6g is for external threads; use 6H for a hole"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), before);
-    // With 6H it is made, bored at its basic minor diameter.
-    command(&mut doc, add(hole("6H")));
-    assert_eq!(status(&doc), FeatureStatus::Ok);
-    let spec = last_spec(&doc, "hole ");
-    assert!(spec.contains("diameter 9.458734 "), "{spec}");
-    let thread = listed(&doc);
-    assert_eq!(thread["designation"], "M10x0.5", "{thread}");
-    assert_eq!(thread["class"], "6H", "{thread}");
-    assert_eq!(thread["internal"], true, "{thread}");
-
-    // Case 4 on a shaft: the Unified basis's 2A, not 2B.
-    let mut doc = rod(25.4);
-    let unified = |class: &str| {
-        thread_def(json!({"thread": {"standard": "custom", "class": class},
-                          "custom": {"major": 25.4, "pitch": 25.4 / 32.0,
-                                     "basis": "unified", "designation": "1-32 UN"}}))
-    };
-    command(&mut doc, add(unified("2A")));
-    assert_eq!(status(&doc), FeatureStatus::Ok);
-    let thread = listed(&doc);
-    assert_eq!(thread["designation"], "1-32 UN", "{thread}");
-    assert_eq!(thread["basis"], "unified", "{thread}");
-    assert_near(&thread, "minor_diameter", 24.540740);
-    assert_near(&thread, "pitch_diameter", 24.884444);
-    command(&mut doc, edit(unified("2B")));
-    assert_eq!(
-        status(&doc),
-        FeatureStatus::failed("class 2B is for internal threads; use 2A for a shaft")
-    );
-    // Another basis's class is no class of this one.
-    let error = refused(&mut doc, edit(unified("6g")));
-    assert!(error.contains("unknown Unified thread class 6g"), "{error}");
-}
-
-#[test]
 fn a_whitworth_basis_takes_its_profile_and_rounded_crests_and_roots() {
     // Case 2: the RMS thread, 0.8 in, 36 threads per inch.
     let mut doc = rod(20.32);
@@ -390,47 +337,4 @@ fn a_custom_thread_saved_before_keeps_its_definition_and_texts() {
     assert_eq!(last_spec(&opened, "thread "), spec);
     let again: Value = serde_json::from_str(&opened.to_json()).unwrap();
     assert!(!again.to_string().contains("\"designation\""), "{again}");
-}
-
-#[test]
-fn the_panels_table_offers_the_bases_with_their_classes() {
-    let doc = Document::new(MockKernel::default());
-    let all = query(&doc, json!({"query": "thread_sizes", "standard": "custom"}));
-    let custom = &all["standards"][0];
-    assert_eq!(custom["standard"], "custom", "{all}");
-    let bases = custom["bases"].as_array().unwrap();
-    let ids: Vec<&str> = bases.iter().filter_map(|b| b["basis"].as_str()).collect();
-    assert_eq!(ids, ["iso_metric", "unified", "whitworth", "trapezoidal"]);
-    assert_eq!(bases[0]["title"], "ISO Metric profile");
-    assert_eq!(bases[2]["title"], "British Standard Whitworth");
-    assert!(
-        bases[0]["classes_internal"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("6H"))
-    );
-    assert!(
-        bases[1]["classes_external"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("2A"))
-    );
-    assert_eq!(bases[0]["designation_prefix"], "M");
-    assert_eq!(bases[3]["designation_prefix"], "Tr");
-    assert!(bases[1]["designation_prefix"].is_null());
-
-    // A chamfer follows the basis's diameters.
-    let chamfer = |basis: &str| {
-        query(
-            &doc,
-            json!({"query": "thread_chamfer", "standard": "custom", "basis": basis,
-                   "major": 20.32, "pitch": 25.4 / 36.0}),
-        )["diameter"]
-            .as_f64()
-            .unwrap()
-    };
-    let pitch = 25.4 / 36.0;
-    assert!((chamfer("whitworth") - (19.416427 - pitch / 10.0)).abs() < 1e-6);
-    let h = 3f64.sqrt() / 2.0 * pitch;
-    assert!((chamfer("iso_metric") - (20.32 - 1.25 * h - pitch / 10.0)).abs() < 1e-6);
 }

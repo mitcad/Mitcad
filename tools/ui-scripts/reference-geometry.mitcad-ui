@@ -20,8 +20,6 @@
 #   6. Both detached and C's block deleted: Link to Source of
 #      ReferenceFaces1 is refused, the message band saying what to select
 #      again; it stays detached with its shape.
-# Run by tools/ui-reference-geometry-test.sh (Linux, Floating and Docked)
-# and tools/ui-windows-reference-geometry-test.ps1 (Windows, both).
 expect-ever 'View area'
 wait-idle
 command view.fit

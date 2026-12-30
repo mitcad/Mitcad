@@ -19,9 +19,7 @@
 # Both menus call one function, and OK, Cancel and Undo are the panel's own:
 # each is tried once.
 # Run by tools/ui-project-sketch-again-test.sh (Linux),
-# tools/ui-windows-project-sketch-again-test.ps1 (Windows) and
-# tools/ui-macos-project-sketch-again-test.sh (macOS), in the Floating and
-# the Docked layout.
+# in the Floating and the Docked layout.
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -12,8 +12,7 @@
 #   3. Flip Section Analysis: the other halves; flipped again, the first.
 #   4. Body1 moved 5 mm along X with the section shown: cut anew where it
 #      is now, both ways.
-# Run by tools/ui-section-hollow-test.sh (Linux) and
-# tools/ui-windows-section-hollow-test.ps1 (Windows).
+# Run by tools/ui-section-hollow-test.sh (Linux).
 wait-idle 60
 command view.fit
 wait-idle 30

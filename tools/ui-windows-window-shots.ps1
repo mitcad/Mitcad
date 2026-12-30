@@ -68,6 +68,8 @@ function Invoke-Mitcad([string]$Name, [string[]]$Arguments, [hashtable]$Environm
   # Folders of the run's own, not the user's.
   $info.EnvironmentVariables['MITCAD_AUTOSAVE_DIR'] = Join-Path $Out "$Name-autosave"
   $info.EnvironmentVariables['MITCAD_CRASH_DIR'] = Join-Path $Out "$Name-crashes"
+  $info.EnvironmentVariables['MITCAD_DEBUG_LOG_DIR'] = Join-Path $Out 'session-logs'
+  $info.EnvironmentVariables['MITCAD_LIBRARIES_DIR'] = Join-Path $Out 'libraries'
   $info.EnvironmentVariables['MITCAD_RESULT_STORE'] = 'off'
   $info.EnvironmentVariables['MITCAD_NO_UPDATE_CHECK'] = '1'
   foreach ($variable in $Environment.GetEnumerator()) {

@@ -240,10 +240,8 @@ and evaluates as there.
 Tests: `expr::tests` (`text_literals_and_their_quotes`,
 `ampersand_joins_texts_and_numbers`, `text_functions`,
 `texts_and_numbers_do_not_mix`, `choices_and_comparisons_of_texts`,
-`text_function_names_stay_parameter_names`,
-`expressions_without_texts_read_as_before`, `texts_have_a_length_limit`,
-`text_parameters_in_a_table`), `expr::lexer::tests`,
-`expr::units::tests::the_text_unit`, `parameters::tests`,
+`lookup_function_names_stay_parameter_names`, `texts_have_a_length_limit`,
+`text_parameters_in_a_table`), `parameters::tests`,
 `api::text_parameter_tests` (a sketch text following a text parameter
 and an expression of its own, its recompute on a change and only then,
 the type errors both ways, no limits, save and load),
@@ -316,8 +314,7 @@ Tests: `core.model` (`parameter_groups.rs`' own), `core.model.api`
 (`core/model-tests/api/src/parameter_groups_tests.rs`: nested paths,
 moves, rename and delete with parameters, undo, the file round trip and a
 file without groups), and the UI tests
-`tools/ui-parameter-groups-test.sh`, `app.ui-windows-parameter-groups` and
-`app.ui-macos-parameter-groups`.
+`tools/ui-parameter-groups-test.sh`.
 
 ### Typed parameters and parameter forms
 
@@ -698,7 +695,7 @@ parameters (`core/import-replay/src/params.rs`):
   row notes what it kept. A reference parameter (a driven dimension's) is
   read-only and has no limits: a row with another expression or with
   limits is refused. So is a row that changes a [linked skeleton's
-  parameter](linked-designs.md#the-user-parameters-of-a-linked-skeleton).
+  parameter](linked-designs.md#a-linked-skeletons-parameters).
 - **Limits** ([Parameter limits](#parameter-limits)). The `min`, `max`,
   `step` and `strict` columns the table has replace the parameter's
   limits: an empty cell removes that limit, an empty or missing `strict`
@@ -772,9 +769,7 @@ imported again, a text row taking its value, type errors refused),
 `api::parameters_csv::tests` (the query, the preview and the command; the
 user parameters alone taken to another design);
 `tools/ui-parameters-csv-test.sh` (Change Parameters' Export and Import
-with its preview, a maximum that clamps a dimension),
-`tools/ui-parameters-export-user-test.sh` (Export's menu, the user
-parameters exported and imported into another design).
+with its preview, a maximum that clamps a dimension).
 
 ## Tables
 
@@ -1481,8 +1476,7 @@ in a closed table, a file's names, fields and formulas, refusals),
 generated with columns and undone, the rows CSV's round trip, preview,
 update and refusals, an option added to a closed table with rows),
 `app/tests/configurations_data.cpp` (Add Option's candidates and rows'
-values, a pasted block), `tools/ui-configuration-rows-test.sh` and
-`app.ui-windows-configuration-rows`.
+values, a pasted block), `tools/ui-configuration-rows-test.sh`.
 
 ## Options of inserted components
 
@@ -1503,7 +1497,7 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_component_parameters` | `component` (an inserted component with options), or `occurrence` (uid, name or path; `component` may then be left out); `parameters` ({option: expression or number, or `true`/`false` for 1/0; null removes the component's own value, so that the row's holds, and is no error when there is none}); `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s); `modeled_threads` (a library component's threads modeled or not, [Modeled Threads](linked-designs.md#modeled-threads-of-a-library-component); left out: as they are) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; with `occurrence` also `occurrence`, `reused`, `removed`. Undo step `Change Options of Shelf board` |
+| `set_component_parameters` | `component` (an inserted component with options), or `occurrence` (uid, name or path; `component` may then be left out, and an occurrence of another component than the one given is refused, with nothing changed); `parameters` ({option: expression or number, or `true`/`false` for 1/0; null removes the component's own value, so that the row's holds, and is no error when there is none}); `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s); `modeled_threads` (a library component's threads modeled or not, [Modeled Threads](linked-designs.md#modeled-threads-of-a-library-component); left out: as they are) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; with its threads modeled `cosmetic_threads` and `cosmetic_threads_message`; with `occurrence` also `occurrence`, `reused`, `removed`. Undo step `Change Options of Shelf board` |
 | `set_occurrence_parameters` | `occurrence`, `parameters` (only the source's `per_occurrence` user parameters; null: the row's value) | as `set_component_parameters` with `occurrence`: the occurrence moves to the variant of those values |
 
 | Query | Fields | Result |
@@ -1530,12 +1524,21 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
   `set_component_parameters` with `occurrence` moves that occurrence to
   the component of the new values (one the design has, else a new one),
   and a component left without occurrences goes; without it, the
-  component's variants change too. A source that keeps values per
+  component's variants change too. A component made this way for one
+  occurrence of a linked design, and those inside it, have their origins
+  hidden or shown (`set_folder_visible` with `origins`) as those they came
+  from; one the design has keeps its own setting. A source that keeps values per
   occurrence (`per_occurrence` user parameters) takes them with
   `set_occurrence_parameters`.
 - **Names.** A name the model gave follows the values (`Cable box 60
   (A)` with Width 80: `Cable box 80 (A)`); a name typed stays. A
-  component whose name was its designation is renamed with it. In a
+  component whose name was its designation, or that with a free name's
+  number (`ISO 4017 M10x20 (1)`), is renamed with it, to a free name: from
+  the first change of a library part placed unchanged on, and also when a
+  parameter of this design that a value uses changes. The library record
+  and the name of a library part's only body follow with it, in the edit's
+  undo step; while the source's rules refuse the values, all three stay as
+  they were. In a
   design not saved yet a linked file is read from the folder its insert's
   `base` gave.
 - **The source's rules hold.** A **bound** value (its expression names
@@ -1590,9 +1593,8 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
 - **A design with components.** A design with components inserted linked
   with `parameters` or `config` keeps its components, joints and motion
   links and is read in its options; `set_component_parameters` configures
-  the kept source again and updates the tree in place ([A whole design
-  linked with its
-  components](linked-designs.md#a-whole-design-linked-with-its-components),
+  the kept source again and updates the tree in place ([A design linked
+  with its components](linked-designs.md#a-design-linked-with-its-components),
   "Options"). A design without components is a derived part as above.
 
 **What options add to other commands and queries.** These are described
@@ -1697,9 +1699,17 @@ values of its own (`parameters` empty). `set_component_parameters` on it
 replaces it, in every place (or in the one `occurrence`), by the same
 library part inserted with the values and the row given, as
 `replace_component` does (its occurrences, the joints on them and its
-name stay), in one undo step `Change Options of …`; from then on it is a
-component with options. A copy (`"link": false`) has the design's own
-parameters and no options.
+origins, hidden or shown, stay), in one undo step `Change Options of …`; from
+then on it is a component with options. In every place (its only
+`occurrence` is that too) its name follows as **Names** above says:
+`ISO 4017 M6x20` with Size M10 is `ISO 4017 M10x20`, a name typed stays.
+What is on its faces stays on them in the new size, and what is on one the
+new options leave out is marked and named in `link_messages`
+([Linked faces followed on a
+reread](linked-designs.md#linked-faces-followed-on-a-reread),
+"Components with options").
+`replace_component` itself keeps the old name, or takes the one it is given.
+A copy (`"link": false`) has the design's own parameters and no options.
 
 Code: `Document::component_has_options`, `design_has_options` and
 `Document::linked_library_options` in
@@ -1707,12 +1717,11 @@ Code: `Document::component_has_options`, `design_has_options` and
 `Document::insert_library_reusing` and `update_library_parts`
 (`library_parts.rs`). Tests: `core/model-tests/links`
 (`component_options_tests.rs`,
-`the_components_query_says_which_components_have_options`: a library
-part and a linked design with options, a linked design without options,
-a component of the design's own;
 `a_library_part_inserted_unchanged_keeps_its_options_5555`: the board
 inserted without `parameters`, its `configure` answer, a change of its
-length, and a copy).
+length, and a copy; `library_names_7601_tests.rs`: a screw's name, record,
+body and parts list after each change of its size, by `parameters`, by
+`config` and by a parameter of the design).
 
 ## Properties
 
@@ -1772,8 +1781,8 @@ was:
 
 | Level | Computed (only with `computed`) | Library |
 |---|---|---|
-| body | `Volume`, `Area`, `Mass` (its material's density), `Material`, `Thickness` (a sheet metal body's at the marker: its Sheet Rules' thickness), `File name` (its component's, [A design's file name as a computed value](#a-designs-file-name-as-a-computed-value)) | |
-| component | `Volume`, `Area`, `Mass` (its own bodies and those of every occurrence below it, each placement counted, [An assembly's Volume, Area and Mass](construction-measure.md#volume-area-and-mass-of-a-component)), `Length` (a BUILD member's), `Kind` ([Bill of Materials kinds](drawing-annotations.md#bills-of-materials)), `Thickness` (its own sheet metal bodies' when they all have the same; none when they differ or it has none), `File name` (the root's the design file's, a linked component's its linked file's, none for a component kept in the design; [A design's file name as a computed value](#a-designs-file-name-as-a-computed-value)) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
+| body | `Volume`, `Area`, `Mass` (its material's density), `Material`, `Thickness` (a sheet metal body's at the marker: its Sheet Rules' thickness), `File name` (its component's, [A design's file name as a value](#a-designs-file-name-as-a-value)) | |
+| component | `Volume`, `Area`, `Mass` (its own bodies and those of every occurrence below it, each placement counted, [An assembly's Volume, Area and Mass](construction-measure.md#volume-area-and-mass-of-a-component)), `Length` (a BUILD member's), `Kind` ([Bill of Materials kinds](drawing-annotations.md#bills-of-materials)), `Thickness` (its own sheet metal bodies' when they all have the same; none when they differ or it has none), `File name` (the root's the design file's, a linked component's its linked file's, none for a component kept in the design; [A design's file name as a value](#a-designs-file-name-as-a-value)) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
 | occurrence | its component's, inherited | its component's, inherited |
 
 A stored value of the same set and key as a library value overrides it
@@ -1808,7 +1817,7 @@ property that shows it refers to the parameter typed there
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_property` | `owner`, `set`, `key`, `value` (optional with a type that has a default, for an existing property, or with `decimals` alone), `type` (a standard or own type; the property's, else what the value is: text, integer, number, yes/no), `unit` (a quantity's: the unit a number or bare text is in; a number's label), `source` (default `user`; never `computed`), `decimals` (0 to 6, its own decimals; `null` takes them away; [Property value formats](#property-value-formats)), and for the `profile` of `Print Printer` or `Print Process` `library` (`base`, `user`, `project`) and `project` ([Print profiles](printing.md#print-profiles)) | `owner`, `set`, `key`, `type`, `value` (as stored), `edited`, `decimals` when the property has them; a value that refers to other values ([Values that refer to other values](#values-that-refer-to-other-values)) also `text` (filled in) and, where it names something that is not there, `missing` and `warning`. One undo step `Set <key>` (`Decimals of <key>` for decimals alone), nothing recomputed |
+| `set_property` | `owner`, `set`, `key`, `value` (optional with a type that has a default, for an existing property, or with `decimals` alone), `type` (a standard or own type; the property's, else what the value is: text, integer, number, yes/no), `unit` (a quantity's: the unit a number or bare text is in; a number's label), `source` (default `user`; never `computed`), `decimals` (0 to 6, its own decimals; `null` takes them away; [Property value formats](#property-value-formats)), and for the `profile` of `Print Printer` or `Print Process` `library` (`base`, `user`, `project`) and `project` ([Print profiles](printing.md#print-profiles)) | `owner`, `set`, `key`, `type`, `value` (as stored), `edited`, `decimals` when the property has them; a value that refers to other values ([Values that refer to other values](#values-that-refer-to-other-values)) also `text` (filled in) and, where it names something that is not there, `missing` and `warning`; `warnings` where bodies then print 100 % infill in a pattern that does not work at it ([100 % infill](printing.md#100--infill-and-its-patterns)). One undo step `Set <key>` (`Decimals of <key>` for decimals alone), nothing recomputed |
 | `remove_property` | `owner`, `set`, `key` | `{}`; an occurrence's component value shows again. Refused when there is none |
 | `define_property_type` | `name`, `base`, `values`, `unit`, `default`, `description` | `name`. Refused for a standard type's name, a name taken, a unit of another dimension, values not of the base, a default not among the values |
 | `edit_property_type` | `name`, and what changes: `new_name` (its properties follow), `base` (only while no property uses it), `values` (each property's value must stay allowed), `unit` and `default` (`null` removes them), `description` | `name` |
@@ -1850,8 +1859,7 @@ filled-in values in `property_json`, the searches and the lists).
 Tests: `core/model-tests/appearance/src/properties_tests.rs`,
 `core/model-tests/assembly/src/pasted_properties_6739_tests.rs`,
 `core/model-tests/sheet/src/sheet_thickness_4504_tests.rs`,
-`tools/ui-property-sets-test.sh`,
-`tools/ui-windows-property-sets-test.ps1`.
+`tools/ui-property-sets-test.sh`.
 
 ### Values that refer to other values
 
@@ -2170,9 +2178,7 @@ field, the exported sheet; area and volume parameters in a title field
 beside lengths, a parts list's Mass column, both exported),
 `core/model-base/src/properties.rs` (`physical_decimals_tests`, and
 `own_decimals_4791_tests`),
-`core/model-tests/drawing/src/property_formats_4791_tests.rs`; the Linux
-UI test `ui-property-formats`
-(`tools/ui-scripts/property-formats.mitcad-ui`). The window:
+`core/model-tests/drawing/src/property_formats_4791_tests.rs`. The window:
 [app/COMMANDS.md](../../../../app/COMMANDS-3.md#decimals-of-physical-properties-mitcad3189).
 
 ### Property forms
@@ -2257,11 +2263,11 @@ The design's summary and statistics (File › Design Properties…,
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_design_summary` | `title`, `subject`, `author`, `keywords`, `comments` (each optional: a field left out keeps its value; an empty or blank text removes the property) | `changed` (how many changed), `summary` as the query's. One undo step, `Design Properties`; none when nothing changes. A user's text over an imported one keeps the import's value beside it (`edited` in `property_sets`) |
+| `set_design_summary` | `title`, `subject`, `author`, `keywords`, `comments` (each optional: a field left out keeps its value; an empty or blank text removes the property), `component_name` (optional: the root component's name, as `rename_component` gives it, also in place of a formula; empty: the default again) | `changed` (how many changed), `summary` and `component_name` as the query's. A component name another component has refuses the whole command. One undo step, `Design Properties`; none when nothing changes. A user's text over an imported one keeps the import's value beside it (`edited` in `property_sets`) |
 
 | Query | Fields | Result |
 |---|---|---|
-| `design_properties` | | `set` (`Summary`), `summary`: `title`, `subject`, `author`, `keywords`, `comments` (empty where not set), `statistics`: `created`, `last_saved`, `last_saved_by`, `last_saved_with` (null where not known), `open_seconds`, `active_seconds` (the totals up to the last save; 0 where the file has none); `session_counted`: `open_seconds`, `active_seconds` (what of the session open now those totals hold) |
+| `design_properties` | | `set` (`Summary`), `summary`: `title`, `subject`, `author`, `keywords`, `comments` (empty where not set), `component_name`: `name` (the root component's; empty while it has the default name), `formula` (the one it follows, null for a name typed), `file_name` (the design's file without its extension, null while it has none), `statistics`: `created`, `last_saved`, `last_saved_by`, `last_saved_with` (null where not known), `open_seconds`, `active_seconds` (the totals up to the last save; 0 where the file has none); `session_counted`: `open_seconds`, `active_seconds` (what of the session open now those totals hold) |
 
 **Summary.** Title, Subject, Author, Keywords and Comments are the root
 component's property set `Summary` (keys `Title`, `Subject`, `Author`,
@@ -2276,6 +2282,12 @@ name), `author` to `Summary/Author`, `description` to `Summary/Comments`,
 where the sheet and the component give none. A version's description
 (Save with Description) is no part of it.
 
+**Component name.** The name of the root component is what a design that
+links this one calls the component ([The names of linked
+components](linked-designs.md#the-names-of-linked-components)). It is no
+property and separate from the title. Without one the linking design uses
+the file's name.
+
 **Statistics.** When the design was created and last saved, by whom and
 with which MitCad, written by the application's Save into the design
 file's `statistics` (`created`, `last_saved` as UTC
@@ -2286,8 +2298,8 @@ them, a design comparison does not see them, and the commands do not
 change them.
 
 - A save changes them only when the file changes: one that would write
-  the bytes the file holds (nothing changed, or only the display state
-  of a design in a project) leaves them and the file as they were, so it
+  the bytes the file holds (nothing changed, or only what is isolated
+  in a design in a project) leaves them and the file as they were, so it
   records no version.
 - `created` is set by a new design's first save (also of a design an
   import made, recovered unsaved work, or a project's new empty design).
@@ -2312,15 +2324,16 @@ statistics written by a stamped save, kept by a save that changes
 nothing, a file without statistics read with `created` unknown, an empty
 design's file created at its first save; the totals added to by each
 session once, across a failed save, Revert and reopening; statistics
-with fields of another version),
+with fields of another version; the component name set with the summary
+or refused with it),
 `template_tests::a_title_block_falls_back_to_the_design_summary`
 (`core/model-tests/drawing`), `file::statistics::tests`;
-`tools/ui-property-sets-test.sh` and `app.ui-windows-property-sets`
-(Design Properties… sets Title and Author, Property Sets shows them on
-the root); `app/tests/work_time.cpp` and `tools/ui-work-time-test.sh`
-(the application's count, the totals through Save and reopening).
+`tools/ui-property-sets-test.sh` (Design Properties… sets Title and Author,
+Property Sets shows them on the root); `app/tests/work_time.cpp` and
+`tools/ui-work-time-test.sh` (the application's count, the totals through Save
+and reopening).
 
-## Parameters and properties in drawings' texts
+## Parameters and properties in drawings
 
 ### Parameters in drawings' texts
 
@@ -2486,13 +2499,13 @@ as written; a text on a view of one occurrence shows the sheet's value
 with that component's `{Mass}` and its empty property; the parameters and
 their warnings).
 
-## Physical Properties in metric or imperial units
+## Physical Properties' units
 
 The `properties` query's `units` and `material_properties_by_units` are
 described in [Units, decimals and material
 values](construction-measure.md#units-decimals-and-material-values).
 
-## A design's file name as a computed value
+## A design's file name as a value
 
 `File name` (`text`, read-only, source `computed`, never stored) is the
 last key of the `Computed` set ([Properties](#properties)):
@@ -2581,3 +2594,39 @@ with `"kind": "ratio"`: `value` is the fraction, `text` the percentage, and
 
 Code: `core/model-base/src/ratio.rs`, `core/model-api/src/evaluate.rs`,
 `formula_help.rs`. Tests: their own unit tests.
+
+
+## Several values with one rebuild
+
+`set_parameters_together` sets several parameters to plain values as one undo
+step and evaluates the features once, after the last. It is internal: both
+MCP servers make it from the `set_parameter` entries next to each other in a
+command array (`docs/mcp.md`, "Command arrays"), and external clients are
+refused it. Each `value` is a number in millimeters or radians or a text, as
+`set_parameter` takes it.
+
+The values are set in their order, so `changed` lists for each the parameters
+whose values it changed, as its own `set_parameter` would. With
+`"together": false` nothing was set and the entries have to be set one by one:
+
+- a parameter is named twice, does not exist or is a text
+- a value changes another one of the parameters, or its text refers to a
+  parameter or a table
+- a value is refused, for example by a strict limit: the parameter's own
+  `set_parameter` then says why
+- the design has configurations, features suppressed by a condition, joints or
+  assembly constraints
+
+The command fails only where the evaluation was canceled or ran out of memory;
+the design then stays as it was.
+
+```json
+{"cmd": "set_parameters_together", "values": [{"name": "L", "value": 60}, {"name": "W", "value": "55 mm"}]}
+→ {"together": true, "changed": [["L", "Half"], ["W"]], "recomputed": 7, "error": null}
+```
+
+Code: `core/model/src/document/parameters_together.rs`,
+`core/model-api/src/parameters_together.rs`,
+`core/mcp/src/parameter_runs.rs`. Tests:
+`core/model-tests/api/src/parameters_together_7909_tests.rs`,
+`tools/cli/mcp-fillet-foot-test.py`, `tools/ui-mcp-live.py`.

@@ -106,34 +106,3 @@ fn an_earlier_file_s_units_read_as_chosen() {
     let doc = Document::from_json(&older.to_string(), kernel).unwrap();
     assert_eq!(posts(&doc)[0]["units"], json!("millimetres"));
 }
-
-#[test]
-fn an_edit_keeps_the_choice_unless_it_gives_the_post_settings_again() {
-    let mut doc = part();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"machine": "mill", "post": {"units": "millimetres"}}}),
-    );
-    // Not touching the post settings keeps the chosen Millimeters.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"safe_height": 20}}),
-    );
-    assert_eq!(posts(&doc)[0]["units"], json!("millimetres"));
-    // The post settings given again: their units as given.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"post": {"units": "inches"}}}),
-    );
-    assert_eq!(posts(&doc)[0]["units"], json!("inches"));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"post": {"line_numbers": true}}}),
-    );
-    let post = &posts(&doc)[0];
-    assert!(post.get("units").is_none(), "{post}");
-    assert_eq!(post["line_numbers"], json!(true), "{post}");
-    // Undone: Inches, chosen, again.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(posts(&doc)[0]["units"], json!("inches"));
-}

@@ -10,9 +10,7 @@
 #   cancelled); with Whole Opening off each click takes one free edge, the
 #   four of them close the loop, Stitch is on, and OK makes the box a closed
 #   solid again (one body of 1000 mm3).
-# Run by tools/ui-patch-opening-test.sh (Linux),
-# tools/ui-windows-patch-opening-test.ps1 (Windows) and
-# tools/ui-macos-patch-opening-test.sh (macOS).
+# Run by tools/ui-patch-opening-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

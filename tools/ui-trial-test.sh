@@ -15,8 +15,8 @@
 #      without a MIME type or a link scheme, and the release's desktop file,
 #      MIME type and thumbnailer stay as they were.
 #   2. The first save over a design a release wrote keeps a copy "block
-#      (before trial).mitcad" beside it and says so; the second keeps no
-#      more; the design names the trial that wrote it.
+#      (before trial).mitcad" beside it and says so; the save of a later
+#      change keeps no more; the design names the trial that wrote it.
 #   3. Updates from the channel, against the stand-in service: signed out
 #      (the check at the start says so; Sign In…), the newest version, a
 #      release newer than the trial (its page opened, nothing installed),
@@ -54,21 +54,26 @@ done
 [ -x "$CLI" ] || ui_fail "no mitcad-cli at $CLI (UI_CLI)"
 [ -x "$RELEASE_TOOL" ] || ui_fail "no release tool at $RELEASE_TOOL (UI_RELEASE_TOOL)"
 
-# Beside the build, so that the programs can be hard links: the identity
-# file is looked for in the folder of the program that runs, links followed.
+# The programs beside the build, so that they can be hard links: the
+# identity file is looked for in the folder of the program that runs, links
+# followed. All the rest in the test's own folder: in the build tree, which
+# the check's nodes reach over the network, runs lost 12 to 18 s around the
+# first start (mitcad#7417).
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-trial.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-trial.XXXXXX") || exit 2
+# Work folder in the build tree, large files: the build's programs, as hard links.
+PROGRAMS=$(mktemp -d "$ROOT/build/ui-trial-programs.XXXXXX") || exit 2
 SERVER=""
 cleanup() {
   ui_cleanup
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null
-  rm -rf -- "${WORK:?}"
+  rm -rf -- "${WORK:?}" "${PROGRAMS:?}"
 }
 trap cleanup EXIT
 
 # phase text: the time since the last phase's end as a slow step of the test
-# (over 1 s, ui_slow_note), which the check's history keeps: in mitcad#7417
-# two runs took 10 s longer than usual in none of the steps timed before.
+# (over 1 s, ui_slow_note), which the check's history keeps: it showed where
+# the slow runs of mitcad#7417 waited.
 phase() {
   ui_slow_note "$PHASE_BEGAN" "the whole phase: $1"
   ui_now_ms
@@ -116,16 +121,16 @@ exec "$2/mitcad" "\$@"
 EOF
   chmod 755 "$1"
 }
-package "$WORK/running" "$RUNNING"
-package "$WORK/newer" "$NEWER"
+package "$PROGRAMS/running" "$RUNNING"
+package "$PROGRAMS/newer" "$NEWER"
 mkdir -p "$WORK/apps" "$WORK/AppDir/usr/share/applications" "$WORK/AppDir/usr/share/mime/packages" \
   "$WORK/AppDir/usr/share/thumbnailers"
 cp "$ROOT/packaging/linux/mitcad.desktop" "$WORK/AppDir/usr/share/applications/"
 cp "$ROOT/packaging/linux/mitcad-mime.xml" "$WORK/AppDir/usr/share/mime/packages/mitcad.xml"
 cp "$ROOT/packaging/linux/mitcad.thumbnailer" "$WORK/AppDir/usr/share/thumbnailers/"
 IMAGE=$WORK/apps/MitCad-Trial.AppImage
-image "$IMAGE" "$WORK/running" "$RUNNING"
-image "$WORK/newer.AppImage" "$WORK/newer" "$NEWER"
+image "$IMAGE" "$PROGRAMS/running" "$RUNNING"
+image "$WORK/newer.AppImage" "$PROGRAMS/newer" "$NEWER"
 phase "the stand-in service and the packages"
 
 echo "--- 1. The trial's identity"
@@ -148,7 +153,7 @@ expected="MitCad $RUNNING
 trial: channel $CHANNEL, prerelease, commit 0123456789abcdef0123456789abcdef01234567, service ${SERVICE_NAME%%:*}
 update test hooks: ignored"
 [ "$version" = "$expected" ] || ui_fail "--version printed: $version"
-cli_version=$("$WORK/running/mitcad-cli" --version 2>&1) || ui_fail "mitcad-cli --version failed: $cli_version"
+cli_version=$("$PROGRAMS/running/mitcad-cli" --version 2>&1) || ui_fail "mitcad-cli --version failed: $cli_version"
 [ "$(head -1 <<< "$cli_version")" = "mitcad-cli $RUNNING" ] || ui_fail "mitcad-cli --version printed: $cli_version"
 echo "ok   --version of MitCad and mitcad-cli: $RUNNING of the channel $CHANNEL"
 phase "the display and --version"
@@ -177,7 +182,9 @@ export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
 export UI_GDB=0
 # The toolbar's icons only: from the release's preferences, as the lib
 # writes them there for each start.
+phase "the design's files"
 UI_APP=$IMAGE ui_start_app --no-mcp --open "$WORK/block.mitcad" --set d3=35
+phase "the trial's start"
 ui_expect_log "Trial version: channel $CHANNEL" "the log names the trial"
 ui_expect_log "Updates: MitCad $RUNNING for $PLATFORM, the AppImage $IMAGE" "its own version, not MITCAD_TEST_VERSION"
 ui_expect_log "Update source: a trial version ignores MITCAD_UPDATE_URL, MITCAD_UPDATE_RELEASES_URL, MITCAD_TEST_VERSION" \
@@ -198,37 +205,41 @@ for file in applications/mitcad.desktop mime/packages/mitcad.xml thumbnailers/mi
   [ "$(cat "$XDG_DATA_HOME/$file")" = "the release's $file" ] || ui_fail "the trial wrote the release's $file"
 done
 echo "ok   the release's desktop file, MIME type and thumbnailer as they were"
-phase "the trial's start and its identity"
+phase "the trial's identity"
 
 echo "--- 2. The first save over a release's design"
 copy="$WORK/block (before trial).mitcad"
+# expect_saved d3: the file has that d3 and names the trial that wrote it.
+expect_saved() {
+  python3 -I -c '
+import json, sys
+design = json.load(open(sys.argv[1]))
+assert design["written_by"] == {"version": sys.argv[2], "channel": sys.argv[3]}, design.get("written_by")
+d3 = [p["value"] for p in design["parameters"] if p["name"] == "d3"]
+assert d3 == [float(sys.argv[4])], d3
+' "$WORK/block.mitcad" "$RUNNING" "$CHANNEL" "$1" ||
+    ui_fail "the saved design has another d3 than $1, or does not name the trial that wrote it"
+}
 ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_new "Save: the design from before the trial kept as $copy" "a copy from before the trial"
 ui_expect_new "The design as it was before this trial version is kept as block (before trial).mitcad." "and the message says so"
 cmp -s "$copy" "$WORK/block-as-released.mitcad" || ui_fail "the copy is not the design as it was"
-python3 -I -c '
-import json, sys
-design = json.load(open(sys.argv[1]))
-assert design["written_by"] == {"version": sys.argv[2], "channel": sys.argv[3]}, design.get("written_by")
-assert [p["value"] for p in design["parameters"] if p["name"] == "d3"] == [35.0]
-' "$WORK/block.mitcad" "$RUNNING" "$CHANNEL" || ui_fail "the saved design does not name the trial that wrote it"
+expect_saved 35
 echo "ok   the design saved, naming the trial; the copy as it was"
+# Saved, the design has nothing to save (mitcad#1090), so it is changed
+# first. The save's own line counts, not the file's path alone: the watch of
+# the design's file logs that too, 0.4 s after the first save (mitcad#7677).
+# The message band's line about the first save names the file as well.
+ui_step "undo the change of d3 (Ctrl+Z)" ui_key ctrl+z
+ui_save_state enabled "the changed design has something to save"
 ui_mark
-# Save does nothing while the design has no unsaved changes: the second one
-# follows a change, the undo of --set's.
-ui_step "undo the change (Ctrl+Z)"       ui_key ctrl+z
-ui_expect_new "Quick access file.save enabled" "a change to save"
-ui_mark
-ui_step "save again (Ctrl+S)"            ui_key ctrl+s
+ui_step "save the change (Ctrl+S)"       ui_key ctrl+s
 ui_expect_new_start "Saved $WORK/block.mitcad" "saved again"
-python3 -I -c '
-import json, sys
-design = json.load(open(sys.argv[1]))
-assert [p["value"] for p in design["parameters"] if p["name"] == "d3"] == [20.0]
-' "$WORK/block.mitcad" || ui_fail "the second save did not write the change"
+expect_saved 20
 [ "$(ls "$WORK" | grep -c "before trial")" = 1 ] || ui_fail "a second copy was kept"
-echo "ok   no second copy"
+cmp -s "$copy" "$WORK/block-as-released.mitcad" || ui_fail "the second save changed the copy"
+echo "ok   the change saved, no second copy"
 phase "the first saves"
 
 if [ "$HOOKS" = OFF ]; then

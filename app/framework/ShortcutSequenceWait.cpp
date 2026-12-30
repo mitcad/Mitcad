@@ -204,7 +204,13 @@ QKeySequence ShortcutSequenceWait::pending() const { return sequenceOf(m_keys); 
 
 void ShortcutSequenceWait::run(QAction* action, const QString& how, const QKeySequence& keys) {
   qDebug().noquote() << how.arg(text(keys));
-  if (action != nullptr && action->isEnabled()) action->trigger();
+  trigger(action);
+}
+
+void ShortcutSequenceWait::trigger(QAction* action) const {
+  if (action == nullptr || !action->isEnabled()) return;
+  if (m_hooks.trigger) m_hooks.trigger(action);
+  else action->trigger();
 }
 
 bool ShortcutSequenceWait::offered(QWidget* widget, QKeyEvent* key) {
@@ -253,10 +259,11 @@ bool ShortcutSequenceWait::offered(QWidget* widget, QKeyEvent* key) {
     const auto startOneKey = [this, key, &start](QKeyCombination first) {
       return key->isAutoRepeat() ? take(key) : start(first);
     };
-    if (startsWaitingPair(combination)) return start(combination);
+    // Left to a widget or a filter that keeps the key from the shortcuts, as
+    // Qt would leave it (a sheet's typed text while a drafting command runs,
+    // mitcad#7747).
+    if (startsWaitingPair(combination)) return !keptFromShortcuts(widget, *key, combination) && start(combination);
     if (startsOneKeyPair(combination)) {
-      // Left to a widget or a filter that keeps the key from the shortcuts,
-      // as Qt would leave it.
       return !keptFromShortcuts(widget, *key, combination) && startOneKey(combination);
     }
     if (placed.toCombined() == 0) return false;
@@ -287,7 +294,7 @@ bool ShortcutSequenceWait::offered(QWidget* widget, QKeyEvent* key) {
       qDebug().noquote() << QStringLiteral("Shortcut by the key's position: %1").arg(text(QKeySequence(placed)));
       const QPointer<QAction> action(found.exact);
       QMetaObject::invokeMethod(
-          this, [action] { if (action && action->isEnabled()) action->trigger(); }, Qt::QueuedConnection);
+          this, [this, action] { trigger(action); }, Qt::QueuedConnection);
       return take(key);
     }
     if (found.longer) return start(placed);
@@ -321,7 +328,7 @@ bool ShortcutSequenceWait::offered(QWidget* widget, QKeyEvent* key) {
     qDebug().noquote() << QStringLiteral("Shortcut sequence: %1").arg(text(typed));
     const QPointer<QAction> action(found.exact);
     QMetaObject::invokeMethod(
-        this, [action] { if (action && action->isEnabled()) action->trigger(); }, Qt::QueuedConnection);
+        this, [this, action] { trigger(action); }, Qt::QueuedConnection);
     return take(key);
   }
   if (found.longer && keys.size() < 4) {

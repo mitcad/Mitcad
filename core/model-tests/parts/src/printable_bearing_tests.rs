@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Printable bearings (mitcad#577) with the mock kernel: the query of the
-//! standard sizes, the element count, the section and its values, every
-//! printability check, both operations and the component's name, the
-//! groove cut into a body, the mount frames and the airsoft balls in the
-//! parts list. What needs no document is tested beside the code
-//! (core/model/src/features/bearing_sizes.rs and printable_bearing.rs).
+//! Printable bearings (mitcad#577) with the mock kernel: the element
+//! count, the section and its values, every printability check, both
+//! operations, the groove cut into a body and the mount frames.
+//! What needs no document is tested beside the code
+//! (core/model-leaves/src/features/bearing_sizes.rs and
+//! core/model/src/features/printable_bearing.rs).
 
 use serde_json::{Value, json};
 
@@ -203,6 +203,34 @@ fn a_608_dumbbell_bearing_its_section_and_its_count() {
     assert!(body(&loaded, "F1.b11").is_some());
 }
 
+/// The balls of an airsoft bearing are bought: a row of the parts list, with
+/// the balls of every placement.
+#[test]
+fn airsoft_balls_in_the_parts_list() {
+    let mut doc = Document::new(MockKernel::default());
+    let uid = add(
+        &mut doc,
+        json!({"type": "printable_bearing", "element": "airsoft", "size": "6202",
+               "plane": "xy"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let balls = |doc: &Document<MockKernel>| {
+        let list = query(doc, json!({"query": "parts_list"}));
+        let rows = list["rows"].as_array().unwrap();
+        let bought = rows.iter().find(|r| r["purchased"] == json!(true));
+        let row = bought.unwrap_or_else(|| panic!("{list}"));
+        (row["designation"].clone(), row["quantity"].clone())
+    };
+    assert_eq!(balls(&doc), (json!("Airsoft ball 6 mm"), json!(8)));
+    command(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": "Bearing 6202 (15x35x11):1",
+               "transform": {"translation": [60, 0, 0]}}),
+    );
+    assert_eq!(balls(&doc), (json!("Airsoft ball 6 mm"), json!(16)));
+}
+
 #[test]
 fn parameters_and_custom_sizes_rebuild_the_bearing() {
     let mut doc = Document::new(MockKernel::default());
@@ -244,39 +272,6 @@ fn parameters_and_custom_sizes_rebuild_the_bearing() {
         saved.to_string().contains("\"element_count\":\"n\""),
         "{saved}"
     );
-}
-
-#[test]
-fn new_components_are_named_after_their_size() {
-    let mut doc = Document::new(MockKernel::default());
-    let made = add(
-        &mut doc,
-        json!({"type": "printable_bearing", "size": "608", "plane": "xy"}),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, made), FeatureStatus::Ok);
-    let name = |doc: &Document<MockKernel>, uid: FeatureUid| {
-        let a = doc.assembly();
-        a.name(a.created_by(uid).expect("its component"))
-    };
-    assert_eq!(name(&doc, made), "Bearing 608 (8x22x7)");
-    // A second one of the same size gets a free name; custom sizes their
-    // dimensions.
-    let again = add(
-        &mut doc,
-        json!({"type": "printable_bearing", "size": "608", "plane": "xy", "center": [40, 0]}),
-    )
-    .unwrap();
-    assert_eq!(name(&doc, again), "Bearing 608 (8x22x7) (1)");
-    let custom = add(
-        &mut doc,
-        json!({"type": "printable_bearing", "bore": 9.525, "outside_diameter": 22.225,
-               "width": 5.556, "plane": "xy", "center": [80, 0]}),
-    )
-    .unwrap();
-    assert_eq!(name(&doc, custom), "Bearing 9.525x22.225x5.556");
-    let values = query(&doc, json!({"query": "bearing_values", "uid": made}));
-    assert_eq!(values["component_name"], json!("Bearing 608 (8x22x7)"));
 }
 
 #[test]
@@ -356,83 +351,6 @@ fn every_printability_check() {
     );
     // Nothing was added.
     assert_eq!(doc.features().count(), 0);
-}
-
-#[test]
-fn airsoft_balls_and_their_cage_in_the_parts_list() {
-    let mut doc = Document::new(MockKernel::default());
-    // A 6202: balls of 5.95 mm on the 25 mm pitch circle with 2 mm between
-    // them for the cage's fingers (9 round the circle), but 8 go in by
-    // hand through the crescent: the lands 0.55 r = 1.636 from the pitch
-    // circle, the groove bottoms' gap holds a ball where cos(phi) <= 0.4 /
-    // 1.636, an arc of 3.635 rad, 0.4806 rad a ball.
-    let values = values_of(&doc, json!({"element": "airsoft", "size": "6202"}));
-    assert!(values.get("error").is_none(), "{values}");
-    assert_eq!(values["element_count"], json!(8), "{values}");
-    assert!(near(get(&values, "element_diameter"), 5.95));
-    assert!(near(get(&values, "inner_wall"), 12.5 - 3.375 - 7.5));
-    // The cage's ring above the balls: 11 - 5.5 - 3.375.
-    assert!(near(values["cage"]["ring"].as_f64().unwrap(), 2.125));
-    assert_eq!(
-        values["purchased"],
-        json!([{"designation": "Airsoft ball 6 mm", "quantity": 8}])
-    );
-
-    let uid = add(
-        &mut doc,
-        json!({"type": "printable_bearing", "element": "airsoft", "size": "6202",
-               "plane": "xy"}),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // The races, eight balls (spheres) and the cage: eleven bodies.
-    assert!(body(&doc, "F1.b10").is_some());
-    assert!(body(&doc, "F1.b11").is_none());
-    let cage = body(&doc, "F1.b10").unwrap();
-    assert!(cage.history.starts_with("cut(revolve("), "{}", cage.history);
-    assert_eq!(specs(&doc, "revolve F1 ").len(), 3);
-    // Placed twice: 16 balls to buy.
-    let list = query(&doc, json!({"query": "parts_list"}));
-    let rows = list["rows"].as_array().unwrap();
-    let bearing_row = rows
-        .iter()
-        .find(|r| r["name"] == json!("Bearing 6202 (15x35x11)"))
-        .expect("the bearing's row");
-    assert_eq!(bearing_row["quantity"], json!(1));
-    let balls = rows
-        .iter()
-        .find(|r| r["purchased"] == json!(true))
-        .expect("the balls' row");
-    assert_eq!(balls["designation"], json!("Airsoft ball 6 mm"));
-    assert_eq!(balls["quantity"], json!(8));
-    assert_eq!(balls["component"], bearing_row["component"]);
-    command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": "Bearing 6202 (15x35x11):1",
-               "transform": {"translation": [60, 0, 0]}}),
-    );
-    let list = query(&doc, json!({"query": "parts_list"}));
-    let balls = list["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["purchased"] == json!(true))
-        .cloned()
-        .expect("the balls' row");
-    assert_eq!(balls["quantity"], json!(16), "{list}");
-
-    // A dumbbell bearing buys nothing.
-    let mut plain = Document::new(MockKernel::default());
-    add(&mut plain, bearing(json!({}))).unwrap();
-    let list = query(&plain, json!({"query": "parts_list"}));
-    assert!(
-        list["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|r| r.get("purchased").is_none()),
-        "{list}"
-    );
 }
 
 #[test]

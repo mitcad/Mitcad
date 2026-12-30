@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """check-root-compile.py on OCCT's files (mitcad#7334): which files a changed
-port patch selects, and that a handle of a derived class copy-initialized as
-one of its base, which the build root's GCC 13 refuses, fails the check. On a
-small checkout with a port of its own: OCCT's archive of a few files and
-three patches.
+port patch selects, that a handle of a derived class copy-initialized as one
+of its base, which the build root's GCC 13 refuses, fails the check, and that a
+source no patch changes is compiled with the patched headers (mitcad#7682). On
+a small checkout with a port of its own: OCCT's archive of a few files and
+four patches. And that a file finds the includes the port's own build finds
+(mitcad#7617).
 
     python3 tools/test_check_root_compile.py StandInRoot
         the ctest repo.root-compile-port: a stand-in build root, whose
-        compiler refuses that handle by its text; nothing is compiled
+        compiler refuses that handle by its text, or is the host's own on
+        three files of a few lines
     python3 tools/test_check_root_compile.py BuildRootGcc
         the check itself runs it after compiling OCCT's files (check-all's
         root-compile row): the build root's own GCC
@@ -46,12 +49,13 @@ WORK = os.path.abspath(os.environ.get("ROOT_COMPILE_WORK")
                        or os.path.join(HERE, "..", "build", "root-compile-self-test"))
 PORT = "third_party/vcpkg-ports/opencascade"
 PACKAGE = "src/ModelingAlgorithms/TKFillet/Some"
+NEIGHBOUR = "src/ModelingAlgorithms/TKFillet/Near"
 
 # OCCT's archive. Some_Unlisted.cxx is not in FILES.cmake and Draw is not
 # among the installed toolkits: the port's build compiles neither.
 ARCHIVE = {
     f"{PACKAGE}/FILES.cmake": "set(OCCT_Some_FILES\n  Some_Rim.cxx\n  Some_Walk.hxx\n  Some_Walk.cxx\n"
-                              "  Some_Chain.cxx\n  Some_Other.cxx)\n",
+                              "  Some_Chain.cxx\n  Some_Other.cxx\n  Some_Shade.cxx)\n",
     f"{PACKAGE}/Some_Rim.cxx": """#include <Adaptor2d_Curve2d.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
 
@@ -62,11 +66,23 @@ bool RimAtCorner(const occ::handle<BRepAdaptor_Curve2d>& theRim)
 """,
     f"{PACKAGE}/Some_Walk.hxx": "int Walk();\n",
     f"{PACKAGE}/Some_Walk.cxx": "#include <Some_Walk.hxx>\n",
-    f"{PACKAGE}/Some_Chain.cxx": '#include "Some_Walk.hxx"\n',
+    # No patch touches it, but both files it includes.
+    f"{PACKAGE}/Some_Chain.cxx": '#include "Some_Walk.hxx"\n#include <Some_Step.gxx>\n',
+    f"{PACKAGE}/Some_Step.gxx": "int Step() { return Walk(); }\n",
+    # A patch touches it, but not the file it includes by a relative path.
+    f"{PACKAGE}/Some_Shade.cxx": '#include "../Shades/Shades_Rim.pxx"\nint Shade() { return THE_SHADE; }\n',
+    "src/ModelingAlgorithms/TKFillet/Shades/Shades_Rim.pxx": "static const int THE_SHADE = 1;\n",
     f"{PACKAGE}/Some_Other.cxx": "int Other();\n",
     f"{PACKAGE}/Some_Unlisted.cxx": "#include <Some_Walk.hxx>\n",
     "src/Draw/TKTopTest/SomeTest/FILES.cmake": "set(OCCT_SomeTest_FILES\n  SomeTest.cxx\n)\n",
     "src/Draw/TKTopTest/SomeTest/SomeTest.cxx": "#include <Some_Walk.hxx>\n",
+}
+# BuildRootGcc's besides, which compile only with the patched header: WalkOn is
+# declared only in the header as 0002-walk.patch leaves it.
+WALK_ON = {
+    f"{PACKAGE}/Some_Walk.cxx": "#include <Some_Walk.hxx>\n\nint Angles()\n{\n  return WalkOn();\n}\n",
+    f"{NEIGHBOUR}/FILES.cmake": "set(OCCT_Near_FILES\n  Near_Walk.cxx\n)\n",
+    f"{NEIGHBOUR}/Near_Walk.cxx": '#include "../Some/Some_Walk.hxx"\n\nint Neighbour()\n{\n  return WalkOn();\n}\n',
 }
 DIRECT = "occ::handle<Adaptor2d_Curve2d> aLong(theRim);"
 COPY = "occ::handle<Adaptor2d_Curve2d> aLong = theRim;"
@@ -89,14 +105,36 @@ diff --git a/{PACKAGE}/Some_Rim.cxx b/{PACKAGE}/Some_Rim.cxx
 """
 
 
+def step_patch(line):
+    return f"""The step.
+
+--- a/{PACKAGE}/Some_Step.gxx
++++ b/{PACKAGE}/Some_Step.gxx
+@@ -1 +1 @@
+-int Step() {{ return Walk(); }}
++{line}
+"""
+
+
 def walk_patch(name):
-    return f"""The walk's header.
+    return f"""The walk's header, and the step that needs it.
 
 --- a/{PACKAGE}/Some_Walk.hxx
 +++ b/{PACKAGE}/Some_Walk.hxx
 @@ -1 +1,2 @@
  int Walk();
 +int {name}();
+""" + step_patch(f"int Step() {{ return {name}(); }}").split("\n\n", 1)[1]
+
+
+SHADE_PATCH = f"""The shade.
+
+--- a/{PACKAGE}/Some_Shade.cxx
++++ b/{PACKAGE}/Some_Shade.cxx
+@@ -1,2 +1,2 @@
+ #include "../Shades/Shades_Rim.pxx"
+-int Shade() {{ return THE_SHADE; }}
++int Shade() {{ return 2 * THE_SHADE; }}
 """
 
 
@@ -118,29 +156,36 @@ new file mode 100644
 +int New();
 """
 PATCHES = {"0001-rim.patch": rim_patch(DIRECT), "0002-walk.patch": walk_patch("WalkOn"),
-           "0003-new.patch": NEW_FILE_PATCH}
+           "0003-new.patch": NEW_FILE_PATCH, "0004-shade.patch": SHADE_PATCH}
 
 # Stands in for tools/dev-env/build-root.sh: build-root.sh run [--bind DIR]...
-# ROOT HOME COMMAND... Its compiler reads the source, the command's last word,
-# and notes its priority in the root's home.
-BUILD_ROOT = """#!/usr/bin/env bash
+# ROOT HOME COMMAND...
+STAND_IN = """#!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 shift
 while [ "$1" = --bind ]; do shift 2; done
 home=$2
 shift 2
 if [ "$2" = -dumpfullversion ]; then echo 13.3.0; exit 0; fi
+"""
+# Its compiler reads the source, the command's last word.
+# It notes its priority in the root's home.
+BUILD_ROOT = STAND_IN + """source=${!#}
 nice > "$home/priority"
-source=${!#}
 if grep -nE 'handle<[A-Za-z0-9_]+> [A-Za-z]+ = the' "$source"; then
   echo "$source: error: conversion to non-scalar type requested" >&2
   exit 1
 fi
 """
+# Its compiler is the host's.
+HOST_COMPILER = STAND_IN + 'exec "$@"\n'
 
 
 class Checkout(unittest.TestCase):
     """A checkout with the port above, committed, and a build folder."""
+
+    # Files of OCCT's archive besides ARCHIVE's, or in their place.
+    archived = {}
 
     def write(self, name, text, mode=0o644):
         path = os.path.join(self.root, name)
@@ -167,7 +212,7 @@ class Checkout(unittest.TestCase):
         self.write(".gitignore", "/build/\n__pycache__/\n")
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w") as tar:
-            for name, text in ARCHIVE.items():
+            for name, text in {**ARCHIVE, **self.archived}.items():
                 info = tarfile.TarInfo(f"OCCT-1_0/{name}")
                 info.size = len(text.encode())
                 tar.addfile(info, io.BytesIO(text.encode()))
@@ -240,7 +285,8 @@ class StandInRoot(Checkout):
         with open(os.path.join(self.root, "tools", "root_compile_port.py"), "a", encoding="utf-8") as handle:
             handle.write("# changed\n")
         files, output = self.listed()
-        self.assertEqual(files, ["Some_Chain.cxx", "Some_New.cxx", "Some_Rim.cxx", "Some_Walk.cxx"], output)
+        self.assertEqual(files, ["Some_Chain.cxx", "Some_New.cxx", "Some_Rim.cxx", "Some_Shade.cxx", "Some_Walk.cxx"],
+                         output)
 
     def test_a_refused_file_fails_the_check(self):
         self.write(f"{PORT}/0001-rim.patch", rim_patch(COPY))
@@ -266,26 +312,55 @@ class StandInRoot(Checkout):
         with open(os.path.join(self.build, "root-compile", "home", "priority"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "19\n")
 
+    def test_a_file_finds_what_the_ports_build_finds(self):
+        self.write("tools/dev-env/build-root.sh", HOST_COMPILER, 0o755)
+        # Some_Chain.cxx is as the archive has it and needs the patched
+        # header beside it; Some_Shade.cxx is patched and includes an unpatched
+        # file by a relative path.
+        self.write(f"{PORT}/0002-walk.patch", "Said better.\n" + PATCHES["0002-walk.patch"])
+        self.write(f"{PORT}/0004-shade.patch", "Said better.\n" + PATCHES["0004-shade.patch"])
+        status, output = self.run_check()
+        self.assertEqual(status, 0, output)
+        self.assertIn("ok: 0 files and 3 of OCCT's compile cleanly", output)
+        # The next chain leaves that header alone: the last one's, whose
+        # int WalkOn() would clash with this step, is gone.
+        self.write(f"{PORT}/0002-walk.patch", step_patch("double WalkOn() { return Walk(); }"))
+        status, output = self.run_check()
+        self.assertEqual(status, 0, output)
+        self.assertIn("ok: 0 files and 3 of OCCT's compile cleanly", output)
+
 
 class BuildRootGcc(Checkout):
-    def test_gcc_13_refuses_a_derived_handle_copied_as_its_base(self):
-        root = os.environ.get("MITCAD_LINUX_BUILD_ROOT", "")
+    archived = WALK_ON
+
+    def setUp(self):
+        self.gcc_root = os.environ.get("MITCAD_LINUX_BUILD_ROOT", "")
         build = os.path.abspath(os.environ.get("ROOT_COMPILE_BUILD") or os.path.join(HERE, "..", "build", "dev"))
-        if not root or not shutil.which("bwrap"):
+        if not self.gcc_root or not shutil.which("bwrap"):
             self.skipTest("no build root to compile in")
         with open(os.path.join(HERE, "dev-env", "build-root.sh"), encoding="utf-8") as handle:
             self.make(handle.read())
         installed = os.path.join(self.build, "vcpkg_installed")
         if not os.path.islink(installed):
             os.symlink(os.path.join(build, "vcpkg_installed"), installed)
+
+    def test_gcc_13_refuses_a_derived_handle_copied_as_its_base(self):
         self.write(f"{PORT}/0001-rim.patch", rim_patch(COPY))
-        status, output = self.check(root)
+        status, output = self.check(self.gcc_root)
         self.assertEqual(status, 1, output)
         self.assertIn("error: conversion from", output)
         self.write(f"{PORT}/0001-rim.patch", "Said better.\n" + rim_patch(DIRECT))
-        status, output = self.check(root)
+        status, output = self.check(self.gcc_root)
         self.assertEqual(status, 0, output)
         self.assertIn("ok: 0 files and 1 of OCCT's compile cleanly", output)
+
+    def test_an_unpatched_source_gets_the_patched_header(self):
+        # By angle brackets, by quotes and from the neighbour package's folder;
+        # the header without WalkOn lies beside the archive's sources.
+        self.write(f"{PORT}/0002-walk.patch", "Said better.\n" + PATCHES["0002-walk.patch"])
+        status, output = self.check(self.gcc_root)
+        self.assertEqual(status, 0, output)
+        self.assertIn("ok: 0 files and 3 of OCCT's compile cleanly", output)
 
 
 SOURCE = os.path.abspath(os.path.join(os.sep, "src"))

@@ -20,9 +20,7 @@
 #   5. The panel again: Open Source Design opens the library source the
 #      design keeps, read-only, in a window of its own (one body, the
 #      source's 20 x 20 x 500).
-# Run by tools/ui-derived-part-edit-test.sh (Linux),
-# tools/ui-windows-derived-part-edit-test.ps1 (Windows) and
-# tools/ui-macos-derived-part-edit-test.sh (macOS).
+# Run by tools/ui-derived-part-edit-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

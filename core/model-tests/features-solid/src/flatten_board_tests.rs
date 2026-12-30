@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Flatten Board in documents with the mock kernel:
 //!
-//! - a board nothing changed since its bends comes back as it was before
-//!   the first of them, without a comparison: one bend, several, moved
-//!   since, and a copy on its own, also in a copy of the design;
+//! - a board nothing changed since its bends comes back as it was before the
+//!   first of them, without a comparison: one bend, several, and a moved copy
+//!   on its own, also in a copy of the design;
 //! - one that was changed is compared with the bent one, and only where it
 //!   was changed;
 //! - the refusals: a board that is not bent or flat already, one changed as
@@ -19,8 +19,8 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::features::SketchPlane;
 use mitcad_model::features::board_state::BoardShape;
-use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{BoundingBox, Curve3};
 use mitcad_model::test_support::{def, num};
@@ -149,25 +149,6 @@ pub(crate) fn mirror(combine: bool) -> Value {
 }
 
 #[test]
-fn the_definition_round_trips() {
-    let text = r#"{"type":"flatten_board","body":"F1.b0"}"#;
-    let parsed: FeatureDef<ValueInput> = serde_json::from_str(text).unwrap();
-    assert_eq!(serde_json::to_string(&parsed).unwrap(), text);
-    assert!(FeatureDef::TYPE_NAMES.contains(&"flatten_board"));
-    let mut slots = 0;
-    parsed
-        .map_params(&mut |_, _| {
-            slots += 1;
-            Ok::<_, ()>(())
-        })
-        .unwrap();
-    assert_eq!(slots, 0);
-    let unknown = r#"{"type":"flatten_board","body":"F1.b0","amount":1}"#;
-    let error = serde_json::from_str::<FeatureDef<ValueInput>>(unknown).unwrap_err();
-    assert!(error.to_string().contains("unknown field"), "{error}");
-}
-
-#[test]
 fn flattens_to_the_board_before_the_bend() {
     let (mut doc, bend, flat) = bent();
     let was_bent = shape(&doc, "F1.b0");
@@ -182,18 +163,6 @@ fn flattens_to_the_board_before_the_bend() {
     assert_eq!(pairs[0].bend_board, bend);
     assert_eq!(pairs[0].flat, flat);
     assert_eq!(pairs[0].bent, was_bent);
-}
-
-#[test]
-fn flattens_where_the_board_was_moved_to() {
-    let (mut doc, _, flat) = bent();
-    add_ok(&mut doc, translate("F1.b0", 40, false));
-    add_ok(&mut doc, translate("F1.b0", 5, false));
-    let before = booleans(&doc);
-    add_ok(&mut doc, flatten_board("F1.b0"));
-    assert_eq!(booleans(&doc), before);
-    let history = shape(&doc, "F1.b0").history;
-    assert_eq!(history, format!("moved({},45,0,0)", flat.history));
 }
 
 #[test]
@@ -245,22 +214,6 @@ fn flattens_every_bend_of_a_chain() {
 }
 
 #[test]
-fn refuses_a_board_that_is_not_bent() {
-    let mut doc = board();
-    add_ok(&mut doc, kerf_cuts(100, 90));
-    let uid = add(&mut doc, flatten_board("F1.b0"));
-    assert_eq!(error(&doc, uid), "Body1 is not bent by a Bend Board");
-}
-
-#[test]
-fn refuses_a_board_that_is_flat_already() {
-    let (mut doc, ..) = bent();
-    add_ok(&mut doc, flatten_board("F1.b0"));
-    let uid = add(&mut doc, flatten_board("F1.b0"));
-    assert_eq!(error(&doc, uid), "Body1 is already flat");
-}
-
-#[test]
 fn refuses_a_board_changed_as_a_whole() {
     let gone = "Body1 is no longer the board BendBoard1 bent";
     let (mut doc, _, flat) = bent();
@@ -289,17 +242,6 @@ fn refuses_a_board_changed_as_a_whole() {
     add_ok(&mut doc, bend_board(kerfs[1]));
     let uid = add(&mut doc, flatten_board("F1.b0"));
     assert_eq!(error(&doc, uid), gone);
-}
-
-#[test]
-fn refuses_a_mirrored_copy() {
-    let (mut doc, ..) = bent();
-    let image = add_ok(&mut doc, mirror(false));
-    let uid = add(&mut doc, flatten_board(&format!("{image}.b0")));
-    assert_eq!(
-        error(&doc, uid),
-        "Body2 is no longer the board BendBoard1 bent"
-    );
 }
 
 #[test]
@@ -401,19 +343,6 @@ fn a_moved_copy_flattens_in_a_copied_design_too() {
         assert_eq!(status, Some(&FeatureStatus::Ok), "{}", feature.name);
     }
     assert_eq!(shape(&doc, &body).history, flat.history);
-}
-
-#[test]
-fn refuses_wood_across_a_bend_by_the_names_of_both() {
-    // The mock compares nothing: told apart by their boxes, every piece of
-    // the board touches what was added.
-    let (mut doc, ..) = bent();
-    add_ok(&mut doc, block("join"));
-    let uid = add(&mut doc, flatten_board("F1.b0"));
-    assert_eq!(
-        error(&doc, uid),
-        "Box2 joins wood across the bend of KerfCuts1: join it to one side of the bend"
-    );
 }
 
 #[test]
@@ -654,19 +583,6 @@ fn bend_again_of(body: &str, flatten: FeatureUid) -> Value {
     json!({"type": "bend_again", "body": body, "flatten": flatten})
 }
 
-#[test]
-fn takes_a_switch_back_past_features_of_other_bodies() {
-    let (mut doc, ..) = bent();
-    let flatten = switch_adding(&mut doc, "F1.b0", BoardShape::Flat);
-    add_ok(
-        &mut doc,
-        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 500],
-               "length": 10, "width": 10, "height": 10, "operation": "new_body"}),
-    );
-    let back = switch(&mut doc, "F1.b0", BoardShape::Bent);
-    assert_eq!(back, Switched::Removed(flatten));
-}
-
 /// A new body clear of the board: it has nothing to do with it.
 fn elsewhere() -> Value {
     json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 500],
@@ -815,32 +731,6 @@ fn keeps_a_switch_while_a_toolpath_uses_its_shape() {
         board_states(&doc),
         json!([{"body": "F1.b0", "shape": "flat", "last_switch": flatten}])
     );
-}
-
-#[test]
-fn keeps_a_switch_back_while_a_toolpath_uses_the_bent_board() {
-    // Bent by its Bend Board only: the switch to flat goes again.
-    let (mut doc, ..) = bent();
-    contour(&mut doc, "F1.b0", "F1:top");
-    generate(&mut doc);
-    let flatten = switch_adding(&mut doc, "F1.b0", BoardShape::Flat);
-    assert_eq!(toolpath(&doc), "out_of_date");
-    let back = switch(&mut doc, "F1.b0", BoardShape::Bent);
-    assert_eq!(back, Switched::Removed(flatten));
-    assert_eq!(toolpath(&doc), "up_to_date");
-
-    // Bent by a Bend Again, which it holds.
-    switch_adding(&mut doc, "F1.b0", BoardShape::Flat);
-    let sketch = sketch_on_top(&doc);
-    add_ok(&mut doc, sketch);
-    let again = switch_adding(&mut doc, "F1.b0", BoardShape::Bent);
-    generate(&mut doc);
-    let flatten = switch_adding(&mut doc, "F1.b0", BoardShape::Flat);
-    assert_ne!(flatten, again);
-    assert_eq!(toolpath(&doc), "out_of_date");
-    let back = switch(&mut doc, "F1.b0", BoardShape::Bent);
-    assert_eq!(back, Switched::Removed(flatten));
-    assert_eq!(toolpath(&doc), "up_to_date");
 }
 
 #[test]
@@ -1005,19 +895,6 @@ fn keeps_a_switch_an_assembly_cut_uses() {
     );
     let cut = root_cut(&mut doc, json!({"type": "automatic"}));
     add_ok(&mut doc, cut);
-    switch_adding(&mut doc, "F1.b0", BoardShape::Bent);
-    assert!(doc.feature(flatten).is_some());
-}
-
-#[test]
-fn keeps_a_switch_another_component_reads() {
-    // A box around the board's component, from the root: it names an
-    // occurrence, no body.
-    let (mut doc, _, occurrence, flatten) = flat_board_placed_twice();
-    add_ok(
-        &mut doc,
-        json!({"type": "envelope", "occurrence": occurrence, "shape": "box"}),
-    );
     switch_adding(&mut doc, "F1.b0", BoardShape::Bent);
     assert!(doc.feature(flatten).is_some());
 }

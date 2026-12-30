@@ -9,10 +9,8 @@
 # Extend's negative Distance and its Extent To Object (mitcad#3735, the
 # panel of mitcad#3666) through the real UI: the shared input scripts
 # tools/ui-scripts/extend-setback-to.mitcad-ui and
-# extend-setback-to-reopen.mitcad-ui (also run by
-# tools/ui-windows-extend-setback-to-test.ps1 and
-# tools/ui-macos-extend-setback-to-test.sh) on a surface wall, a sketch in
-# its plane and a block under it that mitcad-cli makes
+# extend-setback-to-reopen.mitcad-ui on a surface wall, a sketch in its plane
+# and a block under it that mitcad-cli makes
 # (tools/ui-scripts/extend-setback-to.json):
 #   - Distance -5 on the wall's top edge sets it back (preview and OK);
 #   - To Object up to a sketch curve lying exactly on the wall's
@@ -31,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extend-setback-to.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extend-setback-to.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/extend-setback-to.mitcad
 export MITCAD_TEST_WORK=$work

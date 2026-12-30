@@ -28,10 +28,13 @@
 //! sides. It is a box primitive named after the feature: `<feature>:bottom`
 //! at the frame's lowest z, `top` at its highest, `side0` at the lowest y,
 //! `side1` at the highest x, `side2` at the highest y and `side3` at the
-//! lowest x.
+//! lowest x. A box also holds picked `geometry` (mitcad#7911, `picked.rs`):
+//! faces, edges and vertices, sketch curves and points and construction
+//! points of the source's component, alone or with its listed bodies.
 
 #[cfg(test)]
 mod box_tests;
+mod picked;
 #[cfg(test)]
 mod tests;
 use mitcad_model_leaves::features::envelope::wrap;
@@ -49,7 +52,7 @@ use super::{
     RecomputeRole, References,
 };
 use crate::exchange::{MeshTolerance, TriangleMesh};
-use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{BoundingBox, Kernel};
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
@@ -67,6 +70,11 @@ pub const MIN_DEFAULT_DETAIL: f64 = 5.0;
 /// Nesting of occurrences the source follows at most.
 const MAX_DEPTH: usize = 64;
 
+/// A box's source thinner than this (mm) across an axis has no size there:
+/// above what a flat face's box measures (1e-7 on each side), below any
+/// body.
+const FLAT: f64 = 1e-6;
+
 /// A new body wrapping the bodies of the feature's component, or of the
 /// component at the end of `occurrence` (a path from the feature's
 /// component), with the bodies of the occurrences placed in it; or only
@@ -76,7 +84,8 @@ const MAX_DEPTH: usize = 64;
 /// the source instead, square to the component's axes or to
 /// `orientation`'s frame, grown by the offsets (mm; a per-side offset
 /// overrides `offset` on its side) and its sizes rounded up to a multiple
-/// of `round` (mm; 0 or none: not rounded).
+/// of `round` (mm; 0 or none: not rounded). A box's source may also be
+/// `geometry` of that component (mitcad#7911), alone or with `bodies`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(bound(deserialize = "P: Deserialize<'de>"))]
@@ -116,6 +125,11 @@ pub struct EnvelopeDef<P = ParamId> {
     /// both sides; 0 or none: as they are.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub round: Option<P>,
+    /// Faces, edges and vertices of bodies, sketch curves and points and
+    /// construction points of the source's component a box holds
+    /// (mitcad#7911): with `bodies` both, without them only these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub geometry: Vec<GeomRef>,
 }
 
 /// A value left out. (A named default, so that serde asks no `Default` of
@@ -171,7 +185,36 @@ impl<P> EnvelopeDef<P> {
             offset_z_min: option,
             offset_z_max: option,
             round: option,
+            geometry: clone,
         }
+    }
+
+    /// Whether the source is what is listed (`bodies`, `geometry`), not
+    /// everything in its component.
+    pub fn is_listed(&self) -> bool {
+        !(self.bodies.is_empty() && self.geometry.is_empty())
+    }
+
+    /// The features the listed bodies and the picked geometry are of.
+    pub(crate) fn source_features(&self) -> impl Iterator<Item = FeatureUid> + '_ {
+        let bodies = self.bodies.iter().map(|body| body.feature);
+        bodies.chain(self.geometry.iter().filter_map(picked::owner))
+    }
+
+    /// What the orientation refers to.
+    pub(crate) fn orientation_references(&self) -> References {
+        let mut references = References::default();
+        if let Some(orientation) = &self.orientation {
+            orientation.add_to(&mut references);
+        }
+        references
+    }
+
+    /// The listed bodies, then those the picked faces, edges and vertices
+    /// are on.
+    pub(crate) fn source_bodies(&self) -> impl Iterator<Item = BodyUid> + '_ {
+        let bodies = self.bodies.iter().copied();
+        bodies.chain(self.geometry.iter().filter_map(picked::body))
     }
 
     /// The per-side offsets, in the order of [`SIDE_FIELDS`]: the lowest
@@ -199,7 +242,9 @@ impl<P> EnvelopeDef<P> {
 /// A box `bounds` (in its frame) grown by `grow_min` at its lowest x, y
 /// and z and by `grow_max` at its highest, then each size rounded up to a
 /// multiple of `round` (0: not rounded), grown evenly on both sides; Err
-/// in words when the offsets leave nothing of it.
+/// in words when the offsets leave nothing of it, or give no size to a
+/// source that has none across an axis (a point, a flat face, an edge along
+/// an axis: mitcad#7911).
 pub fn sized_box(
     bounds: &BoundingBox,
     grow_min: [f64; 3],
@@ -212,6 +257,28 @@ pub fn sized_box(
     check_round(round)?;
     let mut min: [f64; 3] = std::array::from_fn(|i| bounds.min[i] - grow_min[i]);
     let mut max: [f64; 3] = std::array::from_fn(|i| bounds.max[i] + grow_max[i]);
+    let flat: Vec<&str> = (0..3)
+        .filter(|&i| bounds.max[i] - bounds.min[i] <= FLAT && max[i] - min[i] <= FLAT)
+        .map(|i| ["X", "Y", "Z"][i])
+        .collect();
+    match flat.as_slice() {
+        [] => {}
+        [axis] => {
+            return Err(format!(
+                "the source is flat across {axis}: give that side an offset"
+            ));
+        }
+        [first, second] => {
+            return Err(format!(
+                "the source is flat across {first} and {second}: give those sides an offset"
+            ));
+        }
+        _ => {
+            return Err(
+                "the source is flat across X, Y and Z: give those sides an offset".to_owned(),
+            );
+        }
+    }
     for i in 0..3 {
         let size = max[i] - min[i];
         if !(size.is_finite() && size > 0.0) {
@@ -262,12 +329,12 @@ pub fn mesh_tolerance(detail: f64) -> MeshTolerance {
 
 impl FeatureInfo for EnvelopeDef {
     fn references(&self) -> References {
-        let mut references = References::default();
+        let mut references = self.orientation_references();
         for body in &self.bodies {
             references.body(*body);
         }
-        if let Some(orientation) = &self.orientation {
-            orientation.add_to(&mut references);
+        for picked in &self.geometry {
+            picked.add_to(&mut references);
         }
         references
     }
@@ -279,6 +346,14 @@ impl FeatureInfo for EnvelopeDef {
             }
             ctx.body(*body)?;
         }
+        if self.shape.is_wrap() && !self.geometry.is_empty() {
+            return Err(
+                "faces, edges and points are for the Box shape; a wrapped envelope takes a \
+                 component or bodies"
+                    .to_owned(),
+            );
+        }
+        picked::check(&self.geometry, ctx)?;
         match self.shape {
             EnvelopeShape::Wrap if self.has_box_fields() => Err(
                 "offsets, size rounding and an orientation are for the Box shape; a wrapped envelope \
@@ -330,11 +405,12 @@ impl FeatureInfo for EnvelopeDef {
 pub type Sources<S> = Vec<(S, Transform)>;
 
 impl EnvelopeDef {
-    /// The shapes the envelope wraps (see [`EnvelopeDef`]).
-    fn sources<K: Kernel>(
+    /// The component the source is in and the transform from its
+    /// coordinates into the feature's.
+    fn place<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
-    ) -> Result<Sources<K::Shape>, String> {
+    ) -> Result<(ComponentUid, Transform), String> {
         let own = ctx.component();
         // Which component the occurrence places and which occurrences are
         // placed in it depend on the assembly's structure, which the
@@ -342,38 +418,47 @@ impl EnvelopeDef {
         // since, or one that now places another component (Show as
         // Envelope, mitcad#1276), makes the cached result stale
         // (mitcad#1321).
-        if !self.occurrence.is_empty() || self.bodies.is_empty() {
+        if !self.occurrence.is_empty() || !self.is_listed() {
             ctx.reads.push(crate::recompute::Read::Structure(
                 crate::features::extrude_scope::structure_key(&ctx.env),
             ));
         }
-        let (component, placement) = if self.occurrence.is_empty() {
-            (own, Transform::IDENTITY)
-        } else {
-            let assembly = ctx.env.assembly;
-            let at = crate::joints::path_component(assembly, own, &self.occurrence.0)?;
-            let mut placement = Transform::IDENTITY;
-            for uid in &self.occurrence.0 {
-                if assembly
-                    .occurrence(*uid)
-                    .is_some_and(|o| o.pattern.is_some())
-                    && !ctx.env.placements.contains_key(uid)
-                {
-                    return Err(format!(
-                        "pattern occurrence {uid} is unavailable at this timeline position"
-                    ));
-                }
-                placement = placement.after(&ctx.placement(*uid));
+        if self.occurrence.is_empty() {
+            return Ok((own, Transform::IDENTITY));
+        }
+        let assembly = ctx.env.assembly;
+        let at = crate::joints::path_component(assembly, own, &self.occurrence.0)?;
+        let mut placement = Transform::IDENTITY;
+        for uid in &self.occurrence.0 {
+            if assembly
+                .occurrence(*uid)
+                .is_some_and(|o| o.pattern.is_some())
+                && !ctx.env.placements.contains_key(uid)
+            {
+                return Err(format!(
+                    "pattern occurrence {uid} is unavailable at this timeline position"
+                ));
             }
-            (at, placement)
-        };
+            placement = placement.after(&ctx.placement(*uid));
+        }
+        Ok((at, placement))
+    }
+
+    /// The bodies of the source (see [`EnvelopeDef`]), which is at `place`
+    /// ([`EnvelopeDef::place`]); none when only geometry is picked.
+    fn sources<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        place: (ComponentUid, Transform),
+    ) -> Result<Sources<K::Shape>, String> {
+        let (component, placement) = place;
         let mut sources = Vec::new();
-        if self.bodies.is_empty() {
-            gather(ctx, component, placement, &mut sources, 0)?;
-        } else {
+        if self.is_listed() {
             for body in &self.bodies {
                 sources.push((ctx.body_in(component, *body)?, placement));
             }
+        } else {
+            gather(ctx, component, placement, &mut sources, 0)?;
         }
         Ok(sources)
     }
@@ -587,13 +672,14 @@ fn frame_point(frame: &SketchFrame, local: [f64; 3]) -> [f64; 3] {
 }
 
 impl EnvelopeDef {
-    /// The box shape (see the module): the source's tight box in the
-    /// frame, grown and rounded, as a box primitive named after the
-    /// feature.
+    /// The box shape (see the module): the tight box in the frame of the
+    /// source's bodies and picked geometry, which are at `place`, grown and
+    /// rounded, as a box primitive named after the feature.
     fn evaluate_box<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         sources: &Sources<K::Shape>,
+        place: (ComponentUid, Transform),
     ) -> Result<FeatureOutput<K::Shape>, String> {
         let frame = match &self.orientation {
             Some(orientation) => {
@@ -621,7 +707,12 @@ impl EnvelopeDef {
             None => 0.0,
         };
         let to_frame = Transform::between_frames(&frame, &SketchFrame::XY);
-        let bounds = framed_bounds(ctx.kernel, sources, &to_frame)?
+        let bodies = framed_bounds(ctx.kernel, sources, &to_frame)?;
+        let picks = picked::bounds(ctx, &self.geometry, place, &to_frame)?;
+        let bounds = bodies
+            .into_iter()
+            .chain(picks)
+            .reduce(|a, b| a.union(&b))
             .ok_or_else(|| "there are no bodies to hold in the box".to_owned())?;
         let sized = sized_box(
             &bounds,
@@ -672,9 +763,10 @@ impl<K: Kernel> Evaluate<K> for EnvelopeDef {
             Some(id) => Some(ctx.param(id)?),
             None => None,
         };
-        let sources = self.sources(ctx)?;
+        let place = self.place(ctx)?;
+        let sources = self.sources(ctx, place)?;
         if self.shape == EnvelopeShape::Box {
-            return self.evaluate_box(ctx, &sources);
+            return self.evaluate_box(ctx, &sources, place);
         }
         let built = build(ctx.kernel, &sources, detail)?;
         let (solid, _) = ctx

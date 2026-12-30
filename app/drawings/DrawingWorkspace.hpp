@@ -75,6 +75,7 @@
 // layer LABEL or not) instead of the drawing tools, and Material… instead
 // of Sheet…. Logs "Cut sheet Add Parts dialog opened: <n> bodies", "Cut
 // sheet warnings: <the model's>" (or "none") when they change, "Cut sheet
+// Add Parts dialog also lists: <a frame's plate or coped end>", "Cut sheet
 // labels: on" and "Exported <path>: cut sheet <name>, <n> parts".
 
 #include <functional>
@@ -121,6 +122,7 @@ class QTransform;
 class QKeyEvent;
 class QVBoxLayout;
 class QLabel;
+class QListWidget;
 class QMenu;
 class QMouseEvent;
 class QWheelEvent;
@@ -393,6 +395,14 @@ public:
   // of each.
   void addParts();
   bool isCutSheet() const { return m_cutSheet; }
+  // The open cut sheet is a saw plan (app/command-notes/saw-plan.md): its
+  // pages on the sheets' tabs, one per sheet layout, nothing on them
+  // edited by hand (SawPlanPanel.cpp). Edit Saw Plan…, Compute Again and
+  // Find Savings…, of the Cut Sheet tab, the panel and the right-click.
+  bool isSawPlan() const { return m_sawPlan; }
+  void editSawPlan();
+  void computeSawPlan();
+  void findSawSavings();
   // Edit Title Block (mitcad#1625): the title block editor on a sheet (it
   // is shown first); false when the sheet has no block to edit. A sheet
   // still drawn in a job has its block with the drawing: the editor comes on
@@ -803,10 +813,11 @@ private:
   // face (mitcad#4285, GitHub mitcad/Mitcad#1402, DrawingTangentMenu.cpp):
   // while it takes a pick (Auto, Linear, Aligned), a right click over one
   // (DrawingSheetView::setToolMenu) opens Center, Tangent Near and Tangent
-  // Far, as a sketch's Dimension does, and Cancel (the Esc); Near and Far
-  // only against another pick (a straight edge: along its normal; a
-  // point: along the line from it). A choice takes the round's centre or
-  // that tangent point (`drawing_pick`'s `tangent`) as the click's pick.
+  // Far, as a sketch's Dimension does, and Cancel (the Esc). A choice takes
+  // the round's centre or its tangent point (`drawing_pick`'s `tangent`)
+  // as the click's pick: against a straight edge along its normal, against
+  // a corner along the line from it, beside another round or as the first
+  // pick its side alone (mitcad#7829, pickSide).
   // False elsewhere: the right click stays the tool's Esc. Logged "Drawing
   // tool menu over <words>", "Drawing tool menu: Center | Tangent Near | …"
   // ("(disabled)" after an entry that cannot be chosen) and "Drawing tool
@@ -845,6 +856,17 @@ private:
   QJsonObject tangentOfPicked(int view, const QJsonValue& pick, const QString& side, const QJsonObject& other);
   // The first pick replaced by `answer` (its tangent point), its marks too.
   void replaceFirstPick(const QJsonObject& answer);
+  // The side the first pick keeps (mitcad#7829) against the second one (a
+  // `drawing_pick` answer): its tangent point against a straight edge or a
+  // corner, the side as it is beside another round. False when the model
+  // refuses it, with why in the status bar.
+  bool settleFirstSide(const QJsonObject& second);
+  // Whether the two measured picks are rounds of which one or both keep a
+  // side (mitcad#7829): their contact points follow the direction.
+  bool sidedPair() const;
+  // The contact points of such a pair (`ends`, sheet mm) marked with its
+  // picks while it is placed, logged "Drawing contact points at x,y and x,y".
+  void markContacts(const QJsonArray& ends);
   // The right click while both measured picks of Auto, Linear or Aligned
   // are placed (mitcad#5674): Parallel to Edge, Perpendicular to Edge, a
   // separator and Cancel (the tool's Esc). A choice (chooseDirection)
@@ -856,8 +878,11 @@ private:
   // <along>".
   // Re-attach (mitcad#6962), which places nothing: while it asks one of the
   // two picks, on their view; the choice is chooseReattachDirection.
+  // For two rounds' sides (mitcad#7829, sidedPair) Horizontal and Vertical
+  // come first, also with the Type Tangent Near or Tangent Far: the placing
+  // goes on along that axis (m_placingAxis), previewed at `at`.
   bool openDirectionMenu(int view, const QPointF& at, const QPoint& global);
-  void chooseDirection(const QString& along);
+  void chooseDirection(const QString& along, QPointF at);
   // The tool's options as its picks take them: the active tool's own, with
   // the Dimension tool's Type set to the direction the right-click menu
   // chose for the dimension under way (m_placingAlong).
@@ -1038,8 +1063,8 @@ private:
   // Since mitcad#4574 every annotation on a view drawn from its picks
   // (canReattach: not a table, nor a line, arc, text or hatch) is
   // re-attached so, healthy or broken: startReattach asks for its picks in
-  // turn from a gone one (else the first), the asked one marked on the
-  // sheet (askReattachPick); a click replaces it, Enter keeps it
+  // turn from a gone one (else the first), all of them marked on the
+  // sheet (askReattachPick); a click replaces the one asked, Enter keeps it
   // (keepReattachPick); after the last, finishReattach writes the picks in
   // one `edit_drawing_annotation`, one undo step, and asks the last pick
   // again when the model refuses them.
@@ -1107,9 +1132,20 @@ private:
   // by a click or the menu: marked, the next one asked.
   void takeReattachPick(const QJsonObject& answer, int view);
   // The marks of the picks made (clicked or kept, m_reattachMade) and of
-  // the one asked, on the sheet until Re-attach ends (mitcad#6962). Logged
-  // "Drawing Re-attach marks: made 1, 2, asked 3".
+  // those still to be (m_reattachPending), on the sheet until Re-attach ends
+  // (mitcad#6962, mitcad#7753). Logged "Drawing Re-attach marks: made 1,
+  // asked 2" and "Drawing Re-attach marks waiting: 3, direction".
   void showReattachMarks();
+  // m_reattachPending made whole: the marks of each pick not made yet that
+  // it lacks, asked of the view; those of picks made or gone dropped.
+  void findReattachPending();
+  // Whether the annotation's own reference edge still sets its direction
+  // with the Type chosen, though that Type does not ask for it.
+  bool reattachKeepsReference() const;
+  // The sheet drawn again while Re-attach waits (an undo, an agent's
+  // command, another sheet): its marks where the geometry is now, or its
+  // end when its annotation is gone or was changed.
+  void refreshReattach();
   // Where the pick asked first is (`at`) and its straight edge's ends, for
   // the second's `from` and `from_edge`, from a `drawing_pick` answer.
   void noteReattachFirst(const QJsonObject& answer);
@@ -1123,7 +1159,8 @@ private:
   // its occurrences and its bodies by name.
   QList<QPair<QString, QString>> subjects() const;
   // Flat Pattern View's Shows list (mitcad#2446, flatPatternChoices): the
-  // Flat Patterns of the drawing's component's sheet-metal bodies.
+  // Flat Patterns of the sheet-metal bodies of the drawing's component and
+  // of its occurrences (mitcad#7661).
   QList<QPair<QString, QString>> flatSubjects() const;
   // Base View's Shows back to what it was before setSelectionSubject.
   void dropSelectionSubject();
@@ -1457,6 +1494,10 @@ private:
   void editPart(int part, const QJsonObject& fields);
   // Another part of the same body and face.
   void addCopy(int part);
+  // Add Components' list of a frame's plates (the root's cut sheets) and of
+  // the templates of `component`'s coped ends, every member's when empty
+  // (mitcad#7286).
+  void addFrameParts(QListWidget* list, const QString& component) const;
 
   OcctViewer* m_viewer;
   DocumentHost& m_host;
@@ -1538,13 +1579,21 @@ private:
   QJsonArray m_reattachFirstEdge;
   QJsonValue m_reattachReference;
   // The marks (`drawing_pick`'s `items`) of its picks clicked or kept so
-  // far, by the pick's index, and of the one asked (mitcad#6962).
+  // far, by the pick's index (mitcad#6962), and of those not yet
+  // (mitcad#7753), the reference edge no pick asks for under
+  // kReattachDirection; empty where the view does not find it.
   QMap<int, QJsonArray> m_reattachMade;
-  QJsonArray m_reattachAsked;
+  QMap<int, QJsonArray> m_reattachPending;
+  static constexpr int kReattachDirection = -1;
+  bool m_reattachWrites = false; // its own command runs: the sheet drawn after it is no change under it
   // The direction the right-click menu chose for the Dimension tool's
   // dimension under way (mitcad#5674: parallel_to_edge or
   // perpendicular_to_edge; empty: its Type's), until its picks are dropped.
   QString m_placingAlong;
+  // Horizontal or Vertical it chose for two rounds' sides (mitcad#7829:
+  // "horizontal", "vertical"; empty: none), as long.
+  QString m_placingAxis;
+  QString m_loggedContacts; // the contact points last logged (markContacts)
   // The tools' options, by tool id and option id, kept between uses.
   QHash<QString, QHash<QString, QString>> m_options;
   // Whether the sheet had a base view when the tool's Scale was last
@@ -1724,6 +1773,8 @@ private:
   QString m_loggedTabs;
   // A cut sheet is open (mitcad#853): its row instead of the tools'.
   bool m_cutSheet = false;
+  bool m_sawPlan = false; // with m_cutSheet
+  void fillSawPlanPanel();
   // The sheet panel's Drawing settings open, not folded (mitcad#3466).
   bool m_drawingSettingsOpen = true;
   bool m_cutLabels = false;
@@ -1827,6 +1878,18 @@ private:
   void showDraftSnapSettings(const QJsonObject& snaps);
   DraftSnapToggles* m_snapToggles = nullptr;
   QString m_loggedSnapToggles;
+  // The Object snap menu (mitcad#7755, DrawingWorkspaceSnapMenu.cpp,
+  // DraftSnapMenu.hpp): Shift + right-click at a drafting point prompt on
+  // the sheet or the Model tab. What is checked or unchecked in it, by the
+  // object snap's name, over the drawing's saved running snaps: sent with
+  // each snap query (`running_changes`), dropped as the drawing closes.
+  void setUpDraftSnapMenu();
+  void openDraftSnapMenu(const QPoint& global);
+  // Whether the step takes a snap or a point modifier typed (END, M2P).
+  bool draftTakesTypedSnap() const;
+  // The snap, its hint and the preview asked again where the pointer is.
+  void draftSnapAtPointer();
+  QJsonObject m_draftSnapChanges;
   // Layers, line types and the Properties palette of 2D drafting
   // (mitcad#4743, DrawingWorkspaceLayers.cpp): the sheet panel's and a
   // model space viewport's Layers section (`view` 0 for the sheet, else

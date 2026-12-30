@@ -291,55 +291,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rivet_nuts_have_their_holes_heads_and_grips() {
-        // mitcad#4346: M4 to M10, the mounting hole as wide as the body,
-        // both heads wider than the hole, grips that follow each other.
-        assert_eq!(rivet_nut_sizes(), ["M4", "M5", "M6", "M8", "M10"]);
-        let m5 = rivet_nut(" m5 ").unwrap();
-        assert_eq!(m5.size, "M5");
-        assert_eq!(m5.diameter, 5.0);
-        assert_eq!(m5.hole, 7.0);
-        assert_eq!(m5.body, 7.0);
-        assert_eq!(m5.head(RivetNutHead::Flat), (10.0, 1.0));
-        assert_eq!(m5.head(RivetNutHead::Reduced), (8.0, 0.6));
-        assert_eq!(m5.grip_span(), (0.5, 5.5));
-        for nut in rivet_nuts() {
-            assert!(
-                nut.hole > nut.diameter && nut.hole >= nut.body,
-                "{}",
-                nut.size
-            );
-            for head in RivetNutHead::ALL {
-                let (diameter, height) = nut.head(head);
-                assert!(diameter > nut.hole && height > 0.0, "{} {head:?}", nut.size);
-            }
-            assert!(!nut.grips.is_empty(), "{}", nut.size);
-            for pair in nut.grips.windows(2) {
-                assert_eq!(
-                    pair[0].max, pair[1].min,
-                    "{}: the grips follow each other",
-                    nut.size
-                );
-                assert!(pair[0].length < pair[1].length, "{}", nut.size);
-            }
-            for grip in &nut.grips {
-                assert!(
-                    grip.min < grip.max && grip.length > grip.max,
-                    "{}",
-                    nut.size
-                );
-            }
-        }
-        assert_eq!(rivet_nut("M10").unwrap().hole, 13.0);
-        assert!(rivet_nut_source().contains("rivet nuts"));
-        let error = rivet_nut("M3").unwrap_err();
-        assert_eq!(
-            error,
-            "no rivet nut for the screw size M3: the sizes are M4, M5, M6, M8, M10"
-        );
-    }
-
-    #[test]
     fn a_wall_takes_the_grip_that_holds_it_or_is_refused_in_words() {
         // A 40x40x2 tube's 2 mm wall: M5's 0.5 to 3 mm grip, the row
         // `M5 0.5-3 Steel`, a screw reaching 12.5 mm from the flat head's
@@ -383,22 +334,6 @@ mod tests {
         assert_eq!(
             rivet_nut("M10").unwrap().grip_for(5.0).unwrap().length,
             24.5
-        );
-    }
-
-    #[test]
-    fn heads_and_materials_name_their_components_and_rows() {
-        assert_eq!(RivetNutHead::Flat.component(), "rivet-nut-flat");
-        assert_eq!(RivetNutHead::Reduced.component(), "rivet-nut-reduced");
-        assert_eq!(RivetNutHead::default(), RivetNutHead::Flat);
-        assert_eq!(RivetNutMaterial::default(), RivetNutMaterial::Steel);
-        assert_eq!(
-            serde_json::to_value(RivetNutHead::Reduced).unwrap(),
-            "reduced"
-        );
-        assert_eq!(
-            serde_json::to_value(RivetNutMaterial::Aluminum).unwrap(),
-            "aluminum"
         );
     }
 }

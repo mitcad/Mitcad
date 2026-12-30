@@ -17,6 +17,8 @@
 //!   feature. The B-rep files of the store are never conflicts (the same
 //!   name is the same content): each replayed version gets those its project
 //!   files refer to and drops the others, as a recorded version does.
+//!   A design in which one side changed nothing but what is hidden or shown
+//!   (mitcad#7679) needs no choice: the other side's is taken.
 //! - The old local history stays in `refs/mitcad/sync-backup/<time>`; the
 //!   branch and the folder then move together with `git reset --keep`,
 //!   which leaves other changes in the folder as they are and refuses to
@@ -39,7 +41,7 @@ use gix::ObjectId;
 use gix::objs::tree::EntryKind;
 use gix::refs::Target;
 use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
-use mitcad_model::file::{DRAFTING_DIR, brep_path, chunk_path};
+use mitcad_model::file::{DRAFTING_DIR, brep_path, chunk_path, same_but_display};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -313,7 +315,8 @@ pub struct Incoming {
     /// version of it ...
     pub differs: bool,
     /// ... and whether the project's versions the remote lacks changed it
-    /// too: a sync then asks what to keep.
+    /// too, so that a sync asks what to keep (not where one side changed
+    /// nothing but what is hidden or shown, mitcad#7679).
     pub changed_here: bool,
     /// The paths the remote's latest version has otherwise than the
     /// project's (mitcad#2348): what taking the newer versions changes in
@@ -336,6 +339,9 @@ struct Analysis {
     ahead: usize,
     behind: usize,
     conflicts: Vec<Conflict>,
+    /// The files changed on both sides that need no choice, with what
+    /// becomes of them: designs one side changed only the display of.
+    settled: Vec<(Conflict, Resolution)>,
     /// The project's versions go onto another history (no common version):
     /// [`LINE_MERGED`] files on both sides are merged by lines.
     onto: bool,
@@ -354,6 +360,7 @@ impl Analysis {
             ahead: 0,
             behind: 0,
             conflicts: Vec::new(),
+            settled: Vec::new(),
             onto: false,
         }
     }
@@ -727,8 +734,56 @@ impl ProjectRepo {
         analysis.local = line;
         analysis.case = SyncCase::Replay;
         analysis.onto = unrelated;
-        analysis.conflicts = self.conflicts(&analysis, base, local, remote)?;
+        for conflict in self.conflicts(&analysis, base, local, remote)? {
+            match self.settled(&conflict, base)? {
+                Some(resolution) => analysis.settled.push((conflict, resolution)),
+                None => analysis.conflicts.push(conflict),
+            }
+        }
         Ok(analysis)
+    }
+
+    /// What becomes of a design changed on both sides without asking
+    /// (mitcad#7679): where the project's versions changed nothing but what
+    /// is hidden or shown the remote's is taken, and where the remote's did
+    /// the project's is kept. None: both changed more, or it is no design.
+    fn settled(
+        &self,
+        conflict: &Conflict,
+        base: Option<ObjectId>,
+    ) -> Result<Option<Resolution>, VcsError> {
+        if in_store(&conflict.path) || !conflict.path.ends_with(".mitcad") {
+            return Ok(None);
+        }
+        let text = |blob: Option<ObjectId>| -> Result<Option<String>, VcsError> {
+            let Some(blob) = blob else {
+                return Ok(None);
+            };
+            Ok(String::from_utf8(self.repo.find_blob(blob)?.take_data()).ok())
+        };
+        let side = |side: &ConflictSide| {
+            let blob = side.blob.as_deref();
+            text(blob.and_then(|id| ObjectId::from_hex(id.as_bytes()).ok()))
+        };
+        let (Some(mine), Some(theirs)) = (side(&conflict.mine)?, side(&conflict.theirs)?) else {
+            return Ok(None);
+        };
+        let before = match base {
+            Some(base) => text(self.blob_entry(self.tree_of(base)?, &conflict.path)?)?,
+            None => None,
+        };
+        let only_display = |side: &str| {
+            before
+                .as_deref()
+                .is_some_and(|before| same_but_display(before, side))
+        };
+        Ok(if only_display(&mine) || same_but_display(&mine, &theirs) {
+            Some(Resolution::Theirs)
+        } else if only_display(&theirs) {
+            Some(Resolution::Mine)
+        } else {
+            None
+        })
     }
 
     /// The files changed on both sides: paths the project's versions change
@@ -1000,14 +1055,23 @@ impl ProjectRepo {
     }
 
     /// The choices for the conflicts, with the copies' paths; the
-    /// conflicts without one are the error `conflict`.
+    /// conflicts without one are the error `conflict`. The files that need
+    /// none ([`Analysis::settled`]) are among them, with the user's choice
+    /// where one is given.
     fn choices(
         &self,
         analysis: &Analysis,
         options: &SyncOptions,
         outcome: &mut SyncOutcome,
     ) -> Result<BTreeMap<String, (Resolution, Option<String>)>, VcsError> {
-        let conflict_at = |path: &str| analysis.conflicts.iter().any(|c| c.path == path);
+        let conflict_at = |path: &str| {
+            let settled = analysis.settled.iter().map(|(conflict, _)| conflict);
+            analysis
+                .conflicts
+                .iter()
+                .chain(settled)
+                .any(|c| c.path == path)
+        };
         let mut given = BTreeMap::new();
         for (key, choice) in &options.resolutions {
             let path = if conflict_at(key) {
@@ -1029,8 +1093,13 @@ impl ProjectRepo {
         }
         let mut chosen = BTreeMap::new();
         let mut open = Vec::new();
-        for conflict in &analysis.conflicts {
-            let choice = given.get(&conflict.path).copied().or_else(|| {
+        let asked = analysis.conflicts.iter().map(|conflict| (conflict, None));
+        let settled = analysis
+            .settled
+            .iter()
+            .map(|(conflict, choice)| (conflict, Some(*choice)));
+        for (conflict, settled) in asked.chain(settled) {
+            let choice = given.get(&conflict.path).copied().or(settled).or_else(|| {
                 options
                     .resolve_all
                     .filter(|choice| conflict.choices.contains(choice))
@@ -1107,6 +1176,10 @@ impl ProjectRepo {
         }
         let tree = self.tree_of(replay.tip)?;
         let project = mitcad_model::Project::open(&self.root);
+        let settled = |path: &str, choice: Resolution| {
+            let mut settled = analysis.settled.iter();
+            settled.any(|(conflict, own)| conflict.path == path && *own == choice)
+        };
         for (path, (choice, copy)) in &chosen {
             outcome.resolved.insert(path.clone(), *choice);
             match (choice, copy) {
@@ -1120,6 +1193,12 @@ impl ProjectRepo {
                         path: path.clone(),
                         copy: copy.clone(),
                     });
+                }
+                (Resolution::Theirs, _) if settled(path, Resolution::Theirs) => {
+                    outcome.warnings.push(format!(
+                        "{path} is the remote's now: this project's versions of it changed only \
+                         what is hidden or shown; they are kept in {backup}"
+                    ));
                 }
                 (Resolution::Theirs, _) => outcome.warnings.push(format!(
                     "{path} is the remote's now; this project's versions of it are kept in {backup}"
@@ -1568,6 +1647,10 @@ impl ProjectRepo {
                 incoming.changed_here = true;
                 break;
             }
+        }
+        if incoming.changed_here && !incoming.file_versions.is_empty() {
+            let analysis = self.analyse(&upstream, false)?;
+            incoming.changed_here = !analysis.settled.iter().any(|(c, _)| c.path == path);
         }
         Ok(incoming)
     }

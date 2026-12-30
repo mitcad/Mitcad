@@ -5,13 +5,12 @@
 # check-all sources: app/framework/TestDriverOrbitCenter.cpp tools/cli tools/ui-scripts/view-orbit-center.mitcad-ui
 # The orbit's center (mitcad#1791, GitHub mitcad/Mitcad#300) through the
 # real UI, the shared input script tools/ui-scripts/view-orbit-center.mitcad-ui
-# (also run by tools/ui-windows-view-orbit-center-test.ps1) on a block that
-# mitcad-cli makes (tools/ui-scripts/view-orbit-center.json): Set Orbit
-# Center Here in the view's context menu near a corner of the block fixes
-# the center, an orbit keeps that point's place on the screen while the
-# block's middle moves, middle drags, a middle click and the wheel leave
-# it, Clear Orbit Center clears it, and with Orbit center Cursor an orbit
-# started over a face turns about that face's point.
+# on a block that mitcad-cli makes (tools/ui-scripts/view-orbit-center.json):
+# Set Orbit Center Here in the view's context menu near a corner of the block
+# fixes the center, an orbit keeps that point's place on the screen while the
+# block's middle moves, middle drags, a middle click and the wheel leave it,
+# Clear Orbit Center clears it, and with Orbit center Cursor an orbit started
+# over a face turns about that face's point.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-orbit-center-test.sh
@@ -21,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-orbit-center.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-orbit-center.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/view-orbit-center.mitcad-ui

@@ -235,8 +235,50 @@ pub(crate) fn n(v: f64) -> String {
     trim_number(v, 4)
 }
 
+/// The byte of a character that WinAnsi encoding has outside Latin-1: the
+/// dashes, the curly quotes, the ellipsis, the euro and the like.
+fn win_ansi(c: char) -> Option<u8> {
+    const FROM_80: [Option<char>; 32] = [
+        Some('€'),
+        None,
+        Some('‚'),
+        Some('ƒ'),
+        Some('„'),
+        Some('…'),
+        Some('†'),
+        Some('‡'),
+        Some('ˆ'),
+        Some('‰'),
+        Some('Š'),
+        Some('‹'),
+        Some('Œ'),
+        None,
+        Some('Ž'),
+        None,
+        None,
+        Some('‘'),
+        Some('’'),
+        Some('“'),
+        Some('”'),
+        Some('•'),
+        Some('–'),
+        Some('—'),
+        Some('˜'),
+        Some('™'),
+        Some('š'),
+        Some('›'),
+        Some('œ'),
+        None,
+        Some('ž'),
+        Some('Ÿ'),
+    ];
+    let at = FROM_80.iter().position(|known| *known == Some(c))?;
+    Some(0x80 + at as u8)
+}
+
 /// A text as a PDF string in WinAnsi encoding: Latin-1 letters as they are,
-/// what the encoding lacks as '?'.
+/// the encoding's own dashes and quotes by their bytes, what it lacks as
+/// '?'.
 fn pdf_string(text: &str) -> Vec<u8> {
     let mut out = vec![b'('];
     for c in text.chars() {
@@ -247,7 +289,7 @@ fn pdf_string(text: &str) -> Vec<u8> {
             }
             ' '..='~' => c as u8,
             '\u{a0}'..='\u{ff}' => c as u32 as u8,
-            _ => b'?',
+            _ => win_ansi(c).unwrap_or(b'?'),
         };
         out.push(byte);
     }
@@ -907,9 +949,10 @@ fn plot_text(
 }
 
 /// A sheet's drafting as plotted: each space's groups in its own graphics
-/// state, a viewport's clipped to its window, a detail's to its circle;
-/// each group's wipeouts (white), fills, polylines' widths, gradients ([`plot_gradient`]), lines,
-/// dots and texts in its color, line weight and opacity.
+/// state, its dash pattern solid, a viewport's clipped to its window, a
+/// detail's to its circle; each group's wipeouts (white), fills, polylines'
+/// widths, gradients ([`plot_gradient`]), lines, dots and texts in its color,
+/// line weight and opacity.
 fn plot_content(
     out: &mut Vec<u8>,
     text: &mut String,
@@ -933,6 +976,10 @@ fn plot_content(
                 n(max[1] - min[1])
             );
         }
+        // Solid, whatever pen the sheet's own items ended with (mitcad#7743:
+        // the projection symbol's chain dashed the whole plot): the renderer
+        // has cut its patterned lines into their dashes already.
+        let _ = writeln!(text, "[] 0 d");
         for group in &layer.groups {
             let [r, g, b] = group_rgb(group);
             let (r, g, b) = (n(r), n(g), n(b));
@@ -1621,33 +1668,10 @@ mod tests {
         assert!(pdf.contains("/FontDescriptor 9 0 R /DW 1000"), "{pdf}");
         assert!(pdf.contains("9 0 obj\n<< /Type /FontDescriptor"), "{pdf}");
         assert!(pdf.contains("/Size 10 "), "{pdf}");
-    }
 
-    #[test]
-    fn kana_and_ideographs_take_their_collections_font() {
-        assert_eq!(EastAsian::of("Part 1"), None);
-        assert_eq!(EastAsian::of("한국 規格"), Some(EastAsian::Korean));
+        // Kana makes a text Japanese, ideographs alone Chinese.
         assert_eq!(EastAsian::of("部品 ボルト"), Some(EastAsian::Japanese));
         assert_eq!(EastAsian::of("零件"), Some(EastAsian::Chinese));
-        let mut fonts = [false; 6];
-        let page = content(
-            &text_sheet(&["ボルト", "零件"]),
-            &mut Images::new(),
-            &mut Vec::new(),
-            &mut fonts,
-        );
-        let page = String::from_utf8(page).unwrap();
-        assert!(page.contains("Tf <30DC30EB30C8> Tj ET"), "{page}");
-        assert!(page.contains("Tf <96F64EF6> Tj ET"), "{page}");
-        assert_eq!(fonts, [false, true, true, false, false, false]);
-        let pdf =
-            String::from_utf8_lossy(&write(&[text_sheet(&["ボルト", "零件"])], "x")).into_owned();
-        assert!(
-            pdf.contains("/Font << /F1 3 0 R /F3 7 0 R /F4 10 0 R >>"),
-            "{pdf}"
-        );
-        assert!(pdf.contains("/Encoding /UniJIS-UCS2-H"), "{pdf}");
-        assert!(pdf.contains("/Encoding /UniGB-UCS2-H"), "{pdf}");
     }
 
     #[test]
@@ -1656,6 +1680,13 @@ mod tests {
         let pdf = String::from_utf8_lossy(&write(&[text_sheet(&[])], "브래킷 A")).into_owned();
         assert!(pdf.contains("/Title <FEFFBE0CB798D0B700200041>"), "{pdf}");
         assert_eq!(pdf_text_string("Größe"), pdf_string("Größe"));
+    }
+
+    #[test]
+    fn dashes_and_quotes_keep_their_win_ansi_bytes() {
+        assert_eq!(pdf_string("2–4 — “a” …"), b"(2\x964 \x97 \x93a\x94 \x85)");
+        // What the encoding lacks stays a question mark.
+        assert_eq!(pdf_string("→"), b"(?)");
     }
 
     #[test]

@@ -23,8 +23,7 @@
 #      off. Exit with an unchanged one: only that question; Don't Save
 #      quits. The steps after it are not reached: the wrapper checks that
 #      MitCad quit.
-# Run by tools/ui-drawing-title-block-left-test.sh (Linux) and
-# tools/ui-windows-drawing-title-block-left-test.ps1 (Windows), Floating and
+# Run by tools/ui-drawing-title-block-left-test.sh (Linux), Floating and
 # Docked.
 expect-ever '^View home at ' 30
 window-resize 1280 800

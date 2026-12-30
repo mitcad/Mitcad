@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Extrude › Use drop-down lists for Extrude options
+# Preferences › Design › Use drop-down lists for command options
 # (mitcad#5705, GitHub mitcad/Mitcad#1787), the first run, on
 # extrude-icon-rows.json (a 60 x 40 x 20 block, F2.b0, its top
 # F2:end(r{...}); a free 20 x 20 rectangle of Sketch2, F3):
-#   1. Off in Preferences › Extrude (in the first layout by default, no
+#   1. Off in Preferences › Design (in the first layout by default, no
 #      setting written yet), switched on there by the keyboard, OK: saved.
 #      (The icon buttons while it is off: extrude-icon-rows.mitcad-ui, and
 #      after switching it off the second run.)
@@ -28,10 +28,10 @@ wait-idle
 command view.fit
 wait-idle
 
-# 1. Preferences › Extrude: off, switched on, OK by Return from the search
+# 1. Preferences › Design: off, switched on, OK by Return from the search
 #    field.
 mark
-command tools.preferences.extrude
+command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property extrudeDropDowns checked false
 focus-widget extrudeDropDowns
@@ -40,7 +40,7 @@ expect-widget-property extrudeDropDowns checked true
 focus-widget preferencesSearch
 key Return
 focus-main
-wait-log '^Preferences: Extrude drop-down lists on$'
+wait-log '^Preferences: drop-down lists for command options on$'
 expect-setting panels/extrudeDropDowns true
 wait-idle
 

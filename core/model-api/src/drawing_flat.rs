@@ -38,10 +38,11 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::profile::SegmentGeometry;
 use mitcad_model::sheet::BendId;
 use mitcad_model::sheet::flat::{FlatFailure, FlatPattern};
+use mitcad_model::transform::Transform;
 use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::compose::{self, ViewNote};
 use mitcad_model_drawing::def::{
-    Drawing, DrawingSheet, DrawingView, Subject, ViewDirection, ViewKind,
+    Drawing, DrawingSheet, DrawingView, Subject, ViewDirection, ViewFrame, ViewKind,
 };
 use mitcad_model_drawing::{P2, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewSpec};
 use mitcad_vec3::{cross, unit_div as unit};
@@ -140,6 +141,17 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
     /// Flip): seen from the other side of the body's Seen From.
     fn flat_pattern_of(&self, body: BodyUid, flipped: bool) -> Result<Pattern<K::Shape>, String>;
 
+    /// The body a view of the Flat Pattern `subject` kept in `frame` shows,
+    /// in the coordinates the view looks in: its own component's for a view
+    /// oriented in it (mitcad#7661), so that neither where the occurrence
+    /// lies nor its moves change the view; else where the body is placed.
+    fn flat_shown(
+        &self,
+        component: ComponentUid,
+        subject: &Subject,
+        frame: ViewFrame,
+    ) -> Result<Shown, String>;
+
     /// What a view projects of a body it shows: the body's shape, or its
     /// Flat Pattern's developed solid.
     fn shown_shape(&self, s: &Shown) -> Result<K::Shape, String>;
@@ -234,6 +246,23 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             .text());
         }
         Ok(outcome)
+    }
+
+    fn flat_shown(
+        &self,
+        component: ComponentUid,
+        subject: &Subject,
+        frame: ViewFrame,
+    ) -> Result<Shown, String> {
+        let (shown, _) = self.subject_shown(component, subject)?;
+        let mut s = shown
+            .into_iter()
+            .next()
+            .ok_or_else(|| mitcad_model::notice::FeatureError::new("a body is gone").text())?;
+        if frame.effective(subject) == ViewFrame::Component {
+            s.transform = Transform::IDENTITY;
+        }
+        Ok(s)
     }
 
     fn shown_shape(&self, s: &Shown) -> Result<K::Shape, String> {
@@ -341,10 +370,9 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                 return None;
             };
             let (toward_eye, x_axis) = self
-                .subject_shown(component, subject)
-                .ok()
-                .and_then(|(shown, _)| shown.into_iter().next())
-                .and_then(|s| self.flat_axes(&s).ok())?;
+                .flat_shown(component, subject, view.frame)
+                .and_then(|s| self.flat_axes(&s))
+                .ok()?;
             let now = ViewDirection::Given { toward_eye, x_axis };
             (*direction != now).then_some(ViewKind::Base { direction: now })
         };

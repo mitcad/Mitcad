@@ -13,13 +13,19 @@ warning, with inside faces that the 3D view could not draw.
 
 One case a run (`--wall`, `--rounded` for the other shell type): the design
 with that thickness and the marker right after Shell1 is opened, so that the
-shell is built once. Then either
-- Shell1 is built: one valid solid on which Check Geometry finds no faces
-  crossing each other (and could finish looking); faces that cannot be drawn
-  are said in a warning (printed), or
-- Shell1 is refused, in words (no names, ids or coordinates) with at least
-  one face or edge of the body among its places.
-A Rounded wall is held to the same.
+shell is built once. Shell1 is built (mitcad#7333, both types): one valid
+solid on which Check Geometry finds no faces crossing each other (and could
+finish looking), every face of it one the 3D view can draw, so without the
+warning of faces that cannot be. (A warning that the shell's own check, which
+has five seconds, did not finish may stand: Check Geometry looks here.) A
+refusal is printed with its notice and fails the test.
+
+What it held before mitcad#7333: the boundary surfaces of the shoulders meet
+the plates' half-round tops at an angle that fades out where the corner's
+blend begins, over the last 0.19 mm turned round by the stitching's
+tolerance. The kernel lost the section of the two offsets there: Sharp, edges
+up to 4.4 mm off their curves and faces without triangles; Rounded, no closed
+offset at all.
 
 What Check Geometry finds on a built wall, the lines of the shell's trace
 that say which faces cross or cannot be drawn and why a way failed, and the
@@ -51,10 +57,8 @@ THICKNESS = "d23"
 CAUSES = re.compile(r"shell trace: (the wall's faces: .*|.*(?:failed|raised|refused|invalid|crosses).*)")
 MOST_CAUSES = 40
 WIDTH = 600  # characters of each
-
-
-def in_words(message):
-    return bool(message) and not re.search(r"E\{|F\d+[:.]|\d+\.\d{3}|BRep|Standard_|TopoDS|::", message)
+# The warning of a wall with faces that cannot be drawn, one or several.
+UNDRAWN = "broken, so "
 
 
 def prepared(design, work, wall, rounded):
@@ -127,31 +131,24 @@ def main():
     if made.get("status") not in ("ok", "warning"):
         notices = [n for n in made.get("notices") or [] if n.get("level") == "error"]
         notice = made.get("error_notice") or (notices[0] if notices else {})
-        message = notice.get("message") or ""
-        print(f"   {case}: refused: {json.dumps(notice)[:1500]}")
-        check("shell failed; " in message and in_words(message),
-              f"{case}: refused without saying why in words: {json.dumps(made)[:1500]}")
-        painted = [p for p in notice.get("places") or [] if p.get("kind") in ("face", "edge")]
-        check(painted, f"{case}: the refusal paints no face or edge: {json.dumps(notice)[:1500]}")
-        print(f"ok   {case}: refused in words, {len(painted)} faces and edges painted")
-        return
+        check(False, f"{case}: refused: {json.dumps(notice or made)[:1500]}")
 
     check(isinstance(checked, dict) and checked.get("bodies"),
           f"{case}: check_geometry answered {json.dumps(checked)[:600]}")
     body = checked["bodies"][0]
     print(f"   {case}: built; Check Geometry: {json.dumps(body)[:600]}")
     print(f"   {case}: status {made.get('status')}: {json.dumps(made.get('notices'))[:900]}")
-    # (Its trace's line where such a wall is kept.)
-    undrawn = "the wall is kept, with faces that cannot be drawn" in done.stderr
-    check(not undrawn or made.get("status") == "warning",
-          f"{case}: faces of the wall cannot be drawn and nothing says so")
+    # (Its trace's line where such a wall is kept, and the warning's words.)
+    undrawn = [n for n in made.get("notices") or [] if UNDRAWN in (n.get("message") or "")]
+    check(not undrawn and "the wall is kept, with faces that cannot be drawn" not in done.stderr,
+          f"{case}: faces of the wall cannot be drawn: {json.dumps(undrawn)[:900]}")
     crossing = [f for f in checked.get("findings") or [] if f.get("kind") == "intersecting_faces"]
     for finding in crossing[:20]:
         print(f"   crossing: faces {finding.get('faces')} edges {finding.get('edges')} at {finding.get('at')}")
     check(body.get("kind") == "solid" and body.get("valid"), f"{case}: not one valid solid: {json.dumps(body)[:600]}")
     check(not body.get("intersections_failed"), f"{case}: the check for crossing faces did not finish")
     check(not crossing, f"{case}: a wall was built and kept whose faces cross each other ({len(crossing)} findings)")
-    print(f"ok   {case}: one valid solid, no faces crossing each other")
+    print(f"ok   {case}: one valid solid, every face drawn, none crossing another")
 
 
 if __name__ == "__main__":

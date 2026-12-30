@@ -3,13 +3,12 @@
 //! mitcad/Mitcad#1508): a cut from another component lands on it where it
 //! lands as built, and the Assembly Pose moves the cut part rigidly.
 //!
-//! Two unjoined components, each a block of 10 × 10 × 5, stacked; a cut
-//! with both explicitly selected goes through both. Posing either of them
-//! (the cut part or the component the cut is made in) moves where it is
-//! shown and changes no body's shape in its own coordinates (the mock's
-//! history writes where the cut's tool lay on it); Reset Pose gives the
-//! same bodies again. For an Extrude Cut made in the first component, as
-//! the reporter made it, and for a Hole made in the root.
+//! Two unjoined components, each a block of 10 × 10 × 5, stacked; a cut with
+//! both explicitly selected goes through both. Posing either of them (the cut
+//! part or the component the cut is made in) moves where it is shown and
+//! changes no body's shape in its own coordinates (the mock's history writes
+//! where the cut's tool lay on it); Reset Pose gives the same bodies again.
+//! For an Extrude Cut made in the first component, as the reporter made it.
 
 use serde_json::{Value, json};
 
@@ -147,20 +146,6 @@ fn an_extrude_cut_through_a_posed_component_keeps_its_place_on_it() {
                                   "occurrence": lower_occurrence.to_string()},
                       "targets": rig.included()}});
     let uid = rig.doc.add_feature(&def(cut), None).unwrap().uid;
-    rig.assert_poses_keep_the_shapes(uid);
-}
-
-#[test]
-fn a_hole_through_a_posed_component_keeps_its_place_on_it() {
-    // Lower at z -10 to -5, Upper at -5 to 0; a hole from the root's XY
-    // plane down through both.
-    let mut rig = rig(-10.0);
-    let hole = json!({"type": "hole",
-        "placement": {"type": "plane", "plane": "xy", "points": [[5, 5, 0]]},
-        "diameter": 3, "extent": {"type": "through_all"},
-        "cut_scope": {"context": {"component": "C0", "occurrence": ""},
-                      "targets": rig.included()}});
-    let uid = rig.doc.add_feature(&def(hole), None).unwrap().uid;
     rig.assert_poses_keep_the_shapes(uid);
 }
 

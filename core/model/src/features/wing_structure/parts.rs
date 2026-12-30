@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use mitcad_wing::Within;
 use serde::{Deserialize, Serialize};
 
+use super::built::{Grain, LighteningOverride};
 use crate::features::path::CurvePath;
 
 fn yes() -> bool {
@@ -23,7 +24,7 @@ fn is_yes(value: &bool) -> bool {
 }
 
 /// Maps the optional value of the field `name` of what has the slot `at`.
-fn option<P, Q, E>(
+pub(super) fn option<P, Q, E>(
     at: &str,
     name: &str,
     value: &Option<P>,
@@ -314,6 +315,9 @@ pub struct RibGroupDef<P> {
     pub lower_allowance: Option<P>,
     #[serde(default, skip_serializing_if = "RibModeDef::is_flat")]
     pub mode: RibModeDef,
+    /// Which way the sheet's fibers run; left out: along the chord.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<Grain>,
 }
 
 impl<P> RibGroupDef<P> {
@@ -398,6 +402,7 @@ impl<P> RibGroupDef<P> {
             upper_allowance: option(at, "upper_allowance", &self.upper_allowance, f)?,
             lower_allowance: option(at, "lower_allowance", &self.lower_allowance, f)?,
             mode: self.mode,
+            grain: self.grain,
         })
     }
 }
@@ -492,6 +497,9 @@ pub struct RibOverrideDef<P> {
     pub mode: Option<RibModeDef>,
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     pub cutouts: Vec<CutoutOverride<P>>,
+    /// Its own limits for lightening openings.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub lightening: Vec<LighteningOverride<P>>,
 }
 
 impl<P> RibOverrideDef<P> {
@@ -566,6 +574,11 @@ impl<P> RibOverrideDef<P> {
                         clearance: option(&at, "clearance", &cutout.clearance, f)?,
                     })
                 })
+                .collect::<Result<_, E>>()?,
+            lightening: self
+                .lightening
+                .iter()
+                .map(|one| one.map_params(at, f))
                 .collect::<Result<_, E>>()?,
         })
     }
@@ -667,7 +680,7 @@ pub enum SparSectionDef<P> {
 }
 
 impl<P> SparSectionDef<P> {
-    fn map_params<Q, E>(
+    pub(super) fn map_params<Q, E>(
         &self,
         spar: &str,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,

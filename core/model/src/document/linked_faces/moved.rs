@@ -28,11 +28,13 @@
 //! The face so found is the only candidate; with none (the hole was
 //! deleted, or its size changed) or several (two holes of the same size
 //! both moved), the face is gone as before, so a reference to it is
-//! marked as broken and never jumps to a neighbouring hole.
+//! marked as broken and never jumps to a neighbouring hole. A sheet's
+//! hole, whose name is only a number (`counted.rs`, mitcad#7443), is followed
+//! so only where no neighbour can have taken its place.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Changed, Fate, Following, LinkedBody, LinkedFace, TOLERANCE, import_face};
+use super::{Changed, Fate, Following, LinkedBody, LinkedFace, TOLERANCE};
 use crate::datum::{SurfaceGeometry, Vec3};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
@@ -85,16 +87,18 @@ impl<K: Kernel> Following<'_, K> {
             Fate::Moved(k) => Some(k),
             Fate::Gone => None,
         };
-        // The faces of its size that other faces were found on.
+        // The faces of its size that other faces were found on (a wall named
+        // by a number is told from the others below).
+        let numbered = old_body.numbering.kind(old).is_some();
         let claimed: BTreeSet<u32> = old_body
             .faces
             .iter()
-            .filter(|f| f.number != number && same_size(&old.surface, &f.surface))
+            .filter(|f| !numbered && f.number != number && same_size(&old.surface, &f.surface))
             .filter_map(|f| found_at(f.number))
             .collect();
         let (Some(old_next), Some(new_next)) = (
-            neighbours(self.kernel, feature, &old_body.shape),
-            neighbours(self.kernel, feature, &new_body.shape),
+            self.neighbours(feature, &old_body.shape),
+            self.neighbours(feature, &new_body.shape),
         ) else {
             return Fate::Gone;
         };
@@ -113,6 +117,7 @@ impl<K: Kernel> Following<'_, K> {
             .iter()
             .filter(|f| same_size(&old.surface, &f.surface) && !claimed.contains(&f.number))
             .filter(|f| new_next.get(&f.number).is_some_and(|n| beside.is_subset(n)))
+            .filter(|f| self.number_tells(old_body, old, new_body, f))
             .map(|f| Candidate {
                 number: f.number,
                 overlap: axis_point(&f.surface).and_then(|to| {
@@ -134,8 +139,8 @@ impl<K: Kernel> Following<'_, K> {
         shift: Vec3,
     ) -> Option<usize> {
         let back = sub([0.0; 3], shift);
-        let old_name = import_face(feature, old.number);
-        let new_name = import_face(feature, new.number);
+        let old_name = self.face_name(feature, old.number);
+        let new_name = self.face_name(feature, new.number);
         let pairs = [
             (&old.points, shift, &new_body.shape, &new_name),
             (&new.points, back, &old_body.shape, &old_name),
@@ -154,6 +159,27 @@ impl<K: Kernel> Following<'_, K> {
             }
         }
         measured.then_some(on)
+    }
+
+    /// The faces of a linked body each face meets along an edge, by the
+    /// edges' names; None when the kernel cannot list the edges.
+    fn neighbours(&self, feature: FeatureUid, shape: &K::Shape) -> Option<Neighbours> {
+        let mut next = Neighbours::new();
+        for info in self.kernel.edges(shape).ok()? {
+            let Some(edge) = info.name.and_then(|n| n.parse::<EdgeName>().ok()) else {
+                continue;
+            };
+            let [a, b] = edge.faces();
+            let (Some(a), Some(b)) = (self.number_in(a, feature), self.number_in(b, feature))
+            else {
+                continue;
+            };
+            if a != b {
+                next.entry(a).or_default().insert(b);
+                next.entry(b).or_default().insert(a);
+            }
+        }
+        Some(next)
     }
 }
 
@@ -211,7 +237,7 @@ fn same_size(a: &SurfaceGeometry, b: &SurfaceGeometry) -> bool {
 }
 
 /// Face `feature:import(<j>)`'s number `j`, a whole face of the feature.
-fn number_of(face: &FaceName, feature: FeatureUid) -> Option<u32> {
+pub(super) fn number_of(face: &FaceName, feature: FeatureUid) -> Option<u32> {
     match &face.key {
         Some(RoleKey::Index(j))
             if face.feature == feature
@@ -222,26 +248,6 @@ fn number_of(face: &FaceName, feature: FeatureUid) -> Option<u32> {
         }
         _ => None,
     }
-}
-
-/// The faces of a linked body each face meets along an edge, by the
-/// edges' names; None when the kernel cannot list the edges.
-fn neighbours<K: Kernel>(kernel: &K, feature: FeatureUid, shape: &K::Shape) -> Option<Neighbours> {
-    let mut next = Neighbours::new();
-    for info in kernel.edges(shape).ok()? {
-        let Some(edge) = info.name.and_then(|n| n.parse::<EdgeName>().ok()) else {
-            continue;
-        };
-        let [a, b] = edge.faces();
-        let (Some(a), Some(b)) = (number_of(a, feature), number_of(b, feature)) else {
-            continue;
-        };
-        if a != b {
-            next.entry(a).or_default().insert(b);
-            next.entry(b).or_default().insert(a);
-        }
-    }
-    Some(next)
 }
 
 /// What became of face `number` from the faces that may have taken its

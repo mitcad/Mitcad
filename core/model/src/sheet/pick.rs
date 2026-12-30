@@ -33,6 +33,10 @@ use super::*;
 use crate::features::sheet_folded::SheetCorner;
 use crate::topo::SegmentKey;
 
+// Walls that carry an ordinary feature's names (mitcad#7820).
+#[path = "pick_walls.rs"]
+pub(crate) mod walls;
+
 /// What one face name of a sheet body stands for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PickedFace {
@@ -870,15 +874,21 @@ fn boundary(
         // the boundary's ends on the front surface in its own direction,
         // and how far along it the point lies, 0 at its start, 1 at its end.
         answer["line"] = json!({"start": front.point(a), "end": front.point(b)});
-        let d = [b[0] - a[0], b[1] - a[1]];
-        let length = d[0] * d[0] + d[1] * d[1];
-        if length > 0.0
-            && let Some(uv) = chart_uv(patch, at, thickness)
+        if let Some(uv) = chart_uv(patch, at, thickness)
+            && let Some(along) = share_along((a, b), uv)
         {
-            answer["along"] = json!(((uv[0] - a[0]) * d[0] + (uv[1] - a[1]) * d[1]) / length);
+            answer["along"] = json!(along);
         }
     }
     Ok(answer)
+}
+
+/// How far along the segment from `a` to `b` the point `uv` lies: 0 at its
+/// start, 1 at its end; None for a segment of no length.
+fn share_along((a, b): ([f64; 2], [f64; 2]), uv: [f64; 2]) -> Option<f64> {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let length = d[0] * d[0] + d[1] * d[1];
+    (length > 0.0).then(|| ((uv[0] - a[0]) * d[0] + (uv[1] - a[1]) * d[1]) / length)
 }
 
 /// The reference of the picked piece `chosen` of `curve` (one of `pieces`
@@ -1458,21 +1468,75 @@ fn same_corner(found: &SheetCorner, stored: &SheetCorner) -> bool {
         && piece(found.outgoing_piece, stored.outgoing_piece)
 }
 
+/// An edge of the body with its ends, in the body's coordinates.
+pub struct EdgeEnds {
+    pub name: String,
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+}
+
+/// Whether the answer of [`reference`] or [`corner_at`] is the corner
+/// `stored`.
+fn answers_corner(answer: &Value, stored: &SheetCorner) -> bool {
+    let found: Option<SheetCorner> = serde_json::from_value(answer["corner"].clone()).ok();
+    found.is_some_and(|c| same_corner(&c, stored))
+}
+
+/// The edge of the body that [`corner_at`] finds the stored corner by,
+/// whatever its faces are named (mitcad#7835): among the edges at the
+/// corner's vertices in its panel's chart. None when no edge runs through
+/// the thickness there, and, without reading the body's edges (`ends`),
+/// when the corner's curves do not meet.
+fn edge_through_corner<'a>(
+    state: &SheetState,
+    thickness: f64,
+    corner: &SheetCorner,
+    ends: &dyn Fn() -> &'a [EdgeEnds],
+) -> Option<String> {
+    let patch = chart(state, SheetDomainRef::Panel(corner.panel)).ok()?;
+    let vertices: Vec<[f64; 2]> = edges(patch)
+        .filter(|(contour, i, edge)| {
+            let next = &contour.edges[(i + 1) % contour.edges.len()];
+            edge.piece.curve == corner.incoming && next.piece.curve == corner.outgoing
+        })
+        .filter_map(|(_, _, edge)| edge.curve.point(edge.curve.range.last).ok())
+        .collect();
+    if vertices.is_empty() {
+        return None;
+    }
+    ends()
+        .iter()
+        .find(|edge| {
+            chart_uv(patch, Some(edge.start), thickness).is_some_and(|uv| {
+                vertices
+                    .iter()
+                    .any(|v| (v[0] - uv[0]).hypot(v[1] - uv[1]) <= ON_CHART)
+            }) && corner_at(state, thickness, edge.start, edge.end)
+                .is_ok_and(|answer| answers_corner(&answer, corner))
+        })
+        .map(|edge| edge.name.clone())
+}
+
 /// The thickness edge a stored corner of Corner Round or Corner Chamfer
 /// lies on in the body (the `sheet_corner_edges` query, mitcad#1766):
 /// among the body's edges (`listed`, with `at` a point on one), the edge
 /// between a wall of the corner's panel along one of its curves and
 /// another wall (of that panel, or the side of a bend for a corner beside
-/// a bend) that `reference` answers as this corner. A kernel that lists no
-/// edge between two walls gives the edge between the walls of the corner's
-/// two curves when `reference` answers that as the corner. None when the body
-/// has no edge there (a corner its round or bevel has taken away).
-pub fn corner_edge(
+/// a bend) that `reference` answers as this corner. Where none is, the edge
+/// that runs through the thickness at the corner (`ends`, the body's edges
+/// with their ends, asked only then): a wall an Extrude cut or another
+/// ordinary feature left keeps that feature's name until a sheet feature
+/// builds the body again (mitcad#7835). A kernel that lists no edge between
+/// two walls gives the edge between the walls of the corner's two curves
+/// when `reference` answers that as the corner. None when the body has no
+/// edge there (a corner its round or bevel has taken away).
+pub fn corner_edge<'a>(
     state: &SheetState,
     thickness: f64,
     corner: &SheetCorner,
     listed: &[String],
     at: &dyn Fn(&str) -> Option<[f64; 3]>,
+    ends: &dyn Fn() -> &'a [EdgeEnds],
 ) -> Option<String> {
     let panel = SheetDomainRef::Panel(corner.panel);
     let own = |face: &PickedFace| match face {
@@ -1482,11 +1546,8 @@ pub fn corner_edge(
         PickedFace::Surface(_) => false,
     };
     let answers = |name: &str, point: Option<[f64; 3]>| {
-        let Ok(answer) = reference(state, thickness, None, Some(name), point) else {
-            return false;
-        };
-        let found: Option<SheetCorner> = serde_json::from_value(answer["corner"].clone()).ok();
-        found.is_some_and(|c| same_corner(&c, corner))
+        reference(state, thickness, None, Some(name), point)
+            .is_ok_and(|answer| answers_corner(&answer, corner))
     };
     // The listed edges between two walls, with the faces they join.
     let between_walls: Vec<(&str, PickedFace, PickedFace)> = listed
@@ -1498,7 +1559,12 @@ pub fn corner_edge(
             walls.then_some((name.as_str(), a, b))
         })
         .collect();
-    if between_walls.is_empty() {
+    let named = between_walls
+        .iter()
+        .find(|(name, a, b)| (own(a) || own(b)) && answers(name, at(name)))
+        .map(|(name, _, _)| (*name).to_owned());
+    let found = named.or_else(|| edge_through_corner(state, thickness, corner, ends));
+    if found.is_none() && between_walls.is_empty() {
         let mut walls = [
             wall_name(corner.panel, &corner.incoming),
             wall_name(corner.panel, &corner.outgoing),
@@ -1507,10 +1573,7 @@ pub fn corner_edge(
         let name = format!("E{{{}|{}}}", walls[0], walls[1]);
         return answers(&name, None).then_some(name);
     }
-    between_walls
-        .into_iter()
-        .find(|(name, a, b)| (own(a) || own(b)) && answers(name, at(name)))
-        .map(|(name, _, _)| name.to_owned())
+    found
 }
 
 /// The `sheet_seam` query: the boundaries of a registered seam between two

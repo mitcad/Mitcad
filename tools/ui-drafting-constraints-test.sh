@@ -4,12 +4,10 @@
 # check-all sources: core/model-api/src/drafting_line.rs core/drafting/src/constraint core/drafting/src/constraint.rs core/drafting/src/command core/model/src/document/drawings.rs core/model-api/src/drafting_constraints.rs
 # check-all sources: tools/ui-scripts/drafting-constraints.mitcad-ui tools/ui-scripts/drafting-constraints.json app/sketch/ConstraintSymbolStrokes.hpp core/drafting/src/render core/drafting/src/render.rs core/model-api/src/drafting_view.rs
 # 2D drafting constraints (mitcad#4753) through the real UI, the shared
-# input script tools/ui-scripts/drafting-constraints.mitcad-ui (also run by
-# tools/ui-windows-drafting-constraints-test.ps1 and
-# tools/ui-macos-drafting-constraints-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-constraints.json: Drawing1 with one A3
-# sheet, a slanted line in its paper space): Geometric Constraint typed by
-# its alias levels the line clicked with Horizontal, Dimensional
+# input script tools/ui-scripts/drafting-constraints.mitcad-ui on the design
+# that mitcad-cli makes (tools/ui-scripts/drafting-constraints.json: Drawing1
+# with one A3 sheet, a slanted line in its paper space): Geometric Constraint
+# typed by its alias levels the line clicked with Horizontal, Dimensional
 # Constraint makes it 80 long as d1, each as one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -20,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-constraints.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-constraints.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-constraints.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

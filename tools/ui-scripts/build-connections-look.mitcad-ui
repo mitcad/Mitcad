@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# The pictures of tools/ui-build-connections-look.sh (mitcad#7472), which
+# says what to look for in them, on two posts of the parts library's 20 x 20
+# I-type slot 5 profile, 220 mm apart.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 900
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# Profile: the Connection row, the picker, a connection previewed.
+mark
+command build.profile
+wait-log '^Command Profile started' 30
+wait-idle
+type-in '^Panel Profile input length at ' '200'
+wait-idle
+mark
+click-view-point 10,0,250
+wait-log '^Inspect Profile: place side, length 200[.]00 mm ' 30
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-panel-none.png'
+mark
+click-logged '^Panel Profile input connection at '
+wait-log '^Part picker tile mitcad-parts/standard-i5.* at ' 30
+focus-dialog '^Component Picker - Connection$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-picker.png'
+mark
+dialog-click-logged '^Part picker tile mitcad-parts/standard-i5.* at '
+wait-log '^Inspect Profile: .*; connection standard-i5: 2 made, ' 30
+focus-main
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-preview.png'
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-panel.png'
+mark
+key Return
+wait-log '^Placed with 2 connection[(]s[)]' 60
+wait-idle 30
+key Escape
+wait-idle
+
+# Connector: the junction as it is joined, and the picker with None.
+mark
+command build.connector
+wait-log '^Panel Connector choices: .*, part=connection:mitcad-parts[|]standard-i5,' 30
+wait-log '^Inspect Connector: asks: The profiles are joined this way already' 30
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-connector.png'
+mark
+click-logged '^Panel Connector input part at '
+wait-log '^Part picker tile mitcad-parts/direct-i5.* at ' 30
+focus-dialog '^Component Picker - Connector$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-connector-picker.png'
+focus-main
+key Escape
+wait-idle
+
+# Cut List: the ends' codes.
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log '^Cut list row: .*, codes A ' 30
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${CONNECTIONS_LOOK}-cut-list.png'

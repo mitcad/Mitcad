@@ -28,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-selection-components.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-selection-components.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/selection-components.mitcad-ui
 ui_start_display
@@ -67,7 +67,10 @@ selection_components() {
   ui_expect_log 'TestDriver: quit' "$name: every step ran"
 }
 
-selection_components "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  selection_components "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   selection_components "Docked" --chrome=docked
 fi

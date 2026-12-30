@@ -20,8 +20,7 @@
 #   7. Rectangle On the Sheet: four lines from two corners, undone in one
 #      step and redone.
 #   8. Export PDF writes the sheet.
-# Run by tools/ui-drawing-view-sketch-test.sh (Linux) and
-# tools/ui-windows-drawing-view-sketch-test.ps1 (Windows).
+# Run by tools/ui-drawing-view-sketch-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -50,6 +49,25 @@ mark
 model-command '{"cmd":"set_parameter","name":"length","value":60}'
 wait-log '^Drawing line 1 from 130[.]00,135[.]00 to 190[.]00,165[.]00$'
 expect-no-log '^Drawing annotations drawn: .*1 broken'
+wait-idle
+# Its second end dragged onto the corner below (mitcad#5003): that corner's
+# reference, the first end's kept; undone.
+mark
+drawing-sheet-click 145 142.5
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+mark
+drawing-sheet-drag 190 165 189.6 135.4
+wait-log '^Drawing annotation 1 end 1 dragged to 190[.]0,135[.]0'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"points")(?=.*"refs":\[\{"body":"F2[.]b0".*\},\{"body":"F2[.]b0")'
+wait-log '^Drawing line 1 from 130[.]00,135[.]00 to 190[.]00,135[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing line 1 from 130[.]00,135[.]00 to 190[.]00,165[.]00$'
+wait-idle
+key Escape
 wait-idle
 
 # 3. Hatch at 135 degrees inside the plate, left of the hole.

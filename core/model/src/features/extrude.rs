@@ -49,6 +49,10 @@ pub(crate) use profile_edges::{EdgeProfile, REVOLVE_SURFACE_ONLY};
 // What an extrusion reads of its sketch: its regions alone (mitcad#6080).
 mod profile_read;
 pub use profile_read::ProfileRead;
+pub(super) use profile_read::narrow as narrow_profiles;
+// New Bodies and New Components: the tool of each selected area
+// (mitcad#7513).
+mod area_tools;
 // The tool made once for the several evaluations of a preview (mitcad#6402).
 mod previewed_tools;
 pub(crate) use previewed_tools::PreviewedTools;
@@ -68,6 +72,14 @@ pub struct ProfileRef {
     /// path is linked to gets the path's link (mitcad#7083).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<OccurrenceLink>,
+    /// The number the body and the component an Extrude or a Revolve makes
+    /// of this profile are known by (New Bodies and New Components, mitcad#7513),
+    /// whatever the profile's place in the list. The document gives it when
+    /// the feature is added or edited and keeps it for the profiles an edit
+    /// keeps; profiles of one number are one area. None, and not read, for
+    /// every other operation and feature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<u32>,
 }
 
 impl ProfileRef {
@@ -77,7 +89,14 @@ impl ProfileRef {
             sketch,
             region,
             link: None,
+            area: None,
         }
+    }
+
+    /// Whether both name the same region at the same place, whatever
+    /// numbers they have.
+    pub fn same_region(&self, other: &Self) -> bool {
+        self.sketch == other.sketch && self.region == other.region && self.link == other.link
     }
 }
 
@@ -257,7 +276,9 @@ pub struct ThinSide<P = ParamId> {
 }
 
 /// The Operation setting. A new component makes new bodies in a new
-/// component placed in the feature's own (F6).
+/// component placed in the feature's own (F6). The last two are Extrude's
+/// and Revolve's alone (mitcad#7513): the definitions of the other features refuse them
+/// in words as they are read (`features::refuse_per_area`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
@@ -266,11 +287,29 @@ pub enum Operation {
     Cut,
     Intersect,
     NewComponent,
+    /// A body of its own for each selected area, touching ones too.
+    NewBodies,
+    /// A component of its own for each selected area, its body in it.
+    NewComponents,
 }
 
 impl Operation {
     pub fn makes_bodies(self) -> bool {
-        matches!(self, Self::NewBody | Self::NewComponent)
+        matches!(
+            self,
+            Self::NewBody | Self::NewComponent | Self::NewBodies | Self::NewComponents
+        )
+    }
+
+    /// Whether each selected area makes a body or a component of its own
+    /// (mitcad#7513).
+    pub fn per_area(self) -> bool {
+        matches!(self, Self::NewBodies | Self::NewComponents)
+    }
+
+    /// Whether the bodies go into a component, or components, of their own.
+    pub fn makes_components(self) -> bool {
+        matches!(self, Self::NewComponent | Self::NewComponents)
     }
 }
 
@@ -408,14 +447,33 @@ pub struct ExtrudeDef<P = ParamId> {
     pub keep_appearances: bool,
     /// Whether a one-sided extent up to an object goes toward the object
     /// moved by its offset, as MitCad did before 0.97, not toward the object
-    /// where it lies itself (mitcad#6978): set on the extrusions of a design
-    /// saved then when it is read (`file/extrude_directions.rs`,
-    /// mitcad#7491), so that they end where they did; kept by an edit that
-    /// leaves it out ([`ExtrudeDef::settle_direction`]). None or false: the
-    /// object itself decides, as for every new extrusion. The file has it
-    /// at its top level, not here.
+    /// where it lies itself (mitcad#6978); a body face's own sweep never
+    /// turned round then, and with it does not (mitcad#7495). Set on the
+    /// extrusions of a design saved then when it is read
+    /// (`file/extrude_directions.rs`, mitcad#7491), so that they end where
+    /// they did; kept by an edit that leaves it out
+    /// ([`ExtrudeDef::settle_direction`]). None or false: the object itself
+    /// decides, as for every new extrusion. The file has it at its top
+    /// level, not here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction_by_offset: Option<bool>,
+    /// New Bodies and New Components of picked curves or body edges
+    /// (mitcad#7513): the number of the area each belongs to, in the order
+    /// they are listed (`thin.curves`, `thin.edges`, `profile_edges`, or
+    /// the curves of `profile_curves` one entry after the other). Given by
+    /// the document as [`ProfileRef::area`] is; empty for profiles and
+    /// other operations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<u32>,
+    /// The number the next new area gets when it is past the largest in
+    /// use, so that a new area never takes the bodies and the component of
+    /// one that was removed. Zero: one more than the largest in use.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub next_area: u32,
+}
+
+pub(super) fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// The walls an ordinary cut leaves in a folded sheet's material
@@ -606,18 +664,16 @@ impl<P> ExtrudeDef<P> {
             profile_edges: self.profile_edges.clone(),
             keep_appearances: self.keep_appearances,
             direction_by_offset: self.direction_by_offset,
+            areas: self.areas.clone(),
+            next_area: self.next_area,
         })
     }
 
-    /// The offset of a one-sided extent up to an object swept from profiles,
-    /// curves or edges, or as thin walls: the extrusions whose direction it
-    /// had a say in before MitCad 0.97 (`direction_by_offset`). None for
-    /// every other one; a body face's own sweep finds its way itself
-    /// (mitcad#6987).
+    /// The offset of a one-sided extent up to an object: the extrusions it
+    /// could send away from the object before MitCad 0.97
+    /// (`direction_by_offset`), a body face's own sweep too (mitcad#7495).
+    /// None for every other one.
     pub(crate) fn directing_offset(&self) -> Option<&P> {
-        if self.profile_face.is_some() && self.thin.is_none() {
-            return None;
-        }
         match &self.extent {
             Extent::ToObject {
                 offset,
@@ -721,7 +777,7 @@ pub(crate) fn profile_references(profiles: &[ProfileRef], references: &mut Refer
 pub(crate) fn distinct_profiles(profiles: Vec<ProfileRef>) -> Vec<ProfileRef> {
     let mut distinct: Vec<ProfileRef> = Vec::new();
     for profile in profiles {
-        if !distinct.contains(&profile) {
+        if !distinct.iter().any(|p| p.same_region(&profile)) {
             distinct.push(profile);
         }
     }
@@ -899,7 +955,7 @@ pub(crate) fn found_regions<'a>(
 /// traces an outline finds the other piece alone, and the slot's end
 /// would be lost. A reference picked alone (a part of an area on purpose)
 /// finds what it found before.
-fn add_found_together(
+pub(super) fn add_found_together(
     sketch: &SketchOutput,
     profiles: &[ProfileRef],
     regions: &mut Vec<ProfileRegion>,
@@ -991,16 +1047,27 @@ pub(crate) fn profile_regions<K: Kernel>(
     let found = profile_regions_on_faces(ctx, profiles)?;
     // A sketch on a curved face's profiles lie on the face (mitcad#1768):
     // Extrude and Emboss take them, along the face's normals.
-    if found.0.developed.is_some() {
-        let name = profiles
-            .first()
-            .map(|p| ctx.feature_name(p.sketch))
-            .unwrap_or_default();
-        return Err(format!(
-            "{name} lies on a curved face: only Extrude and Emboss take its profiles"
-        ));
-    }
+    refuse_curved(ctx, profiles, &found.0)?;
     Ok(found)
+}
+
+/// Refuses the profiles of a sketch on a curved face, for a feature that
+/// takes those of a plane alone.
+pub(super) fn refuse_curved<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    profiles: &[ProfileRef],
+    sketch: &SketchOutput,
+) -> Result<(), String> {
+    if sketch.developed.is_none() {
+        return Ok(());
+    }
+    let name = profiles
+        .first()
+        .map(|p| ctx.feature_name(p.sketch))
+        .unwrap_or_default();
+    Err(format!(
+        "{name} lies on a curved face: only Extrude and Emboss take its profiles"
+    ))
 }
 
 /// [`profile_regions`] of a sketch on a plane or on a cylindrical or
@@ -1060,7 +1127,12 @@ pub(crate) fn apply_operation<K: Kernel>(
         ..FeatureOutput::default()
     };
     let op = match operation {
-        Operation::NewBody | Operation::NewComponent => {
+        // (New Bodies and New Components take each area's tool alone,
+        // `areas.rs`: no feature hands them one tool of all.)
+        Operation::NewBody
+        | Operation::NewComponent
+        | Operation::NewBodies
+        | Operation::NewComponents => {
             for solid in ctx.kernel.solids(&tool).map_err(|e| e.to_string())? {
                 output.changes.push(BodyChange::Set(ctx.new_body(), solid));
             }
@@ -1123,6 +1195,9 @@ impl FeatureInfo for ExtrudeDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.operation.per_area() {
+            super::areas::check(self.surface, self.profile_face.is_some())?;
+        }
         if self.sheet_walls.is_some() && self.operation != Operation::Cut {
             return Err("only a cut chooses the walls it leaves in sheet metal".to_owned());
         }
@@ -1387,7 +1462,11 @@ impl FeatureInfo for ExtrudeDef {
     }
 
     fn new_component(&self) -> bool {
-        self.operation == Operation::NewComponent
+        self.operation.makes_components()
+    }
+
+    fn component_areas(&self) -> Option<Vec<u32>> {
+        super::areas::component_areas(self)
     }
 
     fn changed_bodies(&self) -> ChangedBodies {
@@ -1444,6 +1523,10 @@ impl ExtrudeDef {
         if self.surface {
             return self.surface_output(ctx);
         }
+        // Each area by itself (mitcad#7513).
+        if self.operation.per_area() {
+            return self.areas_output(ctx);
+        }
         if let Some(face) = &self.profile_face {
             // A body face as the profile (mitcad#535), through all of the
             // participants (mitcad#2033).
@@ -1479,25 +1562,8 @@ impl ExtrudeDef {
         }
         if let (Some(face), Extent::Distance { distance, .. }) = (&self.wrap, &self.extent) {
             // Wrapped onto a cylinder or a cone (mitcad#473), as an emboss.
-            let d = ctx.param(*distance)?;
-            let raise = (d > 0.0) != self.flip;
             let participants = participant_bodies(ctx, self.operation, &self.participants)?;
-            let tool = super::emboss::wrapped_tool(
-                ctx,
-                sketch.frame,
-                &regions,
-                face,
-                d.abs(),
-                raise,
-                super::emboss::WrapOffsets::default(),
-                0.0,
-            )?
-            .ok_or_else(|| {
-                format!(
-                    "to wrap the profiles onto face {}, it must be cylindrical or conical",
-                    face.face
-                )
-            })?;
+            let tool = self.wrap_tool(ctx, &sketch, &regions, face, *distance)?;
             return apply_operation(ctx, self.operation, participants, tool, "extrusion");
         }
         let discovery = self
@@ -1562,6 +1628,10 @@ impl ExtrudeDef {
 impl<K: Kernel> Evaluate<K> for ExtrudeDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let mut output = self.evaluate_bodies(ctx)?;
+        // A New Body that was New Bodies keeps its bodies' ids (mitcad#7513).
+        if !self.surface {
+            output = super::areas::own_ids(ctx, self, output);
+        }
         // A join that merges several bodies into one keeps the looks of
         // the faces of those merged into it (mitcad#5763).
         if self.keep_appearances && self.operation == Operation::Join {
@@ -1638,6 +1708,8 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
         // Objects the original took away are found as it found them.
         let outer = ctx.objects_before.replace(feature);
         let tool = match (&self.profile_face, self.wall_edges(), &sketch) {
+            // Each area by itself, as the original's (mitcad#7513).
+            _ if self.operation.per_area() => self.placed_areas(ctx, feature, placement),
             (Some(face), _, _) if self.thin.is_some() => {
                 self.face_wall_tool(ctx, face, &participants, feature, Some(placement))
             }
@@ -1719,6 +1791,36 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
 }
 
 impl ExtrudeDef {
+    /// The profiles `regions` wrapped onto a cylindrical or conical face
+    /// (mitcad#473) and grown along its normals by the distance.
+    fn wrap_tool<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        sketch: &SketchOutput,
+        regions: &[ProfileRegion],
+        face: &super::reference::FaceRef,
+        distance: ParamId,
+    ) -> Result<K::Shape, String> {
+        let d = ctx.param(distance)?;
+        let raise = (d > 0.0) != self.flip;
+        super::emboss::wrapped_tool(
+            ctx,
+            sketch.frame,
+            regions,
+            face,
+            d.abs(),
+            raise,
+            super::emboss::WrapOffsets::default(),
+            0.0,
+        )?
+        .ok_or_else(|| {
+            format!(
+                "to wrap the profiles onto face {}, it must be cylindrical or conical",
+                face.face
+            )
+        })
+    }
+
     /// Whether this scoped cut, which reached no body, would cut one with
     /// its direction flipped (mitcad#1676). Only a kernel's out of memory
     /// or cancellation is an error; a flipped tool that cannot be built
@@ -1826,30 +1928,7 @@ impl ExtrudeDef {
             .developed
             .as_ref()
             .ok_or("the sketch is not on a curved face")?;
-        if self.thin.is_some() {
-            return Err("an extrusion of a sketch on a curved face has no thin walls".to_owned());
-        }
-        if self.wrap.is_some() {
-            return Err(
-                "an extrusion of a sketch on a curved face lies on that face already: it wraps \
-                 onto no other face"
-                    .to_owned(),
-            );
-        }
-        if self.direction.is_some() {
-            return Err(
-                "an extrusion of a sketch on a curved face goes along the face's normals, not \
-                 along a direction"
-                    .to_owned(),
-            );
-        }
-        if !matches!(self.start, Start::ProfilePlane) {
-            return Err(
-                "an extrusion of a sketch on a curved face starts on the face, not at an offset \
-                 or an object"
-                    .to_owned(),
-            );
-        }
+        self.check_developed()?;
         // A Join's dormant cut targets do nothing, as on a plane.
         let discovery = self
             .active_cut_scope()
@@ -1877,6 +1956,36 @@ impl ExtrudeDef {
             },
             _ => apply_operation(ctx, self.operation, participants, tool, "extrusion"),
         }
+    }
+
+    /// Refuses what an extrusion of a sketch on a curved face does not
+    /// take.
+    fn check_developed(&self) -> Result<(), String> {
+        if self.thin.is_some() {
+            return Err("an extrusion of a sketch on a curved face has no thin walls".to_owned());
+        }
+        if self.wrap.is_some() {
+            return Err(
+                "an extrusion of a sketch on a curved face lies on that face already: it wraps \
+                 onto no other face"
+                    .to_owned(),
+            );
+        }
+        if self.direction.is_some() {
+            return Err(
+                "an extrusion of a sketch on a curved face goes along the face's normals, not \
+                 along a direction"
+                    .to_owned(),
+            );
+        }
+        if !matches!(self.start, Start::ProfilePlane) {
+            return Err(
+                "an extrusion of a sketch on a curved face starts on the face, not at an offset \
+                 or an object"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// The tool of a developed sketch's profiles (mitcad#1768): raised out
@@ -1937,10 +2046,7 @@ impl ExtrudeDef {
                     return Ok((sketch, regions));
                 }
                 if sketch.developed.is_some() {
-                    return Err(
-                        "a profile offset needs a sketch on a plane; this sketch lies on a curved face"
-                            .to_owned(),
-                    );
+                    return Err(OFFSET_ON_CURVED_FACE.to_owned());
                 }
                 let frame = sketch.frame;
                 let regions = super::profile_offset::offset_profiles(
@@ -2477,6 +2583,10 @@ impl ExtrudeDef {
     }
 }
 
+/// The refusal of a profile offset of a sketch on a curved face.
+const OFFSET_ON_CURVED_FACE: &str =
+    "a profile offset needs a sketch on a plane; this sketch lies on a curved face";
+
 /// What a surface extrusion sweeps beside its profiles' walls.
 #[derive(Clone, Copy)]
 enum Sheet<'a> {
@@ -2826,6 +2936,7 @@ impl ExtrudeDef {
             walls1,
             walls2,
             profile_offset,
+            direction_by_offset: self.direction_by_offset == Some(true),
         };
         ctx.kernel
             .extrude_face(&spec)

@@ -8,15 +8,14 @@
 # check-all sources: tools/ui-scripts/sketch3d-rotation.json tools/cli
 # The free rotation of a 3D sketch's placement plane (mitcad#1661) through
 # the real UI, the shared input script
-# tools/ui-scripts/sketch3d-rotation.mitcad-ui (also run by
-# tools/ui-windows-sketch3d-rotation-test.ps1) on a design that mitcad-cli
+# tools/ui-scripts/sketch3d-rotation.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/sketch3d-rotation.json): a route drawn with the
-# rotated plane. Rotate X 90 typed and Axis and Length 30 along the rotated Y put
-# the end at (40, 0, 30); the Z handle dragged turns the plane by whole
-# degrees and the next end stays in the sketch's XZ plane; a circle
-# drawn on the rotated plane carries its frame (mitcad#1661); Reset, Show
-# Handles and Show Plane; the sketch's stored frame is the same when it
-# is opened again, and the plane is its XY.
+# rotated plane. Rotate X 90 typed and Axis and Length 30 along the rotated Y
+# put the end at (40, 0, 30); the Z handle dragged turns the plane by whole
+# degrees and the next end stays in the sketch's XZ plane; a circle drawn on
+# the rotated plane carries its frame (mitcad#1661); Reset, Show Handles and
+# Show Plane; the sketch's stored frame is the same when it is opened again,
+# and the plane is its XY.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-rotation-test.sh
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch3d-rotation.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch3d-rotation.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-rotation.mitcad-ui

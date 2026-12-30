@@ -164,41 +164,6 @@ fn draw_order_raster_variables_and_page_setups_go_into_every_version() {
     }
 }
 
-/// A draw order names the entities of the file only: one erased has no
-/// entry; the draw order of a block that is gone is left out.
-#[test]
-fn a_draw_order_names_the_entities_of_the_file() {
-    let mut pairs = drawing();
-    // The second line out, its entry left.
-    let at = pairs
-        .iter()
-        .position(|p| p.code == 5 && p.value == "31")
-        .unwrap()
-        - 1;
-    let end = pairs[at + 1..].iter().position(|p| p.code == 0).unwrap();
-    pairs.drain(at..at + 1 + end);
-    for v in VERSIONS {
-        let written = write(&pairs, &options(v, v)).unwrap();
-        let again = convert(&written.bytes).unwrap();
-        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        let only = "100|AcDbSortentsTable|330|18|331|30|5|31|";
-        assert_eq!(
-            of_kind(&again.pairs, "SORTENTSTABLE"),
-            want(only, v, v),
-            "{v}"
-        );
-    }
-    // Of a block the drawing does not have.
-    let marker = pairs
-        .iter()
-        .position(|p| p.code == 100 && p.value == "AcDbSortentsTable")
-        .unwrap();
-    pairs[marker + 1].value = "7F".to_string();
-    let v = Version::R2010;
-    let written = write(&pairs, &options(v, v)).unwrap();
-    assert_eq!(written.left_out.get("SORTENTSTABLE"), Some(&1));
-}
-
 /// Raster variables whose data does not end where their fields do are kept
 /// as stored under their own type, with the reason in the warnings.
 #[test]

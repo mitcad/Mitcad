@@ -11,7 +11,8 @@
 # check-all sources: app/cloud/MainWindowCloud.cpp app/web/MainWindowWeb.cpp
 # check-all sources: app/resources/layout/default.json app/framework/CommandLayout.cpp app/commands/InspectCommands.cpp
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975),
-# through the real UI, in the Docked and the Floating layout: SOLID's
+# through the real UI, in the Floating layout (in the Docked one in the
+# test's Docked run, ui-solid-menus-docked): SOLID's
 # MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
 # SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY,
 # RULES and CONSTRUCT (mitcad#3955), MESH's INSERT, REPAIR, MODIFY, CONVERT and
@@ -24,7 +25,6 @@
 # ribbon logs them when it makes the group ("Ribbon group SOLID/MODIFY
 # buttons: ..."). Surface and Sheet Parts show SOLID's CONSTRUCT group too
 # (a second place, mitcad#1975).
-# The Windows counterpart: tools/ui-windows-solid-menus-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-solid-menus-test.sh
@@ -36,6 +36,8 @@ export MITCAD_CLOUD_AVAILABLE=1
 
 MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
+# The edits of a body's faces by themselves (mitcad#7919).
+MODIFY="$MODIFY | Synchronous Modeling > [Linear Dimension | Radial Dimension | Move Face | Offset Face | Replace Face | Offset Surface | Delete Face]"
 MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body"
 # The Mesh menu: second places of the Mesh tab's tools, Convert Mesh first
 # (mitcad#5250).
@@ -78,7 +80,7 @@ CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinate
 CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
-INSPECT="Measure | Interference | Motion Study… | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
+INSPECT="Measure | Interference | Motion Study… | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Wing Parameter | Physical Properties | Center of Mass | Add Comment"
 # Insert in five sections, Insert from Library its one button (mitcad#4193).
 INSERT="Insert from Library | Insert Component | From an Open Design… | Component from Web… | Insert Board…"
 INSERT="$INSERT | - | Import… | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points"
@@ -209,10 +211,16 @@ check_layout() {
 }
 
 ui_start_display
-ui_start_app
-check_layout "Docked"
-ui_stop_app
-ui_start_app --chrome=floating
-check_layout "Floating"
+# One pass a run: Floating in the test's own, Docked in its Docked run; the
+# start leaves the layout to the run (ui_start_app). With a start for each
+# layout the test's own run checked Floating twice, once under Docked's name
+# (mitcad#7881), so each pass checks which layout it got.
+for layout in Docked Floating; do
+  ui_layout_pass "$layout" || continue
+  ui_start_app
+  ui_expect_log "Chrome: ${layout,,}" "$layout: the window in that layout"
+  check_layout "$layout"
+  ui_stop_app
+done
 
 ui_finish "UI solid menus test"

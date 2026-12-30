@@ -159,7 +159,8 @@ void test_curve_kept_where_the_surfaces_part_beyond_the_edge() {
 // The boundary: the surfaces part within the edge's own range (the ramp up
 // to u = 5, z = (5 - u) / 4): the curve is not on the 3D curve there, so it
 // is not kept, and the edge is not left exact: it has both its curves and
-// says that they part (not same-parameter).
+// says that they part (not same-parameter, or only within a tolerance that
+// wide).
 void test_curve_not_kept_where_the_surfaces_part_within_the_edge() {
   const Extended e = extended(ramp(5.0, 2.25));
   CHECK(e.done);
@@ -171,7 +172,9 @@ void test_curve_not_kept_where_the_surfaces_part_within_the_edge() {
   double first = 0.0, last = 0.0;
   CHECK(!BRep_Tool::Curve(e.edge, first, last).IsNull());
   CHECK(!BRep_Tool::CurveOnSurface(e.edge, e.surface, TopLoc_Location(), first, last).IsNull());
-  CHECK(!BRep_Tool::SameParameter(e.edge));
+  // (Since patch 7333 the curve keeps its parameters, and the edge may be
+  // same-parameter within the 1.7 mm the two part by.)
+  CHECK(!BRep_Tool::SameParameter(e.edge) || BRep_Tool::Tolerance(e.edge) > 1.0);
 }
 
 } // namespace

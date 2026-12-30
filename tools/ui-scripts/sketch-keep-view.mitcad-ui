@@ -24,8 +24,7 @@
 #      Edit Sketch turns as in 1.
 # Preferences is a dialog on Windows and Linux, applied with OK (Return in
 # the empty search field, mitcad#2187).
-# Run by tools/ui-sketch-keep-view-test.sh (Linux) and
-# tools/ui-windows-sketch-keep-view-test.ps1 (Windows).
+# Run by tools/ui-sketch-keep-view-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

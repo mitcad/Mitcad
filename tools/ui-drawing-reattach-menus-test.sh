@@ -10,7 +10,7 @@
 # tools/ui-scripts/drawing-dimension-picks.json: Perpendicular to Edge
 # chosen after the first pick keeps it and writes both picks and the edge
 # in one step; Tangent Near and Tangent Far against a pick clicked and one
-# kept, disabled before there is one; Cancel and a right click elsewhere
+# kept, offered before there is one; Cancel and a right click elsewhere
 # cancel; every pick made stays marked until Re-attach ends.
 # In both layouts: the Type is shown in the layout's own panel, and its
 # rebuild gives the keyboard back to the sheet (Enter after the menu).
@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-reattach-menus.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-reattach-menus.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-reattach-menus.mitcad-ui
 "$cli" run "$here/ui-scripts/drawing-dimension-picks.json" --save "$work/made.mitcad" || exit 1
@@ -53,7 +53,10 @@ menus() {
   ui_expect_log 'TestDriver: done' "$name: Re-attach by its right-click menus"
 }
 
-menus Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  menus Floating --chrome=floating
+fi
 if ui_layout_part docked; then
   menus Docked --chrome=docked
 fi

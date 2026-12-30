@@ -84,3 +84,5 @@ mod cut_sheet_system_7222_tests;
 // A component's Manufacturing Method and the Sheet Rules' limits for the
 // Manufacturing Check (mitcad#7292).
 mod manufacturing_method_7292_tests;
+// Solids that are plates made sheet parts, and their saw plan.
+mod sheet_parts_detected_tests;

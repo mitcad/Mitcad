@@ -468,8 +468,10 @@ fn plan_shaft<K: Kernel>(
         Some(o) => Some(o),
         None => free_occurrence(doc, component, host)?,
     };
-    // The shaft: its frame in the component's coordinates, its joint side
-    // and the sign of that frame's z against the way it goes in.
+    // The shaft: its frame in the component's coordinates, where the
+    // occurrence's own joints have it when it is flexible (mitcad#7891),
+    // its joint side and the sign of that frame's z against the way it
+    // goes in.
     let mut r = doc.resolver();
     let (a_geometry, a_path, frame_a, s_a, shaft_diameter) = match &input.shaft {
         Some(pick) => {
@@ -494,7 +496,9 @@ fn plan_shaft<K: Kernel>(
             let local =
                 mitcad_model::internal::joints::origin_frame(&mut r, &geometry).map_err(refuse)?;
             let s = sign_along(&local, shaft.direction);
-            let frame = doc.path_transform(&path).after(&local);
+            let frame = doc
+                .path_transform_in(occurrence.as_slice(), &path)
+                .after(&local);
             (geometry, path, frame, s, Some(shaft.diameter))
         }
         None => {
@@ -505,7 +509,7 @@ fn plan_shaft<K: Kernel>(
                 ));
             }
             let frame = doc
-                .frames_under(component)
+                .frames_in(occurrence.as_slice(), component)
                 .into_iter()
                 .find(|f| f.frame.spec.kind == MountKind::Shaft)
                 .ok_or_else(|| {
@@ -697,6 +701,8 @@ fn plan_shaft<K: Kernel>(
         start: BTreeMap::new(),
         offset_from: Default::default(),
         gap: None,
+        place: None,
+        aim: None,
     });
     let host_of = |p: [f64; 3]| b_place.apply_point(p);
     plan.mouth = Some(host_of(hole.mouth));

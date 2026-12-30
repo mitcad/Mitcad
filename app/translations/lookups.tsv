@@ -2738,6 +2738,7 @@ QObject	Inside Size		-
 QObject	Inside Thickness		-
 QObject	Inside corner edges, faces whose inside corners run along the tool axis, or a body for all of them		-
 QObject	Interference		-
+QObject	Interference	press fit	-
 QObject	Intermittent		-
 QObject	Internal Gear		-
 QObject	Intersect		-
@@ -3114,12 +3115,12 @@ QObject	Offset Along Thickness		-
 QObject	Offset Along Width		-
 QObject	Offset Curve		-
 QObject	Offset Direction		-
+QObject	Offset Distance		-
+QObject	Offset Distance 2		-
 QObject	Offset Face		-
 QObject	Offset Mesh		-
 QObject	Offset Plane		-
 QObject	Offset Plane Through Point		-
-QObject	Offset Position		-
-QObject	Offset Position 2		-
 QObject	Offset Surface		-
 QObject	Offset Surface: the surface moved. Shell: a closed wall of a thickness		-
 QObject	Offset moves the face; Straight runs it out unturned; Along the Walls turns it with them		-
@@ -3277,6 +3278,9 @@ QObject	Pins		-
 QObject	Pins per Cut		-
 QObject	Pipe		-
 QObject	Pitch		-
+QObject	Pitch	a roof's slope	-
+QObject	Pitch	a view's turn up or down	-
+QObject	Pitch	the spacing of a row	-
 QObject	Pitch Correction		-
 QObject	Pitch X		-
 QObject	Pitch Y		-
@@ -3521,6 +3525,7 @@ QObject	Rib Length		-
 QObject	Rib Offset		-
 QObject	Rib Thickness		-
 QObject	Ribs		-
+QObject	Ribs	crush ribs	-
 QObject	Right		-
 QObject	Right drag		-
 QObject	Right-handed about the axis		-
@@ -5747,15 +5752,10 @@ mitcad::LibraryBrowser	&Insert		-
 mitcad::LibraryBrowser	&Linked		-
 mitcad::LibraryBrowser	&Update		-
 mitcad::LibraryBrowser	&Version:		-
-mitcad::LibraryBrowser	<p>No library is fetched yet. Press <b>Update</b> to fetch the enabled libraries; add sources in <b>Library Sources…</b>.</p>		-
-mitcad::LibraryBrowser	Accepted licenses		-
-mitcad::LibraryBrowser	All sources		-
-mitcad::LibraryBrowser	Any license		-
 mitcad::LibraryBrowser	Close		-
 mitcad::LibraryBrowser	Co&py		-
 mitcad::LibraryBrowser	Community		-
 mitcad::LibraryBrowser	Editable, with its history		-
-mitcad::LibraryBrowser	Fetch newer versions of all enabled libraries		-
 mitcad::LibraryBrowser	Insert every part of the design, or one part alone		-
 mitcad::LibraryBrowser	Insert from Library		-
 mitcad::LibraryBrowser	Installed		-
@@ -5764,12 +5764,8 @@ mitcad::LibraryBrowser	My own		-
 mitcad::LibraryBrowser	Pa&rt:		-
 mitcad::LibraryBrowser	Place the component in the design		-
 mitcad::LibraryBrowser	Read only; follows the version chosen for it		-
-mitcad::LibraryBrowser	Search: name, standard, size, tag (e.g. 4762, washer, M5)		-
-mitcad::LibraryBrowser	Show items &without a license		-
-mitcad::LibraryBrowser	Source		-
 mitcad::LibraryBrowser	The component keeps this version; it changes only with Components in This Design › Update		-
 mitcad::LibraryBrowser	The component libraries to use; fetch them		-
-mitcad::LibraryBrowser	The licenses a component may have to be shown		-
 mitcad::LibraryBrowser	Version		-
 mitcad::LibraryBrowser	Where the components shown come from		-
 mitcad::LibraryManagerDialog	&Add Library Folder…		-
@@ -7276,20 +7272,14 @@ mitcad::ParametersDialog	User Parameters		-
 mitcad::ParametersDialog	User parameters		-
 mitcad::ParametersDialog	Value		-
 mitcad::ParametersDialog	Values are rounded to steps counted from the minimum		-
-mitcad::PartGrid	&Search:		-
-mitcad::PartGrid	&Tiles:		-
 mitcad::PartGrid	A group lists its subgroups' components; its star stars them all and puts them first (%1)		-
 mitcad::PartGrid	All components		-
-mitcad::PartGrid	All suppliers		-
-mitcad::PartGrid	All systems		-
 mitcad::PartGrid	Favorites		-
 mitcad::PartGrid	Gr&oups:		-
 mitcad::PartGrid	Only the components this supplier sells in some size		-
 mitcad::PartGrid	S&ystem:		-
-mitcad::PartGrid	Search: name, standard, size, supplier, part number		-
 mitcad::PartGrid	Star		-
 mitcad::PartGrid	Star Group		-
-mitcad::PartGrid	Star the chosen component or turn its star off (%1): favorites come first		-
 mitcad::PartGrid	Supplie&r:		-
 mitcad::PartGrid	The size of the pictures		-
 mitcad::PartGrid	The system the components are made for: a profile slot system or a grid system		-
@@ -8807,7 +8797,7 @@ mitcad::drawings::DrawingWorkspace	Add Revision…		-
 mitcad::drawings::DrawingWorkspace	Add Sheet		-
 mitcad::drawings::DrawingWorkspace	Adds a row to the drawing's revision table		-
 mitcad::drawings::DrawingWorkspace	Adds a sheet		-
-mitcad::drawings::DrawingWorkspace	Adds bodies as flat components, each seen along its largest planar face		-
+mitcad::drawings::DrawingWorkspace	Adds bodies as flat components, along their largest planar faces, and coped ends' templates		-
 mitcad::drawings::DrawingWorkspace	All of the sheet's		-
 mitcad::drawings::DrawingWorkspace	An extension line's gap is from %1 to %2.		-
 mitcad::drawings::DrawingWorkspace	Apply		-

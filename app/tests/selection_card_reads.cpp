@@ -250,6 +250,15 @@ void stopAndFailureTests() {
   CHECK(cardReads.answer(QStringLiteral("c"), measureRequest(QStringLiteral("C")), text));
   CHECK(text.isEmpty());
   CHECK(!cardReads.pending());
+  // The job gave way as its last read was answered (mitcad#7910): the
+  // answer is kept and nothing is asked again.
+  CHECK(!cardReads.answer(QStringLiteral("d"), measureRequest(QStringLiteral("D")), text));
+  batch = cardReads.take();
+  CHECK(cardReads.give(batch, 0, QStringLiteral("{\"a\":{\"area\":7}}")));
+  CHECK(cardReads.finish(batch, true));
+  CHECK(!cardReads.pending());
+  CHECK(cardReads.answer(QStringLiteral("d"), measureRequest(QStringLiteral("D")), text));
+  CHECK(text == QStringLiteral("{\"a\":{\"area\":7}}"));
   // A text derived from answers is kept beside them until the selection
   // changes.
   cardReads.keep(QStringLiteral("block"), QStringLiteral("<b>Profile of Sketch1</b>"));

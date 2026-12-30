@@ -13,6 +13,8 @@
 #   4. Undo gives 4 back, Redo 12.
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. ASCII only.
+# Kept in the tests' cleanup: no other test tells that Edit Convert to Curve
+# opens as stored.
 # Run by tools/ui-sketch-convert-curve-linked-test.sh (Linux, in the
 # Floating and the Docked layout).
 wait-idle

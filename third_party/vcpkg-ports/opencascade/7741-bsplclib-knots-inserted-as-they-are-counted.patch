@@ -1,0 +1,791 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Knots inserted into a B-spline curve are counted as they are inserted
+(BSplCLib::PrepareInsertKnots, BSplCLib::InsertKnots), and a periodic curve or
+surface is cut at the knots just inserted, so that a whole turn stays whole
+(Segment of the B-spline curves and surfaces; BSplCLib::PrepareRange and
+LocateRange new; mitcad#7741).
+
+The case: a ball joined into a ring swept along an ellipse. The face merge
+after the union (ShapeUpgrade_UnifySameDomain) puts an edge on the ring's
+surface and boxes the surface's border curves for it
+(ShapeAnalysis_Surface::ComputeBoxes). One of them is periodic and taken over
+a whole turn that does not start at its first knot. The process ended on a
+damaged heap, in whatever asked for memory next. valgrind: the first writes
+past a block are InsertKnots', from Segment, from GeomBndLib_BSplineCurve::Box,
+into the new poles, knots and multiplicities, one knot more than counted.
+
+The origin: Segment inserts the two ends of the range as knots, with a
+tolerance that is a last digit of the parameters. The ends of a whole turn are
+one knot, a few last digits apart. PrepareInsertKnots counts what is to be
+inserted, the caller makes arrays of that size, InsertKnots fills them, and the
+two did not take the same knots as equal:
+- PrepareInsertKnots takes knots to insert within the tolerance of each other
+  as one. InsertKnots took them one by one and compared each with the curve's
+  knots: with the first end within the tolerance of an old knot and the second
+  one not, the second was a knot of its own. That is a knot and as many poles
+  as the degree past the ends of the arrays.
+- Two ends either side of an old knot, both within the tolerance of it and not
+  of each other, raised it twice in the count; and so did the first and the
+  last knot of a periodic curve, which are one, unless both were met exactly.
+  The arrays were then too long, with poles in them that nothing had set.
+Both now ask one function (MultOfEqualKnots) which knots are one and what is
+inserted there; the count follows a knot's multiplicity as it is raised, and
+has the first and last knot of a periodic curve once.
+
+Segment then searched the curve for the knots at its two ends again, after the
+curve was made to start at the first and was no longer periodic. Its knots a
+period on are sums, off by a last digit or more, so two that were a last digit
+apart could come to lie closer or further than the tolerance:
+- the search (LocateParameter) steps over spans of a last digit, past the end
+  of the turn into the knots that follow it: one knot, and its poles, too many;
+- the two ends were taken for different knots, and the curve began at the one
+  whose multiplicity had not been raised: a pole too few.
+Of a periodic range the two ends are now found once, among the knots they were
+just inserted into, and the cut goes by the number of spans between them
+(LocateRange). The ends of a whole turn are inserted as the one knot they are,
+and its length is the period where it is that but for a last digit; the
+tolerance is at least a last digit of the largest parameter concerned, the
+turn's end too, as the surfaces' already was (PrepareRange).
+
+A curve that is not periodic is cut as before, and so is a surface's direction
+that is not cut or not periodic. Knots that lay further apart than the
+tolerance, and those that were counted as they were inserted, give what they
+gave.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7741.
+
+Upstream: new.
+
+diff --git a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
+index 82f67632048..d4dd6e48c2b 100644
+--- a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
++++ b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
+@@ -138,6 +138,71 @@ int BSplCLib::LastUKnotIndex(const int Degree, const Array1OfInteger& Mults)
+ 
+ //=================================================================================================
+ 
++void BSplCLib::PrepareRange(const NCollection_Array1<double>& theKnots,
++                            const double                      theU1,
++                            const double                      theU2,
++                            const double                      theNewU1,
++                            double&                           theDelta,
++                            double&                           theNewU2,
++                            double&                           theEps)
++{
++  const double aPeriod  = theKnots.Last() - theKnots.First();
++  double       aLargest = std::max(std::abs(theKnots.First()), std::abs(theKnots.Last()));
++  aLargest              = std::max(aLargest, std::max(std::abs(theU1), std::abs(theU2)));
++  aLargest              = std::max(aLargest, std::abs(theNewU1 + theDelta));
++  const double aDigit = Epsilon(aLargest);
++  theEps              = std::max(theEps, aDigit);
++  if (aPeriod - theDelta <= theEps)
++  {
++    theNewU2 = theNewU1;
++  }
++  if (aPeriod - theDelta <= aDigit)
++  {
++    theDelta = aPeriod;
++  }
++}
++
++//=================================================================================================
++
++void BSplCLib::LocateRange(const NCollection_Array1<double>& theKnots,
++                           const double                      theNewU1,
++                           const double                      theNewU2,
++                           const double                      theDelta,
++                           int&                              theIndex,
++                           int&                              theNbSpans)
++{
++  // The knots nearest to the two ends, which were just inserted: at the ends
++  // themselves, or at an old knot that an end was taken for.
++  theIndex  = theKnots.Lower();
++  int aLast = theKnots.Lower();
++  for (int i = theKnots.Lower() + 1; i <= theKnots.Upper(); i++)
++  {
++    if (std::abs(theKnots(i) - theNewU1) < std::abs(theKnots(theIndex) - theNewU1))
++    {
++      theIndex = i;
++    }
++    if (std::abs(theKnots(i) - theNewU2) < std::abs(theKnots(aLast) - theNewU2))
++    {
++      aLast = i;
++    }
++  }
++
++  // (The first knot of a periodic curve and its last are one.)
++  const int aTurn = theKnots.Length() - 1;
++  theNbSpans      = aLast - theIndex;
++  while (theNbSpans <= 0)
++  {
++    theNbSpans += aTurn;
++  }
++  // A range of no length ends a span on, as it always has.
++  if (theNbSpans == aTurn && theDelta < 0.5 * (theKnots.Last() - theKnots.First()))
++  {
++    theNbSpans = 1;
++  }
++}
++
++//=================================================================================================
++
+ int BSplCLib::FlatIndex(const int                      Degree,
+                         const int                      Index,
+                         const NCollection_Array1<int>& Mults,
+@@ -1846,6 +1911,30 @@ void BSplCLib::GetPole(const int                   Index,
+ 
+ //=================================================================================================
+ 
++//! (mitcad#7741) The knots to insert within theEps of the one at theIndex are
++//! that knot: moves theIndex to the last of them and returns the multiplicity
++//! to insert, the sum of theirs (theAdd) or the largest. PrepareInsertKnots and
++//! InsertKnots both ask here, so that the one counts what the other inserts.
++//! Without theMults each knot in the list stands for one.
++static int MultOfEqualKnots(const NCollection_Array1<double>& theKnots,
++                            const NCollection_Array1<int>*    theMults,
++                            const double                      theEps,
++                            const bool                        theAdd,
++                            int&                              theIndex)
++{
++  const double aKnot = theKnots(theIndex);
++  int          aMult = theMults != nullptr ? std::max(0, (*theMults)(theIndex)) : 1;
++  while (theIndex < theKnots.Upper() && std::abs(aKnot - theKnots(theIndex + 1)) <= theEps)
++  {
++    theIndex++;
++    const int aNext = theMults != nullptr ? std::max(0, (*theMults)(theIndex)) : 1;
++    aMult           = theAdd ? aMult + aNext : std::max(aMult, aNext);
++  }
++  return aMult;
++}
++
++//=================================================================================================
++
+ bool BSplCLib::PrepareInsertKnots(const int                         Degree,
+                                   const bool                        Periodic,
+                                   const NCollection_Array1<double>& Knots,
+@@ -1857,8 +1946,6 @@ bool BSplCLib::PrepareInsertKnots(const int                         Degree,
+                                   const double                      Tolerance,
+                                   const bool                        Add)
+ {
+-  bool addflat = AddMults == nullptr;
+-
+   int first, last;
+   if (Periodic)
+   {
+@@ -1881,22 +1968,17 @@ bool BSplCLib::PrepareInsertKnots(const int                         Degree,
+     return false;
+   }
+ 
+-  int sigma = 0, mult, amult;
++  // (mitcad#7741) What is counted here is what InsertKnots inserts: it writes
++  // into arrays of this size, past their ends where it inserts more.
++  int sigma = 0, amult;
++  int mult  = 0; // multiplicity of the knot k, as raised by the knots before
+   NbKnots   = 0;
+   int k     = Knots.Lower() - 1;
+   int ak    = AddKnots.Lower();
+ 
+-  if (Periodic && AddKnots.Length() > 1)
+-  {
+-    // gka for case when segments was produced on full period only one knot
+-    // was added in the end of curve
+-    if (std::abs(adeltaK1) <= gp::Resolution() && std::abs(adeltaK2) <= gp::Resolution())
+-    {
+-      ak++;
+-    }
+-  }
+-
+-  int    aLastKnotMult = Mults(Knots.Upper());
++  // The first and the last knot of a periodic curve are one knot: what it is
++  // raised by counts once, whether AddKnots has it at one end or at both.
++  int    aSeamRaise = 0;
+   double au, oldau = AddKnots(ak), Eps;
+ 
+   while (ak <= AddKnots.Upper())
+@@ -1914,82 +1996,38 @@ bool BSplCLib::PrepareInsertKnots(const int                         Degree,
+     {
+       k++;
+       NbKnots++;
+-      sigma += Mults(k);
+-    }
+-
+-    if (addflat)
+-    {
+-      amult = 1;
+-    }
+-    else
+-    {
+-      amult = std::max(0, (*AddMults)(ak));
++      mult = Mults(k);
++      sigma += mult;
+     }
+ 
+-    while ((ak < AddKnots.Upper()) && (std::abs(au - AddKnots(ak + 1)) <= Eps))
+-    {
+-      ak++;
+-      if (Add)
+-      {
+-        if (addflat)
+-        {
+-          amult++;
+-        }
+-        else
+-        {
+-          amult += std::max(0, (*AddMults)(ak));
+-        }
+-      }
+-    }
++    amult = std::min(Degree, MultOfEqualKnots(AddKnots, AddMults, Eps, Add, ak));
+ 
+     if (std::abs(au - Knots(k)) <= Eps)
+     {
+       // identic to existing knot
+-      mult = Mults(k);
+-      if (Add)
++      const int aRaise = std::max(0, Add ? std::min(amult, Degree - mult) : amult - mult);
++      if (Periodic && (k == Knots.Lower() || k == Knots.Upper()))
+       {
+-        if (mult + amult > Degree)
++        if (!Add)
+         {
+-          amult = std::max(0, Degree - mult);
++          aSeamRaise = std::max(aSeamRaise, aRaise);
+         }
+-        sigma += amult;
+-      }
+-      else if (amult > mult)
+-      {
+-        if (amult > Degree)
++        else if (aSeamRaise == 0)
+         {
+-          amult = Degree;
+-        }
+-        if (k == Knots.Upper() && Periodic)
+-        {
+-          aLastKnotMult = std::max(amult, mult);
+-          sigma += 2 * (aLastKnotMult - mult);
+-        }
+-        else
+-        {
+-          sigma += amult - mult;
++          aSeamRaise = aRaise;
+         }
+       }
+-      /*
+-      // on periodic curves if this is the last knot
+-      // the multiplicity is added twice to account for the first knot
+-      if (k == Knots.Upper() && Periodic) {
+-    if (Add)
+-      sigma += amult;
+-    else
+-      sigma += amult - mult;
++      else
++      {
++        sigma += aRaise;
++        mult += aRaise;
+       }
+-      */
+     }
+     else
+     {
+       // not identic to existing knot
+       if (amult > 0)
+       {
+-        if (amult > Degree)
+-        {
+-          amult = Degree;
+-        }
+         NbKnots++;
+         sigma += amult;
+       }
+@@ -2010,10 +2048,8 @@ bool BSplCLib::PrepareInsertKnots(const int                         Degree,
+   {
+     // for periodic B-Spline the requirement is that multiplicities of the first
+     // and last knots must be equal (see Geom_BSplineCurve constructor for
+-    // instance);
+-    // respectively AddMults() must meet this requirement if AddKnots() contains
+-    // knot(s) coincident with first or last
+-    NbPoles = sigma - aLastKnotMult;
++    // instance): the last one's are not counted, and both are raised alike
++    NbPoles = sigma - Mults(Knots.Upper()) + aSeamRaise;
+   }
+   else
+   {
+@@ -2074,8 +2110,6 @@ void BSplCLib::InsertKnots(const int                         Degree,
+                            const double                      Tolerance,
+                            const bool                        Add)
+ {
+-  bool addflat = AddMults == nullptr;
+-
+   int    i, k, mult, firstmult;
+   int    index, kn, curnk, curk;
+   int    p, np, curp, curnp, length, depth;
+@@ -2124,6 +2158,12 @@ void BSplCLib::InsertKnots(const int                         Degree,
+     u   = AddKnots(kn);
+     Eps = std::max(Tolerance, Epsilon(u));
+ 
++    // (mitcad#7741) Knots within Eps of u are u, as PrepareInsertKnots counts
++    // them. Taken one by one, the second was a knot of its own where u is an
++    // old knot within Eps and the second is not: a knot and Degree poles more
++    // than the new arrays hold.
++    const int anAddMult = MultOfEqualKnots(AddKnots, AddMults, Eps, Add, kn);
++
+     //-----------------------------------
+     // find the position in the old knots
+     // and copy to the new knots
+@@ -2196,14 +2236,7 @@ void BSplCLib::InsertKnots(const int                         Degree,
+       length = Degree;
+     }
+ 
+-    if (addflat)
+-    {
+-      depth = 1;
+-    }
+-    else
+-    {
+-      depth = std::min(Degree, (*AddMults)(kn));
+-    }
++    depth = std::min(Degree, anAddMult);
+ 
+     if (sameknot)
+     {
+@@ -2224,7 +2257,11 @@ void BSplCLib::InsertKnots(const int                         Degree,
+         // on periodic curve the first and last knot are delayed to the end
+         if (curk == Knots.Lower() || (curk == Knots.Upper()))
+         {
+-          if (firstmult == 0)
++          if (!Add)
++          {
++            firstmult = std::max(firstmult, depth);
++          }
++          else if (firstmult == 0)
+           { // do that only once
+             firstmult += depth;
+           }
+diff --git a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.hxx b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.hxx
+index a022cf56ab2..51e2f545d0c 100644
+--- a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.hxx
++++ b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.hxx
+@@ -138,6 +138,31 @@ public:
+   //! the end point of the curve.
+   Standard_EXPORT static int LastUKnotIndex(const int Degree, const NCollection_Array1<int>& Mults);
+ 
++  //! (MitCad, mitcad#7741) Before the ends of a range of a periodic curve are
++  //! inserted as knots, to cut the curve there: theU1 to theU2, theDelta long,
++  //! theNewU1 and theNewU2 in the curve's own period. Raises theEps to a last
++  //! digit of the largest parameter concerned, so that knots further apart
++  //! than theEps stay apart where the cut curve has them, up to a period on.
++  //! The two ends of a whole turn are one knot: theNewU2 becomes theNewU1, and
++  //! theDelta the period where it is that but for a last digit.
++  Standard_EXPORT static void PrepareRange(const NCollection_Array1<double>& theKnots,
++                                           const double                      theU1,
++                                           const double                      theU2,
++                                           const double                      theNewU1,
++                                           double&                           theDelta,
++                                           double&                           theNewU2,
++                                           double&                           theEps);
++
++  //! (MitCad, mitcad#7741) After that: theIndex is the knot that theNewU1 was
++  //! inserted as, theNbSpans the number of spans from there on, round the end
++  //! of the period, to the knot of theNewU2; all of them for a whole turn.
++  Standard_EXPORT static void LocateRange(const NCollection_Array1<double>& theKnots,
++                                          const double                      theNewU1,
++                                          const double                      theNewU2,
++                                          const double                      theDelta,
++                                          int&                              theIndex,
++                                          int&                              theNbSpans);
++
+   //! Computes the index of the flats knots sequence
+   //! corresponding to <Index> in the knots sequence
+   //! which multiplicities are <Mults>.
+diff --git a/src/ModelingData/TKG2d/Geom2d/Geom2d_BSplineCurve.cxx b/src/ModelingData/TKG2d/Geom2d/Geom2d_BSplineCurve.cxx
+index 8d2acb8c0de..1c42f564662 100644
+--- a/src/ModelingData/TKG2d/Geom2d/Geom2d_BSplineCurve.cxx
++++ b/src/ModelingData/TKG2d/Geom2d/Geom2d_BSplineCurve.cxx
+@@ -765,46 +765,43 @@ void Geom2d_BSplineCurve::Segment(const double aU1, const double aU2, const doub
+   double AbsUMax = std::max(std::abs(NewU1), std::abs(NewU2));
+   AbsUMax    = std::max(AbsUMax, std::max(std::abs(FirstParameter()), std::abs(LastParameter())));
+   double Eps = std::max(Epsilon(AbsUMax), theTolerance);
++  if (myPeriodic)
++  {
++    BSplCLib::PrepareRange(myKnots, U1, U2, NewU1, DU, NewU2, Eps);
++    aDDU = DU;
++  }
+ 
+   Knots(1) = std::min(NewU1, NewU2);
+   Knots(2) = std::max(NewU1, NewU2);
+   Mults(1) = Mults(2) = myDeg;
+   InsertKnots(Knots, Mults, Eps);
+ 
++  // compute index1 and index2 to set the new knots and mults
++  int index1 = 0, index2 = 0;
+   if (myPeriodic)
+   { // set the origine at NewU1
+-    index = 0;
+-    BSplCLib::LocateParameter(myDeg,
+-                              myKnots,
+-                              myMults,
+-                              U1,
+-                              myPeriodic,
+-                              myKnots.Lower(),
+-                              myKnots.Upper(),
+-                              index,
+-                              U);
+-    if (std::abs(myKnots.Value(index + 1) - U) <= Eps)
+-    {
+-      index++;
+-    }
++    // (mitcad#7741) As in Geom_BSplineCurve::Segment.
++    int aNbSpans = 0;
++    BSplCLib::LocateRange(myKnots, NewU1, NewU2, DU, index, aNbSpans);
+     SetOrigin(index);
+     SetNotPeriodic();
+-    NewU2 = NewU1 + DU;
+-  }
+-
+-  // compute index1 and index2 to set the new knots and mults
+-  int index1 = 0, index2 = 0;
+-  int FromU1 = myKnots.Lower();
+-  int ToU2   = myKnots.Upper();
+-  BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU1, myPeriodic, FromU1, ToU2, index1, U);
+-  if (std::abs(myKnots.Value(index1 + 1) - U) <= Eps)
+-  {
+-    index1++;
++    index1 = BSplCLib::FirstUKnotIndex(myDeg, myMults);
++    index2 = index1 + aNbSpans;
+   }
+-  BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU2, myPeriodic, FromU1, ToU2, index2, U);
+-  if (std::abs(myKnots.Value(index2 + 1) - U) <= Eps || index2 == index1)
++  else
+   {
+-    index2++;
++    int FromU1 = myKnots.Lower();
++    int ToU2   = myKnots.Upper();
++    BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU1, myPeriodic, FromU1, ToU2, index1, U);
++    if (std::abs(myKnots.Value(index1 + 1) - U) <= Eps)
++    {
++      index1++;
++    }
++    BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU2, myPeriodic, FromU1, ToU2, index2, U);
++    if (std::abs(myKnots.Value(index2 + 1) - U) <= Eps || index2 == index1)
++    {
++      index2++;
++    }
+   }
+ 
+   int nbknots = index2 - index1 + 1;
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_BSplineCurve.cxx b/src/ModelingData/TKG3d/Geom/Geom_BSplineCurve.cxx
+index 5fc6f3f88f2..b29b3842626 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_BSplineCurve.cxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_BSplineCurve.cxx
+@@ -582,10 +582,6 @@ void Geom_BSplineCurve::Segment(const double U1, const double U2, const double t
+   double aNu2 = NewU2;
+   //-- DBB
+ 
+-  Knots(1) = std::min(NewU1, NewU2);
+-  Knots(2) = std::max(NewU1, NewU2);
+-  Mults(1) = Mults(2) = myDeg;
+-
+   double AbsUMax = std::max(std::abs(NewU1), std::abs(NewU2));
+ 
+   //  Modified by Sergey KHROMOV - Fri Apr 11 12:15:40 2003 Begin
+@@ -593,45 +589,46 @@ void Geom_BSplineCurve::Segment(const double U1, const double U2, const double t
+   //  Modified by Sergey KHROMOV - Fri Apr 11 12:15:40 2003 End
+ 
+   double Eps = std::max(Epsilon(AbsUMax), theTolerance);
++  if (myPeriodic)
++  {
++    BSplCLib::PrepareRange(myKnots, U1, U2, NewU1, DU, NewU2, Eps);
++    aDDU = DU;
++  }
+ 
++  Knots(1) = std::min(NewU1, NewU2);
++  Knots(2) = std::max(NewU1, NewU2);
++  Mults(1) = Mults(2) = myDeg;
+   InsertKnots(Knots, Mults, Eps);
+ 
++  // compute index1 and index2 to set the new knots and mults
++  int index1 = 0, index2 = 0;
+   if (myPeriodic)
+   { // set the origine at NewU1
+-    index = 0;
+-    BSplCLib::LocateParameter(myDeg,
+-                              myKnots,
+-                              myMults,
+-                              U1,
+-                              myPeriodic,
+-                              myKnots.Lower(),
+-                              myKnots.Upper(),
+-                              index,
+-                              U);
+-    // Test if the insertion is OK, shift otherwise.
+-    if (std::abs(myKnots.Value(index + 1) - U) <= Eps)
+-    { // <= to be consistent with InsertKnots
+-      index++;
+-    }
++    // (mitcad#7741) The range's knots are found here, where they were just
++    // inserted, and counted on from the curve's new start. Searched for again
++    // among the knots a period on, sums of parameters, the end of a turn was
++    // taken for a knot a few last digits beside it.
++    int aNbSpans = 0;
++    BSplCLib::LocateRange(myKnots, NewU1, NewU2, DU, index, aNbSpans);
+     SetOrigin(index);
+     SetNotPeriodic();
+-    NewU2 = NewU1 + DU;
+-  }
+-
+-  // compute index1 and index2 to set the new knots and mults
+-  int index1 = 0, index2 = 0;
+-  int FromU1 = myKnots.Lower();
+-  int ToU2   = myKnots.Upper();
+-  BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU1, myPeriodic, FromU1, ToU2, index1, U);
+-  if (std::abs(myKnots.Value(index1 + 1) - U) <= Eps)
+-  {
+-    index1++;
++    index1 = BSplCLib::FirstUKnotIndex(myDeg, myMults);
++    index2 = index1 + aNbSpans;
+   }
+-
+-  BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU2, myPeriodic, FromU1, ToU2, index2, U);
+-  if (std::abs(myKnots.Value(index2 + 1) - U) <= Eps || index2 == index1)
++  else
+   {
+-    index2++;
++    int FromU1 = myKnots.Lower();
++    int ToU2   = myKnots.Upper();
++    BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU1, myPeriodic, FromU1, ToU2, index1, U);
++    if (std::abs(myKnots.Value(index1 + 1) - U) <= Eps)
++    {
++      index1++;
++    }
++    BSplCLib::LocateParameter(myDeg, myKnots, myMults, NewU2, myPeriodic, FromU1, ToU2, index2, U);
++    if (std::abs(myKnots.Value(index2 + 1) - U) <= Eps || index2 == index1)
++    {
++      index2++;
++    }
+   }
+ 
+   int nbknots = index2 - index1 + 1;
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_BSplineSurface.cxx b/src/ModelingData/TKG3d/Geom/Geom_BSplineSurface.cxx
+index e903865868d..f4cbb51f468 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_BSplineSurface.cxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_BSplineSurface.cxx
+@@ -609,6 +609,13 @@ void Geom_BSplineSurface::segment(const double U1,
+                             NewU2);
+   if (SegmentInU)
+   {
++    // (mitcad#7741) As in Geom_BSplineCurve::Segment.
++    double aTolU = EpsU;
++    if (myUPeriodic)
++    {
++      BSplCLib::PrepareRange(myUKnots, U1, U2, NewU1, deltaU, NewU2, aTolU);
++    }
++
+     // inserting the UKnots
+     NCollection_Array1<double> UKnots(1, 2);
+     NCollection_Array1<int>    UMults(1, 2);
+@@ -616,7 +623,7 @@ void Geom_BSplineSurface::segment(const double U1,
+     UKnots(2) = std::max(NewU1, NewU2);
+     UMults(1) = UMults(2) = myUDeg;
+ 
+-    InsertUKnots(UKnots, UMults, EpsU);
++    InsertUKnots(UKnots, UMults, aTolU);
+   }
+ 
+   indexV = 0;
+@@ -641,6 +648,12 @@ void Geom_BSplineSurface::segment(const double U1,
+                             NewV2);
+   if (SegmentInV)
+   {
++    double aTolV = EpsV;
++    if (myVPeriodic)
++    {
++      BSplCLib::PrepareRange(myVKnots, V1, V2, NewV1, deltaV, NewV2, aTolV);
++    }
++
+     // Inserting the VKnots
+     NCollection_Array1<double> VKnots(1, 2);
+     NCollection_Array1<int>    VMults(1, 2);
+@@ -648,58 +661,50 @@ void Geom_BSplineSurface::segment(const double U1,
+     VKnots(1) = std::min(NewV1, NewV2);
+     VKnots(2) = std::max(NewV1, NewV2);
+     VMults(1) = VMults(2) = myVDeg;
+-    InsertVKnots(VKnots, VMults, EpsV);
++    InsertVKnots(VKnots, VMults, aTolV);
+   }
+ 
++  // compute index1 and index2 to set the new knots and mults
++  int index1U = 0, index2U = 0;
+   if (myUPeriodic && SegmentInU)
+   { // set the origine at NewU1
+-    int index = 0;
++    int index = 0, aNbSpans = 0;
++    BSplCLib::LocateRange(myUKnots, NewU1, NewU2, deltaU, index, aNbSpans);
++    SetUOrigin(index);
++    SetUNotPeriodic();
++    index1U = BSplCLib::FirstUKnotIndex(myUDeg, myUMults);
++    index2U = index1U + aNbSpans;
++  }
++  else
++  {
++    int FromU1 = myUKnots.Lower();
++    int ToU2   = myUKnots.Upper();
+     BSplCLib::LocateParameter(myUDeg,
+                               myUKnots,
+                               myUMults,
+-                              U1,
++                              NewU1,
+                               myUPeriodic,
+-                              myUKnots.Lower(),
+-                              myUKnots.Upper(),
+-                              index,
++                              FromU1,
++                              ToU2,
++                              index1U,
+                               U);
+-    if (std::abs(myUKnots.Value(index + 1) - U) <= EpsU)
++    if (std::abs(myUKnots.Value(index1U + 1) - U) <= EpsU)
+     {
+-      index++;
++      index1U++;
++    }
++    BSplCLib::LocateParameter(myUDeg,
++                              myUKnots,
++                              myUMults,
++                              NewU1 + deltaU,
++                              myUPeriodic,
++                              FromU1,
++                              ToU2,
++                              index2U,
++                              U);
++    if (std::abs(myUKnots.Value(index2U + 1) - U) <= EpsU || index2U == index1U)
++    {
++      index2U++;
+     }
+-    SetUOrigin(index);
+-    SetUNotPeriodic();
+-  }
+-
+-  // compute index1 and index2 to set the new knots and mults
+-  int index1U = 0, index2U = 0;
+-  int FromU1 = myUKnots.Lower();
+-  int ToU2   = myUKnots.Upper();
+-  BSplCLib::LocateParameter(myUDeg,
+-                            myUKnots,
+-                            myUMults,
+-                            NewU1,
+-                            myUPeriodic,
+-                            FromU1,
+-                            ToU2,
+-                            index1U,
+-                            U);
+-  if (std::abs(myUKnots.Value(index1U + 1) - U) <= EpsU)
+-  {
+-    index1U++;
+-  }
+-  BSplCLib::LocateParameter(myUDeg,
+-                            myUKnots,
+-                            myUMults,
+-                            NewU1 + deltaU,
+-                            myUPeriodic,
+-                            FromU1,
+-                            ToU2,
+-                            index2U,
+-                            U);
+-  if (std::abs(myUKnots.Value(index2U + 1) - U) <= EpsU || index2U == index1U)
+-  {
+-    index2U++;
+   }
+ 
+   int nbuknots = index2U - index1U + 1;
+@@ -720,55 +725,47 @@ void Geom_BSplineSurface::segment(const double U1,
+     numults.SetValue(nbuknots, myUDeg + 1);
+   }
+ 
++  // compute index1 and index2 to set the new knots and mults
++  int index1V = 0, index2V = 0;
+   if (myVPeriodic && SegmentInV)
+   { // set the origine at NewV1
+-    int index = 0;
++    int index = 0, aNbSpans = 0;
++    BSplCLib::LocateRange(myVKnots, NewV1, NewV2, deltaV, index, aNbSpans);
++    SetVOrigin(index);
++    SetVNotPeriodic();
++    index1V = BSplCLib::FirstUKnotIndex(myVDeg, myVMults);
++    index2V = index1V + aNbSpans;
++  }
++  else
++  {
++    int FromV1 = myVKnots.Lower();
++    int ToV2   = myVKnots.Upper();
+     BSplCLib::LocateParameter(myVDeg,
+                               myVKnots,
+                               myVMults,
+-                              V1,
++                              NewV1,
+                               myVPeriodic,
+-                              myVKnots.Lower(),
+-                              myVKnots.Upper(),
+-                              index,
++                              FromV1,
++                              ToV2,
++                              index1V,
+                               V);
+-    if (std::abs(myVKnots.Value(index + 1) - V) <= EpsV)
++    if (std::abs(myVKnots.Value(index1V + 1) - V) <= EpsV)
+     {
+-      index++;
++      index1V++;
++    }
++    BSplCLib::LocateParameter(myVDeg,
++                              myVKnots,
++                              myVMults,
++                              NewV1 + deltaV,
++                              myVPeriodic,
++                              FromV1,
++                              ToV2,
++                              index2V,
++                              V);
++    if (std::abs(myVKnots.Value(index2V + 1) - V) <= EpsV || index2V == index1V)
++    {
++      index2V++;
+     }
+-    SetVOrigin(index);
+-    SetVNotPeriodic();
+-  }
+-
+-  // compute index1 and index2 to set the new knots and mults
+-  int index1V = 0, index2V = 0;
+-  int FromV1 = myVKnots.Lower();
+-  int ToV2   = myVKnots.Upper();
+-  BSplCLib::LocateParameter(myVDeg,
+-                            myVKnots,
+-                            myVMults,
+-                            NewV1,
+-                            myVPeriodic,
+-                            FromV1,
+-                            ToV2,
+-                            index1V,
+-                            V);
+-  if (std::abs(myVKnots.Value(index1V + 1) - V) <= EpsV)
+-  {
+-    index1V++;
+-  }
+-  BSplCLib::LocateParameter(myVDeg,
+-                            myVKnots,
+-                            myVMults,
+-                            NewV1 + deltaV,
+-                            myVPeriodic,
+-                            FromV1,
+-                            ToV2,
+-                            index2V,
+-                            V);
+-  if (std::abs(myVKnots.Value(index2V + 1) - V) <= EpsV || index2V == index1V)
+-  {
+-    index2V++;
+   }
+ 
+   int nbvknots = index2V - index1V + 1;

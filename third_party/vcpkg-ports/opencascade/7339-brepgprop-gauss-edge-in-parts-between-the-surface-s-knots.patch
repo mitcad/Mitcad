@@ -1,0 +1,415 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepGProp_Gauss: an edge integrated in parts between the surface's knots, and
+not before the face's tolerance is known (mitcad#7339, after 2284).
+
+The case: a handle with six rounded grooves, 108 faces. Its volume to 1e-9 took
+12 to 16 s and its side's area 4 s; a rounding of one groove's outline 0.4 s.
+
+The cause: two kinds of edge were halved far more often than their integral
+needs, and since 2284 lets an edge be halved into as many parts as the
+surface's spans ask for (mitcad#6854) that is up to 1952 parts, not 33.
+
+An edge that runs over the surface's knots along v has a kink in its integrand
+at each. It was taken in one go, with more points for the spans it runs over
+(LIntOrder, up to 61), and halved to close in on the kinks: a straight edge
+over 50 spans into 264 parts. EdgeLimits now takes an edge on a B-spline
+surface in parts between the places where it crosses those knots
+(ParameterAtV), each part with the points one span takes. The integrand is
+smooth in each, and the 50 parts settle as they are. Each span of the edge is
+looked at in five places, its ends and quarters. A knot between v at two
+neighbouring places is searched for; one exactly at v of an inner place lies
+between no two of them, and the place itself is the limit (mitcad#7768): a
+straight edge over an even number of equal spans has one at its middle. A
+crossing back and forth between two of the places is left to the halving, as
+every crossing was, and so is an edge with more than 976 limits.
+
+The limits, and what each comes from (mitcad#7763):
+
+- The points of a part: as many as the surface takes along u, at least 9, and
+  never more than the edge took as a whole. The volume under a bicubic span
+  along an edge straight in u and v is a polynomial of degree 15 in the edge's
+  parameter: degree 7 in v and, integrated, 8 in u. 8 points integrate it
+  exactly; 9 leave a margin of one. A surface of a higher degree, or a finer
+  precision, takes more along u, and a part then takes as many. Where the
+  integrand is no polynomial (a rational surface, a curved edge) the second set
+  of points, two thirds as many, tells, and the part is halved: too few points
+  would cost parts, not the result.
+- 976 limits, the edge's ends and own knots with the crossings: they make 975
+  parts. The integration has room for 1952 (61 times 32), so each can still be
+  halved once. An edge with more is halved as before this patch, from its own
+  spans.
+- Two limits within 1e-10 of the edge's range are one (EdgeLimits). One place
+  comes out as two where a knot of the edge lies on one of the surface's. Their
+  distance is then what a crossing is found to, 1e-14, and the rounding of v,
+  under 4e-15 at degree 8 (16 roundings of 2.2e-16): 2e-14 of the range for an
+  edge whose parameters begin near 0. The margin, 5000, is for one whose
+  parameters lie far from 0 for their range, or that runs slowly along v. Past it
+  the place stays two limits, with a part between them that adds next to nothing
+  but its points. Two knots that do lie that near leave the second one inside a
+  part, 1e-10 of the range from its end: that moves the integral by the square of
+  it where the surface is smooth there, and by 1e-10 of it where it is creased
+  at both.
+- A crossing is found when a step is at most 1e-14 of the parameter
+  (ParameterAtV): 45 times the spacing of the numbers there (2.2e-16), and
+  nearly 3 times the rounding of v above, below which the steps only follow the
+  rounding. It is a ten-thousandth of the 1e-10 within which two limits are one.
+  A step that short ends the search also where it does not stay between the two
+  places left (mitcad#7768): it starts at one of them, and the rounding can take it
+  back onto it. It was taken for a step gone astray and answered by a halving, and
+  a third of the crossings of a falling edge were closed in on anew, with up to 47
+  looks for the 2 they need.
+- 60 steps at most (ParameterAtV), which nothing needs, so the test has no case
+  at them. Halving alone comes from the whole range to 1e-14 of it in 48. Only an
+  edge that comes to the knot with no slope is slower: at a root of order m a
+  step of Newton's leaves (m-1)/m of the distance, and 60 of them leave less than
+  1e-26 of the distance in v (e to the -60), far below its rounding.
+
+An edge that runs along u holds next to nothing, and the tolerance is relative
+to the largest edge integral met so far. Met first, such an edge was halved
+into all its 1600 parts, down to the rounding (5.7e-17), and the same edge met
+last was not halved at all. An edge whose first parts do not settle is now put
+off until every edge of the face has been measured. The tolerance is the one
+the edges met last always had; the first ones no longer have another.
+
+The body now takes 2 s. What is left is one edge a groove that ends where the
+rounding touches the side: its integrand is singular there, and it is halved
+down to the parameters' resolution, as before.
+
+The result is nearer too. A wavy sheet of 50 spans raised by 7 holds 3500 mm3
+whatever its waves: asked for 1e-7 it was 5.5e-5 mm3 off and is within 5e-7.
+The handle with its six outlines rounded gives 4084.77357148 mm3 asked for
+anything from 1e-5 to 1e-11, and what the roundings take 8.8394 mm3, for 8.8398.
+
+And it is right where it settled on a wrong value: a chamfer's face with 43
+spans that halve towards one end, down to 1e-7 long, was 0.05 to 0.5 mm3 off
+whatever precision was asked for (mitcad#7037, mitcad#7191). The two sets of
+points agreed on the wrong value; how they came to was not traced. The volume of
+the body's mesh goes towards the new one.
+
+An edge that comes to no knot along v has the parts it had, and so has every
+face on a surface that is not a B-spline, but for the order of its edges. One
+that lies along a knot, or only touches it, may have a limit at an inner place
+too. That costs a part's points at most, and none where v stays the same: an
+edge along u adds nothing, and its points are passed over.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7339.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
+index af53ca63..14e2a794 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
+@@ -25,6 +25,8 @@
+ #include <TopLoc_Location.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <NCollection_DataMap.hxx>
++#include <NCollection_DynamicArray.hxx>
++#include <NCollection_List.hxx>
+ #include <TopExp.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <TopoDS.hxx>
+@@ -32,6 +34,7 @@
+ #include <TopoDS_Iterator.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Vec2d.hxx>
+ 
+ #include <algorithm>
+ #include <utility>
+@@ -682,6 +685,166 @@ static void RibbonNodes(const BRepGProp_Face& theSurface, std::vector<StripNode>
+     }
+   }
+ }
++
++// MitCad (mitcad#7339): the knots along v of a B-spline surface within the
++// face's bounds, none for a surface of another kind. The integrand along an
++// edge is smooth only between them.
++static NCollection_DynamicArray<double> KnotsAlongV(const BRepGProp_Face& theSurface)
++{
++  NCollection_DynamicArray<double> aKnots;
++  const TopoDS_Face&               aFace = theSurface.GetFace();
++  if (aFace.IsNull() || theSurface.SVIntSubs() < 2)
++  {
++    return aKnots;
++  }
++  const occ::handle<Geom_Surface> aGeometry = BRep_Tool::Surface(aFace);
++  if (aGeometry.IsNull())
++  {
++    return aKnots;
++  }
++  const GeomAdaptor_Surface aSurface(aGeometry);
++  if (aSurface.GetType() != GeomAbs_BSplineSurface)
++  {
++    return aKnots;
++  }
++  double aU1, aU2, aV1, aV2;
++  theSurface.Bounds(aU1, aU2, aV1, aV2);
++  NCollection_Array1<double> aSurfaceKnots(1, theSurface.SVIntSubs() + 1);
++  theSurface.VKnots(aSurfaceKnots);
++  // A face on a periodic surface may lie a period beside its knots.
++  const double aPeriod = aSurface.IsVPeriodic() ? aSurface.VPeriod() : 0.0;
++  for (int aTurn = (aPeriod > 0.0 ? -1 : 0); aTurn <= (aPeriod > 0.0 ? 1 : 0); ++aTurn)
++  {
++    for (int i = aSurfaceKnots.Lower(); i <= aSurfaceKnots.Upper(); ++i)
++    {
++      const double aKnot = aSurfaceKnots(i) + aTurn * aPeriod;
++      if (aKnot > aV1 && aKnot < aV2)
++      {
++        aKnots.Append(aKnot);
++      }
++    }
++  }
++  std::sort(aKnots.begin(), aKnots.end());
++  return aKnots;
++}
++
++// The parameter between theFrom and theTo at which the face's current edge
++// comes to theV, which lies between its v at the two: Newton's steps, a
++// halving where one leaves the interval.
++static double ParameterAtV(const BRepGProp_Face& theSurface,
++                           const double          theV,
++                           double                theFrom,
++                           double                theTo)
++{
++  const bool   isRising = theSurface.Value2d(theTo).Y() > theSurface.Value2d(theFrom).Y();
++  const double aNear    = 1.e-14 * std::max(std::abs(theFrom), std::abs(theTo));
++  double       aL       = 0.5 * (theFrom + theTo);
++  for (int aStep = 0; aStep < 60 && theTo - theFrom > aNear; ++aStep)
++  {
++    gp_Pnt2d aPoint;
++    gp_Vec2d aTangent;
++    theSurface.D12d(aL, aPoint, aTangent);
++    const double aGap = aPoint.Y() - theV;
++    if (aGap == 0.0)
++    {
++      break;
++    }
++    ((aGap > 0.0) == isRising ? theTo : theFrom) = aL;
++    double aNext = aTangent.Y() != 0.0 ? aL - aGap / aTangent.Y() : theFrom;
++    if (!(aNext > theFrom && aNext < theTo))
++    {
++      // The knot is found: only the rounding takes the step onto an end (mitcad#7768).
++      if (aTangent.Y() != 0.0 && std::abs(aNext - aL) <= aNear)
++      {
++        break;
++      }
++      aNext = 0.5 * (theFrom + theTo);
++    }
++    const double aMove = std::abs(aNext - aL);
++    aL                 = aNext;
++    if (aMove <= aNear)
++    {
++      break;
++    }
++  }
++  return aL;
++}
++
++// The limits of the parts the face's current edge is integrated in: its own
++// knots theKnots between theFirst and theLast, and the parameters where it
++// crosses the surface's knots along v (theVKnots, ascending). Empty where it
++// crosses none (or too many to halve): the edge's own knots are its limits then.
++static NCollection_DynamicArray<double> EdgeLimits(const BRepGProp_Face&                   theSurface,
++                                                   const NCollection_DynamicArray<double>& theVKnots,
++                                                   const NCollection_Array1<double>&       theKnots,
++                                                   const double                            theFirst,
++                                                   const double                            theLast)
++{
++  NCollection_DynamicArray<double> aLimits;
++  if (theVKnots.IsEmpty() || !(theLast > theFirst))
++  {
++    return aLimits;
++  }
++  aLimits.Append(theFirst);
++  for (int i = theKnots.Lower(); i <= theKnots.Upper(); ++i)
++  {
++    if (theKnots(i) > aLimits.Last() && theKnots(i) < theLast)
++    {
++      aLimits.Append(theKnots(i));
++    }
++  }
++  aLimits.Append(theLast);
++
++  // Each of the edge's own spans at five points: a crossing back and forth
++  // between two of them is left to the halving. A knot exactly at an inner one
++  // is between no two of them: that point is the limit (mitcad#7768).
++  const int aNbOwn = aLimits.Length();
++  for (int i = 1; i < aNbOwn; ++i)
++  {
++    const double aFrom = aLimits(i - 1);
++    const double aTo   = aLimits(i);
++    double       aL1   = aFrom;
++    double       aV1   = theSurface.Value2d(aL1).Y();
++    for (int aStep = 1; aStep <= 4; ++aStep)
++    {
++      const double aL2  = aStep == 4 ? aTo : aFrom + (aTo - aFrom) * aStep / 4.0;
++      const double aV2  = theSurface.Value2d(aL2).Y();
++      const double aLow = std::min(aV1, aV2);
++      const double aTop = std::max(aV1, aV2);
++      for (auto aKnot = std::upper_bound(theVKnots.begin(), theVKnots.end(), aLow);
++           aKnot != theVKnots.end() && *aKnot < aTop;
++           ++aKnot)
++      {
++        aLimits.Append(ParameterAtV(theSurface, *aKnot, aL1, aL2));
++      }
++      if (aStep < 4 && std::binary_search(theVKnots.begin(), theVKnots.end(), aV2))
++      {
++        aLimits.Append(aL2);
++      }
++      aL1 = aL2;
++      aV1 = aV2;
++    }
++  }
++  if (aLimits.Length() == aNbOwn || aLimits.Length() > SM / 2)
++  {
++    aLimits.Clear();
++    return aLimits;
++  }
++  std::sort(aLimits.begin(), aLimits.end());
++  // A knot of the edge on one of the surface's is one limit; the ends stay.
++  const double                     aSame = 1.e-10 * (theLast - theFirst);
++  NCollection_DynamicArray<double> aKept;
++  aKept.Append(theFirst);
++  for (const double aLimit : aLimits)
++  {
++    if (aLimit - aKept.Last() > aSame && theLast - aLimit > aSame)
++    {
++      aKept.Append(aLimit);
++    }
++  }
++  aKept.Append(theLast);
++  return aKept;
++}
+ } // namespace
+ 
+ //=================================================================================================
+@@ -1147,28 +1310,36 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+   NCollection_Array1<double> UKnots(1, aNbUSubs + 1);
+   theSurface.UKnots(UKnots);
+ 
+-  while (isNaturalRestriction || theDomain.More())
++  // MitCad (mitcad#7339): an edge whose first parts do not settle is put off
++  // until every edge of the face has been measured: the tolerance is relative
++  // to the largest integral met so far, and an edge before it, one that runs
++  // along u and holds next to nothing, was halved down to the rounding.
++  NCollection_DynamicArray<double> aVKnots;
++  if (!isNaturalRestriction)
+   {
++    aVKnots = KnotsAlongV(theSurface);
++  }
++  NCollection_List<TopoDS_Edge> aPutOff;
++
++  while (isNaturalRestriction || theDomain.More() || !aPutOff.IsEmpty())
++  {
++    const bool  isTakenUp = !isNaturalRestriction && !theDomain.More();
++    bool        isPutOff  = false;
++    TopoDS_Edge anEdge;
+     if (isNaturalRestriction)
+     {
+       NbLGaussP[0] = std::min(2 * NbUGaussP[0], math::GaussPointsMax());
+     }
+     else
+     {
+-      if (!theSurface.Load(theDomain.Value()))
++      anEdge = isTakenUp ? aPutOff.First() : theDomain.Value();
++      if (!theSurface.Load(anEdge))
+       {
+         return Precision::Infinite();
+       }
+       NbLGaussP[0] = theSurface.LIntOrder(anEpsilon);
+     }
+ 
+-    NbLGaussP[1] = RealToInt(std::ceil(ERROR_ALGEBR_RATIO * NbLGaussP[0]));
+-
+-    math::GaussPoints(NbLGaussP[0], *LGaussP[0]);
+-    math::GaussWeights(NbLGaussP[0], *LGaussW[0]);
+-    math::GaussPoints(NbLGaussP[1], *LGaussP[1]);
+-    math::GaussWeights(NbLGaussP[1], *LGaussW[1]);
+-
+     const int aNbLSubs = isNaturalRestriction ? theSurface.SVIntSubs() : theSurface.LIntSubs();
+     NCollection_Array1<double> LKnots(1, aNbLSubs + 1);
+ 
+@@ -1183,7 +1354,32 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+       theSurface.LKnots(LKnots);
+       l1 = theSurface.FirstParameter();
+       l2 = theSurface.LastParameter();
++
++      // MitCad (mitcad#7339): the edge is taken in parts between the places
++      // where it crosses the surface's knots along v. Its integrand has a kink
++      // at each, which halving closes in on part by part. Within one span of
++      // the surface it takes the points of one, not more for the spans it runs
++      // over (LIntOrder).
++      const NCollection_DynamicArray<double> aLimits =
++        EdgeLimits(theSurface, aVKnots, LKnots, l1, l2);
++      if (!aLimits.IsEmpty())
++      {
++        LKnots.Resize(1, aLimits.Length(), false);
++        for (int aLimit = 0; aLimit < aLimits.Length(); ++aLimit)
++        {
++          LKnots(aLimit + 1) = aLimits(aLimit);
++        }
++        NbLGaussP[0] = std::min(NbLGaussP[0], std::max(NbUGaussP[0], 9));
++      }
+     }
++
++    NbLGaussP[1] = RealToInt(std::ceil(ERROR_ALGEBR_RATIO * NbLGaussP[0]));
++
++    math::GaussPoints(NbLGaussP[0], *LGaussP[0]);
++    math::GaussWeights(NbLGaussP[0], *LGaussW[0]);
++    math::GaussPoints(NbLGaussP[1], *LGaussP[1]);
++    math::GaussWeights(NbLGaussP[1], *LGaussW[1]);
++
+     ErrorL = 0.0;
+     kLEnd  = 1;
+     JL     = 0;
+@@ -1582,14 +1778,27 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+         {
+           ErrorL = ErrL->Value(ErrL->Max());
+         }
++        if (JL == iLSubEnd && isVerifyComputation && !isNaturalRestriction && !isTakenUp
++            && ErrorL > EpsL)
++        {
++          isPutOff = true;
++          break;
++        }
+       } while ((ErrorL - EpsL > 0.0 && isVerifyComputation) || kLEnd == 1);
+ 
+-      for (i = 1; i <= JL; i++)
++      if (isPutOff)
+       {
+-        addAndRestoreInertia(anInertiaL->Value(i), anInertia);
++        aPutOff.Append(anEdge);
+       }
++      else
++      {
++        for (i = 1; i <= JL; i++)
++        {
++          addAndRestoreInertia(anInertiaL->Value(i), anInertia);
++        }
+ 
+-      ErrorLMax = std::max(ErrorLMax, ErrorL);
++        ErrorLMax = std::max(ErrorLMax, ErrorL);
++      }
+     }
+ 
+     if (isNaturalRestriction)
+@@ -1597,7 +1806,14 @@ double BRepGProp_Gauss::Compute(BRepGProp_Face&   theSurface,
+       break;
+     }
+ 
+-    theDomain.Next();
++    if (isTakenUp)
++    {
++      aPutOff.RemoveFirst();
++    }
++    else
++    {
++      theDomain.Next();
++    }
+   }
+ 
+   // MitCad (mitcad#2284): the integral across the joints of the face's loops

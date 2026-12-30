@@ -418,9 +418,47 @@ std::optional<FarFeatures> FarFeatures::split(const TopoDS_Shape& body, const Bn
       found.push_back({i, wire, *owner});
     }
   }
+  std::vector<bool> taken(root_of_feature.size(), false);
+  for (std::size_t f = 0; f < taken.size(); ++f) {
+    taken[f] = feature_ok[f] && covered[f] == boundary[f];
+  }
+  // (mitcad#7895) A feature that holds parts of the body together stays: the
+  // outside of a pipe between two flanges, and its bore, are bounded by
+  // whole inner wires of the flanges' faces, as the wall of a bolt hole is.
+  // Without them the flanges were closed bodies of their own, the operation
+  // gave each as a solid, and the pipe went back into one of them. What
+  // stays when every feature is out, joined over its edges, tells the parts
+  // apart; a feature with holes in two of them links them.
+  Groups parts(count);
+  const auto stays = [&](std::size_t face) { return !far[face] || !taken[feature(face)]; };
+  for (int k = 1; k <= edge_faces.Extent(); ++k) {
+    const NCollection_List<TopoDS_Shape>& around = edge_faces(k);
+    if (around.Extent() != 2) {
+      continue;
+    }
+    const std::size_t a = index_of(around.First());
+    const std::size_t b = index_of(around.Last());
+    if (stays(a) && stays(b)) {
+      parts.join(a, b);
+    }
+  }
+  std::vector<std::size_t> part_of_feature(taken.size(), SIZE_MAX);
+  std::vector<bool> links(taken.size(), false);
+  for (const Found& hole : found) {
+    const std::size_t part = parts.find(hole.face);
+    std::size_t& first = part_of_feature[hole.feature];
+    if (first == SIZE_MAX) {
+      first = part;
+    } else if (first != part) {
+      links[hole.feature] = true;
+    }
+  }
   std::size_t holes = 0;
   for (const Found& hole : found) {
-    if (feature_ok[hole.feature] && covered[hole.feature] == boundary[hole.feature]) {
+    if (links[hole.feature]) {
+      taken[hole.feature] = false;
+    }
+    if (taken[hole.feature]) {
       ++holes;
     }
   }
@@ -434,7 +472,7 @@ std::optional<FarFeatures> FarFeatures::split(const TopoDS_Shape& body, const Bn
   std::unordered_map<std::size_t, std::size_t> host_of_face;
   std::vector<ShapeMap> host_holes;
   for (const Found& hole : found) {
-    if (!feature_ok[hole.feature] || covered[hole.feature] != boundary[hole.feature]) {
+    if (!taken[hole.feature]) {
       continue;
     }
     if (feature_number[hole.feature] == SIZE_MAX) {
@@ -535,6 +573,7 @@ std::optional<FarFeatures::Restored> FarFeatures::restore(const TopoDS_Shape& re
   // The holes of each face of the result, and the shell of each feature.
   std::vector<std::vector<std::size_t>> holes_of(static_cast<std::size_t>(result_faces.Extent()));
   std::vector<int> feature_face(m_features.size(), 0);
+  std::vector<int> hole_face(m_holes.size(), 0);
   for (std::size_t h = 0; h < m_hosts.size(); ++h) {
     const TopoDS_Shape& stand_in = m_hosts[h].stand_in;
     std::vector<int> images;
@@ -579,6 +618,25 @@ std::optional<FarFeatures::Restored> FarFeatures::restore(const TopoDS_Shape& re
       }
       holes_of[static_cast<std::size_t>(at - 1)].push_back(k);
       feature_face[hole.feature] = at;
+      hole_face[k] = at;
+    }
+  }
+  // (mitcad#7895) The holes of a feature lie in one solid of the result. Two
+  // plates held together by a wall and by pillars fall apart where a cut
+  // takes the wall away without the pillars, which it did not see: they hold
+  // the plates together still, and the operation has to see them.
+  std::vector<int> solid_of(static_cast<std::size_t>(result_faces.Extent()) + 1, 0);
+  int solids = 0;
+  for (TopoDS_Iterator part(result); part.More(); part.Next()) {
+    ++solids;
+    for (TopExp_Explorer f(part.Value(), TopAbs_FACE); f.More(); f.Next()) {
+      solid_of[static_cast<std::size_t>(result_faces.FindIndex(f.Current()))] = solids;
+    }
+  }
+  for (std::size_t k = 0; k < m_holes.size(); ++k) {
+    if (solid_of[static_cast<std::size_t>(hole_face[k])] !=
+        solid_of[static_cast<std::size_t>(feature_face[m_holes[k].feature])]) {
+      return std::nullopt;
     }
   }
 

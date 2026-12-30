@@ -10,7 +10,7 @@
 //! the file no longer has it; a joint gone drops the occurrence's own
 //! value with a message. A design without components, and a link saved in
 //! the flat form, stay as they were. Through the application:
-//! `tools/ui-linked-flexible-test.sh` and `app.ui-windows-linked-flexible`.
+//! `tools/ui-linked-flexible-test.sh`.
 
 use std::path::{Path, PathBuf};
 
@@ -394,54 +394,6 @@ fn a_tree_envelope_preserves_flexible_values_and_the_other_full_occurrence() {
 }
 
 #[test]
-fn choosing_children_keeps_a_parent_joints_frame_on_an_unticked_root_body() {
-    let dir = saved("2252-root-attachment", 40.0);
-    let mut source = slider(40.0, true);
-    block(&mut source);
-    write_source(&dir, &source);
-    let mut doc = Document::new(MockKernel::default());
-    let (linked, occurrence) = insert(&mut doc, &dir);
-    let body = doc.component_bodies(linked)[0];
-    let face = doc.body_shape(body).unwrap().faces[0].to_string();
-    doc.kernel().surfaces.borrow_mut().insert(
-        face.clone(),
-        mitcad_model::datum::SurfaceGeometry::Plane {
-            origin: [5.0, 5.0, 0.0],
-            normal: [0.0, 0.0, -1.0],
-        },
-    );
-    let joint = run(
-        &mut doc,
-        json!({
-            "cmd": "add_joint", "kind": "rigid",
-            "a": {"occurrence": occurrence.to_string(), "geometry": {"body": body, "face": face}},
-            "b": {"geometry": {"point": [5, 5, 0]}}
-        }),
-    );
-    let uid: FeatureUid = joint["uid"].as_str().unwrap().parse().unwrap();
-    assert_eq!(joint["solved"], true, "{joint}");
-    run(
-        &mut doc,
-        json!({
-            "cmd": "set_link_parts", "component": "Slider", "base": base(&dir),
-            "parts": {"occurrences": ["Key:1"]}
-        }),
-    );
-    assert!(doc.component_bodies(linked).is_empty());
-    let link = doc
-        .assembly()
-        .component(linked)
-        .unwrap()
-        .link
-        .as_ref()
-        .unwrap();
-    assert_eq!(link.unlinked.len(), 1);
-    let results = query(&doc, json!({"query": "joints"}));
-    assert_eq!(results["joints"][0]["uid"], uid.to_string());
-    assert_eq!(results["joints"][0]["solved"], true, "{results}");
-}
-
-#[test]
 fn repeated_placements_can_select_different_nested_parts_without_losing_a_parent_joint() {
     let dir = saved("2252-repeated-parts", 40.0);
     let mut source = Document::new(MockKernel::default());
@@ -564,6 +516,54 @@ fn repeated_placements_can_select_different_nested_parts_without_losing_a_parent
         query(&reopened, json!({"query": "joints"}))["joints"][0]["solved"],
         true
     );
+}
+
+#[test]
+fn choosing_children_keeps_a_parent_joints_frame_on_an_unticked_root_body() {
+    let dir = saved("2252-root-attachment", 40.0);
+    let mut source = slider(40.0, true);
+    block(&mut source);
+    write_source(&dir, &source);
+    let mut doc = Document::new(MockKernel::default());
+    let (linked, occurrence) = insert(&mut doc, &dir);
+    let body = doc.component_bodies(linked)[0];
+    let face = doc.body_shape(body).unwrap().faces[0].to_string();
+    doc.kernel().surfaces.borrow_mut().insert(
+        face.clone(),
+        mitcad_model::datum::SurfaceGeometry::Plane {
+            origin: [5.0, 5.0, 0.0],
+            normal: [0.0, 0.0, -1.0],
+        },
+    );
+    let joint = run(
+        &mut doc,
+        json!({
+            "cmd": "add_joint", "kind": "rigid",
+            "a": {"occurrence": occurrence.to_string(), "geometry": {"body": body, "face": face}},
+            "b": {"geometry": {"point": [5, 5, 0]}}
+        }),
+    );
+    let uid: FeatureUid = joint["uid"].as_str().unwrap().parse().unwrap();
+    assert_eq!(joint["solved"], true, "{joint}");
+    run(
+        &mut doc,
+        json!({
+            "cmd": "set_link_parts", "component": "Slider", "base": base(&dir),
+            "parts": {"occurrences": ["Key:1"]}
+        }),
+    );
+    assert!(doc.component_bodies(linked).is_empty());
+    let link = doc
+        .assembly()
+        .component(linked)
+        .unwrap()
+        .link
+        .as_ref()
+        .unwrap();
+    assert_eq!(link.unlinked.len(), 1);
+    let results = query(&doc, json!({"query": "joints"}));
+    assert_eq!(results["joints"][0]["uid"], uid.to_string());
+    assert_eq!(results["joints"][0]["solved"], true, "{results}");
 }
 
 #[test]
@@ -699,54 +699,6 @@ fn a_flexible_host_ancestor_keeps_its_values_for_the_retained_flexible_definitio
             .iter()
             .any(|item| item.path.get(2) == Some(&second)
                 && (item.transform.translation[0] - 120.0).abs() < 1e-6)
-    );
-}
-
-#[test]
-fn a_source_motion_link_drives_the_linked_slider() {
-    let dir = saved("2252-motion", 40.0);
-    let mut source = slider(40.0, true);
-    source
-        .create_component(
-            Some("Drive"),
-            Transform::translation([0.0, 20.0, 10.0]),
-            true,
-        )
-        .unwrap();
-    block(&mut source);
-    source.activate_component(ComponentUid::ROOT).unwrap();
-    run(
-        &mut source,
-        json!({
-            "cmd": "add_joint", "kind": "slider", "slide_axis": "x",
-            "a": {"occurrence": "Drive:1", "geometry": {"point": [0, 0, 0]}},
-            "b": {"occurrence": "Base:1", "geometry": {"point": [0, 20, 10]}}
-        }),
-    );
-    let coupling = run(
-        &mut source,
-        json!({
-            "cmd": "add_motion_link",
-            "a": {"joint": "Joint2", "motion": "tx"}, "b": {"joint": "Joint1", "motion": "tx"},
-            "coupling": {"type": "ratio", "ratio": 2}
-        }),
-    );
-    assert_eq!(coupling["solved"], true, "{coupling}");
-    write_source(&dir, &source);
-    let mut doc = Document::new(MockKernel::default());
-    let (_, occurrence) = insert(&mut doc, &dir);
-    doc.set_occurrence_flexible(occurrence, true).unwrap();
-    run(
-        &mut doc,
-        json!({
-            "cmd": "drive_joint", "joint": "Joint2", "occurrence": occurrence.to_string(),
-            "values": {"tx": 10}
-        }),
-    );
-    assert_near(
-        key_at(&doc, occurrence),
-        [20.0, 0.0, 10.0],
-        "motion link follower",
     );
 }
 

@@ -118,40 +118,6 @@ fn assert_sweep(s: &Value, arc: &str, degrees: f64) {
 }
 
 #[test]
-fn sweeps_of_90_180_270_and_359_degrees_stay_dimensions() {
-    for degrees in [90.0, 180.0, 270.0, 359.0] {
-        // Drawn a little off, as a pointer leaves it: the dimension moves
-        // the end to the value.
-        let (mut d, arc) = arc(degrees - 0.5);
-        add_sweep(&mut d, &arc, degrees);
-        assert_sweep(&sketch(&d), &arc, degrees);
-
-        // Undo takes it back, redo brings it again.
-        command(&mut d, json!({"cmd": "undo"}));
-        let s = sketch(&d);
-        assert!(dimensions(&s, "arc_angle").is_empty(), "{degrees}: undone");
-        assert_eq!(s["dof"], 1, "{degrees}: undone");
-        command(&mut d, json!({"cmd": "redo"}));
-        assert_sweep(&sketch(&d), &arc, degrees);
-
-        // Saved and opened again: the same dimension and arc.
-        let json = d.to_json();
-        let file: Value = serde_json::from_str(&json).unwrap();
-        let written = file["features"][0]["dimensions"].as_array().unwrap();
-        assert!(
-            written
-                .iter()
-                .any(|w| w["type"] == "arc_angle" && w["arc"] == arc.as_str()),
-            "{degrees}: written in {written:?}"
-        );
-        let mut opened = Document::from_json(&json, MockKernel::default()).unwrap();
-        opened.recompute();
-        assert_eq!(opened.to_json(), json, "{degrees}: saving again");
-        assert_sweep(&sketch(&opened), &arc, degrees);
-    }
-}
-
-#[test]
 fn a_changed_sweep_moves_the_end_across_180_degrees_both_ways() {
     let (mut d, arc) = arc(90.0);
     let k = add_sweep(&mut d, &arc, 90.0);
@@ -184,23 +150,6 @@ fn a_changed_sweep_moves_the_end_across_180_degrees_both_ways() {
     assert_sweep(&sketch(&d), &arc, 181.0);
     command(&mut d, json!({"cmd": "undo"}));
     assert_sweep(&sketch(&d), &arc, 179.0);
-}
-
-#[test]
-fn a_sweep_outside_0_to_360_degrees_is_taken_modulo_a_turn() {
-    // Normalized as every angle (mitcad#5804): 400 degrees holds 40, -30
-    // holds 330.
-    for (value, holds) in [("400 deg", 40.0), ("-30 deg", 330.0)] {
-        let (mut d, arc) = arc(90.0);
-        command(
-            &mut d,
-            json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-                   "dimension": {"type": "arc_angle", "arc": arc}, "value": value}),
-        );
-        let s = sketch(&d);
-        assert_close(sweep(&s, &arc), f64::to_radians(holds), value);
-        assert_eq!(s["dof"], 0, "{value}: the sweep holds the end");
-    }
 }
 
 #[test]

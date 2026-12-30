@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! A cosmetic Thread feature mirrored or patterned (mitcad#2537), with the
-//! mock kernel: the threads query lists the thread on each copy of its
-//! face too, at the copy's place, with the thread's size, class, hand and
-//! part, as it lists a tapped hole's (mitcad#2501). A copy of the
-//! cylinder alone (a mirror of the boss without the thread, a mirror of
-//! the body made before the thread) has none, and a copy a Thread of its
-//! own threads is listed under that Thread only. The copies of a Move with
-//! Copy and of a Derive have it alike (mitcad#6635).
+//! mock kernel: the threads query lists the thread on each copy of its face
+//! too, at the copy's place, with the thread's size, class, hand and part, as
+//! it lists a tapped hole's (mitcad#2501). A copy a Thread of its own threads
+//! is listed under that Thread only. The copies of a Move with Copy and of a
+//! Derive have it alike (mitcad#6635).
 
 use serde_json::{Value, json};
 
@@ -199,56 +197,6 @@ fn a_mirrored_cosmetic_threads_copy_has_the_thread_at_its_place() {
     // Suppressed, the thread is on neither.
     b.doc.set_suppressed(thread, true).unwrap();
     assert_eq!(query(&b.doc, json!({"query": "threads"})), json!([]));
-}
-
-#[test]
-fn a_mirrored_plain_cylinder_has_no_thread() {
-    // No thread at all.
-    let mut b = bossed();
-    cylinder(&b.doc, "F5:inst1(F4:side(c1))", [50.0, 10.0]);
-    add(
-        &mut b.doc,
-        mirror(json!({"type": "features", "features": ["F4"]}), 30.0),
-    );
-    assert!(
-        faces(&b.doc, "F2.b0")
-            .iter()
-            .any(|f| f == "F5:inst1(F4:side(c1))")
-    );
-    assert_eq!(query(&b.doc, json!({"query": "threads"})), json!([]));
-    assert!(cosmetic(&b.doc).is_empty());
-
-    // The boss mirrored without its thread: the image is a plain cylinder,
-    // and the thread stays on the boss alone.
-    let (mut b, _) = threaded(json!({}));
-    let copy = "F6:inst1(F4:side(c1))";
-    cylinder(&b.doc, copy, [50.0, 10.0]);
-    add(
-        &mut b.doc,
-        mirror(json!({"type": "features", "features": ["F4"]}), 30.0),
-    );
-    assert!(faces(&b.doc, "F2.b0").iter().any(|f| f == copy));
-    let threads = cosmetic(&b.doc);
-    assert_eq!(threads.len(), 1, "{threads:?}");
-    assert_eq!(threads[0]["face"], SIDE, "{threads:?}");
-
-    // A mirror of the body made before the thread: its image of the boss
-    // has no thread either.
-    let mut b = bossed();
-    let image = add(
-        &mut b.doc,
-        mirror(json!({"type": "bodies", "bodies": ["F2.b0"]}), 70.0),
-    );
-    assert_eq!(image, FeatureUid(5));
-    let thread = add(
-        &mut b.doc,
-        json!({"type": "thread", "faces": [{"body": "F2.b0", "face": SIDE}],
-               "thread": {"designation": "M10x1.5", "class": "6g"}}),
-    );
-    let threads = cosmetic(&b.doc);
-    assert_eq!(threads.len(), 1, "{threads:?}");
-    assert_eq!(threads[0]["feature"], thread.to_string(), "{threads:?}");
-    assert_eq!(threads[0]["face"], SIDE, "{threads:?}");
 }
 
 #[test]

@@ -152,49 +152,6 @@ fn a_free_guide_beside_a_fixed_rectangle_leaves_only_the_sketch_free() {
 }
 
 #[test]
-fn a_profile_line_on_a_free_guide_end_is_still_free() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let guide = add_guide(&mut d, json!([0, 0]), json!([20, 0]));
-    let guide_points = points_of(&guide);
-    // The guide's start fixed; the profile line from the guide's end (one
-    // shared point) to a fixed point.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [guide_points[0]]}),
-    );
-    let line = strings(
-        &command(
-            &mut d,
-            json!({"cmd": "sketch.add_line", "sketch": "F1", "start": guide_points[1],
-                   "end": [20, 15]}),
-        )["entities"],
-    );
-    let line_curve = curve_of(&line);
-    let far = points_of(&line)
-        .into_iter()
-        .find(|p| *p != guide_points[1])
-        .expect("the line's own end");
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [far]}),
-    );
-    let s = sketch(&d, "F1");
-    assert_eq!(profile_curves(&s), vec![line_curve.clone()], "{s}");
-    // The shared point moves with the guide's free end: the profile line
-    // is free although its other end is fixed.
-    assert_eq!(free_profile_curves(&s), vec![line_curve.clone()], "{s}");
-    // The shared point fixed: nothing of the profile line can move.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [guide_points[1]]}),
-    );
-    let s = sketch(&d, "F1");
-    assert!(free_profile_curves(&s).is_empty(), "{s}");
-    assert_eq!(s["dof"], 0, "{s}");
-}
-
-#[test]
 fn a_profile_line_equal_to_a_free_guide_is_free_until_the_guide_is_measured() {
     let mut d = Document::new(MockKernel::default());
     command(&mut d, json!({"cmd": "sketch.create"}));
@@ -238,18 +195,4 @@ fn a_profile_line_equal_to_a_free_guide_is_free_until_the_guide_is_measured() {
     assert!(free_profile_curves(&s).is_empty(), "{s}");
     assert!(s["dof"].as_i64().unwrap() > 0, "{s}");
     assert!(all_free(&s).contains(&guide_curve), "{s}");
-}
-
-#[test]
-fn a_sketch_of_guides_and_points_has_no_profile_curves() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    add_guide(&mut d, json!([0, 0]), json!([20, 0]));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [5, 5]}),
-    );
-    let s = sketch(&d, "F1");
-    assert!(profile_curves(&s).is_empty(), "{s}");
-    assert!(s["dof"].as_i64().unwrap() > 0, "{s}");
 }

@@ -139,6 +139,10 @@ CommandDef wingCommand(const CommandContext& context) {
     Built unplaced;
     return addPlace(placed, state, model, place, unplaced) ? placed : QJsonObject();
   };
+  // The curves picked and no others: two guides of one sketch can meet.
+  hooks.path = [](const Selection& picked, Built& error, const QString& input, const CommandContext& model) {
+    return pathOf(picked, false, error, input, model);
+  };
   hooks.sectionPlaces = [place, shared](const CommandState& state, const CommandContext& model) {
     std::vector<EditedRows::Place> places;
     if (const std::shared_ptr<const EditedRows> sections = shared->lock()) {
@@ -187,11 +191,22 @@ CommandDef wingCommand(const CommandContext& context) {
     loadPlace(feature, state, model, place);
     loadOperation(feature, state);
     loadWingShape(state, *rows, feature, model);
+    const QJsonObject tip = feature.value(QStringLiteral("wingtip")).toObject();
+    for (const WingGuide& guide : wingGuides()) {
+      const QJsonValue path = tip.value(guide.field);
+      state.setItems(guide.input, path.isObject() ? pathItems(path, model).value_or(Selection{}) : Selection{});
+    }
   };
 
   // A profile the panel has no rows for keeps the wing out of it, as a
-  // placement it cannot show does.
+  // placement it cannot show does, and a guide curve that is no pick.
   def.canEdit = [&context](const QJsonObject& feature) {
+    const QJsonObject tip = feature.value(QStringLiteral("wingtip")).toObject();
+    for (const WingGuide& guide : wingGuides()) {
+      if (tip.contains(guide.field) && !pathItems(tip.value(guide.field), context)) {
+        return false;
+      }
+    }
     return placeShowable(feature, context) && wingShapeShowable(feature);
   };
 
@@ -278,6 +293,13 @@ CommandDef wingCommand(const CommandContext& context) {
       lines << QObject::tr("Half span with the tip: %1").arg(length("half_span_with_tip"));
     }
     lines << QObject::tr("Overall wingspan: %1").arg(length("wingspan"));
+    // A winglet's length is not in the span seen from above.
+    if (const QJsonObject winglet = info.value(QStringLiteral("winglet")).toObject(); !winglet.isEmpty()) {
+      lines << QObject::tr("Wingspan along the wing: %1").arg(length("developed_wingspan"));
+      lines << QObject::tr("Winglet's rise: %1")
+                   .arg(lengthText(winglet.value(QStringLiteral("projected_height")).toDouble(), model)
+                            .replace(QLatin1Char(' '), QChar(0x00a0)));
+    }
     return lines.join(QLatin1Char('\n'));
   };
 

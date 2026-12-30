@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-hole-presets.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-hole-presets.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/hole-presets-a.json" --save "$work/hole-presets-a.mitcad" || exit 1
@@ -50,6 +50,8 @@ run_script() {
   UI_RUNNER=""
 }
 
+# In the Docked twin too: its pass applies and deletes the presets that this one
+# saved in the user's profile (mitcad#7779).
 run_script hole-presets-a.mitcad-ui hole-presets-a.mitcad --chrome=floating
 ui_expect_log 'Hole preset saved: Printed M3' 'a heat-set insert preset saved'
 ui_expect_log 'Hole preset renamed: Clearance M6 to Screw M6' 'a preset renamed'

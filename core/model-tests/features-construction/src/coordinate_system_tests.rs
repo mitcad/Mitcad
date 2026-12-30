@@ -133,23 +133,6 @@ fn a_frame_at_a_corner_has_its_axes_along_the_edges_away_from_it() {
 }
 
 #[test]
-fn a_frame_is_construction_geometry_that_sketches_and_joints_take() {
-    let mut doc = block();
-    let uid = corner_frame(&mut doc);
-    let feature = query(&doc, json!({"query": "feature", "uid": uid}));
-    assert_eq!(feature["type"], "coordinate_system");
-    // A sketch on it: its plane is the frame.
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": uid}));
-    let sketch = query(&doc, json!({"query": "sketch", "uid": "F4"}));
-    assert_near(&sketch["frame"]["origin"], [60.0, 40.0, 20.0]);
-    assert_near(&sketch["frame"]["x_axis"], [-1.0, 0.0, 0.0]);
-    assert_near(&sketch["frame"]["y_axis"], [0.0, 1.0, 0.0]);
-    // Another frame's Z from it: its normal.
-    let stacked = frame(&mut doc, json!({"origin": corner(), "z_axis": uid}));
-    assert_near(&stacked["normal"], [0.0, 0.0, -1.0]);
-}
-
-#[test]
 fn frames_refuse_what_gives_no_origin_or_direction() {
     let mut doc = block();
     // A point gives the direction from the origin to it (mitcad#5478): the

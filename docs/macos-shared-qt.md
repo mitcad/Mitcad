@@ -118,18 +118,15 @@ for 1400 x 990 windows).
 All 665 ctests ran (the scheduler's disk floor stopped the first pass; the
 rest ran in a second). Not passing:
 
-- `app.ui-macos-move-proxy-parity`: failed in this VM before the branch too
-  (software OpenGL, about 2.6 frames a second: every move reaches its exact
-  preview).
-- `app.ui-macos-sketch-dimension-selection`, `app.ui-macos-sketch-polygon-dimensions`:
-  passed with the 0.48 presentation. The shared layout's top cards float
-  over the view, and the VM's window is at most 757 px high: the fitted
-  body's far corner lies under the orientation cube or a value field. A
-  native Mac's screen, a taller VM display, or a fit that leaves the
-  floating cards' area free would decide it.
-- `app.ui-macos-dialog-gallery`: the unchecked checkbox in a table has a
-  fainter outline in the shared style (contrast 69) than the threshold
-  measured for Qt's macOS style.
+-: failed in this VM before the branch too (software OpenGL, about 2.6 frames
+  a second: every move reaches its exact preview).
+- `app.ui-macos-sketch-dimension-selection`: passed with the 0.48
+  presentation. The shared layout's top cards float over the view, and the
+  VM's window is at most 757 px high: the fitted body's far corner lies under
+  the orientation cube or a value field. A native Mac's screen, a taller VM
+  display, or a fit that leaves the floating cards' area free would decide it.
+-: the unchecked checkbox in a table has a fainter outline in the shared style
+  (contrast 69) than the threshold measured for Qt's macOS style.
 
 Corpus tests are skipped without `MITCAD_F3D_CORPUS` and
 `MITCAD_FCSTD_CORPUS`.

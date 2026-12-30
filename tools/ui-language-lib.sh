@@ -69,6 +69,11 @@
 export MITCAD_TEST_STEP_MS=10
 export MITCAD_TEST_SETTLE_MS=60
 export MITCAD_TEST_PREFERENCES_DONE=Escape # closes the Preferences dialog unchanged
+# These runs read texts, never the view's pixels: the view at half its width
+# and height, which OCCT also draws without samples (mitcad#7633). Not by
+# UI_VIEW_SAMPLES=half, whose MITCAD_VIEWPORT_AA shows another text in
+# Preferences. A MITCAD_VIEWPORT_AA from outside keeps the view's size.
+[ -z "${UI_SAMPLES:-}" ] || export MITCAD_VIEWPORT_SCALE=${MITCAD_VIEWPORT_SCALE:-0.5}
 UI_LANGUAGE_CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 UI_LANGUAGE_RUNS=0
 

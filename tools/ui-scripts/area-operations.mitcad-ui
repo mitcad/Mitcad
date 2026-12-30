@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# New Bodies and New Components of Extrude and Revolve (mitcad#7513) on
+# area-operations.json: Sketch1 (F1) with two areas of 10 x 10 that touch
+# and one of 5 x 5 apart, in the layout the runner chose:
+#   1. The whole sketch picked on its Browser row, Extrude 4 mm: New Bodies
+#      previews three bodies, New Components, OK: three components
+#      (Component1:1 to Component3:1 in the Browser) of one timeline cell,
+#      in one undo step. One Undo takes all away, Redo brings them back.
+#   2. The Extrude edited to New Bodies: the same three bodies and no
+#      component; edited back: three components again.
+#   3. The Extrude undone; Revolve of the whole sketch about the Y axis (its
+#      Browser row), a full turn, New Components, OK: three components, one
+#      undo.
+# Run by tools/ui-area-operations-test.sh (Linux),
+# tools/ui-windows-area-operations-test.ps1 (Windows) and
+# tools/ui-macos-area-operations-test.sh (macOS).
+expect-ever 'View area'
+wait-idle 30
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. The whole sketch, New Components.
+mark
+click-logged '^Browser Root/Sketches/Sketch1 at '
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 3 profiles '
+type-in '^Panel Extrude input distance at ' '4 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+# (New Body: the two areas that touch are one body.)
+expect-shown-bodies 0 2
+mark
+qt-choice input_operation 'New Bodies'
+wait-log '^Extrude: Operation = New Bodies$'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-bodies 0 3
+mark
+qt-choice input_operation 'New Components'
+wait-log '^Extrude: Operation = New Components$'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-bodies 0 3
+expect-widget-property input_objects visible false
+mark
+button '^OK$'
+wait-log '^Added extrude [(]New Components[)]' 30
+wait-log '^Browser Root/Component1:1 at ' 20
+wait-log '^Browser Root/Component2:1 at ' 20
+wait-log '^Browser Root/Component3:1 at ' 20
+wait-idle 30
+expect-no-log '^Hybrid assembly question: '
+expect-undo-depth ${start} 1
+expect-model-bodies 3 900
+expect-model-text '{"query":"timeline"}' 'features.1.made_components.2' '^C[0-9]+$'
+expect-model-text '{"query":"timeline"}' 'features.2' '^null$'
+mark
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-bodies 0 0
+mark
+command edit.redo
+wait-log '^Browser Root/Component3:1 at ' 20
+wait-idle 30
+expect-model-bodies 3 900
+
+# 2. New Bodies, and back.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude'
+wait-log '^Panel Extrude choices: .*operation=new_components'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-choice-text operation '^New Components$'
+qt-choice input_operation 'New Bodies'
+wait-log '^Extrude: Operation = New Bodies$'
+wait-idle 30
+button '^OK$'
+wait-log 'Edited F2' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-bodies 3 900
+expect-model-text '{"query":"timeline"}' 'features.1.made_components' '^null$'
+expect-model-text '{"query":"bodies"}' '2.component' '^null$'
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-choice-text operation '^New Bodies$'
+qt-choice input_operation 'New Components'
+wait-log '^Extrude: Operation = New Components$'
+wait-idle 30
+button '^OK$'
+wait-log 'Edited F2' 30
+wait-idle 30
+expect-undo-depth ${start} 3
+expect-model-bodies 3 900
+expect-model-text '{"query":"timeline"}' 'features.1.made_components.2' '^C[0-9]+$'
+command edit.undo
+command edit.undo
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-bodies 0 0
+
+# 3. Revolve.
+mark
+click-logged '^Browser Root/Sketches/Sketch1 at '
+command solid.revolve
+wait-log '^Command Revolve started'
+wait-log '^Revolve Profiles: 3 profiles '
+wait-idle 30
+mark
+click-logged '^Panel Revolve input axis at '
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 30
+expect-log '^Browser Root/Origin/Y at ' 10
+click-logged '^Browser Root/Origin/Y at '
+wait-log '^Revolve Axis: 1 axis' 20
+wait-log '^Preview Revolve: ok' 30
+wait-idle 30
+# (The Origin folded again: its rows would push the third component out of
+# the Browser's view.)
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser row collapsed: Root/Origin$' 20
+wait-idle 30
+mark
+qt-choice input_operation 'New Components'
+wait-log '^Revolve: Operation = New Components$'
+wait-log '^Preview Revolve: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added revolve [(]New Components[)], full turn' 30
+wait-log '^Browser Root/Component3:1 at ' 20
+wait-idle 30
+expect-undo-depth ${start} 1
+# 3000 pi, 5000 pi and 2125 pi.
+expect-model-bodies 3 31808.6256
+expect-model-text '{"query":"timeline"}' 'features.1.made_components.2' '^C[0-9]+$'
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-bodies 0 0
+expect-never 'Recompute failed|TestDriver: FAIL'

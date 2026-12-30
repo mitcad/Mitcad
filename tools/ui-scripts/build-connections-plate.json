@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic connector plate of the connections UI test (mitcad#7472): 16 x 10 x 1, its seat where it bears inside a slot's lips and mount_b along the slot."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-8, -5], "length": 16, "width": 10,
+    "height": 1, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "mount:seat", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "add_feature", "name": "mount:mount_b", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}}},
+  {"expect": {"bodies": 1}}
+]

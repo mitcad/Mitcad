@@ -9,9 +9,7 @@
 #   2. Dimensions unchecked: the relations only, 4 degrees of freedom left.
 #   3. Checked again and OK: one undo step; undone, the 16 degrees of
 #      freedom are back.
-# Run by tools/ui-sketch-auto-constrain-test.sh (Linux),
-# tools/ui-windows-sketch-auto-constrain-test.ps1 (Windows) and
-# tools/ui-macos-sketch-auto-constrain-test.sh (macOS).
+# Run by tools/ui-sketch-auto-constrain-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark

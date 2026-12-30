@@ -21,7 +21,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-paper-print.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-paper-print.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 PDF=$WORK/printed.pdf
 export MITCAD_TEST_PRINT_PDF=$PDF

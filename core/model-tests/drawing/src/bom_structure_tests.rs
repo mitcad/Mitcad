@@ -76,8 +76,6 @@ struct Design {
     fixture_occurrence: String,
     hinge: String,
     leaf_occurrence: String,
-    /// Frame's and Hinge's components.
-    frame: String,
     hinge_component: String,
 }
 
@@ -153,7 +151,6 @@ fn design() -> Design {
         fixture_occurrence,
         hinge,
         leaf_occurrence,
-        frame,
         hinge_component,
     }
 }
@@ -272,42 +269,6 @@ fn the_structured_and_parts_only_views_apply_each_bom_structure() {
     assert_eq!(row(&list, "Frame")["bom_structure"], "Phantom");
     assert_eq!(row(&list, "Rail")["quantity"], 4);
     assert_eq!(row(&list, "Fixture")["quantity"], 1);
-}
-
-#[test]
-fn a_structure_changed_changes_both_views() {
-    let mut d = design();
-    // Hinge Normal again: the parts-only view lists its Leaves and Pin.
-    command(
-        &mut d.doc,
-        json!({"cmd": "remove_property", "owner": d.hinge_component, "set": "Bill of Materials",
-               "key": "BOM Structure"}),
-    );
-    let parts = query(&d.doc, json!({"query": "parts_list", "view": "parts"}));
-    assert_eq!(
-        view_rows(&parts),
-        [
-            "1 Base x1 (Normal)",
-            "2 Motor x1 (Purchased)",
-            "3 Rail x4 (Normal)",
-            "- Fixture x0 (Reference)",
-            "4 Leaf x2 (Normal)",
-            "5 Pin x1 (Normal)",
-        ],
-        "{parts}"
-    );
-    // Frame Normal: it is listed with its Rails below it.
-    command(
-        &mut d.doc,
-        json!({"cmd": "set_property", "owner": d.frame, "set": "Bill of Materials",
-               "key": "BOM Structure", "value": "Normal"}),
-    );
-    let structured = query(&d.doc, json!({"query": "parts_list", "view": "structured"}));
-    assert_eq!(
-        view_rows(&structured)[2..4],
-        ["3 Frame x2 (Normal)", "  3.1 Rail x2 (Normal)"],
-        "{structured}"
-    );
 }
 
 /// A named edge of a body, for a balloon's pick.

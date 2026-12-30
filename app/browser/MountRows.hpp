@@ -57,6 +57,20 @@ struct MountItem {
 QJsonObject mountOfJoint(const DocumentSnapshot& snapshot, const QString& joint);
 QJsonObject mountOfComponent(const DocumentSnapshot& snapshot, const QString& component);
 
+// A placed piping component's cell, an entry of build_piping_cells, as the
+// mounts' own entries are read (DocumentSnapshot::buildMounts): `joint` the
+// feature the cell stands at, `component` the occurrence's uid, which no
+// component has, so that nothing takes it for a mounted component's, and
+// `placed` the component. isPipingCell tells the two apart.
+QJsonObject pipingCell(const QJsonObject& cell);
+bool isPipingCell(const QJsonObject& mount);
+// The path of the occurrence a piping cell is of, from the root.
+QString pipingCellPath(const QJsonObject& mount);
+// The piping cell a feature is in, by any feature it holds; empty for none.
+QJsonObject pipingCellOf(const DocumentSnapshot& snapshot, const QString& feature);
+// Every feature a cell stands for, its head first.
+QStringList mountFeatures(const QJsonObject& mount);
+
 // The items of a mount, in the order the list shows them: its joint, its
 // points, its holes, the component (and, alone, the set it is in), the
 // component's setup and a copy's features, the fasteners. `inTree`: the
@@ -89,5 +103,7 @@ QHash<QString, QString> firstOccurrenceNames(const DocumentSnapshot& snapshot);
 // 5"; and the cell's name in the logs: "Bracket", "Bracket x5".
 QString mountCellText(const QString& name, int count);
 QString mountCellLogName(const QString& name, int count);
+// A piping cell's: "Piping Press Elbow 90°".
+QString pipingCellText(const QString& name);
 
 } // namespace mitcad

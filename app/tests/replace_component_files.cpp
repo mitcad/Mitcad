@@ -70,6 +70,7 @@ void dialogTests() {
   auto* browse = dialog.findChild<QPushButton*>(QStringLiteral("replaceComponentBrowse"));
   auto* link = dialog.findChild<QCheckBox*>(QStringLiteral("replaceComponentLink"));
   CHECK(browse != nullptr && link != nullptr);
+  CHECK(dialog.windowTitle() == QStringLiteral("Replace Switchover:1")); // mitcad#7662
   if (browse == nullptr || link == nullptr) {
     return;
   }

@@ -2,11 +2,9 @@
 # Print strength studies in the Simulate workspace (mitcad#5986, app/COMMANDS.md
 # "The Simulate workspace: Print Strength"), the input script of
 # tools/ui-simulate-print-strength-test.sh,
-# tools/ui-windows-simulate-print-strength-test.ps1 and
-# tools/ui-macos-simulate-print-strength-test.sh, run in the Floating and
-# the Docked layout on tools/ui-scripts/simulate-print-strength.json (a
-# 100 x 20 x 10 block with its own print settings and the material Printed
-# test), in a 1024 x 768 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-print-strength.json (a 100 x 20 x 10 block with its
+# own print settings and the material Printed test), in a 1024 x 768 window:
 #
 #   1. the Simulate workspace, the labels under the icons and the Print
 #      Strength tab (the wrappers read that it fits 1024 px in the Floating

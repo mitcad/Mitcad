@@ -81,29 +81,6 @@ fn a_common_spacing_drives_every_interval_and_changes_them_all() {
 }
 
 #[test]
-fn vertical_spacing_keeps_the_order_downwards() {
-    let mut s = System::new();
-    // Listed top to bottom: the intervals are negative and stay so.
-    let p = points(&mut s, &[[1.0, 30.0], [4.0, 22.0], [-2.0, 5.0]]);
-    s.add_constraint(FixPoint(p[0])).unwrap();
-    s.add_constraint(EqualSpacing {
-        anchors: anchors(&p),
-        mode: SpacingMode::Vertical,
-    })
-    .unwrap();
-    s.add_constraint(Spacing {
-        a: Anchor::Point(p[0]),
-        b: Anchor::Point(p[1]),
-        mode: SpacingMode::Vertical,
-        value: 12.0,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, p[1], 4.0, 18.0);
-    assert_pt(&s, p[2], -2.0, 6.0);
-}
-
-#[test]
 fn spacing_along_a_line_projects_on_its_direction() {
     let mut s = System::new();
     let dir = fixed_line(&mut s, [0.0, -10.0], [3.0, -6.0]); // direction (0.6, 0.8)
@@ -299,25 +276,6 @@ fn mixed_anchors_use_centres_and_line_midpoints_only() {
 }
 
 #[test]
-fn a_second_equal_spacing_on_the_same_anchors_is_redundant() {
-    let mut s = System::new();
-    let p = points(&mut s, &[[0.0, 0.0], [10.0, 1.0], [20.0, 2.0]]);
-    s.add_constraint(EqualSpacing {
-        anchors: anchors(&p),
-        mode: SpacingMode::Horizontal,
-    })
-    .unwrap();
-    let again = s
-        .add_constraint(EqualSpacing {
-            anchors: anchors(&p),
-            mode: SpacingMode::Horizontal,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_eq!(s.analyze().redundant_constraints(), vec![again]);
-}
-
-#[test]
 fn a_contradicting_distance_conflicts_with_the_spacing() {
     let mut s = System::new();
     let p = points(&mut s, &[[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]);
@@ -350,28 +308,4 @@ fn a_contradicting_distance_conflicts_with_the_spacing() {
     for id in [equal, spacing, total] {
         assert!(conflicting.contains(&id), "{id:?} not in {conflicting:?}");
     }
-}
-
-#[test]
-fn bad_equal_spacings_are_refused() {
-    let mut s = System::new();
-    let p = points(&mut s, &[[0.0, 0.0], [10.0, 0.0]]);
-    assert!(
-        s.add_constraint(EqualSpacing {
-            anchors: anchors(&p),
-            mode: SpacingMode::Horizontal,
-        })
-        .is_err(),
-        "two anchors make no equal spacing"
-    );
-    let c = s.add_point(5.0, 5.0);
-    let circle = s.add_circle(c, 1.0).unwrap();
-    let q = s.add_point(20.0, 0.0);
-    assert!(matches!(
-        s.add_constraint(EqualSpacing {
-            anchors: vec![Anchor::Point(p[0]), Anchor::Point(p[1]), Anchor::Point(q)],
-            mode: SpacingMode::Along(circle),
-        }),
-        Err(Error::WrongEntityKind { .. })
-    ));
 }

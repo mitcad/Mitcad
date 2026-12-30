@@ -668,6 +668,21 @@ void catalogueTests() {
         QStringLiteral("motors 2, boxes/small 3, boxes 4"));
   CHECK(numbersOf(catalogue.toCome(twice, QString(), true, {installed})) ==
         QStringLiteral("motors 2, boxes/small 2, boxes 3"));
+  // A service that counts under the Units and Standards choices too
+  // (mitcad#7833): Europe shows 6 motors, which are among the 48 read (they
+  // say no region), so none of the two to come; one of the three in Small.
+  // Of Boxes the service does not say.
+  const QList<cloudlibrary::Group> chosen = cloudlibrary::readGroups(
+      json(R"({"items": [{"id": "2", "name": "Motors", "path": "Motors", "components": 50, "components_shown": 6},
+                         {"id": "4", "name": "Small", "path": "Boxes/Small", "components": 3, "components_shown": 1},
+                         {"id": "3", "name": "Boxes", "path": "Boxes", "components": 4}]})"));
+  const QList<PartGroupMore> under =
+      catalogue.toCome(chosen, QString(), true, {}, UnitsShown::Both, StandardsShown::Europe);
+  CHECK(under.size() == 3 && under.value(0).shown == 0 && under.value(1).shown == 1 && under.value(2).shown == -1);
+  const QJsonObject counting =
+      cloudlibrary::groupCountsCommand(service, QStringLiteral("metric"), QStringLiteral("europe"));
+  CHECK(counting.value(QStringLiteral("units")).toString() == QStringLiteral("metric"));
+  CHECK(counting.value(QStringLiteral("region")).toString() == QStringLiteral("europe"));
   asked = catalogue.next(QString(), QStringLiteral("motors"), true);
   CHECK(asked && asked->group == QStringLiteral("motors") && asked->cursor == QStringLiteral("48"));
   CHECK(catalogue.take(asked.value_or(Catalogue::Question()), page(drive, motors, pro, 49, 50, QString())) ==
@@ -695,6 +710,23 @@ void catalogueTests() {
   CHECK(catalogue.components().size() == 48);
   CHECK(!catalogue.next(QStringLiteral("part"), QString(), false));
   CHECK(catalogue.next(QStringLiteral("part"), QStringLiteral("storage"), false).has_value());
+  // A search in the user's own language (mitcad#7930): the text, then the
+  // English search it stands for, both of the group first; one that both
+  // find is listed once, and nothing is asked again when both are read.
+  const QString own = QStringLiteral("mutteri");
+  const QStringList english{QStringLiteral("nut")};
+  QStringList questions;
+  while (const auto one = catalogue.next(own, QStringLiteral("storage/grid"), false, english)) {
+    questions << QStringLiteral("%1 in %2").arg(one->asked, one->group);
+    const int last = one->asked == own ? 1 : 3;
+    if (catalogue.take(*one, page(grid, storage, open, 1, last, QString())) != Catalogue::Taken::Read ||
+        questions.size() > 4) {
+      break;
+    }
+  }
+  CHECK(questions == QStringList({QStringLiteral("mutteri in storage/grid"), QStringLiteral("nut in storage/grid"),
+                                  QStringLiteral("mutteri in "), QStringLiteral("nut in ")}));
+  CHECK(catalogue.components().size() == 3);
   // Update: all is asked again.
   catalogue.clear();
   CHECK(!catalogue.reading() && catalogue.components().isEmpty());

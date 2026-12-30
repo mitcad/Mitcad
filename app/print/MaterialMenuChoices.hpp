@@ -142,7 +142,7 @@ struct AppearanceTarget {
 };
 struct FaceAppearanceNames {
   QString body;
-  QStringList faces; // as assigned, each once
+  QStringList faces; // as picked, each once
 };
 struct FaceAppearanceClearing {
   QStringList bodies;                  // in the targets' order, each once

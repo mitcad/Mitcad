@@ -57,6 +57,7 @@ const std::vector<PreferencePage>& allPreferencePages() {
       {"appearance", QT_TRANSLATE_NOOP("View", "Appearance"), "look", "appearance", "paintpalette", "paintbrush",
        QT_TRANSLATE_NOOP("View", "How MitCad's windows look: theme, sizes, font, layout, menus and colors"),
        "display theme dark light mode colour color scheme font text_size icon_size interface_size style "
+       "command_panel_icon_size tool_card tool_cards "
        "layout docked floating compact quick_access_toolbar quick-access toolbar toolbar_labels menu_bar menus "
        "hamburger sort alphabetically boost selection_color line_width hover selected face component colors palette "
        "pointer high_contrast hints message band warnings cursor native macos general"},
@@ -81,11 +82,12 @@ const std::vector<PreferencePage>& allPreferencePages() {
        QT_TRANSLATE_NOOP("View", "The language, what MitCad does when it starts, and how designs open"),
        "language start startup start_page quit tabs windows open_designs ctrl_tab switch order"},
       {"design", QT_TRANSLATE_NOOP("View", "Design"), "work", "design", "cube.transparent", "square.and.pencil",
-       QT_TRANSLATE_NOOP("View", "Units, import tolerance, the distance new features start with, and picking"),
+       QT_TRANSLATE_NOOP("View", "Units, import tolerance, what command panels start with and show, and picking"),
        "general display units inch new design preset tolerance import temperature fahrenheit celsius decimal "
        "decimals places precision resolution default distance activate component ask picked face click adds "
        "selection pick priority active hold ctrl hide preview ground grounded first "
-       "default_material material steel pla filament"},
+       "default_material material steel pla filament drop-down drop_down lists combo_box icons buttons options "
+       "names"},
       {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"), "work", "sketch", "pencil.and.ruler", "pencil",
        QT_TRANSLATE_NOOP("View", "How sketches open and finish, draw, dimension and look"),
        "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
@@ -119,9 +121,8 @@ const std::vector<PreferencePage>& allPreferencePages() {
       // A command card's own settings (owner 21.12.2026): a page per card,
       // named as the card is.
       {"extrude", QT_TRANSLATE_NOOP("View", "Extrude"), "work", "extrude", "square.stack.3d.up", "square.stack",
-       QT_TRANSLATE_NOOP("View", "The Extrude card's settings: the operation it starts with and how options show"),
-       "general display extrude extrusion operation new_body join cut automatic drop-down drop_down lists "
-       "options card"},
+       QT_TRANSLATE_NOOP("View", "The Extrude card's settings: the operation a new extrusion starts with"),
+       "general display extrude extrusion operation new_body join cut automatic card"},
       {"selection_card", QT_TRANSLATE_NOOP("View", "Selection card"), "work", "select", "info.circle", "info",
        QT_TRANSLATE_NOOP("View", "The lines the selection card shows about what is selected"),
        "display selection_card selection card lines totals total_length length area volume mass material body "
@@ -279,6 +280,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"lockDesigns", "files", "Saving"},
       {"idleMinutes", "files", "Active time"}, // mitcad#6378
       {"newDesignSave", "files", "Saving"},
+      {"followInitialFolder", "files", "Saving"}, // mitcad#7912
       {"newDesignPreset", "design", "New designs"},
       {"groundFirstComponent", "design", "New designs"},
       {"newDesignMaterial", "design", "New designs"}, // mitcad#6570
@@ -291,6 +293,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"viewClickAddsToSelection", "design", "Picking"},
       {"sortMenus", "appearance", "Menus and toolbars"},
       {"ctrlHidesPreview", "design", "Commands"},
+      {"extrudeDropDowns", "design", "Commands"}, // every command's (mitcad#7660)
       {"showVersionInView", "view3d", "In the view"},
       {"browserConsumeSketches", "browser", "Browser"},
       {"browserShowDesignPolicy", "browser", "Browser"},
@@ -381,6 +384,8 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"interfaceSizeNote", "appearance", "Size and font"},
       {"preferencesTextSize", "appearance", "Size and font"},
       {"preferencesIconSize", "appearance", "Size and font"},
+      {"preferencesPanelIconSame", "appearance", "Size and font"},
+      {"preferencesPanelIconSize", "appearance", "Size and font"},
       {"preferencesSystemFont", "appearance", "Size and font"},
       {"preferencesFontFamily", "appearance", "Size and font"},
       {"layout", "appearance", "Layout"},
@@ -422,7 +427,6 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"cornerDotSize", "drawings", "Corners"},
       {"classicDraftSelection", "drawings", "Selection"},
       {"drawingViewPreviews", "drawings", "Views"},
-      {"extrudeDropDowns", "extrude", "Extrude"},
       {"draftModelBackground", "drawings", "Backgrounds"},
       {"draftPaper", "drawings", "Backgrounds"},
       {"draftWorkspaceBackground", "drawings", "Backgrounds"},
@@ -504,7 +508,11 @@ QString preferencePageDescription(const PreferencePage& page) {
 QString preferencePageNote(const QString& page) {
   if (page == QLatin1String("extrude")) {
     return QCoreApplication::translate(
-        "View", "Default distance, which Extrude, Chamfer and Offset start with, is on the Design page.");
+               "View", "Default distance, which Extrude, Chamfer and Offset start with, and Use drop-down lists for "
+                       "command options are on the Design page.") +
+           QLatin1Char(' ') +
+           QCoreApplication::translate(
+               "View", "Command panel icon size, which every command's panel uses, is on the Appearance page.");
   }
   return QString();
 }

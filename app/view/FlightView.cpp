@@ -194,7 +194,7 @@ void OcctViewer::beginFlightView(double span, bool flown, const simulate::Mirror
   m_flight.on = true;
   m_flight.flown = flown;
   m_flight.projection = cameraProjection();
-  m_flight.cube = cubeShown();
+  m_flight.cube = cubeWanted();
   beginTurntablePreview();
   m_flight.start = new Graphic3d_Camera(m_view->Camera());
   if (flown) {

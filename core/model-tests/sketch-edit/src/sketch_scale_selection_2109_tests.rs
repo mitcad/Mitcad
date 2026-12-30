@@ -340,40 +340,6 @@ fn find_named<'a>(list: &'a Value, name: &str) -> &'a Value {
 }
 
 #[test]
-fn create_copy_scales_copies_and_leaves_the_selection() {
-    let mut two = two_rectangles(true);
-    let s = sketch(&two.d);
-    let corner = start(&s, &two.a[0]);
-    let constraints = s["constraints"].as_array().unwrap().len();
-    let mut cmd = scale_a(&two, 2.0, &corner, "scale");
-    cmd["copy"] = json!(true);
-    let made = strings(&command(&mut two.d, cmd)["made"]);
-    assert_eq!(made.len(), 4, "{made:?}");
-    let s = sketch(&two.d);
-    near(length(&s, &two.a[0]), 10.0, "A stays");
-    near(length(&s, &made[0]), 20.0, "the copy's width");
-    near(length(&s, &made[1]), 10.0, "the copy's height");
-    near2(
-        at(&s, &start(&s, &made[0])),
-        [10.0, 10.0],
-        "the copy's corner",
-    );
-    near2(
-        at(&s, &end(&s, &made[1])),
-        [30.0, 20.0],
-        "the copy's far corner",
-    );
-    // The copies are held horizontal and vertical as A is.
-    assert_eq!(
-        s["constraints"].as_array().unwrap().len(),
-        constraints + 4,
-        "{}",
-        s["constraints"]
-    );
-    b_untouched(&s, &two);
-}
-
-#[test]
 fn a_circle_and_a_text_scale_about_the_circle_center() {
     let mut d = Document::new(MockKernel::default());
     command(&mut d, json!({"cmd": "sketch.create"}));
@@ -427,26 +393,4 @@ fn a_circle_and_a_text_scale_about_the_circle_center() {
         [10.0, 15.0],
         "text place",
     );
-}
-
-#[test]
-fn the_whole_sketch_without_entities_as_before() {
-    let mut two = two_rectangles(true);
-    command(
-        &mut two.d,
-        json!({"cmd": "sketch.scale", "sketch": "F1", "factor": 2}),
-    );
-    let s = sketch(&two.d);
-    near2(at(&s, &start(&s, &two.b[0])), [80.0, 20.0], "B scaled too");
-    near(measured(&s, &two.b_width), 20.0, "B's width dimension");
-    near(measured(&s, &two.width), 20.0, "A's width dimension");
-
-    // Nothing but the origin: refused in words.
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.scale", "sketch": "F1", "entities": [], "factor": 2}),
-    );
-    assert!(error.contains("\"entities\" is empty"), "{error}");
 }

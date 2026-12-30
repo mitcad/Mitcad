@@ -16,9 +16,7 @@
 #   3. Plane1 opened for edit: the panel takes the saved path of two sketch
 #      curves again (the same marks); Distance 0.75 moves the plane round
 #      the corner to (60, -45, 0), its normal along -y. OK keeps the path.
-# Run by tools/ui-plane-along-path-pick-test.sh (Linux),
-# tools/ui-windows-plane-along-path-pick-test.ps1 (Windows) and
-# tools/ui-macos-plane-along-path-pick-test.sh (macOS).
+# Run by tools/ui-plane-along-path-pick-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

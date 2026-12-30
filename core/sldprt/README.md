@@ -2157,12 +2157,34 @@ bodies show no material it adds or removes, 82 a region it does not list
 holds new material, 15 the history's states settle its regions, 5 a
 region it lists keeps its material, 1 a region it lists holds new
 material at too few of its points. Every one of the 851 is still
-parametric, its regions chosen by the stored bodies. The reader's counts
-by kind are still to be filled: its corpus ctests run in full checks
-only, and since mitcad#5774 each shard keeps its counts in
-`sldprt-corpus-reads/reader-census-<i>-of-12.txt` in the build's `core`
-folder, so the next full check leaves them (the mitcad#5774 section says
-how to sum them).
+parametric, its regions chosen by the stored bodies.
+
+The reader's counts by kind are of another, later check
+(bundle-dev-1342, its fourth round, 2026-12-28: the twelve
+`reader-census-<i>-of-12.txt` files its `sldprt.corpus_reads.*` shards
+wrote, summed), so they and the import's counts above are not of the same
+code and do not add up to each other. Of 1614 parts with a feature tree,
+1479 with their history translated whole:
+
+| Count | What the reader counts |
+|---|---|
+| 1275 | extrusions choosing among all the sketch's regions |
+| 62 | extrusions taking their listed regions |
+| 79 | listed regions the replay checks |
+| 557 | listed contours the replay checks (558 read) |
+| 298 | listed regions by points the replay checks |
+| 546 | listed regions by points and boxes the replay checks (547 read) |
+| 401 | listed region boxes the replay checks |
+| 15 | listed regions and contours the replay checks |
+| 44 | later uses whose contours besides their regions the replay checks |
+| 123 | listed choices not read: pieces of curves |
+| 5 | listed choices not read: a curve the sketch no longer has |
+
+Each shard writes its file, a line per count (`<count> <what>`), to
+`sldprt-corpus-reads/` in the build's `core` folder
+(`MITCAD_SLDPRT_CENSUS_DIR`, which the ctests set; `history_corpus.rs`);
+run by hand, the test writes where the variable points. The counts are
+summed over the files by what they count.
 
 Tests: `contours` (a region read by a point beside the piece of an edge
 between the curves before and after it, both ways along a line across a
@@ -2954,29 +2976,19 @@ outline whole) bounds a 535.7 mm2 region and the logo cut's contour a
 1,748.0 mm2 region that the stored bodies keep full, so both take their
 regions alone, as before.
 
-**The census's sources.** Both counts need lines a check does not keep:
-
-- The reader's counts by kind (listed regions, listed contours, listed
-  regions by points, listed region boxes, listed regions and contours the
-  replay checks, beside the extrusions choosing among all the sketch's
-  regions; since mitcad#5769 also the later uses whose contours the
-  replay checks) come from the reader's corpus test only. Its ctests
-  (`sldprt.corpus_reads.*`) run in full checks only, so it is run alone,
-  its output kept: `history_corpus` of the `read` test of `mitcad-sldprt`,
-  in release, with `--ignored --nocapture` and `MITCAD_SLDPRT_CORPUS` set
-  (about 23 minutes).
-- The import's counts (taken as listed, taken with the regions the stored
-  bodies show emptied, not taken) are printed by each `sldprt.corpus.*`
-  shard, and each shard now also writes them, with its lines of the
-  extrusions not taken, to `listed-census-<shard>-of-<shards>.txt` in its
-  work folder (`build/dev/tools/cli/sldprt-corpus`). The counts summed
-  over those files after a check are the census (with the
-  `listed-census-slow-<shard>-of-<shards>.txt` of the
-  `sldprt.corpus_slow.*` tests, where there are any; they run twice a day.
-  Each file's first line says when it was written. Files
-  `listed-census-small-*` and `listed-census-large-*`, and those of another
-  number of shards, `-of-24` and `-slow-…-of-6`, are from before
-  mitcad#6059's deals and not part of it).
+**The import's census's source.** The import's counts (taken as listed,
+taken with the regions the stored bodies show emptied, not taken) are
+printed by each `sldprt.corpus.*` shard, and each shard now also writes
+them, with its lines of the extrusions not taken, to
+`listed-census-<shard>-of-<shards>.txt` in its work folder
+(`build/dev/tools/cli/sldprt-corpus`). The counts summed over those files
+after a check are the census (with the
+`listed-census-slow-<shard>-of-<shards>.txt` of the
+`sldprt.corpus_slow.*` tests, where there are any; they run twice a day.
+Each file's first line says when it was written. Files
+`listed-census-small-*` and `listed-census-large-*`, and those of another
+number of shards, `-of-24` and `-slow-…-of-6`, are from before
+mitcad#6059's deals and not part of it).
 
 The import's count could be read only in part: the reports of the
 corpus import's work folder are overwritten by each check, and when this
@@ -3043,18 +3055,8 @@ regions, 487 take them as listed, 0 with the regions the stored bodies
 show emptied, 851 are chosen by the stored bodies, 335 of those because
 none of the region boxes they list fits a region.
 
-**The reader's counts by kind** need its corpus test's output, which no
-check has kept. Each `sldprt.corpus_reads.*` shard now also writes its
-counts to `reader-census-<i>-of-12.txt` in `sldprt-corpus-reads/` of the
-build's `core` folder (`MITCAD_SLDPRT_CENSUS_DIR`, which the ctests set;
-`history_corpus.rs`), a line per count (`<count> <what>`), so the next
-full check leaves them; summed by what they count over the twelve files,
-they are the census by kind ("listed regions the replay checks", "listed
-contours the replay checks", "listed regions by points the replay
-checks", "listed region boxes the replay checks", "listed regions and
-contours the replay checks", beside "extrusions choosing among all the
-sketch's regions"). Run by hand, the test keeps them where the variable
-points.
+**The reader's counts by kind** are in the same paragraph, from a later
+check (bundle-dev-1342).
 
 **The 335 boxes that fit no region**, by how far the nearest region's box
 is off (its centre within the sketch's plane, and the diagonals' lengths):

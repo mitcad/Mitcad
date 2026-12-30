@@ -73,7 +73,6 @@ commands' picker has the same grid.
 - `app.unit`: `selected_details` (`app/tests/selected_details.cpp`): late
   answers, held arrow keys, a double-click before the details, the window
   closed, the pictures of a version asked together.
-- `tools/ui-library-select-test.sh`, `app.ui-windows-library-select` and
-  `app.ui-macos-library-select`: `tools/ui-scripts/library-select.mitcad-ui` on
+- `tools/ui-library-select-test.sh`: `tools/ui-scripts/library-select.mitcad-ui` on
   a library of 48 components. `tools/ui-scripts/library-select.py` makes the
   library and checks the order of the log.

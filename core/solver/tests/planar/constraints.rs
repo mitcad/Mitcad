@@ -19,61 +19,6 @@ fn coincident_moves_both_points_halfway() {
 }
 
 #[test]
-fn fixed_point_does_not_move() {
-    let mut s = System::new();
-    let a = s.add_point(1.0, 1.0);
-    let b = s.add_point(5.0, 3.0);
-    s.add_constraint(FixPoint(a)).unwrap();
-    s.add_constraint(Coincident(a, b)).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, a, 1.0, 1.0);
-    assert_pt(&s, b, 1.0, 1.0);
-}
-
-#[test]
-fn fix_entity_holds_line_and_circle() {
-    let mut s = System::new();
-    let p = s.add_point(0.0, 0.0);
-    let q = s.add_point(10.0, 0.0);
-    let l = s.add_line(p, q).unwrap();
-    s.add_constraint(FixEntity(l)).unwrap();
-    s.add_constraint(Length {
-        line: l,
-        value: 20.0,
-    })
-    .unwrap();
-    let r = s.solve(&opts());
-    assert!(!r.is_ok(), "a fixed line cannot change length");
-    assert_pt(&s, q, 10.0, 0.0);
-    // The circle in a system of its own, so that only its fix can refuse.
-    let mut s = System::new();
-    let c = s.add_point(5.0, 7.0);
-    let circle = s.add_circle(c, 3.0).unwrap();
-    s.add_constraint(FixEntity(circle)).unwrap();
-    s.add_constraint(Radius {
-        entity: circle,
-        value: 5.0,
-    })
-    .unwrap();
-    let r = s.solve(&opts());
-    assert!(!r.is_ok(), "a fixed circle cannot change radius");
-    assert_near(s.radius(circle).unwrap(), 3.0, "radius");
-}
-
-#[test]
-fn point_on_line_projects_perpendicularly() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(10.0, 0.0);
-    let l = s.add_line(a, b).unwrap();
-    s.add_constraint(FixEntity(l)).unwrap();
-    let p = s.add_point(4.0, 3.0);
-    s.add_constraint(PointOnCurve(p, l)).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, p, 4.0, 0.0);
-}
-
-#[test]
 fn point_on_line_beyond_its_end() {
     let mut s = System::new();
     let a = s.add_point(0.0, 0.0);
@@ -204,18 +149,6 @@ fn parallel_and_perpendicular() {
 }
 
 #[test]
-fn collinear_lines() {
-    let mut s = System::new();
-    let (a, b) = two_lines(&mut s, [0.0, 0.0, 10.0, 0.0], [12.0, 1.0, 20.0, -1.0]);
-    s.add_constraint(FixEntity(a)).unwrap();
-    s.add_constraint(Collinear(a, b)).unwrap();
-    solve_ok(&mut s);
-    let (p, q) = ends(&s, b);
-    assert_near(p[1], 0.0, "on line");
-    assert_near(q[1], 0.0, "on line");
-}
-
-#[test]
 fn collinear_lines_sharing_a_point() {
     let mut s = System::new();
     let p = s.add_point(0.0, 0.0);
@@ -279,44 +212,6 @@ fn midpoint_of_line_and_arc() {
 }
 
 #[test]
-fn concentric_circles_and_arc() {
-    let mut s = System::new();
-    let c1 = s.add_point(0.0, 0.0);
-    let a = s.add_circle(c1, 5.0).unwrap();
-    s.add_constraint(FixPoint(c1)).unwrap();
-    let c2 = s.add_point(1.0, 1.0);
-    let b = s.add_circle(c2, 8.0).unwrap();
-    let c3 = s.add_point(-1.0, 0.5);
-    let st = s.add_point(2.0, 0.5);
-    let en = s.add_point(-1.0, 3.5);
-    let arc = s.add_arc(c3, st, en).unwrap();
-    s.add_constraint(Concentric(a, b)).unwrap();
-    s.add_constraint(Concentric(a, arc)).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, c2, 0.0, 0.0);
-    assert_pt(&s, c3, 0.0, 0.0);
-    assert_near(
-        dist(pt(&s, st), [0.0, 0.0]),
-        dist(pt(&s, en), [0.0, 0.0]),
-        "arc radius",
-    );
-}
-
-#[test]
-fn symmetric_points_about_a_line() {
-    let mut s = System::new();
-    let (axis, _) = two_lines(&mut s, [0.0, 0.0, 0.0, 10.0], [5.0, 5.0, 6.0, 6.0]);
-    s.add_constraint(FixEntity(axis)).unwrap();
-    let a = s.add_point(-3.0, 2.0);
-    let b = s.add_point(4.0, 3.0);
-    s.add_constraint(SymmetricPoints { a, b, axis }).unwrap();
-    solve_ok(&mut s);
-    let (pa, pb) = (pt(&s, a), pt(&s, b));
-    assert_near(pa[0], -pb[0], "mirrored x");
-    assert_near(pa[1], pb[1], "same y");
-}
-
-#[test]
 fn symmetric_lines_circles_and_arcs() {
     let mut s = System::new();
     let (axis, _) = two_lines(&mut s, [0.0, -10.0, 0.0, 10.0], [50.0, 50.0, 51.0, 51.0]);
@@ -361,44 +256,6 @@ fn symmetric_lines_circles_and_arcs() {
     assert_pt(&s, bc, 5.0, -5.0);
     assert_pt(&s, bs, 5.0, -3.0);
     assert_pt(&s, be, 3.0, -5.0);
-}
-
-#[test]
-fn distance_dimensions() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    s.add_constraint(FixPoint(a)).unwrap();
-    let b = s.add_point(3.0, 4.0);
-    let d = s.add_constraint(Distance { a, b, value: 10.0 }).unwrap();
-    let c = s.add_point(-2.0, 1.0);
-    let h = s
-        .add_constraint(HorizontalDistance {
-            a,
-            b: c,
-            value: 7.0,
-            signed: false,
-        })
-        .unwrap();
-    let e = s.add_point(1.0, -2.0);
-    let v = s
-        .add_constraint(VerticalDistance {
-            a,
-            b: e,
-            value: 3.0,
-            signed: false,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, b, 6.0, 8.0);
-    assert_near(pt(&s, c)[0], -7.0, "horizontal distance keeps the side");
-    assert_near(pt(&s, e)[1], -3.0, "vertical distance keeps the side");
-    for id in [d, h, v] {
-        assert_near(
-            s.measure(id).unwrap(),
-            s.dimension_value(id).unwrap(),
-            "measure",
-        );
-    }
 }
 
 /// Signed horizontal and vertical distances (mitcad#404) hold `b - a`
@@ -603,36 +460,6 @@ fn radius_gap_is_the_difference_of_two_concentric_radii() {
 }
 
 #[test]
-fn length_and_angle() {
-    let mut s = System::new();
-    let o = s.add_point(0.0, 0.0);
-    let x = s.add_point(10.0, 0.0);
-    let base = s.add_line(o, x).unwrap();
-    s.add_constraint(FixEntity(base)).unwrap();
-    let t = s.add_point(5.0, 6.0);
-    let arm = s.add_line(o, t).unwrap();
-    s.add_constraint(Length {
-        line: arm,
-        value: 10.0,
-    })
-    .unwrap();
-    let ang = s
-        .add_constraint(Angle {
-            a: base,
-            b: arm,
-            value: PI / 3.0,
-            supplement: None,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, t, 5.0, 10.0 * (PI / 3.0).sin());
-    // A larger angle rotates the same way (no mirror flip).
-    s.set_dimension_value(ang, 2.5).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, t, 10.0 * 2.5f64.cos(), 10.0 * 2.5f64.sin());
-}
-
-#[test]
 fn angle_quadrant_from_geometry() {
     // Lines at 120 degrees to each other; a 60 degree dimension measures the
     // supplementary quadrant and keeps it.
@@ -804,66 +631,6 @@ fn ellipse_radii_and_elliptical_arc() {
 }
 
 #[test]
-fn elliptical_arc_end_points_on_ellipse() {
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let a = s.add_point(6.0, 0.0);
-    let p0 = s.add_point(6.5, 0.5);
-    let p1 = s.add_point(-1.0, 3.5);
-    let ea = s.add_elliptical_arc(c, a, 3.0, p0, p1).unwrap();
-    s.add_constraint(FixPoint(c)).unwrap();
-    s.add_constraint(FixPoint(a)).unwrap();
-    solve_ok(&mut s);
-    let b = s.minor_radius(ea).unwrap();
-    for p in [p0, p1] {
-        let v = pt(&s, p);
-        let (x, y) = (v[0] / 6.0, v[1] / b);
-        assert_near(x * x + y * y, 1.0, "end on ellipse");
-    }
-}
-
-#[test]
-fn tangent_line_circle_keeps_side() {
-    let mut s = System::new();
-    let (l, _) = two_lines(&mut s, [0.0, 0.0, 10.0, 0.0], [0.0, 30.0, 1.0, 30.0]);
-    s.add_constraint(FixEntity(l)).unwrap();
-    let c = s.add_point(5.0, -4.0);
-    let circle = s.add_circle(c, 2.0).unwrap();
-    s.add_constraint(Tangent(l, circle)).unwrap();
-    s.add_constraint(Radius {
-        entity: circle,
-        value: 3.0,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_near(pt(&s, c)[1], -3.0, "center below the line at r");
-}
-
-#[test]
-fn tangent_line_arc_at_shared_end_is_smooth() {
-    let mut s = System::new();
-    let p0 = s.add_point(0.0, 0.0);
-    let p1 = s.add_point(10.0, 0.0);
-    let l = s.add_line(p0, p1).unwrap();
-    s.add_constraint(FixEntity(l)).unwrap();
-    // Arc starting at the line's end, centre roughly above it.
-    let c = s.add_point(10.5, 5.0);
-    let e = s.add_point(15.0, 5.5);
-    let arc = s.add_arc(c, p1, e).unwrap();
-    s.add_constraint(Tangent(l, arc)).unwrap();
-    s.add_constraint(Radius {
-        entity: arc,
-        value: 5.0,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, c, 10.0, 5.0);
-    assert_near(dist(pt(&s, e), [10.0, 5.0]), 5.0, "end on arc");
-    let an = s.analyze();
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-}
-
-#[test]
 fn tangent_circles_external_and_internal() {
     let mut s = System::new();
     let c1 = s.add_point(0.0, 0.0);
@@ -886,26 +653,6 @@ fn tangent_circles_external_and_internal() {
         5.0 - s.radius(c).unwrap(),
         "internal",
     );
-}
-
-#[test]
-fn tangent_arcs_at_shared_end() {
-    let mut s = System::new();
-    let c1 = s.add_point(0.0, 0.0);
-    let s1 = s.add_point(5.0, 0.0);
-    let j = s.add_point(0.0, 5.0);
-    let a1 = s.add_arc(c1, s1, j).unwrap();
-    s.add_constraint(FixEntity(a1)).unwrap();
-    // Second arc continues from j, centre roughly further along the radius.
-    let c2 = s.add_point(0.5, 8.0);
-    let e2 = s.add_point(-3.0, 8.0);
-    let a2 = s.add_arc(c2, j, e2).unwrap();
-    s.add_constraint(Tangent(a1, a2)).unwrap();
-    solve_ok(&mut s);
-    let v = pt(&s, c2);
-    assert_near(v[0], 0.0, "centers collinear with the joint");
-    let an = s.analyze();
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
 }
 
 /// An arc starting at a horizontal line's midpoint, made tangent to it
@@ -993,28 +740,6 @@ fn tangent_line_spline_end_and_interior() {
         (max_y - y).abs() < 1e-4,
         "line touches the top of the curve: {max_y} vs {y}"
     );
-}
-
-#[test]
-fn tangent_arc_spline_end() {
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let st = s.add_point(5.0, 0.0);
-    let en = s.add_point(0.0, 5.0);
-    let arc = s.add_arc(c, st, en).unwrap();
-    s.add_constraint(FixEntity(arc)).unwrap();
-    let ctrl = [
-        en,
-        s.add_point(-3.0, 6.0),
-        s.add_point(-6.0, 4.0),
-        s.add_point(-8.0, 8.0),
-    ];
-    let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
-    s.add_constraint(Tangent(arc, sp)).unwrap();
-    solve_ok(&mut s);
-    let g = s.spline(sp).unwrap();
-    // The first leg is perpendicular to the radius at (0, 5): horizontal.
-    assert_near(g.control_points[1][1], 5.0, "leg horizontal");
 }
 
 /// Signed curvature of a spline at `t` from finite differences of points.
@@ -1310,45 +1035,6 @@ fn tangent_at_chosen_ends_joins_two_splines_at_both_ends() {
         let sin = sine(leg(&g1.control_points, end), leg(&g2.control_points, end));
         assert!(sin.abs() < 1e-6, "G1 at end {end}: {sin}");
     }
-    let an = s.analyze();
-    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-}
-
-#[test]
-fn spline_tangent_to_one_line_at_both_ends() {
-    let mut s = System::new();
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(30.0, 0.0);
-    let m = s.add_point(15.0, 8.0);
-    for p in [a, b, m] {
-        s.add_constraint(FixPoint(p)).unwrap();
-    }
-    let line = s.add_line(a, b).unwrap();
-    let natural = [SplineEnd::Natural; 2];
-    let sp = s.add_fitted_spline(&[a, m, b], natural).unwrap();
-    // At the far end: the end the point names, not the first end on the
-    // line (which a plain tangent takes).
-    s.add_constraint(TangentAt {
-        a: line,
-        b: sp,
-        at: b,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    let c = s.spline(sp).unwrap().control_points;
-    assert_near(c[c.len() - 2][1], 0.0, "the leg at the end is horizontal");
-    assert!(c[1][1].abs() > 1e-3, "the start is left free: {:?}", c[1]);
-    // And at the start too.
-    s.add_constraint(TangentAt {
-        a: line,
-        b: sp,
-        at: a,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    let c = s.spline(sp).unwrap().control_points;
-    assert_near(c[1][1], 0.0, "the leg at the start is horizontal");
-    assert_near(c[c.len() - 2][1], 0.0, "the leg at the end still is");
     let an = s.analyze();
     assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
 }

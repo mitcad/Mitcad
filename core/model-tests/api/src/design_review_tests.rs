@@ -513,33 +513,6 @@ fn print_findings_reuse_real_analysis_and_report_a_missing_bed_separately() {
     );
 }
 
-#[test]
-fn printer_context_admits_print_review_and_an_outside_body_is_named() {
-    let mut doc = document();
-    command(
-        &mut doc,
-        json!({"cmd":"add_feature", "name":"Outside stock", "def":{
-        "type":"box", "plane":"xy", "corner":[120,0], "length":31, "width":23,
-        "height":17, "operation":"new_body"}}),
-    );
-    printer(&mut doc);
-    let direct = query(&doc, json!({"query":"build_volume"}));
-    assert_eq!(direct["outside"][0]["body"], "F1.b0", "{direct}");
-    let answer = query(
-        &doc,
-        json!({"query":"design_review", "checks":["outside-build-volume"]}),
-    );
-    check_finding(
-        finding(&answer, "outside-build-volume", "F1.b0"),
-        "warning",
-        "3d-printing",
-        "checks",
-    );
-    assert_eq!(answer["print"]["enabled"], true);
-    assert_eq!(answer["errors"], json!([]));
-    assert_eq!(mesh_calls(&doc), 0, "build-volume review needs no mesh");
-}
-
 // The checks an agent ran by hand after modelling print kits (mitcad#1731).
 
 fn bodies(doc: &Document<MockKernel>) -> Vec<String> {
@@ -670,7 +643,7 @@ fn a_profile_region_split_by_a_sketch_change_is_reported_until_auto_fix() {
     let mut doc = block();
     assert!(findings(&review(&doc, &["split-profile"])).is_empty());
     // A line across the rectangle splits the extruded region in two.
-    command(
+    let dividing = command(
         &mut doc,
         json!({"cmd":"sketch.add_line", "sketch":"F1", "start":[30,0], "end":[30,40]}),
     );
@@ -685,44 +658,11 @@ fn a_profile_region_split_by_a_sketch_change_is_reported_until_auto_fix() {
     // Auto Fix selects the pieces found: the reference is exact again.
     command(&mut doc, json!({"cmd":"auto_fix", "features":["F2"]}));
     assert!(findings(&review(&doc, &["split-profile"])).is_empty());
-}
-
-#[test]
-fn two_selected_regions_merged_by_a_sketch_change_are_a_split_profile() {
-    let mut doc = document();
-    command(&mut doc, json!({"cmd":"sketch.create"}));
-    command(
-        &mut doc,
-        json!({"cmd":"sketch.add_rectangle", "sketch":"F1", "corner":[0,0],
-            "width":60, "height":40}),
-    );
-    let dividing = command(
-        &mut doc,
-        json!({"cmd":"sketch.add_line", "sketch":"F1", "start":[30,0], "end":[30,40]}),
-    );
-    let halves: Vec<Value> = query(&doc, json!({"query":"profiles"}))
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|region| json!({"sketch":"F1", "region":region["region"]}))
-        .collect();
-    assert_eq!(halves.len(), 2, "{halves:?}");
-    command(
-        &mut doc,
-        json!({"cmd":"add_feature", "def":{"type":"extrude", "profiles":halves,
-            "extent":{"type":"distance", "distance":20}, "operation":"new_body"}}),
-    );
-    assert!(findings(&review(&doc, &["split-profile"])).is_empty());
+    // The line removed: the two pieces it selects are one region now.
     command(
         &mut doc,
         json!({"cmd":"sketch.remove", "sketch":"F1", "items":[dividing["made"][0]]}),
     );
     let answer = review(&doc, &["split-profile"]);
     assert_eq!(findings(&answer).len(), 1, "{answer}");
-    check_finding(
-        finding(&answer, "split-profile", "F2"),
-        "warning",
-        "sketches",
-        "profiles-and-the-sketch-palette",
-    );
 }

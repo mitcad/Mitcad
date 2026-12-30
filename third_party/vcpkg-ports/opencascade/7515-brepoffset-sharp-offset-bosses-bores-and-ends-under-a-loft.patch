@@ -1,0 +1,1889 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset, BOPAlgo_PaveFiller, Geom_OffsetSurface: sharp offsets of a loft in
+one surface that did not end, left a boss out or were refused (mitcad#7515,
+follow-up of mitcad#7431). After 7431.
+
+1. Geom_OffsetSurfaceUtils, ShiftPoint: an offset surface whose basis has no
+   normal at a point looks for one nearer to its middle, by steps that begin at
+   Precision::PConfusion (1e-9) and double. From a parameter of 2^24 (1.7e7) on
+   two neighbouring numbers lie more than twice that apart: the first step is
+   lost in rounding, the point stays, and the loops of EvaluateD0 to EvaluateDN
+   never ended. Nor did they for a point that is no number, every comparison
+   being false. The point is taken as past the middle then, as before where it
+   is: there is no value. The offsets came there by a curve that BRepLib::
+   SameParameter had fitted to a section and that ran off the surface.
+
+2. BRepOffset_Inter3d, ConnexIntByInt: the crease round a boss or a bore is a
+   ring, its edges parted by the seams of the two faces. The section of the
+   offsets is a ring too, and BRepOffset_Tool::Inter3D gave each edge the piece
+   nearest to its middle. Pieces and edges are not parted at the same places, so
+   an edge got the other's piece, or two got one: the rim was open and the boss
+   left out, or the offset refused. CreaseRing finds the ring's edges in order,
+   SectionRing the whole section as one closed run (Inter3D with theIsJoined
+   false: its pieces as they were cut), and ArcsOfCreaseRing gives each edge its
+   arc of it: from the place where the section is cut at the seam of the offset
+   that the corner is on. A corner of no seam parts one smooth crease: its image
+   may be any place between its neighbours', one where the section is cut anyway
+   or else the nearest one, so that the offset gets no vertex the body has not.
+   The section has to run round beside the crease once, with the corners in their
+   order and no seam elsewhere; else the edges go the old way. So do two
+   elementary faces, and a face turned over by the offset (a cylinder thinner
+   than the offset is deep).
+   BRepOffset_Inter2d, MeetAtSharedVertex: two such arcs meet in the vertex they
+   share. BRepOffset_Inter3d::RingEdges tells it which edges have such arcs: the
+   pieces of other creases may share a vertex and meet elsewhere.
+
+3. BRepOffset_Fold, holes: a face with a hole was left as it was. Its folds are
+   cut now, and each hole goes to the part of the face it lies in. A fold at a
+   hole's rim, and one that crosses a hole, or whose line on from the tip does,
+   is left as before.
+
+4. BRepOffset_Fold, a fold just begun: its loop is as long as the square of its
+   width, 0.001 at a width of 0.1, and the curve fitted to the section (out by
+   up to 0.02 there) runs past it. Where the curve's chords do not cross, the
+   section is followed itself, from outside to each of the two fold lines
+   (SectionPart), and the crossing halved down to between the two places where
+   its parts have passed each other (CrossingOfSection). ComesTo gives the edge's
+   parameters for it: the curve need not reach the crossing.
+   The solver may step to where the offset has no value (a pole, past the
+   surface's ends): that comes no nearer, and is no failure of the offset.
+
+5. BRepOffset_Tool, Inter3D: the pieces of a section are joined to one edge where
+   that is within 0.01 (6531), all or none. Of three or more, those that meet
+   where an offset folds over itself (FoldsAcross: a folded stretch of a piece
+   goes on past its end, BRepOffset_Fold::GoesOnPast) are joined now also where
+   not all can be: a fold round the end of an edge is not cut. The others stay
+   pieces: they are nearer to the section than an edge joined within 0.01 is.
+
+6. BOPAlgo_PaveFiller, IsEndOnFaces: a section curve gets a vertex at its end if
+   the end's projection onto each face is within the curve's tolerance. The
+   projection looks for extrema of the distance. On a line where the surface
+   turns back, as an offset does at a jump of its basis' curvature, the distance
+   has a lowest value and no extremum, and the end was taken to be off a face it
+   lies on to 1e-14 (the projection's nearest foot: 0.002 away). The curve was
+   left out. Where the projection has no foot within the tolerance, the end's own
+   parameters on the face are asked now: they lie in the face, and the point there
+   is within the same tolerance. Only within an offset surface: a smooth surface
+   has no such line, and on the bounds of a face, or where the projection does
+   find the place, its answer stands (taken more widely, a cut of two solids kept
+   what it had to take away).
+
+No new tolerance: 0.01, 1e-3 and the solver's are those of 6531 and 7431. The
+numbers of steps (16 along a part of the section, 64 along the edge's curve) are
+where a search begins; what it finds is halved to the last digits and solved for.
+
+Not covered: a fold beside a stretch where the offset is folded by a few
+thousandths less or not at all, the fitted curve running back and forth there
+(the plate 2.1 inside, and with its loft's seam at the outline's point 2, 2
+inside): the pieces made anew across that curve run back too. Not done, in the
+time the depths beside it take. A boss thinner than twice
+the offset is deep: its wall comes back turned over in a valid solid, on a loft and
+on a plane face, as before (mitcad#7576).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7515.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 53115229..88503ce6 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1054,11 +1054,64 @@ static bool IsLongerThanSection(const occ::handle<BOPDS_PaveBlock>&  thePB,
+   return false;
+ }
+ 
++//=======================================================================
++// function : IsEndOnFaces
++// purpose  : (mitcad#7515) Whether the end thePnt (at theT) of the section
++//            curve theC lies on both faces within theTol: by its projection
++//            onto each, or, within an offset surface, by the curve's own
++//            parameters there, where they give the point. The projection looks
++//            for extrema of the distance. Within a smooth surface the nearest
++//            place is one; an offset has a crease where the curvature of its
++//            basis jumps, and turns back there where it is deeper than the
++//            radius: the distance has its lowest value on that line and no
++//            extremum. A section ends on such a line, and the curve was left
++//            out for it. On the face's bounds, and for a place that the
++//            projection finds, its answer stands.
++//=======================================================================
++static bool IsEndOnFaces(const IntTools_Curve&                theC,
++                         const double                         theT,
++                         const gp_Pnt&                        thePnt,
++                         const TopoDS_Face&                   theF1,
++                         const TopoDS_Face&                   theF2,
++                         const double                         theTol,
++                         const occ::handle<IntTools_Context>& theContext)
++{
++  const TopoDS_Face*               aF[2]  = {&theF1, &theF2};
++  const occ::handle<Geom2d_Curve>* aC2d[2] = {&theC.FirstCurve2d(), &theC.SecondCurve2d()};
++  for (int i = 0; i < 2; ++i)
++  {
++    if (theContext->IsValidPointForFace(thePnt, *aF[i], theTol))
++    {
++      continue;
++    }
++    if (aC2d[i]->IsNull() || theContext->SurfaceAdaptor(*aF[i]).GetType() != GeomAbs_OffsetSurface)
++    {
++      return false;
++    }
++    const GeomAPI_ProjectPointOnSurf& aProj = theContext->ProjPS(*aF[i]);
++    if (aProj.IsDone() && aProj.LowerDistance() <= theTol)
++    {
++      return false; // (found, and out of the face)
++    }
++    const gp_Pnt2d aUV = (*aC2d[i])->Value(theT);
++    double         aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++    theContext->UVBounds(*aF[i], aU1, aU2, aV1, aV2);
++    if (aUV.X() - aU1 <= Precision::PConfusion() || aU2 - aUV.X() <= Precision::PConfusion()
++        || aUV.Y() - aV1 <= Precision::PConfusion() || aV2 - aUV.Y() <= Precision::PConfusion()
++        || BRep_Tool::Surface(*aF[i])->Value(aUV.X(), aUV.Y()).Distance(thePnt) > theTol
++        || !theContext->IsPointInOnFace(*aF[i], aUV))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // mitcad#5686: the checks MakeBlocks makes of a section curve with bounds
+ // before it puts vertices at its ends: whether the curve lies on pave
+ // blocks both faces have (LiesOnCommonPaveBlocks), and, where it does not,
+-// whether each end lies in both faces (IsValidPointForFaces, the projection
++// whether each end lies in both faces (IsEndOnFaces, the projection
+ // of the end onto each face and its classification). The ends' check
+ // depends only on the curve, its tolerance and the two faces; the first
+ // also on the pave blocks both faces have and the tolerances of their
+@@ -1125,7 +1178,7 @@ public:
+       {
+         continue;
+       }
+-      myValid[k] = myContext->IsValidPointForFaces(aP[k], myF1, myF2, myTol) ? 1 : 0;
++      myValid[k] = IsEndOnFaces(*myCurve, aT[k], aP[k], myF1, myF2, myTol, myContext) ? 1 : 0;
+     }
+   }
+ 
+@@ -3248,7 +3301,7 @@ void BOPAlgo_PaveFiller::PutBoundPaveOnCurve(const TopoDS_Face&     aF1,
+       }
+       const bool bVF = (theValid != nullptr && theValid[j] >= 0)
+                          ? theValid[j] == 1
+-                         : myContext->IsValidPointForFaces(aP[j], aF1, aF2, aTolR3D);
++                         : IsEndOnFaces(aIC, aT[j], aP[j], aF1, aF2, aTolR3D, myContext);
+       if (!bVF)
+       {
+         continue;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.cxx
+index 2f6cca1d..8d276786 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.cxx
+@@ -7,6 +7,7 @@
+ #include <Adaptor3d_CurveOnSurface.hxx>
+ #include <Adaptor3d_Surface.hxx>
+ #include <BRepAlgo_Image.hxx>
++#include <BRepClass_FaceClassifier.hxx>
+ #include <BRep_Builder.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepTools.hxx>
+@@ -22,6 +23,8 @@
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_UndefinedDerivative.hxx>
++#include <Geom_UndefinedValue.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_HArray1.hxx>
+@@ -122,7 +125,15 @@ bool NormalAt(const occ::handle<Geom_OffsetSurface>& theS, const gp_Pnt2d& theUV
+     theN = gp_Vec(); // (a pole: no parallel there, and no fold told)
+     return true;
+   }
+-  theS->D1(theUV.X(), theUV.Y(), aP, aDU, aDV);
++  try
++  {
++    theS->D1(theUV.X(), theUV.Y(), aP, aDU, aDV);
++  }
++  catch (const Geom_UndefinedDerivative&)
++  {
++    theN = gp_Vec(); // (mitcad#7515: beside a pole, as at it)
++    return true;
++  }
+   theN = aDU.Crossed(aDV);
+   if (theRatio != nullptr)
+   {
+@@ -175,20 +186,36 @@ bool Meet(const occ::handle<Geom_Surface>& theS1,
+     aPar(5) = theUVG.X();
+     aPar(6) = theUVG.Y();
+   }
++  // (mitcad#7515) An offset has no value where its surface has no normal, at a
++  // pole and past the surface's ends: a step there comes no nearer.
+   const auto aMissAt = [&](const math_Vector& theAt) {
+-    const gp_Pnt aP1 = theS1->Value(theAt(1), theAt(2));
+-    const double aD  = aP1.Distance(theS2->Value(theAt(3), theAt(4)));
+-    return std::max(aD,
+-                    aNb == 6 ? aP1.Distance(theG->Value(theAt(5), theAt(6)))
+-                             : std::abs(theDir.Dot(gp_Vec(theFrom, aP1)) - theAlong));
++    try
++    {
++      const gp_Pnt aP1 = theS1->Value(theAt(1), theAt(2));
++      const double aD  = aP1.Distance(theS2->Value(theAt(3), theAt(4)));
++      return std::max(aD,
++                      aNb == 6 ? aP1.Distance(theG->Value(theAt(5), theAt(6)))
++                               : std::abs(theDir.Dot(gp_Vec(theFrom, aP1)) - theAlong));
++    }
++    catch (const Geom_UndefinedValue&)
++    {
++      return Precision::Infinite();
++    }
+   };
+   double aNow = aMissAt(aPar);
+   for (int anIter = 0; anIter < aNbSteps && aNow > THE_ONE_POINT; ++anIter)
+   {
+     gp_Pnt aP1, aP2, aPG;
+     gp_Vec aD1U, aD1V, aD2U, aD2V, aDGU, aDGV;
+-    theS1->D1(aPar(1), aPar(2), aP1, aD1U, aD1V);
+-    theS2->D1(aPar(3), aPar(4), aP2, aD2U, aD2V);
++    try
++    {
++      theS1->D1(aPar(1), aPar(2), aP1, aD1U, aD1V);
++      theS2->D1(aPar(3), aPar(4), aP2, aD2U, aD2V);
++    }
++    catch (const Geom_UndefinedDerivative&)
++    {
++      return false;
++    }
+     aM.Init(0.);
+     const gp_Vec aGap(aP1, aP2);
+     for (int i = 1; i <= 3; ++i)
+@@ -602,6 +629,43 @@ double FootOn(const occ::handle<Geom_Curve>& theC, const double theT, const doub
+   return aT;
+ }
+ 
++//! Where theC, followed from theFrom to theTo towards a fold that begins at
++//! theFold, comes to the plane through theP across the way it goes. Where it turns
++//! back short of that (fitted to a section that does so, it need not reach the
++//! crossing), the place it turns at, but not past theFold. theTo where neither is.
++double ComesTo(const occ::handle<Geom_Curve>& theC, const double theFrom, const double theFold, const double theTo, const gp_Pnt& theP)
++{
++  constexpr int aNbSteps = 64, aNbHalves = 50; // (halved to the last digit)
++  const gp_Vec  aWay(theC->Value(theFrom), theC->Value(theFold));
++  const auto    aPast = [&](const double theT) { return aWay.Dot(gp_Vec(theP, theC->Value(theT))); };
++  double        aT = theFrom, aNow = aPast(aT);
++  if (aNow >= 0. || aWay.SquareMagnitude() <= gp::Resolution())
++  {
++    return theTo;
++  }
++  for (int i = 1; i <= aNbSteps; ++i)
++  {
++    const double aNext = theFrom + (theTo - theFrom) * i / aNbSteps, aThen = aPast(aNext);
++    if (aThen >= 0.)
++    {
++      double aT1 = aT, aT2 = aNext;
++      for (int k = 0; k < aNbHalves; ++k)
++      {
++        const double aMid              = 0.5 * (aT1 + aT2);
++        (aPast(aMid) < 0. ? aT1 : aT2) = aMid;
++      }
++      return 0.5 * (aT1 + aT2);
++    }
++    if (aThen < aNow)
++    {
++      return theFrom < theTo ? std::min(aT, theFold) : std::max(aT, theFold);
++    }
++    aT   = aNext;
++    aNow = aThen;
++  }
++  return theTo;
++}
++
+ //! The stretches of theC2d (from theF to theL) on which the offset theS is
+ //! folded, their ends found by halving. Each smooth stretch of the
+ //! surface along the curve is looked at in sixteen places, close to its ends,
+@@ -719,6 +783,195 @@ void FoldedStretches(const occ::handle<Geom_OffsetSurface>&       theS,
+   }
+ }
+ 
++//! No fold of theS on the way between the two places (the solver may come to the
++//! part beyond one).
++bool IsOnePart(const occ::handle<Geom_OffsetSurface>& theS, const gp_Pnt2d& theUV1, const gp_Pnt2d& theUV2)
++{
++  constexpr int aNb = 16;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    gp_Vec aN;
++    if (!NormalAt(theS, gp_Pnt2d(theUV1.XY() + (theUV2.XY() - theUV1.XY()) * i / aNb), aN))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//! One of the two parts of a section that a fold lies between: the section of
++//! theS and theG followed from outside the fold towards it, in the planes across
++//! theC, the curve fitted to the section, as far as that part goes: up to the fold
++//! line, beyond which the offset is folded.
++class SectionPart
++{
++public:
++  SectionPart(const occ::handle<Geom_OffsetSurface>& theS,
++              const occ::handle<Geom_Surface>&       theG,
++              const occ::handle<Geom_Curve>&         theC)
++      : myS(theS),
++        myG(theG),
++        myC(theC)
++  {
++  }
++
++  //! Follows the part from theFrom, near theUVS and theUVG, towards theTo in
++  //! steps of theStep, halved before its end until they are under theLeast.
++  //! False where it does not begin at theFrom, or has no end before theTo.
++  bool Follow(const double    theFrom,
++              const double    theTo,
++              const double    theStep,
++              const double    theLeast,
++              const gp_Pnt2d& theUVS,
++              const gp_Pnt2d& theUVG)
++  {
++    Place aFirst{theFrom, theUVS, theUVG, gp_Pnt()};
++    gp_Vec aN;
++    if (!meet(aFirst) || !NormalAt(myS, aFirst.UVS, aN))
++    {
++      return false;
++    }
++    myPlaces.Append(aFirst);
++    const double aWay = theTo < theFrom ? -1. : 1.;
++    for (double aStep = theStep; aStep >= theLeast;)
++    {
++      Place aNext = myPlaces.Last();
++      aNext.T += aWay * aStep;
++      if (aWay * (theTo - aNext.T) <= 0.)
++      {
++        return false;
++      }
++      if (meet(aNext) && IsOnePart(myS, myPlaces.Last().UVS, aNext.UVS))
++      {
++        myPlaces.Append(aNext);
++      }
++      else
++      {
++        aStep *= 0.5;
++      }
++    }
++    return true;
++  }
++
++  //! Where the part ends.
++  double End() const { return myPlaces.Last().T; }
++
++  //! The place of the part in the plane at theT, which it was followed past.
++  bool At(const double theT, gp_Pnt2d& theUVS, gp_Pnt2d& theUVG, gp_Pnt& theP) const
++  {
++    const double aWay = End() < myPlaces(0).T ? -1. : 1.;
++    size_t       i    = myPlaces.Size() - 1;
++    for (; i > 0 && aWay * (myPlaces(i).T - theT) > 0.; --i)
++    {
++    }
++    Place aPlace = myPlaces(i);
++    aPlace.T     = theT;
++    if (!meet(aPlace) || !IsOnePart(myS, myPlaces(i).UVS, aPlace.UVS))
++    {
++      return false;
++    }
++    theUVS = aPlace.UVS;
++    theUVG = aPlace.UVG;
++    theP   = aPlace.P;
++    return true;
++  }
++
++private:
++  struct Place
++  {
++    double   T = 0.;
++    gp_Pnt2d UVS;
++    gp_Pnt2d UVG;
++    gp_Pnt   P;
++  };
++
++  bool meet(Place& thePlace) const
++  {
++    gp_Pnt   aP;
++    gp_Vec   aDir;
++    gp_Pnt2d aNone;
++    myC->D1(thePlace.T, aP, aDir);
++    return aDir.Magnitude() > gp::Resolution()
++           && Meet(myS, myG, occ::handle<Geom_Surface>(), aP, aDir.Normalized(), 0., thePlace.UVS, thePlace.UVG, aNone, thePlace.P);
++  }
++
++  occ::handle<Geom_OffsetSurface> myS;
++  occ::handle<Geom_Surface>       myG;
++  occ::handle<Geom_Curve>         myC;
++  NCollection_LinearVector<Place> myPlaces;
++};
++
++//! Where the section of theS and theG crosses itself about its folded stretch from
++//! theT1 to theT2 of theC, the curve fitted to it from theF to theL, where that
++//! curve itself does not: a fold just begun makes a loop narrower than what the
++//! curve may leave the section by, and the curve runs past it. The section's two
++//! parts are followed to their ends; they cross where they have passed each other
++//! in the one plane across the curve and not in the other. theAt: the plane they
++//! cross in; theStart: the two places on theS; theUVG: the one on theG.
++bool CrossingOfSection(const occ::handle<Geom_OffsetSurface>& theS,
++                       const occ::handle<Geom_Surface>&       theG,
++                       const occ::handle<Geom_Curve>&         theC,
++                       const occ::handle<Geom2d_Curve>&       theCS,
++                       const occ::handle<Geom2d_Curve>&       theCG,
++                       const double                           theF,
++                       const double                           theL,
++                       const double                           theT1,
++                       const double                           theT2,
++                       double&                                theAt,
++                       Crossing&                              theStart,
++                       gp_Pnt2d&                              theUVG)
++{
++  // (to a millionth of the stretch: the loop's length goes with the square of it)
++  const double  aLeast    = std::max(1.e-6 * (theT2 - theT1), Precision::PConfusion() * 1.e-3);
++  constexpr int aNbSteps  = 16;
++  constexpr int aNbHalves = 40;
++  bool          isWhole   = false;
++  for (double aReach = std::max(theT2 - theT1, Precision::PConfusion()); !isWhole; aReach *= 2.)
++  {
++    const double aFrom = std::max(theF, theT1 - aReach), aTo = std::min(theL, theT2 + aReach);
++    isWhole = aFrom == theF && aTo == theL;
++    SectionPart aBefore(theS, theG, theC), anAfter(theS, theG, theC);
++    if (!aBefore.Follow(aFrom, aTo, (aTo - aFrom) / aNbSteps, aLeast, theCS->Value(aFrom), theCG->Value(aFrom))
++        || !anAfter.Follow(aTo, aFrom, (aTo - aFrom) / aNbSteps, aLeast, theCS->Value(aTo), theCG->Value(aTo))
++        || anAfter.End() >= aBefore.End())
++    {
++      continue;
++    }
++    // By how much the one is beside the other, across the section on theG
++    const auto aBeside = [&](const double theT, double& theBy) {
++      gp_Pnt   aP1, aP2, aP;
++      gp_Pnt2d aUVG2;
++      gp_Vec   aDir, aDU, aDV;
++      if (!aBefore.At(theT, theStart.UV1, theUVG, aP1) || !anAfter.At(theT, theStart.UV2, aUVG2, aP2))
++      {
++        return false;
++      }
++      theC->D1(theT, aP, aDir);
++      theG->D1(theUVG.X(), theUVG.Y(), aP, aDU, aDV);
++      theBy = aDU.Crossed(aDV).Crossed(aDir).Dot(gp_Vec(aP1, aP2));
++      return true;
++    };
++    double aT1 = anAfter.End(), aT2 = aBefore.End(), aBy1 = 0., aBy2 = 0., aBy = 0.;
++    if (!aBeside(aT1, aBy1) || !aBeside(aT2, aBy2) || aBy1 * aBy2 >= 0.)
++    {
++      continue;
++    }
++    bool isFound = true;
++    for (int i = 0; i < aNbHalves && isFound && aT2 - aT1 > Precision::PConfusion() * 1.e-3; ++i)
++    {
++      theAt   = 0.5 * (aT1 + aT2);
++      isFound = aBeside(theAt, aBy);
++      (aBy * aBy1 > 0. ? aT1 : aT2) = theAt;
++    }
++    if (isFound)
++    {
++      theAt = 0.5 * (aT1 + aT2);
++      return aBeside(theAt, aBy);
++    }
++  }
++  return false;
++}
++
+ //! The fold of theFace (on theS) at theEdge, an edge of it, about the folded
+ //! stretch from theT1 to theT2; theOther: the face on its other side.
+ bool MakeFold(const TopoDS_Face&                     theFace,
+@@ -754,8 +1007,8 @@ bool MakeFold(const TopoDS_Face&                     theFace,
+   };
+   const double aFoldWidth = 0.8 * aWidth(aC2d->Value(theT1), aC2d->Value(theT2));
+   double       aS1 = 0., aS2 = 0.;
+-  bool         isFound = false;
+-  for (double aReach = theT2 - theT1; !isFound; aReach *= 2.)
++  bool         isFound = false, isWhole = false;
++  for (double aReach = std::max(theT2 - theT1, Precision::PConfusion()); !isFound && !isWhole; aReach *= 2.)
+   {
+     const double aFrom = std::max(aF, theT1 - aReach), aTo = std::min(aL, theT2 + aReach);
+     const double aStep = (aTo - aFrom) / aNb;
+@@ -789,21 +1042,34 @@ bool MakeFold(const TopoDS_Face&                     theFace,
+         isFound = true;
+       }
+     }
+-    if (!isFound && aFrom == aF && aTo == aL)
+-    {
+-      return false;
+-    }
++    isWhole = aFrom == aF && aTo == aL;
+   }
+   Crossing aStart;
+-  gp_Pnt2d aUVG = aCO->Value(0.5 * (aS1 + aS2));
+-  aStart.UV1    = aC2d->Value(aS1);
+-  aStart.UV2    = aC2d->Value(aS2);
++  gp_Pnt2d aUVG;
++  if (isFound)
++  {
++    aUVG       = aCO->Value(0.5 * (aS1 + aS2));
++    aStart.UV1 = aC2d->Value(aS1);
++    aStart.UV2 = aC2d->Value(aS2);
++  }
++  else if (!CrossingOfSection(theS, aG, aC, aC2d, aCO, aF, aL, theT1, theT2, aS1, aStart, aUVG))
++  {
++    return false; // (no crossing within the edge)
++  }
++  else
++  {
++    aS2 = aS1;
++  }
+   // Each place first on its own, reached along the section of the two surfaces from
+   // outside the loop: at the crossing itself the plane across the edge cuts the
+   // folded part of the section too
+   constexpr int aNbWalk = 16;
+   for (const bool isFirst : {true, false})
+   {
++    if (!isFound)
++    {
++      break; // (the section's own places)
++    }
+     const double aS    = isFirst ? aS1 : aS2;
+     const double aAway = isFirst ? std::max(aF, aS1 - (aS2 - aS1)) : std::min(aL, aS2 + (aS2 - aS1));
+     gp_Pnt2d     aOnS = aC2d->Value(aAway), aOnG = aCO->Value(aAway), aNone;
+@@ -820,7 +1086,9 @@ bool MakeFold(const TopoDS_Face&                     theFace,
+     }
+     (isFirst ? aStart.UV1 : aStart.UV2) = aOnS;
+   }
+-  if (!Meet(theS, theS, aG, gp_Pnt(), gp_Vec(), 0., aStart.UV1, aStart.UV2, aUVG, aStart.P))
++  const gp_Pnt aNear = theS->Value(aStart.UV1.X(), aStart.UV1.Y());
++  if (!Meet(theS, theS, aG, gp_Pnt(), gp_Vec(), 0., aStart.UV1, aStart.UV2, aUVG, aStart.P)
++      || (!isFound && aStart.P.Distance(aNear) > THE_WORST))
+   {
+     return false;
+   }
+@@ -832,8 +1100,16 @@ bool MakeFold(const TopoDS_Face&                     theFace,
+   const double aMiddle = 0.5 * (aS1 + aS2);
+   theFold.First        = FootOn(aC, aS1, aF, aMiddle, aStart.P);
+   theFold.Last         = FootOn(aC, aS2, aMiddle, aL, aStart.P);
++  if (!isFound)
++  {
++    // (mitcad#7515) from outside the fold: the curve need not reach the crossing
++    const double aReach = theT2 - theT1;
++    theFold.First       = ComesTo(aC, std::max(aF, theT1 - aReach), theT1, theFold.First, aStart.P);
++    theFold.Last        = ComesTo(aC, std::min(aL, theT2 + aReach), theT2, theFold.Last, aStart.P);
++  }
+   const double aMiss = std::max(aStart.P.Distance(aC->Value(theFold.First)), aStart.P.Distance(aC->Value(theFold.Last)));
+-  if (aMiss > std::max(THE_WORST, BRep_Tool::Tolerance(theEdge)) || theFold.First <= aF || theFold.Last >= aL
++  // (the section's own crossing is told by the section, not by the curve)
++  if ((isFound && aMiss > std::max(THE_WORST, BRep_Tool::Tolerance(theEdge))) || theFold.First <= aF || theFold.Last >= aL
+       || !Complete(theS, gp_Vec(), aStart))
+   {
+     return false;
+@@ -1194,6 +1470,47 @@ bool PartLoop(const Fold& theFold, NCollection_LinearVector<EdgeLoop>& theLoops)
+   return false;
+ }
+ 
++//! (mitcad#7515) Whether theE1 meets theE2, or either of its two curves, in the
++//! parameters of theFace; also where one has no curve there.
++bool CrossOn(const TopoDS_Face& theFace, const TopoDS_Edge& theE1, const TopoDS_Edge& theE2)
++{
++  double                          aF1 = 0., aL1 = 0.;
++  const occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(theE1, theFace, aF1, aL1);
++  for (const TopAbs_Orientation anOr : {TopAbs_FORWARD, TopAbs_REVERSED})
++  {
++    double                          aF2 = 0., aL2 = 0.;
++    const occ::handle<Geom2d_Curve> aC2 =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(theE2.Oriented(anOr)), theFace, aF2, aL2);
++    if (aC1.IsNull() || aC2.IsNull())
++    {
++      return true;
++    }
++    const Geom2dAPI_InterCurveCurve anInter(new Geom2d_TrimmedCurve(aC1, aF1, aL1),
++                                            new Geom2d_TrimmedCurve(aC2, aF2, aL2),
++                                            Precision::PConfusion());
++    if (anInter.NbPoints() > 0 || anInter.NbSegments() > 0)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//! (mitcad#7515) Whether theHole, a wire that crosses no edge of theFace, lies in it.
++bool IsWithin(const TopoDS_Wire& theHole, const TopoDS_Face& theFace)
++{
++  for (TopoDS_Iterator it(theHole); it.More(); it.Next())
++  {
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(TopoDS::Edge(it.Value()), theFace, aF, aL);
++    if (!aC.IsNull())
++    {
++      return BRepClass_FaceClassifier(theFace, aC->Value(0.5 * (aF + aL)), Precision::PConfusion()).State() == TopAbs_IN;
++    }
++  }
++  return false;
++}
++
+ //! Puts theNew in the place of theOld in theImages.
+ void PutInPlace(BRepAlgo_Image& theImages, const TopoDS_Shape& theOld, const NCollection_List<TopoDS_Shape>& theNew)
+ {
+@@ -1210,6 +1527,25 @@ void PutInPlace(BRepAlgo_Image& theImages, const TopoDS_Shape& theOld, const NCo
+ 
+ //=================================================================================================
+ 
++bool BRepOffset_Fold::GoesOnPast(const TopoDS_Edge& theEdge, const TopoDS_Vertex& theEnd, const TopoDS_Face& theFace)
++{
++  const occ::handle<Geom_OffsetSurface> aS = OffsetSurfaceOf(theFace);
++  double                                aF = 0., aL = 0.;
++  const occ::handle<Geom2d_Curve>       aC = BRep_Tool::CurveOnSurface(theEdge, theFace, aF, aL);
++  if (aS.IsNull() || aC.IsNull())
++  {
++    return false;
++  }
++  TopoDS_Vertex aVF, aVL;
++  TopExp::Vertices(theEdge, aVF, aVL);
++  NCollection_LinearVector<std::pair<double, double>> aStretches;
++  FoldedStretches(aS, aC, aF, aL, aStretches);
++  return !aStretches.IsEmpty()
++         && ((aVF.IsSame(theEnd) && aStretches[0].first <= aF) || (aVL.IsSame(theEnd) && aStretches.Last().second >= aL));
++}
++
++//=================================================================================================
++
+ int BRepOffset_Fold::Cut(BRepAlgo_Image& theImages)
+ {
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFaces;
+@@ -1421,19 +1757,41 @@ int BRepOffset_Fold::Cut(BRepAlgo_Image& theImages)
+     }
+     const TopoDS_Wire                  aOuter = aOfFace.IsEmpty() ? TopoDS_Wire() : BRepTools::OuterWire(aF);
+     NCollection_LinearVector<EdgeLoop> aLoops;
+-    NCollection_List<TopoDS_Shape>     aRest;
++    NCollection_List<TopoDS_Shape>     aRest, aHoles;
+     for (TopoDS_Iterator itW(aF); itW.More(); itW.Next())
+     {
+-      if (!aOuter.IsNull() && !itW.Value().IsSame(aOuter))
+-      {
+-        return 0; // (a hole)
+-      }
+       if (itW.Value().ShapeType() != TopAbs_WIRE)
+       {
++        if (!aOuter.IsNull())
++        {
++          return 0;
++        }
+         aRest.Append(itW.Value());
+         continue;
+       }
+       EdgeLoop aLoop;
++      if (!aOuter.IsNull() && !itW.Value().IsSame(aOuter))
++      {
++        // (mitcad#7515) a hole that no fold and no line on from one comes to
++        for (TopoDS_Iterator itE(itW.Value()); itE.More(); itE.Next())
++        {
++          const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
++          if (aFoldedFace.IsBound(aE) && aFoldedFace(aE).IsSame(aF))
++          {
++            return 0;
++          }
++          for (const Fold& aFold : aOfFace)
++          {
++            if (CrossOn(aF, aE, aFold.Edge) || CrossOn(aF, aE, aFold.Parting))
++            {
++              return 0;
++            }
++          }
++          aAddPieces(aE, false, aLoop);
++        }
++        aHoles.Append(aMakeWire(aLoop).Oriented(itW.Value().Orientation()));
++        continue;
++      }
+       if (!aOuter.IsNull())
+       {
+         int aNbIn = 0, aNbFound = 0;
+@@ -1472,8 +1830,30 @@ int BRepOffset_Fold::Cut(BRepAlgo_Image& theImages)
+     {
+       TopoDS_Face aNewF = TopoDS::Face(aF.EmptyCopied());
+       aB.Add(aNewF, aMakeWire(aLoop));
++      // (mitcad#7515) with the holes that lie in this part
++      NCollection_List<TopoDS_Shape> anIn;
++      for (NCollection_List<TopoDS_Shape>::Iterator itH(aHoles); itH.More();)
++      {
++        if (IsWithin(TopoDS::Wire(itH.Value()), aNewF))
++        {
++          anIn.Append(itH.Value());
++          aHoles.Remove(itH);
++        }
++        else
++        {
++          itH.Next();
++        }
++      }
++      for (const TopoDS_Shape& aHole : anIn)
++      {
++        aB.Add(aNewF, aHole);
++      }
+       aNew.Append(aNewF.Oriented(aFaces(i).Orientation()));
+     }
++    if (!aHoles.IsEmpty())
++    {
++      return 0; // (a hole in what is cut away)
++    }
+     if (aOfFace.IsEmpty())
+     {
+       TopoDS_Face aNewF = TopoDS::Face(aF.EmptyCopied());
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.hxx
+index 9aa63ad1..4b425b9c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Fold.hxx
+@@ -8,6 +8,9 @@
+ #include <Standard_DefineAlloc.hxx>
+ 
+ class BRepAlgo_Image;
++class TopoDS_Edge;
++class TopoDS_Face;
++class TopoDS_Vertex;
+ 
+ //! (mitcad#7431) Cuts away the folds of the faces of a sharp offset.
+ //!
+@@ -35,9 +38,16 @@ public:
+   //! Cuts the folds of the faces that theImages holds as the last images of its
+   //! roots, and binds the new faces and edges to those they replace. Returns how
+   //! many folds were cut: all there are, or none. None where one is of another
+-  //! kind (through the whole face, round an end of the edge, across a seam, in
+-  //! a face with a hole).
++  //! kind (through the whole face, round an end of the edge, across a seam, at
++  //! or over the rim of a hole). A hole beside the folds stays in the part of
++  //! the face it lies in (mitcad#7515).
+   Standard_EXPORT static int Cut(BRepAlgo_Image& theImages);
++
++  //! (mitcad#7515) Whether theEdge, on the offset face theFace, runs along a
++  //! folded stretch of it up to its vertex theEnd: the fold goes on past there.
++  Standard_EXPORT static bool GoesOnPast(const TopoDS_Edge&   theEdge,
++                                         const TopoDS_Vertex& theEnd,
++                                         const TopoDS_Face&   theFace);
+ };
+ 
+ #endif // _BRepOffset_Fold_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 8d403768..1976e2d1 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -3837,6 +3837,80 @@ static bool MeetAtJointOnSeam(
+   return true;
+ }
+ 
++//=======================================================================
++// function : MeetAtSharedVertex
++// purpose  : (mitcad#7515) The images of theE1 and theE2, consecutive edges
++//            of theF at theV, both to one other face with nothing else there
++//            than its seam: the pieces theNE1 and theNE2 at their ends there
++//            (oriented as in the offset face) end and start in one vertex,
++//            as the arcs of a closed crease do (BRepOffset_Inter3d::
++//            ConnexIntByInt). They meet in it.
++//            False, and nothing done, where they do not.
++//=======================================================================
++static bool MeetAtSharedVertex(
++  const TopoDS_Face&                 theF,
++  const TopoDS_Edge&                 theE1,
++  const TopoDS_Edge&                 theE2,
++  const TopoDS_Edge&                 theNE1,
++  const TopoDS_Edge&                 theNE2,
++  const TopAbs_Orientation           theOr1,
++  const TopAbs_Orientation           theOr2,
++  const TopoDS_Vertex&               theV,
++  const BRepOffset_Analyse&          theAnalyse,
++  const occ::handle<BRepAlgo_AsDes>& theAsDes2d,
++  const double                       theTol,
++  BRepAlgo_Image&                    theImageVV,
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++    theDMVV)
++{
++  if (theE1.IsSame(theE2) || theNE1.IsSame(theNE2) || !theAnalyse.HasAncestor(theV))
++  {
++    return false;
++  }
++  const TopoDS_Vertex aShared = TopExp::LastVertex(theNE1, true);
++  if (aShared.IsNull() || !aShared.IsSame(TopExp::FirstVertex(theNE2, true)))
++  {
++    return false;
++  }
++  TopoDS_Shape aOther;
++  for (const TopoDS_Edge* pE : {&theE1, &theE2})
++  {
++    if (!theAnalyse.HasAncestor(*pE) || theAnalyse.Ancestors(*pE).Extent() != 2)
++    {
++      return false;
++    }
++    const NCollection_List<TopoDS_Shape>& aLF = theAnalyse.Ancestors(*pE);
++    const TopoDS_Shape&                   aF  = aLF.First().IsSame(theF) ? aLF.Last() : aLF.First();
++    if (aF.IsSame(theF) || (!aOther.IsNull() && !aOther.IsSame(aF)))
++    {
++      return false;
++    }
++    aOther = aF;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse.Ancestors(theV)); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (!aE.IsSame(theE1) && !aE.IsSame(theE2) && !BRep_Tool::Degenerated(aE)
++        && !BRep_Tool::IsClosed(aE, TopoDS::Face(aOther)))
++    {
++      return false;
++    }
++  }
++  NCollection_List<TopoDS_Shape> aLV1, aLV2;
++  aLV1.Append(aShared.Oriented(theOr1));
++  aLV2.Append(aShared.Oriented(theOr2));
++  if (theImageVV.HasImage(theV))
++  {
++    theImageVV.Add(theV.Oriented(TopAbs_FORWARD), aShared.Oriented(TopAbs_FORWARD));
++  }
++  else
++  {
++    theImageVV.Bind(theV.Oriented(TopAbs_FORWARD), aShared.Oriented(TopAbs_FORWARD));
++  }
++  Store(theNE1, theNE2, aLV1, aLV2, theTol, theAsDes2d, theDMVV);
++  return true;
++}
++
+ //=======================================================================
+ // function : SeamRunsOnFromTangentEdge
+ // purpose  : Whether, of theE1 and theE2 (consecutive edges of theF at
+@@ -4508,7 +4582,8 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices,
+   const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>*
+-    theTipVertices)
++    theTipVertices,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theRingEdges)
+ {
+ 
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> MVE;
+@@ -5204,7 +5279,21 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+                             && RunOnAtVertex(CurE, NextE, Vref)
+                             && (ImageIsWholeCurve(aE1) || ImageIsWholeCurve(aE2))
+                             && OtherImagesPassAt(CurE, NextE, Vref, aE1, std::max(10. * Tol, 1.e-5), Analyse, Build);
+-        if (aChoice == 1 && (bCrease || bRunOn)
++        // (mitcad#7515) of a closed crease, whose images are arcs of one section
++        const bool        isRing = theRingEdges != nullptr && theRingEdges->Contains(CurE) && theRingEdges->Contains(NextE);
++        const TopoDS_Edge aLast1  = TopoDS::Edge(NE1seq.Last());
++        const TopoDS_Edge aFirst2 = TopoDS::Edge(NE2seq.First());
++        if (aChoice == 1 && isRing
++            && MeetAtSharedVertex(FI, CurE, NextE, aLast1, aFirst2,
++                                  aLast1.Orientation() == TopAbs_REVERSED ? TopAbs::Reverse(anOrOf1) : anOrOf1,
++                                  aFirst2.Orientation() == TopAbs_REVERSED ? TopAbs::Reverse(anOrOf2) : anOrOf2, Vref,
++                                  Analyse, AsDes2d, Tol, theImageVV, theDMVV))
++        {
++          aE1       = aLast1;
++          aE2       = aFirst2;
++          bCoincide = false;
++        }
++        else if (aChoice == 1 && (bCrease || bRunOn)
+             && MeetOnOneCurve(aE1, aE2, anOr1, anOr2, Vref, AsDes2d, Tol, theImageVV, theDMVV, !bCrease))
+         {
+           bCoincide = false;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
+index 93f3ae28..d25248e4 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.hxx
+@@ -85,7 +85,8 @@ public:
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished     = nullptr,
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices = nullptr,
+     const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>*
+-      theTipVertices = nullptr);
++      theTipVertices = nullptr,
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theRingEdges = nullptr);
+ 
+   //! (mitcad#6146) At each corner of <FI> where the faces beyond its two edges
+   //! run on into each other along a tangent edge: the pieces of the edges'
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6e0e8afc..0e8f226e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -53,6 +53,7 @@
+ #include <TopoDS_Vertex.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_IndexedMap.hxx>
++#include <NCollection_LinearVector.hxx>
+ #include <NCollection_Map.hxx>
+ //
+ #include <BRepBndLib.hxx>
+@@ -3276,6 +3277,570 @@ static void PiecesPartedAtSeam(
+   }
+ }
+ 
++//! (mitcad#7515) Whether theF is on a plane, cylinder, cone, sphere or torus.
++static bool IsElementary(const TopoDS_Face& theF)
++{
++  occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theF);
++  if (const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(aS))
++  {
++    aS = aTrimmed->BasisSurface();
++  }
++  return aS->IsKind(STANDARD_TYPE(Geom_ElementarySurface));
++}
++
++//=======================================================================
++// function : CreaseRing
++// purpose  : (mitcad#7515) The edges of the closed crease between theF1 and
++//            theF2 that theE is one of, in order and each run from its first
++//            vertex to its second one (theIsAlong false: the other way), and
++//            the vertex each starts at. False where theE is no such edge, or
++//            alone, or where another edge than a seam of one of the two faces
++//            ends on the crease.
++//=======================================================================
++static bool CreaseRing(const TopoDS_Edge&                      theE,
++                       const TopoDS_Face&                      theF1,
++                       const TopoDS_Face&                      theF2,
++                       const BRepOffset_Analyse&               theAnalyse,
++                       NCollection_LinearVector<TopoDS_Edge>&   theRing,
++                       NCollection_LinearVector<bool>&          theIsAlong,
++                       NCollection_LinearVector<TopoDS_Vertex>& theCorners)
++{
++  if (theF1.IsSame(theF2) || theAnalyse.Type(theE).IsEmpty())
++  {
++    return false;
++  }
++  const ChFiDS_TypeOfConcavity aKind      = theAnalyse.Type(theE).First().Type();
++  const auto                   isOfCrease = [&](const TopoDS_Edge& theOther) {
++    if (!theAnalyse.HasAncestor(theOther) || theAnalyse.Ancestors(theOther).Extent() != 2
++        || theAnalyse.Type(theOther).IsEmpty() || theAnalyse.Type(theOther).First().Type() != aKind)
++    {
++      return false;
++    }
++    const TopoDS_Shape& aFA = theAnalyse.Ancestors(theOther).First();
++    const TopoDS_Shape& aFB = theAnalyse.Ancestors(theOther).Last();
++    return (aFA.IsSame(theF1) && aFB.IsSame(theF2)) || (aFA.IsSame(theF2) && aFB.IsSame(theF1));
++  };
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aTaken;
++  TopoDS_Vertex                                          aV1, aV2;
++  TopoDS_Edge                                            aCur = TopoDS::Edge(theE.Oriented(TopAbs_FORWARD));
++  TopExp::Vertices(aCur, aV1, aV2);
++  if (aV1.IsNull() || aV2.IsNull() || aV1.IsSame(aV2))
++  {
++    return false;
++  }
++  const TopoDS_Vertex aStart = aV1;
++  theRing.Append(aCur);
++  theIsAlong.Append(true);
++  theCorners.Append(aV1);
++  aTaken.Add(aCur);
++  for (TopoDS_Vertex aV = aV2;;)
++  {
++    if (!theAnalyse.HasAncestor(aV))
++    {
++      return false;
++    }
++    TopoDS_Edge aNext;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse.Ancestors(aV)); it.More(); it.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++      if (aE.IsSame(aCur) || BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF1)
++          || BRep_Tool::IsClosed(aE, theF2))
++      {
++        continue;
++      }
++      if (!isOfCrease(aE) || (!aNext.IsNull() && !aNext.IsSame(aE)))
++      {
++        return false;
++      }
++      aNext = TopoDS::Edge(aE.Oriented(TopAbs_FORWARD));
++    }
++    if (aNext.IsNull())
++    {
++      return false;
++    }
++    if (aV.IsSame(aStart))
++    {
++      return aNext.IsSame(theRing[0]) && theRing.Size() > 1;
++    }
++    TopExp::Vertices(aNext, aV1, aV2);
++    if (aV1.IsNull() || aV2.IsNull() || aV1.IsSame(aV2) || !aTaken.Add(aNext))
++    {
++      return false;
++    }
++    theRing.Append(aNext);
++    theIsAlong.Append(aV1.IsSame(aV));
++    theCorners.Append(aV);
++    aV   = aV1.IsSame(aV) ? aV2 : aV1;
++    aCur = aNext;
++  }
++}
++
++//=======================================================================
++// class    : SectionRing
++// purpose  : (mitcad#7515) A closed run of pieces of the section of two offset
++//            faces. A place on it is a number: the piece's, from 0, and the
++//            part of its range run before the place.
++//=======================================================================
++class SectionRing
++{
++public:
++  struct Piece
++  {
++    TopoDS_Edge             Edge;     // forwards
++    TopAbs_Orientation      InF1 = TopAbs_FORWARD;
++    TopAbs_Orientation      InF2 = TopAbs_FORWARD;
++    occ::handle<Geom_Curve> Curve;
++    double                  From = 0.; // the parameters it is run from and to
++    double                  To   = 0.;
++
++    gp_Pnt Start() const { return Curve->Value(From); }
++
++    gp_Pnt End() const { return Curve->Value(To); }
++
++    void Turn() { std::swap(From, To); }
++  };
++
++  //! The closed run of the pieces theL1 (oriented as in the one face, in
++  //! theL2 as in the other) that passes theP; false where there is none, or
++  //! where a piece is on a periodic curve.
++  bool Init(const NCollection_List<TopoDS_Shape>& theL1,
++            const NCollection_List<TopoDS_Shape>& theL2,
++            const gp_Pnt&                         theP)
++  {
++    NCollection_LinearVector<Piece> aRest;
++    for (NCollection_List<TopoDS_Shape>::Iterator it1(theL1); it1.More(); it1.Next())
++    {
++      Piece aPiece;
++      aPiece.Edge  = TopoDS::Edge(it1.Value().Oriented(TopAbs_FORWARD));
++      aPiece.InF1  = it1.Value().Orientation();
++      aPiece.Curve = BRep_Tool::Curve(aPiece.Edge, aPiece.From, aPiece.To);
++      bool isInF2  = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator it2(theL2); it2.More() && !isInF2; it2.Next())
++      {
++        isInF2      = it2.Value().IsSame(aPiece.Edge);
++        aPiece.InF2 = it2.Value().Orientation();
++      }
++      if (!isInF2 || aPiece.Curve.IsNull() || aPiece.Curve->IsPeriodic())
++      {
++        return false;
++      }
++      aRest.Append(aPiece);
++    }
++    NCollection_LinearVector<bool> isUsed;
++    for (size_t i = 0; i < aRest.Size(); ++i)
++    {
++      isUsed.Append(false);
++    }
++    for (size_t i = 0; i < aRest.Size(); ++i)
++    {
++      if (isUsed[i])
++      {
++        continue;
++      }
++      isUsed[i] = true;
++      myPieces.Clear();
++      myPieces.Append(aRest[i]);
++      for (;;)
++      {
++        const Piece& aLast = myPieces.Last();
++        if (Joined(aLast, aLast.End(), myPieces[0], myPieces[0].Start()))
++        {
++          double aDist = 0.;
++          PlaceOf(theP, &aDist);
++          if (aDist <= Reach(aRest[i]))
++          {
++            return true;
++          }
++          break;
++        }
++        size_t aNext = aRest.Size();
++        double aGap  = Precision::Infinite();
++        bool   isEnd = false;
++        for (size_t j = 0; j < aRest.Size(); ++j)
++        {
++          for (int k = 0; k < 2 && !isUsed[j]; ++k)
++          {
++            const gp_Pnt aP = k == 0 ? aRest[j].Start() : aRest[j].End();
++            if (Joined(aLast, aLast.End(), aRest[j], aP) && aLast.End().Distance(aP) < aGap)
++            {
++              aGap  = aLast.End().Distance(aP);
++              aNext = j;
++              isEnd = k == 1;
++            }
++          }
++        }
++        if (aNext == aRest.Size())
++        {
++          break;
++        }
++        isUsed[aNext] = true;
++        Piece aPiece  = aRest[aNext];
++        if (isEnd)
++        {
++          aPiece.Turn();
++        }
++        myPieces.Append(aPiece);
++      }
++    }
++    myPieces.Clear();
++    return false;
++  }
++
++  int NbPieces() const { return static_cast<int>(myPieces.Size()); }
++
++  const Piece& PieceAt(const int theK) const { return myPieces[(theK + NbPieces()) % NbPieces()]; }
++
++  //! How far two ends of one place, or a point and the piece it is on, may lie apart.
++  static double Reach(const Piece& thePiece)
++  {
++    TopoDS_Vertex aV[2];
++    TopExp::Vertices(thePiece.Edge, aV[0], aV[1]);
++    double aTol = BRep_Tool::Tolerance(thePiece.Edge);
++    for (const TopoDS_Vertex& aVi : aV)
++    {
++      aTol = aVi.IsNull() ? aTol : std::max(aTol, BRep_Tool::Tolerance(aVi));
++    }
++    return aTol + Precision::Confusion();
++  }
++
++  //! The place nearest to theP.
++  double PlaceOf(const gp_Pnt& theP, double* theDist = nullptr) const
++  {
++    double aBest = Precision::Infinite(), aPlace = 0.;
++    for (int k = 0; k < NbPieces(); ++k)
++    {
++      const Piece& aPiece = myPieces[k];
++      double       aT = aPiece.From, aD = theP.Distance(aPiece.Start());
++      if (theP.Distance(aPiece.End()) < aD)
++      {
++        aT = aPiece.To;
++        aD = theP.Distance(aPiece.End());
++      }
++      GeomAPI_ProjectPointOnCurve aProj(theP,
++                                        aPiece.Curve,
++                                        std::min(aPiece.From, aPiece.To),
++                                        std::max(aPiece.From, aPiece.To));
++      if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aD)
++      {
++        aT = aProj.LowerDistanceParameter();
++        aD = aProj.LowerDistance();
++      }
++      if (aD < aBest)
++      {
++        aBest  = aD;
++        aPlace = k + (aT - aPiece.From) / (aPiece.To - aPiece.From);
++      }
++    }
++    if (theDist != nullptr)
++    {
++      *theDist = aBest;
++    }
++    return aPlace >= NbPieces() ? aPlace - NbPieces() : aPlace;
++  }
++
++  //! The way from theFrom to theTo, forwards.
++  double Forward(const double theFrom, const double theTo) const
++  {
++    const double aWay = theTo - theFrom;
++    return aWay < 0. ? aWay + NbPieces() : aWay;
++  }
++
++  //! Run the other way round.
++  void Turn()
++  {
++    NCollection_LinearVector<Piece> aTurned;
++    for (int k = NbPieces() - 1; k >= 0; --k)
++    {
++      Piece aPiece = myPieces[k];
++      aPiece.Turn();
++      aTurned.Append(aPiece);
++    }
++    myPieces = aTurned;
++  }
++
++private:
++  static bool Joined(const Piece& theA, const gp_Pnt& thePA, const Piece& theB, const gp_Pnt& thePB)
++  {
++    return thePA.Distance(thePB) <= Reach(theA) + Reach(theB);
++  }
++
++  NCollection_LinearVector<Piece> myPieces;
++};
++
++//=======================================================================
++// function : OnSeamOf
++// purpose  : (mitcad#7515) Whether theP lies on a seam of theFace, within theTol.
++//=======================================================================
++static bool OnSeamOf(const TopoDS_Face& theFace, const gp_Pnt& theP, const double theTol)
++{
++  for (TopExp_Explorer aExp(theFace, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    if (!BRep_Tool::Degenerated(aE) && BRep_Tool::IsClosed(aE, theFace)
++        && PointToEdge(theP, aE) <= theTol + BRep_Tool::Tolerance(aE))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ArcsOfCreaseRing
++// purpose  : (mitcad#7515) The images of the edges theRing of a closed crease
++//            between theF1 and theF2 (CreaseRing): the arcs of theSection,
++//            the closed section of the faces' offsets theNF1 and theNF2, between
++//            the images of the edges' corners. The image of a corner where a
++//            seam of one of the faces ends is the place where the section is
++//            cut at the seam of that face's offset; of another one, which has
++//            no face or seam beyond, a place where the section is cut anyway,
++//            or the nearest one where there is none. Consecutive arcs share
++//            their vertex, and so do the parts of one arc where two pieces of
++//            the section meet. theArcs1 and theArcs2 are the arcs oriented as
++//            in the two faces, one list an edge.
++//            False where the section does not run round once beside the crease,
++//            the corners' images are not in the corners' order, or a seam
++//            crosses it elsewhere.
++//=======================================================================
++static bool ArcsOfCreaseRing(const NCollection_LinearVector<TopoDS_Edge>&              theRing,
++                             const NCollection_LinearVector<bool>&                     theIsAlong,
++                             const NCollection_LinearVector<TopoDS_Vertex>&            theCorners,
++                             const TopoDS_Face&                                        theF1,
++                             const TopoDS_Face&                                        theF2,
++                             const TopoDS_Face&                                        theNF1,
++                             const TopoDS_Face&                                        theNF2,
++                             const BRepOffset_Analyse&                                 theAnalyse,
++                             SectionRing&                                              theSection,
++                             NCollection_LinearVector<NCollection_List<TopoDS_Shape>>& theArcs1,
++                             NCollection_LinearVector<NCollection_List<TopoDS_Shape>>& theArcs2)
++{
++  const int aNbE = static_cast<int>(theRing.Size());
++  const int aNbP = theSection.NbPieces();
++  // which way the section runs beside the crease, and that it does so once
++  double aRound = 0., aFirst = 0., aPrev = 0.;
++  bool   isFirst = true;
++  for (int i = 0; i < aNbE; ++i)
++  {
++    const BRepAdaptor_Curve aC(theRing[i]);
++    const int               aNbSamples = 16;
++    for (int k = 0; k < aNbSamples; ++k)
++    {
++      const double aPart  = static_cast<double>(k) / aNbSamples;
++      const double aT     = theIsAlong[i] ? aPart : 1. - aPart;
++      const double aPlace = theSection.PlaceOf(
++        aC.Value(aC.FirstParameter() + aT * (aC.LastParameter() - aC.FirstParameter())));
++      if (isFirst)
++      {
++        aFirst = aPlace;
++      }
++      else
++      {
++        const double aWay = theSection.Forward(aPrev, aPlace);
++        aRound += aWay > 0.5 * aNbP ? aWay - aNbP : aWay;
++      }
++      aPrev   = aPlace;
++      isFirst = false;
++    }
++  }
++  const double aWayBack = theSection.Forward(aPrev, aFirst);
++  aRound += aWayBack > 0.5 * aNbP ? aWayBack - aNbP : aWayBack;
++  if (std::abs(std::abs(aRound) - aNbP) > 0.5)
++  {
++    return false;
++  }
++  if (aRound < 0.)
++  {
++    theSection.Turn();
++  }
++  // the vertices where two pieces meet (at the start of each)
++  BRep_Builder                            aB;
++  NCollection_LinearVector<TopoDS_Vertex> aJoints;
++  NCollection_LinearVector<bool>          isSeamJoint;
++  for (int k = 0; k < aNbP; ++k)
++  {
++    const SectionRing::Piece& aPiece  = theSection.PieceAt(k);
++    const SectionRing::Piece& aBefore = theSection.PieceAt(k - 1);
++    const gp_Pnt              aP      = aPiece.Start();
++    const double aTol = std::max(SectionRing::Reach(aPiece), SectionRing::Reach(aBefore));
++    TopoDS_Vertex aV;
++    aB.MakeVertex(aV, aP, std::max(aTol, aP.Distance(aBefore.End()) + BRep_Tool::Tolerance(aBefore.Edge)));
++    aJoints.Append(aV);
++    isSeamJoint.Append(OnSeamOf(theNF1, aP, aTol) || OnSeamOf(theNF2, aP, aTol));
++  }
++  // the corners' images
++  NCollection_LinearVector<double>        aPlaces;
++  NCollection_LinearVector<TopoDS_Vertex> aVertices;
++  NCollection_LinearVector<bool>          isCorner;
++  NCollection_LinearVector<bool>          isFree; // (a corner with no joint of its own)
++  for (int k = 0; k < aNbP; ++k)
++  {
++    isCorner.Append(false);
++  }
++  for (int i = 0; i < aNbE; ++i)
++  {
++    const gp_Pnt aPV = BRep_Tool::Pnt(theCorners[i]);
++    bool         isSeam1 = false, isSeam2 = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse.Ancestors(theCorners[i])); it.More(); it.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++      if (!BRep_Tool::Degenerated(aE))
++      {
++        isSeam1 = isSeam1 || BRep_Tool::IsClosed(aE, theF1);
++        isSeam2 = isSeam2 || BRep_Tool::IsClosed(aE, theF2);
++      }
++    }
++    int aJoint = -1;
++    if (isSeam1 || isSeam2)
++    {
++      double aNearest = Precision::Infinite();
++      for (int k = 0; k < aNbP; ++k)
++      {
++        const gp_Pnt aP   = BRep_Tool::Pnt(aJoints[k]);
++        const double aTol = BRep_Tool::Tolerance(aJoints[k]);
++        if (aP.Distance(aPV) < aNearest && (!isSeam1 || OnSeamOf(theNF1, aP, aTol))
++            && (!isSeam2 || OnSeamOf(theNF2, aP, aTol)))
++        {
++          aNearest = aP.Distance(aPV);
++          aJoint   = k;
++        }
++      }
++      if (aJoint < 0)
++      {
++        return false;
++      }
++    }
++    const double aPlace = aJoint < 0 ? theSection.PlaceOf(aPV) : static_cast<double>(aJoint);
++    const SectionRing::Piece& aPiece = theSection.PieceAt(static_cast<int>(aPlace));
++    const double aT = aPiece.From + (aPlace - static_cast<int>(aPlace)) * (aPiece.To - aPiece.From);
++    const gp_Pnt aP = aPiece.Curve->Value(aT);
++    for (int k = 0; k < aNbP && aJoint < 0; ++k)
++    {
++      if (aP.Distance(BRep_Tool::Pnt(aJoints[k])) <= BRep_Tool::Tolerance(aJoints[k]) + Precision::Confusion())
++      {
++        aJoint = k;
++      }
++    }
++    if (aJoint >= 0)
++    {
++      if (isCorner[aJoint])
++      {
++        return false;
++      }
++      isCorner[aJoint] = true;
++      isFree.Append(false);
++      aPlaces.Append(static_cast<double>(aJoint));
++      aVertices.Append(aJoints[aJoint]);
++      continue;
++    }
++    TopoDS_Vertex aV;
++    aB.MakeVertex(aV, aP, SectionRing::Reach(aPiece));
++    isFree.Append(true);
++    aPlaces.Append(aPlace);
++    aVertices.Append(aV);
++  }
++  for (int k = 0; k < aNbP; ++k)
++  {
++    if (isSeamJoint[k] && !isCorner[k])
++    {
++      return false;
++    }
++  }
++  const auto areApart = [](const TopoDS_Vertex& theA, const TopoDS_Vertex& theB) {
++    return BRep_Tool::Pnt(theA).Distance(BRep_Tool::Pnt(theB))
++           > BRep_Tool::Tolerance(theA) + BRep_Tool::Tolerance(theB);
++  };
++  // once round through them all, in their order
++  double aSum = 0.;
++  for (int i = 0; i < aNbE; ++i)
++  {
++    const int j = (i + 1) % aNbE;
++    if (!areApart(aVertices[i], aVertices[j]))
++    {
++      return false;
++    }
++    aSum += theSection.Forward(aPlaces[i], aPlaces[j]);
++  }
++  if (std::abs(aSum - aNbP) > 0.5)
++  {
++    return false;
++  }
++  // A corner that no seam ends at parts one smooth crease: its image may be any
++  // place between those of its neighbours. Where the section is cut there anyway,
++  // that is the place, the nearest of them along the section; else the offset
++  // gets a vertex more than the body has.
++  for (int i = 0; i < aNbE; ++i)
++  {
++    if (!isFree[i])
++    {
++      continue;
++    }
++    const int    aBefore = (i + aNbE - 1) % aNbE;
++    const int    aNext   = (i + 1) % aNbE;
++    const double aFrom   = aPlaces[aBefore];
++    const double aToNext = theSection.Forward(aFrom, aPlaces[aNext]);
++    const double aReach  = aNbE == 2 ? aNbP : aToNext; // (the two neighbours are one)
++    double       aLeast  = Precision::Infinite();
++    int          aJoint  = -1;
++    for (int k = 0; k < aNbP; ++k)
++    {
++      const double aWay  = theSection.Forward(aFrom, k);
++      const double aMove = std::abs(aWay - theSection.Forward(aFrom, aPlaces[i]));
++      if (!isCorner[k] && aWay > 0. && aWay < aReach && aMove < aLeast
++          && areApart(aJoints[k], aVertices[aBefore]) && areApart(aJoints[k], aVertices[aNext]))
++      {
++        aLeast = aMove;
++        aJoint = k;
++      }
++    }
++    if (aJoint >= 0)
++    {
++      isCorner[aJoint] = true;
++      aPlaces[i]       = aJoint;
++      aVertices[i]     = aJoints[aJoint];
++    }
++  }
++  for (int i = 0; i < aNbE; ++i)
++  {
++    const int                      j    = (i + 1) % aNbE;
++    double                         aAt  = aPlaces[i];
++    double                         aWay = theSection.Forward(aPlaces[i], aPlaces[j]);
++    TopoDS_Vertex                  aV   = aVertices[i];
++    NCollection_List<TopoDS_Shape> aL1, aL2;
++    while (aWay > 0.)
++    {
++      const int                 k      = static_cast<int>(aAt);
++      const SectionRing::Piece& aPiece = theSection.PieceAt(k);
++      const double              aLeft  = k + 1. - aAt;
++      const bool                isLast = aWay <= aLeft + Precision::PConfusion();
++      const bool   isToEnd = !isLast || aWay >= aLeft - Precision::PConfusion();
++      const double aT1 = aPiece.From + (aAt - k) * (aPiece.To - aPiece.From);
++      const double aT2 = isToEnd ? aPiece.To : aPiece.From + (aAt - k + aWay) * (aPiece.To - aPiece.From);
++      const TopoDS_Vertex aVEnd = isLast ? aVertices[j] : aJoints[(k + 1) % aNbP];
++      const bool          isUp  = aPiece.To > aPiece.From;
++      TopoDS_Edge         anArc;
++      BOPTools_AlgoTools::MakeSplitEdge(aPiece.Edge,
++                                        isUp ? aV : aVEnd,
++                                        isUp ? aT1 : aT2,
++                                        isUp ? aVEnd : aV,
++                                        isUp ? aT2 : aT1,
++                                        anArc);
++      aL1.Append(anArc.Oriented(aPiece.InF1));
++      aL2.Append(anArc.Oriented(aPiece.InF2));
++      aV = aVEnd;
++      if (isLast)
++      {
++        break;
++      }
++      aWay -= aLeft;
++      aAt = (k + 1) % aNbP;
++    }
++    theArcs1.Append(aL1);
++    theArcs2.Append(aL2);
++  }
++  return true;
++}
++
++
+ void BRepOffset_Inter3d::ConnexIntByInt(
+   const TopoDS_Shape&                                                                  SI,
+   const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& MapSF,
+@@ -3346,6 +3911,10 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+     aDMIntE;
+   // (mitcad#2542) The branches added for an edge of a pair intersected again.
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOwnBranches;
++  // (mitcad#7515) The edges of closed creases that have their arcs of the
++  // section (ArcsOfCreaseRing), those arcs, and the pairs of offset faces.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRingArcs;
++  NCollection_List<TopoDS_Shape>                         aRingFaces1, aRingFaces2;
+   //
+   if (bIsPlanar || bSteps || bTips)
+   {
+@@ -3664,10 +4233,86 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         NF2 = TopoDS::Face(MES(OF2));
+       }
+       //
++      // (mitcad#7515) An edge of a closed crease on a face that is no
++      // elementary surface (a boss or a bore on a loft). The intersection
++      // with one of its edges (BRepOffset_Tool::Inter3D) keeps the piece
++      // nearest to it alone, where the section closes on itself: of a ring in
++      // two pieces, that lie across from each other as the edges do, or not,
++      // an edge got the other's piece, both got one, or one piece went to
++      // none; the rim of the boss was not closed then, and the offset was
++      // made without it, or not at all. The whole section is taken and cut
++      // where the edges' corners are.
++      NCollection_List<TopoDS_Shape> aPieces1, aPieces2;
++      bool                           bPieces = false;
++      if (bEdge && !bIsPlanar)
++      {
++        if (myRingEdges.Contains(aS))
++        {
++          continue;
++        }
++        NCollection_LinearVector<TopoDS_Edge>   aRing;
++        NCollection_LinearVector<bool>          aIsAlong;
++        NCollection_LinearVector<TopoDS_Vertex> aCorners;
++        // (a cylinder thinner than the offset is deep is turned over: it has no ring)
++        const bool isTurnedOver =
++          MapSF(F1).Status() == BRepOffset_Reversed || MapSF(F2).Status() == BRepOffset_Reversed;
++        if (!isTurnedOver && !(IsElementary(NF1) && IsElementary(NF2)) && CreaseRing(E, F1, F2, Analyse, aRing, aIsAlong, aCorners))
++        {
++          BRepOffset_Tool::Inter3D(NF1, NF2, aPieces1, aPieces2, CurSide, E, F1, F2, &Analyse);
++          bPieces = true;
++          NCollection_LinearVector<NCollection_List<TopoDS_Shape>> aArcs1, aArcs2;
++          SectionRing                                              aSection;
++          if (!aPieces1.IsEmpty())
++          {
++            const BRepAdaptor_Curve aBC(TopoDS::Edge(aPieces1.First()));
++            const gp_Pnt            aOn = aBC.Value(0.5 * (aBC.FirstParameter() + aBC.LastParameter()));
++            NCollection_List<TopoDS_Shape> aAll1, aAll2;
++            if (!aBC.IsPeriodic())
++            {
++              BRepOffset_Tool::Inter3D(NF1, NF2, aAll1, aAll2, CurSide, TopoDS_Edge(), TopoDS_Face(), TopoDS_Face(),
++                                       &Analyse, false);
++            }
++            const bool isWhole = aSection.Init(aAll1, aAll2, aOn);
++            if (isWhole
++                && ArcsOfCreaseRing(aRing, aIsAlong, aCorners, F1, F2, NF1, NF2, Analyse, aSection, aArcs1, aArcs2))
++            {
++              for (size_t iR = 0; iR < aRing.Size(); ++iR)
++              {
++                TopoDS_Compound aImage;
++                B.MakeCompound(aImage);
++                for (it.Initialize(aArcs1[iR]); it.More(); it.Next())
++                {
++                  B.Add(aImage, it.Value());
++                  aRingArcs.Add(it.Value());
++                  myNewEdges.Add(it.Value());
++                }
++                myAsDes->Add(NF1, aArcs1[iR]);
++                myAsDes->Add(NF2, aArcs2[iR]);
++                Build.Bind(aRing[iR], aImage);
++                myRingEdges.Add(aRing[iR]);
++              }
++              myTouched.Add(NF1);
++              myTouched.Add(NF2);
++              aRingFaces1.Append(NF1);
++              aRingFaces2.Append(NF2);
++              continue;
++            }
++          }
++        }
++      }
++      //
+       if (!IsDone(NF1, NF2))
+       {
+         NCollection_List<TopoDS_Shape> LInt1, LInt2;
+-        BRepOffset_Tool::Inter3D(NF1, NF2, LInt1, LInt2, CurSide, E, F1, F2, &Analyse);
++        if (bPieces)
++        {
++          LInt1 = aPieces1;
++          LInt2 = aPieces2;
++        }
++        else
++        {
++          BRepOffset_Tool::Inter3D(NF1, NF2, LInt1, LInt2, CurSide, E, F1, F2, &Analyse);
++        }
+         SetDone(NF1, NF2);
+         if (!bEdge && (bSteps || bTips))
+         {
+@@ -3807,7 +4452,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+             for (it1.Initialize(aLInt2); it1.More(); it1.Next())
+             {
+               const TopoDS_Shape& anE2 = it1.Value();
+-              if (anE1.IsSame(anE2))
++              // (mitcad#7515: not the arcs of a closed crease)
++              if (anE1.IsSame(anE2) && !aRingArcs.Contains(anE1))
+               {
+                 B.Add(C, anE1);
+                 //
+@@ -3903,6 +4549,14 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+     //  Modified by skv - Fri Dec 26 12:20:14 2003 OCC4455 End
+   }
+   //
++  for (it.Initialize(aRingFaces1), it1.Initialize(aRingFaces2); it.More(); it.Next(), it1.Next())
++  {
++    if (!IsDone(TopoDS::Face(it.Value()), TopoDS::Face(it1.Value())))
++    {
++      SetDone(TopoDS::Face(it.Value()), TopoDS::Face(it1.Value()));
++    }
++  }
++  //
+   // (mitcad#2140) Several edges of one face pair (a crease split where the
+   // faces' seams pass) share the pair's intersection, intersected once
+   // with the first of them: each gets every piece. Where the pieces run
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 685650f6..2a5c1dd6 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -235,6 +235,10 @@ public:
+     return myStepEdges;
+   }
+ 
++  //! (mitcad#7515) Returns the edges of closed creases whose images ConnexIntByInt
++  //! made as arcs of one closed section: consecutive ones share their vertex.
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& RingEdges() const { return myRingEdges; }
++
+   //! Returns the sections of the caps with the offsets of the faces standing
+   //! on their steps, among BossRimTraces but oriented on the cap as at a face
+   //! beside it (mitcad#2968).
+@@ -341,6 +345,8 @@ private:
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myStepEdges;
+   // (StepTraces)
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myStepTraces;
++  // (RingEdges, mitcad#7515)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myRingEdges;
+   // (SetCrossedTangentCaps, CrossingSections)
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myTangentCapEdges;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myCapStrips;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 63f37303..f7ec9c97 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -8158,7 +8158,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                  aPSOuter.Next(aSteps(BuildOffsetByInter_IntersectEdges)),
+                  pVanished,
+                  aStepVertices.IsEmpty() ? nullptr : &aStepVertices,
+-                 aTipVertices.IsEmpty() ? nullptr : &aTipVertices);
++                 aTipVertices.IsEmpty() ? nullptr : &aTipVertices,
++                 &Inter3.RingEdges());
+   if (myError != BRepOffset_NoError)
+   {
+     return;
+@@ -13807,7 +13808,8 @@ void BRepOffset_MakeOffset::IntersectEdges(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                  theVanished,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                  theStepVertices,
+   const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>*
+-    theTipVertices)
++    theTipVertices,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theRingEdges)
+ {
+   double aTolF;
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+@@ -13884,7 +13886,8 @@ void BRepOffset_MakeOffset::IntersectEdges(
+                                             aPS1.Next(),
+                                             theVanished,
+                                             theStepVertices,
+-                                            theTipVertices))
++                                            theTipVertices,
++                                            theRingEdges))
+     {
+       myError = BRepOffset_CannotExtentEdge;
+       return;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index b6dccba4..fd757214 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -283,7 +283,8 @@ private:
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished     = nullptr,
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepVertices = nullptr,
+     const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>*
+-      theTipVertices = nullptr);
++      theTipVertices = nullptr,
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theRingEdges = nullptr);
+ 
+   //! Building of the splits of the offset faces for mode Complete
+   //! and joint type Intersection. This method is an advanced alternative
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index cdb732c7..01b58ea2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -14,6 +14,7 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <BRepOffset_Fold.hxx>
+ #include <BRepOffset_Tool.hxx>
+ 
+ #include <Bnd_Box2d.hxx>
+@@ -1664,6 +1665,27 @@ static void CheckIntersFF(const BOPDS_PDS&
+   TopExp::MapShapes(NearestCompound, TopAbs_EDGE, TrueEdges);
+ }
+ 
++//=======================================================================
++// function : FoldsAcross
++// purpose  : (mitcad#7515) Whether one of the faces theF1 and theF2 folds over
++//            itself where theE1 and theE2, consecutive pieces of their section,
++//            meet: a stretch of one of the pieces along which it is folded goes
++//            on past its end there.
++//=======================================================================
++static bool FoldsAcross(const TopoDS_Edge& theE1,
++                        const TopoDS_Edge& theE2,
++                        const TopoDS_Face& theF1,
++                        const TopoDS_Face& theF2)
++{
++  TopoDS_Vertex aV;
++  if (!TopExp::CommonVertex(theE1, theE2, aV))
++  {
++    return false;
++  }
++  return BRepOffset_Fold::GoesOnPast(theE1, aV, theF1) || BRepOffset_Fold::GoesOnPast(theE1, aV, theF2)
++         || BRepOffset_Fold::GoesOnPast(theE2, aV, theF1) || BRepOffset_Fold::GoesOnPast(theE2, aV, theF2);
++}
++
+ //=================================================================================================
+ 
+ static TopoDS_Edge AssembleEdge(const BOPDS_PDS&                          pDS,
+@@ -7069,7 +7091,8 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+                               const TopoDS_Edge&              RefEdge,
+                               const TopoDS_Face&              theRefFace1,
+                               const TopoDS_Face&              theRefFace2,
+-                              const BRepOffset_Analyse*       theAnalyse)
++                              const BRepOffset_Analyse*       theAnalyse,
++                              const bool                      theIsJoined)
+ {
+ 
+   // Check if the faces are planar and not trimmed - in this case
+@@ -8094,12 +8117,56 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     }
+   }
+ 
+-  if (L1.Extent() > 1 && (!isEl1 || !isEl2))
++  if (theIsJoined && L1.Extent() > 1 && (!isEl1 || !isEl2))
+   {
+     NCollection_Sequence<TopoDS_Shape> eseq;
+     NCollection_Sequence<TopoDS_Shape> EdgesForConcat;
+     // (mitcad#6531) the pieces each joined edge was made of
+     NCollection_DataMap<TopoDS_Shape, NCollection_Sequence<TopoDS_Shape>, TopTools_ShapeMapHasher> aPiecesOf;
++    // (mitcad#7515) Of three pieces or more that cannot be joined all to one edge,
++    // those that meet where an offset folds over itself are joined, within the
++    // same tolerance: that is one edge's fold then (BRepOffset_Fold), not one
++    // round the end of an edge. The others stay as they are, nearer to the
++    // section than an edge joined within 0.01 is.
++    // Returns the joined edges (theJoined: the pieces in them).
++    const auto aJoinRuns = [&](const NCollection_Sequence<TopoDS_Shape>&               thePieces,
++                               NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theJoined) {
++      NCollection_Sequence<TopoDS_Shape> aRuns;
++      const int                          aNb = thePieces.Length();
++      for (int iFrom = 1; aNb > 2 && iFrom < aNb;)
++      {
++        NCollection_Sequence<TopoDS_Shape> aRun;
++        TopoDS_Edge                        aRunEdge;
++        aRun.Append(thePieces(iFrom));
++        while (iFrom + aRun.Length() <= aNb && aRun.Length() + 1 < aNb
++               && FoldsAcross(TopoDS::Edge(aRun.Last()), TopoDS::Edge(thePieces(iFrom + aRun.Length())), F1, F2))
++        {
++          aRun.Append(thePieces(iFrom + aRun.Length()));
++          const TopoDS_Edge aTry = AssembleEdge(pDS, F1, F2, addPCurve1, addPCurve2, aRun);
++          if (!aTry.IsNull())
++          {
++            BRepLib::SameParameter(aTry, aSameParTol, true);
++          }
++          if (aTry.IsNull() || BRep_Tool::Tolerance(aTry) > 1.e-2)
++          {
++            aRun.Remove(aRun.Length());
++            break;
++          }
++          aRunEdge = aTry;
++        }
++        if (!aRunEdge.IsNull())
++        {
++          aRuns.Append(aRunEdge);
++          aPiecesOf.Bind(aRunEdge, aRun);
++          for (const TopoDS_Shape& aPiece : aRun)
++          {
++            theJoined.Add(aPiece);
++          }
++        }
++        iFrom += aRun.Length();
++      }
++      return aRuns;
++    };
+ 
+     if (!TrueEdges.IsEmpty())
+     {
+@@ -8110,9 +8177,14 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+       TopoDS_Edge AssembledEdge = AssembleEdge(pDS, F1, F2, addPCurve1, addPCurve2, EdgesForConcat);
+       if (AssembledEdge.IsNull())
+       {
++        NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aJoined;
++        eseq = aJoinRuns(EdgesForConcat, aJoined);
+         for (i = TrueEdges.Extent(); i >= 1; i--)
+         {
+-          eseq.Append(TrueEdges(i));
++          if (!aJoined.Contains(TrueEdges(i)))
++          {
++            eseq.Append(TrueEdges(i));
++          }
+         }
+       }
+       else
+@@ -8309,9 +8381,20 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+           // had it too, the pair got no section and three faces no loop.
+           if (const NCollection_Sequence<TopoDS_Shape>* pPieces = aPiecesOf.Seek(anEdge))
+           {
+-            for (j = 1; j <= pPieces->Length(); j++)
++            // (mitcad#7515) (a copy: the map of the pieces grows)
++            const NCollection_Sequence<TopoDS_Shape>               aPieces = *pPieces;
++            NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aJoined;
++            for (const TopoDS_Shape& aRunEdge : aJoinRuns(aPieces, aJoined))
++            {
++              eseq.InsertAfter(i, aRunEdge);
++            }
++            for (j = 1; j <= aPieces.Length(); j++)
+             {
+-              const TopoDS_Edge& aPiece = TopoDS::Edge(pPieces->Value(j));
++              const TopoDS_Edge& aPiece = TopoDS::Edge(aPieces.Value(j));
++              if (aJoined.Contains(aPiece))
++              {
++                continue;
++              }
+               BRepLib::SameParameter(aPiece, aSameParTol, true);
+               OrientSection(aPiece, F1, F2, O1, O2);
+               if (Side == TopAbs_OUT)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 66e9f609..0be8207e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -86,6 +86,9 @@ public:
+   //! the types of the edges at <RefEdge>'s ends (where the crease of
+   //! <RefFace1> and <RefFace2> flattens to tangency at an end, whether the
+   //! faces go on smoothly past it there).
++  //! (mitcad#7515) <theIsJoined>: whether the pieces of the section that run
++  //! on into each other are joined into one edge; false leaves them as they are
++  //! cut, at the faces' seams too.
+   Standard_EXPORT static void Inter3D(const TopoDS_Face&              F1,
+                                       const TopoDS_Face&              F2,
+                                       NCollection_List<TopoDS_Shape>& LInt1,
+@@ -94,7 +97,8 @@ public:
+                                       const TopoDS_Edge&              RefEdge,
+                                       const TopoDS_Face&              RefFace1,
+                                       const TopoDS_Face&              RefFace2,
+-                                      const BRepOffset_Analyse*       theAnalyse = nullptr);
++                                      const BRepOffset_Analyse*       theAnalyse  = nullptr,
++                                      const bool                      theIsJoined = true);
+ 
+   //! Find if the edges <Edges> of the face <F2> are on
+   //! the face <F1>.
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+index bc632b2e..c7cf8ae2 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OffsetSurfaceUtils.pxx
+@@ -566,7 +566,8 @@ bool ReplaceDerivative(double               theU,
+ //! @param[in] theIsVPeriodic true if surface is V-periodic
+ //! @param[in] theD1U first derivative with respect to U (for singularity check)
+ //! @param[in] theD1V first derivative with respect to V (for singularity check)
+-//! @return true if shift was successful, false if center is reached
++//! @return true if shift was successful, false if center is reached or the shift is too small to move
++//!         the point (mitcad#7515)
+ inline bool ShiftPoint(double        theUStart,
+                        double        theVStart,
+                        double&       theU,
+@@ -598,14 +599,25 @@ inline bool ShiftPoint(double        theUStart,
+   double aDU   = theU - theUStart;
+   double aDV   = theV - theVStart;
+   double aStep = std::max(2. * std::sqrt(aDU * aDU + aDV * aDV), Precision::PConfusion());
+-  if (aStep >= aDist)
++  // (mitcad#7515) (written so that it fails too for a point that is no number)
++  if (!(aStep < aDist))
+   {
+     return false;
+   }
+ 
+   aStep /= aDist;
+-  theU += aDirU * aStep;
+-  theV += aDirV * aStep;
++  // (mitcad#7515) Far off the surface (from a parameter of 1.7e7 on, where two
++  // neighbouring numbers lie more than twice Precision::PConfusion() apart) the
++  // step is lost in rounding: the point stays where it is, and the callers, which
++  // go on until there is a normal or no shift, would not end.
++  const double aNewU = theU + aDirU * aStep;
++  const double aNewV = theV + aDirV * aStep;
++  if (aNewU == theU && aNewV == theV)
++  {
++    return false;
++  }
++  theU = aNewU;
++  theV = aNewV;
+ 
+   return true;
+ }

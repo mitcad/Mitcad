@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # The Weld panel's figure and sizes (mitcad#6571; app/COMMANDS.md "Figures
 # in panels"), the shared input script of tools/ui-weld-figure-test.sh
-# (Linux), tools/ui-windows-weld-figure-test.ps1 (Windows) and
-# tools/ui-macos-weld-figure-test.sh (macOS), in the Floating and the Docked
-# layout, on weld-figure.json saved as weld-figure.mitcad in the work folder:
-# a tee (Body1 F1.b0, Body2 F2.b0) and a butt joint with a groove weld saved
-# with its included angle and one root gap of 2 (Weld1 F5, WeldBody5). ASCII
-# only: the Windows runner copies it as ASCII.
+# (Linux), in the Floating and the Docked layout, on weld-figure.json saved as
+# weld-figure.mitcad in the work folder: a tee (Body1 F1.b0, Body2 F2.b0) and a
+# butt joint with a groove weld saved with its included angle and one root gap
+# of 2 (Weld1 F5, WeldBody5). ASCII only: the Windows runner copies it as
+# ASCII.
 #   1. Build > Weld: the figure under Type changes with it, in the light and
 #      the dark colours; the reference values are a fillet's and a groove's
 #      only, Root Gap g1 and g2 a groove's only (mitcad#6702). Cancelled.

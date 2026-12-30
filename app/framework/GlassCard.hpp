@@ -116,6 +116,7 @@ public:
   // The room around the content changed, the content kept (mitcad#2427: the
   // timeline's card as a bar or as a card of the left column).
   void setContentMargins(const QMargins& margins);
+  QMargins contentMargins() const { return m_contentMargins; }
 
   // A capsule (the timeline, the status pill): a one-row bar. Its corners
   // are every card's (kRadius, at most half its height, mitcad#1990: one

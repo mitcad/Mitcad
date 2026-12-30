@@ -12,9 +12,11 @@
 # Run by tools/ui-linked-flexible-test.sh (Linux),
 # tools/ui-windows-linked-flexible-test.ps1 (Windows) and
 # tools/ui-macos-linked-flexible-test.sh (macOS).
-mark
 wait-idle
 window-resize 1400 990
+# The places after this fit, which the app logs once the view rests: without
+# the mark a capture took the ones of the window's first size.
+mark
 command view.fit
 wait-idle
 # Where the linked design's parts are shown before.

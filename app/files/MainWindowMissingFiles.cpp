@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QSettings>
 #include <QtLogging>
 
@@ -34,6 +35,11 @@ void MainWindow::locateMissingFile(const QString& component) {
     if (c.uid == component) {
       saved = c.missingFile;
       componentName = c.name;
+      // A linked design's file renamed or moved (mitcad#7826).
+      if (saved.isEmpty() && !c.missingLinkFile.isEmpty()) {
+        locateMissingLink(component);
+        return;
+      }
       break;
     }
   }
@@ -71,8 +77,12 @@ void MainWindow::locateMissingFile(const QString& component) {
                             {QStringLiteral("path"), file},
                             {QStringLiteral("history"), iamPartsHistory(QSettings())}};
   QJsonObject result;
-  if (!runModelCommand(command, &result)) {
-    return; // the model's refusal is shown
+  {
+    // A refusal is about the file chosen (mitcad#7827).
+    const QScopedValueRollback<QStringList> about(m_commandFiles, QStringList{file});
+    if (!runModelCommand(command, &result)) {
+      return; // the model's refusal is shown
+    }
   }
   const bool renamed = result.value(QStringLiteral("renamed")).toBool();
   const int bodies = result.value(QStringLiteral("part")).toObject().value(QStringLiteral("bodies")).toInt();
@@ -94,7 +104,10 @@ void MainWindow::locateMissingFile(const QString& component) {
   if (missing > 0) {
     message += QLatin1Char(' ') + tr("%n of its files were not found.", nullptr, missing);
   }
-  showStatus(message, missing > 0 ? NoticeLevel::Warning : NoticeLevel::Information);
+  // The file it was filled from; with files of its own not found, those.
+  const QStringList gone = missingFilePaths(result, QFileInfo(file).absolutePath());
+  showFileStatus(message, missing > 0 ? NoticeLevel::Warning : NoticeLevel::Information,
+                 gone.isEmpty() ? QStringList{file} : gone);
 }
 
 } // namespace mitcad

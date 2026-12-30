@@ -8,9 +8,7 @@
 #     content scrolls (the buttons below it stay in sight);
 #   - the rows' filter still works: Errors shows none of the three rows,
 #     All rows all of them; Esc closes the report.
-# Run by tools/ui-import-report-status-test.sh (Linux),
-# tools/ui-windows-import-report-status-test.ps1 (Windows) and
-# tools/ui-macos-import-report-status-test.sh (macOS).
+# Run by tools/ui-import-report-status-test.sh (Linux).
 wait-log '^Import report warnings: designed\.ipt: 150$' 180
 wait-log '^Import report size: designed\.ipt: height [0-9]+ of [0-9]+ available, within the screen, scrolls$' 30
 expect-never '^Import report size: designed\.ipt: .*past the screen'

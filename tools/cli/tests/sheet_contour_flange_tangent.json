@@ -91,7 +91,7 @@
   {"cmd":"edit_feature","uid":"F17","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"sketch":"F16","curves":["c1","c4"],"length":"tangent","boundaries":[{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}]}},
   {"expect":{"feature":"F17","status":"ok","body":"F3.b0","volume":7636.460032938488,"min":[-51,0,-3],"max":[26,20,29]}},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":2470.088453960008,"volume":7410.265361880023}}},
-  {"comment":"As the reopen pass expects it."},
+  {"comment":"Back on one edge: as it was."},
   {"cmd":"edit_feature","uid":"F17","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"sketch":"F16","curves":["c1","c4"],"length":"tangent"}},
   {"expect":{"feature":"F17","status":"ok","body":"F3.b0","volume":4868.230016469244,"min":[-30,0,-3],"max":[26,20,29]}},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1585.044226980004,"volume":4755.132680940012}}}

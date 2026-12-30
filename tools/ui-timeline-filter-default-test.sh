@@ -6,8 +6,7 @@
 # check-all sources: tools/ui-scripts/timeline-filter-default.json
 # The timeline filter's default and saved choice (mitcad#1662) through the
 # real UI, the shared input scripts tools/ui-scripts/timeline-filter-default
-# .mitcad-ui and timeline-filter-default-reopen.mitcad-ui (also run by
-# tools/ui-windows-timeline-filter-default-test.ps1), on a design of two
+# .mitcad-ui and timeline-filter-default-reopen.mitcad-ui, on a design of two
 # components that mitcad-cli makes (tools/ui-scripts/timeline-filter-default
 # .json), in the test's own settings:
 #   - The first start: Active Component with its subcomponents, every
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-timeline-filter-default.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-timeline-filter-default.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/timeline-filter-default.json" --save "$work/timeline-filter.mitcad" || exit 1

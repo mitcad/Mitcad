@@ -5,9 +5,7 @@
 # check-all sources: tools/ui-scripts/shaft-groove.mitcad-ui tools/ui-scripts/shaft-groove.json
 # Shaft Groove (mitcad#6397) through the real UI, in the Floating and the
 # Docked layout: the shared input script
-# tools/ui-scripts/shaft-groove.mitcad-ui (also run by
-# tools/ui-windows-shaft-groove-test.ps1 and
-# tools/ui-macos-shaft-groove-test.sh) on a design that mitcad-cli makes
+# tools/ui-scripts/shaft-groove.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/shaft-groove.json). A ring's groove by the shaft's
 # diameter, a keyway on the same shaft, a diameter without a ring, the ring's
 # groove edited, and two hubs' keyways edited, which keep their mates.
@@ -20,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-shaft-groove.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-shaft-groove.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/shaft-groove.mitcad-ui

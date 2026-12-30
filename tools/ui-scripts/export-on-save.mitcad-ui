@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Export on Save (mitcad#7241) through the real Qt controls; shared by
-# tools/ui-export-on-save-test.sh (Linux, Xvfb),
-# tools/ui-windows-export-on-save-test.ps1 and
-# tools/ui-macos-export-on-save-test.sh. The design is export-on-save.json,
+# tools/ui-export-on-save-test.sh (Linux, Xvfb) and
+# tools/ui-windows-export-on-save-test.ps1. The design is export-on-save.json,
 # a box, in ${MITCAD_TEST_WORK}/bracket.mitcad, beside the folders exports
 # and locked, which this user may not write to. Pictures go to
 # ${MITCAD_TEST_SHOTS}.

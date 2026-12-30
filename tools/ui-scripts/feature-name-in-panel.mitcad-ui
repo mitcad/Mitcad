@@ -17,10 +17,8 @@
 #   7. That sketch opened again, a name typed, Cancel Sketch: the name
 #      stays. Opened again, Undo in the view takes a typed name back; another
 #      one and Finish Sketch rename it in one undo step.
-# Run by tools/ui-feature-name-in-panel-test.sh (Linux),
-# tools/ui-windows-feature-name-in-panel-test.ps1 (Windows) and
-# tools/ui-macos-feature-name-in-panel-test.sh (macOS) in the Floating and
-# the Docked layout.
+# Run by tools/ui-feature-name-in-panel-test.sh (Linux) in the Floating and the
+# Docked layout.
 expect-ever 'View area'
 wait-idle
 capture-undo-depth start

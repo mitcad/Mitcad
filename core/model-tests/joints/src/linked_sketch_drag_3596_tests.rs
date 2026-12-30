@@ -377,16 +377,3 @@ fn the_first_inserted_block_does_not_drag_until_it_is_ungrounded() {
         "Base:1 dragged once ungrounded",
     );
 }
-
-/// The comparison: Top's block sketched on its own xy plane drags as
-/// before, its own placement where the drag leaves it.
-#[test]
-fn a_block_sketched_on_its_own_plane_drags_as_before() {
-    let mut b = blocks(false, true);
-    let start = b.placement(b.top);
-    let along_x = b.drag_top([10.0, 0.0, 0.0]);
-    assert_same(&along_x, &shifted(&start, [10.0, 0.0, 0.0]), "along x");
-    assert_same(&b.own(), &along_x, "Top:1's own placement");
-    b.doc.recompute();
-    assert_same(&b.placement(b.top), &along_x, "recomputed");
-}

@@ -19,10 +19,7 @@
 # activation. The clicks stay within x -30..30 mm, y -25..25 mm: the free
 # part of the view after the fit also in session 0's 1024x768 window on
 # Windows. ASCII only: the Windows wrapper writes it as ASCII, so "..."
-# of a command's name is matched by ".?". Run by
-# tools/ui-sketch-convert-curve-test.sh (Linux, in the Floating and the
-# Docked layout), tools/ui-windows-sketch-convert-curve-test.ps1 (Windows)
-# and tools/ui-macos-sketch-convert-curve-test.sh (macOS).
+# of a command's name is matched by ".?".
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

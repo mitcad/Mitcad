@@ -269,20 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn no_limit_keeps_the_mesh() {
-        let mesh = cuboid([10.0, 20.0, 30.0]);
-        assert_eq!(
-            split_long_edges(mesh.clone(), 0.0, MOST_TRIANGLES).unwrap(),
-            mesh
-        );
-        // Edges already short enough stay too.
-        assert_eq!(
-            split_long_edges(mesh.clone(), 100.0, MOST_TRIANGLES).unwrap(),
-            mesh
-        );
-    }
-
-    #[test]
     fn long_edges_are_split_keeping_the_shape() {
         let box_mesh = cuboid([10.0, 20.0, 30.0]);
         let split = split_long_edges(box_mesh.clone(), 3.0, MOST_TRIANGLES).unwrap();

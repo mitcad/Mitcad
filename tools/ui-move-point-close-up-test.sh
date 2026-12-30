@@ -44,7 +44,7 @@ if [ "$UI_SCALE" != 1 ] && ! ui_layout_pass floating; then
 fi
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-move-point-close-up.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-point-close-up.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 shots=${MITCAD_UI_SHOTS_DIR:-$root/build/ui-shots}/move-point-close-up/ratio-$UI_SCALE
 (cd "$work" && "$cli" run "$here/ui-scripts/move-point-close-up.json" --save "$work/move-point-close-up.mitcad") || exit 1

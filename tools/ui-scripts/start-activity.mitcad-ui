@@ -20,9 +20,9 @@
 #      signed in.
 #   6. Sign Out turns the cloud off: the Activity goes and nothing more is
 #      asked of the service's activity.
-# Run by tools/ui-start-activity-test.sh (Linux),
-# tools/ui-windows-start-activity-test.ps1 (Windows) and
-# tools/ui-macos-start-activity-test.sh (macOS).
+# Kept in the tests' cleanup: no other test tells what the card's Activity
+# shows and opens.
+# Run by tools/ui-start-activity-test.sh (Linux).
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

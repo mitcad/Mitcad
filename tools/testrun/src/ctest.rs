@@ -749,6 +749,25 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
     quoted
 }
 
+/// The findings of a test that did not fail (mitcad#7594): its own lines
+/// that start with `finding: `, indented or not, in the log's order, at most
+/// `max`, each cut as a failure line. A test that measures, whose figures
+/// fail nothing, says so what a person must read: its log stays on the
+/// machine that ran it, and the run's output has these lines.
+pub fn finding_lines(output: &str, max: usize) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(test_line)
+        .map(str::trim)
+        .filter(|text| text.starts_with("finding: "))
+        .take(max)
+        .map(|text| {
+            let cut: String = text.chars().take(QUOTE_CHARS).collect();
+            cut.replace('\t', " ")
+        })
+        .collect()
+}
+
 /// The picture of the screen at a failure that a line of a UI test's output
 /// names (mitcad#5743): the UI test libraries' `the screen at the failure:
 /// <path>` (tools/ui-macos-lib.sh, tools/ui-windows-lib.ps1) or the app's

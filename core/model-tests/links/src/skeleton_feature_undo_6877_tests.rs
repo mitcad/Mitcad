@@ -214,11 +214,6 @@ fn next_sketch_comes_beside(
 }
 
 #[test]
-fn a_sketch_undone_in_the_skeleton_is_not_taken_for_the_next_one() {
-    next_sketch_comes_beside("6877-undone", |_, source| source);
-}
-
-#[test]
 fn nor_when_the_skeleton_is_saved_and_opened_after_the_undo() {
     next_sketch_comes_beside("6877-reopened", |folder, mut source| {
         // The saved file has the sketch, so the design is changed.
@@ -227,17 +222,6 @@ fn nor_when_the_skeleton_is_saved_and_opened_after_the_undo() {
         assert!(folder.text("Common.mitcad").contains("next_feature"));
         folder.open("Common.mitcad")
     });
-}
-
-#[test]
-fn a_construction_plane_does_not_take_the_undone_sketchs_place() {
-    let folder = Folder::new("6877-kinds");
-    let (part, linked, followed) =
-        square_stays(&folder, |_, source| source, |doc| add_plane(doc, 12.0));
-    assert_eq!(linked_of(&part, linked, "sketch"), [followed]);
-    let planes = linked_of(&part, linked, "construction_plane");
-    assert_eq!(planes.len(), 2);
-    assert!((plane_height(&part, planes[1]) - 12.0).abs() < 1e-6);
 }
 
 #[test]

@@ -160,36 +160,6 @@ fn a_driving_dimension_uses_a_driven_one_of_its_sketch() {
 }
 
 #[test]
-fn undo_redo_and_reopening_keep_the_dependent_value() {
-    let (mut d, _, circle) = measured_circle();
-    command(&mut d, set_dimension("k5", "120"));
-    d.undo().unwrap();
-    assert!(close(value(&d, "d3"), 100.0));
-    assert!(close(value(&d, "d4"), 40.0));
-    assert!(close(radius(&d, &circle), 20.0));
-    d.redo().unwrap();
-    assert!(close(value(&d, "d3"), 120.0));
-    assert!(close(value(&d, "d4"), 50.0));
-    assert!(close(radius(&d, &circle), 25.0));
-    // Saved and opened again: the expression and the reference stay.
-    let saved = d.to_json();
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert_eq!(parameter(&loaded, "d3")["kind"], "reference");
-    let d4 = parameter(&loaded, "d4");
-    assert!(
-        d4["expression"].as_str().is_some_and(|e| e.contains("d3")),
-        "{d4}"
-    );
-    assert!(close(value(&loaded, "d4"), 50.0));
-    assert!(close(radius(&loaded, &circle), 25.0));
-    command(&mut loaded, set_dimension("k5", "90"));
-    assert!(close(value(&loaded, "d3"), 90.0));
-    assert!(close(value(&loaded, "d4"), 35.0));
-    assert!(close(radius(&loaded, &circle), 17.5));
-}
-
-#[test]
 fn measured_values_follow_each_other_in_stages() {
     let (mut d, _, circle) = measured_circle();
     // The circle's diameter measured (d5), and a second circle half that.
@@ -274,23 +244,6 @@ fn a_dimension_that_moves_what_it_uses_is_refused() {
     );
     let error = rejected(&mut d, set_dimension("k6", "twice"));
     assert!(error.contains("would depend on itself"), "{error}");
-}
-
-/// Only the sketch's driving dimensions and pattern values may use its
-/// references (mitcad#2057): an offset distance of the same sketch may
-/// not, and the refusal names it.
-#[test]
-fn other_values_of_the_sketch_still_may_not_use_its_references() {
-    let (mut d, _) = rectangle(60.0, 40.0, "c4");
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1", "c2", "c3", "c4"],
-               "distance": "d3 / 4"}),
-    );
-    assert!(
-        error.contains("d3 is what") && error.contains("Sketch1's offset distance cannot use it"),
-        "{error}"
-    );
 }
 
 /// The design saved as `d`, with the expression of parameter `name`

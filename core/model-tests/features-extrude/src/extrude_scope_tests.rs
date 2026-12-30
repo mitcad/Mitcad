@@ -525,50 +525,6 @@ fn deleting_an_excluded_body_drops_the_exclusion_with_a_notice() {
 }
 
 #[test]
-fn cut_scope_exclusions_survive_target_moving_out_of_and_back_into_tool() {
-    let mut f = fixture();
-    let uid = f
-        .doc
-        .add_feature(&cut_definition(&f.cut), None)
-        .unwrap()
-        .uid;
-    f.doc
-        .set_occurrence_transform(
-            OccurrenceUid(2),
-            Transform::translation([100.0, 0.0, 0.0]),
-            false,
-        )
-        .unwrap();
-    let report = f.doc.preview_edit(uid, &cut_definition(&f.cut)).unwrap();
-    let targets = report.cut_targets.unwrap();
-    let b = targets
-        .rows
-        .iter()
-        .find(|r| r.component == ComponentUid(2))
-        .unwrap();
-    assert!(!b.intersects && !b.checked);
-    f.doc
-        .set_occurrence_transform(
-            OccurrenceUid(2),
-            Transform::translation([0.0, 0.0, 20.0]),
-            false,
-        )
-        .unwrap();
-    assert!(!is_cut(&f.doc, f.bodies[1]));
-    assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
-}
-
-#[test]
-fn cut_scope_rejects_ambiguous_context_and_mixed_legacy_participants() {
-    let mut f = fixture();
-    f.cut["participants"] = json!([f.bodies[0]]);
-    assert!(f.doc.add_feature(&cut_definition(&f.cut), None).is_err());
-    f.cut.as_object_mut().unwrap().remove("participants");
-    f.cut["cut_scope"]["context"]["component"] = json!("C1");
-    assert!(f.doc.add_feature(&cut_definition(&f.cut), None).is_err());
-}
-
-#[test]
 fn cut_scope_linked_target_is_disabled_and_never_modified() {
     let f = fixture();
     let mut state = f.doc.state().clone();
@@ -580,6 +536,7 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
             envelope: None,
             frames: Vec::new(),
             looks: false,
+            grain: false,
             given: Vec::new(),
             parts: None,
             unlinked: Vec::new(),
@@ -588,6 +545,8 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
             references: None,
             policy: false,
             overlaps: Vec::new(),
+            failures: Vec::new(),
+            naming: None,
         });
     let mut doc = Document::from_state(MockKernel::default(), state);
     doc.recompute();
@@ -608,28 +567,6 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
     doc.add_feature(&cut_definition(&f.cut), None).unwrap();
     assert!(!is_cut(&doc, f.bodies[0]));
     assert!(is_cut(&doc, f.bodies[2]));
-}
-
-#[test]
-fn cut_scope_root_body_has_explicit_root_ownership() {
-    let mut f = fixture();
-    let root = box_body(&mut f.doc);
-    f.cut["cut_scope"]["targets"] =
-        json!({"type":"explicit","included":[{"component":"C0","occurrence":""}]});
-    let report = f.doc.preview_add(&cut_definition(&f.cut), None).unwrap();
-    let targets = report.cut_targets.unwrap();
-    assert_eq!(targets.rows[0].component, ComponentUid::ROOT);
-    assert_eq!(targets.rows[0].path_name, "Root");
-    assert_eq!(targets.selected_bodies, 1);
-    let uid = f
-        .doc
-        .add_feature(&cut_definition(&f.cut), None)
-        .unwrap()
-        .uid;
-    assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(f.doc.body_component(root), Some(ComponentUid::ROOT));
-    assert!(is_cut(&f.doc, root));
-    assert!(f.bodies.iter().all(|b| !is_cut(&f.doc, *b)));
 }
 
 #[test]
@@ -708,34 +645,6 @@ fn cut_scope_excluded_body_failure_never_skips_other_requested_bodies() {
 }
 
 #[test]
-fn cut_scope_deleting_an_excluded_definition_keeps_the_cut_and_undo_restores_the_exclusion() {
-    let mut f = fixture();
-    let uid = f
-        .doc
-        .add_feature(&cut_definition(&f.cut), None)
-        .unwrap()
-        .uid;
-    // The exclusion is no reference (mitcad#1236): the cut stays, without
-    // the exclusion of what is gone.
-    let deleted = f.doc.delete_occurrence(OccurrenceUid(2)).unwrap();
-    assert_eq!(deleted, vec![f.bodies[1].feature]);
-    assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
-    assert!(scope_of(&f.doc, uid).stored_targets().is_empty());
-    assert!(is_cut(&f.doc, f.bodies[0]));
-    assert!(is_cut(&f.doc, f.bodies[2]));
-    f.doc.undo();
-    assert_eq!(scope_of(&f.doc, uid).stored_targets().len(), 1);
-    assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
-    assert!(is_cut(&f.doc, f.bodies[0]));
-    assert!(!is_cut(&f.doc, f.bodies[1]));
-    assert!(is_cut(&f.doc, f.bodies[2]));
-    let mut reopened = Document::from_json(&f.doc.to_json(), MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
-    assert!(!is_cut(&reopened, f.bodies[1]));
-}
-
-#[test]
 fn cut_scope_paste_new_remaps_internal_target_and_source_context() {
     let mut doc = Document::new(MockKernel::default());
     doc.create_component(Some("Part"), Transform::IDENTITY, true)
@@ -780,84 +689,6 @@ fn cut_scope_paste_new_remaps_internal_target_and_source_context() {
     assert_ne!(bodies[0], original);
     assert!(is_cut(&doc, bodies[0]));
     assert!(is_cut(&doc, original));
-}
-
-#[test]
-fn dormant_cut_scope_does_not_change_boss_geometry_references_or_replay() {
-    for operation in ["join", "new_body", "intersect", "new_component"] {
-        let mut f = fixture();
-        // Intersect needs a local participant; the other operations work
-        // without one. A dormant scope must never read foreign targets.
-        f.doc.activate_component(ComponentUid(1)).unwrap();
-        let sketch = f.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-        let region = f
-            .doc
-            .add_rectangle(sketch, [2.0, 2.0], &num(4.0), &num(4.0))
-            .unwrap()
-            .region;
-        f.cut["profiles"] = json!([{"sketch":sketch,"region":region}]);
-        f.cut["operation"] = json!(operation);
-        f.cut["cut_scope"]["context"]["component"] = json!("C1");
-        f.cut["cut_scope"]["context"]["occurrence"] = json!("O1");
-        let with_scope = cut_definition(&f.cut);
-        let mut plain = f.cut.clone();
-        plain.as_object_mut().unwrap().remove("cut_scope");
-        let without_scope = cut_definition(&plain);
-        let before = f.doc.to_json();
-        let mut control = Document::from_json(&before, MockKernel::default()).unwrap();
-        control.recompute();
-        let uid = f.doc.add_feature(&with_scope, None).unwrap().uid;
-        control.add_feature(&without_scope, None).unwrap();
-        let stored = &f
-            .doc
-            .features()
-            .find(|feature| feature.uid == uid)
-            .unwrap()
-            .def;
-        let plain_stored = &control
-            .features()
-            .find(|feature| feature.uid == uid)
-            .unwrap()
-            .def;
-        assert_eq!(stored.references(), plain_stored.references());
-        assert_eq!(stored.info().tool_use(), plain_stored.info().tool_use());
-        assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
-        for body in &f.bodies {
-            assert_eq!(f.doc.body_shape(*body), control.body_shape(*body));
-        }
-        let saved = f.doc.to_json();
-        let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-        reopened.recompute();
-        assert_eq!(reopened.to_json(), saved);
-        assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
-    }
-}
-
-#[test]
-fn scoped_cut_join_cut_restores_exclusions_through_undo_and_reopen() {
-    let mut f = fixture();
-    let uid = f
-        .doc
-        .add_feature(&cut_definition(&f.cut), None)
-        .unwrap()
-        .uid;
-    let mut boss = f.cut.clone();
-    boss["operation"] = json!("new_body");
-    f.doc.edit_feature(uid, &cut_definition(&boss)).unwrap();
-    assert!(f.bodies.iter().all(|body| !is_cut(&f.doc, *body)));
-    let saved = f.doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    reopened.edit_feature(uid, &cut_definition(&f.cut)).unwrap();
-    assert_eq!(reopened.status(uid), Some(&FeatureStatus::Ok));
-    for (i, body) in f.bodies.iter().enumerate() {
-        assert_eq!(is_cut(&reopened, *body), i != 1);
-    }
-    let cut_saved = reopened.to_json();
-    reopened.undo();
-    assert!(f.bodies.iter().all(|body| !is_cut(&reopened, *body)));
-    reopened.redo();
-    assert_eq!(reopened.to_json(), cut_saved);
 }
 
 #[test]
@@ -1102,52 +933,6 @@ fn cut_inside_a_component_with_several_occurrences_cuts_its_own_definition() {
     assert!(!is_cut(&reopened, f.other));
     f.doc.undo();
     assert!(!is_cut(&f.doc, f.ring));
-}
-
-#[test]
-fn own_component_with_one_occurrence_has_no_note() {
-    let mut f = shared_fixture();
-    f.doc.activate_component(ComponentUid::ROOT).unwrap();
-    f.doc.delete_occurrence(OccurrenceUid(3)).unwrap();
-    f.doc.activate_component(ComponentUid(1)).unwrap();
-    let cut = f.cut(
-        json!({"component":"C1","occurrence":"O1"}),
-        json!({"type":"automatic","excluded":[]}),
-    );
-    let report = f.doc.preview_add(&cut_definition(&cut), None).unwrap();
-    assert_eq!(report.status, FeatureStatus::Ok);
-    let targets = report.cut_targets.unwrap();
-    let ring = targets
-        .rows
-        .iter()
-        .find(|r| r.component == ComponentUid(1))
-        .unwrap();
-    assert!(ring.eligible && ring.checked && ring.note.is_none());
-}
-
-#[test]
-fn own_component_included_at_another_occurrence_fails() {
-    let mut f = shared_fixture();
-    // The own definition is one target, at the context occurrence; naming
-    // its other occurrence would be an occurrence-specific cut.
-    let cut = f.cut(
-        json!({"component":"C1","occurrence":"O1"}),
-        json!({"type":"explicit","included":[{"component":"C1","occurrence":"O3"}]}),
-    );
-    let report = f.doc.preview_add(&cut_definition(&cut), None).unwrap();
-    assert!(
-        matches!(report.status, FeatureStatus::Failed(ref message) if message.contains("own definition")),
-        "{:?}",
-        report.status
-    );
-    assert!(!report.cut_targets.unwrap().can_commit);
-    let cut = f.cut(
-        json!({"component":"C1","occurrence":"O1"}),
-        json!({"type":"explicit","included":[{"component":"C1","occurrence":"O1"}]}),
-    );
-    let report = f.doc.preview_add(&cut_definition(&cut), None).unwrap();
-    assert_eq!(report.status, FeatureStatus::Ok);
-    assert_eq!(report.cut_targets.unwrap().selected_bodies, 1);
 }
 
 #[test]

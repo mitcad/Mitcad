@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::topology::Surface;
 use mitcad_fea::topology::infill::InfillProgress;
-use mitcad_fea::{Control, IncrementEnd, LoopProgress, Stage};
+use mitcad_fea::{Control, IncrementEnd, LoopProgress, Stage, SystemNote};
 use mitcad_tetmesh::{MeshError, MeshInfo};
 
 use super::{Document, ModelError, invalid};
@@ -191,6 +191,7 @@ impl<K: Kernel> Document<K> {
             // The app's name of the kind (mitcad#7011).
             StudyKind::Drop => "DropTest",
             StudyKind::Cooling => "Cooling",
+            StudyKind::Loudspeaker => "Loudspeaker",
         };
         (1..)
             .map(|n| format!("{stem}{n}"))
@@ -365,10 +366,7 @@ impl<K: Kernel> Document<K> {
         // Another study than any before it, also under a name one of them had
         // (mitcad#7414).
         study.identity = StudyIdentity::added();
-        self.refresh_simulation_contacts(&mut study, None);
-        self.check_simulation_study(&study)?;
-        self.check_simulation_directions(&study, None)?;
-        self.check_simulation_axes(&study, None)?;
+        let study = self.simulation_study_as_added(study)?;
         let name = study.name.clone();
         let label = format!("Add {name}");
         self.apply_with(|state| {
@@ -376,6 +374,20 @@ impl<K: Kernel> Document<K> {
             Ok((label, (), false))
         })?;
         Ok(name)
+    }
+
+    /// `study` as [`Document::add_simulation_study`] keeps it, or why it
+    /// refuses it; the names and the number of the design's studies apart.
+    /// Changes nothing.
+    pub fn simulation_study_as_added(
+        &self,
+        mut study: SimulationStudy,
+    ) -> Result<SimulationStudy, ModelError> {
+        self.refresh_simulation_contacts(&mut study, None);
+        self.check_simulation_study(&study)?;
+        self.check_simulation_directions(&study, None)?;
+        self.check_simulation_axes(&study, None)?;
+        Ok(study)
     }
 
     /// Replaces a study with `study` (which may have another name). A
@@ -447,6 +459,9 @@ impl<K: Kernel> Document<K> {
     ) -> Result<String, ModelError> {
         let mut copy = self.simulation_study(name)?.clone();
         copy.kept_results.clear();
+        // The purchased items are the first study's: listing the copy's parts
+        // does not take them away (mitcad#7998).
+        copy.loudspeaker.listed_parts.clear();
         copy.name = match new_name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(given) => given.to_owned(),
             None => (1..)
@@ -631,6 +646,11 @@ impl<K: Kernel> Document<K> {
         // A cooling study asks what its bodies conduct (mitcad#6431).
         if study.kind == StudyKind::Cooling {
             return Ok(self.cooling_check(study));
+        }
+        // A loudspeaker study asks for its drivers' data and a tight box
+        // (mitcad#7998).
+        if study.kind == StudyKind::Loudspeaker {
+            return Ok(self.loudspeaker_problems(study));
         }
         let mut problems = Vec::new();
         // The bodies of rubber and whether each is plastic (mitcad#6434).
@@ -955,12 +975,13 @@ impl<K: Kernel> Document<K> {
                 }
             }
             // Told above (mitcad#6074, mitcad#6075, mitcad#6073, mitcad#6150,
-            // mitcad#6431).
+            // mitcad#6431, mitcad#7998).
             StudyKind::Propeller
             | StudyKind::Pump
             | StudyKind::Aerodynamics
             | StudyKind::Fatigue
-            | StudyKind::Cooling => {}
+            | StudyKind::Cooling
+            | StudyKind::Loudspeaker => {}
         }
         // Loads of propeller studies (mitcad#6074).
         problems.extend(self.propeller_load_problems(study));
@@ -1292,6 +1313,10 @@ impl<K: Kernel> Document<K> {
         if study.kind == StudyKind::Cooling {
             return Ok(self.cooling_results_key(study));
         }
+        // A loudspeaker study's follow its drivers' data too (mitcad#7998).
+        if study.kind == StudyKind::Loudspeaker {
+            return Ok(self.loudspeaker_study_key(study));
+        }
         let bodies: Vec<KeyBody> = study
             .bodies
             .iter()
@@ -1472,6 +1497,12 @@ impl<K: Kernel> Document<K> {
         if self.simulation_study(name)?.kind == StudyKind::Cooling {
             return Err(invalid(format!(
                 "{name} is a cooling study, which has no finite element results"
+            )));
+        }
+        // mitcad#7998: `prepare_loudspeaker_solve` prepares one.
+        if self.simulation_study(name)?.kind == StudyKind::Loudspeaker {
+            return Err(invalid(format!(
+                "{name} is a loudspeaker study, which has a solve of its own"
             )));
         }
         // mitcad#6075: `prepare_pump_solve` prepares one.
@@ -1662,6 +1693,8 @@ pub struct SimulationSolveJob {
     increments: Mutex<Vec<IncrementEnd>>,
     /// A nonlinear one's kept load steps while it runs (mitcad#6969).
     live_steps: Mutex<Option<Arc<LiveSteps>>>,
+    /// What is known of the systems solved so far (mitcad#7364).
+    systems: Mutex<Vec<SystemNote>>,
 }
 
 impl SimulationSolveJob {
@@ -1711,7 +1744,14 @@ impl SimulationSolveJob {
             loop_live: Mutex::new(None),
             increments: Mutex::new(Vec::new()),
             live_steps: Mutex::new(None),
+            systems: Mutex::new(Vec::new()),
         }
+    }
+
+    /// What is known so far of the systems solved, in order, each once
+    /// (mitcad#7364): their mesh, method, memory and device, for the log.
+    pub fn systems(&self) -> Vec<SystemNote> {
+        lock(&self.systems).clone()
     }
 
     /// Where a nonlinear, contact or radiation solve is in its own loop:
@@ -1860,6 +1900,13 @@ impl SimulationSolveJob {
             Some(direct) => control.with_direct_times(direct),
             None => control,
         };
+        let noted = |note: SystemNote| {
+            let mut systems = lock(&self.systems);
+            if !systems.contains(&note) {
+                systems.push(note);
+            }
+        };
+        let control = control.with_notes(&noted);
         // The step and iteration of a solve with a loop of its own
         // (mitcad#6789); a topology or an infill study tells its own.
         let told = |progress: LoopProgress| {

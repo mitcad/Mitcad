@@ -67,3 +67,16 @@ if(BUILD_TESTING)
                          REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/context-fixtures")
   endif()
 endif()
+
+# The script that gives the catalogues back the translations a merge dropped
+# (mitcad#7720, docs/translations.md "Translations a merge dropped"), on
+# planted catalogues.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME repo.translation-restore-self-test
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/restore-texts.py" --self-test)
+    set_tests_properties(repo.translation-restore-self-test
+                         PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  endif()
+endif()

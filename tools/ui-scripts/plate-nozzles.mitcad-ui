@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Nozzle assignments per plate (mitcad#6676), the shared input script of
-# tools/ui-plate-nozzles-test.sh (Linux), tools/ui-windows-plate-nozzles-test.ps1
-# and tools/ui-macos-plate-nozzles-test.sh, on plate-nozzles/design.json (Body1
-# and Body2, no plates) with project.3mf (plate-nozzles/project.json) beside it:
+# tools/ui-plate-nozzles-test.sh (Linux), on plate-nozzles/design.json (Body1
+# and Body2, no plates) with project.3mf (plate-nozzles/project.json) beside
+# it:
 #   1. Send to Slicer's Import from Slicer of the project, whose two plates
 #      assign nozzles differently: the plate is asked for, Right goes to this
 #      design's print;

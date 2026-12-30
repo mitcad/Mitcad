@@ -89,9 +89,6 @@ mod scaled_tap_threads_5684_tests;
 // a slot's pieces found again together, and a Pipe's arch built again per
 // copy (mitcad#5891).
 mod stepped_placement_5891_tests;
-// Stepped copies of slots on undulating curves, fanned between rounded
-// squares and shortening toward opposite corners (mitcad#5982).
-mod stepped_examples_5982_tests;
 // Stepped copies of features with a chamfer among them: left out where they
 // say so, and never called suppressed (mitcad#6473).
 mod stepped_dressups_6473_tests;

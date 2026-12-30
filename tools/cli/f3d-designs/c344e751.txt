@@ -11,5 +11,5 @@
 # frames. All parametric now; the file stores no bodies of its own.
 parametric: #1,#3,#4,#5,#8,#10,#11,#13,#14,#16
 check memory: 2494
-check time: 68
+check time: 38
 file size: 172344

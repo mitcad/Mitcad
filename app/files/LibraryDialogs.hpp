@@ -7,7 +7,7 @@
 //   folder, fetched when asked.
 // - LibraryBrowser: Insert from Library (mitcad#4070; Browse Components of
 //   mitcad#1283 before, its tabs gone), one window of library components:
-//   search with a licence filter and the Source filter (All sources,
+//   search with a licence filter and the Source filter (All,
 //   Installed, My own, Community), the results as the part picker's grid
 //   of previews (PartGrid, mitcad#418: groups, favourites, In this design),
 //   details with the licence and the attribution, the version, linked or a
@@ -59,6 +59,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
+#include <QPointer>
 #include <QSet>
 #include <QSize>
 #include <QString>
@@ -69,6 +70,7 @@
 #include "../cloud/CommunityCatalogue.hpp"
 #include "../library/ComponentForm.hpp"
 #include "../library/OptionChooser.hpp"
+#include "../library/PartSearch.hpp"
 #include "../library/SupplierPartsDialog.hpp"
 
 class QCheckBox;
@@ -92,7 +94,9 @@ namespace mitcad {
 
 class CloudCommunity;
 class ComponentVotes;
+class KeptThreadsNote;
 class LibraryPreviews;
+class ModeledThreadsPreview;
 class ParameterForm;
 class PartGrid;
 class SelectedDetails;
@@ -183,16 +187,18 @@ public:
   // browser selects as it opens shows its form at once.
   // `source`: the Source filter to open with ("all", "installed", "own",
   // "community"; Community Library's "community", mitcad#4070); one it
-  // does not offer is All sources.
+  // does not offer is All.
   // `linked`: a web page's link (mitcad#6182): opened on its component at
   // its version, with its row and Linked or Copy, instead of where the
   // browser was left. Nothing is fetched or inserted before the main button
   // (Download, then Insert).
   // `sizes`: with OnCard nothing of the component's design is read here (its
   // form, its options, its threads), only what the library's list says of it.
+  // `piping`: Piping Component's window, with the filter "Only components
+  // for pipes" (on at first, m_pipes) and a place of its own to be opened at.
   explicit LibraryBrowser(LibrarySizes sizes, QWidget* parent = nullptr, CloudCommunity* cloud = nullptr,
                           JsonRunner formQuery = {}, const QString& source = QString(),
-                          const cloudlibrary::LinkedComponent* linked = nullptr);
+                          const cloudlibrary::LinkedComponent* linked = nullptr, bool piping = false);
   std::optional<LibraryChoice> choice() const { return m_choice; }
   // The design's model queries (mitcad#2691): a library design with a form
   // (its `form` with `library` and `values` has fields) shows the form panel
@@ -202,6 +208,9 @@ public:
   // `parameters` and the row they match. Without it, the choosers as before.
   // Set later, the selected component is shown again with it. InWindow only.
   void setFormQuery(JsonRunner query);
+  // Under Modeled Threads, the threads of the size chosen that stay cosmetic
+  // (mitcad#7715): read by `threads` in the background. InWindow only.
+  void setThreadsPreview(std::shared_ptr<ModeledThreadsPreview> threads);
   // The open design's library parts: the grid's In this design (mitcad#418).
   void setUsedParts(const QList<UsedPart>& used);
   // Closing keeps where the browser was left (the group shown and the
@@ -255,6 +264,23 @@ private:
   // read for is searched for again outside this thread (m_searchReader),
   // and the tiles are listed anew when that answers.
   void readSearch();
+  QString m_searchedText; // the words of m_searchAnswer
+  // A word nobody has read as the nearest known one (mitcad#7929): the
+  // words shown for it, as MitCad Cloud is asked for them; none given, the
+  // words typed. MitCad Cloud is asked for those first: what it finds by
+  // them stands (m_typedAnswer beside it), else it is asked for the others.
+  void setCorrection(const QString& text, const CloudSearches& cloud);
+  // What the Community catalogue is asked for now: the words and, of
+  // another language, their English ones (mitcad#7930).
+  const CloudSearches& cloud() const;
+  CloudSearches m_typedCloud;
+  QString m_correctedText;
+  CloudSearches m_correctedCloud;
+  bool m_cloudCorrected = false;
+  QJsonObject m_typedAnswer; // the answer for the words typed, while corrected
+  // The Community components read, best match first with their `match`
+  // (library_match), under a search.
+  QList<QJsonObject> matched(const QList<QJsonObject>& community) const;
   // Whether the Pro and Enterprise check box leaves none of an answer.
   bool noneListed(const QJsonObject& answer);
   // The answer of a search for the part number `text`; false for none found.
@@ -272,6 +298,8 @@ private:
   // The grid's tiles from m_items, with the Community components' pictures
   // kept so far.
   QList<PickerPart> tileParts();
+  // One tile; `toGet` as versionToGet's `known`.
+  PickerPart tilePart(const QJsonObject& item, QHash<QString, QString>& toGet);
   // The last library_search's answer: a page of the Community catalog shows
   // its components with it (joinCommunity) rather than running
   // library_search again, which reads every library (mitcad#3997).
@@ -315,7 +343,8 @@ private:
   SelectedDetails* m_reader = nullptr;
   QTimer m_slowDetails; // says that they are being read, once that takes a while
   bool m_versionsWaited = false; // its versions come with the first answer
-  // showForm's first answers, by the component, its version and its row.
+  // showForm's first answers, by the component, its version, its row and
+  // the region that names it (mitcad#7833).
   QHash<QString, QJsonObject> m_formsRead;
   // The primary button (mitcad#6917): Download while a press gets a library
   // (itemToDownload), else Insert; `enabled` whether it can now, off in any
@@ -339,9 +368,9 @@ private:
   // The button as wide with either text, so that nothing moves.
   void keepPrimaryWidth();
   // A library is downloaded, or Update runs: no other download, Insert or
-  // Update starts. Turned on, the focus leaves the button pressed for the
-  // tiles (else the next button would be the default one, Close); off, it
-  // goes back unless the user has moved it.
+  // Update starts. Turned on, the focus leaves the button pressed or the
+  // details for the tiles (else Qt would put it on whatever comes next); off,
+  // it goes back unless the user has moved it.
   bool busy() const { return m_fetching || m_libraryUpdate != nullptr; }
   void busyBegins();
   void busyEnds();
@@ -376,6 +405,10 @@ private:
   // Logged "Library browser modeled threads: offered, off" and "…: not
   // offered" when it changes, "…: on" when it is chosen.
   void offerThreads(const QJsonObject& answer);
+  // The note under it for the size chosen now, once it is read; until then
+  // as it was. Logged "Library browser threads: <the note>" and "…: none
+  // stays cosmetic".
+  void showThreadsNote();
   void partsEnabled();
   // Update (mitcad#6917): fetches every enabled source (mitcad#317); with
   // MitCad Cloud on, reads the Community catalogue and the versions of every
@@ -409,6 +442,14 @@ private:
   // The form's edits, taken in order: the form asked again with the values
   // tried, a refusal said in words and the edit taken back.
   void takeFormEdits();
+  // The standard of the user's region that names the row `row` of the
+  // component shown (mitcad#7833), "" for the row's first; and the form's
+  // answer named so.
+  QString regionStandard(const QString& row) const;
+  // The form and the designation shown, named anew when another choice of
+  // the grid's Standards filter names the size otherwise.
+  void nameByRegion();
+  QJsonObject askForm(const forms::Form* form);
   // The row the size or the form's values are (the designation's); with the
   // size chosen on the card, the one that came with the choice.
   QString currentRow() const;
@@ -423,16 +464,25 @@ private:
   bool m_onCard = false; // LibrarySizes::OnCard
   QString m_startRow;
   bool m_startChosen = false; // LibraryChoice::byHand (mitcad#6920)
+  QString m_startOption;      // of the row only this option was chosen (FoundRow)
   // An item of the results the same after a new search.
   static QString itemKey(const QJsonObject& item);
-  // Whether any enabled source has been fetched (the empty list's text).
-  static bool anySourceFetched();
-
   QPushButton* m_sources = nullptr;
   QPushButton* m_update = nullptr;
   QLineEdit* m_search = nullptr;
   QComboBox* m_license = nullptr;
-  QCheckBox* m_unlicensed = nullptr;
+  // The License filter (mitcad#7929): All, each license, No license.
+  bool licenseListed(const QJsonObject& item) const;
+  // Its choices: the licenses MitCad knows and those `found` beside them.
+  void fillLicenses(const QStringList& found);
+  // The choices listed now.
+  QString m_licenseShown;
+  QString m_sourceShown;
+  bool m_pipesShown = false;
+  // What License, Source and "Only components for pipes" leave out of
+  // m_items, for the grid to count; how many of them License alone does.
+  QJsonArray m_leftOut;
+  int m_byLicense = 0;
   // The results as the part picker's grid (mitcad#418), keyed by itemKey.
   PartGrid* m_grid = nullptr;
   QStringList m_keys;
@@ -463,6 +513,8 @@ private:
   QCheckBox* m_modeledThreads = nullptr;
   QString m_threadsOf; // the component it was offered for
   QString m_loggedThreads;
+  KeptThreadsNote* m_threadsNote = nullptr;
+  std::shared_ptr<ModeledThreadsPreview> m_threadsPreview;
   QRadioButton* m_copy = nullptr;
   // Download or Insert (setPrimary), the dialog's default button.
   QPushButton* m_primary = nullptr;
@@ -473,7 +525,7 @@ private:
   // window's coordinates, when it changes.
   void logTilePlace();
   QString m_loggedTile;
-  QPushButton* m_pressed = nullptr; // the button the focus goes back to (busyEnds)
+  QPointer<QWidget> m_pressed;      // the control the focus goes back to (busyEnds)
   QJsonArray m_items;
   QJsonObject m_shown; // library_show of the selected item at its version
   std::optional<LibraryChoice> m_choice;
@@ -509,6 +561,14 @@ private:
   QList<PartGroupMore> communityToCome(const QList<PickerPart>& parts) const;
   // Another group shown: its components are asked for.
   void followGroup();
+  // The groups' counts under the grid's Units and Standards filters
+  // (mitcad#7833), asked when those changed or the catalogue is read again.
+  // A service that does not count so leaves the groups to come without a
+  // number, and is not asked again in this window.
+  void followChoice();
+  // The tiles again, where they were, when the numbers of the components to
+  // come or the groups' places changed.
+  void followCounts();
   // MitCad's Pro and Enterprise libraries (mitcad#6093): shown at all only
   // while MitCad Cloud says so (CloudCommunity::subscriberLibrariesShown,
   // asked as the window opens, with Update and after a sign-in). Hidden:
@@ -522,6 +582,14 @@ private:
   void followSubscriberLibraries(bool shown);
   // The switch and the check box now.
   cloudlibrary::SubscriberLibraries subscribers() const;
+  // Piping Component's filter; null in Insert from Library. A component of a
+  // library on this computer goes on a pipe when library_search says so
+  // (`pipe_ends`); of one in the catalogue only its groups and tags are known.
+  // Logged "Library browser: only components for pipes" ("all components").
+  QCheckBox* m_pipes = nullptr;
+  bool onlyPipes() const;
+  // The settings of where the window was left.
+  QString placeKey() const;
   // Whether the catalogue's are listed now.
   bool subscriberListed() const { return subscribers().fromCatalogue(); }
   // The access level of the version that an installed component's tile
@@ -547,6 +615,13 @@ private:
   CloudCommunity* m_cloud = nullptr;
   QComboBox* m_source = nullptr;
   cloudlibrary::CommunityCatalogue m_catalogue;
+  // followChoice: the choice the counts are asked for, by its names, "" none
+  // yet; how many components of each group it shows, by the group's path;
+  // and whether the service counts under a choice, as far as known.
+  QString m_countsOf;
+  QString m_regionNamed; // regionStandard of the row that showRowDetails showed
+  QHash<QString, int> m_shownCounts;
+  bool m_choiceCounted = true;
   QString m_groupSeen;
 
   // A Community component before its library is fetched (mitcad#4070):
@@ -685,6 +760,7 @@ private:
   QSet<QString> m_picturesAsked;  // pictureKeys asked for the tiles, since the last Update
   bool m_picturesAgain = false;   // after Update: kept ones asked again too
   bool m_communityListed = false; // the catalogue has answered in this window
+  bool m_catalogueFailed = false; // its last question got no answer
   QString m_detailsPicture;       // the picture last logged of the details
   QString m_detailsBadges;        // the badges last logged of the details
   // The libraries of MitCad's own by library_info's answers (mitcad#7305),

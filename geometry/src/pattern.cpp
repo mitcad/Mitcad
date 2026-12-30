@@ -36,6 +36,9 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_GCurve.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ElCLib.hxx>
@@ -1240,6 +1243,78 @@ ShapePtr checked(ShapePtr shape) {
   return shape;
 }
 
+// The curves of a union's edges as they are before its faces are merged
+// (mitcad#7449). The merge works on copies of the faces and edges it changes
+// (SetSafeInputMode), but it heals each face whose edges it joined, and that
+// moves the outlines of a face on a periodic surface by whole periods, each
+// outline on its own and in place on the edges it shares with the union
+// (ShapeFix_Wire::FixShifted). A fillet weld's bead has such a face on the
+// pipe a branch stands on, a ring round the branch's foot over the line where
+// the pipe's surface closes: the ring's outer outline was moved a turn away
+// from its inner one, and neither the merged union nor the one it was made
+// from was valid any more, though OCCT's union was right. restore() puts each
+// edge's curves, their ranges and its tolerance back: for a union whose
+// merged form is not taken. (The merge replaces an edge's curve by a new one
+// in the edge's list and leaves the old one as it is.)
+class UnmergedCurves {
+public:
+  explicit UnmergedCurves(const TopoDS_Shape& shape) {
+    ShapeMap edges;
+    TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+    m_edges.reserve(static_cast<std::size_t>(edges.Extent()));
+    for (int i = 1; i <= edges.Extent(); ++i) {
+      const occ::handle<BRep_TEdge> edge = occ::down_cast<BRep_TEdge>(edges(i).TShape());
+      if (edge.IsNull()) {
+        continue;
+      }
+      Stored stored;
+      stored.edge = edge;
+      stored.tolerance = edge->Tolerance();
+      for (const occ::handle<BRep_CurveRepresentation>& curve : edge->Curves()) {
+        const occ::handle<BRep_GCurve> ranged = occ::down_cast<BRep_GCurve>(curve);
+        stored.curves.push_back({curve, ranged, ranged.IsNull() ? 0.0 : ranged->First(),
+                                 ranged.IsNull() ? 0.0 : ranged->Last()});
+      }
+      m_edges.push_back(std::move(stored));
+    }
+  }
+
+  // Once; the merged union is then not to be used.
+  void restore() {
+    if (m_restored) {
+      return;
+    }
+    m_restored = true;
+    for (const Stored& stored : m_edges) {
+      NCollection_List<occ::handle<BRep_CurveRepresentation>>& curves = stored.edge->ChangeCurves();
+      curves.Clear();
+      for (const Curve& curve : stored.curves) {
+        if (!curve.ranged.IsNull() && (curve.ranged->First() != curve.first || curve.ranged->Last() != curve.last)) {
+          curve.ranged->SetRange(curve.first, curve.last);
+        }
+        curves.Append(curve.curve);
+      }
+      stored.edge->Tolerance(stored.tolerance);
+    }
+  }
+  bool restored() const { return m_restored; }
+
+private:
+  struct Curve {
+    occ::handle<BRep_CurveRepresentation> curve;
+    occ::handle<BRep_GCurve> ranged; // the same, where it has a range
+    double first = 0.0;
+    double last = 0.0;
+  };
+  struct Stored {
+    occ::handle<BRep_TEdge> edge;
+    double tolerance = 0.0;
+    std::vector<Curve> curves;
+  };
+  std::vector<Stored> m_edges;
+  bool m_restored = false;
+};
+
 // Whether a face of the shape lies on a free-form surface (not a plane,
 // cylinder, cone, sphere or torus): a B-spline, a swept surface, an offset.
 bool free_form(const Shape& shape) {
@@ -1529,8 +1604,10 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
   // such a union lacks what those built) and the boxes of those, and
   // whether it has no solid where the shapes have some. `merged` is the
   // union with its faces merged, `plain` as OCCT's union left them (the
-  // merge works on copies of what it changes, SetSafeInputMode, so the
-  // union it starts from stays as it was). `missing`: the shapes (indices)
+  // merge works on copies of what it changes, SetSafeInputMode, but for
+  // curves it moves in place: `unmerged` has them as they were, put back
+  // where the merged union is not taken, UnmergedCurves, mitcad#7449).
+  // `missing`: the shapes (indices)
   // of which a solid lies outside OCCT's union (MaterialCheck::missing,
   // mitcad#2053), looked for in every union that is not empty or, without
   // `whole`, left pieces unused. Without `whole`, a union OCCT left pieces
@@ -1557,6 +1634,7 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
     std::shared_ptr<Made> made;
     std::optional<detail::FaceNamer> merged;
     std::optional<detail::FaceNamer> plain;
+    std::shared_ptr<UnmergedCurves> unmerged; // where there is a `merged`
     bool dropped = false;
     // (mitcad#5744) `dropped` by an alert of edges or faces OCCT left
     // unused, not only by acquired self-intersections.
@@ -1622,6 +1700,7 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
     };
     out.plain.emplace(named());
     trace_union("its faces are named as made");
+    out.unmerged = std::make_shared<UnmergedCurves>(made.fuse.Shape());
     made.fuse.SimplifyResult();
     trace_union("its faces are merged");
     out.merged.emplace(named());
@@ -1755,6 +1834,27 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
   const auto merged_holds = [&](const Fused& candidate) {
     return material.missing(candidate.merged->result(), candidate.tolerance).empty();
   };
+  // Whether the union with its faces merged is to be taken: valid and with
+  // every shape. Where it is not, it never is, and the union as made has its
+  // edges' curves back that the merge moved in place (UnmergedCurves,
+  // mitcad#7449).
+  const auto takes_merged = [&](const Fused& candidate) {
+    if (candidate.unmerged->restored()) {
+      return false;
+    }
+    if (valid_union(candidate, candidate.merged->result()) && merged_holds(candidate)) {
+      return true;
+    }
+    candidate.unmerged->restore();
+    trace_union("the merged union is not taken: the edges of the union as made have their curves back");
+    return false;
+  };
+  // Whether the union as made lost material (MaterialCheck::lost). One that
+  // seems to have is measured again where the merge had moved its curves.
+  const auto plain_lost = [&](const Fused& candidate) {
+    return material.lost(candidate.plain->result()) &&
+           (takes_merged(candidate) || material.lost(candidate.plain->result()));
+  };
   // The union to take of a candidate: nothing left unused, a solid where
   // the shapes have one, every shape in it, and valid; its faces merged,
   // else as OCCT's union left them where the merge breaks it (as a boolean
@@ -1764,13 +1864,13 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
   // their material, as an exact union so warned stands as made (below):
   // the fuzzy unions of shapes whose exact union is empty.
   const auto sound = [&](const Fused& candidate, bool as_made = false) -> const detail::FaceNamer* {
-    const bool dropped = candidate.dropped && !(as_made && candidate.solids == 1 && candidate.plain &&
-                                                !material.lost(candidate.plain->result()));
+    const bool dropped =
+        candidate.dropped && !(as_made && candidate.solids == 1 && candidate.plain && !plain_lost(candidate));
     if (dropped || candidate.empty || !candidate.missing.empty() || !candidate.merged) {
       return nullptr;
     }
     const detail::FaceNamer* taken = &*candidate.merged;
-    if (!valid_union(candidate, taken->result()) || !merged_holds(candidate)) {
+    if (!takes_merged(candidate)) {
       taken = &*candidate.plain;
       if (!valid_union(candidate, taken->result())) {
         trace_union("union checked within %.1e: not valid, merged or as made", candidate.tolerance);
@@ -1783,7 +1883,7 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
   };
   const auto lost_in = [&](const Fused& candidate) {
     return candidate.empty || !candidate.missing.empty() ||
-           (candidate.warned && candidate.plain && material.lost(candidate.plain->result()));
+           (candidate.warned && candidate.plain && plain_lost(candidate));
   };
   // The shape of the union taken, merged or as made, with its faces' names
   // (mitcad#7342): the pieces of its split faces are numbered here, where it
@@ -2072,7 +2172,7 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
     }
     // (The merged one is checked once, mitcad#6112: found valid here, it is
     // not checked again.)
-    const bool merged = valid_union(exact, exact.merged->result()) && merged_holds(exact);
+    const bool merged = takes_merged(exact);
     const detail::FaceNamer& taken = merged ? *exact.merged : *exact.plain;
     if (!merged) {
       try {
@@ -2268,7 +2368,7 @@ ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, S
             }
           }
           if (!wrong && !valid && fuzzy.merged && fuzzy.missing.empty()) {
-            if (valid_union(fuzzy, fuzzy.merged->result()) && merged_holds(fuzzy)) {
+            if (takes_merged(fuzzy)) {
               valid = checked(shape_of(*fuzzy.merged));
               valid_kept = fuzzy.kept;
             } else if (valid_union(fuzzy, fuzzy.plain->result())) {

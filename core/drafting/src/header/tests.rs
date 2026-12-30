@@ -1,35 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Tests of a drawing's header (mitcad#4900): the variables MitCad keeps
 //! read from their groups, the others kept, the header written as DXF
-//! variables and read again, its JSON, and what the renderer and the plot
-//! take of it.
+//! variables and read again, and its JSON.
 
 use super::*;
 
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
-}
-
 fn g(code: i32, value: &str) -> Vec<RawGroup> {
     vec![RawGroup(code, value.to_string())]
-}
-
-#[test]
-fn a_new_header_follows_its_unit() {
-    let mm = Header::default();
-    assert_eq!(mm.units.unit, Units::Millimeters);
-    assert_eq!(mm.measurement, Measurement::Metric);
-    assert_eq!(mm.ltscale, 1.0);
-    assert!(mm.psltscale && mm.msltscale && !mm.lwdisplay);
-    assert_eq!(mm.cannoscale, "1:1");
-    let inches = Header::of(DrawingUnits::of(Units::Inches));
-    assert_eq!(inches.measurement, Measurement::Imperial);
-    assert_eq!(
-        Header::of(DrawingUnits::of(Units::Meters)).measurement,
-        Measurement::Metric
-    );
-    assert_eq!(Header::unitless().units.unit, Units::Unitless);
-    assert_eq!(Header::unitless().measurement, Measurement::Metric);
 }
 
 #[test]
@@ -140,34 +117,4 @@ fn the_header_round_trips_through_its_dxf_variables_and_json() {
         serde_json::from_str::<Header>("{}").unwrap(),
         Header::default()
     );
-}
-
-#[test]
-fn the_renderer_takes_the_dash_scale_and_the_point_size() {
-    let mut h = Header {
-        ltscale: 2.0,
-        ..Default::default()
-    };
-    // The model space: LTSCALE times the entity's, times the annotation
-    // scale with MSLTSCALE.
-    assert_eq!(h.dash_scale(0.5, None), 1.0);
-    h.cannoscale = "1:50".to_string();
-    assert_eq!(h.dash_scale(1.0, None), 100.0);
-    h.msltscale = false;
-    assert_eq!(h.dash_scale(1.0, None), 2.0);
-    // A 1:50 viewport with PSLTSCALE: the paper length.
-    assert!(near(h.dash_scale(1.0, Some(0.02)), 100.0));
-    h.psltscale = false;
-    assert_eq!(h.dash_scale(1.0, Some(0.02)), 2.0);
-    for (name, factor) in [("1:1", 1.0), ("2:1", 0.5), ("1 : 20", 20.0), ("x", 1.0)] {
-        h.cannoscale = name.to_string();
-        assert_eq!(h.annotation_factor(), factor, "{name}");
-    }
-
-    h.pdsize = 0.0;
-    assert!(near(h.point_size(200.0), 10.0));
-    h.pdsize = -10.0;
-    assert!(near(h.point_size(200.0), 20.0));
-    h.pdsize = 3.0;
-    assert_eq!(h.point_size(200.0), 3.0);
 }

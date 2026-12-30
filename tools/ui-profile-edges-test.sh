@@ -6,13 +6,12 @@
 # check-all sources: tools/cli
 # Body edges as the profile of Extrude and Revolve (mitcad#5020, GitHub
 # #1665) through the real UI, the shared input script
-# tools/ui-scripts/profile-edges.mitcad-ui (also run by
-# app.ui-windows-profile-edges and app.ui-macos-profile-edges) on a design
-# that mitcad-cli makes (tools/ui-scripts/profile-edges.json): a block with
-# a countersunk hole. Its top circle picked in Extrude's Profiles with Type
-# Extrude makes a cylinder on the face, in Revolve's a torus about a picked
-# top edge; two open top edges are a surface only in Extrude, in words, and
-# Surface Extrude adds the surface along them.
+# tools/ui-scripts/profile-edges.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/profile-edges.json): a block with a countersunk hole. Its
+# top circle picked in Extrude's Profiles with Type Extrude makes a cylinder on
+# the face, in Revolve's a torus about a picked top edge; two open top edges
+# are a surface only in Extrude, in words, and Surface Extrude adds the surface
+# along them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-profile-edges-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-profile-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-profile-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/profile-edges.mitcad-ui

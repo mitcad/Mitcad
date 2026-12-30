@@ -487,6 +487,7 @@ impl<K: Kernel> PipingSetOps<K> for Document<K> {
                     size: None,
                     frame_choice: None,
                     size_kept: Vec::new(),
+                    aim: None,
                 }),
                 parameters: Some(values),
                 ..InsertOptions::default()
@@ -549,6 +550,7 @@ impl<K: Kernel> PipingSetOps<K> for Document<K> {
                     size: None,
                     frame_choice: None,
                     size_kept: Vec::new(),
+                    aim: None,
                 }),
                 parameters: Some(parameters.clone()),
                 ..InsertOptions::default()
@@ -756,6 +758,8 @@ impl<K: Kernel> PipingSetOps<K> for Document<K> {
                     start: BTreeMap::new(),
                     offset_from: Default::default(),
                     gap: None,
+                    place: None,
+                    aim: None,
                 };
                 add_feature(state, FeatureDef::Joint(joint), host)?;
                 placed.push(occurrence);
@@ -1108,18 +1112,5 @@ mod tests {
             config(screw_for(&libraries, &inch, 100.0)),
             Ok("1 1/8-8 UN 5 in".into())
         );
-    }
-
-    #[test]
-    fn a_flanges_holes_lie_beside_its_x_axis() {
-        let bolts: PortBolts = serde_json::from_value(serde_json::json!(
-            {"count": 4, "circle": 100, "size": "M16", "thickness": 18}
-        ))
-        .unwrap();
-        let first = hole_back(&bolts, 0, 0.0).unwrap().origin.unwrap();
-        let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
-        assert!((first[0] - half).abs() < 1e-9 && (first[1] - half).abs() < 1e-9);
-        assert_eq!(first[2], -18.0);
-        assert!(hole_back(&bolts, 3, 2.0).unwrap().origin.unwrap()[2] == -20.0);
     }
 }

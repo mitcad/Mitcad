@@ -31,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-intersection-curve.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-intersection-curve.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 ui_start_display
 
@@ -57,19 +57,25 @@ run() {
   ui_expect_log 'TestDriver: done' "$name: the script's steps all passed"
 }
 
-run "Floating" sketch-intersection-curve.mitcad-ui sketch-intersection-curve.json --chrome=floating
-ui_expect_log 'Added intersection curve of 1 and 1 curve(s)' "Floating: the curve added from the Sketch entry"
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  run "Floating" sketch-intersection-curve.mitcad-ui sketch-intersection-curve.json --chrome=floating
+  ui_expect_log 'Added intersection curve of 1 and 1 curve(s)' "Floating: the curve added from the Sketch entry"
+fi
 if ui_layout_part docked; then
   run "Docked" sketch-intersection-curve.mitcad-ui sketch-intersection-curve.json --chrome=docked
   ui_expect_log 'Added intersection curve of 1 and 1 curve(s)' "Docked: the curve added from the Sketch entry"
 fi
-# Each feature the timeline's move after the edited sketch computes takes
-# 8 s, so Finish Sketch shows its progress dialog to cancel. The move
-# evaluates one feature; with 2 s a loaded check's frame held the UI thread
-# until the job had ended, and the dialog had nothing left to cancel
-# (mitcad#5991). The cancel ends the delay at once.
-export MITCAD_TEST_RECOMPUTE_DELAY_MS=0,set_marker=8000
-run "Cancelled" sketch-intersection-curve-cancel.mitcad-ui sketch-intersection-curve-cancel.json --chrome=floating
-unset MITCAD_TEST_RECOMPUTE_DELAY_MS
-ui_expect_log 'Finish Sketch cancelled: Sketch1 stays open' "Cancelled: the sketch stays open, no panel"
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  # Each feature the timeline's move after the edited sketch computes takes
+  # 8 s, so Finish Sketch shows its progress dialog to cancel. The move
+  # evaluates one feature; with 2 s a loaded check's frame held the UI thread
+  # until the job had ended, and the dialog had nothing left to cancel
+  # (mitcad#5991). The cancel ends the delay at once.
+  export MITCAD_TEST_RECOMPUTE_DELAY_MS=0,set_marker=8000
+  run "Cancelled" sketch-intersection-curve-cancel.mitcad-ui sketch-intersection-curve-cancel.json --chrome=floating
+  unset MITCAD_TEST_RECOMPUTE_DELAY_MS
+  ui_expect_log 'Finish Sketch cancelled: Sketch1 stays open' "Cancelled: the sketch stays open, no panel"
+fi
 ui_finish 'UI sketch Intersection Curve'

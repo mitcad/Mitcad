@@ -61,7 +61,8 @@ std::optional<SpaceMouseSelectionCenter> MainWindow::spaceMouseSelectionCenter()
     return std::nullopt;
   }
   std::vector<SpaceMouseOrbitPick> picks;
-  for (const SelectionItem& item : std::as_const(m_selection)) {
+  const Selection selection = m_selection; // the shapes' reads may wait (mitcad#7748)
+  for (const SelectionItem& item : selection) {
     if (!spaceMouseOrbitPickable(item.kind)) {
       continue;
     }

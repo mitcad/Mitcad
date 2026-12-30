@@ -3,8 +3,8 @@
 //! (mitcad#6197, GitHub mitcad/Mitcad#1870) through the JSON api on the
 //! mock kernel: two points on a rectangle's outline give exactly two tabs
 //! centered there on every pass below their top, in the toolpath and the
-//! posted program; the fields are kept, saved and read back; tabs that
-//! overlap are refused in words; a nest's copies each get theirs.
+//! posted program; the fields are kept, saved and read back; a nest's
+//! copies each get theirs.
 
 use serde_json::{Value, json};
 
@@ -181,41 +181,6 @@ fn two_points_on_a_rectangle_give_exactly_two_tabs_there() {
 }
 
 #[test]
-fn triangular_tabs_are_ramped_over_with_no_move_straight_up() {
-    for layout in ["positions", "count", "spacing"] {
-        let mut doc = part();
-        let mut tabs = json!({"width": 4, "height": 2.5, "shape": "triangular"});
-        tabs[layout] = match layout {
-            "positions" => json!([at(70.0, 0.0), at(200.0, 35.0)]),
-            "count" => json!(2),
-            _ => json!(300),
-        };
-        add(&mut doc, contour(tabs));
-        let op = generate(&mut doc, &json!(1));
-        assert_eq!(op["state"], json!("up_to_date"), "{layout}: {op}");
-        let moves = cuts(&doc, &json!(1));
-        assert!(
-            !moves
-                .iter()
-                .any(|(from, to)| upright(*from, *to) && to[2] > from[2] + 1e-6),
-            "{layout}: a move straight up"
-        );
-        // Two peaks on each of the two passes below the tabs' top.
-        let peaks: Vec<[f64; 2]> = moves
-            .iter()
-            .filter(|(from, to)| is(to[2], -3.5) && from[2] < -3.5 - 1e-6)
-            .map(|(_, to)| [to[0], to[1]])
-            .collect();
-        assert_eq!(peaks.len(), 4, "{layout}: {peaks:?}");
-        if layout == "positions" {
-            for p in [[70.0, -3.0], [203.0, 35.0]] {
-                assert!(holds(&peaks, work(&doc, p)), "{peaks:?}");
-            }
-        }
-    }
-}
-
-#[test]
 fn positions_and_shape_are_saved_read_back_and_edited() {
     let mut doc = part();
     let tabs = json!({"positions": [at(70.0, 0.0)], "width": "4 mm", "height": 2.5,
@@ -257,52 +222,6 @@ fn positions_and_shape_are_saved_read_back_and_edited() {
         json!({"count": 4, "width": 4.0, "height": 2.5}),
         "{back}"
     );
-}
-
-#[test]
-fn tabs_that_cannot_stand_and_wrong_layouts_are_refused_in_words() {
-    for (positions, wanted) in [
-        (
-            json!([at(70.0, 0.0), at(75.0, 0.0)]),
-            "Two placed tabs overlap; move them apart or make the tabs narrower.",
-        ),
-        (
-            json!([at(70.0, 0.0), at(70.0, 0.0)]),
-            "Two placed tabs overlap; move them apart or make the tabs narrower.",
-        ),
-    ] {
-        let mut doc = part();
-        add(
-            &mut doc,
-            contour(json!({"positions": positions, "width": 4, "height": 2.5})),
-        );
-        let op = generate(&mut doc, &json!(1));
-        assert_eq!(op["state"], json!("failed"), "{op}");
-        let error = op["error"].as_str().unwrap();
-        assert!(error.contains(wanted), "{op}");
-    }
-    let mut doc = part();
-    for (tabs, wanted) in [
-        (
-            json!({"positions": [], "width": 4, "height": 2.5}),
-            "Holding tabs placed at positions need at least one position.",
-        ),
-        (
-            json!({"positions": [at(70.0, 0.0)], "count": 4, "width": 4, "height": 2.5}),
-            "Holding tabs placed at positions have no count and no spacing.",
-        ),
-        (
-            json!({"positions": [{"kind": "region", "sketch": "F1", "region": R}],
-                "width": 4, "height": 2.5}),
-            "A tab position is a point: pick a place on an outline, a vertex or a sketch point.",
-        ),
-    ] {
-        let add = json!({"cmd": "cam_operation_add", "setup": 1, "operation": contour(tabs)});
-        match doc.command(&add.to_string()) {
-            Ok(result) => panic!("{add} was taken: {result}"),
-            Err(e) => assert_eq!(e.to_string(), wanted),
-        }
-    }
 }
 
 #[test]

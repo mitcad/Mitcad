@@ -25,6 +25,9 @@
 //! `build_remove` leaves the ends that met it square
 //! ([`ConditionsCrateOps::orphaned_joints`]).
 //!
+//! A placing can join members placed earlier too (mitcad#7751,
+//! `line_join.rs`): the joints are the same, between members of two frames.
+//!
 //! The joint refers to the other member's sketch line, not to the other
 //! member: so no member binds to one placed later, and the timeline's order
 //! of the members does not matter.
@@ -34,9 +37,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::edge::along_of;
-use crate::end_meets::{ACROSS, EndMeetsCrateOps, Profile, meet};
+use crate::end_meets::{ACROSS, EndMeetsCrateOps, Profile, Standing, meet};
 use crate::geometry::{V3, Z, cross, dot, inverse, norm, scale, sub, unit};
 use crate::lines::Line;
+use crate::parts::PartInfo;
 use crate::place::{edit_part, refuse};
 use crate::prelude::*;
 use crate::{EndFrom, NEAR};
@@ -48,7 +52,7 @@ use mitcad_model::features::{FeatureDef, GeomRef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ModelError};
+use mitcad_model::{DocState, Document, ModelError};
 
 /// A joint's condition (mitcad#2200).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +68,9 @@ pub enum Condition {
     NearSide,
     /// A T's stem through to the other member's far side.
     FarSide,
+    /// The end cut to the other member's outer surface (mitcad#7286,
+    /// `cope.rs`), at a T, an L and where the axes pass each other.
+    Cope,
 }
 
 impl Condition {
@@ -74,6 +81,7 @@ impl Condition {
             Condition::Square => "square",
             Condition::NearSide => "near_side",
             Condition::FarSide => "far_side",
+            Condition::Cope => "cope",
         }
     }
 }
@@ -125,6 +133,13 @@ pub struct JointEdit {
     /// left out, the one that runs through now, else the one placed first.
     #[serde(default)]
     pub through: Option<String>,
+    /// A cope's gap; the one it has, else none, when left out.
+    #[serde(default)]
+    pub gap: Option<ValueInput>,
+    /// The member a cope is cut to (a component's uid or name): left out,
+    /// the one the end comes to.
+    #[serde(default)]
+    pub with: Option<String>,
 }
 
 /// An L or a T.
@@ -349,32 +364,108 @@ struct PartWrite {
     linked: [bool; 2],
 }
 
+/// Conditions of ends worked out (`plan_joints`): the edge frames that keep
+/// them, the parts' cuts, and the angles no edge frame measures any more. A
+/// feature that is gone when they are written is left out.
+pub(crate) struct JointWrites {
+    defs: Vec<(FeatureUid, FeatureDef<ValueInput>)>,
+    parts: BTreeMap<FeatureUid, PartWrite>,
+    drops: Vec<(FeatureUid, [bool; 2])>,
+}
+
+impl JointWrites {
+    /// Writes them in a state.
+    pub(crate) fn apply(&self, state: &mut DocState) -> Result<(), ModelError> {
+        for (uid, def) in &self.defs {
+            if state.position(*uid).is_some() {
+                state.edit_feature(*uid, def)?;
+            }
+        }
+        for (part, write) in &self.parts {
+            if state.position(*part).is_none() {
+                continue;
+            }
+            // The angles the edge frame measures, by name.
+            let names = match state.entry(write.frames).map(|e| &e.def) {
+                Some(FeatureDef::EdgeFrame(f)) => {
+                    [f.start_angle, f.end_angle].map(|id| id.map(|id| state.parameters.name(id)))
+                }
+                _ => [None, None],
+            };
+            edit_part(state, *part, |def| {
+                for (end, slot) in [&mut def.ends.a, &mut def.ends.b].into_iter().enumerate() {
+                    let Some(cut) = write.cuts[end].clone() else {
+                        continue;
+                    };
+                    *slot = cut.map(|mut cut| {
+                        if write.linked[end]
+                            && let Some(name) = &names[end]
+                        {
+                            cut.angle = ValueInput::Name(name.clone());
+                        }
+                        cut
+                    });
+                }
+            })?;
+        }
+        for (uid, drop) in &self.drops {
+            let Some(entry) = state.entry(*uid) else {
+                continue;
+            };
+            let FeatureDef::EdgeFrame(mut input) =
+                crate::parts::as_input(&entry.def, &state.parameters)
+            else {
+                continue;
+            };
+            if drop[0] {
+                input.start_angle = None;
+            }
+            if drop[1] {
+                input.end_angle = None;
+            }
+            state.edit_feature(*uid, &FeatureDef::EdgeFrame(input))?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether the end of a member along a sketch line keeps a joint's
+/// condition.
+pub(crate) fn keeps_joint<K: Kernel>(
+    doc: &Document<K>,
+    component: ComponentUid,
+    end_b: bool,
+) -> bool {
+    doc.kept(component, end_b).is_some()
+}
+
 /// A member along a sketch line: its edge frame and its line in the BUILD
 /// host's coordinates.
-struct MemberLine {
-    frames: FeatureUid,
-    def: EdgeFrameDef,
-    host: LineFrame,
+pub(crate) struct MemberLine {
+    pub(crate) frames: FeatureUid,
+    pub(crate) def: EdgeFrameDef,
+    pub(crate) host: LineFrame,
 }
 
 /// A profile's box in its own coordinates without its end cuts: its source
 /// evaluated with its values. The derived part's body carries its miters,
 /// whose cuts must not widen the section a joint keeps. The body's box
 /// when the source cannot be evaluated.
-fn uncut_bounds<K: Kernel>(doc: &Document<K>, p: &Profile) -> BoundingBox {
-    let (Some(source), Some(def)) = (&p.info.source, &p.info.def) else {
-        return p.bounds;
-    };
+pub(crate) fn uncut_bounds<K: Kernel>(doc: &Document<K>, p: &Profile) -> BoundingBox {
+    uncut_box(doc, &p.info).unwrap_or(p.bounds)
+}
+
+/// The box of a part's source evaluated with its values, in the part's
+/// coordinates: the part without its cuts. None when the source cannot be
+/// evaluated.
+pub(crate) fn uncut_box<K: Kernel>(doc: &Document<K>, info: &PartInfo) -> Option<BoundingBox> {
+    let (source, def) = (info.source.as_ref()?, info.def.as_ref()?);
     let values: Vec<_> = crate::parts::part_option_values(def, doc.parameters())
         .into_iter()
         .collect();
-    crate::parts::source_state(source, def.config.as_deref(), &values)
-        .ok()
-        .and_then(|state| {
-            mitcad_model::internal::features::evaluate_source(doc.kernel(), &state).ok()
-        })
-        .and_then(|evaluated| crate::place::bounds_of(doc.kernel(), &evaluated.bodies))
-        .unwrap_or(p.bounds)
+    let state = crate::parts::source_state(source, def.config.as_deref(), &values).ok()?;
+    let evaluated = mitcad_model::internal::features::evaluate_source(doc.kernel(), &state).ok()?;
+    crate::place::bounds_of(doc.kernel(), &evaluated.bodies)
 }
 
 /// A section's box across a line in the host: `[x min, x max, y min, y
@@ -401,7 +492,7 @@ fn section_placed(bounds: &BoundingBox, world: &Transform, line: &LineFrame) -> 
 
 /// An oriented box of a placed profile in the host: its middle, axes and
 /// half sizes.
-struct Box3 {
+pub(crate) struct Box3 {
     middle: V3,
     axes: [V3; 3],
     half: [f64; 3],
@@ -412,7 +503,7 @@ fn box_of(p: &Profile) -> Box3 {
 }
 
 /// [`box_of`] of a box placed by `world` in the host.
-fn box_placed(bounds: &BoundingBox, world: &Transform) -> Box3 {
+pub(crate) fn box_placed(bounds: &BoundingBox, world: &Transform) -> Box3 {
     let (min, max) = (bounds.min, bounds.max);
     let middle = [0, 1, 2].map(|i| (min[i] + max[i]) / 2.0);
     Box3 {
@@ -424,7 +515,7 @@ fn box_placed(bounds: &BoundingBox, world: &Transform) -> Box3 {
 }
 
 /// Whether two boxes overlap by more than a touch (the separating axes).
-fn overlap(a: &Box3, b: &Box3) -> bool {
+pub(crate) fn overlap(a: &Box3, b: &Box3) -> bool {
     let mut axes: Vec<V3> = a.axes.iter().chain(&b.axes).copied().collect();
     for x in &a.axes {
         for y in &b.axes {
@@ -450,6 +541,12 @@ fn overlap(a: &Box3, b: &Box3) -> bool {
 /// `q`'s axis between its ends, and the end is within `q`'s section or a
 /// gap of [`NEAR`] from it; with how near (the smaller the nearer).
 fn side_meet(p: &Profile, pb: bool, q: &Profile) -> Option<f64> {
+    side(&p.standing(), pb, &q.standing())
+}
+
+/// [`side_meet`] of two profiles by where they stand: also of ones not
+/// placed yet (mitcad#7751).
+pub(crate) fn side(p: &Standing, pb: bool, q: &Standing) -> Option<f64> {
     let (_, po, u) = p.end(pb);
     let (_, qa, _) = q.end(false);
     let (_, qb, _) = q.end(true);
@@ -528,9 +625,13 @@ pub struct LineMemberEnds {
 
 /// A member planned along a line, not placed yet: its sketch line, that
 /// line's frame in the host, its placement in the host (end A at its local
-/// z 0, end B along +z) and its uncut box in its own coordinates.
+/// z 0, end B along +z) and its uncut box in its own coordinates; or one
+/// placed earlier that the placing joins (mitcad#7751). `reversed`: its end A
+/// is at its line's end.
+#[derive(Clone)]
 pub(crate) struct PlannedMember {
     pub edge: GeomRef,
+    pub reversed: bool,
     pub host: LineFrame,
     pub world: Transform,
     pub bounds: BoundingBox,
@@ -542,12 +643,11 @@ pub(crate) struct PlannedMember {
 /// each end in a joint moved to the side or the corner it meets, a shared
 /// miter's ends cut; a miter of members that do not meet in a corner left
 /// square, as are three or more ends whose stopping members would still
-/// overlap. `reversed`: each member's end A is at its line's end.
+/// overlap.
 pub(crate) fn line_member_ends<K: Kernel>(
     doc: &Document<K>,
     members: &[PlannedMember],
     joints: &[LineJoint],
-    reversed: bool,
 ) -> Result<Vec<LineMemberEnds>, ModelError> {
     let mut ends = vec![LineMemberEnds::default(); members.len()];
     let sections: Vec<[f64; 4]> = members
@@ -591,7 +691,7 @@ pub(crate) fn line_member_ends<K: Kernel>(
                 section: sections[other],
                 own: sections[end.member],
             };
-            let by = meet_offset(&mut resolver, &mine.edge, reversed, end.end_b, &meet)
+            let by = meet_offset(&mut resolver, &mine.edge, mine.reversed, end.end_b, &meet)
                 .map_err(refuse)?;
             let at = usize::from(end.end_b);
             ends[end.member].offsets[at] = by;
@@ -640,6 +740,10 @@ pub(crate) trait ConditionsCrateOps<K: Kernel> {
     /// Why the member a kept joint refers to can no longer be found.
     fn missing_joint_member(&self, profiles: &[Profile], p: &Profile, end: bool) -> Option<String>;
 
+    /// What writing the ends' conditions changes, worked out on the
+    /// document as it is.
+    fn plan_joints(&self, writes: &[EndWrite]) -> Result<JointWrites, ModelError>;
+
     /// Writes the ends' conditions in one undo step named `label`.
     fn write_joints(&mut self, writes: &[EndWrite], label: &str) -> Result<(), ModelError>;
 
@@ -684,7 +788,8 @@ pub(crate) trait ConditionsCrateOps<K: Kernel> {
 
     /// Every joint of `members` (a frame along sketch lines, in the order
     /// of their lines) treated anew as `corners` treats a placing's
-    /// (mitcad#5893): the joints kept now left square, then the L's
+    /// (mitcad#5893): the joints kept with one another now left square (one
+    /// with a profile outside the frame stays, mitcad#7751), then the L's
     /// mitered, butted (the first member running through) or left square,
     /// the T's to the near side unless `none`. Undo steps named `label`,
     /// which the caller merges. Returns the warnings, in words.
@@ -699,15 +804,21 @@ pub(crate) trait ConditionsCrateOps<K: Kernel> {
     /// as one `corners` makes them (`first` tried first); None when they
     /// are mixed or edited one by one (mitcad#5893).
     fn line_corners_now(&self, members: &[ComponentUid], first: Corners) -> Option<Corners>;
+
+    /// Whether an end is kept through to the other member's far side.
+    fn runs_through(&self, component: ComponentUid, end_b: bool) -> bool;
 }
 
 /// The document's BUILD methods of joint conditions inside this module.
-trait MemberLineOps<K: Kernel> {
+pub(crate) trait MemberLineOps<K: Kernel> {
     /// A member along a sketch line; why not, in words.
     fn member_line(&self, component: ComponentUid) -> Result<MemberLine, String>;
 
     /// The condition an end keeps now: its edge frame's joint there.
     fn kept(&self, component: ComponentUid, end_b: bool) -> Option<EdgeMeet>;
+
+    /// The sketch lines the members of a frame go along.
+    fn member_edges(&self, members: &[ComponentUid]) -> Result<Vec<GeomRef>, ModelError>;
 }
 
 impl<K: Kernel> MemberLineOps<K> for Document<K> {
@@ -757,9 +868,21 @@ impl<K: Kernel> MemberLineOps<K> for Document<K> {
             def.start_meets.clone()
         }
     }
+
+    fn member_edges(&self, members: &[ComponentUid]) -> Result<Vec<GeomRef>, ModelError> {
+        members
+            .iter()
+            .map(|c| Ok(self.member_line(*c).map_err(refuse)?.def.edge))
+            .collect()
+    }
 }
 
 impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
+    fn runs_through(&self, component: ComponentUid, end_b: bool) -> bool {
+        self.kept(component, end_b)
+            .is_some_and(|m| m.to == MeetSide::FarSide)
+    }
+
     fn joint_now(&self, profiles: &[Profile], p: &Profile, pb: bool) -> Option<JointNow> {
         let others = || {
             profiles
@@ -865,6 +988,21 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
                 None => (Condition::Square, None),
             },
         };
+        // A coped end, whatever its joint keeps (mitcad#7286).
+        let coped = crate::cope::CopeBuild::cope_on(
+            self,
+            pc,
+            if pb {
+                mitcad_model::features::end_cap::CapEnd::B
+            } else {
+                mitcad_model::features::end_cap::CapEnd::A
+            },
+        );
+        let (condition, through) = if coped.is_some() {
+            (Condition::Cope, None)
+        } else {
+            (condition, through)
+        };
         let warning = own.as_ref().and_then(|kept| {
             let (mine, theirs) = (self.member_line(pc).ok()?, self.member_line(qc).ok()?);
             let changed = |stored: [f64; 4], current: [f64; 4]| {
@@ -904,14 +1042,14 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         });
         (!found).then(|| {
             format!(
-                "the joint of {} at end {} is stale: no profile remains along the line it meets",
+                "the joint of {} at End {} is stale: no profile remains along the line it meets",
                 p.info.name,
                 if end { "B" } else { "A" },
             )
         })
     }
 
-    fn write_joints(&mut self, writes: &[EndWrite], label: &str) -> Result<(), ModelError> {
+    fn plan_joints(&self, writes: &[EndWrite]) -> Result<JointWrites, ModelError> {
         let profiles = self.end_profiles();
         let find = |c: ComponentUid| {
             profiles
@@ -1043,51 +1181,14 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             }
             defs.push((uid, FeatureDef::EdgeFrame(input)));
         }
+        Ok(JointWrites { defs, parts, drops })
+    }
+
+    fn write_joints(&mut self, writes: &[EndWrite], label: &str) -> Result<(), ModelError> {
+        let writes = self.plan_joints(writes)?;
         let label = label.to_owned();
         self.apply(|state| {
-            for (uid, def) in &defs {
-                state.edit_feature(*uid, def)?;
-            }
-            for (part, write) in parts {
-                // The angles the edge frame measures, by name.
-                let names = match state.entry(write.frames).map(|e| &e.def) {
-                    Some(FeatureDef::EdgeFrame(f)) => [f.start_angle, f.end_angle]
-                        .map(|id| id.map(|id| state.parameters.name(id))),
-                    _ => [None, None],
-                };
-                edit_part(state, part, |def| {
-                    for (end, slot) in [&mut def.ends.a, &mut def.ends.b].into_iter().enumerate() {
-                        let Some(cut) = write.cuts[end].clone() else {
-                            continue;
-                        };
-                        *slot = cut.map(|mut cut| {
-                            if write.linked[end]
-                                && let Some(name) = &names[end]
-                            {
-                                cut.angle = ValueInput::Name(name.clone());
-                            }
-                            cut
-                        });
-                    }
-                })?;
-            }
-            for (uid, drop) in &drops {
-                let Some(entry) = state.entry(*uid) else {
-                    continue;
-                };
-                let FeatureDef::EdgeFrame(mut input) =
-                    crate::parts::as_input(&entry.def, &state.parameters)
-                else {
-                    continue;
-                };
-                if drop[0] {
-                    input.start_angle = None;
-                }
-                if drop[1] {
-                    input.end_angle = None;
-                }
-                state.edit_feature(*uid, &FeatureDef::EdgeFrame(input))?;
-            }
+            writes.apply(state)?;
             Ok((label, ()))
         })
     }
@@ -1219,6 +1320,18 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         edit: &JointEdit,
     ) -> Result<Vec<String>, ModelError> {
         let end_b = edit.end == EndFrom::B;
+        // A cope, or a coped end that gets another condition (mitcad#7286).
+        if edit.condition == Condition::Cope {
+            return crate::cope::CopeCrateOps::set_cope(self, component, edit);
+        }
+        let end = if end_b {
+            mitcad_model::features::end_cap::CapEnd::B
+        } else {
+            mitcad_model::features::end_cap::CapEnd::A
+        };
+        if crate::cope::CopeBuild::cope_on(self, component, end).is_some() {
+            return crate::cope::CopeCrateOps::replace_cope(self, component, edit);
+        }
         let profiles = self.end_profiles();
         let find = |c: ComponentUid| profiles.iter().find(|p| p.info.component == c);
         let name = |c: ComponentUid| find(c).map_or_else(|| c.to_string(), |p| p.info.name.clone());
@@ -1230,7 +1343,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         })?;
         let joint = self.joint_now(&profiles, p, end_b).ok_or_else(|| {
             refuse(format!(
-                "end {} of {} meets no other profile within {NEAR} mm",
+                "End {} of {} meets no other profile within {NEAR} mm",
                 if end_b { "B" } else { "A" },
                 p.info.name
             ))
@@ -1337,7 +1450,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             ],
             (JointKind::L, _) => {
                 return Err(refuse(format!(
-                    "an L takes Miter, Butt or Square: end {} of {} meets an end of {}",
+                    "an L takes Miter, Butt or Square: End {} of {} meets an end of {}",
                     if end_b { "B" } else { "A" },
                     p.info.name,
                     q.info.name
@@ -1357,7 +1470,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             }
             (JointKind::T, _) => {
                 return Err(refuse(format!(
-                    "a T takes Near Side, Far Side or Square: end {} of {} meets the side of {}",
+                    "a T takes Near Side, Far Side or Square: End {} of {} meets the side of {}",
                     if end_b { "B" } else { "A" },
                     p.info.name,
                     q.info.name
@@ -1374,6 +1487,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
                 Condition::Square => "Square",
                 Condition::NearSide => "Near Side",
                 Condition::FarSide => "Far Side",
+                Condition::Cope => "Cope",
             }
         );
         self.write_joints(&writes, &label)?;
@@ -1515,7 +1629,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
                         cut: None,
                     },
                     format!(
-                        "{name}'s end {} is left square: {gone}, which it met, is removed.",
+                        "{name}'s End {} is left square: {gone}, which it met, is removed.",
                         if end_b { "B" } else { "A" }
                     ),
                 ));
@@ -1565,12 +1679,22 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         label: &str,
     ) -> Result<Vec<String>, ModelError> {
         let lines = self.member_lines(members)?;
-        // Every joint the members keep now left square first, so that the
-        // members are at their lines' ends as the placing found them.
+        let edges = self.member_edges(members)?;
+        // Every joint the members keep with one another now left square
+        // first, so that the members are at their lines' ends as the placing
+        // found them. An end joined to a profile outside the frame
+        // (mitcad#7751) keeps that joint: the other profile's end is kept to
+        // it, and it is not the frame's to change.
         let mut square = Vec::new();
-        for c in members {
+        let mut outside = Vec::new();
+        for (i, c) in members.iter().enumerate() {
             for end_b in [false, true] {
-                if self.kept(*c, end_b).is_some() {
+                let Some(kept) = self.kept(*c, end_b) else {
+                    continue;
+                };
+                if !edges.contains(&kept.edge) {
+                    outside.push((i, end_b));
+                } else {
                     square.push(EndWrite {
                         component: *c,
                         end_b,
@@ -1583,24 +1707,39 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         if !square.is_empty() {
             self.write_joints(&square, label)?;
         }
-        let joints = line_joints(&lines, false, corners);
-        if joints.is_empty() {
-            return Ok(Vec::new());
+        let mut joints = line_joints(&lines, false, corners);
+        let all = joints.len();
+        joints.retain(|j| {
+            !j.ends
+                .iter()
+                .any(|e| outside.contains(&(e.member, e.end_b)))
+        });
+        let mut warnings = Vec::new();
+        if joints.len() < all {
+            warnings
+                .push("An end joined to a profile outside the frame keeps that joint".to_owned());
         }
-        self.treat_line_joints(&joints, members, label)
+        if !joints.is_empty() {
+            warnings.extend(self.treat_line_joints(&joints, members, label)?);
+        }
+        Ok(warnings)
     }
 
     fn line_corners_now(&self, members: &[ComponentUid], first: Corners) -> Option<Corners> {
         let lines = self.member_lines(members).ok()?;
-        let edges: Vec<GeomRef> = members
-            .iter()
-            .map(|c| self.member_line(*c).map(|m| m.def.edge))
-            .collect::<Result<_, _>>()
-            .ok()?;
+        let edges = self.member_edges(members).ok()?;
         // Each end's joint now: the side it goes to and the line it meets.
+        // One with a profile outside the frame (mitcad#7751) is not the
+        // frame's.
         let now: Vec<[Option<(MeetSide, GeomRef)>; 2]> = members
             .iter()
-            .map(|c| [false, true].map(|end_b| self.kept(*c, end_b).map(|m| (m.to, m.edge))))
+            .map(|c| {
+                [false, true].map(|end_b| {
+                    self.kept(*c, end_b)
+                        .filter(|m| edges.contains(&m.edge))
+                        .map(|m| (m.to, m.edge))
+                })
+            })
             .collect();
         let mut kinds = vec![first];
         kinds.extend(

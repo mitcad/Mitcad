@@ -5,11 +5,10 @@
 # check-all sources: tools/ui-scripts/sheet-hem.mitcad-ui tools/ui-scripts/sheet-hem.json
 # The Hem command (mitcad#2112) through the real UI, the shared input
 # script tools/ui-scripts/sheet-hem.mitcad-ui (also run by
-# tools/ui-windows-sheet-hem-test.ps1 and tools/ui-macos-sheet-hem-test.sh)
-# on a design that mitcad-cli makes (tools/ui-scripts/sheet-hem.json): a
-# Flat hem made on a side face, opened in Hem and changed to Open, Rolled
-# and Double with their volumes, the Double hem opened again and kept, then an
-# Open hem on two edges that meet.
+# tools/ui-macos-sheet-hem-test.sh) on a design that mitcad-cli makes
+# (tools/ui-scripts/sheet-hem.json): a Flat hem made on a side face, opened in
+# Hem and changed to Open, Rolled and Double with their volumes, the Double
+# hem opened again and kept, then an Open hem on two edges that meet.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-hem-test.sh
@@ -19,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-hem.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-hem.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 # No multisampling, a 10 ms tick and a 60 ms settle after an input, in place

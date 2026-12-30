@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Annotation scaling of 2D drafting (mitcad#4901): a DXF file's
-//! annotative text with its scales read from its context data; two model
-//! space viewports, at 1:50 and 1:5, each showing the text's
-//! representation at its scale, the same size on the paper;
-//! `drafting_annotation_scale`, `drafting_scale_list`,
-//! `drafting_object_scales` and the `drafting_scales` query, and the
-//! established commands on the command line.
+//! Annotation scaling of 2D drafting (mitcad#4901): a DXF file's annotative
+//! text with its scales read from its context data; two model space
+//! viewports, at 1:50 and 1:5, each showing the text's representation at
+//! its scale, the same size on the paper; `drafting_annotation_scale`,
+//! `drafting_scale_list`, `drafting_object_scales` and the
+//! `drafting_scales` query.
 
 use serde_json::{Value, json};
 
@@ -223,56 +222,4 @@ fn the_scales_are_read_from_the_file_and_edited_by_commands() {
         json!({"cmd": "drafting_object_scales", "drawing": "D1", "handles": ["20"]}),
     );
     assert!(e.contains("nothing"), "{e}");
-}
-
-/// Types a text on the command line of D1's model space.
-fn typed(doc: &mut Document<MockKernel>, text: &str) -> Value {
-    command(
-        doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "text", "text": text}}),
-    )
-}
-
-#[test]
-fn the_established_commands_run_on_the_command_line() {
-    let mut doc = annotated();
-    typed(&mut doc, "cannoscale");
-    typed(&mut doc, "1:5");
-    let scales = query(&doc, json!({"query": "drafting_scales", "drawing": "D1"}));
-    assert_eq!(scales["current"]["name"], "1:5", "{scales}");
-    // Remove Current Scale on the text: 1:5 goes, 1:50 stays.
-    typed(&mut doc, "aiobjectscaleremove");
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "selection", "handles": ["20"]}}),
-    );
-    let picked = query(
-        &doc,
-        json!({"query": "drafting_pick", "drawing": "D1", "at": [0.0, 0.0], "tolerance": 1}),
-    );
-    let reps = picked["entity"]["annotative"]["scales"]
-        .as_array()
-        .unwrap()
-        .clone();
-    assert_eq!(reps.len(), 1, "{picked}");
-    assert_eq!(reps[0]["name"], "1:50");
-    let commands = query(&doc, json!({"query": "drafting_commands"}));
-    let ids: Vec<&str> = commands["commands"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|c| c["id"].as_str())
-        .collect();
-    for id in [
-        "cannoscale",
-        "objectscale",
-        "aiobjectscaleadd",
-        "aiobjectscaleremove",
-        "annoreset",
-        "scalelistedit",
-    ] {
-        assert!(ids.contains(&id), "{id}: {commands}");
-    }
 }

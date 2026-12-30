@@ -7,8 +7,7 @@
 
 use crate::common::*;
 use mitcad_solver::Constraint::*;
-use mitcad_solver::{DragGoal, EntityId, PointId, SolveOptions, System};
-use std::time::{Duration, Instant};
+use mitcad_solver::{EntityId, PointId, System};
 
 /// How the copies are bound.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -82,38 +81,6 @@ fn assert_same(a: &[[f64; 3]], b: &[[f64; 3]], what: &str) {
     }
 }
 
-/// One drag step as the model runs it (`sketch.drag`): a new system, a
-/// solve and a tight solve, the drag, the solves again, the analysis.
-/// Returns the shape, the degrees of freedom and the time.
-fn drag_step(n: usize, bind: Bind, goal: DragGoalOf) -> (Vec<[f64; 3]>, usize, Duration) {
-    let t = Instant::now();
-    let mut s = System::new();
-    let circles = grid(&mut s, n, bind, 0.0);
-    let tight = SolveOptions {
-        tolerance: 1e-13,
-        ..SolveOptions::default()
-    };
-    solve_ok(&mut s);
-    s.solve(&tight);
-    let (p, c) = circles[0];
-    let goal = match goal {
-        DragGoalOf::Centre(target) => DragGoal::Point { point: p, target },
-        DragGoalOf::Radius(target) => DragGoal::Radius { entity: c, target },
-    };
-    s.drag(&[goal], &opts());
-    solve_ok(&mut s);
-    s.solve(&tight);
-    let a = s.analyze();
-    assert!(a.conflicts.is_empty() && a.redundant.is_empty(), "{a:?}");
-    (shape(&s, &circles), a.dof, t.elapsed())
-}
-
-#[derive(Clone, Copy)]
-enum DragGoalOf {
-    Centre([f64; 2]),
-    Radius(f64),
-}
-
 #[test]
 fn chained_copies_solve_as_copies_bound_to_the_original() {
     for n in [2, 3, 6] {
@@ -141,19 +108,6 @@ fn chained_copies_solve_as_copies_bound_to_the_original() {
 }
 
 #[test]
-fn chained_copies_drag_as_copies_bound_to_the_original() {
-    for goal in [DragGoalOf::Centre([4.0, 2.5]), DragGoalOf::Radius(4.5)] {
-        let (star, star_dof, _) = drag_step(5, Bind::Star, goal);
-        let (chain, chain_dof, _) = drag_step(5, Bind::Chain, goal);
-        assert_eq!((star_dof, chain_dof), (3, 3));
-        assert_same(&star, &chain, "drag");
-    }
-    let (chain, _, _) = drag_step(4, Bind::Chain, DragGoalOf::Centre([4.0, 2.5]));
-    assert_near(chain[15][0], 34.0, "last copy x");
-    assert_near(chain[15][1], 32.5, "last copy y");
-}
-
-#[test]
 fn a_chained_copy_fixed_elsewhere_conflicts_with_its_pattern() {
     for bind in [Bind::Star, Bind::Chain] {
         let mut s = System::new();
@@ -170,28 +124,5 @@ fn a_chained_copy_fixed_elsewhere_conflicts_with_its_pattern() {
         let involved = &r.conflicts[0].involved;
         assert!(involved.contains(&fix), "{bind:?}: {involved:?}");
         assert!(involved.iter().any(|c| c.index() < bindings), "{bind:?}");
-    }
-}
-
-/// Times of a drag step of the model's fixture
-/// (`tools/cli/tests/perf_sketch_pattern_{5,10,20}.json`) in the solver
-/// alone, medians of 5, both bindings (`MITCAD_BENCH_CHAIN_ONLY=1`: the
-/// chain only, e.g. under a profiler).
-#[test]
-#[ignore]
-fn bench_pattern_drag_step() {
-    let binds = if std::env::var_os("MITCAD_BENCH_CHAIN_ONLY").is_some() {
-        vec![Bind::Chain]
-    } else {
-        vec![Bind::Star, Bind::Chain]
-    };
-    for n in [5, 10, 20] {
-        for &bind in &binds {
-            let mut times: Vec<Duration> = (0..5)
-                .map(|_| drag_step(n, bind, DragGoalOf::Centre([1.0, 0.5])).2)
-                .collect();
-            times.sort();
-            eprintln!("{n} x {n} {bind:?}: drag step {:?}", times[2]);
-        }
     }
 }

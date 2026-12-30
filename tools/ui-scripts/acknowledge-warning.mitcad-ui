@@ -12,9 +12,7 @@
 # The timeline cell's painted state (`Timeline cell Extrude1: ok,
 # acknowledged`) is logged when the strip paints, which the Windows build
 # VM's session 0 does not do reliably: the Linux wrapper checks it after
-# the run. Run by tools/ui-acknowledge-warning-test.sh (Linux),
-# tools/ui-windows-acknowledge-warning-test.ps1 (Windows) and
-# tools/ui-macos-acknowledge-warning-test.sh (macOS).
+# the run. Run by tools/ui-acknowledge-warning-test.sh (Linux).
 wait-idle
 capture-undo-depth baseline
 expect-ever '^Warnings badge: Extrude1: ' 30

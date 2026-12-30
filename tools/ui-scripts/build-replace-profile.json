@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the UI test build-replace-profile (tools/ui-scripts/build-replace-profile.mitcad-ui, mitcad#7465), run on tools/cli/tests/build_part_swap.mitcad: a synthetic 30 mm slot profile (612 mm2) 600 long standing at the origin and another 300 long on its side, flush with its end A: 612 x 900 = 550800 mm3."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "length": 600},
+  {"cmd": "build_place", "part": {"source": "S1"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(slot_x+_1)"}, "from": "a", "offset": 0}, "length": 300},
+  {"expect": {"world_volume": 550800, "tolerance": 1e-6}}
+]

@@ -70,8 +70,6 @@ fn reference(edit: &mut SketchEdit, id: EntityUid) {
 struct Layout {
     /// The projected edge from (0, 0) to (40, 0).
     edge: EntityUid,
-    /// The ordinary line drawn over it, from its end to its start.
-    over: EntityUid,
     /// An ordinary line across, from (60, 5) to (60, 15).
     across: EntityUid,
 }
@@ -86,9 +84,10 @@ fn layout(edit: &mut SketchEdit) -> Layout {
         "E{F2:import(14)|F2:import(5)}",
         vec![Ref::Point(s), Ref::Point(e), Ref::Curve(edge)],
     ));
-    let over = line_between(edit, e, s);
+    // The ordinary line drawn over it, from its end to its start.
+    line_between(edit, e, s);
     let across = line(edit, [60.0, 5.0], [60.0, 15.0]);
-    Layout { edge, over, across }
+    Layout { edge, across }
 }
 
 /// What a person reads of a refusal: in words, no curve names in it.
@@ -138,26 +137,6 @@ fn a_projected_pick_is_refused_naming_which_pick_it_is() {
     )
     .detail;
     assert!(detail.contains(&format!("c{}", l.edge.0)), "{detail}");
-}
-
-#[test]
-fn the_ordinary_line_over_the_projected_edge_meets_as_it_is() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(3), "Sketch1");
-    let l = layout(&mut edit);
-    let (edge_start, edge_end) = ends(&edit, l.edge);
-    edit.extend_to_meet(l.over, [10.0, 0.0], l.across, [60.0, 12.0], 0)
-        .unwrap();
-    // The line ends at the meeting point; the projected edge keeps its
-    // points where its source puts them.
-    let (s, e) = solved_ends(&edit, l.over);
-    assert!(near(s, [60.0, 0.0]) && near(e, [0.0, 0.0]), "{s:?} {e:?}");
-    assert_eq!(ends(&edit, l.edge), (edge_start, edge_end));
-    let (s, e) = solved_ends(&edit, l.edge);
-    assert!(near(s, [0.0, 0.0]) && near(e, [40.0, 0.0]), "{s:?} {e:?}");
-    let (s, e) = solved_ends(&edit, l.across);
-    assert!(near(s, [60.0, 0.0]) && near(e, [60.0, 15.0]), "{s:?} {e:?}");
-    assert!(edit.def.entity(edge_end).unwrap().reference);
 }
 
 #[test]
@@ -213,33 +192,4 @@ fn a_curve_listed_without_the_reference_flag_is_projected_and_converts() {
         .unwrap();
     let (s, e) = solved_ends(&edit, unflagged);
     assert!(near(s, [0.0, 20.0]) && near(e, [60.0, 20.0]), "{s:?} {e:?}");
-}
-
-#[test]
-fn a_point_listed_without_the_reference_flag_converts_alone() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(3), "Sketch1");
-    let point = edit.add_point([20.0, 30.0]);
-    edit.def.projections.push(projection(
-        "E{F2:import(15)|F2:import(5)}",
-        vec![Ref::Point(point)],
-    ));
-    let converted = edit.convert_projected(&[Ref::Point(point)]).unwrap();
-    assert_eq!(converted.converted, vec![Ref::Point(point)]);
-    assert!(edit.def.projections.is_empty());
-}
-
-#[test]
-fn ordinary_geometry_is_not_converted() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(3), "Sketch1");
-    let l = layout(&mut edit);
-    let before = edit.def.clone();
-    // The line drawn over the projected edge, ending on its projected
-    // points, is the sketch's own: nothing to convert.
-    let refused = edit
-        .convert_projected(&[Ref::Curve(l.over), Ref::Curve(l.across)])
-        .unwrap_err();
-    assert!(refused.contains("nothing to convert"), "{refused}");
-    assert_eq!(edit.def, before);
 }

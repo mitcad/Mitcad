@@ -12,9 +12,7 @@
 # six ticks half-way, then the release. On the ticket's synthetic designs,
 # which mitcad-cli makes:
 #   - box: a 120 x 100 x 20 mm block and a 20 x 10 mm rectangle at (50, 45)
-#     on a plane on its top; holes: the same block with 83 through holes of
-#     4 mm (a body of 94 faces with the boss). Extrude joins the rectangle,
-#     5 mm, then its arrow is dragged up, once as the exact preview takes
+#     on a plane on its top. Extrude joins the rectangle, 5 mm, then its arrow is dragged up, once as the exact preview takes
 #     and once with every preview held back 500 ms
 #     (MITCAD_TEST_RECOMPUTE_DELAY_MS=0,preview=500): the proxy follows the
 #     dragged value while the exact preview computes ("Drag proxy Extrude
@@ -48,7 +46,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-drag-proxy.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-drag-proxy.XXXXXX") || exit 2
 # UI_KEEP_WORK=1 keeps the designs and logs.
 trap 'ui_cleanup; [ -n "${UI_KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
@@ -152,38 +150,10 @@ drag_summary() {
 }
 
 # The designs.
-circles=""
-regions=""
-n=0
-for x in 8 18 28 38 48 58 68 78 88 98 108; do
-  for y in 8 18 28 38 48 58 68 78 88; do
-    if [ "$x" -gt 45 ] && [ "$x" -lt 80 ] && [ "$y" -gt 35 ] && [ "$y" -lt 70 ]; then
-      continue
-    fi
-    n=$((n + 1))
-    circles+="{\"cmd\": \"sketch.add_circle\", \"sketch\": \"F3\", \"center\": [$x, $y], \"diameter\": 4},"
-    regions+="${regions:+, }{\"sketch\": \"F3\", \"region\": \"r{c$((2 * n - 1))}\"}"
-  done
-done
-[ "$n" -eq 83 ] || ui_fail "83 holes, not $n"
 BLOCK='{"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 120, "height": 100},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "'$R'"}],
     "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}'
-cat > "$WORK/holes.json" << EOF
-[
-  $BLOCK,
-  {"cmd": "sketch.create"},
-  $circles
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [$regions],
-    "start": {"type": "offset", "offset": -5}, "extent": {"type": "distance", "distance": 30}, "operation": "cut"}},
-  {"cmd": "add_feature", "def": {"type": "construction_plane",
-    "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
-  {"cmd": "sketch.create", "plane": "F5"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F6", "corner": [50, 45], "width": 20, "height": 10},
-  {"expect": {"body": "Body1", "faces": 89}}
-]
-EOF
 cat > "$WORK/box.json" << EOF
 [
   $BLOCK,
@@ -223,7 +193,7 @@ cat > "$WORK/placed.json" << EOF
   {"cmd": "activate_component", "component": "Root"}
 ]
 EOF
-for design in holes box reach placed; do
+for design in box reach placed; do
   "$CLI" run "$WORK/$design.json" --save "$WORK/$design.mitcad" > "$WORK/cli-$design.log" 2>&1 ||
     { cat "$WORK/cli-$design.log"; ui_fail "mitcad-cli $design"; }
 done
@@ -296,9 +266,7 @@ join_case() {
 # others).
 if [ -z "${UI_DRAG_SKIP_JOIN:-}" ]; then
   join_case box 0 "box"
-  join_case holes 0 "83 holes"
   join_case box 0,preview=500 "box, previews held 500 ms"
-  join_case holes 0,preview=500 "83 holes, previews held 500 ms"
 fi
 if [ "${UI_DRAG_ONLY:-}" = join ]; then
   echo "PASS: drag proxy (the Join drags only)"

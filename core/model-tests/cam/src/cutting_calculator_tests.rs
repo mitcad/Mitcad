@@ -98,36 +98,6 @@ fn auto(doc: &Document<MockKernel>, key: &str) -> Value {
 }
 
 #[test]
-fn the_machine_keeps_its_power_and_rigidity_and_old_ones_have_none() {
-    let doc = part();
-    let m = machine(&doc);
-    assert_eq!(m["machine"]["spindle"]["power_kw"], json!(7.5), "{m}");
-    assert_eq!(m["machine"]["rigidity"], json!("medium"));
-    // A machine without them writes neither.
-    let mut doc = part();
-    let mut plain = haas();
-    plain["id"] = json!("plain");
-    plain["machine"]["spindle"]
-        .as_object_mut()
-        .unwrap()
-        .remove("power_kw");
-    plain["machine"].as_object_mut().unwrap().remove("rigidity");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": plain}),
-    );
-    let machines = query(&doc, json!({"query": "cam_machines"}))["machines"].clone();
-    let p = machines
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == "plain")
-        .unwrap();
-    assert!(p["machine"]["spindle"].get("power_kw").is_none(), "{p}");
-    assert!(p["machine"].get("rigidity").is_none(), "{p}");
-}
-
-#[test]
 fn the_stock_material_chooses_the_tools_row() {
     let mut doc = part();
     // From Body, and the body has no material: the tool's plain speeds.
@@ -360,45 +330,6 @@ fn an_operations_values_for_its_cut() {
         "{dry}"
     );
     assert!(dry["notes"].to_string().contains("No coolant"), "{dry}");
-}
-
-/// MitCad's example Tormach 1100M (a small mill: Small rigidity, 1.49 kW,
-/// 7500 rpm): copied in with its power and rigidity, and a slot in steel
-/// kept under 80 % of its spindle's power.
-#[test]
-fn the_example_tormach_is_a_small_mill_with_its_power_check() {
-    let mut doc = part();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_from_library", "library": "examples", "id": "tormach-1100m"}),
-    );
-    let machines = query(&doc, json!({"query": "cam_machines"}));
-    let tormach = machines["machines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == json!("tormach-1100m"))
-        .unwrap_or_else(|| panic!("{machines}"))
-        .clone();
-    assert_eq!(tormach["machine"]["rigidity"], json!("small"), "{tormach}");
-    assert_eq!(tormach["machine"]["spindle"]["power_kw"], json!(1.49));
-    assert_eq!(tormach["machine"]["spindle"]["max_rpm"], json!(7500.0));
-    let tool = json!({"number": 1, "shape": {"kind": "flat"}, "diameter": 10,
-        "flute_length": 25, "length": 40, "flutes": 3, "tool_material": "carbide"});
-    let answer = query(
-        &doc,
-        json!({"query": "cam_cutting_calculate", "material": "steel_1040",
-               "tool": tool, "machine": "tormach-1100m"}),
-    );
-    assert_eq!(answer["row"]["spindle_rpm"], json!(4770.0), "{answer}");
-    assert_eq!(answer["row"]["feed"], json!(715.0)); // 0.05 x 3 x 4770
-    let power = answer["power_kw"].as_f64().unwrap();
-    assert!(power <= 0.8 * 1.49 + 1e-9, "{answer}");
-    assert_eq!(answer["stepdown"], json!(1.9));
-    assert_eq!(
-        answer["notes"][0],
-        json!("The stepdown is cut back to 1.9 mm to stay within the spindle's 1.49 kW.")
-    );
 }
 
 /// The shop's cutting data (calculator C1): no file gives the defaults

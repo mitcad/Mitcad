@@ -1,0 +1,70 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Every GLSL program computes a vertex's position alike: gl_Position is
+declared invariant in the vertex shader inputs all programs share
+(mitcad#7905, GitHub mitcad/Mitcad#2091).
+
+Expected: a surface drawn a second time from the same triangles by another
+program (a transparent highlight over a lit body, a pass into the depth
+buffer alone) has the depth it was drawn at before, so that a polygon
+offset of a few depth steps decides which of the two is in front.
+Actual: the standard programs share the expression of gl_Position
+(THE_VERT_gl_Position), but GLSL promises the same result in two programs
+only for outputs declared invariant. The lit programs use
+occModelWorldMatrix * occVertex for the lighting too, and a compiler may
+group and fuse the products differently there than in an unlit program.
+The clip coordinates then differ in their last bits: up to 3 steps of a
+24-bit depth buffer with the reported camera (computed in 32-bit floats),
+where the near plane is as close as Graphic3d_Camera::ZFitAll allows
+because a large sketch reaches behind the eye. Offsets of 5 to 6 steps were
+left with too little, and with the rasterizer's own rounding, which goes by
+tiles, a face's highlight had gaps in blocks of 16 x 16 pixels that changed
+with the camera.
+
+- resources/Shaders/Declarations.glsl and the source generated from it:
+  "invariant gl_Position;" for vertex shaders, in OpenGL ES and from GLSL
+  1.20 on (1.10, which programs without a version get on OpenGL before
+  3.2, has no such declaration: as before there).
+No expression changes; a program's own picture stays as it was but for
+that rounding.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7905.
+
+Upstream: new.
+
+diff --git a/resources/Shaders/Declarations.glsl b/resources/Shaders/Declarations.glsl
+--- a/resources/Shaders/Declarations.glsl
++++ b/resources/Shaders/Declarations.glsl
+@@ -55,6 +55,13 @@
+   THE_ATTRIBUTE vec3 occNormal;
+   THE_ATTRIBUTE vec4 occTexCoord;
+   THE_ATTRIBUTE vec4 occVertColor;
++
++  // The position is computed alike in every program: a surface drawn once more by another
++  // program (a highlight, a depth pre-pass) has the depth it was drawn at the first time.
++  // Without it a compiler may round it differently in a program with other uses of the matrices.
++#if defined(GL_ES) || (__VERSION__ >= 120)
++  invariant gl_Position;
++#endif
+ #elif defined(FRAGMENT_SHADER)
+   #if (__VERSION__ >= 130)
+     #ifdef OCC_ENABLE_draw_buffers
+diff --git a/src/Visualization/TKService/Shaders/Shaders_Declarations_glsl.pxx b/src/Visualization/TKService/Shaders/Shaders_Declarations_glsl.pxx
+--- a/src/Visualization/TKService/Shaders/Shaders_Declarations_glsl.pxx
++++ b/src/Visualization/TKService/Shaders/Shaders_Declarations_glsl.pxx
+@@ -72,6 +72,13 @@
+   "  THE_ATTRIBUTE vec3 occNormal;\n"
+   "  THE_ATTRIBUTE vec4 occTexCoord;\n"
+   "  THE_ATTRIBUTE vec4 occVertColor;\n"
++  "\n"
++  "  // The position is computed alike in every program: a surface drawn once more by another\n"
++  "  // program (a highlight, a depth pre-pass) has the depth it was drawn at the first time.\n"
++  "  // Without it a compiler may round it differently in a program with other uses of the matrices.\n"
++  "#if defined(GL_ES) || (__VERSION__ >= 120)\n"
++  "  invariant gl_Position;\n"
++  "#endif\n"
+   "#elif defined(FRAGMENT_SHADER)\n"
+   "  #if (__VERSION__ >= 130)\n"
+   "    #ifdef OCC_ENABLE_draw_buffers\n"

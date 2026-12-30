@@ -37,7 +37,9 @@ if(NOT text MATCHES "Name=\"temperature\"[^<]*[ \n]6\\.85[0-9]*e1[ \n<]")
   message(FATAL_ERROR "the VTK file's temperatures are not 68.52 °C")
 endif()
 file(READ "${report}" html)
-foreach(part "Thermal analysis over time." "<h3>Over time</h3>" "<td>End time</td><td>24.31 min</td>"
+# A value and its unit stay on one line: a no-break space (U+00A0) between them.
+string(ASCII 194 160 nbsp)
+foreach(part "Thermal analysis over time." "<h3>Over time</h3>" "<td>End time</td><td>24.31${nbsp}min</td>"
         "Highest temperature of the whole time" "Heat brought in by Air" "<h3>Probes over time</h3>"
         "<th>Middle (°C)</th>")
   string(FIND "${html}" "${part}" at)

@@ -34,9 +34,8 @@
 # the face reached the palette's rows instead (0.82.0-rc2 on Windows). Sketch3's
 # circle lies below its x axis: above it, at (6, 4), its clicks met the
 # orientation cube's Pan and Zoom controls in Docked there (0.85.0-rc2).
-# Run by tools/ui-sketch-origin-picks-test.sh (Linux) and
-# tools/ui-windows-sketch-origin-picks-test.ps1 (Windows), in the Floating
-# and the Docked layout.
+# Run by tools/ui-sketch-origin-picks-test.sh (Linux), in the Floating and the
+# Docked layout.
 set-setting sketch/projectFaceOnCreate false
 wait-idle
 command view.top

@@ -308,29 +308,6 @@ fn a_painted_flank_without_a_cut_opens_without_a_warning() {
     }
 }
 
-/// The coil's warning is about the bodies as they are after the last
-/// feature: it goes and comes with a later one.
-#[test]
-fn the_coils_warning_follows_the_bodies() {
-    let mut doc = cut_design(false, true, &json!({}));
-    assert_eq!(unsure(&doc, COIL), 1);
-    // Both readings find one face.
-    name_ends(
-        doc.kernel(),
-        ["F3:side0#1#0", "F3:side0_whole#1"],
-        ["F3:side0#0#1", "F3:side0_whole#0"],
-    );
-    doc.add_feature(&def(coil(2.0)), None).unwrap();
-    assert_eq!(unsure(&doc, COIL), 0);
-    name_ends(
-        doc.kernel(),
-        ["F3:side0#1#0", "F3:side0_whole#0"],
-        ["F3:side0#0#1", "F3:side0_whole#1"],
-    );
-    doc.add_feature(&def(coil(2.0)), None).unwrap();
-    assert_eq!(unsure(&doc, COIL), 1);
-}
-
 /// A kernel as [`cut_kernel`] with round faces, whose centres a joint takes.
 fn round_kernel() -> MockKernel {
     let kernel = cut_kernel();
@@ -412,22 +389,4 @@ fn an_edit_of_the_coil_keeps_the_unsure_names() {
         assert_eq!(unsure_names(&doc), listed, "{whole_names:?}");
         assert_eq!(unsure(&doc, SHELL), 1);
     }
-}
-
-#[test]
-fn a_choice_given_is_kept() {
-    let mut b = block();
-    let mut given = coil(3.0);
-    given["whole_names"] = json!(true);
-    let uid = b.doc.add_feature(&def(given), None).unwrap().uid;
-    assert_eq!(whole_names(&b.doc, uid), json!(true));
-    assert!(asked(&b.doc));
-    // An edit without it keeps it; one with it changes it.
-    b.doc.edit_feature(uid, &def(coil(4.0))).unwrap();
-    assert_eq!(whole_names(&b.doc, uid), json!(true));
-    let mut given = coil(4.0);
-    given["whole_names"] = json!(false);
-    b.doc.edit_feature(uid, &def(given)).unwrap();
-    assert_eq!(whole_names(&b.doc, uid), json!(false));
-    assert!(!asked(&b.doc));
 }

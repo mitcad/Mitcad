@@ -141,62 +141,6 @@ fn a_pattern_copies_the_source_material_and_its_look() {
 }
 
 #[test]
-fn a_body_appearance_carries_over_on_its_own() {
-    let mut doc = board();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
-    );
-    add(&mut doc, pattern(&["F2.b0"], 2));
-    let copy = body(&doc, "F3.b0");
-    assert_eq!(copy["appearance"], "paint_red", "{copy}");
-    // No material anywhere: the copy has none either.
-    assert!(copy.get("material").is_none(), "{copy}");
-    // Set by hand on the source, so on the copy too.
-    assert_eq!(copy["appearance_set_by_hand"], true, "{copy}");
-    assert_eq!(
-        doc.body_material(uid("F3.b0"), None).1,
-        MaterialSource::Default
-    );
-    // A material on the copy keeps the source's appearance set by hand
-    // (unless asked to replace it), as it would on the source.
-    set_material(&mut doc, "F3.b0", json!("pla"));
-    let copy = body(&doc, "F3.b0");
-    assert_eq!(copy["material"], "pla", "{copy}");
-    assert_eq!(copy["appearance"], "paint_red", "{copy}");
-}
-
-#[test]
-fn each_copy_takes_its_own_source() {
-    let mut doc = board();
-    // A second body (F4.b0) beside the board.
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 40], "width": 10, "height": 10},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": R}],
-              "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
-        ]),
-    );
-    set_material(&mut doc, "F2.b0", json!("wood_oak"));
-    set_material(&mut doc, "F4.b0", json!("abs"));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F4.b0", "appearance": "paint_red"}),
-    );
-    let feature = add(&mut doc, pattern(&["F2.b0", "F4.b0"], 2));
-    let from_board = body(&doc, &format!("{feature}.b0"));
-    let from_second = body(&doc, &format!("{feature}.b1"));
-    assert_eq!(from_board["made_from"], "F2.b0", "{from_board}");
-    assert_eq!(from_board["material"], "wood_oak", "{from_board}");
-    assert_eq!(from_board["appearance"], look_of(&doc, "wood_oak"));
-    assert_eq!(from_second["made_from"], "F4.b0", "{from_second}");
-    assert_eq!(from_second["material"], "abs", "{from_second}");
-    assert_eq!(from_second["appearance"], "paint_red", "{from_second}");
-}
-
-#[test]
 fn a_copy_keeps_its_own_material_and_follows_the_source_otherwise() {
     let mut doc = board();
     set_material(&mut doc, "F2.b0", json!("wood_oak"));

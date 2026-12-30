@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-sketch-read-gives-way-test.sh (mitcad#7744): Box1 (F1) a 60 x 40 x 20 block, and beside it a rod knurled from 15 to 25 mm up (F2, F3), a rod with a modelled M10 thread (F4, F5) and a plain rod (F6), all through the plane of Sketch1 (F7) on the block's top face: a rectangle from (15, 10) to (45, 30) without dimensions and a circle of 5 mm with its diameter."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0], "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"}, "center": [80, 20], "diameter": 16, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "knurl", "faces": [{"body": "F2.b0", "face": "F2:side0"}], "form": "crossed_raised", "pitch": "1.6 mm", "length": "10 mm", "offset": "15 mm", "location": "low_end"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"}, "center": [100, 20], "diameter": 10, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F4.b0", "face": "F4:side0"}], "thread": {"designation": "M10x1.5", "class": "6g"}, "modeled": true}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"}, "center": [120, 20], "diameter": 20, "height": 40, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.rectangle", "sketch": "F7", "mode": "two_point", "a": [15, 10], "b": [45, 30]},
+  {"cmd": "sketch.add_circle", "sketch": "F7", "center": [30, 20], "diameter": 5}
+]

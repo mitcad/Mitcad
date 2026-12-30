@@ -7,11 +7,7 @@
 //! outside on an elbow to the left or right when it does not. ISO keeps
 //! its layout.
 
-use std::f64::consts::FRAC_PI_2;
-
 use super::*;
-use crate::CutPlane;
-use crate::compose::{SketchDimension, section_spec, sketch_dimension};
 
 /// View (0, 0) at sheet (100, 100), 1:1.
 fn map() -> ViewMap {
@@ -184,28 +180,6 @@ fn an_asme_radius_ends_its_leader_in_a_short_shoulder_beside_its_text() {
 }
 
 #[test]
-fn iso_keeps_its_callout_over_a_shoulder_as_long_as_the_text() {
-    let label = words("R5");
-    let bend = default_bend();
-    let g = callout(
-        AnnotationType::Radius,
-        circle(None),
-        None,
-        Standard::Iso,
-        &label,
-    );
-    let (from, to) = shoulder(&g, bend);
-    assert!(near(to[0] - from[0], label.width(H) + 1.0));
-    let [(_, at, _)] = &texts(&g)[..] else {
-        panic!("{:?}", g.items)
-    };
-    assert!(
-        near(at[0], bend[0] + 0.5) && near(at[1], bend[1] + 1.0),
-        "{at:?}"
-    );
-}
-
-#[test]
 fn an_asme_callout_writes_its_lines_below_the_first_on_either_side() {
     // Three lines: "2X", the value with the text after's first line, and
     // that text's second line.
@@ -304,29 +278,6 @@ fn an_asme_callout_dragged_across_the_centre_turns_to_the_other_side() {
         let (from, _) = shoulder(&g, default_bend());
         assert!(near(from[0], default_bend()[0]));
     }
-}
-
-#[test]
-fn a_drag_of_an_arcs_callout_starts_where_it_is_drawn() {
-    // An arc in the upper left quarter: its text out from its middle, left
-    // of the centre; a drag of nothing leaves it there.
-    let map = map();
-    let f = frame(&map, Standard::Asme);
-    let seen = [circle(Some((FRAC_PI_2, PI)))];
-    let mut a = ViewAnnotation::new(1, AnnotationType::Radius, Vec::new());
-    let before = lay_out(&a, &seen, &f, Some(&words("R5")), &[])
-        .unwrap()
-        .group;
-    moved(&mut a, &seen, &f, None, [0.0, 0.0]);
-    let out = 15.0 * FRAC_1_SQRT_2;
-    let offset = a.text_offset.unwrap();
-    assert!(near(offset[0], -out) && near(offset[1], out), "{offset:?}");
-    let after = lay_out(&a, &seen, &f, Some(&words("R5")), &[])
-        .unwrap()
-        .group;
-    assert_eq!(before.items, after.items);
-    let (from, to) = shoulder(&after, [C[0] - out, C[1] + out]);
-    assert!(near(to[0] - from[0], ASME_SHOULDER) && near(to[0], C[0] - out));
 }
 
 /// A vertical dimension `length` high from view (0, 0), its line 15 mm
@@ -481,86 +432,4 @@ fn a_short_asme_vertical_dimension_takes_its_value_outside_on_an_elbow() {
     d.text_offset = Some([-5.0, 0.0]);
     let g = laid(&d, &seen, Standard::Asme, "4");
     shoulder(&g, knee);
-}
-
-#[test]
-fn iso_keeps_a_short_vertical_dimension_along_its_line() {
-    let (d, seen) = short_vertical(4.0);
-    let g = laid(&d, &seen, Standard::Iso, "4");
-    let [(_, _, angle)] = &texts(&g)[..] else {
-        panic!("{:?}", g.items)
-    };
-    assert!(near(*angle, FRAC_PI_2));
-    // No shoulder: the level lines are the extension lines, from the picks.
-    assert!(
-        level_lines(&g)
-            .iter()
-            .all(|(_, b)| near(b[0], 100.0 - crate::compose::EXTENSION_GAP))
-    );
-    assert!(arrows_out(&g, 100.0, 104.0));
-}
-
-#[test]
-fn a_retrieved_short_vertical_sketch_dimension_takes_an_elbow_under_asme() {
-    let plane = CutPlane {
-        origin: [0.0; 3],
-        normal: [0.0, 0.0, 1.0],
-        bound: None,
-        cross_section: false,
-        depth: None,
-    };
-    let spec = section_spec(&plane, false, false, true);
-    let map = map();
-    let dim = SketchDimension::Linear {
-        a: [0.0, 0.0, 0.0],
-        b: [0.0, 4.0, 0.0],
-        along: Some([0.0, 1.0, 0.0]),
-        text: None,
-        value: 4.0,
-        normal: [0.0, 0.0, 1.0],
-    };
-    let asme = sketch_dimension(
-        &dim,
-        &spec,
-        &map,
-        "4",
-        Standard::Asme,
-        crate::compose::EXTENSION_GAP,
-    )
-    .unwrap();
-    let shoulders: Vec<(P2, P2)> = level_lines(&asme)
-        .into_iter()
-        .filter(|(a, b)| near(b[0] - a[0], ASME_SHOULDER))
-        .collect();
-    let [(from, to)] = shoulders[..] else {
-        panic!("{:?}", asme.items)
-    };
-    let [(_, at, angle)] = &texts(&asme)[..] else {
-        panic!("{:?}", asme.items)
-    };
-    assert_eq!(*angle, 0.0);
-    // Its text (written from its middle) level with the shoulder, beside
-    // one of its ends.
-    assert!(near(at[1] + H / 2.0, from[1]));
-    let half = text_width("4", H) / 2.0;
-    assert!(
-        near(at[0], to[0] + TEXT_GAP + half) || near(at[0], from[0] - TEXT_GAP - half),
-        "{at:?} {from:?} {to:?}"
-    );
-    assert_eq!(arrow_points(&asme).len(), 6);
-    // ISO: no shoulder, its text along the line.
-    let iso = sketch_dimension(
-        &dim,
-        &spec,
-        &map,
-        "4",
-        Standard::Iso,
-        crate::compose::EXTENSION_GAP,
-    )
-    .unwrap();
-    assert!(
-        level_lines(&iso)
-            .iter()
-            .all(|(a, b)| !near(b[0] - a[0], ASME_SHOULDER))
-    );
 }

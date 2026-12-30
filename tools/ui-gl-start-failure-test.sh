@@ -36,7 +36,7 @@ build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 cli=${UI_CLI:-$build/tools/cli/mitcad-cli}
 stats_tool=$here/ui-image-stats.py
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gl-start-failure.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gl-start-failure.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_CRASH_DIR=$work/crashes
 mkdir -p "$MITCAD_CRASH_DIR"

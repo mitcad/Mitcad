@@ -21,7 +21,9 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Ribbon.hpp"
+#include "../browser/BrowserPanel.hpp"
 #include "../framework/TestSync.hpp"
+#include "../framework/Unfinished.hpp"
 #include "AxisReference.hpp"
 #include "ExperimentalNotice.hpp"
 #include "FlowStudyPanels.hpp"
@@ -309,11 +311,13 @@ const QString kRangeOf = QStringLiteral("range_of");
 // simulate::kTimeToReach), offered after the others.
 const char* const kTimeToReachName = QT_TRANSLATE_NOOP("Choice", "Time to reach a temperature");
 
-// Results' Color Scale (mitcad#6728).
+// Results' Palette (mitcad#6728, mitcad#7830).
 constexpr std::pair<simulate::ColorScale, const char*> kColorScales[] = {
     {simulate::ColorScale::BlueToViolet, QT_TRANSLATE_NOOP("Choice", "Blue to Violet")},
-    {simulate::ColorScale::GreenToRed, QT_TRANSLATE_NOOP("Choice", "Green to Red")},
-    {simulate::ColorScale::Thermal, QT_TRANSLATE_NOOP("Choice", "Thermal")}};
+    {simulate::ColorScale::GreenToRed, QT_TRANSLATE_NOOP("Choice", "Traffic Palette")},
+    {simulate::ColorScale::Thermal, QT_TRANSLATE_NOOP("Choice", "Thermal")},
+    {simulate::ColorScale::Rainbow, QT_TRANSLATE_NOOP("Choice", "Rainbow Palette")},
+    {simulate::ColorScale::Viridis, QT_TRANSLATE_NOOP("Choice", "Purple to Yellow Palette")}};
 
 // The label of a nonlinear study's stretch (mitcad#6862), offered when its
 // results have rubber.
@@ -377,12 +381,13 @@ const char* const kQuantityNames[] = {
                                   QT_TRANSLATE_NOOP("Choice", "External Flow"),
                                   QT_TRANSLATE_NOOP("Choice", "Fatigue"),
                                   QT_TRANSLATE_NOOP("Choice", "Vibration"),
-                                  QT_TRANSLATE_NOOP("Choice", "Drop Test")};
+                                  QT_TRANSLATE_NOOP("Choice", "Drop Test"),
+                                  QT_TRANSLATE_NOOP("Choice", "Loudspeaker")};
 
 // Modal and buckling (mitcad#3276), thermal and thermal stress (mitcad#3277),
 // nonlinear (mitcad#3279), topology (mitcad#3281).
 Choices simulationKinds() {
-  return {{QStringLiteral("static"), QStringLiteral("Static")},
+  Choices kinds = {{QStringLiteral("static"), QStringLiteral("Static")},
           {QStringLiteral("modal"), QStringLiteral("Modal")},
           {QStringLiteral("buckling"), QStringLiteral("Buckling")},
           {QStringLiteral("thermal"), QStringLiteral("Thermal")},
@@ -401,7 +406,14 @@ Choices simulationKinds() {
           // How strongly the bodies shake (mitcad#6433, mitcad#6852).
           {QStringLiteral("vibration"), QStringLiteral("Vibration")},
           // A fall or a knock in time (mitcad#7011).
-          {QStringLiteral("drop"), QStringLiteral("Drop Test")}};
+          {QStringLiteral("drop"), QStringLiteral("Drop Test")},
+          // Drivers in a box of the design (mitcad#7998).
+          {QStringLiteral("loudspeaker"), QStringLiteral("Loudspeaker")}};
+  // Not the unfinished ones (Unfinished.hpp).
+  kinds.erase(std::remove_if(kinds.begin(), kinds.end(),
+                             [](const auto& kind) { return unfinished::studyKindHidden(kind.first); }),
+              kinds.end());
+  return kinds;
 }
 
 // The Results panel's quantities for results with load cases and with a
@@ -557,6 +569,17 @@ struct MainWindow::SimulationSolveRun {
   // The round and step of a search for the lightest logged last
   // (mitcad#6645): "2 check".
   QString lightestStep;
+
+  // One line in the session log for each thing known of the systems solved
+  // since the last call (mitcad#7364): the mesh assembled, the method with
+  // its memory, the device. A solve that ends with the program leaves these.
+  qsizetype systems = 0;
+  void logSystems(const QJsonObject& progress) {
+    const QJsonArray known = progress.value(QStringLiteral("systems")).toArray();
+    for (; systems < known.size(); ++systems) {
+      qInfo().noquote() << QStringLiteral("Simulation system of %1: %2").arg(study, known.at(systems).toString());
+    }
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -603,6 +626,27 @@ void MainWindow::setSimulationStudy(const QString& study, const QString& kind) {
   }
   // The results follow the current study while they are on (mitcad#5924).
   followSimulationResults();
+}
+
+bool MainWindow::showStudyForKey(const QString& study) {
+  const QJsonObject wanted = m_snapshot.simulationStudy(study);
+  if (wanted.isEmpty()) {
+    return false;
+  }
+  const QString tab = kSimulateTabPrefix + kindOfStudy(wanted).toUpper();
+  if (m_ribbon->hasTab(tab)) {
+    setRenderWorkspace(false); // its tab is alone in the bar
+    setSimulationStudy(study);
+    m_ribbon->showTab(tab);
+    qInfo().noquote() << QStringLiteral("Simulation study shown for a key: %1 (%2)").arg(study, tab);
+  } else {
+    qInfo().noquote() << QStringLiteral("Simulation study for a key: %1 (%2 is hidden)").arg(study, tab);
+  }
+  if (simulationStudy() == study) {
+    return true;
+  }
+  showHint(tr("%1's tab cannot be shown now. Open the study in the Simulate workspace first.").arg(study));
+  return false;
 }
 
 QString MainWindow::simulationStudy() const {
@@ -741,6 +785,8 @@ void MainWindow::registerSimulateCommands() {
   registerSimulateDropCommands();
   // Vibration studies (mitcad#6852, MainWindowSimulateVibration.cpp).
   registerSimulateVibrationCommands();
+  // Loudspeaker studies (mitcad#7998, MainWindowSimulateLoudspeaker.cpp).
+  registerSimulateLoudspeakerCommands();
   const auto action = [](const char* id, const QString& name, const char* icon, const QString& tooltip,
                          std::function<void()> run) {
     CommandDef def;
@@ -887,6 +933,10 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
       break;
     case SimulationNeed::Solved:
       if (!simulationTabStudySolved()) {
+        // Its Box Response needs no solve, only a box (mitcad#7998).
+        if (kind == QLatin1String("loudspeaker")) {
+          return tr("the box is not ready: Box says why");
+        }
         return tr("solve the study first");
       }
       break;
@@ -915,6 +965,9 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
       }
       if (simulate::isFlowKind(kind)) {
         return tr("a flow study takes no supports or loads");
+      }
+      if (kind == QLatin1String("loudspeaker")) {
+        return tr("a loudspeaker study is driven by its drivers and takes no supports or loads");
       }
       if (kind == QLatin1String("fatigue")) {
         return tr("a fatigue study takes its supports and loads from the study it repeats");
@@ -993,6 +1046,9 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
       if (simulate::isFlowKind(kind)) {
         return tr("a flow study has no element mesh");
       }
+      if (kind == QLatin1String("loudspeaker")) {
+        return tr("a loudspeaker study meshes its air and walls by itself");
+      }
       if (kind == QLatin1String("fatigue")) {
         return tr("a fatigue study has the bodies, materials and mesh of the study it repeats");
       }
@@ -1016,8 +1072,10 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
       }
       break;
     case SimulationNeed::Flow:
-      if (!simulate::isFlowKind(kind)) {
-        return tr("make an aircraft, propeller, pump or external flow study first with New Study");
+      if (!simulate::listsParameters(kind)) {
+        return unfinished::studyKindHidden(QStringLiteral("loudspeaker"))
+                   ? tr("make an aircraft, propeller, pump or external flow study first with New Study")
+                   : tr("make an aircraft, propeller, pump, external flow or loudspeaker study first with New Study");
       }
       break;
     case SimulationNeed::Kept:
@@ -1070,6 +1128,11 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
     case SimulationNeed::Vibration:
       if (kind != QLatin1String("vibration")) {
         return tr("make a vibration study first with New Study");
+      }
+      break;
+    case SimulationNeed::Loudspeaker:
+      if (kind != QLatin1String("loudspeaker")) {
+        return tr("make a loudspeaker study first with New Study");
       }
       break;
     }
@@ -1171,6 +1234,15 @@ void MainWindow::applySimulationNeeds() {
       {"simulate.vibration_shaking", {Need::Study, Need::Vibration}},
       {"simulate.vibration_damping", {Need::Study, Need::Vibration}},
       {"simulate.vibration_results", {Need::Study, Need::Vibration, Need::Solved}},
+      // A loudspeaker study's (mitcad#7998): Results, Crossover and the
+      // others also say what the box lacks.
+      {"simulate.loudspeaker_drivers", {Need::Study, Need::Loudspeaker}},
+      {"simulate.loudspeaker_box", {Need::Study, Need::Loudspeaker}},
+      {"simulate.loudspeaker_settings", {Need::Study, Need::Loudspeaker}},
+      {"simulate.loudspeaker_crossover", {Need::Study, Need::Loudspeaker}},
+      {"simulate.loudspeaker_fit", {Need::Study, Need::Loudspeaker, Need::Solved}},
+      {"simulate.loudspeaker_results", {Need::Study, Need::Loudspeaker}},
+      {"simulate.loudspeaker_save", {Need::Study, Need::Loudspeaker, Need::Solved}},
   };
   // The registry's commands are its own copies; their checks are set in
   // place, before createActions makes the actions.
@@ -1219,6 +1291,18 @@ QString bodySettingText(const QJsonObject& row) {
   if (setting == QStringLiteral("kept_body")) {
     //: A topology optimization keeps the body as it is.
     return MainWindow::tr("kept whole");
+  }
+  if (setting == QStringLiteral("heat")) {
+    //: What heats a body in a cooling study, or the temperature it is held at.
+    return MainWindow::tr("heat");
+  }
+  if (setting == QStringLiteral("emissivity")) {
+    //: How well a body radiates heat, in a cooling study.
+    return MainWindow::tr("emissivity");
+  }
+  if (setting == QStringLiteral("damping")) {
+    //: A body that damps the sound in a loudspeaker's box.
+    return MainWindow::tr("damping material");
   }
   // A thermal condition, a bolt or an aircraft's surface by its name.
   return name.isEmpty() ? MainWindow::tr("fuselage") : name;
@@ -1272,6 +1356,10 @@ CommandDef MainWindow::simulationStudyCommand() {
                   QStringLiteral("aerodynamics"), QStringLiteral("propeller"), QStringLiteral("pump"),
                   QStringLiteral("fatigue"), QStringLiteral("life"), QStringLiteral("cycles"),
                   QStringLiteral("drop"), QStringLiteral("impact"), QStringLiteral("fall")};
+  if (!unfinished::studyKindHidden(QStringLiteral("loudspeaker"))) {
+    def.keywords << QStringLiteral("loudspeaker") << QStringLiteral("speaker") << QStringLiteral("sound")
+                 << QStringLiteral("acoustics");
+  }
   // An edit logs "Editing simulation study Study1 with New Study".
   def.editedKind = QStringLiteral("simulation study");
   // A thermal stress study's temperatures (mitcad#3277): a thermal study's
@@ -1319,9 +1407,24 @@ CommandDef MainWindow::simulationStudyCommand() {
     }
     if (bodies.isEmpty()) {
       const QString kind = state.choice(QStringLiteral("kind"));
+      // In the design's order: the snapshot's own table of bodies has none,
+      // and the study keeps the one it is given (mitcad#7998).
+      QStringList ordered;
+      for (const auto& component : std::as_const(m_snapshot.components)) {
+        ordered += component.bodies;
+      }
+      QStringList others;
       for (const auto& body : std::as_const(m_snapshot.bodies)) {
-        if (body.visible && simulate::takesUnpicked(kind, body.mesh, body.reference)) {
-          bodies.append(body.uid);
+        if (!ordered.contains(body.uid)) {
+          others << body.uid;
+        }
+      }
+      others.sort();
+      for (const QString& uid : ordered + others) {
+        const auto body = m_snapshot.bodies.constFind(uid);
+        if (body != m_snapshot.bodies.constEnd() && body->visible &&
+            simulate::takesUnpicked(kind, body->mesh, body->reference)) {
+          bodies.append(uid);
         }
       }
     }
@@ -1453,8 +1556,13 @@ CommandDef MainWindow::simulationStudyCommand() {
                                                       : still.isEmpty()                 ? names.last()
                                                                                         : still.last());
     }
-    state.setText(QStringLiteral("name"), simulate::nextStudyName(kind.isEmpty() ? QStringLiteral("static") : kind,
-                                                                  m_snapshot.simulationStudies));
+    // Those this run cannot open have names too (mitcad#7998).
+    QJsonArray named = m_snapshot.simulationStudies;
+    for (const QJsonValue& other : std::as_const(m_snapshot.unavailableStudies)) {
+      named.append(other);
+    }
+    state.setText(QStringLiteral("name"),
+                  simulate::nextStudyName(kind.isEmpty() ? QStringLiteral("static") : kind, named));
     // The bodies of the tab's current study (mitcad#6728), unless some were
     // picked before the command; none without one.
     if (state.items(QStringLiteral("bodies")).isEmpty()) {
@@ -2172,6 +2280,16 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
     def.inputs.push_back(simulationLoadCaseInput());
   }
   def.enabled = [this] { return !m_snapshot.simulationStudies.isEmpty(); };
+  if (type == QStringLiteral("fixed")) {
+    // The study that made it available, before a drawing is left for it: the
+    // tab that comes back may be another type's.
+    def.placeForKey = [this]() -> std::function<bool()> {
+      if (m_ribbon == nullptr || !simulationTabKind().isEmpty()) {
+        return {};
+      }
+      return [this, study = simulationStudy()] { return showStudyForKey(study); };
+    };
+  }
   def.load = [this](const QJsonObject& item, CommandState& state, const CommandContext& context) {
     const simulate::Units units = simulate::unitsFor(lengthUnit());
     const auto shown = [](const QJsonValue& value, const simulate::QuantityUnit& unit) {
@@ -2918,6 +3036,7 @@ CommandDef MainWindow::simulationResultsCommand() {
           .withTooltip(tr("Flat color bands; 0 for smooth colors"))
           .withVisible([](const CommandState& state) { return !isMemberQuantity(state.choice(QStringLiteral("quantity"))); }),
       simulationColorScaleInput(),
+      simulationBarOrientationInput(), // mitcad#7830
       // Iso-surfaces of the shown quantity (mitcad#5178).
       textInput(QStringLiteral("iso"), tr("Iso-Surfaces"))
           .withTooltip(tr("Values, separated by semicolons, where surfaces inside the bodies are drawn"))
@@ -3371,6 +3490,8 @@ CommandDef MainWindow::simulationResultsCommand() {
       state.setChecked(QStringLiteral("markers"), last.value(QStringLiteral("markers")).toBool(true));
       // The colors and what is drawn over them (mitcad#6728).
       state.setChoice(QStringLiteral("colors"), simulate::colorScaleKey(simulate::colorScaleOf(str(view, "colors"))));
+      state.setChoice(QStringLiteral("orientation"),
+                      simulate::barOrientationKey(simulate::isVerticalBar(str(view, "orientation"))));
       state.setChecked(QStringLiteral("glyphs"), last.value(QStringLiteral("glyphs")).toBool());
       state.setChecked(QStringLiteral("mesh_edges"), last.value(QStringLiteral("mesh_edges")).toBool());
       const double grid = last.value(QStringLiteral("grid")).toDouble();
@@ -3577,7 +3698,8 @@ CommandDef MainWindow::simulationResultsCommand() {
                              {QStringLiteral("max"), high},
                              {QStringLiteral("bands"),
                               std::clamp(static_cast<int>(std::lround(valueOr(state, QStringLiteral("bands"), 0.0))), 0, 64)},
-                             {QStringLiteral("colors"), state.choice(QStringLiteral("colors"))}});
+                             {QStringLiteral("colors"), state.choice(QStringLiteral("colors"))},
+                             {QStringLiteral("orientation"), state.choice(QStringLiteral("orientation"))}});
     // What is drawn over the results (mitcad#6728).
     if (state.checked(QStringLiteral("glyphs"))) {
       field.insert(QStringLiteral("glyphs"), true);
@@ -3700,9 +3822,17 @@ InputDef MainWindow::simulationColorScaleInput() {
   for (const auto& [scale, name] : kColorScales) {
     scales.append(qMakePair(simulate::colorScaleKey(scale), QString::fromLatin1(name)));
   }
-  return choiceInput(QStringLiteral("colors"), tr("Color Scale"), scales,
+  return choiceInput(QStringLiteral("colors"), tr("Palette"), scales,
                      simulate::colorScaleKey(simulate::ColorScale::BlueToViolet))
-      .withTooltip(tr("The colors of the values; Green to Red shows a signed displacement or stress by its magnitude"));
+      .withTooltip(tr("Traffic Palette colors signed values by magnitude; Purple to Yellow Palette is Viridis"));
+}
+
+InputDef MainWindow::simulationBarOrientationInput() {
+  return choiceInput(QStringLiteral("orientation"), tr("Orientation"),
+                     {{simulate::barOrientationKey(false), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Horizontal"))},
+                      {simulate::barOrientationKey(true), QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Vertical"))}},
+                     simulate::barOrientationKey(false))
+      .withTooltip(tr("How the color bar stands; Vertical has the highest value at the top and room for more values"));
 }
 
 simulate::ResultsMesh MainWindow::simulationFieldMesh(QJsonObject field, QString& why, bool* current) {
@@ -3727,6 +3857,7 @@ simulate::ResultsMesh MainWindow::simulationFieldMesh(QJsonObject field, QString
   mesh.rangeMax = m_simulationView.value(QStringLiteral("max")).toDouble();
   mesh.bands = m_simulationView.value(QStringLiteral("bands")).toInt();
   mesh.colorScale = simulate::colorScaleOf(str(m_simulationView, "colors"));
+  mesh.verticalBar = simulate::isVerticalBar(str(m_simulationView, "orientation"));
   mesh.title = mesh.loadCase.isEmpty() ? simulationQuantityName(mesh.quantity)
                                        : tr("%1, %2").arg(simulationQuantityName(mesh.quantity), mesh.loadCase);
   // The time shown, or the temperature to reach (mitcad#6152).
@@ -3842,6 +3973,11 @@ void MainWindow::runSimulationAction(const QString& action, const QString& study
     showHint(tr("Add a study first: New Study in the Simulate workspace."));
     return;
   }
+  // One this run cannot open (mitcad#7998): why, and nothing else.
+  if (m_snapshot.studyUnavailable(study)) {
+    showHint(BrowserPanel::unavailableStudyText(study));
+    return;
+  }
   // The study row's Show eye (mitcad#5924): its results in the view or
   // off it, in every mode.
   if (action == QStringLiteral("eye")) {
@@ -3855,8 +3991,14 @@ void MainWindow::runSimulationAction(const QString& action, const QString& study
     cancelSimulationWork(study == m_flowRangeStudy ? SimulationWork::Range : SimulationWork::Solve);
     return;
   }
-  // Its type's tab in the Simulate workspace (mitcad#5712).
+  // Its type's tab in the Simulate workspace (mitcad#5712). Elsewhere no tab
+  // changes: what the current study allows is asked here (mitcad#7828, the
+  // key of Fixed).
+  const bool other = study != simulationStudy();
   setSimulationStudy(study);
+  if (other && simulationTabKind().isEmpty()) {
+    updateActions();
+  }
   // Its glyphs in the view (mitcad#3881).
   followSimulationGlyphs();
   const QJsonObject current = m_snapshot.simulationStudy(study);
@@ -3867,6 +4009,10 @@ void MainWindow::runSimulationAction(const QString& action, const QString& study
     const QStringList problems = m_snapshot.simulationProblems.value(study);
     if (problems.isEmpty() && str(m_snapshot.simulationStudy(study), "kind") == QLatin1String("airflow")) {
       checkAirflow(study); // mitcad#6076
+      return;
+    }
+    if (problems.isEmpty() && str(m_snapshot.simulationStudy(study), "kind") == QLatin1String("loudspeaker")) {
+      checkLoudspeaker(study); // and how long its radiation takes (mitcad#7998)
       return;
     }
     qInfo().noquote() << QStringLiteral("Simulation check %1: %2")
@@ -4184,6 +4330,7 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
     if (flowStudySolving(run->study, progress)) {
       return;
     }
+    run->logSystems(progress);
     const QString stage = progress.value(QStringLiteral("stage")).toString();
     if (stage.isEmpty()) {
       return;
@@ -4289,6 +4436,7 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
     }
     const bool gone = m_simulationSolveStudy.isEmpty(); // its study was deleted (mitcad#7414)
     run->study = gone ? m_simulationSolveOf.name : m_simulationSolveStudy;
+    run->logSystems(parseObject((*run->prepared)->progress())); // the timer's last look was before the end
     // Those since the timer's last look (mitcad#6789), shown too (mitcad#7002).
     if (const QJsonArray ended = run->logIncrements(); !gone) {
       followNonlinearSolve(run->study, ended, QString());

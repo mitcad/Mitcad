@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/commands/SketchCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/CommandSessionPicks.cpp app/framework/CommandPanel.cpp
+# check-all sources: app/framework/CommandSessionPreviewPicks.cpp
 # check-all sources: app/framework/ParameterPicker.cpp app/MainWindowParameterPicks.cpp app/MainWindowSelection.cpp
 # check-all sources: app/framework/TestDriver.cpp core/sketch core/solver core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-dimension-insert.mitcad-ui tools/ui-scripts/sketch-dimension-insert.json
 # A click on a dimension of the edited sketch puts its parameter's name into
 # the value field of a sketch command's panel that has the keyboard
 # (mitcad#5999), in the Floating and the Docked layout, the shared input
-# script tools/ui-scripts/sketch-dimension-insert.mitcad-ui (also run by
-# tools/ui-windows-sketch-dimension-insert-test.ps1 and
-# tools/ui-macos-sketch-dimension-insert-test.sh): Rectangular Pattern's
-# Spacing takes the name, the preview and the pattern follow the
-# dimension, and Edit Pattern's Spacing takes it the same way.
+# script tools/ui-scripts/sketch-dimension-insert.mitcad-ui: Rectangular
+# Pattern's Spacing takes the name, the preview and the pattern follow the
+# dimension, and Edit Pattern's Spacing takes it the same way. The dimension
+# of Offset's own preview is refused with its reason (mitcad#6714).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-dimension-insert-test.sh
@@ -22,7 +22,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-dimension-insert.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-dimension-insert.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

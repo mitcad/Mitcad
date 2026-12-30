@@ -3,15 +3,14 @@
 //! query names the faces, edges and points that a child's definition names
 //! on its parent, with the body and the occurrence they were picked at. A
 //! constraint on faces of two components' Base bodies, one of them placed
-//! twice; a fillet's edges; the face a sketch lies on, of its own component
-//! and of another; a profile, which names none.
+//! twice; a fillet's edges; the face a sketch lies on; a profile, which
+//! names none.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
-use mitcad_model::test_support::allow_attachments;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -161,6 +160,41 @@ fn a_constraint_s_inputs_name_their_faces_where_they_were_picked() {
 }
 
 #[test]
+fn a_sketch_on_another_component_s_face_names_it_at_that_placement() {
+    let mut doc = Document::new(MockKernel::default());
+    let (a, first) = doc.create_component(Some("A"), shift(100.0), true).unwrap();
+    let (_, block) = block(&mut doc);
+    let body = BodyUid::new(block, 0);
+    let top = top_of(&doc, body);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let second = doc
+        .add_occurrence(a, ComponentUid::ROOT, shift(140.0))
+        .unwrap();
+    doc.create_component(Some("B"), shift(0.0), true).unwrap();
+    mitcad_model::test_support::allow_attachments(&mut doc);
+    let sketch = uid_of(&command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": top, "body": body},
+               "occurrence": second.to_string()}),
+    ));
+    let answer = query(
+        &doc,
+        json!({"query": "dependencies", "of": {"feature": sketch}, "direction": "parents"}),
+    );
+    let wanted = json!([{"kind": "face", "name": top, "body": body,
+                         "source": second.to_string()}]);
+    let lies_on = branch(&answer["parents"], &key(block));
+    assert_eq!(
+        lies_on["geometry"], wanted,
+        "the second placement, not {first}: {answer}"
+    );
+    // The occurrence it is used at names what is used there too.
+    let at = branch(&answer["parents"], &format!("occurrence:{second}"));
+    assert_eq!(at["reason"], "used_at", "{answer}");
+    assert_eq!(at["geometry"], wanted, "{answer}");
+}
+
+#[test]
 fn a_fillet_names_its_edges_a_sketch_its_face_and_a_profile_nothing() {
     let mut doc = Document::new(MockKernel::default());
     let (profile, block) = block(&mut doc);
@@ -208,39 +242,4 @@ fn a_fillet_names_its_edges_a_sketch_its_face_and_a_profile_nothing() {
         json!([{"kind": "face", "name": top, "body": body, "source": ""}]),
         "{of_sketch}"
     );
-}
-
-#[test]
-fn a_sketch_on_another_component_s_face_names_it_at_that_placement() {
-    let mut doc = Document::new(MockKernel::default());
-    let (a, first) = doc.create_component(Some("A"), shift(100.0), true).unwrap();
-    let (_, block) = block(&mut doc);
-    let body = BodyUid::new(block, 0);
-    let top = top_of(&doc, body);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let second = doc
-        .add_occurrence(a, ComponentUid::ROOT, shift(140.0))
-        .unwrap();
-    doc.create_component(Some("B"), shift(0.0), true).unwrap();
-    allow_attachments(&mut doc);
-    let sketch = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": top, "body": body},
-               "occurrence": second.to_string()}),
-    ));
-    let answer = query(
-        &doc,
-        json!({"query": "dependencies", "of": {"feature": sketch}, "direction": "parents"}),
-    );
-    let wanted = json!([{"kind": "face", "name": top, "body": body,
-                         "source": second.to_string()}]);
-    let lies_on = branch(&answer["parents"], &key(block));
-    assert_eq!(
-        lies_on["geometry"], wanted,
-        "the second placement, not {first}: {answer}"
-    );
-    // The occurrence it is used at names what is used there too.
-    let at = branch(&answer["parents"], &format!("occurrence:{second}"));
-    assert_eq!(at["reason"], "used_at", "{answer}");
-    assert_eq!(at["geometry"], wanted, "{answer}");
 }

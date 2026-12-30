@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Fatigue studies in the Simulate workspace (mitcad#6150, app/COMMANDS.md
 // "The Simulate workspace: Fatigue"; core/model-api/src/reference/simulation.md
-// "Simulation studies: fatigue"):
+// "Simulation: fatigue"):
 //
 // - Load Cycles: what happens to the part and how many times, each row a load
 //   case of the static study reversed, from zero to full, by a ratio, between

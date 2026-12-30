@@ -155,7 +155,7 @@ STRUCTURES = [
      "two overrides are for the same rib"),
     ("a material that is not there", structure(ribs=[ribs(material="no_such_wood")]),
      "a material that the design does not know"),
-    ("neither ribs nor spars", structure(ribs=[], spars=[]), "needs a rib group or a spar"),
+    ("neither ribs nor spars", structure(ribs=[], spars=[]), "needs a rib group, a spar or another part"),
     ("ribs in a box", structure(source="F2"), "choose a Wing feature"),
     ("a parameter that is not there", structure(ribs=[ribs(thickness="Missing * 2")]), "Missing"),
     ("a division by zero", structure(ribs=[ribs(thickness="2 mm / 0")]), "division by zero"),

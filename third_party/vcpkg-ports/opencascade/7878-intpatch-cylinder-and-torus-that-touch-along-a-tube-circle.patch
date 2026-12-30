@@ -1,0 +1,507 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch: the section of a cylinder and a torus that touch along a tube circle,
+in closed form (mitcad#7878). After 7031, which does it for two tori.
+
+The case: a straight round hole and a bend of the same diameter that starts on
+the hole's axis, tangent to it (a swept tee). As reported, 100 mm across with a
+bend of 130, the bend's cut was not valid; patches 7243 and 7346 mend that size.
+Of 1368 cuts and joins of other sizes, seams and starts 273 were still wrong,
+nearly all in silence: one valid solid, its volume off by 3 to 790 percent.
+
+The origin: the two sides touch along the whole circle where the bend starts
+and cross along one more curve, an arch over the bend that meets the circle at
+its two points beside the bend's plane. They were walked
+(IntPatch_ImpPrmIntersection), and a walk has no direction where the normals of
+the two surfaces are parallel. The arch ended up to 0.007 mm beside the circle
+(before 7243 and 7346 tens of millimetres), and the circle had no vertex there.
+
+The pair is 7031's with the wider torus grown to a cylinder, and its formulas
+hold in the limit: with T the bend's radius, w and h across and above its plane
+from the tube's centre (w * w + h * h = r * r), the arch is at -w along the line
+from the bend's axis to the tube's, and y * y = 4 T w along the tube.
+IntPatch_TouchingTori takes such a cylinder in the wider torus's place, and
+IntPatch_Intersection::GeomParamPerfom asks it before the walk. The circle is a
+circle, its 2D curves are lines; the arch's points are computed, not walked.
+
+It is used where the two are such a pair within 1.e-7 in all, over the whole
+arch, as in 7031: the cylinder's axis touches the torus's centre circle, in its
+plane, and the radii are the same. The walk stays for all others.
+
+A face that ends at the circle comes from IntTools_FaceFace with its bounds twice
+the two faces' tolerance (theTolArc) farther out. The arch is not run on over that
+stretch: a piece of 6.e-7 mm there made the fit of the whole arch 2.e-5 mm loose.
+
+No tolerance is raised and no input changed.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7878.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 95edf887..44d0bc24 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -1670,7 +1670,7 @@ void IntPatch_Intersection::ParamParamPerfom(const occ::handle<Adaptor3d_Surface
+ {
+   // Two tori that touch along a tube circle have an exact section, and a walk
+   // along the circle has no direction to go (mitcad#7031)
+-  if (IntPatch_TouchingTori::Perform(theS1, theS2, slin))
++  if (IntPatch_TouchingTori::Perform(theS1, theS2, myTolArc, slin))
+   {
+     done = true;
+     tgte = false;
+@@ -1975,6 +1975,16 @@ void IntPatch_Intersection::GeomParamPerfom(const occ::handle<Adaptor3d_Surface>
+                                             const GeomAbs_SurfaceType               typs2,
+                                             const NCollection_List<IntSurf_PntOn2S>* theListOfPnts)
+ {
++  // A bend's torus and the cylinder of a straight tube that touch along a tube
++  // circle: as two such tori in ParamParamPerfom (mitcad#7878)
++  if (IntPatch_TouchingTori::Perform(theS1, theS2, myTolArc, slin))
++  {
++    done = true;
++    tgte = false;
++    empt = slin.IsEmpty();
++    return;
++  }
++
+   IntPatch_ImpPrmIntersection    interip;
+   occ::handle<Adaptor3d_Surface> aPS1 = theS1, aPS2 = theS2;
+   if (myIsStartPnt)
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx
+index 218e0a70..ab57e303 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx
+@@ -18,7 +18,9 @@
+ #include <IntSurf_PntOn2S.hxx>
+ #include <Precision.hxx>
+ #include <gp_Ax2.hxx>
++#include <gp_Ax3.hxx>
+ #include <gp_Circ.hxx>
++#include <gp_Cylinder.hxx>
+ #include <gp_Dir.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Torus.hxx>
+@@ -49,6 +51,12 @@
+ //   wider than d: such pairs are left to the walk).
+ // The two meet where w = 0: at the top and the bottom of the tube circle.
+ // The curve runs through these points across the circle's plane.
++//
++// A cylinder of the tube's radius whose axis is tangent to a torus's centre
++// circle (mitcad#7878) is the wider torus with R1 grown past all bounds. From
++// the point C where the axis touches the circle, with T = R2:
++// - the points of the tube circle round C are at C + w e;
++// - the other curve is at x = -w, y * y = 4 T w, for 0 <= w <= r: one loop.
+ 
+ namespace
+ {
+@@ -58,10 +66,10 @@ constexpr double THE_TWO_PI = 2. * M_PI;
+ //! GeomInt_LineConstructor.
+ constexpr double THE_TOL_PAR = 35. * Precision::PConfusion();
+ 
+-//! One of the tori and its bounds.
++//! One of the tori, or the cylinder in the wider one's place, and its bounds.
+ struct TouchingTorus
+ {
+-  gp_Torus Torus;
++  gp_Ax3   Position;
+   double   UFirst, ULast, VFirst, VLast;
+   double   AxisSign; //!< of its axis along z
+   double   TubeSign; //!< of the way out from its axis along e, where they touch
+@@ -89,11 +97,16 @@ bool isWithin(const double theValue, const double theFirst, const double theLast
+ class TouchingToriSection
+ {
+ public:
+-  bool Init(const occ::handle<Adaptor3d_Surface>& theS1, const occ::handle<Adaptor3d_Surface>& theS2);
++  bool Init(const occ::handle<Adaptor3d_Surface>& theS1,
++            const occ::handle<Adaptor3d_Surface>& theS2,
++            const double                          theTolArc);
+ 
+   void AddLines(NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const;
+ 
+ private:
++  //! Init for a cylinder, the first of myTori, and a torus.
++  bool initCylinder(const gp_Cylinder& theCylinder, const gp_Torus& theTorus);
++
+   //! A point of the crossing curve, by w, h and y above.
+   struct Place
+   {
+@@ -106,10 +119,36 @@ private:
+ 
+   gp_Pnt pointAt(const Place& thePlace) const;
+   Params paramsAt(const Place& thePlace) const;
+-  double xAt(const double theW) const { return myR1 - theW * (myR1 + myT) / myD; }
++  double xAt(const double theW) const
++  {
++    return myIsCylinder ? -theW : myR1 - theW * (myR1 + myT) / myD;
++  }
++
++  //! Where a point is along a U of the cylinder.
++  double lengthAt(const gp_XYZ& thePoint) const
++  {
++    const gp_Ax3& aPos = myTori[0].Position;
++    return (thePoint - aPos.Location().XYZ()).Dot(aPos.Direction().XYZ());
++  }
++
++  //! The angle round the tube circle, from e to z, of a U of the cylinder.
++  double cylinderAngle(const double theU) const
++  {
++    const gp_Ax3& aPos = myTori[0].Position;
++    const gp_XYZ  aDir =
++      aPos.XDirection().XYZ() * std::cos(theU) + aPos.YDirection().XYZ() * std::sin(theU);
++    return std::atan2(aDir.Dot(myZ), aDir.Dot(myE));
++  }
++
++  //! Whether a parameter is a length, the cylinder's V, and not an angle.
++  bool isLength(const int theParam) const
++  {
++    return myIsCylinder && theParam == (myIsSwapped ? 3 : 1);
++  }
+ 
+   //! Adds where the loop crosses the bounds of the torus theI.
+   void addBounds(const int theI, const int theLoop, std::vector<double>& theTs) const;
++  void addCylinderBounds(std::vector<double>& theTs) const;
+   void addPlace(const double theW, const double theH, std::vector<double>& theTs, const double theYSign) const;
+ 
+   //! Adds the lines of a loop; theTop, theBottom: whether one ends there.
+@@ -132,9 +171,11 @@ private:
+ 
+   std::array<occ::handle<Adaptor3d_Surface>, 2> mySurfs; //!< as given
+   std::array<TouchingTorus, 2>                  myTori;  //!< the wider one first
+-  bool   myIsSwapped = false; //!< the wider one is the second surface
+-  gp_XYZ myO, myE, myS, myZ;  //!< O1, e, z x e and z
++  bool   myIsSwapped  = false; //!< the wider one is the second surface
++  bool   myIsCylinder = false; //!< the wider one is a cylinder
++  gp_XYZ myO, myE, myS, myZ;   //!< O1 (C with a cylinder, and then R1 is 0), e, z x e and z
+   double myR = 0., myR1 = 0., myT = 0., myD = 0.;
++  double myNear = 0.; //!< a cylinder's V no farther than this from the circle is the circle's own
+   double myInside = 1.; //!< 1 where the circles touch from inside, else -1
+   bool   myIsOneLoop = true;
+ };
+@@ -142,21 +183,32 @@ private:
+ //=================================================================================================
+ 
+ bool TouchingToriSection::Init(const occ::handle<Adaptor3d_Surface>& theS1,
+-                               const occ::handle<Adaptor3d_Surface>& theS2)
++                               const occ::handle<Adaptor3d_Surface>& theS2,
++                               const double                          theTolArc)
+ {
+-  mySurfs     = {theS1, theS2};
+-  myIsSwapped = theS1->Torus().MajorRadius() < theS2->Torus().MajorRadius();
++  myNear       = 2. * theTolArc + Precision::PConfusion();
++  mySurfs      = {theS1, theS2};
++  myIsCylinder = theS1->GetType() == GeomAbs_Cylinder || theS2->GetType() == GeomAbs_Cylinder;
++  myIsSwapped  = myIsCylinder ? theS2->GetType() == GeomAbs_Cylinder
++                              : theS1->Torus().MajorRadius() < theS2->Torus().MajorRadius();
+   for (int i = 0; i < 2; ++i)
+   {
+     const Adaptor3d_Surface& aS = *mySurfs[myIsSwapped ? 1 - i : i];
+-    myTori[i].Torus             = aS.Torus();
+-    myTori[i].UFirst            = aS.FirstUParameter();
+-    myTori[i].ULast             = aS.LastUParameter();
+-    myTori[i].VFirst            = aS.FirstVParameter();
+-    myTori[i].VLast             = aS.LastVParameter();
+-  }
+-  const gp_Torus& aT1 = myTori[0].Torus;
+-  const gp_Torus& aT2 = myTori[1].Torus;
++    myTori[i].Position =
++      aS.GetType() == GeomAbs_Cylinder ? aS.Cylinder().Position() : aS.Torus().Position();
++    myTori[i].UFirst = aS.FirstUParameter();
++    myTori[i].ULast  = aS.LastUParameter();
++    myTori[i].VFirst = aS.FirstVParameter();
++    myTori[i].VLast  = aS.LastVParameter();
++  }
++  const Adaptor3d_Surface& aWide  = *mySurfs[myIsSwapped ? 1 : 0];
++  const Adaptor3d_Surface& aTight = *mySurfs[myIsSwapped ? 0 : 1];
++  if (myIsCylinder)
++  {
++    return initCylinder(aWide.Cylinder(), aTight.Torus());
++  }
++  const gp_Torus aT1 = aWide.Torus();
++  const gp_Torus aT2 = aTight.Torus();
+   myR                 = aT1.MinorRadius();
+   myR1                = aT1.MajorRadius();
+   const double aR2    = aT2.MajorRadius();
+@@ -205,6 +257,45 @@ bool TouchingToriSection::Init(const occ::handle<Adaptor3d_Surface>& theS1,
+ 
+ //=================================================================================================
+ 
++bool TouchingToriSection::initCylinder(const gp_Cylinder& theCylinder, const gp_Torus& theTorus)
++{
++  myR = theTorus.MinorRadius();
++  myT = theTorus.MajorRadius();
++  if (myT <= Precision::Confusion() || myR <= Precision::Confusion())
++  {
++    return false;
++  }
++  myZ               = theTorus.Axis().Direction().XYZ();
++  const gp_XYZ aDir = theCylinder.Axis().Direction().XYZ();
++  // From the torus's centre to the nearest point of the cylinder's axis
++  const gp_XYZ aFrom  = theCylinder.Location().XYZ() - theTorus.Location().XYZ();
++  const gp_XYZ aTo    = aFrom - aDir * aFrom.Dot(aDir);
++  const double aUp    = aTo.Dot(myZ);
++  const gp_XYZ aFlat  = aTo - myZ * aUp;
++  const double aApart = aFlat.Modulus();
++  // How far the surfaces are from such a pair, over the whole other curve,
++  // which goes no farther than T + r along the axis
++  const double aOff = std::abs(aUp) + std::abs(aApart - myT) + std::abs(myR - theCylinder.Radius())
++                      + std::abs(aDir.Dot(myZ)) * (myT + myR);
++  if (aOff > Precision::Confusion())
++  {
++    return false;
++  }
++  for (TouchingTorus& aT : myTori)
++  {
++    aT.AxisSign = 1.;
++    aT.TubeSign = 1.;
++  }
++  myInside    = 1.;
++  myIsOneLoop = true;
++  myE         = aFlat / aApart;
++  myS         = myZ.Crossed(myE);
++  myO         = theTorus.Location().XYZ() + myE * myT;
++  return true;
++}
++
++//=================================================================================================
++
+ TouchingToriSection::Place TouchingToriSection::placeAt(const double theT, const int theLoop) const
+ {
+   const double aSin = std::sin(0.5 * theT), aCos = std::cos(0.5 * theT);
+@@ -216,7 +307,9 @@ TouchingToriSection::Place TouchingToriSection::placeAt(const double theT, const
+     const double aDown = M_PI * aSin * aSin, aLeft = M_PI * aCos * aCos;
+     aPlace.W = myInside * myR * std::sin(std::min(aDown, aLeft));
+     aPlace.H = myR * (aDown < aLeft ? std::cos(aDown) : -std::cos(aLeft));
+-    aPlace.Y = 2. * std::sqrt(std::max(0., myR1 * myT * aPlace.W * (myD - aPlace.W))) / myD;
++    aPlace.Y = myIsCylinder
++                 ? 2. * std::sqrt(std::max(0., myT * aPlace.W))
++                 : 2. * std::sqrt(std::max(0., myR1 * myT * aPlace.W * (myD - aPlace.W))) / myD;
+     if (theT > M_PI)
+     {
+       aPlace.Y = -aPlace.Y;
+@@ -245,13 +338,23 @@ Params TouchingToriSection::paramsAt(const Place& thePlace) const
+   Params aRes;
+   for (int i = 0; i < 2; ++i)
+   {
+-    const gp_Ax3& aPos = myTori[i].Torus.Position();
++    const gp_Ax3& aPos  = myTori[i].Position;
++    const int     aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    if (i == 0 && myIsCylinder)
++    {
++      const gp_XYZ aRound = myZ * thePlace.H - myE * thePlace.W;
++      aRes[aFrom]     = std::atan2(aRound.Dot(aPos.YDirection().XYZ()),
++                               aRound.Dot(aPos.XDirection().XYZ()));
++      aRes[aFrom + 1] = lengthAt(pointAt(thePlace).XYZ());
++      continue;
++    }
+     // From the axis outwards; the second torus's axis is d along e
+-    const double aX   = i == 0 ? xAt(thePlace.W) : myT - thePlace.W * (myR1 + myT) / myD;
++    const double aX   = i == 0         ? xAt(thePlace.W)
++                        : myIsCylinder ? myT - thePlace.W
++                                       : myT - thePlace.W * (myR1 + myT) / myD;
+     const gp_XYZ aOut = myE * aX + myS * thePlace.Y;
+     // How far the point is outside the centre circle
+     const double aTube = i == 0 ? -thePlace.W : myInside * thePlace.W;
+-    const int    aFrom = (i == 0) == myIsSwapped ? 2 : 0;
+     aRes[aFrom]        = std::atan2(aOut.Dot(aPos.YDirection().XYZ()), aOut.Dot(aPos.XDirection().XYZ()));
+     aRes[aFrom + 1]    = std::atan2(myTori[i].AxisSign * thePlace.H, aTube);
+   }
+@@ -265,9 +368,17 @@ Params TouchingToriSection::circleParams(const double theAngle) const
+   Params aRes;
+   for (int i = 0; i < 2; ++i)
+   {
+-    const gp_Ax3& aPos  = myTori[i].Torus.Position();
++    const gp_Ax3& aPos  = myTori[i].Position;
+     const gp_XYZ  aOut  = myE * myTori[i].TubeSign;
+     const int     aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    if (i == 0 && myIsCylinder)
++    {
++      const gp_XYZ aRound = myE * std::cos(theAngle) + myZ * std::sin(theAngle);
++      aRes[aFrom]     = std::atan2(aRound.Dot(aPos.YDirection().XYZ()),
++                               aRound.Dot(aPos.XDirection().XYZ()));
++      aRes[aFrom + 1] = lengthAt(myO);
++      continue;
++    }
+     aRes[aFrom]     = std::atan2(aOut.Dot(aPos.YDirection().XYZ()), aOut.Dot(aPos.XDirection().XYZ()));
+     aRes[aFrom + 1] = std::atan2(myTori[i].AxisSign * std::sin(theAngle),
+                                  myTori[i].TubeSign * std::cos(theAngle));
+@@ -283,8 +394,10 @@ bool TouchingToriSection::isWithinBounds(const Params& theParams) const
+   {
+     const TouchingTorus& aT    = myTori[i];
+     const int            aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    const double         aV    = theParams[aFrom + 1];
+     if (!isWithin(theParams[aFrom], aT.UFirst, aT.ULast)
+-        || !isWithin(theParams[aFrom + 1], aT.VFirst, aT.VLast))
++        || !(isLength(aFrom + 1) ? aV >= aT.VFirst - THE_TOL_PAR && aV <= aT.VLast + THE_TOL_PAR
++                                 : isWithin(aV, aT.VFirst, aT.VLast)))
+     {
+       return false;
+     }
+@@ -314,14 +427,55 @@ void TouchingToriSection::addPlace(const double         theW,
+ 
+ //=================================================================================================
+ 
++void TouchingToriSection::addCylinderBounds(std::vector<double>& theTs) const
++{
++  const TouchingTorus& aCyl = myTori[0];
++  // Along V: on both sides of the circle. A U at the circle's top or bottom
++  // meets the curve only there, where its lines end anyhow; y goes as the
++  // root of w, and the rounding of that U would be microns along the tube
++  for (const double aU : {aCyl.UFirst, aCyl.ULast})
++  {
++    const double anAngle = cylinderAngle(aU);
++    const double aW      = -myR * std::cos(anAngle);
++    if (aW > myR * Precision::Angular())
++    {
++      addPlace(aW, myR * std::sin(anAngle), theTs, 1.);
++      addPlace(aW, myR * std::sin(anAngle), theTs, -1.);
++    }
++  }
++  // Along U: above and below the plane. A face that ends at the circle comes
++  // with its bounds twice the two faces' tolerance farther out
++  // (IntTools_FaceFace, CorrectSurfaceBoundaries): what lies between is no
++  // piece of the curve
++  const double aSide = aCyl.Position.Direction().XYZ().Dot(myS);
++  for (const double aV : {aCyl.VFirst, aCyl.VLast})
++  {
++    const double aY = (aV - lengthAt(myO)) * aSide;
++    const double aW = 0.25 * aY * aY / myT;
++    if (std::abs(aY) > myNear && aW <= myR)
++    {
++      const double aH = std::sqrt((myR - aW) * (myR + aW));
++      addPlace(aW, aH, theTs, aY);
++      addPlace(aW, -aH, theTs, aY);
++    }
++  }
++}
++
++//=================================================================================================
++
+ void TouchingToriSection::addBounds(const int            theI,
+                                     const int            theLoop,
+                                     std::vector<double>& theTs) const
+ {
++  if (theI == 0 && myIsCylinder)
++  {
++    addCylinderBounds(theTs);
++    return;
++  }
+   const TouchingTorus& aTorus = myTori[theI];
+-  const gp_Ax3&        aPos   = aTorus.Torus.Position();
+-  const double         aTurn  = (myR1 + myT) / myD;
+-  const double         aWMax  = std::min(myR, myD);
++  const gp_Ax3&        aPos   = aTorus.Position;
++  const double         aTurn  = myIsCylinder ? 1. : (myR1 + myT) / myD;
++  const double         aWMax  = myIsCylinder ? myR : std::min(myR, myD);
+   // Along V: the half plane of a U from the axis meets the curve at one w (a
+   // conic's points by the angle at its focus)
+   for (const double aU : {aTorus.UFirst, aTorus.ULast})
+@@ -458,7 +612,8 @@ void TouchingToriSection::addWLine(const int
+     bool         isFine = anOff <= aMaxOff;
+     for (int i = 0; i < 4 && isFine; ++i)
+     {
+-      isFine = std::abs(std::remainder(aPm[i] - aPa[i], THE_TWO_PI)) <= 0.5 * aMaxTurn;
++      isFine = isLength(i)
++               || std::abs(std::remainder(aPm[i] - aPa[i], THE_TWO_PI)) <= 0.5 * aMaxTurn;
+     }
+     if (isFine || aTb - aTa <= aMinStep)
+     {
+@@ -488,11 +643,18 @@ void TouchingToriSection::addWLine(const int
+     const TouchingTorus& aT    = myTori[i];
+     const int            aFrom = (i == 0) == myIsSwapped ? 2 : 0;
+     aPars[aMid][aFrom]         = fromFirst(aPars[aMid][aFrom], aT.UFirst);
+-    aPars[aMid][aFrom + 1]     = fromFirst(aPars[aMid][aFrom + 1], aT.VFirst);
++    if (!isLength(aFrom + 1))
++    {
++      aPars[aMid][aFrom + 1] = fromFirst(aPars[aMid][aFrom + 1], aT.VFirst);
++    }
+   }
+-  const auto follow = [&aPars](const int theI, const int theBefore) {
++  const auto follow = [&](const int theI, const int theBefore) {
+     for (int k = 0; k < 4; ++k)
+     {
++      if (isLength(k))
++      {
++        continue;
++      }
+       const double aWas = aPars[theBefore][k];
+       aPars[theI][k]    = aWas + std::remainder(aPars[theI][k] - aWas, THE_TWO_PI);
+     }
+@@ -541,9 +703,10 @@ void TouchingToriSection::addCircle(const bool
+                                     const bool                                        theBottom,
+                                     NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const
+ {
+-  // It starts where the first torus's V does. Its parts end at the bounds
+-  // along V and where the other curve ends on it
+-  const double        aStart = myTori[0].VFirst * myTori[0].AxisSign;
++  // It starts where the first torus's V does, or the cylinder's U. Its parts
++  // end at the bounds along it and where the other curve ends on it
++  const double        aStart =
++    myIsCylinder ? cylinderAngle(myTori[0].UFirst) : myTori[0].VFirst * myTori[0].AxisSign;
+   std::vector<double> anAngles;
+   const auto          addAngle = [&](const double theAngle) {
+     const double anAngle = fromFirst(theAngle, aStart) - aStart;
+@@ -563,8 +726,14 @@ void TouchingToriSection::addCircle(const bool
+   {
+     addAngle(-M_PI_2);
+   }
+-  for (const TouchingTorus& aT : myTori)
++  if (myIsCylinder)
++  {
++    addAngle(cylinderAngle(myTori[0].UFirst));
++    addAngle(cylinderAngle(myTori[0].ULast));
++  }
++  for (int i = myIsCylinder ? 1 : 0; i < 2; ++i)
+   {
++    const TouchingTorus& aT = myTori[i];
+     for (const double aV : {aT.VFirst, aT.VLast})
+     {
+       addAngle(std::atan2(aT.AxisSign * std::sin(aV), aT.TubeSign * std::cos(aV)));
+@@ -615,14 +784,17 @@ void TouchingToriSection::AddLines(NCollection_Sequence<occ::handle<IntPatch_Lin
+ 
+ bool IntPatch_TouchingTori::Perform(const occ::handle<Adaptor3d_Surface>&             theS1,
+                                     const occ::handle<Adaptor3d_Surface>&             theS2,
++                                    const double                                      theTolArc,
+                                     NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines)
+ {
+-  if (theS1->GetType() != GeomAbs_Torus || theS2->GetType() != GeomAbs_Torus)
++  const GeomAbs_SurfaceType aType1 = theS1->GetType(), aType2 = theS2->GetType();
++  if (!(aType1 == GeomAbs_Torus && (aType2 == GeomAbs_Torus || aType2 == GeomAbs_Cylinder))
++      && !(aType1 == GeomAbs_Cylinder && aType2 == GeomAbs_Torus))
+   {
+     return false;
+   }
+   TouchingToriSection aSection;
+-  if (!aSection.Init(theS1, theS2))
++  if (!aSection.Init(theS1, theS2, theTolArc))
+   {
+     return false;
+   }
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx
+index 229c4f27..9c60b126 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx
+@@ -21,6 +21,9 @@
+ //! plane and touch (mitcad#7031). They touch along the whole tube circle round
+ //! that point, where a walk has no direction to go, and cross along one more
+ //! curve that meets the circle at its top and bottom. Both are known exactly.
++//! So they are where a cylinder of the tube's radius takes the place of one
++//! torus, its axis tangent to the other's centre circle (mitcad#7878): a bend
++//! that starts tangent to a straight tube.
+ class IntPatch_TouchingTori
+ {
+ public:
+@@ -29,9 +32,10 @@ public:
+   //! Makes the lines of the section of theS1 and theS2 within their bounds:
+   //! the circle as a GLine, the other curve as WLines whose points lie on it.
+   //! Returns false, with theLines as they were, when the surfaces are not such
+-  //! a pair.
++  //! a pair. theTolArc: the tolerance of the surfaces' bounds.
+   Standard_EXPORT static bool Perform(const occ::handle<Adaptor3d_Surface>&             theS1,
+                                       const occ::handle<Adaptor3d_Surface>&             theS2,
++                                      const double                                      theTolArc,
+                                       NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines);
+ };
+ 

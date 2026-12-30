@@ -141,11 +141,13 @@ fn pull(root: &Path) -> Value {
     json!({"cmd": "pull", "root": root.to_string_lossy()})
 }
 
-/// Ben's newer version of the file `name` on the service.
+/// Ben's newer version of the file `name` on the service, a change of every
+/// version before it: one that changed nothing asks nothing (mitcad#7679).
 fn put_theirs(fake: &FakeService, name: &str) {
     let (id, ben) = (file_id(fake, name), ben(fake));
-    let theirs = b"{\"format\":\"mitcad\",\"version\":3,\"theirs\":1}";
-    fake.world().put_version(&id, &ben, theirs, &[]);
+    let number = versions_of(fake, name);
+    let theirs = format!("{{\"format\":\"mitcad\",\"version\":3,\"theirs\":{number}}}");
+    fake.world().put_version(&id, &ben, theirs.as_bytes(), &[]);
 }
 
 /// Writes the design at `full` with the text "later", whole, as the app

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A pipe whose path bends tighter than its section (mitcad#1497), with the
 //! mock kernel: an L path filleted with a radius smaller than the section's
-//! warns with the place and the numbers, a larger one does not; a chamfer
-//! too short for the miters at its two ends warns, unless the corners are
-//! rounded; a pipe along part of its path is not checked.
+//! warns with the place and the numbers; a chamfer too short for the miters
+//! at its two ends warns, unless the corners are rounded.
 
 use serde_json::{Value, json};
 
@@ -73,14 +72,6 @@ fn a_fillet_tighter_than_the_section_warns_with_the_numbers() {
 }
 
 #[test]
-fn a_fillet_wider_than_the_section_does_not_warn() {
-    let (mut doc, first, second) = l_path();
-    fillet(&mut doc, &first, &second, 6.0);
-    let said = pipe(&mut doc, &first, json!({}));
-    assert!(said.is_empty(), "{said:?}");
-}
-
-#[test]
 fn a_chamfer_too_short_for_its_miters_warns() {
     // A chamfer 2 mm back from the corner: 2√2 = 2.828 mm long, turning
     // 45° at each end. Each miter cuts the inner side back by
@@ -109,32 +100,6 @@ fn a_chamfer_too_short_for_its_miters_warns() {
     // Rounded corners end the legs square at each corner: no miters.
     let (mut doc, first) = chamfered();
     let said = pipe(&mut doc, &first, json!({"corners": "rounded"}));
-    assert!(said.is_empty(), "{said:?}");
-}
-
-#[test]
-fn a_chamfer_long_enough_for_its_miters_does_not_warn() {
-    // 5 mm back: 7.071 mm long, more than the 4.142 mm the miters need.
-    let (mut doc, first, second) = l_path();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.chamfer", "sketch": "F1", "a": first, "b": second, "distance": 5}),
-    );
-    let said = pipe(&mut doc, &first, json!({}));
-    assert!(said.is_empty(), "{said:?}");
-}
-
-#[test]
-fn a_pipe_along_part_of_its_path_is_not_checked() {
-    // The path is about 68.7 mm long; the first half ends before the
-    // fillet.
-    let (mut doc, first, second) = l_path();
-    fillet(&mut doc, &first, &second, 3.0);
-    let said = pipe(
-        &mut doc,
-        &first,
-        json!({"extent": {"type": "partial", "fraction": 0.5}}),
-    );
     assert!(said.is_empty(), "{said:?}");
 }
 

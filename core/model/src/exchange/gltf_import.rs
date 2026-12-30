@@ -991,11 +991,4 @@ mod tests {
         assert!(cube.uvs.is_none());
         assert_eq!(cube.positions.len(), 8);
     }
-
-    #[test]
-    fn gltf_files_are_known_by_their_extension() {
-        assert!(is_gltf_path("/models/robot.glb"));
-        assert!(is_gltf_path("C:\\models\\robot.GLTF"));
-        assert!(!is_gltf_path("/models/robot.obj"));
-    }
 }

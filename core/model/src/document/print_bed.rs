@@ -13,7 +13,9 @@
 //! direction in the body's own coordinates that points down onto the bed
 //! (`BodyAttributes::print_down`): a body has one or the other. A direction
 //! needs no face, so it stays as it is where the body's faces change with
-//! the design's options. [`Document::print_bed_down`] gives either as the
+//! the design's options, and it follows the body where a Move/Copy or an
+//! Align turns it (mitcad#7673, `body_directions.rs`).
+//! [`Document::print_bed_down`] gives either as the
 //! direction down; the export, the print plates, print-shaped holes,
 //! filament changes and Print Analysis take it from there.
 //!
@@ -28,15 +30,19 @@ use std::str::FromStr;
 
 use serde_json::{Value, json};
 
-use super::{Document, ModelError, invalid};
+use super::bed_split::bed_piece_down;
+use super::body_directions::{body_turn, turned};
+use super::{DocState, Document, ModelError, PrintDown, invalid};
 use crate::datum::DatumPlane;
 use crate::exchange::BodyKind;
 use crate::features::FeatureDef;
+use crate::features::cut_walls::{FaceFinder, OwnNames};
 use crate::features::geom_ref::GeomRef;
-use crate::features::renamed::faces_found;
 use crate::ids::BodyUid;
 use crate::kernel::{FaceInfo, Kernel, KernelError};
+use crate::recompute::Recomputed;
 use crate::topo::FaceName;
+use crate::transform::Transform;
 
 /// Why a print bed face whose face the body no longer has cannot be used.
 pub(crate) const GONE: &str = "the print bed face is gone";
@@ -72,7 +78,9 @@ impl PrintOrientation {
         }
     }
 
-    /// A body's orientation in its attributes, None without one.
+    /// A body's orientation in its attributes, None without one: a
+    /// direction as it is kept, before what moves the body
+    /// (`body_directions.rs`).
     pub(crate) fn of(attributes: &super::BodyAttributes) -> Option<Self> {
         match (&attributes.print_bed_face, attributes.print_down) {
             (Some(face), _) => Some(Self::Face(face.clone())),
@@ -116,6 +124,61 @@ fn face_names(face: &FaceInfo) -> Vec<FaceName> {
         .collect()
 }
 
+impl DocState {
+    /// Whether the design has print-shaped or print-bridged holes, which
+    /// take their direction from the bed (mitcad#1515, mitcad#1516), or
+    /// splits for the print bed, which lay their bodies by it
+    /// (mitcad#2942): a change of a print orientation evaluates them again.
+    pub(super) fn reads_print_orientations(&self) -> bool {
+        self.has_bed_splits()
+            || self.features.iter().any(|entry| {
+                matches!(&entry.def, FeatureDef::Hole(hole)
+                if !hole.print_shape.is_round() || !hole.print_bridging.is_none())
+            })
+    }
+
+    /// Whether a body's print orientation is kept otherwise than in
+    /// `before`, as evaluation reads it.
+    pub(super) fn print_orientations_differ(&self, before: &DocState) -> bool {
+        use crate::recompute::print_bed_of;
+        self.body_attributes.keys().any(|body| {
+            print_bed_of(&self.body_attributes, *body)
+                != print_bed_of(&before.body_attributes, *body)
+        })
+    }
+}
+
+/// [`Document::print_orientation`] in the design `state`, evaluated to
+/// `result`, as it is after the first `count` features of the timeline, and
+/// whether it is a direction no move turns (`PrintDown::is_as_it_lies`). The
+/// one reading of the open design and of one read for a link
+/// (`linked_looks.rs`, mitcad#7674).
+pub(super) fn print_orientation_after<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &Recomputed<K::Shape>,
+    count: usize,
+    uid: BodyUid,
+) -> Option<(PrintOrientation, bool)> {
+    let results = &result.results[..count.min(result.results.len())];
+    let attributes = state.body_attributes.get(&uid);
+    if let Some(face) = attributes.and_then(|a| a.print_bed_face.as_ref()) {
+        return Some((PrintOrientation::Face(face.clone()), false));
+    }
+    if let Some(down) = attributes.and_then(|a| a.print_down) {
+        let shown = down.shown(&body_turn(results, uid));
+        return Some((PrintOrientation::Down(shown), down.is_as_it_lies()));
+    }
+    // A piece's, turned by what moved the piece.
+    let (down, lies) = bed_piece_down(kernel, state, result, count, uid)?;
+    let down = if lies {
+        down
+    } else {
+        turned(down, &body_turn(results, uid))
+    };
+    Some((PrintOrientation::Down(down), lies))
+}
+
 impl<K: Kernel> Document<K> {
     /// A body's print bed face at the marker, or None when it has none.
     pub fn print_bed_face(&self, uid: BodyUid) -> Option<PrintBedFace> {
@@ -134,16 +197,27 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// A body's print orientation as assigned (mitcad#2910): its print
-    /// bed face, or its direction; None without one. A piece of a Split for
-    /// the print bed without one of its own has its body's as a direction
-    /// (mitcad#2942, `bed_split.rs`).
+    /// A body's print orientation (mitcad#2910): its print bed face as
+    /// assigned, or its direction as it is on the body at the marker; None
+    /// without one. A piece of a Split for the print bed without one of its
+    /// own has its body's as a direction (mitcad#2942, `bed_split.rs`).
     pub fn print_orientation(&self, uid: BodyUid) -> Option<PrintOrientation> {
-        self.state
-            .body_attributes
-            .get(&uid)
-            .and_then(PrintOrientation::of)
-            .or_else(|| self.bed_piece_orientation(uid))
+        let count = self.result.results.len();
+        print_orientation_after(self.kernel(), &self.state, &self.result, count, uid)
+            .map(|(orientation, _)| orientation)
+    }
+
+    /// The direction down of a body's print bed face at the marker, its
+    /// outward normal, turned by `by`: for a new body of the shape moved by
+    /// that, on which the face has no name to be kept by (mitcad#7680). Also
+    /// of a body that is not printed now, which keeps its face too; None
+    /// without a face, or when it is gone or not planar.
+    #[doc(hidden)]
+    pub fn print_bed_face_down(&self, uid: BodyUid, by: &Transform) -> Option<PrintDown> {
+        let attributes = self.state.body_attributes.get(&uid)?;
+        let face = attributes.print_bed_face.as_deref()?;
+        let plane = self.find_print_bed_face(uid, face).1.ok()?;
+        PrintDown::of(turned(plane.normal(), by))
     }
 
     /// How a body lies on the bed by its print orientation at the marker
@@ -202,9 +276,11 @@ impl<K: Kernel> Document<K> {
                         self.body_name(uid)
                     )));
                 }
-                let down = super::PrintDown::of(direction).ok_or_else(|| {
-                    invalid("the direction down onto the print bed must have a length")
-                })?;
+                let down = self
+                    .direction_to_keep(uid, direction, attributes.print_down)
+                    .ok_or_else(|| {
+                        invalid("the direction down onto the print bed must have a length")
+                    })?;
                 attributes.print_bed_face = None;
                 attributes.print_down = Some(down);
             }
@@ -250,16 +326,10 @@ impl<K: Kernel> Document<K> {
         mitcad_vec3::unit(placement.apply_vector(bed.down))
     }
 
-    /// Whether the design has print-shaped or print-bridged holes, which
-    /// take their direction from the bed (mitcad#1515, mitcad#1516), or
-    /// splits for the print bed, which lay their bodies by it
-    /// (mitcad#2942): a change of a print orientation evaluates them again.
+    /// Whether a change of a print orientation evaluates features again
+    /// ([`DocState::reads_print_orientations`]).
     fn print_shaped_holes(&self) -> bool {
-        self.state.has_bed_splits()
-            || self.state.features.iter().any(|entry| {
-                matches!(&entry.def, FeatureDef::Hole(hole)
-                if !hole.print_shape.is_round() || !hole.print_bridging.is_none())
-            })
+        self.state.reads_print_orientations()
     }
 
     /// A body's print orientation in the `bodies` query (mitcad#2910):
@@ -303,7 +373,8 @@ impl<K: Kernel> Document<K> {
             return (Vec::new(), self.resolve_plane(&reference));
         };
         let names: Vec<Vec<FaceName>> = listed.iter().map(face_names).collect();
-        let found = faces_found(&names, &name);
+        let walls = OwnNames::of(self.cut_walls_on(uid));
+        let found = FaceFinder::new(&names, &walls).found(&name);
         if found.is_empty() {
             return (Vec::new(), Err(GONE.to_owned()));
         }
@@ -319,6 +390,20 @@ impl<K: Kernel> Document<K> {
             resolved.map_err(|_| NOT_PLANAR.to_owned())
         };
         (faces, plane)
+    }
+
+    /// The place of a body's print bed face among the body's faces at the
+    /// marker, in the kernel's order (mitcad#7670: Copy, whose pasted body
+    /// names its faces anew); None without one or when it is gone.
+    pub(super) fn print_bed_face_place(&self, uid: BodyUid) -> Option<u32> {
+        let attributes = self.state.body_attributes.get(&uid)?;
+        let name = FaceName::from_str(attributes.print_bed_face.as_deref()?).ok()?;
+        let listed = self.kernel().faces(self.body_shape(uid)?).ok()?;
+        let names: Vec<Vec<FaceName>> = listed.iter().map(face_names).collect();
+        // (A cut's wall in a sheet by its other name too, mitcad#7782.)
+        let walls = OwnNames::of(self.cut_walls_on(uid));
+        let place = FaceFinder::new(&names, &walls).found(&name).first()?.0;
+        u32::try_from(place).ok()
     }
 
     /// Sets the face of a body that lies on the print bed, a planar face of
@@ -367,7 +452,8 @@ impl<K: Kernel> Document<K> {
         let name = FaceName::from_str(face.trim())
             .map_err(|e| invalid(format!("{face} is no face name: {e}")))?;
         match self.kernel().count_faces(shape, &name) {
-            Ok(0) => {
+            // (Not a cut's wall in a sheet by its other name, mitcad#7450.)
+            Ok(0) if self.other_wall_names(uid, &name).is_empty() => {
                 return Err(invalid(format!(
                     "{} has no face {name} at the timeline marker",
                     self.body_name(uid)

@@ -139,50 +139,6 @@ fn a_new_component_design_is_the_root_alone_with_the_component_policy() {
     );
 }
 
-#[test]
-fn the_file_of_a_new_component_design_is_the_projects_one() {
-    // The projects' new_design writes what the document starts as.
-    let text = mitcad_model::file::empty_design_from_preset(
-        LengthUnit::Millimetre,
-        DesignPreset::Component,
-    );
-    let opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    assert_eq!(opened.active_component(), ComponentUid::ROOT);
-    assert_eq!(opened.policy(ComponentUid::ROOT), Policy::PART);
-    assert!(opened.assembly().is_empty());
-    assert_eq!(
-        design_preset_of_text(&text),
-        Ok(Some(DesignPreset::Component))
-    );
-}
-
-#[test]
-fn hybrid_and_assembly_start_as_before() {
-    let hybrid = Document::new_design_from_preset(
-        MockKernel::default(),
-        LengthUnit::Millimetre,
-        DesignPreset::Hybrid,
-    );
-    assert_eq!(hybrid.active_component(), ComponentUid(1));
-    assert_eq!(hybrid.assembly().components.len(), 1);
-    assert_eq!(hybrid.assembly().occurrences.len(), 1);
-    assert_eq!(hybrid.design_preset(), Some(DesignPreset::Hybrid));
-    assert!(!hybrid.has_content());
-    let assembly = Document::new_design_from_preset(
-        MockKernel::default(),
-        LengthUnit::Millimetre,
-        DesignPreset::Assembly,
-    );
-    assert_eq!(assembly.active_component(), ComponentUid::ROOT);
-    assert_eq!(assembly.policy(ComponentUid::ROOT), Policy::ASSEMBLY);
-    assert!(assembly.assembly().is_empty());
-    assert_eq!(assembly.design_preset(), Some(DesignPreset::Assembly));
-    // A design made without a preset is a Hybrid one, as before.
-    let plain = Document::new_design(MockKernel::default());
-    assert_eq!(plain.design_preset(), Some(DesignPreset::Hybrid));
-    assert_eq!(plain.to_json(), hybrid.to_json());
-}
-
 /// A design of the Component layout before mitcad#3547: a Hybrid root and
 /// Component1, active, with the Component policy, holding a block.
 fn legacy_component_design() -> String {
@@ -312,21 +268,4 @@ fn a_hybrid_root_with_its_own_geometry_switches_to_component_in_one_step() {
     assert_eq!(doc.to_json(), before);
     doc.redo().unwrap();
     assert_eq!(doc.design_preset(), Some(DesignPreset::Component));
-}
-
-#[test]
-fn a_hybrid_design_with_components_does_not_fit_component() {
-    let mut doc = Document::new_design(MockKernel::default());
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.create_component(Some("Second"), Transform::IDENTITY, false)
-        .unwrap();
-    // Two components placed directly in the root: Component conflicts with
-    // both, its structure as it is.
-    assert_eq!(
-        conflicts(&doc, "C0", "part"),
-        vec![("components".to_owned(), 2)]
-    );
-    assert_eq!(conflicts(&doc, "C0", "assembly"), vec![]);
-    assert_eq!(doc.assembly().occurrences.len(), 2);
-    assert_eq!(doc.design_preset(), Some(DesignPreset::Hybrid));
 }

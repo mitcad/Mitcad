@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic 40 mm slot profile of the UI test build-replace-profile (mitcad#7465): a square of 40 with four slots 8 wide and 9 deep, L long (1000 mm), with the mount frames of a profile; its Build block is in build-replace-profile-library.json."},
+  {"cmd": "add_parameter", "name": "w", "expression": "40 mm"},
+  {"cmd": "add_parameter", "name": "deep", "expression": "9 mm"},
+  {"cmd": "add_parameter", "name": "wide", "expression": "8 mm"},
+  {"cmd": "add_parameter", "name": "L", "expression": "1000 mm"},
+  {"cmd": "add_feature", "name": "Section", "def": {"type": "box", "plane": "xy", "corner": [-20, -20], "length": "w", "width": "w", "height": "L", "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "Slot 1", "def": {"type": "box", "plane": "xy", "corner": [11, -4], "length": "deep", "width": "wide", "height": "L", "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "name": "Slot 2", "def": {"type": "box", "plane": "xy", "corner": [-20, -4], "length": "deep", "width": "wide", "height": "L", "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "name": "Slot 3", "def": {"type": "box", "plane": "xy", "corner": [-4, 11], "length": "wide", "width": "deep", "height": "L", "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "name": "Slot 4", "def": {"type": "box", "plane": "xy", "corner": [-4, -20], "length": "wide", "width": "deep", "height": "L", "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "name": "mount:end_a", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "add_feature", "name": "mount:end_b", "def": {"type": "joint_origin", "geometry": {"body": "F1.b0", "face": "F1:top"}}},
+  {"cmd": "add_feature", "name": "mount:slot_x+_1", "def": {"type": "joint_origin", "geometry": {"origin": [20, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}}},
+  {"cmd": "add_feature", "name": "mount:slot_x-_1", "def": {"type": "joint_origin", "geometry": {"origin": [-20, 0, 0], "normal": [-1, 0, 0], "x_axis": [0, 0, 1]}}},
+  {"cmd": "add_feature", "name": "mount:slot_y+_1", "def": {"type": "joint_origin", "geometry": {"origin": [0, 20, 0], "normal": [0, 1, 0], "x_axis": [0, 0, 1]}}},
+  {"cmd": "add_feature", "name": "mount:slot_y-_1", "def": {"type": "joint_origin", "geometry": {"origin": [0, -20, 0], "normal": [0, -1, 0], "x_axis": [0, 0, 1]}}},
+  {"expect": {"bodies": 1}}
+]

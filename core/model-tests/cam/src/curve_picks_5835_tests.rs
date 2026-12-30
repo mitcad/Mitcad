@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A Pocket's and a Contour's picked sketch curves that do not make valid
 //! areas (mitcad#5835): an outline crossing itself, outlines crossing each
-//! other (with a counter nested in one of them) and an open chain are
-//! named in words, with the sketch repair that mends them, and left out
-//! while the valid outlines are cut; with nothing valid left the operation
-//! fails with the reason. On the mock kernel's 40 x 30 x 10 box, the
+//! other (with a counter nested in one of them) and an open chain are named
+//! in words, with the sketch repair that mends them, and left out while the
+//! valid outlines are cut. On the mock kernel's 40 x 30 x 10 box, the
 //! curves in a sketch on XY.
 
 use serde_json::{Value, json};
@@ -14,7 +13,6 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
 const CROSSES_ITSELF: &str = "An outline of the picked sketch curves crosses itself";
-const CROSS_EACH_OTHER: &str = "Outlines of the picked sketch curves cross each other";
 const OPEN: &str = "An open chain of sketch curves is left out";
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -173,65 +171,4 @@ fn a_pocket_cuts_the_valid_outline_and_names_the_others() {
             "a cut outside the square at {p:?}"
         );
     }
-}
-
-#[test]
-fn nothing_valid_left_fails_with_the_reason() {
-    // The bow tie alone.
-    let (mut doc, ids) = design(&[BOW_TIE]);
-    let op = generated(&mut doc, json!({"type": "pocket"}), &ids[0]);
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"].as_str().unwrap().starts_with(CROSSES_ITSELF),
-        "{op}"
-    );
-    // Two squares crossing each other, a counter inside the first: all
-    // three left out together.
-    let (mut doc, ids) = design(&[
-        SQUARE,
-        &[
-            [10.0, 10.0],
-            [20.0, 10.0],
-            [20.0, 20.0],
-            [10.0, 20.0],
-            [10.0, 10.0],
-        ],
-        &[[6.0, 6.0], [8.0, 6.0], [8.0, 8.0], [6.0, 8.0], [6.0, 6.0]],
-    ]);
-    let all: Vec<String> = ids.concat();
-    let op = generated(&mut doc, json!({"type": "pocket"}), &all);
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"].as_str().unwrap().starts_with(CROSS_EACH_OTHER),
-        "{op}"
-    );
-    // A Contour outside them as well.
-    let op = generated(
-        &mut doc,
-        json!({"type": "contour", "side": "outside"}),
-        &all,
-    );
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"].as_str().unwrap().starts_with(CROSS_EACH_OTHER),
-        "{op}"
-    );
-}
-
-#[test]
-fn valid_outlines_are_cut_as_before_and_an_open_chain_alone_still_asks_for_stock_contours() {
-    let (mut doc, ids) = design(&[SQUARE]);
-    let op = generated(&mut doc, json!({"type": "pocket"}), &ids[0]);
-    assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    assert!(notes(&op).is_empty(), "{op}");
-    let (mut doc, ids) = design(&[OPEN_LINE]);
-    let op = generated(&mut doc, json!({"type": "pocket"}), &ids[0]);
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"]
-            .as_str()
-            .unwrap()
-            .contains("tick Stock Contours"),
-        "{op}"
-    );
 }

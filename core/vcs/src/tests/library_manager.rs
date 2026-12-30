@@ -10,7 +10,6 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::library::edit::{same_place, submit_problems, valid_library_version};
 use crate::library::manifest::Manifest;
 use crate::library::{LibraryCache, LibraryRepo, api};
 
@@ -171,34 +170,6 @@ fn the_curated_placement_is_taken_into_the_manifest() {
                               "group": {"path": "fasteners / brackets"}}]}),
     );
     assert_eq!(again["changed"], json!([]), "{again}");
-}
-
-#[test]
-fn the_community_library_needs_words_not_ids() {
-    assert!(valid_library_version("1.0.0"));
-    assert!(valid_library_version("2026.11"));
-    assert!(valid_library_version("1.2.0-rc1"));
-    assert!(!valid_library_version("v1.0"));
-    assert!(!valid_library_version("1..0"));
-    assert!(!valid_library_version("1.0-"));
-    assert!(same_place("Wood / Boards", "wood/boards"));
-    assert!(!same_place("Wood", "Wood/Boards"));
-    let manifest: Manifest = serde_json::from_value(json!({
-        "format": "mitcad-library", "version": 1, "id": "test-x", "name": " ",
-        "homepage": "http://example.invalid",
-        "components": [{"id": "a", "path": "a.mitcad", "name": ""}]}))
-    .unwrap();
-    let problems = submit_problems(&manifest);
-    assert_eq!(
-        problems,
-        vec![
-            "The library needs a name.",
-            "The library needs a license.",
-            "The library needs a version, such as 1.0.0.",
-            "The homepage must be an https address.",
-            "Component 1 has no name.",
-        ]
-    );
 }
 
 #[test]

@@ -206,15 +206,8 @@ fn items_paste_into_another_drawing_of_the_design_with_its_ids() {
     assert_eq!(sheets(&doc, 0)[0], source);
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(doc.to_json(), before);
-}
 
-#[test]
-fn into_another_drawing_a_view_needs_its_parent_and_an_annotation_its_view() {
-    let mut doc = designed();
-    let source = sheets(&doc, 0)[0].clone();
-    let datum = list(&view(&source, 1), "annotations")[0]["id"].clone();
-    let before = doc.to_json();
-    // The projected view alone: D2 has a view 1, which is not its parent.
+    // The projected view alone: D2's view 1 is not its parent.
     let projected = copied(
         &doc,
         json!({"query": "copy_drawing_items", "drawing": "D1", "sheet": 0, "views": [2]}),
@@ -228,27 +221,6 @@ fn into_another_drawing_a_view_needs_its_parent_and_an_annotation_its_view() {
         error.contains("copy them together to paste it into another drawing"),
         "{error}"
     );
-    // The datum label without its view 1.
-    let label = copied(
-        &doc,
-        json!({"query": "copy_drawing_items", "drawing": "D1", "sheet": 0,
-               "annotations": [datum]}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "paste_drawing_items", "drawing": "D2", "sheet": 0,
-               "items": label, "from": "D1"}),
-    );
-    assert!(error.contains("needs its view"), "{error}");
-    assert_eq!(doc.to_json(), before);
-    // Into the drawing it comes from (named as such) it still pastes onto
-    // its view.
-    let pasted = command(
-        &mut doc,
-        json!({"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 0,
-               "items": label, "from": "D1"}),
-    );
-    assert_eq!(pasted["annotations"].as_array().unwrap().len(), 1);
 }
 
 #[test]

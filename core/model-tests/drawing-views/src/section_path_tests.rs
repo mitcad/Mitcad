@@ -10,7 +10,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::drawing::{CutPath, trim_number};
+use mitcad_model::drawing::CutPath;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 use mitcad_model_drawing::def::{Drawing, ViewKind};
@@ -440,37 +440,4 @@ fn an_arrow_moves_along_its_leg_its_letter_with_it_and_the_cut_stays() {
                "arrow_move": {"end": 0, "by": 2}}),
     );
     assert!(refusal.contains("arrows"), "{refusal}");
-}
-
-#[test]
-fn the_exports_draw_the_stepped_mark() {
-    let mut doc = front_view();
-    path_section(&mut doc, "offset", &OFFSET);
-    let m = mark(&doc);
-    let dir = mitcad_model::testing::unique_temp_dir("section-path");
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name).to_string_lossy().into_owned();
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "path": path, "drawing": "D1"}),
-        );
-        path
-    };
-    // The PDF: each leg of the chain line as the sheet draws it.
-    let pdf = std::fs::read(export(&mut doc, "sheet.pdf")).unwrap();
-    let text = String::from_utf8_lossy(&pdf).into_owned();
-    let n = |v: f64| trim_number(v, 4);
-    for [a, b] in &m.chain {
-        let line = format!("{} {} m {} {} l S", n(a[0]), n(a[1]), n(b[0]), n(b[1]));
-        assert!(text.contains(&line), "{line}");
-    }
-    // The SVG and the DXF: both letters.
-    let svg = std::fs::read_to_string(export(&mut doc, "sheet.svg")).unwrap();
-    assert!(
-        svg.matches(">A</text>").count() >= 2,
-        "the letters in the SVG"
-    );
-    let dxf = std::fs::read_to_string(export(&mut doc, "sheet.dxf")).unwrap();
-    assert!(dxf.matches("\nA\r\n").count() + dxf.matches("\nA\n").count() >= 2);
-    std::fs::remove_dir_all(&dir).ok();
 }

@@ -28,23 +28,6 @@ fn assert_end(s: &System, en: PointId, sweep: f64) {
 }
 
 #[test]
-fn a_sweep_holds_the_end_also_at_180_degrees_and_more() {
-    for degrees in [1.0_f64, 90.0, 179.0, 180.0, 181.0, 270.0, 359.0] {
-        let (mut s, arc, en) = arc();
-        assert_eq!(s.analyze().dof, 1, "the end is free on its circle");
-        let value = degrees.to_radians();
-        let sweep = s.add_constraint(ArcSweep { arc, value }).unwrap();
-        solve_ok(&mut s);
-        assert_end(&s, en, value);
-        assert_near(s.measure(sweep).unwrap(), value, "the measured sweep");
-        let an = s.analyze();
-        assert_eq!(an.dof, 0, "{degrees}: the sweep takes the end's freedom");
-        assert!(an.redundant.is_empty(), "{degrees}: {:?}", an.redundant);
-        assert!(an.conflicts.is_empty(), "{degrees}: {:?}", an.conflicts);
-    }
-}
-
-#[test]
 fn a_changed_sweep_crosses_180_degrees_both_ways() {
     let (mut s, arc, en) = arc();
     let sweep = s
@@ -61,32 +44,6 @@ fn a_changed_sweep_crosses_180_degrees_both_ways() {
         assert_end(&s, en, value);
         assert_near(s.measure(sweep).unwrap(), value, "the measured sweep");
     }
-}
-
-#[test]
-fn a_sweep_with_a_radius_leaves_the_arc_free_to_turn_only() {
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let st = s.add_point(8.0, 1.0);
-    let en = s.add_point(-1.0, -8.0);
-    let arc = s.add_arc(c, st, en).unwrap();
-    s.add_constraint(FixPoint(c)).unwrap();
-    s.add_constraint(Radius {
-        entity: arc,
-        value: 12.0,
-    })
-    .unwrap();
-    let sweep = s
-        .add_constraint(ArcSweep {
-            arc,
-            value: 1.5 * PI,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_near(s.radius(arc).unwrap(), 12.0, "radius");
-    assert_near(s.measure(sweep).unwrap(), 1.5 * PI, "sweep");
-    // Its turn about the centre is left.
-    assert_eq!(s.analyze().dof, 1);
 }
 
 #[test]

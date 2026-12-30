@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Resolve Missing Links... (mitcad#7826), run 2 of the missing links test:
+# the design saved by run 1 opened again, where Plate and Nut still have the
+# warning and Pin has none.
+#   1. Resolve Missing Links... of the root's menu lists both; Search a
+#      Folder... of the renamed folder finds both.
+#   2. Repair, with the project's other designs: no warning is left, one undo
+#      step, and the closed shelf.mitcad is repaired.
+#   3. The command then finds nothing missing.
+# Run by tools/ui-missing-links-test.sh, with MITCAD_TEST_WORK the folder of
+# project/ (forward slashes). ASCII only.
+expect-ever '^Missing links: Plate, Nut$' 60
+expect-ever '^Browser linked file of Root/Plate:1: missing$'
+expect-never '^Browser linked file of Root/Pin:1: missing$'
+wait-idle
+capture-undo-depth opened
+
+mark
+context-menu-logged '^Browser Root at ' 'Resolve Missing Links'
+wait-log '^Resolve Missing Links dialog opened: 2 missing: Plate [(]plate[.]mitcad[)], Nut [(]nut[.]mitcad[)]$' 30
+focus-dialog '^Resolve Missing Links$' 20
+button '^Search a Folder' missingLinksSearch
+focus-dialog '^Search a Folder$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/project/stock"
+key Return
+wait-log '^Missing links: searched .*/stock: 2 of 2 found$' 30
+focus-dialog '^Resolve Missing Links$' 20
+button '^Repair$'
+wait-log '^Resolve Missing Links: 0 updated; ' 60
+wait-log '^Project links repaired: ' 60
+wait-idle
+focus-main
+expect-log '^Missing links: none$'
+expect-log '^Browser linked file of Root/Plate:1: found$'
+expect-undo-depth ${opened} 1
+
+mark
+command assemble.resolve_missing_links
+wait-log '^Resolve Missing Links: none missing$' 20
+command file.save
+wait-log '^Version recorded: asm[.]mitcad ' 30
+wait-idle
+expect-never 'TestDriver: FAIL'
+quit

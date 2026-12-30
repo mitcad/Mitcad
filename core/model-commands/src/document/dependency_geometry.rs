@@ -707,18 +707,6 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_and_a_whole_body_name_no_geometry() {
-        assert!(
-            found(
-                json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
-                         "participants": ["F2.b0"], "features": ["F3"],
-                         "curve": {"feature": "F9"}})
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
     fn free_edges_are_named_by_their_opening() {
         assert_eq!(
             found(

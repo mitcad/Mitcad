@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-curved-profile.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-curved-profile.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-curved-profile.mitcad-ui
 ui_start_display
@@ -53,7 +53,10 @@ curved() {
   ui_expect_log 'TestDriver: done' "$name: the arrow, the hidden rows, the cut and its edit"
 }
 
-curved "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  curved "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   curved "Docked" --chrome=docked
 fi

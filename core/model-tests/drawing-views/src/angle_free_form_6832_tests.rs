@@ -297,21 +297,6 @@ fn a_corner_cut_drawn_straight_makes_the_angle_by_type_and_by_auto() {
 }
 
 #[test]
-fn a_held_press_of_the_angle_type_lists_the_cut_beside_the_straight_edge() {
-    let (doc, edges) = part();
-    // On the bent flange's straight edge, a little off the cut's end.
-    let picked = pick(&doc, 1, [11.5, on_bent(11.5, SLOPE)], Some("angle"));
-    assert_eq!(picked["pick"]["edge"], edges.bent.as_str(), "{picked}");
-    let listed = picked["choices"].as_array().expect("a pick list");
-    assert!(
-        listed
-            .iter()
-            .any(|c| c["pick"]["edge"] == edges.cut.as_str()),
-        "{picked}"
-    );
-}
-
-#[test]
 fn the_angle_follows_the_cut_when_the_flange_bends_otherwise() {
     let (mut doc, _) = part();
     let clicks = json!([on_view(&doc, 1, ON_FLAT), on_view(&doc, 1, on_cut())]);

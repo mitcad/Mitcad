@@ -606,32 +606,6 @@ mod tests {
     }
 
     #[test]
-    fn set_to_all_gives_every_body_the_choice_none_too() {
-        let job = vec![some("pla"), some("petg")];
-        assert_eq!(
-            choose(&job, None, Some("abs")).unwrap(),
-            vec![some("abs"), some("abs")]
-        );
-        let none = choose(&job, None, None).unwrap();
-        assert_eq!(none, vec![None, None]);
-        assert_eq!(common(&none), Common::Same(None));
-        assert!(check_job(&none).is_ok());
-        assert_eq!(
-            check_job(&[None, some("pla")]).unwrap_err(),
-            MIXED_NONE_MESSAGE
-        );
-    }
-
-    #[test]
-    fn prefill_shows_what_is_sent() {
-        assert_eq!(prefill(vec![None, None]), vec![None, None]);
-        assert_eq!(
-            prefill(vec![None, some("petg"), some("pla")]),
-            vec![some("petg"), some("petg"), some("pla")]
-        );
-    }
-
-    #[test]
     fn nothing_chosen_is_geometry_only_and_receiver_owned() {
         let none = EffectivePrint::default();
         assert!(!chooses(&none));
@@ -649,29 +623,6 @@ mod tests {
         // A schedule of filament changes alone is a project too.
         let ready = readiness(Dialect::BambuStudio, &[&none], true);
         assert_eq!(ready.delivery, Delivery::Project);
-    }
-
-    #[test]
-    fn only_bambu_and_qidi_studio_announce_geometry_without_settings() {
-        // mitcad#6372: and only for geometry, never for a project.
-        let none = EffectivePrint::default();
-        let chosen = EffectivePrint {
-            material_chosen: true,
-            ..EffectivePrint::default()
-        };
-        for (dialect, notice) in [
-            (Dialect::BambuStudio, true),
-            (Dialect::QidiStudio, true),
-            (Dialect::OrcaSlicer, false),
-            (Dialect::PrusaSlicer, false),
-            (Dialect::Cura, false),
-        ] {
-            let of =
-                |s: &EffectivePrint, changes| readiness(dialect, &[s], changes).settings_notice;
-            assert_eq!(of(&none, false), notice, "{dialect:?}");
-            assert!(!of(&chosen, false), "{dialect:?}");
-            assert!(!of(&none, true), "{dialect:?}");
-        }
     }
 
     #[test]

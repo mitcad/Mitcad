@@ -73,8 +73,7 @@ namespace `cmd`: the Browser has a helper function of that name.
   `Added sheet face of 1 profile(s), library rules Shop 1.5` from Face;
   `Sheet rules changed in the library: use` or `keep` from the panel's note.
 
-The UI test `tools/ui-sheet-rules-library-test.sh` and the ctest
-`app.ui-windows-sheet-rules-library` run
+The UI test `tools/ui-sheet-rules-library-test.sh` runs
 `tools/ui-scripts/sheet-rules-library.mitcad-ui`; the menu's entries are in
 `tools/ui-libraries-menu-test.sh` and
 `tools/ui-windows-libraries-menu-test.ps1`.

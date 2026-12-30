@@ -22,6 +22,7 @@ import time
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import gui_lock
+from ui_own_folders import own_folders
 
 
 def private_record(path):
@@ -139,6 +140,7 @@ def run(app, cli, output, binary_path=None):
                 for variable in ("MITCAD_SETTINGS_DIR", "MITCAD_AUTOSAVE_DIR", "MITCAD_PROJECTS_DIR",
                                  "MITCAD_THUMBNAIL_DIR", "MITCAD_CRASH_DIR"):
                     own_env[variable] = str(own / variable.lower())
+                own_folders(own_env, own, out)
                 script = ["wait-idle", "expect-ever 'MCP live instance:'",
                           "expect-file '" + str(work / ("activate-" + label)) + "' 60",
                           "expect-assistant-setup window-activate"]

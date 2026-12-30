@@ -26,7 +26,8 @@
 use std::ops::Range;
 
 use crate::amg::Rect;
-use crate::parallel;
+use crate::error::FeaError;
+use crate::{memory, parallel};
 
 /// The share of a degree of freedom's own diagonal entry below which what
 /// the block's other ones leave of it is rounding: it is not moved.
@@ -87,6 +88,12 @@ pub(crate) struct Smoother {
 }
 
 impl Smoother {
+    /// Whether the system has the memory for the smoother of `a`: its values,
+    /// by far the most of it.
+    pub(crate) fn has_room(a: &Rect) -> Result<(), FeaError> {
+        memory::check_room::<f32>(a.nnz())
+    }
+
     /// Colors the blocks of `a`, copies their rows and inverts its diagonal
     /// blocks.
     pub(crate) fn new(a: &Rect, block_start: &[usize]) -> Self {

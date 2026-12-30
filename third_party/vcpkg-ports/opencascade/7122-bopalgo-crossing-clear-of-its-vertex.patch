@@ -1,0 +1,275 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::PerformEF: a crossing of an edge and a face that lies
+clear of the edge's vertex is a vertex of its own (mitcad#7122).
+
+The case: a pipe that grazes a band 0.0001 mm thick at its end. A seam along
+the pipe starts 3e-6 mm below the band's top, within its vertex's tolerance
+of 6.4e-6 mm, and rises through the top 0.0023 mm on. Their join was valid,
+but with an edge and vertices of a tolerance of 0.012 mm on four faces, and
+no later join of two such bodies held.
+
+The cause: the common part of such an edge and the face reaches from the
+crossing to the vertex, for the edge lies within the tolerances of the face
+all the way. PerformEF takes the crossing for the vertex's then and widens
+the vertex to reach it, up to 1e4 times its tolerance. Two edges between two
+vertices of 0.0023 mm, one straight and one curved, 0.012 mm apart, were
+taken for one after that (ForceInterfEE, which allows for the vertices'
+tolerances).
+
+Now PerformEF makes the crossing a vertex and splits the edge there when the
+edge is on the two sides of the face before and after the point, and the
+point is clear of the vertex: the two spheres of tolerance are apart, with a
+piece of the edge as long as both between them (a distance of more than
+twice the sum of the tolerances and the operation's fuzzy value: what the
+fuzzy value covers is one place). The tolerance is that of the arguments'
+widest vertex, one limit for the whole operation: of two edges side by side,
+crossing equally far from their ends, one with a wide vertex and one with a
+tight one, both are split or neither (one split alone left an edge 1.6e-5 mm
+long inside a face). In the reported join that limit is 3.6e-4 mm.
+And the edge really leaves the face between the two: somewhere there it is
+more than 2.5e-7 mm off: Precision::Confusion of the edge and of the face, and
+a quarter more (mitcad#8046), for a gap just at that sum is as much noise as
+one just under it. Two neighbouring tiles of a ring, 0.0001 mm into each other
+on a block, had a corner edge 2.09e-7 mm under the block's top, on surfaces
+fitted to 1e-6 mm; split 0.0014 mm on, it left an edge of 0.0001 mm at each end
+on four faces, the join's faces could not be merged, and a saved design lost
+the vertex its Move refers to.
+An edge that stays closer lies on the face, and the place where it changes
+sides is noise: the offsets of a loft beside a tube have such an edge, 3e-8
+mm off over 0.008 mm, and lost faces when it was split there. Otherwise the
+vertex takes the crossing as before.
+
+An operation's fuzzy value counts there too: with one of 1e-5 mm the edge has
+to leave the face by more than that. The contact lines of a re-cut rounding
+between two tubes waver round the tubes by some 1e-7 mm; split at each crossing
+they were no longer edges on the tubes, and a cut that should leave the
+rounding's fill of 36.9 mm3 left the tubes too.
+
+Only a crossing that a vertex would be widened to is asked about. PerformEF
+widens no vertex by more than 1e4 times its tolerance (WidestReach, the same
+number as before, now a function) and leaves a crossing beyond that alone, and
+so does this. The offset of a cone's rim that nearly touches a cylinder runs
+along it so for 0.07 and 0.14 mm, 2e-7 mm off at its vertex; a vertex there
+cost the shell two narrow faces.
+
+Only a vertex at an end of the whole edge is asked about. Where two tubes almost
+touch, their seams meet in a vertex in the middle of both, between two branches
+of the section, and one seam passes through the other tube on either side of it.
+Split there, a straight tube across a bent one 3e-7 mm above touching it had no
+common part, which it had before.
+
+A line and a plane stay as they were: they have one point in common, and
+its range is the new vertex's tolerance already.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 971bce30..6a9be1d7 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -329,6 +329,131 @@ double SeamDistanceToFace(const TopoDS_Edge&                  theE,
+ }
+ } // namespace
+ 
++//=======================================================================
++// function: WidestReach
++// purpose : How far a vertex of the tolerance theTol is widened to cover an
++//           intersection point found next to it.
++//=======================================================================
++static double WidestReach(const double theTol)
++{
++  const double aMaxDist = 1.e4 * theTol;
++  return theTol < .01 ? std::min(aMaxDist, 0.1) : aMaxDist;
++}
++
++//=======================================================================
++// function: IsCrossingClearOfPaves
++// purpose : (mitcad#7122) Whether the edge passes through the face at its
++//           parameter theT, and that point lies clear of the vertices of the
++//           paves it was found next to: their spheres of tolerance do not
++//           touch, and the edge has a part of its own between them. The
++//           spheres are those of the operation's widest vertex, theTolMax, so
++//           that edges crossing side by side are taken alike, and what its
++//           fuzzy value covers is one place. An edge that stays on the face
++//           from the pave to the point, as closely as shapes are exact at
++//           all or as the fuzzy value takes them for one, does not cross it
++//           there: where it changes sides is noise.
++//           The vertex is an end of the whole edge.
++//           Only a point that a vertex would be widened to is asked about:
++//           one beyond the vertices' reach is left alone, as before.
++//=======================================================================
++static bool IsCrossingClearOfPaves(const TopoDS_Edge&          theE,
++                                   const double                theT,
++                                   const double                theT1,
++                                   const double                theT2,
++                                   const TopoDS_Face&          theF,
++                                   const TopoDS_Vertex&        theVNew,
++                                   const int                   theNV[2],
++                                   const bool                  theIsOnPave[2],
++                                   const bool                  theIsLinePlane,
++                                   const double                theTolMax,
++                                   const double                theFuzz,
++                                   BOPDS_DS*                   theDS,
++                                   GeomAPI_ProjectPointOnSurf& theProj)
++{
++  // A line and a plane have one point in common, and the range about it is
++  // the vertex's tolerance already.
++  if (theIsLinePlane)
++  {
++    return false;
++  }
++  BRepAdaptor_Curve aC(theE);
++  // A vertex in the middle of the edge, as where the seams of two tubes meet
++  // that nearly touch, lies between two branches of the section, and the edge
++  // crosses the face on both sides of it.
++  if ((theIsOnPave[0] && theT1 - aC.FirstParameter() > Precision::PConfusion())
++      || (theIsOnPave[1] && aC.LastParameter() - theT2 > Precision::PConfusion()))
++  {
++    return false;
++  }
++  const double aTolNew =
++    std::max(std::max(BRep_Tool::Tolerance(theVNew), theTolMax),
++             std::max(BRep_Tool::Tolerance(theE), BRep_Tool::Tolerance(theF)));
++  const gp_Pnt aPNew     = BRep_Tool::Pnt(theVNew);
++  double       aReach    = Precision::Infinite();
++  bool         isInReach = false;
++  for (int j = 0; j < 2; ++j)
++  {
++    const TopoDS_Vertex& aV    = TopoDS::Vertex(theDS->Shape(theNV[j]));
++    const double         aTolV = std::max(BRep_Tool::Tolerance(aV), theTolMax);
++    const double         aDist = aPNew.Distance(BRep_Tool::Pnt(aV));
++    // twice: a part of the edge outside both spheres
++    if (theIsOnPave[j] && aDist <= 2. * (aTolV + aTolNew + theFuzz))
++    {
++      return false;
++    }
++    aReach    = std::min(aReach, aDist);
++    isInReach = isInReach || (theIsOnPave[j] && aDist < WidestReach(BRep_Tool::Tolerance(aV)));
++  }
++  if (!isInReach)
++  {
++    return false;
++  }
++  //
++  // Between the pave and the point the edge parts from the face by clearly
++  // more than the least tolerances of the two and the fuzzy value: a quarter
++  // more (mitcad#8046), for a gap just at that sum is as much noise as one
++  // just under it.
++  const double aMinGap = 1.25 * (Precision::Confusion() + std::max(theFuzz, Precision::Confusion()));
++  const int    aNbGaps = 8;
++  for (int j = 0; j < 2; ++j)
++  {
++    const double aTPave  = j == 0 ? theT1 : theT2;
++    bool         isApart = !theIsOnPave[j];
++    for (int k = 1; k <= aNbGaps && !isApart; ++k)
++    {
++      theProj.Perform(aC.Value(theT + (aTPave - theT) * k / aNbGaps));
++      isApart =
++        theProj.IsDone() && theProj.NbPoints() > 0 && theProj.LowerDistance() > aMinGap;
++    }
++    if (!isApart)
++    {
++      return false;
++    }
++  }
++  //
++  // The edge is on the two sides of the face before and after the point: it
++  // does not only touch it there.
++  const double      aDT =
++    std::min(aC.Resolution(0.5 * aReach), 0.5 * std::min(theT - theT1, theT2 - theT));
++  if (aDT <= 0.)
++  {
++    return false;
++  }
++  gp_Vec aOff[2];
++  for (int j = 0; j < 2; ++j)
++  {
++    const gp_Pnt aP = aC.Value(j == 0 ? theT - aDT : theT + aDT);
++    theProj.Perform(aP);
++    if (!theProj.IsDone() || !theProj.NbPoints()
++        || theProj.LowerDistance() < Precision::Intersection())
++    {
++      return false;
++    }
++    aOff[j] = gp_Vec(theProj.NearestPoint(), aP);
++  }
++  return aOff[0].Dot(aOff[1]) < 0.;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+@@ -490,6 +615,17 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+     return;
+   }
+   //
++  // The widest vertex of the arguments (mitcad#7122, IsCrossingClearOfPaves)
++  double aTolVMax = 0.;
++  for (i = 0; i < myDS->NbSourceShapes(); ++i)
++  {
++    const BOPDS_ShapeInfo& aSI = myDS->ShapeInfo(i);
++    if (aSI.ShapeType() == TopAbs_VERTEX)
++    {
++      aTolVMax = std::max(aTolVMax, BRep_Tool::Tolerance(TopoDS::Vertex(aSI.Shape())));
++    }
++  }
++  //
+   for (k = 0; k < aNbEdgeFace; ++k)
+   {
+     if (UserBreak(aPSOuter))
+@@ -654,8 +790,26 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+             }
+ 
+             // Real intersection is present.
++            // mitcad#7122: An edge leaving its vertex along the face crosses it
++            // clear of that vertex. The crossing is then a vertex of its own:
++            // a vertex widened to reach it would swallow the faces' section
++            // curve that starts there.
++            const bool isClear =
++              IsCrossingClearOfPaves(aE,
++                                     aT,
++                                     aT1,
++                                     aT2,
++                                     aF,
++                                     aVnew,
++                                     nV,
++                                     bIsOnPave,
++                                     bLinePlane,
++                                     aTolVMax,
++                                     myFuzzyValue,
++                                     myDS,
++                                     aProjPS);
+             // Update the existing vertex to cover the intersection point.
+-            for (j = 0; j < 2; ++j)
++            for (j = 0; j < 2 && !isClear; ++j)
+             {
+               if (bIsOnPave[j])
+               {
+@@ -663,19 +817,17 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+                 const gp_Pnt         aP       = BRep_Tool::Pnt(aV);
+                 double               aDistPP  = aP.Distance(aPnew);
+                 double               aTol     = BRep_Tool::Tolerance(aV);
+-                double               aMaxDist = 1.e4 * aTol;
+-                if (aTol < .01)
+-                {
+-                  aMaxDist = std::min(aMaxDist, 0.1);
+-                }
+-                if (aDistPP < aMaxDist)
++                if (aDistPP < WidestReach(aTol))
+                 {
+                   CoverIntersectionPoint(nV[j], aDistPP);
+                   myVertsToAvoidExtension.Add(nV[j]);
+                 }
+               }
+             }
+-            continue;
++            if (!isClear)
++            {
++              continue;
++            }
+           }
+ 
+           if (CheckFacePaves(aVnew, aMIFOn))

@@ -167,6 +167,9 @@ enum StepSolve {
     Pump(PreparedPump),
     Airflow(PreparedAirflow),
     Aerodynamics(PreparedAerodynamics),
+    /// A loudspeaker's Box Response, worked out while it is prepared; its
+    /// longer solves are no part of a range (mitcad#7998).
+    BoxResponse,
 }
 
 /// What a step's solve did.
@@ -188,6 +191,11 @@ impl StepSolve {
             StudyKind::Pump => Self::Pump(doc.prepare_pump_solve(study, folder)?),
             StudyKind::Aerodynamics => {
                 Self::Aerodynamics(doc.prepare_aerodynamics_solve(study, folder)?)
+            }
+            StudyKind::Loudspeaker => {
+                doc.loudspeaker_box(study)
+                    .map_err(|why| invalid(why.text))?;
+                Self::BoxResponse
             }
             _ => {
                 let mut solve = doc.prepare_airflow_solve(study, folder)?;
@@ -219,6 +227,7 @@ impl StepSolve {
             | Self::Pump(PreparedPump::Current(_))
             | Self::Aerodynamics(PreparedAerodynamics::Current(_))
             | Self::Airflow(PreparedAirflow::Current(_)) => whole(true),
+            Self::BoxResponse => whole(false),
         })
     }
 

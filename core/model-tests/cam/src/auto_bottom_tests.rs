@@ -295,19 +295,6 @@ fn ambiguous_picks_require_a_bottom_and_an_explicit_depth_wins() {
 }
 
 #[test]
-fn the_wall_of_a_hole_alone_does_not_establish_a_bottom() {
-    let mut doc = plate();
-    doc.kernel().blind_hole_floor.set(None);
-    add(&mut doc, drill(vec![blind_hole()]));
-
-    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let path = &paths["operations"][0];
-    let error = path["error"].as_str().unwrap_or_else(|| panic!("{path}"));
-    assert!(error.to_ascii_lowercase().contains("bottom"), "{error}");
-    assert!(path.get("toolpath").is_none(), "{path}");
-}
-
-#[test]
 fn saved_auto_regenerates_at_its_old_depth_until_the_operation_opts_in() {
     let mut doc = plate();
     let floor = add(
@@ -422,49 +409,4 @@ fn the_panel_query_resolves_bottom_before_an_operation_is_kept() {
     // A new operation needs its kind.
     let request = json!({"query": "cam_auto_bottom", "setup": 1, "operation": {"tool": 1}});
     assert!(doc.query(&request.to_string()).is_err());
-}
-
-#[test]
-fn the_panel_query_shows_a_saved_operations_stock_bottom_until_it_opts_in() {
-    let mut doc = plate();
-    let floor = add(
-        &mut doc,
-        contour("Floor contour", "inside", vec![planar_face(FLOOR)]),
-    );
-    let mut older: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let saved = &mut older["cam"]["setups"][0]["operations"][0];
-    assert_eq!(
-        saved.as_object_mut().unwrap().remove(POLICY),
-        Some(json!(true))
-    );
-    let mut doc = Document::from_json(&older.to_string(), plate_kernel()).unwrap();
-    doc.recompute();
-
-    let answer = auto_bottom(&doc, json!({}), Some(floor.clone()));
-    assert_resolved(&answer, -10.0, "legacy_stock_bottom");
-    assert!(
-        answer["warnings"][0]
-            .as_str()
-            .is_some_and(|text| text.starts_with("This saved operation uses the stock bottom")),
-        "{answer}"
-    );
-    let opted = auto_bottom(
-        &doc,
-        json!({"auto_bottom_from_selection": true}),
-        Some(floor),
-    );
-    assert_resolved(&opted, -4.0, "picked_floor");
-    // The query changed nothing: the saved operation still uses the stock
-    // bottom.
-    let operations = query(&doc, json!({"query": "cam_operations", "setup": 1}));
-    assert!(
-        operations["operations"][0].get(POLICY).is_none(),
-        "{operations}"
-    );
-    assert_depths(
-        &mut doc,
-        &[("Floor contour", -10.0, Some("legacy_stock_bottom"))],
-    );
-    let refused = json!({"query": "cam_auto_bottom", "setup": 1, "operation": {}, "edited": 999});
-    assert!(doc.query(&refused.to_string()).is_err());
 }

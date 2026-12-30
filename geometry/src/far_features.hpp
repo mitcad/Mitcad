@@ -16,6 +16,10 @@
 // faces they were in. The tool does not reach them (their boxes are apart),
 // so the operation would have left them as they were.
 //
+// A feature that holds parts of the body together stays in it (the pipe
+// between two flanges and its bore, bounded by inner wires of the flanges'
+// faces as a hole's wall is, mitcad#7895): what is left is one closed solid.
+//
 // A feature stays in the body when the face merge after the operation
 // could change it: a face of it next to a face in the same direction
 // (coplanar or tangent neighbours that the merge would unite), or a vertex
@@ -63,7 +67,8 @@ public:
   // with holes hold them again (`replaced`: each such face of the result
   // and the face it became), and the features' faces. None when the holes
   // cannot be put back (a face that held them is gone, split into pieces
-  // none of which holds a hole's point, on another surface, or a result
+  // none of which holds a hole's point, on another surface, a feature's
+  // holes in different solids, which it still holds together, or a result
   // that is not solids of one shell each); then the operation runs on the
   // whole body.
   struct Restored {

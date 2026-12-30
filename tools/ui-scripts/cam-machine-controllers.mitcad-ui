@@ -2,9 +2,7 @@
 # The Controller list of Machines and Tools… > Edit Machine (mitcad#2119,
 # app/COMMANDS.md "Machines and Tools…"), the shared input script of
 # tools/ui-cam-machine-controllers-test.sh (Linux),
-# tools/ui-windows-cam-machine-controllers-test.ps1 and
-# tools/ui-macos-cam-machine-controllers-test.sh, on
-# tools/ui-scripts/cam-machine-controllers.json (a router on grbl and a
+# on tools/ui-scripts/cam-machine-controllers.json (a router on grbl and a
 # lathe on the Fanuc turning dialect, put by model commands):
 #
 #   1. Machines and Tools… shows both machines, the router first;

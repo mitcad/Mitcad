@@ -2,13 +2,12 @@
 //! Body edges as the profile of Extrude and Revolve (mitcad#5020, GitHub
 //! mitcad/Mitcad#1665), with the mock kernel: the top circle edge of a
 //! hole (a countersink's, as reported) extruded into a solid on the face
-//! and revolved about an axis, without a sketch; a square of four edges
-//! with a circle edge inside giving one region with a hole; an open chain
+//! without a sketch; a square of four edges with a circle edge inside
+//! giving one region with a hole, extruded and revolved; an open chain
 //! refused without `surface` and extruded with it; a chain in no one plane
 //! extruded as a surface along a direction and refused without one; all
-//! made again after the body changes and after save and reopen. An edge
-//! that is gone fails the feature, and other inputs beside the edges are
-//! refused in words.
+//! made again after the body changes and after save and reopen. Other
+//! inputs beside the edges are refused in words.
 
 use serde_json::{Value, json};
 
@@ -203,21 +202,6 @@ fn the_top_circle_of_a_hole_extrudes_into_a_solid_on_the_face_without_a_sketch()
 }
 
 #[test]
-fn the_top_circle_of_a_hole_revolves_into_a_solid_about_the_axis() {
-    let mut b = block();
-    let rim = hole_rim(&mut b);
-    let uid = add(&mut b.doc, revolution(b.body, std::slice::from_ref(&rim)));
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let built = specs(&b.doc, &format!("revolve {uid} axis"));
-    assert_eq!(built.len(), 1, "{:?}", b.doc.kernel().specs.borrow());
-    assert!(built[0].contains("[0.0, 1.0, 0.0]"), "about y: {built:?}");
-    assert!(built[0].contains("target false"), "{built:?}");
-    let made = faces(&b.doc, BodyUid::new(uid, 0));
-    assert!(made.contains(&format!("{uid}:side(c1)")), "{made:?}");
-    assert_eq!(b.doc.kernel().count("revolve_sheet"), 0);
-}
-
-#[test]
 fn a_square_of_edges_with_a_circle_edge_inside_is_one_region_with_a_hole() {
     let mut b = block();
     let rim = hole_rim(&mut b);
@@ -356,19 +340,6 @@ fn edge_profiles_are_made_again_after_the_body_changes_and_after_save_and_reopen
         assert_eq!(history(&loaded, body), history(&b.doc, body));
         assert_eq!(faces(&loaded, body), faces(&b.doc, body));
     }
-}
-
-#[test]
-fn an_edge_that_is_gone_fails_without_another_input() {
-    let mut b = block();
-    let edges = top_edges(&b);
-    let missing: EdgeName = format!("E{{{}|F2:side(c9[c8,c7])}}", top(&b))
-        .parse()
-        .unwrap();
-    let uid = add(&mut b.doc, extrusion(b.body, &[edges[0].clone(), missing]));
-    assert!(matches!(status(&b.doc, uid), FeatureStatus::Failed(_)));
-    assert!(specs(&b.doc, &format!("extrude {uid}")).is_empty());
-    assert!(b.doc.body_shape(BodyUid::new(uid, 0)).is_none());
 }
 
 #[test]

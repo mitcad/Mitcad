@@ -8,8 +8,6 @@
 #   2. The import process ends: nothing is installed and nothing is said
 #      while the job runs.
 #   3. The job ends: the design opens, once, with its report.
-# Run by tools/ui-import-busy-test.sh (Linux, hidden Xvfb) and
-# tools/ui-windows-import-busy-test.ps1 (Windows).
 wait-idle
 
 # 1. The import runs; a job takes the model.

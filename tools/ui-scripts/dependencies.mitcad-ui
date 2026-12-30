@@ -54,10 +54,7 @@
 # its rows anew.
 # The cube's places are logged (MITCAD_LOG_ORIENTATION_CUBE=1).
 # Nothing else is undone or added: up to 7, and in 8, the undo depth is as it
-# was at the start. Run by tools/ui-dependencies-test.sh (Linux) in the Floating
-# layout and tools/ui-dependencies-docked-test.sh in the Docked one,
-# tools/ui-windows-dependencies-test.ps1 (Windows) and
-# tools/ui-macos-dependencies-test.sh (macOS).
+# was at the start.
 expect-ever 'View area'
 wait-idle 30
 capture-undo-depth start
@@ -70,7 +67,7 @@ context-menu-logged '^Timeline Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
 wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 expect-timeline-hover F2
@@ -105,7 +102,7 @@ context-menu-logged '^Browser Root/Bodies/Body1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
 key Escape
 wait-log '^Dependencies highlight cleared$'
@@ -132,7 +129,7 @@ click-logged '^Pick face F2[.]b0/F2:end[(][^ ]* at ' right
 wait-log '^Context menu Inspect: .*[|] Dependencies…$' 20
 popup 'Inspect/Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
 wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 button '^Close$'
@@ -160,7 +157,7 @@ context-menu-logged '^Timeline Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 2 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)] [|] Fillet2 [(]Input[)]$'
 wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 # Used By's second row (the tree's rows: Made From, Extrude1, Used By): the
@@ -227,7 +224,7 @@ context-menu-logged '^Timeline Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 expect-timeline-hover F2
 mark
@@ -305,7 +302,7 @@ expect-no-log '^Dependencies opened$'
 expect-timeline-hover F3
 # Edit on it.
 mark
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 button '^Edit$'
 wait-log '^Dependencies highlight cleared$'
 wait-log '^Dependencies closed$'
@@ -335,7 +332,7 @@ context-menu-logged '^History row Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
 wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 expect-timeline-hover F2
@@ -359,6 +356,58 @@ wait-log '^Timeline presentation: strip$'
 wait-idle
 expect-undo-depth ${start} 0
 
+# 6b. Envelope's Box shape (mitcad#5019): Offset, then per side on edit.
+mark
+command solid.envelope
+wait-log '^Command Envelope started' 30
+wait-idle
+qt-choice input_shape 'Box'
+wait-log '^Panel Envelope input offset at ' 30
+type-in '^Panel Envelope input offset at ' '5 mm'
+wait-log '^Preview Envelope: ok, info: box 50 × 40 × 30 mm' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log 'Added box envelope of the active component square to the component.s axes, offset 5 mm, rounded to 0 mm' 60
+wait-idle 60
+wait-log '^Timeline Envelope1 at ' 30
+mark
+dblclick-logged '^Timeline Envelope1 at '
+wait-log '^Editing F[0-9]+ with Envelope' 30
+wait-idle
+expect-choice-text shape '^Box$'
+click-logged '^Panel Envelope input per_side at '
+wait-log '^Panel Envelope input offset_z_min at ' 30
+type-in '^Panel Envelope input offset_z_min at ' '0 mm'
+wait-log '^Preview Envelope: ok, info: box 50 × 40 × 25 mm' 60
+wait-idle 30
+button '^OK$'
+wait-idle 60
+expect-model-bodies 2 73982.8319
+command edit.undo
+wait-idle 60
+command edit.undo
+wait-idle 60
+expect-undo-depth ${start} 0
+
+# 6c. Minimum Radius with a limit, kept as shown (mitcad#2518).
+mark
+command inspect.min_radius
+wait-log '^Minimum Radius Bodies: 1 body' 20
+wait-log '^Inspect Minimum Radius: smallest 2[.]000 mm on Body1$' 60
+mark
+type-in '^Panel Minimum Radius input limit at ' '4 mm'
+wait-log '^Inspect Minimum Radius: smallest 2[.]000 mm on Body1, under 4 mm: 1 face[(]s[)], 62[.]8 mm\^2$' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Kept Minimum Radius as MinRadius1' 30
+wait-log '^Minimum radius MinRadius1: smallest 2[.]000 mm on Body1, under 4 mm: 1 face[(]s[)], 62[.]8 mm\^2$' 60
+wait-idle 60
+command edit.undo
+wait-idle 60
+expect-undo-depth ${start} 0
+
 # 7. A component far off the screen.
 command view.fit
 wait-idle 30
@@ -373,7 +422,7 @@ context-menu-logged '^Browser Root/Far:1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies highlight Far:1: 6 faces, 0 edges$'
 wait-log '^Browser hover highlight: O1 [(]1 bodies[)]'
 hover-logged '^Browser Root/Bodies/Body1 at '
@@ -411,7 +460,7 @@ context-menu-logged '^Timeline Constraint1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
-focus-dialog '^Dependencies$'
+focus-dialog '^Dependencies of '
 wait-log '^Dependencies of Constraint1: [0-9]+ parent[(]s[)], [0-9]+ child[(]ren[)]: parents Base1 in Side [(]Input[)] [|] Base2 in Cross [(]Input[)]'
 expect-timeline-hover F5
 expect-no-log '^Dependencies view '

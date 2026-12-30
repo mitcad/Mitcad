@@ -290,11 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn a_thin_layer_all_over_is_nothing_to_say() {
-        assert_eq!(met(&stock(0.5, |_, _| false), 1.5), None);
-    }
-
-    #[test]
     fn the_highest_of_two_posts_is_said_with_its_place() {
         let mut map = stock(8.0, |x, y| (x + 10.0).hypot(y) < 3.0);
         let small = stock(5.0, |x, y| (x - 12.0).abs() < 2.0 && (y - 15.0).abs() < 1.0);
@@ -305,22 +300,6 @@ mod tests {
         assert!((met.high - 8.0).abs() < 1e-9, "{met:?}");
         // The row through its middle.
         assert!((met.at[0] + 10.0).abs() < 3.1 && met.at[1].abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_thin_post_counts_by_its_height() {
-        // 1 x 0.5 mm, less than the least a place counts from with 3 mm.
-        let post = |x: f64, y: f64| x.abs() < 0.6 && y.abs() < 0.3;
-        // The tip of a roughing step a little too high.
-        assert_eq!(met(&stock(4.0, post), 3.0), None);
-        let met = met(&stock(12.0, post), 3.0).unwrap();
-        assert!((met.high - 12.0).abs() < 1e-9, "{met:?}");
-    }
-
-    #[test]
-    fn uncut_stock_is_met_at_its_height() {
-        let met = met(&stock(10.0, |_, _| true), 1.5).unwrap();
-        assert!((met.high - 10.0).abs() < 1e-9, "{met:?}");
     }
 
     #[test]

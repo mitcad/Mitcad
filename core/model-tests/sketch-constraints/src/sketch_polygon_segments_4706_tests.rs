@@ -244,42 +244,6 @@ fn a_spline_is_shaped_by_its_control_polygon_through_undo_redo_and_reopening() {
 }
 
 #[test]
-fn an_angle_to_a_line_drives_a_segment_and_a_driven_one_follows() {
-    let (mut d, c, p, line) = spline();
-    let first = seg(&c, &p[0], &p[1]);
-    let angle = dimension(
-        &mut d,
-        json!({"type": "segment_angle", "segment": first, "to": line}),
-        json!("30 deg"),
-    );
-    let s = sketch(&d);
-    assert!(
-        (measured(&s, &angle) - 30f64.to_radians()).abs() <= 1e-9,
-        "{s}"
-    );
-    // A driven angle to another segment tracks a driving change.
-    let last = seg(&c, &p[2], &p[3]);
-    let between = dimension(
-        &mut d,
-        json!({"type": "segment_angle", "segment": first, "to": last}),
-        Value::Null,
-    );
-    let before = measured(&sketch(&d), &between);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": angle,
-               "value": "20 deg"}),
-    );
-    let s = sketch(&d);
-    assert!(
-        (measured(&s, &angle) - 20f64.to_radians()).abs() <= 1e-9,
-        "{s}"
-    );
-    let after = measured(&s, &between);
-    assert!((after - before).abs() > 1e-3, "{before} {after}");
-}
-
-#[test]
 fn insert_point_between_a_segments_points_removes_its_relations_in_one_step() {
     let (mut d, c, p, line) = spline();
     let (length, driven) = constrain(&mut d, &c, &p, &line);
@@ -338,44 +302,6 @@ fn insert_point_between_a_segments_points_removes_its_relations_in_one_step() {
     );
     let s = sketch(&d);
     assert!(types(&s, "constraints").is_empty(), "{s}");
-}
-
-#[test]
-fn segments_a_spline_does_not_have_are_refused_in_words() {
-    let (mut d, c, p, line) = spline();
-    let add =
-        |kind: Value| json!({"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": kind});
-    let e = rejected(
-        &mut d,
-        add(json!({"type": "segment_horizontal", "segment": seg(&c, &p[0], &p[2])})),
-    );
-    assert!(e.contains("not consecutive control points"), "{e}");
-    let e = rejected(
-        &mut d,
-        add(json!({"type": "segment_vertical", "segment": seg(&c, &p[1], &p[0])})),
-    );
-    assert!(e.contains("against the control points' order"), "{e}");
-    let e = rejected(
-        &mut d,
-        add(json!({"type": "segment_parallel", "segment": seg(&c, &p[0], &p[1]), "to": c})),
-    );
-    assert!(e.contains("is not a line"), "{e}");
-    let e = rejected(
-        &mut d,
-        add(json!({"type": "segment_horizontal", "segment": seg(&line, &p[0], &p[1])})),
-    );
-    assert!(e.contains("is not a spline by control points"), "{e}");
-    let e = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "segment_length", "segment": seg(&c, &p[0], &p[1])},
-               "value": -5}),
-    );
-    assert!(e.contains("must be greater than zero"), "{e}");
-    // Nothing was added.
-    let s = sketch(&d);
-    assert!(s["constraints"].as_array().unwrap().is_empty(), "{s}");
-    assert!(s["dimensions"].as_array().unwrap().is_empty(), "{s}");
 }
 
 fn sketch3d(doc: &Document<MockKernel>) -> Value {

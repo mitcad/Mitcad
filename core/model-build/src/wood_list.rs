@@ -129,7 +129,7 @@ pub(crate) fn sheet_rows<K: Kernel>(
             .as_ref()
             .map_or((width, height), |b| b.cut_size(width, height));
         let key = format!(
-            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}",
+            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}",
             source.id,
             round(width),
             round(height),
@@ -149,7 +149,9 @@ pub(crate) fn sheet_rows<K: Kernel>(
             has_text_options(source)
                 .then(|| typed_section(source, config, &values, None, None))
                 .flatten()
-                .map(|s| s.size)
+                .map(|s| s.size),
+            // Panels named by another standard of their row (mitcad#7938).
+            info.designation_by_standard(params)
         );
         let volume = width * height * thickness / 1e9;
         let density = info.meta.density();

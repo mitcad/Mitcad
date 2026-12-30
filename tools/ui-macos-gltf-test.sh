@@ -3,17 +3,16 @@
 # check-all sources: app/web app/files app/render/Renderer.hpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/gltf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: app/browser/AppearanceDialog.cpp app/framework/Appearances.cpp
-# glTF export and import (mitcad#1826) on macOS in Qt, as
-# tools/ui-gltf-test.sh on Linux: the shared input scripts
+# glTF export and import (mitcad#1826) on macOS in Qt: the shared input scripts
 # tools/ui-scripts/gltf.mitcad-ui and gltf-open.mitcad-ui on a design of two
 # components (tools/ui-scripts/gltf.json): File > Export to robot.glb and
-# robot.gltf (its buffer and texture image beside it), File > Import of
-# both; MitCad's own reader reads both files back with mitcad-cli
+# robot.gltf (its buffer and texture image beside it), File > Import of both;
+# MitCad's own reader reads both files back with mitcad-cli
 # (tools/ui-scripts/gltf-read.json: node names, placements within 1e-6 m,
-# triangles, colours, the .glb imported as components); --open of the .glb
-# a new document of its two components, whose textured appearance the
-# Appearances window shows by its texture coordinates, Projection Box and
-# Texture coordinates picked there (mitcad#1874).
+# triangles, colours, the .glb imported as components); --open of the .glb a
+# new document of its two components, whose textured appearance the Appearances
+# window shows by its texture coordinates, Projection Box and Texture
+# coordinates picked there (mitcad#1874).
 # Usage: tools/ui-macos-gltf-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

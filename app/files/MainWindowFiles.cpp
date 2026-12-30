@@ -92,6 +92,7 @@
 #include "ImportDeviations.hpp"
 #include "InsertedOutlines.hpp"
 #include "LeftOutWings.hpp"
+#include "IamMissingFiles.hpp"
 #include "Print3d.hpp"
 #include "RecentDesigns.hpp"
 #include "RecentEntries.hpp"
@@ -130,6 +131,9 @@ QString menuEntries(const QMenu* menu, const QMenu* collapsed) {
   QStringList entries;
   for (QAction* action : menu->actions()) {
     if (action->isSeparator()) {
+      if (!action->isVisible()) {
+        continue; // hidden by Sort menus alphabetically
+      }
       if (!menu->separatorsCollapsible() || entries.isEmpty() || entries.last() != QLatin1String("-")) {
         entries << QStringLiteral("-");
       }
@@ -159,9 +163,11 @@ QString menuEntries(const QMenu* menu, const QMenu* collapsed) {
 // What was left out on purpose (`leftOut`, sentences: mitcad#7196) follows the
 // line itself, so that no warning takes its place.
 // `places`: what the warnings are about, painted while the pointer is over
-// the status (mitcad#7093).
+// the status (mitcad#7093). `files`: those the warnings say were not found
+// (mitcad#7827).
 void showDone(DocumentHost& host, const QString& text, const QStringList& warnings, const QString& what,
-              const QStringList& leftOut = {}, const QJsonArray& places = QJsonArray()) {
+              const QStringList& leftOut = {}, const QJsonArray& places = QJsonArray(),
+              const QStringList& files = {}) {
   for (const QString& left : leftOut) {
     qWarning().noquote() << QStringLiteral("%1: %2").arg(what, left);
   }
@@ -175,11 +181,24 @@ void showDone(DocumentHost& host, const QString& text, const QStringList& warnin
   }
   const QString status = QObject::tr("%1 %n warning(s): %2", nullptr, static_cast<int>(warnings.size()))
                              .arg(done, warnings.first());
-  if (places.isEmpty()) {
-    host.showStatus(status, NoticeLevel::Warning);
-  } else {
-    host.showPlacedStatus(status, NoticeLevel::Warning, places);
+  host.showFileStatus(status, NoticeLevel::Warning, files, places);
+}
+
+// The files an import did not find (mitcad#7827): an assembly's part and
+// assembly files, `path` being the assembly's own, and a drawing's external
+// references.
+QStringList importMissingFiles(const QJsonObject& result, const QString& path) {
+  QStringList files = missingFilePaths(result.value(QStringLiteral("report")).toObject(),
+                                       QFileInfo(path).absolutePath());
+  for (const QJsonObject& drawing : {result, result.value(QStringLiteral("drawing_2d")).toObject()}) {
+    for (const QJsonValue& file : drawing.value(QStringLiteral("xrefs"))
+                                      .toObject()
+                                      .value(QStringLiteral("missing_files"))
+                                      .toArray()) {
+      files << file.toString();
+    }
   }
+  return files;
 }
 
 // The log's line of a drawing's regions whose body MitCad cannot read
@@ -356,9 +375,13 @@ struct DesignImportBatch {
     QString name;
     QJsonObject result;
     int bodies = 0;
+    QStringList missing; // the files it did not find (mitcad#7827)
   };
   std::vector<Report> reports;
   QStringList failed; // "file: why", for those that did not
+  // Preserve geometry or Preserve parametric history (mitcad#7372): asked
+  // for the first file it is about, the same for the rest.
+  std::optional<bool> preserveHistory;
 };
 
 // ---------------------------------------------------------------------------
@@ -1124,7 +1147,7 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
       said << xrefs;
     }
     if (!said.isEmpty()) {
-      showStatus(said.join(QLatin1Char(' ')), NoticeLevel::Warning);
+      showFileStatus(said.join(QLatin1Char(' ')), NoticeLevel::Warning, importMissingFiles(result, file));
     }
   } else if (kind == FileKind::Drawing) {
     const QJsonObject model = queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
@@ -2926,6 +2949,9 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
     m_import->setKeepProgress(batch->next < count);
     m_import->adoptProgress(batch->progress.data());
     batch->progress = nullptr;
+    if (batch->preserveHistory) {
+      m_import->setPreserveHistory(*batch->preserveHistory);
+    }
   }
   connect(m_import, &F3dImport::finished, this,
           [this, path, batch](bool ok, const QByteArray& project, const QJsonObject& result, const QString& error) {
@@ -2935,6 +2961,9 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
               // next file, then the design inserted.
               if (m_import) {
                 batch->progress = m_import->takeProgress();
+                if (!batch->preserveHistory) {
+                  batch->preserveHistory = m_import->preserveHistory();
+                }
               }
               m_import.clear();
               if (batch != m_designImport) {
@@ -3094,7 +3123,9 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
             // the report.
             QStringList warned = resultWarnings(result);
             if (!stop.isEmpty()) {
-              warned.prepend(tr("stopped early, the rest came in as the file's bodies"));
+              warned.prepend(importPreservedHistory(result)
+                                 ? tr("stopped early, the rest kept its places in the timeline without a result")
+                                 : tr("stopped early, the rest came in as the file's bodies"));
             }
             // A drawing's 2D content as a drawing of the design
             // (mitcad#4752; its notes are among the warnings): logged as a
@@ -3124,7 +3155,8 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
             }
             if (!drawing2d.isEmpty() && bodies == 0) {
               showDone(*this, tr("Opened %1 as a drawing.").arg(name), warned,
-                       QStringLiteral("Import of %1").arg(name));
+                       QStringLiteral("Import of %1").arg(name), QStringList(), QJsonArray(),
+                       importMissingFiles(result, path));
               return;
             }
             // An assembly's components placed very far away (mitcad#7093).
@@ -3133,7 +3165,8 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
                 QLatin1String("iam");
             showDone(*this, tr("Imported %1.").arg(name), warned, QStringLiteral("Import of %1").arg(name),
                      QStringList(),
-                     assembly ? noticePlaces(result.value(QStringLiteral("notices")).toArray()) : QJsonArray());
+                     assembly ? noticePlaces(result.value(QStringLiteral("notices")).toArray()) : QJsonArray(),
+                     importMissingFiles(result, path));
             showImportReport(this, name, result, bodies);
             // Items whose results deviate from the file's (mitcad#379):
             // asked once the report is closed, with the design in view.
@@ -3339,7 +3372,7 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
   }
   const int bodies = static_cast<int>(inserted.value(QStringLiteral("bodies")).toArray().size());
   batch->inserted << name;
-  batch->reports.push_back({name, result, bodies});
+  batch->reports.push_back({name, result, bodies, importMissingFiles(result, path)});
   qInfo().noquote() << QStringLiteral("Imported %1 into this design as component %2 (%3): %4 bodies, %5 features%6")
                            .arg(logname::file(name), componentName,
                                 batch->linked ? QStringLiteral("linked") : QStringLiteral("copy"))
@@ -3435,7 +3468,9 @@ void MainWindow::finishDesignImport(const QString& stopped, bool cancelled) {
   // Its warnings as every import's (mitcad#1040): those of the files that
   // came in and the files that did not.
   QStringList warnings;
+  QStringList missing;
   for (const DesignImportBatch::Report& report : batch->reports) {
+    missing << report.missing;
     for (const QString& warning : resultWarnings(report.result)) {
       warnings << QStringLiteral("%1: %2").arg(report.name, warning);
     }
@@ -3445,7 +3480,7 @@ void MainWindow::finishDesignImport(const QString& stopped, bool cancelled) {
     showDone(*this,
              count == 1 ? tr("Imported %1 into this design.").arg(batch->inserted.first())
                         : tr("Imported %n files into this design.", nullptr, count),
-             warnings, QStringLiteral("Import into this design"));
+             warnings, QStringLiteral("Import into this design"), QStringList(), QJsonArray(), missing);
   }
   if (cancelled) {
     showHint(stopped);
@@ -3539,7 +3574,7 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
   // the selected component, else the design; askExport adds the extension
   // of the type it starts with (the last export's, or DXF for a sketch).
   // A sketch's context-menu Export DXF… names it after the sketch.
-  const QString suggested = QDir(dialogFolder(DialogGroup::Export))
+  const QString suggested = QDir(exportStartFolder(fileDialogDirectory()))
                                 .filePath(safeFileName(given.isEmpty() ? exportName(items) : featureName(given)));
   const ExportPlates plates = exportPlates();
   const QVector<QPair<QString, QString>> frames = exportFrames();

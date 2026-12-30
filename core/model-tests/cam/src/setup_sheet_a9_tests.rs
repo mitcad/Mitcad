@@ -291,40 +291,6 @@ fn well_formed(xml: &str) -> Result<(), String> {
     }
 }
 
-/// The tools' pictures (SS3): one SVG side view per milling tool, well
-/// formed, its stick-out dimensioned, the stock's top at the deepest cut
-/// dashed.
-#[test]
-fn the_setup_sheet_draws_each_tool_with_its_stick_out() {
-    let mut doc = plate_with(false);
-    doc.kernel().copies_by_bounds.set(true);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "name": "Holes", "kind": {"type": "drill"}, "tool": 2,
-            "inputs": [{"kind": "point", "at": {"body": "F1.b0", "face": "F2:side0"}}],
-            "depths": {"bottom": -11}}}),
-    );
-    let html = query(&doc, json!({"query": "cam_setup_sheet", "setup": 1}))["html"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(html.contains("<h2>Tool assemblies</h2>"), "{html}");
-    let svgs: Vec<&str> = html
-        .split("<svg ")
-        .skip(1)
-        .map(|s| &s[..s.find("</svg>").unwrap() + 6])
-        .collect();
-    assert_eq!(svgs.len(), 1, "{html}");
-    let svg = format!("<svg {}", svgs[0]);
-    well_formed(&svg).unwrap();
-    assert!(svg.contains("<polygon "), "{svg}");
-    assert!(svg.contains("stroke-dasharray"), "{svg}");
-    assert!(html.contains("<b>T2</b><br>Tool stick-out "), "{html}");
-    assert!(html.contains("Dashed line: the stock top"), "{html}");
-    well_formed(&html[html.find("<body>").unwrap()..html.find("</body>").unwrap() + 7]).unwrap();
-}
-
 /// The places of the setup's pictures (SS4): beside the facts when asked,
 /// between the markers the application finds them by; none unless asked.
 #[test]

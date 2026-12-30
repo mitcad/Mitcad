@@ -3,7 +3,7 @@
 
 Bodies that fall on a hard floor or are knocked by a hard ball, a study of
 `kind` `drop` on the tab `SIMULATE_DROP`, after Fatigue. The model's side is
-*Simulation studies: drop* in `core/model-api/src/reference/simulation.md`
+*Simulation: drop* in `core/model-api/src/reference/simulation.md`
 and *Drop studies* in `docs/architecture.md`. The owner decided the tab, the
 panels and what is shown first on 26.12.2026, and the same day its name: the
 app calls the study **Drop Test**, a new one DropTest1. The kind `drop`, the
@@ -57,7 +57,7 @@ study that is called Drop1 keeps its name.
 - **Drop Test Results** (`simulate.drop_results`): Quantity (`quantity`: the highest
   stress, the permanent deformation, and the stress, the displacement or the
   plastic strain at the moment of the player; the two of yielding only when a
-  body can yield), Color Scale, a line with **Solve** when the design changed
+  body can yield), Palette, a line with **Solve** when the design changed
   (`stale`), the verdict, the solver's warnings, the largest values with their
   moments (`numbers`), a column for each body (`bodies`), the added mass
   (`added`), the force on the floor, the ball and the supports (`forces`) and
@@ -92,8 +92,7 @@ study that is called Drop1 keeps its name.
   with what keeps it from being solved. **Edit Study** (a double-click on the
   row) changes its name and bodies only, so what Drop Test, a script or an
   assistant gave stays.
-- **Tests:** app.ui-windows-simulate-drop and app.ui-macos-simulate-drop, on
-  Linux `tools/ui-simulate-drop-test.sh`, with the shared steps
+- **Tests:**, on Linux `tools/ui-simulate-drop-test.sh`, with the shared steps
   `tools/ui-scripts/simulate-drop.mitcad-ui`; the unit test
   `dropResultsTests` for the words, the tables and the charts;
   `simulation_drop_6432_tests` for the answers and `cli.simulation_drop` for

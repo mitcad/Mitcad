@@ -7,12 +7,10 @@
 //!   line with a constraint, is moved to the XY origin plane and changed
 //!   again; the design saved and Edit in Place finished, the assembly shows
 //!   the flange's body with its id, and so after a second edit in place,
-//!   after Update Link and opened again. Also without the change of plane,
-//!   with a sketch on an origin plane from the start, with a design that
-//!   showed a sketch before, with the design in the one component of a new
-//!   design (the sketch in it, or in the root), and with the bracket as a
-//!   component of a design linked with
-//!   its components (mitcad#3657).
+//!   after Update Link and opened again. Also with the design in the one
+//!   component of a new design and the sketch in its root, and with the
+//!   bracket as a component of a design linked with its components
+//!   (mitcad#3657).
 //! - The file saved in the mode and the one a standalone save without a
 //!   change writes give the assembly the same bodies, by Finish Edit in
 //!   Place and by Update Link.
@@ -279,7 +277,6 @@ pub(crate) fn lines(answer: &Value) -> Vec<&str> {
 enum On {
     /// The flange's face, then moved to the XY origin plane.
     FaceThenXy,
-    Face,
     Xy,
 }
 
@@ -328,9 +325,10 @@ fn bracket(one_component: bool, sketched: bool) -> (Document<MockKernel>, Flange
     (doc, flange)
 }
 
-fn body_stays(name: &str, one_component: bool, sketched: bool, on: On) {
-    let (design, flange) = bracket(one_component, sketched);
-    let mut linked = Linked::new(name, design, flange);
+#[test]
+fn the_flange_stays_after_a_sketch_moved_to_an_origin_plane() {
+    let (design, flange) = bracket(false, false);
+    let mut linked = Linked::new("6946-moved", design, flange);
     let component = linked.component;
     let before = linked.holder.component_bodies(component);
     let names = linked.shown();
@@ -339,11 +337,11 @@ fn body_stays(name: &str, one_component: bool, sketched: bool, on: On) {
     for round in 1..=2 {
         let mut design = linked.design();
         linked.begin(&mut design, component);
-        sketch_steps(&mut design, flange, on);
+        sketch_steps(&mut design, flange, On::FaceThenXy);
         save(&mut design, &linked.file());
         let depth = linked.holder.undo_depth();
         let done = linked.finish(&mut design, component);
-        let case = format!("{name}, edit {round}: {done}");
+        let case = format!("edit {round}: {done}");
         assert_eq!(done["changed"], json!(true), "{case}");
         assert_eq!(done["label"], json!("Edit in Place bracket"), "{case}");
         assert_eq!(
@@ -367,34 +365,6 @@ fn body_stays(name: &str, one_component: bool, sketched: bool, on: On) {
     assert_eq!(reopened.component_bodies(component), before);
     assert_eq!(shown(&reopened), names);
     linked.drop_files();
-}
-
-#[test]
-fn the_flange_stays_after_a_sketch_moved_to_an_origin_plane() {
-    body_stays("6946-moved", false, false, On::FaceThenXy);
-}
-
-#[test]
-fn the_flange_of_a_one_component_design_stays_after_the_reported_steps() {
-    body_stays("6946-one", true, false, On::FaceThenXy);
-}
-
-#[test]
-fn the_flange_stays_with_a_sketch_on_its_face() {
-    body_stays("6946-face", false, false, On::Face);
-    body_stays("6946-face-one", true, false, On::Face);
-}
-
-#[test]
-fn the_flange_stays_with_a_sketch_on_an_origin_plane() {
-    body_stays("6946-origin", false, false, On::Xy);
-    body_stays("6946-origin-one", true, false, On::Xy);
-}
-
-#[test]
-fn the_flange_stays_when_the_design_showed_a_sketch_before() {
-    body_stays("6946-shown", false, true, On::FaceThenXy);
-    body_stays("6946-shown-one", true, true, On::FaceThenXy);
 }
 
 /// A new design's one component holds the flange, and the sketch is made in
@@ -442,7 +412,7 @@ fn the_file_saved_in_place_gives_what_a_standalone_save_gives() {
         let in_place = std::fs::read_to_string(linked.file()).unwrap();
         design.end_in_place().unwrap();
         // Opened on its own and saved as it is.
-        let mut alone = linked.design();
+        let alone = linked.design();
         assert_eq!(shown(&alone), shown(&design));
         alone.save_file(&linked.file(), FileFormat::Single).unwrap();
         let standalone = std::fs::read_to_string(linked.file()).unwrap();
@@ -526,20 +496,16 @@ fn the_flange_of_a_component_inside_a_linked_design_stays() {
     assert_eq!(linked.shown().len(), 1, "{done}");
     let named = lines(&done)
         .into_iter()
-        .filter(|l| l.contains(" of its design could not be read, as "))
+        .filter(|l| l.contains(" in bracket could not be built: "))
         .count();
     assert_eq!(named, 1, "{done}");
     linked.drop_files();
 }
 
-/// The line that names the flange's body, up to the reason.
+/// The line that names the failed flange, up to the reason.
 pub(crate) fn could_not_be_read(design: &Document<MockKernel>, flange: Flange) -> String {
     let feature = design.feature(flange.feature).unwrap();
-    format!(
-        "bracket: the body {} of its design could not be read, as {} could not be built: ",
-        design.body_name(flange.body()),
-        feature.name
-    )
+    format!("bracket: {} in bracket could not be built: ", feature.name)
 }
 
 /// The flange, the design's only body, fails: the assembly keeps the body

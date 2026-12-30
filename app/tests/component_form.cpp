@@ -431,6 +431,23 @@ void insertFromLibrary() {
   CHECK(componentform::insertConfig(edit, form) == QStringLiteral("Large"));
   CHECK(componentform::libraryFormQuery(edit).value(QStringLiteral("library")).toObject().value(
             QStringLiteral("config")) == QJsonValue(QStringLiteral("Large")));
+  // The size named by a standard of its row (mitcad#7833): the form is asked
+  // for again with it, and only once when it stays or there is none.
+  QStringList asked;
+  const auto answer = [&asked](const QJsonObject& query) {
+    asked << query.value(QStringLiteral("library")).toObject().value(QStringLiteral("standard")).toString();
+    return cableBox(QStringLiteral("150 mm"));
+  };
+  componentform::LibraryEdit named = edit;
+  const auto jis = [](const QString& row) {
+    return row == QStringLiteral("Standard") ? QStringLiteral("JIS 1") : QString();
+  };
+  componentform::askForm(named, nullptr, answer, jis);
+  componentform::askForm(named, nullptr, answer, jis);
+  CHECK(asked == (QStringList{QString(), QStringLiteral("JIS 1"), QStringLiteral("JIS 1")}));
+  asked.clear();
+  componentform::askForm(named, nullptr, answer, [](const QString&) { return QString(); });
+  CHECK(asked == (QStringList{QStringLiteral("JIS 1"), QString()}));
   // A form read has its own `error` (null, or a text): no failure; a
   // refused query is {"error": {"message"}}.
   CHECK(!componentform::failed(QJsonObject{{QStringLiteral("error"), QJsonValue(QJsonValue::Null)}}));

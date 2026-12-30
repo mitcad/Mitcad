@@ -26,9 +26,7 @@
 # numbers are read from the log: a sheet's items share their numbers with
 # its 2D drafting's handles (mitcad#4734), and the drafting made for the
 # rectangle took the ones after its sides (mitcad#5618).
-# Run by tools/ui-drawing-sheet-drawn-dimensions-test.sh (Linux),
-# tools/ui-windows-drawing-sheet-drawn-dimensions-test.ps1 and
-# tools/ui-macos-drawing-sheet-drawn-dimensions-test.sh.
+# Run by tools/ui-drawing-sheet-drawn-dimensions-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -160,6 +158,24 @@ wait-idle
 mark
 command edit.undo
 wait-log '^Drawing annotations drawn: (?=.*[|: ]${dim1} = 40([.,]0+)?( [|]|$))(?=.*[|: ]${dim2} = 30([.,]0+)?( [|]|$))'
+wait-idle
+key Escape
+wait-idle
+# The circle's right quadrant dragged (mitcad#5357): its radius, the
+# center kept; undone.
+mark
+drawing-sheet-click 160 100
+wait-log '^Drawing annotation ${circle} selected$'
+wait-idle
+mark
+drawing-sheet-drag 160 100 166.2 101.1
+wait-log '^Drawing annotation ${circle} end 1 dragged to 165[.]0,100[.]0'
+wait-log '^Drawing circle ${circle} about 150[.]00,100[.]00, radius 15[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing circle ${circle} about 150[.]00,100[.]00, radius 10[.]00$'
 wait-idle
 key Escape
 wait-idle

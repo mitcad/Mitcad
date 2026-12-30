@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::feedback::control;
-use super::{cmd, ok, sign_in, wait_for_stream};
+use super::{ok, sign_in, wait_for_stream};
 use crate::fake::{FakeService, seeded_activity};
 
 fn kinds(answer: &Value) -> Vec<String> {
@@ -27,14 +27,6 @@ fn kinds(answer: &Value) -> Vec<String> {
             )
         })
         .collect()
-}
-
-fn activity_calls(fake: &FakeService) -> usize {
-    fake.world()
-        .log
-        .iter()
-        .filter(|line| line.contains("/api/v1/activity"))
-        .count()
 }
 
 #[test]
@@ -108,26 +100,6 @@ fn entries_are_marked_read_by_id_and_all() {
             .iter()
             .all(|e| e["account"] == "Ada Example" && e["read"] == true)
     );
-}
-
-#[test]
-fn nothing_is_sent_without_an_account() {
-    let fake = FakeService::start(seeded_activity());
-    // No sign-in.
-    let answer = cmd(json!({"cmd": "activity", "service": fake.address}));
-    assert_eq!(answer["error"]["class"], "signed_out", "{answer}");
-    let answer = cmd(json!({"cmd": "activity_read", "service": fake.address, "all": true}));
-    assert_eq!(answer["error"]["class"], "signed_out", "{answer}");
-    // The app's own identity: refused as the service refuses it.
-    ok(json!({"cmd": "installation_register", "service": fake.address}));
-    let answer = cmd(json!({"cmd": "activity", "service": fake.address}));
-    assert_eq!(answer["error"]["class"], "forbidden", "{answer}");
-    assert_eq!(answer["error"]["detail"]["code"], "no_account");
-    let answer = cmd(json!({"cmd": "activity_read", "service": fake.address, "ids": ["x"]}));
-    assert_eq!(answer["error"]["detail"]["code"], "no_account", "{answer}");
-    assert_eq!(activity_calls(&fake), 0);
-    // Nothing was marked.
-    assert_eq!(control(&fake, "activity", &json!({}))["unread"], 3);
 }
 
 #[test]

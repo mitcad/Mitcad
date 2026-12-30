@@ -10,7 +10,7 @@
 # tools/ui-scripts/sketch-offset-pick-labels.mitcad-ui, a sketch edited
 # beside a finished one with dimensions, Show dimensions on and off, the
 # first pick, a pick after the picks are cleared, and Edit Offset's one
-# pick; a click into Offset Position still shows the names to pick. In two
+# pick; a click into Offset Distance still shows the names to pick. In two
 # starts of the app:
 #   1. Docked, then the same with the Command panel floated, a window of its
 #      own that gets the keyboard a moment after the pick: the case
@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-offset-pick-labels.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-offset-pick-labels.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 steps=$here/ui-scripts/sketch-offset-pick-labels.mitcad-ui

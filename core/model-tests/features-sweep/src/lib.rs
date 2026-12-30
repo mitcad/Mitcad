@@ -71,3 +71,6 @@ mod sweep_shared_tip_7388_tests;
 // A sweep's chained path that ends along the profile itself, in its plane
 // (mitcad#7408).
 mod path_on_profile_7408_tests;
+// How many faces the sides of an older design's sweeps have round a closed
+// path (mitcad#7741).
+mod sweep_starts_7741_tests;

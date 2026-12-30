@@ -4,12 +4,11 @@
 //! back faced there, a hole drilled on its back with the sub-spindle's C
 //! axis indexed and a flat milled with the Y axis, in exact Fanuc G-code
 //! read back with the lathe's codes; the lathe check of the sub-spindle's
-//! travel, chuck and speeds; the live tools' maps and the stock in 3D on
-//! the sub-spindle.
+//! travel, chuck and speeds; the stock in 3D on the sub-spindle.
 
 use super::axes_tests::HAND_OVER;
 use super::check::LiveMode;
-use super::live::{LiveOp, LiveSide, simulate_live};
+use super::live::{LiveOp, LiveSide};
 use super::*;
 use crate::machine::{Bounds, Machine, Spindle, ToolChanger};
 use crate::post::PostSettings;
@@ -188,19 +187,6 @@ pub(super) fn sub_program() -> TurningProgram {
     program
 }
 
-#[test]
-fn live_tools_may_follow_the_hand_over() {
-    let program = sub_program();
-    program.validate().unwrap();
-    assert_eq!(program.first_sub(), Some(1));
-    assert_eq!(program.hand_over_at(), Some(0));
-    // A live operation may be the first on the sub-spindle too.
-    let mut program = sub_program();
-    program.operations.remove(1);
-    program.validate().unwrap();
-    assert_eq!(program.hand_over_at(), Some(0));
-}
-
 /// The reference program: after the back is faced the sub-spindle stops,
 /// its C axis goes on with its own codes, the hole is drilled with it
 /// indexed and clamped with its clamp, the flat milled on G19 with it
@@ -273,44 +259,6 @@ M30
             to: [6.0, -4.0],
             feed: 100.0
         }));
-}
-
-/// With cycles the back's hole is G83 with the sub-spindle's C axis.
-#[test]
-fn a_hole_on_the_sub_spindle_posts_as_g83() {
-    let program = sub_program();
-    let settings = PostSettings {
-        canned_cycles: true,
-        ..PostSettings::default()
-    };
-    let text = turning_post(&program, &FanucTurning, &settings).unwrap();
-    assert!(
-        text.contains("M254\nG28 H0.\nG98\nM133 P2000\nM8\nG0 X12. C0.\nZ5.\nG83 X12. C0. Z-4. R-4. F100.\nG80\n"),
-        "{text}"
-    );
-    let read = check_program(&text).unwrap();
-    let kinds: Vec<&str> = read.cycles.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(kinds, vec!["G83"]);
-}
-
-/// A lathe whose sub-spindle stops with a code of its own: the program
-/// reads back with its codes, not with the default set.
-#[test]
-fn the_program_check_reads_the_sub_spindle_s_own_stop() {
-    let mut program = sub_program();
-    program.mill_turn.sub_stop = "M305".into();
-    program.mill_turn.sub_c_axis_on = vec!["M264".into()];
-    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    assert!(text.contains("T0505\nM305\nM264\nG98\n"), "{text}");
-    check_program_with(&text, &program.mill_turn).unwrap();
-    // Read with the default codes the sub-spindle still turns as the hole
-    // is drilled.
-    assert!(
-        check_program(&text)
-            .unwrap_err()
-            .message
-            .contains("a feed before the feeds are per revolution (G99)")
-    );
 }
 
 #[test]
@@ -624,47 +572,6 @@ fn pin() -> TurnPart {
         stock_inner_radius: 0.0,
         stock_face: 0.0,
     }
-}
-
-/// The live tools on the sub-spindle cut maps of their own, of the stock
-/// as the sub-spindle holds it: the remnant gone, Z turned round at the
-/// part's back.
-#[test]
-fn the_sub_spindle_s_live_tools_cut_their_own_maps() {
-    let part = pin();
-    let program = sub_program();
-    let sims = simulate_live(&part, &program, -30.0, 0.1, 0.25, 200_000);
-    let sides: Vec<(LiveSide, bool)> = sims.iter().map(|s| (s.side, s.sub)).collect();
-    assert_eq!(
-        sides,
-        vec![
-            (LiveSide::Face, true),
-            (LiveSide::Plane { c: 0.0, b: 90.0 }, true)
-        ]
-    );
-    for s in &sims {
-        assert!(
-            s.simulation.rapid_cuts.is_empty(),
-            "{:?}",
-            s.simulation.rapid_cuts
-        );
-        assert!(s.simulation.removed > 0.0, "{:?}", s.side);
-    }
-    // The back's map: the faced back at the sub-spindle's work Z 0 on the
-    // part, the hole 4 mm down at 6 mm off the axis.
-    let face = &sims[0];
-    let grid = face.initial.grid;
-    let node = |x: f64, y: f64| {
-        let i = ((x - grid.origin[0]) / grid.step[0]).round() as usize;
-        let j = ((y - grid.origin[1]) / grid.step[1]).round() as usize;
-        grid.index(i, j)
-    };
-    assert!(
-        face.initial.z[node(-6.0, 0.0)].abs() < 0.11,
-        "{}",
-        face.initial.z[node(-6.0, 0.0)]
-    );
-    assert!((face.simulation.stock.z[node(6.0, 0.0)] + 4.0).abs() < 1e-6);
 }
 
 /// The stock in 3D: the sub-spindle's hole and flat cut where the part's

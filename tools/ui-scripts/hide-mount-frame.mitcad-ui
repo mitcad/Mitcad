@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# Hiding a mount frame from the view (mitcad#7679), the shared input script
+# of tools/ui-hide-mount-frame-test.sh (Linux),
+# tools/ui-windows-hide-mount-frame-test.ps1 (Windows) and
+# tools/ui-macos-hide-mount-frame-test.sh (macOS), on
+# hide-mount-frame.json: the component Part:1 (O1) with the mount frames
+# F2 and F3 beside each other above its box. The view logs where each frame
+# it draws is; a frame it logs no place for is hidden. ASCII only: the
+# Windows runner copies it as ASCII.
+#   1. A click on F2 and V: it is hidden, F3 stays; Undo shows it.
+#   2. A right-click on F2, Hide > Hide Joint Origin: the same.
+#   3. Hide > Hide Origins of Part: both frames hidden; Undo shows them.
+#   4. F2 and F3 selected (Ctrl+click), a right-click on F3, Hide > Hide 2
+#      Joint Origins: both hidden; Undo shows them (mitcad#7808).
+# Each is one undo step.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Datum F2 in O1 at '
+expect-ever '^Datum F3 in O1 at '
+capture-undo-depth start
+
+# 1. V.
+click-logged '^Datum F2 in O1 at '
+wait-idle
+mark
+key V
+wait-log '^Visibility Root/Part:1/.*: hidden$'
+wait-log '^Datum F3 in O1 at '
+wait-idle
+expect-no-log '^Datum F2 in O1 at '
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Hide '
+wait-log '^Datum F2 in O1 at '
+wait-idle
+
+# 2. The frame itself in the view's menu.
+mark
+click-logged '^Datum F2 in O1 at ' right
+wait-log '^Context menu Hide: Hide Joint Origin [|] Hide Origins of Part$'
+mark
+popup 'Hide/Hide Joint Origin'
+wait-log '^Hid joint origin '
+wait-log '^Datum F3 in O1 at '
+wait-idle
+expect-no-log '^Datum F2 in O1 at '
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Hide '
+wait-log '^Datum F2 in O1 at '
+wait-idle
+
+# 3. All the origins of its component.
+mark
+click-logged '^Datum F2 in O1 at ' right
+wait-log '^Context menu Hide: Hide Joint Origin [|] Hide Origins of Part$'
+mark
+popup 'Hide/Hide Origins of Part'
+wait-log '^Hide Origins of Part$'
+wait-idle
+expect-no-log '^Datum F[23] in O1 at '
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Hide Origins of Part$'
+wait-log '^Datum F2 in O1 at '
+wait-log '^Datum F3 in O1 at '
+wait-idle
+expect-undo-depth ${start} 0
+
+# 4. Both frames selected: the entry counts them.
+click-logged '^Datum F2 in O1 at '
+wait-idle
+mark
+click-logged '^Datum F3 in O1 at ' left ctrl
+wait-log '^Selected: 2 planes \[plane F2 in O1; plane F3 in O1\]$'
+wait-idle
+mark
+click-logged '^Datum F3 in O1 at ' right
+wait-log '^Context menu Hide: Hide 2 Joint Origins [|] Hide Origins of Part$'
+mark
+popup 'Hide/Hide 2 Joint Origins'
+wait-log '^Hid joint origin JointOrigin1, JointOrigin2$'
+wait-idle
+expect-no-log '^Datum F[23] in O1 at '
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Hide Joint Origins$'
+wait-log '^Datum F2 in O1 at '
+wait-log '^Datum F3 in O1 at '
+wait-idle
+expect-undo-depth ${start} 0

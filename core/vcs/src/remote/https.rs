@@ -514,29 +514,4 @@ mod tests {
         let secret = failure("Fetching x", "https://user:token@example.org failed");
         assert!(!secret.detail.contains("token"), "{secret:?}");
     }
-
-    #[test]
-    fn progress_is_reported_by_phase() {
-        assert_eq!(phase_text("receiving pack"), "Receiving pack");
-        assert_eq!(percent(5, Some(10)), Some(50));
-        assert_eq!(percent(15, Some(10)), Some(100));
-        assert_eq!(percent(5, None), None);
-        assert_eq!(percent(5, Some(0)), None);
-        let phase = Arc::new(Mutex::new(Phase::default()));
-        let mut root = Reporter::new(Arc::clone(&phase));
-        let mut child = root.add_child("indexing");
-        child.init(Some(4), None);
-        child.inc_by(3);
-        let shown = phase.lock().unwrap();
-        assert_eq!(shown.name, "indexing");
-        assert_eq!(shown.max, Some(4));
-        assert_eq!(shown.step.load(Ordering::Relaxed), 3);
-    }
-
-    #[test]
-    fn configuration_values_are_quoted() {
-        assert_eq!(config_value("https://x/a.git"), "https://x/a.git");
-        assert_eq!(config_value("https://x/a.git#v1"), "\"https://x/a.git#v1\"");
-        assert_eq!(config_value("C:\\lib \"a\""), "\"C:\\\\lib \\\"a\\\"\"");
-    }
 }

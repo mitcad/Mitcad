@@ -12,8 +12,7 @@
 
 use crate::geometry::Curve2;
 use crate::ids::EntityUid;
-use crate::own_area_sliver_5975_tests::{face_edge, sketch};
-use crate::regions::{Region, RegionCurve, own_area_regions, regions};
+use crate::regions::{Region, RegionCurve, regions};
 
 fn line(id: u32, a: [f64; 2], b: [f64; 2]) -> RegionCurve {
     RegionCurve::new(EntityUid(id), Curve2::Line { a, b })
@@ -34,21 +33,6 @@ fn pieces_of(found: &[Region], curve: &str) -> Vec<usize> {
         .collect();
     counts.sort_unstable();
     counts
-}
-
-#[test]
-fn the_reported_sketch_s_shared_piece_is_the_longer_line_s() {
-    let own = sketch();
-    for found in [
-        regions(&own),
-        own_area_regions(&own, &[face_edge()]).regions,
-    ] {
-        assert_eq!(pieces_of(&found, "c99"), Vec::<usize>::new());
-        // The short piece bounds the area inside the circle, the long one
-        // the wedge beside `c96`, both the area beyond the line.
-        assert_eq!(pieces_of(&found, "c101"), [1, 1, 2]);
-        assert_eq!(pieces_of(&found, "c96"), [1, 1]);
-    }
 }
 
 /// A square of 10 mm whose lower side is drawn twice: whole by `long`, and

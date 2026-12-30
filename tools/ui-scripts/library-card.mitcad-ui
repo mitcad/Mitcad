@@ -3,8 +3,9 @@
 # components without a mount frame (mitcad#6923; app/command-notes/
 # library-place-component.md), on an empty design with a library of a
 # Spacer (20 x 20, two sizes: S 10 high, L 30 high with a supplier's
-# article SP-30) and a Block (10 x 10 x 10, no options), neither with a
-# mount frame (tools/ui-scripts/library-card-library.sh).
+# article SP-30), a Block (10 x 10 x 10, no options) and a Pin (the Spacer's
+# sizes; S is ISO 2338 and JIS B 1354), none with a mount frame
+# (tools/ui-scripts/library-card-library.sh).
 #   1. The window opens at 80 % of the screen and shows no size, filter or
 #      articles; Insert opens the card with the sizes, without the inputs of
 #      a mount frame, the Spacer previewed at the origin; Esc places nothing.
@@ -16,6 +17,8 @@
 #   5. The window's size kept for its next opening.
 #   6. Replace Component keeps the choice in the window: the Block replaced
 #      by the Spacer in the size L, chosen there.
+#   7. There the Standards filter names the size shown (mitcad#7833): the Pin
+#      JIS B 1354 with Japan, ISO 2338 again with All.
 # Run by tools/ui-library-card-test.sh.
 expect-ever 'View area'
 wait-idle
@@ -206,7 +209,7 @@ wait-idle
 mark
 context-menu-logged '^Browser Root/Block:1 at ' 'Replace Component'
 wait-log '^Replace Component dialog opened: Block:1, 1 occurrences$' 30
-focus-dialog '^Replace Component$' 20
+focus-dialog '^Replace Block:1$' 20
 button '^Choose$'
 focus-dialog '^Insert from Library$'
 wait-log '^Library browser window opened at 1240x760 [(]kept size[)], wholly on a screen$' 10
@@ -221,7 +224,7 @@ wait-log '^Library size Long$'
 wait-idle
 button '^Insert$' libraryPrimary
 wait-log '^Replace Component: library part test-card/spacer chosen$'
-focus-dialog '^Replace Component$' 20
+focus-dialog '^Replace Block:1$' 20
 wait-log '^Replace Component preview: .*, all occurrences: occurrences 1, references 0, unmatched 0$' 60
 wait-idle
 expect-no-log '^Command Place Component started$'
@@ -234,6 +237,41 @@ expect-model-bodies 1 12000
 expect-undo-depth ${start} 2
 key ctrl+z
 wait-log '^Undo: Replace Block with ' 20
+wait-idle
+expect-model-bodies 1 1000
+
+# 7. The designation shown there follows the Standards filter.
+mark
+context-menu-logged '^Browser Root/Block:1 at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: Block:1, 1 occurrences$' 30
+focus-dialog '^Replace Block:1$' 20
+button '^Choose$'
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Pin'
+wait-log '^Library browser selected test-card/pin: version .*, size Short, licence MIT$'
+wait-idle
+expect-widget-property libraryRowDetails text '<b>Designation:</b> ISO 2338 S'
+mark
+button '^Filters$' partPickerFilters
+qt-choice partPickerStandards 'Japan'
+wait-log '^Part picker standards japan$'
+wait-log '^Library browser row Short: designation JIS B 1354 S; '
+wait-idle
+expect-widget-property libraryRowDetails text '<b>Designation:</b> JIS B 1354 S'
+mark
+qt-choice partPickerStandards 'All'
+wait-log '^Part picker standards all$'
+key Escape
+wait-log '^Library browser row Short: designation ISO 2338 S; '
+wait-idle
+expect-widget-property libraryRowDetails text '<b>Designation:</b> ISO 2338 S'
+key Escape
+focus-dialog '^Replace Block:1$' 20
+key Escape
+wait-log '^Replace Component canceled$' 20
+focus-main
 wait-idle
 expect-model-bodies 1 1000
 expect-never 'TestDriver: FAIL'

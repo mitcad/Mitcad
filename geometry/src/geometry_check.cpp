@@ -50,6 +50,8 @@
 #include <IntTools_PntOn2Faces.hxx>
 #include <IntTools_PntOnFace.hxx>
 #include <Message_ProgressRange.hxx>
+#include <Message_ProgressScope.hxx>
+#include <Message_ThreadUserBreak.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
@@ -101,6 +103,21 @@ constexpr double kFoldCosine = -0.9;
 constexpr double kSamePlace = 1.0e-4;
 constexpr int kCrossingSamples = 8;
 
+// While it lives, the kernel's computations on this thread that take no
+// progress range ask for this thread's cancel request at their steps and end
+// early, not done (the distance of two free edges, a face's crossing with
+// itself; mitcad#7907). What they leave is not read: a throw_if_cancelled()
+// follows them.
+class BreakOnThisThread {
+public:
+  BreakOnThisThread() : m_scope(m_interrupt.range(), nullptr, 1), m_sentry(m_scope) {}
+
+private:
+  detail::Interrupt m_interrupt;
+  Message_ProgressScope m_scope;
+  Message_ThreadUserBreak::Sentry m_sentry;
+};
+
 // Indices without negatives, each once, in order.
 std::vector<int> sorted_indices(std::vector<int> indices) {
   indices.erase(std::remove_if(indices.begin(), indices.end(), [](int i) { return i < 0; }), indices.end());
@@ -133,7 +150,9 @@ std::optional<gp_Pnt> middle_of(const TopoDS_Edge& edge) {
 }
 
 // The distance from a point to a shape; none when OCCT cannot measure it.
+// Asked for a cancel each time: a gap's largest distance takes seventeen.
 std::optional<double> distance_to(const gp_Pnt& point, const TopoDS_Shape& shape) {
+  throw_if_cancelled();
   try {
     const BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), shape);
     if (!distance.IsDone() || distance.NbSolution() == 0) {
@@ -678,6 +697,7 @@ public:
     throw_if_cancelled();
     if (m_limits.intersections) {
       intersections();
+      throw_if_cancelled();
     }
     for (int k = 0; k < kCheckKinds; ++k) {
       std::vector<CheckFinding>& found = m_found[static_cast<std::size_t>(k)];
@@ -984,6 +1004,8 @@ private:
         areas[static_cast<std::size_t>(f)] = std::abs(analysis::surface_properties(m_body.face(f)).Mass());
       } catch (const Standard_Failure&) {
         continue;
+      } catch (const analysis::Stopped&) {
+        throw Cancelled(); // the faces' integrals asked this thread's break
       } catch (const analysis::Error&) {
         continue;
       }
@@ -1172,6 +1194,8 @@ private:
         }
       } catch (const Standard_Failure&) {
         continue;
+      } catch (const analysis::Stopped&) {
+        throw Cancelled(); // the faces' integrals asked this thread's break
       } catch (const analysis::Error&) {
         continue;
       }
@@ -1319,13 +1343,14 @@ private:
   }
 
   // What OCCT's checker finds, each sub-shape's statuses on it and in the
-  // context of the shapes it is in. The analyzer itself has no progress
-  // range: a cancel while it runs is the caller's, which gives the call up
-  // (core/ffi-kernel/src/kernel/abandon.rs, mitcad#7139).
+  // context of the shapes it is in. A cancel stops the analyzer on all its
+  // threads (its progress range is OCCT port patch 7907's, mitcad#7907).
   void checker() {
     const TopoDS_Shape& shape = m_body.occt();
-    const BRepCheck_Analyzer analyzer(shape, true, true);
-    throw_if_cancelled();
+    std::optional<BRepCheck_Analyzer> checked;
+    detail::interruptible(
+        [&](const Message_ProgressRange& range) { checked.emplace(shape, true, true, false, range); });
+    const BRepCheck_Analyzer& analyzer = *checked;
     m_result.valid = analyzer.IsValid();
     if (m_result.valid) {
       return;
@@ -1558,7 +1583,10 @@ GeometryCheck check_geometry(const Shape& body, const GeometryCheckLimits& limit
     throw std::invalid_argument("check geometry: the small geometry limit must be 0 mm or more");
   }
   detail::require_surfaces(body.occt(), "check geometry");
-  return detail::run("check geometry", [&] { return Checker(body, limits).run(); });
+  return detail::run("check geometry", [&] {
+    const BreakOnThisThread stops;
+    return Checker(body, limits).run();
+  });
 }
 
 BodyGaps check_gaps_between(const std::vector<ShapePtr>& bodies, const std::vector<Affine>& places,
@@ -1576,6 +1604,7 @@ BodyGaps check_gaps_between(const std::vector<ShapePtr>& bodies, const std::vect
     detail::require_surfaces(body->occt(), "check geometry");
   }
   return detail::run("check geometry", [&] {
+    const BreakOnThisThread stops;
     BodyGaps result;
     const double limit = std::max(limits.gap, Precision::Confusion());
     std::vector<Placing> placings;
@@ -1653,6 +1682,7 @@ BodyGaps check_gaps_between(const std::vector<ShapePtr>& bodies, const std::vect
       }
       result.gaps.push_back(gap);
     }
+    throw_if_cancelled();
     return result;
   });
 }

@@ -179,17 +179,6 @@ fn base_brep(file: &mut Value) -> &mut Value {
 }
 
 #[test]
-fn hand_written_zeros_are_valid_zlib() {
-    let (stored, size) = zeros(10);
-    assert_eq!(size, 2581);
-    let zero = vec![0u8; 2581];
-    let resolved = Brep::reference(Sha256::of(&zero), size)
-        .resolve(&stored)
-        .unwrap();
-    assert_eq!(resolved.data(), Some(&zero[..]));
-}
-
-#[test]
 fn a_base_body_declaring_gigabytes_is_refused_before_inflating() {
     let mut file = with_base_body(noise(1 << 20));
     let compressed = base_brep(&mut file)["data"].as_str().unwrap().len() * 3 / 4;

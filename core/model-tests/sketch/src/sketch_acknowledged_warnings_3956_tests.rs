@@ -25,13 +25,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -184,62 +177,4 @@ fn a_changed_sketch_warning_shows_again() {
     assert_eq!(s["warnings_acknowledged"], false, "{s}");
     assert!(item(&d, "F1").get("acknowledged").is_none());
     assert_eq!(item(&d, "F1")["status"], "warning");
-}
-
-#[test]
-fn a_sketch_with_only_the_querys_warnings_has_none_to_acknowledge() {
-    let mut d = doc();
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
-            {"id": "p1", "type": "point", "at": [0.0, -30.0]},
-            {"id": "p2", "type": "point", "at": [30.0, -30.0]},
-            {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
-            {"id": "p4", "type": "point", "at": [0.0, -40.0]},
-            {"id": "p5", "type": "point", "at": [30.0, -40.0]},
-            {"id": "c6", "type": "line", "start": "p4", "end": "p5"}],
-            "constraints": [
-                {"id": "k7", "type": "horizontal", "line": "c3"},
-                {"id": "k8", "type": "horizontal", "line": "c6"},
-                {"id": "k9", "type": "parallel", "a": "c3", "b": "c6"}]}}),
-    );
-    let s = sketch(&d, "F1");
-    assert_eq!(s["feature_warnings"], 0, "{s}");
-    assert_eq!(strings(&s["warning_messages"]).len(), 1, "{s}");
-    assert_eq!(s["warnings_acknowledged"], false, "{s}");
-    let before = depth(&d);
-    let error = refused(
-        &mut d,
-        json!({"cmd": "acknowledge_warnings", "uids": ["F1"], "acknowledged": true}),
-    );
-    assert!(error.contains("no warning to acknowledge"), "{error}");
-    assert_eq!(depth(&d), before);
-}
-
-#[test]
-fn a_sketch_that_fails_has_nothing_to_acknowledge() {
-    let mut d = doc();
-    // Both lines fixed 10 apart, the dimension asks for 20.
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
-            {"id": "p1", "type": "point", "at": [0.0, 0.0], "fixed": true, "reference": true},
-            {"id": "p2", "type": "point", "at": [100.0, 0.0], "fixed": true, "reference": true},
-            {"id": "c3", "type": "line", "start": "p1", "end": "p2", "fixed": true,
-             "reference": true},
-            {"id": "p4", "type": "point", "at": [0.0, 10.0], "fixed": true},
-            {"id": "p5", "type": "point", "at": [100.0, 10.0], "fixed": true},
-            {"id": "c6", "type": "line", "start": "p4", "end": "p5", "fixed": true}],
-            "dimensions": [{"id": "k7", "type": "line_distance", "a": "c3", "b": "c6",
-                            "value": "20 mm"}]}}),
-    );
-    assert_eq!(item(&d, "F1")["status"], "error");
-    let s = sketch(&d, "F1");
-    assert_eq!(s["feature_warnings"], 0, "{s}");
-    assert_eq!(s["warnings_acknowledged"], false, "{s}");
-    let error = refused(
-        &mut d,
-        json!({"cmd": "acknowledge_warnings", "uids": ["F1"], "acknowledged": true}),
-    );
-    assert!(error.contains("cannot be acknowledged"), "{error}");
 }

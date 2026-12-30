@@ -20,7 +20,6 @@
 #     inches when the preference changes; the untitled design at a new
 #     start is in inches, an opened design in mm keeps mm; set back to mm,
 #     New is in mm again.
-#     tools/ui-windows-default-units-test.ps1 does the same on Windows.
 # The model's defaults: core/model-tests/api/src/metric_defaults_tests.rs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

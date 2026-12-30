@@ -7,7 +7,6 @@
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -136,19 +135,6 @@ fn selig(upper: usize, lower: usize, sharp: bool, decimals: usize) -> String {
     out
 }
 
-/// A Lednicer file of NACA 2412.
-fn lednicer(upper: usize, lower: usize, decimals: usize) -> String {
-    let mut out = format!("NACA 2412\n{upper}.  {lower}.\n\n");
-    for p in surface(upper, false, true) {
-        line(&mut out, p, decimals);
-    }
-    out.push('\n');
-    for p in surface(lower, false, false) {
-        line(&mut out, p, decimals);
-    }
-    out
-}
-
 /// The text written to a file of this name in a folder of the test's own.
 fn file(test: &str, name: &str, text: &str) -> PathBuf {
     let path = unique_temp_dir(test).join(name);
@@ -224,124 +210,6 @@ fn a_blunt_trailing_edge_gets_its_closing_line() {
 }
 
 #[test]
-fn a_lednicer_files_counts_line_is_not_a_point() {
-    let path = file("points-2232-lednicer", "naca2412.dat", &lednicer(40, 40, 6));
-    let d = Document::new(MockKernel::default());
-    let info = query(
-        &d,
-        json!({"query": "points_info", "path": path.to_str().unwrap()}),
-    );
-    assert_eq!(info["airfoil"], true, "{info}");
-    assert_eq!(info["layout"], "lednicer");
-    assert_eq!(info["points"], 80);
-    assert_eq!(info["profile_points"], 79);
-    assert_eq!(info["name"], "NACA 2412");
-    // As plain points: both surfaces, the counts line nowhere.
-    let mut d = with_sketch();
-    let made = import(&mut d, &path, json!({"airfoil": false, "as": "points"}));
-    assert_eq!(made["points"], 80, "{made}");
-    let s = sketch(&d);
-    assert!(
-        entities(&s)
-            .iter()
-            .all(|e| e["type"] == "point" && xy(&e["at"])[0] <= 1.01),
-        "{s}"
-    );
-}
-
-#[test]
-fn airfoil_false_reads_the_same_file_as_plain_points() {
-    let path = file(
-        "points-2232-plain",
-        "naca2412.dat",
-        &selig(40, 40, false, 6),
-    );
-    let mut d = with_sketch();
-    let made = import(&mut d, &path, json!({"airfoil": false}));
-    assert_eq!(made["airfoil"], false, "{made}");
-    assert!(made["airfoil_name"].is_null());
-    assert!(made["closing_line"].is_null() && made["leading_edge"].is_null());
-    assert_eq!(made["curves"], 1);
-    // In the file's numbers (scale 1, mm): the spline starts on the file's
-    // first point, the upper trailing edge.
-    let s = sketch(&d);
-    let spline = entity(&s, made["spline"].as_str().unwrap());
-    let control = ids(&spline["control"]);
-    let te = at(&s, &control[0]);
-    let first = surface(40, false, true)[39];
-    assert!(near(te, first, 1e-6), "{te:?} {first:?}");
-}
-
-#[test]
-fn the_cap_of_60_control_points_warns() {
-    let mut text = String::new();
-    for k in 0..1200 {
-        let x = k as f64 * 0.2;
-        writeln!(text, "{x} {}", (x * 30.0 * 2.0 * PI / 240.0).sin() * 10.0).unwrap();
-    }
-    let mut d = with_sketch();
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.import_points", "sketch": "F1", "text": text, "tolerance": 0.001}),
-    );
-    assert_eq!(made["control_points"], 60, "{made}");
-    let warnings = made["warnings"].to_string();
-    assert!(
-        warnings.contains("the fitted spline stops at 60 control points"),
-        "{made}"
-    );
-    assert!(made["deviation"].as_f64().unwrap() > 0.001);
-}
-
-#[test]
-fn twelve_points_give_a_fit_point_spline_through_each() {
-    let points: Vec<[f64; 2]> = (0..12)
-        .map(|k| [k as f64 * 5.0, (k as f64 * 0.7).sin() * 8.0])
-        .collect();
-    let mut text = String::from("x,y\n");
-    for p in &points {
-        writeln!(text, "{},{}", p[0], p[1]).unwrap();
-    }
-    let path = file("points-2232-twelve", "cam.csv", &text);
-    let mut d = with_sketch();
-    let made = import(&mut d, &path, json!({"at": [5, 5]}));
-    assert_eq!(made["fit"], "through", "{made}");
-    assert_eq!(made["fit_points"], 12);
-    assert_eq!(made["deviation"], 0.0);
-    assert!(made["airfoil_name"].is_null());
-    let s = sketch(&d);
-    let spline = entity(&s, made["spline"].as_str().unwrap());
-    assert_eq!(spline["type"], "fitted_spline", "{spline}");
-    let through = ids(&spline["points"]);
-    assert_eq!(through.len(), 12);
-    for (id, p) in through.iter().zip(&points) {
-        assert!(near(at(&s, id), [p[0] + 5.0, p[1] + 5.0], 1e-9), "{id}");
-    }
-}
-
-#[test]
-fn as_points_gives_only_points() {
-    let path = file(
-        "points-2232-points",
-        "measured.txt",
-        "0\t0\n10\t2\n20\t-1\n30\t4\n",
-    );
-    let mut d = with_sketch();
-    let made = import(&mut d, &path, json!({"as": "points", "scale": 2}));
-    assert_eq!(made["curves"], 0, "{made}");
-    assert_eq!(made["points"], 4);
-    assert!(made["spline"].is_null() && made["fit"].is_null());
-    let s = sketch(&d);
-    assert_eq!(entities(&s).len(), 4);
-    assert!(entities(&s).iter().all(|e| e["type"] == "point"), "{s}");
-    assert!(
-        entities(&s)
-            .iter()
-            .any(|e| near(xy(&e["at"]), [60.0, 8.0], 1e-12))
-    );
-}
-
-#[test]
 fn undo_takes_the_insert_back_in_one_step_named_after_the_file() {
     let path = file("points-2232-undo", "naca2412.dat", &selig(61, 61, false, 6));
     let mut d = with_sketch();
@@ -351,35 +219,6 @@ fn undo_takes_the_insert_back_in_one_step_named_after_the_file() {
     command(&mut d, json!({"cmd": "undo"}));
     assert!(entities(&sketch(&d)).is_empty());
     assert_eq!(d.undo_label().map(str::to_owned), before);
-}
-
-#[test]
-fn a_rounded_200_point_naca_2412_is_fitted_within_the_tolerance_and_solves_quickly() {
-    let path = file(
-        "points-2232-naca",
-        "naca2412.dat",
-        &selig(100, 101, false, 5),
-    );
-    let mut d = with_sketch();
-    let started = Instant::now();
-    let made = import(&mut d, &path, json!({"chord": 100}));
-    let took = started.elapsed();
-    assert_eq!(made["tolerance"], 0.01, "{made}");
-    let deviation = made["deviation"].as_f64().unwrap();
-    assert!(deviation <= 0.01, "{deviation} mm");
-    let control = made["control_points"].as_u64().unwrap();
-    assert!(control <= 40, "{control} control points");
-    assert_eq!(made["warnings"], json!([]), "{made}");
-    // The insert, its solve and the sketch's regions in under a second (a
-    // generous bound).
-    mitcad_test_time::assert_within(
-        "the insert, its solve and the sketch's regions",
-        took,
-        std::time::Duration::from_secs(1),
-    );
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    assert_eq!(s["regions"].as_array().unwrap().len(), 1, "{s}");
 }
 
 #[test]

@@ -4,12 +4,10 @@
 # check-all sources: app/framework/TestDriver.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-break.mitcad-ui tools/ui-scripts/sketch-break.json
 # Break and Split at Point (mitcad#2108), the shared input script
-# tools/ui-scripts/sketch-break.mitcad-ui (also run by
-# tools/ui-windows-sketch-break-test.ps1 and
-# tools/ui-macos-sketch-break-test.sh): Split at Point splits an arc and
+# tools/ui-scripts/sketch-break.mitcad-ui: Split at Point splits an arc and
 # keeps its radius dimension, Break splits a line crossed by a circle into
-# three collinear pieces held on the circle, and the pieces turn together
-# when the line's free end is dragged.
+# three collinear pieces held on the circle, and the pieces turn together when
+# the line's free end is dragged.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-break-test.sh
@@ -19,7 +17,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-break.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-break.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

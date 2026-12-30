@@ -254,27 +254,6 @@ impl Piece {
             }
         }
     }
-
-    /// `∫∫ s dA` over the band between this piece of the face and its
-    /// offset by `t` to the side `side` (the volumes of revolutions the
-    /// CLI fixture expects).
-    #[cfg(test)]
-    pub fn band_moment(&self, t: f64, side: f64) -> f64 {
-        match *self {
-            Piece::Line { a, b } => {
-                let l = len2(sub2(b, a));
-                let n = scale2(left2(unit2(sub2(b, a))), side);
-                t * l * (a[0] + b[0]) / 2.0 + n[0] * l * t * t / 2.0
-            }
-            Piece::Arc { c, r, start, sweep } => {
-                let other = r - side * sweep.signum() * t;
-                let (r1, r2) = (r.min(other), r.max(other));
-                let (lo, hi) = (start.min(start + sweep), start.max(start + sweep));
-                c[0] * (r2 * r2 - r1 * r1) / 2.0 * sweep.abs()
-                    + (r2.powi(3) - r1.powi(3)) / 3.0 * (hi.sin() - lo.sin())
-            }
-        }
-    }
 }
 
 /// A rounded corner: its tangent length, its round (none without a turn),

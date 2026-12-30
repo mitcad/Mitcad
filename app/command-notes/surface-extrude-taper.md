@@ -22,6 +22,5 @@ in `app/commands/SurfaceCommands.cpp` (`surfaceExtrudeCommand`,
 - **The preview** is the feature's own, with the walls leaning; a wall that
   folds and walls that cross are refused there in words.
 
-Tests: `tools/ui-surface-extrude-taper-test.sh` (Linux) and
-`app.ui-windows-surface-extrude-taper` (Windows), both with
+Tests: `tools/ui-surface-extrude-taper-test.sh` (Linux), both with
 `tools/ui-scripts/surface-extrude-taper.mitcad-ui`.

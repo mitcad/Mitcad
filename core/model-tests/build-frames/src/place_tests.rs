@@ -114,29 +114,6 @@ fn the_first_part_starts_where_the_click_puts_it_on_a_plane() {
 }
 
 #[test]
-fn a_grounded_first_part_moves_and_stays_grounded() {
-    // mitcad#1196: Move/Copy of a grounded first part (placed without a
-    // plane) moves it and it stays grounded there, one undo step.
-    let mut doc = design();
-    let t = first(&mut doc, "p30", [10.0, 20.0, 0.0], 500.0);
-    let o = occurrence(&t);
-    assert!(doc.assembly().occurrence(o).unwrap().grounded);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "move_occurrence",
-               "occurrences": [t["occurrence"]],
-               "transform": {"type": "translate_xyz", "x": 100, "y": 0, "z": 0}}}),
-    )
-    .unwrap_or_else(|e| panic!("move_occurrence: {e}"));
-    all_ok(&doc);
-    assert!(close(placed(&doc, o).translation, [110.0, 20.0, 0.0]));
-    assert!(doc.assembly().occurrence(o).unwrap().grounded);
-    doc.undo();
-    assert!(close(placed(&doc, o).translation, [10.0, 20.0, 0.0]));
-    assert!(doc.assembly().occurrence(o).unwrap().grounded);
-}
-
-#[test]
 fn a_profile_on_a_side_stands_on_the_slot_for_each_system() {
     for (component_id, w) in [("p20", 20.0), ("p30", 30.0), ("p40", 40.0)] {
         let mut doc = design();

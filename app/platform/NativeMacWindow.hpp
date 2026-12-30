@@ -398,6 +398,11 @@ public:
   // NativeMacCallbacks::rename. False when the row is not shown or cannot
   // be renamed. Logged "Native Browser editor: <key>".
   bool editModelRow(const QString& key);
+  // Selects a Browser row alone, its folded parents opened, and gives the
+  // outline the keyboard, so that F2 names that row (mitcad#7598). The
+  // selection is not reported back. False when the Browser is hidden or
+  // shows no such row.
+  bool focusModelRow(const QString& key);
   // The message band above the timeline (mitcad#1098, NativeMessageBand.hpp):
   // what the window's shared MessageLog shows, called again whenever it
   // changes; its times are the log's (MessageCenter). The window keeps the

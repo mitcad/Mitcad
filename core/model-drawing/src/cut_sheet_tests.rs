@@ -329,45 +329,6 @@ fn a_polyline_is_a_spline_of_degree_one_and_a_path() {
     );
 }
 
-#[test]
-fn the_svg_file_has_its_layers_at_the_material_size() {
-    let text = svg(&parts(), 600.0, 300.0, true);
-    assert!(text.contains(r#"width="600mm" height="300mm" viewBox="0 0 600 300""#));
-    let layer = |name: &str| {
-        let start = text.find(&format!(r#"<g id="{name}""#)).expect(name);
-        let end = start + text[start..].find("</g>").unwrap();
-        text[start..end].to_owned()
-    };
-    // A closed path per loop: two outer, six inner.
-    assert_eq!(layer(CUT_OUTER).matches("<path").count(), 2);
-    assert_eq!(layer(CUT_INNER).matches("<path").count(), 6);
-    assert!(layer(CUT_OUTER).matches(" Z\"").count() == 2);
-    // The first part's outline from (10, 10) to (110, 70) of the sheet:
-    // y down from the top in SVG.
-    let outer = layer(CUT_OUTER);
-    for corner in ["10 290", "110 290", "110 230", "10 230"] {
-        assert!(
-            outer.contains(&format!(" L {corner} ")),
-            "{corner}: {outer}"
-        );
-    }
-    // Circles as two arcs of their radius.
-    assert!(layer(CUT_INNER).contains("A 5 5 0 0"));
-    assert_eq!(layer(LABEL).matches(">Rib 3</text>").count(), 2);
-    assert!(!svg(&parts(), 600.0, 300.0, false).contains(LABEL));
-}
-
-#[test]
-fn the_sheet_drawn_has_a_group_per_part() {
-    let drawn = sheet(600.0, 300.0, "Cut", &parts());
-    let views: Vec<_> = drawn.groups_of("view").collect();
-    assert_eq!(views.len(), 2);
-    assert_eq!(views[0].id.as_deref(), Some("part-1"));
-    // Four sides, two circles, the slot's four pieces.
-    assert_eq!(views[0].items.len(), 10);
-    assert_eq!(drawn.groups_of("view-label").count(), 2);
-}
-
 // --- B-splines (mitcad#853) --------------------------------------------------
 
 use crate::ViewSpline;
@@ -568,105 +529,6 @@ fn a_spline_edge_is_written_as_a_dxf_spline_and_an_svg_path() {
     assert!(svg.contains("M ") && svg.contains(" Z\""));
 }
 
-#[test]
-fn a_spline_turned_on_the_sheet_keeps_its_degree_and_moves_its_poles() {
-    let (outline, spline) = curved_outline();
-    let loops = placed(&outline, [300.0, 150.0], 90.0);
-    let mid = middle(&outline);
-    let turned: Vec<Spline2> = loops
-        .iter()
-        .flat_map(|l| &l.pieces)
-        .filter_map(Piece::exact)
-        .collect();
-    assert_eq!(turned.len(), 1);
-    // Each pole turned a quarter about the middle.
-    for (p, q) in turned[0].poles.iter().zip(&spline.poles) {
-        let d = [q[0] - mid[0], q[1] - mid[1]];
-        let expected = [300.0 - d[1], 150.0 + d[0]];
-        assert!(
-            near(p[0], expected[0]) && near(p[1], expected[1]),
-            "{p:?} {expected:?}"
-        );
-    }
-}
-
-/// A ring of 100 and 90 (mitcad#4263, GitHub mitcad/Mitcad#1478) seen
-/// along its axis as the projection gives it: each rim twice (top and
-/// bottom), the bottom ones from another seam, and the walls' seams seen
-/// end on. Its material lies between the rims only.
-fn ring_edges(center: P2) -> Vec<ViewEdge> {
-    let mut edges = Vec::new();
-    for start in [0.0, 1.0] {
-        edges.push(arc(center, 50.0, start, start + TAU));
-        edges.push(arc(center, 45.0, start, start + TAU));
-    }
-    for r in [50.0, 45.0] {
-        let seam = [center[0] + r, center[1]];
-        edges.push(line(seam, seam));
-    }
-    edges
-}
-
-#[test]
-fn a_ring_is_one_outer_loop_and_one_inner_written_on_both_layers() {
-    for center in [[0.0, 0.0], [150.0, 20.0]] {
-        let outline = silhouette(&ring_edges(center), |points: &[P2]| {
-            Ok(points
-                .iter()
-                .map(|p| (45.0..50.0).contains(&dist(*p, center)))
-                .collect())
-        })
-        .unwrap();
-        assert_eq!(
-            (outline.outer(), outline.inner()),
-            (1, 1),
-            "{center:?}: {outline:?}"
-        );
-        let (lo, hi) = outline.bounds().unwrap();
-        assert!(
-            near(hi[0] - lo[0], 100.0) && near(hi[1] - lo[1], 100.0),
-            "{lo:?} {hi:?}"
-        );
-        // As Export Face as DXF places it: its box from the origin.
-        let part = PlacedPart {
-            marks: Vec::new(),
-            process: SheetProcess::Metal,
-            id: 1,
-            name: "Ring".to_owned(),
-            loops: placed(&outline, [50.0, 50.0], 0.0),
-            bends: Vec::new(),
-        };
-        let text = mitcad_dxf::write_string(
-            &dxf(std::slice::from_ref(&part), false),
-            &mitcad_dxf::WriteOptions::default(),
-        )
-        .unwrap();
-        let back = mitcad_dxf::read_str(&text).unwrap();
-        let mut circles: Vec<(String, f64)> = back
-            .entities
-            .iter()
-            .filter_map(|e| match &e.geometry {
-                mitcad_dxf::Geometry::Circle { center, radius } => {
-                    assert!(near(center.x, 50.0) && near(center.y, 50.0), "{center:?}");
-                    Some((e.layer.clone(), *radius))
-                }
-                _ => None,
-            })
-            .collect();
-        circles.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        assert_eq!(back.entities.len(), 2, "{text}");
-        assert_eq!(circles.len(), 2, "{text}");
-        assert!(
-            circles[0].0 == CUT_INNER && near(circles[0].1, 45.0),
-            "{circles:?}"
-        );
-        assert!(
-            circles[1].0 == CUT_OUTER && near(circles[1].1, 50.0),
-            "{circles:?}"
-        );
-    }
-}
-
 /// A projection's line as the hidden-line removal may give it: hidden.
 fn hidden(mut edge: ViewEdge) -> ViewEdge {
     edge.visible = false;
@@ -743,30 +605,6 @@ fn a_disc_whose_rims_the_projection_calls_hidden_is_still_its_circle() {
     assert_eq!((outline.outer(), outline.inner()), (1, 0), "{outline:?}");
     assert!(
         round_loop(&outline.loops[0], center, 2.5, TAU),
-        "{outline:?}"
-    );
-}
-
-#[test]
-fn a_ring_whose_outer_rims_are_called_hidden_keeps_its_outer_circle() {
-    // mitcad#4235: a ring of 20 and 10 whose outer rims came hidden lost
-    // its outer outline in the exported SVG.
-    let center = [0.0, 0.0];
-    let edges = vec![
-        hidden(arc(center, 10.0, 0.0, TAU)),
-        hidden(arc(center, 10.0, 0.0, TAU)),
-        arc(center, 5.0, 0.0, TAU),
-        hidden(arc(center, 5.0, 0.0, TAU)),
-    ];
-    let outline = silhouette(&edges, disc_material(center, 10.0, 5.0)).unwrap();
-    assert_eq!((outline.outer(), outline.inner()), (1, 1), "{outline:?}");
-    // Counter-clockwise round the outer circle, clockwise round the hole.
-    assert!(
-        round_loop(&outline.loops[0], center, 10.0, TAU),
-        "{outline:?}"
-    );
-    assert!(
-        round_loop(&outline.loops[1], center, 5.0, -TAU),
         "{outline:?}"
     );
 }

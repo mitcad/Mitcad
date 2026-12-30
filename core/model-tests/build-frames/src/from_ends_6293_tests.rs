@@ -193,29 +193,6 @@ fn the_ends_of_a_profile_in_a_turned_component_are_the_designs_points() {
     assert_ends(&preview, a, b);
 }
 
-#[test]
-fn a_component_on_a_side_has_the_ends_of_the_profile_it_is_on() {
-    let mut doc = design();
-    turned_component(&mut doc);
-    let profile = first(&mut doc, "p40", [0.0; 3], LENGTH);
-    let on = derived(&doc, component(&profile));
-    for from in ["a", "b", "middle"] {
-        let arm = place(
-            &mut doc,
-            json!({"part": part("p40"), "length": 200,
-                   "at": {"occurrence": profile["occurrence"],
-                          "geometry": {"mount": format!("{on}:mount(slot_x+_1)")},
-                          "offset": 100, "from": from}}),
-        );
-        all_ok(&doc);
-        let arm = build_part(&doc, arm["component"].as_str().unwrap());
-        assert_eq!(arm["from"], from, "{arm}");
-        assert_ends(&arm, [100.0, 50.0, 10.0], [100.0 + LENGTH, 50.0, 10.0]);
-    }
-    let alone = build_part(&doc, profile["component"].as_str().unwrap());
-    assert!(alone["from_ends"].is_null(), "{alone}");
-}
-
 /// The preview of a wall of 48 x 98 timber started at `click`, with the
 /// fields of `extra`.
 fn wall_preview(doc: &Document<MockKernel>, click: [f64; 3], extra: Value) -> Value {

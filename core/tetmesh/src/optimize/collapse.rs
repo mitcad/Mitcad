@@ -60,8 +60,6 @@
 
 use std::cmp::Ordering;
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
-use fieldcraft_model::ElementKind;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -73,6 +71,7 @@ use super::quiet::{Quiet, corners_key};
 use super::{
     Freedom, Run, SNAPPED, SPLIT_BELOW, Shape, arcs, corners4, form_of, forms, free_moves, key3,
 };
+use crate::certified;
 use crate::hash::{IdMap, IdSet};
 use crate::onto::Onto;
 use crate::volume::{BoundaryTriangle, VolumeMesh};
@@ -488,11 +487,9 @@ impl Ways<'_> {
                     .find(|m| m.0 == n)
                     .map_or(mesh.nodes[n], |m| m.1)
             };
-            let valid = elements.iter().all(|(_, element)| {
-                let points = element.map(place);
-                element_validity(ElementKind::Tet10, &points)
-                    .is_ok_and(|check| check.validity == Validity::Valid)
-            });
+            let valid = elements
+                .iter()
+                .all(|(_, element)| certified::valid(&element.map(place)));
             if !valid {
                 continue;
             }

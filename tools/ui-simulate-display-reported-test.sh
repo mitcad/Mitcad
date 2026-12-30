@@ -13,7 +13,7 @@
 # (tools/ui-scripts/simulate-display-reported.json): the held face's four
 # corners and its middle. Then the input script
 # tools/ui-scripts/simulate-display-reported.mitcad-ui: Solve; Results in
-# Blue to Violet as nothing else was chosen and in Green to Red, on the
+# Blue to Violet as nothing else was chosen and in Traffic Palette, on the
 # bodies and in the legend; the grid at its suited and at a typed size;
 # Show Mesh and Hide Mesh.
 #
@@ -41,7 +41,7 @@ if [ -z "$archive" ]; then
 fi
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-simulate-display-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-simulate-display-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 mkdir -p "$work/reported"
 (cd "$work/reported" && cmake -E tar xf "$archive") || { ui_fail 'the reported archive was not unpacked'; exit 1; }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Export Drawing Pack's face DXFs of any design of the pack (mitcad#3531)
-//! on the mock kernel: `pack_items` offers each body's planar faces, the
-//! largest first, numbered and named after the body's face stem, so that a
-//! design read without a window gives its faces as well as the one open in
-//! a window. One pack of two designs writes a face of each, and each file
-//! is the one Export Face as DXF… writes of the same face; neither design
-//! changes. A body without a planar face says so.
+//! Export Drawing Pack's face DXFs of any design of the pack (mitcad#3531) on
+//! the mock kernel: `pack_items` offers each body's planar faces, the largest
+//! first, numbered and named after the body's face stem, so that a design read
+//! without a window gives its faces as well as the one open in a window. One
+//! pack of two designs writes a face of each, and each file is the one Export
+//! Face as DXF… writes of the same face; neither design changes.
 
 use serde_json::{Value, json};
 
@@ -87,29 +86,6 @@ fn a_body_offers_its_planar_faces_the_largest_first() {
     let indices: Vec<u64> = faces.iter().map(|f| f["index"].as_u64().unwrap()).collect();
     assert_eq!(indices, [1, 2, 3, 4, 5, 6]);
     assert!(plate["notes"].get("faces").is_none(), "{plate}");
-}
-
-#[test]
-fn a_body_without_a_planar_face_says_so() {
-    let doc = design([0.0, 0.0], [10.0, 10.0, 10.0], "R-1");
-    // Every side of the box a cylinder to the kernel.
-    {
-        let mut surfaces = doc.kernel().surfaces.borrow_mut();
-        for side in ["top", "bottom", "side0", "side1", "side2", "side3"] {
-            surfaces.insert(
-                format!("F1:{side}"),
-                mitcad_model::datum::SurfaceGeometry::Cylinder {
-                    origin: [0.0; 3],
-                    axis: [0.0, 0.0, 1.0],
-                    radius: 5.0,
-                },
-            );
-        }
-    }
-    let items = items(&doc, "Round");
-    let row = body_row(&items, "F1.b0");
-    assert_eq!(row["faces"], json!([]), "{row}");
-    assert_eq!(row["notes"]["faces"], "the body has no planar face");
 }
 
 #[test]

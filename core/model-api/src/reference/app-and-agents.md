@@ -35,15 +35,17 @@ nothing changes.
   surface body hides that body
   ([Thicken hides its surfaces](sweeps-surfaces.md#thicken-hides-its-surfaces)).
 - **The display state** (the Origin folder, isolation, View › Show, the
-  folders' eyes, Selectable) is per user: a single design file keeps it as
+  folders' eyes, Selectable) is the design's: its file keeps it as
   `"display": {"origin": true, "isolated": [...], …}` (left out when
-  nothing is set), and a project keeps it outside the design file, an
-  undo step that the project's versions leave out
+  nothing is set), versioned in a project, where a change of it alone is a
+  change of the design that Save records. Only `isolated` is
+  per user in a project, kept outside the design file, an undo step that
+  the project's versions leave out
   ([Design files](documents.md#design-files)). The `document` query's
   `display` gives it. Isolation lists only the items there at the marker;
   none left isolates nothing. What a command adds to a component that
   hidden occurrences or an isolation keep out of sight is shown
-  ([New content under hidden parents and in an isolation](#new-content-under-hidden-parents-and-in-an-isolation)).
+  ([New content under hidden parents](#new-content-under-hidden-parents)).
 - Occurrences have `set_occurrence_visible`
   ([Components and occurrences](assemblies.md#components-and-occurrences)),
   joints `set_joint_shown`
@@ -85,7 +87,7 @@ sketches stay shown with their consumers.
   Non-construction features a feature outside the Browser's Construction
   folder (a Helix Curve or Plane Along Path that starts to use a shown
   sketch keeps it shown;
-  [Sketches kept shown for construction features](sketch-geometry.md#sketches-kept-shown-for-construction-features)),
+  [Sketches shown for construction](sketch-geometry.md#sketches-shown-for-construction)),
   None none.
   - `Document::set_used_sketch_hiding(UsedSketchHiding::None)` sets it
     (runtime only: neither saved, undone nor recomputed;
@@ -116,8 +118,6 @@ Code: `DocState::follow_sketch_use` and `DocState::sketch_uses`
 `core/model-tests/api/src/used_sketch_shown_2393_tests.rs`
 (`a_sketch_shown_again_hides_when_extruded_again`,
 `only_a_new_consumer_hides_a_sketch_shown_by_hand`,
-`a_shown_sketch_stays_shown_through_repeated_use_with_the_preference_off`,
-`only_non_construction_consumers_hide_a_sketch_shown_again`,
 `previews_failures_and_scrubbing_keep_the_light_bulb`) and
 `core/model-tests/api/src/browser_tests.rs`
 (`a_sketch_hides_with_its_first_consumer_and_shows_after_its_last`).
@@ -176,15 +176,16 @@ instances, the occurrence's subtree only).
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_folder_visible` | `component` (an id such as `C1` or a component's name; left out: the root, `C0`), `folder` (`bodies`, `sketches`, `construction`, `origins`, `joints`, or the root's `annotations`), `visible` | undo step `Hide Sketches` / `Show Bodies` / `Hide Construction` / `Hide Annotations` / `Show Origins` / `Hide Origins` / `Show Joints` / `Hide Joints`; a component that is not there is refused, and `annotations` of another component than the root (`only the root has an Annotations folder`) |
+| `set_folder_visible` | `component` (an id such as `C1` or a component's name; left out: the root, `C0`), `folder` (`bodies`, `sketches`, `construction`, `origins`, `joints`, or the root's `annotations`), `visible` | undo step `Hide Sketches` / `Show Bodies` / `Hide Construction` / `Hide Annotations` / `Show Origins of Plate` / `Hide Origins of Plate` (the root's without a name) / `Show Joints` / `Hide Joints`; a component that is not there is refused, and `annotations` of another component than the root (`only the root has an Annotations folder`) |
 
 - The eye of each folder of a component in the Browser: display state as
   [View › Show](#view--show-of-the-whole-design)'s (`document/display.rs`), kept in the design file as
   `"display": {"folders": {"C0": {"sketches": true}}}` (the folders
   hidden, by component; a component with none hidden left out, the whole
   object while every folder is shown). A design without it opens with
-  every folder shown, the Joints folders hidden. The application allows
-  it in read-only documents.
+  every folder shown, but for the Joints folders and the origins of
+  components from a library. The application allows it in read-only
+  documents.
 - A hidden folder leaves everything in it out of the view: `bodies` the
   component's bodies (the `instances` query and what reads it, as an
   occurrence's light bulb does; the command previews too), `sketches` its
@@ -195,13 +196,22 @@ instances, the occurrence's subtree only).
   and no body's Show When condition changes, and they can still be
   changed while the folder is hidden: showing the folder again shows what
   they show.
-- `origins`: hidden, the component's origin and joint origins are not
+- `origins`: the origins of a component from a library, also one that a
+  linked design has from a library, are hidden without an entry; shown,
+  they are kept as `"origins": false`, and any other component's hidden
+  as `"origins": true` ([Origins of inserted
+  components](linked-designs.md#origins-of-inserted-components)).
+  Hidden, the component's origin and joint origins are not
   drawn or picked in the view; placing by them, Joint and the queries
   work with them as with shown ones. `insert_component`'s `show_origins`
   sets it for the components an insert makes, in the insert's own undo
   step (a library component's hidden, a design file's shown when left
   out;
   [Systems on mount frames and grid boards edge to edge](linked-designs.md#systems)).
+  A library component's, and those of the components inside it, are hidden
+  until they are shown here or by `show_origins`, also in a design that has
+  no display state of its own. Shown, they are kept in the file as
+  `display.folders.<component>.origins_shown`.
   Hidden, it also hides the origin an occurrence's Origin folder's eye
   draws (`set_occurrence_origin_visible`,
   [An occurrence's origin drawn by its eye](assemblies.md#an-occurrences-origin-drawn-by-its-eye)).
@@ -257,7 +267,6 @@ folders; the Annotations folder: one of three annotations hidden by its
 own light bulb stays so after the folder is hidden, shown, saved and
 opened, the undo steps `Hide Annotations` / `Show Annotations`, another
 component's refused), the UI tests `tools/ui-folder-eyes-test.sh` and
-`tools/ui-annotations-folder-eye-test.sh` (also on Windows and macOS);
 `core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`), `core.import`
 (`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`,
 `the_bodies_and_construction_folders_the_file_hides_are_hidden`).
@@ -293,7 +302,7 @@ component's refused), the UI tests `tools/ui-folder-eyes-test.sh` and
 
 Tests: `core/model-tests/assembly/src/transparency_tests.rs`.
 
-### Display size of construction planes and axes
+### Display size of planes and axes
 
 | Command | Fields | Result |
 |---|---|---|
@@ -339,7 +348,7 @@ Tests: `core/model-tests/assembly/src/transparency_tests.rs`.
   entry in that occurrence and any entry of an occurrence inside it,
   `Unselectable::within`), so that the view picks all it places again;
   nothing changes, and no undo step is made, while none of them is there.
-- Display state as Isolate's (`document/selectable.rs`, kept in
+- Display state as the folders' eyes (`document/selectable.rs`, kept in
   `DisplayState::unselectable`): kept in the design file as `"display":
   {"unselectable": [{"body": "F2.b0"}, {"sketch": "F4", "occurrence":
   "O1"}, {"occurrence": "O3"}]}` (left out while there is none).
@@ -350,8 +359,8 @@ Tests: `core/model-tests/assembly/src/transparency_tests.rs`.
   brings it back.
 - The entries stay on the same parts through Make Unique, Reparent
   Occurrence, Move Features into a Component, Replace with a Link and
-  Discard History ([Links between components in copies and
-  moves](assemblies.md#links-between-components-in-copies-and-moves)).
+  Discard History ([Component links in copies and
+  moves](assemblies.md#component-links-in-copies-and-moves)).
 - The body geometry in a sketch's plane (`plane_geometry`,
   [Body geometry in a sketch's plane](sketch-projections.md#body-geometry-in-a-sketchs-plane))
   leaves an unselectable body out at that occurrence (every body of an
@@ -372,7 +381,7 @@ test `ui-selectable` (the view's picks; app/COMMANDS.md, "Selectable
 bodies and sketches" and "Selectable components and the view's
 Selectable").
 
-### New content under hidden parents and in an isolation
+### New content under hidden parents
 
 A component that only hidden occurrences place cannot be seen, whatever
 its own light bulb and its occurrence's say. A command that adds content
@@ -441,11 +450,9 @@ from `run_checked_action`). Tests:
 `core/model-tests/assembly/src/hidden_parents_tests.rs`,
 `core/model-tests/assembly/src/isolated_new_content_4050_tests.rs`,
 `tools/ui-hidden-parent-insert-test.sh` (the shared
-`tools/ui-scripts/hidden-parent-insert.mitcad-ui`, also
-`app.ui-windows-hidden-parent-insert` and
-`app.ui-macos-hidden-parent-insert`), `tools/ui-isolated-insert-test.sh`
-(the shared `tools/ui-scripts/isolated-insert.mitcad-ui`, also
-`app.ui-windows-isolated-insert` and `app.ui-macos-isolated-insert`).
+`tools/ui-scripts/hidden-parent-insert.mitcad-ui`),
+`tools/ui-isolated-insert-test.sh` (the shared
+`tools/ui-scripts/isolated-insert.mitcad-ui`).
 
 ### Folders of the Bodies folder
 
@@ -654,8 +661,8 @@ for `ids`). Tests: `core/model-tests/appearance`
 - The looks of the material dataset's woods and panels (dielectric,
   specular 0.5, no coat, each with a built-in texture set:
   [Built-in wood and panel textures](#built-in-wood-and-panel-textures)):
-  `wood_birch`, `wood_cedar`, `wood_cherry`, `wood_douglas_fir`,
-  `wood_eucalyptus`, `wood_pine`, `wood_teak`, `panel_chipboard`
+  `wood_beech`, `wood_birch`, `wood_cedar`, `wood_cherry`,
+  `wood_douglas_fir`, `wood_eucalyptus`, `wood_pine`, `wood_teak`, `panel_chipboard`
   (Chipboard), `panel_mdf` (MDF), `panel_osb` (OSB), `plywood_birch`,
   `plywood_eucalyptus`, `plywood_pine`, `plywood_spruce`.
 - Every library id is stable.
@@ -677,7 +684,7 @@ face, a rubber pad.
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_face_appearance` | `uid` (body), `faces` (topological names of faces of the body at the marker, `F2:side(c1[c4,c2])`), `appearance` (an id, or null: the faces show the body's again), or `expression` (as `set_body_appearance`'s, for the faces given; [Bindings](core.md#bindings-values-from-expressions)); `filament_material` (with `appearance`: the material the faces print in, or null for the body's again; [Filament materials of single faces](#filament-materials-of-single-faces)) | undo step `Set Appearance of Face of Body1` / `Set Appearance of 2 Faces of Body1` / `Clear Appearance of Face of Body1` unless nothing changes; faces that are not there and names that are no face names are refused |
+| `set_face_appearance` | `uid` (body), `faces` (topological names of faces of the body at the marker, `F2:side(c1[c4,c2])`), `appearance` (an id, or null: the faces show the body's again), or `expression` (as `set_body_appearance`'s, for the faces given; [Bindings](core.md#bindings-values-from-expressions)); `filament_material` (with `appearance`: the material the faces print in, or null for the body's again; [Filament materials of single faces](#filament-materials-of-single-faces)) | undo step `Set Appearance of Face of Body1` / `Set Appearance of 2 Faces of Body1` / `Clear Appearance of Face of Body1` unless nothing changes; faces that are not there, names that are no face names and a name an appearance was assigned by that finds several faces now are refused |
 | `clear_face_appearances` | `uid` | undo step `Clear Face Appearances of Body1` unless the body has none |
 
 - A face appearance names its face as assigned (the canonical text of
@@ -690,12 +697,29 @@ face, a rubber pad.
   common with it (for a side face: the same curve), as a profile's region
   key does; the name kept is still the one assigned. A face that is gone
   finds nothing and its appearance is kept for when it comes back (undo).
+- A renamed face is changed and cleared by either name, the one its
+  appearance was assigned by (`face`) or the one it has now (`faces`): the
+  one entry it shows changes or goes, with its filament material and its
+  expression. Where the name assigned finds several faces (a sketch edit
+  that cuts the side face in two), `set_face_appearance` refuses that name;
+  one of the faces by the name it has now changes alone, and the others keep
+  the appearance, listed by the names they have now.
+- The wall of a hole that an ordinary feature cut into a sheet has two names
+  ([Names after a sketch
+  change](core.md#names-after-a-sketch-change)). Its
+  appearance is kept by the cut's own, `F5:side(c1)`, whichever name
+  `set_face_appearance` is given, so `face` can differ from the name given;
+  `faces` has the name the wall has at the marker. The appearance stays when
+  a Sheet Cut comes, is suppressed or is deleted, and either name changes or
+  clears it. The filament material, the print appearance, the print bed
+  face, support regions and an appearance that follows the cut's faces
+  (`set_feature_appearance`) find the wall the same way.
 - The `bodies` query lists them per body as `face_appearances`:
   `[{"face" (as assigned), "appearance", "faces" (a name of each face it
   finds at the marker; empty when the face is gone)}]`, left out when
   there are none. Before them it lists the faces that keep the look of the
-  body they came from (a Combine's `keep_appearances`, [Faces that keep
-  their tools' appearances](solid-features.md#faces-that-keep-their-tools-appearances)),
+  body they came from (a Combine's `keep_appearances`, [Faces keeping tool
+  appearances](solid-features.md#faces-keeping-tool-appearances)),
   one entry per face with `"kept": true` and `from` (that body): no
   command sets or clears those, and a face with an appearance of its own
   is not among them.
@@ -708,7 +732,7 @@ face, a rubber pad.
   [Faces coloured on their own in STEP and IGES files](import-export.md#colours-of-step-and-iges-files),
   [Faces coloured on their own in 3MF files](import-export.md#faces-coloured-on-their-own-in-3mf-files);
   printed in several filaments:
-  [Faces coloured on their own as a slicer's filament painting](#faces-coloured-on-their-own-as-a-slicers-filament-painting).
+  [Face colours as filament painting](#face-colours-as-filament-painting).
 
 ### Textures
 
@@ -883,8 +907,8 @@ keys an older version refuses), `tools/cli/tests/texture_maps.json`.
 
 ### Built-in wood and panel textures
 
-The library's woods and panels (`wood_birch`, `wood_cedar`,
-`wood_cherry`, `wood_douglas_fir`, `wood_eucalyptus`, `wood_pine`,
+The library's woods and panels (`wood_beech`, `wood_birch`,
+`wood_cedar`, `wood_cherry`, `wood_douglas_fir`, `wood_eucalyptus`, `wood_pine`,
 `wood_teak`, `panel_chipboard`, `panel_mdf`, `panel_osb`,
 `plywood_birch`, `plywood_eucalyptus`, `plywood_pine`, `plywood_spruce`)
 each have a texture set: a base colour, a normal and a roughness map,
@@ -948,7 +972,7 @@ each have a texture set: a base colour, a normal and a roughness map,
   (`create_appearance` with `based_on` one of them) takes the set and
   embeds its three images in the design file, once each.
 
-### Faces coloured on their own as a slicer's filament painting
+### Face colours as filament painting
 
 A body whose faces carry colours of their own (Print Regions' paint
 mode, any face appearance) and that is sent as a print project (`export`
@@ -1033,7 +1057,7 @@ What bodies are made of (`core/model-leaves/src/material.rs`,
 | `class` | `metal`, `plastic`, `fdm_plastic`, `resin`, `wood` or `other` ([Material classes](#material-classes)) |
 | `filament` | values of the `Print Filament` set of the [print key map](printing.md#print-settings-key-map) by key: `filament_type`, `temperature`, `bed_temperature`, …; no `filament_colour`, which is its appearance's ([A filament's colour is its appearance](printing.md#a-filaments-colour-is-its-appearance)); the density is the material's own, not a `filament_density`. A key that names a slicer's own preset, `filament_settings_id`, holds `{"<slicer id>": "<name>", ...}`: the slicer's filament preset the material is based on, which a 3MF export writes as the filament's preset and as the preset it inherits from (in `inherits_group` for the Bambu Studio family, in PrusaSlicer's `inherits_cummulative`; an imported user preset inherits from its system preset instead, [A user preset's system preset](printing.md#a-user-presets-system-preset)); a material without one is written under its own name, inheriting from nothing (`print_files_tests`) |
 | `slicer` | a slicer's filament settings the key map does not have, by slicer id: its keys as text, written back only to that slicer ([Print profiles](printing.md#print-profiles)) |
-| `variants` | `[{"printer", "nozzle", "filament", "slicer"}]`: its values for other printers and nozzles, each only what differs from the material's own ([A filament's variants per printer and nozzle](printing.md#a-filaments-variants-per-printer-and-nozzle)) |
+| `variants` | `[{"printer", "nozzle", "filament", "slicer"}]`: its values for other printers and nozzles, each only what differs from the material's own ([A filament's variants](printing.md#a-filaments-variants)) |
 | `properties`, `reference` | mechanical and thermal values and where they came from ([Material properties](#material-properties)) |
 | `sheet_process` | `metal`, `board` or `laser_sheet`: how a sheet of it is cut ([Sheet process profiles](sheet-metal.md#sheet-process-profiles)) |
 | `machining` | `{"group", "numbers"}`: how it is machined ([What a material cuts like](#what-a-material-cuts-like)); left out: it has no cutting values |
@@ -1081,8 +1105,7 @@ What bodies are made of (`core/model-leaves/src/material.rs`,
 Tests: `material_tests` (built-in ids and their looks, replace and keep,
 the design's materials made, edited, deleted and taking a built-in's
 place, components' defaults up the occurrence path, the design file and
-the comparison), `material::tests`, `tools/ui-material-test.sh`
-(Material... in the context menus); `filament_appearance_tests` and
+the comparison), `material::tests`, `filament_appearance_tests` and
 `filament_variants_tests` (`core/model-tests/print`).
 
 ### Built-in materials
@@ -1175,7 +1198,7 @@ in that order.
 - **A body made from another body** (a pattern's or a mirror's copy, a
   split's piece) takes, until it gets one of its own, the material and
   the appearance of the body it was made from, live
-  ([New bodies take their source's material and appearance](solid-features.md#new-bodies-take-their-sources-material-and-appearance));
+  ([Material and appearance of new bodies](solid-features.md#material-and-appearance-of-new-bodies));
   `set_body_material` with no material and the material's appearance
   (`replace`, or left out on an appearance not set by hand) on such a
   body clears its appearance too, so that it takes its source's material
@@ -1358,7 +1381,10 @@ libraries and the files below.
   smooth specimen stands without end) and `sn_curve`, `[cycles, stress
   amplitude in MPa]` points, the cycles from 1 up and growing, the stress
   falling and not under the endurance limit, at most 500, changed as the
-  other curve is. A value not given is left out, never 0; a file without
+  other curve is. `loss_factor` (Mechanical, no unit, above 0 and at most
+  1) is how fast a swing dies out in the material, twice its share of
+  critical damping. A value
+  not given is left out, never 0; a file without
   them has none. `create_material` and `edit_material` take `properties`
   with the values that change (`null` takes one away; an unknown key is
   refused). The **printing** values are the print settings' own (no
@@ -1381,9 +1407,9 @@ libraries and the files below.
 - **The dataset** is the bundled material dataset (Apache-2.0,
   `third_party/material-properties`): typical values of 112 metals and 7
   printing materials, offline; and beside it MitCad's own woods and
-  wood-based panels (MIT, `core/model-leaves/data/wood_materials.json`): 10 woods
-  (`wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`,
-  `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`,
+  wood-based panels (MIT, `core/model-leaves/data/wood_materials.json`): 11 woods
+  (`wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`,
+  `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`,
   `wood/walnut`) with their density and Young's modulus at 12 % moisture,
   and 7 panels (`panel/chipboard`, `panel/mdf_raw`, `panel/osb3`,
   `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`,
@@ -1633,7 +1659,7 @@ any), changed by commands of their own. Lengths in mm, Z up.
 | `up` | [x, y, z], not zero | [0, 0, 1] | upwards in the image; not along the line of sight |
 | `perspective` | bool | true | a perspective projection; orthographic when false |
 | `height` | more than 0, within 10⁷ mm | 200 | how much of the design the image shows: its height at the target |
-| `display_state` | a Display State's name, or null | null | the bodies the image shows: those the state shows, without applying it; null, the design's ([Display States in renders, drawing views and exports](#display-states-in-renders-drawing-views-and-exports)) |
+| `display_state` | a Display State's name, or null | null | the bodies the image shows: those the state shows, without applying it; null, the design's ([Display States in renders and exports](#display-states-in-renders-and-exports)) |
 
 | Command | Fields | Result |
 |---|---|---|
@@ -1913,7 +1939,7 @@ recomputes nothing.
   x axis, as a sketch on the face has it), turned so that its normal
   points out of the material; on a cylindrical or conical face its
   development, as a sketch on such a face has it
-  ([sketches on curved faces](sketch-geometry.md#sketches-on-cylindrical-and-conical-faces)):
+  ([sketches on curved faces](sketch-geometry.md#sketches-on-round-faces)):
   `x` around the axis from the reference direction across it (the model
   X axis, else Y), to the right seen from outside, and `y` along the axis
   counted towards +Z (else +Y, else +X) from the face's low end (a cone's
@@ -2747,7 +2773,7 @@ refusals) and the UI test `app.ui-*-tutorials`
 (`tools/ui-tutorials-test.py`: a page that reads the open sketch and the
 cut through its bridge, and is refused a command and another design).
 
-## A saved conversation kept outside the project
+## Conversations kept outside the project
 
 A folder of single-file designs made a project, or a design file that
 holds a saved conversation ([A conversation saved with a
@@ -2796,10 +2822,10 @@ a folder made a project keeps it once, a taken name numbered, the same
 copy used again, nothing written for a file outside projects or without
 one).
 
-## A saved conversation kept outside the project: MitCad Cloud and a restore
+## Kept conversations in MitCad Cloud
 
-The copy outside the project of [A saved conversation kept outside the
-project](#a-saved-conversation-kept-outside-the-project)
+The copy outside the project of [Conversations kept outside the
+project](#conversations-kept-outside-the-project)
 is also made where a MitCad Cloud working copy writes a design file
 without the conversation saved in it, and before a restored version
 replaces such a file. `conversation::keep_outside_project` writes it, as
@@ -2844,16 +2870,16 @@ bring it back in one undo step: View › Show's kinds of the whole design and
 of each occurrence ([View › Show of the whole
 design](#view--show-of-the-whole-design)), the folders' eyes, Isolate, the
 root's Origin folder and the light bulbs of every feature that has one,
-every body and every occurrence. The display itself stays per user in a
-project (`.mitcad/local/display/`); the states go with the design and are
-versioned with it.
+every body and every occurrence. The display itself is in the design too,
+but for Isolate, which stays per user in a project
+(`.mitcad/local/display/`); a state keeps the Isolate it was saved with.
 
 | Command | Fields | Result |
 |---|---|---|
 | `add_display_state` | `name` (the next free `DisplayState<n>` when left out), `replace` (default false: a name in use is refused) | `name`; undo step `Add Display State Review` (`Change Display State Review` when replaced) unless nothing changes |
 | `apply_display_state` | `name` | undo step `Apply Display State Review` unless the display is already so |
 | `rename_display_state` | `name`, `new_name` | undo step `Rename Display State Review`; the named views that bring it, and the render shots and drawing views that show by it, follow |
-| `delete_display_state` | `name` | undo step `Delete Display State Review`; the named views that brought it keep their cameras alone; with `shots` and `drawing_views` (`{"drawing", "view"}`) and a warning when render shots or drawing views show by it: they keep its name and show the design's display ([Display States in renders, drawing views and exports](#display-states-in-renders-drawing-views-and-exports)) |
+| `delete_display_state` | `name` | undo step `Delete Display State Review`; the named views that brought it keep their cameras alone; with `shots` and `drawing_views` (`{"drawing", "view"}`) and a warning when render shots or drawing views show by it: they keep its name and show the design's display ([Display States in renders and exports](#display-states-in-renders-and-exports)) |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -2863,10 +2889,20 @@ versioned with it.
   the features, bodies and occurrences that are still there; what was
   added after the state was saved keeps its own light bulb. The parts of an
   occurrence made unique are the original's to it: it shows and hides them
-  alike, and its Isolate follows what moves ([Links between components in
-  copies and moves](assemblies.md#links-between-components-in-copies-and-moves)).
+  alike, and its Isolate follows what moves ([Component links in copies
+  and moves](assemblies.md#component-links-in-copies-and-moves)).
   A body or an occurrence whose light bulb changes stops following its Show When, as
   when its light bulb is clicked. Nothing is recomputed.
+- A state that hides a component's origins (`folders`) also hides those of
+  the component that takes its place by `replace_component`,
+  `set_component_parameters` or `set_occurrence_parameters`, in the same
+  undo step. A component inside the replacement takes the
+  setting of the one it is paired with ([Components inside a replaced board
+  or design](assemblies.md#components-inside-a-replaced-board-or-design)).
+  When only some occurrences change, the old component's setting stays for
+  the others. A replacement that was in the design when the state was saved
+  keeps the setting the state has for it. Code:
+  `DocState::keep_hidden_origins` (`document/display_states.rs`).
 - A named view with `display_state` ([Named views](#named-views)) brings
   the state with its camera: the application applies it when the view is
   shown.
@@ -2879,7 +2915,7 @@ Tests: `core.model.api` (`display_states_5530_tests.rs`: saved, applied in
 one undo step, renamed and deleted with their named views, saved and read
 back, the light bulbs of items added later kept, designs saved before).
 
-### Display States in renders, drawing views and exports
+### Display States in renders and exports
 
 A Display State can be chosen where a picture or a drawing is made,
 without applying it: the model works out the bodies the
@@ -2986,7 +3022,10 @@ they would without it, also when the number of faces stays the same.
 - They recompute nothing. The design file keeps them as
   `"feature_appearances": {"F4": "paint_red"}` (left out when there are
   none); designs saved before have none and read as they were. Copies of
-  features take their links with them.
+  features take their links with them. A design that links this one shows
+  the faces so too, as appearances that its linked bodies' faces were given
+  ([Materials of inserted
+  components](linked-designs.md#materials-of-inserted-components)).
 - The application's Appearance (Solid › Modify) takes a Timeline feature
   in its Faces (app/COMMANDS.md, "Appearance of a feature's faces").
 
@@ -3019,11 +3058,14 @@ its faces print in the body's material, in their colour.
   appearances: `"face_materials": {"F2:side(c1[c4,c2])": "pla_translucent"}`
   (left out when there are none; a file naming a material it does not have
   is refused). They follow the faces as the face appearances do, and copied
-  designs map them with the feature ids and the materials. Deleting a
+  designs map them with the feature ids and the materials. The faces of a
+  linked design have those of its file and follow it, and the faces of a
+  body pasted from a copy ([`paste_bodies`](solid-features.md#paste_bodies))
+  keep theirs. Deleting a
   material takes it from the faces, which keep their appearances; deleting
   an appearance takes the materials of the faces that had it.
 - **Printed.** In a print project
-  ([Faces coloured on their own as a slicer's filament painting](#faces-coloured-on-their-own-as-a-slicers-filament-painting))
+  ([Face colours as filament painting](#face-colours-as-filament-painting))
   each painted filament is a colour and a material: the face's material
   when it has one, with that material's variant for the printer, filament
   values and slicers' own keys (the printer and process stay the body's),
@@ -3188,3 +3230,55 @@ not above zero, a built-in material.
 materials](../../../../docs/material-files.md) and the comparison of versions
 (by the group's name) have it. The design file writes it with the material
 only when it says something.
+
+## Folders of sketches and construction
+
+A sketch or construction geometry can be listed in a folder of its
+component's Sketches or Construction folder in the browser, as a body can
+in one of its Bodies folder ([Folders of the Bodies
+folder](#folders-of-the-bodies-folder)): organization only, like a name.
+It changes no geometry, timeline, drawing or export, and nothing is
+recomputed.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_sketch_folder` | `uid` (a sketch or 3D sketch), `folder` (a name; null or left out: the Sketches folder itself) | `folder` (its folder after it, or null); undo step `Move Sketch1 to Wing` / `Take Sketch1 out of its Folder` unless nothing changes |
+| `rename_sketch_folder` | `component` (uid or name), `folder`, `name` | `folder` (the new name, trimmed); every sketch of the component in the folder takes the name; undo step `Rename Wing to Left Wing`, none for the same name |
+| `set_construction_folder` | `uid` (a feature of the Construction folder: a construction plane, axis or point, a coordinate system, a curve feature), `folder` (a name; null or left out: the Construction folder itself) | as `set_sketch_folder` |
+| `rename_construction_folder` | `component` (uid or name), `folder`, `name` | as `rename_sketch_folder`, for the component's construction geometry |
+
+```json
+{"cmd": "set_sketch_folder", "uid": "F1", "folder": "Wing"}
+{"cmd": "rename_sketch_folder", "component": "C0", "folder": "Wing", "name": "Left Wing"}
+{"cmd": "set_construction_folder", "uid": "F4", "folder": "Ribs"}
+```
+
+- A folder is a name: the sketches of a component with the same `folder`
+  share it, and so does its construction geometry, each kind by itself; a
+  folder nothing names is gone. Folders do not nest. Names are trimmed.
+- **Refused:** an empty name; a feature of the other kind or of neither
+  (`Plane1 is not a sketch`, `Sketch1 is not construction geometry`); a
+  rename of a folder the component does not have there, or to a name
+  another of its folders of that kind has.
+- The `timeline` and `feature` queries list `"folder"` for a feature in one
+  (left out otherwise), `datums` and `datum` for construction geometry.
+- Several go into a folder by an array of these commands, one undo step.
+- An item in a construction set keeps its folder; the browser lists it in
+  the set, and in the folder again once it is out of the set.
+- A feature moved to another component keeps its folder's name there. A
+  copy of a component brings the folders, a copied sketch (Paste) is in
+  none.
+- The design file keeps it on the feature's entry (`"folder": "Wing"`,
+  left out when in none; another value than text is refused, one on
+  another feature type is not read). A build before these folders refuses
+  a design that has one. A design comparison lists it as a `folder` change,
+  and an exported script sets it.
+
+Code: `core/model/src/document/feature_folders.rs`
+(`DocState::feature_folders`, `FeatureFolderKind`),
+`core/model-commands/src/document/feature_folders.rs`
+(`Document::set_feature_folder`, `rename_feature_folder`), the browser's
+rows in `app/browser/BrowserPanel.cpp` (`addComponentRows`). Tests:
+`core/model-tests/assembly/src/feature_folder_tests.rs`, `app.unit`
+(`browser_roles.cpp`, `browser_order.cpp`), the UI test
+`tools/ui-browser-folders-test.sh`.

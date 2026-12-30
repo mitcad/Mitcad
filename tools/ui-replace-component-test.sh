@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/replace-component-holder.json tools/ui-scripts/replace-component-bracket.json
 # check-all sources: tools/ui-scripts/replace-component-bracket-v2.json
 # Replace Component (mitcad#2640) through the real UI, the shared input
-# script tools/ui-scripts/replace-component.mitcad-ui (also run by
-# tools/ui-windows-replace-component-test.ps1 and
-# tools/ui-macos-replace-component-test.sh). mitcad-cli writes Bracket.mitcad
-# and Bracket_v2.mitcad and, in their folder, the holder that links Bracket
-# twice with a joint on Bracket:1. Replace Component... from the browser
-# row with Bracket_v2.mitcad shows the replacement in all occurrences with
-# the joint kept, OK keeps it as one undo step and Undo takes it back; This
-# one from the other row shows it there alone and Cancel takes it back.
+# script tools/ui-scripts/replace-component.mitcad-ui. mitcad-cli writes
+# Bracket.mitcad and Bracket_v2.mitcad and, in their folder, the holder that
+# links Bracket twice with a joint on Bracket:1. Replace Component... from the
+# browser row with Bracket_v2.mitcad shows the replacement in all occurrences
+# with the joint kept, OK keeps it as one undo step and Undo takes it back;
+# This one from the other row shows it there alone and Cancel takes it back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-replace-component-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-replace-component.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-replace-component.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/replace-component-bracket.json" --save "$work/Bracket.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: Bracket"; exit 1; }

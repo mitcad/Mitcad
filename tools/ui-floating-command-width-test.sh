@@ -7,10 +7,8 @@
 # The Floating layout's Command card at the largest Text size and Icon size
 # (mitcad#1846, follow-up of mitcad#1825's Docked panel,
 # tools/ui-docked-command-width-test.sh) through the real UI, the shared
-# input script tools/ui-scripts/floating-command-width.mitcad-ui (also run
-# by tools/ui-windows-floating-command-width-test.ps1 and
-# tools/ui-macos-floating-command-width-test.sh), MitCad started Floating
-# with appearance/textSize and appearance/iconSize 200:
+# input script tools/ui-scripts/floating-command-width.mitcad-ui, MitCad
+# started Floating with appearance/textSize and appearance/iconSize 200:
 #   1. With Box's command panel the card is at least 600 px wide (300 px
 #      times 200 %).
 #   2. In a sketch the card is at least 600 px wide, every row of the Sketch

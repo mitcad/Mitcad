@@ -15,8 +15,6 @@
 #      (its chain); one on the polyline's first line projects its other
 #      two lines, the middle one being in the sketch already; a single
 #      click on the polyline's last line takes back that line's pick.
-# Run by tools/ui-sketch-project-double-click-test.sh and, on Windows,
-# tools/ui-windows-sketch-project-double-click-test.ps1.
 wait-idle
 dblclick-logged '^Timeline Sketch2 at '
 wait-log '^Editing sketch F3 ' 20

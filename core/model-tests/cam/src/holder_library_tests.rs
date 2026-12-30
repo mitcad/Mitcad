@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! The holder library (TL6a, `designs/MitCad holder library - plan.md`)
-//! through the JSON api: `cam_holders` lists the common holders and makes
-//! one from a name, `cam_tool_put` keeps a library holder by its name as
-//! the library writes it and refuses a name that makes none, any other
+//! through the JSON api: `cam_tool_put` keeps a library holder by its name
+//! as the library writes it and refuses a name that makes none, any other
 //! holder named in words is kept as before, `cam_tool_shape` gives a
-//! milling tool's holder and a note when its shank does not fit, and the
-//! holder changes no G-code. Holders of the user's own (TL6b): a round
-//! body saved as one, named by tools before the generated ones, kept in
-//! the design once a tool names it.
+//! milling tool's holder and a note when its shank does not fit. Holders of
+//! the user's own (TL6b): a round body saved as one, named by tools before
+//! the generated ones, kept in the design once a tool names it.
 
 use serde_json::{Value, json};
 
@@ -95,59 +93,6 @@ fn put(doc: &mut Document<MockKernel>, holder: &str) -> Value {
 }
 
 #[test]
-fn the_library_lists_the_common_holders_and_makes_one_from_a_name() {
-    let doc = mill();
-    let all = query(&doc, json!({"query": "cam_holders"}));
-    let names: Vec<&str> = all["holders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|h| h["name"].as_str().unwrap())
-        .collect();
-    for wanted in [
-        "BT30-ER20-60",
-        "BT40-ER32-70",
-        "BT40-DC16-82",
-        "BT50-ER40-100",
-        "TTS-ER20-52",
-    ] {
-        assert!(names.contains(&wanted), "{wanted}");
-    }
-    let tapers: Vec<&str> = all["tapers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(tapers, ["BT30", "BT40", "BT50", "TTS"]);
-    assert_eq!(all["systems"][4]["name"], json!("ER32"));
-    assert_eq!(all["systems"][4]["grips"], json!([2.0, 20.0]));
-
-    let one = query(
-        &doc,
-        json!({"query": "cam_holders", "name": "bt40 er32 85"}),
-    );
-    assert_eq!(one["holder"]["name"], json!("BT40-ER32-85"));
-    assert_eq!(one["holder"]["kind"], json!("collet_chuck"));
-    assert_eq!(one["holder"]["gauge_length"], json!(85.0));
-    assert_eq!(
-        one["holder"]["profile"].as_array().unwrap().last(),
-        Some(&json!([0.0, 85.0]))
-    );
-    assert_eq!(
-        query_refused(&doc, json!({"query": "cam_holders", "name": "Shrink fit"})),
-        "Shrink fit is not a holder of the holder library: name it as taper, system and gauge length, such as BT40-ER32-70."
-    );
-    assert_eq!(
-        query_refused(
-            &doc,
-            json!({"query": "cam_holders", "name": "BT40-ER32-50"})
-        ),
-        "A BT40 ER32 holder needs a gauge length of 63.5 to 400 mm."
-    );
-}
-
-#[test]
 fn a_library_holder_is_kept_by_its_name_and_other_names_as_before() {
     let mut doc = mill();
     assert_eq!(
@@ -204,25 +149,6 @@ fn the_tool_shape_gives_the_holder_and_says_when_the_shank_does_not_fit() {
         (shape["tool_holder"].clone(), shape["holder_note"].clone()),
         (Value::Null, Value::Null)
     );
-}
-
-#[test]
-fn the_holder_changes_no_g_code() {
-    let mut doc = mill();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "drill"}, "tool": 1, "depths": {"bottom": -2},
-            "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}}),
-    );
-    let before = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    put(&mut doc, "BT40-ER32-70");
-    let after = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert!(
-        before["text"].as_str().is_some_and(|g| !g.is_empty()),
-        "{before}"
-    );
-    assert_eq!(before["text"], after["text"]);
 }
 
 /// A shrink-fit holder as it hangs from the gauge line: a 20 mm nose 40

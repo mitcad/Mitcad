@@ -27,7 +27,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-appearance-menu.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-appearance-menu.XXXXXX") || exit 2
 FILE=$WORK/boxes.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
@@ -169,6 +169,16 @@ no_tool "the pick started the Appearance tool"
 save
 expect_file '[.bodies[2].appearance, ([.bodies[2].face_appearances[]?])]' '[null,["copper"]]' \
   "the face has Copper as its own, Body3 keeps its own"
+ui_step "Escape (clear the selection)"     ui_key Escape
+ui_mark
+ui_step "right-click Body3's row"          ui_click_logged "Browser Root/Bodies/Body3" 3
+ui_step "Appearance > Clear Face Appearances" ui_menu_choose "Appearance" "Clear Face Appearances"
+ui_expect_new "Clear face appearances from menu: 1 bodies" "cleared from the menu"
+save
+expect_file '.bodies[2] | has("face_appearances")' 'false' "Body3's face lost its own Copper"
+ui_mark
+ui_step "undo"                             ui_key ctrl+z
+ui_expect_new "Undo: Clear Face Appearances of Body3" "one undo step"
 ui_mark
 ui_step "undo"                             ui_key ctrl+z
 ui_expect_new "Undo: Set Appearance of Face of Body3" "one undo step"

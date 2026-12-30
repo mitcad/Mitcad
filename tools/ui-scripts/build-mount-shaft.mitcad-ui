@@ -10,12 +10,12 @@
 #   1. Mount Component; a click on the rod: it has no mount setup, so
 #      Mount Face takes the next click; a click on its round face: a shaft
 #      into a hole. The rows of a mount on a profile hide (Mount Holes,
-#      Profile Side, From, Offset, Profile Hole, the profile's Depth,
+#      Place On, From, Offset, Hole, the profile's Depth,
 #      Screws, Washer, Nut, Count, Spacing) and the shaft's show (Hole, Depth, Joint,
 #      Flip, Clearance).
-#   2. The pointer over the block's flat face: the rod's ghost stands with
-#      its tip there; over the hole's round wall: the ghost goes into the
-#      hole. A click there picks the hole (its wall, or its rim where the
+#   2. The pointer over the block's flat face and the hole's round wall:
+#      the rod stays where it is. A click on the wall picks the hole (its
+#      wall, or its rim where the
 #      view puts the click within an edge's reach, as in Windows' smaller
 #      window): Ø12 into Ø12.1, flush, no warning.
 #   3. Depth 10 and Mount: the rod goes 10 into the hole along -X (from
@@ -65,15 +65,14 @@ wait-log '^Panel Mount Component input clearance at [-0-9,]+$' 30
 wait-log '^Message band: hint Mount Component: Click a hole to put the shaft in' 30
 wait-idle
 
-# 2. The ghost follows the pointer, into the hole under it; the click.
+# 2. The shaft waits where it is while the pointer goes over the hole; the
+# click takes it there.
 mark
 move-view-point 20,150,40
-wait-log '^Mount Component: before the hole.s click: shaft Rod at the pointer$' 30
 wait-idle
-mark
 move-view-point 17,164.278,45.722
-wait-log '^Mount Component: before the hole.s click: shaft Rod into a hole Ø12.1 under the pointer, depth 0, revolute, 0 warning[(]s[)]$' 30
 wait-idle
+expect-no-log '^Mount Component: before the hole.s click: shaft Rod (at|into)'
 mark
 click-view-point 17,164.278,45.722
 wait-log '^Mount Component: the shaft.s hole picked [(](cylinder|circle)[)]$' 30

@@ -12,9 +12,8 @@
 #      kept beside it, empty as it is (mitcad#6295).
 #   3. Home, New Design again: a new design in a new tab, shown.
 #   4. Home there, open-b's card: open-b in a new tab, that new design kept.
-# Run by tools/ui-start-page-open-test.sh (Linux),
-# tools/ui-windows-start-page-open-test.ps1 (Windows) and
-# tools/ui-macos-start-page-open-test.sh, with MITCAD_START_PAGE=1.
+# Run by tools/ui-windows-start-page-open-test.ps1 (Windows), with
+# MITCAD_START_PAGE=1.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 expect-ever '^Start page recent designs \(all\): open-b\.mitcad \(no preview\) \| open-a\.mitcad \(no preview\)$' 10

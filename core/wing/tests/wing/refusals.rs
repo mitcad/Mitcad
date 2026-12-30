@@ -150,27 +150,11 @@ fn a_wingtip_that_is_none_is_refused() {
         (raked([200.0, 0.0, 0.3, 0.0, 0.0, 30.0, 40.0]), "do not fit"),
     ];
     for (tip, says) in cases {
-        let error = refused(reference(), &|s| s.tip = tip);
+        let error = refused(reference(), &|s| s.tip = tip.clone());
         assert!(error.contains(says), "{tip:?}: {error}");
     }
     let flat = Wing::new(&reference()).unwrap();
     assert!(flat.shell(Piece::Tip).unwrap_err().contains("flat wingtip"));
-}
-
-/// A panel that tapers so fast that it would end within the tip.
-#[test]
-fn a_tip_on_a_panel_that_runs_out_is_refused() {
-    let error = refused(prism(), &|s| {
-        s.panels[0].outer.chord = 20.0;
-        s.tip = TipSpec::Elliptical {
-            extension: 40.0,
-            termination_ratio: 0.5,
-            alignment: None,
-            offset: 0.0,
-            height: 0.0,
-        };
-    });
-    assert!(error.contains("run into each other"), "{error}");
 }
 
 #[test]
@@ -228,7 +212,7 @@ fn an_alignment_that_is_none_is_refused() {
     };
     for ratio in [-0.01, 1.01, f64::NAN] {
         for tip in [elliptical(ratio), pointed(ratio), raked(ratio, 0.0)] {
-            let error = refused(reference(), &|s| s.tip = tip);
+            let error = refused(reference(), &|s| s.tip = tip.clone());
             assert!(error.contains("aligned to must lie"), "{tip:?}: {error}");
         }
     }

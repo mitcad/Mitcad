@@ -28,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-action.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-action.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/start-page.json" --save "$work/last.mitcad" || exit 1
@@ -52,6 +52,9 @@ run_script() {
   ui_expect_log 'TestDriver: done' "$name: the steps"
 }
 
+# In the Docked twin too, up to show-page-floating: each launch saves the Start
+# action that the next one checks, the Docked new-design browse's and the Docked
+# show-page explicit's (mitcad#7779).
 export MITCAD_START_PAGE=0
 run_script fixture start-action-fixture.mitcad-ui --chrome=floating --open "$work/last.mitcad"
 export MITCAD_START_PAGE=1
@@ -72,7 +75,10 @@ if ui_layout_part docked; then
 fi
 run_script explicit start-action-explicit.mitcad-ui --chrome=floating --open "$work/moved.mitcad"
 ui_expect_log 'Start page at launch: off (a file opens)' 'A file given at launch: no Start page, no action'
-run_script show-page-floating start-action-show-page.mitcad-ui --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  run_script show-page-floating start-action-show-page.mitcad-ui --chrome=floating
+fi
 if ui_layout_part docked; then
   run_script show-page-docked start-action-show-page.mitcad-ui --chrome=docked
 fi

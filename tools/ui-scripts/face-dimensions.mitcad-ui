@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Linear Dimension and Radial Dimension (mitcad#7919, GitHub #2101;
+# app/command-notes/face-dimensions.md), on face-dimensions.json: a base with
+# a block on it, whose top is 20 above the base's, and a boss of radius 5.
+#   1. Linear Dimension: the base's top, then the block's; the field takes
+#      their distance, 20 mm. 24 mm typed: the preview shows it, Cancel
+#      leaves the body as it was.
+#   2. The same with OK: 4 mm more of the block, 30 x 40 x 4.
+#   3. Edited from the timeline: it opens with the 24 mm it was given and
+#      both faces; 20 mm gives the body as it was; Undo.
+#   4. Radial Dimension: the boss's wall; the field takes its radius, 5 mm. A
+#      radius of 0 is refused, 6 mm grows the boss about its axis.
+# Run by tools/ui-face-dimensions-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. Preview and Cancel.
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at'
+wait-log '^Linear Dimension Fixed Face: 1 ' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:top at'
+wait-log '^Linear Dimension Face to Move: 1 ' 30
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^20( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '24 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/linear-dimension-preview.png'
+mark
+button '^Cancel$'
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^48785[.]39'
+
+# 2. OK.
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at'
+wait-log '^Linear Dimension Fixed Face: 1 ' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:top at'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+type-in '^Panel Linear Dimension input distance at ' '24 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added linear dimension, distance 24$' 60
+wait-idle 60
+capture higher 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${higher} 53585.398163 1e-6 0.01
+wait-log '^Timeline LinearDimension1 at ' 30
+
+# 3. Edited: the target is the feature's.
+mark
+context-menu-logged '^Timeline LinearDimension1 at ' 'Edit Feature'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^24( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '20 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^48785[.]39'
+mark
+command edit.undo
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^53585[.]39'
+
+# 4. The boss.
+mark
+command solid.radial_dimension
+wait-log '^Command Radial Dimension started' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F3:side0 at'
+wait-log '^Preview Radial Dimension: ok' 60
+wait-idle
+expect-input-text radius '^5( mm)?$'
+mark
+type-in '^Panel Radial Dimension input radius at ' '0 mm'
+wait-log '^Preview Radial Dimension: failed: .*the radius must be greater than zero' 60
+wait-idle
+mark
+type-in '^Panel Radial Dimension input radius at ' '6 mm'
+wait-log '^Preview Radial Dimension: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/radial-dimension-preview.png'
+mark
+button '^OK$'
+wait-log '^Added radial dimension, radius 6$' 60
+wait-idle 60
+capture wider 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${wider} 53930.973355 1e-6 0.01
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

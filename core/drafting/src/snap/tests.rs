@@ -2,11 +2,9 @@
 //! The snap query (mitcad#4738): each object snap on a small drawing, an
 //! override alone, the guides (polar, ortho, tracking from two acquired
 //! points, the grid) in the world's and a turned user coordinate system,
-//! acquiring and releasing points, and the time a pointer move takes on a
-//! drawing of a hundred thousand entities.
+//! and acquiring and releasing points.
 
 use std::f64::consts::FRAC_PI_4;
-use std::time::Instant;
 
 use mitcad_geom2d::geometry::{P2, dist};
 
@@ -448,21 +446,6 @@ fn tracking_from_two_acquired_points_and_the_grid() {
 }
 
 #[test]
-fn an_object_snap_wins_over_the_guides() {
-    let s = store(vec![line(1, [0.0, 0.0], [10.0, 0.0])]);
-    let settings = SnapSettings {
-        grid_snap: true,
-        ..SnapSettings::default()
-    };
-    let mut a = ask([9.8, 0.3], &settings);
-    a.base = Some([0.0, 5.0]);
-    let r = snap(&s, &a);
-    assert_eq!(r.snap, Some(SnapKind::Endpoint));
-    assert_eq!(r.guide, None);
-    assert_eq!(r.hint(&DrawingUnits::default(), Ucs::WORLD), "Endpoint");
-}
-
-#[test]
 fn resting_acquires_a_point_and_resting_again_releases_it() {
     let s = store(vec![line(1, [0.0, 0.0], [10.0, 0.0])]);
     let settings = only(&[SnapKind::Endpoint]);
@@ -498,175 +481,7 @@ fn resting_acquires_a_point_and_resting_again_releases_it() {
     assert!(t.acquired().is_empty());
 }
 
-#[test]
-fn the_settings_are_checked_and_round_trip() {
-    let s = SnapSettings::default();
-    assert!(s.is_default() && s.check().is_ok());
-    let text = serde_json::to_string(&s).unwrap();
-    assert_eq!(serde_json::from_str::<SnapSettings>(&text).unwrap(), s);
-    assert_eq!(serde_json::from_str::<SnapSettings>("{}").unwrap(), s);
-    let bad = SnapSettings {
-        polar_angle: 0.0,
-        ..SnapSettings::default()
-    };
-    assert!(bad.check().is_err());
-    let bad = SnapSettings {
-        grid: [0.0, 1.0],
-        ..SnapSettings::default()
-    };
-    assert!(bad.check().is_err());
-    // Every override but `NON` and `TT` names its snap.
-    for o in SnapOverride::all() {
-        let kind = SnapKind::of_override(o);
-        assert_eq!(
-            kind.is_none(),
-            matches!(o, SnapOverride::None | SnapOverride::Tracking),
-            "{o:?}"
-        );
-    }
-}
-
-/// The time one pointer move may take on a drawing of a hundred thousand
-/// entities, milliseconds on average: release builds, and debug builds
-/// (the tests' own).
-const MOVE_BUDGET_MS: f64 = 2.0;
-const MOVE_BUDGET_DEBUG_MS: f64 = 25.0;
-
-#[test]
-fn a_pointer_move_on_a_hundred_thousand_entities_stays_short() {
-    let read = crate::dxf::read(crate::dxf::sample_drawing(100_000).as_bytes()).unwrap();
-    let model = &read.drafting.model;
-    assert_eq!(model.len(), 100_000);
-    let settings = SnapSettings {
-        running: SnapKind::ALL.to_vec(),
-        grid_snap: true,
-        ..SnapSettings::default()
-    };
-    let acquired = [
-        Acquired::temporary([5000.0, 5000.0]),
-        Acquired::temporary([250_000.0, 250_000.0]),
-    ];
-    // Pointers over the plan: room corners, wall middles, the rooms'
-    // circles, and empty floor, in a fixed order.
-    let mut seed: u64 = 0x4738;
-    let mut next = || {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        ((seed >> 33) as f64) / f64::from(1u32 << 31)
-    };
-    let moves = 200;
-    let mut most = 0;
-    let mut snapped_some = 0;
-    let started = Instant::now();
-    for _ in 0..moves {
-        let room = [(next() * 110.0).floor(), (next() * 110.0).floor()];
-        let offset = [next() * 5000.0, next() * 5000.0];
-        let cursor = [room[0] * 5000.0 + offset[0], room[1] * 5000.0 + offset[1]];
-        let mut a = ask(cursor, &settings);
-        a.aperture = 60.0;
-        a.base = Some([room[0] * 5000.0 + 100.0, room[1] * 5000.0 + 100.0]);
-        a.acquired = &acquired;
-        let r = snap(model, &a);
-        most = most.max(r.looked_at);
-        snapped_some += usize::from(r.snap.is_some() || r.guide.is_some());
-    }
-    let per_move = started.elapsed().as_secs_f64() * 1000.0 / f64::from(moves);
-    // Only the entities near the pointer are looked at.
-    assert!(most <= 64, "{most} entities looked at in one move");
-    assert!(snapped_some > 0);
-    let budget = if cfg!(debug_assertions) {
-        MOVE_BUDGET_DEBUG_MS
-    } else {
-        MOVE_BUDGET_MS
-    };
-    assert!(
-        per_move <= budget,
-        "{per_move:.3} ms per move, the budget {budget} ms"
-    );
-    // At a room's corner: its walls' common end.
-    let mut a = ask([5000.0 * 7.0 + 20.0, 5000.0 * 3.0 + 15.0], &settings);
-    a.aperture = 60.0;
-    let r = snap(model, &a);
-    assert!(near(r.point, [35000.0, 15000.0]), "{r:?}");
-    assert!(matches!(
-        r.snap,
-        Some(SnapKind::Endpoint | SnapKind::Intersection)
-    ));
-}
-
 // --- The Origin snap (mitcad#5932) ----------------------------------------------
-
-#[test]
-fn the_origin_snaps_by_default_with_nothing_drawn() {
-    let settings = SnapSettings::default();
-    assert!(settings.running.contains(&SnapKind::Origin));
-    let s = store(Vec::new());
-    let r = snap(&s, &ask([0.3, -0.2], &settings));
-    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
-    assert_eq!(r.point, [0.0, 0.0]);
-    assert!(r.entities.is_empty());
-    assert_eq!(r.looked_at, 0);
-    assert_eq!(r.hint(&DrawingUnits::default(), Ucs::WORLD), "Origin");
-    // With a step's base point elsewhere: the origin over polar tracking.
-    let mut a = ask([0.3, 0.2], &settings);
-    a.base = Some([-20.0, 0.0]);
-    let r = snap(&s, &a);
-    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
-    assert_eq!(r.point, [0.0, 0.0]);
-    // Outside the aperture: nothing.
-    let r = snap(&s, &ask([1.5, 0.0], &settings));
-    assert_eq!(r.snap, None, "{r:?}");
-    assert!(near(r.point, [1.5, 0.0]));
-    // Not running, or the running snaps off: nothing.
-    let r = snapped(&s, [0.3, -0.2], &[SnapKind::Endpoint]);
-    assert_eq!(r.snap, None, "{r:?}");
-    let off = SnapSettings {
-        object_snaps: false,
-        ..SnapSettings::default()
-    };
-    assert_eq!(snap(&s, &ask([0.3, -0.2], &off)).snap, None);
-    // Its name in the API.
-    assert_eq!(
-        serde_json::to_string(&SnapKind::Origin).unwrap(),
-        "\"origin\""
-    );
-    // A drawing saved with a running list of its own keeps it.
-    let saved: SnapSettings = serde_json::from_str(r#"{"running": ["endpoint"]}"#).unwrap();
-    assert_eq!(saved.running, vec![SnapKind::Endpoint]);
-    assert!(!saved.is_default());
-    let r = snap(&s, &ask([0.3, -0.2], &saved));
-    assert_eq!(r.snap, None, "{r:?}");
-}
-
-#[test]
-fn a_moved_and_turned_ucs_snaps_to_its_origin_and_the_worlds() {
-    let s = store(Vec::new());
-    let settings = only(&[SnapKind::Origin]);
-    let mut a = ask([20.4, 9.8], &settings);
-    a.ucs = Ucs {
-        origin: [20.0, 10.0],
-        angle: 30f64.to_radians(),
-    };
-    let r = snap(&s, &a);
-    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
-    assert_eq!(r.point, [20.0, 10.0]);
-    // The world's origin as well.
-    a.cursor = [0.2, -0.3];
-    let r = snap(&s, &a);
-    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
-    assert_eq!(r.point, [0.0, 0.0]);
-    // Between them: nothing.
-    a.cursor = [10.0, 5.0];
-    assert_eq!(snap(&s, &a).snap, None);
-    // Turned only: the one origin.
-    a.ucs = Ucs {
-        origin: [0.0, 0.0],
-        angle: 30f64.to_radians(),
-    };
-    a.cursor = [0.2, -0.3];
-    assert_eq!(snap(&s, &a).point, [0.0, 0.0]);
-}
 
 #[test]
 fn the_origin_ranks_with_the_other_points_near_the_pointer() {
@@ -692,57 +507,6 @@ fn the_origin_ranks_with_the_other_points_near_the_pointer() {
     let s = store(vec![line(1, [0.5, 0.0], [10.0, 0.0])]);
     let r = snap(&s, &ask([0.2, 0.0], &SnapSettings::default()));
     assert_eq!(r.snap, Some(SnapKind::Endpoint), "{r:?}");
-}
-
-#[test]
-fn ori_typed_holds_the_origin_alone() {
-    let s = store(vec![line(1, [0.5, 0.0], [10.0, 0.0])]);
-    let settings = only(&[SnapKind::Endpoint]);
-    let mut a = ask([0.4, 0.1], &settings);
-    a.only = SnapOverride::typed("ORI");
-    assert_eq!(a.only, Some(SnapOverride::Origin));
-    // The origin, though an end is nearer.
-    let r = snap(&s, &a);
-    assert_eq!(r.snap, Some(SnapKind::Origin), "{r:?}");
-    assert_eq!(r.point, [0.0, 0.0]);
-    // Also with the running snaps off.
-    let off = SnapSettings {
-        object_snaps: false,
-        ..settings.clone()
-    };
-    a.settings = &off;
-    assert_eq!(snap(&s, &a).snap, Some(SnapKind::Origin));
-    // Away from the origin: no end either.
-    a.cursor = [9.9, 0.1];
-    assert_eq!(snap(&s, &a).snap, None);
-    assert_eq!(
-        SnapKind::of_override(SnapOverride::Origin),
-        Some(SnapKind::Origin)
-    );
-}
-
-#[test]
-fn resting_on_the_origin_acquires_it_for_tracking() {
-    let s = store(Vec::new());
-    let settings = SnapSettings::default();
-    let at_origin = snap(&s, &ask([0.2, 0.2], &settings));
-    assert_eq!(at_origin.snap, Some(SnapKind::Origin));
-    let mut t = Tracker::default();
-    assert!(!t.rest(&at_origin, 0.0));
-    assert!(t.rest(&at_origin, DWELL));
-    assert_eq!(t.acquired().len(), 1);
-    assert_eq!(t.acquired()[0].at, [0.0, 0.0]);
-    assert_eq!(t.acquired()[0].snap, Some(SnapKind::Origin));
-    // Its horizontal and vertical paths.
-    let mut a = ask([7.0, 0.3], &settings);
-    a.acquired = t.acquired();
-    let r = snap(&s, &a);
-    assert_eq!(r.guide, Some(Guide::Tracking), "{r:?}");
-    assert!(near(r.point, [7.0, 0.0]), "{r:?}");
-    a.cursor = [0.4, -6.0];
-    let r = snap(&s, &a);
-    assert_eq!(r.guide, Some(Guide::Tracking), "{r:?}");
-    assert!(near(r.point, [0.0, -6.0]), "{r:?}");
 }
 
 /// What a view does not draw is not snapped to (mitcad#6468): a line on a

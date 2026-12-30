@@ -18,9 +18,7 @@
 #   4. The add again in the new empty row: a near miss (table_lenhgt) is
 #      offered ("Did you mean table_lenght?"); the right expression adds
 #      cabinet_lenght = 1218 mm, and no error comes to the band.
-# Run by tools/ui-parameter-error-put-right-test.sh (Linux),
-# tools/ui-windows-parameter-error-put-right-test.ps1 (Windows) and
-# tools/ui-macos-parameter-error-put-right-test.sh (macOS).
+# Run by tools/ui-parameter-error-put-right-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

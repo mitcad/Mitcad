@@ -36,7 +36,7 @@ wait-log '^Edit Frame of group Frame 1$' 30
 wait-log '^BUILD profile frame Frame 1: corners mitre$' 30
 wait-log '^BUILD profile frame Frame 1: Custom Sketch Profile of F1$' 30
 wait-log '^Preview Profile Frame: not built: The frame.*choose another[.]$' 30
-wait-log '^Panel Profile Frame message: hint: The frame.s profiles are of this component, size and corners: choose another[.]$' 30
+wait-log '^Panel Profile Frame message: hint: The frame.s profiles are of this component, size, corners and connection: choose another[.]$' 30
 wait-idle 30
 expect-no-log '^Panel Profile Frame message box: error: '
 expect-widget-property input_sketch_section checked true

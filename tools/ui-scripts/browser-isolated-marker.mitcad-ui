@@ -22,8 +22,7 @@
 #   6. Unisolate, and the eye back in Classic.
 #   7. The Assembly Pose of Bolt:1 turned on without moving it: the arrows
 #      in the marker's place, their tooltip the click's result (mitcad#7377).
-# Run by tools/ui-browser-isolated-marker-test.sh (Linux) and
-# tools/ui-macos-browser-isolated-marker-test.sh (macOS).
+# Run by tools/ui-browser-isolated-marker-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860

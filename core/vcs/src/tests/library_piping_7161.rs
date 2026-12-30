@@ -218,6 +218,7 @@ fn the_resolver_lists_the_components_from_the_index_without_the_design() {
     assert_eq!(elbow.sizes.len(), 3);
     // The order its options are asked in (mitcad#7429).
     assert_eq!(elbow.order, ["Size", "Grade"]);
+    assert_eq!(elbow.threads, Some(false));
     assert!(elbow.sizes.iter().all(|s| s.shape == PipeShape::Elbow90));
     let materials: Vec<&str> = elbow.sizes.iter().map(|s| s.material.as_str()).collect();
     assert_eq!(materials, ["Stainless steel", "Stainless steel", "Steel"]);

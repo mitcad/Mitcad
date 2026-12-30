@@ -91,7 +91,7 @@ deleted too), a delete refused while someone else edits in it, a personal
 space's folder without grants or Restricted, the Manager role and the
 space a move needs, Download a Copy, Move to MitCad Cloud as a project per
 folder). The stand-in answers as the service v0.7 does (mitcad#2386,
-reference/documents.md "MitCad Cloud: tags in the gallery and the trash"); it still takes a new public project without a licence, which the
+reference/documents.md "MitCad Cloud: tags and the trash"); it still takes a new public project without a licence, which the
 service refuses (`licence_required`). Each test's files go to a folder of
 its own under `build/test-scratch/cloud` (`scratch()` in `src/tests.rs`),
 removed by its guard when the test ends, also when it fails; a test's
@@ -104,8 +104,7 @@ another file, Publish… starting with the project's description, a draft
 published by its first publication, and the 3D view: two designs' `.glb`
 files joined, uploaded with the pictures and served back as one scene with
 a node per design, a damaged one refused before anything is sent. The
-Start page's project card is `tools/ui-start-project-card-test.sh`,
-`app.ui-windows-start-project-card` and `app.ui-macos-start-project-card`
+Start page's project card is `tools/ui-start-project-card-test.sh`
 (`tools/ui-scripts/start-project-card.mitcad-ui`, `cloud test-server
 --scenario groups`). In the app MitCad Cloud is off until the
 person turns it on (mitcad#2322, docs/architecture.md "MitCad Cloud
@@ -116,32 +115,26 @@ before that, so the UI tests below turn it on for their run
 `app.ui-macos-cloud-mitcad`, all running
 `tools/ui-scripts/cloud-mitcad.mitcad-ui`; `tools/ui-cloud-mitcad-look.sh`
 keeps every step's picture in light and dark for a review of the
-journeys. Feedback's are `tools/ui-feedback-cloud-test.sh`,
-`app.ui-windows-feedback-cloud` and `app.ui-macos-feedback-cloud`
+journeys. Feedback's are `tools/ui-feedback-cloud-test.sh`
 (`tools/ui-scripts/feedback-cloud.mitcad-ui`), its pictures
 `tools/ui-feedback-cloud-look.sh`. The Start page's Community row
-(mitcad#2335) is `tools/ui-start-community-test.sh`,
-`app.ui-windows-start-community` and `app.ui-macos-start-community`
+(mitcad#2335) is `tools/ui-start-community-test.sh`
 (`tools/ui-scripts/start-community.mitcad-ui`, `cloud test-server
 --scenario community`). Insert from Community (mitcad#2360, Browse
-Components' MitCad Cloud tab) is `tools/ui-insert-community-test.sh`,
-`app.ui-windows-insert-community` and `app.ui-macos-insert-community`
+Components' MitCad Cloud tab) is `tools/ui-insert-community-test.sh`
 (`tools/ui-scripts/insert-community.mitcad-ui`, the same scenario). The MitCad Cloud card's Activity (mitcad#2347,
 `src/activity.rs`, `src/tests/activity.rs`: the newest entries with the
 unread count and full addresses, pages, only the unread, read marks by id
 and all, nothing sent without an account or as the app's own identity,
-`notification.created` on the live events) is
-`tools/ui-start-activity-test.sh`, `app.ui-windows-start-activity` and
-`app.ui-macos-start-activity` (`tools/ui-scripts/start-activity.mitcad-ui`,
-`cloud test-server --scenario activity`: Ada's six entries, three unread;
+`notification.created` on the live events) has a stand-in of its own
+(`cloud test-server --scenario activity`: Ada's six entries, three unread;
 the stand-in's controls `/fake/activity` and `/fake/activity-add`).
 MitCad Cloud tutorial courses and their links (mitcad#2401,
 `src/tutorial.rs`, `src/tests/tutorials.rs`: hostile tutorial links refused
 with nothing sent, a link's lesson and author read from the service, a
 course installed with its hash checked, unchanged, updated, left alone for
 another service, removed once hidden; packages that would write outside
-their folder refused) are `tools/ui-cloud-tutorial-links-test.sh`,
-`app.ui-windows-cloud-tutorial-links` and `app.ui-macos-cloud-tutorial-links`
+their folder refused) are `tools/ui-cloud-tutorial-links-test.sh`
 (`tools/ui-scripts/cloud-tutorial-links*.mitcad-ui`, `cloud test-server
 --scenario links`: the course "Sketch basics"; the stand-in's controls
 `/fake/tutorials-hide`, `/fake/tutorials-show`, `/fake/tutorials-version`).
@@ -242,7 +235,7 @@ new synced setting with a default of its own needs a row; a single one with
 neither a row nor a reason in `NO_DEFAULT` of
 `src/tests/settings_catalogue.rs` fails there (mitcad#6438). The stand-in's
 part is `src/fake/world/sync.rs`; `cloud test-server --scenario sync` serves
-it to `tools/ui-settings-sync-test.sh`, `app.ui-windows-settings-sync` and
-`app.ui-macos-settings-sync` (`tools/ui-scripts/settings-sync.mitcad-ui`),
-`--scenario sync-second` to the first two for a computer that takes a
-profile (`settings-sync-second.mitcad-ui`).
+it to `tools/ui-settings-sync-test.sh`
+(`tools/ui-scripts/settings-sync.mitcad-ui`), `--scenario sync-second` to the
+first two for a computer that takes a profile
+(`settings-sync-second.mitcad-ui`).

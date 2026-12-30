@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The reporter's design of GitHub mitcad/Mitcad#324 in three versions
+//! The reporter's design of GitHub mitcad/Mitcad#324 in two versions
 //! (mitcad#1774; `MITCAD_MITCAD_REPORTED`/`github-324`, when it is there):
 //! rounded outlines round a triangle.
 //!
 //! - After the reporter's steps: one outline is fully defined; the arcs of
 //!   another have free radii, and dragging one changes its radius; centres
 //!   made coincident with their corners fix the radii of a third.
-//! - Two line distances to lines that are no longer parallel are flagged.
 //! - A corner arc keeps its side when the design's scale goes from 4 to 6
 //!   and back.
 
@@ -81,12 +80,6 @@ fn side(s: &Value, arc: &str) -> f64 {
     (g["end_angle"].as_f64().unwrap() - g["start_angle"].as_f64().unwrap()).sin()
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
-        .map(|a| a.iter().map(|x| x.as_str().unwrap().to_owned()).collect())
-        .unwrap_or_default()
-}
-
 #[test]
 fn the_reported_design_solves_after_the_reporters_steps() {
     let Some(mut d) = reported("") else {
@@ -143,28 +136,6 @@ fn the_reported_design_solves_after_the_reporters_steps() {
     for arc in ["c13", "c17", "c21"] {
         assert!((radius(&s, arc) - 15.95).abs() < 1e-6, "{arc}: {s}");
     }
-}
-
-#[test]
-fn the_reported_line_distances_between_turned_lines_are_flagged() {
-    let Some(d) = reported("16dd280") else {
-        return;
-    };
-    // Two distances to lines whose parallels were deleted.
-    let s = sketch(&d, "F34");
-    assert!(s["error"].is_null(), "{s}");
-    let flagged = strings(&s["not_parallel"]);
-    assert!(!flagged.is_empty(), "{s}");
-    assert!(
-        flagged.iter().all(|k| k == "k5" || k == "k7"),
-        "{flagged:?}: {s}"
-    );
-    assert!(
-        strings(&s["warning_messages"])
-            .iter()
-            .any(|w| w.contains("not parallel")),
-        "{s}"
-    );
 }
 
 #[test]

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The Docked status line's message copied (mitcad#7827), on the design of
+# message-copy.mitcad-ui: the path of the linked file that is not there, and
+# the whole of a message longer than the line. The history is the same one.
+# Run by tools/ui-message-copy-test.sh.
+set long 'Bracket & plate could not be read again: the design it is linked from was moved to another folder of the project, and the folder it was in now holds a design of the same name that was made from an older template, so the bodies, the sketches and the construction geometry saved with this design are kept as they are until the link is changed or the first design is put back where it was when this one was saved; the last words of the message are these.'
+expect-ever 'View area'
+wait-idle 30
+mark
+click-logged '^Browser Root/part:1 at '
+wait-log '^Selected: 1 component '
+command assemble.open_linked_design
+wait-log '^Status warning: part[.]mitcad is not there '
+context-menu-logged '^Status message at ' 'Copy File Path'
+expect-clipboard '^/.*/ui-message-copy[^/]*/part[.]mitcad$'
+mark
+test-status-message warning '${long}'
+wait-log '^Status warning: Bracket & plate '
+context-menu-logged '^Status message at ' 'Copy Message'
+wait-log '^Message menu: Copy Message$'
+expect-clipboard '^Warning: ${long:re}$'
+quit

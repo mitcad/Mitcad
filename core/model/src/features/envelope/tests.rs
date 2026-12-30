@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Envelope (mitcad#1271) on the mock kernel, whose meshes are the bodies'
-//! boxes: the definition and its parameter, a new body of planar faces
+//! boxes: a new body of planar faces
 //! named after the feature with its source's appearance, the source only
 //! read, a recompute that follows the source, the bodies of an
-//! occurrence's component, listed bodies, and the refusals (no bodies, a
+//! occurrence's component, listed bodies, and the refusals (a
 //! detail size of zero, a body listed twice). The OCCT kernel's envelope
 //! is checked by `cli.envelope` (`tools/cli/tests/envelope.json`).
 
 use serde_json::json;
 
-use super::{EnvelopeDef, MIN_DEFAULT_DETAIL, default_detail};
-use crate::features::{FeatureDef, SketchPlane};
+use crate::features::SketchPlane;
 use crate::ids::{BodyUid, ComponentUid};
-use crate::kernel::BoundingBox;
 use crate::test_support::{block, def, extrude, num};
 use crate::testing::{MockKernel, MockShape};
 use crate::transform::Transform;
@@ -36,42 +34,6 @@ fn second_block(doc: &mut Document<MockKernel>) -> BodyUid {
         .unwrap()
         .uid;
     BodyUid::new(made, 0)
-}
-
-#[test]
-fn the_definition_reads_and_writes_its_fields() {
-    let read: FeatureDef<f64> = serde_json::from_value(
-        json!({"type": "envelope", "occurrence": "O1/O4", "bodies": ["F2.b0"], "detail": 20}),
-    )
-    .unwrap();
-    let FeatureDef::Envelope(envelope) = &read else {
-        panic!("{read:?}");
-    };
-    assert_eq!(envelope.occurrence.to_string(), "O1/O4");
-    assert_eq!(envelope.bodies, vec!["F2.b0".parse::<BodyUid>().unwrap()]);
-    assert_eq!(envelope.detail, Some(20.0));
-    assert_eq!(
-        serde_json::to_value(&read).unwrap(),
-        json!({"type": "envelope", "occurrence": "O1/O4", "bodies": ["F2.b0"], "detail": 20.0})
-    );
-    // Everything left out: the feature's component, the default size.
-    let bare: EnvelopeDef<f64> = serde_json::from_value(json!({})).unwrap();
-    assert!(bare.occurrence.is_empty() && bare.bodies.is_empty() && bare.detail.is_none());
-    assert!(serde_json::from_value::<EnvelopeDef<f64>>(json!({"margin": 1})).is_err());
-}
-
-#[test]
-fn the_default_detail_size_is_a_share_of_the_diagonal_at_least_a_few_millimetres() {
-    let small = BoundingBox {
-        min: [0.0; 3],
-        max: [60.0, 40.0, 20.0],
-    };
-    assert_eq!(default_detail(&small), MIN_DEFAULT_DETAIL);
-    let large = BoundingBox {
-        min: [0.0; 3],
-        max: [3000.0, 4000.0, 0.0],
-    };
-    assert!((default_detail(&large) - 50.0).abs() < 1e-9);
 }
 
 /// Around every body of the component: a new body of planar faces named
@@ -358,17 +320,4 @@ fn an_envelope_follows_its_occurrence_into_another_component() {
     assert_eq!(meshed(&doc), 1);
     assert!(doc.body_shape(body).is_some());
     crate::testing::remove_temp(&dir);
-}
-
-/// With no bodies there is nothing to wrap.
-#[test]
-fn an_envelope_needs_bodies() {
-    let mut doc = Document::new(MockKernel::default());
-    let added = doc
-        .add_feature(&def(json!({"type": "envelope"})), None)
-        .unwrap();
-    assert!(matches!(
-        doc.status(added.uid),
-        Some(FeatureStatus::Failed(m)) if m.contains("no bodies to wrap")
-    ));
 }

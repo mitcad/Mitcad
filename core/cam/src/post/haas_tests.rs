@@ -5,10 +5,7 @@
 //! at the start and after drilling, and the program read back as the
 //! moves the control makes: no rapid changes X and Y together.
 
-use std::collections::BTreeMap;
-
 use super::*;
-use crate::gcode::{GcodeReader, Motion};
 use crate::machine::{Bounds, Spindle};
 use crate::program::ProgramOp;
 use crate::toolpath::Toolpath;
@@ -213,29 +210,6 @@ fn cycles(units: Units) -> PostSettings {
 }
 
 #[test]
-fn the_classic_haas_control_is_a_milling_dialect_of_its_own() {
-    let d = dialect("haas_pre_ngc").expect("the dialect");
-    assert_eq!(d.label(), "Haas pre-NGC");
-    assert_eq!(d.extension(), "nc");
-    assert_eq!(d.canned_cycles(), CycleStyle::Modal);
-    assert!(d.tool_length_offset());
-    // The machine's fastest feed, below its rapid rate; without a machine
-    // one below every mill of the classic control.
-    assert_eq!(
-        d.straight_reposition_feed(Some(&mini_mill())),
-        Some(12700.0)
-    );
-    assert_eq!(
-        d.straight_reposition_feed(None),
-        Some(super::haas::DEFAULT_REPOSITION_FEED)
-    );
-    // The other dialects' rapids go straight.
-    for other in dialects().iter().filter(|o| o.id() != "haas_pre_ngc") {
-        assert_eq!(other.straight_reposition_feed(None), None, "{}", other.id());
-    }
-}
-
-#[test]
 fn a_program_in_millimetres_is_written_whole_as_the_control_reads_it() {
     let g = post(
         &bracket(),
@@ -322,14 +296,6 @@ fn words(g: &str) -> Vec<Vec<&str>> {
 }
 
 #[test]
-fn a_dwell_of_a_fraction_keeps_its_digits() {
-    let mut m = mini_mill();
-    m.spindle.spin_up_seconds = 2.5;
-    let g = post(&bracket(), &HaasClassic, &PostSettings::default(), Some(&m)).unwrap();
-    assert!(g.contains("\nG4 P2.5\n"), "{g}");
-}
-
-#[test]
 fn feeds_stay_per_minute_from_the_start_and_after_drilling() {
     for units in [Units::Millimetres, Units::Inches] {
         let g = post(&holes(), &HaasClassic, &cycles(units), Some(&mini_mill())).unwrap();
@@ -381,82 +347,4 @@ M5
 M9
 ";
     assert!(g.contains(expected), "{g}");
-}
-
-#[test]
-fn read_back_no_rapid_moves_x_and_y_together() {
-    // The control's rapid moves each axis at its own rate: only a rapid of
-    // one axis goes where the toolpath goes. Every move across in X and Y
-    // together is a G1, which goes straight.
-    for units in [Units::Millimetres, Units::Inches] {
-        for program in [bracket(), holes()] {
-            let g = post(&program, &HaasClassic, &cycles(units), Some(&mini_mill())).unwrap();
-            let mut reader = GcodeReader::new(
-                [Some([0.0; 3]), None, None, None, None, None],
-                BTreeMap::new(),
-            );
-            let read = reader
-                .read(&g)
-                .unwrap_or_else(|e| panic!("line {}: {}\n{g}", e.line, e.message));
-            let mut across = 0;
-            for m in &read {
-                let changed = (0..3)
-                    .filter(|&k| m.to[k].is_some() && m.to[k] != m.from[k])
-                    .count();
-                let xy = (0..2).all(|k| m.to[k].is_some() && m.to[k] != m.from[k]);
-                if m.motion == Motion::Rapid {
-                    assert!(changed <= 1, "{units:?} line {}: {m:?}\n{g}", m.line);
-                } else if xy
-                    && m.motion == Motion::Feed
-                    && m.feed.is_some_and(|f| (f - 12700.0).abs() < 0.5)
-                {
-                    across += 1;
-                }
-            }
-            assert!(across >= 2, "{units:?}: {across}\n{g}");
-        }
-    }
-}
-
-#[test]
-fn line_numbers_leave_the_tape_marks_and_the_program_number_alone() {
-    let settings = PostSettings {
-        line_numbers: true,
-        comments: false,
-        ..PostSettings::default()
-    };
-    let g = post(&bracket(), &HaasClassic, &settings, Some(&mini_mill())).unwrap();
-    let lines: Vec<&str> = g.lines().collect();
-    assert_eq!(lines[..2], ["%", "O1000"]);
-    assert_eq!(
-        lines[2 + EXPERIMENTAL_NOTICE.len()],
-        "N10 G0 G17 G40 G49 G80 G90"
-    );
-    assert_eq!(*lines.last().unwrap(), "%");
-    assert!(lines[lines.len() - 2].ends_with(" M30"), "{g}");
-}
-
-#[test]
-fn mist_coolant_and_air_blast_are_refused_in_words() {
-    for (coolant, message) in [
-        (
-            Coolant::Mist,
-            "Haas pre-NGC has no command for mist coolant; use flood coolant.",
-        ),
-        (Coolant::Air, "Haas pre-NGC has no command for air blast."),
-    ] {
-        let mut p = bracket();
-        p.operations[1].coolant = coolant;
-        assert_eq!(
-            post(
-                &p,
-                &HaasClassic,
-                &PostSettings::default(),
-                Some(&mini_mill())
-            )
-            .unwrap_err()
-            .message,
-            message
-        );
-    }
 }

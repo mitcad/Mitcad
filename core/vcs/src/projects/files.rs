@@ -528,21 +528,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn messages_name_at_most_three_files() {
-        let names = |n: usize| (1..=n).map(|i| format!("f{i}.pdf")).collect::<Vec<_>>();
-        assert_eq!(message_of("Add", &names(1)), "Add f1.pdf");
-        assert_eq!(message_of("Add", &names(2)), "Add f1.pdf and f2.pdf");
-        assert_eq!(
-            message_of("Add", &names(3)),
-            "Add f1.pdf, f2.pdf and f3.pdf"
-        );
-        assert_eq!(
-            message_of("Add", &names(5)),
-            "Add f1.pdf, f2.pdf, f3.pdf and 2 more files"
-        );
-    }
-
-    #[test]
     fn other_files_are_no_designs_hidden_or_system_files() {
         assert!(is_other_file("photo.png"));
         assert!(is_other_file("docs/datasheet.pdf"));

@@ -8,17 +8,15 @@
 # check-all sources: app/framework/TestDriverOrbitCenter.cpp
 # Point clouds and Point Cloud Deviation (mitcad#2240) through the real UI,
 # the shared input script tools/ui-scripts/point-cloud-deviation.mitcad-ui
-# (also run by tools/ui-windows-point-cloud-deviation-test.ps1 and
-# tools/ui-macos-point-cloud-deviation-test.sh) on the block mitcad-cli
-# makes of tools/ui-scripts/point-cloud-deviation.json and the scan written
-# here beside it (16 points 0.5 mm above the block's top, 16 points 0.3 mm
-# above its bottom, inside the material). Insert > Point Cloud reads the
-# scan, chosen with Choose File... (mitcad#2474: no message left, OK
-# available at once); Inspect > Point Cloud Deviation gives the statistics and colours the
-# points, a point's tooltip its distance; a wider tolerance takes in the
-# inner points; the top face only, then 11 of the 32 points measured, the
-# others dimmed (mitcad#2265); OK keeps it as Deviation1, saved (checked in
-# the file here).
+# on the block mitcad-cli makes of tools/ui-scripts/point-cloud-deviation.json
+# and the scan written here beside it (16 points 0.5 mm above the block's top,
+# 16 points 0.3 mm above its bottom, inside the material). Insert > Point
+# Cloud reads the scan, chosen with Choose File... (mitcad#2474: no message
+# left, OK available at once); Inspect > Point Cloud Deviation gives the
+# statistics and colours the points, a point's tooltip its distance; a wider
+# tolerance takes in the inner points; the top face only, then 11 of the 32
+# points measured, the others dimmed (mitcad#2265); OK keeps it as Deviation1,
+# saved (checked in the file here).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-point-cloud-deviation-test.sh
@@ -27,11 +25,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-point-cloud-deviation
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-point-cloud-deviation.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/deviation-part.mitcad
 "$cli" run "$here/ui-scripts/point-cloud-deviation.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the block"; exit 1; }

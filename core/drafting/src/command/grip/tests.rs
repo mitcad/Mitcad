@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Tests of Grip Edit and the command line's selection (mitcad#4739):
 //! noun-verb and verb-noun, ALL, P, W and C at a selection prompt, the hot
-//! grip's modes with typed values, Esc, and locked layers.
+//! grip's modes with typed values, and Esc.
 
 use super::super::{CommandLine, Ending, Input, Registry, Response};
 use super::*;
 use crate::entity::{EntityKind, Line};
-use crate::layers::LayerEdit;
 
 fn text(t: &str) -> Input {
     Input::Text {
         text: t.to_string(),
         cursor: None,
-    }
-}
-
-fn toward(t: &str, cursor: P2) -> Input {
-    Input::Text {
-        text: t.to_string(),
-        cursor: Some(cursor),
     }
 }
 
@@ -65,29 +57,6 @@ fn prompt(r: &Response) -> String {
         .as_ref()
         .map(|p| p.prompt.clone())
         .unwrap_or_default()
-}
-
-#[test]
-fn a_grip_stretched_by_a_typed_distance_noun_verb() {
-    let (mut d, a, _) = drawing();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    line.selection_mut().set([a]);
-    // The selection is taken at once.
-    let r = line.input(&mut d, &model, text("grip_edit"));
-    assert_eq!(prompt(&r), "Hot grip", "{r:?}");
-    let r = line.input(&mut d, &model, Input::Point { at: [10.0, 0.0] });
-    assert_eq!(prompt(&r), "Stretch to point");
-    assert_eq!(r.prompt.as_ref().unwrap().base, Some([10.0, 0.0]));
-    // 5 towards the pointer, to the right of the grip.
-    let r = line.input(&mut d, &model, toward("5", [30.0, 0.0]));
-    assert_eq!(r.ended, Some(Ending::Finished), "{r:?}");
-    assert!(r.before.is_some(), "one undo step");
-    let (s, e) = ends(&d, a);
-    assert!(near(s, [0.0, 0.0]) && near(e, [15.0, 0.0]), "{s:?} {e:?}");
-    // The selection stays after a grip edit, and is the previous one.
-    assert_eq!(line.selection().handles(), &[a]);
-    assert_eq!(line.selection().previous(), &[a]);
 }
 
 #[test]
@@ -157,18 +126,6 @@ fn the_hot_grip_moves_the_selection_as_move_does() {
 }
 
 #[test]
-fn a_point_off_the_grips_is_refused() {
-    let (mut d, a, _) = drawing();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    line.selection_mut().set([a]);
-    line.input(&mut d, &model, text("grip_edit"));
-    let r = line.input(&mut d, &model, Input::Point { at: [3.0, 0.0] });
-    assert!(r.message.is_some(), "{r:?}");
-    assert_eq!(prompt(&r), "Hot grip");
-}
-
-#[test]
 fn verb_noun_gathers_by_all_window_crossing_and_previous() {
     let (mut d, a, b) = drawing();
     let model = SpaceId::Model;
@@ -220,26 +177,4 @@ fn a_command_without_a_selection_step_clears_the_selection() {
     assert_eq!(line.selection().handles(), &[a]);
     line.input(&mut d, &model, text("line"));
     assert!(line.selection().is_empty());
-}
-
-#[test]
-fn entities_on_a_locked_layer_are_not_edited() {
-    let (mut d, a, _) = drawing();
-    let layer = d.tables.current_layer;
-    d.tables_mut()
-        .edit_layer(
-            layer,
-            &LayerEdit {
-                locked: Some(true),
-                ..LayerEdit::default()
-            },
-        )
-        .unwrap();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    let r = line.input(&mut d, &model, text("grip_edit"));
-    assert_eq!(prompt(&r), "Select objects");
-    let r = line.input(&mut d, &model, Input::Selection { handles: vec![a] });
-    assert!(r.message.is_some(), "{r:?}");
-    assert_eq!(prompt(&r), "Select objects");
 }

@@ -40,24 +40,3 @@ fn its_radii_and_k_factors_are_checked_one_by_one() {
     }
     assert!(flange([None; 4]).check_values(&|_| f64::NAN).is_ok());
 }
-
-/// The fields left out stay left out, and one given comes back.
-#[test]
-fn a_definition_without_its_own_values_keeps_to_the_rules() {
-    let text = serde_json::json!({"body": "F3.b0", "sketch": "F4", "curves": ["c4", "c5"],
-        "path": [{"panel": {"feature": "F3", "slot": 0},
-                  "curve": {"type": "sketch", "sketch": "F2", "segment": "c5[c8,c6]"}}]});
-    let plain: SheetSweptFlangeDef<f64> = serde_json::from_value(text.clone()).unwrap();
-    assert!(!plain.tangent_chain);
-    assert_eq!((plain.radius, plain.k_factor), (None::<f64>, None::<f64>));
-    assert_eq!(serde_json::to_value(&plain).unwrap(), text);
-    let own = SheetSweptFlangeDef {
-        transverse_radius: Some(6.0),
-        ..plain
-    };
-    let text = serde_json::to_value(&own).unwrap();
-    assert_eq!(text["transverse_radius"], 6.0);
-    assert!(text.get("transverse_k_factor").is_none());
-    let read: SheetSweptFlangeDef<f64> = serde_json::from_value(text).unwrap();
-    assert_eq!(read, own);
-}

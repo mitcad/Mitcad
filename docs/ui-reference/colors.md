@@ -17,8 +17,10 @@ writes a color literal (see [The checks](checks.md#5-the-checks)).
    warning, green success, and only with the level's icon or word. A
    domain palette avoids them, or differs by shape and is a recorded
    exception. Orange is the color of handles, free construction geometry
-   and datums. Fully constrained construction curves keep their dashes
-   and use `SketchFixed` or the active custom constrained-curve style.
+   and datums. The light orange of `DraftUnder` is a face's fill, a
+   recorded exception (mitcad#7080). Fully constrained construction
+   curves keep their dashes and use `SketchFixed` or the active custom
+   constrained-curve style.
    A user's own color overrides two of these defaults (mitcad#4680):
    Preferences › Display › Plane color fills origin and construction
    planes (their outline drawn from it, a middle lightness of its hue that
@@ -67,7 +69,9 @@ writes a color literal (see [The checks](checks.md#5-the-checks)).
    the 3D view, sketch, drawings, dimension picker and Timeline.
 4. **Light, dark and the view background.** Every chrome role has light
    and dark values; a role drawn in the 3D view follows the view
-   background, not the widget palette. Recorded exception: the 2D sketch
+   background, not the widget palette. Recorded exception: Draft
+   Analysis' three roles have one value on both backgrounds
+   (mitcad#7080). Recorded exception: the 2D sketch
    editor's filled readouts at the view's lower corner (the pointer's
    place, the view's size and the solve status badge) follow the app's
    theme, whatever the view background (mitcad#4493, app/COMMANDS.md

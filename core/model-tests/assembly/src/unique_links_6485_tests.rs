@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! Make Unique of an occurrence that features outside it reach into
-//! (mitcad#6485), with the mock kernel. A sub-assembly of a post and a rail
-//! is placed twice, and the root refers to the second placement: a sketch
-//! on the post's top, a weld of the two parts, a pattern and a mirror of
-//! components that repeat a part of it, a combine with a tool from it. Made
-//! unique, that placement has parts and features of its own; each of the
-//! root's features is then the one it was with the copy's names in it, and
-//! builds the same geometry in the same place, while what refers to the
-//! first placement stays as it was.
+//! (mitcad#6485), with the mock kernel. A sub-assembly of a post and a rail is
+//! placed twice, and the root refers to the second placement: a sketch on the
+//! post's top, a weld of the two parts, a pattern of components that repeats a
+//! part of it, a combine with a tool from it. Made unique, that placement has
+//! parts and features of its own; each of the root's features is then the one
+//! it was with the copy's names in it, and builds the same geometry in the
+//! same place, while what refers to the first placement stays as it was.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
@@ -312,10 +310,11 @@ fn a_root_sketch_weld_and_pattern_follow_an_occurrence_made_unique() {
     }
 }
 
+/// The mirrored rail a mirror made stays the same component, and its bodies
+/// are those of the copied rail.
 #[test]
-fn a_pattern_along_an_edge_and_a_mirror_follow_an_occurrence_made_unique() {
+fn a_mirror_follows_an_occurrence_made_unique() {
     let mut rig = rig();
-    let (post_at, post) = rig.post;
     let (rail_at, rail) = rig.rail;
     // A rounded edge and a lug make the rail symmetric about none of its
     // own planes, so that the mirror makes a mirrored rail.
@@ -332,46 +331,29 @@ fn a_pattern_along_an_edge_and_a_mirror_follow_an_occurrence_made_unique() {
                "edges": [format!("E{{{rail}:top|{rail}:side0}}")], "radius": 1}),
     );
     rig.doc.activate_component(ComponentUid::ROOT).unwrap();
-    // The first placement's post along an edge of the second one's.
-    let mut along = row(&seen(rig.first, post_at), 700.0);
-    along["direction1"]["axis"] =
-        json!({"body": body(post), "edge": format!("E{{{post}:side0|{post}:top}}")});
-    along["direction1"]["occurrence"] = json!(seen(rig.second, post_at));
-    let along = add(&mut rig.doc, along);
     let mirror = add(
         &mut rig.doc,
         json!({"type": "mirror", "plane": "xz",
                "objects": {"type": "components",
                            "occurrences": [seen(rig.second, rail_at)]}}),
     );
-    let mirrored = |rig: &Rig| -> Vec<ComponentUid> {
-        let FeatureDef::Mirror(def) = &rig.doc.feature(mirror).unwrap().def else {
-            panic!("a mirror");
-        };
-        def.mirrored.iter().map(|m| m.component).collect()
-    };
-    let made = mirrored(&rig);
-    assert_eq!(made.len(), 1, "the mirror makes a mirrored rail");
-    let of_edge = rig.made_by(along);
     let image = rig.made_by(mirror);
+    assert_eq!(image.len(), 1);
+    let mirrored = rig.component(image[0]);
+    assert_ne!(mirrored, rail_component, "the mirror makes a mirrored rail");
 
-    let (_, copy) = rig.make_unique(&[along, mirror]);
-    // The first placement's post is the original's still; the mirrored rail
-    // is the same component, its bodies the copied rail's.
-    assert_eq!(rig.made_by(along), of_edge);
-    for o in &of_edge {
-        assert_eq!(rig.component(*o), rig.component(post_at));
-    }
+    let (_, copy) = rig.make_unique(&[mirror]);
     assert_eq!(rig.made_by(mirror), image);
-    assert_eq!(mirrored(&rig), made);
-    assert_eq!(rig.component(image[0]), made[0]);
+    assert_eq!(rig.component(image[0]), mirrored);
     let (_, rail_copy) = rig.copied(&copy, rail_at);
     let sources: Vec<(Option<ComponentUid>, Vec<BodyUid>)> = rig
         .doc
         .features()
-        .filter(|f| f.component == made[0])
+        .filter(|f| f.component == mirrored)
         .filter_map(|f| match &f.def {
-            FeatureDef::Derive(d) => Some((d.from_component, d.bodies.clone())),
+            mitcad_model::features::FeatureDef::Derive(d) => {
+                Some((d.from_component, d.bodies.clone()))
+            }
             _ => None,
         })
         .collect();

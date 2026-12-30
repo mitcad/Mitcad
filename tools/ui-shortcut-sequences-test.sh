@@ -10,29 +10,27 @@
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) through the real UI, the shared input script
 # tools/ui-scripts/shortcut-sequences.mitcad-ui (also run by
-# tools/ui-windows-shortcut-sequences-test.ps1 and
 # tools/ui-macos-shortcut-sequences-test.sh): G, L recorded for a command
 # (ended by the pause, kept by Enter, the old key kept by Esc) and saved; G
 # alone starts nothing in the 3D view, G then L starts the command; the
-# overview's Save as PDF… writes the file it offers and Print… prints the
-# same pages to MITCAD_TEST_PRINT_PDF's file; E, X, C for another command
-# makes OK say that E (Extrude) is its start, with its row selected.
-# mitcad#2096: the Command column's room at the default and the smallest
-# size, the overview's and the cheat sheet's captions as the toolbar shows
-# them, and the driver dropping a started sequence at a `type` step and in
-# another window (tools/ui-scripts/shortcut-sequences-driver.mitcad-ui).
-# mitcad#2900: G, R and G, R, R saved for the sketch's 2-Point Rectangle
-# and 2-Point Rounded Rectangle; after a restart, in a sketch, the pause
-# after G, R starts only the first, the third R only the second, and a text
-# field, another window or leaving the sketch gives started keys up
+# overview's Save as PDF… writes the file it offers and Print… prints the same
+# pages to MITCAD_TEST_PRINT_PDF's file; E, X, C for another command makes OK
+# say that E (Extrude) is its start, with its row selected. mitcad#2096: the
+# Command column's room at the default and the smallest size, the overview's
+# and the cheat sheet's captions as the toolbar shows them, and the driver
+# dropping a started sequence at a `type` step and in another window
+# (tools/ui-scripts/shortcut-sequences-driver.mitcad-ui). mitcad#2900: G, R and
+# G, R, R saved for the sketch's 2-Point Rectangle and 2-Point Rounded
+# Rectangle; after a restart, in a sketch, the pause after G, R starts only the
+# first, the third R only the second, and a text field, another window or
+# leaving the sketch gives started keys up
 # (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui); D (Sketch Dimension)
 # and D, F (Sketch Fillet) the same way (mitcad#6711). mitcad#5001: with a
-# Russian keyboard layout (key-russian: the Cyrillic letters with the
-# native codes of the Latin places) the same keys at their places, L (Line)
-# at its place, and a text field types the layout's letter; then the same
-# with the display's real Russian and Ukrainian XKB layouts and keys typed
-# through XTest (ui_keyboard_layout), with the key log's record of the
-# native codes.
+# Russian keyboard layout (key-russian: the Cyrillic letters with the native
+# codes of the Latin places) the same keys at their places, L (Line) at its
+# place, and a text field types the layout's letter; then the same with the
+# display's real Russian and Ukrainian XKB layouts and keys typed through XTest
+# (ui_keyboard_layout), with the key log's record of the native codes.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-shortcut-sequences-test.sh
@@ -42,7 +40,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-shortcut-sequences.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-shortcut-sequences.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences.mitcad-ui

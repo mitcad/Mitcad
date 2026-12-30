@@ -352,11 +352,20 @@ fn warn_draft<K: Kernel>(
     }
 }
 
-/// A wall outside the rule's thicknesses is a warning.
+/// The walls a rule's thicknesses are checked for ([`warn_wall`]).
+#[derive(Clone, Copy)]
+enum PlasticWall {
+    Boss,
+    SnapFitArm,
+    Rest,
+}
+
+/// A wall outside the rule's thicknesses is a warning: a whole message for
+/// each kind of wall, so that each translates as one (mitcad#7742).
 fn warn_wall<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     rule: &Option<(String, PlasticValues)>,
-    what: &str,
+    what: PlasticWall,
     wall: f64,
 ) {
     let Some((name, values)) = rule else {
@@ -365,16 +374,32 @@ fn warn_wall<K: Kernel>(
     if let Some(min) = values.min_thickness
         && wall + 1e-9 < min
     {
-        ctx.warn(format!(
-            "the {what} {wall} mm is thinner than the smallest wall of {name}, {min} mm"
-        ));
+        ctx.warn(match what {
+            PlasticWall::Boss => format!(
+                "the boss's wall {wall} mm is thinner than the smallest wall of {name}, {min} mm"
+            ),
+            PlasticWall::SnapFitArm => format!(
+                "the snap fit's arm {wall} mm is thinner than the smallest wall of {name}, {min} mm"
+            ),
+            PlasticWall::Rest => format!(
+                "the rest's wall {wall} mm is thinner than the smallest wall of {name}, {min} mm"
+            ),
+        });
     }
     if let Some(max) = values.max_thickness
         && wall > max + 1e-9
     {
-        ctx.warn(format!(
-            "the {what} {wall} mm is thicker than the largest wall of {name}, {max} mm"
-        ));
+        ctx.warn(match what {
+            PlasticWall::Boss => format!(
+                "the boss's wall {wall} mm is thicker than the largest wall of {name}, {max} mm"
+            ),
+            PlasticWall::SnapFitArm => format!(
+                "the snap fit's arm {wall} mm is thicker than the largest wall of {name}, {max} mm"
+            ),
+            PlasticWall::Rest => format!(
+                "the rest's wall {wall} mm is thicker than the largest wall of {name}, {max} mm"
+            ),
+        });
     }
 }
 
@@ -994,7 +1019,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
             warn_draft(ctx, &rule, d);
         }
         if let Some(hole) = sizes.hole {
-            warn_wall(ctx, &rule, "boss's wall", sizes.radius - hole.radius);
+            warn_wall(ctx, &rule, PlasticWall::Boss, sizes.radius - hole.radius);
         }
         let at = placed(ctx, self.body, &self.face, self.point, self.direction)?;
         let (x, y) = across(at.z, None)?;
@@ -2089,7 +2114,7 @@ impl<K: Kernel> Evaluate<K> for SnapFitDef {
             None => rule.as_ref().map_or(0.0, |(_, r)| r.clearance),
         };
         not_negative("clearance of the snap fit's window", clearance)?;
-        warn_wall(ctx, &rule, "snap fit's arm", t);
+        warn_wall(ctx, &rule, PlasticWall::SnapFitArm, t);
         let sizes = SnapSizes {
             length: l,
             thickness: t,
@@ -2307,7 +2332,7 @@ impl<K: Kernel> Evaluate<K> for RestDef {
             warn_draft(ctx, &rule, draft);
         }
         if let Some(t) = wall {
-            warn_wall(ctx, &rule, "rest's wall", t);
+            warn_wall(ctx, &rule, PlasticWall::Rest, t);
         }
         let at = placed(ctx, self.body, &self.face, self.point, self.direction)?;
         let (x, y) = across(at.z, self.along)?;

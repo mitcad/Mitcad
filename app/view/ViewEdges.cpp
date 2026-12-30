@@ -2,8 +2,10 @@
 #include "view/ViewEdges.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <deque>
+#include <exception>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -11,6 +13,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GCPnts_TangentialDeflection.hxx>
@@ -18,11 +21,13 @@
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <OSD_Parallel.hxx>
+#include <Precision.hxx>
 #include <Select3D_SensitiveEntity.hxx>
 #include <SelectMgr_SensitiveEntity.hxx>
 #include <Standard_Failure.hxx>
 #include <StdPrs_WFShape.hxx>
 #include <StdSelect_BRepOwner.hxx>
+#include <StdSelect_BRepSelectionTool.hxx>
 #include <StdSelect_Shape.hxx>
 #include <TopExp.hxx>
 #include <TopLoc_Location.hxx>
@@ -692,6 +697,85 @@ void drawOwnersFrom(const occ::handle<SelectMgr_Selection>& selection, const std
     }
     sensitive->Set(known->second);
   }
+}
+
+bool partPicksOnAllCores(const occ::handle<SelectMgr_Selection>& selection, const occ::handle<AIS_Shape>& object,
+                         int mode, const std::shared_ptr<const ViewEdges>& edges) {
+  // Fewer are made in no time to speak of.
+  constexpr std::size_t kLargeBody = 5000;
+  constexpr int kBlock = 256;
+  // AIS_Shape's own (the defaults of StdSelect_BRepSelectionTool::Load).
+  constexpr int kPointsOnEdge = 9;
+  constexpr double kMaxParameter = 500.0;
+  if (selection.IsNull() || object.IsNull() || !edges || edges->size() < kLargeBody || object->Shape().IsNull()) {
+    return false;
+  }
+  const TopAbs_ShapeEnum type = AIS_Shape::SelectionType(mode);
+  if (type != TopAbs_FACE && type != TopAbs_EDGE && type != TopAbs_VERTEX) {
+    return false;
+  }
+  const TopoDS_Shape& shape = object->Shape();
+  const occ::handle<Prs3d_Drawer>& drawer = object->Attributes();
+  if (drawer.IsNull() || drawer->TypeOfDeflection() == Aspect_TOD_RELATIVE) {
+    return false; // OCCT works its deflection out, and writes it to the drawer
+  }
+  const bool meshes = drawer->IsAutoTriangulation();
+  if (meshes && !BRepTools::Triangulation(shape, Precision::Infinite(), true)) {
+    return false; // OCCT meshes it first
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
+  TopExp::MapShapes(shape, type, parts);
+  const int count = parts.Extent();
+  if (count < 2) {
+    return false; // no part of it: the shape itself
+  }
+  const int priority = StdSelect_BRepSelectionTool::GetStandardPriority(shape, type);
+  const double deflection = drawer->MaximalChordialDeviation();
+  const double angle = drawer->DeviationAngle();
+  // Each task reads its parts, which nothing writes meanwhile, and makes
+  // their owners and picks in a selection of its own.
+  const int blocks = (count + kBlock - 1) / kBlock;
+  std::vector<std::vector<occ::handle<Select3D_SensitiveEntity>>> made(static_cast<std::size_t>(blocks));
+  std::atomic<bool> failed{false};
+  OSD_Parallel::For(0, blocks, [&](int block) {
+    try {
+      const occ::handle<SelectMgr_Selection> own = new SelectMgr_Selection(mode);
+      const int last = std::min(count, (block + 1) * kBlock);
+      for (int at = block * kBlock + 1; at <= last; ++at) {
+        const TopoDS_Shape& part = parts.FindKey(at);
+        if (type == TopAbs_EDGE && edges->smoothSeam(part)) {
+          continue; // dropSmoothSeams
+        }
+        occ::handle<StdSelect_BRepOwner> owner = new StdSelect_BRepOwner(part, priority, true);
+        owner->SetSelectable(object);
+        if (type != TopAbs_VERTEX) {
+          owner = new DrawnPartOwner(owner, edges); // drawOwnersFrom
+        }
+        StdSelect_BRepSelectionTool::ComputeSensitive(part, owner, own, deflection, angle, kPointsOnEdge,
+                                                      kMaxParameter, meshes);
+      }
+      std::vector<occ::handle<Select3D_SensitiveEntity>>& picks = made[static_cast<std::size_t>(block)];
+      const auto& entities = own->Entities();
+      picks.reserve(static_cast<std::size_t>(entities.Length()));
+      for (int i = 0; i < entities.Length(); ++i) {
+        picks.push_back(entities.Value(i)->BaseSensitive());
+      }
+      own->ChangeEntities().Clear(); // a selection's end takes the owner from the picks it still has
+    } catch (const Standard_Failure&) {
+      failed = true;
+    } catch (const std::exception&) {
+      failed = true;
+    }
+  });
+  if (failed) {
+    return false;
+  }
+  for (const std::vector<occ::handle<Select3D_SensitiveEntity>>& picks : made) {
+    for (const occ::handle<Select3D_SensitiveEntity>& pick : picks) {
+      selection->Add(pick);
+    }
+  }
+  return true;
 }
 
 } // namespace mitcad

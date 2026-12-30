@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Envelope's Box shape round one picked face (mitcad#7911, GitHub #2095) on
+# envelope-picks.json: a 60 x 40 x 20 block with an upright edge rounded by
+# 8 mm.
+#   1. Shape Box: Source takes faces too. The rounding's face picked in the
+#      view: the box is that face's own extent, 8 x 8 x 20 mm.
+#   2. Shape Wrap refuses the face on Source, in words; Box again previews
+#      the same box, and OK adds it (1280 mm3 more).
+#   3. Edited from the timeline: it opens with the face and Box; Offset 1 mm
+#      makes it 10 x 10 x 22 mm.
+# Run by tools/ui-envelope-picks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The rounding's face alone.
+mark
+command solid.envelope
+wait-log '^Command Envelope started' 30
+wait-idle
+mark
+qt-choice input_shape 'Box'
+wait-log '^Envelope Source takes now: .*faces' 20
+wait-log '^Pick face F1[.]b0/F2:fillet[(]' 20
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:fillet[(]'
+wait-log '^Envelope Source: 1 face [[]face F2:fillet[(]' 20
+wait-log '^Preview Envelope: ok, info: box 8 × 8 × 20 mm' 60
+wait-idle
+
+# 2. Wrap takes no face; Box holds it again.
+mark
+qt-choice input_shape 'Wrap'
+wait-log '^Panel Envelope error: Faces, edges and points are for the Box shape: ' 20
+wait-idle
+mark
+qt-choice input_shape 'Box'
+wait-log '^Preview Envelope: ok, info: box 8 × 8 × 20 mm' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added box envelope of 1 face in the active component square to the component.s axes, offset 0 mm, rounded to 0 mm' 60
+wait-idle 60
+expect-model-bodies 2 49005.3096
+
+# 3. Edited: the face is back, an offset round it.
+mark
+dblclick-logged '^Timeline Envelope1 at '
+wait-log '^Editing F3 with Envelope' 30
+wait-log '^Envelope Source: 1 face [[]face F2:fillet[(]' 20
+wait-idle
+expect-choice-text shape '^Box$'
+mark
+type-in '^Panel Envelope input offset at ' '1 mm'
+wait-log '^Preview Envelope: ok, info: box 10 × 10 × 22 mm' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+expect-model-bodies 2 49925.3096

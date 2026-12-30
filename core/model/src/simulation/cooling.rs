@@ -101,7 +101,7 @@ pub struct CoolingHeat {
 
 impl CoolingHeat {
     /// Whether it is this body's of the study.
-    fn is_of(&self, body: &StudyBody) -> bool {
+    pub(super) fn is_of(&self, body: &StudyBody) -> bool {
         self.body == body.body && (self.occurrence.is_empty() || self.occurrence == body.occurrence)
     }
 }

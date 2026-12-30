@@ -5,14 +5,13 @@
 # check-all sources: tools/ui-scripts/sketch-solid-edges.mitcad-ui tools/ui-scripts/sketch-solid-edges.json
 # Exposed sketch curves drawn solid (mitcad#3035, GitHub mitcad/Mitcad#1043)
 # through the real UI, the shared input script
-# tools/ui-scripts/sketch-solid-edges.mitcad-ui (also run by
-# app.ui-macos-sketch-solid-edges, where the core profile draws wide lines
-# as quads) on a design that mitcad-cli makes
-# (tools/ui-scripts/sketch-solid-edges.json): two fully constrained
-# rectangles in a component, one centred on the other's upper edge, on a
-# dark background (their halos) and drawn through the bodies; every edge
-# read from the view's pixels solid in the curves' colour in the 3D view,
-# while the sketch is edited and after Finish Sketch.
+# tools/ui-scripts/sketch-solid-edges.mitcad-ui (where the core profile draws
+# wide lines as quads) on a design that mitcad-cli makes
+# (tools/ui-scripts/sketch-solid-edges.json): two fully constrained rectangles
+# in a component, one centred on the other's upper edge, on a dark background
+# (their halos) and drawn through the bodies; every edge read from the view's
+# pixels solid in the curves' colour in the 3D view, while the sketch is edited
+# and after Finish Sketch.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-solid-edges-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-solid-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-solid-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-solid-edges.mitcad-ui

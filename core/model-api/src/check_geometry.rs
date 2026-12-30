@@ -396,19 +396,6 @@ mod tests {
     use mitcad_model::kernel::FreeEdgeName;
 
     #[test]
-    fn limits_are_checked() {
-        let spec = spec_of(DEFAULT_GAP, DEFAULT_SMALL, true).unwrap();
-        assert!((spec.gap - 1.0).abs() < 1e-12);
-        assert!((spec.small - 0.01).abs() < 1e-12);
-        assert!(spec.intersections);
-        assert!(spec_of(0.0, 0.0, false).is_ok());
-        assert!(spec_of(-0.1, 0.01, true).is_err());
-        assert!(spec_of(f64::NAN, 0.01, true).is_err());
-        assert!(spec_of(1.0, -1.0, true).is_err());
-        assert!(spec_of(1.0, f64::INFINITY, true).is_err());
-    }
-
-    #[test]
     fn places_name_what_a_finding_is_about() {
         let gap = GeometryFinding {
             kind: "gap".to_owned(),

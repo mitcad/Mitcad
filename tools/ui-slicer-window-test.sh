@@ -26,11 +26,16 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
+# The designs, the files sent and the fake slicers in the test's own temporary
+# folder, on the node that runs it (tools/testrun/README.md "Temporary
+# folders"), not in the build folder, which a node reaches over the network:
+# in a pause of the file server its Save As alone took 12 s instead of 1.5 s
+# (mitcad#7488). Without a TMPDIR (a run by hand) the build folder.
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-slicer-window.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-slicer-window.XXXXXX") || exit 2
 FAKE=$WORK/fake
 # The fake slicers' windows end when the stop file appears.
-trap 'touch "$FAKE/stop"; ui_cleanup; sleep 0.5; rm -rf "$WORK"' EXIT
+trap 'touch "$FAKE/stop"; ui_cleanup; sleep 0.5; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/plate.mitcad
 OTHER=$WORK/other.mitcad
 export TMPDIR=$WORK/tmp

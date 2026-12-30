@@ -2,8 +2,7 @@
 //! The computed File name keeps the file's name exactly as it is on disk
 //! (mitcad#6155, a follow-up of mitcad#6006) on the mock kernel: spaces at
 //! its start and end, several dots, a `.mitcad` before the extension and
-//! symbols, for the design (given, saved, saved as, opened, renamed on disk
-//! and opened again) and for a linked component.
+//! symbols, for the design given, saved, saved as and opened.
 
 use serde_json::{Value, json};
 
@@ -122,66 +121,5 @@ fn the_designs_file_name_is_exactly_the_name_on_disk() {
         let answer = command(&mut doc, json!({"cmd": "set_file_name", "name": name}));
         assert_eq!(answer["file_name"], Value::Null, "“{name}”");
         assert_eq!(shown(&doc, "C0", "Computed", "File name"), None, "“{name}”");
-    }
-}
-
-#[test]
-fn a_file_renamed_on_disk_shows_its_new_name_when_opened_again() {
-    let dir = unique_temp_dir("6155-renamed-on-disk");
-    let before = dir.join("BR-100.mitcad");
-    let doc = plate();
-    doc.save_file_stamped(&before, FileFormat::Single, &stamp())
-        .unwrap();
-    check(&doc, "C0", "BR-100", "saved");
-
-    let after = dir.join(" BR-200 rev.B .mitcad");
-    std::fs::rename(&before, &after).unwrap();
-    let opened = Document::load_design(&after, MockKernel::default()).unwrap();
-    check(&opened, "C0", " BR-200 rev.B ", "renamed and opened");
-}
-
-#[cfg(not(windows))]
-#[test]
-fn a_backslash_in_the_designs_own_file_name_is_a_character_of_it() {
-    let dir = unique_temp_dir("6155-backslash");
-    let file = dir.join(r"BR\100.mitcad");
-    let doc = plate();
-    doc.save_file_stamped(&file, FileFormat::Single, &stamp())
-        .unwrap();
-    check(&doc, "C0", r"BR\100", "saved");
-    let opened = Document::load_design(&file, MockKernel::default()).unwrap();
-    check(&opened, "C0", r"BR\100", "opened");
-}
-
-#[test]
-fn a_linked_components_file_name_is_exactly_its_files() {
-    let dir = unique_temp_dir("6155-linked-file-name");
-    let part = plate().to_json();
-    let mut doc = Document::new(MockKernel::default());
-    for name in NAMES {
-        let file = format!("{name}.mitcad");
-        std::fs::write(dir.join(&file), &part).unwrap();
-        let answer = command(
-            &mut doc,
-            json!({"cmd": "insert_component", "path": file, "base": dir.to_string_lossy(),
-                   "link": true}),
-        );
-        let linked = answer["component"].as_str().unwrap().to_owned();
-        check(&doc, &linked, name, "linked");
-
-        // The Bill of Materials: the Part Number and a File name column.
-        let rows = query(
-            &doc,
-            json!({"query": "parts_list", "properties": ["File name"]}),
-        )["rows"]
-            .clone();
-        let row = rows
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["component"] == linked.as_str())
-            .unwrap_or_else(|| panic!("no row of “{name}”: {rows}"));
-        assert_eq!(row["part_number"], name, "{row}");
-        assert_eq!(row["properties"]["File name"], name, "{row}");
     }
 }

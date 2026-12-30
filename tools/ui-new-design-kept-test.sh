@@ -6,12 +6,11 @@
 # check-all sources: tools/ui-scripts/new-design-kept.mitcad-ui tools/ui-scripts/start-page.json tools/cli
 # A design made with New Design stays open when another design is opened
 # (mitcad#6295, GitHub mitcad/Mitcad#1892), by the shared driver script
-# tools/ui-scripts/new-design-kept.mitcad-ui (also run by
-# tools/ui-windows-new-design-kept-test.ps1): from the Start page at launch
-# New Design, then File › Open Recent, Open…, a second New Design, the
-# default units changed, and Open in the current window; Floating, then
-# Docked (each layout has its own document tabs and menu bar), each with a
-# new user's settings.
+# tools/ui-scripts/new-design-kept.mitcad-ui: from the Start page at launch New
+# Design, then File › Open Recent, Open…, a second New Design, the default
+# units changed, and Open in the current window; Floating, then Docked (each
+# layout has its own document tabs and menu bar), each with a new user's
+# settings.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-new-design-kept-test.sh
@@ -21,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-new-design-kept.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-new-design-kept.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 for name in a b c d; do

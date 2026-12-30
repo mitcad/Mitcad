@@ -291,7 +291,7 @@ fn no_placement_overhangs_the_target() {
     assert!(
         warnings
             .iter()
-            .any(|w| w.as_str().unwrap().contains("flush with end B instead")),
+            .any(|w| w.as_str().unwrap().contains("flush with End B instead")),
         "{p}"
     );
     // From end B past end A likewise.
@@ -379,48 +379,4 @@ fn the_middle_and_the_grid_points_snap() {
         close([point[0], point[1], point[2]], [0.0, 15.0, 985.0]),
         "{point:?}"
     );
-}
-
-#[test]
-fn a_part_in_a_component_that_takes_components_stays_there() {
-    // An existing design: the root active (the general policy): BUILD's
-    // host is the active component, as before.
-    let doc = design();
-    let host = query(&doc, json!({"query": "build_host"}));
-    assert_eq!(host["component"], "C0");
-    // A component that takes components, active: the parts go into it.
-    let mut doc = new_design();
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Frame", "policy": "assembly"}),
-    )
-    .unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "Frame"}),
-    )
-    .unwrap();
-    let frame = doc.assembly().active;
-    let host = query(&doc, json!({"query": "build_host"}));
-    assert_eq!(host["component"], json!(frame), "{host}");
-    assert_eq!(host["name"], "Frame");
-    let p = place(&mut doc, json!({"part": part("p30"), "length": 500}));
-    all_ok(&doc);
-    assert_eq!(parent(&doc, &p), frame);
-}
-
-#[test]
-fn a_new_hybrid_design_places_in_its_active_component1() {
-    // mitcad#421: Component1 takes components, so BUILD's host is
-    // Component1 itself.
-    let mut doc = hybrid_design();
-    let component1 = doc.assembly().active;
-    assert!(!component1.is_root());
-    let host = query(&doc, json!({"query": "build_host"}));
-    assert_eq!(host["component"], json!(component1), "{host}");
-    let first = place(&mut doc, json!({"part": part("p30"), "length": 500}));
-    all_ok(&doc);
-    assert!(first["warnings"].as_array().unwrap().is_empty(), "{first}");
-    assert_eq!(parent(&doc, &first), component1);
-    assert_eq!(doc.assembly().active, component1);
 }

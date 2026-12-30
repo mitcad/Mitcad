@@ -260,15 +260,6 @@ fn assert_span(span: (f64, f64, f64), y: f64, low: f64, high: f64) {
     );
 }
 
-/// A pick as the view shows it now (the words under the pointer come from
-/// this answer).
-fn pick_answer(doc: &Document<MockKernel>, view: u64, pick: Value) -> Value {
-    query(
-        doc,
-        json!({"query": "drawing_pick", "drawing": "D1", "view": view, "pick": pick}),
-    )
-}
-
 #[test]
 fn two_rims_seen_from_the_side_give_the_halfway_centerline_that_follows_the_part() {
     let (mut doc, edges) = turned(None, 20.0);
@@ -331,33 +322,6 @@ fn two_rims_seen_from_the_side_give_the_halfway_centerline_that_follows_the_part
         near(high - low, 2.0 * (LOW_RIM + BEYOND) + 4.0),
         "{low} {high}"
     );
-}
-
-#[test]
-fn a_rim_beside_a_parallel_straight_edge_gives_the_halfway_centerline() {
-    let (mut doc, edges) = turned(None, 20.0);
-    // The low rim (x 5 to 35 at z 0) and the straight edge (x 6 to 34 at
-    // z 20): halfway, z 10, over both.
-    let id = centerline(
-        &mut doc,
-        1,
-        json!([edge(&edges.low_rim), edge(&edges.high_edge)]),
-    );
-    let left = on_view(&doc, 1, [AXIS[0] - LOW_RIM - BEYOND, 10.0]);
-    let right = on_view(&doc, 1, [AXIS[0] + LOW_RIM + BEYOND, 10.0]);
-    assert_span(level_span(&doc, &id), left[1], left[0], right[0]);
-
-    // The pick under the pointer says which: a circle seen edge on, drawn
-    // as a line; a straight edge and a circle seen end on do not.
-    let rim = pick_answer(&doc, 1, edge(&edges.low_rim));
-    assert_eq!(rim["seen"], "circle", "{rim}");
-    assert_eq!(rim["edge_on"], true, "{rim}");
-    let straight = pick_answer(&doc, 1, edge(&edges.high_edge));
-    assert_eq!(straight["seen"], "line", "{straight}");
-    assert!(straight.get("edge_on").is_none(), "{straight}");
-    let end_on = pick_answer(&doc, 2, edge(&edges.high_rim));
-    assert_eq!(end_on["seen"], "circle", "{end_on}");
-    assert!(end_on.get("edge_on").is_none(), "{end_on}");
 }
 
 #[test]

@@ -19,9 +19,7 @@
 #      ended the line is held horizontal by one constraint, one undo step.
 # None reads the document during the job: no "The document was read
 # while a job computes it", no input dropped.
-# Run by tools/ui-sketch-busy-edits-test.sh (Linux),
-# tools/ui-windows-sketch-busy-edits-test.ps1 (Windows) and
-# tools/ui-macos-sketch-busy-edits-test.sh (macOS).
+# Run by tools/ui-sketch-busy-edits-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

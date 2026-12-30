@@ -31,6 +31,12 @@ mark
 click-logged '^Start page project Shop at '
 expect-log '^Start page place: Shop \(1 folders, 24 designs\)$'
 wait-log '^Start page list scroll: [0-9]+ px$' 10
+# Without the tree, which is part 4's.
+expect-ever '^Start page browse Cards at ' 10
+wait-idle
+sleep 300
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
 wait-idle
 mark
 window-resize 1280 520

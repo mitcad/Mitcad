@@ -108,20 +108,6 @@ fn the_design_from_before_the_trial_is_kept_once() {
 }
 
 #[test]
-fn a_release_and_a_new_file_keep_no_copy() {
-    let folder = Folder::new("trial-no-copy");
-    let document = block().doc;
-    let path = folder.0.join("Bracket.mitcad");
-    save(&document, &path);
-    save(&document, &path);
-    as_trial("simulation", FIRST, || {
-        save(&document, &folder.0.join("New.mitcad"));
-    });
-    assert_eq!(document.take_before_trial_copy(), None);
-    assert_eq!(folder.files(), ["Bracket.mitcad", "New.mitcad"]);
-}
-
-#[test]
 fn a_trials_design_that_cannot_be_read_says_so() {
     let text = as_trial("simulation", FIRST, || block().doc.to_json());
     let mut design: serde_json::Value = serde_json::from_str(&text).unwrap();

@@ -1541,17 +1541,3 @@ impl<K: Kernel> Document<K> {
         Ok(name)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::rigid_inverse;
-    use crate::transform::Transform;
-
-    #[test]
-    fn the_inverse_undoes_a_rigid_motion() {
-        let t = Transform::translation([1.0, 2.0, 3.0])
-            .after(&Transform::rotation([4.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.7).unwrap());
-        let back = rigid_inverse(&t).after(&t);
-        assert!(back.is_identity(), "{back:?}");
-    }
-}

@@ -7,7 +7,9 @@
 // Without Shortcuts beside the search, the context list and Only conflicting
 // shortcuts; an opening at a context and a tab; the choices back at the next
 // opening, while an opening at a command or at a conflict shows its rows
-// whatever they are; headings that fold and take no key.
+// whatever they are; headings that fold and take no key; Remember expanded
+// rows (mitcad#7916, GitHub mitcad/Mitcad#2092), which keeps what the user
+// opened and folded, and not what a search or a command shown opened.
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/ShortcutDialog.hpp"
@@ -109,6 +111,7 @@ struct Window {
     show = dialog.findChild<QComboBox*>(QStringLiteral("shortcutShowFilter"));
     conflicts = dialog.findChild<QCheckBox*>(QStringLiteral("shortcutConflictFilter"));
     group = dialog.findChild<QCheckBox*>(QStringLiteral("shortcutGroupFilter"));
+    remember = dialog.findChild<QCheckBox*>(QStringLiteral("shortcutRememberExpanded"));
     tree = dialog.findChild<QTreeWidget*>(QStringLiteral("shortcutTree"));
     dialog.show();
     QCoreApplication::processEvents();
@@ -195,6 +198,7 @@ struct Window {
   QComboBox* show = nullptr;
   QCheckBox* conflicts = nullptr;
   QCheckBox* group = nullptr;
+  QCheckBox* remember = nullptr;
   QTreeWidget* tree = nullptr;
 };
 
@@ -243,9 +247,9 @@ void sortingByKeys(mitcad::CommandRegistry& registry) {
   // The controls there were before keep their order; the header follows.
   CHECK(window.dialog.focusWidget() == window.search);
   QStringList stops;
-  for (int i = 0; i < 6; ++i) stops.append(window.tab());
+  for (int i = 0; i < 7; ++i) stops.append(window.tab());
   CHECK_ROWS(stops, "shortcutContextFilter", "shortcutTree", "shortcutShowFilter", "shortcutConflictFilter",
-             "shortcutGroupFilter", "shortcutHeader");
+             "shortcutGroupFilter", "shortcutRememberExpanded", "shortcutHeader");
   QHeaderView* header = window.tree->header();
   CHECK(window.dialog.focusWidget() == header);
   CHECK(window.ringed());
@@ -331,6 +335,78 @@ void grouping(mitcad::CommandRegistry& registry) {
   CHECK_ROWS(window.rows(), REGISTRY_ORDER);
 }
 
+// Remember expanded rows through the sorts, the grouping, the contexts and the
+// filters.
+void groupingRemembered(mitcad::CommandRegistry& registry) {
+  clearSettings();
+  const auto asLeft = [](const Window& window) {
+    return window.inSight("Extrude") && window.inSight("Modify") && !window.inSight("Fillet") &&
+           !window.inSight("Zoom In");
+  };
+  {
+    // Checked before there are headings: they are remembered as they come.
+    Window window(registry);
+    window.dialog.openAt(kModel, QStringLiteral("SOLID"));
+    window.remember->setChecked(true);
+    window.group->setChecked(true);
+    CHECK(window.inSight("Extrude") && window.inSight("Fillet") && !window.inSight("Zoom In"));
+    window.row("Modify")->setExpanded(false);
+    for (int sort = 0; sort < 3; ++sort) {
+      window.clickHeader(0);
+      CHECK(asLeft(window));
+    }
+    window.group->setChecked(false);
+    window.group->setChecked(true);
+    CHECK(asLeft(window));
+    // Modify is not in Sketch, and there again after it.
+    window.contexts->setCurrentIndex(window.contexts->findData(kSketch));
+    CHECK(window.row("Modify") == nullptr);
+    window.contexts->setCurrentIndex(window.contexts->findData(kModel));
+    CHECK(asLeft(window));
+    window.showOnly("With Shortcuts");
+    CHECK(asLeft(window));
+    window.showOnly("All Commands");
+  }
+  {
+    // With another tab shown.
+    Window window(registry);
+    window.dialog.openAt(kModel, QStringLiteral("SKETCH"));
+    CHECK(asLeft(window));
+    // A row found under a folded heading and chosen stays in sight, here only.
+    window.search->setText(QStringLiteral("Fil"));
+    CHECK(window.inSight("Fillet"));
+    Window::key(window.search, Qt::Key_Down);
+    window.search->clear();
+    CHECK(window.inSight("Fillet"));
+  }
+  {
+    // Two designs' windows: each saves only the rows folded in it.
+    Window one(registry);
+    Window two(registry);
+    one.dialog.openAt(kModel, QStringLiteral("SKETCH"));
+    two.dialog.openAt(kModel, QStringLiteral("SKETCH"));
+    CHECK(asLeft(one));
+    one.row("Modify")->setExpanded(true);
+    two.row("General")->setExpanded(true);
+    Window next(registry);
+    next.dialog.openAt(kModel, QStringLiteral("SKETCH"));
+    CHECK(next.inSight("Fillet") && next.inSight("Zoom In"));
+  }
+  // Checked during a search: the headings as they are without it.
+  clearSettings();
+  {
+    Window window(registry);
+    window.group->setChecked(true);
+    window.dialog.openAt(kModel, QStringLiteral("SKETCH"));
+    window.search->setText(QStringLiteral("Fil"));
+    CHECK(window.inSight("Fillet"));
+    window.remember->setChecked(true);
+  }
+  Window window(registry);
+  window.dialog.openAt(kModel, QStringLiteral("SOLID"));
+  CHECK(!window.row("Solid")->isExpanded());
+}
+
 void showing(mitcad::CommandRegistry& registry) {
   clearSettings();
   // In a set of the user's: a key changed in MitCad Default would first ask
@@ -410,9 +486,79 @@ void opening(mitcad::CommandRegistry& registry) {
     CHECK(window.inSight("Extrude"));
     CHECK(window.tree->currentItem() == window.row("Extrude"));
     CHECK(window.show->currentText() == QStringLiteral("All Commands"));
+    // Another one in the window that stayed open (mitcad#7828), where its
+    // heading is folded and each filter hides it: its row all the same.
+    window.row("Solid")->setExpanded(false);
+    window.contexts->setCurrentIndex(window.contexts->findData(kSketch));
+    window.showOnly("Without Shortcuts");
+    window.conflicts->setChecked(true);
+    window.search->setText(QStringLiteral("Zoom"));
+    CHECK(window.rows().isEmpty());
+    window.dialog.showCommand(QStringLiteral("solid.fillet"));
+    CHECK(window.inSight("Fillet"));
+    CHECK(window.tree->currentItem() == window.row("Fillet"));
+    CHECK(window.search->text().isEmpty() && !window.conflicts->isChecked() && window.group->isChecked());
+    CHECK(window.show->currentText() == QStringLiteral("All Commands"));
   }
   Window window(registry);
   CHECK(window.show->currentText() == QStringLiteral("Without Shortcuts"));
+}
+
+// The report's view (mitcad#7916): Solid and Create open beside a folded group,
+// at each later opening, in whichever design or after a restart: all that a
+// window has from the one before is the settings.
+void openingRemembered(mitcad::CommandRegistry& registry) {
+  clearSettings();
+  const unsigned every = mitcad::EveryShortcutContext;
+  {
+    // Folded and opened before the box is checked; Cancel keeps it.
+    Window window(registry);
+    CHECK(!window.remember->isChecked());
+    window.group->setChecked(true);
+    window.dialog.openAt(every, QStringLiteral("SOLID"));
+    window.row("Modify")->setExpanded(false);
+    window.row("General")->setExpanded(true);
+    CHECK(!window.row("Extrude")->isExpanded());
+    window.row("Extrude")->setExpanded(true);
+    window.remember->setChecked(true);
+    window.dialog.reject();
+  }
+  {
+    // Another tab shown: Solid is open all the same, and that tab, which was
+    // folded, is folded.
+    Window window(registry);
+    CHECK(window.remember->isChecked());
+    window.dialog.openAt(every, QStringLiteral("SKETCH"));
+    CHECK(window.inSight("Extrude") && window.inSight("Modify") && !window.inSight("Fillet"));
+    CHECK(window.inSight("Zoom In") && !window.inSight("Line"));
+    CHECK(window.row("Extrude")->isExpanded());
+    window.row("Solid")->setExpanded(false);
+  }
+  {
+    // The tab shown, folded by the user; the context is the opening's.
+    Window window(registry);
+    window.dialog.openAt(kModel, QStringLiteral("SOLID"));
+    CHECK(window.contexts->currentData().toUInt() == kModel);
+    CHECK(!window.row("Solid")->isExpanded());
+    // A command shown opens its headings for this time.
+    window.dialog.showCommand(QStringLiteral("solid.fillet"));
+    CHECK(window.inSight("Fillet"));
+  }
+  {
+    Window window(registry);
+    window.dialog.openAt(every, QStringLiteral("SOLID"));
+    CHECK(!window.row("Solid")->isExpanded() && !window.row("Modify")->isExpanded());
+    CHECK(window.row("Extrude")->isExpanded());
+    // Off: nothing moves here, and the next opening is as before.
+    window.remember->setChecked(false);
+    window.clickHeader(0);
+    CHECK(!window.row("Solid")->isExpanded());
+  }
+  Window window(registry);
+  CHECK(!window.remember->isChecked());
+  window.dialog.openAt(every, QStringLiteral("SOLID"));
+  CHECK(window.inSight("Extrude") && window.inSight("Fillet") && !window.inSight("Zoom In"));
+  CHECK(!window.row("Extrude")->isExpanded());
 }
 
 void conflicts() {
@@ -427,6 +573,11 @@ void conflicts() {
   }
   mitcad::CommandRegistry registry;
   fill(registry);
+  {
+    // Every heading folded, and remembered so (mitcad#7916).
+    Window before(registry);
+    before.remember->setChecked(true);
+  }
   Window window(registry);
   window.dialog.showConflicts(QKeySequence(Qt::Key_E), kModel);
   CHECK(window.contexts->currentData().toUInt() == kModel);
@@ -438,6 +589,10 @@ void conflicts() {
   CHECK(window.rows().isEmpty());
   window.showOnly("With Shortcuts");
   CHECK_ROWS(window.rows(), "[Solid]", ".[Create]", "..Extrude", "..Sweep");
+  // The next ordinary opening has them folded again.
+  Window next(registry);
+  next.dialog.openAt(kModel, QStringLiteral("SOLID"));
+  CHECK(!next.row("Solid")->isExpanded());
 }
 
 } // namespace
@@ -451,8 +606,10 @@ int shortcutDialogTests() {
     sorting(registry);
     sortingByKeys(registry);
     grouping(registry);
+    groupingRemembered(registry);
     showing(registry);
     opening(registry);
+    openingRemembered(registry);
   }
   conflicts();
   clearSettings();

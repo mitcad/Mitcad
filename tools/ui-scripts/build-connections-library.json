@@ -1,0 +1,52 @@
+{
+  "format": "mitcad-library", "version": 1, "id": "test-profiles", "name": "Test profiles",
+  "description": "A synthetic BUILD profile with a core bore, a screw, a plate and the ways of joining two of the profiles with them, of the connections UI test (mitcad#7472).",
+  "library_version": "1.0.0", "license": "MIT", "authors": ["Mitcad UI test"], "units": "mm",
+  "categories": [{"id": "profiles", "name": "Profiles"}, {"id": "connectors", "name": "Connectors"},
+                 {"id": "fasteners", "name": "Fasteners"}],
+  "components": [
+    {"id": "p-cored-test", "path": "profiles/p-cored-test.mitcad", "name": "Cored profile test", "category": "profiles",
+     "designation": "Cored profile test L={L}",
+     "build": {"role": "profile", "system": {"type": "I", "slot": 5, "grid": 20},
+       "length": {"parameter": "L", "min": "10 mm", "max": "3000 mm", "default": "500 mm", "stock": ["1000 mm"]},
+       "section": {"width": "20 mm", "height": "20 mm"},
+       "slot": {"depth": "6.35 mm", "opening": "5.2 mm", "inner_width": "11.2 mm", "lip": "1.8 mm"},
+       "machining_codes": [
+         {"code": "M5", "name": "Thread M5 in the core", "holes": [{"at": "end", "diameter": "4.2 mm", "thread": "M5"}]},
+         {"code": "D4,5", "name": "Access hole",
+          "holes": [{"at": "side", "diameter": "4.5 mm", "through": true, "from_end": "10 mm", "axis": "x"}]},
+         {"code": "D4,5V", "name": "Vertical access hole",
+          "holes": [{"at": "side", "diameter": "4.5 mm", "through": true, "from_end": "10 mm", "axis": "y"}]}],
+       "frames": [{"name": "end_a", "kind": "end"}, {"name": "end_b", "kind": "end"},
+                  {"name": "slot_x+_1", "kind": "slot"}, {"name": "slot_x-_1", "kind": "slot"},
+                  {"name": "slot_y+_1", "kind": "slot"}, {"name": "slot_y-_1", "kind": "slot"},
+                  {"name": "core", "kind": "bore", "diameter": "4.3 mm"}]}},
+    {"id": "screw-test", "path": "fasteners/screw-test.mitcad", "name": "Screw test", "category": "fasteners",
+     "designation": "Screw test {config}"},
+    {"id": "plate-test", "path": "connectors/plate-test.mitcad", "name": "Plate test", "category": "connectors",
+     "part_number": "PL-T",
+     "build": {"role": "connector", "systems": [{"type": "I", "slot": 5, "grid": 20}],
+       "frames": [{"name": "seat", "kind": "end"}, {"name": "mount_b", "kind": "slot"}],
+       "connector": {"junctions": ["L", "T"], "space": "end",
+                     "mates": [{"frame": "seat", "to": "end"}, {"frame": "mount_b", "to": "slot"}],
+                     "fasteners": [], "machining": []}}}
+  ],
+  "connections": [
+    {"id": "direct", "name": "Direct", "description": "A screw alone, in the other profile's core.",
+     "systems": [{"type": "I", "slot": 5, "grid": 20}], "junctions": ["L", "T"],
+     "screws": [{"screw": {"library": "test-profiles", "component": "screw-test", "config": "M5x12"}, "seat": "lip"}],
+     "machining": [
+       {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+       {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}],
+     "source": "Synthetic, of this test."},
+    {"id": "standard", "name": "Standard", "description": "A plate in the slot, held by a screw in the other profile's core.",
+     "systems": [{"type": "I", "slot": 5, "grid": 20}], "junctions": ["L", "T"],
+     "part": {"library": "test-profiles", "component": "plate-test"}, "frame": "seat", "along": "mount_b",
+     "screws": [{"screw": {"library": "test-profiles", "component": "screw-test", "config": "M5x12"}, "seat": "lip",
+                 "under": "1 mm"}],
+     "machining": [
+       {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+       {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}],
+     "source": "Synthetic, of this test."}
+  ]
+}

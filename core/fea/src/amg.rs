@@ -45,9 +45,9 @@ use std::sync::OnceLock;
 
 use crate::control::{CancelFlag, Control};
 use crate::error::FeaError;
-use crate::parallel;
 use crate::smoother::Smoother;
 use crate::sparse::CsrMatrix;
+use crate::{memory, parallel};
 
 /// The near-null space of a system: per block of degrees of freedom (a
 /// node's free components) where it starts, and per degree of freedom its
@@ -100,15 +100,22 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
-    /// The system's matrix itself, not a second one beside it; none when
+    /// The system's matrix itself, not a second one beside it; refused when
     /// its columns cannot be counted in four bytes.
-    fn from_csr(a: CsrMatrix) -> Option<Self> {
-        u32::try_from(a.n).ok()?;
-        Some(Self {
+    fn from_csr(a: CsrMatrix) -> Result<Self, FeaError> {
+        if u32::try_from(a.n).is_err() {
+            return Err(FeaError::Setup(
+                "the model is too large for the iterative solver: it has too many unknowns"
+                    .to_string(),
+            ));
+        }
+        let mut index = memory::with_room(a.cols.len())?;
+        index.extend(a.cols.iter().map(|&col| col as u32));
+        Ok(Self {
             rows: a.n,
             cols: a.n,
             start: a.row_start,
-            index: a.cols.iter().map(|&col| col as u32).collect(),
+            index,
             value: a.vals,
         })
     }
@@ -147,7 +154,7 @@ impl Rect {
         parallel::for_rows(y, &self.start, |row, out| *out += self.row_times(row, x));
     }
 
-    fn transpose(&self) -> Rect {
+    fn transpose(&self) -> Result<Rect, FeaError> {
         let mut counts = vec![0usize; self.cols + 1];
         for &col in &self.index {
             counts[col as usize + 1] += 1;
@@ -157,8 +164,8 @@ impl Rect {
         }
         let start = counts.clone();
         let mut next = counts;
-        let mut index = vec![0; self.nnz()];
-        let mut value = vec![0.0; self.nnz()];
+        let mut index = memory::filled(self.nnz())?;
+        let mut value = memory::zeros(self.nnz())?;
         for row in 0..self.rows {
             let (cols, values) = self.row(row);
             for (col, v) in cols.iter().zip(values) {
@@ -168,75 +175,103 @@ impl Rect {
                 *next += 1;
             }
         }
-        Rect {
+        Ok(Rect {
             rows: self.cols,
             cols: self.rows,
             start,
             index,
             value,
-        }
+        })
     }
 
     /// `self · other` (rows in ascending column order), the rows shared by
     /// the machine's cores.
+    ///
+    /// The entries of each row are counted first and the product is written
+    /// where it stays (mitcad#7364): put together from the threads' parts, it
+    /// was in memory twice, and those grew to twice their size on the way,
+    /// more than the whole hierarchy holds.
     fn matmul(&self, other: &Rect, control: &Control) -> Result<Rect, FeaError> {
         let ranges = parallel::split(self.rows, parallel::threads(self.nnz()), |row| {
             self.start[row]
         });
         let stop = control.cancel_flag();
-        if ranges.len() <= 1 {
-            return self.rows_times(0..self.rows, other, stop);
+        let mut start = vec![0; self.rows + 1];
+        let mut parts = Vec::with_capacity(ranges.len());
+        let mut rest = &mut start[1..];
+        for rows in ranges.iter().cloned() {
+            let (counts, tail) = std::mem::take(&mut rest).split_at_mut(rows.len());
+            rest = tail;
+            parts.push((rows, counts));
         }
-        let parts: Vec<Result<Rect, FeaError>> = std::thread::scope(|scope| {
-            let running: Vec<_> = ranges
-                .into_iter()
-                .map(|rows| scope.spawn(move || self.rows_times(rows, other, stop)))
-                .collect();
-            running
-                .into_iter()
-                .map(|part| {
-                    part.join()
-                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                })
-                .collect()
-        });
-        let parts = parts.into_iter().collect::<Result<Vec<Rect>, FeaError>>()?;
-        let stored = parts.iter().map(Rect::nnz).sum();
+        side_by_side(parts, |(rows, counts)| {
+            self.count_rows(rows, other, stop, counts)
+        })?;
+        for row in 0..self.rows {
+            start[row + 1] += start[row];
+        }
         let mut out = Rect {
             rows: self.rows,
             cols: other.cols,
-            start: Vec::with_capacity(self.rows + 1),
-            index: Vec::with_capacity(stored),
-            value: Vec::with_capacity(stored),
+            index: memory::filled(start[self.rows])?,
+            value: memory::zeros(start[self.rows])?,
+            start,
         };
-        out.start.push(0);
-        for part in parts {
-            let first = out.index.len();
-            out.start
-                .extend(part.start[1..].iter().map(|at| first + at));
-            out.index.extend_from_slice(&part.index);
-            out.value.extend_from_slice(&part.value);
+        let mut parts = Vec::with_capacity(ranges.len());
+        let (mut index, mut value) = (&mut out.index[..], &mut out.value[..]);
+        for rows in ranges {
+            let entries = out.start[rows.end] - out.start[rows.start];
+            let (own_index, more_index) = std::mem::take(&mut index).split_at_mut(entries);
+            let (own_value, more_value) = std::mem::take(&mut value).split_at_mut(entries);
+            (index, value) = (more_index, more_value);
+            parts.push((rows, own_index, own_value));
         }
+        side_by_side(parts, |(rows, index, value)| {
+            self.rows_times(rows, other, stop, index, value)
+        })?;
         Ok(out)
     }
 
-    /// The rows `rows` of `self · other`.
+    /// How many entries each of the rows `rows` of `self · other` has.
+    fn count_rows(
+        &self,
+        rows: Range<usize>,
+        other: &Rect,
+        stop: CancelFlag<'_>,
+        counts: &mut [usize],
+    ) -> Result<(), FeaError> {
+        let mut seen = vec![usize::MAX; other.cols];
+        for (row, count) in rows.zip(counts) {
+            if row % 4096 == 0 {
+                stop.check()?;
+            }
+            for &k in self.row(row).0 {
+                for &col in other.row(k as usize).0 {
+                    let last = &mut seen[col as usize];
+                    if *last != row {
+                        *last = row;
+                        *count += 1;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The rows `rows` of `self · other`, one after another into `index` and
+    /// `value`, which have the room they need ([`Self::count_rows`]).
     fn rows_times(
         &self,
         rows: Range<usize>,
         other: &Rect,
         stop: CancelFlag<'_>,
-    ) -> Result<Rect, FeaError> {
+        index: &mut [u32],
+        value: &mut [f64],
+    ) -> Result<(), FeaError> {
         let mut accumulator = vec![0.0; other.cols];
         let mut seen = vec![usize::MAX; other.cols];
         let mut touched: Vec<u32> = Vec::new();
-        let mut out = Rect {
-            rows: rows.len(),
-            cols: other.cols,
-            start: Vec::with_capacity(rows.len() + 1),
-            ..Rect::default()
-        };
-        out.start.push(0);
+        let mut at = 0;
         for row in rows {
             if row % 4096 == 0 {
                 stop.check()?;
@@ -257,12 +292,12 @@ impl Rect {
             }
             touched.sort_unstable();
             for &j in &touched {
-                out.index.push(j);
-                out.value.push(accumulator[j as usize]);
+                index[at] = j;
+                value[at] = accumulator[j as usize];
+                at += 1;
             }
-            out.start.push(out.index.len());
         }
-        Ok(out)
+        Ok(())
     }
 
     fn diagonal(&self) -> Vec<f64> {
@@ -396,12 +431,7 @@ impl Amg {
     /// as its finest level, which the solver then reads too.
     pub fn new(a: CsrMatrix, near: &NearNullSpace, control: &Control) -> Result<Self, FeaError> {
         let mut levels = Vec::new();
-        let mut current = Rect::from_csr(a).ok_or_else(|| {
-            FeaError::Setup(
-                "the model is too large for the iterative solver: it has too many unknowns"
-                    .to_string(),
-            )
-        })?;
+        let mut current = Rect::from_csr(a)?;
         let mut near = near.clone();
         while current.rows > COARSE_SIZE && levels.len() < MAX_LEVELS {
             control.check()?;
@@ -423,9 +453,9 @@ impl Amg {
             let rho = spectral_radius(&current, &inverse);
             let omega = if rho > 0.0 { 4.0 / (3.0 * rho) } else { 0.0 };
             let ap = current.matmul(&tentative, control)?;
-            let p = smooth(&tentative, &ap, &inverse, omega);
+            let p = smooth(&tentative, &ap, &inverse, omega)?;
             drop((tentative, ap));
-            let r = p.transpose();
+            let r = p.transpose()?;
             let coarse = r.matmul(&current.matmul(&p, control)?, control)?;
             levels.push(Level {
                 a: current,
@@ -457,6 +487,47 @@ impl Amg {
             coarse_blocks: near.block_start,
             coarse_smoother: OnceLock::new(),
         })
+    }
+
+    /// Makes the CPU's smoothers, which the first cycle would make otherwise:
+    /// where the memory for one is missing, it is an error here
+    /// (mitcad#7364).
+    pub(crate) fn prepare_smoothers(&self) -> Result<(), FeaError> {
+        for level in &self.levels {
+            Smoother::has_room(&level.a)?;
+            level.smoother();
+        }
+        if let Coarsest::Sweeps(..) = self.coarsest {
+            Smoother::has_room(&self.coarse)?;
+            self.coarse_smoother();
+        }
+        Ok(())
+    }
+
+    fn coarse_smoother(&self) -> &Smoother {
+        self.coarse_smoother
+            .get_or_init(|| Smoother::new(&self.coarse, &self.coarse_blocks))
+    }
+
+    /// The bytes of the hierarchy's copy on a GPU with the cycle's and the
+    /// conjugate gradients' vectors there (mitcad#7364), all in words of four
+    /// bytes: a value and a column for each entry, the rows' starts, and for
+    /// each unknown the diagonal's inverse and four vectors of its level;
+    /// beside them the coarsest level's factor, twice, and six vectors of the
+    /// system.
+    pub(crate) fn copied_memory(&self) -> u64 {
+        let words = |a: &Rect| 2 * a.nnz() + a.start.len();
+        let levels: usize = self
+            .levels
+            .iter()
+            .map(|level| words(&level.a) + words(&level.p) + words(&level.r) + 5 * level.a.rows)
+            .sum();
+        let coarse = 5 * self.coarse.rows
+            + match &self.coarsest {
+                Coarsest::Dense(dense) => 2 * dense.n * dense.n,
+                Coarsest::Sweeps(..) => words(&self.coarse),
+            };
+        (levels + coarse + 6 * self.matrix().rows) as u64 * 4
     }
 
     /// The bytes the hierarchy holds (the system's matrix, the coarse ones,
@@ -516,9 +587,7 @@ impl Amg {
             match &self.coarsest {
                 Coarsest::Dense(dense) => dense.solve(b, x),
                 Coarsest::Sweeps(..) => {
-                    let smoother = self
-                        .coarse_smoother
-                        .get_or_init(|| Smoother::new(&self.coarse, &self.coarse_blocks));
+                    let smoother = self.coarse_smoother();
                     x.iter_mut().for_each(|v| *v = 0.0);
                     for _ in 0..COARSE_SWEEPS {
                         smoother.sweep(b, x, false);
@@ -723,12 +792,13 @@ fn tentative(aggregate: &[usize], count: usize, near: &NearNullSpace) -> (Rect, 
 
 /// `P_tent − ω D⁻¹ (A P_tent)`: the pattern of `A P_tent` holds that of
 /// `P_tent` (the diagonal of `A` is not zero).
-fn smooth(tentative: &Rect, ap: &Rect, inverse: &[f64], omega: f64) -> Rect {
+fn smooth(tentative: &Rect, ap: &Rect, inverse: &[f64], omega: f64) -> Result<Rect, FeaError> {
     let mut p = Rect {
         rows: ap.rows,
         cols: ap.cols,
         start: Vec::with_capacity(ap.rows + 1),
-        ..Rect::default()
+        index: memory::with_room(ap.nnz())?,
+        value: memory::with_room(ap.nnz())?,
     };
     p.start.push(0);
     for row in 0..ap.rows {
@@ -757,7 +827,31 @@ fn smooth(tentative: &Rect, ap: &Rect, inverse: &[f64], omega: f64) -> Rect {
         }
         p.start.push(p.index.len());
     }
-    p
+    Ok(p)
+}
+
+/// `work` on every part side by side, a thread for each but the last, which
+/// the calling thread does; the first error in their order.
+fn side_by_side<T: Send>(
+    mut parts: Vec<T>,
+    work: impl Fn(T) -> Result<(), FeaError> + Sync,
+) -> Result<(), FeaError> {
+    let Some(last) = parts.pop() else {
+        return Ok(());
+    };
+    let work = &work;
+    std::thread::scope(|scope| {
+        let running: Vec<_> = parts
+            .into_iter()
+            .map(|part| scope.spawn(move || work(part)))
+            .collect();
+        let own = work(last);
+        for part in running {
+            part.join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        }
+        own
+    })
 }
 
 /// The largest eigenvalue of `D⁻¹ A` by power iterations (a little over,

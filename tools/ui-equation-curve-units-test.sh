@@ -18,11 +18,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The same folder each time, its files written again.
-WORK=$ROOT/build/ui-equation-curve-units
-mkdir -p "$WORK"
-ui_clear_design_locks "$WORK"
-trap ui_cleanup EXIT
+mkdir -p "$ROOT/build"
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-equation-curve-units.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 # The numbers of the ranges and of y = x^2 / 20 have no units. The sketch
 # curve's tolerance leaves it on the fewest points, 8.

@@ -243,6 +243,8 @@ impl DocState {
             let mut def = joint.def.clone();
             def.a = origin(joint.parts[0], &joint.frames[0]);
             def.b = origin(joint.parts[1], &joint.frames[1]);
+            // (Its frames are where the joint put them, turned already.)
+            def.aim = None;
             let name = crate::exchange::unique_name(&joint.name, &mut taken);
             let added = self.add_feature_in(&FeatureDef::Joint(def), Some(&name), parent)?;
             made.push(added.uid);

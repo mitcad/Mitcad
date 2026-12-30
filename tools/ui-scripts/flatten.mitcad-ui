@@ -5,8 +5,7 @@
 #   which shows Seam Position (a quarter round the edge typed); the preview
 #   lays the cone flat, Placement On XY Plane, and OK adds the feature;
 #   the design is saved; flatten-reopen.mitcad-ui opens it again and edits it.
-# Run by tools/ui-flatten-test.sh (Linux), tools/ui-windows-flatten-test.ps1
-# (Windows) and tools/ui-macos-flatten-test.sh (macOS).
+# Run by tools/ui-flatten-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

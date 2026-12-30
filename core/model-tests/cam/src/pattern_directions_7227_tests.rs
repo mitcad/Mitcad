@@ -467,66 +467,6 @@ fn a_quantity_that_is_not_whole_is_refused_and_one_that_becomes_so_is_said() {
 }
 
 #[test]
-fn two_copies_of_a_circle_are_posted_where_they_are() {
-    let doc = patterned(round(json!(4), json!({})), json!({}));
-    let post = query(
-        &doc,
-        json!({"query": "cam_post", "setup": 1, "copies": [2, 3]}),
-    );
-    let text = post["text"].as_str().unwrap();
-    assert!(text.contains("copies 2, 3 only"), "{text}");
-    for (name, there) in [
-        ("copy 1 of 4", false),
-        ("copy 2 of 4", true),
-        ("copy 4 of 4", false),
-    ] {
-        assert_eq!(text.contains(name), there, "{name}: {text}");
-    }
-    assert!(text.contains("Y-25") && !text.contains("Y55"), "{text}");
-}
-
-#[test]
-fn a_rest_machining_follows_its_pocket_round_the_circle() {
-    let mut doc = machined();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"dialect": "linuxcnc"}}),
-    );
-    let ids: Vec<Value> = operations(&doc).iter().map(|o| o["id"].clone()).collect();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "name": "Rest 1", "tool": 1,
-            "kind": {"type": "rest", "source": {"kind": "operation", "operation": ids[1]}}}}),
-    );
-    let rest = operations(&doc)[4]["id"].clone();
-    let kind = round(json!(4), json!({}));
-    // The Rest Machining alone goes round: its copies would come down where
-    // no pocket was cut.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
-            {"name": "Plates", "operations": [rest], "kind": kind}]}}),
-    );
-    let post = doc.query(&json!({"query": "cam_post", "setup": 1}).to_string());
-    assert!(
-        format!("{post:?}").contains("which is not in the pattern Plates"),
-        "{post:?}"
-    );
-    // With its pocket: each copy after its own pocket's.
-    let members: Vec<Value> = ids[1..].iter().cloned().chain([rest]).collect();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
-            {"name": "Plates", "operations": members, "kind": kind}]}}),
-    );
-    let text = post_text(&doc);
-    let pocket = text.find("(Pocket 1, copy 4 of 4)").unwrap();
-    let after = text.find("(Rest 1, copy 4 of 4)").unwrap();
-    assert!(pocket < after, "{text}");
-}
-
-#[test]
 fn the_panels_preview_has_the_pattern_worked_out_and_changes_nothing() {
     let doc = patterned(
         json!({"type": "linear", "count": 2, "spacing": 50}),

@@ -8,8 +8,7 @@
 # steps 10 mm to 11 mm with the unit the window read before, the value
 # waits for the job and is previewed next, and OK places the copy 11 mm
 # from the original.
-# Run by tools/ui-paste-busy-keys-test.sh (Linux) and
-# tools/ui-windows-paste-busy-keys-test.ps1 (Windows).
+# Run by tools/ui-paste-busy-keys-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

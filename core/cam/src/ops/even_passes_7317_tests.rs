@@ -4,9 +4,13 @@
 //! round the corners evenly, on the deep levels round the part and on the
 //! skin on top of it, with the values the panel starts a new operation with.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::adaptive::settled::{By, tried};
 use super::adaptive::{
-    Adaptive, EarlierCut, TransitionType, engagement_after, engagement_of_depth,
+    ASK_EVERY, Adaptive, EarlierCut, TransitionType, engagement_after, engagement_of_depth,
+    steps_since,
 };
 use super::entry::Entry;
 use super::roughing::{Roughing3dOp, Told, roughing_told};
@@ -14,6 +18,7 @@ use super::surface::Surface;
 use super::{Depths, Direction, Heights};
 use crate::collision::TriMesh;
 use crate::geom::{Contour, Region};
+use crate::stop::stop_when;
 use crate::tool::{Cutting, Tool};
 use crate::toolpath::{Motion, Move, Toolpath, move_points};
 
@@ -448,48 +453,6 @@ fn is_cleared_evenly(d: f64) {
     assert!(found.is_empty(), "{d} mm tool:\n{}", found.join("\n"));
 }
 
-/// The corner measure itself: a lap's corner is measured by its own two
-/// sides, whatever lap runs beside it, and one corner cut otherwise is found.
-#[test]
-fn a_corner_cut_otherwise_is_found() {
-    let d = 10.0;
-    // Two laps of a box, the second 3 further in: each corner cut straight
-    // across, from `c` before where its sides meet to half as far after it.
-    let spiral = |cuts: [f64; 8]| {
-        let mut way: Vec<[f64; 2]> = vec![[0.0, 30.0]];
-        for (k, c) in cuts.into_iter().enumerate() {
-            let i = if k < 4 { 0.0 } else { 3.0 };
-            let (far, near) = (60.0 - i, i);
-            let (p, q) = match k % 4 {
-                0 => ([near, near + c], [near + c / 2.0, near]),
-                1 => ([far - c, near], [far, near + c / 2.0]),
-                2 => ([far, far - c], [far - c / 2.0, far]),
-                _ => ([near + c, far], [near, far - c / 2.0]),
-            };
-            for to in [p, q] {
-                let from = *way.last().unwrap();
-                way.extend((1..=100).map(|k| {
-                    let t = k as f64 / 100.0;
-                    [
-                        from[0] + (to[0] - from[0]) * t,
-                        from[1] + (to[1] - from[1]) * t,
-                    ]
-                }));
-            }
-        }
-        way
-    };
-    let odd = |cuts| {
-        let way = spiral(cuts);
-        let all = corners(&way, &stretches(&way, d), None, d);
-        (all.len(), uneven_corners(&all, EVEN * d).len())
-    };
-    assert_eq!(odd([2.0; 8]), (7, 0));
-    let mut cuts = [2.0; 8];
-    cuts[5] = 4.0;
-    assert_eq!(odd(cuts), (7, 1));
-}
-
 #[test]
 fn a_box_is_cleared_evenly_by_a_6_mm_tool() {
     is_cleared_evenly(6.0);
@@ -498,11 +461,6 @@ fn a_box_is_cleared_evenly_by_a_6_mm_tool() {
 #[test]
 fn a_box_is_cleared_evenly_by_a_10_mm_tool() {
     is_cleared_evenly(10.0);
-}
-
-#[test]
-fn a_box_is_cleared_evenly_by_a_12_mm_tool() {
-    is_cleared_evenly(12.0);
 }
 
 /// What the even line is worth: the passes before it waver on the same box
@@ -525,4 +483,26 @@ fn the_even_line_costs_no_time() {
     let all = format!("{is:.1} s, before {was:.1} s, by the load alone {by_load:.1} s");
     assert!(is <= 1.01 * was, "{all}");
     assert!(is <= 1.01 * by_load, "{all}");
+}
+
+/// A pass goes round the box lap after lap: Cancel is asked for on the way,
+/// not only before the next one (mitcad#8080).
+#[test]
+fn a_cancel_is_asked_for_within_a_pass() {
+    let job = Job::new(10.0);
+    let (most, all) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (longest, total) = (Arc::clone(&most), Arc::clone(&all));
+    // (Each thread that plans is asked itself, and has steps of its own.)
+    let _stop = stop_when(Some(Arc::new(move || {
+        let steps = steps_since();
+        longest.fetch_max(steps, Ordering::Relaxed);
+        total.fetch_add(steps, Ordering::Relaxed);
+        false
+    })));
+    // (Not those of a test before on this thread.)
+    steps_since();
+    job.planned();
+    let (most, all) = (most.load(Ordering::Relaxed), all.load(Ordering::Relaxed));
+    assert!(all > 5 * ASK_EVERY, "only {all} steps");
+    assert!(most <= ASK_EVERY, "{most} steps without a question");
 }

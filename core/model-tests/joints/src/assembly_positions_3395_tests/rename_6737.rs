@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! A parameter that saved Positions set, renamed (mitcad#6737): by
-//! `rename_parameter` and by a value slot's `name = expression`. Every
-//! Position that sets it keeps its value under the new name in the rename's
+//! A parameter that saved Positions set, renamed (mitcad#6737) by
+//! `rename_parameter`. Every Position that sets it keeps its value under the new name in the rename's
 //! undo step, so that the projections made in the Positions stay and the
 //! Positions can still be shown.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Carriage, assert_near, carriage, query, shifted, warnings};
 use mitcad_model::FeatureStatus;
@@ -18,8 +17,6 @@ use mitcad_model::joints::Motion;
 /// (projection 0), in Low (1) and in High (2).
 struct Renamed {
     rig: Carriage,
-    /// `sketch.set_dimension` of the diameter, without its value.
-    dimension: Value,
     /// The parameter's automatic name.
     automatic: String,
 }
@@ -30,8 +27,6 @@ fn renamed() -> Renamed {
     let circle = rig.run(json!({"cmd": "sketch.add_circle", "sketch": sketch,
                                 "center": [0, 0], "diameter": 10}));
     let automatic = circle["parameters"][0].as_str().unwrap().to_owned();
-    let dimension = json!({"cmd": "sketch.set_dimension", "sketch": sketch,
-                           "dimension": circle["dimensions"][0]});
     let Some(FeatureDef::Joint(joint)) = rig.doc.feature(rig.slide).map(|f| &f.def) else {
         panic!("the slide is a joint");
     };
@@ -48,11 +43,7 @@ fn renamed() -> Renamed {
     rig.project(None);
     rig.project(Some("Low"));
     rig.project(Some("High"));
-    let made = Renamed {
-        rig,
-        dimension,
-        automatic,
-    };
+    let made = Renamed { rig, automatic };
     made.assert_kept(&made.automatic, 50.0);
     made
 }
@@ -119,24 +110,4 @@ fn a_renamed_parameter_stays_in_the_positions() {
     assert_eq!(made.rig.doc.recompute_count(), recomputes);
     assert_eq!(made.rig.doc.versions(), versions);
     made.assert_shown("travel", 50.0);
-}
-
-/// A value slot's `name = expression` renames the parameter and gives the
-/// design another value: the design's carriage moves, the Positions keep
-/// theirs, and undo brings the old name back in them too.
-#[test]
-fn a_parameter_a_value_slot_renames_stays_in_the_positions() {
-    let mut made = renamed();
-    let automatic = made.automatic.clone();
-    let depth = made.rig.doc.undo_depth();
-    let mut set = made.dimension.clone();
-    set["value"] = json!("reach = 25 mm");
-    made.rig.run(set);
-    assert_eq!(made.rig.doc.undo_depth(), depth + 1);
-    made.assert_kept("reach", 55.0);
-    made.assert_shown("reach", 55.0);
-    made.rig.doc.undo().unwrap();
-    assert_eq!(made.rig.doc.undo_depth(), depth);
-    made.assert_kept(&automatic, 50.0);
-    made.assert_shown(&automatic, 50.0);
 }

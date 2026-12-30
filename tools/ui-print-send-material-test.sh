@@ -31,7 +31,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-print-send-material.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-print-send-material.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/lid-box.mitcad
 # The user's library of materials and profiles in the test's own folder.
@@ -119,7 +119,7 @@ ui_step "right-click Lid:1"                ui_click_logged "Browser Root/Lid:1" 
 ui_expect_new "Context menu: " "its menu opened"
 ui_step "choose Material > Default Material..." ui_menu_choose "Material" "Default Material..."
 ui_expect_new "Material tool for component C1" "the Material tool for the Lid component"
-ui_expect_new "Panel Material bodies note: 1 component: Default" "the component is the tool's target"
+ui_expect_new "Panel Material bodies note: Component Lid: Default" "the component is the tool's target"
 ui_step "the picker: PETG HF"              ui_picker_choose "Panel Material input material" "Material picker" "PETG HF"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return

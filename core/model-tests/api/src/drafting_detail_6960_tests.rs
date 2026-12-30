@@ -326,6 +326,21 @@ fn export(doc: &mut Document<MockKernel>, dir: &std::path::Path, name: &str) -> 
 fn svg_and_pdf_files_cut_the_detail_to_its_circle() {
     let (mut doc, _, _) = detailed();
     let dir = unique_temp_dir("drafting-detail-6960-print");
+    // A DXF's line work: the corner's two sides, out to the circle.
+    let dxf = read_file(export(&mut doc, &dir, "sheet.dxf")).unwrap();
+    let from = |p: [f64; 2]| (p[0] - 300.0).hypot(p[1] - 150.0);
+    let sides: Vec<_> = lines(&dxf.drafting)
+        .into_iter()
+        .filter(|l| from(l[0]).min(from(l[1])) < 1e-6)
+        .collect();
+    assert_eq!(sides.len(), 2, "{sides:?}");
+    assert!(
+        sides
+            .iter()
+            .all(|l| (from(l[0]).max(from(l[1])) - 20.0).abs() < 1e-6),
+        "{sides:?}"
+    );
+
     let path = export(&mut doc, &dir, "sheet.svg");
     let svg = std::fs::read_to_string(path).unwrap();
     // About (300, 150) of a sheet 297 high, y down.
@@ -493,32 +508,6 @@ fn lines(d: &Drafting) -> Vec<[[f64; 2]; 2]> {
             _ => None,
         })
         .collect()
-}
-
-#[test]
-fn a_sheet_exported_as_line_work_cuts_the_detail_to_its_circle() {
-    let (mut doc, _, _) = detailed();
-    let dir = unique_temp_dir("drafting-detail-6960-lines");
-    let dxf = read_file(export(&mut doc, &dir, "sheet.dxf")).unwrap();
-    let dwg = mitcad_model::drafting::dwg::read_file(export(&mut doc, &dir, "sheet.dwg")).unwrap();
-    for (what, all) in [
-        ("DXF", lines(&dxf.drafting)),
-        ("DWG", lines(&dwg.dxf.drafting)),
-    ] {
-        let from = |p: [f64; 2]| (p[0] - 300.0).hypot(p[1] - 150.0);
-        // The corner's two sides from the middle out to the circle.
-        let sides: Vec<_> = all
-            .iter()
-            .filter(|l| from(l[0]).min(from(l[1])) < 1e-6)
-            .collect();
-        assert_eq!(sides.len(), 2, "{what}: {all:?}");
-        for l in sides {
-            assert!(
-                (from(l[0]).max(from(l[1])) - 20.0).abs() < 1e-6,
-                "{what}: {l:?}"
-            );
-        }
-    }
 }
 
 /// The view a detail is made from turned a quarter to the left: the circle

@@ -574,8 +574,17 @@ impl<K: Kernel> AssemblyProjectionsCommands<K> for Document<K> {
             }
             temp.projections = places;
             let mut curves = found.into_iter();
-            let followed = project::follow_links(&temp, &frame, &mut |_| {
-                Ok(curves.next().unwrap_or_default())
+            // An edge stored as a spline as the circle or line it runs on,
+            // as the projection took it (mitcad#7442).
+            let kernel = self.kernel();
+            let followed = project::follow_links_with(&temp, &frame, &mut |_| {
+                let curves = curves.next().unwrap_or_default();
+                let recognised = kernel.recognised_curves(&curves).unwrap_or_default();
+                Ok(project::Found {
+                    curves,
+                    recognised,
+                    ..project::Found::default()
+                })
             })
             .map_err(|e| invalid(format!("{name}: {e}")))?;
             for report in &followed.reports {
@@ -876,7 +885,7 @@ fn same_size(a: f64, b: f64) -> bool {
 }
 
 /// The same curves, in any order.
-fn same_curves(a: &[Curve3], b: &[Curve3]) -> bool {
+pub(super) fn same_curves(a: &[Curve3], b: &[Curve3]) -> bool {
     if a.len() != b.len() {
         return false;
     }

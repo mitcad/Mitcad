@@ -23,6 +23,10 @@ only under the context menu's Repeat and Recent Commands heading.
       the navigation bar's Visual Style and View › Visual Style sorted
       after the preference was turned on, as configured again after it
       was turned off.
+In the first, language and styles runs the ☰ menu's View and Tools ›
+Libraries (mitcad#7914) as well: from A to Z without separators, and in
+the styles run with the entries, and after it was turned off in the order,
+they had before.
 In the first, language and off runs the two Visual Style menus
 (mitcad#3635) as well: sorted with the entries they were
 configured with, and in the off run in that order again.
@@ -199,6 +203,44 @@ def check_style_menus(log, start, language, configured=None):
             print(f"ok   {name} from A to Z ({language})")
 
 
+# The ☰ menu's View and Tools › Libraries (mitcad#7914), logged as they open
+# in the order they show.
+BAR_MENUS = (("Context menu View: ", "View"), ("Libraries menu: ", "Tools › Libraries"))
+
+
+def check_bar_menus(log, start, end, language, menus=BAR_MENUS):
+    """Each menu's lines between the log's lines `start` and `end` from A to
+    Z, without separators, with the entries it had before `start` when it was
+    logged there."""
+    for prefix, name in menus:
+        found = lines(log, prefix)
+        shown = [rest for at, rest in found if start < at < end]
+        if not shown:
+            fail(f"{name}: not logged while the preference was on")
+            continue
+        earlier = before(found, start)
+        ok = True
+        for rest in shown:
+            ok = check_sorted(parse(rest), language, name) and ok
+            if earlier:
+                ok = check_same(parse(earlier[-1]), parse(rest), name) and ok
+        if ok:
+            print(f"ok   {name} from A to Z ({language})")
+
+
+def check_bar_menus_back(log, on, off):
+    """Each menu after the line `off` exactly as it was before the line `on`."""
+    for prefix, name in BAR_MENUS:
+        found = lines(log, prefix)
+        earlier, back = before(found, on), after(found, off)
+        if not earlier or not back:
+            fail(f"{name}: not logged before the preference was on and after it was off")
+        elif earlier[-1] != back[-1]:
+            fail(f"{name}: '{back[-1]}', configured '{earlier[-1]}'")
+        else:
+            print(f"ok   {name} in its configured order again")
+
+
 def check_style_menus_back(log, start, sorted_before):
     """After the log's line `start` the two Visual Style menus logged in
     their configured order again, not sorted, with the sorted menus'
@@ -296,6 +338,7 @@ def first_run(log):
     # entries (logged without separators) before the preference, sorted
     # with the same entries after it.
     check_style_menus(log, on, "en")
+    check_bar_menus(log, on, sys.maxsize, "en")
     configured = [rest for rest in before(lines(log, "Context menu: "), on) if rest.startswith("Shaded | ")]
     shown = after(lines(log, sorted_prefix(STYLE_MENUS[0][0])), on)
     if not configured or not shown:
@@ -317,6 +360,14 @@ def language_run(log, language):
             print(f"ok   {name} from A to Z in the language's order ({language})")
     check_panel_menus(log, -1, language)
     check_style_menus(log, -1, language)
+    check_bar_menus(log, -1, sys.maxsize, language, BAR_MENUS[1:])
+    # The ☰ menu's headings: the first menu logged after Alt opened it.
+    alt = index_of(log, "Menus by the keys (Alt): ")
+    headings = after(lines(log, "Context menu: "), alt) if alt is not None else []
+    if not headings:
+        fail("the ☰ menu: not logged")
+    elif check_sorted(parse(headings[0]), language, "the ☰ menu"):
+        print(f"ok   the ☰ menu from A to Z in the language's order ({language})")
 
 
 def off_run(log, first):
@@ -381,6 +432,8 @@ def styles_run(log):
         if check_sorted(parse(shown[-1]), "en", name):
             print(f"ok   {name} from A to Z (Docked)")
     check_style_menus_back(log, off, sorted_lines)
+    check_bar_menus(log, on, off, "en")
+    check_bar_menus_back(log, on, off)
 
 
 def main(arguments):

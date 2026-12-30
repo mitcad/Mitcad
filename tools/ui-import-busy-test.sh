@@ -5,10 +5,9 @@
 # check-all sources: core/dwg core/ffi-imports/src/dwg_import.rs tools/cli tools/ui-scripts/import-busy.mitcad-ui
 # An import that finishes while a job holds the model (mitcad#6319) through
 # the real UI, the shared input script tools/ui-scripts/import-busy.mitcad-ui
-# (also run by tools/ui-windows-import-busy-test.ps1) on the DWG reader's
-# test drawing that mitcad-cli writes: the import process ends while a job
-# of the test's own runs, the design waits for the job, and then opens once,
-# from the results the process handed over, without an error.
+# on the DWG reader's test drawing that mitcad-cli writes: the import process
+# ends while a job of the test's own runs, the design waits for the job, and
+# then opens once, from the results the process handed over, without an error.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-import-busy-test.sh
@@ -18,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-import-busy.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-import-busy.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" import-dwg --write-test "$work/truss.dwg" --version R2018 > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'cannot write the test drawing'; exit 1; }

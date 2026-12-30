@@ -1000,6 +1000,14 @@ mod tests {
             a["message"],
             "No spot drill or chamfer mill with flutes long enough for a Ø5 spot: T4 has 3 mm of flute, the spot needs 3.5 mm from the stock top, 1 mm over the holes' top."
         );
+        // A chamfer mill's flat tip takes off its depth: (4.5 - 0.5) / 2.
+        let mill: CamTool = serde_json::from_value(json!({
+            "number": 8, "name": "10 mm chamfer mill",
+            "shape": {"kind": "chamfer", "angle": 90.0, "tip_diameter": 0.5},
+            "diameter": 10.0, "flute_length": 10.0, "length": 50.0,
+        }))
+        .unwrap();
+        assert!((spot_depth(&mill, 4.5).unwrap() - 2.0).abs() < 1e-9);
     }
 
     #[test]

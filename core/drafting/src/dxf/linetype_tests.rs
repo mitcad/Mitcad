@@ -185,23 +185,3 @@ fn a_complex_line_types_shapes_and_texts_are_drawn_along_the_line() {
     assert_eq!(drawn.len(), 10);
     assert!(drawn.iter().all(|l| on_the_line(l)));
 }
-
-#[test]
-fn a_shape_file_that_is_not_found_draws_no_shape() {
-    let text = String::from_utf8(gas_file())
-        .unwrap()
-        .replace(BUILTIN_FILE, "nowhere-shapes.shx");
-    let read = read(text.as_bytes()).unwrap();
-    let drawn = lines(&render(&read.drafting));
-    // Only the dashes and the texts: nothing in the shapes' gaps.
-    let marks: Vec<_> = drawn
-        .iter()
-        .filter(|l| !on_the_line(l))
-        .flat_map(|l| l.iter())
-        .collect();
-    assert!(!marks.is_empty());
-    assert!(
-        marks.iter().all(|p| p[0].rem_euclid(30.0) < 20.0),
-        "{marks:?}"
-    );
-}

@@ -11,8 +11,7 @@
 #   3. One named component (Base) from the filter's menu: shown, not saved.
 #   4. All Components from the menu: every feature, saved.
 # The next start (timeline-filter-default-reopen.mitcad-ui) begins at All
-# Components. Run by tools/ui-timeline-filter-default-test.sh (Linux) and
-# tools/ui-windows-timeline-filter-default-test.ps1 (Windows).
+# Components. Run by tools/ui-timeline-filter-default-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

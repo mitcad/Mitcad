@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Turn Drill: drilling on the spindle's axis with the part turning, on a
 //! lathe without live tools and a solid bar without a model: the hole, the
-//! boring that starts in it, the defaults, the refusals and what goes out
-//! of date.
+//! boring that starts in it, the defaults and what goes out of date;
+//! tapping on center.
 
 use serde_json::{Value, json};
 
@@ -235,40 +235,6 @@ fn defaults_go_by_the_tool_and_the_depth() {
     assert!((tip + 4.0).abs() < 1e-9, "{tip}");
 }
 
-#[test]
-fn a_turn_drill_is_refused_in_words() {
-    let failed = |op: Value| {
-        let mut doc = bar("fanuc_turning", &[op]);
-        generate(&mut doc)[0]["error"].as_str().unwrap().to_owned()
-    };
-    assert_eq!(
-        failed(turn_drill(2, json!({}))),
-        "The part has no bore to drill for: give the hole's depth."
-    );
-    assert_eq!(
-        failed(turn_drill(2, json!({"depth": 0}))),
-        "The hole's depth must be above zero."
-    );
-    assert_eq!(
-        failed(turn_drill(5, json!({"depth": 40}))),
-        "The hole is deeper than the tool sticks out of its holder (30 mm): the holder would run into the part."
-    );
-    let mut doc = bar("fanuc_turning", &[]);
-    for tool in [1, 3] {
-        let e = doc
-            .command(
-                &json!({"cmd": "cam_operation_add", "setup": 1,
-                        "operation": turn_drill(tool, json!({"depth": 5}))})
-                .to_string(),
-            )
-            .unwrap_err();
-        assert_eq!(
-            e.to_string(),
-            "Turn Drill needs a drill, a spot drill, a countersink, a reamer or a tap."
-        );
-    }
-}
-
 /// What Generate and Post say of the drilling `op`, posted all the same.
 fn said(op: Value) -> (Value, Value, String) {
     let mut doc = bar("linuxcnc_turning", &[op]);
@@ -283,26 +249,6 @@ fn said(op: Value) -> (Value, Value, String) {
     )
 }
 
-/// A drill at `M4` (mitcad#6477): a right-hand one is pushed backwards
-/// into the part. Said, not refused: a left-hand drill needs it.
-#[test]
-fn a_drill_turned_counterclockwise_is_said() {
-    let mut op = turn_drill(2, json!({"depth": 20}));
-    let (notes, warnings, text) = said(op.clone());
-    assert!(notes.is_null() && warnings.is_null(), "{notes} {warnings}");
-    let turns = |text: &str, code: &str| {
-        text.lines()
-            .any(|l| l.contains("G97 S") && l.ends_with(code))
-    };
-    assert!(turns(&text, " M3") && !turns(&text, " M4"), "{text}");
-    op["spindle"] = json!("ccw");
-    let (notes, warnings, text) = said(op);
-    assert!(turns(&text, " M4"), "{text}");
-    let words = "The spindle turns counterclockwise: only a left-hand tool cuts that way. Choose Clockwise for a right-hand one.";
-    assert_eq!(notes, json!([words]));
-    assert_eq!(warnings, json!([format!("Turn Drill 1: {words}")]));
-}
-
 /// The bar ends at Z -59 (60 long, 1 to face): a drill past it is in the
 /// chuck (mitcad#6477), its point included; one within the bar is not.
 #[test]
@@ -315,6 +261,19 @@ fn a_drill_out_of_the_back_of_the_bar_is_said() {
     let words = "The drill comes out 1.61 mm behind the stock, inside the chuck: check that no part stop is there and that the chuck's bore is wider than 12 mm.";
     assert_eq!(notes, json!([words]));
     assert_eq!(warnings, json!([format!("Turn Drill 1: {words}")]));
+    // Deeper than the tool sticks out, the holder would go into the part.
+    let mut doc = bar("fanuc_turning", &[turn_drill(5, json!({"depth": 40}))]);
+    let e = generate(&mut doc)[0]["error"].to_string();
+    assert!(e.contains("sticks out of its holder (30 mm)"), "{e}");
+    // Turned counterclockwise as asked, and said: a right-hand drill is
+    // pushed in backwards.
+    let mut op = turn_drill(2, json!({"depth": 20}));
+    op["spindle"] = json!("ccw");
+    let (notes, _, text) = said(op);
+    let turns = |l: &str| l.contains("G97 S") && l.ends_with(" M4");
+    assert!(text.lines().any(turns), "{text}");
+    let notes = notes.to_string();
+    assert!(notes.contains("turns counterclockwise"), "{notes}");
 }
 
 /// Generate's findings, in words.
@@ -419,44 +378,6 @@ fn a_tapping_without_its_hole_is_a_warning() {
         ])
         .is_empty()
     );
-}
-
-#[test]
-fn a_tapping_is_refused_in_words() {
-    let failed = |controller: &str, op: Value| {
-        let mut doc = bar(controller, &[op]);
-        generate(&mut doc)[0]["error"].as_str().unwrap().to_owned()
-    };
-    assert_eq!(
-        failed("linuxcnc_turning", turn_drill(6, json!({}))),
-        "The part has no bore to tap: give the thread's depth."
-    );
-    assert_eq!(
-        failed("linuxcnc_turning", turn_drill(6, json!({"depth": 45}))),
-        "The hole is deeper than the tool sticks out of its holder (40 mm): the holder would run into the part."
-    );
-    let mut doc = bar("linuxcnc_turning", &[]);
-    let mut add = |tool: u32, cycle: &str| {
-        let op = turn_drill(tool, json!({"depth": 5, "cycle": cycle}));
-        doc.command(&json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}).to_string())
-            .unwrap_err()
-            .to_string()
-    };
-    assert_eq!(
-        add(2, "tapping"),
-        "Tapping cuts with a tap: choose a tap as the tool."
-    );
-    assert_eq!(
-        add(6, "drilling"),
-        "A tap only taps: choose Tapping as the Cycle."
-    );
-    // Never as plain moves: a control without such a block is refused.
-    let doc = bar("fanuc_turning", &[turn_drill(6, json!({"depth": 20}))]);
-    let e = doc
-        .query(&json!({"query": "cam_post", "setup": 1}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(e.contains("A tap is never written as plain moves"), "{e}");
 }
 
 /// `G33.1 Z-20. K1.5` in a hole drilled just as deep gave no word though

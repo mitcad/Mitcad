@@ -10,9 +10,7 @@
 #     warnings, every row has a status;
 #   - the filter Errors shows the one error row only, All rows every row;
 #     Esc closes the report.
-# Run by tools/ui-import-report-status-test.sh (Linux),
-# tools/ui-windows-import-report-status-test.ps1 (Windows) and
-# tools/ui-macos-import-report-status-test.sh (macOS).
+# Run by tools/ui-import-report-status-test.sh (Linux).
 wait-log '^Import report verdict: top\.iam: error: 1 file could not be imported' 300
 expect-ever '^Import report row: top\.iam: [0-9]+ .*: error$'
 expect-ever '^Import report row: top\.iam: [0-9]+ .*: ok$'

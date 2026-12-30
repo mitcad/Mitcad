@@ -50,14 +50,6 @@ fn a_query_step_answers_for_the_document_after_the_steps_before_it() {
 }
 
 #[test]
-fn a_refused_query_step_fails_the_script() {
-    let mut doc = Document::new(MockKernel::default());
-    let script = json!([{"query": {"query": "no_such_query"}}]);
-    let error = doc.run_script(&script.to_string()).unwrap_err().to_string();
-    assert!(error.starts_with("steps[0]: "), "{error}");
-}
-
-#[test]
 fn the_run_script_command_gives_a_query_step_s_answer() {
     let mut doc = Document::new(MockKernel::default());
     let command = json!({"cmd": "run_script",

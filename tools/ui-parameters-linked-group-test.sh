@@ -12,18 +12,16 @@
 # The model's side: core/model-tests/links/src/
 # skeleton_parameters_6566_tests.rs.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh); its two designs stay in
-# build/ui-parameters-linked-group${UI_PASS_SUFFIX-}, written again by the next run.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-parameters-linked-group-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-parameters-linked-group${UI_PASS_SUFFIX-}
-mkdir -p "$work"
-trap ui_cleanup EXIT
-ui_clear_design_locks "$work"
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameters-linked-group.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameters-linked-group.mitcad-ui
 "$cli" run "$here/ui-scripts/parameters-linked-group-skeleton.json" --save "$work/Common.mitcad" > "$work/cli.log" 2>&1 ||
@@ -49,7 +47,10 @@ group() {
   ui_expect_log 'TestDriver: quit' "$name: the linked skeleton's parameters are a read-only group"
 }
 
-group "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  group "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   group "Docked" --chrome=docked
 fi

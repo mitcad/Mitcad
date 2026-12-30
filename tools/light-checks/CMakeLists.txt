@@ -47,5 +47,15 @@ if(BUILD_TESTING AND NOT WIN32)
     # The labels' widths are measured in the repository's own font.
     set_tests_properties(repo.light-checks-ribbon-width PROPERTIES
       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/command-labels/command-labels.py;${PROJECT_SOURCE_DIR}/core/model/data/fonts/LiberationSans-Regular.ttf")
+    # Every Linux shell script of the UI tests: a bundle's check reads the
+    # ones of a branch that was cut before the check was there (mitcad#7593).
+    file(GLOB mitcad_linux_ui_scripts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/ui-*.sh")
+    list(FILTER mitcad_linux_ui_scripts EXCLUDE REGEX "/ui-(macos|windows)-[^/]*$")
+    set_tests_properties(repo.light-checks-ui-work-folders PROPERTIES
+      REQUIRED_FILES "${mitcad_linux_ui_scripts}")
+    # Every UI test in Python and PowerShell (mitcad#7812).
+    file(GLOB mitcad_python_ui_tests CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/ui-*.py")
+    set_tests_properties(repo.light-checks-ui-own-folders PROPERTIES
+      REQUIRED_FILES "${mitcad_python_ui_tests};${mitcad_windows_ui_scripts}")
   endif()
 endif()

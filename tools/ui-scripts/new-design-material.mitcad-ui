@@ -129,6 +129,8 @@ click-logged '^Body ${body:re}( in [^ ]+)? at '
 wait-log '^Selected: 1 '
 command solid.material
 wait-log '^Panel Material tile material: Default \(Shop PLA\)' 30
+# The tile by its label and what it shows, for screen readers (mitcad#7923).
+expect-accessible-name input_material '^Material: Default \(Shop PLA\)'
 key Escape
 wait-idle
 expect-never 'Preferences row not placed'

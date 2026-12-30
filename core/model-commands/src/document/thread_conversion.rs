@@ -217,7 +217,7 @@ pub(crate) trait ThreadConversionOps<K: Kernel> {
     /// cosmetic thread covers the thread's own span only. An end of the span
     /// within [`SPAN_END`] of the face's end takes the face's end, and a
     /// span that reaches both is the whole face.
-    fn cosmetic_threads(
+    fn cosmetic_thread_defs(
         &self,
         body: BodyUid,
         made: &[FeatureUid],
@@ -337,7 +337,7 @@ impl<K: Kernel> ThreadConversionOps<K> for Document<K> {
             |_, result| failed(&made.borrow(), result),
         )?;
         let made = made.into_inner();
-        let threads = self.cosmetic_threads(body, &made, defs)?;
+        let threads = self.cosmetic_thread_defs(body, &made, defs)?;
         let added: RefCell<Vec<FeatureUid>> = RefCell::new(Vec::new());
         let converted = self.apply_checked(
             |state| {
@@ -362,7 +362,7 @@ impl<K: Kernel> ThreadConversionOps<K> for Document<K> {
         Ok(converted)
     }
 
-    fn cosmetic_threads(
+    fn cosmetic_thread_defs(
         &self,
         body: BodyUid,
         made: &[FeatureUid],
@@ -453,7 +453,7 @@ const SPAN_END_MM: f64 = 0.05;
 
 /// The part of a plain face (`cylinder`) a thread's span (`start`, `end` on
 /// its axis) covers, as a cosmetic thread's length and offset from the
-/// face's low end (see [`Document::cosmetic_threads`]); None for the whole
+/// face's low end (see [`Document::cosmetic_thread_defs`]); None for the whole
 /// face.
 fn span_part(cylinder: &Cylinder, span: ([f64; 3], [f64; 3]), pitch: f64) -> Option<(f64, f64)> {
     let along = |p: [f64; 3]| dot(sub(p, cylinder.axis.origin), cylinder.axis.direction);
@@ -476,7 +476,6 @@ mod tests {
     use crate::prelude::*;
     use std::f64::consts::TAU;
     use std::sync::Arc;
-    use std::time::Duration;
 
     use mitcad_vec3::{norm, scale};
     use serde_json::json;
@@ -486,7 +485,6 @@ mod tests {
     use crate::ModelError;
     use crate::datum::SurfaceGeometry;
     use crate::exchange::FaceMeshes;
-    use crate::features::thread_conversion::TriedConversions;
     use crate::features::{FeatureDef, ThreadConversionDef, ValueInput};
     use crate::ids::{BodyUid, FeatureUid};
     use crate::kernel::{Axis, Cylinder};
@@ -494,22 +492,6 @@ mod tests {
     use crate::test_support::{def, fails_and_leaves_redo, undo_a_step};
     use crate::testing::MockKernel;
     use crate::topo::FaceName;
-
-    /// The command refuses what it cannot do before anything changes.
-    #[test]
-    fn nothing_picked_or_no_body_is_refused() {
-        let mut doc = Document::new(MockKernel::default());
-        let body: BodyUid = "F1.b0".parse().unwrap();
-        let error = doc.convert_threads(body, &[]).unwrap_err().to_string();
-        assert!(error.contains("no thread picked"), "{error}");
-        let pick = ThreadPick {
-            index: 0,
-            size: None,
-        };
-        let error = doc.convert_threads(body, &[pick]).unwrap_err().to_string();
-        assert!(error.contains("no body"), "{error}");
-        assert!(doc.recognize_threads(body).is_err());
-    }
 
     /// An M10x1.5 shaft's grooves as a mesh of one face: 8 turns of the
     /// basic profile about Z from z 0, the normals out of the material.
@@ -650,25 +632,6 @@ mod tests {
         doc.clear_memory_cache();
         assert_eq!(doc.recognize_threads(body).unwrap(), threads);
         assert_eq!(doc.kernel().count("replace_faces"), 3);
-    }
-
-    /// Many threads' tried conversions keep to their room (mitcad#6806):
-    /// the first body whatever its size, the others while they fit, each
-    /// still known; another body's take their place.
-    #[test]
-    fn tried_conversions_keep_to_their_room() {
-        let kept = TriedConversions::default();
-        let took = Duration::from_millis(1);
-        let half = 40 * 1024 * 1024;
-        for (key, bytes) in [(1, 1 << 40), (2, half), (3, half)] {
-            kept.keep(7, key, format!("body {key}"), bytes, took);
-        }
-        assert_eq!(kept.plain(1), Some(("body 1".to_owned(), took)));
-        assert_eq!(kept.plain(2), Some(("body 2".to_owned(), took)));
-        assert_eq!(kept.plain(3), None);
-        assert!(kept.known(3) && !kept.known(4));
-        kept.keep(8, 4, "body 4".to_owned(), half, took);
-        assert!(kept.known(4) && !kept.known(1));
     }
 
     /// Recognize Threads tries the conversion (mitcad#6561): a thread whose

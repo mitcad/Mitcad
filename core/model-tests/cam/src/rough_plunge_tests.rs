@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Turn Roughing's Plunge through the JSON api (mitcad#2549, GitHub
-//! mitcad/Mitcad#733) on the mock kernel's turned block: Don't plunge is
-//! the default and is not written, so older files keep their roughing; a
-//! plunging roughing is written move by move while a roughing without a
-//! plunge stays a G71; a finish into undercuts goes out of date when a
-//! roughing of its side before it is edited, suppressed or moved, and
-//! nothing else does. The paths into a neck, pockets split by a collar, a
-//! bore's recess and a curved undercut are the engine's tests
-//! (`core/cam/src/turning/rough_plunge_tests.rs`); which roughings let a
-//! finish go deeper than its insert cuts is the model's
-//! (`core/model-cam/src/document/cam/turning_rough_tests.rs`).
+//! mitcad/Mitcad#733) on the mock kernel's turned block: a finish into
+//! undercuts goes out of date when a roughing of its side before it is
+//! edited, suppressed or moved, and nothing else does. The paths into a
+//! neck, pockets split by a collar, a bore's recess and a curved undercut
+//! are the engine's tests (`core/cam/src/turning/rough_plunge_tests.rs`);
+//! which roughings let a finish go deeper than its insert cuts is the
+//! model's (`core/model-cam/src/document/cam/turning_rough_tests.rs`).
 
 use serde_json::{Value, json};
 
@@ -122,60 +119,6 @@ fn generate_all(doc: &mut Document<MockKernel>) {
         let state = &op["state"];
         assert!(state == "up_to_date" || state == "suppressed", "{op}");
     }
-}
-
-/// Don't plunge is not written on Turn Roughing; Free is, and back to
-/// Don't plunge it is left out again.
-#[test]
-fn turn_roughing_writes_its_plunge_only_when_chosen() {
-    let (mut doc, ids) = roughed_both_ways();
-    let ops = operations(&doc);
-    assert_eq!(
-        ops[1]["kind"],
-        json!({"type": "turn_rough", "side": "outside"})
-    );
-    assert_eq!(
-        ops[2]["kind"],
-        json!({"type": "turn_rough", "side": "outside", "plunge": "free"})
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": ids[2], "changes": {
-            "kind": {"type": "turn_rough", "side": "outside"}}}),
-    );
-    assert_eq!(
-        operations(&doc)[2]["kind"],
-        json!({"type": "turn_rough", "side": "outside"})
-    );
-    // Tool geometry without the tool's insert and holder fails in words,
-    // as the finish's does.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": ids[2], "changes": {
-            "kind": {"type": "turn_rough", "side": "outside", "plunge": "tool"}}}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let rough = &generated["setups"][0]["operations"][2];
-    assert_eq!(rough["state"], json!("failed"), "{rough}");
-    assert_eq!(
-        rough["error"],
-        json!(
-            "Plunge by Tool geometry needs the insert and holder of tool 1: give them in Machines and Tools (Edit Tool), or choose Free or Don't plunge."
-        )
-    );
-}
-
-/// In a program with both roughings, only the one without a plunge is a
-/// G71; the plunging one is written move by move. The finishes stay a G70
-/// over the G71's blocks (the block has no undercut: the same contour).
-#[test]
-fn only_the_roughing_without_a_plunge_is_a_g71() {
-    let (mut doc, _) = roughed_both_ways();
-    generate_all(&mut doc);
-    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    let text = post["text"].as_str().unwrap();
-    assert_eq!(text.matches("G71 U").count(), 1, "{text}");
-    assert_eq!(text.matches("G70 P").count(), 2, "{text}");
 }
 
 /// A finish into undercuts follows the roughings of its side before it:

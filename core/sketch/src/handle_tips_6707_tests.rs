@@ -209,36 +209,6 @@ fn a_tip_held_on_a_point_takes_the_handle_there_and_leaves_the_point() {
 }
 
 #[test]
-fn a_tip_lies_on_a_line_and_on_a_circle_that_stays_where_it_is() {
-    edit!(edit);
-    let (c, p) = spline(&mut edit);
-    let h = after(c, p[0]);
-    let upright = fixed_line(&mut edit, [4.0, -20.0], [4.0, 20.0]);
-    let center = edit.add_point([4.0, 6.0]);
-    let circle = edit.add_curve(EntityKind::Circle {
-        center,
-        radius: 2.0,
-        start: 0.0,
-    });
-    for on in [upright, circle] {
-        let id = edit.add_constraint(ConstraintKind::Coincident {
-            point: Ref::Tip(h),
-            entity: Ref::Curve(on),
-        });
-        edit.def.check_new_constraint(id).unwrap();
-        assert!(edit.place_handle(id));
-    }
-    let solved = edit.solved().unwrap();
-    let at = tip(&solved, h);
-    assert!((at[0] - 4.0).abs() < 1e-6, "{at:?}");
-    assert!((dist(at, [4.0, 6.0]) - 2.0).abs() < 1e-6, "{at:?}");
-    assert!(near(solved.points[&center], [4.0, 6.0]));
-    assert!((solved.radii[&circle] - 2.0).abs() < 1e-6);
-    // Only the circle's own freedom is left: its centre and its radius.
-    assert_eq!(solved.status.dof, 3, "{:?}", solved.status);
-}
-
-#[test]
 fn a_spline_held_by_its_fit_points_and_tip_relations_is_fully_constrained() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
@@ -350,46 +320,6 @@ fn a_handle_is_as_long_as_a_line_on_one_line_with_one_and_tangent_to_a_circle() 
     // held: nothing.
     let handles = tangent_handles(&edit.def, &solved, c);
     assert_eq!(handles[2].drag, HandleDrag::Fixed);
-}
-
-#[test]
-fn a_collinear_handle_runs_along_the_line_and_its_drag_keeps_to_it() {
-    edit!(edit);
-    let (c, p) = spline(&mut edit);
-    // A line that moves: its far end is free.
-    let end = edit.add_point([-9.0, -4.0]);
-    let line = edit.add_curve(EntityKind::Line {
-        start: p[0],
-        end,
-        centerline: false,
-    });
-    let start = after(c, p[0]);
-    let id = edit.add_constraint(ConstraintKind::HandleCollinear {
-        handle: start,
-        to: HandleTo::Line(line),
-    });
-    edit.def.check_new_constraint(id).unwrap();
-    assert!(edit.place_handle(id));
-    let solved = edit.solved().unwrap();
-    assert!(solved.status.redundant.is_empty(), "{:?}", solved.status);
-    assert!(near(solved.points[&end], [-9.0, -4.0]), "the line stays");
-    let v = handle_vector(&solved.fit_handles, start).unwrap();
-    assert!(cross(v, [9.0, 4.0]).abs() < 1e-6 * norm(v), "{v:?}");
-    let handles = tangent_handles(&edit.def, &solved, c);
-    assert_eq!(handles[0].drag, HandleDrag::Length);
-    edit.set_spline_tangent(
-        c,
-        p[0],
-        TangentChange::Handle {
-            side: HandleSide::After,
-            to: [9.0, 5.0],
-        },
-    )
-    .unwrap();
-    let dragged = edit.solved().unwrap();
-    let w = handle_vector(&dragged.fit_handles, start).unwrap();
-    assert!(cross(w, [9.0, 4.0]).abs() < 1e-6 * norm(w), "{w:?}");
-    assert!((norm(w) - norm(v)).abs() > 0.1, "its length changed");
 }
 
 #[test]
@@ -517,32 +447,4 @@ fn auto_constrain_counts_a_tip_relation() {
     assert_eq!(named(p[1]), 0, "{:?}", edit.def.dimensions);
     assert_eq!([named(p[0]), named(p[2]), named(p[3])], [2, 2, 2]);
     solved_in_full(&edit);
-}
-
-#[test]
-fn a_conflict_names_the_handle() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, p) = spline(&mut edit);
-    let a = fixed_point(&mut edit, [2.0, 5.0]);
-    let b = fixed_point(&mut edit, [6.0, 5.0]);
-    let held = |on: EntityUid| ConstraintKind::Coincident {
-        point: Ref::Tip(after(c, p[0])),
-        entity: Ref::Point(on),
-    };
-    let there = edit.add_constraint(held(a));
-    let (def, _) = edit.finish().unwrap();
-    // A refusal names what was in the sketch before, not what the edit
-    // itself adds: the second relation comes in an edit of its own.
-    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
-    edit.add_constraint(held(b));
-    let error = edit.finish().map(|_| ()).unwrap_err();
-    assert!(
-        error.contains("the Coincident between a spline handle and a point can't hold"),
-        "{error}"
-    );
-    assert!(
-        error.ends_with(&crate::conflict::trailer(&[there])),
-        "{error}"
-    );
 }

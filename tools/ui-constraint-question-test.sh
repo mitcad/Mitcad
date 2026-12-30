@@ -10,15 +10,12 @@
 # Asking before keeping a change that moves components off assembly
 # constraints that hold now (mitcad#5818, GitHub mitcad/Mitcad#1828),
 # through the real UI: the shared input script
-# tools/ui-scripts/constraint-question.mitcad-ui (also run by
-# tools/ui-windows-constraint-question-test.ps1 and
-# tools/ui-macos-constraint-question-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/constraint-question.json), in the Floating and
-# the Docked layout. Move/Copy of a constrained component across both
-# constraint sets' rows, Enter while the preview is pending: the question
-# names both sets; Escape keeps nothing; OK asks again and Continue keeps
-# one undo step; Undo takes it back; a move along a free direction asks
-# nothing.
+# tools/ui-scripts/constraint-question.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/constraint-question.json), in the Floating and the
+# Docked layout. Move/Copy of a constrained component across both constraint
+# sets' rows, Enter while the preview is pending: the question names both sets;
+# Escape keeps nothing; OK asks again and Continue keeps one undo step; Undo
+# takes it back; a move along a free direction asks nothing.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-constraint-question-test.sh
@@ -28,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-constraint-question.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-constraint-question.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/constraint-question.json" --save "$work/constraint-question.mitcad" \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
@@ -57,7 +54,10 @@ layout() {
   ui_expect_log 'TestDriver: done' "$name: asked before a move off assembly constraints"
 }
 
-layout "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  layout "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   layout "Docked" --chrome=docked
 fi

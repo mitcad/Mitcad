@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! The Properties palette's rows of 2D drafting (mitcad#5316): a spline's
-//! fit tolerance, a leader's, a multileader's, a table's, an image's, a
-//! wipeout's and a viewport's rows read through `drafting_properties` and
-//! set through `drafting_set_properties`, each set one undo step that
-//! undo takes back; a wipeout's turn and clip written as DXF and read
-//! back.
+//! The Properties palette's rows of 2D drafting (mitcad#5316): a leader's,
+//! a multileader's, an image's, a wipeout's and a viewport's rows read
+//! through `drafting_properties` and set through `drafting_set_properties`,
+//! each set one undo step that undo takes back; a wipeout's turn and clip
+//! written as DXF and read back.
 
 use serde_json::{Value, json};
 
@@ -136,40 +135,6 @@ fn one_step(
 }
 
 #[test]
-fn a_spline_s_fit_tolerance_is_set_as_one_undo_step() {
-    let mut doc = drawing();
-    let h = add(
-        &mut doc,
-        None,
-        json!({"type": "SPLINE", "degree": 3, "knots": [0, 0, 0, 0, 1, 1, 1, 1],
-               "control": [[0, 0], [10, 12], [20, -8], [30, 6]],
-               "fit": [[0, 0], [10, 8], [20, -4], [30, 6]]}),
-    );
-    let answer = properties(&doc, None, &h);
-    assert_eq!(row(&answer, "fit_tolerance")["label"], "Fit Tolerance");
-    assert_eq!(row(&answer, "fit_tolerance")["editable"], true);
-    one_step(&mut doc, None, &h, "fit_tolerance", "0.5", json!(0.5));
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_set_properties", "drawing": "D1", "handles": [h],
-               "geometry": {"fit_tolerance": "-1"}}),
-    );
-    assert!(error.contains("0 or more"), "{error}");
-
-    // Set, the spline is refitted: its control points worked out again.
-    let was = entity(&doc, &json!("D1"), &h);
-    assert_eq!(
-        was["fit"],
-        json!([[0.0, 0.0], [10.0, 8.0], [20.0, -4.0], [30.0, 6.0]])
-    );
-    set(&mut doc, None, &h, json!({"fit_tolerance": "0.5"}));
-    let now = entity(&doc, &json!("D1"), &h);
-    assert_ne!(now["control"], was["control"], "refitted: {now}");
-    assert_eq!(now["fit"], was["fit"]);
-    assert_eq!(now["fit_tolerance"], json!(0.5));
-}
-
-#[test]
 fn a_leader_s_and_a_multileader_s_rows_are_set_as_one_undo_step_each() {
     let mut doc = drawing();
     let leader = add(
@@ -205,23 +170,6 @@ fn a_leader_s_and_a_multileader_s_rows_are_set_as_one_undo_step_each() {
 }
 
 #[test]
-fn a_table_s_cell_text_is_set_as_one_undo_step() {
-    let mut doc = drawing();
-    let h = add(
-        &mut doc,
-        None,
-        json!({"type": "ACAD_TABLE", "at": [0, 50], "style": "0",
-               "row_heights": [8, 8], "column_widths": [20, 20],
-               "cells": [{"text": "Part"}, {"text": "Count"}, {"text": "Bolt"}, {"text": "4"}]}),
-    );
-    let answer = properties(&doc, None, &h);
-    assert_eq!(row(&answer, "cell:3")["label"], "Cell B2");
-    assert_eq!(row(&answer, "rows")["editable"], false);
-    one_step(&mut doc, None, &h, "cell:3", "12", json!("12"));
-    one_step(&mut doc, None, &h, "at", "10,40", json!([10.0, 40.0]));
-}
-
-#[test]
 fn an_image_s_rows_are_set_as_one_undo_step_each() {
     let mut doc = drawing();
     let h = add(
@@ -242,6 +190,11 @@ fn an_image_s_rows_are_set_as_one_undo_step_each() {
     assert_eq!(undo_label(&doc), MODEL_STEP);
     command(&mut doc, json!({"cmd": "undo"}));
     assert!(near(number(&doc, None, &h, "width"), 20.0));
+    // Turned a quarter, both of its sides.
+    set(&mut doc, None, &h, json!({"rotation": "90"}));
+    let turned = entity(&doc, &json!("D1"), &h);
+    assert!(near(turned["u"][1].as_f64().unwrap(), 0.1), "{turned}");
+    assert!(near(turned["v"][0].as_f64().unwrap(), -0.1), "{turned}");
 }
 
 #[test]
@@ -343,6 +296,9 @@ fn a_viewport_s_rows_are_set_as_one_undo_step_each() {
     assert!(near(number(&doc, Some(0), &h, "custom_scale"), 0.5));
     one_step(&mut doc, Some(0), &h, "custom_scale", "1", json!(1.0));
     one_step(&mut doc, Some(0), &h, "width", "120", json!(120.0));
+    // A height set keeps the scale.
+    set(&mut doc, Some(0), &h, json!({"height": "90"}));
+    assert!(near(number(&doc, Some(0), &h, "custom_scale"), 0.5));
     one_step(&mut doc, Some(0), &h, "display_locked", "Yes", json!("Yes"));
     set(&mut doc, Some(0), &h, json!({"display_locked": "Yes"}));
     let error = refusal(

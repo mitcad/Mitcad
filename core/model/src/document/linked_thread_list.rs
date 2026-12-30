@@ -87,6 +87,14 @@ impl<K: Kernel> Document<K> {
                         Some((data.taper?.per_length, start))
                     })
         {
+            // (Those further along where a feature took its first turns,
+            // mitcad#7638.)
+            let grown = if thread.internal {
+                -taper * thread.start_gone
+            } else {
+                taper * thread.start_gone
+            };
+            let (major, minor) = (major + grown, minor + grown);
             value["taper"] = json!(taper);
             value["start_major_diameter"] = json!(major);
             value["start_minor_diameter"] = json!(minor);

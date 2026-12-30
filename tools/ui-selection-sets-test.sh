@@ -5,11 +5,9 @@
 # check-all sources: tools/ui-scripts/selection-sets.json tools/ui-scripts/selection-sets-check.json
 # check-all sources: tools/ui-scripts/selection-sets.mitcad-ui
 # Selection sets (mitcad#2192) through the real UI, the shared input script
-# tools/ui-scripts/selection-sets.mitcad-ui (also run by
-# tools/ui-windows-selection-sets-test.ps1 and
-# tools/ui-macos-selection-sets-test.sh) on a design mitcad-cli makes
-# (tools/ui-scripts/selection-sets.json): Sketch1 used by Extrude1, and the
-# box Block.
+# tools/ui-scripts/selection-sets.mitcad-ui on a design mitcad-cli makes
+# (tools/ui-scripts/selection-sets.json): Sketch1 used by Extrude1, and the box
+# Block.
 #   - A body, a used sketch and a feature selected, Create Selection Set,
 #     renamed Favourites in place; a click on the set selects all three;
 #     Find in Timeline on the feature's member row and Find in Browser on
@@ -32,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-selection-sets.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-selection-sets.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/selection-sets.mitcad
 export MITCAD_TEST_WORK=$work

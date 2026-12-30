@@ -12,8 +12,8 @@ use std::sync::atomic::AtomicBool;
 
 use mitcad_fea::{
     Axis, BodySetup, Control, FeaError, Load, LoadCase, LoadKind, Material, Mesh, Selection,
-    SolverChoice, SolverSettings, StaticProblem, StaticSolution, Support, SupportKind, Target,
-    precheck, solve_static,
+    SolverChoice, SolverSettings, StaticProblem, StaticSolution, Support, SupportKind, SystemNote,
+    Target, precheck, solve_static,
 };
 use support::{MidNodes, block, face_nodes, mapped, tube};
 
@@ -666,4 +666,15 @@ fn cancel_and_memory_limit() {
         }
         other => panic!("{other:?}"),
     }
+    // Refused by the mesh alone, before its matrix takes any memory
+    // (mitcad#7364): no solver was chosen.
+    let told = std::cell::RefCell::new(Vec::new());
+    let note = |note| told.borrow_mut().push(note);
+    let control = Control::none().with_notes(&note);
+    assert!(solve_static(&setup, &tight, &control).is_err());
+    let mesh = SystemNote::Mesh {
+        nodes: setup.mesh.nodes.len(),
+        elements: setup.mesh.elements.len(),
+    };
+    assert_eq!(told.into_inner(), [mesh]);
 }

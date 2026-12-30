@@ -169,6 +169,7 @@ focus-dialog '^Insert from Library$'
 wait-idle
 expect-dialog-gone '^(Update|Update Libraries|Get Library|Download Library)$'
 expect-widget-property libraryPrimary text '&Insert'
+expect-widget-property libraryPrimary default true
 
 # 9. The older version chosen by hand; Update again downloads nothing.
 mark

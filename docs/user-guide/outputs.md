@@ -196,6 +196,14 @@ panel decides which; there is no separate switch.
   process is chosen, or the printer has only MitCad's own settings, the
   line under the material rows says so before you send.
 
+Bambu Studio, OrcaSlicer and QIDI Studio keep some settings once for the
+whole project, for example the first layer's height, the travel speed and
+the skirt; Bambu Studio and QIDI Studio also every acceleration and jerk.
+When the bodies you send print with different values of such a setting, the
+project gets the first body's value, and MitCad warns with the settings'
+names. To keep each body's own value, put the bodies on separate print
+plates and choose a file per plate in **File › Export**.
+
 The material rows list every body that you send, each with its own
 material. A body whose component has a material shows it; a body
 without one shows **None (slicer's own)**. In a print project every body
@@ -215,6 +223,14 @@ filament while it sends materials for the others. That is why:
 Printer and Process show **None (slicer's own)** when nothing is chosen.
 Choosing a material in the rows gives it to the bodies in the design
 (one undo step); None and Set to all only change what is sent.
+
+A process that you import from a slicer can hold settings that MitCad
+does not have. MitCad keeps them and sends them back to that slicer, once
+for the whole project. When the bodies you send have processes that differ
+in such settings, the project gets the first body's values, and MitCad
+warns you. To keep each body's own values, put the bodies on separate
+print plates and choose a file per plate in **File › Export**, or set the
+other values in the slicer.
 
 **UltiMaker Cura** takes no print project from MitCad. MitCad sends the
 bodies, each body's extruder number and its own process settings; Cura
@@ -312,13 +328,16 @@ that prints best upside down. A side is a direction of the body's own
 axes, not a face, so it stays right when the body changes. This is what
 a design for the library should use when its options change the body's
 shape (a box whose size is an option): every size the options make
-prints with the same side down.
+prints with the same side down. When you turn the body with Move/Copy,
+Align or Reorient Design, the side turns with it: the same side of the
+body stays down, and the card shows the name of the side where it is
+then.
 
 A body has one print orientation: a print bed face or a side. Choosing
 one replaces the other; *Automatic* removes it. **Lay Flat** on the card
 sets the selected flat face as the print bed face. The orientation is
 saved in the design and comes along when the design is inserted from the
-library.
+library, and when you copy the body and paste it into another design.
 
 Everything that prints the body uses it: **Send to Slicer**, the print
 plates, the 3MF, STL and OBJ files written on the bed, print-shaped
@@ -648,6 +667,10 @@ A 3MF file from a slicer brings its own in when you import it.
   they were found.
 - Delete or suppress it to print the body with its own infill again.
 - **Print Analysis** counts the zones in its mass and filament.
+- A zone of 100 % needs a pattern of the body that works at 100 %, such as
+  Rectilinear. With another, Send to Slicer and the 3MF export warn, and
+  the body's card on the 3D Print tab says what to do
+  ([The selected body](make.md#the-selected-body-on-the-make-tabs)).
 
 The zones go to the slicer in the 3MF that **Send to Slicer** or **File ›
 Export** writes for Bambu Studio, OrcaSlicer, QIDI Studio, PrusaSlicer or
@@ -1275,8 +1298,9 @@ shows the tool's options. A base view's *Shows* list names what it can
 show: the whole design (in a component's drawing, the component) by
 its name, each occurrence in it (`Arm:1`, `Arm:1/Pin:2`), each of
 its own bodies, and, after a separator, the Flat Pattern of each of its
-sheet metal bodies (`Plate Flat Pattern`, see *Flat Pattern views*
-below). A base view
+sheet metal bodies (`Plate Flat Pattern`) and of each one in the
+components inside it, at any depth (`Bracket:1/Plate Flat Pattern`, see
+*Flat Pattern views* below). A base view
 also has its orientation, its scale
 (*The Sheet's* on a sheet that already has a base view, *Fit the Sheet*
 on another, unless you choose one), and whether it shows hidden
@@ -1373,7 +1397,9 @@ There are two ways to make one:
 
 - On an open drawing, **Flat Pattern View** in the Drawing tab's
   **Create** group (after Base View). Its *Shows* lists only the Flat
-  Patterns; with one sheet metal body in the design it is chosen at
+  Patterns: those of the design's own sheet metal bodies (in a
+  component's drawing, the component's own), then those of the bodies in
+  the components inside it. With one sheet metal body it is chosen at
   once, with several the first is, and you can choose another. Choose a
   scale (it starts at *The Sheet's* on a sheet that already has a base
   view, at *Fit the Sheet* on another) and click where the view
@@ -1388,7 +1414,18 @@ There are two ways to make one:
 
 Command Search finds both by "flat", "unfold", "blank" or
 "development". You can also choose a Flat Pattern in a Base View's
-*Shows*. The view uses the body's own Flat Pattern settings (its fixed
+*Shows*.
+
+So one drawing of an assembly can hold the whole set: the assembly on its
+first sheet, each part on a sheet of its own (its occurrence chosen in
+*Shows*) and the Flat Patterns of the sheet metal parts on others. A
+component's Flat Pattern is listed once, however many times the component
+is placed, by the first place that shows it: `Bracket:1/Plate Flat
+Pattern`. Its view does not depend on where the component lies: moving or
+turning the component in the assembly leaves it and what you put on it as
+they are.
+
+The view uses the body's own Flat Pattern settings (its fixed
 panel, x axis and Seen From side) and looks straight at the blank from
 that side, so it shows the same picture as the cut sheet and the Flat
 Pattern's DXF file; its orientation follows the Flat Pattern and cannot
@@ -1792,7 +1829,7 @@ that every selected item has, under the same names:
   turns with its parent), *Hidden Edges*, *Tangent Edges*, *Shaded* and
   *Center Marks*;
 - dimensions: *Prefix* (lengths, radii and diameters), *Tolerance* (all
-  angles or none), *Decimals*, *Text Before*, *Text After*, *Arrows*
+  angles or none), *Inspection outline*, *Decimals*, *Text Before*, *Text After*, *Arrows*
   (lengths, diameters and angles) and *Text Height (mm)*;
 - notes, texts and balloons: *Text Height (mm)*;
 - datum symbols: *Terminator* and *Text Height (mm)*;
@@ -1933,12 +1970,12 @@ tools, as icons:
 
 | Tool | What it makes |
 |---|---|
-| Dimension | A dimension; what you click chooses which (*Type: Auto*). Click one circle for its diameter, one arc for its radius, or one straight edge for its length, then where the dimension goes. An edge that looks like an arc in the view without being stored as one, such as a bend's edge where a Sheet Cut across the bend meets it, seen along the bend, is an arc too: its radius is the bend's (R9 for a bend of radius 9), not the straight distance between its ends. Click two edges, circles or corners for the distance between them: where you place it chooses horizontal, vertical or aligned. Two edges that are not parallel give their angle: of the four corners their lines make, the one you place it in, inside the part between the edges or outside it, from one edge's line run on past the corner (a chamfer's 45° from the line of a bore); the preview shows which as you move, and switches to the other angle as you cross a line. To measure the other corner of a placed angle, right-click it and choose *Flip to Supplementary Angle*; dragging its value never changes the corner. With *Type: Angle*, an Edge Extension's line and a Line drawn in the view that starts or ends on the part (so it follows the part) can be one of the angle's two lines (*Line of Edge Extension*, *Line in View* under the pointer). A Circle or an Arc drawn in the view that follows the part can be dimensioned as the part's own circles: click a circle for its diameter or an arc for its radius (*Circle in View*, *Arc in View* under the pointer), or its center (*Center of Circle in View*) and an edge, a corner or another center for the distance between them; *Type* Radius, Diameter, Tangent Near and Tangent Far take it too. The dimension follows the circle when the part changes; type `PCD` into *Text After* for a pitch circle's `Ø60 PCD`. The two lines of a bore or a shaft seen from the side or cut in a section give its diameter, written with Ø; *Type: Linear* keeps the plain distance. On a threaded bore or shaft, a click on the thread's thin root line, on a crest line, or seen end on on the thin three-quarter circle or the crest circle (*Thread M40x3 of …* under the pointer), or on the bore's or shaft's own lines, gives the thread's dimension: it spans the major diameter (a tapped bore's root lines, a bolt's crest lines) and reads the thread's designation as the thread table writes it, `M40x3`, without Ø. *Text Before*, *Text After* (`-6H`), *Replace Value* (`M40`) and *Tolerance…* work on it as on any dimension; it follows a change of the thread's size, and is marked broken when the thread is removed. *Type: Diameter* keeps the bore's or shaft's own Ø. To dimension to the sharp corner of a rounded or chamfered corner, draw an Edge Extension on its two edges and click where its lines cross (*Intersection of Edge Extension*). To start a dimension's extension line clear of the part, click the outer end of a center mark's line (*End of Center Mark*) or an end of a centerline (*End of Centerline*): the extension line starts just beyond it, and the dimension follows the center line's length and the model. A click elsewhere on a center mark's line still picks the circle's center. *Type* can force Linear (horizontal or vertical, after the picks), Aligned, Angle, Radius, Parallel to Edge, Perpendicular to Edge, Tangent Near, Tangent Far or Diameter (**D** starts the tool while a drawing is open). *Parallel to Edge* and *Perpendicular to Edge* measure on a tilted part without an auxiliary view: click the two edges, circles or corners to dimension, then a third click on a straight edge of the same view (the hint says *Click the edge that sets the direction*), then where the dimension goes. The value is the distance between the first two clicks along that edge, or square to it, and the dimension is drawn that way; it follows the edge when the part changes or the view is turned, and is marked broken, with the reason, when the edge is gone. In a placed one's panel, *Direction* switches between the two and keeps the edge; *Horizontal*, *Vertical* or *Aligned* drop it. With *Auto*, *Linear* or *Aligned*, you can also choose the direction after the two clicks: right-click, choose *Parallel to Edge* or *Perpendicular to Edge*, click the edge, then where the dimension goes; *Cancel* drops the clicks as Esc does. *Tangent Near* and *Tangent Far* measure from a straight edge or a corner to the near or far side of a circle, an arc or a round face: click the two in either order. |
+| Dimension | A dimension; what you click chooses which (*Type: Auto*). Click one circle for its diameter, one arc for its radius, or one straight edge for its length, then where the dimension goes. An edge that looks like an arc in the view without being stored as one, such as a bend's edge where a Sheet Cut across the bend meets it, seen along the bend, is an arc too: its radius is the bend's (R9 for a bend of radius 9), not the straight distance between its ends. Click two edges, circles or corners for the distance between them: where you place it chooses horizontal, vertical or aligned. A corner can also be where a rounded end or a turned part seen from the side ends, drawn as a straight line: click close to it (*Corner of …* under the pointer), and farther along the line for the circle or the round face. Two edges that are not parallel give their angle: of the four corners their lines make, the one you place it in, inside the part between the edges or outside it, from one edge's line run on past the corner (a chamfer's 45° from the line of a bore); the preview shows which as you move, and switches to the other angle as you cross a line. To measure the other corner of a placed angle, right-click it and choose *Flip to Supplementary Angle*; dragging its value never changes the corner. With *Type: Angle*, an Edge Extension's line and a Line drawn in the view that starts or ends on the part (so it follows the part) can be one of the angle's two lines (*Line of Edge Extension*, *Line in View* under the pointer). A Circle or an Arc drawn in the view that follows the part can be dimensioned as the part's own circles: click a circle for its diameter or an arc for its radius (*Circle in View*, *Arc in View* under the pointer), or its center (*Center of Circle in View*) and an edge, a corner or another center for the distance between them; *Type* Radius, Diameter, Tangent Near and Tangent Far take it too. The dimension follows the circle when the part changes; type `PCD` into *Text After* for a pitch circle's `Ø60 PCD`. The two lines of a bore or a shaft seen from the side or cut in a section give its diameter, written with Ø; *Type: Linear* keeps the plain distance. On a threaded bore or shaft, a click on the thread's thin root line, on a crest line, or seen end on on the thin three-quarter circle or the crest circle (*Thread M40x3 of …* under the pointer), or on the bore's or shaft's own lines, gives the thread's dimension: it spans the major diameter (a tapped bore's root lines, a bolt's crest lines) and reads the thread's designation as the thread table writes it, `M40x3`, without Ø. *Text Before*, *Text After* (`-6H`), *Replace Value* (`M40`) and *Tolerance…* work on it as on any dimension; it follows a change of the thread's size, and is marked broken when the thread is removed. *Type: Diameter* keeps the bore's or shaft's own Ø. To dimension to the sharp corner of a rounded or chamfered corner, draw an Edge Extension on its two edges and click where its lines cross (*Intersection of Edge Extension*). To start a dimension's extension line clear of the part, click the outer end of a center mark's line (*End of Center Mark*) or an end of a centerline (*End of Centerline*): the extension line starts just beyond it, and the dimension follows the center line's length and the model. A click elsewhere on a center mark's line still picks the circle's center. *Type* can force Linear (horizontal or vertical, after the picks), Aligned, Angle, Radius, Parallel to Edge, Perpendicular to Edge, Tangent Near, Tangent Far or Diameter (**D** starts the tool while a drawing is open). *Parallel to Edge* and *Perpendicular to Edge* measure on a tilted part without an auxiliary view: click the two edges, circles or corners to dimension, then a third click on a straight edge of the same view (the hint says *Click the edge that sets the direction*), then where the dimension goes. The value is the distance between the first two clicks along that edge, or square to it, and the dimension is drawn that way; it follows the edge when the part changes or the view is turned, and is marked broken, with the reason, when the edge is gone. In a placed one's panel, *Direction* switches between the two and keeps the edge; *Horizontal*, *Vertical* or *Aligned* drop it. With *Auto*, *Linear* or *Aligned*, you can also choose the direction after the two clicks: right-click, choose *Parallel to Edge* or *Perpendicular to Edge*, click the edge, then where the dimension goes; *Cancel* drops the clicks as Esc does. *Tangent Near* and *Tangent Far* measure from a straight edge or a corner to the near or far side of a circle, an arc or a round face: click the two in either order. To choose a side for each of two circles or arcs, right-click them (*Between two radii* below). |
 | Ordinate | A point's distance from an origin along the view's x or y, with its sign. Click the origin, the point, then where the value goes. The origin stays: click the next point and place its value, as many as you like. *Direction* chooses the axis (Horizontal: the view's x, Vertical: its y) for the values placed after it; where you place a value never changes its axis. **Esc** drops the origin, so the next click is a new one: for a vertical series, choose *Vertical* and click its origin. Another tool or sheet drops it too. |
 | Baseline | Several dimensions at once: from the first point to each of the others (Baseline) or from each to the next (Chain). Click the points, then a free place. |
 | Center Mark | Center lines across a circle, or the centerline of a hole or a shaft seen from the side. Click the circle or the round face. |
 | Centerline | A centerline through two circles, or between two edges. Click the two sides of a curved slot for its center arc, through the centers of its ends. A circle seen edge on (a turned part's rim seen from the side or in a section, drawn as a straight line; *Edge-on circle of …* under the pointer) counts as a straight edge: two such rims, or a rim and a parallel edge or a section's cut line, give the centerline halfway between their lines, square to the axis and as long as the longer line, for example across the middle of a turned part between its two end faces. It follows the design when the part changes, and *Start Offset* and *End Offset* move its ends. Two circles drawn on one line, circles seen end on, and circles seen at an angle (drawn as ellipses, for example on an isometric view; *Circle of …* under the pointer) give the line through their centers. |
-| Line | A line drawn by hand, outside the design. Click its two ends. On a view a click snaps to the end or the middle of an edge, to the center of a circle or an arc, or to a circle's or an arc's quadrant (its point to the right, left, top or bottom of its center, as the view lies), near it (the point shows under the pointer; hold **Alt** to click freely). A point that snapped follows the design: the line moves with the corner, the middle, the center or the quadrant when the design changes. *Drawn: In the View Clicked* keeps it in the view under the first click, so that it moves, scales and turns with the view; *On the Sheet* keeps it on the paper. *Width* (Thin, Thick, Extra Thick: 0.7 mm) and *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot) combine freely, a thick dashed line for example; the line's panel changes either later. |
+| Line | A line drawn by hand, outside the design. Click its two ends. On a view a click snaps to the end or the middle of an edge (also of the straight line a rounded end or a turned part shows from the side), to the center of a circle or an arc, or to a circle's or an arc's quadrant (its point to the right, left, top or bottom of its center, as the view lies), near it (the point shows under the pointer; hold **Alt** to click freely). A point that snapped follows the design: the line moves with the corner, the middle, the center or the quadrant when the design changes. *Drawn: In the View Clicked* keeps it in the view under the first click, so that it moves, scales and turns with the view; *On the Sheet* keeps it on the paper. *Width* (Thin, Thick, Extra Thick: 0.7 mm) and *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot) combine freely, a thick dashed line for example; the line's panel changes either later. |
 | Arc | An arc drawn by hand: click its center, its start, then its end, counter-clockwise. Its clicks snap as a line's do, so an arc can run from one center to another. In a view or on the sheet, as a line. |
 | Circle | A circle drawn by hand: click its center, then a point on it; the circle follows the pointer after the first click. Its clicks snap as a line's do, and its *Drawn*, *Width* and *Pattern* are a line's. For a pitch circle, click the center of the pattern (a hole or a shaft there) and then the center of one of its holes: when the pattern's radius changes, the circle follows the holes, and so does a **Dimension** of its diameter. Its panel is an arc's. Selected, a circle shows a grip on its center and on each quadrant: drag the center to move the circle, a quadrant to change its radius. A grip snaps as a line's end does (to a point of the view, else to the grid with Snap to Grid on; hold **Alt** or **Shift** to place it freely), and each drag is one **Undo** step. |
 | Rectangle | A rectangle drawn by hand: click two opposite corners; its sides run along the sheet. Its four sides are added in one step (one **Undo** takes them all away), each with the tool's *Width* and *Pattern*. Its clicks snap as a line's do: a corner that snapped follows the design, and so do the ends of the two sides that meet there. The pointer over a side marks the whole rectangle, and a click there selects it, with a handle on each corner: drag a corner to resize it (the opposite corner stays, the sides stay joined and along the sheet; the corner snaps as a line's end does), or drag a side to move it whole, each one **Undo** step. To work on one side alone, select it with a box: giving that side new ends makes it a line of its own, and the other three stay separate lines from then on. A rectangle drawn before MitCad kept its sides together stays four separate lines. |
@@ -1980,8 +2017,11 @@ a note, a symbol or a balloon shows its leader. A click takes only what
 the view draws: its lines and their corners, its circles and arcs, and
 its center marks and center lines. A corner, or a center the view marks,
 near the click wins over an edge, and a circle or an arc shows its center
-when you point at it. A dimension to a circle or an arc measures to its
-center, so click the circle, or its center mark, to dimension to a hole's
+when you point at it. A click on a circle or an arc picks it, also with a
+corner close by; where a hole's circle is seen from the side, as a
+straight line (in a section, for example), a click close to either end of
+the line picks the corner there. A dimension to a circle or an arc
+measures to its center, so click the circle, or its center mark, to dimension to a hole's
 center; where the view draws no center mark (a curved slot's center in
 the open, for example), click the arc. A click never takes a point the
 view does not draw, such as a point on a hole's rim beside its center or
@@ -2050,15 +2090,41 @@ an arc's or a round face's by a click there, a hole's circle's (points the
 view does not draw) from the held press's list. Or right-click the circle
 or arc: a menu offers **Center**, **Tangent Near** and
 **Tangent Far**, as in a sketch, and **Cancel**. Near and far are taken
-against your first pick: from a straight edge, square to it; from a
-corner, along the line from it. Before a first pick only **Center** can
-be chosen. An arc that does not reach that side (a short rounding turned
+against the other pick, whichever you click first: from a straight edge,
+square to it; from a corner, along the line from it. An arc that does not reach that side (a short rounding turned
 away from the edge) gives its end nearest it. The dimension measures square to the straight edge wherever you place it. It follows the design
 when the radius changes. Elsewhere a right click still drops your picks,
 or ends the tool when nothing is picked. The tool's *Type: Tangent Near*
 and *Type: Tangent Far* take the same points by a plain click: click the
 straight edge or the corner and the circle, arc or round face, in either
 order.
+
+**Between two radii.** Choose **Center**, **Tangent Near** or **Tangent
+Far** separately for two circles, arcs or round faces, to dimension from the
+top of one arc to the top of another, a wall between two concentric circles,
+the clearance between two holes or the overall height over both. Right-click
+the first one and choose, right-click the second one and choose, then place
+the dimension. Near is the side toward the other center, far the side away
+from it, both along the direction of the dimension. From the top of an arc
+to the top of the one above it is therefore *Tangent Near* on the lower arc
+and *Tangent Far* on the upper one. Both points are marked and the value is
+shown before you place it.
+
+Where the centers lie on one point, or level with each other across the
+direction, near is the side you clicked and far the side opposite. For the
+wall between concentric circles of radius 10 and 6, right-click both on the
+same side and choose *Tangent Near* twice: 4. With *Tangent Far* on one of
+them the dimension runs across to the opposite side: 16.
+
+Where you place the dimension chooses horizontal, vertical or aligned, as
+between two corners; for concentric circles, beside them is vertical and
+above or below them horizontal. To choose it yourself, right-click after the
+second circle: **Horizontal**, **Vertical**, **Parallel to Edge** or
+**Perpendicular to Edge** (click the edge next). The points move with the
+direction, also when you change *Direction* in the panel later, when the
+edge turns or when a radius changes. For a point that stays at the top,
+bottom, left or right whatever the direction, hold the mouse button on the
+circle and choose *Rim point of …* or *Extreme point of …* from the list.
 
 Hidden edges and tangent edges work the same way: a click or the hover
 takes them, and their end points, only when the view shows them (its
@@ -2242,6 +2308,18 @@ arrow shown to the value and 2 mm past it, and the value is still the
 whole size (Ø80, not 40). Right-click the dimension for the same
 choices under *Ends*. The choice is one undo step, is kept in the
 design, and prints and exports as the sheet shows it.
+
+**An outline for inspection.** Check *Inspection outline*, below
+*Tolerance* in a dimension's panel, to draw a rounded outline around its
+value, its tolerance and its own texts: the mark of a dimension to
+inspect. It is off until you check it, and any linear, aligned, angle,
+radius, diameter or ordinate dimension takes it. The dimension line, the
+arrows and the extension lines keep clear of it: on a short dimension,
+or where you drag the value onto one of them, the value moves to the
+nearest clear place. The outline numbers nothing and has no row in the
+inspection table; for that place an *Inspection Balloon*. It is one undo
+step, is kept in the design, and the PDF, SVG, DXF and DWG exports draw
+it as the sheet shows it.
 
 **A radius seen from the side.** A radius of a circle seen edge on, or of
 a round face's outline, runs from the axis to the rim on the side of the
@@ -2929,7 +3007,8 @@ A value can use the design's parameters and tables, for example
 a sketch in a drawing uses, and says which drawing it is.
 
 **Projected lines.** A new sketch already has the lines, circles and arcs
-that the view shows, linked to the view's edges. If the view shows more
+that the view shows, linked to the view's edges. A circle or an arc
+seen edge on comes in as the straight line the view draws. If the view shows more
 than 400 of them, the sketch starts without any: bring in the ones you
 need with **Project**. You can constrain and dimension to projected lines,
 but not move them: they follow the design when it changes. If an edge is
@@ -3630,7 +3709,10 @@ as components and opens it.
 (Ctrl+click) and a **Count** (2 for two components of each body). Each component is
 its body seen square on to its largest flat face: the outer boundary of
 the whole body and the holes and cut-outs that go right through it. A
-blind hole or a pocket is not cut. MitCad places new components in free room
+blind hole or a pocket is not cut. On the design's own cut sheets the list
+also has the plates of steel frames and the templates of coped ends
+([Build tab](build-tab.md#modify)): a coped end unrolled, to print and wrap
+round the tube. MitCad places new components in free room
 from the top left of the sheet; **Nest Components…** on the Cut Sheet tab
 lays them all out again (below).
 
@@ -4135,8 +4217,22 @@ drawing area) shows where a click will land: a small marker at the snapped point
   own keeps them); a snap typed at the prompt (`END`, `INT`, `ORI`, …)
   holds alone for the next click, and the click after it uses the running
   snaps again.
+- **Choosing the snaps as you draw**: hold Shift and right-click while a
+  command asks for a point, on a sheet or on the Model tab. The menu lists
+  the object snaps, the running ones checked. Check **Midpoint** and every
+  middle snaps beside the other checked kinds, for each click and command
+  that follows, on both the sheets and the Model tab. **Node** is for point
+  entities. The choice is for this drawing while it is open: it is not saved
+  and is no step of Undo, and the drawing opens again with its own running
+  snaps. Below the line, **None**, **Temporary Track Point**, **From** and
+  **Mid Between 2 Points** are for the next point only, as `NON`, `TT`,
+  `FROM` and `M2P` typed at the prompt. Esc closes the menu and the command
+  goes on. The keyboard's menu key opens the menu too. A right-click without
+  Shift works as before: on a sheet it ends the command.
 - **On a sheet** a point also snaps to what the views show: edges' ends,
-  straight edges' middles, and centers and quadrants of circles and arcs.
+  straight edges' middles, and centers and quadrants of circles and arcs,
+  also of a kind that is not checked; one you uncheck in the menu is left
+  out there too.
   While the drawing's **Snap to Grid** is on, any other point lands on the
   sheet's grid. Hold Shift or Alt to place a point freely.
 - **Tracking**: rest the pointer on a snap point for a moment and it is
@@ -4157,7 +4253,7 @@ drawing area) shows where a click will land: a small marker at the snapped point
   command goes on. On a Mac keyboard, press Fn with the key when the
   system keeps the function keys for itself.
 - The snap settings are the drawing's and are saved with it; each toggle
-  is a step of Undo. The running snaps' kinds, the polar angle and grid
+  is a step of Undo. The kinds saved as running, the polar angle and grid
   snap are changed through the model API (`drafting_snap_settings`) for
   now.
 
@@ -4364,6 +4460,13 @@ Both tabs have a Line, an Arc, a Circle and a Rectangle:
   moves or changes its scale;
 - the **Drafting** tab's are drawn on the paper and stay where you put
   them. The tooltips say which is which.
+
+Type what a Drafting command asks for right after you click on the sheet:
+the characters go to the command line, as on the Model tab. **Text** in the
+Draw group, for example, takes the click for its start point, then the
+height, the rotation and the text you type, each with Enter. The Drawing
+tab's **Text** is a note of the sheet's: it can belong to a view, and be
+bold, italic or underlined.
 
 **Dimension** is the same tool on both tabs: click an edge in a view, and
 the dimension says the part's true size at any view scale (100 for a 100 mm

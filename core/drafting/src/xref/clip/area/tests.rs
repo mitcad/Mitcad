@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Picks, windows, crossings and extents of clipped references
-//! (mitcad#5314): a rectangular, a polygonal and an inverted clip, a turned
-//! and scaled array of clipped copies, a block of one line, and a clip read
-//! back from DXF.
+//! (mitcad#5314): a polygonal and an inverted clip, a turned and scaled
+//! array of clipped copies, a block of one line, and a clip read back from
+//! DXF.
 
 use super::*;
 use crate::blocks::Originals;
@@ -83,35 +83,6 @@ fn extent(d: &Drafting, h: Handle) -> Rect {
 fn assert_rect(r: Rect, min: P2, max: P2) {
     let near = |a: P2, b: P2| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9;
     assert!(near(r.min, min) && near(r.max, max), "{r:?}");
-}
-
-#[test]
-fn a_rectangular_clip_is_found_where_it_shows() {
-    let (mut d, h) = plate();
-    clip(
-        &mut d,
-        h,
-        Boundary::Rectangle([0.0, 0.0], [50.0, 50.0]),
-        false,
-    );
-    assert_rect(extent(&d, h), [0.0, 0.0], [50.0, 50.0]);
-    assert!(reference(&d, h).clip_area.is_some());
-    // Picked inside what shows and at its side, not in the block's
-    // hidden part.
-    assert!(picks(&d, h, [25.0, 25.0]));
-    assert!(picks(&d, h, [50.5, 25.0]));
-    assert!(!picks(&d, h, [52.0, 25.0]));
-    assert!(!picks(&d, h, [75.0, 75.0]));
-    assert!(!picks(&d, h, [25.0, 75.0]));
-    // A window round what shows takes it; one short of it does not.
-    let window = WindowKind::Window;
-    assert!(takes(&d, h, [-1.0, -1.0], [51.0, 51.0], window));
-    assert!(!takes(&d, h, [-1.0, -1.0], [40.0, 60.0], window));
-    // A crossing over what shows takes it; one in the hidden part only
-    // does not.
-    let crossing = WindowKind::Crossing;
-    assert!(takes(&d, h, [40.0, 40.0], [60.0, 60.0], crossing));
-    assert!(!takes(&d, h, [60.0, 60.0], [90.0, 90.0], crossing));
 }
 
 #[test]

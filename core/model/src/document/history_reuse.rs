@@ -334,8 +334,8 @@ fn without_components(state: &mut DocState, components: &BTreeSet<ComponentUid>)
 /// Clears what evaluation does not read and a rename, an activation, a
 /// color, a new component, Transparent or a folder changes: names, the
 /// active component, the components' colors, the counters new uids come
-/// from, and which occurrences are see-through and in which folder
-/// (mitcad#7018).
+/// from, which occurrences are see-through and in which folder
+/// (mitcad#7018), and the folders of sketches and construction geometry.
 fn neutralize(state: &mut DocState) {
     state.body_names.clear();
     // The formulas names follow (mitcad#3861).
@@ -343,6 +343,8 @@ fn neutralize(state: &mut DocState) {
     state.next_uid = 0;
     // Entries of made and copied components (mitcad#6671).
     state.timeline_entries = Default::default();
+    // The folders of sketches and construction geometry (mitcad#7754).
+    state.feature_folders.clear();
     let assembly = &mut state.assembly;
     assembly.root_name.clear();
     assembly.active = ComponentUid::ROOT;
@@ -351,6 +353,10 @@ fn neutralize(state: &mut DocState) {
     for component in &mut assembly.components {
         component.name.clear();
         component.color = None;
+        // Whether a linked one's name follows its design's (mitcad#7917).
+        if let Some(link) = &mut component.link {
+            link.naming = None;
+        }
     }
     for occurrence in &mut assembly.occurrences {
         occurrence.transparent = false;

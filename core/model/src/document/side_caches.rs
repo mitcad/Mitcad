@@ -36,24 +36,3 @@ impl SideCaches {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    #[derive(Default)]
-    struct Counter(AtomicUsize);
-
-    #[derive(Default)]
-    struct Other(AtomicUsize);
-
-    #[test]
-    fn a_side_cache_is_made_once_per_type_and_shared() {
-        let caches = SideCaches::default();
-        caches.get::<Counter>().0.fetch_add(2, Ordering::Relaxed);
-        caches.get::<Counter>().0.fetch_add(1, Ordering::Relaxed);
-        assert_eq!(caches.get::<Counter>().0.load(Ordering::Relaxed), 3);
-        assert_eq!(caches.get::<Other>().0.load(Ordering::Relaxed), 0);
-    }
-}

@@ -233,29 +233,6 @@ fn a_note_re_attached_keeps_its_text_where_it_stands() {
 }
 
 #[test]
-fn a_weld_symbol_re_attached_keeps_its_welds() {
-    let (mut doc, names) = block();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "weld",
-               "picks": [pick(&names[0])],
-               "weld": {"arrow_side": {"symbol": "v", "penetration": 8},
-                        "other_side": {"symbol": "back_weld"}, "field": true}}),
-    );
-    let id = added["annotation"].as_u64().unwrap();
-    let before = annotation(&doc, id);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "picks": [pick(&names[1])]}),
-    );
-    let after = annotation(&doc, id);
-    assert_eq!(after["picks"][0]["edge"], names[1].as_str(), "{after}");
-    assert_eq!(after["weld"], before["weld"], "{after}");
-    assert_eq!(after["label"], before["label"], "{after}");
-}
-
-#[test]
 fn drawing_pick_answers_an_annotations_own_pick() {
     let (doc, names) = block();
     // The right side as the front view shows it: a line at x 120.

@@ -12,9 +12,7 @@
 #   along it, and OK adds the helix;
 #   the design is saved; surface-revolve-free-edge-reopen.mitcad-ui opens
 #   it again and edits both.
-# Run by tools/ui-surface-revolve-free-edge-test.sh (Linux),
-# tools/ui-windows-surface-revolve-free-edge-test.ps1 (Windows) and
-# tools/ui-macos-surface-revolve-free-edge-test.sh (macOS).
+# Run by tools/ui-surface-revolve-free-edge-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

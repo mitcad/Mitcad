@@ -22,15 +22,21 @@
 //! Appearances turned off recomputes it and leaves nothing behind. The
 //! faces are those of [`Document::face_appearance_indices`], so the views,
 //! the renders and the exported files show the same; a preview's are read
-//! from the preview's result the same way ([`Document::kept_looks_in`]).
+//! from the preview's result the same way, and those of a design that is
+//! linked from its own ([`FaceLooks`], mitcad#7687).
+//!
+//! The wall of a hole cut into a sheet is the same face under the name a
+//! later sheet feature gives it (`cut_wall_faces.rs`, mitcad#7450), as any
+//! result up to the marker tells: a tool's sheet is gone once it is used.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use super::Document;
-use crate::features::KeptFace;
+use super::face_looks::FaceLooks;
+use crate::features::cut_walls::{CutWalls, FaceFinder, OwnNames};
 use crate::features::kept_faces::{names_meet, parsed};
-use crate::features::renamed::faces_found;
+use crate::features::{FeatureDef, KeptFace};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::recompute::Recomputed;
@@ -81,13 +87,34 @@ fn kept_records<S>(result: &Recomputed<S>, uid: BodyUid) -> Vec<&KeptFace> {
         .collect()
 }
 
-/// The latest record of a face, by its names.
-fn latest<'a>(records: &[&'a KeptFace], names: &[FaceName]) -> Option<&'a KeptFace> {
+/// The latest record of a face, by its names (by the cuts' own ones, as
+/// `walls` gives them on its body).
+fn latest<'a>(
+    walls: &OwnNames,
+    records: &[&'a KeptFace],
+    names: &[FaceName],
+) -> Option<&'a KeptFace> {
     records
         .iter()
         .rev()
-        .find(|record| names_meet(&parsed(&record.names), names))
+        .find(|record| names_meet(&walls.own_names(&parsed(&record.names)), names))
         .copied()
+}
+
+/// Whether the feature `def` makes keeps the looks of the bodies it takes
+/// (Keep Appearances on), so that its result may record faces that came from
+/// them.
+pub(super) fn keeps_looks(def: &FeatureDef) -> bool {
+    match def {
+        FeatureDef::Combine(def) => def.keep_appearances,
+        FeatureDef::SplitBody(def) => def.keep_appearances,
+        FeatureDef::BoundaryFill(def) => def.keep_appearances,
+        FeatureDef::Stitch(def) => def.keep_appearances,
+        FeatureDef::ReplaceFace(def) => def.keep_appearances,
+        FeatureDef::PocketInsert(def) => def.keep_appearances,
+        FeatureDef::Extrude(def) => def.keep_appearances,
+        def => def.info().keeps_merged_appearances(),
+    }
 }
 
 impl<K: Kernel> Document<K> {
@@ -97,15 +124,18 @@ impl<K: Kernel> Document<K> {
     /// own on the body is left out, and so is one whose look is the body's
     /// own anyway.
     pub fn kept_face_looks(&self, uid: BodyUid) -> Vec<KeptFaceLook> {
-        let own = self.own_face_appearance_indices(uid);
-        self.kept_looks_besides(uid, &own)
+        let looks = self.face_looks();
+        let own = looks.own_face_appearance_indices(uid);
+        looks.kept_looks_besides(uid, &own)
     }
+}
 
-    /// [`Self::kept_face_looks`] without the faces `own` paints
-    /// ([`Document::own_face_appearance_indices`]: the body's own face
+impl<K: Kernel> FaceLooks<'_, K> {
+    /// [`Document::kept_face_looks`] without the faces `own` paints
+    /// ([`FaceLooks::own_face_appearance_indices`]: the body's own face
     /// appearances and those that follow a feature's faces, mitcad#5754,
     /// which win over a look the face came with).
-    pub(crate) fn kept_looks_besides(
+    pub(super) fn kept_looks_besides(
         &self,
         uid: BodyUid,
         own: &[(String, Vec<usize>)],
@@ -114,27 +144,26 @@ impl<K: Kernel> Document<K> {
             .iter()
             .flat_map(|(_, faces)| faces.iter().copied())
             .collect();
-        let mut looks = self.kept_looks_in(&self.result, uid);
+        let mut looks = self.kept_looks(uid);
         looks.retain(|look| !painted.contains(&look.index));
         looks
     }
 
-    /// [`Self::kept_face_looks`] of a body as `result` (the document's, or
-    /// a preview's) has it.
-    pub(crate) fn kept_looks_in(
-        &self,
-        result: &Recomputed<K::Shape>,
-        uid: BodyUid,
-    ) -> Vec<KeptFaceLook> {
-        let records = kept_records(result, uid);
+    /// The faces of a body without an appearance of their own on it that
+    /// show the look of a face they came from.
+    fn kept_looks(&self, uid: BodyUid) -> Vec<KeptFaceLook> {
+        let records = kept_records(self.result, uid);
         if records.is_empty() {
             return Vec::new();
         }
-        let Some(shape) = result.bodies.get(&uid) else {
+        let Some(shape) = self.shape(uid) else {
             return Vec::new();
         };
-        let faces = self.kernel().faces(&shape.value).unwrap_or_default();
+        let faces = self.kernel.faces(shape).unwrap_or_default();
         let names: Vec<Vec<FaceName>> = faces.iter().map(|face| parsed(&face.names)).collect();
+        let walls = OwnNames::of_history(self.result);
+        let here = walls.on(uid);
+        let finder = FaceFinder::new(&names, &here);
         // The faces with an appearance of their own on the body.
         let painted: BTreeSet<usize> = self
             .state
@@ -145,22 +174,23 @@ impl<K: Kernel> Document<K> {
             .flatten()
             .filter_map(|(face, _)| FaceName::from_str(face).ok())
             .flat_map(|reference| {
-                faces_found(&names, &reference)
+                finder
+                    .found(&reference)
                     .into_iter()
                     .map(|(i, _)| i)
                     .collect::<Vec<_>>()
             })
             .collect();
-        let own = self.body_look(uid, None).map(str::to_owned);
+        let own = (self.body_look)(uid);
         let mut looks = Vec::new();
         for (index, (face, face_names)) in faces.iter().zip(&names).enumerate() {
             if painted.contains(&index) {
                 continue;
             }
-            let Some(record) = latest(&records, face_names) else {
+            let Some(record) = latest(&here, &records, &here.own_names(face_names)) else {
                 continue;
             };
-            let Some((appearance, from)) = self.record_look(result, record, 0) else {
+            let Some((appearance, from)) = self.record_look(record, &walls, 0) else {
                 continue;
             };
             if own.as_deref() == Some(appearance.as_str()) {
@@ -176,6 +206,63 @@ impl<K: Kernel> Document<K> {
         looks
     }
 
+    /// The look of a recorded face: that of the faces it came from where
+    /// they all have one and it is the same, with the first body; None
+    /// otherwise. `walls`: the cuts' own names of the walls in the sheets.
+    fn record_look(
+        &self,
+        record: &KeptFace,
+        walls: &OwnNames,
+        depth: usize,
+    ) -> Option<(String, BodyUid)> {
+        let mut found: Option<(String, BodyUid)> = None;
+        for source in &record.from {
+            let here = walls.on(source.body);
+            let names = here.own_names(&parsed(&source.names));
+            let look = self.source_face_look(source.body, &names, walls, depth)?;
+            match &found {
+                None => found = Some((look, source.body)),
+                Some((other, _)) if *other == look => {}
+                Some(_) => return None,
+            }
+        }
+        found
+    }
+
+    /// The look of a body's face (by its names, the cuts' own ones) as a face that came from it
+    /// shows it: the face's own appearance on the body, else the one it
+    /// keeps from a body before it, else the body's.
+    fn source_face_look(
+        &self,
+        body: BodyUid,
+        names: &[FaceName],
+        walls: &OwnNames,
+        depth: usize,
+    ) -> Option<String> {
+        if depth >= DEPTH {
+            return None;
+        }
+        let here = walls.on(body);
+        if let Some(attributes) = self.state.body_attributes.get(&body) {
+            for (face, look) in &attributes.face_appearances {
+                if let Ok(reference) = FaceName::from_str(face)
+                    && names.iter().any(|n| n.matches(&here.meant(&reference)))
+                {
+                    return Some(look.clone());
+                }
+            }
+        }
+        let records = kept_records(self.result, body);
+        if let Some(record) = latest(&here, &records, names)
+            && let Some((look, _)) = self.record_look(record, walls, depth + 1)
+        {
+            return Some(look);
+        }
+        (self.body_look)(body)
+    }
+}
+
+impl<K: Kernel> Document<K> {
     /// The face appearances of a body as a preview's `result` has it
     /// (mitcad#5759), a later entry being what a face shows: the faces that
     /// keep the look of the body they came from, then the appearances that
@@ -188,7 +275,7 @@ impl<K: Kernel> Document<K> {
         result: &Recomputed<K::Shape>,
         uid: BodyUid,
     ) -> Vec<PreviewFaceLook> {
-        let kept = self.kept_looks_in(result, uid);
+        let kept = self.face_looks_in(result).kept_looks(uid);
         if kept.is_empty() {
             return Vec::new();
         }
@@ -211,6 +298,9 @@ impl<K: Kernel> Document<K> {
             .map(|face| face.names)
             .collect();
         let names: Vec<Vec<FaceName>> = shape_names.iter().map(|n| parsed(n)).collect();
+        let walls = OwnNames::of(CutWalls::of(Some(&result.sheets)));
+        let here = walls.on(uid);
+        let finder = FaceFinder::new(&names, &here);
         let mut own = Vec::new();
         let mut taken = BTreeSet::new();
         if let Some(assigned) = self.state.body_attributes.get(&uid) {
@@ -218,7 +308,7 @@ impl<K: Kernel> Document<K> {
                 let Ok(reference) = FaceName::from_str(face) else {
                     continue;
                 };
-                let found = faces_found(&names, &reference);
+                let found = finder.found(&reference);
                 if found.is_empty() {
                     continue;
                 }
@@ -232,7 +322,10 @@ impl<K: Kernel> Document<K> {
                 });
             }
         }
-        for link in self.linked_faces(uid, &shape_names, &taken) {
+        for link in self
+            .face_looks()
+            .linked_faces(uid, &shape_names, &walls, &taken)
+        {
             looks.push(PreviewFaceLook {
                 face: String::new(),
                 appearance: link.appearance,
@@ -243,58 +336,5 @@ impl<K: Kernel> Document<K> {
         }
         looks.extend(own);
         looks
-    }
-
-    /// The look of a recorded face: that of the faces it came from where
-    /// they all have one and it is the same, with the first body; None
-    /// otherwise.
-    fn record_look(
-        &self,
-        result: &Recomputed<K::Shape>,
-        record: &KeptFace,
-        depth: usize,
-    ) -> Option<(String, BodyUid)> {
-        let mut found: Option<(String, BodyUid)> = None;
-        for source in &record.from {
-            let names = parsed(&source.names);
-            let look = self.source_face_look(result, source.body, &names, depth)?;
-            match &found {
-                None => found = Some((look, source.body)),
-                Some((other, _)) if *other == look => {}
-                Some(_) => return None,
-            }
-        }
-        found
-    }
-
-    /// The look of a body's face (by its names) as a face that came from it
-    /// shows it: the face's own appearance on the body, else the one it
-    /// keeps from a body before it, else the body's.
-    fn source_face_look(
-        &self,
-        result: &Recomputed<K::Shape>,
-        body: BodyUid,
-        names: &[FaceName],
-        depth: usize,
-    ) -> Option<String> {
-        if depth >= DEPTH {
-            return None;
-        }
-        if let Some(attributes) = self.state.body_attributes.get(&body) {
-            for (face, look) in &attributes.face_appearances {
-                if let Ok(reference) = FaceName::from_str(face)
-                    && names.iter().any(|n| n.matches(&reference))
-                {
-                    return Some(look.clone());
-                }
-            }
-        }
-        let records = kept_records(result, body);
-        if let Some(record) = latest(&records, names)
-            && let Some((look, _)) = self.record_look(result, record, depth + 1)
-        {
-            return Some(look);
-        }
-        self.body_look(body, None).map(str::to_owned)
     }
 }

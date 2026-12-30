@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The closed design of tools/ui-missing-links-test.sh (mitcad#7826), run in the project's folder: it links two of the same files."},
+  {"cmd": "insert_component", "path": "parts/pin.mitcad", "name": "Pin"},
+  {"cmd": "insert_component", "path": "parts/plate.mitcad", "name": "Plate", "transform": {"translation": [20, 0, 0]}},
+  {"expect": {"instances": 2}}
+]

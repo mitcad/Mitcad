@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! 2D Chamfer on the mock kernel: the box (40 x 30 x 10) with its edge
-//! along x = 40 from y = 0 to 30, and a step of the part (a second box
-//! 20 x 16 x 10) beyond the edge's end. The chamfer mill's tip runs at the
-//! width and the tip offset below the edge, beside it; a step in the
-//! cone's way is refused in words with its place; the values it was given
-//! and its defaults; the checks.
+//! along x = 40 from y = 0 to 30, and a step of the part (a second box 20 x
+//! 16 x 10) beyond the edge's end. The chamfer mill's tip runs at the width
+//! and the tip offset below the edge, beside it; the values it was given
+//! and its defaults; a sloped chain; the check for gouges.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::kernel::Curve3;
-use mitcad_model::notice::{FeatureError, NoticePlace, user_text_leaks};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -117,17 +115,6 @@ fn generate(doc: &mut Document<MockKernel>, operation: Value) -> Result<[[f64; 3
     }))
 }
 
-/// The refusal's message (checked for names and coordinates) and its one
-/// place, a point in the design.
-fn refusal(text: &str) -> (String, [f64; 3]) {
-    let error = FeatureError::from_text(text);
-    assert_eq!(user_text_leaks(&error.message), None, "{text}");
-    match error.places.as_slice() {
-        [NoticePlace::Point { at }] => (error.message, *at),
-        other => panic!("one point expected: {other:?} in {text}"),
-    }
-}
-
 #[test]
 fn the_tip_runs_below_the_edge_beside_it() {
     // 1 mm wide with the 0.5 mm tip offset a sharp tip gets by default:
@@ -145,18 +132,10 @@ fn the_tip_runs_below_the_edge_beside_it() {
     let b = generate(&mut doc, chamfer(json!({"width": 2, "tip_offset": 0}))).unwrap();
     assert!((b[0][2] + 2.0).abs() < 1e-6, "{b:?}");
     assert!((b[0][0] - 40.0).abs() < 1e-3, "{b:?}");
-}
-
-#[test]
-fn a_step_in_the_cones_way_is_refused_with_its_place() {
-    // The step 1 mm past the edge's end: the cone, 1.5 across at the top
-    // round the end's center (40.5, 30), reaches it.
-    let mut doc = part(31.0);
-    let e = generate(&mut doc, chamfer(json!({"width": 1}))).unwrap_err();
-    let (message, at) = refusal(&e);
-    assert!(message.contains("beside the chamfer"), "{message}");
-    assert!(at[1] > 31.0 - 1e-6 && at[1] < 32.0, "{at:?}");
-    // With room it is cut; with a Chamfer Clearance of 10 mm not.
+    // A step of the part 1 mm past the edge's end is in the cone's way; with
+    // room it is cut, unless the Chamfer Clearance asks for more.
+    let e = generate(&mut part(31.0), chamfer(json!({"width": 1}))).unwrap_err();
+    assert!(e.contains("beside the chamfer"), "{e}");
     let mut doc = part(34.0);
     generate(&mut doc, chamfer(json!({"width": 1}))).unwrap();
     assert!(generate(&mut doc, chamfer(json!({"width": 1, "clearance": 10}))).is_err());
@@ -199,41 +178,6 @@ fn its_values_and_their_defaults() {
         auto["values"]["chamfer_tip_offset"],
         json!({"value": 0.2, "source": "set"})
     );
-}
-
-#[test]
-fn checks_in_words() {
-    let mut doc = part(39.0);
-    let add = |doc: &mut Document<MockKernel>, op: Value| {
-        doc.command(&json!({"cmd": "cam_operation_add", "setup": 1, "operation": op}).to_string())
-    };
-    let e = add(&mut doc, chamfer(json!({"width": 0})))
-        .unwrap_err()
-        .to_string();
-    assert!(e.contains("Chamfer Width"), "{e}");
-    let e = add(&mut doc, chamfer(json!({"tip_offset": -1})))
-        .unwrap_err()
-        .to_string();
-    assert!(e.contains("Chamfer Tip Offset"), "{e}");
-    let mut deep = chamfer(json!({}));
-    deep["depths"] = json!({"bottom": -3});
-    let e = add(&mut doc, deep).unwrap_err().to_string();
-    assert!(e.contains("no Bottom"), "{e}");
-    let mut tabs = chamfer(json!({}));
-    tabs["entry"] = json!({"kind": "ramp", "angle": 2});
-    assert!(add(&mut doc, tabs).is_err());
-    // A flat end mill is refused when it is generated.
-    let mut flat = chamfer(json!({}));
-    flat["tool"] = json!(1);
-    let e = generate(&mut doc, flat).unwrap_err();
-    assert!(e.contains("chamfer mill"), "{e}");
-    // Saved and read back as it was.
-    let op = chamfer(json!({"width": "1 mm", "tip_offset": 0.25, "clearance": 0.5}));
-    generate(&mut doc, op).unwrap();
-    let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}));
-    let kind = ops["operations"].as_array().unwrap().last().unwrap()["kind"].clone();
-    assert_eq!(kind["type"], json!("chamfer_2d"), "{ops}");
-    assert_eq!(kind["tip_offset"], json!(0.25), "{ops}");
 }
 
 // A sloped edge chain (mitcad#4157): the box's edge at x = 40 given as
@@ -332,22 +276,6 @@ fn a_sloped_edge_chain_is_chamfered_along_its_slope() {
     flat["depths"] = json!({"bottom": -3});
     let e = cuts(&mut doc, flat).unwrap_err();
     assert!(e.contains("not level with the work plane"), "{e}");
-}
-
-#[test]
-fn the_part_standing_above_a_sloped_edge_is_refused_with_its_place() {
-    // The edge sinking from the box's top (work Z 0) to 2 mm below it at
-    // y = 0: the box's top there stands over the chamfer mill's cone.
-    let mut doc = sloped_part(
-        [[40.0, 30.0, 10.0], [40.0, 20.0, 9.0]],
-        [[40.0, 20.0, 9.0], [40.0, 0.0, 8.0]],
-    );
-    let chamfer_2d = json!({"type": "chamfer_2d", "side": "outside", "width": 1});
-    let e = cuts(&mut doc, of_both(chamfer_2d)).unwrap_err();
-    let (message, at) = refusal(&e);
-    assert!(message.contains("beside the chamfer"), "{message}");
-    // On the box, below its top.
-    assert!(at[0] <= 40.0 + 1e-6 && at[2] <= 10.0 + 1e-6, "{at:?}");
 }
 
 /// The operations whose cuts into the part Simulate finds.

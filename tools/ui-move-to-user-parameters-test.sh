@@ -23,7 +23,10 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-move-to-user-parameters.XXXXXX")
+# The node's own folder in a check: the build tree is on the network there,
+# and mitcad-cli flushes the design it saves to disk, so its save, the copy
+# and the opening wait whenever the file server stalls (mitcad#7803).
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-to-user-parameters.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/move-to-user-parameters.mitcad-ui

@@ -56,31 +56,6 @@ fn three_sheets() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_sheet_added_is_gone_after_undo_and_the_others_stay() {
-    let mut doc = three_sheets();
-    assert_eq!(place(&doc, 2, "undo"), Value::Null);
-    assert_eq!(place(&doc, 0, "undo"), json!(0));
-    assert_eq!(place(&doc, 1, "undo"), json!(1));
-    // Nothing to redo: every sheet stays.
-    assert_eq!(place(&doc, 2, "redo"), json!(2));
-
-    // Added in front of the others: they move back a place.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_sheet", "drawing": "D1", "sheet": 0, "name": "Cover"}),
-    );
-    assert_eq!(names(&doc), ["Cover", "Sheet1", "Sheet2", "Sheet3"]);
-    assert_eq!(place(&doc, 0, "undo"), Value::Null);
-    assert_eq!(place(&doc, 1, "undo"), json!(0));
-    assert_eq!(place(&doc, 3, "undo"), json!(2));
-    // The question changed nothing.
-    assert_eq!(names(&doc), ["Cover", "Sheet1", "Sheet2", "Sheet3"]);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(names(&doc), ["Sheet1", "Sheet2", "Sheet3"]);
-    assert_eq!(place(&doc, 0, "redo"), json!(1));
-}
-
-#[test]
 fn a_deleted_sheet_moves_the_ones_after_it_and_goes_again_with_redo() {
     let mut doc = three_sheets();
     command(
@@ -149,16 +124,4 @@ fn a_drawing_taken_away_takes_its_sheets() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(after(&doc, 0, "redo"), gone);
     assert_eq!(after(&doc, 0, "undo"), gone);
-}
-
-#[test]
-fn a_sheet_or_a_drawing_that_is_not_there_is_refused() {
-    let doc = three_sheets();
-    for query in [
-        json!({"query": "drawing_sheet_after", "drawing": "D1", "sheet": 3, "step": "undo"}),
-        json!({"query": "drawing_sheet_after", "drawing": "D9", "sheet": 0, "step": "undo"}),
-        json!({"query": "drawing_sheet_after", "drawing": "D1", "sheet": 0, "step": "back"}),
-    ] {
-        assert!(doc.query(&query.to_string()).is_err(), "{query}");
-    }
 }

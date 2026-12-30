@@ -1,0 +1,1436 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [
+    {
+      "name": "d1",
+      "expression": "1000 mm",
+      "unit": "mm",
+      "value": 1000.0,
+      "comment": "DerivedComponent1 L",
+      "owner": "F1"
+    },
+    {
+      "name": "d2",
+      "expression": "470 mm",
+      "unit": "mm",
+      "value": 470.0,
+      "comment": "DerivedComponent2 L",
+      "owner": "F2"
+    },
+    {
+      "name": "d3",
+      "expression": "15 mm",
+      "unit": "mm",
+      "value": 15.0,
+      "comment": "Joint1 position",
+      "owner": "F3"
+    },
+    {
+      "name": "d4",
+      "expression": "470 mm",
+      "unit": "mm",
+      "value": 470.0,
+      "comment": "DerivedComponent3 L",
+      "owner": "F4"
+    },
+    {
+      "name": "d5",
+      "expression": "d1 - 15",
+      "unit": "mm",
+      "value": 985.0,
+      "comment": "Joint2 position",
+      "owner": "F5"
+    },
+    {
+      "name": "d6",
+      "expression": "1000 mm",
+      "unit": "mm",
+      "value": 1000.0,
+      "comment": "DerivedComponent4 L",
+      "owner": "F6"
+    },
+    {
+      "name": "d7",
+      "expression": "20 mm",
+      "unit": "mm",
+      "value": 20.0,
+      "comment": "Joint3 position",
+      "owner": "F8"
+    },
+    {
+      "name": "d8",
+      "expression": "6.8 mm",
+      "unit": "mm",
+      "value": 6.8,
+      "comment": "Hole1 diameter",
+      "owner": "F13"
+    },
+    {
+      "name": "d9",
+      "expression": "15 mm",
+      "unit": "mm",
+      "value": 15.0,
+      "comment": "Hole1 depth",
+      "owner": "F13"
+    },
+    {
+      "name": "d10",
+      "expression": "20 mm",
+      "unit": "mm",
+      "value": 20.0,
+      "comment": "Joint6 position",
+      "owner": "F15"
+    },
+    {
+      "name": "d11",
+      "expression": "6.8 mm",
+      "unit": "mm",
+      "value": 6.8,
+      "comment": "Hole2 diameter",
+      "owner": "F20"
+    },
+    {
+      "name": "d12",
+      "expression": "15 mm",
+      "unit": "mm",
+      "value": 15.0,
+      "comment": "Hole2 depth",
+      "owner": "F20"
+    },
+    {
+      "name": "d13",
+      "expression": "180 deg",
+      "unit": "deg",
+      "value": 3.141592653589793,
+      "comment": "Joint9 angle",
+      "owner": "F22"
+    },
+    {
+      "name": "d14",
+      "expression": "d2 - 20",
+      "unit": "mm",
+      "value": 450.0,
+      "comment": "Joint9 position",
+      "owner": "F22"
+    },
+    {
+      "name": "d15",
+      "expression": "6.8 mm",
+      "unit": "mm",
+      "value": 6.8,
+      "comment": "Hole3 diameter",
+      "owner": "F27"
+    },
+    {
+      "name": "d16",
+      "expression": "15 mm",
+      "unit": "mm",
+      "value": 15.0,
+      "comment": "Hole3 depth",
+      "owner": "F27"
+    },
+    {
+      "name": "d17",
+      "expression": "180 deg",
+      "unit": "deg",
+      "value": 3.141592653589793,
+      "comment": "Joint12 angle",
+      "owner": "F29"
+    },
+    {
+      "name": "d18",
+      "expression": "d4 - 20",
+      "unit": "mm",
+      "value": 450.0,
+      "comment": "Joint12 position",
+      "owner": "F29"
+    },
+    {
+      "name": "d19",
+      "expression": "6.8 mm",
+      "unit": "mm",
+      "value": 6.8,
+      "comment": "Hole4 diameter",
+      "owner": "F34"
+    },
+    {
+      "name": "d20",
+      "expression": "15 mm",
+      "unit": "mm",
+      "value": 15.0,
+      "comment": "Hole4 depth",
+      "owner": "F34"
+    }
+  ],
+  "components": [
+    {
+      "uid": "C1",
+      "name": "Profile 30 L=1000",
+      "build": {
+        "role": "profile",
+        "source": "S1",
+        "part": "F1",
+        "bound": [],
+        "added_by": null,
+        "adds": [],
+        "named_after": "Profile 30 L=1000"
+      }
+    },
+    {
+      "uid": "C2",
+      "name": "Profile 30 L=470",
+      "build": {
+        "role": "profile",
+        "source": "S1",
+        "part": "F2",
+        "joint": "F3",
+        "bound": [],
+        "added_by": null,
+        "adds": [],
+        "from": "a",
+        "named_after": "Profile 30 L=470"
+      }
+    },
+    {
+      "uid": "C3",
+      "name": "Profile 30 L=470 (1)",
+      "build": {
+        "role": "profile",
+        "source": "S1",
+        "part": "F4",
+        "joint": "F5",
+        "bound": [],
+        "added_by": null,
+        "adds": [],
+        "from": "b",
+        "named_after": "Profile 30 L=470"
+      }
+    },
+    {
+      "uid": "C4",
+      "name": "Profile 30 L=1000 (1)",
+      "build": {
+        "role": "profile",
+        "source": "S1",
+        "part": "F6",
+        "bound": [],
+        "added_by": null,
+        "adds": [],
+        "named_after": "Profile 30 L=1000"
+      }
+    },
+    {
+      "uid": "C5",
+      "name": "Angle 30",
+      "build": {
+        "role": "connector",
+        "source": "S5",
+        "part": "F7",
+        "joint": "F8",
+        "bound": [],
+        "added_by": null,
+        "adds": [
+          "C6",
+          "C7",
+          "F13"
+        ],
+        "junction": "C2:end_a|C1:slot_x+_1",
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C6",
+      "name": "T-nut B8",
+      "build": {
+        "role": "fastener",
+        "source": "S3",
+        "part": "F9",
+        "joint": "F10",
+        "bound": [],
+        "added_by": "C5",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C7",
+      "name": "Screw M6x12",
+      "build": {
+        "role": "fastener",
+        "source": "S4",
+        "part": "F11",
+        "joint": "F12",
+        "bound": [],
+        "added_by": "C5",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C8",
+      "name": "Angle 30 (1)",
+      "build": {
+        "role": "connector",
+        "source": "S5",
+        "part": "F14",
+        "joint": "F15",
+        "bound": [],
+        "added_by": null,
+        "adds": [
+          "C9",
+          "C10",
+          "F20"
+        ],
+        "junction": "C3:end_a|C1:slot_x+_1",
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C9",
+      "name": "T-nut B8 (1)",
+      "build": {
+        "role": "fastener",
+        "source": "S3",
+        "part": "F16",
+        "joint": "F17",
+        "bound": [],
+        "added_by": "C8",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C10",
+      "name": "Screw M6x12 (1)",
+      "build": {
+        "role": "fastener",
+        "source": "S4",
+        "part": "F18",
+        "joint": "F19",
+        "bound": [],
+        "added_by": "C8",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C11",
+      "name": "Angle 30 (2)",
+      "build": {
+        "role": "connector",
+        "source": "S5",
+        "part": "F21",
+        "joint": "F22",
+        "bound": [],
+        "added_by": null,
+        "adds": [
+          "C12",
+          "C13",
+          "F27"
+        ],
+        "junction": "C2:end_b|C4:slot_x-_1",
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C12",
+      "name": "T-nut B8 (2)",
+      "build": {
+        "role": "fastener",
+        "source": "S3",
+        "part": "F23",
+        "joint": "F24",
+        "bound": [],
+        "added_by": "C11",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C13",
+      "name": "Screw M6x12 (2)",
+      "build": {
+        "role": "fastener",
+        "source": "S4",
+        "part": "F25",
+        "joint": "F26",
+        "bound": [],
+        "added_by": "C11",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C14",
+      "name": "Angle 30 (3)",
+      "build": {
+        "role": "connector",
+        "source": "S5",
+        "part": "F28",
+        "joint": "F29",
+        "bound": [],
+        "added_by": null,
+        "adds": [
+          "C15",
+          "C16",
+          "F34"
+        ],
+        "junction": "C3:end_b|C4:slot_x-_1",
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C15",
+      "name": "T-nut B8 (3)",
+      "build": {
+        "role": "fastener",
+        "source": "S3",
+        "part": "F30",
+        "joint": "F31",
+        "bound": [],
+        "added_by": "C14",
+        "adds": [],
+        "rule": 2
+      }
+    },
+    {
+      "uid": "C16",
+      "name": "Screw M6x12 (3)",
+      "build": {
+        "role": "fastener",
+        "source": "S4",
+        "part": "F32",
+        "joint": "F33",
+        "bound": [],
+        "added_by": "C14",
+        "adds": [],
+        "rule": 2
+      }
+    }
+  ],
+  "occurrences": [
+    {
+      "uid": "O1",
+      "component": "C1",
+      "parent": "C0",
+      "number": 1,
+      "grounded": true
+    },
+    {
+      "uid": "O2",
+      "component": "C2",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O3",
+      "component": "C3",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O4",
+      "component": "C4",
+      "parent": "C0",
+      "number": 1,
+      "transform": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          500.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ],
+      "grounded": true
+    },
+    {
+      "uid": "O5",
+      "component": "C5",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O6",
+      "component": "C6",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O7",
+      "component": "C7",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O8",
+      "component": "C8",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O9",
+      "component": "C9",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O10",
+      "component": "C10",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O11",
+      "component": "C11",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O12",
+      "component": "C12",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O13",
+      "component": "C13",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O14",
+      "component": "C14",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O15",
+      "component": "C15",
+      "parent": "C0",
+      "number": 1
+    },
+    {
+      "uid": "O16",
+      "component": "C16",
+      "parent": "C0",
+      "number": 1
+    }
+  ],
+  "features": [
+    {
+      "uid": "F1",
+      "name": "DerivedComponent1",
+      "component": "C1",
+      "type": "derived_part",
+      "source": "S1",
+      "parameters": {
+        "L": "d1"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F2",
+      "name": "DerivedComponent2",
+      "component": "C2",
+      "type": "derived_part",
+      "source": "S1",
+      "parameters": {
+        "L": "d2"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F3",
+      "name": "Profile 30 L=470 on Profile 30 L=1000",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O2",
+        "geometry": {
+          "mount": "F2:mount(end_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O1",
+        "geometry": {
+          "mount": "F1:mount(slot_x+_1)"
+        }
+      },
+      "flip": true,
+      "position": {
+        "tx": "d3"
+      }
+    },
+    {
+      "uid": "F4",
+      "name": "DerivedComponent3",
+      "component": "C3",
+      "type": "derived_part",
+      "source": "S1",
+      "parameters": {
+        "L": "d4"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F5",
+      "name": "Profile 30 L=470 (1) on Profile 30 L=1000",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O3",
+        "geometry": {
+          "mount": "F4:mount(end_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O1",
+        "geometry": {
+          "mount": "F1:mount(slot_x+_1)"
+        }
+      },
+      "flip": true,
+      "position": {
+        "tx": "d5"
+      }
+    },
+    {
+      "uid": "F6",
+      "name": "DerivedComponent4",
+      "component": "C4",
+      "type": "derived_part",
+      "source": "S1",
+      "parameters": {
+        "L": "d6"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F7",
+      "name": "DerivedComponent5",
+      "component": "C5",
+      "type": "derived_part",
+      "source": "S5",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F8",
+      "name": "Angle 30 on Profile 30 L=470",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O5",
+        "geometry": {
+          "mount": "F7:mount(mount_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O2",
+        "geometry": {
+          "mount": "F2:mount(slot_x+_1)"
+        }
+      },
+      "flip": true,
+      "position": {
+        "tx": "d7"
+      }
+    },
+    {
+      "uid": "F9",
+      "name": "DerivedComponent6",
+      "component": "C6",
+      "type": "derived_part",
+      "source": "S3",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F10",
+      "name": "T-nut B8 on Angle 30",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O6",
+        "geometry": {
+          "mount": "F9:mount(slot)"
+        }
+      },
+      "b": {
+        "occurrence": "O5",
+        "geometry": {
+          "mount": "F7:mount(mount_a)"
+        }
+      }
+    },
+    {
+      "uid": "F11",
+      "name": "DerivedComponent7",
+      "component": "C7",
+      "type": "derived_part",
+      "source": "S4",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F12",
+      "name": "Screw M6x12 on Angle 30",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O7",
+        "geometry": "xy",
+        "frame_override": {
+          "shift": [
+            0.0,
+            0.0,
+            -4.0
+          ]
+        }
+      },
+      "b": {
+        "occurrence": "O5",
+        "geometry": {
+          "mount": "F7:mount(mount_a)"
+        }
+      },
+      "flip": true
+    },
+    {
+      "uid": "F13",
+      "name": "Hole1",
+      "component": "C2",
+      "type": "hole",
+      "placement": {
+        "type": "plane",
+        "plane": {
+          "mount": "F2:mount(end_a)"
+        },
+        "points": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "diameter": "d8",
+      "extent": {
+        "type": "distance",
+        "depth": "d9"
+      }
+    },
+    {
+      "uid": "F14",
+      "name": "DerivedComponent8",
+      "component": "C8",
+      "type": "derived_part",
+      "source": "S5",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F15",
+      "name": "Angle 30 (1) on Profile 30 L=470 (1)",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O8",
+        "geometry": {
+          "mount": "F14:mount(mount_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O3",
+        "geometry": {
+          "mount": "F4:mount(slot_x-_1)"
+        }
+      },
+      "flip": true,
+      "position": {
+        "tx": "d10"
+      }
+    },
+    {
+      "uid": "F16",
+      "name": "DerivedComponent9",
+      "component": "C9",
+      "type": "derived_part",
+      "source": "S3",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F17",
+      "name": "T-nut B8 (1) on Angle 30 (1)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O9",
+        "geometry": {
+          "mount": "F16:mount(slot)"
+        }
+      },
+      "b": {
+        "occurrence": "O8",
+        "geometry": {
+          "mount": "F14:mount(mount_a)"
+        }
+      }
+    },
+    {
+      "uid": "F18",
+      "name": "DerivedComponent10",
+      "component": "C10",
+      "type": "derived_part",
+      "source": "S4",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F19",
+      "name": "Screw M6x12 (1) on Angle 30 (1)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O10",
+        "geometry": "xy",
+        "frame_override": {
+          "shift": [
+            0.0,
+            0.0,
+            -4.0
+          ]
+        }
+      },
+      "b": {
+        "occurrence": "O8",
+        "geometry": {
+          "mount": "F14:mount(mount_a)"
+        }
+      },
+      "flip": true
+    },
+    {
+      "uid": "F20",
+      "name": "Hole2",
+      "component": "C3",
+      "type": "hole",
+      "placement": {
+        "type": "plane",
+        "plane": {
+          "mount": "F4:mount(end_a)"
+        },
+        "points": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "diameter": "d11",
+      "extent": {
+        "type": "distance",
+        "depth": "d12"
+      }
+    },
+    {
+      "uid": "F21",
+      "name": "DerivedComponent11",
+      "component": "C11",
+      "type": "derived_part",
+      "source": "S5",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F22",
+      "name": "Angle 30 (2) on Profile 30 L=470",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O11",
+        "geometry": {
+          "mount": "F21:mount(mount_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O2",
+        "geometry": {
+          "mount": "F2:mount(slot_x+_1)"
+        }
+      },
+      "angle": "d13",
+      "flip": true,
+      "position": {
+        "tx": "d14"
+      }
+    },
+    {
+      "uid": "F23",
+      "name": "DerivedComponent12",
+      "component": "C12",
+      "type": "derived_part",
+      "source": "S3",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F24",
+      "name": "T-nut B8 (2) on Angle 30 (2)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O12",
+        "geometry": {
+          "mount": "F23:mount(slot)"
+        }
+      },
+      "b": {
+        "occurrence": "O11",
+        "geometry": {
+          "mount": "F21:mount(mount_a)"
+        }
+      }
+    },
+    {
+      "uid": "F25",
+      "name": "DerivedComponent13",
+      "component": "C13",
+      "type": "derived_part",
+      "source": "S4",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F26",
+      "name": "Screw M6x12 (2) on Angle 30 (2)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O13",
+        "geometry": "xy",
+        "frame_override": {
+          "shift": [
+            0.0,
+            0.0,
+            -4.0
+          ]
+        }
+      },
+      "b": {
+        "occurrence": "O11",
+        "geometry": {
+          "mount": "F21:mount(mount_a)"
+        }
+      },
+      "flip": true
+    },
+    {
+      "uid": "F27",
+      "name": "Hole3",
+      "component": "C2",
+      "type": "hole",
+      "placement": {
+        "type": "plane",
+        "plane": {
+          "mount": "F2:mount(end_b)"
+        },
+        "points": [
+          [
+            -3.2612801348363973e-16,
+            1.1842378929335003e-16,
+            470.0
+          ]
+        ]
+      },
+      "diameter": "d15",
+      "extent": {
+        "type": "distance",
+        "depth": "d16"
+      }
+    },
+    {
+      "uid": "F28",
+      "name": "DerivedComponent14",
+      "component": "C14",
+      "type": "derived_part",
+      "source": "S5",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F29",
+      "name": "Angle 30 (3) on Profile 30 L=470 (1)",
+      "type": "joint",
+      "kind": "slider",
+      "slide_axis": "x",
+      "a": {
+        "occurrence": "O14",
+        "geometry": {
+          "mount": "F28:mount(mount_a)"
+        }
+      },
+      "b": {
+        "occurrence": "O3",
+        "geometry": {
+          "mount": "F4:mount(slot_x-_1)"
+        }
+      },
+      "angle": "d17",
+      "flip": true,
+      "position": {
+        "tx": "d18"
+      }
+    },
+    {
+      "uid": "F30",
+      "name": "DerivedComponent15",
+      "component": "C15",
+      "type": "derived_part",
+      "source": "S3",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F31",
+      "name": "T-nut B8 (3) on Angle 30 (3)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O15",
+        "geometry": {
+          "mount": "F30:mount(slot)"
+        }
+      },
+      "b": {
+        "occurrence": "O14",
+        "geometry": {
+          "mount": "F28:mount(mount_a)"
+        }
+      }
+    },
+    {
+      "uid": "F32",
+      "name": "DerivedComponent16",
+      "component": "C16",
+      "type": "derived_part",
+      "source": "S4",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F33",
+      "name": "Screw M6x12 (3) on Angle 30 (3)",
+      "type": "joint",
+      "kind": "rigid",
+      "a": {
+        "occurrence": "O16",
+        "geometry": "xy",
+        "frame_override": {
+          "shift": [
+            0.0,
+            0.0,
+            -4.0
+          ]
+        }
+      },
+      "b": {
+        "occurrence": "O14",
+        "geometry": {
+          "mount": "F28:mount(mount_a)"
+        }
+      },
+      "flip": true
+    },
+    {
+      "uid": "F34",
+      "name": "Hole4",
+      "component": "C3",
+      "type": "hole",
+      "placement": {
+        "type": "plane",
+        "plane": {
+          "mount": "F4:mount(end_b)"
+        },
+        "points": [
+          [
+            -3.2612801348363973e-16,
+            1.1842378929335003e-16,
+            470.0
+          ]
+        ]
+      },
+      "diameter": "d19",
+      "extent": {
+        "type": "distance",
+        "depth": "d20"
+      }
+    }
+  ],
+  "bodies": [
+    {
+      "uid": "F1.b0",
+      "name": "Body1"
+    },
+    {
+      "uid": "F2.b0",
+      "name": "Body2"
+    },
+    {
+      "uid": "F4.b0",
+      "name": "Body3"
+    },
+    {
+      "uid": "F6.b0",
+      "name": "Body4"
+    },
+    {
+      "uid": "F7.b0",
+      "name": "Body5"
+    },
+    {
+      "uid": "F9.b0",
+      "name": "Body6"
+    },
+    {
+      "uid": "F11.b0",
+      "name": "Body7"
+    },
+    {
+      "uid": "F14.b0",
+      "name": "Body8"
+    },
+    {
+      "uid": "F16.b0",
+      "name": "Body9"
+    },
+    {
+      "uid": "F18.b0",
+      "name": "Body10"
+    },
+    {
+      "uid": "F21.b0",
+      "name": "Body11"
+    },
+    {
+      "uid": "F23.b0",
+      "name": "Body12"
+    },
+    {
+      "uid": "F25.b0",
+      "name": "Body13"
+    },
+    {
+      "uid": "F28.b0",
+      "name": "Body14"
+    },
+    {
+      "uid": "F30.b0",
+      "name": "Body15"
+    },
+    {
+      "uid": "F32.b0",
+      "name": "Body16"
+    }
+  ],
+  "library_sources": [
+    {
+      "id": "S1",
+      "library": {
+        "library": "example-profiles",
+        "url": "https://example.org/example-profiles.git",
+        "rev": "1111111111111111111111111111111111111111",
+        "label": "v1.0.0",
+        "component": "p30",
+        "path": "profiles/p30.mitcad",
+        "license": "MIT",
+        "designation": "Profile 30 L={L}"
+      },
+      "name": "Profile 30",
+      "design": {
+        "sha256": "34984ea4e38f77f40d5b48f68b13819e2ce6d5a334953f98431855e59497a295",
+        "text": "{\n  \"features\": [\n    {\n      \"corner\": [\n        -15,\n        -15\n      ],\n      \"height\": \"L\",\n      \"length\": \"w\",\n      \"name\": \"Section\",\n      \"operation\": \"new_body\",\n      \"plane\": \"xy\",\n      \"type\": \"box\",\n      \"uid\": \"F1\",\n      \"width\": \"w\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          0,\n          -1\n        ],\n        \"origin\": [\n          0,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          1,\n          0,\n          0\n        ]\n      },\n      \"name\": \"mount:end_a\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F2\"\n    },\n    {\n      \"geometry\": {\n        \"body\": \"F1.b0\",\n        \"face\": \"F1:top\"\n      },\n      \"name\": \"mount:end_b\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F3\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          1,\n          0,\n          0\n        ],\n        \"origin\": [\n          15,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:slot_x+_1\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F4\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          -1,\n          0,\n          0\n        ],\n        \"origin\": [\n          -15,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:slot_x-_1\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F5\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          1,\n          0\n        ],\n        \"origin\": [\n          0,\n          15,\n          0\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:slot_y+_1\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F6\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          -1,\n          0\n        ],\n        \"origin\": [\n          0,\n          -15,\n          0\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:slot_y-_1\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F7\"\n    }\n  ],\n  \"format\": \"mitcad\",\n  \"parameters\": [\n    {\n      \"expression\": \"30 mm\",\n      \"name\": \"w\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"1000 mm\",\n      \"name\": \"L\",\n      \"unit\": \"mm\"\n    }\n  ],\n  \"units\": {\n    \"angle\": \"deg\",\n    \"length\": \"mm\"\n  },\n  \"version\": 2\n}"
+      },
+      "build": {
+        "frames": [
+          {
+            "kind": "end",
+            "name": "end_a"
+          },
+          {
+            "kind": "end",
+            "name": "end_b"
+          },
+          {
+            "kind": "slot",
+            "name": "slot_x+_1"
+          },
+          {
+            "kind": "slot",
+            "name": "slot_x-_1"
+          },
+          {
+            "kind": "slot",
+            "name": "slot_y+_1"
+          },
+          {
+            "kind": "slot",
+            "name": "slot_y-_1"
+          }
+        ],
+        "length": {
+          "max": "6000 mm",
+          "min": "10 mm",
+          "parameter": "L",
+          "stock": [
+            "6000 mm"
+          ]
+        },
+        "mass_per_metre": "0.9 kg",
+        "role": "profile",
+        "section": {
+          "height": "30 mm",
+          "width": "30 mm"
+        },
+        "slot": {
+          "depth": "9 mm",
+          "opening": "8.2 mm"
+        },
+        "system": {
+          "grid": 30,
+          "slot": 8,
+          "type": "B"
+        }
+      },
+      "supplier": "Example supplier",
+      "part_number": "P30"
+    },
+    {
+      "id": "S2",
+      "library": {
+        "library": "example-profiles",
+        "url": "https://example.org/example-profiles.git",
+        "rev": "1111111111111111111111111111111111111111",
+        "label": "v1.0.0",
+        "component": "bracket30",
+        "path": "connectors/bracket30.mitcad",
+        "license": "MIT"
+      },
+      "name": "Bracket 30",
+      "design": {
+        "sha256": "f638bf2c5502648602001891d96a06f9d9463fa188b6edc1a40b635250d079c2",
+        "text": "{\n  \"features\": [\n    {\n      \"corner\": [\n        0,\n        -10\n      ],\n      \"height\": \"a\",\n      \"length\": \"a\",\n      \"name\": \"Block\",\n      \"operation\": \"new_body\",\n      \"plane\": \"xy\",\n      \"type\": \"box\",\n      \"uid\": \"F1\",\n      \"width\": \"b\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          0,\n          -1\n        ],\n        \"origin\": [\n          20,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          1,\n          0,\n          0\n        ]\n      },\n      \"name\": \"mount:mount_a\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F2\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          -1,\n          0,\n          0\n        ],\n        \"origin\": [\n          0,\n          0,\n          20\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:mount_b\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F3\"\n    }\n  ],\n  \"format\": \"mitcad\",\n  \"parameters\": [\n    {\n      \"expression\": \"40 mm\",\n      \"name\": \"a\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"20 mm\",\n      \"name\": \"b\",\n      \"unit\": \"mm\"\n    }\n  ],\n  \"units\": {\n    \"angle\": \"deg\",\n    \"length\": \"mm\"\n  },\n  \"version\": 2\n}"
+      },
+      "build": {
+        "connector": {
+          "fasteners": [
+            {
+              "frame": "mount_a",
+              "nut": {
+                "component": "tnut8",
+                "library": "example-profiles"
+              },
+              "screw": {
+                "component": "screw6",
+                "library": "example-profiles"
+              }
+            }
+          ],
+          "junctions": [
+            "L",
+            "T"
+          ],
+          "machining": [
+            {
+              "frame": "end",
+              "hole": {
+                "depth": "15 mm",
+                "diameter": "6.8 mm"
+              },
+              "on": "a"
+            }
+          ],
+          "mates": [
+            {
+              "frame": "mount_a",
+              "to": "slot"
+            },
+            {
+              "frame": "mount_b",
+              "to": "slot"
+            }
+          ],
+          "space": "inner_corner"
+        },
+        "frames": [
+          {
+            "kind": "face",
+            "name": "mount_a"
+          },
+          {
+            "kind": "face",
+            "name": "mount_b"
+          }
+        ],
+        "role": "connector",
+        "systems": [
+          {
+            "slot": 8,
+            "type": "B"
+          }
+        ]
+      },
+      "supplier": "Example supplier",
+      "part_number": "BR30"
+    },
+    {
+      "id": "S3",
+      "library": {
+        "library": "example-profiles",
+        "url": "https://example.org/example-profiles.git",
+        "rev": "1111111111111111111111111111111111111111",
+        "label": "v1.0.0",
+        "component": "tnut8",
+        "path": "nuts/tnut8.mitcad",
+        "license": "MIT"
+      },
+      "name": "T-nut B8",
+      "design": {
+        "sha256": "7a3a833c6e6d7fb0444c35f60ed6425bc715cee356f8b58673c52c55f66bb03d",
+        "text": "{\n  \"features\": [\n    {\n      \"corner\": [\n        -5,\n        -8\n      ],\n      \"height\": \"nh\",\n      \"length\": \"nl\",\n      \"name\": \"Block\",\n      \"operation\": \"new_body\",\n      \"plane\": \"xy\",\n      \"type\": \"box\",\n      \"uid\": \"F1\",\n      \"width\": \"nw\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          0,\n          1\n        ],\n        \"origin\": [\n          0,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          1,\n          0,\n          0\n        ]\n      },\n      \"name\": \"mount:slot\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F2\"\n    }\n  ],\n  \"format\": \"mitcad\",\n  \"parameters\": [\n    {\n      \"expression\": \"10 mm\",\n      \"name\": \"nl\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"16 mm\",\n      \"name\": \"nw\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"4 mm\",\n      \"name\": \"nh\",\n      \"unit\": \"mm\"\n    }\n  ],\n  \"units\": {\n    \"angle\": \"deg\",\n    \"length\": \"mm\"\n  },\n  \"version\": 2\n}"
+      },
+      "build": {
+        "frames": [
+          {
+            "kind": "slot",
+            "name": "slot"
+          }
+        ],
+        "role": "fastener",
+        "systems": [
+          {
+            "slot": 8,
+            "type": "B"
+          }
+        ]
+      },
+      "supplier": "Example supplier",
+      "part_number": "TN8"
+    },
+    {
+      "id": "S4",
+      "library": {
+        "library": "example-profiles",
+        "url": "https://example.org/example-profiles.git",
+        "rev": "1111111111111111111111111111111111111111",
+        "label": "v1.0.0",
+        "component": "screw6",
+        "path": "screws/screw6.mitcad",
+        "license": "MIT"
+      },
+      "name": "Screw M6x12",
+      "design": {
+        "sha256": "5f353f6d99b80be56534375de5262f3415e506b0d96828d5d53c0694c09f3a41",
+        "text": "{\n  \"features\": [\n    {\n      \"center\": [\n        0,\n        0\n      ],\n      \"diameter\": \"dk\",\n      \"height\": \"k\",\n      \"name\": \"Head\",\n      \"operation\": \"new_body\",\n      \"plane\": \"xy\",\n      \"type\": \"cylinder\",\n      \"uid\": \"F1\"\n    },\n    {\n      \"center\": [\n        0,\n        0\n      ],\n      \"diameter\": \"d\",\n      \"height\": \"shank\",\n      \"name\": \"Shank\",\n      \"operation\": \"join\",\n      \"participants\": [\n        \"F1.b0\"\n      ],\n      \"plane\": \"xy\",\n      \"type\": \"cylinder\",\n      \"uid\": \"F2\"\n    }\n  ],\n  \"format\": \"mitcad\",\n  \"parameters\": [\n    {\n      \"expression\": \"10 mm\",\n      \"name\": \"dk\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"6 mm\",\n      \"name\": \"k\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"6 mm\",\n      \"name\": \"d\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"-12 mm\",\n      \"name\": \"shank\",\n      \"unit\": \"mm\"\n    }\n  ],\n  \"units\": {\n    \"angle\": \"deg\",\n    \"length\": \"mm\"\n  },\n  \"version\": 2\n}"
+      },
+      "supplier": "Example supplier",
+      "part_number": "M6x12"
+    },
+    {
+      "id": "S5",
+      "library": {
+        "library": "example-profiles",
+        "url": "https://example.org/example-profiles.git",
+        "rev": "1111111111111111111111111111111111111111",
+        "label": "v1.0.0",
+        "component": "angle30",
+        "path": "connectors/angle30.mitcad",
+        "license": "MIT"
+      },
+      "name": "Angle 30",
+      "design": {
+        "sha256": "3f4788d97a034fbeae479271855f99f6adf30c71c0933e7087e5b6caaa542b7c",
+        "text": "{\n  \"features\": [\n    {\n      \"corner\": [\n        0,\n        -10\n      ],\n      \"height\": \"t\",\n      \"length\": \"arm\",\n      \"name\": \"Arm a\",\n      \"operation\": \"new_body\",\n      \"plane\": \"xy\",\n      \"type\": \"box\",\n      \"uid\": \"F1\",\n      \"width\": \"wide\"\n    },\n    {\n      \"corner\": [\n        0,\n        -10\n      ],\n      \"height\": \"arm\",\n      \"length\": \"t\",\n      \"name\": \"Arm b\",\n      \"operation\": \"join\",\n      \"participants\": [\n        \"F1.b0\"\n      ],\n      \"plane\": \"xy\",\n      \"type\": \"box\",\n      \"uid\": \"F2\",\n      \"width\": \"wide\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          0,\n          0,\n          -1\n        ],\n        \"origin\": [\n          20,\n          0,\n          0\n        ],\n        \"x_axis\": [\n          1,\n          0,\n          0\n        ]\n      },\n      \"name\": \"mount:mount_a\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F3\"\n    },\n    {\n      \"geometry\": {\n        \"normal\": [\n          -1,\n          0,\n          0\n        ],\n        \"origin\": [\n          0,\n          0,\n          20\n        ],\n        \"x_axis\": [\n          0,\n          0,\n          1\n        ]\n      },\n      \"name\": \"mount:mount_b\",\n      \"type\": \"joint_origin\",\n      \"uid\": \"F4\"\n    }\n  ],\n  \"format\": \"mitcad\",\n  \"parameters\": [\n    {\n      \"expression\": \"40 mm\",\n      \"name\": \"arm\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"20 mm\",\n      \"name\": \"wide\",\n      \"unit\": \"mm\"\n    },\n    {\n      \"expression\": \"4 mm\",\n      \"name\": \"t\",\n      \"unit\": \"mm\"\n    }\n  ],\n  \"units\": {\n    \"angle\": \"deg\",\n    \"length\": \"mm\"\n  },\n  \"version\": 2\n}"
+      },
+      "build": {
+        "connector": {
+          "fasteners": [
+            {
+              "frame": "mount_a",
+              "nut": {
+                "component": "tnut8",
+                "library": "example-profiles"
+              },
+              "screw": {
+                "component": "screw6",
+                "library": "example-profiles"
+              }
+            }
+          ],
+          "junctions": [
+            "L",
+            "T"
+          ],
+          "machining": [
+            {
+              "frame": "end",
+              "hole": {
+                "depth": "15 mm",
+                "diameter": "6.8 mm"
+              },
+              "on": "a"
+            }
+          ],
+          "mates": [
+            {
+              "frame": "mount_a",
+              "to": "slot"
+            },
+            {
+              "frame": "mount_b",
+              "to": "slot"
+            }
+          ],
+          "space": "inner_corner"
+        },
+        "frames": [
+          {
+            "kind": "face",
+            "name": "mount_a"
+          },
+          {
+            "kind": "face",
+            "name": "mount_b"
+          }
+        ],
+        "role": "connector",
+        "systems": [
+          {
+            "slot": 8,
+            "type": "B"
+          }
+        ]
+      },
+      "supplier": "Example supplier",
+      "part_number": "AN30"
+    }
+  ],
+  "preview": {
+    "format": "png",
+    "width": 256,
+    "height": 192,
+    "data": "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"
+  }
+}

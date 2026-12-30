@@ -8,11 +8,8 @@
 # check-all sources: tools/ui-scripts/explode-view.mitcad-ui
 # check-all sources: app/commands/InspectCommands.cpp app/framework/CommandSession.cpp core/model-api/src/analysis.rs
 # Exploded views (mitcad#2113) through the real UI, the shared input script
-# tools/ui-scripts/explode-view.mitcad-ui (also run by
-# tools/ui-windows-explode-view-test.ps1 and
-# tools/ui-macos-explode-view-test.sh) on a design mitcad-cli makes
-# (tools/ui-scripts/explode-view.json): three stacked components and a
-# drawing.
+# tools/ui-scripts/explode-view.mitcad-ui on a design mitcad-cli makes
+# (tools/ui-scripts/explode-view.json): three stacked components and a drawing.
 #   - Explode's panel: Auto Explode makes Explode1 and shows it exploded
 #     with its trail lines; a step added by dragging Explode Step's
 #     Distance arrow; the steps played back to assembled and to the end;
@@ -33,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-explode-view.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-explode-view.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/explode-view.mitcad
 export MITCAD_TEST_WORK=$work

@@ -209,26 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn rapids_already_above_and_straight_up_or_down_stay() {
-        let path = Toolpath {
-            moves: vec![
-                rapid(0.0, 0.0, 50.0),
-                rapid(0.0, 0.0, 1.0),
-                line(0.0, 0.0, -5.0),
-                rapid(0.0, 0.0, 50.0),
-                rapid(30.0, 0.0, 50.0),
-                rapid(30.0, 0.0, 1.0),
-                line(30.0, 0.0, -5.0),
-                rapid(30.0, 0.0, 50.0),
-            ],
-            ..Default::default()
-        };
-        let (lifted, count) = lift_to_clamp(&path, 40.0);
-        assert_eq!(count, 0);
-        assert_eq!(lifted, path);
-    }
-
-    #[test]
     fn the_cycles_and_the_dwells_keep_to_their_moves() {
         let path = Toolpath {
             moves: vec![

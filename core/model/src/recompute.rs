@@ -428,6 +428,38 @@ pub struct Output<S> {
 }
 
 impl<S> Output<S> {
+    /// Where the evaluation saw an occurrence in the component it is placed
+    /// in: inside a flexible occurrence as that places it, in a saved
+    /// Position as the Position does. None: it did not read it.
+    #[doc(hidden)]
+    pub fn placement_read(&self, occurrence: OccurrenceUid) -> Option<Transform> {
+        let mut own = None;
+        for read in &self.reads {
+            let read = match read {
+                Read::InPosition(_, read) => &**read,
+                read => read,
+            };
+            match read {
+                Read::Flexed((_, uid), Some(bits)) if *uid == occurrence => {
+                    return Some(placement_from_bits(bits));
+                }
+                Read::Placement(uid, Some(bits)) if *uid == occurrence => {
+                    own = own.or_else(|| Some(placement_from_bits(bits)));
+                }
+                _ => {}
+            }
+        }
+        own
+    }
+
+    /// Whether the feature moved an occurrence.
+    #[doc(hidden)]
+    pub fn moves(&self, occurrence: OccurrenceUid) -> bool {
+        self.placements.iter().any(|change| match change {
+            PlacementChange::Move(uid, _) | PlacementChange::Set(uid, _) => *uid == occurrence,
+        })
+    }
+
     /// A result of an evaluation that succeeded and gave nothing: those who
     /// make a result name what they set.
     pub(crate) fn empty(version: Version, def_fp: u128, reads: Vec<Read>, time: Duration) -> Self {
@@ -691,6 +723,9 @@ pub enum Read {
     /// ([`rigid_groups_key`], mitcad#7018): what a component Move takes
     /// along.
     RigidGroups(ComponentUid, u128),
+    /// The density of the material a body is made of (as bits), found by
+    /// the design's materials (mitcad#7785): a structure's mass.
+    Density(Box<crate::features::wing_values::DensityOf>, u64),
 }
 
 /// The fingerprint of the rigid groups of `component` before this point,
@@ -756,14 +791,39 @@ pub(crate) fn gravity_bits(state: &DocState) -> Option<[u64; 3]> {
         .map(|g| g.direction.map(f64::to_bits))
 }
 
+/// The density a body is made with as bits, for [`Read::Density`].
+pub(crate) fn density_bits(state: &DocState, of: &crate::features::wing_values::DensityOf) -> u64 {
+    crate::features::wing_values::Densities::of(state)
+        .density(of)
+        .to_bits()
+}
+
+/// Whether a density that a feature of `result` read is another one in
+/// `state` (mitcad#7785): the edits of materials, which recompute nothing
+/// else, then make that feature again.
+pub(crate) fn densities_changed<S>(result: &Recomputed<S>, state: &DocState) -> bool {
+    let outputs = result.results.iter().filter_map(|r| r.output.as_ref());
+    outputs
+        .flat_map(|output| &output.reads)
+        .any(|read| matches!(read, Read::Density(of, bits) if density_bits(state, of) != *bits))
+}
+
 /// A body's print orientation as it was assigned, for [`Read::PrintBed`]:
 /// its print bed face's name (mitcad#731), or its direction's key
-/// (mitcad#2910, `PrintOrientation::key`).
+/// (mitcad#2910, `PrintOrientation::key`) as it is kept, before what moves
+/// the body, with a `*` where no move turns it (mitcad#7673).
 pub(crate) fn print_bed_of(
     attributes: &BTreeMap<BodyUid, crate::document::BodyAttributes>,
     body: BodyUid,
 ) -> Option<String> {
-    crate::document::PrintOrientation::of(attributes.get(&body)?).map(|o| o.key())
+    let attributes = attributes.get(&body)?;
+    let mut key = crate::document::PrintOrientation::of(attributes)?.key();
+    let lies = attributes.print_bed_face.is_none()
+        && attributes.print_down.is_some_and(|d| d.is_as_it_lies());
+    if lies {
+        key.push('*');
+    }
+    Some(key)
 }
 
 /// A placement's matrix as bits, for [`Read::Placement`].
@@ -884,6 +944,7 @@ impl Read {
             Self::Available(uid, there) => env.placements.contains_key(uid) == *there,
             Self::Structure(key) => crate::features::extrude_scope::structure_key(env) == *key,
             Self::RigidGroups(component, key) => rigid_groups_key(env, *component) == *key,
+            Self::Density(of, bits) => env.densities.density(of).to_bits() == *bits,
         }
     }
 
@@ -1071,6 +1132,11 @@ impl Read {
             }
             Self::RigidGroups(component, key) => {
                 fingerprint.u8(33).u32(component.0).u128(*key);
+            }
+            // The value alone: which material has it changes no result.
+            Self::Density(of, bits) => {
+                body(fingerprint.u8(34), of.body);
+                fingerprint.u64(*bits);
             }
         }
     }
@@ -2022,6 +2088,24 @@ impl<S> Default for Recomputed<S> {
 }
 
 impl<S> Recomputed<S> {
+    /// A body as it was before the feature at `position` of the timeline;
+    /// none when the body was not there then.
+    pub(crate) fn body_before(&self, position: usize, body: BodyUid) -> Option<&S> {
+        self.results
+            .iter()
+            .take(position)
+            .rev()
+            .filter_map(|result| result.output.as_deref())
+            .find_map(|output| {
+                output.changes.iter().rev().find_map(|change| match change {
+                    Change::Set(uid, shape) if *uid == body => Some(Some(&shape.value)),
+                    Change::Remove(uid) if *uid == body => Some(None),
+                    _ => None,
+                })
+            })
+            .flatten()
+    }
+
     /// The parameters this recompute's driven dimensions and bound lengths
     /// measured (mitcad#5094, `document/history_reuse.rs`): those that
     /// differ from their reference parameters, and with a resume point
@@ -2045,6 +2129,18 @@ impl<S> Recomputed<S> {
             .get(&component)
             .map(|bodies| bodies.iter().copied().collect())
             .unwrap_or_default()
+    }
+
+    /// The component a body at the marker belongs to.
+    pub(crate) fn component_of(&self, body: BodyUid) -> Option<ComponentUid> {
+        match self.owners.get(&body).copied() {
+            // A machined piece: the component it machines (mitcad#2131).
+            Some(crate::assembly_cut::MACHINED_HOLDER) => self
+                .machined
+                .component_of(body)
+                .map(|(_, component)| component),
+            owner => owner,
+        }
     }
 
     /// Gives `body` to `component`; the component it belonged to before,
@@ -2410,6 +2506,9 @@ pub(crate) fn recompute_after<K: Kernel>(
     crate::joints::finish(&mut done.joints, &done.placements);
     // The rows a later feature moved off warn on their sets (mitcad#3727).
     moved_off::warn(state, &mut done);
+    // The features that hold linked designs' bodies, of what failed in the
+    // designs (mitcad#7658).
+    crate::source_failures::warn(state, &mut done);
     // Names of a coil's faces outside the features that may have been saved
     // for others (mitcad#7056).
     crate::features::tell_elsewhere(kernel, state, &mut done);
@@ -2888,6 +2987,7 @@ impl<'s, S> Walk<'s, S> {
             body_attributes: &state.body_attributes,
             layer_height: state.design_layer_height(),
             gravity: state.gravity.as_ref().map(|g| g.direction),
+            densities: crate::features::wing_values::Densities::of(state),
             print_volume: state.design_print_volume(),
             machined: &self.done.machined,
             tables: &state.tables,
@@ -3153,7 +3253,11 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                 match *head {
                     ChangeHead::Set(uid, version) => {
                         self.touched.push(uid);
-                        let target = output.owners.get(&uid).copied().unwrap_or(target);
+                        // (Each area's of New Components, mitcad#7513.)
+                        let target = match output.owners.get(&uid) {
+                            Some(owner) => *owner,
+                            None => assembly.created_for_body(entry.uid, uid).unwrap_or(target),
+                        };
                         // A Panelize's sheet part this feature takes out
                         // of the sheet list says so (mitcad#3337).
                         let was_part = done.sheets.get(&uid).is_some_and(|s| {
@@ -3371,6 +3475,7 @@ pub(crate) fn read_holds<S>(
         Read::PrintBed(uid, face) => print_bed_of(&state.body_attributes, *uid) == *face,
         Read::PrintLayer(bits) => state.design_layer_height().map(f64::to_bits) == *bits,
         Read::Gravity(bits) => gravity_bits(state) == *bits,
+        Read::Density(of, bits) => density_bits(state, of) == *bits,
         Read::PrintVolume(bits) => print_volume_bits(state) == *bits,
         // A flange appended after the features may name a profile on a
         // flange-wall plane among them (mitcad#1776).

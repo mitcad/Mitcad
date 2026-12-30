@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Mating cosmetic threads in the Interference panel (mitcad#6575), a shared
 # input script of tools/ui-interference-check-test.sh (Linux),
-# tools/ui-windows-interference-check-test.ps1 (Windows) and
-# tools/ui-macos-interference-check-test.sh (macOS), run Docked and Floating
-# on interference-threads.json: Body2's thread fits Body1's first hole,
-# Body3's differs from the second's in pitch, and Body4's fits a countersunk
-# hole whose thread is modelled (mitcad#6703). ASCII only: the Windows runner
-# copies it as ASCII.
+# run Docked and Floating on interference-threads.json: Body2's thread fits
+# Body1's first hole, Body3's differs from the second's in pitch, and Body4's
+# fits a countersunk hole whose thread is modelled (mitcad#6703). ASCII only:
+# the Windows runner copies it as ASCII.
 #   1. Inspect > Interference: Body3's row with the mismatch, the joints of
 #      Body2 and Body4 hidden and counted.
 #   2. Show Threaded Joints: each joint listed with both threads; a row

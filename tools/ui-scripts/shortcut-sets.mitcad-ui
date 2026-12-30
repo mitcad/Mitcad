@@ -16,8 +16,7 @@
 #   4. Travel: F7 opens the overview, which lists F7; E starts Extrude.
 #   5. Desk again, as in 2.
 # shortcut-sets-restart.mitcad-ui goes on after a restart. Run by
-# tools/ui-shortcut-sets-test.sh (Linux),
-# tools/ui-windows-shortcut-sets-test.ps1 (Windows) and
+# tools/ui-shortcut-sets-test.sh (Linux) and
 # tools/ui-macos-shortcut-sets-test.sh (macOS).
 wait-idle 30
 command view.fit
@@ -40,6 +39,13 @@ expect-widget-whole shortcutSetChooser
 expect-widget-whole shortcutSetSaveAs
 expect-accessible-name shortcutSetChooser '^Shortcut set$'
 look-picture shortcut-sets-narrow dialog
+# Remember expanded rows, whole here too, by the keyboard (mitcad#7916).
+expect-widget-whole shortcutRememberExpanded
+expect-widget-property shortcutRememberExpanded checked false
+focus-widget shortcutRememberExpanded
+key space
+wait-log '^Keyboard Shortcuts remember expanded rows: on$'
+expect-setting keyboardShortcuts/rememberExpanded true
 # Tab goes from the chooser to Save As… (on a Mac whose Tab stops at text
 # fields only, to the search).
 tab-focus-value next shortcutSetSaveAs shortcutSearch

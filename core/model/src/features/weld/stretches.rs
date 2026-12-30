@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The stretches of a curved joint edge a fillet weld runs along
-//! (mitcad#7373; reference/solid-features.md "Fillet welds that leave a flat
-//! place out"): where the parts' faces turn so far that they lie nearly flat
+//! (mitcad#7373; reference/solid-features.md "Fillet welds leaving a flat
+//! out"): where the parts' faces turn so far that they lie nearly flat
 //! to each other (a branch pipe set so far to the side that it touches the
 //! main pipe's side), no corner is left for the bead. The bead stops there
 //! and goes on where its section fits again; what it leaves out is a gap,
@@ -20,8 +20,9 @@
 //! The bead of a weld with a gap has its legs bent with the faces
 //! ([`bent_profile`]): in straight steps from point to point they would cut
 //! up to a few micrometres under the round faces between them, which an
-//! interference check finds as an overlap. A weld without a gap keeps the
-//! straight steps.
+//! interference check finds as an overlap. A weld without a gap is lofted in
+//! straight steps reaching into the parts, which are then cut from it
+//! (mitcad#7449).
 
 use mitcad_vec3::{distance, dot, scale};
 
@@ -62,8 +63,8 @@ pub(super) struct Corner {
     pub(super) p: V3,
     pub(super) t: V3,
     /// The first part's contact and side faces' normals there.
-    nf: V3,
-    ng: V3,
+    pub(super) nf: V3,
+    pub(super) ng: V3,
 }
 
 impl Corner {
@@ -503,7 +504,7 @@ pub(super) fn laid_of<K: Kernel>(
     let drifts = |s: &Stretch| {
         s.along
             .iter()
-            .flatten()
+            .flat_map(|along| &along.laid)
             .any(|(at, here)| drift(carried, &joint.path.motion(*at), here) > SECTION_DRIFT)
     };
     if gaps.is_empty() && !laid.iter().any(drifts) {
@@ -623,7 +624,7 @@ mod tests {
         let stretch = |from: f64, to: f64| Stretch {
             from,
             to,
-            along: Some(Vec::new()),
+            along: Some(Sections::default()),
         };
         let edge = |start: V3, end: V3, stretches: Vec<Stretch>| Laid {
             gaps: left_out(&stretches, distance(start, end)),

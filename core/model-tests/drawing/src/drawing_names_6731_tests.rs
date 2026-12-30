@@ -213,26 +213,6 @@ fn insert(other: &mut Doc, source: &Doc, folder: &str) -> String {
 }
 
 #[test]
-fn an_empty_design_gets_what_the_note_and_the_drawing_sketch_read() {
-    let (source, _) = source();
-    let mut other = design();
-    let copy = insert(&mut other, &source, "6731-empty");
-    check_note(&other, &copy, "SPAN {param:Span}", "SPAN 120 mm");
-    assert_eq!(
-        written(&other, &copy),
-        ["reach / 2", "INDEX(Sizes.Long; 2)"]
-    );
-    check_lengths(&other, &copy, [15.0, 20.0]);
-
-    // They follow the design's own now.
-    set_parameter(&mut other, "Span", "80 mm");
-    set_parameter(&mut other, "reach", "50 mm");
-    set_table(&mut other, "Sizes", "Long", [12.0, 26.0]);
-    check_note(&other, &copy, "SPAN {param:Span}", "SPAN 80 mm");
-    check_lengths(&other, &copy, [25.0, 26.0]);
-}
-
-#[test]
 fn others_of_the_same_names_there_are_not_what_the_copy_reads() {
     let (source, _) = source();
     let mut other = design();

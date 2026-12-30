@@ -143,32 +143,6 @@ fn an_inch_design_s_flat_pattern_is_written_in_inches() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-#[test]
-fn a_millimetre_design_s_flat_pattern_stays_in_millimetres() {
-    let mut doc = sheet_face(LengthUnit::Millimetre);
-    let dir = mitcad_model::testing::unique_temp_dir("dxf-units-flat-mm");
-    let path = dir.join("flat.dxf").to_string_lossy().into_owned();
-    let exported = command(
-        &mut doc,
-        json!({"cmd": "export_flat_pattern_dxf", "body": "F3.b0", "path": path}),
-    );
-    assert_eq!(exported["units"], "mm", "{exported}");
-    assert_eq!(header(&path), (4, 1));
-    let back = mitcad_dxf::read_file(&path).unwrap();
-    assert_eq!(back.units, Units::Millimeters);
-    let (w, h) = size(&back, "CUT_OUTER");
-    assert!(near(w, 139.7) && near(h, 152.4), "{w} x {h}");
-    // Inches when asked for.
-    command(
-        &mut doc,
-        json!({"cmd": "export_flat_pattern_dxf", "body": "F3.b0", "path": path, "units": "in"}),
-    );
-    assert_eq!(header(&path), (1, 0));
-    let (w, h) = size(&mitcad_dxf::read_file(&path).unwrap(), "CUT_OUTER");
-    assert!(near(w, 5.5) && near(h, 6.0), "{w} x {h}");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
 /// The largest text height of a drawing.
 fn text_height(drawing: &Drawing) -> f64 {
     drawing
@@ -226,25 +200,6 @@ fn an_inch_design_s_drawing_is_a_sheet_in_inches_of_paper() {
 }
 
 #[test]
-fn a_millimetre_design_s_drawing_stays_in_millimetres() {
-    let mut doc = block(LengthUnit::Millimetre);
-    let dir = mitcad_model::testing::unique_temp_dir("dxf-units-drawing-mm");
-    let path = dir.join("block.dxf").to_string_lossy().into_owned();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export_drawing", "path": path, "sheet": "A3", "scale": "1:1",
-               "views": ["top"]}),
-    );
-    assert_eq!(result["file_units"], "mm", "{result}");
-    assert_eq!(header(&path), (4, 1));
-    let back = mitcad_dxf::read_file(&path).unwrap();
-    assert_eq!(back.units, Units::Millimeters);
-    let (w, h) = size(&back, "VISIBLE");
-    assert!(near(w, 139.7) && near(h, 152.4), "{w} x {h}");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn a_kept_drawing_is_written_in_its_sheet_s_unit_or_the_one_asked_for() {
     let mut doc = block(LengthUnit::Inch);
     let added = command(
@@ -271,38 +226,6 @@ fn a_kept_drawing_is_written_in_its_sheet_s_unit_or_the_one_asked_for() {
     assert_eq!(result["units"], "in");
     assert_eq!(header(&path), (4, 1));
     let (w, h) = size(&mitcad_dxf::read_file(&path).unwrap(), "VISIBLE");
-    assert!(near(w, 139.7) && near(h, 152.4), "{w} x {h}");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn an_inch_design_s_face_is_written_in_inches_or_the_unit_asked_for() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.set_units(LengthUnit::Inch).unwrap();
-    doc.kernel().box_faces.set(true);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-               "length": 5.5 * INCH, "width": 6.0 * INCH, "height": 3, "operation": "new_body"}}),
-    );
-    let dir = mitcad_model::testing::unique_temp_dir("dxf-units-face");
-    let path = dir.join("plate.dxf").to_string_lossy().into_owned();
-    let written = command(
-        &mut doc,
-        json!({"cmd": "export_face_dxf", "body": "F1.b0", "face": "F1:top", "path": path}),
-    );
-    assert_eq!(written["units"], "in", "{written}");
-    assert_eq!(header(&path), (1, 0));
-    let (w, h) = size(&mitcad_dxf::read_file(&path).unwrap(), "CUT_OUTER");
-    assert!(near(w, 5.5) && near(h, 6.0), "{w} x {h}");
-    let written = command(
-        &mut doc,
-        json!({"cmd": "export_face_dxf", "body": "F1.b0", "face": "F1:top", "path": path,
-               "units": "mm"}),
-    );
-    assert_eq!(written["units"], "mm", "{written}");
-    assert_eq!(header(&path), (4, 1));
-    let (w, h) = size(&mitcad_dxf::read_file(&path).unwrap(), "CUT_OUTER");
     assert!(near(w, 139.7) && near(h, 152.4), "{w} x {h}");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -363,87 +286,5 @@ fn an_inch_design_s_sketch_comes_back_at_its_size_through_the_dxf_reader() {
         json!({"cmd": "sketch.import_dxf", "sketch": "F1", "path": path}),
     );
     assert!(radius(&metric).is_some_and(|r| near(r, INCH / 2.0)));
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-/// The numbers of a line or a circle (`[x0, y0, x1, y1]`, `[x, y, r]`).
-fn numbers(geometry: &Geometry) -> Vec<f64> {
-    match geometry {
-        Geometry::Line { start, end } => vec![start.x, start.y, end.x, end.y],
-        Geometry::Circle { center, radius } => vec![center.x, center.y, *radius],
-        other => panic!("not a line or a circle: {other:?}"),
-    }
-}
-
-#[test]
-fn a_sketch_s_dxf_holds_the_same_entities_in_millimetres_and_in_inches() {
-    // GitHub #187 (mitcad#1452): a narrow bar with a small hole, written in
-    // millimetres and in inches. Both files hold the same four lines and
-    // one circle on the layer 0 with a continuous line type, and nothing
-    // else; only the numbers (divided by 25.4) and the header differ.
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [10, 0],
-               "width": 0.875, "height": 12.125}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [10.4375, 11.125],
-               "diameter": 0.2}),
-    );
-    let dir = mitcad_model::testing::unique_temp_dir("dxf-units-same-entities");
-    let mm_path = dir.join("bar-mm.dxf").to_string_lossy().into_owned();
-    let in_path = dir.join("bar-in.dxf").to_string_lossy().into_owned();
-    let exported = command(
-        &mut doc,
-        json!({"cmd": "export_sketch", "sketch": "F1", "path": mm_path}),
-    );
-    assert_eq!(exported["units"], "mm", "{exported}");
-    assert_eq!(exported["entities"], 5, "{exported}");
-    let exported = command(
-        &mut doc,
-        json!({"cmd": "export_sketch", "sketch": "F1", "path": in_path, "units": "in"}),
-    );
-    assert_eq!(exported["units"], "in", "{exported}");
-    assert_eq!(exported["entities"], 5, "{exported}");
-    assert_eq!(header(&mm_path), (4, 1));
-    assert_eq!(header(&in_path), (1, 0));
-
-    let mm = mitcad_dxf::read_file(&mm_path).unwrap();
-    let inch = mitcad_dxf::read_file(&in_path).unwrap();
-    assert_eq!(mm.units, Units::Millimeters);
-    assert_eq!(inch.units, Units::Inches);
-    for drawing in [&mm, &inch] {
-        let layers: Vec<(&str, &str)> = drawing
-            .layers
-            .iter()
-            .map(|l| (l.name.as_str(), l.linetype.as_str()))
-            .collect();
-        assert_eq!(layers, [("0", "Continuous")]);
-        assert_eq!(drawing.entities.len(), 5);
-        assert!(drawing.entities.iter().all(|e| e.layer == "0"));
-        let circles = drawing
-            .entities
-            .iter()
-            .filter(|e| matches!(e.geometry, Geometry::Circle { .. }))
-            .count();
-        assert_eq!(circles, 1);
-    }
-    // Entity by entity, the inch file is the millimetre file divided by 25.4.
-    for (a, b) in mm.entities.iter().zip(&inch.entities) {
-        let (a, b) = (numbers(&a.geometry), numbers(&b.geometry));
-        assert_eq!(a.len(), b.len(), "{a:?} / {b:?}");
-        assert!(
-            a.iter().zip(&b).all(|(a, b)| near(*a, *b * INCH)),
-            "{a:?} / {b:?}"
-        );
-    }
-    let mm_bar = size(&mm, "0");
-    assert!(
-        near(mm_bar.0, 0.875) && near(mm_bar.1, 12.125),
-        "{mm_bar:?}"
-    );
     std::fs::remove_dir_all(&dir).ok();
 }

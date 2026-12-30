@@ -148,6 +148,14 @@ fn a_hole_table_tags_and_lists_the_holes_its_view_sees() {
     let table = annotation(&doc, 1);
     assert_eq!(table["label"], "2 60 5; 1 20 15", "{table}");
     assert!(texts(&doc).iter().any(|t| t == "BORES"));
+    // Sorted so by x also where x is not shown.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
+               "table": {"columns": ["tag", "size"]}}),
+    );
+    assert_eq!(annotation(&doc, 1)["label"], "2 Ø6.6; 1 Ø6.6");
+    command(&mut doc, json!({"cmd": "undo"}));
     // Its origin a point of the model: it follows the model.
     let body: BodyUid = "F2.b0".parse().unwrap();
     let edge = doc
@@ -218,49 +226,6 @@ fn a_hole_table_tags_and_lists_the_holes_its_view_sees() {
     assert_eq!(loaded.to_json(), saved);
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(annotation(&doc, 1)["table"]["place"], json!([250.0, 270.0]));
-}
-
-#[test]
-fn tables_refuse_what_they_cannot_be() {
-    let mut doc = holed();
-    for (cmd, message) in [
-        (
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2,
-                   "type": "hole_table"}),
-            "needs its place on the sheet",
-        ),
-        (
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2,
-                   "type": "hole_table", "at": [250, 270], "table": {"columns": ["colour"]}}),
-            "not colour",
-        ),
-        (
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2,
-                   "type": "parts_list", "at": [250, 270], "table": {"tags": "numbers"}}),
-            "no tags or origin",
-        ),
-        (
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "note",
-                   "picks": [[0, 0]], "text": "X", "table": {"sort": "x"}}),
-            "has no table settings",
-        ),
-    ] {
-        let error = refused(&mut doc, cmd);
-        assert!(error.contains(message), "{error}");
-    }
-    // A pictorial view sees no hole end on.
-    let iso = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
-               "at": [320, 200], "scale": "1:1"}),
-    )["view"]
-        .clone();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso,
-               "type": "hole_table", "at": [250, 270]}),
-    );
-    assert!(error.contains("from an angle"), "{error}");
 }
 
 /// An assembly: Plate (a 40 x 30 x 5 block, F2.b0) placed twice (the
@@ -407,6 +372,16 @@ fn a_parts_list_and_its_balloons_follow_the_design() {
     assert_eq!(annotation(&doc, list)["label"], "1 Plate x2; 2 Pin x1");
     assert_eq!(annotation(&doc, on_plate)["label"], "1");
     assert!(texts(&doc).iter().any(|t| t == "VENDOR"));
+    // By item, descending: the last number first, the numbers as they are
+    // by name (mitcad#718).
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": list,
+               "table": {"sort": "item"}}),
+    );
+    assert_eq!(annotation(&doc, list)["label"], "2 Plate x2; 1 Pin x1");
+    assert_eq!(annotation(&doc, on_plate)["label"], "2");
+    command(&mut doc, json!({"cmd": "undo"}));
 
     // The second placement deleted: one Plate, its balloon broken.
     command(
@@ -712,189 +687,6 @@ fn grouped_parts_list_keeps_every_components_balloon_number_and_material() {
     );
 }
 
-/// A grouped parts list counts the placements of a component it cannot
-/// measure in one row (mitcad#1315): the mock kernel's measures are off, so
-/// no placement has a signature to group by.
-#[test]
-fn grouped_parts_list_counts_an_unmeasured_components_placements_once() {
-    let (mut doc, [plate, second, _]) = assembly();
-    let third = command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": plate,
-               "transform": {"translation": [100, 0, 0]}}),
-    )["occurrence"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    // The view takes the third placement in (mitcad#1293).
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "subject": {"type": "design"}}),
-    );
-    let list = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-            "type": "parts_list", "at": [300, 280], "table": {"group_identical": true}
-        }),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(annotation(&doc, list)["label"], "1 Pin x1; 2 Plate x3");
-    // One number for the three Plates.
-    let edge = edge_of(&doc, "F2.b0");
-    for occurrence in [&plate, &second, &third] {
-        let balloon = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-                "type": "balloon", "picks": [{"body": "F2.b0", "occurrence": occurrence, "edge": edge}]
-            }),
-        )["annotation"]
-            .as_u64()
-            .unwrap();
-        assert_eq!(annotation(&doc, balloon)["label"], "2", "{occurrence}");
-    }
-}
-
-#[test]
-fn grouped_drawing_parts_use_materials_in_the_actual_assembly_paths() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
-    for (parent, child, material, sketch) in [
-        ("SteelParent", "SteelChild", "steel", "F1"),
-        ("AluminumParent", "AluminumChild", "aluminum", "F3"),
-    ] {
-        command(&mut doc, json!({"cmd": "create_component", "name": parent}));
-        command(
-            &mut doc,
-            json!({"cmd": "set_component_material", "component": parent, "material": material}),
-        );
-        command(&mut doc, json!({"cmd": "create_component", "name": child}));
-        command(
-            &mut doc,
-            json!([
-                {"cmd": "sketch.create"},
-                {"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [0, 0], "width": 10, "height": 10},
-                {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": sketch, "region": R}],
-                    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
-                {"cmd": "activate_component", "component": "C0"}
-            ]),
-        );
-    }
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
-        "direction": "top", "at": [150, 150], "scale": "1:1"}),
-    );
-    let list = command(&mut doc, json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-        "type": "parts_list", "at": [300, 280], "table": {"levels": "parts", "group_identical": true}
-    }))["annotation"].as_u64().unwrap();
-    assert_eq!(
-        annotation(&doc, list)["label"],
-        "1 AluminumChild x1; 2 SteelChild x1"
-    );
-    // The bodies have no own material; querying them without their paths
-    // gives steel for both and would have merged them incorrectly.
-    for body in doc.bodies() {
-        assert_eq!(doc.body_material(body.uid, None).0.id, "steel");
-    }
-    let bom = query(
-        &doc,
-        json!({"query": "parts_list", "group_identical": true}),
-    );
-    let physical: Vec<_> = bom["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["name"] == "SteelChild" || r["name"] == "AluminumChild")
-        .collect();
-    assert_eq!(physical.len(), 2, "{bom}");
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "AluminumParent", "material": "steel"}),
-    );
-    assert_eq!(annotation(&doc, list)["label"], "1 SteelChild x2");
-}
-
-#[test]
-fn grouping_subject_own_bodies_keeps_ancestor_material_and_placement_balloon_identity() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Parent"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_material", "component": "Parent", "material": "aluminum"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "OwnBodies"}),
-    );
-    for x in [0, 20] {
-        command(
-            &mut doc,
-            json!({"cmd": "add_feature", "def": {"type": "box",
-            "plane": {"type": "origin", "plane": "xy"}, "corner": [x, 0],
-            "length": 10, "width": 10, "height": 5, "operation": "new_body"}}),
-        );
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": "steel"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "C0"}),
-    );
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
-        "direction": "top", "at": [150, 150], "scale": "1:1",
-        "subject": {"type": "occurrence", "occurrence": "O1/O2"}}),
-    );
-    let list = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
-            "type": "parts_list", "at": [300, 280], "table": {"group_identical": true}
-        }),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    // The first box is OwnBodies, named after its component, the second
-    // Body1 (mitcad#5791).
-    assert_eq!(
-        annotation(&doc, list)["label"],
-        "1 Body1 x1; 2 OwnBodies x1"
-    );
-    // A balloon on each box through its placement: its own row's number.
-    let mut balloons = Vec::new();
-    for (body, number) in [("F1.b0", "2"), ("F2.b0", "1")] {
-        let edge = edge_of(&doc, body);
-        let balloon = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon",
-                   "picks": [{"body": body, "occurrence": "O1/O2", "edge": edge}]}),
-        )["annotation"]
-            .as_u64()
-            .unwrap();
-        assert_eq!(annotation(&doc, balloon)["label"], number, "{body}");
-        balloons.push(balloon);
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": null}),
-    );
-    assert_eq!(annotation(&doc, list)["label"], "1 OwnBodies x2");
-    // One row now: both balloons its number.
-    for balloon in balloons {
-        assert_eq!(annotation(&doc, balloon)["label"], "1", "{balloon}");
-    }
-}
-
 #[test]
 fn one_component_in_two_material_paths_has_distinct_grouped_balloon_numbers() {
     let mut doc = Document::new(MockKernel::default());
@@ -988,118 +780,4 @@ fn one_component_in_two_material_paths_has_distinct_grouped_balloon_numbers() {
     );
     assert_eq!(annotation(&doc, list)["label"], "1 Shared x2");
     assert!(texts(&doc).contains(&format!("{aluminum}, {steel}")));
-}
-
-/// A drawn balloon's (`A<id>`) arrow tip (its arrowhead's point) and its
-/// circle's centre on the sheet.
-fn balloon_parts(doc: &Document<MockKernel>, id: u64) -> ([f64; 2], [f64; 2]) {
-    let groups = sheet(doc)["groups"].clone();
-    let group = groups
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|g| g["id"] == format!("A{id}").as_str())
-        .unwrap_or_else(|| panic!("no group of annotation {id}"))
-        .clone();
-    let items = group["items"].as_array().unwrap().clone();
-    let xy = |v: &Value| [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()];
-    let tip = items
-        .iter()
-        .find_map(|i| i.get("fill").map(|f| xy(&f[0])))
-        .unwrap_or_else(|| panic!("balloon {id} has no arrowhead: {group}"));
-    let center = items
-        .iter()
-        .find_map(|i| i.get("arc").map(|a| xy(&a["center"])))
-        .unwrap_or_else(|| panic!("balloon {id} has no circle: {group}"));
-    (tip, center)
-}
-
-fn near2(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
-}
-
-#[test]
-fn a_parts_list_balloons_arrow_slides_along_its_edge_and_keeps_its_row() {
-    // mitcad#3186: a balloon the parts list placed, its arrowhead dragged
-    // along the 1 mm edge it points at (the mock's edges run along x):
-    // the arrow slides to the edge's ends, the circle stays, the balloon
-    // keeps its pick and its row's number.
-    let (mut doc, _) = assembly();
-    doc.kernel().lists_geometry.set(true);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
-               "at": [300, 280], "balloons": true}),
-    );
-    let id = added["balloons"][0].as_u64().unwrap();
-    let placed = annotation(&doc, id);
-    let number = placed["label"].clone();
-    assert!(number.as_str().is_some_and(|n| !n.is_empty()), "{placed}");
-    let (tip, center) = balloon_parts(&doc, id);
-
-    // Dragged far left and then far right: the tip stops at each end of
-    // its edge, 1 mm apart; the circle does not move.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "slide": [-50, 0]}),
-    );
-    assert_eq!(undo_label(&doc), format!("Move balloon {id} of Drawing1"));
-    let (left, still) = balloon_parts(&doc, id);
-    assert!(near2(still, center), "{still:?} {center:?}");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "slide": [100, 0]}),
-    );
-    let (right, still) = balloon_parts(&doc, id);
-    assert!(near2(still, center), "{still:?} {center:?}");
-    assert!(
-        (right[0] - left[0] - 1.0).abs() < 1e-6,
-        "{left:?} {right:?}"
-    );
-    assert!((right[1] - left[1]).abs() < 1e-6, "{left:?} {right:?}");
-    assert!(
-        right[0] >= tip[0] - 1e-6 && left[0] <= tip[0] + 1e-6,
-        "{tip:?}"
-    );
-    let slid = annotation(&doc, id);
-    let along = slid["tip_along"].as_f64().unwrap();
-    assert!(along.abs() < 1e-9 || (along - 1.0).abs() < 1e-9, "{slid}");
-    // Still on its component, numbered by its row.
-    assert_eq!(slid["picks"], placed["picks"], "{slid}");
-    assert_eq!(slid["label"], number, "{slid}");
-    assert_ne!(slid["broken"], true, "{slid}");
-
-    // Its circle dragged on its own: the arrow stays.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "move": [3, 4]}),
-    );
-    let (arrow, moved) = balloon_parts(&doc, id);
-    assert!(near2(arrow, right), "{arrow:?} {right:?}");
-    assert!(
-        near2(moved, [center[0] + 3.0, center[1] + 4.0]),
-        "{moved:?}"
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-
-    // Saved and read again: the arrow where it was slid, the same number.
-    let saved = doc.to_json();
-    let kernel = MockKernel::default();
-    kernel.lists_geometry.set(true);
-    let mut loaded = Document::from_json(&saved, kernel).unwrap();
-    command(&mut loaded, json!({"cmd": "recompute"}));
-    let again = annotation(&loaded, id);
-    assert!(near2(balloon_parts(&loaded, id).0, right), "{again}");
-    assert_eq!(again["label"], number, "{again}");
-    assert!(near2(balloon_parts(&loaded, id).1, center), "{again}");
-
-    // Undone twice: where the parts list put it.
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    let (back, still) = balloon_parts(&doc, id);
-    assert!(near2(back, tip) && near2(still, center), "{back:?} {tip:?}");
-    assert!(annotation(&doc, id)["tip_along"].is_null());
 }

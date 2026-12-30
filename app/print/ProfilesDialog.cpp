@@ -317,7 +317,10 @@ ProfilesPanel::ProfilesPanel(PrintItemsHost& host, const QString& kind, const QS
     const QString shown = value.isNull() ? QStringLiteral("cleared")
                                          : (printKey != nullptr ? printValueText(*printKey, value)
                                                                 : value.toVariant().toString());
-    edit({{QStringLiteral("values"), QJsonObject{{key, value}}}}, QStringLiteral("%1 = %2").arg(key, shown), key);
+    // 100 % infill brings a pattern that works with it (mitcad#7719).
+    QString note;
+    const QJsonObject values = m_form->valuesWith(key, value, &note);
+    edit({{QStringLiteral("values"), values}}, QStringLiteral("%1 = %2").arg(key, shown), key, note);
   });
   connect(m_form, &SettingsForm::resetAllRequested, this, [this](const QJsonObject& values) {
     edit({{QStringLiteral("values"), values}},
@@ -791,14 +794,14 @@ void ProfilesPanel::setMessage(const QString& message, bool error) {
   }
 }
 
-void ProfilesPanel::edit(const QJsonObject& change, const QString& what, const QString& field) {
+void ProfilesPanel::edit(const QJsonObject& change, const QString& what, const QString& field, const QString& note) {
   const LibraryItem* item = current();
   if (item == nullptr || item->readOnly) {
     return;
   }
   const LibraryItem target = *item;
   // Not while the field that changed still handles its signal.
-  TestSync::singleShot(0, this, onceReadable(this, [this, target, change, what, field] {
+  TestSync::singleShot(0, this, onceReadable(this, [this, target, change, what, field, note] {
     if (!canChange()) {
       refresh();
       return;
@@ -823,6 +826,10 @@ void ProfilesPanel::edit(const QJsonObject& change, const QString& what, const Q
       qDebug().noquote() << QStringLiteral("Profile %1 (%2) %3").arg(target.name, target.place, what);
     }
     refresh();
+    if (done && !note.isEmpty()) {
+      setMessage(note, false);
+      qDebug().noquote() << QStringLiteral("%1 note: %2").arg(m_log, note);
+    }
     if (!done && !field.isEmpty() && !m_host->lastCancelled()) {
       // A refusal of a setting under its field (mitcad#655).
       setMessage(QString());

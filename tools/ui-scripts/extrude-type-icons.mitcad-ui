@@ -10,11 +10,10 @@
 #      Extrude again.
 #   3. The open spline clicked with Type Extrude: Type is set to Thin
 #      Extrude by itself (mitcad#2594) and its button is pressed.
-#   4. With Preferences › Extrude › Use drop-down lists for Extrude options
+#   4. With Preferences › Design › Use drop-down lists for command options
 #      on, Type is a drop-down of the same two options, and it, Start,
 #      Direction, Extent and Operation are level with their labels.
-# Run by tools/ui-extrude-type-icons-test.sh (Docked and Floating) and
-# tools/ui-extrude-icon-rows-look.sh (the pictures).
+# Run by tools/ui-extrude-icon-rows-look.sh (the pictures).
 expect-ever 'View area'
 wait-idle
 set-setting panels/extrudeDropDowns false

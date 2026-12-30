@@ -53,6 +53,13 @@
     QT_TRANSLATE_NOOP("Choice", "Elliptical"),
     QT_TRANSLATE_NOOP("Choice", "Raked"),
     QT_TRANSLATE_NOOP("Choice", "Pointed"),
+    QT_TRANSLATE_NOOP("Choice", "Guided"),
+    QT_TRANSLATE_NOOP("Choice", "Winglet"),
+    QT_TRANSLATE_NOOP("Choice", "Same as Last Station"),
+    QT_TRANSLATE_NOOP("Choice", "Sketch Profile"),
+    QT_TRANSLATE_NOOP("Choice", "Break"),
+    QT_TRANSLATE_NOOP("Choice", "Tangent"),
+    QT_TRANSLATE_NOOP("Choice", "Smooth"),
     QT_TRANSLATE_NOOP("Choice", "Half Wing"),
     QT_TRANSLATE_NOOP("Choice", "Mirrored Half"),
     QT_TRANSLATE_NOOP("Choice", "Both Halves"),
@@ -129,6 +136,18 @@ const QString kFlat = QStringLiteral("flat");
 const QString kAlignment = QStringLiteral("wingtip_alignment");
 const QString kAlignmentRatio = QStringLiteral("wingtip_alignment_ratio");
 const QString kNone = QStringLiteral("none");
+const QString kGuided = QStringLiteral("guided");
+const QString kWinglet = QStringLiteral("winglet");
+// Beside a guide's picks: the path as the definition has it, or why the
+// picks are none.
+const QString kGuidePath = QStringLiteral("_path");
+const QString kGuideError = QStringLiteral("error");
+const QString kEndShape = QStringLiteral("wingtip_end_shape");
+const QString kEndSketch = QStringLiteral("wingtip_sketch_profile");
+const QString kEndPrefix = QStringLiteral("wingtip_end_");
+const QString kDrawn = QStringLiteral("sketch");
+const QString kTransition = QStringLiteral("transition");
+const QString kBreak = QStringLiteral("break");
 const QString kSymmetry = QStringLiteral("symmetry");
 const QString kHalf = QStringLiteral("half");
 const QString kBoth = QStringLiteral("both");
@@ -175,8 +194,7 @@ bool ownTip(const CommandState& state) { return state.choice(kTipShape) == kOwn;
 bool hasArc(const CommandState& state) { return state.choice(kDistribution) == kElliptical; }
 bool makesBodies(const CommandState& state) {
   const QString operation = state.choice(QStringLiteral("operation"));
-  return operation.isEmpty() || operation == QLatin1String("new_body") ||
-         operation == QLatin1String("new_component");
+  return operation.isEmpty() || operationMakesBodies(operation);
 }
 
 // The number of an id "p2".
@@ -222,6 +240,9 @@ struct TipValue {
   const char* tooltip = "";
   ValueKind kind = ValueKind::Length;
   QStringList types; // those that have it
+  QString row{};     // its row's id after `wingtip_` where that is another
+
+  QString key() const { return kWingtipPrefix + (row.isEmpty() ? id : row); }
 };
 
 const std::vector<TipValue>& tipValues() {
@@ -259,9 +280,39 @@ const std::vector<TipValue>& tipValues() {
       {QStringLiteral("trailing_edge_radius"), QT_TRANSLATE_NOOP("QObject", "Trailing Radius"),
        QT_TRANSLATE_NOOP("QObject", "Rounds the end's corner at the trailing edge, seen from above"),
        ValueKind::Length, {raked}},
+      // A winglet's height, sweep and chord are other things than those
+      // above: with rows of their own, none goes over to it.
+      {QStringLiteral("height"), QT_TRANSLATE_NOOP("QObject", "Height"),
+       QT_TRANSLATE_NOOP("QObject", "Along the winglet from the last station to its tip, the bend with it"),
+       ValueKind::Length, {kWinglet}, QStringLiteral("winglet_height")},
+      {QStringLiteral("cant_angle"), QT_TRANSLATE_NOOP("QObject", "Cant Angle"),
+       QT_TRANSLATE_NOOP("QObject", "0° goes straight on outwards, 90° up; negative: down"), ValueKind::Angle,
+       {kWinglet}, QStringLiteral("winglet_cant_angle")},
+      {QStringLiteral("sweep_angle"), QT_TRANSLATE_NOOP("QObject", "Winglet Sweep"),
+       QT_TRANSLATE_NOOP("QObject", "Of the winglet's quarter chord line; positive goes towards the trailing edge"),
+       ValueKind::Angle, {kWinglet}, QStringLiteral("winglet_sweep_angle")},
+      {QStringLiteral("toe_angle"), QT_TRANSLATE_NOOP("QObject", "Toe Angle"),
+       QT_TRANSLATE_NOOP("QObject", "The winglet's incidence above its bend; positive turns its leading edge to the "
+                                    "wing's upper side"),
+       ValueKind::Angle, {kWinglet}, QStringLiteral("winglet_toe_angle")},
+      {QStringLiteral("chord"), QT_TRANSLATE_NOOP("QObject", "Winglet Tip Chord"),
+       QT_TRANSLATE_NOOP("QObject", "The length of the winglet's end from the leading to the trailing edge"),
+       ValueKind::Length, {kWinglet}, QStringLiteral("winglet_chord")},
+      {QStringLiteral("twist_angle"), QT_TRANSLATE_NOOP("QObject", "Winglet Twist"),
+       QT_TRANSLATE_NOOP("QObject", "The incidence of the winglet's end less Toe Angle"), ValueKind::Angle,
+       {kWinglet}, QStringLiteral("winglet_twist_angle")},
+      {QStringLiteral("junction_radius"), QT_TRANSLATE_NOOP("QObject", "Junction Radius"),
+       QT_TRANSLATE_NOOP("QObject", "The smallest radius of the bend between the wing and the winglet"),
+       ValueKind::Length, {kWinglet}, QStringLiteral("winglet_junction_radius")},
   };
   return values;
 }
+
+// ---- The wingtips with a profile of their own ----
+
+bool guided(const CommandState& state) { return state.choice(kWingtip) == kGuided; }
+bool winglet(const CommandState& state) { return state.choice(kWingtip) == kWinglet; }
+bool hasEndProfile(const CommandState& state) { return guided(state) || winglet(state); }
 
 // The types whose end has a point to put on a line of the last panel.
 bool tipCanAlign(const CommandState& state) {
@@ -282,6 +333,16 @@ bool tipHas(const TipValue& value, const CommandState& state) {
 QString tipDefault(const TipValue& value, const CommandState& state, const EditedRows& rows,
                    const CommandContext& context) {
   const QString type = state.choice(kWingtip);
+  if (type == kWinglet) {
+    if (value.kind == ValueKind::Angle) {
+      return value.id == QLatin1String("cant_angle")    ? QStringLiteral("90°")
+             : value.id == QLatin1String("sweep_angle") ? QStringLiteral("30°")
+                                                        : QStringLiteral("0°");
+    }
+    const double share = value.id == QLatin1String("height") ? 1.0 : value.id == QLatin1String("chord") ? 0.5 : 0.15;
+    const double length = share * wingStations(state, rows).back().chord;
+    return std::isfinite(length) ? designLength(length, context) : QString();
+  }
   if (value.id == QLatin1String("extension")) {
     const double share = type == QLatin1String("beveled")   ? 0.1
                          : type == QLatin1String("pointed") ? 0.5
@@ -367,6 +428,9 @@ bool addSection(QJsonArray& sections, const CommandState& row, Built& result) {
   if (row.checked(kOwnEdge) && !addAirfoilTrailingEdge(section, row, kStationPrefix, result)) {
     return false;
   }
+  if (const QString next = row.choice(kTransition); !next.isEmpty() && next != kBreak) {
+    section.insert(kTransition, next);
+  }
   sections.append(section);
   return true;
 }
@@ -416,12 +480,54 @@ QString bodiesOf(const CommandState& state) {
   return fits ? bodies : kJoined;
 }
 
-void addTipAndHalves(QJsonObject& def, const CommandState& state) {
+// A guided wingtip's curves and the profile a wingtip ends with.
+bool addTipPicks(QJsonObject& tip, const CommandState& state, Built& result) {
+  if (guided(state)) {
+    for (const WingGuide& guide : wingGuides()) {
+      const QJsonObject path = state.object(guide.input + kGuidePath);
+      if (path.contains(kGuideError)) {
+        result = Built::failure(path.value(kGuideError).toString(), guide.input);
+        return false;
+      }
+      if (path.isEmpty()) {
+        const bool leading = guide.input == wingGuides().front().input;
+        result = Built::asking(leading ? QObject::tr("Pick the curve that the wingtip's leading edge follows.")
+                                       : QObject::tr("Pick the curve that the wingtip's trailing edge follows."),
+                               guide.input);
+        return false;
+      }
+      tip.insert(guide.field, path);
+    }
+  }
+  if (!hasEndProfile(state)) {
+    return true;
+  }
+  const QString shape = state.choice(kEndShape);
+  if (shape == kOwn) {
+    return addProfile(tip, state, kEndPrefix, kProfile, result);
+  }
+  if (shape == kAsRoot) {
+    tip.insert(kProfile, kRoot);
+  } else if (shape == kDrawn) {
+    const Selection picked = state.items(kEndSketch);
+    if (picked.isEmpty()) {
+      result = Built::asking(QObject::tr("Pick the sketch profile that the wingtip ends with."), kEndSketch);
+      return false;
+    }
+    tip.insert(kProfile, picked.first().reference());
+  }
+  return true;
+}
+
+bool addTipAndHalves(QJsonObject& def, const CommandState& state, Built& result) {
   const QString type = state.choice(kWingtip);
   if (!type.isEmpty() && type != kFlat) {
     QJsonObject tip{{QStringLiteral("type"), type}};
+    if (!addTipPicks(tip, state, result)) {
+      return false;
+    }
     for (const TipValue& value : tipValues()) {
-      const QString expression = state.expression(kWingtipPrefix + value.id).trimmed();
+      const QString expression = state.expression(value.key()).trimmed();
       if (tipHas(value, state) && !expression.isEmpty()) {
         tip.insert(value.id, expression);
       }
@@ -446,6 +552,7 @@ void addTipAndHalves(QJsonObject& def, const CommandState& state) {
   if (const QString bodies = bodiesOf(state); bodies != kJoined) {
     def.insert(QStringLiteral("bodies"), bodies);
   }
+  return true;
 }
 
 // ---- Loading ----
@@ -494,7 +601,8 @@ bool needsSections(const QJsonObject& def) {
     return true;
   }
   for (const QString& key :
-       {QStringLiteral("name"), QStringLiteral("station_name"), kReferenceRatio, kIncidence, kTwistAxis, kEdge}) {
+       {QStringLiteral("name"), QStringLiteral("station_name"), kReferenceRatio, kIncidence, kTwistAxis, kEdge,
+        kTransition}) {
     if (first.contains(key)) {
       return true;
     }
@@ -596,6 +704,7 @@ void loadSection(CommandState& row, const QJsonObject& section, const QString& b
   if (section.contains(kEdge)) {
     loadAirfoilTrailingEdge(row, kStationPrefix, section, owner, context);
   }
+  row.setChoice(kTransition, section.value(kTransition).toString(kBreak));
 }
 
 // The rows of a definition's sections, `selected` (else the first) the
@@ -821,7 +930,25 @@ QVector<InputDef> listInputs(const std::shared_ptr<const EditedRows>& rows, cons
               .withVisible(wingHasSections)};
 }
 
-QVector<InputDef> sectionInputs(const WingHooks& hooks) {
+// The panel's rows for an input made before them.
+using LateRows = std::shared_ptr<std::weak_ptr<const EditedRows>>;
+
+// How the selected section goes over into the next one; the last has none.
+InputDef transitionInput(const LateRows& late) {
+  return choiceInput(kTransition, QObject::tr("To Next Section"),
+                     {{kBreak, QStringLiteral("Break")},
+                      {QStringLiteral("tangent"), QStringLiteral("Tangent")},
+                      {QStringLiteral("smooth"), QStringLiteral("Smooth")}},
+                     kBreak)
+      .withoutRepeat()
+      .withTooltip(QObject::tr("An edge at the station between, one direction there, or also one curvature"))
+      .withVisible([late](const CommandState& state) {
+        const std::shared_ptr<const EditedRows> rows = late->lock();
+        return wingHasSections(state) && rows && rows->current(state) + 1 < rows->count(state);
+      });
+}
+
+QVector<InputDef> sectionInputs(const WingHooks& hooks, const LateRows& late) {
   const QString zero = QStringLiteral("0 deg");
   QVector<InputDef> inputs = {
       textInput(kSectionName, QObject::tr("Name"))
@@ -885,6 +1012,7 @@ QVector<InputDef> sectionInputs(const WingHooks& hooks) {
           .withTooltip(QObject::tr("The outer end's place on the ellipse: 0\u00a0% its widest, 100\u00a0% its "
                                    "narrowest; from a split"))
           .withVisible([](const CommandState& state) { return hasArc(state) && state.checked(kArcKept); }),
+      transitionInput(late),
   };
   inputs += airfoilTrailingEdgeInputs(QString(), single);
   inputs += checkInput(kOwnEdge, QObject::tr("Own Trailing Edge"))
@@ -994,9 +1122,6 @@ QVector<InputDef> rootInputs(const WingHooks& hooks) {
   return inputs;
 }
 
-// The panel's rows for an input made before them.
-using LateRows = std::shared_ptr<std::weak_ptr<const EditedRows>>;
-
 QVector<InputDef> tipProfileInputs(const LateRows& late) {
   QVector<InputDef> inputs = {
       choiceInput(kTipShape, QObject::tr("Shape"), {}, kAsRoot)
@@ -1051,6 +1176,71 @@ InputDef copyProfileInput(const std::shared_ptr<const EditedRows>& rows, const W
       });
 }
 
+// The picks of a guided wingtip's curves.
+QVector<InputDef> guideInputs(const WingHooks& hooks) {
+  QVector<InputDef> inputs;
+  for (const WingGuide& guide : wingGuides()) {
+    const bool leading = guide.input == wingGuides().front().input;
+    inputs += selectionInput(guide.input, leading ? QObject::tr("Leading Guide") : QObject::tr("Trailing Guide"),
+                             SelectKind::SketchCurve | SelectKind::Edge | SelectKind::Feature, 1, 0)
+                  .withAccepts([](const SelectionItem& item) {
+                    // A feature only for its curve, as a sweep's path.
+                    return item.kind != SelectKind::Feature || isFeatureCurve(item);
+                  })
+                  .withTooltip(leading ? QObject::tr("Curves of a sketch, a 3D sketch or edges, from the leading edge "
+                                                     "of the last station outwards")
+                                       : QObject::tr("Sketch curves or edges from the last station's trailing edge, "
+                                                     "as far out as the leading guide"))
+                  .withOnChange([path = hooks.path, input = guide.input](CommandState& state,
+                                                                         const CommandContext& context) {
+                    const Selection picked = state.items(input);
+                    QJsonObject stored;
+                    if (path && !picked.isEmpty()) {
+                      Built refused;
+                      stored = path(picked, refused, input, context).toObject();
+                      if (stored.isEmpty()) {
+                        stored.insert(kGuideError, refused.error);
+                      }
+                    }
+                    state.setObject(input + kGuidePath, stored);
+                  })
+                  .withVisible(guided);
+  }
+  return inputs;
+}
+
+// The profile that a guided wingtip or a winglet ends with.
+QVector<InputDef> endProfileInputs(const std::shared_ptr<const EditedRows>& rows) {
+  QVector<InputDef> inputs = {
+      choiceInput(kEndShape, QObject::tr("End Profile"),
+                  {{kPrevious, QStringLiteral("Same as Last Station")},
+                   {kAsRoot, QStringLiteral("Same as Root")},
+                   {kOwn, QStringLiteral("Own Profile")},
+                   {kDrawn, QStringLiteral("Sketch Profile")}},
+                  kPrevious)
+          .withTooltip(QObject::tr("The airfoil at the wingtip's end; guide curves that meet in a point leave none"))
+          .withVisible(hasEndProfile),
+      selectionInput(kEndSketch, QObject::tr("Profile"), SelectKind::Profile, 1, 1)
+          .withTooltip(QObject::tr("A closed airfoil in a sketch parallel to the root, its trailing edge aft; it is "
+                                   "scaled to fit"))
+          .withVisible([](const CommandState& state) {
+            return hasEndProfile(state) && state.choice(kEndShape) == kDrawn;
+          }),
+  };
+  inputs += airfoilProfileInputs(
+      kEndPrefix, QString(),
+      [](const CommandState& state) { return hasEndProfile(state) && state.choice(kEndShape) == kOwn; },
+      AirfoilChord([rows](const CommandState& state) {
+        // Between two guides the curves say how long it is.
+        if (guided(state)) {
+          return std::nan("");
+        }
+        const QString key = kWingtipPrefix + QStringLiteral("winglet_chord");
+        return state.text(key).trimmed().isEmpty() ? 0.5 * wingStations(state, *rows).back().chord : state.value(key);
+      }));
+  return inputs;
+}
+
 QVector<InputDef> outsideInputs(const std::shared_ptr<const EditedRows>& rows, const WingHooks& hooks) {
   QVector<InputDef> inputs = {
       noteInput(
@@ -1075,20 +1265,23 @@ QVector<InputDef> outsideInputs(const std::shared_ptr<const EditedRows>& rows, c
                    {QStringLiteral("rounded"), QStringLiteral("Rounded")},
                    {QStringLiteral("elliptical"), QStringLiteral("Elliptical")},
                    {QStringLiteral("raked"), QStringLiteral("Raked")},
-                   {QStringLiteral("pointed"), QStringLiteral("Pointed")}},
+                   {QStringLiteral("pointed"), QStringLiteral("Pointed")},
+                   {kGuided, QStringLiteral("Guided")},
+                   {kWinglet, QStringLiteral("Winglet")}},
                   kFlat)
           .withHeading(QObject::tr("Wingtip"))
-          .withTooltip(QObject::tr("How the wing ends outside its last station")),
+          .withTooltip(QObject::tr("How the wing ends outside its last station; Guided runs between two curves")),
   };
+  inputs += guideInputs(hooks);
   for (const TipValue& value : tipValues()) {
-    InputDef row = valueInput(kWingtipPrefix + value.id, QObject::tr(value.label), value.kind, QString())
+    InputDef row = valueInput(value.key(), QObject::tr(value.label), value.kind, QString())
                        .withoutMakeDefault()
                        .withAuto([value, rows](const CommandState& state, const CommandContext& context) {
                          return tipDefault(value, state, *rows, context);
                        })
                        .withTooltip(QObject::tr(value.tooltip))
                        .withVisible([value](const CommandState& state) { return tipHas(value, state); });
-    if (value.id == QLatin1String("sweep_angle")) {
+    if (value.id == QLatin1String("sweep_angle") && value.row.isEmpty()) {
       row.withTooltipFor([](const CommandState& state) {
         return wingTipAligned(state)
                    ? QObject::tr("From the line of Tip Alignment, seen from above; positive goes towards the "
@@ -1117,6 +1310,7 @@ QVector<InputDef> outsideInputs(const std::shared_ptr<const EditedRows>& rows, c
                     });
     }
   }
+  inputs += endProfileInputs(rows);
   inputs += {
       checkInput(kSeparateTip, QObject::tr("Separate Body"))
           .withTooltip(QObject::tr("The wingtip is a body of its own, with a flat inner end"))
@@ -1195,8 +1389,8 @@ bool wingTipAligned(const CommandState& state) {
 }
 
 WingPanel wingPanel(const WingHooks& hooks) {
-  const QVector<InputDef> section = sectionInputs(hooks);
   const LateRows late = std::make_shared<std::weak_ptr<const EditedRows>>();
+  const QVector<InputDef> section = sectionInputs(hooks, late);
   const QVector<InputDef> profile = tipProfileInputs(late);
   // The rows of the root stand among a section's under Size and Angles.
   const QSet<QString> rootOnly = {kRootChord, kIncidence, kTwistAxis, kEdge, QStringLiteral("trailing_edge_thickness")};
@@ -1236,7 +1430,9 @@ bool addWingShape(QJsonObject& def, const CommandState& state, const EditedRows&
   if (!(listed ? addSections(made, state, rows, result) : addSinglePanel(made, state, result))) {
     return false;
   }
-  addTipAndHalves(made, state);
+  if (!addTipAndHalves(made, state, result)) {
+    return false;
+  }
   def = made;
   return true;
 }
@@ -1256,11 +1452,31 @@ void loadWingShape(CommandState& state, const EditedRows& rows, const QJsonObjec
   loadAirfoilTrailingEdge(state, QString(), feature, uid, context);
 
   const QJsonObject tip = feature.value(kWingtip).toObject();
-  state.setChoice(kWingtip, tip.value(QStringLiteral("type")).toString(kFlat));
+  const QString type = tip.value(QStringLiteral("type")).toString(kFlat);
+  state.setChoice(kWingtip, type);
   state.setChecked(kSeparateTip, tip.value(QStringLiteral("separate_body")).toBool());
+  for (const WingGuide& guide : wingGuides()) {
+    state.setObject(guide.input + kGuidePath, tip.value(guide.field).toObject());
+  }
+  const QJsonObject end = tip.value(kProfile).toObject();
+  const bool drawn = end.contains(QStringLiteral("sketch"));
+  state.setChoice(kEndShape, drawn           ? kDrawn
+                             : !end.isEmpty() ? kOwn
+                             : tip.value(kProfile).toString() == kRoot ? kAsRoot
+                                                                       : kPrevious);
+  // Not a list made inside a `?:`: GCC takes its item for a dangling one.
+  Selection sketch;
+  if (drawn) {
+    sketch.append(SelectionItem{SelectKind::Profile, end.value(QStringLiteral("sketch")).toString(),
+                                end.value(QStringLiteral("region")).toString(), QStringLiteral("plane")});
+  }
+  state.setItems(kEndSketch, sketch);
+  if (!drawn && !end.isEmpty()) {
+    loadAirfoilProfile(state, kEndPrefix, {{kProfile, end}}, uid, context);
+  }
   for (const TipValue& value : tipValues()) {
-    const QString key = kWingtipPrefix + value.id;
-    if (!tip.contains(value.id)) {
+    const QString key = value.key();
+    if (!tip.contains(value.id) || !value.types.contains(type)) {
       state.setText(key, QString());
     } else if (value.kind == ValueKind::Ratio) {
       loadRatio(state, key, tip.value(value.id), uid, context);
@@ -1306,7 +1522,15 @@ bool wingShapeShowable(const QJsonObject& feature) {
       return false;
     }
   }
-  return true;
+  const QJsonValue end = feature.value(kWingtip).toObject().value(kProfile);
+  return !end.isObject() || end.toObject().contains(QStringLiteral("sketch")) || shown(end);
+}
+
+const std::vector<WingGuide>& wingGuides() {
+  static const std::vector<WingGuide> guides = {
+      {QStringLiteral("wingtip_leading_guide"), QStringLiteral("leading_guide")},
+      {QStringLiteral("wingtip_trailing_guide"), QStringLiteral("trailing_guide")}};
+  return guides;
 }
 
 void editWingSections(CommandState& state, const EditedRows& rows, const QJsonObject& edit, const WingHooks& hooks,

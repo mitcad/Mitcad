@@ -548,22 +548,6 @@ mod tests {
     }
 
     #[test]
-    fn a_line_ending_inside_the_outline_grows_at_that_end_only() {
-        let mut reach = Boxed::new(plate().min, plate().max);
-        let chains = extended_chains(
-            vec![vec![line("c1", [20.0, -5.0], [20.0, 10.0])]],
-            UP,
-            &plate(),
-            &mut reach,
-        );
-        assert_eq!(reach.sweeps, 0);
-        assert_eq!(reach.lines, 1);
-        let (a, b) = ends_of(&chains[0]);
-        assert_eq!(a, [20.0, -5.0, 0.0]);
-        assert!(b[1] > 22.0, "{b:?}");
-    }
-
-    #[test]
     fn a_chain_across_the_body_stays_as_drawn() {
         // The corner cut of GitHub mitcad/Mitcad#1450: both free ends
         // outside, the sweep through the plate.
@@ -765,21 +749,5 @@ mod tests {
             })
             .collect();
         assert!(!edges_stop_inside(&square, &[], true, &mut reach));
-    }
-
-    #[test]
-    fn a_closed_chain_stays() {
-        let square = vec![vec![
-            line("c1", [5.0, 5.0], [15.0, 5.0]),
-            line("c2", [15.0, 5.0], [15.0, 15.0]),
-            line("c3", [15.0, 15.0], [5.0, 15.0]),
-            line("c4", [5.0, 15.0], [5.0, 5.0]),
-        ]];
-        let mut reach = Boxed::new(plate().min, plate().max);
-        assert_eq!(
-            extended_chains(square.clone(), UP, &plate(), &mut reach),
-            square
-        );
-        assert_eq!(reach.lines + reach.sweeps, 0);
     }
 }

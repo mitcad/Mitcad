@@ -30,6 +30,25 @@ pub fn write(mesh: &TriangleMesh, name: &str, ascii: bool) -> Vec<u8> {
     data
 }
 
+/// The longest STL file every reader can measure, in bytes: many keep a
+/// file's length in 32 bits with a sign, slicers on Windows among them, and
+/// say of a longer one that it holds no geometry (mitcad#7906).
+pub const MOST_MEASURED: u64 = i32::MAX as u64;
+
+/// What to say of an STL file of `bytes` that such readers cannot read;
+/// None of a shorter one. The file itself is whole: others read it.
+pub fn too_long_for_readers(bytes: u64) -> Option<String> {
+    (bytes > MOST_MEASURED).then(|| {
+        format!(
+            "the STL file is {} MB: slicers on Windows and other programs that cannot read STL \
+             files over {} MB may say that it has no geometry; choose a coarser refinement or \
+             export fewer bodies",
+            bytes.div_ceil(1_000_000),
+            MOST_MEASURED / 1_000_000
+        )
+    })
+}
+
 /// Writes an STL file of `triangles` (each its three corners) to `out`
 /// as [`write`] makes it, one triangle after another, so that neither the
 /// meshes at their placements nor the file need be held whole
@@ -139,6 +158,19 @@ mod tests {
             ],
             triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
         }
+    }
+
+    /// A file longer than 32 bits with a sign can say is told of, with its
+    /// size (mitcad#7906: the reported one, 43,176,506 triangles); one just
+    /// as long as they can is not.
+    #[test]
+    fn a_file_longer_than_readers_can_measure_is_told_of() {
+        let bytes = |triangles: u64| 84 + 50 * triangles;
+        let told = too_long_for_readers(bytes(43_176_506)).unwrap();
+        assert!(told.contains("2159 MB"), "{told}");
+        assert!(told.contains("over 2147 MB"), "{told}");
+        assert_eq!(too_long_for_readers((1 << 31) - 1), None);
+        assert!(too_long_for_readers(1 << 31).is_some());
     }
 
     /// The file written as it goes (mitcad#5116) is, byte for byte, the

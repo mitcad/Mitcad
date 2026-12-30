@@ -331,18 +331,51 @@ impl InfillField {
         zones: &[(f64, grid::Surface)],
         base: f64,
     ) -> Result<Self, FeaError> {
+        let places = ZonePlaces::new(mesh, zones.iter().map(|(_, surface)| surface))?;
+        let densities: Vec<f64> = std::iter::once(base)
+            .chain(zones.iter().map(|(density, _)| *density))
+            .collect();
+        Ok(places.field(&densities))
+    }
+}
+
+/// Which of a design's nested zones is where, on the voxels of an
+/// [`InfillField`]: what the prints of the same zones in other densities
+/// share (mitcad#7781).
+struct ZonePlaces {
+    grid: VoxelGrid,
+    /// Per voxel 0 where no surface is, else the number, from 1, of the last
+    /// one that holds it.
+    zone: Vec<u32>,
+}
+
+impl ZonePlaces {
+    /// Of the zones with the closed `surfaces`, each over the ones before it,
+    /// about `mesh`.
+    fn new<'s>(
+        mesh: &Mesh,
+        surfaces: impl Iterator<Item = &'s grid::Surface>,
+    ) -> Result<Self, FeaError> {
         let (low, high) = bounds(mesh)?;
         let size = voxel_size(low, high, FIELD_VOXELS);
         let grid = grid::plan(low, high, size, &[])?.grid;
-        let mut density = vec![base; grid.cell_count()];
-        for (value, surface) in zones {
-            for (rho, inside) in density.iter_mut().zip(grid::inside(&grid, surface)) {
+        let mut zone = vec![0; grid.cell_count()];
+        for (number, surface) in (1..).zip(surfaces) {
+            for (last, inside) in zone.iter_mut().zip(grid::inside(&grid, surface)) {
                 if inside {
-                    *rho = *value;
+                    *last = number;
                 }
             }
         }
-        Ok(Self { grid, density })
+        Ok(Self { grid, zone })
+    }
+
+    /// The infill with the `densities` where no surface is and in each zone.
+    fn field(&self, densities: &[f64]) -> InfillField {
+        InfillField {
+            grid: self.grid,
+            density: self.zone.iter().map(|&k| densities[k as usize]).collect(),
+        }
     }
 }
 
@@ -492,12 +525,12 @@ impl Shell {
         });
         let (fraction, walls): (Vec<f64>, Vec<f64>) = shares.into_iter().unzip();
         let solid: f64 = fraction.iter().sum();
-        let cells = part.roles.iter().filter(|r| **r != Role::Void).count() as f64;
+        let interior = interior_of(&part.roles, &fraction);
         Self {
             fraction,
             walls,
             solid,
-            interior: cells - solid,
+            interior,
         }
     }
 
@@ -515,6 +548,19 @@ impl Shell {
             .map(|(&f, &rho)| blended(f, infill_ratio(law, rho)))
             .collect()
     }
+}
+
+/// The interior's volume, in voxels: what the shell leaves of each of the
+/// part's voxels, added up in their order. A zone's volume is the same sum
+/// over its own voxels, so no zone is more than the whole, not by a rounding
+/// either; the voxels less the shell's sum would not promise that.
+fn interior_of(roles: &[Role], fraction: &[f64]) -> f64 {
+    roles
+        .iter()
+        .zip(fraction)
+        .filter(|(role, _)| **role != Role::Void)
+        .map(|(_, f)| 1.0 - f)
+        .sum()
 }
 
 /// An interior voxel of a continuous design, for its level.

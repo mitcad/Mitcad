@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -12,6 +13,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
+#include <QVector>
 
 #include "../browser/DocumentSnapshot.hpp"
 #include "LengthUnits.hpp"
@@ -777,6 +779,18 @@ QString SelectionItem::creatingFeature() const {
   }
 }
 
+QString SelectionItem::wallFeature() const {
+  if (kind != SelectKind::Face) {
+    return QString();
+  }
+  // As the model's picks read a wall (core/model/src/sheet/pick.rs,
+  // parse_face: SheetCurveId::Generated): a generated curve has a number, a
+  // sketch's its segment ("c2[c1,c3]"). Numbers of pieces may follow.
+  static const QRegularExpression wall(
+      QStringLiteral("^F[0-9]+:sheet_(?:bend_)?side[0-9]+\\((F[0-9]+):sheet_curve\\([0-9]+\\)\\)(?:#[0-9]+)*$"));
+  return wall.match(name).captured(1);
+}
+
 const std::array<SelectKind, 15>& preferredKindOrder() {
   static const std::array<SelectKind, 15> order = {
       SelectKind::Profile,     SelectKind::Body,  SelectKind::Edge, SelectKind::Face,
@@ -926,11 +940,44 @@ bool toggleEntry(Selection& items, const SelectionItem& item, const ItemResolver
 }
 
 Selection uniqueProfiles(const Selection& items, const ItemResolver& resolve) {
+  // containsEntry for each item against the entries kept before it, by their
+  // names and regions looked up (mitcad#6402): each compared with every one
+  // before, a dense sketch's 271 profiles took 36 000 comparisons, a third of
+  // a second at an edit's start.
   Selection unique;
+  QSet<QString> names;                      // "<sketch>|<region>" of the entries
+  QHash<QString, QVector<qsizetype>> holds; // by region: the entries that mean it too
+  QVector<QStringList> meant;               // each entry's regions
+  const auto keyOf = [](const SelectionItem& item, const QString& region) {
+    return item.owner + QLatin1Char('|') + region;
+  };
   for (const SelectionItem& item : items) {
-    if (item.kind != SelectKind::Profile || !containsEntry(unique, item, resolve)) {
+    if (item.kind != SelectKind::Profile) {
       unique.append(item);
+      continue;
     }
+    const QString name = keyOf(item, item.name);
+    if (names.contains(name)) {
+      continue;
+    }
+    const QStringList regions = resolve ? resolve(item) : QStringList();
+    // A whole text (mitcad#4339) is never a piece of the letters kept.
+    if (!regions.isEmpty() && !isWholeTextProfile(item)) {
+      const QVector<qsizetype> with = holds.value(keyOf(item, regions.first()));
+      const bool held = std::any_of(with.cbegin(), with.cend(), [&regions, &meant](qsizetype entry) {
+        return std::all_of(regions.cbegin(), regions.cend(),
+                           [&](const QString& region) { return meant.at(entry).contains(region); });
+      });
+      if (held) {
+        continue;
+      }
+    }
+    names.insert(name);
+    for (const QString& region : regions) {
+      holds[keyOf(item, region)].append(meant.size());
+    }
+    meant.append(regions);
+    unique.append(item);
   }
   return unique;
 }

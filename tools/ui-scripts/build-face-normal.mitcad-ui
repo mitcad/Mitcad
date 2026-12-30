@@ -14,9 +14,7 @@
 #      chosen by its icon, Direction -Z (Face normal is not offered on a
 #      plane): the preview runs down from the plane's origin; Enter places
 #      it there, its body (F4.b0) below XY.
-# Run by tools/ui-build-face-normal-test.sh (Linux),
-# tools/ui-windows-build-face-normal-test.ps1 (Windows) and
-# tools/ui-macos-build-face-normal-test.sh (macOS).
+# Run by tools/ui-build-face-normal-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

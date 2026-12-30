@@ -343,6 +343,11 @@ bool SketchModel::load(const QJsonObject& sketch) {
     end.at = v2(e.value(QStringLiteral("point")));
     openEnds.push_back(end);
   }
+  // And those that touch a curve but are not attached (mitcad#7657).
+  touchingEnds.clear();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("touching_ends")).toArray()) {
+    touchingEnds.push_back(v2(value.toObject().value(QStringLiteral("point"))));
+  }
   dimensions.clear();
   texts.clear();
   conflicts.clear();

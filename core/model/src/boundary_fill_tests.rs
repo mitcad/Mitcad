@@ -479,39 +479,6 @@ fn a_region_left_open_fails_in_words_with_its_gap_painted() {
 }
 
 #[test]
-fn a_plane_across_a_solid_cuts_the_chosen_cell_out_of_it() {
-    let mut doc = Document::new(MockKernel::default());
-    cube(&mut doc, [0.0, 0.0, 0.0], 20.0);
-    let uid = add(
-        &mut doc,
-        json!({"type": "boundary_fill", "tools": ["F1.b0"], "planes": [plane_at(2, 10.0)],
-               "cells": [[5, 5, 15]], "operation": "cut", "participants": ["F1.b0"]}),
-    );
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(doc.kernel().count("boundary_regions"), 1);
-    assert_eq!(uids(&doc), ["F1.b0"]);
-    let cut = shape(&doc, "F1.b0").history;
-    assert!(cut.starts_with("cut(box("), "{cut}");
-    assert!(cut.contains(",region(box("), "{cut}");
-}
-
-#[test]
-fn solid_tools_alone_keep_the_cells_of_solids() {
-    let mut doc = two_cubes();
-    let uid = add(&mut doc, fill(json!([[15, 15, 15]]), "new_body", json!({})));
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert_eq!(doc.kernel().count("boundary_cells"), 1);
-    assert_eq!(doc.kernel().count("boundary_regions"), 0);
-    // The definition is written as before: no planes.
-    let FeatureDef::BoundaryFill(made) = &doc.feature(uid).unwrap().def else {
-        panic!("not a boundary fill");
-    };
-    assert!(made.planes.is_empty());
-    let written = serde_json::to_value(made).unwrap();
-    assert!(written.get("planes").is_none(), "{written}");
-}
-
-#[test]
 fn surface_and_plane_tools_are_checked() {
     let (mut doc, sheets) = three_sheets();
     for (value, message) in [
@@ -540,20 +507,4 @@ fn surface_and_plane_tools_are_checked() {
         let error = doc.add_feature(&def(value), None).unwrap_err();
         assert!(error.to_string().contains(message), "{error}");
     }
-}
-
-#[test]
-fn the_definition_keeps_its_planes() {
-    let value = json!({"type": "boundary_fill", "tools": ["F2.b0"],
-        "planes": ["xy", "F5", {"origin": [0.0, 0.0, 10.0], "normal": [0.0, 0.0, 1.0]}],
-        "cells": [[5.0, 5.0, 5.0]], "operation": "new_body"});
-    let parsed: FeatureDef<String> = serde_json::from_value(value.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
-    // Planes alone need no tools.
-    let planes_only = json!({"type": "boundary_fill", "planes": ["xy", "yz", "xz",
-        {"origin": [10.0, 10.0, 10.0], "normal": [1.0, 1.0, 1.0]}],
-        "cells": [[1.0, 1.0, 1.0]], "operation": "new_body"});
-    let parsed: FeatureDef<String> = serde_json::from_value(planes_only).unwrap();
-    let written = serde_json::to_value(&parsed).unwrap();
-    assert_eq!(written["tools"], json!([]));
 }

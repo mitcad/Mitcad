@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
-# The Assembly tab's Inspect group (mitcad#7585), the shared input script of
-# tools/ui-assembly-inspect-test.sh (Linux),
-# tools/ui-windows-assembly-inspect-test.ps1 (Windows) and
-# tools/ui-macos-assembly-inspect-test.sh (macOS), in the Floating and the
+# The Assembly tab's Inspect group (mitcad#7585), the input script of
+# tools/ui-assembly-inspect-test.sh (Linux), in the Floating and the
 # Docked layout, on assembly-inspect.json: a block that slides on a plate and
-# the motion study Slide. ASCII only: the Windows runner copies it as ASCII.
+# the motion study Slide.
 #   1. In a 1024 px wide window every group of the tab is in sight with its
 #      buttons: none folds, none goes into the row's more menu.
 #   2. Motion Study opens from its button, Measure from its, and Interference

@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Geom_Surface.hxx>
@@ -54,12 +55,15 @@ namespace mitcad::geometry::detail {
 // pieces' check and the body they bound rule out. The edges' curves on
 // the faces, the vertices, each outline's closure and orientation and
 // how the outlines lie in each other are checked as before.
+// `apart`: neighbours among `faces` (pairs of indices) that are not joined
+// across the edge between them although they are pieces of one surface
+// (mitcad#7254).
 // Under MITCAD_IMPORT_TRACE each call gives `geometry: whole faces:` lines:
 // each joined face's surface (its poles and the joints it keeps not
 // smooth), the runs of edges joined and kept (rational, past their
 // tolerance, on a seam), and the time of the faces, the edges and the check.
 ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational = false,
-                             bool pieces_checked = false);
+                             bool pieces_checked = false, const std::vector<std::pair<int, int>>& apart = {});
 
 // The result of an operation on join_surface_pieces' body (of `body` with
 // its faces `faces` joined) with its faces split again where the pieces

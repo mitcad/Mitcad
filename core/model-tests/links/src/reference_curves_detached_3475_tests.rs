@@ -282,6 +282,15 @@ fn a_detached_reference_geometry_keeps_its_curves_names_for_a_sweep_and_a_projec
 #[test]
 fn a_detached_body_of_curves_only_keeps_its_curves_names() {
     let (mut doc, d) = design(false);
+    // A mesh file holds no curves: the body alone is refused in words, and
+    // the whole design is written without it, the block and the sweep.
+    let alone = json!({"cmd": "export", "path": "curves.obj", "bodies": [d.body]});
+    let refused = doc.command(&alone.to_string()).unwrap_err().to_string();
+    assert!(refused.contains("holds only curves"), "{refused}");
+    command(&mut doc, json!({"cmd": "export", "path": "design.obj"}));
+    let written = doc.kernel().written.borrow().last().cloned().unwrap();
+    assert_eq!(written.2.len(), 2, "{written:?}");
+
     command(
         &mut doc,
         json!({"cmd": "detach_reference", "feature": d.reference}),

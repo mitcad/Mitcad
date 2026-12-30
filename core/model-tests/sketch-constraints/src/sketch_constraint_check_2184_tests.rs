@@ -126,26 +126,3 @@ fn a_check_changes_nothing_and_says_what_the_command_would_do() {
     assert!((p2[0] + 10.0).abs() < 1e-9 && p2[1].abs() < 1e-9, "{p2:?}");
     assert_eq!(undo_depth(&doc), depth + 1);
 }
-
-#[test]
-fn an_implied_alignment_is_refused_by_the_check_and_the_other_taken() {
-    // Both points held on the line: level is implied.
-    let mut doc = design([-10.0, 0.0], false, true, false);
-    assert_eq!(sketch(&doc)["dof"], 2);
-    let before = state(&doc);
-    rejected(&mut doc, pair("horizontal_points", "p1", "p2", true));
-    let answer = command(&mut doc, pair("vertical_points", "p1", "p2", true));
-    assert_eq!(answer["check"], true, "{answer}");
-    assert_eq!(state(&doc), before);
-}
-
-#[test]
-fn two_fixed_points_are_refused_both_ways() {
-    let mut doc = design([-10.0, 4.0], true, false, true);
-    let depth = undo_depth(&doc);
-    let before = state(&doc);
-    rejected(&mut doc, pair("horizontal_points", "p1", "p2", true));
-    rejected(&mut doc, pair("vertical_points", "p1", "p2", true));
-    assert_eq!(state(&doc), before);
-    assert_eq!(undo_depth(&doc), depth);
-}

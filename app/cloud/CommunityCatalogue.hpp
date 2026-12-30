@@ -7,7 +7,10 @@
 // counts what each group of the tree still has to come. The browser sends
 // the questions (LibraryBrowser::askCommunity) and lists the components.
 //
-// One search text at a time. For it the group shown is read first, then the
+// One search at a time: its text and, in a language of the user's own, the
+// English searches it stands for (mitcad#7930), each a question of its own, as
+// the service wants every word of one; a component that several of them find
+// is there once. For it the group shown is read first, then the
 // whole catalogue, so that every group of the tree has its components
 // whichever is open. Another search, group or check box drops the page on
 // its way; a reading left unfinished, or whose page failed, goes on from
@@ -20,8 +23,10 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "../library/PartGroups.hpp"
+#include "../library/PartRegions.hpp"
 #include "CloudLibraryData.hpp"
 
 namespace mitcad::cloudlibrary {
@@ -64,7 +69,8 @@ class CommunityCatalogue {
 public:
   // One page to ask for.
   struct Question {
-    QString text;
+    QString text;  // the search
+    QString asked; // what the service is asked for: the text or an English one
     QString group; // its key (groupKey), "" the whole catalogue
     bool subscriber = false;
     QString cursor; // "" the first page
@@ -77,8 +83,10 @@ public:
   };
 
   // The page to ask for now, for this search with `group` shown; nothing
-  // while that page is on its way already or when all is read.
-  std::optional<Question> next(const QString& text, const QString& group, bool subscriber);
+  // while that page is on its way already or when all is read. `english`: the
+  // searches that are asked for beside the text.
+  std::optional<Question> next(const QString& text, const QString& group, bool subscriber,
+                               const QStringList& english = {});
   // A card names its component's home alone: one that comes for a group its
   // home is not in is in that group too (otherGroupPaths, mitcad#6930).
   Taken take(const Question& question, const QJsonObject& answer);
@@ -89,6 +97,8 @@ public:
   // Everything forgotten (Update).
   void clear();
 
+  // The search answered last, whose components these are.
+  const QString& text() const { return m_text; }
   // What came for the last search answered: also the components for
   // subscribers read while the check box was on.
   const QList<Component>& components() const { return m_components; }
@@ -100,9 +110,12 @@ public:
   // follow. The service counts a component in the groups of all its
   // categories. `installed`: the components of Community libraries on this
   // computer, which have tiles of their own (library, key, groupPath,
-  // otherGroupPaths) in all of them.
+  // otherGroupPaths) in all of them. A tree counted under `units` and
+  // `standards` too (Group::shown) says of those to come how many the two
+  // show (PartGroupMore::shown, mitcad#7833).
   QList<PartGroupMore> toCome(const QList<Group>& tree, const QString& text, bool subscriber,
-                              const QList<Component>& installed) const;
+                              const QList<Component>& installed, UnitsShown units = UnitsShown::Both,
+                              StandardsShown standards = StandardsShown::All) const;
 
 private:
   struct Reading {
@@ -110,10 +123,10 @@ private:
     bool ended = false; // no more pages
     bool whole = false; // and the service had no more, by its last page
   };
-  static QString keyOf(const QString& group, bool subscriber);
-  bool ended(const QString& group, bool subscriber) const;
+  static QString keyOf(const QString& asked, const QString& group, bool subscriber);
+  bool ended(const QString& asked, const QString& group, bool subscriber) const;
   // The group, a group above it or the whole catalogue is read to its end.
-  bool complete(const QString& group, bool subscriber) const;
+  bool complete(const QString& asked, const QString& group, bool subscriber) const;
 
   QString m_text; // the search the components and the readings are of
   QList<Component> m_components;

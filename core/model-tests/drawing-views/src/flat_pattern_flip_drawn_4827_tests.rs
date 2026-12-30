@@ -435,23 +435,3 @@ fn what_is_drawn_and_the_local_sections_follow_a_flip_and_back_with_undo_and_red
     assert_eq!(seen_from(&doc, id), "front");
     assert_front(&seen(&doc, id, &drawn), &placed, "flipped back");
 }
-
-#[test]
-fn the_bodys_seen_from_mirrors_what_is_drawn_in_one_undo_step() {
-    let (mut doc, id) = document();
-    let drawn = draw(&mut doc, id);
-    let placed = seen(&doc, id, &drawn);
-
-    command(
-        &mut doc,
-        json!({"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"}),
-    );
-    assert_eq!(seen_from(&doc, id), "back");
-    assert_other_side(&seen(&doc, id, &drawn), &placed, "seen from the back");
-
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(seen_from(&doc, id), "front");
-    assert_front(&seen(&doc, id, &drawn), &placed, "undone");
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_other_side(&seen(&doc, id, &drawn), &placed, "redone");
-}

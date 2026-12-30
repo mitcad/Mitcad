@@ -414,9 +414,10 @@ InputDef originInput(const QString& id, const QString& label, const QString& tip
 // path, so it also takes another component's origin plane, axis or point
 // from that component's Origin folder in the Browser, and the root's own
 // while another component is active (InputDef::takesOtherOrigins). Joint
-// Origin, a feature of the active component, keeps originInput.
+// Origin, a feature of the active component, keeps originInput. A side
+// whose pick is gone takes the clicks when the joint is edited (mitcad#7366).
 InputDef sideOriginInput(const QString& id, const QString& label, const QString& tip, int min = 1) {
-  return originInput(id, label, tip, min).withOtherOrigins();
+  return originInput(id, label, tip, min).withOtherOrigins().withRepickWhenGone();
 }
 
 // The occurrence the pick of `side` lies in, by its path from the root;
@@ -518,6 +519,11 @@ SelectionItem originItem(const QJsonValue& value, const QString& prefix, const C
 // and another pick drops it.
 
 QString overrideInput(const QString& input) { return input + QStringLiteral("_override"); }
+
+// The joint's `place` as loaded with origin B's geometry (mitcad#6892: a
+// component mounted on a flat face, its distances from the face's edges);
+// no input of the panel.
+const QString kPlaceKept = QStringLiteral("place_kept");
 
 // An item as the kept override names it: its reference and its path.
 QString overrideItemKey(const SelectionItem& item) {
@@ -1344,6 +1350,9 @@ QJsonObject offsetReferenceOf(const CommandState& state, const CommandContext& c
 const QString kGap = QStringLiteral("gap");
 // The Gap as the edited joint has it, kept while the field is not shown.
 const QString kGapKept = QStringLiteral("gap_kept");
+// What the joint of a pipe laid aslant is aimed at (Piping): no field shows
+// it, and an edit keeps it.
+const QString kAimKept = QStringLiteral("aim_kept");
 
 // What the two origins are as threaded ends (the `joint_gap` query's
 // `threads`), cached by its request; empty for others, before both are
@@ -2479,6 +2488,7 @@ CommandDef jointCommand(const CommandContext& context) {
           .withVisible(
               askedWhenIdle(context, [&context](const CommandState& state) { return gapOffered(state, context); })),
       hidden(kGapKept),
+      hidden(kAimKept),
   };
   def.inputs += {
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
@@ -2570,17 +2580,35 @@ CommandDef jointCommand(const CommandContext& context) {
     if (const QString gap = gapOf(state, context); !gap.isEmpty()) {
       joint.insert(kGap, gap);
     }
+    if (const QJsonObject aim = QJsonDocument::fromJson(state.text(kAimKept).toUtf8()).object(); !aim.isEmpty()) {
+      joint.insert(QStringLiteral("aim"), aim);
+    }
     if (nonZero(state, QStringLiteral("angle"))) {
       joint.insert(QStringLiteral("angle"), state.expression(QStringLiteral("angle")));
     }
     if (state.checked(QStringLiteral("flip"))) {
       joint.insert(QStringLiteral("flip"), true);
     }
+    // Where a mount on a face put origin B (mitcad#6892) stays while the
+    // face is the one it was loaded with.
+    const QJsonObject onFace = state.object(kPlaceKept);
+    if (!onFace.isEmpty() && joint.value(QStringLiteral("b")).toObject().value(QStringLiteral("geometry")) ==
+                                 onFace.value(QStringLiteral("geometry"))) {
+      joint.insert(QStringLiteral("place"), onFace.value(QStringLiteral("place")));
+    }
     return Built::of(joint);
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     clearJointCaches();
+    const QJsonValue onFace = feature.value(QStringLiteral("place"));
+    state.setObject(kPlaceKept,
+                    onFace.isObject()
+                        ? QJsonObject{{QStringLiteral("geometry"), feature.value(QStringLiteral("b"))
+                                                                       .toObject()
+                                                                       .value(QStringLiteral("geometry"))},
+                                      {QStringLiteral("place"), onFace}}
+                        : QJsonObject());
     const QString component = featureComponent(str(feature, "uid"), context);
     state.setText(QStringLiteral("component"), component);
     const QString prefix = seenOccurrence(component, context); // the picks where it is shown (mitcad#6494)
@@ -2600,6 +2628,8 @@ CommandDef jointCommand(const CommandContext& context) {
     }
     loadValue(state, kGap, feature.value(kGap), feature, context);
     state.setText(kGapKept, state.text(kGap));
+    const QJsonObject aim = feature.value(QStringLiteral("aim")).toObject();
+    state.setText(kAimKept, aim.isEmpty() ? QString() : QString::fromUtf8(compactJson(aim)));
     loadValue(state, QStringLiteral("angle"), feature.value(QStringLiteral("angle")), feature, context);
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
   };

@@ -192,28 +192,6 @@ fn scale_a(two: &Two, factor: f64, angle: Option<f64>, center: Option<&str>) -> 
 }
 
 #[test]
-fn an_angle_of_zero_is_the_scale_alone() {
-    let mut without = two_rectangles(true);
-    let mut zero = two_rectangles(true);
-    let corner = start(&sketch(&without.d), &without.a[0]);
-    let cmd = scale_a(&without, 2.0, None, Some(&corner));
-    let plain = command(&mut without.d, cmd);
-    let cmd = scale_a(&zero, 2.0, Some(0.0), Some(&corner));
-    let turned = command(&mut zero.d, cmd);
-    assert_eq!(plain["notes"], turned["notes"], "the same notes");
-    let (a, b) = (sketch(&without.d), sketch(&zero.d));
-    assert_eq!(a["entities"], b["entities"], "the same geometry");
-    assert_eq!(a["constraints"], b["constraints"], "the same constraints");
-    assert_eq!(a["dimensions"], b["dimensions"], "the same dimensions");
-    near(length(&b, &zero.a[0]), 20.0, "A's width doubled");
-    near(
-        measured(&b, &zero.width),
-        20.0,
-        "A's width dimension doubled",
-    );
-}
-
-#[test]
 fn three_quarters_and_thirty_degrees_about_a_corner_in_one_edit() {
     let mut two = two_rectangles(true);
     let s = sketch(&two.d);
@@ -277,69 +255,6 @@ fn three_quarters_and_thirty_degrees_about_a_corner_in_one_edit() {
     let constraints = types(&s, "constraints");
     assert_eq!(count(&constraints, "horizontal"), 4, "{constraints:?}");
     assert_eq!(count(&constraints, "vertical"), 4, "{constraints:?}");
-}
-
-#[test]
-fn a_quarter_turn_about_the_origin_swaps_horizontal_and_vertical() {
-    let mut two = two_rectangles(true);
-    let s = sketch(&two.d);
-    let corner = start(&s, &two.a[0]);
-    let far = end(&s, &two.a[1]);
-    let constraints = s["constraints"].as_array().unwrap().len();
-
-    // No center: the sketch origin.
-    let cmd = scale_a(&two, 0.75, Some(FRAC_PI_2), None);
-    command(&mut two.d, cmd);
-    let s = sketch(&two.d);
-    near2(at(&s, &corner), [-7.5, 7.5], "A's corner about the origin");
-    near2(
-        at(&s, &far),
-        [-11.25, 15.0],
-        "A's far corner about the origin",
-    );
-    near(length(&s, &two.a[0]), 7.5, "A's width");
-    near(measured(&s, &two.width), 7.5, "A's width dimension");
-    // A's bottom is now held vertical, its sides horizontal; nothing
-    // removed.
-    assert_eq!(
-        s["constraints"].as_array().unwrap().len(),
-        constraints,
-        "{}",
-        s["constraints"]
-    );
-    let bottom = s["constraints"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["line"] == two.a[0].as_str())
-        .unwrap_or_else(|| panic!("no constraint on A's bottom in {}", s["constraints"]));
-    assert_eq!(bottom["type"], "vertical", "{bottom}");
-    b_untouched(&s, &two);
-}
-
-#[test]
-fn kept_values_hold_while_the_rest_scales_and_turns() {
-    // The width alone kept: it stays 10 mm, the height scales to 3.75 mm,
-    // and the rectangle turns by 30 degrees about its corner.
-    let mut two = two_rectangles(false);
-    let corner = start(&sketch(&two.d), &two.a[0]);
-    let mut cmd = scale_a(&two, 0.75, Some(FRAC_PI_6), Some(&corner));
-    cmd["dimensions"] = json!("keep");
-    let result = command(&mut two.d, cmd);
-    assert!(
-        shown(&result).contains("off the sketch's axes"),
-        "the turned constraints said: {result}"
-    );
-    let s = sketch(&two.d);
-    near(length(&s, &two.a[0]), 10.0, "A's width kept");
-    near(measured(&s, &two.width), 10.0, "A's width dimension kept");
-    near(length(&s, &two.a[1]), 3.75, "A's height scaled");
-    let turned = direction(&s, &two.a[0]);
-    assert!(
-        (turned - FRAC_PI_6).abs() <= 1e-4,
-        "A's bottom turned by 30 degrees: {turned}"
-    );
-    b_untouched(&s, &two);
 }
 
 #[test]

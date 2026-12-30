@@ -77,7 +77,7 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 # The test's folder is the compositor's runtime folder too (mktemp: mode
 # 0700, as Wayland wants it): its socket is $WORK/wl-0.
-WORK=$(mktemp -d "$ROOT/build/ui-start-page-wayland.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-start-page-wayland.XXXXXX") || exit 2
 FILE=$WORK/repaint.mitcad
 WESTON_PID=""
 stop_weston() {

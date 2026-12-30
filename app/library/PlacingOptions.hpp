@@ -96,8 +96,9 @@ public:
   // insert_component's `library.config`: the row the values match, else
   // the row chosen, else a table's only row; empty for none.
   QString config() const;
-  // insert_component's `library.standard`: the Standard filter's, empty for
-  // All (the row's first names it then).
+  // insert_component's `library.standard`: the Standard filter's, for All
+  // the row's one of the region that the component picker's Standards filter
+  // is on (mitcad#7833), empty when the row's first names it.
   QString standard() const;
   // insert_component's `parameters`: the form's values as constant
   // expressions of their fields, or an open table's options.
@@ -138,6 +139,10 @@ private:
   // "Placing options Size at 96,410", "Placing options articles at …".
   void placesLater();
   void logPlaces() const;
+  // The row's standard of the region in use, "" for its first.
+  QString regionStandard(const QString& row) const;
+  // The `form` query's answer in the values of `edit`, named so.
+  QJsonObject askForm(componentform::LibraryEdit& edit, const forms::Form* form) const;
   // The form of the design when it has one; false otherwise.
   bool buildForm(const Start& start);
   // The table's choosers when it offers a choice.

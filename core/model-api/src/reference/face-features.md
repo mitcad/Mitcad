@@ -69,7 +69,20 @@ says so ("shell failed; with Tangent Chain on, the faces joined to a
 removed face through smooth edges are removed with it, and here they take
 most of the body's faces, so the wall would stand on the few faces left;
 turn Tangent Chain off to remove only the picked faces"), the faces left
-painted, the counts and the shell's own failure in the detail.
+painted, the counts and the shell's own failure in the detail. Where every
+face the chain leaves curves away more tightly than an inside wall is thick
+(small roundings only), no wall has an inside, and the shell is refused so
+at once, without trying to build it. Where such a chain leaves more than
+eight groups of faces that share no edge, a group no larger than twice the
+wall, or a face that meets one it took almost smoothly (the chain stops at an
+edge a hair too sharp for it, and the wall inside the face left has no end
+there), the geometry kernel's own wall is tried and nothing after it: the
+refusal comes in the same words, the reason at the end of the detail.
+On a body with more than 256 roundings tighter than an inside wall, too, the
+geometry kernel's own wall is the only one tried, with or without the chain;
+where it fails, the message gives their number, paints them and says to shell
+the body before its edges are rounded or to make the wall thinner than the
+roundings.
 
 **Names.** The outside of the wall keeps the faces' names. The inside of a
 face's wall is `<shell>:offset(<face>)` and the end of the wall where a
@@ -447,7 +460,11 @@ out).
   wall thickness" ("… the walls of some faces broken, so
   they …"), its places the body's faces whose walls they are.
 
-The check gives up after 5 s and then goes by what it has found. Tests:
+The check gives up after 5 s. It then goes by what it has found, and a wall
+that is kept has the warning "the check of the wall for faces that cross
+each other did not finish; look for them with Check Geometry". It looks last
+at what a face that cannot be drawn meets: where only that was left, there is
+no such warning, as the face has its own. Tests:
 `geometry.shell_wall_crossing`, `cli.shell_surface_body_reported_*`.
 
 Not named: a face whose wall reaches exactly to a removed face (under
@@ -774,7 +791,15 @@ chamfered.
   `CavityStop::checking` and `unchecked` (`refuse_unchecked_cavity`). The
   errors are raised on request with `MITCAD_TEST_OCCT_REFUSES="shell wall
   notes"`, `"shell wall check"` and `"shell offset and wall check"`. Test:
-  `geometry.shell_measuring_raises`.
+  `geometry.shell_measuring_raises`. The inside of the wall is loaded once
+  for all the points and faces measured against it (`DistanceTo`,
+  `geometry/src/measured_distance.hpp`), and a rounding that closes up in
+  the wall is measured whole, face against face, only where the points on it
+  do not settle it: a pot with every edge rounded has hundreds of them. The
+  trace says how many were ("walls' notes: … of them measured face against
+  face"). Tests: `geometry.measured_distance`,
+  `geometry.shell_scalloped_pot_every_edge_rounded`,
+  `cli.shell_honeycomb_planter_reported.rounded`, `.refused` and `.sharp`.
 - The failure a shell stands at while it tries another way
   (`note_failure`, for the kernel's time limit): the offset's before the
   cavity, a corner's before Rounded is tried, the own thicknesses' before
@@ -1370,9 +1395,16 @@ and floors, which stay; they keep their names.
   group; a rounding of the chain made by a feature that also made roundings
   beside it (a wall's corner rounded from the top down over a rim's rounding
   and its chamfer) goes with that feature's roundings and is made again with
-  them at the feature's radius, unless the feature made one of the listed
-  faces. A feature's corner where its roundings of several edges meet at a
+  them at the feature's radius, unless it is a listed rounding of that
+  feature or joined smoothly to one through that feature's roundings of the
+  chain. A feature's corner where its roundings of several edges meet at a
   vertex (`F<k>:corner(…)`) is taken away and made again with them.
+- A face of the chain reached from the listed faces only over such
+  roundings taken away stays where it is (a pocket's far wall behind its
+  corner roundings, the walls of a recess below them), and the rounding is
+  made again between the moved face and it; such a rounding that meets no
+  moved face (the recess's own corner between two walls that stay) is left
+  in place.
 - `carry_tangent` goes before `tangent_chain`, which would grow through the
   rim roundings into the top. Where the listed faces share no such direction
   (planes all parallel, a sphere) they move alone, as without it; a face
@@ -1495,7 +1527,7 @@ the faces as its places:
 - "the moved faces would carry a face around them past the edge where it
   runs smoothly into the next face, instead of meeting that face", the face
   around and that smooth edge as its places ([past a smooth edge of a face
-  around them](#move-face-and-offset-face-past-a-smooth-edge-of-a-face-around-them)).
+  around them](#moved-and-offset-faces-at-smooth-edges)).
 
 Built among others: a drafted boss's wall moved out or in beside ribs whose
 tops stand below the boss's top, also with a rib's side just beside the
@@ -1909,9 +1941,8 @@ and a round rod's, straight and along a bend, outward and inward; the
 refusals), `core.model.features-surface` (`press_pull_tests.rs`, mock
 kernel: fields, edit, undo, names after a parameter change, the `face_run`
 query and its feature end), the UI test
-`tools/ui-scripts/press-pull-continued.mitcad-ui` on Linux, Windows and
-macOS (`tools/ui-press-pull-continued-test.sh`,
-`app.ui-windows-press-pull-continued`, `app.ui-macos-press-pull-continued`).
+`tools/ui-scripts/press-pull-continued.mitcad-ui` on Linux
+(`tools/ui-press-pull-continued-test.sh`).
 
 ### delete_face
 
@@ -1990,8 +2021,7 @@ a line deleted, a valid block of six faces), `geometry.delete_channel_wall`
 `geometry.port.*` of the patches, `cli.delete_face_closed_over`
 (`tools/cli/tests/delete_face_closed_over.json`), `f3d.corpus_designs`
 (the design's row: both deletes parametric), `delete_face_closed_over_tests`
-(`core/model-tests/features-solid`, mock kernel), the Linux UI test
-`tools/ui-delete-face-closed-over-test.sh` (Floating and Docked).
+(`core/model-tests/features-solid`, mock kernel).
 
 ### replace_face
 
@@ -2054,8 +2084,8 @@ curves are refused ("the target must be a plane, a face or a body").
   replacing only the round end needs `"tangent_chain": false`.
 - `keep_appearances` (default false, left out when false; the panel's
   Keep Appearances): the new face keeps the look of the
-  target face or body it lies on ([Faces that keep their tools'
-  appearances](solid-features.md#faces-that-keep-their-tools-appearances)).
+  target face or body it lies on ([Faces keeping tool
+  appearances](solid-features.md#faces-keeping-tool-appearances)).
 - **`carry_tangent`** (default false, left out when false; the application's
   Replace Face leaves it off): with it and `tangent_chain` on, the faces the
   chain adds are not replaced by the target: they move with the faces
@@ -2115,7 +2145,7 @@ are refused.
 | `extend` | default true: a face tool grown along its surface, open sketch curves lengthened ([below](#split-body-the-extended-tool)) |
 | `tool_links` | where tool bodies of other components are seen ([below](#split-body-tools-of-other-components)) |
 | `keep` | the pieces to keep ([below](#split-body-keeping-only-some-pieces)) |
-| `keep_appearances` | default false (left out when false; the panel's Keep Appearances): the cut faces of a face or body tool keep the look of the tool face they are named after ([Faces that keep their tools' appearances](solid-features.md#faces-that-keep-their-tools-appearances)) |
+| `keep_appearances` | default false (left out when false; the panel's Keep Appearances): the cut faces of a face or body tool keep the look of the tool face they are named after ([Faces keeping tool appearances](solid-features.md#faces-keeping-tool-appearances)) |
 
 **Sketch curves** are swept along `direction`: curves that bound regions of
 the sketch as the edges of those regions; when a chosen curve bounds no
@@ -2368,7 +2398,7 @@ faces with `the curve does not lie on the faces to split`. The pieces split
 across a cylinder's seam by a curve are not joined. `split_body`'s tool
 stays a plane, a face, a body or sketch curves.
 
-## Shell where an edge turns back and nothing can follow it
+## Shell where an edge turns back
 
 A closed shell (no face removed) with a sharp wall inside checks,
 before the geometry kernel's offset, whether an edge of the body runs
@@ -2421,7 +2451,7 @@ Test: `geometry.shell_chamfered_notch_on_cone_rim`
 by booleans with the notch 0.5 rad from the seam, shelled 48: a valid
 hollow solid or the refusal in words, within a minute).
 
-## Offset Face lowering a face between walls
+## Offset Face down between walls
 
 Offset Face (and Press Pull with Continue set to Offset, the same
 `offset_face`) of planar faces in one plane moved into the material,
@@ -2445,7 +2475,7 @@ keep their names, the walls theirs, every other face stays as it was.
 Tangent Chain, the geometry checks, cancelling and the time limit work as
 for any Offset Face; Replace Face and Move Face do not take this way.
 
-## Offset Face past the edge of a narrowing face beside it
+## Offset Face beside a narrowing face
 
 Offset Face (and Move Face) of planar faces in one plane moved along
 their normal, where a face beside them narrows that way: a cone
@@ -2603,7 +2633,7 @@ plane, cylinder, cone, sphere or torus are then joined (the same join
 the boolean operations use when their merge breaks a result), and that
 body is taken when it is valid. A body that was valid before stays as it
 was.
-## Replace Face onto a face of its own body
+## Replace Face onto its own body
 
 Replace Face continues one target face past its edges on a copy of its
 surface (a B-spline extended along its open directions). When the target
@@ -2663,10 +2693,9 @@ Fixed Edges is empty, writes it ([app/COMMANDS.md](../../../../app/COMMANDS.md)
 `geometry/src/faceops.cpp` (`draft`, `far_end_plane`, `name_steps`);
 tests: `geometry.draft_move_parting_line`,
 `drafts_move_the_parting_line_about_a_plane_only` (`f2_tests.rs`),
-`a_mirrored_draft_moves_the_parting_line_as_the_original`,
 `cli.draft_move_parting_line` and the app unit test `draft_type`.
 
-## Shell refused at a corner is not tried again with a seam moved
+## Shell refused at a corner
 
 A shell that fails is built again on the same body with a seam moved:
 first away from an edge running on along the seam's line, then a quarter
@@ -2682,7 +2711,7 @@ or one that names the parts left solid, still gets the tries with the seam
 moved.
 
 The large cone with the chamfered notch beside its seam line (see
-[Shell where an edge turns back](#shell-where-an-edge-turns-back-and-nothing-can-follow-it))
+[Shell where an edge turns back](#shell-where-an-edge-turns-back))
 was refused so after about 15 s on the slower check host. Before, it
 was then shelled again with the seam turned, where the geometry kernel's
 offset and the cavity each ran about 25 s, and was refused the same
@@ -2691,7 +2720,7 @@ after 66 s.
 Code: `geometry/src/faceops.cpp` (`shell`, `shell_built`'s
 `unmet_corner`, `unmet_corner_error`'s `at_corner`).
 
-## Move Face and Offset Face past a smooth edge of a face around them
+## Moved and offset faces at smooth edges
 
 A block standing on a curved face, its end moved or offset past the edge
 where that curved face runs smoothly (tangentially) into a flat face beside
@@ -2777,7 +2806,7 @@ flat base grown by the block out to the moved end, no step face,
 recomputed; kept apart from the scripts `script_export_tests.rs`
 replays, as they run only on the opened design).
 
-## Shell where a face narrows away before the wall ends
+## Shell where a face narrows away
 
 An open shell (a face removed) with a sharp wall inside builds a body on
 which a kept face narrows towards one end until, moved in by the wall, it
@@ -2812,3 +2841,69 @@ refused, so that this cavity builds the wall), `.wall_2_cancelled` (the 2 mm
 wall stopped while it runs); `cli.shell_two_rail_wing_reported`, `_wall_1`
 and `_wall_0_8` (the reported design at the three walls, the first saved and
 opened again, the others undone).
+
+## Linear and radial dimension of a body's faces
+
+`linear_dimension` sets the distance between two parallel flat faces of
+one body, `radial_dimension` the radius of a bore or a boss:
+a size of the finished body changed without the sketch it came from, also
+on an imported solid.
+
+```json
+{"type": "linear_dimension", "body": "F2.b0", "fixed": "F2:start(r{c1})",
+ "moved": "F2:end(r{c1})", "distance": 24}
+{"type": "radial_dimension", "body": "F2.b0", "face": "F4:side(c1)", "radius": "6 mm"}
+```
+
+| Field | Value |
+|---|---|
+| `body` | the body whose faces they are |
+| `fixed`, `moved` | two parallel flat faces of it, facing the same or opposite ways: `fixed` stays, `moved` moves along its normal, on the side of `fixed` it is on |
+| `distance` | the distance between the two planes, more than 0 (a value) |
+| `face` | a cylindrical face, the wall of a bore or a boss; a wall stored in halves moves whole |
+| `radius` | its radius about the axis it has, more than 0 (a value) |
+
+- The feature stores the size, not the change. Each recompute reads the size
+  the body has before it and offsets the face by the difference, so the size
+  holds when an earlier feature changes the body. A body that has the size
+  already goes on as it is.
+- The faces around follow along their surfaces, as with
+  [`offset_face`](#offset_face), and the roundings beside the face stay at
+  their radius. A flat face's tangent neighbors do not move with it: a
+  second piece of the same plane stays where it is. Every face keeps its
+  name.
+- The size is read back from the result (within 1e-5 mm, a radius also about
+  the same axis); a result without it is refused.
+- A bore may outgrow the body's sides: it then opens through them, and the
+  body is what the larger bore leaves. A radius that leaves nothing of the
+  bore's wall is refused.
+- Refused, with the face as the place and the body left as it was: a face
+  that is not flat (`a selected face is not flat: …`), faces that are not
+  parallel or lie in one plane, one face picked twice, a face that is not
+  cylindrical, a size of 0 or less, a size the faces around do not let the
+  face reach, and a round face that runs smoothly into faces along its sides
+  (a rounding, the end of a slot), whose radius cannot change about its axis
+  without moving them: change a rounding in its own feature, a slot in its
+  sketch. A face that is gone is a lost reference, as for the other face
+  features.
+- The size a body has is `measure`'s `between.offset` of two faces and
+  `a.circle.radius` of one ([Measure in the
+  design](construction-measure.md#measure-in-the-design)). The draft of the
+  edited faces along a pull direction is the `draft_analysis` query.
+
+### Linear and radial dimension: code and tests
+
+<!-- mcp: internal -->
+
+- `LinearDimensionDef`, `RadialDimensionDef`
+  (`core/model/src/features/face_dimension.rs`);
+  `Kernel::offset_faces_keeping_rounds`, `offset_faces_keeping_rounds`
+  (`geometry/src/offset_carried.cpp`: the roundings beside the face taken
+  away, the face offset and the roundings made again, the way of
+  `offset_faces_carrying_tangent` without its chain).
+- Tests: `cli.face_dimensions` (a modelled block, bore and boss, there and
+  back, an upstream change, undo and redo, the picks reversed, a lost
+  reference, the refusals, roundings beside the faces),
+  `cli.script_round_trip.face_dimensions`, `cli.face_dimensions_imported`
+  (a solid read from a STEP file, saved and reopened),
+  `tools/ui-face-dimensions-test.sh` (the panels).

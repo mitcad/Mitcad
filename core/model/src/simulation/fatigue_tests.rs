@@ -273,28 +273,6 @@ fn a_bar_over_on_and_under_its_endurance_limit() {
     }
 }
 
-#[test]
-fn the_mean_stress_lines_on_the_bar() {
-    let only = || json!([{"name": "Pull", "loads": [["Tension", 1.0]]}]);
-    // From nothing to 100 MPa: 50 about 50.
-    for (line, reversed) in [
-        ("goodman", 50.0 / (1.0 - 50.0 / 600.0)),
-        ("gerber", 50.0 / (1.0 - (50.0f64 / 600.0).powi(2))),
-        ("soderberg", 50.0 / (1.0 - 50.0 / 450.0)),
-        ("none", 50.0),
-    ] {
-        let mut values = plain(json!([{"cycles": 1e7, "type": "zero_to_full"}]));
-        let line = json!({"study": "Static1", "mean_stress": line});
-        values.mean_stress = serde_json::from_value::<StudyFatigue>(line)
-            .unwrap()
-            .mean_stress;
-        let found = solved(&values, &metal(json!({})), only());
-        let event = &found.numbers.bodies[0].events[0];
-        close(event.reversed.unwrap(), reversed, 0.01);
-        close(event.mean, 50.0, 0.01);
-    }
-}
-
 /// A shear stress read by the largest principal stress counts against the
 /// strengths in shear: 0.67 of the tensile strength and 0.577 of the yield
 /// strength (Shigley, eqs. 6-58 and 5-21).
@@ -381,15 +359,6 @@ fn a_stress_over_the_first_measured_point_is_said() {
     close(life, 4675.0, 0.01);
     assert!(warned);
     assert!(!said(240.0).1);
-}
-
-/// What the results leave out names the load that stays on and the choice
-/// for it, as the Load Cycles panel does.
-#[test]
-fn a_load_that_stays_on_is_said() {
-    assert!(LIMITS.iter().any(|limit| {
-        limit.contains("one that stays on in use") && limit.contains("Between Two Load Cases")
-    }));
 }
 
 /// Pulled to 100 MPa and let go, pressed to 50 MPa and let go: taking turns

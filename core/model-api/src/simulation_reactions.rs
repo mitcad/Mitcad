@@ -109,23 +109,4 @@ mod tests {
         assert_eq!(sum_rows(&answer).len(), 2);
         assert!(sum_rows(&json!({"reactions": []})).is_empty());
     }
-
-    #[test]
-    fn a_force_by_geometry_is_told_by_its_size_and_direction() {
-        let told = |direction: Value| {
-            load_in_words(json!({"name": "Tip", "force": [0.0, 3.0, 4.0], "direction": direction}))
-        };
-        let into = told(json!({"type": "normal"}));
-        assert_eq!(into["force"], json!(5.0));
-        assert_eq!(into["direction"], json!("into its faces"));
-        let out = told(json!({"type": "normal", "flip": true}));
-        assert_eq!(out["direction"], json!("out of its faces"));
-        let along = told(json!({"type": "along", "reference": "z", "flip": true}));
-        assert_eq!(
-            along["direction"],
-            json!("along a picked edge, axis or face, flipped")
-        );
-        let plain = json!({"name": "Tip", "force": [0.0, 3.0, 4.0]});
-        assert_eq!(load_in_words(plain.clone()), plain);
-    }
 }

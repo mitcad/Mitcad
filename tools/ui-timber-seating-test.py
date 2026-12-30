@@ -24,6 +24,7 @@ import tempfile
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import gui_lock
+from ui_own_folders import own_folders
 
 
 def support_module():
@@ -60,9 +61,9 @@ def _run_locked(app, cli, out, gui_options):
             env.pop(key, None)
         for key, folder in (("MITCAD_SETTINGS_DIR", "settings"), ("MITCAD_AUTOSAVE_DIR", "autosave"),
                             ("MITCAD_PROJECTS_DIR", "projects"), ("MITCAD_THUMBNAIL_DIR", "thumbnails"),
-                            ("MITCAD_CRASH_DIR", "crashes"), ("MITCAD_MCP_DISCOVERY_DIR", "discovery"),
-                            ("MITCAD_LIBRARIES_DIR", "libraries")):
+                            ("MITCAD_CRASH_DIR", "crashes"), ("MITCAD_MCP_DISCOVERY_DIR", "discovery")):
             env[key] = str(work / folder)
+        own_folders(env, work, out)
         env.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1",
                    QT_FORCE_STDERR_LOGGING="1", MITCAD_LOG_VOLUMES="1",
                    MITCAD_TIMBER_WORK=str(work), GIT_CONFIG_NOSYSTEM="1")

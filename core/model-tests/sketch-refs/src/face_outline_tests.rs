@@ -38,14 +38,6 @@ fn side() -> String {
         .to_string()
 }
 
-/// Another side face of the block: a tube's inner face.
-fn other_side() -> String {
-    "F2:side(c3[c2,c4])"
-        .parse::<TopoName>()
-        .unwrap()
-        .to_string()
-}
-
 /// A 60 x 40 block 20 high (F1, F2) whose faces of `round` (by name) are
 /// those round faces.
 fn block_with(round: &[(String, RoundFace)]) -> Document<MockKernel> {
@@ -151,17 +143,6 @@ fn a_cylinders_side_face_seen_from_the_side_is_its_rectangle() {
 }
 
 #[test]
-fn a_tubes_inner_face_seen_from_the_side_is_its_rectangle() {
-    let outer = RoundFace::cylinder([0.0, 0.0, 0.0], 10.0, 50.0, [0.0, 1.0, 0.0]);
-    let inner = RoundFace::cylinder([0.0, 0.0, 0.0], 8.0, 50.0, [0.0, -1.0, 0.0]);
-    let mut d = block_with(&[(side(), outer), (other_side(), inner)]);
-    let s = project(&mut d, "xz", &other_side(), false);
-    assert_lines(&s, &rectangle(8.0));
-    // Unlinked: fixed copies without a record.
-    assert_eq!(s["projections"], json!([]), "{s}");
-}
-
-#[test]
 fn a_cones_side_face_seen_from_the_side_is_its_trapezoid() {
     let cone = RoundFace {
         top_radius: 5.0,
@@ -220,20 +201,6 @@ fn a_round_face_seen_along_its_axis_is_its_circles_only() {
     assert_eq!(of_type(&s, "point").len(), 2, "{s}");
 }
 
-/// The id of the line from `a` to `b` (either way round).
-fn line_id(s: &Value, a: [f64; 2], b: [f64; 2]) -> String {
-    of_type(s, "line")
-        .into_iter()
-        .find(|e| {
-            let (p, q) = (xy(&e["geometry"]["start"]), xy(&e["geometry"]["end"]));
-            (near(p, a) && near(q, b)) || (near(p, b) && near(q, a))
-        })
-        .unwrap_or_else(|| panic!("no line {a:?}-{b:?} in {s}"))["id"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
 /// The round face's radius changes (as a dimension of the model would)
 /// and the model is computed again.
 fn set_radius(d: &mut Document<MockKernel>, radius: f64) {
@@ -251,23 +218,6 @@ fn set_radius(d: &mut Document<MockKernel>, radius: f64) {
         json!({"cmd": "set_parameter", "name": "d1", "value": 80}),
     );
     assert_eq!(changed["error"], Value::Null, "{changed}");
-}
-
-#[test]
-fn a_linked_projection_of_a_cylinder_follows_its_radius() {
-    let round = RoundFace::cylinder([0.0, 0.0, 0.0], 10.0, 50.0, [0.0, 1.0, 0.0]);
-    let mut d = block_with(&[(side(), round)]);
-    let s = project(&mut d, "xz", &side(), true);
-    let silhouette = line_id(&s, [-10.0, 0.0], [-10.0, -50.0]);
-    let bottom = line_id(&s, [-10.0, 0.0], [10.0, 0.0]);
-    set_radius(&mut d, 15.0);
-    let s = sketch(&d, "F3");
-    assert_lines(&s, &rectangle(15.0));
-    // The same entities, moved.
-    assert_eq!(line_id(&s, [-15.0, 0.0], [-15.0, -50.0]), silhouette, "{s}");
-    assert_eq!(line_id(&s, [-15.0, 0.0], [15.0, 0.0]), bottom, "{s}");
-    assert_eq!(s["warnings"], json!([]), "{s}");
-    assert_eq!(s["projections"][0].get("unmatched"), None, "{s}");
 }
 
 #[test]

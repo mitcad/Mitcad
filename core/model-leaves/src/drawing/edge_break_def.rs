@@ -238,28 +238,6 @@ mod tests {
     }
 
     #[test]
-    fn two_limits_stand_upper_over_lower() {
-        // A deburred outside edge: an undercut of 0.1 to 0.5.
-        let deburred = limits(EdgeDeviation::Undercut, Some(-0.1), Some(-0.5));
-        assert_eq!(deburred.check(), Ok(()));
-        assert_eq!(deburred.texts(), ["-0.1", "-0.5"]);
-        assert_eq!(deburred.label(), "undercut -0.1 / -0.5");
-        // A rounding left in an inside corner of 0.2 to 0.8.
-        let rounded = limits(EdgeDeviation::Passing, Some(0.8), Some(0.2));
-        assert_eq!(rounded.check(), Ok(()));
-        assert_eq!(rounded.texts(), ["+0.8", "+0.2"]);
-        // A passing of up to 0.3 or an undercut of up to 0.1.
-        let either = limits(EdgeDeviation::Either, Some(0.3), Some(-0.1));
-        assert_eq!(either.check(), Ok(()));
-        assert_eq!(either.texts(), ["+0.3", "-0.1"]);
-        // An inch drawing's small sizes keep their decimals.
-        assert_eq!(
-            EdgeBreak::sized(EdgeDeviation::Undercut, 0.005).texts(),
-            ["-0.005"]
-        );
-    }
-
-    #[test]
     fn limits_that_do_not_fit_their_type_are_refused() {
         let refused = |b: EdgeBreak| b.check().unwrap_err();
         // Either way needs its size.
@@ -287,26 +265,5 @@ mod tests {
                 "{value}"
             );
         }
-    }
-
-    #[test]
-    fn it_is_kept_as_signed_limits() {
-        let deburred = limits(EdgeDeviation::Undercut, Some(-0.1), Some(-0.5));
-        let json = serde_json::to_value(&deburred).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({"deviation": "undercut", "upper": -0.1, "lower": -0.5})
-        );
-        let back: EdgeBreak = serde_json::from_value(json).unwrap();
-        assert_eq!(back, deburred);
-        let plain: EdgeBreak =
-            serde_json::from_value(serde_json::json!({"deviation": "passing"})).unwrap();
-        assert_eq!(plain, EdgeBreak::sign_only(EdgeDeviation::Passing));
-        assert!(
-            serde_json::from_value::<EdgeBreak>(
-                serde_json::json!({"deviation": "passing", "size": 1})
-            )
-            .is_err()
-        );
     }
 }

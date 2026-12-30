@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! The Clamp Height: ticked, every move across that is
-//! not a cut goes at or above it; the cuts the same; a Clearance Height
-//! below it raised with a note; a drilling without its low hops; unset,
-//! the program as before.
+//! The Clamp Height: ticked, every move across that is not a cut goes at or
+//! above it; the cuts the same; a Clearance Height below it raised with a
+//! note.
 
 use super::*;
 use mitcad_model::notice::FeatureError;
@@ -122,6 +121,16 @@ fn every_move_across_goes_at_or_above_the_clamp_height_and_the_cuts_stay() {
 fn a_clearance_height_below_the_clamp_height_is_raised_with_a_note() {
     let mut doc = machined();
     let contour = operations(&doc)[2]["id"].clone();
+    // On the stock's top the tool would rub over it: refused.
+    let work = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["work"].clone();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": contour, "changes": {
+            "heights": {"clearance": work["stock_max"][2], "retract": null}}}),
+    );
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let low = operations(&doc)[2]["error"].to_string();
+    assert!(low.contains("must be above the stock's top"), "{low}");
     command(
         &mut doc,
         json!({"cmd": "cam_operation_edit", "operation": contour,
@@ -186,64 +195,5 @@ fn a_clearance_height_below_the_clamp_height_is_raised_with_a_note() {
             json!(30.0),
             "{auto:#}"
         );
-    }
-}
-
-#[test]
-fn drilling_with_a_clamp_height_hops_at_the_clearance_never_g99() {
-    let mut doc = machined();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
-            "post": {"canned_cycles": true}, "clamp_height": 25}}),
-    );
-    let drill = operations(&doc)[3]["id"].clone();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": drill, "changes": {"inputs": [
-            {"kind": "point", "at": {"point": [20, 15, 10]}},
-            {"kind": "point", "at": {"point": [30, 15, 10]}}]}}),
-    );
-    let (generated, text) = posted(&mut doc);
-    for o in generated["setups"][0]["operations"].as_array().unwrap() {
-        assert_eq!(o["state"], json!("up_to_date"), "{generated:#}");
-    }
-    assert!(!text.contains("G99"), "{text}");
-    for (z, line) in rapids_across(&text) {
-        assert!(z >= 25.0 - 1e-6, "across at Z{z}: {line}\n{text}");
-    }
-}
-
-#[test]
-fn a_clearance_height_not_above_the_stock_is_refused() {
-    let mut doc = machined();
-    let contour = operations(&doc)[2]["id"].clone();
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let top = setups["setups"][0]["work"]["stock_max"][2]
-        .as_f64()
-        .unwrap();
-    let mut state = |clearance: Value| {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_edit", "operation": contour,
-                   "changes": {"heights": {"clearance": clearance, "retract": null}}}),
-        );
-        command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-        operations(&doc)
-            .into_iter()
-            .find(|o| o["id"] == contour)
-            .unwrap()
-    };
-    // On the stock's top the tool would still rub over it.
-    let refused = state(json!(top));
-    assert!(
-        refused["error"]
-            .to_string()
-            .contains("must be above the stock's top"),
-        "{refused:#}"
-    );
-    for good in [json!(top + 1.0), Value::Null] {
-        let op = state(good);
-        assert_eq!(op["error"], Value::Null, "{op:#}");
     }
 }

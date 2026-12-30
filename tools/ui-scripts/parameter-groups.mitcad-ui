@@ -12,9 +12,7 @@
 #   5. Deleted from its row's context menu (Shift+F10) › Delete: asked, as
 #      it holds parameters, and its parameters are back
 #      directly under User Parameters.
-# Run by tools/ui-parameter-groups-test.sh (Linux),
-# tools/ui-windows-parameter-groups-test.ps1 (Windows) and
-# tools/ui-macos-parameter-groups-test.sh (macOS).
+# Run by tools/ui-parameter-groups-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

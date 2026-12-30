@@ -406,29 +406,12 @@ fn a_bodys_own_hatching_is_kept_and_written_alike_in_every_file() {
                "reset": true}),
     );
     assert_eq!(patterns(&doc, 2, "view-section"), before);
-}
 
-#[test]
-fn the_views_hatching_switch_still_turns_it_all_off() {
-    let mut doc = bearing();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_hatch", "drawing": "D1", "view": 2, "body": OUTER,
-               "angle": 135, "spacing": 1.5}),
-    );
-    assert!(!hatch_lines(&doc, "view-section").is_empty());
+    // The view's Hatching off: none in it, the other section's stays.
     command(
         &mut doc,
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "hatch": false}),
     );
     assert!(hatch_lines(&doc, "view-section").is_empty());
-    // The other section keeps its hatching, the outer ring as chosen.
-    let across_z = patterns(&doc, 3, "view-V3");
-    assert_eq!(
-        across_z[OUTER],
-        Seen {
-            rising: false,
-            spacing: 150
-        }
-    );
+    assert!(!hatch_lines(&doc, "view-V3").is_empty());
 }

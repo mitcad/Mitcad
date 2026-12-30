@@ -289,7 +289,10 @@ int render(int argc, char* argv[], const OpenPart& open) {
   const QString folder = QFileInfo(QString::fromLocal8Bit(input.c_str())).absolutePath();
   DocumentScene scene = documentScene(*document, folder, instances);
   const std::vector<render::SceneBody>& bodies = scene.bodies;
-  const Bnd_Box& box = scene.box;
+  // Bodies absurdly far apart (mitcad#7852): a standard view frames the group
+  // Fit frames, and every image is rendered about the one its camera looks at.
+  const std::vector<Bnd_Box> groups = render::sceneGroups(scene, std::max(size.width(), size.height()));
+  const Bnd_Box& box = groups.empty() ? scene.box : groups.front();
   for (const QString& line : scene.missingTextures) {
     std::cerr << "mitcad-cli: a texture image is not drawn: " << line.toStdString() << "\n";
   }
@@ -334,6 +337,12 @@ int render(int argc, char* argv[], const OpenPart& open) {
     return 1;
   }
 
+  render::frameGroup(camera, size, groups);
+  // About that group's middle where it is far from the design's origin
+  // (mitcad#7853).
+  const render::SceneUpdate placed = render::sceneOf(bodies);
+  const render::Origin origin = render::originOf(camera, render::sceneBox(placed));
+
   QTemporaryDir dir;
   if (!dir.isValid()) {
     std::cerr << "mitcad-cli: no temporary folder: " << dir.errorString().toStdString() << "\n";
@@ -341,7 +350,7 @@ int render(int argc, char* argv[], const OpenPart& open) {
   }
   const QString scenePath = dir.filePath(QStringLiteral("scene.glb"));
   std::string error;
-  if (!render::writeSceneFile(render::sceneOf(bodies), QDir::toNativeSeparators(scenePath).toStdString(), error)) {
+  if (!render::writeSceneFile(placed, QDir::toNativeSeparators(scenePath).toStdString(), error, origin)) {
     std::cerr << "mitcad-cli: the scene cannot be written: " << error << "\n";
     return 1;
   }
@@ -349,7 +358,7 @@ int render(int argc, char* argv[], const OpenPart& open) {
   QColor bottom;
   renderBackground(settings, top, bottom);
   QJsonObject job = render::finalJob(settings, folder, scenePath, render::finalView(camera, size), outputPath, top,
-                                     bottom, QString());
+                                     bottom, QString(), origin);
   job.insert(QStringLiteral("device"), device);
 
   render::FinalRender final;

@@ -1,0 +1,7 @@
+{
+  "comment": "Worked out by hand (mitcad#7179): the sheet of sheet-fold-mould (100 x 50, 2 thick, z 0..2, inside radius R = 3, T = 2, K 0.5) folded up by 90 degrees with the end of the bend at the line x = 60. The bend takes pi / 2 * (3 + 0.5 * 2) = 6.283185 of the sheet and starts that much before the line, at x 53.716815; what lies past the line, 100 - 60 = 40, is the leg. The bend turns about (x 53.716815, z 5): the leg's outer face is at x 53.716815 + 5 = 58.716815, and it goes from z 5 to 45. With K 0.5 the volume stays the flat sheet's, 100 * 50 * 2 = 10000. (With the bend centred on the line the box would end at x 61.858407, z 41.858407.)",
+  "body_count": 1,
+  "total": {"volume_mm3": 10000},
+  "bbox": {"min": [0, 0, 0], "max": [58.716815, 50, 45]},
+  "parametric": 4
+}

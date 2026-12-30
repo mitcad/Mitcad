@@ -857,6 +857,24 @@ fn measured<K: Kernel>(
         .collect())
 }
 
+/// Runs `f`, one measurement of the kernel, so that a job's Cancel stops it
+/// (mitcad#7910). Unlike [`in_job`], a measurement that was finished all the
+/// same is answered: nothing changed the document meanwhile, and a query
+/// that gives way to another read would otherwise measure it again.
+pub(super) fn measured_in_job<K: Kernel, R>(
+    doc: &Document<K>,
+    f: impl FnOnce() -> Result<R, ApiError>,
+) -> Result<R, ApiError> {
+    let Some(monitor) = doc.monitor() else {
+        return f();
+    };
+    let result = doc.kernel().interruptible(monitor, f);
+    if result.is_err() && monitor.is_cancelled() {
+        return Err(ModelError::Cancelled.into());
+    }
+    result
+}
+
 /// Runs `f`, long operations of the kernel, so that a job's Cancel stops
 /// them.
 pub(super) fn in_job<K: Kernel, R>(

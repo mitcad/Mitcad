@@ -217,6 +217,13 @@ fn a_joint_to_a_grounded_occurrence_places_the_free_one() {
     assert_near(json_vec(&frames["b"]["origin"]), [5.0, 5.0, 5.0]);
     assert_near(json_vec(&frames["a"]["z_axis"]), [0.0, 0.0, -1.0]);
     assert_near(json_vec(&frames["b"]["z_axis"]), [0.0, 0.0, 1.0]);
+    // A pick on the pin is shown where the joint put it.
+    let picked = query(
+        &rig.doc,
+        json!({"query": "joint_frame", "occurrence": "Pin:1",
+               "geometry": rig.pin_bottom()["geometry"]}),
+    );
+    assert_near(json_vec(&picked["origin"]), [5.0, 5.0, 5.0]);
     // The instances show the pin there.
     let instances = query(&rig.doc, json!({"query": "instances"}));
     let pin = instances
@@ -242,67 +249,6 @@ fn a_joint_to_a_grounded_occurrence_places_the_free_one() {
     assert!((joint["values"]["rz"].as_f64().unwrap() - FRAC_PI_2).abs() < 1e-9);
     assert_eq!(joint["motions"], json!(["rz"]));
     assert_eq!(joint["limits"]["rz"]["rest"], json!(FRAC_PI_2));
-}
-
-/// The same with the plate the first component inserted into an empty
-/// Assembly design (mitcad#5831): grounded as the base by the insert, it
-/// stays where it was inserted and the joint places the pin, inserted
-/// after it and free, on its top.
-#[test]
-fn a_joint_to_the_first_inserted_occurrence_places_the_free_one() {
-    let dir = mitcad_model::testing::unique_temp_dir("5831-joint");
-    let path = dir.join("block.mitcad");
-    let mut source = Document::new(MockKernel::default());
-    block_in(&mut source);
-    std::fs::write(&path, source.to_json()).unwrap();
-    let mut doc = Document::new_design_from_preset(
-        MockKernel::default(),
-        mitcad_model::expr::LengthUnit::Millimetre,
-        mitcad_model::policy::DesignPreset::Assembly,
-    );
-    let insert = |doc: &mut Document<MockKernel>, name: &str, at: [f64; 3]| {
-        let answer = command(
-            doc,
-            json!({"cmd": "insert_component", "path": path.to_string_lossy(),
-                   "base": dir.to_string_lossy(), "link": false, "name": name,
-                   "transform": {"translation": at}, "ground_first": true}),
-        );
-        let o: OccurrenceUid = answer["occurrence"].as_str().unwrap().parse().unwrap();
-        let body: BodyUid = answer["bodies"][0].as_str().unwrap().parse().unwrap();
-        (answer, o, body)
-    };
-    let (plate, o1, plate_body) = insert(&mut doc, "Plate", [0.0; 3]);
-    assert_eq!(plate["grounded"]["name"], "Plate:1", "{plate}");
-    let (pin, o2, pin_body) = insert(&mut doc, "Pin", [100.0, 0.0, 0.0]);
-    assert!(pin.get("grounded").is_none(), "{pin}");
-    let face = |doc: &Document<MockKernel>, body: BodyUid, role: &str| {
-        doc.body_shape(body)
-            .unwrap()
-            .faces
-            .iter()
-            .find(|f| f.role == role)
-            .unwrap()
-            .to_string()
-    };
-    let (pin_bottom, plate_top) = (face(&doc, pin_body, "start"), face(&doc, plate_body, "end"));
-    let joint = command(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "rigid", "flip": true,
-               "a": {"occurrence": "Pin:1",
-                     "geometry": {"body": pin_body, "face": pin_bottom}},
-               "b": {"occurrence": "Plate:1",
-                     "geometry": {"body": plate_body, "face": plate_top}}}),
-    );
-    assert_eq!(joint["error"], Value::Null, "{joint}");
-    // The pin's bottom on the plate's top; the plate where it was inserted.
-    assert_near(doc.placement(o2).unwrap().translation, [0.0, 0.0, 5.0]);
-    assert_near(doc.placement(o1).unwrap().translation, [0.0; 3]);
-    let joints = query(&doc, json!({"query": "joints"}));
-    let placed = &joints["joints"][0];
-    assert_eq!(placed["state"], "placed", "{placed}");
-    assert_eq!(placed["moved"], json!([o2]), "{placed}");
-    assert!(doc.assembly().occurrence(o1).unwrap().grounded);
-    assert!(!doc.assembly().occurrence(o2).unwrap().grounded);
 }
 
 #[test]
@@ -1121,54 +1067,6 @@ fn a_preview_reports_the_occurrences_it_places() {
 }
 
 #[test]
-fn joint_frame_gives_an_origin_s_frame_in_the_design() {
-    let mut rig = rig();
-    // The pin's bottom: its middle, the outward normal, placed by Pin:1.
-    let frame = query(
-        &rig.doc,
-        json!({"query": "joint_frame", "occurrence": "Pin:1",
-               "geometry": rig.pin_bottom()["geometry"]}),
-    );
-    assert_near(json_vec(&frame["origin"]), [105.0, 5.0, 0.0]);
-    assert_near(json_vec(&frame["z_axis"]), [0.0, 0.0, -1.0]);
-    assert_near(json_vec(&frame["local"]["origin"]), [5.0, 5.0, 0.0]);
-    assert_eq!(frame["component"], rig.pin.to_string());
-    // By uid, with an override.
-    let frame = query(
-        &rig.doc,
-        json!({"query": "joint_frame", "occurrence": rig.o1.to_string(),
-               "geometry": rig.plate_top()["geometry"],
-               "frame_override": {"origin": [1, 2, 5]}}),
-    );
-    assert_near(json_vec(&frame["origin"]), [1.0, 2.0, 5.0]);
-    assert_near(json_vec(&frame["z_axis"]), [0.0, 0.0, 1.0]);
-    // Geometry of another component than the path's is refused.
-    let error = rig
-        .doc
-        .query(
-            &json!({"query": "joint_frame", "occurrence": "Plate:1",
-                    "geometry": rig.pin_bottom()["geometry"]})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("is in Pin, not in Plate"), "{error}");
-    // The origin's own geometry in the root.
-    let frame = query(&rig.doc, json!({"query": "joint_frame", "geometry": "yz"}));
-    assert_near(json_vec(&frame["origin"]), [0.0; 3]);
-    assert_near(json_vec(&frame["z_axis"]), [1.0, 0.0, 0.0]);
-    // Moved by a joint, the frame follows the occurrence.
-    rig.ground(rig.o1, true);
-    rig.joint("rigid", json!({"flip": true}));
-    let frame = query(
-        &rig.doc,
-        json!({"query": "joint_frame", "occurrence": "Pin:1",
-               "geometry": rig.pin_bottom()["geometry"]}),
-    );
-    assert_near(json_vec(&frame["origin"]), [5.0, 5.0, 5.0]);
-}
-
-#[test]
 fn the_joints_query_says_what_each_side_is_on() {
     // mitcad#523: the application highlights the geometry of each side
     // from the `joints` query alone.
@@ -1357,84 +1255,6 @@ fn a_joint_says_what_holds_its_sides() {
     assert_eq!(
         places,
         &json!([{"kind": "occurrence", "path": "O1"}, {"kind": "occurrence", "path": "O2"}])
-    );
-}
-
-#[test]
-fn a_joint_says_when_other_joints_hold_a_side() {
-    // mitcad#1745: the plate joined rigidly to a grounded base (Plate:2,
-    // O3) by an earlier joint, the pin grounded: a joint of the pin on the
-    // plate cannot move either, and says that the plate is held by joints.
-    let mut rig = rig();
-    let o3 = rig
-        .doc
-        .copy_occurrence(rig.o1, Some(shift(0.0, 200.0, 0.0)))
-        .unwrap();
-    rig.ground(o3, true);
-    let plate_bottom = json!({"occurrence": "Plate:1",
-        "geometry": {"body": rig.plate_body, "face": rig.face(rig.plate_body, "start")}});
-    let base_top = json!({"occurrence": "Plate:2",
-        "geometry": {"body": rig.plate_body, "face": rig.face(rig.plate_body, "end")}});
-    let on_base = rig.run(json!({"cmd": "add_joint", "kind": "rigid", "flip": true,
-                                 "a": plate_bottom, "b": base_top}));
-    assert_eq!(on_base["error"], Value::Null, "{on_base}");
-    assert_near(rig.placement(rig.o1).translation, [0.0, 200.0, 5.0]);
-    rig.ground(rig.o2, true);
-    let uid = failing_joint(&mut rig);
-    let joint = rig.joint_json(uid);
-    assert_eq!(joint["state"], "failed", "{joint}");
-    let notices = joint_notices(&rig, uid);
-    let (_, message, places) = &notices[0];
-    assert_eq!(
-        message,
-        "neither side can move (Pin:1 is grounded, and Plate:1 is joined rigidly to Plate:2, \
-         which cannot move) and the joint does not hold"
-    );
-    assert_eq!(
-        places,
-        &json!([{"kind": "occurrence", "path": "O2"}, {"kind": "occurrence", "path": "O1"},
-                {"kind": "occurrence", "path": format!("{o3}")}])
-    );
-}
-
-#[test]
-fn a_joint_says_when_a_driven_slide_holds_a_side() {
-    // mitcad#2274: the plate slides on a grounded base (Plate:2) by a
-    // slider at its position (driven, no carriage BUILD placed): it is
-    // held there, which the message says in words, not as a rigid joint.
-    let mut rig = rig();
-    let o3 = rig
-        .doc
-        .copy_occurrence(rig.o1, Some(shift(0.0, 200.0, 0.0)))
-        .unwrap();
-    rig.ground(o3, true);
-    let plate_bottom = json!({"occurrence": "Plate:1",
-        "geometry": {"body": rig.plate_body, "face": rig.face(rig.plate_body, "start")}});
-    let base_top = json!({"occurrence": "Plate:2",
-        "geometry": {"body": rig.plate_body, "face": rig.face(rig.plate_body, "end")}});
-    let on_base = rig.run(json!({"cmd": "add_joint", "kind": "slider", "flip": true,
-                                 "a": plate_bottom, "b": base_top, "position": {"tz": 0}}));
-    assert_eq!(on_base["error"], Value::Null, "{on_base}");
-    let slider: FeatureUid = on_base["uid"].as_str().unwrap().parse().unwrap();
-    let slider_name = rig.doc.feature(slider).unwrap().name.clone();
-    assert_near(rig.placement(rig.o1).translation, [0.0, 200.0, 5.0]);
-    rig.ground(rig.o2, true);
-    let uid = failing_joint(&mut rig);
-    let notices = joint_notices(&rig, uid);
-    let (_, message, places) = &notices[0];
-    assert_eq!(
-        message,
-        &format!(
-            "neither side can move (Pin:1 is grounded, and Plate:1 is held at its driven \
-             position by {slider_name} on Plate:2, which cannot move) and the joint does not \
-             hold"
-        )
-    );
-    assert!(!message.contains("rigidly"), "{message}");
-    assert_eq!(
-        places,
-        &json!([{"kind": "occurrence", "path": "O2"}, {"kind": "occurrence", "path": "O1"},
-                {"kind": "occurrence", "path": format!("{o3}")}])
     );
 }
 

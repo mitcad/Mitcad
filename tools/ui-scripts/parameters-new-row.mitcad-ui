@@ -27,9 +27,7 @@
 #   7. The bottom row on both tabs: Import, Export, Edit Formula and OK on
 #      the User Parameters tab, OK alone on the Tables tab (pictures in
 #      MITCAD_PARAMETERS_SHOTS).
-# Run by tools/ui-parameters-new-row-test.sh (Linux),
-# tools/ui-windows-parameters-new-row-test.ps1 (Windows) and
-# tools/ui-macos-parameters-new-row-test.sh (macOS).
+# Run by tools/ui-parameters-new-row-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 set-setting parameters/sort none

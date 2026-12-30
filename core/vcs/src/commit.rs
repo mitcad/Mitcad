@@ -609,7 +609,7 @@ impl ProjectRepo {
         }
         outcome.deleted =
             self.delete_unreferenced(&prepared.unreferenced, prepared.tree, &mut outcome.warnings);
-        // A removed design leaves no per-user display state behind.
+        // A removed design leaves nothing the user isolated in it behind.
         // An explicit move migrates that state after this commit succeeds.
         if let Some(project) = mitcad_model::Project::open(&self.root) {
             for path in outcome.removed.iter().filter(|p| is_design_file(p)) {

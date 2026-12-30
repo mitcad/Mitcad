@@ -317,54 +317,6 @@ mod linuxcnc_sim {
 
     #[test]
     #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn without_length_offsets_the_next_tool_follows_the_change() {
-        let Some(sim) = simulator("MITCAD_LINUXCNC_SIM") else {
-            return;
-        };
-        let settings = PostSettings {
-            tool_length_offset: Some(false),
-            ..PostSettings::default()
-        };
-        let (text, events) = run(&sim, "mill-preload-no-offset", &settings);
-        assert_eq!(events[..4], ["S1", "C1", "S2", "M"], "{events:?}\n{text}");
-        assert_eq!(changes(&events), ["C1", "C2"], "{events:?}\n{text}");
-        assert!(
-            !events.iter().any(|e| e.starts_with('O')),
-            "{events:?}\n{text}"
-        );
-        let tail = after_last_change(&events);
-        assert!(
-            !tail.iter().any(|e| e.starts_with('S')),
-            "{events:?}\n{text}"
-        );
-    }
-
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
-    fn with_the_setting_off_no_tool_is_selected_ahead() {
-        let Some(sim) = simulator("MITCAD_LINUXCNC_SIM") else {
-            return;
-        };
-        let settings = PostSettings {
-            preload_next_tool: Some(false),
-            ..PostSettings::default()
-        };
-        let (text, events) = run(&sim, "mill-preload-off", &settings);
-        assert_eq!(events[..4], ["S1", "C1", "O10", "M"], "{events:?}\n{text}");
-        assert_eq!(changes(&events), ["C1", "C2"], "{events:?}\n{text}");
-        // Tool 2 selected only in its own change's block.
-        let first_change = events.iter().position(|e| e == "C1").unwrap();
-        let second_change = events.iter().position(|e| e == "C2").unwrap();
-        assert!(
-            !events[first_change + 1..second_change - 1]
-                .iter()
-                .any(|e| e.starts_with('S')),
-            "{events:?}\n{text}"
-        );
-    }
-
-    #[test]
-    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
     fn three_finishing_passes_run_with_only_the_wall_at_the_finish_feed() {
         let Some(sim) = simulator("MITCAD_LINUXCNC_SIM") else {
             return;

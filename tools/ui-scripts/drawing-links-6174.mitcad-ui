@@ -21,9 +21,6 @@
 #   5. Edit Link: Distance's default is 12'-6"; Enter keeps it (nothing to
 #      undo), 10' typed is 120 inches; Remove takes the offset away and
 #      leaves the leader.
-# Run by tools/ui-drawing-links-6174-test.sh (Linux, hidden Xvfb),
-# tools/ui-windows-drawing-links-6174-test.ps1 (Windows) and
-# tools/ui-macos-drawing-links-6174-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

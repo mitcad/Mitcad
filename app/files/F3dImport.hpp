@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <utility>
 
 #include <QElapsedTimer>
@@ -40,7 +41,8 @@ class ImportProgress;
 // window with it. The import runs to its end; a progress dialog shows the
 // timeline item being replayed and offers two ways to end it early (T1e):
 // Stop and Keep What Is Imported asks the worker to stop (the remaining
-// items take the file's bodies, and the report says where it stopped; not
+// items take the file's bodies, or with Preserve parametric history keep
+// their places without a result, and the report says where it stopped; not
 // for a FreeCAD document or a part file, which have no timeline to replay
 // yet), and Cancel Import stops the process, leaving the open document as
 // it is. The first time an item of an .f3d design is to be tried again on
@@ -74,7 +76,13 @@ public:
   // its Missing Files (mitcad#2658). Not asked (--open, MCP), the choice
   // remembered last is taken and missing files stay missing (the
   // remembered search folders are searched either way).
+  // The choice of a file with a feature history (ImportHistoryChoice.hpp,
+  // mitcad#7372) is asked with them; not asked, it is Preserve geometry.
   void setAskChoices(bool ask) { m_ask = ask; }
+  // The choice made for the batch this file belongs to: not asked again.
+  void setPreserveHistory(bool preserve) { m_preserveHistory = preserve; }
+  // The choice the import was started with; none while not asked.
+  std::optional<bool> preserveHistory() const { return m_preserveHistory; }
   // The options the import ran with (the documents chosen, ...).
   const QJsonObject& options() const { return m_options; }
   // A file of several imported one after another into the open design
@@ -147,6 +155,8 @@ private:
   void iamFilesListed(const QJsonObject& listed);
   // The import itself in the worker (m_options).
   void startImport();
+  // The import runs with Preserve parametric history (mitcad#7372).
+  bool preservesHistory() const;
   // Runs the worker with these arguments, the progress dialog shown.
   void startWorker(const QStringList& arguments);
   // A listing's process ended: its result asked about, or the import
@@ -209,6 +219,7 @@ private:
   int m_partsDone = 0;
   QString m_partName;
   bool m_ask = false;  // setAskChoices
+  std::optional<bool> m_preserveHistory; // setPreserveHistory, else as asked
   int m_batchIndex = 0; // setBatch
   int m_batchCount = 0;
   bool m_keepProgress = false; // setKeepProgress

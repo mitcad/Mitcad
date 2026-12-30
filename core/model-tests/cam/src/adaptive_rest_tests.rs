@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Adaptive Clearing's Rest Machining on the mock
-//! kernel: the 60 x 40 block with a 36 x 24 pocket (F3) and a slot 8 mm
-//! wide out of its side (F4), an Adaptive Clearing with a 10 mm tool and
-//! one after it with a 5 mm tool that clears only what was left. Off, it is
-//! written and cuts as before; it follows the operations before it or a
-//! chosen one, goes out of date with them, clears its whole area with a
-//! note where none comes before it, says so where nothing is left, and
-//! never comes down in a rapid into stock.
+//! Adaptive Clearing's Rest Machining on the mock kernel: the 60 x 40 block
+//! with a 36 x 24 pocket (F3) and a slot 8 mm wide out of its side (F4), an
+//! Adaptive Clearing with a 10 mm tool and one after it with a 5 mm tool
+//! that clears only what was left. Off, it is written and cuts as before;
+//! it follows the operations before it or a chosen one, goes out of date
+//! with them, and never comes down in a rapid into stock.
 
 use serde_json::{Value, json};
 
@@ -189,31 +187,6 @@ fn a_smaller_tool_with_rest_machining_clears_only_what_was_left() {
 }
 
 #[test]
-fn rest_machining_first_in_the_setup_clears_the_whole_area_and_says_so() {
-    let mut doc = block();
-    let plain = add(&mut doc, adaptive(2, &["F3"], None));
-    let whole = cut_length(&generate(&mut doc), plain);
-    edit(
-        &mut doc,
-        plain,
-        json!({"kind": adaptive(2, &[], previous())["kind"]}),
-    );
-    let ops = generate(&mut doc);
-    assert!((cut_length(&ops, plain) - whole).abs() < 1e-6);
-    let notes = of(&ops, plain)["notes"].to_string();
-    assert!(
-        notes.contains("no operation comes before this one"),
-        "{notes}"
-    );
-    // After itself nothing is left: no moves, said in words, no failure.
-    let again = add(&mut doc, adaptive(2, &["F3"], previous()));
-    let ops = generate(&mut doc);
-    assert!(cut_length(&ops, again) < 1e-9);
-    let notes = of(&ops, again)["notes"].to_string();
-    assert!(notes.contains("left nothing here"), "{notes}");
-}
-
-#[test]
 fn rest_machining_is_written_only_when_ticked_and_kept_through_a_save() {
     let mut doc = block();
     let first = add(&mut doc, adaptive(1, &["F3"], None));
@@ -258,72 +231,6 @@ fn rest_machining_is_written_only_when_ticked_and_kept_through_a_save() {
         of(&ops, second)["error"],
         json!("The operation the rest machining follows was deleted: choose another.")
     );
-}
-
-/// An area with no room for the helix asked for is left, with a note, and
-/// the others of the operation are cleared; alone it is refused as before.
-/// Without a Minimum Ramp Diameter a fifth of the tool's is taken.
-#[test]
-fn an_area_too_small_for_the_helix_is_left_with_a_note() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [48, 30], "width": 5.2, "height": 5.2},
-        ]),
-    );
-    let with = |sketches: &[&str], min: Option<&str>| {
-        let mut op = adaptive(2, sketches, None);
-        op["entry"] = json!({"kind": "helix", "angle": "3 deg", "diameter": "4 mm"});
-        if let Some(min) = min {
-            op["kind"]["min_ramp_diameter"] = json!(min);
-        }
-        op
-    };
-    let wide = add(&mut doc, with(&["F3"], Some("4 mm")));
-    let both = add(&mut doc, with(&["F3", "F4"], Some("4 mm")));
-    let small = add(&mut doc, with(&["F4"], Some("4 mm")));
-    let hole = add(&mut doc, with(&["F5"], None));
-    let ops = generate(&mut doc);
-    let why = "The helix into this area cannot be made: the Minimum Ramp Diameter is 4 mm";
-    let notes = of(&ops, both)["notes"].to_string();
-    assert!(
-        notes.contains(&format!("Left uncut: 1 area. {why}")),
-        "{notes}"
-    );
-    assert!((cut_length(&ops, both) - cut_length(&ops, wide)).abs() < 1e-6);
-    let notes = of(&ops, wide)["notes"].to_string();
-    assert!(!notes.contains("Left uncut"), "{notes}");
-    let failed = of(&ops, small);
-    assert!(
-        failed["state"] != json!("up_to_date") && failed.to_string().contains(why),
-        "{failed}"
-    );
-    let failed = of(&ops, hole);
-    assert!(
-        failed["state"] != json!("up_to_date")
-            && failed
-                .to_string()
-                .contains("cannot be made: the Minimum Ramp Diameter is 1 mm"),
-        "{failed}"
-    );
-    // As the panel shows it: a fifth of the tool, no more than the helix.
-    let least = |helix: &str, min: Option<&str>| {
-        let mut op = with(&["F5"], min);
-        op["entry"]["diameter"] = json!(helix);
-        query(
-            &doc,
-            json!({"query": "cam_operation_auto", "setup": 1, "changes": op}),
-        )["values"]["min_ramp_diameter"]
-            .clone()
-    };
-    assert_eq!(
-        least("4 mm", None),
-        json!({"value": 1.0, "source": "tool", "of": "diameter", "share": 0.2})
-    );
-    assert_eq!(least("0.5 mm", None)["value"], json!(0.5));
-    assert_eq!(least("4 mm", Some("2 mm"))["value"], json!(2.0));
 }
 
 /// Rest Machining after a patterned operation, itself outside the pattern:

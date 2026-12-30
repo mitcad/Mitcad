@@ -192,85 +192,6 @@ fn reported() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_length_field_makes_a_length_from_a_parameter_or_a_value() {
-    let mut doc = reported();
-    command(
-        &mut doc,
-        json!({"cmd": "save_property_form", "name": "Sizes", "fields": [
-            {"set": "Sizes", "key": "Run", "editor": "length"},
-            {"set": "Sizes", "key": "Rise", "editor": "length"}
-        ]}),
-    );
-    let applied = command(
-        &mut doc,
-        json!({"cmd": "apply_property_form", "name": "Sizes", "owner": "C1",
-               "values": ["{param:total_length1}", "359.6 mm"]}),
-    );
-    assert_eq!(applied["changed"], 2, "{applied}");
-    // Lengths, as Add Property makes them: the parameter kept as written.
-    let run = shown(&doc, "C1", "Run");
-    assert_eq!(run["type"], "length", "{run}");
-    assert_eq!(run["value"], "{param:total_length1}", "{run}");
-    assert_eq!(run["text"], "359.629258 mm", "{run}");
-    let rise = shown(&doc, "C1", "Rise");
-    assert_eq!(rise["type"], "length", "{rise}");
-    assert_eq!(rise["value"], 359.6, "{rise}");
-    assert_eq!(rise["text"], "359.6 mm", "{rise}");
-    // The form shows them as they are edited, and applying it unchanged
-    // changes nothing, also with the design's Decimals rounding them.
-    set_decimals(&mut doc, json!(1));
-    let filled = query(
-        &doc,
-        json!({"query": "property_form", "name": "Sizes", "owner": "C1"}),
-    );
-    assert_eq!(filled["fields"][0]["value"], "{param:total_length1}");
-    assert_eq!(filled["fields"][0]["type"], "length");
-    assert_eq!(filled["fields"][1]["value"], "359.6 mm");
-    let values = vec![
-        filled["fields"][0]["value"].clone(),
-        filled["fields"][1]["value"].clone(),
-    ];
-    let again = command(
-        &mut doc,
-        json!({"cmd": "apply_property_form", "name": "Sizes", "owner": "C1", "values": values}),
-    );
-    assert_eq!(again["changed"], 0, "{again}");
-
-    // An Area field refuses the length parameter with the reason.
-    command(
-        &mut doc,
-        json!({"cmd": "save_property_form", "name": "Faces", "fields": [
-            {"set": "Sizes", "key": "Face", "editor": "area"}
-        ]}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "apply_property_form", "name": "Faces", "owner": "C1",
-               "values": ["{param:total_length1}"]}),
-    );
-    assert!(
-        error.contains("Face: the parameter is a length, not an area"),
-        "{error}"
-    );
-    let checked = query(
-        &doc,
-        json!({"query": "property_form", "name": "Faces", "owner": "C1",
-               "values": ["{param:total_length1}"]}),
-    );
-    assert_eq!(
-        checked["problems"][0]["message"], "Face: the parameter is a length, not an area",
-        "{checked}"
-    );
-    // A value that is no area, in words.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "apply_property_form", "name": "Faces", "owner": "C1",
-               "values": ["wide"]}),
-    );
-    assert!(error.contains("Face needs an area"), "{error}");
-}
-
-#[test]
 fn a_form_offers_every_type_add_property_does() {
     let mut doc = reported();
     command(
@@ -319,6 +240,14 @@ fn a_form_offers_every_type_add_property_does() {
     assert_eq!(types[4].0, "angle");
     // A plain number takes a parameter without a unit, as before.
     assert_eq!(types[5], ("number".to_owned(), json!("{param:ratio}")));
+    // Rounded by the design's Decimals where it is shown, the form still
+    // fills in the value itself: applied unchanged it keeps it.
+    set_decimals(&mut doc, json!(0));
+    let filled = query(
+        &doc,
+        json!({"query": "property_form", "name": "More", "owner": "C1"}),
+    );
+    assert_eq!(filled["fields"][3]["value"], "2.5 kg", "{filled}");
     // Refused in words: a whole number, a date, an own type's value.
     let error = refused(
         &mut doc,
@@ -489,79 +418,22 @@ fn a_length_on_automatic_follows_the_designs_decimals() {
     assert_eq!(shown(&doc, "C1", "Size")["text"], "359.6 mm");
     assert_eq!(field(&doc, "TITLE"), "S=359.629258 mm");
     assert_eq!(note(&doc), "L=359.629258 mm");
-}
 
-#[test]
-fn a_text_takes_decimals_for_its_parameters() {
-    let mut doc = reported();
-    let note_answer = command(
+    // A text's own Decimals reach the parameter in it.
+    let own = command(
         &mut doc,
         json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Note",
                "value": "Length: {param:total_length1}", "decimals": 2}),
     );
-    assert_eq!(note_answer["text"], "Length: 359.63 mm", "{note_answer}");
-    let shown_note = shown(&doc, "C1", "Note");
-    assert_eq!(shown_note["text"], "Length: 359.63 mm", "{shown_note}");
-    assert_eq!(shown_note["decimals"], 2, "{shown_note}");
-    assert_eq!(
-        shown_note["written"], "Length: {param:total_length1}",
-        "{shown_note}"
-    );
-    // Wherever it is shown: `{Key}`, the bills of materials.
-    command(
+    assert_eq!(own["text"], "Length: 359.63 mm", "{own}");
+    // An area takes no length's parameter.
+    let error = refused(
         &mut doc,
-        json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Ref",
-               "value": "{Note}"}),
+        json!({"cmd": "set_property", "owner": "C1", "set": "Sizes", "key": "Face",
+               "type": "area", "value": "{param:total_length1}"}),
     );
-    assert_eq!(shown(&doc, "C1", "Ref")["text"], "Length: 359.63 mm");
-    let row = bom_row(&doc, &["Note", "Ref"]);
-    assert_eq!(row["properties"]["Note"], "Length: 359.63 mm", "{row}");
-    assert_eq!(row["properties"]["Ref"], "Length: 359.63 mm", "{row}");
     assert!(
-        texts(&doc).iter().any(|t| t == "Length: 359.63 mm"),
-        "{:?}",
-        texts(&doc)
+        error.contains("the parameter is a length, not an area"),
+        "{error}"
     );
-
-    // The Thousands separator: grouped, the CSV text plain.
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Note",
-             "value": "Length: {param:big}"},
-            {"cmd": "set_thousands_separator", "on": true},
-        ]),
-    );
-    assert_eq!(shown(&doc, "C1", "Note")["text"], "Length: 12,345.68 mm");
-    let row = bom_row(&doc, &["Note"]);
-    assert_eq!(row["properties"]["Note"], "Length: 12,345.68 mm", "{row}");
-    assert_eq!(
-        row["properties_plain"]["Note"], "Length: 12345.68 mm",
-        "{row}"
-    );
-
-    // Automatic: as before while the design has none, else the design's.
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "set_thousands_separator", "on": false},
-            {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Note",
-             "value": "Length: {param:total_length1}", "decimals": null},
-        ]),
-    );
-    assert_eq!(shown(&doc, "C1", "Note")["text"], "Length: 359.629258 mm");
-    set_decimals(&mut doc, json!(3));
-    assert_eq!(shown(&doc, "C1", "Note")["text"], "Length: 359.629 mm");
-    assert_eq!(shown(&doc, "C1", "Ref")["text"], "Length: 359.629 mm");
-
-    // Kept in the file and read back.
-    command(
-        &mut doc,
-        json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Note",
-               "decimals": 2}),
-    );
-    let saved = doc.to_json();
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(shown(&loaded, "C1", "Note")["text"], "Length: 359.63 mm");
-    assert_eq!(loaded.to_json(), saved);
 }

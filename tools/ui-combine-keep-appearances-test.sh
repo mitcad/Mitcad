@@ -26,7 +26,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-combine-keep-appearances.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-combine-keep-appearances.XXXXXX") || exit 2
 FILE=$WORK/blocks.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

@@ -31,7 +31,12 @@ button says what a press does, and Update downloads them.
   is placed. After a failed download the version stays chosen and the button
   stays Download.
 - **While a library is downloaded** (`busy`), Download, Insert and Update are
-  off. The focus waits on the tiles and goes back to the button pressed.
+  off. The focus waits on the tiles and goes back to the button pressed or
+  to the control of the details that had it (Version).
+- **Return presses it** wherever the focus is, except on a control that takes
+  Return itself: no other button of the window is ever the default one
+  (`setAutoDefault(false)`, also **Show All** beside the filters, which took Return
+  while it was hidden, mitcad#7872).
 - A version chosen by hand stays chosen while the results are listed again
   (`rememberVersion`, `m_chosenVersion`); selecting another component
   forgets it.

@@ -6,12 +6,11 @@
 # check-all sources: tools/ui-scripts/drafting-annotation-scaling.mitcad-ui tools/ui-scripts/drafting-annotation-scaling.json tools/ui-scripts/drafting-annotation-scaling.groups
 # Annotation scaling of 2D drafting (mitcad#4901) through the real UI, the
 # shared input script tools/ui-scripts/drafting-annotation-scaling.mitcad-ui
-# (also run by tools/ui-windows-drafting-annotation-scaling-test.ps1 and
-# tools/ui-macos-drafting-annotation-scaling-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-annotation-scaling.json) and
-# the DXF file written here from drafting-annotation-scaling.groups: an
-# annotative text on a sheet with viewports at 1:50 and 1:5, and Annotation
-# Scale typed in the model space, which draws the text at its new height.
+# on the design that mitcad-cli makes
+# (tools/ui-scripts/drafting-annotation-scaling.json) and the DXF file written
+# here from drafting-annotation-scaling.groups: an annotative text on a sheet
+# with viewports at 1:50 and 1:5, and Annotation Scale typed in the model
+# space, which draws the text at its new height.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-annotation-scaling-test.sh
@@ -21,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-annotation-scaling.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-annotation-scaling.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-annotation-scaling.json" --save "$work/drafting.mitcad" || exit 1
 grep -v '^#' "$here/ui-scripts/drafting-annotation-scaling.groups" | tr '|' '\n' > "$work/notes.dxf"

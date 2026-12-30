@@ -7,7 +7,11 @@
 # opening still takes the changed file; a linked box whose hole a joint
 # uses, the hole gone from the file: the preview lists the joint in
 # "broken", update_link with hold_if_breaking holds (run --answers shows
-# "held": true and the joint) and --save writes the design unchanged.
+# "held": true and the joint) and --save writes the design unchanged. The
+# linked file renamed (mitcad#7826): missing_links lists it, set_link_path
+# gives the link the new path with the joint, a component pattern and a
+# sketch projection as they were, one undo takes it back, and a design
+# without the hole is held.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.link_update_pending

@@ -17,9 +17,7 @@
 #      Z 20 again, its box 20 x 20 x 0 mm, the undo depth as before.
 #   5. The XY square dragged: both distances follow and the moved cage is
 #      previewed. Close.
-# Run by tools/ui-form-transform-test.sh (Linux),
-# tools/ui-windows-form-transform-test.ps1 (Windows) and
-# tools/ui-macos-form-transform-test.sh (macOS).
+# Run by tools/ui-form-transform-test.sh (Linux).
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 

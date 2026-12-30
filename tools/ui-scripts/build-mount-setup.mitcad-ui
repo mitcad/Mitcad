@@ -16,7 +16,7 @@
 #      Face takes the next click (its view hint says so).
 #   2. A click on its top face: the face picks its four holes, and Profile
 #      Side takes the next click.
-#   3. Profile Hole Drill, a click on the upright's x+ side: the preview,
+#   3. Hole Drill, a click on the upright's x+ side: the preview,
 #      with the setup still to be made, lists four drilled M5 holes.
 #   4. Mount: the plate set up with four holes and mounted on the side
 #      (x = 10 to 14), four holes cut into the upright, its setup's frames
@@ -113,21 +113,21 @@ wait-idle
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: .* needs its mount setup' 30
-wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band: hint Mount Component: Click the component.s own flat face to mount it by, or a round face for a shaft' 30
 wait-idle
 
 # 2. Its top face: its four holes of 5.5 mm picked with it.
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: mount face picked, 4 hole[(]s[)] of its most common size' 30
-wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
+wait-log '^Message band: hint Mount Component: Click a flat face or a side of a profile' 30
 wait-idle
 expect-view-orientation ${way} unchanged
 expect-view-pan ${middle} unchanged
 expect-view-zoom ${height} unchanged
 
 # 3. Drilled holes, the side: the preview before the setup is made.
-# Profile Hole's Drill button (an icon row since mitcad#4533).
+# Hole's Drill button (an icon row since mitcad#4533).
 button '.*' input_hole_drill
 wait-idle
 mark

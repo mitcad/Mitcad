@@ -6,7 +6,7 @@
 # check-all sources: tools/ui-scripts/cutter-choice.mitcad-ui tools/ui-scripts/cutter-choice.json
 # The Tool choice of the commands that ask for a cutter's sizes
 # (mitcad#7226): the input script tools/ui-scripts/cutter-choice.mitcad-ui
-# (shared with Windows and macOS; it says what it does) in Dogbone and Kerf
+# (it says what it does) in Dogbone and Kerf
 # Cuts, on a design and a tool library mitcad-cli makes from
 # tools/ui-scripts/cutter-choice.json, once in the light and once in the
 # dark color scheme (Qt's GTK platform theme). The pictures stay in
@@ -21,7 +21,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cutter-choice.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cutter-choice.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-cutter-choice-pictures}
 mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT

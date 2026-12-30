@@ -13,6 +13,10 @@
 namespace mitcad::cmd {
 
 QJsonArray bodyUids(const Selection& items);
+// Whether an operation makes bodies of its own, in components or not: New
+// Body, New Component and, of each selected area, New Bodies and New
+// Components (mitcad#7513). The others change bodies.
+bool operationMakesBodies(const QString& operation);
 // `operation`, and `participants` where bodies are picked for one that
 // changes bodies.
 void addOperation(QJsonObject& def, const CommandState& state);

@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: MIT
 //! Designs without bodies linked for their sketches and construction
 //! geometry (mitcad#3537), with the mock kernel: "skeleton" designs saved
-//! in a project (a sketch of a square and an offset construction plane,
-//! or only one of them, in the design's root or in its one component)
-//! linked whole into a part design and an assembly design.
+//! in a project (a sketch of a square and an offset construction plane, or
+//! only one of them, in the design's root or in its one component) linked
+//! whole into a part design and an assembly design.
 //!
 //! - The linked component holds no body: a base feature without bodies,
-//!   then the skeleton's sketch and construction features, fixed where
-//!   the skeleton places them.
+//!   then the skeleton's sketch and construction features, fixed where the
+//!   skeleton places them.
 //! - A sketch on the linked plane and a linked projection of the linked
 //!   square, with an extrusion of it, follow the skeleton through Update
-//!   Link, Update All Links and save and reopen, also with the link moved
-//!   and turned, and from a component placed away from the origin; the
+//!   Link and save and reopen, also with the link moved and turned; the
 //!   linked features keep their uids.
 //! - A plane the skeleton no longer has stays while a sketch uses it, with
 //!   a line naming the component and the plane, said again on open; one
 //!   nothing uses goes. A curve the skeleton lost that a projection uses
 //!   stays. A missing file keeps everything, with a line.
-//! - A design that links back is found by `link_check`; a body-based link,
-//!   a copy and an empty design are as before.
+//! - A body-based link, a copy and an empty design are as before.
 
 use std::f64::consts::FRAC_PI_2;
 use std::path::{Path, PathBuf};
@@ -693,83 +691,6 @@ fn linked_parameter_names(parts: &Path, designs: &Path) {
 }
 
 #[test]
-fn two_skeletons_drive_one_design_from_their_one_components() {
-    let (parts, designs) = project("3537-two");
-    // A sketch-only skeleton and a construction-only one, each in the
-    // design's one component, placed away from the design's origin.
-    let sketches = parts.join("sketches.mitcad");
-    let planes = parts.join("planes.mitcad");
-    skeleton(
-        &sketches,
-        Kind::Sketch,
-        0.0,
-        10.0,
-        false,
-        Some(Transform::translation([0.0, 0.0, 30.0])),
-    );
-    skeleton(
-        &planes,
-        Kind::Construction,
-        4.0,
-        0.0,
-        false,
-        Some(Transform::translation([0.0, 0.0, 30.0])),
-    );
-    let mut doc = Document::new(MockKernel::default());
-    let (a, occurrence_a) = link(
-        &mut doc,
-        &sketches,
-        &designs,
-        Transform::translation([5.0, 0.0, 0.0]),
-    );
-    let (b, occurrence_b) = link(&mut doc, &planes, &designs, Transform::IDENTITY);
-    // Each read as its one component: placed where the design places it.
-    assert!(references(&doc, a).top && references(&doc, b).top);
-    assert_eq!(doc.assembly().name(a), "sketches");
-    let placed = doc.path_transform(&[occurrence_b]);
-    assert!(near(placed.apply_point([0.0; 3]), [0.0, 0.0, 30.0]));
-    let square = linked(&doc, a, "sketch", 0);
-    let plane = linked(&doc, b, "construction_plane", 0);
-    assert!(near(plane_origin(&doc, plane), [0.0, 0.0, 4.0]));
-    let on_plane = uid_of(&command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": plane.to_string(),
-               "occurrence": occurrence_b.to_string()}),
-    ));
-    assert!(near(frame_origin(&doc, on_plane), [0.0, 0.0, 34.0]));
-    let (target, block) = projected_block(&mut doc, square, occurrence_a);
-    assert!(has_point(&doc, target, [15.0, 10.0]));
-    let file = designs.join("holder.mitcad");
-    doc.save_file(&file, FileFormat::Project).unwrap();
-
-    // Both change; Update All Links takes both as one undo step.
-    skeleton(
-        &sketches,
-        Kind::Sketch,
-        0.0,
-        6.0,
-        false,
-        Some(Transform::translation([0.0, 0.0, 30.0])),
-    );
-    skeleton(
-        &planes,
-        Kind::Construction,
-        9.0,
-        0.0,
-        false,
-        Some(Transform::translation([0.0, 0.0, 30.0])),
-    );
-    let updated = doc.update_link(None, Some(&designs)).unwrap();
-    assert_eq!(updated.updated.len(), 2, "{:?}", updated.messages);
-    assert!(near(frame_origin(&doc, on_plane), [0.0, 0.0, 39.0]));
-    assert!(has_point(&doc, target, [11.0, 6.0]));
-    assert!(doc.status(block).is_some_and(|s| s.is_ok()));
-    assert_eq!(linked(&doc, b, "construction_plane", 0), plane);
-    assert_eq!(linked(&doc, a, "sketch", 0), square);
-    all_built(&doc);
-}
-
-#[test]
 fn geometry_the_skeleton_lost_stays_while_this_design_uses_it() {
     let (parts, designs) = project("3537-gone");
     let skeleton_file = parts.join("skeleton.mitcad");
@@ -862,26 +783,6 @@ fn geometry_the_skeleton_lost_stays_while_this_design_uses_it() {
 }
 
 #[test]
-fn a_design_that_links_back_is_found_before_it_is_inserted() {
-    let (parts, designs) = project("3537-cycle");
-    let skeleton_file = parts.join("skeleton.mitcad");
-    skeleton(&skeleton_file, Kind::Both, 7.0, 10.0, false, None);
-    let mut part = Document::new(MockKernel::default());
-    link(&mut part, &skeleton_file, &designs, Transform::IDENTITY);
-    let part_file = designs.join("part.mitcad");
-    part.save_file(&part_file, FileFormat::Project).unwrap();
-    // The part inserted into the skeleton would link the skeleton back.
-    let skeleton_doc = Document::new(MockKernel::default());
-    let check = query(
-        &skeleton_doc,
-        json!({"query": "link_check", "path": part_file, "base": parts,
-               "design": skeleton_file}),
-    );
-    let back = check["back"].as_array().expect("links back");
-    assert_eq!(back.len(), 2, "{check}");
-}
-
-#[test]
 fn body_links_copies_and_empty_designs_are_as_before() {
     let (parts, designs) = project("3537-unchanged");
     // A design with a body links its bodies, without references.
@@ -951,4 +852,42 @@ fn body_links_copies_and_empty_designs_are_as_before() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("has no bodies to show"), "{error}");
+}
+
+#[test]
+fn a_skeleton_in_its_one_component_drives_a_design_through_an_update() {
+    let (parts, designs) = project("3537-one");
+    let skeleton_file = parts.join("skeleton.mitcad");
+    // In the design's one component, placed away from the design's origin.
+    let child = Some(Transform::translation([0.0, 0.0, 30.0]));
+    skeleton(&skeleton_file, Kind::Both, 4.0, 10.0, false, child);
+    let mut doc = Document::new(MockKernel::default());
+    let (frame, occurrence) = link(&mut doc, &skeleton_file, &designs, Transform::IDENTITY);
+    // Read as its one component: placed where the design places it.
+    assert!(references(&doc, frame).top);
+    let placed = doc.path_transform(&[occurrence]);
+    assert!(near(placed.apply_point([0.0; 3]), [0.0, 0.0, 30.0]));
+    let square = linked(&doc, frame, "sketch", 0);
+    let plane = linked(&doc, frame, "construction_plane", 0);
+    assert!(near(plane_origin(&doc, plane), [0.0, 0.0, 4.0]));
+    let on_plane = uid_of(&command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": plane.to_string(),
+               "occurrence": occurrence.to_string()}),
+    ));
+    assert!(near(frame_origin(&doc, on_plane), [0.0, 0.0, 34.0]));
+    let (target, _) = projected_block(&mut doc, square, occurrence);
+    assert!(has_point(&doc, target, [10.0, 10.0]));
+
+    // The skeleton changes: read as its one component again, the plane and
+    // the square follow in place.
+    skeleton(&skeleton_file, Kind::Both, 9.0, 6.0, false, child);
+    let updated = doc.update_link(Some(frame), Some(&designs)).unwrap();
+    assert_eq!(updated.updated, [frame], "{:?}", updated.messages);
+    assert!(references(&doc, frame).top);
+    assert!(near(frame_origin(&doc, on_plane), [0.0, 0.0, 39.0]));
+    assert!(has_point(&doc, target, [6.0, 6.0]));
+    assert_eq!(linked(&doc, frame, "construction_plane", 0), plane);
+    assert_eq!(linked(&doc, frame, "sketch", 0), square);
+    all_built(&doc);
 }

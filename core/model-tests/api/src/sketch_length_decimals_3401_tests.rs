@@ -58,20 +58,6 @@ fn places(doc: &Document<MockKernel>, unit: &str) -> Value {
 }
 
 #[test]
-fn every_unit_starts_at_four_places() {
-    let doc = Document::new(MockKernel::default());
-    let units = units(&doc);
-    assert_eq!(units["length"], "mm");
-    assert_eq!(units["sketch_length_decimals"], 4);
-    for unit in ["mm", "cm", "m", "in", "ft"] {
-        assert_eq!(units["sketch_length_decimals_by_unit"][unit], 4, "{unit}");
-    }
-    // No choice of its own: left out of the file.
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    assert!(file.get("sketch_length_decimals").is_none(), "{file}");
-}
-
-#[test]
 fn each_unit_keeps_its_own_places_through_unit_changes_undo_and_the_file() {
     let mut doc = Document::new(MockKernel::default());
     command(

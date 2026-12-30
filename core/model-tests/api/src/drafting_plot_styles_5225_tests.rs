@@ -396,4 +396,22 @@ fn a_table_loaded_for_a_sheet_is_one_undo_step() {
                "create": {"name": "other", "kind": "named"}, "sheet": 4}),
     );
     assert!(e.contains("no sheet"), "{e}");
+    // The sheet's table taken out of the drawing: the plot says so.
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_plot_style_table", "drawing": "D1",
+               "path": path.to_str().unwrap(), "sheet": 0}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_plot_style_table", "drawing": "D1", "remove": "ink.ctb"}),
+    );
+    let plotted = command(
+        &mut doc,
+        json!({"cmd": "export_drawing", "drawing": "D1",
+               "path": dir.join("missing.pdf").to_str().unwrap()}),
+    );
+    let said = plotted["plot_warnings"].as_array().unwrap();
+    assert_eq!(said.len(), 1, "{plotted}");
+    assert!(said[0].as_str().unwrap().contains("ink.ctb"), "{plotted}");
 }

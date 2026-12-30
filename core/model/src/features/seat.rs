@@ -258,7 +258,7 @@ pub(crate) fn round_of<R: Resolver>(r: &mut R, shaft: &GeomRef) -> Result<Round,
     match shaft {
         GeomRef::Face { body, face } => {
             let shape = r.shape(*body)?;
-            let found = super::renamed::face_for(r, &shape, face)?;
+            let found = super::renamed::face_for(r, (*body, &shape), face)?;
             if matches!(r.kernel().count_faces(&shape, &found), Ok(0)) {
                 return Err(super::geom_ref::placed_at(
                     crate::notice::NoticePlace::face(face.to_string()),
@@ -294,7 +294,7 @@ pub(crate) fn round_of<R: Resolver>(r: &mut R, shaft: &GeomRef) -> Result<Round,
         }
         GeomRef::Edge { body, edge } => {
             let shape = r.shape(*body)?;
-            let found = super::renamed::edge_for(r, &shape, edge)?;
+            let found = super::renamed::edge_for(r, (*body, &shape), edge)?;
             let curve = r.kernel().edge_geometry(&shape, &found).map_err(|e| {
                 crate::notice::about_place(
                     crate::notice::NoticePlace::edge(edge.to_string()),
@@ -327,7 +327,7 @@ pub(crate) fn round_of<R: Resolver>(r: &mut R, shaft: &GeomRef) -> Result<Round,
             })?;
             let tolerance = 1.0e-6 * radius.max(1.0);
             for face in found.faces() {
-                let face = super::renamed::face_for(r, &shape, face)?;
+                let face = super::renamed::face_for(r, (*body, &shape), face)?;
                 let Ok(cylinder) = r.kernel().face_cylinder(&shape, &face) else {
                     continue;
                 };
@@ -422,6 +422,10 @@ impl<R: Resolver> Resolver for OneBody<'_, R> {
 
     fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: super::renamed::Cause) {
         self.inner.renamed(what, stored, found, cause);
+    }
+
+    fn sheets(&self) -> Option<&crate::sheet::SheetStates> {
+        self.inner.sheets()
     }
 
     fn feature_curve(

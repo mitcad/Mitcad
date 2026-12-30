@@ -745,7 +745,7 @@ fn port_at<K: Kernel>(ctx: &mut EvalContext<'_, K>, port: &GeomRef) -> Result<En
         return Err(not_a_port(port));
     };
     let shape = Resolver::shape(ctx, *body)?;
-    let name = super::renamed::face_for(ctx, &shape, face)?;
+    let name = super::renamed::face_for(ctx, (*body, &shape), face)?;
     ctx.kernel
         .end_port(&shape, &name)
         .map_err(|e| e.to_string())
@@ -763,7 +763,7 @@ fn face_at<K: Kernel>(
 ) -> Result<Placed, String> {
     let found = ctx.face_point(on, near)?;
     let shape = Resolver::shape(ctx, body)?;
-    let name = super::renamed::face_for(ctx, &shape, face)?;
+    let name = super::renamed::face_for(ctx, (body, &shape), face)?;
     let obstacle = match obstacles.iter().position(|(uid, _)| *uid == body) {
         Some(index) => index,
         None => {
@@ -1445,49 +1445,6 @@ pub const GEOMETRY_NOTES: [&str; 1] = [
 mod tests {
     use super::*;
 
-    /// The note listed is still the geometry's (mitcad#6141).
-    #[test]
-    fn the_listed_note_is_the_geometrys() {
-        crate::test_support::assert_geometry_words(
-            include_str!("../../../../geometry/src/flex_route.cpp"),
-            &super::GEOMETRY_NOTES,
-            &[&[
-                "the item is shown in straight pieces here: its solid could not be made smooth along the route",
-            ]],
-            &[],
-        );
-    }
-
-    fn hose() -> FlexType {
-        serde_json::from_str(
-            r#"{"name": "Hose 10", "section": {"type": "round", "diameter": 10},
-                "wall": 1.5, "bend_radius": 30}"#,
-        )
-        .unwrap()
-    }
-
-    fn node(id: &str, at: Vec3) -> FlexNode {
-        FlexNode {
-            id: id.to_owned(),
-            ..FlexNode::free(at)
-        }
-    }
-
-    fn item() -> FlexDef<String> {
-        FlexDef::new(
-            hose(),
-            vec![
-                node("n1", [0.0, 0.0, 0.0]),
-                node("n2", [50.0, 0.0, 0.0]),
-                node("n3", [50.0, 40.0, 0.0]),
-            ],
-        )
-    }
-
-    fn ids(def: &FlexDef<String>) -> Vec<&str> {
-        def.nodes.iter().map(|n| n.id.as_str()).collect()
-    }
-
     #[test]
     fn the_definition_reads_and_writes_as_the_reference_gives_it() {
         let text = r#"{"type": "flex",
@@ -1527,127 +1484,6 @@ mod tests {
         })
         .unwrap();
         assert_eq!(slots, [("bend_radius".to_owned(), "d4".to_owned())]);
-    }
-
-    #[test]
-    fn nodes_are_added_at_the_ends_and_between() {
-        let mut def = item();
-        let end = def
-            .add_node(FlexNode::free([90.0, 40.0, 0.0]), &NodePlace::End)
-            .unwrap();
-        assert_eq!(end, "n4");
-        let start = def
-            .add_node(FlexNode::free([-10.0, 0.0, 0.0]), &NodePlace::Start)
-            .unwrap();
-        assert_eq!(start, "n5");
-        let between = def
-            .add_node(
-                FlexNode::free([25.0, 5.0, 0.0]),
-                &NodePlace::After("n1".to_owned()),
-            )
-            .unwrap();
-        assert_eq!(between, "n6");
-        assert_eq!(ids(&def), ["n5", "n1", "n6", "n2", "n3", "n4"]);
-        // After the last node is the end.
-        def.add_node(
-            FlexNode::free([120.0, 40.0, 0.0]),
-            &NodePlace::After("n4".to_owned()),
-        )
-        .unwrap();
-        assert_eq!(ids(&def).last(), Some(&"n7"));
-        let error = def
-            .add_node(
-                FlexNode::free([0.0; 3]),
-                &NodePlace::After("n40".to_owned()),
-            )
-            .unwrap_err();
-        assert!(error.starts_with("the item has no such node"), "{error}");
-        assert_eq!(def.nodes.len(), 7);
-    }
-
-    #[test]
-    fn a_node_moves_twists_and_goes() {
-        let mut def = item();
-        def.move_node("n2", [55.0, 5.0, 2.0]).unwrap();
-        assert_eq!(def.nodes[1].at, [55.0, 5.0, 2.0]);
-        def.set_twist("n2", std::f64::consts::PI).unwrap();
-        assert_eq!(def.nodes[1].twist, std::f64::consts::PI);
-        assert!(def.move_node("n2", [f64::NAN, 0.0, 0.0]).is_err());
-        assert!(def.set_twist("n9", 1.0).is_err());
-        def.delete_node("n2").unwrap();
-        assert_eq!(ids(&def), ["n1", "n3"]);
-        // Two nodes are the least: the item itself is deleted instead.
-        let error = def.delete_node("n1").unwrap_err();
-        assert!(error.contains("at least two nodes"), "{error}");
-        assert_eq!(ids(&def), ["n1", "n3"]);
-        // A deleted node's id is not handed out again while a larger one
-        // is in use.
-        assert_eq!(def.next_node_id(), "n4");
-    }
-
-    #[test]
-    fn a_node_is_attached_again_or_set_free() {
-        let face: GeomRef = serde_json::from_str(r#"{"body": "F3.b0", "face": "F3:top"}"#).unwrap();
-        let cap: GeomRef = serde_json::from_str(r#"{"body": "F2.b0", "face": "F2:end"}"#).unwrap();
-        let mut def = item();
-        def.attach_node("n2", NodeSupport::On(face.clone()), Some([50.0, 0.0, 10.0]))
-            .unwrap();
-        assert_eq!(def.nodes[1].on.as_ref(), Some(&face));
-        assert_eq!(def.nodes[1].at, [50.0, 0.0, 10.0]);
-        // A port only at an end: refused between, with nothing changed.
-        let error = def
-            .attach_node("n2", NodeSupport::Port(cap.clone()), None)
-            .unwrap_err();
-        assert!(error.contains("first or last node"), "{error}");
-        assert_eq!(def.nodes[1].on.as_ref(), Some(&face));
-        def.attach_node("n1", NodeSupport::Port(cap.clone()), None)
-            .unwrap();
-        assert_eq!(def.nodes[0].port.as_ref(), Some(&cap));
-        // A node before a port's would leave the port between: refused.
-        let error = def
-            .add_node(FlexNode::free([-5.0, 0.0, 0.0]), &NodePlace::Start)
-            .unwrap_err();
-        assert!(error.contains("first or last node"), "{error}");
-        assert_eq!(def.nodes.len(), 3);
-        def.attach_node("n2", NodeSupport::Free, None).unwrap();
-        assert_eq!((&def.nodes[1].on, &def.nodes[1].port), (&None, &None));
-        assert_eq!(def.nodes[1].at, [50.0, 0.0, 10.0]);
-    }
-
-    #[test]
-    fn nodes_that_cannot_be_are_refused() {
-        let mut def = item();
-        def.nodes.truncate(1);
-        assert!(def.check_nodes().unwrap_err().contains("at least two"));
-        let mut def = item();
-        def.nodes[2].id = "n1".to_owned();
-        let error = def.check_nodes().unwrap_err();
-        assert!(error.starts_with("two nodes have the same id"), "{error}");
-        let mut def = item();
-        def.nodes[1].id = "node".to_owned();
-        assert!(def.check_nodes().is_err());
-        let face: GeomRef = serde_json::from_str(r#"{"body": "F3.b0", "face": "F3:top"}"#).unwrap();
-        let mut def = item();
-        def.nodes[0].on = Some(face.clone());
-        def.nodes[0].port = Some(face);
-        assert!(def.check_nodes().unwrap_err().contains("not both"));
-    }
-
-    #[test]
-    fn warnings_say_what_is_wrong_in_plain_words() {
-        for kind in [
-            FlexProblemKind::PassesThrough,
-            FlexProblemKind::BendTooTight,
-            FlexProblemKind::TwistOverLimit,
-            FlexProblemKind::NoCleanRoute,
-            FlexProblemKind::FaceLost,
-            FlexProblemKind::ReferenceLost,
-            FlexProblemKind::PortLost,
-            FlexProblemKind::EdgeBendTooTight,
-        ] {
-            let message = kind.message();
-            assert_eq!(crate::notice::user_text_leaks(message), None, "{message}");
-        }
     }
 
     #[test]

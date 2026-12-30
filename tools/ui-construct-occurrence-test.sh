@@ -20,7 +20,6 @@
 #   - The design saved: the plane is Frame's, linked to Motor's body from
 #     O1 to O2, and moving Motor:1 15 mm up (mitcad-cli) moves it 15 mm
 #     along Frame's y.
-# The Windows test is tools/ui-windows-construct-occurrence-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construct-occurrence-test.sh [screenshot.png]

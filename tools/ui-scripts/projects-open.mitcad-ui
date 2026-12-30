@@ -12,9 +12,7 @@
 #      Project Folder… is.
 #   5. Alpha's last design closed: Alpha leaves the panel, Beta stays.
 #   6. Beta's closed too: no project open, and the panel says so in words.
-# Run by tools/ui-projects-open-test.sh (Linux),
-# tools/ui-windows-projects-open-test.ps1 (Windows) and
-# tools/ui-macos-projects-open-test.sh (macOS).
+# Run by tools/ui-projects-open-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-document-windows 1

@@ -33,6 +33,7 @@ import time
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import gui_lock
+from ui_own_folders import own_folders
 
 
 PROTOCOL = "2025-11-25"
@@ -264,6 +265,7 @@ def _run_locked(app, cli, out, ui, gui_options):
                           ("MITCAD_PROJECTS_DIR", "projects"), ("MITCAD_THUMBNAIL_DIR", "thumbnails"),
                           ("MITCAD_CRASH_DIR", "crashes"), ("MITCAD_MCP_DISCOVERY_DIR", "discovery")):
             env[key] = str(work / name)
+        own_folders(env, work, out)
         env.update(QT_FORCE_STDERR_LOGGING="1", MITCAD_LOG_VOLUMES="1", MITCAD_RESULT_STORE="off",
                    MITCAD_MCP_TEST_WORK=str(work), MITCAD_MCP_TEST_OUT=str(out),
                    MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1", MITCAD_TEST_LOG_URLS="1",

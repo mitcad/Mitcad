@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # 3D sketches in the shared Qt UI on macOS (mitcad#1524-#1527, #1544,
-# #1548-#1550): the main steps of tools/ui-sketch3d-test.sh (Linux) and
-# tools/ui-windows-sketch3d-test.ps1 (Windows) on sketch3d.json's design:
-# Box1 (F1.b0) 40 x 30 x 20 at (20, 20); 3DSketch1 (F2) on its top face with
-# the line AB (c3, p1 to p2), a tangent arc (c6), a fit-point spline that
-# leaves the face (c9), a reference curve of an upright edge (c10) and a
-# closed triangle (p11, p12, p14; c13, c15, c16); Sketch1 (F3), planar.
+# #1548-#1550): the main steps of tools/ui-sketch3d-test.sh (Linux) on
+# sketch3d.json's design: Box1 (F1.b0) 40 x 30 x 20 at (20, 20); 3DSketch1 (F2)
+# on its top face with the line AB (c3, p1 to p2), a tangent arc (c6), a
+# fit-point spline that leaves the face (c9), a reference curve of an upright
+# edge (c10) and a closed triangle (p11, p12, p14; c13, c15, c16); Sketch1
+# (F3), planar.
 #   - Create Sketch: 2D by default, 3D on the card; an empty 2D sketch on
 #     YZ; an empty new 3D sketch on XZ taken back by Finish.
 #   - Edit 3DSketch1: its frame on the face, p2 and the reference curve
@@ -44,7 +44,6 @@
 # left of the middle, as on Linux. No drag cancelled by Esc and no tangent handle
 # (they need the pointer held while a key goes, or a step only when the
 # handle shows); the fillet's radius is typed, as on Windows.
-# Run by tools/ui-macos-sketch3d-test.sh.
 expect-ever 'View area'
 wait-idle
 command view.fit

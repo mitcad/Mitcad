@@ -76,7 +76,7 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 # The test's folder is the compositor's runtime folder too (mktemp: mode
 # 0700, as Wayland wants it): its socket is $WORK/wl-0.
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-idle-wayland.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-idle-wayland.XXXXXX") || exit 2
 FILE=$WORK/idle.mitcad
 TABLE=$ROOT/build/sketch-idle-wayland-$CHROME$([ "$TRACE" = 1 ] && echo -trace).tsv
 WESTON_PID=""

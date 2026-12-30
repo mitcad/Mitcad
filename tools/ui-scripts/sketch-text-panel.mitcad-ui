@@ -171,6 +171,51 @@ key Escape
 wait-log '^Command Edit Text cancelled'
 wait-idle
 
+# 6. Edit Text puts "Plain" on a line: picked in Path, Vertical Alignment
+# Middle (mitcad#5231); opened again it shows Middle, the path's.
+mark
+command sketch.line
+sketch-click -25 15
+sketch-click -5 20
+wait-log '^Added line c[0-9]+ from '
+capture line '^Added line (c[0-9]+) from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+mark
+sketch-click-text '^Plain$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+wait-log '^Panel Edit Text input valign at '
+expect-choice-text valign '^Baseline$'
+mark
+click-logged '^Panel Edit Text input path at '
+sketch-click -9 19
+wait-log '^Edit Text Path: 1 '
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+qt-choice input_valign 'Middle'
+wait-log '^Preview Edit Text: ok'
+button '^OK$'
+wait-log '^Added Edit Text'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.1.path.curve' '^${line}$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.1.path.valign' '^middle$'
+mark
+sketch-click-text '^Plain$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-choice-text valign '^Middle$'
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+
 command sketch.finish
 wait-log '^Sketch finished'
 command file.save

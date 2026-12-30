@@ -107,4 +107,18 @@ std::vector<gp_Pnt> section_points(const Shape& shape, const std::string& name, 
 // face_outline.hpp, mitcad#1265).
 ModelCurve edge_curve(const TopoDS_Edge& edge);
 
+// What a sketch takes of a curve that the functions above give
+// (mitcad#7442): a B-spline or an ellipse that runs on a line or a circle
+// within 1e-6 mm is that line, circle or arc, as edge_geometry reads an
+// edge stored so (the rims and straight sides of a rebuilt sheet are
+// B-splines). It runs the way the curve runs and a circle starts where the
+// curve starts; an arc goes through the curve's ends, so that it still
+// meets its neighbours. Any other curve, and one that cannot be read, comes
+// back as it is.
+ModelCurve recognised_curve(const ModelCurve& stored);
+
+// Each curve's recognised_curve, in order. A cancel request of the thread
+// (cancel.hpp) stops it between the curves, throwing Cancelled.
+std::vector<ModelCurve> recognised_curves(const std::vector<ModelCurve>& stored);
+
 } // namespace mitcad::geometry

@@ -1558,6 +1558,8 @@ void SketchController::leave() {
   m_geometryRevision.clear();
   m_geometryKey.clear();
   m_inPlaneItems.clear();
+  m_inPlaneKey.clear();
+  m_inPlaneText.clear();
   m_outOfPlaneItems.clear();
   m_outOfPlaneKey.clear();
   m_outOfPlaneReading.clear();
@@ -2326,6 +2328,7 @@ bool SketchController::cancel() {
       stopTool();
       hint(tr("Sketch: choose a tool, or %1.").arg(m_registry.shortcutHint(QStringLiteral("sketch.finish"))));
     }
+    placeFields(); // the released points' marks are gone (mitcad#7600)
     m_overlay->update();
     return true;
   }
@@ -2362,6 +2365,7 @@ SketchController::ToolHandler::~ToolHandler() {
 void SketchController::moveTool() {
   const ToolHandler handler(*this);
   m_tool->move(m_snap);
+  showPlacedSnap();
 }
 
 bool SketchController::waitsForTool(ToolTurn::Input input, const QString& what, std::function<void()> again) {
@@ -3736,6 +3740,7 @@ void SketchController::setPointAlignment(bool on) {
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   if (!on) {
     releaseAlignPoints(QStringLiteral("Snap to point alignment turned off"));
+    placeFields(); // back where their marks were (mitcad#7600)
     if (!m_extensionSnap) {
       m_dwellTimer.stop();
     }
@@ -4928,24 +4933,15 @@ const BodyGeometry& SketchController::bodyGeometry(bool outOfPlane, bool wait) {
   }
   bool changed = false;
   const QString geometry = geometryKey();
-  const QString key = QStringLiteral("%1 %2 %3").arg(m_uid, geometry).arg(m_toolSession);
+  const QString outKey = QStringLiteral("%1 %2").arg(m_uid, geometry);
+  const QString key = QStringLiteral("%1 %2").arg(outKey).arg(m_toolSession);
   if (key != m_bodyKey) {
     m_bodyKey = key;
     changed = true;
-    BodyGeometry read;
-    try {
-      read.load(m_host.query({{QStringLiteral("query"), QStringLiteral("plane_geometry")},
-                              {QStringLiteral("sketch"), m_uid}})
-                    .toArray(),
-                &curveFromJson);
-      // For UI tests: what the tools can pick and snap to.
-      qDebug().noquote() << QStringLiteral("Sketch plane geometry: %1 edge(s), %2 vertex(es)")
-                                .arg(read.edgeCount())
-                                .arg(read.vertexCount());
-    } catch (const std::exception& e) {
-      qDebug().noquote() << QStringLiteral("Sketch plane geometry not read: %1").arg(logname::text(errorText(e)));
+    if (!readInPlane(outKey)) {
+      m_bodyKey.clear(); // asked again by the next look
+      return m_body;
     }
-    m_inPlaneItems = read.items();
   }
   // Out of the plane (mitcad#866): the Dimension tool's only, read once
   // while the bodies before the sketch stay as they are (not per tool
@@ -4954,24 +4950,31 @@ const BodyGeometry& SketchController::bodyGeometry(bool outOfPlane, bool wait) {
   // of bodies, seconds. Read off the UI thread (mitcad#1656): the tool
   // answers at once with the items in the plane and gets the others when
   // they are there (takeOutOfPlane), unless it must have them now.
-  const QString outKey = QStringLiteral("%1 %2").arg(m_uid, geometry);
   const QString readBefore = m_outOfPlaneKey;
   if (outOfPlane && outKey != m_outOfPlaneKey) {
     if (wait) {
       std::vector<BodyItem> items;
       QString error;
+      bool taken = false; // not when cancelled, nor while the model computes
       try {
         BodyGeometry read;
-        read.load(m_host.query(outOfPlaneQuery()).toArray(), &curveFromJson);
+        taken = m_host.queryKeepingWindow(
+            QStringLiteral("sketch body geometry"), tr("Reading the body edges"), outOfPlaneQuery(),
+            [&read](const QJsonValue& answer) { read.load(answer.toArray(), &curveFromJson); });
         for (const BodyItem& item : read.items()) {
           if (!item.inPlane) {
             items.push_back(item);
           }
         }
+      } catch (const ModelBusy&) {
+        taken = false;
       } catch (const std::exception& e) {
+        taken = true;
         error = errorText(e);
       }
-      takeOutOfPlane(outKey, std::move(items), error, false);
+      if (taken) {
+        takeOutOfPlane(outKey, std::move(items), error, false);
+      }
     } else {
       readOutOfPlaneLater(outKey);
     }
@@ -4984,6 +4987,48 @@ const BodyGeometry& SketchController::bodyGeometry(bool outOfPlane, bool wait) {
     setBodyItems();
   }
   return m_body;
+}
+
+bool SketchController::readInPlane(const QString& key) {
+  if (key != m_inPlaneKey) {
+    // Nothing of other bodies is offered while these are read, or when the
+    // read is cancelled.
+    m_inPlaneKey.clear();
+    m_inPlaneItems.clear();
+    m_bodyOutOfPlane = false;
+    setBodyItems();
+    // Waited for with the window's events running (mitcad#7744): on the UI
+    // thread, bodies of thousands of spline edges held the window still.
+    ScopedTiming timing("sketch plane geometry");
+    BodyGeometry read;
+    try {
+      const bool done = m_host.queryKeepingWindow(
+          QStringLiteral("sketch plane geometry"), tr("Reading the body edges in the sketch plane"),
+          {{QStringLiteral("query"), QStringLiteral("plane_geometry")}, {QStringLiteral("sketch"), m_uid}},
+          [&read](const QJsonValue& answer) { read.load(answer.toArray(), &curveFromJson); });
+      if (!isActive() || m_bodyKey.isEmpty()) {
+        return false; // left meanwhile
+      }
+      if (!done) {
+        // The tool goes on without them; the next one reads them again.
+        qDebug().noquote() << QStringLiteral("Sketch plane geometry not read: canceled");
+        return true;
+      }
+    } catch (const ModelBusy&) {
+      return false;
+    } catch (const std::exception& e) {
+      qDebug().noquote() << QStringLiteral("Sketch plane geometry not read: %1").arg(logname::text(errorText(e)));
+      return true;
+    }
+    m_inPlaneKey = key;
+    m_inPlaneItems = read.items();
+    m_inPlaneText = QStringLiteral("Sketch plane geometry: %1 edge(s), %2 vertex(es)")
+                        .arg(read.edgeCount())
+                        .arg(read.vertexCount());
+  }
+  // For UI tests: what the tools can pick and snap to.
+  qDebug().noquote() << m_inPlaneText;
+  return true;
 }
 
 void SketchController::setBodyItems() {
@@ -5728,6 +5773,19 @@ void SketchController::updateCursor(const QPointF& position) {
   setPointerText(pointerTextAt(m_snap.at));
 }
 
+Snap SketchController::placedSnap() const {
+  return m_tool && m_snap.aligned() ? m_tool->placedSnap(m_snap) : m_snap;
+}
+
+void SketchController::showPlacedSnap() {
+  if (!m_tool || !m_cursorValid || !m_snap.aligned()) {
+    return;
+  }
+  if (const Snap placed = placedSnap(); placed.aligned()) {
+    setPointerText(pointerTextAt(placed.at));
+  }
+}
+
 QString SketchController::pointerTextAt(const V2& at, int decimals) const {
   // Never "-0.0000" (lengthText).
   const NumberStyle places = decimals >= 0 ? NumberStyle(decimals) : m_lengthStyle;
@@ -6060,6 +6118,7 @@ bool SketchController::viewerEvent(QEvent* event) {
         m_snap.modifiers = e->modifiers();
         m_tool->press(m_snap);
         m_snap.modifiers = Qt::NoModifier;
+        showPlacedSnap();
       }
       if (onExtension) {
         releaseAcquired(QStringLiteral("a point placed on an extension"));
@@ -7139,8 +7198,12 @@ void SketchController::setFields(const QVector<FieldSpec>& fields) {
       ParameterField* stepping = ParameterField::attach(edit, suggest);
       // Its fx button's presses pass to the view as the field's do
       // (fieldMouse(), mitcad#671), and so do its step buttons' until the
-      // field is typed into (mitcad#2327).
+      // field is typed into (mitcad#2327). The pointer's moves over the fx
+      // button too: Qt drops the moves with no button held over a widget
+      // that does not track the mouse, before any filter sees them, so a
+      // pointer that jumped onto it was lost to the tool (mitcad#7599).
       for (QToolButton* button : edit->findChildren<QToolButton*>()) {
+        button->setMouseTracking(true);
         button->installEventFilter(this);
       }
       if (QWidget* buttons = stepping != nullptr ? stepping->stepButtons() : nullptr) {
@@ -7250,6 +7313,33 @@ FieldRoom SketchController::fieldRoom() const {
   return room;
 }
 
+AlignmentCues SketchController::alignmentCues() const {
+  AlignmentCues cues;
+  if (m_tool) {
+    for (const QString& id : m_alignPoints) {
+      const std::optional<V2> at = id == originPick() ? std::optional<V2>(V2{}) : m_model.pointAt(id);
+      if (at) {
+        cues.sources.push_back(toScreen(*at));
+      }
+    }
+  }
+  if (!m_cursorValid) {
+    return cues;
+  }
+  const auto add = [this, &cues](const Snap& snap) {
+    for (const auto& [from, to] : alignmentGuides(m_model, snap)) {
+      for (const QPolygonF& piece : screenPieces({from, to})) {
+        cues.guides.push_back(piece);
+      }
+    }
+  };
+  if (m_tool) {
+    add(m_guideOnlySnap);
+  }
+  add(m_snap);
+  return cues;
+}
+
 void SketchController::placeFields() {
   if (m_fields.isEmpty()) {
     return;
@@ -7276,6 +7366,8 @@ void SketchController::placeFields() {
     const QPointF s = toScreen(p);
     ink.points.emplace_back(s.x() - 3.0, s.y() - 3.0, 6.0, 6.0);
   }
+  // And Point Alignment's marks and guides on show (mitcad#7600).
+  const AlignmentCues cues = alignmentCues();
   QPointF fallback = m_cursor + QPointF(20.0, 16.0);
   QVector<QRectF> occupied;
   // While a drawing tool waits for a point, its next click goes where the
@@ -7319,12 +7411,13 @@ void SketchController::placeFields() {
     const QPointF valueAt(x + field.edit->width() / 2.0, y + size.height() / 2.0);
     const QRectF onValue(x - labelWidth, y, field.edit->width() + labelWidth, height);
     field.asked = QRectF(at.x() - labelWidth, at.y(), onValue.width(), onValue.height());
-    // Off the geometry being drawn (mitcad#4283): a field that crosses the
-    // preview moves outward, along its dimension's offset, until it is
-    // clear, by three field heights at most, and stays in the view.
+    // Off the geometry being drawn (mitcad#4283) and the alignment cues
+    // (mitcad#7600): a field that crosses them moves outward, along its
+    // dimension's offset, until it is clear, by three field heights at
+    // most, and stays in the view.
     if (geometric) {
-      const QRectF clear = clearOfInk(QRectF(x, y, field.edit->width(), height), outward, ink, kFieldInkPadding,
-                                      kFieldInkMoveLimit * size.height());
+      const QRectF clear = clearOfInkAndCues(QRectF(x, y, field.edit->width(), height), outward, ink, cues,
+                                             kFieldInkPadding, kFieldInkMoveLimit * size.height());
       x = std::clamp(static_cast<int>(std::lround(clear.left())), 0, maxX);
       y = std::clamp(static_cast<int>(std::lround(clear.top())), 0, maxY);
     }
@@ -7370,6 +7463,19 @@ void SketchController::placeFields() {
           placed = *offInk;
         }
       }
+      left = static_cast<int>(std::lround(placed.left())) + labelWidth;
+      y = static_cast<int>(std::lround(placed.top()));
+    }
+    // Any of these may have put the field, with its label, back over an
+    // alignment cue, or the way outward runs along a guide: checked where
+    // it ends up (mitcad#7600).
+    if (!cues.empty()) {
+      const PlaceTaken taken = [&](const QRectF& place) {
+        return overlapsField(place, occupied) || (keepOff && coversPointer(place, m_cursor));
+      };
+      const QPointF away = geometric ? outward : m_cursorValid ? onValue.center() - m_cursor : QPointF();
+      const QRectF placed = recheckedOffCues(onValue, QRectF(left - labelWidth, y, onValue.width(), height), away,
+                                             room, taken, ink, cues, kFieldInkMoveLimit * size.height());
       left = static_cast<int>(std::lround(placed.left())) + labelWidth;
       y = static_cast<int>(std::lround(placed.top()));
     }

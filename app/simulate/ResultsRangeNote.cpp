@@ -26,6 +26,12 @@ QString rangeLine(const ResultsMesh& mesh, const QString& low, const QString& hi
   case ColorScale::Thermal:
     //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa").
     return QCoreApplication::translate("SimulationLegend", "Lowest %1 (dark) to highest %2 (bright)").arg(low, high);
+  case ColorScale::Rainbow: // mitcad#7830
+    //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa").
+    return QCoreApplication::translate("SimulationLegend", "Lowest %1 (blue) to highest %2 (red)").arg(low, high);
+  case ColorScale::Viridis:
+    //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa").
+    return QCoreApplication::translate("SimulationLegend", "Lowest %1 (purple) to highest %2 (yellow)").arg(low, high);
   }
   //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa").
   return QCoreApplication::translate("SimulationLegend", "Lowest %1 (blue) to highest %2 (violet)").arg(low, high);
@@ -49,6 +55,15 @@ QString deformedRangeLine(const ResultsMesh& mesh, const QString& low, const QSt
   case ColorScale::Thermal:
     //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa"), %3 the deformation's scale ("12.5").
     return QCoreApplication::translate("SimulationLegend", "Lowest %1 (dark) to highest %2 (bright); deformation ×%3")
+        .arg(low, high, times);
+  case ColorScale::Rainbow: // mitcad#7830
+    //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa"), %3 the deformation's scale ("12.5").
+    return QCoreApplication::translate("SimulationLegend", "Lowest %1 (blue) to highest %2 (red); deformation ×%3")
+        .arg(low, high, times);
+  case ColorScale::Viridis:
+    //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa"), %3 the deformation's scale ("12.5").
+    return QCoreApplication::translate("SimulationLegend",
+                                       "Lowest %1 (purple) to highest %2 (yellow); deformation ×%3")
         .arg(low, high, times);
   }
   //: %1 the lowest value, %2 the highest, both with their unit ("61.8 MPa"), %3 the deformation's scale ("12.5").

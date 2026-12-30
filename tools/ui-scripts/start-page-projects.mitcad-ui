@@ -55,6 +55,11 @@ wait-idle
 sleep 500
 mark
 click-logged '^Start page project Shop at '
+expect-ever '^Start page browse Cards at ' 30
+wait-idle
+sleep 300
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
 wait-log '^Start page folder Shop/old/ at ' 30
 wait-idle
 sleep 300
@@ -85,7 +90,7 @@ wait-idle
 sleep 300
 mark
 context-menu-logged '^Start page tree folder Shop/spares/ at ' 'Delete'
-wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
+wait-log '^Context menu: New Folder… \| Add Files… \| Rename… \| Delete$' 10
 focus-dialog '^Delete$'
 wait-log '^Delete dialog: spares \(2 designs\)$' 10
 button '^Delete$'

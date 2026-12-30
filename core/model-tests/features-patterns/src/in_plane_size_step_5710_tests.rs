@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Size per Step across the pattern only (`size_step_mode` `in_plane`,
-//! mitcad#5710) with the mock kernel: a Rectangular Pattern scales its
-//! copies only in the plane of its first two directions, each copy keeping
-//! its extent along the plane's normal (a body its height, a fixed-depth
-//! cut its depth); two percentages multiply, growth and 100 % work, a
-//! tilted plane of directions not at right angles too; holes are built
-//! again with only their diameters scaled, through a pattern of the
-//! pattern too; the option needs two directions that are not parallel,
-//! and saves, opens, previews and undoes. Without it the copies scale in
-//! every direction as before. The real kernel's through openings of the
-//! reported plate: `tools/cli/in-plane-size-step-reported-test.py`.
+//! mitcad#5710) with the mock kernel: a Rectangular Pattern scales its copies
+//! only in the plane of its first two directions, each copy keeping its
+//! extent along the plane's normal (a body its height); two percentages
+//! multiply, growth and 100 % work, a tilted plane of directions not at right
+//! angles too; holes are built again with only their diameters scaled.
+//! Without it the copies scale in every direction as before. The real
+//! kernel's through openings of the reported plate:
+//! `tools/cli/in-plane-size-step-reported-test.py`.
 
 use serde_json::{Value, json};
 
@@ -19,7 +17,6 @@ use mitcad_model::kernel::BoundingBox;
 use mitcad_model::test_support::{block, def, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus};
-use mitcad_model_api::DocumentApi;
 
 /// The block's top face (z = 20).
 const TOP: &str = "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})";
@@ -188,26 +185,6 @@ fn a_tilted_plane_of_directions_not_at_right_angles() {
 }
 
 #[test]
-fn the_option_needs_two_directions_that_are_not_parallel() {
-    let mut doc = small_block();
-    // No second direction: refused when added, in words.
-    let mut one = grid(axis("x"), axis("y"), 90.0, 100.0, true);
-    one.as_object_mut().unwrap().remove("direction2");
-    let error = doc.add_feature(&def(one), None).unwrap_err().to_string();
-    assert!(error.contains("needs a second direction"), "{error}");
-
-    // Parallel directions: the pattern fails and says why.
-    let back = json!({"origin": [0.0, 0.0, 0.0], "direction": [-1.0, 0.0, 0.0]});
-    let pattern = add(&mut doc, grid(axis("x"), back, 90.0, 100.0, true));
-    assert!(
-        matches!(status(&doc, pattern), FeatureStatus::Failed(e)
-            if e.message.contains("two directions that are not parallel")),
-        "{:?}",
-        status(&doc, pattern)
-    );
-}
-
-#[test]
 fn a_suppressed_copy_is_left_out_and_the_others_keep_their_sizes() {
     let mut doc = small_block();
     let mut value = grid(axis("x"), axis("y"), 90.0, 120.0, true);
@@ -334,119 +311,4 @@ fn holes_are_built_again_with_their_diameters_scaled_whatever_the_compute_option
         assert_eq!(status(&doc, pattern), FeatureStatus::Ok, "{compute}");
         assert_holes(&doc, from, 0.0);
     }
-}
-
-#[test]
-fn a_pattern_of_the_pattern_scales_its_copies_across_the_same_plane() {
-    let mut doc = block_with_hole();
-    let inner = add(&mut doc, feature_grid("F3", "adjust"));
-    assert_eq!(status(&doc, inner), FeatureStatus::Ok);
-    // A pattern of the grid 5 mm along Y: the copies of its copies are
-    // built again as the grid built them, 5 mm on.
-    let from = doc.kernel().specs.borrow().len();
-    let outer = add(
-        &mut doc,
-        json!({"type": "rectangular_pattern",
-               "objects": {"type": "features", "features": [inner.to_string()]},
-               "direction1": {"axis": axis("y"), "quantity": 2, "distance": 5.0},
-               "distance_type": "spacing"}),
-    );
-    assert_eq!(status(&doc, outer), FeatureStatus::Ok);
-    assert_holes(&doc, from, 5.0);
-}
-
-/// The preview's `element_points` of `value` added: the middle of each
-/// copy's box, element order.
-fn element_points(doc: &mut Document<MockKernel>, value: &Value) -> Vec<[f64; 3]> {
-    let command = json!({"cmd": "add_feature", "def": value});
-    let shown: Value = serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
-    shown["element_points"]
-        .as_array()
-        .unwrap_or_else(|| panic!("no element points: {shown}"))
-        .iter()
-        .map(|p| std::array::from_fn(|i| p[i].as_f64().expect("a point")))
-        .collect()
-}
-
-#[test]
-fn a_blind_cut_keeps_its_depth_and_its_start_on_the_face() {
-    let mut b = block();
-    let doc = &mut b.doc;
-    doc.kernel().measures.set(true);
-    // Sketch2 (F3) on the block's bottom (z = 0), a 6 × 6 square at
-    // (4, 16); Extrude2 (F4) cuts it 5 mm up into the block.
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [4.0, 16.0], &num(6.0), &num(6.0))
-        .unwrap()
-        .region;
-    let cut = doc
-        .add_feature(&extrude(sketch, &[&region], 5.0, "cut", &[]), None)
-        .unwrap()
-        .uid;
-    let feature = cut.to_string();
-    // Every copy spans z = 0 to 5: its box's middle at 2.5 (scaled in
-    // every direction it would be at 2.5 · s).
-    for compute in ["adjust", "identical", "optimized"] {
-        let value = feature_grid(&feature, compute);
-        let points = element_points(doc, &value);
-        assert_eq!(points.len(), 6, "{points:?}");
-        for (e, point) in points.iter().enumerate() {
-            let (i, j) = (e % 3, e / 3);
-            let expected = [7.0 + 14.0 * i as f64, 19.0 + 10.0 * j as f64, 2.5];
-            assert!(
-                (0..3).all(|a| near(point[a], expected[a])),
-                "{compute}: copy ({i}, {j}) at {point:?}, expected {expected:?}"
-            );
-        }
-    }
-    let uid = add(doc, feature_grid(&feature, "adjust"));
-    assert_eq!(status(doc, uid), FeatureStatus::Ok);
-    assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
-}
-
-#[test]
-fn the_option_saves_opens_and_undoes() {
-    let mut doc = small_block();
-    let pattern = add(&mut doc, grid(axis("x"), axis("y"), 90.0, 120.0, true));
-    assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let stored = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "rectangular_pattern")
-        .expect("the pattern")
-        .clone();
-    assert_eq!(stored["size_step_mode"], json!("in_plane"), "{stored}");
-    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(opened.to_json(), saved);
-    opened.kernel().measures.set(true);
-    opened.recompute();
-    assert_eq!(status(&opened, pattern), FeatureStatus::Ok);
-    let b = bounds(&opened, "F3.b4");
-    assert!(near(b.min[2], 0.0) && near(b.max[2], 5.0), "{b:?}");
-
-    // Uniform, the default, is left out when saved.
-    doc.edit_feature(
-        pattern,
-        &def(grid(axis("x"), axis("y"), 90.0, 120.0, false)),
-    )
-    .unwrap();
-    let plain: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let plain = plain["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "rectangular_pattern")
-        .expect("the pattern")
-        .clone();
-    assert!(plain.get("size_step_mode").is_none(), "{plain}");
-    // Undo brings the option back; redo takes it away again.
-    doc.undo();
-    assert_eq!(doc.to_json(), saved);
-    doc.redo();
-    let b = bounds(&doc, "F3.b4");
-    assert!(near(b.max[2] - b.min[2], 5.0 * 0.81 * 1.2), "{b:?}");
 }

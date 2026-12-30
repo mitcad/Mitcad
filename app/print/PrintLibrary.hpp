@@ -210,6 +210,12 @@ bool usedByDesign(const LibraryItem& item);
 // its `raw_slicers`, else Bambu Studio (`bambu_studio`): what a 3MF without
 // a slicer of a known dialect is written in, and what the editors offer.
 QString designDialectOf(const CommandContext& model);
+// The `print_settings` query of an owner by its uid: a body, an occurrence or
+// a component. `occurrence`: the path from the root ("O1/O4") the body is
+// shown in, whose occurrences' settings it prints with too, or that leads to
+// the occurrence, which the query finds by its path only (mitcad#7761);
+// empty: the body by itself, an occurrence in the root.
+QJsonObject printSettingsQuery(const QString& owner, const QString& occurrence = QString());
 // A model refusal in plain words with a next step (mitcad#655): a write
 // failure ("Could not save to My library. Check that the folder can be
 // written.", the place from `command`'s `library`), a missing item, a

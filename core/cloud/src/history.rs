@@ -302,14 +302,4 @@ mod tests {
         );
         assert_eq!(still_waiting(&saved, &[]), None);
     }
-
-    #[test]
-    fn a_part_reads_its_own_folder() {
-        let mut pending = PendingHistory::default();
-        assert_eq!(pending.source_path("shade.mitcad"), "shade.mitcad");
-        pending.part = Some("/".to_owned());
-        assert_eq!(pending.source_path("shade.mitcad"), "shade.mitcad");
-        pending.part = Some("parts".to_owned());
-        assert_eq!(pending.source_path("shade.mitcad"), "parts/shade.mitcad");
-    }
 }

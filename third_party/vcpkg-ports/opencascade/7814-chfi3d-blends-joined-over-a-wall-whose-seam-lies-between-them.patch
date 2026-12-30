@@ -1,0 +1,382 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two rims beside a boss rounded or chamfered together, the boss's seam on the
+part of its foot between them (mitcad#7814).
+
+A strip's rim is broken by a round boss that reaches into the strip less far
+than the blend does. The two blends are one that runs on past the boss, and
+ChFi3d_JoinAcrossNotches (0241) joins them: the boss's side cuts the blend
+over the gap, and the side grows from its foot down to that cut.
+
+Where the boss's seam starts on the foot between the two rims, the cut
+crosses the seam's line below the foot. It was made as one curve all the same,
+one p-curve on the boss's side running on past the period, and nothing took
+the seam from its vertex on the foot down to the cut. The boss's side then had
+an open wire and the solid was not valid; with the seam 10 degrees beside the
+foot's middle the intersection's line ended at the seam, no cut was found, and
+the ends not joined failed as corners ("OneCorner : fillets have too big
+radiuses").
+
+ChFi3d_KPartCutAcrossFootSeam, new, asked first where one face cuts the blend
+over the whole gap. It looks for the seam of that face which the blend crosses
+between its contacts, or the seam's line on from its vertex on the common face
+(ChFi3d_KPartEdgeCrossing), and makes two pieces that meet there
+(ChFi3d_KPartChainPieces, as for a hole's wall cut across its own seam,
+3996): each has its own cut, the two a period apart on the face, and the seam
+runs on to the point where they meet. The foot's edges between the ends hang
+together at the seam's vertex and lie under the blend whole, so they are taken
+out; one edge alone dropped out by itself.
+
+The wall of a round notch between the ends failed in the same ways where its
+seam lies between them, and is cut the same way, the cut crossing the seam
+itself. Where the two ends are one stripe's on one notched face, as on a cone's
+rim chamfered over a notch, which 3470 and 5283 split over the notch at the
+middle of the one piece, the two pieces are split where they meet.
+
+Condition: one face cuts the blend over the gap, and its seam, or the seam's
+line from a vertex on the common face, crosses the blend between the contacts
+inside the gap, more than 1e-6 from its ends. Where another face stands at the
+foot between the ends, or a piece cannot be made, the ends are not joined. A
+cut that crosses no seam is made as before. No tolerance is new.
+
+It needs 3996 and 4436 before it (the seam's stretch on both its sides, and
+its removal where the join is given up).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7814.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index ceec51f6..e946ab1d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -36649,6 +36649,189 @@ static bool ChFi3d_KPartSpineParamOf(const TopOpeBRepDS_DataStructure&   DStr,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_KPartCutAcrossFootSeam
++// purpose  : The pieces over the gap between two blend ends joined over a wall
++//            B (ChFi3d_JoinAcrossNotches), from W1 to W2, where B's own seam
++//            starts at B's foot on the common face Fo between the ends (a
++//            boss at a rim, its seam towards the rim; a round notch's wall):
++//            the cut of the blend by B crosses the seam, or the seam's line on
++//            from its vertex on Fo, which lies under the blend. Two pieces,
++//            one on each side of the seam (ChFi3d_KPartChainPieces), their
++//            cuts on B a period apart, the seam ending at the cut. The foot's
++//            edges between the ends, joined at the seam's vertex, lie under
++//            the blend whole and bound no face any more (Foot, for the caller
++//            to take out once the ends are joined). SeamOn: the seam's
++//            stretch from its vertex on to the cut, null where the cut
++//            crosses the seam itself.
++//            Returns whether the cut crosses the seam; Pieces is then empty
++//            where the pieces could not be made, or a face other than B
++//            stands at the foot between the ends.
++//=======================================================================
++
++static bool ChFi3d_KPartCutAcrossFootSeam(TopOpeBRepDS_DataStructure&                         DStr,
++                                          const occ::handle<ChFiDS_Spine>&                    Spine,
++                                          const occ::handle<ChFiDS_SurfData>&                 Full,
++                                          const int                                           ons,
++                                          const TopoDS_Face&                                  N,
++                                          const TopoDS_Face&                                  B,
++                                          const double                                        W1,
++                                          const double                                        W2,
++                                          const occ::handle<ChFiDS_SurfData>&                 Prev,
++                                          const occ::handle<ChFiDS_SurfData>&                 Next,
++                                          const double                                        tol3d,
++                                          const ChFi3d_KPartCutEnd*                           GivenStart,
++                                          const ChFi3d_KPartCutEnd*                           GivenEnd,
++                                          const ChFiDS_Map&                                   EFMap,
++                                          NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& Pieces,
++                                          NCollection_List<TopoDS_Shape>&                     Foot,
++                                          occ::handle<Geom_Curve>&                            SeamOn)
++{
++  Pieces.Clear();
++  Foot.Clear();
++  SeamOn.Nullify();
++  const int    opp  = 3 - ons;
++  const double aEps = 10. * Precision::Confusion();
++  if (Full->Index(opp) <= 0 || W2 - W1 <= 2. * aEps)
++  {
++    return false;
++  }
++  const TopoDS_Face Fo = TopoDS::Face(DStr.Shape(Full->Index(opp)));
++  const TopoDS_Face BF = TopoDS::Face(B.Oriented(TopAbs_FORWARD));
++  // The seam of B the blend crosses between its contacts, over the gap.
++  ChFi3d_KPartCrossing X;
++  bool                 found = false;
++  for (TopExp_Explorer ex(BF, TopAbs_EDGE); ex.More() && !found; ex.Next())
++  {
++    const TopoDS_Edge& Es = TopoDS::Edge(ex.Current());
++    found = !BRep_Tool::Degenerated(Es) && BRep_Tool::IsClosed(Es, BF)
++            && ChFi3d_KPartEdgeCrossing(DStr, Spine, Full, ons, Fo, Es, W1, W2, X, false, &EFMap)
++            && X.W > W1 + aEps && X.W < W2 - aEps;
++  }
++  if (!found)
++  {
++    return false;
++  }
++  // The foot: B's edges with Fo from the seam's vertex both ways, up to the
++  // edges the contacts end on.
++  const auto hasVertex = [](const TopoDS_Shape& theE, const TopoDS_Shape& theV) {
++    for (TopExp_Explorer ex(theE, TopAbs_VERTEX); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(theV))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const auto isOnFo = [&Fo](const TopoDS_Edge& theE) {
++    for (TopExp_Explorer ex(Fo, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(theE))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  TopoDS_Vertex Vs = X.Vn;
++  if (Vs.IsNull())
++  {
++    for (TopExp_Explorer ex(Fo, TopAbs_VERTEX); ex.More() && Vs.IsNull(); ex.Next())
++    {
++      if (hasVertex(X.E, ex.Current()))
++      {
++        Vs = TopoDS::Vertex(ex.Current());
++      }
++    }
++  }
++  if (!Vs.IsNull())
++  {
++    const TopoDS_Shape anArc[2] = {Prev.IsNull() ? GivenStart->CPN.Arc() : Prev->Vertex(false, ons).Arc(),
++                                   Next.IsNull() ? GivenEnd->CPN.Arc() : Next->Vertex(true, ons).Arc()};
++    bool                               atArc[2] = {false, false};
++    NCollection_Sequence<TopoDS_Shape> aReached;
++    aReached.Append(Vs);
++    for (int i = 1; i <= aReached.Length(); i++)
++    {
++      const TopoDS_Shape aV    = aReached.Value(i);
++      bool               isEnd = false;
++      for (int k = 0; k < 2; k++)
++      {
++        if (hasVertex(anArc[k], aV))
++        {
++          atArc[k] = true;
++          isEnd    = true;
++        }
++      }
++      for (TopExp_Explorer ex(BF, TopAbs_EDGE); ex.More() && !isEnd; ex.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++        if (BRep_Tool::Degenerated(E) || !hasVertex(E, aV) || !isOnFo(E) || containsSameShape(Foot, E))
++        {
++          continue;
++        }
++        Foot.Append(E.Oriented(TopAbs_FORWARD));
++        for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More(); exV.Next())
++        {
++          if (!exV.Current().IsSame(aV))
++          {
++            aReached.Append(exV.Current());
++          }
++        }
++      }
++    }
++    if (!atArc[0] || !atArc[1])
++    {
++      return true;
++    }
++  }
++  NCollection_Sequence<TopoDS_Face> aFaces;
++  aFaces.Append(B);
++  aFaces.Append(B);
++  NCollection_Sequence<ChFi3d_KPartCrossing> aCrossings;
++  aCrossings.Append(X);
++  if (!ChFi3d_KPartChainPieces(DStr,
++                               Spine,
++                               Full,
++                               ons,
++                               N,
++                               aFaces,
++                               aCrossings,
++                               Prev,
++                               Next,
++                               W1,
++                               W2,
++                               tol3d,
++                               Pieces,
++                               GivenStart,
++                               GivenEnd,
++                               true))
++  {
++    Pieces.Clear();
++    return true;
++  }
++  // (The cut past the seam, found on B's unbounded surface, taken into B's
++  // period, as the face's builder takes p-curves as they are.)
++  for (int k = 1; k <= Pieces.Length(); k++)
++  {
++    ChFi3d_PCurveInFacePeriod(Pieces.Value(k)->ChangeInterference(ons), B);
++  }
++  if (X.Beyond)
++  {
++    double                  f = 0., l = 0.;
++    occ::handle<Geom_Curve> aLine = X.Along.IsNull() ? BRep_Tool::Curve(X.E, f, l) : X.Along;
++    if (const occ::handle<Geom_TrimmedCurve> aTrim = occ::down_cast<Geom_TrimmedCurve>(aLine))
++    {
++      aLine = aTrim->BasisCurve();
++    }
++    const double a = X.Along.IsNull() ? BRep_Tool::Parameter(X.Vn, X.E) : X.aV;
++    const double b = X.Along.IsNull() ? X.wE : X.aP;
++    SeamOn         = new Geom_TrimmedCurve(aLine, std::min(a, b), std::max(a, b));
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_JoinAcrossNotches
+ // purpose  : Two ends of analytic blends (of two stripes, or the two ends
+@@ -37140,6 +37323,12 @@ void ChFi3d_JoinAcrossNotches(
+             const TopoDS_Face&                                 B0 = aFirst ? Bb : Ba;
+             const TopoDS_Face&                                 Bn = aFirst ? Ba : Bb;
+             NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aPieces;
++            // (The face beyond crossed at its own seam: two pieces that meet
++            // there, the foot's edges under them, the seam's stretch on to
++            // the cut, mitcad#7814.)
++            bool                               aAtSeam = false;
++            NCollection_List<TopoDS_Shape>     aFoot;
++            occ::handle<Geom_Curve>            aSeamOn;
+             const occ::handle<ChFiDS_SurfData>                 aNone;
+             const occ::handle<ChFiDS_SurfData>&                aPrev = aFirst ? aNone : FdA;
+             const occ::handle<ChFiDS_SurfData>&                aNext = aFirst ? FdA : aNone;
+@@ -37148,20 +37337,41 @@ void ChFi3d_JoinAcrossNotches(
+               OCC_CATCH_SIGNALS
+               if (B0.IsSame(Bn))
+               {
+-                ChFi3d_CutPastBothEnds               = SA == SB && Na.IsSame(Nb);
+-                const occ::handle<ChFiDS_SurfData> G = ChFi3d_KPartCutPiece(DStr,
+-                                                                            spA,
+-                                                                            FdA,
+-                                                                            ons,
+-                                                                            Na,
+-                                                                            B0,
+-                                                                            W1,
+-                                                                            W2,
+-                                                                            aPrev,
+-                                                                            aNext,
+-                                                                            tol3d,
+-                                                                            aFirst ? &anEndB : nullptr,
+-                                                                            aFirst ? nullptr : &anEndB);
++                ChFi3d_CutPastBothEnds = SA == SB && Na.IsSame(Nb);
++                aAtSeam                = ChFi3d_KPartCutAcrossFootSeam(DStr,
++                                                        spA,
++                                                        FdA,
++                                                        ons,
++                                                        Na,
++                                                        B0,
++                                                        W1,
++                                                        W2,
++                                                        aPrev,
++                                                        aNext,
++                                                        tol3d,
++                                                        aFirst ? &anEndB : nullptr,
++                                                        aFirst ? nullptr : &anEndB,
++                                                        EFMap,
++                                                        aPieces,
++                                                        aFoot,
++                                                        aSeamOn);
++                occ::handle<ChFiDS_SurfData> G;
++                if (!aAtSeam)
++                {
++                  G = ChFi3d_KPartCutPiece(DStr,
++                                           spA,
++                                           FdA,
++                                           ons,
++                                           Na,
++                                           B0,
++                                           W1,
++                                           W2,
++                                           aPrev,
++                                           aNext,
++                                           tol3d,
++                                           aFirst ? &anEndB : nullptr,
++                                           aFirst ? nullptr : &anEndB);
++                }
+                 ChFi3d_CutPastBothEnds = false;
+                 if (!G.IsNull())
+                 {
+@@ -37228,6 +37438,10 @@ void ChFi3d_JoinAcrossNotches(
+               if (aPinched)
+               {
+                 aPieces.Clear();
++                if (!aSeamOn.IsNull())
++                {
++                  ChFi3d_RemoveEarlierProlongation(DStr, DStr.AddShape(B0), aSeamOn, tol3d);
++                }
+               }
+             }
+             if (aPieces.IsEmpty())
+@@ -37235,6 +37449,18 @@ void ChFi3d_JoinAcrossNotches(
+               restore();
+               continue;
+             }
++            for (NCollection_List<TopoDS_Shape>::Iterator itF(aFoot); itF.More(); itF.Next())
++            {
++              // (Cut at its vertices, with no side kept.)
++              const TopoDS_Edge& E  = TopoDS::Edge(itF.Value());
++              const int          IE = DStr.AddShape(E);
++              for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More(); exV.Next())
++              {
++                const TopoDS_Vertex& V = TopoDS::Vertex(exV.Current());
++                DStr.ChangeShapeInterferences(IE).Append(
++                  ChFi3d_FilVertexInDS(TopAbs_EXTERNAL, IE, DStr.AddShape(V), BRep_Tool::Parameter(V, E)));
++              }
++            }
+             if (aFirst)
+             {
+               FdA->FirstSpineParam(WA);
+@@ -37283,7 +37509,10 @@ void ChFi3d_JoinAcrossNotches(
+                 aAllOne     = s == aSurfA || s == FdB->Surf();
+               }
+               aMerge    = !aAllOne;
+-              aOwnSplit = aAllOne && Na.IsSame(Nb) && aPieces.Length() == 1 && aFirst != bFirst
++              // (Or in two pieces that meet at the notch's own seam: split
++              // there, mitcad#7814.)
++              const bool aOneOver = aPieces.Length() == 1 || (aAtSeam && aPieces.Length() == 2);
++              aOwnSplit = aAllOne && Na.IsSame(Nb) && aOneOver && aFirst != bFirst
+                        && FdB->Surf() != aSurfA;
+               // (mitcad#5283) The two ends on one surface of the data
+               // structure, as where the rim's analytic piece was carried
+@@ -37301,7 +37530,7 @@ void ChFi3d_JoinAcrossNotches(
+               // wall bulges past it. Not at B's end piece's split from the
+               // seam: that piece carries the crossing of its face's seam,
+               // made with its neighbour's surface.)
+-              if (aAllOne && !aOwnSplit && Na.IsSame(Nb) && aPieces.Length() == 1 && aFirst != bFirst
++              if (aAllOne && !aOwnSplit && Na.IsSame(Nb) && aOneOver && aFirst != bFirst
+                   && FdB->Surf() == aSurfA && FdB != FdA)
+               {
+                 const TopOpeBRepDS_Surface& aTos = DStr.Surface(aSurfA);
+@@ -37407,13 +37636,15 @@ void ChFi3d_JoinAcrossNotches(
+             {
+               occ::handle<ChFiDS_SurfData> G   = aPieces.First();
+               const double                 Wm  = 0.5 * (G->FirstSpineParam() + G->LastSpineParam());
+-              const double                 WBe = aFirst ? G->FirstSpineParam() : G->LastSpineParam();
+-              const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spA, G, Wm, false);
++              const double                 WBe = aFirst ? G->FirstSpineParam() : aPieces.Last()->LastSpineParam();
++              const occ::handle<ChFiDS_SurfData> aRest =
++                aPieces.Length() == 2 ? aPieces.Last() : ChFi3d_SplitPieceAtSection(DStr, spA, G, Wm, false);
+               if (!aRest.IsNull())
+               {
+                 const occ::handle<ChFiDS_SurfData> aHalfB = aFirst ? G : aRest;
+                 const occ::handle<ChFiDS_SurfData> aHalfA = aFirst ? aRest : G;
+-                aPieces.ChangeFirst()                     = aHalfA;
++                aPieces.Clear();
++                aPieces.Append(aHalfA);
+                 const double WE    = bFirst ? FdB->FirstSpineParam() : FdB->LastSpineParam();
+                 const double aMove = WE - WBe;
+                 aHalfB->FirstSpineParam(aHalfB->FirstSpineParam() + aMove);

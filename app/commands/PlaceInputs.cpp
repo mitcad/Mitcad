@@ -1082,6 +1082,21 @@ std::function<std::optional<Manipulator>(const CommandState&, const CommandConte
 
 // ---------------------------------------------------------------------------
 
+std::optional<gp_Pnt> snapOnFace(const SelectionItem& face, double tolerance, const CommandContext& context) {
+  if (!face.at) {
+    return std::nullopt;
+  }
+  const auto info = faceInfo(face, context, true);
+  if (!info) {
+    return std::nullopt;
+  }
+  return place::snap(gp_Pnt((*face.at)[0], (*face.at)[1], (*face.at)[2]), info->snaps, tolerance);
+}
+
+double clickStep(double pixel) { return std::isfinite(pixel) && pixel > 0.0 ? dragStep(pixel) : 0.01; }
+
+QColor referenceColor(int which) { return which == 0 ? kReference1Color : kReference2Color; }
+
 QVector<InputDef> placeInputs(const PlacePanel& panel) {
   const auto offered = [panel](const CommandState& state) { return offeredIn(panel, state); };
   const auto isPlaced = [panel](const CommandState& state) { return placeForm(state, panel) != PlaceForm::None; };

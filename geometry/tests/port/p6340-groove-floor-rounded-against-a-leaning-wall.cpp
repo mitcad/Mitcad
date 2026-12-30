@@ -118,8 +118,8 @@ void test_wall_widening_upwards() { check_rounded("a wall of 5.5 widening to 6.4
 
 // The wall square to the floor (as before the patch), and nearly so (built
 // before too, the pieces past the lips folded: tolerances of 0.014 to 0.026).
-// The square one's edges have a tolerance of 0.00177 with the patch and
-// without it, the same body: its limit only keeps it from growing.
+// The square one's edges had a tolerance of 0.00177 with the patch and
+// without it, the same body (0.0001 since port patch 7115).
 void test_wall_square_to_the_floor() {
   check_rounded("a wall of 5.5 throughout", 5.5, 2.0, 3.4624, 2.5e-3);
   check_rounded("a wall of 5.5 widening to 5.6", 5.6, 2.0, 3.4352);

@@ -4,11 +4,12 @@
 //! placed twice, in this assembly only. The linked design's file and the
 //! shared definition stay as they are; the occurrence reached shows pieces
 //! of its own (`instances`), the others the definition; the pieces keep
-//! where the cut lay on the part when a joint turns it; Update Link applies
+//! where the cut lay on the part when a joint moves it; Update Link applies
 //! the cut again to the new geometry, or warns when it no longer reaches
-//! it; save and reopen keep it all. Copy and paste and Save Component as
-//! Design keep a Revolve's and a Hole's scope by the copy's paths
-//! (mitcad#2160).
+//! it; save and reopen keep it all. A cut whose scope `follows`
+//! (mitcad#6892: a mount's holes) goes with its references instead. Copy
+//! and paste and Save Component as Design keep a Revolve's and a Hole's
+//! scope by the copy's paths (mitcad#2160).
 
 use std::path::{Path, PathBuf};
 
@@ -309,47 +310,95 @@ fn a_part_placed_twice_and_reached_once_is_machined_there_only() {
     assert_eq!(shown(&doc, &[first])[0].body, body);
 }
 
-#[test]
-fn the_removed_material_moves_with_its_part_through_a_joint_drive() {
+/// A lever on a slider along x, cut by a square at x = 3 to 7 of the root,
+/// the scope with `follows`; the lever slid by 5 mm: the least x of its
+/// piece before and after, in its own coordinates, and the cut's status.
+fn slid_lever(follows: bool) -> (Document<MockKernel>, FeatureUid, [f64; 2], f64) {
     let mut doc = Document::new(kernel());
     let (lever, first) = doc
         .create_component(Some("Lever"), Transform::IDENTITY, true)
         .unwrap();
     block(&mut doc, 0.0);
     doc.activate_component(ComponentUid::ROOT).unwrap();
+    // Placed twice, so that the cut machines the one occurrence.
     doc.copy_occurrence(first, Some(Transform::translation([100.0, 0.0, 0.0])))
         .unwrap();
-    // The lever turns about the root's origin.
-    let joint = command(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "revolute",
-               "a": {"occurrence": "Lever:1", "geometry": {"point": [0.0, 0.0, 0.0]}},
-               "b": {"geometry": {"point": [0.0, 0.0, 0.0]}}}),
-    );
-    assert_eq!(joint["error"], Value::Null, "{joint}");
-    let value = cut(&mut doc, &[(lever, first)]);
-    let uid = doc.add_feature(&cut_definition(&value), None).unwrap().uid;
-    assert_machined(&doc, lever, first, uid);
-    let piece = shown(&doc, &[first])[0].body;
-    let made = doc.body_shape(piece).unwrap().clone();
-    let placed = doc.placement(first).unwrap();
-
-    // Turned by a quarter: the occurrence moves, its piece with it, cut
-    // where it was on the lever (the cut keeps its frame on the part).
     command(
         &mut doc,
-        json!({"cmd": "drive_joint", "joint": "Joint1", "values": {"rz": "90 deg"}}),
+        json!({"cmd": "add_joint", "kind": "slider", "slide_axis": "x",
+               "a": {"occurrence": "Lever:1", "geometry": {"point": [0.0, 0.0, 0.0]}},
+               "b": {"geometry": {"point": [0.0, 0.0, 0.0]}}, "position": {"tx": 0}}),
     );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let turned = doc.placement(first).unwrap();
-    assert_ne!(turned, placed, "the joint turned the lever");
-    let now = shown(&doc, &[first]);
-    assert_eq!(now.len(), 1);
-    assert_eq!(now[0].body, piece, "the same piece");
-    assert_eq!(now[0].transform, turned, "where the lever is");
-    let shape = doc.body_shape(piece).unwrap();
-    assert_eq!(shape.history, made.history);
-    assert_eq!(shape.bounds, made.bounds, "cut where it was on the lever");
+    let mut value = cut(&mut doc, &[(lever, first)]);
+    if follows {
+        value["cut_scope"]["follows"] = json!(true);
+    }
+    let uid = doc.add_feature(&cut_definition(&value), None).unwrap().uid;
+    assert_machined(&doc, lever, first, uid);
+    let least = |doc: &Document<MockKernel>| {
+        let piece = shown(doc, &[first])[0].body;
+        doc.body_shape(piece).unwrap().bounds.unwrap()
+    };
+    let before = least(&doc);
+    let placed = doc.placement(first).unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "drive_joint", "joint": "Joint1", "values": {"tx": 5}}),
+    );
+    assert_machined(&doc, lever, first, uid);
+    let after = least(&doc);
+    // How far the lever slid along its own x.
+    let slid = {
+        let now = doc.placement(first).unwrap();
+        let by: [f64; 3] = std::array::from_fn(|i| now.translation[i] - placed.translation[i]);
+        by[0]
+    };
+    (doc, uid, [before.min[0], after.min[0]], slid)
+}
+
+#[test]
+fn an_ordinary_cut_keeps_its_place_and_a_following_one_goes_with_its_references() {
+    // The mock's piece reaches as far as the block and the tool.
+    let (doc, uid, [before, after], slid) = slid_lever(false);
+    assert!((slid.abs() - 5.0).abs() < 1e-9, "the lever slid: {slid}");
+    assert!(
+        before.abs() < 1e-9 && after.abs() < 1e-9,
+        "{before} {after}"
+    );
+    let scope = stored_scope(&doc, uid);
+    assert_eq!(scope.frames.len(), 1, "where it lay is kept");
+    assert!(!scope.follows);
+    // A following cut is made again where the square is now against the
+    // lever: 5 mm nearer its end or further along it, so past one of its
+    // ends.
+    let (doc, uid, [before, after], slid) = slid_lever(true);
+    assert!(before.abs() < 1e-9);
+    let expected = (3.0 - slid).min(0.0);
+    assert!((after - expected).abs() < 1e-9, "{after}, slid {slid}");
+    let scope = stored_scope(&doc, uid);
+    assert!(scope.follows && scope.frames.is_empty(), "{scope:?}");
+    // Written and read again it is the same.
+    let mut loaded = Document::from_json(&doc.to_json(), kernel()).unwrap();
+    loaded.recompute();
+    assert_eq!(loaded.to_json(), doc.to_json());
+    assert_eq!(loaded.status(uid), Some(&FeatureStatus::Ok));
+}
+
+#[test]
+fn a_following_cut_names_its_occurrences() {
+    let mut doc = Document::new(kernel());
+    plate_twice(&mut doc);
+    let mut value = cut(&mut doc, &[]);
+    value["cut_scope"] = json!({"context": {"component": "C0", "occurrence": ""},
+        "targets": {"type": "automatic"}, "follows": true});
+    let refused = doc.add_feature(&cut_definition(&value), None);
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.to_string().contains("explicit scope")),
+        "{:?}",
+        refused.map(|added| added.uid)
+    );
 }
 
 #[test]
@@ -625,4 +674,45 @@ fn save_component_as_design_keeps_a_hole_cut_scope_inside_it() {
         hole,
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_a_hole_that_runs_through_the_bodies_places_them_in_its_coordinates() {
+    // (mitcad#7526) Three bodies of two components, moved in the assembly.
+    // Holes of a given depth copied each of them for every preview.
+    let mut doc = Document::new(kernel());
+    doc.create_component(
+        Some("Plate"),
+        Transform::translation([0.0, 0.0, -5.0]),
+        true,
+    )
+    .unwrap();
+    block(&mut doc, 0.0);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    doc.create_component(Some("Far"), Transform::translation([100.0, 0.0, 0.0]), true)
+        .unwrap();
+    block(&mut doc, 0.0);
+    block(&mut doc, 20.0);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+
+    let mut transforms = |extent: Value| {
+        let count = |doc: &Document<MockKernel>| {
+            let calls = doc.kernel().calls.borrow();
+            calls.get("transform").copied().unwrap_or(0)
+        };
+        let before = count(&doc);
+        let hole = json!({"type": "hole",
+            "placement": {"type": "plane", "plane": "xy", "points": [[5, 5, 0]]},
+            "diameter": 3, "extent": extent,
+            "cut_scope": {"context": {"component": "C0", "occurrence": ""},
+                          "targets": {"type": "automatic"}}});
+        let uid = doc.add_feature(&def(hole), None).unwrap().uid;
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+        let made = count(&doc) - before;
+        doc.undo();
+        made
+    };
+    let blind = transforms(json!({"type": "distance", "depth": 4}));
+    let through = transforms(json!({"type": "through_all"}));
+    assert_eq!(through, blind + 3);
 }

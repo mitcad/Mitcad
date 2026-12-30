@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Layer delete and merge, layer states and the all-layers tools of 2D
-//! drafting (mitcad#5224) as JSON: `drafting_delete_layers` (a used layer
-//! only with its entities moved or erased, the layers that cannot go
-//! refused in words), `drafting_merge_layers` across spaces,
-//! `drafting_layer_state` (save with a viewport's VP Freeze, restore with
-//! chosen properties, rename, describe, delete, import from a drawing
-//! file relative to the design's folder), `drafting_all_layers`,
-//! `drafting_edit_layer`'s transparency, each one undo step; what
-//! `drafting_layers` answers; and the Layer command and Layer Freeze in a
-//! model space viewport through `drafting_command_line`.
+//! Layer delete and merge and the layer states of 2D drafting (mitcad#5224)
+//! as JSON: `drafting_delete_layers` (a used layer only with its entities
+//! moved or erased, the layers that cannot go refused in words),
+//! `drafting_merge_layers` across spaces, `drafting_layer_state` (save with
+//! a viewport's VP Freeze, restore with chosen properties, rename,
+//! describe, delete, import from a drawing file relative to the design's
+//! folder), each one undo step; and what `drafting_layers` answers.
 
 use serde_json::{Value, json};
 
@@ -112,16 +109,6 @@ fn viewport(doc: &mut Document<MockKernel>) -> u64 {
         .unwrap()
 }
 
-fn typed(doc: &mut Document<MockKernel>, text: &str, view: Option<u64>) -> Value {
-    let mut c = json!({"cmd": "drafting_command_line", "drawing": "D1",
-                       "input": {"input": "text", "text": text}});
-    if let Some(v) = view {
-        c["sheet"] = json!(0);
-        c["view"] = json!(v);
-    }
-    command(doc, c)
-}
-
 #[test]
 fn an_unused_layer_is_deleted_and_a_used_one_only_with_its_entities_moved_or_erased() {
     let mut doc = drawing();
@@ -148,6 +135,12 @@ fn an_unused_layer_is_deleted_and_a_used_one_only_with_its_entities_moved_or_era
         ),
         "{error}"
     );
+    let error = refusal(
+        &mut doc,
+        json!({"cmd": "drafting_delete_layers", "drawing": "D1", "layers": ["Walls"],
+               "entities": "move", "to": "Walls"}),
+    );
+    assert!(error.contains("being deleted"), "{error}");
     // Moved, to layer 0 when no layer is named.
     let moved = command(
         &mut doc,
@@ -420,106 +413,6 @@ fn layer_states_are_exported_in_dxf_and_imported_from_a_file_beside_the_design()
                                    "operation": "save", "name": "S"})),
         Some(ApiClass::Model)
     );
-}
-
-#[test]
-fn the_all_layers_tools_and_a_layer_s_transparency_are_one_undo_step_each() {
-    let mut doc = drawing();
-    add_layers(&mut doc, &["A", "B"]);
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "A", "frozen": true,
-               "locked": true}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "B", "on": false}),
-    );
-    for (operation, label, key, value) in [
-        ("thaw", "Thaw all layers of Drawing1", "frozen", false),
-        ("on", "Turn all layers on of Drawing1", "on", true),
-        ("unlock", "Unlock all layers of Drawing1", "locked", false),
-    ] {
-        let changed = command(
-            &mut doc,
-            json!({"cmd": "drafting_all_layers", "drawing": "D1", "operation": operation}),
-        );
-        assert_eq!(
-            changed["layers"].as_array().unwrap().len(),
-            1,
-            "{operation}"
-        );
-        assert_eq!(undo_label(&doc), label);
-        let answer = layers(&doc);
-        for name in ["A", "B"] {
-            assert_eq!(
-                layer(&answer, name).unwrap()[key],
-                value,
-                "{operation} {name}"
-            );
-        }
-    }
-    let transparency =
-        |doc: &Document<MockKernel>| layer(&layers(doc), "A").unwrap()["transparency"].clone();
-    let before = transparency(&doc);
-    assert_ne!(before, 50);
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "A",
-               "transparency": 50}),
-    );
-    assert_eq!(undo_label(&doc), "Edit layer A of Drawing1");
-    assert_eq!(transparency(&doc), 50);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(transparency(&doc), before);
-    assert_eq!(undo_label(&doc), "Unlock all layers of Drawing1");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "A",
-               "transparency": 95}),
-    );
-    assert!(error.contains("0 to 90 percent"), "{error}");
-}
-
-#[test]
-fn the_layer_command_and_layer_freeze_run_through_the_command_line() {
-    let mut doc = drawing();
-    for text in [
-        "layer",
-        "new",
-        "Walls,Doors",
-        "color",
-        "1",
-        "Walls",
-        "off",
-        "Doors",
-    ] {
-        let r = typed(&mut doc, text, None);
-        assert!(r["message"].is_null() || !r["message"].as_str().unwrap().contains("no layer"));
-    }
-    let r = typed(&mut doc, "", None);
-    assert_eq!(r["ended"], "finished", "{r}");
-    let answer = layers(&doc);
-    assert_eq!(layer(&answer, "Walls").unwrap()["color"], 1);
-    assert_eq!(layer(&answer, "Doors").unwrap()["on"], false);
-    assert_eq!(undo_label(&doc), "Layer in the model space of Drawing1");
-    // Layer Freeze in a model space viewport freezes the layer there only.
-    let line = line_on(&mut doc, "Walls", false);
-    let view = viewport(&mut doc);
-    typed(&mut doc, "layfrz", Some(view));
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1", "sheet": 0, "view": view,
-               "input": {"input": "selection", "handles": [line]}}),
-    );
-    assert_eq!(r["ended"], "finished", "{r}");
-    let answer = query(
-        &doc,
-        json!({"query": "drafting_layers", "drawing": "D1", "view": view}),
-    );
-    let walls = layer(&answer, "Walls").unwrap();
-    assert_eq!(walls["viewport_frozen"], true, "{answer}");
-    assert_eq!(walls["frozen"], false);
 }
 
 /// mitcad#5323: a `.dwg` file's own layer states (written by the DWG

@@ -12,6 +12,7 @@
 
 class QEvent;
 class QComboBox;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -44,6 +45,9 @@ namespace mitcad {
 // set or, emptied or ↺, taken out (null when none is left). Unset, it
 // shows the name another slicer of the Bambu Studio family gives
 // (slicerPresetOf), which the export uses then, else None.
+//
+// The Make tab's body card shows its fields too, narrower (setCompact,
+// mitcad#7719).
 //
 // Values are in the key's own unit and range (printRange). Every field is
 // a real input of the same width; an unset one is empty with the grey
@@ -113,6 +117,17 @@ public:
   // A refusal shown under the field (the model's, or typed text that is
   // not a value of the key); empty hides it.
   void setError(const QString& message);
+  // Choices that cannot be used now (mitcad#7719: patterns that do not work
+  // at 100 % infill), grayed in the list with `reason` as their tooltip; one
+  // that is set stays shown. Empty: none. Logs "Setting <key> grayed: Grid,
+  // Gyroid" (or none) when they change.
+  void setGrayed(const QStringList& values, const QString& reason);
+  // A warning under the field about the value it has: what is wrong and what
+  // to do; empty hides it. Logs "Setting <key> warns: <text>".
+  void setWarning(const QString& message);
+  // As wide as where it stands, not as a settings form's column: for the
+  // Make card. No room is kept for ↺.
+  void setCompact();
   // Gives the field the keyboard (an unset drop-down opens its list).
   void startEditing();
   // Where a click edits the field, and ↺ (null while hidden): for the
@@ -165,6 +180,9 @@ private:
   bool m_compared = false;   // a design's copy of a library item (setLibraryValue)
   bool m_changed = false;    // ... its value is not the library's
   QJsonValue m_library;      // ... the library's value, which ↺ sets
+  bool m_compact = false;    // setCompact
+  QStringList m_grayed;      // the choices grayed (setGrayed)
+  QHBoxLayout* m_fieldRow = nullptr; // the field and ↺
   QWidget* m_editor = nullptr;
   QToolButton* m_clear = nullptr;
   QLineEdit* m_line = nullptr;
@@ -178,6 +196,7 @@ private:
   QLineEdit* m_outline = nullptr;  // an outline, read only (Edit… changes it)
   QPushButton* m_edit = nullptr;   // outline's Edit…
   QLabel* m_message = nullptr;     // a refusal
+  QLabel* m_warning = nullptr;     // what is wrong with the value it has (setWarning)
   QLabel* m_hint = nullptr;        // the value Update would bring
   QLabel* m_overrideMark = nullptr; // own values of bodies or components below
 };

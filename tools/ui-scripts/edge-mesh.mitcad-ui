@@ -14,8 +14,6 @@
 #   3. Sketch1 edited, looked at and fitted, its arc and line selected and
 #      the view zoomed in on (30, 20): both highlights on their curves
 #      within a pixel.
-# Run by tools/ui-edge-mesh-test.sh and, in the Windows build VM,
-# tools/ui-windows-edge-mesh-test.ps1.
 expect-ever 'View area'
 wait-idle
 

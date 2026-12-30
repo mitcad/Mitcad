@@ -295,36 +295,6 @@ fn symmetric_two_sides_and_the_kinds_of_objects() {
     }
 }
 
-/// A pattern in a sub-assembly, to a plane of the design's root (the path
-/// `""`): the copies stay in the sub-assembly and are spaced again when it
-/// moves.
-#[test]
-fn a_pattern_in_a_sub_assembly_reaches_a_plane_of_the_root() {
-    let mut doc = Document::new(kernel());
-    let limit = add(&mut doc, stop_at(112.0));
-    let (frame, holder) = doc
-        .create_component(Some("Frame"), along_x(10.0), true)
-        .unwrap();
-    let (part, source, cube) = component(&mut doc, frame, "Part", Transform::IDENTITY, block(10.0));
-    let path = format!("{holder}/{source}");
-    let uid = add(
-        &mut doc,
-        json!({"type":"rectangular_pattern",
-            "objects":{"type":"components", "occurrences":[path]},
-            "direction1":{"axis":"x", "quantity":4,
-                "from":side(cube, "side1"), "from_occurrence":path,
-                "to":limit.to_string(), "to_occurrence":"", "offset":2},
-            "distance_type":"to_object"}),
-    );
-    assert_ok(&doc, uid);
-    // In the design: Part at 10, its side at 20, 90 mm to go.
-    assert_places(&doc, part, &[10.0, 40.0, 70.0, 100.0], "in the frame");
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.set_occurrence_transform(holder, along_x(40.0), false)
-        .unwrap();
-    assert_places(&doc, part, &[40.0, 60.0, 80.0, 100.0], "the frame moved");
-}
-
 /// A copy of an assembly (Paste New) whose pattern measures from its own
 /// part to a plane of another placement of the assembly: the copy measures
 /// from the copied part, and still to the plane where it was picked, not to

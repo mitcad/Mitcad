@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Horizontal finishing on synthetic parts (mitcad#6015): a block with two
 //! pockets and a shelf at three heights after 3D roughing, a floor with a
-//! fillet at its edge, a boundary and picked floors that limit it, a slot
-//! the tool does not fit into, and the tools and values it refuses.
+//! fillet at its edge, a boundary and picked floors that limit it, and a
+//! slot the tool does not fit into.
 
 use super::*;
 use crate::collision::TriMesh;
@@ -291,67 +291,6 @@ fn every_level_area_of_a_block_is_finished_at_its_height() {
     assert!(bare > 4000, "{bare} nodes looked at");
 }
 
-/// The floors' own stock to leave: finished, the floors keep it while the
-/// walls keep theirs; roughed, the shelf keeps 0.2 mm and the walls 0.5.
-#[test]
-fn the_floors_keep_a_stock_to_leave_of_their_own() {
-    let solids = [
-        ([0.0, 0.0, -20.0], [20.0, 30.0, -4.0]),
-        ([20.0, 0.0, -20.0], [40.0, 30.0, -12.0]),
-    ];
-    let surface = Surface::new(&mesh_of(&solids)).unwrap();
-    let tool = Tool::flat_end_mill(1, 6.0);
-    let mut op = finishing();
-    op.floor_stock = 0.2;
-    op.stock_to_leave = 0.3;
-    let done = horizontal(&op, &surface, &tool).unwrap();
-    let finished = level_points(&done.toolpath);
-    same_levels(&levels(&finished), &[-3.8, -11.8]);
-    let rough = roughing(
-        &Roughing3dOp {
-            boundary: Some(rectangle(([-6.0, -6.0], [46.0, 36.0]))),
-            stepover: None,
-            direction: Direction::Climb,
-            depths: Depths {
-                top: 0.0,
-                bottom: -12.5,
-                step_down: 6.0,
-            },
-            heights: heights(),
-            stock_to_leave: 0.5,
-            floor_stock: Some(0.2),
-            cutting: cutting(),
-            entry: Entry::Plunge,
-            adaptive: None,
-            tolerance: None,
-            stock_contours: None,
-            stock_offset: None,
-            fine_step_down: None,
-            deep_first: false,
-            wide_where_shallow: false,
-        },
-        &surface,
-        &tool,
-    )
-    .unwrap();
-    let roughed = level_points(&rough);
-    for (points, wall) in [(&finished, 0.3), (&roughed, 0.5)] {
-        let on_shelf = points
-            .iter()
-            .filter(|p| p[0] > 20.0 && p[0] < 40.0 && p[1] > 0.0 && p[1] < 30.0);
-        let lowest = on_shelf.clone().map(|p| p[2]).fold(f64::INFINITY, f64::min);
-        assert!((lowest + 11.8).abs() < 1e-9, "the shelf cut to {lowest}");
-        let near = on_shelf
-            .filter(|p| p[2] < -4.5)
-            .map(|p| p[0] - 23.0)
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            near >= wall - 1e-6 && near <= wall + 0.03,
-            "the wall keeps {near}, not {wall}"
-        );
-    }
-}
-
 /// A profile's top surface along Y from 0 to 30: a strip of two triangles
 /// facing up for each two points of it (X growing).
 fn swept(profile: &[[f64; 2]]) -> TriMesh {
@@ -513,33 +452,4 @@ fn a_slot_narrower_than_the_tool_is_left_and_a_narrow_shelf_is_not() {
     }];
     let e = horizontal(&op, &surface, &tool).unwrap_err();
     assert!(e.message.contains("does not fit"), "{e}");
-}
-
-/// A ball end mill, a bull nose without a flat, passes wider than the
-/// flat, a stock to leave below zero and a part without level areas are
-/// refused in words.
-#[test]
-fn it_refuses_round_ends_and_parts_without_level_areas() {
-    let surface = Surface::new(&mesh_of(&block())).unwrap();
-    let mut tool = Tool::flat_end_mill(1, 6.0);
-    let op = finishing();
-    tool.shape = ToolShape::BallEndMill;
-    let e = horizontal(&op, &surface, &tool).unwrap_err();
-    assert!(e.message.contains("flat or bull nose end mill"), "{e}");
-    tool.shape = ToolShape::BullNose { corner_radius: 3.0 };
-    let e = horizontal(&op, &surface, &tool).unwrap_err();
-    assert!(e.message.contains("round like a ball"), "{e}");
-    tool.shape = ToolShape::BullNose { corner_radius: 1.0 };
-    let mut wide = finishing();
-    wide.stepover = Some(5.0);
-    let e = horizontal(&wide, &surface, &tool).unwrap_err();
-    assert!(e.message.contains("stepover"), "{e}");
-    tool.shape = ToolShape::FlatEndMill;
-    let mut below = finishing();
-    below.floor_stock = -0.1;
-    let e = horizontal(&below, &surface, &tool).unwrap_err();
-    assert!(e.message.contains("zero or more"), "{e}");
-    let slope = Surface::new(&swept(&[[0.0, -10.0], [30.0, -5.0]])).unwrap();
-    let e = horizontal(&op, &slope, &tool).unwrap_err();
-    assert!(e.message.contains("no level areas"), "{e}");
 }

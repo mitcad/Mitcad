@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Joint's Type, Slide Along and Animate as drop-down lists (mitcad#7660,
+# GitHub mitcad/Mitcad#2063: the icons of the joint types hard to tell
+# apart) on joint-drop-downs.json: Joint1 (F6), a slider along z.
+#   1. Joint1 edited: rows of icon buttons, Slider pressed, and a settings
+#      button in the card's title row. An Offset is typed.
+#   2. The button opens Preferences at Use drop-down lists for command
+#      options; switched on there, the open card's rows are lists that show
+#      Slider and Z at once, each by its row's name, the Offset and the
+#      keyboard in it kept. A slider has one motion: Animate shows only
+#      Play, no empty list.
+#   3. Tab goes from Type to Slide Along. Type Cylindrical: Animate lists
+#      its two motions, and Play stays after it. Each list shows its option
+#      whole, in the theme's text color.
+#   4. Switched off from the same button with the keyboard in Type's list:
+#      icon buttons again, Slider pressed, the keyboard in the card.
+#   5. OK: the joint is the slider it was.
+# Run by tools/ui-joint-drop-downs-test.sh, in the dark theme at Text size
+# and Icon size 200 %, in the narrow panel.
+expect-ever 'View area'
+wait-idle
+window-resize 1500 950
+command view.fit
+wait-idle
+
+# 1. The icon buttons and the card's settings button.
+mark
+dblclick-logged '^Timeline Joint1 at '
+wait-log '^Editing F6 with Joint'
+wait-log '^Panel Joint settings button: choice_lists_settings$'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-no-log '^Panel Joint input [a-z_]+: drop-down '
+expect-widget-property input_kind_slider checked true
+expect-widget-property input_slide_axis_z checked true
+reveal-widget input_offset
+wait-idle
+focus-widget input_offset
+key ctrl+a
+type 3
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+
+# 2. Switched on from the card.
+mark
+button '.' commandHeader_settings
+wait-log '^Preference link choice_lists_settings opened: design at extrudeDropDowns$'
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences setting shown: extrudeDropDowns on '
+expect-widget-property extrudeDropDowns checked false
+expect-widget-property extrudeDropDowns focus true
+key space
+expect-widget-property extrudeDropDowns checked true
+focus-widget preferencesSearch
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: drop-down lists for command options on$'
+wait-log '^Panel Joint input kind: drop-down [(]preference[)]$'
+wait-log '^Panel Joint input slide_axis: drop-down [(]preference[)]$'
+wait-log '^Panel Joint input animate: drop-down [(]preference[)]$'
+wait-idle 30
+expect-no-log '^Command Joint cancelled'
+expect-no-widget input_kind_slider
+expect-choice-text kind '^Slider$'
+expect-choice-text slide_axis '^Z$'
+expect-widget-property list_animate visible false
+expect-widget-property button_animate visible true
+expect-widget-property input_kind accessibleName Type
+expect-widget-property input_slide_axis accessibleName 'Slide Along'
+expect-input-text offset '^3( mm)?$'
+key shift
+expect-focus-widget input_offset
+
+# 3. The keyboard, and a type of two motions.
+reveal-widget input_kind
+wait-idle
+mark
+focus-widget input_kind
+key Tab
+wait-log '^Panel Joint Tab: kind -> slide_axis$'
+expect-focus-widget input_slide_axis
+mark
+qt-choice input_kind Cylindrical
+wait-log '^Joint: Type = Cylindrical'
+wait-log '^Panel Joint options animate: Slide Z [|] Turn Z$'
+wait-idle 30
+expect-widget-property input_slide_axis visible false
+expect-widget-property list_animate visible true
+expect-choice-text animate '^Slide Z$'
+expect-widget-property button_animate visible true
+mark
+qt-choice input_animate 'Turn Z'
+wait-log '^Joint: Animate = Turn Z'
+wait-idle 30
+expect-choice-text animate '^Turn Z$'
+reveal-widget input_kind
+wait-idle
+expect-widget-whole input_kind
+expect-choice-readable input_kind 4.5
+reveal-widget input_animate
+wait-idle
+expect-widget-whole input_animate
+expect-widget-whole button_animate
+expect-never '^Panel Joint inputs clipped: .*(kind|slide_axis|animate) choice'
+screenshot '${MITCAD_TEST_WORK}/joint-drop-downs-${MITCAD_TEST_LAYOUT}.png'
+
+# 4. Off again, the keyboard in Type's list.
+mark
+qt-choice input_kind Slider
+wait-log '^Joint: Type = Slider'
+wait-idle 30
+expect-widget-property list_animate visible false
+reveal-widget input_kind
+wait-idle
+focus-widget input_kind
+mark
+button '.' commandHeader_settings
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences setting shown: extrudeDropDowns on '
+expect-widget-property extrudeDropDowns focus true
+key space
+expect-widget-property extrudeDropDowns checked false
+focus-widget preferencesSearch
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: drop-down lists for command options off$'
+wait-log '^Panel Joint input kind: icon buttons [(]preference[)]$'
+wait-log '^Panel Joint input kind=slider at '
+wait-idle 30
+expect-widget-property input_kind_slider checked true
+expect-widget-property input_slide_axis_z checked true
+expect-choice-text kind '^Slider$'
+expect-input-text offset '^3( mm)?$'
+# The keyboard is in the card's next field: Tab goes on from there.
+mark
+key Tab
+wait-log '^Panel Joint Tab: [a-z_]+ -> [a-z_]+$'
+
+# 5. OK.
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 30
+expect-model-text '{"query": "feature", "uid": "F6"}' def.kind '^slider$'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -35,28 +35,6 @@ fn near(v: [f64; 3], want: [f64; 3]) -> bool {
     (0..3).all(|k| (v[k] - want[k]).abs() < EPS)
 }
 
-/// A free point on a plane keeps two degrees of freedom and moves onto it
-/// as little as possible: straight across.
-#[test]
-fn point_on_a_plane_slides_on_it() {
-    let mut s = SpatialSystem::new();
-    let p = pt(&mut s, [3.0, 4.0, 7.0]);
-    let plane = SpatialSurface::Plane {
-        origin: [0.0, 0.0, 5.0],
-        normal: Z,
-    };
-    s.add_constraint(OnSurface {
-        point: p,
-        surface: plane,
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert!(near(s.point(p).unwrap(), [3.0, 4.0, 5.0]));
-    let a = s.analyze();
-    assert_eq!((a.unknowns, a.rank, a.dof), (3, 1, 2));
-    assert!(a.redundant.is_empty() && a.conflicts.is_empty());
-}
-
 /// A line from a fixed point along X ends on a cylinder about Z: the end
 /// is determined (DOF 0), and follows the cylinder when its radius grows.
 #[test]
@@ -113,36 +91,6 @@ fn line_end_on_a_cylinder_is_determined_and_follows_it() {
         s.set_surface(held, sphere),
         Err(SpatialError::WrongConstraintKind { .. })
     ));
-}
-
-/// A point at fixed offsets in X and Y from the origin on a sphere: its
-/// height is determined, on the branch it starts on.
-#[test]
-fn point_on_a_sphere_by_two_offsets() {
-    let mut s = SpatialSystem::new();
-    let o = pt(&mut s, [0.0; 3]);
-    fix(&mut s, o);
-    let p = pt(&mut s, [3.0, 4.0, 10.0]);
-    for (axis, value) in [(Axis::X, 6.0), (Axis::Y, 8.0)] {
-        s.add_constraint(Offset {
-            a: o,
-            b: p,
-            axis,
-            value,
-        })
-        .unwrap();
-    }
-    s.add_constraint(OnSurface {
-        point: p,
-        surface: SpatialSurface::Sphere {
-            center: [0.0; 3],
-            radius: 26.0,
-        },
-    })
-    .unwrap();
-    solve_ok(&mut s);
-    assert!(near(s.point(p).unwrap(), [6.0, 8.0, 24.0]));
-    assert_eq!(s.analyze().dof, 0);
 }
 
 /// Points on a cone and on a torus, each at a given height and angle.

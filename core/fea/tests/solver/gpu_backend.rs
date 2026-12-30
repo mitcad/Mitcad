@@ -444,11 +444,11 @@ fn the_preference_and_the_size_keep_the_cpu() {
         "CPU"
     );
     // The CPU asked for, or the preference off, never tries a GPU, so none
-    // is told as too small (mitcad#7295): a fault planned for its first
-    // buffer is not met.
+    // is told as too small (mitcad#7295) and none is opened (mitcad#7746): the
+    // faults planned for the opening and the first buffer are not met.
     #[cfg(feature = "gpu")]
     {
-        let planned = mitcad_gpu::testing::plan(true, "memory:fea_rows,memory:cpu");
+        let planned = mitcad_gpu::testing::plan(true, "memory:open,memory:fea_rows,memory:cpu");
         for (choice, control) in [
             (ComputeChoice::Cpu, Control::none()),
             (ComputeChoice::Auto, off),
@@ -458,6 +458,56 @@ fn the_preference_and_the_size_keep_the_cpu() {
             assert_eq!(prepared.device(), "CPU");
             assert_eq!(prepared.gpu_full(), None);
         }
+        assert_eq!(planned.left(), 3);
+        // Allowed, it asks for one; with none to open the CPU solves.
+        let on = settings(ComputeChoice::Auto);
+        let prepared = prepare(poisson(6), &on, &Control::none(), &label).expect("the CPU");
+        assert_eq!(prepared.device(), "CPU");
+        assert_eq!(prepared.gpu_full(), None);
         assert_eq!(planned.left(), 2);
     }
+}
+
+/// A buffer of more than one part (mitcad#7364) holds its contents from the
+/// first byte to the last, padded with zeros to a whole word.
+#[cfg(feature = "gpu")]
+#[test]
+fn a_buffer_filled_in_parts_holds_its_contents() {
+    use mitcad_gpu::{bytemuck, wgpu};
+
+    if gpu().is_none() {
+        return;
+    }
+    let (device, ()) = mitcad_gpu::open("test", true, |_| true, |_| Ok(())).expect("opened again");
+    // Twenty MiB and half a word.
+    let count = 5 << 20;
+    let mut values: Vec<f32> = (0..count).map(|k| (k % 1000) as f32).collect();
+    values.push(f32::from_le_bytes([1, 2, 3, 4]));
+    let contents: &[u8] = bytemuck::cast_slice(&values);
+    let filled = device
+        .filled(
+            "test_filled",
+            &contents[..contents.len() - 2],
+            wgpu::BufferUsages::COPY_SRC,
+        )
+        .expect("filled");
+    let bytes = contents.len() as u64;
+    assert_eq!(filled.size(), bytes);
+    let staging = device
+        .buffer(&wgpu::BufferDescriptor {
+            label: Some("test_read"),
+            size: bytes,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+        .expect("made");
+    device
+        .submit("test_read", |encoder| {
+            encoder.copy_buffer_to_buffer(&filled, 0, &staging, 0, bytes);
+        })
+        .expect("submitted");
+    let read = device.read(&staging, bytes).expect("read");
+    assert_eq!(read.len(), values.len());
+    assert!((0..count).all(|k| read[k] == values[k]));
+    assert_eq!(read[count].to_le_bytes(), [1, 2, 0, 0]);
 }

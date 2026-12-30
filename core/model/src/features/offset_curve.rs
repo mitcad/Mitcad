@@ -137,7 +137,7 @@ impl<K: Kernel> Evaluate<K> for OffsetCurveDef {
             return Err("the offset curve's source has no curves".to_owned());
         }
         let shape = Resolver::shape(&mut *ctx, *body)?;
-        let found = super::renamed::face_for(&mut *ctx, &shape, face)?;
+        let found = super::renamed::face_for(&mut *ctx, (*body, &shape), face)?;
         let pieces = ctx
             .kernel
             .offset_curve_on_face(&shape, &found, &source, along)

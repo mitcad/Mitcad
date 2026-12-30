@@ -180,6 +180,7 @@ impl FormerEnds {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::cut_walls::CutWalls;
     use crate::features::renamed::{Cause, Lost, faces_found, find_edge, find_face, find_name};
     use crate::ids::FeatureUid;
     use crate::testing::{MockKernel, MockShape};
@@ -364,7 +365,7 @@ mod tests {
     fn told(side: &str, reference: &str) -> (String, Option<FeatureUid>) {
         let (kernel, shape) = turned(side);
         let name: TopoName = reference.parse().unwrap();
-        let (found, _) = find_name(&kernel, &shape, &name)
+        let (found, _) = find_name(&kernel, &shape, CutWalls::NONE, &name)
             .unwrap_or_else(|lost| panic!("{reference}: {lost:?}"))
             .unwrap_or_else(|| panic!("{reference} finds its name"));
         let maker = found.cause.map(|cause| match cause {
@@ -525,7 +526,7 @@ mod tests {
             ),
         ] {
             let name: TopoName = with_regions(reference).parse().unwrap();
-            let (again, _) = find_name(&kernel, &shape, &name)
+            let (again, _) = find_name(&kernel, &shape, CutWalls::NONE, &name)
                 .unwrap_or_else(|lost| panic!("{reference}: {lost:?}"))
                 .unwrap_or_else(|| panic!("{reference} finds its name"));
             assert_eq!(again.name.to_string(), with_regions(found), "{reference}");
@@ -628,16 +629,6 @@ mod tests {
         }
     }
 
-    /// The faces an appearance finds.
-    #[test]
-    fn a_saved_appearance_finds_its_face() {
-        let listed = faces(&[START, END, &["F3:side(c1)"]]);
-        let found = faces_found(&listed, &face("F3:start(r{c1})#0"));
-        assert_eq!(found, vec![(1, &face("F3:end(r{c1})"))]);
-        let found = faces_found(&listed, &face("F3:start(r{c1})#1"));
-        assert_eq!(found, vec![(0, &face("F3:start(r{c1})"))]);
-    }
-
     /// Without former names on the body nothing changes: a piece of a start
     /// face that is whole again still finds nothing by rule 2.
     #[test]
@@ -658,6 +649,6 @@ mod tests {
         assert!(find_face(&kernel, &shape, &face("F3:start(r{c1})#0")).is_err());
         let edge: EdgeName = "E{F3:side(c1)|F3:start(r{c1})#0}".parse().unwrap();
         assert!(find_edge(&kernel, &shape, &edge).is_err());
-        assert!(find_name(&kernel, &shape, &TopoName::Edge(edge)).is_err());
+        assert!(find_name(&kernel, &shape, CutWalls::NONE, &TopoName::Edge(edge)).is_err());
     }
 }

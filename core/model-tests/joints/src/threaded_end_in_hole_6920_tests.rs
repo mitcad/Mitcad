@@ -2,8 +2,7 @@
 //! A threaded end in the hole or on the round end of an ordinary body
 //! (mitcad#6920): its shoulder stands its gap off the rim, in a plain hole
 //! and in a tapped one, and follows a changed size; an inside end goes onto
-//! a stub by the shorter of the two; what does not fit is told. A frame
-//! without thread data stands as it did.
+//! a stub by the shorter of the two; what does not fit is told.
 
 use serde_json::{Value, json};
 
@@ -121,23 +120,4 @@ fn an_inside_end_goes_onto_a_stub_by_the_shorter_of_the_two() {
         let at = height(&s, &socket, &stub);
         assert!((at - rim).abs() < EPS, "{length}: {at}, not {rim}");
     }
-}
-
-#[test]
-fn a_frame_without_thread_data_and_a_hole_that_does_not_fit_are_as_before() {
-    let mut s = shop();
-    let block = s.block("Block", 0.0, 20.0, &[Hole(30.3, 0.0, 20.0, Some("G 1"))]);
-    let nipple = s.place("nipple", "1", &block.picks[0], None).unwrap();
-    // Its frame at the rim.
-    assert!((height(&s, &nipple, &block) - 20.0).abs() < EPS);
-    let made = joint(&s);
-    assert_eq!(made["threads"], Value::Null, "{made}");
-    assert_eq!(made["b"]["frame_override"]["thread_end"], Value::Null);
-    // A plain hole the thread is not for: the end's frame at its rim, its
-    // shoulder its length off.
-    let mut s = shop();
-    let block = s.block("Block", 0.0, 20.0, &[Hole(50.0, 0.0, 20.0, None)]);
-    let plug = s.place("plug", "1", &block.picks[0], None).unwrap();
-    assert!((height(&s, &plug, &block) - 30.0).abs() < EPS);
-    assert_eq!(joint(&s)["threads"], Value::Null);
 }

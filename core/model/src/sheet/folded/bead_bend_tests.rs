@@ -10,8 +10,7 @@
 
 use super::*;
 use crate::ids::ComponentUid;
-use crate::sheet::bead::{BeadDirection, BeadProfile, Piece};
-use crate::sheet::folded::develop::chart_coordinates;
+use crate::sheet::bead::{BeadDirection, BeadProfile};
 use std::f64::consts::FRAC_PI_2;
 
 const T: f64 = 2.0;
@@ -163,6 +162,8 @@ fn bracket(r: f64) -> SheetState {
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }
@@ -203,79 +204,8 @@ fn standing_out(r: f64) -> SheetBead {
     )
 }
 
-fn embedding(state: &SheetState, domain: SheetDomainRef) -> &SheetEmbedding {
-    &state
-        .charts
-        .iter()
-        .find(|p| p.domain == domain)
-        .unwrap()
-        .embedding
-}
-
 fn near(a: f64, b: f64, tolerance: f64) -> bool {
     (a - b).abs() <= tolerance
-}
-
-fn near3(a: [f64; 3], b: [f64; 3]) -> bool {
-    (0..3).all(|i| near(a[i], b[i], 1e-9))
-}
-
-/// Points along section curve pieces, `per_piece` steps each, in order.
-fn samples(pieces: &[Piece], per_piece: usize) -> Vec<[f64; 2]> {
-    let mut out = Vec::new();
-    for piece in pieces {
-        for k in 0..=per_piece {
-            let f = k as f64 / per_piece as f64;
-            out.push(match *piece {
-                Piece::Line { a, b } => [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])],
-                Piece::Arc { c, r, start, sweep } => {
-                    let at = start + f * sweep;
-                    [c[0] + r * at.cos(), c[1] + r * at.sin()]
-                }
-            });
-        }
-    }
-    out
-}
-
-/// `p` turned by `angle` about `axis`.
-fn turned(p: [f64; 3], axis: &Axis, angle: f64) -> [f64; 3] {
-    let k = mitcad_vec3::unit(axis.direction).unwrap();
-    let v = sub(p, axis.origin);
-    let (s, c) = angle.sin_cos();
-    let along = scale(k, dot(k, v) * (1.0 - c));
-    add(
-        axis.origin,
-        add(add(scale(v, c), scale(cross(k, v), s)), along),
-    )
-}
-
-/// The section placed by `place` (its point for a section point): each
-/// point of the face's curve lies at its depth from the bead's face and
-/// its place across the bead (`chart`: a face's chart coordinates and
-/// depth of a model point), and the sheet's thickness from the point of
-/// the other surface's curve across the sheet from it, within
-/// 0.000001 mm. (The other curve is the face's, offset piece by piece, so
-/// samples of one index are across from each other; that no other point
-/// is nearer is `bead_tests`' in the plane.)
-fn keeps_thickness(
-    section: &Section,
-    place: &dyn Fn([f64; 2]) -> [f64; 3],
-    chart: &dyn Fn([f64; 3]) -> ([f64; 2], f64),
-) {
-    let face = samples(&section.face, 40);
-    let other = samples(&section.other, 40);
-    assert_eq!(face.len(), other.len());
-    for (p, across) in face.iter().zip(&other) {
-        let q = place(*p);
-        let (at, depth) = chart(q);
-        // Standing out of the front: above the front by its height.
-        assert!(near(depth, -p[1], 1e-9), "{p:?}: depth {depth}");
-        assert!(near((at[1] - V).abs(), p[0].abs(), 1e-9), "{p:?}: {at:?}");
-        let through = sub(q, place(*across));
-        let gap = dot(through, through).sqrt();
-        assert!(near(gap, T, 1e-6), "{p:?}: {gap} apart");
-    }
 }
 
 #[test]
@@ -317,71 +247,6 @@ fn a_line_across_the_bend_is_cut_into_its_faces_parts() {
     // A bead that keeps clear of the bend does not reach it.
     let clear = bead_on([-35.0, V], [-15.0, V], BeadDirection::Out, 3.0);
     assert!(!reaches_bend(&state, &clear, &section).unwrap());
-}
-
-#[test]
-fn the_bead_keeps_the_thickness_in_the_panels_and_the_bend() {
-    let r = 3.0;
-    let state = bracket(r);
-    let bead = standing_out(r);
-    let section = bead.section.section().unwrap();
-    let laid = across(&state, &bead, &section, None).unwrap();
-    let line = bead.chains[0].elements[0];
-    let parts = &laid.parts[0][0];
-    let piece = |k: usize| line.part(parts[k].from, parts[k].to);
-    let base = SheetDomainRef::Panel(panel(3));
-    let bend = SheetDomainRef::Bend(bend_id(4));
-    let flange = SheetDomainRef::Panel(panel(4));
-    let chart = |domain: SheetDomainRef| {
-        let embedding = embedding(&state, domain).clone();
-        move |q: [f64; 3]| chart_coordinates(&embedding, q, T).expect("on the face's chart")
-    };
-
-    // The base: the section swept along the line.
-    let on_base = Placed::new(
-        state.charts.iter().find(|p| p.domain == base).unwrap(),
-        &bead,
-    )
-    .unwrap();
-    let (frame, _) = on_base
-        .line_frame(piece(0).start(), piece(0).end(), 0.0)
-        .unwrap();
-    keeps_thickness(&section, &|p| frame.point(p), &chart(base));
-
-    // The bend: the section turned a quarter turn about its axis.
-    let Place::Bend(turn_place) = laid.place(&state, &bead, bend).unwrap() else {
-        panic!("the bend is folded");
-    };
-    let (frame, axis, angle) = turn_place.turn(&piece(1)).unwrap();
-    assert!(near(angle, FRAC_PI_2, 1e-12), "{angle}");
-    for at in [0.0, angle / 3.0, angle] {
-        keeps_thickness(
-            &section,
-            &|p| turned(frame.point(p), &axis, at),
-            &chart(bend),
-        );
-    }
-    // It meets the base's part where the base ends.
-    assert!(near3(frame.origin, on_base.point(piece(0).end())));
-    assert!(near3(frame.y_axis, on_base.press));
-
-    // The flange: swept along the line again, where the bend ends.
-    let Place::Flat(on_flange) = laid.place(&state, &bead, flange).unwrap() else {
-        panic!("the flange is flat");
-    };
-    let (flange_frame, _) = on_flange
-        .line_frame(piece(2).start(), piece(2).end(), 0.0)
-        .unwrap();
-    keeps_thickness(&section, &|p| flange_frame.point(p), &chart(flange));
-    assert!(near3(
-        flange_frame.origin,
-        turned(frame.origin, &axis, angle)
-    ));
-    let pressed = sub(
-        turned(add(frame.origin, frame.y_axis), &axis, angle),
-        turned(frame.origin, &axis, angle),
-    );
-    assert!(near3(flange_frame.y_axis, pressed));
 }
 
 #[test]

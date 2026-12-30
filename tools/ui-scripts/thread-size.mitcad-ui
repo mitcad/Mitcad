@@ -9,7 +9,10 @@
 #      of the metric start size, mitcad#6304) and offers Size 24, 24-8 NPT
 #      (mitcad#6754), trapezoidal, which has no 1/4, starts at its first
 #      size Tr8, ISO metric at 10 again, which offers M10x0.5, a pitch of
-#      ISO 261's clause 5.4 (mitcad#7006); Cancel.
+#      ISO 261's clause 5.4 (mitcad#7006); Cancel. Then a new Thread with
+#      nothing chosen, the Ø65 shaft picked: M64x6 is suggested as before,
+#      and Size 65, a diameter without a coarse pitch, offers M65x4 first
+#      and M65x2, the lock nuts' thread, the preview ok (mitcad#7866); Cancel.
 #   2. A new Thread, Size 60 and Designation M60x3 chosen by hand, then the
 #      Ø65 shaft picked: M60x3 stays, the preview and the panel's message
 #      warn that the face is 5 mm larger than the thread; OK adds M60x3 6g.
@@ -23,8 +26,7 @@
 #      6 inches, mitcad#6304). The taper ones are Rc 1/4 and, at Size 1/2,
 #      Rc 1/2, the only Designation, the preview ok (R is a shaft's,
 #      mitcad#6306); Rp at Size 1/2 is Rp 1/2, OK makes the hole.
-# Run by tools/ui-thread-size-test.sh (Linux) and
-# tools/ui-windows-thread-size-test.ps1 (Windows).
+# Run by tools/ui-thread-size-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -82,6 +84,29 @@ expect-choice-text designation '^M10x1[.]5$'
 mark
 qt-choice input_designation 'M10x0.5'
 wait-log '^Thread: Designation = M10x0[.]5$'
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 30
+
+# A size without a coarse pitch: chosen, not suggested where another fits.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+click-pick 'face F4[.]b0/F4:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Thread size suggested: M64x6 6g for the face [(].65 mm external[)]$'
+qt-choice input_size '65'
+wait-log '^Thread: Size = 65$'
+wait-idle 30
+expect-choice-text designation '^M65x4$'
+mark
+qt-choice input_designation 'M65x2'
+wait-log '^Thread: Designation = M65x2$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-no-log '^Preview Thread: ok, warning'
 mark
 key Escape
 wait-log '^Command Thread cancelled'

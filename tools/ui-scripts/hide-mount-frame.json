@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/hide-mount-frame.mitcad-ui (mitcad#7679): the component Part placed as Part:1 (O1) with a 40 x 40 x 10 box (F1) and two mount frames above it, 60 mm apart, clear of the box and of each other in the view: head (F2) and foot (F3)."},
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-20, -20],
+    "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin",
+    "geometry": {"origin": [-30, 0, 50], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "head", "kind": "face"}}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin",
+    "geometry": {"origin": [30, 0, 50], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "foot", "kind": "face"}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 1}}
+]

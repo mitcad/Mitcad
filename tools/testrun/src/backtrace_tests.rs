@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The tests of `backtrace`: how crashes are told apart, whose the full
-//! backtrace is, and every way a gdb ends, with stand-ins for gdb, objcopy
-//! and the command that books memory.
+//! backtrace is, and every way a gdb ends, with stand-ins for gdb and the
+//! command that books memory.
 
 use super::*;
 use crate::objects::tests::elf;
@@ -280,19 +280,12 @@ impl Crash {
         let program = dir.join("mitcad");
         fs::write(&program, elf(&[(".debug_info", 755 * MIB)])).unwrap();
         fs::write(dir.join("light.txt"), LIGHT).unwrap();
-        let (gdb, objcopy) = (dir.join("gdb"), dir.join("objcopy"));
+        let gdb = dir.join("gdb");
         write_program(
             &gdb,
             &format!(
                 "#!/bin/sh\ncd '{0}'\necho \"$*\" >> gdb.txt\n\
                  case \"$*\" in *.nodebug*|*'set sysroot '*) cat light.txt ;; *) printf 'Thread 1:\\n#0  FULL FRAMES\\n' ;; esac\n",
-                dir.display()
-            ),
-        );
-        write_program(
-            &objcopy,
-            &format!(
-                "#!/bin/sh\necho copy >> '{}/objcopy.txt'\ncp \"$2\" \"$3\"\n",
                 dir.display()
             ),
         );
@@ -307,7 +300,6 @@ impl Crash {
         Crash {
             tools: Tools {
                 gdb,
-                objcopy,
                 slots: dir.join("slots"),
                 scopes: || false,
                 full_wait: Duration::ZERO,
@@ -352,6 +344,15 @@ impl Crash {
         text.lines().map(str::to_owned).collect()
     }
 
+    /// The copies in the run's folder.
+    fn copies(&self) -> Vec<PathBuf> {
+        let marks = fs::read_dir(self.dir.join("marks")).unwrap().flatten();
+        marks
+            .map(|e| e.path())
+            .filter(|path| path.extension().is_some_and(|x| x == "nodebug"))
+            .collect()
+    }
+
     fn full_files(&self) -> Vec<String> {
         fs::read_dir(self.dir.join("logs"))
             .unwrap()
@@ -391,28 +392,25 @@ fn a_nodes_crashes_are_booked_and_one_is_read_in_full() {
     let text = fs::read_to_string(crash.dir.join("logs").join(&full[0])).unwrap();
     assert!(text.contains("FULL FRAMES"), "{text}");
     // The next one names it; the copy is made once.
+    let copies = crash.copies();
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    let made = |copy: &Path| fs::metadata(copy).unwrap().modified().unwrap();
+    let first_made = made(&copies[0]);
     let second = crash.read(2, &reader);
     assert!(
         second.contains(&format!("{} (the same crash)", full[0])),
         "{second}"
     );
     assert_eq!(crash.full_files(), full);
-    assert_eq!(crash.lines("objcopy.txt").len(), 1);
+    assert_eq!(crash.copies(), copies);
+    assert_eq!(made(&copies[0]), first_made);
     let booked = crash.lines("book.txt");
     let what: Vec<&str> = booked
         .iter()
         .filter_map(|line| line.split("--what ").nth(1)?.split(' ').next())
         .collect();
-    assert_eq!(
-        what,
-        [
-            "objcopy-mitcad",
-            "gdb1-mitcad",
-            "gdb-mitcad#768",
-            "gdb1-mitcad"
-        ]
-    );
-    assert!(booked[2].contains("--mib 7051 "), "{}", booked[2]);
+    assert_eq!(what, ["gdb1-mitcad", "gdb-mitcad#768", "gdb1-mitcad"]);
+    assert!(booked[1].contains("--mib 7051 "), "{}", booked[1]);
     // No gdb left the unwind tables unread.
     assert!(
         crash
@@ -516,7 +514,12 @@ fn near_the_time_limit_only_the_names_are_read() {
 #[test]
 fn without_a_copy_the_stack_is_not_trusted() {
     let crash = Crash::new("no-copy", RUNS);
-    crate::test_program::write_program(&crash.tools.objcopy, "#!/bin/sh\nexit 1\n");
+    // A folder stands where the copy is written.
+    let program = fs::canonicalize(&crash.program).unwrap();
+    let part = copy_of(&program, &crash.dir.join("marks"))
+        .unwrap()
+        .with_extension("part");
+    fs::create_dir(&part).unwrap();
     let text = crash.read(1, &crash.reader(Place::Node, true));
     assert!(text.contains("without unwind tables"), "{text}");
     assert!(crash.lines("gdb.txt")[0].contains("-readnever"));
@@ -525,8 +528,10 @@ fn without_a_copy_the_stack_is_not_trusted() {
         "{text}"
     );
     // The next crash does not try the copy again.
+    fs::remove_dir(&part).unwrap();
     let next = crash.read(2, &crash.reader(Place::Node, true));
-    assert!(next.contains("objcopy failed"), "{next}");
+    assert!(next.contains("the copy was not made"), "{next}");
+    assert_eq!(crash.copies(), Vec::<PathBuf>::new());
 }
 
 #[cfg(unix)]
@@ -540,7 +545,7 @@ fn a_machine_of_its_own_reads_every_dump_in_full() {
         assert!(text.contains("FULL FRAMES"), "{text}");
     }
     assert_eq!(crash.lines("book.txt"), Vec::<String>::new());
-    assert_eq!(crash.lines("objcopy.txt"), Vec::<String>::new());
+    assert_eq!(crash.copies(), Vec::<PathBuf>::new());
 }
 
 /// The geometry tests of mitcad#6337: a program of 0.3 MiB of debug
@@ -599,14 +604,9 @@ fn a_small_programs_large_library_is_read_from_a_copy() {
         .iter()
         .filter_map(|line| line.split("--mib ").nth(1)?.split(" --timeout").next())
         .collect();
-    let copy = (256 + fs::metadata(&own).unwrap().len() / MIB / 2).to_string();
     assert_eq!(
         what,
-        [
-            format!("{copy} --what objcopy-libkernel.so"),
-            "2041 --what gdb1-mitcad".to_owned(),
-            "3517 --what gdb-mitcad#192".to_owned()
-        ]
+        ["2041 --what gdb1-mitcad", "3517 --what gdb-mitcad#192"]
     );
     assert_eq!(crash.full_files().len(), 1);
 }
@@ -639,5 +639,5 @@ fn a_middling_program_is_read_as_it_is_within_its_own_need() {
         booked[0].contains("--mib 616 --what gdb1-mitcad "),
         "{booked:?}"
     );
-    assert_eq!(crash.lines("objcopy.txt"), Vec::<String>::new());
+    assert_eq!(crash.copies(), Vec::<PathBuf>::new());
 }

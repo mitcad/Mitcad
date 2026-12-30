@@ -4,17 +4,14 @@
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-separate-joint.mitcad-ui tools/ui-scripts/sketch-separate-joint.json
 # A joint separated again (mitcad#5551), the shared input script
-# tools/ui-scripts/sketch-separate-joint.mitcad-ui (also run by
-# tools/ui-windows-sketch-separate-joint-test.ps1 and
-# tools/ui-macos-sketch-separate-joint-test.sh): two lines joined with
-# Coincident share one point; deleting the joint's Coincident symbol gives
-# the second line an end of its own and it drags away alone; undone, Split
-# at Point at the joint does the same; at a free end it is refused. Then a
-# reported design's dimensioned corner (mitcad#5778): two lines sharing
-# their end with no Coincident, separated by each route; a press within
-# the pick distance along either line takes that line's end, one farther
-# along it the line, and the ends stay apart after the sketch is opened
-# again.
+# tools/ui-scripts/sketch-separate-joint.mitcad-ui: two lines joined with
+# Coincident share one point; deleting the joint's Coincident symbol gives the
+# second line an end of its own and it drags away alone; undone, Split at Point
+# at the joint does the same; at a free end it is refused. Then a reported
+# design's dimensioned corner (mitcad#5778): two lines sharing their end with
+# no Coincident, separated by each route; a press within the pick distance
+# along either line takes that line's end, one farther along it the line, and
+# the ends stay apart after the sketch is opened again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-separate-joint-test.sh
@@ -24,7 +21,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-separate-joint.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-separate-joint.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui

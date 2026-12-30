@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-move-empty-component-reported.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-move-empty-component-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 # content_id file: the first 8 hex digits of its SHA-256.

@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library's Gridfinity Lidded Bin (mitcad#7933) opened and set to 6 x 6 cells with a stackable lid, run with --timings (gridfinity-library-test.cmake tells the time of the change): 6 x 42 - 0.5 = 251.5 square, two solids, 12 knuckles on the bin and 13 on the lid, two latches, nothing overlapping closed and open."},
+  {"cmd": "configure", "values": {"Width": 6, "Depth": 6, "Lid_Style": "stackable"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F2.b0", "F48.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}, {"valid": true}]}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"}}},
+  {"expect": {"parameter": "Knuckles", "value": 12}},
+  {"expect": {"parameter": "Latch_N", "value": 2}},
+  {"expect": {"occurrence": "Bin:1", "body": "Bin", "min": [-125.75, -125.75, 0], "max": [125.75, 125.75, 41.65], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Lid:1", "body": "Lid", "min": [-125.75, -125.75, null], "max": [125.75, 125.75, 46.4], "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+  {"cmd": "drive_joint", "joint": "Lid turns", "values": {"rz": "110 deg"}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}}
+]

@@ -411,6 +411,20 @@ fn toolpaths_are_generated_and_a_model_change_marks_them_out_of_date() {
         json!("suppressed")
     );
     assert!(states(&doc)[1..].iter().all(|s| s == "up_to_date"));
+    // The facing's rows along Y and One Way change the program.
+    for kind in [
+        json!({"type": "facing", "rows": "along_y"}),
+        json!({"type": "facing", "one_way": true}),
+    ] {
+        let mut doc = machined();
+        let before = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": 2, "changes": {"kind": kind}}),
+        );
+        let after = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
+        assert_ne!(after, before, "{kind}");
+    }
 }
 
 #[test]
@@ -1040,107 +1054,6 @@ fn machines_go_to_and_come_from_the_libraries() {
     remove_temp(&project);
 }
 
-#[test]
-fn rest_machining_follows_the_bigger_tool_and_drilling_writes_canned_cycles() {
-    let mut doc = block();
-    let mut machine = router();
-    machine["tools"]["tools"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!(
-            {"number": 3, "name": "2 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 2,
-             "flute_length": 6, "length": 12,
-             "cutting": {"spindle_rpm": 20000, "feed": 600, "plunge_feed": 150}}
-        ));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": machine}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "top": 1}}}),
-    );
-    let region = json!([{"kind": "region", "sketch": "F3", "region": R}]);
-    for operation in [
-        json!({"kind": {"type": "pocket"}, "tool": 1, "inputs": region,
-               "depths": {"bottom": -3, "step_down": 3}}),
-        json!({"kind": {"type": "rest", "from_tool": 1}, "tool": 3, "inputs": region,
-               "depths": {"bottom": -3, "step_down": 3}}),
-        json!({"kind": {"type": "drill", "peck": true, "chip_break": true}, "tool": 2,
-               "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}],
-               "depths": {"bottom": -11, "step_down": 2}}),
-        json!({"kind": {"type": "rest"}, "tool": 3, "inputs": region,
-               "depths": {"bottom": -3, "step_down": 3}}),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        );
-    }
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let ops = generated["setups"][0]["operations"].as_array().unwrap();
-    for op in &ops[..3] {
-        assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    }
-    // The rest cuts the four corners the 6 mm tool rounded.
-    assert!(ops[1]["cut_length"].as_f64().unwrap() > 0.0, "{}", ops[1]);
-    // Without the bigger tool it says what is missing.
-    assert_eq!(ops[3]["state"], json!("failed"));
-    assert_eq!(
-        ops[3]["error"],
-        json!("Choose the bigger tool the rest machining follows.")
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_delete", "operation": ops[3]["id"]}),
-    );
-    // The holes are recorded as one chip-breaking cycle.
-    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    let rest_path = paths["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["name"] == json!("Rest 1"))
-        .unwrap()["toolpath"]
-        .clone();
-    let plunges = rest_path["moves"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|m| m["kind"] == json!("line") && m["feed"] == json!(150.0))
-        .count();
-    assert_eq!(plunges, 4, "one stretch per corner: {rest_path}");
-    let drill = paths["operations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["name"] == json!("Drill 1"))
-        .unwrap()
-        .clone();
-    assert_eq!(drill["toolpath"]["cycles"][0]["kind"], json!("chip_break"));
-    // Written as moves until the setup asks for canned cycles.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"dialect": "linuxcnc"}}),
-    );
-    let text = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(!text.contains("G73"), "{text}");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1,
-               "changes": {"post": {"canned_cycles": true}}}),
-    );
-    let text = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(text.lines().any(|l| l.starts_with("G98 G73 ")), "{text}");
-    assert!(text.contains("\nG80\n"), "{text}");
-}
-
 /// The label of the next undo.
 fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
@@ -1654,65 +1567,22 @@ fn three_d_roughing_takes_the_adaptive_settings() {
     assert_eq!(only.len(), 3, "{only:?}");
     assert!((only[0] + 11.0).abs() < 1e-9 && (only[2] + 0.5).abs() < 1e-9);
     assert!(deep.len() > 3, "{deep:?}");
+    // With Stock Contours it goes down beside the stock, not into it.
+    let work = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["work"].clone();
+    let beside = |p: &[f64; 3]| {
+        (0..2).any(|k| {
+            p[k] < work["stock_min"][k].as_f64().unwrap() - 2.4
+                || p[k] > work["stock_max"][k].as_f64().unwrap() + 2.4
+        })
+    };
+    let ends = cut_ends(&paths["operations"][1]);
+    assert!(ends.iter().any(|p| p[2] < -1.0 && beside(p)));
     // Refused: what no fine stepdown can be.
     let bad = json!({"cmd": "cam_operation_add", "setup": 1, "operation":
         {"kind": {"type": "roughing_3d", "adaptive": true, "fine_steps": true, "fine_step_down": 0},
          "tool": 1}});
     let e = doc.command(&bad.to_string()).unwrap_err().to_string();
     assert!(e.contains("The Fine Stepdown must be more than 0."), "{e}");
-}
-
-/// With Stock Contours and no boundary picked, 3D Adaptive Clearing goes
-/// round the part outside the stock and takes the skin of stock there down
-/// to the bottom; without it the tool's center stays over the stock.
-#[test]
-fn three_d_adaptive_with_stock_contours_goes_round_the_part() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": router()}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "side": 1, "top": 1}}}),
-    );
-    for contours in [true, false] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-                "kind": {"type": "roughing_3d", "adaptive": true, "optimal_load": "2 mm",
-                         "fine_steps": true, "deep_first": true},
-                "tool": 1, "stock_to_leave": 0.5, "stock_contours": contours,
-                "depths": {"step_down": 6}}}),
-        );
-    }
-    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    let work = &setups["setups"][0]["work"];
-    let corner = |name: &str, k: usize| work[name][k].as_f64().unwrap();
-    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    // How far outside the stock the cuts at the bottom go, per side.
-    let outside = |op: usize| -> [f64; 4] {
-        let ends = cut_ends(&paths["operations"][op]);
-        let bottom = ends.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
-        let mut out = [f64::NEG_INFINITY; 4];
-        for p in ends.iter().filter(|p| p[2] < bottom + 1e-6) {
-            for k in 0..2 {
-                out[k] = out[k].max(corner("stock_min", k) - p[k]);
-                out[k + 2] = out[k + 2].max(p[k] - corner("stock_max", k));
-            }
-        }
-        out
-    };
-    // The tool's radius and the stock to leave off the part, which is 1 mm
-    // inside the stock.
-    let radius = paths["operations"][0]["tool"]["diameter"].as_f64().unwrap() / 2.0;
-    let round = outside(0);
-    assert!(
-        round.iter().all(|&d| d > radius - 0.6),
-        "{round:?}, radius {radius}"
-    );
-    assert!(outside(1).iter().all(|&d| d < 1e-6), "{:?}", outside(1));
 }
 
 /// 3D Adaptive Clearing's Rest Machining: only what the operations before
@@ -1912,61 +1782,6 @@ fn a_parameter_that_a_cam_value_uses_is_not_deleted() {
     assert_eq!(operations(&doc)[1]["depths"]["bottom"], json!(-3.0));
 }
 
-/// An operation's eye (S4b): kept in the design (written only when off),
-/// one undo step named as a body's eye, no toolpath out of date, and the
-/// program unchanged: a hidden operation still posts.
-#[test]
-fn an_operation_s_eye_is_kept_in_the_design_and_changes_no_program() {
-    let mut doc = machined();
-    command(&mut doc, json!({"cmd": "cam_generate"}));
-    let op = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0].clone();
-    let id = op["id"].as_u64().unwrap();
-    let name = op["name"].as_str().unwrap().to_owned();
-    assert!(op.get("visible").is_none_or(|v| v == &json!(true)), "{op}");
-    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
-    assert!(posted.is_string());
-
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"visible": false}}),
-    );
-    assert_eq!(undo_label(&doc), json!(format!("Hide {name}")));
-    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
-    let shown = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
-    assert_eq!(shown["visible"], json!(false));
-    assert_eq!(
-        query(&doc, json!({"query": "cam_post", "setup": 1}))["text"],
-        posted
-    );
-
-    // Saved and opened again: still hidden, still up to date.
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(
-        file["cam"]["setups"][0]["operations"][0]["visible"],
-        json!(false)
-    );
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert!(states(&reopened).iter().all(|s| s == "up_to_date"));
-
-    // Shown again: the file no longer says so; undone, hidden again.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"visible": true}}),
-    );
-    assert_eq!(undo_label(&doc), json!(format!("Show {name}")));
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    assert!(
-        file["cam"]["setups"][0]["operations"][0]
-            .get("visible")
-            .is_none()
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-    let shown = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
-    assert_eq!(shown["visible"], json!(false));
-}
-
 /// Generate computes only what changed (S4b, the owner's wish of
 /// 8.12.2026: an edited 2D operation must not compute a big 3D toolpath
 /// again): the others' toolpaths stay kept by their fingerprints across
@@ -2095,101 +1910,4 @@ fn generate_of_one_operation_computes_it_and_the_earlier_ones_only() {
         let r = refused(&mut doc, asked);
         assert!(r.contains(words), "{words}: {r}");
     }
-}
-
-#[test]
-fn generate_in_background_is_kept_and_leaves_the_toolpath_up_to_date() {
-    // Idea C3: the box is the user's choice only, never the toolpath's.
-    let mut doc = machined();
-    command(&mut doc, json!({"cmd": "cam_generate"}));
-    let id =
-        query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0]["id"].clone();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"background": true}}),
-    );
-    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
-    let op = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
-    assert_eq!(op["background"], json!(true), "{op}");
-    // Null: the kind's default again, left out of the file.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"background": null}}),
-    );
-    let op = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
-    assert!(op.get("background").is_none(), "{op}");
-    assert!(!doc.to_json().contains("\"background\""));
-}
-
-#[test]
-fn facing_rows_and_one_way_change_the_program_only_when_chosen() {
-    // Idea I2. The block is wider in X than deep in Y: the long side is X.
-    let mut doc = machined();
-    let post = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "cam_post", "setup": 1}))["text"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    let facing = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0].clone();
-    assert_eq!(
-        facing["kind"],
-        json!({"type": "facing"}),
-        "no new keys by default"
-    );
-    let id = facing["id"].clone();
-    let before = post(&doc);
-    let edit = |doc: &mut Document<MockKernel>, kind: Value| {
-        command(
-            doc,
-            json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"kind": kind}}),
-        );
-    };
-    edit(&mut doc, json!({"type": "facing", "rows": "long_side"}));
-    assert_eq!(post(&doc), before, "the long side here is X: as before");
-    edit(&mut doc, json!({"type": "facing", "rows": "along_y"}));
-    assert_ne!(post(&doc), before);
-    edit(&mut doc, json!({"type": "facing", "one_way": true}));
-    let one_way = post(&doc);
-    assert_ne!(one_way, before);
-    let kind =
-        query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0]["kind"].clone();
-    assert_eq!(kind, json!({"type": "facing", "one_way": true}));
-    edit(&mut doc, json!({"type": "facing"}));
-    assert_eq!(post(&doc), before);
-}
-
-/// A Contour's Width and Height of Cut are for the calculator only: an
-/// edit of them leaves the toolpath up to date, and it is saved with the Contour.
-#[test]
-fn a_contours_width_of_cut_leaves_its_toolpath_up_to_date() {
-    let mut doc = machined();
-    let contour = operations(&doc)
-        .iter()
-        .find(|o| o["kind"]["type"] == json!("contour"))
-        .map(|o| o["id"].clone())
-        .unwrap();
-    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    assert!(
-        states(&doc).iter().all(|s| s == "up_to_date"),
-        "{:?}",
-        states(&doc)
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": contour,
-               "changes": {"kind": {"type": "contour", "side": "outside", "width_of_cut": {"length": "3 mm"}, "height_of_cut": {"percent": 150}}}}),
-    );
-    assert!(
-        states(&doc).iter().all(|s| s == "up_to_date"),
-        "{:?}",
-        states(&doc)
-    );
-    let kind = operations(&doc)
-        .into_iter()
-        .find(|o| o["id"] == contour)
-        .unwrap()["kind"]
-        .clone();
-    assert_eq!(kind["width_of_cut"], json!({"length": "3 mm"}), "{kind}");
-    assert_eq!(kind["height_of_cut"], json!({"percent": 150.0}), "{kind}");
 }

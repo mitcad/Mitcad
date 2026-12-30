@@ -10,8 +10,7 @@
 #      same.
 #   3. Edited from its timeline cell: it opens as it was; Straight and a
 #      pitch of 0.8 mm from the series, OK: the feature takes them.
-# Run by tools/ui-knurl-test.sh (Linux), tools/ui-windows-knurl-test.ps1
-# (Windows) and tools/ui-macos-knurl-test.sh (macOS).
+# Run by tools/ui-knurl-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

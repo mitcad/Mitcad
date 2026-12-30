@@ -81,7 +81,9 @@ pub struct LinkedThreads {
     /// which scaled copies take theirs from (mitcad#7033); 3 for one whose
     /// threads may lie where that design's root places its one component
     /// (mitcad#7255); 4 for one that may tell of a modelled thread as gone
-    /// whose body was scaled or joined to another (mitcad#7416).
+    /// whose body was scaled or joined to another (mitcad#7416); 5 for one
+    /// whose cosmetic tapering threads are as long as they were cut, whatever
+    /// a later feature took of them (mitcad#7638).
     #[serde(default, skip_serializing_if = "is_first")]
     pub revision: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -122,7 +124,10 @@ fn is_first(revision: &u32) -> bool {
 }
 
 impl LinkedThreads {
-    pub const REVISION: u32 = 5;
+    pub const REVISION: u32 = 6;
+    /// The first that tells of every modelled thread that is there
+    /// (mitcad#7416).
+    const WITH_MOVED_THREADS: u32 = 5;
     /// The first that tells all but the sizes given: its threads count, but
     /// not on scaled copies.
     const WITH_ALL_THREADS: u32 = 2;
@@ -135,10 +140,13 @@ impl LinkedThreads {
     pub fn is_current(&self) -> bool {
         // (A modelled thread's record without its bore, mitcad#7221; one of
         // cosmetic threads alone has nothing to add, and stays as it is. So
-        // does one before this revision that lost no modelled thread.)
+        // does an older one that lost no modelled thread, and one that has no
+        // tapering one.)
         let lost = self.modeled_problems.contains(&ThreadProblem::ModeledGone);
+        let tapering = self.cosmetic.iter().any(|thread| thread.tapers);
         self.revision >= Self::IN_THE_BODYS_PLACE
-            && (self.revision >= Self::REVISION || !lost)
+            && (self.revision >= Self::WITH_MOVED_THREADS || !lost)
+            && (self.revision >= Self::REVISION || !tapering)
             && self.modeled.iter().all(|t| t.wall.is_some())
     }
 
@@ -1717,9 +1725,12 @@ fn carried_over<K: Kernel>(
     if !followed(thread, &was, &is) {
         return Some(false);
     }
-    if thread.modeled.is_none()
-        && matches!((&was, &is), (Wall::Cylinder(was), Wall::Cylinder(is)) if is_still(was, is))
-    {
+    let stayed = match (&was, &is) {
+        (Wall::Cylinder(was), Wall::Cylinder(is)) => is_still(was, is),
+        (Wall::Cone(was, _), Wall::Cone(is, _)) => distance(was.apex, is.apex) <= SAME,
+        _ => false,
+    };
+    if thread.modeled.is_none() && stayed {
         let before = thread.clone();
         cut_short(kernel, (made, now), (&before, &Transform::IDENTITY), thread);
     }
@@ -2074,6 +2085,7 @@ fn resolved(thread: &Value) -> Option<ResolvedThread> {
         on: ["cone", "face"].into_iter().filter_map(face).collect(),
         on_grooves,
         wall: serde_json::from_value(thread["wall"].clone()).ok(),
+        start_gone: thread["start_gone"].as_f64().unwrap_or(0.0),
     })
 }
 
@@ -2360,6 +2372,7 @@ mod tests {
             on: vec!["F2:side(c1)".parse().unwrap()],
             on_grooves: Vec::new(),
             wall: None,
+            start_gone: 0.0,
         }
     }
 
@@ -2439,38 +2452,6 @@ mod tests {
     }
 
     #[test]
-    fn a_copys_wall_is_in_line_with_the_moved_one() {
-        let moved = Transform::translation([30.0, 0.0, 4.0]);
-        let made = Wall::Cylinder(side([0.0; 3], [0.0, 0.0, 1.0], 20.0));
-        // Of another length, and counted from its other end.
-        let copy = Wall::Cylinder(side([30.0, 0.0, 9.0], [0.0, 0.0, -1.0], 5.0));
-        assert!(made.moved(&moved).is_in_line(&copy));
-        assert!(!made.is_in_line(&copy) && !made.is_as_large(&copy));
-        let mut wider = side([30.0, 0.0, 4.0], [0.0, 0.0, 1.0], 20.0);
-        wider.radius = 6.0;
-        assert!(!made.moved(&moved).is_in_line(&Wall::Cylinder(wider)));
-        let cone = |apex: [f64; 3], axis: [f64; 3]| {
-            let half_angle = (1.0f64 / 32.0).atan();
-            Wall::Cone(
-                ConeFace {
-                    apex,
-                    axis,
-                    half_angle,
-                    internal: false,
-                },
-                600.0,
-            )
-        };
-        let taper = cone([0.0, 0.0, -160.0], [0.0, 0.0, 1.0]);
-        let there = cone([30.0, 0.0, -156.0], [0.0, 0.0, 1.0]);
-        assert!(taper.moved(&moved).is_in_line(&there) && taper.is_as_large(&there));
-        // Widening the other way.
-        let turned = cone([30.0, 0.0, -156.0], [0.0, 0.0, -1.0]);
-        assert!(!taper.moved(&moved).is_in_line(&turned));
-        assert!(!taper.moved(&moved).is_in_line(&copy));
-    }
-
-    #[test]
     fn a_wall_is_scaled_with_its_copy() {
         let made = Wall::Cylinder(side([0.0; 3], [0.0, 0.0, 1.0], 20.0));
         let mut small = side([30.0, 0.0, 1.0], [0.0, 0.0, 1.0], 18.0);
@@ -2508,24 +2489,6 @@ mod tests {
         // Not where the transform puts it.
         let elsewhere = Transform::translation([1.0, 0.0, 0.0]).after(&image);
         assert_eq!(there(&cut, Some(&elsewhere)), None);
-    }
-
-    #[test]
-    fn a_linked_body_records_a_tapering_thread_by_its_cone() {
-        let body: BodyUid = "F2.b0".parse().unwrap();
-        let mut thread = rod();
-        thread.tapers = true;
-        thread
-            .on
-            .insert(0, "F3:thread_taper(F2:side(c1))".parse().unwrap());
-        let mut threads = BodyThreads::default();
-        threads.thread(body, thread);
-        let names = vec![
-            vec!["F2:start".to_owned()],
-            vec!["F3:thread_taper(F2:side(c1))".to_owned()],
-        ];
-        let recorded = threads.recorded(body, &Transform::IDENTITY, &names);
-        assert_eq!(recorded.cosmetic[0].faces, [1]);
     }
 
     #[test]

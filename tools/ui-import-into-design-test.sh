@@ -5,9 +5,7 @@
 # check-all sources: tools/ui-scripts/import-into-design.mitcad-ui tools/ui-scripts/import-into-design.json
 # Design files of other formats into the open design as components
 # (mitcad#1894) through the real UI, the shared input script
-# tools/ui-scripts/import-into-design.mitcad-ui (also run by
-# tools/ui-windows-import-into-design-test.ps1 and
-# tools/ui-macos-import-into-design-test.sh), on a design with content
+# tools/ui-scripts/import-into-design.mitcad-ui, on a design with content
 # (tools/ui-scripts/import-into-design.json, a 20 mm cube) and two .ipt test
 # parts that test_exchange writes (--write-ipt: a cube and a cylinder,
 # aluminium; --write-ipt-design: a parameter, a sketch and an extrusion):
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 test_exchange=${UI_TEST_EXCHANGE:-$(cd "$(dirname "$UI_APP")/.." && pwd)/core/test_exchange}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-import-into-design.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-import-into-design.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/import-into-design.mitcad-ui

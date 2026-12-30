@@ -19,12 +19,19 @@ if(NOT GUIDE_DIR OR NOT OUTPUT)
 endif()
 file(GLOB chapters "${GUIDE_DIR}/*.md")
 list(SORT chapters)
+# After them the unfinished features' (mitcad#7998), "experimental/<name>.md".
+file(GLOB unfinished "${GUIDE_DIR}/experimental/*.md")
+list(SORT unfinished)
+list(APPEND chapters ${unfinished})
 if(NOT chapters)
   message(FATAL_ERROR "guide-chapters.cmake: no chapter files in ${GUIDE_DIR}")
 endif()
 set(rows "")
 foreach(chapter IN LISTS chapters)
   get_filename_component(name "${chapter}" NAME)
+  if("${chapter}" MATCHES "/experimental/[^/]*$")
+    set(name "experimental/${name}")
+  endif()
   # The headings and the fences' lines. A list item would split at a ';'
   # and an unbalanced '[' or ']' would join items: they are placeholders
   # until a heading is written.

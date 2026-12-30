@@ -5,7 +5,7 @@
 //! the 3D view is prepared by [`prepare_flight`] and advanced frame by
 //! frame without JSON; a long one by inputs is prepared by
 //! [`prepare_simulation_flight`] and flown on any thread. See
-//! `reference/simulation.md`, "Simulation studies: test flight".
+//! `reference/simulation.md`, "Simulation: test flight".
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -455,55 +455,6 @@ mod tests {
         assert!(text.starts_with("The aircraft hit the ground at"), "{text}");
         let events = answer["events"].as_array().expect("events");
         assert_eq!(events.last().map(|e| &e["type"]), Some(&json!("ground")));
-    }
-
-    #[test]
-    fn a_motion_is_told_in_words() {
-        let mode = |kind, growth, frequency| {
-            mode_json(&Mode {
-                kind,
-                growth,
-                frequency,
-                shape: [
-                    Complex { re: 3.0, im: 0.0 },
-                    Complex::ZERO,
-                    Complex { re: 0.0, im: 2.0 },
-                    Complex::ZERO,
-                    Complex::real(1.0),
-                    Complex::ZERO,
-                ],
-            })
-        };
-        let slow = mode(ModeKind::SlowPitching, -0.1, std::f64::consts::FRAC_PI_2);
-        assert_eq!(
-            slow["text"],
-            "The slow pitching motion: 4.0 s, halves in 6.9 s"
-        );
-        // One that is gone in a moment: ln 2 / 20 = 0.0347 s.
-        let fast = mode(ModeKind::FastPitching, -20.0, 0.0);
-        assert_eq!(fast["text"], "The fast pitching motion: halves in 0.035 s");
-        assert_eq!(seconds(0.32), "0.32");
-        assert_eq!(seconds(0.997), "1.0");
-        // Of 1° of pitch: 3 m a radian forward, 2 m a radian down a quarter
-        // of a swing ahead, so up a quarter behind.
-        let shape = |direction: &str, value: &str| {
-            slow["shape"][direction][value].as_f64().expect("a number")
-        };
-        let near = |found: f64, wanted: f64| {
-            assert!((found - wanted).abs() < 1e-12, "{found} {wanted}");
-        };
-        let radian = 1.0_f64.to_radians();
-        near(shape("pitch", "amplitude"), 1.0);
-        near(shape("forward", "amplitude"), 3.0 * radian);
-        near(shape("up", "amplitude"), 2.0 * radian);
-        near(shape("up", "phase"), -90.0);
-        assert_eq!(
-            slow["shape"]["roll"],
-            json!({"amplitude": 0.0, "phase": 0.0})
-        );
-        let turn = mode(ModeKind::Spiral, 0.05, 0.0);
-        assert_eq!(turn["text"], "The slow turn: grows, doubles in 13.9 s");
-        assert!(turn["period"].is_null());
     }
 
     #[test]

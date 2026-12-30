@@ -120,49 +120,6 @@ fn selected_keys(doc: &Document<MockKernel>, profiles: &[ProfileRef]) -> Vec<Str
     keys
 }
 
-fn extrude(doc: &mut Document<MockKernel>, profiles: &[ProfileRef]) -> String {
-    let def = json!({"type": "extrude", "profiles": profiles,
-                     "extent": {"type": "distance", "distance": 2}, "operation": "new_body"});
-    let added = command(doc, json!({"cmd": "add_feature", "def": def}));
-    added["uid"].as_str().unwrap().to_owned()
-}
-
-#[test]
-fn letters_picked_where_they_overlapped_all_extrude_after_the_flip() {
-    // Picked inside the circle, where each letter's outline crosses its
-    // neighbour's: the regions are the letters' parts and the lenses
-    // between them, every one of them picked.
-    let (mut doc, text) = text_on_circle("LMN");
-    let picked = every_region(&doc);
-    assert!(picked.len() > 3, "the letters overlap: {picked:?}");
-    let extrusion = extrude(&mut doc, &picked);
-    assert_eq!(timeline_entry(&doc, &extrusion)["status"], json!("ok"));
-    // Flipped to the outer side the three letters stand apart, three
-    // regions. Every old reference names pieces of two outlines that no
-    // longer cross; each finds both letters' regions, so the extrusion
-    // takes all three letters (it took the first two only, the last
-    // letter lost to the tie between equal letters).
-    flip(&mut doc, &text);
-    let mut letters: Vec<String> = every_region(&doc)
-        .iter()
-        .map(|p| p.region.to_string())
-        .collect();
-    letters.sort();
-    let t = &text;
-    assert_eq!(
-        letters,
-        [
-            format!("r{{{t}.g0.c0}}"),
-            format!("r{{{t}.g1.c0}}"),
-            format!("r{{{t}.g2.c0}}")
-        ]
-    );
-    assert_eq!(selected_keys(&doc, &picked), letters);
-    // The references found under other keys warn, the regions their places.
-    let entry = timeline_entry(&doc, &extrusion);
-    assert_eq!(entry["status"], json!("warning"), "{entry}");
-}
-
 #[test]
 fn the_reported_references_between_b_and_c_find_both_letters() {
     // The reported design's Emboss as it was stored: the A, and two

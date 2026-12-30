@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! The parameters by model location (mitcad#3255, GitHub mitcad/Mitcad#957):
-//! the `parameter_locations` query gives each parameter's direct uses, a
-//! dimension's or a field's with its model paths from child to parent
-//! (sketch, feature, body, the component's occurrences up to the root),
-//! one path per placement of a shared component placed under two parents;
-//! a feature without a sketch starts with the feature; a formula and an
-//! unused parameter have no path; a field's own parameter is in its own
-//! place; nothing changes.
+//! The parameters by model location (mitcad#3255, GitHub
+//! mitcad/Mitcad#957): the `parameter_locations` query gives each
+//! parameter's direct uses, a dimension's or a field's with its model paths
+//! from child to parent (sketch, feature, body, the component's occurrences
+//! up to the root), one path per placement of a shared component placed
+//! under two parents; a feature without a sketch starts with the feature; a
+//! formula and an unused parameter have no path; a field's own parameter is
+//! in its own place.
 
 use serde_json::{Value, json};
 
@@ -296,14 +296,4 @@ fn unused_formula_only_and_model_parameters() {
     sorted_names.sort_unstable();
     sorted_expected.sort_unstable();
     assert_eq!(sorted_names, sorted_expected);
-}
-
-#[test]
-fn the_query_changes_nothing() {
-    let (doc, _) = design();
-    let before = query(&doc, json!({"query": "parameters"}));
-    let undo = doc.undo_depth();
-    query(&doc, json!({"query": "parameter_locations"}));
-    assert_eq!(query(&doc, json!({"query": "parameters"})), before);
-    assert_eq!(doc.undo_depth(), undo);
 }

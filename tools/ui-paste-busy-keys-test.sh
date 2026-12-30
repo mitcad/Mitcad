@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/paste-busy-keys.mitcad-ui tools/ui-scripts/paste-busy-keys.json tools/cli
 # Keys while a pasted component is still computed (mitcad#1360, GitHub
 # mitcad/Mitcad#156) through the real UI, the shared input script
-# tools/ui-scripts/paste-busy-keys.mitcad-ui (also run by
-# tools/ui-windows-paste-busy-keys-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/paste-busy-keys.json): Copy and Paste New of a
-# component open Move/Copy; while its preview computes, Shift and Up in the
-# X Distance field neither read the document nor end the application, Up
-# steps 10 mm to 11 mm, and OK places the copy once the job has ended.
+# tools/ui-scripts/paste-busy-keys.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/paste-busy-keys.json): Copy and Paste New of a component
+# open Move/Copy; while its preview computes, Shift and Up in the X Distance
+# field neither read the document nor end the application, Up steps 10 mm to 11
+# mm, and OK places the copy once the job has ended.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-paste-busy-keys-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-paste-busy-keys.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-paste-busy-keys.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/paste-busy-keys.mitcad-ui

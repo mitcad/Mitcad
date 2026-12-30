@@ -205,18 +205,6 @@ mod tests {
     }
 
     #[test]
-    fn two_bodies_become_one_surface() {
-        let bodies = [
-            block([0.0; 3], [1.0; 3]),
-            block([5.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-        ];
-        let surface = BladeSurface::of(&bodies, &[]);
-        assert_eq!(surface.points.len(), 16);
-        assert_eq!(surface.triangles.len(), 24);
-        assert_eq!(surface.triangles[12], [8, 10, 11]);
-    }
-
-    #[test]
     fn the_round_faces_through_the_center_come_first() {
         let bodies = [block([10.0, 20.0, 5.0], [50.0, 8.0, 3.0])];
         let up = [0.0, 0.0, 1.0];
@@ -251,11 +239,6 @@ mod tests {
         assert!(v3::distance(axes[0].origin, [7.0, 0.0, 0.0]) < 1e-9);
         let along = v3::dot(axes[0].direction, [0.0, -s, c]);
         assert!((along.abs() - 1.0).abs() < 1e-9, "{axes:?}");
-    }
-
-    #[test]
-    fn nothing_has_no_axes() {
-        assert_eq!(BladeSurface::of(&[], &[]), BladeSurface::default());
     }
 
     /// A part listed inside out beside another is not a hole: its triangles

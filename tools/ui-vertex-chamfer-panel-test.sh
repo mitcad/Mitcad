@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/vertex-chamfer-panel.mitcad-ui tools/ui-scripts/vertex-chamfer-panel.json tools/cli
 # Chamfer's Type Vertex in the panel (mitcad#4022, after mitcad#3943)
 # through the real UI, in the Floating and the Docked layout: the shared
-# input script tools/ui-scripts/vertex-chamfer-panel.mitcad-ui (also run by
-# tools/ui-windows-vertex-chamfer-panel-test.ps1 and
-# tools/ui-macos-vertex-chamfer-panel-test.sh) on a design that mitcad-cli
-# makes (tools/ui-scripts/vertex-chamfer-panel.json): a 40 x 30 x 20 box.
-# Type Vertex shows Vertices; a corner with Equal Distance and a corner
-# with Three Distances (D1, D2 and D3 along its edges by name) are added
-# from the panel, each reopened for an edit that loads its values and
-# changes one, and save and reopen keep them.
+# input script tools/ui-scripts/vertex-chamfer-panel.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/vertex-chamfer-panel.json): a 40 x 30 x 20
+# box. Type Vertex shows Vertices; a corner with Equal Distance and a corner
+# with Three Distances (D1, D2 and D3 along its edges by name) are added from
+# the panel, each reopened for an edit that loads its values and changes one,
+# and save and reopen keep them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-vertex-chamfer-panel-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-vertex-chamfer-panel.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-vertex-chamfer-panel.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/vertex-chamfer-panel.mitcad-ui
@@ -51,7 +49,10 @@ corners() {
   ui_expect_log 'TestDriver: done' 'both corners added, edited, saved and reopened'
 }
 
-corners "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  corners "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   corners "Docked" --chrome=docked
 fi

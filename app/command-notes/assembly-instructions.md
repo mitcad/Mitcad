@@ -49,8 +49,7 @@ and
   Auto Explode, 1 exploded view(s)`, `Assembly instructions made: 5 page(s),
   3 step(s)`, `Drawing Base View Step: 4 step(s) to choose from`, `Drawing
   view step: 2` (`all`).
-- **Tests**: ui-assembly-instructions (Linux),
-  `app.ui-windows-assembly-instructions`, `app.ui-macos-assembly-instructions`
-  (one shared script), `assemblyInstructionsTests` in app.unit;
+- **Tests**: ui-assembly-instructions,
+  `assemblyInstructionsTests` in app.unit;
   `cli.assembly_instructions` and `cli.assembly_instructions_look` on the
   real kernel.

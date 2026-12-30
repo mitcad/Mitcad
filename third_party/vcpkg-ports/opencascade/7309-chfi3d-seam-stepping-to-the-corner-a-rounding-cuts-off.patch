@@ -1,0 +1,385 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding that ends at the corner a face's stepping seam runs to
+(mitcad#7309).
+
+A round boss with a web beside it and a pocket cut into the web, bounded by
+the boss: merged, the boss's side is one face, whole above the web's top and
+down to the pocket's floor inside the pocket. Its seam steps where it lies
+over the pocket: down to the web's top, then along the edge there to the
+pocket's corner V. The face uses that edge on both of its sides, a period
+apart, as it does the seam. V alone ties the seam, and the boss's top rim
+beyond it, to the rest of the face's outline.
+
+A rounding of the pocket's rim that ends at V cuts the web away beside the
+boss. The boss's side grows there: its two outline edges at V are cut short,
+the rounding's own cut goes from one to the other, and V comes to lie inside
+the face. The seam then hung on nothing, and the rebuilt face lost it and the
+boss's top rim: an open body, 7020.8 mm3 of 10354.4 on the port test's.
+
+ChFi3d_Builder::Compute: KeepSeamOnTheOutline, new, keeps on that face the part
+of the shorter of the two edges between the rounding's point on it and V, as
+the seam's continuation: one curve used on both sides, each with the seam's
+copy there. Only where one contour alone ends at V, both of its points lie
+inside edges of the face that end there, an edge at V closes the face, and the
+rounding's cut lies outside the face as it was (it grows). Where a rounding
+takes some of the face away instead, its cut crosses the seam, as before. Not
+where V is held on the face already: a seam that goes straight on to the cut
+runs on there by a curve of its own (ChFi3d_SeamRunOnAlongEdge), and a second
+one beside it gave a body that is not valid (lab case
+4489-slot-rounding-ends-at-round-posts).
+
+TopOpeBRepBuild_WireEdgeSet::VertexConnectsEdgesClosing: two different edges
+that both close the face were joined only where they are oriented alike, or
+where one of them has a straight curve along the turn on the face. Of the step
+and the seam's continuation, whose curves run opposite ways, one side was
+joined by that chance and the other was not. They are joined now also where
+they end at V at one point of the face's parameters (FUN_MeetOnFace new).
+Two pieces of a seam that both lie on its own line (FUN_OnClosingLine new) are
+left as they were: joining them too made a boss's foot rounding valid whose end
+beside a wall is wrong, 1.06 mm3 short (mitcad#7535; lab case
+7309-boss-foot-rounding-as-high-as-the-boss-on-tangent-walls).
+
+It needs 6246 before it (FUN_EndsAtVertex).
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+index 607acdb3..1e6e1c00 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+@@ -359,6 +359,71 @@ static void FUN_NextRoundCorner(const TopoDS_Edge&                    E,
+   }
+ }
+ 
++//=======================================================================
++// function : FUN_MeetOnFace
++// purpose  : Whether edges E1 and E2 of F end in vertex V at one point of F's
++//            parameters (mitcad#7309): on one side of a closed face's seam, not
++//            a period apart.
++//=======================================================================
++
++static bool FUN_MeetOnFace(const TopoDS_Edge&   E1,
++                           const TopoDS_Edge&   E2,
++                           const TopoDS_Vertex& V,
++                           const TopoDS_Face&   F)
++{
++  NCollection_Sequence<gp_Pnt2d> anEnds1, anEnds2;
++  if (!FUN_EndsAtVertex(E1, V, F, anEnds1) || !FUN_EndsAtVertex(E2, V, F, anEnds2))
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface S(F, false);
++  const double              aTol = std::max(BRep_Tool::Tolerance(V), Precision::Confusion());
++  const double              aTolU = S.UResolution(aTol), aTolV = S.VResolution(aTol);
++  for (int i = 1; i <= anEnds1.Length(); i++)
++  {
++    for (int j = 1; j <= anEnds2.Length(); j++)
++    {
++      if (std::abs(anEnds1(i).X() - anEnds2(j).X()) <= aTolU && std::abs(anEnds1(i).Y() - anEnds2(j).Y()) <= aTolV)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : FUN_OnClosingLine
++// purpose  : Whether edge E, used on both sides of closed face F, lies along
++//            the line of the surface where F closes (mitcad#7309): a seam, and
++//            not an edge the seam steps aside along, whose two curves lie a
++//            period apart as well.
++//=======================================================================
++
++static bool FUN_OnClosingLine(const TopoDS_Edge& E, const TopoDS_Face& F)
++{
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> C1 =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Oriented(TopAbs_FORWARD)), F, f, l);
++  const occ::handle<Geom2d_Curve> C2 =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Oriented(TopAbs_REVERSED)), F, f, l);
++  if (C1.IsNull() || C2.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt2d            Pf = C1->Value(f), Pm = C1->Value(0.5 * (f + l)), Pl = C1->Value(l);
++  const gp_Vec2d            aTurn(Pm, C2->Value(0.5 * (f + l)));
++  const BRepAdaptor_Surface S(F, false);
++  const double              aTol = std::max(BRep_Tool::Tolerance(E), Precision::Confusion());
++  if (std::abs(aTurn.X()) > std::abs(aTurn.Y()))
++  {
++    const double aTolU = S.UResolution(aTol);
++    return std::abs(Pf.X() - Pm.X()) <= aTolU && std::abs(Pl.X() - Pm.X()) <= aTolU;
++  }
++  const double aTolV = S.VResolution(aTol);
++  return std::abs(Pf.Y() - Pm.Y()) <= aTolV && std::abs(Pl.Y() - Pm.Y()) <= aTolV;
++}
++
+ //=======================================================================
+ // function : FUN_NeighboursAtTip
+ // purpose  : The edges of L that meet edge E at vertex V in the parameters
+@@ -666,6 +731,17 @@ bool TopOpeBRepBuild_WireEdgeSet::VertexConnectsEdgesClosing(const TopoDS_Shape&
+     {
+       resu = VertexConnectsEdges(V, E1, E2, o1, o2);
+     }
++    // (mitcad#7309) Two edges that close the face one after the other, their
++    // curves running opposite ways: a seam that goes on along another edge,
++    // as a merge of faces leaves it where the seam steps aside. They go on
++    // from one another on the side of the face where they meet. (Two pieces
++    // of a seam on its own line are left as they were.)
++    else if (c1 && c2 && !E1.IsSame(E2)
++             && !(FUN_OnClosingLine(TopoDS::Edge(E1), myFace) && FUN_OnClosingLine(TopoDS::Edge(E2), myFace))
++             && FUN_MeetOnFace(TopoDS::Edge(E1), TopoDS::Edge(E2), TopoDS::Vertex(V), myFace))
++    {
++      resu = VertexConnectsEdges(V, E1, E2, o1, o2);
++    }
+   }
+   return resu;
+ }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index aa1ea2ae..7a0f8fb2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -137,6 +137,7 @@
+ #include <IntRes2d_IntersectionSegment.hxx>
+ #include <BRepLProp_SLProps.hxx>
+ #include <GCPnts_AbscissaPoint.hxx>
++#include <BRepTopAdaptor_FClass2d.hxx>
+ #include <BRepAdaptor_Curve.hxx>
+ #include <utility>
+ #include <cmath>
+@@ -11940,6 +11941,201 @@ static void prolongationsAsCurves(TopOpeBRepDS_DataStructure& DStr,
+   }
+ }
+ 
++// The seam of a face round an axis kept on its outline (mitcad#7309).
++// The merge of a cylinder's side with a pocket's wall below it leaves a seam
++// that steps: down the surface's line to the edge that lay between the two,
++// and along it to the pocket's corner V, the step an edge the face uses on
++// both of its sides, a period apart, as the seam above it. V alone ties the
++// seam, and the side's far rim beyond it, to the rest of the outline.
++//
++// Where a rounding ending at V uncovers more of the face (the material
++// beside it cut away), the face's two edges at V are cut short of it, V lies
++// inside the face, and the seam hung on nothing: the rebuilt face lost the
++// seam and the rim. The part of one of the two edges between the rounding's
++// point on it and V (the shorter one) is then kept on that face as the
++// seam's continuation: a curve used on both sides, on each side with the
++// seam's copy there.
++//
++// Only where one stripe ends at V, its points both inside edges of the face
++// that end at V, and the middle of its cut on the face lies outside the
++// face as it was: where the rounding takes some of the face away, its cut
++// crosses the seam instead. Nor where V is held on the face already: a seam
++// that goes straight on to the rounding's cut runs on there along its own line
++// (ChFi3d_SeamRunOnAlongEdge).
++static void KeepSeamOnTheOutline(TopOpeBRepDS_DataStructure&       DStr,
++                                  const occ::handle<ChFiDS_Stripe>& S,
++                                  const bool                        IsFirst,
++                                  const TopoDS_Vertex&              V,
++                                  const ChFiDS_Map&                 VEMap,
++                                  const ChFiDS_Map&                 EFMap)
++{
++  if (V.IsNull() || !VEMap.Contains(V) || S->SetOfSurfData().IsNull() || S->SetOfSurfData()->IsEmpty()
++      || S->Curve(IsFirst) <= 0)
++  {
++    return;
++  }
++  const occ::handle<ChFiDS_SurfData>& Fd = IsFirst ? S->SetOfSurfData()->First() : S->SetOfSurfData()->Last();
++  const auto endsAtV = [&V](const TopoDS_Edge& E) {
++    for (TopExp_Explorer ex(E, TopAbs_VERTEX); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(V))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_CommonPoint& CP = Fd->Vertex(IsFirst, k);
++    if (!CP.IsOnArc() || CP.IsVertex() || S->IndexPoint(IsFirst, k) <= 0 || !endsAtV(CP.Arc())
++        || !EFMap.Contains(CP.Arc()))
++    {
++      return;
++    }
++  }
++  const TopoDS_Edge&   A1 = Fd->Vertex(IsFirst, 1).Arc();
++  const TopoDS_Edge&   A2 = Fd->Vertex(IsFirst, 2).Arc();
++  NCollection_Map<int> aSeen;
++  for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(A1)); itF.More(); itF.Next())
++  {
++    const TopoDS_Face F = TopoDS::Face(itF.Value().Oriented(TopAbs_FORWARD));
++    if (!isEdgeOfFace(A2, F) || !DStr.HasShape(F) || !aSeen.Add(DStr.Shape(F)))
++    {
++      continue;
++    }
++    // An edge at V that closes F: used on both of its sides, a period apart.
++    TopoDS_Edge aSeam;
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(V)); itE.More() && aSeam.IsNull(); itE.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++      if (E.IsSame(A1) || E.IsSame(A2) || BRep_Tool::Degenerated(E))
++      {
++        continue;
++      }
++      bool aForward = false, aReversed = false;
++      for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        if (ex.Current().IsSame(E))
++        {
++          aForward  = aForward || ex.Current().Orientation() == TopAbs_FORWARD;
++          aReversed = aReversed || ex.Current().Orientation() == TopAbs_REVERSED;
++        }
++      }
++      if (aForward && aReversed && BRep_Tool::IsClosed(E, F))
++      {
++        aSeam = E;
++      }
++    }
++    if (aSeam.IsNull())
++    {
++      continue;
++    }
++    const int IF = DStr.Shape(F);
++    // (V held on F already: the seam cut, or run on from V to the rounding's
++    // cut by a curve of its own, as where the seam goes on along its line.)
++    bool isHeld = DStr.HasShape(aSeam) && !DStr.ShapeInterferences(aSeam).IsEmpty();
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IF));
++         DStr.HasShape(V) && itI.More() && !isHeld;
++         itI.Next())
++    {
++      if (itI.Value()->GeometryType() != TopOpeBRepDS_CURVE)
++      {
++        continue;
++      }
++      for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itE(
++             DStr.CurveInterferences(itI.Value()->Geometry()));
++           itE.More() && !isHeld;
++           itE.Next())
++      {
++        isHeld = itE.Value()->GeometryType() == TopOpeBRepDS_VERTEX && itE.Value()->Geometry() == DStr.Shape(V);
++      }
++    }
++    if (isHeld)
++    {
++      continue;
++    }
++    // The rounding's cut on F, its middle outside F as it was.
++    occ::handle<Geom2d_Curve> aCut;
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IF));
++         itI.More() && aCut.IsNull();
++         itI.Next())
++    {
++      const occ::handle<TopOpeBRepDS_SurfaceCurveInterference> SCI =
++        occ::down_cast<TopOpeBRepDS_SurfaceCurveInterference>(itI.Value());
++      if (!SCI.IsNull() && SCI->GeometryType() == TopOpeBRepDS_CURVE && SCI->Geometry() == S->Curve(IsFirst))
++      {
++        aCut = SCI->PCurve();
++      }
++    }
++    double c1 = 0., c2 = 0.;
++    S->Parameters(IsFirst, c1, c2);
++    if (aCut.IsNull()
++        || BRepTopAdaptor_FClass2d(F, Precision::PConfusion()).Perform(aCut->Value(0.5 * (c1 + c2))) != TopAbs_OUT)
++    {
++      continue;
++    }
++    // The part of an edge from the rounding's point to V, on the shorter.
++    int    aBest = 0;
++    double aLen  = RealLast();
++    for (int k = 1; k <= 2; k++)
++    {
++      const ChFiDS_CommonPoint& CP = Fd->Vertex(IsFirst, k);
++      const BRepAdaptor_Curve   aC(CP.Arc());
++      const double wv = BRep_Tool::Parameter(V, CP.Arc()), wp = CP.ParameterOnArc();
++      const double l  = std::abs(GCPnts_AbscissaPoint::Length(aC, std::min(wv, wp), std::max(wv, wp)));
++      if (l < aLen)
++      {
++        aLen  = l;
++        aBest = k;
++      }
++    }
++    const TopoDS_Edge&              A  = aBest == 1 ? A1 : A2;
++    double                          ef = 0., el = 0., u1 = 0., u2 = 0.;
++    const occ::handle<Geom_Curve>   C3 = BRep_Tool::Curve(A, ef, el);
++    const occ::handle<Geom2d_Curve> C2 = BRep_Tool::CurveOnSurface(A, F, u1, u2);
++    const double wv = BRep_Tool::Parameter(V, A), wp = Fd->Vertex(IsFirst, aBest).ParameterOnArc();
++    const double w1 = std::min(wv, wp), w2 = std::max(wv, wp);
++    if (C3.IsNull() || C2.IsNull() || w2 - w1 <= Precision::PConfusion())
++    {
++      continue;
++    }
++    const int IC = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(C3, w1, w2), BRep_Tool::Tolerance(A)));
++    // (On each side of the seam the part goes on where the seam's copy there
++    // comes to V: at the same point of the surface's parameters, a period
++    // from the edge's own curve on one of them, and the same way along.)
++    const double aSeamAtV = BRep_Tool::Parameter(V, aSeam);
++    TopoDS_Vertex aSeamFirst, aSeamLast;
++    TopExp::Vertices(TopoDS::Edge(aSeam.Oriented(TopAbs_FORWARD)), aSeamFirst, aSeamLast);
++    const bool aSeamFromV = aSeamFirst.IsSame(V), aPartFromV = wv < wp;
++    for (const TopAbs_Orientation O : {TopAbs_FORWARD, TopAbs_REVERSED})
++    {
++      const occ::handle<Geom2d_Curve> aCopy =
++        BRep_Tool::CurveOnSurface(TopoDS::Edge(aSeam.Oriented(O)), F, u1, u2);
++      const occ::handle<Geom2d_Curve> aPart = occ::down_cast<Geom2d_Curve>(C2->Copy());
++      aPart->Translate(C2->Value(wv), aCopy->Value(aSeamAtV));
++      DStr.ChangeShapeInterferences(IF).Append(
++        ChFi3d_FilCurveInDS(IC,
++                            IF,
++                            new Geom2d_TrimmedCurve(aPart, w1, w2),
++                            aSeamFromV == aPartFromV ? TopAbs::Reverse(O) : O));
++    }
++    const int IV = DStr.AddShape(V);
++    const int IP = S->IndexPoint(IsFirst, aBest);
++    if (wv < wp)
++    {
++      DStr.ChangeCurveInterferences(IC).Append(ChFi3d_FilVertexInDS(TopAbs_FORWARD, IC, IV, w1));
++      DStr.ChangeCurveInterferences(IC).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, IC, IP, w2));
++    }
++    else
++    {
++      DStr.ChangeCurveInterferences(IC).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, IC, IP, w1));
++      DStr.ChangeCurveInterferences(IC).Append(ChFi3d_FilVertexInDS(TopAbs_REVERSED, IC, IV, w2));
++    }
++    return;
++  }
++}
++
+ void ChFi3d_Builder::ApplyRides()
+ {
+   TopOpeBRepDS_DataStructure&                            DStr = myDS->ChangeDS();
+@@ -15814,6 +16010,31 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       }
+       return false;
+     };
++    // The seams of the faces at the roundings' ends kept on their outlines
++    // (mitcad#7309), where one stripe alone ends at the vertex.
++    for (itel.Initialize(myListStripe); itel.More(); itel.Next())
++    {
++      const occ::handle<ChFiDS_Stripe>& S = itel.Value();
++      if (myDroppedStripes.Contains(S) || S->Spine().IsNull() || S->Spine()->IsPeriodic())
++      {
++        continue;
++      }
++      for (const bool aFirst : {true, false})
++      {
++        if ((aFirst ? S->Spine()->FirstStatus() : S->Spine()->LastStatus()) > ChFiDS_BreakPoint)
++        {
++          continue;
++        }
++        const TopoDS_Vertex V = aFirst ? S->Spine()->FirstVertex() : S->Spine()->LastVertex();
++        for (int j = 1; j <= myVDataMap.Extent(); j++)
++        {
++          if (myVDataMap.FindKey(j).IsSame(V) && myVDataMap(j).Extent() == 1)
++          {
++            KeepSeamOnTheOutline(DStr, S, aFirst, V, myVEMap, myEFMap);
++          }
++        }
++      }
++    }
+     // (The stripes in the data structure in their order, the riders of
+     // tangent rides, RideOnBlend, after the others: the line two blends of a
+     // ride share is put in by the stripe ridden on first, as for 0016's

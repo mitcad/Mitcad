@@ -33,10 +33,11 @@ pub(crate) struct MountFramesQuery {
 }
 
 /// `mount_preview`: `insert_component`'s fields; `parameters` and `config`
-/// configure the part as the insert would; `link`, `name`, `transform`,
-/// `show_origins` and `modeled_threads` are taken and not used (the preview
-/// shows threads as thread data, however they are inserted); `looks`: what
-/// its bodies show too; `sizes`: which frames' size a hole can choose.
+/// configure the part as the insert would; `link`, `name`, `transform` and
+/// `show_origins` are taken and not used; `modeled_threads`: its threads
+/// modeled as the insert would have them, and how many stay cosmetic
+/// (mitcad#7715); `looks`: what its bodies show too; `sizes`: which frames'
+/// size a hole can choose; `properties`: its volume too.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MountPreviewQuery {
@@ -71,10 +72,39 @@ pub(crate) struct MountPreviewQuery {
     /// Also the frames whose size a hole can choose (mitcad#6920).
     #[serde(default)]
     sizes: bool,
-    /// Modeled Threads (mitcad#6716): taken, not used.
+    /// Modeled Threads (mitcad#6716) as the insert makes them.
     #[serde(default)]
-    #[allow(dead_code)]
     modeled_threads: bool,
+    /// Also the volume of its bodies (mitcad#7715).
+    #[serde(default)]
+    properties: bool,
+}
+
+/// Refuses Modeled Threads for a design file (`library` false): it is a
+/// choice of library components.
+pub(crate) fn check_threads_of_library(modeled: bool, library: bool) -> Result<(), ApiError> {
+    if modeled && !library {
+        return Err(ApiError(
+            "`modeled_threads` is a choice of library components: the threads of a design file \
+             are changed in the file"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// An answer's `cosmetic_threads` (mitcad#7715): how many threads of a
+/// component stay cosmetic though Modeled Threads is on, and in
+/// `cosmetic_threads_message` what a person reads when any do. Neither is
+/// there while the choice is off (`count` None).
+pub(crate) fn tell_cosmetic_threads(value: &mut Value, count: Option<usize>) {
+    let Some(count) = count else {
+        return;
+    };
+    value["cosmetic_threads"] = json!(count);
+    if let Some(text) = mitcad_model::modeled_threads::kept_text(count) {
+        value["cosmetic_threads_message"] = json!(text);
+    }
 }
 
 fn frame_json(frame: &Transform) -> Value {
@@ -307,7 +337,8 @@ pub(crate) fn inserted_json<K: Kernel>(doc: &Document<K>, inserted: &Inserted) -
         "joint_name": inserted.joint.and_then(|j| doc.feature(j)).map(|f| f.name.clone()),
     });
     if let Some(plan) = &inserted.plan {
-        value["mount"] = Value::Object(plan_fields(doc, plan, &doc.host_world()));
+        let host = doc.host_world_on(&plan.target.occurrence.0);
+        value["mount"] = Value::Object(plan_fields(doc, plan, &host));
     }
     // Inserted with options (mitcad#801).
     if doc.component_options(inserted.component).is_some() {
@@ -349,7 +380,8 @@ pub(crate) fn inserted_json<K: Kernel>(doc: &Document<K>, inserted: &Inserted) -
 
 /// `mount_preview`'s `looks` (mitcad#6717): per body its `appearance` (null:
 /// the default look) and its painted `faces`, each appearance with the
-/// faces' places among the body's faces.
+/// faces' places among the body's faces, and its own `grain` direction when
+/// it has one (mitcad#7659).
 fn looks_json<K: Kernel>(doc: &Document<K>, looks: &[PlacedLook]) -> Value {
     looks
         .iter()
@@ -361,8 +393,14 @@ fn looks_json<K: Kernel>(doc: &Document<K>, looks: &[PlacedLook]) -> Value {
                     json!({"appearance": doc.placed_appearance_json(a), "faces": faces})
                 })
                 .collect();
-            json!({"appearance": look.appearance.as_ref().map(|a| doc.placed_appearance_json(a)),
-                   "faces": faces})
+            let mut value = json!({
+                "appearance": look.appearance.as_ref().map(|a| doc.placed_appearance_json(a)),
+                "faces": faces,
+            });
+            if let Some(grain) = look.grain {
+                value["grain"] = json!(grain);
+            }
+            value
         })
         .collect()
 }
@@ -376,6 +414,7 @@ struct PreviewParts {
     mount: Option<MountInput>,
     parameters: Option<BTreeMap<String, ValueInput>>,
     config: Option<String>,
+    modeled_threads: bool,
 }
 
 impl PreviewParts {
@@ -405,6 +444,7 @@ impl PreviewParts {
 
 impl MountPreviewQuery {
     fn parts(self) -> Result<PreviewParts, ApiError> {
+        check_threads_of_library(self.modeled_threads, self.library.is_some())?;
         let (part, path) = match (self.path, self.library) {
             (Some(path), None) => (None, path),
             (None, Some(library)) => (Some(library.part()), String::new()),
@@ -421,6 +461,7 @@ impl MountPreviewQuery {
             mount: self.mount,
             parameters: self.parameters,
             config: self.config,
+            modeled_threads: self.modeled_threads,
         })
     }
 }
@@ -456,9 +497,13 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
             ))
         })?;
         let component = path_component(a, host, &path).map_err(ApiError)?;
-        let world = self.host_world().after(&self.path_transform(&path));
+        // Seen from the root, so that every flexible occurrence on the way
+        // has what it moves where its joints stand now (mitcad#7891).
+        let mut seen = self.host_path();
+        seen.extend(path.iter().copied());
+        let world = self.path_transform(&seen);
         let frames: Vec<Value> = self
-            .frames_under(component)
+            .frames_in(&seen, component)
             .iter()
             .map(|f| {
                 let mut full = path.clone();
@@ -478,12 +523,14 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
     fn mount_preview_json(&self, query: MountPreviewQuery) -> Result<Value, ApiError> {
         let with_looks = query.looks;
         let with_sizes = query.sizes;
+        let with_properties = query.properties;
         let parts = query.parts()?;
         let preview = self.mount_preview(
             parts.source(),
             parts.options(),
             parts.mount.as_ref(),
             with_looks,
+            parts.modeled_threads,
         )?;
         let frames: Vec<Value> = preview
             .frames
@@ -497,6 +544,25 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
         let mut value = json!({"name": preview.name, "frames": frames, "problems": []});
         if with_looks {
             value["looks"] = looks_json(self, &preview.looks);
+        }
+        tell_cosmetic_threads(&mut value, preview.cosmetic_threads);
+        // Its bodies as they are placed; the volume is the same anywhere.
+        if with_properties {
+            let shapes = self.mount_preview_shapes(
+                parts.source(),
+                parts.options(),
+                parts.mount.as_ref(),
+                parts.modeled_threads,
+            )?;
+            let mut volume = 0.0;
+            for shape in &shapes {
+                volume += self
+                    .kernel()
+                    .mass_properties(shape)
+                    .map_err(|e| ApiError(e.to_string()))?
+                    .volume;
+            }
+            value["volume"] = json!(volume);
         }
         // The frames whose size a hole can choose (mitcad#6920), by its
         // thread too or by its diameter alone, and the options that set it.
@@ -541,8 +607,12 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
         let query: MountPreviewQuery = super::parse(Value::Object(fields), "mount_preview")?;
         let parts = query.parts()?;
         // Without `mount`: where the insert drops it, at the origin.
-        let mut shapes =
-            self.mount_preview_shapes(parts.source(), parts.options(), parts.mount.as_ref())?;
+        let mut shapes = self.mount_preview_shapes(
+            parts.source(),
+            parts.options(),
+            parts.mount.as_ref(),
+            parts.modeled_threads,
+        )?;
         Ok(match shapes.len() {
             0 => None,
             1 => shapes.pop(),

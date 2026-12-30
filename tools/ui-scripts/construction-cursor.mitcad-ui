@@ -23,9 +23,6 @@
 #   6. 3DSketch1: Line plain; the 3D Sketch Palette's Construction on
 #      shows the badge at once; Point without it, 3-Point Arc and Fit Point
 #      Spline with it; Construction off takes it away.
-# Run by tools/ui-construction-cursor-test.sh (Linux, the Docked and the
-# Floating layout), tools/ui-windows-construction-cursor-test.ps1 and
-# tools/ui-macos-construction-cursor-test.sh.
 expect-ever 'View area'
 wait-idle
 mark

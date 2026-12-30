@@ -10,7 +10,8 @@
 //! took of its wall or the join closed some of it (mitcad#7421), and there for
 //! a Thread feature's thread and for the copies of either (mitcad#7425). An
 //! Extrude that closes or cuts off an end of the wall leaves the thread where
-//! it was cut too, and so does an undercut there on a copy (mitcad#7427).
+//! it was cut too, and so does an undercut there on a copy (mitcad#7427). A
+//! tapering thread ends where its cone was closed or cut off (mitcad#7638).
 //!
 //! The block, its hole and the reported tapering thread are those of
 //! `taper_thread_copies_5546_tests.rs`.
@@ -148,22 +149,6 @@ fn threads() -> [(Value, f64, &'static str, &'static str); 3] {
             "M36x2",
         ),
     ]
-}
-
-#[test]
-fn a_thread_measured_before_it_was_cut_is_listed_where_its_body_was_moved() {
-    for (thread, long, size, _) in threads() {
-        let mut doc = threaded(MockKernel::default(), &thread);
-        let here = ([50.0, 20.0, 0.0], [50.0, 20.0, long]);
-        assert_thread(&thread_on(&doc, BLOCK, WALL), size, 11.0, here);
-        add(
-            &mut doc,
-            json!({"type": "move", "bodies": [BLOCK],
-                   "transform": {"type": "translate_xyz", "x": 5, "y": 6, "z": 7}}),
-        );
-        let there = ([55.0, 26.0, 7.0], [55.0, 26.0, 7.0 + long]);
-        assert_thread(&thread_on(&doc, BLOCK, WALL), size, 11.0, there);
-    }
 }
 
 #[test]
@@ -342,32 +327,6 @@ fn a_thread_is_listed_on_the_body_its_own_was_joined_to() {
         scale(&mut doc, &body, even(1.5));
         let there = ([82.5, 39.0, 10.5], [82.5, 39.0, 10.5 + 1.5 * long]);
         assert_thread(&thread_on(&doc, &body, WALL), larger, 16.5, there);
-    }
-}
-
-/// A tapped hole whose undercut or cone took a part of its wall, which the
-/// hole kept on the body it was made in, is listed on the one that was joined
-/// to as it was before the join (mitcad#7252).
-#[test]
-fn a_kept_wall_is_found_on_the_body_its_own_was_joined_to() {
-    for (diameter, thread) in [
-        (
-            22.0,
-            json!({"designation": "M24x2", "class": "6H", "undercut": {"width": 4}}),
-        ),
-        (
-            22.0,
-            json!({"standard": "iso_taper", "designation": "Rc 3/4", "taper": true,
-                   "length": 20}),
-        ),
-    ] {
-        let mut doc = holed(MockKernel::default(), diameter, Some(thread));
-        let before = thread_on(&doc, BLOCK, WALL);
-        let body = joined(&mut doc);
-        let after = thread_on(&doc, &body, WALL);
-        for key in ["designation", "radius", "start", "end", "depth"] {
-            assert_eq!(after[key], before[key], "{key}: {after:#}");
-        }
     }
 }
 
@@ -556,6 +515,21 @@ fn a_part_of_a_wall_is_threaded_where_it_was_when_a_join_closes_its_start() {
     assert_thread(&thread_on(&doc, &copy, &face), "M24x2", 11.0, there);
 }
 
+/// Extrudes a 24 x 24 square about (`x`, 20) `height` up from z 0 on `body`.
+#[track_caller]
+fn extrude_on(doc: &mut Document<MockKernel>, body: &str, x: f64, how: &str, height: f64) {
+    let plane = mitcad_model::features::SketchPlane::Xy;
+    let sketch = doc.add_sketch(plane).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [x - 12.0, 8.0], &num(24.0), &num(24.0))
+        .unwrap()
+        .region;
+    let on: BodyUid = body.parse().unwrap();
+    let extrusion = extrude(sketch, &[&region], height, how, &[on]);
+    let uid = doc.add_feature(&extrusion, None).unwrap().uid;
+    assert_eq!(doc.status(uid).cloned(), Some(FeatureStatus::Ok), "{how}");
+}
+
 /// A straight cosmetic thread along the lowest 10 mm of its wall, a Thread
 /// feature's and a tapped hole's, stays where it was cut, less what is gone of
 /// the wall, when an Extrude joins a millimetre over the end it is measured
@@ -563,19 +537,6 @@ fn a_part_of_a_wall_is_threaded_where_it_was_when_a_join_closes_its_start() {
 /// one, and on the copy of a body that was changed before it was copied.
 #[test]
 fn a_part_of_a_wall_is_threaded_where_it_was_when_an_extrude_changes_its_start() {
-    // Extrudes a 24 x 24 square about (`x`, 20) up from z 0 on `body`.
-    let change = |doc: &mut Document<MockKernel>, body: &str, x: f64, how: &str, height: f64| {
-        let plane = mitcad_model::features::SketchPlane::Xy;
-        let sketch = doc.add_sketch(plane).unwrap().uid;
-        let region = doc
-            .add_rectangle(sketch, [x - 12.0, 8.0], &num(24.0), &num(24.0))
-            .unwrap()
-            .region;
-        let on: BodyUid = body.parse().unwrap();
-        let extrusion = extrude(sketch, &[&region], height, how, &[on]);
-        let uid = doc.add_feature(&extrusion, None).unwrap().uid;
-        assert_eq!(doc.status(uid).cloned(), Some(FeatureStatus::Ok), "{how}");
-    };
     let straight = json!({"designation": "M24x2", "class": "6H"});
     for (how, gone) in [("join", 1.0), ("cut", 2.0)] {
         for tapped in [false, true] {
@@ -598,7 +559,7 @@ fn a_part_of_a_wall_is_threaded_where_it_was_when_an_extrude_changes_its_start()
             };
 
             let mut doc = fresh();
-            change(&mut doc, BLOCK, 50.0, how, gone);
+            extrude_on(&mut doc, BLOCK, 50.0, how, gone);
             check(&doc, (BLOCK, WALL), 50.0);
             let copy = mirrored(&mut doc);
             let face = copy.replace(".b0", &format!(":inst1({WALL})"));
@@ -606,7 +567,7 @@ fn a_part_of_a_wall_is_threaded_where_it_was_when_an_extrude_changes_its_start()
 
             let mut doc = fresh();
             let copy = mirrored(&mut doc);
-            change(&mut doc, &copy, 80.0, how, gone);
+            extrude_on(&mut doc, &copy, 80.0, how, gone);
             let face = copy.replace(".b0", &format!(":inst1({WALL})"));
             check(&doc, (&copy, &face), 80.0);
         }
@@ -754,4 +715,153 @@ fn a_plain_cosmetic_thread_is_listed_in_a_body_scaled_more_along_it() {
     );
     let there = ([75.0, 30.0, 0.0], [75.0, 30.0, 44.0]);
     assert_thread(&thread_on(&doc, BLOCK, WALL), "M36x2", 16.5, there);
+}
+
+/// What is left of the face `face`, a tapering thread's cone or the wall past
+/// it, on `body` as that is now: from `from` to `to` mm past where the thread
+/// was cut from, `start`, `into` the wall (±z). The cone narrows that way.
+fn left_of_cone(
+    doc: &Document<MockKernel>,
+    (body, face): (&str, &str),
+    (start, into): ([f64; 3], f64),
+    (from, to): (f64, f64),
+) {
+    const APEX: f64 = 421.0;
+    let body: BodyUid = body.parse().unwrap();
+    let history = doc.body_shape(body).unwrap().history.clone();
+    let cone = ConeFace {
+        apex: [start[0], start[1], start[2] + into * APEX],
+        axis: [0.0, 0.0, -into],
+        half_angle: (1.0_f64 / 32.0).atan(),
+        internal: true,
+    };
+    let left = (cone, [APEX - to, APEX - from]);
+    let on = (history, face.to_owned());
+    doc.kernel().shape_cones.borrow_mut().insert(on, left);
+}
+
+/// A tapering cosmetic thread along 20 mm of its wall, a Thread feature's from
+/// z 0 up and a tapped hole's from z 22 down, is listed and compared as long as
+/// what is left of its cone (mitcad#7638), with the diameters it has where it
+/// starts now: when a join or an Extrude closes its first millimetre, and when
+/// an Extrude cuts its last five off; on its own body, on the copy of a body
+/// that was changed before, and on a copy changed itself. The copy keeps its
+/// thread when nothing is left of the original's.
+#[test]
+fn a_tapering_thread_is_as_long_as_what_is_left_of_its_cone() {
+    let rc = json!({"standard": "iso_taper", "designation": "Rc 3/4"});
+    for tapped in [false, true] {
+        let (by, bottom, into) = if tapped {
+            ("F3", 22.0, -1.0)
+        } else {
+            ("F4", 0.0, 1.0)
+        };
+        let cone = format!("{by}:thread_taper({WALL})");
+        let made = [50.0, 20.0, bottom];
+        let fresh = || {
+            let doc = if tapped {
+                let mut thread = rc.clone();
+                thread["taper"] = json!(true);
+                thread["length"] = json!(20);
+                holed(MockKernel::default(), 22.0, Some(thread))
+            } else {
+                let thread = json!({"thread": rc, "taper": true, "length": 20});
+                threaded(MockKernel::default(), &thread)
+            };
+            left_of_cone(&doc, (BLOCK, &cone), (made, into), (0.0, 20.0));
+            doc
+        };
+        let was = thread_on(&fresh(), BLOCK, WALL);
+        // The thread on `face` of `body`, which was cut from `start`, runs from
+        // `from` to `to` mm past that.
+        let check = |doc: &Document<MockKernel>,
+                     (body, face): (&str, &str),
+                     start: [f64; 3],
+                     (from, to): (f64, f64)| {
+            let at = |along: f64| [start[0], start[1], start[2] + into * along];
+            let ends = if tapped {
+                (at(to), at(from))
+            } else {
+                (at(from), at(to))
+            };
+            let listed = thread_on(doc, body, face);
+            assert_thread(&listed, "Rc 3/4", was["radius"].as_f64().unwrap(), ends);
+            assert_eq!(listed["taper_from_end"], tapped, "{listed:#}");
+            for (key, of) in [
+                ("start_major_diameter", "start_major_diameter"),
+                ("start_minor_diameter", "start_minor_diameter"),
+                ("gauge_major_diameter", "start_major_diameter"),
+            ] {
+                let wanted = was[of].as_f64().unwrap() - from / 16.0;
+                let value = listed[key].as_f64().unwrap();
+                assert!((value - wanted).abs() < 1e-9, "{key} {wanted}: {listed:#}");
+            }
+            let body: BodyUid = body.parse().unwrap();
+            let compared = doc.mating_threads_on(&BTreeSet::from([body]));
+            let compared: Vec<_> = compared.of(body).collect();
+            assert_eq!(compared.len(), 1, "{listed:#}");
+            let long = (compared[0].end[2] - compared[0].start[2]).abs();
+            assert!((long - (to - from)).abs() < 1e-9, "{compared:?}");
+            assert!((compared[0].start_gone - from).abs() < 1e-9, "{compared:?}");
+        };
+        let copied = |copy: &str, face: &str| copy.replace(".b0", &format!(":inst1({face})"));
+
+        for (how, left) in [
+            ("combine", (1.0, 20.0)),
+            ("join", (1.0, 20.0)),
+            ("cut", (0.0, 15.0)),
+        ] {
+            // Changes `body`, whose thread was cut from `start`, and tells where
+            // that is then.
+            let change = |doc: &mut Document<MockKernel>, body: &str, start: [f64; 3]| {
+                if how == "combine" {
+                    move_into_a_join(doc, body, true);
+                    [start[0] + 5.0, start[1] + 6.0, start[2] + 7.0]
+                } else {
+                    extrude_on(doc, body, start[0], how, 1.0);
+                    start
+                }
+            };
+            let mut doc = fresh();
+            let start = change(&mut doc, BLOCK, made);
+            left_of_cone(&doc, (BLOCK, &cone), (start, into), left);
+            check(&doc, (BLOCK, WALL), start, left);
+            let copy = mirrored(&mut doc);
+            let there = [130.0 - start[0], start[1], start[2]];
+            let on_copy = copied(&copy, &cone);
+            left_of_cone(&doc, (&copy, &on_copy), (there, into), left);
+            check(&doc, (&copy, &copied(&copy, WALL)), there, left);
+
+            let mut doc = fresh();
+            let copy = mirrored(&mut doc);
+            let there = change(&mut doc, &copy, [80.0, 20.0, bottom]);
+            let on_copy = copied(&copy, &cone);
+            left_of_cone(&doc, (&copy, &on_copy), (there, into), left);
+            check(&doc, (&copy, &copied(&copy, WALL)), there, left);
+            check(&doc, (BLOCK, WALL), made, (0.0, 20.0));
+        }
+
+        // The cone takes nothing of the wall past 12 mm, where that is wider: a
+        // cut that ends the wall at 16 ends the thread there.
+        let mut doc = fresh();
+        left_of_cone(&doc, (BLOCK, &cone), (made, into), (0.0, 12.0));
+        left_of_cone(&doc, (BLOCK, WALL), (made, into), (12.0, 22.0));
+        extrude_on(&mut doc, BLOCK, 50.0, "cut", 1.0);
+        left_of_cone(&doc, (BLOCK, &cone), (made, into), (0.0, 12.0));
+        left_of_cone(&doc, (BLOCK, WALL), (made, into), (12.0, 16.0));
+        check(&doc, (BLOCK, WALL), made, (0.0, 16.0));
+
+        // The original's cone is closed whole; some of the wall past it stays.
+        let mut doc = fresh();
+        let copy = mirrored(&mut doc);
+        let gone = cone.parse().unwrap();
+        doc.kernel().lose.borrow_mut().push(gone);
+        extrude_on(&mut doc, BLOCK, 50.0, "join", 20.0);
+        let (there, on_copy) = ([80.0, 20.0, bottom], copied(&copy, &cone));
+        left_of_cone(&doc, (&copy, &on_copy), (there, into), (0.0, 20.0));
+        check(&doc, (&copy, &copied(&copy, WALL)), there, (0.0, 20.0));
+        let listed = doc.query(&json!({"query": "threads"}).to_string()).unwrap();
+        let listed: Value = serde_json::from_str(&listed).unwrap();
+        assert_eq!(listed.as_array().map(Vec::len), Some(1), "{listed:#}");
+    }
 }

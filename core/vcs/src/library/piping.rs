@@ -36,7 +36,7 @@ use mitcad_model::piping_parts::{
 };
 use serde_json::Value;
 
-use super::index::LibraryIndex;
+use super::index::{IndexedThreads, LibraryIndex};
 use super::kept_designs::Designs;
 use super::manifest::{Manifest, ManifestComponent, Problems};
 use super::{LibraryCache, RepoKind};
@@ -141,14 +141,24 @@ fn row_names(
     (standards, suppliers)
 }
 
-/// A design's pipe ends in every size, and its options in the order of its
-/// table.
-type EndsAndOrder = (Vec<DesignEnds>, Vec<String>);
+/// What a design says of its piping component: its pipe ends in every size,
+/// its options in the order of its table, and whether it offers Modeled
+/// Threads (None when that differs in its rows and options, or is not known).
+struct OfDesign {
+    ends: Vec<DesignEnds>,
+    order: Vec<String>,
+    threads: Option<bool>,
+}
 
-/// Gives a component's ends in every size and the order of its options, by
-/// the component and the parameter of its length; None when they cannot be
-/// read.
-type ReadEnds<'a> = dyn Fn(&ManifestComponent, Option<&str>) -> Option<EndsAndOrder> + 'a;
+/// Gives what a component's design says, by the component and the parameter
+/// of its length; None when its ends cannot be read.
+type ReadDesign<'a> = dyn Fn(&ManifestComponent, Option<&str>) -> Option<OfDesign> + 'a;
+
+/// Whether a design with these threads offers Modeled Threads.
+fn threads_offered(threads: Option<IndexedThreads>) -> Option<bool> {
+    let same = threads.filter(|threads| !threads.conditional)?;
+    Some(same.choice)
+}
 
 /// The options of a design file (or of what an index keeps of one) in the
 /// order of its table.
@@ -165,26 +175,26 @@ fn option_order(design: &Value) -> Vec<String> {
 /// component's ends in every size.
 fn version_parts(
     manifest: &Manifest,
-    read: &ReadEnds<'_>,
+    read: &ReadDesign<'_>,
     url: &str,
     rev: &str,
     access: &str,
 ) -> Vec<PipingPart> {
     // Components of one design share its ends.
-    let mut ends: BTreeMap<(&str, Option<String>), Option<EndsAndOrder>> = BTreeMap::new();
+    let mut designs: BTreeMap<(&str, Option<String>), Option<OfDesign>> = BTreeMap::new();
     let mut out = Vec::new();
     for component in &manifest.components {
         let Some(block) = block_of(component) else {
             continue;
         };
         let length = block.length.as_ref().map(|l| l.parameter.clone());
-        let known = ends
+        let known = designs
             .entry((component.path.as_str(), length.clone()))
             .or_insert_with(|| read(component, length.as_deref()));
-        let Some((ends, order)) = known else {
+        let Some(design) = known else {
             continue;
         };
-        let sizes = part_sizes(&block, ends.clone(), &|row, _| {
+        let sizes = part_sizes(&block, design.ends.clone(), &|row, _| {
             row_names(manifest, component, row)
         });
         out.push(PipingPart {
@@ -198,7 +208,8 @@ fn version_parts(
             length: PipeCut::of(&block),
             sizes,
             offered: None,
-            order: order.clone(),
+            order: design.order.clone(),
+            threads: design.threads,
         });
     }
     out
@@ -279,7 +290,11 @@ fn libraries_here(cache: &LibraryCache) -> Vec<Here> {
                 let ends = whole
                     .and_then(|design| design.pipe_ends(&component.name, length))
                     .or_else(|| kept.pipe_ends(&component.name, length))?;
-                Some((ends, option_order(&kept.json)))
+                Some(OfDesign {
+                    ends,
+                    order: option_order(&kept.json),
+                    threads: threads_offered(kept.threads()),
+                })
             };
             let rev = commit.to_string();
             let parts = Arc::new(version_parts(&manifest, &read, &url, &rev, &access));
@@ -333,7 +348,11 @@ pub fn offered_parts(
     let read = |component: &ManifestComponent, _: Option<&str>| {
         let design = index.designs.get(&component.path)?;
         let order = design.choices.as_ref().map(option_order);
-        Some((design.pipe_ends.clone()?, order.unwrap_or_default()))
+        Some(OfDesign {
+            ends: design.pipe_ends.clone()?,
+            order: order.unwrap_or_default(),
+            threads: threads_offered(design.threads),
+        })
     };
     let mut parts = version_parts(manifest, &read, url, "", access);
     for part in &mut parts {

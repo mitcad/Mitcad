@@ -4,9 +4,7 @@
 # MITCAD_MITCAD_REPORTED github-430): Fairlead:1 (O1) is hidden, Post:1
 # (O2, active) in it, and the component inserted from the web in Post:1
 # (O3), its own light bulb on. The shared input script of
-# tools/ui-move-hidden-parent-test.sh (Linux),
-# tools/ui-windows-move-hidden-parent-test.ps1 (Windows) and
-# tools/ui-macos-move-hidden-parent-test.sh (macOS):
+# tools/ui-move-hidden-parent-test.sh (Linux):
 #   - the inserted occurrence's row and Post:1's are hidden with Fairlead:1;
 #   - picked in the Browser, Move/Copy takes it (Move Object: Components)
 #     and finds its middle although nothing of it is shown: 40 mm along X

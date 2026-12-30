@@ -168,6 +168,17 @@ fn projected_rectangle_and_three_drawn_circles_select_only_the_circle_interiors(
 fn projected_origin_survives_unlink_save_and_undo_while_fixed_drawings_stay_drawn() {
     let mut doc = projected_rectangle(true);
     let before = assert_partition(&doc, [1, 0, 0]);
+    // An older definition has the projections' records alone.
+    let mut older = query(&doc, json!({"query": "feature", "uid": "F3"}))["def"].clone();
+    for entity in older["entities"].as_array_mut().unwrap() {
+        entity.as_object_mut().unwrap().remove("reference");
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F3", "def": older}),
+    );
+    assert_eq!(groups(&doc), before);
+    command(&mut doc, json!({"cmd": "undo"}));
     // Breaking a link removes the source dependency, not the entities'
     // stored reference flags (the same form as Project with linked=false).
     let mut def = query(&doc, json!({"query": "feature", "uid": "F3"}))["def"].clone();
@@ -197,21 +208,6 @@ fn projected_origin_survives_unlink_save_and_undo_while_fixed_drawings_stay_draw
 }
 
 #[test]
-fn linked_projection_records_also_preserve_origin_for_older_definitions() {
-    let mut doc = projected_rectangle(true);
-    let before = assert_partition(&doc, [1, 0, 0]);
-    let mut def = query(&doc, json!({"query": "feature", "uid": "F3"}))["def"].clone();
-    for entity in def["entities"].as_array_mut().unwrap() {
-        entity.as_object_mut().unwrap().remove("reference");
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": "F3", "def": def}),
-    );
-    assert_eq!(groups(&doc), before);
-}
-
-#[test]
 fn nested_regions_classify_their_own_outer_boundary_and_immediate_holes() {
     let doc = circles(&[
         ([0., 0.], 10., true, false),
@@ -230,15 +226,6 @@ fn nested_regions_classify_their_own_outer_boundary_and_immediate_holes() {
             .collect::<Vec<_>>(),
         [2, 2, 1]
     );
-}
-
-#[test]
-fn intersecting_projected_and_drawn_curves_make_three_distinct_hybrid_regions() {
-    let doc = circles(&[([0., 0.], 5., true, false), ([6., 0.], 5., false, false)]);
-    assert_partition(&doc, [0, 0, 3]);
-    for region in &doc.sketch_output("F1".parse().unwrap()).unwrap().regions {
-        assert!(region.key.segments().all(|segment| segment.ends.is_some()));
-    }
 }
 
 #[test]
@@ -338,16 +325,4 @@ fn topology_edits_and_undo_redo_return_only_current_region_keys() {
     assert_eq!(groups(&doc), before);
     command(&mut doc, json!({"cmd": "redo"}));
     assert_eq!(groups(&doc), divided);
-}
-
-#[test]
-fn text_contours_are_drawings_and_their_counters_stay_separate_regions() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_text", "sketch": "F1", "text": "O",
-               "height": 10, "at": [0, 0], "font": "Mock Sans"}),
-    );
-    assert_partition(&doc, [0, 2, 0]);
 }

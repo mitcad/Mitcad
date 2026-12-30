@@ -24,6 +24,9 @@
 # keeps the textures in the app's own memory.
 # Usage: tools/ui-sketch-idle-memory-test.sh
 
+# At the view's own size (mitcad#7633): the memory its pictures take is what
+# the test measures.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-off}
 source "$(dirname "$0")/ui-test-lib.sh"
 
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}

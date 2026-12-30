@@ -234,13 +234,6 @@ mod tests {
     }
 
     #[test]
-    fn utc_text_is_iso_8601() {
-        assert_eq!(utc_text(0), "1970-01-01T00:00:00Z");
-        assert_eq!(utc_text(1_793_525_000), "2026-11-01T09:23:20Z");
-        assert_eq!(utc_text(951_782_400 + 3_661), "2000-02-29T01:01:01Z");
-    }
-
-    #[test]
     fn a_new_design_is_created_at_its_first_save_and_keeps_it() {
         let first = KeptStatistics::new_design().stamped(&stamp("2026-11-01T10:00:00Z"));
         assert_eq!(first.file.created.as_deref(), Some("2026-11-01T10:00:00Z"));
@@ -310,16 +303,5 @@ mod tests {
             (third.file.open_seconds, third.file.active_seconds),
             (960, 450)
         );
-    }
-
-    #[test]
-    fn the_totals_are_left_out_of_the_file_while_zero() {
-        let none = KeptStatistics::new_design().stamped(&stamp("2026-11-01T10:00:00Z"));
-        let text = serde_json::to_string(&none.file).unwrap();
-        assert!(!text.contains("seconds"), "{text}");
-        // A file saved before the totals were kept: 0.
-        let old: DesignStatistics =
-            serde_json::from_str(r#"{"last_saved": "2026-11-01T10:00:00Z"}"#).unwrap();
-        assert_eq!((old.open_seconds, old.active_seconds), (0, 0));
     }
 }

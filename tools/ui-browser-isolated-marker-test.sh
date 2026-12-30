@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/browser-isolated-marker.mitcad-ui tools/ui-scripts/browser-isolated-marker.json
 # The Browser's isolated component marker (mitcad#3243, GitHub
 # mitcad/Mitcad#826) through the real UI, the shared input script
-# tools/ui-scripts/browser-isolated-marker.mitcad-ui (also run by
-# tools/ui-macos-browser-isolated-marker-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/browser-isolated-marker.json): only
-# the occurrences isolated themselves are marked (one of two of a
-# component; a multiple selection; not a parent or a child), left of the
-# eye in Classic and on Right, clear of the eye and the name; the marker
-# stays while the eye or a parent hides the row, and follows Unisolate,
-# Undo and Redo.
+# tools/ui-scripts/browser-isolated-marker.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/browser-isolated-marker.json): only the
+# occurrences isolated themselves are marked (one of two of a component; a
+# multiple selection; not a parent or a child), left of the eye in Classic and
+# on Right, clear of the eye and the name; the marker stays while the eye or a
+# parent hides the row, and follows Unisolate, Undo and Redo.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-isolated-marker-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-browser-isolated-marker.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-browser-isolated-marker.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/browser-isolated-marker.json" --save "$work/browser-isolated-marker.mitcad" \

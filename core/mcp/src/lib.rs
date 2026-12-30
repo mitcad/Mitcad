@@ -24,7 +24,7 @@ pub use hints::{command_hint_query, command_hints, command_hints_enabled};
 mod reference;
 pub use reference::{
     ECHO_CHARS, INTERNAL_MARKER, Vocabulary, echoed, missing_name, reference_losses,
-    reference_text, unknown_command, unknown_query,
+    reference_text, unknown_command, unknown_feature_type, unknown_query,
 };
 // The guides on how to model well, behind model_reference's guide and as
 // mitcad://guide/<id> resources (mitcad#1508).
@@ -57,6 +57,11 @@ pub use schemas::{command_schema, schema_commands};
 // it in a later entry.
 mod array_refs;
 pub use array_refs::{check_refs, has_refs, resolve_entry};
+
+// Entries of a command array that set parameters, with one rebuild
+// (mitcad#7909).
+mod parameter_runs;
+pub use parameter_runs::{parameter_run, parameter_run_results};
 
 // The note an agent gives to an overlap it accepts (mitcad#7242).
 mod accepted_overlaps;
@@ -110,6 +115,11 @@ pub use agent_content::{Disclosure, PROJECT_INSTRUCTIONS_URI};
 // Its review without the application's window (mitcad#6100): the argument
 // `ai-content` of mitcad-cli, a person's at a terminal, never a tool's.
 pub mod agent_content_cli;
+
+// The permitted names nearest to one the API lacks, and the plain lists of
+// faces and edges in a length an agent can read (mitcad#7465).
+pub mod long_lists;
+mod nearest;
 
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1624,3 +1634,6 @@ mod agent_content_tests;
 // AI assistant content reviewed at a terminal (mitcad#6100).
 #[cfg(test)]
 mod agent_content_cli_tests;
+// What agents are told of the unfinished features (mitcad#7998).
+#[cfg(test)]
+mod unfinished_tests;

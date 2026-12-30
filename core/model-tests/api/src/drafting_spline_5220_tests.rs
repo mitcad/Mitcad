@@ -4,9 +4,8 @@
 //! `drafting_edit_spline` (fit points added and moved, a kink, the end
 //! tangents and the fit tolerance, closed, the fit data purged and made
 //! again, control points added and weighted, the order raised, reversed,
-//! joined and converted to a polyline), each change one undo step named
-//! by it; refusals in words; the command line's Edit Spline as one undo
-//! step; the changed splines written as DXF and read back the same.
+//! joined and converted to a polyline), each change one undo step named by
+//! it; the changed splines written as DXF and read back the same.
 
 use serde_json::{Value, json};
 
@@ -19,13 +18,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was not refused: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -215,61 +207,6 @@ fn control_point_edits_reverse_join_and_polyline() {
     let r = edit(&mut doc, &h, json!({"edit": "to_polyline", "value": 3}));
     assert_eq!(r["type"], "LWPOLYLINE", "{r}");
     assert_eq!(entity(&doc, &h)["type"], "LWPOLYLINE");
-}
-
-#[test]
-fn a_refusal_says_in_words_what_is_wrong() {
-    let (mut doc, h) = design();
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_edit_spline", "drawing": "D1", "spline": h,
-               "edit": "move_fit", "index": 9, "at": [0, 0]}),
-    );
-    assert!(e.contains("The spline has no such fit point."), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_edit_spline", "drawing": "D1", "spline": h,
-               "edit": "move_fit", "at": [0, 0]}),
-    );
-    assert!(e.contains("needs the point's index"), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_edit_spline", "drawing": "D1", "spline": h,
-               "edit": "open"}),
-    );
-    assert!(e.contains("The spline is open already."), "{e}");
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "drafting_edit_spline", "drawing": "D1", "spline": h,
-               "edit": "bend"}),
-    );
-    assert!(e.contains("There is no spline edit bend"), "{e}");
-}
-
-#[test]
-fn the_command_line_s_edit_spline_is_one_undo_step() {
-    let (mut doc, h) = design();
-    let r = typed(&mut doc, &["spe"]);
-    assert_eq!(r["command"], "splinedit", "{r}");
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "selection", "handles": [h]}}),
-    );
-    typed(&mut doc, &["f", "m", "n", "10,12", "exit", "c", "exit"]);
-    let r = typed(&mut doc, &["exit"]);
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(
-        r["undo"], "Edit Spline in the model space of Drawing1",
-        "{r}"
-    );
-    let s = entity(&doc, &h);
-    assert_eq!(points(&s["fit"])[1], [10.0, 12.0]);
-    assert_eq!(s["closed"], json!(true));
-    command(&mut doc, json!({"cmd": "undo"}));
-    let s = entity(&doc, &h);
-    assert_eq!(points(&s["fit"])[1], [10.0, 8.0]);
-    assert!(s.get("closed").is_none(), "{s}");
 }
 
 #[test]

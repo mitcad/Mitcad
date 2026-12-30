@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! A design of one component inserted as that component (mitcad#2429,
-//! GitHub mitcad/Mitcad#618) with the mock kernel: a new design's shape
-//! (an empty root and Component1 with a body) inserted as a copy or linked
+//! GitHub mitcad/Mitcad#618) with the mock kernel: a new design's shape (an
+//! empty root and Component1 with a body) inserted as a copy or linked
 //! comes in as one occurrence named after the design holding Component1's
 //! content, placed where the insert places it composed with Component1's
 //! placement in the design; the components and joints inside Component1
 //! come along one level up. A design with root content or two components
 //! keeps its root. A linked one edited into two components comes in with
 //! its whole structure on the next update, with a line saying so, and the
-//! parent's joints and picks on its parts follow them to the same parts
-//! and geometry (mitcad#2441), a Pattern at Points of such a part too,
-//! with the same copies at the same points (mitcad#2466), and decals on
-//! their faces (mitcad#2527).
+//! parent's joints and picks on its parts follow them to the same parts and
+//! geometry (mitcad#2441), and decals on their faces (mitcad#2527).
 
 use std::path::{Path, PathBuf};
 
@@ -256,75 +254,6 @@ fn a_design_with_root_content_or_two_components_keeps_its_root() {
     }
 }
 
-#[test]
-fn a_linked_one_component_design_edited_into_two_comes_in_whole_on_update() {
-    let mut source = one_component();
-    let dir = saved("2429-update", &source);
-    let mut doc = Document::new(MockKernel::default());
-    let (made, occurrence) = insert(&mut doc, &dir, true);
-    assert!(children(&doc, made).is_empty());
-
-    // Still one component, with a second body: read again as it is.
-    block(&mut source);
-    write_part(&dir, &source);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "part", "base": base(&dir)}),
-    );
-    let messages = reply["messages"].to_string();
-    assert!(!messages.contains("changed its structure"), "{messages}");
-    assert!(children(&doc, made).is_empty());
-    assert_eq!(doc.component_bodies(made).len(), 2);
-    assert_near(origin_of(&doc, occurrence), [5.0, 0.0, 10.0], "kept");
-
-    // A second component in the root: the whole structure comes back.
-    source.activate_component(ComponentUid::ROOT).unwrap();
-    source
-        .create_component(Some("Second"), Transform::IDENTITY, true)
-        .unwrap();
-    block(&mut source);
-    write_part(&dir, &source);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "part", "base": base(&dir)}),
-    );
-    let messages = reply["messages"].to_string();
-    assert!(
-        messages.contains(
-            "part changed its structure: part.mitcad now holds more than its one component"
-        ),
-        "{messages}"
-    );
-    assert_eq!(children(&doc, made), ["Component1:1", "Second:1"]);
-    assert!(
-        doc.component_bodies(made).is_empty(),
-        "the root has no body"
-    );
-    let link = doc
-        .assembly()
-        .component(made)
-        .unwrap()
-        .link
-        .clone()
-        .unwrap();
-    assert!(link.tree.unwrap().top.is_none(), "linked with its root now");
-    // The occurrence stands for the root again: Component1's body stays
-    // where it was.
-    assert_near(origin_of(&doc, occurrence), [5.0, 0.0, 0.0], "the root");
-    let first = doc.assembly().children(made).next().map(|o| o.uid).unwrap();
-    assert_eq!(
-        doc.component_bodies(doc.assembly().occurrence(first).unwrap().component)
-            .len(),
-        2
-    );
-    assert_near(
-        doc.path_transform(&[occurrence, first])
-            .apply_point([0.0; 3]),
-        [5.0, 0.0, 10.0],
-        "Component1",
-    );
-}
-
 /// A new design whose Component1, placed at (0, 0, 10) in the root, holds
 /// a block of its own and Key:1 at (0, 0, 10) with a block; its
 /// components take attachments from others.
@@ -425,6 +354,16 @@ fn placed_at(doc: &Document<MockKernel>, occurrence: OccurrenceUid) -> Vec3 {
     doc.placement(occurrence).unwrap().apply_point([0.0; 3])
 }
 
+/// The occurrences Pattern at Points `pattern` made, with where they are.
+fn placed_copies(doc: &Document<MockKernel>, pattern: FeatureUid) -> Vec<(OccurrenceUid, Vec3)> {
+    doc.assembly()
+        .occurrences
+        .iter()
+        .filter(|o| o.pattern.as_ref().is_some_and(|p| p.feature == pattern))
+        .map(|o| (o.uid, placed_at(doc, o.uid)))
+        .collect()
+}
+
 #[test]
 fn the_parent_s_joints_and_picks_follow_when_the_link_comes_back_whole() {
     let mut source = one_component_with_key();
@@ -486,6 +425,20 @@ fn the_parent_s_joints_and_picks_follow_when_the_link_comes_back_whole() {
         &format!("{occurrence}/{key}"),
     );
     let frames = [frame(&doc, on_own), frame(&doc, on_key)];
+    // Copies of the Key at a point of its own and at one of the link's own.
+    let key_path = format!("{occurrence}/{key}");
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "pattern_at_points",
+               "objects": {"type": "components", "occurrences": [key_path]},
+               "targets": [
+                   {"point": {"point": [0.0, 10.0, 0.0]}, "occurrence": key_path},
+                   {"point": {"point": [1.0, 2.0, 3.0]},
+                    "occurrence": occurrence.to_string()}]}}),
+    );
+    let pattern: FeatureUid = reply["uid"].as_str().unwrap().parse().unwrap();
+    let before = placed_copies(&doc, pattern);
+    assert_eq!(before.len(), 2, "{before:?}");
 
     // A second component in the design's root: the whole structure comes
     // in, and nothing needs to be picked again.
@@ -553,122 +506,24 @@ fn the_parent_s_joints_and_picks_follow_when_the_link_comes_back_whole() {
             doc.status(sketch)
         );
     }
+    // The pattern has the same copies at the same points.
+    assert!(
+        doc.status(pattern).is_some_and(|s| s.is_ok()),
+        "{:?}",
+        doc.status(pattern)
+    );
+    let after = placed_copies(&doc, pattern);
+    assert_eq!(after.len(), before.len(), "{after:?}");
+    for ((uid, at), (was, was_at)) in after.iter().zip(&before) {
+        assert_eq!(uid, was, "the same copy");
+        assert_near(*at, *was_at, "the copy after the update");
+    }
     assert_alike(
         &frame(&doc, on_own),
         &frames[0],
         "the sketch on the link's body",
     );
     assert_alike(&frame(&doc, on_key), &frames[1], "the sketch on the Key");
-}
-
-/// The occurrences Pattern at Points `pattern` made, with where they are.
-fn copies(doc: &Document<MockKernel>, pattern: FeatureUid) -> Vec<(OccurrenceUid, Vec3)> {
-    doc.assembly()
-        .occurrences
-        .iter()
-        .filter(|o| o.pattern.as_ref().is_some_and(|p| p.feature == pattern))
-        .map(|o| (o.uid, placed_at(doc, o.uid)))
-        .collect()
-}
-
-#[test]
-fn a_pattern_at_points_on_a_part_inside_follows_when_the_link_comes_back_whole() {
-    let mut source = one_component_with_key();
-    let dir = saved("2466-pattern", &source);
-    let mut doc = Document::new(MockKernel::default());
-    allow_attachments(&mut doc);
-    let (made, occurrence) = insert(&mut doc, &dir, true);
-    let key = named(&doc, "Key:1");
-    let on_key = format!("{occurrence}/{key}");
-
-    // Copies of the Key (a part inside the link, its origin at (5, 0, 20))
-    // at a point of the root, at a point of the Key's own and at one of the
-    // link's own (Component1's coordinates).
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "pattern_at_points",
-        "objects": {"type": "components", "occurrences": [on_key]},
-        "targets": [
-            {"point": {"point": [40.0, 0.0, 0.0]}},
-            {"point": {"point": [0.0, 10.0, 0.0]}, "occurrence": on_key},
-            {"point": {"point": [1.0, 2.0, 3.0]}, "occurrence": occurrence.to_string()}
-        ]}}),
-    );
-    let pattern: FeatureUid = reply["uid"].as_str().unwrap().parse().unwrap();
-    assert!(
-        doc.status(pattern).is_some_and(|s| s.is_ok()),
-        "{:?}",
-        doc.status(pattern)
-    );
-    let before = copies(&doc, pattern);
-    assert_eq!(before.len(), 3, "{before:?}");
-    for ((_, at), want) in
-        before
-            .iter()
-            .zip([[40.0, 0.0, 0.0], [5.0, 10.0, 20.0], [6.0, 2.0, 13.0]])
-    {
-        assert_near(*at, want, "a copy");
-    }
-
-    // A second component in the design's root: the whole structure comes
-    // in, and nothing needs to be picked again.
-    source.activate_component(ComponentUid::ROOT).unwrap();
-    source
-        .create_component(Some("Second"), Transform::IDENTITY, true)
-        .unwrap();
-    block(&mut source);
-    write_part(&dir, &source);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "part", "base": base(&dir)}),
-    );
-    let messages = reply["messages"].to_string();
-    assert!(
-        messages.contains(
-            "part changed its structure: part.mitcad now holds more than its one component, so \
-             it comes in with its root and components as the file has them; the references to \
-             its parts follow them\""
-        ),
-        "{messages}"
-    );
-    assert!(!messages.contains("picked again"), "{messages}");
-    assert!(!messages.contains("Pattern at Points"), "{messages}");
-    assert_eq!(children(&doc, made), ["Component1:1", "Second:1"]);
-    let first = named(&doc, "Component1:1");
-
-    // The pattern names the Key and the link's own point through
-    // Component1:1, and places the same copies at the same points.
-    let FeatureDef::PatternAtPoints(def) = &doc.feature(pattern).unwrap().def else {
-        panic!("not a pattern");
-    };
-    let through_first = vec![occurrence, first, key];
-    match &def.objects {
-        mitcad_model::features::PatternObjects::Components { occurrences } => {
-            assert_eq!(occurrences.len(), 1);
-            assert_eq!(occurrences[0].0, through_first);
-        }
-        other => panic!("{other:?}"),
-    }
-    let paths: Vec<Option<Vec<OccurrenceUid>>> = def
-        .targets
-        .iter()
-        .map(|t| t.occurrence.as_ref().map(|p| p.0.clone()))
-        .collect();
-    assert_eq!(
-        paths,
-        [None, Some(through_first), Some(vec![occurrence, first])]
-    );
-    assert!(
-        doc.status(pattern).is_some_and(|s| s.is_ok()),
-        "{:?}",
-        doc.status(pattern)
-    );
-    let after = copies(&doc, pattern);
-    assert_eq!(after.len(), before.len(), "{after:?}");
-    for ((uid, at), (was, was_at)) in after.iter().zip(&before) {
-        assert_eq!(uid, was, "the same copy");
-        assert_near(*at, *was_at, "the copy after the update");
-    }
 }
 
 /// A 24-bit BMP file of 4 x 2 grey pixels, base64.

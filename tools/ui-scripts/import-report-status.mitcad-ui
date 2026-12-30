@@ -10,9 +10,7 @@
 #     error or without a status; the Warnings section says there are none;
 #   - the filter: Errors shows none of the three rows, All rows all of them;
 #     Esc closes the report.
-# Run by tools/ui-import-report-status-test.sh (Linux),
-# tools/ui-windows-import-report-status-test.ps1 (Windows) and
-# tools/ui-macos-import-report-status-test.sh (macOS).
+# Run by tools/ui-import-report-status-test.sh (Linux).
 wait-log '^Import report verdict: designed\.ipt: ok: Everything came in: all 2 features parametric, the body (matches the file|is valid)\.$' 180
 expect-ever '^Import report row: designed\.ipt: 1 .*: ok$'
 expect-ever '^Import report row: designed\.ipt: [0-9]+ Sketch1: ok$'

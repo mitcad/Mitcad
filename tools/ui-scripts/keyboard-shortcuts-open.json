@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Keyboard Shortcuts open beside the work, the workspaces' keys and Fixed by its key (mitcad#7828, tools/ui-keyboard-shortcuts-open-test.sh): a 60 x 20 x 10 block (F1) with three studies, none solved: Thermal1, which takes no supports, Static1 and, last, Modal1. No drawing: the test adds one."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 60, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_simulation_study", "name": "Thermal1", "kind": "thermal", "bodies": ["F1.b0"]},
+  {"cmd": "add_simulation_study", "name": "Static1", "bodies": ["F1.b0"]},
+  {"cmd": "add_simulation_study", "name": "Modal1", "kind": "modal", "bodies": ["F1.b0"]},
+  {"expect": {"bodies": 1}}
+]

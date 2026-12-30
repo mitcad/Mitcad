@@ -36,6 +36,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QToolButton>
@@ -68,6 +69,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
+#include "../framework/InitialFolder.hpp"
 #include "../framework/InputTurn.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/PlaceWatcher.hpp"
@@ -946,6 +948,19 @@ void MainWindow::offerNewFolder(ProjectPickerOptions& options) {
   };
 }
 
+QList<MainWindow*> MainWindow::documentWindows() const {
+  if (m_windowManager != nullptr) {
+    return m_windowManager->windows();
+  }
+  QList<MainWindow*> documents;
+  for (QWidget* widget : QApplication::topLevelWidgets()) {
+    if (auto* window = qobject_cast<MainWindow*>(widget)) {
+      documents.append(window);
+    }
+  }
+  return documents;
+}
+
 bool MainWindow::moveInProject(const QString& root, const QString& from, const QString& to, bool folder,
                                QString* nameRefused) {
   const bool rename = from.section(QLatin1Char('/'), 0, -2) == to.section(QLatin1Char('/'), 0, -2);
@@ -956,12 +971,7 @@ bool MainWindow::moveInProject(const QString& root, const QString& from, const Q
   if (canonicalRoot.isEmpty()) {
     canonicalRoot = QFileInfo(root).absoluteFilePath();
   }
-  QList<MainWindow*> documents;
-  if (m_windowManager != nullptr) documents = m_windowManager->windows();
-  else for (QWidget* widget : QApplication::topLevelWidgets()) {
-    if (auto* window = qobject_cast<MainWindow*>(widget)) documents.append(window);
-  }
-  for (MainWindow* window : documents) {
+  for (MainWindow* window : documentWindows()) {
     if (window->m_filePath.isEmpty()) {
       continue;
     }
@@ -1000,10 +1010,13 @@ bool MainWindow::moveInProject(const QString& root, const QString& from, const Q
   if (answer) {
     // Every window follows a moved design, so a later Save cannot
     // recreate the old filename from another window's stale path.
+    QSettings settings;
     for (const QJsonValue& value : answer->value(QStringLiteral("moved")).toArray()) {
       const QJsonObject moved = value.toObject();
       const QString was = QDir::cleanPath(QDir(canonicalRoot).filePath(moved.value(QStringLiteral("from")).toString()));
       const QString now = QDir::cleanPath(QDir(root).filePath(moved.value(QStringLiteral("to")).toString()));
+      // The folder it was first saved in goes along (mitcad#7912).
+      initial_folder::noteMoved(settings, was, now);
       for (const auto& [window, identity] : windows) {
         if (window && sameFolderPath(was, identity)) {
           window->openDesignMoved(now);
@@ -1594,12 +1607,12 @@ std::optional<QJsonObject> MainWindow::projectWriteLarge(const QString& root, QJ
   return projectWrite(root, command, title);
 }
 
-void MainWindow::addFilesToProject(const QString& root, const QString& folder, QStringList files) {
+bool MainWindow::addFilesToProject(const QString& root, const QString& folder, QStringList files) {
   if (files.isEmpty()) {
     files = dialogOpenFileNames(this, tr("Add Files"));
     if (files.isEmpty()) {
       qInfo().noquote() << QStringLiteral("Add Files cancelled");
-      return;
+      return false;
     }
   }
   QJsonArray list;
@@ -1620,6 +1633,7 @@ void MainWindow::addFilesToProject(const QString& root, const QString& folder, Q
     showHint(tr("Added %n file(s) to %1 as a new version.", nullptr, static_cast<int>(added.size()))
                  .arg(folder.isEmpty() ? QFileInfo(root).fileName() : folder));
   }
+  return answer.has_value();
 }
 
 void MainWindow::recordProjectFiles(const QString& root, const QString& path) {

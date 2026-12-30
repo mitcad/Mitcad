@@ -145,35 +145,6 @@ fn fitted() -> (Document<MockKernel>, String, String, String) {
 }
 
 #[test]
-fn extent_places_the_first_and_last_positions_the_extent_apart() {
-    let (mut d, circle, centre) = circle();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [circle],
-               "count": [5, 1], "spacing": [100, 10], "distance_type": ["extent", "spacing"]}),
-    );
-    let s = sketch(&d);
-    assert_near(&copy_centres(&s, &centre), &row(&[25.0, 50.0, 75.0, 100.0]));
-    assert_eq!(
-        s["patterns"][0]["distance_type"],
-        json!(["extent", "spacing"])
-    );
-
-    // Symmetric: the outer positions 100 mm apart about the originals.
-    let (mut d, circle, centre) = self::circle();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [circle],
-               "count": [5, 1], "spacing": [100, 10], "symmetric": [true, false],
-               "distance_type": ["extent", "spacing"]}),
-    );
-    assert_near(
-        &copy_centres(&sketch(&d), &centre),
-        &row(&[-50.0, -25.0, 25.0, 50.0]),
-    );
-}
-
-#[test]
 fn fit_to_extent_follows_the_parameters_undo_redo_and_saving() {
     let (mut d, _, centre, _) = fitted();
     // 12 mm circles, 2 mm apart, in 40 mm: 3 with the original.

@@ -12,12 +12,13 @@
 #      shows the page found; the headings are never counted. Navigation
 #      may follow the page: its gesture lists name commands such as
 #      Anaglyph 3D, Calibrate Image Reference and Send to Slicer.
-#   3. Extrude's card has a page of its own under Work: Extrude starts with,
-#      Use drop-down lists for Extrude options, and the line saying where
-#      Default distance is; Selection card's page holds the card's lines.
+#   3. Extrude's card has a page of its own under Work: Extrude starts with
+#      and the line saying where Default distance and Use drop-down lists for
+#      command options are; Selection card's page holds the card's lines.
 #   4. A setting split off Display's rows: Small circles on 3D View, Sketch
 #      pen pointer on Sketch, the render device's place on Graphics; Ground
-#      first component on Design (mitcad#6108); Drag the Timeline out by its
+#      first component on Design (mitcad#6108), as Use drop-down lists for
+#      command options (mitcad#7660); Drag the Timeline out by its
 #      edge on Browser and Timeline, on (mitcad#6989).
 #   5. AI Assistants, Updates and Diagnostics opened by their commands.
 # Run by tools/ui-preferences-pages-test.sh (Linux),
@@ -81,7 +82,7 @@ focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesPages currentRow 12
 expect-widget-property preferencesPageTitle text Extrude
 expect-widget-property preferencesExtrudeStart visible true
-expect-widget-property extrudeDropDowns visible true
+expect-widget-property extrudeDropDowns visible false
 expect-widget-property preferencesPageNote visible true
 click-row preferencesPages 13
 expect-widget-property preferencesPages currentRow 13
@@ -106,6 +107,7 @@ expect-widget-property sketchPrecisionCross visible true
 click-row preferencesPages 7
 expect-widget-property preferencesPageTitle text Design
 expect-widget-property preferencesDefaultDistance visible true
+expect-widget-property extrudeDropDowns visible true
 expect-widget-property activePickPriority visible true
 # Ground first component beside Default design preset (mitcad#6108).
 expect-widget-property newDesignPreset visible true

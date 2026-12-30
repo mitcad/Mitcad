@@ -2,6 +2,7 @@
 # Geometry analysis: physical properties, measurement, interference,
 # sections and shape comparison with OCCT (no Qt).
 add_library(mitcad_geometry_analysis STATIC
+  src/body_faces.hpp
   src/common.cpp
   src/compare.cpp
   src/convert.hpp

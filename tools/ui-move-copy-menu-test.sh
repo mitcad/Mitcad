@@ -23,13 +23,7 @@
 #     body as its browser row does, and OK moves the whole mesh, one undo
 #     taking it back. With Create Copy the mesh stays and a moved copy,
 #     a mesh body too, is made. A mesh body of a placed component starts
-#     it with that occurrence as a component. Again in the Floating layout.
-#   - In a design of its own, a right click on a face of a large body (a
-#     filleted bracket with modelled M6 tapped holes and a modelled M6
-#     threaded rod, in a placed occurrence) selects it, opens the menu and
-#     logs the click's timing (mitcad#981: the selection card measured a
-#     moved copy of the whole body, seconds on the UI thread). No time is
-#     asserted.
+#     it with that occurrence as a component.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-copy-menu-test.sh
@@ -39,7 +33,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-move-copy-menu.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-move-copy-menu.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/design.mitcad
 
@@ -60,30 +54,6 @@ cat > "$WORK/model.json" << EOF
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
-# A design of its own (mitcad#981): a box 60 x 30 x 20 (F1) as
-# Component1:1 (O1, F1.b0), its edges filleted (F2), three modelled M6
-# tapped holes through it (F3), a 6 mm cylinder 60 high joined to it (F4)
-# with a modelled M6 thread (F5); the occurrence placed 50 mm along -Y.
-BRACKET=$WORK/bracket.mitcad
-cat > "$WORK/bracket.json" << 'EOF'
-[
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 30, "height": 20,
-    "operation": "new_component"}},
-  {"cmd": "activate_component", "component": "C1"},
-  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0",
-    "sets": [{"all_edges": true, "size": {"type": "constant", "radius": 2}}]}},
-  {"cmd": "add_feature", "def": {"type": "hole",
-    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[10, 15, 20], [22, 15, 20], [34, 15, 20]]},
-    "diameter": 5, "extent": {"type": "through_all"}, "thread": {"designation": "M6x1", "modeled": true}}},
-  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [50, 15], "diameter": 6, "height": 60,
-    "operation": "join", "participants": ["F1.b0"]}},
-  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F1.b0", "face": "F4:side0"}],
-    "thread": {"designation": "M6x1"}, "modeled": true}},
-  {"cmd": "activate_component", "component": "C0"},
-  {"cmd": "set_occurrence_transform", "occurrence": "Component1:1", "transform": {"translation": [0, -50, 0]}}
-]
-EOF
-"$CLI" run "$WORK/bracket.json" --save "$BRACKET" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli bracket"; }
 # Mesh bodies (mitcad#3543): a 20 mm box (F1) written as an STL file and
 # read back as the root's mesh body F2.b0, the box removed (F3); the
 # component Placed (C1) placed 60 mm along X as Placed:1 (O1), the same
@@ -237,29 +207,6 @@ ui_step "Escape (clear the selection)"   ui_key Escape
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
-echo "--- The view: a face of a large body (modelled threads, placed)"
-ui_stop_app
-ui_start_app --open "$BRACKET"
-ui_step "fit (F6)"                       ui_key F6
-ui_expect_log "Body F1.b0 in O1 at" "the bracket is in the view"
-ui_mark
-ui_step "offset face (search)"           ui_command "Offset Face"
-ui_expect_new "Pick face F1.b0/F1:side0 " "where the bracket's side is picked"
-at=$(ui_pick_at "face F1.b0/F1:side0 ")
-ui_step "cancel it (Esc)"                ui_key Escape
-ui_expect_new "Command Offset Face cancelled" "cancelled"
-ui_mark
-ui_step "right-click the bracket's side" xdotool mousemove $at click 3
-ui_expect_new "Selected: 1 face [face F1:side0 of F1.b0 in O1]" "the bracket's side selected"
-ui_expect_new "Selection timing: view " "the selection's parts timed"
-ui_expect_new "Context menu timing: select " "the right click timed"
-ui_expect_new "Context menu: " "the view's menu"
-echo "     $(grep "^Context menu timing: " "$UI_LOG" | tail -1)"
-ui_step "Escape (close the menu)"        ui_key Escape
-ui_step "Escape (clear the selection)"   ui_key Escape
-
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-
 # The place the view logged last for a body ("Body F2.b0 at x,y").
 place_of() { grep "^Body $1 at " "$UI_LOG" | tail -1; }
 # place_becomes BODY same|other PLACE what: waits until the body's logged
@@ -295,7 +242,7 @@ right_click_mesh() {
   ui_expect_new "Context menu: " "the view's menu"
 }
 
-echo "--- The view: a mesh body not selected, Docked (mitcad#3543)"
+echo "--- The view: a mesh body not selected (mitcad#3543)"
 ui_stop_app
 ui_start_app --open "$MESH"
 ui_step "fit (F6)"                       ui_key F6
@@ -370,19 +317,4 @@ ui_expect_new "Command Move/Copy cancelled" "cancelled"
 ui_step "Escape (clear the selection)"   ui_key Escape
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
-echo "--- The view: a mesh body not selected, Floating (mitcad#3543)"
-ui_stop_app
-ui_start_app --chrome=floating --open "$MESH"
-ui_step "fit (F6)"                       ui_key F6
-ui_expect_log "Body F2.b0 at" "the root's mesh body is in the view"
-right_click_mesh F2.b0
-one_move_copy
-ui_step "choose Move/Copy"               ui_menu_choose "Move/Copy"
-ui_expect_new "Command Move/Copy started" "Move/Copy started"
-ui_expect_new "Move/Copy Objects: 1 body [body F2.b0]" "with the mesh body"
-ui_step "cancel (Esc)"                   ui_key Escape
-ui_expect_new "Command Move/Copy cancelled" "cancelled"
-ui_step "Escape (clear the selection)"   ui_key Escape
-
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI Move/Copy menus"

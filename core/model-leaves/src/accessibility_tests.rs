@@ -9,7 +9,9 @@
 
 use std::f64::consts::PI;
 
-use crate::accessibility::{self, AccessClass, Approach, FaceReach, Obstacles};
+use mitcad_vec3::{add_scaled, cross, dot, sub, unit};
+
+use crate::accessibility::{self, AccessClass, Analysed, Approach, FaceReach, Obstacles};
 use crate::exchange::TriangleMesh;
 
 /// What the meshes may be off (mm), as the query passes it for the 3MF
@@ -366,42 +368,6 @@ fn the_plane_method_reaches_each_side_up_to_the_plane() {
 }
 
 #[test]
-fn a_large_triangle_is_sampled_in_equal_pieces() {
-    let p = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]];
-    let points = accessibility::samples(&p);
-    // The longest edge (14.1 mm) split 8 times: 64 pieces.
-    assert_eq!(points.len(), 64);
-    for (at, w) in &points {
-        assert!(w.iter().all(|w| *w > 0.0 && *w < 1.0), "{w:?}");
-        assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
-        assert!(at[0] + at[1] < 10.0 && at[0] > 0.0 && at[1] > 0.0);
-    }
-    // The pieces' centroids average to the triangle's centroid.
-    let mean: [f64; 2] = std::array::from_fn(|i| {
-        points.iter().map(|(at, _)| at[i]).sum::<f64>() / points.len() as f64
-    });
-    assert!((mean[0] - 10.0 / 3.0).abs() < 1e-9 && (mean[1] - 10.0 / 3.0).abs() < 1e-9);
-    // A small triangle: its centroid alone.
-    let small = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
-    assert_eq!(accessibility::samples(&small).len(), 1);
-}
-
-#[test]
-fn a_segment_measures_its_distance_to_a_triangle() {
-    let tri = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]];
-    let d = accessibility::segment_triangle_distance;
-    // Crossing it.
-    assert_eq!(d([1.0, 1.0, -1.0], [1.0, 1.0, 1.0], &tri), 0.0);
-    // Above its inside, square to it.
-    assert!((d([1.0, 1.0, 2.0], [1.0, 1.0, 5.0], &tri) - 2.0).abs() < 1e-12);
-    // Beside its long edge, parallel to it.
-    let off = 5.0 + 1.0 / 2.0_f64.sqrt();
-    assert!((d([off, off, 0.0], [off, off, 9.0], &tri) - 1.0).abs() < 1e-9);
-    // Past a corner.
-    assert!((d([-3.0, -4.0, 0.0], [-3.0, -4.0, 0.0], &tri) - 5.0).abs() < 1e-12);
-}
-
-#[test]
 fn a_cancelled_analysis_stops() {
     let block = pocket_block();
     let obstacles = Obstacles::new(&[]);
@@ -450,11 +416,140 @@ fn a_tool_of_no_width_reaches_a_floor_up_to_its_wall() {
     .unwrap();
     assert_eq!(of(&ball, 0).0, 0);
     assert!(whole(of(&ball, 2)));
-    let slim =
-        accessibility::reach_of_no_width(&step.mesh, UP, radius, tolerance, &|| false).unwrap();
+    let slim = Analysed::new(&step.mesh)
+        .reach_of_no_width(UP, radius, tolerance, &|| false)
+        .unwrap();
     for face in 0..3 {
         assert!(whole(of(&slim, face)), "face {face}");
     }
     assert_eq!(of(&slim, 3).0, 0);
     assert_eq!(of(&slim, 4).0, 0);
+}
+
+/// A plate of 50 × 10 × 12 mm with a row of five six-sided holes through it:
+/// the top and the bottom round them (face 0; left open at the corners between
+/// the holes, which the sweeps do not mind), the holes' walls (face 1), and
+/// the outer sides (face 2).
+fn plate_with_holes() -> Faced {
+    let mut m = Faced::default();
+    let height = 12.0;
+    for column in 0..5 {
+        let middle = [10.0 * f64::from(column) + 5.0, 5.0];
+        let at = |radius: f64, k: usize, z: f64| -> [f64; 3] {
+            let (sin, cos) = (PI * k as f64 / 3.0).sin_cos();
+            [middle[0] + radius * cos, middle[1] + radius * sin, z]
+        };
+        // The square's border where the ray to the hole's corner k meets it.
+        let border = |k: usize, z: f64| {
+            let (sin, cos) = (PI * k as f64 / 3.0).sin_cos();
+            at(5.0 / sin.abs().max(cos.abs()), k, z)
+        };
+        for k in 0..6 {
+            let hole = |k, z| at(1.5, k, z);
+            m.quad(
+                0,
+                [
+                    hole(k, height),
+                    border(k, height),
+                    border(k + 1, height),
+                    hole(k + 1, height),
+                ],
+            );
+            m.quad(
+                0,
+                [
+                    hole(k + 1, 0.0),
+                    border(k + 1, 0.0),
+                    border(k, 0.0),
+                    hole(k, 0.0),
+                ],
+            );
+            m.quad(
+                1,
+                [
+                    hole(k, 0.0),
+                    hole(k, height),
+                    hole(k + 1, height),
+                    hole(k + 1, 0.0),
+                ],
+            );
+        }
+    }
+    let (x, y, z) = ([50.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, height]);
+    m.rect(2, [0.0; 3], x, z); // -y
+    m.rect(2, [0.0, 10.0, 0.0], z, x); // +y
+    m.rect(2, [0.0; 3], z, y); // -x
+    m.rect(2, [50.0, 0.0, 0.0], y, z); // +x
+    m
+}
+
+/// What spares the sweeps their work (the hierarchy, the triangle that
+/// blocked the sample before, the few near a triangle's ways, the planes
+/// between them and it, mitcad#7292) changes no answer: every sample is
+/// reached or not as when every triangle is measured for it.
+#[test]
+fn every_sample_is_as_with_every_triangle_measured() {
+    const FAR: f64 = 200.0;
+    let plate = plate_with_holes();
+    let corners: Vec<[[f64; 3]; 3]> = plate
+        .mesh
+        .triangles
+        .iter()
+        .map(|t| t.map(|v| plate.mesh.vertices[v as usize]))
+        .collect();
+    let slanted = unit([0.3, 0.2, 1.0]).unwrap();
+    let flat = unit([1.0, 0.37, 0.0]).unwrap();
+    let body = Analysed::new(&plate.mesh);
+    let mut seen = [0usize; 2];
+    for direction in [UP, [1.0, 0.0, 0.0], slanted, flat] {
+        for (radius, tolerance) in [(0.05, 0.02), (1.0, 0.09), (1.6, 0.09)] {
+            let ball = accessibility::reach(
+                &plate.mesh,
+                &Obstacles::new(&[]),
+                Approach::Direction(direction),
+                radius,
+                tolerance,
+                &|| false,
+            )
+            .unwrap();
+            let slim = body
+                .reach_of_no_width(direction, radius, tolerance, &|| false)
+                .unwrap();
+            for (t, p) in corners.iter().enumerate() {
+                let normal = unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))).unwrap();
+                let facing = dot(normal, direction);
+                // The least distance from the way starting at `from`.
+                let nearest = |from: [f64; 3]| {
+                    corners
+                        .iter()
+                        .enumerate()
+                        .filter(|(s, _)| *s != t)
+                        .map(|(_, q)| {
+                            accessibility::segment_triangle_distance(
+                                from,
+                                add_scaled(from, direction, FAR),
+                                q,
+                            )
+                        })
+                        .fold(f64::INFINITY, f64::min)
+                };
+                let (mut by_ball, mut by_either) = (0, 0);
+                for (at, _) in accessibility::samples(p) {
+                    // The facets meet at 60 degrees or more: the surface's
+                    // normal is the facet's own everywhere.
+                    let rolls = facing > -accessibility::FACING
+                        && nearest(add_scaled(at, normal, radius)) >= radius - tolerance;
+                    let ray = facing > accessibility::FACING && nearest(at) > 0.0;
+                    by_ball += u32::from(rolls);
+                    by_either += u32::from(rolls || ray);
+                }
+                let what = format!("triangle {t} along {direction:?} with {radius}");
+                assert_eq!(ball[t].reached, by_ball, "{what}: a ball");
+                assert_eq!(slim[t].reached, by_either, "{what}: a tool of no width");
+                seen[usize::from(by_ball > 0)] += 1;
+            }
+        }
+    }
+    // Both answers were there to be told apart.
+    assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
 }

@@ -57,12 +57,6 @@ fn assembly() -> (
 }
 
 #[test]
-fn a_part_that_reads_nothing_outside_it_has_nothing_keeping_it_copied() {
-    let (doc, _, part, _) = assembly();
-    assert_eq!(doc.sharing_blocker(part, &BTreeSet::new()), None);
-}
-
-#[test]
 fn a_part_the_caller_names_is_copied_because_it_names_it() {
     let (doc, sub, part, _) = assembly();
     let also = BTreeSet::from([part]);

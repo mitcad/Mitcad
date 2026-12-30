@@ -75,7 +75,7 @@ impl DocState {
     /// The features that go when those of `roots` are deleted with their
     /// dependents, themselves too, and the sheet rules a Panelize takes
     /// along.
-    fn going_with(&self, roots: &BTreeSet<FeatureUid>) -> BTreeSet<FeatureUid> {
+    pub(super) fn going_with(&self, roots: &BTreeSet<FeatureUid>) -> BTreeSet<FeatureUid> {
         let mut going: BTreeSet<FeatureUid> = self
             .dependents(roots)
             .into_iter()

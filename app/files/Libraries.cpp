@@ -2,6 +2,7 @@
 #include "Libraries.hpp"
 #include "framework/ModelMessages.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <mutex>
 
@@ -74,6 +75,19 @@ QJsonObject componentQuestion(const QString& url, const QString& library, const 
     question.insert(QStringLiteral("rev"), rev);
   }
   return question;
+}
+
+bool anyLibraryFetched() {
+  // By repository (mitcad#1436): a source's clone may have been fetched
+  // under another form of its URL.
+  QStringList fetched;
+  const QJsonObject listed = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_list")}});
+  for (const QJsonValue& value : listed.value(QStringLiteral("libraries")).toArray()) {
+    fetched << repositoryKey(value.toObject().value(QStringLiteral("url")).toString());
+  }
+  const QStringList urls = LibrarySettings::load().enabledUrls();
+  return std::any_of(urls.cbegin(), urls.cend(),
+                     [&fetched](const QString& url) { return fetched.contains(repositoryKey(url)); });
 }
 
 void logLibraryNotes(const QJsonObject& answer) {
@@ -223,14 +237,6 @@ QStringList offeredLicenses() {
     if (entry.value(QStringLiteral("offered")).toBool()) {
       ids << entry.value(QStringLiteral("id")).toString();
     }
-  }
-  return ids;
-}
-
-QStringList acceptedLicenses() {
-  QStringList ids;
-  for (const QJsonValue& value : knownLicenses()) {
-    ids << value.toObject().value(QStringLiteral("id")).toString();
   }
   return ids;
 }

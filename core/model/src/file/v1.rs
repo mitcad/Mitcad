@@ -447,6 +447,8 @@ impl Converter<'_> {
                     profile_edges: None,
                     keep_appearances: false,
                     direction_by_offset: None,
+                    areas: Vec::new(),
+                    next_area: 0,
                 })
             }
             FileFeature::Fillet {

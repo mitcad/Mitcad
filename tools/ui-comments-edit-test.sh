@@ -33,7 +33,7 @@ root=$(cd "$here/.." && pwd)
 command -v jq > /dev/null || { echo "jq is required"; exit 2; }
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-comments-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-comments-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/comments-edit.mitcad
 export MITCAD_TEST_WORK=$work

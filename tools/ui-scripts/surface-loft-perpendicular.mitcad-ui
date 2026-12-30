@@ -16,9 +16,7 @@
 #      so they start the second section): two sections, a surface of two
 #      faces. The loft (Loft2, F7) opens in its panel again with the same
 #      two sections and is saved unchanged.
-# Run by tools/ui-surface-loft-perpendicular-test.sh (Linux),
-# tools/ui-windows-surface-loft-perpendicular-test.ps1 (Windows) and
-# tools/ui-macos-surface-loft-perpendicular-test.sh (macOS).
+# Run by tools/ui-surface-loft-perpendicular-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 # Seen from the side and above: the post's wall and top, the circle above

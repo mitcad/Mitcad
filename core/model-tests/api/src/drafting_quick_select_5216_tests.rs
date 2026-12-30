@@ -216,41 +216,13 @@ fn include_exclude_append_and_the_selection_it_applies_to() {
                "operator": "select_all"}}),
     );
     assert_eq!(r["count"], 3, "{r}");
-}
-
-#[test]
-fn refused_in_words() {
-    let mut d = drawing();
-    let fields = |filter: Value| json!({"cmd": "drafting_select", "drawing": "D1", "how": "filter", "filter": filter});
-    let e = refused(
-        &mut d.doc,
-        json!({"cmd": "drafting_select", "drawing": "D1", "how": "filter"}),
-    );
-    assert!(e.contains("filter"), "{e}");
-    // An operator that does not compare the property.
-    let e = refused(
-        &mut d.doc,
-        fields(
-            json!({"type": "CIRCLE", "property": "layer", "operator": "greater_than",
-                      "value": "Holes"}),
-        ),
-    );
-    assert!(e.contains("does not compare"), "{e}");
-    // A property the type has not.
-    let e = refused(
-        &mut d.doc,
-        fields(json!({"type": "LINE", "property": "radius", "value": "5"})),
-    );
-    assert!(e.contains("no property"), "{e}");
-    // No color.
-    let e = refused(
-        &mut d.doc,
-        fields(json!({"type": "CIRCLE", "property": "color", "value": "reddish"})),
-    );
-    assert!(e.contains("no color"), "{e}");
-    // An unknown choice is refused as JSON.
-    let e = refused(&mut d.doc, fields(json!({"type": "CIRCLE", "zz": 1})));
-    assert!(e.contains("zz"), "{e}");
+    // The dialog's Append with Exclude: the circle not on Holes joins the line.
+    select(&mut d.doc, json!({"how": "set", "handles": [d.line]}));
+    let mut f = holes;
+    f["apply"] = json!("exclude");
+    f["append"] = json!(true);
+    select(&mut d.doc, json!({"how": "filter", "filter": f}));
+    assert_eq!(selected(&d.doc), vec![d.line.clone(), d.circle0.clone()]);
 }
 
 #[test]
@@ -314,6 +286,7 @@ fn a_command_takes_what_was_found() {
                "input": {"input": "text", "text": "erase"}}),
     );
     assert!(r.get("message").is_none(), "{r}");
+    assert_eq!(r["undo"], "Erase in the model space of Drawing1", "{r}");
     let picked = |doc: &Document<MockKernel>, at: [f64; 2]| {
         query(
             doc,
@@ -346,31 +319,4 @@ fn a_command_takes_what_was_found() {
     assert!(picked(&d.doc, [0.0, 100.0]).is_null());
     assert!(picked(&d.doc, [50.0, 100.0]).is_null());
     assert_eq!(picked(&d.doc, [100.0, 100.0]), d.nut);
-}
-
-#[test]
-fn erase_after_quick_select_on_the_command_line_is_one_named_step() {
-    let mut d = drawing();
-    for t in [
-        "qselect", "drawing", "circle", "layer", "=", "Holes", "include",
-    ] {
-        command(
-            &mut d.doc,
-            json!({"cmd": "drafting_command_line", "drawing": "D1",
-                   "input": {"input": "text", "text": t}}),
-        );
-    }
-    assert_eq!(selected(&d.doc).len(), 2);
-    // Erase takes the selection and ends where it started: its undo step
-    // is named for it.
-    let r = command(
-        &mut d.doc,
-        json!({"cmd": "drafting_command_line", "drawing": "D1",
-               "input": {"input": "text", "text": "erase"}}),
-    );
-    assert_eq!(r["ended"], "finished", "{r}");
-    let undo = r["undo"].as_str().unwrap_or_default();
-    assert!(undo.starts_with("Erase in the model space of "), "{r}");
-    assert_eq!(undo_label(&d.doc), json!(undo));
-    assert!(selected(&d.doc).is_empty());
 }

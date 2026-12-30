@@ -608,6 +608,15 @@ void OcctViewer::setCubeHover(bool over) {
 }
 
 void OcctViewer::setCubeShown(bool shown) {
+  m_cubeWanted = shown;
+  updateCubeShown();
+}
+
+void OcctViewer::updateCubeShown() {
+  // A small pane of Multiple Viewports has no room for it (mitcad#7663).
+  const qint64 square = cubeAreaSize();
+  const bool room = !m_inPanes || 4 * square * square <= static_cast<qint64>(width()) * height();
+  const bool shown = m_cubeWanted && room;
   if (shown == m_cubeShown) {
     return;
   }

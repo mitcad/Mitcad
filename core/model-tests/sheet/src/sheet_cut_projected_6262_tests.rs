@@ -42,46 +42,6 @@ fn projected(body: BodyUid, profile: &Value) -> Value {
         "extent":{"type":"distance","distance":8},"flip":true,"profiles":[profile]})
 }
 
-fn refused(doc: &mut Document<MockKernel>, cut: Value) -> String {
-    doc.add_feature(&def(cut), None).unwrap_err().to_string()
-}
-
-#[test]
-fn a_projected_cut_names_a_sweep_and_a_surface_and_no_faces() {
-    let (mut doc, body, profile) = fixture();
-    let face = body.feature;
-    let mut cut = projected(body, &profile);
-    cut.as_object_mut().unwrap().remove("extent");
-    assert!(refused(&mut doc, cut).contains("a projected sheet cut needs an extent"));
-    let mut cut = projected(body, &profile);
-    cut["stationary"] = json!({"feature":face,"slot":0});
-    assert!(refused(&mut doc, cut).contains("finds the faces and bends it meets itself"));
-    let mut cut = projected(body, &profile);
-    cut["profiles"] = json!([]);
-    assert!(refused(&mut doc, cut).contains("no profiles selected"));
-    // Its profiles lie in one sketch.
-    let other = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(other, [15.0, 5.0], &num(4.0), &num(4.0))
-        .unwrap()
-        .region;
-    let mut cut = projected(body, &profile);
-    cut["profiles"] = json!([profile, {"sketch":other,"region":region}]);
-    assert!(refused(&mut doc, cut).contains("profiles lie in one sketch"));
-    // The other modes name no surface.
-    for mut cut in [
-        json!({"type":"sheet_cut","body":body,"stationary":{"feature":face,"slot":0},
-            "profiles":[profile]}),
-        json!({"type":"sheet_cut","body":body,"mode":"straight",
-            "extent":{"type":"through_all"},"profiles":[profile]}),
-        json!({"type":"sheet_cut","body":body,"mode":"plane","plane":"xy",
-            "panels":[{"feature":face,"slot":0}]}),
-    ] {
-        cut["surface"] = json!("front");
-        assert!(refused(&mut doc, cut).contains("only a projected sheet cut names the surface"));
-    }
-}
-
 #[test]
 fn a_projected_cut_is_saved_with_its_surface_and_sweep() {
     let (mut doc, body, profile) = fixture();

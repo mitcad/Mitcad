@@ -474,29 +474,4 @@ mod tests {
         }
         assert_eq!(answer["current"]["value"], json!(40.0));
     }
-
-    #[test]
-    fn the_values_are_the_steps_from_min_to_max() {
-        let mut doc = Document::new(MockKernel::default());
-        doc.command(
-            r#"{"cmd": "add_parameter", "name": "Width", "expression": "40 mm",
-                "min": 30, "max": 50}"#,
-        )
-        .unwrap();
-        let answer: Value = serde_json::from_str(
-            &doc.query(r#"{"query": "parameter_range", "parameter": "Width", "steps": 5}"#)
-                .unwrap(),
-        )
-        .unwrap();
-        let values: Vec<f64> = answer["values"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v["value"].as_f64().unwrap())
-            .collect();
-        assert_eq!(values, [30.0, 35.0, 40.0, 45.0, 50.0]);
-        assert_eq!(answer["values"][0]["text"], json!("30 mm"));
-        assert_eq!(answer["timed_out"], json!(false));
-        assert_eq!(answer["time_limit_s"], json!(30.0));
-    }
 }

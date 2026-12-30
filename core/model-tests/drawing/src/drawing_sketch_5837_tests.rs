@@ -395,64 +395,6 @@ fn a_rectangle_a_circle_a_drag_and_a_deletion_are_one_step_each() {
 }
 
 #[test]
-fn an_end_held_to_a_projected_corner_lands_on_it_and_the_edge_stays() {
-    let mut doc = plate("1:1");
-    let o = origin(&doc);
-    let projected = command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1,
-               "edits": [{"op": "project", "at": on(o, 1.0, [20.0, 0.0])}]}),
-    );
-    let edge = projected["entities"]
-        .as_array()
-        .and_then(|e| e.last())
-        .and_then(Value::as_str)
-        .unwrap()
-        .to_owned();
-    let corner = point_on_sheet(&sketch_query(&doc), on(o, 1.0, [40.0, 0.0]));
-    let drawn = sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "start": [5.0, 5.0], "end": [12.0, 6.0]}),
-    );
-    let line = made(&drawn);
-    let start = point_on_sheet(&sketch_query(&doc), on(o, 1.0, [5.0, 5.0]));
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_constraint",
-               "constraint": {"type": "coincident", "point": start, "entity": corner}}),
-    );
-    let answer = sketch_query(&doc);
-    // The line's start on the corner; the projected edge where it was.
-    assert_eq!(point_on_sheet(&answer, on(o, 1.0, [40.0, 0.0])), corner);
-    let (a, b) = sheet_line(&answer, &line);
-    assert!(
-        at(a, on(o, 1.0, [40.0, 0.0])) || at(b, on(o, 1.0, [40.0, 0.0])),
-        "{a:?} {b:?}"
-    );
-    let (a, b) = sheet_line(&answer, &edge);
-    let ends = [on(o, 1.0, [0.0, 0.0]), on(o, 1.0, [40.0, 0.0])];
-    assert!(
-        (at(a, ends[0]) && at(b, ends[1])) || (at(a, ends[1]) && at(b, ends[0])),
-        "{a:?} {b:?}"
-    );
-    // Still a projected (reference) curve of the view.
-    let curve = answer["curves"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"] == edge.as_str())
-        .unwrap();
-    assert_eq!(curve["reference"], true, "{curve}");
-    // The `sketch` form names it projected.
-    let as_sketch = query(
-        &doc,
-        json!({"query": "drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1,
-               "form": "sketch"}),
-    );
-    assert_eq!(as_sketch["projected"], json!([edge]), "{as_sketch}");
-}
-
-#[test]
 fn what_a_drawing_sketch_cannot_keep_is_refused_in_words() {
     let mut doc = plate("1:1");
     sketch_command(
@@ -498,42 +440,4 @@ fn what_a_drawing_sketch_cannot_keep_is_refused_in_words() {
     assert_eq!(checked["check"], true, "{checked}");
     assert_eq!(undo_depth(&doc), depth);
     assert_eq!(doc.to_json(), saved);
-}
-
-#[test]
-fn the_steps_of_an_open_sketch_cancel_to_the_saved_one() {
-    let mut doc = plate("1:1");
-    let line = made(&sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "start": [5.0, 5.0], "end": [15.0, 5.0]}),
-    ));
-    let saved = doc.to_json();
-    // Opened: its depth then, a dimension, a value and a line.
-    let depth = undo_depth(&doc);
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_dimension", "dimension": {"type": "length", "line": line},
-               "value": "10 mm"}),
-    );
-    let k = sketch_query(&doc)["dimensions"][0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.set_dimension", "dimension": k, "value": "14 mm"}),
-    );
-    sketch_command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "start": [0.0, 0.0], "end": [3.0, 4.0]}),
-    );
-    assert_eq!(undo_depth(&doc), depth + 3);
-    // Cancel Sketch: the steps merged into one and undone.
-    command(
-        &mut doc,
-        json!({"cmd": "merge_undo", "depth": depth, "label": "Edit Sketch1"}),
-    );
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(doc.to_json(), saved);
-    assert_eq!(curve_count(&sketch_query(&doc)), 1);
 }

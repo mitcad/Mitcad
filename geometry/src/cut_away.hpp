@@ -20,4 +20,12 @@ inline constexpr double kCutAwayReach = 1e-2;
 // a target that does not lie within its tool lost the target's faces.
 bool lies_within(const Shape& target, const Shape& tool);
 
+// (mitcad#7895) Whether a cut that left `piece` as one of several took the
+// target apart where the tool (within `reach` of it) is not: the target was
+// one solid whose faces hang together over their edges, and the piece does
+// not touch the tool. A cut parts such a body only along the tool, so each
+// piece of a right result touches it. False for a target whose parts met
+// only along an edge or at a point before the cut: they come apart rightly.
+bool comes_loose(const Shape& target, const Shape& piece, const Shape& tool, double reach);
+
 } // namespace mitcad::geometry::detail

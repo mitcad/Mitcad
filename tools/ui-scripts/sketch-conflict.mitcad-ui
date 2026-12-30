@@ -20,9 +20,7 @@
 # upper line at x 11.5, the fixed line at y 3, clear of its end and of the
 # centre line c3 that crosses it at y 0.
 # Run by
-# tools/ui-sketch-conflict-test.sh (Linux) and
-# tools/ui-windows-sketch-conflict-test.ps1 (Windows) and
-# tools/ui-macos-sketch-conflict-test.sh (macOS).
+# tools/ui-sketch-conflict-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '

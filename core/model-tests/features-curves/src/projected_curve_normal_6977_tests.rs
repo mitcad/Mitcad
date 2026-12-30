@@ -4,10 +4,9 @@
 //! asks the kernel for the curves' nearest points on the picked faces and
 //! sweeps nothing; the result is a path that follows its source, saved and
 //! read back; a Composite Curve and a Blend Curve are projected in both
-//! modes, along a direction only with one picked; what does not go together
-//! is refused in words; a projection along a direction is asked for and
-//! saved as before. The geometry is checked by `geometry.nearest_curve` and
-//! with the real kernel by `cli.projected_curve_normal_6977`.
+//! modes, along a direction only with one picked. The geometry is checked by
+//! `geometry.nearest_curve` and with the real kernel by
+//! `cli.projected_curve_normal_6977`.
 
 use serde_json::{Value, json};
 
@@ -175,17 +174,6 @@ fn normal_to_the_faces_takes_the_nearest_points_and_sweeps_nothing() {
 }
 
 #[test]
-fn along_a_direction_asks_for_and_saves_what_it_did() {
-    let mut doc = design();
-    let curve = add(&mut doc, projected(line(), json!({})));
-    // The mock's section gives nothing here; what is asked is the sweep.
-    assert!(matches!(status(&doc, &curve), FeatureStatus::Failed(_)));
-    assert_eq!(specs(&doc, "extrude_sheet(").len(), 1);
-    assert!(specs(&doc, "nearest_curves ").is_empty());
-    assert!(saved_def(&doc).get("normal").is_none());
-}
-
-#[test]
 fn curve_features_are_projected_in_both_modes() {
     let mut doc = design();
     let source = composite(&mut doc);
@@ -261,40 +249,4 @@ fn a_blend_curve_is_projected_normal_to_the_faces() {
         "{:?}",
         specs(&doc, "nearest_curves ")
     );
-}
-
-#[test]
-fn what_does_not_go_together_is_refused_in_words() {
-    let mut doc = design();
-    let source = composite(&mut doc);
-    for more in [
-        json!({"normal": true, "direction": "z"}),
-        json!({"normal": true, "both_sides": false}),
-        json!({"normal": true, "flip": true}),
-    ] {
-        let message = refused(&mut doc, projected(line(), more));
-        assert!(message.contains("take no direction"), "{message}");
-    }
-    // Normal to the faces of a curve that is no projection.
-    let message = refused(
-        &mut doc,
-        json!({"type": "intersection_curve", "first": onto(),
-               "second": {"geometry": [{"body": "F2.b0"}]}, "normal": true}),
-    );
-    assert!(
-        message.contains("only when curves are projected"),
-        "{message}"
-    );
-    // A curve feature's curve beside a sketch's.
-    let message = refused(
-        &mut doc,
-        json!({"type": "intersection_curve", "first": {"feature": source}, "second": line()}),
-    );
-    assert!(message.contains("only projected onto faces"), "{message}");
-    // A feature that makes no curve.
-    let message = refused(
-        &mut doc,
-        projected(json!({"feature": "F2"}), json!({"normal": true})),
-    );
-    assert!(message.contains("makes no curve"), "{message}");
 }

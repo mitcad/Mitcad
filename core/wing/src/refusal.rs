@@ -15,6 +15,10 @@ pub struct Refusal {
     pub groups: Vec<u32>,
     /// One rib of the group.
     pub rib: Option<RibKey>,
+    /// The parts beside the ribs and the spars, by their ids' letter and
+    /// number: `e1` edge stock, `k1` a skin, `l1` openings, `j1` a joint,
+    /// `c1` a control surface.
+    pub parts: Vec<(char, u32)>,
 }
 
 fn with(numbers: &mut Vec<u32>, number: u32) {
@@ -38,6 +42,20 @@ impl Refusal {
         why
     }
 
+    /// About the part with this id's letter and number, too.
+    pub fn part(why: impl Into<Self>, letter: char, number: u32) -> Self {
+        let mut why = why.into();
+        if !why.parts.contains(&(letter, number)) {
+            why.parts.push((letter, number));
+        }
+        why
+    }
+
+    /// About the edge stock with this number.
+    pub fn edge(why: impl Into<Self>, number: u32) -> Self {
+        Self::part(why, 'e', number)
+    }
+
     /// About this rib and with it its group.
     pub fn rib(why: impl Into<Self>, key: RibKey) -> Self {
         let mut why = Self::group(why, key.group);
@@ -53,6 +71,7 @@ impl From<String> for Refusal {
             spars: Vec::new(),
             groups: Vec::new(),
             rib: None,
+            parts: Vec::new(),
         }
     }
 }

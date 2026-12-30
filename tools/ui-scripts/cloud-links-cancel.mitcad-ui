@@ -8,9 +8,8 @@
 # The link carries a hand-over id the wrapper got from the stand-in
 # (mitcad#2460): MitCad reports `received`, then `cancelled`, which the
 # wrapper reads in the stand-in's state.
-# Run by tools/ui-cloud-links-test.sh (Linux), tools/ui-windows-cloud-links-
-# test.ps1 (Windows) and tools/ui-macos-cloud-links-test.sh (macOS) against
-# mitcad-cli cloud test-server --scenario links.
+# Run by tools/ui-cloud-links-test.sh (Linux) against mitcad-cli cloud
+# test-server --scenario links.
 wait-idle
 focus-dialog '^Sign In to MitCad Cloud$'
 wait-log '^Cloud sign-in: shown$'

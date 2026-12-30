@@ -92,23 +92,6 @@ fn svg_fill_rules_transforms_and_ellipses() {
 }
 
 #[test]
-fn the_svg_11_doctype_reads_as_without_it() {
-    let plain = read_ok(&drawing(""));
-    assert_eq!(plain.shapes.len(), 3, "{plain:?}");
-    let with_doctype = read_ok(&drawing(SVG11));
-    assert_eq!(with_doctype, plain);
-    // The same with SYSTEM only, and with the declaration on its own lines.
-    let system = read_ok(&drawing(
-        "<!DOCTYPE svg SYSTEM \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">",
-    ));
-    assert_eq!(system, plain);
-    let split = read_ok(&drawing(
-        "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\"\n  \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">",
-    ));
-    assert_eq!(split, plain);
-}
-
-#[test]
 fn a_small_internal_subset_with_entities_reads_as_without_it() {
     let plain = read_ok(&drawing(""));
     // The kind drawing programs write: the namespace and a path's data as

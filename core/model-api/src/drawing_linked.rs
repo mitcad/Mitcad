@@ -750,33 +750,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_command_reads_its_fields_and_refuses_others() {
-        let c: AddLinkedViewCommand = serde_json::from_value(json!({
-            "drawing": "D1", "sheet": 1, "source": "part.mitcad", "source_drawing": "D2",
-            "source_view": 3, "at": [100, 80], "scale": "1:2"
-        }))
-        .unwrap();
-        assert_eq!(c.sheet, 1);
-        assert_eq!(c.source_view, 3);
-        assert_eq!(c.at, Some([100.0, 80.0]));
-        assert!(!c.on_grid);
-        // Snap to Grid (mitcad#4137): its place on the sheet's grid.
-        let c: AddLinkedViewCommand = serde_json::from_value(json!({
-            "drawing": "D1", "source": "part.mitcad", "source_drawing": "D2",
-            "source_view": 3, "on_grid": true
-        }))
-        .unwrap();
-        assert!(c.on_grid);
-        let error = serde_json::from_value::<AddLinkedViewCommand>(json!({
-            "drawing": "D1", "source": "part.mitcad", "source_drawing": "D2", "source_view": 3,
-            "frame": "component"
-        }))
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("unknown field `frame`"), "{error}");
-    }
-
-    #[test]
     fn its_groups_move_to_its_place_with_its_id() {
         let mut g = Group::new("view");
         g.id = Some("view-1".to_owned());

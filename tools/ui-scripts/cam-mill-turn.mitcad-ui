@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # CAM mill-turn in the CNC group (mitcad#2067, app/COMMANDS.md "Live tools
 # on a lathe"), the shared input script of tools/ui-cam-mill-turn-test.sh
-# (Linux), tools/ui-windows-cam-mill-turn-test.ps1 and
-# tools/ui-macos-cam-mill-turn-test.sh, on tools/ui-scripts/cam-mill-turn.json
-# (a 40 x 30 block 10 high turned about the design's Z, a lathe with a C
-# axis and live tools on the Fanuc turning dialect):
+# (Linux), on tools/ui-scripts/cam-mill-turn.json (a 40 x 30 block 10 high
+# turned about the design's Z, a lathe with a C axis and live tools on the
+# Fanuc turning dialect):
 #
 #   1. New Setup on the lathe, the bar 2 mm over the part's radius, 1 mm
 #      to face and 5 mm behind it; canned cycles on;

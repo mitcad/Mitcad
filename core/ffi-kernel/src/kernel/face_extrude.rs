@@ -34,6 +34,8 @@ pub mod ffi {
         wall_faces2: Vec<String>,
         wall_tapers2: Vec<f64>,
         profile_offset: f64,
+        /// `FaceExtrudeSpec::direction_by_offset` (mitcad#7495).
+        direction_by_offset: bool,
     }
 
     unsafe extern "C++" {

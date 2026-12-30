@@ -367,7 +367,7 @@ release carries these assets:
 | `mitcad-<version>-windows-x64.exe` | the NSIS installer (`package`) |
 | `mitcad-<version>-windows-x64.zip` | the portable `.zip` (`package`; announce only) |
 | `Mitcad-<version>-x86_64.AppImage` | the Linux AppImage (`appimage`) |
-| `Mitcad-<version>-aarch64.AppImage` | the Linux AppImage for 64-bit ARM (`appimage` on an aarch64 machine) |
+| `Mitcad-<version>-aarch64.AppImage` | the Linux AppImage for 64-bit ARM (`appimage` on an aarch64 machine); GitHub builds it after the release, and `update-manifest.json` does not name it ([development.md](development.md#the-releases-arm-package)) |
 | `Mitcad-<version>-macos-arm64.dmg` | the macOS application disk image (`dmg`) |
 | `Mitcad-<version>-macos-x64.dmg` | the disk image of the separate Intel Mac build, once a release carries it (mitcad#2994; `tools/package-macos.sh` on an Intel Mac or `.github/workflows/macos-intel.yml`) |
 | `update-manifest.json` | the signed manifest (`update-manifest`) |
@@ -761,16 +761,15 @@ MitCad at their own server only in a test build
   the second keeps the download's state and its progress, which goes on
   there; a window opened later shows it at once; *Skip This Version* and
   *Later* in one window hide the row in every window.
-- `tools/ui-update-one-row-test.sh` (Linux), the ctests
-  `app.ui-windows-update-one-row` and `app.ui-macos-update-one-row`
-  (mitcad#1890): the shared steps `tools/ui-scripts/update-one-row.mitcad-ui`
-  with the fake offer (the test driver's step `update-fake-offer`, no
-  server, no request; every build, the Windows VM's `dev` preset too,
-  runs it). *Install*
-  in the first design's window, a second design's row shows the
-  download, the first design closed leaves the download going on in the
-  second to "downloaded"; *File › Exit* during a download asks, and
-  *Keep Downloading* keeps MitCad open until it is downloaded.
+- `tools/ui-update-one-row-test.sh` (Linux) and the ctests
+  `app.ui-windows-update-one-row` (mitcad#1890): the shared steps
+  `tools/ui-scripts/update-one-row.mitcad-ui` with the fake offer (the test
+  driver's step `update-fake-offer`, no server, no request; every build, the
+  Windows VM's `dev` preset too, runs it). *Install* in the first design's
+  window, a second design's row shows the download, the first design closed
+  leaves the download going on in the second to "downloaded"; *File › Exit*
+  during a download asks, and *Keep Downloading* keeps MitCad open until it is
+  downloaded.
 - `app.update_source_release` and `app.update_source_hooks`
   (`app/tests/update_source.cpp`, every platform): the update source
   built as a release and as a test build, whatever the build's own
@@ -947,13 +946,9 @@ the updates offer MitCad 999.0.0 without a request, installable whatever
 the installation, "downloaded" in steps over that time and then neither
 verified nor installed (*MitCad 999.0.0 is downloaded. A test's fake
 update is not installed.*). It answers *Check for Updates* also with
-`MITCAD_NO_UPDATE_CHECK` set, which the tests keep. The tests of
-*Check for Updates…* on the Updates page of Preferences
-(`tools/ui-preferences-check-updates-test.sh` and its Windows and macOS
-wrappers, mitcad#3838) unset it, because the switch disables the page's
-Channel choice, and set `updates/automatic=false` in their own settings
-instead: no start-up check, and the fake offer answers the button. No environment
-variable turns it on: only a script the driver runs (`MITCAD_TEST_INPUT`)
+`MITCAD_NO_UPDATE_CHECK` set, which the tests keep. The switch disables the
+Channel choice on the Updates page of Preferences. No environment
+variable turns the fake offer on: only a script the driver runs (`MITCAD_TEST_INPUT`)
 does, and a driver can already do anything a user can; nothing it offers
 is installed.
 

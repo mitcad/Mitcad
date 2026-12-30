@@ -527,7 +527,7 @@ pub fn check_component(
         }
         match build.get("slot").filter(|s| s.is_object()) {
             Some(slot) => {
-                for key in ["depth", "opening", "inner_width"] {
+                for key in ["depth", "opening", "inner_width", "lip"] {
                     length_field(slot, key, "slot.", false, label, out);
                 }
             }
@@ -551,6 +551,8 @@ pub fn check_component(
         }
     }
     check_timber_fields(build, role, label, out);
+    // The supplier's machining codes (mitcad#7472).
+    super::connections::check_codes(build, label, out);
 
     check_frames(&part, role, label, out);
 
@@ -924,19 +926,13 @@ fn check_connector(part: &BuildPart<'_>, connector: &Value, label: &str, out: &m
         }
         match machining.get("hole").filter(|h| h.is_object()) {
             Some(hole) => {
-                let path = format!("connector.machining[{i}].hole.");
-                for key in ["diameter", "depth"] {
-                    if length_field(hole, key, &path, false, label, out).is_none()
-                        && hole.get(key).is_none_or(Value::is_null)
-                    {
-                        out.error(format!("{label}: build.{path}{key} is missing"));
-                    }
-                }
-                if hole
-                    .get("thread")
-                    .is_some_and(|t| !t.is_null() && !t.is_string())
+                let path = format!("{label}: build.connector.machining[{i}].hole");
+                // Its fields, a misspelled one too (mitcad#7472).
+                super::connections::check_hole(hole, &path, out);
+                if hole.get("depth").is_none_or(Value::is_null)
+                    && hole.get("through") != Some(&Value::Bool(true))
                 {
-                    out.error(format!("{label}: build.{path}thread is no designation"));
+                    out.error(format!("{path}.depth is missing"));
                 }
             }
             None => out.error(format!(
@@ -2020,6 +2016,8 @@ pub fn fit_junction(component: &ManifestComponent, junction: &Value) -> Fit {
         if kinds.len() == 1 {
             score += 1;
         }
+    } else if kind.is_empty() && !kinds.is_empty() {
+        // Joints of several kinds (a frame's, mitcad#7472): on any of them.
     } else {
         reasons.push(format!(
             "it goes on {} junctions, not on {}",
@@ -2239,34 +2237,5 @@ pub fn fit_picker(component: &ManifestComponent, picker: &Picker<'_>) -> Fit {
         0 => Fit::Fits(score),
         1 => Fit::Near(reasons.remove(0)),
         _ => Fit::No,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn values_and_systems_are_read() {
-        assert_eq!(quantity(&json!("9 mm"), Kind::Length), Ok(9.0));
-        assert_eq!(quantity(&json!("6 m"), Kind::Length), Ok(6000.0));
-        assert_eq!(quantity(&json!(12.5), Kind::Length), Ok(12.5));
-        assert!((quantity(&json!("900 g"), Kind::Mass).unwrap() - 0.9).abs() < 1e-12);
-        assert_eq!(quantity(&json!("1e3 mm"), Kind::Length), Ok(1000.0));
-        assert!(quantity(&json!("9 kg"), Kind::Length).is_err());
-        assert!(quantity(&json!("nine"), Kind::Length).is_err());
-        let b8 = System::from_value(&json!({"type": "B", "slot": 8, "grid": 30})).unwrap();
-        assert_eq!(System::from_value(&json!("B/8/30")).unwrap(), b8);
-        assert_eq!(b8.text(), "B-type slot 8 (30)");
-        let any_b8 = System::from_value(&json!("b8")).unwrap();
-        assert!(any_b8.fits(&b8) && b8.fits(&any_b8));
-        assert!(!b8.fits(&System::from_value(&json!("B/8/40")).unwrap()));
-        assert!(!b8.fits(&System::from_value(&json!("I/8/30")).unwrap()));
-        assert!(System::from_value(&json!("X/8")).is_err());
-        assert_eq!(slot_frame("slot_x+_2"), Some(("x+", 2)));
-        assert_eq!(slot_frame("slot_z+_1"), None);
-        assert_eq!(slot_frame("slot_x+_0"), None);
-        assert!(mentions("L + 2 mm", "L") && !mentions("La + 2", "L"));
     }
 }

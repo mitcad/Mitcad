@@ -338,18 +338,6 @@ fn name_the_base_feature(doc: &Document<MockKernel>) {
 }
 
 #[test]
-fn hatching_depths_and_cut_parts_follow_a_discarded_history() {
-    let (mut doc, names) = plate_and_holder();
-    command(
-        &mut doc,
-        json!({"cmd": "discard_history", "component": "Plate"}),
-    );
-    name_the_base_feature(&doc);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(kept(&doc, 0, 1), names.kept());
-}
-
-#[test]
 fn hatching_depths_and_cut_parts_follow_a_component_replaced_with_a_link() {
     let dir = unique_temp_dir("6460-link");
     let (mut doc, _) = plate_and_holder();

@@ -5,15 +5,13 @@
 # check-all sources: tools/ui-scripts/drafting-dialogs.mitcad-ui tools/ui-scripts/drafting-dialogs.json tools/ui-scripts/drafting-images-plan.json tools/ui-scripts/drafting-images-site.png
 # The Quick Select and Image Adjust dialogs of 2D drafting (mitcad#5453)
 # through the real UI, the shared input script
-# tools/ui-scripts/drafting-dialogs.mitcad-ui (also run by
-# tools/ui-windows-drafting-dialogs-test.ps1 and
-# tools/ui-macos-drafting-dialogs-test.sh) on the design that mitcad-cli
+# tools/ui-scripts/drafting-dialogs.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/drafting-dialogs.json), saved beside site.png and
-# plan.pdf (tools/ui-scripts/drafting-images-plan.json plotted by
-# mitcad-cli): Quick Select from the Drafting tab, typed and from the
-# panel; Image Adjust from the drawing area's menu (its preview, Cancel),
-# typed and from the Properties section (one undo step each); PDF Adjust's
-# Monochrome, and its Cancel.
+# plan.pdf (tools/ui-scripts/drafting-images-plan.json plotted by mitcad-cli):
+# Quick Select from the Drafting tab, typed and from the panel; Image Adjust
+# from the drawing area's menu (its preview, Cancel), typed and from the
+# Properties section (one undo step each); PDF Adjust's Monochrome, and its
+# Cancel.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-dialogs-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-dialogs.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-dialogs.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-dialogs.json" --save "$work/drafting.mitcad" || exit 1
 # The image and the PDF page beside the design.

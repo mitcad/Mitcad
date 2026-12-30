@@ -42,8 +42,7 @@
 #     mm) for the blocks' caps, and for a 2000 x 1000 x 500 mm block cut
 #     across and turned 30 degrees and flipped, by the shared input script
 #     tools/ui-scripts/section-caps.mitcad-ui on the design that mitcad-cli
-#     makes (tools/ui-scripts/section-caps.json; also run by
-#     tools/ui-windows-section-caps-test.ps1).
+#     makes (tools/ui-scripts/section-caps.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-caps-test.sh [screenshot.png]

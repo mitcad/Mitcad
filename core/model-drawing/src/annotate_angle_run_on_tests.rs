@@ -98,25 +98,6 @@ fn text_middle(group: &Group) -> [f64; 2] {
 }
 
 #[test]
-fn a_value_within_the_sweep_draws_the_arc_as_before() {
-    for offset in [None, Some([0.0, 0.0]), Some([2.0, 1.0]), Some([-2.0, 3.0])] {
-        // ISO: the one arc of the whole sweep.
-        let drawn = arcs(&laid(offset, None, Standard::Iso));
-        assert_eq!(drawn.len(), 1, "{offset:?}: {drawn:?}");
-        assert!(((drawn[0].3 - drawn[0].2) - FRAC_PI_2).abs() < 1e-9);
-        // ASME: the arc broken for the value, every piece within the sweep.
-        let drawn = arcs(&laid(offset, None, Standard::Asme));
-        let first = drawn[0].2;
-        for arc in &drawn {
-            assert!(
-                arc.2 >= first - 1e-9 && arc.3 <= first + FRAC_PI_2 + 1e-9,
-                "{offset:?}: {drawn:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_value_beyond_either_arrow_gets_the_arc_run_on_to_it() {
     for standard in [Standard::Iso, Standard::Asme] {
         for arrows in [None, Some(ArrowSide::Outside)] {

@@ -7,12 +7,11 @@
 # check-all sources: tools/ui-scripts/insert-component-wait-common.json
 # Insert Component without a wait before its dialog (mitcad#6373, cloud
 # report 2398), through the real UI in the Floating layout, with the shared
-# input script tools/ui-scripts/insert-component-wait.mitcad-ui (also run
-# by tools/ui-windows-insert-component-wait-test.ps1): a design of two
-# sketches chosen in the project picker, and dropped from the Projects
-# panel while a job computes the model, both while the project's own read
-# is held. The dialog comes with the read still held and without the
-# design evaluated, and the drop says what it waits for.
+# input script tools/ui-scripts/insert-component-wait.mitcad-ui: a design of
+# two sketches chosen in the project picker, and dropped from the Projects
+# panel while a job computes the model, both while the project's own read is
+# held. The dialog comes with the read still held and without the design
+# evaluated, and the drop says what it waits for.
 #
 # The designs are the reporter's two where the private test files have them
 # (MITCAD_MITCAD_REPORTED, cloud-2398/, the archive 062f94aa; never

@@ -65,9 +65,12 @@ inline QString runningVersion(const char* built) {
 
 // What a window's title ends with: "MitCad 0.94.0", or "MitCad Trial —
 // simulation".
-inline QString windowProgramText(const QString& version) {
-  return trialIdentity() ? QStringLiteral("MitCad Trial — %1").arg(trialIdentity()->channel)
-                         : QStringLiteral("MitCad %1").arg(version);
+// `experimental`: started with --experimental (mitcad#7998), which stands
+// after it: "MitCad 0.94.0 Experimental".
+inline QString windowProgramText(const QString& version, bool experimental = false) {
+  const QString program = trialIdentity() ? QStringLiteral("MitCad Trial — %1").arg(trialIdentity()->channel)
+                                          : QStringLiteral("MitCad %1").arg(version);
+  return experimental ? program + QStringLiteral(" Experimental") : program;
 }
 
 // The trial's kind, commit and channel in one line for reports and logs;

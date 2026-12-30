@@ -6,11 +6,9 @@
 # check-all sources: tools/ui-scripts/drafting-dwg-open.mitcad-ui
 # File › Open of a .dwg with 2D content (mitcad#4752) through the real UI,
 # the shared input script tools/ui-scripts/drafting-dwg-open.mitcad-ui
-# (also run by tools/ui-windows-drafting-dwg-open-test.ps1 and
-# tools/ui-macos-drafting-dwg-open-test.sh) on the DWG reader's 2D test
-# drawing that mitcad-cli writes (R2018): it opens through the import
-# process as a design with the drawing plan, and its Model tab draws the
-# proxy entity's graphics and the multileader's leader.
+# on the DWG reader's 2D test drawing that mitcad-cli writes (R2018): it opens
+# through the import process as a design with the drawing plan, and its Model
+# tab draws the proxy entity's graphics and the multileader's leader.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-dwg-open-test.sh
@@ -20,7 +18,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-dwg-open.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-dwg-open.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" import-dwg --write-test "$work/plan.dwg" --version R2018 --case 2d > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail 'cannot write the 2D test drawing'; exit 1; }

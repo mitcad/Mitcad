@@ -17,7 +17,6 @@
 # No browser opens: MITCAD_TEST_LOG_URLS=1 (ui-test-lib.sh) logs the
 # address instead. The ctest repo.guide-size keeps the guide's files small
 # enough for GitHub to show.
-# The Windows counterpart is tools/ui-windows-user-guide-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-user-guide-test.sh

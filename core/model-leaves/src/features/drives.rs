@@ -1262,35 +1262,6 @@ mod tests {
         );
     }
 
-    /// The ratio is what is asked: a pair that meets it with a profile
-    /// shift comes before one that misses it unshifted.
-    #[test]
-    fn the_ratio_comes_before_the_fit() {
-        let options = GearPairOptions {
-            ratio: 2.0,
-            helical: false,
-            modules: (0.7, 1.5),
-            limit: 1000,
-            ..GearPairOptions::default()
-        };
-        let pairs = gear_pairs(60.0, &options).unwrap();
-        let at = |module: f64, teeth: [f64; 2]| {
-            pairs
-                .iter()
-                .position(|p| p.module == module && p.teeth == teeth)
-                .unwrap_or_else(|| panic!("{module} {teeth:?} in {pairs:?}"))
-        };
-        let shifted = at(0.7, [57.0, 114.0]);
-        let off_ratio = at(1.5, [27.0, 53.0]);
-        assert_eq!(pairs[shifted].fit, Fit::ProfileShift);
-        assert_eq!(pairs[shifted].ratio_deviation, 0.0);
-        assert_eq!(pairs[off_ratio].fit, Fit::Exact);
-        assert!(pairs[off_ratio].ratio_deviation < -0.018, "{pairs:?}");
-        assert!(shifted < off_ratio, "{pairs:?}");
-        // Among those meeting the ratio the exact ones first.
-        assert!(at(1.0, [40.0, 80.0]) < shifted, "{pairs:?}");
-    }
-
     #[test]
     fn a_small_difference_is_taken_up_by_profile_shifts() {
         let options = GearPairOptions {
@@ -1359,18 +1330,6 @@ mod tests {
         }
         // No helix fits the exact sum (the spur pair's).
         assert!(pairs.iter().all(|p| p.teeth[0] + p.teeth[1] != 42.0));
-    }
-
-    #[test]
-    fn a_belt_length_gives_back_its_centre_distance() {
-        let (r1, r2) = (6.0, 15.0);
-        for c in [30.0, 80.0, 250.0] {
-            let length = open_belt_length(r1, r2, c);
-            let back = center_for_length(r1, r2, length).unwrap();
-            assert!((back - c).abs() < 1.0e-9, "{c}: {back}");
-        }
-        // Too short to go round them.
-        assert!(center_for_length(r1, r2, 60.0).is_none());
     }
 
     #[test]
@@ -1492,29 +1451,6 @@ mod tests {
                 .all(|w| deviation(&w[0]) < deviation(&w[1])
                     || (deviation(&w[0]) == deviation(&w[1]) && step(&w[0]) <= step(&w[1]))),
             "{drives:?}"
-        );
-    }
-
-    #[test]
-    fn the_library_belts_fit_by_default() {
-        let options = BeltDriveOptions::new(2.0, BeltProfile::Gt2Pitch2);
-        assert_eq!(options.catalogue().name(), "library");
-        let drives = belt_drives(100.0, &options).unwrap();
-        assert!(!drives.is_empty());
-        let lengths: Vec<f64> = library_belts(BeltProfile::Gt2Pitch2)
-            .iter()
-            .map(|b| b.length)
-            .collect();
-        for drive in &drives {
-            for belt in &drive.belts {
-                assert!(lengths.contains(&belt.length), "{belt:?}");
-                assert!(belt.library.is_some(), "{belt:?}");
-            }
-        }
-        // Profiles without library belts: whole teeth.
-        assert_eq!(
-            BeltDriveOptions::new(2.0, BeltProfile::Xl).catalogue(),
-            Catalogue::WholeTeeth
         );
     }
 

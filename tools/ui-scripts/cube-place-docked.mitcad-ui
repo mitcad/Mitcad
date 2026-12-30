@@ -10,8 +10,7 @@
 #      click on its top face turns to Top (picked at its new place).
 #   5. A smaller window keeps it at the lower left (its anchor).
 #   6. A double-click on its handle: back at the default place.
-# Run by tools/ui-cube-place-test.sh (Linux) and
-# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+# Run by tools/ui-cube-place-test.sh (Linux).
 wait-idle 30
 window-resize 1560 900
 command view.iso

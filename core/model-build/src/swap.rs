@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::connect::evaluated;
-use crate::parts::{as_input, designation, inherit_appearance};
+use crate::parts::{as_input, chosen_standard, designation, inherit_appearance};
 use crate::place::{PartInput, SourceUse, edit_part, own_frame, refuse};
 use crate::prelude::*;
 use crate::wood::{Fastening, Members, WoodSize, axis_frame};
@@ -21,6 +21,7 @@ use crate::{BuildRole, SourceId};
 use mitcad_model::features::{FeatureDef, FrameOverride, GeomRef};
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
+use mitcad_model::standards_region::ChosenStandard;
 use mitcad_model::{DocState, Document, ModelError};
 
 /// The fields of `build_swap_fasteners`.
@@ -59,6 +60,8 @@ struct Swap {
     own: Option<String>,
     own_override: Option<FrameOverride>,
     name: String,
+    /// The standard it is named by (mitcad#7938).
+    standard: Option<ChosenStandard>,
 }
 
 /// The document's BUILD methods of this block, as an extension trait
@@ -220,8 +223,26 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
                 };
                 (own.clone(), kept)
             };
-            let shown = designation(&source.def, config.as_deref(), &BTreeMap::new());
+            // The same component in another size keeps its own standard,
+            // another one takes that of the region given (mitcad#7938).
+            let same = info.source.as_ref().is_some_and(|s| {
+                s.library.library == source.def.library.library
+                    && s.library.component == source.def.library.component
+            });
+            let standard = if same {
+                info.record.standard.clone()
+            } else {
+                let region = source.region;
+                chosen_standard(&source.def, config.as_deref(), &BTreeMap::new(), region)
+            };
+            let shown = designation(
+                &source.def,
+                config.as_deref(),
+                &BTreeMap::new(),
+                standard.as_ref(),
+            );
             swaps.push(Swap {
+                standard,
                 component,
                 part,
                 joint,
@@ -270,6 +291,10 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
         self.taken_back_if_failed(|doc| {
             let out = doc.apply(|state| {
                 let id = source_id(state, &source);
+                // The rows' standards, for a source saved without them.
+                if !source.new && swaps.iter().any(|s| s.standard.is_some()) {
+                    state.library_sources.keep(&source.def);
+                }
                 for swap in &swaps {
                     edit_part(state, swap.part, |def| {
                         def.source = id;
@@ -288,6 +313,7 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
                         && let Some(record) = c.build.as_mut()
                     {
                         record.source = Some(id);
+                        record.standard = swap.standard.clone();
                     }
                     if state.assembly.name(swap.component) != swap.name {
                         let name = state.free_component_name(&swap.name);
@@ -365,6 +391,7 @@ impl<K: Kernel> SwapCrateOps<K> for Document<K> {
             source: None,
             parameters: part.parameters.clone(),
             section: None,
+            standards_region: part.standards_region,
         }
     }
 

@@ -26,8 +26,7 @@
 #      x = 40 (SheetRip2, F20).
 #   8. SheetRip2 opened again: the Point replaced by a point clicked on the
 #      edge itself, kept as a place along it.
-# Run by tools/ui-sheet-corner-seam-rip-test.sh (Linux) and
-# tools/ui-windows-sheet-corner-seam-rip-test.ps1 (Windows).
+# Run by tools/ui-sheet-corner-seam-rip-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

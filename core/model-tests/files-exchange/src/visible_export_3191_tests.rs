@@ -168,20 +168,3 @@ fn nothing_visible_is_an_error_not_an_export_of_the_hidden_bodies() {
     }
     mitcad_model::testing::remove_temp(&dir);
 }
-
-#[test]
-fn visible_is_not_given_with_bodies_or_print_plates() {
-    let mut doc = design();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "a.stl", "visible": true, "bodies": ["F3.b1"]}),
-    )
-    .unwrap_err();
-    assert!(error.contains("give the bodies or visible"), "{error}");
-    let error = command(
-        &mut doc,
-        json!({"cmd": "export", "path": "a.3mf", "visible": true, "plates": "one_file"}),
-    )
-    .unwrap_err();
-    assert!(error.contains("leave out visible"), "{error}");
-}

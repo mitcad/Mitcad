@@ -11,10 +11,15 @@
 //     uiIconSize(); the icons are drawn from their SVG sources at that size.
 //     The icons Qt's style sizes (menus, combo boxes, line edits' actions)
 //     follow it through IconSizeStyle (IconSizeStyle.hpp, mitcad#1561).
+//   - Command panel icon size (mitcad#7665), likewise, in the place of Icon
+//     size for a command's panel alone (panelIconSize() and
+//     framework/PanelIcons.hpp); none chosen (the default): Icon size there
+//     too.
 //   - Font: the system's (empty, the default) or an installed family,
 //     the application font's family at Text size's point size.
 // Kept in the application's settings (appearance/textSize,
-// appearance/iconSize, appearance/fontFamily) and applied when MitCad
+// appearance/iconSize, appearance/commandPanelIconSize,
+// appearance/fontFamily) and applied when MitCad
 // starts (applyTextAndIconSize, after the application object exists and
 // before the first window); a change takes effect at the next start.
 //
@@ -36,6 +41,9 @@ inline constexpr int kUiSizeMinimum = 80;
 inline constexpr int kUiSizeMaximum = 200;
 inline constexpr int kUiSizeStep = 5;
 inline constexpr int kDefaultUiSize = 100;
+// Command panel icon size (mitcad#7665) while none is chosen: the panel's
+// icons are at Icon size.
+inline constexpr int kPanelIconSizeUnset = 0;
 
 // The corner radii (mitcad#1990, docs/ui-conventions.md "Corners"): one for
 // every card and bar (the top bar's pills, the toolbar panel's card and its
@@ -56,6 +64,13 @@ namespace ui_sizes_detail {
 // This run's Text size and Icon size in percent (applyTextAndIconSize).
 inline int textPercent = kDefaultUiSize;
 inline int iconPercent = kDefaultUiSize;
+// This run's Command panel icon size in percent (mitcad#7665), or
+// kPanelIconSizeUnset.
+inline int panelIconPercent = kPanelIconSizeUnset;
+// `pixels` at `percent`, rounded to whole pixels (at least 1).
+inline int atPercent(int pixels, int percent) {
+  return percent == kDefaultUiSize ? pixels : std::max(1, (pixels * percent + 50) / 100);
+}
 // The system's own text size in percent (applySystemTextSize, mitcad#2956):
 // Windows' Accessibility › Text size, which makes the font Qt reads from
 // the system larger before Text size; 100 elsewhere.
@@ -69,10 +84,7 @@ inline bool fontChosen = false;
 
 // A fixed icon size of the code, in logical pixels, at this run's Icon
 // size (at least 1).
-inline int uiIconSize(int pixels) {
-  const int percent = ui_sizes_detail::iconPercent;
-  return percent == kDefaultUiSize ? pixels : std::max(1, (pixels * percent + 50) / 100);
-}
+inline int uiIconSize(int pixels) { return ui_sizes_detail::atPercent(pixels, ui_sizes_detail::iconPercent); }
 inline QSize uiIconSize(int width, int height) { return QSize(uiIconSize(width), uiIconSize(height)); }
 inline QSize uiIconSize(const QSize& size) { return uiIconSize(size.width(), size.height()); }
 
@@ -83,6 +95,23 @@ inline QSize uiIconSize(const QSize& size) { return uiIconSize(size.width(), siz
 inline int uiRoomSize(int pixels) {
   const int text = (ui_sizes_detail::textPercent * ui_sizes_detail::systemPercent + 50) / 100;
   const int percent = std::max(text, ui_sizes_detail::iconPercent);
+  return percent <= kDefaultUiSize ? pixels : (pixels * percent + 50) / 100;
+}
+
+// Command panel icon size (mitcad#7665): the percent a command's panel draws
+// its icons at, the one chosen for it, else Icon size.
+inline bool panelIconSizeChosen() { return ui_sizes_detail::panelIconPercent != kPanelIconSizeUnset; }
+inline int panelIconPercent() {
+  return panelIconSizeChosen() ? ui_sizes_detail::panelIconPercent : ui_sizes_detail::iconPercent;
+}
+// uiIconSize for an icon of a command's panel.
+inline int panelIconSize(int pixels) { return ui_sizes_detail::atPercent(pixels, panelIconPercent()); }
+inline QSize panelIconSize(int width, int height) { return QSize(panelIconSize(width), panelIconSize(height)); }
+// uiRoomSize for a button of a command's panel that holds one of its icons:
+// with the larger of the text's size and the panel's icons.
+inline int panelRoomSize(int pixels) {
+  const int text = (ui_sizes_detail::textPercent * ui_sizes_detail::systemPercent + 50) / 100;
+  const int percent = std::max(text, panelIconPercent());
   return percent <= kDefaultUiSize ? pixels : (pixels * percent + 50) / 100;
 }
 
@@ -115,6 +144,8 @@ inline int commandPanelWidth(int remembered) { return std::max(remembered, comma
 
 // A kept value as a size: 80 to 200 in steps of 5, else 100.
 int uiSizeFromValue(const QVariant& value);
+// A kept Command panel icon size: likewise, else kPanelIconSizeUnset.
+int panelIconSizeFromValue(const QVariant& value);
 
 // The sizes and the family kept in `settings`; without one, the
 // application's (QSettings).
@@ -122,6 +153,9 @@ int savedTextSize(const QSettings& settings);
 int savedTextSize();
 int savedIconSize(const QSettings& settings);
 int savedIconSize();
+// kPanelIconSizeUnset: none chosen.
+int savedPanelIconSize(const QSettings& settings);
+int savedPanelIconSize();
 // Empty: the system's font.
 QString savedFontFamily(const QSettings& settings);
 QString savedFontFamily();
@@ -132,6 +166,9 @@ bool saveTextSize(QSettings& settings, int percent);
 bool saveTextSize(int percent);
 bool saveIconSize(QSettings& settings, int percent);
 bool saveIconSize(int percent);
+// kPanelIconSizeUnset takes the choice back.
+bool savePanelIconSize(QSettings& settings, int percent);
+bool savePanelIconSize(int percent);
 bool saveFontFamily(QSettings& settings, const QString& family);
 bool saveFontFamily(const QString& family);
 
@@ -139,6 +176,7 @@ bool saveFontFamily(const QString& family);
 struct TextAndIconSize {
   int textPercent = kDefaultUiSize;
   int iconPercent = kDefaultUiSize;
+  int panelIconPercent = kPanelIconSizeUnset;
   // The family asked for (empty: the system's) and whether it is
   // installed; one that is not leaves the system's font.
   QString family;
@@ -146,10 +184,11 @@ struct TextAndIconSize {
 };
 
 // After the application object exists, before the first window: the
-// application font at Text size (and the chosen family), and uiIconSize at
-// Icon size. At 100 % with the system's font the application font is not
-// touched.
-TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QString& family);
+// application font at Text size (and the chosen family), uiIconSize at
+// Icon size and panelIconSize at Command panel icon size. At 100 % with the
+// system's font the application font is not touched.
+TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QString& family,
+                                     int panelPercent = kPanelIconSizeUnset);
 TextAndIconSize applyTextAndIconSize();
 
 // The system's own text size (mitcad#2956, GitHub mitcad/Mitcad#960), before
@@ -167,7 +206,8 @@ struct SystemTextSize {
 SystemTextSize applySystemTextSize();
 
 // "Text size 80%, Icon size 150%, Font DejaVu Sans" (or "Font the
-// system's", "Font X (not installed; the system's)").
+// system's", "Font X (not installed; the system's)"), and ", Command panel
+// icon size 150%" after it while one is chosen.
 QString textAndIconSizeDescription(const TextAndIconSize& sizes);
 
 // "DejaVu Sans, 7.2 pt (Text size 80% of 9 pt)": the application font's

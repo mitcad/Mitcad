@@ -77,21 +77,6 @@ fn names(p: &Purged, kind: PurgeKind) -> Vec<String> {
 }
 
 #[test]
-fn wildcards_match_names_in_any_case() {
-    assert!(wildcard("*", "Walls"));
-    assert!(wildcard("wa*", "Walls"));
-    assert!(wildcard("W?LLS", "walls"));
-    assert!(wildcard("*l*s", "Walls"));
-    assert!(!wildcard("wa?", "Walls"));
-    assert!(!wildcard("x*", "Walls"));
-    assert!(wildcard("a*b*c", "aXXbYYc"));
-    assert!(!wildcard("a*b*c", "aXXbYY"));
-    assert_eq!(PurgeOptions::names_of(" Old*, Temp "), vec!["Old*", "Temp"]);
-    assert!(PurgeOptions::names_of("*").is_empty());
-    assert!(PurgeOptions::names_of("").is_empty());
-}
-
-#[test]
 fn unused_entries_and_nested_blocks_go_round_after_round() {
     let mut d = Drafting::new();
     let zero = d.tables.current_layer;

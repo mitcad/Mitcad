@@ -26,6 +26,8 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 
+#include "measured_distance.hpp"
+
 namespace mitcad::geometry::detail {
 namespace {
 
@@ -107,6 +109,7 @@ std::optional<SeamMeeting> tool_at_seam(const TopoDS_Face& face, const TopoDS_Sh
     return std::nullopt;
   }
   std::optional<SeamMeeting> nearest;
+  DistanceTo to_tool(tool);
   ShapeMap seen;
   for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
     const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
@@ -114,7 +117,7 @@ std::optional<SeamMeeting> tool_at_seam(const TopoDS_Face& face, const TopoDS_Sh
       continue;
     }
     seen.Add(edge);
-    BRepExtrema_DistShapeShape distance(edge, tool);
+    const BRepExtrema_DistShapeShape& distance = to_tool.measure(edge);
     if (!distance.IsDone() || distance.NbSolution() < 1 || distance.Value() > kNearSeam) {
       continue;
     }
@@ -139,7 +142,7 @@ std::optional<WideOperandEdge> wide_edge_at_tool(const std::vector<TopoDS_Shape>
   if (inputs.size() < 2) {
     return std::nullopt;
   }
-  const TopoDS_Shape& tool = inputs.back();
+  DistanceTo to_tool(inputs.back());
   std::optional<WideOperandEdge> found;
   for (std::size_t i = 0; i + 1 < inputs.size(); ++i) {
     for (TopExp_Explorer it(inputs[i], TopAbs_EDGE); it.More(); it.Next()) {
@@ -148,7 +151,7 @@ std::optional<WideOperandEdge> wide_edge_at_tool(const std::vector<TopoDS_Shape>
       if (tolerance <= kWidenedOperand || (found && tolerance <= found->tolerance)) {
         continue;
       }
-      BRepExtrema_DistShapeShape distance(edge, tool);
+      const BRepExtrema_DistShapeShape& distance = to_tool.measure(edge);
       if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= tolerance) {
         found = WideOperandEdge{tolerance, edge};
       }

@@ -42,11 +42,13 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../framework/TextFieldKeys.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../mcp/LogNames.hpp"
 #include "../view/PickList.hpp"
 #include "DraftBackground.hpp"
+#include "DraftTypedKey.hpp"
 #include "StaleView.hpp"
 #include "TitleBlockEditor.hpp"
 #include "ViewName.hpp"
@@ -4542,26 +4544,29 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
   QPen mark(hoverMark, kHoverMarkWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
   mark.setCosmetic(true);
   painter.setBrush(Qt::NoBrush);
-  QJsonArray marks = m_hoverMarks;
-  const qsizetype hovered = marks.size();
+  // From below: what Re-attach has not confirmed yet (mitcad#7753), in the
+  // hover's color, the hover's own, and the picks made, which stay whole
+  // where they lie on one of the others.
+  QJsonArray marks;
+  QJsonArray made;
   for (const QJsonValue& value : m_pickMarks) {
+    (value.toObject().value(QStringLiteral("pending")).toBool() ? marks : made).append(value);
+  }
+  const qsizetype pending = marks.size();
+  for (const QJsonValue& value : m_hoverMarks) {
+    marks.append(value);
+  }
+  const qsizetype unpicked = marks.size();
+  for (const QJsonValue& value : std::as_const(made)) {
     marks.append(value);
   }
   for (qsizetype i = 0; i < marks.size(); ++i) {
-    const bool picked = i >= hovered;
+    const bool picked = i >= unpicked;
     const QJsonObject item = marks.at(i).toObject();
-    // The pick Re-attach asks for next (mitcad#6962): dashed, apart from
-    // the picks made.
-    const bool asked = picked && item.value(QStringLiteral("asked")).toBool();
-    if (asked) {
-      mark.setDashPattern({2.0, 1.0});
-      mark.setCapStyle(Qt::FlatCap);
-    } else {
-      mark.setStyle(Qt::SolidLine);
-      mark.setCapStyle(Qt::RoundCap);
-    }
+    // The one a click replaces or Enter keeps: wider.
+    const double wider = i < pending && item.value(QStringLiteral("asked")).toBool() ? kAskedMarkMargin : 0.0;
     mark.setColor(picked ? pickMark : hoverMark);
-    mark.setWidthF(markWidth(item, picked));
+    mark.setWidthF(markWidth(item, picked) + 2.0 * wider);
     painter.setPen(mark);
     if (item.contains(QStringLiteral("outline"))) {
       // A line of the body the hover's pick is on (mitcad#1691), under
@@ -4613,12 +4618,12 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
       painter.save();
       QColor fill = mark.color();
       fill.setAlpha(230);
-      QPen ring(asked ? fill : QColor(Qt::white), asked ? kPickMarkWidth : 1.5);
+      QPen ring(QColor(Qt::white), 1.5);
       ring.setCosmetic(true);
       painter.setPen(ring);
-      painter.setBrush(asked ? QColor(Qt::white) : fill);
-      painter.drawEllipse(toWidget(pointOf(item.value(QStringLiteral("point")))), kCornerMarkerRadius,
-                          kCornerMarkerRadius);
+      painter.setBrush(fill);
+      const double radius = kCornerMarkerRadius + wider;
+      painter.drawEllipse(toWidget(pointOf(item.value(QStringLiteral("point")))), radius, radius);
       painter.restore();
     }
   }
@@ -6433,6 +6438,12 @@ bool DrawingSheetView::event(QEvent* event) {
       event->accept();
       return true;
     }
+    // So is what is typed then, whatever shortcut shares the letter
+    // (mitcad#7747).
+    if (typedForDraft(key)) {
+      event->accept();
+      return true;
+    }
     // Copy and Paste of drawing items (mitcad#3651) with no tool on.
     if (m_pick == SheetPick::None && m_blockEditor == nullptr &&
         (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste))) {
@@ -6441,6 +6452,20 @@ bool DrawingSheetView::event(QEvent* event) {
     }
   }
   return QWidget::event(event);
+}
+
+bool DrawingSheetView::typedForDraft(const QKeyEvent* key) const {
+  // AltGr's characters too: the @ of a relative point on many keyboards.
+  if (!isDraftTypedKey(key->modifiers(), key->text()) &&
+      !typesWithAltGr(key->modifiers(), key->text(), currentTypingPlatform())) {
+    return false;
+  }
+  if (m_draftKeyTarget == nullptr || !m_draftKeyTarget->isVisible() || !draftRuns()) {
+    return false;
+  }
+  // A field open over the sheet keeps the keyboard, also for a key it left.
+  const QWidget* focus = window()->focusWidget();
+  return focus == nullptr || focus == this || !isAncestorOf(focus);
 }
 
 bool DrawingSheetView::cancelPicks() {
@@ -6509,6 +6534,19 @@ void DrawingSheetView::keyPressEvent(QKeyEvent* event) {
       emit pasteRequested(m_pointer, m_pointerIn);
       return;
     }
+  }
+  // What is typed while a drafting command runs is the command line's, which
+  // takes the keys (mitcad#7747: Text's height, rotation and text after the
+  // click of its start point went nowhere).
+  if (typedForDraft(event)) {
+    // The Shift or Alt of the character was no free drag: the sheet does not
+    // get its release, so the point snaps again now.
+    if (dragsFreely(event->modifiers())) {
+      askDraftSnap(Qt::NoModifier);
+    }
+    m_draftKeyTarget->setFocus(Qt::OtherFocusReason);
+    QCoreApplication::sendEvent(m_draftKeyTarget, event);
+    return;
   }
   if (!unmodified(event)) {
     QWidget::keyPressEvent(event);

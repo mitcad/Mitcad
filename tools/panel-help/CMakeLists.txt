@@ -4,12 +4,14 @@
 # less its unit tests), and each command's User Guide section that the
 # panel's Help button opens is a heading the guide has once
 # (check-guide-sections.py, app/commands/GuideSections.cpp against the
-# guide's chapters docs/user-guide/*.md, mitcad#5699). The commands name
+# guide's chapters docs/user-guide/*.md, mitcad#5699, and the unfinished
+# features' in docs/user-guide/experimental/, mitcad#7998). The commands name
 # what they read, each chapter file by its name, so that check-all's
 # fingerprint reruns them when any of it changes.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-  file(GLOB mitcad_guide_chapter_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md")
+  file(GLOB mitcad_guide_chapter_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md"
+       "${PROJECT_SOURCE_DIR}/docs/user-guide/experimental/*.md")
   list(SORT mitcad_guide_chapter_files)
   add_test(NAME repo.panel-tooltips
            COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-panel-tooltips.py"

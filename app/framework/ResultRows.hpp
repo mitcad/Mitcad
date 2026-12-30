@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QFrame>
 #include <QHash>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 
@@ -16,6 +17,7 @@
 
 class QEvent;
 class QHBoxLayout;
+class QKeyEvent;
 class QLabel;
 class QPaintEvent;
 class QPushButton;
@@ -87,6 +89,23 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // group folded at first (Inspection::Group::folded) and one with a key stay
 // as the user left them. With a copy text the menu has Copy All, logged
 // "Panel <command> result copied all: <n> lines".
+// An answer with row commands is reached with the keyboard too (mitcad#7579),
+// a click leaving the keyboard where it is: Tab stops at the list's rows (one
+// stop: the row last had, else the chosen one, else the first), at each
+// group's header, an unfolded group's rows and the buttons. Up, Down, Home
+// and End go from row to row and header to header. Space chooses a row as a
+// click does and Shift+Space or Ctrl+Space beside those chosen, logged "Panel
+// <command> result <key> chosen with the keyboard"; the Menu key and
+// Shift+F10 open the row's context menu; Space folds and unfolds a group.
+// Enter and Esc stay the panel's. The row (its smaller line with it) or the
+// header that has the keyboard has a ring in the accent around it, where
+// hover and a chosen row fill theirs. A new answer keeps the keyboard at the
+// same row, header or button, else at what took its place. A row's
+// accessible name is its name, its value and its smaller line; it is a list
+// item, selected while it is chosen. The title that sorts the rows is a stop
+// of its own before the list (mitcad#7584), with the headers' ring: Space
+// there sorts the other way and the keyboard stays on it, Down goes to the
+// first row. Its accessible description is the order now.
 class ResultRows : public QFrame {
   Q_DECLARE_TR_FUNCTIONS(mitcad::ResultRows)
 
@@ -166,8 +185,23 @@ public:
     int unit = -1;    // the unit's column; -1: none
   };
   std::optional<ValuePlace> valuePlace(const QString& key) const;
+  // A stop of Tab in an answer with row commands (mitcad#7579) and what the
+  // log calls it: "header <title>", "result <key>", "group <n>", a button's
+  // text.
+  struct TabStop {
+    QWidget* widget = nullptr;
+    QString id;
+  };
+  // The stops shown now, from top to bottom; none in an answer without row
+  // commands.
+  std::vector<TabStop> tabStops() const;
+  // Called with the stop that has the keyboard as Tab is pressed there
+  // (`back`: Shift+Tab): the panel steps to its next stop. False, and while
+  // none is set: Qt's own Tab.
+  void setTabPressed(std::function<bool(QWidget*, bool back)> pressed) { m_tabPressed = std::move(pressed); }
 
 protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
   void changeEvent(QEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
 
@@ -178,6 +212,8 @@ private:
     QLabel* name = nullptr;
     QLabel* text = nullptr;
     ValueLine* line = nullptr;
+    QLabel* detail = nullptr; // its smaller line, if any
+    bool choosable = false;   // a click chooses it (Inspection::Value::emphasis, marks)
     int group = -1; // the group it is in, -1: the pair's values
     bool parameter = false; // it offers Make Parameter… (mitcad#4708)
     QStringList commands;   // the row commands it offers (mitcad#7242)
@@ -200,6 +236,36 @@ private:
   QStringList targetsOf(const Inspection::RowCommand& command) const;
   void runCommand(const Inspection::RowCommand& command, const QStringList& keys);
   void updateCommandButtons();
+  // A row chosen as a click or its key asks; `beside`: with those chosen.
+  void choose(const QString& key, bool beside);
+  // The keyboard in an answer with row commands (mitcad#7579).
+  bool takesKeyboard() const { return !m_answer.rowCommands.empty(); }
+  // The rows and headers Up and Down go through, from top to bottom.
+  std::vector<QWidget*> keyboardOrder() const;
+  const Row* rowOf(const QObject* line) const;
+  // A group's header or the title that sorts the rows.
+  bool isHeader(const QObject* widget) const;
+  // The row of `group` that Tab stops at; null without one.
+  const Row* tabRow(int group) const;
+  bool pressKey(QWidget* stop, const QKeyEvent& key);
+  void openRowMenu(const Row& row);
+  // Scrolls the page of the panel so that a row or a header is seen.
+  void reveal(const QWidget* stop) const;
+  // The row (with its smaller line) or the header, in this widget.
+  QRect stopArea(const QWidget* stop) const;
+  void paintFocus();
+  // Where the keyboard is in the rows, to be there again in a new answer.
+  struct KeyboardPlace {
+    enum class At { None, Row, Header, Button };
+    At at = At::None;
+    QString key;       // a row's name, a button's object name
+    QString groupKey;  // foldKey of the group it is in; empty: the list
+    int index = 0;     // a row's place in its group
+  };
+  KeyboardPlace keyboardPlace() const;
+  void restoreKeyboard(const KeyboardPlace& place);
+  void giveKeyboard(QWidget* stop);
+  QString groupKeyOf(int group) const;
   // The highlighted row's fill and text, the others' inherited colors.
   void paintHighlight();
 
@@ -210,7 +276,10 @@ private:
   std::vector<bool> m_folded; // by group
   QHash<QString, bool> m_foldedBy; // by foldKey, as the user left them, kept across answers
   std::vector<CommandButton> m_commandButtons;
+  std::vector<QPushButton*> m_actionButtons;
   QStringList m_chosen; // setChosen's rows
+  QString m_keyboardRow; // the key of the row that had the keyboard last
+  bool m_restoring = false; // restoreKeyboard is at work: the new rows are not laid out yet
   QWidget* m_content = nullptr; // made again for each answer
   std::function<void(const QString&, bool)> m_rowHovered;
   std::function<void(const QString&)> m_rowClicked;
@@ -218,6 +287,7 @@ private:
   std::function<void(const QString&, bool)> m_rowChosen;
   std::function<void(const QString&, const QStringList&)> m_rowCommand;
   std::function<void(int)> m_actionClicked;
+  std::function<bool(QWidget*, bool)> m_tabPressed;
   // The header line's titles (Inspection::columns, mitcad#5423), the
   // second one a button where the rows sort; null when none.
   QLabel* m_nameTitle = nullptr;

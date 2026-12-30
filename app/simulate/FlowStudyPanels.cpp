@@ -567,7 +567,7 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
       def.inputs.push_back(input);
     }
   }
-  // Color Scale among the kind's inputs (mitcad#6725).
+  // Palette among the kind's inputs (mitcad#6725).
   const bool scales = std::any_of(results.inputs.begin(), results.inputs.end(),
                                   [](const InputDef& input) { return input.id == QLatin1String("colors"); });
   const auto fill = [this, own = results.fill, parameters = results.designParameters,
@@ -745,6 +745,9 @@ CommandDef MainWindow::flowParametersCommand() {
         InputNote note;
         note.text = state.rows(kList) == 0
                         ? tr("Add the parameters whose effect on the results you want to see.")
+                    : str(m_snapshot.simulationStudy(simulationStudy()), "kind") == QLatin1String("loudspeaker")
+                        ? tr("A change edits the design, and Box Response follows at once. Solve then shows its effect on "
+                             "the rest.")
                     : simulate::solvesAtOnce(str(m_snapshot.simulationStudy(simulationStudy()), "kind"))
                         ? tr("A change edits the design and solves the study again.")
                         : tr("A change edits the design. Solve then shows its effect.");

@@ -13,8 +13,7 @@
 #      made are drawn on the face, their lines bent with it (none
 #      straight). A picture of the view for the look.
 #   3. Finish Sketch: the grid is drawn again.
-# Run by tools/ui-sketch-cone-face-test.sh (Linux),
-# tools/ui-windows-sketch-cone-face-test.ps1 (Windows) and
+# Run by tools/ui-sketch-cone-face-test.sh (Linux) and
 # tools/ui-macos-sketch-cone-face-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

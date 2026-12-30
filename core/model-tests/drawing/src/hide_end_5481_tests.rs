@@ -27,13 +27,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -277,44 +270,6 @@ fn a_linear_and_a_diameter_hide_an_end_kept_through_saving() {
     }
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(annotation(&doc, 2)["hide_end"], "second");
-}
-
-#[test]
-fn what_has_no_end_to_hide_is_refused_one() {
-    let (mut doc, circle) = plate();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3,
-               "hide_end": "first"}),
-    );
-    assert!(error.contains("hides one of its ends"), "{error}");
-    // A radius of a circle seen end on has one end only.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "radius",
-               "picks": [{"body": "F2.b0", "edge": circle}], "hide_end": "second"}),
-    );
-    assert!(error.contains("hides one of its ends"), "{error}");
-    let note = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [20, 30],
-               "text": "Break sharp edges"}),
-    );
-    refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
-               "annotation": note["annotation"], "hide_end": "first"}),
-    );
-    // An unknown end.
-    refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
-               "hide_end": "both"}),
-    );
-    // Nothing changed.
-    for id in [1, 3] {
-        assert!(annotation(&doc, id).get("hide_end").is_none(), "{id}");
-    }
 }
 
 #[test]

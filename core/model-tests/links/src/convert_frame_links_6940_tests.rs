@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
-//! Convert to Features of a part whose own mount frames a feature of another
-//! component names with a link (mitcad#6940), with the mock kernel. A fitting
-//! inserted with options, placed away from the origin and turned, and three
-//! construction planes of the design: one off its frame `end_b`, one between
-//! `end_a` and `end_b`, and one with a link to the fitting that it does not
-//! use. Converted, the first two are where they were, linked by the joint
-//! origins that stand for the frames, one link each, and follow the fitting
-//! when it is moved, saved and opened too; the third has no link left. Undo
-//! gives the old state back. Both kinds of source: one of a section and an
-//! extrusion, whose joint origins are copied, and a box, which becomes a
-//! plain body with fixed joint origins.
+//! Convert to Features of a part whose own mount frames a feature of
+//! another component names with a link (mitcad#6940), with the mock kernel.
+//! A fitting inserted with options, placed away from the origin and turned,
+//! and three construction planes of the design: one off its frame `end_b`,
+//! one between `end_a` and `end_b`, and one with a link to the fitting that
+//! it does not use. Converted, the first two are where they were, linked by
+//! the joint origins that stand for the frames, one link each, and follow
+//! the fitting when it is moved, saved and opened too; the third has no
+//! link left. Undo gives the old state back. The source is a box, which
+//! becomes a plain body with fixed joint origins; one of an extrusion is in
+//! `convert_frame_line_point_6942_tests`.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -210,11 +210,6 @@ fn planes_on_frames_stay_and_follow(extruded: bool) {
     check(&doc, 0.0, "undone");
     assert_eq!(written(&doc, off)["datum_links"], of_part);
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn planes_on_the_frames_of_an_extruded_part_stay_and_follow_when_it_is_converted() {
-    planes_on_frames_stay_and_follow(true);
 }
 
 #[test]

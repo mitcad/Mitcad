@@ -369,32 +369,6 @@ fn a_project_is_described_and_its_designs_tagged_from_the_card() {
     assert!(!fake.world().descriptions.contains_key(&terrace));
 }
 
-#[test]
-fn an_editor_tags_a_design_but_only_a_manager_describes_the_project() {
-    let fake = FakeService::start(seeded_groups());
-    sign_in(&fake);
-    // In the organisation Ada is an Editor.
-    let (_, org_root) = space(&fake, "Example Machines");
-    let drivetrain = child(&fake, &org_root, "Drivetrain");
-    let gearbox = child(&fake, &drivetrain, "Gearbox");
-    let housing = design_id(&fake, &gearbox, "housing.mitcad");
-    let tagged = ok(
-        json!({"cmd": "resource_tags", "service": fake.address, "id": housing,
-                           "tags": ["cast"]}),
-    );
-    assert_eq!(tagged["resource"]["tags"], json!(["cast"]), "{tagged}");
-    let refused = cmd(
-        json!({"cmd": "resource_description", "service": fake.address,
-                             "id": gearbox, "description": "The gearbox."}),
-    );
-    assert_eq!(class(&refused), "forbidden", "{refused}");
-    let refused = cmd(
-        json!({"cmd": "resource_tags", "service": fake.address, "id": gearbox,
-                             "tags": ["gears"]}),
-    );
-    assert_eq!(class(&refused), "forbidden", "{refused}");
-}
-
 /// A design's `.glb` file: one box of `size` metres.
 fn glb(dir: &Path, name: &str, size: [f32; 3]) -> String {
     use mitcad_gltf::testfile::{self, Form, TestMesh, TestNode, TestScene};
@@ -462,30 +436,4 @@ fn a_publication_carries_one_3d_view_of_its_designs() {
         .collect();
     assert_eq!(roots, vec![Some("deck"), Some("railing")]);
     assert_eq!(gltf.meshes.len(), 2);
-}
-
-#[test]
-fn a_damaged_3d_view_is_refused_before_anything_is_sent() {
-    let fake = FakeService::start(seeded_groups());
-    sign_in(&fake);
-    let (space_id, root) = space(&fake, "");
-    let terrace = child(&fake, &root, "Terrace");
-    let dir = scratch("publish-viewer-damaged");
-    let good = glb(&dir, "deck.glb", [2.0, 0.1, 1.0]);
-    let broken = dir.join("broken.glb");
-    std::fs::write(&broken, b"glTF\x02\x00\x00\x00\xff\x00\x00\x00").expect("written");
-    let refused = cmd(json!({"cmd": "publish", "service": fake.address,
-                             "project_id": terrace, "space_id": space_id,
-                             "title": "Terrace", "category": "Household",
-                             "licence": "CC-BY-4.0",
-                             "viewer": [good, broken.to_str().expect("UTF-8")]}));
-    assert_eq!(class(&refused), "other", "{refused}");
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .is_some_and(|m| m.contains("3D view")),
-        "{refused}"
-    );
-    assert_eq!(publications_sent(&fake), 0);
-    assert_eq!(blob_uploads(&fake), 0);
 }

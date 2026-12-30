@@ -12,6 +12,10 @@
 #     component gets the features that made it.
 #   - "Don't ask again for this design" (the browser's New Component) is
 #     saved with the design: the next New Component does not ask.
+#   - F2 right after the browser's New Component names the new component,
+#     not the row its menu was opened on (mitcad#7598): Escape keeps the
+#     names, Enter renames it alone; nested too, with another component
+#     active. Cancel in the question leaves F2 on that row.
 #   - Move to Component on a feature in the timeline moves it with what
 #     goes with it into an explicitly named new component.
 #
@@ -138,6 +142,18 @@ ui_mark
 ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
 ui_expect_new "Undo: Move Features of Root into Body1" "one undo step"
 
+echo "--- New Component cancelled: F2 still names Root (mitcad#7598)"
+ui_mark
+ui_step "right-click Root"               ui_click_logged "Browser Root" 3
+ui_step "choose New Component"           ui_menu_choose "New Component"
+ui_expect_new "Hybrid assembly question: Root has Body1" "the browser's New Component asks"
+ui_answer Escape "cancel (Esc)"
+ui_expect_new "Hybrid assembly: cancelled" "nothing made"
+ui_step "F2"                             ui_key F2
+ui_expect_new "Renaming Root" "the clicked row's name is edited"
+ui_expect_none "Renaming Root/" "and no other row's"
+ui_step "leave the name (Esc)"           ui_key Escape
+
 echo "--- Don't ask again for this design"
 ui_mark
 ui_step "right-click Root"               ui_click_logged "Browser Root" 3
@@ -156,8 +172,26 @@ ui_step "choose New Component"           ui_menu_choose "New Component"
 ui_expect_new "New component in Root" "another new component"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Hybrid assembly question" && ui_fail "asked again"
 echo "ok   not asked again"
+
+echo "--- F2 names the component just made (mitcad#7598)"
+ui_step "F2, no row clicked"             ui_key F2
+ui_expect_new "Renaming Root/Component" "the new component's name is edited"
+made=$(sed -n 's/^Renaming Root\/\(Component[0-9]*\):1$/\1/p' "$UI_LOG" | tail -1)
+[ -n "$made" ] || ui_fail "the row F2 edits is not a new component's"
+ui_step "type another name"              xdotool type --delay 40 "Dropped"
+ui_step "leave the name (Esc)"           ui_key Escape
+ui_expect_none "Renamed " "Escape renames nothing"
+ui_mark
+ui_step "F2 again"                       ui_key F2
+ui_expect_new "Renaming Root/$made:1" "the same row, its name as it was"
+ui_step "type Case, Enter"               xdotool type --delay 40 "Case"
+ui_key Return
+ui_expect_new "Renamed $made:1 to Case" "the new component renamed"
+ui_expect_none "Renamed Root" "Root keeps its name"
 save
 expect_file 'doc.get("hybrid_assembly")' "True" "the design allows a hybrid assembly"
+expect_file '[c["name"] for c in doc["components"]].count("Case"), doc["components"][0]["name"], doc["components"][-1]["name"]' \
+  "(1, 'Lid', 'Case')" "that component alone has the new name"
 
 echo "--- Move to Component on a feature in the timeline"
 # The new component is active, and the timeline starts at Active Component
@@ -184,5 +218,14 @@ AFTER=$(place F2.b0)
 [ "$AFTER" = "$BEFORE" ] || ui_fail "the block moved on screen: $BEFORE -> $AFTER"
 echo "ok   the block stays where it was"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- F2 after New Component in a component that is not active (mitcad#7598)"
+ui_mark
+ui_step "right-click Lid:1"              ui_click_logged "Browser Root/Lid:1" 3
+ui_step "choose New Component"           ui_menu_choose "New Component"
+ui_expect_new "New component in Lid:1" "a component in Lid"
+ui_step "F2, no row clicked"             ui_key F2
+ui_expect_new "Renaming Root/Lid:1/Component" "the nested component's name is edited"
+ui_step "leave the name (Esc)"           ui_key Escape
 
 ui_finish "UI hybrid assembly test"

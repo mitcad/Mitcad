@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! A joint origin's direction (mitcad#3185) through Replace Component, a
-//! linked design read again and a link that comes back whole
-//! (mitcad#3388), with the mock kernel:
+//! A joint origin's direction (mitcad#3185) through Replace Component and a
+//! linked design read again (mitcad#3388), with the mock kernel; a link
+//! that comes back whole is in `origin_direction_3480_tests`:
 //!
 //! - Replace Component re-points an origin's direction as it re-points the
 //!   origin itself (by name, else by place) and reports it as a reference
@@ -11,13 +11,9 @@
 //!   reported in words, and the joint fails saying in words that its
 //!   direction is gone;
 //! - a design linked with its components whose file turns the axis one of
-//!   its joints is aimed along: Update Link turns the part with it;
-//! - a link that stood for its design's one component and comes back
-//!   whole (mitcad#2441): the joint on a point of it aimed along its
-//!   body's face names them through the new occurrence and holds where it
-//!   did (one aimed along its origin axis: `origin_direction_3480_tests`).
+//!   its joints is aimed along: Update Link turns the part with it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -95,14 +91,6 @@ fn axis(doc: &mut Document<MockKernel>, at: [f64; 3], direction: [f64; 3]) -> Fe
 fn side_a(doc: &Document<MockKernel>, joint: FeatureUid) -> JointOrigin {
     match &doc.feature(joint).unwrap().def {
         FeatureDef::Joint(j) => j.a.clone(),
-        other => panic!("{joint} is no joint: {other:?}"),
-    }
-}
-
-/// The joint's own side b (the one on the link in the tests below).
-fn side_b(doc: &Document<MockKernel>, joint: FeatureUid) -> JointOrigin {
-    match &doc.feature(joint).unwrap().def {
-        FeatureDef::Joint(j) => j.b.clone(),
         other => panic!("{joint} is no joint: {other:?}"),
     }
 }
@@ -419,117 +407,5 @@ fn a_linked_design_s_joint_follows_its_direction_when_the_file_turns_it() {
         [1.0, 0.0, 0.0],
         "Arm:1's z after",
     );
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-// A link of a design's one component that comes back whole (mitcad#2441).
-
-/// A new design (the root and Component1, active) with a block in
-/// Component1, which the root places at (0, 0, 10).
-fn one_component() -> Document<MockKernel> {
-    let mut doc = Document::new_design(MockKernel::default());
-    block(&mut doc, 0.0);
-    let only = doc
-        .assembly()
-        .children(ComponentUid::ROOT)
-        .next()
-        .unwrap()
-        .uid;
-    doc.set_occurrence_transform(only, Transform::translation([0.0, 0.0, 10.0]), false)
-        .unwrap();
-    doc
-}
-
-fn write_part(dir: &Path, doc: &Document<MockKernel>) {
-    std::fs::write(dir.join("part.mitcad"), doc.to_json()).unwrap();
-}
-
-fn saved_part(name: &str, doc: &Document<MockKernel>) -> PathBuf {
-    let dir = mitcad_model::testing::unique_temp_dir(name);
-    write_part(&dir, doc);
-    dir
-}
-
-#[test]
-fn directions_follow_when_a_one_component_link_comes_back_whole() {
-    let mut source = one_component();
-    let dir = saved_part("3388-2441", &source);
-    let mut doc = Document::new(MockKernel::default());
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "part.mitcad", "base": base(&dir),
-               "transform": {"translation": [5.0, 0.0, 0.0]}}),
-    );
-    let made: ComponentUid = reply["component"].as_str().unwrap().parse().unwrap();
-    let occurrence: OccurrenceUid = reply["occurrence"].as_str().unwrap().parse().unwrap();
-    doc.set_occurrence_grounded(occurrence, true).unwrap();
-    let own_body = doc.component_bodies(made)[0];
-    // A face of the link's body, round along +Y (Component1's
-    // coordinates).
-    let round = doc.body_shape(own_body).unwrap().faces[1].to_string();
-    doc.kernel().surfaces.borrow_mut().insert(
-        round.clone(),
-        SurfaceGeometry::Cylinder {
-            origin: [5.0, 5.0, 2.5],
-            axis: [0.0, 1.0, 0.0],
-            radius: 2.0,
-        },
-    );
-
-    // Lid:1 held on a point of the link aimed along the face's axis.
-    let (_, lid) = doc
-        .create_component(Some("Lid"), Transform::translation([30.0, 0.0, 0.0]), true)
-        .unwrap();
-    block(&mut doc, 0.0);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "rigid",
-               "a": {"occurrence": lid.to_string(), "geometry": {"point": [0, 0, 0]}},
-               "b": {"occurrence": occurrence.to_string(),
-                     "geometry": {"point": [1, 2, 3]},
-                     "direction": {"geometry": {"body": own_body, "face": round}}}}),
-    );
-    assert_eq!(reply["solved"], true, "{reply}");
-    let joint = uid(&reply);
-    // The link's point through its occurrence at (5, 0, 10).
-    let check = |doc: &Document<MockKernel>, when: &str| {
-        let lid_at = doc.placement(lid).unwrap();
-        assert_near(lid_at.apply_point([0.0; 3]), [6.0, 2.0, 13.0], when);
-        assert_near(lid_at.apply_vector([0.0, 0.0, 1.0]), [0.0, 1.0, 0.0], when);
-    };
-    check(&doc, "before");
-
-    // A second component in the design's root: the whole structure comes
-    // in, and nothing needs to be picked again.
-    source.activate_component(ComponentUid::ROOT).unwrap();
-    source
-        .create_component(Some("Second"), Transform::IDENTITY, true)
-        .unwrap();
-    block(&mut source, 0.0);
-    write_part(&dir, &source);
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": "part", "base": base(&dir)}),
-    );
-    let messages = reply["messages"].to_string();
-    assert!(
-        messages.contains("the references to its parts follow them"),
-        "{messages}"
-    );
-    assert!(!messages.contains("picked again"), "{messages}");
-    let first = named(&doc, "Component1:1");
-    // The joint names the point and its direction through Component1:1,
-    // the face by the same name, and holds where it did.
-    assert_eq!(side_b(&doc, joint).occurrence.0, [occurrence, first]);
-    holds(&doc, joint);
-    assert_eq!(
-        side_b(&doc, joint).direction.map(|d| d.geometry),
-        Some(GeomRef::Face {
-            body: own_body,
-            face: round.parse().unwrap()
-        })
-    );
-    check(&doc, "after");
     mitcad_model::testing::remove_temp(&dir);
 }

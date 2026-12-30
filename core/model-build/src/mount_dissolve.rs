@@ -35,7 +35,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::connect::apply_remove;
+use crate::connect::{RemovePlan, apply_remove};
 use crate::mount_sets::{MountOperationKind, leave, mount_operation};
 use crate::place::refuse;
 use crate::prelude::*;
@@ -43,7 +43,7 @@ use crate::{BuildItem, BuildRole};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, ModelError};
+use mitcad_model::{DocState, Document, ModelError};
 
 /// What a dissolve kept and changed.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -225,6 +225,91 @@ fn mount_parts<K: Kernel>(
     })
 }
 
+/// A mount's or an operation's removal worked out on the document as it is.
+pub(crate) struct MountRemoval {
+    pub label: String,
+    pub components: Vec<ComponentUid>,
+    pub features: Vec<FeatureUid>,
+    pub hardware: Vec<ComponentUid>,
+    plans: Vec<RemovePlan>,
+    occurrences: Vec<OccurrenceUid>,
+    held: BTreeMap<OccurrenceUid, Transform>,
+}
+
+pub(crate) fn plan_mount_removal<K: Kernel>(
+    doc: &Document<K>,
+    component: ComponentUid,
+    asked: MountsAsked,
+) -> Result<MountRemoval, ModelError> {
+    let MountParts {
+        label,
+        components,
+        features,
+        hardware,
+    } = mount_parts(doc, component, asked, MountAction::Remove)?;
+    // The hardware goes as Build's Remove takes a part (its derived part,
+    // its joint, what depends on them).
+    let mut plans = Vec::new();
+    for h in &hardware {
+        if doc.part_info(*h).is_some() {
+            plans.push(doc.plan_remove(*h)?);
+        }
+    }
+    // The mounted components stay where their joints put them.
+    let occurrences: Vec<OccurrenceUid> = components
+        .iter()
+        .flat_map(|c| doc.assembly().occurrences_of(*c).map(|o| o.uid))
+        .collect();
+    let held = doc.held_placements(occurrences.iter().copied());
+    Ok(MountRemoval {
+        label,
+        components,
+        features,
+        hardware,
+        plans,
+        occurrences,
+        held,
+    })
+}
+
+impl MountRemoval {
+    /// Takes the mounts out of a state; their components stay.
+    pub(crate) fn apply(&self, state: &mut DocState) -> Result<MountDissolved, ModelError> {
+        leave(
+            &mut state.assembly,
+            &self.components.iter().copied().collect::<BTreeSet<_>>(),
+        );
+        state.hold_placements(self.occurrences.iter().copied(), &self.held);
+        let mut removed: Vec<FeatureUid> = Vec::new();
+        for plan in &self.plans {
+            removed.extend(apply_remove(state, plan)?.features);
+        }
+        let alive: BTreeSet<FeatureUid> = self
+            .features
+            .iter()
+            .copied()
+            .filter(|f| state.position(*f).is_some())
+            .collect();
+        if !alive.is_empty() {
+            let mut all = alive.clone();
+            all.extend(state.dependents(&alive));
+            removed.extend(state.remove_features(&all));
+        }
+        for c in &self.components {
+            if let Some(def) = state.assembly.component_mut(*c) {
+                def.build = None;
+            }
+        }
+        let mut seen = BTreeSet::new();
+        removed.retain(|f| seen.insert(*f));
+        Ok(MountDissolved {
+            components: self.components.clone(),
+            features: removed,
+            hardware: self.hardware.clone(),
+        })
+    }
+}
+
 impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
     fn build_mount_dissolve(
         &mut self,
@@ -273,62 +358,13 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
         component: ComponentUid,
         asked: MountsAsked,
     ) -> Result<MountDissolved, ModelError> {
-        let MountParts {
-            label,
-            components,
-            features,
-            hardware,
-        } = mount_parts(self, component, asked, MountAction::Remove)?;
-        // The hardware goes as Build's Remove takes a part (its derived
-        // part, its joint, what depends on them).
-        let mut plans = Vec::new();
-        for h in &hardware {
-            if self.part_info(*h).is_some() {
-                plans.push(self.plan_remove(*h)?);
-            }
-        }
-        // The mounted components stay where their joints put them.
-        let occurrences: Vec<OccurrenceUid> = components
-            .iter()
-            .flat_map(|c| self.assembly().occurrences_of(*c).map(|o| o.uid))
-            .collect();
-        let held: BTreeMap<OccurrenceUid, Transform> =
-            self.held_placements(occurrences.iter().copied());
-        self.apply_deletion(move |state| {
-            leave(
-                &mut state.assembly,
-                &components.iter().copied().collect::<BTreeSet<_>>(),
-            );
-            state.hold_placements(occurrences.iter().copied(), &held);
-            let mut removed: Vec<FeatureUid> = Vec::new();
-            for plan in &plans {
-                removed.extend(apply_remove(state, plan)?.features);
-            }
-            let alive: BTreeSet<FeatureUid> = features
-                .iter()
-                .copied()
-                .filter(|f| state.position(*f).is_some())
-                .collect();
-            if !alive.is_empty() {
-                let mut all = alive.clone();
-                all.extend(state.dependents(&alive));
-                removed.extend(state.remove_features(&all));
-            }
-            for c in &components {
-                if let Some(def) = state.assembly.component_mut(*c) {
-                    def.build = None;
-                }
-            }
-            let mut seen = BTreeSet::new();
-            removed.retain(|f| seen.insert(*f));
-            Ok((
-                label,
-                MountDissolved {
-                    components,
-                    features: removed,
-                    hardware,
-                },
-            ))
+        let removal = plan_mount_removal(self, component, asked)?;
+        let held = self.held_sides();
+        self.apply_deletion(|state| {
+            let removed = removal.apply(state)?;
+            // What is joined to the component stays with it (mitcad#7950).
+            state.hold_sides(removed.features.iter().copied(), &BTreeSet::new(), &held);
+            Ok((removal.label.clone(), removed))
         })
     }
 

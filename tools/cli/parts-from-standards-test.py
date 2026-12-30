@@ -105,7 +105,8 @@ def main():
     for path in sorted(glob.glob(os.path.join(args.libraries, "profiles", "*.json"))):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        for entry in data["parts"] if isinstance(data, dict) else data:
+        # A group of connections alone (connections.json) has no parts.
+        for entry in data.get("parts", []) if isinstance(data, dict) else data:
             entries[entry["id"]] = entry
     check(len(parts) == 201 and len({part["id"] for part in parts}) == 201, f"the list has {len(parts)} parts, not 201")
     for wanted in parts:

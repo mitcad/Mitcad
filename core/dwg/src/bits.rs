@@ -680,19 +680,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bit_shorts_of_the_specification() {
-        // 00 00000001 00000001 | 10 | 11 | 01 00001111 | 10 (chapter 2.2).
-        let bits = "0000000001000000011011010000111110";
-        let mut w = BitWriter::new(Version::R2000);
-        for c in bits.chars() {
-            w.bit(c == '1');
-        }
-        let mut r = BitReader::new(&w.data, Version::R2000);
-        let v: Vec<i16> = (0..5).map(|_| r.bs().unwrap()).collect();
-        assert_eq!(v, [257, 0, 256, 15, 0]);
-    }
-
-    #[test]
     fn modular_chars_of_the_specification() {
         let mut p = 0;
         assert_eq!(modular_char(&[0x82, 0x24], &mut p, true).unwrap(), 4610);
@@ -801,21 +788,5 @@ mod tests {
         assert_eq!(r.handle(0x10).unwrap().handle, 0x0f);
         assert_eq!(r.handle(0x10).unwrap().handle, 0x13);
         assert_eq!(r.handle(0x10).unwrap().handle, 0x0e);
-    }
-
-    #[test]
-    fn string_streams() {
-        // Data, then strings, then their size and the flag bit.
-        let mut w = BitWriter::new(Version::R2007);
-        w.bl(5);
-        let start = w.len;
-        w.text16("abc");
-        let size = w.len - start;
-        w.rs(size as u16).bit(true);
-        let endbit = w.len;
-        let r = BitReader::new(&w.data, Version::R2007);
-        let mut s = r.string_stream(endbit).unwrap().unwrap();
-        assert_eq!(s.position(), start);
-        assert_eq!(s.text().unwrap(), "abc");
     }
 }

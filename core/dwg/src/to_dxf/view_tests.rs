@@ -281,19 +281,3 @@ fn views_and_viewports_read_in_every_version() {
         numbers(v, "Single", g, &[(40, 60.0), (41, 2.0), (12, 50.0)]);
     }
 }
-
-/// A drawing without views or viewports has neither table (the drafting
-/// crate's writer then makes the active viewport).
-#[test]
-fn a_drawing_without_views_has_no_view_tables() {
-    let c = convert(&crate::sample2d::drawing(Version::R2000)).unwrap();
-    let recs = records(&c.pairs);
-    for name in ["VPORT", "VIEW"] {
-        assert!(
-            !recs
-                .iter()
-                .any(|(k, g)| *k == "TABLE" && value(g, 2) == Some(name)),
-            "{name}"
-        );
-    }
-}

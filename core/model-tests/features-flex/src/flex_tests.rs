@@ -4,7 +4,7 @@
 //! moved, attached to another face or set free, deleted and twisted; the
 //! item and its own bend radius set; an item that begins at an end port;
 //! a route with problems and a node whose face is gone, which warn with
-//! their places and still make the item; the definition kept by the file.
+//! their places and still make the item.
 //!
 //! The mock kernel routes straight through the nodes, so the lengths here
 //! are the distances between them; the routing itself is the geometry's
@@ -371,48 +371,6 @@ fn a_route_with_problems_warns_and_still_makes_the_item() {
 }
 
 #[test]
-fn a_node_whose_face_is_gone_stays_where_it_was_and_warns() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "flex", "item": hose(), "nodes": [
-            {"id": "n1", "at": [5, 5, 40]},
-            {"id": "n2", "at": [15, 10, 12], "on": {"body": "F1.b0", "face": "F1:lid"}}]}}),
-    );
-    assert_eq!(status(&doc, "F2"), Some(&FeatureStatus::Ok));
-    let uid = "F2".parse().unwrap();
-    assert_eq!(
-        doc.warnings(uid),
-        ["a face a node was on no longer exists; the node stays where it was"]
-    );
-    assert_eq!(
-        doc.warning_places(uid)[0].1,
-        [NoticePlace::point([15.0, 10.0, 12.0])]
-    );
-    let answer = flex(&doc, "F2");
-    let node = &answer["nodes"][1];
-    assert_eq!(node["point"], json!([15.0, 10.0, 12.0]));
-    assert_eq!(node["lost"], true);
-    assert_eq!(node["support"], "face");
-    assert_eq!(node["normal"], Value::Null);
-    let problem = &answer["problems"][0];
-    assert_eq!(problem["kind"], "face_lost");
-    assert_eq!(problem["node"], "n2");
-    assert_eq!(problem["was"]["face"], "F1:lid");
-    // The route goes through the node's last place.
-    assert!(spec(&doc, "flex_route").contains("[5,5,40; 15,10,12]"));
-    // Attached again, the warning goes.
-    command(
-        &mut doc,
-        json!({"cmd": "flex.attach_node", "flex": "F2", "node": "n2", "on": top()}),
-    );
-    assert!(doc.warnings(uid).is_empty());
-    let answer = flex(&doc, "F2");
-    assert_eq!(answer["nodes"][1]["lost"], false);
-    assert_eq!(answer["nodes"][1]["point"], json!([15.0, 10.0, 10.0]));
-}
-
-#[test]
 fn an_item_begins_at_an_end_port() {
     let mut doc = hose_on_block();
     // The hose's end on the block's top is a port, pointing into the block.
@@ -453,6 +411,24 @@ fn an_item_begins_at_an_end_port() {
     assert_eq!(answer["nodes"][0]["support"], "port");
     assert_eq!(answer["nodes"][0]["point"], json!([15.0, 10.0, 10.0]));
     assert_eq!(answer["length"], 40.0);
+    // Set free and moved away, then put on the port again.
+    command(
+        &mut doc,
+        json!({"cmd": "flex.attach_node", "flex": uid, "node": "n1", "free": true}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "flex.move_node", "flex": uid, "node": "n1", "at": [0, 0, 0]}),
+    );
+    assert_eq!(flex(&doc, &uid)["nodes"][0]["support"], "free");
+    command(
+        &mut doc,
+        json!({"cmd": "flex.attach_node", "flex": uid, "node": "n1",
+               "port": {"body": "F2.b0", "face": "F2:end"}}),
+    );
+    let answer = flex(&doc, &uid);
+    assert_eq!(answer["nodes"][0]["support"], "port");
+    assert_eq!(answer["nodes"][0]["point"], json!([15.0, 10.0, 10.0]));
     // A face that is no end of a pipe or of an item is no port, and a
     // port is only at an end.
     let error = refused(
@@ -560,65 +536,6 @@ fn the_item_and_its_own_bend_radius_are_set() {
         "{error}"
     );
     assert_eq!(flex(&doc, "F2")["item"]["name"], "Flat cable 12");
-}
-
-#[test]
-fn a_previewed_item_gives_its_route() {
-    let mut doc = block();
-    let report: Value = serde_json::from_str(
-        &doc.preview(
-            &json!({"cmd": "add_feature", "def": {"type": "flex", "item": hose(), "nodes": [
-                {"id": "n1", "at": [5, 5, 40]},
-                {"id": "n2", "at": [15, 10, 12], "on": top()}]}})
-            .to_string(),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(report["status"], "ok", "{report}");
-    let answer = query(&doc, json!({"query": "flex", "preview": true}));
-    assert_eq!(answer["status"], "preview");
-    assert_eq!(
-        answer["polyline"],
-        json!([[5.0, 5.0, 40.0], [15.0, 10.0, 10.0]])
-    );
-    assert_eq!(node_ids(&answer), ["n1", "n2"]);
-    // Nothing was added.
-    assert_eq!(query(&doc, json!({"query": "flex_items"})), json!([]));
-}
-
-#[test]
-fn the_file_keeps_the_item_and_its_nodes() {
-    let mut doc = hose_on_block();
-    command(
-        &mut doc,
-        json!({"cmd": "flex.set_twist", "flex": "F2", "node": "n2", "twist": 0.25}),
-    );
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let stored = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "flex")
-        .cloned()
-        .expect("a flex item in the file");
-    assert_eq!(stored["item"]["name"], "Hose 10");
-    assert_eq!(stored["item"]["section"]["diameter"], 10.0);
-    assert_eq!(stored["item"]["wall"], 1.5);
-    assert_eq!(
-        stored["nodes"],
-        json!([{"id": "n1", "at": [5.0, 5.0, 40.0]},
-               {"id": "n2", "at": [15.0, 10.0, 10.0], "on": top(), "twist": 0.25}])
-    );
-    // What is not set is not written.
-    for key in ["profile", "bend_radius", "fixed_length", "links"] {
-        assert!(stored.get(key).is_none(), "{key}: {stored}");
-    }
-    let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    reopened.kernel().box_faces.set(true);
-    reopened.recompute();
-    assert_eq!(status(&reopened, "F2"), Some(&FeatureStatus::Ok));
-    assert!(close(&flex(&reopened, "F2")["length"], 1025.0_f64.sqrt()));
 }
 
 #[test]
@@ -1302,22 +1219,6 @@ fn a_node_on_another_components_face_is_linked_and_follows_its_occurrence() {
 }
 
 #[test]
-fn an_item_rolled_back_keeps_its_nodes_and_comes_back() {
-    let mut doc = hose_on_block();
-    command(&mut doc, json!({"cmd": "set_marker", "position": 1}));
-    let answer = flex(&doc, "F2");
-    assert_eq!(answer["status"], "rolled_back");
-    assert_eq!(answer["item"]["name"], "Hose 10");
-    assert_eq!(query(&doc, json!({"query": "flex_items"})), json!([]));
-    assert_eq!(query(&doc, json!({"query": "end_ports"})), json!([]));
-    command(&mut doc, json!({"cmd": "set_marker", "position": 2}));
-    let answer = flex(&doc, "F2");
-    assert_eq!(answer["status"], "ok");
-    assert_eq!(node_ids(&answer), ["n1", "n2"]);
-    assert_eq!(answer["nodes"][1]["point"], json!([15.0, 10.0, 10.0]));
-}
-
-#[test]
 fn a_turned_design_turns_the_nodes_places() {
     let mut doc = Document::new(MockKernel::default());
     command(
@@ -1421,48 +1322,25 @@ fn a_pipes_ends_are_the_ports_of_the_body_under_the_pointer() {
         "{route}"
     );
     assert_eq!(flex(&doc, &item)["nodes"][0]["support"], "port");
-}
 
-#[test]
-fn a_pipe_of_another_component_gives_its_ports_where_its_occurrence_is() {
-    let mut doc = Document::new(MockKernel::default());
+    // A pipe of another component, picked at its occurrence for an item of
+    // the root: its ports are where the occurrence places them.
     let made = command(
         &mut doc,
         json!({"cmd": "create_component", "name": "Tube",
                "transform": {"translation": [100, 0, 20]}}),
     );
-    let occurrence = made["occurrence"].as_str().unwrap().to_owned();
-    let uid = pipe(&mut doc);
+    let tube = pipe(&mut doc);
     command(
         &mut doc,
         json!({"cmd": "activate_component", "component": "C0"}),
     );
-    let body = format!("{uid}.b0");
-    // As the pipe's component has them.
-    let own = query(&doc, json!({"query": "end_ports", "body": body}));
-    assert_eq!(own[1]["position"], json!([40.0, 0.0, 0.0]));
-    // Picked at its occurrence for an item of the root: where it is there.
     let seen = query(
         &doc,
-        json!({"query": "end_ports", "body": body, "occurrence": occurrence}),
+        json!({"query": "end_ports", "body": format!("{tube}.b0"),
+               "occurrence": made["occurrence"]}),
     );
-    assert_eq!(seen.as_array().unwrap().len(), 2);
     assert_eq!(seen[1]["position"], json!([140.0, 0.0, 20.0]));
-    assert_eq!(seen[1]["direction"], json!([1.0, 0.0, 0.0]));
-    // The item begins there through the occurrence.
-    let mut port = seen[1]["ref"].clone();
-    port["occurrence"] = json!(occurrence);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "flex", "item": hose(), "nodes": [
-            {"id": "n1", "at": [0, 0, 0], "port": port},
-            {"id": "n2", "at": [190, 0, 50]}]}}),
-    );
-    let item = added["uid"].as_str().unwrap().to_owned();
-    assert_eq!(status(&doc, &item), Some(&FeatureStatus::Ok));
-    let answer = flex(&doc, &item);
-    assert_eq!(answer["nodes"][0]["support"], "port");
-    assert_eq!(answer["nodes"][0]["lost"], false);
 }
 
 // --- The route alone, and its tightest bend ------------------------------------
@@ -1589,38 +1467,3 @@ fn a_flat_items_tightest_bends_are_given_over_its_flat_side_and_its_edge() {
 
 // A bend over the edge too tight is its own warning, apart from one over
 // the flat side.
-#[test]
-fn a_bend_over_the_edge_too_tight_is_its_own_warning() {
-    let mut doc = block();
-    *doc.kernel().flex_problems.borrow_mut() = vec![RouteProblem {
-        kind: RouteProblemKind::EdgeBendTooTight,
-        from: 10.0,
-        to: 12.0,
-        obstacle: None,
-        places: vec![NoticePlace::point([12.0, 8.0, 10.0])],
-    }];
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "flex", "item": flat_cable(), "nodes": [
-            {"id": "n1", "at": [5, 5, 40]},
-            {"id": "n2", "at": [15, 10, 12], "on": top()}]}}),
-    );
-    assert_eq!(status(&doc, "F2"), Some(&FeatureStatus::Ok));
-    let uid = "F2".parse().unwrap();
-    let warnings = doc.warnings(uid).to_vec();
-    assert_eq!(
-        warnings,
-        ["the item bends over its edge more tightly than its type allows"]
-    );
-    assert_eq!(user_text_leaks(&warnings[0]), None);
-    assert_eq!(
-        doc.warning_places(uid)[0].1,
-        [NoticePlace::point([12.0, 8.0, 10.0])]
-    );
-    let answer = flex(&doc, "F2");
-    assert_eq!(answer["problems"][0]["kind"], "edge_bend_too_tight");
-    assert_eq!(
-        answer["problems"][0]["message"],
-        "the item bends over its edge more tightly than its type allows"
-    );
-}

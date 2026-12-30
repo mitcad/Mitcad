@@ -19,7 +19,9 @@
 use std::f64::consts::TAU;
 
 use crate::features::joint::MountSpec;
-use crate::features::{MountPort, MountThread, MountThreadSide, NominalThread, PortJoint};
+use crate::features::{
+    MountPort, MountThread, MountThreadSide, NominalThread, PortJoint, ThreadStandard,
+};
 use crate::thread_bore::{plain_fits, plain_range};
 use crate::thread_mates::differing;
 
@@ -96,18 +98,31 @@ impl Misfit {
 pub enum FitNote {
     /// The walls of a butt weld differ.
     Walls,
+    /// A taper `R` thread goes into a parallel `G` one, which does not seal
+    /// by itself.
+    Sealant,
 }
 
 impl FitNote {
     pub fn text(self) -> &'static str {
         match self {
             Self::Walls => "The walls of the two welded ends have different thicknesses.",
+            Self::Sealant => {
+                "A taper thread goes into a parallel G thread here. Seal it with thread sealant."
+            }
         }
+    }
+
+    /// Whether it asks the user to look at the joint. A taper thread in a
+    /// parallel one is how such fittings are made: a fact, no warning.
+    pub fn warns(self) -> bool {
+        self != Self::Sealant
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Walls => "walls",
+            Self::Sealant => "sealant",
         }
     }
 }
@@ -177,6 +192,26 @@ pub fn same_name(a: &str, b: &str) -> bool {
     plain(a) == plain(b)
 }
 
+/// The nominal bore (DN) that a size's text names, `28 (DN 25)` or
+/// `DN 25 (1")`; None where it names none.
+pub fn nominal_bore(name: &str) -> Option<f64> {
+    let at = name.to_ascii_uppercase().find("DN")?;
+    let after = name[at + 2..].trim_start();
+    let end = after
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(after.len());
+    after[..end].parse().ok().filter(|dn: &f64| *dn > 0.0)
+}
+
+/// Whether a size of a standard is a pipe thread's.
+pub(crate) fn is_pipe_thread(standard: ThreadStandard, designation: &str) -> bool {
+    match standard {
+        ThreadStandard::Npt | ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => true,
+        ThreadStandard::Whitworth => designation.trim_start().starts_with(['G', 'g']),
+        _ => false,
+    }
+}
+
 /// Whether two outside diameters are the same pipe's.
 pub fn same_diameter(a: f64, b: f64) -> bool {
     (a - b).abs() <= SAME_DIAMETER
@@ -184,10 +219,28 @@ pub fn same_diameter(a: f64, b: f64) -> bool {
 
 impl PipeEnd {
     /// The pipe end of an evaluated mount frame; None for a frame that is
-    /// none.
+    /// none. A frame with a pipe thread is a threaded end also without a
+    /// `port`: fittings of a library's version made before ports are placed
+    /// in designs.
     pub fn of(spec: &MountSpec) -> Option<Self> {
+        let port = spec.port.clone().or_else(|| {
+            let thread = spec.thread.as_ref()?;
+            let named = thread.designation_name()?;
+            is_pipe_thread(thread.nominal()?.basis, named).then_some(MountPort {
+                joint: PortJoint::Thread,
+                side: Some(thread.side),
+                size: None,
+                diameter: None,
+                wall: None,
+                depth: None,
+                gap: None,
+                class: None,
+                standard: None,
+                bolts: None,
+            })
+        });
         Some(Self {
-            port: spec.port.clone()?,
+            port: port?,
             thread: spec.thread.clone(),
         })
     }
@@ -261,6 +314,12 @@ pub fn fit(a: &PipeEnd, b: &PipeEnd) -> Result<Vec<FitNote>, Misfit> {
             match (outside.nominal(), inside.nominal()) {
                 (Some(outside), Some(inside)) if !differing(&outside, &inside).is_empty() => {
                     Err(Misfit::Thread)
+                }
+                (Some(outside), Some(inside))
+                    if outside.basis == ThreadStandard::IsoTaper
+                        && inside.basis == ThreadStandard::Whitworth =>
+                {
+                    Ok(vec![FitNote::Sealant])
                 }
                 _ => Ok(Vec::new()),
             }
@@ -354,6 +413,40 @@ pub fn round_fit(
         Some(MountThreadSide::Inside) if off.abs() > SAME_DIAMETER => Err(Misfit::Diameter),
         Some(_) => Ok(off.abs()),
     }
+}
+
+/// The least wall round a thread cut into a tube, mm.
+const LEAST_WALL: f64 = 1.5;
+
+/// Whether `own` is made for the round outside `diameter` of an ordinary
+/// body: a socket or a butt weld of a pipe just as wide.
+pub fn fits_outside(own: &PipeEnd, diameter: f64) -> bool {
+    own.joint() != PortJoint::Thread
+        && own.joint() != PortJoint::Flange
+        && own.side() != Some(MountThreadSide::Outside)
+        && own.diameter().is_some_and(|d| same_diameter(d, diameter))
+}
+
+/// Whether `own` is a pipe just as wide as the hole `diameter`.
+pub fn fits_hole(own: &PipeEnd, diameter: f64) -> bool {
+    own.is_plain_pipe() && own.diameter().is_some_and(|d| same_diameter(d, diameter))
+}
+
+/// Whether the hole `diameter` in a tube `outside` wide is one drilled for
+/// the thread of `own`: nearer to the thread's minor diameter than to its
+/// major one, and the tube has a wall left round the thread. (The bore of a
+/// thin pipe is between the two as well, of some thread.)
+pub fn drilled_for(own: &PipeEnd, diameter: f64, outside: f64) -> bool {
+    if own.joint() != PortJoint::Thread || own.side() != Some(MountThreadSide::Outside) {
+        return false;
+    }
+    let Some(nominal) = own.nominal() else {
+        return false;
+    };
+    let range = plain_range(nominal.basis, nominal.major, nominal.pitch);
+    plain_fits(range, diameter, true)
+        && diameter - range.0 <= range.1 - diameter
+        && (outside - nominal.major) / 2.0 >= LEAST_WALL
 }
 
 /// Where an end stands by default on an ordinary body's hole, round end or
@@ -516,12 +609,47 @@ mod tests {
     }
 
     #[test]
+    fn a_sizes_text_names_its_nominal_bore() {
+        assert_eq!(nominal_bore("28 (DN 25)"), Some(25.0));
+        assert_eq!(nominal_bore("DN 32 (1 1/4\")"), Some(32.0));
+        assert_eq!(nominal_bore("dn50"), Some(50.0));
+        for none in ["22", "1/2", "DN", ""] {
+            assert_eq!(nominal_bore(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn a_frame_with_a_pipe_thread_alone_is_a_threaded_end() {
+        let of = |designation: &str| {
+            let spec: MountSpec = serde_json::from_value(json!({"name": "end", "kind": "hole",
+                "thread": {"side": "inside", "designation": designation, "length": 13}}))
+            .unwrap();
+            PipeEnd::of(&spec)
+        };
+        let old = of("G 1").unwrap();
+        assert_eq!(old.joint(), PortJoint::Thread);
+        assert_eq!(old.side(), Some(MountThreadSide::Inside));
+        assert_eq!(fit(&thread("outside", "G 1"), &old), Ok(vec![]));
+        assert_eq!(fit(&thread("outside", "G 3/4"), &old), Err(Misfit::Thread));
+        assert_eq!(of("M20x1.5"), None);
+    }
+
+    #[test]
     fn threads_go_together_as_threads_mate() {
         let outside = thread("outside", "R 1/2");
         assert_eq!(fit(&outside, &thread("inside", "Rp 1/2")), Ok(vec![]));
         assert_eq!(fit(&thread("inside", "Rp 1/2"), &outside), Ok(vec![]));
         assert_eq!(
             fit(&outside, &thread("inside", "Rp 3/4")),
+            Err(Misfit::Thread)
+        );
+        // A taper thread seals in a parallel G thread with sealant only; a
+        // parallel one does not go into a taper one.
+        let g = thread("inside", "G 1/2");
+        assert_eq!(fit(&outside, &g), Ok(vec![FitNote::Sealant]));
+        assert!(!FitNote::Sealant.warns() && FitNote::Walls.warns());
+        assert_eq!(
+            fit(&outside, &thread("inside", "G 3/4")),
             Err(Misfit::Thread)
         );
         assert_eq!(fit(&outside, &outside), Err(Misfit::BothOutside));

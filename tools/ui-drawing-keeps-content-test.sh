@@ -4,8 +4,7 @@
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model-api/src/lib.rs tools/cli
 # A drawing keeps what was put into it (mitcad#1293, GitHub #144) through
 # the real UI, on Plate (a 40 x 30 x 5 body, F2.b0) placed twice, Plate:1
-# (O1) and Plate:2 (O2) 50 mm apart, that mitcad-cli makes (as
-# tools/ui-windows-drawing-keeps-content-test.ps1 does on Windows):
+# (O1) and Plate:2 (O2) 50 mm apart, that mitcad-cli makes:
 #   - Create Drawing and a base view of the design: it draws both plates
 #     (its projection logged with 2 bodies).
 #   - Close Drawing, Plate:2 hidden in the browser (its light bulb), the

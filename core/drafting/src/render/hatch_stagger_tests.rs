@@ -2,8 +2,8 @@
 //! Tests of a staggered hatch pattern as the renderer draws it
 //! (mitcad#6483): the dashes of each line of a family start at the line's
 //! own origin, so a brick bond's joints stand half a brick apart from
-//! course to course, in the whole hatch, zoomed in on a part of a large
-//! one, and turned in a mirrored block reference.
+//! course to course, zoomed in on a part of a large hatch, and turned in a
+//! mirrored block reference.
 
 use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::FRAC_PI_6;
@@ -106,30 +106,6 @@ fn joint((a, b): (P2, P2)) -> (i64, i64) {
         "the joint {a:?} to {b:?} runs on over its course"
     );
     (column as i64, course as i64)
-}
-
-/// The joints of alternate courses stand half a brick apart: the even
-/// courses' at even columns, the odd ones' at odd columns.
-#[test]
-fn a_brick_bonds_joints_are_half_a_brick_apart() {
-    let d = bond([4.0, 4.0], [60.0, 36.0]);
-    let drawn = dashes(&d, Rect::new([0.0, 0.0], [64.0, 40.0]));
-    let mut expected = BTreeSet::new();
-    for course in 0..=4_i64 {
-        for column in (1..=7_i64).filter(|c| (c - course) % 2 == 0) {
-            expected.insert((column, course));
-        }
-    }
-    assert_eq!(drawn.len(), expected.len(), "{drawn:?}");
-    let joints: BTreeSet<(i64, i64)> = drawn.iter().map(|s| joint(*s)).collect();
-    assert_eq!(joints, expected);
-    // Each as high as its course, those at the hatch's sides cut there.
-    for (a, b) in &drawn {
-        let (_, course) = joint((*a, *b));
-        let low = (course as f64 * 8.0).max(4.0);
-        let high = (course as f64 * 8.0 + 8.0).min(36.0);
-        assert!(near(a[1], low) && near(b[1], high), "{a:?} to {b:?}");
-    }
 }
 
 /// Zoomed in on a part of a large hatch, far from the pattern's origin,

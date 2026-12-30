@@ -2,16 +2,14 @@
 # Move/Copy with Move Object set to Components on an imported STEP
 # assembly (mitcad#1891, found in mitcad#1647), the shared input script of
 # tools/ui-move-imported-assembly-test.sh (Linux),
-# tools/ui-windows-move-imported-assembly-test.ps1 (Windows) and
-# tools/ui-macos-move-imported-assembly-test.sh (macOS), on the design
-# tools/ui-scripts/move-imported-assembly.json makes: Body1 in the root
-# ((-40, 0, 0) to (-20, 20, 5)), Frame:1, a component of the design in
-# the root ((40, 0, 0) to (50, 30, 4)), and the import's own component
-# placed in the root (imported:1), which places the imported component
-# Pin twice: Pin:1 ((0, 0, 0) to (8, 12, 6)) and Pin:2 (20 mm along Y).
-# Pin's body is the only one two occurrences deep (once per placement,
-# the same body) and Frame's the only one one deep, so the depth of a
-# body's path tells them apart whatever order the view lists them in.
+# on the design tools/ui-scripts/move-imported-assembly.json makes: Body1 in
+# the root ((-40, 0, 0) to (-20, 20, 5)), Frame:1, a component of the design in
+# the root ((40, 0, 0) to (50, 30, 4)), and the import's own component placed
+# in the root (imported:1), which places the imported component Pin twice:
+# Pin:1 ((0, 0, 0) to (8, 12, 6)) and Pin:2 (20 mm along Y). Pin's body is the
+# only one two occurrences deep (once per placement, the same body) and Frame's
+# the only one one deep, so the depth of a body's path tells them apart
+# whatever order the view lists them in.
 #   1. A click on a body of Pin (two occurrences deep) takes the
 #      occurrence the root places on its path, imported:1, as Bodies mode
 #      and a selection made before do; not Pin's own occurrence, which the

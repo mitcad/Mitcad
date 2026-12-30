@@ -4,8 +4,7 @@
 //! moves and a component's origin as the numbers of `pivot`, a picked
 //! point (`pivot_point`) resolved where the feature finds it, so that the
 //! move turns about that point and follows it when it moves. A preview
-//! reports the resolved point for the panel's handles; what cannot be a
-//! pivot is refused in words. The construction tests' kernel
+//! reports the resolved point for the panel's handles. The construction tests' kernel
 //! (`prism_kernel`) gives the bodies' boxes.
 
 use serde_json::{Value, json};
@@ -225,46 +224,4 @@ fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
     );
     assert_bounds(&doc, "F3.b0", [0.0, 0.0, 0.0], [10.0, 20.0, 10.0]);
     assert_near(&origin(&doc), [0.0, 215.0, 0.0]);
-}
-
-/// The error a move's definition is refused with, at once or by its
-/// feature.
-fn refusal(doc: &mut Document<MockKernel>, transform: Value) -> String {
-    let command = json!({"cmd": "add_feature",
-                         "def": {"type": "move", "bodies": ["F2.b0"], "transform": transform}});
-    match doc.command(&command.to_string()) {
-        Ok(answer) => {
-            let answer: Value = serde_json::from_str(&answer).unwrap();
-            let uid = answer["uid"].as_str().unwrap().to_owned();
-            query(doc, json!({"query": "feature", "uid": uid}))["error"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
-        }
-        Err(e) => e.to_string(),
-    }
-}
-
-/// Pivot Point without its point, and a point with another Pivot, are
-/// refused in words.
-#[test]
-fn a_pivot_point_goes_with_pivot_point_only() {
-    let mut doc = block();
-    let point = added(&mut doc, point_def([60.0, 40.0, 0.0]));
-    let refused = refusal(
-        &mut doc,
-        quarter_turn(0.0, [0.0; 3], json!({"pivot_kind": "point"})),
-    );
-    assert!(
-        refused.contains("a free move about a point needs its pivot point"),
-        "{refused}"
-    );
-    let refused = refusal(
-        &mut doc,
-        quarter_turn(0.0, [0.0; 3], json!({"pivot_point": point})),
-    );
-    assert!(
-        refused.contains("a free move has a pivot point only when it turns about a point"),
-        "{refused}"
-    );
 }

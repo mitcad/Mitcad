@@ -475,8 +475,12 @@ fn a_slow_definition_gives_way_to_the_next_ones() {
         deaf: false,
     };
     for known in [true, false] {
+        let options = Options {
+            item_seconds: 2.0,
+            ..Options::default()
+        };
         let (report, def, slow, elapsed) =
-            slow_profile_import(known, (LARGE, 10.0, true), slow, 2.0);
+            slow_profile_import(known, (LARGE, 10.0, true), slow, options);
         assert_eq!(
             report.items[1].outcome,
             Outcome::Parametric,

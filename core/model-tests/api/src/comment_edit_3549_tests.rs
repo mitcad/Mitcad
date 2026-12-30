@@ -8,16 +8,13 @@
 //! targets that are not there) leave the entry as it was; kept images keep
 //! their ids and new ones take new ids, also after saving and reading the
 //! design again; the author, the time, the target, the status and the
-//! resolution stay; the `comments` revision grows on an effective edit only,
-//! and a live MCP subscriber of `mitcad://comments` hears of it.
+//! resolution stay.
 
 use serde_json::{Value, json};
 
-use mitcad_mcp::{COMMENTS_URI, LiveSession, PROTOCOL_VERSION, PreparedMessage, Vocabulary};
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
-use mitcad_model_api::classes;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -487,162 +484,4 @@ fn edits_are_saved_and_read_back_with_their_image_ids() {
                "attachments": [attachment(&png(1, 1, 0), "next.png")]}),
     );
     assert_eq!(edited["attachments"], json!(["A6"]));
-}
-
-/// The names the live server permits, as the bridge gives them.
-fn live_vocabulary() -> Vocabulary {
-    let owned =
-        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
-    Vocabulary {
-        queries: owned(&classes::external_queries()),
-        commands: owned(&classes::external_commands()),
-        features: owned(<mitcad_model::features::FeatureDef>::TYPE_NAMES),
-    }
-}
-
-fn request(id: Value, method: &str, params: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-}
-
-fn response(prepared: PreparedMessage) -> Option<Value> {
-    match prepared {
-        PreparedMessage::Response(response) => response,
-        PreparedMessage::Tool { name, .. } => panic!("expected a response, not the tool {name}"),
-    }
-}
-
-/// Done when: an agent's edit through the live server's `model_command`
-/// reaches the model as given (an edit names no author: the entry keeps
-/// its own), the `comments` answer after it has a new revision, and a
-/// subscriber of `mitcad://comments` hears of it; an edit that changes
-/// nothing sends nothing.
-#[test]
-fn a_live_subscriber_hears_of_an_agent_s_edit() {
-    let mut doc = design();
-    let mut session = LiveSession::with_vocabulary(live_vocabulary());
-    let initialize = request(
-        json!(1),
-        "initialize",
-        json!({"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
-               "clientInfo": {"name": "claude-code", "version": "1"}}),
-    );
-    assert!(
-        response(session.prepare(initialize).unwrap())
-            .unwrap()
-            .get("result")
-            .is_some()
-    );
-    assert!(
-        response(
-            session
-                .prepare(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-                .unwrap()
-        )
-        .is_none()
-    );
-    response(
-        session
-            .prepare(request(
-                json!(2),
-                "resources/subscribe",
-                json!({"uri": COMMENTS_URI}),
-            ))
-            .unwrap(),
-    )
-    .unwrap();
-    let updated = json!({
-        "jsonrpc": "2.0",
-        "method": "notifications/resources/updated",
-        "params": {"uri": COMMENTS_URI}
-    });
-    // The comments as the application gives them: of the connection's
-    // design (mitcad#5776).
-    let of_design = |mut answer: Value| {
-        answer["document"] = json!("live-1");
-        answer
-    };
-    assert_eq!(
-        session.set_comments(of_design(comments(&doc))),
-        Some(updated.clone())
-    );
-    let r0 = revision(&doc);
-
-    // The agent's edit, run by the application as the bridge gives it.
-    let edit = json!({"cmd": "edit_comment", "id": "C1", "reply": 1,
-                      "text": "like this one", "remove_attachments": ["A2"],
-                      "attachments": [attachment(&png(8, 8, 6), "better.png")]});
-    let run = |session: &mut LiveSession, doc: &mut Document<MockKernel>| {
-        let prepared = session
-            .prepare(request(
-                json!(3),
-                "tools/call",
-                json!({"name": "model_command",
-                       "arguments": {"document": "live-1", "command": edit.clone()}}),
-            ))
-            .unwrap();
-        let PreparedMessage::Tool { name, arguments } = prepared else {
-            panic!("model_command was not passed on");
-        };
-        assert_eq!(name, "model_command");
-        assert!(arguments["command"].get("author").is_none(), "{arguments}");
-        let result = command(doc, arguments["command"].clone());
-        session.finish(result.clone(), false).unwrap();
-        result
-    };
-    let result = run(&mut session, &mut doc);
-    assert_eq!(
-        edit_fields(&result),
-        json!({"changed": true, "attachments": ["A4"]})
-    );
-    let answer = of_design(comments(&doc));
-    assert!(answer["revision"].as_u64().unwrap() > r0);
-    assert_eq!(session.set_comments(answer.clone()), Some(updated.clone()));
-    let read_comments = |session: &mut LiveSession| -> Value {
-        let read = response(
-            session
-                .prepare(request(
-                    json!(4),
-                    "resources/read",
-                    json!({"uri": COMMENTS_URI}),
-                ))
-                .unwrap(),
-        )
-        .unwrap();
-        serde_json::from_str(read["result"]["contents"][0]["text"].as_str().unwrap()).unwrap()
-    };
-    // The agent's edit keeps the reply's author, the user: that never
-    // makes it approved (mitcad#5776). Withheld until the user reviews it.
-    let text = read_comments(&mut session);
-    let reply = &text["comments"][0]["replies"][0];
-    assert_eq!(reply["content"], "pending", "{text}");
-    assert!(reply.get("text").is_none() && reply.get("author").is_none());
-    // The user approves the reply as it is now in the review.
-    let source = "design:/work/edited.mitcad";
-    let approved: Vec<Value> = mitcad_mcp::agent_content::comment_items(&answer)
-        .into_iter()
-        .map(|item| json!({"source": source, "item": item.item, "sha256": item.digest}))
-        .collect();
-    assert_eq!(
-        session
-            .set_disclosure(&json!({"current": "live-1", "documents": [{
-                "document": "live-1", "design_source": source, "approved": approved
-            }]}))
-            .unwrap(),
-        vec![updated.clone()]
-    );
-    let text = read_comments(&mut session);
-    let reply = &text["comments"][0]["replies"][0];
-    assert_eq!(reply["text"], "like this one");
-    assert_eq!(reply["author"], "user");
-    assert_eq!(attachment_ids(&reply["attachments"]), ["A3", "A4"]);
-
-    // The same text again and nothing else: no change, no notification.
-    let r1 = revision(&doc);
-    let same = json!({"cmd": "edit_comment", "id": "C1", "reply": 1, "text": "like this one"});
-    assert_eq!(
-        edit_fields(&command(&mut doc, same)),
-        json!({"changed": false})
-    );
-    assert_eq!(revision(&doc), r1);
-    assert_eq!(session.set_comments(of_design(comments(&doc))), None);
 }

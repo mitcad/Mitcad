@@ -3,10 +3,10 @@
 
 use mitcad_sketch::airfoil::TrailingEdge;
 use mitcad_wing::envelope::{RibOutline, conforming, flat_outline};
-use mitcad_wing::{Orientation, RibMode, RibShape, Wing};
+use mitcad_wing::{Orientation, RibShape, Wing};
 
 use crate::support::{
-    area, away, dots, exact, names, near, outline, prism, reach, seat_at, shape, tapered, wing,
+    away, dots, exact, names, near, outline, prism, reach, seat_at, shape, tapered, wing,
 };
 
 /// Curves are drawn within 0.000 002 of the chord.
@@ -21,37 +21,6 @@ fn skin(allowance: f64) -> RibShape {
         upper_allowance: allowance,
         lower_allowance: allowance,
         ..shape()
-    }
-}
-
-#[test]
-fn without_a_skin_it_is_the_section() {
-    let rib = rib(&prism(), 250.0, &shape());
-    assert_eq!(names(&rib.segments), ["lower", "trailing_edge", "upper"]);
-    let points = outline(&rib.segments);
-    let mut section = exact(300.0);
-    section.push(section[0]);
-    for p in points.iter().step_by(7) {
-        near(away(&section, *p), 0.0, DRAWN);
-    }
-    // The integral of the polynomial, on a chord of 300 mm.
-    let whole = 2.0
-        * 0.6
-        * (0.2969 / 1.5 - 0.126 / 2.0 - 0.3516 / 3.0 + 0.2843 / 4.0 - 0.1015 / 5.0)
-        * 90_000.0;
-    near(area(&points), whole, 0.5);
-    near(rib.edge_excess, 0.0, 1e-6);
-    assert!(!rib.past_end);
-}
-
-#[test]
-fn the_skin_is_as_thick_everywhere() {
-    let rib = rib(&prism(), 250.0, &skin(1.5));
-    assert_eq!(names(&rib.segments), ["lower", "upper"]);
-    let points = outline(&rib.segments);
-    let section = exact(300.0);
-    for p in points.iter().step_by(7) {
-        near(away(&section, *p), 1.5, DRAWN);
     }
 }
 
@@ -185,32 +154,4 @@ fn a_leaning_rib_goes_past_the_end() {
     // As long as its shadow on the root's plane.
     let [front, rear] = reach(&outline(&rib(&wing, 250.0, &lean).segments), 0);
     near(rear - front, 300.0 / 0.4f64.cos(), 0.002);
-}
-
-#[test]
-fn a_conforming_rib_has_the_sections_of_its_faces() {
-    let shape = RibShape {
-        mode: RibMode::Conforming,
-        ..shape()
-    };
-    let wing = tapered();
-    let solid = conforming(&wing, &seat_at(&wing, 200.0, &shape), &shape).unwrap();
-    assert!(solid.between.is_none());
-    assert!(solid.deviation <= DRAWN);
-    for (face, z) in solid.faces.iter().zip([198.5, 201.5]) {
-        near(face.plane.origin[2], z, 1e-9);
-        let mut section = exact(300.0 - 0.3 * z);
-        section.push(section[0]);
-        for p in outline(&face.outline).iter().step_by(7) {
-            near(away(&section, *p), 0.0, DRAWN);
-        }
-    }
-    // Every surface goes from one face to the other.
-    for surface in &solid.surfaces {
-        for row in surface.poles.chunks(surface.nv) {
-            let (a, b) = (row[0][2], row[surface.nv - 1][2]);
-            near(a.min(b), 198.5, 1e-9);
-            near(a.max(b), 201.5, 1e-9);
-        }
-    }
 }

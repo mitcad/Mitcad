@@ -16,8 +16,7 @@
 #      there, it snaps on: End Coincident with CurveOnFace2, marker 3 at
 #      (50, 36, 20).
 #   5. End: Tangent, then OK adds CurveOnFace3 (F5) ending tangent to F4.
-# Run by tools/ui-curve-on-face-snap-test.sh (Linux) and
-# tools/ui-windows-curve-on-face-snap-test.ps1 (Windows).
+# Run by tools/ui-curve-on-face-snap-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

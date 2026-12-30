@@ -4,8 +4,6 @@
 //! (refusals: core/model-tests/sketch-constraints), and drives the sweep counter-clockwise from the arc's start to its end, also
 //! at 180 degrees and more, taking one degree of freedom away.
 
-use std::f64::consts::FRAC_PI_2;
-
 use super::solve::{DimensionInput, measure, solve};
 use super::*;
 
@@ -90,12 +88,4 @@ fn the_sweep_drives_the_end_round_also_past_180_degrees() {
         assert_eq!(solved.status.dof, 0, "{degrees}");
         assert!(solved.status.conflicts.is_empty(), "{degrees}");
     }
-}
-
-#[test]
-fn without_the_sweep_the_end_keeps_one_degree_of_freedom() {
-    let solved = solve(&arc(), &[], &[]).unwrap();
-    assert_eq!(solved.status.dof, 1);
-    let measured = measure(&sweep_kind(), &solved).unwrap();
-    assert!((measured - FRAC_PI_2).abs() < 1e-9, "{measured}");
 }

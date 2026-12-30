@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Insert from Library's search in the interface's language (mitcad#7930),
+# MitCad started with --language fi against the stand-in service (mitcad-cli
+# cloud test-server --scenario library-versions: the library example-bolts
+# with the Hex bolt, whose words are all English; the wrapper,
+# tools/ui-library-search-language-test.sh):
+#   1. Community Library lists the Hex bolt, not signed in.
+#   2. The Finnish word for a hexagon bolt: the service is asked for it and,
+#      as it finds nothing by it, for the English words; the Hex bolt is the
+#      one tile, selected. No other word is put in the word's place.
+#   3. The English words find it with one question.
+expect-ever '^Language: fi [(]--language[)]$' 30
+wait-idle
+
+# 1. The Community library.
+mark
+command tools.community_library
+focus-dialog '^Lis.+ kirjastosta$'
+wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1[.]1[.]0, licence ' 30
+wait-idle
+
+# 2. The Finnish word.
+mark
+focus-widget librarySearch
+type kuusiopultti
+wait-log '^Library browser: Community catalog "kuusiopultti" in all groups$' 20
+wait-log '^Library browser: Community catalog "hex bolt" in all groups$' 20
+wait-log '^Library browser: 1 Community components$' 20
+wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1[.]1[.]0, licence ' 20
+expect-no-log '^Part picker search read as '
+wait-idle
+
+# 3. The English words.
+mark
+focus-widget librarySearch
+key ctrl+a
+type 'hex bolt'
+wait-log '^Library browser: Community catalog "hex bolt" in all groups$' 20
+wait-log '^Library browser: 1 Community components$' 20
+wait-idle
+expect-no-log '^Library browser: Community catalog "(hexagon|kuusio).*'
+key Escape
+focus-main
+wait-idle

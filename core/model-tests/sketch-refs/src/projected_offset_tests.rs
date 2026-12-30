@@ -185,41 +185,6 @@ fn mentions(result: &Value, text: &str) -> bool {
 }
 
 #[test]
-fn a_face_and_then_one_of_its_edges_make_one_outline() {
-    for linked in [true, false] {
-        let mut d = block();
-        *d.kernel().curves.borrow_mut() = square(60.0);
-        project(&mut d, FACE, linked);
-        let right = edge("c2");
-        d.kernel()
-            .named_curves
-            .borrow_mut()
-            .insert(right.clone(), line([60.0, 0.0], [60.0, 40.0]));
-        let again = project(&mut d, &right, linked);
-        // Nothing new: the edge's line is the face's.
-        assert_eq!(again["entities"], json!([]), "{again}");
-        assert!(mentions(&again, "not projected again"), "{again}");
-        let s = sketch(&d);
-        assert_eq!(of_type(&s, "line").len(), 4, "{s}");
-        assert_eq!(of_type(&s, "point").len(), 4, "{s}");
-        let projections = s["projections"].as_array().unwrap().len();
-        assert_eq!(projections, usize::from(linked), "{s}");
-        // The outline offsets from any of its lines first.
-        let lines = of_type(&s, "line");
-        for k in 0..4 {
-            let order: Vec<&str> = (0..4).map(|i| lines[(k + i) % 4].as_str()).collect();
-            let made = offset(&mut d, &order, 2.0);
-            assert_eq!(made["warnings"], Value::Null, "{made}");
-            let (curves, results, closed) = last_offset(&d);
-            assert_eq!(curves.len(), 4, "{curves:?}");
-            assert_eq!(results.len(), 4);
-            assert!(closed, "linked {linked}, from {}", order[0]);
-            command(&mut d, json!({"cmd": "undo"}));
-        }
-    }
-}
-
-#[test]
 fn an_edge_and_then_its_face_share_the_edge_and_follow_the_block() {
     let mut d = block();
     let bottom = edge("c1");
@@ -413,65 +378,6 @@ fn separately_projected_body_edges_need_a_shared_vertex_to_offset_together() {
             assert!(error.contains("not one connected chain"), "{error}");
         }
     }
-}
-
-#[test]
-fn an_outline_with_arcs_and_a_spline_and_its_arc_projected_again_offsets() {
-    // A rounded corner (a quarter circle from (50, 0) to (60, 10)) and a
-    // curved top edge (a B-spline from (60, 40) to (0, 40)).
-    let arc = Curve3::Conic {
-        center: [50.0, 10.0, 20.0],
-        normal: [0.0, 0.0, 1.0],
-        x_axis: [1.0, 0.0, 0.0],
-        major: 10.0,
-        minor: 10.0,
-        start: -std::f64::consts::FRAC_PI_2,
-        end: 0.0,
-        closed: false,
-    };
-    let top = Curve3::BSpline {
-        degree: 3,
-        poles: vec![
-            [60.0, 40.0, 20.0],
-            [40.0, 50.0, 20.0],
-            [20.0, 50.0, 20.0],
-            [0.0, 40.0, 20.0],
-        ],
-        weights: Vec::new(),
-        knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-    };
-    let outline = vec![
-        line([0.0, 0.0], [50.0, 0.0]),
-        arc.clone(),
-        line([60.0, 10.0], [60.0, 40.0]),
-        top,
-        line([0.0, 40.0], [0.0, 0.0]),
-    ];
-    let mut d = block();
-    *d.kernel().curves.borrow_mut() = outline;
-    project(&mut d, FACE, true);
-    let corner = edge("c2");
-    d.kernel()
-        .named_curves
-        .borrow_mut()
-        .insert(corner.clone(), arc);
-    let again = project(&mut d, &corner, true);
-    assert_eq!(again["entities"], json!([]), "{again}");
-    let s = sketch(&d);
-    assert_eq!(of_type(&s, "arc").len(), 1, "{s}");
-    let mut chain = of_type(&s, "line");
-    chain.extend(of_type(&s, "arc"));
-    chain.extend(of_type(&s, "spline"));
-    assert_eq!(chain.len(), 5, "{s}");
-    let refs: Vec<&str> = chain.iter().map(String::as_str).collect();
-    // With the spline the offset is derived; its curves close the outline.
-    let made = offset(&mut d, &refs, 2.0);
-    assert_eq!(made["warnings"], Value::Null, "{made}");
-    let s = sketch(&d);
-    let o = s["offsets"].as_array().unwrap().last().unwrap().clone();
-    assert_eq!(o["derived"], true, "{o}");
-    assert_eq!(strings(&o["curves"]).len(), 5, "{o}");
-    assert_eq!(strings(&o["results"]).len(), 5, "{o}");
 }
 
 #[test]

@@ -89,6 +89,11 @@ fn dimension(kind: AnnotationType) -> (ViewAnnotation, Vec<Seen>) {
 }
 
 fn laid(kind: AnnotationType, standard: Standard, value: &ValueText) -> Group {
+    laid_as(kind, standard, value, false)
+}
+
+/// [`laid`], `outlined` with an inspection outline (mitcad#7749).
+fn laid_as(kind: AnnotationType, standard: Standard, value: &ValueText, outlined: bool) -> Group {
     let map = map();
     let frame = Frame {
         map: &map,
@@ -99,7 +104,8 @@ fn laid(kind: AnnotationType, standard: Standard, value: &ValueText) -> Group {
         extension_gap: crate::compose::EXTENSION_GAP,
         marks: &[],
     };
-    let (d, seen) = dimension(kind);
+    let (mut d, seen) = dimension(kind);
+    d.inspection_outline = outlined;
     lay_out(&d, &seen, &frame, Some(value), &[])
         .unwrap_or_else(|e| panic!("{kind:?} {standard:?}: {e}"))
         .group
@@ -119,8 +125,12 @@ fn cases() -> Vec<(AnnotationType, ValueText)> {
 fn a_stacked_tolerance_stands_upper_over_lower_with_a_gap_under_both_standards() {
     let small = H * STACK;
     for standard in [Standard::Asme, Standard::Iso] {
-        for (kind, value) in cases() {
-            let g = laid(kind, standard, &value);
+        for (kind, value, outlined) in cases()
+            .into_iter()
+            .flat_map(|(kind, value)| [(kind, value.clone(), false), (kind, value, true)])
+        {
+            // Alike with an inspection outline around it (mitcad#7749).
+            let g = laid_as(kind, standard, &value, outlined);
             let upper = value.upper.as_deref().unwrap();
             let lower = value.lower.as_deref().unwrap();
             let (upper_foot, upper_top) = foot_and_top(&g, upper);
@@ -217,19 +227,5 @@ fn the_dimension_line_and_the_shoulder_clear_the_lower_value_under_iso() {
             // as one line's foot would be.
             assert!(near(lower_foot, 109.0 + 1.0), "{lower_foot}");
         }
-    }
-}
-
-#[test]
-fn a_plus_minus_tolerance_a_fit_code_and_a_plain_value_stay_on_one_line() {
-    for text in ["175", "175 ±0.1", "Ø20 H7"] {
-        let value = words(text);
-        assert_eq!(value.rise(H), (0.0, H), "{text}");
-        assert_eq!(value.line_parts(H), [(0.0, 0.0, text.to_owned(), H)]);
-        // Under ISO its baseline the text gap above the dimension line.
-        let g = laid(AnnotationType::Linear, Standard::Iso, &value);
-        let (foot, top) = foot_and_top(&g, text);
-        assert!(near(foot, 110.0 + TEXT_GAP), "{text}: {foot}");
-        assert!(near(top - foot, H), "{text}");
     }
 }

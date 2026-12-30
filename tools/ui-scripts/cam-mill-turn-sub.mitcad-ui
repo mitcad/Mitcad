@@ -3,11 +3,9 @@
 # sub-spindle's codes in Machines and Tools…, the sub-spindle's travel in
 # the lathe check (mitcad#2375, app/COMMANDS.md "Live tools on a lathe"),
 # the shared input script of tools/ui-cam-mill-turn-sub-test.sh (Linux),
-# tools/ui-windows-cam-mill-turn-sub-test.ps1 and
-# tools/ui-macos-cam-mill-turn-sub-test.sh, on
-# tools/ui-scripts/cam-mill-turn-sub.json (a 40 x 30 block 10 high turned
-# about the design's Z, a lathe with every axis on the Fanuc turning
-# dialect, its codes the defaults):
+# on tools/ui-scripts/cam-mill-turn-sub.json (a 40 x 30 block 10 high turned
+# about the design's Z, a lathe with every axis on the Fanuc turning dialect,
+# its codes the defaults):
 #
 #   1. Machines and Tools… > Edit Machine…: the B head's clamp codes typed
 #      (M110, M111), on the Sub-Spindle page its highest speed, its travel

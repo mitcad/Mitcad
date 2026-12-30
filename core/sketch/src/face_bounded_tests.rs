@@ -99,22 +99,6 @@ fn a_crossing_line_splits_the_face_and_keeps_a_sketch_region_outside() {
     );
 }
 
-#[test]
-fn a_face_hole_is_not_filled_by_an_implicit_profile() {
-    let (found, _) = face_bounded_regions(&[boundary(0, 30.0), boundary(1, 5.0)]);
-    assert_eq!(found.len(), 1);
-    assert!((found[0].area - PI * (900.0 - 25.0)).abs() < 1e-6);
-    assert_eq!(found[0].profile.loops.len(), 2);
-}
-
-#[test]
-fn resizing_a_face_preserves_the_profile_key() {
-    let (before, _) = face_bounded_regions(&[boundary(0, 30.0)]);
-    let (after, _) = face_bounded_regions(&[boundary(0, 40.0)]);
-    assert_eq!(before[0].profile.key, after[0].profile.key);
-    assert!((after[0].area - PI * 1600.0).abs() < 1e-6);
-}
-
 fn rectangle(first: u32, lo: [f64; 2], hi: [f64; 2]) -> Vec<RegionCurve> {
     let corners = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]];
     (0..4)

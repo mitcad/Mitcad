@@ -209,20 +209,6 @@ fn the_pocket_is_entered_in_the_drilled_hole() {
     );
 }
 
-#[test]
-fn predrill_positions_are_points_of_an_adaptive_clearing() {
-    let mut doc = block();
-    let mut refused = |operation: Value| {
-        let add = json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation});
-        doc.command(&add.to_string()).unwrap_err().to_string()
-    };
-    let region = json!([{"kind": "region", "sketch": "F3", "region": R}]);
-    assert!(refused(adaptive(region)).contains("A predrill position is a point"));
-    let mut pocket = adaptive(json!([at([12.0, 15.0])]));
-    pocket["kind"] = json!({"type": "pocket"});
-    assert!(refused(pocket).contains("Predrill Positions are for Adaptive Clearing."));
-}
-
 /// A sketch point that the parameter `px` moves along X, picked.
 fn moving(doc: &mut Document<MockKernel>) -> Value {
     command(

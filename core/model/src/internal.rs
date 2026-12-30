@@ -18,8 +18,8 @@ pub use mitcad_model_base::internal::*;
 pub mod build {
     pub use crate::build::geometry::*;
     pub use crate::build::part_info::{
-        PartInfo, TypedSection, designation, has_text_options, part_number, part_option_values,
-        part_row, part_values, typed_section,
+        PartInfo, TypedSection, chosen_standard, designation, has_text_options, part_number,
+        part_option_values, part_row, part_values, typed_section,
     };
     pub use crate::build::{round, value_in};
 }
@@ -69,7 +69,6 @@ pub mod exchange {
 /// Features' helpers: derived parts, regions, found faces, mesh bodies.
 pub mod features {
     pub use crate::features::bound_length::measure_to as measure_bound_length;
-    pub use crate::features::construction::plane::tangent;
     pub use crate::features::derived_part::{
         Evaluated, configured, end_plane, end_tool, evaluate_source,
     };
@@ -166,7 +165,8 @@ pub mod for_model_commands {
     }
     pub mod def_json {
         pub use crate::def_json::{
-            PARAM, Place, edit_def, read_references, to_json, walk_references,
+            PARAM, Place, body_beside, edit_def, path_field, read_references, to_json,
+            walk_references,
         };
     }
     pub mod document {
@@ -231,6 +231,9 @@ pub mod for_model_commands {
         pub mod materials {
             pub use crate::document::materials::MaterialSource;
         }
+        pub mod made_names {
+            pub use crate::document::made_names::MadeNames;
+        }
         pub mod mesh_convert {
             pub use crate::document::mesh_convert::hidden_mesh;
         }
@@ -252,7 +255,7 @@ pub mod for_model_commands {
         }
         pub mod save_component {
             pub use crate::document::save_component::{
-                Renames, edit_def, occurrence_path, relink, subtree,
+                CameIn, Renames, edit_def, occurrence_path, relink, subtree,
             };
         }
         pub mod setback_refusal {
@@ -296,7 +299,10 @@ pub mod for_model_commands {
             };
         }
         pub mod extrude_scope {
-            pub use crate::features::extrude_scope::ComponentMove;
+            pub use crate::features::extrude_scope::{
+                BodyTarget, ComponentMove, ComponentTarget, CutBody, CutScope, MachinedFrame,
+                TargetScope,
+            };
         }
         pub mod feature_links {
             pub use crate::features::feature_links::{
@@ -374,7 +380,7 @@ pub mod for_model_commands {
     }
     pub mod joints {
         pub use crate::joints::{
-            JointKind, Motion, applies, path_component, referenced_occurrences,
+            JointKind, Motion, applies, path_component, referenced_occurrences, relation_holds,
         };
     }
     pub mod links {

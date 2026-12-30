@@ -1,6 +1,6 @@
 [
   {"comment":"SPDX-License-Identifier: MIT"},
-  {"comment":"Unfold and Refold of a contour roll (mitcad#5719, GitHub #1793; tools/ui-sheet-contour-roll-unfold-test.sh): sheet rules F1 (t = 2, bend radius 3, K = 0.5), a U section 30 x 20 (Sketch F2 on YZ), a path of a line of 100, a quarter arc of radius 200 and a line of 100 (Sketch F3 on XY), and the contour roll F4 along it at Section K-Factor 0.85: its blank 543.533 x 70.566."},
+  {"comment":"Unfold and Refold of a contour roll (mitcad#5719, GitHub #1793; tools/ui-sheet-contour-roll-arcs-test.sh): sheet rules F1 (t = 2, bend radius 3, K = 0.5), a U section 30 x 20 (Sketch F2 on YZ), a path of a line of 100, a quarter arc of radius 200 and a line of 100 (Sketch F3 on XY), and the contour roll F4 along it at Section K-Factor 0.85: its blank 543.533 x 70.566."},
   {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.5},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
   {"cmd":"add_feature","def":{"type":"sketch","plane":"yz","entities":[
     {"id":"p1","type":"point","at":[-15,0]},

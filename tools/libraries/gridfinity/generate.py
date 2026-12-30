@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Writes MitCad's Gridfinity library designs as command scripts
 (tools/libraries/gridfinity/*.json): a bin, a baseplate, a drawer
-baseplate and a carry case. Run: python3 tools/libraries/gridfinity/generate.py tools/libraries/gridfinity. The scripts are written from it and kept with it.
+baseplate, a carry case and a bin with a lid. Run: python3 tools/libraries/gridfinity/generate.py tools/libraries/gridfinity. The scripts are written from it and kept with it.
 
 Every sketch is a loop of points, each held by signed horizontal and
 vertical distances from a fixed origin point whose values are parameter
@@ -306,52 +306,43 @@ def bin_env():
 BOOL = {"type": "boolean"}
 
 
-def bin_script():
-    env = bin_env()
-    s = Script(env)
-    s.comment("SPDX-License-Identifier: MIT")
-    s.comment("Gridfinity Bin: a configurable library design of MitCad's component library (mitcad#2691), "
-              "built from ordinary features. The bin stands centred on the origin, its feet's bottom at z = 0. "
-              + CREDIT)
-    s.steps.append(system_table())
-    system_parameters(s.steps)
-    s.steps.append({"cmd": "set_table", "name": "Compartments", "table": {
+def compartments_table():
+    return {"cmd": "set_table", "name": "Compartments", "table": {
         "comment": "Custom compartments in cells of the bin: X and Y the first cell (from 0), W and H how many "
                    "cells each takes. Used with Custom Compartments.",
         "columns": [{"name": "X", "unit": ""}, {"name": "Y", "unit": ""}, {"name": "W", "unit": ""},
                     {"name": "H", "unit": ""}],
-        "rows": [[0, 0, 1, 1]]}})
+        "rows": [[0, 0, 1, 1]]}}
 
-    size, base, walls, inside, geo = ("Gridfinity/Size", "Gridfinity/Base", "Gridfinity/Walls",
-                                      "Gridfinity/Interior", "Geometry")
-    # Options, in form order, with the derived values they need first.
-    s.param("Width", "1", "", size, min="1", max="8", step="1")
-    s.param("Depth", "1", "", size, min="1", max="8", step="1")
-    s.param("Height", "3", "", size, min="2", max="20", step="1")
+
+def base_options(s, base):
     s.param("Base_Style", "'feet'", "Text", base, values=["'feet'", "'flat'"])
     s.param("Holes", "'none'", "Text", base, values=["'none'", "'magnets'", "'screws'", "'magnets_and_screws'"])
     s.param("Half_Grid", "0", "", base)
     s.param("Corners_Only", "0", "", base)
-    s.param("Baseplate_Fit", "if(Base_Style == 'flat'; 'Does not fit a baseplate'; 'Fits a baseplate')", "Text",
-            base)
-    s.param("Lip", "'standard'", "Text", walls, values=["'standard'", "'reduced'", "'none'"])
-    s.param("Lip_Notches", "0", "", walls)
+
+
+def wall_option(s, walls):
     s.param("Wall_Thickness", "if(Height < 8; Wall_Min; if(Height < 16; 1.2 mm; 1.6 mm))", "mm", walls,
             min="0.8 mm", max="3 mm", formula="if(Height < 8; Wall_Min; if(Height < 16; 1.2 mm; 1.6 mm))")
-    # Geometry the next formulas use.
+
+
+def base_depths(s, geo, walls):
     s.param("Foot_H", "Foot_Bottom + Foot_Vertical + Foot_Top", "mm", geo, "A foot's height")
     s.param("Hole_Depth", "if(Holes == 'none'; 0 mm; if(Holes == 'magnets'; Magnet_Depth; Screw_Depth))", "mm",
             geo, "The deepest hole in the base")
     s.param("Floor_Thickness", "max(1.2 mm; Hole_Depth + 0.8 mm - Foot_H)", "mm", walls, min="0.8 mm",
             max="6 mm", formula="max(1.2 mm; Hole_Depth + 0.8 mm - Foot_H)")
+
+
+def compartment_options(s, inside):
     s.param("Divider_Thickness", "Divider", "mm", inside, min="0.8 mm", max="3 mm", formula="Divider")
     s.param("Custom_Compartments", "0", "", inside)
     s.param("Dividers_X", "1", "", inside, min="1", max="8", step="1")
     s.param("Dividers_Y", "1", "", inside, min="1", max="8", step="1")
-    s.param("Scoop", "0", "", inside)
-    s.param("Label", "0", "", inside)
 
-    g = lambda name, expression, comment, unit="mm": s.param(name, expression, unit, geo, comment)  # noqa: E731
+
+def cell_parameters(g):
     g("Cell", "if(Half_Grid; Pitch / 2; Pitch)", "A foot's cell")
     g("Cells_X", "Width * if(Half_Grid; 2; 1)", "Feet along X", "")
     g("Cells_Y", "Depth * if(Half_Grid; 2; 1)", "Feet along Y", "")
@@ -364,25 +355,15 @@ def bin_script():
     g("Whole_Y", "(Pitch - Depth * Pitch) / 2", "The first whole cell's centre")
     g("Corner_X", "Hole_Offset - Whole_X", "The corner holes from the centre")
     g("Corner_Y", "Hole_Offset - Whole_Y", "The corner holes from the centre")
-    g("Total_H", "Height * Height_Unit", "The bin's height without its lip")
-    g("Lip_H", "Lip_Bottom + Lip_Vertical + Lip_Top", "The lip's height")
-    g("Lip_W", "Lip_Bottom + Lip_Top", "The lip's width")
-    g("Lip_Flat", "0.6 mm", "The flat top of a reduced lip")
-    g("Lip_Clear", "1.1 mm", "How far the lip's cut reaches past the peak and the outside")
-    g("Box_Top", "Total_H + if(Lip == 'none'; 0 mm; if(Lip == 'reduced'; Lip_H - Lip_Flat; Lip_H + 1 mm))",
-      "The top of the body before the lip is cut")
-    g("Body_Z0", "if(Base_Style == 'flat'; 0 mm; Foot_H)", "Where the body starts")
-    g("Floor_Z", "Foot_H + Floor_Thickness", "The floor inside")
-    g("Support_Drop", "max(Lip_W - Wall_Thickness; 0.2 mm)", "The lip's support below its tip")
-    g("Fill_Top", "if(Lip == 'none'; Total_H; Total_H - Lip_Support - Support_Drop)",
-      "The top of the compartments")
-    g("Fill_H", "Fill_Top - Floor_Z", "The compartments' depth")
+
+
+def inside_parameters(g):
     g("In_W", "Bin_W - 2 * Wall_Thickness", "Inside along X")
     g("In_D", "Bin_D - 2 * Wall_Thickness", "Inside along Y")
     g("Inner_R", "Foot_Radius - Wall_Thickness", "The inside corner radius")
-    s.param("Inner_H", "Total_H - Floor_Z", "mm", size, "From the floor to the top of the walls")
-    s.param("Outer_H", "Total_H + if(Lip == 'none'; 0 mm; if(Lip == 'reduced'; Lip_H - Lip_Flat; Lip_H))", "mm",
-            size, "The bin's whole height")
+
+
+def compartment_parameters(g):
     g("Comp_N_X", "if(Custom_Compartments; Width; Dividers_X)", "Units along X", "")
     g("Comp_N_Y", "if(Custom_Compartments; Depth; Dividers_Y)", "Units along Y", "")
     g("Unit_X", "(In_W + Divider_Thickness) / Comp_N_X", "A compartment unit along X")
@@ -397,29 +378,23 @@ def bin_script():
     g("Pocket_Y1", "Pocket_Y0 + Comp_H * Unit_Y - Divider_Thickness", "A compartment's side")
     g("Pocket_R", "min(Inner_R; min(Pocket_X1 - Pocket_X0; Pocket_Y1 - Pocket_Y0) / 2.5)",
       "A compartment's corner radius")
-    g("Scoop_R", "min(0.6 * Fill_H; 0.8 * (Unit_Y - Divider_Thickness))", "The scoop's radius")
-    g("Overlap", "0.4 mm", "How far added pieces reach into the walls")
-    g("Label_Depth", "12 mm", "The label shelf's depth")
-    g("Label_T", "1.2 mm", "The label shelf's thickness")
-    g("Notch_Tip", "1 mm", "Half a notch tongue's top, 1 mm below the lip's peak")
-    g("Notch_Reach", "Foot_Radius + Clearance", "A notch tongue's reach from the outside")
-    g("Notch_X", "Whole_X + Pitch / 2", "The first inner grid line along X")
-    g("Notch_Y", "Whole_Y + Pitch / 2", "The first inner grid line along Y")
-    g("Notch_Z0", "Total_H - Lip_Support", "A notch tongue's bottom")
-    g("Notch_Z2", "Total_H + Lip_H - Notch_Tip", "A notch tongue's top")
-    g("Notch_Z1", "Notch_Z2 - (Socket_Top - Notch_Tip)", "Where a notch tongue's sides start to slope")
-    g("Seat_H", "Socket_Bottom + Socket_Vertical + Socket_Top", "Where the bin meets a baseplate's top")
 
-    # --- Features ---
-    s.comment("The body: the bin's outline from the top of the feet (from z = 0 for a flat base) up to Box_Top.")
+
+def bin_body(s, height, top):
+    """The bin's outline from the top of the feet up by `height`; `top` names where that is. The outline's
+    sketch and region, and the body."""
+    s.comment(f"The body: the bin's outline from the top of the feet (from z = 0 for a flat base) up to {top}.")
     body_sketch, body_region = s.sketch("xy", "Outline", lambda k: k.loop(rounded_rect(
         "0", "0", "Bin_W / 2", "Bin_D / 2", "Foot_Radius")))
     body = s.add({"type": "extrude", "profiles": [{"sketch": body_sketch, "region": body_region}],
                   "start": {"type": "offset", "offset": "Body_Z0"},
-                  "extent": {"type": "distance", "distance": "Box_Top - Body_Z0"}, "operation": "new_body"}, "Body")
+                  "extent": {"type": "distance", "distance": height}, "operation": "new_body"}, "Body")
     body_id = f"{body}.b0"
     s.steps.append({"cmd": "rename_body", "uid": body_id, "name": "Bin"})
+    return body_sketch, body_region, body_id
 
+
+def bin_feet(s, body_id):
     s.comment("One foot, a ruled loft through the profile's stations (0, Foot_Bottom, Foot_Bottom + Foot_Vertical, "
               "Foot_H), patterned over the cells (half cells with Half Grid).")
     stations = [("Foot_Bottom + Foot_Top", None),
@@ -441,6 +416,8 @@ def bin_script():
     s.suppress(foot, flat)
     s.suppress(feet, flat)
 
+
+def bin_holes(s, body_id):
     s.comment("Magnet and screw holes: in each whole cell's four corners, or in the bin's four corners only "
               "(Corners Only). Each sketch has a magnet circle and a screw circle about each hole.")
     magnets = "or(Holes == 'magnets'; Holes == 'magnets_and_screws')"
@@ -483,6 +460,110 @@ def bin_script():
             s.suppress(magnet, f"or(not(Corners_Only); not({magnets}))")
             s.suppress(screw, f"or(not(Corners_Only); not({screws}))")
 
+
+def bin_compartments(s, body_id, depth, top):
+    """The pockets from the floor up by `depth`; `top` names where they end."""
+    s.comment(f"The compartments: one pocket from the floor up to {top}, at the place and size Comp_X, Comp_Y, "
+              "Comp_W and Comp_H give in units of the interior; patterned Dividers X by Dividers Y, or one per "
+              "row of the table Compartments (Custom Compartments: row 1 is the pocket itself).")
+    pocket_sketch, pocket_region = s.sketch("xy", "Compartment", lambda k: k.loop(rect_loop(
+        "Pocket_X0", "Pocket_X1", "Pocket_Y0", "Pocket_Y1", "Pocket_R")))
+    pocket = s.add({"type": "extrude", "profiles": [{"sketch": pocket_sketch, "region": pocket_region}],
+                    "start": {"type": "offset", "offset": "Floor_Z"},
+                    "extent": {"type": "distance", "distance": depth},
+                    "operation": "cut", "participants": [body_id]}, "Compartment pocket")
+    grid = s.add({"type": "rectangular_pattern", "distance_type": "spacing", "objects": {"type": "features", "features": [pocket]},
+                  "direction1": {"axis": "x", "quantity": "Comp_N_X", "distance": "Unit_X"},
+                  "direction2": {"axis": "y", "quantity": "Comp_N_Y", "distance": "Unit_Y"}}, "Dividers")
+    table = s.add({"type": "table_pattern", "objects": {"type": "features", "features": [pocket]},
+                   "table": "Compartments",
+                   "variables": {"X": "Comp_X", "Y": "Comp_Y", "W": "Comp_W", "H": "Comp_H"},
+                   "suppressed_elements": [1]}, "Custom compartments")
+    s.suppress(grid, "Custom_Compartments")
+    s.suppress(table, "not(Custom_Compartments)")
+
+
+def bin_frames(s):
+    s.comment("The foot mount frame: in the middle of the bin, at the height of a baseplate's top when the bin "
+              "stands in its sockets (Seat_H above the feet's bottom), z down; its footprint the bin's cells; it "
+              "fits the grids of its System.")
+    s.add({"type": "joint_origin", "geometry": "xy", "offset": "Seat_H", "flip": True,
+           "mount": {"name": "foot", "kind": "foot", "joint": "rigid", "footprint": ["Width", "Depth"],
+                     "pitch": ["Pitch", "Pitch"], "systems": [{"param": "System"}]}}, "Foot frame")
+    s.comment("The base mount frame, after the foot: in the middle of the bin's bottom, z out of it, free on a "
+              "face (planar). Off a baseplate's grid Place Component stands the bin by it, on its bottom rather "
+              "than Seat_H into the face.")
+    s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
+           "mount": {"name": "base", "kind": "face", "joint": "planar"}}, "Base frame")
+
+
+def bin_script():
+    env = bin_env()
+    s = Script(env)
+    s.comment("SPDX-License-Identifier: MIT")
+    s.comment("Gridfinity Bin: a configurable library design of MitCad's component library (mitcad#2691), "
+              "built from ordinary features. The bin stands centred on the origin, its feet's bottom at z = 0. "
+              + CREDIT)
+    s.steps.append(system_table())
+    system_parameters(s.steps)
+    s.steps.append(compartments_table())
+
+    size, base, walls, inside, geo = ("Gridfinity/Size", "Gridfinity/Base", "Gridfinity/Walls",
+                                      "Gridfinity/Interior", "Geometry")
+    # Options, in form order, with the derived values they need first.
+    s.param("Width", "1", "", size, min="1", max="8", step="1")
+    s.param("Depth", "1", "", size, min="1", max="8", step="1")
+    s.param("Height", "3", "", size, min="2", max="20", step="1")
+    base_options(s, base)
+    s.param("Baseplate_Fit", "if(Base_Style == 'flat'; 'Does not fit a baseplate'; 'Fits a baseplate')", "Text",
+            base)
+    s.param("Lip", "'standard'", "Text", walls, values=["'standard'", "'reduced'", "'none'"])
+    s.param("Lip_Notches", "0", "", walls)
+    wall_option(s, walls)
+    # Geometry the next formulas use.
+    base_depths(s, geo, walls)
+    compartment_options(s, inside)
+    s.param("Scoop", "0", "", inside)
+    s.param("Label", "0", "", inside)
+
+    g = lambda name, expression, comment, unit="mm": s.param(name, expression, unit, geo, comment)  # noqa: E731
+    cell_parameters(g)
+    g("Total_H", "Height * Height_Unit", "The bin's height without its lip")
+    g("Lip_H", "Lip_Bottom + Lip_Vertical + Lip_Top", "The lip's height")
+    g("Lip_W", "Lip_Bottom + Lip_Top", "The lip's width")
+    g("Lip_Flat", "0.6 mm", "The flat top of a reduced lip")
+    g("Lip_Clear", "1.1 mm", "How far the lip's cut reaches past the peak and the outside")
+    g("Box_Top", "Total_H + if(Lip == 'none'; 0 mm; if(Lip == 'reduced'; Lip_H - Lip_Flat; Lip_H + 1 mm))",
+      "The top of the body before the lip is cut")
+    g("Body_Z0", "if(Base_Style == 'flat'; 0 mm; Foot_H)", "Where the body starts")
+    g("Floor_Z", "Foot_H + Floor_Thickness", "The floor inside")
+    g("Support_Drop", "max(Lip_W - Wall_Thickness; 0.2 mm)", "The lip's support below its tip")
+    g("Fill_Top", "if(Lip == 'none'; Total_H; Total_H - Lip_Support - Support_Drop)",
+      "The top of the compartments")
+    g("Fill_H", "Fill_Top - Floor_Z", "The compartments' depth")
+    inside_parameters(g)
+    s.param("Inner_H", "Total_H - Floor_Z", "mm", size, "From the floor to the top of the walls")
+    s.param("Outer_H", "Total_H + if(Lip == 'none'; 0 mm; if(Lip == 'reduced'; Lip_H - Lip_Flat; Lip_H))", "mm",
+            size, "The bin's whole height")
+    compartment_parameters(g)
+    g("Scoop_R", "min(0.6 * Fill_H; 0.8 * (Unit_Y - Divider_Thickness))", "The scoop's radius")
+    g("Overlap", "0.4 mm", "How far added pieces reach into the walls")
+    g("Label_Depth", "12 mm", "The label shelf's depth")
+    g("Label_T", "1.2 mm", "The label shelf's thickness")
+    g("Notch_Tip", "1 mm", "Half a notch tongue's top, 1 mm below the lip's peak")
+    g("Notch_Reach", "Foot_Radius + Clearance", "A notch tongue's reach from the outside")
+    g("Notch_X", "Whole_X + Pitch / 2", "The first inner grid line along X")
+    g("Notch_Y", "Whole_Y + Pitch / 2", "The first inner grid line along Y")
+    g("Notch_Z0", "Total_H - Lip_Support", "A notch tongue's bottom")
+    g("Notch_Z2", "Total_H + Lip_H - Notch_Tip", "A notch tongue's top")
+    g("Notch_Z1", "Notch_Z2 - (Socket_Top - Notch_Tip)", "Where a notch tongue's sides start to slope")
+    g("Seat_H", "Socket_Bottom + Socket_Vertical + Socket_Top", "Where the bin meets a baseplate's top")
+
+    # --- Features ---
+    _, _, body_id = bin_body(s, "Box_Top - Body_Z0", "Box_Top")
+    bin_feet(s, body_id)
+    bin_holes(s, body_id)
+
     s.comment("The stacking lip: a ruled loft cut through the lip's stations, inset from the outline: the "
               "support from the wall in to Lip_W, the lip's tip, its straight part and its 45 degree face out "
               "past the outside, which leaves the peak at Total_H + Lip_H (a flat of Lip_Flat with a reduced lip).")
@@ -502,24 +583,7 @@ def bin_script():
                  "participants": [body_id]}, "Stacking lip")
     s.suppress(lip, "Lip == 'none'")
 
-    s.comment("The compartments: one pocket from the floor up to Fill_Top, at the place and size Comp_X, Comp_Y, "
-              "Comp_W and Comp_H give in units of the interior; patterned Dividers X by Dividers Y, or one per "
-              "row of the table Compartments (Custom Compartments: row 1 is the pocket itself).")
-    pocket_sketch, pocket_region = s.sketch("xy", "Compartment", lambda k: k.loop(rect_loop(
-        "Pocket_X0", "Pocket_X1", "Pocket_Y0", "Pocket_Y1", "Pocket_R")))
-    pocket = s.add({"type": "extrude", "profiles": [{"sketch": pocket_sketch, "region": pocket_region}],
-                    "start": {"type": "offset", "offset": "Floor_Z"},
-                    "extent": {"type": "distance", "distance": "Fill_H + if(Lip == 'none'; 1 mm; 0 mm)"},
-                    "operation": "cut", "participants": [body_id]}, "Compartment pocket")
-    grid = s.add({"type": "rectangular_pattern", "distance_type": "spacing", "objects": {"type": "features", "features": [pocket]},
-                  "direction1": {"axis": "x", "quantity": "Comp_N_X", "distance": "Unit_X"},
-                  "direction2": {"axis": "y", "quantity": "Comp_N_Y", "distance": "Unit_Y"}}, "Dividers")
-    table = s.add({"type": "table_pattern", "objects": {"type": "features", "features": [pocket]},
-                   "table": "Compartments",
-                   "variables": {"X": "Comp_X", "Y": "Comp_Y", "W": "Comp_W", "H": "Comp_H"},
-                   "suppressed_elements": [1]}, "Custom compartments")
-    s.suppress(grid, "Custom_Compartments")
-    s.suppress(table, "not(Custom_Compartments)")
+    bin_compartments(s, body_id, "Fill_H + if(Lip == 'none'; 1 mm; 0 mm)", "Fill_Top")
 
     s.comment("A scoop along the front wall and a label shelf along the back wall, across the inside between "
               "its rounded corners: profiles on the YZ plane (sketch x = -Z, y = Y) extruded along +X.")
@@ -586,17 +650,7 @@ def bin_script():
     for uid in (tongues["Notch left"], tongues["Notch right"], along_y):
         s.suppress(uid, off_y)
 
-    s.comment("The foot mount frame: in the middle of the bin, at the height of a baseplate's top when the bin "
-              "stands in its sockets (Seat_H above the feet's bottom), z down; its footprint the bin's cells; it "
-              "fits the grids of its System.")
-    s.add({"type": "joint_origin", "geometry": "xy", "offset": "Seat_H", "flip": True,
-           "mount": {"name": "foot", "kind": "foot", "joint": "rigid", "footprint": ["Width", "Depth"],
-                     "pitch": ["Pitch", "Pitch"], "systems": [{"param": "System"}]}}, "Foot frame")
-    s.comment("The base mount frame, after the foot: in the middle of the bin's bottom, z out of it, free on a "
-              "face (planar). Off a baseplate's grid Place Component stands the bin by it, on its bottom rather "
-              "than Seat_H into the face.")
-    s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
-           "mount": {"name": "base", "kind": "face", "joint": "planar"}}, "Base frame")
+    bin_frames(s)
     s.hide_construction()
 
     form_bin(s)
@@ -609,6 +663,44 @@ def bin_script():
     return s.steps
 
 
+def form_base(set_p):
+    set_p("Base_Style", label="Base", help="Feet that seat in a baseplate's sockets, or a flat bottom.",
+          value_labels={"'feet'": "Feet", "'flat'": "Flat"})
+    set_p("Holes", label="Holes", help="Magnet holes (6.5 x 2.4 mm) and screw holes (M3) in the base.",
+          value_labels={"'none'": "None", "'magnets'": "Magnets", "'screws'": "Screws",
+                        "'magnets_and_screws'": "Magnets and screws"})
+    set_p("Half_Grid", type="boolean", label="Half grid",
+          help="Feet on half cells (21 mm), so that the bin also stands on half-cell baseplates.")
+    set_p("Corners_Only", type="boolean", label="Holes in the corners only",
+          help="Holes only in the bin's four outer corners.", visible_when="Holes <> 'none'")
+
+
+def form_compartments(set_p):
+    set_p("Divider_Thickness", label="Divider thickness")
+    set_p("Custom_Compartments", type="boolean", label="Custom compartments",
+          help="Compartments from the table Compartments (X, Y, W, H in cells) instead of a regular grid.")
+    set_p("Dividers_X", type="integer", label="Compartments across",
+          help="Compartments side by side along the width.", visible_when="not(Custom_Compartments)")
+    set_p("Dividers_Y", type="integer", label="Compartments deep",
+          help="Compartments one behind the other.", visible_when="not(Custom_Compartments)")
+
+
+def form_system(s):
+    s.steps.append({"cmd": "set_parameter_group_properties", "group": "System", "collapsed": True,
+                    "help": "The grid system's dimensions, looked up in the table Grid_Systems."})
+    s.steps.append({"cmd": "set_parameter_group_properties", "group": "Geometry", "collapsed": True})
+
+
+# The rules of a bin's base.
+HALF_GRID_RULE = {"name": "Half grid has holes in the corners only", "when": "and(Half_Grid; Holes <> 'none')",
+                  "then": [{"option": "Corners_Only", "values": ["1"]}]}
+FLAT_RULE = {"name": "A flat base has no half grid", "when": "Base_Style == 'flat'",
+             "then": [{"option": "Half_Grid", "values": ["0"]}]}
+HOLES_RULE = {"name": "Holes need a thick enough base", "when": "Holes <> 'none'",
+              "then": [{"require": "Hole_Depth + 0.6 mm <= Floor_Z",
+                        "message": "The holes need a thicker base: make the floor thicker, or reset it to its formula."}]}
+
+
 def form_bin(s):
     """Form fields, rules, rows and the groups' properties."""
     set_p = lambda name, **f: s.steps.append({"cmd": "set_parameter", "name": name, **f})  # noqa: E731
@@ -619,15 +711,7 @@ def form_bin(s):
     set_p("Inner_H", label="Inside height", help="From the floor to the top of the walls: a formula for Height "
           "can ask for it (Height such that Inner_H is at least what the bin must hold).")
     set_p("Outer_H", label="Outside height", help="The bin's whole height, the stacking lip included.")
-    set_p("Base_Style", label="Base", help="Feet that seat in a baseplate's sockets, or a flat bottom.",
-          value_labels={"'feet'": "Feet", "'flat'": "Flat"})
-    set_p("Holes", label="Holes", help="Magnet holes (6.5 x 2.4 mm) and screw holes (M3) in the base.",
-          value_labels={"'none'": "None", "'magnets'": "Magnets", "'screws'": "Screws",
-                        "'magnets_and_screws'": "Magnets and screws"})
-    set_p("Half_Grid", type="boolean", label="Half grid",
-          help="Feet on half cells (21 mm), so that the bin also stands on half-cell baseplates.")
-    set_p("Corners_Only", type="boolean", label="Holes in the corners only",
-          help="Holes only in the bin's four outer corners.", visible_when="Holes <> 'none'")
+    form_base(set_p)
     set_p("Baseplate_Fit", label="Baseplate", help="A flat base does not seat in a baseplate's sockets.",
           visible_when="Base_Style == 'flat'")
     set_p("Lip", label="Stacking lip", help="The lip on the top that another bin stands in.",
@@ -639,13 +723,7 @@ def form_bin(s):
           help="By formula from the height; type a value of your own, or reset it to the formula.")
     set_p("Floor_Thickness", label="Floor thickness",
           help="Above the feet; by formula thick enough for the holes.")
-    set_p("Divider_Thickness", label="Divider thickness")
-    set_p("Custom_Compartments", type="boolean", label="Custom compartments",
-          help="Compartments from the table Compartments (X, Y, W, H in cells) instead of a regular grid.")
-    set_p("Dividers_X", type="integer", label="Compartments across",
-          help="Compartments side by side along the width.", visible_when="not(Custom_Compartments)")
-    set_p("Dividers_Y", type="integer", label="Compartments deep",
-          help="Compartments one behind the other.", visible_when="not(Custom_Compartments)")
+    form_compartments(set_p)
     set_p("Scoop", type="boolean", label="Scoop", help="A rounded scoop along the front wall.")
     set_p("Label", type="boolean", label="Label shelf", help="A shelf along the back wall for a label.")
     s.steps.append({"cmd": "order_parameter_group", "group": "Gridfinity/Size",
@@ -664,9 +742,7 @@ def form_bin(s):
         if group == "Gridfinity":
             fields["published"] = True
         s.steps.append({"cmd": "set_parameter_group_properties", "group": group, **fields})
-    s.steps.append({"cmd": "set_parameter_group_properties", "group": "System", "collapsed": True,
-                    "help": "The grid system's dimensions, looked up in the table Grid_Systems."})
-    s.steps.append({"cmd": "set_parameter_group_properties", "group": "Geometry", "collapsed": True})
+    form_system(s)
 
     options = ["Width", "Depth", "Height", "Base_Style", "Holes", "Half_Grid", "Corners_Only", "Lip",
                "Lip_Notches", "Wall_Thickness", "Floor_Thickness", "Divider_Thickness", "Custom_Compartments",
@@ -687,16 +763,12 @@ def form_bin(s):
             row("2x3x6 Magnets", 2, 3, 6, holes="magnets"),
             row("3x2x6 Notched", 3, 2, 6, notches=1)]
     rules = [
-        {"name": "Half grid has holes in the corners only", "when": "and(Half_Grid; Holes <> 'none')",
-         "then": [{"option": "Corners_Only", "values": ["1"]}]},
-        {"name": "A flat base has no half grid", "when": "Base_Style == 'flat'",
-         "then": [{"option": "Half_Grid", "values": ["0"]}]},
+        HALF_GRID_RULE,
+        FLAT_RULE,
         {"name": "Lip notches need a lip and more than one cell",
          "when": "or(Lip == 'none'; and(Width == 1; Depth == 1))",
          "then": [{"option": "Lip_Notches", "values": ["0"]}]},
-        {"name": "Holes need a thick enough base", "when": "Holes <> 'none'",
-         "then": [{"require": "Hole_Depth + 0.6 mm <= Floor_Z",
-                   "message": "The holes need a thicker base: make the floor thicker, or reset it to its formula."}]},
+        HOLES_RULE,
         {"name": "A label shelf needs room", "when": "Label",
          "then": [{"require": "Fill_H >= Label_Depth + Label_T + 3 mm",
                    "message": "A label shelf needs room: make the bin higher, or leave the label out."}]},
@@ -1379,6 +1451,522 @@ def form_case(s):
     s.steps.append({"cmd": "apply_configuration", "name": "4x3x6"})
 
 
+# ---------------------------------------------------------------------
+# The bin with a lid of its own (mitcad#7933)
+
+LID_JOINT = "Lid turns"
+BODY_DEPTH = "Rim_Z - Body_Z0"
+
+
+def lidded_env():
+    """The default row's values, 2x1x6 with a flat lid: the formulas of lidded_parameters."""
+    e = bin_env()
+    e.update(Width=2, Depth=1, Height=6)
+    e["Bin_W"] = e["Width"] * e["Pitch"] - e["Gap"]
+    e["First_X"] = e["Whole_X"] = (e["Pitch"] - e["Width"] * e["Pitch"]) / 2
+    e["Corner_X"] = e["Hole_Offset"] - e["Whole_X"]
+    e["In_W"] = e["Bin_W"] - 2 * e["Wall_Thickness"]
+    e["Unit_X"] = e["In_W"] + e["Divider_Thickness"]
+    e["Pocket_X0"], e["Pocket_X1"] = -e["In_W"] / 2, e["In_W"] / 2
+    e["Pocket_R"] = min(e["Inner_R"], (e["In_D"]) / 2.5)
+    e["Total_H"] = e["Height"] * e["Height_Unit"]
+    e["Steep"] = 1.02
+    e["Lid_T"], e["Rest_Gap"], e["Hinge_Gap"], e["Hinge_R"], e["Hinge_Wall"] = 3.2, 0.2, 0.4, 3.5, 1.2
+    e["Plate_Top"] = e["Lid_Top"] = e["Total_H"]
+    e["Rim_Z"] = e["Plate_Top"] - e["Lid_T"] - e["Rest_Gap"]
+    e["Axis_Y"], e["Axis_Z"] = e["Bin_D"] / 2 - e["Hinge_R"], e["Plate_Top"] - e["Hinge_R"]
+    k, r = e["Steep"], e["Hinge_R"]
+    root = math.sqrt(1 + k * k)
+    flat = math.sqrt(1 - 1 / (k * k))
+    e["Pin_R"] = math.floor(round(20 * ((r - 1.2) / root - e["Hinge_Gap"]), 6)) / 20
+    e["Bore_R"] = e["Pin_R"] + e["Hinge_Gap"]
+    e["Bore_X"], e["Bore_Z"], e["Bore_Top"] = e["Bore_R"] * k / root, e["Bore_R"] / root, e["Bore_R"] * root
+    e["Swing"] = r + e["Hinge_Gap"]
+    e["Hinge_End"], e["Knuckles"] = 8, 2 * e["Width"]
+    e["Knuckle_L"] = (e["Bin_W"] - 16 - 2 * e["Knuckles"] * e["Hinge_Gap"]) / (2 * e["Knuckles"] - 1)
+    e["Round_Y"], e["Pin_Y"] = r * flat, e["Pin_R"] * flat
+    e["Under_Y"] = math.sqrt(r * r - (r - e["Lid_T"]) ** 2)
+    e["Top_Y"] = math.sqrt(r * r - (r - e["Lid_T"] - e["Rest_Gap"]) ** 2)
+    e["Back_Y"] = math.sqrt(r * r - 1)
+    e["Heel"] = e["Swing"] / (math.sqrt(2) * math.sin(math.radians(67)))
+    e["Heel_Z"] = (e["Heel"] + (r - e["Heel"]) / k) / 2
+    e["Ridge_W"] = r + e["Swing"] + 2.1
+    e["Ridge_Z"] = e["Axis_Z"] - e["Swing"] - 1.4 + 2.1 * k
+    e["Ridge_Low"] = e["Ridge_Z"] - (e["Ridge_W"] - e["Wall_Thickness"] / 2) * k
+    e["Ridge_Start"] = max(e["Floor_Z"] - 0.2, e["Ridge_Low"])
+    e.update(Latch_W=12, Latch_Side=0.5, Latch_T=1.2, Latch_Head=1.4, Latch_Gap=0.3, Bar_W=1.4, Catch=0.9, Latch_N=1, Latch_X=0)
+    e["Latch_Bend"] = e["Catch"] + 0.2
+    e["Stem_U"] = e["Bar_W"] + e["Latch_Gap"]
+    e["Latch_Stop"] = e["Latch_Bend"] + 0.1
+    e["Latch_Back"] = e["Stem_U"] + e["Latch_Head"] + e["Latch_Stop"]
+    e["Block_W"] = e["Latch_Back"] + 1.2
+    e["Latch_Z"] = max(e["Floor_Z"], e["Rim_Z"] - 20)
+    e["Block_Z"] = max(e["Floor_Z"], e["Latch_Z"] - 1.2)
+    e["Block_Low"] = max(e["Floor_Z"] - 0.2, e["Block_Z"] - 5 * k)
+    e["Bar_Z"], e["Catch_Z"] = e["Plate_Top"] - 1.8, e["Plate_Top"] - 1.6
+    e["Label_W"], e["Label_D"], e["Label_U"], e["Label_H"] = min(e["Bin_W"] - 10, 80), 13, 8, 0.6
+    return e
+
+
+class LidSketch(Sketch):
+    """A sketch whose expressions may hold lengths typed in mm."""
+
+    def value(self, expression):
+        return super().value(str(expression).replace(" mm", ""))
+
+
+class LiddedScript(Script):
+    def sketch(self, plane, name, build):
+        sketch = LidSketch(plane, self.env)
+        regions = build(sketch)
+        return self.add(sketch.definition(), name), regions
+
+    def cmd(self, command, **fields):
+        self.steps.append({"cmd": command, **fields})
+
+    def prism(self, name, body_id, items, start, distance, operation="cut"):
+        """A profile across the width, its points (y, z) as rect_loop's items, extruded along +X."""
+        points = [("arc", *yz(i[1], i[2]), *yz(i[3], i[4]), i[5]) if i[0] == "arc" else ("point", *yz(i[1], i[2]))
+                  for i in items]
+        uid, region = self.sketch("yz", f"{name} profile", lambda k: k.loop(points))
+        return self.add({"type": "extrude", "profiles": [{"sketch": uid, "region": region}],
+                         "start": {"type": "offset", "offset": start},
+                         "extent": {"type": "distance", "distance": distance}, "operation": operation,
+                         "participants": [body_id]}, name)
+
+    def across(self, name, features, quantity, distance):
+        return self.add({"type": "rectangular_pattern", "distance_type": "spacing",
+                         "objects": {"type": "features", "features": features},
+                         "direction1": {"axis": "x", "quantity": quantity, "distance": distance}}, name)
+
+
+def hinged(y, z):
+    """A point from the hinge's axis: y to the back, z up."""
+    return (f"Axis_Y + ({y})", f"Axis_Z + ({z})")
+
+
+def fronted(u, z):
+    """A point `u` behind the bin's front."""
+    return (f"({u}) - Bin_D / 2", z)
+
+
+def lidded_parameters(s):
+    size, base, walls, inside, lid, geo = ("Gridfinity/Size", "Gridfinity/Base", "Gridfinity/Walls",
+                                           "Gridfinity/Interior", "Gridfinity/Lid", "Geometry")
+    s.param("Width", "2", "", size, min="1", max="6", step="1")
+    s.param("Depth", "1", "", size, min="1", max="6", step="1")
+    s.param("Height", "6", "", size, min="2", max="20", step="1")
+    base_options(s, base)
+    s.param("Lid_Style", "'flat'", "Text", lid, values=["'flat'", "'stackable'"])
+    s.param("Label", "0", "", lid)
+    s.param("Shown", "'closed'", "Text", lid, values=["'closed'", "'open'", "'printing'"])
+    s.param("Hinge_Gap", "0.4 mm", "mm", lid, min="0.3 mm", max="0.5 mm")
+    wall_option(s, walls)
+    base_depths(s, geo, walls)
+    compartment_options(s, inside)
+
+    g = lambda name, expression, comment, unit="mm": s.param(name, expression, unit, geo, comment)  # noqa: E731
+    cell_parameters(g)
+    inside_parameters(g)
+    compartment_parameters(g)
+    g("Seat_H", "Socket_Bottom + Socket_Vertical + Socket_Top", "Where the bin meets a baseplate's top")
+    g("Body_Z0", "if(Base_Style == 'flat'; 0 mm; Foot_H)", "Where the body starts")
+    g("Floor_Z", "Foot_H + Floor_Thickness", "The floor inside")
+    g("Total_H", "Height * Height_Unit", "The height units, the closed lid included")
+    g("Lip_H", "Lip_Bottom + Lip_Vertical + Lip_Top", "The height of a stackable lid's rim, a stacking lip's")
+    g("Lip_W", "Lip_Bottom + Lip_Top", "The rim's width at its foot, a stacking lip's")
+    g("Lip_Clear", "1.1 mm", "How far the rim's cut reaches past its peak and the outside")
+    g("Steep", "1.02", "The rise of every slanted underside to its run: a hair steeper than 45 degrees", "")
+
+    g("Lid_T", "3.2 mm", "The lid's thickness")
+    g("Rest_Gap", "0.2 mm", "Between the closed lid and the bin's rim")
+    g("Plate_Top", "Total_H - if(Lid_Style == 'stackable'; Socket_Floor; 0 mm)", "The lid's flat top, closed")
+    g("Lid_Top", "if(Lid_Style == 'stackable'; Total_H + Lip_H; Plate_Top)", "The highest point of the closed lid")
+    g("Rim_Z", "Plate_Top - Lid_T - Rest_Gap", "The bin's rim")
+
+    g("Hinge_R", "3.5 mm", "A knuckle's radius")
+    g("Hinge_Wall", "1.2 mm", "The least wall round the pin's hole")
+    g("Axis_Y", "Bin_D / 2 - Hinge_R", "The hinge's axis, the knuckles inside the back wall's line")
+    g("Axis_Z", "Plate_Top - Hinge_R", "The hinge's axis, the knuckles no higher than the lid")
+    g("Pin_R", "floor((Hinge_R - Hinge_Wall) / sqrt(1 + Steep^2) - Hinge_Gap; 0.05 mm)", "The printed pin's radius")
+    g("Bore_R", "Pin_R + Hinge_Gap", "The pin's hole")
+    g("Bore_X", "Bore_R * Steep / sqrt(1 + Steep^2)", "Where the hole's pointed top leaves its round")
+    g("Bore_Z", "Bore_R / sqrt(1 + Steep^2)", "Where the hole's pointed top leaves its round")
+    g("Bore_Top", "Bore_R * sqrt(1 + Steep^2)", "The hole's pointed top")
+    g("Swing", "Hinge_R + Hinge_Gap", "The room round the axis that the lid's knuckles turn in")
+    g("Hinge_End", "8 mm", "The lid's knuckle at each side")
+    g("Knuckles", "2 * Width", "The bin's knuckles; the lid has one more", "")
+    g("Knuckle_L", "(Bin_W - 2 * Hinge_End - 2 * Knuckles * Hinge_Gap) / (2 * Knuckles - 1)", "A knuckle's length")
+    g("Round_Y", "Hinge_R * sqrt(1 - 1 / Steep^2)", "Where a lid's knuckle turns round")
+    g("Pin_Y", "Pin_R * sqrt(1 - 1 / Steep^2)", "Where the pin turns round")
+    g("Under_Y", "Hinge_R * sqrt(1 - (1 - Lid_T / Hinge_R)^2)", "Where a knuckle meets the lid's underside")
+    g("Top_Y", "Hinge_R * sqrt(1 - (1 - (Lid_T + Rest_Gap) / Hinge_R)^2)", "Where a bin's knuckle rises from the rim")
+    g("Back_Y", "Hinge_R * sqrt(1 - (1 mm / Hinge_R)^2)", "Where a bin's knuckle meets the back")
+    g("Open_Angle", "110 deg", "How far the lid opens", "deg")
+    g("Heel", "Swing / (sqrt(2) * sin(67 deg))",
+      "The corner of the lid's knuckles, back and up, that stops the lid 2 degrees past Open_Angle")
+    g("Heel_Z", "(Heel + (Hinge_R - Heel) / Steep) / 2", "The notch between a knuckle's edge and its corner")
+    g("Lid_Angle", "if(Shown == 'open'; Open_Angle; if(Shown == 'printing'; 90 deg; 0 deg))",
+      "Where the lid stands", "deg")
+    g("Ridge_W", "Hinge_R + Swing + 2.1 mm", "The ridge along the back wall that carries the bin's knuckles")
+    g("Ridge_Z", "Axis_Z - Swing - 1.4 mm + 2.1 mm * Steep", "Where the ridge's underside starts")
+    g("Ridge_Low", "Ridge_Z - (Ridge_W - Wall_Thickness / 2) * Steep", "Where the ridge's underside is in the wall")
+    g("Ridge_Start", "max(Floor_Z - 0.2 mm; Ridge_Low)", "The ridge's lowest point, the floor at the least")
+
+    g("Latch_W", "12 mm", "A latch's width")
+    g("Latch_Side", "0.5 mm", "Beside a latch")
+    g("Latch_T", "1.2 mm", "The spring's thickness")
+    g("Latch_Head", "1.4 mm", "The latch's thickness over the rim")
+    g("Latch_Gap", "0.3 mm", "Between the latch and the lid's bar")
+    g("Bar_W", "1.4 mm", "The bar at the lid's front that the latch holds down")
+    g("Catch", "0.9 mm", "How far the latch reaches over the bar")
+    g("Latch_Bend", "Catch + 0.2 mm", "How far the latch is pushed in to let the lid go")
+    g("Stem_U", "Bar_W + Latch_Gap", "The latch's face behind the bar")
+    g("Latch_Stop", "Latch_Bend + 0.1 mm", "How far the latch goes in until the wall behind stops it")
+    g("Latch_Back", "Stem_U + Latch_Head + Latch_Stop", "The wall behind the latch")
+    g("Block_W", "Latch_Back + 1.2 mm", "The latch's room and the wall behind it")
+    g("Latch_Z", "max(Floor_Z; Rim_Z - 20 mm)", "The spring's root")
+    g("Block_Z", "max(Floor_Z; Latch_Z - 1.2 mm)", "Where the underside of the latch's room starts")
+    g("Block_Low", "max(Floor_Z - 0.2 mm; Block_Z - 5 mm * Steep)", "Where that underside is in the wall or the floor")
+    g("Bar_Z", "Plate_Top - 1.8 mm", "The bar's top")
+    g("Catch_Z", "Plate_Top - 1.6 mm", "The latch's underside")
+    g("Latch_N", "if(Width >= 4; 2; 1)", "Latches", "")
+    g("Latch_Pitch", "Bin_W / 2", "Between two latches")
+    g("Latch_X", "-(Latch_N - 1) * Latch_Pitch / 2", "The first latch's middle")
+    g("Push_L", "max(Rim_Z - 6.7 mm - Latch_Z - 1 mm; 0.5 mm)",
+      "From the spring's root to the thumb, 5 mm under where the latch bends in")
+    g("Spring_L", "max(Catch_Z - Latch_Z - 1 mm; 0.5 mm)", "From the spring's root to its catch")
+    g("Latch_Strain", "3 * Latch_T * Latch_Stop / (Push_L * (3 * Spring_L - Push_L))",
+      "The strain at the spring's root when a thumb pushes the latch in until it stops", "")
+    g("Label_W", "min(Bin_W - 10 mm; 80 mm)", "The label's place, across")
+    g("Label_D", "13 mm", "The label's place, front to back")
+    g("Label_U", "8 mm", "The label's place from the front")
+    g("Label_H", "0.6 mm", "How deep the label's place is")
+
+    s.param("Inner_H", "Rim_Z - Floor_Z", "mm", size, "From the floor to the rim")
+    s.param("Outer_H", "Lid_Top", "mm", size, "The closed bin's whole height")
+    s.param("Open_Room", "if(Lid_Style == 'stackable'; (Bin_D - Hinge_R - Foot_Radius) * cos(180 deg - Open_Angle) + "
+            "(Lid_Top - Axis_Z) * sin(Open_Angle); (Bin_D - Hinge_R) * cos(180 deg - Open_Angle) + "
+            "Hinge_R * sin(Open_Angle)) - Hinge_R", "mm", size, "How far the open lid reaches behind the bin")
+    s.param("Print_H", "Axis_Z + Bin_D - Hinge_R", "mm", size, "The height with the lid upright")
+
+
+def lidded_bin(s):
+    """The component Bin; its body's id and its hinge axis."""
+    s.cmd("create_component", name="Bin")
+    outline, region, body = bin_body(s, BODY_DEPTH, "the rim (Rim_Z)")
+    bin_feet(s, body)
+    bin_holes(s, body)
+    bin_compartments(s, body, "Rim_Z - Floor_Z + 1 mm", "the rim")
+    all_x = ("-Bin_W / 2 - 1 mm", "Bin_W + 2 mm")
+
+    s.comment("The hinge's ridge along the back wall, inside the bin's outline: the outline once more as a body of "
+              "its own, cut to the ridge's section (its underside on a slant from the wall, its top the round of the "
+              "bin's knuckles) and joined.")
+    block = s.add({"type": "extrude", "profiles": [{"sketch": outline, "region": region}],
+                   "start": {"type": "offset", "offset": "Ridge_Start"},
+                   "extent": {"type": "distance", "distance": "Plate_Top + 1 mm - Ridge_Start"},
+                   "operation": "new_body"}, "Ridge")
+    rim = "Hinge_R - Lid_T - Rest_Gap"
+    front, inner = "-Bin_D - 1 mm", "Hinge_R - Ridge_W"
+    s.prism("Ridge section", f"{block}.b0", [
+        ("point", *hinged(front, "Ridge_Low - Axis_Z - 1 mm")),
+        ("point", *hinged("Hinge_R - Wall_Thickness / 2 + 1 mm / Steep", "Ridge_Low - Axis_Z - 1 mm")),
+        ("point", *hinged(inner, "Ridge_Z - Axis_Z")), ("point", *hinged(inner, rim)), ("point", *hinged("-Top_Y", rim)),
+        ("arc", *hinged("0", "0"), *hinged("Back_Y", "1 mm"), False),
+        ("point", *hinged("Hinge_R + 1 mm", "1 mm")), ("point", *hinged("Hinge_R + 1 mm", "Hinge_R + 2 mm")),
+        ("point", *hinged(front, "Hinge_R + 2 mm"))], *all_x)
+    s.add({"type": "combine", "target": body, "tools": [f"{block}.b0"], "operation": "join"}, "Hinge ridge")
+
+    s.comment("The room of the lid's knuckles, Swing round the axis: at both sides, and between the bin's knuckles.")
+    room = [("point", *hinged("-Swing", "-Swing")), ("point", *hinged("Hinge_R + 1 mm", "-Swing")),
+            ("point", *hinged("Hinge_R + 1 mm", "Hinge_R + 2 mm")), ("point", *hinged("-Swing", "Hinge_R + 2 mm"))]
+    s.prism("Hinge room left", body, room, "-Bin_W / 2 - 1 mm", "Hinge_End + Hinge_Gap + 1 mm")
+    s.prism("Hinge room right", body, room, "Bin_W / 2 - Hinge_End - Hinge_Gap", "Hinge_End + Hinge_Gap + 1 mm")
+    between = s.prism("Hinge room", body, room, "Hinge_End + Hinge_Gap + Knuckle_L - Bin_W / 2",
+                      "Knuckle_L + 2 * Hinge_Gap")
+    s.across("Hinge rooms", [between], "Knuckles - 1", "2 * (Knuckle_L + Hinge_Gap)")
+    s.comment("The pin's hole through the bin's knuckles, pointed at its top so that it prints without supports.")
+    s.prism("Pin hole", body, [
+        ("arc", *hinged("0", "0"), *hinged("Bore_X", "Bore_Z"), True), ("point", *hinged("0", "Bore_Top")),
+        ("point", *hinged("-Bore_X", "Bore_Z"))], *all_x)
+
+    s.comment("The latch, one in the middle of the front, two from four cells across: a room behind the front wall, "
+              "closed towards the inside; in it a spring that stands on its root and is a piece of the front wall, "
+              "bent in at the rim, and at its top a catch that points to the front over the lid's bar. The catch's "
+              "underside is a row of ridges on a slant from side to side: it prints without supports and still holds "
+              "straight up. Pushed in with a thumb, the catch leaves the bar; the wall behind it stops it.")
+    inner = "Block_W - (Block_Z - Block_Low) / Steep"
+    latch_block = s.prism("Latch wall", body, [
+        ("point", *fronted("0.3 mm", "Block_Low")), ("point", *fronted(inner, "Block_Low")),
+        ("point", *fronted("Block_W", "Block_Z")), ("point", *fronted("Block_W", "Rim_Z")),
+        ("point", *fronted("0.3 mm", "Rim_Z"))],
+        "Latch_X - Latch_W / 2 - Latch_Side - 1.6 mm", "Latch_W + 2 * Latch_Side + 3.2 mm", "join")
+    latch_room = s.prism("Latch room", body, [
+        ("point", *fronted("-1 mm", "Latch_Z")), ("point", *fronted("Latch_Back", "Latch_Z")),
+        ("point", *fronted("Latch_Back", "Rim_Z + 1 mm")), ("point", *fronted("-1 mm", "Rim_Z + 1 mm"))],
+        "Latch_X - Latch_W / 2 - Latch_Side", "Latch_W + 2 * Latch_Side")
+    tip, back = "Bar_W - Catch", "Stem_U + Latch_Head"
+    latch = s.prism("Latch", body, [
+        ("point", *fronted("0 mm", "Latch_Z - 0.4 mm")), ("point", *fronted("Latch_T + 1 mm", "Latch_Z - 0.4 mm")),
+        ("point", *fronted("Latch_T + 1 mm", "Latch_Z")), ("point", *fronted("Latch_T", "Latch_Z + 1 mm")),
+        ("point", *fronted("Latch_T", "Rim_Z - 2.2 mm")),
+        ("point", *fronted(back, f"Rim_Z - 2.2 mm + ({back} - Latch_T) * Steep")), ("point", *fronted(back, "Plate_Top")),
+        ("point", *fronted(f"{tip} + 0.6 mm", "Plate_Top")), ("point", *fronted(tip, "Plate_Top - 0.6 mm")),
+        ("point", *fronted(tip, "Catch_Z - 0.1 mm")), ("point", *fronted("Stem_U", "Catch_Z - 0.1 mm")),
+        ("point", *fronted("Stem_U", "Rim_Z")), ("point", *fronted("0 mm", "Rim_Z - Stem_U"))],
+        "Latch_X - Latch_W / 2", "Latch_W", "join")
+
+    def ridges(k):
+        tooth = "Latch_W / 10"
+        points = [(f"Latch_X - 6 * {tooth}", "Catch_Z - 1 mm"), (f"Latch_X + 6 * {tooth}", "Catch_Z - 1 mm")]
+        points += [(f"Latch_X + ({i}) * {tooth}", "Catch_Z" if i % 2 == 0 else f"Catch_Z + {tooth} * Steep")
+                   for i in range(6, -7, -1)]
+        return k.loop([("point", *xz(x, z)) for x, z in points])
+    ridge_sketch, ridge_region = s.sketch("xz", "Latch catch profile", ridges)
+    catch = s.add({"type": "extrude", "profiles": [{"sketch": ridge_sketch, "region": ridge_region}],
+                   "start": {"type": "offset", "offset": "-Bin_D / 2 - 1 mm"},
+                   "extent": {"type": "distance", "distance": "Stem_U + 1.1 mm"}, "operation": "cut",
+                   "participants": [body]}, "Latch catch")
+    s.across("Latches", [latch_block, latch_room, latch, catch], "Latch_N", "Latch_Pitch")
+    return body, hinge_axis(s, "Bin")
+
+
+def hinge_axis(s, what):
+    axis, point = s.sketch("yz", f"{what} hinge axis", lambda k: k.point(*yz("Axis_Y", "Axis_Z")))
+    s.cmd("activate_component", component="C0")
+    return {"sketch": axis, "point": point}
+
+
+def lidded_lid(s):
+    """The component Lid, closed; its body's id and its hinge axis."""
+    s.cmd("create_component", name="Lid")
+    s.comment("The lid, drawn closed: the bin's outline, its back corners cut on a slant instead of rounded, from "
+              "the knuckles' lowest point up to the top. Printed, the lid stands upright on its back edge, so that "
+              "every face of it that looks to the back is on a slant.")
+    w, d, r = "Bin_W / 2", "Bin_D / 2", "Foot_Radius"
+    cut = "3.9 mm / Foot_Radius"
+    outline, region = s.sketch("xy", "Lid outline", lambda k: k.loop([
+        ("arc", f"-{w} + {r}", f"-{d} + {r}", f"-{w} + {r}", f"-{d}", True), ("point", f"{w} - {r}", f"-{d}"),
+        ("arc", f"{w} - {r}", f"-{d} + {r}", w, f"-{d} + {r}", True), ("point", w, f"{d} - 3.9 mm"),
+        ("point", f"{w} - {r} - 1 mm / ({cut})", f"{d} + 1 mm"),
+        ("point", f"-{w} + {r} + 1 mm / ({cut})", f"{d} + 1 mm"), ("point", f"-{w}", f"{d} - 3.9 mm"),
+        ("point", f"-{w}", f"-{d} + {r}")]))
+    plate = s.add({"type": "extrude", "profiles": [{"sketch": outline, "region": region}],
+                   "start": {"type": "offset", "offset": "Axis_Z - Hinge_R - 1 mm"},
+                   "extent": {"type": "distance", "distance": "Lid_Top - Axis_Z + Hinge_R + 1 mm"},
+                   "operation": "new_body"}, "Lid plate")
+    body = f"{plate}.b0"
+    s.cmd("rename_body", uid=body, name="Lid")
+    all_x = ("-Bin_W / 2 - 1 mm", "Bin_W + 2 mm")
+
+    s.comment("The lid's section: its flat underside and, along the back, its knuckles about the hinge's axis. "
+              "Upright, a knuckle stands on two edges with slanted sides: the one at the back, and a corner that "
+              "meets the bin when the lid is open and stops it there.")
+    above = "(Lid_Top + 1 mm - Axis_Z)"
+    s.prism("Lid section", body, [
+        ("point", *hinged("-Bin_D - 1 mm", "-Hinge_R - 2 mm")), ("point", *hinged("Hinge_R + 2 mm", "-Hinge_R - 2 mm")),
+        ("point", *hinged("Hinge_R + 2 mm", above)), ("point", *hinged(f"Heel - ({above} - Heel) * Steep", above)),
+        ("point", *hinged("Heel", "Heel")), ("point", *hinged("Hinge_R - Heel_Z * Steep", "Heel_Z")),
+        ("point", *hinged("Hinge_R", "0")), ("point", *hinged("0", "-Hinge_R / Steep")),
+        ("point", *hinged("-Round_Y", "-Hinge_R / Steep")),
+        ("arc", *hinged("0", "0"), *hinged("-Under_Y", "Hinge_R - Lid_T"), False),
+        ("point", *hinged("-Bin_D - 1 mm", "Hinge_R - Lid_T"))], *all_x)
+
+    s.comment("A stackable lid's rim: the stacking lip's inside cut from the top as a ruled loft (its foot goes on "
+              "down on a slant to the plate). At the front the rim is a low wedge, and at the back what the lid's "
+              "section leaves over the knuckles: a full rim there would hang in the air as the lid is printed "
+              "upright. The feet of the bin above sit between them.")
+    sections = []
+    for i, (height, by) in enumerate([("Plate_Top", "Lip_W + Socket_Floor"), ("Total_H + Lip_Bottom", "Lip_Top"),
+                                      ("Total_H + Lip_Bottom + Lip_Vertical", "Lip_Top"),
+                                      ("Total_H + Lip_H + Lip_Clear", "-Lip_Clear")]):
+        plane = s.plane(f"Lid rim plane {i}", height)
+        uid, region = s.sketch(plane, f"Lid rim section {i}", lambda k, by=by: k.loop(rounded_rect(
+            "0", "0", inset(w, by), inset(d, by), inset(r, by))))
+        sections.append({"type": "profile", "sketch": uid, "region": region})
+    stack = [s.add({"type": "loft", "sections": sections, "ruled": True, "operation": "cut",
+                    "participants": [body]}, "Lid rim")]
+    wedge = "Lip_W + Socket_Floor - 0.1 mm"
+    stack.append(s.prism("Lid rim front", body, [
+        ("point", *fronted(wedge, "Plate_Top")), ("point", *fronted(r, "Plate_Top")),
+        ("point", *fronted(r, "Total_H + Lip_H + 2 mm")), ("point", *fronted("-1 mm", "Total_H + Lip_H + 2 mm")),
+        ("point", *fronted("-1 mm", f"Plate_Top + ({wedge} + 1 mm) / Steep"))], *all_x))
+
+    s.comment("Room for the bin's knuckles, the lid's edge at them pointed from both sides, so that upright it "
+              "bridges from one of the lid's knuckles to the next.")
+    middle, wide = "Hinge_R - Lid_T / 2", "(Lid_T / 2 + 2 mm)"
+    gap = s.prism("Knuckle gap", body, [
+        ("point", *hinged("-Swing", middle)), ("point", *hinged(f"-Swing - {wide} * Steep", f"{middle} - {wide}")),
+        ("point", *hinged(f"-Swing - {wide} * Steep", "-Hinge_R - 2 mm")),
+        ("point", *hinged("Hinge_R + 2 mm", "-Hinge_R - 2 mm")), ("point", *hinged("Hinge_R + 2 mm", f"{middle} + {wide}")),
+        ("point", *hinged(f"-Swing - {wide} * Steep", f"{middle} + {wide}"))],
+        "Hinge_End - Bin_W / 2", "Knuckle_L + 2 * Hinge_Gap")
+    s.across("Knuckle gaps", [gap], "Knuckles", "2 * (Knuckle_L + Hinge_Gap)")
+    s.comment("The pin, one with the lid, from its knuckle at one side to the one at the other, pointed on the side "
+              "that is down when the lid is printed upright.")
+    s.prism("Pin", body, [
+        ("point", *hinged("Pin_R", "0")), ("point", *hinged("0", "Pin_R / Steep")),
+        ("point", *hinged("-Pin_Y", "Pin_R / Steep")),
+        ("arc", *hinged("0", "0"), *hinged("-Pin_Y", "-Pin_R / Steep"), True), ("point", *hinged("0", "-Pin_R / Steep"))],
+        "Hinge_End - Bin_W / 2 - 3 mm", "Bin_W - 2 * Hinge_End + 6 mm", "join")
+
+    s.comment("The latch's opening in the lid's front edge and, before it, the bar that the latch holds down: lower "
+              "than the lid's top, its inner side pointed from both sides.")
+    bar = "Bar_W - 0.7 mm * Steep"
+    opening = s.prism("Latch opening", body, [
+        ("point", *fronted("-1 mm", "Bar_Z")), ("point", *fronted(bar, "Bar_Z")), ("point", *fronted("Bar_W", "Bar_Z - 0.7 mm")),
+        ("point", *fronted(bar, "Bar_Z - 1.4 mm")), ("point", *fronted(bar, "Bar_Z - 2.4 mm")),
+        ("point", *fronted("Latch_Back + 0.3 mm", "Bar_Z - 2.4 mm")),
+        ("point", *fronted("Latch_Back + 0.3 mm", "Lid_Top + 1 mm")), ("point", *fronted("-1 mm", "Lid_Top + 1 mm"))],
+        "Latch_X - Latch_W / 2 - Latch_Side", "Latch_W + 2 * Latch_Side")
+    s.across("Latch openings", [opening], "Latch_N", "Latch_Pitch")
+
+    s.comment("The label's place, its front side on a slant.")
+    label = s.prism("Label place", body, [
+        ("point", *fronted("Label_U + Label_H * Steep", "Plate_Top - Label_H")),
+        ("point", *fronted("Label_U + Label_D", "Plate_Top - Label_H")),
+        ("point", *fronted("Label_U + Label_D", "Plate_Top + 1 mm")),
+        ("point", *fronted("Label_U - 1 mm * Steep", "Plate_Top + 1 mm"))], "-Label_W / 2", "Label_W")
+
+    s.comment("The grid mount frame of a stackable lid, at the first cell's corner, so high that a bin placed on it "
+              "stands in the rim as in a stacking lip.")
+    corner, _ = s.sketch("xy", "Grid corner", lambda k: k.point("-Width * Pitch / 2", "-Depth * Pitch / 2"))
+    grid = s.add({"type": "joint_origin", "geometry": {"sketch": corner, "point": "p2"},
+                  "offset": "Total_H + Lip_H - Foot_H + Clearance + Seat_H",
+                  "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"],
+                            "cells": ["Width", "Depth"], "system": {"param": "System"}}}, "Grid frame")
+    for uid in [*stack, grid]:
+        s.suppress(uid, "Lid_Style <> 'stackable'")
+    s.suppress(label, "not(Label)")
+    return body, hinge_axis(s, "Lid")
+
+
+def lidded_script():
+    s = LiddedScript(lidded_env())
+    s.comment("SPDX-License-Identifier: MIT")
+    s.comment("Gridfinity Lidded Bin: a configurable library design of MitCad's component library (mitcad#7933), "
+              "MitCad's own design built from ordinary features: a bin with a lid of its own on a printed hinge, "
+              "with a snap latch, printed in one piece with the lid upright. The bin stands centred on the origin, "
+              "its feet's bottom at z = 0, its hinge at the back (+y), its latch at the front. " + CREDIT)
+    s.steps.append(system_table())
+    system_parameters(s.steps)
+    s.steps.append(compartments_table())
+    lidded_parameters(s)
+    bin_id, bin_axis = lidded_bin(s)
+    lid_id, lid_axis = lidded_lid(s)
+    s.comment("The hinge: 0 closed, Open_Angle open; at rest where Shown says.")
+    s.cmd("ground_occurrence", occurrence="Bin:1")
+    turned = {"z_axis": [-1, 0, 0], "x_axis": [0, -1, 0]}
+    s.n += 1  # add_joint takes the next uid itself
+    s.cmd("add_joint", kind="revolute", name=LID_JOINT,
+          a={"occurrence": "Lid:1", "geometry": lid_axis, "frame_override": turned},
+          b={"occurrence": "Bin:1", "geometry": bin_axis, "frame_override": turned},
+          limits={"rz": {"min": 0, "max": "Open_Angle", "rest": "Lid_Angle"}})
+    bin_frames(s)
+    s.hide_construction()
+    s.comment("Printed standing on its feet, the lid with it: the bin's print orientation, a direction, so that it "
+              "holds with every base and size.")
+    s.cmd("set_print_orientation", uid=bin_id, down=[0, 0, -1])
+    form_lidded(s)
+    s.comment("The default row, 2x1x6 closed: the bin and its lid, 42 mm high with it, inside their cells.")
+    s.steps.append({"expect": {"bodies": 2}})
+    s.steps.append({"expect": {"occurrence": "Bin:1", "body": "Bin", "min": [-41.75, -20.75, 0],
+                               "max": [41.75, 20.75, 42], "tolerance": 1e-6}})
+    s.steps.append({"expect": {"occurrence": "Lid:1", "body": "Lid", "min": [-41.75, -20.75, None],
+                               "max": [41.75, 20.75, 42], "tolerance": 1e-6}})
+    s.steps.append({"expect": {"query": {"query": "joints"},
+                               "result": {"joints": [{"name": LID_JOINT, "solved": True}]}}})
+    s.steps.append({"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}})
+    s.steps.append({"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"}}})
+    return s.steps
+
+
+def form_lidded(s):
+    """Form fields, rules, rows and the groups' properties."""
+    set_p = lambda name, **f: s.cmd("set_parameter", name=name, **f)  # noqa: E731
+    set_p("Width", type="integer", label="Width", help="The width in grid cells (42 mm each).")
+    set_p("Depth", type="integer", label="Depth", help="The depth in grid cells (42 mm each).")
+    set_p("Height", type="integer", label="Height",
+          help="In units of 7 mm, the feet and the closed lid included: a closed bin is as high as a Gridfinity Bin "
+               "of the same Height. The rim of a stackable lid comes on top, as a stacking lip does.")
+    set_p("Inner_H", label="Inside height", help="From the floor to the rim, under the lid.")
+    set_p("Outer_H", label="Outside height", help="The closed bin's whole height, the lid and its rim included.")
+    set_p("Open_Room", label="Room behind, lid open", help="How far the open lid reaches behind the bin.")
+    set_p("Print_H", label="Height, lid upright",
+          help="The height when it is printed: the printer must be at least this high.")
+    form_base(set_p)
+    set_p("Lid_Style", label="Lid top",
+          help="Flat, or with a rim that another bin stands in. The hinge and the latch leave that bin free.",
+          value_labels={"'flat'": "Flat", "'stackable'": "Stackable"})
+    set_p("Label", type="boolean", label="Label place",
+          help="A flat place 13 mm deep and 0.6 mm sunk on the lid, for a label or for text of your own.")
+    set_p("Shown", label="Shown",
+          help="Choose For Printing before you send it to the slicer: the lid stands upright then. Shown closed, "
+               "it is printed closed, and the lid sticks to the bin.",
+          value_labels={"'closed'": "Closed", "'open'": "Open", "'printing'": "For Printing"})
+    set_p("Hinge_Gap", label="Hinge clearance",
+          help="Round the hinge's pin and between its knuckles. Larger if the hinge prints stuck, smaller if it is "
+               "loose.")
+    set_p("Wall_Thickness", label="Wall thickness",
+          help="By formula from the height; type a value of your own, or reset it to the formula.")
+    set_p("Floor_Thickness", label="Floor thickness",
+          help="Above the feet; by formula thick enough for the holes.")
+    form_compartments(set_p)
+    s.cmd("order_parameter_group", group="Gridfinity/Size",
+          parameters=["Width", "Depth", "Height", "Inner_H", "Outer_H", "Open_Room", "Print_H"])
+    s.cmd("order_parameter_group", group="Gridfinity", subgroups=["Size", "Lid", "Base", "Walls", "Interior"])
+    for group, label, help_ in (
+            ("Gridfinity", "Gridfinity lidded bin", "A bin with a lid of its own on a printed hinge."),
+            ("Gridfinity/Size", "Size", ""),
+            ("Gridfinity/Lid", "Lid", "The lid, its hinge and how it is shown."),
+            ("Gridfinity/Base", "Base", "How the bin stands on a baseplate."),
+            ("Gridfinity/Walls", "Walls", ""),
+            ("Gridfinity/Interior", "Interior", "Compartments.")):
+        fields = {"label": label}
+        if help_:
+            fields["help"] = help_
+        if group == "Gridfinity":
+            fields["published"] = True
+        s.cmd("set_parameter_group_properties", group=group, **fields)
+    form_system(s)
+
+    options = ["Width", "Depth", "Height", "Lid_Style", "Label", "Shown", "Hinge_Gap", "Base_Style", "Holes", "Half_Grid",
+               "Corners_Only", "Wall_Thickness", "Floor_Thickness", "Divider_Thickness", "Custom_Compartments",
+               "Dividers_X", "Dividers_Y"]
+
+    def row(name, w, d, h, lid="flat", label=0, holes="none", dx=1, dy=1):
+        return {"name": name, "values": {
+            "Width": str(w), "Depth": str(d), "Height": str(h), "Lid_Style": f"'{lid}'", "Label": str(label),
+            "Shown": "'closed'", "Hinge_Gap": "0.4 mm", "Base_Style": "'feet'", "Holes": f"'{holes}'", "Half_Grid": "0",
+            "Corners_Only": "0", "Custom_Compartments": "0", "Dividers_X": str(dx), "Dividers_Y": str(dy)}}
+
+    rows = [row("1x1x4", 1, 1, 4), row("1x1x6 Stackable", 1, 1, 6, "stackable"), row("2x1x4 Label", 2, 1, 4, label=1),
+            row("2x1x6", 2, 1, 6), row("2x1x6 Stackable", 2, 1, 6, "stackable"), row("2x2x6", 2, 2, 6),
+            row("3x2x6 Compartments", 3, 2, 6, label=1, dx=3, dy=2),
+            row("4x2x6 Stackable Magnets", 4, 2, 6, "stackable", holes="magnets")]
+    rules = [
+        HALF_GRID_RULE,
+        FLAT_RULE,
+        {"name": "A flat base has no holes", "when": "Base_Style == 'flat'",
+         "then": [{"require": "Holes == 'none'",
+                   "message": "Magnets and screws hold a bin on a baseplate, and a bin with a flat base does not go on "
+                              "one: set Holes to None, or Base to Feet."}]},
+        HOLES_RULE,
+        {"name": "The latch needs height", "then": [
+            {"require": "Latch_Strain <= 0.01",
+             "message": "The bin is too low for its latch, whose spring would break: make Height larger, or Floor "
+                        "thickness smaller."}]},
+        {"name": "The hinge needs room at the back", "when": "not(Custom_Compartments)", "then": [
+            {"require": "Unit_Y - Divider_Thickness + Wall_Thickness >= Ridge_W + 3 mm",
+             "message": "The hinge fills the compartments at the back: make Compartments deep smaller, or Depth "
+                        "larger."}]},
+    ]
+    s.cmd("set_configurations", configurations={"options": options, "closed": False, "default": "2x1x6", "rows": rows,
+                                                "rules": rules})
+    s.cmd("apply_configuration", name="2x1x6")
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -1386,6 +1974,7 @@ def main():
     write(os.path.join(out, "gridfinity-baseplate.json"), plate_script(False))
     write(os.path.join(out, "gridfinity-drawer.json"), plate_script(True))
     write(os.path.join(out, "gridfinity-case.json"), case_script())
+    write(os.path.join(out, "gridfinity-lidded-bin.json"), lidded_script())
 
 
 if __name__ == "__main__":

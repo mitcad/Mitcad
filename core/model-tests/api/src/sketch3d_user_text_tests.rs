@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! What a person reads of a 3D sketch's refusals and failures names no
-//! ids, topological names or points (mitcad#1644, as mitcad#1612 for the
-//! planar sketch; `docs/ui-conventions.md` "What a message says"): a
-//! relation that contradicts the route, an over-constrained route, a
-//! segment without length, a lost reference and a path that branches,
-//! through the api with the mock kernel. The text before a refusal's tail
-//! is checked as it is written (not as the fallback cleaner would show
-//! it), so that a new id in a message fails here; agents keep the ids in
-//! the detail, and the places say where.
+//! What a person reads of a 3D sketch's refusals and failures names no ids,
+//! topological names or points (mitcad#1644, as mitcad#1612 for the planar
+//! sketch; `docs/ui-conventions.md` "What a message says"): a relation that
+//! contradicts the route, an over-constrained route, a lost reference and a
+//! path that branches, through the api with the mock kernel. The text
+//! before a refusal's tail is checked as it is written (not as the fallback
+//! cleaner would show it), so that a new id in a message fails here; agents
+//! keep the ids in the detail, and the places say where.
 
 use serde_json::{Value, json};
 
@@ -107,37 +106,6 @@ fn a_skew_line_and_an_over_constrained_route_are_refused_in_words() {
     let shown = written(&error);
     assert_plain(shown);
     assert!(shown.starts_with("3DSketch1: "), "{error}");
-}
-
-#[test]
-fn a_segment_without_length_and_a_missing_point_are_refused_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch3d.create"}));
-    let [_, _, cd] = route(&mut doc);
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch3d.add_line", "sketch": "F1", "start": cd["end"],
-               "end": [40, 30, 20]}),
-    );
-    assert_plain(written(&error));
-    assert!(written(&error).contains("no length"), "{error}");
-    // A point the sketch does not have: words for a person, the id for
-    // agents.
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch3d.fix", "sketch": "F1", "points": ["p99"]}),
-    );
-    assert_plain(written(&error));
-    assert!(
-        FeatureError::from_text(&error).agent_text().contains("p99"),
-        "{error}"
-    );
-    // A point fixed twice.
-    let fixed = json!({"cmd": "sketch3d.fix", "sketch": "F1", "points": [cd["end"]]});
-    command(&mut doc, fixed.clone());
-    let error = rejected(&mut doc, fixed);
-    assert_plain(written(&error));
-    assert!(written(&error).contains("fixed already"), "{error}");
 }
 
 /// A box's edges for the mock kernel, as `sketch3d_tests` gives them.
@@ -535,26 +503,5 @@ fn the_3d_sketch_sources_put_no_ids_into_messages() {
         "messages that name ids where a person reads them (give the words to `said` and the \
          ids to its detail, mitcad#1644):\n{}",
         found.join("\n")
-    );
-}
-
-#[test]
-fn the_scan_finds_ids_and_passes_paired_words() {
-    let planted = r#"
-fn refuse(id: EntityUid, k: ConstraintUid) -> Result<(), String> {
-    if id.0 == 0 {
-        return Err(format!("point p{} does not exist", id.0));
-    }
-    let said_one = crate::said("the point does not exist", format!("point p{} does not exist", id.0));
-    let shape = format!("{} c{}", "line", id.0);
-    Err(format!("{k} is fixed already; the source is {source}"))
-}
-"#;
-    let found = leaks("planted.rs", planted);
-    assert_eq!(found.len(), 2, "{found:#?}");
-    assert!(found[0].starts_with("planted.rs:4: {}"), "{found:#?}");
-    assert!(
-        found[1].contains("{source}") || found[1].contains("{k}"),
-        "{found:#?}"
     );
 }

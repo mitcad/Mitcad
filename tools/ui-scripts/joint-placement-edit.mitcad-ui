@@ -14,9 +14,7 @@
 #      End A and End B are marked at the upright's ends (mitcad#6293).
 #   3. Placement again: Offset 50 mm from End A moves it there, in one
 #      undo step.
-# Run by tools/ui-joint-placement-edit-test.sh (Linux),
-# tools/ui-windows-joint-placement-edit-test.ps1 (Windows) and
-# tools/ui-macos-joint-placement-edit-test.sh (macOS).
+# Run by tools/ui-joint-placement-edit-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

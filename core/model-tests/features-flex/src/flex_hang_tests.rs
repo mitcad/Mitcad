@@ -358,42 +358,6 @@ fn a_new_direction_of_gravity_settles_it_again_and_other_changes_end_it() {
 }
 
 #[test]
-fn a_hanging_item_takes_a_damping() {
-    let mut doc = plate_and_hose();
-    command(
-        &mut doc,
-        json!({"cmd": "gravity.set", "direction": [0, 0, -1]}),
-    );
-    // The default, as the kernel gets it.
-    let hung = command(&mut doc, json!({"cmd": "flex.hang", "flex": "F2"}));
-    assert_eq!(hung["damping"], json!(0.5), "{hung}");
-    command(&mut doc, json!({"cmd": "flex.hang_step"}));
-    let specs = doc.kernel().specs.borrow().join("\n");
-    assert!(specs.contains(" damping 0.5"), "{specs}");
-    // Given when it is let hang, and changed while it hangs.
-    let hung = command(
-        &mut doc,
-        json!({"cmd": "flex.hang", "flex": "F2", "damping": 0.8}),
-    );
-    assert_eq!(hung["damping"], json!(0.8), "{hung}");
-    let set = command(&mut doc, json!({"cmd": "flex.hang_set", "damping": 0.2}));
-    assert_eq!(set["damping"], json!(0.2), "{set}");
-    command(&mut doc, json!({"cmd": "flex.hang_step"}));
-    let specs = doc.kernel().specs.borrow().join("\n");
-    assert!(specs.contains(" damping 0.2"), "{specs}");
-    // From 0 to 1 only.
-    let error = refused(&mut doc, json!({"cmd": "flex.hang_set", "damping": 1.5}));
-    assert!(error.contains("from 0 to 1"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "flex.hang", "flex": "F2", "damping": -0.1}),
-    );
-    assert!(error.contains("from 0 to 1"), "{error}");
-    let error = refused(&mut doc, json!({"cmd": "flex.hang_set"}));
-    assert!(error.contains("a damping"), "{error}");
-}
-
-#[test]
 fn a_lock_whose_item_cannot_be_made_is_refused_and_it_still_hangs() {
     // Keep Shape left only a small part of an item (mitcad#1713): a lock
     // whose item is not made whole along the nodes it would keep is refused

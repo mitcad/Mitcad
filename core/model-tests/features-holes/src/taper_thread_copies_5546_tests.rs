@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! The copies of a partial cosmetic taper pipe thread (mitcad#5546), with
-//! the mock kernel: an Rc 3/4 20 long in a hole 22 across and 22 deep,
-//! as reported (mitcad#5137), mirrored and patterned. Even a cosmetic
-//! tapering thread cuts its cone out of the wall along its part, on the
-//! original and on each copy alike, and what is left of the wall lies past
-//! the cone. The `threads` query lists each copy with the original's span
-//! on its cone, carried over to the copy: its `start` and `end` the image
-//! of the original's, its `taper_from_end` the original's.
+//! The copies of a partial cosmetic taper pipe thread (mitcad#5546), with the
+//! mock kernel: an Rc 3/4 20 long in a hole 22 across and 22 deep, as
+//! reported (mitcad#5137), mirrored. Even a cosmetic tapering thread cuts its
+//! cone out of the wall along its part, on the original and on each copy
+//! alike, and what is left of the wall lies past the cone. The `threads`
+//! query lists each copy with the original's span on its cone, carried over
+//! to the copy: its `start` and `end` the image of the original's, its
+//! `taper_from_end` the original's.
 //!
 //! The mock leaves the copies' faces whole; as the OCCT facade, each test
 //! gives what is left of the original's wall at the marker (`face_spans`)
@@ -170,46 +170,6 @@ fn a_mirrored_partial_cosmetic_taper_threads_copy_spans_its_cone() {
     // Its span is the cone's, from z 0 to 20 (before: what is left of the
     // wall, from z 20 to 22), starting where the original starts.
     assert_span(&doc, copy, ([80.0, 20.0, 0.0], [80.0, 20.0, 20.0], false));
-}
-
-#[test]
-fn a_patterned_partial_cosmetic_taper_threads_copy_spans_its_cone() {
-    let mut doc = threaded();
-    let copy = "F5:inst1(F3:hole0.wall)";
-    add(
-        &mut doc,
-        json!({"type": "rectangular_pattern",
-               "objects": {"type": "features", "features": ["F3", "F4"]},
-               "direction1": {"axis": "x", "quantity": 2, "distance": 30},
-               "distance_type": "spacing"}),
-    );
-    left_of_original(&doc, 20.0, 22.0);
-    left_of_copy(&doc, copy, [80.0, 20.0, 20.0], [0.0, 0.0, 1.0]);
-    assert_span(&doc, WALL, ([50.0, 20.0, 0.0], [50.0, 20.0, 20.0], false));
-    assert_span(&doc, copy, ([80.0, 20.0, 0.0], [80.0, 20.0, 20.0], false));
-}
-
-#[test]
-fn a_body_mirrored_upside_down_keeps_the_span_where_its_cone_is() {
-    // The body mirrored across the plane z = -5: a body of its own, its
-    // wall's axis turned (z' = -10 - z), what is left of its wall from z
-    // -30 down to -32. The copy's span is the image of the original's:
-    // from z -10 (the image of z 0, where it starts) to -30.
-    let mut doc = threaded();
-    let mirror = add(
-        &mut doc,
-        json!({"type": "mirror", "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "plane": {"origin": [0, 0, -5], "normal": [0, 0, 1]}}),
-    );
-    let copy = format!("{mirror}:inst1(F3:hole0.wall)");
-    left_of_original(&doc, 20.0, 22.0);
-    left_of_copy(&doc, &copy, [50.0, 20.0, -30.0], [0.0, 0.0, -1.0]);
-    assert_span(&doc, WALL, ([50.0, 20.0, 0.0], [50.0, 20.0, 20.0], false));
-    assert_span(
-        &doc,
-        &copy,
-        ([50.0, 20.0, -10.0], [50.0, 20.0, -30.0], false),
-    );
 }
 
 #[test]

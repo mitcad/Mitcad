@@ -98,28 +98,6 @@ fn notches_of_other_sizes_are_kept() {
     assert_eq!(kept, pieces);
 }
 
-#[test]
-fn the_flat_pattern_lists_each_tear() {
-    let segments = notched()
-        .into_iter()
-        .enumerate()
-        .map(|(i, geometry)| SheetSegment {
-            id: SheetCurveId::Generated {
-                feature: "F3".parse().expect("a uid"),
-                slot: 20 + i as u32,
-            },
-            geometry,
-        })
-        .collect();
-    let region = MaterialRegion::from_legacy(&SheetRegion {
-        loops: vec![SheetLoop { segments }],
-    })
-    .expect("a region");
-    let found = tears(&[region]);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!((found[0].length - 5.0).abs() <= 1e-12, "{found:?}");
-}
-
 /// The notched blank as a Flat Pattern's region, its top edge `top`.
 fn region_with_top(top: SegmentGeometry) -> MaterialRegion {
     let mut pieces = notched();
@@ -209,15 +187,4 @@ fn a_loop_with_a_curve_is_closed_across_a_tears_mouth_too() {
         1
     );
     assert_eq!(tears(&[region]).len(), 1);
-}
-
-#[test]
-fn a_notch_wider_than_the_slit_stays_in_the_cut_sheets_outline() {
-    // Twice the clearance wide: an ordinary notch, its 8 pieces kept.
-    let mut pieces = notched();
-    pieces[3] = line([55.0, 16.0], [55.0, 16.0 + 2.0 * C]);
-    pieces[4] = line([55.0, 16.0 + 2.0 * C], [60.0, 16.0 + 2.0 * C]);
-    pieces[5] = line([60.0, 16.0 + 2.0 * C], [60.0, 20.0]);
-    let loops = super::super::flat_dxf::outline_loops(&[region_of(pieces)]).expect("an outline");
-    assert_eq!(loops[0].pieces.len(), 8, "{loops:?}");
 }

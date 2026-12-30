@@ -5,9 +5,7 @@ the reported design (mitcad#2624, GitHub mitcad/Mitcad#663), measured in a
 picture of the 3D view's framebuffer (the TestDriver's screenshot-view),
 for the UI tests that run tools/ui-scripts/wood-grain-reported.mitcad-ui
 (tools/ui-macos-wood-grain-reported-test.sh and
-tools/ui-windows-wood-grain-reported-test.ps1, mitcad#3775). The same
-measurement as tools/ui-wood-grain-reported-test.sh's `joint` on Linux,
-which reads a screen dump instead.
+tools/ui-windows-wood-grain-reported-test.ps1, mitcad#3775).
 
 Usage: ui-wood-grain-joint.py measure <log> <picture.png> [joint column]
        ui-wood-grain-joint.py expect <json> <minimum> <factor> <margin>

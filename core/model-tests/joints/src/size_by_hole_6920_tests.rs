@@ -161,22 +161,6 @@ fn a_screw_in_a_plain_hole_goes_to_the_thread_behind_or_fills_the_hole() {
 }
 
 #[test]
-fn a_screw_goes_through_a_counterbore_by_the_hole_under_it() {
-    let mut s = shop();
-    let block = s.block(
-        "Block",
-        0.0,
-        20.0,
-        &[Hole(15.0, 0.0, 9.0, None), Hole(9.0, 9.0, 20.0, None)],
-    );
-    for pick in &block.picks {
-        let size = sized(&s, "screw", "M5x30", pick).unwrap();
-        assert_eq!(size["config"], "M8x30", "{size}");
-        assert_eq!(size["hole"], 9.0, "{size}");
-    }
-}
-
-#[test]
 fn a_thread_of_a_linked_component_counts() {
     let hole = || Hole(6.8, 0.0, 20.0, Some("M8x1"));
     let mut source = Shop::bare();

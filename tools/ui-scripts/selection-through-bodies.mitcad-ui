@@ -14,9 +14,7 @@
 #   4. Off with the face turned away: no copy; on again (the default).
 # The profile is clicked in the first view only: there a middle of one of
 # its triangles lies above the block, where click-visible-item finds it.
-# Run by tools/ui-selection-through-bodies-test.sh (Linux),
-# tools/ui-windows-selection-through-bodies-test.ps1 (Windows) and
-# tools/ui-macos-selection-through-bodies-test.sh (macOS).
+# Run by tools/ui-selection-through-bodies-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.front

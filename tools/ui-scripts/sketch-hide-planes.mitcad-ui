@@ -23,8 +23,7 @@
 # No light bulb changes and no undo step is made by any of it.
 # Preferences is a dialog on Windows and Linux (applied with OK). Return
 # (OK) is pressed in the empty search field (mitcad#2187).
-# Run by tools/ui-sketch-hide-planes-test.sh (Linux) and
-# tools/ui-windows-sketch-hide-planes-test.ps1 (Windows).
+# Run by tools/ui-sketch-hide-planes-test.sh (Linux).
 expect-ever 'View area'
 set-setting sketch/escLeavesUnchangedSketch true
 wait-idle

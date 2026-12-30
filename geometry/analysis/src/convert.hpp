@@ -21,7 +21,8 @@ inline gp_Pnt pnt(const Vec3& v) { return gp_Pnt(v.x, v.y, v.z); }
 bool has_mesh_faces(const TopoDS_Shape& shape);
 
 // True when the triangulations of the shape's faces form a closed surface
-// (every triangle edge is shared by exactly two triangles).
-bool closed_mesh(const TopoDS_Shape& shape);
+// (every triangle edge is shared by exactly two triangles). Throws Stopped
+// when `stop` asks.
+bool closed_mesh(const TopoDS_Shape& shape, const StopAsked& stop = {});
 
 } // namespace mitcad::analysis::detail

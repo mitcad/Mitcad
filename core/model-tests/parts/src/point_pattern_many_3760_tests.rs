@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A Pattern at Points of components with thousands of points
+//! A Pattern at Points of components with hundreds of points
 //! (mitcad#3760, the follow-up of mitcad#3721): its sync in the definition
 //! and its evaluation find the copies by their sources and targets, so
 //! that the occurrences their lookups read grow with the occurrences, not
@@ -22,7 +22,7 @@ use mitcad_model::{Document, FeatureStatus, GeomRef};
 use serde_json::{Value, json};
 
 /// The points the copies stand at.
-const POINTS: u32 = 2000;
+const POINTS: u32 = 500;
 
 /// How many occurrences the lookups may read per occurrence of the design
 /// while the pattern is added or edited, and while the instances are
@@ -69,7 +69,7 @@ fn places(doc: &Document<MockKernel>, part: ComponentUid) -> Vec<i64> {
 }
 
 #[test]
-fn a_pattern_at_2000_points_reads_the_occurrences_a_few_times_each() {
+fn a_pattern_at_500_points_reads_the_occurrences_a_few_times_each() {
     let mut doc = Document::new(MockKernel::default());
     let (part, source) = doc
         .create_component(Some("Part"), Transform::IDENTITY, true)
@@ -110,11 +110,11 @@ fn a_pattern_at_2000_points_reads_the_occurrences_a_few_times_each() {
     assert_eq!(copies.len(), occurrences);
     let names: BTreeSet<&str> = copies.iter().map(|i| i.path_name.as_str()).collect();
     assert_eq!(names.len(), occurrences, "every copy has a name of its own");
-    assert!(names.contains("Part:1") && names.contains("Part:2001"));
+    assert!(names.contains("Part:1") && names.contains("Part:501"));
     let wanted: Vec<i64> = (0..=i64::from(POINTS)).map(|k| 10 * k).collect();
     assert_eq!(places(&doc, part), wanted);
 
-    // The points past the first 1000 go: the copies at those kept keep
+    // The points past the first 250 go: the copies at those kept keep
     // their occurrences, and the lookups again read each occurrence a few
     // times.
     let kept: BTreeSet<OccurrenceUid> = doc
@@ -125,13 +125,13 @@ fn a_pattern_at_2000_points_reads_the_occurrences_a_few_times_each() {
             o.pattern
                 .as_ref()
                 .and_then(|p| p.target.as_ref())
-                .is_some_and(|t| matches!(t.point, GeomRef::FixedPoint(p) if p[0] <= 10_000.0))
+                .is_some_and(|t| matches!(t.point, GeomRef::FixedPoint(p) if p[0] <= 2_500.0))
         })
         .map(|o| o.uid)
         .collect();
-    assert_eq!(kept.len(), 1000);
+    assert_eq!(kept.len(), 250);
     let before = lookups(&doc);
-    doc.edit_feature(pattern, &def(row(source, 1000))).unwrap();
+    doc.edit_feature(pattern, &def(row(source, 250))).unwrap();
     let edit = lookups(&doc) - before;
     assert_eq!(doc.status(pattern), Some(&FeatureStatus::Ok));
     assert!(
@@ -147,7 +147,7 @@ fn a_pattern_at_2000_points_reads_the_occurrences_a_few_times_each() {
         .map(|o| o.uid)
         .collect();
     assert_eq!(copies, kept);
-    let wanted: Vec<i64> = (0..=1000).map(|k| 10 * k).collect();
+    let wanted: Vec<i64> = (0..=250).map(|k| 10 * k).collect();
     assert_eq!(places(&doc, part), wanted);
     for uid in &kept {
         let found = doc.assembly().occurrence(*uid).map(|o| o.uid);

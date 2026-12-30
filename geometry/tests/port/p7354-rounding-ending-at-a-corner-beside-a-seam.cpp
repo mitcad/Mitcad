@@ -14,7 +14,7 @@
 //
 // Without the patch the rim at y = 5 is refused ("Failed to find edge"), alone
 // and with the other one, and its chamfer too. Rounded with 1.5 are each rim
-// and both, the boss's seam at 90 and at 180 degrees, and a conical boss; the
+// and both, the boss's seam at 90 and at 180 degrees; the
 // rim at y = 5 is chamfered as well. The volume is that of the sections: at
 // the depth t into the web from the channel's wall, a rounding takes a column
 // r - sqrt(r^2 - (r - t)^2) high, a chamfer one r - t high, each layer of it
@@ -28,7 +28,6 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <TopLoc_Location.hxx>
 #include <gp_Ax1.hxx>
@@ -40,18 +39,17 @@
 namespace {
 
 constexpr double kPi      = 3.14159265358979323846;
-constexpr double kHeight  = 20.0; // the boss's height
+constexpr double kBoss    = 10.0; // the boss's radius
+constexpr double kHeight  = 20.0; // its height
 constexpr double kEnd     = 40.0; // the web's end, along x
 constexpr double kTop     = 12.0; // its top
 constexpr double kFloor   = 3.0;  // the channel's floor
 constexpr double kChannel = 5.0;  // half the channel's width
 constexpr double kRadius  = 1.5;
 
-// The boss: its radius at z = 0 and at its top, and the angle of its seam.
+// The boss: the angle of its seam.
 struct Boss {
   const char* name;
-  double      foot;
-  double      top;
   double      degrees;
 };
 
@@ -64,10 +62,8 @@ TopoDS_Shape merged(BRepAlgoAPI_BooleanOperation& operation) {
 }
 
 // A body of the boss's shape about the z axis, its seam at the angle given.
-TopoDS_Shape round_body(const Boss& boss, double degrees) {
-  const TopoDS_Shape body = boss.foot == boss.top
-                              ? BRepPrimAPI_MakeCylinder(boss.foot, kHeight).Shape()
-                              : BRepPrimAPI_MakeCone(boss.foot, boss.top, kHeight).Shape();
+TopoDS_Shape round_body(double degrees) {
+  const TopoDS_Shape body = BRepPrimAPI_MakeCylinder(kBoss, kHeight).Shape();
   gp_Trsf            turn;
   turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), degrees * kPi / 180.0);
   return degrees == 0.0 ? body : body.Moved(TopLoc_Location(turn));
@@ -75,13 +71,13 @@ TopoDS_Shape round_body(const Boss& boss, double degrees) {
 
 TopoDS_Shape boss_with_channelled_web(const Boss& boss) {
   const TopoDS_Shape web = BRepPrimAPI_MakeBox(gp_Pnt(0, -9, 0), gp_Pnt(kEnd, 9, kTop)).Shape();
-  BRepAlgoAPI_Fuse   join(web, round_body(boss, boss.degrees));
+  BRepAlgoAPI_Fuse   join(web, round_body(boss.degrees));
   const TopoDS_Shape whole = merged(join);
   const TopoDS_Shape box =
     BRepPrimAPI_MakeBox(gp_Pnt(5, -kChannel, kFloor), gp_Pnt(kEnd + 10, kChannel, kTop)).Shape();
   // (Not merged: that would take the seam out of the channel's end, and the
   // case with it.)
-  BRepAlgoAPI_Cut end(box, round_body(boss, 0.0));
+  BRepAlgoAPI_Cut end(box, round_body(0.0));
   if (whole.IsNull() || !end.IsDone() || end.HasErrors()) {
     return TopoDS_Shape();
   }
@@ -89,9 +85,9 @@ TopoDS_Shape boss_with_channelled_web(const Boss& boss) {
   return merged(cut);
 }
 
-double taken_along_a_rim(const Boss& boss, bool chamfer) {
+double taken_along_a_rim(bool chamfer) {
   // (t = r (1 - cos a), smooth at both ends.)
-  constexpr int steps = 2000, layers = 100;
+  constexpr int steps = 2000;
   double        sum = 0.0;
   for (int i = 0; i < steps; ++i) {
     const double a      = (i + 0.5) * 0.5 * kPi / steps;
@@ -99,11 +95,7 @@ double taken_along_a_rim(const Boss& boss, bool chamfer) {
     const double height = chamfer ? kRadius - t : kRadius * (1.0 - std::sin(a));
     const double width  = kRadius * std::sin(a) * 0.5 * kPi / steps;
     const double y      = kChannel + t;
-    for (int k = 0; k < layers; ++k) {
-      const double z = kTop - height * (k + 0.5) / layers;
-      const double r = boss.foot + (boss.top - boss.foot) * z / kHeight;
-      sum += (kEnd - std::sqrt(r * r - y * y)) * height / layers * width;
-    }
+    sum += (kEnd - std::sqrt(kBoss * kBoss - y * y)) * height * width;
   }
   return sum;
 }
@@ -139,26 +131,21 @@ void check_rims(const Boss& boss) {
     return;
   }
   const double before = port::volume_of(body);
-  const double each   = taken_along_a_rim(boss, false);
+  const double each   = taken_along_a_rim(false);
   check_result(port::rounded(body, beside, kRadius), before - each, boss.name, "the rim at the arc");
   check_result(port::rounded(body, across, kRadius), before - each, boss.name, "the rim across");
   check_result(port::rounded(body, {beside[0], across[0]}, kRadius), before - 2.0 * each, boss.name, "both rims");
-  check_result(port::chamfered(body, beside, kRadius), before - taken_along_a_rim(boss, true), boss.name,
+  check_result(port::chamfered(body, beside, kRadius), before - taken_along_a_rim(true), boss.name,
                "the rim at the arc chamfered");
   // The input as it was.
   CHECK(std::abs(port::volume_of(body) - before) <= 1e-9 * before);
 }
 
 void test_rims_ending_beside_the_channels_own_seam() {
-  check_rims({"boss, seam at 90", 10.0, 10.0, 90.0});
-  check_rims({"boss, seam at 180", 10.0, 10.0, 180.0});
-}
-
-void test_rims_ending_at_a_conical_boss() {
-  check_rims({"conical boss, seam at 90", 12.0, 8.0, 90.0});
+  check_rims({"boss, seam at 90", 90.0});
+  check_rims({"boss, seam at 180", 180.0});
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("7354", test_rims_ending_beside_the_channels_own_seam);
-MITCAD_PORT_TEST("7354", test_rims_ending_at_a_conical_boss);

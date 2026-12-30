@@ -138,6 +138,7 @@
 #include "ToleranceStack.hpp"
 #include "MeasureSets.hpp"
 #include "MeasuredParameterCommand.hpp"
+#include "WingParameterCommand.hpp"
 #include "../view/MeasurementWire.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -3630,22 +3631,14 @@ const QString kInterferenceBodies = QStringLiteral("bodies");
 const QString kInterferenceThreads = QStringLiteral("threads");
 const QString kInterferenceJoints = QStringLiteral("joints");
 
-// The design's body placements, "F2.b0@O1/O4" each (mitcad#2685): the
-// `instances` query's, hidden ones too.
-QStringList placedBodies(const CommandContext& context) {
-  QStringList placed;
-  const QJsonArray instances =
+// The design's body placements, "F2.b0@O1/O4" each (mitcad#2685), hidden
+// ones too, in the order a check of the bodies `asked` (none: every body)
+// takes them.
+QStringList placedBodies(const CommandContext& context, const QJsonArray& asked = {}) {
+  return checkedOrder(
       context.query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}})
-          .toArray();
-  for (const QJsonValue& value : instances) {
-    const QJsonObject instance = value.toObject();
-    QStringList path;
-    for (const QJsonValue& occurrence : instance.value(QStringLiteral("path")).toArray()) {
-      path << occurrence.toString();
-    }
-    placed << instance.value(QStringLiteral("body")).toString() + QLatin1Char('@') + path.join(QLatin1Char('/'));
-  }
-  return placed;
+          .toArray(),
+      asked);
 }
 
 // A body picked at an occurrence (mitcad#2685) is gone too when that
@@ -3863,7 +3856,7 @@ QString overlapsText(const QJsonArray& rows, const QString& unit) {
   const QJsonArray names = row.value(QStringLiteral("names")).toArray();
   const QString bodies = QStringLiteral("%1 × %2").arg(names.at(0).toString(), names.at(1).toString());
   const double volume = row.value(QStringLiteral("remaining_volume")).toDouble(row.value(QStringLiteral("volume")).toDouble());
-  return volume > 0.0 ? QStringLiteral("%1: %2").arg(bodies, volumeInUnit(volume, unit)) : bodies;
+  return volume > 0.0 ? QStringLiteral("%1: %2").arg(bodies, keptOnOneLine(volumeInUnit(volume, unit))) : bodies;
 }
 
 // The model's command for a row command of Interference (mitcad#7242), as
@@ -3942,6 +3935,7 @@ void checkRowsAgain(InterferenceAnswer& last, const QJsonArray& rows, const QJso
     present << value.toObject().value(QStringLiteral("uid")).toString();
   }
   const QJsonArray asked = request.value(QStringLiteral("bodies")).toArray();
+  const QStringList order = placedBodies(host, asked);
   QStringList done;
   for (const QJsonValue& value : rows) {
     const QJsonObject row = value.toObject();
@@ -3974,7 +3968,7 @@ void checkRowsAgain(InterferenceAnswer& last, const QJsonArray& rows, const QJso
     QJsonObject alone = request;
     alone.insert(QStringLiteral("bodies"), bodies);
     try {
-      answer = withPairChecked(answer, a, b, interferenceQuery(host, alone));
+      answer = withPairChecked(answer, a, b, interferenceQuery(host, alone), order);
     } catch (const std::exception&) {
       return; // canceled or refused: the whole check says it
     }
@@ -7740,6 +7734,8 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(measuredParameterCommand());
   // Surface Type Analysis (mitcad#5960).
   registry.add(surfaceTypeAnalysisCommand(context));
+  // A value of a wing kept by the same feature (mitcad#7785).
+  registry.add(wingParameterCommand());
 
   CommandDef properties;
   properties.id = QStringLiteral("inspect.properties");

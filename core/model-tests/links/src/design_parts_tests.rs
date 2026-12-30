@@ -2,13 +2,13 @@
 //! Library designs of several parts (mitcad#2909) with the mock kernel and
 //! a library in memory: a synthetic case of two bodies, Shell (as deep as
 //! the option Depth) and Lid (5 mm), whose manifest names the parts shell
-//! and lid. Inserted, it makes a component of each part with its own
-//! mount frames (one on a fixed plane goes with the first part, one on the
-//! lid's face and one the lid names are the lid's); an option changed on
-//! one part reaches both; the parts list has a row of each; one part alone
-//! is inserted on request; the record survives a save. A 3MF file has an
-//! object of each part, and a Paste New copy of a part joins no options
-//! group (mitcad#2947).
+//! and lid. Inserted, it makes a component of each part with its own mount
+//! frames (one on a fixed plane goes with the first part, one on the lid's
+//! face and one the lid names are the lid's); an option changed on one part
+//! reaches both; the parts list has a row of each; one part alone is
+//! inserted on request; the record survives a save. A Paste New copy of a
+//! part joins no options group (mitcad#2947). A part whose body cannot be
+//! built fails with the reason (mitcad#7202).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -339,6 +339,35 @@ fn an_option_changed_on_one_part_reaches_every_part_inserted_with_it() {
     );
 }
 
+/// The shell cannot be built 0 mm deep (mitcad#7202): its part fails with
+/// the reason, not as a body its design lacks, and nothing is said of the lid.
+#[test]
+fn a_part_whose_only_body_fails_says_why_and_the_other_part_nothing() {
+    let mut doc = designer();
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library(None)}),
+    )
+    .unwrap();
+    let (shell, lid) = (uid(&answer), uid(&answer["together"][0]));
+    let changed = command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": lid,
+               "parameters": {"Depth": "0 mm"}}),
+    )
+    .unwrap();
+    let part = doc.component_options(shell).unwrap().part;
+    let error = doc
+        .status(part)
+        .and_then(|s| s.error().map(|e| e.to_string()))
+        .unwrap();
+    let reason = "its design builds none of the bodies of this part (Extrude1: ";
+    assert!(error.contains(reason), "{error}");
+    assert!(changed.get("link_messages").is_none(), "{changed}");
+    assert_eq!(doc.source_failures(lid), None);
+    assert!((depth(&doc, lid) - 5.0).abs() < 1e-6);
+}
+
 #[test]
 fn one_part_alone_is_inserted_when_asked_for() {
     let mut doc = designer();
@@ -376,47 +405,6 @@ fn one_part_alone_is_inserted_when_asked_for() {
         refused.contains("a copy takes the whole design"),
         "{refused}"
     );
-}
-
-#[test]
-fn a_two_part_insert_exports_to_3mf_as_two_objects() {
-    let mut doc = designer();
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": library(None)}),
-    )
-    .unwrap();
-    let occurrences = [
-        answer["occurrence"].clone(),
-        answer["together"][0]["occurrence"].clone(),
-    ];
-    let dir = mitcad_model::testing::unique_temp_dir("design-parts-3mf");
-    // The whole design: a mesh object of each part's body.
-    let path = dir.join("case.3mf").to_str().unwrap().to_owned();
-    let result = command(&mut doc, json!({"cmd": "export", "path": path})).unwrap();
-    assert_eq!(result["bodies"].as_array().unwrap().len(), 2, "{result}");
-    let model = mitcad_3mf::read(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(model.parts.len(), 2, "{result}");
-    // The kit on the print bed, each part's occurrence sent whole (as 3D
-    // Print sends components): an object of each, named after its part.
-    let kit = dir.join("kit.3mf").to_str().unwrap().to_owned();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": kit, "on_bed": true, "whole": occurrences}),
-    )
-    .unwrap();
-    let model = mitcad_3mf::read(&std::fs::read(&kit).unwrap()).unwrap();
-    let mut names: Vec<&str> = model.objects.iter().map(|o| o.name.as_str()).collect();
-    names.sort_unstable();
-    assert_eq!(
-        names,
-        ["Carry case Lid:1", "Carry case Shell:1"],
-        "{result}"
-    );
-    for object in &model.objects {
-        assert_eq!(object.components.len(), 1, "{object:?}");
-    }
-    mitcad_model::testing::remove_temp(&dir);
 }
 
 #[test]

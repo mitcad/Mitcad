@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Deleting a feature whose body another occurrence is joined to
-//! (mitcad#1820), with the mock kernel: a plate (a block in a component of
-//! its own) and a pin joined to the plate's top. Deleting the plate's
-//! extrude or its sketch with their dependents takes the joint along, as
-//! before, but the pin stays where the joint put it (within 1e-6 mm)
-//! instead of falling back to its stored placement, also with a Move of it
-//! on the timeline; undo brings the feature, the joint and the pin's own
-//! placement back. A joint deleted by itself still lets its part go back
-//! where it was placed.
+//! Deleting a part, or a feature of it, that another occurrence is joined to
+//! (mitcad#1820, mitcad#7950), with the mock kernel: a plate (a block in a
+//! component of its own) and a pin joined to the plate's top. A ring is in a
+//! rigid group with the pin, and a cap is joined to the pin's top with the
+//! pin as the joint's first side: with nothing fixed any longer, a joint
+//! moves its first side, so that the cap's old place would pull the pin away.
+//! Deleting the plate, or its extrude or its sketch with their dependents,
+//! takes the plate's joint along, as before, but pin, ring and cap stay
+//! where they were (within 1e-6 mm) instead of falling back to their stored
+//! placements; undo brings the plate, the joint and those placements back.
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin: the
 //! planar end face's middle is (5, 5, 5) with the normal +Z, the start
@@ -15,12 +16,12 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -31,9 +32,16 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     }
 }
 
-/// A 10 x 10 x 5 block in the active component: its sketch, its extrude
-/// and its body.
-fn block_in(doc: &mut Document<MockKernel>) -> (FeatureUid, FeatureUid, BodyUid) {
+/// A 10 x 10 x 5 block in a component of its own, placed at `at` in the
+/// root: its occurrence, sketch, extrude and body.
+fn block(
+    doc: &mut Document<MockKernel>,
+    name: &str,
+    at: [f64; 3],
+) -> (OccurrenceUid, FeatureUid, FeatureUid, BodyUid) {
+    let (_, occurrence) = doc
+        .create_component(Some(name), Transform::translation(at), true)
+        .unwrap();
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
     let region = doc
         .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
@@ -43,17 +51,30 @@ fn block_in(doc: &mut Document<MockKernel>) -> (FeatureUid, FeatureUid, BodyUid)
         .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
         .unwrap()
         .uid;
-    (sketch, uid, BodyUid::new(uid, 0))
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    (occurrence, sketch, uid, BodyUid::new(uid, 0))
 }
 
-fn face(doc: &Document<MockKernel>, body: BodyUid, role: &str) -> String {
-    doc.body_shape(body)
+/// A joint's side: the face of `role` of the block `body` in `name`.
+fn side(doc: &Document<MockKernel>, name: &str, body: BodyUid, role: &str) -> Value {
+    let face = doc
+        .body_shape(body)
         .unwrap()
         .faces
         .iter()
         .find(|f| f.role == role)
         .map(ToString::to_string)
-        .unwrap()
+        .unwrap();
+    json!({"occurrence": format!("{name}:1"), "geometry": {"body": body, "face": face}})
+}
+
+fn join(doc: &mut Document<MockKernel>, a: Value, b: Value) -> FeatureUid {
+    let answer = command(
+        doc,
+        json!({"cmd": "add_joint", "kind": "rigid", "flip": true, "a": a, "b": b}),
+    );
+    assert_eq!(answer["error"], Value::Null, "{answer}");
+    answer["uid"].as_str().unwrap().parse().unwrap()
 }
 
 /// Within 1e-6 mm (and its axes within 1e-6).
@@ -68,132 +89,165 @@ fn joints(doc: &Document<MockKernel>) -> usize {
         .count()
 }
 
-/// The plate (grounded or not) at the origin and the pin at x = 100,
-/// joined bottom on top: the plate's sketch and extrude, the pin's
-/// occurrence and the joint.
+/// The plate (grounded or not) at the origin, the pin joined bottom on top
+/// of it, the ring grouped with the pin and the cap joined on the pin.
 struct Rig {
     doc: Document<MockKernel>,
     plate: OccurrenceUid,
     sketch: FeatureUid,
     extrude: FeatureUid,
     pin: OccurrenceUid,
+    ring: OccurrenceUid,
+    cap: OccurrenceUid,
+    /// The joint of the pin on the plate, and the cap's on the pin.
     joint: FeatureUid,
+    cap_joint: FeatureUid,
 }
 
-fn rig(grounded: bool, moved: bool) -> Rig {
-    let mut doc = Document::new(MockKernel::default());
-    let (_, plate) = doc
-        .create_component(Some("Plate"), Transform::IDENTITY, true)
-        .unwrap();
-    let (sketch, extrude, plate_body) = block_in(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, pin) = doc
-        .create_component(Some("Pin"), Transform::translation([100.0, 0.0, 0.0]), true)
-        .unwrap();
-    let (_, _, pin_body) = block_in(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    if grounded {
-        doc.set_occurrence_grounded(plate, true).unwrap();
-    }
-    if moved {
-        // A Move of the pin on the timeline before the joint: what the
-        // pin keeps must take it into account.
-        command(
+impl Rig {
+    fn new(grounded: bool, moved: bool) -> Self {
+        let mut doc = Document::new(MockKernel::default());
+        let (plate, sketch, extrude, plate_body) = block(&mut doc, "Plate", [0.0; 3]);
+        let (pin, _, _, pin_body) = block(&mut doc, "Pin", [100.0, 0.0, 0.0]);
+        let (ring, ..) = block(&mut doc, "Ring", [60.0, -40.0, 20.0]);
+        let (cap, _, _, cap_body) = block(&mut doc, "Cap", [0.0, 200.0, 90.0]);
+        if grounded {
+            doc.set_occurrence_grounded(plate, true).unwrap();
+        }
+        let group = command(
             &mut doc,
-            json!({"cmd": "add_feature",
-                   "def": {"type": "move_occurrence", "occurrences": [pin.to_string()],
-                           "transform": {"type": "translate_xyz", "x": 0, "y": 30, "z": -7}}}),
+            json!({"cmd": "add_rigid_group", "occurrences": ["Pin:1", "Ring:1"]}),
         );
+        assert_eq!(group["error"], Value::Null, "{group}");
+        if moved {
+            // A Move of the pin on the timeline before the joint, which
+            // takes the ring along: what they keep must take it into account.
+            command(
+                &mut doc,
+                json!({"cmd": "add_feature",
+                       "def": {"type": "move_occurrence", "occurrences": [pin.to_string()],
+                               "transform": {"type": "translate_xyz", "x": 0, "y": 30, "z": -7}}}),
+            );
+        }
+        let on_plate = [
+            side(&doc, "Pin", pin_body, "start"),
+            side(&doc, "Plate", plate_body, "end"),
+        ];
+        let on_pin = [
+            side(&doc, "Pin", pin_body, "end"),
+            side(&doc, "Cap", cap_body, "start"),
+        ];
+        let [a, b] = on_plate;
+        let joint = join(&mut doc, a, b);
+        let [a, b] = on_pin;
+        let cap_joint = join(&mut doc, a, b);
+        Self {
+            doc,
+            plate,
+            sketch,
+            extrude,
+            pin,
+            ring,
+            cap,
+            joint,
+            cap_joint,
+        }
     }
-    let pin_face = face(&doc, pin_body, "start");
-    let plate_face = face(&doc, plate_body, "end");
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "rigid", "flip": true,
-               "a": {"occurrence": "Pin:1",
-                     "geometry": {"body": pin_body, "face": pin_face}},
-               "b": {"occurrence": "Plate:1",
-                     "geometry": {"body": plate_body, "face": plate_face}}}),
-    );
-    assert_eq!(answer["error"], Value::Null, "{answer}");
-    let joint = answer["uid"].as_str().unwrap().parse().unwrap();
-    Rig {
-        doc,
-        plate,
-        sketch,
-        extrude,
-        pin,
-        joint,
-    }
-}
 
-/// Deletes `feature` with its dependents and checks: the joint went with
-/// it, the plate and the pin stay where they were; undo brings all back.
-fn delete_keeps_the_pin(rig: &mut Rig, feature: FeatureUid) {
-    let pin_at = rig.doc.placement(rig.pin).unwrap();
-    let plate_at = rig.doc.placement(rig.plate).unwrap();
-    let stored = rig.doc.assembly().occurrence(rig.pin).unwrap().transform;
-    // The joint placed the pin on the plate's top.
-    assert!((pin_at.translation[2] - 5.0).abs() < 1e-6, "{pin_at:?}");
-    let deleted = command(
-        &mut rig.doc,
-        json!({"cmd": "delete_feature", "uid": feature, "dependents": true}),
-    );
-    let deleted = deleted["deleted"].as_array().unwrap().clone();
-    assert!(
-        deleted.contains(&json!(rig.joint.to_string())),
-        "{deleted:?}"
-    );
-    assert_eq!(joints(&rig.doc), 0, "a joint to what went is left");
-    assert!(rig.doc.assembly().occurrence(rig.pin).is_some());
-    let now = rig.doc.placement(rig.pin).unwrap();
-    assert!(
-        same(&now, &pin_at),
-        "the pin moved: {now:?}, was {pin_at:?}"
-    );
-    let plate_now = rig.doc.placement(rig.plate).unwrap();
-    assert!(
-        same(&plate_now, &plate_at),
-        "{plate_now:?}, was {plate_at:?}"
-    );
-    // Undo: the feature, the joint and the pin's own placement back.
-    command(&mut rig.doc, json!({"cmd": "undo"}));
-    assert!(rig.doc.feature(feature).is_some());
-    assert!(rig.doc.feature(rig.joint).is_some());
-    assert_eq!(joints(&rig.doc), 1);
-    let back = rig.doc.assembly().occurrence(rig.pin).unwrap().transform;
-    assert!(same(&back, &stored), "{back:?}, was {stored:?}");
-    assert!(same(&rig.doc.placement(rig.pin).unwrap(), &pin_at));
+    fn parts(&self) -> [(&'static str, OccurrenceUid); 4] {
+        [
+            ("plate", self.plate),
+            ("pin", self.pin),
+            ("ring", self.ring),
+            ("cap", self.cap),
+        ]
+    }
+
+    /// Where the parts are.
+    fn placed(&self) -> Vec<Option<Transform>> {
+        self.parts()
+            .iter()
+            .map(|(_, o)| self.doc.placement(*o))
+            .collect()
+    }
+
+    /// The parts' own placements.
+    fn stored(&self) -> Vec<Transform> {
+        self.parts()
+            .iter()
+            .map(|(_, o)| self.doc.assembly().occurrence(*o).unwrap().transform)
+            .collect()
+    }
+
+    /// Deletes with `delete` and checks: the plate's joint went with it, the
+    /// cap's holds, and every part that is left stays where it was; undo
+    /// brings all back.
+    fn delete_moves_nothing(&mut self, delete: Value) {
+        let (placed, stored) = (self.placed(), self.stored());
+        // The joints put the pin on the plate and the cap on the pin.
+        let height = |i: usize| placed[i].unwrap().translation[2];
+        assert!((height(1) - height(0) - 5.0).abs() < 1e-6, "{placed:?}");
+        assert!((height(3) - height(1) - 5.0).abs() < 1e-6, "{placed:?}");
+        command(&mut self.doc, delete.clone());
+        assert!(self.doc.feature(self.joint).is_none(), "{delete}");
+        assert_eq!(joints(&self.doc), 1, "{delete}: only the cap's joint");
+        assert!(
+            matches!(self.doc.status(self.cap_joint), Some(FeatureStatus::Ok)),
+            "{delete}: the cap's joint does not hold"
+        );
+        for ((name, occurrence), was) in self.parts().iter().zip(&placed) {
+            if *name == "plate" && self.doc.assembly().occurrence(*occurrence).is_none() {
+                continue;
+            }
+            let (now, was) = (self.doc.placement(*occurrence).unwrap(), was.unwrap());
+            assert!(
+                same(&now, &was),
+                "{delete}: the {name} moved: {now:?}, was {was:?}"
+            );
+        }
+        // Undo: the plate, its joint and the parts' own placements back.
+        command(&mut self.doc, json!({"cmd": "undo"}));
+        assert!(self.doc.feature(self.joint).is_some());
+        assert_eq!(joints(&self.doc), 2);
+        for (back, was) in self.stored().iter().zip(&stored) {
+            assert!(same(back, was), "{delete}: {back:?}, was {was:?}");
+        }
+        for (back, was) in self.placed().iter().zip(&placed) {
+            assert!(same(&back.unwrap(), &was.unwrap()), "{delete}");
+        }
+    }
 }
 
 #[test]
 fn deleting_the_body_a_part_is_joined_to_leaves_the_part_where_it_is() {
-    for grounded in [true, false] {
-        let mut rig = rig(grounded, false);
-        let extrude = rig.extrude;
-        let sketch = rig.sketch;
-        delete_keeps_the_pin(&mut rig, extrude);
-        // Its sketch, which takes the extrude and the joint along.
-        delete_keeps_the_pin(&mut rig, sketch);
+    // The plate grounded or not, and the pin moved by a Move before the joint.
+    for (grounded, moved) in [(true, false), (false, false), (true, true)] {
+        let mut rig = Rig::new(grounded, moved);
+        let (sketch, extrude) = (rig.sketch, rig.extrude);
+        for delete in [
+            json!({"cmd": "delete_feature", "uid": extrude, "dependents": true}),
+            // Its sketch, which takes the extrude and the joint along.
+            json!({"cmd": "delete_feature", "uid": sketch, "dependents": true}),
+            json!({"cmd": "delete_occurrence", "occurrence": "Plate:1"}),
+            // As the application's Delete does it.
+            json!({"cmd": "delete_set", "features": [extrude]}),
+            json!({"cmd": "delete_set", "components": ["Plate:1"]}),
+        ] {
+            rig.delete_moves_nothing(delete);
+        }
     }
 }
 
+/// A joint picked itself holds nothing: the pin does not stay on the plate.
 #[test]
-fn a_move_of_the_joined_part_on_the_timeline_is_taken_into_account() {
-    let mut rig = rig(true, true);
-    let extrude = rig.extrude;
-    delete_keeps_the_pin(&mut rig, extrude);
-}
-
-#[test]
-fn a_joint_deleted_itself_still_lets_its_part_go_back() {
-    let mut rig = rig(true, false);
-    let stored = rig.doc.assembly().occurrence(rig.pin).unwrap().transform;
+fn a_joint_deleted_itself_lets_its_part_go() {
+    let mut rig = Rig::new(true, false);
+    let on_plate = rig.doc.placement(rig.pin).unwrap();
+    let joint = rig.joint;
     command(
         &mut rig.doc,
-        json!({"cmd": "delete_feature", "uid": rig.joint, "dependents": true}),
+        json!({"cmd": "delete_set", "features": [joint]}),
     );
-    assert_eq!(joints(&rig.doc), 0);
     let now = rig.doc.placement(rig.pin).unwrap();
-    assert!(same(&now, &stored), "{now:?}, was {stored:?}");
+    assert!(!same(&now, &on_plate), "the pin is still at {now:?}");
 }

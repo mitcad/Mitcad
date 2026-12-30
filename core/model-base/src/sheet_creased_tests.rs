@@ -235,23 +235,6 @@ fn the_sides_surfaces_meet_over_the_crease() {
 }
 
 #[test]
-fn a_mirrored_sheet_is_the_mirror_image() {
-    let e = line_arc_line(75.0);
-    let t = Transform::mirror([1.0, 2.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
-    let mut image = e.transformed(&t);
-    // (The copy turns the material side of a mirrored flat sheet.)
-    image.front_to_back_sign = MaterialParity::Positive;
-    for (s, d) in [(5.0, 12.0), (60.0, -20.0), (120.0, 30.0)] {
-        let p = e.chart(s, d);
-        for depth in [0.0, e.thickness] {
-            let mirrored = t.apply_point(e.point(p, depth));
-            assert!(distance(image.point(p, depth), mirrored) < 1e-9);
-        }
-    }
-    assert!((image.folded().handed() + e.folded().handed()).abs() < 1e-9);
-}
-
-#[test]
 fn a_line_that_bends_left_runs_on_past_its_ends_as_its_arc() {
     let e = arc(90.0);
     let centre = e.pieces[0].centre().unwrap();

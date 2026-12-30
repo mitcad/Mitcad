@@ -1,0 +1,383 @@
+# SPDX-License-Identifier: MIT
+# The 3D Curves menus of Solid › Create › Curves and Surface › Curves
+# (mitcad#7918, GitHub mitcad/Mitcad#2100;
+# app/command-notes/3d-curves-menus.md) on sketch3d-curves-menu.json: Box1
+# (F1.b0) whose top face F1:top a 3D sketch takes, Sphere1 (F2.b0) whose
+# face it refuses. Seen from the top; the curves are drawn between them.
+#   1. Solid, Line, nothing selected: the plane is asked for in the curve's
+#      name, without the 2D and 3D choice; the sphere is refused and the
+#      pick goes on; Esc ends it. Create 3D Sketch right after it offers
+#      the choice again and starts no tool; finished empty, it is gone.
+#   2. Line again, XY picked: the tool takes the first point at once. Esc
+#      drops the point, the next Esc the tool with its empty sketch: no
+#      sketch and no undo step stay.
+#   3. Line, XY picked: a line drawn, Finish Sketch, one undo step, undone
+#      and redone.
+#   4. Solid, 3-Point Arc, the XY plane selected in the Browser before it:
+#      the first point at once.
+#   5. Solid, Center Point Arc, the box's top face picked.
+#   6. Surface, Fit Point Spline, the top face selected before it: its
+#      second point 15 off the plane by the typed Delta Z.
+#   7. Surface, Tangent Arc, XY picked: nothing to continue in the new
+#      sketch, so the line first, then the arc that leaves it.
+#   8. Surface, Control Point Spline, the top face picked.
+#   9. The line's sketch edited again, then the path of a Pipe; saved for
+#      the runner to open again.
+# The menus' entries are chosen by the keyboard's keys (popup: the arrow
+# into each submenu, then the entry).
+# Run by tools/ui-sketch3d-curves-menu-test.sh (Linux, Floating and Docked).
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.top
+command view.fit
+wait-idle
+expect-ever '^Ribbon SOLID/CREATE at ' 30
+capture-undo-depth baseline
+
+# 1. The plane asked for, an invalid support, Esc.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*[|] Curves > [[]3D Curves > [[]Line [|] 3-Point Arc [|] Center Point Arc [|] Tangent Arc [|] Fit Point Spline [|] Control Point Spline[]] [|] Intersection Curve [|] ' 20
+popup 'Curves/3D Curves/Line'
+wait-log '^Ribbon menu SOLID/CREATE/Curves/3D Curves: Line [|] ' 20
+wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
+wait-log '^View banner: Line: pick a plane or a planar face for its 3D sketch' 20
+wait-log '^Pick refused face F2[.]b0/' 20
+wait-idle
+expect-no-log '^Create Sketch kind 3D at '
+mark
+click-logged '^Pick refused face F2[.]b0/'
+wait-log '^Create Sketch: refused pick face .* of F2[.]b0: .*spherical surface' 20
+wait-idle
+expect-no-log '^3D sketch started on '
+mark
+key Escape
+wait-log 'Create Sketch cancelled' 20
+wait-idle
+mark
+command sketch.create_3d
+wait-log '^View banner: Create 3D Sketch: pick a plane' 20
+wait-log '^Create Sketch kind 3D at ' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^3D sketch started on xy' 20
+wait-log '^3D sketch frame at ' 20
+wait-idle
+expect-no-log '^3D sketch tool '
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 2. The first point at once; Esc before anything is drawn.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: ' 20
+popup 'Curves/3D Curves/Line'
+wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^3D sketch started on xy' 20
+wait-log '^3D Curves: sketch[.]line_3d starts sketch[.]line$' 20
+wait-log '^3D sketch tool Line: started; on the XY plane' 20
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point -35,-35,0
+wait-log '^3D sketch Line: pending point 1 at ' 20
+wait-idle
+mark
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped$' 20
+wait-idle
+expect-no-log '^Sketch finished'
+mark
+key Escape
+wait-log '^3D sketch tool Line: stopped$' 20
+wait-log '^Esc: 3DSketch[0-9]+ taken back, it was new and empty$' 20
+wait-log '^3D Curves: sketch[.]line_3d cancelled before drawing$' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+
+# 3. A line drawn and finished: one undo step.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: ' 20
+popup 'Curves/3D Curves/Line'
+wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^3D sketch tool Line: started' 20
+wait-log '^3D sketch (F[0-9]+) [(](3DSketch[0-9]+)[)]: ' 20
+capture L '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+capture LN '^3D sketch F[0-9]+ [(](3DSketch[0-9]+)[)]: '
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point -35,-38,0
+wait-log '^3D sketch Line: pending point 1 at ' 20
+wait-idle
+click-view-point 15,-38,0
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+capture LC '^3D sketch Line: made (c[0-9]+) from '
+wait-idle
+# Esc drops the chain, then ends the tool; the sketch with its line stays.
+mark
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped$' 20
+key Escape
+wait-log '^3D sketch tool Line: stopped$' 20
+wait-idle
+expect-no-log '^Sketch finished'
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${baseline} 1
+mark
+command edit.undo
+wait-log '^Undo: ' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+mark
+command edit.redo
+wait-log '^Redo: ' 20
+wait-idle
+expect-undo-depth ${baseline} 1
+
+# 4. 3-Point Arc on the XY plane selected before it.
+expect-ever '^Browser arrow Root/Origin at ' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Selected: 1 plane \[plane xy\]$' 20
+wait-idle
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: ' 20
+popup 'Curves/3D Curves/3-Point Arc'
+wait-log '^3D sketch started on xy' 20
+wait-log '^3D sketch tool 3-Point Arc: started' 20
+wait-log '^3D sketch frame at ' 20
+wait-idle
+expect-no-log ' waits for its plane$'
+mark
+click-view-point -35,-30,0
+wait-log '^3D sketch 3-Point Arc: pending point 1 at ' 20
+wait-idle
+click-view-point -15,-30,0
+wait-log '^3D sketch 3-Point Arc: pending point 2 at ' 20
+wait-idle
+click-view-point -25,-22,0
+wait-log '^3D sketch 3-Point Arc: made c[0-9]+ from ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${baseline} 2
+
+# 5. Center Point Arc on the top face picked.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: ' 20
+popup 'Curves/3D Curves/Center Point Arc'
+wait-log '^View banner: Center Point Arc: pick a plane or a planar face for its 3D sketch' 20
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^3D sketch started on [{].*"face":"F1:top"' 20
+wait-log '^3D sketch tool Center Point Arc: started' 20
+wait-log '^3D sketch F[0-9]+ [(]3DSketch[0-9]+[)]: ' 20
+capture A '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+capture AN '^3D sketch F[0-9]+ [(](3DSketch[0-9]+)[)]: '
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point 5,-22,10
+wait-log '^3D sketch Center Point Arc: pending point 1 at ' 20
+wait-idle
+click-view-point 15,-22,10
+wait-log '^3D sketch Center Point Arc: pending point 2 at ' 20
+wait-idle
+click-view-point 5,-12,10
+wait-log '^3D sketch Center Point Arc: made c[0-9]+ from ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${baseline} 3
+# The arc's sketch hidden: a sketch on the face offers the face's whole
+# region as a profile, which a click in the view selects before the face (a
+# plane asked for takes no profile: 8 picks the face with 6's sketch on it).
+model-command '{"cmd":"set_feature_visible","uid":"${A}","visible":false}'
+expect-feature-shown ${AN} no
+wait-idle
+capture-undo-depth hidden
+
+# 6. The Surface tab: Fit Point Spline on the top face selected before it,
+#    out of the plane by the typed Delta Z.
+mark
+click-logged '^Ribbon tab SURFACE at '
+wait-log '^Ribbon tab shown: SURFACE$' 20
+wait-log '^Ribbon SURFACE/CURVES at ' 20
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$' 20
+wait-idle
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: 3D Curves > [[]Line [|] ' 20
+popup '3D Curves/Fit Point Spline'
+wait-log '^3D sketch started on [{].*"face":"F1:top"' 20
+wait-log '^3D sketch tool Fit Point Spline: started' 20
+wait-log '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: ' 20
+capture S '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+wait-log '^3D sketch frame at ' 20
+wait-idle
+expect-no-log ' waits for its plane$'
+mark
+click-view-point -38,-14,10
+wait-log '^3D sketch Fit Point Spline: pending point 1 at ' 20
+wait-log '^3D sketch field dx at ' 20
+wait-idle
+mark
+click-logged '^3D sketch field dx at '
+type 15
+wait-log '^3D sketch field dx: 15$' 20
+key Tab
+wait-log '^3D sketch field focus: dy$' 20
+type 0
+wait-log '^3D sketch field dy: 0$' 20
+key Tab
+wait-log '^3D sketch field focus: dz$' 20
+type 15
+wait-log '^3D sketch field dz: 15$' 20
+key Return
+wait-log '^3D sketch Fit Point Spline: pending point 2 at [(].*, 15[.]000[)]' 20
+wait-idle
+mark
+click-view-point -5,-14,10
+wait-log '^3D sketch Fit Point Spline: pending point 3 at ' 20
+wait-idle
+key Return
+wait-log '^3D sketch Fit Point Spline: made c[0-9]+ through 3 points$' 20
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "${S}"}' 'curves.0.type' '^fitted_spline$'
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${hidden} 1
+
+# 7. Tangent Arc on XY picked: the line it continues first.
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: ' 20
+popup '3D Curves/Tangent Arc'
+wait-log '^View banner: Tangent Arc: pick a plane or a planar face for its 3D sketch' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^3D sketch tool Tangent Arc: started' 20
+wait-log '^3D Sketch tool hint: Tangent Arc: click the start of the line that the arc continues[.]' 20
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point -10,-34,0
+wait-log '^3D sketch Tangent Arc: pending point 1 at ' 20
+wait-idle
+click-view-point 5,-34,0
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+wait-log '^3D sketch Tangent Arc: continues c[0-9]+ at p[0-9]+$' 20
+wait-idle
+click-view-point 18,-27,0
+wait-log '^3D sketch Tangent Arc: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${hidden} 2
+
+# 8. Control Point Spline on the top face picked.
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: ' 20
+popup '3D Curves/Control Point Spline'
+wait-log '^View banner: Control Point Spline: pick a plane or a planar face for its 3D sketch' 20
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^3D sketch tool Control Point Spline: started' 20
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point -35,14,10
+wait-log '^3D sketch Control Point Spline: pending point 1 at ' 20
+wait-idle
+click-view-point -25,28,10
+wait-log '^3D sketch Control Point Spline: pending point 2 at ' 20
+wait-idle
+click-view-point -15,14,10
+wait-log '^3D sketch Control Point Spline: pending point 3 at ' 20
+wait-idle
+mark
+key Return
+wait-log '^3D sketch Control Point Spline: made c[0-9]+ through 3 points' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${hidden} 3
+
+# 9. The line's sketch edited again, then a Pipe along it.
+mark
+dblclick-logged '^Timeline ${LN} at '
+wait-log '^Editing 3D sketch ${L} [(]${LN}[)]' 20
+wait-log '^3D sketch entity ${L}/${LC} at ' 20
+wait-idle
+expect-no-log '^3D sketch tool '
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${hidden} 3
+mark
+command solid.pipe
+wait-log '^Command Pipe started' 30
+wait-log '^Sketch entity ${L}/${LC} at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity ${L}/${LC} at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve ${LC} of ${L}\]' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Added pipe' 60
+wait-idle 60
+mark
+command file.save
+wait-log 'Saved .*sketch3d-curves-menu[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

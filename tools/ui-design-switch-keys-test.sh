@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-design-switch-keys.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-design-switch-keys.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/open-designs-list.json" --save "$work/Switch test A.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
@@ -40,6 +40,8 @@ export MITCAD_TEST_WORK=$work
 # before it is drawn.
 export MITCAD_TEST_DESIGN_SWITCH_LIST_MS=2000
 conf=$UI_CONFIG/Mitcad/Mitcad.conf
+# The profile is the test's: no settings of the test library's in it.
+export UI_PANEL_TABS=1
 ui_start_display
 
 # start <what>: MitCad on A with B and C opened (C shown), the window

@@ -284,7 +284,10 @@ equal_distance_round() {
 
 ui_start_display
 
-equal_distance_round "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  equal_distance_round "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   equal_distance_round "Docked" --chrome=docked
 fi

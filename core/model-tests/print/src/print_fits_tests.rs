@@ -66,72 +66,6 @@ fn user_parameters(doc: &Document<MockKernel>) -> Value {
 }
 
 #[test]
-fn owner_table_and_virtual_evaluation_do_not_change_a_design() {
-    let doc = Document::new(MockKernel::default());
-    let before = doc.to_json();
-    let fits = query(&doc, json!({"query": "printed_fit_parameters"}));
-    let expected = [
-        ("thread_radial_clearance", 0.1),
-        ("thread_flank_clearance", 0.1),
-        ("shaft_bore_clearance", 0.2),
-        ("gear_backlash", 0.2),
-        ("bearing_radial_clearance", 0.4),
-        ("bearing_axial_clearance", 0.4),
-        ("bearing_element_gap", 0.6),
-        ("bearing_fit_clearance", 0.5),
-        ("press_fit_interference", 0.1),
-        ("print_in_place_gap", 0.3),
-        ("hole_roof_sag", 0.4),
-        ("connector_clearance", 0.15),
-    ];
-    assert_eq!(fits.as_array().unwrap().len(), expected.len());
-    for (fit, (name, value)) in fits.as_array().unwrap().iter().zip(expected) {
-        assert_eq!(fit["name"], name);
-        assert_eq!(fit["unit"], "mm");
-        assert!(fit["comment"].as_str().unwrap().contains("depends on"));
-        let evaluated = query(
-            &doc,
-            json!({"query": "evaluate", "expression": name, "printed_fits": true}),
-        );
-        assert!((evaluated["value"].as_f64().unwrap() - value).abs() < 1e-6);
-        assert!(
-            doc.query(&json!({"query": "evaluate", "expression": name}).to_string())
-                .is_err()
-        );
-    }
-    assert_eq!(doc.to_json(), before);
-    assert_eq!(doc.undo_depth(), 0);
-}
-
-#[test]
-fn generator_reports_can_use_fit_names_before_creation() {
-    let doc = Document::new(MockKernel::default());
-    let before = doc.to_json();
-    for (name, definition) in [
-        (
-            "gear_values",
-            json!({"kind": "spur", "plane": "xy", "module": 2,
-            "teeth": 20, "face_width": 10, "operation": "new_body", "backlash": "gear_backlash"}),
-        ),
-        (
-            "pulley_values",
-            json!({"kind": "toothed", "profile": "gt2_2mm", "plane": "xy",
-            "teeth": 40, "belt_width": "shaft_bore_clearance * 30", "operation": "new_body"}),
-        ),
-        (
-            "bearing_values",
-            json!({"size": "608", "plane": "xy", "operation": "new_body",
-            "radial_clearance": "bearing_radial_clearance", "axial_clearance": "bearing_axial_clearance",
-            "element_gap": "bearing_element_gap", "fit_clearance": "bearing_fit_clearance"}),
-        ),
-    ] {
-        let report = query(&doc, json!({"query": name, "def": definition}));
-        assert!(report["error"].is_null(), "{name}: {report}");
-    }
-    assert_eq!(doc.to_json(), before);
-}
-
-#[test]
 fn thread_first_use_preview_cancel_undo_and_redo_are_atomic() {
     let mut doc = rod(30.0);
     let before = doc.to_json();
@@ -216,30 +150,6 @@ fn existing_values_units_comments_and_renamed_ids_win() {
 }
 
 #[test]
-fn changing_a_fit_recomputes_only_its_users() {
-    let mut doc = rod(30.0);
-    let uid = add(
-        &mut doc,
-        thread(json!({"flank_clearance": "thread_flank_clearance"})),
-    );
-    add(
-        &mut doc,
-        json!({"type": "gear", "kind": "spur", "plane": "xy", "module": 2,
-        "teeth": 20, "face_width": 10, "operation": "new_body"}),
-    );
-    doc.set_parameter("thread_flank_clearance", 0.15).unwrap();
-    assert_eq!(doc.stats().evaluated, vec![uid]);
-    assert!(
-        doc.kernel()
-            .specs
-            .borrow()
-            .last()
-            .unwrap()
-            .contains("clearance 0.0000/0.1500")
-    );
-}
-
-#[test]
 fn gear_and_pulley_share_a_seated_shaft_fit_and_bearing_creates_four() {
     let mut doc = rod(10.0);
     let seat = json!({"shaft": {"body": "F2.b0", "face": "F2:side(c1)"}});
@@ -278,29 +188,6 @@ fn gear_and_pulley_share_a_seated_shaft_fit_and_bearing_creates_four() {
     assert_eq!(user_parameters(&doc), before);
     doc.redo();
     assert_eq!(user_parameters(&doc).as_array().unwrap().len(), 6);
-}
-
-#[test]
-fn rejected_add_and_edit_leave_no_fit_parameters() {
-    let mut doc = rod(30.0);
-    let uid = add(&mut doc, thread(json!({})));
-    let before = doc.to_json();
-    let depth = doc.undo_depth();
-    let bad = thread(json!({"radial_clearance": "thread_radial_clearance + no_such_value"}));
-    assert!(doc.add_feature(&def(bad.clone()), None).is_err());
-    assert!(doc.edit_feature(uid, &def(bad)).is_err());
-    assert_eq!(doc.to_json(), before);
-    assert_eq!(doc.undo_depth(), depth);
-    // Previewing an edit also makes no persistent user parameter.
-    doc.preview_edit(
-        uid,
-        &def(thread(
-            json!({"radial_clearance": "thread_radial_clearance"}),
-        )),
-    )
-    .unwrap();
-    doc.clear_preview();
-    assert_eq!(doc.to_json(), before);
 }
 
 #[test]

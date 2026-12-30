@@ -12,10 +12,12 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QtLogging>
 
 #include "../cloud/CloudController.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/InitialFolder.hpp"
 #include "FileDialogs.hpp"
 #include "Projects.hpp"
 #include "RemoteController.hpp"
@@ -120,6 +122,13 @@ void MainWindow::finishDesignCopy(const QString& target, const CopiedDesignFiles
                                   bool recorded) {
   const ProjectState place = projectOfFile(target);
   const QStringList brought = pathList(copied.brought);
+  {
+    // The files may have been other designs' until now (mitcad#7912).
+    QSettings settings;
+    for (const QString& file : QStringList{target} + brought) {
+      initial_folder::forget(settings, file);
+    }
+  }
   if (recorded) {
     // Sent as Save's versions are.
     if (isCurrentProject(place)) {

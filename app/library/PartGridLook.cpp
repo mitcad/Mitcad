@@ -15,7 +15,6 @@
 #include <QIcon>
 #include <QImage>
 #include <QItemSelectionModel>
-#include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QModelIndex>
@@ -26,7 +25,6 @@
 #include <QStyledItemDelegate>
 #include <QTextLayout>
 #include <QTextOption>
-#include <QVBoxLayout>
 #include <QWidget>
 
 #include "../framework/Icons.hpp"
@@ -54,39 +52,13 @@ QColor tileBadgeFill(const QPalette& palette) { return accentColor(palette); }
 
 QColor tileBadgeText(const QPalette& palette) { return accentTextColor(palette); }
 
-QBoxLayout* makeSearchRows(QLabel* label, QLineEdit* search, QWidget* filters) {
-  auto* rows = new QVBoxLayout;
-  rows->setContentsMargins(0, 0, 0, 0);
-  auto* top = new QHBoxLayout;
-  if (label != nullptr) {
-    top->addWidget(label);
-  }
-  if (search != nullptr) {
-    search->setMinimumWidth(searchFieldMinimumWidth(search));
-    top->addWidget(search, 1);
-  }
-  rows->addLayout(top);
-  if (filters != nullptr) {
-    auto* row = new QHBoxLayout(filters);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->addStretch(1); // the filters before it, on the left
-    rows->addWidget(filters);
-  }
-  return rows;
-}
-
-void addSearchFilter(QWidget* filters, QWidget* filter) {
-  auto* row = filters != nullptr ? qobject_cast<QBoxLayout*>(filters->layout()) : nullptr;
-  if (row == nullptr || filter == nullptr) {
-    return;
-  }
-  row->insertWidget(std::max(0, row->count() - 1), filter);
-}
-
-void addSearchFilterRow(QBoxLayout* rows, QWidget* filter) {
-  if (rows != nullptr && filter != nullptr) {
-    rows->addWidget(filter, 0, Qt::AlignLeft);
-  }
+QBoxLayout* makeSearchRow(QLineEdit* search, QWidget* filters) {
+  auto* row = new QHBoxLayout;
+  row->setContentsMargins(0, 0, 0, 0);
+  search->setMinimumWidth(searchFieldMinimumWidth(search));
+  row->addWidget(search, 1);
+  row->addWidget(filters);
+  return row;
 }
 
 int searchFieldMinimumWidth(const QLineEdit* search) {
@@ -94,9 +66,9 @@ int searchFieldMinimumWidth(const QLineEdit* search) {
     return 0;
   }
   const QFontMetrics metrics = search->fontMetrics();
-  // The characters, the clear button's room (about the field's height) and
-  // the frame's and the text's margins.
-  return metrics.horizontalAdvance(QStringLiteral("x")) * 18 + search->sizeHint().height() + 12;
+  // The characters, the room of the magnifier and of the clear button (about
+  // the field's height each) and the frame's and the text's margins.
+  return metrics.horizontalAdvance(QStringLiteral("x")) * 18 + 2 * search->sizeHint().height() + 12;
 }
 
 void keepMinimumWidth(QWidget* widget, int wanted) {

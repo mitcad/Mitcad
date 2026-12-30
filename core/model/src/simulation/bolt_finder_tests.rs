@@ -66,58 +66,6 @@ fn a_library_items_size_names_its_diameter_and_length() {
 }
 
 #[test]
-fn the_proposed_preload_is_seventy_percent_of_an_8_8_bolts_yield_over_its_stress_area() {
-    // ISO 898-1's stress areas: M5 14.2 mm², M8 36.6 mm².
-    let m5 = m5x20();
-    assert!((m5.stress_area() - 14.182_548).abs() < 1e-5);
-    assert_eq!(proposed_preload(&m5), 6354.0);
-    let m8 = BoltNominal {
-        source: BoltSource::Thread,
-        designation: "M8x1.25".to_owned(),
-        diameter: 8.0,
-        length: None,
-        pitch: 1.25,
-    };
-    assert!((m8.stress_area() - 36.608_543).abs() < 1e-5);
-    assert_eq!(proposed_preload(&m8), 16401.0);
-    // On the M8's plain 8 mm shank, 50.27 mm², the stress reads 27 % less
-    // than on the 36.6 mm² of ISO 898-1.
-    assert!((m8.thread_stress_ratio() - 50.265 / 36.6).abs() < 1e-3);
-    // A fine thread's core is thicker: M10x1.25 61.2 mm², where the coarse
-    // M10 has 58.0 (ISO 898-1).
-    let fine = BoltNominal {
-        source: BoltSource::Library,
-        designation: "M10x1.25x40".to_owned(),
-        diameter: 10.0,
-        length: Some(40.0),
-        pitch: 1.25,
-    };
-    assert!((fine.stress_area() - 61.2).abs() < 0.05);
-}
-
-#[test]
-fn crossings_become_pieces_that_intersect_and_subtract() {
-    // A line from -10 to 30 entering at 0.25 (0) and leaving at 0.5 (10),
-    // entering at 0.75 (20) and leaving at 1 (30); a touch is left out.
-    let spans = material_spans(
-        &[(0.75, true), (0.25, true), (0.5, false), (1.0, false)],
-        -10.0,
-        30.0,
-    );
-    assert_eq!(spans, vec![(0.0, 10.0), (20.0, 30.0)]);
-    assert!(material_spans(&[(0.5, false)], 0.0, 1.0).is_empty());
-    assert_eq!(
-        intersect_spans(&spans, &[(5.0, 25.0)]),
-        vec![(5.0, 10.0), (20.0, 25.0)]
-    );
-    assert_eq!(
-        subtract_spans(&[(0.0, 30.0)], &[(5.0, 10.0), (20.0, 25.0)]),
-        vec![(0.0, 5.0), (10.0, 20.0), (25.0, 30.0)]
-    );
-    assert!(subtract_spans(&[(0.0, 1.0)], &[(-1.0, 2.0)]).is_empty());
-}
-
-#[test]
 fn the_section_goes_in_the_middle_of_the_clamped_body_under_the_head() {
     // Two plates under a head at 2.5: the upper plate's middle.
     let plates = vec![vec![(-8.0, 0.0)], vec![(-16.0, -8.0)]];

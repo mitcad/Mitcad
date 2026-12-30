@@ -13,9 +13,6 @@
 #      page's line.
 #   4. Image Adjust fades the image by 80: no ink left where it is.
 #   5. Plot: the sheet to a PDF file.
-# Run by tools/ui-windows-drafting-images-test.ps1 (Windows),
-# tools/ui-drafting-images-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-images-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

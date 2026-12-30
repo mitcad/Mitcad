@@ -104,6 +104,7 @@ int main() {
   }
   CHECK(runningVersion("0.94.0") == QStringLiteral("0.95.0-simulation.20261221.1"));
   CHECK(windowProgramText(QStringLiteral("0.94.0")) == QStringLiteral("MitCad Trial — simulation"));
+  CHECK(windowProgramText(QStringLiteral("0.94.0"), true) == QStringLiteral("MitCad Trial — simulation Experimental"));
   CHECK(trialReportLine() ==
         QStringLiteral("Trial version: channel simulation, untested, commit "
                        "0123456789abcdef0123456789abcdef01234567, branch simulation"));
@@ -114,6 +115,9 @@ int main() {
 #else
   // The option off (or macOS): the good file changes nothing.
   CHECK(!trialIdentityBuiltIn());
+  // Started with --experimental, the title says so (mitcad#7998).
+  CHECK(windowProgramText(QStringLiteral("0.94.0")) == QStringLiteral("MitCad 0.94.0"));
+  CHECK(windowProgramText(QStringLiteral("0.94.0"), true) == QStringLiteral("MitCad 0.94.0 Experimental"));
   CHECK(put(folder, kGood));
   CHECK(!loadTrialIdentityFrom(folder.path()));
   CHECK(!trialIdentity());

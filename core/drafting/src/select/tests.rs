@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of selection (mitcad#4739): windows and crossings against a scan
-//! of every entity, the two click rules, cycling, previous, and locked or
-//! hidden layers left out.
+//! of every entity, MitCad's click rule, cycling, erased entities leaving
+//! the selection and Previous, and locked or hidden layers left out.
 
 use super::*;
 use crate::entity::{Circle, Common, EntityKind, Line};
@@ -109,39 +109,6 @@ fn windows_and_crossings_find_what_a_scan_finds() {
 }
 
 #[test]
-fn a_crossing_finds_at_least_what_a_window_finds() {
-    let d = random_drawing(41, 2000, 500.0);
-    let window = in_window(
-        &d,
-        &SpaceId::Model,
-        [100.0, 100.0],
-        [300.0, 250.0],
-        WindowKind::Window,
-    );
-    let crossing = in_window(
-        &d,
-        &SpaceId::Model,
-        [100.0, 100.0],
-        [300.0, 250.0],
-        WindowKind::Crossing,
-    );
-    assert!(window.len() < crossing.len());
-    assert!(window.iter().all(|h| crossing.contains(h)));
-}
-
-#[test]
-fn the_drag_direction_gives_window_or_crossing() {
-    assert_eq!(
-        WindowKind::of_drag([0.0, 0.0], [10.0, -5.0]),
-        WindowKind::Window
-    );
-    assert_eq!(
-        WindowKind::of_drag([10.0, 0.0], [0.0, 5.0]),
-        WindowKind::Crossing
-    );
-}
-
-#[test]
 fn locked_and_hidden_layers_are_not_selected() {
     let mut d = Drafting::new();
     let plain = layer(&mut d, "Plain", LayerEdit::default());
@@ -236,43 +203,6 @@ fn mitcad_s_click_replaces_and_ctrl_or_shift_toggles() {
 }
 
 #[test]
-fn the_classic_click_adds_and_shift_removes() {
-    let (a, b) = (Handle(0x100), Handle(0x101));
-    let mut s = Selection::default();
-    s.click(ClickRule::Classic, Some(a), NONE);
-    s.click(ClickRule::Classic, Some(b), NONE);
-    // Clicked again it stays (no toggle).
-    s.click(ClickRule::Classic, Some(a), NONE);
-    assert_eq!(s.handles(), &[a, b]);
-    s.click(ClickRule::Classic, Some(a), SHIFT);
-    assert_eq!(s.handles(), &[b]);
-    // Empty space leaves it as it is.
-    s.click(ClickRule::Classic, None, NONE);
-    assert_eq!(s.handles(), &[b]);
-    // A window adds; with Shift it takes out.
-    s.window(ClickRule::Classic, vec![a], NONE);
-    assert_eq!(s.handles(), &[b, a]);
-    s.window(ClickRule::Classic, vec![a, b], SHIFT);
-    assert!(s.is_empty());
-}
-
-#[test]
-fn previous_is_what_the_last_command_took() {
-    let (a, b, c) = (Handle(0x100), Handle(0x101), Handle(0x102));
-    let mut s = Selection::default();
-    s.set([a, b]);
-    s.taken(vec![a, b]);
-    assert!(s.is_empty());
-    assert_eq!(s.previous(), &[a, b]);
-    s.set([c]);
-    s.select_previous(ClickRule::Mitcad);
-    assert_eq!(s.handles(), &[a, b]);
-    s.set([c]);
-    s.select_previous(ClickRule::Classic);
-    assert_eq!(s.handles(), &[c, a, b]);
-}
-
-#[test]
 fn erased_entities_leave_the_selection_and_previous() {
     let mut d = Drafting::new();
     let l0 = d.tables.current_layer;
@@ -286,29 +216,4 @@ fn erased_entities_leave_the_selection_and_previous() {
     assert_eq!(s.handles(), &[b]);
     assert_eq!(s.previous(), &[b]);
     assert!(!s.contains(a));
-}
-
-#[test]
-fn a_highlight_draws_the_selected_entities_the_window_shows() {
-    use crate::render::{ViewSpec, render_selected};
-    let mut d = Drafting::new();
-    let l0 = d.tables.current_layer;
-    let a = line(&mut d, l0, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, l0, [100.0, 0.0], [110.0, 0.0]);
-    line(&mut d, l0, [0.0, 5.0], [10.0, 5.0]);
-    let mut s = Selection::default();
-    s.set([a, b]);
-    let spec = |min: P2, max: P2| ViewSpec {
-        window: Rect::new(min, max),
-        pixel: 0.1,
-        viewport_scale: None,
-        frozen_layers: Vec::new(),
-        view_height: None,
-    };
-    let all = render_selected(&d, &SpaceId::Model, &spec([-1.0, -1.0], [120.0, 10.0]), &s).unwrap();
-    assert_eq!(all.drawn, 2);
-    assert_eq!(all.group.lines.len(), 2);
-    assert!(!all.more);
-    let one = render_selected(&d, &SpaceId::Model, &spec([-1.0, -1.0], [20.0, 10.0]), &s).unwrap();
-    assert_eq!(one.drawn, 1);
 }

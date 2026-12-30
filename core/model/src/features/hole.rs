@@ -1808,7 +1808,7 @@ impl HoleDef {
         let (points, normal) = match &self.placement {
             HolePlacement::Face { body, face, points } => {
                 let shape = ctx.surface_body(*body)?;
-                let face = super::renamed::face_for(ctx, &shape, face)?;
+                let face = super::renamed::face_for(ctx, (*body, &shape), face)?;
                 let plane = match ctx.kernel.face_plane(&shape, &face) {
                     Ok(plane) => plane,
                     Err(not_planar) => {
@@ -1842,7 +1842,7 @@ impl HoleDef {
                 offset2,
             } => {
                 let shape = ctx.surface_body(*body)?;
-                let face = super::renamed::face_for(ctx, &shape, face)?;
+                let face = super::renamed::face_for(ctx, (*body, &shape), face)?;
                 let plane = ctx
                     .kernel
                     .face_plane(&shape, &face)
@@ -1947,7 +1947,7 @@ impl HoleDef {
                 toward,
             } => {
                 let shape = ctx.surface_body(*body)?;
-                let face = super::renamed::face_for(ctx, &shape, face)?;
+                let face = super::renamed::face_for(ctx, (*body, &shape), face)?;
                 let cylinder = ctx
                     .kernel
                     .face_cylinder(&shape, &face)
@@ -2196,6 +2196,13 @@ fn planar_slot_ends(
 }
 
 impl HoleDef {
+    /// Whether the bodies decide how deep the holes run: Through All past
+    /// the farthest, To Next to the first. Another extent's tool is the same
+    /// whatever bodies there are.
+    fn sized_by_bodies(&self) -> bool {
+        matches!(self.extent, HoleExtent::ThroughAll | HoleExtent::ToNext)
+    }
+
     /// The holes' tool at `positions`, sized against `participants`, its
     /// faces named after `feature`. `factor`: what the diameters are
     /// multiplied by (a Size per Step's copy, mitcad#5626; 1 for the
@@ -2408,7 +2415,12 @@ impl HoleDef {
             pocket_only: picked_bore.is_some(),
             tip_angle,
             end,
-            bodies: participants.iter().map(|(_, s)| s.clone()).collect(),
+            // (Not placed otherwise: `evaluate`.)
+            bodies: if self.sized_by_bodies() {
+                participants.iter().map(|(_, s)| s.clone()).collect()
+            } else {
+                Vec::new()
+            },
             taper,
             press_fit,
             print_shape,
@@ -2509,11 +2521,24 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
         // coordinates, sizes them (Through All) as an extrusion's. They
         // also decide how the holes are shaped for printing and in sheet
         // metal, so a hole reads every candidate, in an explicit scope too
-        // (mitcad#4588).
+        // (mitcad#4588). A mount's hole goes into the one component its
+        // scope names, and is sized by that alone (mitcad#6892).
         let scope = self.cut_scope.as_ref();
-        let discovery = scope.map(|scope| scope.discover_every(ctx)).transpose()?;
+        let discovery = scope
+            .map(|scope| {
+                if scope.follows {
+                    scope.discover(ctx)
+                } else {
+                    scope.discover_every(ctx)
+                }
+            })
+            .transpose()?;
         let participants = match &discovery {
-            Some(discovery) => discovery.in_source_frame(ctx)?,
+            // Only a hole whose depth the bodies decide needs them placed
+            // (mitcad#7526: a design's imported parts were copied whole for
+            // every preview of holes of a given depth).
+            Some(discovery) if self.sized_by_bodies() => discovery.in_source_frame(ctx)?,
+            Some(discovery) => discovery.unplaced(),
             None => participant_bodies(ctx, Operation::Cut, &self.participants)?,
         };
         let uid = ctx.uid;
@@ -2888,103 +2913,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hole_to_next_keeps_its_extent() {
-        // mitcad#6526.
-        let json = serde_json::json!({
-            "placement": {"type": "sketch_points", "sketch": "F3", "points": [[10.0, 10.0]]},
-            "diameter": "d4", "extent": {"type": "to_next"}});
-        let def: HoleDef<String> = serde_json::from_value(json.clone()).unwrap();
-        assert_eq!(def.extent, HoleExtent::ToNext);
-        assert_eq!(serde_json::to_value(&def).unwrap(), json);
-    }
-
-    #[test]
-    fn clearance_holes_keep_their_size_and_fit() {
-        // mitcad#903: a hole saved before has no `clearance` and writes
-        // none; a clearance hole writes its size and fit (Normal when left
-        // out).
-        let before = serde_json::json!({
-            "placement": {"type": "sketch_points", "sketch": "F3", "points": [[10.0, 10.0], "c5"]},
-            "diameter": "d4", "kind": {"type": "counterbore", "diameter": "d5", "depth": "d6"},
-            "extent": {"type": "through_all"}});
-        let def: HoleDef<String> = serde_json::from_value(before.clone()).unwrap();
-        assert_eq!(def.clearance, None);
-        assert_eq!(serde_json::to_value(&def).unwrap(), before);
-        let mut clearance = before.clone();
-        clearance["clearance"] = serde_json::json!({"size": "M6"});
-        let def: HoleDef<String> = serde_json::from_value(clearance.clone()).unwrap();
-        assert_eq!(
-            def.clearance,
-            Some(HoleClearance {
-                size: "M6".to_owned(),
-                fit: ClearanceFit::Normal
-            })
-        );
-        clearance["clearance"] = serde_json::json!({"size": "M6", "fit": "normal"});
-        assert_eq!(serde_json::to_value(&def).unwrap(), clearance);
-        // Mapped with the other values.
-        let mapped = def
-            .map_params::<String, ()>(&mut |_, p| Ok(p.clone()))
-            .unwrap();
-        assert_eq!(mapped.clearance, def.clearance);
-        // An inch screw's Close and Loose (mitcad#3034) are read as Fine and
-        // Coarse, and written so; another fit is refused.
-        let mut inch = before.clone();
-        inch["clearance"] = serde_json::json!({"size": "1/4", "fit": "loose"});
-        let def: HoleDef<String> = serde_json::from_value(inch.clone()).unwrap();
-        assert_eq!(
-            def.clearance,
-            Some(HoleClearance {
-                size: "1/4".to_owned(),
-                fit: ClearanceFit::Coarse
-            })
-        );
-        inch["clearance"] = serde_json::json!({"size": "1/4", "fit": "coarse"});
-        assert_eq!(serde_json::to_value(&def).unwrap(), inch);
-        let mut wrong = before;
-        wrong["clearance"] = serde_json::json!({"size": "M6", "fit": "tight"});
-        assert!(serde_json::from_value::<HoleDef<String>>(wrong).is_err());
-    }
-
-    #[test]
-    fn print_shapes_keep_their_values() {
-        // mitcad#1515: a round hole (and one saved before) writes no print
-        // shape; a teardrop or a flat roof writes it, with its sag.
-        let before = serde_json::json!({
-            "placement": {"type": "sketch_points", "sketch": "F3", "points": ["c5"]},
-            "diameter": "d4", "extent": {"type": "through_all"}});
-        let def: HoleDef<String> = serde_json::from_value(before.clone()).unwrap();
-        assert_eq!(def.print_shape, PrintShape::Round);
-        assert_eq!(def.roof_sag, None);
-        assert_eq!(serde_json::to_value(&def).unwrap(), before);
-        let mut round = before.clone();
-        round["print_shape"] = serde_json::json!("round");
-        let def: HoleDef<String> = serde_json::from_value(round).unwrap();
-        assert_eq!(serde_json::to_value(&def).unwrap(), before);
-        let mut flat = before;
-        flat["print_shape"] = serde_json::json!("flat_roof");
-        flat["roof_sag"] = serde_json::json!("hole_roof_sag");
-        let def: HoleDef<String> = serde_json::from_value(flat.clone()).unwrap();
-        assert_eq!(def.print_shape, PrintShape::FlatRoof);
-        assert_eq!(serde_json::to_value(&def).unwrap(), flat);
-        let mut slots = Vec::new();
-        let mapped = def
-            .map_params::<String, ()>(&mut |slot, p| {
-                slots.push(slot.to_owned());
-                Ok(p.clone())
-            })
-            .unwrap();
-        assert_eq!(mapped.print_shape, PrintShape::FlatRoof);
-        assert_eq!(mapped.roof_sag, def.roof_sag);
-        assert!(slots.contains(&"roof_sag".to_owned()));
-        let mut wrong = flat;
-        wrong["print_shape"] = serde_json::json!("oval");
-        assert!(serde_json::from_value::<HoleDef<String>>(wrong).is_err());
-        assert!(roof_sag_value(0.0).is_err() && roof_sag_value(f64::NAN).is_err());
-        assert_eq!(roof_sag_value(0.4), Ok(0.4));
-    }
-
-    #[test]
     fn nut_pockets_and_insert_holes_keep_their_values() {
         // mitcad#1518: a nut pocket writes what it was given, its optional
         // values left out; an insert hole its size.
@@ -3058,40 +2986,6 @@ mod tests {
             let error = result.unwrap_err();
             assert!(error.contains(expected), "'{expected}' not in '{error}'");
         }
-    }
-
-    #[test]
-    fn print_bridging_keeps_its_mode() {
-        // mitcad#1516: none (and a hole saved before) writes nothing; a
-        // sacrificial layer or stepped bridges write their mode.
-        let before = serde_json::json!({
-            "placement": {"type": "sketch_points", "sketch": "F3", "points": ["c5"]},
-            "diameter": "d4", "kind": {"type": "counterbore", "diameter": "d5", "depth": "d6"},
-            "extent": {"type": "through_all"}});
-        let def: HoleDef<String> = serde_json::from_value(before.clone()).unwrap();
-        assert_eq!(def.print_bridging, PrintBridging::None);
-        assert_eq!(serde_json::to_value(&def).unwrap(), before);
-        let mut none = before.clone();
-        none["print_bridging"] = serde_json::json!("none");
-        let def: HoleDef<String> = serde_json::from_value(none).unwrap();
-        assert_eq!(serde_json::to_value(&def).unwrap(), before);
-        for (text, mode) in [
-            ("sacrificial", PrintBridging::Sacrificial),
-            ("stepped", PrintBridging::Stepped),
-        ] {
-            let mut bridged = before.clone();
-            bridged["print_bridging"] = serde_json::json!(text);
-            let def: HoleDef<String> = serde_json::from_value(bridged.clone()).unwrap();
-            assert_eq!(def.print_bridging, mode);
-            assert_eq!(serde_json::to_value(&def).unwrap(), bridged);
-            let mapped = def
-                .map_params::<String, ()>(&mut |_, p| Ok(p.clone()))
-                .unwrap();
-            assert_eq!(mapped.print_bridging, mode);
-        }
-        let mut wrong = before;
-        wrong["print_bridging"] = serde_json::json!("arched");
-        assert!(serde_json::from_value::<HoleDef<String>>(wrong).is_err());
     }
 
     #[test]

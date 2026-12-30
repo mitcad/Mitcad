@@ -217,6 +217,10 @@ mod text_style_5430_tests;
 // it is placed on (mitcad#5481).
 mod hide_end_5481_tests;
 
+// A dimension's inspection outline: set, undone, saved and opened, on a
+// view and on what is drawn on the sheet (mitcad#7749).
+mod inspection_outline_7749_tests;
+
 // A long drawing table split into blocks side by side: Split After Rows,
 // Repeat Header, Split Direction and Split Gap (mitcad#5522).
 mod table_split_5522_tests;

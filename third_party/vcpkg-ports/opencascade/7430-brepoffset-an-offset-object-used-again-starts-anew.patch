@@ -1,0 +1,83 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets: an offset object used again starts anew (mitcad#7430, follow-up of
+mitcad#7330).
+
+The case: one BRepOffset_MakeOffset (DRAW has one a session,
+BRepOffsetAPI_MakeThickSolid one an object) makes the wall of a body with both
+its ends open, then that of the same body with one end open. The second was
+not done, with the arc join and the sharp one, on a ruled loft with its foot open
+and on a plain cylinder alike; on an object of its own it was right.
+
+One step stops both joins. BRepOffset_Analyse::Perform finds the kind of each
+edge (convex, concave, tangential, on a free border) only where it has none
+yet, and the kinds of an earlier run stayed: Perform emptied its other maps,
+not that one, and BRepOffset_MakeOffset::Clear did not empty the analysis. An
+end's edges were on the free border while the end was open. With the end kept
+they were still that, the offsets of the end and of the faces round it were
+not intersected, and no offset face had a loop. The other way round an edge of
+an end now open was still convex.
+
+Perform now empties the kinds as well. Clear, which Initialize calls, empties
+all that a run found out about its shape: the analysis with its offsets, the
+planar stand-ins of faces (left there they were taken also where a later run
+does not allow linearization, and kept MakeOffsetBesideMoved from being used),
+the vertices BRepOffset_MakeLoops put in place of others, and the bad shape.
+
+An object used once is as before: all of these are empty then. No tolerance,
+condition or exception handler is added.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7430.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
+index 74f7f728..1d65a0ef 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Analyse.cxx
+@@ -290,6 +290,10 @@ void BRepOffset_Analyse::Perform(const TopoDS_Shape&          S,
+                                  const Message_ProgressRange& theRange)
+ {
+   myShape = S;
++  // (mitcad#7430) The kinds of an earlier run are that shape's: an edge both
++  // shapes have can lie between two faces in the one and on the free border
++  // of the other.
++  myMapEdgeType.Clear();
+   myNewFaces.Clear();
+   myGenerated.Clear();
+   myReplacement.Clear();
+@@ -875,6 +879,7 @@ void BRepOffset_Analyse::Clear()
+ {
+   myDone = false;
+   myShape.Nullify();
++  myOffset = 0.0;
+   myMapEdgeType.Clear();
+   myAncestors.Clear();
+   myFaceOffsetMap.Clear();
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 67424ac6..3fe057b9 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -3642,14 +3642,16 @@ void BRepOffset_MakeOffset::Clear()
+   myMixedCapEdges.Clear();
+   myMixedCorners.Clear();
+   // (the edges split where they turn, mitcad#6761)
+-  for (NCollection_List<TopoDS_Shape>::Iterator aItT(myTurnFaces); aItT.More(); aItT.Next())
+-  {
+-    myFacePlanfaceMap.UnBind(aItT.Value());
+-  }
+   myTurnFaces.Clear();
+   myTurnPieces.Clear();
+   myTurnVertices.Clear();
+   myTurnWholeFaces.Clear();
++  // (what an earlier run found out about its shape, mitcad#7430: the analysis,
++  // the stand-ins of faces, the vertices put in place of others)
++  myAnalyse.Clear();
++  myFacePlanfaceMap.Clear();
++  myMakeLoops = BRepOffset_MakeLoops();
++  myBadShape.Nullify();
+ }
+ 
+ //=================================================================================================

@@ -321,7 +321,11 @@ impl DocState {
     /// The component of the source design `state` that holds the bodies of
     /// the one part of it `component` is made of; None for the whole
     /// design.
-    fn chosen_component(&self, component: ComponentUid, state: &DocState) -> Option<ComponentUid> {
+    pub(super) fn chosen_component(
+        &self,
+        component: ComponentUid,
+        state: &DocState,
+    ) -> Option<ComponentUid> {
         let part = self.options_part(component)?;
         let FeatureDef::DerivedPart(def) = &self.entry(part)?.def else {
             return None;
@@ -350,7 +354,7 @@ impl DocState {
 
     /// The component a mirrored component is the mirror image of
     /// (mitcad#5521).
-    fn mirrored_from(&self, component: ComponentUid) -> Option<ComponentUid> {
+    pub(super) fn mirrored_from(&self, component: ComponentUid) -> Option<ComponentUid> {
         let placed = |occurrence| Some(self.assembly.occurrence(occurrence)?.component);
         self.features
             .iter()

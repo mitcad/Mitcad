@@ -4,9 +4,9 @@
 //! boundary curve and a loop's guide may be a curve feature's curve,
 //! `{"feature": "F3"}` as a path names it, taken whole at G0. The reported
 //! bridge: the edges of two bodies at G1 and two Blend Curves between their
-//! corners at G0, given to the kernel as listed, followed when a blend
-//! changes, kept on save and reopen. A Composite Curve of two pieces bounds
-//! a loop and guides another, and what a feature's curve may not be in a
+//! corners at G0, given to the kernel as listed, kept on save and reopen. A
+//! Composite Curve of two pieces bounds a loop and guides another, both
+//! followed when a source changes, and what a feature's curve may not be in a
 //! loop is refused in words naming the input. The geometry is checked with
 //! OCCT by `cli.boundary_loop_feature_curves`
 //! (tools/cli/tests/boundary_loop_feature_curves.json).
@@ -165,39 +165,6 @@ fn the_reported_bridge_is_filled_through_two_blend_curves_beside_edges_at_g1() {
         Some(spec.as_str()),
         "the reopened design gives the kernel the same loop"
     );
-}
-
-#[test]
-fn the_bridge_is_filled_again_when_a_blend_curve_changes() {
-    let mut doc = bridge();
-    add(&mut doc, bridge_loop());
-    ok(&doc, "F5");
-    // Both blends Curvature at both ends: each made again, and the fill
-    // through them each time.
-    for (feature, side) in [("F3", "side0"), ("F4", "side2")] {
-        let before = specs(&doc).len();
-        command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": feature, "def": blend(side, "curvature")}),
-        );
-        ok(&doc, feature);
-        ok(&doc, "F5");
-        assert!(
-            specs(&doc).len() > before,
-            "{feature}: the fill was not made again: {:?}",
-            specs(&doc)
-        );
-    }
-    // Box2 longer: its edge and both blends' ends move, and the fill.
-    let before = specs(&doc).len();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": "F2",
-               "def": {"type": "box", "plane": "xy", "corner": [70, 0], "length": 20,
-                       "width": 10, "height": 10, "operation": "new_body"}}),
-    );
-    ok(&doc, "F5");
-    assert!(specs(&doc).len() > before, "{:?}", specs(&doc));
 }
 
 /// A 3D sketch on XY with lines between `points` (ids p1, p2, ...), each

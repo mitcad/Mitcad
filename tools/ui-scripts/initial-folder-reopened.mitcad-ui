@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Follow the initial folder (mitcad#7912), the second start of
+# tools/ui-initial-folder-test.sh: the copy saved in ${MITCAD_TEST_WORK}/copies
+# opened again; Save As and Export still start in first, where the block was
+# first saved.
+wait-idle
+expect-setting documents/followInitialFolder true
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/first/block.mitcad'
+key Escape
+expect-dialog-gone '^Save As$'
+focus-main
+command file.export
+focus-dialog '^Export$'
+expect-widget-property exportPath text '${MITCAD_TEST_WORK}/first/block.step'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+expect-never 'TestDriver: FAIL'

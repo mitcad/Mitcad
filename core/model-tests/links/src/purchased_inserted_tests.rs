@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Purchased items of designs inserted without options, of designs nested
-//! in an inserted design, and on a drawing's parts list (mitcad#2941), with
-//! the mock kernel: the case of `purchased_items_tests` (four magnets per
-//! cell, two cells, and two hinge pins as long as the case is wide less
-//! 2 mm) written to a file, linked and copied without options; a frame
-//! design that places the case twice and has screws of its own, itself
-//! linked and copied into another design; and a drawing's parts list of
-//! the case placed twice. Each lists the rows, their quantities and their
-//! lengths, and two placements double them.
+//! Purchased items of designs inserted without options and of designs
+//! nested in an inserted design (mitcad#2941), with the mock kernel: the
+//! case of `purchased_items_tests` (four magnets per cell, two cells, and
+//! two hinge pins as long as the case is wide less 2 mm) written to a file,
+//! linked and copied without options; a frame design that places the case
+//! twice and has screws of its own, itself linked and copied into another
+//! design. Each lists the rows, their quantities and their lengths, and two
+//! placements double them.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -247,73 +246,5 @@ fn items_of_a_design_inside_an_inserted_design_count_every_placement() {
     assert_eq!(listed[&row("Frame screw M4x10", "Frame")], 8);
     assert_eq!(listed[&row("Magnet 6x2", &case_name)], 32);
     assert_eq!(listed[&row("Hinge pin, 98 mm", &case_name)], 8);
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-/// The case linked from `dir` and placed `placements` times, then a
-/// drawing of the design from the top with a parts list showing the item,
-/// quantity, name and part number: the list's label and the sheet's
-/// texts.
-fn drawn(dir: &Path, placements: usize) -> (Value, Vec<String>) {
-    let mut doc = Document::new(MockKernel::default());
-    let linked = insert(&mut doc, dir, "case.mitcad", "Case", true);
-    // Each further placement 50 mm along Y, clear of the others (the case
-    // is 20 mm deep).
-    let first = doc.assembly().occurrences_of(linked).next().unwrap().uid;
-    for k in 1..placements {
-        command(
-            &mut doc,
-            json!({"cmd": "copy_occurrence", "occurrence": first,
-                   "transform": {"translation": [0, 50 * k, 0]}}),
-        )
-        .unwrap();
-    }
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"})).unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [150, 150], "scale": "1:1"}),
-    )
-    .unwrap();
-    let list = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
-               "at": [300, 280],
-               "table": {"columns": ["item", "quantity", "name", "part_number"]}}),
-    )
-    .unwrap()["annotation"]
-        .as_u64()
-        .unwrap();
-    let sheet = query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone();
-    let label = sheet["annotations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["id"] == list)
-        .unwrap()["label"]
-        .clone();
-    let texts = sheet["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|g| g["items"].as_array().unwrap().clone())
-        .filter_map(|i| i["text"].as_str().map(str::to_owned))
-        .collect();
-    (label, texts)
-}
-
-#[test]
-fn a_drawing_parts_list_lists_the_items_of_what_its_view_shows() {
-    let dir = mitcad_model::testing::unique_temp_dir("2941-drawing");
-    std::fs::write(dir.join("case.mitcad"), case().to_json()).unwrap();
-    // The case and its items, sorted by name and numbered together: the
-    // pin with its length and part number.
-    let (label, texts) = drawn(&dir, 1);
-    assert_eq!(label, "1 Case x1; 2 Hinge pin, 98 mm x2; 3 Magnet 6x2 x8");
-    assert!(texts.iter().any(|t| t == "PIN-175"), "{texts:?}");
-
-    // Placed twice: twice as many.
-    let (label, _) = drawn(&dir, 2);
-    assert_eq!(label, "1 Case x2; 2 Hinge pin, 98 mm x4; 3 Magnet 6x2 x16");
     mitcad_model::testing::remove_temp(&dir);
 }

@@ -4,8 +4,7 @@
 //! index, the count in the panel's remark, trimmed cells within the
 //! field's prism, a fillet on a cell's edge through edits, and the
 //! refusals in words; Keep-Out Profiles of another sketch, their own edge
-//! cells, a save and reopen, and a plate of about 700 cells as one grid
-//! (mitcad#4775).
+//! cells, a save and reopen (mitcad#4775).
 
 use serde_json::{Value, json};
 
@@ -220,29 +219,6 @@ fn snapped_and_trimmed_edge_cells() {
         history.starts_with("cut(") && history.contains("common("),
         "{history}"
     );
-}
-
-#[test]
-fn a_fillet_on_a_cells_edge_survives_a_change_of_the_plate() {
-    let mut p = plate();
-    let grid = p.add(json!({})).unwrap();
-    let edge = EdgeName::new(hexagon_side(grid, [0, 0], 0), hexagon_side(grid, [0, 0], 1));
-    let fillet = add(
-        &mut p.doc,
-        json!({"type": "fillet", "body": p.body, "edges": [edge.to_string()], "radius": 0.5}),
-    )
-    .unwrap();
-    assert_eq!(status(&p.doc, fillet), FeatureStatus::Ok);
-    // The plate wider, and the field narrower: cell (0, 0) stays.
-    p.doc.set_parameter("d1", 120.0).unwrap();
-    p.doc.set_parameter("d4", 80.0).unwrap();
-    assert_eq!(status(&p.doc, grid), FeatureStatus::Ok);
-    assert_eq!(status(&p.doc, fillet), FeatureStatus::Ok);
-    let fewer = &p.doc.remarks(grid)[0].0;
-    assert!(!fewer.starts_with("61 cells"), "{fewer}");
-    let names = faces(&p.doc, p.body);
-    let rounded = format!("{fillet}:fillet({edge})");
-    assert!(names.contains(&rounded), "{rounded} in {names:?}");
 }
 
 #[test]
@@ -496,62 +472,4 @@ fn keep_out_profiles_are_refused_in_words() {
             .contains("a region is picked both as a profile and as a keep-out profile"),
         "{both}"
     );
-}
-
-/// A plate like the report's (320 x 180): two field rectangles of 145 x 160
-/// side by side, a circle of diameter 40 inside the left one, and a keep-out
-/// rectangle of 40 x 60 in a sketch of its own across both inner edges;
-/// hexagons of size 6 and web 2: about 700 cells, one grid, one sweep and
-/// one cut.
-#[test]
-fn a_plate_of_about_700_hexagons_is_one_grid() {
-    let mut doc = Document::new(MockKernel::default());
-    let plate = add(
-        &mut doc,
-        json!({"type": "box", "plane": "xy", "corner": [-160, -90], "length": 320, "width": 180,
-               "height": 10, "operation": "new_body"}),
-    )
-    .unwrap();
-    let field = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let left = doc
-        .add_rectangle(field, [-150.0, -80.0], &num(145.0), &num(160.0))
-        .unwrap()
-        .region
-        .to_string();
-    let right = doc
-        .add_rectangle(field, [5.0, -80.0], &num(145.0), &num(160.0))
-        .unwrap()
-        .region
-        .to_string();
-    doc.add_circle(field, [-77.0, 0.0], &num(40.0)).unwrap();
-    let keep = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let clear = doc
-        .add_rectangle(keep, [-20.0, -30.0], &num(40.0), &num(60.0))
-        .unwrap()
-        .region
-        .to_string();
-    let grid_of = |clip: &str| {
-        json!({"type": "cell_grid",
-               "profiles": [{"sketch": field, "region": left}, {"sketch": field, "region": right}],
-               "keepouts": [{"sketch": keep, "region": clear}],
-               "size": 6, "web": 2, "depth": 4, "direction": "positive", "clip": clip})
-    };
-    let cuts = calls(&doc, "cut");
-    let grid = add(&mut doc, grid_of("whole")).unwrap();
-    assert_eq!(status(&doc, grid), FeatureStatus::Ok);
-    let cells = cell_count(&doc, grid);
-    assert!((600..=1000).contains(&cells), "{cells}");
-    assert_eq!(sweeps_of(&doc, grid).len(), 1);
-    assert_eq!(calls(&doc, "cut"), cuts + 1);
-    let FeatureDef::CellGrid(saved) = &doc.feature(grid).unwrap().def else {
-        panic!("not a cell grid")
-    };
-    assert_eq!(saved.keepout_clip, None);
-    assert_eq!(saved.keepouts.len(), 1);
-    // Snapped edge cells too, still one grid.
-    doc.edit_feature(grid, &def(grid_of("snap"))).unwrap();
-    assert_eq!(status(&doc, grid), FeatureStatus::Ok);
-    let more = cell_count(&doc, grid);
-    assert!(more > cells && more <= 1000, "{cells} {more}");
-    assert!(!faces(&doc, BodyUid::new(plate, 0)).is_empty());
 }

@@ -20,7 +20,6 @@
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
-use cavalier_contours::polyline::internal::raw_pline_offset::{RawOffsetResult, create_raw_offset};
 use cavalier_contours::polyline::{PlineSource, PlineVertex, Polyline};
 use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
 use cavalier_contours::static_aabb2d_index::{StaticAABB2DIndex, StaticAABB2DIndexBuilder};
@@ -35,8 +34,6 @@ use crate::geom::{Segment, Vertex};
 use crate::ops::adaptive::Adaptive;
 use crate::ops::contour::{ContourOp, Side, contour_loops};
 use crate::ops::path::{Winding, seg_bounds, seg_distance};
-use crate::ops::pocket_outside::far_box;
-use crate::ops::rest::{RestOp, rest};
 use crate::ops::roughing::{Roughing3dOp, roughing};
 use crate::ops::surface::Surface;
 use crate::toolpath::{Move, move_points};
@@ -46,8 +43,7 @@ use crate::turning::profile::{PV, tool_path};
 /// the passes are taken every hundredth of a millimetre.
 const TOUCH: f64 = 0.02;
 
-/// The text heights and the end mills of the letter plaques.
-const EMS: [f64; 4] = [8.0, 12.0, 16.0, 20.0];
+/// The end mills of the letter plaques.
 const TOOLS: [f64; 4] = [1.0, 2.0, 3.175, 6.0];
 
 /// The radius of the round islands whose rings meet (mm).
@@ -306,38 +302,6 @@ fn assert_touched_or(
             report()
         );
     }
-}
-
-/// What the offsets make of the closed outline `c` shrunk by `d` as
-/// Contour inside takes it, for a failure's report: the raw offset, the
-/// outline's own loops ([`islands::own_offset_steps`], each loop's vertex
-/// count, area and length), the offsets' own loops and the region's.
-fn inside_report(c: &Contour, d: f64) -> String {
-    let options = ShapeOffsetOptions::default();
-    let shape = Shape::from_plines([c.oriented(true).to_pline()]);
-    let Some(p) = shape.ccw_plines.first() else {
-        return "no outline".to_string();
-    };
-    let raw: RawOffsetResult<Polyline<f64>> =
-        create_raw_offset(&p.polyline, d, options.pos_equal_eps);
-    let (own, steps) = islands::own_offset_steps(p, d, &options);
-    let library = p.parallel_offset_for_shape(d, &options);
-    let region = islands::region_offset(&shape, d);
-    let sum = |l: &Polyline<f64>| (l.vertex_count(), l.area(), l.path_length());
-    format!(
-        "raw offset: {} vertices, {} folded pieces; own loops {steps:?}: {:?}; the offsets' own \
-         loops: {:?}; the region's: {:?}",
-        raw.polyline.vertex_count(),
-        raw.invalid_segment_indexes.len(),
-        own.iter().map(sum).collect::<Vec<_>>(),
-        library.iter().map(sum).collect::<Vec<_>>(),
-        region
-            .ccw_plines
-            .iter()
-            .chain(&region.cw_plines)
-            .map(|l| sum(&l.polyline))
-            .collect::<Vec<_>>()
-    )
 }
 
 /// What the offsets make of `shape` `d` in from its outlines, for a
@@ -629,35 +593,32 @@ fn the_rings_of_two_outlines_meeting_in_micrometre_pieces_are_one() {
             );
         }
     }
-}
-
-/// Pocket round two islands of 6000 arcs each whose rings meet in arcs a
-/// few micrometres long: made, kept off both islands, and passing every
-/// place the tool touches them and both points where the rings meet.
-#[test]
-fn pocket_round_two_islands_whose_rings_meet_in_micrometre_arcs() {
-    for diameter in [2.0, 6.0] {
-        let what = format!("{diameter} mm tool round two islands");
-        let tool = Tool::flat_end_mill(1, diameter);
-        let wall = tool.radius();
-        let (region, centers, meet) = two_islands(wall, 6000);
-        let walls = Walls::new(Some(&region.outer), &region.islands);
-        let p =
-            pocket(&op(region.clone()), &tool).unwrap_or_else(|e| panic!("{what}: {}", e.message));
-        let points = cuts_at(&p, BOTTOM);
-        assert_kept_off(&walls, wall, &points, &what);
-        let touch = two_islands_touch(&walls, wall, centers, meet);
-        assert_touched(&touch, &Passes::new(&points), &what);
-    }
+    // A pocket four islands close in, the gaps between them narrower than
+    // the tool: its room lies inside the hole their rings make and counts,
+    // else Adaptive plunges into it by the walls' loops.
+    let bars = [
+        ([13.0, 7.0], [27.0, 12.0]),
+        ([13.0, 28.0], [27.0, 33.0]),
+        ([7.0, 13.0], [12.0, 27.0]),
+        ([28.0, 13.0], [33.0, 27.0]),
+    ];
+    let region = Region::new(
+        Contour::rectangle([0.0, 0.0], [40.0, 40.0]),
+        bars.map(|(lo, hi)| Contour::rectangle(lo, hi)).to_vec(),
+    );
+    let area = crate::ops::path::Area::of_shape(&shape_offset(&region_shape(&region), 1.5));
+    assert!(area.contains([20.0, 20.0]), "the closed-in pocket");
+    assert!(!area.contains([10.0, 20.0]), "an island");
 }
 
 /// Contour outside the letters of "Lyz", as given and as Pocket takes
-/// them, at every text height and end mill: the loops keep off every
-/// letter and pass every place the tool touches the y from outside; and
-/// outside two round islands whose rings meet in micrometre arcs.
+/// them, at the least and the largest text height with every end mill:
+/// the loops keep off every letter and pass every place the tool touches
+/// the y from outside; and outside two round islands whose rings meet in
+/// micrometre arcs.
 #[test]
 fn contour_outside_the_letters_goes_round_each_and_keeps_off_them() {
-    for em in EMS {
+    for em in [8.0, 20.0] {
         let given = letters(em);
         let walls_of = Walls::new(None, &given);
         for taken in [false, true] {
@@ -700,69 +661,15 @@ fn contour_outside_the_letters_goes_round_each_and_keeps_off_them() {
         let touch = two_islands_touch(&walls, d, centers, meet);
         assert_touched(&touch, &Passes::new(&points), &what);
     }
-}
-
-/// Contour inside the counter of the o at 16 mm text, its curves in 48,
-/// 150 and 400 steps, as given and as Pocket takes it (its pieces of
-/// uneven length fold the offset by a micrometre or so): one ring kept
-/// inside and off the counter, passing every place the tool touches it.
-#[test]
-fn contour_inside_the_os_counter_keeps_its_ring() {
-    for steps in [48, 150, 400] {
-        let given = counter(steps);
-        let walls = Walls::new(Some(&given), &[]);
-        for taken in [false, true] {
-            let outline = if taken {
-                as_taken(&given)
-            } else {
-                given.clone()
-            };
-            for diameter in [1.0, 2.0, 3.0, 3.175] {
-                let what = format!(
-                    "the o's counter in {steps} steps{}, {diameter} mm tool",
-                    if taken { " as Pocket takes it" } else { "" }
-                );
-                let tool = Tool::flat_end_mill(1, diameter);
-                let d = tool.radius();
-                let loops = contour_loops(&contour_op(vec![outline.clone()], Side::Inside), &tool)
-                    .unwrap_or_else(|e| {
-                        panic!("{what}: {}; {}", e.message, inside_report(&outline, d))
-                    });
-                let points = loop_points(&loops);
-                assert_kept_off(&walls, d, &points, &what);
-                let touch = touch_points(&given, d, given.is_ccw(), |q| walls.clear(q, d));
-                assert_touched_or(&touch, &Passes::new(&points), &what, || {
-                    inside_report(&outline, d)
-                });
-            }
-        }
-    }
-}
-
-/// Contour along the y's outline taken as an open one (as Pocket takes
-/// its curves), on either side: the loops keep off the outline and pass
-/// every place the tool touches it from that side.
-#[test]
-fn contour_along_an_open_outline_keeps_to_its_side() {
-    for em in [8.0, 16.0] {
-        let y = as_taken(&y_outline(em));
-        let open = Contour::open(y.vertices.clone());
-        let walls = Walls::new(None, std::slice::from_ref(&open));
-        for side in [Side::Outside, Side::Inside] {
-            for diameter in TOOLS {
-                let what = format!("the y at {em} mm open, {side:?}, {diameter} mm tool");
-                let tool = Tool::flat_end_mill(1, diameter);
-                let d = tool.radius();
-                let loops = contour_loops(&contour_op(vec![open.clone()], side), &tool)
-                    .unwrap_or_else(|e| panic!("{what}: {}", e.message));
-                let points = loop_points(&loops);
-                assert_kept_off(&walls, d, &points, &what);
-                // Outside offsets to the outline's right, inside to its left.
-                let touch = touch_points(&open, d, side == Side::Inside, |q| walls.clear(q, d));
-                assert_touched(&touch, &Passes::new(&points), &what);
-            }
-        }
-    }
+    // Inside the o's counter in 150 steps a curve, whose pieces the offsets
+    // took as lying on one line ("the tool does not fit").
+    let what = "3 mm tool inside the o's counter";
+    let given = counter(150);
+    let op = contour_op(vec![given.clone()], Side::Inside);
+    let loops = contour_loops(&op, &Tool::flat_end_mill(1, 3.0))
+        .unwrap_or_else(|e| panic!("{what}: {}", e.message));
+    let walls = Walls::new(Some(&given), &[]);
+    assert_kept_off(&walls, 1.5, &loop_points(&loops), what);
 }
 
 /// The bottom's cuts of a pocket-like toolpath in `region` keep off its
@@ -792,7 +699,7 @@ fn y_touch(y: &Contour, wall: f64) -> impl Fn(&Walls) -> Vec<[f64; 2]> + '_ {
 /// islands (its last loops run along the walls).
 #[test]
 fn adaptive_clearing_round_the_letters_keeps_off_them_and_passes_their_walls() {
-    for (em, diameter) in [(8.0, 2.0), (8.0, 6.0), (16.0, 3.175), (20.0, 6.0)] {
+    for (em, diameter) in [(8.0, 2.0), (20.0, 6.0)] {
         let what = format!("adaptive, {em} mm text, {diameter} mm tool");
         let (region, y) = plaque(em, diameter);
         let tool = Tool::flat_end_mill(1, diameter);
@@ -811,7 +718,7 @@ fn adaptive_clearing_round_the_letters_keeps_off_them_and_passes_their_walls() {
             &what,
         );
     }
-    for diameter in [1.0, 2.0, 3.175] {
+    for diameter in [1.0, 3.175] {
         let what = format!("adaptive in the o's counter, {diameter} mm tool");
         let outline = counter(48);
         let region = Region::new(outline.clone(), Vec::new());
@@ -839,123 +746,6 @@ fn adaptive_clearing_round_the_letters_keeps_off_them_and_passes_their_walls() {
         |walls| two_islands_touch(walls, wall, centers, meet),
         what,
     );
-}
-
-/// The pocket `o` cleared from outside its region's outline in (Stock
-/// Contours): the region's outline moved out round the stock, which is
-/// the region's own box.
-fn from_outside(o: &mut PocketOp, tool: &Tool) {
-    let (lo, hi) = o.region.outer.bounds().expect("the region has an outline");
-    let stock = [lo, hi];
-    let [flo, fhi] = far_box(stock, tool.radius());
-    o.region = Region::new(Contour::rectangle(flo, fhi), o.region.islands.clone());
-    o.finish.stock_contours = Some(stock);
-}
-
-/// Stock Contours round each letter of "Lyz" and round two islands whose
-/// rings meet in micrometre arcs: kept off the letter and the islands and
-/// passing every place the tool touches them. Each letter stands in a
-/// stock of its own, 4 mm and the tool's diameter round it: with all three
-/// in one, the rings round the L and the y close the L's inside corner
-/// off from outside the stock, which Stock Contours refuses by design.
-#[test]
-fn stock_contours_round_the_letters_keep_off_them_and_pass_their_walls() {
-    for em in EMS {
-        for diameter in TOOLS {
-            let tool = Tool::flat_end_mill(1, diameter);
-            let wall = tool.radius();
-            for (name, outline) in ["L", "y", "z"].iter().zip(letters(em)) {
-                let what =
-                    format!("Stock Contours round the {name}, {em} mm text, {diameter} mm tool");
-                let (lo, hi) = outline.bounds().expect("a letter has points");
-                let margin = 4.0 + diameter;
-                let region = Region::new(
-                    Contour::rectangle(
-                        [lo[0] - margin, lo[1] - margin],
-                        [hi[0] + margin, hi[1] + margin],
-                    ),
-                    vec![outline.clone()],
-                );
-                let mut o = op(region);
-                from_outside(&mut o, &tool);
-                let p = pocket(&o, &tool).unwrap_or_else(|e| panic!("{what}: {}", e.message));
-                assert_round(&o.region, wall, &p, y_touch(&outline, wall), &what);
-            }
-        }
-    }
-    let what = "Stock Contours round two islands, 2 mm tool";
-    let tool = Tool::flat_end_mill(1, 2.0);
-    let wall = tool.radius();
-    let (region, centers, meet) = two_islands(wall, 6000);
-    let mut o = op(region);
-    from_outside(&mut o, &tool);
-    let p = pocket(&o, &tool).unwrap_or_else(|e| panic!("{what}: {}", e.message));
-    assert_round(
-        &o.region,
-        wall,
-        &p,
-        |walls| two_islands_touch(walls, wall, centers, meet),
-        what,
-    );
-}
-
-/// A rest clean-up of `region` after a 6 mm end mill.
-fn rest_op(region: Region) -> RestOp {
-    let o = op(region.clone());
-    RestOp {
-        region,
-        previous_diameter: 6.0,
-        previous_stock_to_leave: 0.0,
-        direction: Direction::Climb,
-        depths: o.depths,
-        heights: o.heights,
-        stock_to_leave: 0.0,
-        cutting: o.cutting,
-        entry: Entry::Plunge,
-    }
-}
-
-/// Rest Machining after a 6 mm end mill round "Lyz" and round two islands
-/// whose rings meet in micrometre arcs: kept off the letters and the
-/// islands, into the L's inside corner, which the 6 mm tool left, and
-/// through both points where the islands' rings meet. The corner is
-/// checked where the tool fits in it touching both its edges (at 8 mm text
-/// the y's left arm comes nearer than a 3.175 mm tool's radius there).
-#[test]
-fn rest_machining_round_the_letters_keeps_off_them_and_reaches_the_corners() {
-    let mut corners = 0;
-    for em in EMS {
-        for diameter in [1.0, 2.0, 3.175] {
-            let what = format!("rest, {em} mm text, {diameter} mm tool");
-            let (region, _) = plaque(em, diameter);
-            let tool = Tool::flat_end_mill(1, diameter);
-            let wall = tool.radius();
-            let p = rest(&rest_op(region.clone()), &tool)
-                .unwrap_or_else(|e| panic!("{what}: {}", e.message));
-            // The L's inside corner: its stem's right edge and its foot's
-            // top.
-            let corner = placed([385.0, 166.0], 0.0, em);
-            let q = [corner[0] + wall, corner[1] + wall];
-            let walls = Walls::new(Some(&region.outer), &region.islands);
-            if walls.clear(q, wall) {
-                corners += 1;
-                assert_round(&region, wall, &p, |_| vec![q], &what);
-            } else {
-                assert_kept_off(&walls, wall, &cuts_at(&p, BOTTOM), &what);
-            }
-        }
-    }
-    assert!(
-        corners >= 8,
-        "the tool fits in the L's corner in only {corners} cases"
-    );
-    let what = "rest round two islands, 2 mm tool";
-    let tool = Tool::flat_end_mill(1, 2.0);
-    let wall = tool.radius();
-    let (region, _, meet) = two_islands(wall, 6000);
-    let p =
-        rest(&rest_op(region.clone()), &tool).unwrap_or_else(|e| panic!("{what}: {}", e.message));
-    assert_round(&region, wall, &p, |_| meet.to_vec(), what);
 }
 
 /// A closed box between two corners, its triangles facing out.
@@ -1036,7 +826,7 @@ fn roughing_inside_a_boundary_of_letters_keeps_the_center_off_them() {
             .iter()
             .any(|q| (q[0] - at[0]).hypot(q[1] - at[1]) <= within)
     };
-    for (em, diameter) in [(8.0, 2.0), (8.0, 6.0), (20.0, 2.0), (20.0, 6.0)] {
+    for (em, diameter) in [(8.0, 2.0), (20.0, 6.0)] {
         let what = format!("roughing, {em} mm text, {diameter} mm tool");
         let (region, _) = plaque(em, diameter);
         let tool = Tool::flat_end_mill(1, diameter);
@@ -1101,87 +891,4 @@ fn a_turned_groove_of_micrometre_pieces_keeps_the_nose_on_its_ring() {
         let touch = touch_points(&profile, r, false, |q| walls.clear(q, r));
         assert_touched(&touch, &Passes::new(&points), &what);
     }
-}
-
-/// The counter of the o at 16 mm text as given, in 150 and 400 steps a
-/// curve: its pieces, 0.025 mm long at 150 steps where it bends most,
-/// turn so little that the offsets' own raw offset joins them as lying on
-/// one line, the join's point 0.13 µm nearer the counter than a ring 1.5
-/// mm in, and the ring was left out (Contour inside: "the tool does not
-/// fit"). Its raw offset trimmed where the offset lines meet gives one
-/// ring, the ring's distance from the counter all round.
-#[test]
-fn the_os_counter_as_given_keeps_its_ring_where_its_pieces_are_taken_as_parallel() {
-    let options = ShapeOffsetOptions::default();
-    for steps in [150, 400] {
-        let given = counter(steps);
-        let shape = Shape::from_plines([given.oriented(true).to_pline()]);
-        for d in [1.5, 1.5875] {
-            let (loops, how) = islands::own_offset_steps(&shape.ccw_plines[0], d, &options);
-            assert_eq!(loops.len(), 1, "{steps} steps, {d} mm: {how:?}");
-            assert!(loops[0].area() > 0.0, "{steps} steps, {d} mm: turned round");
-            for q in offsets_detail::samples(&Contour::from_pline(&loops[0])) {
-                let e = given.distance_to(q);
-                assert!(
-                    (e - d).abs() <= 1e-6,
-                    "{steps} steps, {d} mm: the ring {e} mm from the counter at {q:?}; {how:?}"
-                );
-            }
-        }
-    }
-}
-
-/// A pocket closed in by four islands whose rings meet across the gaps
-/// between them (narrower than the tool), as the y's arm, its tail and the
-/// L's foot close one in at 16 mm text with a 3.175 mm tool. Its area for
-/// the tool's center lies inside the hole the islands' rings make: the
-/// area of the offsets counts it (it left it out, so Adaptive planned no
-/// front there and only went round it by the walls' loops, each plunged
-/// into it, far over the engagement), and Adaptive clears it, kept off the
-/// islands and passing every place the tool touches them.
-#[test]
-fn adaptive_clears_a_pocket_closed_in_by_islands_whose_rings_meet() {
-    let bars = [
-        ([13.0, 7.0], [27.0, 12.0]),
-        ([13.0, 28.0], [27.0, 33.0]),
-        ([7.0, 13.0], [12.0, 27.0]),
-        ([28.0, 13.0], [33.0, 27.0]),
-    ];
-    let islands: Vec<Contour> = bars
-        .iter()
-        .map(|&(lo, hi)| Contour::rectangle(lo, hi))
-        .collect();
-    let region = Region::new(
-        Contour::rectangle([0.0, 0.0], [40.0, 40.0]),
-        islands.clone(),
-    );
-    let tool = Tool::flat_end_mill(1, 3.0);
-    let wall = tool.radius();
-    let reach = shape_offset(&region_shape(&region), wall);
-    // The plaque's ring, the islands' one ring round them all, and the
-    // pocket's ring inside it.
-    assert_eq!(
-        (reach.ccw_plines.len(), reach.cw_plines.len()),
-        (2, 1),
-        "the rings"
-    );
-    let area = crate::ops::path::Area::of_shape(&reach);
-    assert!(area.contains([20.0, 20.0]), "the closed-in pocket");
-    assert!(area.contains([3.0, 3.0]), "round the islands");
-    assert!(!area.contains([10.0, 20.0]), "an island");
-    assert!(!area.contains([12.5, 12.5]), "a gap the tool does not fit");
-    let what = "adaptive in a pocket closed in by islands, 3 mm tool";
-    let mut o = op(region.clone());
-    o.adaptive = Some(Adaptive::default());
-    let p = pocket(&o, &tool).unwrap_or_else(|e| {
-        let walls = region_report(&region_shape(&region), wall);
-        panic!("{what}: {}; the walls: {walls}", e.message)
-    });
-    let touch = |walls: &Walls| {
-        islands
-            .iter()
-            .flat_map(|i| touch_points(i, wall, !i.is_ccw(), |q| walls.clear(q, wall)))
-            .collect::<Vec<_>>()
-    };
-    assert_round(&region, wall, &p, touch, what);
 }

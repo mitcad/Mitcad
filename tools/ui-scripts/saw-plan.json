@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Saw plans, tools/ui-saw-plan-test.sh: a side 1996 x depth (F1.b0), a shelf 405 x depth (F2.b0) and a square bar that is no plate (F3.b0), t = 12 thick."},
+  {"cmd": "add_parameter", "name": "depth", "expression": "605 mm", "unit": "mm"},
+  {"cmd": "add_parameter", "name": "t", "expression": "12 mm", "unit": "mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 1996, "width": "depth", "height": "t", "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 1000],
+    "length": 405, "width": "depth", "height": "t", "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [1000, 1000],
+    "length": 500, "width": "t", "height": "t", "operation": "new_body"}},
+  {"expect": {"bodies": 3}}
+]

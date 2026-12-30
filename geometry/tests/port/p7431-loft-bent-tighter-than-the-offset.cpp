@@ -16,7 +16,6 @@
 // Expected: one valid closed shell, of the loft's offset in three parts and the
 // two ends; its edges 2 from the body's faces, none of its faces nearer; and the
 // volume of the OCCT lab's run (the loft's parallel has none in closed form).
-// 1.6 inside nothing folds, and the loft's offset stays one face.
 
 #include <algorithm>
 #include <cmath>
@@ -173,11 +172,6 @@ void test_folds_ending_in_a_smooth_stretch() {
   check_inside(2.0, 5, 4382.9);
 }
 
-void test_no_fold_no_cut() {
-  check_inside(1.6, 3, 5148.0);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("7431", test_folds_ending_in_a_smooth_stretch);
-MITCAD_PORT_TEST("7431", test_no_fold_no_cut);

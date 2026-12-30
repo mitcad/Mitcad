@@ -86,8 +86,6 @@ constexpr double kStrip = 0.1;
 constexpr double kInside = 0.01;
 // The least sine of the angle between their normals there.
 constexpr double kLeastSine = 1.0e-3;
-// The check gives up after this long: a wall is not held for its check.
-constexpr double kSeconds = 5.0;
 
 // The check's steps timed for the shell's trace.
 class Laps {
@@ -117,6 +115,8 @@ struct Crossing {
 struct Found {
   std::vector<Crossing> crossings;
   std::vector<int> undrawn;
+  // Every face was looked at; what an undrawn face meets need not have been.
+  bool finished = false;
 };
 
 TopoDS_Compound compound_of(const Shape& wall, const std::vector<int>& faces) {
@@ -630,13 +630,16 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
   }
   const auto is_made = [&](std::size_t i) { return static_cast<bool>(made[static_cast<std::size_t>(faces[i])]); };
   if (at_made.IsEmpty()) {
+    found.finished = true;
     return;
   }
 
+  throw_if_cancelled();
   Laps laps;
   const TopoDS_Compound looked_at = compound_of(wall, faces);
   const Bnd_Box whole = box_of(looked_at);
   if (whole.IsVoid()) {
+    found.finished = true;
     return;
   }
   step_trace("the wall's faces: the check of " + std::to_string(faces.size()) + " faces begins");
@@ -659,6 +662,7 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
   builder.MakeCompound(drawn);
   std::vector<std::size_t> triangled;
   std::vector<std::size_t> bare;
+  std::set<std::size_t> undrawn; // those of `bare` found broken
   for (std::size_t i = 0; i < copies.size(); ++i) {
     if (has_triangles(copies[i])) {
       builder.Add(drawn, copies[i]);
@@ -678,6 +682,7 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
     } else if (mean_width(face) > kStrip * thickness) {
       shell_trace("the wall's faces: no triangles can be made of " + primary_name(wall, faces[i]));
       found.undrawn.push_back(faces[i]);
+      undrawn.insert(i);
     }
   }
 
@@ -731,6 +736,14 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
     }
     return true;
   });
+  // Those at an undrawn face last (mitcad#7333): each takes a section of the
+  // whole faces, seconds of it where the one is broken, and that face has its
+  // own note.
+  const auto at_undrawn = std::stable_partition(
+      ordered.begin(), ordered.end(), [&](const std::pair<std::size_t, std::size_t>& pair) {
+        return undrawn.count(pair.first) == 0 && undrawn.count(pair.second) == 0;
+      });
+  const auto others = static_cast<std::size_t>(at_undrawn - ordered.begin());
   std::map<std::size_t, FaceMesh> meshes; // by the place in `faces`
   const auto mesh_at = [&](std::size_t i) -> const FaceMesh& {
     const auto [it, is_new] = meshes.try_emplace(i);
@@ -739,8 +752,13 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
     }
     return it->second;
   };
-  for (const auto& [i, j] : ordered) {
+  for (std::size_t k = 0; k < ordered.size(); ++k) {
+    if (k == others) {
+      found.finished = true;
+      laps.mark("crossings away from the faces without triangles");
+    }
     throw_if_cancelled();
+    const auto [i, j] = ordered[k];
     const int a = faces[i];
     const int b = faces[j];
     const bool as_triangles = has_triangles(copies[i]) && has_triangles(copies[j]);
@@ -758,6 +776,7 @@ void look(const Shape& body, const Shape& wall, double thickness, Found& found) 
   if (!ordered.empty()) {
     laps.mark("crossings");
   }
+  found.finished = true;
   step_trace("the wall's faces: the check came to its end");
 }
 
@@ -821,12 +840,13 @@ std::string crossing_refusal(const std::string& feature, const Shape& wall, cons
 
 } // namespace
 
-WallFaults wall_faults(const std::string& feature, const Shape& body, const Shape& wall, double thickness) {
+WallFaults wall_faults(const std::string& feature, const Shape& body, const Shape& wall, double thickness,
+                       double seconds) {
   if (!(thickness > 0.0)) {
     return {};
   }
   Found found;
-  const TimeLimit limit(kSeconds);
+  const TimeLimit limit(seconds);
   try {
     const CancelScope scope(limit);
     look(body, wall, thickness, found);
@@ -841,6 +861,7 @@ WallFaults wall_faults(const std::string& feature, const Shape& body, const Shap
     shell_trace(std::string("the wall's faces: the check raised ") + failure.what());
   }
   WallFaults faults;
+  faults.unfinished = !found.finished;
   if (!found.crossings.empty()) {
     faults.crossing = crossing_refusal(feature, wall, found.crossings);
   }

@@ -16,12 +16,12 @@
 //    features run: four plates 70 wide with half-round tops, G2 blends
 //    between them, a neck of radius 30 above, and between neck, plates and
 //    blend a boundary surface in each quarter, stitched and closed with flat
-//    patches. Shelled 2 mm inside, Sharp, with the neck's end removed: a
-//    wall on which Check Geometry finds no crossing faces, or a refusal that
-//    paints faces or edges of the body. (In the first bundle check the
-//    kernel's offset faces did not close up and the cavity built nothing: the
-//    refusal painted nothing.) Where it is refused, the body is written
-//    beside the test, for the OCCT lab.
+//    patches. Shelled 2 mm inside with the neck's end removed, Sharp and
+//    Rounded: a wall every face of which can be drawn, on which Check
+//    Geometry finds no crossing faces (mitcad#7333; before, either join's
+//    offset faces did not close up where the angle between a shoulder and a
+//    plate's half-round top fades out). Where it is refused, the body is
+//    written beside the test, for the OCCT lab.
 
 #include <cmath>
 #include <cstdio>
@@ -120,8 +120,9 @@ TopoDS_Face tube(double low) {
 }
 
 // The check of a wall of two such faces, named as the insides of the walls
-// of the block's faces `a` and `b`.
-detail::WallFaults checked(const Shape& block, const TopoDS_Face& a, const TopoDS_Face& b) {
+// of the block's faces `a` and `b`, with `seconds` for it.
+detail::WallFaults checked(const Shape& block, const TopoDS_Face& a, const TopoDS_Face& b,
+                           double seconds = detail::kWallCheckSeconds) {
   BRep_Builder builder;
   TopoDS_Compound both;
   builder.MakeCompound(both);
@@ -130,14 +131,14 @@ detail::WallFaults checked(const Shape& block, const TopoDS_Face& a, const TopoD
   const std::vector<Shape::NamedFace> names = {{a, {"F9:offset(" + block.face_names(0).front() + ")"}},
                                                {b, {"F9:offset(" + block.face_names(1).front() + ")"}}};
   const Shape wall(both, names);
-  return detail::wall_faults("F9", block, wall, 2.0);
+  return detail::wall_faults("F9", block, wall, 2.0, seconds);
 }
 
 bool sound(const detail::WallFaults& faults) {
   if (!faults.crossing.empty()) {
     std::printf("found: %s\n", faults.crossing.c_str());
   }
-  return faults.crossing.empty() && faults.undrawn.empty();
+  return faults.crossing.empty() && faults.undrawn.empty() && !faults.unfinished;
 }
 
 void test_the_check() {
@@ -154,6 +155,11 @@ void test_the_check() {
   CHECK(says(crossing, first));
   CHECK(says(crossing, second));
   CHECK(says(crossing, "\"kind\":\"point\""));
+  // (Out of time before it has looked: no crossing is found, and the check
+  // says that it did not finish, mitcad#7333.)
+  const detail::WallFaults cut_short = checked(*block, square(origin, false), square(origin, true), 0.0);
+  CHECK(cut_short.crossing.empty());
+  CHECK(cut_short.unfinished);
   const double shallow = 2.0 * kPi / 180.0;
   CHECK(error_message(checked(*block, square(origin, false), leaning(origin, shallow, 10.0)).crossing) ==
         detail::kWallFacesCross);
@@ -167,6 +173,7 @@ void test_the_check() {
   std::printf("an outline that crosses itself: %s\n", broken.undrawn.c_str());
   CHECK(broken.crossing.empty());
   CHECK(broken.undrawn == detail::kWallFaceUndrawn);
+  CHECK(!broken.unfinished);
   CHECK(broken.undrawn_places.size() == 1);
   CHECK(!broken.undrawn_places.empty() && broken.undrawn_places.front().name == first_name);
 
@@ -308,23 +315,13 @@ std::pair<ShapePtr, std::string> reported_body() {
   return {stitch({open.get(), caps[0].get(), caps[1].get()}, 0.01), end};
 }
 
-void test_the_reported_body() {
-  const auto [body, end] = reported_body();
-  CHECK(body != nullptr);
-  CHECK(!end.empty());
-  if (!body || end.empty()) {
-    return;
-  }
+void shell_the_reported_body(const ShapePtr& body, const std::string& end, bool rounded) {
+  const char* const type = rounded ? "Rounded" : "Sharp";
   GeometryCheckLimits limits;
-  const GeometryCheck before = check_geometry(*body, limits);
-  std::printf("the body: %d faces, solid %d, valid %d\n", body->face_count(), before.solid, before.valid);
-  CHECK(before.solid);
-  CHECK(before.valid);
-  CHECK(body->face_count() == 22);
-
   ShellSpec spec;
   spec.faces = {end};
   spec.inside = 2.0;
+  spec.rounded = rounded;
   ShapePtr wall;
   std::string refused;
   std::vector<std::string> trace;
@@ -345,26 +342,26 @@ void test_the_reported_body() {
     }
   }
   if (!wall) {
-    std::printf("refused: %s\n", refused.c_str());
+    std::printf("%s: refused: %s\n", type, refused.c_str());
     // (One file, written over by the next run.)
     const char* const written = "shell-wall-crossing-body.brep";
     std::printf("the body: %s %s\n", BRepTools::Write(body->occt(), written) ? "written to" : "could not write",
                 written);
-    CHECK(error_message(refused).rfind("shell failed; ", 0) == 0);
-    const bool painted = says(refused, "\"kind\":\"face\"") || says(refused, "\"kind\":\"edge\"");
-    CHECK(painted);
-    if (!painted) {
-      for (const std::string& text : trace) {
-        std::printf("trace: %.300s\n", text.c_str());
-      }
+    for (const std::string& text : trace) {
+      std::printf("trace: %.300s\n", text.c_str());
     }
+    CHECK(wall != nullptr);
     return;
   }
-  std::printf("built: %d faces\n", wall->face_count());
-  // (Its own check found no crossing; faces that cannot be drawn are noted.)
+  std::printf("%s: built: %d faces\n", type, wall->face_count());
   const detail::WallFaults faults = detail::wall_faults("F30", *body, *wall, 2.0);
   CHECK(faults.crossing.empty());
-  CHECK(faults.undrawn.empty() || !wall->notes().empty());
+  CHECK(faults.undrawn.empty());
+  const std::vector<std::string>& notes = wall->notes();
+  for (const std::string& note : notes) {
+    std::printf("%s: note: %s\n", type, note.c_str());
+    CHECK(note != detail::kWallFaceUndrawn && note != detail::kWallFacesUndrawn);
+  }
   const GeometryCheck after = check_geometry(*wall, limits);
   CHECK(after.solid);
   CHECK(after.valid);
@@ -374,6 +371,24 @@ void test_the_reported_body() {
       std::printf("crossing faces at (%g, %g, %g)\n", finding.at.X(), finding.at.Y(), finding.at.Z());
       CHECK(finding.kind != CheckKind::IntersectingFaces);
     }
+  }
+}
+
+void test_the_reported_body() {
+  const auto [body, end] = reported_body();
+  CHECK(body != nullptr);
+  CHECK(!end.empty());
+  if (!body || end.empty()) {
+    return;
+  }
+  GeometryCheckLimits limits;
+  const GeometryCheck before = check_geometry(*body, limits);
+  std::printf("the body: %d faces, solid %d, valid %d\n", body->face_count(), before.solid, before.valid);
+  CHECK(before.solid);
+  CHECK(before.valid);
+  CHECK(body->face_count() == 22);
+  for (const bool rounded : {false, true}) {
+    shell_the_reported_body(body, end, rounded);
   }
 }
 

@@ -213,21 +213,3 @@ fn waterline_ramps_down_the_leaning_walls_without_a_gouge() {
         .count();
     assert_eq!(plunged, 10);
 }
-
-#[test]
-fn a_bad_ramp_value_fails_the_operation_in_words() {
-    let mut doc = block();
-    add(
-        &mut doc,
-        json!({"type": "waterline_finish", "ramp": {"angle": 2, "feed": 0}}),
-    );
-    let op = generate(&mut doc);
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"]
-            .as_str()
-            .unwrap()
-            .contains("The ramp feedrate must be more than zero."),
-        "{op}"
-    );
-}

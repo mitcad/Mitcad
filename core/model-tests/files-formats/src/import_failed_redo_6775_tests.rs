@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! A glTF or `.serp` file whose import fails half-way is taken back as a
-//! whole (mitcad#6775), with the mock kernel: the design and Undo are as
-//! before it, and Redo offers the step the user had undone, not the import
-//! that failed. The other formats, Move to origin and Find Repeated Parts
-//! are in `files-exchange`.
+//! A glTF file whose import fails half-way is taken back as a whole
+//! (mitcad#6775), with the mock kernel: the design and Undo are as before it,
+//! and Redo offers the step the user had undone, not the import that failed. A
+//! STEP assembly and Move to origin are in `files-exchange`.
 
 use std::sync::Arc;
 
@@ -13,7 +12,6 @@ use mitcad_gltf::testfile as gltf;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{ComponentUid, Document, RecomputeMonitor, Transform};
 use mitcad_model_api::DocumentApi;
-use mitcad_serp::testfile as serp;
 
 fn add(doc: &mut Document<MockKernel>, name: &str) {
     doc.add_component(Some(name), ComponentUid::ROOT, Transform::IDENTITY)
@@ -83,18 +81,4 @@ fn a_gltf_file_that_fails_half_way_leaves_redo() {
     };
     let (bytes, _) = gltf::write(&scene, &gltf::Form::Glb);
     cancelled_half_way_leaves_redo(&written(&bytes, "plate.glb"));
-}
-
-#[test]
-fn a_serp_file_that_fails_half_way_leaves_redo() {
-    let scene = serp::TestScene {
-        layers: vec![serp::TestLayer::named("l1", "Solids", [0.8, 0.1, 0.1])],
-        objects: vec![serp::TestObject::new(
-            "Block",
-            "l1",
-            serp::TestShape::Bytes(b"6 box".to_vec()),
-        )],
-        ..serp::TestScene::default()
-    };
-    cancelled_half_way_leaves_redo(&written(&serp::write(&scene), "block.serp"));
 }

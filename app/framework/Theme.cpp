@@ -595,11 +595,12 @@ const std::vector<RoleEntry>& roleTable() {
       // A direction marker's strokes on the view (mitcad#6564), readable on
       // each view background preset of its tone (unit test color_roles).
       MITCAD_ROLE(ViewMarker, hex(0x2b3a4a), hex(0xe6ebf1), View, ViewMarker),
-      // Simulation results' other scales (mitcad#6728), chosen in Results:
+      // Simulation results' other palettes (mitcad#6728), chosen in Results:
       // the same on either background, as the legend's bar beside them.
-      // Green to Red uses the status hues, a recorded exception: the colors
-      // are a scale the user chose, with its legend. Thermal grows lighter
-      // from end to end.
+      // Traffic Palette, Thermal and Rainbow Palette use the status hues, a
+      // recorded exception: the colors are a scale the user chose, with its
+      // legend. Thermal and Purple to Yellow Palette grow lighter from end to
+      // end.
       MITCAD_SAME(SimulationGreen, hex(0x2f9e44), View),
       MITCAD_SAME(SimulationYellow, hex(0xf2cc2e), View),
       MITCAD_SAME(SimulationOrange, hex(0xf08a24), View),
@@ -609,6 +610,16 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_SAME(SimulationThermal2, hex(0xd6404f), View),
       MITCAD_SAME(SimulationThermal3, hex(0xf79a24), View),
       MITCAD_SAME(SimulationThermal4, hex(0xfff2b3), View),
+      MITCAD_SAME(SimulationRainbow0, hex(0x2447d6), View),
+      MITCAD_SAME(SimulationRainbow1, hex(0x22c1dc), View),
+      MITCAD_SAME(SimulationRainbow2, hex(0x2fb344), View),
+      MITCAD_SAME(SimulationRainbow3, hex(0xf2d22e), View),
+      MITCAD_SAME(SimulationRainbow4, hex(0xd92b2b), View),
+      MITCAD_SAME(SimulationViridis0, hex(0x440154), View),
+      MITCAD_SAME(SimulationViridis1, hex(0x3b528b), View),
+      MITCAD_SAME(SimulationViridis2, hex(0x21918c), View),
+      MITCAD_SAME(SimulationViridis3, hex(0x5ec962), View),
+      MITCAD_SAME(SimulationViridis4, hex(0xfde725), View),
       // Accessibility Analysis' classes (mitcad#2638): blue where a tool
       // reaches a face, violet in part, raspberry where it does not; Draft
       // Analysis' colors before mitcad#6673.

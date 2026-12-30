@@ -679,13 +679,26 @@ double thin_cell_volume(const TopoDS_Shape& cell) {
   return volume.Mass() > kThinCell * 0.5 * std::abs(area.Mass()) ? volume.Mass() : 0.0;
 }
 
-// How far the quick integration's volume of a cell with free-form faces may
-// be out, either way (mitcad#7198): every face's share of the volume is up to
-// its area times the cell's size, and so is the error.
-double uncertain_volume(const TopoDS_Shape& cell) {
+// Whether a cell's `volume` is less than the quick integration may be out by,
+// either way, on a cell with free-form faces (mitcad#7198): every face's
+// share of the volume is up to its area times the cell's size, and so is the
+// error. The size is the cell's own (mitcad#7417): box_of takes a B-spline
+// face by its surface's poles, and a drafted surface is one span along its
+// rulings, so the box of a small piece of it reached as far as the whole
+// surface. Cells of ordinary thickness were measured precisely for that, and
+// the space round the other cells was integrated for seconds. That box is
+// never smaller than the cell, so a volume it leaves certain needs no closer
+// one.
+bool below_quick_error(const TopoDS_Shape& cell, double volume) {
   GProp_GProps area;
   BRepGProp::SurfaceProperties(cell, area);
-  return 0.5 * kUncertainCell * diagonal(box_of(cell)) * std::abs(area.Mass());
+  const double per_size = 0.5 * kUncertainCell * std::abs(area.Mass());
+  if (volume >= per_size * diagonal(box_of(cell))) {
+    return false;
+  }
+  Bnd_Box own;
+  BRepBndLib::AddOptimal(cell, own, false, false);
+  return own.IsVoid() || volume < per_size * diagonal(own);
 }
 
 // Whether that is as much as the cell has: the cell has a free-form face and
@@ -698,7 +711,7 @@ bool quick_volume_uncertain(const TopoDS_Shape& cell, double quick) {
   for (TopExp_Explorer f(cell, TopAbs_FACE); f.More() && !free_form; f.Next()) {
     free_form = BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() == GeomAbs_BSplineSurface;
   }
-  return free_form && quick < uncertain_volume(cell);
+  return free_form && below_quick_error(cell, quick);
 }
 
 // The volume of a piece that decides what becomes of it: the quick
@@ -2110,7 +2123,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     }
     cell.volume = traced("region: a cell's volume",
                          [&] { return whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid); });
-    if (!whole_cells && cell.volume < 0.0 && -cell.volume >= uncertain_volume(cell.solid)) {
+    if (!whole_cells && cell.volume < 0.0 && !below_quick_error(cell.solid, -cell.volume)) {
       // Turned inside out for certain (the space round other cells): the
       // precise integration over its large free-form faces, seconds long,
       // would only say so again.
@@ -3693,9 +3706,11 @@ std::optional<gp_Vec> classified_outward(const gp_Pnt& p, const gp_Vec& normal, 
 // A point inside the face with the face's normal there pointing out of the
 // body's material (none where the face holds no such point).
 std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const TopoDS_Face& face) {
+  BRepClass3d_SolidClassifier classifier(body.occt());
   return first_outward(face, [&](const gp_Pnt& p, const gp_Vec& normal) {
     return classified_outward(p, normal, [&](const gp_Pnt& q) {
-      return BRepClass3d_SolidClassifier(body.occt(), q, Precision::Confusion()).State();
+      classifier.Perform(q, Precision::Confusion());
+      return classifier.State();
     });
   });
 }
@@ -4431,23 +4446,33 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       continued.push_back(wall.extended);
     }
     divide(cells, continued);
+    using Classifiers = std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>>;
+    const auto classifiers_of = [](const std::vector<ShapePtr>& list) {
+      Classifiers out;
+      for (const ShapePtr& region : list) {
+        out.push_back(std::make_unique<BRepClass3d_SolidClassifier>(region->occt()));
+      }
+      return out;
+    };
+    const Classifiers in_hollows = classifiers_of(hollows);
+    const Classifiers in_parts = classifiers_of(parts);
     for (TopExp_Explorer it(cells.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
       const std::optional<gp_Pnt> p = point_in(it.Current());
       if (!p) {
         continue;
       }
-      const auto within = [&](const std::vector<ShapePtr>& list) {
-        return std::any_of(list.begin(), list.end(), [&](const ShapePtr& region) {
-          BRepClass3d_SolidClassifier classifier(region->occt(), *p, Precision::Confusion());
-          return classifier.State() == TopAbs_IN;
+      const auto within = [&](const Classifiers& list) {
+        return std::any_of(list.begin(), list.end(), [&](const auto& classifier) {
+          classifier->Perform(*p, Precision::Confusion());
+          return classifier->State() == TopAbs_IN;
         });
       };
       const Sides sides = sides_of(*p, old_sides);
       Kind kind = Kind::other;
-      if (within(hollows)) {
+      if (within(in_hollows)) {
         hollow_sides.insert(sides);
         kind = Kind::hollow;
-      } else if (within(parts)) {
+      } else if (within(in_parts)) {
         part_sides.insert(sides);
         kind = Kind::part;
       } else {
@@ -4782,6 +4807,7 @@ std::optional<gp_Dir> into_body(const Shape& part, const std::vector<int>& foot)
       BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
       const BRepAdaptor_Surface surface(face);
       const double step = std::max(1.0e-4, 10.0 * BRep_Tool::Tolerance(face));
+      BRepClass3d_SolidClassifier in_part(part.occt());
       constexpr int cells = 5;
       for (int a = 0; a < cells; ++a) {
         for (int b = 0; b < cells; ++b) {
@@ -4799,7 +4825,7 @@ std::optional<gp_Dir> into_body(const Shape& part, const std::vector<int>& foot)
           }
           normal.Normalize();
           // Out of the material, whichever way the face is oriented.
-          BRepClass3d_SolidClassifier in_part(part.occt(), p.Translated(normal * step), Precision::Confusion());
+          in_part.Perform(p.Translated(normal * step), Precision::Confusion());
           if (in_part.State() == TopAbs_IN) {
             normal.Reverse();
           }
@@ -4987,8 +5013,9 @@ ShapePtr trimmed_feature(const Shape& body, const FeatureRegion& region, const s
     int pieces = 0;
     for (TopExp_Explorer s(outside->occt(), TopAbs_SOLID); s.More(); s.Next()) {
       const TopoDS_Shape& solid = s.Current();
+      BRepClass3d_SolidClassifier classifier(solid);
       const bool holds = std::any_of(held.begin(), held.end(), [&](const gp_Pnt& p) {
-        BRepClass3d_SolidClassifier classifier(solid, p, Precision::Confusion());
+        classifier.Perform(p, Precision::Confusion());
         return classifier.State() == TopAbs_IN;
       });
       if (!holds) {

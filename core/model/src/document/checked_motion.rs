@@ -700,7 +700,9 @@ impl<K: Kernel> MotionPoser<K> {
             Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
             Err(e) => return Ok(Err(e.to_string())),
         };
-        match self.doc.compute(&state) {
+        // Only the joints' values differ from the document's state: what comes
+        // before them in the timeline is taken from its results (mitcad#7642).
+        match self.doc.compute_after(&state) {
             Ok(result) => Ok(Ok((state, result))),
             Err(ModelError::Cancelled) => Err(ModelError::Cancelled),
             Err(e) => Ok(Err(e.to_string())),

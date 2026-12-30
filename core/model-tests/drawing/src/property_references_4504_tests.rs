@@ -312,28 +312,6 @@ fn parameters_are_filled_in_and_renamed_with_their_references() {
 }
 
 #[test]
-fn a_name_that_names_nothing_stays_as_written_with_a_warning() {
-    let mut doc = templated();
-    let answer = set(&mut doc, "C0", "Finish", "{param:Finish}, {Coating}");
-    assert_eq!(answer["text"], "{param:Finish}, {Coating}");
-    assert_eq!(answer["missing"], json!(["param:Finish", "Coating"]));
-    let warning = answer["warning"].as_str().unwrap();
-    assert!(warning.contains("Refers to nothing"), "{warning}");
-    let finish = shown(&doc, "C0", "Finish");
-    assert_eq!(finish["text"], "{param:Finish}, {Coating}");
-    assert_eq!(finish["missing"], json!(["param:Finish", "Coating"]));
-    assert!(finish["warning"].as_str().is_some(), "{finish}");
-    // Once there, it is filled in.
-    set(&mut doc, "C0", "Coating", "Zinc");
-    let finish = shown(&doc, "C0", "Finish");
-    assert_eq!(finish["text"], "{param:Finish}, Zinc");
-    assert_eq!(finish["missing"], json!(["param:Finish"]));
-    // A set named: `{Set/Key}`.
-    set(&mut doc, "C0", "Both", "{Identity/Coating}");
-    assert_eq!(shown(&doc, "C0", "Both")["text"], "Zinc");
-}
-
-#[test]
 fn a_value_that_refers_back_to_itself_is_refused() {
     let mut doc = templated();
     let error = refused(

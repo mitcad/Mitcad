@@ -45,6 +45,8 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         undo_floor: 0,
         file_ends: Vec::new(),
         items_low: 0,
+        item_short: false,
+        definition_cut: false,
         low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
@@ -99,6 +101,7 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         linker: None,
         focus_paths: HashMap::new(),
         link_paths: Default::default(),
+        preserve: Default::default(),
     };
     let feature = |index: i64, kind: &str| json!({"kind": "feature", "objectType": kind, "timeline_index": index});
     let plain = feature(1, "ExtrudeFeature");
@@ -1293,6 +1296,8 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         undo_floor: 0,
         file_ends: Vec::new(),
         items_low: 0,
+        item_short: false,
+        definition_cut: false,
         low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
@@ -1343,6 +1348,7 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         linker: None,
         focus_paths: HashMap::new(),
         link_paths: Default::default(),
+        preserve: Default::default(),
     };
     for (index, moved) in [(2, true), (1, false)] {
         let item = serde_json::from_value(json!({"index": 3, "objectType": "MirrorFeature",
@@ -1556,6 +1562,8 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         undo_floor: 0,
         file_ends: Vec::new(),
         items_low: 0,
+        item_short: false,
+        definition_cut: false,
         low_from: None,
         unchanged,
         defined: Default::default(),
@@ -1606,6 +1614,7 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         linker: None,
         focus_paths: HashMap::new(),
         link_paths: Default::default(),
+        preserve: Default::default(),
     };
     let mirror = |index: i64| -> TimelineItem {
         serde_json::from_value(json!({"index": 4, "objectType": "MirrorFeature",
@@ -1827,6 +1836,8 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         undo_floor: 0,
         file_ends: Vec::new(),
         items_low: 0,
+        item_short: false,
+        definition_cut: false,
         low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
@@ -1877,6 +1888,7 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         linker: None,
         focus_paths: HashMap::new(),
         link_paths: Default::default(),
+        preserve: Default::default(),
     };
     // The `.ipt` decoder's references name no object type.
     let mirror = |marked: bool| -> TimelineItem {

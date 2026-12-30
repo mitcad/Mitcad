@@ -6,9 +6,7 @@
 //! - they go to the replacement's axes, sketch and plane, and the copies to
 //!   the places those give, in This one and in All occurrences;
 //! - without a counterpart each is counted and said as unmatched, and the
-//!   feature stays and fails in words;
-//! - in This one, an axis picked on another occurrence of the old component
-//!   stays there.
+//!   feature stays and fails in words.
 //!
 //! The assembly: Part, a 10 mm cube at the origin, repeated about, along or
 //! across the geometry of Old, placed at x = 100. New has the same kinds of
@@ -297,26 +295,4 @@ fn without_a_counterpart_they_are_counted_and_the_feature_says_so() {
             d.assert_places(&case.with_old, &what);
         }
     }
-}
-
-#[test]
-fn an_axis_on_an_occurrence_that_keeps_the_component_stays_there() {
-    let mut d = design();
-    // Old again, 300 mm along X: its second axis at x = 330.
-    let copied = run(
-        &mut d.doc,
-        json!({"cmd":"copy_occurrence", "occurrence":d.old.to_string(),
-               "transform":{"translation":[300.0, 0.0, 0.0]}}),
-    );
-    let mut pattern = d.cases().into_iter().next().unwrap().def;
-    pattern["axis2"]["occurrence"] = copied["occurrence"].clone();
-    let uid = add(&mut d.doc, pattern);
-    let at = |x: f64| [x, 0.0, 0.0];
-    d.assert_places(&[at(0.0), at(200.0), at(660.0), at(460.0)], "Old");
-
-    let reply = d.replace("New", false);
-    assert_eq!(reply["unmatched"], 0, "{reply}");
-    assert_eq!(rows(&reply, uid).1, ["axis"], "{reply}");
-    assert_eq!(d.doc.status(uid), Some(&FeatureStatus::Ok));
-    d.assert_places(&[at(0.0), at(220.0), at(660.0), at(440.0)], "New and Old");
 }

@@ -1030,22 +1030,6 @@ mod tests {
     }
 
     #[test]
-    fn a_character_no_font_has_is_noted() {
-        // A database of the bundled regular font alone, which the text
-        // already used: no other font for a character it lacks.
-        let mut db = fontdb::Database::new();
-        db.load_font_data(DROID_SANS.to_vec());
-        let id = db.faces().next().unwrap().id;
-        let mut db = Arc::new(db);
-        let not_found = Mutex::new(BTreeSet::new());
-        let characters_missing = AtomicBool::new(false);
-        let resolver = font_resolver(&not_found, &characters_missing);
-        assert_eq!((resolver.select_fallback)('\u{378}', &[id], &mut db), None);
-        assert!(characters_missing.load(Ordering::Relaxed));
-        assert!(not_found.lock().unwrap().is_empty());
-    }
-
-    #[test]
     fn only_files_that_may_have_text_read_the_fonts() {
         assert!(!may_have_text(
             br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>"#

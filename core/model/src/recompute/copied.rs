@@ -62,6 +62,7 @@ use super::{
     part_version,
 };
 use crate::document::CopyNames;
+use crate::features::wing_values::DensityOf;
 use crate::features::{Env, Extras, FeatureEntry, PieceGroup, PieceMark, ProfileRead, pieces};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -331,6 +332,19 @@ impl<S> Copied<S> {
                 }
                 copied.push(left);
                 Read::Pieces(feature(uid)?, copied)
+            }
+            // The copy's bodies have the materials of their sources; whether
+            // its design's give the same density is asked of it.
+            Read::Density(of, bits) => {
+                let components = of.components.iter().map(component);
+                Read::Density(
+                    Box::new(DensityOf {
+                        body: body(&of.body)?,
+                        components: components.collect::<Result<_, _>>()?,
+                        given: of.given.clone(),
+                    }),
+                    *bits,
+                )
             }
             Read::PrintBed(uid, None) => Read::PrintBed(body(uid)?, None),
             Read::Condition(uid, None) => Read::Condition(feature(uid)?, None),

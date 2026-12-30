@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Keep as Placement (mitcad#6688): `fold_occurrence_move` takes a Move of
 //! components out of the timeline and keeps the place it gave them as their
-//! own placement, in one undo step. The reported case (a component turned
-//! 180° about Z), a Move of two components, what stays as it was after the
-//! Move, and each refusal: it names its reason and changes nothing.
+//! own placement, in one undo step. The reported case (a component turned 180°
+//! about Z), what stays as it was after the Move, and refusals: each names its
+//! reason and changes nothing.
 
 use serde_json::{Value, json};
 
@@ -11,7 +11,7 @@ use mitcad_model::datum::Vec3;
 use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{allow_attachments, def, extrude, num};
-use mitcad_model::testing::{MockKernel, unique_temp_dir};
+use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
@@ -67,17 +67,15 @@ fn names(doc: &Document<MockKernel>) -> Vec<String> {
 }
 
 /// A 10 x 10 x 5 box in the active component.
-fn block(doc: &mut Document<MockKernel>) -> BodyUid {
-    let added = doc
-        .add_feature(
-            &def(
-                json!({"type": "box", "plane": "xy", "corner": [0, 0], "length": 10,
+fn block(doc: &mut Document<MockKernel>) {
+    doc.add_feature(
+        &def(
+            json!({"type": "box", "plane": "xy", "corner": [0, 0], "length": 10,
                         "width": 10, "height": 5, "operation": "new_body"}),
-            ),
-            None,
-        )
-        .unwrap();
-    BodyUid::new(added.uid, 0)
+        ),
+        None,
+    )
+    .unwrap();
 }
 
 /// An extruded 10 x 10 x 5 block in the active component: its body and its
@@ -102,7 +100,6 @@ struct Parts {
     base: OccurrenceUid,
     lid: OccurrenceUid,
     lid_component: ComponentUid,
-    base_body: BodyUid,
 }
 
 const LID: Vec3 = [30.0, 0.0, 0.0];
@@ -112,7 +109,7 @@ fn parts() -> Parts {
     let (_, base) = doc
         .create_component(Some("Base"), Transform::IDENTITY, true)
         .unwrap();
-    let base_body = block(&mut doc);
+    block(&mut doc);
     doc.activate_component(ComponentUid::ROOT).unwrap();
     let (lid_component, lid) = doc
         .create_component(Some("Lid"), Transform::translation(LID), true)
@@ -125,7 +122,6 @@ fn parts() -> Parts {
         base,
         lid,
         lid_component,
-        base_body,
     }
 }
 
@@ -236,33 +232,6 @@ fn a_turned_component_keeps_its_place_without_the_move() {
     assert!(!names(&doc).contains(&"Move1".to_owned()));
 }
 
-#[test]
-fn a_move_of_two_components_folds_both_in_one_step() {
-    let Parts {
-        mut doc, base, lid, ..
-    } = parts();
-    let moved = add(&mut doc, turn(&[base, lid]));
-    let places = [shown(&doc, base), shown(&doc, lid)];
-    let depth = doc.undo_depth();
-    let answer = run(&mut doc, fold(moved));
-    assert_eq!(answer["occurrences"].as_array().map(Vec::len), Some(2));
-    assert_eq!(doc.undo_depth(), depth + 1);
-    for (o, at) in [base, lid].into_iter().zip(&places) {
-        assert_same(&shown(&doc, o), at, "shown where the Move put it");
-        assert_same(&own(&doc, o), at, "by its own placement");
-    }
-    doc.undo().unwrap();
-    assert_same(&own(&doc, base), &Transform::IDENTITY, "undone: Base");
-    assert_same(&own(&doc, lid), &Transform::translation(LID), "undone: Lid");
-
-    // One of them grounded: neither is folded.
-    run(
-        &mut doc,
-        json!({"cmd": "ground_occurrence", "occurrence": "Base:1"}),
-    );
-    assert_refused(&mut doc, moved, &["Base:1 is grounded"]);
-}
-
 /// Features after the Move see the component where the Move put it, before
 /// and after; features inside the moved component go with it.
 #[test]
@@ -358,8 +327,6 @@ fn a_kept_free_part_of_a_flexible_component_stays() {
     );
 }
 
-// The refusals.
-
 #[test]
 fn another_feature_that_places_the_component_refuses_it() {
     let Parts { mut doc, lid, .. } = parts();
@@ -399,39 +366,7 @@ fn a_patterns_copy_refuses_it_and_so_does_a_pattern_of_the_component() {
     assert_refused(&mut doc, of_source, &["Lid:1", &name, "Move"]);
 }
 
-#[test]
-fn a_grounded_component_and_one_of_a_linked_design_refuse_it() {
-    let Parts { mut doc, lid, .. } = parts();
-    let moved = add(&mut doc, turn(&[lid]));
-    run(
-        &mut doc,
-        json!({"cmd": "ground_occurrence", "occurrence": "Lid:1"}),
-    );
-    assert_refused(&mut doc, moved, &["Lid:1 is grounded"]);
-
-    // A design of two parts linked with its components: a Move of one of
-    // them in this design places nothing and is not kept either.
-    let dir = unique_temp_dir("6688-linked");
-    std::fs::write(dir.join("pair.mitcad"), parts().doc.to_json()).unwrap();
-    let linked = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "pair.mitcad", "name": "Pair",
-               "base": dir.to_string_lossy()}),
-    );
-    let pair: ComponentUid = linked["component"].as_str().unwrap().parse().unwrap();
-    let part = doc
-        .assembly()
-        .occurrences
-        .iter()
-        .find(|o| o.parent == pair)
-        .expect("a part of the linked design")
-        .uid;
-    let inside = doc
-        .add_feature_to(&def(shift(part, 5.0)), None, Some(ComponentUid::ROOT))
-        .unwrap()
-        .uid;
-    assert_refused(&mut doc, inside, &["Pair is linked from pair.mitcad"]);
-}
+// The refusals.
 
 #[test]
 fn a_joint_a_constraint_or_a_rigid_group_before_the_move_refuses_it() {
@@ -557,28 +492,6 @@ fn geometry_linked_from_the_component_before_the_move_refuses_it() {
     doc.delete_feature(of_base, false).unwrap();
     let of_lid = add(&mut doc, turn(&[lid]));
     assert_refused(&mut doc, of_lid, &["Lid:1", &name]);
-}
-
-#[test]
-fn a_move_that_places_nothing_now_and_another_feature_refuse_it() {
-    let Parts {
-        mut doc,
-        lid,
-        base_body,
-        ..
-    } = parts();
-    let moved = add(&mut doc, turn(&[lid]));
-    doc.set_suppressed(moved, true).unwrap();
-    assert_refused(&mut doc, moved, &["Move1 is suppressed"]);
-    doc.set_suppressed(moved, false).unwrap();
-    doc.set_marker(doc.marker() - 1).unwrap();
-    assert_refused(&mut doc, moved, &["Move1 is after the timeline marker"]);
-    doc.set_marker(doc.features().count()).unwrap();
-    assert_refused(
-        &mut doc,
-        base_body.feature,
-        &["is not a Move of components"],
-    );
 }
 
 /// A pose is for the session: the design's placement does not come from

@@ -8,6 +8,9 @@ The folders go to the folder the test runner made for this test alone
 $LIGHT_CHECKS_WORK (the ctests set it to a folder of the build), else to the
 system's temporary folder, and are removed after each test."""
 
+import contextlib
+import importlib.util
+import io
 import os
 import re
 import shutil
@@ -20,6 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The tests read no index that other runs keep, and keep none.
 os.environ["MITCAD_LIGHT_CACHE"] = "none"
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+import lclib  # noqa: E402
+
+LOADED = {}
 
 
 # The fixtures' repositories live for one test: git need not wait until they
@@ -54,6 +62,16 @@ def work_folder():
     if work:
         os.makedirs(work, exist_ok=True)
     return work or None
+
+
+def loaded(script):
+    """A check's script as a module of this process, read and compiled once."""
+    if script not in LOADED:
+        spec = importlib.util.spec_from_file_location(re.sub(r"\W", "_", script[:-3]), os.path.join(HERE, script))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        LOADED[script] = module
+    return LOADED[script]
 
 
 class Case(unittest.TestCase):
@@ -106,6 +124,23 @@ class Case(unittest.TestCase):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         result = subprocess.run(command, capture_output=True, text=True, env=env)
         return result.returncode, (result.stdout + result.stderr).splitlines()
+
+    def check_here(self, script, *args):
+        """check() in this process, for a test with many small trees: a
+        process for each reads and compiles the script and its expressions
+        again, from the network on a check node (mitcad#7625). One case of
+        the test uses check(), as the check is run."""
+        module = loaded(script)
+        output, status, own = io.StringIO(), None, sys.argv
+        sys.argv = [script, self.root, *args]
+        try:
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                lclib.run(module.CHECK, module.main)
+        except SystemExit as ended:
+            status = ended.code
+        finally:
+            sys.argv = own
+        return status, output.getvalue().splitlines()
 
     def findings(self, lines):
         """The finding lines (`file:line: ...`) of a check's output."""

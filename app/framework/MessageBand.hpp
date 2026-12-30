@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QRect>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QWidget>
 
@@ -24,6 +25,8 @@ class QLabel;
 class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
+class QContextMenuEvent;
+class QKeyEvent;
 
 namespace mitcad {
 
@@ -64,10 +67,11 @@ public:
   // the band (MessageLog::add, mitcad#4535). A hint kept out is logged
   // `Message band kept out: hint <text>` instead of `Message band full: …`.
   // `refusal`: an action refused (MessageEntry::refusal, mitcad#4510).
+  // `files`: the files it is about (MessageEntry::files, mitcad#7827).
   void post(const QString& text, NoticeLevel level, const QString& feature = QString(),
             const QString& source = QString(), const QString& subject = QString(),
             const QJsonArray& places = QJsonArray(), const MessageDetails& details = MessageDetails(),
-            bool notice = false, bool refusal = false);
+            bool notice = false, bool refusal = false, const QStringList& files = QStringList());
   // Whether the band shows hints (mitcad#4535, MessageLog::setHintsShown;
   // Preferences › Display › Show hints in the message band, which every
   // window follows through MessageBandHintsNotifier). Logged `Message band
@@ -188,7 +192,9 @@ private:
 // one-line stub of the latest message, which opens the history, with a
 // close button of its own at the row's end (mitcad#5787, object name
 // `messageStubClose`) that dismisses the stub (MessageCenter::dismissStub),
-// or nothing when that is a routine notice (mitcad#3203). Its object
+// or nothing when that is a routine notice (mitcad#3203). A right click on
+// either offers Copy Message, and Copy File Path for one about a file
+// (mitcad#7827, MessageMenu.hpp). Its object
 // name is `messageBand`, its property `message` the text shown (in full or
 // in the stub), its property `state` full, stub or none. Logged for the UI
 // tests: `Message band close at x,y, …` (the full message's ×), `Message
@@ -229,6 +235,7 @@ signals:
 
 protected:
   void changeEvent(QEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -269,6 +276,18 @@ private:
 // feature or details are chosen. A child widget
 // of the window, not a popup: popups cannot grab the mouse in every test
 // session (tools/ui-windows-lib.ps1).
+//
+// One row is the current one, the newest as it opens, and has the keyboard
+// (mitcad#7827): the arrow keys, Home, End and the page keys move it, Enter
+// does what a click does and the Copy key copies the row's whole message,
+// ahead of the window's own Copy. A row whose text does not fit unfolds to
+// the whole of it, wrapped, when clicked and folds the same way; one with a
+// feature or details keeps its click and unfolds by its menu's Show Whole
+// Message. A right click offers Copy Message, Copy All Messages (the rows
+// listed) and Copy File Path (MessageMenu.hpp). Closed, it gives the
+// keyboard back to what had it. Logged `Message history current row: <i>`
+// when a key moves it, `Message history row <i> unfolded: <n> lines` and
+// `Message history row <i> folded`, the places logged again after both.
 //
 // Logged: `Message history: <n> entries` when it opens, then each row's
 // place `Message history row <i>: <level> <text> at x,y` (the newest is
@@ -330,13 +349,39 @@ signals:
 protected:
   bool event(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
   void mouseReleaseEvent(QMouseEvent* event) override;
 
 private:
+  // A row and its message as it was when the history opened.
+  struct Row {
+    QToolButton* button = nullptr;
+    MessageEntry entry;
+    int room = 0;          // the width its text has
+    bool foldable = false; // its text does not fit on one line
+    bool whole = false;    // unfolded (mitcad#7827)
+  };
   void fill();
+  // The row's text, folded or whole, with its tooltip.
+  void showRowText(const Row& row);
+  // The row that has the keyboard; `intoView`: scrolled to.
+  void setCurrent(int index, bool intoView);
+  // What a click on the row or Enter does.
+  void activateRow(int index);
+  void toggleWhole(int index);
+  // Whether the history takes the key, and what the key does.
+  bool takesKey(const QKeyEvent& key) const;
+  bool handleKey(const QKeyEvent& key);
+  // The keyboard to the current row, and back to what had it before.
+  void takeKeyboard();
+  void returnKeyboard();
+  void reveal(const QWidget* row);
+  // Its height for the rows as they are now, its bottom edge kept (the top
+  // edge of the warning history's window).
+  void refit();
   void logRows();
   // The entries it lists: all, or the warning history's.
   std::vector<const MessageEntry*> listed() const;
@@ -366,6 +411,9 @@ private:
   QScrollArea* m_scroll = nullptr;
   QWidget* m_rows = nullptr;
   QVBoxLayout* m_rowsLayout = nullptr;
+  std::vector<Row> m_shown;
+  int m_current = -1; // in m_shown
+  QPointer<QWidget> m_keyboardBefore; // what had the keyboard as it opened
   QPointer<QWidget> m_opener;
   bool m_scrollLogPending = false; // `Message history scrolled to …` (mitcad#5787)
 };

@@ -142,6 +142,10 @@ pub fn item_status(outcome: &str, note: Option<&str>, deviates: bool) -> Status 
             Status::ok("left out as the file has it")
         }
         "skipped" => Status::error("could not be imported: the note says why"),
+        // (Preserve Parametric History, mitcad#7372.)
+        "failed" => {
+            Status::error("kept with its definition, which does not build yet: the note says why")
+        }
         // FreeCAD's objects that came in as what they are.
         "body" => Status::ok("came in as the shape the file stores"),
         "component" => Status::ok("came in as a component"),
@@ -267,6 +271,10 @@ pub fn file_status(file: &Value) -> Status {
     }
     let counts = &part["counts"];
     let count = |key: &str| counts[key].as_u64().unwrap_or(0);
+    // (Preserve Parametric History, mitcad#7372.)
+    if count("failed") > 0 {
+        return Status::error("found; some of its features do not build yet");
+    }
     if count("partial") + count("fallback") + count("skipped") > 0 {
         return Status::warning("found; some of its features came in partly or as fixed bodies");
     }
@@ -310,6 +318,10 @@ pub fn solidcraft_status(outcome: &str) -> Status {
         }
         "unmapped" => {
             Status::warning("MitCad has no counterpart: a suppressed placeholder holds its place")
+        }
+        // (Preserve Parametric History, mitcad#7372.)
+        "kept" => {
+            Status::error("kept with its definition, which does not build yet: the notes say why")
         }
         _ => Status::error("could not be built: a suppressed placeholder holds its place"),
     }
@@ -1067,6 +1079,9 @@ mod tests {
             RowStatus::Error
         );
         assert_eq!(s("skipped", None), RowStatus::Error);
+        // Kept with its definition (mitcad#7372).
+        assert_eq!(s("failed", None), RowStatus::Error);
+        assert_eq!(solidcraft_status("kept").status, RowStatus::Error);
         // Left out as the file has it: no fault.
         assert_eq!(s("skipped", Some("suppressed in the file")), RowStatus::Ok);
         assert_eq!(

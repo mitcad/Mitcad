@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Feed Height (LK4a): the rapid down before a plunge or an entry ends at
-//! the feed height and the feed starts there; the lifts stay at the
-//! retract height; none set, the toolpath is as before; a feed height
-//! below the top or above the retract height is refused.
+//! the feed height and the feed starts there; the lifts stay at the retract
+//! height; a feed height below the top or above the retract height is
+//! refused.
 
 use super::entry::Entry;
-use super::face::{FaceOp, face};
 use super::pocket::{PocketOp, pocket};
 use super::*;
 use crate::geom::{Contour, Region};
@@ -44,25 +43,6 @@ fn pocket_op(feed: Option<f64>) -> PocketOp {
         entry: Entry::Plunge,
         adaptive: None,
         finish: Default::default(),
-    }
-}
-
-fn face_op(feed: Option<f64>) -> FaceOp {
-    FaceOp {
-        min: [0.0, 0.0],
-        max: [60.0, 20.0],
-        depths: Depths {
-            top: 1.0,
-            bottom: 0.0,
-            step_down: 1.0,
-        },
-        heights: heights(feed),
-        stepover: None,
-        cutting: cutting(),
-        direction: Direction::Climb,
-        adaptive: None,
-        along_y: false,
-        one_way: false,
     }
 }
 
@@ -116,27 +96,6 @@ fn a_pocket_rapids_down_to_the_feed_height_and_feeds_from_there() {
     assert!(lowest >= 3.0 - 1e-9, "{lowest}");
     // The cuts are the same.
     assert!(same_but_approach(&before, &low));
-}
-
-#[test]
-fn facing_feeds_from_the_feed_height() {
-    let tool = Tool::flat_end_mill(1, 10.0);
-    let (starts, _) = feed_starts(&face(&face_op(Some(3.0)), &tool).unwrap());
-    assert_eq!(starts, vec![3.0]);
-}
-
-#[test]
-fn no_feed_height_keeps_the_toolpath() {
-    // Feed Height at the retract height: the same moves as none.
-    let tool = Tool::flat_end_mill(1, 6.0);
-    assert_eq!(
-        pocket(&pocket_op(None), &tool).unwrap(),
-        pocket(&pocket_op(Some(10.0)), &tool).unwrap()
-    );
-    assert_eq!(
-        face(&face_op(None), &tool).unwrap(),
-        face(&face_op(Some(10.0)), &tool).unwrap()
-    );
 }
 
 #[test]

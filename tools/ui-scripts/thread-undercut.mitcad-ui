@@ -13,8 +13,7 @@
 #      changed to M10x1.25 (whose row is 4.9 mm wide): the typed 6.5 mm
 #      stays; OK, and the hole's thread has the short recess with its
 #      width 6.5 mm and the new size.
-# Run by tools/ui-thread-undercut-test.sh (Linux),
-# tools/ui-windows-thread-undercut-test.ps1 (Windows) and
+# Run by tools/ui-windows-thread-undercut-test.ps1 (Windows) and
 # tools/ui-macos-thread-undercut-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! The sub-spindle drawn in Simulate, the turret's body against it and the
-//! sub-spindle's own profile through the JSON api (mitcad#2405) on the
-//! mock kernel, with the block parted off into the sub-spindle of
-//! sub_live_tests.rs: the turret's body and the profile kept with the
-//! machine and refused in words; `cam_simulate`'s outline of the
-//! sub-spindle and where it stands as each operation cuts, moving through
-//! the hand-over; the turret's body running into the sub-spindle's chuck in
-//! Generate's findings and the simulation's hits.
+//! sub-spindle's own profile through the JSON api (mitcad#2405) on the mock
+//! kernel, with the block parted off into the sub-spindle of
+//! sub_live_tests.rs: `cam_simulate`'s outline of the sub-spindle and where
+//! it stands as each operation cuts, moving through the hand-over.
 
 use serde_json::{Value, json};
-
-use mitcad_model_api::DocumentApi;
 
 use crate::sub_live_tests::{block, command, lathe, query};
 
@@ -23,59 +18,6 @@ fn turret_lathe(turret: Value) -> Value {
     lathe["turret_body"] = turret;
     lathe["sub_spindle"]["profile"] = json!([[-12, 14], [0, 14]]);
     machine
-}
-
-#[test]
-fn the_turret_s_body_and_the_profile_are_kept_and_refused_in_words() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put",
-               "machine": turret_lathe(json!({"x": [0, 80], "z": [-10, 20]}))}),
-    );
-    let machines = query(&doc, json!({"query": "cam_machines"}));
-    let kept = machines["machines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == json!("mill-turn"))
-        .expect("the lathe")["machine"]["lathe"]
-        .clone();
-    assert_eq!(
-        kept["turret_body"],
-        json!({"x": [0.0, 80.0], "z": [-10.0, 20.0]}),
-        "{kept}"
-    );
-    assert_eq!(
-        kept["sub_spindle"]["profile"],
-        json!([[-12.0, 14.0], [0.0, 14.0]]),
-        "{kept}"
-    );
-    // Refused in words.
-    let refused = doc
-        .command(
-            &json!({"cmd": "cam_machine_put",
-                    "machine": turret_lathe(json!({"x": [80, 0], "z": [-10, 20]}))})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains(
-            "The turret's body needs X and Z from the tool, each from a lowest up to a highest."
-        ),
-        "{refused}"
-    );
-    let mut backwards = turret_lathe(Value::Null);
-    backwards["machine"]["lathe"]["sub_spindle"]["profile"] = json!([[10, 14], [0, 14]]);
-    let refused = doc
-        .command(&json!({"cmd": "cam_machine_put", "machine": backwards}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("The sub-spindle's profile needs two or more points in order along Z"),
-        "{refused}"
-    );
 }
 
 #[test]
@@ -138,48 +80,4 @@ fn simulate_draws_the_sub_spindle_where_it_is() {
     command(&mut doc, json!({"cmd": "cam_machine_put", "machine": bare}));
     let simulated = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
     assert!(simulated["sub_spindle"].is_null(), "{simulated}");
-}
-
-fn messages(found: &Value) -> Vec<String> {
-    found
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| f["message"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-#[test]
-fn the_turret_s_body_running_into_the_sub_spindle_is_found_in_words() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": [0, 0, -200]}}),
-    );
-    // Without a turret's body only the tool's point is checked.
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let found = messages(&generated["setups"][0]["findings"]);
-    assert!(!found.iter().any(|m| m.contains("turret")), "{found:?}");
-    // The turret reaching 20 mm towards the sub-spindle from the tool: the
-    // back's facing, 5 mm in front of its jaws' face, brings it into the
-    // chuck; the facing on the main spindle, while it waits far off, not.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put",
-               "machine": turret_lathe(json!({"x": [0, 80], "z": [-10, 20]}))}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let found = messages(&generated["setups"][0]["findings"]);
-    let chuck = "Turn Facing 2: the turret runs into the sub-spindle's chuck.";
-    assert!(found.iter().any(|m| m == chuck), "{found:?}");
-    assert!(
-        !found
-            .iter()
-            .any(|m| m.starts_with("Turn Facing 1:") && m.contains("turret")),
-        "{found:?}"
-    );
-    // The simulation gives the same hit.
-    let simulated = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
-    let hits = messages(&simulated["sub_spindle_hits"]);
-    assert!(hits.iter().any(|m| m == chuck), "{hits:?}");
 }

@@ -1602,14 +1602,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 (%2) tagad mēra apļa dziļumu pāri līnijai, %3 nevis %4: %5 izmanto to</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) uz skaldnes (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) uz skaldnes %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>%1 (%2) izmanto %3 un var pārvietot to, ko vada dimensija %4 (%5)</translation>
     </message>
@@ -3224,16 +3216,8 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 has dof %2</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>%1 ir rasējumi mapē Zīmējumi; vispirms izdzēsiet tos vai saglabājiet jauno komponentu operāciju</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>%1 ir savas iezīmes vai gadījumi</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>%1 ir savas funkcijas vai gadījumi; vispirms izdzēsiet tos vai saglabājiet jaunā komponenta operāciju</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -5996,10 +5980,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 nav projekta id (tā pirmais commit heksadecimāli)</translation>
     </message>
     <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>%1 nav propellera, sūkņa, ārējās plūsmas vai lidaparāta pētījums: tikai tie uzskaita modeļa parametrus un saglabā rezultātus</translation>
-    </message>
-    <message>
         <source>%1 is not a pulley</source>
         <translation>%1 nav skriemelis</translation>
     </message>
@@ -6894,10 +6874,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1 is placed on a fixed plane</source>
         <translation>%1 ir novietots uz fiksētas plaknes</translation>
-    </message>
-    <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>%1 ir novietots uz gala %2 no %3: gala vāciņam nepieciešams brīvs gals</translation>
     </message>
     <message>
         <source>%1 is plain text: anyone on the network between this computer and the broker can read the messages (names and the designs open)</source>
@@ -8396,10 +8372,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 ņem materiālus no %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>%1 ņem materiālus no %2 %3</translation>
-    </message>
-    <message>
         <source>%1 takes the mode %2, not %3</source>
         <translation>%1 pieņem režīmu %2, nevis %3</translation>
     </message>
@@ -9126,10 +9098,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1&apos;s element is not one curve or point</source>
         <translation>%1 elements nav viena līkne vai punkts</translation>
-    </message>
-    <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>%1 gala %2 ir pa kreisi kvadrāts: %3, kas tas satika, tiek noņemts.</translation>
     </message>
     <message>
         <source>%1&apos;s end tangent leaves the sketch plane</source>
@@ -10740,10 +10708,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: build.%2%3 ir %4 mm; tam jābūt %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: build.%2%3 trūkst</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: build.%2.config nav rindas nosaukums</translation>
     </message>
@@ -10822,10 +10786,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: build.%2profile %3 nav neviens no %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: build.%2thread nav apzīmējums</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -11178,18 +11138,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: fiksēts vietā (nav saistīts: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: flush ar %2 beigām %3 vietā</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: flush ar galu %2 vietā</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: flush ar galu %2 no sejas %3 vietā</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -11868,10 +11816,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: var nobīdīt tikai plakni, nevis %2</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: tikai propellera, sūkņa, ārējās plūsmas vai lidaparāta pētījums uzskaita modeļa parametrus un saglabā rezultātus</translation>
-    </message>
-    <message>
         <source>%1: only a section view has arrows on a cutting line</source>
         <translation>%1: tikai sekcijas skatā ir bultiņas uz griešanas līnijas</translation>
     </message>
@@ -12054,10 +11998,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1: the %2 %3 would be %4 mm, shorter than its timber&apos;s least length of %5 mm: left out</source>
         <translation>%1: %2 %3 būtu %4 mm, īsāks par tā kokmateriālu minimālo garumu %5 mm: izlaists</translation>
-    </message>
-    <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: %2 diametrs ir %3 %4 nekā vītnes %5 diametrs</translation>
     </message>
     <message>
         <source>%1: the %2 of a curve is natural; make it free or tangent first</source>
@@ -13710,16 +13650,8 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 Ø%2 urbis šiem caurumiem: %3 %4.</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>%1 modeļa noteikumi neļauj tam atsaukties uz citiem komponentiem: tā caurumi nevar sekot %2; atļaujiet tam atsaukties uz citiem</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>%1 modeļa noteikumi neļauj citiem komponentiem uz to atsaukties: %2 nevar savienot; atļaujiet atsauces no citiem</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>%1 modeļa noteikumi neļauj citiem komponentiem atsaukties uz to: profila caurumi nevar tam sekot; atļaujiet citiem atsaukties uz to</translation>
     </message>
     <message>
         <source>%1&apos;s operations must stand together in the setup: %2 is between them.</source>
@@ -14356,18 +14288,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 tiek mērīts modelī: tā vietā mainiet to, ko tas mēra</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>%1 vairs nav gar savu skices līniju: rediģējiet to atsevišķi</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>%1 nav profils, kas nogriezts garumā: %2 elementi tādi ir</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>%1 nav profils: elements gar šķautni vai līniju ir profils, kas nogriezts garumā</translation>
-    </message>
-    <message>
         <source>%1 is no symbol library: design, my or mitcad</source>
         <translation>%1 nav simbolu bibliotēka: design, my vai mitcad</translation>
     </message>
@@ -14418,10 +14338,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>%1 is not placed along a sketch line</source>
         <translation>%1 nav novietots gar skices līniju</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>%1 nav novietots gar skices līniju vai šķautni: šādiem elementiem ir cita detaļa</translation>
     </message>
     <message>
         <source>%1 is not placed along one sketch line</source>
@@ -16221,23 +16137,19 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     </message>
     <message>
         <source>%1: the thread cut a body into %2 pieces</source>
-        <translation>%1: pavediens sagrieza ķermeni %2 gabalos</translation>
+        <translation>%1: vītne sagrieza ķermeni daļās (%2)</translation>
     </message>
     <message>
         <source>%1: the thread cut body %2 into %3 pieces</source>
-        <translation>%1: vītne sagriež ķermeņa %2 uz %3 gabaliem</translation>
-    </message>
-    <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: pavediens izgriezts caur %2 sienu aiz skaldnes</translation>
+        <translation>%1: vītne sagrieza ķermeni %2 daļās (%3)</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of a body</source>
-        <translation>%1: pavediens neatstāj neko no ķermeņa</translation>
+        <translation>%1: vītne no ķermeņa neko neatstāja</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of body %2</source>
-        <translation>%1: pavediens neatstāj neko no ķermeņa %2</translation>
+        <translation>%1: vītne no ķermeņa %2 neko neatstāja</translation>
     </message>
     <message>
         <source>%1: the throat area must be positive</source>
@@ -24016,10 +23928,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
-    </message>
-    <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Nolaižamie saraksti izvilkšanā</translation>
     </message>
     <message>
         <source>Duplicate CAM Operation</source>
@@ -36640,10 +36548,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Veikt %1 no tās grupas</translation>
     </message>
     <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Tuvās un tālākās pieskaršanās ir relatīvas attiecībā pret citu atlasi. Atlasiet taisnu malu vai punktu vispirms</translation>
-    </message>
-    <message>
         <source>Tangent direction at the start point</source>
         <translation>Pieskares virziens sākumpunktā</translation>
     </message>
@@ -41184,10 +41088,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Instruments priekšurbuma vietā iet taisni uz leju: vispirms izurbiet tur caurumu, vismaz %1 mm platu un līdz Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Instruments iet taisni uz leju materiālā (%1): spirāle tur neietilpst. Iestatiet Minimālo rampas diametru, lai šādu apgabalu atstātu mazākam instrumentam.</translation>
-    </message>
-    <message>
         <source>The tool has no diameter.</source>
         <translation>Instrumentam nav diametra.</translation>
     </message>
@@ -44766,10 +44666,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a SubD&apos;s control net is missing</source>
         <translation>a SubD kontroles tīkla trūkst</translation>
-    </message>
-    <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>T ņem Near Side, Far Side vai Square: beigas %1 no %2 satiekas ar pusi no %3</translation>
     </message>
     <message>
         <source>a TIFF file of the old LZW coding</source>
@@ -50856,10 +50752,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Dobs profils bez sienas biezuma</translation>
     </message>
     <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>korpuss beidzas vienā pusē (%1 ir %2)</translation>
-    </message>
-    <message>
         <source>a hypocycloid disc and a lantern gear of different modules do not mesh (%1 and %2 mm)</source>
         <translation>hipocikloīda disks un dažādu moduļu laternu pārnesumkārba nav savienoti (%1 un %2 mm)</translation>
     </message>
@@ -52374,10 +52266,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a mount preview needs a path or a library part, not both</source>
         <translation>Montāžas priekšskatījumam ir nepieciešams ceļš vai bibliotēkas daļa, nevis abi</translation>
-    </message>
-    <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>nostiprināts komponents tiek mērīts no gala A, gala B vai vidus</translation>
     </message>
     <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
@@ -54420,16 +54308,8 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>profila nobīdei ir nepieciešama skices uz plaknes; šī skice atrodas uz izliektas skaldnes</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>Paralēli novietota profila mērījumi tiek veikti no A gala, B gala vai vidus, nevis starpības vidus</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>profils, kas novietots paralēli, atrodas gar citu profilu: izvēlieties tā garo pusi</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>profils, kas novietots paralēli, atrodas gar savu mērķi no gala A: tas neņem `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -54438,10 +54318,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>Profils, kas novietots paralēli, atrodas uz %1 garā sāna: izvēlieties vienu no tā sānu virsmām</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>Profils, kas novietots paralēli, iet gar savu mērķi no gala A: tas nav jāapgriež</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -58488,10 +58364,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Sienai abās pusēs nepieciešams biezums2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>Siena sākas no gala A, gala B vai sienas vidus, uz kuras tā atrodas</translation>
-    </message>
-    <message>
         <source>a wall takes at most 12 locking tabs, got %1</source>
         <translation>Siena aizņem ne vairāk kā 12 bloķēšanas cilnes, got %1</translation>
     </message>
@@ -59002,10 +58874,6 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>an Identifier of %1</source>
         <translation>Identifikators %1</translation>
-    </message>
-    <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>L ņem Miter, Butt vai Square: beigas %1 no %2 atbilst beigām %3</translation>
     </message>
     <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
@@ -61756,12 +61624,20 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>citam tāda paša veida elementam ir tāds pats izmērs: to malas nevar atšķirt</translation>
     </message>
     <message>
+        <source> and no </source>
+        <translation> un nav </translation>
+    </message>
+    <message>
         <source>%1 (before trial %2).mitcad</source>
         <translation>%1 (before trial %2).mitcad</translation>
     </message>
     <message>
         <source>%1 (before trial).mitcad</source>
         <translation>%1 (before trial).mitcad</translation>
+    </message>
+    <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L slēgtas telpas nav ne skaļruņa, ne porta, un tā ir izlaista.</translation>
     </message>
     <message>
         <source>%1 at 1 m/s (%2 m³/h of air)</source>
@@ -61776,12 +61652,292 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 binārais STL</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>%1 nevar atvērt šajā MitCad versijā; modelī tas paliek, kā ir, un to var tikai dzēst</translation>
+    </message>
+    <message>
         <source>%1 cannot be patterned or mirrored as a feature: it also cuts the window in its mating body; add a snap fit at each place instead</source>
         <translation>%1: šo darbību nevar pavairot rakstā vai spoguļot, jo tā arī izgriež logu pretķermenī; tā vietā pievienojiet fiksatoru katrā vietā</translation>
     </message>
     <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>%1 nevar ierakstīt: tā komponents nekur nav novietots; paslēpiet komponentu, lai eksportētu pārējos</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>%1 nevar ierakstīt: tā tīklā ir punkti bez pozīcijas; paslēpiet ķermeni, lai eksportētu pārējos</translation>
+    </message>
+    <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB no %2 līdz %3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB oktāvā</translation>
+    </message>
+    <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>%1 nedod kastei savu rezonansi</translation>
+    </message>
+    <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>%1 ir skaļrunis, kura nav pētījumā: izvēlieties šīs grupas skaļruņus vēlreiz</translation>
+    </message>
+    <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>%1 ir plāksne: vispirms noņemiet to</translation>
+    </message>
+    <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>%1 abās pusēs ir kastes gaiss: izvēlieties tā difuzora skaldnes komandā „Skaļruņa dati“, lai būtu zināma tā priekšpuse</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>%1 ir beigu vāciņš: vispirms noņemiet to</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>%1 ir vairāk nekā %2 filtri</translation>
+    </message>
+    <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>%1 nav rupjā soļa: norādiet arī soli</translation>
+    </message>
+    <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>%1 nav difuzora: izvēlieties difuzora skaldnes komandā „Skaļruņa dati“, lai MitCad zinātu, kas kustas</translation>
+    </message>
+    <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>%1 nav līknes, ko ietvert (%2)</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>%1 nav skaļruņa</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>%1 nav skaļruņa datu</translation>
+    </message>
+    <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>%1 nav plakanas puses aiz plāksnes tās skrūvēm</translation>
+    </message>
+    <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>%1 nav garuma parametra: vispirms izvēlieties modeļa parametru</translation>
+    </message>
+    <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>%1 krosoverā nav ne rezistora, ne spoles, ne kondensatora</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>%1 nav šķērsgriezuma, pēc kura griezt</translation>
+    </message>
+    <message>
         <source>%1 has no solved %2</source>
         <translation>%1: nav atrisināta elementa %2</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>%1 nav ko zondēt: tā attēlus pieprasa pēc frekvences</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>%1 garums ir %2 mm: %3 mm plāksne tā vietā neko no tā neatstāj</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>%1 veids ir %2, nevis %3: izvēlieties %4, lai to mainītu</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>%1 ir skandas pētījums</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>%1 ir skandas pētījums, kuram ir savs aprēķins</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>%1 ir skandas pētījums: tā attēlus pēc frekvences dod loudspeaker_picture</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>%1 ir pasīvais izstarotājs: tas nav pieslēgts nevienam pastiprinātājam</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>%1 ir rievprofils: piegriezums ir paredzēts caurulēm, stieņiem un sijām</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>%1 ir norādīts kā %2, par %3 % mazāk nekā %4, ko dod pārējās vērtības</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>%1 ir norādīts kā %2, par %3 % vairāk nekā %4, ko dod pārējās vērtības</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>%1 ir norādīts kā %2, par %3 dB mazāk nekā %4, ko dod pārējās vērtības</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>%1 ir norādīts kā %2, par %3 dB vairāk nekā %4, ko dod pārējās vērtības</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>%1 atrodas %2, nevis %3, kura ģeometriju ietver aploksne</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>%1 nav nevienā krosovera skaļruņu grupā</translation>
+    </message>
+    <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>%1 nav cilnes Būvniecība komponents</translation>
+    </message>
+    <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>%1 nav ne rāmis, ne rāmja elements</translation>
+    </message>
+    <message>
+        <source>%1 is no member</source>
+        <translation>%1 nav elements</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>%1 nav cilnes Būvniecība elements</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>%1 nav cilnē Būvniecība novietots elements</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>%1 nav cilnē Būvniecība novietots elements: rāmja plāksni liek uz šāda elementa</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>%1 nav garumā nogriezts profils: rāmja plāksni liek uz profila vai caurules</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>%1 nav profils vai caurule</translation>
+    </message>
+    <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>%1 nav skaldne, šķautne, virsotne, skices līkne vai punkts</translation>
+    </message>
+    <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>%1 nav skandas pētījums</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>%1 nav garumā nogriezts profils: galu piegriež pēc šāda profila</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>%1 nav garumā nogriezts profils: tam nav galu, ko piegriezt</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>%1 nav pieejams šajā MitCad versijā</translation>
+    </message>
+    <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>%1 nav avota komponentā: izvēlieties vēlreiz</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>%1 nav rāmī</translation>
+    </message>
+    <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>%1 nav aprēķināts pašreizējam modelim</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>%1 atrodas ārpus projekta</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>%1 ir izvēlēts vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>%1 aprēķina vienā piegājienā: to nevar pēc kāda laika apturēt un vēlāk turpināt</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>%1 neved nevienā slēgtā kastes kamerā</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>%1 ar galu nesaskaras ar cita elementa galu: salaiduma plāksne atrodas pāri divu vienā līnijā esošu elementu savienojumam</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>%1 nesaskaras ar citu elementu: gala plāksni pieskrūvē pie tāda</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2</source>
+        <translation>%1 drīkst būt ne vairāk kā %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>%1 drīkst būt ne vairāk kā %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>%1 jābūt lielākam par nulli un ne vairāk kā 1, saņemts %2</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>%1 nenorāda nevienu malu</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>%1, kas izvēlēts kā avots, vairs nav: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>%1, kas izvēlēts kā avots, vairs nav: izvēlieties vēlreiz</translation>
+    </message>
+    <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>%1 iet gar elementu: galu piegriež pēc elementa, ar kuru tas saskaras</translation>
+    </message>
+    <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>%1 brīvi stāv kamerā: abas tā difuzora puses ir vienā un tajā pašā gaisā</translation>
+    </message>
+    <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>%1 pārņem %2 skaļruņa datus</translation>
+    </message>
+    <message>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>%1 pārņem %2 plūsmas datus un skaļruņa datus</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>%1 pārņem %2 iegādātās preces un skaļruņa datus</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>%1 pārņem %2 iegādātās preces, plūsmas datus un skaļruņa datus</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>no %1 līdz %2 Hz, %3 oktāvā</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>%1 modeļa noteikumi neļauj citiem komponentiem uz to atsaukties: caurumi nevar tam sekot; atļaujiet atsauces no citiem</translation>
     </message>
     <message>
         <source>%1: %2a hollow loft that is closed, along a center line or through rails</source>
@@ -61800,6 +61956,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: iekšējais diametrs %2 diez vai ir pareizs; tas ir milimetros</translation>
     </message>
     <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: skaldnes, ko tas izmanto uz %2, ar šīm opcijām nav; tas paliek, atzīmēts kā bojāts, līdz ar opcijām skaldne atkal ir vai tam piešķir citu skaldni</translation>
+    </message>
+    <message>
         <source>%1: a head of %2 is hardly right; it is in meters</source>
         <translation>%1: spiediena augstums %2 diez vai ir pareizs; tas ir metros</translation>
     </message>
@@ -61808,12 +61968,36 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: zudumu koeficients %2 diez vai ir pareizs; tas attiecas uz ātrumu norādītajā diametrā</translation>
     </message>
     <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: detaļas vērtībai jābūt pozitīvai</translation>
+    </message>
+    <message>
         <source>%1: a roughness of %2 is hardly right; it is in millimeters</source>
         <translation>%1: raupjums %2 diez vai ir pareizs; tas ir milimetros</translation>
     </message>
     <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: šāda veida pētījums neuzskaita modeļa parametrus un neglabā rezultātus salīdzināšanai</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: ģeometrijas, ko tas izmanto, atjauninātajā komponentā vairs nav; tas paliek, atzīmēts kā bojāts, līdz tam piešķir citu ģeometriju</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: ģeometrijas, ko tas izmanto uz %2, ar šīm opcijām nav; tas paliek, atzīmēts kā bojāts, līdz tam piešķir citu ģeometriju</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: ģeometrijas, ko izmanto anotācija lapā %2, atjauninātajā komponentā vairs nav; tā paliek, atzīmēta kā bojāta, līdz tai piešķir citu ģeometriju</translation>
+    </message>
+    <message>
         <source>%1: its flows do not rise from point to point</source>
         <translation>%1: tā plūsmas nepieaug no punkta uz punktu</translation>
+    </message>
+    <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: tā masu nevar izmērīt: %2</translation>
     </message>
     <message>
         <source>%1: its positions do not rise from point to point</source>
@@ -61824,8 +62008,40 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1: tā daļas nepieaug no punkta uz punktu</translation>
     </message>
     <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: tikai skandas pētījumam ir porti, slāpējošais materiāls un krosovers</translation>
+    </message>
+    <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: skaļruņi ir citās grupās nekā tad, kad tas tika aprēķināts</translation>
+    </message>
+    <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: pielāgošanā pazuda filtrs</translation>
+    </message>
+    <message>
         <source>%1matching points of a loft along a center line</source>
         <translation>%1atbilstības punkti savienojumam gar vidusslīniju</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, tā Xmax ir %1</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>3 dB kritums</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° pa labi, dB</translation>
+    </message>
+    <message>
+        <source>60° to the right, dB</source>
+        <translation>60° pa labi, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° pa labi, dB</translation>
     </message>
     <message>
         <source>; generated by %1
@@ -61834,6 +62050,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>; izveidoja %1
 
 </translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>Difuzoru uzskata par stingu. Virs frekvences, kurā tā apkārtmērs ir divi viļņu garumi, tas svārstās pa daļām: norādiet tā izmērīto līkni komandā „Skaļruņa dati“.</translation>
     </message>
     <message>
         <source>A point: the corner&apos;s chamfer (%1) does not fit on its lines.</source>
@@ -61852,8 +62072,56 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Punkts: stūra rādiusam jābūt lielākam par nulli.</translation>
     </message>
     <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>No faila nolasītu jutību uzskata par dotu pie 2,83 V arī tad, ja failā domāts 1 W.</translation>
+    </message>
+    <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>Siena ir %1 mm aiz %2 iekšējā gala. Ja ports tur izliecas, izvēlieties tā iekšējā gala apmali.</translation>
+    </message>
+    <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Virs aptuveni %1 Hz %2 difuzors vairs nekustas kā viens veselums: tur labāka ir tā paša izmērītā līkne komandā „Skaļruņa dati“.</translation>
+    </message>
+    <message>
         <source>Accept the trial terms first.</source>
         <translation>Vispirms piekrītiet izmēģinājuma noteikumiem.</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>Aktīva aizture</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Aktīvs ekvalaizers</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Aktīvs pastiprinājums</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Aktīvs augstfrekvenču</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Aktīvs zemfrekvenču</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>Gaiss un sienas</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>„Gaiss un sienas“ neņem vērā noplūdes un berzi portā starp divām kamerām; kastes raksturlīknē ir abas. „Izstarojums“ neņem vērā noplūžu skaņu, jo nav zināms, kur tās ir.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Gaiss un sienas līdz</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Visi skaļruņi</translation>
     </message>
     <message>
         <source>An angle is measured between two lines: pick a line.</source>
@@ -61868,16 +62136,312 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Vismaz viens horizontālais laukums instrumentam ir pārāk šaurs un paliek, kāds ir: apstrādājiet to ar mazāku instrumentu.</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>Pamatnes plāksne</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Kastes raksturlīkne</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Kastes raksturlīkne, dB</translation>
+    </message>
+    <message>
+        <source>By Box Response</source>
+        <translation>Pēc kastes raksturlīknes</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>Pēc izstarojuma</translation>
+    </message>
+    <message>
         <source>Check the values against the supplier&apos;s data.</source>
         <translation>Pārbaudiet vērtības pēc piegādātāja datiem.</translation>
+    </message>
+    <message>
+        <source>Closed at the back</source>
+        <translation>Slēgts aizmugurē</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Slēgta, vienmērīga aizture</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Spoles stieple</translation>
+    </message>
+    <message>
+        <source>Cone area (Sd)</source>
+        <translation>Difuzora laukums (Sd)</translation>
+    </message>
+    <message>
+        <source>Connect half-lap</source>
+        <translation>Savienot: Puskoka pārlaidums</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Savienot: Iegremdējums</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Savienot: Iegriezums</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>%1 piegriezums noņemts</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>%1 piegriezums pēc %2</translation>
+    </message>
+    <message>
+        <source>Directivity index, dB</source>
+        <translation>Virziendarbības indekss, dB</translation>
     </message>
     <message>
         <source>Dissolve the mount of %1</source>
         <translation>Sadalīt %1 stiprinājumu</translation>
     </message>
     <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Netiek ņemti vērā kropļojumi, sasilusi skaņas spole, turbulence portā un telpa.</translation>
+    </message>
+    <message>
+        <source>Driver group</source>
+        <translation>Skaļruņu grupa</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Rediģēt %1 skaļruņa datus</translation>
+    </message>
+    <message>
         <source>Edit Flow Data of %1</source>
         <translation>Rediģēt %1 plūsmas datus</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>%2 gals %1 nenonāk līdz citam elementam: nav, pēc kā to piegriezt</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>%2 gals %1 nenonāk līdz %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>%2 gals %1 nesaskaras ar %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>%2 gals %1 nesniedzas līdz %3, un to nevar pagarināt: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>%2 galam %1 jau ir plāksne: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>%2 galam %1 ir plāksne: tā liekama uz taisna gala (nolīmeņojiet to vai vispirms noņemiet)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>%2 galam %1 ir beigu vāciņš: noņemiet to, pirms tur liekat plāksni</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>%2 gals %1 ir piegriezts: plāksne liekama uz taisna gala</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>%2 gals %1 ir piegriezts: beigu vāciņš liekams uz taisna gala</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>%2 gals %1 ir nogriezts slīpi: plāksne liekama uz taisna gala vai nolīmeņota</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>%2 gals %1 nav piegriezts</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>%2 gals %1 nesaskaras ar citu elementu: gala plāksni pieskrūvē pie tāda (pamatnes plāksni liek uz brīva gala)</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Gala plāksne</translation>
+    </message>
+    <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Ekvivalentais tilpums (Vas)</translation>
+    </message>
+    <message>
+        <source>Farthest from the target</source>
+        <translation>Vistālāk no mērķa</translation>
+    </message>
+    <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Ātrākais gaiss no 20 Hz uz augšu</translation>
+    </message>
+    <message>
+        <source>Fit %1 to Target</source>
+        <translation>Pielāgot %1 mērķim</translation>
+    </message>
+    <message>
+        <source>Flow resistivity</source>
+        <translation>Īpatnējā plūsmas pretestība</translation>
+    </message>
+    <message>
+        <source>Follow the initial folder</source>
+        <translation>Izmantot sākotnējo mapi</translation>
+    </message>
+    <message>
+        <source>Force factor (Bl)</source>
+        <translation>Spēka koeficients (Bl)</translation>
+    </message>
+    <message>
+        <source>Group delay, ms</source>
+        <translation>Grupas aizture, ms</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Augstais plaukts</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Augstais plaukts</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Caurums %1: neviena saraksta skrūve neder esošā cauruma vītnei; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Caurums %1: neviens skrūves izmērs neder komponenta caurumam; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Caurums %1: izvēlētā skrūve neder esošajam caurumam; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Caurums %1: komponenta caurums ir par šauru esošā cauruma skrūvei %2; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Caurums %1: esošajam caurumam ir vītne %2, kurai izvēlētais skrūves izmērs neder; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Caurums %1: esošajam caurumam nav vītnes, un tas neiet cauri; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Caurums %1: esošais caurums ir par šauru skrūvei %2; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Caurums %1: esošais caurums ir platāks par uzgriezni %2; tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Pretestības korekcija</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Pilnā pretestība pie pastiprinātāja %1, Ω</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Apgriezta polaritāte</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Tās rezonanse</translation>
+    </message>
+    <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Lielākais gājiens (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Lielākais gājiens no 20 Hz uz augšu</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Lielākais līmenis, dB</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Līmeņa samazinājums</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Līmenis priekšā, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Līmenis vidū</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Līmenis ar gaisu un sienām, dB</translation>
+    </message>
+    <message>
+        <source>List the Parts of %1</source>
+        <translation>Uzskaitīt %1 detaļas</translation>
+    </message>
+    <message>
+        <source>Loss factor</source>
+        <translation>Zudumu koeficients</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Skanda: kastes raksturlīkne, gaiss un sienas tajā un skaņa ap to</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Zemais plaukts</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Zemais plaukts</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Mazākā pilnā pretestība</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Mazākā pieļaujamā pilnā pretestība</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Apstrādāts šajā montāžā: komponenta modeļa noteikumi neļauj tam atsaukties uz citiem komponentiem.</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Izmērītā pilnā pretestība</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Izmērītais līmenis</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Mehāniskā pretestība (Rms)</translation>
+    </message>
+    <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Kustīgā masa (Mms)</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Paneļa svārstību forma</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Panelis, kas kustas visvairāk</translation>
     </message>
     <message>
         <source>Point %1: the corner&apos;s chamfer (%2) does not fit on its lines.</source>
@@ -61896,6 +62460,34 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Punkts %1: stūra rādiusam jābūt lielākam par nulli.</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q no absorbcijas</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q no noplūdēm</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q no portu berzes</translation>
+    </message>
+    <message>
+        <source>Radiation from and to</source>
+        <translation>Izstarojums no un līdz</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Nominālā pilnā pretestība</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Nominālā jauda</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Noņemt %1 skaļruņa datus</translation>
+    </message>
+    <message>
         <source>Remove Flow Data of %1</source>
         <translation>Noņemt %1 plūsmas datus</translation>
     </message>
@@ -61904,8 +62496,52 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Noņemt %1 stiprinājumu</translation>
     </message>
     <message>
+        <source>Resonance Correction</source>
+        <translation>Rezonanses korekcija</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Rezonanses frekvence (Fs)</translation>
+    </message>
+    <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Iestatīt %1 skaļruņa datus</translation>
+    </message>
+    <message>
         <source>Set Flow Data of %1</source>
         <translation>Iestatīt %1 plūsmas datus</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Rāda rezultātus vaicājumam “%1”</translation>
+    </message>
+    <message>
+        <source>Sound power, dB</source>
+        <translation>Skaņas jauda, dB</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Salaiduma plāksne</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Stāvviļņis</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Piekares padevība (Cms)</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Mērķis no un līdz</translation>
+    </message>
+    <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>Gaisa ātrums (%1) ir %2 m/s pie %3 Hz: virs %4 m/s to dzird kā troksni.</translation>
+    </message>
+    <message>
+        <source>The box stands</source>
+        <translation>Kaste stāv</translation>
     </message>
     <message>
         <source>The code that clamps the B head must be one block of printable characters.</source>
@@ -62068,6 +62704,26 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Kods, kas ieslēdz apakšvārpstas C asi, nosauc kaut ko, ko MitCad neaizpilda: dzinamās vārpstas kodos tikai %1.</translation>
     </message>
     <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Pašas spoles pretestība</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>%1 difuzors novirzās par %2 mm pie %3 Hz, pārsniedzot savu lielāko gājienu %4 mm.</translation>
+    </message>
+    <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Slāpējošais materiāls %1 nav nevienā kastes kamerā un ir izlaists.</translation>
+    </message>
+    <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Kastes zudumi ir parastas sākuma vērtības, nevis šīs kastes vērtības: mainiet tos, kad tās pilnā pretestība ir izmērīta.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>%1 izmērītais līmenis beidzas pie %2 Hz: virs tā rāda aprēķināto.</translation>
+    </message>
+    <message>
         <source>The pattern&apos;s first count must be at least 1.</source>
         <translation>Raksta pirmajam skaitam jābūt vismaz 1.</translation>
     </message>
@@ -62120,6 +62776,54 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Frēzes uzgaļa rādiusam jābūt lielākam par nulli.</translation>
     </message>
     <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Spraugu līdz %1 mm ap %2 rāmi uzskata par noblīvētu: tā jānoslēdz ar blīvi.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Instruments iet taisni uz leju pie X%1 Y%2 (un vēl citās vietās: %3): griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Instruments iet taisni uz leju pie X%1 Y%2 un vēl 1 vietā: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Instruments iet taisni uz leju pie X%1 Y%2: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Instruments iet taisni uz leju (vietas: %1): griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Instruments iet taisni uz leju 1 vietā: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</translation>
+    </message>
+    <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Sienas nes katra skaļruņa masu tā, kā uzzīmēti tā ķermeņi, ar to materiāliem: pārāk viegls vai pārāk smags uzzīmēts skaļrunis nobīda paneļu frekvences.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Sienas kustas</translation>
+    </message>
+    <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Sienu materiālus visos virzienos uzskata par vienādiem, arī koku, un līmētos savienojumus par viengabala. Īsts dēlis ir stingrāks šķiedru virzienā.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Sienu vibrācijas nav salīdzinātas ar mērījumiem: uztveriet paneļu frekvences un līmeņus kā aptuvenus.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Virziens uz klausītāju</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Virziens augšup</translation>
+    </message>
+    <message>
         <source>This post has no command for a clockwise spindle.</source>
         <translation>Šim postprocesoram nav komandas vārpstas griešanai pulksteņrādītāja virzienā.</translation>
     </message>
@@ -62140,6 +62844,38 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>Šim postprocesoram nav komandas dzesēšanas šķidruma miglai.</translation>
     </message>
     <message>
+        <source>Use Source Name of %1</source>
+        <translation>Izmantot avota nosaukumu: %1</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Ar portu, nedaudz nevienmērīga</translation>
+    </message>
+    <message>
+        <source>Voice coil diameter</source>
+        <translation>Skaņas spoles diametrs</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Skaņas spoles induktivitāte (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Skaņas spoles pretestība (Re)</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Sienas attiecībā pret skaļruņiem, dB</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Metināt rāmi</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Ja ir vairākas skaļruņu grupas, paneļa ātrums ir katras grupas devuma summa: panelis kustas ne vairāk par to.</translation>
+    </message>
+    <message>
         <source>a %1 entity cannot be measured: a selection is a face, edge, vertex, body, plane, axis, point, sketch curve or sketch point</source>
         <translation>%1 elementu nevar izmērīt: atlase ir skaldne, mala, virsotne, ķermenis, plakne, ass, punkts, skices līkne vai skices punkts</translation>
     </message>
@@ -62148,8 +62884,80 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>%1 tipa rāmim nav augstuma (tas ir tikai režģa, pēdas vai vārpstas rāmim)</translation>
     </message>
     <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>%1 savieno divus elementus: izvēlieties otro</translation>
+    </message>
+    <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>Linkwitz-Riley filtrs ir otrās vai ceturtās kārtas</translation>
+    </message>
+    <message>
         <source>a Tangent constraint at an end of the path ties it to other geometry: make that end Tangent or delete the constraint, then convert</source>
         <translation>Tangenses ierobežojums trajektorijas galā saista to ar citu ģeometriju: padariet šo galu tangentu vai dzēsiet ierobežojumu, pēc tam pārveidojiet</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>joslas filtram jābeidzas augstākā frekvencē, nekā tas sākas</translation>
+    </message>
+    <message>
+        <source>a body has two damping materials</source>
+        <translation>ķermenim ir divi slāpējošie materiāli</translation>
+    </message>
+    <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>ķermeni norāda ar tā nosaukumu vai ar tā nosaukumu un eksemplāru</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>ķermenis nav %1 ķermenis</translation>
+    </message>
+    <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>skrūves caurums nesniedzas līdz elementam</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>%1 mm skrūve ir pārāk īsa tam, ko tā satur kopā</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>skrūves galva nepieguļ plāksnei plakani</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>kamerā nav gaisa</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>kameras slāpējošajam materiālam vajadzīga īpatnējā plūsmas pretestība, un tas nevar aizpildīt vairāk par kameru</translation>
+    </message>
+    <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>komponents ir driver vai passive_radiator</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>komponents ir piestiprināts pie skaldnes: place pieņem malas, attālumus un leņķi</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>komponentu stiprina pie plakanas skaldnes: noklikšķiniet uz tādas</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>komponentu nestiprina pie sevis paša: noklikšķiniet uz cita komponenta skaldnes</translation>
+    </message>
+    <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>difuzoram vajadzīgs virziens, kurā kustēties</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>difuzora skaldnes kastē neatbilst tā kustīgajam laukumam: pārbaudiet tā skaldnes un virzienu</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>difuzoram, porta mutei vai panelim nav skaldnes uz ārējās virsmas</translation>
     </message>
     <message>
         <source>a constraint ties the path to other geometry: delete it first, then convert</source>
@@ -62158,6 +62966,26 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a construction plane, axis or point it uses is in another component, linked there so it follows that datum and its component&apos;s placement</source>
         <translation>palīgplakne, ass vai punkts, ko tā izmanto, ir citā komponentā, tur piesaistīts, lai sekotu šai bāzei un tā komponenta novietojumam</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>piegriezumu veic pēc cita elementa: izvēlieties to</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>piegriezta gala šablons nav izklājums, un tam skaldni nenorāda</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>skrūve ar iegremdējamu galvu neiederas plāksnes gludajā caurumā: izvēlieties citu skrūvi</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>slāpējošajam materiālam vajadzīga īpatnējā plūsmas pretestība, kas lielāka par nulli</translation>
+    </message>
+    <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>virzienam jābūt galīgam, un tas nedrīkst būt nulle</translation>
     </message>
     <message>
         <source>a draft from a parting line on both sides of it has no other side to choose</source>
@@ -62178,6 +63006,34 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a drilling cycle in polar coordinate interpolation</source>
         <translation>urbšanas cikls polāro koordinātu interpolācijā</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>krosovera skaļruņu grupai nav nosaukuma</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>skaļrunim nav raksturlīknes dažās krosovera frekvencēs</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>skaļrunim nav skaņas kādā mērķa frekvencē</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>skaļrunis ir slēgts aizmugurē vai nav: true vai false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>skaļrunis krosoverā ir divreiz</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>skaļrunis vai ports atveras kamerā, kuras nav</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>skaļruņa faila paplašinājums ir .wdr, .frd vai .zma</translation>
     </message>
     <message>
         <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
@@ -62204,8 +63060,40 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>R2000 vai R2004 failā nav daudzvadlīniju un daudzvadlīniju stilu</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>filtram ir %1 detaļas un %2 vērtības tām</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>filtrs ir no pirmās līdz ceturtajai kārtai</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>filtra frekvencei, pilnajai pretestībai un labumam jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
         <source>a fold: its line a line of its sketch, the side that stays, its direction and its place against the line from its faces on the stored bodies</source>
         <translation>locījums: tā līnija – skices līnija; puse, kas paliek uz vietas, virziens un vieta attiecībā pret līniju – no tā skaldnēm saglabātajos ķermeņos</translation>
+    </message>
+    <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>rāmja plāksnes montāžas rāmji ir tās balstvirsma, bolt1, nut1 un tā tālāk, viens pāris katram caurumam</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>frekvence nav lielāka par nulli</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>frekvence ir ārpus diapazona, kuram aprēķināts gaiss iekšpusē</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>frekvencei jābūt lielākai par nulli</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>frekvencei blakus vajadzīga vērtība</translation>
     </message>
     <message>
         <source>a guide curve of it is not a sketch read</source>
@@ -62214,6 +63102,50 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>a guide curve of it was not read</source>
         <translation>viena no tās vadlīknēm nav nolasīta</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>stūra plāksnei nav caurumu</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>stūra plāksne savieno divus elementus</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>stūra plāksne atrodas divu elementu stūrī: %1 tur nesaskaras ar citu elementu</translation>
+    </message>
+    <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>caurums izlaužas cauri skaldnes malai</translation>
+    </message>
+    <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>caurums ir %1 mm no plāksnes malas: vajadzīgi vismaz %2 mm</translation>
+    </message>
+    <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>caurums skar elementa sienu</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>plāksnes caurums nesniedzas līdz %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>aiz plāksnes cauruma nekā nav</translation>
+    </message>
+    <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>esošs caurums nav pietiekami dziļš skrūvei: tas nesaņem skrūvi</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>esošs caurums ir par platu izvēlētajam caurumam: iestatiet Caurums uz Automātiski, lai to izmantotu, kāds tas ir, vai izvēlieties lielāku izmēru</translation>
+    </message>
+    <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Iegremdējums: viena elementa galam jāsaskaras ar otra sānu, bet šie elementi krustojas</translation>
     </message>
     <message>
         <source>a later feature, such as a joint, moves the picked geometry relative to the sketch&apos;s component, so a linked projection would not stay where the geometry is shown: project it without Projection Link</source>
@@ -62228,16 +63160,136 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>ceļa %1 likumam nav avota</translation>
     </message>
     <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>līmenim jābūt starp -300 un 300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>līmeņa samazinājums, aizturfiltra dziļums un aizture nedrīkst būt mazāki par nulli</translation>
+    </message>
+    <message>
         <source>a local section is cut in a base, projected or auxiliary view</source>
         <translation>lokālais šķēlums tiek veidots pamatskatā, projicētā skatā vai palīgskatā</translation>
+    </message>
+    <message>
+        <source>a loss must be zero or more</source>
+        <translation>zudumam jābūt nullei vai lielākam</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>skandas pētījumam ir savs aprēķins</translation>
     </message>
     <message>
         <source>a measured mass of the inserted design is left out: what it was set on is not in the copy</source>
         <translation>ievietotā modeļa izmērītā masa ir izlaista: tā, kam tā bija iestatīta, kopijā nav</translation>
     </message>
     <message>
+        <source>a member is not cut to itself</source>
+        <translation>elementu negriež pēc paša elementa</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>piegriezuma elementa vairs nav</translation>
+    </message>
+    <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>sienu svārstību forma nekustina visas sienas</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>sienu svārstību formai vajadzīga frekvence un masa, kas lielāka par nulli</translation>
+    </message>
+    <message>
         <source>a mount frame&apos;s body is not in the component</source>
         <translation>montāžas rāmja ķermenis nav komponentā</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>stiprinājuma caurums ir aiz skaldnes malas vai virs tās atvēruma: pārvietojiet komponentu vai iestatiet Caurums uz Nav</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>stiprinājuma caurums ir aiz skaldnes malas vai virs tās atvēruma: tur caurumu neveido</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>uz esoša cauruma novietots stiprinājuma caurums vairs netiek izmantots: novietojiet komponentu vēlreiz</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>piestiprināts komponents guļ uz skaldnes: place nepieņem nobīdi, apgriešanu vai līdzināšanu</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>tos ierakstīja jaunāka programmas versija</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>paneļa skaldne kastes iekšpusē neatrodas uz kastes sienām</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>pasīvais izstarotājs nevar būt slēgts aizmugurē: to kustina kastes gaiss</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>pasīvajam izstarotājam nav %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>pasīvajam izstarotājam nav skaņas spoles</translation>
+    </message>
+    <message>
+        <source>a picked curve has no size</source>
+        <translation>izvēlētai līknei nav izmēra</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>izvēlētai ķermeņa skaldnei nav virsmas, ko pārņemt</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>izvēlētas ķermeņa skaldnes vairs nav</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>izvēlētai ķermeņa %1 skaldnei nav virsmas, ko pārņemt</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>izvēlētas ķermeņa %1 skaldnes vairs nav</translation>
+    </message>
+    <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>vietu uz skaldnes mēra no divām tās malām: norādiet abas</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>plāksnes griezumu veido rāmja plāksne</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>plāksnei nav caurumu vai ir 2, 4, 6 vai 8 caurumi</translation>
+    </message>
+    <message>
+        <source>a plate joins two different members</source>
+        <translation>plāksne savieno divus dažādus elementus</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>pēc plaknes nolīmeņotai plāksnei norāda šo plakni</translation>
+    </message>
+    <message>
+        <source>a port has no name</source>
+        <translation>portam nav nosaukuma</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>portam vajadzīga atvere un garums</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>porta ārējai mutei nav skaldnes gaisa tīklā</translation>
     </message>
     <message>
         <source>a rapid (G0) in cylindrical interpolation, which the control does not take</source>
@@ -62288,6 +63340,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>viens no tās šķērsgriezumiem nav nolasīts</translation>
     </message>
     <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>atlasīta skaldne nav plakana: atlasiet divas viena ķermeņa paralēlas plakanas skaldnes</translation>
+    </message>
+    <message>
         <source>a selection is an entity (&quot;kind&quot;, &quot;owner&quot;, &quot;name&quot;, &quot;occurrence&quot;) or fields (&quot;body&quot; with &quot;face&quot;, &quot;edge&quot; or &quot;vertex&quot;, &quot;datum&quot;, or &quot;sketch&quot; with &quot;curve&quot; or &quot;point&quot;, with &quot;occurrence&quot;), not both</source>
         <translation>atlase ir vai nu objekts (&quot;kind&quot;, &quot;owner&quot;, &quot;name&quot;, &quot;occurrence&quot;), vai lauki (&quot;body&quot; ar &quot;face&quot;, &quot;edge&quot; vai &quot;vertex&quot;, &quot;datum&quot;, vai &quot;sketch&quot; ar &quot;curve&quot; vai &quot;point&quot;, ar &quot;occurrence&quot;), nevis abi</translation>
     </message>
@@ -62304,6 +63360,14 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>līkums pēc skices uz loksnes, ko nav izveidojis nolasīts plakans pamatnes atloks, vēl netiek pārveidots</translation>
     </message>
     <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>rievas garums ir lielāks par tās platumu</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>rievas uzgrieznis iet cilnes Būvniecība profila rievā: šeit izvēlieties Urbt vai Ar vītni</translation>
+    </message>
+    <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
         <translation>ciets ķermenis %1 izmanto profilus, nevis %2 (%3) līkni: tikai virsma %4 izvelk līknes modelēšanas darbības līkni</translation>
     </message>
@@ -62312,12 +63376,24 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>ciets ķermenis %1 izmanto skiču profilus: līknes modelēšanas darbības līkni var pārvērst tikai virsmā; izveidojiet virsmu vai uzzīmējiet profilu skicē</translation>
     </message>
     <message>
+        <source>a splice plate joins two members</source>
+        <translation>salaiduma plāksne savieno divus elementus</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>salaiduma plāksne atrodas uz plakanas puses: apaļam elementam tādas nav (savienojiet to ar gala plāksnēm)</translation>
+    </message>
+    <message>
         <source>a spline of it keeps the points it was drawn through but no curve</source>
         <translation>viens no tās splainiem saglabā punktus, caur kuriem tas tika vilkts, bet ne līkni</translation>
     </message>
     <message>
         <source>a surface finish symbol on the sheet has its finish, a place, a height and its colors only</source>
         <translation>virsmas raupjuma simbolam uz lapas ir tikai tā raupjums, novietojums, augstums un krāsas</translation>
+    </message>
+    <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>virsmai ir trijstūris, kas nav trijstūris</translation>
     </message>
     <message>
         <source>a table on the sheet has its rows, columns and cells, a place, a text height and its colors only</source>
@@ -62356,6 +63432,18 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>instrumenta maiņa noliektajā darba plaknē</translation>
     </message>
     <message>
+        <source>a value is missing</source>
+        <translation>trūkst vērtības</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>pielāgojamās vērtības nav krosoverā</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>pielāgojamajai vērtībai vajadzīga apakšējā un augšējā robeža</translation>
+    </message>
+    <message>
         <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
         <translation>virsotne atkal atrasta pēc izmaiņām objektā %1. MitCad tās vietā izmantoja atrasto virsotni; Automātiskā labošana iezīmes konteksta izvēlnē ieraksta šo virsotni iezīmē un notīra šo brīdinājumu</translation>
     </message>
@@ -62380,6 +63468,18 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>sienas aizmugurējā mala atrodas %1 mm no vietas, kur tā būtu taisnā leņķī aiz priekšējās malas</translation>
     </message>
     <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>sienai, grīdai vai simetrijas plaknei vajadzīgs virziens</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>aprēķina metode nav zināma</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>metinājums savieno divus komponentus: izvēlieties citu elementu vai visu rāmi</translation>
+    </message>
+    <message>
         <source>added after %1</source>
         <translation>pievienots pēc %1</translation>
     </message>
@@ -62388,8 +63488,20 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>pievienots sākumā</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>pie lielas sienas</translation>
+    </message>
+    <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>visi tās mezgli ir vienādi, tāpēc tai nav garuma</translation>
+    </message>
+    <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>pastiprinātāja kanālam nav skaļruņa</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>pastiprinātāja kanāls norāda skaļruni, kura nav</translation>
     </message>
     <message>
         <source>an annotation of the inserted design is left out: it refers to geometry that is not in the copy</source>
@@ -62440,8 +63552,28 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>vienādojuma līkne: līkne neeksistē</translation>
     </message>
     <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>esošā cauruma, uz kura novietots komponents, vairs nav: novietojiet komponentu vēlreiz</translation>
+    </message>
+    <message>
         <source>an image of the inserted design is left out: it lies on geometry that is not in the copy</source>
         <translation>ievietotā modeļa attēls ir izlaists: tas atrodas uz ģeometrijas, kuras kopijā nav</translation>
+    </message>
+    <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>pilnā pretestība nedrīkst pārsniegt miljonu omu</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>pretestības korekcijai vajadzīga skaļruņu skaņas spoles induktivitāte (Le)</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>pilnajai pretestībai jābūt lielākai par nulli</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>oktāvā ir 1, 2, 3, 4, 6, 8, 12, 16, 24 vai %1 frekvences</translation>
     </message>
     <message>
         <source>an offset has no text</source>
@@ -62466,6 +63598,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>another offset holds that view along that direction already: edit or remove that one</source>
         <translation>cita nobīde jau tur šo skatu šajā virzienā: rediģējiet vai noņemiet to</translation>
+    </message>
+    <message>
+        <source>another one</source>
+        <translation>cits</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -62620,8 +63756,20 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
         <translation>kā izvēlēts</translation>
     </message>
     <message>
+        <source>as drawn</source>
+        <translation>kā uzzīmēts</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>kā uzzīmēts, pēc parametra %1</translation>
+    </message>
+    <message>
         <source>as in the latest version</source>
         <translation>Kā jaunākajā versijā</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>tik skaļi, cik skaļruņi var sekot</translation>
     </message>
     <message>
         <source>as rigid as-built joints to its component&apos;s own geometry</source>
@@ -63562,6 +64710,10 @@ MitCad komponentu bibliotēka (%2). Iegūstiet to programmā MitCad, izvēloties
     <message>
         <source>body %1 is named %2, in the design %3</source>
         <translation>Korpusa %1 nosaukums ir %2, modelī %3</translation>
+    </message>
+    <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>ķermenis %1 nav %2 ķermenis</translation>
     </message>
     <message>
         <source>body %1 is not a mesh body; mesh_stats counts a mesh body&apos;s triangles</source>
@@ -65026,6 +66178,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>klases ligzda pārāk dziļi pie %1</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>noklikšķiniet uz plakanas skaldnes vai profila sāna, pie kā stiprināt komponentu</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>noklikšķiniet uz skaldnes vietā, kur jābūt komponentam</translation>
+    </message>
+    <message>
         <source>clipping boundary</source>
         <translation>apgriešanas robeža</translation>
     </message>
@@ -65218,6 +66378,10 @@ ament_package()
     <message>
         <source>component %1 is cut in its own definition; include it at the context occurrence %2</source>
         <translation>komponents %1 ir sagriezts savā definīcijā; iekļaut to konteksta rašanās vietā %2</translation>
+    </message>
+    <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>komponents %1 (%2) ir piegriezta gala šablons: tam skaldni un atzīmes nenorāda</translation>
     </message>
     <message>
         <source>component %1: the name is empty</source>
@@ -65716,8 +66880,16 @@ ament_package()
         <translation>kopijas, kas stāv uz ķermeņa</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>kopija %1 neder: %2</translation>
+    </message>
+    <message>
         <source>copy %1 is listed more than once</source>
         <translation>Kopēt %1 ir uzskaitīti vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>%2 kopija %1 nenonāk ne uz vienas tā komponenta plakanas skaldnes, pie kura tā ir piestiprināta, ne uz profila sāna</translation>
     </message>
     <message>
         <source>copy 0 is the original and cannot be skipped</source>
@@ -65764,6 +66936,10 @@ ament_package()
         <translation>stūra atloks</translation>
     </message>
     <message>
+        <source>corner size</source>
+        <translation>stūra izmērs</translation>
+    </message>
+    <message>
         <source>corner_relief.depth: the file has none (MitCad does not use it)</source>
         <translation>corner_relief.depth: failam nav neviena (MitCad to neizmanto)</translation>
     </message>
@@ -65786,6 +66962,10 @@ ament_package()
     <message>
         <source>corners is mitre, butt or none, not %1</source>
         <translation>stūri ir mitre, muca vai neviens, nevis %1</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>%1 mm stūri neietilpst uz %2 x %3 mm plāksnes</translation>
     </message>
     <message>
         <source>corners where three roundings meet are setback patches (G2 corners in the file)</source>
@@ -66176,6 +67356,10 @@ ament_package()
         <translation>cut_scope.context ir jānosauc ekstrūzijas īpašnieka komponents</translation>
     </message>
     <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>cut_scope.follows ir paredzēts skaidri norādītam tvērumam</translation>
+    </message>
+    <message>
         <source>cut_scope.initialize_on_cut must be resolved before Cut</source>
         <translation>cut_scope.initialize_on_cut ir jāatrisina pirms Cut</translation>
     </message>
@@ -66258,6 +67442,10 @@ ament_package()
     <message>
         <source>data stream without compressed records</source>
         <translation>Datu plūsma bez saspiestiem ierakstiem</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>dati, ko šī MitCad versija nevar parādīt</translation>
     </message>
     <message>
         <source>dataset is only for create_material</source>
@@ -66800,6 +67988,14 @@ ament_package()
         <translation>urbti no %1 sejas %2 mm attālumā no tās skices plaknes, fiksētās vietās</translation>
     </message>
     <message>
+        <source>driver data</source>
+        <translation>skaļruņa dati</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>izlaisti skaļruņa dati komponentiem, kuru nav modelī</translation>
+    </message>
+    <message>
         <source>duration is 0 minutes</source>
         <translation>Ilgums ir 0 minūtes</translation>
     </message>
@@ -66856,8 +68052,20 @@ ament_package()
         <translation>Katra divu rādiusu mala ir ar savu mainīgu rādiusu, kas apgriezts uz malām bez sākuma virsotnes</translation>
     </message>
     <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>katrai difuzora skaldnei vajadzīgs galīgs punkts un virziens ar garumu 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>katrai difuzora skaldnei vajadzīgs punkts un virziens</translation>
+    </message>
+    <message>
         <source>each face radiates as if it saw only the surroundings: where faces see each other, as in fins, channels and cavities, the bodies get warmer than shown, their rise up to about twice as large</source>
         <translation>katra skaldne izstaro tā, it kā redzētu tikai apkārtni: kur skaldnes redz cita citu, piemēram, ribās, kanālos un dobumos, ķermeņi sasilst vairāk, nekā parādīts, un to sasilšana ir līdz aptuveni divreiz lielāka</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>katrai izmērītajai pilnajai pretestībai jābūt lielākai par nulli</translation>
     </message>
     <message>
         <source>each of its points has one reference or none</source>
@@ -66886,6 +68094,10 @@ ament_package()
     <message>
         <source>each row of a crease table needs an allowance or a deduction, not both</source>
         <translation>katrai rindiņai no kroku tabulas ir nepieciešama piemaksa vai atskaitījums, nevis abi</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>katrai izmērītās līknes (%1) vērtībai jābūt skaitlim</translation>
     </message>
     <message>
         <source>each weld&apos;s length must be greater than zero, got %1</source>
@@ -67078,6 +68290,10 @@ ament_package()
     <message>
         <source>edge count %1 beyond the data</source>
         <translation>Mala skaits %1 ārpus datiem</translation>
+    </message>
+    <message>
+        <source>edge distance</source>
+        <translation>attālums līdz malai</translation>
     </message>
     <message>
         <source>edge extension</source>
@@ -67468,22 +68684,6 @@ ament_package()
         <translation>beigām %1 nav apgriezts: %2</translation>
     </message>
     <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>end %1 no %2 ir gala vāciņš: tas iet uz kvadrātveida galu (noņemiet vāciņu vispirms)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>End %1 no %2 ir slīpi: gala vāciņš iet uz kvadrātveida galu</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>End %1 no %2 ir sagriezts: gala vāciņš iet uz kvadrātveida galu (kvadrātveidā ar Ends vispirms)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>End %1 no %2 neatbilst nevienam citam profilam %3 mm robežās</translation>
-    </message>
-    <message>
         <source>end %1 square (its trim&apos;s neighbor in line, or a cut through it)</source>
         <translation>end %1 kvadrātveida (tā apdares kaimiņš līnijā, vai griezums caur to)</translation>
     </message>
@@ -67496,32 +68696,12 @@ ament_package()
         <translation>End %1 apgriezts līdz tās kaimiņa diviem gabaliem (%2)</translation>
     </message>
     <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>end %1&apos;s cut back ir jābūt nullei vai vairāk</translation>
-    </message>
-    <message>
         <source>end %1: its stored end face is %2 mm off its trim&apos;s %3 (flags %4); cut along the stored face</source>
         <translation>end %1: tā uzglabātā gala virsma ir %2 mm no tās apdares %3 (karodziņi %4); sagriež gar uzglabāto virsmu</translation>
     </message>
     <message>
         <source>end %1: its trim is not read (%2); cut along its stored end face</source>
         <translation>end %1: tā apdare nav nolasīta (%2); sagriezta gar tās saglabāto gala virsmu</translation>
-    </message>
-    <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>beigām %1: griezums neatbilst komponentam</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>beigas %1: griezums neatstāj neko no komponenta</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>%1. gada beigas: izgrieztās ķermeņa daļas; pirmais gabals tiek saglabāts</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>End %1: griešanas leņķis ir %2 grādi; tas ir no 0 līdz 89</translation>
     </message>
     <message>
         <source>end cap edge</source>
@@ -67536,10 +68716,6 @@ ament_package()
         <translation>gala atloks</translation>
     </message>
     <message>
-        <source>end flat</source>
-        <translation>end flat</translation>
-    </message>
-    <message>
         <source>end ports</source>
         <translation>gala porti</translation>
     </message>
@@ -67550,10 +68726,6 @@ ament_package()
     <message>
         <source>end radius</source>
         <translation>gala rādiuss</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>beigt pāreju</translation>
     </message>
     <message>
         <source>end wall</source>
@@ -67788,6 +68960,14 @@ ament_package()
         <translation>visas modeļa brīvības pakāpes ir noturētas: nav ko aprēķināt</translation>
     </message>
     <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>visi kastes skaļruņi un porti ir vērsti augšup vai lejup: izvēlieties virzienu uz klausītāju pētījuma iestatījumos</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>katram skaļrunim jābūt pieslēgtam vienam pastiprinātāja kanālam</translation>
+    </message>
+    <message>
         <source>every face of %1 to have an area of %2 or more, got %3 for %4</source>
         <translation>katra seja %1, lai būtu platība %2 vai vairāk, got %3 par %4</translation>
     </message>
@@ -67798,6 +68978,14 @@ ament_package()
     <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>katrs ceļa savienojums ir ass stūris: nav divu vai vairāku daļu posma, ko pārveidot</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>visi savienojumi ir saskrūvēti: nav ko metināt</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>visi savienojumi jau ir sametināti</translation>
     </message>
     <message>
         <source>every occurrence where it was after the refused %1</source>
@@ -68352,6 +69540,10 @@ ament_package()
         <translation>skaldnes, lai sagrieztu</translation>
     </message>
     <message>
+        <source>face to set the radius of</source>
+        <translation>skaldne, kurai iestata rādiusu</translation>
+    </message>
+    <message>
         <source>face width</source>
         <translation>skaldnes platums</translation>
     </message>
@@ -68500,6 +69692,10 @@ ament_package()
         <translation>Aizvietojamās skaldnes</translation>
     </message>
     <message>
+        <source>faces to set the distance of</source>
+        <translation>skaldnes, starp kurām iestata attālumu</translation>
+    </message>
+    <message>
         <source>faces to split</source>
         <translation>skaldnes, lai sadalītu</translation>
     </message>
@@ -68518,6 +69714,10 @@ ament_package()
     <message>
         <source>faces with their own thickness need an inside or an outside thickness</source>
         <translation>skaldnēm ar savu biezumu ir nepieciešams iekšējais vai ārējais biezums</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>skaldnes, šķautnes un punkti ir paredzēti formai Kaste; aptītai aploksnei der komponents vai ķermeņi</translation>
     </message>
     <message>
         <source>facet line %1</source>
@@ -68920,10 +70120,6 @@ ament_package()
         <translation>slīps griezums</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>plakans gals</translation>
-    </message>
-    <message>
         <source>flat end mill</source>
         <translation>Plakanā gala frēze</translation>
     </message>
@@ -68950,10 +70146,6 @@ ament_package()
     <message>
         <source>flat patterns deleted: %1</source>
         <translation>Izdzēsto plakano rakstu skaits: %1</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>plakans sākums</translation>
     </message>
     <message>
         <source>flat_patterns[%1]: a body is listed more than once</source>
@@ -69500,6 +70692,10 @@ ament_package()
         <translation>Norādiet kalibrācijas divus `points` vai divus `pixels`</translation>
     </message>
     <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>norādiet aplūkojamos datus vai komponentu, nevis abus</translation>
+    </message>
+    <message>
         <source>give the decal&apos;s image: its `path` or its `data`</source>
         <translation>Norādiet uzlīmes attēlu: tā `path` vai `data`</translation>
     </message>
@@ -69678,6 +70874,10 @@ ament_package()
     <message>
         <source>grip %1 is not a finite point</source>
         <translation>Grip %1 nav gala punkts</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>saduršuves tiek attēlotas kā kosmētiskie metinājumi: cieta šuve iegrieztos abos tās komponentos</translation>
     </message>
     <message>
         <source>grooving tool</source>
@@ -70072,6 +71272,10 @@ ament_package()
         <translation>Caurumu tips %1 netiek atbalstīts</translation>
     </message>
     <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>caurumi %1 mm no malām neietilpst uz plāksnes</translation>
+    </message>
+    <message>
         <source>hollow rectangular</source>
         <translation>Dobs taisnstūra formas</translation>
     </message>
@@ -70272,6 +71476,10 @@ ament_package()
         <translation>grupas definīcijā (nav novietots tur, kur tas ir)</translation>
     </message>
     <message>
+        <source>in a large wall</source>
+        <translation>lielā sienā</translation>
+    </message>
+    <message>
         <source>in a plane at right angles to the hole&apos;s axis</source>
         <translation>plaknē taisnā leņķī pret cauruma asi</translation>
     </message>
@@ -70330,6 +71538,10 @@ ament_package()
     <message>
         <source>in the group %1</source>
         <translation>Grupā %1</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>brīvā dabā</translation>
     </message>
     <message>
         <source>in version %1</source>
@@ -70426,6 +71638,10 @@ ament_package()
     <message>
         <source>inner boundary length %1 mm</source>
         <translation>iekšējās robežas garums %1 mm</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>iekšējā stūra griezums</translation>
     </message>
     <message>
         <source>inner diameter %1 mm</source>
@@ -70546,6 +71762,10 @@ ament_package()
     <message>
         <source>integer coding without its common value</source>
         <translation>veselu skaitļu kodējums bez kopējās vērtības</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>pārtrauktiem metinājumiem ir gan garums, gan solis</translation>
     </message>
     <message>
         <source>internal geometry</source>
@@ -70894,6 +72114,10 @@ ament_package()
     <message>
         <source>it came in as a mesh body, which Convert Mesh cannot make a solid</source>
         <translation>tas nāca kā acs ķermeni, kas Convert Mesh nevar padarīt cietu</translation>
+    </message>
+    <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>to nevar piestiprināt tur, kur to novieto masīvs: tas atrodas ārpus skaldnes vai ir sasvērts</translation>
     </message>
     <message>
         <source>it cannot be placed where its component is: %1</source>
@@ -71570,6 +72794,10 @@ ament_package()
     <message>
         <source>it is too large</source>
         <translation>tas ir pārāk liels</translation>
+    </message>
+    <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>tas ir pārāk liels skaļruņa failam</translation>
     </message>
     <message>
         <source>it is twisted by more than 45°</source>
@@ -73480,6 +74708,10 @@ ament_package()
         <translation>Imports pārtraukts</translation>
     </message>
     <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>tā iekšējais gals nav atrasts: izvēlieties arī iekšējā gala apmali</translation>
+    </message>
+    <message>
         <source>its input (record %1) is not on the timeline</source>
         <translation>Tās ievade (ieraksts %1) nav uz laika skalas</translation>
     </message>
@@ -73676,6 +74908,10 @@ ament_package()
         <translation>tās materiāla puse nav atšifrēta</translation>
     </message>
     <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>tā izmērītajai līknei (%1) nav punkta pie %2 Hz, no kura tā jālieto</translation>
+    </message>
+    <message>
         <source>its member did not come in</source>
         <translation>Tās loceklis neienāca</translation>
     </message>
@@ -73690,6 +74926,10 @@ ament_package()
     <message>
         <source>its members start in different components</source>
         <translation>Tās dalībnieki sāk dažādās sastāvdaļās</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>tā atmiņā elementiem nepietika vietas</translation>
     </message>
     <message>
         <source>its mesh bodies: %1</source>
@@ -73714,10 +74954,6 @@ ament_package()
     <message>
         <source>its mesh is not closed (%1): %2</source>
         <translation>Tās acs nav slēgta (%1): %2</translation>
-    </message>
-    <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>tā tīklam vajadzētu vairāk elementu, nekā tīkla ģenerators veido: izmantojiet lielāku elementa izmēru</translation>
     </message>
     <message>
         <source>its mesh&apos;s points must be numbers</source>
@@ -74372,6 +75608,18 @@ ament_package()
         <translation>tā rezultāts ir faila, bet kodols ģeometrijas pārbaudītājs atrod %1 nederīgu</translation>
     </message>
     <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>tā apmale neatrodas vienā plaknē</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>tā apmale neko neietver</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>tā apmalei nav punktu</translation>
+    </message>
+    <message>
         <source>its riser %1 is not a line</source>
         <translation>Tās stāvvads %1 nav līnija</translation>
     </message>
@@ -74592,6 +75840,10 @@ ament_package()
         <translation>Tās skice nav novērtēta</translation>
     </message>
     <message>
+        <source>its sketch does not have it</source>
+        <translation>tā skicē tā nav</translation>
+    </message>
+    <message>
         <source>its sketch does not hold one bend line alone: not translated yet</source>
         <translation>tā skicē nav tikai viena locījuma līnija: vēl netiek pārveidots</translation>
     </message>
@@ -74802,10 +76054,6 @@ ament_package()
     <message>
         <source>its surface&apos;s triangles and faces do not match</source>
         <translation>tā virsmas trijstūri un skaldnes neatbilst</translation>
-    </message>
-    <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>tā virsma, sadalīta elementu izmēros, ir pārāk liela pārbaudei: izmantojiet lielāku elementa izmēru</translation>
     </message>
     <message>
         <source>its surfaces do not run from the leading edge to the trailing edge</source>
@@ -75384,6 +76632,10 @@ ament_package()
         <translation>atstāta ārpusē: nobīde, kuras stūri MitCad &apos;s offset nedara kā faila</translation>
     </message>
     <message>
+        <source>left side</source>
+        <translation>kreisā puse</translation>
+    </message>
+    <message>
         <source>length (a side of the bodies&apos; box)</source>
         <translation>garums (ķermeņu robežkastes mala)</translation>
     </message>
@@ -75548,6 +76800,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>library_build_candidates vajadzīgs krustojums vai loma (un sistēma, veids vai lielums)              izvēlei</translation>
     </message>
     <message>
+        <source>library_match needs the list items</source>
+        <translation>library_match ir vajadzīgs saraksts items</translation>
+    </message>
+    <message>
         <source>library_sources[%1]: design: sha256 is not a SHA-256</source>
         <translation>library_sources[%1]: modelis: sha256 nav SHA-256</translation>
     </message>
@@ -75582,10 +76838,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>lies %1 mm from the reference&apos;s box</source>
         <translation>atrodas %1 mm attālumā no atsauces kastes</translation>
-    </message>
-    <message>
-        <source>light bulb of %1: %2</source>
-        <translation>Spuldze no %1: %2</translation>
     </message>
     <message>
         <source>lights.%1: the id cannot change</source>
@@ -76054,6 +77306,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>loop owner disagrees with face</source>
         <translation>cilpas īpašnieks nepiekrīt ar skaldni</translation>
+    </message>
+    <message>
+        <source>loss factor</source>
+        <translation>zudumu koeficients</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>loudspeakers nav objekts</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>loudspeakers.components nav objekts</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>loudspeakers.version nav skaitlis</translation>
     </message>
     <message>
         <source>lower case letters: the control reads capitals</source>
@@ -76772,10 +78040,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nosauciet stiprinājumus, lai apmainītos (stiprinājumi)</translation>
     </message>
     <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>norādiet %1 elementu detaļu (`part`), izmēru (`config`) vai stūrus (`corners`)</translation>
-    </message>
-    <message>
         <source>name_formulas is not an object</source>
         <translation>name_formulas nav objekts</translation>
     </message>
@@ -76866,6 +78130,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>neither side can move (%1, and %2)</source>
         <translation>Neviena puse nevar pārvietoties (%1, un %2)</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>nav izvēlēts ne gaiss un sienas, ne izstarojums: kastes raksturlīknei „Aprēķināt“ nav vajadzīgs</translation>
     </message>
     <message>
         <source>network is unreachable</source>
@@ -77204,6 +78472,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Bez korpusa: %1</translation>
     </message>
     <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>neviena skrūve nav pietiekami gara %1 mm, ko tā satur kopā</translation>
+    </message>
+    <message>
         <source>no boundary loop of a face could be built</source>
         <translation>nevarēja izveidot skaldnes robežu cilpu</translation>
     </message>
@@ -77296,6 +78568,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>skrūves izmēram %1 nav klīrensa atveres: izmēri ir %2</translation>
     </message>
     <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>aiz %1 slēgts gaiss nav atrasts, un nav atrasta arī vieta, kur kastei ir noplūde: meklējiet ļoti mazu spraugu starp paneļiem</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>aiz %1 slēgts gaiss nav atrasts: izvēlieties tā difuzora skaldnes komandā „Skaļruņa dati“, lai MitCad varētu meklēt noplūdi</translation>
+    </message>
+    <message>
         <source>no closed area lies around its point: the view&apos;s edges and lines do not close one there</source>
         <translation>Ap tā punktu nav slēgta laukuma: skatu malas un līnijas neaizver vienu no tiem</translation>
     </message>
@@ -77354,6 +78634,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no condition of &apos;ifs&apos; is true</source>
         <translation>nav nosacījuma &apos;ifs&apos; ir patiess</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>kastes ārpusē nav neviena difuzora un porta</translation>
     </message>
     <message>
         <source>no cone fits the region</source>
@@ -77568,6 +78852,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nav atrasts neviens dokuments.</translation>
     </message>
     <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>nevienam skaļrunim nav šādas vērtības: failam jābūt metros, kilogramos un omos</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>starp pētījuma ķermeņiem nav skaļruņa: piešķiriet komponentam skaļruņa datus</translation>
+    </message>
+    <message>
         <source>no edge at %1 (the nearest is %2 mm away)</source>
         <translation>bez malas pie %1 (tuvākais ir %2 mm attālumā)</translation>
     </message>
@@ -77590,6 +78882,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no edge of the body has a middle point</source>
         <translation>Nevienai ķermeņa malai nav viduspunkta</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>nevienai ķermeņa šķautnei nav šāda nosaukuma</translation>
     </message>
     <message>
         <source>no edge of the part lies on the other part where this weld fits%1</source>
@@ -77732,6 +79028,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>neviena bloba skaldne nes savu GUID</translation>
     </message>
     <message>
+        <source>no face of the body has its name</source>
+        <translation>nevienai ķermeņa skaldnei nav šāda nosaukuma</translation>
+    </message>
+    <message>
         <source>no face of the cage lies on the side of the symmetry plane its normal points to</source>
         <translation>Šī simetrijas plakne ir tāda, ka neviena no tās pusēm nav vienāda ar otru.</translation>
     </message>
@@ -77862,6 +79162,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no fold order suits the box&apos;s blank at these sizes</source>
         <translation>Neviens locīšanas kārtība atbilst kastes tukšumam šajos izmēros</translation>
+    </message>
+    <message>
+        <source>no folder to follow %1 from</source>
+        <translation>nav mapes, no kuras sekot %1</translation>
     </message>
     <message>
         <source>no form</source>
@@ -78098,6 +79402,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no joint %1</source>
         <translation>bez locītavas %1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>nevienu savienojumu nevar sametināt%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>nevienu savienojumu nevar sametināt: %1</translation>
     </message>
     <message>
         <source>no junction %1</source>
@@ -78406,6 +79718,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no path along the image&apos;s edges joins the points</source>
         <translation>Nav ceļa gar attēla malām, kas savieno punktus</translation>
+    </message>
+    <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>tik augstā frekvencē ap kasti nevar izveidot attēlu</translation>
     </message>
     <message>
         <source>no piece holds a point (%1, %2, %3)</source>
@@ -79236,6 +80552,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>neviena no tā skices līknēm neatrodas gar to</translation>
     </message>
     <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>neviens no komponentiem nesaskaras ar citu: nav ko metināt</translation>
+    </message>
+    <message>
         <source>none of the face&apos;s loops could be read</source>
         <translation>Nevienu no skaldnes cilpām nevar nolasīt</translation>
     </message>
@@ -79652,12 +80972,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>šajā punktā nekas nav savienots: neviena cita līkne šeit nebeidzas</translation>
     </message>
     <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>nekas nav aprēķināts %1° leņķī (%2): leņķi ir virziendarbības soļi</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>no tā apmales nekas neved uz iekšu: izvēlieties ārējās mutes apmali</translation>
+    </message>
+    <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>skandas ārpusē nekas nekustas</translation>
+    </message>
+    <message>
         <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
         <translation>nav nekā, ko konvertēt: neviens no atlasītajiem elementiem nav projicēta ģeometrija, nobīdes līkne vai spārna profils</translation>
     </message>
     <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>ar šo atveri kasti uz šo frekvenci noskaņot nevar: to neļauj tās citas atveres vai paša izstarotāja piekare</translation>
+    </message>
+    <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
         <translation>nav nokopēts nekas, ko ielīmēt: vispirms nokopējiet ķermeņus vai komponentus</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>nekur: tā ir mīksti pakārta</translation>
     </message>
     <message>
         <source>obstacle %1 cannot be placed where its component is: %2</source>
@@ -79672,12 +81012,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>šķēršļa %1 vairs nav</translation>
     </message>
     <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>nobīdīt skaldnes, saglabājot blakus esošos noapaļojumus</translation>
+    </message>
+    <message>
         <source>on a face of %1</source>
         <translation>uz skaldnes %1</translation>
     </message>
     <message>
+        <source>on a floor and against a wall</source>
+        <translation>uz grīdas un pie sienas</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>uz lielas grīdas</translation>
+    </message>
+    <message>
+        <source>on feet</source>
+        <translation>uz kājiņām</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>uz visas apakšas</translation>
+    </message>
+    <message>
         <source>on the plane of the sketch whose profile it is drawn on</source>
         <translation>tās skices plaknē, uz kuras profila tā ir uzzīmēta</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>cits aiz cita</translation>
     </message>
     <message>
         <source>only 3MF files take the occurrences sent whole</source>
@@ -79690,6 +81054,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
         <translation>tikai Whitworth vītnei (BSW, BSF, G) ir noapaļotas virsotnes un pamati</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>tikai pamatnes plāksni var nolīmeņot</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>tikai no modeļa faila saistīts komponents var pārņemt nosaukumu no sava avota</translation>
     </message>
     <message>
         <source>only a detail view&apos;s circle cuts an edge</source>
@@ -79726,6 +81098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a heat generation, a convection or a radiation names bodies</source>
         <translation>ķermeņus norāda tikai siltuma izdalīšanās, konvekcija vai starojums</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>tikai nolīmeņota plāksne nogriež sava elementa galu</translation>
     </message>
     <message>
         <source>only a linear or a diameter dimension, or a radius seen from the side, hides one of its ends</source>
@@ -79772,6 +81148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>siltumu aprēķina tikai termiskais vai termisko spriegumu pētījums</translation>
     </message>
     <message>
+        <source>only compared with</source>
+        <translation>tikai salīdzināšanai</translation>
+    </message>
+    <message>
         <source>only one point can be a profile at each end of the path</source>
         <translation>katrā ceļa galā tikai viens punkts var būt profils</translation>
     </message>
@@ -79786,6 +81166,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only solve_simulation_study is prepared</source>
         <translation>sagatavots tiek tikai solve_simulation_study</translation>
+    </message>
+    <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>ar vērtībām, kas atšķiras no pētījuma vērtībām, var parādīt tikai kameras</translation>
+    </message>
+    <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>tikai otrā elementa gala plāksne ir pretplāksne</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>citos leņķos ir zināms tikai izstarojums</translation>
     </message>
     <message>
         <source>opening the GPU panicked</source>
@@ -79840,8 +81232,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>p%1 nedala neviena cita līknes gals, un neviena Sakritība tur netur citas līknes galu</translation>
     </message>
     <message>
+        <source>passive radiator</source>
+        <translation>pasīvais izstarotājs</translation>
+    </message>
+    <message>
+        <source>pick a frame, or its members</source>
+        <translation>izvēlieties rāmi vai tā elementus</translation>
+    </message>
+    <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>izvēlieties %1 galu, uz kura liek: %2</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>izvēlieties galus, uz kuriem liek pamatnes plāksnes</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>izvēlieties galus, uz kuriem liek gala plāksnes</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>izvēlieties savienojumu, pāri kuram atrodas salaiduma plāksne</translation>
+    </message>
+    <message>
         <source>pick the liquid&apos;s surface, a flat face or a plane, or give its height</source>
         <translation>izvēlieties šķidruma virsmu, plakanu skaldni vai plakni, vai norādiet tās augstumu</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>izvēlieties divus elementus, starp kuriem atrodas stūra plāksne</translation>
     </message>
     <message>
         <source>pick two points or more for the curve to run through</source>
@@ -79854,6 +81274,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pin support %1: node %2 lies on the axis</source>
         <translation>tapas balsts %1: mezgls %2 atrodas uz ass</translation>
+    </message>
+    <message>
+        <source>place is for rigid joints</source>
+        <translation>place ir paredzēts stingriem savienojumiem</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: %1 ir skaldnes mala</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: %1 ir citā komponentā nekā sākumpunkts b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: %1 nepieņem ne virzienu, ne rāmja aizstāšanu</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: vietu mēra no malām vai no riņķa līnijas</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: vietu mēra no divām malām</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: sākumpunktam b jābūt uz plakanas skaldnes</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: toward vajag center, un tas nepieņem align</translation>
     </message>
     <message>
         <source>plastic strains of another mesh</source>
@@ -79954,6 +81406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>replayed, its result is the stored bodies</source>
         <translation>atkārtota, tās rezultāts ir saglabātie ķermeņi</translation>
+    </message>
+    <message>
+        <source>right side</source>
+        <translation>labā puse</translation>
     </message>
     <message>
         <source>rigid body mode</source>
@@ -80082,6 +81538,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>short edges</source>
         <translation>īsas malas</translation>
+    </message>
+    <message>
+        <source>side by side</source>
+        <translation>paralēli</translation>
     </message>
     <message>
         <source>simulation mesh</source>
@@ -80608,10 +82068,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>detaļai nav konfigurācijas „%1”: ņemta tās aktīvā konfigurācija</translation>
     </message>
     <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>daļai nav garuma, ko mērīt no gala B</translation>
-    </message>
-    <message>
         <source>the part has no length to measure from the middle</source>
         <translation>daļai nav garuma, ko mērīt no vidus</translation>
     </message>
@@ -80830,6 +82286,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the vertex its end condition goes up to was not read</source>
         <translation>virsotne, līdz kurai iet tās beigu nosacījums, nav nolasīta</translation>
+    </message>
+    <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>spārna konstrukcijā ir vairāk ribu grupu, paneļu, ribu, lonžeronu vai citu daļu, nekā var numurēt tās ķermeņos</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>spārna konstrukcijai nav plakanu detaļu, ko izkārtot</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>spārna konstrukcijai nav detaļu: pievienojiet ribu, lonžeronu, apšuvumu vai malas līsti vai izlaidiet mazāk ribu</translation>
     </message>
     <message>
         <source>there are not two bodies to knit</source>
@@ -82756,14 +84224,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation> pēc tam, kad agrāka izmaiņa pārnumurēja tā skaldnes gabalus</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> un vēl %1 vietās</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> un vēl 1 vietā</translation>
-    </message>
-    <message>
         <source> found again</source>
         <translation> atrasts atkal</translation>
     </message>
@@ -83870,14 +85330,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %2 uz %3 nav perpendikulāra savienojuma %4 asij</translation>
-    </message>
-    <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: tā modeļa ķermeni %2 nevarēja nolasīt, jo nevarēja izveidot %3: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: tā modeļa ķermeni nevarēja nolasīt, jo nevarēja izveidot %2: %3</translation>
     </message>
     <message>
         <source>%1: the frequency must be above 0</source>
@@ -87716,10 +89168,6 @@ Licences teksts: %2
         <translation>Instruments pie X%1 Y%2 iet taisni uz leju: vispirms izurbiet tur caurumu, vismaz %3 mm platu un līdz Z%4.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Instruments iet taisni uz leju materiālā pie X%1 Y%2%3: spirāle tur neietilpst. Iestatiet Minimālo rampas diametru, lai šādu apgabalu atstātu mazākam instrumentam.</translation>
-    </message>
-    <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
         <translation>Instruments ir tikpat plats kā caurums vai platāks: spirālveida frēzēšanai vajag instrumentu, kas ir šaurāks par caurumu.</translation>
     </message>
@@ -89972,10 +91420,6 @@ Licences teksts: %2
         <translation>spārna konstrukciju veido spārnā: izvēlieties darbību “Spārns”</translation>
     </message>
     <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>spārna konstrukcijai vajadzīga ribu grupa vai lonžerons</translation>
-    </message>
-    <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
         <translation>spārna sekcijai ir vai nu uzstādījuma leņķis, vai savērpums, nevis abi: katrs no tiem viens pats nosaka šķēluma leņķi</translation>
     </message>
@@ -90470,6 +91914,10 @@ Licences teksts: %2
     <message>
         <source>cannot read a file of your library</source>
         <translation>nevar nolasīt jūsu bibliotēkas failu</translation>
+    </message>
+    <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>nevar rakstīt %1: tā mape neeksistē</translation>
     </message>
     <message>
         <source>cannot write a 2D drafting file</source>
@@ -95950,8 +97398,260 @@ let gained = rho * (speeds - j * over);
         <translation>komponents %1 (%2) ir izklājums: tam skaldni nenorāda</translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  parametriskā vēsture saglabāta: paturēts, bet vēl nav izveidojams: %1</translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> ar šķiedrām gar loksnes šķiedrām</translation>
+    </message>
+    <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>%1 (%2 %3) neietilpst nevienā loksnē%4: pievienojiet lielāku loksni vai izlaidiet šo detaļu</translation>
+    </message>
+    <message>
         <source>%1 (in %2 and one more row)</source>
         <translation>%1 (%2 un vēl vienā rindā)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 lielāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 lielāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 mazāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 mazāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) uz skaldnes (Ø%3): vītne izgrieza cauri sienai (%4) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 lielāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 lielāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 mazāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 mazāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) uz skaldnes %3 (Ø%4): vītne izgrieza cauri sienai (%5) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 lielāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 lielāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 mazāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 mazāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): vītne izgrieza cauri sienai (%5) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 lielāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 lielāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 mazāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 mazāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): vītne izgrieza cauri sienai (%6) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 vadības virsmas</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 malas līste</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 iekšējā uzmava</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 ārējā uzmava</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>%1 palīgģeometrijā jau ir mape ar nosaukumu %2</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>%1 skicēs jau ir mape ar nosaukumu %2</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>%1 un %2 nav savienoti: %3.</translation>
+    </message>
+    <message>
+        <source>%1 came into the plan</source>
+        <translation>%1 tika iekļauts plānā</translation>
+    </message>
+    <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>%1 šeit nevar izdzēst</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>%1 nevar pasūtīt ar iemontētu %2: tas ir norādīts kā pērkams komponents.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>%1 nevar zāģēt: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>%1 nevarēja izgatavot no jaunās daļas</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>%1 nevarēja izmērīt: %2</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>%1 aizsedz caurumu, pa kuru tiek ievietota sešstūra atslēga: skrūvi nevar pievilkt.</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>%1 neder pie %2</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>%1 neatbilst pārējām izvēlēm. Tā vietā novieto %2.</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>%1 nesavieno profilus, kas satiekas šādi</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>%1 nav norādīts, no kurienes ņemti izmēri (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>%1 neder nevienam bibliotēkas profilam</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>%1 ir šķērsgriezums, kas nenoslēdzas: mainiet biezumu vai hordas daļu</translation>
+    </message>
+    <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>%1 mapē Rasējumi ir rasējumi; vispirms izdzēsiet tos vai saglabājiet %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>%1 ir savas modelēšanas darbības vai eksemplāri; vispirms izdzēsiet tos vai saglabājiet %2</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>%1 nav ne dziļuma, ne caurejoša cauruma norādes (through)</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>%1 nav ne detaļas, ne skrūves</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>%1 nav koda</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>%1 nav serdes urbuma, kas derētu %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>%1 nav serdes urbuma %2 vītnei</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>%1 tur nav gala</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>%1 palīgģeometrijā nav mapes %2</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>%1 skicēs nav mapes %2</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>%1 nav cauruma</translation>
+    </message>
+    <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>%1 nav garuma: ļaujiet tam beigties tālāk no sākuma</translation>
+    </message>
+    <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>%1 nav montāžas koordinātu sistēmas, aiz kuras to turēt</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>%1 nav nosaukuma</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>%1 nav daļu</translation>
+    </message>
+    <message>
+        <source>%1 has no result to compare</source>
+        <translation>%1 nav rezultāta, ko salīdzināt</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>%1 nav rezultāta, ko izmērīt</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>%1 nav rezultāta: detaļas uzskaita, kad to var izveidot</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>%1 nav rievas tajā pusē, no kuras ieiet %2 caurums</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>%1 nav rievas tajā pusē, ar kuru satiekas otrs profils</translation>
     </message>
     <message>
         <source>%1 has no step %2: its steps are 1 to %3</source>
@@ -95962,16 +97662,408 @@ let gained = rho * (speeds - j * over);
         <translation>%1 vēl nav soļu</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>%1 nav šādas loksnes</translation>
+    </message>
+    <message>
+        <source>%1 has no value</source>
+        <translation>%1 nav vērtības</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>%1 ir detaļas bez materiāla, kuras uzskata par tērauda detaļām: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>%1 satur spārna konstrukcijas detaļas: saistiet to ar spārna konstrukciju, un tas lidos ar spārna ārējo formu</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>modelī %1 ir nesaglabātas izmaiņas; saglabājiet to pirms projekta saišu labošanas, lai varētu pārbaudīt tā komponentu saites</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>Nevarēja izveidot %1 (%2): %3</translation>
+    </message>
+    <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>%1 ir savienotājs: noņemiet to un savienojiet krustpunktu ar citu</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>%1 ir kopija, ko veido raksts: rediģējiet vai izdzēsiet rakstu</translation>
+    </message>
+    <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>%1 ir stiprinājums: to ar citu aizstāj build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>%1 ir koka rāmja loceklis: rāmja daļas mainiet ar `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>%1 ir piestiprināts komponents: to ar citu aizstāj “Aizvietot komponenti”</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>%1 ir zāģēšanas plāns: tā vietā rediģējiet zāģēšanas plānu (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>%1 ir zāģēšanas plāns: to saglabā kā PDF vai SVG</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>%1 ir zāģēšanas plāns: to saglabā kā PDF vai SVG ar export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>%1 ir virsmas ķermenis, kam nav tilpuma; “Šķēlums” prasa cietus ķermeņus, kas pārklājas: izvēlieties cietu ķermeni vai vispirms padariet šo cietu ar “Biezināt”</translation>
+    </message>
+    <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>%1 pieder spārnam: izvēli tas nepieņem</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>%1 jau ir mapē: izvēlieties citu mapi vai atļaujiet aizstāt failus</translation>
+    </message>
+    <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>%1 nosaka ar attālumu vai ar attiecību, ar vienu no tiem</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>%1 norādīts divreiz: izvēlieties divas spārna konstrukcijas</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>%1 ir atstarpju kopā: līdz ar to mainās visi kopas locekļi</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>%1 ir citā komponentā: spārna vērtību mēra paša spārna komponentā</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>%1 neietilpst nevienā rāmī gar skices līnijām: savienojiet to vietā, kur tas satiekas ar citu profilu</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>%1 tagad ir saistīts ar %2</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>%1 nav cilnes “Būvniecība” daļa: tam nav maināmas daļas</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>%1 nav cilnes “Būvniecība” daļa: tās vairs nav griešanas sarakstā</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>%1 nav bibliotēkas atsauce ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>%1 vairs nav modeļa lokšņu detaļa: izlaidiet to no zāģēšanas plāna</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>%1 vairs nav izgatavots no bibliotēkas daļas: tā modelis pazuda līdz ar darbību, kas to novietoja</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>%1 nav objekts</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 nav tā %2 faila iespēja, ko raksta saglabājot: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>%1 nav profils, kas sagriezts pēc garuma: tikai tāds var ieņemt novietota profila vietu</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>%1 nav profils, kas sagriezts pēc garuma: tikai tādam var piešķirt citu daļu</translation>
+    </message>
+    <message>
+        <source>%1 is not a Propeller</source>
+        <translation>%1 nav propelleris</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>%1 nav shēmas plates fails</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>%1 nav fails</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>%1 nav saistīts modelis; tikai no faila saistītam modelim ir fails, ko atrast</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>%1 nav taisnstūris: izlaidiet to vai zāģējiet to aptverošo taisnstūri</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>%1 nav konstrukcijas ribu grupa</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>%1 nav zāģēšanas plāns</translation>
+    </message>
+    <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>%1 nav tik garš, cik nepieciešams šiem profiliem</translation>
+    </message>
+    <message>
+        <source>%1 is not construction geometry</source>
+        <translation>%1 nav palīgģeometrija</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 %3</source>
+        <translation>%1 izmērs tagad ir %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>%1 biezums tagad ir %2</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>%1 materiāls tagad ir %2</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>%1 ir visās rievās, kas vajadzīgas tā savienojumam: tam nav lauka “Rieva”</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>%1 ir atvērts, un tā komponentu saitēm jāmainās; aizveriet šo modeli pirms projekta saišu labošanas un pēc tam atveriet to no jauna</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>%1 neatbilst pašreizējam modelim: pārrēķiniet to</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>%1 ir ārpus modeļa %2 projekta</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>%1 ir novietots uz %3 gala %2: beigu vāciņam vajag brīvu galu</translation>
+    </message>
+    <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>%1 tagad ir attālās krātuves versija: šī projekta versijas mainīja tikai to, kas ir paslēpts vai redzams; tās tiek glabātas %2</translation>
+    </message>
+    <message>
+        <source>%1 kept to be repaired</source>
+        <translation>paturēts labošanai: %1</translation>
+    </message>
+    <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>%1 saista %2, tāpēc %3 kļūtu pats par savu komponentu</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>%1 jānorāda rievu sistēmas, kurām tas der (systems)</translation>
     </message>
     <message>
         <source>%1 mm3, %2 mm deep</source>
         <translation>%1 mm3, %2 mm dziļi</translation>
     </message>
     <message>
+        <source>%1 names no screw</source>
+        <translation>%1 nav norādīta neviena skrūve</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>%1 vajadzīgs viena profila gals pie otra profila sāna</translation>
+    </message>
+    <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>nav izveidots, paturēts labošanai: %1</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1 no %2 komponentiem: vairāk vārdu laukā search tos sašaurina, un offset dod nākamos</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1 no %2 komponentiem: vairāk vārdu laukā search tos sašaurina, un offset %3 dod nākamos</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>%1 no gabaliem (%3), kuru izmērs ir %2</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>%1 vai kāda no tā tapām atrodas ārpus hordas</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>%1 jānorāda, ko tas izveido (holes)</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>%1 sākas un beidzas uz hordas pie attiecības, attāluma vai lonžerona, pie viena no tiem</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>%1 paliek savā vietā, bet neder pie %2: tas der pie %3, %4 ir %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>%1 paliek savā vietā: to nevarēja no jauna novietot uz jaunās daļas (%2)</translation>
+    </message>
+    <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>%1 pārņem šķiedru virzienus no %2</translation>
+    </message>
+    <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>%1 neko nesver, tāpēc tam nav smaguma centra: piešķiriet tā detaļām materiālus</translation>
+    </message>
+    <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>%1 gals %2 tiek atstāts taisns: %3, ar ko tas saskārās, ir noņemts.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s new components</source>
+        <translation>%1 jaunie komponenti</translation>
+    </message>
+    <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>%1.%2 ir %3 mm; tam jābūt %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>%1.%2 nav ne true, ne false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>%1.%2 nav saraksts</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>%1.%2 jānorāda savas detaļas montāžas koordinātu sistēma</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: %3 nav bibliotēkas komponents</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>%1.at %2 nav ne end, ne side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>%1.axis nav ne x, ne y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>%1.bears_on %2 nav ne lip, ne end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>trūkst %1.depth</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>trūkst %1.diameter</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>%1.frame %2 nav neviena no vērtībām profilam, %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>trūkst %1.from_end</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: nav detaļas, kas atbalstās</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: %2 nav neviens no %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>%1.kind nav neviens no simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>%1.on %2 nav ne a, ne b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>%1.seat %2 nav ne lip, ne far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>%1.space %2 nav neviens no %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>%1.thread nav vītnes apzīmējums</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>%1.turn %2 nav ne along, ne across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>%1.type %2 nav neviens no simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: %2 nav komponenta %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: nevarēja izveidot %2 (%3): %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: %2 nav savienojuma ID (no 2 līdz 64 rakstzīmēm a-z, 0-9 un -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: %2 nav tā lauks (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: %2 nav ceļš uz PNG attēlu</translation>
+    </message>
+    <message>
         <source>%1: %2 is now called %3, as in %4; if you chose the old name in this design, rename it again</source>
         <translation>%1: %2 tagad sauc %3, tāpat kā %4; ja veco nosaukumu izvēlējāties šajā modelī, pārdēvējiet vēlreiz</translation>
+    </message>
+    <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: %2 atrodas aiz spārna gala</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: %2 laika grafika elementi: %3 parametriski, %4 daļēji, %5 rezerves, %6 izlaisti, %7 neizdevušies; %8</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: %2/%3 nav konfigurācijas %4</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: profila šķērscaurumam ir attālums vai nu no gala (hole.from_end), vai no vietas, kur atbalstās savienotājs (from_seat)</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: caurums vai siena, ko tas izmanto uz %2, ir pārvietota vai pazudusi, un nevarēja droši noteikt, kura tā ir tagad; tas paliek, atzīmēts kā bojāts, līdz to rediģējat un izvēlaties ģeometriju vēlreiz</translation>
     </message>
     <message>
         <source>%1: a step is one of an explode view</source>
@@ -95982,12 +98074,248 @@ let gained = rho * (speeds - j * over);
         <translation>%1: soļa id ir ne vairāk kā %2</translation>
     </message>
     <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: virsotnes, ko tas izmanto uz %2, saistītajā modelī vairs nav; tas paliek, atzīmēts kā bojāts, līdz tam piešķir citu virsotni</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: malas, ko tas izmanto uz %2, saistītajā modelī vairs nav; tas paliek, atzīmēts kā bojāts, līdz tam piešķir citu malu</translation>
+    </message>
+    <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: abas puses ir modelī, tāpēc neviena netiek skaitīta otrreiz kā spoguļattēls.</translation>
+    </message>
+    <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: tā vietā vienā līmenī ar %2 galu %3</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: tā vietā vienā līmenī ar galu %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: tā vietā vienā līmenī ar %3 skaldnes galu %2</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: tas ir %2° leņķī pret spārna formu modelī. Aprēķins sākas no spārna formas.</translation>
+    </message>
+    <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: tā modelis neizveido nevienu no šīs daļas ķermeņiem (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: eņģe neseko vienai hordas daļai. Visā garumā to skaita pie %2 % no hordas.</translation>
+    </message>
+    <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: tā koka savienojumi paliek tādi, kādi tika izgriezti (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: spārna galu skaita pēc tā kontūras skatā no augšas, ar pēdējā šķērsgriezuma spārna profilu.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: spārna gals sniedzas %2 mm aiz pēdējā šķērsgriezuma. Tas ir izlaists: spārnu skaita kā tur nogrieztu.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: spārna gals izgriežas no spārna virsmas, %2 mm gar plētumu. Aprēķinā tas ir izlaists: vingleta ietekme uz cēlējspēku, pretestību un stabilitāti netiek ņemta vērā.</translation>
+    </message>
+    <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: neviens modeļa ķermenis netiek skaitīts kā šis spārns, tāpēc tas neko nesver. Ja tajā ir izveidota spārna konstrukcija, saistiet spārna konstrukciju: tad tiek skaitītas tās detaļas.</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: 100 % pildījumam nav iestatīts retais pildījuma raksts, un slāņotāja paša raksts ar to var nedarboties: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai iestatiet mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: 100 % pildījuma zonai nav iestatīts retais pildījuma raksts, un slāņotāja paša raksts tajā var nedarboties: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai piešķiriet zonai mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: not translated yet</source>
+        <translation>%1: vēl netiek pārveidots</translation>
+    </message>
+    <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: tikai profila šķērscaurumam (frame side) ir pagrieziens, attālums no gala un dziļums aiz serdes</translation>
+    </message>
+    <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: modelī ir tikai viena puse. Otra lido kā tās spoguļattēls, bet neko nesver: ieslēdziet Modelēta puse, lai skaitītu tās masu.</translation>
+    </message>
+    <message>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: ķermeņa, ko tas izmanto uz %2, saistītajā modelī vairs nav; tas paliek, atzīmēts kā bojāts, līdz tam piešķir citu ģeometriju</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: kods %2 ir norādīts divreiz</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: ģeometrija, ko tas izmanto uz %2, tagad var būt uz cita saistītā modeļa ķermeņa, un nevarēja droši noteikt, uz kura; tas paliek, atzīmēts kā bojāts, līdz to rediģējat un izvēlaties ģeometriju vēlreiz</translation>
+    </message>
+    <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: ID %2 tiek izmantots divreiz</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: bibliotēka %2 šeit nav iegūta, tāpēc %3 netika pārbaudīts</translation>
+    </message>
+    <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: saistītā spārna sakne atrodas otrā pusē lidaparāta vidum</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: retais pildījuma raksts %2 nedarbojas ar 100 % pildījumu, un slāņotājs var atteikties drukāt: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai iestatiet mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: retais pildījuma raksts %2 nedarbojas 100 % pildījuma zonā, un slāņotājs var atteikties drukāt: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai piešķiriet zonai mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: retais pildījuma raksts nedarbojas ar 100 % pildījumu, un slāņotājs var atteikties drukāt: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai iestatiet mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: retais pildījuma raksts nedarbojas 100 % pildījuma zonā, un slāņotājs var atteikties drukāt: izvēlieties Taisnlīniju vai citu rakstu, kas darbojas ar 100 %, vai piešķiriet zonai mazāku blīvumu</translation>
+    </message>
+    <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: spārnam, ar kuru saistīts %2, nav vadības virsmas ar šādu nosaukumu: tai vajadzīgi abi gali un eņģe</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: saistītais spārns nav vērsts lidojuma virzienā: pārbaudiet virzienu uz priekšu</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: saistītais spārns nestāv vertikāli kā ķīlis: pārbaudiet virzienu uz augšu vai pārveidojiet to par spārnu vai horizontālo stabilizatoru</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: saistītajam spārnam nav nevienas puses</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: saistītais spārns stāv vertikāli: pārbaudiet virzienu uz augšu vai pārveidojiet to par ķīli</translation>
+    </message>
+    <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: divi spārna šķērsgriezumi atrodas vienā vietā</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1; paturēts apslāpēts ar savu definīciju: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1; nav atkārtots: %2</translation>
+    </message>
+    <message>
         <source>, accepted in the design of %1</source>
         <translation>, pieņemts %1 modelī</translation>
     </message>
     <message>
         <source>, at another place</source>
         <translation>, citā vietā</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>; atliek %1</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; forma ir tāda kā saistītajam spārnam</translation>
+    </message>
+    <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>Stienis, nevis plāksne: platums %1, biezums %2</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Viens ķermenis ir spārns, kurā izveidota spārna konstrukcija: tiek skaitītas tikai konstrukcijas detaļas.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>Vadības virsma kustībā atduras pret spārnu blakus savam galam: izmantojiet lielāku galu atstarpi vai mazāku gājienu.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>Vadības virsma kustībā atduras pret spārnu tās priekšā: izmantojiet lielāku slīpinājumu vai spraugu vai mazāku gājienu.</translation>
+    </message>
+    <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>Savienojuma caurums satiekas ar citu caurumu %1 iekšpusē.</translation>
+    </message>
+    <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>Savienotājs vienā savienojuma pusē neieiet pietiekami dziļi.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Atvieglināšanas atvere ir izlaista: tās stūri neietilpst pieejamajā vietā.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Atvieglināšanas atvere ir izlaista: skicētā kontūra neietilpst pieejamajā vietā.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Atvieglināšanas atvere ir izlaista: tai ir mazāk vietas nekā tās mazākais izmērs.</translation>
+    </message>
+    <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>Savienojuma daļa izvirzās ārpus spārna iekšējās telpas.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>Atlasītai līnijai jau ir profils: esošais netiek savienots ar jaunajiem</translation>
+    </message>
+    <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>Riba nepieskaras apšuvumam: tās pašas apšuvuma pielaide ir lielāka par apšuvuma biezumu.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>Riba atrodas šķērsām izjaucamam savienojumam: pārvietojiet to vai ļaujiet paneļiem satikties ar ribu katrā pusē.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>Riba atrodas dobas čaulas gala sienā: izlaidiet ribu vai pārvietojiet to.</translation>
+    </message>
+    <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>Savienojuma skrūve profila iekšpusē saskaras ar %1.</translation>
+    </message>
+    <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>Lonžerons un savienojuma uzmava pārklājas.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>Lonžerons ir ceļā savienojumam: savienojuma daļa neieiet savā ligzdā.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>Lonžerons vai savienojuma daļa ieiet vadības virsmā: pārvietojiet eņģes līniju vai ļaujiet daļai beigties pirms vadības virsmas.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>Lonžerons iet cauri malas līstei: pārvietojiet lonžeronu vai izmantojiet šaurāku līsti.</translation>
+    </message>
+    <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Šeit koniska vītne ieiet cilindriskā G vītnē. Noblīvējiet to ar vītņu hermētiķi.</translation>
     </message>
     <message>
         <source>Accept Overlap</source>
@@ -96002,8 +98330,120 @@ let gained = rho * (speeds - j * over);
         <translation>Pieņemtās pārklāšanās: %1</translation>
     </message>
     <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>Apgabals ir pārāk liels, lai izmērītu šī instrumenta slodzi: tas ir plānots iestatītajai slodzei, bet nav pārbaudīts, un vietas, kur instruments iet taisni uz leju vai atstāj materiālu, netiek norādītas. Izmantojiet darbību “3D adaptīvā materiāla noņemšana”, kas izmēra arī lielus apgabalus un vispirms apstrādā dziļāko līmeni, vai izmantojiet lielāku instrumentu, vai apstrādājiet apgabalu pa daļām.</translation>
+    </message>
+    <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>Gals, kas savienots ar profilu ārpus rāmja, saglabā šo savienojumu</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>Esošs profils turpinās vienā līnijā ar jaunu: to gali paliek taisni</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>Esošs profils vienā punktā saskaras ar vairāk nekā vienu citu: tur tas paliek nemainīts</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>Esošs profils tur kļūtu garāks, nekā tā komponentu izgatavo: tas paliek nemainīts</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>Esošs profils tur kļūtu īsāks, nekā tā komponentu izgatavo: tas paliek nemainīts</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>Esoša profila viduslīnija iet garām jauna profila viduslīnijai: tie netiek savienoti</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>Esoša profila galam tur jau ir savienojums: tas paliek nemainīts</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>Esoša profila gals tur ir atsevišķi pārvietots vai nogriezts: tas paliek nemainīts</translation>
+    </message>
+    <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Ķermenis %1 ir spārns, kurā izveidota spārna konstrukcija: tiek skaitītas tikai konstrukcijas detaļas.</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Abas ir izveidotas ar vienu un to pašu ārējo formu: gaisā tās ir viens un tas pats spārns, un atšķiras tikai masa un līdzsvars.</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Masas centrs</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Komandu paneļa ikonu izmērs</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Savienot profilus</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Konvertēt cietos ķermeņus par lokšņu detaļām</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Malas līste beidzas pie pēdējā šķērsgriezuma, bet spārna gals turpinās aiz tā: galam vajadzīgs atsevišķs bloks.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Malas līste ir par mazu spārna kontūrai tās ligzdas priekšā: izmantojiet lielāku šķērsgriezumu vai pielāgotu līsti.</translation>
+    </message>
+    <message>
         <source>Edit Accepted Overlap</source>
         <translation>Rediģēt pieņemto pārklāšanos</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>%2 galam %1 ir beigu vāciņš: tas liekams uz taisna gala (vispirms noņemiet vāciņu)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>%2 gals %1 ir nogriezts slīpi: beigu vāciņš liekams uz taisna gala</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>%2 gals %1 ir nogriezts slīpi: beigu vāciņš liekams uz taisna gala (vispirms padariet to taisnu ar Beigas)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>%2 gals %1 %3 mm robežās nesaskaras ne ar vienu citu profilu</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Gala %1 saīsinājumam jābūt nullei vai lielākam</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Gals %1: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Gals %1: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Gals %1: griezums sadala ķermeni; tiek paturēts tā pirmais gabals</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Gals %1: griezuma leņķis ir %2 grādi; tam jābūt no 0 līdz 89</translation>
+    </message>
+    <message>
+        <source>Every link names its file already</source>
+        <translation>Katra saite jau norāda savu failu</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Katra loksne: %1</translation>
     </message>
     <message>
         <source>Export on Save</source>
@@ -96014,8 +98454,142 @@ let gained = rho * (speeds - j * over);
         <translation>Stiprinājumi ir uzzīmēti dabiskā izmērā (1:1): uzlieciet savējos uz lapas, lai tos atšķirtu</translation>
     </message>
     <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>FreeCAD rezultāts ir forma pirms tās (tā neko nemaina)</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>No cita materiāla: %1.</translation>
+    </message>
+    <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
         <translation>Pieaudzis: pieņemts %1 mm3, %2 mm dziļi; tagad %3 mm dziļi%4</translation>
+    </message>
+    <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Slēpt pārvērstos tīklus</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Slēpt atvasinātos ķermeņus</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Slēpt %1 sākumpunktus</translation>
+    </message>
+    <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Ja šos komponentus (%1) izgatavo no cita materiāla, šī loksne nav vajadzīga.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Ja šo komponentu izgatavo no cita materiāla, šī loksne nav vajadzīga.</translation>
+    </message>
+    <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Iekšējā gala leņķis (grādi)</translation>
+    </message>
+    <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>“Šķēlums” prasa cietus ķermeņus, kas pārklājas, bet šie ir virsmas ķermeņi, kam nav tilpuma: %1. Izvēlieties cietus ķermeņus vai vispirms padariet šos cietus ar “Biezināt”</translation>
+    </message>
+    <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Tā seko spārnam cauri tā biezumam: tās malas nav taisnā leņķī.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Tai nav plakanas kontūras, ko izgriezt.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Tas ir dobs ķermenis.</translation>
+    </message>
+    <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Tā ir izliekta ap spārnu: tās virsmai nav plakanas kontūras.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>To nogriež vajadzīgajā garumā no sagataves.</translation>
+    </message>
+    <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Tā malām ir liektas skaldnes, kas netiek pārbaudītas</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Tā malas vai atveres nav perpendikulāras tā plakanajai skaldnei</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Tā lielāko plakano skaldni nevar izmērīt</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Tā formu nevar izmērīt</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Tā biezums %1 ir ārpus diapazona no %2 līdz %3</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Priekšējā mala</translation>
+    </message>
+    <message>
+        <source>Left over in one piece:</source>
+        <translation>Atlikums vienā gabalā:</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>Izkārtot spārna detaļas</translation>
+    </message>
+    <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Jauni ķermeņi (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Jauns ķermenis (new_body)</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Jauns komponents (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Jauni komponenti (new_components)</translation>
+    </message>
+    <message>
+        <source>No design has links to repair
+</source>
+        <translation>Nevienam modelim nav labojamu saišu
+</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Nav plakanas skaldnes</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Nav paralēlas plakanas skaldnes pretī lielākajai</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Biezums nav vienmērīgs: ir rieva, iedobe, pakāpiens vai slīpums</translation>
+    </message>
+    <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>No loksnes pāri paliek tikai %1 (%2): pirms zāģēšanas izmēriet loksni.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Tikai “Salocīt” vai “Z-locījums” var beigt locījumu pie līnijas. Izvēlieties atlokam citu pozīciju.</translation>
+    </message>
+    <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Ārējā gala leņķis (grādi)</translation>
     </message>
     <message>
         <source>Parts needed</source>
@@ -96024,6 +98598,50 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>Projects panel previews</source>
         <translation>Projektu paneļa priekšskatījumi</translation>
+    </message>
+    <message>
+        <source>Remove Connection</source>
+        <translation>Noņemt savienojumu</translation>
+    </message>
+    <message>
+        <source>Repair links to %1</source>
+        <translation>Labot saites uz %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Labot saites uz failiem (%1)</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Salabotas modeļu saites: %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Atrisināt trūkstošās saites</translation>
+    </message>
+    <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Eksports un atkārtots imports: vienādas %1 modelēšanas darbības, %2 parametri, %3 ķermeņi un %4 skaldnes, vienādi simulācijas pētījumi: %5</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Zāģēšanas plāns %1</translation>
+    </message>
+    <message>
+        <source>Set Appearances</source>
+        <translation>Iestatīt izskatus</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Iestatīt spuldzītes</translation>
+    </message>
+    <message>
+        <source>Show Dimensions</source>
+        <translation>Rādīt izmērus</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Rādīt %1 sākumpunktus</translation>
     </message>
     <message>
         <source>Slide Edge</source>
@@ -96038,8 +98656,108 @@ let gained = rho * (speeds - j * over);
         <translation>Atcelt pārklāšanās pieņemšanu</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Virsmas plāksnīte</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Atļautais leņķis ir no 0° līdz 10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Atļautais leņķis ir nulle vai lielāks.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Izvēlētā komponenta nav starp šī datora cauruļvadu komponentiem. Izvēlieties citu komponentu.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Izvēlēto komponentu nesavieno tāpat kā šo galu. Izvēlieties citu komponentu.</translation>
+    </message>
+    <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Pieprasītā komponenta nav starp šī datora cauruļvadu komponentiem. Tā vietā novieto %1.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Komponents nav novietots cauruļvada komponents.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Savienojums %1 paliek, kāds bija: %2.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Pārklāšanās dziļumu un vietu neizdevās izmērīt, tāpēc nav zināms, vai tā ir pieņemtā.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Modelis tika modelēts ar %1 uz augšu, un importēšanas pēdējie soļi tika atmesti, pirms tas tika pagriezts ar Z uz augšu, tāpēc tas atrodas tā, kā tika modelēts; to pagriež “Pārorientēt modeli”</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Gals ir %1 mm no caurules ass (%2). Taisna caurule savienojumos būtu %3° leņķī, bet atļauti ir %4°.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>Mapē joprojām ir faili detaļām, kuru spārnam vairs nav: %1. Noņemiet tos pirms griešanas.</translation>
+    </message>
+    <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Tā plakanās skaldnes kontūru nevar izmērīt</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Parametriskā vēsture ir saglabāta. Darbību skaits, kas vēl nav izveidojamas un gaida labošanu: %1. Līdz tam ģeometrija var būt nepilnīga.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Parametriskā vēsture ir saglabāta: 1 darbība vēl nav izveidojama un gaida labošanu. Līdz tam ģeometrija var būt nepilnīga.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Parametriskā vēsture ir saglabāta: visas paturētās darbības ir izveidojamas, un ķermeņi atbilst failā saglabātajiem.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Parametriskā vēsture ir saglabāta: visas paturētās darbības ir izveidojamas, taču ģeometrija var būt nepilnīga, jo neviens failā saglabātais ķermenis neaizstāj rezultātu.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Caurule savienojumos ir %1° leņķī, bet atļauti ir %2°. Pārvietojiet vienu no tās galiem vai norādiet lielāku vērtību “Atļautais leņķis”.</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Profils tiek novietots bez savienojuma: tas nesatiekas ne ar vienu citu profilu.</translation>
+    </message>
+    <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Zāģēšanas plānā nav zāģējamu komponentu: vispirms konvertējiet modeļa plāksnes par lokšņu detaļām vai iekļaujiet komponentus.</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Skrūves galva neietilpst %1 rievā.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Instruments iet taisni uz leju materiālā pie X%1 Y%2 (un vēl citās vietās: %3): tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Instruments iet taisni uz leju materiālā pie X%1 Y%2 un vēl 1 vietā: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Instruments iet taisni uz leju materiālā pie X%1 Y%2: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Instruments iet taisni uz leju materiālā (vietas: %1): tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Instruments iet taisni uz leju materiālā 1 vietā: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</translation>
     </message>
     <message>
         <source>The weld seam %1 cannot be made: %2</source>
@@ -96050,12 +98768,92 @@ let gained = rho * (speeds - j * over);
         <translation>Metinājuma šuvi %1 nevar izveidot: metinātajiem galiem nav saknes spraugas, ko tai aizpildīt.</translation>
     </message>
     <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Visa loksne ir viens komponents: %1.</translation>
+    </message>
+    <message>
         <source>There is no flange on the other side of this gasket, so the bolts are left out.</source>
         <translation>Šīs blīves otrā pusē nav atloka, tāpēc skrūves ir izlaistas.</translation>
     </message>
     <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>Tās ir izveidotas ar dažādām ārējām formām: arī gaisā tās atšķiras.</translation>
+    </message>
+    <message>
         <source>This flange has no free face for another flange, so the matching flange, the gasket and the bolts are left out.</source>
         <translation>Šim atlokam nav brīvas skaldnes citam atlokam, tāpēc pretatloks, blīve un skrūves ir izlaistas.</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Aizmugurējā mala</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Nozāģējiet %1 no katras loksnes malas.</translation>
+    </message>
+    <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>Divas vadības virsmas atrodas vienā vietā: ļaujiet vienai beigties tur, kur sākas otra.</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>Divas malas līstes atrodas vienā vietā: ļaujiet vienai beigties tur, kur sākas otra.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>Divām malas līstēm, kas satiekas pie paneļu robežas, tur ir atšķirīgs dziļums.</translation>
+    </message>
+    <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>Divas savienojumu daļas pārklājas: viena aizšķērso ceļu otrai.</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>Divi apšuvumi atrodas uz vienas spārna virsmas daļas: ļaujiet vienam beigties tur, kur sākas otrs.</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Izmantot nolaižamos sarakstus komandu opcijām</translation>
+    </message>
+    <message>
+        <source>Wing Leaf</source>
+        <translation>Spārna plāksnīte</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>Tiktu salabotas modeļu saites: %1</translation>
+    </message>
+    <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>`connection` savieno katru %1 salaidumu: norādiet `set` vai savienojiet vienu krustpunktu</translation>
+    </message>
+    <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>T savienojumam der Tuvākā puse, Tālākā puse vai Kvadrāts: %2 gals %1 saskaras ar %3 sānu</translation>
+    </message>
+    <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>lāpstiņai ir ne vairāk kā %1 šķēlumi</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>lāpstiņai vajag divus vai vairāk šķēlumus</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>lāpstiņai bez nemainīga soļa vajag lāpstiņas leņķi katrā šķēlumā, kas nav apaļš</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>%1 mm noapaļojums sniedzas %2 mm no rumbas vidus, bet rumbas pusgarums ir %3 mm</translation>
+    </message>
+    <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>ķermeņa skaldne ir viens apgabals: izvēlieties Jauns ķermenis vai Jauns komponents</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>ķermeņa vairs nav %1 saistītajā modelī: tā ģeometrija tagad var būt uz cita ķermeņa</translation>
     </message>
     <message>
         <source>a body is placed more than once: give the placement of each body, or accept the overlap for every placement of both</source>
@@ -96066,24 +98864,264 @@ let gained = rho * (speeds - j * over);
         <translation>pārklāšanās ķermeņa nav modelī pie laika skalas marķiera</translation>
     </message>
     <message>
+        <source>a center of gravity</source>
+        <translation>smaguma centrs</translation>
+    </message>
+    <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>slēgta čaula aptver visu spārnu: piešķiriet tai abas puses un visu hordu vai izveidojiet to kā lokšņu apšuvumu</translation>
+    </message>
+    <message>
         <source>a component added to the design is moved by no step of the exploded view: the assembly instructions show it in place from the start</source>
         <translation>modelim pievienotu komponentu nepārvieto neviens eksplodētā skata solis: montāžas instrukcija to rāda savā vietā no paša sākuma</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>komponents zāģēšanas plānā ir vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>savienojums atrodas vietā, kur satiekas divi profili</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>savienojumam nav savas detaļas, apgriešanas vai rievas: norādiet tās pašā savienojumā</translation>
+    </message>
+    <message>
+        <source>a control surface</source>
+        <translation>vadības virsma</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>vadības virsma beidzas spārna panelī, kura vairs nav: izvēlieties tās paneli vēlreiz</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>vadības virsma iet pāri spārna lūzumam, kur tās eņģes līnija nav taisna: izveidojiet pa vienai katram panelim</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>vadības virsmai ir no 1 līdz 24 eņģēm</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>vadības virsmai nav eņģes līnijas</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>vadības virsmai nav garuma</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>vadības virsmai nav garuma: tās beigām jābūt tālāk no saknes nekā sākumam</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>vadības virsmai nav vietas starp eņģes līniju un aizmugurējo malu: pārvietojiet eņģes līniju uz priekšu vai izmantojiet mazāku slīpinājumu</translation>
+    </message>
+    <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>griezums cauri komponentiem apstrādā vienu novietojumu komponentam, kas pēc darbības “Saplacināt” paliktu novietots tikai vienreiz: tad griezums mainītu pašu komponentu, tāpēc, kamēr tā ir, “Saplacināt” nevar izpildīt</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>griezums cauri komponentiem atsaucas uz %1 ķermeņiem, uz kuriem pēc tam vairs nevarētu atsaukties: vēsturi nevar izmest, kamēr tas uz tiem atsaucas</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>ķermeņa skaldne: netika meklēta, jo importēšanas laika ierobežojums bija beidzies</translation>
     </message>
     <message>
         <source>a fillet weld across a gap has no penetration</source>
         <translation>kakta šuvei pāri spraugai nav iekausējuma</translation>
     </message>
     <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>spārna gala vadlīkne liecas pārāk strauji, lai tai sekotu: izmantojiet līkni bez stūriem, kas iet uz āru un ir perpendikulāra plētumam tikai tur, kur abas līknes satiekas</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>spārna gala vadlīknei ir stūris: savienojiet tās posmus ar vienu virzienu vai izmantojiet vienu līkni</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>spārna gala vadlīknei ir posms bez garuma</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>spārna gala vadlīknei nav rezultāta</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>spārna gala vadlīkne: %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>vadītu spārna galu un vingletu nelīdzina: to galus nosaka vadlīknes vai vingleta bultveida leņķis</translation>
+    </message>
+    <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>vadības virsmas eņģei nav virziena</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>%1 caurumam nav diametra</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>%1 caurumam nav attāluma no gala</translation>
+    </message>
+    <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>savienotājs sniedzas aiz spārna gala: ļaujiet tam mazāk dziļi ieiet paneļos</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>savienotājs ir apaļš stienis, caurule vai taisnstūra stienis</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>savienotājam jāieiet abās savienojuma pusēs</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>savienotājs vai savienojuma tapa atrodas ārpus hordas</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>savienotājs iet gar savienojumu, nevis tam cauri: izmantojiet mazāku bultveida leņķi vai V leņķi blakus paneļos</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>savienojumam ir ne vairāk kā 8 tapas</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>savienojums ir spārna paneļa galā, kura vairs nav: izvēlieties tā vietu vēlreiz</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>savienojums ir pēdējā paneļa ārējā galā, aiz kura nekas neseko: izvēlieties sakni vai cita paneļa galu</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>savienojums ir saknē vai starp diviem paneļiem</translation>
+    </message>
+    <message>
+        <source>a later feature uses it up</source>
+        <translation>to izlieto vēlāka darbība</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>no līknēm veidots savienojuma šķēlums ir viens to slēgts profils</translation>
+    </message>
+    <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>vidējā aerodinamiskā horda</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>uzstādītu komponentu mēra no gala A, gala B vai vidus</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>tuvāko vai tālāko pusi mēra starp divām izvēlēm</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>tuvākā vai tālākā puse ir tikai aplim, lokam vai apaļai skaldnei, kas izvēlēta vesela</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>apļa, loka vai apaļas skaldnes tuvāko vai tālāko pusi mēra ar lineāro izmēru starp divām izvēlēm</translation>
+    </message>
+    <message>
+        <source>a new study would come out otherwise</source>
+        <translation>jauns pētījums iznāktu citāds</translation>
     </message>
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>montāžas instrukcijas lapā ir 1, 2, 4 vai 6 soļi</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>panelis ar pieskares vai gludu pāreju izliecas starp saviem diviem šķēlumiem, un, sadalīts divās daļās, tam būtu cita forma: iestatiet tā pārejas kā lūzumu, sadaliet to un tad izvēlieties tās vēlreiz</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>panelim ar eliptisku hordas sadalījumu ir sava gaita: izvēlieties lūzumu starp to un blakus paneli vai lineāru hordas sadalījumu</translation>
+    </message>
+    <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>hordas daļai atvieglināšanas atverēm jāsākas, pirms tā beidzas, starp 0 % un 100 %</translation>
+    </message>
+    <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>spārna konstrukcijas daļai ir id, kas nav daļas id</translation>
+    </message>
+    <message>
+        <source>a pin of %1</source>
+        <translation>tapa no %1</translation>
+    </message>
+    <message>
         <source>a place on a page of the instructions is not a number</source>
         <translation>vieta instrukcijas lapā nav skaitlis</translation>
+    </message>
+    <message>
+        <source>a planform area</source>
+        <translation>laukums plānā</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>plāksnes īsākajai malai jābūt vismaz viena biezuma garumā</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>paralēli novietotu profilu mēra no gala A, gala B vai vidus, nevis no Spraugas vidus</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>paralēli novietots profils atrodas gar savu mērķi no tā gala A: `%1` nav pieļaujams</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>paralēli novietots profils iet gar savu mērķi no tā gala A: to nevar apvērst</translation>
+    </message>
+    <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>propellerim ir nemainīgs solis vai lāpstiņas leņķi tā šķēlumos, nevis abi</translation>
+    </message>
+    <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>atsauce ir neskaidra pēc loksnes atkārtotas izveides: tā varētu būt jebkura no sienām (%1)</translation>
+    </message>
+    <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>riba divreiz maina tās pašas atvieglināšanas atveres</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>ribu skaits</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>riba sasveras tik daudz, ka iet gar malas līsti: pagrieziet ribu mazāk</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>ribas pašas robežām tās atvieglināšanas atverēm jābūt lielākām par nulli</translation>
+    </message>
+    <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>apaļas skaldnes kontūru izvēlas pēc skaldnes un tās puses</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>apaļam šķēlumam nav lāpstiņas leņķa</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>apaļa šķēluma diametram jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>a save writes one file of each format: choose every plate in one file, or one plate</source>
@@ -96094,8 +99132,144 @@ let gained = rho * (speeds - j * over);
         <translation>saglabājot raksta step, stl un 3mf failus, nevis %1</translation>
     </message>
     <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>zāģēšanas plāns pats izkārto savus komponentus</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>zāģēšanas plānam ir vajadzīgs loksnes izmērs</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>zāģēšanas plānā var būt ne vairāk kā %1 viena komponenta eksemplāri</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>skicē uzzīmēts šķērsgriezums vai atvere ir viens slēgts profils: izvēlieties vienu</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>skicē uzzīmētā šķērsgriezumā vai atverē nedrīkst būt caurumu</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>spārna konstrukcijas šķērsgriezumu vai atveri zīmē paša spārna komponenta skicē: izvēlieties tādu</translation>
+    </message>
+    <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>atlasīts apgabals tagad ir daļa no cita atlasīta apgabala un neveido savu ķermeni</translation>
+    </message>
+    <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>loksnes platumam un garumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>vienai lāpstiņai nav rumbas, kurā urbt</translation>
+    </message>
+    <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>loksnes izmēram ir vajadzīga vismaz viena loksne</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>pēc skices izmaiņām ķermenim %1 ir vairākas skaldnes, kas varētu būt šī: izvēlieties to, kuru domājat</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>skices līnija, kurai tas seko, bija aizstātā komponentā, un aizstājējā tās nav: novietojiet profilu gar citu līniju</translation>
+    </message>
+    <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>apšuvums beidzas pie %1, kā konstrukcijā nav</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>apšuvums beidzas pie lonžerona, kas nesasniedz visus apšuvuma paneļus: izvēlieties mazāk paneļu, citu lonžeronu vai vietu uz hordas</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>apšuvums beidzas pie lonžerona, kura konstrukcijā nav</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>apšuvums atrodas ārpus spārna konstrukcijas paneļiem</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>apšuvumam jābeidzas aiz sava sākuma uz hordas, abiem starp priekšējo un aizmugurējo malu</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>apšuvums sākas un beidzas uz hordas, no 0 % pie priekšējās malas līdz 100 % pie aizmugurējās malas</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>apšuvuma biezumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>lonžeronu garums</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>lonžerons ar savu trajektoriju iet cauri izjaucamam savienojumam: ļaujiet tam tur beigties vai piešķiriet citu trajektoriju</translation>
+    </message>
+    <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>šķēlums saglabā savu id: piešķiriet tam nosaukumu, lai to sauktu citādi</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>šķēlumam vajag rādiusu vai ārējā rādiusa daļu</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>šķēlumam norāda rādiusu vai ārējā rādiusa daļu: vienu no abiem, nevis abus</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>šķēluma lāpstiņas leņķim jābūt mazākam par 90 grādiem uz katru pusi</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>šķēluma hordai jābūt lielākai par nulli</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>šķēluma id ir mazais burts, kam seko mazie burti, cipari un pasvītras, kopā ne vairāk kā 32, nevis %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>šķēluma rādiusam nav vērtības</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>šķēluma rādiuss ir skaitlis vai izteiksme</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>šķēluma rādiusam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>solis pieder eksplodētam skatam: norādiet arī skata `explode`</translation>
+    </message>
+    <message>
+        <source>a structure mass</source>
+        <translation>konstrukcijas masa</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>konstrukcijas tilpums</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>virsma ir jauns ķermenis vai jauns komponents, nevis pa vienam katram apgabalam</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>pieskares punkts viens pats neko nemēra: izvēlieties otru malu, apli vai punktu</translation>
     </message>
     <message>
         <source>a text of the instructions&apos; pages has at most %1 characters</source>
@@ -96104,6 +99278,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a text of the instructions&apos; pages is empty</source>
         <translation>instrukcijas lapu teksts ir tukšs</translation>
+    </message>
+    <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>siena sākas no tās sienas gala A, gala B vai vidus, uz kuras tā atrodas</translation>
+    </message>
+    <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>spārnam vienam pašam nav šādas vērtības: %1. Izvēlieties spārna konstrukciju</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>spārna konstrukcijai vajadzīga ribu grupa, lonžerons vai cita daļa</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>vingletam, kas novirzās no spārna, vajadzīgs pārejas rādiuss: bez tā spārna šķērsgriezumam būtu jāpagriežas uz vietas</translation>
     </message>
     <message>
         <source>accepted overlap</source>
@@ -96130,6 +99320,18 @@ let gained = rho * (speeds - j * over);
         <translation>accepted_overlaps[%1]: pieņemtai pārklāšanai vajag savu numuru</translation>
     </message>
     <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: tas norāda uz komponentu, ko savienojums novieto</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: tā komponenta šajā modelī nav</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>L savienojumam der Slīpsavienojums, Sadursavienojums vai Kvadrāts: %2 gals %1 saskaras ar %3 galu</translation>
+    </message>
+    <message>
         <source>an accepted overlap needs a depth of zero or more</source>
         <translation>pieņemtai pārklāšanai vajag dziļumu, kas ir nulle vai vairāk</translation>
     </message>
@@ -96142,6 +99344,10 @@ let gained = rho * (speeds - j * over);
         <translation>pieņemtai pārklāšanai vajag vietu uz abiem ķermeņiem</translation>
     </message>
     <message>
+        <source>an aspect ratio</source>
+        <translation>pagarinājums</translation>
+    </message>
+    <message>
         <source>an edge beside the picked ones has no length, so there is no way to slide along</source>
         <translation>malai blakus izvēlētajām nav garuma, tāpēc nav, pa ko bīdīt</translation>
     </message>
@@ -96150,16 +99356,72 @@ let gained = rho * (speeds - j * over);
         <translation>malu var bīdīt ne vairāk kā 0.99 no ceļa līdz nākamajai malai, lai neviena skaldne nesaplaktu</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>malas, kas ir spārna gala vadlīkne, nav</translation>
+    </message>
+    <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>eliptiska šķēluma biezumam jābūt lielākam par nulli un ne vairāk kā piecas reizes lielākam par tā hordu</translation>
+    </message>
+    <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>vadības virsmas gals atrodas ārpus tās paneļa</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>malas līstes gals atrodas ārpus tās paneļa</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>esošs savienojamais profils vairs nepastāv</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>esošam profilam pie savienojumiem nepaliktu garuma: izvēlieties “Taisns savienojums” vai neiekļaujiet esošos profilus</translation>
+    </message>
+    <message>
         <source>an id tells the view&apos;s steps apart in steps alone: leave it out here</source>
         <translation>id atšķir skata soļus tikai laukā steps: šeit to izlaidiet</translation>
+    </message>
+    <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>vienums pirms tā nedod faila ķermeņus</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>atvere iziet ārpus ribas</translation>
     </message>
     <message>
         <source>an overlap accepted for every placement names no placement of its bodies</source>
         <translation>katram izvietojumam pieņemta pārklāšanās nenorāda savu ķermeņu izvietojumu</translation>
     </message>
     <message>
+        <source>aspect ratio</source>
+        <translation>pagarinājums</translation>
+    </message>
+    <message>
         <source>assembly instructions need an exploded view</source>
         <translation>montāžas instrukcijai vajag eksplodētu skatu</translation>
+    </message>
+    <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>ķermeņa %1 vairs nav %2 saistītajā modelī: tā ģeometrija tagad var būt uz cita ķermeņa</translation>
+    </message>
+    <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>modeļa %1 komponentu saites nevar pārbaudīt: %2; salabojiet šo modeli pirms projekta saišu labošanas</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>nevar atrisināt %1</translation>
+    </message>
+    <message>
+        <source>center of gravity</source>
+        <translation>smaguma centrs</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>izvēlieties spārnu vai spārna konstrukciju, ko mērīt</translation>
     </message>
     <message>
         <source>choose an accepted overlap to remove</source>
@@ -96170,12 +99432,228 @@ let gained = rho * (speeds - j * over);
         <translation>izvēlieties pieņemamo pārklāšanos</translation>
     </message>
     <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>komponentam %1 norādīti divi faili; norādiet vienu</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>component ir tikai jaunam zāģēšanas plānam</translation>
+    </message>
+    <message>
         <source>components added after the instructions were made are moved by no step of the exploded view: every step shows them in place from the start</source>
         <translation>komponentus, kas pievienoti pēc instrukcijas izveides, nepārvieto neviens eksplodētā skata solis: katrs solis tos rāda savā vietā no paša sākuma</translation>
     </message>
     <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>savienojums %1: %2 ir lielāks par %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>savienojums %1: %2 nav PNG attēls</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>savienojums %1: %2 nav mapē</translation>
+    </message>
+    <message>
         <source>could not be computed</source>
         <translation>neizdevās aprēķināt</translation>
+    </message>
+    <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius vai between (virsmu tipi)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 lielāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 lielāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 mazāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes (Ø%3): skaldnes diametrs ir par %4 mazāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes (Ø%3): vītne izgrieza cauri sienai (%4) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 lielāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 lielāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 mazāks nekā vītnes ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes %3 (Ø%4): skaldnes diametrs ir par %5 mazāks nekā vītnes ārējais diametrs; vārpsta jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>pielāgota vītne %1 (Ø%2) uz skaldnes %3 (Ø%4): vītne izgrieza cauri sienai (%5) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 lielāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 lielāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 mazāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): cauruma diametrs ir par %5 mazāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes (Ø%4): vītne izgrieza cauri sienai (%5) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 lielāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 lielāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 mazāks nekā vītnes iekšējais diametrs</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): cauruma diametrs ir par %6 mazāks nekā vītnes iekšējais diametrs; caurums jāmaina manuāli (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>pielāgota vītne %1 (Ø%2, iekšējais Ø%3) uz skaldnes %4 (Ø%5): vītne izgrieza cauri sienai (%6) aiz skaldnes</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>pielāgota vītne %1, vītnes sērijas izmērs, kas ir tuvākais mazākais par mērogoto, neder mērogotajai vārpstai</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>pielāgota vītne %1, vītnes sērijas izmērs, kas ir tuvākais mazākais par mērogoto, ir par mazu mērogotajam caurumam</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>pielāgota vītne %1: vītne sagrieza ķermeni daļās (%2)</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>pielāgota vītne %1: vītne sagrieza ķermeni %2 daļās (%3)</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>pielāgota vītne %1: vītne no ķermeņa neko neatstāja</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>pielāgota vītne %1: vītne no ķermeņa %2 neko neatstāja</translation>
+    </message>
+    <message>
+        <source>each end of %1</source>
+        <translation>katrs %1 gals</translation>
+    </message>
+    <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>katrs no %1 gabaliem (%2), kuru izmērs ir %3</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>malas līste</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>malas līste beidzas spārna panelī, kura vairs nav: izvēlieties tās paneli vēlreiz</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>malas līstei nav virziena</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>malas līstei nav garuma: tās beigām jābūt tālāk no saknes nekā sākumam</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>malas līste ir tikpat dziļa kā spārna horda vai dziļāka: izmantojiet mazāku platumu</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>malas līste atrodas ārpus spārna konstrukcijas paneļiem</translation>
+    </message>
+    <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>katrai skices līnijai jau ir profils: izvēlieties līniju bez profila</translation>
+    </message>
+    <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>ķermeņa %2 skaldne %1: netika meklēta, jo importēšanas laika ierobežojums bija beidzies</translation>
+    </message>
+    <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>%1 modelēšanas darbības, kas paliek, izmanto tā ķermeņus, kas pēc šīm darbībām ir mainīti: vēsturi nevar izmest, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>citu komponentu modelēšanas darbības maina %1 esošo komponentu ķermeņus: kamēr tās to dara, no tiem nevar izveidot vienu ķermeni katram komponentam</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>citu komponentu modelēšanas darbības izmanto %1 ķermeņus, kas pēc šīm darbībām ir mainīti: vēsturi nevar izmest, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>citu komponentu modelēšanas darbības izmanto %1 esošo paslēpto komponentu ķermeņus, kas pēc šīm darbībām ir mainīti vai pārvietoti: vēsturi nevar izmest, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>citu komponentu modelēšanas darbības izmanto %1 esošo komponentu ķermeņus, kas pēc šīm darbībām ir mainīti vai pārvietoti: vēsturi nevar izmest ar iespēju “Saplacināt”, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>citu komponentu modelēšanas darbības patērē %1 ķermeņus: vēsturi nevar izmest, kamēr tās to dara</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>modelēšanas darbības, no kurām veidoti %1 lokšņu metāla ķermeņi vai BUILD daļas, izmanto tajā esošo komponentu ķermeņus, kas pēc šīm darbībām ir mainīti vai pārvietoti: vēsturi nevar izmest ar iespēju “Saplacināt”, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>modelēšanas darbības, kas paliek, izmanto %1 ķermeņus, kurus vēlākas darbības ir patērējušas vai aizstājušas: vēsturi nevar izmest, kamēr tās tos izmanto</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): &quot;folder&quot; ir jābūt virknei</translation>
+    </message>
+    <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>atrasts; dažas tā darbības vēl nav izveidojamas</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>norādiet `component` vienai daļai vai `components` vairākām, nevis abus</translation>
+    </message>
+    <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>nav zināms, cik biezas ir %1 rievas apmales</translation>
     </message>
     <message>
         <source>invalid export folder: %1</source>
@@ -96190,12 +99668,156 @@ let gained = rho * (speeds - j * over);
         <translation>nederīgas %1 faila iespējas: %2</translation>
     </message>
     <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>tas salīdzina rezultātus vai parametrus, ko nenorāda neviena komanda</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>to nevar novietot uz šī profila</translation>
+    </message>
+    <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>tā vairs nav modeļa lokšņu detaļa</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>tas atrodas uz plaknes: tā ass ir %1 mm virs punkta, tāpēc tas tur atbalstās. Lai ass būtu punktā, norādiet punktu par tik zemāk</translation>
+    </message>
+    <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>tas izmanto modeļa materiālu, ko skripts neizveido</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>tas izmanto pētījumu %1, ko skripts pirms tā neizveido</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>tā %1 ir jaunās daļas %2 tajā pašā šķērsgriezuma vietā</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>tā %1 ir jaunās daļas %2 ar tādu pašu nosaukumu</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>tā izklājumam nav kontūras</translation>
+    </message>
+    <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>tā tīklam būtu vajadzīgs vairāk elementu, nekā tīkla ģenerators izveido: ar rupjākiem tīkla izmēriem to vajag mazāk</translation>
+    </message>
+    <message>
         <source>its note has at most %1 characters</source>
         <translation>tā piezīmē ir ne vairāk kā %1 rakstzīmes</translation>
     </message>
     <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>tā skrūves pieder savienojumam: izvēlieties citu savienojumu</translation>
+    </message>
+    <message>
+        <source>its section lies outside the wing</source>
+        <translation>tā šķērsgriezums atrodas ārpus spārna</translation>
+    </message>
+    <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>tā virsma, sadalīta pēc elementu izmēriem, ir pārāk liela pārbaudei: rupjāki tīkla izmēri to sadala mazāk</translation>
+    </message>
+    <message>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>tā virsmas nenoslēdzas cietā ķermenī: mainiet biezumu vai hordas daļu</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>tā biezums nav zināms</translation>
+    </message>
+    <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>tā sienas ir pārāk plānas elementiem, ko dod šie tīkla izmēri</translation>
+    </message>
+    <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>%1 savienojumi vai citi montāžas elementi izmanto tā ķermeņus, kas pēc tiem ir mainīti: vēsturi nevar izmest bez iespējas “Saplacināt”, kamēr tie tos izmanto</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>paturēts apslāpēts ar savu definīciju, kas šeit netika izveidota</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>paturēts ar savu definīciju, kas šeit nav izveidojama</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>paturēts ar savu definīciju, kas vēl nav izveidojama: iemesls norādīts piezīmē</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>paturēts ar savu definīciju, kas vēl nav izveidojama: iemesls norādīts piezīmēs</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>paturēts ar savu definīciju, kuras rezultāts neatbilst failā esošajam</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>paturēts ar savu definīciju; rezultāts netika salīdzināts ar failā esošo, jo vienums pirms tā nedod faila ķermeņus</translation>
+    </message>
+    <message>
+        <source>leading guide curve</source>
+        <translation>priekšējās malas vadlīkne</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>spuldzītes: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>atvieglināšanas atveres ir ribu grupai, kuras konstrukcijā nav</translation>
+    </message>
+    <message>
+        <source>mean aerodynamic chord</source>
+        <translation>vidējā aerodinamiskā horda</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: edge ir skaldnes taisna mala</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: reference ir 1 vai 2</translation>
+    </message>
+    <message>
         <source>more than one edge leads away from a corner of the picked edges on that side, so the way to slide is not clear</source>
         <translation>no izvēlēto malu stūra šajā pusē iziet vairāk nekā viena mala, tāpēc bīdīšanas virziens nav skaidrs</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>norādiet %1 locekļu daļu (`part`), izmēru (`config`), stūrus (`corners`) vai savienojumu (`connection`)</translation>
+    </message>
+    <message>
+        <source>name the stations to remove</source>
+        <translation>nosauciet noņemamos šķēlumus</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>norādiet, par ko komponenti jāmaina: daļu, rindu (`config`) vai opciju vērtības (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>norādiet, ko rediģēt: `component` vai `components`, ja to ir vairāki</translation>
+    </message>
+    <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>nav dižskābarža komplekta: tuvākais gaišais finieris ar taisnu šķiedru</translation>
+    </message>
+    <message>
+        <source>no body yet: its features do not build</source>
+        <translation>ķermeņa vēl nav: tā darbības nav izveidojamas</translation>
+    </message>
+    <message>
+        <source>no definition was read</source>
+        <translation>netika nolasīta neviena definīcija</translation>
     </message>
     <message>
         <source>no edge leads away from the picked edges on that side, so there is no way to slide along</source>
@@ -96210,8 +99832,88 @@ let gained = rho * (speeds - j * over);
         <translation>vairs nepārklājas</translation>
     </message>
     <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>netiek priekšskatīts neviens propelleris, kas veido lāpstiņu</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>neviena %1 skrūve nav tik gara, cik nepieciešams šiem profiliem</translation>
+    </message>
+    <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>neviena %1 rieva neatrodas vietā, kur ar to satiekas %2 serde</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>nav šķēluma %1</translation>
+    </message>
+    <message>
+        <source>normal or surface</source>
+        <translation>normal vai surface</translation>
+    </message>
+    <message>
+        <source>not every feature is in the script</source>
+        <translation>skriptā nav visu modelēšanas darbību</translation>
+    </message>
+    <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>no vadības virsmas blakus tās eņģēm nekas nepaliek</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>no eņģes ap tās tapu nekas nepaliek</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>no ribas zem apšuvumiem un blakus vadības virsmām nekas nepaliek</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>no lonžerona blakus eņģei nekas nepaliek</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>no apgabala nekas nepaliek</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>nekas netika konvertēts</translation>
+    </message>
+    <message>
+        <source>one of its round faces is gone</source>
+        <translation>vienas no tā apaļajām skaldnēm vairs nav</translation>
+    </message>
+    <message>
+        <source>one of its values is missing</source>
+        <translation>trūkst vienas no tā vērtībām</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>vienu no atlasītajiem apgabaliem nevar izveidot: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>vienu no atlasītajiem apgabaliem nevar izveidot: %1</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>viena šķēluma spārna profilam ir asa aizmugurējā mala, bet cita – nav: izvēlieties propellerim asu vai pielāgotu aizmugurējo malu</translation>
+    </message>
+    <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>tikai Izvilkt un Apgriezt ir operācija %1, pa vienam katram atlasītajam apgabalam: izmantojiet %2</translation>
+    </message>
+    <message>
         <source>only a base view shows one step of an explode view; the others show their base view&apos;s</source>
         <translation>vienu eksplodēta skata soli rāda tikai pamatskats; pārējie rāda sava pamatskata soli</translation>
+    </message>
+    <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>tuvākā un tālākā puse ir tikai aplim, lokam vai noapaļotai skaldnei</translation>
+    </message>
+    <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>tikai izmēram ir pārbaudes ietvars ap vērtību</translation>
     </message>
     <message>
         <source>only a linear dimension&apos;s text goes back to the middle between its extension lines</source>
@@ -96232,6 +99934,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>opening the design ran out of memory%1 at %2 and was stopped before the system would end the process; the open designs are as they were. The design needs more memory than was left. Close the designs and other applications you do not need, or save your work and restart MitCad, then try again</source>
         <translation>modeļa atvēršanai pietrūka atmiņas%1 pie %2, un tā tika apturēta, pirms sistēma būtu pārtraukusi procesu; atvērtie modeļi ir nemainīti. Modelim vajag vairāk atmiņas, nekā bija atlicis. Aizveriet modeļus un citas lietojumprogrammas, kas jums nav vajadzīgas, vai saglabājiet savu darbu un restartējiet MitCad, tad mēģiniet vēlreiz</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>citi komponenti ir %1 esošo komponentu spoguļattēli: kamēr tā ir, vēsturi nevar izmest ar iespēju “Saplacināt”</translation>
     </message>
     <message>
         <source>part axis</source>
@@ -96906,6 +100612,10 @@ let gained = rho * (speeds - j * over);
         <translation>plaknes vien aizver reģionu tikai ar četriem vai vairāk</translation>
     </message>
     <message>
+        <source>planform area</source>
+        <translation>laukums plānā</translation>
+    </message>
+    <message>
         <source>plastic rule `%1` has no thickness</source>
         <translation>Plastmasas likums `%1` nav biezums</translation>
     </message>
@@ -97142,6 +100852,10 @@ let gained = rho * (speeds - j * over);
         <translation>Saglabāt atļaujas</translation>
     </message>
     <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>preserve_history patur darbības, kas nav izveidojamas, un no_fallback tās izlaiž: norādiet vienu no tiem</translation>
+    </message>
+    <message>
         <source>press pull straight or along the walls</source>
         <translation>Nospiediet pull taisni vai gar sienām</translation>
     </message>
@@ -97284,6 +100998,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>profile not decoded: face %1 of %2 checked against the history</source>
         <translation>Profils nav atšifrēts: skaldnes %1 no %2 pārbaudīta pret vēsturi</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>spārna gala profils: %1</translation>
     </message>
     <message>
         <source>profile offsets</source>
@@ -97510,6 +101228,10 @@ let gained = rho * (speeds - j * over);
         <translation>Radiālas rindas ir nepieciešams rakstaini objekti prom no centra</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>rādiuss %1 mm nav starp %2 un %3 mm</translation>
+    </message>
+    <message>
         <source>radius mill</source>
         <translation>rādiusa dzirnavas</translation>
     </message>
@@ -97600,6 +101322,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>rebuilt surfaces</source>
         <translation>pārbūvētas virsmas</translation>
+    </message>
+    <message>
+        <source>recognized curves</source>
+        <translation>atpazītas līknes</translation>
     </message>
     <message>
         <source>record %1 at %2 runs past the stream</source>
@@ -97924,6 +101650,10 @@ let gained = rho * (speeds - j * over);
         <translation>reorient_design: nezināmas izcelsmes plakne “%1” (xy, xz vai yz)</translation>
     </message>
     <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>repair_links nepieciešams &quot;links&quot;, katram ar &quot;from&quot; un &quot;to&quot;</translation>
+    </message>
+    <message>
         <source>repeated by its multistory stair (stair %1) %2 mm up%3</source>
         <translation>Atkārto ar savu daudzstāvu kāpnes (kāpņu %1) %2 mm up%3</translation>
     </message>
@@ -98076,6 +101806,10 @@ let gained = rho * (speeds - j * over);
         <translation>Rib %1 attālums īss no sienas nedrīkst būt negatīvs, got %2</translation>
     </message>
     <message>
+        <source>rib count</source>
+        <translation>ribu skaits</translation>
+    </message>
+    <message>
         <source>rib length</source>
         <translation>Ribas garums</translation>
     </message>
@@ -98210,6 +101944,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>round sheet relief depth must include its semicircular tip</source>
         <translation>Apaļas loksnes reljefa dziļumam jāietver tā pusapaļais gals</translation>
+    </message>
+    <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>apaļie šķēlumi ir pirmie, pie lāpstiņas saknes: šķēlums tuvāk centram nav apaļš</translation>
     </message>
     <message>
         <source>rounded corners need a tool diameter</source>
@@ -98402,6 +102140,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>seam or inconsistent coedge partners</source>
         <translation>šuve vai nekonsekventas coedge partneri</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>search (nosaukuma, ID, kategorijas vai bibliotēkas vārdi), library vai category uzskaita komponentus; detail: true dod to opcijas un rindas</translation>
     </message>
     <message>
         <source>second distance</source>
@@ -98652,6 +102394,10 @@ let gained = rho * (speeds - j * over);
         <translation>Izvēlēties gadījumu %1 komponentam</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>atlasiet vismaz vienu konvertējamu cieto ķermeni</translation>
+    </message>
+    <message>
         <source>select between 1 and 10000 target points</source>
         <translation>Izvēlieties starp 1 un 10000 mērķa punktiem</translation>
     </message>
@@ -98714,6 +102460,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>separate bodies of a wing are for a new body or a new component: one joined body is joined to, cut from or intersected with others</source>
         <translation>atsevišķi spārna ķermeņi paredzēti jaunam ķermenim vai jaunam komponentam: citiem pievieno, no tiem izgriež vai ar tiem šķeļ vienu apvienotu ķermeni</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>atsevišķi rumbas un lāpstiņu ķermeņi ir jauni ķermeņi: to vietā apvienojiet ar citiem ķermeņiem vienoto cieto ķermeni vai vienu lāpstiņu</translation>
     </message>
     <message>
         <source>separate sheet bodies require tangent-port mode</source>
@@ -98796,6 +102546,10 @@ let gained = rho * (speeds - j * over);
         <translation>skaldne no modelēšanas darbības, pēc kuras tā norāda ķermeni, ir vairākiem ķermeņiem</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>vairākiem komponentiem kopā rediģē to daļu, rindu un opciju vērtības: `%1` rediģējiet vienam komponentam</translation>
+    </message>
+    <message>
         <source>several drawings are named “%1”: give its id (D1, ...)</source>
         <translation>vairāki rasējumi ir nosaukti “%1”: norādiet tā id (D1, ...)</translation>
     </message>
@@ -98810,6 +102564,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>several features are named %1: give its uid</source>
         <translation>Vairākas funkcijas ir nosaukti %1: dot savu uid</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>vairāku darbību nosaukums ir %1: norādiet vajadzīgo pēc tās uid</translation>
     </message>
     <message>
         <source>several files in the design&apos;s folder could be this document</source>
@@ -99676,10 +103434,6 @@ let gained = rho * (speeds - j * over);
         <translation>snap fit</translation>
     </message>
     <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>fiksatora svira</translation>
-    </message>
-    <message>
         <source>snap fit&apos;s catch depth</source>
         <translation>Snap fit nozvejas dziļums</translation>
     </message>
@@ -99806,6 +103560,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>spacing is a clearance in mm from 0 to 1000, not %1</source>
         <translation>atstarpe ir klīrenss mm no 0 līdz 1000, nevis %1</translation>
+    </message>
+    <message>
+        <source>spar length</source>
+        <translation>lonžeronu garums</translation>
     </message>
     <message>
         <source>sparse accessor</source>
@@ -99944,20 +103702,16 @@ let gained = rho * (speeds - j * over);
         <translation>Sadalīti metinājumi ir no abām pusēm</translation>
     </message>
     <message>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>standards_regions ir saraksts ar vērtībām international, europe, north_america, japan, korea, china un india, nevis %1</translation>
+    </message>
+    <message>
         <source>standing still</source>
         <translation>stāvot uz vietas</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>sākuma leņķis</translation>
-    </message>
-    <message>
         <source>start cap edge</source>
         <translation>sākuma vāciņa mala</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>sākt līdzenu</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -99974,10 +103728,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>start radius</source>
         <translation>sākuma rādiuss</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>sākt pāreju</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -100006,6 +103756,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>stāvokļa %1 ķermenis nav stāvoklī %2 (%3)</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>šķēlums %1 ir uzskaitīts vairāk nekā vienu reizi</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>šķēlums %1: rādiuss %2 mm aiz šķēluma ar rādiusu %3 mm</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -100180,6 +103938,14 @@ let gained = rho * (speeds - j * over);
         <translation>Izmērs</translation>
     </message>
     <message>
+        <source>structure mass</source>
+        <translation>konstrukcijas masa</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>konstrukcijas tilpums</translation>
+    </message>
+    <message>
         <source>style sheets are not read: styles given in style attributes are</source>
         <translation>Stilu lapas netiek lasīta: stili, kas dotas stila atribūtiem ir</translation>
     </message>
@@ -100350,6 +104116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>suppressed in the file; its body is one the item suppressed before it made; not built or checked against the file&apos;s history</source>
         <translation>failā apspiests; tā pamatteksts ir viens no elementiem, kas apspiesti pirms tā izveidošanas; nav uzbūvēts vai pārbaudīts pret faila vēsturi</translation>
+    </message>
+    <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>apslāpēts failā; tā definīcija šeit nav izveidojama; nav pārbaudīts pēc faila vēstures</translation>
     </message>
     <message>
         <source>suppressed in the file; not checked against the file&apos;s history</source>
@@ -100606,6 +104376,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>taken as the file stores it: the file&apos;s history holds no mesh bodies to check it against</source>
         <translation>ņemts, kā fails to saglabā: faila vēsture nesatur acs struktūras, lai pārbaudītu to pret</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>noņemot savienojumu, citu savienojumu nevar norādīt</translation>
     </message>
     <message>
         <source>taller than the printable height</source>
@@ -100992,14 +104766,6 @@ let gained = rho * (speeds - j * over);
         <translation>%1 %2 mm ir zem %3 mm, ko printeris tur atvērtu</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm ir biezāka par lielāko sienu %3, %4 mm</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm ir plānāks nekā mazākais sienas %3, %4 mm</translation>
-    </message>
-    <message>
         <source>the %1 are %2 mm across at their thinnest, below the smallest wall of %3 mm</source>
         <translation>%1 ir %2 mm platumā to plānākajā vietā, zem mazākās sienas %3 mm</translation>
     </message>
@@ -101074,18 +104840,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 curves its profile names are no longer in its sketch</source>
         <translation>%1 līknes, ko nosauc tā profils, vairs nav tā skicē</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>%1 griezums neatbilst komponentam</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>%1 griezums neatstāj neko no komponenta</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>%1 griezuma izmēram jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -101620,6 +105374,14 @@ let gained = rho * (speeds - j * over);
         <translation>Būla ķermeņi nepieskaras nevienam no Ķermeņa ķermekļiem: pievienoti savam pirmajam ķermenim kā paši par sevi</translation>
     </message>
     <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>cilnes “Būvniecība” darbības vairs nav modelī</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>cilnes “Būvniecība” daļa tagad ir izgatavota no citas bibliotēkas daļas, bet tās savienojumi un garumi, kā arī viss uz tās novietotais paliek tāds, kāds bija vecajai: novietotu daļu mainiet ar build_edit un `part`, kas tos pārnes</translation>
+    </message>
+    <message>
         <source>the CAM operation %1 of %2</source>
         <translation>CAM operācija %1 no %2</translation>
     </message>
@@ -102018,6 +105780,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Neutral Radius unroll method needs the neutral radius</source>
         <translation>Neitrāla rādiusa atvēršanas metodei ir nepieciešams neitrāls rādiuss</translation>
+    </message>
+    <message>
+        <source>the Origin folder</source>
+        <translation>mape Sākumpunkts</translation>
     </message>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
@@ -103236,6 +107002,14 @@ let gained = rho * (speeds - j * over);
         <translation>locījumam blakus stūrim nav materiāla</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>liekums starp spārnu un vingletu ir garāks par visu vingletu: izmantojiet mazāku pārejas rādiusu vai lielāku augstumu</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>liekums starp spārnu un vingletu ir ciešāks par šķērsgriezuma biezumu, tāpēc tā iekšpuse krustotos pati ar sevi: izmantojiet lielāku pārejas rādiusu</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>Izliekums starp tām</translation>
     </message>
@@ -103480,12 +107254,104 @@ let gained = rho * (speeds - j * over);
         <translation>Konusveida pāris: %1</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>vadības virsmas slīpinājumam, neitrālajam leņķim un gājienam jābūt mazākam par 90 grādiem</translation>
+    </message>
+    <message>
         <source>the binder binds no sketch</source>
         <translation>Saistošais materiāls nesaista skices</translation>
     </message>
     <message>
         <source>the binormal must be a direction of some length, got %1</source>
         <translation>Binormal ir jābūt virzienā kādu garumu, got %1</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Spāres iecirtums: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Spāres iecirtums: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Spāres iecirtums: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>slot length</source>
+        <translation>rievas garums</translation>
+    </message>
+    <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>dažām rindām ir fāze, bet citām nav</translation>
+    </message>
+    <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>tajā kaut kas atrodas: izvēlieties arī iekšējā gala apmali</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>%1 (%2) atrastos %3 iekšpusē</translation>
+    </message>
+    <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>STL faila lielums ir %1 MB: slāņotāji operētājsistēmā Windows un citas programmas, kas nevar nolasīt STL failus, kuri lielāki par %2 MB, var ziņot, ka tajā nav ģeometrijas; izvēlieties rupjāku smalkumu vai eksportējiet mazāk ķermeņu</translation>
+    </message>
+    <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>gaisu un sienas aprēķina līdz frekvencei no 50 līdz 5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>gaiss kastē</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>gaisu kastē nevarēja aprēķināt līdz tā augstākajai frekvencei: izvēlieties zemāku</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>gaisu kastē nevarēja aprēķināt: tā tīklā ir pārāk plakani elementi</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>gaiss kastē nav aprēķināts</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>kastes gaisam nevarēja ģenerēt tīklu: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>gaisa tīklā ir skaldne elementam, kura nav</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>gaisa tīklā ir mezgls, ko neizmanto neviens elements</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>gaisa tīklā ir uz āru izgriezts elements</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>gaisa tīklā ir elements ar neesošu mezglu</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>gaisa tīklā ir elements bez apgabala</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>gaisa temperatūrai jābūt no -50 līdz 80 °C</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>%1 pastiprinātājam jābūt no 1 līdz 16</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Spāres iecirtums: %1</translation>
     </message>
     <message>
         <source>the biscuit&apos;s depth (%1 mm) must be less than the blade&apos;s radius (%2 mm)</source>
@@ -103532,8 +107398,16 @@ let gained = rho * (speeds - j * over);
         <translation>lāpstiņas leņķis izplūdē ir %1°; aprēķins ir derīgs no 5° līdz 90°</translation>
     </message>
     <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>lāpstiņas leņķi pagriež lāpstiņu vairāk par 90 grādiem starp tās šķēlumiem vai kāda gala virzienā: izmantojiet mazākas atšķirības starp tiem</translation>
+    </message>
+    <message>
         <source>the blade is too thick for an airfoil</source>
         <translation>lāpstiņa ir pārāk bieza spārna profilam</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>lāpstiņa ir pārāk plata propellera diametram: izmantojiet šaurākas hordas vai lielāku diametru</translation>
     </message>
     <message>
         <source>the blade length must be positive</source>
@@ -103554,6 +107428,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blade tips move at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
         <translation>lāpstiņu gali kustas ar %1 skaņas ātrumiem; metode ir derīga līdz %2: samaziniet rotācijas ātrumu</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>lāpstiņa savā garumā griežas vai mainās pārāk strauji, lai to modelētu: izmantojiet garāku pāreju vai mazākas atšķirības starp šķēlumiem</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>pēdējam lāpstiņas šķēlumam jābūt spārna profilam</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>lāpstiņas sakne ir pārāk plata rumbai: izmantojiet lielāku rumbu vai šaurāku sakni</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>lāpstiņas šķērsgriezumus nevarēja izveidot</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>lāpstiņas cietais ķermenis neatbilst tās šķērsgriezumiem: mainiet savērpumu, hordas vai profilus</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>lāpstiņas un rumba neveido vienu cietu ķermeni: izmantojiet lielāku rumbu vai mazāku sakni</translation>
     </message>
     <message>
         <source>the blades are cut into other pieces %1 mm from the axis than at 75 % of the radius</source>
@@ -103596,6 +107494,10 @@ let gained = rho * (speeds - j * over);
         <translation>lāpstiņas ir pārāk īsas: to ieplūdes diametrs gandrīz sakrīt ar izplūdes diametru</translation>
     </message>
     <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>lāpstiņas nevarēja apvienot ar rumbu: izmantojiet atsevišķus ķermeņus vai mainiet saknes šķērsgriezumu vai rumbu</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>lāpstiņas izplūdē ir noliektas uz priekšu (%1°); aprēķins ir derīgs atpakaļ noliektām lāpstiņām</translation>
     </message>
@@ -103606,6 +107508,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blades must begin within 70 % of the radius</source>
         <translation>lāpstiņām jāsākas 70 % rādiusa robežās</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>lāpstiņas saskaras cita ar citu: izmantojiet mazāk lāpstiņu vai šaurākas lāpstiņas, lielāku rumbu vai stāvāku leņķi</translation>
     </message>
     <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
@@ -103622,6 +107528,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
         <translation>sagatave ir %1 mm gara un %2 mm plata: trajektorijas loki rullēti ar neitrālajiem rādiusiem %3</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>noapaļojums pie rumbas ir paredzēts vienam apvienotam cietam ķermenim: atsevišķiem ķermeņiem nav malas, ko noapaļot</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>noapaļojumu starp rumbu un lāpstiņām nevarēja izveidot: izmantojiet mazāku noapaļojuma rādiusu, garāku rumbu vai apaļāku sakni</translation>
     </message>
     <message>
         <source>the blend corner type shapes nothing here: no three beveled edges meet at a vertex</source>
@@ -103658,6 +107572,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
         <translation>maisījums ir iešūts %1, kas saglabā savu nosaukumu un uzņem %2</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>noapaļojuma rādiusam pie rumbas jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the blend&apos;s %1 bulge must be -0.9 or more, got %2</source>
@@ -103852,6 +107770,10 @@ let gained = rho * (speeds - j * over);
         <translation>ķermeņi ir modelētāja versijā %1, ko šis imports nelasa</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>ķermeņi tiek nosūtīti kā viens objekts un drukāti ar atšķirīgām vērtībām, bet šķēlējs visam objektam glabā vienu vērtību: izlaists, tāpēc šķēlējs izmanto projekta vai savu noklusējuma vērtību; sūtiet ķermeņus kā atsevišķus objektus vai piešķiriet tiem vienādas vērtības</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>Ķermeņi ir uzglabāti tie jau</translation>
     </message>
@@ -103932,12 +107854,20 @@ let gained = rho * (speeds - j * over);
         <translation>ķermeņi pārvietojās, kad izlīdzināja tos (fiksēta transformācija: ģeometrija, ko tā izlīdzina, netiek dekodēta)</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>%1 ķermeņi tiek drukāti ar atšķirīgām vērtībām, bet šķēlējs visam objektam glabā vienu vērtību: tur izlaists, tāpēc šķēlējs izmanto projekta vai savu noklusējuma vērtību; sūtiet ķermeņus kā atsevišķus objektus vai piešķiriet tiem vienādas vērtības</translation>
+    </message>
+    <message>
         <source>the bodies of a pack item: %1</source>
         <translation>Iepakojuma vienības korpusi: %1</translation>
     </message>
     <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>ķermeņi pārklājas tikai tur, kur saskrūvējas to vītnes: nav ko pieņemt</translation>
+    </message>
+    <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>ķermeņi tiek drukāti ar atšķirīgām vērtībām, bet slāņotājs visam projektam glabā vienu vērtību: tiek lietota pirmā ķermeņa vērtība vai slāņotāja paša vērtība, ja pirmajam ķermenim tās nav; sūtiet ķermeņus uz atsevišķām plāksnēm ar vienu failu katrai plāksnei vai piešķiriet tiem vienādas vērtības</translation>
     </message>
     <message>
         <source>the bodies sent as one part print with different materials (%1): give them one material, or send them as parts of their own</source>
@@ -103968,12 +107898,24 @@ let gained = rho * (speeds - j * over);
         <translation>ķermeņi tiek aptīti par %1 grādiem ap asi: pilnam apgriezienam vajag %2 kopijas; %3 kopijas to noslēdz, ja ass atrodas %4 mm no neitrālās skaldnes</translation>
     </message>
     <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>ķermeņu izskati: %1</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>ķermeņu malas nevarēja projicēt: %1</translation>
     </message>
     <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>ķermeņu nosaukumi, izskati un novietojumi</translation>
+    </message>
+    <message>
         <source>the bodies&apos; occurrence</source>
         <translation>ķermeņu rašanās</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>ķermeņu drukas iestatījumos ir atšķirīgas vērtības, kurām MitCad nav iestatījuma, un projekts saņem pa vienai no katras visiem saviem ķermeņiem: pirmā ķermeņa vērtību vai slāņotāja paša vērtību, ja pirmajam ķermenim tās nav; sūtiet ķermeņus uz atsevišķām plāksnēm ar vienu failu katrai plāksnei vai iestatiet pārējās slāņotājā</translation>
     </message>
     <message>
         <source>the bodies&apos; speeds must be numbers</source>
@@ -104030,6 +107972,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the body a local section&apos;s depth was picked on is not shown any more: it cuts at its depth value</source>
         <translation>ķermenis, uz kura tika izvēlēts lokālā sekcijas dziļums, vairs netiek parādīts: tas sagriež pie tā dziļuma vērtības</translation>
+    </message>
+    <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>ķermenis, uz kura noklikšķinājāt, ir tīkls: komponentu stiprina pie cieta ķermeņa plakanas skaldnes</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>ķermenis, uz kura noklikšķinājāt, ir virsmas ķermenis: komponentu stiprina pie cieta ķermeņa plakanas skaldnes</translation>
     </message>
     <message>
         <source>the body could not be copied at this step of the timeline</source>
@@ -104168,6 +108118,10 @@ let gained = rho * (speeds - j * over);
         <translation>Ķermenis ir aizgājis</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>ķermeņa vairs nav modelī</translation>
+    </message>
+    <message>
         <source>the body is no longer sheet metal and has no Flat Pattern: %1</source>
         <translation>Ķermenis vairs nav lokšņu metāls, un tam nav izklājuma: %1</translation>
     </message>
@@ -104284,6 +108238,10 @@ let gained = rho * (speeds - j * over);
         <translation>ķermenim, ko tā noapaļo, nav formas</translation>
     </message>
     <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>izmantotā ķermeņa vairs nav %1 saistītajā modelī: tā ģeometrija tagad var būt uz cita ķermeņa, tāpēc izvēlieties ģeometriju vēlreiz</translation>
+    </message>
+    <message>
         <source>the body it works on was not found</source>
         <translation>ķermenis, ar kuru tā strādā, netika atrasts</translation>
     </message>
@@ -104376,6 +108334,10 @@ let gained = rho * (speeds - j * over);
         <translation>Ķermeņa, kas jāizgriež, failā nav (tā atsauce tur neizdevās): fails saglabā kešatmiņā esošo rezultātu</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>ķermeņa ar %1 apmali vairs nav</translation>
+    </message>
+    <message>
         <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
         <translation>ķermenis tiktu aptīts vairāk par vienu pilnu apgriezienu: pārvietojiet asi tālāk no neitrālās skaldnes</translation>
     </message>
@@ -104440,6 +108402,14 @@ let gained = rho * (speeds - j * over);
         <translation>Ķermeņa trijstūru skaits: %1</translation>
     </message>
     <message>
+        <source>the bolts are left out: %1</source>
+        <translation>skrūves ir izlaistas: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>skrūvēm vajadzīgs izmērs: izvēlieties to vai caurumu, kas atbilst skrūvei</translation>
+    </message>
+    <message>
         <source>the boolean operation failed</source>
         <translation>neizdevās boolean operācija</translation>
     </message>
@@ -104462,6 +108432,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the bore cuts the gear apart</source>
         <translation>Urbums sagriež zobratu atsevišķi</translation>
+    </message>
+    <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>urbums sagriež propelleri daļās: izmantojiet mazāku urbumu vai lielāku rumbu</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>urbums ir pārāk liels rumbai: atstājiet starp tiem sienu</translation>
     </message>
     <message>
         <source>the bore is wider than the spline&apos;s minor diameter of %1 mm</source>
@@ -104496,6 +108474,10 @@ let gained = rho * (speeds - j * over);
         <translation>Urbums noņem visu pārnesumu</translation>
     </message>
     <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>urbuma diametram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the boss left no body</source>
         <translation>Pēc izciļņa izveides nepalika ķermenis</translation>
     </message>
@@ -104510,6 +108492,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the boss&apos;s root fillet: %1</source>
         <translation>Izciļņa pamatnes noapaļojums: %1</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>izciļņa siena (%1 mm) ir biezāka par lielāko %2 sienu (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>izciļņa siena (%1 mm) ir plānāka par mazāko %2 sienu (%3 mm)</translation>
     </message>
     <message>
         <source>the bot check could not be solved</source>
@@ -104644,6 +108634,22 @@ let gained = rho * (speeds - j * over);
         <translation>robežas skices profils nav atrasts: tā skicei vairs nav slēgtā profila, vai arī skice ir apspiesta vai pēc laika līnijas marķiera</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>kastē nav gaisa</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>kastei nav aprēķināma gaisa</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>kastei nav ārpuses</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>kastei ir pārāk daudz stāvviļņu zem tās augstākās frekvences: izvēlieties zemāku</translation>
+    </message>
+    <message>
         <source>the box is empty</source>
         <translation>Iepirkumu grozs ir tukšs</translation>
     </message>
@@ -104668,6 +108674,10 @@ let gained = rho * (speeds - j * over);
         <translation>kastes savienojuma pirkstiem (%1 mm) jābūt platākiem par divreiz lielāku klīrensu;</translation>
     </message>
     <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>kastei ir noplūde aiz %1: atvere šaurākajā vietā ir aptuveni %2 mm plata</translation>
+    </message>
+    <message>
         <source>the box must be deeper than its front and back are thick</source>
         <translation>kastei jābūt dziļākai, nekā tās priekšpuse un aizmugure ir bieza;</translation>
     </message>
@@ -104678,6 +108688,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>Ģeometrijas lodziņš, kuru fails saglabā</translation>
+    </message>
+    <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>kastei ar tās gaisu un sienām nav atrisinājuma: pārbaudiet tās vērtības</translation>
     </message>
     <message>
         <source>the box&apos;s %1 must be greater than zero, got %2</source>
@@ -104710,6 +108724,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box&apos;s turn is no rotation</source>
         <translation>kastes pagrieziens nav rotācija</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>kastes sienām nav skaldnes pie iekšējā gaisa</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -105132,6 +109150,10 @@ let gained = rho * (speeds - j * over);
         <translation>no sāniem redzamas apaļas skaldnes vidusslīniju izvēlas pēc tās sākuma vai beigām</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>centri atrodas vienā punktā: virzienam izvēlieties Horizontāli, Vertikāli vai malu</translation>
+    </message>
+    <message>
         <source>the chain branches at (%1, %2, %3): %4</source>
         <translation>ķēdes zari (%1, %2, %3): %4</translation>
     </message>
@@ -105328,12 +109350,20 @@ let gained = rho * (speeds - j * over);
         <translation>Ķermeņa ģeometrijas pārbaude</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>sienas pārbaude, meklējot skaldnes, kas šķērso viena otru, netika pabeigta; meklējiet tās ar Pārbaudīt ģeometriju</translation>
+    </message>
+    <message>
         <source>the check that no buckling load was missed met an exact buckling load: ask for another number of modes</source>
         <translation>pārbaude, vai nav izlaista kāda ļodzes slodze, trāpīja tieši ļodzes slodzei: pieprasiet citu formu skaitu</translation>
     </message>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>pārbaude, vai nav izlaista kāda svārstību forma, trāpīja tieši pašfrekvencei: pieprasiet citu formu skaitu</translation>
+    </message>
+    <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>horda vingleta galā ir nulle vai pārāk īsa modelēšanai</translation>
     </message>
     <message>
         <source>the chord is not a construction line</source>
@@ -105380,8 +109410,28 @@ let gained = rho * (speeds - j * over);
         <translation>Izvēlētais fails nesniedza neko par to</translation>
     </message>
     <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>izvēlētais fails nav nolasāms MitCad modelis</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>izvēlētais fails nav nolasāma shēmas plate</translation>
+    </message>
+    <message>
         <source>the chosen file is not there</source>
         <translation>Izvēlētais fails nav atrodams</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>izvēlētais fails ir ārpus projekta, tāpēc saitei netiktu sekots; vispirms pārvietojiet to uz projektu</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>izvēlētais fails ir šis modelis: modelis nevar būt pats savs komponents</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>izvēlētais fails saista šo modeli, tāpēc šis modelis kļūtu pats par savu komponentu</translation>
     </message>
     <message>
         <source>the chosen fixed panel is not a panel of %1</source>
@@ -105512,6 +109562,10 @@ let gained = rho * (speeds - j * over);
         <translation>klīrenss nedrīkst būt negatīvs, got %1</translation>
     </message>
     <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>savienotāja atstarpe nedrīkst būt negatīva, un tā uzmavas sienai jābūt lielākai par nulli</translation>
+    </message>
+    <message>
         <source>the click is a pair of numbers</source>
         <translation>klikšķis ir skaitļu pāris</translation>
     </message>
@@ -105526,6 +109580,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>klona komponente netika izveidota</translation>
+    </message>
+    <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>slēgtais profils nav spārna profila šķērsgriezums: tam vajadzīga noapaļota priekšējā mala, aizmugurējā mala, kas ir stūris vai īsa taisna mala, un starp tām divas virsmas, kas negriežas atpakaļ</translation>
+    </message>
+    <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>kastes slēgtās telpas nevar atrast: %1</translation>
     </message>
     <message>
         <source>the closest smooth curve is %1 off the path, more than the tolerance of %2: raise the tolerance or convert fewer pieces</source>
@@ -105552,24 +109614,64 @@ let gained = rho * (speeds - j * over);
         <translation>%1 siltuma izplešanās koeficients nav skaitlis</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>spoles %1 ir jābūt leņķim nulle vai vairāk</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>rezonanses korekcijas spolei ir lielāka pretestība, nekā drīkst būt visam kopā: izvēlieties biezāku spoles stiepli</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>spoles %1 ir jābūt lielākam par nulli, got %2</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>spoles %1 jābūt mazākam par pilnu pagriezienu, vai spole atrodas uz sevi</translation>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>%1 spoles stieples biezumam jābūt no 0,1 līdz 5 mm</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
         <translation>spoles leņķim jābūt mazākam par 90 grādiem jebkurā veidā, ieguva %1 rad</translation>
     </message>
     <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>spoles diametram jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>spoles beigu pārejai jābūt leņķim, kas ir nulle vai lielāks</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>spoles plakanajam galam jābūt leņķim, kas ir nulle vai lielāks</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>spoles plakanajam galam jābūt mazākam par pilnu apgriezienu, citādi spole pārklājas pati ar sevi</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>spoles plakanajam sākumam jābūt leņķim, kas ir nulle vai lielāks</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>spoles plakanajam sākumam jābūt mazākam par pilnu apgriezienu, citādi spole pārklājas pati ar sevi</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>spoles augstumam jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>spoles solim jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>spoles apgriezienu skaitam jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
         <source>the coil&apos;s rotation was not decoded</source>
         <translation>spoles rotācija netika atšifrēta</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>spoles šķērsgriezuma izmēram jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>spoles sākuma pārejai jābūt leņķim, kas ir nulle vai lielāks</translation>
     </message>
     <message>
         <source>the collet</source>
@@ -105752,6 +109854,10 @@ let gained = rho * (speeds - j * over);
         <translation>Komponents %1 ir pazudis</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>komponents, uz kura noklikšķinājāt, satur stiprināmo: noklikšķiniet uz cita komponenta skaldnes</translation>
+    </message>
+    <message>
         <source>the component does not exist</source>
         <translation>Pieprasītā lapa neeksistē.</translation>
     </message>
@@ -105768,12 +109874,20 @@ let gained = rho * (speeds - j * over);
         <translation>Komponents ir pazudis</translation>
     </message>
     <message>
+        <source>the component is no Build part</source>
+        <translation>komponents nav cilnes “Būvniecība” daļa</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>komponents nav savienotājs: tam nav līdzi stiprinājumu</translation>
     </message>
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>Komponents nav pārnesumkārba, nedz arī tas ir ievietots</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>komponents nav saistīts modelis; tikai no faila saistītam modelim ir fails, ko atrast</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -105864,6 +109978,10 @@ let gained = rho * (speeds - j * over);
         <translation>SubD komponenti nav sakārtoti</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>komponentu mapes Sākumpunkts</translation>
+    </message>
+    <message>
         <source>the composite curve has no pieces</source>
         <translation>Kompozīta līknei nav gabalu</translation>
     </message>
@@ -105874,6 +109992,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the computation was canceled</source>
         <translation>Aprēķins tika atcelts</translation>
+    </message>
+    <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>datoram nav brīvu pavedienu aprēķinam</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>datoram ir pārāk maz brīvas atmiņas gaisam kastē</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>datoram ir pārāk maz brīvas atmiņas šai analīzei</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>datoram ir pārāk maz brīvas atmiņas šai analīzei: aizveriet citas programmas vai iestatiet lielāku „Elementa izmērs“ sadaļā „Tīkla iestatījumi“</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>datoram ir pārāk maz brīvas atmiņas šai analīzei: aizveriet citas programmas vai iestatiet lielāku „Vokseļa izmērs“ sadaļā „Optimizēt pildījumu“</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>datoram ir pārāk maz brīvas atmiņas šai analīzei: aizveriet citas programmas vai iestatiet lielāku „Vokseļa izmērs“ sadaļā „Topoloģijas iestatījumi“</translation>
     </message>
     <message>
         <source>the condition of %1 cannot be worked out: %2</source>
@@ -105898,6 +110040,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cone fitted to the region has its tip inside the region; fit it in parts</source>
         <translation>Konuss, kas piestiprināts reģionam, ir ar galu reģiona iekšpusē; ievietojiet to daļās</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>difuzoram ir vairāk nekā %1 skaldnes</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>%1 difuzors vairs nav uz tā ķermeņiem: izvēlieties tā skaldnes vēlreiz komandā „Skaļruņa dati“</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -105972,12 +110122,28 @@ let gained = rho * (speeds - j * over);
         <translation>Koniskā skaldnes: %1</translation>
     </message>
     <message>
+        <source>the connection cannot be shown here</source>
+        <translation>savienojumu šeit nevar parādīt</translation>
+    </message>
+    <message>
         <source>the connection to the broker broke</source>
         <translation>Savienojums ar brokeru pārtrauca</translation>
     </message>
     <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>savienojuma caurumam nav, uz kā balstīties</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>savienojuma caurums: %1</translation>
+    </message>
+    <message>
         <source>the connection&apos;s thread failed</source>
         <translation>savienojuma pavediens neizdevās</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>savienojums: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -106228,6 +110394,10 @@ let gained = rho * (speeds - j * over);
         <translation>Saruna, kas saglabāta ar modeli, ir izlaista: %1</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>pārvērstos tīkla ķermeņus nevarēja paslēpt: %1</translation>
+    </message>
+    <message>
         <source>the converted sheet has no shape</source>
         <translation>Pārvērstajai lapai nav formas</translation>
     </message>
@@ -106266,6 +110436,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the coordinates written as expressions would over-constrain the sketch: they take no freedom away, the others already fix all they constrain</source>
         <translation>koordinātes, kas rakstītas kā izteiksmes, pārāk ierobežotu skices: tās neņem brīvību prom, citas jau nosaka visu, ko tās ierobežo</translation>
+    </message>
+    <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>piegriezums nenorāda, kur atrodas tā elementi</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>piegriezums atstāj starp tiem spraugu, bet metinājumam tiem jāsaskaras</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>piegriezums neko neatstāj no elementa</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>piegriezuma spraugai jābūt nullei vai lielākai</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>piegriezto galu nevar atritināt</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -106360,6 +110550,10 @@ let gained = rho * (speeds - j * over);
         <translation>Kopija saglabā savu MitCad Mākoņa stāvokli: %1</translation>
     </message>
     <message>
+        <source>the copy lands on no flat face</source>
+        <translation>kopija nenonāk uz plakanas skaldnes</translation>
+    </message>
+    <message>
         <source>the copy left no sheet</source>
         <translation>Kopēšana neatstāj lapu</translation>
     </message>
@@ -106408,6 +110602,10 @@ let gained = rho * (speeds - j * over);
         <translation>Kopija noņēma savu ķermeni</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>%1 serdes urbums nav tāda izmēra, kāds vajadzīgs %2 vītnei</translation>
+    </message>
+    <message>
         <source>the corner</source>
         <translation>Uz stūra</translation>
     </message>
@@ -106454,6 +110652,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>stūra rādiuss %1 mm ir mazāks par pusi no īsākās malas (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>atvieglināšanas atveru stūru rādiusam jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the corner relief</source>
@@ -106652,6 +110854,18 @@ let gained = rho * (speeds - j * over);
         <translation>krustojošās līknes ir jābūt divām vai vairākām</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>krosoveram nav skaļruņu grupas: vispirms pievienojiet to un tās filtrus</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>krosoveram nav skaļruņa ar raksturlīkni</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>krosoverā nav pielāgojamas filtra vērtības: pievienojiet filtru vai ļaujiet mainīt kādu noturēto</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>vainags (%1) ir izlaists: aizpildījums iet tikai caur cilpu un tās punktiem (cilpa plaknē tiek piepildīta ar plakni jebkurā virzienā)</translation>
     </message>
@@ -106772,6 +110986,10 @@ let gained = rho * (speeds - j * over);
         <translation>Līkne neeksistē</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>līknei nav vērtības katrai tās frekvencei</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>līkne neatrodas vienā plaknē (%1 ir %2 mm no plaknes caur %3 un %4): riba vai tīkls aug tās līknes plaknē</translation>
     </message>
@@ -106794,6 +111012,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>līknei ir stūris, kas šai nobīdei būtu jāapiet; tā vietā nobīdiet līkni, no kuras tā veidota</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>līknei ir vērtība, kas nav skaitlis</translation>
     </message>
     <message>
         <source>the curve has more than %1 points</source>
@@ -107032,6 +111254,10 @@ let gained = rho * (speeds - j * over);
         <translation>līkne beigtos tur, kur tā sākas</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>līknes frekvences neaug no vērtības, kas lielāka par nulli</translation>
+    </message>
+    <message>
         <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
         <translation>Izliektā skaldnes Unfold likts plakans nav plakana vairs: tur ir nekas, lai salocīt atpakaļ</translation>
     </message>
@@ -107232,6 +111458,10 @@ let gained = rho * (speeds - j * over);
         <translation>pāršķelto konstrukciju nevar aprēķināt uz tās vokseļiem: %1</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>griezums neskar komponentu</translation>
+    </message>
+    <message>
         <source>the cut face is %1 mm thick: too thin for pins, which need %2 mm; choose Dovetail or None, or give the pins&apos; size</source>
         <translation>griezuma virsma ir %1 mm bieza: pārāk plāna tapām, kurām nepieciešams %2 mm; izvēlieties Zvēra asti vai Nav, vai norādiet tapu izmēru</translation>
     </message>
@@ -107258,6 +111488,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cut keeps the cutter&apos;s walls, which are not square to the material, so the sheet cannot be flattened; choose the Sheet Walls Square to Sheet to keep it sheet metal</source>
         <translation>Izgriezums saglabā griezēja sienas, kas nav kvadrātveida materiālam, tāpēc loksne nevar tikt saplacināta; izvēlieties lokšņu sienas kvadrāta formā pret loksni, lai saglabātu to lokšņu metālu</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>griezums neko neatstāj no elementa</translation>
     </message>
     <message>
         <source>the cut of %1 is not made: </source>
@@ -107348,6 +111586,10 @@ let gained = rho * (speeds - j * over);
         <translation>griezuma profilu nevarēja aptīt caur kontūras ruļļa biezumu vienā gabalā</translation>
     </message>
     <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>— griešanas skices nav uz priekšējās vai aizmugurējās puses no plakana atloka, kas ir vērsts uz augšu</translation>
     </message>
@@ -107426,6 +111668,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cylindrical face has no size</source>
         <translation>cilindriskajai skaldnei nav izmēru</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Šķērsrieva: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>slāpējošais materiāls %1 nav starp pētījuma ķermeņiem</translation>
     </message>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
@@ -107648,6 +111898,10 @@ let gained = rho * (speeds - j * over);
         <translation>atvasinātais ieraksts netika atšifrēts</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>atvasinātos ķermeņus nevarēja paslēpt: %1</translation>
+    </message>
+    <message>
         <source>the design</source>
         <translation>Par modeli</translation>
     </message>
@@ -107694,6 +111948,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design has no %1 %2</source>
         <translation>Modelim ir Nr. %1 %2</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>modelī tagad nav %1</translation>
     </message>
     <message>
         <source>the design has no Center of Mass marker</source>
@@ -107808,6 +112066,10 @@ let gained = rho * (speeds - j * over);
         <translation>modelis vēl nav saglabāts, tādēļ projekcija nevar saistīties ar tās montāžu;</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>modelis vēl nav saglabāts, tāpēc tā saitēm nav sākuma mapes; vispirms saglabājiet modeli</translation>
+    </message>
+    <message>
         <source>the design is not saved yet, so the link is not followed; save the design, then Update Link</source>
         <translation>Modelis vēl nav saglabāts, tāpēc saite netiek izmantota; saglabājiet modeli un pēc tam atjauniniet saiti</translation>
     </message>
@@ -107822,6 +112084,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>Modelis pats par sevi nepārvietojas: animēt tās gadījumus vai ķermeņi</translation>
+    </message>
+    <message>
+        <source>the design kept before that taken</source>
+        <translation>paņemts pirms šī soļa saglabātais modelis</translation>
     </message>
     <message>
         <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
@@ -107840,8 +112106,24 @@ let gained = rho * (speeds - j * over);
         <translation>Modelim ir nepieciešams teksts vai tā sha256</translation>
     </message>
     <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>modelī vairs nav bibliotēkas daļas, no kuras izgatavots %1: piešķiriet to, norādot daļu, kurai tur jābūt</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>skaits modelī tagad ir %1: %2</translation>
+    </message>
+    <message>
         <source>the design of %1 cannot be read</source>
         <translation>%1 modeli nevar nolasīt</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>izvēlētā faila modeli nevarēja pārņemt</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>modelis nenovieto cieto ķermeni %1</translation>
     </message>
     <message>
         <source>the design policy has no setting `%1`</source>
@@ -107914,6 +112196,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
         <translation>Šajā versijā modeļa garumu attēlojums nav zināms: garumi tiek parādīti kā decimāldaļas</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>modeļa skaļruņu dati ir bojāti</translation>
     </message>
     <message>
         <source>the design&apos;s flow data are damaged</source>
@@ -108042,6 +112328,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the deviation: %1</source>
         <translation>Novirze: %1</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>savienojuma tapu diametram un dziļumam jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the diameter is a length above 0</source>
@@ -108292,6 +112582,10 @@ let gained = rho * (speeds - j * over);
         <translation>Attālums starp līknēm, kas nav taisnas līnijas, apļi un loki</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>attālumam starp skaldnēm jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the distance between the ribs must be greater than zero</source>
         <translation>attālumam starp ribām jābūt lielākam par nulli</translation>
     </message>
@@ -108310,6 +112604,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the distance of surrounding bodies is 0 mm or more</source>
         <translation>attālums no apkārtējiem objektiem ir 0 mm vai vairāk</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>virziendarbības attālumam jābūt pozitīvam un ne lielākam par 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>līmeņa attālumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>līmeņa attālumam jābūt pozitīvam un ne lielākam par 1000 m</translation>
     </message>
     <message>
         <source>the distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -108664,12 +112970,32 @@ let gained = rho * (speeds - j * over);
         <translation>Vadītā dimensija (%1) nemēra neko, tāpēc dimensijām, kas to izmanto, nav vērtības</translation>
     </message>
     <message>
+        <source>the driver data must be an object</source>
+        <translation>skaļruņa datiem jābūt objektam</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>%1 skaļruņa dati ir no modeļa, no kura tas ir veidots; tos maina tikai tur</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>skaļruņa dati netika saglabāti</translation>
+    </message>
+    <message>
         <source>the driver does not lie between the lantern gear&apos;s discs along their axes: its teeth run into a disc</source>
         <translation>vadītājs neatrodas starp laternas pārnesumu diskiem gar to asīm: tā zobi iet uz disku</translation>
     </message>
     <message>
         <source>the driver must be no wider than the lantern gear&apos;s pins are long between its discs (%1 mm), got %2 mm</source>
         <translation>Vadītājs nedrīkst būt platāks par laternas pārnesumu tapas ir garš starp tā diskiem (%1 mm), saņēma %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>trūkst skaļruņa %1, un tas neizriet no pārējām vērtībām</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>skaļruņa %1 jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the driver&apos;s teeth are made for a lantern gear of %1 pins, the lantern gear has %2</source>
@@ -108694,6 +113020,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the driver&apos;s tips reach into the lantern gear&apos;s bore: the bore must be less than %1 mm across, got %2 mm</source>
         <translation>vadītāja uzgaļi sasniedz laternas pārnesuma caurumu: urbum jābūt mazākam par %1 mm diametrā, ieguva %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>skaļruņa vērtībām jābūt objektam</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>skaļruņiem nav raksturlīknes mērķa diapazonā</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -108848,6 +113182,10 @@ let gained = rho * (speeds - j * over);
         <translation>Mala ir biezuma mala no %1 paneļu stūriem</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>izmantotā mala netika atrasta, atkārtoti nolasot %1 saistīto modeli: izvēlieties malu vēlreiz</translation>
+    </message>
+    <message>
         <source>the edge its names fit, which another input of the item with another stored curve found too, lies %1 mm off its stored curve</source>
         <translation>mala, kuras nosaukumi atbilst, kurai ir arī cita ievadne ar citu saglabātu līkni, atrodas %1 mm no tās saglabātās līknes</translation>
     </message>
@@ -108912,6 +113250,10 @@ let gained = rho * (speeds - j * over);
         <translation>mala vai ass, uz kuras tika izvēlēts lokālā griezuma dziļums, vairs neatrodas pāri skatam: tas sagriež pie tā dziļuma vērtības</translation>
     </message>
     <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>malas vai cauruma, no kura novietots komponents, vairs nav: tā komponents tika nomainīts vai mainīts, un nekas tur tam neatbilst; novietojiet komponentu vēlreiz</translation>
+    </message>
+    <message>
         <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
         <translation>malu trajektorija noslēdzas pati sevī: izlaidiet vienu no tās malām, lai atlokam būtu divi gali</translation>
     </message>
@@ -108956,6 +113298,10 @@ let gained = rho * (speeds - j * over);
         <translation>malas, kas trāpa pirmā, tīklā nav</translation>
     </message>
     <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>mala, pēc kuras līdzina komponentu, ir perpendikulāra skaldnei</translation>
+    </message>
+    <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
         <translation>Mala, kurai jābūt līdzinātai, iet gar izvietojuma asi</translation>
     </message>
@@ -108966,6 +113312,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the edge to extend up to is no longer there</source>
         <translation>mala, uz kuru jāpaplašina, vairs nav tur</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>malu apzāģēšana ir mainījusies</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>malu apzāģēšanai jābūt no 0 līdz 500 mm</translation>
     </message>
     <message>
         <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
@@ -109156,6 +113510,14 @@ let gained = rho * (speeds - j * over);
         <translation>vienas tās puses beigu nosacījums vēl nav tulkots</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>gals nesniedzas līdz %1: pagariniet elementu</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>gals nesniedzas pāri visam otram elementam: pagariniet elementu</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>gals nav atrasts</translation>
     </message>
@@ -109178,6 +113540,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>Beigu rezerve nedrīkst būt negatīva, got %1</translation>
+    </message>
+    <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>%1 gals nav taisnleņķa: %2 vajadzīgs taisnleņķa gals</translation>
     </message>
     <message>
         <source>the end of a center line is picked by its line alone</source>
@@ -109228,6 +113594,10 @@ let gained = rho * (speeds - j * over);
         <translation>ribas līkņu beigas tur iet ribas virzienā, un tās nevar turpināt; tās paliek tur, kur ir uzzīmētas</translation>
     </message>
     <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>spārna gala beigu profilu zīmē paša spārna komponenta skicē</translation>
+    </message>
+    <message>
         <source>the end profile&apos;s areas do not match the start&apos;s</source>
         <translation>Beigu profila laukumi neatbilst sākuma profilam</translation>
     </message>
@@ -109242,6 +113612,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end time must be positive</source>
         <translation>beigu laikam jābūt pozitīvam</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>dobas čaulas gala sienas ir biezākas par paneļiem, kuros tā ir: izmantojiet plānākas sienas</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>dobas čaulas gala sienām jābūt biezākām par nulli</translation>
     </message>
     <message>
         <source>the end&apos;s plane has no normal</source>
@@ -109576,6 +113954,22 @@ let gained = rho * (speeds - j * over);
         <translation>seju nevar novietot plakani: tā ir %1 izliekta divos virzienos%2, tāpēc tās materiālam būtu jāizstiepjas un tai nav izveidots griešanas modelis; veido detaļu citā veidā (presējot, vērpjot vai velkot) vai projektē to kā atsevišķus izstrādājumus: plakanas, cilindriskas vai koniskas sejas</translation>
     </message>
     <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>skaldnei nevar iestatīt šo rādiusu: apkārtējās skaldnes neļauj tai tik daudz palielināties vai samazināties</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read</source>
+        <translation>skaldni, uz kuras noklikšķinājāt, nevar nolasīt</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>skaldni, uz kuras noklikšķinājāt, nevar nolasīt: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>skaldne, uz kuras noklikšķinājāt, nav plakana: komponentu stiprina pie plakanas skaldnes</translation>
+    </message>
+    <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
         <translation>Skaldne nāk no teksta vai skaldnes malas, nevis no skices līknes</translation>
     </message>
@@ -109672,6 +114066,10 @@ let gained = rho * (speeds - j * over);
         <translation>sejai nav taisnas malas uz vai netālu no brīvas taisnas malas loksnes, kur Bend Edges to pievienotu</translation>
     </message>
     <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>skaldnei nav divu taisnu malu, no kurām mērīt</translation>
+    </message>
+    <message>
         <source>the face has too many parts</source>
         <translation>Skaldnei ir pārāk daudz daļu</translation>
     </message>
@@ -109724,6 +114122,10 @@ let gained = rho * (speeds - j * over);
         <translation>skaldne nav cilindriska: rievojums tiek veidots vārpstas apaļajā pusē</translation>
     </message>
     <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>skaldne nav cilindriska: atlasiet apaļa urbuma vai izciļņa sienu</translation>
+    </message>
+    <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
         <translation>skaldnes nav plakana: loceklis gar malu atrodas uz plakanas virsmas</translation>
     </message>
@@ -109760,6 +114162,10 @@ let gained = rho * (speeds - j * over);
         <translation>Skaldne nav apaļa: %1</translation>
     </message>
     <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>skaldne nav apaļa: mēriet no tās malām vai vidus</translation>
+    </message>
+    <message>
         <source>the face is shorter than the bend&apos;s setback from the sheet&apos;s edge</source>
         <translation>skaldnes daļa ir īsāka par līkuma atkāpi no loksnes malas</translation>
     </message>
@@ -109778,6 +114184,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face it stands on is</source>
         <translation>skaldne, uz kuras tā atrodas, ir</translation>
+    </message>
+    <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>izmantotā skaldne netika atrasta, atkārtoti nolasot %1 saistīto modeli: izvēlieties skaldni vēlreiz</translation>
     </message>
     <message>
         <source>the face laid flat is no longer the sheet&apos;s one face (a flange, a bend or another face was added to it): Refold folds a curved face back only on its own</source>
@@ -109856,6 +114266,10 @@ let gained = rho * (speeds - j * over);
         <translation>Skaldne, kas izvēlēta dziļumam, nav uz tās ķermeņa</translation>
     </message>
     <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>izvēlētās skaldnes vairs nav: noklikšķiniet uz citas</translation>
+    </message>
+    <message>
         <source>the face picked is round: a component picked by a round face is mounted as a shaft into a hole, without a mount setup; click the hole to put it in</source>
         <translation>izvēlētā skaldne ir apaļa: komponents, kas izvēlēts pēc apaļās skaldnes, tiek piestiprināts kā vārpsta caurumā bez stiprināšanas iestatījumiem; noklikšķiniet uz cauruma, kurā to ievietot</translation>
     </message>
@@ -109904,8 +114318,8 @@ let gained = rho * (speeds - j * over);
         <translation>Griežamajai virsmai jābūt plakanai</translation>
     </message>
     <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>Skaldne tika veikta ar %1 (%2), nevis no dimensijas</translation>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>skaldni izveidoja montāžas griezums, un tā ir tikai šajā eksemplārā: iestatiet “Caurumi kur” uz “Tikai šis eksemplārs”</translation>
     </message>
     <message>
         <source>the face width must be greater than zero</source>
@@ -109945,7 +114359,7 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the face&apos;s curve is in none of the feature&apos;s sketches</source>
-        <translation>Skaldnes līkne nav nevienā no filmas skicēm</translation>
+        <translation>skaldnes līkne nav nevienā no modelēšanas darbības skicēm</translation>
     </message>
     <message>
         <source>the face&apos;s curve is in several sketches</source>
@@ -110098,6 +114512,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
         <translation>skaldnes nevar pārvietot: ap tām no jauna veidotais ķermenis nesaslēdzas (ģeometrijas kodola nobīde atstāj spraugas starp ķermeņa skaldnēm)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>skaldnēm nevar iestatīt šo attālumu: apkārtējās skaldnes neļauj otrajai tur pārvietoties</translation>
     </message>
     <message>
         <source>the faces close on themselves and are opened at a seam to lie flat: the corner gap there must be above 0</source>
@@ -110612,12 +115030,20 @@ let gained = rho * (speeds - j * over);
         <translation>Failam nav konteinera %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>failā nav līknes: katrai no divām vai vairākām frekvencēm vajadzīga rinda</translation>
+    </message>
+    <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>failā nav izmēru stila “Standard”: tas tika pievienots</translation>
     </message>
     <message>
         <source>the file has no drawing %1</source>
         <translation>failā nav rasējuma %1</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>failā nav skaļruņa vērtību</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -110948,6 +115374,10 @@ let gained = rho * (speeds - j * over);
         <translation>failā nav norādīta saspiešana, ar kuru to var nolasīt</translation>
     </message>
     <message>
+        <source>the file needs a name</source>
+        <translation>failam vajadzīgs nosaukums</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>fails atgriež %1 gadījumus tur, kur tie bija pirms uzņemtās pozīcijas pirms elementa: elementa uzņemtā pozīcija tos tur novieto</translation>
     </message>
@@ -111078,6 +115508,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file&apos;s history</source>
         <translation>Faila vēsture</translation>
+    </message>
+    <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>faila vēsturē nav redzamas tās radītas izmaiņas, kas pārsniedz ģeometrisko pielaidi (%1 mm), un tās definīcija to neatveido</translation>
     </message>
     <message>
         <source>the file&apos;s length unit is not one MitCad knows: millimeters assumed</source>
@@ -111272,6 +115706,10 @@ let gained = rho * (speeds - j * over);
         <translation>Pirkstu rievas sagriež plāksni %1 atsevišķi; padara pirkstus šaurākus vai plāksni platāku</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>pirmie %1 no ķermeņa %2: sašauriniet tos ar %3, norādiet geometry: true, lai redzētu, kur katrs atrodas, vai lasiet tālāk ar offset un limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>pirmā un pēdējā izvēle nav paralēlas: izvēlieties ķēdes virzienu</translation>
     </message>
@@ -111374,6 +115812,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first version could not be recorded</source>
         <translation>Nevar ierakstīt pirmo versiju</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>malas līstes sēžas atstarpe nedrīkst būt negatīva</translation>
     </message>
     <message>
         <source>the fit of the path failed: %1</source>
@@ -111756,6 +116198,10 @@ let gained = rho * (speeds - j * over);
         <translation>plūsma caur to iet atpakaļgaitā, ko tā dati neaptver</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>slāpējošā materiāla īpatnējai plūsmas pretestībai jābūt pozitīvai un ne lielākai par 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the fluid&apos;s density and viscosity must be positive</source>
         <translation>vides blīvumam un viskozitātei jābūt pozitīviem</translation>
     </message>
@@ -111796,6 +116242,10 @@ let gained = rho * (speeds - j * over);
         <translation>versijas mape nav tukša</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>spārna detaļu mapes nav: izvēlieties mapi</translation>
+    </message>
+    <message>
         <source>the folder holds another MitCad Cloud project</source>
         <translation>Mape satur citu MitCad Cloud projektu</translation>
     </message>
@@ -111810,6 +116260,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder to move is not a MitCad project</source>
         <translation>Pārvietojamā mape nav MitCad projekts</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>mapes nosaukums nav nolasāms kā teksts</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>mapju acu ikonas</translation>
     </message>
     <message>
         <source>the folding of %1: %2</source>
@@ -111988,6 +116446,10 @@ let gained = rho * (speeds - j * over);
         <translation>rāmim nav modelēšanas darbību, ko grupēt</translation>
     </message>
     <message>
+        <source>the frame has no members</source>
+        <translation>rāmim nav konstrukcijas elementu</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>Rāmis nav normāls</translation>
     </message>
@@ -112026,6 +116488,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frame plane %1</source>
         <translation>Rāmja plakne %1</translation>
+    </message>
+    <message>
+        <source>the frame plate has no plate</source>
+        <translation>rāmja plāksnei nav plāksnes</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>rāmja plāksnes vairs nav</translation>
     </message>
     <message>
         <source>the frame rate (fps) must be a positive number of frames per second, not %1</source>
@@ -112080,8 +116550,24 @@ let gained = rho * (speeds - j * over);
         <translation>brīvā mala ir izvēlēta, jo ass nav taisna</translation>
     </message>
     <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>izmērītās līknes (%1) frekvencēm jābūt lielākām par nulli un jāaug no katra punkta uz nākamo</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>frekvencei, no kuras lieto izmērīto līkni (%1), jābūt lielākai par nulli</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>frekvence ir zemāka par iepriekšējo</translation>
+    </message>
+    <message>
         <source>the frequency is outside the range of %1</source>
         <translation>frekvence ir ārpus %1 diapazona</translation>
+    </message>
+    <message>
+        <source>the frequency must be above zero</source>
+        <translation>frekvencei jābūt lielākai par nulli</translation>
     </message>
     <message>
         <source>the frequency range holds %1 modes, more than the %2 computed: narrow the range</source>
@@ -112094,6 +116580,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frequency range needs a lowest frequency of 0 or more below its highest</source>
         <translation>frekvenču diapazonam vajag zemāko frekvenci, kas ir 0 vai lielāka un zem augstākās</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>frekvencei, uz kuru skaņot, jābūt lielākai par nulli</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -112296,6 +116786,14 @@ let gained = rho * (speeds - j * over);
         <translation>ģeometrijas kodols neatgriezās uz %1 s on %2</translation>
     </message>
     <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>ģeometrijas kodols %1 s neatgrieza rezultātu importēšanas pēdējos soļos; modelis tiek importēts bez tiem: var trūkt tā ķermeņu un skiču nosaukumu, izskatu, spuldzīšu un mapju, kā arī novietojumu citos dokumentos</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>ģeometrijas kodols %1 s neatgrieza rezultātu, pagriežot modeli ar Z uz augšu; modelis tiek importēts tā, kā tika modelēts</translation>
+    </message>
+    <message>
         <source>the geometry kernel does not measure shapes</source>
         <translation>ģeometrijas kodols nemēra formas</translation>
     </message>
@@ -112424,6 +116922,10 @@ let gained = rho * (speeds - j * over);
         <translation>Režģa leņķim un enkuram jābūt skaitļiem</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Rieva: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the groove is deeper than the parts</source>
         <translation>Grope ir dziļāka nekā daļas</translation>
     </message>
@@ -112484,6 +116986,10 @@ let gained = rho * (speeds - j * over);
         <translation>grupām nav sadaļu</translation>
     </message>
     <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>pārejas palielinājumam pie rumbas jābūt no 1 līdz 3 reizēm no šķērsgriezuma</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>Vadlīnijas līkne ir rakstveida</translation>
     </message>
@@ -112524,8 +117030,36 @@ let gained = rho * (speeds - j * over);
         <translation>Vadošais punkts nedrīkst būt loka beigas: izvēlieties tā centru vai brīvu punktu</translation>
     </message>
     <message>
+        <source>the gusset has no area</source>
+        <translation>stūra plāksnei nav laukuma</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>stūra plāksne ir garāka par tās elementu: Mala %1 ir %2 mm, bet elementam no stūra ir %3 mm</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>stūra plāksne atrodas blakus elementiem: samaziniet tās nobīdi</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>stūra plāksnes malām jābūt garākām par nulli</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>stūra plāksnes nogrieztais gals neko neatstāj no tās garās malas</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>stūra plāksnes nogrieztajam galam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the gzip header at %1 is cut</source>
         <translation>gzip galvene pie %1 ir sagriezta</translation>
+    </message>
+    <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Puskoka pārlaidums: griezuma izmēram jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the halves meet where no coplanar panels or coaxial bends share a seam (a wall that is not in a panel&apos;s plane, or a bend that is not on one cylinder with the other half&apos;s, crosses where they meet)</source>
@@ -112668,14 +117202,6 @@ let gained = rho * (speeds - j * over);
         <translation>Spirāles līknei ir nepieciešams rādiuss vai cilindriska vai koniska virsma, no kuras to ņemt</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>Spirāles līknes %1 ir jābūt gala skaits, got %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>Spirāles līknes %1 ir jābūt lielākam par nulli, got %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>Spirāles līknes asij nav virziena</translation>
     </message>
@@ -112688,16 +117214,12 @@ let gained = rho * (speeds - j * over);
         <translation>Spirālei nav ass</translation>
     </message>
     <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>spirāle ir pārāk gara šim profilam: izmantojiet mazāk apgriezienu</translation>
+    </message>
+    <message>
         <source>the helix path has no length</source>
         <translation>spirāles ceļam nav garuma</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>Spirāles %1 ir jābūt leņķis nulle vai vairāk, got %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>Spirāles %1 ir jābūt lielākam par nulli, got %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -112706,6 +117228,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the helix&apos;s axis has no length</source>
         <translation>Spirāles asij nav garuma</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>spirāles plakanajam galam jābūt leņķim, kas ir nulle vai lielāks, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>spirāles beigu pārejai jābūt leņķim, kas ir nulle vai lielāks, saņemts %1</translation>
     </message>
     <message>
         <source>the helix&apos;s gap between turns must not be negative</source>
@@ -112724,6 +117254,10 @@ let gained = rho * (speeds - j * over);
         <translation>spirāles gabala pārvietošanai jābūt vismaz 0 un mazākai par trešdaļu no pagrieziena, saņēma %1</translation>
     </message>
     <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>spirāles solim jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s pitch must not be zero</source>
         <translation>spirāles slīpums nedrīkst būt nulle</translation>
     </message>
@@ -112732,8 +117266,20 @@ let gained = rho * (speeds - j * over);
         <translation>Spirāles rādiusam jābūt pozitīvam</translation>
     </message>
     <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>spirāles apgriezienu skaitam jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s rise per turn</source>
         <translation>spirāles kāpums vienā vijumā</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>spirāles plakanajam sākumam jābūt leņķim, kas ir nulle vai lielāks, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>spirāles sākuma pārejai jābūt leņķim, kas ir nulle vai lielāks, saņemts %1</translation>
     </message>
     <message>
         <source>the helix&apos;s turns</source>
@@ -112752,8 +117298,28 @@ let gained = rho * (speeds - j * over);
         <translation>Spirāles x ass iet gar tās asi</translation>
     </message>
     <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>iekšējā gaisa augstākajai frekvencei jābūt lielākai par nulli</translation>
+    </message>
+    <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>vadības virsmas eņģes spraugai jābūt lielākai par nulli, un tās galu atstarpe nedrīkst būt negatīva</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>eņģei ir %1 šķēlumi, vairāk par %2, ko griež “Lokanā eņģe”: izmantojiet garākus šķēlumus, lielāku rindu attālumu vai mazāku apgabalu</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>vadības virsmas eņģes līnija atrodas uz hordas, starp priekšējo un aizmugurējo malu</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>%1 eņģu skaitam jābūt veselam skaitlim no 1 līdz %2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>vadības virsmas eņģes neietilpst blakus cita citai: izmantojiet mazāk eņģu vai šaurākas eņģes</translation>
     </message>
     <message>
         <source>the history shows no change</source>
@@ -112821,19 +117387,19 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the hole fitted to the thread: %1</source>
-        <translation>Atvere, kas piestiprināta vītnei: %1</translation>
+        <translation>caurums pielāgots vītnei: %1</translation>
     </message>
     <message>
         <source>the hole has no axis</source>
         <translation>caurumam nav ass</translation>
     </message>
     <message>
-        <source>the hole has no position</source>
-        <translation>Caurums nav pozīcijas</translation>
+        <source>the hole has no outline</source>
+        <translation>caurumam nav kontūras</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>Caurums ir jāmaina ar roku (%1)</translation>
+        <source>the hole has no position</source>
+        <translation>Caurums nav pozīcijas</translation>
     </message>
     <message>
         <source>the hole in a bend</source>
@@ -112854,10 +117420,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>caurums ir izvēlēta ģeometrija vai montāžas rāmis, kas nosaukts ar `frame`: norādiet vienu no tiem</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>caurums tur netrāpa uz nevienu %1 sienu: izvēlieties Caur profilu vai attālumu</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -112984,6 +117546,10 @@ let gained = rho * (speeds - j * over);
         <translation>caurumus nevar uzskaitīt: %1</translation>
     </message>
     <message>
+        <source>the holes need a diameter</source>
+        <translation>caurumiem vajadzīgs diametrs</translation>
+    </message>
+    <message>
         <source>the holes of %1: %2</source>
         <translation>Caurumu skaits %1: %2</translation>
     </message>
@@ -113000,12 +117566,36 @@ let gained = rho * (speeds - j * over);
         <translation>caurumi no %1 gabaliem pārklājas: %2 mm gar seju katru ar klīrensu, to vidus %3 mm attālumā</translation>
     </message>
     <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>caurumi ieiet viens otrā: izmantojiet mazāk vai mazākus caurumus</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>caurumu diametram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>Horizontālais attālums daļēji atkārto pārējos; tas joprojām novērš %1 brīvības grādus</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes one degree of freedom</source>
         <translation>Horizontālais attālums daļēji atkārto pārējos; tas joprojām novērš vienu brīvības pakāpi</translation>
+    </message>
+    <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Iegremdējums: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Iegremdējums: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Iegremdējums: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Iegremdējums: %1</translation>
     </message>
     <message>
         <source>the housing was made in no component of its own</source>
@@ -113024,12 +117614,36 @@ let gained = rho * (speeds - j * over);
         <translation>rumba aptver izejas caurumus: tai jābūt mazākai par %1 mm pāri</translation>
     </message>
     <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>rumba sagriež lāpstiņu daļās: izmantojiet lielāku rumbu vai mazāku sakni</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>rumba ir pārāk īsa lāpstiņas saknei: izmantojiet garāku rumbu, mazāku sakni vai mazāku leņķi tur</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>rumba ir pārāk īsa noapaļojumam pie lāpstiņu saknēm: izmantojiet mazāku noapaļojuma rādiusu, garāku rumbu vai mazāku sakni</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>rumbai jābūt mazākai par propellera diametru</translation>
+    </message>
+    <message>
         <source>the hub must be smaller than the suction opening</source>
         <translation>rumbai jābūt mazākai par iesūces atveri</translation>
     </message>
     <message>
         <source>the hub must be wider than the bore</source>
         <translation>Rumbai jābūt platākai par urbumu</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>rumbas diametram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>rumbas garumam jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -113152,6 +117766,10 @@ let gained = rho * (speeds - j * over);
         <translation>darbrata īpatnējais apgriezienu skaits ir %1; aprēķins ir derīgs radiāliem darbratiem no %2 līdz %3</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>importēšana pirms tās pirmā elementa; tā tiek palaista vēlreiz ar beigušos laika ierobežojumu, un katrs modelēšanas elements saglabā savu vietu bez rezultāta</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>importēšana pirms tās pirmā elementa; tā tiek palaista vēlreiz ar beigušos laika ierobežojumu, un katrs modelēšanas elements ņem faila ķermeņus</translation>
     </message>
@@ -113244,12 +117862,20 @@ let gained = rho * (speeds - j * over);
         <translation>importēšana sarakstam „%1“ dotu divus izmērus ar apzīmējumu %2; nekas netika importēts</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>importēšanas pēdējie soļi tika atmesti pirms pagriešanas</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>Importa atmiņas ierobežojums</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>importēšanas laika ierobežojums %1 s beidzās, pirms fails bija nolasīts</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>importēšanas laika ierobežojums %1 s bija beidzies, kad tā tika palaista vēlreiz: tās modelēšanas elementi saglabāja savas vietas bez mēģinājuma tos izveidot</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -113406,6 +118032,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the internal teeth come to a point above the minor diameter</source>
         <translation>Iekšējie zobi nonāk līdz punktam virs mazākā diametra</translation>
+    </message>
+    <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>mērķa %1 un instrumentu %2 šķēlumā nav cieta ķermeņa: “Šķēlums” prasa cietus ķermeņus, kas pārklājas, bet virsmas ķermeņiem nav tilpuma (%3)</translation>
     </message>
     <message>
         <source>the iso curves came back short</source>
@@ -113584,6 +118214,10 @@ let gained = rho * (speeds - j * over);
         <translation>savienoto virsmu skices %1 nav uz lapas %2 paneļa virsmas</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>apvienotajam cietajam ķermenim ar %1 skaldnēm trūkst %2</translation>
+    </message>
+    <message>
         <source>the joined wall %1 has no length</source>
         <translation>Savienotajai sienai %1 nav garuma</translation>
     </message>
@@ -113674,10 +118308,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the joint of %1 and %2 is stale: a section changed; set the joint again</source>
         <translation>%1 un %2 savienojuma savienojums ir novecojis: sekcija mainīta; iestatiet savienojumu vēlreiz</translation>
-    </message>
-    <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>%1 savienojuma gals pie %2 ir novecojis: līnijā, kur tas satiekas, nav palicis profils</translation>
     </message>
     <message>
         <source>the joint of the motion is not in the design</source>
@@ -113776,6 +118406,10 @@ let gained = rho * (speeds - j * over);
         <translation>Savienojuma dziļumam jābūt lielākam par nulli</translation>
     </message>
     <message>
+        <source>the joints&apos; eyes</source>
+        <translation>savienojumu acu ikonas</translation>
+    </message>
+    <message>
         <source>the junction at %1</source>
         <translation>sazarojums pie %1</translation>
     </message>
@@ -113856,6 +118490,10 @@ let gained = rho * (speeds - j * over);
         <translation>griezuma līkuma rādiuss (%1 mm) ir mazāks par tā šķēlu režģa izliekumu līdz (%2 mm): sašauriniet vai paplašiniet šķēļu atstarpes</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>iegriezuma platums ir mainījies</translation>
+    </message>
+    <message>
         <source>the kerf cuts need a %1</source>
         <translation>Kerf izcirtņi nepieciešams %1</translation>
     </message>
@@ -113894,6 +118532,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the kerf must be from 0 to 10 mm, got %1</source>
         <translation>Iegriezumam jābūt no 0 līdz 10 mm, saņēma %1</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>iegriezuma platumam jābūt no 0 līdz 20 mm</translation>
     </message>
     <message>
         <source>the kerf must be zero or more, got %1</source>
@@ -114080,12 +118722,28 @@ let gained = rho * (speeds - j * over);
         <translation>pēdējās sekcijas uzstādījuma leņķim un spārna gala rotācijai kopā jābūt mazākiem par 90 grādiem uz katru pusi: tālāk tā gals ir otrādi</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>pēdējais šķēlums ir pie %1 mm; gals sākas %2 mm no ass</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>pēdējais šķēlums atrodas galā: izmantojiet īsāku galu vai pārvietojiet šķēlumu uz iekšu</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>pēdējais šķēlums atrodas ārpus propellera diametra</translation>
+    </message>
+    <message>
         <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>piecciparu NACA koda pēdējie divi cipari ir biezums procentos un nevar būt 00</translation>
     </message>
     <message>
         <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>četrciparu NACA koda pēdējie divi cipari ir biezums procentos un nevar būt 00</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>pēdējie divi šķēlumi ir pārāk tuvu viens otram lāpstiņas galā: pārvietojiet iekšējo uz iekšu</translation>
     </message>
     <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
@@ -114140,12 +118798,24 @@ let gained = rho * (speeds - j * over);
         <translation>vēlamajai mazākajai atstarpei jābūt nullei vai lielākai</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>%1 mazākais dziļums nedrīkst būt negatīvs</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>atvieglināšanas atveru mazākajam malas un starpsienas platumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>mazākā sprauga</translation>
     </message>
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>mazākā atļautā sprauga ir lielāka par lielāko</translation>
+    </message>
+    <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>eņģes plāksnītes ir pārāk īsas tās tapai: izmantojiet garākas plāksnītes vai plānāku tapu</translation>
     </message>
     <message>
         <source>the length %1 mm is longer than the part&apos;s longest, %2 mm</source>
@@ -114200,6 +118870,10 @@ let gained = rho * (speeds - j * over);
         <translation>Līknes garums, kas nav līnija vai loks</translation>
     </message>
     <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>pārejas garumam pie rumbas jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the length parameter is missing</source>
         <translation>Trūkst garuma parametra</translation>
     </message>
@@ -114244,6 +118918,10 @@ let gained = rho * (speeds - j * over);
         <translation>Bibliotēka %1 šeit nav iegūta</translation>
     </message>
     <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>bibliotēkā %1 nav savienojuma %2</translation>
+    </message>
+    <message>
         <source>the library has a flex type of that id already</source>
         <translation>bibliotēkai jau ir flex tips ar šo id</translation>
     </message>
@@ -114286,6 +118964,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>šo lokšņu kārtulu bibliotēkā vairs nav</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>bibliotēkas daļai, no kuras izgatavots %1, nav garuma, līdz kuram to griež</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>bibliotēkas daļa, no kuras izgatavots %1, nav panelis</translation>
     </message>
     <message>
         <source>the library resolver cannot read texture %1 of %2</source>
@@ -114450,6 +119136,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the line of an edge could not be built</source>
         <translation>Neizdevās izveidot malas līniju</translation>
+    </message>
+    <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>līnija vai mala atrodas citā komponentā, nevis vietā, kur tā izvēlēta: izvēlieties to vēlreiz tur, kur modelis to rāda</translation>
     </message>
     <message>
         <source>the line or the circle it was picked on is gone</source>
@@ -114788,6 +119478,10 @@ let gained = rho * (speeds - j * over);
         <translation>Mašīnai jau ir %1 instrumenti</translation>
     </message>
     <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>malas līstes apstrādes pielaide nedrīkst būt negatīva</translation>
+    </message>
+    <message>
         <source>the magnetic mode needs at least two `points`</source>
         <translation>Magnētiskajā režīmā nepieciešami vismaz divi `points`</translation>
     </message>
@@ -115080,10 +119774,6 @@ let gained = rho * (speeds - j * over);
         <translation>%1 elementus rediģē kopā to detaļā un izmērā: rediģējiet `%2` vienam elementam</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>%1 locekļi darbojas pa vienu asi: nav %2 tur</translation>
-    </message>
-    <message>
         <source>the members&apos; turn is fixed at its value now (it follows no parameter)</source>
         <translation>Dalībnieku kārta tagad ir fiksēta tās vērtībā (tā neseko parametram)</translation>
     </message>
@@ -115098,6 +119788,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the memory the system has left without swap</source>
         <translation>atmiņa, kas sistēmai palikusi bez mijmaiņas</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>tīkla ķermeņu izskati: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -115808,6 +120502,10 @@ let gained = rho * (speeds - j * over);
         <translation>stiprinājuma saistītais punkts: %1</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>stiprinājuma plakne: %1</translation>
+    </message>
+    <message>
         <source>the mounted component has no occurrence to copy</source>
         <translation>nostiprinātajam komponentam nav kopējama gadījuma</translation>
     </message>
@@ -115972,6 +120670,10 @@ let gained = rho * (speeds - j * over);
         <translation>Nosaukuma formula ir tukša</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>šaurākā josla, par kuru ziņot, nevar būt negatīva</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>sašaurinošais konusa leņķis noslēdz profilu vai tā daļu %1 mm attālumā pa trajektoriju no tā, pirms izvilkšanas beigām; padariet Konusa leņķi tuvāku nullei vai saīsiniet trajektoriju</translation>
     </message>
@@ -116092,8 +120794,20 @@ let gained = rho * (speeds - j * over);
         <translation>jaunajam slīpajam savienojumam nepieciešams leņķis</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>jaunajai daļai nav %1, kas atbilstu vecajai; tas paliek, atzīmēts kā bojāts, līdz tam tiek piešķirta jauna ģeometrija</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>Jaunajai daļai nav stiprinājuma rāmja %1</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>jaunajai daļai nav montāžas koordinātu sistēmas %1; tās vietu ieņem tās montāžas koordinātu sistēma %2, kas pieskaņota pēc secības: pārbaudiet, vai tā ir pareizā</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>jaunajai daļai nav montāžas koordinātu sistēmas, kas atbilstu %1; tas paliek, atzīmēts kā bojāts, līdz tam tiek piešķirta jauna ģeometrija</translation>
     </message>
     <message>
         <source>the new value</source>
@@ -116118,6 +120832,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>jaunā vērtība pārāk ierobežotu skices: tas neņem brīvību prom, citi jau salabo visu, ko tas ierobežo</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>jauna komponenta operāciju</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -116168,6 +120886,26 @@ let gained = rho * (speeds - j * over);
         <translation>Normālo kaimiņi ir jābūt no 3 līdz %1, got %2</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>%1 priekšgals vai aizmugure plētuma gaitā maina veidu: nedaudz mainiet biezumu, hordas daļu vai paneļus</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Iegriezums: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Iegriezums: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Iegriezums: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Iegriezums: %1</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>Piezīmes izvēlei nav punkta, uz kuru norādīt: izvēlies to, kur bultiņa iet</translation>
     </message>
@@ -116190,6 +120928,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
         <translation>plākšņu sprauslu piešķīrumi (bibliotēka plāksnes neglabā: lai tos izmantotu, importējiet modelī)</translation>
+    </message>
+    <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>lāpstiņu skaitam jābūt veselam skaitlim no 1 līdz %1</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -116234,6 +120976,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>parametru numerācija ir bojāta</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>šī spārna gala skaitļi ir zināmi, kad spārns ir izveidots: tā vadlīknes nav ne skices līknes, ne nosauktas malas</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -116800,6 +121546,10 @@ let gained = rho * (speeds - j * over);
         <translation>Atvērums šķērso simetrijas plakni: noņemiet simetriju, lai to aizpildītu</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>atvere vadības virsmai</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>Plākstera atvēršana iet pa nenosauktu skaldni</translation>
     </message>
@@ -117068,6 +121818,10 @@ let gained = rho * (speeds - j * over);
         <translation>Pārklājums no %1 lapām %2 gabali pārbūvētas loksnes</translation>
     </message>
     <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>pārrakstījumu izskati: %1</translation>
+    </message>
+    <message>
         <source>the own preset %1 is now named %2: %3 is the name of a built-in preset</source>
         <translation>paša iepriekšiestatījuma %1 nosaukums tagad ir %2: %3 ir iebūvēta iepriekšiestatījuma nosaukums</translation>
     </message>
@@ -117164,6 +121918,10 @@ let gained = rho * (speeds - j * over);
         <translation>Panelis nav novietots ar savienojumu: tas nevar augt</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>paneļu savienojuma daļas vairs nav novietotas tā, kā tās novieto “Būvniecība”</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>Skaldnes panelis netur nekādu ķermeņa materiālu</translation>
     </message>
@@ -117180,6 +121938,14 @@ let gained = rho * (speeds - j * over);
         <translation>paneļa biezumam jābūt lielākam par nulli, ieguva %1</translation>
     </message>
     <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>panelis “%1” liecas pārāk strauji, lai bez šķautnes pārietu nākamajā: izmantojiet mazāku atšķirību starp tā šķēlumiem vai lielāku plētumu, vai iestatiet pāreju kā lūzumu</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>panelim “%1” ir eliptisks hordas sadalījums, kas piešķir tam savu gaitu: padariet tā hordu lineāru vai iestatiet pāreju uz to kā lūzumu</translation>
+    </message>
+    <message>
         <source>the panel&apos;s %1 does not set its size along the joint</source>
         <translation>paneļa %1 neiestata tā izmēru gar locītavu</translation>
     </message>
@@ -117190,6 +121956,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel&apos;s edge does not meet the other part: place the edge on the other part&apos;s face</source>
         <translation>ja paneļa mala nesaskaras ar otru daļu: novietojiet malu uz otras daļas virsmas;</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>paneļa mala vairs nav savienojumā: ielieciet paneli atpakaļ vai izdzēsiet to</translation>
     </message>
     <message>
         <source>the panel&apos;s sheet has no shape</source>
@@ -117288,6 +122058,10 @@ let gained = rho * (speeds - j * over);
         <translation>parametram uz nobīdes jābūt galīgam, tā diapazons vispirms ir zemāks</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>parametriskā vēsture netiek saglabāta: salikuma daļas tiek ielādētas kā saglabāti ķermeņi, to modeļa vēsture netiek lasīta</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>daļai un mērķim šajā montāžā jāpārvietojas neatkarīgi vienam no otra;</translation>
     </message>
@@ -117304,10 +122078,6 @@ let gained = rho * (speeds - j * over);
         <translation>Detaļai nav modeļa vēstures</translation>
     </message>
     <message>
-        <source>the part has no end B to measure from</source>
-        <translation>daļai nav gala B, no kura mērīt</translation>
-    </message>
-    <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
         <translation>daļai nav plakanu galu šķērsām virsmas virzienam</translation>
     </message>
@@ -117318,6 +122088,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>Daļai nav garuma, lai atrastu brīvo stiepšanās galu</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>daļai nav garuma, ko mērīt no gala B</translation>
     </message>
     <message>
         <source>the part has no mesh</source>
@@ -117624,6 +122398,10 @@ let gained = rho * (speeds - j * over);
         <translation>ceļam nav garuma</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>ceļam ir pārāk daudz vijumu šim profilam: saīsiniet ceļu vai samaziniet vijumu skaitu</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>trajektorija atrodas profila skicē: trajektorijai jāatrodas skicē, kas ir perpendikulāra profila skicei</translation>
     </message>
@@ -117646,6 +122424,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>trajektorijai ir nepieciešama vismaz viena skices līnija vai loks</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>izvēlētā faila ceļu nevar nolasīt</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -118334,6 +123116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>klases versijas %1 acu korpusa izvietojums nav nolasīts</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>saistītā spārna novietojuma vairs nav</translation>
     </message>
     <message>
         <source>the placement of this design the projection was made in is no longer in the assembly</source>
@@ -119520,6 +124306,14 @@ let gained = rho * (speeds - j * over);
         <translation>profils pagriežas atpakaļ uz sevi, kur divas no tā līnijām satiekas</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>profilam, kura gals satiekas, nav serdes urbuma</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>profila serdes urbums nav tāda izmēra, kāds vajadzīgs tā vītnei</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>Profila līknes</translation>
     </message>
@@ -119568,6 +124362,10 @@ let gained = rho * (speeds - j * over);
         <translation>profila pagrieziens par ceļu seko ceļam, nevis faila fiksētajam virzienam</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>profili tur jau ir savienoti: aizstājiet savienojumu</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>Profili, kā dekodēts</translation>
     </message>
@@ -119586,6 +124384,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles do not match: the %1 of %2 and %3 differ</source>
         <translation>Profili neatbilst: %1 no %2 un %3 atšķiras</translation>
+    </message>
+    <message>
+        <source>the profiles do not meet there</source>
+        <translation>profili tur nesatiekas</translation>
     </message>
     <message>
         <source>the profiles enclose no area to cut slits in</source>
@@ -119632,12 +124434,24 @@ let gained = rho * (speeds - j * over);
         <translation>Profiliem jābūt no vienas skices</translation>
     </message>
     <message>
+        <source>the profiles no longer meet there</source>
+        <translation>profili tur vairs nesatiekas</translation>
+    </message>
+    <message>
         <source>the profiles of %1 sketches as one profile of their curves</source>
         <translation>Profili %1 skices kā viens profils to līknes</translation>
     </message>
     <message>
         <source>the profiles of one sketch must be picked at one place of the design</source>
         <translation>Vienas skices profili ir jāizvēlas vienā modeļa vietā</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>spārna pēdējā šķēluma un vingleta gala profili ir pārāk atšķirīgi: vingleta virsmas starp tiem krustojas</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>spārna pēdējā šķēluma un spārna gala beigu profili ir pārāk atšķirīgi: spārna gala virsmas starp tiem krustojas</translation>
     </message>
     <message>
         <source>the profiles&apos; directions do not match up at their ends</source>
@@ -120156,8 +124970,32 @@ let gained = rho * (speeds - j * over);
         <translation>propellerim nav izmēra</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>propellerim nav šķēlumu</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>propellerim nav šāda šķēluma</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>propellera asij nav virziena</translation>
+    </message>
+    <message>
         <source>the propeller&apos;s curves cannot be read: solve its study again</source>
         <translation>propellera līknes nevar nolasīt: aprēķiniet tā pētījumu vēlreiz</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>propellera diametram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>propellera solim jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>vaicājumam propeller_blade nepieciešams darbības uid</translation>
     </message>
     <message>
         <source>the properties of %1 are not known at %2 °C</source>
@@ -120292,6 +125130,10 @@ let gained = rho * (speeds - j * over);
         <translation>daudzums netika atšifrēts</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Grope: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the raceway is cut into a cylindrical face: a bore or a shaft</source>
         <translation>skriešanas ceļš ir sagriezts cilindriskā skaldnē: urbums vai vārpsta</translation>
     </message>
@@ -120360,6 +125202,10 @@ let gained = rho * (speeds - j * over);
         <translation>Rādiuss ir jābūt pozitīvam, got %1</translation>
     </message>
     <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>rādiusam jāatrodas uz lāpstiņas, starp rumbu un tās gala sākumu</translation>
+    </message>
+    <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>Rādiuss daļēji atkārto pārējos; tas joprojām noņem %1 brīvības pakāpes</translation>
     </message>
@@ -120370,6 +125216,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the radius step must be finite</source>
         <translation>Rādiusa solim jābūt galīgam</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>atliektā gala beigu hordai jābūt no 5 % līdz 100 % no hordas, ar kuru tas sākas</translation>
     </message>
     <message>
         <source>the range has %1 steps: at most %2 are solved at a time</source>
@@ -120576,8 +125426,16 @@ let gained = rho * (speeds - j * over);
         <translation>atsauces tīklam nav tetraedru</translation>
     </message>
     <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>atsauces tīkls ir pārāk rupjš atļautajam 1 %: tā pēdējā dalīšana (%1) mainīja lielāko pārvietojumu par %2 %</translation>
+    </message>
+    <message>
         <source>the reference mesh needs the mesh&apos;s max_size</source>
         <translation>atsauces tīklam vajag tīkla max_size</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>atsauces tīklā ir pārāk daudz elementu dalīšanai: %1 (ne vairāk kā %2)</translation>
     </message>
     <message>
         <source>the reference mesh&apos;s node %1 is no point</source>
@@ -120976,6 +125834,14 @@ let gained = rho * (speeds - j * over);
         <translation>Izšķirtspēja ir tukša</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>atbalsta siena (%1 mm) ir biezāka par lielāko %2 sienu (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>atbalsta siena (%1 mm) ir plānāka par mazāko %2 sienu (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>pārējās sienas (%1 mm) jābūt plānākai par pusi no tā platuma (%2 mm)</translation>
     </message>
@@ -121146,6 +126012,294 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rip</source>
         <translation>šķēle</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Garenzāģējums: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Garenzāģējums: griezuma izmēram jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Garenzāģējums: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>iekšējā stūra griezums ir tikpat garš kā stūra plāksnes mala</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>iekšējā stūra griezumam jābūt nullei vai lielākam</translation>
+    </message>
+    <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>%1 garums neseko %2, kā vajadzētu: skaņojums netika sasniegts</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>%1 garums ir ierakstīts pētījumā un neseko modelim: vispirms to noņemiet</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>%1 garumam jābūt pozitīvam</translation>
+    </message>
+    <message>
+        <source>the level cut does not meet the member</source>
+        <translation>nolīmeņotais griezums neskar elementu</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>līmenim vajadzīgs attālums, kas lielāks par nulli, un gaisam zudums, kas ir nulle vai lielāks</translation>
+    </message>
+    <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>saistītais modelis ir ārpus projekta, tāpēc tā nosaukumu nevar nolasīt; vispirms pārvietojiet tā failu uz projektu</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>saistītā modeļa failu nevar nolasīt, tāpēc komponents saglabā savu nosaukumu</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>klausīšanās attālumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>kameras zudumiem jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>porta zudumiem jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>skandai nav skaļruņa</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>skandai nav skaldnes tās simetrijas aprēķinātajā pusē</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>skandai nav ārējās virsmas</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>skanda sniedzas cauri sienai vai grīdai, pie kuras tā stāv</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>skandas ķēdei nav atrisinājuma: pārbaudiet tās vērtības</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>skandas priekšpusei un tās augšupvērstajam virzienam jābūt diviem dažādiem virzieniem</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>skandas vērtības nevar nolasīt: %1</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>mazākajai pilnajai pretestībai jābūt pozitīvai</translation>
+    </message>
+    <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>izmērītajai līknei (%1) ir vairāk nekā %2 punkti</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>izmērītajai līknei (%1) vajadzīgi vismaz divi punkti</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>izmērītajai līknei (%1) vajadzīgi tās punkti: frekvence, vērtība un fāze</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>izmērītā līkne nesasniedz frekvenci, no kuras tā jālieto</translation>
+    </message>
+    <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>elements ir pārāk slīps pret plāksnes līmeni</translation>
+    </message>
+    <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>elementi nav vienā līnijā: salaiduma plāksne atrodas pāri diviem, kas ir</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>elementi nesaskaras: stūra plāksne atrodas to stūrī</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>elementi nesaskaras: salaiduma plāksne atrodas pāri to savienojumam</translation>
+    </message>
+    <message>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>elementi iet vienā līnijā: stūra plāksnei nav stūra</translation>
+    </message>
+    <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>modelim nav vērtības katrai frekvencei</translation>
+    </message>
+    <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>%1 muti nevar noslēgt: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>%1 mute: %2</translation>
+    </message>
+    <message>
+        <source>the other member has no outline</source>
+        <translation>otram elementam nav kontūras</translation>
+    </message>
+    <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>ārējai virsmai ir stūris, kura nekur nav</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>ārējai virsmai ir trijstūris ar neesošu stūri</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>ārējai virsmai ir trijstūris bez grupas</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>ārējai virsmai ir trijstūris bez laukuma</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>kontūru nevar palielināt par %1 mm: %2</translation>
+    </message>
+    <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>kastes ārpusi nevar izveidot: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>kastes ārpusei nevarēja ģenerēt tīklu: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>kastes ārpuse: %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>pārkare ir viena vērtība vai pa vienai katrai pusei</translation>
+    </message>
+    <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>attēls ir no attāluma virs nulles līdz ne vairāk kā 100 m ap kasti</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>attēlam vajadzīga frekvence</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>plāksnes griezums nenorāda, kur atrodas tā elements</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>plāksne nenorāda, kur atrodas tās elements</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>plāksne nenorāda, kur atrodas tās otrs elements</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>plāksnei nav izmēra: norādiet platumu un dziļumu</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>plāksnei nav šāda cauruma</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>plāksne nav uz šī elementa</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>plāksnes vērtībai „%1“ jābūt nullei vai lielākai</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>plāksnes līmenim nav virziena</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>plāksnes biezumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>abi plāksnes elementi ir viens un tas pats</translation>
+    </message>
+    <message>
+        <source>the port to tune is not there</source>
+        <translation>skaņojamā porta nav</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>šajā frekvencē portam nepaliktu garuma: piešķiriet tam lielāku atveri vai skaņojiet zemāk</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>šajā frekvencē portiem nepaliktu garuma: piešķiriet tiem lielākas atveres vai skaņojiet zemāk</translation>
+    </message>
+    <message>
+        <source>the profile is gone</source>
+        <translation>profila vairs nav</translation>
+    </message>
+    <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>izstarojums pie %1 Hz nekonverģēja (relatīvā nesaiste %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>izstarojums ir no %1 Hz vai vairāk līdz %2 Hz vai mazāk</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>izstarojumam nav frekvences</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>izstarojumam uz šīs ārējās virsmas nav atrisinājuma</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>izstarojumam vajadzīgi %1 MiB atmiņas, bet drīkst izmantot %2 MiB: izvēlieties zemāku augstāko frekvenci</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>izstarojumam vajadzīga pielaide no 0 līdz 0,1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>izstarojuma virsma neatbilst tā spiedieniem</translation>
+    </message>
+    <message>
+        <source>the radius must be greater than zero</source>
+        <translation>rādiusam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>mērķa diapazonam jāsākas virs nulles un jābeidzas augstāk</translation>
+    </message>
+    <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>%1 rezultātu fails ir bojāts</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Garenzāģējums: %1</translation>
     </message>
     <message>
         <source>the rip does not cross the material of the face</source>
@@ -121392,6 +126546,10 @@ let gained = rho * (speeds - j * over);
         <translation>izvēlētā apaļā skaldne ir vārpstas ārpuse, nevis cauruma siena: noklikšķiniet uz cauruma</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>apaļā skaldne sānos gludi pāriet blakus skaldnēs, kā to dara noapaļojums vai rievas gals, tāpēc tās rādiusu nevar mainīt ap tās asi, nepārvietojot tās</translation>
+    </message>
+    <message>
         <source>the round face the section cuts is not seen from the side: the section&apos;s plane leaves too little of it behind to show its diameter; dimension it in a view that sees it whole</source>
         <translation>apaļā virsma, ko šķēlums griež, nav redzama no sāniem: šķēluma plakne atstāj pārāk maz no tās, lai parādītu tās diametru; izmēriet to skatā, kurā tā redzama pilnībā</translation>
     </message>
@@ -121402,6 +126560,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rounded face is not seen from the side on that side of its axis</source>
         <translation>noapaļotā skaldnes daļa nav redzama no sāniem tajā pusē, kas atrodas uz tās ass;</translation>
+    </message>
+    <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>noapaļotais gals ir pārāk garš tur esošajai hordai: tā garumam jābūt mazākam par pusi hordas, vai izmantojiet eliptisku galu</translation>
     </message>
     <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
@@ -121584,6 +126746,10 @@ let gained = rho * (speeds - j * over);
         <translation>viena un tā pati līkne tiek uzņemta vairāk nekā vienu reizi: noņemiet atkārtoto izvēli</translation>
     </message>
     <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>viena un tā pati skaldne ir atlasīta divreiz: atlasiet divas paralēlas plakanas skaldnes</translation>
+    </message>
+    <message>
         <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
         <translation>tas pats ID un versija tika redzēti ar citām vērtībām (%1): labojiet izmēra ID vai versiju</translation>
     </message>
@@ -121626,6 +126792,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the saved shape of a linked part: %1</source>
         <translation>Saistītās daļas saglabātā forma: %1</translation>
+    </message>
+    <message>
+        <source>the saw plan has not been computed</source>
+        <translation>zāģēšanas plāns nav aprēķināts</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>zāģēšanas plānam vajadzētu vairāk nekā %1 loksnes</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>zāģēšanas plāna loksnes neatbilst tā komponentiem</translation>
     </message>
     <message>
         <source>the scale</source>
@@ -121776,8 +126954,16 @@ let gained = rho * (speeds - j * over);
         <translation>Spirāles gabalu šuves ir pārvietotas par vienu sesto daļu no pagrieziena</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>meklēšanai vajadzīgs solis, kas lielāks par nulli, un pēdējā vērtība, kas nav mazāka par pirmo</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>&apos;xlookup&apos; meklēšanas secība (tās sestais arguments)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>meklēšana izmēģina ne vairāk kā %1 vērtības: izvēlieties lielāku soli</translation>
     </message>
     <message>
         <source>the search tries at most %1 wall loop counts</source>
@@ -122156,6 +127342,10 @@ let gained = rho * (speeds - j * over);
         <translation>segmentam nebūtu garuma: tā beigas ir ne vairāk kā %1 mm no sākuma</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>atlasītās līknes neierobežo nevienu apgabalu</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>Izvēlētā mala nav būra mala</translation>
     </message>
@@ -122333,11 +127523,7 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the shaft fitted to the thread: %1</source>
-        <translation>Vārpsta, kas piestiprināta pie vītnes: %1</translation>
-    </message>
-    <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>Vārpsta ir jāmaina ar roku (%1)</translation>
+        <translation>vārpsta pielāgota vītnei: %1</translation>
     </message>
     <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
@@ -122458,6 +127644,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sharp edge angle</source>
         <translation>Asas malas leņķis</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>loksne</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -122676,6 +127866,10 @@ let gained = rho * (speeds - j * over);
         <translation>loksnes biezumam jābūt lielākam par nulli, ieguva %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>lokšņu izmērs ir mainījies</translation>
+    </message>
+    <message>
         <source>the shelf-pin rows of the casework</source>
         <translation>Plaukta adatu rindas no lietas</translation>
     </message>
@@ -122796,6 +127990,14 @@ let gained = rho * (speeds - j * over);
         <translation>simulācija veido no %1 līdz %2 montāžām, saņemts: %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>simulācijas pētījumam %1 ir citi iestatījumi</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>simulācijas pētījums %1: %2</translation>
+    </message>
+    <message>
         <source>the simulation study needs a name</source>
         <translation>simulācijas pētījumam vajag nosaukumu</translation>
     </message>
@@ -122830,6 +128032,14 @@ let gained = rho * (speeds - j * over);
         <translation>lielums ir lielāks par nulli, got %1</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>izvēlētās līknes izmērs: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>izvēlētās skaldnes izmērs: %1</translation>
+    </message>
+    <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>pikseļa izmēram jābūt lielākam par nulli, ieguva %1</translation>
     </message>
@@ -122840,6 +128050,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>izmēram uz soli jābūt lielākam par 0 %, tāpēc raksts neveido kopijas</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>savienotāja izmēriem jābūt lielākiem par nulli, un tā sienai – mazākai par pusi no tā</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>malas līstes izmēriem jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>eņģu izmēriem jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>atvieglināšanas atveru izmēriem jābūt lielākiem par nulli</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>%1 eņģu izmēriem jābūt lielākiem par nulli</translation>
     </message>
     <message>
         <source>the sizes on its surface could not be read</source>
@@ -123082,6 +128312,22 @@ let gained = rho * (speeds - j * over);
         <translation>Skice nosauc punktu, kas neeksistē</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>skicē vairs nav slēgtā profila, kas ir spārna konstrukcijas šķērsgriezums vai atvere: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>skicē vairs nav slēgtā profila, ar kuru beidzas spārna gals: izvēlieties to vēlreiz</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>spārna gala vadlīknes skices nav</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>spārna konstrukcijas šķērsgriezuma vai atveres skicei nav rezultāta</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>Skice tās %1 netika importēta</translation>
     </message>
@@ -123104,6 +128350,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sketch of the blend&apos;s second end has no result: it was suppressed, removed or failed</source>
         <translation>maisījuma otrā gala skicei nav rezultātu: tā tika apspiesta, noņemta vai neizdevās</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>spārna gala beigu profila skicei nav rezultāta</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>spārna gala beigu profila skicei jāatrodas plaknē, kas paralēla spārna saknei</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -123266,6 +128520,14 @@ let gained = rho * (speeds - j * over);
         <translation>skices pagriezienam savā plaknē jābūt galīgam skaitlim, saņemts %1</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>malas līstes skicētais šķērsgriezums atrodas ārpus spārna: zīmējiet to tajā skices sākumpunkta pusē, kur x ir pozitīvs</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>apšuvums neatstāj vietu spārna iekšpusē vai ir biezāks, nekā pieļauj spārna virsmas izliekums: izmantojiet plānāku apšuvumu, mazāku hordas daļu vai biezākus spārna profilus</translation>
+    </message>
+    <message>
         <source>the slide along the side is missing</source>
         <translation>Trūkst slaida gar sānu</translation>
     </message>
@@ -123284,6 +128546,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sliding lid&apos;s groove meets the bottom: make the box higher</source>
         <translation>bīdāmā vāka rieva atbilst apakšai: padariet kasti augstāku</translation>
+    </message>
+    <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>spraugu ap %1 nevar noslēgt: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>spraugai nav malas</translation>
     </message>
     <message>
         <source>the slit width and the slit gap must be at least %1 mm</source>
@@ -123362,6 +128632,14 @@ let gained = rho * (speeds - j * over);
         <translation>gludā līkne caur spārna profila faila punktiem krusto pati sevi: failā vajag vairāk punktu tur, kur šķērsgriezums izliecas</translation>
     </message>
     <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>fiksatora svira (%1 mm) ir biezāka par lielāko %2 sienu (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>fiksatora svira (%1 mm) ir plānāka par mazāko %2 sienu (%3 mm)</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
         <translation>fiksatora svira atrodas blakus sienai; pārvietojiet tās punktu uz skaldnes</translation>
     </message>
@@ -123386,6 +128664,10 @@ let gained = rho * (speeds - j * over);
         <translation>cieto vielu tilpums</translation>
     </message>
     <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>aprēķins apstājas pēc 0 vai vairāk sekundēm</translation>
+    </message>
+    <message>
         <source>the solved geometry is not valid</source>
         <translation>Atrisinātā ģeometrija nav derīga</translation>
     </message>
@@ -123400,6 +128682,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>risinātāja pielaidei jābūt starp 0 un 1</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>skaņa ap kasti</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>skaņa ap kasti nav aprēķināta</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>skaņa ap kasti nav aprēķināta pašreizējam modelim</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>skaņa ap kasti ir aprēķināta no %1 līdz %2 Hz, nevis visā mērķa diapazonā: izvēlieties šaurāku mērķi vai aprēķiniet izstarojumu plašākā diapazonā</translation>
     </message>
     <message>
         <source>the source %1 must be an object</source>
@@ -123442,6 +128740,18 @@ let gained = rho * (speeds - j * over);
         <translation>Avots ir punkts, nevis līkne: pievienot punktu uz to</translation>
     </message>
     <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>avots ir plakans %1 un %2 virzienā: norādiet šīm pusēm nobīdi</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>avots ir plakans %1 virzienā: norādiet šai pusei nobīdi</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>avots ir plakans X, Y un Z virzienā: norādiet šīm pusēm nobīdi</translation>
+    </message>
+    <message>
         <source>the source is no face</source>
         <translation>Avots ir bez skaldnes</translation>
     </message>
@@ -123458,8 +128768,16 @@ let gained = rho * (speeds - j * over);
         <translation>Pielikuma avots: %1</translation>
     </message>
     <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>skaļruņa vērtību avotam jābūt tekstam</translation>
+    </message>
+    <message>
         <source>the source or destination is placed by a timeline feature; moving its history between occurrence contexts is not supported</source>
         <translation>avotu vai galamērķi novieto laika grafika līdzeklis; tā vēstures pārvietošana starp gadījumu kontekstiem netiek atbalstīta</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>avoti neatbilst cits citam</translation>
     </message>
     <message>
         <source>the sources have no usable anchor geometry</source>
@@ -123722,6 +129040,10 @@ let gained = rho * (speeds - j * over);
         <translation>plūsmas atrāvuma ātrumam vajag lidaparāta masu</translation>
     </message>
     <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>stāvviļņus kastē nevarēja aprēķināt</translation>
+    </message>
+    <message>
         <source>the start and end offsets (%1 and %2 mm) leave less than a piece&apos;s %3 mm of the end face (%4 mm)</source>
         <translation>sākuma un beigu nobīdes (%1 un %2 mm) atstāj mazāk nekā %3 mm no gala virsmas (%4 mm),</translation>
     </message>
@@ -123854,6 +129176,10 @@ let gained = rho * (speeds - j * over);
         <translation>Stacionārais panelis %1 nav reģistrēts</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>šķēlumi nav secībā: katram jāatrodas tālāk uz āru nekā iepriekšējam</translation>
+    </message>
+    <message>
         <source>the statistical outliers must use from 1 to %1 neighbors, got %2</source>
         <translation>Statistikas outliers jāizmanto no 1 līdz %1 kaimiņiem, got %2</translation>
     </message>
@@ -123876,6 +129202,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the step must be positive, got %1</source>
         <translation>solis ir jābūt pozitīvam, got %1</translation>
+    </message>
+    <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>virziendarbības solim jābūt no 2 līdz 45 grādiem</translation>
     </message>
     <message>
         <source>the steps of %1 must be from 2 to %2</source>
@@ -123964,6 +129294,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the stored results are damaged: %1</source>
         <translation>saglabātie rezultāti ir bojāti: %1</translation>
+    </message>
+    <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>saglabātie rezultāti ir no pētījuma pirms tā elastīgās pamatnes (mitcad#7358): ierakstiet tos vēlreiz</translation>
     </message>
     <message>
         <source>the stored results have no %1</source>
@@ -124150,8 +129484,16 @@ let gained = rho * (speeds - j * over);
         <translation>pētījumam nav termisko nosacījumu</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>pētījumam nav augšupvērsta virziena</translation>
+    </message>
+    <message>
         <source>the study needs a direction things fall to</source>
         <translation>pētījumam vajag virzienu, kurā krīt priekšmeti</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>pētījuma ķermeņos ir pasīvais izstarotājs, bet nav skaļruņa</translation>
     </message>
     <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
@@ -124686,6 +130028,10 @@ let gained = rho * (speeds - j * over);
         <translation>mērķa masa %1 kg nav mazāka par konstrukcijas telpas %2 kg</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>mērķis oktāvā drīkst celties vai kristies ne vairāk kā par 24 dB</translation>
+    </message>
+    <message>
         <source>the target mesh as a solid: %1</source>
         <translation>mērķa acs kā ciets: %1</translation>
     </message>
@@ -124702,6 +130048,10 @@ let gained = rho * (speeds - j * over);
         <translation>mērķim jābūt ievietojuma montāžas iekšpusē;</translation>
     </message>
     <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>mērķim vajadzīgs virziens, kuram tas ir spēkā</translation>
+    </message>
+    <message>
         <source>the target occurrence no longer holds the selected body</source>
         <translation>mērķa gadījums vairs nesatur izvēlēto ķermeni</translation>
     </message>
@@ -124714,8 +130064,16 @@ let gained = rho * (speeds - j * over);
         <translation>Mērķa skaldnes kā trijstūri: %1</translation>
     </message>
     <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>mērķa līmenim jābūt no 20 līdz 160 dB</translation>
+    </message>
+    <message>
         <source>the target&apos;s nearest points: %1</source>
         <translation>Mērķa tuvākie punkti: %1</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>mērķa diapazonam jāaug no frekvences, kas lielāka par nulli</translation>
     </message>
     <message>
         <source>the target: a body cannot replace its own faces</source>
@@ -124796,6 +130154,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the temperatures: %1</source>
         <translation>temperatūras: %1</translation>
+    </message>
+    <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>%1 šablonu nevar uzzīmēt: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>%1 šablonam nav kontūras</translation>
     </message>
     <message>
         <source>the temporary folder&apos;s name is not readable as text</source>
@@ -125016,6 +130382,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the thin nut comes in screw sizes M3 to M12</source>
         <translation>Plānais uzgrieznis ir pieejams skrūvju izmēros no M3 līdz M12</translation>
+    </message>
+    <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>plānākajai plāksnei jābūt lielākai par nulli un ne biezākai par biezāko</translation>
     </message>
     <message>
         <source>the third chain: %1</source>
@@ -125302,6 +130672,22 @@ let gained = rho * (speeds - j * over);
         <translation>Laiks laika paraugi ir tipa %1, nevis saraksts ar dublējumiem</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>gals ārpus rumbas neatstāj lāpstiņu: saīsiniet to</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>gala hordas atskaites punktam jāatrodas uz hordas, no 0 % pie priekšējās malas līdz 100 % pie aizmugurējās malas</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>gala garumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>gala atliekuma leņķim jābūt ne lielākam par 75 grādiem uz katru pusi</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>Virsraksta bloka SVG attēlu nosaukuma fonti, kas šim datoram nav (%1): %2 fails zīmē savu tekstu %3</translation>
     </message>
@@ -125384,6 +130770,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tongue (%1 mm) must be thinner than the panel (%2 mm)</source>
         <translation>mēlei (%1 mm) jābūt plānākai par paneli (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Spunde: griezuma izmēram jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the tongue&apos;s offset takes it past the panel&apos;s face</source>
@@ -125510,6 +130900,10 @@ let gained = rho * (speeds - j * over);
         <translation>pārsūtīšana nav tās galamērķa komponentā;</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>pāreja pie rumbas un gals starp tiem neatstāj lāpstiņu: saīsiniet tos</translation>
+    </message>
+    <message>
         <source>the transition could not be laid flat by triangulation: %1</source>
         <translation>Pāreja nevarēja tikt novietota plakani ar triangulāciju: %1</translation>
     </message>
@@ -125602,6 +130996,10 @@ let gained = rho * (speeds - j * over);
         <translation>atmestais mēģinājums joprojām darbojas un atmiņas ir maz: nākamais mēģinājums gaida, kamēr atbrīvosies vieta</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>skaņojumam jābūt lielākam par nulli</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>pagriešanai un pārvietošanai jābūt galīgiem skaitļiem</translation>
     </message>
@@ -125612,6 +131010,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>sākuma rāmja pagrieziens par z ir MitCad s</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>pagriešana ar Z uz augšu</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must be finite</source>
@@ -125682,12 +131084,20 @@ let gained = rho * (speeds - j * over);
         <translation>divu ekstrūzijas attālumu summai jābūt lielākai par nulli;</translation>
     </message>
     <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>abas skaldnes nav paralēlas: atlasiet divas paralēlas plakanas skaldnes</translation>
+    </message>
+    <message>
         <source>the two faces are not parallel: they give no plane of symmetry</source>
         <translation>Abas skaldnes nav paralēlas: tās nedod simetrijas plakni</translation>
     </message>
     <message>
         <source>the two faces give no plane of symmetry</source>
         <translation>Abas skaldnes nedod simetrijas plakni</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>abas skaldnes atrodas vienā plaknē: atlasiet divas paralēlas skaldnes ar attālumu starp tām</translation>
     </message>
     <message>
         <source>the two faces of a center are not parallel</source>
@@ -125760,6 +131170,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the two profiles go along lines of different components: their joint cannot be kept</source>
         <translation>Abi profili iet pa līnijām dažādiem komponentiem: to savienojums nevar saglabāt</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>abas %1 apmales nav viena slēgta gaisa kanāla gali</translation>
     </message>
     <message>
         <source>the two selections are the same</source>
@@ -126026,6 +131440,10 @@ let gained = rho * (speeds - j * over);
         <translation>Virsotne ir aizgājusi no %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>izmantotā virsotne netika atrasta, atkārtoti nolasot %1 saistīto modeli: izvēlieties virsotni vēlreiz</translation>
+    </message>
+    <message>
         <source>the vertex of a circumscribed polygon is the middle of a side, a place [x, y, z]: a point id is taken as the vertex of an inscribed polygon (its first corner)</source>
         <translation>Ierakstītā daudzstūra virsotne ir malas viduspunkts, vieta [x, y, z]: punkta id tiek ņemts kā ierakstītā daudzstūra virsotne (tā pirmais stūris)</translation>
     </message>
@@ -126104,6 +131522,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>Skatā netiek parādīts pamatteksts, uz kura tika izvēlēta kontūra</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>skats nerāda ķermeni, uz kura tas atrodas</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -126206,6 +131628,10 @@ let gained = rho * (speeds - j * over);
         <translation>skats vairs nezīmē savas automātiskās vidusslīnijas</translation>
     </message>
     <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>skats vairs nezīmē tās apaļās skaldnes kontūru, uz kuras tika izvēlēts</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>skats vairs neparāda %1: tā līnijas stils tiek saglabāts</translation>
     </message>
@@ -126306,12 +131732,20 @@ let gained = rho * (speeds - j * over);
         <translation>redzamās struktūras tiek rakstītas, ja nav uzskaitītas struktūras: norādiet struktūras vai redzamas, nevis abas</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>spriegumam jābūt pozitīvam un ne lielākam par 1000 V</translation>
+    </message>
+    <message>
         <source>the volume difference failed</source>
         <translation>Skaļuma starpība neizdevās</translation>
     </message>
     <message>
         <source>the volume fraction must be between 0 and 1</source>
         <translation>tilpuma daļai jābūt starp 0 un 1</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>kameras tilpumu nevar izmērīt: %1</translation>
     </message>
     <message>
         <source>the vortices&apos; strength must be above 0</source>
@@ -126454,8 +131888,24 @@ let gained = rho * (speeds - j * over);
         <translation>sienas un augšējie un apakšējie slāņi aizpilda visu detaļu: pildījumam nepaliek iekšpuses</translation>
     </message>
     <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>sienas nevar kustēties: ķermeņa materiālam nav %1. Izvēlieties materiālu, kuram tas ir, vai izslēdziet „Sienas kustas“ pētījuma iestatījumos</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>sienas nevar kustēties: ķermeņa %1 materiālam nav %2. Izvēlieties materiālu, kuram tas ir, vai izslēdziet „Sienas kustas“ pētījuma iestatījumos</translation>
+    </message>
+    <message>
         <source>the walls follow the sketch&apos;s curves</source>
         <translation>Sienas seko skices līknēm</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>sienām ir trijstūris ar neesošu stūri</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>sienām ir svārstību formas, bet nav virsmas</translation>
     </message>
     <message>
         <source>the walls of the selected taper edges could not be leaned by their angles; make the angles smaller</source>
@@ -126468,6 +131918,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the walls run side by side, so neither can end against the other; choose Miter</source>
         <translation>Sienas iet blakus viena otrai, tāpēc neviena no tām nevar beigties pret otru; izvēlieties Miter</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>sienas tika aprēķinātas kā no akmens: tās nekustas</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>sienu svārstību formām nav ātruma katrā izstarojuma frekvencē</translation>
     </message>
     <message>
         <source>the wanted stability margin must be from 0 to %1 of the mean chord</source>
@@ -126560,6 +132018,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
         <translation>Metinājuma izmēram jābūt lielākam par nulli un ne vairāk kā %1 mm, saņēma %2</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>metinājumi nav grupēti laika grafikā: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>metinājumu izmēram jābūt lielākam par nulli</translation>
     </message>
     <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
@@ -127034,6 +132500,10 @@ let gained = rho * (speeds - j * over);
         <translation>skaldne, uz kuras tā griež vītni, nav cilindrs</translation>
     </message>
     <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>skaldni izveidoja %1, nevis izmērs</translation>
+    </message>
+    <message>
         <source>the faces in colors of their own are sent as colors of the geometry only and print in one filament: choose a material for the body to send a print project that prints each color with a filament of its own</source>
         <translation>skaldnes ar savām krāsām tiek sūtītas tikai kā ģeometrijas krāsas un drukātas ar vienu pavedienu: izvēlieties ķermenim materiālu, lai nosūtītu drukāšanas projektu, kas katru krāsu drukā ar savu pavedienu</translation>
     </message>
@@ -127110,6 +132580,38 @@ let gained = rho * (speeds - j * over);
         <translation>zeme ir gar X un Y: norādiet plūsmai virzienu gar to</translation>
     </message>
     <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Puskoka pārlaidums: griezums neskar komponentu</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Puskoka pārlaidums: griezums neatstāj neko no komponenta</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Puskoka pārlaidums: %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>spirāles līknes pieaugumam jābūt galīgam skaitlim, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>spirāles līknes solim jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>spirāles līknes rādiusam jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>spirāles līknes apgriezienu skaitam jābūt lielākam par nulli, saņemts %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>spirāles līknes sākuma leņķim jābūt galīgam skaitlim, saņemts %1</translation>
+    </message>
+    <message>
         <source>the hole for its press-in hardware comes in without the hardware&apos;s name</source>
         <translation>caurums iepresējamam stiprinājumam tiek importēts bez stiprinājuma nosaukuma</translation>
     </message>
@@ -127118,12 +132620,20 @@ let gained = rho * (speeds - j * over);
         <translation>caurumam nav sienas vītnei</translation>
     </message>
     <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>caurums tur nesastop nevienu %1 sienu: izvēlieties Cauri vai attālumu</translation>
+    </message>
+    <message>
         <source>the holes are cut through the sheet; </source>
         <translation>caurumi tiek izgriezti cauri loksnei; </translation>
     </message>
     <message>
         <source>the image has %1 million pixels, more than the %2 million that are read</source>
         <translation>attēlā ir %1 miljoni pikseļu, vairāk nekā nolasāmie %2 miljoni</translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>%1 savienojums galā %2 ir novecojis: gar līniju, ar ko tas saskaras, vairs nav neviena profila</translation>
     </message>
     <message>
         <source>the junction %1: %2</source>
@@ -127152,6 +132662,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the loss of the expansion is worked out by a formula</source>
         <translation>paplašinājuma zudumu aprēķina ar formulu</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Puskoka pārlaidums: elementi atrodas uz vienas ass, tāpēc savienojumu tur nevar izveidot</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Iegriezums: elementi atrodas uz vienas ass, tāpēc savienojumu tur nevar izveidot</translation>
     </message>
     <message>
         <source>the mesh is open (it has holes) after welding within %1 mm: edges of one triangle only: %2; Faceted solid needs a closed mesh in which every edge is on two triangles; Repair Mesh with Fill Holes closes holes up to its Largest Hole across</source>
@@ -127256,6 +132774,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel “%1” narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
         <translation>panelis “%1” sašaurinās pārāk daudz eliptiskam hordas sadalījumam: izmantojiet garāku hordu tā šaurajā galā vai mazāku savērpumu</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>parametrisko vēsturi nevarēja saglabāt: nevarēja sākt pavedienu citam importēšanas mēģinājumam (%1). “Saglabāt ģeometriju” ielādē daļas saglabātos ķermeņus</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>parametrisko vēsturi nevarēja saglabāt: ģeometrijas kodols ārpus laika grafika elementiem neatbildēja %1 s. “Saglabāt ģeometriju” ielādē modeļa saglabātos ķermeņus</translation>
+    </message>
+    <message>
+        <source>the part has no End B to measure from</source>
+        <translation>daļai nav gala B, no kura mērīt</translation>
     </message>
     <message>
         <source>the part of the chord that %1 has lies on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -127442,6 +132972,14 @@ let gained = rho * (speeds - j * over);
         <translation>%1 biezumam jābūt lielākam par nulli</translation>
     </message>
     <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>pielāgotas vītnes izmērs %1 neatbilst tā caurumam: caurums ir Ø%2, ne šaurāks par izmēra galveno diametru Ø%3; izmērs neseko caurumam, tāpēc izvēlieties vienu, kas der</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>pielāgotas vītnes izmērs %1 neder tā vārpsta: vārpsta ir Ø%2, ne biezāka par izmēra mazāko diametru Ø%3; izmērs neatbilst vārpsta, tāpēc izvēlieties vienu, kas der</translation>
+    </message>
+    <message>
         <source>the three faces of its full round are on different bodies</source>
         <translation>pilnā noapaļojuma trīs skaldnes ir uz dažādiem ķermeņiem</translation>
     </message>
@@ -127522,8 +133060,20 @@ let gained = rho * (speeds - j * over);
         <translation>spārns nerada cēlējspēku</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>spārnam tur nav hordas</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>spārnam nav hordas tur, kur malas līste sākas vai beidzas</translation>
+    </message>
+    <message>
         <source>the wing has no mirrored half to make a structure in: choose the other half or give the wing both</source>
         <translation>spārnam nav spoguļotās puses, kurā izveidot konstrukciju: izvēlieties otru pusi vai piešķiriet spārnam abas</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>spārnam nav detaļas ar zīmi %1</translation>
     </message>
     <message>
         <source>the wing has no section %1</source>
@@ -127536,6 +133086,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wing has no such place for a section</source>
         <translation>spārnam nav šādas vietas sekcijai</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>saistītajam spārnam nav rezultāta</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>saistītā spārna vairs nav</translation>
     </message>
     <message>
         <source>the wing narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
@@ -127552,14 +133110,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>spārna konstrukcijai ir materiāls, ko modelis nepazīst: izvēlieties citu</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>spārna konstrukcijai ir vairāk ribu grupu, paneļu, ribu vai lonžeronu, nekā iespējams numurēt tās ķermeņus</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>spārna konstrukcijai nav ne ribu, ne lonžeronu: pievienojiet ribu vai lonžeronu vai izlaidiet mazāk ribu</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -127638,12 +133188,64 @@ let gained = rho * (speeds - j * over);
         <translation>spārna gals attiecībā pret sakni ir pārāk savērpts tik īsam panelim: izmantojiet mazāku savērpumu vai lielāku plētumu</translation>
     </message>
     <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>vinglets liecas pārāk strauji, lai to uzzīmētu tā pielaides robežās: izmantojiet lielāku pārejas rādiusu, mazāku savērpumu vai garāku hordu tā galā</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>vingleta sasvērumam jābūt no 90 grādiem uz leju līdz 90 grādiem uz augšu: tālāk tas sasveras atpakaļ pār spārnu</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>vingleta augstums ir nulle vai pārāk mazs modelēšanai</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>vingleta pārejas rādiuss nedrīkst būt negatīvs</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>vingleta šķērsgriezums pazūd tā liekumā: pēdējais panelis sašaurinās vai savērpjas tik strauji, ka šķērsgriezums tur beidzas. Izmantojiet mazāku pārejas rādiusu vai mazāku sašaurinājumu vai savērpumu pēdējā panelī</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>vingleta bultveida leņķim jābūt mazākam par 90 grādiem abos virzienos</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>vingleta savērsumam, kā arī savērsumam un savērpumam kopā jābūt mazākam par 90 grādiem abos virzienos: tālāk tā šķērsgriezums ir otrādi</translation>
+    </message>
+    <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>spārni nerada cēlējspēku nevienā leņķī: pārbaudiet lidojuma virzienu</translation>
     </message>
     <message>
         <source>the wingtip bends too sharply to be drawn within its tolerance: use a longer extension</source>
         <translation>spārna gals liecas pārāk strauji, lai to uzzīmētu tā pielaides robežās: izmantojiet garāku pagarinājumu</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>spārna galam nav beigu profila</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>spārna gala vadlīknei (%1) nav garuma</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>spārna gala vadlīkne (%1) nav galīga</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>spārna gala vadlīknei (%1) jāiziet no spārna pēdējā šķērsgriezuma uz āru, nevis gar to</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>spārna gala vadlīknei (%1) visu ceļu jāiet uz āru: tā pagriežas atpakaļ uz sakni vai iet gar to</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>spārna gala vadlīknei (%1) jāsākas pie spārna pēdējā šķērsgriezuma attiecīgās malas (%2)</translation>
     </message>
     <message>
         <source>the wingtip&apos;s beveled end must be turned less than 90 degrees either way</source>
@@ -127658,12 +133260,28 @@ let gained = rho * (speeds - j * over);
         <translation>spārna gala nošķeltais gals iegrieztos pēdējā panelī: izmantojiet garāku pagarinājumu vai mazāku leņķi</translation>
     </message>
     <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>spārna gala beigas un spārns nesader: vienam no tiem ir asa aizmugurējā mala, bet otram nav. Izvēlieties spārnam asu vai pielāgotu aizmugurējo malu vai spārna galam citu profilu</translation>
+    </message>
+    <message>
         <source>the wingtip&apos;s end crosses itself: use a smaller angle</source>
         <translation>spārna gala beigas krusto pašas sevi: izmantojiet mazāku leņķi</translation>
     </message>
     <message>
         <source>the wingtip&apos;s end point must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge: use the offset for a point outside it</source>
         <translation>spārna gala beigu punktam jāatrodas uz hordas, no 0 % pie priekšējās malas līdz 100 % pie aizmugurējās malas: punktam ārpus tās izmantojiet nobīdi</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>spārna gala beigu profilam nav aizmugurējās malas: tā aizmugurējam galam, skatoties gar spārna saknes hordu, jābūt stūrim vai īsai taisnai malai</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>spārna gala beigu profilā nedrīkst būt caurumu</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>spārna gala beigu profils: %1</translation>
     </message>
     <message>
         <source>the wingtip&apos;s extension is zero or too short to model</source>
@@ -127684,6 +133302,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wingtip&apos;s sweep must be less than 90 degrees either way</source>
         <translation>spārna gala bultveida leņķim jābūt mazākam par 90 grādiem uz katru pusi</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>spārna gala abas vadlīknes krustojas: priekšējās malas vadlīknei visu ceļu jāpaliek priekšā aizmugurējās malas vadlīknei</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>spārna gala abas vadlīknes beidzas pārāk tuvu viena otrai, lai starp tām būtu šķērsgriezums: ļaujiet tām satikties vienā punktā vai beigties tālāk vienai no otras</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>spārna gala abas vadlīknes satiekas punktā, tāpēc beigu profilam nav vietas: izlaidiet profilu vai beidziet līknes atstatu</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>spārna gala abām vadlīknēm jābeidzas vienādā attālumā no saknes: tur beidzas spārna gals</translation>
     </message>
     <message>
         <source>the wood %1 added overlaps the board once it is bent</source>
@@ -127838,6 +133472,10 @@ let gained = rho * (speeds - j * over);
         <translation>starp diviem galiem ir vairāk nekā 399 ribas: izmantojiet mazāk ribu vai lielāku attālumu starp tām</translation>
     </message>
     <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>vienā ribā ir vairāk nekā 50 atvieglināšanas atveru: izmantojiet lielākas</translation>
+    </message>
+    <message>
         <source>there are no bodies in the extrude direction</source>
         <translation>ekstrūzijas virzienā nav struktūru;</translation>
     </message>
@@ -127892,6 +133530,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there are no visible bodies to export</source>
         <translation>Nav redzamu eksportējamo struktūru</translation>
+    </message>
+    <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>nepietiek lokšņu komponentiem, kuru biezums ir %1</translation>
     </message>
     <message>
         <source>there are two forms named %1</source>
@@ -128186,6 +133828,10 @@ let gained = rho * (speeds - j * over);
         <translation>Nav punktu mākonis %1</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>nav porta %1</translation>
+    </message>
+    <message>
         <source>there is no profile</source>
         <translation>Nav profila.</translation>
     </message>
@@ -128228,6 +133874,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no shape %1</source>
         <translation>nav formas %1</translation>
+    </message>
+    <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>nav loksnes ar biezumu %1 komponentam %2</translation>
     </message>
     <message>
         <source>there is no shot %1</source>
@@ -128334,6 +133984,10 @@ let gained = rho * (speeds - j * over);
         <translation>nav nekā, ko uzņemt: modelim nav savienojuma, kas pārvietojas un netika izvēlēts neviens parametrs</translation>
     </message>
     <message>
+        <source>there is nothing to delete</source>
+        <translation>nav nekā dzēšama</translation>
+    </message>
+    <message>
         <source>there is nothing to frame: the origin is shown</source>
         <translation>Nav nekā, ko ietvert: tiek parādīta izcelsme</translation>
     </message>
@@ -128392,6 +134046,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>they are</source>
         <translation>tie ir</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>tie nav izstarojuma rezultāti</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>tie beidzas pārāk agri</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>tajos ir pārāk daudz avotu</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>tie ieiet viens otrā</translation>
     </message>
     <message>
         <source>they stay</source>
@@ -128634,8 +134304,20 @@ let gained = rho * (speeds - j * over);
         <translation>šis ģeometrijas kodols neraksta anotācijas: eksportējiet bez tām</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>tā nav frekvence ar tās vērtībām</translation>
+    </message>
+    <message>
         <source>this is not a link MitCad opens</source>
         <translation>Šī nav saite MitCad atveras</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>šāda frekvence nav iespējama</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>šāda fāze nav iespējama</translation>
     </message>
     <message>
         <source>this is not a property forms file</source>
@@ -128738,6 +134420,10 @@ let gained = rho * (speeds - j * over);
         <translation>Šāda veida sadaļa netiek atbalstīta</translation>
     </message>
     <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>šajā rindā nav vērtības: tas nav skaļruņa fails</translation>
+    </message>
+    <message>
         <source>this one</source>
         <translation>Šī viena.</translation>
     </message>
@@ -128776,6 +134462,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
         <translation>šis vītnes izmērs ir pretrunā: tā ID un versija tika redzēti ar citām vērtībām. Vispirms labojiet tā ID vai versiju vītņu bibliotēkā</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>šī vērtība nav skaitlis</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>šī MitCad versija to nevar atvērt</translation>
     </message>
     <message>
         <source>those points are not kept on the sketch plane</source>
@@ -128896,6 +134590,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>Timeline item %1 came in as stored bodies</translation>
+    </message>
+    <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>laika grafika vienums %1; tas saglabā savu vietu bez rezultāta</translation>
     </message>
     <message>
         <source>timeline item %1; it takes the file&apos;s bodies</source>
@@ -129026,6 +134724,10 @@ let gained = rho * (speeds - j * over);
         <translation>Pieprasītā lapa: %1 is no frame</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: skaldnei nav sākumpunkta, līdz kuram iet</translation>
+    </message>
+    <message>
         <source>to: a face is not planar (%1)</source>
         <translation>to: skaldnes nav plakana (%1)</translation>
     </message>
@@ -129080,6 +134782,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>too large</source>
         <translation>pārāk liels</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>šajā modelēšanas darbībā ir numurēts pārāk daudz apgabalu: dažiem profiliem izmantojiet citu modelēšanas darbību</translation>
     </message>
     <message>
         <source>too many attempts; try again later</source>
@@ -129282,6 +134988,10 @@ let gained = rho * (speeds - j * over);
         <translation>Ierakstu saraksts ir tukšs: norādiet vismaz vienu</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>aizmugurējās malas vadlīkne</translation>
+    </message>
+    <message>
         <source>transform &quot;%1&quot; does not have 12 values</source>
         <translation>transform &quot;%1&quot; nav 12 vērtības</translation>
     </message>
@@ -129336,6 +135046,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>triangles with no area</source>
         <translation>trijstūri bez laukuma</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>trīsstūra līste ir paredzēta aizmugurējai malai: pie priekšējās malas izmantojiet pielāgotu līsti</translation>
     </message>
     <message>
         <source>trim material domain is unavailable</source>
@@ -129446,6 +135160,10 @@ let gained = rho * (speeds - j * over);
         <translation>divi virzieni, kas mērīti atšķirīgi, netiek tulkoti</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>divām skaļruņu grupām ir nosaukums %1</translation>
+    </message>
+    <message>
         <source>two events at %1 mm: one event per height</source>
         <translation>divi pasākumi %1 mm augstumā: viens pasākums katrā augstumā</translation>
     </message>
@@ -129518,6 +135236,10 @@ let gained = rho * (speeds - j * over);
         <translation>Divas mašīnas ir tāds pats id</translation>
     </message>
     <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>divi blakus esoši lāpstiņas šķērsgriezumi ir pārāk atšķirīgi: tās virsmas starp tiem krustojas</translation>
+    </message>
+    <message>
         <source>two nests have the same id</source>
         <translation>Divas ligzdas ir vienāds id</translation>
     </message>
@@ -129566,8 +135288,28 @@ let gained = rho * (speeds - j * over);
         <translation>divi savi iepriekšiestatījumi ir nosaukti %1</translation>
     </message>
     <message>
+        <source>two parts have the id %1</source>
+        <translation>divām daļām ir id %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>divām hordas daļām, kas paliek veselas, ir viens un tas pats id</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>divām spārna konstrukcijas daļām ir viens un tas pats id</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>divām savienojuma tapām ir viens un tas pats id</translation>
+    </message>
+    <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
         <translation>divi līknes punkti uz skaldnes, viens pēc otra, ir vienā vietā: izvēlēties katru punktu vienu reizi</translation>
+    </message>
+    <message>
+        <source>two ports are named %1</source>
+        <translation>diviem portiem ir nosaukums %1</translation>
     </message>
     <message>
         <source>two pressures are given at one place</source>
@@ -129616,6 +135358,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>two spars have the same id</source>
         <translation>diviem lonžeroniem ir vienāds id</translation>
+    </message>
+    <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>divi šķēlumi atrodas vienā rādiusā: attāliniet tos vai noņemiet vienu</translation>
     </message>
     <message>
         <source>two symmetry planes across %1</source>
@@ -129776,6 +135522,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unit exponent out of range</source>
         <translation>Mērvienības kāpinātājs ir ārpus diapazona</translation>
+    </message>
+    <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>unit_system ir metric, inch vai both, nevis %1</translation>
     </message>
     <message>
         <source>units of a version MitCad does not read</source>
@@ -130238,6 +135988,10 @@ let gained = rho * (speeds - j * over);
         <translation>Izmantojiet &apos;^&apos; pakāpēm, nevis &apos;**&apos;</translation>
     </message>
     <message>
+        <source>used above %1 Hz</source>
+        <translation>lieto virs %1 Hz</translation>
+    </message>
+    <message>
         <source>used by %1</source>
         <translation>Izmanto %1</translation>
     </message>
@@ -130622,6 +136376,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>loksnes sienas, kas saskaras bez locījuma starp tām, ar Stūra spraugu tiek atdalītas vienā vietā, katra siena tur tiek pārgriezta un blakus esošie locījumi beidzas tur, kur to ļauj plīsums</translation>
     </message>
     <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>sienām, grīdām un simetrijas plaknēm jābūt savstarpēji perpendikulārām</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>brīdinājums: %1 saites %2 (komponents %3), ārpus projekta: citās projekta kopijās tā nav</translation>
     </message>
@@ -130714,6 +136472,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>ko tā dara ar savām skaldnēm, nav nolasīts</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>tas, ar ko tas ir saistīts, nav spārns</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>Nevar nolasīt to, kam tas ir piesprausts</translation>
     </message>
@@ -130770,6 +136532,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vietu, kur detaļskata aplis šķērso malu, nosaka tikai mala</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>vieta, kur noklikšķināta tuvākā vai tālākā puse, ir trīs skaitļi</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>kur noapaļojums ar nepārtrauktu pieskari satiekas ar stūri ar nepārtrauktu izliekumu, stūrim pret to ir nepārtraukta pieskare (G1), bet citur nepārtraukts izliekums (G2)</translation>
     </message>
@@ -130790,8 +136556,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>kur tā biezums atrodas netika lasīts</translation>
     </message>
     <message>
+        <source>where sketches were made</source>
+        <translation>vietas, kur izveidotas skices</translation>
+    </message>
+    <message>
         <source>where the error is large</source>
         <translation>kur kļūda ir liela</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>kurp vērsts pirmais skaļrunis</translation>
     </message>
     <message>
         <source>where two edges cross is a point a linear or an ordinate dimension measures from</source>
@@ -130894,6 +136668,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>pēc ķermeņiem nevar noteikt, uz kuru pusi lidaparāts lido; norādiet virzienu uz priekšu</translation>
     </message>
     <message>
+        <source>whose end meets: end, side</source>
+        <translation>kura gals satiekas: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>ar kura sānu satiekas: slot, far</translation>
+    </message>
+    <message>
         <source>wide flange</source>
         <translation>Plats atloks</translation>
     </message>
@@ -130904,6 +136686,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>will settings without a will</source>
         <translation>Vēlaties iestatījumus bez gribas</translation>
+    </message>
+    <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>wing: %1 mēra izvēlētajiem elementiem, nevis spārnam</translation>
     </message>
     <message>
         <source>wing_structure_info takes a wing structure&apos;s uid or a definition</source>
@@ -130928,6 +136714,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>with a draft angle, a rib grown Normal to Curves takes lines and arcs: %1 is neither; give it no draft</source>
         <translation>ar ievilkšanas leņķi, riba, kas audzēta Normāla līdz līknēm, pieņem līnijas un lokus: %1 nav ne viens, ne otrs; nedod tai ievilkšanu</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>ar pasīvo izstarotāju</translation>
     </message>
     <message>
         <source>with constraints or dimensions on them</source>
@@ -130982,6 +136772,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>without a propeller the aircraft cannot hold its height</source>
         <translation>bez propellera lidaparāts nevar noturēt augstumu</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>bez šķautnes pret blakus paneli panelis “%1” izliecas tik daudz, ka tā šķērsgriezums pazūd starp abiem šķēlumiem: izmantojiet mazāku hordas un savērpuma atšķirību, lielāku plētumu vai iestatiet pāreju kā lūzumu</translation>
     </message>
     <message>
         <source>without end</source>
@@ -131466,6 +137260,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>“%1” is not a command&apos;s id</source>
         <translation>“%1” nav komandas id</translation>
+    </message>
+    <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>“%1” nav komponents, ko var izdzēst</translation>
     </message>
     <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
@@ -132201,6 +137999,38 @@ var j = vec3&lt;f32&gt;(0.0);
             <numerusform>Noapaļojuma pieskares ķēde apstājas tur, kur satiekas citas asas malas: %n mala, kas to turpina, paliek asa.</numerusform>
             <numerusform>Noapaļojuma pieskares ķēde apstājas tur, kur satiekas citas asas malas: %n malas, kas to turpina, paliek asas.</numerusform>
             <numerusform>Noapaļojuma pieskares ķēde apstājas tur, kur satiekas citas asas malas: %n malu, kas to turpina, paliek asas.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Instruments iet taisni uz leju pie X%1 Y%2 un vēl %n vietā: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+            <numerusform>Instruments iet taisni uz leju pie X%1 Y%2 un vēl %n vietās: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+            <numerusform>Instruments iet taisni uz leju pie X%1 Y%2 un vēl %n vietās: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Instruments iet taisni uz leju %n vietā: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+            <numerusform>Instruments iet taisni uz leju %n vietās: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+            <numerusform>Instruments iet taisni uz leju %n vietās: griezums tur ir pārāk īss rampai. Izmantojiet gala frēzi, kas griež arī centrā.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Instruments iet taisni uz leju materiālā pie X%1 Y%2 un vēl %n vietā: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
+            <numerusform>Instruments iet taisni uz leju materiālā pie X%1 Y%2 un vēl %n vietās: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
+            <numerusform>Instruments iet taisni uz leju materiālā pie X%1 Y%2 un vēl %n vietās: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Instruments iet taisni uz leju materiālā %n vietā: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
+            <numerusform>Instruments iet taisni uz leju materiālā %n vietās: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
+            <numerusform>Instruments iet taisni uz leju materiālā %n vietās: tur neietilpst neviena spirāle. Iestatiet Minimālo rampas diametru, lai atstātu šādu apgabalu mazākam instrumentam.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

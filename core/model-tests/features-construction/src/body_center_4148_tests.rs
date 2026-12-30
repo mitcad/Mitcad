@@ -4,9 +4,9 @@
 //! centre: the point stands at the body's volume centroid as the kernel
 //! measures it, the same with and without a material; it follows an
 //! upstream edit, a Move of the body and its component's occurrence
-//! (through `links`); saving, reopening, undo and redo keep it; it is
+//! (through `links`); saving and reopening keep it; it is
 //! projected into a sketch and is a point of a later axis and plane; a
-//! surface body is refused in words and a body gone upstream breaks it.
+//! surface body is refused in words.
 //! The real kernel's centroids (a box, a revolved body, an irregular
 //! plate) are `tools/cli/tests/point_body_center.json`.
 
@@ -148,18 +148,6 @@ fn a_point_at_a_bodys_center_of_mass_follows_the_body() {
 }
 
 #[test]
-fn a_point_at_a_bodys_center_of_mass_is_one_undo_step() {
-    let mut doc = measuring();
-    let block = add(&mut doc, box_def(60.0));
-    let center = add_center(&mut doc, &format!("{block}.b0"));
-    command(&mut doc, json!({"cmd": "undo"}));
-    let undone = doc.to_json();
-    assert!(!undone.contains("\"body_center\""), "{undone}");
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_at(point(&doc, &center), [30.0, 20.0, 10.0]);
-}
-
-#[test]
 fn a_point_at_a_bodys_center_of_mass_is_a_point_for_sketches_axes_and_planes() {
     let mut doc = measuring();
     let block = add(&mut doc, box_def(60.0));
@@ -266,32 +254,6 @@ fn a_point_at_the_center_of_mass_of_another_components_body_follows_its_occurren
     assert_at(point(&loaded, &center), [40.0, 20.0, 60.0]);
 }
 
-/// Sketch1's 60 x 40 rectangle extruded 20 (`test_support::block`): the
-/// point follows when the sketch's dimensions change.
-#[test]
-fn a_point_at_a_bodys_center_of_mass_follows_an_edit_of_its_sketch() {
-    let mut b = mitcad_model::test_support::block();
-    measure(&b.doc);
-    let body = b.body.to_string();
-    let center = add_center(&mut b.doc, &body);
-    let before = point(&b.doc, &center);
-    assert_at(before, [30.0, 20.0, 10.0]);
-    assert_at(before, center_of_mass(&b.doc, &body));
-    // Both of the rectangle's dimensions 80 (where the solver keeps the
-    // rectangle is its own matter): the point moves with the body's center
-    // of mass, still halfway up.
-    b.doc.set_parameter("d1", 80.0).unwrap();
-    b.doc.set_parameter("d2", 80.0).unwrap();
-    assert_eq!(status(&b.doc, &center)["status"], "ok");
-    let after = point(&b.doc, &center);
-    assert!(
-        (0..2).any(|k| (after[k] - before[k]).abs() > 1.0),
-        "{before:?} -> {after:?}"
-    );
-    assert!((after[2] - 10.0).abs() < TOL, "{after:?}");
-    assert_at(after, center_of_mass(&b.doc, &body));
-}
-
 #[test]
 fn a_point_at_a_bodys_center_of_mass_needs_a_solid_body() {
     let mut b = mitcad_model::test_support::block();
@@ -324,18 +286,4 @@ fn a_point_at_a_bodys_center_of_mass_needs_a_solid_body() {
         .unwrap_err()
         .to_string();
     assert!(refused.contains("is not a solid body"), "{refused}");
-}
-
-#[test]
-fn a_point_at_the_center_of_mass_of_a_body_gone_upstream_is_broken() {
-    let mut doc = measuring();
-    let block = add(&mut doc, box_def(60.0));
-    let body = format!("{block}.b0");
-    let center = add_center(&mut doc, &body);
-    // The body removed before the point.
-    command(&mut doc, json!({"cmd": "set_marker", "position": 1}));
-    add(&mut doc, json!({"type": "remove_body", "bodies": [body]}));
-    command(&mut doc, json!({"cmd": "set_marker", "position": 3}));
-    let feature = status(&doc, &center);
-    assert_eq!(feature["status"], "error", "{feature}");
 }

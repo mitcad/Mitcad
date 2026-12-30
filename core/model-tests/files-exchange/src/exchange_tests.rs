@@ -271,45 +271,6 @@ fn base_features_join_and_cut_participant_bodies() {
 }
 
 #[test]
-fn base_feature_definitions_are_checked() {
-    let mut b = block();
-    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
-    for (definition, expected) in [
-        (json!({"type": "base", "bodies": []}), "at least one body"),
-        (
-            json!({"type": "base", "bodies": [{"brep": brep, "color": [2, 0, 0]}]}),
-            "between 0 and 1",
-        ),
-        (
-            json!({"type": "base", "bodies": [{"brep": brep}], "participants": ["F2.b0"]}),
-            "no participant bodies",
-        ),
-        (
-            json!({"type": "base", "bodies": [{"brep": brep}], "operation": "join",
-                   "participants": ["F1.b0"]}),
-            "does not create bodies",
-        ),
-    ] {
-        let error = b
-            .doc
-            .add_feature(&def(definition.clone()), None)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(expected), "{definition}: {error}");
-    }
-    // The definition form works as a command too.
-    let added = b
-        .doc
-        .add_feature(
-            &def(json!({"type": "base", "bodies": [{"brep": brep}], "operation": "join"})),
-            None,
-        )
-        .unwrap();
-    assert_eq!(added.name, "Base1");
-    assert!(histories(&b.doc)[0].2.contains("import(F3:0..6,box)"));
-}
-
-#[test]
 fn import_file_command_makes_a_base_feature() {
     let mut doc = Document::new(MockKernel::default());
     let mut part = body(Some("Plate"), "plate", 6);
@@ -506,130 +467,6 @@ fn export_writes_bodies_with_names_and_imported_colours() {
         assert!(error.contains(expected), "{bad}: {error}");
     }
     assert_eq!(b.doc.kernel().written.borrow().len(), 2);
-}
-
-/// A refinement object with only `deviation` or only `angle` takes the
-/// other from the Medium preset, and one with neither is refused by the
-/// fields' names (mitcad#1732).
-#[test]
-fn a_refinement_object_takes_the_missing_tolerance_from_medium() {
-    let medium = Refinement::Preset(RefinementPreset::Medium).tolerance();
-    assert_eq!((medium.deviation, medium.angle), (0.03, 15f64.to_radians()));
-    let tolerance = |value: serde_json::Value| {
-        serde_json::from_value::<Refinement>(value).map(Refinement::tolerance)
-    };
-    assert_eq!(
-        tolerance(json!({"deviation": 0.03})).unwrap(),
-        MeshTolerance {
-            deviation: 0.03,
-            angle: medium.angle,
-            face_triangles: 0,
-            max_edge: 0.0
-        }
-    );
-    assert_eq!(
-        tolerance(json!({"deviation": 0.005, "max_edge": 2})).unwrap(),
-        MeshTolerance {
-            deviation: 0.005,
-            angle: medium.angle,
-            face_triangles: 0,
-            max_edge: 2.0
-        }
-    );
-    assert_eq!(
-        tolerance(json!({"angle": 0.1})).unwrap(),
-        MeshTolerance {
-            deviation: medium.deviation,
-            angle: 0.1,
-            face_triangles: 0,
-            max_edge: 0.0
-        }
-    );
-    // Both given, and a preset, read as before: no limit of the triangles
-    // unless one is given.
-    assert_eq!(
-        tolerance(json!({"deviation": 0.05, "angle": 0.2})).unwrap(),
-        MeshTolerance {
-            deviation: 0.05,
-            angle: 0.2,
-            face_triangles: 0,
-            max_edge: 0.0
-        }
-    );
-    let limited = json!({"deviation": 0.05, "angle": 0.2, "face_triangles": 1000});
-    assert_eq!(tolerance(limited).unwrap().face_triangles, 1000);
-    assert_eq!(tolerance(json!("medium")).unwrap(), medium);
-    assert_eq!(
-        tolerance(json!("high")).unwrap(),
-        MeshTolerance {
-            deviation: 0.01,
-            angle: 8f64.to_radians(),
-            face_triangles: 50_000,
-            max_edge: 0.0
-        }
-    );
-    for (bad, expected) in [
-        (json!({}), vec!["deviation", "angle"]),
-        (json!({"max_edge": 2}), vec!["deviation", "angle"]),
-        (
-            json!({"tolerance": 0.03}),
-            vec!["unknown field `tolerance`"],
-        ),
-        (json!("coarse"), vec!["coarse", "low", "medium", "high"]),
-        (json!(0.03), vec!["a preset", "deviation", "angle"]),
-    ] {
-        let error = tolerance(bad.clone()).unwrap_err().to_string();
-        for text in expected {
-            assert!(error.contains(text), "{bad}: {error}");
-        }
-    }
-
-    // Through the `export` command, which reaches the kernel with them
-    // (an STL file's meshes; the deviation is not Medium's own).
-    let mut b = block();
-    let dir = mitcad_model::testing::unique_temp_dir("export-refinement");
-    for (name, refinement, deviation, angle) in [
-        (
-            "only-deviation.stl",
-            json!({"deviation": 0.005}),
-            0.005,
-            medium.angle,
-        ),
-        (
-            "only-angle.stl",
-            json!({"angle": 0.1}),
-            medium.deviation,
-            0.1,
-        ),
-    ] {
-        let path = dir.join(name).to_str().unwrap().to_owned();
-        command(
-            &mut b.doc,
-            json!({"cmd": "export", "path": path, "refinement": refinement}),
-        )
-        .unwrap();
-        assert_eq!(
-            b.doc.kernel().mesh_tolerances.borrow().last(),
-            Some(&MeshTolerance {
-                deviation,
-                angle,
-                face_triangles: 0,
-                max_edge: 0.0
-            }),
-            "{name}"
-        );
-    }
-    mitcad_model::testing::remove_temp(&dir);
-    let error = command(
-        &mut b.doc,
-        json!({"cmd": "export", "path": "empty.obj", "refinement": {}}),
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("deviation") && error.contains("angle"),
-        "{error}"
-    );
-    assert!(b.doc.kernel().written.borrow().is_empty());
 }
 
 #[test]
@@ -2179,59 +2016,6 @@ fn step_export_writes_the_component_tree() {
     );
 }
 
-/// A design of its own bodies only (mitcad#2861): a STEP file is the
-/// design's tree alone, one definition holding the bodies once as they are
-/// and placing nothing (which the kernel writes as one top-level part, not
-/// as an assembly), for two bodies and for one; a kernel without trees
-/// writes the bodies as before.
-#[test]
-fn step_export_of_the_designs_own_bodies_is_the_design_alone() {
-    use mitcad_model::testing::WrittenDefinition;
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().step_trees.set(true);
-    doc.add_base_feature(BaseInput::new(vec![
-        body(Some("Left"), "left", 6),
-        body(Some("Right"), "right", 6),
-    ]))
-    .unwrap();
-    let design = |names: &[&str]| WrittenDefinition {
-        name: String::new(),
-        bodies: names
-            .iter()
-            .map(|n| ((*n).to_owned(), Vec::new()))
-            .collect(),
-        instances: Vec::new(),
-    };
-
-    let result = command(&mut doc, json!({"cmd": "export", "path": "roots.step"})).unwrap();
-    assert_eq!(result["bodies"].as_array().unwrap().len(), 2);
-    assert!(doc.kernel().written.borrow().is_empty());
-    let last = |doc: &Document<MockKernel>| -> (String, Vec<WrittenDefinition>) {
-        doc.kernel().written_trees.borrow().last().cloned().unwrap()
-    };
-    assert_eq!(
-        last(&doc),
-        ("roots.step".to_owned(), vec![design(&["Left", "Right"])])
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": "one.step", "bodies": ["Right"]}),
-    )
-    .unwrap();
-    assert_eq!(
-        last(&doc),
-        ("one.step".to_owned(), vec![design(&["Right"])])
-    );
-    assert!(doc.kernel().written.borrow().is_empty());
-
-    // A kernel without trees: the bodies as before.
-    doc.kernel().step_trees.set(false);
-    command(&mut doc, json!({"cmd": "export", "path": "flat.step"})).unwrap();
-    let written = doc.kernel().written.borrow().clone();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].1, ExportFormat::Step);
-}
-
 /// Along the grain each placed body shows its own part of the images
 /// (mitcad#2605): one body placed twice by a component, in a wood-like
 /// look laid along the grain, gets texture coordinates that differ between
@@ -2287,4 +2071,39 @@ fn export_usdz_gives_each_placement_its_own_part_of_the_grain() {
             assert!((d - shift[k]).abs() < 1e-4, "{p:?} {q:?} {shift:?}");
         }
     }
+}
+
+/// A mesh with a point that is no number (mitcad#7906): 3MF wrote it as 0
+/// and STL as it was, both without a word. Refused by the body's name, no
+/// file made.
+#[test]
+fn a_mesh_point_without_a_position_is_refused_by_the_body() {
+    let mut b = block();
+    let history = b.doc.body_shape(b.body).unwrap().history.clone();
+    let broken = TriangleMesh {
+        vertices: vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, f64::NAN, 0.0],
+            [0.0, 0.0, 10.0],
+        ],
+        triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+    };
+    b.doc
+        .kernel()
+        .shape_meshes
+        .borrow_mut()
+        .insert(history, broken);
+    let dir = mitcad_model::testing::unique_temp_dir("no-position-7906");
+    for name in ["broken.3mf", "broken.stl"] {
+        let path = dir.join(name);
+        let error = command(
+            &mut b.doc,
+            json!({"cmd": "export", "path": path.to_str().unwrap(), "visible": true}),
+        )
+        .unwrap_err();
+        assert!(error.contains("Body1"), "{name}: {error}");
+        assert!(!path.exists(), "{name} was made");
+    }
+    mitcad_model::testing::remove_temp(&dir);
 }

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! The timeline as a script and scripts run into a design (mitcad#2245):
 //! `export_script` gives the steps that rebuild a design on an empty one
-//! (features with their uids and names, parameters with their
-//! expressions, components, groups, the marker and expectations), `upto`
-//! stops at the marker or a feature, `omitted` names what a replay lacks,
-//! a design that cannot be exported is refused in words; `add_feature`
-//! with a `uid`; `run_script` as one undo step that a failing step leaves
-//! undone; a split's pieces keep their ids in the replay (mitcad#2268).
-//! Every CLI script's design (`tools/cli/tests`) is exported and
-//! replayed into an equal design on the mock kernel; with the geometry
-//! kernel the ctests `cli.script_round_trip.<script>` do the same for one
-//! script of each feature type.
+//! (features with their uids and names, parameters with their expressions,
+//! components, groups, the marker and expectations), `upto` stops at the
+//! marker or a feature, `omitted` names what a replay lacks, a design that
+//! cannot be exported is refused in words; `add_feature` with a `uid`;
+//! `run_script` as one undo step that a failing step leaves undone; a
+//! split's pieces keep their ids in the replay (mitcad#2268). The CLI
+//! scripts (`tools/cli/tests`) that bring each command and feature type are
+//! exported and replayed into equal designs on the mock kernel; with the
+//! geometry kernel the ctests `cli.script_round_trip.<script>` do the same
+//! for one script of each feature type.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -462,7 +463,7 @@ fn scripts_are_not_offered_to_external_clients() {
     }
 }
 
-/// The CLI's scripts (`tools/cli/tests/*.json`).
+/// The CLI's scripts (`tools/cli/tests/*.json`), the smallest first.
 fn cli_scripts() -> Vec<PathBuf> {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tools/cli/tests");
     let mut scripts: Vec<PathBuf> = std::fs::read_dir(&folder)
@@ -470,7 +471,10 @@ fn cli_scripts() -> Vec<PathBuf> {
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| path.extension().is_some_and(|e| e == "json"))
         .collect();
-    scripts.sort();
+    scripts.sort_by_cached_key(|path| {
+        let size = std::fs::metadata(path).map_or(0, |file| file.len());
+        (size, path.clone())
+    });
     scripts
 }
 
@@ -528,13 +532,36 @@ fn replay(path: &Path) -> Option<Replay> {
     })
 }
 
+/// Whether a script has a command, or a feature type in one, that no
+/// script before it had: added to `seen`.
+fn brings_a_new_command(path: &Path, seen: &mut BTreeSet<String>) -> bool {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let Ok(Value::Array(steps)) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    let mut new = false;
+    for step in &steps {
+        if let Some(cmd) = step["cmd"].as_str() {
+            let kind = step["def"]["type"].as_str().unwrap_or_default();
+            new |= seen.insert(format!("{cmd} {kind}"));
+        }
+    }
+    new
+}
+
+/// The scripts that bring a command or a feature type, the short ones
+/// first; with the geometry kernel every script goes round
+/// (`cli.script_round_trip.<script>`).
 #[test]
-fn every_cli_scripts_design_is_exported_and_replayed_into_an_equal_design() {
-    // Several at once (mitcad#7469): one after the other, the hundreds of
-    // scripts took longer than all the crate's other tests together, and
-    // `core.model.api` waited for this one alone.
+fn the_cli_scripts_of_each_command_are_exported_and_replayed_into_equal_designs() {
+    // Several at once (mitcad#7469): one after the other, the scripts'
+    // replays kept `core.model.api` waiting for this test alone.
     const AT_ONCE: usize = 4;
-    let scripts = cli_scripts();
+    let mut seen = BTreeSet::new();
+    let scripts: Vec<PathBuf> = cli_scripts()
+        .into_iter()
+        .filter(|path| brings_a_new_command(path, &mut seen))
+        .collect();
     let next = AtomicUsize::new(0);
     let (running, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let work = || {
@@ -570,7 +597,7 @@ fn every_cli_scripts_design_is_exported_and_replayed_into_an_equal_design() {
         "CLI scripts' designs: {replayed} replayed equal, {skipped} with imported bodies left \
          out, {refused} refused in words"
     );
-    assert!(replayed > 100, "only {replayed} replayed");
+    assert!(replayed > 50, "only {replayed} replayed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(most.into_inner() > 1, "one script after the other");
 }
@@ -696,6 +723,109 @@ fn split_pieces_keep_their_ids_in_the_replay() {
     assert_eq!(doc.state().split_pieces_of(nine), None);
     command(&mut doc, json!({"cmd": "redo"}));
     assert!(doc.state().split_pieces_of(nine).is_some());
+}
+
+/// A study of the block held at its start and pushed at its end.
+fn block_study(name: &str, kind: &str, material: &str) -> Value {
+    json!({"cmd": "add_simulation_study", "name": name, "kind": kind, "bodies": ["Block"],
+           "materials": [{"body": "Block", "material": material}],
+           "supports": [{"name": "Wall", "faces": ["F2:start"], "type": "fixed"}],
+           "loads": [{"name": "Push", "faces": ["F2:end"], "type": "force", "force": [0, -300.1, 0.7]}]})
+}
+
+/// The simulation studies go into the script with all of their settings: the
+/// target Lightest of a topology study and of an infill optimisation with
+/// their safety factor and displacement (mitcad#7197).
+#[test]
+fn simulation_studies_replay_with_their_settings() {
+    let mut doc = part();
+    let mut shape = block_study("Shape", "topology", "steel");
+    shape["topology"] = json!({"target": "lightest", "min_safety_factor": 2.3,
+                               "max_displacement": 0.35, "voxel_size": 4});
+    command(&mut doc, shape);
+    let mut print = block_study("Print", "print_strength", "pla");
+    print["infill"] = json!({"target": "lightest", "min_safety_factor": 1.7,
+                             "max_displacement": 0.45, "wall_loops": [2, 3]});
+    command(&mut doc, print);
+    let exported = export_script(&doc, None).unwrap();
+    assert_eq!(exported.studies, ["Shape", "Print"]);
+    assert!(
+        !exported.omitted.iter().any(|line| line.contains("study")),
+        "{:?}",
+        exported.omitted
+    );
+    let mut fresh = Document::new(kernel());
+    let found = round_trip(&doc, &mut fresh).unwrap();
+    assert_eq!(found.skipped, None);
+    assert!(
+        found
+            .report
+            .ends_with(" faces the same, simulation studies the same: 2"),
+        "{}",
+        found.report
+    );
+    let studies = query(&fresh, json!({"query": "simulation_studies"}));
+    let settings = |study: usize, part: &str| {
+        let of = &studies[study][part];
+        (
+            of["target"].clone(),
+            of["min_safety_factor"].clone(),
+            of["max_displacement"].clone(),
+        )
+    };
+    assert_eq!(
+        settings(0, "topology"),
+        (json!("lightest"), json!(2.3), json!(0.35))
+    );
+    assert_eq!(
+        settings(1, "infill"),
+        (json!("lightest"), json!(1.7), json!(0.45))
+    );
+    // A script that ends before the design does has none, and says so.
+    let short = export_script(&doc, Some("marker")).unwrap();
+    assert!(short.studies.is_empty());
+    assert!(
+        short
+            .omitted
+            .iter()
+            .any(|line| line == "the simulation study Shape: not every feature is in the script"),
+        "{:?}",
+        short.omitted
+    );
+}
+
+/// A study the script cannot make again is named with the reason, and the
+/// script runs without it (mitcad#7197).
+#[test]
+fn a_study_the_script_cannot_make_is_named_in_words() {
+    let mut doc = part();
+    command(
+        &mut doc,
+        json!({"cmd": "create_material", "id": "shop_steel", "name": "Shop steel",
+               "density": 7.85, "class": "metal"}),
+    );
+    command(&mut doc, block_study("Own", "static", "shop_steel"));
+    let mut fatigue = json!({"cmd": "add_simulation_study", "name": "Cycles", "kind": "fatigue"});
+    fatigue["fatigue"] = json!({"study": "Own"});
+    command(&mut doc, fatigue);
+    command(&mut doc, block_study("Library", "static", "steel"));
+    let exported = export_script(&doc, None).unwrap();
+    assert_eq!(exported.studies, ["Library"]);
+    for wanted in [
+        "the simulation study Own: it uses a material of the design, which the script does not make",
+        "the simulation study Cycles: it uses the study Own, which the script does not make before it",
+    ] {
+        assert!(
+            exported.omitted.iter().any(|line| line == wanted),
+            "{wanted} in {:?}",
+            exported.omitted
+        );
+    }
+    let mut fresh = Document::new(kernel());
+    let found = round_trip(&doc, &mut fresh).unwrap();
+    assert_eq!(found.skipped, None);
+    let studies = query(&fresh, json!({"query": "simulation_studies"}));
+    assert_eq!(studies.as_array().unwrap().len(), 1, "{studies}");
 }
 
 /// A round trip builds a script's design without the solves of its

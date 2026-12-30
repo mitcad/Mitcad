@@ -15,7 +15,6 @@
 #     scrolls them; the window, the view and the cell stay where they were
 #     (the window grew taller than the screen before).
 #   - A plain double-click on the cell edits the pattern.
-# The Windows counterpart is tools/ui-windows-docked-height-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-docked-height-test.sh

@@ -71,6 +71,17 @@ QJsonObject groupsCommand(const QString& service, const QString& q) {
   return command;
 }
 
+QJsonObject groupCountsCommand(const QString& service, const QString& units, const QString& region) {
+  QJsonObject command = groupsCommand(service, QString());
+  if (!units.isEmpty()) {
+    command.insert(QStringLiteral("units"), units);
+  }
+  if (!region.isEmpty()) {
+    command.insert(QStringLiteral("region"), region);
+  }
+  return command;
+}
+
 QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category, bool subscriber,
                               const QString& cursor) {
   QJsonObject command = withService("library_components", service);
@@ -162,6 +173,7 @@ QList<Group> readGroups(const QJsonObject& answer) {
     group.path = str(item, "path");
     group.synonyms = strings(item.value(QStringLiteral("synonyms")));
     group.components = item.value(QStringLiteral("components")).toInt();
+    group.shown = item.value(QStringLiteral("components_shown")).toInt(-1);
     group.formerPaths = strings(item.value(QStringLiteral("former_paths")));
     if (!group.path.isEmpty()) {
       groups << group;
@@ -192,6 +204,8 @@ QList<Component> readComponents(const QJsonObject& answer) {
     component.rows = item.value(QStringLiteral("rows")).toInt();
     component.votes = readVotes(item);
     component.access = accessOf(library);
+    component.unitSystem = str(item, "unit_system");
+    component.standardsRegions = strings(item.value(QStringLiteral("standards_regions")));
     if (!component.library.isEmpty() && !component.key.isEmpty()) {
       components << component;
     }
@@ -1056,6 +1070,8 @@ QJsonObject componentItem(const Component& component) {
                      {QStringLiteral("official"), component.official},
                      {QStringLiteral("preview_url"), component.previewUrl},
                      {QStringLiteral("access"), component.access},
+                     {QStringLiteral("unit_system"), component.unitSystem},
+                     {QStringLiteral("standards_regions"), QJsonArray::fromStringList(component.standardsRegions)},
                      {QStringLiteral("rows"), component.rows}};
 }
 

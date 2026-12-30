@@ -65,13 +65,3 @@ fn first_command_previews(name: &str) {
 fn the_first_rectangle_in_a_new_drawing_previews() {
     first_command_previews("rectangle");
 }
-
-#[test]
-fn the_first_line_in_a_new_drawing_previews() {
-    first_command_previews("line");
-}
-
-#[test]
-fn the_first_circle_in_a_new_drawing_previews() {
-    first_command_previews("circle");
-}

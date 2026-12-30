@@ -194,17 +194,17 @@ InputDef offsetDirectionInput() {
 
 // The second side's distance of a Two Sides offset (mitcad#3215).
 InputDef offsetDistance2Input() {
-  return valueInput(QStringLiteral("distance2"), QObject::tr("Offset Position 2"), ValueKind::Length,
+  return valueInput(QStringLiteral("distance2"), QObject::tr("Offset Distance 2"), ValueKind::Length,
                     QStringLiteral("5"))
       .withTooltip(QObject::tr("The distance on the other side"));
 }
 
-// Offset Position 2 of a Two Sides offset, or nothing when it is no number
+// Offset Distance 2 of a Two Sides offset, or nothing when it is no number
 // above zero.
 std::optional<Built> offsetDistance2Refused(const CommandState& s) {
   const double d2 = s.value(QStringLiteral("distance2"));
   if (!std::isfinite(d2) || d2 <= 0.0) {
-    return Built::failure(QObject::tr("Offset Position 2 must be above zero."), QStringLiteral("distance2"));
+    return Built::failure(QObject::tr("Offset Distance 2 must be above zero."), QStringLiteral("distance2"));
   }
   return std::nullopt;
 }
@@ -257,13 +257,13 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("A pick takes the whole chain of curves joined end to end")),
       offsetDirectionInput(),
-      valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length,
+      valueInput(QStringLiteral("distance"), QObject::tr("Offset Distance"), ValueKind::Length,
                  QStringLiteral("5"))
           .withTooltip(QObject::tr("The distance of the copy from the picked curves")),
       offsetDistance2Input().withVisible([](const CommandState& s) {
         return s.choice(QStringLiteral("direction")) == kOffsetTwoSides;
       }),
-      // Which side Offset Position is on; Symmetric has the same on both.
+      // Which side Offset Distance is on; Symmetric has the same on both.
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([](const CommandState& s) {
         return s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
       }),
@@ -3300,7 +3300,7 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
           .withAccepts(editable(c, lookup))
           .withTooltip(QObject::tr("A curve the offset made, which picks the offset to change")),
       offsetDirectionInput(),
-      valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length, QStringLiteral("5"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Offset Distance"), ValueKind::Length, QStringLiteral("5"))
           .withTooltip(QObject::tr("The distance of the offset curves from their source")),
       offsetDistance2Input().withVisible(
           [](const CommandState& s) { return s.choice(QStringLiteral("direction")) == kOffsetTwoSides; }),
@@ -3316,7 +3316,7 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
       s.setText(QStringLiteral("distance"), o->expression);
       s.setChoice(QStringLiteral("corners"), o->round ? QStringLiteral("round") : QStringLiteral("sharp"));
       // The pair opens from either side: the picked side's distance first,
-      // the other side's as Offset Position 2. An offset to one side made
+      // the other side's as Offset Distance 2. An offset to one side made
       // Two Sides starts with its own distance on the other side too.
       const sketch::OffsetData* other = c.model().otherSideOf(*o);
       s.setObject(QStringLiteral("stored"), QJsonObject{{QStringLiteral("pair"), other != nullptr}});

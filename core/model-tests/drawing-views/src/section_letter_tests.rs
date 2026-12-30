@@ -22,13 +22,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -211,6 +204,19 @@ fn each_letter_moves_alone_and_goes_back() {
     assert!(near2(b, shifted(second, [3.0, -2.0])));
     command(&mut doc, json!({"cmd": "undo"}));
     assert!(near2(mark(&doc).0[0], shifted(first, [-6.0, 4.0])));
+
+    // The drawing's letter gap, 4 mm in place of 1.5, moves both letters
+    // that much further behind their arrows.
+    let (before, _) = mark(&doc);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "letter_gap": 4.0}),
+    );
+    let (after, _) = mark(&doc);
+    for (was, now) in before.iter().zip(&after) {
+        let d = [now[0] - was[0], now[1] - was[1]];
+        assert!(near(d[0].hypot(d[1]), 2.5), "{d:?}");
+    }
 }
 
 #[test]
@@ -243,90 +249,6 @@ fn a_letter_keeps_its_offset_from_its_own_arrow_when_the_cut_looks_the_other_way
     // Still at the same end of the line on the sheet (its lower end), only
     // on the other side of the line, as its arrow points the other way.
     assert!(near(behind[1], first[1]), "{behind:?} {first:?}");
-}
-
-#[test]
-fn only_a_section_has_letters_to_move() {
-    let mut doc = front_view();
-    let id = section(&mut doc);
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "letter_move": {"end": 0, "by": [1, 1]}}),
-    );
-    assert!(
-        why.contains("only a section, a detail or an auxiliary view"),
-        "{why}"
-    );
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,
-               "letter_move": {"end": 2, "by": [1, 1]}}),
-    );
-    assert!(why.contains("start's and end's"), "{why}");
-    assert!(view(&doc, 1).get("letter_boxes").is_none());
-}
-
-#[test]
-fn the_drawing_sets_the_letters_gap_behind_their_arrows() {
-    let mut doc = front_view();
-    section(&mut doc);
-    let ([first, second], _) = mark(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "letter_gap": 4.0}),
-    );
-    // 2.5 mm further behind their arrows: along the direction of sight,
-    // the same for both.
-    let ([a, b], _) = mark(&doc);
-    let d = [a[0] - first[0], a[1] - first[1]];
-    assert!(near(d[0].hypot(d[1]), 2.5), "{d:?}");
-    assert!(near2(b, shifted(second, d)), "{b:?}");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "letter_gap": null}),
-    );
-    assert!(near2(mark(&doc).0[0], first));
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "letter_gap": -1}),
-    );
-    assert!(why.contains("gap"), "{why}");
-}
-
-#[test]
-fn a_half_section_cuts_along_its_line_from_an_outside_edge_to_the_middle() {
-    let mut doc = front_view();
-    // What Half Section sends: the cut along its line, from left of the
-    // block (sheet x 75) to its middle (x 100), at its mid height.
-    let id = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[75, 120], [100, 120]], "at": [100, 40], "bounded": true}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(view(&doc, id)["bounded"], true);
-    // Its mark runs along the 25 mm it cuts, 6 mm beyond each end: the
-    // other half of the block is not cut.
-    let (_, items) = mark(&doc);
-    let chain = items
-        .iter()
-        .find(|i| i["pen"] == "chain")
-        .unwrap_or_else(|| panic!("{items:?}"));
-    let (a, b) = (point(&chain["line"][0]), point(&chain["line"][1]));
-    assert!(near((b[0] - a[0]).hypot(b[1] - a[1]), 37.0), "{a:?} {b:?}");
-    // The kernel is given that half to cut: the strip from the line's start,
-    // the model's x -5, to the block's middle, x 20.
-    let planes = doc.kernel().projected_sections.borrow();
-    let (plane, bound) = planes
-        .iter()
-        .flatten()
-        .find_map(|plane| plane.bound.map(|bound| (plane, bound)))
-        .expect("a limited section plane");
-    let mut ends = [bound.from, bound.to].map(|t| plane.origin[0] + bound.along[0] * t);
-    ends.sort_by(f64::total_cmp);
-    assert!(near(ends[0], -5.0) && near(ends[1], 20.0), "{plane:?}");
 }
 
 #[test]

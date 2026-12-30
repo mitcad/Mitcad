@@ -26,6 +26,7 @@ import sys
 import tempfile
 
 from ui_design_locks import fresh_folder
+from ui_own_folders import own_folders
 
 # The download: the component's name and its part number PA100.
 WEB_FILE = "PA100_pin.step"
@@ -172,6 +173,7 @@ def run(app, cli, directory, qt_bin=None):
     with tempfile.TemporaryDirectory(prefix="settings-", dir=directory) as temporary:
         for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
             environment["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
+        own_folders(environment, temporary, directory)
         environment.update(MITCAD_TEST_INPUT=str(directory / "insert-during-command.mitcad-ui"),
                            MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0",
                            MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",

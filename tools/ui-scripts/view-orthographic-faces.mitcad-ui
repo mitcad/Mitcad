@@ -21,9 +21,7 @@
 #      stays orthographic through navigation and Look At (mitcad#2720).
 #      Conversion to 3D restores direction-based projection. Finish and
 #      Cancel put back the camera from before the 2D edit.
-# Run by tools/ui-view-orthographic-faces-test.sh (Linux),
-# tools/ui-windows-view-orthographic-faces-test.ps1 (Windows) and
-# tools/ui-macos-view-orthographic-faces-test.sh (macOS).
+# Run by tools/ui-view-orthographic-faces-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
 

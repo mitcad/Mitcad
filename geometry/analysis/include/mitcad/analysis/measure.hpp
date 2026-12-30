@@ -68,8 +68,9 @@ double angle(const TopoDS_Shape& a, const TopoDS_Shape& b);
 // edge counted once.
 double length(const TopoDS_Shape& shape);
 
-// Total area of the faces of a shape, each shared face counted once.
-double area(const TopoDS_Shape& shape);
+// Total area of the faces of a shape, each shared face counted once. Throws
+// Stopped when `stop` asks.
+double area(const TopoDS_Shape& shape, const StopAsked& stop = {});
 
 // A face's total boundary length (mitcad#3551, Measure's "Total boundary
 // length"): the lengths of its outer boundary and of every hole's boundary

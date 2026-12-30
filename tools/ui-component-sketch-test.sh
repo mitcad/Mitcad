@@ -202,6 +202,9 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "Browser radio Root/Component[0-9
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "Browser radio Root/Part:1/Component[0-9]+:1 at" &&
   ui_fail "the new component went under Part"
 echo "ok   its row is in the root, not under Part"
+ui_step "F2, no row clicked"             ui_key F2
+ui_expect_new "Renaming Root/Component" "F2 edits its name, not Part's (mitcad#7598)"
+ui_step "leave the name (Esc)"           ui_key Escape
 save
 expect_file '[o["parent"] for o in doc["occurrences"]]' "['C0', 'C0']" "both occurrences in the root"
 expect_file '[c.get("policy") for c in doc["components"]][-1]' "None" \

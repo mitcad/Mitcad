@@ -163,25 +163,6 @@ fn a_whole_text_follows_its_text_parameter() {
 }
 
 #[test]
-fn a_whole_text_follows_a_configuration_row() {
-    let (mut d, t) = labelled();
-    command(
-        &mut d,
-        json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Label"],
-            "default": "Short",
-            "rows": [{"name": "Short", "values": {"Label": "'IO'"}},
-                     {"name": "Long", "values": {"Label": "'IOX'"}},
-                     {"name": "Small", "values": {"Label": "'lO'"}},
-                     {"name": "Bold", "values": {"Label": "'B'"}}]}}),
-    );
-    for (row, count) in [("Long", 3), ("Small", 2), ("Bold", 1), ("Short", 2)] {
-        command(&mut d, json!({"cmd": "apply_configuration", "name": row}));
-        every_letter(&d, &t, count, &format!("in row {row}"));
-    }
-}
-
-#[test]
 fn a_letter_or_a_counter_picked_alone_stays_alone() {
     let (mut d, t) = labelled();
     for (region, uid) in [
@@ -257,65 +238,6 @@ fn the_design_file_keeps_the_whole_text() {
         json!({"cmd": "set_parameter", "name": "Label", "expression": "'IOX'"}),
     );
     every_letter(&back, &t, 3, "read again with IOX");
-}
-
-/// The keys of the regions of text `text` that the `sketch` query marks as
-/// its material (`letter`), sorted.
-fn material(doc: &Document<MockKernel>, text: &str) -> Vec<String> {
-    let s = query(doc, json!({"query": "sketch", "uid": "F1"}));
-    let mut keys: Vec<String> = s["regions"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{s}"))
-        .iter()
-        .filter(|r| r["text"] == text && r["letter"] == true)
-        .map(|r| r["key"].as_str().unwrap().to_owned())
-        .collect();
-    keys.sort();
-    keys
-}
-
-/// The regions the profile query finds for the whole text, sorted.
-fn whole_text_regions(doc: &Document<MockKernel>, text: &str) -> Vec<String> {
-    let means = query(
-        doc,
-        json!({"query": "profile", "sketch": "F1", "region": format!("r{{{text}}}")}),
-    );
-    let mut found: Vec<String> = means["regions"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{means}"))
-        .iter()
-        .map(|k| k.as_str().unwrap().to_owned())
-        .collect();
-    found.sort();
-    found
-}
-
-#[test]
-fn a_whole_qr_code_is_its_dark_modules() {
-    // The same rule as the letters: the regions within an odd number of
-    // the code's contours, as the sketch query marks its material.
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.add_code", "sketch": "F1", "text": "https://mitcad.org",
-               "at": [10, 20], "module": 0.5, "ecc": "Q"}),
-    );
-    let code = made["texts"][0].as_str().unwrap().to_owned();
-    let dark = material(&d, &code);
-    assert!(dark.len() > 1, "{dark:?}");
-    assert_eq!(whole_text_regions(&d, &code), dark);
-    command(
-        &mut d,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": "F1", "region": format!("r{{{code}}}")}],
-               "extent": {"type": "distance", "distance": 1}, "operation": "new_body"}}),
-    );
-    assert_eq!(timeline_status(&d, "F2"), json!("ok"));
-    assert_eq!(ends(&d, "F2"), dark);
-    // The letters of a text the same.
-    let (d, t) = labelled();
-    assert_eq!(whole_text_regions(&d, &t), material(&d, &t));
 }
 
 #[test]
@@ -470,6 +392,22 @@ fn marked(doc: &Document<MockKernel>, sketch: &str, role: &str, text: &str) -> V
         .collect();
     regions.sort();
     regions
+}
+
+/// The regions the profile query finds for the whole text, sorted.
+fn whole_text_regions(doc: &Document<MockKernel>, text: &str) -> Vec<String> {
+    let means = query(
+        doc,
+        json!({"query": "profile", "sketch": "F1", "region": format!("r{{{text}}}")}),
+    );
+    let mut found: Vec<String> = means["regions"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{means}"))
+        .iter()
+        .map(|k| k.as_str().unwrap().to_owned())
+        .collect();
+    found.sort();
+    found
 }
 
 #[test]

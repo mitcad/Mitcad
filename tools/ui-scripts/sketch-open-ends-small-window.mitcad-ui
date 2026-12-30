@@ -10,17 +10,18 @@
 #   2. The palette scrolled down to Tangent, which logs its rows again with
 #      the count shown: none cut at the sides; back at the box (which the
 #      Docked layout's higher palette still shows), it and the count whole.
-#   3. Unchecked, which the next start reads.
+#   3. Unchecked there, and saved so.
 # The wrappers read the palette's last row log ("Palette rows cut: none
 # (... rows within ... px)"). Run by tools/ui-sketch-open-ends-test.sh
-# (Linux), tools/ui-macos-sketch-open-ends-test.sh (macOS) and
-# tools/ui-windows-sketch-open-ends-test.ps1 (Windows), in the Floating and
-# the Docked layout.
+# (Linux), in the Floating and the Docked layout.
 expect-ever 'View area' 30
 wait-idle
 
 # 1. The small window; the box checked as the edit opens.
+mark
 window-resize 1024 768
+# The timeline's places in the small window, which the double-click reads.
+wait-log '^Timeline Sketch1 at '
 wait-idle
 expect-ever '^Window layout: window 1024x' 30
 mark
@@ -47,9 +48,8 @@ wait-idle
 expect-widget-whole paletteOpenEnds
 expect-widget-whole paletteOpenEndsCount
 expect-widget-property paletteOpenEndsCount text 'Open ends: 6'
-screenshot '${MITCAD_TEST_WORK}/sketch-open-ends-small-window.png'
 
-# 3. Unchecked for the next start.
+# 3. Unchecked, and saved so.
 mark
 button '^Open Ends$' paletteOpenEnds
 wait-log '^Show Open Ends off, 6 open ends$'

@@ -5,7 +5,6 @@
 use super::drill::bore_bottom;
 use super::stock::simulate_turning;
 use super::*;
-use crate::post::PostSettings;
 
 fn bar() -> TurnPart {
     TurnPart {
@@ -111,21 +110,13 @@ fn the_full_diameter_gets_to_the_depth_and_x_moves_only_in_front() {
     };
     let path = drill(&bar(), &to_tip, &drill_of(10.0, 90.0)).unwrap();
     assert_eq!(path.moves[2].to(), [0.0, -20.0]);
-}
-
-/// A countersink's flat tip: its point is shorter by it.
-#[test]
-fn a_flat_tip_shortens_the_point() {
-    let sink = tool(
-        5,
-        TurningToolKind::Drill {
-            diameter: 16.0,
-            point_angle: 90.0,
-            tip_diameter: 4.0,
-        },
-        20.0,
-    );
-    let path = drill(&bar(), &at(-3.0, Pecking::None), &sink).unwrap();
+    // A countersink's flat tip: its point is shorter by it, 6 mm.
+    let sink = TurningToolKind::Drill {
+        diameter: 16.0,
+        point_angle: 90.0,
+        tip_diameter: 4.0,
+    };
+    let path = drill(&bar(), &at(-3.0, Pecking::None), &tool(5, sink, 20.0)).unwrap();
     let [_, z] = path.moves[2].to();
     assert!((z + 9.0).abs() < 1e-9, "{z}");
 }
@@ -331,21 +322,4 @@ fn drilling_is_refused_in_words() {
         e.message,
         "Op 1: drilling on center turns at a constant speed."
     );
-}
-
-#[test]
-fn both_controls_write_the_moves_out() {
-    let d = drill_of(10.0, 180.0);
-    let path = drill(&bar(), &at(-20.0, Pecking::FullRetract { depth: 12.0 }), &d).unwrap();
-    let p = program(vec![(d, RPM, path)]);
-    for id in ["linuxcnc_turning", "fanuc_turning"] {
-        let dialect = turning_dialect(id).unwrap();
-        let text = turning_post(&p, dialect.as_ref(), &PostSettings::default()).unwrap();
-        println!("{text}");
-        assert!(text.contains("G97 S1000 M3"), "{text}");
-        for never in ["G96", "G81", "G83", "G73", "G74"] {
-            assert!(!text.contains(never), "{never} in {text}");
-        }
-        check_program_as(&text, &MillTurn::default(), dialect.control()).unwrap();
-    }
 }

@@ -418,9 +418,8 @@ no_refusal
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
 echo "--- A panel edit, then Esc"
-# (A break, and a view deleted and undone, until mitcad#5989:
-# tools/ui-drawing-grid-picks-test.sh and ui-drawing-section-snap-test.sh
-# draw breaks, drawing-sheet-duplicate.mitcad-ui and
+# (A view deleted and undone, until mitcad#5989:
+# drawing-sheet-duplicate.mitcad-ui and
 # drawing-sheet-selection.mitcad-ui delete views and undo it.)
 ui_mark
 ui_step "select the section"               ui_click_logged "Drawing view 3"
@@ -506,7 +505,7 @@ ui_expect_new '"type":"diameter"' "a diameter asked for"
 ui_expect_new "2 = Ø10" "drawn: the hole is 10 across"
 no_refusal
 # (A centre mark on the hole, until mitcad#5989: the Center Mark tool is
-# tools/ui-drawing-center-end-test.sh's.)
+# tools/ui-drawing-sketch-other-tools-test.sh's.)
 ui_mark
 ui_step "Note"                             ui_drawing_tool "Note"
 ui_expect_new "Drawing tool: Note" "the note tool is on"
@@ -594,8 +593,8 @@ echo "--- Esc with nothing to end, a view's menu (mitcad#725)"
 # (Until mitcad#5989 also: the dimension and the note Ctrl+clicked, dragged
 # and deleted together and undone, which drawing-sheet-selection.mitcad-ui
 # and tools/ui-drawing-snap-grid-test.sh do; the note's text opened from its
-# menu and by a double-click, which drawing-note-text-grows.mitcad-ui and
-# tools/ui-drawing-parameters-test.sh do; a view shaded from its menu, the
+# menu and by a double-click, which
+# tools/ui-drawing-parameters-test.sh does; a view shaded from its menu, the
 # shaded view's menu offering Edges, undone: the ui-drawing-shaded-* tests
 # shade views, and a menu row's presence does not change what a user can
 # do.)
@@ -759,7 +758,7 @@ ui_mark
 ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "the 3D view again"
 # Solid and Build back, Solid shown, as before the drawing (mitcad#1008).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
 ui_mark
 ui_step "edit Extrude1 (double-click)"     ui_double_click_logged "Timeline Extrude1"
 ui_expect_new " with Extrude" "editing Extrude1"
@@ -813,7 +812,7 @@ echo "--- Saved and opened again"
 ui_mark
 ui_step "back to the model (Close Drawing)" ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "closed"
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
 ui_focus_main
 ui_step "save (Ctrl+S)"                    ui_key ctrl+s
 ui_expect_log "Saved $FILE" "saved"
@@ -884,8 +883,9 @@ fi
 if [ "$DRAWINGS_PART" = more ]; then
 echo "--- A parts list and balloons on an assembly (phase 3)"
 # Component1 (30 x 20 x 5) placed at the origin and 40 along X, Component2
-# (10 x 10 x 10) at y 30 once. The front view at 1:1 with its middle at
-# 120, 120: x 0..70 at 85..155, z 0..10 at 115..125 on the sheet.
+# (10 x 10 x 10) at y 30 once. The front view at 2:1, the scale that fits
+# it on the A3, with its middle at 120, 120: x 0..70 at 50..190, z 0..10 at
+# 110..130 on the sheet, Component1:2 at 130..190 and 110..120.
 ASSEMBLY="$WORK/assembly.mitcad"
 cat > "$WORK/assembly.json" << EOF
 [
@@ -941,9 +941,8 @@ ui_step "end the tool (Esc)"               ui_key Escape
 ui_expect_new "Drawing tool: selection" "back to the selection"
 # A parts list without its balloons (on by default, mitcad#725), the
 # balloon placed by hand. (Until mitcad#5989 first a parts list with its
-# balloons, a balloon per row, undone: the parts list's balloons are those
-# of drawing-balloon-drag.json's list in tools/ui-drawing-balloon-drag-test.sh,
-# and the list and a balloon are each proved below.)
+# balloons, a balloon per row, undone: the list and a balloon are each
+# proved below.)
 ui_mark
 settled "Ribbon DRAWING/TABLES"
 ui_step "Bill of Materials"                       ui_drawing_tool "Bill of Materials" DRAWING/TABLES
@@ -962,7 +961,7 @@ ui_mark
 settled "Ribbon DRAWING/TABLES"
 ui_step "Balloon"                          ui_drawing_tool "Balloon" DRAWING/TABLES
 ui_expect_new "Drawing tool: Balloon" "the balloon tool is on"
-ui_step "Component1:2's right side"        sheet_click 154.8 117.5
+ui_step "Component1:2's right side"        sheet_click 189.8 115
 ui_expect_new "Drawing picked line (1)" "its edge picked"
 ui_expect_new "Drawing placing view" "its place is clicked next"
 ui_step "where the balloon goes"           sheet_click 175 150
@@ -1064,7 +1063,7 @@ ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawin
 ui_expect_new "Drawing closed" "the 3D view again"
 # The model's tabs and the cards back (mitcad#1008), the Browser's in place
 # of the Drawings card (mitcad#1990).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
 floating_cards with timelineDock
 floating_cards with browserDock
 floating_cards without drawingsDock
@@ -1201,9 +1200,7 @@ echo "ok   the DXF has the parts' outlines"
 
 # (Until mitcad#5989 here also: Create Drawing opening with the last
 # drawing's choice, not the cut sheet's, an ANSI drawing made, and File ›
-# Export Drawing with those two drawings offering New Drawing first. Create
-# Drawing keeping its last choice is tools/ui-drawing-standard-test.sh's
-# (drawing-standard.mitcad-ui); which entry a dialog preselects among
+# Export Drawing with those two drawings offering New Drawing first. Which entry a dialog preselects among
 # several drawings does not change what a user can export, and the
 # design's only drawing offered first, mitcad#1680's case, is checked
 # above.)

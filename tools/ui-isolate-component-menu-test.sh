@@ -32,7 +32,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-isolate-component-menu.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-isolate-component-menu.XXXXXX") || exit 2
 FILE=$WORK/design.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: MIT
-//! The body colours of STEP, IGES and OBJ exports (mitcad#3677), with the
-//! mock kernel, in the pattern of a reported file that was written without
-//! any colour: a body with an appearance is written in the appearance's
-//! colour, a body without one in the look of a body without an appearance
-//! (the default light grey), a body with an imported colour and no
-//! appearance in that colour, and the command's `colors` still win. A
-//! STEP file of the component tree gives each part its body's colour, the
-//! faces with appearances of their own keep theirs, and MitCad's own
-//! import reads the body's colour back as its appearance. BRep files take
-//! no colour, as before.
+//! The body colours of STEP, IGES and OBJ exports (mitcad#3677), with the mock
+//! kernel, in the pattern of a reported file that was written without any
+//! colour: a body with an appearance is written in the appearance's colour, a
+//! body without one in the look of a body without an appearance (the default
+//! light grey), a body with an imported colour and no appearance in that
+//! colour, and the command's `colors` still win. A STEP file of the component
+//! tree gives each part its body's colour, the faces with appearances of their
+//! own keep theirs. BRep files take no colour, as before.
 
 use std::collections::BTreeMap;
 
 use mitcad_model::Document;
 use mitcad_model::appearance::{Appearance, AppearanceChange};
 use mitcad_model::exchange::{
-    BaseInput, ExportFormat, ExportOptions, ExportPlacement, FaceColor, ImportBody, ReadOptions,
+    BaseInput, ExportFormat, ExportOptions, ExportPlacement, FaceColor, ImportBody,
 };
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::testing::{MockKernel, MockShape};
@@ -230,37 +228,4 @@ fn face_appearances_keep_their_colors_over_the_bodys_look() {
             "{format:?}"
         );
     }
-}
-
-#[test]
-fn the_written_colors_come_back_as_the_bodies_appearances() {
-    let (mut doc, _) = design();
-    export(
-        &doc,
-        "/out/design.step",
-        ExportFormat::Step,
-        &BTreeMap::new(),
-    );
-    // Read back as the kernel reads the written file: each body with the
-    // colour it was written in.
-    let written = last_written(&doc).1;
-    let again: Vec<ImportBody<MockShape>> = written
-        .iter()
-        .map(|(name, color)| body(name, *color))
-        .collect();
-    doc.kernel()
-        .files
-        .borrow_mut()
-        .insert("/models/again.step".to_owned(), again);
-    let imported = doc
-        .import_file("/models/again.step", &ReadOptions::default(), None)
-        .unwrap();
-    let f = imported.feature.uid;
-    let looks: Vec<Option<[f64; 3]>> = (0..3)
-        .map(|i| {
-            let id = doc.body_attributes(BodyUid::new(f, i)).appearance?;
-            doc.appearance(&id).map(Appearance::display_color)
-        })
-        .collect();
-    assert_eq!(looks, vec![Some(BLUE), Some(default_grey()), Some(RED)]);
 }

@@ -14,9 +14,7 @@
 #      click on another edge is added to it.
 #   5. Section Analysis with Body2's top selected: the plane input stays
 #      active, a click on Body1's top moves the plane there.
-# Run by tools/ui-preselection-next-input-test.sh (Linux),
-# tools/ui-windows-preselection-next-input-test.ps1 (Windows) and
-# tools/ui-macos-preselection-next-input-test.sh (macOS).
+# Run by tools/ui-preselection-next-input-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

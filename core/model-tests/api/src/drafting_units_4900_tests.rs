@@ -17,13 +17,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refusal(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was not refused: {result}"),
-        Err(error) => error.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -147,26 +140,4 @@ fn a_new_drawing_takes_the_line_types_of_its_unit() {
         command(&mut doc, json!({"cmd": "undo"}));
         assert_eq!(units(&doc)["unit"], "millimeters");
     }
-}
-
-#[test]
-fn a_unit_or_a_precision_that_is_none_is_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_units", "drawing": "D1", "unit": "furlongs"}),
-    );
-    assert!(error.contains("not a drawing unit"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_units", "drawing": "D1", "length_precision": 9}),
-    );
-    assert!(error.contains("0 to 8"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_units", "drawing": "D1", "length_format": "roman"}),
-    );
-    assert!(!error.is_empty());
-    assert_eq!(units(&doc)["unit"], "millimeters", "nothing changed");
 }

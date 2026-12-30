@@ -198,7 +198,7 @@ def planar_faces(opened, feature, body):
     normal (`measure`), area and box (`faces`)."""
     prefix = f"{feature}:import("
     faces = {}
-    for face in opened.query({"query": "faces", "body": body, "geometry": True}):
+    for face in opened.query({"query": "faces", "body": body, "geometry": True, "most": 100000}):
         if face.get("surface") != "plane":
             continue
         name = next((n for n in face["names"] if n.startswith(prefix) and n.endswith(")")), None)

@@ -238,6 +238,7 @@ impl<S> Cache<S> {
                         state.design_layer_height().map(f64::to_bits) == *bits
                     }
                     Read::Gravity(bits) => super::gravity_bits(state) == *bits,
+                    Read::Density(of, bits) => super::density_bits(state, of) == *bits,
                     Read::PrintVolume(bits) => super::print_volume_bits(state) == *bits,
                     // Later Corner Relief definitions (mitcad#2342).
                     Read::CornerReliefs(flange, key) => {

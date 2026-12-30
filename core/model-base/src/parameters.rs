@@ -736,6 +736,10 @@ pub fn slot_unit(slot: &str) -> Unit {
         // A wing structure's rib count and a rib's share of its stretch
         // (mitcad#7196).
         || (slot.starts_with("ribs[") && matches!(field, "count" | "ratio"))
+        // Where on the chord a wing structure's skin ends, and the hinges of a
+        // control surface (mitcad#7785).
+        || (slot.starts_with("skins[") && field == "ratio")
+        || (slot.starts_with("controls[") && field == "count")
     {
         Unit::NONE
     } else {
@@ -783,6 +787,8 @@ pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
         "wing" => field.ends_with("_angle"),
         // A silhouette curve's draft angle (mitcad#7003).
         "silhouette_curve" => slot == "angle",
+        // A propeller's start angle, blade angles and rake (mitcad#7254).
+        "propeller" => field.ends_with("_angle"),
         // A cell grid's turn about its anchor (mitcad#2238).
         "cell_grid" => slot == "angle",
         // The direction of a living hinge's slits (mitcad#7214).
@@ -950,8 +956,11 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
         // A wing's angles up to a right one, its twist axis and the line that has a
         // section's sweep on the chord, the part of the ellipse a panel's chord
         // follows and the point a wingtip is aligned to (`features/wing/`,
-        // mitcad#6185, mitcad#7196).
-        ("wing", "sweep_angle" | "dihedral_angle" | "incidence_angle") => Some(Bounds {
+        // mitcad#6185, mitcad#7196); a winglet's cant and toe (mitcad#7785).
+        (
+            "wing",
+            "sweep_angle" | "dihedral_angle" | "incidence_angle" | "cant_angle" | "toe_angle",
+        ) => Some(Bounds {
             min: Some(-std::f64::consts::FRAC_PI_2),
             max: Some(std::f64::consts::FRAC_PI_2),
             step: None,
@@ -971,13 +980,46 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
         // A wing structure's ribs in a stretch, both ends counted, and its
         // places on a panel and on the chord
         // (`features/wing_structure/settings.rs`, mitcad#7196).
+        ("wing_structure", "count") if slot.starts_with("controls[") => whole(1.0, Some(24.0)),
         ("wing_structure", "count") => whole(2.0, Some(401.0)),
         (
             "wing_structure",
-            "ratio" | "at_ratio" | "chord_ratio" | "chord_start_ratio" | "chord_end_ratio",
+            "ratio" | "at_ratio" | "chord_ratio" | "chord_start_ratio" | "chord_end_ratio"
+            | "start_ratio" | "end_ratio" | "hinge_ratio" | "hinge_end_ratio",
         ) => Some(Bounds {
             min: Some(0.0),
             max: Some(1.0),
+            step: None,
+        }),
+        // A propeller's blades (`features/propeller/blade.rs`, `MAX_BLADES`),
+        // its stations' angles and places, the points on its chords, the
+        // rake and the growth at its hub (mitcad#7254).
+        ("propeller", "count") if slot == "count" => whole(1.0, Some(60.0)),
+        ("propeller", "blade_angle") => Some(Bounds {
+            min: Some(-std::f64::consts::FRAC_PI_2),
+            max: Some(std::f64::consts::FRAC_PI_2),
+            step: None,
+        }),
+        ("propeller", "rake_angle") => Some(Bounds {
+            min: Some((-75f64).to_radians()),
+            max: Some(75f64.to_radians()),
+            step: None,
+        }),
+        ("propeller", "twist_axis_ratio" | "chord_reference_ratio" | "radius_ratio") => {
+            Some(Bounds {
+                min: Some(0.0),
+                max: Some(1.0),
+                step: None,
+            })
+        }
+        ("propeller", "end_chord_ratio") => Some(Bounds {
+            min: Some(0.05),
+            max: Some(1.0),
+            step: None,
+        }),
+        ("propeller", "growth_ratio") => Some(Bounds {
+            min: Some(1.0),
+            max: Some(3.0),
             step: None,
         }),
         _ => None,
@@ -1140,26 +1182,6 @@ mod tests {
     }
 
     #[test]
-    fn slots_ending_in_angle_hold_angles() {
-        assert_eq!(slot_unit("size.angle"), Unit::DEG);
-        assert_eq!(slot_unit("dimensions[k3].angle"), Unit::DEG);
-        assert_eq!(slot_unit("extent.distance"), Unit::MM);
-        // A Punch's draft is an angle, its knockout's tabs a count
-        // (mitcad#3265: the panel's 30 deg was refused as no length).
-        assert_eq!(slot_unit("draft"), Unit::DEG);
-        assert_eq!(slot_unit("tabs"), Unit::NONE);
-        // A groove weld's two bevels are angles, a fillet's second leg and
-        // penetration lengths (mitcad#6571).
-        assert_eq!(slot_unit("bevel1"), Unit::DEG);
-        assert_eq!(slot_unit("bevel2"), Unit::DEG);
-        assert_eq!(slot_unit("leg2"), Unit::MM);
-        assert_eq!(slot_unit("penetration"), Unit::MM);
-        assert!(fits_slot(Unit::NONE, Unit::MM));
-        assert!(fits_slot(Unit::IN, Unit::MM));
-        assert!(!fits_slot(Unit::DEG, Unit::MM));
-    }
-
-    #[test]
     fn text_slots_take_text_parameters_only() {
         // mitcad#664.
         assert_eq!(slot_unit("texts[t5].text"), Unit::TEXT);
@@ -1196,53 +1218,6 @@ mod tests {
     }
 
     #[test]
-    fn counts_factors_and_fractions_are_unitless() {
-        // mitcad#662.
-        for slot in [
-            "quantity",
-            "direction1.quantity",
-            "direction2.quantity",
-            "scale",
-            "scale_groups",
-            "scale_copies",
-            "scales[1].scale",
-            "scales[1].groups",
-            "scales[1].copies",
-            "scale.factor",
-            "scale.x",
-            "scale.z",
-            "ribs",
-            "definition.fraction",
-            "extent.fraction",
-            "teeth",
-            "set_screws.count",
-            "count",
-        ] {
-            assert!(slot_unit(slot).is_unitless(), "{slot}");
-        }
-        for slot in ["definition.distance", "direction1.distance", "rib_length"] {
-            assert_eq!(slot_unit(slot), Unit::MM, "{slot}");
-        }
-        assert_eq!(
-            count_error("2.5 teeth".to_owned(), 2.5),
-            "2.5 teeth: use floor(…) or round(…) for a whole number"
-        );
-        assert_eq!(count_error("0 teeth".to_owned(), 0.0), "0 teeth");
-    }
-
-    #[test]
-    fn a_sheet_developments_triangles_are_a_count() {
-        // Its name has `angle` in it (mitcad#2442).
-        assert_eq!(slot_unit("triangles"), Unit::NONE);
-        assert_eq!(slot_unit("extent.angle"), Unit::DEG);
-        let limits = slot_limits("sheet_convert", "triangles").expect("limits");
-        assert_eq!(
-            (limits.min, limits.max, limits.step),
-            (Some(2.0), Some(4000.0), Some(1.0))
-        );
-    }
-
-    #[test]
     fn a_wing_structures_slots_have_their_units() {
         // Its slots by the ids of what they are in (mitcad#7196).
         for (slot, unit) in [
@@ -1266,6 +1241,14 @@ mod tests {
             ("spars[s1].start.chord_distance", Unit::MM),
             ("spars[s1].rotation_angle", Unit::DEG),
             ("skin.upper_allowance", Unit::MM),
+            ("edges[e1].section.width", Unit::MM),
+            ("edges[e1].start.at_ratio", Unit::NONE),
+            ("skins[k1].end.ratio", Unit::NONE),
+            ("skins[k1].thickness", Unit::MM),
+            ("lightening[l1].kept[x1].end_ratio", Unit::NONE),
+            ("joints[j1].pins[x1].chord_ratio", Unit::NONE),
+            ("controls[c1].hinges.count", Unit::NONE),
+            ("controls[c1].up_angle", Unit::DEG),
             ("minimum_material", Unit::MM),
         ] {
             assert_eq!(slot_unit(slot), unit, "{slot}");

@@ -14,9 +14,12 @@
 #include <QApplication>
 #include <QDebug>
 #include <QFontInfo>
+#include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QRegion>
@@ -32,12 +35,14 @@
 
 #include "AccessibleTree.hpp"
 #include "ChromeStyle.hpp"
+#include "CommandPanel.hpp"
 #include "IconSizeStyle.hpp"
 #include "Ribbon.hpp"
 #include "TestDriverSupport.hpp"
 #include "TestSync.hpp"
 #include "TitleBar.hpp"
 #include "UiSizes.hpp"
+#include "platform/MacAccessibility.hpp"
 
 namespace mitcad {
 
@@ -504,8 +509,93 @@ void TestDriver::testInterfaceSize(double ratio) {
   }, 10, QStringLiteral("the window, ribbon, Browser or command panel does not fit at the Interface size"));
 }
 
-void TestDriver::testTextIconSize(int textPercent, int iconPercent, const QString& family) {
-  whenReady([this, textPercent, iconPercent, family] {
+// The command panel's icons (mitcad#7665) at Command panel icon size, else at
+// Icon size: counted here, not by panelIconSize.
+bool TestDriver::panelIconsFit(int panelPercent, bool required) {
+  CommandPanel* panel = nullptr;
+  for (auto* candidate : m_main->findChildren<CommandPanel*>()) {
+    if (candidate->isVisible()) {
+      panel = candidate;
+    }
+  }
+  if (panel == nullptr) {
+    m_waitDetail = QStringLiteral("no command panel shown");
+    return !required;
+  }
+  const auto scaled = [panelPercent](int pixels) { return std::max(1, (pixels * panelPercent + 50) / 100); };
+  const auto* symbolLabel = panel->findChild<QLabel*>(QStringLiteral("commandSymbol"));
+  const int symbol = symbolLabel == nullptr
+                         ? 0
+                         : static_cast<int>(std::lround(symbolLabel->pixmap().deviceIndependentSize().width()));
+  if (symbol != scaled(24)) {
+    m_waitDetail = QStringLiteral("the command panel's symbol %1 px, expected %2").arg(symbol).arg(scaled(24));
+    return false;
+  }
+  int choices = 0;
+  QList<QPair<QString, QRect>> places;
+  for (const QToolButton* button : panel->findChildren<QToolButton*>()) {
+    if (!button->isVisible()) {
+      continue;
+    }
+    const QString name = button->objectName();
+    const bool tile = button->property("commandChoiceTile").toBool();
+    const bool choice = !tile && button->property("choiceLabel").isValid();
+    const bool action = name.startsWith(QLatin1String("button_")) && !button->icon().isNull();
+    if (!tile && !choice && !action) {
+      continue;
+    }
+    // A tile draws its icon itself, at no icon size of the button's.
+    const int side = scaled(tile ? 24 : choice ? 20 : 16);
+    if ((!tile && button->iconSize() != QSize(side, side)) || button->width() < side || button->height() < side) {
+      m_waitDetail = QStringLiteral("the command panel's button %1 %2x%3 with icons %4, expected icons %5")
+                         .arg(name)
+                         .arg(button->width())
+                         .arg(button->height())
+                         .arg(button->iconSize().width())
+                         .arg(side);
+      return false;
+    }
+    const QRect place(button->mapTo(panel, QPoint(0, 0)), button->size());
+    if (place.left() < 0 || place.right() >= panel->width()) {
+      m_waitDetail = QStringLiteral("the command panel's button %1 at %2 to %3 is cut by the panel, %4 wide")
+                         .arg(name)
+                         .arg(place.left())
+                         .arg(place.right())
+                         .arg(panel->width());
+      return false;
+    }
+    for (const auto& other : std::as_const(places)) {
+      if (other.second.intersects(place)) {
+        m_waitDetail = QStringLiteral("the command panel's buttons %1 and %2 overlap").arg(other.first, name);
+        return false;
+      }
+    }
+    places.append({name, place});
+    if (tile || choice) {
+      ++choices;
+    }
+  }
+  for (const QWidget* at = panel->parentWidget(); at != nullptr; at = at->parentWidget()) {
+    if (const auto* area = qobject_cast<const QScrollArea*>(at)) {
+      if (area->horizontalScrollBar()->maximum() > 0 || panel->width() > area->viewport()->width()) {
+        m_waitDetail = QStringLiteral("the command panel, %1 wide, is wider than its view, %2 wide")
+                           .arg(panel->width())
+                           .arg(area->viewport()->width());
+        return false;
+      }
+      break;
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Command panel icons: %1%, symbol %2, %3 choices, icons %4")
+                           .arg(panelPercent)
+                           .arg(symbol)
+                           .arg(choices)
+                           .arg(scaled(20));
+  return true;
+}
+
+void TestDriver::testTextIconSize(int textPercent, int iconPercent, const QString& family, int panelPercent) {
+  whenReady([this, textPercent, iconPercent, family, panelPercent] {
     QWidget* main = m_main.data();
     auto* ribbon = main != nullptr ? main->findChild<Ribbon*>() : nullptr;
     auto* tree = main != nullptr ? main->findChild<QAbstractItemView*>(QStringLiteral("modelBrowserTree")) : nullptr;
@@ -520,6 +610,12 @@ void TestDriver::testTextIconSize(int textPercent, int iconPercent, const QStrin
                          .arg(ui_sizes_detail::iconPercent)
                          .arg(textPercent)
                          .arg(iconPercent);
+      return false;
+    }
+    if (ui_sizes_detail::panelIconPercent != panelPercent) {
+      m_waitDetail = QStringLiteral("the run's Command panel icon size %1%, expected %2% (0%: none chosen)")
+                         .arg(ui_sizes_detail::panelIconPercent)
+                         .arg(panelPercent);
       return false;
     }
     // The application font: its family as drawn, its size the platform's
@@ -690,6 +786,9 @@ void TestDriver::testTextIconSize(int textPercent, int iconPercent, const QStrin
                          .arg(comboBase);
       return false;
     }
+    if (!panelIconsFit(panelPercent != 0 ? panelPercent : iconPercent, panelPercent != 0)) {
+      return false;
+    }
     const QString styleIcons = QStringLiteral("style %1, menu icons %2x%2 (the style's %3 px), combo box icons %4x%5 "
                                               "(the style's %6 px)")
                                    .arg(styleName)
@@ -782,7 +881,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-interface-size", 1, 1, TestDriver::kIdle},
     // Preferences' Text size, Icon size and Font as the run applied them
     // (mitcad#1556).
-    {"expect-text-icon-size", 3, 3, TestDriver::kIdle},
+    {"expect-text-icon-size", 3, 4, TestDriver::kIdle},
     // The window's accessibility tree walked as a client reads it, its
     // nodes per subtree and the walk's time in the log; over the limits
     // fails (mitcad#2227). A third number also lists the subtrees of that
@@ -792,10 +891,20 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // window in one bulk read within the time (mitcad#2227).
     {"uia-walk", 1, 2, TestDriver::kIdle},
     // The accessible name of a shown control in the window the steps go to
-    // (mitcad#6998).
-    {"expect-accessible-name", 2, 2, TestDriver::kIdle},
+    // (mitcad#6998); `labelled`: the label beside it says so too, by which a
+    // drop-down is named on Linux (mitcad#7922).
+    {"expect-accessible-name", 2, 3, TestDriver::kIdle},
     // A tab of the shown workspace, in sight or folded (mitcad#6074).
     {"ribbon-tab", 1, 1, TestDriver::kInputOfMain},
+    // macOS: the windows read through their native accessibility elements,
+    // in this process (mitcad#7362).
+    {"native-accessibility", 0, 0, TestDriver::kIdle},
+    // macOS: an accessibility client (mitcad-ax-walk) started, which reads
+    // the windows over and over until ax-client-end.
+    {"ax-client", 1, 1, TestDriver::kIdle},
+    {"ax-client-end", 0, 0, TestDriver::kIdle},
+    // A real click on a command's row of the open menu (mitcad#7828).
+    {"row-click", 1, 3, TestDriver::kInputOfTarget},
 };
 
 } // namespace
@@ -830,10 +939,12 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
     bool iconOk = false;
     const int textPercent = a.at(0).toInt(&textOk);
     const int iconPercent = a.at(1).toInt(&iconOk);
-    if (!textOk || !iconOk) {
-      fail(line, QStringLiteral("expect-text-icon-size <text%> <icon%> <family|system>")); return;
+    bool panelOk = true;
+    const int panelPercent = a.size() > 3 ? a.at(3).toInt(&panelOk) : 0;
+    if (!textOk || !iconOk || !panelOk) {
+      fail(line, QStringLiteral("expect-text-icon-size <text%> <icon%> <family|system> [<panel%>]")); return;
     }
-    testTextIconSize(textPercent, iconPercent, a.at(2));
+    testTextIconSize(textPercent, iconPercent, a.at(2), panelPercent);
   } else if (name == QLatin1String("accessible-tree")) {
     bool nodesOk = true;
     bool msOk = true;
@@ -856,11 +967,12 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
     testUiaWalk(line, a.at(0), maxMs);
   } else if (name == QLatin1String("expect-accessible-name")) {
     const QRegularExpression pattern(a.at(1));
-    if (!pattern.isValid()) {
-      fail(line, QStringLiteral("expect-accessible-name <objectName> <regex>"));
+    const bool labelled = a.size() > 2;
+    if (!pattern.isValid() || (labelled && a.at(2) != QLatin1String("labelled"))) {
+      fail(line, QStringLiteral("expect-accessible-name <objectName> <regex> [labelled]"));
       return;
     }
-    const QWidget* control = testdriver::namedWidget(targetWindow(), a.at(0));
+    QWidget* control = testdriver::namedWidget(targetWindow(), a.at(0));
     if (control == nullptr || !control->isVisible()) {
       fail(line, QStringLiteral("expect-accessible-name: no shown control '%1'").arg(a.at(0)));
       return;
@@ -868,6 +980,18 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
     if (!pattern.match(control->accessibleName()).hasMatch()) {
       fail(line, QStringLiteral("expect-accessible-name: '%1' is named '%2'").arg(a.at(0), control->accessibleName()));
       return;
+    }
+    if (labelled) {
+      QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
+      const auto labels = accessible != nullptr ? accessible->relations(QAccessible::Label)
+                                                : QList<std::pair<QAccessibleInterface*, QAccessible::Relation>>();
+      const bool said = std::any_of(labels.cbegin(), labels.cend(), [&pattern](const auto& label) {
+        return label.first != nullptr && pattern.match(label.first->text(QAccessible::Name)).hasMatch();
+      });
+      if (!said) {
+        fail(line, QStringLiteral("expect-accessible-name: no such label belongs to '%1'").arg(a.at(0)));
+        return;
+      }
     }
     qInfo().noquote() << QStringLiteral("Accessible name of %1: %2").arg(a.at(0), control->accessibleName());
   } else if (name == QLatin1String("ribbon-tab")) {
@@ -890,6 +1014,49 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
     click.name = QStringLiteral("click-logged");
     click.args = QStringList{QStringLiteral("^Ribbon tab %1 at ").arg(QRegularExpression::escape(a.at(0)))};
     run(click);
+  } else if (name == QLatin1String("row-click")) {
+    // The pointer's own events at the row, where `popup` only chooses it: a
+    // click with a modifier (mitcad#7828).
+    Qt::MouseButton button = Qt::LeftButton;
+    Qt::KeyboardModifiers modifiers;
+    QString error;
+    if (!testdriver::parseMouseOptions(a, 1, button, modifiers, error)) {
+      fail(line, error);
+      return;
+    }
+    const auto row = [command = QStringLiteral("command_") + a.at(0)](const QMenu* menu) -> QAction* {
+      if (menu == nullptr || !menu->isVisible()) return nullptr;
+      const QList<QAction*> actions = menu->actions();
+      const auto found = std::find_if(actions.cbegin(), actions.cend(), [&command](const QAction* action) {
+        return action->objectName() == command && action->isVisible();
+      });
+      return found != actions.cend() ? *found : nullptr;
+    };
+    const auto open = std::make_shared<QPointer<QMenu>>();
+    whenReady(
+        [row, open] {
+          *open = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+          return row(open->data()) != nullptr;
+        },
+        6, QStringLiteral("no row of %1 in an open menu").arg(a.at(0)), [this, row, open, button, modifiers] {
+          const auto send = [row, open, modifiers](QEvent::Type kind, Qt::MouseButton pressed, Qt::MouseButtons held) {
+            QMenu* menu = open->data();
+            QAction* action = row(menu);
+            if (action == nullptr) return;
+            const QPointF at = menu->actionGeometry(action).center();
+            QMouseEvent event(kind, at, menu->mapToGlobal(at), pressed, held, modifiers);
+            QCoreApplication::sendEvent(menu, &event);
+          };
+          queue([send] { send(QEvent::MouseMove, Qt::NoButton, Qt::NoButton); });
+          queue([send, button] { send(QEvent::MouseButtonPress, button, button); });
+          queue([send, button] { send(QEvent::MouseButtonRelease, button, Qt::NoButton); });
+        });
+  } else if (name == QLatin1String("native-accessibility")) {
+    testNativeAccessibility(line);
+  } else if (name == QLatin1String("ax-client")) {
+    testAxClient(line, a.at(0));
+  } else if (name == QLatin1String("ax-client-end")) {
+    testAxClientEnd(line);
   }
 }
 
@@ -963,6 +1130,64 @@ void TestDriver::testUiaWalk(int line, const QString& client, int maxMs) {
   Q_UNUSED(maxMs);
   fail(line, QStringLiteral("uia-walk: UI Automation is Windows only"));
 #endif
+}
+
+void TestDriver::testNativeAccessibility(int line) {
+#ifdef Q_OS_MACOS
+  const mac::NativeAccessibilityRead read = mac::readNativeAccessibility();
+  if (!read.fault.isEmpty()) {
+    fail(line, QStringLiteral("native-accessibility: %1").arg(read.fault));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Native accessibility: %1 elements, %2 lists, %3 selected items; "
+                                      "%4 elements read before, %5 of them gone")
+                           .arg(read.elements)
+                           .arg(read.views)
+                           .arg(read.selected)
+                           .arg(read.earlier)
+                           .arg(read.obsolete);
+#else
+  fail(line, QStringLiteral("native-accessibility: macOS only"));
+#endif
+}
+
+void TestDriver::testAxClient(int line, const QString& client) {
+#ifdef Q_OS_MACOS
+  auto* process = new QProcess(this);
+  process->setObjectName(QStringLiteral("axClient"));
+  process->setProcessChannelMode(QProcess::MergedChannels);
+  process->start(client, {QString::number(QCoreApplication::applicationPid())});
+  if (!process->waitForStarted()) {
+    fail(line, QStringLiteral("ax-client: %1 did not start").arg(client));
+    process->deleteLater();
+  }
+#else
+  Q_UNUSED(client);
+  fail(line, QStringLiteral("ax-client: macOS only"));
+#endif
+}
+
+void TestDriver::testAxClientEnd(int line) {
+  auto* process = findChild<QProcess*>(QStringLiteral("axClient"));
+  if (process == nullptr) {
+    fail(line, QStringLiteral("ax-client-end: no client was started"));
+    return;
+  }
+  process->terminate();
+  // The request under way is still answered by this event loop.
+  whenReady([process] { return process->state() == QProcess::NotRunning; }, 30,
+            QStringLiteral("ax-client-end: the client did not end"), [this, process, line] {
+              // 77: the system lets the client read no other application.
+              constexpr int kNotPermitted = 77;
+              const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
+              const int code = process->exitStatus() == QProcess::NormalExit ? process->exitCode() : -1;
+              process->setObjectName(QString());
+              process->deleteLater();
+              qInfo().noquote() << output;
+              if (code != 0 && code != kNotPermitted) {
+                fail(line, QStringLiteral("ax-client-end: the client's reads failed: %1").arg(output));
+              }
+            });
 }
 
 } // namespace mitcad

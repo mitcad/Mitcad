@@ -9,6 +9,7 @@
 #include <functional>
 
 class QEvent;
+class QFocusEvent;
 class QKeyEvent;
 class QLabel;
 class QResizeEvent;
@@ -57,6 +58,10 @@ public:
 protected:
   bool event(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
+  // Enter opens it, so only the user's Tab gives it the keyboard
+  // (KeyboardStop.hpp, mitcad#7863).
+  void focusInEvent(QFocusEvent* event) override;
+  void focusOutEvent(QFocusEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
   void changeEvent(QEvent* event) override;
 

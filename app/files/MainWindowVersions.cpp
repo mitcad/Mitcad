@@ -229,6 +229,9 @@ bool MainWindow::saveVersion() {
     }
     return false;
   }
+  if (refuseMissingFolder(m_filePath)) {
+    return false; // before a description is typed for nothing
+  }
   const QJsonObject changes = queryObject({{QStringLiteral("query"), QStringLiteral("changes_since_saved")}});
   QStringList steps;
   for (const QJsonValue& step : changes.value(QStringLiteral("steps")).toArray()) {
@@ -400,8 +403,9 @@ void MainWindow::rememberVersionBase(const Project& project, const QString& path
 
 void MainWindow::applyVersionRelease(const Project& project, const QString& path) {
   QString release;
-  // A design with unsaved changes is no release's content.
-  if (!isModified()) {
+  // A design with unsaved changes is no release's content; names its opening
+  // took from linked designs (mitcad#7823) are no such change.
+  if (!hasOwnChanges()) {
     try {
       const QJsonObject answer = vcs(project, withPath("release_of", path));
       release = answer.value(QStringLiteral("release")).toObject().value(QStringLiteral("name")).toString();
@@ -564,7 +568,7 @@ void MainWindow::createRemote() {
   RemoteController::Host host;
   host.projectRoot = [this] { return projectRootWithHistory(); };
   host.filePath = [this] { return m_filePath; };
-  host.modified = [this] { return isModified(); };
+  host.modified = [this] { return hasOwnChanges(); }; // (mitcad#7823)
   host.titleBlockChanged = [this] { return titleBlockChanged(); };
   host.save = [this] { return save(); };
   host.author = [this](const Project& project) { return versionAuthor(project); };

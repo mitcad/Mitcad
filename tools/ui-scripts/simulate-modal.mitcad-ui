@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Modal and buckling studies in the Simulate workspace (mitcad#3276, app/COMMANDS.md
 # "The Simulate workspace", "Modal and buckling studies"), the input script of
-# tools/ui-simulate-modal-test.sh and app.ui-windows-simulate-modal, on
-# tools/ui-scripts/simulate-modal.json (a 100 x 20 x 10 block and the
-# material Shop steel with its elastic values and density):
+# tools/ui-simulate-modal-test.sh, on tools/ui-scripts/simulate-modal.json (a
+# 100 x 20 x 10 block and the material Shop steel with its elastic values and
+# density):
 #
 #   1. the Simulate workspace and its type's tab chosen, New Study of the block with the Type Modal;
 #   2. Study Material: Shop steel; Check: ready without supports or loads

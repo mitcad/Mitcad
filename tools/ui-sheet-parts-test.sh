@@ -16,7 +16,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-parts.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-parts.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-parts.mitcad-ui
 ui_start_display
@@ -89,7 +89,10 @@ EOF
   ui_expect_log 'TestDriver: done' "$name: Insert Sheet Parts made the parts the clicks chose"
 }
 
-sheet_parts "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  sheet_parts "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   sheet_parts "Docked" --chrome=docked
 fi

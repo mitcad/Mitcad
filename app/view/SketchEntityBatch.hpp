@@ -258,9 +258,18 @@ public:
   // and the batches' own structures, which may span sketches far apart, to
   // `structures` (mitcad#7093).
   void memberBoxes(std::vector<Bnd_Box>& boxes, std::unordered_set<const Graphic3d_Structure*>& structures) const;
+  // Takes every batch object off the view, or shows it again as it was
+  // drawn: a dense sketch set aside (mitcad#6402). Nothing is computed.
+  void setShown(bool shown);
+  // Takes every batch object out of the context and forgets every member.
+  void removeAll();
   // Forgets every member and batch without telling the context (it is
   // being taken down with everything in it).
   void release();
+
+  // The batch objects themselves, for how they meet the bodies in the view
+  // (mitcad#7107).
+  std::vector<occ::handle<AIS_InteractiveObject>> drawnObjects() const;
 
   // For the log: the batch objects shown and the members they draw.
   std::size_t objects() const;

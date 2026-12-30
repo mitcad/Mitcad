@@ -258,22 +258,12 @@ fn a_cantilever_is_optimised_and_its_shape_checked() {
     assert_eq!(results.bodies, vec!["Arm shape".to_owned()]);
 }
 
-/// The problem of a study of one block, and its check with every voxel of
-/// 1 mm full: the block with its edges rounded by the smoothing.
-/// `change` may alter the problem first.
-fn checked_block(
-    study: &SimulationStudy,
-    size: [usize; 3],
-    change: &dyn Fn(&mut mitcad_fea::StaticProblem),
-) -> (mitcad_fea::StaticProblem, topology::Checked) {
+/// The result of a study with a target share that keeps the whole of a block
+/// of `size` voxels of 1 mm.
+fn full_block(size: [usize; 3]) -> mitcad_fea::TopologyResult {
     use mitcad_fea::topology::{Role, VoxelGrid};
-    let mut body = body_input("Block", size.map(|n| n as f64));
-    body.mesh.mesh = super::tests::block(size.map(|n| n as f64), size);
-    let mut problem =
-        problem::static_problem(study, problem::join_bodies(vec![body]).unwrap()).unwrap();
-    change(&mut problem);
     let count = size.iter().product::<usize>();
-    let full = mitcad_fea::TopologyResult {
+    mitcad_fea::TopologyResult {
         grid: VoxelGrid {
             origin: [0.0; 3],
             size: 1.0,
@@ -291,7 +281,49 @@ fn checked_block(
         anchors: (0..count as u32).collect(),
         stress_limit: None,
         lightest: None,
+    }
+}
+
+/// Only a lightest shape is meshed with its flat sides as faces of their own.
+/// Without smoothing the shape of another target has flat sides too, and taken
+/// as faces they gave its check another mesh and other stresses (mitcad#7836).
+#[test]
+fn only_a_lightest_shape_is_meshed_with_its_flat_sides_as_faces() {
+    use mitcad_tetmesh::FaceSurface;
+    let share = full_block([8, 6, 4]);
+    // A design in the search for the lightest shape has no target share.
+    let lightest = mitcad_fea::TopologyResult {
+        target: 0.0,
+        ..share.clone()
     };
+    let shape = topology::shape_of(&share, 0.5, 0);
+    let meshed = topology::body_surface(&shape, &share);
+    assert_eq!(meshed.surfaces, [FaceSurface::Other]);
+    assert_eq!(meshed.triangulation.faces, vec![0; shape.triangles.len()]);
+    // That shape has flat sides: a lightest one like it has them as faces.
+    let flat = topology::body_surface(&shape, &lightest);
+    assert!(flat.surfaces.len() > 1, "{:?}", flat.surfaces);
+    // The lightest shape is the block itself: six sides, after the free-form
+    // face, which is always the first.
+    let shape = topology::shape_of(&lightest, 0.5, 0);
+    let meshed = topology::body_surface(&shape, &lightest);
+    assert_eq!(meshed.surfaces.len(), 7, "{:?}", meshed.surfaces);
+}
+
+/// The problem of a study of one block, and its check with every voxel of
+/// 1 mm full: the block with its edges rounded by the smoothing.
+/// `change` may alter the problem first.
+fn checked_block(
+    study: &SimulationStudy,
+    size: [usize; 3],
+    change: &dyn Fn(&mut mitcad_fea::StaticProblem),
+) -> (mitcad_fea::StaticProblem, topology::Checked) {
+    let mut body = body_input("Block", size.map(|n| n as f64));
+    body.mesh.mesh = super::tests::block(size.map(|n| n as f64), size);
+    let mut problem =
+        problem::static_problem(study, problem::join_bodies(vec![body]).unwrap()).unwrap();
+    change(&mut problem);
+    let full = full_block(size);
     let shape = topology::shape_of(&full, 0.5, topology::DEFAULT_SMOOTHING);
     let checked = topology::verify(
         &problem,

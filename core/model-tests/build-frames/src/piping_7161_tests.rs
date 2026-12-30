@@ -23,6 +23,7 @@ use mitcad_model::file::{MemoryStore, load_state};
 use mitcad_model::library::{
     InstalledComponent, InstalledLibrary, LibraryRequest, LibrarySource, LinkResolver,
 };
+use mitcad_model::modeled_threads::DesignThreads;
 use mitcad_model::piping_parts::{PipeCut, PipingBlock, PipingPart, design_ends, part_sizes};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_tests_support::test_library::{V1, command, query};
@@ -352,6 +353,7 @@ impl Pipes {
                     sizes: part_sizes(&block, ends, &|_, _| (Vec::new(), Vec::new())),
                     offered: None,
                     order: state.configurations.options.clone(),
+                    threads: DesignThreads::offered(&state),
                 })
             })
             .collect();
@@ -431,7 +433,7 @@ impl LinkResolver for Pipes {
 
 // --- What the tests ask ----------------------------------------------------
 
-fn design() -> Document<MockKernel> {
+pub(crate) fn design() -> Document<MockKernel> {
     design_with(Pipes::new())
 }
 
@@ -648,10 +650,41 @@ fn only_what_fits_an_end_is_offered_there() {
                "choice": {"material": "Steel", "shape": "pipe", "by_hand": ["material"]}}),
     );
     assert!(why.contains("joined in different ways"), "{why}");
-    // A pipe on a pipe: both go in.
+    // A pipe on a pipe: both go in, so the shapes offer no pipe and another
+    // takes its place; the command places no other shape than it was asked.
     let answer = choices(&doc, &pipe, json!({"shape": "pipe"}));
-    let why = answer["problem"].as_str().unwrap();
+    assert_eq!(answer["problem"], Value::Null);
+    assert_eq!(answer["moved"], json!(["shape"]));
+    assert_ne!(answer["choice"]["shape"], "pipe");
+    let shapes = answer["shapes"].as_array().unwrap();
+    let pipes = shapes.iter().find(|s| s["name"] == "pipe").unwrap();
+    assert_eq!(pipes["possible"], false);
+    let why = refused(
+        &mut doc,
+        json!({"cmd": "build_piping", "at": at(&pipe["occurrence"], "end_b"),
+               "choice": {"shape": "pipe"}}),
+    );
     assert!(why.contains("Both ends go into a fitting"), "{why}");
+}
+
+/// A component placed without options has its material from its library.
+#[test]
+fn an_end_placed_without_options_gives_its_material() {
+    let mut doc = design();
+    let library = json!({"id": ID, "url": URL, "rev": V1, "component": "elbow", "config": "22"});
+    let elbow = run(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library}),
+    );
+    let answer = query(
+        &doc,
+        json!({"query": "build_piping_choices",
+               "choice": {"material": "Steel", "joint": "welded", "shape": "pipe"},
+               "at": at(&elbow["occurrence"], "end_b")}),
+    );
+    assert_eq!(answer["choice"]["material"], "Stainless steel");
+    assert_eq!(answer["choice"]["joint"], "press");
+    assert_eq!(answer["picked"]["config"], "22");
 }
 
 #[test]
@@ -696,6 +729,149 @@ fn a_pipe_runs_to_an_end_and_follows_it() {
     assert_near(&now["length"], 200.0);
     assert_eq!(now["to"], Value::Null);
     assert_eq!(end_of(&doc, &far, "end_a")["free"], true);
+}
+
+/// An end off the pipe's axis: the pipe goes straight there, its joints take
+/// the angle, and both follow the end when it moves.
+#[test]
+fn a_pipe_runs_to_an_end_aside_within_the_allowed_angle() {
+    let mut doc = design();
+    let pipe = first_pipe(&mut doc, "22", 500.0);
+    let elbow = on(&mut doc, "elbow_90", &pipe, "end_b", json!({}));
+    let beside = |y: f64| json!([[0, 0, 1, 600], [0, 1, 0, y], [-1, 0, 0, 516]]);
+    let library = json!({"id": ID, "url": URL, "rev": V1, "component": "elbow", "config": "22"});
+    let far = run(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library, "transform": beside(20.0)}),
+    );
+    let step = |more: Value| {
+        let mut step = json!({"cmd": "build_piping", "choice": {"shape": "pipe"},
+                              "at": at(&elbow["occurrence"], "end_b"),
+                              "to": at(&far["occurrence"], "end_a")});
+        for (key, value) in more.as_object().unwrap() {
+            step[key] = value.clone();
+        }
+        step
+    };
+    let why = refused(&mut doc, step(json!({})));
+    assert!(why.contains("20 mm off the pipe's axis (Y 20 mm)"), "{why}");
+    let move_to = |doc: &mut Document<MockKernel>, y: f64| {
+        run(
+            doc,
+            json!({"cmd": "set_occurrence_transform", "occurrence": far["occurrence"],
+                   "transform": beside(y)}),
+        )
+    };
+    move_to(&mut doc, 5.0);
+    let why = refused(&mut doc, step(json!({"allowed_angle": 0})));
+    assert!(why.contains("not on one axis"), "{why}");
+    // From rim to rim 526 along and 5 aside, and 21 into each.
+    let between = run(&mut doc, step(json!({})));
+    let long = |y: f64| 526_f64.hypot(y) + 42.0;
+    let points = |doc: &Document<MockKernel>, y: f64| {
+        let way = 526_f64.hypot(y);
+        let z = [526.0 / way, y / way, 0.0];
+        let into = 526.0_f64.hypot(y) + 21.0;
+        let end = [53.0 - 16.0 + z[0] * into, z[1] * into, 516.0];
+        stands(doc, &between, "end_b", end, z);
+    };
+    assert_near(&part(&doc, &between)["length"], long(5.0));
+    points(&doc, 5.0);
+    let told = |doc: &Document<MockKernel>| query(doc, json!({"query": "document"})).to_string();
+    assert!(!told(&doc).contains("in its joints"));
+    move_to(&mut doc, 8.0);
+    assert_near(&part(&doc, &between)["length"], long(8.0));
+    points(&doc, 8.0);
+    // Past the limit it still runs there, and the joint says so.
+    move_to(&mut doc, 20.0);
+    assert_near(&part(&doc, &between)["length"], long(20.0));
+    let joints = query(&doc, json!({"query": "joints"})).to_string();
+    let warned = "The pipe stands at 2.18° in its joints, and 1° is allowed.";
+    assert!(
+        joints.contains(warned) || told(&doc).contains(warned),
+        "{joints}"
+    );
+    // Without the far end the pipe stands square again.
+    run(
+        &mut doc,
+        json!({"cmd": "delete_occurrence", "occurrence": far["occurrence"]}),
+    );
+    let end = end_of(&doc, &between, "end_b");
+    assert_near(&end["at"]["z_axis"][0], 1.0);
+}
+
+/// Each placed component is one cell of the timeline with all that was
+/// placed with it, and goes with it.
+#[test]
+fn a_placed_component_is_one_cell_and_goes_whole() {
+    let mut doc = design();
+    let pipe = first_pipe(&mut doc, "22", 500.0);
+    let elbow = on(&mut doc, "elbow_90", &pipe, "end_b", json!({}));
+    let turned = json!([[0, 0, 1, 600], [0, 1, 0, 0], [-1, 0, 0, 516]]);
+    let before_far = doc.features().count();
+    let library = json!({"id": ID, "url": URL, "rev": V1, "component": "elbow", "config": "22"});
+    let far = run(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": library, "transform": turned}),
+    );
+    // (One inserted as any other component keeps its own cells.)
+    let inserted = doc.features().count() - before_far;
+    let to = json!({"to": at(&far["occurrence"], "end_a")});
+    let between = on(&mut doc, "pipe", &elbow, "end_b", to);
+    let cells = |doc: &Document<MockKernel>| {
+        query(doc, json!({"query": "build_piping_cells"}))["cells"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let features = |doc: &Document<MockKernel>| doc.features().count();
+    let all = cells(&doc);
+    let of: Vec<&Value> = all.iter().map(|cell| &cell["occurrence"]).collect();
+    assert!(!of.contains(&&far["occurrence"]), "{all:?}");
+    for placed in [&pipe, &elbow, &between] {
+        assert!(of.contains(&&placed["occurrence"]), "{all:?}");
+    }
+    let run_cell = all
+        .iter()
+        .find(|cell| cell["occurrence"] == between["occurrence"])
+        .unwrap();
+    assert_eq!(run_cell["head"], run_cell["joint"]);
+    assert!(run_cell["joint"].is_string() && run_cell["bound_length"].is_string());
+    // Every other feature of the design is in a cell, and in one only.
+    let mut held: Vec<String> = Vec::new();
+    for cell in &all {
+        for key in ["joint", "bound_length"] {
+            held.extend(cell[key].as_str().map(str::to_owned));
+        }
+        let own = cell["component_features"].as_array().unwrap();
+        held.extend(own.iter().map(|f| f.as_str().unwrap().to_owned()));
+    }
+    held.sort_unstable();
+    let count = held.len();
+    held.dedup();
+    let others = features(&doc) - inserted;
+    assert_eq!((held.len(), count), (others, others), "{all:?}");
+
+    let (undo, before) = (doc.undo_depth(), features(&doc));
+    run(
+        &mut doc,
+        json!({"cmd": "build_piping_remove", "occurrence": between["occurrence"]}),
+    );
+    assert_eq!(doc.undo_depth(), undo + 1, "one undo step");
+    assert_eq!(cells(&doc).len(), all.len() - 1);
+    assert_eq!(end_of(&doc, &far, "end_a")["free"], true);
+    assert!(
+        doc.features()
+            .all(|entry| entry.def.type_name() != "bound_length"),
+        "the length went with it"
+    );
+    run(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(features(&doc), before);
+    let why = refused(
+        &mut doc,
+        json!({"cmd": "build_piping_remove", "occurrence": "O99"}),
+    );
+    assert!(!why.is_empty());
 }
 
 #[test]
@@ -867,6 +1043,21 @@ fn a_flange_brings_its_other_half_the_gasket_and_the_bolts() {
     // The shortest screw through 18 + 2 + 18 and the nut.
     let names = query(&doc, json!({"query": "components"})).to_string();
     assert!(names.contains("M16x55"), "{names}");
+    // Its bolts and nuts are in its cell; the gasket and the other flange
+    // have their own.
+    let cells = query(&doc, json!({"query": "build_piping_cells"}));
+    let cells = cells["cells"].as_array().unwrap();
+    assert_eq!(cells.len(), 4, "{cells:?}");
+    let own = cells
+        .iter()
+        .find(|cell| cell["occurrence"] == flange["occurrence"])
+        .unwrap();
+    let held: usize = cells
+        .iter()
+        .flat_map(|cell| cell["fasteners"].as_array().unwrap())
+        .map(|f| f["occurrences"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(held, 8, "{own}");
     run(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(ends(&doc).len(), 2, "all of it in one step");
 

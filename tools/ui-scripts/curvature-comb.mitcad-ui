@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Curvature Comb (mitcad#2520), the shared input script of
 # tools/ui-curvature-comb-test.sh (Linux),
-# tools/ui-windows-curvature-comb-test.ps1 (Windows) and
-# tools/ui-macos-curvature-comb-test.sh (macOS), on curvature-comb.json saved
-# as curvature-comb.mitcad in the work folder: a cylinder of radius 10 (Body1)
-# and Sketch2 with an S-shaped spline through (40, 0), (50, 8), (60, -8) and
-# (70, 0), point-symmetric round (55, 0). ASCII only: the Windows runner
-# copies it as ASCII.
+# on curvature-comb.json saved as curvature-comb.mitcad in the work folder: a
+# cylinder of radius 10 (Body1) and Sketch2 with an S-shaped spline through
+# (40, 0), (50, 8), (60, -8) and (70, 0), point-symmetric round (55, 0). ASCII
+# only: the Windows runner copies it as ASCII.
 #   1. Inspect > Curvature Comb on the cylinder's top edge, 50 teeth, then
 #      a Density of 24: one circle, no inflection, its radius 10 mm the
 #      smallest, its tightest bend marked (mitcad#3636); the comb drawn over

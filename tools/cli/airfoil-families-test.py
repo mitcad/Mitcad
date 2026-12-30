@@ -187,7 +187,7 @@ class Design:
         return found[0]
 
     def faces(self, body):
-        faces = items(self.query({"query": "faces", "body": body}), "faces")
+        faces = items(self.query({"query": "faces", "body": body, "most": 100000}), "faces")
         return sorted(name for face in faces for name in face["names"])
 
     def profile(self, designation):

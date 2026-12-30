@@ -13,8 +13,8 @@
 #       Extent 2 with All
 #   <dir>/<layout>-<theme>/extrude-icon-rows-face.png       a body face:
 #       Start with Profile Plane and Offset only
-# and, by the input script of tools/ui-extrude-type-icons-test.sh
-# (tools/ui-scripts/extrude-type-icons.mitcad-ui, mitcad#6089), in a window
+# and, by the input script tools/ui-scripts/extrude-type-icons.mitcad-ui
+# (mitcad#6089), in a window
 # high enough for the whole card:
 #   <dir>/<layout>-<theme>/extrude-type-solid.png  Type Extrude, Along shown
 #   <dir>/<layout>-<theme>/extrude-type-thin.png   Type Thin Extrude

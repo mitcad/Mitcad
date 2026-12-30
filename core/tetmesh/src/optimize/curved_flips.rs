@@ -25,8 +25,6 @@
 //! the face, so it may cut no further across it than the old one or than
 //! [`CUT`] of its length, and its mid node goes onto the face.
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
-use fieldcraft_model::ElementKind;
 use mitcad_fea::mesh::TET10_EDGES;
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -37,6 +35,7 @@ use super::{
     MAX_RING, Run, SNAPPED, Shape, best_removal, corners4, curved, form, form_of, forms, key3,
     ring_open, ring_round, signed,
 };
+use crate::certified;
 use crate::hash::IdMap;
 use crate::onto::Onto;
 use crate::volume::{BoundaryTriangle, VolumeMesh};
@@ -336,8 +335,7 @@ impl Ways<'_> {
                         nodes[n - count]
                     }
                 });
-                element_validity(ElementKind::Tet10, &points)
-                    .is_ok_and(|check| check.validity == Validity::Valid)
+                certified::valid(&points)
             })
         };
         let mut is_short = false;

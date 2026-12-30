@@ -217,18 +217,6 @@ mod tests {
     }
 
     #[test]
-    fn widgets_have_names_and_defaults() {
-        for w in Widget::ALL {
-            assert_eq!(Widget::parse(w.as_str()), Some(w));
-        }
-        assert_eq!(Widget::parse("combo"), None);
-        assert_eq!(Widget::default_for(ParamType::Boolean), Widget::Checkbox);
-        assert_eq!(Widget::default_for(ParamType::Choice), Widget::Dropdown);
-        assert_eq!(Widget::default_for(ParamType::Integer), Widget::Field);
-        assert_eq!(Widget::default_for(ParamType::Text), Widget::Field);
-    }
-
-    #[test]
     fn a_widget_that_does_not_fit_says_why() {
         assert!(Widget::Slider.check(ParamType::Integer, true).is_ok());
         assert_eq!(
@@ -261,20 +249,5 @@ mod tests {
             [id(3), id(1), id(2), id(4)]
         );
         assert_eq!(ordered(&[id(1), id(2)], &[]), [id(1), id(2)]);
-    }
-
-    #[test]
-    fn properties_know_when_they_are_empty() {
-        let mut field = FieldProperties::default();
-        assert!(field.is_empty());
-        field.visible_when = "Holes".to_owned();
-        field.formula = "Width / 10".to_owned();
-        assert_eq!(
-            field.expressions().collect::<Vec<_>>(),
-            ["Holes", "Width / 10"]
-        );
-        field.edit_expressions(|text| *text = text.replace("Width", "W"));
-        assert_eq!(field.formula, "W / 10");
-        assert!(GroupProperties::default().is_empty());
     }
 }

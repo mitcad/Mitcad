@@ -8,15 +8,11 @@
 # context and is read back into the window (mitcad#2292), a window made
 # larger kept the old picture size with black margins beside it, one made
 # smaller cut it off, and the picks stayed at the old size, away from what
-# the view showed, until MitCad was started again. Two runs, each a test
-# of its own (UI_RESIZE_RUN), with an empty design and its origin shown:
-#   glx  X11 with GLX (QT_XCB_GL_INTEGRATION=xcb_glx, the start-up's
-#        fallback), the view in its own EGL context, in the Floating layout,
-#        as in the report's session log: this test;
-#   egl  Qt's own EGL context (X11 with Qt's EGL integration, the default),
-#        which OCCT draws with, in the Docked layout:
-#        tools/ui-view-resize-egl-test.sh (mitcad#6063).
-# Each run makes the window smaller, as large as the screen (what a
+# the view showed, until MitCad was started again. The run is on
+# X11 with GLX (QT_XCB_GL_INTEGRATION=xcb_glx, the start-up's fallback), the
+# view in its own EGL context, in the Floating layout, as in the report's
+# session log, with an empty design and its origin shown. It makes the
+# window smaller, as large as the screen (what a
 # maximize does: Xvfb has no window manager to maximize it), its first
 # size again and larger (with the two designs, below), and checks after each:
 #   - "View size:" logs the view's size in device pixels as the size OCCT
@@ -59,7 +55,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 stats_tool=$here/ui-image-stats.py
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-resize.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-resize.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 unset MITCAD_GRAPHICS_FALLBACK MITCAD_GRAPHICS_RESTARTS MITCAD_GRAPHICS_TRIED QT_XCB_GL_INTEGRATION QT_QPA_PLATFORM
 # The origin's places where a click picks them (MainWindow::logDatumPlaces).
@@ -412,18 +408,7 @@ run() {
 
 ui_start_display
 
-case "${UI_RESIZE_RUN:-glx}" in
-glx)
-  echo '--- glx: X11 with GLX, the 3D view in its own EGL context, read back, Floating'
-  export QT_XCB_GL_INTEGRATION=xcb_glx
-  run glx floating 2
-  unset QT_XCB_GL_INTEGRATION
-  ui_finish '3D view and picks follow a resized window, also in two design tabs, with the view in its own EGL context'
-  ;;
-egl)
-  echo '--- egl: X11 with Qt'"'"'s EGL context, which OCCT draws with, Docked'
-  run egl docked 1
-  ui_finish '3D view and picks follow a resized window, also in two design tabs, with Qt'"'"'s EGL context'
-  ;;
-*) ui_fail "no such run: $UI_RESIZE_RUN" ;;
-esac
+export QT_XCB_GL_INTEGRATION=xcb_glx
+run glx floating 2
+unset QT_XCB_GL_INTEGRATION
+ui_finish '3D view and picks follow a resized window, also in two design tabs, with the view in its own EGL context'

@@ -57,6 +57,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Theme.hpp"
+#include "../library/KeptThreads.hpp"
 #include "../update/UpdateSettings.hpp"
 #include "BrowserComponent.hpp"
 #include "BrowserComponentDownload.hpp"
@@ -1329,6 +1330,7 @@ QString MainWindow::insertLibraryCopyForMount() {
   // Its size and options chosen in the window: Mount Component takes the
   // part at once, no card follows (mitcad#6923).
   LibraryBrowser browser(LibrarySizes::InWindow, this);
+  browser.setThreadsPreview(modeledThreadsPreview()); // mitcad#7715
   prepareModal(&browser);
   if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
     return QString();
@@ -1366,17 +1368,23 @@ QString MainWindow::insertLibraryCopyForMount() {
       made.value(QStringLiteral("occurrence")).toString());
   qInfo().noquote() << QStringLiteral("Mount Component: library part %1 inserted as %2 (%3)")
                            .arg(choice.component, made.value(QStringLiteral("component")).toString(), path);
+  // Its threads that stay cosmetic (mitcad#7715).
+  const QString kept = keptThreadsText(made);
+  if (!kept.isEmpty()) {
+    showStatus(withKeptThreads(tr("Inserted %1.").arg(made.value(QStringLiteral("name")).toString()), kept),
+               NoticeLevel::Warning);
+  }
   if (!path.isEmpty()) {
     arriveForMount(made.value(QStringLiteral("component")).toString(), made.value(QStringLiteral("occurrence")).toString(),
                    path);
     // After the panel has taken the part as its Component and asked for its
     // Mount Face, which would replace the hint in the message band.
-    QTimer::singleShot(0, this, [this, path] { showMountIsolationHint(path); });
+    QTimer::singleShot(0, this, [this, path, kept] { showMountIsolationHint(path, kept); });
   }
   return path;
 }
 
-void MainWindow::showMountIsolationHint(const QString& path) {
+void MainWindow::showMountIsolationHint(const QString& path, const QString& kept) {
   // Nothing isolated: a component with its mount setup, one whose isolation
   // was refused, or a panel that has ended or has its picks already.
   if (!m_mountIsolated || m_mode != Mode::Command || m_isolation.isEmpty()) {
@@ -1389,8 +1397,14 @@ void MainWindow::showMountIsolationHint(const QString& path) {
   if (name.isEmpty()) {
     return;
   }
-  showHint(tr("Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.")
-               .arg(name));
+  const QString hint =
+      tr("Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.")
+          .arg(name);
+  if (kept.isEmpty()) {
+    showHint(hint);
+  } else {
+    showStatus(withKeptThreads(hint, kept), NoticeLevel::Warning);
+  }
 }
 
 void MainWindow::arriveForMount(const QString& component, const QString& occurrence, const QString& path) {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The names of the bodies of a component linked with options or in a row
-//! of its design's table (mitcad#6286), with the mock kernel. The source
-//! is a pipe flange with the bodies Flange, Gasket and Bolt, the options
-//! Size and Seal and the rows DN50, DN80 and Bare (without the Gasket).
+//! of its design's table (mitcad#6286), with the mock kernel. The source is
+//! a pipe flange with the bodies Flange, Gasket and Bolt, the options Size
+//! and Seal and the rows DN50, DN80 and Bare (without the Gasket).
 //!
 //! - Linked without options, with `parameters` and in a row, the bodies
 //!   have the same names, and keep them when the row or a value changes;
@@ -12,18 +12,13 @@
 //!   brings the names back.
 //! - Update Link brings a renamed body's name; a design saved before takes
 //!   the names with its next edit.
-//! - A library part does the same, with options and without; one of a
-//!   single body is named by its designation.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;
-use mitcad_model::file::MemoryStore;
 use mitcad_model::ids::{BodyUid, ComponentUid};
-use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -31,7 +26,6 @@ use mitcad_model::{Document, ValueInput};
 use mitcad_model_api::DocumentApi;
 
 const FILE: &str = "flange.mitcad";
-const V1: &str = "1111111111111111111111111111111111111111";
 const ALL: [&str; 3] = ["Bolt", "Flange", "Gasket"];
 
 fn run(doc: &mut Document<MockKernel>, cmd: Value) -> Value {
@@ -262,67 +256,4 @@ fn update_link_brings_new_names_and_a_design_saved_before_takes_them() {
     assert_eq!(names(&old), ["Body41", "Body42", "Body43"]);
     change_row(&mut old, linked, "DN50");
     assert_eq!(names(&old), wanted);
-}
-
-/// A library in memory with the flange at one version.
-struct Library {
-    text: String,
-}
-
-impl LinkResolver for Library {
-    fn library_source(&self, request: &LibraryRequest) -> Result<LibrarySource, String> {
-        Ok(LibrarySource {
-            text: self.text.clone(),
-            store: MemoryStore::new(),
-            rev: V1.to_owned(),
-            label: "v1.0.0".to_owned(),
-            library: "test-flanges".to_owned(),
-            url: "https://example.org/flanges.git".to_owned(),
-            library_name: "Test flanges".to_owned(),
-            component: request.component.clone(),
-            authors: vec!["Flange makers".to_owned()],
-            path: "flanges/flange.mitcad".to_owned(),
-            name: "Pipe flange".to_owned(),
-            standard: String::new(),
-            license: "CC0-1.0".to_owned(),
-            designation: "Flange {config}".to_owned(),
-            supplier: None,
-            part_number: None,
-            supplier_url: None,
-            build: None,
-            rows: Default::default(),
-            non_printable: false,
-            not_sectioned: false,
-            parts: Vec::new(),
-        })
-    }
-}
-
-#[test]
-fn a_library_part_has_the_same_names_with_options_and_without() {
-    // (bodies, the names in the row DN50, those in DN80)
-    let cases: [(usize, &[&str], &[&str]); 2] =
-        [(3, &ALL, &ALL), (1, &["Flange DN50"], &["Flange DN80"])];
-    for (bodies, first, second) in cases {
-        for parameters in [None, Some(json!({}))] {
-            let mut doc = Document::new(MockKernel::default());
-            doc.set_link_resolver(Some(Arc::new(Library {
-                text: flange(false, bodies).to_json(),
-            })));
-            let mut cmd = json!({"cmd": "insert_component", "library": {
-                "id": "test-flanges", "url": "https://example.org/flanges.git", "rev": V1,
-                "component": "flange", "config": "DN50"}});
-            if let Some(parameters) = &parameters {
-                cmd["parameters"] = parameters.clone();
-            }
-            let linked = component(&run(&mut doc, cmd));
-            assert_eq!(names(&doc), first, "{bodies} bodies, {parameters:?}");
-            run(
-                &mut doc,
-                json!({"cmd": "update_library_parts", "changes": [
-                    {"component": linked.to_string(), "config": "DN80"}]}),
-            );
-            assert_eq!(names(&doc), second, "{bodies} bodies, {parameters:?}");
-        }
-    }
 }

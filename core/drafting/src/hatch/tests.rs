@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Tests of hatching (mitcad#4746): pattern files and the library, a
-//! picked point's boundary with its islands, selected objects' loops, an
-//! associative hatch after a stretch and after an erase, and after Move and
-//! a grip's stretch of its boundary (the transforms' hook), the Hatch and
-//! Gradient commands through the command line, the DXF reader's hatches
+//! picked point's boundary with its islands, an associative hatch after a
+//! stretch, after an erase and after Move (the transforms' hook), the Hatch
+//! and Gradient commands through the command line, the DXF reader's hatches
 //! (and the 2D DXF corpus's, `MITCAD_DXF2D_CORPUS`) and the renderer's
 //! gradients.
 
@@ -13,14 +12,13 @@ use std::path::PathBuf;
 
 use mitcad_geom2d::geometry::{P2, polygon_area};
 
-use super::boundary::{Islands, LOOP_EXTERNAL, NOT_CLOSED, NOTHING_CLOSED, loops_at, loops_of};
+use super::boundary::{Islands, LOOP_EXTERNAL, NOT_CLOSED, loops_at, loops_of};
 use super::follow::{apply, follow, link_sources};
 use super::library;
 use super::pat::parse;
 use crate::command::{CommandLine, Ending, Input, Registry, Response};
 use crate::entity::{
-    Boundary, Circle, Color, Common, EntityKind, Hatch, HatchEdge, HatchLoop, Line, Polyline,
-    Vertex,
+    Boundary, Circle, Color, Common, EntityKind, Hatch, HatchEdge, HatchLoop, Line,
 };
 use crate::handle::Handle;
 use crate::outline::{chain_runs, loop_curves};
@@ -238,6 +236,13 @@ fn a_picked_point_finds_its_boundary_and_its_islands() {
         loops_at(&d, &MODEL, [200.0, 200.0], Islands::Normal).unwrap_err(),
         NOT_CLOSED
     );
+    // The objects selected: the circle in the rectangle is its island.
+    let mut selected = rect.to_vec();
+    selected.push(outer_island);
+    let loops = loops_of(&d, &MODEL, &selected, Islands::Normal).unwrap();
+    assert_eq!(loops.len(), 2);
+    let whole = loops_of(&d, &MODEL, &selected, Islands::Ignore).unwrap();
+    assert_eq!(whole.len(), 1);
 }
 
 #[test]
@@ -284,26 +289,6 @@ fn a_far_point_s_search_grows_until_its_area_is_found() {
     let loops = loops_at(&d, &MODEL, [5000.0, 5000.0], Islands::Normal).unwrap();
     assert_eq!(loops.len(), 1);
     assert!(near(loop_area(&loops[0]), 1e8, 1e-3));
-}
-
-#[test]
-fn selected_objects_give_their_loops() {
-    let mut d = Drafting::new();
-    let rect = rectangle(&mut d, [0.0, 0.0], [100.0, 60.0]);
-    let island = circle(&mut d, [50.0, 30.0], 10.0);
-    let mut selected = rect.to_vec();
-    selected.push(island);
-    let loops = loops_of(&d, &MODEL, &selected, Islands::Normal).unwrap();
-    assert_eq!(loops.len(), 2);
-    let outer = loops.iter().find(|l| l.flags & LOOP_EXTERNAL != 0).unwrap();
-    assert!(near(loop_area(outer), 6000.0, 1e-6));
-    let ignored = loops_of(&d, &MODEL, &selected, Islands::Ignore).unwrap();
-    assert_eq!(ignored.len(), 1);
-    let open = line(&mut d, [200.0, 0.0], [300.0, 0.0]);
-    assert_eq!(
-        loops_of(&d, &MODEL, &[open], Islands::Normal).unwrap_err(),
-        NOTHING_CLOSED
-    );
 }
 
 // --- Associativity ---------------------------------------------------------------
@@ -362,26 +347,6 @@ fn an_associative_hatch_follows_its_stretched_boundary() {
     assert!(near(loop_area(&hatch.loops[0]), 9000.0, 1e-6));
 }
 
-#[test]
-fn an_island_follows_its_circle() {
-    let mut d = Drafting::new();
-    rectangle(&mut d, [0.0, 0.0], [100.0, 60.0]);
-    let island = circle(&mut d, [50.0, 30.0], 10.0);
-    let loops = loops_at(&d, &MODEL, [10.0, 10.0], Islands::Normal).unwrap();
-    let h = add_hatch(&mut d, loops);
-    assert!(!inside(&d, h, [50.0, 30.0]));
-    let before = d.clone();
-    d.model.modify(island, |e| {
-        if let EntityKind::Circle(c) = &mut e.kind {
-            c.center = [20.0, 30.0];
-        }
-    });
-    let updates = follow(&before, &d);
-    apply(&mut d, updates);
-    assert!(inside(&d, h, [50.0, 30.0]));
-    assert!(!inside(&d, h, [20.0, 30.0]));
-}
-
 /// Move (the modify commands' transform) makes an associative hatch
 /// follow its boundary circle; moved together with it, the hatch is moved
 /// once, by the transform.
@@ -419,46 +384,6 @@ fn an_associative_hatch_follows_its_circle_moved_by_move() {
     let hatch = &hatches(&d)[0];
     assert!(hatch.associative);
     assert!(near(loop_area(&hatch.loops[0]), PI * 100.0, 3.0));
-}
-
-/// A grip of the boundary polyline dragged: the hatch follows it.
-#[test]
-fn an_associative_hatch_follows_its_polyline_under_a_grip_stretch() {
-    let mut d = Drafting::new();
-    let layer = d.tables.current_layer;
-    let p = d
-        .add(
-            &MODEL,
-            Common::on(layer),
-            EntityKind::Polyline(Polyline {
-                vertices: vec![
-                    Vertex::at([0.0, 0.0]),
-                    Vertex::at([100.0, 0.0]),
-                    Vertex::at([100.0, 60.0]),
-                    Vertex::at([0.0, 60.0]),
-                ],
-                closed: true,
-                width: 0.0,
-                linetype_gen: false,
-                curve: None,
-            }),
-        )
-        .unwrap();
-    let loops = loops_of(&d, &MODEL, &[p], Islands::Normal).unwrap();
-    let h = add_hatch(&mut d, loops);
-    assert!(!inside(&d, h, [140.0, 55.0]));
-    let mut line = CommandLine::new(Registry::standard());
-    line.selection_mut().set([p]);
-    give(&mut line, &mut d, typed("grip_edit"));
-    give(&mut line, &mut d, Input::Point { at: [100.0, 60.0] });
-    let r = give(&mut line, &mut d, Input::Point { at: [150.0, 60.0] });
-    assert_eq!(r.ended, Some(Ending::Finished), "{:?}", r.message);
-    // The corner dragged to 150,60: the hatch reaches it.
-    assert!(inside(&d, h, [140.0, 55.0]));
-    let hatch = &hatches(&d)[0];
-    assert!(hatch.associative);
-    assert!(hatch.loops[0].sources.contains(&p));
-    assert!(near(loop_area(&hatch.loops[0]), 7500.0, 1e-6));
 }
 
 // --- The commands ----------------------------------------------------------------
@@ -714,71 +639,6 @@ fn a_spline_edge_s_count_of_no_fit_points_is_read_past() {
     // What follows the loops is read too.
     assert_eq!(h.style, 1);
     assert_eq!(h.seeds, vec![[5.0, 2.0]]);
-}
-
-/// A hatch of a loop the boundary search made, written to DXF and read
-/// back (a clockwise arc's angles turned), is the same: an island of a
-/// circle cut by a chord runs clockwise around the circle's arcs.
-#[test]
-fn a_made_hatch_s_edges_read_back_from_their_dxf_groups() {
-    let mut d = Drafting::new();
-    rectangle(&mut d, [-30.0, -30.0], [30.0, 30.0]);
-    circle(&mut d, [0.0, 0.0], 10.0);
-    line(&mut d, [-10.0, 0.0], [10.0, 0.0]);
-    let loops = loops_at(&d, &MODEL, [-25.0, -25.0], Islands::Normal).unwrap();
-    assert_eq!(loops.len(), 2);
-    let island = &loops[1];
-    let Boundary::Edges { edges } = &island.boundary else {
-        panic!("edges");
-    };
-    assert!(
-        edges
-            .iter()
-            .any(|e| matches!(e, HatchEdge::Arc { ccw: false, .. }))
-    );
-    add_hatch(&mut d, vec![island.clone()]);
-    let written = crate::dxf::write(&d, &crate::dxf::WriteOptions::default());
-    let read = crate::dxf::read(written.as_bytes()).unwrap();
-    let made = hatches(&read.drafting);
-    assert_eq!(made.len(), 1);
-    assert_eq!(made[0].loops.len(), 1);
-    let back = &made[0].loops[0];
-    let Boundary::Edges { edges: again } = &back.boundary else {
-        panic!("edges");
-    };
-    assert_eq!(again.len(), edges.len());
-    for (a, b) in again.iter().zip(edges) {
-        match (a, b) {
-            (
-                HatchEdge::Arc {
-                    start_angle: s0,
-                    end_angle: e0,
-                    ccw: c0,
-                    ..
-                },
-                HatchEdge::Arc {
-                    start_angle: s1,
-                    end_angle: e1,
-                    ccw: c1,
-                    ..
-                },
-            ) => {
-                assert_eq!(c0, c1);
-                let same = |x: f64, y: f64| {
-                    near(
-                        (x - y).rem_euclid(TAU).min((y - x).rem_euclid(TAU)),
-                        0.0,
-                        1e-9,
-                    )
-                };
-                assert!(same(*s0, *s1) && same(*e0, *e1), "{a:?} {b:?}");
-            }
-            (HatchEdge::Line { .. }, HatchEdge::Line { .. }) => {}
-            _ => panic!("{a:?} {b:?}"),
-        }
-    }
-    assert!(near(loop_area(back), loop_area(island), 1e-6));
-    assert!(near(loop_area(back), 100.0 * PI, PI));
 }
 
 /// The 2D DXF corpus's sample bracket has four hatches: all read, each

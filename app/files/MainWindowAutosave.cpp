@@ -39,6 +39,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ResultCache.hpp"
+#include "../framework/SavedState.hpp"
 #include "../view/ViewController.hpp"
 #include "Autosave.hpp"
 #include "DiskChange.hpp"
@@ -93,7 +94,8 @@ void MainWindow::createAutosave() {
   m_autosave->waits = [this] { return m_documentSession->readsGiveWay(); };
   m_autosave->state = [this] {
     const QJsonObject document = queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
-    return AutosaveManager::State{document.value(QStringLiteral("modified")).toBool(),
+    // Nothing to recover of what opening the file does again (mitcad#7823).
+    return AutosaveManager::State{editedByUser(document),
                                   static_cast<quint64>(document.value(QStringLiteral("revision")).toInteger())};
   };
   m_autosave->snapshot = [this] {
@@ -143,7 +145,7 @@ void MainWindow::createAutosave() {
     const Document& source = m_inPlaceHolder ? *m_document : **m_inPlaceKept;
     const QByteArray request = compactJson({{QStringLiteral("query"), QStringLiteral("document")}});
     const QJsonObject info = parseObject(source.query(rustStr(request)));
-    return AutosaveManager::State{info.value(QStringLiteral("modified")).toBool(),
+    return AutosaveManager::State{editedByUser(info),
                                   static_cast<quint64>(info.value(QStringLiteral("revision")).toInteger())};
   };
   m_sourceAutosave->snapshot = [this] {
@@ -181,7 +183,8 @@ void MainWindow::createAutosave() {
       }
     }
   };
-  // After the dialog's OK has run: the untitled design may start again.
+  // After the dialog's OK or Apply has run: the untitled design may start
+  // again.
   m_viewController->newDesignUnitsChanged = [this] {
     QTimer::singleShot(0, this, [this] { newDesignUnitsChanged(); });
   };
@@ -221,7 +224,7 @@ void MainWindow::holdRecoveryState() {
     return;
   }
   const QJsonObject& document = m_documentSession->documentInfo();
-  m_autosave->holdState({document.value(QStringLiteral("modified")).toBool(),
+  m_autosave->holdState({editedByUser(document),
                          static_cast<quint64>(document.value(QStringLiteral("revision")).toInteger()),
                          autosaveMarker()});
   // A design edited in place here has a recovery of its own.
@@ -395,6 +398,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   }
   const QString path = session.path;
   QJsonArray messages;
+  QJsonArray unread; // the linked files not read (mitcad#7827)
   // On the worker, as a design file is opened: read, its links followed
   // when it has a file (relative to it), computed by installDocument. Not
   // marked saved: its changes are in no file yet.
@@ -420,6 +424,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
       const AttachedJob attached(*document, job);
       const QJsonObject followed = parseObject(document->command(rustStr(links)));
       messages = followed.value(QStringLiteral("messages")).toArray();
+      unread = followed.value(QStringLiteral("unread_files")).toArray();
       reportLinkedDesigns(followed, name);
     }
     return document;
@@ -458,7 +463,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
                            .arg(logname::design(name), session.savedAt.toString(Qt::ISODate));
   showHint(tr("Recovered %1. Its changes are not saved yet.").arg(name));
   // The linked files read again (mitcad#1416), after the hint.
-  showLinkMessages(messages);
+  showLinkMessages(messages, unread);
   // What its file has that this MitCad did not read, as on opening it
   // (mitcad#2587).
   if (!path.isEmpty()) {

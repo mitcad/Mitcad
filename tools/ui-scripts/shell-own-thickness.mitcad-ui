@@ -8,9 +8,7 @@
 #      the cavity 56 x 33 x 28, the wall 20256 mm3.
 #   2. Shell1 reopened: the row loaded with its 5 mm; edited to 4 mm: the
 #      cavity 56 x 34 x 28, the wall 18688 mm3.
-# Run by tools/ui-shell-own-thickness-test.sh (Linux),
-# tools/ui-windows-shell-own-thickness-test.ps1 (Windows) and
-# tools/ui-macos-shell-own-thickness-test.sh (macOS).
+# Run by tools/ui-shell-own-thickness-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

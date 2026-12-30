@@ -14,6 +14,10 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QThread>
@@ -397,6 +401,27 @@ bool MainWindow::queryWithProgress(const QString& label, const QString& stage, c
     answer = read;
   }
   return done;
+}
+
+bool MainWindow::queryKeepingWindow(const QString& label, const QString& stage, const QJsonObject& query,
+                                    const BackgroundRead& read) {
+  if (m_viewer->isPainting()) {
+    read(this->query(query)); // no event loop inside a frame of the view
+    return true;
+  }
+  Document& document = *m_document;
+  const QByteArray request = compactJson(query);
+  return m_documentSession->runReadJob(
+      label, stage,
+      [&document, &request, &read](ModelJob& job) {
+        const AttachedJob attached(document, job);
+        const QJsonDocument answer = parseJson(document.query(rustStr(request)));
+        if (job.control().is_cancelled()) {
+          throw ComputationCancelled();
+        }
+        read(answer.isArray() ? QJsonValue(answer.array()) : QJsonValue(answer.object()));
+      },
+      JobLog::WhenSlow);
 }
 
 QJsonObject MainWindow::modelPreview(const QByteArray& command, const QString& name) {

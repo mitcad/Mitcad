@@ -46,8 +46,9 @@ export XDG_CACHE_HOME=$UI_CACHE
 # that start alone (ui_start_app).
 export MITCAD_TEST_SLOW_LOG=$UI_CONFIG/ui-slow-steps.tsv
 # A design window's title: "<document> - MitCad <version>", or a trial
-# version's "<document> - MitCad Trial — <channel>" (mitcad#5973).
-UI_TITLE_PATTERN=' - MitCad ([^ ]+|Trial — [^ ]+)$'
+# version's "<document> - MitCad Trial — <channel>" (mitcad#5973); started
+# with --experimental, " Experimental" after it (mitcad#7998).
+UI_TITLE_PATTERN=' - MitCad ([^ ]+|Trial — [^ ]+)( Experimental)?$'
 UI_LAUNCHES=0
 UI_LEFT=""
 UI_STEP=""
@@ -164,6 +165,10 @@ export MITCAD_DESIGN_PRESET=hybrid
 # the tests read English texts. A test of the language passes --language,
 # which comes first.
 export MITCAD_LANGUAGE=en
+# The component picker's Standards filter starts on All, whatever country
+# the machine's locale names (mitcad#7833). A test of its start names a
+# region here, or unsets it and sets its own locale.
+export MITCAD_STANDARDS_REGION=all
 # The guard against internal identifiers in text a person sees
 # (mitcad#1741, app/framework/VisibleTextGuard.hpp): at each sync the app
 # reads every visible text and logs "Identifier in visible text: <widget's
@@ -242,23 +247,39 @@ unset MITCAD_UPDATE_URL MITCAD_UPDATE_RELEASES_URL MITCAD_UPDATE_TEST_KEY MITCAD
 # samples a user gets when its name says look or picture, when it was given a
 # picture or a folder to save for a person, or when its script, or a library,
 # a driver script or a Python script that names, reads or compares pixels or
-# is about the samples (UI_VIEW_SAMPLE_WORDS, comment lines left out). A test
-# that the rule reads wrongly says UI_VIEW_SAMPLES=4 (keep them) or
-# UI_VIEW_SAMPLES=off before it sources this file, with its reason; from
-# outside the same variable chooses for one run. A MITCAD_VIEWPORT_AA from
-# outside or set later by the test decides over all of it.
+# is about the samples (UI_VIEW_SAMPLE_WORDS, comment lines left out).
+#
+# A test without the samples also draws the view at half its width and height
+# (MITCAD_VIEWPORT_SCALE=0.5, mitcad#7624, mitcad#7633): in the Floating
+# layout the view is as large as the window, and its frames cost by their
+# pixels. The view's size, its picks and the logged places are the same. Not
+# a test that saves a picture of the view, though no check reads it, makes a
+# rendered view or is about the drawing itself (UI_VIEW_PICTURE_WORDS; a picture saved
+# only when a file is given, on a line that asks for "$SHOT", does not
+# count), nor one whose name says what the view looks like.
+#
+# A test that the rule reads wrongly says UI_VIEW_SAMPLES=4 (keep the
+# samples), off (without them, at the view's size) or half before it sources
+# this file, with its reason, as UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}:
+# from outside the same variable chooses for one run. A MITCAD_VIEWPORT_AA from
+# outside or set later by the test decides over all of it, and so does a
+# MITCAD_VIEWPORT_SCALE over the half.
 # tools/check-ui-view-samples.sh --list tells what each test gets.
 UI_VIEW_SAMPLE_WORDS='(capture|expect)-view-(image|pixel|point-pixel|smooth|stepped|background|point-tint|edge-contrast|line-[a-z]+|luminance|face-unstepped|color-[a-z]+|area)'
 UI_VIEW_SAMPLE_WORDS+='|view-(line-width|point-size|point-footprint|image-difference)|expect-(view-origin|colors-near|screen-beside-cards|screen-shows-view)|look-picture|save-library-preview'
 UI_VIEW_SAMPLE_WORDS+='|ui-image-stats|import .*zlib|(import|from) PIL|(^|[^A-Za-z_])(xwd|QImage)([^A-Za-z_]|$)|(cmp|compare|convert|identify) .*[.](png|xwd|ppm|jpg)|(^|[^A-Za-z_])(compare|convert|identify) -'
 UI_VIEW_SAMPLE_WORDS+='|Viewport MSAA|viewportAntialiasing|[Aa]nti-aliasing|[Ff]our samples|MITCAD_RECORD_LOOKUPS|motion-relief'
+UI_VIEW_PICTURE_WORDS='(^|[^A-Za-z_-])screenshot(-now|-view|-screen|-widget)?([^A-Za-z_-]|$)|--screenshot|ui_capture|ui_screenshot|model_render|"pictures"|picture of the view'
+UI_VIEW_PICTURE_WORDS+='|[.](png|jpe?g|mp4)|[Tt]humbnail|MITCAD_RENDER_|LIBGL_|GALLIUM_|GL error|MITCAD_VIEWPORT_(MOTION|LAYER)|navigation cost|region image'
 
 # ui_reads_view_pixels script...: whether a test of these scripts reads the
-# view's pixels (above). A file name with a variable in it stands for every
-# file it can name; one that is a variable alone ("$1.mitcad-ui"), for the
-# driver scripts whose names the scripts write.
+# view's pixels (above): 0 when it does, 2 when it only saves a picture of
+# the view or is about its drawing (UI_VIEW_PICTURE_WORDS), else 1. A file
+# name with a variable in it stands for every file it can name; one that is a
+# variable alone ("$1.mitcad-ui"), for the driver scripts whose names the
+# scripts write.
 ui_reads_view_pixels() {
-  local tools files=("$@") seen=" " next file name match text words="" named=0
+  local tools files=("$@") seen=" " next file name match text words="" named=0 none=1
   tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   while [ ${#files[@]} -gt 0 ]; do
     next=()
@@ -268,6 +289,11 @@ ui_reads_view_pixels() {
       [ -f "$file" ] || continue
       text=$(grep -vE '^[[:space:]]*#' "$file")
       grep -qE -e "$UI_VIEW_SAMPLE_WORDS" <<< "$text" && return 0
+      # Without the lines that ask whether a picture's file was given.
+      if [ "$none" = 1 ] && grep -vE -e '-[nz] "[$][{]?[A-Z_]*SHOTS?' <<< "$text" |
+        grep -E -e "$UI_VIEW_PICTURE_WORDS" > /dev/null; then
+        none=2
+      fi
       words+=$text$'\n'
       while IFS= read -r name; do
         case $name in
@@ -275,8 +301,10 @@ ui_reads_view_pixels() {
           '*.mitcad-ui' | '*-*.mitcad-ui') named=1; continue ;;
           *.mitcad-ui) name=ui-scripts/$name ;;
         esac
-        # The name as a pattern: unquoted on purpose.
-        for match in "$tools"/$name; do
+        # The name as a pattern: unquoted on purpose. A Python script may
+        # also be beside the driver scripts; a file that is not there is
+        # passed over above.
+        for match in "$tools"/$name "$tools"/ui-scripts/$name; do
           next+=("$match")
         done
       done < <(grep -oE '[A-Za-z0-9_.${}-]+([.]mitcad-ui|-lib[.]sh|-test[.]sh|[.]py)' <<< "$text" |
@@ -292,17 +320,18 @@ ui_reads_view_pixels() {
     fi
     files=(${next[@]+"${next[@]}"})
   done
-  return 1
+  return "$none"
 }
 
-# ui_view_samples script [arguments...]: 4 or off, what a test gets.
+# ui_view_samples script [arguments...]: 4, off (no samples) or half (no
+# samples, at half the view's width and height), what a test gets.
 ui_view_samples() {
-  local script=$1 argument name
+  local script=$1 argument name reads=0
   shift
   if [ -n "${UI_VIEW_SAMPLES:-}" ]; then
     case $UI_VIEW_SAMPLES in
-      4 | off) echo "$UI_VIEW_SAMPLES" ;;
-      *) echo "FAIL: UI_VIEW_SAMPLES is 4 or off, not $UI_VIEW_SAMPLES" >&2; return 1 ;;
+      4 | off | half) echo "$UI_VIEW_SAMPLES" ;;
+      *) echo "FAIL: UI_VIEW_SAMPLES is 4, off or half, not $UI_VIEW_SAMPLES" >&2; return 1 ;;
     esac
     return 0
   fi
@@ -311,13 +340,21 @@ ui_view_samples() {
   for argument in "$@" "${MITCAD_TEST_SHOTS:-}" "${MITCAD_TEST_PICTURES:-}"; do
     case $argument in *.png | */*) echo 4; return 0 ;; esac
   done
-  if ui_reads_view_pixels "$script"; then echo 4; else echo off; fi
+  ui_reads_view_pixels "$script" || reads=$?
+  case $reads:$name in
+    0:*) echo 4 ;;
+    2:* | *render* | *appearance* | *texture* | *colour* | *color* | *highlight* | *shading*) echo off ;;
+    *) echo half ;;
+  esac
 }
 if [ -z "${MITCAD_VIEWPORT_AA:-}" ]; then
   # The outermost script is the test (a Docked twin's names the script it
   # sources, which is read with it).
   UI_SAMPLES=$(ui_view_samples "$0" "$@") || exit 2
   [ "$UI_SAMPLES" = 4 ] || export MITCAD_VIEWPORT_AA=off
+  if [ "$UI_SAMPLES" = half ]; then
+    export MITCAD_VIEWPORT_SCALE=${MITCAD_VIEWPORT_SCALE:-0.5}
+  fi
 else
   UI_SAMPLES=""
 fi
@@ -854,11 +891,33 @@ ui_start_app() {
     ui_icons_only
   fi
   # A driver script this start gets that reads the view's pixels and that the
-  # test's text does not name (mitcad#7583): with the samples, as from here on.
-  if [ "$UI_SAMPLES" = off ] && [ -z "${UI_VIEW_SAMPLES:-}" ] && [ -n "${MITCAD_TEST_INPUT:-}" ] &&
-    ui_reads_view_pixels "$MITCAD_TEST_INPUT"; then
-    UI_SAMPLES=4
-    [ "${MITCAD_VIEWPORT_AA:-}" != off ] || unset MITCAD_VIEWPORT_AA
+  # test's text does not name (mitcad#7583): with the samples, as from here on;
+  # one that saves a picture of the view, at the view's size (mitcad#7633).
+  case $UI_SAMPLES in
+  off | half)
+    if [ -z "${UI_VIEW_SAMPLES:-}" ] && [ -n "${MITCAD_TEST_INPUT:-}" ]; then
+      local reads=0
+      ui_reads_view_pixels "$MITCAD_TEST_INPUT" || reads=$?
+      if [ "$reads" != 1 ] && [ "$UI_SAMPLES" = half ]; then
+        UI_SAMPLES=off
+        unset MITCAD_VIEWPORT_SCALE
+      fi
+      if [ "$reads" = 0 ]; then
+        UI_SAMPLES=4
+        [ "${MITCAD_VIEWPORT_AA:-}" != off ] || unset MITCAD_VIEWPORT_AA
+      fi
+    fi
+    ;;
+  esac
+  # The CAM panels in one long list, as the tests were written, unless the
+  # test is about their tabs (UI_PANEL_TABS=1).
+  # A new profile gets what the app writes into one itself (DesignSwitch.cpp:
+  # Ctrl+Tab's order): with a setting in it, it would pass for an old one.
+  if [ "${UI_PANEL_TABS:-0}" != 1 ]; then
+    local conf=$UI_CONFIG/Mitcad/Mitcad.conf
+    mkdir -p "$UI_CONFIG/Mitcad"
+    [ -s "$conf" ] || printf '[documents]\ndesignSwitchOrder=recent\n' > "$conf"
+    grep -q '^\[panelTabs\]' "$conf" || printf '\n[panelTabs]\non=false\n' >> "$conf"
   fi
   # Ignore windows from other instances. Xvfb can reuse a closed window's
   # XID when the next AppImage process opens, so record the PID too.
@@ -1442,8 +1501,7 @@ ui_panel_reveal() {
   # C2@O2", CutTargetsPanel::places, mitcad#5866), logged among the places
   # of the panel that holds it: the panel whose view was logged last. A row
   # logged at the view's last pixels is under the panel's OK row (Extrude's
-  # Along row, mitcad#5760, put Part B's row 3 px above it in
-  # ui-cut-owner-only), and a click there reached no row.
+  # Along row, mitcad#5760, put a row 3 px above it), and a click there reached no row.
   if [[ $1 =~ ^Panel\ (.+)\ (input|action|mark)\ [^\ ]+$ ]] || [[ $1 =~ ^Panel\ (.+)\ result\  ]] ||
     [[ $1 =~ ^Panel\ (.+)\ parameters$ ]]; then
     panel=${BASH_REMATCH[1]}

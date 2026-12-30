@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A crash inside the geometry kernel is the feature's error and not the end
+# of the application (mitcad#1422), on a design with a fillet opened with
+# MITCAD_TEST_OCCT_CRASH=fillet: the report offered is an error's, declined,
+# Fillet1 failed and the application goes on. Run by
+# tools/ui-windows-crash-reports-test.ps1: on Windows the application's crash
+# handler is asked before the kernel's.
+expect-ever 'View area'
+focus-dialog '^Error Report$' 60
+expect-ever '^Error report offered [(]error[)]: '
+button '^Don.t Send$'
+focus-main
+wait-idle 60
+expect-ever '^Failed features: Fillet1: fillet: '
+expect-never 'TestDriver: FAIL'

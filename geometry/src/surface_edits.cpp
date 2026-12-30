@@ -55,6 +55,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "mitcad/geometry/surfaces.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "moved_seams.hpp"
@@ -86,11 +87,12 @@ std::vector<std::vector<TopoDS_Shape>> connected_faces(const TopoDS_Shape& shape
   };
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edges);
+  detail::DistanceTo to_cutter(cutter);
   for (int e = 1; e <= edges.Extent(); ++e) {
     // The cut: an edge on the cutting tool parts the faces at it.
     const BRepAdaptor_Curve curve(TopoDS::Edge(edges.FindKey(e)));
     const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
-    BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeVertex(middle).Shape(), cutter);
+    const BRepExtrema_DistShapeShape& gap = to_cutter.measure(middle);
     if (gap.IsDone() && gap.Value() <= within) {
       continue;
     }
@@ -291,6 +293,7 @@ OnSurface curves_on_surface(const TopoDS_Shape& body, const std::vector<Path>& c
   OnSurface on;
   BRep_Builder builder;
   std::vector<TopoDS_Wire> wires;
+  detail::DistanceTo to_body(body);
   for (const Path& chain : chains) {
     const TopoDS_Wire wire = detail::path_wire(chain);
     for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next()) {
@@ -302,7 +305,7 @@ OnSurface curves_on_surface(const TopoDS_Shape& body, const std::vector<Path>& c
         const double t =
             curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / kSamples;
         const gp_Pnt p = curve.Value(t);
-        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Shape(), body);
+        const BRepExtrema_DistShapeShape& distance = to_body.measure(p);
         if (!distance.IsDone()) {
           throw std::runtime_error("the curve could not be measured against the surface");
         }
@@ -697,10 +700,11 @@ ShapePtr split_faces_along_curves(const Shape& body, const std::vector<std::stri
     }
     std::vector<TopoDS_Shape> parts;
     const double within = std::max(1.0e-5, 2.0 * on.tolerance);
+    detail::DistanceTo to_targets(targets);
     for (TopExp_Explorer it(clip.Shape(), TopAbs_EDGE); it.More(); it.Next()) {
       const BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
       const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
-      BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeVertex(middle).Shape(), targets);
+      const BRepExtrema_DistShapeShape& gap = to_targets.measure(middle);
       if (gap.IsDone() && gap.Value() <= within) {
         parts.push_back(it.Current());
       }

@@ -134,18 +134,13 @@ fn on_mount_face(face: &FrameAt, hole: &FrameAt) -> bool {
         && norm(cross(axis, normal)) <= SQUARE.sqrt()
 }
 
-/// The mount frames a component is mounted by (mitcad#6095): its face frame
-/// and its hole frames with a diameter, among its `frames`. `face` and
-/// `holes` name the ones wanted. Without `face` it is the first face frame
-/// that has mount holes ([`on_mount_face`]), and without `holes` they are
-/// those of the face used, so that a pin's or a bore's frame is no screw
-/// hole and a component with two mount faces lies on the one with the holes.
-/// When no face frame has a hole: the first face frame and every hole.
-/// The face is None when there is none (of the name wanted).
-pub fn mount_frames_used<'a>(
+/// [`Document::mount_frames_used`] among `frames`; `belongs` tells whether a
+/// hole's frame is one of a face's.
+fn face_and_holes<'a>(
     frames: &'a [FrameAt],
     face: Option<&str>,
     holes: Option<&[String]>,
+    belongs: impl Fn(&FrameAt, &FrameAt) -> bool,
 ) -> (Option<&'a FrameAt>, Vec<&'a FrameAt>) {
     let faces: Vec<&FrameAt> = frames
         .iter()
@@ -159,7 +154,7 @@ pub fn mount_frames_used<'a>(
     let with_holes = faces
         .iter()
         .copied()
-        .find(|f| found.iter().any(|h| on_mount_face(f, h)));
+        .find(|f| found.iter().any(|h| belongs(f, h)));
     let used = match face {
         Some(wanted) => faces.iter().copied().find(|f| f.frame.spec.name == wanted),
         None => with_holes.or_else(|| faces.first().copied()),
@@ -168,7 +163,7 @@ pub fn mount_frames_used<'a>(
         && holes.is_none()
         && with_holes.is_some()
     {
-        found.retain(|h| on_mount_face(used, h));
+        found.retain(|h| belongs(used, h));
     }
     (used, found)
 }
@@ -259,6 +254,30 @@ fn slot_on(curves: &[CurveGeometry], on: &MountFace, seed: &CurveGeometry) -> Op
     Some((add(centre, scale(on.normal, along)), width))
 }
 
+/// A shape's edges with their curves, named where the kernel names them.
+pub(super) fn listed_edges_of<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+) -> Vec<(Option<String>, CurveGeometry)> {
+    match kernel.edge_geometries(shape) {
+        Ok(listed) => listed,
+        Err(_) => kernel
+            .edges(shape)
+            .map(|edges| {
+                edges
+                    .into_iter()
+                    .filter_map(|info| {
+                        let name = info.name?;
+                        let edge = name.parse::<EdgeName>().ok()?;
+                        let curve = kernel.edge_geometry(shape, &edge).ok()?;
+                        Some((Some(name), curve))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
 impl<K: Kernel> Document<K> {
     /// The components a component holds, it first, down through its
     /// occurrences.
@@ -331,7 +350,8 @@ impl<K: Kernel> Document<K> {
         self.check_mount_body(component, *body)?;
         let mut r = self.resolver();
         let shape = r.shape(*body).map_err(invalid)?;
-        let found = crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+        let found =
+            crate::features::renamed::face_for(&mut r, (*body, &shape), face).map_err(invalid)?;
         let kernel = self.kernel();
         match kernel.face_geometry(&shape, &found) {
             Ok(SurfaceGeometry::Plane { .. }) => {}
@@ -397,8 +417,8 @@ impl<K: Kernel> Document<K> {
                 self.check_mount_body(component, *body)?;
                 let mut r = self.resolver();
                 let shape = r.shape(*body).map_err(invalid)?;
-                let found =
-                    crate::features::renamed::edge_for(&mut r, &shape, edge).map_err(invalid)?;
+                let found = crate::features::renamed::edge_for(&mut r, (*body, &shape), edge)
+                    .map_err(invalid)?;
                 let curve = self
                     .kernel()
                     .edge_geometry(&shape, &found)
@@ -437,8 +457,8 @@ impl<K: Kernel> Document<K> {
                 self.check_mount_body(component, *body)?;
                 let mut r = self.resolver();
                 let shape = r.shape(*body).map_err(invalid)?;
-                let found =
-                    crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+                let found = crate::features::renamed::face_for(&mut r, (*body, &shape), face)
+                    .map_err(invalid)?;
                 let cylinder = self.kernel().face_cylinder(&shape, &found).map_err(|_| {
                     invalid(
                         "a mount hole is a round edge or a hole's round face; the face picked \
@@ -502,27 +522,9 @@ impl<K: Kernel> Document<K> {
 
     /// A body's edges with their curves, named where the kernel names them.
     pub(super) fn listed_edges(&self, body: BodyUid) -> Vec<(Option<String>, CurveGeometry)> {
-        let Some(shape) = self.body_shape(body) else {
-            return Vec::new();
-        };
-        let kernel = self.kernel();
-        match kernel.edge_geometries(shape) {
-            Ok(listed) => listed,
-            Err(_) => kernel
-                .edges(shape)
-                .map(|edges| {
-                    edges
-                        .into_iter()
-                        .filter_map(|info| {
-                            let name = info.name?;
-                            let edge = name.parse::<EdgeName>().ok()?;
-                            let curve = kernel.edge_geometry(shape, &edge).ok()?;
-                            Some((Some(name), curve))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-        }
+        self.body_shape(body)
+            .map(|shape| listed_edges_of(self.kernel(), shape))
+            .unwrap_or_default()
     }
 
     /// A body's edge curves (for its slots).
@@ -672,11 +674,55 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Whether a component has its mount setup: a face frame and at least
-    /// one hole frame with a diameter to mount it by ([`mount_frames_used`]).
+    /// one hole frame with a diameter to mount it by
+    /// ([`Document::mount_frames_used`]).
     pub fn has_mount_setup(&self, component: ComponentUid) -> bool {
         let frames = self.frames_under(component);
-        let (face, holes) = mount_frames_used(&frames, None, None);
+        let (face, holes) = self.mount_frames_used(component, &frames, None, None);
         face.is_some() && !holes.is_empty()
+    }
+
+    /// The mount frames a component is mounted by (mitcad#6095): its face
+    /// frame and its hole frames with a diameter, among its `frames`. `face`
+    /// and `holes` name the ones wanted. Without `face` it is the first face
+    /// frame that has mount holes, and without `holes` they are those of the
+    /// face used, so that a pin's or a bore's frame is no screw hole and a
+    /// component with two mount faces lies on the one with the holes. A
+    /// face's holes are those in its plane ([`on_mount_face`]) on parts that
+    /// no joint moves against the face's (mitcad#7928): of a hinge lying
+    /// flat, the holes of one leaf. When no face frame has a hole: the first
+    /// face frame and every hole. The face is None when there is none (of
+    /// the name wanted).
+    pub fn mount_frames_used<'a>(
+        &self,
+        component: ComponentUid,
+        frames: &'a [FrameAt],
+        face: Option<&str>,
+        holes: Option<&[String]>,
+    ) -> (Option<&'a FrameAt>, Vec<&'a FrameAt>) {
+        face_and_holes(frames, face, holes, |f, h| {
+            on_mount_face(f, h) && !self.frames_move_apart(component, &f.frame, &h.frame)
+        })
+    }
+
+    /// Whether the joints in `component`, or in a part of it that holds
+    /// both, let the parts two of its mount frames are on move against each
+    /// other ([`DocState::parts_move_apart`]).
+    fn frames_move_apart(&self, component: ComponentUid, a: &MountFrame, b: &MountFrame) -> bool {
+        let shared = a.path.iter().zip(&b.path).take_while(|(a, b)| a == b);
+        let level = shared.count();
+        let parent = match level.checked_sub(1).map(|last| a.path[last]) {
+            None => component,
+            Some(holder) => match self.state.assembly.occurrence(holder) {
+                Some(o) => o.component,
+                None => return false,
+            },
+        };
+        self.state.parts_move_apart(
+            parent,
+            a.path.get(level).copied(),
+            b.path.get(level).copied(),
+        )
     }
 
     /// Sets a component up for Mount Component (mitcad#4345, see the
@@ -952,7 +998,8 @@ impl<K: Kernel> Document<K> {
         self.check_mount_body(component, *body)?;
         let mut r = self.resolver();
         let shape = r.shape(*body).map_err(invalid)?;
-        let found = crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+        let found =
+            crate::features::renamed::face_for(&mut r, (*body, &shape), face).map_err(invalid)?;
         let cylinder = self.kernel().face_cylinder(&shape, &found).map_err(|_| {
             invalid("a shaft is mounted by its round face; the face picked is not round")
         })?;
@@ -1001,8 +1048,8 @@ impl<K: Kernel> Document<K> {
             GeomRef::Face { body, face } => {
                 let mut r = self.resolver();
                 let shape = r.shape(*body).map_err(invalid)?;
-                let found =
-                    crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+                let found = crate::features::renamed::face_for(&mut r, (*body, &shape), face)
+                    .map_err(invalid)?;
                 let cylinder = self
                     .kernel()
                     .face_cylinder(&shape, &found)
@@ -1048,8 +1095,8 @@ impl<K: Kernel> Document<K> {
             GeomRef::Edge { body, edge } => {
                 let mut r = self.resolver();
                 let shape = r.shape(*body).map_err(invalid)?;
-                let found =
-                    crate::features::renamed::edge_for(&mut r, &shape, edge).map_err(invalid)?;
+                let found = crate::features::renamed::edge_for(&mut r, (*body, &shape), edge)
+                    .map_err(invalid)?;
                 let kernel = self.kernel();
                 let CurveGeometry::Circle {
                     center,

@@ -162,6 +162,7 @@
     "titanium/ti-6al-4v/grade_5": {"value": 9.0, "source": "timet-2"},
     "titanium/ti-6al-4v_eli/grade_23": {"value": 9.0, "source": "timet-2"},
     "titanium/ti-5-1-1-1/grade_32": {"value": 8.7, "source": "timet-3"},
+    "wood/beech": {"value": 3, "source": "engineering-toolbox-2"},
     "wood/birch": {"value": 3, "source": "engineering-toolbox-2"},
     "wood/cedar": {"value": 3, "source": "engineering-toolbox-2"},
     "wood/cherry": {"value": 3, "source": "engineering-toolbox-2"},

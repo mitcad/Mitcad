@@ -10,9 +10,7 @@
 #      modules, the dedendum and the pinion's pitch radius).
 #   3. Housing checked, OK makes the drive in one undo step; the model's
 #      drive has the ratio 2 and a housing of 4 mm walls (twice the module).
-# Run by tools/ui-build-gear-drive-test.sh (Linux),
-# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
-# tools/ui-macos-build-gear-drive-test.sh (macOS).
+# Run by tools/ui-build-gear-drive-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

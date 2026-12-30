@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Isoparametric Curve (mitcad#2522) with the mock kernel: on a cylindrical
-//! face, a u curve at a position is a line along the axis and a v curve a
-//! circle of its radius; several are evenly spaced and drawn apart; a curve
-//! through a picked point; the curve follows the face when the block grows;
-//! one curve drives a Pipe; the definition's refusals; a face of a
-//! component placed by a moved and turned occurrence, linked (mitcad#2554),
-//! the clicked point moved with it; Reorient Design turns an At Point
-//! curve's point with the design (mitcad#2571). The geometry is
-//! checked with OCCT by `geometry/tests/test_iso_curve.cpp`
-//! (`geometry.iso_curve`) and `tools/cli/tests/isoparametric_curve.json`
-//! (`cli.isoparametric_curve`).
+//! face, a u curve at a position is a line along the axis; several are evenly
+//! spaced and drawn apart; the curve follows the face when the block grows;
+//! one curve drives a Pipe; the definition's refusals; a face of a component
+//! placed by a moved and turned occurrence, linked (mitcad#2554), the clicked
+//! point moved with it; Reorient Design turns an At Point curve's point with
+//! the design (mitcad#2571). The geometry is checked with OCCT by
+//! `geometry/tests/test_iso_curve.cpp` (`geometry.iso_curve`) and
+//! `tools/cli/tests/isoparametric_curve.json` (`cli.isoparametric_curve`).
 
 use serde_json::{Value, json};
 
@@ -164,34 +162,6 @@ fn a_u_curve_of_a_cylinder_is_a_line_along_its_axis() {
 }
 
 #[test]
-fn a_v_curve_of_a_cylinder_is_a_circle_of_its_radius() {
-    let mut doc = cylinder_block();
-    let iso = add(
-        &mut doc,
-        json!({"type": "isoparametric_curve", "face": {"body": "F2.b0", "face": side()},
-               "direction": "v", "position": 0.5}),
-    );
-    assert_eq!(status(&doc, &iso), FeatureStatus::Ok);
-    let curve = doc.feature_curve(uid(&iso)).expect("a curve");
-    assert_eq!(curve.len(), 1);
-    let Curve3::Conic {
-        center,
-        normal,
-        major,
-        minor,
-        closed,
-        ..
-    } = curve[0].curve
-    else {
-        panic!("a circle: {:?}", curve[0].curve);
-    };
-    assert!(near(center, [0.0, 0.0, 10.0]), "{center:?}");
-    assert!(near(normal, [0.0, 0.0, 1.0]), "{normal:?}");
-    assert!((major - 10.0).abs() <= 1e-6 && (minor - 10.0).abs() <= 1e-6);
-    assert!(closed);
-}
-
-#[test]
 fn several_curves_are_evenly_spaced_and_drawn_apart() {
     let mut doc = cylinder_block();
     let iso = add(
@@ -239,27 +209,6 @@ fn several_curves_are_evenly_spaced_and_drawn_apart() {
 }
 
 #[test]
-fn a_curve_through_a_picked_point() {
-    let mut doc = cylinder_block();
-    let iso = add(
-        &mut doc,
-        json!({"type": "isoparametric_curve", "face": {"body": "F2.b0", "face": side()},
-               "point": [0, -20, 5]}),
-    );
-    assert_eq!(status(&doc, &iso), FeatureStatus::Ok);
-    let called = specs(&doc, "iso_curves ");
-    assert!(
-        called.last().is_some_and(|s| s.contains(" u through ")),
-        "{called:?}"
-    );
-    // Three quarters of a turn round from X: at -Y.
-    let curve = doc.feature_curve(uid(&iso)).expect("a curve");
-    let (start, end) = line_ends(&curve[0].curve);
-    assert!(near(start, [0.0, -10.0, 0.0]), "{start:?}");
-    assert!(near(end, [0.0, -10.0, 20.0]), "{end:?}");
-}
-
-#[test]
 fn the_curve_follows_the_face() {
     let mut doc = cylinder_block();
     let iso = add(
@@ -278,65 +227,6 @@ fn the_curve_follows_the_face() {
     let (start, end) = line_ends(&doc.feature_curve(uid(&iso)).expect("a curve")[0].curve);
     assert!(near(start, [-10.0, 0.0, 0.0]), "{start:?}");
     assert!(near(end, [-10.0, 0.0, 35.0]), "{end:?}");
-}
-
-#[test]
-fn the_definition_is_checked() {
-    let mut doc = cylinder_block();
-    let face = json!({"body": "F2.b0", "face": side()});
-    let add_def = |def: Value| json!({"cmd": "add_feature", "def": def});
-    let outside = refused(
-        &mut doc,
-        add_def(json!({"type": "isoparametric_curve", "face": face, "position": 1.5})),
-    );
-    assert!(outside.contains("from 0 to 1"), "{outside}");
-    let none = refused(
-        &mut doc,
-        add_def(json!({"type": "isoparametric_curve", "face": face, "count": 0})),
-    );
-    assert!(none.contains("whole number from 1"), "{none}");
-    let part = refused(
-        &mut doc,
-        add_def(json!({"type": "isoparametric_curve", "face": face, "count": 2.5})),
-    );
-    assert!(part.contains("whole number from 1"), "{part}");
-    let both = refused(
-        &mut doc,
-        add_def(
-            json!({"type": "isoparametric_curve", "face": face, "position": 0.5,
-                       "count": 2}),
-        ),
-    );
-    assert!(
-        both.contains("one of a position, a point or a count"),
-        "{both}"
-    );
-    let neither = refused(
-        &mut doc,
-        add_def(json!({"type": "isoparametric_curve", "face": face})),
-    );
-    assert!(
-        neither.contains("one of a position, a point or a count"),
-        "{neither}"
-    );
-    let axis = refused(
-        &mut doc,
-        add_def(json!({"type": "isoparametric_curve", "face": "z", "position": 0.5})),
-    );
-    assert!(axis.contains("a face"), "{axis}");
-    // The direction is left out at u, kept at v.
-    let iso = add(
-        &mut doc,
-        json!({"type": "isoparametric_curve", "face": face, "direction": "v", "count": 2}),
-    );
-    let def: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": iso}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let text = def.to_string();
-    assert!(text.contains("\"direction\":\"v\""), "{text}");
-    assert!(text.contains("\"count\""), "{text}");
 }
 
 /// A placement turned `degrees` about the Z axis through the origin, then

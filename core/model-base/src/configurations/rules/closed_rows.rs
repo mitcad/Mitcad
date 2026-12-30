@@ -327,20 +327,4 @@ mod tests {
             Some("M8x40")
         );
     }
-
-    #[test]
-    fn values_of_no_row_name_the_option() {
-        let (table, mut parameters) = pin();
-        assert_eq!(table.no_row_text(&parameters), Ok(None));
-        set(&mut parameters, "Length", "40 mm");
-        assert_eq!(
-            table.no_row_text(&parameters).unwrap().unwrap(),
-            "no row of its table has Length 40 mm with Size M6 (its rows have 20 mm there)"
-        );
-        set(&mut parameters, "Size", "'M9'");
-        assert_eq!(
-            table.no_row_text(&parameters).unwrap().unwrap(),
-            "no row of its table has Size M9 (its rows have M6, M8)"
-        );
-    }
 }

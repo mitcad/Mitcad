@@ -28,6 +28,9 @@ std::vector<StartupPreference> differingStartupPreferences(const StartupPreferen
   if (a.iconSize != b.iconSize) {
     differing.push_back(StartupPreference::IconSize);
   }
+  if (a.panelIconSize != b.panelIconSize) {
+    differing.push_back(StartupPreference::PanelIconSize);
+  }
   if (a.fontFamily != b.fontFamily) {
     differing.push_back(StartupPreference::Font);
   }
@@ -64,6 +67,8 @@ QString startupPreferenceId(StartupPreference preference) {
     return QStringLiteral("text size");
   case StartupPreference::IconSize:
     return QStringLiteral("icon size");
+  case StartupPreference::PanelIconSize:
+    return QStringLiteral("command panel icon size");
   case StartupPreference::Font:
     return QStringLiteral("font");
   case StartupPreference::Layout:

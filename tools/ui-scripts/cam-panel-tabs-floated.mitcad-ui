@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# The CAM panels' tabs (app/COMMANDS-3.md "Tabs of the CAM panels") in the
+# Command panel floated as a window of its own, too low for five tabs under
+# one another, the input script of tools/ui-cam-panel-tabs-test.sh in its
+# Docked run: the tab shown stands for all of them, a click on it lists
+# them, and one chosen there is shown; made higher, all stand again.
+expect-ever 'View area'
+wait-idle
+dock-float commandDock 560 60 420 230
+expect-dock-area commandDock floating
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_adaptive_3d
+wait-log '^Command 3D Adaptive Clearing started'
+wait-log '^Panel 3D Adaptive Clearing tabs: list, geometry at [0-9]+,[0-9]+$' 10
+wait-idle
+expect-widget-property panelTab_geometry toolTip "Shows the panel's other tabs"
+expect-widget-property panelTab_heights visible false
+mark
+button '.*' panelTab_geometry
+popup 'Heights'
+wait-log '^Panel 3D Adaptive Clearing tab heights$' 10
+wait-idle
+expect-widget-property panelTab_heights visible true
+expect-widget-property panelTab_heights checked true
+expect-widget-property panelTab_geometry visible false
+
+mark
+dock-float commandDock 560 60 420 620
+wait-log '^Panel 3D Adaptive Clearing tabs: geometry at .*, moves at -?[0-9]+,-?[0-9]+$' 10
+expect-widget-property panelTab_geometry visible true
+expect-widget-property panelTab_heights checked true
+key Escape
+wait-idle

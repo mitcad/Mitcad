@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Linear Dimension and Radial Dimension (mitcad#7919) for tools/ui-scripts/face-dimensions.mitcad-ui: a base 60 x 40 x 10 (Box1 F1, its top F1:top), on its left half a block 30 x 40 x 20 joined to it (Box2 F2, its top F2:top at Z 30, 20 above the base's), and on its right half a boss of radius 5, 10 high (Cylinder1 F3, its wall F3:side0). One body, F1.b0, 48785.398163 mm3."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "fixed", "origin": [0, 0, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [0, 0], "length": 30, "width": 40, "height": 20, "operation": "join"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [45, 20], "diameter": 10, "height": 10, "operation": "join"}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 48785.39816339745, "has_face": "F1:top"}},
+  {"expect": {"body": "F1.b0", "has_face": "F2:top"}},
+  {"expect": {"body": "F1.b0", "has_face": "F3:side0"}}
+]

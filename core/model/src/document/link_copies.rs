@@ -19,9 +19,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::board_link::board_digest;
-use super::components::{
-    digest, followed_link, link_root, normalized, relative_path, resolve_path,
-};
+use super::components::{followed_link, link_root, normalized, relative_path, resolve_path};
+use super::design_digest::digest_now;
 use super::{DocState, ModelError, invalid};
 use crate::assembly::ExternalLink;
 
@@ -451,7 +450,7 @@ impl LinkedCopies {
         let after = self.texts.get(&file)?;
         let digest_of = |text: &str, file: &Path| match &link.board {
             Some(options) => board_digest(text, file, options),
-            None => digest(text),
+            None => digest_now(&link.digest, text),
         };
         (digest_of(before, &file) == link.digest).then(|| digest_of(after, copy))
     }

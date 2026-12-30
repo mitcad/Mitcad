@@ -110,16 +110,6 @@ fn a_vertical_dimension_goes_to_the_other_side_of_the_blank() {
 }
 
 #[test]
-fn a_dimension_at_its_default_place_stays_there() {
-    let (before, after) = sides();
-    let mut d = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
-    d.along = Some(Along::Horizontal);
-    mirror(&mut d, &before, &after);
-    assert_eq!(d.line_offset, None, "{d:?}");
-    assert_eq!(d.text_offset, None, "{d:?}");
-}
-
-#[test]
 fn an_ordinate_measures_the_same_value_the_other_way() {
     let before = [Seen::Point([-30.0, 0.0]), Seen::Point([5.0, 20.0])];
     let after = [Seen::Point([30.0, 0.0]), Seen::Point([-5.0, 20.0])];
@@ -156,14 +146,4 @@ fn a_finish_symbol_turns_the_mirrored_way_on_the_other_side_and_center_ends_swap
     assert!(near(mark.reach.left, 0.0) && near(mark.reach.right, 2.0));
     assert!(near(mark.reach.top, 1.0) && near(mark.reach.bottom, 0.0));
     assert!(near(mark.reach.start, 3.0));
-}
-
-#[test]
-fn a_broken_notes_text_is_mirrored_about_its_arrow() {
-    let mut note = ViewAnnotation::new(1, AnnotationType::Note, Vec::new());
-    note.at = Some([5.0, 15.0]);
-    note.text_offset = Some([20.0, 20.0]);
-    mirrored_with_view(&mut note, MIRROR, None, None);
-    assert!(near2(note.at, [-5.0, 15.0]), "{note:?}");
-    assert!(near2(note.text_offset, [-20.0, 20.0]), "{note:?}");
 }

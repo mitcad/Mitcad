@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! What a study's beams and shells take from the design besides their
-//! bodies' surfaces (mitcad#4809; reference/simulation.md "Simulation studies: BUILD
-//! joints, sheet metal shells and member diagrams"): the joints BUILD placed
+//! bodies' surfaces (mitcad#4809; reference/simulation.md "Simulation: BUILD joints,
+//! shells and members"): the joints BUILD placed
 //! its parts with, between the study's bodies, each rigid, pinned or
 //! sliding by the motions it leaves free; and a sheet metal body's
 //! mid-surface from its sheet metal model (its Sheet Rules' thickness, its

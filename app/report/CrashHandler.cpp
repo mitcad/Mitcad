@@ -60,7 +60,6 @@ char g_header[kTextSize];  // the report's first lines (process, version, ...)
 char g_process[64];        // "app", "import-worker", ...
 char g_directory[kPathSize];
 #ifdef _WIN32
-constexpr DWORD kCxxException = 0xE06D7363; // MSVC's C++ exception ("msc")
 wchar_t g_directoryWide[kPathSize];
 wchar_t g_dumpDirectoryWide[kPathSize]; // where minidumps go (mitcad#1896)
 wchar_t g_symbolPath[kPathSize]; // the executable's folder, where its PDB file is
@@ -80,6 +79,7 @@ static_assert(sizeof(std::atomic<int>) == sizeof(std::uint32_t) &&
               "the crash module reads them as 32 bits");
 // What the crash module reads of this process (CrashMemory.hpp).
 CrashMemory g_memory{};
+bool g_moduleRegistered = false; // Windows knows the crash module for this process
 #endif
 
 // Bounded string copy that always terminates.
@@ -392,32 +392,8 @@ DWORD WINAPI dumpAbort(void*) {
 }
 
 const char* exceptionName(DWORD code) {
-  switch (code) {
-  case EXCEPTION_ACCESS_VIOLATION:
-    return "EXCEPTION_ACCESS_VIOLATION";
-  case EXCEPTION_STACK_OVERFLOW:
-    return "EXCEPTION_STACK_OVERFLOW";
-  case EXCEPTION_ILLEGAL_INSTRUCTION:
-    return "EXCEPTION_ILLEGAL_INSTRUCTION";
-  case EXCEPTION_INT_DIVIDE_BY_ZERO:
-    return "EXCEPTION_INT_DIVIDE_BY_ZERO";
-  case EXCEPTION_IN_PAGE_ERROR:
-    return "EXCEPTION_IN_PAGE_ERROR";
-  case EXCEPTION_PRIV_INSTRUCTION:
-    return "EXCEPTION_PRIV_INSTRUCTION";
-  case EXCEPTION_DATATYPE_MISALIGNMENT:
-    return "EXCEPTION_DATATYPE_MISALIGNMENT";
-  // A fatal check of a library's own (Chromium's CHECK and NOTREACHED end
-  // with int3; mitcad#2802 was reported as a plain EXCEPTION).
-  case EXCEPTION_BREAKPOINT:
-    return "EXCEPTION_BREAKPOINT";
-  case kCxxException:
-    return "CXX_EXCEPTION";
-  default: {
-    const char* name = failFastSignal(code);
-    return name != nullptr ? name : "EXCEPTION";
-  }
-  }
+  const char* name = exceptionSignal(code);
+  return name != nullptr ? name : "EXCEPTION";
 }
 
 // An unhandled C++ exception (mitcad#773). MSVC throws it as the SEH
@@ -586,6 +562,40 @@ DWORD WINAPI reportCrash(void* parameter) {
   return 0;
 }
 
+// Takes the heap's lock and gives it back. A thread that starts needs the
+// heap itself too, before it comes here.
+DWORD WINAPI askHeap(void*) {
+  const HANDLE heap = GetProcessHeap();
+  if (HeapLock(heap) != FALSE) {
+    HeapUnlock(heap);
+  }
+  return 0;
+}
+
+// Whether another thread of this process can write the report: not when the
+// crashed thread holds the heap's lock, as after a fault inside the heap's
+// own code on a damaged block (mitcad#7667). The lock is not given back, so
+// the reporting thread would wait for it until its time is up.
+bool canReportHere() {
+  const HANDLE asking = CreateThread(nullptr, 64 * 1024, askHeap, nullptr, 0, nullptr);
+  if (asking == nullptr) {
+    return true; // not known
+  }
+  const bool answered = WaitForSingleObject(asking, 3000) == WAIT_OBJECT_0;
+  CloseHandle(asking);
+  return answered;
+}
+
+// Ends the process and leaves its report and minidump to the crash module,
+// which needs nothing of this process but its memory: RaiseFailFastException
+// gives the exception as it is to Windows Error Reporting, past every
+// handler. Comes back only without the module.
+void leaveToModule(EXCEPTION_POINTERS* info) {
+  if (g_moduleRegistered && info != nullptr && info->ExceptionRecord != nullptr) {
+    RaiseFailFastException(info->ExceptionRecord, info->ContextRecord, 0);
+  }
+}
+
 LONG WINAPI onException(EXCEPTION_POINTERS* info) {
   if (g_entered.exchange(1) == 0) {
     Crash crash{};
@@ -593,6 +603,9 @@ LONG WINAPI onException(EXCEPTION_POINTERS* info) {
     crash.signal = exceptionName(record != nullptr ? record->ExceptionCode : 0);
     if (record != nullptr && record->ExceptionCode == kCxxException) {
       noteCxxException(*record);
+    }
+    if (!canReportHere()) {
+      leaveToModule(info);
     }
     char digits[32];
     copy(crash.address, sizeof crash.address, "0x");
@@ -605,10 +618,13 @@ LONG WINAPI onException(EXCEPTION_POINTERS* info) {
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &crash.thread, 0, FALSE,
                     DUPLICATE_SAME_ACCESS);
     // On a thread of its own: little may be left of this one's stack (a
-    // stack overflow). A report that does not finish in time is left out.
+    // stack overflow). A report that does not finish in time is left to the
+    // crash module.
     HANDLE reporter = CreateThread(nullptr, 256 * 1024, reportCrash, &crash, 0, nullptr);
     if (reporter != nullptr) {
-      WaitForSingleObject(reporter, 60000);
+      if (WaitForSingleObject(reporter, 60000) != WAIT_OBJECT_0 && g_reportWritten == 0) {
+        leaveToModule(info);
+      }
       CloseHandle(reporter);
     } else {
       reportCrash(&crash);
@@ -736,7 +752,7 @@ void registerCrashModule() {
   g_memory.dumpWritten = &g_dumpWritten;
   const DWORD ignored = 0; // the value's name is what counts
   RegSetKeyValueW(HKEY_CURRENT_USER, kCrashModuleKey, path, REG_DWORD, &ignored, sizeof ignored);
-  WerRegisterRuntimeExceptionModule(path, &g_memory);
+  g_moduleRegistered = SUCCEEDED(WerRegisterRuntimeExceptionModule(path, &g_memory));
 }
 
 #else // POSIX
@@ -1061,6 +1077,14 @@ void endByHeapCorruption() {
   }
 }
 
+// A fault while this thread holds the heap's lock, as inside the heap's own
+// code on a damaged block it does not find damaged first (mitcad#7667).
+void endByHeapFault() {
+  HeapLock(GetProcessHeap());
+  volatile int* volatile nowhere = nullptr;
+  *nowhere = 0;
+}
+
 void endByInvalidParameter() {
   std::FILE* volatile none = nullptr;
   static_cast<void>(_fileno(none));
@@ -1106,6 +1130,7 @@ constexpr TestEnd kTestEnds[] = {
     {"pure-call", endByPureCall},
     {"stack-overflow", endByStackOverflow},
     {"abort", endByAbort},
+    {"heap-fault", endByHeapFault},
 };
 
 } // namespace

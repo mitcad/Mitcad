@@ -14,9 +14,7 @@
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. The clicks stay within x -25..25 mm, y -20..20 mm: the free
 # part of the view after the fit also in session 0's 1024x768 window on
-# Windows. Run by tools/ui-sketch-extend-to-meet-test.sh (Linux),
-# tools/ui-windows-sketch-extend-to-meet-test.ps1 (Windows) and
-# tools/ui-macos-sketch-extend-to-meet-test.sh (macOS).
+# Windows. Run by tools/ui-sketch-extend-to-meet-test.sh (Linux).
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

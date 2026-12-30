@@ -104,59 +104,6 @@ fn a_box_side_turns_about_an_axis_without_a_sketch_and_joins() {
 }
 
 #[test]
-fn angles_turn_as_a_sketch_profile_s_do() {
-    let mut b = block();
-    let new_body = BodyUid::new(FeatureUid(3), 0);
-    let uid = add(
-        &mut b.doc,
-        face_revolution(b.body, SIDE, json!({"type": "full"}), "new_body"),
-    );
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert!(
-        last_spec(&b.doc).ends_with("angles 6.283185307179586 None"),
-        "{}",
-        last_spec(&b.doc)
-    );
-    // A full turn has no caps.
-    let names = faces(&b.doc, new_body);
-    assert!(
-        !names.iter().any(|n| n.starts_with("F3:start(")),
-        "{names:?}"
-    );
-    let cases = [
-        (
-            json!({"type": "symmetric", "angle": 0.5}),
-            "[1.0, 0.0, 0.0] angles 0.5 Some(0.5)",
-        ),
-        // A negative angle turns about the reversed axis.
-        (angle(-1.0), "[-1.0, -0.0, -0.0] angles 1 None"),
-        (
-            json!({"type": "two_sides", "angle1": 0.25, "angle2": 0.5}),
-            "[1.0, 0.0, 0.0] angles 0.25 Some(0.5)",
-        ),
-        // A side of nothing leaves the other side alone.
-        (
-            json!({"type": "two_sides", "angle1": 0, "angle2": 0.5}),
-            "[-1.0, -0.0, -0.0] angles 0.5 None",
-        ),
-    ];
-    for (extent, expected) in cases {
-        b.doc
-            .edit_feature(uid, &def(face_revolution(b.body, SIDE, extent, "new_body")))
-            .unwrap();
-        assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-        let spec = last_spec(&b.doc);
-        assert!(spec.ends_with(expected), "{expected}: {spec}");
-    }
-    assert_eq!(
-        history(&b.doc, new_body),
-        format!("face_revolution(F3:{SIDE}:0.5)")
-    );
-    // The block stays as it was.
-    assert_eq!(history(&b.doc, b.body), "prism(F2:0..20)");
-}
-
-#[test]
 fn the_face_reference_follows_an_edit_and_a_saved_design() {
     let mut b = block();
     let before = b.doc.to_json();

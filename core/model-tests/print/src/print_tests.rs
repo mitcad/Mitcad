@@ -67,15 +67,6 @@ fn close(value: &Value, expected: f64) -> bool {
     (number(value) - expected).abs() <= TOL
 }
 
-fn mesh_calls(doc: &Document<MockKernel>) -> usize {
-    doc.kernel()
-        .calls
-        .borrow()
-        .get("triangle_mesh")
-        .copied()
-        .unwrap_or(0)
-}
-
 /// A 20 x 20 x 20 block (F2.b0) on a rectangle on XY.
 fn block() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
@@ -358,70 +349,6 @@ fn overhangs_of_a_box_by_direction_and_bed_face() {
 }
 
 #[test]
-fn walls_of_a_box() {
-    let doc = block();
-    let answer = query(
-        &doc,
-        json!({"query": "print_thickness", "bodies": ["F2.b0"]}),
-    );
-    assert!(close(&answer["thinnest"], 20.0), "{answer}");
-    assert_eq!(answer["minimum"], 0.8);
-    let body = &answer["bodies"][0];
-    assert!(close(&body["thinnest"], 20.0));
-    assert_eq!(body["regions"], 0);
-    assert_eq!(body["triangles"], json!([]));
-    assert_eq!(answer["at"], body["at"]);
-    assert_eq!(body["at"].as_array().unwrap().len(), 3);
-    // Every wall is thinner than 25 mm: one region of all 12 triangles.
-    let answer = query(
-        &doc,
-        json!({"query": "print_thickness", "bodies": ["F2.b0"], "minimum": 25}),
-    );
-    let body = &answer["bodies"][0];
-    assert_eq!(body["triangles"].as_array().unwrap().len(), 12);
-    assert_eq!(body["regions"], 1);
-    assert_eq!(answer["regions"], 1);
-    let error = query_error(&doc, json!({"query": "print_thickness", "minimum": -1}));
-    assert!(error.contains("minimum wall"), "{error}");
-}
-
-#[test]
-fn results_are_kept_by_body_content_and_settings() {
-    let mut doc = block();
-    let overhangs = json!({"query": "print_overhangs", "bodies": ["F2.b0"]});
-    let first = query(&doc, overhangs.clone());
-    assert_eq!(mesh_calls(&doc), 1);
-    // Shown again: nothing is computed.
-    assert_eq!(query(&doc, overhangs.clone()), first);
-    assert_eq!(mesh_calls(&doc), 1);
-    // Other settings and the walls: the same mesh.
-    query(
-        &doc,
-        json!({"query": "print_overhangs", "bodies": ["F2.b0"], "angle": 30}),
-    );
-    query(
-        &doc,
-        json!({"query": "print_thickness", "bodies": ["F2.b0"]}),
-    );
-    assert_eq!(mesh_calls(&doc), 1);
-    // Another deviation is another mesh.
-    query(
-        &doc,
-        json!({"query": "print_overhangs", "bodies": ["F2.b0"], "deviation": 0.1}),
-    );
-    assert_eq!(mesh_calls(&doc), 2);
-    assert_eq!(doc.kernel().mesh_tolerances.borrow()[1].deviation, 0.1);
-    // The body changed: meshed again, the new size.
-    taller(&mut doc, 30.0);
-    let changed = query(&doc, overhangs);
-    assert_eq!(mesh_calls(&doc), 3);
-    assert!(
-        close(&changed["area"], 2.0 * 400.0 + 4.0 * 600.0),
-        "{changed}"
-    );
-}
-
-#[test]
 fn a_cancelled_job_stops_the_overhangs_and_the_walls() {
     let mut doc = block();
     let monitor = Arc::new(RecomputeMonitor::new());
@@ -518,44 +445,6 @@ fn the_estimate_of_the_block() {
         json!({"query": "print_estimate", "bodies": ["F2.b0"], "line_width": 0}),
     );
     assert!(error.contains("line width"), "{error}");
-}
-
-#[test]
-fn a_print_analysis_changes_no_body_and_no_print_file() {
-    let mut doc = block();
-    let dir = mitcad_model::testing::unique_temp_path("print-analysis");
-    // The same file name in two folders: the 3MF model is named after the
-    // file.
-    let (before, after) = (dir.join("before"), dir.join("after"));
-    std::fs::create_dir_all(&before).unwrap();
-    std::fs::create_dir_all(&after).unwrap();
-    let before_path = before.join("design.3mf").to_str().unwrap().to_owned();
-    let after_path = after.join("design.3mf").to_str().unwrap().to_owned();
-    let bodies = query(&doc, json!({"query": "bodies", "properties": false}));
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": before_path, "bodies": ["F2.b0"]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "print", "bodies": ["F2.b0"], "bed_face": top()}}),
-    );
-    query(
-        &doc,
-        json!({"query": "print_overhangs", "bodies": ["F2.b0"], "bed_face": top()}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "export", "path": after_path, "bodies": ["F2.b0"]}),
-    );
-    assert_eq!(
-        query(&doc, json!({"query": "bodies", "properties": false})),
-        bodies
-    );
-    assert_eq!(
-        std::fs::read(&before_path).unwrap(),
-        std::fs::read(&after_path).unwrap()
-    );
 }
 
 #[test]

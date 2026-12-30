@@ -163,6 +163,13 @@ int viewportSamplesTests() {
   CHECK(viewportAntialiasingOfVariable(QStringLiteral("ray-aa")) == AA::Off);
   CHECK(viewportAntialiasingOfVariable(QStringLiteral("msaa8")) == AA::Auto);
 
+  // MITCAD_VIEWPORT_SCALE (mitcad#7624): a value at which the view would draw
+  // nothing, or not what was asked, is refused.
+  CHECK(viewportScale(QStringLiteral("0.5")) == 0.5F);
+  for (const char* refused : {"0", "-1", "2", "nan", "half"}) {
+    CHECK(!viewportScale(QString::fromLatin1(refused)).has_value());
+  }
+
   // 8x within the driver's limit: the most of 8, 4 and 2 it allows, and the
   // log says so.
   CHECK(allowedViewportSamples(8, 16) == 8);

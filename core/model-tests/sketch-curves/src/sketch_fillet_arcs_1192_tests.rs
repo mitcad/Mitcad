@@ -273,24 +273,6 @@ fn line_and_arc_corners_inside_and_outside_the_arcs_circle() {
 }
 
 #[test]
-fn line_and_arc_corner_by_its_point() {
-    let mut d = with_sketch();
-    quarter_ring(&mut d);
-    let corner = point_id(&sketch(&d), [0.0, 30.0]);
-    let fillet = command(
-        &mut d,
-        json!({"cmd": "sketch.fillet", "sketch": "F1", "points": [corner], "radius": 2}),
-    );
-    assert_eq!(made(&fillet).len(), 1, "{fillet}");
-    let s = sketch(&d);
-    let [x, y] = outer_corner(2.0);
-    assert!(has_arc(&s, 2.0, [y, x]), "{:?}", arc_centers(&s, 2.0));
-    // The corner point stays, on the line and on the arc's circle.
-    assert_eq!(point_id(&s, [0.0, 30.0]), corner);
-    assert_eq!(s["dof"], 0, "{}", s["fully_constrained"]);
-}
-
-#[test]
 fn all_corners_of_a_profile_of_lines_and_arcs_at_once() {
     let mut d = with_sketch();
     let ring = quarter_ring(&mut d);

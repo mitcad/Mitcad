@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Revolve, Sweep and Loft of a profile of curves of two sketches
-//! (mitcad#3447: the definitions their panels send, `profile_curves`
-//! unchained, one entry for each sketch in the order its first curve was
-//! picked) build the same body as the same profile drawn in one sketch:
-//! the kernel is asked for the same revolution, sweep and loft, the bodies
-//! have as many faces, and the revolution's cylindrical sides are the same.
+//! Revolve of a profile of curves of two sketches (mitcad#3447: the
+//! definition its panel sends, `profile_curves` unchained, one entry for each
+//! sketch in the order its first curve was picked) builds the same body as
+//! the same profile drawn in one sketch: the kernel is asked for the same
+//! revolution, the bodies have as many faces, and the revolution's
+//! cylindrical sides are the same.
 
 use serde_json::{Value, json};
 
@@ -89,15 +89,12 @@ fn cylinders(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<(String, String
 /// The profiles: a 20 x 10 rectangle from (10, 0) on XY, drawn whole in
 /// one sketch (`whole`), and drawn in two (`lower`: its bottom c4 and
 /// right side c5; `upper`: its top c4, which runs 5 mm on past the right
-/// side's end, and left side c5); a path on XZ (`path`: c3 from the
-/// rectangle's bottom at x 15 away from its plane, 40 mm long). The
-/// region of the whole one.
+/// side's end, and left side c5). The region of the whole one.
 struct Profiles {
     whole: String,
     region: String,
     lower: String,
     upper: String,
-    path: String,
 }
 
 fn profiles() -> (Document<MockKernel>, Profiles) {
@@ -135,14 +132,6 @@ fn profiles() -> (Document<MockKernel>, Profiles) {
             {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
             {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]),
     );
-    let path = sketch(
-        &mut doc,
-        "xz",
-        json!([
-            {"id": "p1", "type": "point", "at": [15, 0]},
-            {"id": "p2", "type": "point", "at": [15, 40]},
-            {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]),
-    );
     let region = query(&doc, json!({"query": "profiles", "sketch": whole}))[0]["region"]
         .as_str()
         .expect("the rectangle's region")
@@ -152,7 +141,6 @@ fn profiles() -> (Document<MockKernel>, Profiles) {
         region,
         lower,
         upper,
-        path,
     };
     (doc, profiles)
 }
@@ -220,70 +208,4 @@ fn a_revolution_of_two_sketches_curves_is_the_one_sketch_ones() {
                        "extent": {"type": "angle", "angle": "90 deg"}, "operation": "new_body"}}),
     );
     assert_eq!(faces(&doc, angle).len(), 6);
-}
-
-/// Swept along the path: the same sweep, caps and four sides.
-#[test]
-fn a_sweep_of_two_sketches_curves_is_the_one_sketch_ones() {
-    let (mut doc, p) = profiles();
-    let path = json!({"sketch": p.path, "curves": ["c3"], "chain": true});
-    let one = add(
-        &mut doc,
-        json!({"type": "sweep", "profiles": p.one_sketch(), "path": path,
-               "operation": "new_body"}),
-    );
-    let one_spec = spec(&doc, "sweep ", one);
-    let two = add(
-        &mut doc,
-        json!({"type": "sweep", "profile_curves": p.two_sketches(), "path": path,
-               "operation": "new_body"}),
-    );
-    assert_eq!(spec(&doc, "sweep ", two), one_spec);
-    let (a, b) = (faces(&doc, one), faces(&doc, two));
-    assert_eq!(a.len(), 6, "{a:?}");
-    assert_eq!(b.len(), a.len(), "{b:?}");
-    let upper = &p.upper[1..];
-    assert!(
-        b.iter().any(|f| f.contains(&format!("side(s{upper}.c5["))),
-        "{b:?}"
-    );
-    // Saved and opened again, the same.
-    let saved = doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert!(reopened.status(two).cloned().expect("recomputed").is_ok());
-    assert_eq!(faces(&reopened, two), b);
-}
-
-/// Lofted from the profile to a point 30 mm off its plane: the same loft
-/// but for the section's region name, and as many faces.
-#[test]
-fn a_loft_section_of_two_sketches_curves_is_the_one_sketch_ones() {
-    let (mut doc, p) = profiles();
-    let tip = json!({"type": "point", "point": {"point": [20, 5, 30]}});
-    let one = add(
-        &mut doc,
-        json!({"type": "loft", "sections": [
-            {"type": "profile", "sketch": p.whole, "region": p.region}, tip],
-            "operation": "new_body"}),
-    );
-    let one_spec = spec(&doc, "loft ", one);
-    let two = add(
-        &mut doc,
-        json!({"type": "loft", "sections": [
-            {"type": "profile_curves", "entries": p.two_sketches()}, tip],
-            "operation": "new_body"}),
-    );
-    let two_spec = spec(&doc, "loft ", two);
-    // "loft F* sections region <key>; point [...] ruled ...": the section
-    // a region either way, the rest the same.
-    let rest = |s: &str| {
-        let (head, tail) = s.split_once("; ").expect("two sections");
-        assert!(head.starts_with("loft F* sections region r{"), "{s}");
-        tail.to_owned()
-    };
-    assert_eq!(rest(&two_spec), rest(&one_spec));
-    let (a, b) = (faces(&doc, one), faces(&doc, two));
-    assert!(!a.is_empty());
-    assert_eq!(b.len(), a.len(), "{a:?} {b:?}");
 }

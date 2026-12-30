@@ -1,0 +1,40 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Placed profiles made of another part with the real kernel (mitcad#7465), opened on build_part_swap.mitcad: two synthetic slot profiles, S1 30 x 30 and S2 40 x 40, each with four slots 8 wide and 9 deep (sections of 900 - 288 = 612 and 1600 - 288 = 1312 mm2). Two posts C1 and C2 of S1 stand at x 0 and 500, 1000 long; two rungs C3 and C4 go from C1's side to C2's, bound to it, flush with the posts' ends A and B. One build_edit makes all four of S2, named in another order: the posts stay on their axes, the rungs stay flush with the posts' ends and end at the wider posts' sides (460 long instead of 470), and one undo brings S1 back."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "length": 1000},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [500, 0, 0]}, "length": 1000},
+  {"cmd": "build_place", "part": {"source": "S1"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(slot_x+_1)"}, "from": "a", "offset": 0},
+   "length": {"bind": {"occurrence": "O2", "geometry": {"mount": "F2:mount(slot_x-_1)"}}}},
+  {"cmd": "build_place", "part": {"source": "S1"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(slot_x+_1)"}, "from": "b", "offset": 0},
+   "length": {"bind": {"occurrence": "O2", "geometry": {"mount": "F2:mount(slot_x-_1)"}}}},
+  {"expect": {"world_volume": 1799280, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 1e-6, "result": [
+    {"component": "C1", "volume": 612000, "bbox": {"min": [-15, -15, 0], "max": [15, 15, 1000]}},
+    {"component": "C2", "volume": 612000, "bbox": {"min": [485, -15, 0], "max": [515, 15, 1000]}},
+    {"component": "C3", "volume": 287640, "bbox": {"min": [15, -15, 0], "max": [485, 15, 30]}},
+    {"component": "C4", "volume": 287640, "bbox": {"min": [15, -15, 970], "max": [485, 15, 1000]}}]}},
+
+  {"comment": "All four of S2 in one command."},
+  {"cmd": "build_edit", "components": ["C4", "C2", "C3", "C1"], "part": {"source": "S2"}},
+  {"expect": {"world_volume": 3831040, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 1e-6, "result": [
+    {"component": "C1", "volume": 1312000, "bbox": {"min": [-20, -20, 0], "max": [20, 20, 1000]}},
+    {"component": "C2", "volume": 1312000, "bbox": {"min": [480, -20, 0], "max": [520, 20, 1000]}},
+    {"component": "C3", "volume": 603520, "bbox": {"min": [20, -20, 0], "max": [480, 20, 40]}},
+    {"component": "C4", "volume": 603520, "bbox": {"min": [20, -20, 960], "max": [480, 20, 1000]}}]}},
+  {"expect": {"query": {"query": "build_parts"}, "result": {"parts": [
+    {"component": "C1", "source": "S2", "part_number": "SP40", "length": 1000},
+    {"component": "C2", "source": "S2", "part_number": "SP40", "length": 1000},
+    {"component": "C3", "source": "S2", "part_number": "SP40", "length": 460},
+    {"component": "C4", "source": "S2", "part_number": "SP40", "length": 460}]}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"}}},
+
+  {"comment": "One undo step."},
+  {"cmd": "undo"},
+  {"expect": {"world_volume": 1799280, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "build_parts"}, "result": {"parts": [
+    {"component": "C1", "source": "S1"}, {"component": "C2", "source": "S1"},
+    {"component": "C3", "source": "S1", "length": 470}, {"component": "C4", "source": "S1", "length": 470}]}}}
+]

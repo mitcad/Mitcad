@@ -3,16 +3,21 @@
 // whose release comes while the press still works, or never, as when what the
 // point runs shows its progress dialog (mitcad#7274): the next click on a
 // view is a whole click, no drag stays behind it, and the click of the tool
-// after it is picked.
+// after it is picked. And what is typed over the sheet after such a click
+// (mitcad#7747): the command line's while a command runs, else the sheet's.
 #include <cstdio>
 #include <functional>
 
 #include <QApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QString>
 #include <QVector>
+#include <QWidget>
 
 #include "UnitTests.hpp"
 #include "drawings/DrawingSheetView.hpp"
@@ -117,6 +122,82 @@ void clicksAfter(Release comes, const char* when) {
   CHECK(moved == 0);
 }
 
+// A key as the platform gives it to the window's widget with the keyboard:
+// offered to the shortcuts, then pressed. True when the offer was taken, so
+// that no shortcut runs.
+bool key(const QWidget& window, int code, const QString& text, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+  QWidget* receiver = window.focusWidget();
+  if (receiver == nullptr) {
+    return false;
+  }
+  QKeyEvent offer(QEvent::ShortcutOverride, code, modifiers, text);
+  offer.ignore();
+  QApplication::sendEvent(receiver, &offer);
+  QKeyEvent down(QEvent::KeyPress, code, modifiers, text);
+  QApplication::sendEvent(receiver, &down);
+  return offer.isAccepted();
+}
+
+void typedAfterClick() {
+  const char* when = "typed over the sheet";
+  QWidget window;
+  window.resize(800, 640);
+  DrawingSheetView sheet(&window);
+  sheet.setGeometry(0, 0, 800, 600);
+  QLineEdit line(&window);
+  line.setGeometry(0, 600, 800, 40);
+  bool runs = true;
+  bool freely = false;
+  int cancelled = 0;
+  QObject::connect(&sheet, &DrawingSheetView::toolCancelled, &sheet, [&cancelled] { ++cancelled; });
+  DrawingSheetView::DraftHooks hooks;
+  hooks.running = [&runs] { return runs; };
+  hooks.move = [&freely](const QPointF&, double, Qt::KeyboardModifiers modifiers) {
+    freely = DrawingSheetView::dragsFreely(modifiers);
+    return true;
+  };
+  sheet.setDraftHooks(std::move(hooks));
+  sheet.setDraftKeyTarget(&line);
+  window.show();
+  sheet.setSheet(sheetWithView());
+
+  // A command runs: the first character and the next ones are the line's.
+  mouse(sheet, QEvent::MouseMove, kBlank, Qt::NoButton, Qt::NoButton);
+  sheet.setFocus(Qt::MouseFocusReason);
+  CHECK(key(window, Qt::Key_D, QStringLiteral("d")));
+  CHECK(window.focusWidget() == &line);
+  key(window, Qt::Key_5, QStringLiteral("5"));
+  CHECK(line.text() == QStringLiteral("d5"));
+  // Shift for a capital leaves no free drag behind; Shift alone and Esc are
+  // the sheet's.
+  line.clear();
+  sheet.setFocus(Qt::MouseFocusReason);
+  key(window, Qt::Key_Shift, QString(), Qt::ShiftModifier);
+  CHECK(freely && window.focusWidget() == &sheet);
+  CHECK(key(window, Qt::Key_D, QStringLiteral("D"), Qt::ShiftModifier));
+  CHECK(!freely && line.text() == QStringLiteral("D"));
+  line.clear();
+  sheet.setFocus(Qt::MouseFocusReason);
+  key(window, Qt::Key_Escape, QString());
+  CHECK(cancelled == 1 && window.focusWidget() == &sheet);
+
+  // A field open over the sheet keeps the keyboard, also for a character it
+  // does not take.
+  QWidget field(&sheet);
+  field.setFocusPolicy(Qt::StrongFocus);
+  field.setGeometry(10, 10, 80, 20);
+  field.show();
+  field.setFocus(Qt::OtherFocusReason);
+  CHECK(!key(window, Qt::Key_D, QStringLiteral("d")));
+  CHECK(window.focusWidget() == &field && line.text().isEmpty());
+
+  // No command: the letter is left to the window's shortcuts.
+  runs = false;
+  sheet.setFocus(Qt::MouseFocusReason);
+  CHECK(!key(window, Qt::Key_D, QStringLiteral("d")));
+  CHECK(window.focusWidget() == &sheet && line.text().isEmpty());
+}
+
 } // namespace
 
 int drawingDraftPressTests() {
@@ -124,6 +205,7 @@ int drawingDraftPressTests() {
   clicksAfter(Release::After, "released after the press");
   clicksAfter(Release::During, "released during the press");
   clicksAfter(Release::Never, "never released");
+  typedAfterClick();
   return failures;
 }
 

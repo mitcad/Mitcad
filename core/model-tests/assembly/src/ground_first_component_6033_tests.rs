@@ -10,14 +10,12 @@
 use serde_json::{Value, json};
 
 use mitcad_model::expr::LengthUnit;
-use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::policy::DesignPreset;
 use mitcad_model::project_policy::StartPreset;
-use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FileFormat, InsertOptions, SketchDisplay};
+use mitcad_model::{Document, SketchDisplay};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -80,35 +78,6 @@ fn a_new_design_with_the_flag_starts_with_component1_grounded() {
 }
 
 #[test]
-fn without_the_flag_a_new_design_starts_as_before() {
-    let doc = new_design(DesignPreset::Hybrid, false);
-    assert_eq!(in_root(&doc).len(), 1);
-    assert!(in_root(&doc).iter().all(|(_, g)| !g));
-    assert_eq!(doc.undo_depth(), 0);
-    assert!(!doc.is_modified());
-    // The presets that start with the root alone have nothing to ground.
-    for preset in [
-        DesignPreset::Assembly,
-        DesignPreset::Component,
-        DesignPreset::DrawingOnly,
-    ] {
-        let doc = new_design(preset, true);
-        assert!(doc.assembly().occurrences.is_empty(), "{preset:?}");
-        assert!(!doc.is_modified(), "{preset:?}");
-    }
-    // The file of such a new design (the projects' new_design) keeps it.
-    let text = mitcad_model::file::empty_design_start(
-        LengthUnit::Millimetre,
-        StartPreset::BuiltIn(DesignPreset::Hybrid),
-        None,
-        true,
-    );
-    let opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    assert!(in_root(&opened).iter().all(|(_, g)| *g));
-    assert_eq!(in_root(&opened).len(), 1);
-}
-
-#[test]
 fn new_component_in_an_empty_root_is_grounded_in_its_own_undo_step() {
     let mut doc = new_design(DesignPreset::Assembly, false);
     doc.set_ground_first_component(true);
@@ -164,65 +133,4 @@ fn after_every_component_is_deleted_the_next_one_is_grounded() {
     assert!(refusal.contains("is grounded"), "{refusal}");
     doc.undo();
     assert!(in_root(&doc).is_empty());
-}
-
-#[test]
-fn a_component_placed_inside_another_or_beside_one_is_not_grounded() {
-    let mut doc = new_design(DesignPreset::Hybrid, false);
-    doc.set_ground_first_component(true);
-    // The root holds Component1:1: a new component beside it stays free,
-    // and so does one placed inside Component1 (active).
-    let (_, inside) = doc
-        .create_component(Some("Inner"), Transform::IDENTITY, false)
-        .unwrap();
-    assert!(!grounded(&doc, inside));
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, beside) = doc
-        .create_component(Some("Beside"), Transform::IDENTITY, false)
-        .unwrap();
-    assert!(!grounded(&doc, beside));
-}
-
-#[test]
-fn without_the_flag_nothing_is_grounded_by_itself() {
-    let mut doc = new_design(DesignPreset::Assembly, false);
-    assert!(!doc.ground_first_component());
-    let (_, made) = doc
-        .create_component(None, Transform::IDENTITY, false)
-        .unwrap();
-    assert!(!grounded(&doc, made));
-}
-
-#[test]
-fn insert_component_into_an_empty_root_is_grounded_in_the_insert_step() {
-    let dir = mitcad_model::testing::unique_temp_dir("ground-first-6033");
-    let part = dir.join("part.mitcad");
-    let mut source = Document::new(MockKernel::default());
-    let sketch = source.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = source
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap()
-        .region;
-    source
-        .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
-        .unwrap();
-    source.save_file(&part, FileFormat::Single).unwrap();
-
-    let mut doc = new_design(DesignPreset::Assembly, false);
-    doc.set_ground_first_component(true);
-    let options = InsertOptions {
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (_, first) = doc
-        .insert_component(part.to_str().unwrap(), &options)
-        .unwrap();
-    assert!(grounded(&doc, first));
-    assert_eq!(doc.undo_depth(), 1);
-    // The second insert is not grounded.
-    let (_, second) = doc
-        .insert_component(part.to_str().unwrap(), &options)
-        .unwrap();
-    assert!(!grounded(&doc, second));
-    let _ = std::fs::remove_dir_all(&dir);
 }

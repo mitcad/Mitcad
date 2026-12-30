@@ -29,6 +29,8 @@
 // Line Extensions, Point Alignment or both. The control polygon segments of
 // Control Point Splines and their middles (mitcad#6573) as lines, left out
 // where the spline or a control point is, and the constraints for them.
+// The snap that holds a point which landed elsewhere than the snapped place
+// (mitcad#7597).
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
 
@@ -1352,6 +1354,33 @@ void alignmentSnapTests() {
   CHECK(snapAt(settings, V2{10.3, 25.0}).kind == Snap::Kind::None);
   settings.skipPoints.clear();
 
+  // A line's direction near a guide (mitcad#7599): the end goes to where
+  // they cross, exactly on both, the guide's point kept. Level from
+  // (-20, 25.13) onto p1's plumb guide, the pointer 1 pixel below it, and
+  // plumb from (25.07, 40) onto its level one.
+  const V2 west{-20.0, 25.13};
+  s = snapAt(settings, V2{10.3, 25.03});
+  auto met = alignedGuideSnap(s, west, V2{10.0, west.y}, 0.6);
+  CHECK(met && met->at.x == 10.0 && met->at.y == west.y);
+  CHECK(met && met->kind == Snap::Kind::Aligned && met->plumb == QStringLiteral("p1") && met->level.isEmpty());
+  // Exactly level already: where it snapped.
+  met = alignedGuideSnap(s, V2{-20.0, s.at.y}, s.at, 0.6);
+  CHECK(met && sameAt(met->at, s.at));
+  // Farther than the tolerance, and away from the guide: none.
+  CHECK(!alignedGuideSnap(s, west, V2{10.0, west.y}, 0.05));
+  CHECK(!alignedGuideSnap(s, west, V2{-50.0, west.y}, 0.6));
+  const V2 north{25.07, 40.0};
+  s = snapAt(settings, V2{25.17, 9.6});
+  met = alignedGuideSnap(s, north, V2{north.x, 10.0}, 0.6);
+  CHECK(met && met->at.x == north.x && met->at.y == 10.0 && met->level == QStringLiteral("p1"));
+  met = alignedGuideSnap(s, V2{s.at.x, 40.0}, s.at, 0.6);
+  CHECK(met && sameAt(met->at, s.at));
+  // Along the guide they cross nowhere; a sloping direction (parallel or
+  // perpendicular to another line) crosses it off the snapped place.
+  CHECK(!alignedGuideSnap(s, V2{5.0, 10.1}, V2{25.0, 10.1}, 0.6));
+  met = alignedGuideSnap(s, V2{5.17, 30.1}, V2{25.17, 10.1}, 0.6);
+  CHECK(met && met->at.y == 10.0 && sameAt(met->at, V2{25.27, 10.0}));
+
   // Two acquired points: where p1's level guide crosses p2's plumb one,
   // and p2's level guide p1's plumb one; both guides drawn.
   settings.alignPoints = QStringList{QStringLiteral("p1"), QStringLiteral("p2")};
@@ -1365,6 +1394,8 @@ void alignmentSnapTests() {
     CHECK(sameAt(guides[0].first, V2{10.0, 10.0}) && sameAt(guides[1].first, V2{40.0, 30.0}));
     CHECK(sameAt(guides[0].second, V2{40.0, 10.0}) && sameAt(guides[1].second, V2{40.0, 10.0}));
   }
+  // No line tool's direction moves the end off either (mitcad#7599).
+  CHECK(!alignedGuideSnap(s, V2{0.0, 10.1}, V2{40.0, 10.1}, 1.0));
   s = snapAt(settings, V2{10.3, 30.2});
   CHECK(s.kind == Snap::Kind::Aligned && s.level == QStringLiteral("p2") && s.plumb == QStringLiteral("p1"));
   CHECK(sameAt(s.at, V2{10.0, 30.0}));
@@ -1382,6 +1413,7 @@ void alignmentSnapTests() {
   CHECK(alignmentGuides(model, s).size() == 1);
   // No line tool's direction moves it off the guide (mitcad#2771).
   CHECK(!alignedLineSnap(model, s, V2{50.0, 10.0}, V2{55.0, 10.0}, 1.0).has_value());
+  CHECK(!alignedGuideSnap(s, V2{50.0, 10.1}, V2{60.0, 10.1}, 1.0));
 
   // The sketch's own snaps win: c8's middle on p1's plumb guide, the point
   // p9 on it, the line c10 along p2's level guide.
@@ -1517,6 +1549,72 @@ void polygonSegmentSnapTests() {
   CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
 }
 
+// A Center Point Arc's end lies at the start's radius, not where its click
+// snapped (mitcad#7597, GitHub mitcad/Mitcad#2050): held on the curve of a
+// snap along one only where the end itself lies on it, and never by a snap
+// to a particular place the end missed.
+void snapHeldAtTests() {
+  SketchModel model = splineSketch();
+  // A line away from (0, 0), 50 long, and a circle the x axis crosses at
+  // (10, 0) and (30, 0).
+  addPoint(model, "p6", V2{0.0, 0.0});
+  addPoint(model, "p7", V2{30.0, 40.0});
+  addCurve(model, "c8", "line", Curve2::line(V2{0.0, 0.0}, V2{30.0, 40.0}), "p6", "p7", "");
+  addPoint(model, "p9", V2{20.0, 0.0});
+  addCurve(model, "c10", "circle", Curve2::circle(V2{20.0, 0.0}, 10.0), "", "", "p9");
+  const auto on = [](Snap::Kind kind, const char* curve, const V2& at) {
+    Snap s;
+    s.kind = kind;
+    s.curve = QLatin1String(curve);
+    s.at = at;
+    return s;
+  };
+
+  // Along the line, the end nearer the center and farther than the click.
+  Snap along = on(Snap::Kind::OnCurve, "c8", V2{18.0, 24.0});
+  along.level = QStringLiteral("p2");
+  for (const V2& end : {V2{6.0, 8.0}, V2{27.0, 36.0}}) {
+    const auto held = snapHeldAt(model, along, end);
+    CHECK(held && held->kind == Snap::Kind::OnCurve && held->curve == QStringLiteral("c8") && sameAt(held->at, end));
+    CHECK(held && !held->aligned());
+  }
+  // Beside it and beyond its end: no contact; beyond its end on the line's
+  // extension, when that is what the click snapped onto.
+  CHECK(!snapHeldAt(model, along, V2{6.0, 8.00001}));
+  CHECK(!snapHeldAt(model, along, V2{36.0, 48.0}));
+  Snap extension = on(Snap::Kind::OnCurve, "c8", V2{33.0, 44.0});
+  extension.extended = true;
+  auto held = snapHeldAt(model, extension, V2{36.0, 48.0});
+  CHECK(held && held->extended);
+  held = snapHeldAt(model, extension, V2{6.0, 8.0});
+  CHECK(held && !held->extended);
+
+  // The circle's other crossing, and a place off the circle.
+  const Snap circle = on(Snap::Kind::OnCurve, "c10", V2{30.0, 0.0});
+  CHECK(snapHeldAt(model, circle, V2{10.0, 0.0}).has_value());
+  CHECK(!snapHeldAt(model, circle, V2{15.0, 0.0}));
+
+  // A sketch axis without a line yet, a control polygon segment and a body
+  // edge.
+  Snap axis = on(Snap::Kind::OnCurve, "y_axis", V2{0.0, 5.0});
+  axis.axis = QStringLiteral("y");
+  CHECK(snapHeldAt(model, axis, V2{0.0, -70.0}).has_value() && !snapHeldAt(model, axis, V2{1.0, 5.0}));
+  Snap segment = on(Snap::Kind::OnCurve, "c5:p2-p3", V2{14.0, 90.0});
+  segment.segment = true;
+  CHECK(snapHeldAt(model, segment, V2{25.0, 90.0}).has_value() && !snapHeldAt(model, segment, V2{35.0, 90.0}));
+  Snap edge = on(Snap::Kind::BodyOnEdge, "", V2{50.0, 2.0});
+  edge.bodyItem.type = QStringLiteral("line");
+  edge.bodyItem.curve = Curve2::line(V2{50.0, 0.0}, V2{50.0, 10.0});
+  CHECK(snapHeldAt(model, edge, V2{50.0, 7.0}).has_value() && !snapHeldAt(model, edge, V2{50.0, 12.0}));
+
+  // A midpoint holds the end that landed there, none elsewhere on its line.
+  const Snap middle = on(Snap::Kind::Midpoint, "c8", V2{15.0, 20.0});
+  held = snapHeldAt(model, middle, V2{15.0, 20.0});
+  CHECK(held && held->kind == Snap::Kind::Midpoint);
+  CHECK(!snapHeldAt(model, middle, V2{6.0, 8.0}));
+  CHECK(!snapHeldAt(model, on(Snap::Kind::Grid, "", V2{6.0, 8.0}), V2{6.0, 8.0}));
+}
+
 int sketchSnapTests() {
   failures = 0;
   bodyTargetTests();
@@ -1530,6 +1628,7 @@ int sketchSnapTests() {
   projectedPointSnapTests();
   alignmentSnapTests();
   polygonSegmentSnapTests();
+  snapHeldAtTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchSnapTests);

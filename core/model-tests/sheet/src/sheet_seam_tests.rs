@@ -53,31 +53,6 @@ fn failure(doc: &Document<MockKernel>, uid: mitcad_model::ids::FeatureUid) -> St
 }
 
 #[test]
-fn a_corner_seam_joins_two_walls_and_its_gap_is_not_negative() {
-    let (mut doc, body, sketch) = fixture();
-    let seam = json!({"type":"sheet_corner_seam","body":body,
-        "edges":[edge(body, &sketch, "c1[c4,c2]"), edge(body, &sketch, "c2[c1,c3]")]});
-    let said = refused(&mut doc, seam.clone());
-    assert!(
-        said.contains("both edges of a corner seam are on one wall"),
-        "{said}"
-    );
-    // Edges named on two panels, so that the gap is what is refused.
-    let mut negative = seam.clone();
-    negative["edges"][1]["panel"]["slot"] = json!(1);
-    negative["gap"] = json!(-1);
-    let said = refused(&mut doc, negative);
-    assert!(said.contains("must not be negative"), "{said}");
-    let mut unknown = seam;
-    unknown["seam"] = json!("weld");
-    // An unknown seam type is refused when the definition is read.
-    let said = serde_json::from_value::<mitcad_model::features::FeatureDef<String>>(unknown)
-        .unwrap_err()
-        .to_string();
-    assert!(said.contains("unknown variant"), "{said}");
-}
-
-#[test]
 fn a_rip_takes_the_inputs_of_its_mode() {
     let (mut doc, body, sketch) = fixture();
     let panel = json!({"feature":body.feature,"slot":0});

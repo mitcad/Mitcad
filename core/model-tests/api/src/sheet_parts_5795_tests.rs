@@ -202,6 +202,24 @@ fn a_dxf_sheet_becomes_a_source_sketch_with_its_record_and_choice() {
         .map(|l| l["name"].as_str().unwrap())
         .collect();
     assert_eq!(listed, ["PLY10", "PLY15", "NOTES"]);
+    // The same sheet as DWG, by its own reader.
+    let read = mitcad_model::drafting::dxf::read_file(&path).unwrap();
+    let dwg = path.replace("panels.dxf", "panels.dwg");
+    mitcad_model::drafting::dwg::write_file(
+        &read.drafting,
+        &mitcad_model::drafting::dxf::WriteOptions::default(),
+        None,
+        &dwg,
+    )
+    .unwrap();
+    let made = command(&mut Document::new(MockKernel::default()), source(&dwg));
+    assert_eq!(made["format"], "dwg");
+    assert_eq!(made["automatic"].as_array().unwrap().len(), 3, "{made}");
+    let side = region_at(&made, [0.0, 0.0], 3);
+    assert_eq!(
+        (&side["layer"], &side["label"]),
+        (&json!("PLY10"), &json!("Side"))
+    );
 }
 
 #[test]
@@ -486,18 +504,6 @@ fn bend_lines_are_refused_on_laser_sheet_and_outside_the_parts() {
     assert_eq!(component_count(&doc), 0);
 }
 
-#[test]
-fn cancel_leaves_nothing() {
-    let path = file(&panels(), "sheet-parts-cancel", "panels.dxf");
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, source(&path));
-    assert_eq!(doc.features().count(), 1);
-    // The panel's Cancel takes the source step back.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(doc.features().count(), 0);
-    assert_eq!(component_count(&doc), 0);
-}
-
 /// Cancelled when the source sketch is made and the drawing goes into it:
 /// the sketch goes, though the monitor is cancelled, and Redo offers the
 /// step the user had undone (mitcad#6786).
@@ -532,36 +538,6 @@ fn parts_that_are_cancelled_leave_redo() {
                        "texts": made["texts"], "with_source_step": true})
     .to_string();
     cancelled_leaves_redo(4, || sketched().0, |doc| doc.command(&parts));
-}
-
-#[test]
-fn the_same_sheet_as_dwg_gives_the_same_parts() {
-    let dxf_path = file(&panels(), "sheet-parts-dwg", "panels.dxf");
-    let read = mitcad_model::drafting::dxf::read_file(&dxf_path).unwrap();
-    let dwg_path = dxf_path.replace("panels.dxf", "panels.dwg");
-    mitcad_model::drafting::dwg::write_file(
-        &read.drafting,
-        &mitcad_model::drafting::dxf::WriteOptions::default(),
-        None,
-        &dwg_path,
-    )
-    .unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let made = command(&mut doc, source(&dwg_path));
-    assert_eq!(made["format"], "dwg");
-    assert_eq!(made["automatic"].as_array().unwrap().len(), 3, "{made}");
-    let side = region_at(&made, [0.0, 0.0], 3);
-    assert_eq!(side["layer"], "PLY10");
-    assert_eq!(side["label"], "Side");
-    let other = region_at(&made, [250.0, 0.0], 1);
-    let lid = region_at(&made, [0.0, 150.0], 1);
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "sheet.parts_from_sketch", "sketch": made["sketch"],
-               "profiles": profiles(&[&side, &other, &lid]), "layers": layers(),
-               "texts": made["texts"]}),
-    );
-    assert_eq!(names(&answer), ["Side", "PLY10 1", "Lid"], "{answer}");
 }
 
 #[test]

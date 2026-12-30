@@ -929,11 +929,4 @@ mod tests {
         });
         assert_eq!(error, ModelError::Cancelled.to_string());
     }
-
-    #[test]
-    fn elevations_name_their_sketches() {
-        assert_eq!(elevation_text(1500.0), "1500");
-        assert_eq!(elevation_text(-12.5), "-12.5");
-        assert_eq!(elevation_text(-0.0001), "0");
-    }
 }

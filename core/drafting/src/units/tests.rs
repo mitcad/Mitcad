@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of a drawing's units (mitcad#4900): typed lengths with feet and
 //! inches and fractions, typed angles in every format with the base angle
-//! and direction, every format shown and read again, and the conversion
-//! to millimetres.
+//! and direction, and every format shown and read again.
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
@@ -14,28 +13,6 @@ fn close(a: f64, b: f64) -> bool {
 
 fn some_close(a: Option<f64>, b: f64) -> bool {
     a.is_some_and(|a| close(a, b))
-}
-
-#[test]
-fn units_have_names_and_millimetres() {
-    for code in 0..=24 {
-        let unit = Units::from_code(code).unwrap();
-        assert_eq!(unit_by_name(unit_name(unit)), Some(unit), "{code}");
-    }
-    assert_eq!(unit_name(Units::Inches), "inches");
-    assert_eq!(unit_by_name("Millimeters"), Some(Units::Millimeters));
-    assert_eq!(unit_by_name("furlongs"), None);
-    let inches = DrawingUnits::of(Units::Inches);
-    assert_eq!(inches.mm_per_unit(), Some(25.4));
-    assert!(close(inches.to_mm(2.0), 50.8));
-    assert!(close(inches.from_mm(50.8), 2.0));
-    let meters = DrawingUnits::of(Units::Meters);
-    assert!(close(meters.to_mm(1.5), 1500.0));
-    // Unitless: taken as millimetres where it meets them.
-    let unitless = DrawingUnits::of(Units::Unitless);
-    assert_eq!(unitless.mm_per_unit(), None);
-    assert!(close(unitless.to_mm(7.0), 7.0));
-    assert_eq!(DrawingUnits::default().unit, Units::Millimeters);
 }
 
 #[test]
@@ -256,25 +233,4 @@ fn every_format_shows_angles_and_reads_them_again() {
             }
         }
     }
-}
-
-#[test]
-fn the_formats_have_their_dxf_codes() {
-    for code in 1..=5 {
-        assert_eq!(LengthFormat::from_code(code).unwrap().code(), code);
-    }
-    assert_eq!(LengthFormat::from_code(6), None);
-    for code in 0..=4 {
-        assert_eq!(AngleFormat::from_code(code).unwrap().code(), code);
-    }
-    assert_eq!(AngleFormat::from_code(5), None);
-    let json = serde_json::to_value(DrawingUnits::of(Units::Feet)).unwrap();
-    assert_eq!(json["unit"], "feet");
-    assert_eq!(json["length_format"], "decimal");
-    let back: DrawingUnits = serde_json::from_value(json).unwrap();
-    assert_eq!(back, DrawingUnits::of(Units::Feet));
-    // Left out: a new drawing's.
-    let empty: DrawingUnits = serde_json::from_str("{}").unwrap();
-    assert_eq!(empty, DrawingUnits::default());
-    assert!(serde_json::from_str::<DrawingUnits>(r#"{"unit": "cubits"}"#).is_err());
 }

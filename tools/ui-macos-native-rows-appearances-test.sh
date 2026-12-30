@@ -6,8 +6,7 @@
 # check-all sources: tools/ui-scripts/native-macos-rows-appearances.mitcad-ui tools/ui-scripts/native-rows-appearances.json tools/cli
 # The AppKit frontend's bridged tables (mitcad#1355), as the Qt frontend
 # has them (tools/ui-configuration-rows-test.sh, mitcad#1044; the
-# Appearances headings of tools/ui-scripts/filament-appearance.mitcad-ui,
-# mitcad#1133), on a design mitcad-cli makes
+# Appearances headings of mitcad#1133), on a design mitcad-cli makes
 # (tools/ui-scripts/native-rows-appearances.json: a closed table, rows M3
 # to M6): the Configurations window's Rows sheet selects a 2 x 2 block of
 # cells (a press, Shift+Down, Shift+Right), copies it (Command+C), pastes

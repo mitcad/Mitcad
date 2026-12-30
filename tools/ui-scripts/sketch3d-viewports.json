@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Multiple Viewports UI test (mitcad#7663; tools/ui-sketch3d-viewports-test.sh, tools/ui-scripts/sketch3d-viewports.mitcad-ui): 3DSketch1 (F1) on XY with the line c3 from p1 (-40, 0, 0), which is fixed, to p2 (-10, 0, 0) with a driving length of 30, and two points at one place seen from the top, p4 (30, -30, 0) and p5 (30, -30, 40); Plane1 (F2) turned 30 degrees about the X axis from XY; 3DSketch2 (F3) on it, whose own axes are not the design's, with the line c3 from p1 (20, 20, 0) to p2 (50, 20, 10) in its coordinates."},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": [-40, 0, 0], "end": [-10, 0, 0]},
+  {"cmd": "sketch3d.add_point", "sketch": "F1", "at": [30, -30, 0]},
+  {"cmd": "sketch3d.add_point", "sketch": "F1", "at": [30, -30, 40]},
+  {"cmd": "sketch3d.fix", "sketch": "F1", "points": ["p1"]},
+  {"cmd": "sketch3d.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c3"}, "value": 30},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "angle", "line": "x", "angle": "30 deg", "plane": "xy"}}},
+  {"cmd": "sketch3d.create", "support": "F2"},
+  {"cmd": "sketch3d.add_line", "sketch": "F3", "start": [20, 20, 0], "end": [50, 20, 10]},
+  {"expect": {"query": {"query": "sketch3d", "uid": "F1"}, "result": {
+    "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"}],
+    "points": [{"id": "p1"}, {"id": "p2"}, {"id": "p4"}, {"id": "p5"}]}}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}},
+  {"expect": {"feature": "3DSketch2", "status": "ok"}}
+]

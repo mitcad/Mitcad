@@ -530,6 +530,10 @@ public:
   // view's number of the click (OcctViewer::picked; 0 for a pick from
   // elsewhere): a click that clickedAt took is not taken again.
   void picked(const Selection& items, Qt::KeyboardModifiers modifiers, bool window, quint64 click = 0);
+  // `items` without those that an input of whole things takes as the same
+  // thing as one before them (mitcad#7845: two features of one Build
+  // operation clicked as one cell): a second one would take it out again.
+  Selection wholeThingsOnce(const Selection& items) const;
   // Invert Selection (mitcad#2647) in the active selection input: it takes
   // everything `shown` gives of the kinds its picks have (none picked yet:
   // every kind it takes now) that it accepts and does not hold, up to its
@@ -603,6 +607,11 @@ public:
   // The host's picks (CommandHost::picksWaiting) have all been taken or
   // dropped: an OK that waited for them goes on (mitcad#7012).
   void picksTaken();
+  // A pick made in the view waits for the model's job (mitcad#7526): a
+  // preview of an input previewed on its picks' pause
+  // (InputDef::previewOnPause) is stopped for it, so that it is taken at
+  // once. Not once OK was pressed, which waits for that preview.
+  void pickWaits();
   // Whether an OK that waits was pressed before the click numbered `click`
   // (OcctViewer::picked; 0: made now): the pick is not the command's then.
   bool commitCameBefore(quint64 click) const;
@@ -937,6 +946,9 @@ private:
   QString pickedState() const;
   QString m_shownPickedState;
   void activateFirstNeeded();
+  // Whether an edited feature's input that is picked again when its pick is
+  // gone (InputDef::repicksWhenGone, mitcad#7366) holds such a pick.
+  bool pickIsGone(const Slot& slot) const;
   // The input that takes the picks after a selection made before the
   // command (InputDef::activeAfterPreselection, mitcad#3168); empty: none.
   QString inputAfterPreselection() const;
@@ -971,7 +983,9 @@ private:
   bool showsEditedRow(const QString& key) const;
   void setDefaults(const InputDef& input, const QString& key);
   void setRowDefaults();
-  void inputsChanged();
+  // `pausing`: only the picks of an input previewed on their pause changed
+  // (schedulePreviewOnPause).
+  void inputsChanged(bool pausing = false);
   // A value of the input changed (typed: `typed`, also a step of the
   // field; else a handle's drag): taken once the model is idle, the
   // preview computing kept as useful work (mitcad#636), unless it was
@@ -1024,6 +1038,9 @@ private:
   bool refreshRowNotes(bool modelAutoOnly = false);
   // An application panel's Auto values from the model, while it is idle.
   void refreshModelAutoValues();
+  // What the model says in the empty texts of a list's rows
+  // (InputDef::placeholderText of its children, asked with the row's state).
+  void refreshRowPlaceholders(const InputDef& list);
   // The worked-out values in a grid's empty fields (InputDef::gridRows).
   void refreshGridPlaceholders();
   // The lines of the folded sections' headings (InputDef::headingSummary,
@@ -1062,6 +1079,14 @@ private:
   // of the text input (P9: a pattern's suppressed instances).
   void toggleElement(const QString& key, int element, Qt::KeyboardModifiers modifiers);
   void schedulePreview(int delay = 150);
+  // InputDef::previewOnPause (mitcad#7526): the preview once no more picks
+  // come for a while, each pick starting the wait again. One on its way for
+  // another input stays: it has these picks too.
+  void schedulePreviewOnPause();
+  // Whether the picks `key` has now are previewed on their pause: more than
+  // one, or a preview was shown already. The first one is previewed as any
+  // change is.
+  bool previewsOnPause(const QString& key) const;
   // `timed`: from the preview timer, which waits behind calls waiting for
   // the model's idle point too (idleCallsWaiting, mitcad#2189).
   void runPreview(bool timed = false);
@@ -1484,6 +1509,9 @@ private:
   bool m_autoFocusing = false;  // the session itself is focusing a field
   bool m_openFocusPending = false; // the field focused on opening has not had the keyboard yet
   QTimer m_previewTimer;
+  bool m_previewPauses = false; // it waits for the picks' pause (schedulePreviewOnPause)
+  // The preview computing was stopped for a click that waits (pickWaits).
+  bool m_previewGaveWay = false;
   // Once a preview is shown and no drag goes on, its display meshes are
   // made in the view's final tier (refinePreview, mitcad#635).
   QTimer m_refineTimer;
@@ -1845,6 +1873,32 @@ private:
   // that fails leaves the hover on the one item.
   void hovered(const SelectionItem& item);
   void updateHoverChain();
+  // An input of whole things (InputDef::wholeThings, mitcad#7845;
+  // CommandSessionWholeThings.cpp): what a click on `item` takes shown
+  // whole as the hover, none for an invalid item; the one given; the
+  // hold-button list's things; a pick that takes nothing refused in words;
+  // a pick's name and what it is drawn as.
+  void showWholeThing(const InputDef& input, const SelectionItem& item);
+  // The hover's color for the input that takes the picks: a lighter tone of
+  // its own; the view's for whole things, whose picks are red (what a cut
+  // removes), so that the thing pointed at is told from them.
+  QColor activeHoverColor() const;
+  void hoverWholeThing(const InputDef& input, const SelectionItem& thing);
+  void listWholeThings(const InputDef* input);
+  void refuseWholeThing(const InputDef& input, const SelectionItem& item);
+  QStringList wordsOfPicks(const InputDef& input, const Selection& items) const;
+  TopoDS_Shape shapeOfPick(const InputDef& input, const SelectionItem& item) const;
+  TopoDS_Shape shapeOfItems(const Selection& items) const;
+  // The same of a whole thing under the pointer and of
+  // Inspection::takesAway, with each item logged for UI tests after `what`:
+  // "Hover draws: feature F12 in O1; not drawn: feature F9", "Preview takes
+  // away: component O4; feature F12 (mount joint); not drawn: none".
+  TopoDS_Shape shapeLogged(const Selection& items, const QString& what) const;
+  // The choice of the input that takes the picks (InputDef::takenWhile):
+  // the shown input its option stands for, empty for none; the choice set
+  // for an input activated otherwise.
+  QString inputTakenNow() const;
+  void chooseTaken(const InputDef& input);
   // The chain of the item (its names), or the item alone.
   QStringList hoverChain(const SelectionItem& item);
   SelectionItem m_hovered;

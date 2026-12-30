@@ -50,16 +50,27 @@ ui_open_in_current_window
 
 # open_file path: File > Open (Ctrl+O), the path typed; open_unsaved path:
 # the same, the open design's changes not saved (an imported design is
-# unsaved).
+# unsaved). For a design with a feature history both answer Import Design
+# with Preserve geometry, its default (mitcad#7372).
+answer_import_design() {
+  case $1 in
+    *.f3d | *.f3z)
+      ui_focus_dialog '^Import Design$'
+      ui_key Return
+      ;;
+  esac
+}
 open_file() {
   ui_key ctrl+o
   ui_type_path 'Open' "$1"
+  answer_import_design "$1"
 }
 open_unsaved() {
   ui_key ctrl+o
   ui_focus_dialog '^MitCad$'
   ui_key d
   ui_type_path 'Open' "$1"
+  answer_import_design "$1"
 }
 
 # close_report: the import's report, shown once the design is in the window.

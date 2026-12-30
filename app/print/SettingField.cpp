@@ -8,6 +8,7 @@
 #include <optional>
 #include <utility>
 
+#include <QAbstractItemView>
 #include <QBrush>
 #include <QColor>
 #include <QComboBox>
@@ -32,7 +33,10 @@
 #include <QPushButton>
 #include <QRectF>
 #include <QSignalBlocker>
+#include <QStandardItem>
+#include <QStandardItemModel>
 #include <QStringList>
+#include <QStyle>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QToolButton>
@@ -377,6 +381,7 @@ void SettingField::build() {
   column->setContentsMargins(0, 0, 0, 0);
   column->setSpacing(1);
   auto* box = new QHBoxLayout;
+  m_fieldRow = box;
   box->setContentsMargins(0, 0, 0, 0);
   box->setSpacing(4);
   column->addLayout(box);
@@ -385,6 +390,11 @@ void SettingField::build() {
   setErrorStyleSheet(m_message);
   m_message->hide();
   column->addWidget(m_message);
+  m_warning = new QLabel;
+  m_warning->setWordWrap(true);
+  setWarningStyleSheet(m_warning);
+  m_warning->hide();
+  column->addWidget(m_warning);
   m_editor = new QWidget;
   m_editor->setFixedWidth(kEditorWidth);
   // One white fill for every field, set or empty (mitcad#655: an empty
@@ -574,6 +584,75 @@ void SettingField::setError(const QString& message) {
   m_message->setVisible(!message.isEmpty());
 }
 
+void SettingField::setWarning(const QString& message) {
+  if (message == m_warning->text()) {
+    return;
+  }
+  m_warning->setText(message);
+  m_warning->setVisible(!message.isEmpty());
+  qDebug().noquote() << QStringLiteral("Setting %1 warns: %2")
+                            .arg(m_key.key, message.isEmpty() ? QStringLiteral("nothing") : logname::text(message));
+}
+
+void SettingField::setGrayed(const QStringList& values, const QString& reason) {
+  auto* model = m_combo != nullptr ? qobject_cast<QStandardItemModel*>(m_combo->model()) : nullptr;
+  if (model == nullptr || values == m_grayed) {
+    return;
+  }
+  m_grayed = values;
+  QStringList names;
+  for (int i = 0; i < m_combo->count(); ++i) {
+    QStandardItem* item = model->item(i);
+    if (item == nullptr || !m_combo->itemData(i).isValid()) {
+      continue; // Slicer default (setLibraryValue)
+    }
+    const bool grayed = values.contains(m_combo->itemData(i).toString());
+    item->setEnabled(!grayed);
+    item->setToolTip(grayed ? reason : QString());
+    if (grayed) {
+      names << m_combo->itemText(i);
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Setting %1 grayed: %2")
+                            .arg(m_key.key, names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+}
+
+void SettingField::setCompact() {
+  m_compact = true;
+  const auto anyWidth = [](QWidget* widget) {
+    widget->setMinimumWidth(0);
+    widget->setMaximumWidth(QWIDGETSIZE_MAX);
+  };
+  // The field takes the row's width; the stretch after it none.
+  anyWidth(m_editor);
+  m_fieldRow->setStretchFactor(m_editor, 1);
+  m_fieldRow->setStretch(m_fieldRow->count() - 1, 0);
+  auto* editor = static_cast<QHBoxLayout*>(m_editor->layout());
+  // A unit as wide as its text, before the text field gets the rest.
+  for (QLabel* unit : m_editor->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
+    anyWidth(unit);
+  }
+  if (m_unitBox != nullptr) {
+    anyWidth(m_unitBox);
+  }
+  for (QLineEdit* line : {m_combo == nullptr ? m_line : nullptr, m_outline}) {
+    if (line != nullptr) {
+      anyWidth(line);
+      line->setMinimumWidth(40);
+      editor->setStretchFactor(line, 1);
+    }
+  }
+  if (m_combo != nullptr) {
+    // Not as wide as its longest choice, which its list shows whole.
+    m_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_combo->setMinimumContentsLength(6);
+    m_combo->setSizePolicy(QSizePolicy::Expanding, m_combo->sizePolicy().verticalPolicy());
+    QAbstractItemView* list = m_combo->view();
+    list->setMinimumWidth(list->sizeHintForColumn(0) + m_combo->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+  }
+  updateState();
+}
+
 void SettingField::setValue(const QJsonValue& value) {
   if (m_dirty) {
     return; // the user's typing stays until it is committed or left
@@ -746,7 +825,7 @@ void SettingField::updateState() {
   }
   // ↺ keeps its place while hidden, so that the column stays.
   QSizePolicy policy = m_clear->sizePolicy();
-  policy.setRetainSizeWhenHidden(true);
+  policy.setRetainSizeWhenHidden(!m_compact);
   m_clear->setSizePolicy(policy);
   m_clear->setVisible((m_compared ? m_changed : m_set && m_clearable) && !m_readOnly);
 }

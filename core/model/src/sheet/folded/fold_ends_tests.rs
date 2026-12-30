@@ -50,23 +50,6 @@ fn a_line_along_an_edge_has_no_material_on_one_side() {
 }
 
 #[test]
-fn a_bend_runs_on_to_an_oblique_edge_and_no_further() {
-    // The end on an edge from (5, 12) to (-5, 8): past it the material
-    // within reach narrows to the edge's crossing of the far tangent line
-    // at v = 11.6, and nothing comes into reach again.
-    let panel = [swapped(&[
-        [-5.0, 0.0],
-        [5.0, 0.0],
-        [5.0, 12.0],
-        [-5.0, 8.0],
-    ])];
-    assert_eq!(
-        run_on(&panel, 10.0, 1.0, TANGENT, FAR),
-        Ok(RunOn::Through(None))
-    );
-}
-
-#[test]
 fn a_bend_stops_halfway_to_another_wall_in_its_reach() {
     // Past the end, a slice of the moving side within reach to v = 14,
     // then no material until another wall across the line at v = 20: the

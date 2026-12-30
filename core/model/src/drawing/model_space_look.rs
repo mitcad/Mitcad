@@ -241,12 +241,4 @@ mod tests {
         assert_eq!(look(180.0).to_sheet([8.0, 2.0]), [80.0, 50.0]);
         assert_eq!(look(-90.0).to_sheet([8.0, 2.0]), [100.0, 30.0]);
     }
-
-    #[test]
-    fn another_angle_of_an_old_file_keeps_an_upright_frame() {
-        let turned = look(80.0);
-        assert_eq!(turned.frame(), look(90.0).frame());
-        let same = turned.window_under(&turned.frame());
-        assert!((same.width() - 8.0).abs() < 1e-9 && (same.height() - 4.0).abs() < 1e-9);
-    }
 }

@@ -36,9 +36,7 @@
 
 use std::collections::HashMap;
 
-use fieldcraft_mesh::quality::{Validity, element_validity};
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
-use fieldcraft_model::ElementKind;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -49,6 +47,7 @@ use super::{
     Shape, WORST_SPLITS, arcs, basis, corners4, curved, form, forms, free_moves, key3, on_curve,
     valid,
 };
+use crate::certified;
 use crate::fieldcraft::project;
 use crate::hash::{IdMap, IdSet};
 use crate::onto::FACETS;
@@ -982,9 +981,7 @@ fn split_edge(
             new.push(element);
         }
         let whole = |element: &[usize; 10]| {
-            let points = element.map(|n| if n < m { mesh.nodes[n] } else { nodes[n - m] });
-            element_validity(ElementKind::Tet10, &points)
-                .is_ok_and(|check| check.validity == Validity::Valid)
+            certified::valid(&element.map(|n| if n < m { mesh.nodes[n] } else { nodes[n - m] }))
         };
         if !new.iter().all(whole) {
             continue;

@@ -202,6 +202,12 @@ PrintKeyTable::PrintKeyTable(const QJsonObject& answer) {
     key.group = firstText(object.value(QStringLiteral("group")), {"id", "name"});
     key.advanced = object.value(QStringLiteral("advanced")).toBool();
     key.range = rangeOf(object);
+    if (const QJsonObject full = object.value(QStringLiteral("full_infill")).toObject(); !full.isEmpty()) {
+      key.fullInfill.density = text(full, "density");
+      key.fullInfill.choices = full.value(QStringLiteral("choices")).toVariant().toStringList();
+      key.fullInfill.standIn = text(full, "stand_in");
+      key.fullInfill.dialects = full.value(QStringLiteral("dialects")).toVariant().toStringList();
+    }
     for (const QJsonValue& dialect : object.value(QStringLiteral("dialects")).toArray()) {
       // A slicer that takes less than the key (mitcad#746).
       const QJsonObject entry = dialect.toObject();
@@ -263,6 +269,15 @@ PrintKeyTable::PrintKeyTable(const QJsonObject& answer) {
 const PrintKey* PrintKeyTable::find(const QString& key) const {
   const auto it = m_index.constFind(key);
   return it == m_index.cend() ? nullptr : &m_keys[it.value()];
+}
+
+const PrintKey* PrintKeyTable::fullInfillPattern() const {
+  for (const PrintKey& key : m_keys) {
+    if (!key.fullInfill.choices.isEmpty()) {
+      return &key;
+    }
+  }
+  return nullptr;
 }
 
 QVector<const PrintKey*> PrintKeyTable::keys(const QString& set) const {
@@ -619,6 +634,78 @@ QJsonValue printValueOf(const PrintKey& key, const QString& typed, QString* erro
     break;
   }
   return text;
+}
+
+bool isFullInfill(const QJsonValue& density) {
+  if (density.isDouble()) {
+    return std::abs(density.toDouble() - 100.0) < 1e-4;
+  }
+  QString written = density.toString().trimmed();
+  if (written.endsWith(QLatin1Char('%'))) {
+    written.chop(1);
+  }
+  const std::optional<double> number = parsePlainNumber(written);
+  return number && std::abs(*number - 100.0) < 1e-4;
+}
+
+bool hasFullInfillZone(const QJsonObject& printSettings) {
+  const QJsonArray zones =
+      printSettings.value(QStringLiteral("infill_zones")).toObject().value(QStringLiteral("zones")).toArray();
+  return std::any_of(zones.cbegin(), zones.cend(), [](const QJsonValue& zone) {
+    return isFullInfill(zone.toObject().value(QStringLiteral("density")));
+  });
+}
+
+QStringList fullInfillGrayed(const PrintKey& pattern) {
+  QStringList grayed;
+  for (const auto& choice : pattern.choices) {
+    if (!pattern.fullInfill.choices.contains(choice.first)) {
+      grayed << choice.first;
+    }
+  }
+  return grayed;
+}
+
+QString fullInfillReason() { return QObject::tr("Does not work at 100 % infill"); }
+
+QJsonValue fullInfillStandIn(const PrintKey& pattern, const QString& key, const QJsonValue& value,
+                             const QJsonValue& current, const QString& dialect) {
+  const bool needed = key == pattern.fullInfill.density && isFullInfill(value) && pattern.fullInfillLimits(dialect) &&
+                      !pattern.fullInfill.choices.contains(current.toString());
+  return needed ? QJsonValue(pattern.fullInfill.standIn) : QJsonValue(QJsonValue::Undefined);
+}
+
+QString fullInfillNote(const PrintKey& pattern, const QJsonValue& before) {
+  const QString standIn = pattern.choiceName(pattern.fullInfill.standIn);
+  if (before.toString().isEmpty()) {
+    return QObject::tr("%1 is now the sparse infill pattern: the slicer's own may not work at 100 % infill.")
+        .arg(standIn);
+  }
+  return QObject::tr("%1 is now the sparse infill pattern: %2 does not work at 100 % infill.")
+      .arg(standIn, pattern.choiceName(before.toString()));
+}
+
+QString fullInfillWarning(const PrintKey& pattern, const QJsonValue& current, bool zone) {
+  const QString chosen = current.toString();
+  if (pattern.fullInfill.choices.contains(chosen)) {
+    return QString();
+  }
+  const QString standIn = pattern.choiceName(pattern.fullInfill.standIn);
+  if (chosen.isEmpty()) {
+    return zone ? QObject::tr("The slicer's own pattern may not work in an infill zone of 100 %. Choose one that is "
+                              "not grayed, such as %1, or give the zone a lower density.")
+                      .arg(standIn)
+                : QObject::tr("The slicer's own pattern may not work at 100 % infill. Choose one that is not grayed, "
+                              "such as %1, or a lower density.")
+                      .arg(standIn);
+  }
+  const QString name = pattern.choiceName(chosen);
+  return zone ? QObject::tr("%1 does not work in an infill zone of 100 %. Choose a pattern that is not grayed, such "
+                            "as %2, or give the zone a lower density.")
+                    .arg(name, standIn)
+              : QObject::tr("%1 does not work at 100 % infill. Choose a pattern that is not grayed, such as %2, or a "
+                            "lower density.")
+                    .arg(name, standIn);
 }
 
 } // namespace mitcad

@@ -16,6 +16,8 @@
 # on a design mitcad-cli makes from
 # tools/ui-scripts/filament-appearance.json, in the light color scheme
 # (Qt's GTK platform theme, as tools/ui-theme-test.sh).
+# Kept in the tests' cleanup, with its script and design:
+# no other test tells what the appearances of a filament do in the UI.
 # Usage: tools/ui-filament-appearance-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -23,7 +25,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-filament-appearance.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-filament-appearance.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 "$CLI" run "$here/ui-scripts/filament-appearance.json" --save "$WORK/appearance.mitcad" > "$WORK/setup.log" 2>&1 || {
   cat "$WORK/setup.log" >&2

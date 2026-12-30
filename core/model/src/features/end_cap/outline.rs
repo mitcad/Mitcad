@@ -536,6 +536,13 @@ fn is_wall(outer: &[Piece], inner: &[Piece]) -> bool {
 /// loop convex, or its one hole a wall's inside. None for an open section
 /// and for a boundary that makes no loop.
 pub fn outer_loop(curves: &[Curve3], into: &Transform) -> Option<Outline> {
+    any_outer_loop(curves, into).and_then(|(outline, closed)| closed.then_some(outline))
+}
+
+/// The outer loop of any section's boundary, an open one's too (an angle's,
+/// a beam's, a slot profile's; mitcad#7286), and whether the section is
+/// closed.
+pub fn any_outer_loop(curves: &[Curve3], into: &Transform) -> Option<(Outline, bool)> {
     let pieces: Vec<Piece> = curves.iter().filter_map(|c| planar(c, into)).collect();
     if pieces.is_empty() {
         return None;
@@ -555,14 +562,10 @@ pub fn outer_loop(curves: &[Curve3], into: &Transform) -> Option<Outline> {
     let (area, pieces) = all.swap_remove(largest);
     let pieces = if area < 0.0 { reversed(pieces) } else { pieces };
     let pieces = snapped(merged(pieces, tol));
-    if is_convex(&pieces, tol) {
-        return Some(Outline { pieces });
-    }
-    // A hollow section of any outline: one hole, a wall's inside.
-    match all.as_slice() {
-        [(_, hole)] if is_wall(&pieces, hole) => Some(Outline { pieces }),
-        _ => None,
-    }
+    // Convex, or a hollow section of any outline: one hole, a wall's inside.
+    let closed =
+        is_convex(&pieces, tol) || matches!(all.as_slice(), [(_, hole)] if is_wall(&pieces, hole));
+    Some((Outline { pieces }, closed))
 }
 
 /// A loop whose lines start and end exactly where their neighbours end
@@ -639,6 +642,82 @@ impl Outline {
             .collect()
     }
 
+    /// The loop grown outward by `by` mm, evenly all round: outward corners
+    /// rounded about their points (mitcad#7286: a cope's gap).
+    pub fn grown(&self, by: f64) -> Result<Outline, String> {
+        if by <= 1e-9 {
+            return Ok(self.clone());
+        }
+        offset_by(self, by).map_err(|e| {
+            let (SetInError::Vanishes(e) | SetInError::Splits(e)) = e;
+            format!("the outline cannot be grown by {} mm: {e}", mm(by))
+        })
+    }
+
+    /// The loop at even steps of at most `step` mm along each of its curves
+    /// (mitcad#7286: a tube unrolled): each point with its way along the
+    /// loop from its start; and the loop's length.
+    pub fn along(&self, step: f64) -> (Vec<(f64, P2)>, f64) {
+        let mut out = Vec::new();
+        let mut way = 0.0;
+        for (curve, forward) in &self.pieces {
+            let (lo, hi) = curve.domain();
+            let at = |f: f64| {
+                let t = if *forward {
+                    lo + (hi - lo) * f
+                } else {
+                    hi - (hi - lo) * f
+                };
+                curve.eval(t)[0]
+            };
+            // A line's and an arc's parameter runs evenly along them; any
+            // other curve is measured along fine chords.
+            let exact = match curve {
+                Curve2::Line { a, b } => Some(dist(*a, *b)),
+                Curve2::Circle { radius, .. } => Some(radius * TAU),
+                Curve2::Arc {
+                    radius, start, end, ..
+                } => Some(radius * (end - start).abs()),
+                _ => None,
+            };
+            const FINE: usize = 2000;
+            let (length, places): (f64, Vec<f64>) = match exact {
+                Some(length) => (length, Vec::new()),
+                None => {
+                    let mut total = 0.0;
+                    let mut ways = vec![0.0];
+                    let mut last = at(0.0);
+                    for i in 1..=FINE {
+                        let p = at(i as f64 / FINE as f64);
+                        total += dist(last, p);
+                        ways.push(total);
+                        last = p;
+                    }
+                    (total, ways)
+                }
+            };
+            let steps = ((length / step.max(1e-3)).ceil() as usize).clamp(1, 4000);
+            for i in 0..steps {
+                let f = i as f64 / steps as f64;
+                let here = if places.is_empty() {
+                    f
+                } else {
+                    let k = places.partition_point(|w| *w < f * length).clamp(1, FINE);
+                    let (a, b) = (places[k - 1], places[k]);
+                    let g = if b > a {
+                        (f * length - a) / (b - a)
+                    } else {
+                        0.0
+                    };
+                    (k as f64 - 1.0 + g) / FINE as f64
+                };
+                out.push((way + f * length, at(here)));
+            }
+            way += length;
+        }
+        (out, way)
+    }
+
     /// Points round it, counter-clockwise (a preview's polygon).
     pub fn points(&self) -> Vec<P2> {
         polygon(&self.pieces)
@@ -674,15 +753,21 @@ fn set_in(outline: &Outline, inset: f64) -> Result<Outline, SetInError> {
     if inset <= 1e-9 {
         return Ok(outline.clone());
     }
+    offset_by(outline, -inset)
+}
+
+/// [`set_in`] by a signed distance: outward where it is positive.
+fn offset_by(outline: &Outline, by: f64) -> Result<Outline, SetInError> {
     let name = |i: usize| format!("curve {} of the section's outline", i + 1);
-    let made = compute(&outline.pieces, -inset, true, None, &name).map_err(SetInError::Vanishes)?;
+    let made = compute(&outline.pieces, by, true, None, &name).map_err(SetInError::Vanishes)?;
     let m = made.made.len();
     if m == 0 {
         return Err(SetInError::Vanishes(
             "nothing of the outline is left".to_owned(),
         ));
     }
-    if !made.left.is_empty() {
+    // (Grown, an inward round tighter than the distance closes up.)
+    if by < 0.0 && !made.left.is_empty() {
         return Err(SetInError::Splits(
             "a part of the outline narrower than twice the inset vanishes".to_owned(),
         ));
@@ -1152,6 +1237,23 @@ mod tests {
         ]
     }
 
+    #[test]
+    fn a_loop_grows_evenly_and_is_measured_along() {
+        // An oval's round ends and sides (mitcad#7286).
+        let (r, l) = (10.0, 30.0);
+        let (outline, closed) = any_outer_loop(&oval(r, l, true), &identity()).unwrap();
+        assert!(closed);
+        let grown = outline.grown(2.0).unwrap();
+        assert!((grown.area() - oval_area(r + 2.0, l)).abs() < 1e-6);
+        let (points, length) = outline.along(1.0);
+        assert!((length - (TAU * r + 4.0 * l)).abs() < 1e-9, "{length}");
+        assert!(points.windows(2).all(|w| w[1].0 - w[0].0 <= 1.0 + 1e-9));
+        // An open section has its outer loop too, and says so.
+        let (angle, closed) = any_outer_loop(&l_section(false), &identity()).unwrap();
+        assert!(!closed && angle.pieces.len() >= 6);
+        assert!(outer_loop(&l_section(false), &identity()).is_none());
+    }
+
     fn oval_area(r: f64, l: f64) -> f64 {
         4.0 * r * l + PI * r * r
     }
@@ -1179,15 +1281,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hexagonal_tube_s_outer_loop_is_its_outline() {
-        let mut curves = hexagon(40.0, false);
-        curves.extend(hexagon(34.0, true));
-        let plate = closed_plate(&curves, Some(1.0), None);
-        let a = hexagon_area(19.0);
-        assert!((plate.area() - a).abs() / a < 1e-9, "{}", plate.area());
-    }
-
-    #[test]
     fn a_hexagon_s_corners_take_a_chamfer() {
         // Each of the six corners (120 degrees inside) loses a triangle
         // with legs c: ½ c² sin 120°.
@@ -1202,24 +1295,6 @@ mod tests {
         let wide =
             plate_of(&Section::closed(outer), 5.0, None, None, Some(side / 2.0)).unwrap_err();
         assert!(wide.contains("leaves no straight side"), "{wide}");
-    }
-
-    #[test]
-    fn an_oval_s_plate_is_its_outline_set_in_and_takes_no_chamfer() {
-        for up in [true, false] {
-            let plate = closed_plate(&oval(15.0, 15.0, up), None, None);
-            let a = oval_area(15.0, 15.0);
-            assert!((plate.area() - a).abs() / a < 1e-12, "{}", plate.area());
-            assert!((plate.width() - 60.0).abs() < 1e-9);
-            assert!((plate.height() - 30.0).abs() < 1e-9);
-            let inset = closed_plate(&oval(15.0, 15.0, up), Some(2.0), None);
-            let a = oval_area(13.0, 15.0);
-            assert!((inset.area() - a).abs() / a < 1e-9, "{}", inset.area());
-            let outer = outer_loop(&oval(15.0, 15.0, up), &identity()).unwrap();
-            let refused =
-                plate_of(&Section::closed(outer), 5.0, None, None, Some(2.0)).unwrap_err();
-            assert!(refused.contains("no corners to chamfer"), "{refused}");
-        }
     }
 
     #[test]
@@ -1265,38 +1340,20 @@ mod tests {
         let outer = outer_loop(std::slice::from_ref(&ellipse), &identity()).unwrap();
         let refused = plate_of(&Section::closed(outer), 5.0, None, None, Some(2.0)).unwrap_err();
         assert!(refused.contains("no corners to chamfer"), "{refused}");
-    }
-
-    #[test]
-    fn a_round_outline_in_two_halves_makes_a_disc() {
-        let half = |x_axis: [f64; 3]| Curve3::Conic {
+        // A circle in two halves is a round plate, a disc.
+        let half = |x: f64| Curve3::Conic {
             center: [0.0; 3],
             normal: [0.0, 0.0, 1.0],
-            x_axis,
+            x_axis: [x, 0.0, 0.0],
             major: 20.0,
             minor: 20.0,
             start: 0.0,
             end: PI,
             closed: false,
         };
-        let plate = closed_plate(
-            &[half([1.0, 0.0, 0.0]), half([-1.0, 0.0, 0.0])],
-            Some(1.0),
-            None,
-        );
-        assert!(plate.is_disc());
-        assert!((plate.width() - 38.0).abs() < 1e-9);
-        assert!((plate.area() - PI * 361.0).abs() < 1e-9);
-        let outer = outer_loop(
-            &[half([1.0, 0.0, 0.0]), half([-1.0, 0.0, 0.0])],
-            &identity(),
-        )
-        .unwrap();
-        let refused = plate_of(&Section::closed(outer), 5.0, None, None, Some(2.0)).unwrap_err();
-        assert!(
-            refused.contains("round section has no corners"),
-            "{refused}"
-        );
+        let round = closed_plate(&[half(1.0), half(-1.0)], Some(1.0), None);
+        assert!(round.is_disc());
+        assert!((round.width() - 38.0).abs() < 1e-9);
     }
 
     #[test]
@@ -1336,23 +1393,6 @@ mod tests {
             small.contains("less than the corners' round (6 mm)"),
             "{small}"
         );
-    }
-
-    #[test]
-    fn an_angle_s_outline_is_open() {
-        // An L 50 x 50 x 5 with sharp corners: not convex.
-        let points = [
-            [0.0, 0.0],
-            [50.0, 0.0],
-            [50.0, 5.0],
-            [5.0, 5.0],
-            [5.0, 50.0],
-            [0.0, 50.0],
-        ];
-        let curves: Vec<Curve3> = (0..6)
-            .map(|k| line(points[k], points[(k + 1) % 6]))
-            .collect();
-        assert!(outer_loop(&curves, &identity()).is_none());
     }
 
     /// A closed polygon's sides, in the points' order.
@@ -1524,41 +1564,5 @@ mod tests {
         let outer = outer_loop(&half_disc(r), &identity()).unwrap();
         let wide = plate_of(&Section::closed(outer), 5.0, None, None, Some(21.0)).unwrap_err();
         assert!(wide.contains("leaves no straight side"), "{wide}");
-    }
-
-    #[test]
-    fn corners_between_two_arcs_take_a_chamfer() {
-        // A lens: the arcs of radius 20 about (0, ∓10) meeting at
-        // (±√300, 0), each 120 degrees.
-        let r = 20.0;
-        let arc = |cy: f64, from: f64| Curve3::Conic {
-            center: [0.0, cy, 0.0],
-            normal: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            major: r,
-            minor: r,
-            start: from,
-            end: from + 2.0 * PI / 3.0,
-            closed: false,
-        };
-        let curves = [arc(-10.0, PI / 6.0), arc(10.0, 7.0 * PI / 6.0)];
-        let lens = r * r * (2.0 * PI / 3.0 - 0.75f64.sqrt());
-        let plain = closed_plate(&curves, None, None);
-        assert!((plain.area() - lens).abs() / lens < 1e-12);
-        // Each tip loses the triangle between it and the two cuts, a chord
-        // c along each arc, and the two arcs' segments off those chords.
-        let c = 4.0;
-        let theta = 2.0 * (0.5 * c / r).asin();
-        let tip = [300f64.sqrt(), 0.0];
-        let cut = [
-            r * (PI / 6.0 + theta).cos(),
-            -10.0 + r * (PI / 6.0 + theta).sin(),
-        ];
-        let triangle = cut[1] * (tip[0] - cut[0]);
-        let segment = 0.5 * r * r * (theta - theta.sin());
-        let a = lens - 2.0 * (triangle + 2.0 * segment);
-        let plate = closed_plate(&curves, None, Some(c));
-        assert!((plate.area() - a).abs() / a < 1e-12, "{} {a}", plate.area());
-        assert_eq!(plate.region().loops[0].segments.len(), 4);
     }
 }

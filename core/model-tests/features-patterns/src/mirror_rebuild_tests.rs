@@ -9,11 +9,10 @@
 //! build; the CLI fixture `cli.mirror_to_next` checks the geometry: the
 //! image ends on its own next face where the body's far side is lower.
 //!
-//! Ribs and webs To Next (mitcad#2431) are rebuilt at the image the same
-//! way, their sides taken about the reflected frame: a rib's side 1 and
-//! side 2 swap, its flip, direction and Normal to Curves far side are the
-//! images of the original's, and a web is flipped. The CLI fixture
-//! `cli.mirror_rib_to_next` checks the geometry.
+//! Ribs To Next (mitcad#2431) are rebuilt at the image the same way, their
+//! sides taken about the reflected frame: a rib's side 1 and side 2 swap, its
+//! flip, direction and Normal to Curves far side are the images of the
+//! original's. The CLI fixture `cli.mirror_rib_to_next` checks the geometry.
 //!
 //! A pattern with Adjust of such a mirror builds the image again at each
 //! of its copies (mitcad#2432; geometry: `cli.mirror_pattern_to_next`).
@@ -168,17 +167,13 @@ fn a_mirror_saved_before_reflects_the_finished_tool_until_it_is_edited() {
     assert_eq!(built(&old, boss).len(), 2, "{:?}", built(&old, boss));
     old.undo();
     assert_eq!(mirror_of(&old, uid).compute, None);
-}
 
-#[test]
-fn a_mirror_of_bodies_stores_no_compute_option() {
-    let mut b = block();
-    let uid = add(
-        &mut b.doc,
-        json!({"type": "mirror", "objects": {"type": "bodies", "bodies": ["F2.b0"]},
-               "plane": {"type": "fixed", "origin": [80, 0, 0], "normal": [1, 0, 0]}}),
-    );
-    assert_eq!(mirror_of(&b.doc, uid).compute, None);
+    // A pattern of it moves the reflected finished tool too: only the
+    // boss's own moved copy is built.
+    forget_built(&old);
+    add(&mut old, pattern_of(json!([uid]), "adjust"));
+    let (moved, reflected) = built_sides(&old, boss);
+    assert!(moved >= 1 && reflected == 0, "{:?}", built(&old, boss));
 }
 
 /// The extrusions built for `feature` since the specs were cleared, split
@@ -235,44 +230,6 @@ fn a_pattern_of_a_mirror_rebuilds_the_mirrored_tool_at_each_copy() {
     doc.edit_feature(pattern, &def(pattern_of(json!([uid]), "identical")))
         .unwrap();
     assert_eq!(built_sides(&doc, boss), (0, 0), "{:?}", built(&doc, boss));
-}
-
-#[test]
-fn a_pattern_of_a_mirror_with_identical_moves_the_reflected_tool() {
-    // The mirror with Identical reflects the finished tool: the pattern
-    // moves that reflected tool and builds the moved boss only. (A design
-    // of its own: an edit back to an earlier definition takes the earlier
-    // results from the cache, building nothing.)
-    let (mut doc, boss, mirror) = boss_and_mirror(json!({"compute": "identical"}));
-    let uid = add(&mut doc, mirror);
-    assert!(!mirror_of(&doc, uid).rebuilds_reflected_tools());
-    forget_built(&doc);
-    let pattern = add(&mut doc, pattern_of(json!([uid]), "adjust"));
-    let (moved, reflected) = built_sides(&doc, boss);
-    assert!(
-        moved >= 1 && reflected == 0,
-        "{:?} {:?}",
-        status(&doc, pattern),
-        built(&doc, boss)
-    );
-}
-
-#[test]
-fn a_pattern_of_a_mirror_saved_before_moves_the_reflected_tool() {
-    let (mut doc, boss, mirror) = boss_and_mirror(json!({}));
-    let uid = add(&mut doc, mirror);
-    add(&mut doc, pattern_of(json!([uid]), "adjust"));
-    // A design written before mitcad#2430: no compute option stored; the
-    // pattern's is Adjust, the default, which is not written either.
-    let mut old: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    without(&mut old, "compute");
-    let mut old = Document::from_json(&old.to_string(), MockKernel::default()).unwrap();
-    old.recompute();
-    assert!(!mirror_of(&old, uid).rebuilds_reflected_tools());
-    // The boss itself and its moved copy are built; the image and its
-    // copy are the reflected finished tool.
-    let (moved, reflected) = built_sides(&old, boss);
-    assert!(moved >= 2 && reflected == 0, "{:?}", built(&old, boss));
 }
 
 // Ribs and webs To Next (mitcad#2431).

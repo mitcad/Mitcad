@@ -105,20 +105,37 @@ QJsonArray occurrenceFolderCommands(const QVector<Sibling>& siblings, const QStr
   return commands;
 }
 
-QJsonArray bodyFolderCommands(const QHash<QString, QString>& folders, const QStringList& bodies,
-                              const QString& folder) {
+namespace {
+
+// `command` for each of `uids` that `folders` has and that is not in
+// `folder` already.
+QJsonArray uidFolderCommands(const QString& command, const QHash<QString, QString>& folders, const QStringList& uids,
+                             const QString& folder) {
   QJsonArray commands;
-  for (const QString& body : bodies) {
-    if (!folders.contains(body) || folders.value(body) == folder) {
+  for (const QString& uid : uids) {
+    if (!folders.contains(uid) || folders.value(uid) == folder) {
       continue;
     }
-    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_body_folder")}, {QStringLiteral("uid"), body}};
+    QJsonObject step{{QStringLiteral("cmd"), command}, {QStringLiteral("uid"), uid}};
     if (!folder.isEmpty()) {
-      command.insert(QStringLiteral("folder"), folder);
+      step.insert(QStringLiteral("folder"), folder);
     }
-    commands.append(command);
+    commands.append(step);
   }
   return commands;
+}
+
+} // namespace
+
+QJsonArray bodyFolderCommands(const QHash<QString, QString>& folders, const QStringList& bodies,
+                              const QString& folder) {
+  return uidFolderCommands(QStringLiteral("set_body_folder"), folders, bodies, folder);
+}
+
+QJsonArray featureFolderCommands(bool sketches, const QHash<QString, QString>& folders, const QStringList& features,
+                                 const QString& folder) {
+  return uidFolderCommands(sketches ? QStringLiteral("set_sketch_folder") : QStringLiteral("set_construction_folder"),
+                           folders, features, folder);
 }
 
 QString neighbor(const QVector<Sibling>& siblings, const QString& path, int step) {

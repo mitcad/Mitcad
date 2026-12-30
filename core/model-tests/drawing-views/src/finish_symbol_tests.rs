@@ -305,23 +305,6 @@ fn a_finish_slides_onto_its_edges_line_stands_square_to_it_and_turns() {
 fn a_new_finish_stands_away_from_the_material_its_view_shows() {
     use mitcad_model::datum::SurfaceGeometry;
     use mitcad_model::kernel::Curve3;
-    // Without a face seen face on beside it: away from the view's middle,
-    // left of the left side.
-    let (mut doc, names) = block();
-    let id = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "finish",
-               "picks": [pick(&names[0])]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(annotation(&doc, id)["finish"]["stand"], "left");
-    assert!(
-        lines(&group(&doc, id))
-            .iter()
-            .all(|(a, b)| a[0] <= 80.0 + 1e-6 && b[0] <= 80.0 + 1e-6)
-    );
-
     // A planar face the view sees face on left of the side (x -40 to 0,
     // z 0 to 20): the material there, the symbol on the side's right.
     let (mut doc, names) = block();

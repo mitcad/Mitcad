@@ -10,7 +10,8 @@
 //! The edge and the face are geometry of the component the occurrence path
 //! ends in (empty: the feature's own component), taken into the feature's
 //! component through the occurrences' placements at this point of the
-//! timeline, as a bound length's are. Both frames have their z axis along
+//! timeline, as a bound length's are, and inside a flexible occurrence
+//! where that one has them (mitcad#7778). Both frames have their z axis along
 //! the edge, from its start to its end, their x axis across the face away
 //! from the edge (into the face) and their y axis the face's outward normal.
 //! The edge's start is the end that makes them right-handed: looking along
@@ -30,12 +31,13 @@
 //!
 //! The edge may be a sketch line instead (mitcad#1965, BUILD's Profile
 //! *Along sketch lines*): a line of a planar sketch or of a 3D sketch,
-//! with no face. The frames then run along the line from its start to its
-//! end (`reversed`: from its end to its start), their y axis the planar
-//! sketch's normal (a 3D sketch's line: the component's Z square to the
-//! line, its Y for a line along Z) and their x axis `y × z`, to the left
-//! of the line looking along it with y up. `inset` and `lift` move them
-//! along x and y. An arc, a circle or a spline of the sketch fails the
+//! with no face, of the component the path ends in (mitcad#7778: another
+//! component's is followed where that occurrence places it). The frames
+//! then run along the line from its start to its end (`reversed`: from its
+//! end to its start), their y axis the planar sketch's normal (a 3D
+//! sketch's line: the component's Z square to the line, its Y for a line
+//! along Z) and their x axis `y × z`, to the left of the line looking along
+//! it with y up. `inset` and `lift` move them along x and y. An arc, a circle or a spline of the sketch fails the
 //! feature in words: members go along straight lines only.
 //!
 //! Along a sketch line, each end may be in a joint with another member
@@ -55,7 +57,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::bound_length::{InComponent, path_placement};
+use super::bound_length::InComponent;
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::joint::OccurrencePath;
 use super::mapping::map_params;
@@ -73,6 +75,18 @@ use crate::parameters::ParamId;
 use crate::sketch::geometry::Curve2;
 use crate::transform::Transform;
 use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit};
+
+/// Why an edge frame's line or edge is refused when it is not of the
+/// component its path leads to (mitcad#7778): BUILD's planning says it with
+/// the same words before anything is placed.
+pub const LINE_ELSEWHERE: &str = "the line or edge is in another component than the place it was picked in: \
+     pick it again where the design shows it";
+
+/// The error of an edge frame along a sketch line, or in a joint with one,
+/// that a replaced component had and its replacement does not
+/// ([`GeomRef::is_marked`], mitcad#7778), in words.
+pub const LINE_GONE: &str = "a sketch line it follows was in a replaced component, and the replacement does not have it: \
+     place the profile along another line";
 
 /// The name of the frame at the edge's start (after `start`).
 pub const START: &str = "start";
@@ -239,7 +253,8 @@ impl FeatureInfo for EdgeFrameDef {
                     format!("face: {other} is no face"),
                 ));
             }
-            None if matches!(self.edge, GeomRef::Edge { .. }) => {
+            // (A sketch line a replacement does not have stays, marked.)
+            None if matches!(self.edge, GeomRef::Edge { .. }) && !self.edge.is_marked() => {
                 return Err(said(
                     "an edge frame along a body's edge lies on a face: pick the flat face beside the edge",
                     "face: missing for an edge".to_owned(),
@@ -250,7 +265,7 @@ impl FeatureInfo for EdgeFrameDef {
         // A joint with another member's line (mitcad#2200): along a sketch
         // line, with another line.
         for (_, meet) in self.meets() {
-            if !matches!(self.edge, GeomRef::SketchCurves { .. }) {
+            if !matches!(self.edge, GeomRef::SketchCurves { .. }) && !self.edge.is_marked() {
                 return Err(said(
                     "a joint with another member is kept along sketch lines only",
                     "start_meets/end_meets: the edge is no sketch line".to_owned(),
@@ -261,6 +276,7 @@ impl FeatureInfo for EdgeFrameDef {
                     .edge
                     .check(ctx, Want::Line)
                     .map_err(|e| format!("meets: {e}"))?,
+                marked if marked.is_marked() => {}
                 other => {
                     return Err(said(
                         "a joint meets another member's sketch line: pick one line",
@@ -676,7 +692,7 @@ pub fn edge_run<R: Resolver>(
     };
     // The face's plane and middle.
     let shape = r.shape(*face_body)?;
-    let found_face = crate::features::renamed::face_for(r, &shape, face_name)?;
+    let found_face = crate::features::renamed::face_for(r, (*face_body, &shape), face_name)?;
     let face_place = || NoticePlace::face(found_face.to_string()).in_body(&face_body.to_string());
     let (origin, normal) = match r.kernel().face_geometry(&shape, &found_face) {
         Ok(SurfaceGeometry::Plane { origin, normal }) => (origin, normal),
@@ -706,7 +722,7 @@ pub fn edge_run<R: Resolver>(
     })?;
     // The edge, straight.
     let shape = r.shape(*edge_body)?;
-    let found_edge = crate::features::renamed::edge_for(r, &shape, edge_name)?;
+    let found_edge = crate::features::renamed::edge_for(r, (*edge_body, &shape), edge_name)?;
     let edge_place = || NoticePlace::edge(found_edge.to_string()).in_body(&edge_body.to_string());
     let (a, b) = match r.kernel().edge_geometry(&shape, &found_edge) {
         Ok(CurveGeometry::Line { start, end }) => (start, end),
@@ -804,8 +820,20 @@ impl EdgeFrameDef {
 
 impl<K: Kernel> Evaluate<K> for EdgeFrameDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        if self.face.is_none()
+            && (self.edge.is_marked() || self.meets().any(|(_, meet)| meet.edge.is_marked()))
+        {
+            return Err(LINE_GONE.to_owned());
+        }
         let mut offsets = self.offsets(ctx)?;
-        let (at, placement) = path_placement(ctx, &self.occurrence)?;
+        // Where the design shows the component, inside a flexible occurrence
+        // too, as BUILD's preview has it (mitcad#7778).
+        let path = &self.occurrence.0;
+        let at = crate::joints::path_component(ctx.env.assembly, ctx.component(), path)?;
+        let mut placement = Transform::IDENTITY;
+        for (k, o) in path.iter().enumerate() {
+            placement = placement.after(&ctx.step_placement(&path[..k], *o));
+        }
         let mut measured = Vec::new();
         let run = {
             let mut resolver = InComponent {

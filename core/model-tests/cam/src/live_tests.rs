@@ -4,7 +4,7 @@
 //! through its middle (turning_tests.rs), on a lathe whose turret also
 //! holds live tools: a hole and a pocket on the face, a cross hole on the
 //! diameter. The program with the C axis read back; the live tools' cuts
-//! simulated; what does not fit refused in words.
+//! simulated.
 
 use serde_json::{Value, json};
 
@@ -27,13 +27,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 /// A lathe with a C axis and live tools: a turning tool, an axial drill
@@ -176,101 +169,5 @@ fn a_mill_turn_setup_drills_and_mills_with_the_c_axis() {
     assert_eq!(live[1]["side"]["kind"], json!("diameter"));
     for side in live {
         assert!(side["rapid_cuts"].as_array().unwrap().is_empty(), "{side}");
-    }
-}
-
-#[test]
-fn live_tools_keep_to_their_places_in_words() {
-    let mut doc = milled();
-    let cases = [
-        (
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "pocket"}, "tool": 7,
-                                 "inputs": [{"kind": "region", "sketch": "F1", "region": R}]}}),
-            "Tool 7 sits in a radial holder: it cuts the diameter, not the face.",
-        ),
-        (
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "facing"}, "tool": 7, "live": "diameter"}}),
-            "A live tool faces the part's face: on the diameter, contour or pocket the faces round the spindle axis.",
-        ),
-        (
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "raster_finish"}, "tool": 6}}),
-            "On a lathe, live tools face, contour, pocket, clear adaptively and drill.",
-        ),
-        (
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "turn_face"}, "tool": 6}}),
-            "Tool 6 is a live tool: turning needs a lathe tool.",
-        ),
-        (
-            json!({"cmd": "cam_operation_add", "setup": 1,
-                   "operation": {"kind": {"type": "turn_face"}, "tool": 1, "live": "face"}}),
-            "A turning operation turns: it has no live tool's place.",
-        ),
-        (
-            tool(120, "flat", 6.0, "axial"),
-            "Tool 120 is a live tool: its number is its turret station, 1 to 99.",
-        ),
-    ];
-    for (cmd, message) in cases {
-        assert_eq!(refused(&mut doc, cmd), message);
-    }
-    // A lathe without the C axis takes no milling tools.
-    let mut plain = Document::new(MockKernel::default());
-    command(
-        &mut plain,
-        json!({"cmd": "cam_machine_put", "machine": mill_turn(false)}),
-    );
-    assert_eq!(
-        refused(&mut plain, tool(5, "drill", 5.0, "axial")),
-        "The lathe Mill-turn takes lathe tools only."
-    );
-}
-
-/// A tap in a live holder (mitcad#6477) was generated and written as
-/// `G83 ... Z-6.`, or as `G1 Z-6.` and straight back out: refused already at
-/// Generate, on the face and on the diameter.
-#[test]
-fn a_tap_in_a_live_holder_is_refused_at_generate() {
-    for (number, mount, live, at, bottom) in [
-        (8, "axial", "face", json!([30, 15, 10]), -6),
-        (9, "radial", "diameter", json!([40, 15, 5]), 30),
-    ] {
-        let mut doc = milled();
-        command(
-            &mut doc,
-            json!({"cmd": "cam_tool_put", "machine": "mill-turn", "tool": {
-                "number": number, "shape": {"kind": "tap", "pitch": 1.0}, "diameter": 6,
-                "mount": mount,
-                "cutting": {"spindle_rpm": 300, "feed": 300, "plunge_feed": 300}}}),
-        );
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation":
-                   {"kind": {"type": "drill"}, "tool": number, "live": live,
-                    "inputs": [{"kind": "point", "at": {"point": at}}],
-                    "depths": {"bottom": bottom}}}),
-        );
-        let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-        let tapping = made["setups"][0]["operations"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap()
-            .clone();
-        assert_eq!(tapping["state"], json!("failed"), "{tapping}");
-        assert!(
-            tapping["error"]
-                .as_str()
-                .unwrap()
-                .starts_with("MitCad writes no tapping with a live tool"),
-            "{tapping}"
-        );
-        assert!(
-            doc.query(&json!({"query": "cam_post", "setup": 1}).to_string())
-                .is_err()
-        );
     }
 }

@@ -3,7 +3,7 @@
 # by start-page.mitcad-ui as an earlier version kept it) is not read
 # (mitcad#2344, owner 23.11.2026): MitCad starts on the Start tab all the
 # same, the quick actions' tiles read as their commands (mitcad#5913, as in
-# start-page-actions.mitcad-ui, here Docked on Linux), and leaving the page
+# start-page-actions.mitcad-ui; Docked in ui-start-page-docked), and leaving the page
 # shows the Solid tab. Run with MITCAD_START_PAGE=1 by
 # tools/ui-start-page-test.sh (Linux) and tools/ui-windows-start-page-test.ps1
 # (Windows). For AppKit, tools/ui-macos-start-page-test.sh replaces the

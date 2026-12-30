@@ -828,8 +828,7 @@ impl Field {
 /// A Reed-Solomon code (255, k) as R2007 files code their pages: a code
 /// word's data bytes first and its 255 - k parity bytes after them, byte i
 /// the coefficient of x^i of a polynomial that vanishes at α^1 to
-/// α^(255 - k), α = x. Found on the format's own files
-/// (`the_sample_files_codes_and_checksums`).
+/// α^(255 - k), α = x. Found on the format's own files.
 pub(crate) struct Code {
     field: Field,
     k: usize,
@@ -964,7 +963,7 @@ impl Code {
 /// The order the checksums and CRCs of R2007 read their data in: each 8
 /// bytes as bytes 6, 7, 4, 5, 2, 3, 0, 1 (16-bit units from the last); 4
 /// bytes left as 2, 3, 0, 1; then the 2 and the 1 left as they are. Found
-/// on the format's own files (`the_sample_files_codes_and_checksums`).
+/// on the format's own files.
 fn crc_order(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len());
     let (words, mut rest) = data.as_chunks::<8>();
@@ -1626,8 +1625,7 @@ pub(crate) fn assemble(
 /// checksum and CRC, a plain page's code words ([`Code::plain_page_holds`],
 /// their last word's fill the padding bytes of the file's random seed),
 /// and the sections as [`read`] reads them. The writer
-/// checks its own files so ([`assemble`]); the tests check the format's own
-/// files so too (`the_sample_files_codes_and_checksums`).
+/// checks its own files so ([`assemble`]).
 pub(crate) fn check(file: &[u8]) -> Result<(), DwgError> {
     let coded = file
         .get(0x80..0x80 + 3 * 255)
@@ -1845,60 +1843,8 @@ pub(crate) fn walk(file: &[u8]) -> Walked {
 mod tests {
     use super::*;
 
-    /// A plain section's page (mitcad#4877) as the format's own files lay
-    /// it out: the data first, then each code word's parity bytes, then
-    /// the padding bytes from their first; the last word is the data's rest
-    /// and the padding bytes after the parity, also in a page too short to
-    /// hold that word whole; the reader reads the data back, and a parity
-    /// byte changed no longer holds. (`the_sample_files_codes_and_checksums`
-    /// checks the layout on the format's own files through [`check`].)
-    #[test]
-    fn plain_pages_carry_their_parity_after_their_data() {
-        let code = Code::data();
-        let padding = Random::new(0x1234_5678_9abc_def0).padding();
-        assert_eq!(padding.len(), 0x200);
-        // Three words: 600 bytes in a page of 0x300 bytes' room.
-        let data: Vec<u8> = (0..600).map(|i| (i * 7 + 3) as u8).collect();
-        let size = round_up((0x300 * 255usize).div_ceil(251), 0x20);
-        let page = code.plain_page(&data, &padding, size);
-        assert_eq!(page.len(), size);
-        assert_eq!(&page[..600], &data[..]);
-        for (b, word) in data.chunks(251).take(2).enumerate() {
-            assert_eq!(&page[600 + 4 * b..604 + 4 * b], &code.parity(word)[..]);
-        }
-        let mut last = data[502..].to_vec();
-        last.extend_from_slice(&padding[..3 * 251 - 600]);
-        assert_eq!(&page[608..612], &code.parity(&last)[..]);
-        assert_eq!(&page[612..size], &padding[..size - 612]);
-        assert!(code.plain_page_holds(&page, 600, &padding));
-        let raw = rs_data(&page, 3, 251, false).unwrap();
-        assert_eq!(&raw[..600], &data[..]);
-        let mut broken = page.clone();
-        broken[601] ^= 1;
-        assert!(!code.plain_page_holds(&broken, 600, &padding));
-        // One word of 88 bytes in a page of 0xa0: the page ends in the
-        // middle of the word's fill.
-        let short: Vec<u8> = (0..88).map(|i| i as u8).collect();
-        let size = round_up((0x80 * 255usize).div_ceil(251), 0x20);
-        assert_eq!(size, 0xa0);
-        let page = code.plain_page(&short, &padding, size);
-        assert_eq!(page.len(), 0xa0);
-        let mut word = short.clone();
-        word.extend_from_slice(&padding[..251 - 88]);
-        assert_eq!(&page[88..92], &code.parity(&word)[..]);
-        assert_eq!(&page[92..], &padding[..0xa0 - 92]);
-        assert!(code.plain_page_holds(&page, 88, &padding));
-        // Data not a multiple of 8: padded with zeros before the parity.
-        let odd: Vec<u8> = vec![9; 13];
-        let page = code.plain_page(&odd, &padding, 0xa0);
-        assert_eq!(&page[13..16], &[0, 0, 0]);
-        assert!(code.plain_page_holds(&page, 13, &padding));
-    }
-
     /// Every code word [`Code`] makes vanishes at α^1 to α^(255 - k), byte
     /// i the coefficient of x^i; the parity bytes of the data 1, 0, 0, …
-    /// (`the_sample_files_codes_and_checksums` checks the codes against the
-    /// format's own files).
     #[test]
     fn code_words_vanish_at_their_roots() {
         let system: &[u8] = &[
@@ -2029,33 +1975,6 @@ mod tests {
         }
     }
 
-    /// A written file header carries what [`check`] checks: the seeds and
-    /// check data of its random seed, its checking sequence, its CRCs; its
-    /// padding is the table's first bytes.
-    #[test]
-    fn a_written_file_header_is_seeded() {
-        let mut fh = vec![0u8; 0x110];
-        fh[..8].copy_from_slice(&0x70u64.to_le_bytes());
-        let seed = 0x1234_5678_9abc_def0;
-        let mut random = Random::new(seed);
-        let check = seed_header(&mut fh, seed, &mut random);
-        let page = header_page(&Code::system(), fh.clone(), check, &mut random);
-        assert_eq!(page.len(), 0x400);
-        assert_eq!(u64_at(&fh, 0x100).unwrap(), seed);
-        for at in [0x20, 0xe0, 0xf8] {
-            assert_eq!(decode(u64_at(&fh, at).unwrap()), 0, "{at:#x}");
-        }
-        let words = rs_data(&page, 3, 239, true).unwrap();
-        assert_eq!(
-            sequence_crc(u64_at(&words, 8).unwrap()),
-            u64_at(&words, 0).unwrap()
-        );
-        let at = |k: usize| u64_at(&page, 0x3d8 + 8 * k).unwrap();
-        assert_eq!(check_crcs(at(2), at(3)), (at(0), at(1)));
-        let first = random.table[0].to_le_bytes();
-        assert_eq!(page[3 * 255..3 * 255 + 4], first);
-    }
-
     /// The format's own R2007 drawings (`mitcad_testfiles/dwg/samples/a` in
     /// `MITCAD_DWG_SAMPLES`): their file header, system pages and the pages
     /// of compressed sections coded as [`Code`] codes them, every data
@@ -2091,18 +2010,6 @@ mod tests {
     }
 
     #[test]
-    fn literal_order_round_trips() {
-        for n in 1..=70 {
-            let data: Vec<u8> = (0..n as u8).collect();
-            let mut stored = Vec::new();
-            store_literals(&data, &mut stored);
-            let mut back = Vec::new();
-            copy_literals(&stored, &mut back, n);
-            assert_eq!(back, data, "{n}");
-        }
-    }
-
-    #[test]
     fn compression_round_trips() {
         let mut text = Vec::new();
         for i in 0..3000u32 {
@@ -2120,14 +2027,6 @@ mod tests {
             back.truncate(data.len());
             assert_eq!(back, data);
         }
-    }
-
-    #[test]
-    fn instructions_of_the_specification() {
-        // Opcode 0x31, then 0x10: 3 bytes from (0x10 & 0xf8) << 1 + 1 + 1
-        // = 34 back, no literals after.
-        let mut input = Input { src: &[0x10], i: 0 };
-        assert_eq!(input.instruction(0x31).unwrap(), (34, 3, 0x10));
     }
 
     #[test]

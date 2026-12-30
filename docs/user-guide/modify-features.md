@@ -628,6 +628,15 @@ become one edge, within the same 0.01 mm the import allows. The edge you
 picked beside it then runs between the faces on either side of the
 sliver, and the rounding or bevel is built along that edge.
 
+Where the two faces on either side of such a closed-up sliver run almost
+tangent (a few degrees apart), they do not really meet along the new
+edge. They only touch within that 0.01 mm. A rounding there would have
+to touch one face outside its boundary, so the rounding fades out along
+that edge: the edge stays sharp, and the rounding ends in a point at
+each end of it. The rest of the chain is rounded as usual. Leaving that
+edge sharp changes the shape by far less than 0.01 mm, because the faces
+are nearly tangent there.
+
 When one fillet rounds both edges of a face, one an inside edge and the
 other an outside edge, and each rounding alone is exactly as wide as the
 face (for example a boss 3 mm high whose foot and top edge are both
@@ -1102,7 +1111,8 @@ more than you picked, or is refused when that would be every face. Turn
 *Tangent Chain* off to remove only the faces you pick. The message says
 when the chain is the cause: it reached every face, or it took most of
 the body's faces and the wall could not be built on the few left (moving
-the pointer over the message paints those faces).
+the pointer over the message paints those faces). On a body with all its
+edges rounded the chain usually reaches everything: turn it off there.
 
 Faces can have a wall of their own thickness: under *Own Thickness*,
 click *Add Faces*, pick the faces in the new row's *Faces* and give their
@@ -1114,7 +1124,10 @@ thicknesses are parameters like the shell's own, so editing them (or the
 shell's thickness) rebuilds the shell. Faces that meet smoothly get one
 wall: with *Tangent Chain* on, the faces tangent to a face in a row take
 its thickness; with it off, or where two such faces are in rows of
-different thicknesses, the shell is refused. A Rounded wall rounds from
+different thicknesses, the shell is refused. To give a pot with a rounded
+bottom edge a floor of its own thickness, put the Shell before the Fillet
+in the timeline, while the bottom still meets the side at a sharp edge.
+A Rounded wall rounds from
 one thickness to the other where walls of different thicknesses meet: a
 box shelled Outside 2 mm with its bottom at 5 mm gets roundings along the
 bottom's edges that run 5 mm down and 2 mm out, tangent to the bottom and
@@ -1178,6 +1191,9 @@ of leaving a body with a damaged inside. Where the wall is a valid solid
 but the inside of some faces came out so that it cannot be drawn, the
 shell is kept with a warning that paints those faces: try another
 thickness.
+On a very detailed body this look at the finished wall can run out of its
+time. The shell is then kept with a warning that says so: look for crossing
+faces with Check Geometry.
 A hole that comes nearer than the wall to a face it does not meet
 gets its full wall all the same: a block with small pads on its top, a
 hole biting into the side of a pad and a notch 0.00001 mm from a corner,
@@ -1824,6 +1840,53 @@ sketch that is shown still draws its curves there; hide it with its
 light bulb in the browser to see the face without them. To make a hole
 or a recess of the region instead, extrude the sketch's profile as a
 cut, or use Press Pull on the region before deleting anything.
+
+### Synchronous Modeling
+
+**Solid › Modify › Synchronous Modeling** has the commands that change a
+body by its faces, without the sketch or the feature they came from. They
+work on bodies that you made in MitCad and on imported solids. Two of them
+set a size:
+
+- **Linear Dimension** sets the distance between two parallel flat faces of
+  one body. Select the **Fixed Face**, which stays where it is, and then the
+  **Face to Move**. **Distance** starts at the distance that they have now.
+  Type the distance that you want, or drag the arrow. The second face moves
+  along its normal and stays on its side of the first. To move the other
+  face, select the two in the other order.
+- **Radial Dimension** sets the radius of a bore or a boss. Select its round
+  wall. **Radius** starts at the radius that it has now. The axis stays
+  where it is. A bore that you make larger than the body around it opens
+  through the body's sides.
+
+The panel says the size before the change, and the view shows the result
+before **OK**. The faces around follow along their own surfaces, and
+roundings beside the face keep their radius. The timeline item keeps the
+size that you gave, not the change: when an earlier feature changes the
+body, the size stays. Double-click the item to give another size. If one of
+its faces is gone, the item fails and says so, and the body stays as it was
+before it.
+
+Linear Dimension and Radial Dimension say why they cannot do a size, and do
+not change the body then. The faces must be parallel and not in one plane.
+Radial Dimension does not take a rounding or the round end of a slot, whose
+wall runs smoothly into the faces beside it: change the radius of the Fillet,
+or the sketch of the slot. To change a size that a sketch or a parameter
+gives, it is better to change it there.
+
+The other commands of the menu are the ones that you also find elsewhere:
+
+- [Move Face](#move-face), **Offset Face**, **Replace Face** and
+  [Delete Face](#delete-face), also in the Modify menu itself.
+- **Offset Surface**, also in the Surface tab. To copy faces, give it a
+  **Distance** of 0: the copy is a new surface body in the same place
+  ([Surface modeling](more-features.md#surface-modeling)).
+
+To check the draft of a changed part, use **Solid › Inspect › Draft
+Analysis**: select the **Pull Direction**, the way the mold opens, and give
+the least **Angle** that a face needs. It colors the faces and does not
+change the body. [Draft Analysis](#draft-analysis) explains the colors, and
+that it does not look for undercuts.
 
 ### Panelize
 
@@ -2850,9 +2913,9 @@ with the names of what you selected; values that take long to measure,
 such as the area and volume of a large body, appear when they are ready.
 Until then their lines keep their place, and after a moment the card says
 *Measuring…* with a small busy mark at its top right corner. You can turn
-the view, select something else or start a command meanwhile; a new
-selection stops the old measuring. The card measures only what its lines
-show: with **Area** and **Volume** off (and no **Mass**, **Material** or
+the view, open a menu, select something else or start a command
+meanwhile; a new selection stops the old measuring. The card measures
+only what its lines show: with **Area** and **Volume** off (and no **Mass**, **Material** or
 totals shown), selecting a body measures nothing.
 
 **Section Analysis** cuts the bodies at a plane and shows the area and
@@ -3498,8 +3561,8 @@ Some bodies overlap because they are meant to: a pin pressed into its
 hole, a seal squeezed in its groove. Accept such an overlap, and the check
 no longer lists it among the faults, but tells you when it gets worse:
 
-1. Click the pair in the list. Ctrl-click more pairs to accept them
-   together.
+1. Click the pair in the list. Ctrl+click (Cmd+click on macOS) more pairs
+   to accept them together.
 2. Click **Accept Overlap…** under the list, or choose it from the pair's
    context menu.
 3. Type why the overlap is meant in **Note**, for example
@@ -3535,6 +3598,22 @@ group. To accept a grown pair as it is now, use **Accept Overlap…** again.
 - **Copy All** in the context menu of a pair copies the whole answer with
   the accepted pairs and their notes, to paste into a table.
 
+You can do all of this from the keyboard:
+
+- Press Tab in the 3D view until a frame shows around a pair in the list.
+  Tab can stop at the house by the orientation cube and at the cube's
+  handle first, and stops at **Volume** above the list.
+- Space on **Volume** shows the smallest overlaps first, and Space again
+  the largest first. The frame stays on **Volume**.
+- The Up and Down arrows move the frame from pair to pair and to the names
+  of the groups, such as **Accepted**. Home and End go to the first and the
+  last.
+- On a pair, Space chooses it, and Shift+Space adds another to it. On the
+  name of a group, Space opens or closes the group.
+- The Menu key or Shift+F10 opens the context menu of the pair. You can
+  also press Tab to go on to the buttons and Space to press one.
+- Enter is still **OK**, and Esc still cancels the check.
+
 Accepted overlaps belong to the design, not to one check: every check
 knows them, also one over a motion, and they are saved with the design.
 Accepting, editing and **Stop Accepting** can each be undone, also after the
@@ -3567,7 +3646,7 @@ The threads must lie on one line. The panel compares their profile,
 diameter, pitch, number of starts and hand; it shows the tolerance classes
 but does not judge the fit, the engagement or the strength. A tapered or a
 parallel outside pipe thread (R or G) fits a parallel inside one (Rp) of
-its size. Modeled threads whose own diameters leave more material than
+its size, and a tapered one (R) also fits an inside G thread. Modeled threads whose own diameters leave more material than
 their size has are not compared. When a thread cannot be compared, the
 pair stays in the list and a warning tells why.
 

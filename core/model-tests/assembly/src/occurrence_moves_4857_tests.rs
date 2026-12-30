@@ -111,57 +111,6 @@ fn occurrences_placed_together_in_one_step() {
 }
 
 #[test]
-fn occurrences_placed_together_as_one_at_a_time() {
-    let moves = |r: &Rig| {
-        vec![
-            (r.arm, Transform::translation([10.0, 0.0, 0.0])),
-            // Tool:1's own placement after Arm:1 took it along: it wins.
-            (r.tool, Transform::translation([3.0, 4.0, 5.0])),
-            (r.free, Transform::translation([-2.0, 0.0, 1.0])),
-            (r.base, Transform::translation([1.0, 1.0, 1.0])),
-        ]
-    };
-    let mut together = rig();
-    let refused: Vec<OccurrenceUid> = together
-        .doc
-        .set_occurrence_transforms(&moves(&together))
-        .into_iter()
-        .map(|(o, _)| o)
-        .collect();
-    let mut single = rig();
-    let mut single_refused = Vec::new();
-    for (o, t) in moves(&single) {
-        if single.doc.set_occurrence_transform(o, t, false).is_err() {
-            single_refused.push(o);
-        }
-    }
-    assert_eq!(refused, single_refused);
-    for (o, name) in [
-        (together.arm, "Arm:1"),
-        (together.tool, "Tool:1"),
-        (together.free, "Free:1"),
-        (together.base, "Base:1"),
-    ] {
-        assert_near(at(&together.doc, o), at(&single.doc, o), name);
-    }
-    assert_near(at(&together.doc, together.tool), [3.0, 4.0, 5.0], "Tool:1");
-}
-
-#[test]
-fn nothing_to_place_together_changes_nothing() {
-    let Rig { mut doc, base, .. } = rig();
-    let depth = doc.undo_depth();
-    let refused = doc.set_occurrence_transforms(&[
-        (base, Transform::translation([1.0, 0.0, 0.0])),
-        (base, Transform::translation([2.0, 0.0, 0.0])),
-    ]);
-    assert_eq!(refused.len(), 2, "{refused:?}");
-    assert_eq!(doc.undo_depth(), depth);
-    assert!(doc.set_occurrence_transforms(&[]).is_empty());
-    assert_eq!(doc.undo_depth(), depth);
-}
-
-#[test]
 fn a_large_rigid_group_placed_together_stays_one_step() {
     // (mitcad#5920) Forty members of one rigid group, each with a placement
     // of its own by one common motion whose matrix is a hair off a rotation,

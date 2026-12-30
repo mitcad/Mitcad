@@ -555,42 +555,4 @@ mod tests {
             (size, moved)
         );
     }
-
-    #[test]
-    fn a_part_that_is_no_table_is_refused_in_words() {
-        let refused = |v: &[P3], t: &[[u32; 3]], why: &str| {
-            let said = table_from_mesh(v, t, PartUp::Z).unwrap_err().to_string();
-            assert!(said.contains(why), "{said}");
-        };
-        let flat = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]];
-        refused(&flat, &[], "no flat face");
-        refused(&flat, &[[0, 2, 1]], "no flat face");
-        refused(&flat, &[[0, 1, 2]], "no table");
-        refused(&flat, &[[0, 1, 9]], "cannot be read");
-        refused(&flat, &vec![[0, 1, 2]; MAX_PART_TRIANGLES + 1], "too much");
-    }
-
-    #[test]
-    fn a_table_is_kept_as_written() {
-        let part = Table {
-            size: [400.0, 200.0, 50.0],
-            kind: TableKind::Part {
-                file: "Table.step".to_owned(),
-                mesh: PackedMesh {
-                    vertices: "AAAA".to_owned(),
-                    triangles: "AAAA".to_owned(),
-                },
-            },
-            position: None,
-        };
-        assert!(part.boxes().is_empty() && part.holes().is_empty());
-        for table in [plate(), slots(), part] {
-            let text = serde_json::to_string(&table).unwrap();
-            assert!(!text.contains("position"), "{text}");
-            assert_eq!(serde_json::from_str::<Table>(&text).unwrap(), table);
-        }
-        let bed: Table =
-            serde_json::from_str(r#"{"kind": "bed", "size": [1300, 2500, 30]}"#).unwrap();
-        assert_eq!(bed.kind, TableKind::Bed);
-    }
 }

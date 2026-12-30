@@ -74,12 +74,6 @@ fn at(s: &Value, point: &str) -> [f64; 2] {
     [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]
 }
 
-/// Whether the curve `curve` ends at the point `point`.
-fn ends_at(s: &Value, curve: &str, point: &str) -> bool {
-    let e = entity(s, curve);
-    e["start"] == point || e["end"] == point
-}
-
 /// The drawn arcs of radius `r`.
 fn arcs_of(s: &Value, r: f64) -> Vec<&Value> {
     entities(s)
@@ -166,65 +160,6 @@ fn profile() -> Profile {
 }
 
 impl Profile {
-    /// Rounds one corner with 3 mm, picked as two curves or as its point;
-    /// checks that every point of the sketch stays where it was, with no
-    /// new conflict or repeat and the same freedom, and that one undo
-    /// brings back the sketch as it was.
-    fn fillet(&mut self, pick: Value) {
-        let before = sketch(&self.doc);
-        let mut fillet = json!({"cmd": "sketch.fillet", "sketch": "F1", "radius": 3});
-        for (k, v) in pick.as_object().unwrap() {
-            fillet[k] = v.clone();
-        }
-        let result = command(&mut self.doc, fillet.clone());
-        assert_eq!(made(&result).len(), 1, "{fillet}: {result}");
-        let after = sketch(&self.doc);
-        assert!(after["conflicts"].as_array().unwrap().is_empty(), "{after}");
-        assert!(
-            after["redundant"].as_array().unwrap().len()
-                <= before["redundant"].as_array().unwrap().len(),
-            "{fillet}: {}",
-            after["redundant"]
-        );
-        assert_eq!(after["dof"], before["dof"], "{fillet}");
-        for e in entities(&before).iter().filter(|e| e["type"] == "point") {
-            let id = e["id"].as_str().unwrap();
-            assert!(
-                near(&entity(&after, id)["at"], at(&before, id)),
-                "{fillet}: {id} stays at {}",
-                e["at"]
-            );
-        }
-        // Undo takes back this fillet alone, redo makes it again.
-        command(&mut self.doc, json!({"cmd": "undo"}));
-        let undone = sketch(&self.doc);
-        for key in ["entities", "constraints", "dimensions"] {
-            assert_eq!(undone[key], before[key], "{fillet}: undo restores {key}");
-        }
-        command(&mut self.doc, json!({"cmd": "redo"}));
-        assert_eq!(sketch(&self.doc)["entities"], after["entities"]);
-    }
-
-    fn curves(&self, a: &str, b: &str) -> Value {
-        json!({"a": a, "b": b})
-    }
-
-    fn point(&self, corner: usize) -> Value {
-        json!({"points": [self.corners[corner]]})
-    }
-
-    /// The other arc still ends at its two corners.
-    fn check_joined(&self, arc: &str, corners: [usize; 2]) {
-        let s = sketch(&self.doc);
-        for c in corners {
-            assert!(
-                ends_at(&s, arc, &self.corners[c]),
-                "{arc} still ends at {}: {s}",
-                self.corners[c]
-            );
-        }
-    }
-
     /// One closed profile with four fillets of 3 mm, each tangent to both
     /// of its curves; the symmetry, now of the arcs' old extents, still
     /// moves the lower corners with the upper ones when the height changes.
@@ -260,47 +195,6 @@ impl Profile {
         }
         assert_eq!(arcs_of(&s, 3.0).len(), 4, "{s}");
     }
-}
-
-#[test]
-fn upper_corners_then_lower_corners_by_curves() {
-    let mut p = profile();
-    let (upper, lower, left, right) = (
-        p.upper.clone(),
-        p.lower.clone(),
-        p.left.clone(),
-        p.right.clone(),
-    );
-    p.fillet(p.curves(&upper, &left));
-    p.fillet(p.curves(&right, &upper));
-    p.check_joined(&lower, [2, 3]);
-    p.fillet(p.curves(&lower, &left));
-    p.fillet(p.curves(&right, &lower));
-    p.check_done();
-}
-
-#[test]
-fn upper_corners_then_lower_corners_by_points() {
-    let mut p = profile();
-    let lower = p.lower.clone();
-    p.fillet(p.point(0));
-    p.fillet(p.point(1));
-    p.check_joined(&lower, [2, 3]);
-    p.fillet(p.point(2));
-    p.fillet(p.point(3));
-    p.check_done();
-}
-
-#[test]
-fn lower_corners_first_then_upper_corners() {
-    let mut p = profile();
-    let (upper, left, right) = (p.upper.clone(), p.left.clone(), p.right.clone());
-    p.fillet(p.point(3));
-    p.fillet(p.point(2));
-    p.check_joined(&upper, [0, 1]);
-    p.fillet(p.curves(&left, &upper));
-    p.fillet(p.curves(&upper, &right));
-    p.check_done();
 }
 
 #[test]

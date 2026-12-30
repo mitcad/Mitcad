@@ -6,7 +6,8 @@
 //! (`BaseBody::name`). The Browser shows each of them by that name: it is
 //! given to the body when the link is made, also to the bodies of the
 //! components of a design linked with them (mitcad#2209), in its options
-//! (mitcad#2695) or as chosen parts of it (mitcad#2130). A generated name
+//! (mitcad#2695) or as chosen parts of it (mitcad#2130), and to the bodies
+//! of a component replaced by a link (mitcad#7723). A generated name
 //! of the design (`Body<n>`) is not given: the body gets one of this
 //! design's own, as every unnamed body does.
 //!

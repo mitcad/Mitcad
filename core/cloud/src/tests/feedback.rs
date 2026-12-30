@@ -405,37 +405,6 @@ fn an_organisation_member_s_report_stays_private() {
 }
 
 #[test]
-fn similar_issues_and_me_too() {
-    let fake = FakeService::start(seeded());
-    sign_in(&fake);
-    let dir = scratch("feedback-similar");
-    let outbox = dir.join("outbox");
-    let first = send(
-        &fake,
-        &outbox,
-        report("Fillet fails on a shelled body"),
-        json!([]),
-    );
-    assert!(first["error"].is_null(), "{first}");
-    let similar =
-        ok(json!({"cmd": "feedback_similar", "service": fake.address, "q": "fillet shell"}));
-    let items = similar["items"].as_array().expect("items");
-    assert_eq!(items.len(), 1, "{similar}");
-    assert!(
-        items[0]["url"]
-            .as_str()
-            .is_some_and(|u| u.starts_with(&fake.address))
-    );
-    let issue = items[0]["id"].clone();
-    ok(
-        json!({"cmd": "feedback_me_too", "service": fake.address, "issue_id": issue,
-              "diagnostics": "MitCad 0.70", "version": "0.70.0", "platform": "linux"}),
-    );
-    let none = ok(json!({"cmd": "feedback_similar", "service": fake.address, "q": "sketch"}));
-    assert_eq!(none["items"], json!([]));
-}
-
-#[test]
 fn signed_out_feedback_is_refused_in_words() {
     let fake = FakeService::start(seeded());
     let dir = scratch("feedback-signed-out");

@@ -21,10 +21,10 @@ seconds and without a build:
   (bundle-dev-1012);
 - sizes: every level-3 section and every feature type's section is at
   most core/mcp's LIMIT (64 KiB), which a feature answer and a section
-  answer give whole; and the contents' outline of the level-2 and level-3
-  headings fits its cut, LIMIT less the guides' and the schemas' share
-  (bundle-dev-1012: the sketch definition grew past the limit). Level-2
-  sections are larger by design and answered in brief or in parts;
+  answer give whole (bundle-dev-1012: the sketch definition grew past the
+  limit). Level-2 sections are larger by design and answered in brief or in
+  parts. The headings have no limit of their own: the contents come by
+  topic and in pages (mitcad#7889);
 - commands: every command an external client may run
   (core/model-api/src/classes.rs) gets an entry as `model_reference
   {"command": ...}` gives it with those names permitted: its table rows,
@@ -235,38 +235,7 @@ def check_links(root, names):
 
 # ------------------------------------------------------------------- sizes
 
-def guides_size(root):
-    """The bytes of `crate::guide::guides()` as JSON: each SKILL.md index
-    line `- [id](references/id.md): when`."""
-    path = os.path.join(root, "core/mcp/guide/mitcad-modeling/SKILL.md")
-    if not os.path.isfile(path):
-        return 0
-    with open(path, encoding="utf-8") as handle:
-        text = handle.read()
-    body = text.split("\n---", 2)[-1] if text.startswith("---") else text
-    entries = []
-    for line in body.split("\n"):
-        match = re.match(r"- \[([^\]]+)\]\(references/([^)]+)\.md\)\s*:\s*(.*)$", line.strip())
-        if match and match.group(1) == match.group(2):
-            entries.append({"id": match.group(1), "read_when": match.group(3).strip()})
-    return reflint.size(json.dumps(entries, ensure_ascii=False, separators=(",", ":")))
-
-
-def schema_count(root):
-    """The commands with a JSON Schema (core/mcp's schemas: COMMANDS of
-    schemas.rs and of each family in schemas/)."""
-    names = set()
-    for name in ["core/mcp/src/schemas.rs"] + lclib.walk(root, "core/mcp/src/schemas", (".rs",)):
-        path = os.path.join(root, name)
-        if not os.path.isfile(path):
-            continue
-        text = lclib.read_text(root, name)
-        for block in re.findall(r"const COMMANDS: &\[&str\] = &\[(.*?)\];", text, re.S):
-            names.update(re.findall(r'"([a-z0-9_.]+)"', block))
-    return len(names)
-
-
-def check_sizes(root, view, features, limit):
+def check_sizes(view, features, limit):
     findings = []
     seen = set()
     for heading in view.sections():
@@ -286,13 +255,6 @@ def check_sizes(root, view, features, limit):
             findings.append(f"{REFERENCE}{heading.file}:{heading.fline}: the section of the feature type {feature} "
                             f"({heading.title}): {bytes_} bytes, more than model_reference's {limit} "
                             "(move parts into sections of their own)")
-    outline = reflint.size(view.outline())
-    others = guides_size(root) + schema_count(root) * 24
-    cut = max(limit - others, 4096)
-    if outline > cut:
-        findings.append(f"{REFERENCE}README.md:1: the contents' outline of the level-2 and level-3 headings is "
-                        f"{outline} bytes, more than its {cut} (model_reference's {limit} less {others} for the "
-                        "guides and the schemas): fewer or shorter headings")
     return findings
 
 
@@ -594,7 +556,7 @@ def main():
             if "sections" in parts:
                 findings += check_sections(root, whole)
             if "sizes" in parts:
-                findings += check_sizes(root, whole, features, limit)
+                findings += check_sizes(whole, features, limit)
         if "commands" in parts:
             findings += check_commands(root, reference, commands, queries, features, limit)
         if "manifest" in parts:

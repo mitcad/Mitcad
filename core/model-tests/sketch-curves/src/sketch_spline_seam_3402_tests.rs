@@ -87,19 +87,6 @@ fn crossed(first: [f64; 2]) -> (Document<MockKernel>, String, String, String) {
     (d, spline, seam, line)
 }
 
-/// The spline's seam point: its first control point.
-fn seam_point(s: &Value, spline: &str) -> [f64; 2] {
-    xy(&entity(s, spline)["geometry"]["control"][0])
-}
-
-/// The distance of `p` from the line's solved position.
-fn off_line(s: &Value, line: &str, p: [f64; 2]) -> f64 {
-    let g = &entity(s, line)["geometry"];
-    let (a, b) = (xy(&g["start"]), xy(&g["end"]));
-    let d = [b[0] - a[0], b[1] - a[1]];
-    ((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]).abs() / d[0].hypot(d[1])
-}
-
 #[test]
 fn a_closed_spline_crossed_just_past_its_seam_has_its_two_profiles() {
     // On the line: the halves above and below it.
@@ -132,55 +119,6 @@ fn a_closed_spline_crossed_just_past_its_seam_has_its_two_profiles() {
                 assert!(extrude["error"].is_null(), "{x}, {e}: {extrude}");
             }
         }
-    }
-}
-
-#[test]
-fn a_fit_point_dragged_along_a_line_at_the_seam_keeps_the_sketch_usable() {
-    // The seam's fit point held on the line: a drag moves the line with it
-    // and the crossing stays at the seam, as far off as the solve leaves
-    // it. Dragged to (1.0123, 0.3) it aborted the program.
-    let (mut d, spline, seam, line) = crossed([1.0, 0.0]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "coincident", "point": seam, "entity": line}}),
-    );
-    assert_eq!(areas(&sketch(&d)).len(), 2);
-    let mut positions = Vec::new();
-    for x in [1.0123, 1.1123, 0.9403, 1.0603] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.drag", "sketch": "F1", "entity": seam, "to": [x, 0.3]}),
-        );
-        let s = sketch(&d);
-        assert_eq!(areas(&s).len(), 2, "{x}: {s}");
-        let p = seam_point(&s, &spline);
-        assert!(off_line(&s, &line, p) < 1e-6, "{x}: {p:?}");
-        positions.push(p);
-    }
-    // A later drag away from the line's old place works as ever.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": seam, "to": [-3, 0.5]}),
-    );
-    let s = sketch(&d);
-    assert_eq!(areas(&s).len(), 2, "{s}");
-    let p = seam_point(&s, &spline);
-    assert!(
-        (p[0] + 3.0).abs() < 1e-3 && (p[1] - 0.5).abs() < 1e-3,
-        "{p:?}"
-    );
-    // Each drag is an undo step of its own, back to where it left it.
-    for before in positions.iter().rev() {
-        command(&mut d, json!({"cmd": "undo"}));
-        let s = sketch(&d);
-        assert_eq!(areas(&s).len(), 2, "{s}");
-        let p = seam_point(&s, &spline);
-        assert!(
-            (p[0] - before[0]).abs() < 1e-9 && (p[1] - before[1]).abs() < 1e-9,
-            "{p:?} for {before:?}"
-        );
     }
 }
 

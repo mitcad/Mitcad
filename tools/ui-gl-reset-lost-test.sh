@@ -6,14 +6,12 @@
 # check-all sources: tools/ui-scripts/gl-failure.json tools/ui-scripts/gl-reset-lost.mitcad-ui
 # A graphics driver reset the 3D view cannot recover from (mitcad#5587):
 # MITCAD_TEST_GL_RESET=lost-<n>, set by the shared input script
-# (tools/ui-scripts/gl-reset-lost.mitcad-ui, also run by
-# tools/ui-windows-gl-reset-lost-test.ps1) with the test driver's set-env,
+# (tools/ui-scripts/gl-reset-lost.mitcad-ui) with the test driver's set-env,
 # makes the view's next frame find a reset whose OCCT context cannot be made
-# current. The recovery copy is written at once, the save-and-restart
-# message comes once, the view is hidden and never touches its context
-# again, MitCad answers (the hang watchdog at 15 s logs no hang), Save and
-# Save As write the design, and the app quits with status 0 without a crash
-# report.
+# current. The recovery copy is written at once, the save-and-restart message
+# comes once, the view is hidden and never touches its context again, MitCad
+# answers (the hang watchdog at 15 s logs no hang), Save and Save As write the
+# design, and the app quits with status 0 without a crash report.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gl-reset-lost-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 cli=${UI_CLI:-$build/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gl-reset-lost.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gl-reset-lost.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 "$cli" run "$here/ui-scripts/gl-failure.json" --save "$work/design.mitcad" > "$work/cli.log" 2>&1 ||

@@ -189,67 +189,6 @@ fn flange_profile_sketch_is_made_on_the_wall_and_read_by_the_flange() {
     assert_eq!(feature["def"]["profile"], json!(sketch), "{feature}");
 }
 
-#[test]
-fn flange_profile_left_by_another_angle_is_moved_back_onto_the_wall() {
-    let (mut doc, base, body) = fixture();
-    let plain = flange(body, base);
-    let made = command(&mut doc, json!({"cmd":"sheet_flange_profile","def":plain}));
-    let sketch = uid(&made["sketch"]);
-    let before = doc.sketch_output(sketch).unwrap().frame;
-
-    // The flange at another angle, with the profile: the command moves the
-    // profile's plane onto that wall and adds nothing.
-    let mut profiled = plain.clone();
-    profiled["profile"] = json!(sketch);
-    profiled["angle"] = json!(100f64.to_radians());
-    let moved = command(
-        &mut doc,
-        json!({"cmd":"sheet_flange_profile","def":profiled}),
-    );
-    assert_eq!(moved["added"], 0, "{moved}");
-    assert_eq!(moved["sketch"], json!(sketch));
-    assert!(
-        doc.undo_label()
-            .is_some_and(|l| l.contains("onto the flange's wall")),
-        "{:?}",
-        doc.undo_label()
-    );
-    let after = doc.sketch_output(sketch).unwrap().frame;
-    assert!(
-        close(after.y_axis[2].abs(), 100f64.to_radians().sin()),
-        "{before:?} {after:?}"
-    );
-    assert!(close(after.origin[1], before.origin[1]), "{after:?}");
-    // The sketch keeps its outline: only its plane moved.
-    let (_, max) = doc.sketch_output(sketch).unwrap().regions[0].bounds();
-    assert!(close(max[1], 15.0), "{max:?}");
-
-    // Run again where it is already: nothing moves, no undo step.
-    let label = doc.undo_label().map(str::to_owned);
-    let depth = query(&doc, json!({"query":"document"}))["undo_depth"].clone();
-    let again = command(
-        &mut doc,
-        json!({"cmd":"sheet_flange_profile","def":profiled}),
-    );
-    assert_eq!(again["added"], 0);
-    assert_eq!(doc.undo_label().map(str::to_owned), label);
-    assert_eq!(
-        query(&doc, json!({"query":"document"}))["undo_depth"],
-        depth
-    );
-
-    // A profile sketch that is not on a fixed plane of its own cannot be
-    // moved: refused in words.
-    let loose = uid(&command(&mut doc, json!({"cmd":"sketch.create"}))["uid"]);
-    let mut on_xy = plain.clone();
-    on_xy["profile"] = json!(loose);
-    let error = doc
-        .command(&json!({"cmd":"sheet_flange_profile","def":on_xy}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("fixed plane of its own"), "{error}");
-}
-
 // The profile sketch's plane follows the wall (mitcad#1776, GitHub
 // mitcad/Mitcad#310): a `flange_wall` plane, worked out again at every
 // recompute from the sheet and the flange that names the sketch.

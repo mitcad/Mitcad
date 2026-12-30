@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Move/Copy's Free Move handles (mitcad#1580, mitcad#1581, mitcad#1583;
 # GitHub mitcad/Mitcad#220, #221, #223), the shared input script of
-# tools/ui-move-handles-test.sh (Linux) and
-# tools/ui-windows-move-handles-test.ps1 (Windows), on the design
-# tools/ui-scripts/move-handles.json makes: Body1 (its middle (-50, 10,
-# 10)), Component1:1 (O1, (75, 10, 5)), Body2 ((-90, 5, 5)) and a linked
-# component (O2, (5, -95, 5)), each moved by a Free Move feature:
-# MoveBody, MoveComponent and MoveLinked 8650 mm along Y, MoveTurned 30
-# deg about Z and (100, 8650, 0). The handles' places in the design are
-# read from the "Handle world" lines (ManipulatorOverlay::logPlaces).
+# tools/ui-move-handles-test.sh (Linux), on the design
+# tools/ui-scripts/move-handles.json makes: Body1 (its middle (-50, 10, 10)),
+# Component1:1 (O1, (75, 10, 5)), Body2 ((-90, 5, 5)) and a linked component
+# (O2, (5, -95, 5)), each moved by a Free Move feature: MoveBody, MoveComponent
+# and MoveLinked 8650 mm along Y, MoveTurned 30 deg about Z and (100, 8650, 0).
+# The handles' places in the design are read from the "Handle world" lines
+# (ManipulatorOverlay::logPlaces).
 #   1. An edit's rings sit at the middle of what it moves, where the
 #      feature moves it (within 0.000001 mm), for a body, a component and
 #      a linked component; not 8650 mm beyond it, the move counted twice
@@ -28,6 +27,9 @@
 #      dragged from its head (beyond the rings) and the Z arrow from its
 #      middle (under the ring about X) move along X and Z, hovered and
 #      dragged in HandleActive, not an axis color.
+#   6. The driver's own check of a held handle (test-manipulator-feedback):
+#      also a value sent again after a preview of the value before it made
+#      the handles again is counted once (mitcad#7805).
 wait-idle
 key F6
 wait-idle
@@ -267,4 +269,10 @@ wait-idle
 
 command file.save
 wait-log '^Saved '
+wait-idle
+
+# --- 6. A held handle's moves, values and counts.
+mark
+test-manipulator-feedback
+wait-log '^Manipulator feedback checks passed' 60
 expect-never 'Recompute failed|TestDriver: FAIL'

@@ -284,14 +284,17 @@ int drawingToolsTests() {
   CHECK(armList.size() == 3);
   CHECK(armList.value(1) == qMakePair(QStringLiteral("occurrence:O4"), QStringLiteral("Pin:2")));
   CHECK(armList.value(2) == qMakePair(QStringLiteral("body:F5.b0"), QStringLiteral("Arm body")));
-  // A sheet-metal body of its own: its Flat Pattern last, by its name
-  // (mitcad#2280); another component's sheet is not the root's.
+  // A sheet-metal body of its own: its Flat Pattern after the bodies, by its
+  // name (mitcad#2280); then those of its occurrences' bodies, by their
+  // paths (mitcad#7661).
   const QJsonArray sheets{QJsonObject{{QStringLiteral("body"), QStringLiteral("F2.b0")}},
                           QJsonObject{{QStringLiteral("body"), QStringLiteral("F5.b0")}}};
   const QList<QPair<QString, QString>> withFlat =
       subjectChoices(QStringLiteral("C0"), QStringLiteral("robot"), components, allBodies, sheets);
-  CHECK(withFlat.size() == 5);
+  CHECK(withFlat.size() == 6);
   CHECK(withFlat.value(4) == qMakePair(QStringLiteral("flat:F2.b0"), QStringLiteral("Base Flat Pattern")));
+  CHECK(withFlat.value(5) ==
+        qMakePair(QStringLiteral("flat:F5.b0@O1"), QStringLiteral("Arm:1/Arm body Flat Pattern")));
   const QJsonObject flatSubject{{QStringLiteral("type"), QStringLiteral("flat_pattern")},
                                 {QStringLiteral("body"), QStringLiteral("F2.b0")}};
   CHECK(subjectOf(QStringLiteral("flat:F2.b0")) == flatSubject);
@@ -303,15 +306,53 @@ int drawingToolsTests() {
   // the first of them, none without.
   CHECK(firstFlatPattern(withFlat) == 4);
   CHECK(firstFlatPattern(rootList) == -1);
-  // Flat Pattern View's list (mitcad#2446): the Flat Patterns alone, of
-  // the drawing's component's own sheet-metal bodies.
-  CHECK(flatPatternChoices(QStringLiteral("C0"), allBodies, sheets) ==
-        (QList<QPair<QString, QString>>{{QStringLiteral("flat:F2.b0"), QStringLiteral("Base Flat Pattern")}}));
-  CHECK(flatPatternChoices(QString(), allBodies, sheets).size() == 1);
-  CHECK(flatPatternChoices(QStringLiteral("C1"), allBodies, sheets) ==
+  // Flat Pattern View's list (mitcad#2446): the Flat Patterns alone.
+  CHECK(flatPatternChoices(QStringLiteral("C0"), components, allBodies, sheets) == withFlat.mid(4));
+  CHECK(flatPatternChoices(QStringLiteral("C1"), components, allBodies, sheets) ==
         (QList<QPair<QString, QString>>{{QStringLiteral("flat:F5.b0"), QStringLiteral("Arm body Flat Pattern")}}));
-  CHECK(flatPatternChoices(QStringLiteral("C0"), allBodies, QJsonArray()).isEmpty());
-  CHECK(flatPatternChoices(QStringLiteral("C2"), allBodies, sheets).isEmpty());
+  CHECK(flatPatternChoices(QStringLiteral("C0"), components, allBodies, QJsonArray()).isEmpty());
+  CHECK(flatPatternChoices(QStringLiteral("C2"), components, allBodies, sheets).isEmpty());
+  // Those in occurrences (mitcad#7661), at any depth: Plate (C3) is in Arm:1
+  // and again in the root, and assembly cuts machine its Rib in Arm:1. Each
+  // body once, at the first occurrence that shows it; the root has no
+  // sheet-metal body of its own here.
+  const auto occurrenceRow = [](const char* uid, const char* name, const char* component, const QJsonArray& children) {
+    return QJsonObject{{QStringLiteral("uid"), QLatin1String(uid)},
+                       {QStringLiteral("name"), QLatin1String(name)},
+                       {QStringLiteral("component"), QLatin1String(component)},
+                       {QStringLiteral("children"), children}};
+  };
+  QJsonObject cutPlate = occurrenceRow("O5", "Plate:1", "C3", {});
+  cutPlate.insert(QStringLiteral("machined"),
+                  QJsonObject{{QStringLiteral("bodies"), QJsonArray{QStringLiteral("F8.b0")}}});
+  const QJsonObject nested{{QStringLiteral("occurrences"),
+                            QJsonArray{occurrenceRow("O1", "Arm:1", "C1", QJsonArray{cutPlate}),
+                                       occurrenceRow("O6", "Plate:2", "C3", {})}}};
+  const auto inPlate = [](const char* uid, const char* name) {
+    return QJsonObject{{QStringLiteral("uid"), QLatin1String(uid)},
+                       {QStringLiteral("name"), QLatin1String(name)},
+                       {QStringLiteral("component"), QStringLiteral("C3")}};
+  };
+  const QJsonArray nestedBodies{inPlate("F7.b0", "Web"), inPlate("F8.b0", "Rib")};
+  const QJsonArray nestedSheets{QJsonObject{{QStringLiteral("body"), QStringLiteral("F7.b0")}},
+                                QJsonObject{{QStringLiteral("body"), QStringLiteral("F8.b0")}}};
+  CHECK(flatPatternChoices(QStringLiteral("C0"), nested, nestedBodies, nestedSheets) ==
+        (QList<QPair<QString, QString>>{
+            {QStringLiteral("flat:F7.b0@O1/O5"), QStringLiteral("Arm:1/Plate:1/Web Flat Pattern")},
+            {QStringLiteral("flat:F8.b0@O6"), QStringLiteral("Plate:2/Rib Flat Pattern")}}));
+  // A component's drawing: by the path from it.
+  CHECK(flatPatternChoices(QStringLiteral("C1"), nested, nestedBodies, nestedSheets).value(0) ==
+        qMakePair(QStringLiteral("flat:F7.b0@O5"), QStringLiteral("Plate:1/Web Flat Pattern")));
+  // The choice is the model's subject with the occurrence, and back; the
+  // view's panel names that path the same way.
+  const QJsonObject nestedSubject{{QStringLiteral("type"), QStringLiteral("flat_pattern")},
+                                  {QStringLiteral("body"), QStringLiteral("F7.b0")},
+                                  {QStringLiteral("occurrence"), QStringLiteral("O1/O5")}};
+  CHECK(subjectOf(QStringLiteral("flat:F7.b0@O1/O5")) == nestedSubject);
+  CHECK(subjectChoice(nestedSubject) == QStringLiteral("flat:F7.b0@O1/O5"));
+  CHECK(occurrenceNames(QStringLiteral("C0"), nested, QStringLiteral("O1/O5")) == QStringLiteral("Arm:1/Plate:1"));
+  CHECK(occurrenceNames(QStringLiteral("C1"), nested, QStringLiteral("O5")) == QStringLiteral("Plate:1"));
+  CHECK(occurrenceNames(QStringLiteral("C0"), nested, QStringLiteral("O1/O9")).isEmpty());
   // Flat Pattern View (mitcad#2446): after Base View, the flat-pattern
   // icon, a click places a base view of the Flat Pattern its Shows names,
   // fitted to the sheet unless a scale is chosen, its bend notes on unless
@@ -848,6 +889,22 @@ int drawingToolsTests() {
   CHECK(!command.contains(QStringLiteral("along")));
   command = dimension->command(QStringLiteral("D1"), 0, annotationPicks(2, {QPointF(1, 2)}), aligned);
   CHECK(command.value(QStringLiteral("along")).toString() == QStringLiteral("aligned"));
+  // Horizontal or Vertical of the right-click menu (mitcad#7829) comes
+  // before what the Type gives.
+  for (QHash<QString, QString> options : {none, aligned}) {
+    options.insert(QLatin1String(kPlacingAxisOption), QStringLiteral("vertical"));
+    command = dimension->command(QStringLiteral("D1"), 0, annotationPicks(2, {QPointF(1, 2)}), options);
+    CHECK(command.value(QStringLiteral("along")).toString() == QStringLiteral("vertical"));
+  }
+  // A round picked with a side is the round picked without one: not a
+  // second pick; its center is a point of its own.
+  QJsonObject nearSide = edge;
+  nearSide.insert(QStringLiteral("tangent"), QJsonObject{{QStringLiteral("side"), QStringLiteral("near")}});
+  QJsonObject centerPoint = edge;
+  centerPoint.insert(QStringLiteral("point"), QStringLiteral("center"));
+  CHECK(pickSide(nearSide) == QStringLiteral("near") && pickSide(edge).isEmpty());
+  CHECK(hasPick(QJsonArray{nearSide}, edge) && hasPick(QJsonArray{edge}, nearSide));
+  CHECK(!hasPick(QJsonArray{nearSide}, centerPoint) && !hasPick(QJsonArray{QJsonValue()}, edge));
   // A baseline: two picks at least, placed by the free click.
   CHECK(baseline->pickCount(none) == kOpenPicks && !baseline->place);
   CHECK(baseline->command(QStringLiteral("D1"), 0, annotationPicks(1, {QPointF(1, 2)}), none).isEmpty());
@@ -918,7 +975,9 @@ int drawingToolsTests() {
     CHECK(sent(QStringLiteral("before"), QStringLiteral("\n")).isEmpty());
     // Pitch Circle and Angular Spacing (mitcad#6706), its own fields and no
     // format; a template's placeholders and line break sent as typed.
-    for (const QString& box : {QStringLiteral("pitch_circle"), QStringLiteral("angular_spacing")}) {
+    // A dimension's Inspection outline (mitcad#7749) likewise.
+    for (const QString& box : {QStringLiteral("pitch_circle"), QStringLiteral("angular_spacing"),
+                               QStringLiteral("inspection_outline")}) {
       command = annotationEdit(QStringLiteral("D1"), 4, box, QStringLiteral("true"));
       CHECK(command.value(box) == QJsonValue(true) && !command.contains(QStringLiteral("format")));
       command = annotationEdit(QStringLiteral("D1"), 4, box, QStringLiteral("false"));

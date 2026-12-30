@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# mitcad#7917 (GitHub mitcad/Mitcad#2089): holder.mitcad links part.mitcad,
+# a design without a Component name, twice: part and part (1), the second
+# renamed Drive here. The part gets the Component name Gearbox in Design
+# Properties, first cancelled, then set and saved: Update of the message
+# band names the first Gearbox and leaves Drive. Use Source Name, in the
+# Link submenu of Drive only, gives it the design's name too, one step.
+# Saved and closed, the part changed on disk to the Component name Reducer:
+# opened again, both follow. All geometry is synthetic. Run by
+# tools/ui-linked-component-name-test.sh, which reads the saved file.
+wait-idle
+capture-document-window holder
+expect-ever '^Browser Root/part:1 at ' 30
+expect-ever '^Browser Root/part \(1\):1 at '
+
+# A name of this design.
+mark
+context-menu-logged '^Browser Root/part \(1\):1 at ' 'Rename'
+wait-log '^Renaming Root/part \(1\):1$'
+wait-idle
+expect-focus-widget treeRenameEditor
+key Ctrl+a
+type Drive
+key Return
+wait-log '^Renamed part \(1\):1 to Drive$'
+wait-log '^Browser Root/Drive:1 at '
+wait-idle
+
+# The part's Component name: the file's name shown while it has none;
+# Cancel changes nothing.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+capture-document-window part
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+expect-widget-property designProperties_componentName placeholderText "part (the file's name)"
+focus-widget designProperties_componentName
+type Gearbox
+button '^Cancel$'
+wait-log '^Design Properties canceled$'
+focus-main
+wait-idle
+expect-document-modified no
+mark
+command file.design_properties
+focus-dialog '^Design Properties$'
+focus-widget designProperties_componentName
+type Gearbox
+key Return
+wait-log '^Design Properties set: Component name$'
+focus-main
+wait-idle
+expect-document-modified yes
+
+# Saved, the holder offers the update: the one named after the part follows.
+mark
+command file.save
+wait-log '^Saved .*/part[.]mitcad$'
+command file.close
+expect-document-window-gone part
+focus-document-window holder
+wait-log '^Linked file changed: part[.]mitcad \(C[0-9]+, C[0-9]+\); Update offered$'
+wait-idle
+click-logged '^Message band action Update at '
+wait-log '^Update Link part[.]mitcad: 2 components$'
+wait-log '^Browser Root/Gearbox:1 at '
+wait-idle
+expect-no-log '^Browser Root/Gearbox \(1\):1 at '
+
+# Use Source Name: not for the one that follows; for Drive, one step.
+mark
+context-menu-logged '^Browser Root/Gearbox:1 at ' keep-open
+wait-log '^Context menu: '
+expect-log '^Context menu Link: .*Update All Links [|] Choose Linked Parts…$'
+key Escape
+wait-idle
+key Escape
+wait-idle
+capture-undo-depth before
+mark
+context-menu-logged '^Browser Root/Drive:1 at ' 'Link/Use Source Name'
+wait-log '^Use Source Name C[0-9]+: Gearbox \(1\)$'
+wait-log '^Browser Root/Gearbox \(1\):1 at '
+wait-idle
+expect-undo-depth ${before} 1
+mark
+command edit.undo
+wait-log '^Browser Root/Drive:1 at '
+wait-idle
+mark
+command edit.redo
+wait-log '^Browser Root/Gearbox \(1\):1 at '
+wait-idle
+
+# Saved, closed and opened again after the part was renamed.
+mark
+command file.save
+wait-log '^Saved .*/holder[.]mitcad$'
+wait-idle
+command file.close
+wait-log '^Last design closed: Start page$'
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/reducer.mitcad'
+mark
+open-file '${MITCAD_TEST_WORK}/holder.mitcad'
+wait-log '^Browser Root/Reducer:1 at ' 30
+expect-log '^Browser Root/Reducer \(1\):1 at '
+quit

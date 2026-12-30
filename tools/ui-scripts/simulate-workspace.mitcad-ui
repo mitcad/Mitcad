@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Simulate workspace (mitcad#5712, app/COMMANDS.md "The Simulate
 # workspace"), the input script of tools/ui-simulate-workspace-test.sh,
-# tools/ui-windows-simulate-workspace-test.ps1 and
-# tools/ui-macos-simulate-workspace-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate.json (a block, a cylinder and
-# the material Shop steel):
+# run in the Floating and the Docked layout on tools/ui-scripts/simulate.json
+# (a block, a cylinder and the material Shop steel):
 #
 #   1. Design's tabs without Simulate; the selector's list has Simulate
 #      right after Design, its line the study types; chosen with the arrow

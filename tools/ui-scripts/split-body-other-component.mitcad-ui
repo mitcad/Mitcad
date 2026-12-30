@@ -12,9 +12,7 @@
 #      body where B:1 does; Esc leaves it as it was.
 #   4. A:1 moved 5 mm up: the cut follows A's face (B's lower piece 9000
 #      mm3, the upper one 3000 mm3).
-# Run by tools/ui-split-body-other-component-test.sh (Linux),
-# tools/ui-windows-split-body-other-component-test.ps1 (Windows) and
-# tools/ui-macos-split-body-other-component-test.sh (macOS).
+# Run by tools/ui-split-body-other-component-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

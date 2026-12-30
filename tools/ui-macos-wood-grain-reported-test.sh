@@ -6,8 +6,7 @@
 # check-all sources: app/framework/TestDriver.cpp tools/ui-wood-grain-joint.py
 # Each body its own part of a wood's grain (mitcad#2605, mitcad#2624,
 # GitHub mitcad/Mitcad#663) on the reported design, in the Qt frontend on
-# macOS (mitcad#3775): the counterpart of tools/ui-wood-grain-reported-test.sh
-# (Linux), with the same checks, when the private test files have the
+# macOS (mitcad#3775), when the private test files have the
 # design (MITCAD_MITCAD_REPORTED, github-663/; never committed; its archive
 # and design found by their content ids, skipped (77) without them): two
 # 3 mm plates of the built-in Pine side by side in a component, joined

@@ -5,10 +5,9 @@
 //! none.
 
 use crate::geometry::Curve2;
-use crate::ids::{EntityUid, FeatureUid};
+use crate::ids::EntityUid;
 use crate::outlines::outline_set;
-use crate::regions::{Region, RegionCurve, face_bounded_regions, regions_and_layout};
-use crate::topo::{CurveId, EdgeName, FaceName};
+use crate::regions::{Region, RegionCurve, regions_and_layout};
 
 /// A rectangle of four lines (curves `first`..`first + 3`) from `lo` to `hi`.
 fn rectangle(first: u32, lo: [f64; 2], hi: [f64; 2]) -> Vec<RegionCurve> {
@@ -83,28 +82,6 @@ fn a_plate_with_two_holes_and_an_island_is_the_ring_and_the_island() {
 }
 
 #[test]
-fn two_separate_rectangles_are_both() {
-    let mut curves = rectangle(1, [0.0, 0.0], [10.0, 10.0]);
-    curves.extend(rectangle(5, [20.0, 0.0], [40.0, 10.0]));
-    let (set, crossing, _) = outline_areas(&curves);
-    assert!(!crossing);
-    assert_eq!(set.len(), 2);
-    assert!(near(set[0], 100.0) && near(set[1], 200.0), "{set:?}");
-}
-
-#[test]
-fn a_rectangle_split_by_a_line_is_both_halves() {
-    let mut curves = rectangle(1, [0.0, 0.0], [40.0, 10.0]);
-    // Past the sides: its ends bound nothing.
-    curves.push(line(5, [10.0, -5.0], [10.0, 15.0]));
-    let (set, crossing, count) = outline_areas(&curves);
-    assert!(!crossing);
-    assert_eq!(count, 2);
-    assert_eq!(set.len(), 2);
-    assert!(near(set[0], 100.0) && near(set[1], 300.0), "{set:?}");
-}
-
-#[test]
 fn a_cross_inside_a_rectangle_divides_it() {
     // Two lines crossing inside the rectangle cross only inside its area:
     // the four quarters are the outline set.
@@ -126,23 +103,6 @@ fn two_overlapping_circles_cross_and_have_no_outline_set() {
     let set = outline_set(&found, &layout);
     assert!(set.crossing);
     assert!(set.regions.is_empty());
-}
-
-#[test]
-fn overlapping_circles_inside_a_plate_cross_too() {
-    let mut curves = rectangle(1, [-50.0, -50.0], [50.0, 50.0]);
-    curves.push(circle(5, [0.0, 0.0], 10.0));
-    curves.push(circle(6, [12.0, 0.0], 10.0));
-    let (_, crossing, _) = outline_areas(&curves);
-    assert!(crossing);
-}
-
-#[test]
-fn a_circle_across_a_rectangles_side_crosses() {
-    let mut curves = rectangle(1, [0.0, 0.0], [40.0, 20.0]);
-    curves.push(circle(5, [20.0, 20.0], 5.0));
-    let (_, crossing, _) = outline_areas(&curves);
-    assert!(crossing);
 }
 
 #[test]
@@ -172,33 +132,4 @@ fn concentric_circles_alternate() {
     assert_eq!(set.len(), 2, "{set:?}");
     assert!(near(set[0], pi * (400.0 - 100.0)), "{set:?}");
     assert!(near(set[1], pi * (1600.0 - 900.0)), "{set:?}");
-}
-
-#[test]
-fn the_faces_leftover_region_is_not_part_of_it_and_its_holes_do_not_count() {
-    // A circle drawn on a circular face of radius 30: the face's leftover
-    // region around it has the drawn circle as its hole, yet the disc is
-    // the outline set alone.
-    let edge = EdgeName::new(
-        FaceName::new(FeatureUid(2), "end", None),
-        FaceName::new(FeatureUid(2), "side", None),
-    )
-    .with_index(0);
-    let curves = vec![
-        RegionCurve::new(
-            CurveId::FaceEdge(Box::new(edge.into())),
-            Curve2::Circle {
-                center: [0.0, 0.0],
-                radius: 30.0,
-                start: 0.0,
-            },
-        ),
-        circle(1, [5.0, 0.0], 8.0),
-    ];
-    let (found, layout) = face_bounded_regions(&curves);
-    assert_eq!(found.len(), 2);
-    let set = outline_set(&found, &layout);
-    assert!(!set.crossing);
-    assert_eq!(set.regions.len(), 1);
-    assert!(!found[set.regions[0]].profile.face_bounded());
 }

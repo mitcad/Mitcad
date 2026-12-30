@@ -8,10 +8,8 @@
 # The Import Report's status on every row and its one-line verdict
 # (mitcad#1893) through the real UI, the shared input scripts
 # tools/ui-scripts/import-report-status.mitcad-ui and
-# import-report-status-iam.mitcad-ui (also run by
-# tools/ui-windows-import-report-status-test.ps1 and
-# tools/ui-macos-import-report-status-test.sh), on the in-tree test files
-# test_exchange writes:
+# import-report-status-iam.mitcad-ui, on the in-tree test files test_exchange
+# writes:
 #   1. --open of designed.ipt (--write-ipt-design: a sketch and an
 #      extrusion making the cube the file stores): the verdict says
 #      everything came in, every row is OK, no warnings; the filter shows
@@ -32,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 test_exchange=${UI_TEST_EXCHANGE:-$(cd "$(dirname "$UI_APP")/.." && pwd)/core/test_exchange}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-import-report-status.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-import-report-status.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 

@@ -463,6 +463,8 @@ impl<'b, 'a> Builder<'b, 'a> {
                     material: None,
                     appearance: None,
                     face_appearances: std::collections::BTreeMap::new(),
+                    grain: None,
+                    face_materials: std::collections::BTreeMap::new(),
                     source: None,
                     reference: false,
                     wing: None,

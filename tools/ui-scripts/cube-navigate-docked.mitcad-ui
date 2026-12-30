@@ -11,9 +11,7 @@
 #   5. The cube moved to the lower left: the controls go with it and pan;
 #      Reset Cube Position.
 # Run after the Floating run (tools/ui-scripts/cube-navigate.mitcad-ui) by
-# tools/ui-cube-navigate-test.sh (Linux),
-# tools/ui-windows-cube-navigate-test.ps1 and
-# tools/ui-macos-cube-navigate-test.sh.
+# tools/ui-cube-navigate-test.sh (Linux).
 wait-idle 30
 window-resize 1560 900
 command view.iso

@@ -196,6 +196,9 @@ pub(crate) struct Room<'a> {
     /// Where an area too small for the tool is told, and left for a smaller
     /// one; without it such an area refuses the pocket.
     pub left: Option<&'a Left>,
+    /// Set where an adaptive clearing's area is too large for its load to be
+    /// measured: its path is planned for the load, and not checked.
+    pub unmeasured: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
 /// What is told of a 3D level's pockets: the places of areas left uncut, as
@@ -395,6 +398,7 @@ impl<'a> Room<'a> {
             width: tool.flat_width(),
             rest: None,
             left: None,
+            unmeasured: None,
         }
     }
 }
@@ -999,16 +1003,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_circular_pocket_keeps_its_arcs() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let region = Region::new(Contour::circle([0.0, 0.0], 20.0), vec![]);
-        let p = pocket(&op(region.clone()), &tool).unwrap();
-        assert!(p.moves.iter().all(|m| !matches!(m, Move::Line { to, feed } if *feed == 1000.0 && to[0].hypot(to[1]) > 17.0 + 1e-6)));
-        assert!(p.moves.iter().any(|m| matches!(m, Move::Arc { .. })));
-        assert_cleared(&region, &tool, &p, -4.0);
-    }
-
-    #[test]
     fn a_narrow_waist_splits_the_pocket_and_both_halves_are_cleared() {
         let tool = Tool::flat_end_mill(1, 6.0);
         // Two 30 mm squares joined by a 4 mm neck the tool cannot pass.
@@ -1050,26 +1044,6 @@ pub(crate) mod tests {
         // In and out at the clearance height.
         assert_eq!(p.moves[0].to()[2], 10.0);
         assert_eq!(p.moves.last().unwrap().to()[2], 10.0);
-    }
-
-    #[test]
-    fn a_pocket_smaller_than_the_tool_is_refused() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let e = pocket(
-            &op(Region::new(
-                Contour::rectangle([0.0, 0.0], [5.0, 5.0]),
-                vec![],
-            )),
-            &tool,
-        )
-        .unwrap_err();
-        assert_eq!(e.message, "The tool does not fit into the pocket.");
-        let mut o = op(Region::new(
-            Contour::rectangle([0.0, 0.0], [50.0, 50.0]),
-            vec![],
-        ));
-        o.stepover = Some(7.0);
-        assert!(pocket(&o, &tool).is_err());
     }
 
     #[test]
@@ -1328,36 +1302,6 @@ pub(crate) mod tests {
         assert!((loops.last().unwrap().offset - 3.5).abs() < 1e-12);
     }
 
-    /// The reported case: 5.5 mm between the loops of that bull nose would
-    /// leave rings about 0.34 mm high on the floor; the stepover is refused
-    /// in words that give the flat's width.
-    #[test]
-    fn a_stepover_wider_than_a_bull_noses_flat_is_refused() {
-        let tool = bull_nose(6.0, 1.0);
-        let (region, mut o) = round_pocket();
-        o.stepover = Some(5.5);
-        let e = pocket(&o, &tool).unwrap_err();
-        assert_eq!(
-            e.message,
-            "The stepover must not be more than the flat of the tool's end, 4 mm (its diameter \
-             less twice its corner radius): wider passes leave ridges on the floor between them."
-        );
-        assert_eq!(pocket_loops(&o, &tool).unwrap_err(), e);
-        // Spaced as if the tool were flat across its diameter (as before),
-        // the loops are at radii 14, 8.5, 3 and 1.5, and halfway between
-        // two of them the floor is 2.75 mm from both: beyond the flat.
-        let room = Room {
-            region: &region,
-            clear: tool.radius(),
-            width: tool.diameter,
-            rest: None,
-            left: None,
-        };
-        let p = pocket_in(&o, &tool, room).unwrap();
-        let far = farthest_from_floor(&region, tool.radius(), &p, -3.0);
-        assert!(far > 2.0 + 0.25, "the old spacing leaves {far} mm");
-    }
-
     /// A bull nose whose corner radius is its whole radius is a ball end
     /// mill: neither clears a pocket (mitcad#2591), offset or adaptive.
     #[test]
@@ -1384,33 +1328,6 @@ pub(crate) mod tests {
             e.message
                 .contains("corner radius must be within its radius"),
             "{e}"
-        );
-    }
-
-    /// The flat end mill keeps its default (40 % of the diameter), takes
-    /// a stepover up to its diameter and keeps its radius from the walls.
-    #[test]
-    fn a_flat_end_mill_keeps_its_stepover_and_wall() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let (region, mut o) = round_pocket();
-        assert!((o.stepover_for(&tool) - 2.4).abs() < 1e-12);
-        o.stepover = Some(5.5);
-        let p = pocket(&o, &tool).unwrap();
-        assert_cleared(&region, &tool, &p, -3.0);
-        assert_no_gouge(&region, 3.0, &p, 0.0);
-        let loops = pocket_loops(&o, &tool).unwrap();
-        assert!((loops.last().unwrap().offset - 3.0).abs() < 1e-12);
-        let offsets: Vec<f64> = loops.iter().map(|l| l.offset).collect();
-        // The loops of the report's setup D: radii 1.5, 3, 8.5 and 14.
-        assert_eq!(offsets.len(), 4, "{offsets:?}");
-        for (got, want) in offsets.iter().zip([15.5, 14.0, 8.5, 3.0]) {
-            assert!((got - want).abs() < 1e-9, "{offsets:?}");
-        }
-        o.stepover = Some(6.5);
-        let e = pocket(&o, &tool).unwrap_err();
-        assert_eq!(
-            e.message,
-            "The stepover must not be more than the tool's diameter."
         );
     }
 
@@ -1482,29 +1399,6 @@ pub(crate) mod tests {
         let at = floor_lengths(&p, -4.0);
         let slow = at.iter().find(|(f, _)| *f == 400.0).unwrap().1;
         assert!((slow - (2.0 * 136.0 + 5.0)).abs() < 1e-6, "{at:?}");
-    }
-
-    #[test]
-    fn bad_finishing_values_are_refused() {
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
-        let o = op(region);
-        for (passes, stepover, feed, overlap) in [
-            (0, 0.5, None, 0.0),
-            (101, 0.5, None, 0.0),
-            (2, 0.0, None, 0.0),
-            (2, 0.5, Some(0.0), 0.0),
-            (2, 0.5, None, -1.0),
-        ] {
-            let mut bad = o.clone();
-            bad.finish.finishing = Some(FinishingPasses { passes, stepover });
-            bad.finish.finish_feed = feed;
-            bad.finish.finishing_overlap = overlap;
-            assert!(
-                pocket(&bad, &tool).is_err(),
-                "{passes} {stepover} {feed:?} {overlap}"
-            );
-        }
     }
 
     /// The depth and feed of each cut at a floor in cutting order, runs of

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The `sketch_surface` query (mitcad#1768, see `reference/sketch-geometry.md`, "Sketches
-//! on cylindrical and conical faces"): where a sketch's points lie on its
+//! on round faces"): where a sketch's points lie on its
 //! face and back. A sketch on a cylindrical or conical face lies in the
 //! face's developed coordinates; the view draws its curves on the face, and
 //! the pointer's rays, snaps and picks go back into the sketch through this

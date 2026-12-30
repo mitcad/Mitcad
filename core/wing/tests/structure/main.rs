@@ -13,8 +13,10 @@
 mod checks;
 mod elliptical;
 mod envelope;
+mod joints;
 mod keys;
 mod layout;
 mod openings;
+mod skins;
 mod spars;
 mod support;

@@ -180,4 +180,69 @@ expect-near ${pin_min_x} 97 0 0.01
 expect-near ${pin_min_y} -3 0 0.01
 expect-near ${pin_min_z} 0 0 0.01
 expect-near ${pin_max_z} 20 0 0.01
+
+# 6. Center between two faces on each side (mitcad#3495): Block's middle
+# on Base's; Parallel kept in the edit; undone.
+mark
+command assemble.constraint_one
+expect-log '^Command Constraint started'
+wait-log '^Pick places:' 20
+command view.front
+wait-idle
+command view.fit
+wait-idle
+qt-choice input_type 'Center'
+wait-log '^Constraint: Type = Center'
+click-pick 'face F3[.]b0/F3:side0'
+wait-log '^Constraint Geometry 1: 1 face'
+wait-idle
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^Constraint Geometry 2: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+mark
+command view.back
+wait-idle
+command view.fit
+wait-idle
+click-logged '^Panel Constraint input b2 at '
+wait-idle
+click-pick 'face F1[.]b0/F1:side2'
+wait-log '^Constraint Second Face: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+expect-shown-body F3.b0 O2 1000 60 10 30 70 20 40
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Constraint input a2 at '
+wait-log '^Pick face F3[.]b0/F3:side2 at ' 20
+wait-idle
+click-pick 'face F3[.]b0/F3:side2'
+wait-log '^Constraint Second Moving Face: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+mark
+click-logged '^Panel Constraint input parallel at '
+wait-log '^Constraint: Parallel = on'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint1: center placed, moved O2' 30
+wait-log '^Timeline Constraint1 at ' 30
+wait-idle
+expect-shown-body F3.b0 O2 1000 60 5 30 70 15 40
+mark
+dblclick-logged '^Timeline Constraint1 at '
+wait-log '^Editing F[0-9]+ with Constraint$' 30
+wait-log '^Preview Constraint: ok' 60
+wait-idle 30
+expect-choice-text type '^Center$'
+expect-widget-property input_parallel checked true
+key Escape
+wait-idle
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
 expect-never 'Recompute failed|TestDriver: FAIL'

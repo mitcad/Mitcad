@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: MIT
 # mitcad#2204: a project's other files in the Projects panel. The runner
-# (tools/ui-project-files-test.sh, the Windows
-# tools/ui-windows-project-files-test.ps1) made the Local project
+# (tools/ui-project-files-test.sh) made the Local project
 # ${MITCAD_TEST_PROJECT} (${MITCAD_TEST_PROJECT_DIR}) with the design
-# plate.mitcad, a PNG and a PDF recorded beside it, the PDF changed since
-# (as by its own app), and the files notes.txt and drop.csv in
-# ${MITCAD_TEST_WORK}/outside; it runs this script once in the Floating
-# layout and once in the Docked one, each on a project of its own, with
-# plate.mitcad open (the panel lists the open projects only, mitcad#2469:
-# the project is current, its rows expanded). The
-# system's app is a stub (MITCAD_TEST_LOG_URLS: nothing opens on the
-# desktop). All files are synthetic.
+# plate.mitcad, a PNG and a PDF recorded beside it, the PDF changed since (as
+# by its own app), and the files notes.txt and drop.csv in
+# ${MITCAD_TEST_WORK}/outside; it runs this script once in the Floating layout
+# and once in the Docked one, each on a project of its own, with plate.mitcad
+# open (the panel lists the open projects only, mitcad#2469: the project is
+# current, its rows expanded). The system's app is a stub
+# (MITCAD_TEST_LOG_URLS: nothing opens on the desktop). All files are
+# synthetic.
 wait-idle
 expect-ever '^Projects row ${MITCAD_TEST_PROJECT} at ' 30
 mark

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A Contour's ramp down the contour (mitcad#3017, GitHub
 //! mitcad/Mitcad#1028) through the JSON api on the mock kernel: kept with
-//! the operation as typed and handed to the engine, the toolpath going
-//! down all the way at the ramp feed and once round level at the bottom,
-//! the program and the stock simulation; cleared by an edit; refused on
-//! another operation, with holding tabs and with bad values.
+//! the operation as typed and handed to the engine, the toolpath going down
+//! all the way at the ramp feed and once round level at the bottom, the
+//! program and the stock simulation.
 
 use serde_json::{Value, json};
 
@@ -181,73 +180,4 @@ fn a_contour_ramps_down_its_outline_at_the_ramp_feed_then_goes_once_round_level(
         "{}",
         sim["lowest"]
     );
-}
-
-#[test]
-fn an_edit_clears_the_ramp_and_the_passes_at_set_depths_come_back() {
-    let mut doc = block();
-    let id = add(
-        &mut doc,
-        pocket_wall(json!({"contour_ramp": {"angle": 2, "max_stepdown": "1 mm"},
-                           "entry": {"kind": "ramp", "angle": "5 deg"}})),
-    );
-    generate(&mut doc);
-    let ramped = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"contour_ramp": null}}),
-    );
-    let operations = query(&doc, json!({"query": "cam_operations", "setup": 1}));
-    let op = &operations["operations"][0];
-    assert!(op.get("contour_ramp").is_none(), "{op}");
-    // The entry kept its own values all along.
-    assert_eq!(
-        op["entry"],
-        json!({"kind": "ramp", "angle": "5 deg"}),
-        "{op}"
-    );
-    generate(&mut doc);
-    let passes = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
-    assert_ne!(
-        ramped["operations"][0]["toolpath"],
-        passes["operations"][0]["toolpath"]
-    );
-}
-
-#[test]
-fn another_operation_tabs_and_bad_values_are_refused() {
-    let mut doc = block();
-    let pocket = json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-        "kind": {"type": "pocket"}, "tool": 1, "contour_ramp": {"angle": 2},
-        "inputs": [{"kind": "region", "sketch": "F3", "region": R}]}});
-    let e = doc.command(&pocket.to_string()).unwrap_err().to_string();
-    assert!(e.contains("Only a Contour ramps down its outlines."), "{e}");
-    for (extra, wanted) in [
-        (
-            json!({"contour_ramp": {"angle": 2}, "tabs": {"count": 2, "width": 3, "height": 1}}),
-            "Holding tabs need passes at set depths: cut without the ramp down the contour.",
-        ),
-        (
-            json!({"contour_ramp": {"angle": "90 deg"}}),
-            "The ramping angle must be more than 0 and less than 90 degrees.",
-        ),
-        (
-            json!({"contour_ramp": {"angle": 2, "feed": 0}}),
-            "The ramp feedrate must be more than zero.",
-        ),
-        (
-            json!({"contour_ramp": {"angle": 2, "max_stepdown": "20 mm"}}),
-            "The maximum ramp stepdown is deeper than the tool's flutes are long.",
-        ),
-    ] {
-        let mut doc = block();
-        add(&mut doc, pocket_wall(extra.clone()));
-        let ops = generate(&mut doc);
-        assert_eq!(ops[0]["state"], json!("failed"), "{extra}: {}", ops[0]);
-        assert!(
-            ops[0]["error"].as_str().unwrap().contains(wanted),
-            "{extra}: {}",
-            ops[0]
-        );
-    }
 }

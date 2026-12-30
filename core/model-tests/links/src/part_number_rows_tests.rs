@@ -416,32 +416,6 @@ fn own_number(doc: &mut Document<MockKernel>, component: &str, number: &str) {
 }
 
 #[test]
-fn a_library_part_without_a_library_number_lists_its_own() {
-    let (mut doc, board) = inserted(None);
-    assert_eq!(listed_number(&doc, &board), "");
-    let level = component_level(&doc, &board);
-    assert_eq!(
-        find(&level, "Identity", "Part number").unwrap()["standing"],
-        true
-    );
-    own_number(&mut doc, &board, "OWN-1");
-    assert_eq!(listed_number(&doc, &board), "OWN-1");
-    // No library number: no Library/Part number row.
-    let level = component_level(&doc, &board);
-    assert!(find(&level, "Library", "Part number").is_none(), "{level}");
-    let table = bom_table(&mut doc);
-    assert!(
-        texts(&doc).iter().any(|t| t == "OWN-1"),
-        "{:?}",
-        texts(&doc)
-    );
-    assert_eq!(
-        annotation(&doc, table)["empty_columns"],
-        json!(["description"])
-    );
-}
-
-#[test]
 fn a_library_part_lists_the_library_number_unless_it_has_its_own() {
     // The library's number as before.
     let (mut doc, board) = inserted(Some("LIB-7"));

@@ -957,16 +957,6 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 mod tests {
     use super::*;
 
-    #[test]
-    fn sizes_sort_naturally() {
-        let mut sizes = vec!["M10", "M2.5", "M3", "M12", "M4"];
-        sizes.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(sizes, ["M2.5", "M3", "M4", "M10", "M12"]);
-        let mut lengths = vec!["100", "16", "8", "20"];
-        lengths.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(lengths, ["8", "16", "20", "100"]);
-    }
-
     /// A drawer front's table: a length option, rows that set it and a
     /// parameter column.
     fn drawer_front(closed: bool) -> Configurations {

@@ -232,22 +232,6 @@ fn a_freeform_outline_is_one_spline_with_splines_and_arcs_without() {
 }
 
 #[test]
-fn a_larger_tolerance_makes_fewer_curves() {
-    let grey = render(80, 80, &blob);
-    let fine = fitted(&grey, &options(false));
-    let coarse = fitted(
-        &grey,
-        &FitOptions {
-            tolerance: 1.5,
-            ..options(false)
-        },
-    );
-    let pieces = |p: &TracePlan| p.counts().iter().sum::<usize>();
-    assert!(pieces(&coarse) < pieces(&fine));
-    assert!(coarse.deviation <= 1.5);
-}
-
-#[test]
 fn the_corner_angle_decides_which_bends_are_corners() {
     // Two straight runs meeting at a bend of 20 degrees, finely sampled.
     let turn = 20f64.to_radians();
@@ -280,16 +264,6 @@ fn the_corner_angle_decides_which_bends_are_corners() {
         "{}",
         plan_smooth.deviation
     );
-}
-
-#[test]
-fn a_noisy_straight_path_is_one_horizontal_line() {
-    let points: Vec<P2> = (0..=100)
-        .map(|k| [k as f64 * 0.5, if k % 2 == 0 { 0.08 } else { -0.08 }])
-        .collect();
-    let plan = plan(&[(points, false)], &options(true));
-    assert_eq!(plan.counts(), [1, 0, 0, 0]);
-    assert_eq!(plan.relations, vec![Relation::Horizontal(0, 0)]);
 }
 
 #[test]

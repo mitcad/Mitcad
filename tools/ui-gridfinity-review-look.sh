@@ -3,11 +3,11 @@
 # The usability review's pictures on Linux (mitcad#2866, the Linux half of
 # mitcad#2691's review): a one-off visual check, not a recurring test (its
 # name is not ui-*-test.sh, so no check picks it up by itself; the UI test
-# tools/ui-gridfinity-review-pictures-test.sh runs it in the checks with the
+# tools/ui-gridfinity-review-pictures-all-test.sh runs it in the checks with the
 # test's log folder as <dir>, mitcad#5767). The Gridfinity designs
 # of tools/libraries/gridfinity are built into a library of the look's own
 # (tools/libraries/script_designs.py, once: kept in <dir>/library for the
-# next run, or in the folder the picture tests give, GRIDFINITY_REVIEW_WORK,
+# next run, or in the folder the picture test gives, GRIDFINITY_REVIEW_WORK,
 # mitcad#7534), with an author and a web address (mitcad#5612), tagged and
 # fetched, and the windows and panels that mitcad#2691 and mitcad#2778 added
 # or changed are captured in the Floating and the Docked layout, in a narrow
@@ -19,9 +19,10 @@
 #   insert-from-library   Insert from Library on the Gridfinity Bin, without
 #                         its options (mitcad#6923: they are Place
 #                         Component's); the
-#                         tiles of the bin, the baseplate and the drawer
-#                         baseplate with their thumbnails, the carry case's
-#                         with the placeholder of a design without one
+#                         tiles of the bin, the lidded bin, the baseplate and
+#                         the drawer baseplate with their thumbnails, the
+#                         carry case's with the placeholder of a design
+#                         without one
 #   insert-from-library-lower  the same scrolled to the details' end: the
 #                         Linked or Copy choice (mitcad#5688)
 #   placing-card          Place Component's card with the bin's options
@@ -65,10 +66,20 @@
 #                         the loading square beside the carry case's tile
 #                         without a picture and the bin's and baseplate's
 #                         with theirs
+#   lidded-<what>         the Gridfinity Lidded Bin alone in the view
+#                         (mitcad#7933), its bin blue and its lid orange, in
+#                         floating-wide-light only: closed (with a label's
+#                         place), open, printing, stackable (a bin on its
+#                         lid), neighbors (four on neighboring cells, one
+#                         lid open against the bin behind it), latch and
+#                         hinge (close), and cut across: latch-section (the
+#                         catch over the lid's bar, the spring under it),
+#                         hinge-section and hinge-open-section (the lid's
+#                         pin in a knuckle of the bin)
 # (tools/ui-scripts/gridfinity-review-library.mitcad-ui,
-# gridfinity-review-design.mitcad-ui and gridfinity-review-tiles.mitcad-ui
-# drive the app; their logs as
-# <dir>/<library|design|tiles>-<layout>-<width>-<theme>.log.) The look
+# gridfinity-review-design.mitcad-ui, gridfinity-review-tiles.mitcad-ui and
+# gridfinity-review-lidded.mitcad-ui drive the app; their logs as
+# <dir>/<library|design|tiles|lidded>-<layout>-<width>-<theme>.log.) The look
 # has no tile of a whole library to get: Insert from Library lists only
 # components (mitcad#4070) and the grid has no such tiles (mitcad#5879).
 # The dialogs'
@@ -98,7 +109,9 @@
 #
 # The thumbnails (mitcad#5577, mitcad#5612): the look has no render worker
 # for the library's studio pictures, so each design but the carry case is
-# opened once (tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui) and
+# opened once, all in one start of MitCad
+# (tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui, its log
+# <dir>/thumbnail-designs.log), and
 # Publish to Library's preview of it saved (the bodies alone, fitted, on a
 # transparent background, without the view's cube, grid, origin and
 # construction planes) and made the library's picture
@@ -107,6 +120,14 @@
 # without a thumbnail beside those with one. A library an earlier run left
 # with other thumbnails, or without an author, gets them as its next
 # version (v1.<n>.0).
+#
+# What to look for in the lidded bin's pictures: the hinge's knuckles inside
+# the bin's back line, by turns the bin's and the lid's, with a gap all
+# round the pin and beside each knuckle; the latch's catch over the lid's
+# bar with a gap under it, and free room behind its spring; the open lid
+# past upright; the lid upright for printing with nothing that hangs free;
+# the bin on the stackable lid standing in its rim, clear of the hinge and
+# the latch; and a gap between all neighbors.
 #
 # What to look for: a fresh reviewer who did not build the windows judges
 # each picture against docs/ui-conventions.md (does it look good and
@@ -157,15 +178,15 @@ g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev
 export MITCAD_TEST_STEP_MS=20 MITCAD_TEST_WORK=$DIR REVIEW_SHOTS=$DIR
 mkdir -p "$DIR/same"
 
-# run_script <library|design|thumbnail> <layout> <file>: the app on the
-# file in the layout, driven by gridfinity-review-<script>.mitcad-ui to its
+# run_script <library|design|thumbnail|tiles|lidded> <layout> <file>: the
+# app on the file in the layout, driven by gridfinity-review-<script>.mitcad-ui to its
 # end.
 run_script() {
   export MITCAD_TEST_INPUT=$here/ui-scripts/gridfinity-review-$1.mitcad-ui
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome="$2" --open "$3"
-  for _ in $(seq 1 1500); do
+  for _ in $(seq 1 6000); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
+    sleep 0.05
   done
   cp -f "$UI_LOG" "$DIR/$1-$REVIEW_VARIANT.log"
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$1, $REVIEW_VARIANT: the driver timed out"; exit 1; }
@@ -238,21 +259,20 @@ set_aside_same() {
 
 # review_variant <layout-width-theme>: whether the look takes the variant's
 # pictures (and, for floating-wide-light and -dark, the loading tiles):
-# those REVIEW_VARIANTS lists (space-separated; the bundle checks' run of
-# tools/ui-gridfinity-review-pictures-test.sh, mitcad#5989), every one
-# without it.
+# those REVIEW_VARIANTS lists (space-separated), every one without it.
 review_variant() { [ -z "${REVIEW_VARIANTS:-}" ] || [[ " $REVIEW_VARIANTS " == *" $1 "* ]]; }
 
 ui_start_display
 
-# The library: the four Gridfinity designs with every row, built once.
+# The library: the five Gridfinity designs, built once. Their configuration
+# rows are not computed here: the ctest cli.gridfinity_library checks each.
 built=""
 if [ ! -f "$lib/gridfinity/gridfinity-baseplate.mitcad" ]; then
   built=1
   "$cli" library init "$lib" --id review-gridfinity --name "Gridfinity review" --license MIT --author "$author" \
     --homepage "$homepage" > /dev/null || ui_fail 'library init'
   python3 "$here/libraries/script_designs.py" --cli "$cli" --out "$lib" --designs "$here/libraries/gridfinity" \
-    --work "$WORK/designs-work" --no-render > "$DIR/designs.log" 2>&1 ||
+    --work "$WORK/designs-work" --no-render --no-rows > "$DIR/designs.log" 2>&1 ||
     { cat "$DIR/designs.log"; ui_fail 'script_designs.py failed'; }
 fi
 # A library an earlier run made without an author or a web address gets
@@ -276,14 +296,21 @@ EOF
 # which keeps the placeholder of a design without one. A library built by
 # this run has none yet, though <dir> has an earlier run's previews.
 if [ -n "$built" ] || [ ! -f "$DIR/thumbnail-gridfinity-bin-preview.png" ]; then
-  for id in gridfinity-bin gridfinity-baseplate gridfinity-drawer; do
-    cp -f "$lib/gridfinity/$id.mitcad" "$DIR/thumbnail-$id.mitcad"
-    export MITCAD_TEST_COLOR_SCHEME=light REVIEW_VARIANT=$id REVIEW_THUMBNAIL=$DIR/thumbnail-$id-preview.png
-    echo "--- the thumbnail of $id"
-    command_width
-    run_script thumbnail docked "$DIR/thumbnail-$id.mitcad"
-    grep -E '^Library preview 512 x 512: the bodies at ' "$DIR/thumbnail-$id.log" | tail -1 | sed 's/^/     /'
-    python3 "$here/libraries/view_preview.py" "$REVIEW_THUMBNAIL" "$lib" "$id" ||
+  # All in one start of MitCad (mitcad#7640); the input script names the same
+  # designs in the same order.
+  thumbnails=(gridfinity-bin gridfinity-baseplate gridfinity-drawer gridfinity-lidded-bin)
+  for id in "${thumbnails[@]}"; do
+    cp -f "$lib/gridfinity/$id.mitcad" "$WORK/thumbnail-$id.mitcad"
+  done
+  export MITCAD_TEST_COLOR_SCHEME=light REVIEW_VARIANT=designs REVIEW_THUMBNAIL_DESIGNS=$WORK
+  echo "--- the thumbnails of ${thumbnails[*]}"
+  command_width
+  run_script thumbnail docked "$WORK/thumbnail-${thumbnails[0]}.mitcad"
+  grep -E '^Library preview 512 x 512: the bodies at ' "$DIR/thumbnail-designs.log" | sed 's/^/     /'
+  for id in "${thumbnails[@]}"; do
+    grep -qE "TestDriver: library preview 512 x 512 saved as .*/thumbnail-$id-preview[.]png\$" \
+      "$DIR/thumbnail-designs.log" || ui_fail "no preview of $id in this run (thumbnail-designs.log)"
+    python3 "$here/libraries/view_preview.py" "$DIR/thumbnail-$id-preview.png" "$lib" "$id" ||
       ui_fail "view_preview.py: the thumbnail of $id"
   done
 fi
@@ -447,5 +474,34 @@ for theme in light dark; do
   echo "ok   the loading tile of $REVIEW_VARIANT"
 done
 unset MITCAD_TEST_HOLD_PICTURES
+
+# The lidded bin (mitcad#7933), placed by mitcad-cli in a folder of its own
+# with the designs it takes from the library, seen once.
+if review_variant floating-wide-light; then
+  export MITCAD_TEST_COLOR_SCHEME=light REVIEW_VARIANT=floating-wide-light
+  echo "--- the lidded bin, $REVIEW_VARIANT"
+  scene=$WORK/lidded
+  mkdir -p "$scene"
+  cp -f "$lib/gridfinity/gridfinity-bin.mitcad" "$scene/bin.mitcad"
+  if ! "$cli" run "$here/ui-scripts/gridfinity-review-lidded-colors.json" \
+    --open "$lib/gridfinity/gridfinity-lidded-bin.mitcad" --save "$scene/lidded.mitcad" > "$DIR/lidded-scene.log" 2>&1; then
+    cat "$DIR/lidded-scene.log"
+    ui_fail "mitcad-cli: the lidded bin in two colors"
+    exit 1
+  fi
+  if ! (cd "$scene" && "$cli" run "$here/ui-scripts/gridfinity-review-lidded.json" --save "$scene/scene.mitcad") \
+    >> "$DIR/lidded-scene.log" 2>&1; then
+    cat "$DIR/lidded-scene.log"
+    ui_fail "mitcad-cli: the lidded bins' design"
+    exit 1
+  fi
+  variant_settings
+  command_width
+  run_script lidded floating "$scene/scene.mitcad"
+  for what in closed open printing stackable neighbors latch hinge latch-section hinge-section hinge-open-section; do
+    [ -s "$DIR/lidded-$what-$REVIEW_VARIANT.png" ] || ui_fail "no picture lidded-$what-$REVIEW_VARIANT.png"
+  done
+  echo "ok   the lidded bin's pictures"
+fi
 command_width
 ui_finish "Gridfinity review pictures in $DIR (the dialogs' titles in $DIR/dialog-titles.txt, pictures that repeat another in $DIR/same-pictures.txt)"

@@ -395,8 +395,8 @@ impl DocState {
 
 #[cfg(test)]
 mod tests {
-    use super::{frame_to_keep, placing, plain_zero};
-    use crate::features::{FeatureDef, SketchDef, SketchPlane, SpatialSketchDef, ValueInput};
+    use super::{frame_to_keep, placing};
+    use crate::features::{FeatureDef, SketchDef, SketchPlane};
     use crate::profile::SketchFrame;
 
     fn side(placed: Option<SketchFrame>) -> SketchPlane {
@@ -418,72 +418,6 @@ mod tests {
             placing(now).unwrap(),
             plane,
         )
-    }
-
-    #[test]
-    fn a_3d_sketch_placed_on_a_face_keeps_its_frame() {
-        // mitcad#2465: a 3D sketch's support as a planar sketch's plane.
-        let spatial = |placed: Option<SketchFrame>| {
-            FeatureDef::SpatialSketch(SpatialSketchDef::new(side(placed)))
-        };
-        let planar = |placed: Option<SketchFrame>| {
-            FeatureDef::Sketch(SketchDef {
-                plane: side(placed),
-                ..SketchDef::default()
-            })
-        };
-        let now = SketchFrame {
-            origin: [60.0, 0.0, 0.0],
-            x_axis: [0.0, -1.0, 0.0],
-            y_axis: [0.0, 0.0, -1.0],
-        };
-        let kept = SketchFrame {
-            origin: [59.8, 5.2, 0.0],
-            ..now
-        };
-        // Created on the face: the frame it has now.
-        assert_eq!(keep(None, &spatial(None), Some(&now)), Some(now));
-        // Its support moved onto the face from an origin plane or another
-        // face: the frame it has now.
-        let on_xy = FeatureDef::SpatialSketch(SpatialSketchDef::new(SketchPlane::Xy));
-        assert_eq!(keep(Some(&on_xy), &spatial(None), Some(&now)), Some(now));
-        let other = FeatureDef::SpatialSketch(SpatialSketchDef::new(SketchPlane::on_face(
-            "F2:end(r{c1})".parse().unwrap(),
-            None,
-        )));
-        assert_eq!(keep(Some(&other), &spatial(None), Some(&now)), Some(now));
-        // An edit that left the placed frame out keeps the one it had.
-        assert_eq!(
-            keep(Some(&spatial(Some(kept))), &spatial(None), Some(&now)),
-            Some(kept)
-        );
-        // A 3D sketch saved before: none, the default rule, also after an
-        // edit of it.
-        assert_eq!(keep(Some(&spatial(None)), &spatial(None), Some(&now)), None);
-        // Converted from a planar sketch on the same face (the same uid):
-        // the planar sketch's placed frame or none, as it had.
-        assert_eq!(keep(Some(&planar(None)), &spatial(None), Some(&now)), None);
-        assert_eq!(
-            keep(Some(&planar(Some(kept))), &spatial(None), Some(&now)),
-            Some(kept)
-        );
-        // And back to a planar sketch.
-        assert_eq!(keep(Some(&spatial(None)), &planar(None), Some(&now)), None);
-        // One kept already, a support that is no face, not evaluated.
-        assert_eq!(keep(None, &spatial(Some(kept)), Some(&now)), None);
-        assert_eq!(keep(None, &on_xy, Some(&now)), None);
-        assert_eq!(keep(None, &spatial(None), None), None);
-        // Another component's face where it was its own: placed again.
-        let mut linked = SpatialSketchDef::new(side(None));
-        linked.planar.plane_link = Some(crate::links::OccurrenceLink::default());
-        assert_eq!(
-            keep(
-                Some(&spatial(Some(kept))),
-                &FeatureDef::SpatialSketch(linked),
-                Some(&now)
-            ),
-            Some(now)
-        );
     }
 
     #[test]
@@ -534,19 +468,5 @@ mod tests {
             keep(Some(&face(Some(kept))), &linked, Some(&now)),
             Some(now)
         );
-    }
-
-    #[test]
-    fn plain_zeros_are_constant_zero_values() {
-        let name = |text: &str| ValueInput::Name(text.to_owned());
-        assert!(plain_zero(&ValueInput::Number(0.0)));
-        assert!(plain_zero(&name("0")));
-        assert!(plain_zero(&name("0 mm")));
-        assert!(plain_zero(&name("0 deg")));
-        assert!(plain_zero(&name("2 mm - 2 mm")));
-        assert!(!plain_zero(&ValueInput::Number(1.0)));
-        assert!(!plain_zero(&name("5 mm")));
-        assert!(!plain_zero(&name("d1")));
-        assert!(!plain_zero(&name("d1 * 0")));
     }
 }

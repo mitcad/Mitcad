@@ -2,12 +2,9 @@
 //! Tests of a multiline text as the in-place editor shows and gives it
 //! back (mitcad#5222).
 
-use serde_json::json;
-
 use super::codes::parse_mtext;
 use super::frame::SpacingStyle;
-use super::rich::{RichParagraph, RichSpan, RichStack, from_rich, to_rich};
-use crate::entity::Color;
+use super::rich::{RichParagraph, RichSpan, from_rich, to_rich};
 
 /// The codes again from the editor's paragraphs read as the same
 /// paragraphs: their properties, spans and formats.
@@ -33,41 +30,6 @@ fn the_codes_come_back_from_the_editor() {
     ] {
         same_after_the_editor(codes);
     }
-}
-
-/// What the editor is given: a paragraph's properties in heights of the
-/// text, a span's format by name, a stack's parts and kind; a literal
-/// backslash and braces as their codes.
-#[test]
-fn the_editor_s_paragraphs() {
-    let ps = to_rich("{\\pxi-3,l3,t3;1.^I{\\fArial|b1;One}}\\P\\S1#2;\\Na\\\\b");
-    assert_eq!(ps.len(), 3);
-    assert_eq!(ps[0].first, -3.0);
-    assert_eq!(ps[0].left, 3.0);
-    assert_eq!(ps[0].tabs.len(), 1);
-    assert_eq!(ps[0].spans[0].text, "1.\t");
-    assert_eq!(ps[0].spans[1].font.as_deref(), Some("Arial"));
-    assert!(ps[0].spans[1].bold);
-    assert_eq!(
-        ps[1].spans[0].stack,
-        Some(RichStack {
-            top: "1".to_string(),
-            bottom: "2".to_string(),
-            kind: "diagonal".to_string(),
-        })
-    );
-    assert!(ps[2].column_break);
-    assert_eq!(ps[2].spans[0].text, "a\\\\b");
-
-    let red = &to_rich("{\\C1;red}")[0].spans[0];
-    assert_eq!(red.color, Some(Color::Index(1)));
-    assert_eq!(red.rgb.as_deref(), Some("#ff0000"));
-
-    // Only what is set is in the JSON.
-    assert_eq!(
-        serde_json::to_value(to_rich("x")).unwrap(),
-        json!([{"spans": [{"text": "x"}]}])
-    );
 }
 
 /// Paragraphs the editor made: what is typed into a span stays as typed

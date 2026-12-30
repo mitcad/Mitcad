@@ -3,10 +3,10 @@
 # into a new design's active Component1 drag one by one in the view, and a
 # drop says how many designs it inserts and leaves only the dragged row
 # selected. The shared input script of tools/ui-active-component-drag-test.sh
-# (Linux) and tools/ui-windows-active-component-drag-test.ps1. The runner
-# made the Local project Box with open.mitcad (an empty active Component1),
-# opened here, and bracket.mitcad, clip.mitcad and washer.mitcad, each a
-# 10 x 10 x 5 mm block from its origin. All files are synthetic.
+# (Linux). The runner made the Local project Box with open.mitcad (an empty
+# active Component1), opened here, and bracket.mitcad, clip.mitcad and
+# washer.mitcad, each a 10 x 10 x 5 mm block from its origin. All files are
+# synthetic.
 #   1. washer.mitcad dragged slowly onto the empty view, its first moves
 #      shorter than a drag's start: the hint says one design; it goes in at
 #      the origin, grounded as the base.

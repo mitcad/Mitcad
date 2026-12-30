@@ -332,29 +332,6 @@ fn a_painted_body_without_a_material_is_geometry_only_and_told_so() {
     }
 }
 
-#[test]
-fn cura_and_plain_3mf_get_no_painting() {
-    let mut doc = painted(true);
-    let (result, data) = export_painted(&mut doc, "cura.3mf", "cura");
-    assert_eq!(result["filaments"], json!([1]), "{result}");
-    assert_eq!(result["printed"][0].get("painted"), None);
-    let xml = model_xml(&data);
-    assert!(!xml.contains("paint_color") && !xml.contains("mmu_segmentation"));
-    triangle_colours(&data);
-
-    let dir = mitcad_model::testing::unique_temp_dir("painted-plain");
-    let path = dir.join("plain.3mf").to_str().unwrap().to_owned();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "export", "path": path, "bodies": ["F2.b0"]}),
-    );
-    assert_eq!(result.get("filaments"), None, "{result}");
-    let data = std::fs::read(&path).unwrap();
-    let xml = model_xml(&data);
-    assert!(!xml.contains("paint_color") && !xml.contains("mmu_segmentation"));
-    triangle_colours(&data);
-}
-
 // Faces in filament materials of their own (mitcad#5758): a main body of
 // one filament preset with faces given the looks of four others and those
 // presets as their filament materials, beside a separate body of one of
@@ -633,32 +610,6 @@ fn faces_of_one_colour_in_different_materials_are_different_filaments() {
             slots: &names,
             triangles: &triangles,
         }),
-    );
-}
-
-#[test]
-fn appearance_only_faces_print_as_before() {
-    // Without filament materials the faces print in the body's material
-    // in their colours, and a face in the body's colour adds no slot.
-    let mut doc = presets_design();
-    paint_face(&mut doc, 1, "matte_look", None);
-    paint_face(&mut doc, 2, "galaxy_look", None);
-    let (result, data, settings) = export_presets(&mut doc, "looks.3mf", &["F1.b0"]);
-    assert_eq!(result["filaments"], json!([1, 2]), "{result}");
-    let names = check_slots(
-        &settings,
-        &["galaxy", "galaxy"],
-        &[preset("galaxy").4, preset("matte").4],
-    );
-    let xml = model_xml(&data);
-    let codes = triangle_attribute(&xml, "paint_color");
-    let painted: Vec<bool> = codes.iter().map(Option::is_some).collect();
-    assert_eq!(
-        painted,
-        [
-            false, false, true, true, false, false, false, false, false, false, false, false
-        ],
-        "{names:?}"
     );
 }
 

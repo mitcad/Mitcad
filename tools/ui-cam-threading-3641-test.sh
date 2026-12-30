@@ -23,7 +23,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-threading-3641.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-threading-3641.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-threading-3641.mitcad-ui
 ui_start_display
@@ -59,7 +59,10 @@ tip_radius() {
   fi
 }
 
-tip_radius "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  tip_radius "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   tip_radius "Docked" --chrome=docked
 fi

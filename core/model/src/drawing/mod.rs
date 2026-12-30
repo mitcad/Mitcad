@@ -24,6 +24,7 @@ pub use mitcad_model_leaves::drawing::tables_def;
 pub mod template_def;
 // Cut sheets: flat parts at 1:1 for cutting (mitcad#853).
 pub mod cut_sheet_def;
+pub mod saw_plan_def;
 // Parameters in a drawing's texts, `{param:Length}` (mitcad#2483).
 pub mod parameter_text;
 // Section hatching chosen per body or occurrence (mitcad#3135).

@@ -24,9 +24,7 @@
 #      one profile the face's region. A click there selects it, and its
 #      context menu's Convert to Unlinked Sketch Geometry projects and
 #      frees the outline in one undo step, which one undo takes back.
-# Run by tools/ui-sketch-face-outline-test.sh (Linux),
-# tools/ui-windows-sketch-face-outline-test.ps1 (Windows) and
-# tools/ui-macos-sketch-face-outline-test.sh (macOS).
+# Run by tools/ui-sketch-face-outline-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

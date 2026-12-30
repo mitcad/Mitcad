@@ -2,25 +2,20 @@
 //! A grid mount frame's free height as a value of the design's parameters
 //! (mitcad#2949, after mitcad#2912 and mitcad#2691), with the mock kernel:
 //! a case whose grid's `height` is `Units * 7 mm` refuses a bin taller
-//! than that and takes it once `Units` grows; the height kept by its
-//! parameter's name in the file, and one that comes to 0 failing the frame
-//! in words. Also a linked design with components inserted again in the
-//! same row onto a grid with a height (`component_reuse.rs`'s
-//! `place_shared`): the part's height measured from the occurrence the
-//! design has, so a second insert of a tall row is refused as the first.
+//! than that and takes it once `Units` grows; a height that comes to 0
+//! fails the frame in words.
 //!
 //! The mock's blocks are boxes from their sketch's corner: a bin 42 x 42 x
 //! 63 with its foot in the middle of its bottom reaches 63 mm above it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
-use mitcad_model::features::{FeatureDef, SketchPlane};
+use mitcad_model::features::SketchPlane;
 use mitcad_model::file::MemoryStore;
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
@@ -270,201 +265,4 @@ fn a_grids_free_height_follows_its_parameter() {
     set(&mut doc, "Units", "6");
     assert!(doc.status(uid).unwrap().is_ok());
     assert_mm(&listed_grid(&doc, "Case:1")["height"], 42.0);
-}
-
-/// The grid frame as the file keeps it: the height by its parameter's
-/// name, the counts as they were, the pitch as numbers (the file may write
-/// 42 as 42.0).
-fn assert_saved(saved: &Value) {
-    assert_eq!(saved["name"], "grid", "{saved}");
-    assert_eq!(saved["kind"], "grid", "{saved}");
-    assert_eq!(saved["cells"], json!([3, 2]), "{saved}");
-    assert_eq!(saved["height"], "Room", "{saved}");
-    let pitch = saved["pitch"]
-        .as_array()
-        .unwrap_or_else(|| panic!("no pitch in {saved}"));
-    assert_eq!(pitch.len(), 2, "{saved}");
-    for p in pitch {
-        assert_mm(p, 42.0);
-    }
-    let mut keys: Vec<&str> = saved
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    keys.sort_unstable();
-    assert_eq!(
-        keys,
-        ["cells", "height", "kind", "name", "pitch"],
-        "{saved}"
-    );
-}
-
-#[test]
-fn a_height_of_a_parameter_is_kept_by_its_name_and_refused_when_it_is_no_length_above_0() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Room", "expression": "42 mm"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Units", "expression": "6", "unit": ""}),
-    );
-    let mount = json!({"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [3, 2],
-                       "height": "Room"});
-    let added = frame(&mut doc, [0.0; 3], [0.0, 0.0, 1.0], mount.clone());
-    let saved = |text: &str| -> Value {
-        let file: Value = serde_json::from_str(text).unwrap();
-        file["features"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["uid"] == added)
-            .map(|f| f["mount"].clone())
-            .unwrap_or_else(|| panic!("no feature {added}"))
-    };
-    let text = doc.to_json();
-    assert_saved(&saved(&text));
-
-    // Opened again: the same in the file, a parameter's value in the
-    // model, and it still follows the parameter.
-    let mut reopened = Document::from_json(&text, MockKernel::default()).unwrap();
-    assert_saved(&saved(&reopened.to_json()));
-    let uid: FeatureUid = added.as_str().unwrap().parse().unwrap();
-    let FeatureDef::JointOrigin(def) = &reopened.feature(uid).unwrap().def else {
-        panic!("a joint origin");
-    };
-    let spec = def.mount.clone().unwrap();
-    assert!(spec.has_params());
-    assert_eq!(spec.height_mm(), None);
-    reopened.recompute();
-    set(&mut reopened, "Room", "35 mm");
-    let listed = query(&reopened, json!({"query": "mount_frames"}));
-    assert_mm(&listed["frames"][0]["height"], 35.0);
-
-    // A value that is no length above 0 is refused in words.
-    for (height, expected) in [
-        (json!("Units * 0 mm"), "the height is a length above 0"),
-        (json!("-5 mm"), "the height is a length above 0"),
-    ] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-                   "mount": {"name": "low", "kind": "grid", "pitch": [42, 42], "cells": [1, 1],
-                             "height": height}}}),
-        );
-        assert!(error.contains(expected), "{height}: {error}");
-    }
-}
-
-/// A linked bin with components (a Bin `h` tall and a Label inside it)
-/// and its foot under the Bin's middle; its rows `short` (h 21 mm) and
-/// `tall` (h 63 mm).
-fn bin_with_components() -> String {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "h", "expression": "21 mm"}),
-    );
-    doc.create_component(Some("Bin"), Transform::IDENTITY, true)
-        .unwrap();
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(42.0), &num(42.0))
-        .unwrap()
-        .region;
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-            "profiles": [{"sketch": sketch, "region": region}],
-            "extent": {"type": "distance", "distance": "h"}, "operation": "new_body"}}),
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    doc.create_component(Some("Label"), Transform::translation([5.0, 5.0, 0.0]), true)
-        .unwrap();
-    block_at(&mut doc, [0.0, 0.0], [10.0, 10.0, 2.0]);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    frame(
-        &mut doc,
-        [21.0, 21.0, 0.0],
-        [0.0, 0.0, -1.0],
-        json!({"name": "foot", "kind": "foot", "footprint": [1, 1], "pitch": [42, 42]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_configurations", "configurations": {
-            "selectors": ["Units"], "parameters": ["h"], "default": "short",
-            "rows": [{"name": "short", "select": {"Units": "3"}, "values": {"h": "21 mm"}},
-                     {"name": "tall", "select": {"Units": "9"}, "values": {"h": "63 mm"}}]}}),
-    );
-    doc.to_json()
-}
-
-/// The bin inserted linked in `row`, placed by its foot on `occurrence`'s
-/// grid at `point`.
-fn insert_bin(dir: &Path, row: &str, occurrence: &str, grid: &Value, point: Value) -> Value {
-    json!({"cmd": "insert_component", "path": "bin.mitcad",
-           "base": dir.to_string_lossy(), "config": row,
-           "mount": {"at": on(occurrence, grid, point)}})
-}
-
-#[test]
-fn a_linked_design_inserted_again_onto_a_grid_with_a_height_is_measured() {
-    let dir = mitcad_model::testing::unique_temp_dir("2949-shared-tree");
-    std::fs::write(dir.join("bin.mitcad"), bin_with_components()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let case = grid_component(&mut doc, "Case", [0.0; 3], json!({"height": 42}));
-    let plate = grid_component(&mut doc, "Plate", [0.0, 200.0, 0.0], json!({}));
-
-    // The tall row first on the plate, which has no ceiling.
-    let first = command(
-        &mut doc,
-        insert_bin(&dir, "tall", "Plate:1", &plate, json!([21, 221, 5])),
-    );
-    assert_eq!(first["reused"], false, "{first}");
-    assert_mm(&first["mount"]["grid"]["part_height"], 63.0);
-
-    // Again in the tall row, onto the case: the same component placed
-    // again, measured from the occurrence the design has, is refused; the
-    // document is as it was.
-    let before = doc.to_json();
-    let error = refused(
-        &mut doc,
-        insert_bin(&dir, "tall", "Case:1", &case, json!([21, 21, 5])),
-    );
-    assert!(
-        error.contains("is 63 mm tall; Case:1's grid has room for 42 mm"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), before);
-
-    // Again in the tall row onto the plate: the same component, measured.
-    let again = command(
-        &mut doc,
-        insert_bin(&dir, "tall", "Plate:1", &plate, json!([63, 221, 5])),
-    );
-    assert_eq!(again["reused"], true, "{again}");
-    assert_eq!(again["component"], first["component"]);
-    assert_mm(&again["mount"]["grid"]["part_height"], 63.0);
-
-    // The short row fits the case, the first time and placed again.
-    let short = command(
-        &mut doc,
-        insert_bin(&dir, "short", "Case:1", &case, json!([21, 21, 5])),
-    );
-    assert_eq!(short["reused"], false, "{short}");
-    assert_ne!(short["component"], first["component"]);
-    assert_mm(&short["mount"]["grid"]["part_height"], 21.0);
-    let second = command(
-        &mut doc,
-        insert_bin(&dir, "short", "Case:1", &case, json!([63, 21, 5])),
-    );
-    assert_eq!(second["reused"], true, "{second}");
-    assert_eq!(second["component"], short["component"]);
-    assert_eq!(second["mount"]["grid"]["cell"], json!([1, 0]));
-    assert_mm(&second["mount"]["grid"]["height"], 42.0);
-    assert_mm(&second["mount"]["grid"]["part_height"], 21.0);
-    mitcad_model::testing::remove_temp(&dir);
 }

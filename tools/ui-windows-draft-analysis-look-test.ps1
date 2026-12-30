@@ -3,12 +3,11 @@
 # check-all sources: app/view/PrintOverlay.cpp app/view/DepthWrite.cpp tools/ui-scripts/draft-analysis-look.mitcad-ui
 # check-all sources: tools/ui-scripts/draft-analysis-refine.mitcad-ui app/view/HiddenEdgeLines.cpp
 # Draft Analysis' refinement and look (mitcad#6673, GitHub
-# mitcad/Mitcad#1798) in the build VM, as
-# tools/ui-draft-analysis-look-test.sh on Linux, which says what the shared
-# steps check: tools/ui-scripts/draft-analysis-refine.mitcad-ui and
-# tools/ui-scripts/draft-analysis-look.mitcad-ui on the stepped part
-# mitcad-cli makes in the work folder, Docked, then the look again Floating
-# on the design saved.
+# mitcad/Mitcad#1798) in the build VM, which says what the shared steps check:
+# tools/ui-scripts/draft-analysis-refine.mitcad-ui and
+# tools/ui-scripts/draft-analysis-look.mitcad-ui on the stepped part mitcad-cli
+# makes in the work folder, Docked, then the look again Floating on the design
+# saved.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-draft-analysis-look-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

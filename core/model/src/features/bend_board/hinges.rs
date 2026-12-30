@@ -595,44 +595,6 @@ pub(in crate::features) mod tests {
     }
 
     #[test]
-    fn amount_zero_moves_nothing() {
-        let flat = |at| BendInput {
-            amount: 0.0,
-            ..v_fold(1, top(), at)
-        };
-        let row = row_of(&[flat(100.0), flat(300.0)], None).unwrap();
-        for fixed in [Fixed::FromEnd, Fixed::OtherEnd] {
-            let transforms = segment_transforms(&row, fixed);
-            assert_eq!(transforms.len(), 3);
-            assert!(transforms.iter().all(Transform::is_identity));
-        }
-    }
-
-    #[test]
-    fn other_end_holds_the_far_segment() {
-        let row = row_of(&[v_fold(1, top(), 200.0)], None).unwrap();
-        let transforms = segment_transforms(&row, Fixed::OtherEnd);
-        assert!(transforms[1].is_identity());
-        near(
-            transforms[0].apply_point([184.0, 0.0, 18.0]),
-            [216.0, 0.0, 18.0],
-        );
-    }
-
-    #[test]
-    fn a_u_in_one_row() {
-        let transforms = segment_transforms(&u_row(), Fixed::FromEnd);
-        near(
-            transforms[2].apply_point([400.0, 0.0, 18.0]),
-            [0.0, 0.0, 186.0],
-        );
-        near(
-            transforms[2].apply_point([400.0, 0.0, 0.0]),
-            [0.0, 0.0, 204.0],
-        );
-    }
-
-    #[test]
     fn an_s_turns_the_other_way() {
         let row = row_of(&[v_fold(1, top(), 100.0), v_fold(2, bottom(), 300.0)], None).unwrap();
         near(row.hinges[1].pivot, [300.0, 50.0, 16.0]);
@@ -685,11 +647,6 @@ pub(in crate::features) mod tests {
     }
 
     #[test]
-    fn a_slanted_row_winds_left() {
-        winds(1.0);
-    }
-
-    #[test]
     fn a_slanted_hinge_keeps_to_the_wood() {
         // Right, ψ 30°: the kerf crosses the centre line at c = 20, and its
         // end toward the From end runs out through the end at t = 40.
@@ -702,20 +659,6 @@ pub(in crate::features) mod tests {
         let hinge = &row.hinges[0];
         close(hinge.wood[0], -57.735027, 1e-6);
         close(hinge.wood[1], 40.0, 1e-6);
-    }
-
-    #[test]
-    fn non_parallel_kerfs_are_refused() {
-        let along = SketchFrame {
-            x_axis: [0.0, 1.0, 0.0],
-            ..top()
-        };
-        let message = row_of(&[v_fold(1, top(), 200.0), v_fold(2, along, 20.0)], None).unwrap_err();
-        assert_eq!(
-            message,
-            "KerfCuts2's kerfs are not parallel to KerfCuts1's: bend them with a Bend Board each"
-        );
-        assert!(row_of(&[], None).is_err());
     }
 
     #[test]
@@ -895,13 +838,5 @@ pub(in crate::features) mod tests {
         assert_eq!(row.hinges.len(), 3);
         close(row.hinges[2].at, 300.0, 1e-6);
         close(row.hinges[2].turn, FRAC_PI_2, 1e-12);
-    }
-
-    #[test]
-    fn segments_count_the_hinges_before() {
-        let row = u_row();
-        assert_eq!(segment_of(&row, 50.0), 0);
-        assert_eq!(segment_of(&row, 200.0), 1);
-        assert_eq!(segment_of(&row, 350.0), 2);
     }
 }

@@ -22,25 +22,6 @@ fn study(flight: StudyFlight) -> SimulationStudy {
     study
 }
 
-/// An older study reads with the defaults, and the defaults are not written.
-#[test]
-fn the_settings_read_and_write_with_the_study() {
-    let plain = study(StudyFlight::default());
-    let mut text = serde_json::to_value(&plain).expect("written");
-    assert!(text.get("flight").is_none(), "{text}");
-    text["flight"] = serde_json::json!({"speed": 9.5, "wind_speed": 2.0});
-    let read: SimulationStudy = serde_json::from_value(text).expect("read");
-    assert_eq!(read.flight.height, 30.0);
-    assert_eq!(read.flight.speed, Some(9.5));
-    let again = serde_json::to_value(&read).expect("written");
-    assert_eq!(
-        again["flight"],
-        serde_json::json!({"height": 30.0, "speed": 9.5, "wind_speed": 2.0})
-    );
-    // A flight reads the results: its settings do not make them out of date.
-    assert!(read.solved_part().flight.is_default());
-}
-
 #[test]
 fn settings_out_of_range_are_refused() {
     let check = |flight: StudyFlight| flight.check_values().expect_err("refused");

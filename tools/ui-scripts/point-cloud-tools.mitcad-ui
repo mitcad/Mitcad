@@ -59,6 +59,32 @@ wait-log '^Reconstructed a mesh of point cloud Scan Filtered, detail 64$' 300
 expect-ever '^Browser Root/Bodies/Scan Filtered Mesh at ' 60
 wait-idle 60
 
+# --- 3b. The points inside a box (mitcad#2565), undone.
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan Filtered at ' 'Filter Point Cloud'
+wait-log '^Command Filter Point Cloud started' 20
+wait-idle 60
+qt-choice input_outliers 'None'
+wait-log '^Filter Point Cloud: Outliers = None' 20
+qt-choice input_crop 'Keep Inside Box'
+wait-log '^Filter Point Cloud: Crop = Keep Inside Box' 20
+wait-idle 60
+type-in '^Panel Filter Point Cloud input box_x_min at ' '-1'
+type-in '^Panel Filter Point Cloud input box_x_max at ' '9'
+type-in '^Panel Filter Point Cloud input box_y_min at ' '-1'
+type-in '^Panel Filter Point Cloud input box_y_max at ' '21'
+type-in '^Panel Filter Point Cloud input box_z_min at ' '-1'
+type-in '^Panel Filter Point Cloud input box_z_max at ' '11'
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Filtered point cloud Scan Filtered: outliers none, cropped by a box from -1[.]000,-1[.]000,-1[.]000 to 9[.]000,21[.]000,11[.]000, inside kept$' 30
+wait-idle 60
+mark
+command edit.undo
+wait-log '^Undo: ' 20
+wait-idle 60
+
 # --- 4. Saved.
 mark
 command file.save

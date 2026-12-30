@@ -5,12 +5,11 @@
 # check-all sources: app/browser/DocumentHost.hpp core/model/src/document/joints.rs core/model-api/src/joints.rs
 # check-all sources: tools/ui-scripts/flexible-subassembly.json tools/ui-scripts/flexible-subassembly.mitcad-ui
 # A flexible subassembly (mitcad#1793) through the real UI, the shared
-# input script tools/ui-scripts/flexible-subassembly.mitcad-ui (also run by
-# tools/ui-windows-flexible-subassembly-test.ps1) on a design that
+# input script tools/ui-scripts/flexible-subassembly.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/flexible-subassembly.json): Hinge:1 is
-# made Flexible from its row's menu and its inner Arm dragged along the
-# Hinge's own joint, for Hinge:1 alone; Hinge:2's Arm stays; then Joint1
-# is animated inside Hinge:1 from its row's menu (mitcad#1805).
+# made Flexible from its row's menu and its inner Arm dragged along the Hinge's
+# own joint, for Hinge:1 alone; Hinge:2's Arm stays; then Joint1 is animated
+# inside Hinge:1 from its row's menu (mitcad#1805).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-flexible-subassembly-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-flexible-subassembly.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-flexible-subassembly.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/flexible-subassembly.mitcad-ui

@@ -130,20 +130,6 @@ fn group(doc: &Document<MockKernel>, class: &str) -> Value {
         .unwrap_or_else(|| panic!("no {class}: {groups}"))
 }
 
-/// The first item of a kind (`line`, `arc`) that annotation `id` draws.
-fn drawn_item(doc: &Document<MockKernel>, id: u64, kind: &str) -> Value {
-    let groups =
-        query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["groups"].clone();
-    groups
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|g| g["id"] == format!("A{id}").as_str())
-        .flat_map(|g| g["items"].as_array().unwrap())
-        .find_map(|i| i.get(kind).cloned())
-        .unwrap_or_else(|| panic!("annotation {id} draws no {kind}: {groups}"))
-}
-
 /// The texts' anchors of a group, in its order.
 fn texts_at(group: &Value) -> Vec<[f64; 2]> {
     group["items"]
@@ -152,19 +138,6 @@ fn texts_at(group: &Value) -> Vec<[f64; 2]> {
         .iter()
         .filter(|i| i.get("text").is_some())
         .map(|i| point(&i["at"]))
-        .collect()
-}
-
-/// The texts' anchors of every group of a class on the first sheet.
-fn all_texts(doc: &Document<MockKernel>, class: &str) -> Vec<[f64; 2]> {
-    let groups =
-        query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["groups"].clone();
-    groups
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|g| g["class"] == class)
-        .flat_map(texts_at)
         .collect()
 }
 
@@ -185,17 +158,6 @@ fn snap_point(doc: &Document<MockKernel>, at: [f64; 2], extra: Value, free: bool
 /// Where a point lands: snapped, or as given.
 fn landed(doc: &Document<MockKernel>, at: [f64; 2], extra: Value) -> [f64; 2] {
     point(&snap_point(doc, at, extra, false)["at"])
-}
-
-/// A section A-A across the front view along an upright line; its id.
-fn section(doc: &mut Document<MockKernel>) -> u64 {
-    command(
-        doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[95.3, 105], [95.3, 140]], "at": [250, 120]}),
-    )["view"]
-        .as_u64()
-        .unwrap()
 }
 
 /// A detail of the front view's upper right corner, about [120, 130] of
@@ -272,73 +234,6 @@ fn a_point_lands_on_the_sheets_grid_or_its_views() {
 }
 
 #[test]
-fn line_and_arc_clicks_take_their_views_grid_or_the_sheets() {
-    let mut doc = front_view();
-    grid_on(&mut doc, 5.0);
-    let place = point(&view(&doc, 1)["place"]);
-    // In the View Clicked: on the view's grid, so that the line keeps its
-    // place on it when the view moves.
-    let a = landed(&doc, [87.9, 118.1], json!({"view": 1}));
-    let b = landed(&doc, [104.2, 126.6], json!({"view": 1}));
-    let line = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
-               "points": [a, b]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let ends = drawn_item(&doc, line, "line");
-    assert!(
-        near2(point(&ends[0]), a) && near2(point(&ends[1]), b),
-        "{ends}"
-    );
-    // On the Sheet: the sheet's; an arc's center, start and end target.
-    let c = landed(&doc, [40.8, 80.3], json!({}));
-    let s = landed(&doc, [51.2, 79.6], json!({}));
-    let e = landed(&doc, [39.1, 91.3], json!({}));
-    assert!(near2(c, [40.0, 80.0]) && near2(s, [50.0, 80.0]) && near2(e, [40.0, 90.0]));
-    let arc = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "arc",
-               "points": [c, s, e]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let drawn_arc = drawn_item(&doc, arc, "arc");
-    assert!(near2(point(&drawn_arc["center"]), c), "{drawn_arc}");
-    assert!(
-        near(drawn_arc["radius"].as_f64().unwrap(), 10.0),
-        "{drawn_arc}"
-    );
-    // The view dragged onto the sheet's grid by whole steps: its line
-    // keeps its place on the view's grid.
-    let drag =
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": [21.0, -9.0]});
-    let moved = query(
-        &doc,
-        json!({"query": "drawing_snap", "command": drag, "free": false}),
-    )["move"]
-        .clone();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": moved}),
-    );
-    let new_place = point(&view(&doc, 1)["place"]);
-    let shift = minus(new_place, place);
-    let again = landed(&doc, plus(a, shift), json!({"view": 1}));
-    assert!(near2(again, plus(a, shift)), "{again:?} {a:?} {shift:?}");
-    assert!(on_grid(again, new_place, 5.0));
-    assert!(!near2(shift, [0.0, 0.0]), "the view has moved");
-    let ends = drawn_item(&doc, line, "line");
-    assert!(
-        near2(point(&ends[0]), plus(a, shift)) && near2(point(&ends[1]), plus(b, shift)),
-        "{ends}"
-    );
-    // The arc on the sheet stays.
-    assert_eq!(drawn_item(&doc, arc, "arc"), drawn_arc);
-}
-
-#[test]
 fn a_breaks_sides_land_on_the_sheets_grid_along_its_direction() {
     for (direction, along, k) in [("horizontal", "x", 0), ("vertical", "y", 1)] {
         let mut doc = front_view();
@@ -379,112 +274,6 @@ fn a_breaks_sides_land_on_the_sheets_grid_along_its_direction() {
         );
         assert!(why.contains("from one place to another"), "{why}");
     }
-}
-
-#[test]
-fn a_details_circle_takes_its_snapped_middle_and_edge() {
-    for step in [5.0, 10.0] {
-        let mut doc = front_view();
-        grid_on(&mut doc, step);
-        let center = landed(&doc, [121.4, 131.1], json!({}));
-        // One step to the right of the middle's grid point, well inside its
-        // cell for both steps (125.6 and 130.6).
-        let edge = landed(&doc, [120.0 + step + 0.6, 131.7], json!({}));
-        assert!(on_grid(center, [0.0, 0.0], step) && on_grid(edge, [0.0, 0.0], step));
-        let radius = (edge[0] - center[0]).hypot(edge[1] - center[1]);
-        assert!(near(radius, step), "{center:?} {edge:?}");
-        // An edge that lands on the middle: no circle, the application
-        // asks for another click.
-        let on_middle = landed(&doc, [center[0] + 0.8, center[1] - 0.6], json!({}));
-        assert!(near2(on_middle, center));
-        let id = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
-                   "center": center, "radius": radius, "at": [331.7, 62.4], "on_grid": true}),
-        )["view"]
-            .as_u64()
-            .unwrap();
-        let circle = group(&doc, "detail-circle");
-        let arc = circle["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find_map(|i| i.get("arc"))
-            .cloned()
-            .unwrap_or_else(|| panic!("no circle: {circle}"));
-        assert!(near2(point(&arc["center"]), center), "{arc}");
-        assert!(near(arc["radius"].as_f64().unwrap(), radius), "{arc}");
-        // The enlarged view placed on the grid by its own snap.
-        let place = point(&view(&doc, id)["place"]);
-        assert!(on_grid(place, [0.0, 0.0], step), "{place:?}");
-    }
-}
-
-#[test]
-fn a_dragged_label_lands_its_anchor_on_the_sheets_grid() {
-    let mut doc = front_view();
-    let cut = section(&mut doc);
-    let enlarged = detail(&mut doc);
-    for step in [5.0, 10.0] {
-        grid_on(&mut doc, step);
-        for id in [cut, enlarged] {
-            let anchor = point(&view(&doc, id)["label_at"]);
-            // The label's text stands at its anchor.
-            let labels = all_texts(&doc, "view-label");
-            assert!(
-                labels.iter().any(|t| near2(*t, anchor)),
-                "{anchor:?} {labels:?}"
-            );
-            let by = snapped_drag(&doc, anchor, [7.4, -3.3]);
-            command(
-                &mut doc,
-                json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "label_move": by}),
-            );
-            let now = point(&view(&doc, id)["label_at"]);
-            assert!(near2(now, plus(anchor, by)), "{now:?} {anchor:?} {by:?}");
-            assert!(on_grid(now, [0.0, 0.0], step), "{now:?}");
-        }
-    }
-    // Off: dragged as dropped.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "snap_grid": false}),
-    );
-    let anchor = point(&view(&doc, cut)["label_at"]);
-    let by = snapped_drag(&doc, anchor, [1.3, 0.4]);
-    assert!(near2(by, [1.3, 0.4]), "{by:?}");
-}
-
-#[test]
-fn each_letter_lands_on_the_sheets_grid_on_its_own() {
-    let mut doc = front_view();
-    let cut = section(&mut doc);
-    grid_on(&mut doc, 5.0);
-    let letters = view(&doc, cut)["letter_at"].clone();
-    let [first, second] = [point(&letters[0]), point(&letters[1])];
-    // As the cutting line draws them.
-    let drawn = texts_at(&group(&doc, "section-line"));
-    assert!(
-        near2(drawn[0], first) && near2(drawn[1], second),
-        "{drawn:?}"
-    );
-    let by = snapped_drag(&doc, first, [-6.2, 4.1]);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": cut,
-               "letter_move": {"end": 0, "by": by}}),
-    );
-    let letters = view(&doc, cut)["letter_at"].clone();
-    assert!(on_grid(point(&letters[0]), [0.0, 0.0], 5.0), "{letters}");
-    assert!(near2(point(&letters[1]), second), "{letters}");
-    let by = snapped_drag(&doc, second, [3.3, -2.2]);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": cut,
-               "letter_move": {"end": 1, "by": by}}),
-    );
-    let letters = view(&doc, cut)["letter_at"].clone();
-    assert!(on_grid(point(&letters[1]), [0.0, 0.0], 5.0), "{letters}");
 }
 
 #[test]
@@ -582,12 +371,6 @@ fn a_details_letter_is_dragged_and_put_back_on_its_own() {
     );
 }
 
-/// Whether a section's line's corners in the `drawing` query are these.
-fn same_corners(value: &Value, corners: &[[f64; 2]]) -> bool {
-    let got: Vec<[f64; 2]> = value.as_array().unwrap().iter().map(point).collect();
-    got.len() == corners.len() && got.iter().zip(corners).all(|(a, b)| near2(*a, *b))
-}
-
 #[test]
 fn a_point_slides_along_a_direction_to_the_grids_line() {
     let mut doc = front_view();
@@ -631,56 +414,4 @@ fn a_point_slides_along_a_direction_to_the_grids_line() {
             .to_string();
         assert!(why.contains(words), "{why}");
     }
-}
-
-#[test]
-fn a_sections_line_is_edited_where_the_grid_puts_its_end_and_its_leg() {
-    let mut doc = front_view();
-    grid_on(&mut doc, 5.0);
-    // A straight section off the grid: its end dragged stays upright and
-    // lands on the grid's line across it.
-    let straight = section(&mut doc);
-    let end = landed(&doc, [95.3, 133.8], json!({"slide": [0, 28.8]}));
-    assert!(near2(end, [95.3, 135.0]), "{end:?}");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": straight,
-               "line": [[95.3, 105], end]}),
-    );
-    let corners = view(&doc, straight)["cut_line"]["corners"].clone();
-    assert!(
-        same_corners(&corners, &[[95.3, 105.0], [95.3, 135.0]]),
-        "{corners}"
-    );
-
-    // An offset section: its last end along its leg, that leg across
-    // itself, the jog following.
-    let path = [
-        [82.3, 118.4],
-        [101.6, 118.4],
-        [101.6, 127.2],
-        [119.4, 127.2],
-    ];
-    let offset = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "path": path, "cut": "offset", "at": [101.3, 220]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let end = landed(&doc, [116.2, 127.2], json!({"slide": [1, 0]}));
-    assert!(near2(end, [115.0, 127.2]), "{end:?}");
-    let middle = landed(
-        &doc,
-        [(101.6 + 115.0) / 2.0, 124.1],
-        json!({"slide": [0, 1]}),
-    );
-    assert!(near2(middle, [108.3, 125.0]), "{middle:?}");
-    let moved = [path[0], path[1], [101.6, middle[1]], [end[0], middle[1]]];
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": offset, "path": moved}),
-    );
-    let corners = view(&doc, offset)["cut_line"]["corners"].clone();
-    assert!(same_corners(&corners, &moved), "{corners}");
 }

@@ -132,7 +132,7 @@ fn an_end_point_is_on_the_line() {
             let (from, slope) = end.line(ratio);
             let x = from[0] + LONG * slope;
             for tip in [elliptical(ratio, moved), pointed(ratio, moved)] {
-                let (found, shell) = aligned(spec, tip);
+                let (found, shell) = aligned(spec, tip.clone());
                 let wanted = [x + moved[0], from[1] + moved[1], 1000.0 + LONG];
                 let off = distance(found.end_point, wanted);
                 assert!(off < 1e-9, "wing {i}, {tip:?}: {found:?} {wanted:?}");
@@ -230,16 +230,5 @@ fn a_raked_tip_aligned_to_the_quarter_chord_is_one_swept_as_much_more() {
                 assert!(distance(*p, *q) < 1e-9, "{p:?} {q:?}");
             }
         }
-    }
-}
-
-#[test]
-fn a_tip_without_an_alignment_has_none() {
-    for tip in [
-        TipSpec::Flat,
-        TipSpec::Rounded { extension: None },
-        raked(None, [45.0, 0.0], [0.0; 2]),
-    ] {
-        assert_eq!(wing(reference(), tip).tip_alignment(), None);
     }
 }

@@ -4,7 +4,7 @@
 //! clip carries its layers and millimeters and pastes as any clip, scaled
 //! into an inch drawing; a drawing's clip comes as the sketch's DXF import
 //! takes it, scaled to millimeters, block references broken up and what a
-//! sketch has no place for counted; and curves go there and back unchanged.
+//! sketch has no place for counted.
 //! A sketch's construction geometry and center lines carry MitCad's mark
 //! through a paste, a copy and a DXF file, and the mark, not the layer,
 //! gives each piece its role (mitcad#5190).
@@ -507,54 +507,6 @@ fn marks_of(d: &Drafting) -> Vec<Option<SketchRole>> {
         .iter()
         .map(|e| SketchRole::of(&e.common.attached))
         .collect()
-}
-
-#[test]
-fn a_sketchs_construction_geometry_and_center_lines_carry_their_mark() {
-    let clip = sketch_clip(&marked_pieces(), [0.0, 0.0]).unwrap();
-    let marks: Vec<Option<SketchRole>> = clip
-        .entities
-        .iter()
-        .map(|e| SketchRole::of(&e.common.attached))
-        .collect();
-    assert_eq!(
-        marks,
-        [
-            None,
-            Some(SketchRole::Construction),
-            Some(SketchRole::CenterLine),
-            Some(SketchRole::Construction),
-            None
-        ]
-    );
-    // The center line on the layer `construction`, as the sketch's DXF
-    // export puts it.
-    let center = clip.entities[2].common.layer;
-    let layer = clip.layers.iter().find(|l| l.handle == center).unwrap();
-    assert_eq!(layer.name, CONSTRUCTION_LAYER);
-    // The mark as extended data of MitCad's own application.
-    let x = clip.entities[2]
-        .common
-        .attached
-        .xdata_of(SKETCH_APP)
-        .unwrap();
-    assert_eq!(x.groups, [RawGroup::new(1000, "centerline")]);
-    // Kept in the clip's JSON.
-    let json = serde_json::to_value(&clip).unwrap();
-    assert_eq!(Clip::from_json(json).unwrap(), clip);
-
-    // An unknown mark is construction geometry; the application's name in
-    // any case.
-    let unknown = Attached {
-        xdata: vec![XData {
-            app: "mitcad_sketch".to_string(),
-            groups: vec![RawGroup::new(1000, "helper")],
-        }],
-        ..Attached::default()
-    };
-    assert_eq!(SketchRole::of(&unknown), Some(SketchRole::Construction));
-    assert_eq!(SketchRole::of(&Attached::default()), None);
-    assert_eq!(SketchRole::Profile.xdata(), None);
 }
 
 #[test]

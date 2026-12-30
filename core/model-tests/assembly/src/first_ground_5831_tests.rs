@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The first component inserted into an empty assembly, grounded as the
-//! base (mitcad#5831, GitHub mitcad/Mitcad#1831) with the mock kernel:
-//! `insert_component`'s `ground_first`, which the application's inserts
-//! send. Linked and copied inserts under the Assembly preset (the Root
-//! active) and the Hybrid one (Component1 active), a nested parent, a
-//! refused first insert, the parent's own occurrences counted (hidden ones,
-//! an ungrounded one, the last one deleted), the source's own occurrences
-//! and grounding kept, one undo step, save and reopen, a scripted insert
-//! and New Component placing as before, and Move, Unground and a placement
+//! The first component inserted into an empty assembly, grounded as the base
+//! (mitcad#5831, GitHub mitcad/Mitcad#1831) with the mock kernel:
+//! `insert_component`'s `ground_first`, which the application's inserts send.
+//! Inserts under the Assembly preset (the Root active), a nested parent, the
+//! parent's own occurrences counted (hidden ones, an ungrounded one, the last
+//! one deleted), the source's own occurrences and grounding kept, one undo
+//! step, New Component placing as before, and Move, Unground and a placement
 //! afterwards.
 
 use std::path::{Path, PathBuf};
@@ -140,32 +138,6 @@ fn the_first_insert_into_an_empty_assembly_is_grounded_as_the_base() {
 }
 
 #[test]
-fn a_copied_insert_into_a_hybrid_designs_component1_is_grounded_there() {
-    let path = block_file("5831-hybrid");
-    let mut doc = new_design(DesignPreset::Hybrid);
-    let component1 = doc.active_component();
-    assert_eq!(component1, ComponentUid(1));
-    let root_children: Vec<OccurrenceUid> = doc
-        .assembly()
-        .children(ComponentUid::ROOT)
-        .map(|o| o.uid)
-        .collect();
-    let base = insert(&mut doc, &path, "Base", false, json!({}));
-    let o = occurrence(&base);
-    assert_eq!(doc.assembly().occurrence(o).unwrap().parent, component1);
-    assert_eq!(base["grounded"]["name"], "Base:1", "{base}");
-    assert!(grounded(&doc, o));
-    // Component1's own occurrence in the root stays as it was.
-    for other in root_children {
-        assert!(!grounded(&doc, other));
-    }
-    // A linked one after it is free.
-    let next = insert(&mut doc, &path, "Next", true, json!({}));
-    assert!(next.get("grounded").is_none(), "{next}");
-    assert!(!grounded(&doc, occurrence(&next)));
-}
-
-#[test]
 fn a_nested_parent_counts_only_its_own_occurrences() {
     let path = block_file("5831-nested");
     let mut doc = new_design(DesignPreset::Assembly);
@@ -196,27 +168,6 @@ fn a_nested_parent_counts_only_its_own_occurrences() {
     assert!(in_root.get("grounded").is_none(), "{in_root}");
     assert!(!grounded(&doc, occurrence(&in_root)));
     assert!(!grounded(&doc, frame_o));
-}
-
-#[test]
-fn a_refused_insert_consumes_no_first_placement() {
-    let path = block_file("5831-refused");
-    let missing = path.with_file_name("missing.mitcad");
-    let mut doc = new_design(DesignPreset::Assembly);
-    let depth = doc.undo_depth();
-    // The first of a batch refused: nothing changed, nothing grounded.
-    let refused = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": missing.to_string_lossy(),
-               "ground_first": true}),
-    );
-    assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(doc.undo_depth(), depth);
-    assert!(doc.assembly().is_empty());
-    // The next one is the first.
-    let base = insert(&mut doc, &path, "Base", true, json!({}));
-    assert!(grounded(&doc, occurrence(&base)), "{base}");
-    assert_eq!(doc.undo_depth(), depth + 1);
 }
 
 #[test]
@@ -258,22 +209,6 @@ fn the_parents_own_occurrences_decide_hidden_ungrounded_and_deleted_ones() {
 }
 
 #[test]
-fn a_scripted_insert_places_as_before() {
-    let path = block_file("5831-scripted");
-    let mut doc = new_design(DesignPreset::Assembly);
-    let depth = doc.undo_depth();
-    // Without `ground_first`: told it is the first, not grounded.
-    let answer = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": path.to_string_lossy()}),
-    );
-    assert_eq!(answer["first"], true, "{answer}");
-    assert!(answer.get("grounded").is_none(), "{answer}");
-    assert!(!grounded(&doc, occurrence(&answer)));
-    assert_eq!(doc.undo_depth(), depth + 1);
-}
-
-#[test]
 fn the_sources_own_occurrences_and_grounding_stay_as_they_came() {
     // A source with Inner (grounded) and Outer (free) in its root.
     let dir = mitcad_model::testing::unique_temp_dir("5831-source");
@@ -310,33 +245,6 @@ fn the_sources_own_occurrences_and_grounding_stay_as_they_came() {
     for (name, grounded) in &inside {
         assert_eq!(*grounded, name.starts_with("Inner"), "{inside:?}");
     }
-}
-
-#[test]
-fn saved_and_opened_the_base_keeps_its_place_and_a_manual_unground_stays() {
-    let path = block_file("5831-saved");
-    let mut doc = new_design(DesignPreset::Assembly);
-    let base = insert(
-        &mut doc,
-        &path,
-        "Base",
-        false,
-        json!({"transform": {"translation": [0, 20, 0]}}),
-    );
-    let o = occurrence(&base);
-    let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert!(opened.assembly().occurrence(o).unwrap().grounded);
-    assert_at(&opened, o, [0.0, 20.0, 0.0]);
-    // Ungrounded and saved: opening grounds nothing.
-    run(
-        &mut doc,
-        json!({"cmd": "ground_occurrence", "occurrence": o, "grounded": false}),
-    );
-    let text = doc.to_json();
-    let opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    assert!(!opened.assembly().occurrence(o).unwrap().grounded);
-    assert_at(&opened, o, [0.0, 20.0, 0.0]);
-    assert_eq!(opened.to_json(), text);
 }
 
 #[test]

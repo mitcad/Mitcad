@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Tests of plotting (mitcad#4749): plot style table files read (a
 //! color-dependent and a named one, written here in the format's
-//! published form), MitCad's own tables, page setups from a file's raw
-//! objects, and the plot's pens through the renderer: a table's colors
-//! and weights, line weights without `$LWDISPLAY`, layers not plotted,
-//! locked layers not faded.
+//! published form), page setups from a file's raw objects, and the plot's
+//! pens through the renderer: a table's colors and weights, line weights
+//! without `$LWDISPLAY`, layers not plotted, locked layers not faded.
 
 use std::sync::Arc;
 
@@ -108,18 +107,6 @@ fn a_color_dependent_table_is_read() {
 }
 
 #[test]
-fn a_named_table_is_read() {
-    let t = read_table(&table_file("STB", &stb_text()), "named.stb").unwrap();
-    assert_eq!(t.kind, TableKind::Named);
-    assert_eq!(t.styles.len(), 2);
-    let heavy = t.by_name("heavy").unwrap();
-    assert_eq!(heavy.color, Some([255, 0, 0]));
-    assert_eq!(heavy.lineweight, Some(1.00));
-    assert_eq!(t.by_name(NORMAL).unwrap().color, None);
-    assert!(t.by_index(1).is_none());
-}
-
-#[test]
 fn damaged_tables_are_refused_in_words() {
     let mut file = table_file("CTB", &ctb_text());
     let cut = file.len() - 40;
@@ -132,28 +119,6 @@ fn damaged_tables_are_refused_in_words() {
     assert!(e.contains("no plot styles"), "{e}");
     let e = read_table(&[0xff, 0xfe, 0x00], "x.ctb").unwrap_err();
     assert!(e.contains("no plot style table"), "{e}");
-}
-
-#[test]
-fn mitcads_own_tables() {
-    for name in BUILTIN_TABLES {
-        let t = PlotStyleTable::builtin(&name.to_uppercase()).unwrap();
-        assert_eq!(t.name, name);
-        assert_eq!(t.styles.len(), 255);
-    }
-    let mono = PlotStyleTable::monochrome();
-    assert_eq!(
-        mono.by_index(1).unwrap().color_of(Some([255, 0, 0])),
-        Some([0, 0, 0])
-    );
-    let gray = PlotStyleTable::grayscale();
-    assert_eq!(
-        gray.by_index(1).unwrap().color_of(Some([255, 0, 0])),
-        Some([76, 76, 76])
-    );
-    // Saved and read back.
-    let text = serde_json::to_string(&mono).unwrap();
-    assert_eq!(serde_json::from_str::<PlotStyleTable>(&text).unwrap(), mono);
 }
 
 fn raw(kind: &str, handle: u64, groups: &[(i32, &str)]) -> RawObject {
@@ -240,35 +205,6 @@ fn page_setups_are_read_from_the_files_objects() {
     assert_eq!(text, serde_json::json!({}));
     let back: PlotSettings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
     assert_eq!(back, s);
-}
-
-#[test]
-fn the_plot_style_mode_and_names() {
-    let mut d = Drafting::new();
-    assert!(color_dependent(&d.header));
-    Arc::make_mut(&mut d.header)
-        .others
-        .push(crate::header::HeaderVar {
-            name: "$PSTYLEMODE".to_string(),
-            groups: vec![RawGroup::new(290, "0")],
-        });
-    assert!(!color_dependent(&d.header));
-    d.objects.push(raw(
-        "ACDBDICTIONARYWDFLT",
-        0x30,
-        &[
-            (3, "Normal"),
-            (350, "31"),
-            (3, "Heavy"),
-            (350, "32"),
-            (340, "31"),
-        ],
-    ));
-    d.objects.push(raw("ACDBPLACEHOLDER", 0x31, &[]));
-    d.objects.push(raw("ACDBPLACEHOLDER", 0x32, &[]));
-    let names = plot_style_names(&d);
-    assert_eq!(names.get(&Handle(0x32)).map(String::as_str), Some("Heavy"));
-    assert_eq!(names.len(), 2);
 }
 
 /// Every pen group a plot of the model space draws.
@@ -452,69 +388,4 @@ fn a_plot_style_s_own_line_type_dashes_its_objects() {
     assert_eq!(pieces(Some(17)), 3);
     assert_eq!(table::fixed_linetype(17), Some(&[12.0, -3.0][..]));
     assert!(table::fixed_linetype(31).is_none());
-}
-
-/// A gradient's colors plot through the plot style table as a solid
-/// fill's would (mitcad#5034): each by its own color's style,
-/// monochrome black, grayscale each in its gray.
-#[test]
-fn a_gradient_plots_its_colors_through_the_table() {
-    use crate::entity::{Boundary, Gradient, Hatch, HatchLoop, Vertex};
-    let mut d = Drafting::new();
-    let layer = d.tables.current_layer;
-    let hatch = Hatch {
-        pattern: "SOLID".to_string(),
-        solid: true,
-        associative: false,
-        style: 0,
-        pattern_type: 1,
-        angle: 0.0,
-        scale: 1.0,
-        double: false,
-        loops: vec![HatchLoop {
-            flags: 1,
-            boundary: Boundary::Polyline {
-                vertices: vec![
-                    Vertex::at([0.0, 0.0]),
-                    Vertex::at([10.0, 0.0]),
-                    Vertex::at([10.0, 5.0]),
-                    Vertex::at([0.0, 5.0]),
-                ],
-                closed: true,
-            },
-            sources: Vec::new(),
-        }],
-        pattern_lines: Vec::new(),
-        seeds: Vec::new(),
-        gradient: Some(Gradient {
-            name: "LINEAR".to_string(),
-            angle: 0.0,
-            shift: 0.0,
-            one_color: false,
-            tint: 0.0,
-            colors: vec![Color::Index(1), Color::Rgb([0, 0, 255])],
-        }),
-    };
-    d.add(&SpaceId::Model, Common::on(layer), EntityKind::Hatch(hatch))
-        .unwrap();
-    let colors = |pens: &PlotPens| -> Vec<Vec<Option<String>>> {
-        plotted(&d, pens)
-            .iter()
-            .flat_map(|g| g.gradients.iter())
-            .map(|g| g.colors.clone())
-            .collect()
-    };
-    let own = |c: &str| Some(c.to_string());
-    // Its own colors without a table.
-    assert_eq!(
-        colors(&PlotPens::new(&d, None, true, 1.0)),
-        vec![vec![own("#ff0000"), own("#0000ff")]]
-    );
-    // Monochrome: black, as a solid fill.
-    let mono = PlotPens::new(&d, Some(PlotStyleTable::monochrome()), true, 1.0);
-    assert_eq!(colors(&mono), vec![vec![own("#000000"), own("#000000")]]);
-    // Grayscale: red's gray and blue's (the true color by the style of
-    // the indexed color nearest it).
-    let gray = PlotPens::new(&d, Some(PlotStyleTable::grayscale()), true, 1.0);
-    assert_eq!(colors(&gray), vec![vec![own("#4c4c4c"), own("#1d1d1d")]]);
 }

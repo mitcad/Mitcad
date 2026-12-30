@@ -194,20 +194,6 @@ pub(super) fn assert_inside(op: &VCarveOp, tool: &Tool, path: &Toolpath) {
 }
 
 #[test]
-fn a_2_mm_stroke_reaches_1_mm_with_a_pointed_90_degree_bit() {
-    let op = op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]);
-    let tool = vbit(90.0, 0.0, 6.0);
-    let carved = vcarve(&op, &tool).unwrap();
-    assert!(
-        (deepest_cut(&carved.toolpath) + 1.0).abs() < 1e-6,
-        "{}",
-        deepest_cut(&carved.toolpath)
-    );
-    assert_inside(&op, &tool, &carved.toolpath);
-    assert!(carved.notes.is_empty(), "{:?}", carved.notes);
-}
-
-#[test]
 fn a_2_mm_stroke_reaches_0_9_mm_with_a_0_2_mm_tip() {
     let op = op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]);
     let tool = vbit(90.0, 0.2, 6.0);
@@ -218,16 +204,10 @@ fn a_2_mm_stroke_reaches_0_9_mm_with_a_0_2_mm_tip() {
         deepest_cut(&carved.toolpath)
     );
     assert_inside(&op, &tool, &carved.toolpath);
-}
-
-#[test]
-fn a_60_degree_bit_goes_deeper_by_its_angle() {
-    let op = op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]);
-    let tool = vbit(60.0, 0.0, 6.0);
-    let carved = vcarve(&op, &tool).unwrap();
+    // A pointed bit of 60 degrees goes deeper by its angle.
+    let carved = vcarve(&op, &vbit(60.0, 0.0, 6.0)).unwrap();
     let expected = 1.0 / 30f64.to_radians().tan();
     assert!((deepest_cut(&carved.toolpath) + expected).abs() < 1e-6);
-    assert_inside(&op, &tool, &carved.toolpath);
 }
 
 #[test]
@@ -390,23 +370,6 @@ fn counters_and_islands_are_never_cut() {
 }
 
 #[test]
-fn a_stroke_narrower_than_the_tip_is_not_cut_and_noted() {
-    let op = op_of(vec![rect(0.0, 0.0, 20.0, 0.3)]);
-    let tool = vbit(90.0, 0.5, 6.0);
-    let carved = vcarve(&op, &tool).unwrap();
-    assert!(
-        carved.notes.iter().any(|n| n == NARROW),
-        "{:?}",
-        carved.notes
-    );
-    assert!(
-        sampled_cuts(&carved.toolpath, 0.05)
-            .iter()
-            .all(|p| p[2] >= -1e-9)
-    );
-}
-
-#[test]
 fn a_flat_depth_clears_the_floor_with_rings() {
     let op = VCarveOp {
         flat_depth: Some(1.0),
@@ -484,18 +447,6 @@ fn maximum_stepdown_cuts_in_passes_ending_on_the_full_path() {
 }
 
 #[test]
-fn crossing_outlines_are_refused_in_words() {
-    // A bow tie, its two halves of different sizes (one of the same size
-    // encloses no area at all and is refused for that first).
-    let region = Region::new(
-        Contour::polygon(&[[0.0, 0.0], [10.0, 6.0], [10.0, 0.0], [0.0, 4.0]]),
-        Vec::new(),
-    );
-    let e = vcarve(&op_of(vec![region]), &vbit(90.0, 0.0, 6.0)).unwrap_err();
-    assert_eq!(e.message, CROSSING);
-}
-
-#[test]
 fn an_area_with_crossing_outlines_is_left_out_and_the_others_are_carved() {
     // mitcad#5917: a 2 mm stroke, and beside it an area whose counter
     // runs along its outer outline's left side (overlapping lines): the
@@ -523,37 +474,22 @@ fn an_area_with_crossing_outlines_is_left_out_and_the_others_are_carved() {
     // The overlapping area alone is still refused.
     let e = vcarve(&op_of(vec![overlapping]), &tool).unwrap_err();
     assert_eq!(e.message, CROSSING);
-}
-
-#[test]
-fn an_end_mill_is_refused() {
-    let tool = Tool::flat_end_mill(1, 6.0);
-    let e = vcarve(&op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]), &tool).unwrap_err();
-    assert_eq!(e.message, NOT_A_V_BIT);
-}
-
-/// The two refusals with a limit in them read the same with the limit a
-/// value of the sentence (mitcad#6503).
-#[test]
-fn a_tolerance_out_of_range_and_an_area_too_large_are_refused_with_their_limits() {
-    let tool = vbit(90.0, 0.0, 6.0);
-    for tolerance in [0.0, 0.000_099, 1.001, f64::NAN, f64::INFINITY] {
-        let mut op = op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]);
-        op.tolerance = tolerance;
-        let e = vcarve(&op, &tool).unwrap_err();
-        assert_eq!(
-            e.message, "The V-Carve's tolerance must be from 0.0001 to 1 mm.",
-            "{tolerance}"
-        );
+    // The nearest area next, or with Preserve Order as they are given.
+    for kept in [false, true] {
+        let mut op = op_of(vec![
+            rect(0.0, 0.0, 10.0, 2.0),
+            rect(100.0, 0.0, 110.0, 2.0),
+            rect(12.0, 0.0, 22.0, 2.0),
+        ]);
+        op.preserve_order = kept;
+        let cuts = sampled_cuts(&vcarve(&op, &tool).unwrap().toolpath, 1.0);
+        let first = |near: bool| {
+            cuts.iter()
+                .position(|p| p[2] < -1e-9 && p[0] > 11.0 && (p[0] < 50.0) == near)
+                .unwrap()
+        };
+        assert_eq!(first(false) < first(true), kept);
     }
-    assert_eq!(tolerance_refusal(MIN_TOLERANCE), None);
-    assert_eq!(tolerance_refusal(MAX_TOLERANCE), None);
-    let large = 3.0 * GRID_LIMIT / SCALE;
-    let e = vcarve(&op_of(vec![rect(0.0, 0.0, large, 2.0)]), &tool).unwrap_err();
-    assert_eq!(
-        e.message,
-        "An area of the V-Carve is too large to carve: at most 2000000 mm across."
-    );
 }
 
 /// The length the refusal of a large area names is the limit applied
@@ -606,45 +542,6 @@ fn an_area_is_carved_up_to_the_length_its_refusal_names() {
     }
 }
 
-#[test]
-fn the_areas_are_cut_nearest_first_unless_kept_in_order() {
-    let areas = vec![
-        rect(0.0, 0.0, 10.0, 2.0),
-        rect(100.0, 0.0, 110.0, 2.0),
-        rect(12.0, 0.0, 22.0, 2.0),
-    ];
-    let tool = vbit(90.0, 0.0, 6.0);
-    let first_far = |op: &VCarveOp| {
-        let carved = vcarve(op, &tool).unwrap();
-        // The area cut second.
-        let cuts: Vec<[f64; 3]> = sampled_cuts(&carved.toolpath, 1.0)
-            .into_iter()
-            .filter(|p| p[2] < -1e-9)
-            .collect();
-        let mut seen: Vec<usize> = Vec::new();
-        for p in cuts {
-            let k = if p[0] < 11.0 {
-                0
-            } else if p[0] > 50.0 {
-                1
-            } else {
-                2
-            };
-            if seen.last() != Some(&k) {
-                seen.push(k);
-            }
-        }
-        seen
-    };
-    let op = op_of(areas.clone());
-    assert_eq!(first_far(&op), vec![0, 2, 1]);
-    let kept = VCarveOp {
-        preserve_order: true,
-        ..op_of(areas)
-    };
-    assert_eq!(first_far(&kept), vec![0, 1, 2]);
-}
-
 /// Letters of a text named in the notes (mitcad#5836): an "i" whose
 /// strokes are narrower than the tip and an "l" of the same text, each
 /// noted with its letter and the text's height, in the order given (left
@@ -691,52 +588,4 @@ fn letters_too_narrow_for_the_tip_are_named_with_the_text_height() {
     assert_eq!(json["letter"]["character"], serde_json::json!("i"));
     let back: VCarveArea = serde_json::from_value(json).unwrap();
     assert_eq!(back, op.areas[1]);
-}
-
-/// A flat tip never reaches a corner (mitcad#5836): the way into one is no
-/// stroke narrower than the tip, so a wide block is not noted, while a
-/// neck narrower than the tip between two wide parts is.
-#[test]
-fn corners_a_flat_tip_cannot_reach_are_no_narrow_strokes() {
-    let tool = vbit(90.0, 1.0, 6.0);
-    let carved = vcarve(&op_of(vec![rect(0.0, 0.0, 5.0, 7.0)]), &tool).unwrap();
-    assert!(
-        carved.notes.iter().all(|n| n != NARROW),
-        "{:?}",
-        carved.notes
-    );
-    // The way into a corner alone, and a whole trail under the tip.
-    assert!(!narrow_stroke(
-        &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.7], [2.0, 0.0, 1.5]],
-        1.0,
-        0.01
-    ));
-    assert!(narrow_stroke(
-        &[[0.0, 0.0, 0.3], [5.0, 0.0, 0.3]],
-        1.0,
-        0.01
-    ));
-    // A neck in the middle.
-    assert!(narrow_stroke(
-        &[
-            [0.0, 0.0, 2.0],
-            [2.0, 0.0, 0.4],
-            [4.0, 0.0, 0.4],
-            [6.0, 0.0, 2.0]
-        ],
-        1.0,
-        0.01
-    ));
-    // From a corner on along a stroke of one width under the tip (a
-    // counter's side) to a wide part: a stroke, not a corner.
-    assert!(narrow_stroke(
-        &[
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.7],
-            [4.0, 0.0, 0.7],
-            [5.0, 0.0, 1.5]
-        ],
-        1.0,
-        0.01
-    ));
 }

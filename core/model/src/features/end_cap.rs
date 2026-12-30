@@ -41,7 +41,7 @@
 
 mod outline;
 
-pub use outline::Outline;
+pub use outline::{Outline, any_outer_loop};
 
 use serde::{Deserialize, Serialize};
 
@@ -97,6 +97,14 @@ impl CapEnd {
 
     pub fn is_b(self) -> bool {
         self == Self::B
+    }
+
+    /// The member's other end.
+    pub fn other(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
     }
 
     /// The end's letter as the panels show it.
@@ -929,7 +937,7 @@ impl<K: Kernel> Evaluate<K> for EndCapDef {
                 let angle = ctx.param(cut.angle)?;
                 if angle.abs() > 1e-12 {
                     return Err(format!(
-                        "end {} of {name} is mitered: an end cap goes on a square end",
+                        "End {} of {name} is mitered: an end cap goes on a square end",
                         end.letter()
                     ));
                 }

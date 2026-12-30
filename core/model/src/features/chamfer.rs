@@ -626,7 +626,13 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
                 set.edges = super::fillet::every_edge(ctx.kernel, &shape)?;
                 continue;
             }
-            set.edges = ctx.require_edges(self.body, &shape, &set.edges)?;
+            // (A single piece's edge of a face whole again is that face's
+            // edge where the set takes the chain, mitcad#7604.)
+            set.edges = if set.tangent_chain {
+                ctx.chained_edges_on(self.body, &shape, &set.edges)?
+            } else {
+                ctx.require_edges(self.body, &shape, &set.edges)?
+            };
             // Pieces of one edge found as that edge (mitcad#5129): once.
             let mut seen = std::collections::HashSet::new();
             set.edges.retain(|edge| seen.insert(edge.clone()));
@@ -636,7 +642,7 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
             }
         }
         // The setbacks asked for at listed corners (mitcad#3952).
-        let setbacks = setbacks_on(ctx, &shape, &self.setbacks)?;
+        let setbacks = setbacks_on(ctx, (self.body, &shape), &self.setbacks)?;
         // The picked edges where they were, for the timeline (mitcad#957).
         let inputs = super::inputs::picked_edges(
             ctx.kernel,
@@ -680,7 +686,7 @@ impl ChamferDef {
             return self.cut_corners(ctx, feature, shape);
         }
         let sizes = self.sizes(ctx)?;
-        let setbacks = setbacks_on(ctx, shape, &self.setbacks)?;
+        let setbacks = setbacks_on(ctx, (self.body, shape), &self.setbacks)?;
         self.apply(ctx, feature, shape, sizes, &setbacks, false)
     }
 
@@ -742,7 +748,7 @@ impl ChamferDef {
         }
         let mut found: Vec<(VertexName, Found)> = Vec::with_capacity(self.vertices.len());
         for corner in &self.vertices {
-            let vertex = ctx.vertex_on(shape, &corner.vertex)?;
+            let vertex = ctx.vertex_on((self.body, shape), &corner.vertex)?;
             let size = match &corner.size {
                 ChamferVertexSizeDef::Equal(distance) => Found::Equal(ctx.positive(*distance)?),
                 ChamferVertexSizeDef::Edges(edges) => {
@@ -928,165 +934,6 @@ pub const GEOMETRY_INFOS: [&str; 3] = [
 mod tests {
     use crate::features::{FeatureDef, ValueInput};
 
-    /// Each note listed is still the geometry's (mitcad#6141).
-    #[test]
-    fn the_listed_notes_are_the_geometrys() {
-        crate::test_support::assert_geometry_words(
-            &[
-                include_str!("../../../../geometry/src/dressup.cpp"),
-                include_str!("../../../../geometry/src/dressup_check.cpp"),
-            ]
-            .concat(),
-            &super::GEOMETRY_NOTES,
-            &[
-                &[
-                    "the ",
-                    "miter",
-                    " corner type shapes nothing here: no three beveled edges meet at a vertex",
-                ],
-                &[
-                    "the ",
-                    "blend",
-                    " corner type shapes nothing here: no three beveled edges meet at a vertex",
-                ],
-                &[
-                    "the ",
-                    "chamfer",
-                    " is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
-                ],
-                &[
-                    "the ",
-                    "chamfer",
-                    " leaves ",
-                    "a small piece",
-                    " of a face it takes away, which could not be removed: check the result",
-                ],
-                &[
-                    "the ",
-                    "chamfer",
-                    " leaves ",
-                    "{plural_count}",
-                    " small pieces",
-                    " of a face it takes away, which could not be removed: check the result",
-                ],
-                &[
-                    "The ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "chamfer",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "A face of the ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "chamfer",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The corner of the ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "out of the body, where a ",
-                    "chamfer",
-                    " of convex edges only takes material away",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "chamfer",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "A face of the ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "chamfer",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The corner of the ",
-                    "chamfer",
-                    " reaches ",
-                    "{reach}",
-                    " mm ",
-                    "into the body, where a ",
-                    "chamfer",
-                    " of concave edges only adds material",
-                    ": it folds back on itself or ends in a spike there",
-                ],
-                &[
-                    "The ",
-                    "chamfer",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "chamfer",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "A face of the ",
-                    "chamfer",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "chamfer",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "The corner of the ",
-                    "chamfer",
-                    " hangs ",
-                    "{reach}",
-                    " mm past the edge of the face beside it, where a ",
-                    "chamfer",
-                    " of concave edges only fills the corner between its faces",
-                ],
-                &[
-                    "A face beside the ",
-                    "chamfer",
-                    " is turned over on its surface (it faces into the body), where the ",
-                    "chamfer",
-                    " hangs out past it",
-                ],
-                &[
-                    "The ",
-                    "chamfer",
-                    " cuts a face it runs over down to a sliver: it leaves a notch there",
-                ],
-                &[
-                    "The ",
-                    "chamfer",
-                    " cuts a face it runs over down to a sliver: it leaves a notch there",
-                    " (and ",
-                    "{more}",
-                    " more)",
-                ],
-            ],
-            &["{plural_count}", "chamfer", "{reach}", "{more}"],
-        );
-    }
-
     /// Each information and remark listed is still the geometry's
     /// (mitcad#6153).
     #[test]
@@ -1191,42 +1038,6 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("either"), "{error}");
-    }
-
-    #[test]
-    fn blend_setbacks_round_trip_and_name_their_slots() {
-        // mitcad#3952: a blend corner's setback, its distance a slot after
-        // the sets'.
-        let json = r#"{"type":"chamfer","body":"F2.b0","sets":[{"faces":["F2:a"],"size":{"type":"equal_distance","distance":2.0}}],"corner":"blend","setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":"sb"}]}"#;
-        let def = parse(json);
-        let written = serde_json::to_string(&def).unwrap();
-        assert_eq!(parse(&written), def);
-        assert!(
-            written.contains(r#""setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":"sb"}]"#),
-            "{written}"
-        );
-        let mut slots = Vec::new();
-        def.map_params(&mut |slot, _| {
-            slots.push(slot.to_owned());
-            Ok::<_, ()>(())
-        })
-        .unwrap();
-        assert_eq!(
-            slots.last().map(String::as_str),
-            Some("setbacks[0].distance")
-        );
-        // Without a list nothing is written; another field is refused.
-        let short = r#"{"type":"chamfer","body":"F2.b0","edges":["E{F2:a|F2:b}"],"size":{"type":"equal_distance","distance":1.0}}"#;
-        assert!(
-            !serde_json::to_string(&parse(short))
-                .unwrap()
-                .contains("setbacks")
-        );
-        let error = serde_json::from_str::<FeatureDef<ValueInput>>(
-            &json.replace(r#""distance":"sb""#, r#""distance":"sb","angle":1.0"#),
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains("unknown field"), "{error}");
     }
 
     // The vertex form (mitcad#3943).

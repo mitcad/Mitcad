@@ -9,9 +9,7 @@
 #      (44583.220053535406 mm3).
 #   3. The lofted flange edited from the timeline loads its profiles (its
 #      preview ok); Esc cancels.
-# Run by tools/ui-sheet-lofted-flange-test.sh (Linux),
-# tools/ui-windows-sheet-lofted-flange-test.ps1 (Windows) and
-# tools/ui-macos-sheet-lofted-flange-test.sh (macOS).
+# Run by tools/ui-sheet-lofted-flange-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

@@ -6,17 +6,14 @@
 # check-all sources: tools/ui-image-stats.py
 # A sheet of before looks the same after the upgrade (mitcad#4734) through
 # the real UI, the shared input script
-# tools/ui-scripts/drafting-sheet-upgrade.mitcad-ui (also run by
-# tools/ui-windows-drafting-sheet-upgrade-test.ps1 and
-# tools/ui-macos-drafting-sheet-upgrade-test.sh): mitcad-cli makes Drawing1
-# with two blank A3 sheets, a thick line and a dashed arc drawn now on
-# Sheet2 (tools/ui-scripts/drafting-sheet-upgrade.json); this script writes
-# the same into Sheet1 as a design of before kept them (the sheet's
-# `sketch`: lines and arcs were a sheet's only items of its own). The app
-# opens the design, which moves them into the paper space; the steps take
-# both sheets' pictures and check in each the line's and the arc's ink
-# where they lie (expect-sheet-ink), and this script compares the two
-# pictures, which must be the same.
+# tools/ui-scripts/drafting-sheet-upgrade.mitcad-ui: mitcad-cli makes Drawing1
+# with two blank A3 sheets, a thick line and a dashed arc drawn now on Sheet2
+# (tools/ui-scripts/drafting-sheet-upgrade.json); this script writes the same
+# into Sheet1 as a design of before kept them (the sheet's `sketch`: lines and
+# arcs were a sheet's only items of its own). The app opens the design, which
+# moves them into the paper space; the steps take both sheets' pictures and
+# check in each the line's and the arc's ink where they lie (expect-sheet-ink),
+# and this script compares the two pictures, which must be the same.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-sheet-upgrade-test.sh
@@ -26,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-sheet-upgrade.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-sheet-upgrade.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-sheet-upgrade.json" --save "$work/now.mitcad" || exit 1
 # Sheet1 as a design of before kept its items: the sheet's `sketch`,

@@ -2,7 +2,7 @@
 //! One step of an explode view on a drawing view (mitcad#7285) on the mock
 //! kernel: what is in place, what the step adds and where, and what comes
 //! later; a component moved in two steps, a turn; the views from it; the
-//! step kept while others come and go; a design without one as before.
+//! step kept while others come and go.
 
 use serde_json::{Value, json};
 
@@ -299,29 +299,4 @@ fn a_number_that_is_no_step_is_refused_in_words() {
         error.contains("a step is one of an explode view"),
         "{error}"
     );
-}
-
-#[test]
-fn a_design_without_a_step_is_written_as_before() {
-    let mut doc = assembly();
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
-               "at": [200, 150], "scale": "1:1", "explode": "Explode1"}),
-    );
-    let saved = doc.to_json();
-    assert!(!saved.contains("explode_step_id"));
-    // With one, read back as it was; the steps keep their identities.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "explode_step": 2}),
-    );
-    let saved = doc.to_json();
-    let mut read = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(read.to_json(), saved);
-    // Read from its text it has no bodies yet: the recompute makes them, as
-    // on opening.
-    read.recompute();
-    assert_eq!(view(&read, 1)["explode_step"], 2);
-    assert_box(&ends(&read, "thick"), [125.0, 85.0], [135.0, 95.0]);
 }

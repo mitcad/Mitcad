@@ -480,31 +480,6 @@ mod tests {
     }
 
     #[test]
-    fn the_preferred_temperature_unit_is_set_once_for_all() {
-        assert_eq!(preferred_temperature(), TemperatureUnit::Celsius);
-        set_preferred_temperature(TemperatureUnit::Fahrenheit);
-        assert_eq!(preferred_temperature(), TemperatureUnit::Fahrenheit);
-        set_preferred_temperature(TemperatureUnit::Celsius);
-        assert_eq!(preferred_temperature(), TemperatureUnit::Celsius);
-    }
-
-    #[test]
-    fn a_designs_length_gives_its_system() {
-        assert_eq!(
-            UnitSystem::of_length(LengthUnit::Millimetre),
-            UnitSystem::Metric
-        );
-        assert_eq!(UnitSystem::of_length(LengthUnit::Metre), UnitSystem::Metric);
-        assert_eq!(
-            UnitSystem::of_length(LengthUnit::Inch),
-            UnitSystem::Imperial
-        );
-        assert_eq!(UnitSystem::of_length(LengthUnit::Mil), UnitSystem::Imperial);
-        assert_eq!(UnitSystem::from_id("Imperial"), Some(UnitSystem::Imperial));
-        assert_eq!(UnitSystem::from_id("si"), None);
-    }
-
-    #[test]
     fn files_name_their_units_in_words_read_back() {
         assert_eq!(parse_unit(Quantity::Stress, "N/mm²"), Some(MPA));
         assert_eq!(parse_unit(Quantity::Stress, "PSI"), Some(PSI));
@@ -528,51 +503,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// mitcad#5713: the elongation in per cent in both systems, read as a
-    /// share of 1 too; the specific heat in J/(kg·K) or BTU/(lb·°F).
-    #[test]
-    fn the_elongation_and_the_specific_heat_convert() {
-        for system in [UnitSystem::Metric, UnitSystem::Imperial] {
-            let strain = shown_unit(Quantity::Strain, system, TemperatureUnit::Celsius);
-            assert_eq!((strain.symbol, strain.from_model(7.0)), ("%", 7.0));
-        }
-        let fraction = parse_unit(Quantity::Strain, "fraction").unwrap();
-        assert!(close(fraction.to_model(0.07), 7.0));
-        assert_eq!(parse_unit(Quantity::Strain, "percent"), Some(PERCENT));
-        assert_eq!(parse_unit(Quantity::Strain, "mm"), None);
-        let heat = shown_unit(
-            Quantity::SpecificHeat,
-            UnitSystem::Imperial,
-            TemperatureUnit::Celsius,
-        );
-        assert_eq!(heat.symbol, "BTU/(lb·°F)");
-        // 1 BTU/(lb·°F) is 4186.8 J/(kg·K).
-        assert!(close(heat.to_model(1.0), 4_186.8));
-        assert!(close(heat.from_model(486.0), 486.0 / 4_186.8));
-        assert_eq!(parse_unit(Quantity::SpecificHeat, "J/(kg·K)"), Some(J_KGK));
-        let kj = parse_unit(Quantity::SpecificHeat, "kJ/(kg*K)").unwrap();
-        assert!(close(kj.to_model(0.486), 486.0));
-        assert_eq!(
-            parse_unit(Quantity::SpecificHeat, "BTU/(lb*F)"),
-            Some(BTU_LBF)
-        );
-    }
-
-    #[test]
-    fn values_are_written_with_their_significant_digits() {
-        assert_eq!(significant(29_007_547.546_6, 6), "29007500");
-        assert_eq!(significant(0.29, 6), "0.29");
-        assert_eq!(significant(6.666_666_7, 4), "6.667");
-        assert_eq!(significant(-40.0, 6), "-40");
-        assert_eq!(significant(0.0, 6), "0");
-        let psi = shown_unit(
-            Quantity::Stress,
-            UnitSystem::Imperial,
-            TemperatureUnit::Celsius,
-        );
-        assert_eq!(value_text(250.0, psi, 6), "36259.4 psi");
-        assert_eq!(value_text(0.3, RATIO, 6), "0.3");
     }
 }

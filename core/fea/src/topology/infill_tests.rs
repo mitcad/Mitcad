@@ -116,6 +116,27 @@ fn results(cells: [usize; 3], level: Vec<u8>, zones: &[f64]) -> InfillResults {
 }
 
 #[test]
+fn a_zone_of_the_whole_interior_is_all_of_it_and_no_more() {
+    // Shells of many covered fractions: a voxel outside the part and one
+    // all shell first, which hold nothing.
+    for count in 1..200 {
+        let mut roles = vec![Role::Void, Role::Design];
+        let mut fraction = vec![0.0, 1.0];
+        for i in 0..count {
+            roles.push(Role::Design);
+            fraction.push(0.1 + 0.07 * f64::from(i % 11));
+        }
+        let interior = interior_of(&roles, &fraction);
+        let zone = fraction[2..].iter().fold(0.0, |held, f| held + (1.0 - f));
+        assert_eq!(zone / interior, 1.0, "{count} voxels");
+        let cells = f64::from(count) + 1.0 - fraction.iter().sum::<f64>();
+        assert!((interior - cells).abs() < 1e-9, "{interior}, {cells}");
+    }
+    // A part that is all shell has none.
+    assert!(interior_of(&[Role::Design; 3], &[1.0; 3]) <= 0.0);
+}
+
+#[test]
 fn small_pieces_of_a_level_go_to_the_one_below() {
     let grid = VoxelGrid {
         origin: [0.0; 3],

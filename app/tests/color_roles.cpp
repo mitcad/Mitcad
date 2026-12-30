@@ -876,7 +876,7 @@ void viewMarkerTests() {
   }
 }
 
-// Results' other color scales (mitcad#6728). Green to Red uses the status
+// Results' other palettes (mitcad#6728). Traffic Palette uses the status
 // hues on purpose, a scale the user chose with its legend beside it, and so
 // neither is among reservedHueTests' palettes; its colors run from green to
 // red, each apart from the next. Thermal grows lighter at every step.
@@ -899,6 +899,22 @@ void simulationScaleTests() {
       CHECK_ROLE(contrastRatio(viewColor(thermal[k + 1], dark), black) >
                      1.2 * contrastRatio(viewColor(thermal[k], dark), black),
                  thermal[k]);
+    }
+    // Rainbow Palette's hues run from blue down to red; Purple to Yellow
+    // Palette grows lighter as Thermal does (mitcad#7830).
+    const ColorRole rainbow[] = {ColorRole::SimulationRainbow0, ColorRole::SimulationRainbow1,
+                                 ColorRole::SimulationRainbow2, ColorRole::SimulationRainbow3,
+                                 ColorRole::SimulationRainbow4};
+    const ColorRole viridis[] = {ColorRole::SimulationViridis0, ColorRole::SimulationViridis1,
+                                 ColorRole::SimulationViridis2, ColorRole::SimulationViridis3,
+                                 ColorRole::SimulationViridis4};
+    for (std::size_t k = 0; k + 1 < std::size(rainbow); ++k) {
+      CHECK_ROLE(viewColor(rainbow[k], dark).hsvHueF() > viewColor(rainbow[k + 1], dark).hsvHueF() &&
+                     hueDistance(viewColor(rainbow[k], dark), viewColor(rainbow[k + 1], dark)) >= 30.0,
+                 rainbow[k]);
+      CHECK_ROLE(contrastRatio(viewColor(viridis[k + 1], dark), black) >
+                     1.2 * contrastRatio(viewColor(viridis[k], dark), black),
+                 viridis[k]);
     }
   }
 }

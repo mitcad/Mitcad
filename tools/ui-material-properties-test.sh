@@ -131,7 +131,7 @@ ui_step "New"                              ui_click_logged "Materials new"
 ui_expect_new "Materials new menu: Metal | General Plastic | FDM Plastic | Resin | Wood | Other | Browse Material Dataset" \
   "New ends with Browse Material Dataset..."
 ui_step "Browse Material Dataset..."       ui_key Down Down Down Down Down Down Down Return
-ui_expect_new "Material dataset opened: 192 materials" "the dataset opened, offline"
+ui_expect_new "Material dataset opened: 193 materials" "the dataset opened, offline"
 ui_focus_dialog '^Material Dataset$'
 ui_mark
 xdotool type --delay 40 "6061 t6"

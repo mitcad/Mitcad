@@ -7,7 +7,7 @@
 # their progress dialog shown while the package installs. A local HTTPS
 # server serves a small package signed for the run (openssl, mitcad-release),
 # which only a build with MITCAD_UPDATE_TEST_HOOKS reads. One run of the
-# application and two, each stopped after 300 s. Linux and Windows; only
+# application each, stopped after 300 s. Linux and Windows; only
 # where the web browser component is built.
 if(BUILD_TESTING AND TARGET mitcad AND TARGET mitcad-cli AND TARGET mitcad-release AND Python3_Interpreter_FOUND
    AND MITCAD_UPDATE_TEST_HOOKS AND selection_ui_platform AND selection_ui_web_browser AND NOT APPLE)

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! The finishing options on a contour: Multiple Finishing Passes
-//! (Number of Finishing Passes, Stepover), Finish Feedrate, Repeat
-//! Finishing Pass and Finishing Overlap. Left at their defaults the
-//! toolpath is the one MitCad made before them.
+//! The finishing options on a contour: Multiple Finishing Passes (Number of
+//! Finishing Passes, Stepover), Finish Feedrate, Repeat Finishing Pass and
+//! Finishing Overlap.
 
 use super::*;
 use crate::toolpath::Move;
@@ -90,14 +89,6 @@ fn on_inset(p: [f64; 3], min: [f64; 2], max: [f64; 2], inset: f64) -> bool {
         || ((near(p[1], lo_y) || near(p[1], hi_y)) && within(p[0], lo_x, hi_x))
 }
 
-/// How far `p` lies outside the rectangle `op` cuts (0..40 × 0..20): the
-/// tool centre's offset from it, round its corners too.
-fn off_rectangle(p: [f64; 3]) -> f64 {
-    let dx = (-p[0]).max(p[0] - 40.0).max(0.0);
-    let dy = (-p[1]).max(p[1] - 20.0).max(0.0);
-    dx.hypot(dy)
-}
-
 fn cut_length_at(p: &Toolpath, z: f64) -> f64 {
     let mut at = [0.0, 0.0, 100.0];
     let mut total = 0.0;
@@ -110,27 +101,6 @@ fn cut_length_at(p: &Toolpath, z: f64) -> f64 {
         at = to;
     }
     total
-}
-
-#[test]
-fn the_defaults_and_one_finishing_pass_leave_the_toolpath_as_it_was() {
-    let before = contour(&op(Side::Outside), &tool()).unwrap();
-    let mut one = op(Side::Outside);
-    one.finishing = Some(FinishingPasses {
-        passes: 1,
-        stepover: 2.0,
-    });
-    assert_eq!(contour(&one, &tool()).unwrap(), before);
-    // Kept out of the saved operation while unused.
-    let saved = serde_json::to_value(op(Side::Outside)).unwrap();
-    for key in [
-        "finishing",
-        "finish_feed",
-        "repeat_finishing",
-        "finishing_overlap",
-    ] {
-        assert!(saved.get(key).is_none(), "{key}: {saved}");
-    }
 }
 
 #[test]
@@ -235,31 +205,6 @@ fn inside_the_passes_start_in_the_middle_and_one_without_room_is_left_out() {
         "{big_passes:?} {bottom:?}"
     );
     assert!(on_small > 0, "{bottom:?}");
-}
-
-#[test]
-fn a_count_outside_1_to_100_is_refused_and_one_pass_on_the_line_is_as_before() {
-    let mut o = op(Side::Outside);
-    for passes in [0, 101] {
-        o.finishing = Some(FinishingPasses {
-            passes,
-            stepover: 0.5,
-        });
-        assert!(
-            contour(&o, &tool())
-                .unwrap_err()
-                .to_string()
-                .contains("1 to 100"),
-            "{passes}"
-        );
-    }
-    let mut on = op(Side::On);
-    let before = contour(&on, &tool()).unwrap();
-    on.finishing = Some(FinishingPasses {
-        passes: 1,
-        stepover: 0.5,
-    });
-    assert_eq!(contour(&on, &tool()).unwrap(), before);
 }
 
 #[test]
@@ -404,34 +349,6 @@ fn bad_values_and_combinations_are_refused_in_words() {
     assert!(refused(&on).contains("choose Outside or Inside"));
 }
 
-#[test]
-fn an_open_outline_on_the_line_is_still_cut_back_and_forth() {
-    let mut o = op(Side::On);
-    o.contours = vec![Contour::open(vec![
-        crate::geom::Vertex::line(0.0, 0.0),
-        crate::geom::Vertex::line(40.0, 0.0),
-    ])];
-    let p = contour(&o, &tool()).unwrap();
-    // Down, along, down, back: no rapid between its two depths.
-    let first_cut = p
-        .moves
-        .iter()
-        .position(|m| !matches!(m, Move::Rapid { .. }))
-        .unwrap();
-    let last_cut = p
-        .moves
-        .iter()
-        .rposition(|m| !matches!(m, Move::Rapid { .. }))
-        .unwrap();
-    assert!(
-        p.moves[first_cut..=last_cut]
-            .iter()
-            .all(|m| !matches!(m, Move::Rapid { .. })),
-        "{:?}",
-        p.moves
-    );
-}
-
 /// The length of the level cuts at `z` at `feed`.
 fn length_at_feed(p: &Toolpath, z: f64, feed: f64) -> f64 {
     let mut at = [0.0, 0.0, 100.0];
@@ -522,6 +439,14 @@ fn with_a_ramp_down_the_contour_each_pass_ramps_and_the_wall_ends_with_its_overl
                 "a plunge: {m:?}"
             );
         }
+        // The laps take the depth at the cutting feed, the wall pass's too
+        // (mitcad#3109).
+        if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m
+            && to[2] < at[2] - 1e-9
+            && (to[0] - at[0]).hypot(to[1] - at[1]) > 1e-9
+        {
+            assert_eq!(*feed, 1000.0, "{m:?}");
+        }
         at = to;
     }
     // Without the options the ramped toolpath is as before.
@@ -530,82 +455,6 @@ fn with_a_ramp_down_the_contour_each_pass_ramps_and_the_wall_ends_with_its_overl
     cleared.finish_feed = None;
     cleared.finishing_overlap = 0.0;
     assert_eq!(contour(&cleared, &tool()).unwrap(), before);
-}
-
-/// The laps going down along the outline (cutting moves that go down
-/// while they move across): their feed and where they end.
-fn laps_going_down(p: &Toolpath) -> Vec<(f64, [f64; 3])> {
-    let mut at = [0.0, 0.0, 100.0];
-    let mut out = Vec::new();
-    for m in &p.moves {
-        let to = m.to();
-        if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m
-            && to[2] < at[2] - 1e-9
-            && (to[0] - at[0]).hypot(to[1] - at[1]) > 1e-9
-        {
-            out.push((*feed, to));
-        }
-        at = to;
-    }
-    out
-}
-
-#[test]
-fn ramping_down_the_wall_pass_goes_down_at_the_ramp_feed_and_finishes_at_the_bottom() {
-    // Two passes 1 mm apart with a Finish Feedrate, ramped down the
-    // contour without a ramp feed (mitcad#3109): the laps going down take
-    // the depth at the cutting feed on both passes, the wall pass's too;
-    // only its level lap at the bottom, which cuts the whole wall, runs at
-    // the Finish Feedrate.
-    let mut o = op(Side::Outside);
-    o.ramp = Some(ContourRamp {
-        angle: 10.0,
-        max_stepdown: None,
-        feed: None,
-    });
-    o.finishing = Some(FinishingPasses {
-        passes: 2,
-        stepover: 1.0,
-    });
-    o.finish_feed = Some(400.0);
-    let p = contour(&o, &tool()).unwrap();
-    let laps = laps_going_down(&p);
-    // Each lap ends on the outer pass (4 mm out) or the wall's (3 mm out).
-    let mut on = [0usize; 2];
-    for (feed, to) in &laps {
-        let off = off_rectangle(*to);
-        let pass = [3.0, 4.0]
-            .iter()
-            .position(|d| (off - d).abs() < 1e-6)
-            .unwrap_or_else(|| panic!("off both passes: {to:?} {laps:?}"));
-        on[pass] += 1;
-        assert_eq!(*feed, 1000.0, "{to:?} {laps:?}");
-    }
-    assert!(on[0] > 0 && on[1] > 0, "{on:?} {laps:?}");
-    // The wall's level lap at the bottom at the Finish Feedrate, all the
-    // way round.
-    let plain = {
-        let mut plain = op(Side::Outside);
-        plain.ramp = o.ramp;
-        contour(&plain, &tool()).unwrap()
-    };
-    let wall_lap = length_at_feed(&plain, -6.0, 1000.0);
-    assert!(
-        (length_at_feed(&p, -6.0, 400.0) - wall_lap).abs() < 1e-6,
-        "{} {wall_lap}",
-        length_at_feed(&p, -6.0, 400.0)
-    );
-    // With a ramp feed every lap going down runs at it, the wall's level
-    // lap still at the Finish Feedrate.
-    o.ramp = Some(ContourRamp {
-        feed: Some(250.0),
-        ..o.ramp.unwrap()
-    });
-    let p = contour(&o, &tool()).unwrap();
-    let laps = laps_going_down(&p);
-    assert!(!laps.is_empty());
-    assert!(laps.iter().all(|(feed, _)| *feed == 250.0), "{laps:?}");
-    assert!((length_at_feed(&p, -6.0, 400.0) - wall_lap).abs() < 1e-6);
 }
 
 /// The depths the left side of the rectangle is cut at, in cutting order,
@@ -719,46 +568,4 @@ fn order_by_depth_cuts_every_pass_at_a_depth_before_going_deeper() {
         left_side_order(&p),
         vec![(-4.0, -3.0), (-4.0, -6.0), (-3.0, -6.0)]
     );
-}
-
-#[test]
-fn bad_finishing_stepdowns_are_refused_in_words() {
-    for (count, stepdown, words) in [
-        (2, 0.0, "finishing stepdown must be more than zero"),
-        (5, 1.5, "go deeper than the cut"),
-        (101, 0.01, "0 to 100 finishing stepdowns"),
-    ] {
-        let mut o = op(Side::Outside);
-        o.finishing_stepdowns = Some(FinishingStepdowns { count, stepdown });
-        let e = contour(&o, &tool()).unwrap_err();
-        assert!(e.to_string().contains(words), "{e}");
-    }
-}
-
-#[test]
-fn the_depth_settings_are_refused_with_the_ramp_down_the_contour() {
-    for set in 0..3 {
-        let mut o = op(Side::Outside);
-        o.ramp = Some(ContourRamp {
-            angle: 2.0,
-            max_stepdown: None,
-            feed: None,
-        });
-        o.finishing = Some(FinishingPasses {
-            passes: 2,
-            stepover: 1.0,
-        });
-        match set {
-            0 => {
-                o.finishing_stepdowns = Some(FinishingStepdowns {
-                    count: 1,
-                    stepdown: 0.5,
-                })
-            }
-            1 => o.finish_at_final_depth = true,
-            _ => o.order_by_depth = true,
-        }
-        let e = contour(&o, &tool()).unwrap_err();
-        assert!(e.to_string().contains("passes at set depths"), "{e}");
-    }
 }

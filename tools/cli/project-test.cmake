@@ -90,6 +90,37 @@ if(NOT out STREQUAL single_report)
   message(FATAL_ERROR "the version 3 file opens differently:\n${out}\nthe single file:\n${single_report}")
 endif()
 
+# What is hidden is the design's (mitcad#7679): a copy of the project
+# without .mitcad/local, as a clone has it, shows the same. What is isolated
+# stays with the user.
+file(WRITE "${WORK}/hide.json" "[
+  {\"cmd\": \"set_view_show\", \"sketches\": false},
+  {\"cmd\": \"set_folder_visible\", \"folder\": \"construction\", \"visible\": false},
+  {\"cmd\": \"set_isolation\", \"items\": [{\"body\": \"F2.b0\"}]}
+]\n")
+file(WRITE "${WORK}/hidden.json" "[
+  {\"expect\": {\"query\": {\"query\": \"document\"}, \"result\": {\"display\": {
+    \"show\": {\"sketches\": false}, \"folders\": {\"C0\": {\"construction\": false}}}}}}
+]\n")
+set(hidden "parts/hidden.mitcad")
+cli(ok run "${WORK}/hide.json" --open "${v3}" --save "${WORK}/project/${hidden}")
+set(local "${WORK}/project/.mitcad/local/display/${hidden}.json")
+if(NOT EXISTS "${local}")
+  message(FATAL_ERROR "what is isolated is not kept in .mitcad/local")
+endif()
+file(READ "${local}" local_text)
+file(READ "${WORK}/project/${hidden}" hidden_text)
+if(NOT local_text MATCHES "\"isolated\"" OR local_text MATCHES "\"folders\"" OR hidden_text MATCHES "\"isolated\"")
+  message(FATAL_ERROR "Isolate alone belongs in .mitcad/local:\n${local_text}")
+endif()
+file(COPY "${WORK}/project/" DESTINATION "${WORK}/cloned" REGEX "/\\.mitcad/local$" EXCLUDE)
+if(EXISTS "${WORK}/cloned/.mitcad/local")
+  message(FATAL_ERROR "the copy has the user's own state")
+endif()
+foreach(folder project cloned)
+  cli(ok run "${WORK}/hidden.json" --open "${WORK}/${folder}/${hidden}")
+endforeach()
+
 # Back to one file (v2), outside the project: the same file.
 cli(ok convert "${v3}" "${WORK}/single.mitcad" --format v2)
 file(READ "${WORK}/single.mitcad" back_text)

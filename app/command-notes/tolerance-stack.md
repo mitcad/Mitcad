@@ -68,7 +68,6 @@ unit test shares it.
   `none`; `Tolerance Stack: OK refused: not complete`.
 - **Tests:** `app.unit` (`app/tests/tolerance_stack.cpp`: the rows, arrows,
   warnings and tables of given answers), `cli.tolerance_stack` (the user
-  guide's shaft and housing with the real kernel), and the UI tests
-  `ui-tolerance-stack`, `app.ui-windows-tolerance-stack` and
-  `app.ui-macos-tolerance-stack` of one script. The model's are named in the
+  guide's shaft and housing with the real kernel), and the UI test
+  `ui-tolerance-stack`. The model's are named in the
   reference.

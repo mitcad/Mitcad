@@ -270,6 +270,7 @@ impl<K: Kernel> AlongCrateOps<K> for Document<K> {
         reversed: bool,
     ) -> Result<(Vec<OccurrenceUid>, EdgeRun), ModelError> {
         let path = self.path_from_host(&along.occurrence)?;
+        crate::lines::of_component(self, &path, &along.edge)?;
         let value = |v: &Option<ValueInput>| match v {
             Some(v) => value_in(self, v, Unit::MM),
             None => Ok(0.0),
@@ -544,6 +545,8 @@ pub(crate) fn make_along(
         start: BTreeMap::new(),
         offset_from: Default::default(),
         gap: None,
+        place: None,
+        aim: None,
     };
     let joint = add_feature(state, FeatureDef::Joint(joint_def), active)?;
     if let Some(record) = state
@@ -687,13 +690,11 @@ pub fn along_of<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Option
 /// The document's BUILD methods of this block, as an extension trait
 /// (mitcad#777): BUILD planning lives in a crate above the model.
 pub(crate) trait AlongEditCrateOps<K: Kernel> {
-    /// `build_edit` of a member along an edge with `along`, `lie`,
-    /// `config` or `part` (and with them `parameters` and `ends`): its
-    /// edge frame, its part, row and values, and its joint's turn and
-    /// shift for the lie and the section, in one undo step. None for
-    /// another part or edit. Another part (`part`, mitcad#5579) takes the
-    /// derived part's source, row and option values, its length still the
-    /// bound length's; a source no part uses any more goes.
+    /// `build_edit` of a member along an edge with `along`, `lie` or
+    /// `config` (and with them `parameters` and `ends`): its edge frame,
+    /// its row and values, and its joint's turn and shift for the lie and
+    /// the section, in one undo step. None for another part or edit.
+    /// (Another part, `part`, is `part_swap.rs`'s.)
     fn edit_along(
         &mut self,
         component: ComponentUid,
@@ -720,7 +721,6 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
         if input.along.is_none()
             && input.lie.is_none()
             && input.config.is_none()
-            && input.part.is_none()
             && !turned
             && !resized
         {
@@ -758,21 +758,7 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             .record
             .source
             .ok_or_else(|| refuse(format!("{} has no library source", info.name)))?;
-        // Another part (mitcad#5579): its row the edit's, else the one the
-        // part names, else its default; checked by the plan below.
-        let other_part = input.part.clone().map(|mut p| {
-            if input.config.is_some() {
-                p.config = input.config.clone();
-            }
-            // With the option values given, which may choose its row
-            // (mitcad#6281).
-            if p.section.is_none() {
-                p.parameters.extend(input.parameters.clone());
-            }
-            p
-        });
         if let Some(config) = &input.config
-            && other_part.is_none()
             && let Some(def) = &info.source
             && def
                 .design
@@ -846,26 +832,20 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             changed.push("rotate".to_owned());
         }
         let edit_frames = input.along.is_some() || changed.iter().any(|c| c == "flip");
-        let chosen = if other_part.is_some() {
-            crate::parts::ChosenRow::default()
-        } else {
-            crate::parts::edited_row(self, &info, input.config.as_deref(), &input.parameters)?
-        };
+        let chosen =
+            crate::parts::edited_row(self, &info, input.config.as_deref(), &input.parameters)?;
         let config = chosen.row.clone().or_else(|| info.config());
-        if other_part.is_some() {
-            changed.push("part".to_owned());
-        }
         if input.config.is_some() {
             changed.push("config".to_owned());
         }
         // The member as it would be placed so: the edge, the face and the
-        // offsets checked, its section that of the row (of the other part).
+        // offsets checked, its section that of the row.
         let place = PlaceInput {
-            part: other_part.clone().unwrap_or(crate::PartInput {
+            part: crate::PartInput {
                 source: Some(source),
                 config,
                 ..crate::PartInput::default()
-            }),
+            },
             along: Some(AlongEdge {
                 occurrence: frames.occurrence.to_string(),
                 edge: frames.edge.clone(),
@@ -886,36 +866,6 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             ..PlaceInput::default()
         };
         let plan = self.plan_place(&place)?;
-        // Another part: a profile cut to length, as the member is
-        // (mitcad#5579), its length the bound length's under the new
-        // part's own name for it.
-        let swap = match &other_part {
-            Some(_) => {
-                let label = plan.source.def.label();
-                if plan.source.meta.role != crate::BuildRole::Profile {
-                    return Err(refuse(format!(
-                        "{label} is no profile: a member along an edge or a line is a profile cut to length"
-                    )));
-                }
-                let new_length = plan
-                    .source
-                    .meta
-                    .length
-                    .as_ref()
-                    .map(|l| l.parameter.clone())
-                    .ok_or_else(|| refuse(format!("{label} is not cut to length")))?;
-                let old_length = info
-                    .meta
-                    .length
-                    .as_ref()
-                    .map(|l| l.parameter.clone())
-                    .ok_or_else(|| refuse(format!("{} is not cut to length", info.name)))?;
-                let mut values = plan.values.clone();
-                values.remove(&new_length);
-                Some((plan.source.clone(), values, old_length, new_length))
-            }
-            None => None,
-        };
         let turn = match &place.along {
             Some(a) => line_turn(&place, a, self)?,
             None => None,
@@ -934,11 +884,7 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             shift: Some(shift),
             ..FrameOverride::default()
         });
-        // Another part's plan has the values given already.
-        let parameters = match &other_part {
-            Some(part) if part.section.is_none() => std::collections::BTreeMap::new(),
-            _ => input.parameters.clone(),
-        };
+        let parameters = input.parameters.clone();
         let ends = input.ends.clone();
         if !input.parameters.is_empty() {
             changed.push("parameters".to_owned());
@@ -951,93 +897,35 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
         let label = format!("Edit {}", info.name);
         let joint_uid = along.joint;
         let frames_uid = along.frames;
-        // A sketch's region as its section (mitcad#6248): the sketch as it
-        // is now, should it have to move before the member.
-        let section = swap
-            .as_ref()
-            .and_then(|(source, ..)| source.def.section.clone());
-        let drawn = section
-            .as_ref()
-            .and_then(|s| self.sketch_output(s.sketch))
-            .cloned();
-        // Taken back, with the sketch where it was, when the section cannot
-        // move before the member (mitcad#6784).
-        self.taken_back_if_failed(|doc| {
-            let (changed, sketch_moved) = doc.apply(|state| {
-                let sketch_moved = match &section {
-                    Some(section) => state.section_sketch_before(section, part).map_err(refuse)?,
-                    None => false,
-                };
-                if edit_frames {
-                    state.edit_feature(frames_uid, &FeatureDef::EdgeFrame(frames))?;
-                }
-                // Another part (mitcad#5579): its source (added the first
-                // time), row and option values; the length stays bound.
-                if let Some((source, values, old_length, new_length)) = swap {
-                    let id = crate::swap::source_id(state, &source);
-                    crate::place::edit_part(state, part, |def| {
-                        let length = def.parameters.remove(&old_length);
-                        def.source = id;
-                        def.config = source.config.clone();
-                        def.parameters = values;
-                        if let Some(length) = length {
-                            def.parameters.insert(new_length, length);
-                        }
-                    })?;
-                    crate::parts::inherit_appearance(state, part, &source.def);
-                    if let Some(record) = state
-                        .assembly
-                        .component_mut(component)
-                        .and_then(|c| c.build.as_mut())
-                    {
-                        record.source = Some(id);
-                    }
-                }
-                if new_config.is_some() || !parameters.is_empty() || ends.is_some() {
-                    crate::place::edit_part(state, part, |def| {
-                        if let Some(row) = new_config {
-                            def.config = Some(row);
-                        }
-                        def.parameters.retain(|name, _| !gone.contains(name));
-                        for (name, value) in parameters {
-                            def.parameters.insert(name, value);
-                        }
-                        if let Some(ends) = ends {
-                            let cut = |c: crate::EndCutInput| EndCut {
-                                angle: c.angle,
-                                tilt: c.tilt,
-                            };
-                            if let Some(a) = ends.a {
-                                def.ends.a = a.map(cut);
-                            }
-                            if let Some(b) = ends.b {
-                                def.ends.b = b.map(cut);
-                            }
-                        }
-                    })?;
-                }
-                state.edit_feature(joint_uid, &FeatureDef::Joint(joint))?;
-                Ok((label, (changed, sketch_moved)))
-            })?;
-            // Moved, the sketch is as it was drawn: one that follows a body
-            // changed after the member is another there, and so may be what else
-            // is made of it.
-            if sketch_moved && let (Some(section), Some(drawn)) = (&section, &drawn) {
-                let same = doc.sketch_output(section.sketch).is_some_and(|now| {
-                    now.frame == drawn.frame && now.regions == drawn.regions && now.moved == drawn.moved
-                });
-                if !same {
-                    let name = doc
-                        .feature(section.sketch)
-                        .map(|e| e.name.clone())
-                        .unwrap_or_default();
-                    return Err(refuse(format!(
-                        "{name} follows a change that comes after the profiles in the timeline: pick \
-                         a section that does not need it"
-                    )));
-                }
+        self.apply(|state| {
+            if edit_frames {
+                state.edit_feature(frames_uid, &FeatureDef::EdgeFrame(frames))?;
             }
-            Ok(Some(changed))
+            if new_config.is_some() || !parameters.is_empty() || ends.is_some() {
+                crate::place::edit_part(state, part, |def| {
+                    if let Some(row) = new_config {
+                        def.config = Some(row);
+                    }
+                    def.parameters.retain(|name, _| !gone.contains(name));
+                    for (name, value) in parameters {
+                        def.parameters.insert(name, value);
+                    }
+                    if let Some(ends) = ends {
+                        let cut = |c: crate::EndCutInput| EndCut {
+                            angle: c.angle,
+                            tilt: c.tilt,
+                        };
+                        if let Some(a) = ends.a {
+                            def.ends.a = a.map(cut);
+                        }
+                        if let Some(b) = ends.b {
+                            def.ends.b = b.map(cut);
+                        }
+                    }
+                })?;
+            }
+            state.edit_feature(joint_uid, &FeatureDef::Joint(joint))?;
+            Ok((label, Some(changed)))
         })
     }
 }

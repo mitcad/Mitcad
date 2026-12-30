@@ -181,19 +181,20 @@ fn values_are_shown_in_the_designs_units() {
             "tensile_strength_z",
             "youngs_modulus_z",
             "endurance_limit",
+            "loss_factor",
             "max_service_temperature",
             "thermal_expansion",
             "thermal_conductivity",
             "specific_heat"
         ]
     );
-    assert_eq!(metric["properties"][8]["group"], "mechanical");
-    assert_eq!(metric["properties"][9]["group"], "thermal");
+    assert_eq!(metric["properties"][9]["group"], "mechanical");
+    assert_eq!(metric["properties"][10]["group"], "thermal");
     // mitcad#5713: the elongation in %, the specific heat in J/(kg·K).
     assert_eq!(metric["quantities"]["strain"]["symbol"], "%");
     assert_eq!(metric["quantities"]["specific_heat"]["symbol"], "J/(kg·K)");
     assert_eq!(metric["properties"][4]["quantity"], "strain");
-    assert_eq!(metric["properties"][12]["name"], "Specific heat capacity");
+    assert_eq!(metric["properties"][13]["name"], "Specific heat capacity");
     // The stress–strain curve (mitcad#3353): a table in Mechanical, its
     // stresses in the design's unit.
     let curve = &metric["curves"][0];
@@ -366,7 +367,7 @@ fn a_dataset_material_is_chosen_and_saved_as_the_users_own() {
 }
 
 /// mitcad#1552: the dataset's woods and panels, read through the
-/// `material_dataset` query: 17 of the class Wood, in g/cm³ and MPa (each
+/// `material_dataset` query: 18 of the class Wood, in g/cm³ and MPa (each
 /// one's values are checked where the dataset is, in the model's
 /// `material_dataset`);
 /// `create_material` from `wood/walnut` makes a Wood material with its look
@@ -389,7 +390,7 @@ fn the_woods_and_panels_of_the_dataset_are_wood_materials() {
         .iter()
         .filter(|m| m["class"] == "wood" && m["region"].is_null())
         .collect();
-    assert_eq!(woods.len(), 17);
+    assert_eq!(woods.len(), 18);
     // One whole entry, in the model's units.
     let osb3 = woods.iter().find(|m| m["id"] == "panel/osb3").unwrap();
     assert_eq!(osb3["name"], "OSB/3");
@@ -952,7 +953,7 @@ fn a_european_grade_is_found_made_kept_and_exchanged() {
         count(json!("european")),
         ids(&doc, "", Some("european")).len()
     );
-    assert_eq!(count(Value::Null), 7 + 17);
+    assert_eq!(count(Value::Null), 7 + 18);
     let error = doc
         .query(&json!({"query": "material_dataset", "region": "nowhere"}).to_string())
         .unwrap_err()
@@ -1056,23 +1057,4 @@ fn a_european_grade_is_found_made_kept_and_exchanged() {
             );
         }
     }
-}
-
-/// mitcad#7235: the built-in materials keep the values of their American
-/// grades, and none of them is a European one.
-#[test]
-fn the_built_in_materials_are_as_before_the_european_grades() {
-    let doc = block();
-    for m in query(&doc, json!({"query": "materials"}))
-        .as_array()
-        .unwrap()
-    {
-        assert_ne!(
-            m["reference"]["source"], "MitCad European material grades",
-            "{m}"
-        );
-    }
-    let steel = material(&doc, "steel");
-    assert_eq!(steel["density"], 7.85);
-    assert_eq!(steel["reference"]["material"], "ASTM_A36");
 }

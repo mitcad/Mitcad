@@ -132,6 +132,20 @@ void TestDriver::testManipulatorFeedback() {
                 QStringLiteral("could not capture the held feedback"));
         }
       });
+      queue([state, ring, atValue, send, check] {
+        // A preview of the value before arrives during the drag and makes the
+        // handles again at it: the next move sends the value again, which is
+        // not another value the drag changed to (mitcad#7805).
+        const double dragged = ring ? 30.0 * degree : 40.0;
+        const QPointF point = atValue(dragged);
+        auto late = state->handle;
+        late.value = ring ? 10.0 * degree : 20.0;
+        state->overlay->setHandles({late});
+        send(QEvent::MouseMove, point);
+        check(state->changes == 2 && std::abs(state->handle.value - dragged) < 1e-9,
+              QStringLiteral("a late refresh's older value was not replaced by the value dragged to"));
+        check(state->overlay->m_semanticChanges == 1, QStringLiteral("a value sent again was counted as a new one"));
+      });
       if (ring) {
         // Two turns cross atan2's wrap in both zooms, preserving the
         // unwrapped semantic angle rather than jumping back to one turn.

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "ChoiceTileButton.hpp"
 
+#include "KeyboardStop.hpp"
 #include "Theme.hpp"
 
 #include <QEvent>
+#include <QFocusEvent>
 #include <QFont>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -39,6 +41,7 @@ ChoiceTileButton::ChoiceTileButton(std::function<void()> activated, int imageSiz
   // it is not a tool button bezel (also distinguished by UI style audits).
   setProperty("commandChoiceTile", true);
   setFocusPolicy(Qt::TabFocus);
+  keyboardstop::watch();
   QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Minimum);
   policy.setHeightForWidth(true);
   setSizePolicy(policy);
@@ -184,6 +187,16 @@ void ChoiceTileButton::keyPressEvent(QKeyEvent* event) {
     return;
   }
   QToolButton::keyPressEvent(event); // Space: pressed and released, a click
+}
+
+void ChoiceTileButton::focusInEvent(QFocusEvent* event) {
+  QToolButton::focusInEvent(event);
+  keyboardstop::focusIn(this, *event);
+}
+
+void ChoiceTileButton::focusOutEvent(QFocusEvent* event) {
+  keyboardstop::focusOut(this);
+  QToolButton::focusOutEvent(event);
 }
 
 void ChoiceTileButton::resizeEvent(QResizeEvent* event) {

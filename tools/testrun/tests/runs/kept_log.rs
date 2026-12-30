@@ -3,9 +3,10 @@
 //!
 //! A build tree of its own with two ctests: one writes a long output to
 //! stdout with lines on stderr among it (more than the 300 KiB of a failed
-//! test's output that ctest keeps) and fails; one writes a line and
-//! passes. The runner's program runs them through ctest as it runs the
-//! project's tests, and its logs, `failures.tsv` and report are read.
+//! test's output that ctest keeps) and fails; one writes a line and a
+//! finding and passes. The runner's program runs them through ctest as it
+//! runs the project's tests, and its output, logs, `failures.tsv` and
+//! report are read.
 //!
 //! The ctest and cmake to run: `MITCAD_TESTRUN_CTEST` and
 //! `MITCAD_TESTRUN_CMAKE` (the build's own, set by core/CMakeLists.txt for
@@ -38,7 +39,8 @@ fn build_tree(root: &Path, cmake: &str) {
     fs::write(root.join("noisy.cmake"), noisy).unwrap();
     fs::write(
         root.join("quiet.cmake"),
-        "message(STATUS \"a quiet line\")\n",
+        "message(STATUS \"a quiet line\")\n\
+         message(NOTICE \"  finding: 3 of 8 waited\")\n",
     )
     .unwrap();
     let cmake = bracket(Path::new(cmake));
@@ -116,6 +118,15 @@ fn every_line_of_a_long_failing_output_is_kept() {
     // A passing test's lines are kept too.
     let quiet = fs::read_to_string(out.join("logs/fake.quiet.log")).unwrap();
     assert!(quiet.contains("-- a quiet line"), "{quiet}");
+    // Its finding is in the run's output too, under its row (mitcad#7594).
+    let row = |line: &&str| line.starts_with('[') && line.ends_with("  fake.quiet");
+    let mut output = said.lines().skip_while(|line| !row(line));
+    assert!(output.next().is_some(), "{said}");
+    assert_eq!(
+        output.next(),
+        Some("       | finding: 3 of 8 waited"),
+        "{said}"
+    );
 
     // The failure's own lines quoted: the first ten, the rest counted.
     let failures = fs::read_to_string(out.join("failures.tsv")).unwrap();

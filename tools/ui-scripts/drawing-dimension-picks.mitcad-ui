@@ -7,8 +7,7 @@
 #   1. D outside a drawing starts nothing; in the drawing it starts
 #      Dimension.
 #   2. Type Tangent Far: the bottom side, then the top right rounding's arc:
-#      its far tangent point, 60 (as the right-click menu's Tangent Far,
-#      tools/ui-drawing-tangent-menu-test.sh); the arc first and the bottom
+#      its far tangent point, 60 (as the right-click menu's Tangent Far); the arc first and the bottom
 #      side second gives the same 60. Tangent Near: the arc's end nearest
 #      its near side, 50.
 #   3. Type Auto, the left and the right side placed; a right click offers
@@ -22,6 +21,8 @@
 #   5. Re-attach with Parallel to Edge: the left and the right side, a
 #      click on no straight edge refused, the bottom side: 100 along it.
 #   6. Re-attach with Tangent Far: the bottom side, then the arc: 60.
+#   7. A click right after the tool's start, while its picks are prepared,
+#      waits and is taken.
 # Run by tools/ui-drawing-dimension-picks-test.sh (Linux).
 wait-idle
 
@@ -282,6 +283,25 @@ wait-log '^Drawing Re-attach: tangent far point for pick 2 of annotation 1$'
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"type":"dimension")'
 wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 60$'
 expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle
+
+# 7. A click while the job preparing the tool's picks runs (mitcad#5262)
+# waits for it and is then taken.
+mark
+hold-model-query true
+command drawing.dimension
+wait-log '^Drawing tool: Dimension$'
+sleep 300
+expect-model-busy true
+drawing-sheet-click-now 200 120
+wait-log '^Drawing click waits for the picks to be prepared$'
+hold-model-query false
+wait-log '^Drawing picked line [(]1[)]' 30
+expect-no-log '^Drawing pick: nothing at '
+wait-idle
+key Escape
 wait-idle
 key Escape
 wait-idle

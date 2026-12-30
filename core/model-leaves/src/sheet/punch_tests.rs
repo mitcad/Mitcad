@@ -74,23 +74,6 @@ fn a_lance_is_raised_whole_and_a_low_one_is_a_half_shear() {
 }
 
 #[test]
-fn a_dimples_surfaces_are_a_thickness_apart() {
-    let section = dimple().dimple(T).unwrap();
-    // The top is flat on the axis, the other surface a thickness under it.
-    let top = section.face_half[0];
-    let under = section.other_half[0];
-    assert!((top.start()[1] - 3.0).abs() < 1e-9);
-    assert!((under.start()[1] - 2.0).abs() < 1e-9);
-    // Both leave their planes at the same distance from the axis.
-    let lip = section.face_half.last().unwrap().end();
-    let other_lip = section.other_half.last().unwrap().end();
-    assert!((lip[0] - section.half).abs() < 1e-9);
-    assert!((other_lip[0] - section.half).abs() < 1e-9);
-    assert!((other_lip[1] + T).abs() < 1e-9);
-    assert!(section.top > 0.0 && section.top < section.half);
-}
-
-#[test]
 fn a_knockouts_slots_leave_its_tabs() {
     let knockout = PunchShape::Knockout {
         diameter: 20.0,

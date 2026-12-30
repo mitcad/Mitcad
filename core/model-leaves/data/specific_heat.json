@@ -168,6 +168,7 @@
     "3dprinting/petg/default": {"value": 1.3, "unit": "kJ/(kg*K)", "source": "eastman-1"},
     "3dprinting/polycarbonate/default": {"value": 1200, "source": "professional-plastics-1"},
     "panel/osb3": {"value": 1700, "source": "sonae-arauco-1"},
+    "wood/beech": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},
     "wood/birch": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},
     "wood/cedar": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},
     "wood/cherry": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},

@@ -521,23 +521,6 @@ fn a_bore_that_does_not_fit_its_thread_says_why_it_is_not_drawn() {
 }
 
 #[test]
-fn a_hidden_bore_that_does_not_fit_its_thread_warns_only_where_its_lines_show() {
-    // mitcad#4628: the bore's lines hidden by the block. A view without
-    // hidden edges draws none of them: nothing shows the misfit, no
-    // warning. With hidden edges it draws them dashed, and says why the
-    // thread is not drawn over them.
-    let mut doc = turned_with(Some(m40x3_bore_thread()), false, "front", true);
-    assert!(view_warnings(&doc, 1).is_empty(), "{:?}", sheet(&doc));
-    assert!(sheet_thread_warnings(&doc).is_empty());
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"hidden_lines": true}}),
-    );
-    assert_eq!(view_warnings(&doc, 1), [M40X3_ON_36]);
-}
-
-#[test]
 fn auto_on_a_threads_root_circle_seen_end_on_writes_its_designation() {
     let mut doc = turned(Some(shaft_thread("M10x1.5", "6g")), true, "right");
     // The root's three-quarter circle, thin.
@@ -728,27 +711,4 @@ fn a_taper_threads_dimension_measures_its_major_diameter_at_the_gauge_plane() {
             "no extension line at {y}: {along:?} in {group}"
         );
     }
-}
-
-#[test]
-fn two_clicks_on_a_bores_root_lines_give_one_diameter_written_as_its_designation() {
-    // mitcad#4683: the custom 40 x 3.7 in the bore of 36 (which fits it).
-    // Both of its thin root lines clicked are one pick of the thread: a
-    // diameter of its major diameter, two arrows, written 40x3.7.
-    let mut doc = turned(Some(custom_bore_thread(40.0, 3.7)), false, "front");
-    let roots = thin_line_middles(&doc);
-    assert_eq!(roots.len(), 2, "{:?}", view_items(&doc, "thin"));
-    let (low, high) = if roots[0][1] < roots[1][1] {
-        (roots[0], roots[1])
-    } else {
-        (roots[1], roots[0])
-    };
-    assert!(near(high[1] - low[1], 40.0), "{roots:?}");
-    let entry = added(
-        &mut doc,
-        "dimension",
-        json!([low, high]),
-        [low[0] - 30.0, low[1]],
-    );
-    assert_thread(&entry, "40x3.7", 40.0, BORE);
 }

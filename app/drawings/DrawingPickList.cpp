@@ -86,7 +86,7 @@ bool DrawingWorkspace::openPickList(int view, const QPointF& at, const QPoint& p
   const bool dimension = m_tool->id == QStringLiteral("drawing.dimension");
   QJsonArray listed;
   for (const QJsonValue& choice : answer.value(QStringLiteral("choices")).toArray()) {
-    if (!(dimension && m_toolPicks.contains(choice.toObject().value(QStringLiteral("pick"))))) {
+    if (!(dimension && hasPick(m_toolPicks, choice.toObject().value(QStringLiteral("pick"))))) {
       listed.append(choice);
     }
   }

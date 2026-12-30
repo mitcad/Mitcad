@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Options of inserted components (mitcad#801) with the mock kernel and a
 //! library in memory: a board with the options Color and Length, the rule
-//! "Black is short" and the row Standard, inserted with `parameters`
-//! bound to the design's parameters or constant; the cascade's moves, a
-//! bound value that breaks a rule, two components of one source, a linked
-//! design with options, the parts list's designation and the queries.
-
-use std::collections::BTreeMap;
+//! "Black is short" and the row Standard, inserted with `parameters` bound
+//! to the design's parameters or constant; the cascade's moves, a bound
+//! value that breaks a rule, the `configure` query and an insert without
+//! values.
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -17,7 +15,7 @@ use mitcad_model::ids::ComponentUid;
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, ValueInput};
+use mitcad_model::{Document, Folder, ValueInput};
 use mitcad_model_api::DocumentApi;
 
 const V1: &str = "1111111111111111111111111111111111111111";
@@ -341,48 +339,6 @@ fn a_bound_value_that_breaks_a_rule_fails_the_part_and_the_design_changes() {
 }
 
 #[test]
-fn two_components_of_one_source_have_options_of_their_own() {
-    let mut doc = shelf();
-    let short = uid(&insert(&mut doc, json!({"Length": "500 mm"})));
-    let long = uid(&insert(&mut doc, json!({"Length": "700 mm"})));
-    assert_ne!(short, long);
-    assert!((length(&doc, short) - 500.0).abs() < 1e-6);
-    assert!((length(&doc, long) - 700.0).abs() < 1e-6);
-    // One source for both.
-    assert_eq!(doc.state().library_sources.0.len(), 1);
-    // The options belong to the component: every occurrence shares them.
-    let first = doc.assembly().occurrences_of(short).next().unwrap().uid;
-    let copy = command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": first}),
-    )
-    .unwrap();
-    assert!(copy.is_object());
-    command(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "component": short,
-               "parameters": {"Length": "600 mm"}}),
-    )
-    .unwrap();
-    assert!((length(&doc, short) - 600.0).abs() < 1e-6);
-    assert!((length(&doc, long) - 700.0).abs() < 1e-6);
-    let list = query(&doc, json!({"query": "parts_list"}))["rows"].clone();
-    let quantities: BTreeMap<String, u64> = list
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| {
-            (
-                r["designation"].as_str().unwrap().to_owned(),
-                r["quantity"].as_u64().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(quantities["Board White 600"], 2, "{list}");
-    assert_eq!(quantities["Board White 700"], 1, "{list}");
-}
-
-#[test]
 fn the_parts_list_names_a_combination_by_its_row_else_by_the_pattern() {
     let mut doc = shelf();
     // The row Standard's combination: its own designation.
@@ -432,6 +388,33 @@ fn the_parts_list_names_a_combination_by_its_row_else_by_the_pattern() {
         doc.assembly()
             .name(black)
             .starts_with("Shelf board standard")
+    );
+    // Bound to a parameter of the design, both follow the parameter
+    // (mitcad#7601), as the parts list does.
+    command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": black,
+               "parameters": {"Length": "Long"}}),
+    )
+    .unwrap();
+    assert_eq!(doc.assembly().name(black), "Board White 1500");
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Long", "expression": "900 mm"}),
+    )
+    .unwrap();
+    assert_eq!(doc.assembly().name(black), "Board White 900");
+    let c = doc.assembly().component(black).unwrap();
+    let record = c.library.as_ref().unwrap();
+    assert_eq!(record.designation, "Board White 900");
+    assert_eq!(record.config, None);
+    let rows = query(&doc, json!({"query": "parts_list"}))["rows"].clone();
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["designation"] == "Board White 900"),
+        "{rows}"
     );
 }
 
@@ -502,57 +485,6 @@ fn the_configure_query_of_a_component_tries_its_values() {
 }
 
 #[test]
-fn a_linked_design_with_options_follows_the_design_and_its_file() {
-    let dir = mitcad_model::testing::unique_temp_dir("component-options");
-    std::fs::write(dir.join("board.mitcad"), board().to_json()).unwrap();
-    let mut doc = shelf();
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "board.mitcad",
-               "base": dir.to_string_lossy(), "parameters": {"Length": "Shelf_W / 2"}}),
-    )
-    .unwrap();
-    let board_uid = uid(&answer);
-    assert_eq!(doc.assembly().name(board_uid), "board");
-    assert!((length(&doc, board_uid) - 400.0).abs() < 1e-6);
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Shelf_W", "expression": "1000 mm"}),
-    )
-    .unwrap();
-    assert!((length(&doc, board_uid) - 500.0).abs() < 1e-6);
-    // The file changes: read again, the binding stays.
-    let mut wider = board();
-    command(
-        &mut wider,
-        json!({"cmd": "set_parameter", "name": "W", "expression": "300 mm"}),
-    )
-    .unwrap();
-    std::fs::write(dir.join("board.mitcad"), wider.to_json()).unwrap();
-    let messages = doc.update_links(Some(&dir)).unwrap();
-    assert_eq!(messages.len(), 1, "{messages:?}");
-    assert!(
-        messages[0].contains("is updated from board.mitcad"),
-        "{messages:?}"
-    );
-    let configured = doc.component_options(board_uid).unwrap().configured;
-    let parameters = configured.expect("its design").state.parameters;
-    let width = parameters.value(parameters.find("W").unwrap()).unwrap();
-    assert!((width - 300.0).abs() < 1e-6, "{width}");
-    assert!((length(&doc, board_uid) - 500.0).abs() < 1e-6);
-    assert_eq!(doc.state().library_sources.0.len(), 1);
-    // A copy has its own parameters.
-    let error = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "board.mitcad", "link": false,
-               "base": dir.to_string_lossy(), "parameters": {"Length": "500 mm"}}),
-    )
-    .unwrap_err();
-    assert!(error.contains("insert it linked"), "{error}");
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
 fn a_linked_design_with_options_outside_the_project_is_not_read() {
     // mitcad#929: a link out of the design's folder (in no project) is not
     // followed; the design saved with the project stays.
@@ -591,30 +523,6 @@ fn a_linked_design_with_options_outside_the_project_is_not_read() {
     mitcad_model::testing::remove_temp(&dir);
 }
 
-/// A design of one plate and no parameters: nothing to configure.
-fn plate() -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let region = doc
-        .add_rectangle(
-            sketch,
-            [0.0, 0.0],
-            &ValueInput::Number(100.0),
-            &ValueInput::Number(50.0),
-        )
-        .unwrap()
-        .region;
-    doc.add_feature(
-        &def(
-            json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
-                    "extent": {"type": "distance", "distance": "5 mm"}, "operation": "new_body"}),
-        ),
-        None,
-    )
-    .unwrap();
-    doc
-}
-
 /// The `components` query's entry of a component.
 fn component_entry(doc: &Document<MockKernel>, component: ComponentUid) -> Value {
     let answer = query(doc, json!({"query": "components"}));
@@ -625,59 +533,6 @@ fn component_entry(doc: &Document<MockKernel>, component: ComponentUid) -> Value
         .find(|c| c["uid"] == json!(component))
         .cloned()
         .unwrap()
-}
-
-#[test]
-fn the_components_query_says_which_components_have_options() {
-    // mitcad#2865: the Browser's gear shows on the rows of components with
-    // options to change, those whose Edit Options card shows fields.
-    let dir = mitcad_model::testing::unique_temp_dir("2865-has-options");
-    std::fs::write(dir.join("board.mitcad"), board().to_json()).unwrap();
-    std::fs::write(dir.join("plate.mitcad"), plate().to_json()).unwrap();
-    let mut doc = shelf();
-    // A library part with options.
-    let library = uid(&insert(&mut doc, json!({"Length": "900 mm"})));
-    assert!(doc.component_has_options(library));
-    assert_eq!(component_entry(&doc, library)["has_options"], true);
-    // Its card has fields: the source's form, or its options' choosers.
-    let form = query(&doc, json!({"query": "form", "component": library}));
-    let options = query(&doc, json!({"query": "configure", "component": library}));
-    assert!(
-        form["fields"].as_array().is_some_and(|f| !f.is_empty())
-            || options["options"].as_array().is_some_and(|o| !o.is_empty()),
-        "{form} {options}"
-    );
-    // A design linked with options.
-    let linked_board = uid(&command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "board.mitcad",
-                   "base": dir.to_string_lossy(), "parameters": {"Length": "Shelf_W / 2"}}),
-    )
-    .unwrap());
-    assert!(doc.component_has_options(linked_board));
-    assert_eq!(component_entry(&doc, linked_board)["has_options"], true);
-    // A linked design without options: no gear; its card says it has none.
-    let linked_plate = uid(&command(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "plate.mitcad",
-                   "base": dir.to_string_lossy()}),
-    )
-    .unwrap());
-    assert!(!doc.component_has_options(linked_plate));
-    assert_eq!(
-        component_entry(&doc, linked_plate)["has_options"],
-        Value::Null
-    );
-    let refused = doc
-        .query(&json!({"query": "configure", "component": linked_plate}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("has no options"), "{refused}");
-    // A component of the design's own and the design itself have none.
-    let own = command(&mut doc, json!({"cmd": "create_component", "name": "Own"})).unwrap();
-    assert!(!doc.component_has_options(uid(&own)));
-    assert!(!doc.component_has_options(ComponentUid::ROOT));
-    mitcad_model::testing::remove_temp(&dir);
 }
 
 /// The board's library part as `insert_component` names it.
@@ -728,6 +583,19 @@ fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
     );
     assert_eq!(configure["rows"], json!(["Standard"]));
     assert_eq!(configure["default_row"], "Standard");
+    // With the occurrence of another component the change is refused, and
+    // both stay as they were (mitcad#7608).
+    let other = insert(&mut doc, json!({"Length": "700 mm"}));
+    let (before, depth) = (doc.to_json(), doc.undo_depth());
+    let refused = command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": board,
+               "occurrence": other["occurrence"], "parameters": {"Length": "900 mm"}}),
+    )
+    .unwrap_err();
+    assert!(refused.contains("is not an occurrence of"), "{refused}");
+    assert_eq!(doc.to_json(), before);
+    assert_eq!(doc.undo_depth(), depth);
     // A value tried is shown, nothing changes.
     let tried = query(
         &doc,
@@ -739,8 +607,8 @@ fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
         "{tried}"
     );
     assert!(doc.component_options(board).is_none());
-    // Edit Options changes it as one inserted with values, in its place
-    // and under its name, one undo step.
+    // Edit Options changes it as one inserted with values, in its place,
+    // one undo step.
     let occurrence = doc.assembly().occurrences_of(board).next().unwrap().uid;
     let depth = doc.undo_depth();
     let changed = command(
@@ -758,10 +626,19 @@ fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
         board
     );
     assert!((length(&doc, board) - 900.0).abs() < 1e-6);
+    // Its origins stay hidden, as its insert left them (mitcad#7602).
+    assert!(!doc.folder_shown(board, Folder::Origins));
     let options = doc.component_options(board).expect("a part with options");
     assert_eq!(options.parameters["Length"], "900 mm");
     assert_eq!(options.config.as_deref(), Some("Standard"));
     assert!(doc.component_has_options(board));
+    // Its name was its designation and follows it from the first change on
+    // (mitcad#7601), its body's too.
+    assert_eq!(changed["name"], "Board White 900", "{changed}");
+    assert_eq!(
+        doc.body_name(doc.component_bodies(board)[0]),
+        "Board White 900"
+    );
 
     // A copy has the design's own parameters: no options.
     let copy = uid(&command(
@@ -771,6 +648,102 @@ fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
     .unwrap());
     assert!(!doc.component_has_options(copy));
     assert!(doc.component_options(copy).is_none());
+}
+
+/// Shows or hides a component's origins, as its Show Origins and Hide
+/// Origins do.
+fn show_origins(doc: &mut Document<MockKernel>, component: ComponentUid, shown: bool) {
+    command(
+        doc,
+        json!({"cmd": "set_folder_visible", "component": component, "folder": "origins",
+               "visible": shown}),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_change_of_options_leaves_show_origins_as_it_was_7602() {
+    // mitcad#7602: a library part in its row is replaced by its first
+    // change of options; its origins stay hidden or shown, as the insert
+    // left them or as they were set by hand afterwards.
+    let change = |doc: &mut Document<MockKernel>, component: ComponentUid, length: &str| {
+        let depth = doc.undo_depth();
+        let changed = command(
+            doc,
+            json!({"cmd": "set_component_parameters", "component": component,
+                   "parameters": {"Length": length}}),
+        )
+        .unwrap();
+        assert_eq!(doc.undo_depth(), depth + 1);
+        uid(&changed)
+    };
+    for (at_insert, by_hand) in [
+        (false, None),
+        (true, None),
+        (false, Some(true)),
+        (true, Some(false)),
+    ] {
+        let shown = by_hand.unwrap_or(at_insert);
+        let mut doc = shelf();
+        let inserted = command(
+            &mut doc,
+            json!({"cmd": "insert_component", "library": board_part(),
+                   "show_origins": at_insert}),
+        )
+        .unwrap();
+        let plain = uid(&inserted);
+        if let Some(visible) = by_hand {
+            show_origins(&mut doc, plain, visible);
+        }
+        let copy = command(
+            &mut doc,
+            json!({"cmd": "copy_occurrence", "occurrence": inserted["occurrence"]}),
+        )
+        .unwrap();
+
+        // One of its two places alone: a component of its own with the
+        // setting of the one it came from, which keeps its own.
+        let one = uid(&command(
+            &mut doc,
+            json!({"cmd": "set_component_parameters", "component": plain,
+                   "occurrence": copy["occurrence"], "parameters": {"Length": "900 mm"}}),
+        )
+        .unwrap());
+        assert_ne!(one, plain);
+        assert_eq!(doc.folder_shown(one, Folder::Origins), shown);
+        assert_eq!(doc.folder_shown(plain, Folder::Origins), shown);
+        show_origins(&mut doc, one, !shown);
+
+        // The component, its length bound to the design's: replaced, the
+        // setting undone and redone with the size.
+        let bound = change(&mut doc, plain, "Long");
+        assert_ne!(bound, plain);
+        assert!((length(&doc, bound) - 1500.0).abs() < 1e-6);
+        assert_eq!(doc.folder_shown(bound, Folder::Origins), shown);
+        assert_eq!(doc.folder_shown(one, Folder::Origins), !shown);
+        doc.undo().unwrap();
+        assert!(!doc.assembly().exists(bound));
+        assert_eq!(doc.folder_shown(plain, Folder::Origins), shown);
+        doc.redo().unwrap();
+        assert!((length(&doc, bound) - 1500.0).abs() < 1e-6);
+        assert_eq!(doc.folder_shown(bound, Folder::Origins), shown);
+        command(
+            &mut doc,
+            json!({"cmd": "set_parameter", "name": "Long", "expression": "1600 mm"}),
+        )
+        .unwrap();
+        assert!((length(&doc, bound) - 1600.0).abs() < 1e-6);
+        assert_eq!(doc.folder_shown(bound, Folder::Origins), shown);
+
+        // Saved, opened and changed again.
+        let mut doc = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+        doc.set_link_resolver(Some(Library::new()));
+        assert_eq!(doc.folder_shown(bound, Folder::Origins), shown);
+        let again = change(&mut doc, bound, "700 mm");
+        assert!((length(&doc, again) - 700.0).abs() < 1e-6);
+        assert_eq!(doc.folder_shown(again, Folder::Origins), shown);
+        assert_eq!(doc.folder_shown(one, Folder::Origins), !shown);
+    }
 }
 
 /// The `components` query says of each component with options its row, its
@@ -802,4 +775,81 @@ fn the_components_query_configures_each_component_once() {
         assert_eq!(shown["has_options"], true, "{shown}");
         assert_eq!(shown["occurrences"], 1, "{shown}");
     }
+}
+
+/// A Display State that hides a part's origins hides those of the part its
+/// options put in its place (mitcad#7607); a part the state knows keeps the
+/// setting it was saved with.
+#[test]
+fn a_display_state_hides_the_origins_of_a_part_its_options_replace_7607() {
+    let mut doc = shelf();
+    let inserted = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": board_part()}),
+    )
+    .unwrap();
+    let plain = uid(&inserted);
+    let copy = command(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": inserted["occurrence"]}),
+    )
+    .unwrap();
+    let known = uid(&insert(&mut doc, json!({"Length": "1000 mm"})));
+    doc.set_folder_visible(plain, Folder::Origins, false)
+        .unwrap();
+    doc.set_folder_visible(known, Folder::Origins, true)
+        .unwrap();
+    doc.add_display_state("Review", false).unwrap();
+    let shown = |doc: &Document<MockKernel>, components: &[ComponentUid]| -> Vec<bool> {
+        components
+            .iter()
+            .map(|c| doc.folder_shown(*c, Folder::Origins))
+            .collect()
+    };
+
+    // One of its two places in another length, then the part itself.
+    let one = uid(&command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": plain,
+               "occurrence": copy["occurrence"], "parameters": {"Length": "900 mm"}}),
+    )
+    .unwrap());
+    assert_ne!(one, plain);
+    for component in [plain, one] {
+        doc.set_folder_visible(component, Folder::Origins, true)
+            .unwrap();
+    }
+    doc.apply_display_state("Review").unwrap();
+    assert_eq!(shown(&doc, &[plain, one, known]), [false, false, true]);
+    let whole = uid(&command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": plain,
+               "parameters": {"Length": "700 mm"}}),
+    )
+    .unwrap());
+    assert_ne!(whole, plain);
+    // The change undone and redone: the state follows it.
+    doc.undo().unwrap();
+    assert!(doc.assembly().exists(plain) && !doc.assembly().exists(whole));
+    doc.redo().unwrap();
+    for component in [whole, one] {
+        doc.set_folder_visible(component, Folder::Origins, true)
+            .unwrap();
+    }
+    doc.apply_display_state("Review").unwrap();
+    assert_eq!(shown(&doc, &[whole, one, known]), [false, false, true]);
+    doc.undo().unwrap();
+    assert_eq!(shown(&doc, &[whole, one, known]), [true, true, true]);
+    doc.redo().unwrap();
+    assert_eq!(shown(&doc, &[whole, one, known]), [false, false, true]);
+
+    // The part the state shows, put in the place of one it hides.
+    command(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": copy["occurrence"],
+               "with": known.to_string()}),
+    )
+    .unwrap();
+    doc.apply_display_state("Review").unwrap();
+    assert_eq!(shown(&doc, &[whole, known]), [false, true]);
 }

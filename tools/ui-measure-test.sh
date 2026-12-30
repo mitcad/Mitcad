@@ -6,10 +6,10 @@
 # check-all sources: app/view/MeasurementWire.cpp app/view/MeasurementWire.hpp
 # check-all sources: app/view/MeasureReadoutOverlay.cpp app/view/MeasureReadoutOverlay.hpp
 # check-all sources: app/view/ViewCube.cpp app/view/ViewCube.hpp app/OcctViewerCubePlace.cpp
-# Measure through the real UI, in the Docked layout, on two cylinders of
-# radius 5, 20 high (Body1 about Z through the origin, Body2 through
-# (30, 40)) and a block 10 x 10 x 20 at (20, -30) (Body3). Axes
-# (mitcad#647):
+# Measure through the real UI, in the Floating layout (four of the five
+# pictures, below, in the Docked one), on two cylinders of radius 5, 20
+# high (Body1 about Z through the origin, Body2 through (30, 40)) and a
+# block 10 x 10 x 20 at (20, -30) (Body3). Axes (mitcad#647):
 #   - A round face: its axis through its centre in the panel, drawn as a
 #     line ("axis lines 1").
 #   - Two round faces: parallel, the surfaces 40 apart, the axes 50; in
@@ -18,11 +18,10 @@
 #   - A round face against the block's top: square to it, no axis
 #     distance.
 #   - Two top rims: the axes' and the centres' distance.
-# The panel's layout (mitcad#1010), in the Docked and the Floating layout
-# at the default width: top to bottom the picks, the result, the history,
-# Close; no control's text clipped, every result row on one line, the
-# numbers of the pair and both groups on one decimal axis with one units'
-# column (mitcad#4540); the pair's values first (the distance, then Δx, Δy
+# The panel's layout (mitcad#1010), at the default width: top to bottom
+# the picks, the result, the history, Close; no control's text clipped,
+# every result row on one line, the numbers of the pair and both groups on
+# one decimal axis with one units' column (mitcad#4540); the pair's values first (the distance, then Δx, Δy
 # and Δz as rows under it, mitcad#1167), then a group per pick titled by
 # its kind; a value copied from its context menu; Close and Esc close it.
 # The history (mitcad#648): folded, unfolded from its header; the three
@@ -30,18 +29,17 @@
 # shown again (its picks back, its lines drawn, no new row); one row copied
 # from its context menu, all rows and Clear from the ⋯ menu. Show Δx Δy
 # Δz in the View, Also show in inches and the history's header as far
-# apart with the history unfolded as folded, the Docked panel's spare
-# height not spread between them (mitcad#5666; in the pictures too). In the
-# Floating layout, after the design is opened again: no rows, then one
-# measurement's row shown again in the next panel.
-# Tools/ui-windows-measure-test.ps1 does the same in the Windows VM.
-# The picks' preference (mitcad#869), on a block extruded to both sides of
-# its shown sketch, from the top: the two corners where the sketch's points
-# lie give the body's vertices; with Sketch Curves and Points the two
-# sketch points. Each distance's line has two end marks; a sketch corner
-# against the line that ends there is a zero distance with one end mark and
-# no line (mitcad#2989). Two vertices' and two sketch points' distance is
-# named Distance, a point and a line's Minimum distance (mitcad#3611).
+# apart with the history unfolded as folded, a panel's spare height not
+# spread between them (mitcad#5666; in the pictures too). After the design
+# is opened again: no rows, then one measurement's row shown again in the
+# next panel.
+# The picks' preference (mitcad#869), on a block extruded to both sides of its
+# shown sketch, from the top: the two corners where the sketch's points lie
+# give the body's vertices; with Sketch Curves and Points the two sketch
+# points. Each distance's line has two end marks; a sketch corner against the
+# line that ends there is a zero distance with one end mark and no line
+# (mitcad#2989). Two vertices' and two sketch points' distance is named
+# Distance, a point and a line's Minimum distance (mitcad#3611).
 #
 # At the Floating card's default width, two top discs: their Total boundary
 # length, the longest name, wrapped inside the name column or on one line,
@@ -59,18 +57,19 @@
 # and letters are clear of every card (mitcad#5669, "Orientation cube axes
 # clear of the cards"), in the Floating picture too.
 # With both round faces picked, Selection 2 takes the picks with the
-# accent fill and says Selecting… in the Docked and the Floating layout
-# (mitcad#5732), checked in the run without pictures too (mitcad#5767), and
-# in the dark theme in the picture run.
+# accent fill and says Selecting… (mitcad#5732), checked in the run without
+# pictures too (mitcad#5767), and in the picture run in the Docked layout,
+# light and dark, and in the Floating one.
 #
 # With a picture's path, the pictures are taken at the end in a window high
 # enough for Measure's whole page unscrolled (mitcad#5504): both picks'
 # groups and the history under them in sight, every callout clear of the
-# view's controls. The two round faces (the picture's path), the history
+# view's controls. All are in the Docked layout but <name>-floating.png
+# (mitcad#7721). The two round faces (the picture's path), the history
 # unfolded with the first measurement shown again and the pointer on the
 # second row (<name>-history.png: the selected and the hovered row's bands
-# in the light theme, mitcad#5767), the
-# two discs in the Floating layout (<name>-floating.png), the two round
+# in the light theme, mitcad#5767), the two discs in the Floating layout at
+# the card's default width (<name>-floating.png), the two round
 # faces in the dark theme (<name>-dark.png) and there the history
 # unfolded, its first row shown again and the pointer on the second, so
 # that the selected and the hovered row's bands show in the dark theme
@@ -85,7 +84,7 @@ SHOT=${1:-}
 # The pictures' tall window needs a higher screen than the default 1000
 # (mitcad#5504); the steps before them keep the 1280 x 800 window.
 if [ -n "$SHOT" ]; then
-  UI_SCREEN_HEIGHT=1400
+  UI_SCREEN_HEIGHT=1500
 fi
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-measure.XXXXXX)
@@ -248,9 +247,12 @@ expect_all_in_sight() {
 }
 
 # tall_window: the pictures' window (mitcad#5504), high enough for Measure's
-# whole page unscrolled, which the 800 px window scrolls away.
+# whole page unscrolled, which the 800 px window scrolls away: the Docked
+# panel's with the history unfolded, and the Floating card's, which has
+# only the room between the orientation cube and the message band
+# (mitcad#7613).
 tall_window() {
-  ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1280 1360
+  ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1280 1460
   ui_sync
   eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
 }
@@ -377,7 +379,7 @@ ui_expect_new "Panel Measure result 2 Axis direction at" "its rows laid out"
 # mitcad#5732 were the only ones, and a check without a picture's path
 # never ran them).
 ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
-  "Selection 2 takes the picks: the accent fill, Selecting… (Docked)"
+  "Selection 2 takes the picks: the accent fill, Selecting…"
 ui_expect_new "Measure history at" "the history under the result"
 grep -F "Measure history at " "$UI_LOG" | tail -1 | grep -q "(folded)$" || ui_fail "the history is not folded"
 echo "ok   the history folded"
@@ -446,7 +448,7 @@ grep "Measure history row 1: " "$UI_LOG" | tail -1 | grep -q ", Axis distance 50
   ui_fail "row 1 has no axis distance"
 ui_expect_new "Measure history row 1 out of sight" "the history folded as the panel opens"
 ui_expect_new "Measure history at" "its header laid out"
-# No result yet: the Docked panel has spare height, which went between
+# No result yet: a panel with spare height (Docked) had it go between
 # the rows under the result when the History unfolded (mitcad#5666).
 row_gaps
 FOLDED_GAPS=$ROW_GAPS
@@ -690,8 +692,10 @@ if [ -n "$SHOT" ]; then
   # picks' groups with every row and the history under them in sight, and
   # every callout in the view clear of the view's controls.
   ui_stop_app
-  # Docked, as tools/ui-measure-pictures-test.sh describes this picture and
-  # the dark ones: a start that names no layout is Floating (mitcad#7356).
+  # Docked, for this picture and its history's, as the dark ones below: the
+  # steps before the pictures run in the Floating layout only, and
+  # <name>-floating.png shows that one (mitcad#7721). A start that names no
+  # layout is Floating (mitcad#7356).
   # The toolbar's icons only, as in a Docked run's own starts.
   ui_icons_only
   ui_start_app --open "$WORK/axes.mitcad" --chrome=docked

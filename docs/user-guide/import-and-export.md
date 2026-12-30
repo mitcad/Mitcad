@@ -316,7 +316,9 @@ it, also after a restart. These are the kinds:
 
 If a remembered folder no longer exists, the dialog starts in the
 design's folder, the project or Documents. Save Copy As of a version
-starts in the design's own folder.
+starts in the design's own folder. Save As and Export can start in the
+folder where the design was first saved instead: turn on [Follow the
+initial folder](files-and-projects.md#open-and-save-as).
 
 #### STEP assemblies
 
@@ -844,6 +846,11 @@ dome of meters, gets a little coarser mesh instead of millions of
 triangles. Faces smaller than approximately 15 cm are not affected. A
 custom deviation applies to every face.
 
+An STL file of more than 2147 MB (approximately 43 million triangles) is
+written, but slicers on Windows cannot read it and can say that it has no
+geometry. MitCad shows a warning with the size of the file. Choose a
+coarser refinement, or export fewer bodies.
+
 **Send to Slicer** (3D Print › Slice) sends the selected bodies, or every
 visible body, to a slicer ([3D printing](outputs.md#3d-printing)).
 
@@ -995,10 +1002,11 @@ run either again.
 **Export Timeline as Script…** (File › Export…, its type Timeline as a script) writes the design's timeline as a
 script: the parameters, then each feature in timeline order with a
 comment of its name, then checks of the bodies at the end (how many,
-each body's volume and number of faces). Run on an empty design, the
+each body's volume and number of faces). Simulation studies are in the
+script with their settings, without their results. Run on an empty design, the
 script builds the design again and checks that it came out the same.
-Things a script does not build again, such as appearances or image
-references, are listed in the message after the export. A design that
+Things a script does not build again, such as appearances, image
+references or a study that uses a material you made, are listed in the message after the export. A design that
 cannot be written as a script is refused with the reason. The design
 does not change. From the command line, `mitcad-cli export-script
 <design> [out.json]` writes the same script.
@@ -1059,8 +1067,10 @@ too, for that feature's component. The bodies stay exactly as the
 timeline leaves them, as bodies of one new base feature, with their names,
 colors, appearances (single faces' too, and the faces an appearance
 given to a Timeline feature paints: they keep it as their own), materials,
-visibility and properties; with **Flatten**, each placed copy's body keeps the
-properties of the body it was placed from. The
+visibility, print orientations and properties. The pieces of a body that
+was split for the print bed lie on the bed as before, too. With
+**Flatten**, each placed copy's body keeps the properties of the body it
+was placed from. The
 sketches, the construction planes, axes and points and the modeling
 features go. The parameters stay.
 
@@ -1077,17 +1087,63 @@ history back.
   comments, selection sets, decals and drawing views. The component's own
   joints, rigid groups, patterns of components and placements stay, and so
   do the construction planes and sketches a joint stands on.
+- A body that came into the component from elsewhere in the design (Create
+  Components from Bodies, or moved into it) is taken out there. A feature
+  that used it before that, such as a Combine with Keep Tools, keeps its
+  result. When the step that would have brought it in is suppressed or after
+  the timeline marker, the body stays where it is. With **Flatten** the same
+  is true of a body that a component inside took in.
+- A body that another component made from one of the bodies (a derived
+  copy, the result of a Combine) keeps what you set on its faces: their
+  appearances and filament materials and its print bed face.
+- A cut of another component or of the design leaves the new bodies alone
+  as it left the old ones. A body that a **Combine** outside the component
+  used up, with **Keep Tools** off, is kept for that Combine. Where this
+  cannot be done, MitCad says why and changes nothing. So it does when a
+  feature that stays, a Combine of the design for one, uses a body that a
+  later feature of the component used up: that body is not there any more.
+- A feature outside the component that uses a body without changing it, such
+  as a **Combine** with **Keep Tools** on, a derived body or a sketch on its
+  face, uses the new body from then on. When a later feature changed the body,
+  that would change the result, so MitCad says so and keeps the history. A
+  change elsewhere on the body does not matter to a sketch, a joint or
+  construction geometry on a face that stayed as it was. To discard the
+  history all the same, drag the feature that uses the body to a place after
+  the change in the Timeline, if it may use the changed body. The same goes
+  for the component's own joints and patterns of components on a face or an
+  edge of its own body. **Flatten** removes those, so it can be chosen all the
+  same.
 - Left alone: a linked or library component (its history is its file's;
-  the command is not offered on it), BUILD parts, and sheet metal bodies,
-  whose flat patterns are built from their features.
+  the command is not offered on it), BUILD parts, with the sketches their
+  lines and sections are drawn in, and sheet metal bodies, whose flat
+  patterns are built from their features.
 
 **Flatten** also takes in the components placed inside: the bodies of
 every visible placement become the component's own bodies, where they
 are now, and the placed components, their joints, rigid groups and
 patterns go. Linked, library, BUILD and sheet metal components stay
-placed where they are. Each body is named after its placement
-(*Bolt:3 Body1*); with **One body per component**, each placement's
-bodies become one body named after it, so fewer objects are drawn.
+placed where they are. A body keeps the material and the appearance it
+showed, also when they came from the default material of the component it
+was in. A joint between two of the components inside that belongs to a
+component outside, such as a Mortise and Tenon of the design, stays in the
+Timeline and works on the new bodies. A hidden component goes with its
+bodies, but a body that something outside needs is kept, hidden: the tool of
+a **Combine** with **Keep Tools** on, for one, a derived body, or a body that
+such a joint connects. Flatten is not available while a cut across components
+changes a component inside, when a cut machines one placement of a component
+whose other placements are all inside (the cut would then change the
+component itself), when a component inside was changed or moved after such a
+joint or after another feature outside that uses its body, when a component
+inside was changed or moved after a feature of a sheet metal body or a BUILD
+part used it (a **Combine** with **Keep Tools** on that cuts the sheet with
+it, for one), or when a component outside is the mirror image of one inside.
+That holds for a component that stays placed too: its moves go, so a feature
+or a cut that used it before a move would find it at its later place. To
+flatten all the same, drag the feature that uses the component to a place
+after the move in the Timeline, if it may use the component there. Each body
+is named after its placement (*Bolt:3 Body1*); with **One body per
+component**, each placement's bodies become one body named after it, so fewer
+objects are drawn.
 Flatten changes the structure, it does not make the design faster: a
 component placed many times is stored and drawn once, and flattened it is
 stored and drawn once per placement, so the design can get larger and
@@ -1157,8 +1213,12 @@ compares the bodies with the file's bodies. A feature that MitCad
 cannot replay is imported as a base feature of the file's bodies at its
 place. The timeline continues on those bodies. Thus the result always
 has the file's geometry. Ribs and webs are always imported in this way.
-This holds for **File › Open**, Import and `mitcad-cli import-f3d`
-without options. `--no-verify` and `--no-fallback` turn parts of it off
+This holds for **Preserve geometry**, the default of **File › Open** and
+Import, and for `mitcad-cli import-f3d` without options. With **Preserve
+parametric history** the features stay editable instead ([Preserve
+geometry or Preserve parametric
+history](#preserve-geometry-or-preserve-parametric-history)).
+`--no-verify` and `--no-fallback` turn parts of it off
 ([Command line](command-line.md#command-line)).
 
 Components and occurrences are imported at the file's placements.
@@ -1329,6 +1389,54 @@ in the file. How well real designs import:
 shows what was imported in which way: [Reading an imported
 timeline](#reading-an-imported-timeline).
 
+### Preserve geometry or Preserve parametric history
+
+**File › Open** and Import ask in the **Import Design** dialog what
+becomes of the features that do not rebuild as in the file. The dialog
+opens for a file that can have a feature history: `.f3d`, `.f3z`, `.ipt`,
+`.sldprt`, `.FCStd`, `.sc` and `.solidcraft`. For an `.iam` assembly the
+two choices are in the **Import Assembly** dialog, under **Components
+with their design history**. When you import two or more files at once,
+the dialog asks once for all of them.
+
+- **Preserve geometry** (the default): a feature that does not rebuild as
+  in the file is replaced by the body stored in the file. The shape is
+  kept, but that feature can no longer be edited. This is what the
+  sections on each format describe. A SolidCraft design stores no bodies:
+  a feature that does not build is a placeholder.
+- **Preserve parametric history**: the feature stays in the timeline, at
+  its place, with its inputs, parameters and expressions. No stored body
+  takes its place. The geometry may be incomplete until you repair the
+  features.
+
+With **Preserve parametric history**:
+
+- A feature that does not build is red in the timeline, and its tooltip
+  and the import report give the reason. The features after it stay too.
+  Those that need its result fail until it builds. Features that do not
+  need it are built.
+- To repair a feature, right-click it and select **Edit Feature**. Change
+  the input that does not work, for example a radius that is too large.
+  The features after it are built again. **Recompute All** builds the
+  whole timeline again.
+- A feature that builds, but not to the file's result, stays with its own
+  result and a note.
+- An input that MitCad cannot find on the model is shown as missing.
+  MitCad does not use another face or edge in its place. Pick the face or
+  edge again in **Edit Feature**.
+- A feature that MitCad cannot read is a placeholder with its name and
+  the reason. So is a feature that the import did not get to, because you
+  stopped the import or the geometry kernel did not return.
+- Features suppressed or rolled back in the file stay so. Bodies that the
+  file has without a history (base features, plain shapes) come in as
+  they are.
+- In an assembly, a part whose history cannot be replayed at all stays an
+  empty component, and the report says why.
+
+A design opened with `--open` or through MCP is imported with **Preserve
+geometry**. On the command line, `--preserve-history` selects **Preserve
+parametric history** ([Command line](command-line.md#command-line)).
+
 ### Reading an imported timeline
 
 The `.f3d`, `.ipt` and FreeCAD imports leave marks on the timeline for
@@ -1368,8 +1476,10 @@ its report. These are the marks:
   history"). The timeline marker is before it, as in the file. Move the
   marker past it to build it. Where its definition was not imported, it
   is a placeholder that says why.
-- **Red:** a feature that failed in MitCad, as anywhere else. Only
-  these count in "n failed". The yellow "n warnings" beside it lists
+- **Red:** a feature that failed in MitCad, as anywhere else. An import
+  with [Preserve parametric
+  history](#preserve-geometry-or-preserve-parametric-history) leaves the
+  features that do not build yet so. Only these count in "n failed". The yellow "n warnings" beside it lists
   the features that built with warnings. A click on it goes to them.
 
 If you edit such a feature so that it still builds, its note goes
@@ -1476,7 +1586,9 @@ Each feature is compared with the bodies that the file stored after it.
 Some features cannot be replayed: a face draft, a shell, sheet metal,
 or a mirror that MitCad does not reproduce. Such a feature is imported
 as the bodies that the file stored after it, a base feature. Thus the
-final bodies are always the file's.
+final bodies are always the file's. This holds for **Preserve geometry**, the
+default ([Preserve geometry or Preserve parametric
+history](#preserve-geometry-or-preserve-parametric-history)).
 
 When such a base feature stands in for a sheet-metal feature, the
 body after it is often no longer sheet metal: the stored body adds a
@@ -1592,6 +1704,9 @@ edit. With the option off, each part is imported as the bodies that its
 file stores, one base feature per part. This is much faster for large
 assemblies. MitCad remembers the selection for the next assembly.
 `--open` and the other ways that do not ask use the last selection.
+With the option on, the dialog also asks what becomes of the features
+that do not rebuild ([Preserve geometry or Preserve parametric
+history](#preserve-geometry-or-preserve-parametric-history)).
 
 With the history, the progress dialog shows the part that MitCad
 imports (component 3 of 7) and the timeline item that it replays. The replay
@@ -2040,7 +2155,10 @@ the parts that MitCad can rebuild:
   layout part) comes in as its sketches; the import report says that it
   makes no body, and its keeping none is not counted as a fault.
 - Any other part comes in as the bodies it keeps, one base feature named
-  after the file. The import report says why its feature history was
+  after the file. With [Preserve parametric
+  history](#preserve-geometry-or-preserve-parametric-history) its features
+  come in instead, those that MitCad does not read as placeholders, when
+  the file's feature tree can be read. The import report says why its feature history was
   not used, in its summary and as a warning: the file keeps no feature
   tree for the configuration, the feature tree of parts of its version
   is not read yet, the history has no feature that makes a body, some

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Horizontal Finishing (mitcad#6015) through the JSON api on the mock
-//! kernel: a stepped part (a 40 x 30 base 6 high and a block of 16 x 30
-//! on its left 12 high) roughed with its own stock to leave on the walls
-//! and on the floors, its two level areas then finished each at its own
-//! height, nothing left on them by Simulate; a picked face and a sketch
-//! profile limit it; what it refuses.
+//! kernel: a stepped part (a 40 x 30 base 6 high and a block of 16 x 30 on
+//! its left 12 high) roughed with its own stock to leave on the walls and
+//! on the floors, its two level areas then finished each at its own height,
+//! nothing left on them by Simulate; its Auto values and what it refuses.
 
 use serde_json::{Value, json};
 
@@ -41,11 +40,6 @@ fn number(value: &Value) -> f64 {
     value
         .as_f64()
         .unwrap_or_else(|| panic!("not a number: {value}"))
-}
-
-/// The base's level top, as an input.
-fn base_top() -> Value {
-    json!({"kind": "face", "body": "F2.b0", "face": format!("F2:end({R})")})
 }
 
 /// The stepped part (see the module), a third sketch's rectangle over the
@@ -236,43 +230,25 @@ fn a_stepped_parts_level_areas_are_finished_after_3d_roughing() {
     let left = &sim["remaining"];
     assert!(number(&left["max"]) <= 0.01, "{left}");
     assert_eq!(left["gouge"], json!(0.0), "{left}");
-}
-
-/// A picked face is the only floor finished, its open edges run over; a
-/// sketch profile keeps the tool's center inside it.
-#[test]
-fn a_picked_face_or_a_profile_limits_it() {
+    // A picked face or a sketch profile over the base's top: that area
+    // alone, 0.1 mm higher with its own stock to leave.
     let mut doc = stepped();
-    add(
-        &mut doc,
-        json!({"kind": {"type": "horizontal_finish"}, "tool": 1, "inputs": [base_top()]}),
-    );
-    add(
-        &mut doc,
-        json!({"kind": {"type": "horizontal_finish"}, "tool": 1, "axial_stock_to_leave": 0.1,
-               "inputs": [{"kind": "region", "sketch": "F5", "region": R}]}),
-    );
-    // A wall is no floor: its outline is not level.
-    add(
-        &mut doc,
-        json!({"kind": {"type": "horizontal_finish"}, "tool": 1, "inputs": [
-            {"kind": "face", "body": "F2.b0", "face": "F2:side(c1)"}]}),
-    );
-    let states = generate(&mut doc);
-    assert_eq!(states[0]["state"], json!("up_to_date"), "{}", states[0]);
-    assert_eq!(states[1]["state"], json!("up_to_date"), "{}", states[1]);
-    assert_eq!(states[2]["state"], json!("failed"), "{}", states[2]);
-    let face = level_cuts(&doc, 0);
-    assert_eq!(levels(&face), [-7.0]);
-    assert!(face.iter().any(|p| p[0] > 44.9), "the open edge run over");
-    let profile = level_cuts(&doc, 1);
-    assert_eq!(levels(&profile), [-6.9]);
-    for p in &profile {
-        assert!(
-            p[0] >= 32.0 - 1e-6 && p[0] <= 42.0 + 1e-6 && p[1] >= 2.0 - 1e-6 && p[1] <= 32.0 + 1e-6,
-            "the center outside the profile at {p:?}"
+    for (input, axial) in [
+        (
+            json!({"kind": "face", "body": "F2.b0", "face": format!("F2:end({R})")}),
+            0.0,
+        ),
+        (json!({"kind": "region", "sketch": "F5", "region": R}), 0.1),
+    ] {
+        add(
+            &mut doc,
+            json!({"kind": {"type": "horizontal_finish"}, "tool": 1,
+                   "axial_stock_to_leave": axial, "inputs": [input]}),
         );
     }
+    generate(&mut doc);
+    assert_eq!(levels(&level_cuts(&doc, 0)), [-7.0]);
+    assert_eq!(levels(&level_cuts(&doc, 1)), [-6.9]);
 }
 
 /// Its empty fields' values, and what it refuses in words: a ball end

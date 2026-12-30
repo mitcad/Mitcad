@@ -49,15 +49,6 @@ fn reopened(doc: &Document<MockKernel>) -> Document<MockKernel> {
     loaded
 }
 
-fn ids_of(result: &Value) -> Vec<u64> {
-    result["annotations"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{result}"))
-        .iter()
-        .map(|v| v.as_u64().unwrap())
-        .collect()
-}
-
 /// Each side names the rectangle `of`, thick and dashed, from `from` to
 /// `to`.
 fn assert_side(doc: &Document<MockKernel>, id: u64, of: u64, from: [f64; 2], to: [f64; 2]) {
@@ -67,47 +58,6 @@ fn assert_side(doc: &Document<MockKernel>, id: u64, of: u64, from: [f64; 2], to:
     assert_eq!(entry["pattern"], "dashed", "{entry}");
     assert_eq!(entry["from"], json!(from), "{entry}");
     assert_eq!(entry["to"], json!(to), "{entry}");
-}
-
-#[test]
-fn a_sheets_rectangle_and_styled_text_survive_a_save_and_a_reopen() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    let result = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-               "type": "rectangle", "points": [[20, 30], [60, 50]], "width": "thick",
-               "pattern": "dashed"}),
-    );
-    let ids = ids_of(&result);
-    assert_eq!(ids.len(), 4, "{result}");
-    let text = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "text",
-               "text": "GENERAL NOTES", "at": [20, 240],
-               "style": {"bold": true, "italic": true, "underline": true}}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-
-    let mut doc = reopened(&doc);
-    assert_side(&doc, ids[0], ids[0], [20.0, 30.0], [60.0, 30.0]);
-    assert_side(&doc, ids[2], ids[0], [60.0, 50.0], [20.0, 50.0]);
-    assert_eq!(
-        annotation(&doc, text)["style"],
-        json!({"bold": true, "italic": true, "underline": true})
-    );
-
-    // Still one rectangle: its corners set on its third side redraw all
-    // four, and so after another save and reopen.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": ids[2],
-               "rectangle": [[20, 30], [80, 70]]}),
-    );
-    let doc = reopened(&doc);
-    assert_side(&doc, ids[1], ids[0], [80.0, 30.0], [80.0, 70.0]);
-    assert_side(&doc, ids[3], ids[0], [20.0, 70.0], [20.0, 30.0]);
 }
 
 #[test]

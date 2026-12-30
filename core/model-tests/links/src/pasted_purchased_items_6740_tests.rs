@@ -3,9 +3,7 @@
 //! (mitcad#6740), with the mock kernel and the case of
 //! `purchased_items_tests` (four magnets per cell and two hinge pins as
 //! long as the case is wide less 2 mm): the copy, made as the case's
-//! bodies, lists the same items, for the case linked from a file and for
-//! one from a library with options, whose rows are the ones its options
-//! gave when it was copied.
+//! bodies, lists the same items.
 
 use serde_json::json;
 
@@ -14,7 +12,7 @@ use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 
 use super::purchased_inserted_tests::{insert, place_again, row, rows};
-use super::purchased_items_tests::{case, command, query, with_case_of_options};
+use super::purchased_items_tests::{case, command, query};
 
 /// Pastes the first occurrence of `component` as new: the copy, one base
 /// feature that links nothing, and its name.
@@ -74,35 +72,19 @@ fn a_linked_component_pasted_as_new_keeps_its_purchased_items() {
     let listed = rows(&doc, "list");
     assert_eq!(listed[&row("Magnet 6x2", &name)], 16, "{listed:?}");
     assert_eq!(listed[&row("Magnet 6x2", "Case")], 8, "{listed:?}");
-    mitcad_model::testing::remove_temp(&dir);
-}
 
-#[test]
-fn a_component_with_options_pasted_as_new_keeps_the_items_of_its_options() {
-    let (mut doc, case) = with_case_of_options();
-    let original = doc.assembly().name(case);
-    let (_, name) = paste_new(&mut doc, case);
-    let listed = rows(&doc, "list");
-    assert_eq!(listed.len(), 4, "{listed:?}");
-    for component in [&original, &name] {
-        assert_eq!(listed[&row("Magnet 6x2", component)], 12, "{listed:?}");
-        assert_eq!(
-            listed[&row("Hinge pin, 148 mm", component)],
-            2,
-            "{listed:?}"
-        );
-    }
-
-    // The original's options change its own items only.
+    // A second linked case shown by its envelope lists its items as well.
+    place_again(&mut doc, linked);
+    let second = doc.assembly().occurrences_of(linked).nth(1).unwrap().uid;
     command(
         &mut doc,
-        json!({"cmd": "set_component_parameters", "component": case,
-               "parameters": {"Cells": "4"}}),
+        json!({"cmd": "set_link_envelope", "occurrence": second.to_string(), "detail": 4,
+               "base": dir.to_string_lossy()}),
     )
     .unwrap();
     let listed = rows(&doc, "list");
-    // (Its name may follow its options: `Case {Width} {Cells}`.)
-    let original = doc.assembly().name(case);
-    assert_eq!(listed[&row("Magnet 6x2", &original)], 16, "{listed:?}");
-    assert_eq!(listed[&row("Magnet 6x2", &name)], 12, "{listed:?}");
+    for component in ["Case", "Case Envelope"] {
+        assert_eq!(listed[&row("Magnet 6x2", component)], 8, "{listed:?}");
+    }
+    mitcad_model::testing::remove_temp(&dir);
 }

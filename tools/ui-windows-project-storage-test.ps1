@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/ProjectStorage.cpp app/files/ProjectDialogs.cpp app/files/ProjectSettings.cpp tools/ui-scripts/project-storage.mitcad-ui tools/ui-scripts/panel-message-top.json
 # check-all sources: app/files/MainWindowProjects.cpp app/cloud/MainWindowCloud.cpp app/MainWindowStart.cpp app/files/StartAddCard.cpp
-# A project's Storage as one control (mitcad#2628) in the build VM, as
-# tools/ui-project-storage-test.sh on Linux, against the stand-in for the
-# service that mitcad-cli serves (cloud test-server), by the shared steps
-# tools/ui-scripts/project-storage.mitcad-ui: New Project and Project
-# Settings offer Local and Git while MitCad Cloud is off and MitCad Cloud
-# too once it is on; New Project's MitCad Cloud opens its card; Project
+# A project's Storage as one control (mitcad#2628) in the build VM, against
+# the stand-in for the service that mitcad-cli serves (cloud test-server), by
+# the shared steps tools/ui-scripts/project-storage.mitcad-ui: New Project and
+# Project Settings offer Local and Git while MitCad Cloud is off and MitCad
+# Cloud too once it is on; New Project's MitCad Cloud opens its card; Project
 # Settings' change Local -> MitCad Cloud opens the card's move form.
 #
 # The test's folders are under the system's temporary folder, outside any git

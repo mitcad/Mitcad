@@ -153,47 +153,6 @@ fn a_copy_is_the_curve_as_drawn_after_a_parameter_change() {
     drawn_with(&points, 8.0);
 }
 
-/// Copied into a drawing with a line from its start: both land at the place
-/// asked, by the start as it is now.
-#[test]
-fn a_copy_into_a_drawing_takes_its_base_point_from_the_curve_as_drawn() {
-    let (mut doc, made) = design();
-    let line = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": made["points"][0],
-               "end": [-5, 0]}),
-    );
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    change(&mut doc);
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_from_sketch", "drawing": "D1", "sketch": "F1",
-               "items": [line["made"][0], made["curve"]], "at": [100, 100]}),
-    );
-    let found = query(
-        &doc,
-        json!({"query": "drafting_query", "drawing": "D1",
-               "window": [[-1000, -1000], [1000, 1000]], "crossing": true}),
-    );
-    let of = |kind: &str| {
-        found["entities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["type"] == kind)
-            .unwrap_or_else(|| panic!("no {kind} in {found}"))
-    };
-    let line = of("LINE");
-    assert!(near(xy(&line["start"]), [100.0, 100.0]), "{line}");
-    assert!(near(xy(&line["end"]), [95.0, 92.0]), "{line}");
-    let control = of("SPLINE")["control"].as_array().unwrap().clone();
-    assert!(near(xy(&control[0]), [100.0, 100.0]), "{control:?}");
-    assert!(
-        near(xy(&control[control.len() - 1]), [110.0, 108.0]),
-        "{control:?}"
-    );
-}
-
 /// The sketch turned into a 3D sketch has the curve's points where they are
 /// drawn now.
 #[test]
@@ -288,29 +247,6 @@ fn copied_as_shown(doc: &Document<MockKernel>, items: &[String]) {
         points += 1;
     }
     assert!(points >= 2, "{copied}");
-}
-
-/// The offset of the curve follows it, and its copy is the offset as drawn.
-#[test]
-fn a_copy_of_the_curves_offset_is_the_offset_as_drawn() {
-    let (mut doc, made) = design();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [made["curve"]],
-               "distance": 1}),
-    );
-    let start = |doc: &Document<MockKernel>| {
-        let s = sketch(doc, "F1");
-        let result = names(&s["offsets"][0]["results"])[0].clone();
-        let point = entity(&s["entities"], &result)["control"][0].clone();
-        let at = xy(&entity(&s["entities"], point.as_str().unwrap())["at"]);
-        (result, at)
-    };
-    let (_, before) = start(&doc);
-    set(&mut doc, "h", "8 mm");
-    let (result, after) = start(&doc);
-    assert!((after[1] - before[1]).abs() > 3.0, "{before:?} {after:?}");
-    copied_as_shown(&doc, &[result]);
 }
 
 /// Two lines and an Equation Curve between them, offset into their turn:

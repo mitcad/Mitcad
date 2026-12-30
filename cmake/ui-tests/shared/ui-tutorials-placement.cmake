@@ -4,7 +4,8 @@
 # introduction, at the left, at the right with a step whose Browser row is
 # picked there, centred for the review, at the right for the next step; in
 # the Floating and the Docked layout, animated, and in the Floating layout
-# once more at once with reduced motion. Leave Tutorial in sight in every
+# once more at once with reduced motion; at the right beside an open drawing
+# (Floating), in a narrow window under the Drawings card (mitcad#7743). Leave Tutorial in sight in every
 # place, the page never loaded again, the pane back at the left when the
 # tutorial is left. Three runs of the application, each stopped after 300 s
 # (ui-tutorials-test.py's RUN_TIMEOUT). Linux and Windows; only where the

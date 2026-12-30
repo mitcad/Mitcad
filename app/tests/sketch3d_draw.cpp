@@ -638,6 +638,14 @@ void curveTests() {
   const QStringList one{QStringLiteral("c6")};
   CHECK(continuedCurve(model, one, QStringLiteral("p4"), {0, 0, 0}) == QStringLiteral("c6"));
   CHECK(continuedCurve(model, QStringList(), p2, {50, 0, 0}).isEmpty());
+  // mitcad#7918: with a line or an arc there is a curve to continue; a
+  // sketch whose only curve is a reference has none, so that Tangent Arc
+  // draws the line it continues first.
+  CHECK(hasContinuableCurve(model));
+  Sketch3dModel linked = model;
+  linked.curves.resize(1);
+  linked.curves.front().type = QStringLiteral("reference");
+  CHECK(!hasContinuableCurve(linked));
 }
 
 // mitcad#1550: the plane-bound shapes' geometry on the frame planes and

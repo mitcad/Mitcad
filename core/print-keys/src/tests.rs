@@ -912,3 +912,43 @@ fn the_bed_surface_is_the_bambu_family_s_bed_type() {
     assert!(write(def("bed_type"), QidiStudio, &adhesive, &no_context).is_err());
     assert!(read_text(def("bed_type"), BambuStudio, "Default Plate", &no_context).is_err());
 }
+
+/// mitcad#7719: at 100 % sparse infill a pattern that lays top surfaces
+/// works and no other, and every slicer but Cura is held to it. Each that
+/// works can be written to every slicer held to the rule.
+#[test]
+fn full_infill_takes_the_top_surface_patterns() {
+    let works = [
+        "rectilinear",
+        "alignedrectilinear",
+        "concentric",
+        "hilbertcurve",
+        "archimedeanchords",
+        "octagramspiral",
+    ];
+    let limited: Vec<Dialect> = Dialect::ALL
+        .into_iter()
+        .filter(|d| full_infill::limits(*d))
+        .collect();
+    assert_eq!(limited, [BambuStudio, OrcaSlicer, QidiStudio, PrusaSlicer]);
+    let pattern = def(full_infill::PATTERN);
+    let mut found = 0;
+    for choice in pattern.kind.choice_values() {
+        let expected = works.contains(&choice);
+        assert_eq!(full_infill::works(choice), expected, "{choice}");
+        if !expected {
+            continue;
+        }
+        found += 1;
+        for dialect in &limited {
+            let written = write(pattern, *dialect, &Value::Text(choice.into()), &no_context);
+            assert!(written.is_ok(), "{choice} to {dialect}");
+        }
+    }
+    assert_eq!(found, works.len());
+    assert!(full_infill::works(full_infill::STAND_IN));
+    let density = read_with(full_infill::DENSITY, PrusaSlicer, "100%", &[]);
+    assert!(full_infill::is_full_value(&density));
+    let density = read_with(full_infill::DENSITY, PrusaSlicer, "99%", &[]);
+    assert!(!full_infill::is_full_value(&density));
+}

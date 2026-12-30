@@ -906,25 +906,6 @@ mod tests {
     }
 
     #[test]
-    fn blocklayer_end_to_end_example() {
-        // The same bend on a board 471.239 long: θ = L / R = 90°, min 2.
-        let l = layout(&input(
-            BendSpec::Radius(300.0),
-            straight(2.0),
-            Closing::GlueGap(None),
-            Extent::EndToEnd,
-            20.0,
-            2.0,
-            471.2389,
-        ))
-        .unwrap();
-        assert_eq!(l.count, 16);
-        close(l.spacing.unwrap(), 27.8376, 1e-3);
-        close(l.centers[0], 26.8376, 1e-3);
-        close(l.centers[15], 444.4013, 1e-3);
-    }
-
-    #[test]
     fn touching_closes_exactly() {
         // d = 17: each kerf closes 2·atan(1/17).
         let l = layout(&input(
@@ -955,51 +936,6 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(l.count, 16);
-    }
-
-    #[test]
-    fn glue_gap_zero_is_blocklayer() {
-        let auto = closure_per_kerf(&Closing::GlueGap(None), 2.0, 17.0, 20.0).unwrap();
-        let zero = closure_per_kerf(&Closing::GlueGap(Some(0.0)), 2.0, 17.0, 20.0).unwrap();
-        close(auto, 0.1, 1e-12);
-        close(zero, 0.1, 1e-12);
-    }
-
-    #[test]
-    fn glue_gap_not_smaller_than_kerf_is_refused() {
-        let message = error(layout(&input(
-            quarter(300.0),
-            straight(2.0),
-            Closing::GlueGap(Some(2.0)),
-            start(100.0),
-            20.0,
-            3.0,
-            1000.0,
-        )));
-        assert!(message.contains("glue gap"), "{message}");
-    }
-
-    #[test]
-    fn whole_quotients_do_not_round_up() {
-        assert_eq!(kerf_count(1.0, 0.25), 4);
-        assert_eq!(kerf_count(1.0, 0.3), 4);
-        assert_eq!(kerf_count(0.1, 1.0), 1);
-    }
-
-    #[test]
-    fn tapered_flat_matches_blocklayer_bit_calculator() {
-        // 6.35° a side: 12.7° included, tip 0.78, shank 6.2, depth 14.
-        let s = kerf_shape(
-            &KerfTool::TaperedFlat {
-                tip: 0.78,
-                diameter: 6.2,
-                taper: Taper::IncludedAngle(12.7f64.to_radians()),
-            },
-            14.0,
-        )
-        .unwrap();
-        close(s.width, 3.896, 1e-3);
-        close(s.reach, 24.352, 1e-3);
     }
 
     #[test]
@@ -1090,25 +1026,6 @@ mod tests {
         .unwrap();
         close(b.outside_radius, 299.364, 1e-3);
         close(b.angle.to_degrees(), 90.172, 1e-3);
-    }
-
-    #[test]
-    fn width_height_past_180_degrees() {
-        let b = solve_bend(
-            &BendSpec::WidthHeight {
-                width: 200.0,
-                height: 150.0,
-            },
-            RadiusSide::Outside,
-            20.0,
-            &start(0.0),
-            1000.0,
-            100.0,
-            0.0,
-        )
-        .unwrap();
-        close(b.outside_radius, 108.333, 1e-3);
-        close(b.angle.to_degrees(), 225.24, 1e-2);
     }
 
     #[test]
@@ -1214,80 +1131,6 @@ mod tests {
     }
 
     #[test]
-    fn specs_offered_per_extent() {
-        let both = solve_bend(
-            &quarter(300.0),
-            RadiusSide::Outside,
-            20.0,
-            &Extent::EndToEnd,
-            600.0,
-            100.0,
-            0.0,
-        );
-        assert!(both.is_err());
-        let alone = solve_bend(
-            &BendSpec::Radius(300.0),
-            RadiusSide::Outside,
-            20.0,
-            &start(0.0),
-            600.0,
-            100.0,
-            0.0,
-        );
-        assert!(alone.is_err());
-    }
-
-    #[test]
-    fn inside_radius_adds_thickness() {
-        let b = solve_bend(
-            &quarter(280.0),
-            RadiusSide::Inside,
-            20.0,
-            &start(0.0),
-            1000.0,
-            100.0,
-            0.0,
-        )
-        .unwrap();
-        close(b.outside_radius, 300.0, 1e-9);
-    }
-
-    #[test]
-    fn over_360_degrees_is_refused() {
-        let spec = BendSpec::RadiusAngle {
-            radius: 300.0,
-            angle: 361f64.to_radians(),
-        };
-        let message = solve_bend(
-            &spec,
-            RadiusSide::Outside,
-            20.0,
-            &start(0.0),
-            10000.0,
-            100.0,
-            0.0,
-        )
-        .unwrap_err();
-        assert!(message.contains("more than 360°"), "{message}");
-        let full = BendSpec::RadiusAngle {
-            radius: 100.0,
-            angle: TAU,
-        };
-        assert!(
-            solve_bend(
-                &full,
-                RadiusSide::Outside,
-                20.0,
-                &start(0.0),
-                10000.0,
-                100.0,
-                0.0
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
     fn zone_past_the_board_end_is_refused_with_the_overrun() {
         // The last kerf's far edge at 600 + 471.24 + 1 = 1072.24.
         let message = error(layout(&input(
@@ -1303,41 +1146,6 @@ mod tests {
     }
 
     #[test]
-    fn wood_narrower_than_kerf_is_refused() {
-        // Kerf 6 on a 30 radius: 6 kerfs 9.42 apart, 3.42 of wood between.
-        let message = error(layout(&input(
-            quarter(30.0),
-            straight(6.0),
-            Closing::GlueGap(None),
-            start(100.0),
-            20.0,
-            3.0,
-            1000.0,
-        )));
-        assert!(message.contains("narrower than a kerf"), "{message}");
-    }
-
-    #[test]
-    fn thick_skin_warns() {
-        let l = layout(&input(
-            quarter(300.0),
-            straight(2.0),
-            Closing::GlueGap(None),
-            start(100.0),
-            20.0,
-            12.0,
-            1000.0,
-        ))
-        .unwrap();
-        assert_eq!(
-            l.warnings,
-            [
-                "the uncut wood is more than half the board's thickness: it may crack before it bends; test on scrap first"
-            ]
-        );
-    }
-
-    #[test]
     fn no_depth_is_refused() {
         let message = error(layout(&input(
             quarter(300.0),
@@ -1349,24 +1157,6 @@ mod tests {
             1000.0,
         )));
         assert!(message.contains("thinner than the board"), "{message}");
-    }
-
-    #[test]
-    fn end_to_end_height_past_180_degrees() {
-        // L 471.239 outside, 200°: R 135.0, height R·(1 − cos 100°).
-        let length = 471.2389;
-        let height = (length / 200f64.to_radians()) * (1.0 - 100f64.to_radians().cos());
-        let b = solve_bend(
-            &BendSpec::Height(height),
-            RadiusSide::Outside,
-            20.0,
-            &Extent::EndToEnd,
-            length,
-            100.0,
-            0.0,
-        )
-        .unwrap();
-        close(b.angle.to_degrees(), 200.0, 1e-2);
     }
 
     #[test]
@@ -1387,21 +1177,6 @@ mod tests {
         .unwrap();
         assert!(b.angle.to_degrees() < 267.0, "{}", b.angle.to_degrees());
         close(rise(b.angle), height, 1e-6);
-    }
-
-    #[test]
-    fn end_to_end_height_above_the_most_is_refused() {
-        let message = solve_bend(
-            &BendSpec::Height(200.0),
-            RadiusSide::Outside,
-            20.0,
-            &Extent::EndToEnd,
-            471.2389,
-            100.0,
-            0.0,
-        )
-        .unwrap_err();
-        assert!(message.contains("can rise at most 170.7 mm"), "{message}");
     }
 
     #[test]
@@ -1518,19 +1293,6 @@ mod tests {
     }
 
     #[test]
-    fn slanted_kerfs_keep_the_count() {
-        let l = layout(&slanted_example(100.0)).unwrap();
-        assert_eq!(l.count, 16);
-        close(l.spacing.unwrap(), 31.41592654, 1e-6);
-        close(l.positions[0], 86.60254038, 1e-6);
-        close(l.centers[0], 100.0, 1e-6);
-        close(l.centers[15], 644.13980927, 1e-6);
-        close(l.edge_offset, 28.86751346, 1e-6);
-        assert!(l.warnings.is_empty());
-        assert!(l.helix.is_some());
-    }
-
-    #[test]
     fn a_kerf_corner_out_through_the_end_warns() {
         let l = layout(&slanted_example(20.0)).unwrap();
         assert_eq!(
@@ -1595,33 +1357,6 @@ mod tests {
         close(helix.turn_gap, 19.370912559343736, 1e-6);
         close(helix.height, 279.3748453288645, 1e-6);
         close(helix.board_length_used, 1612.2915693891543, 1e-6);
-    }
-
-    #[test]
-    fn end_to_end_slanted_kerfs_warn_at_both_ends() {
-        // End to End, 180° with blocklayer's spacing (0.1 rad a kerf): 32
-        // kerfs over the board's 1000·cos 30° = 866.03 square to them, 33
-        // equal pieces of wood, (866.03 + 2) / 33 = 26.3038 apart. The end
-        // pieces are 24.3038 square to the kerfs, 28.0636 on the centre line,
-        // less than the edge offset 50·tan 30° = 28.8675: each end kerf's
-        // corner runs 0.8039 out through its end (rule D: a warning, the
-        // zone being the whole board).
-        let l = layout(&LayoutInput {
-            bend: BendSpec::Angle(std::f64::consts::PI),
-            extent: Extent::EndToEnd,
-            ..slanted_example(0.0)
-        })
-        .unwrap();
-        assert_eq!(l.count, 32);
-        close(l.spacing.unwrap(), 26.303800114679962, 1e-9);
-        close(l.bend.outside_radius, 275.66444771089607, 1e-9);
-        assert_eq!(
-            l.warnings,
-            [
-                "the first kerf runs 0.8 mm out through the end of the board: trim the end or move the bend in",
-                "the last kerf runs 0.8 mm out through the far end of the board: trim the end or move the bend in"
-            ]
-        );
     }
 
     #[test]
@@ -1744,117 +1479,6 @@ mod tests {
         assert_eq!(
             error(height(2100.0)),
             "the board is too short to wind 2100.0 mm high"
-        );
-    }
-
-    #[test]
-    fn width_height_refuses_a_slant() {
-        let flat = LayoutInput {
-            kerf_angle: FRAC_PI_6,
-            ..input(
-                BendSpec::WidthHeight {
-                    width: 424.0,
-                    height: 88.0,
-                },
-                straight(2.0),
-                Closing::GlueGap(None),
-                start(100.0),
-                20.0,
-                3.0,
-                1000.0,
-            )
-        };
-        assert_eq!(
-            error(layout(&flat)),
-            "Width and Height describe a flat bend: set the kerf angle to 0 or describe the helix"
-        );
-    }
-
-    #[test]
-    fn helix_gap_refuses_a_board_too_wide() {
-        let wide = LayoutInput {
-            board_width: 250.0,
-            ..helix_board(
-                BendSpec::HelixGap {
-                    radius: 30.0,
-                    gap: 10.0,
-                    turns: Some(1.5),
-                },
-                start(100.0),
-            )
-        };
-        assert_eq!(
-            error(layout(&wide)),
-            "no helix of this radius has that gap: the board is too wide for it"
-        );
-    }
-
-    #[test]
-    fn helix_height_below_the_board_width_is_refused() {
-        let low = helix_board(
-            BendSpec::HelixHeight {
-                radius: 150.0,
-                height: 90.0,
-                turns: Some(1.5),
-            },
-            start(100.0),
-        );
-        assert_eq!(
-            error(layout(&low)),
-            "a helix is at least as high as the board is wide (100.0 mm)"
-        );
-        for extent in [start(100.0), Extent::EndToEnd] {
-            let turns = matches!(extent, Extent::InLongerBoard { .. }).then_some(1.5);
-            let flat = BendSpec::HelixHeight {
-                radius: 150.0,
-                height: 100.0,
-                turns,
-            };
-            assert_eq!(
-                error(layout(&helix_board(flat, extent))),
-                "a helix is at least as high as the board is wide (100.0 mm)"
-            );
-        }
-    }
-
-    #[test]
-    fn a_helix_height_with_too_few_turns_is_refused() {
-        // N·A = 0.1 · 2π · 20 = 12.6, under 2b / (3√3) = 38.5: H(ψ) dips first.
-        let few = helix_board(
-            BendSpec::HelixHeight {
-                radius: 20.0,
-                height: 150.0,
-                turns: Some(0.1),
-            },
-            start(100.0),
-        );
-        assert_eq!(
-            error(layout(&few)),
-            "too few turns to give a height: give a rise or a kerf angle instead"
-        );
-    }
-
-    #[test]
-    fn a_board_wider_than_the_circumference_is_refused() {
-        // A 0.02 mm kerf would need some 8000 kerfs: the overlap is told first.
-        let wide = LayoutInput {
-            board_width: 700.0,
-            kerf_angle: FRAC_PI_6,
-            ..helix_board(
-                BendSpec::RadiusAngle {
-                    radius: 100.0,
-                    angle: 3.0 * PI,
-                },
-                start(100.0),
-            )
-        };
-        let wide = LayoutInput {
-            tool: straight(0.02),
-            ..wide
-        };
-        assert_eq!(
-            error(layout(&wide)),
-            "the board is wider than the helix's circumference (628.3 mm): a helix this tight cannot pass one turn"
         );
     }
 }

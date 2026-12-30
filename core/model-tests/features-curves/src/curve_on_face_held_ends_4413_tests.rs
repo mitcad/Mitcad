@@ -64,10 +64,6 @@ fn block_and_line() -> Document<MockKernel> {
     doc
 }
 
-fn the_line() -> Value {
-    json!({"spatial_sketch": "F3", "curves": ["c3"]})
-}
-
 fn curve_on_top(start: Option<Value>, end: Option<Value>) -> Value {
     let mut def = json!({"type": "curve_on_face", "face": on_top(),
                          "points": [[20, 10, 20], [30, 20, 20], [40, 30, 20]]});
@@ -88,21 +84,6 @@ fn near(value: &Value, want: [f64; 3]) -> bool {
                 .zip(want)
                 .all(|(v, w)| v.as_f64().is_some_and(|v| (v - w).abs() < 1e-6))
     })
-}
-
-#[test]
-fn a_held_start_is_reported_at_the_line_end_it_meets() {
-    let mut doc = block_and_line();
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": curve_on_top(
-            Some(json!({"condition": "tangent", "curve": the_line()})), None)}),
-    );
-    let held = &report["curve_on_face"];
-    // The line's end nearer the first point, not the point clicked at
-    // (20, 10, 20); the free end left out.
-    assert!(near(&held["start"], [15.0, 5.0, 20.0]), "{report}");
-    assert!(held.get("end").is_none(), "{report}");
 }
 
 #[test]

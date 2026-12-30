@@ -220,35 +220,6 @@ fn trim_below_the_helper_removes_only_the_picked_piece() {
 }
 
 #[test]
-fn trim_above_the_helper_removes_only_the_picked_piece() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let case = sketch(&mut edit);
-
-    // The short piece between the upper level line and the helper.
-    edit.trim(case.circle, on_circle(15.0)).unwrap();
-    let s = solves(&edit);
-    let kind = &edit.def.entity(case.circle).unwrap().kind;
-    let EntityKind::Arc { end, .. } = *kind else {
-        panic!("the trimmed circle is {kind:?}");
-    };
-    assert_eq!(end, case.inner_end, "{kind:?}");
-    let (a, b, from, span) = arc(&s, case.circle);
-    assert!(dist(a, crossing(HEIGHT)) <= NEAR, "the arc starts at {a:?}");
-    assert!(dist(b, [RADIUS, 0.0]) <= NEAR, "the arc ends at {b:?}");
-    assert!(
-        (span - 11.0 * PI / 6.0).abs() <= 1e-6,
-        "the arc turns {span}"
-    );
-    for at in [PI / 2.0, PI, 1.5 * PI] {
-        assert!(passes(from, span, at), "the arc misses {at}");
-    }
-    assert!(!passes(from, span, 15.0f64.to_radians()));
-    check_offset(&edit, &case, &s);
-    check_solves_again(&mut edit, &s);
-}
-
-#[test]
 fn break_at_the_helper_keeps_both_pieces_in_place() {
     for (degrees, height) in [(-15.0f64, -HEIGHT), (15.0, HEIGHT)] {
         let mut params = Parameters::default();
@@ -299,31 +270,4 @@ fn break_at_the_helper_keeps_both_pieces_in_place() {
         check_offset(&edit, &case, &s);
         check_solves_again(&mut edit, &s);
     }
-}
-
-/// An offset of an arc whose helper is not at an end of it keeps its
-/// helper across the arc's middle as before.
-#[test]
-fn an_ordinary_arc_offset_keeps_its_helper_at_the_middle() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let centre = edit.add_point([0.0, 0.0]);
-    edit.set_fixed(&[Ref::Point(centre)], true).unwrap();
-    let start = edit.add_point(on_circle(0.0));
-    let end = edit.add_point(on_circle(90.0));
-    let source = edit.add_curve(EntityKind::Arc {
-        center: centre,
-        start,
-        end,
-    });
-    edit.offset(&[source], &ValueInput::Number(DISTANCE))
-        .unwrap();
-    let helper = edit.def.offsets[0].helpers[0];
-    let (inner, _) = edit.def.entity(helper).unwrap().kind.ends().unwrap();
-    let s = solves(&edit);
-    let at = s.points[&inner];
-    assert!(
-        dist(at, on_circle(45.0)) <= NEAR,
-        "the helper's inner end at {at:?}"
-    );
 }

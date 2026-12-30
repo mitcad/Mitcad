@@ -7,10 +7,9 @@
 # check-all sources: tools/ui-scripts/parameters-everywhere.mitcad-ui tools/ui-scripts/parameters-everywhere.json
 # Edit Parameters one click away in every workspace (mitcad#1582, GitHub
 # mitcad/Mitcad#222) through the real UI, the shared input script
-# tools/ui-scripts/parameters-everywhere.mitcad-ui (also run by
-# tools/ui-windows-parameters-everywhere-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/parameters-everywhere.json), in the
-# Floating and then the Docked layout:
+# tools/ui-scripts/parameters-everywhere.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/parameters-everywhere.json), in the Floating and then
+# the Docked layout:
 #   - the navigation bar's Edit Parameters opens the parameter table in the
 #     SOLID, BUILD and MAKE workspaces and, as the sketch's entry, in a
 #     sketch, which stays open; the pinned button has one action in the
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameters-everywhere.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameters-everywhere.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameters-everywhere.mitcad-ui

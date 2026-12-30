@@ -22,6 +22,12 @@
 #      and no drop-down; Process's drop-down closed with Escape ends its
 #      editor, and a second process made there (New › Process, undone after)
 #      leaves Standard to choose: it is set and ends the editor (mitcad#827).
+#   3. Property Sets of Body2, which prints 100 % infill in Gyroid from the
+#      start (mitcad#7761): nothing is changed and the pattern's row warns.
+#      100 % typed in Own settings sets Rectilinear with it and grays Gyroid
+#      in the list of the patterns; one undo takes both back. Concentric
+#      stays. (Add..., and a body in an occurrence:
+#      tools/ui-property-sets-nested-infill-test.sh.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-print-settings-properties-test.sh
@@ -52,8 +58,9 @@ save() {
 }
 
 # The design: a 20 mm box at the origin (Body1) and one beside it, a
-# printer with a long name and the process Standard, both the design's, and
-# a material of the design's own that no body has.
+# printer with a long name and the process Standard, both the design's, a
+# material of the design's own that no body has, and Body2 at 100 % infill
+# in Gyroid, which does not work at it.
 cat > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-10, -10],
@@ -68,7 +75,9 @@ cat > "$WORK/model.json" << 'EOF'
   {"cmd": "set_property", "owner": "C0", "set": "Print Printer", "key": "profile",
    "value": "bench-x-0-4-nozzle"},
   {"cmd": "set_property", "owner": "C0", "set": "Print Process", "key": "profile", "value": "standard"},
-  {"cmd": "create_material", "id": "plate-pla", "name": "Plate PLA", "based_on": "pla"}
+  {"cmd": "create_material", "id": "plate-pla", "name": "Plate PLA", "based_on": "pla"},
+  {"cmd": "set_property", "owner": "F2.b0", "set": "Print Process", "key": "fill_pattern", "value": "gyroid"},
+  {"cmd": "set_property", "owner": "F2.b0", "set": "Print Process", "key": "fill_density", "value": 100}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -195,7 +204,7 @@ ui_expect_new "Property sets row: print Print Process/own_settings = None" "Body
 # short: the table's type-ahead goes to the Own settings row, which brings
 # its pencil into view. Where the rows fit, the pencil was logged with the
 # others when the window opened (since the mark of the right-click).
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 type_ahead_to "Own settings" "Property sets print Print Process/own_settings edit" "$UI_MARK"
 expect_in_value_column "Property sets print Print Process/own_settings edit" "Own settings' pencil in the Value column"
 ui_mark
@@ -224,7 +233,7 @@ ui_step "↺"                                ui_click_logged "Own settings clear
 ui_expect_new "Own setting F1.b0 perimeters = cleared" "cleared"
 ui_expect_new "Property sets row: print Print Process/perimeters = 3 (profile Standard" "the profile's again"
 ui_step "close"                            ui_click_logged "Own settings close"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_step "close"                            ui_click_logged "Property sets close"
 ui_focus_main
 
@@ -236,13 +245,13 @@ ui_expect_new "Context menu: " "its menu opened"
 ui_step "choose Property Sets..."          ui_menu_choose "Property Sets..."
 ui_expect_new "Property sets row: print Print Process/profile = Standard (chosen on" \
   "the design's own process choice"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 # A Value column of about 150 pixels elides the printer's long name: the
 # pencils follow the name as shown and stay inside the column (mitcad#827).
 read -r from to <<< "$(value_column)"
 [ -n "$from" ] && [ -n "$to" ] || ui_fail "the Value column's place is not logged"
 if [ $((to - from)) -gt 150 ]; then
-  dialog=$(xdotool search --onlyvisible --name '^Property Sets$' | head -1)
+  dialog=$(xdotool search --onlyvisible --name '^Property Sets of ' | head -1)
   width=$(xdotool getwindowgeometry --shell "$dialog" | sed -n 's/^WIDTH=//p')
   height=$(xdotool getwindowgeometry --shell "$dialog" | sed -n 's/^HEIGHT=//p')
   ui_mark
@@ -284,7 +293,7 @@ ui_expect_new "Materials opened" "the next left click opens Materials"
 ui_expect_new "Materials close at" "Materials laid out"
 ui_focus_dialog '^Materials$'
 ui_step "close"                            ui_click_logged "Materials close"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 # Each pencil does its own action, where the log places it (mitcad#827).
 expect_in_value_column "Property sets print Print Filament/material edit" "Material's pencil in the Value column"
 ui_mark
@@ -293,7 +302,7 @@ ui_expect_new "Property sets print Print Filament/material edit" "the pencil's c
 ui_expect_new "Materials opened" "Material's pencil opens Materials"
 ui_focus_dialog '^Materials$'
 ui_step "close"                            ui_click_logged "Materials close"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 sleep 0.5
 ui_step "go to Process (type-ahead)"       xdotool type --delay 40 "Process"
 ui_sync
@@ -320,7 +329,7 @@ second=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Profile shown: process "
 ui_expect_new "Property sets row: print Print Process/profile = $second" "Property Sets shows it as the design's"
 ui_focus_dialog '^Processes$'
 ui_step "close"                            ui_click_logged "Processes close"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
 ui_sync
 # Process's drop-down (mitcad#827): closed without a change, the editor
 # ends; another process chosen is set and ends it too.
@@ -362,7 +371,87 @@ ui_expect_new "Undo: " "the choice was one undo step"
 ui_mark
 ui_step "undo the second process"          ui_key ctrl+z
 ui_expect_new "Undo: " "the second process was one undo step"
-ui_focus_dialog '^Property Sets$'
+ui_focus_dialog '^Property Sets of '
+ui_step "close"                            ui_click_logged "Property sets close"
+ui_focus_main
+
+echo "--- 3. Property Sets: 100 % infill keeps to patterns that work at it (mitcad#7761)"
+PATTERN="Property sets row: print Print Process/fill_pattern"
+DENSITY="Property sets row: print Print Process/fill_density"
+ui_mark
+opened=$UI_MARK
+ui_step "right-click Body2"                ui_click_logged "Browser Root/Bodies/Body2" 3
+ui_expect_new "Context menu: " "its menu opened"
+ui_step "choose Property Sets..."          ui_menu_choose "Property Sets..."
+ui_expect_new "$DENSITY = 100 % (body Body2)" "Body2 prints 100 % infill"
+ui_expect_new "$PATTERN = Gyroid (body Body2)" "opening it leaves its pattern"
+ui_expect_new "$PATTERN warns: Gyroid does not work at 100 % infill." "the pattern's row warns"
+ui_expect_new "Property sets close at" "the window laid out"
+ui_focus_dialog '^Property Sets of '
+# The keyboard may still be on Close, clicked above: a click on the first
+# property, which only selects it, gives it to the table.
+first=$(tail -n +$((opened + 1)) "$UI_LOG" | grep -E "Property sets body .* value at " |
+  sed -n '1s/.*\(Property sets body .* value\) at .*/\1/p')
+[ -n "$first" ] || ui_fail "no property of the body in sight"
+ui_step "the first property"               ui_click_logged "$first"
+ui_sync
+# Own settings, 100 % cleared there first: the process's 25 % applies.
+type_ahead_to "Own settings" "Property sets print Print Process/own_settings edit" "$opened"
+ui_mark
+ui_step "Own settings' pencil"             ui_click_logged "Property sets print Print Process/own_settings edit"
+ui_expect_new "Own settings opened: Body2 · Own settings" "Body2's own settings"
+ui_expect_new "Own settings search at" "the form's search"
+ui_focus_dialog ' Own settings$'
+ui_mark
+# The window is the one opened for Body1 and keeps its search: "walls" is
+# replaced.
+ui_step "search 'sparse infill'"           ui_click_logged "Own settings search"
+ui_key ctrl+a
+xdotool type --delay 40 "sparse infill"
+ui_sync
+ui_expect_new "Own settings clear fill_density at" "the search finds the density, set on Body2"
+ui_mark
+ui_step "the density's ↺"                  ui_click_logged "Own settings clear fill_density"
+ui_expect_new "Own setting F2.b0 fill_density = cleared" "cleared"
+ui_expect_new "$DENSITY = 25 % (profile Standard" "the profile's density again"
+ui_expect_new "$PATTERN = Gyroid (body Body2)" "with Gyroid"
+ui_expect_none "$PATTERN warns: " "no warning below 100 %"
+ui_mark
+ui_step "the density: 100"                 ui_click_logged "Own settings field fill_density"
+ui_key ctrl+a
+xdotool type --delay 40 "100"
+ui_key Return
+ui_expect_new "Own setting F2.b0 fill_density = 100 %" "100 % typed"
+ui_expect_new "Own settings note: Rectilinear is now the sparse infill pattern: Gyroid does not work at 100 % infill." \
+  "Rectilinear is set with it and the window says so"
+ui_expect_new "$PATTERN = Rectilinear (body Body2)" "Property Sets shows it"
+ui_expect_new "Setting fill_pattern grayed: " "the pattern's list grays patterns"
+grayed=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Setting fill_pattern grayed: " | tail -1)
+case "$grayed" in
+  *Rectilinear* | *Concentric*) ui_fail "a pattern that works is grayed: $grayed" ;;
+  *Gyroid*) echo "ok   Gyroid is grayed, Rectilinear and Concentric are not" ;;
+  *) ui_fail "Gyroid is not grayed: $grayed" ;;
+esac
+ui_focus_main
+ui_mark
+ui_step "undo"                             ui_key ctrl+z
+ui_expect_new "$PATTERN = Gyroid (body Body2)" "one undo takes the pattern back"
+ui_expect_new "$DENSITY = 25 % (profile Standard" "and the density"
+ui_expect_new "Setting fill_pattern grayed: none" "the list grays none"
+ui_focus_dialog ' Own settings$'
+ui_mark
+ui_step "choose Concentric"                ui_choose_text "Own settings field fill_pattern" "Concentric"
+ui_expect_new "Own setting F2.b0 fill_pattern = Concentric" "Concentric chosen"
+ui_mark
+ui_step "the density: 100"                 ui_click_logged "Own settings field fill_density"
+ui_key ctrl+a
+xdotool type --delay 40 "100"
+ui_key Return
+ui_expect_new "Own setting F2.b0 fill_density = 100 %" "100 % typed"
+ui_expect_new "$PATTERN = Concentric (body Body2)" "Concentric stays"
+ui_expect_none "Own settings note: " "nothing is set with it"
+ui_step "close"                            ui_click_logged "Own settings close"
+ui_focus_dialog '^Property Sets of '
 ui_step "close"                            ui_click_logged "Property sets close"
 ui_focus_main
 

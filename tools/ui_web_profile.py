@@ -2,14 +2,15 @@
 """The browsing profile of a UI test that starts the web browser component
 (MITCAD_WEB_PROFILE_DIR), made fresh for each run (mitcad#2876).
 
-The tests keep the profile in their folder in the build tree, which the
-test cluster's hosts share. Chromium's SingletonLock names the host and the
-process that holds the profile: a run on one host left it behind, and the
-next run on another host found the profile "in use by another Chromium
-process on another computer" and was refused it, since Chromium cannot
-check a process on another computer. On one machine the stale lock went
-unseen: Chromium finds a dead process of its own host and takes its lock
-over.
+Tests keep the profile in their folder in the build tree, which the test
+cluster's hosts share, unless they work in their temporary folder
+(tools/ui_web_work.py, mitcad#7595). Chromium's SingletonLock names the
+host and the process that holds the profile: a run on one host left it
+behind, and the next run on another host found the profile "in use by
+another Chromium process on another computer" and was refused it, since
+Chromium cannot check a process on another computer. On one machine the
+stale lock went unseen: Chromium finds a dead process of its own host and
+takes its lock over.
 
 - fresh(profile): the profile with all an earlier run left in it removed,
   at the start of a test's run (its prepare step).

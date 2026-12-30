@@ -28,6 +28,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -90,6 +91,12 @@ struct Cutouts {
   };
   std::vector<Flat> flats;
   std::string corner_prefix;
+  // Points outside the input just over the space filled past the end of a
+  // narrow face's far edge, on the inner side of the face beyond's surface,
+  // beside the selected edges' other faces (fill_overflow, mitcad#7517):
+  // a dressup of concave edges that ran on there would hold them. A result
+  // with one of them inside is refused (cut_out_again).
+  std::vector<gp_Pnt> open_space;
 };
 
 // The body with the cut-outs filled and the protrusions taken away that a
@@ -236,6 +243,16 @@ using OverflowReachAt = std::function<double(const Shape&, int, int, int, double
 // which lies in that plane, and was never taken). The overhang cut out with
 // such a region (what a concave rounding adds over the face beyond) keeps to
 // that side too.
+//
+// Beside concave edges the space filled past a far edge may lie in part on
+// the inner side of the face beyond's surface (mitcad#7517: an arm whose side
+// walls end tangentially at a boss: past the arm's end the walls' planes lie
+// outside the boss again, with a sliver of open space between them). What the
+// dressup adds over that part is on the inner side of the wall, so the wall's
+// overhang does not hold it, and it stayed as a spur of the wall past the
+// arm's end. That space is cut out again too, where the faces beside it stand
+// square to the narrow face; elsewhere a dressup that reaches into it is
+// refused (Cutouts::open_space).
 //
 // `report`, where given, tells after the search what it found
 // (OverflowFound), for the tries of one body (over_narrow_faces,
@@ -384,6 +401,11 @@ struct OverflowParts {
   int continued_kept = 0;
 };
 
+// Why a wall is not continued under a narrow face where its rounded side only
+// touches the face's plane (OverflowFound::WallDropped, mitcad#7909).
+inline constexpr const char* kWallOnlyTouches =
+    "a rounded side of a wall past a narrow face's far edge only touches the face's plane: continued, it parts nothing";
+
 // What fill_overflow found on a body (mitcad#4855). Each try past the
 // narrow faces costs a search; most of a chamfer's tries found nothing
 // (110 of 116 in an imported design: 187 s). The next tries of the same
@@ -448,6 +470,10 @@ struct OverflowFound {
   // continued under the narrow face, mitcad#6440.)
   double seconds_regions_cut = 0.0;
   double seconds_walls_continued = 0.0;
+  // (Also of the regions' time: which side of the faces at the ends holds the
+  // edges, and where what was found lies to the edges, mitcad#7571.)
+  double seconds_sides_told = 0.0;
+  double seconds_near = 0.0;
   double seconds_booleans = 0.0;
   double seconds_joined = 0.0;
   double seconds_checked = 0.0;

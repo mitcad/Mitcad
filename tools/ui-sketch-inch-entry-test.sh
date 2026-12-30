@@ -15,12 +15,11 @@
 # circle typed 0.2 is 5.08 mm, each read back from the model; then, the
 # design set to mm, a circle typed with the inch mark, .875", is 22.225 mm
 # (mitcad#1531). The steps
-# are tools/ui-scripts/sketch-inch-entry.mitcad-ui, which
-# tools/ui-windows-sketch-inch-entry-test.ps1 runs on Windows.
-# Then the reported sequence on a fresh start with the Start page shown
-# (tools/ui-scripts/sketch-inch-default-units.mitcad-ui): Default units for
-# new designs set to in, the empty untitled design starts again in inches
-# and a rectangle typed .875 by 12.25 is 22.225 x 311.15 mm.
+# are tools/ui-scripts/sketch-inch-entry.mitcad-ui. Then the reported sequence
+# on a fresh start with the Start page shown
+# (tools/ui-scripts/sketch-inch-default-units.mitcad-ui): Default units for new
+# designs set to in, the empty untitled design starts again in inches and a
+# rectangle typed .875 by 12.25 is 22.225 x 311.15 mm.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-inch-entry-test.sh
@@ -30,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-inch-entry.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-inch-entry.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-inch-entry.mitcad-ui

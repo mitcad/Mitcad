@@ -100,22 +100,49 @@ impl<P> HelixCurveDef<P> {
     }
 }
 
-fn positive(value: f64, what: &str) -> Result<f64, String> {
-    if value > 0.0 && value.is_finite() {
-        Ok(value)
-    } else {
-        Err(format!(
-            "the helix curve's {what} must be greater than zero, got {value}"
-        ))
-    }
+/// The values that must be above zero.
+#[derive(Debug, Clone, Copy)]
+enum Positive {
+    Pitch,
+    Revolutions,
+    Radius,
 }
 
-fn finite(value: f64, what: &str) -> Result<f64, String> {
+/// A value that must be above zero; one whole message for each, as a word
+/// put into a message stays English in the translated one (mitcad#7834).
+fn positive(value: f64, which: Positive) -> Result<f64, String> {
+    if value > 0.0 && value.is_finite() {
+        return Ok(value);
+    }
+    Err(match which {
+        Positive::Pitch => {
+            format!("the helix curve's pitch must be greater than zero, got {value}")
+        }
+        Positive::Revolutions => {
+            format!("the helix curve's revolutions must be greater than zero, got {value}")
+        }
+        Positive::Radius => {
+            format!("the helix curve's radius must be greater than zero, got {value}")
+        }
+    })
+}
+
+fn finite_start_angle(value: f64) -> Result<f64, String> {
     if value.is_finite() {
         Ok(value)
     } else {
         Err(format!(
-            "the helix curve's {what} must be a finite number, got {value}"
+            "the helix curve's start angle must be a finite number, got {value}"
+        ))
+    }
+}
+
+fn finite_growth(value: f64) -> Result<f64, String> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(format!(
+            "the helix curve's growth must be a finite number, got {value}"
         ))
     }
 }
@@ -132,16 +159,16 @@ impl FeatureInfo for HelixCurveDef {
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
-        positive(value(self.pitch), "pitch")?;
-        positive(value(self.revolutions), "revolutions")?;
+        positive(value(self.pitch), Positive::Pitch)?;
+        positive(value(self.revolutions), Positive::Revolutions)?;
         if let Some(r) = self.radius {
-            positive(value(r), "radius")?;
+            positive(value(r), Positive::Radius)?;
         }
         if let Some(a) = self.start_angle {
-            finite(value(a), "start angle")?;
+            finite_start_angle(value(a))?;
         }
         if let Some(g) = self.growth {
-            finite(value(g), "growth")?;
+            finite_growth(value(g))?;
         }
         Ok(())
     }
@@ -192,7 +219,7 @@ impl HelixCurveDef {
             // Where the face starts along the way the helix rises: its
             // boundary's lowest point that way.
             let shape = Resolver::shape(&mut *ctx, *body)?;
-            let found = super::renamed::face_for(&mut *ctx, &shape, face)?;
+            let found = super::renamed::face_for(&mut *ctx, (*body, &shape), face)?;
             let boundary = ctx
                 .kernel
                 .curves_of(&shape, &TopoName::Face(found))
@@ -245,18 +272,18 @@ fn turned(v: Vec3, k: Vec3, angle: f64) -> Vec3 {
 
 impl<K: Kernel> Evaluate<K> for HelixCurveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let pitch = positive(ctx.param(self.pitch)?, "pitch")?;
-        let revolutions = positive(ctx.param(self.revolutions)?, "revolutions")?;
+        let pitch = positive(ctx.param(self.pitch)?, Positive::Pitch)?;
+        let revolutions = positive(ctx.param(self.revolutions)?, Positive::Revolutions)?;
         let start_angle = match self.start_angle {
-            Some(a) => finite(ctx.param(a)?, "start angle")?,
+            Some(a) => finite_start_angle(ctx.param(a)?)?,
             None => 0.0,
         };
         let given_growth = match self.growth {
-            Some(g) => Some(finite(ctx.param(g)?, "growth")?),
+            Some(g) => Some(finite_growth(ctx.param(g)?)?),
             None => None,
         };
         let given_radius = match self.radius {
-            Some(r) => Some(positive(ctx.param(r)?, "radius")?),
+            Some(r) => Some(positive(ctx.param(r)?, Positive::Radius)?),
             None => None,
         };
         let Placement {

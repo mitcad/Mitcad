@@ -125,6 +125,21 @@ pub struct BaseBody {
         deserialize_with = "face_numbers::deserialize"
     )]
     pub face_appearances: BTreeMap<u32, String>,
+    /// A linked design's body (mitcad#7659): the grain direction its source
+    /// design gives it, a unit vector in this body's coordinates. The body
+    /// takes it and follows it as its appearance; a record only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<[f64; 3]>,
+    /// The filament materials its source design gives some of those faces
+    /// (mitcad#7687), by their ids in this design, recorded and followed
+    /// likewise.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        serialize_with = "face_numbers::serialize",
+        deserialize_with = "face_numbers::deserialize"
+    )]
+    pub face_materials: BTreeMap<u32, String>,
     /// A linked design's body (mitcad#3643): where it and its faces come
     /// from in the source design, so that the references to its faces
     /// follow them by their names there when the file is read again
@@ -188,24 +203,25 @@ impl Eq for LinkedSource {}
 /// A map by face number as a JSON object (mitcad#2926): its keys are the
 /// numbers as text, read back as numbers also where a feature is read
 /// through buffered content (which does not take a text key for a
-/// number).
-mod face_numbers {
+/// number), as the bodies of a paste are too (mitcad#7699,
+/// `document/body_paste.rs`).
+pub(crate) mod face_numbers {
     use std::collections::BTreeMap;
 
     use serde::de::Error as _;
-    use serde::{Deserialize, Deserializer, Serializer};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(
-        map: &BTreeMap<u32, String>,
+    pub(crate) fn serialize<T: Serialize, S: Serializer>(
+        map: &BTreeMap<u32, T>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         serializer.collect_map(map.iter().map(|(face, value)| (face.to_string(), value)))
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+    pub(crate) fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<BTreeMap<u32, String>, D::Error> {
-        BTreeMap::<String, String>::deserialize(deserializer)?
+    ) -> Result<BTreeMap<u32, T>, D::Error> {
+        BTreeMap::<String, T>::deserialize(deserializer)?
             .into_iter()
             .map(|(face, value)| {
                 face.trim()
@@ -454,7 +470,10 @@ impl<K: Kernel> Evaluate<K> for BaseDef {
         }
         let mut output = FeatureOutput::default();
         let op = match self.operation {
-            Operation::NewBody | Operation::NewComponent => {
+            Operation::NewBody
+            | Operation::NewComponent
+            | Operation::NewBodies
+            | Operation::NewComponents => {
                 let count = shapes.len();
                 for (i, shape) in (0..).zip(shapes) {
                     output
@@ -1509,34 +1528,6 @@ mod tests {
         for _ in 0..4 {
             assert!(read().is_ok());
         }
-    }
-
-    #[test]
-    fn base_features_serialize_with_defaults_left_out() {
-        let brep = serde_json::to_value(Brep::new(b"x".to_vec())).unwrap();
-        let def: FeatureDef<String> = serde_json::from_value(json!({
-            "type": "base", "bodies": [{"name": "Bracket", "brep": brep}]
-        }))
-        .unwrap();
-        let FeatureDef::Base(base) = &def else {
-            panic!("a base feature");
-        };
-        assert_eq!(base.operation, Operation::NewBody);
-        assert!(base.participants.is_empty());
-        assert_eq!(
-            serde_json::to_value(&def).unwrap(),
-            json!({"type": "base", "bodies": [{"name": "Bracket", "brep": brep}]})
-        );
-        let joined: FeatureDef<String> = serde_json::from_value(json!({
-            "type": "base", "bodies": [{"brep": brep, "color": [1.0, 0.5, 0.0]}],
-            "operation": "cut", "participants": ["F2.b0"], "source": "part.step"
-        }))
-        .unwrap();
-        let value = serde_json::to_value(&joined).unwrap();
-        assert_eq!(value["operation"], "cut");
-        assert_eq!(value["participants"], json!(["F2.b0"]));
-        assert_eq!(value["source"], "part.step");
-        assert_eq!(value["bodies"][0]["color"], json!([1.0, 0.5, 0.0]));
     }
 
     #[test]

@@ -9,9 +9,9 @@
 
 #include <GProp_GProps.hxx>
 #include <GProp_PrincipalProps.hxx>
-#include <TopExp_Explorer.hxx>
 #include <gp_Mat.hxx>
 
+#include "body_faces.hpp"
 #include "convert.hpp"
 
 namespace mitcad::analysis {
@@ -45,32 +45,18 @@ void add_bounds(Bounds& total, const Bounds& part) {
                std::max(total.max.z, part.max.z)};
 }
 
-void add_body(Accumulated& total, const TopoDS_Shape& shape, double density) {
+void check_input(const TopoDS_Shape& shape, double density) {
   if (shape.IsNull()) {
     throw Error("cannot measure a null shape");
   }
   if (!(density >= 0.0)) {
     throw Error("density must not be negative");
   }
-  const bool mesh = detail::has_mesh_faces(shape);
-  std::vector<TopoDS_Shape> volumes;
-  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
-    volumes.push_back(it.Current());
-  }
-  // A closed mesh body (STL, OBJ) encloses a volume without being a solid.
-  if (volumes.empty() && mesh && detail::closed_mesh(shape)) {
-    volumes.push_back(shape);
-  }
-  for (const TopoDS_Shape& solid : volumes) {
-    const bool closed_only = solid.ShapeType() == TopAbs_SOLID;
-    GProp_GProps volume = volume_properties(solid, closed_only);
-    if (volume.Mass() < 0.0) {
-      // An inside-out solid: measure it the right way round.
-      volume = volume_properties(solid.Reversed(), closed_only);
-    }
-    if (volume.Mass() <= 0.0) {
-      continue;
-    }
+}
+
+// Adds the body's integrals, once made.
+void add_integrals(Accumulated& total, const detail::BodyFaces& body, double density) {
+  for (const GProp_GProps& volume : body.volumes()) {
     total.volume += volume.Mass();
     total.volumes.Add(volume);
     // OCCT refuses zero weights.
@@ -79,9 +65,15 @@ void add_body(Accumulated& total, const TopoDS_Shape& shape, double density) {
       total.has_mass = true;
     }
   }
-  const GProp_GProps surface = surface_properties(shape);
-  total.area += surface.Mass();
-  total.surface.Add(surface);
+  total.area += body.surface().Mass();
+  total.surface.Add(body.surface());
+}
+
+void add_body(Accumulated& total, const TopoDS_Shape& shape, double density) {
+  check_input(shape, density);
+  detail::BodyFaces body(shape);
+  body.make();
+  add_integrals(total, body, density);
   add_bounds(total.bounds, bounds(shape));
 }
 
@@ -144,6 +136,25 @@ PhysicalProperties physical_properties(const std::vector<TopoDS_Shape>& bodies,
   for (std::size_t i = 0; i < bodies.size(); ++i) {
     add_body(total, bodies[i], densities.empty() ? 1.0 : densities[i]);
   }
+  return finish(total);
+}
+
+struct BodyIntegrals::State {
+  explicit State(const TopoDS_Shape& shape) : body(shape) {}
+  detail::BodyFaces body;
+};
+
+BodyIntegrals::BodyIntegrals(const TopoDS_Shape& shape) : m_state(std::make_unique<State>(shape)) {}
+
+BodyIntegrals::~BodyIntegrals() = default;
+
+bool BodyIntegrals::of(const TopoDS_Shape& shape) const { return m_state->body.shape().IsEqual(shape); }
+
+PhysicalProperties BodyIntegrals::properties(double density, const StopAsked& stop) {
+  check_input(m_state->body.shape(), density);
+  m_state->body.make(stop);
+  Accumulated total;
+  add_integrals(total, m_state->body, density);
   return finish(total);
 }
 

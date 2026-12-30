@@ -15,11 +15,9 @@
 #      the whole window.
 #   4. The window made smaller: the page painted and presented on a repaint
 #      of the whole window, and New Design still answers a click.
-# Run by tools/ui-start-page-scale-test.sh (Linux) and
-# tools/ui-windows-start-page-scale-test.ps1 (Windows) at 100 %, 125 % and
-# 150 % (QT_SCALE_FACTOR), Floating and Docked, with MITCAD_START_PAGE=1;
-# they check the paint check lines and the page's geometry at the run's
-# scale.
+# Run by tools/ui-windows-start-page-scale-test.ps1 (Windows) at 100 %, 125 %
+# and 150 % (QT_SCALE_FACTOR), Floating and Docked, with MITCAD_START_PAGE=1;
+# they check the paint check lines and the page's geometry at the run's scale.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 expect-ever '^Start page geometry: ' 10

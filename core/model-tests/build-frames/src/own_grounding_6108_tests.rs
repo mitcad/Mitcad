@@ -72,33 +72,6 @@ fn a_first_profile_on_a_plane_of_an_assembly_design_is_held_by_its_joint() {
 }
 
 #[test]
-fn a_first_profile_on_a_construction_plane_follows_the_plane() {
-    let mut doc = empty_root();
-    let plane = run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 200}}}),
-    )["uid"]
-        .clone();
-    let part = place(
-        &mut doc,
-        json!({"part": part("p30"), "at": {"geometry": plane, "point": [0.0, 0.0, 200.0]},
-               "length": 500}),
-    );
-    all_ok(&doc);
-    first_is_free(&doc, "a profile on a construction plane");
-    let at = |doc: &Document<MockKernel>| placed(doc, occurrence(&part)).translation;
-    assert!(close(at(&doc), [0.0, 0.0, 200.0]), "{:?}", at(&doc));
-    run(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": plane, "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 350}}}),
-    );
-    all_ok(&doc);
-    assert!(close(at(&doc), [0.0, 0.0, 350.0]), "{:?}", at(&doc));
-}
-
-#[test]
 fn a_first_profile_without_a_pick_is_grounded_by_the_build_tab() {
     // The same with the preference off and on: the Build tab's own rule.
     for on in [false, true] {

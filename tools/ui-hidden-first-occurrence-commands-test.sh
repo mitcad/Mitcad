@@ -11,8 +11,7 @@
 # the pattern's axis is taken where the view shows the component, the
 # handles are drawn there, and definitions stored without that place stay
 # without it when edited. The input script is
-# tools/ui-scripts/hidden-first-occurrence-commands.mitcad-ui; the design is
-# in build/ui-hidden-first-occurrence-commands, overwritten by the next run.
+# tools/ui-scripts/hidden-first-occurrence-commands.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hidden-first-occurrence-commands-test.sh
@@ -21,11 +20,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-hidden-first-occurrence-commands
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-hidden-first-occurrence-commands.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/frames.mitcad
 "$cli" run "$here/ui-scripts/hidden-first-occurrence-commands.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }

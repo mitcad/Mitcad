@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QStringList>
 #include <QtLogging>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -209,9 +210,35 @@ std::vector<TopoDS_Shape> givenFaces(const DisplayShapes& donors) {
   return given;
 }
 
-// A preview's body meshed in the final tier but for the faces a cancel
-// abandoned (meshForDisplay's `escalated`, mitcad#6402): the stand-in it is
-// drawn through until a job meshes those too, with copies of the meshes made.
+// The limits for a face's time of a preview and of the final tier in place
+// of kPreviewFaceSeconds and kViewFaceSeconds, for tests
+// (MITCAD_TEST_DISPLAY_FACE_SECONDS=<preview>[,<final>], mitcad#7825): a
+// slow face is then given up without waiting the app's own time.
+struct FaceLimits {
+  double preview = kPreviewFaceSeconds;
+  double view = kViewFaceSeconds;
+};
+
+FaceLimits faceLimits() {
+  FaceLimits limits;
+  const QStringList given =
+      qEnvironmentVariable("MITCAD_TEST_DISPLAY_FACE_SECONDS").split(QLatin1Char(','), Qt::SkipEmptyParts);
+  const auto take = [&given](qsizetype at, double& limit) {
+    bool number = false;
+    const double seconds = at < given.size() ? given.at(at).toDouble(&number) : 0.0;
+    if (number && seconds > 0.0) {
+      limit = seconds;
+    }
+  };
+  take(0, limits.preview);
+  take(1, limits.view);
+  return limits;
+}
+
+// A preview's body meshed in the final tier but for faces left at a cancel
+// or for their time (meshForDisplay's `use`, mitcad#6402, mitcad#7825): the
+// stand-in it is drawn through until a job meshes those too, with copies of
+// the meshes made.
 std::shared_ptr<geometry::Shape> standInOfUnfinished(const std::shared_ptr<geometry::Shape>& body) {
   std::shared_ptr<geometry::Shape> standIn = geometry::independent_copy(*body);
   io::restore_triangulations(standIn->occt(), *io::capture_triangulations(body->occt()));
@@ -219,29 +246,6 @@ std::shared_ptr<geometry::Shape> standInOfUnfinished(const std::shared_ptr<geome
   standIn->set_stand_in_for(body);
   body->set_display_stand_in(standIn);
   return standIn;
-}
-
-// A preview's body whose stand-in has a face the interactive tier gave up
-// for its time (io::MeshOptions::face_seconds, mitcad#3031): the body
-// takes the stand-in's triangulations, that face without one, and counts
-// as meshed for display (the view then draws it without that face and
-// never meshes it on the UI thread), so that neither the preview's
-// refinement nor the commit meshes it again in the final tier, where the
-// same face would hold the job for kViewFaceSeconds more. The body is a
-// result just computed, not drawn yet: the job's alone. When the stand-in's
-// meshes cannot be taken, the body is left as it was.
-void keepPreviewMeshes(const geometry::Shape& body, const geometry::Shape& standIn) {
-  if (body.display_meshed()) {
-    return;
-  }
-  try {
-    io::restore_triangulations(body.occt(), *io::capture_triangulations(standIn.occt()));
-  } catch (const Standard_Failure&) {
-    return;
-  } catch (const std::exception&) {
-    return;
-  }
-  body.set_display_meshed();
 }
 
 // A display mesh request of the document: the bodies and the options.
@@ -389,6 +393,9 @@ DisplayMeshing meshBeside(const DisplayShapes& shapes, const std::vector<std::st
   countDuring(meshing, taken, during);
   return meshing;
 }
+
+// The key that marks noteFacesLeftOut's notice in a preview's report.
+const QString kFacesLeftOut = QStringLiteral("faces_left_out");
 
 } // namespace
 
@@ -541,11 +548,14 @@ DisplayMeshing meshPreview(const Document& document, const QJsonObject& report, 
   const DisplayShapes shapes = previewShapes(document, report);
   const DisplayShapes donors = previewDonors(document, report);
   const DisplayTier tier = previewTier(asked, shapes, donors);
-  return meshForDisplay(shapes, job, tier, donors, tier != asked);
+  return meshForDisplay(shapes, job, tier, donors, tier != asked ? DisplayUse::DensePreview : DisplayUse::Preview);
 }
 
 DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, DisplayTier tier,
-                              const DisplayShapes& donors, bool escalated) {
+                              const DisplayShapes& donors, DisplayUse use) {
+  if (tier == DisplayTier::Interactive) {
+    use = DisplayUse::Preview; // only previews have stand-ins
+  }
   DisplayMeshing meshing;
   meshing.tier = tier;
   QElapsedTimer clock;
@@ -601,7 +611,12 @@ DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, Displa
     } catch (const std::exception&) {
     }
   }
-  if (!pending.empty() && !job.control().is_cancelled()) {
+  // A preview stopped before its meshing gets its stand-ins all the same:
+  // the view would else mesh its bodies itself, on the UI thread
+  // (mitcad#7825: 10 s for a helix's side, at each value typed over a
+  // preview still computing).
+  const bool previewed = use == DisplayUse::Preview || use == DisplayUse::DensePreview;
+  if (!pending.empty() && (previewed || !job.control().is_cancelled())) {
     job.setStage(QCoreApplication::translate("DisplayMeshes", "Meshing the bodies for display"));
     const occ::handle<JobBreak> progress = new JobBreak(job);
     try {
@@ -612,14 +627,16 @@ DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, Displa
           meshing.reused += io::reuse_triangulations(shape, given);
         }
       }
+      const FaceLimits limits = faceLimits();
+      const bool quick = tier == DisplayTier::Interactive || use == DisplayUse::DensePreview;
       io::MeshOptions options = tier == DisplayTier::Final ? viewMeshOptions() : previewMeshOptions();
       io::MeshOptions swept = viewMeshOptions();
-      if (escalated) {
-        options.face_seconds = kPreviewFaceSeconds;
-        swept.face_seconds = kPreviewFaceSeconds;
-      }
+      options.face_seconds = quick ? limits.preview : limits.view;
+      swept.face_seconds = options.face_seconds;
       meshing.faceSeconds = options.face_seconds;
-      meshing.bodies = meshForView(pending, sectionsOf(bodies), options, swept, progress->Start(), &meshing.report);
+      if (!job.control().is_cancelled()) {
+        meshing.bodies = meshForView(pending, sectionsOf(bodies), options, swept, progress->Start(), &meshing.report);
+      }
       // Meshed to the end: a face still without a triangulation is one
       // OCCT's mesher fails on. The view draws the others and does not
       // mesh the body again on the UI thread, where meshing such a face
@@ -628,35 +645,36 @@ DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, Displa
       // draws the faces meshed by then, and never meshes that face itself.
       // So too when a face was given up for its time (io::MeshOptions::
       // face_seconds, mitcad#3031).
-      // But a preview's body meshed itself (`escalated`) and left with
-      // missing faces by a cancel is not marked: the model gives it again.
-      const bool abandoned = meshing.report.abandoned > 0 || meshing.report.overdue > 0;
-      if (escalated && abandoned && job.control().is_cancelled()) {
-        for (const std::shared_ptr<geometry::Shape>& body : bodies) {
-          if (io::has_triangulation(body->occt())) {
-            body->set_display_meshed();
-            body->set_display_stand_in(nullptr);
-          } else {
-            ++meshing.incomplete;
-            meshing.standIns.push_back(standInOfUnfinished(body));
-          }
-        }
-      } else if ((!job.control().is_cancelled() && meshing.bodies == pending.size()) || abandoned) {
+      // But a preview's body with faces left is not marked where a job has
+      // yet to give them the final tier's time (DisplayUse, mitcad#7825):
+      // the model gives the body again.
+      const bool stopped = job.control().is_cancelled();
+      const bool gaveUp = meshing.report.abandoned > 0 || meshing.report.overdue > 0;
+      if (stopped ? use != DisplayUse::Kept || gaveUp : meshing.bodies == pending.size() || gaveUp) {
+        const bool triedToTheEnd = use == DisplayUse::Kept ||
+                                   (!stopped && !(use == DisplayUse::DensePreview && meshing.report.overdue > 0));
         for (std::size_t i = 0; i < pending.size(); ++i) {
-          meshed[i]->set_display_meshed();
-          const bool incomplete = !io::has_triangulation(pending[i]);
-          if (incomplete) {
-            ++meshing.incomplete;
+          const bool whole = io::has_triangulation(pending[i]);
+          if (!whole) {
+            ++(stopped && !gaveUp ? meshing.unfinished : meshing.incomplete);
           }
           if (tier == DisplayTier::Interactive) {
+            meshed[i]->set_display_meshed();
             meshed[i]->set_stand_in_for(bodies[i]);
             bodies[i]->set_display_stand_in(meshed[i]);
             meshing.standIns.push_back(meshed[i]);
-            if (incomplete && meshing.report.overdue > 0) {
-              keepPreviewMeshes(*bodies[i], *meshed[i]);
+            if (!whole) {
+              bodies[i]->set_display_unfinished();
             }
-          } else {
+          } else if (whole || triedToTheEnd) {
+            bodies[i]->set_display_meshed();
             bodies[i]->set_display_stand_in(nullptr);
+          } else {
+            bodies[i]->set_display_unfinished();
+            // (A refinement's is drawn through the stand-in it has.)
+            if (previewed) {
+              meshing.standIns.push_back(standInOfUnfinished(bodies[i]));
+            }
           }
         }
       }
@@ -1332,6 +1350,47 @@ std::shared_ptr<geometry::Shape> displayShape(const std::shared_ptr<geometry::Sh
   return shape;
 }
 
+void noteFacesLeftOut(QJsonObject& answer, const DisplayMeshing& meshing) {
+  if (meshing.report.overdue == 0 || answer.value(QStringLiteral("status")).toString() != QStringLiteral("ok")) {
+    return;
+  }
+  QJsonArray notices = answer.value(QStringLiteral("notices")).toArray();
+  notices.append(QJsonObject{
+      {QStringLiteral("level"), QStringLiteral("warning")},
+      {kFacesLeftOut, true},
+      {QStringLiteral("message"),
+       QCoreApplication::translate("DocumentSession", "A face of the result could not be drawn in time and is left "
+                                                      "out of the preview; the shape may be malformed. Try a "
+                                                      "smaller size.")}});
+  answer.insert(QStringLiteral("notices"), notices);
+}
+
+bool dropFacesLeftOut(QJsonObject& report, const DisplayShapes& drawn) {
+  QJsonArray kept;
+  const QJsonArray notices = report.value(QStringLiteral("notices")).toArray();
+  for (const QJsonValue& notice : notices) {
+    if (!notice.toObject().value(kFacesLeftOut).toBool()) {
+      kept.append(notice);
+    }
+  }
+  if (kept.size() == notices.size()) {
+    return false;
+  }
+  for (const std::shared_ptr<geometry::Shape>& shape : drawn) {
+    // Still through its stand-in, or marked with a face missing.
+    if (shape && (shape->display_interactive() || shape->display_meshed()) && !io::is_mesh(shape->occt()) &&
+        !io::has_triangulation(shape->occt())) {
+      return false;
+    }
+  }
+  report.insert(QStringLiteral("notices"), kept);
+  return true;
+}
+
+bool drawsWithoutMeshing(const geometry::Shape& shape) {
+  return !shape.display_interactive() || io::mesh_stats(shape.occt()).triangles > 0;
+}
+
 DisplayShapes refinableShapes(const DisplayShapes& shown) {
   DisplayShapes bodies;
   for (const std::shared_ptr<geometry::Shape>& shape : shown) {
@@ -1464,6 +1523,11 @@ void logDisplayMeshing(const DisplayMeshing& meshing, const QString& label) {
                                 .arg(limit)
                                 .arg(meshing.tier == DisplayTier::Interactive ? QStringLiteral("interactive")
                                                                               : QStringLiteral("final"));
+  }
+  if (meshing.unfinished > 0) {
+    qDebug().noquote() << QStringLiteral("Display meshes of %1: stopped, %2 bodies with faces left to the next job")
+                              .arg(label)
+                              .arg(static_cast<qulonglong>(meshing.unfinished));
   }
   if (meshing.report.abandoned > 0) {
     qWarning().noquote() << QStringLiteral("Display meshes of %1: cancelled, %2 faces that did not end abandoned; "

@@ -48,7 +48,7 @@ if [ -z "$archive" ]; then
 fi
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-highlight-unmeshed-faces-reported.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-highlight-unmeshed-faces-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 mkdir -p "$work/reported"
 (cd "$work/reported" && cmake -E tar xf "$archive") || ui_fail 'the reported archive was not unpacked'

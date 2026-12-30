@@ -34,6 +34,8 @@ use crate::copied_faces::copied_objects;
 use crate::exchange::unique_name;
 use crate::features::path::{CurvePath, SketchResult};
 use crate::features::wing::{WingDef, body_numbers};
+use crate::features::wing_structure::built::ChordLimitDef;
+use crate::features::wing_structure::built_settings::outline_of;
 use crate::features::wing_structure::fit::{self, Places, Structure};
 use crate::features::wing_structure::parts::{SourceUse, SparPathDef, StructureOutput};
 use crate::features::wing_structure::record::{
@@ -307,6 +309,10 @@ fn folder_of(name: &str, record: &WingStructureRecord, part: &StructurePart) -> 
     match part.kind {
         PartKind::Rib => Some(format!("{name} Ribs")),
         PartKind::Spar => Some(format!("{name} Spars")),
+        PartKind::Edge => Some(format!("{name} Edge Stock")),
+        PartKind::Skin => Some(format!("{name} Skins")),
+        PartKind::Joint => Some(format!("{name} Joints")),
+        PartKind::Control | PartKind::Hinge => Some(format!("{name} Control Surfaces")),
         PartKind::Joined => None,
     }
 }
@@ -315,7 +321,7 @@ fn folder_of(name: &str, record: &WingStructureRecord, part: &StructurePart) -> 
 /// itself, whatever its number was: for a body whose structure had no
 /// result before.
 fn given_by(def: &WingStructureDef, body: BodyUid, name: &str) -> bool {
-    use mitcad_wing::keys::BodyOf;
+    use mitcad_wing::keys::{BodyOf, PartClass};
     let after = |start: &str| -> Option<String> {
         Some(name.strip_prefix(start)?.replacen(" (mirrored)", "", 1))
     };
@@ -338,6 +344,20 @@ fn given_by(def: &WingStructureDef, body: BodyUid, name: &str) -> bool {
             .filter(|one| ids::spar_number(&one.id) == Ok(spar))
             .filter_map(|one| after(ids::spar_name(one)))
             .any(|rest| numbered_from(&rest, "")),
+        Some(BodyOf::Part { class, number, .. }) => {
+            let own = |id: &str| ids::part_number(id, class.letter()) == Ok(number);
+            let name = match class {
+                PartClass::Edge => def.edges.iter().find(|e| own(&e.id)).map(ids::edge_name),
+                PartClass::Skin => def.skins.iter().find(|k| own(&k.id)).map(ids::skin_name),
+                PartClass::Joint => def.joints.iter().find(|j| own(&j.id)).map(ids::joint_name),
+                PartClass::Control => {
+                    let control = def.controls.iter().find(|c| own(&c.id));
+                    control.map(ids::control_name)
+                }
+            };
+            name.and_then(after)
+                .is_some_and(|rest| numbered_from(&rest, ""))
+        }
         _ => false,
     }
 }
@@ -347,9 +367,23 @@ fn named_materials(def: &WingStructureDef) -> BTreeSet<&str> {
     let groups = def.ribs.iter().map(|group| &group.material);
     let overrides = def.overrides.iter().map(|one| &one.material);
     let spars = def.spars.iter().map(|spar| &spar.material);
+    let edges = def.edges.iter().map(|edge| &edge.material);
+    let skins = def.skins.iter().map(|skin| &skin.material);
+    let joints = def
+        .joints
+        .iter()
+        .flat_map(|joint| [&joint.material, &joint.sleeve_material, &joint.pin_material]);
+    let controls = def
+        .controls
+        .iter()
+        .flat_map(|control| [&control.material, &control.hinge_material]);
     groups
         .chain(overrides)
         .chain(spars)
+        .chain(edges)
+        .chain(skins)
+        .chain(joints)
+        .chain(controls)
         .filter_map(|id| id.as_deref())
         .collect()
 }
@@ -360,6 +394,33 @@ impl DocState {
             FeatureDef::WingStructure(def) => Some(def),
             _ => None,
         }
+    }
+
+    /// The definitions of the design's Wing Structures.
+    fn wing_structures(&self) -> impl Iterator<Item = &WingStructureDef> {
+        self.features.iter().filter_map(|entry| match &entry.def {
+            FeatureDef::WingStructure(def) => Some(def),
+            _ => None,
+        })
+    }
+
+    /// Whether a Wing Structure names a material of the design for a rib or
+    /// a spar: a link of the design gives its bodies that one
+    /// ([`with_materials`], mitcad#7693).
+    pub(super) fn structures_name_materials(&self) -> bool {
+        self.wing_structures()
+            .flat_map(named_materials)
+            .any(|id| self.material(id).is_some())
+    }
+
+    /// Whether other values of the design's parameters can give a body of a
+    /// Wing Structure another material while the bodies are the same ones
+    /// (mitcad#7693): a joined solid has a material only while all its parts
+    /// have the same one. A rib or a spar apart keeps its number and its
+    /// group's or its override's material.
+    pub(super) fn structure_materials_vary(&self) -> bool {
+        self.wing_structures()
+            .any(|def| def.output == StructureOutput::Joined && !named_materials(def).is_empty())
     }
 
     /// Refuses a material that is not there, as a Wing Structure is added
@@ -455,10 +516,31 @@ impl DocState {
             .retain(|spar| !matches!(spar.path, SparPathDef::Custom { .. }));
         // Where the root lies is only asked for by those paths.
         let source = Source::new(&wing, SketchFrame::XY, values.sides)?;
-        if values.ribs.is_empty() && values.spars.is_empty() {
+        // A skin that ends at a spar with a path of its own waits for it.
+        let left = |spar: &String| values.spars.iter().any(|one| one.id == *spar);
+        let ends_at = |limit: &Option<ChordLimitDef<f64>>| {
+            limit
+                .as_ref()
+                .and_then(|limit| limit.spar.as_ref())
+                .is_none_or(left)
+        };
+        let known: Vec<bool> = values
+            .skins
+            .iter()
+            .map(|skin| ends_at(&skin.start) && ends_at(&skin.end))
+            .collect();
+        let mut known = known.into_iter();
+        values.skins.retain(|_| known.next().unwrap_or(true));
+        if ids::is_empty(&values) {
             return Ok(None);
         }
-        let settings = Settings::new(&values, &source.panels, &mut |_, _| Ok(Vec::new()))?;
+        // What a sketch's profile looks like only an evaluation gives.
+        let settings = Settings::new(
+            &values,
+            &source.panels,
+            &mut |_, _| Ok(Vec::new()),
+            &mut |_| Ok(Vec::new()),
+        )?;
         let halves: Vec<_> = source.sides.iter().map(|side| side.half).collect();
         let structure = fit::structure(
             &evaluated,
@@ -787,7 +869,8 @@ impl DocState {
 
 /// `state` with the materials that its Wing Structures give their bodies
 /// written as the bodies' own, for a design that is read into another one:
-/// `result` is its evaluation.
+/// `result` is its evaluation. A body's own goes first when the design knows
+/// it, as in [`Document::material_holder`].
 pub(super) fn with_materials<'a, S>(
     state: &'a DocState,
     result: &Recomputed<S>,
@@ -798,7 +881,9 @@ pub(super) fn with_materials<'a, S>(
             state
                 .body_attributes
                 .get(&part.body)
-                .is_none_or(|a| a.material.is_none())
+                .and_then(|a| a.material.as_deref())
+                .and_then(|id| state.material(id))
+                .is_none()
         })
         .filter_map(|part| Some((part.body, part.material.clone()?)))
         .filter(|(_, id)| state.material(id).is_some())
@@ -854,9 +939,21 @@ impl<K: Kernel> Document<K> {
                 .ok_or_else(|| "a value of the wing is missing".to_owned())
         })?;
         let source = Source::new(&wing, frame, values.sides)?;
-        let settings = Settings::new(values, &source.panels, &mut |_, path| {
-            self.spar_path(&source.frame, path)
-        })?;
+        let settings = Settings::new(
+            values,
+            &source.panels,
+            &mut |_, path| self.spar_path(&source.frame, path),
+            &mut |profile| {
+                let output = self.sketch_output(profile.sketch).ok_or(
+                    "the sketch of a section or an opening of the wing structure has no result",
+                )?;
+                let region = output.resolved(&profile.region).ok_or(
+                    "the sketch no longer has the closed profile that a section or an opening of \
+                     the wing structure is: choose it again",
+                )?;
+                outline_of(std::slice::from_ref(region))
+            },
+        )?;
         let wing = fit::evaluated(&source.spec)?;
         let halves: Vec<_> = source.sides.iter().map(|side| side.half).collect();
         let structure = fit::structure(&wing, &source.spec, values, &settings, &halves, &|| {

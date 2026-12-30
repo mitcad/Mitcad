@@ -121,21 +121,24 @@ if(NOT MITCAD_CYCLES_DEVICES)
   set(MITCAD_CYCLES_DEVICES CPU) # a prefix of an older build-cycles.sh
 endif()
 # The devices a build must have (mitcad#202): the release builds ask for
-# CPU;CUDA on Linux and Windows, so that a prefix built without CUDA (or
-# whose kernels are missing) stops the configure instead of shipping a
-# CPU-only renderer. Exactly the named devices are required
-# (cmake/RenderDevices.cmake). Empty (the default) takes any prefix.
+# CPU;CUDA on Linux and Windows, which also means HIP and ONEAPI
+# (mitcad#7165, cmake/RenderDevices.cmake), so that a prefix built without
+# one of them (or whose kernels are missing) stops the configure instead of
+# shipping a renderer that lost a GPU maker. Empty (the default) takes any
+# prefix.
 set(MITCAD_RENDER_REQUIRED_DEVICES "$ENV{MITCAD_RENDER_REQUIRED_DEVICES}" CACHE STRING
-    "Render devices the prefix must have, e.g. CPU;CUDA (a release build); empty takes any")
+    "Render devices the prefix must have, e.g. CPU;CUDA (a release build, with HIP and ONEAPI too); empty takes any")
 include("${PROJECT_SOURCE_DIR}/cmake/RenderDevices.cmake")
+mitcad_render_release_devices("${MITCAD_RENDER_REQUIRED_DEVICES}" mitcad_render_required)
 mitcad_render_devices_problem("${MITCAD_CYCLES_DEVICES}" "${MITCAD_CYCLES_KERNELS}" "${MITCAD_CYCLES_ONEAPI_RUNTIME}"
-                              "${MITCAD_RENDER_REQUIRED_DEVICES}" mitcad_render_devices_error)
+                              "${mitcad_render_required}" mitcad_render_devices_error)
 if(mitcad_render_devices_error)
-  message(FATAL_ERROR "The render prefix ${MITCAD_RENDER_DEPS} ${mitcad_render_devices_error} "
-                      "(MITCAD_RENDER_REQUIRED_DEVICES=${MITCAD_RENDER_REQUIRED_DEVICES}): build it with these devices, "
-                      "for CPU;CUDA with tools/dev-env/build-cycles.sh --cuda or build-cycles.ps1 -Cuda")
+  list(JOIN mitcad_render_required ", " mitcad_render_required_text)
+  message(FATAL_ERROR "The render prefix ${MITCAD_RENDER_DEPS} ${mitcad_render_devices_error}. This configure is a "
+                      "release's, which needs ${mitcad_render_required_text}: build the prefix with "
+                      "tools/dev-env/build-cycles.sh --cuda --hip --oneapi or build-cycles.ps1 -Cuda -Hip -OneApi")
 endif()
-if(MITCAD_RENDER_REQUIRED_DEVICES)
+if(mitcad_render_required)
   foreach(file IN LISTS MITCAD_CYCLES_KERNELS MITCAD_CYCLES_ONEAPI_RUNTIME)
     if(NOT EXISTS "${file}")
       message(FATAL_ERROR "The render prefix lacks its GPU file ${file}")

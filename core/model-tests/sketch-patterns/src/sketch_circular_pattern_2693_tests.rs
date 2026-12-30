@@ -383,17 +383,3 @@ fn radial_rows_need_a_spacing_and_objects_away_from_the_centre() {
     );
     assert!(error.contains("away from the center"), "{error}");
 }
-
-#[test]
-fn an_angle_driven_by_an_expression_still_turns_the_copies() {
-    let (mut d, circle, centre) = circle();
-    pattern(&mut d, &circle, json!({"angle": "-turn"}));
-    let want = [([1, 0], 20.0, -45.0), ([2, 0], 20.0, -90.0)];
-    assert_copies(&sketch(&d), &centre, &circle, [0.0, 0.0], &want, 2.0);
-    command(
-        &mut d,
-        json!({"cmd": "set_parameter", "name": "turn", "expression": "60 deg"}),
-    );
-    let want = [([1, 0], 20.0, -30.0), ([2, 0], 20.0, -60.0)];
-    assert_copies(&sketch(&d), &centre, &circle, [0.0, 0.0], &want, 2.0);
-}

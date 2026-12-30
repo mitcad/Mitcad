@@ -1,0 +1,587 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Polygonal hidden-line removal: the points of an edge stay on it beside the
+tip where a face runs out to a point, and where the view's outline crosses
+the edge (mitcad#7426).
+
+A drawing's quick view of two bent tubes on a common stem, the crotch
+rounded and the body hollowed, drew a tangent edge up to 0.17 mm off its
+place next to the tip of the rounding's inner face. HLRBRep_PolyAlgo turns
+over triangles that face the other way than their corners' normals by
+pushing a corner across the view (CheckFrBackTriangles), from its second
+round on also a point of an edge. Three things made it push there:
+
+- The normal of a point of the triangulation is turned by the triangles
+  round it, but AverageNormal stopped at the first segment with a triangle
+  of any area. Beside the tip that was a thin triangle facing the wrong
+  way, so the normals of the edge's points alternated: outlines were found
+  between them that are not there, and right triangles taken for wrong
+  ones. All the triangles round the point are now added, each weighed by
+  its area, so that the thin ones, whose facing is noise, weigh least.
+  A tip may lie in one such triangle only: a normal that opposes those of
+  all the points next to it, where these agree with each other, is turned
+  over (an edge's point always has the next one of its own side beside it,
+  so a face curved by a half turn between two points keeps its normals).
+- With right normals the thin triangles that do lie on their back are still
+  found wrong. The push goes past the opposite side by a hundredth of its
+  length, more than such a triangle is wide, so it turned the neighbours
+  over, and theirs, up to the edge. A triangle off from the normals of all
+  its corners by more than 45 degrees, and by more than they are from each
+  other, is now left as it is: its corners' normals already tell the front
+  from the back for the outlines (FMskBack). The limit: OCCT's default
+  angle between neighbouring normals, 0.5 rad, along both directions of the
+  face puts a triangle at most 0.71 rad, 41 degrees, off a corner; where
+  the corners are farther from each other (a small rounding crossed by one
+  triangle), their own spread is the limit.
+- Such a triangle is still turned over by its point inside the face, across
+  the opposite side, as long as no triangle round that point is turned the
+  wrong way by it (mitcad#7647). A thin triangle along an edge or an outline
+  may face the wrong way because that point lies a hair beyond the line in
+  the view: the face then laps over the line, and the triangle beside the
+  thin one hid it, a chord long (1.25 mm of a seen round edge in an isometric
+  view, the triangle 0.0023 mm high and 46 degrees off; 7 mm of a plate's
+  outlines in another). Beside a tip the push goes across the neighbours and
+  is not made. No point of an edge is moved for a thin triangle.
+- Where the outline crosses a smooth edge and is seen end on there, the two
+  triangles beside its segment are never both turned over: each round
+  turned one and turned the other back, and moved the edge's point on by
+  0.01 mm, to 0.03 mm. After the last round a point of an edge now goes
+  back to its place when a triangle round it still faces the wrong way; a
+  push that turned its triangles over stays, and so do all points inside
+  the faces.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7426.
+
+Upstream: new; bodies without such triangles keep their lines.
+
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
+index 578a1b57..8c6f96c4 100644
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
+@@ -51,6 +51,7 @@
+ #include <NCollection_List.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_IndexedDataMap.hxx>
++#include <NCollection_PackedMap.hxx>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(HLRBRep_PolyAlgo, Standard_Transient)
+ 
+@@ -286,6 +287,54 @@ int HLRBRep_PolyAlgo::InitShape(const TopoDS_Shape& theShape, bool& theIsoledF,
+ 
+ //=================================================================================================
+ 
++// Turns over the normals that oppose those of all the points next to theirs, where these agree
++// with each other (mitcad#7426). The tip where a face runs out to a point may lie in one
++// triangle only, a thin one facing the wrong way: no triangle round it tells its normal's way.
++
++static void turnNormalsAgainstTheirNeighbours(
++  const NCollection_Array1<HLRAlgo_PolyInternalSegment>&           thePISeg,
++  const NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& thePINod,
++  const int                                                        theNbNodes)
++{
++  for (int aNode = 1; aNode <= theNbNodes; ++aNode)
++  {
++    const occ::handle<HLRAlgo_PolyInternalNode>& aPINode = thePINod.Value(aNode);
++    if ((aPINode->Indices().Flag & NMsk_Norm) == 0)
++    {
++      continue;
++    }
++
++    gp_XYZ aFirst;
++    int    aNbNext    = 0;
++    bool   isOpposing = true;
++    int    aSeg       = aPINode->Indices().NdSg;
++    while (aSeg != 0 && isOpposing)
++    {
++      const HLRAlgo_PolyInternalSegment& aSegIndices = thePISeg.Value(aSeg);
++      const bool                         isStart     = aSegIndices.LstSg1 == aNode;
++      const occ::handle<HLRAlgo_PolyInternalNode>& aNext =
++        thePINod.Value(isStart ? aSegIndices.LstSg2 : aSegIndices.LstSg1);
++      if ((aNext->Indices().Flag & NMsk_Norm) != 0)
++      {
++        const gp_XYZ& aNormal = aNext->Data().Normal;
++        if (++aNbNext == 1)
++        {
++          aFirst = aNormal;
++        }
++        isOpposing = aNormal * aPINode->Data().Normal < 0.0 && aNormal * aFirst > 0.0;
++      }
++      aSeg = isStart ? aSegIndices.NxtSg1 : aSegIndices.NxtSg2;
++    }
++    if (isOpposing && aNbNext > 1)
++    {
++      aPINode->Data().Normal.Reverse();
++      aPINode->Data().Scal = -aPINode->Data().Scal;
++    }
++  }
++}
++
++//=================================================================================================
++
+ void HLRBRep_PolyAlgo::StoreShell(
+   const TopoDS_Shape&                                        theShape,
+   int&                                                       theIShell,
+@@ -524,6 +573,7 @@ void HLRBRep_PolyAlgo::StoreShell(
+                 aNod1RValues.Scal = 0;
+               }
+             }
++            turnNormalsAgainstTheirNeighbours(aPISeg, aPINod, aNbNodes);
+           }
+ #ifdef OCCT_DEBUG
+           else if (DoError)
+@@ -726,33 +776,58 @@ bool HLRBRep_PolyAlgo::AverageNormal(
+   double&                                                    theY,
+   double&                                                    theZ) const
+ {
+-  bool isOK  = false;
+-  int  jNode = 0, kNode, iiii;
+-  theX       = 0;
+-  theY       = 0;
+-  theZ       = 0;
+-  iiii       = theNodeIndices.NdSg;
+-  while (iiii != 0 && !isOK)
++  // All the triangles round the node are added, each weighed by its area (mitcad#7426): beside
++  // the tip where a face runs out to a point, thin triangles may face the wrong way, and the
++  // first ones found, taken alone, turned the node's normal over.
++  bool   isOK  = false;
++  int    jNode = 0, kNode, iiii;
++  double anArea = 0.0;
++  theX          = 0;
++  theY          = 0;
++  theZ          = 0;
++  iiii          = theNodeIndices.NdSg;
++  while (iiii != 0)
+   {
+-    HLRAlgo_PolyInternalSegment& aSegIndices = thePISeg.ChangeValue(iiii);
+-    const int                    iTri1       = aSegIndices.Conex1;
+-    const int                    iTri2       = aSegIndices.Conex2;
+-    if (iTri1 != 0)
++    const HLRAlgo_PolyInternalSegment& aSegIndices = thePISeg.Value(iiii);
++    const int                          aTris[2]    = {aSegIndices.Conex1, aSegIndices.Conex2};
++    for (const int aTri : aTris)
+     {
+-      AddNormalOnTriangle(iTri1, iNode, jNode, theTData, thePINod, theX, theY, theZ, isOK);
+-    }
+-    if (iTri2 != 0)
+-    {
+-      AddNormalOnTriangle(iTri2, iNode, jNode, theTData, thePINod, theX, theY, theZ, isOK);
+-    }
+-    if (aSegIndices.LstSg1 == iNode)
+-    {
+-      iiii = aSegIndices.NxtSg1;
+-    }
+-    else
+-    {
+-      iiii = aSegIndices.NxtSg2;
++      gp_XYZ aDir(0.0, 0.0, 0.0);
++      bool   isFaced = false;
++      if (aTri != 0)
++      {
++        AddNormalOnTriangle(aTri,
++                            iNode,
++                            jNode,
++                            theTData,
++                            thePINod,
++                            aDir.ChangeCoord(1),
++                            aDir.ChangeCoord(2),
++                            aDir.ChangeCoord(3),
++                            isFaced);
++      }
++      if (isFaced)
++      {
++        const HLRAlgo_TriangleData& aTriangle = theTData.Value(aTri);
++        const gp_XYZ&               aP1       = thePINod.Value(aTriangle.Node1)->Data().Point;
++        const gp_XYZ&               aP2       = thePINod.Value(aTriangle.Node2)->Data().Point;
++        const gp_XYZ&               aP3       = thePINod.Value(aTriangle.Node3)->Data().Point;
++        // The normal's length is the sine at the triangle's second corner.
++        const double aWeight = (aP2 - aP1).Modulus() * (aP3 - aP2).Modulus();
++        theX += aWeight * aDir.X();
++        theY += aWeight * aDir.Y();
++        theZ += aWeight * aDir.Z();
++        anArea += aWeight * aDir.Modulus();
++        isOK = true;
++      }
+     }
++    iiii = aSegIndices.LstSg1 == iNode ? aSegIndices.NxtSg1 : aSegIndices.NxtSg2;
++  }
++  if (isOK)
++  {
++    theX /= anArea;
++    theY /= anArea;
++    theZ /= anArea;
+   }
+ 
+   if (jNode != 0)
+@@ -3160,6 +3235,156 @@ void HLRBRep_PolyAlgo::InsertOnOutLine(
+ 
+ //=================================================================================================
+ 
++// Whether the triangle is too thin for its facing to tell the surface's (mitcad#7426): it is off
++// from the normals of all its corners by more than 45 degrees and by more than these are from
++// each other. A triangle of a smooth face lies about as its corners' normals do; one beside the
++// tip where a face runs out to a point, thinner than the triangulation's deviation, may face
++// anywhere, also the opposite way.
++
++static bool isThinAndOffItsCorners(
++  const HLRAlgo_TriangleData&                                      theTriangle,
++  const NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& thePINod)
++{
++  const int    aNodes[3] = {theTriangle.Node1, theTriangle.Node2, theTriangle.Node3};
++  const gp_XYZ aP1       = thePINod.Value(aNodes[0])->Data().Point;
++  const gp_XYZ aP2       = thePINod.Value(aNodes[1])->Data().Point;
++  const gp_XYZ aP3       = thePINod.Value(aNodes[2])->Data().Point;
++  const gp_XYZ aFacing   = (aP2 - aP1) ^ (aP3 - aP2);
++  const double aLength   = aFacing.Modulus();
++  gp_XYZ       aNormals[3];
++  int          aNbNormals = 0;
++  for (const int aNode : aNodes)
++  {
++    const occ::handle<HLRAlgo_PolyInternalNode>& aPINode = thePINod.Value(aNode);
++    const double                                 aNorm   = aPINode->Data().Normal.Modulus();
++    if ((aPINode->Indices().Flag & (NMsk_Norm | NMsk_OutL)) != 0 && aNorm > 0.0)
++    {
++      aNormals[aNbNormals++] = aPINode->Data().Normal / aNorm;
++    }
++  }
++  if (aNbNormals == 0 || aLength <= 0.0)
++  {
++    return false;
++  }
++
++  double aLimit = std::sqrt(0.5);
++  for (int i = 1; i < aNbNormals; ++i)
++  {
++    for (int j = 0; j < i; ++j)
++    {
++      aLimit = std::min(aLimit, aNormals[i] * aNormals[j]);
++    }
++  }
++  for (int i = 0; i < aNbNormals; ++i)
++  {
++    if (aNormals[i] * aFacing >= aLimit * aLength)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++// The point inside the face (on no edge) that turns the triangle over when it is moved across the
++// opposite side in the view, past it by a hundredth of the side's length, and that move
++// (mitcad#7647). Of several points the one across the longest side; 0 when all the corners are
++// on an edge.
++
++static int freePointAcross(
++  const HLRAlgo_TriangleData&                                      theTriangle,
++  const NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& thePINod,
++  gp_XY&                                                           theMove)
++{
++  const int aNodes[3] = {theTriangle.Node1, theTriangle.Node2, theTriangle.Node3};
++  int       aBest     = 0;
++  double    aLongest  = 0.0;
++  for (int i = 0; i < 3; ++i)
++  {
++    const occ::handle<HLRAlgo_PolyInternalNode>& aPINode = thePINod.Value(aNodes[i]);
++    if ((aPINode->Indices().Flag & (NMsk_Edge | NMsk_Vert)) != 0)
++    {
++      continue;
++    }
++    const gp_XYZ& aPoint  = aPINode->Data().Point;
++    const gp_XYZ& aFrom   = thePINod.Value(aNodes[(i + 1) % 3])->Data().Point;
++    const gp_XYZ& aTo     = thePINod.Value(aNodes[(i + 2) % 3])->Data().Point;
++    const gp_XY   aSide(aTo.X() - aFrom.X(), aTo.Y() - aFrom.Y());
++    const double  aLength = aSide.Modulus();
++    if (aLength <= aLongest)
++    {
++      continue;
++    }
++    const gp_XY  aNormal(-aSide.Y() / aLength, aSide.X() / aLength);
++    const double anOff = gp_XY(aPoint.X() - aFrom.X(), aPoint.Y() - aFrom.Y()) * aNormal;
++    aBest              = aNodes[i];
++    aLongest           = aLength;
++    theMove            = aNormal * -(anOff + std::copysign(0.01 * aLength, anOff));
++  }
++  return aBest;
++}
++
++//=================================================================================================
++// Puts into theWrong the triangles round the node that face the other way than their corners'
++// normals tell.
++
++static void trianglesFacingWrong(
++  const int                                                        theNode,
++  const NCollection_Array1<HLRAlgo_TriangleData>&                  theTData,
++  const NCollection_Array1<HLRAlgo_PolyInternalSegment>&           thePISeg,
++  const NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& thePINod,
++  NCollection_PackedMap<int>&                                      theWrong)
++{
++  int aSeg = thePINod.Value(theNode)->Indices().NdSg;
++  while (aSeg != 0)
++  {
++    const HLRAlgo_PolyInternalSegment& aSegIndices = thePISeg.Value(aSeg);
++    const int                          aTris[2]    = {aSegIndices.Conex1, aSegIndices.Conex2};
++    for (const int aTri : aTris)
++    {
++      if (aTri != 0 && (theTData.Value(aTri).Flags & HLRAlgo_PolyMask_FMskSide) == 0
++          && (theTData.Value(aTri).Flags & HLRAlgo_PolyMask_FMskFrBack) != 0)
++      {
++        theWrong.Add(aTri);
++      }
++    }
++    aSeg = aSegIndices.LstSg1 == theNode ? aSegIndices.NxtSg1 : aSegIndices.NxtSg2;
++  }
++}
++
++//=================================================================================================
++// Whether a triangle round the node faces the other way than its corners' normals tell, those in
++// theThin (the face's triangle numbers, counted on from theFirst) left out.
++
++static bool hasTriangleFacingWrong(
++  const int                                                        theNode,
++  const NCollection_Array1<HLRAlgo_TriangleData>&                  theTData,
++  const NCollection_Array1<HLRAlgo_PolyInternalSegment>&           thePISeg,
++  const NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& thePINod,
++  const int                                                        theFirst,
++  const NCollection_PackedMap<int>&                                theThin)
++{
++  int aSeg = thePINod.Value(theNode)->Indices().NdSg;
++  while (aSeg != 0)
++  {
++    const HLRAlgo_PolyInternalSegment& aSegIndices = thePISeg.Value(aSeg);
++    const int                          aTris[2]    = {aSegIndices.Conex1, aSegIndices.Conex2};
++    for (const int aTri : aTris)
++    {
++      if (aTri != 0 && (theTData.Value(aTri).Flags & HLRAlgo_PolyMask_FMskSide) == 0
++          && (theTData.Value(aTri).Flags & HLRAlgo_PolyMask_FMskFrBack) != 0
++          && !theThin.Contains(theFirst + aTri))
++      {
++        return true;
++      }
++    }
++    aSeg = aSegIndices.LstSg1 == theNode ? aSegIndices.NxtSg1 : aSegIndices.NxtSg2;
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ void HLRBRep_PolyAlgo::CheckFrBackTriangles(
+   NCollection_List<HLRAlgo_BiPoint>&                         theList,
+   NCollection_Array1<occ::handle<HLRAlgo_PolyInternalData>>& thePID)
+@@ -3179,6 +3404,109 @@ void HLRBRep_PolyAlgo::CheckFrBackTriangles(
+   bool      isModif  = true;
+   int       iLoop    = 0;
+ 
++  // The triangles facing the other way than their corners' normals: those whose facing tells
++  // nothing of the surface are left as they are (mitcad#7426). To turn over one that lies on its
++  // back beside the tip of a face, a point was pushed across its neighbours, these were turned
++  // over in turn, and the pushing went on to the edge's points. The triangles are numbered on
++  // from face to face.
++  NCollection_PackedMap<int> aThin;
++  NCollection_Array1<int>    aFirsts(1, std::max(aNbFaces, 1));
++  int                        aNbNumbered = 0;
++  bool                       isToTurn    = false;
++  for (int aFaceIter = 1; aFaceIter <= aNbFaces; ++aFaceIter)
++  {
++    aFirsts.SetValue(aFaceIter, aNbNumbered);
++    const occ::handle<HLRAlgo_PolyInternalData>& aPid = thePID.Value(aFaceIter);
++    if (aPid.IsNull())
++    {
++      continue;
++    }
++    const NCollection_Array1<HLRAlgo_TriangleData>& aTriangles = aPid->TData();
++    for (int aTriIter = 1; aTriIter <= aPid->NbTData(); ++aTriIter)
++    {
++      const HLRAlgo_TriangleData& aTriangle = aTriangles.Value(aTriIter);
++      if ((aTriangle.Flags & HLRAlgo_PolyMask_FMskSide) == 0
++          && (aTriangle.Flags & HLRAlgo_PolyMask_FMskFrBack) != 0)
++      {
++        if (isThinAndOffItsCorners(aTriangle, aPid->PINod()))
++        {
++          aThin.Add(aNbNumbered + aTriIter);
++        }
++        else
++        {
++          isToTurn = true;
++        }
++      }
++    }
++    aNbNumbered += aPid->NbTData();
++  }
++
++  // A thin triangle along an edge or an outline may also face the wrong way because its point
++  // inside the face lies a hair beyond that line in the view: the face laps over the line there,
++  // and the triangle beside the thin one hid it, a chord long (mitcad#7647). Such a triangle is
++  // still turned over by that point, as long as no triangle round the point is turned the wrong
++  // way by it: beside a tip the push went across the neighbours. No point of an edge is moved for
++  // a thin triangle.
++  for (int aFaceIter = 1; aFaceIter <= aNbFaces && !aThin.IsEmpty(); ++aFaceIter)
++  {
++    const occ::handle<HLRAlgo_PolyInternalData>& aPid = thePID.Value(aFaceIter);
++    if (aPid.IsNull())
++    {
++      continue;
++    }
++    NCollection_Array1<HLRAlgo_TriangleData>&                  aTriangles = aPid->TData();
++    NCollection_Array1<HLRAlgo_PolyInternalSegment>&           aSegments  = aPid->PISeg();
++    NCollection_Array1<occ::handle<HLRAlgo_PolyInternalNode>>& aNodes     = aPid->PINod();
++    for (int aTriIter = 1; aTriIter <= aPid->NbTData(); ++aTriIter)
++    {
++      if (!aThin.Contains(aFirsts.Value(aFaceIter) + aTriIter)
++          || (aTriangles.Value(aTriIter).Flags & HLRAlgo_PolyMask_FMskFrBack) == 0)
++      {
++        continue;
++      }
++      gp_XY     aMove;
++      const int aNode = freePointAcross(aTriangles.Value(aTriIter), aNodes, aMove);
++      if (aNode == 0)
++      {
++        continue;
++      }
++      const occ::handle<HLRAlgo_PolyInternalNode>& aPINode = aNodes.Value(aNode);
++      const gp_XYZ                                 aPlace  = aPINode->Data().Point;
++      NCollection_PackedMap<int>                   aBefore;
++      NCollection_PackedMap<int>                   anAfter;
++      trianglesFacingWrong(aNode, aTriangles, aSegments, aNodes, aBefore);
++      aPINode->Data().Point.SetCoord(aPlace.X() + aMove.X(), aPlace.Y() + aMove.Y(), aPlace.Z());
++      UpdateAroundNode(aNode, aPINode->Indices(), aTriangles, aSegments, aNodes);
++      trianglesFacingWrong(aNode, aTriangles, aSegments, aNodes, anAfter);
++      if (anAfter.Contains(aTriIter) || !NCollection_PackedMapAlgo::IsSubset(anAfter, aBefore))
++      {
++        aPINode->Data().Point = aPlace;
++        UpdateAroundNode(aNode, aPINode->Indices(), aTriangles, aSegments, aNodes);
++      }
++    }
++    for (int aTriIter = 1; aTriIter <= aPid->NbTData(); ++aTriIter)
++    {
++      if ((aTriangles.Value(aTriIter).Flags & HLRAlgo_PolyMask_FMskFrBack) == 0)
++      {
++        aThin.Remove(aFirsts.Value(aFaceIter) + aTriIter);
++      }
++    }
++  }
++  if (!isToTurn)
++  {
++    return;
++  }
++
++  // The chords' ends before any point is pushed.
++  NCollection_Array1<HLRAlgo_BiPoint::PointsT> aPlaces(1, std::max(theList.Extent(), 1));
++  int                                          aNbChords = 0;
++  for (NCollection_List<HLRAlgo_BiPoint>::Iterator aBPointIter(theList); aBPointIter.More();
++       aBPointIter.Next())
++  {
++    aPlaces.SetValue(++aNbChords, aBPointIter.ChangeValue().Points());
++  }
++  bool isPushed = false;
++
+   while (isModif && iLoop < 4)
+   {
+     iLoop++;
+@@ -3200,7 +3528,8 @@ void HLRBRep_PolyAlgo::CheckFrBackTriangles(
+       {
+         HLRAlgo_TriangleData* tdata = &aTData->ChangeValue(aTriIter);
+         if ((tdata->Flags & HLRAlgo_PolyMask_FMskSide) == 0
+-            && (tdata->Flags & HLRAlgo_PolyMask_FMskFrBack))
++            && (tdata->Flags & HLRAlgo_PolyMask_FMskFrBack)
++            && !aThin.Contains(aFirsts.Value(aFaceIter) + aTriIter))
+         {
+ #ifdef OCCT_DEBUG
+           if (DoTrace)
+@@ -3349,6 +3678,7 @@ void HLRBRep_PolyAlgo::CheckFrBackTriangles(
+     }
+     if (isFrBackInList)
+     {
++      isPushed = true;
+       for (NCollection_List<HLRAlgo_BiPoint>::Iterator aBPointIter(theList); aBPointIter.More();
+            aBPointIter.Next())
+       {
+@@ -3506,6 +3836,85 @@ void HLRBRep_PolyAlgo::CheckFrBackTriangles(
+       }
+     }
+   }
++
++  // A point of an edge stays pushed off it only where that turned the triangles round it over
++  // (mitcad#7426): where a triangle there still faces the wrong way, the point goes back to its
++  // place. Two triangles that meet on an outline seen end on are never both turned over; each
++  // round pushed their common points the same way again. A point put back may turn other
++  // triangles back; each pass puts back one end of a chord at least, and none twice.
++  while (isPushed)
++  {
++    isPushed   = false;
++    int aChord = 0;
++    for (NCollection_List<HLRAlgo_BiPoint>::Iterator aBPointIter(theList); aBPointIter.More();
++         aBPointIter.Next())
++    {
++      const HLRAlgo_BiPoint::PointsT&  aPlace   = aPlaces.Value(++aChord);
++      const HLRAlgo_BiPoint::IndicesT& aIndices = aBPointIter.ChangeValue().Indices();
++      HLRAlgo_BiPoint::PointsT&        aPoints  = aBPointIter.ChangeValue().Points();
++      const int                        aFaces[2] = {aIndices.FaceConex1, aIndices.FaceConex2};
++      for (int anEnd = 1; anEnd <= 2; ++anEnd)
++      {
++        const gp_XYZ& aFrom     = anEnd == 1 ? aPlace.PntP1 : aPlace.PntP2;
++        gp_XYZ&       aPoint    = anEnd == 1 ? aPoints.PntP1 : aPoints.PntP2;
++        const int     aNodes[2] = {anEnd == 1 ? aIndices.Face1Pt1 : aIndices.Face1Pt2,
++                                   anEnd == 1 ? aIndices.Face2Pt1 : aIndices.Face2Pt2};
++        if (aPoint.X() == aFrom.X() && aPoint.Y() == aFrom.Y())
++        {
++          continue;
++        }
++
++        // Also where the chord beside it has put the point back already.
++        bool isToGoBack = false;
++        for (int aSide = 0; aSide < 2 && !isToGoBack; ++aSide)
++        {
++          if (aFaces[aSide] != 0)
++          {
++            const occ::handle<HLRAlgo_PolyInternalData>& aPid = thePID.Value(aFaces[aSide]);
++            const gp_XYZ& aNodePoint = aPid->PINod().Value(aNodes[aSide])->Data().Point;
++            isToGoBack = (aNodePoint.X() == aFrom.X() && aNodePoint.Y() == aFrom.Y())
++                         || hasTriangleFacingWrong(aNodes[aSide],
++                                                   aPid->TData(),
++                                                   aPid->PISeg(),
++                                                   aPid->PINod(),
++                                                   aFirsts.Value(aFaces[aSide]),
++                                                   aThin);
++          }
++        }
++        if (!isToGoBack)
++        {
++          continue;
++        }
++
++        isPushed = true;
++        aPoint   = aFrom;
++        if (anEnd == 1)
++        {
++          aPoints.Pnt1 = aPlace.Pnt1;
++        }
++        else
++        {
++          aPoints.Pnt2 = aPlace.Pnt2;
++        }
++        for (int aSide = 0; aSide < 2; ++aSide)
++        {
++          if (aFaces[aSide] != 0)
++          {
++            const occ::handle<HLRAlgo_PolyInternalData>& aPid = thePID.Value(aFaces[aSide]);
++            const occ::handle<HLRAlgo_PolyInternalNode>& aPINode =
++              aPid->PINod().ChangeValue(aNodes[aSide]);
++            aPINode->Data().Point.SetX(aFrom.X());
++            aPINode->Data().Point.SetY(aFrom.Y());
++            UpdateAroundNode(aNodes[aSide],
++                             aPINode->Indices(),
++                             aPid->TData(),
++                             aPid->PISeg(),
++                             aPid->PINod());
++          }
++        }
++      }
++    }
++  }
+ }
+ 
+ //=================================================================================================

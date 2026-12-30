@@ -23,9 +23,6 @@
 # area is painted by a screenshot (screenshot-widget) before it is
 # clicked. The Model tab shows the extents and 5 % round them: every click
 # and drag is there.
-# Run by tools/ui-windows-drafting-panel-5543-test.ps1 (Windows),
-# tools/ui-drafting-panel-5543-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-panel-5543-test.sh (macOS).
 set-setting drawings/panelWidth 280
 wait-idle
 mark

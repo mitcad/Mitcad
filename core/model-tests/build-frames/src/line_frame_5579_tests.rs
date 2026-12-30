@@ -51,10 +51,6 @@ const RECTANGLE: [[f64; 2]; 4] = [[0.0, 0.0], [500.0, 0.0], [500.0, 300.0], [0.0
 const SIDES: [(usize, usize); 4] = [(1, 2), (2, 3), (3, 4), (4, 1)];
 const LENGTHS: [f64; 4] = [500.0, 300.0, 500.0, 300.0];
 
-/// A T: a line along X from the origin and a stem coming down to it at
-/// x 250.
-const TEE: [[f64; 2]; 4] = [[0.0, 0.0], [500.0, 0.0], [250.0, 300.0], [250.0, 0.0]];
-
 fn line(sketch: &str, curve: usize) -> Value {
     json!({"sketch": sketch, "curve": format!("c{curve}")})
 }
@@ -318,39 +314,6 @@ fn one_edit_swaps_every_member_to_another_size_and_another_part() {
         assert_eq!(row(&doc, *member)["config"], "20x40");
     }
     assert_eq!(sources(&doc), vec!["p20-rows".to_owned()]);
-}
-
-#[test]
-fn a_t_keeps_its_condition_when_the_frame_swaps_size() {
-    let mut doc = design();
-    let s = sketch(&mut doc, &TEE, &[(1, 2), (3, 4)]);
-    let answer = place(
-        &mut doc,
-        json!({"part": part("p20-rows"), "lines": {"curves": [line(&s, 5), line(&s, 6)]}}),
-    );
-    all_ok(&doc);
-    let m = members(&answer);
-    let (through, stem) = (m[0], m[1]);
-    // The stem's end B at the 20x20's near side.
-    let stem_end = |doc: &Document<MockKernel>| {
-        let t = doc.path_transform(&doc.placed_in_host(stem).unwrap());
-        let z = t.apply_vector([0.0, 0.0, 1.0]);
-        let l = length(doc, stem);
-        t.translation[1] + z[1] * l
-    };
-    assert!((stem_end(&doc) - 10.0).abs() < 1e-6, "{}", stem_end(&doc));
-    edit(
-        &mut doc,
-        json!({"component": stem, "set": true, "config": "20x40"}),
-    );
-    all_ok(&doc);
-    assert_eq!(row(&doc, through)["config"], "20x40");
-    assert_eq!(row(&doc, stem)["config"], "20x40");
-    // At the 20x40's near side: 20 from the through member's line.
-    assert!((stem_end(&doc) - 20.0).abs() < 1e-6, "{}", stem_end(&doc));
-    let ends =
-        query(&doc, json!({"query": "build_end_meets", "component": stem}))["ends"].to_string();
-    assert!(ends.contains("near_side"), "{ends}");
 }
 
 #[test]

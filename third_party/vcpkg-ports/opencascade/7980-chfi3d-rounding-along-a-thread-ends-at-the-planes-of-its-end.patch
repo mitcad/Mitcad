@@ -1,0 +1,98 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Roundings along a thread that stands on a flat step end on the step's plane
+again (mitcad#7980, after 7150).
+
+The case: a groove cut round a bar down to a step. The thread's flank and the
+step's plane meet in a concave crease that spirals from the crest in to the
+root, 3 to 8 degrees off the crest's edge. The step's plane, prolonged, cut a
+rounding of that edge, as it does at a flank steeper than 33.7 degrees. Since
+7150 ChFi3d_CapOnRidge took the crease for a slight valley across a hole's mouth
+and closed the rounding with a cap upright on it: a valid body, with a sliver of
+a face (0.33 mm2 in the reported design) and a fin of the step's material
+between the cap and the bar's side, as thin as the crease's angle.
+
+ChFi3d_CapOnRidge now leaves a valley to the face beyond where all of these hold:
+- the valley runs off from the vertex beside the wall's foot beyond it, within
+  30 degrees (ChFi3d_NarrowFin). The cap would leave a fin that thin, and cut
+  the blend along more than twice its width;
+- the surface of the face beyond, prolonged, meets this blend's contact on the
+  wall between the cap's place and the piece's other end: it cuts the blend.
+Otherwise the cap stays: across the wall; where the valley runs off on the
+blend's own side, which leaves no fin; on an edge too short for the face beyond
+to reach the contact; and where the wall's seam ends the piece before it, where
+the end without the cap is not built.
+
+30 degrees is the limit the cap already has for its lean (its plane upright
+within 60 degrees, a sine of 0.5): a plane farther over is no end across the
+blend. At a ridge nothing changes, no face beyond can cut the blend there.
+
+General condition: any edge along a bent wall, rounded or chamfered. No handler
+is added; a surface the contact cannot be intersected with keeps the cap.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7980.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index d9a2886a..b4cfe36a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -14239,6 +14239,8 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStruct
+ //           same turned inside out (mitcad#7150): a hole down through a
+ //           slight valley, its edges convex, one of them dressed; the cap
+ //           then bounds the material left beyond the valley.
++//           Not at a valley that runs off beside the foot where the face
++//           beyond, prolonged, cuts the blend (mitcad#7980).
+ //           Returns the corner, or null with nothing changed.
+ //=======================================================================
+ 
+@@ -14249,6 +14251,13 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStruct
+ //! would; at a slighter one the blend would run out before the ridge.
+ static const double ChFi3d_SlightRidge = std::atan(1. / 1.5);
+ 
++//! The sine of the angle between a valley and the wall's foot beyond it below
++//! which a cap upright on the valley leaves a fin between itself and the wall
++//! (ChFi3d_CapOnRidge): 30 degrees. The cap would cut the blend along more than
++//! twice its width; it is no end across the blend then, as a plane that leans
++//! by more than 60 degrees is none.
++static const double ChFi3d_NarrowFin = 0.5;
++
+ //! The p-curve on S of C, a curve on it, in the periods of S round theUV at
+ //! C's start; theDev becomes at least their largest distance.
+ static occ::handle<Geom2d_Curve> ChFi3d_CurveOnCap(const occ::handle<Geom_Curve>&   C,
+@@ -14670,6 +14679,32 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&
+       return aNone;
+     }
+   }
++  // (A valley that runs off beside the foot, not across it: the cap, upright on
++  // the valley, would leave a fin of Fv's material between itself and the wall,
++  // as thin as Fv's corner at the vertex is narrow. Where Fv, prolonged, meets
++  // this blend's contact on the wall, it cuts the blend and is its end, as at a
++  // steeper valley: the flat step a thread stands on, mitcad#7980. Where the
++  // blend ends before that, or at the wall's seam, the cap stays.)
++  const bool isFin = isValley && std::abs(aSide) < ChFi3d_NarrowFin && (wB > wV ? aTV : aTV.Reversed()).Dot(anAway) < 0.;
++  if (isFin)
++  {
++    const double  tO = FiOp.Parameter(!isfirst);
++    const double  t1 = std::min(tA, tO), t2 = std::max(tA, tO);
++    GeomAPI_IntCS aX(Cop, BRep_Tool::Surface(Fv));
++    for (int i = 1; aX.IsDone() && i <= aX.NbPoints(); i++)
++    {
++      double u = 0., v = 0., t = 0.;
++      aX.Parameters(i, u, v, t);
++      if (Cop->IsPeriodic())
++      {
++        t = ElCLib::InPeriod(t, t1, t1 + Cop->Period());
++      }
++      if (t > t1 + Precision::PConfusion() && t < t2 - Precision::PConfusion())
++      {
++        return aNone;
++      }
++    }
++  }
+   gp_Pnt2d uvS[2], uvF[2];
+   gp_Pnt   PS[2];
+   uvS[IFadArc - 1] = FiAd.PCurveOnSurf()->Value(tB);

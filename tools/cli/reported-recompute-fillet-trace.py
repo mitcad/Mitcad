@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """The reported design of GitHub mitcad/Mitcad#764 recomputed through
 mitcad-cli with the fillet's trace and dumps on, under a time limit
-(mitcad#5595; the design the UI test ui-section-bounds-reported opens,
-never committed).
+(mitcad#5595; the design cli.section-bounds-reported opens, never
+committed).
 
 A diagnosis script, run by hand, not a registered test: it may take up to
 LIMIT seconds (--limit), and a ctest runs at most 100 s. A bundle check

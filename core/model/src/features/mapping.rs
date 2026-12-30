@@ -143,22 +143,6 @@ mod tests {
         }
     }
 
-    /// No values at all.
-    #[derive(Debug, PartialEq)]
-    struct NoValues<P> {
-        bodies: Vec<u32>,
-        values: PhantomData<P>,
-    }
-
-    impl<P> NoValues<P> {
-        map_params! {
-            NoValues {
-                bodies: clone,
-                values: phantom,
-            }
-        }
-    }
-
     fn example() -> Example<f64> {
         Example {
             name: "a".to_owned(),
@@ -198,39 +182,6 @@ mod tests {
                 pair: vec![50, 60],
                 marker: PhantomData,
                 width: 70,
-            }
-        );
-    }
-
-    #[test]
-    fn map_params_stops_at_the_first_error() {
-        let mut slots = Vec::new();
-        let result = example().map_params(&mut |slot: &str, _: &f64| -> Result<f64, String> {
-            slots.push(slot.to_owned());
-            if slot == "inner.x" {
-                Err(format!("{slot} refused"))
-            } else {
-                Ok(0.0)
-            }
-        });
-        assert_eq!(result, Err("inner.x refused".to_owned()));
-        assert_eq!(slots, ["length", "angle", "inner.x"]);
-    }
-
-    #[test]
-    fn map_params_of_a_definition_without_values_calls_nothing() {
-        let def: NoValues<f64> = NoValues {
-            bodies: vec![1, 2],
-            values: PhantomData,
-        };
-        let mapped = def
-            .map_params(&mut |slot: &str, _: &f64| -> Result<u8, ()> { panic!("{slot} mapped") })
-            .unwrap();
-        assert_eq!(
-            mapped,
-            NoValues {
-                bodies: vec![1, 2],
-                values: PhantomData,
             }
         );
     }

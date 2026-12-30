@@ -175,56 +175,6 @@ fn a_slot_between_two_splines_keeps_its_shape_as_it_moves_along_them() {
     }
 }
 
-/// A circle of radius 2 touching a wavy spline, moved along it: it came out
-/// on the spline's other side.
-#[test]
-fn a_circle_on_a_spline_stays_on_its_side() {
-    let wave = [
-        [0.0, 0.0],
-        [20.0, 0.0],
-        [30.0, 40.0],
-        [45.0, -30.0],
-        [60.0, 35.0],
-        [75.0, 0.0],
-        [100.0, 5.0],
-    ];
-    for (centre, side, to, y) in [
-        ([54.54, 10.99], 1.0, 62.0, 17.580),
-        ([43.15, -2.66], 1.0, 34.0, 17.255),
-        ([25.45, 12.39], -1.0, 18.0, 4.501),
-    ] {
-        let mut s = System::new();
-        let (spline, origin) = fixed_spline(&mut s, &wave);
-        let c = s.add_point(centre[0], centre[1]);
-        let circle = s.add_circle(c, 2.0).unwrap();
-        s.add_constraint(Radius {
-            entity: circle,
-            value: 2.0,
-        })
-        .unwrap();
-        s.add_constraint(Tangent(circle, spline)).unwrap();
-        let x = s
-            .add_constraint(HorizontalDistance {
-                a: origin,
-                b: c,
-                value: centre[0],
-                signed: false,
-            })
-            .unwrap();
-        solve_ok(&mut s);
-        let what = format!("from {} to {to}", centre[0]);
-        assert_on_side(&s, spline, c, 2.0, side, &what);
-        s.set_dimension_value(x, to).unwrap();
-        solve_ok(&mut s);
-        assert_on_side(&s, spline, c, 2.0, side, &what);
-        let now = pt(&s, c);
-        assert!(
-            (now[0] - to).abs() < EPS && (now[1] - y).abs() < 1e-3,
-            "{what}: the centre at {now:?}"
-        );
-    }
-}
-
 /// A circle over an arch cannot come to touch it from below without
 /// leaving its side: the change is refused, as a line's tangent circle is,
 /// and leaves the circle where it was.

@@ -351,4 +351,16 @@ CommandDef wingStructureCommand(const CommandContext& context);
 // its Manufacturing Method.
 CommandDef manufacturingCheckCommand(const CommandContext& context);
 
+// PropellerCommand.cpp (mitcad#7254): Propeller in the Solid tab's Create
+// group after Wing Structure, a hub and equal blades from sections along the
+// radius.
+CommandDef propellerCommand(const CommandContext& context);
+
+// FaceDimensionCommands.cpp (mitcad#7919): Linear Dimension and Radial
+// Dimension in the Solid tab's Modify group, Synchronous Modeling: the
+// distance between two flat faces of a body and a bore's or a boss's radius
+// set to a value.
+CommandDef linearDimensionCommand(const CommandContext& context);
+CommandDef radialDimensionCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

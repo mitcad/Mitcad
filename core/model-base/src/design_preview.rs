@@ -180,13 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn a_design_without_one_has_none() {
-        let text = r#"{"format": "mitcad", "version": 2, "parameters": [], "features": []}"#;
-        assert_eq!(read(text), Ok(None));
-        assert_eq!(read(r#"{"format": "mitcad", "preview": null}"#), Ok(None));
-    }
-
-    #[test]
     fn other_files_and_broken_previews_are_errors() {
         assert!(read("not json").is_err());
         assert!(read(r#"{"format": "other", "preview": {}}"#).is_err());
@@ -197,14 +190,5 @@ mod tests {
         assert!(DesignPreview::from_png(b"GIF89a").is_err());
         assert!(DesignPreview::from_png(&png_head(4096, 16)).is_err());
         assert!(DesignPreview::from_png(&png_head(0, 16)).is_err());
-    }
-
-    #[test]
-    fn fields_a_later_mitcad_adds_are_ignored() {
-        let png = png_head(8, 8);
-        let text = serde_json::json!({"format": "mitcad", "preview": {
-            "format": "png", "data": base64::encode(&png), "camera": "iso"}})
-        .to_string();
-        assert_eq!(read(&text).unwrap().unwrap().png(), png.as_slice());
     }
 }

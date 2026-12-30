@@ -147,6 +147,29 @@ QString propertyLevelTitle(const QJsonObject& level) {
   return QCoreApplication::translate("mitcad::PropertySetsDialog", "Component %1").arg(name);
 }
 
+namespace {
+
+// A level's name alone, as the Browser names it.
+QString levelName(const QJsonObject& level) {
+  const QString owner = field(level, "owner");
+  return owner == QLatin1String("C0") ? shownComponentName(owner, field(level, "name")) : field(level, "name");
+}
+
+} // namespace
+
+QString propertySetsTitle(const QJsonArray& levels) {
+  const QJsonObject first = levels.at(0).toObject();
+  QString name = levelName(first);
+  if (name.isEmpty()) {
+    return QCoreApplication::translate("mitcad::PropertySetsDialog", "Property Sets");
+  }
+  const QString in = levelName(levels.at(1).toObject());
+  if (field(first, "level") == QLatin1String("body") && !in.isEmpty()) {
+    name = QCoreApplication::translate("mitcad::PropertySetsDialog", "%1 in %2").arg(name, in);
+  }
+  return QCoreApplication::translate("mitcad::PropertySetsDialog", "Property Sets of %1").arg(name);
+}
+
 const QStringList& propertyStandardTypes() {
   static const QStringList types = [] {
     QStringList ids;

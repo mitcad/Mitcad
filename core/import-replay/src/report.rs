@@ -38,6 +38,9 @@ pub enum Outcome {
     Fallback,
     /// Left out: nothing to import (no geometry), or it could not be.
     Skipped,
+    /// As a feature with its definition that does not build yet, to be
+    /// repaired (`Options::preserve_history`, mitcad#7372).
+    Failed,
 }
 
 impl Outcome {
@@ -47,16 +50,19 @@ impl Outcome {
             Self::Partial => "partial",
             Self::Fallback => "fallback",
             Self::Skipped => "skipped",
+            Self::Failed => "failed",
         }
     }
 
     /// The outcome's level (mitcad#1040): an item that came in as asked is
     /// information; one that came in partly, as a fallback or not at all
-    /// is a warning.
+    /// is a warning; one kept with a definition that does not build is an
+    /// error.
     pub fn level(self) -> NoticeLevel {
         match self {
             Self::Parametric => NoticeLevel::Info,
             Self::Partial | Self::Fallback | Self::Skipped => NoticeLevel::Warning,
+            Self::Failed => NoticeLevel::Error,
         }
     }
 }
@@ -550,6 +556,11 @@ pub struct DesignReport {
     /// design has.
     #[serde(skip)]
     pub undo_steps_held: usize,
+    /// The import preserved the parametric history
+    /// (`Options::preserve_history`, mitcad#7372): no stored body took the
+    /// place of a result, and items may be [`Outcome::Failed`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub history_preserved: bool,
 }
 
 /// What a design's replay came to against the bodies the file stores
@@ -669,10 +680,12 @@ impl DesignReport {
     /// fallback): at the end of the replay, after the bodies were compared.
     pub fn settle_replay(&mut self) {
         let at_end = self.replaced.take().unwrap_or_default();
-        let replayed = self
-            .items
-            .iter()
-            .any(|i| matches!(i.outcome, Outcome::Parametric | Outcome::Partial));
+        let replayed = self.items.iter().any(|i| {
+            matches!(
+                i.outcome,
+                Outcome::Parametric | Outcome::Partial | Outcome::Failed
+            )
+        });
         let fallbacks: Vec<i64> = self
             .items
             .iter()
@@ -685,6 +698,8 @@ impl DesignReport {
                 .filter(|l| l.items > 0)
                 .and_then(|l| l.item)
         });
+        // (Preserve Parametric History takes no stored bodies there.)
+        let cut_short_at = cut_short_at.filter(|_| !self.history_preserved);
         let brought_in = !at_end.bodies.is_empty() || at_end.sheets > 0 || at_end.taken_out > 0;
         self.replay_result = if !replayed || at_end.nothing_replayed {
             ReplayResult::NotReplayed
@@ -706,6 +721,11 @@ impl DesignReport {
             ..at_end
         });
         self.replay_message = self.replay_text();
+        // Preserve Parametric History says what is left to repair
+        // (mitcad#7372).
+        if self.history_preserved {
+            self.replay_message = self.preserved_text();
+        }
         // An import told not to use the history says so (mitcad#5206): a
         // replay that differs then is no fault the history would show.
         if self.history.not_used
@@ -714,6 +734,35 @@ impl DesignReport {
         {
             self.replay_message.push(' ');
             self.replay_message.push_str(HISTORY_NOT_USED);
+        }
+    }
+
+    /// [`DesignReport::replay_message`] with Preserve Parametric History
+    /// (`Options::preserve_history`, mitcad#7372).
+    fn preserved_text(&self) -> String {
+        let failed = self
+            .items
+            .iter()
+            .filter(|i| i.outcome == Outcome::Failed)
+            .count();
+        // (A whole message each, to be translated.)
+        match failed {
+            0 if self.replay_result == ReplayResult::Matching => {
+                "The parametric history was preserved: every feature kept builds, and the bodies \
+                 match those stored in the file."
+                    .to_owned()
+            }
+            0 => "The parametric history was preserved: every feature kept builds, but the \
+                  geometry may be incomplete, as no stored body of the file stands in for a \
+                  result."
+                .to_owned(),
+            1 => "The parametric history was preserved: 1 feature does not build yet and waits \
+                  to be repaired. The geometry may be incomplete until then."
+                .to_owned(),
+            n => format!(
+                "The parametric history was preserved: {n} features do not build yet and wait \
+                 to be repaired. The geometry may be incomplete until then."
+            ),
         }
     }
 
@@ -982,15 +1031,17 @@ impl ReferenceReport {
             let _ = writeln!(out, "{indent}  fallback: {fallback}");
         }
         // Its partial items with their causes (mitcad#3690; the fallbacks
-        // are listed above, every item is in the JSON report).
+        // are listed above, every item is in the JSON report), and those
+        // kept to be repaired (mitcad#7372).
         for item in self
             .item_notes
             .iter()
-            .filter(|i| i.outcome == Outcome::Partial)
+            .filter(|i| matches!(i.outcome, Outcome::Partial | Outcome::Failed))
         {
             let _ = writeln!(
                 out,
-                "{indent}  partial: {}{}",
+                "{indent}  {}: {}{}",
+                item.outcome.as_str(),
                 item.name,
                 item.note
                     .as_deref()
@@ -1260,6 +1311,7 @@ impl DesignReport {
             Outcome::Partial => format!("{} imported partly", items(n)),
             Outcome::Fallback => format!("{} replaced by the file's bodies", items(n)),
             Outcome::Skipped => format!("{} skipped", items(n)),
+            Outcome::Failed => format!("{} kept to be repaired", items(n)),
         });
         notices.extend(self.warnings.iter().map(|w| Notice::warning(w.as_str())));
         notices
@@ -1352,17 +1404,33 @@ impl DesignReport {
         let n = |o: Outcome| counts.get(&o).copied().unwrap_or(0);
         // The replay's result after the counts (mitcad#3318): the line's
         // start stays as scripts and tests read it.
-        let _ = writeln!(
-            out,
-            "{}: {} timeline items: {} parametric, {} partial, {} fallback, {} skipped; {}",
-            self.label,
-            self.items.len(),
-            n(Outcome::Parametric),
-            n(Outcome::Partial),
-            n(Outcome::Fallback),
-            n(Outcome::Skipped),
-            self.replay_word()
-        );
+        let _ = if self.history_preserved {
+            writeln!(
+                out,
+                "{}: {} timeline items: {} parametric, {} partial, {} fallback, {} skipped, {} \
+                 failed; {}",
+                self.label,
+                self.items.len(),
+                n(Outcome::Parametric),
+                n(Outcome::Partial),
+                n(Outcome::Fallback),
+                n(Outcome::Skipped),
+                n(Outcome::Failed),
+                self.replay_word()
+            )
+        } else {
+            writeln!(
+                out,
+                "{}: {} timeline items: {} parametric, {} partial, {} fallback, {} skipped; {}",
+                self.label,
+                self.items.len(),
+                n(Outcome::Parametric),
+                n(Outcome::Partial),
+                n(Outcome::Fallback),
+                n(Outcome::Skipped),
+                self.replay_word()
+            )
+        };
         if !self.replay_message.is_empty() {
             let _ = writeln!(out, "  replay: {}", self.replay_message);
         }

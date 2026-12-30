@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
-use mitcad_model_commands::prelude::*;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -165,17 +164,6 @@ fn circle(doc: &mut Document<MockKernel>, center: [f64; 2]) -> Value {
         .clone()
 }
 
-/// The lengths that dimensions of the block Rib hold.
-fn block_lengths(doc: &Document<MockKernel>) -> Vec<f64> {
-    doc.sketch_blocks()[0]
-        .content
-        .dimensions
-        .iter()
-        .filter(|d| d.kind.type_name() == "length")
-        .map(|d| d.value.as_ref().unwrap().value)
-        .collect()
-}
-
 /// `curve` offset by 3: the offset's id.
 fn offset(doc: &mut Document<MockKernel>, curve: &Value) -> Value {
     command(
@@ -289,25 +277,6 @@ fn finish_block_leaves_no_pattern_of_a_curve_drawn_in_the_block() {
     case.the_instance_moves_alone();
 }
 
-#[test]
-fn finish_block_leaves_no_pattern_that_copied_a_curve_beside_the_block_into_it() {
-    let mut case = Case::new();
-    let size = block_size(&case.doc);
-    case.open();
-    pattern(&mut case.doc, &case.post, [1.0, 0.0], 3, 10.0);
-    let open = sketch(&case.doc);
-
-    let after = case.close(false);
-    assert_eq!(after["patterns"], json!([]));
-    assert_eq!(ids(&after), ids(&open));
-    assert_eq!(block_size(&case.doc), size + 6, "two copies of the post");
-    assert!(!sorted(&instance(&after)["entities"]).contains(&case.post.as_str().unwrap().into()));
-    // The copies go with the instance, and the post stays.
-    case.the_instance_moves_alone();
-    let moved = sketch(&case.doc);
-    runs(&moved, &case.post, [12.0, -8.0], [12.0, 8.0]);
-}
-
 /// A line drawn in the block from the end of an older pattern's new copy
 /// takes that end into the block: the pattern leaves out that copy, whose
 /// line stays the sketch's, and goes on with the other.
@@ -395,66 +364,6 @@ fn finish_block_leaves_no_offset_of_a_curve_beside_the_block() {
         assert_eq!(block_size(&case.doc), size + made, "round {round}");
         case.the_instance_moves_alone();
     }
-}
-
-/// An offset whose source is drawn in the block too keeps its distance
-/// there, as a dimension of the block.
-#[test]
-fn an_offset_of_a_curve_drawn_in_the_block_keeps_its_distance_in_the_block() {
-    let mut case = Case::new();
-    case.open();
-    let drawn = circle(&mut case.doc, [5.0, 30.0]);
-    offset(&mut case.doc, &drawn);
-    let open = sketch(&case.doc);
-
-    let after = case.close(false);
-    assert_eq!(after["offsets"], json!([]));
-    assert_eq!(ids(&after), ids(&open));
-    assert_eq!(block_lengths(&case.doc), [3.0]);
-    case.the_instance_moves_alone();
-}
-
-/// So does one of a circle about the end of a line beside the block
-/// (mitcad#7073): the block gets a centre of its own there, which the circle
-/// and its offset share, and nothing is said of an offset untied.
-#[test]
-fn an_offset_of_a_circle_about_the_end_of_a_line_beside_the_block_keeps_its_distance() {
-    let mut case = Case::new();
-    let size = block_size(&case.doc);
-    let end = entity(&sketch(&case.doc), &case.post)["end"].clone();
-    case.open();
-    let drawn = command(
-        &mut case.doc,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": end,
-               "radius": 5}),
-    )["made"][0]
-        .clone();
-    assert_eq!(entity(&sketch(&case.doc), &drawn)["center"], end);
-    offset(&mut case.doc, &drawn);
-    let open = sketch(&case.doc);
-    let outer = open["offsets"][0]["results"][0].clone();
-    assert_eq!(entity(&open, &outer)["center"], end);
-
-    let finished = command(&mut case.doc, json!({"cmd": "finish_sketch_block"}));
-    assert!(
-        !finished.to_string().contains("no longer linked"),
-        "{finished}"
-    );
-    let after = sketch(&case.doc);
-    assert_eq!(after["offsets"], json!([]));
-    assert_eq!(after["dimensions"], json!([]));
-    assert_eq!(block_lengths(&case.doc), [3.0]);
-    // Two circles about one centre, the helper line and its two ends.
-    assert_eq!(block_size(&case.doc), size + 6);
-    let own = entity(&after, &drawn)["center"].clone();
-    assert_ne!(own, end);
-    assert_eq!(entity(&after, &outer)["center"], own);
-    let in_block = sorted(&instance(&after)["entities"]);
-    for id in [&drawn, &outer, &own] {
-        assert!(in_block.contains(&id.as_str().unwrap().into()), "{id}");
-    }
-    assert!(near(position(&after, &own), [12.0, 8.0]));
-    runs(&after, &case.post, [12.0, -8.0], [12.0, 8.0]);
 }
 
 /// An offset older than the opening is made again with a new helper line

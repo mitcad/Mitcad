@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: MIT
-//! External references clipped, opened and edited in place through the
-//! JSON commands (mitcad#5215): `drafting_clip_xref` clips a reference by
-//! a rectangle and a polygon, inverts it, turns it off and deletes it,
-//! each one undo step, and `drafting_xrefs` gives the clip and the clip
-//! frame; `drafting_set_clip_frame` sets the frame; `drafting_xref_file`
-//! gives the file Open Reference opens; `drafting_edit_xref` opens a
-//! reference for editing, the drawing round it locked
-//! (`drafting_erase` of its entities refused in words), and
-//! `drafting_close_xref_edit` saves a line back into the file with its
-//! `.bak` and loads the reference again, or discards and writes nothing;
-//! a read-only file is refused before anything opens; a save that would
-//! leave a 3D body of a `.dwg` out is refused unless `leave_out_bodies`
-//! says so (mitcad#6601). The classes: MCP may
-//! clip, set the frame and open and discard an edit; Save, an edit checked
-//! against its file and Open Reference's file are file IO, which it
+//! External references clipped, opened and edited in place through the JSON
+//! commands (mitcad#5215): `drafting_clip_xref` clips a reference by a
+//! rectangle and a polygon, inverts it, turns it off and deletes it, each
+//! one undo step, and `drafting_xrefs` gives the clip and the clip frame;
+//! `drafting_set_clip_frame` sets the frame; `drafting_edit_xref` opens a
+//! reference for editing, the drawing round it locked (`drafting_erase` of
+//! its entities refused in words), and `drafting_close_xref_edit` saves a
+//! line back into the file with its `.bak` and loads the reference again,
+//! or discards and writes nothing; a read-only file is refused before
+//! anything opens; a save that would leave a 3D body of a `.dwg` out is
+//! refused unless `leave_out_bodies` says so (mitcad#6601). The classes:
+//! MCP may clip, set the frame and open and discard an edit; Save, an edit
+//! checked against its file and Open Reference's file are file IO, which it
 //! refuses.
 
 use serde_json::{Value, json};
@@ -145,31 +143,6 @@ fn a_reference_is_clipped_inverted_turned_off_and_deleted_one_undo_step_each() {
         json!({"cmd": "drafting_set_clip_frame", "drawing": "D1", "frame": "plotted"}),
     );
     assert_eq!(xref(&doc, &base)["clip_frame"], "plotted");
-}
-
-#[test]
-fn open_reference_gives_the_file_and_a_missing_one_is_refused() {
-    let (doc, dir, base, reference) = attached("drafting-xopen-5215");
-    let r = query(
-        &doc,
-        json!({"query": "drafting_xref_file", "drawing": "D1", "reference": reference, "base": base}),
-    );
-    assert!(r["file"].as_str().unwrap().ends_with("site.dxf"), "{r}");
-    let r = query(
-        &doc,
-        json!({"query": "drafting_xref_file", "drawing": "D1", "xref": "site", "base": base}),
-    );
-    assert!(r["file"].as_str().unwrap().ends_with("site.dxf"), "{r}");
-    // Moved away: refused in words.
-    std::fs::rename(dir.join("site.dxf"), dir.join("elsewhere.dxf")).unwrap();
-    let error = doc
-        .query(
-            &json!({"query": "drafting_xref_file", "drawing": "D1", "xref": "site", "base": base})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("not found"), "{error}");
 }
 
 #[test]

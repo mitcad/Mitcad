@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub use mitcad_sketch::def::*;
 
 use super::construction::datum_kind;
+use super::cut_walls::CutWalls;
 use super::geom_ref::GeomRef;
 use super::renamed::{Again, Cause};
 use super::{
@@ -518,23 +519,30 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
             def: mut followed,
             reports: follow,
         } = crate::sketch::project::follow_links_with(self, &frame, &mut |projection| {
-            let mut curves = source_curves(projection, &frame, ctx)?;
-            // A source edge that is gone: the edges that may have taken its
-            // place (mitcad#1784).
-            let mut successors = if curves.is_empty() {
-                successor_curves(projection, ctx)
-            } else {
-                Vec::new()
-            };
+            let mut found = found_source(projection, &frame, ctx)?;
             // On a curved face, the curves' development on the carrier
             // plane, which the planar projection then takes as they are
             // (mitcad#1768).
             if let Some(development) = &development {
-                curves = curves
-                    .iter()
-                    .filter_map(|c| development.flattened(c))
-                    .collect();
-                for successor in &mut successors {
+                if found.recognised.is_empty() {
+                    found.curves = found
+                        .curves
+                        .iter()
+                        .filter_map(|c| development.flattened(c))
+                        .collect();
+                } else {
+                    (found.curves, found.recognised) = found
+                        .curves
+                        .iter()
+                        .zip(&found.recognised)
+                        .filter_map(|(stored, read)| {
+                            let stored = development.flattened(stored)?;
+                            let read = development.flattened(read);
+                            Some((stored.clone(), read.unwrap_or(stored)))
+                        })
+                        .unzip();
+                }
+                for successor in &mut found.successors {
                     successor.curves = successor
                         .curves
                         .iter()
@@ -542,7 +550,7 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                         .collect();
                 }
             }
-            Ok(project::Found { curves, successors })
+            Ok(found)
         })?;
         // Linked projections that could not follow say so (mitcad#232);
         // one that followed an edge in its source's place tells it
@@ -731,8 +739,8 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 vec![letter_place(&frame, dropped.low, dropped.high)],
             );
         }
-        let boundary = face_boundary(self, &plane, &frame, ctx)?;
         let curves = def.region_curves_of(&solved, &texts);
+        let boundary = face_boundary(self, &plane, &frame, &curves, ctx)?;
         // The face's edges and the outline the sketch got when it was made
         // do not split an area of the user's curves (mitcad#2197).
         let (own_curves, mut automatic) = def.split_automatic(curves.clone());
@@ -1067,12 +1075,18 @@ fn letter_place(frame: &SketchFrame, low: [f64; 2], high: [f64; 2]) -> crate::no
     crate::notice::NoticePlace::Box { min, max }
 }
 
+/// How far apart (mm) a curve of a sketch and an edge of its face, read as
+/// the circle or line it runs on, may be and still be one curve.
+const SAME_AS_EDGE: f64 = 1e-6;
+
 /// Implicit profile boundaries of the supporting face. They follow the
 /// body at every evaluation and never enter the stored sketch or solve.
+/// `own` are the sketch's own curves.
 pub(crate) fn face_boundary<K: Kernel>(
     def: &SketchDef,
     plane: &SketchFrame,
     frame: &SketchFrame,
+    own: &[crate::sketch::regions::RegionCurve],
     ctx: &mut super::EvalContext<'_, K>,
 ) -> Result<Vec<crate::sketch::regions::RegionCurve>, String> {
     let SketchPlane::Face { face, body, .. } = &def.plane else {
@@ -1101,7 +1115,7 @@ pub(crate) fn face_boundary<K: Kernel>(
         shape,
         found: renamed,
         ..
-    } = sketch_face(ctx.kernel, face, shapes)?;
+    } = sketch_face(ctx.kernel, ctx.cut_walls(), face, shapes)?;
     let boundary = match ctx
         .kernel
         .face_boundary(&shape, renamed.as_ref().unwrap_or(face))
@@ -1121,12 +1135,33 @@ pub(crate) fn face_boundary<K: Kernel>(
         }
         Err(error) => return Err(format!("the sketch face boundary: {error}")),
     };
+    // An edge stored as a spline that a curve of the sketch lies on as the
+    // circle or line it runs on (its projection, mitcad#7442) is that curve
+    // here too, so that the two are one boundary.
+    let stored: Vec<Curve3> = boundary.iter().map(|(_, curve)| curve.clone()).collect();
+    let read = recognised(ctx.kernel, &stored);
+    let placed = |curve: &Curve3| match &transform {
+        Some(transform) => project::transform_curve(transform, curve),
+        None => curve.clone(),
+    };
+    let drawn = |curve: &Curve3| {
+        project::project(std::slice::from_ref(curve), frame)
+            .iter()
+            .any(|p| match p {
+                project::Projected::Curve(c) => own
+                    .iter()
+                    .any(|o| project::same_curve(&o.curve, c, SAME_AS_EDGE)),
+                project::Projected::Point(_) => false,
+            })
+    };
     let mut curves = Vec::new();
-    for (edge, curve) in boundary {
-        let curve = match &transform {
-            Some(transform) => project::transform_curve(transform, &curve),
-            None => curve,
-        };
+    for (i, (edge, curve)) in boundary.into_iter().enumerate() {
+        let read = read
+            .get(i)
+            .filter(|read| **read != curve)
+            .map(placed)
+            .filter(drawn);
+        let curve = read.unwrap_or_else(|| placed(&curve));
         for projected in project::project(&[curve], frame) {
             if let project::Projected::Curve(curve) = projected {
                 curves.push(crate::sketch::regions::RegionCurve::new(
@@ -1311,13 +1346,14 @@ pub(crate) fn source_curves<K: Kernel>(
             .curves_of(shape, name)
             .map_err(|e| format!("{what} {source}: {e}")),
     };
-    for (_, shape) in shapes {
+    for (uid, shape) in shapes {
         let mut curves = curves_of(ctx.kernel, &shape, source)?;
         // A source a sketch change renamed is found again (mitcad#272; a
         // section of a face the plane misses is empty too, and the face is
         // then found as it is named).
         if curves.is_empty()
-            && let Ok(Some((found, what))) = super::renamed::find_name(ctx.kernel, &shape, source)
+            && let Ok(Some((found, what))) =
+                super::renamed::find_name(ctx.kernel, &shape, ctx.cut_walls_on(uid), source)
         {
             curves = curves_of(ctx.kernel, &shape, &found.name)?;
             if !curves.is_empty() {
@@ -1362,6 +1398,81 @@ pub(crate) fn source_curves<K: Kernel>(
         }
     }
     Ok(Vec::new())
+}
+
+/// `curves` (edges as their body stores them) each as the line or circle it
+/// runs on ([`Kernel::recognised_curves`], mitcad#7442); empty when all are
+/// as they are stored, and from a kernel that does not read them so.
+pub(crate) fn recognised<K: Kernel>(kernel: &K, curves: &[Curve3]) -> Vec<Curve3> {
+    match kernel.recognised_curves(curves) {
+        Ok(read) if read.len() == curves.len() && read != curves => read,
+        _ => Vec::new(),
+    }
+}
+
+/// The curves a new projection takes of an edge, a face or an open edge
+/// (`curves`, as the body stores them, in its component's coordinates;
+/// `to_sketch` moves them into the sketch's): one that would come in as a
+/// spline as the line or circle it runs on (mitcad#7442), as the projection
+/// follows it afterwards ([`project::read_curves`]).
+pub(crate) fn curves_to_project<K: Kernel>(
+    kernel: &K,
+    curves: Vec<Curve3>,
+    to_sketch: Option<&Transform>,
+    frame: &SketchFrame,
+) -> Vec<Curve3> {
+    let read = recognised(kernel, &curves);
+    if read.is_empty() {
+        return curves;
+    }
+    // The frame where the curves are: the choice is the same there.
+    let frame = match to_sketch {
+        Some(t) => {
+            let back = crate::assembly::inverse(t);
+            SketchFrame {
+                origin: back.apply_point(frame.origin),
+                x_axis: back.apply_vector(frame.x_axis),
+                y_axis: back.apply_vector(frame.y_axis),
+            }
+        }
+        None => *frame,
+    };
+    project::read_curves(&curves, &read, &frame, &[], &|_| None)
+}
+
+/// What a linked projection's source gives at an evaluation: its curves
+/// ([`source_curves`]), those of an edge also as the lines and circles they
+/// run on (mitcad#7442), and for a source edge that is gone the edges that
+/// may have taken its place (mitcad#1784, [`successor_curves`]). A section,
+/// a chain (one curve joined of several) and a part (its fractions are of
+/// the curve as it is stored) come as they are.
+pub(crate) fn found_source<K: Kernel>(
+    projection: &Projection,
+    frame: &SketchFrame,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Result<project::Found, String> {
+    let curves = source_curves(projection, frame, ctx)?;
+    let of_edges = matches!(
+        projection.source,
+        ProjectionSource::Topo(_) | ProjectionSource::FreeEdge(_)
+    ) && !projection.section
+        && projection.chain.is_empty()
+        && projection.part.is_none();
+    let recognised = if of_edges {
+        recognised(ctx.kernel, &curves)
+    } else {
+        Vec::new()
+    };
+    let successors = if curves.is_empty() {
+        successor_curves(projection, ctx)
+    } else {
+        Vec::new()
+    };
+    Ok(project::Found {
+        curves,
+        recognised,
+        successors,
+    })
 }
 
 /// The datum a projection of a construction plane, axis or point follows
@@ -1443,6 +1554,10 @@ pub(crate) fn successor_curves<K: Kernel>(
                 Ok(curves) if !curves.is_empty() => curves,
                 _ => continue,
             };
+            // As the lines and circles they run on: only those take the
+            // place of a line, a circle or an arc (mitcad#7442).
+            let read = recognised(ctx.kernel, &curves);
+            let curves = if read.is_empty() { curves } else { read };
             let curves = match &moved {
                 Some(t) => curves
                     .iter()
@@ -1563,7 +1678,7 @@ pub(crate) fn face_frame<K: Kernel>(
         renamed,
         moved,
         ..
-    } = sketch_face(ctx.kernel, face, shapes)?;
+    } = sketch_face(ctx.kernel, ctx.cut_walls(), face, shapes)?;
     match (&moved, &found, renamed) {
         (Some(moved), ..) => ctx.warn(moved.clone()),
         (None, Some(found), Some(cause)) => ctx.found_renamed("face", face, found, cause),
@@ -1702,7 +1817,7 @@ fn face_center<K: Kernel>(
         }
     };
     // Found as the plane found it (its frame told what it took).
-    let SketchFace { shape, found, .. } = sketch_face(ctx.kernel, face, shapes)?;
+    let SketchFace { shape, found, .. } = sketch_face(ctx.kernel, ctx.cut_walls(), face, shapes)?;
     let name = found.unwrap_or_else(|| (**face).clone());
     let curves: Vec<Curve3> = ctx
         .kernel
@@ -1726,6 +1841,7 @@ fn face_center<K: Kernel>(
 #[allow(clippy::type_complexity)]
 pub(crate) fn face_body<K: Kernel>(
     kernel: &K,
+    walls: CutWalls<'_>,
     face: &FaceName,
     shapes: Vec<(BodyUid, K::Shape)>,
 ) -> Result<(BodyUid, K::Shape, Option<Again<FaceName>>), String> {
@@ -1750,7 +1866,7 @@ pub(crate) fn face_body<K: Kernel>(
     }
     let mut ambiguous = None;
     for (uid, shape) in missing {
-        match super::renamed::face_again(kernel, &shape, face) {
+        match super::renamed::face_again(kernel, &shape, walls.on(uid), face) {
             Ok(Some(renamed)) => {
                 if found.is_some() {
                     return Err(several());
@@ -1794,6 +1910,7 @@ pub(crate) struct SketchFace<S> {
 /// that lie in one plane stay as they are: the plane is theirs.
 pub(crate) fn sketch_face<K: Kernel>(
     kernel: &K,
+    walls: CutWalls<'_>,
     face: &FaceName,
     shapes: Vec<(BodyUid, K::Shape)>,
 ) -> Result<SketchFace<K::Shape>, String> {
@@ -1808,14 +1925,14 @@ pub(crate) fn sketch_face<K: Kernel>(
             moved: None,
         })
     };
-    let (body, shape, found) = match face_body(kernel, face, shapes.clone()) {
+    let (body, shape, found) = match face_body(kernel, walls, face, shapes.clone()) {
         Ok(found) => found,
         Err(error) => {
             let mut ends = shapes.iter().filter_map(|(uid, s)| thread_end(*uid, s));
             if let (Some(end), None) = (ends.next(), ends.next()) {
                 return Ok(end);
             }
-            return whole_face(kernel, face, shapes).ok_or(error);
+            return whole_face(kernel, walls, face, shapes).ok_or(error);
         }
     };
     let (found, renamed) = match found {
@@ -1874,12 +1991,13 @@ pub(crate) fn sketch_face<K: Kernel>(
 /// the name without its piece numbers, where it finds exactly one face.
 fn whole_face<K: Kernel>(
     kernel: &K,
+    walls: CutWalls<'_>,
     face: &FaceName,
     shapes: Vec<(BodyUid, K::Shape)>,
 ) -> Option<SketchFace<K::Shape>> {
     let mut whole = face.clone();
     while whole.split.pop().is_some() {
-        let Ok((body, shape, found)) = face_body(kernel, &whole, shapes.clone()) else {
+        let Ok((body, shape, found)) = face_body(kernel, walls, &whole, shapes.clone()) else {
             continue;
         };
         let name = found.map_or_else(|| whole.clone(), |found| found.name);
@@ -1960,7 +2078,7 @@ pub(crate) fn linked_frame<K: Kernel>(
                 renamed,
                 moved,
                 ..
-            } = sketch_face(ctx.kernel, face, shapes)?;
+            } = sketch_face(ctx.kernel, ctx.cut_walls(), face, shapes)?;
             match (&moved, &found, renamed) {
                 (Some(moved), ..) => ctx.warn(moved.clone()),
                 (None, Some(found), Some(cause)) => ctx.found_renamed("face", face, found, cause),

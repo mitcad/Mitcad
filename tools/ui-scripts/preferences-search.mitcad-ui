@@ -12,9 +12,7 @@
 #   7. The command search's "temperature" lists Preferences: Design first;
 #      chosen, it opens Preferences with the word in its search field and
 #      Temperature unit highlighted.
-# Run by tools/ui-preferences-search-test.sh (Linux),
-# tools/ui-windows-preferences-search-test.ps1 (Windows) and
-# tools/ui-macos-preferences-search-test.sh (macOS).
+# Run by tools/ui-preferences-search-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

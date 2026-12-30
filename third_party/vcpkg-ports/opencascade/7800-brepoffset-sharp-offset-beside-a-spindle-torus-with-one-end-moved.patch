@@ -1,0 +1,475 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset, sharp joins: a face on a surface of revolution, one end of its turn
+moved outwards (mitcad#7800).
+
+A quarter of the section of a spindle torus (0.6 / 1.4) revolved by 90 degrees, its
+flat end at u = 0 moved out by 0.2: done and not valid, the volume -7.47 instead of
+3.1975. A revolve makes such a face on a Geom_SurfaceOfRevolution (a torus that does
+not meet itself becomes a Geom_ToroidalSurface and is right).
+
+1. EnlargeGeometry (BRepOffset_Tool). The surface was enlarged by
+   GeomLib::ExtendSurfByLength, whose B-spline is closed round the axis but not
+   periodic. A face enlarged past u = 0 has no place on it: its section with the
+   moved plane was put at the other end, near 2 pi, and the loop ran round the other
+   way. A surface of revolution now stays one, periodic round its axis, with its
+   meridian run on: an arc of a circle or an ellipse along that curve, another
+   meridian, and one that ends on the axis, as ExtendSurfByLength extends it. (On an
+   ellipse run on past its tip on the axis the offset had the normal of the other side
+   there: OCCT's cases offset/shape_type_i/D6 and D7.) The parameters stay the same.
+   Trimmed, it is trimmed along the meridian only.
+
+2. StopAtAxis, new, in EnLargeFace. Run on, a meridian can cross its axis; past it the
+   surface lies on the other side, over the face's own turn. The enlarged face ends in
+   the point of the axis, as on a cone and a spindle torus (mitcad#2457).
+   An offset ends sooner, where the radius of the surface it is taken from has fallen
+   to a hundredth: at the axis that surface has no normal, the intersection with the
+   next face raised Geom_UndefinedDerivative, and past it the offset lies on the other
+   side.
+
+3. TurnedReachToPlanes, new, in ReachToPlanes (BRepOffset_Inter3d; patch 7734, there
+   for cylinders alone). On half a turn the face is enlarged by a tenth of the rest of
+   the period, 18 degrees, and the plane 0.2 out is met 19.5 degrees on at the radius
+   of 0.6. The face is enlarged at least to where the plane beside it cuts its offset.
+   The radius changes along the meridian, so the angle is computed at 17 places of the
+   edge, the farthest counts, and a quarter of the way to the plane's other line is
+   added, as for a cylinder: a face beside the edge's end that moves towards the axis
+   takes the offset to a smaller radius and farther on.
+
+4. HasLoopOpenAtAxis, new, at the end of MakeOffsetShape (BRepOffset_MakeOffset). A
+   section that ends on the axis in a tip, turned by less than a whole turn: the loop
+   of the face at the tip has to run round it in a degenerated edge, and the loops get
+   none. Such an offset was not done or, by its form, done and not valid; with 1 more
+   forms came as far as the latter. Now none is done. Only faces on a surface of
+   revolution are looked at, and a valid one is never refused.
+
+General condition: the surface is one of revolution (1, 2, 4) or turned about an axis (3:
+cone, sphere, torus, revolution), whatever its meridian, size and place; (3) only for
+edges along a meridian and planes parallel to the axis. Tolerances are
+Precision::Confusion for a point on the axis and Precision::PConfusion for a parameter.
+
+Not covered, and not done: every face of the 90 degree body 0.28 out, where the
+inner cylinder's radius of 0.32 is met 61 degrees on; the face is enlarged by 59. At
+0.3 the moved plane only touches that cylinder.
+And bodies with such a tip turned by less than a whole turn, wherever the tip stays in
+the offset (4): cones and balls neither, with the patch and without it.
+
+After 7734 (ReachToPlanes) and 7195 (EnLargeFace).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7800.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 4579d053..74f73f98 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -475,6 +475,103 @@ static double LeastExtension(const TopoDS_Face&        theF,
+   return aLen;
+ }
+ 
++//=======================================================================
++// function : TurnedReachToPlanes
++// purpose  : (mitcad#7800) ReachToPlanes for the other faces turned about an
++//            axis (a cone, a sphere, a torus, a surface of revolution), beside
++//            flat ends along their meridians. The radius the plane cuts the
++//            offset at changes along such an edge, and with it how far the face
++//            has to go on: the farthest along the edge counts. Where a face
++//            beside the edge's end is moved towards the axis too, the offset
++//            goes on to a smaller radius and farther still: that is what the
++//            quarter of the way to the other line leaves room for.
++//=======================================================================
++static void TurnedReachToPlanes(
++  const TopoDS_Face&                                                                   theF,
++  const TopoDS_Face&                                                                   theOF,
++  const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& theMapSF,
++  const BRepOffset_Analyse&                                                            theAnalyse,
++  double                                                                               theReach[2])
++{
++  const occ::handle<Geom_Surface> anOS = BRep_Tool::Surface(theOF);
++  gp_Ax1                          anAxis;
++  if (!BRepOffset_Tool::TurnedAbout(anOS, anAxis))
++  {
++    return;
++  }
++  double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++  BRepTools::UVBounds(theF, aU1, aU2, aV1, aV2);
++  for (TopExp_Explorer aX(theF, TopAbs_EDGE); aX.More(); aX.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aX.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF) || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(aE);
++    const NCollection_List<TopoDS_Shape>&        aLA = theAnalyse.Ancestors(aE);
++    if (aLI.IsEmpty() || aLA.Extent() != 2
++        || (aLI.First().Type() != ChFiDS_Convex && aLI.First().Type() != ChFiDS_Concave))
++    {
++      continue;
++    }
++    const TopoDS_Shape& aBeyond = aLA.First().IsSame(theF) ? aLA.Last() : aLA.First();
++    if (!theMapSF.IsBound(aBeyond))
++    {
++      continue;
++    }
++    const BRepAdaptor_Surface       aPS(TopoDS::Face(theMapSF(aBeyond).Face()), false);
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, theF, aF, aL);
++    if (aPS.GetType() != GeomAbs_Plane || aC2d.IsNull()
++        || !aPS.Plane().Axis().Direction().IsNormal(anAxis.Direction(), Precision::Angular()))
++    {
++      continue;
++    }
++    const double aUE    = aC2d->Value(0.5 * (aF + aL)).X();
++    const bool   isLast = aUE > 0.5 * (aU1 + aU2);
++    const gp_Vec aN(aPS.Plane().Axis().Direction());
++    const gp_Vec anAlong(anAxis.Direction());
++    const double aD = gp_Vec(anAxis.Location(), aPS.Plane().Location()).Dot(aN);
++    constexpr int aNbSamples = 16;
++    double        aFarthest = 0., aRoom = 0.;
++    for (int i = 0; i <= aNbSamples; ++i)
++    {
++      const gp_Pnt2d aUV = aC2d->Value(aF + (aL - aF) * i / aNbSamples);
++      if (std::abs(aUV.X() - aUE) > Precision::PConfusion())
++      {
++        aFarthest = 0.; // (no meridian)
++        break;
++      }
++      gp_Pnt aP;
++      gp_Vec aDU, aDV;
++      anOS->D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++      gp_Vec aOut(anAxis.Location(), aP);
++      aOut -= anAlong * aOut.Dot(anAlong);
++      const double aRadius = aOut.Magnitude();
++      if (aRadius <= std::abs(aD) + Precision::Confusion() || aDU.Magnitude() <= Precision::Confusion())
++      {
++        continue; // (the plane passes the circle there)
++      }
++      // As for a cylinder, the angles from the edge.
++      const double aMid  = std::atan2(aN.Dot(aDU) / aDU.Magnitude(), aN.Dot(aOut) / aRadius);
++      const double aHalf = std::acos(aD / aRadius);
++      const double aSide = aMid > 0. ? -1. : 1.;
++      const double aMove = ElCLib::InPeriod(aMid + aSide * aHalf, -M_PI, M_PI);
++      const double aPast = isLast ? aUE + aMove - aU2 : aU1 - aUE - aMove;
++      if (aPast > aFarthest)
++      {
++        aFarthest = aPast;
++        aRoom     = isLast == (aSide < 0.) ? 2. * aHalf : 2. * (M_PI - aHalf);
++      }
++    }
++    if (aFarthest > 0.)
++    {
++      theReach[isLast ? 1 : 0] = std::max(theReach[isLast ? 1 : 0], aFarthest + 0.25 * aRoom);
++    }
++  }
++}
++
+ //=======================================================================
+ // function : ReachToPlanes
+ // purpose  : (mitcad#7734) How far in U the offset theOF of theF, a part of a
+@@ -499,6 +596,7 @@ static void ReachToPlanes(const TopoDS_Face&
+   const BRepAdaptor_Surface aS(theF, false), anOS(theOF, false);
+   if (aS.GetType() != GeomAbs_Cylinder || anOS.GetType() != GeomAbs_Cylinder)
+   {
++    TurnedReachToPlanes(theF, theOF, theMapSF, theAnalyse, theReach);
+     return;
+   }
+   const gp_Cylinder aCyl = anOS.Cylinder();
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 239e9c29..e60e2bbd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -4605,6 +4605,43 @@ static bool RunsBackOnLine(const occ::handle<Geom_OffsetSurface>& theOffset,
+   return false;
+ }
+ 
++//=======================================================================
++// function : HasLoopOpenAtAxis
++// purpose  : (mitcad#7800) Whether theResult has a face on a surface of
++//            revolution (no cone, ball or torus: BRepOffset_Tool::
++//            EnlargeGeometry extends only the others' meridians) that
++//            reaches the axis and is not valid. Of a body
++//            turned by less than a whole turn, whose section ends on the axis
++//            in a tip, the face's loop has to run round the tip in a
++//            degenerated edge from one of its ends to the other. The loops
++//            get none there: the face came back with that place open.
++//=======================================================================
++static bool HasLoopOpenAtAxis(const TopoDS_Shape& theResult)
++{
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Face& aF = TopoDS::Face(aExp.Current());
++    gp_Ax1             anAxis;
++    if (BRep_Tool::Surface(aF)->IsKind(STANDARD_TYPE(Geom_ElementarySurface))
++        || !BRepOffset_Tool::TurnedAbout(BRep_Tool::Surface(aF), anAxis))
++    {
++      continue;
++    }
++    const gp_Lin aLine(anAxis);
++    bool         isAtAxis = false;
++    for (TopExp_Explorer aExpV(aF, TopAbs_VERTEX); aExpV.More() && !isAtAxis; aExpV.Next())
++    {
++      const TopoDS_Vertex& aV = TopoDS::Vertex(aExpV.Current());
++      isAtAxis                = aLine.Distance(BRep_Tool::Pnt(aV)) <= BRep_Tool::Tolerance(aV);
++    }
++    if (isAtAxis && !BRepCheck_Analyzer(aF).IsValid())
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : MovedFaceFoldsOver
+ // purpose  : (mitcad#6846) Whether a face of theResult that is the image of
+@@ -5720,6 +5757,12 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     myDone  = false;
+     myError = BRepOffset_UnknownError;
+   }
++  // (mitcad#7800) Nor with a loop left open in a point of its surface's axis.
++  else if (!myThickening && myJoin == GeomAbs_Intersection && HasLoopOpenAtAxis(myOffsetShape))
++  {
++    myDone  = false;
++    myError = BRepOffset_UnknownError;
++  }
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 3368df53..9e88336f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -10252,7 +10252,15 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+     if (!theGlobalEnlargeVfirst || !theGlobalEnlargeVlast)
+     {
+       // Handle(Geom_RectangularTrimmedSurface)::DownCast (S)->SetTrim( U1, U2, V1, V2 );
+-      S = new Geom_RectangularTrimmedSurface(BS, U1, U2, V1, V2);
++      // (mitcad#7800) a surface of revolution stays periodic round its axis
++      if (BS->IsKind(STANDARD_TYPE(Geom_SurfaceOfRevolution)))
++      {
++        S = new Geom_RectangularTrimmedSurface(BS, V1, V2, false);
++      }
++      else
++      {
++        S = new Geom_RectangularTrimmedSurface(BS, U1, U2, V1, V2);
++      }
+     }
+     else
+     {
+@@ -10381,7 +10389,31 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+         GeomLib::ExtendSurfByLength(aSurf, dv_last, 1, false, true);
+       }
+     }
+-    S = aSurf;
++    // (mitcad#7800) A surface of revolution stays one, its meridian run on:
++    // the B-spline ExtendSurfByLength makes of it is closed round the axis
++    // but not periodic, and has no place for a face enlarged past its start.
++    if (const occ::handle<Geom_SurfaceOfRevolution> aRevolved = occ::down_cast<Geom_SurfaceOfRevolution>(S);
++        !aRevolved.IsNull())
++    {
++      // An arc runs on along its circle or ellipse, as far as EnLargeFace takes
++      // a torus. Not one that ends on the axis: the surface has to end there, as
++      // an offset of it finds the side its normal has at that point by the end.
++      occ::handle<Geom_Curve> aMeridian = aRevolved->BasisCurve();
++      if (const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(aMeridian);
++          !aTrimmed.IsNull())
++      {
++        aMeridian = aTrimmed->BasisCurve();
++      }
++      if (IsV1degen || IsV2degen || !aMeridian->IsKind(STANDARD_TYPE(Geom_Conic)) || !aMeridian->IsPeriodic())
++      {
++        aMeridian = aSurf->UIso(u1);
++      }
++      S = new Geom_SurfaceOfRevolution(aMeridian, aRevolved->Axis());
++    }
++    else
++    {
++      S = aSurf;
++    }
+     S->Bounds(U1, U2, V1, V2);
+     SurfaceChange = true;
+   }
+@@ -10889,6 +10921,144 @@ static void CutsAtPolesInU(const TopoDS_Face&               theF,
+   }
+ }
+ 
++//=======================================================================
++// function : WholeBasis
++// purpose  : (mitcad#7800) The surface <theS> is a part or an offset of,
++//            or itself.
++//=======================================================================
++static occ::handle<Geom_Surface> WholeBasis(const occ::handle<Geom_Surface>& theS)
++{
++  occ::handle<Geom_Surface> aBasis = theS;
++  for (;;)
++  {
++    if (const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed =
++          occ::down_cast<Geom_RectangularTrimmedSurface>(aBasis);
++        !aTrimmed.IsNull())
++    {
++      aBasis = aTrimmed->BasisSurface();
++    }
++    else if (const occ::handle<Geom_OffsetSurface> anOffset = occ::down_cast<Geom_OffsetSurface>(aBasis);
++             !anOffset.IsNull())
++    {
++      aBasis = anOffset->BasisSurface();
++    }
++    else
++    {
++      return aBasis;
++    }
++  }
++}
++
++//=================================================================================================
++
++bool BRepOffset_Tool::TurnedAbout(const occ::handle<Geom_Surface>& theS, gp_Ax1& theAxis)
++{
++  const occ::handle<Geom_Surface> aBasis = WholeBasis(theS);
++  if (const occ::handle<Geom_SurfaceOfRevolution> aRevolved = occ::down_cast<Geom_SurfaceOfRevolution>(aBasis);
++      !aRevolved.IsNull())
++  {
++    theAxis = aRevolved->Axis();
++    return true;
++  }
++  const occ::handle<Geom_ElementarySurface> aRound = occ::down_cast<Geom_ElementarySurface>(aBasis);
++  if (aRound.IsNull() || aRound->IsKind(STANDARD_TYPE(Geom_Plane)))
++  {
++    return false;
++  }
++  theAxis = aRound->Position().Axis();
++  return true;
++}
++
++//=======================================================================
++// function : StopAtAxis
++// purpose  : (mitcad#7800) Ends the range of <theS>, a surface of
++//            revolution or an offset or a part of one, enlarged from
++//            <theVF>, an end of the face in V, to <theV>, where the surface
++//            meets its axis on the way: past it the surface lies on the
++//            other side of the axis, over the face's own turn. <theVIn> lies
++//            within the face. True where it was ended.
++//            An offset ends before the surface it is taken from comes to its
++//            axis, too: there that one's normal turns over, and past it the
++//            offset lies on its other side.
++//=======================================================================
++static bool StopAtAxis(const occ::handle<Geom_Surface>& theS,
++                       const double                     theU,
++                       const double                     theVIn,
++                       const double                     theVF,
++                       double&                          theV)
++{
++  const occ::handle<Geom_SurfaceOfRevolution> aRevolved = occ::down_cast<Geom_SurfaceOfRevolution>(WholeBasis(theS));
++  if (aRevolved.IsNull() || std::abs(theV - theVF) <= Precision::PConfusion())
++  {
++    return false;
++  }
++  const gp_Ax1 anAxis  = aRevolved->Axis();
++  const auto   aRadius = [&](const occ::handle<Geom_Surface>& theOf, const double theAt) {
++    const gp_Vec aFrom(anAxis.Location(), theOf->Value(theU, theAt));
++    const gp_Vec anAlong(anAxis.Direction());
++    return aFrom - anAlong * aFrom.Dot(anAlong);
++  };
++  // Where the radius of <theOf> falls to <thePart> of that at the face's end;
++  // false where it does not on the way.
++  const auto isMet = [&](const occ::handle<Geom_Surface>& theOf, const double thePart, double& theAt) {
++    gp_Vec aWay = aRadius(theOf, theVIn);
++    if (aWay.Magnitude() <= Precision::Confusion())
++    {
++      return false;
++    }
++    aWay.Normalize();
++    const double anEnd = aRadius(theOf, theVF).Dot(aWay);
++    if (anEnd <= Precision::Confusion())
++    {
++      return false; // (the face itself ends there)
++    }
++    constexpr int aNbSteps = 64;
++    double        aKept    = theVF;
++    for (int i = 1; i <= aNbSteps; ++i)
++    {
++      double aPast = theVF + (theV - theVF) * i / aNbSteps;
++      if (aRadius(theOf, aPast).Dot(aWay) > thePart * anEnd)
++      {
++        aKept = aPast;
++        continue;
++      }
++      while (std::abs(aPast - aKept) > Precision::PConfusion() * 0.01)
++      {
++        const double aMiddle = 0.5 * (aKept + aPast);
++        if (aRadius(theOf, aMiddle).Dot(aWay) > thePart * anEnd)
++        {
++          aKept = aMiddle;
++        }
++        else
++        {
++          aPast = aMiddle;
++        }
++      }
++      theAt = aPast;
++      return true;
++    }
++    return false;
++  };
++  if (theS->Value(theU, theVF).Distance(aRevolved->Value(theU, theVF)) > Precision::Confusion())
++  {
++    // (an offset; to a hundredth, as the normal is none at the axis itself)
++    constexpr double aPart = 0.01;
++    double           aStop = theV;
++    if (isMet(aRevolved, aPart, aStop))
++    {
++      theV = aStop;
++    }
++  }
++  double aMet = theV;
++  // (a meridian that does not lie in a plane through the axis passes it)
++  if (!isMet(theS, 0., aMet) || aRadius(theS, aMet).Magnitude() > Precision::Confusion())
++  {
++    return false;
++  }
++  theV = aMet;
++  return true;
++}
++
+ //=================================================================================================
+ 
+ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+@@ -11093,6 +11263,13 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+       VV2 = std::min(VV2, aHi);
+     }
+   }
++  // (mitcad#7800) and for the other surfaces of revolution
++  if (SurfaceChange)
++  {
++    const double aVIn = 0.5 * (VF1 + VF2);
++    isVV1degen        = (theEnlargeVfirst && StopAtAxis(S, UF1, aVIn, VF1, VV1)) || isVV1degen;
++    isVV2degen        = (theEnlargeVlast && StopAtAxis(S, UF1, aVIn, VF2, VV2)) || isVV2degen;
++  }
+ 
+   if (!theEnlargeU)
+   {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index e3841cf4..2377d6e2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -41,6 +41,7 @@ class BRepAlgo_Image;
+ class Geom_Curve;
+ class Geom_Surface;
+ class Geom2d_Curve;
++class gp_Ax1;
+ class gp_Pnt;
+ 
+ class BRepOffset_Tool
+@@ -212,6 +213,10 @@ public:
+                                           const double       theReachBeforeU     = 0.,
+                                           const double       theReachAfterU      = 0.);
+ 
++  //! (mitcad#7800) The axis <theS>, or the surface it is a part or an offset of, is turned
++  //! about: a cylinder, a cone, a sphere, a torus or a surface of revolution. False for others.
++  Standard_EXPORT static bool TurnedAbout(const occ::handle<Geom_Surface>& theS, gp_Ax1& theAxis);
++
+   Standard_EXPORT static void ExtentFace(
+     const TopoDS_Face&                                                        F,
+     NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& ConstShapes,

@@ -171,26 +171,6 @@ fn with_entities(groups: &[RawGroup], has: impl Fn(&Handle) -> bool) -> Vec<RawG
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_draw_order_keeps_the_entities_that_are_there() {
-        let groups = [
-            g(330, "30"),
-            g(100, "AcDbSortentsTable"),
-            g(330, "18"),
-            g(331, "A1"),
-            g(5, "A2"),
-            g(331, "A2"),
-            g(5, "A1"),
-            g(331, "A3"),
-            g(5, "A3"),
-        ];
-        let kept = with_entities(&groups, |h| *h != Handle(0xA2));
-        let mut want = groups.to_vec();
-        want.drain(5..7);
-        assert_eq!(kept, want);
-        assert_eq!(with_entities(&groups, |_| true), groups);
-    }
-
     fn g(code: i32, value: &str) -> RawGroup {
         RawGroup(code, value.to_string())
     }

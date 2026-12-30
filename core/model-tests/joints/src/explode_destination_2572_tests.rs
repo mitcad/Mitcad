@@ -12,12 +12,10 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::datum::CurveGeometry;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::topo::EdgeName;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
 
@@ -46,16 +44,6 @@ fn block_in(doc: &mut Document<MockKernel>) -> (FeatureUid, FeatureUid, BodyUid)
         .unwrap()
         .uid;
     (sketch, uid, BodyUid::new(uid, 0))
-}
-
-/// An edge of a body, as the references name it.
-fn some_edge(doc: &Document<MockKernel>, body: BodyUid) -> String {
-    let shape = doc.body_shape(body).unwrap();
-    let (a, b) = shape.edges.first().expect("the block's edges");
-    format!("E{{{a}|{b}}}")
-        .parse::<EdgeName>()
-        .unwrap()
-        .to_string()
 }
 
 fn near(a: &Value, b: [f64; 3]) -> bool {
@@ -125,6 +113,16 @@ fn part<'a>(explode: &'a Value, key: &str, value: &Value) -> &'a Value {
         .unwrap_or_else(|| panic!("no part with {key} {value} in {explode}"))
 }
 
+/// An edge of a body, as the references name it.
+fn some_edge(doc: &Document<MockKernel>, body: BodyUid) -> String {
+    let shape = doc.body_shape(body).unwrap();
+    let (a, b) = shape.edges.first().expect("the block's edges");
+    format!("E{{{a}|{b}}}")
+        .parse::<mitcad_model::topo::EdgeName>()
+        .unwrap()
+        .to_string()
+}
+
 fn warnings(explode: &Value) -> Vec<String> {
     explode["warnings"]
         .as_array()
@@ -132,82 +130,6 @@ fn warnings(explode: &Value) -> Vec<String> {
         .iter()
         .map(|w| w.as_str().unwrap().to_owned())
         .collect()
-}
-
-/// The ticket's case: a block of the design itself, moved by a step of
-/// the design's view, goes into Bin (an existing component with a block of
-/// its own, 40 mm along x). The step moves the block there, and not Bin's
-/// own; a direction given by an edge of the moved block is read in Bin.
-/// Undo puts the body and the edge's path back.
-#[test]
-fn an_explode_step_follows_its_body_into_an_existing_component() {
-    let mut doc = Document::new(MockKernel::default());
-    let (sketch, extrusion, body) = block_in(&mut doc);
-    let (_, _, stay) = block_in(&mut doc);
-    let (bin_component, bin) = doc
-        .create_component(Some("Bin"), Transform::translation([40.0, 0.0, 0.0]), true)
-        .unwrap();
-    let (_, _, own) = block_in(&mut doc);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let edge = some_edge(&doc, body);
-    doc.kernel().edge_curves.borrow_mut().insert(
-        edge.clone(),
-        CurveGeometry::Line {
-            start: [0.0; 3],
-            end: [0.0, 0.0, 10.0],
-        },
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_explode_view", "name": "Apart", "steps": [
-            {"bodies": [body], "distance": 10, "direction": "z"},
-            {"bodies": [stay], "distance": 10,
-             "direction": {"geometry": {"body": body, "edge": edge}}}]}),
-    );
-    let views = query(&doc, json!({"query": "explode_views"}));
-    let along = &step(&views, "Apart", 1)["direction"];
-    assert!(near(&along["resolved"], [0.0, 0.0, 1.0]), "{along}");
-
-    let result = command(
-        &mut doc,
-        json!({"cmd": "move_to_component", "features": [sketch, extrusion],
-               "destination": {"kind": "existing", "component": bin_component,
-                               "occurrence": bin.to_string()}}),
-    );
-    assert_eq!(result["components"][0]["created"], false, "{result}");
-    assert_eq!(doc.body_component(body), Some(bin_component));
-
-    // The step moves the body from its new path, by itself.
-    assert_eq!(moved(&doc, "Apart", 0), (vec![], vec![]));
-    let in_bin = [("Bin:1".to_owned(), json!(body))];
-    assert_eq!(placed(&doc, "Apart", 0), in_bin);
-    let apart = query(&doc, json!({"query": "explode_view", "name": "Apart"}));
-    assert!(warnings(&apart).is_empty(), "{apart}");
-    let body_part = part(&apart, "body", &json!(body));
-    assert!(near(&body_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
-    let parts = apart["parts"].as_array().unwrap();
-    assert_eq!(parts.len(), 2, "{apart}");
-    assert!(parts.iter().all(|p| p["body"] != json!(own)), "{apart}");
-    // The edge is read where the block is now.
-    let views = query(&doc, json!({"query": "explode_views"}));
-    let along = &step(&views, "Apart", 1)["direction"];
-    assert_eq!(along["occurrence_name"], "Bin:1", "{along}");
-    assert!(near(&along["resolved"], [0.0, 0.0, 1.0]), "{along}");
-    let stay_part = part(&apart, "body", &json!(stay));
-    assert!(near(&stay_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
-
-    // Undo: the body of the design again, in the step as it was.
-    doc.undo();
-    assert_eq!(doc.body_component(body), Some(ComponentUid::ROOT));
-    assert_eq!(moved(&doc, "Apart", 0), (vec![], vec![json!(body)]));
-    assert!(placed(&doc, "Apart", 0).is_empty());
-    let views = query(&doc, json!({"query": "explode_views"}));
-    let along = &step(&views, "Apart", 1)["direction"];
-    assert!(along.get("occurrence_name").is_none(), "{along}");
-    let apart = query(&doc, json!({"query": "explode_view", "name": "Apart"}));
-    assert!(warnings(&apart).is_empty(), "{apart}");
-    let body_part = part(&apart, "body", &json!(body));
-    assert!(near(&body_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
 }
 
 /// Bin:1 holds Arm:1, which has a block of its own and holds Pin:1. Arm's
@@ -296,4 +218,59 @@ fn views_of_the_source_and_the_destination_follow_the_moved_body() {
     assert_eq!(moved(&doc, "InArm", 0), (vec![], vec![json!(body)]));
     let in_arm = query(&doc, json!({"query": "explode_view", "name": "InArm"}));
     assert!(warnings(&in_arm).is_empty(), "{in_arm}");
+}
+
+/// A step of the design's view moves a block along an edge of another one,
+/// which goes into Bin (an existing component, 40 mm along x). The edge is
+/// read in Bin, and the step moves its block as before; Undo puts the
+/// edge's path back.
+#[test]
+fn a_direction_follows_its_edge_into_an_existing_component() {
+    let mut doc = Document::new(MockKernel::default());
+    let (sketch, extrusion, body) = block_in(&mut doc);
+    let (_, _, stay) = block_in(&mut doc);
+    let (bin_component, bin) = doc
+        .create_component(Some("Bin"), Transform::translation([40.0, 0.0, 0.0]), true)
+        .unwrap();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let edge = some_edge(&doc, body);
+    doc.kernel().edge_curves.borrow_mut().insert(
+        edge.clone(),
+        mitcad_model::datum::CurveGeometry::Line {
+            start: [0.0; 3],
+            end: [0.0, 0.0, 10.0],
+        },
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_explode_view", "name": "Apart", "steps": [
+            {"bodies": [stay], "distance": 10,
+             "direction": {"geometry": {"body": body, "edge": edge}}}]}),
+    );
+    // Where the edge is read, and the block moved along it.
+    let read_in = |doc: &Document<MockKernel>, occurrence: Option<&str>| {
+        let views = query(doc, json!({"query": "explode_views"}));
+        let along = &step(&views, "Apart", 0)["direction"];
+        let name = along.get("occurrence_name").and_then(Value::as_str);
+        assert_eq!(name, occurrence, "{along}");
+        assert!(near(&along["resolved"], [0.0, 0.0, 1.0]), "{along}");
+        let apart = query(doc, json!({"query": "explode_view", "name": "Apart"}));
+        assert!(warnings(&apart).is_empty(), "{apart}");
+        let moved = part(&apart, "body", &json!(stay));
+        assert!(near(&moved["translation"], [0.0, 0.0, 10.0]), "{apart}");
+    };
+    read_in(&doc, None);
+
+    command(
+        &mut doc,
+        json!({"cmd": "move_to_component", "features": [sketch, extrusion],
+               "destination": {"kind": "existing", "component": bin_component,
+                               "occurrence": bin.to_string()}}),
+    );
+    assert_eq!(doc.body_component(body), Some(bin_component));
+    read_in(&doc, Some("Bin:1"));
+
+    doc.undo();
+    assert_eq!(doc.body_component(body), Some(ComponentUid::ROOT));
+    read_in(&doc, None);
 }

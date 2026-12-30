@@ -10,6 +10,8 @@
 # a new Maximum Control Points and OK store it, one undo step that keeps the
 # spline; the panel opens again with it; Undo and Redo.
 #
+# Kept in the tests' cleanup, with its script and design:
+# no other test tells that Edit Convert to Curve opens as stored.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-convert-curve-linked-test.sh
 set -uo pipefail
@@ -18,7 +20,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-convert-curve-linked.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-convert-curve-linked.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \

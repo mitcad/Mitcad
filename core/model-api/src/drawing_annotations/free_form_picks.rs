@@ -188,6 +188,7 @@ pub(super) fn nearest<K: Kernel>(
                 crossing: None,
                 along: None,
                 leg: on.pick_leg(),
+                tangent: None,
             };
             // A seam on a line is another edge's or an outline there.
             if seam(&pick) {

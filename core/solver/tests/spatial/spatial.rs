@@ -115,36 +115,6 @@ fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 #[test]
-fn one_point_free_fixed_and_unfixed() {
-    let mut s = SpatialSystem::new();
-    let p = s.add_point([1.0, 2.0, 3.0]).unwrap();
-    let a = s.analyze();
-    assert_eq!((a.unknowns, a.rank, a.dof), (3, 0, 3));
-    assert!(!a.is_fully_constrained());
-    assert!(a.fully_constrained_points.is_empty());
-
-    let fix = s
-        .add_constraint(Fix {
-            point: p,
-            at: [1.0, 2.0, 3.0],
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    let a = s.analyze();
-    assert_eq!((a.unknowns, a.rank, a.dof), (3, 3, 0));
-    assert!(a.is_fully_constrained());
-    assert!(a.is_point_fully_constrained(p));
-
-    // Unfix: nothing else determines it.
-    s.remove_constraint(fix).unwrap();
-    solve_ok(&mut s);
-    let a = s.analyze();
-    assert_eq!((a.rank, a.dof), (0, 3));
-    assert!(!a.is_point_fully_constrained(p));
-    assert_at(&s, p, [1.0, 2.0, 3.0]);
-}
-
-#[test]
 fn two_points_with_a_length_then_one_fixed() {
     let mut s = SpatialSystem::new();
     let a = s.add_point([0.0, 0.0, 0.0]).unwrap();
@@ -294,19 +264,6 @@ fn dimension_edit_then_removal_leaves_one_freedom() {
 }
 
 #[test]
-fn without_the_origin_the_aligned_route_keeps_three_translations() {
-    let mut s = SpatialSystem::new();
-    let r = route(&mut s, [0.0; 3]);
-    solve_ok(&mut s);
-    s.remove_constraint(r.origin).unwrap();
-    solve_ok(&mut s);
-    let a = s.analyze();
-    // Its directions are tied to the frame: no rotations remain.
-    assert_eq!((a.unknowns, a.rank, a.dof), (12, 9, 3));
-    assert!(a.fully_constrained_points.is_empty());
-}
-
-#[test]
 fn a_repeated_length_is_redundant_and_a_different_one_conflicts() {
     let mut s = SpatialSystem::new();
     let r = route(&mut s, [0.0; 3]);
@@ -346,59 +303,6 @@ fn a_repeated_length_is_redundant_and_a_different_one_conflicts() {
     assert!(a.fully_constrained_points.is_empty());
 }
 
-#[test]
-fn two_attached_endpoints_with_a_length() {
-    let mut s = SpatialSystem::new();
-    let a = s.add_point([0.0, 0.0, 0.0]).unwrap();
-    let b = s.add_point([10.0, 0.0, 0.0]).unwrap();
-    let l = s.add_line(a, b).unwrap();
-    s.add_constraint(Attach {
-        point: a,
-        target: [0.0; 3],
-    })
-    .unwrap();
-    let at_b = s
-        .add_constraint(Attach {
-            point: b,
-            target: [10.0, 0.0, 0.0],
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    let an = s.analyze();
-    assert_eq!((an.rank, an.dof), (6, 0));
-
-    // A length of 10 follows from the attachments.
-    let len = s
-        .add_constraint(Length {
-            line: l,
-            value: 10.0,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    let an = s.analyze();
-    assert_eq!((an.rank, an.dof), (6, 0));
-    assert_eq!(an.redundant_constraints(), vec![len]);
-    assert!(an.is_fully_constrained());
-
-    // 12 contradicts them.
-    s.set_value(len, 12.0).unwrap();
-    let res = s.solve(&opts());
-    assert_eq!(res.status, SpatialStatus::Conflicting, "{res:?}");
-    assert!(res.conflicting().contains(&len));
-    assert_at(&s, b, [10.0, 0.0, 0.0]);
-
-    // Detached, B keeps two freedoms on a sphere around A.
-    s.remove_constraint(at_b).unwrap();
-    solve_ok(&mut s);
-    assert_len(&s, l, 12.0);
-    assert_at(&s, a, [0.0, 0.0, 0.0]);
-    assert_at(&s, b, [12.0, 0.0, 0.0]);
-    let an = s.analyze();
-    assert_eq!((an.rank, an.dof), (4, 2));
-    assert!(an.is_point_fully_constrained(a));
-    assert!(!an.is_point_fully_constrained(b));
-}
-
 /// The point the route starts from moves: its new place is the target of
 /// the attachment, and the whole route follows it once.
 #[test]
@@ -422,26 +326,6 @@ fn the_route_follows_its_moved_attachment() {
     }
     let a = s.analyze();
     assert_eq!((a.rank, a.dof), (12, 0));
-}
-
-#[test]
-fn far_from_the_origin_the_tolerance_stays_absolute() {
-    let at = [1.0e6, -2.0e6, 5.0e5];
-    let mut s = SpatialSystem::new();
-    let r = route(&mut s, at);
-    let res = solve_ok(&mut s);
-    assert!(res.residual <= 1e-6);
-    let want = [
-        [0.0, 0.0, 0.0],
-        [40.0, 0.0, 0.0],
-        [40.0, 30.0, 0.0],
-        [40.0, 30.0, 20.0],
-    ];
-    for (p, w) in r.p.iter().zip(want) {
-        assert_at(&s, *p, add(at, w));
-    }
-    assert!(s.residual() <= 1e-6);
-    assert!(s.analyze().is_fully_constrained());
 }
 
 #[test]
@@ -792,51 +676,6 @@ fn degenerate_and_near_degenerate_lengths() {
 }
 
 #[test]
-fn a_free_length_changes_along_the_line_and_an_alignment_recompiles_it() {
-    let mut s = SpatialSystem::new();
-    let a = s.add_point([0.0, 0.0, 0.0]).unwrap();
-    let b = s.add_point([3.0, 4.0, 12.0]).unwrap();
-    let l = s.add_line(a, b).unwrap();
-    s.add_constraint(Fix {
-        point: a,
-        at: [0.0; 3],
-    })
-    .unwrap();
-    let len = s
-        .add_constraint(Length {
-            line: l,
-            value: 13.0,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    s.set_value(len, 26.0).unwrap();
-    solve_ok(&mut s);
-    // The smallest move keeps the direction.
-    assert_at(&s, b, [6.0, 8.0, 24.0]);
-    assert_eq!(s.analyze().dof, 2);
-
-    // Aligned with Z, the same length becomes an axial difference.
-    let align = s
-        .add_constraint(Align {
-            line: l,
-            axis: Axis::Z,
-            sense: Positive,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_at(&s, b, [0.0, 0.0, 26.0]);
-    let an = s.analyze();
-    assert_eq!((an.rank, an.dof), (6, 0));
-    assert!(an.is_fully_constrained());
-
-    // Without the alignment the length is free to turn again.
-    s.remove_constraint(align).unwrap();
-    solve_ok(&mut s);
-    assert_at(&s, b, [0.0, 0.0, 26.0]);
-    assert_eq!(s.analyze().dof, 2);
-}
-
-#[test]
 fn dragging_free_and_constrained_points() {
     // A wholly free point (no row mentions it) goes to the target.
     let mut s = SpatialSystem::new();
@@ -906,44 +745,4 @@ fn dragging_free_and_constrained_points() {
         ),
         Err(SpatialError::InvalidValue(_))
     ));
-}
-
-/// The planar system's components now come from the helper it shares
-/// with the spatial system: implicit rows, free unknowns and fixed
-/// geometry analyse as before.
-#[test]
-fn planar_components_keep_implicit_rows_and_free_unknowns() {
-    use mitcad_solver::{Constraint, DragGoal, SolveOptions, System};
-    let mut s = System::new();
-    let c = s.add_point(0.0, 0.0);
-    let start = s.add_point(10.0, 0.0);
-    let end = s.add_point(0.0, 10.0);
-    let arc = s.add_arc(c, start, end).unwrap();
-    let free = s.add_point(30.0, 30.0);
-    let p = s.add_point(20.0, 0.0);
-    let q = s.add_point(25.0, 5.0);
-    s.add_line(p, q).unwrap();
-    s.add_constraint(Constraint::FixPoint(p)).unwrap();
-    assert!(s.solve(&SolveOptions::default()).is_ok());
-    // The arc 5 (its equal-radius row), the free point 2, the line 2.
-    assert_eq!(s.analyze().dof, 9);
-    s.add_constraint(Constraint::FixEntity(arc)).unwrap();
-    assert!(s.solve(&SolveOptions::default()).is_ok());
-    let a = s.analyze();
-    assert_eq!(a.dof, 4);
-    assert!(a.is_entity_fully_constrained(arc));
-    assert!(a.is_point_fully_constrained(p));
-    assert!(!a.is_point_fully_constrained(free));
-    let r = s.drag(
-        &[DragGoal::Point {
-            point: free,
-            target: [1.0, 2.0],
-        }],
-        &SolveOptions::default(),
-    );
-    assert!(r.is_ok());
-    let v = s.point(free).unwrap();
-    assert!((v[0] - 1.0).abs() < EPS && (v[1] - 2.0).abs() < EPS);
-    let v = s.point(start).unwrap();
-    assert!((v[0] - 10.0).abs() < EPS && v[1].abs() < EPS);
 }

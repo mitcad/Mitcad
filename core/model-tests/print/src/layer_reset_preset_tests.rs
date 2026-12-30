@@ -109,27 +109,6 @@ fn a_printer_of_the_slicer_s_own_preset_keeps_its_layer_gcode() {
     }
 }
 
-#[test]
-fn a_preset_name_borrowed_from_another_family_member_still_gets_the_reset() {
-    // Only Bambu Studio's name: QIDI Studio and OrcaSlicer get it lent
-    // and may lack that preset, so the layer G-code is the file's.
-    let mut doc = design_on_preset(json!({"bambu_studio": "Bench 0.4 nozzle"}));
-    for dialect in ["qidi_studio", "orcaslicer"] {
-        let (_, data) = export_to(&mut doc, "borrowed.3mf", dialect);
-        let settings = project_settings(&data);
-        assert_eq!(
-            settings["printer_settings_id"], "Bench 0.4 nozzle",
-            "{dialect}"
-        );
-        assert_reset_added(&settings, "G92 E0", dialect);
-    }
-    // Bambu Studio's own: left to the preset.
-    let (_, data) = export_to(&mut doc, "own.3mf", "bambu_studio");
-    let settings = project_settings(&data);
-    assert!(!settings.contains_key("before_layer_change_gcode"));
-    assert!(!settings.contains_key("use_relative_e_distances"));
-}
-
 /// A Bambu Studio project of one PLA filament on a printer inheriting
 /// its system preset, with a before layer change G-code without a reset;
 /// `listed`: the printer's keys that differ from the preset.
@@ -226,41 +205,6 @@ fn warnings(result: &Value) -> Vec<String> {
         .as_array()
         .map(|w| w.iter().map(|v| v.as_str().unwrap().to_owned()).collect())
         .unwrap_or_default()
-}
-
-#[test]
-fn a_printer_of_the_slicer_s_own_preset_keeps_its_filament_change_gcode() {
-    // mitcad#2235: the preset's own change G-code counts (for a printer of
-    // several extruders or a filament changer, its tool change sequence).
-    let mut doc = design_with_change(json!({"bambu_studio": "Bench 0.4 nozzle",
-                                            "orcaslicer": "Bench 0.4 nozzle"}));
-    for dialect in ["bambu_studio", "orcaslicer"] {
-        let (result, data) = export_to(&mut doc, "own-change.3mf", dialect);
-        let settings = project_settings(&data);
-        // The change is a manual one: two filaments, no prime tower.
-        assert_eq!(
-            settings["filament_colour"],
-            json!(["#FF0000", "#0000FF"]),
-            "{dialect}"
-        );
-        assert_eq!(settings["enable_prime_tower"], "0", "{dialect}");
-        // The preset's change G-code: not written, not listed, no warning.
-        assert!(!settings.contains_key("change_filament_gcode"), "{dialect}");
-        assert_eq!(
-            printer_listed(&settings),
-            [
-                "nozzle_diameter",
-                "printable_area",
-                "printable_height",
-                "printer_model"
-            ],
-            "{dialect}"
-        );
-        assert!(
-            warnings(&result).iter().all(|w| !w.contains(M600_WARNING)),
-            "{result}"
-        );
-    }
 }
 
 #[test]

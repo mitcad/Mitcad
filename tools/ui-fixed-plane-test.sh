@@ -11,8 +11,7 @@
 # centre (100, 0)), Box1 (F4, corner (100, 30)), Sphere1 (F5), Torus1 (F6),
 # Coil1 (F7), Pulley1 (F8), Gear1 (F9), Bearing1 (F10); Hole1 (F11) by `at`
 # on a fixed plane at Z 20 (the block's top), Box2 (F12) by `at` on the
-# fixed plane at Z 36 with an x axis. The Windows counterpart is
-# tools/ui-windows-fixed-plane-test.ps1 (ctest app.ui-windows-fixed-plane):
+# fixed plane at Z 36 with an x axis:
 #   1. Every feature type Place On places opens for editing (canEdit no
 #      longer refuses a fixed plane), its Place On row listing the plane
 #      as "Plane at Z 36 mm (fixed)", drawn in the view where it lies.

@@ -14,12 +14,14 @@
 // application's style are put back afterwards.
 #include "UnitTests.hpp"
 #include "framework/IconSizeStyle.hpp"
+#include "framework/PanelIcons.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <memory>
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -126,6 +128,39 @@ void styleTests() {
     combo.setIconSize(QSize(20, 20));
     CHECK(combo.iconSize() == QSize(20, 20));
   }
+
+  // In a command's panel at Command panel icon size (mitcad#7665), once one
+  // is chosen; a color swatch's button there and everything else stay at Icon
+  // size. The panel's drop-down goes with it, its menu does not.
+  const int panelIcons = detail::panelIconPercent;
+  detail::iconPercent = 80;
+  {
+    QWidget panel;
+    mitcad::markPanelIcons(&panel);
+    QComboBox inPanel(&panel);
+    QPushButton swatch(&panel);
+    mitcad::markPanelIcons(&swatch, false);
+    QMenu menu(&panel);
+    QComboBox outside;
+    for (QWidget* widget : {static_cast<QWidget*>(&inPanel), static_cast<QWidget*>(&swatch),
+                            static_cast<QWidget*>(&menu), static_cast<QWidget*>(&outside)}) {
+      widget->setStyle(scaling.get());
+    }
+    const auto side = [&scaling](const QWidget* widget) {
+      return scaling->pixelMetric(QStyle::PM_SmallIconSize, nullptr, widget);
+    };
+    detail::panelIconPercent = mitcad::kPanelIconSizeUnset;
+    CHECK(side(&inPanel) == times(small, 80));
+    detail::panelIconPercent = 150;
+    CHECK(inPanel.iconSize() == QSize(times(small, 150), times(small, 150)));
+    CHECK(side(inPanel.view()) == times(small, 150));
+    CHECK(side(&swatch) == times(small, 80));
+    CHECK(side(&menu) == times(small, 80));
+    CHECK(side(&outside) == times(small, 80));
+    CHECK(mitcad::iconSizeIn(&inPanel, 16) == 24);
+    CHECK(mitcad::iconSizeIn(&outside, 16) == 13);
+  }
+  detail::panelIconPercent = panelIcons;
   detail::iconPercent = icon;
 }
 

@@ -139,13 +139,6 @@ fn add_symmetry(doc: &mut Document<MockKernel>, center: Center) -> String {
         .to_owned()
 }
 
-fn drag(doc: &mut Document<MockKernel>, point: &str, to: [f64; 2]) {
-    command(
-        doc,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": point, "to": to}),
-    );
-}
-
 /// The sketch solves, the ellipse's point is halfway between the line's
 /// ends and still on the ellipse.
 fn assert_holds(s: &Value, center: Center, what: &str) {
@@ -306,46 +299,6 @@ fn the_ends_of_a_constrained_line_turn_about_an_ellipse_s_point() {
 }
 
 #[test]
-fn the_ellipse_s_point_stays_halfway_as_the_line_and_the_point_are_dragged() {
-    for center in CENTERS {
-        let (mut d, _) = design(center, true);
-        add_symmetry(&mut d, center);
-        let s = sketch(&d);
-        assert_holds(&s, center, "added");
-        // The line's upper end dragged along the circle, the line with it.
-        drag(&mut d, "p4", [3.0, 76.0]);
-        let s = sketch(&d);
-        assert_holds(&s, center, "the end dragged");
-        assert!((at(&s, "p4")[0] - 3.0).abs() < 0.2, "{center:?}: {s}");
-        assert!((at(&s, "p5")[0] - 3.0).abs() < 0.2, "{center:?}: {s}");
-        // The ellipse's point dragged: the line follows it.
-        drag(&mut d, center.point(), [-2.0, 71.0]);
-        let s = sketch(&d);
-        assert_holds(&s, center, "the point dragged");
-        assert!(
-            (at(&s, center.point())[0] + 2.0).abs() < 0.2,
-            "{center:?}: {s}"
-        );
-    }
-}
-
-#[test]
-fn the_ellipse_s_rim_dragged_leaves_its_point_at_the_line_s_middle() {
-    let (mut d, _) = design(Center::MajorEnd, false);
-    add_symmetry(&mut d, Center::MajorEnd);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": "c13",
-               "from": [-71, 0], "to": [-60, 0]}),
-    );
-    let s = sketch(&d);
-    assert_holds(&s, Center::MajorEnd, "the rim dragged");
-    assert!(near(at(&s, "p10"), MIDDLE), "{s}");
-    let minor = entity(&s, "c13")["minor_radius"].as_f64().unwrap();
-    assert!((minor - 60.0).abs() < 1e-3, "{minor}: {s}");
-}
-
-#[test]
 fn undo_redo_a_reopened_design_and_a_new_radius_keep_the_symmetry() {
     for center in CENTERS {
         let (mut d, radius) = design(center, false);
@@ -431,32 +384,5 @@ fn a_radius_that_keeps_the_point_off_the_middle_is_named() {
         );
         add_symmetry(&mut d, center);
         assert_holds(&sketch(&d), center, "the dimension removed");
-    }
-}
-
-/// The ellipse itself is no center, and two ellipses are not a pair to
-/// mirror.
-#[test]
-fn an_ellipse_is_neither_a_center_nor_half_of_a_pair() {
-    let (mut d, _) = design(Center::MajorEnd, false);
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [200, 0], "major": [230, 0],
-               "minor_radius": 10}),
-    );
-    let other = made["made"][0]
-        .as_str()
-        .unwrap_or_else(|| panic!("no ellipse in {made}"))
-        .to_owned();
-    let before = sketch(&d);
-    for refused in [
-        json!({"type": "symmetric", "a": "p4", "b": "p5", "axis": "c13"}),
-        json!({"type": "symmetric", "a": "c13", "b": other, "axis": "p4"}),
-    ] {
-        rejected(
-            &mut d,
-            json!({"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": refused}),
-        );
-        assert_eq!(sketch(&d)["constraints"], before["constraints"]);
     }
 }

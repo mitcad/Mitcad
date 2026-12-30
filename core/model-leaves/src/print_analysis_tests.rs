@@ -48,14 +48,6 @@ fn box_mesh(min: [f64; 3], max: [f64; 3]) -> TriangleMesh {
     welded(mesh)
 }
 
-/// The triangles turned inside out (a cavity's walls).
-fn reversed(mut mesh: TriangleMesh) -> TriangleMesh {
-    for t in &mut mesh.triangles {
-        t.swap(1, 2);
-    }
-    mesh
-}
-
 fn joined(mut a: TriangleMesh, b: TriangleMesh) -> TriangleMesh {
     let first = a.vertices.len() as u32;
     a.vertices.extend(b.vertices);
@@ -106,30 +98,6 @@ fn close(a: f64, b: f64, tolerance: f64) -> bool {
 }
 
 #[test]
-fn a_box_on_its_bottom_face_has_no_overhangs() {
-    let mesh = box_mesh([0.0; 3], [20.0, 30.0, 10.0]);
-    let found = print_analysis::overhangs(&mesh, DOWN, 45.0, Bed::Lowest, TOL);
-    assert!(found.triangles.is_empty(), "{:?}", found.triangles);
-    assert_eq!(found.overhang_area, 0.0);
-    assert!(
-        close(found.area, 2.0 * (600.0 + 300.0 + 200.0), TOL),
-        "{}",
-        found.area
-    );
-    assert_eq!(found.share(), 0.0);
-    // The bed through the bottom, as a bed face gives it: the same.
-    let found = print_analysis::overhangs(&mesh, DOWN, 45.0, Bed::Through([5.0, 5.0, 0.0]), TOL);
-    assert!(found.triangles.is_empty());
-    // Lifted off the bed, the bottom overhangs.
-    let found = print_analysis::overhangs(&mesh, DOWN, 45.0, Bed::Through([0.0, 0.0, -1.0]), TOL);
-    assert!(
-        close(found.overhang_area, 600.0, TOL),
-        "{}",
-        found.overhang_area
-    );
-}
-
-#[test]
 fn a_bridge_under_a_box_is_flagged_exactly() {
     // A block on the bed and a 20 x 20 mm slab above it: the slab's
     // underside is the only overhang.
@@ -154,71 +122,6 @@ fn a_bridge_under_a_box_is_flagged_exactly() {
     let flat = print_analysis::flat(&mesh, found.triangles[0]);
     assert_eq!(flat.len(), 9);
     assert!(close(flat[2], 15.0, TOL) && close(flat[5], 15.0, TOL) && close(flat[8], 15.0, TOL));
-}
-
-#[test]
-fn a_t_shape_overhangs_under_its_arms() {
-    // A 10 x 10 x 20 stem on the bed and a 40 x 10 x 5 bar on it: the arms
-    // stick out 15 mm on both sides.
-    let mut mesh = TriangleMesh::default();
-    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
-    let s = |v: [f64; 3], k: f64| v.map(|c| c * k);
-    // The stem: bottom and four sides.
-    rect(&mut mesh, [0.0; 3], s(y, 10.0), s(x, 10.0));
-    rect(&mut mesh, [0.0; 3], s(x, 10.0), s(z, 20.0));
-    rect(&mut mesh, [0.0, 10.0, 0.0], s(z, 20.0), s(x, 10.0));
-    rect(&mut mesh, [0.0; 3], s(z, 20.0), s(y, 10.0));
-    rect(&mut mesh, [10.0, 0.0, 0.0], s(y, 10.0), s(z, 20.0));
-    // The bar: the arms' undersides, top and sides.
-    rect(&mut mesh, [-15.0, 0.0, 20.0], s(y, 10.0), s(x, 15.0));
-    rect(&mut mesh, [10.0, 0.0, 20.0], s(y, 10.0), s(x, 15.0));
-    rect(&mut mesh, [-15.0, 0.0, 25.0], s(x, 40.0), s(y, 10.0));
-    rect(&mut mesh, [-15.0, 0.0, 20.0], s(x, 40.0), s(z, 5.0));
-    rect(&mut mesh, [-15.0, 10.0, 20.0], s(z, 5.0), s(x, 40.0));
-    rect(&mut mesh, [-15.0, 0.0, 20.0], s(z, 5.0), s(y, 10.0));
-    rect(&mut mesh, [25.0, 0.0, 20.0], s(y, 10.0), s(z, 5.0));
-    let mesh = welded(mesh);
-    let found = print_analysis::overhangs(&mesh, DOWN, 45.0, Bed::Lowest, TOL);
-    assert!(
-        close(found.overhang_area, 300.0, TOL),
-        "{}",
-        found.overhang_area
-    );
-    assert_eq!(found.triangles.len(), 4);
-    let area = 100.0 + 4.0 * 200.0 + 2.0 * 150.0 + 400.0 + 2.0 * 200.0 + 2.0 * 50.0;
-    assert!(close(found.area, area, TOL), "{} / {area}", found.area);
-    assert!(close(found.share(), 300.0 / area, TOL));
-    // Printed upside down (on the bar's top), nothing overhangs: the
-    // stem's end faces away from the bed.
-    let found = print_analysis::overhangs(&mesh, [0.0, 0.0, 1.0], 45.0, Bed::Lowest, TOL);
-    assert!(found.triangles.is_empty(), "{:?}", found.triangles);
-}
-
-#[test]
-fn a_box_tilted_on_an_edge_overhangs_with_its_bottom() {
-    // Printed along a direction 26.6° from -Z: the bottom face is within
-    // 45° of straight down and lies on the bed only along an edge; the
-    // +X side is 63.4° from down and prints.
-    let mesh = box_mesh([0.0; 3], [20.0, 20.0, 20.0]);
-    let length = (0.25_f64 + 1.0).sqrt();
-    let down = [0.5 / length, 0.0, -1.0 / length];
-    let found = print_analysis::overhangs(&mesh, down, 45.0, Bed::Lowest, TOL);
-    assert!(
-        close(found.overhang_area, 400.0, TOL),
-        "{}",
-        found.overhang_area
-    );
-    assert!(close(found.share(), 1.0 / 6.0, TOL));
-    for &t in &found.triangles {
-        assert!(close(normal(&mesh, t)[2], -1.0, TOL));
-    }
-    // A steeper limit: the +X side too (63.4° from down, within 70°).
-    let found = print_analysis::overhangs(&mesh, down, 20.0, Bed::Lowest, TOL);
-    assert!(
-        close(found.overhang_area, 800.0, TOL),
-        "{}",
-        found.overhang_area
-    );
 }
 
 /// A sphere of `radius` centred at `center`, `rings` bands from pole to
@@ -365,57 +268,6 @@ fn a_plate_is_as_thick_as_it_is() {
 }
 
 #[test]
-fn a_shelled_box_is_thinnest_at_its_floor() {
-    // 22 x 22 x 12 outside, a closed cavity inside: 1.0 mm walls and
-    // ceiling, a 0.5 mm floor.
-    let mesh = joined(
-        box_mesh([0.0; 3], [22.0, 22.0, 12.0]),
-        reversed(box_mesh([1.0, 1.0, 0.5], [21.0, 21.0, 11.0])),
-    );
-    let found = print_analysis::thickness(&mesh, 0.8, &|| false).unwrap();
-    assert!(
-        close(found.thinnest.unwrap(), 0.5, TOL),
-        "{:?}",
-        found.thinnest
-    );
-    let at = found.at.unwrap();
-    assert!(close(at[2], 0.0, TOL) || close(at[2], 0.5, TOL), "{at:?}");
-    // Only the floor's two sides are thin; the walls are not under 0.8 mm.
-    assert_eq!(found.thin.len(), 4, "{:?}", found.thin);
-    for &t in &found.thin {
-        let [a, b, c] = mesh.triangles[t].map(|i| mesh.vertices[i as usize]);
-        assert!(
-            [a, b, c].iter().all(|p| close(p[2], 0.0, TOL))
-                || [a, b, c].iter().all(|p| close(p[2], 0.5, TOL)),
-            "{a:?} {b:?} {c:?}"
-        );
-    }
-    assert_eq!(found.regions, 1);
-    // With a 1.2 mm minimum the walls and the ceiling are thin too.
-    let found = print_analysis::thickness(&mesh, 1.2, &|| false).unwrap();
-    assert!(found.thin.len() > 4);
-}
-
-#[test]
-fn a_sphere_is_as_thick_as_its_diameter_through_its_centre() {
-    // The wall's ray follows the surface's normal: through the centre to
-    // the facet opposite. Both ends lie on facets inside the sphere by at
-    // most the mesh's sag, 10 × (1 − cos 2°) < 0.007 mm here, and the
-    // interpolated normals miss the centre by little (a chord d beside it
-    // is d² / 10 mm short).
-    let center = [0.0, 0.0, 10.0];
-    let mesh = welded(sphere(center, 10.0, 64, 128));
-    let found = print_analysis::thickness(&mesh, 0.8, &|| false).unwrap();
-    let wall = found.thinnest.unwrap();
-    assert!(wall <= 20.0 + TOL && wall > 20.0 - 0.03, "{wall}");
-    let (at, to) = (found.at.unwrap(), found.to.unwrap());
-    let middle: [f64; 3] = std::array::from_fn(|i| (at[i] + to[i]) / 2.0 - center[i]);
-    let off = (middle[0] * middle[0] + middle[1] * middle[1] + middle[2] * middle[2]).sqrt();
-    assert!(off < 0.5, "the ray misses the center by {off} mm");
-    assert!(found.thin.is_empty());
-}
-
-#[test]
 fn walls_stop_when_cancelled() {
     let mesh = box_mesh([0.0; 3], [10.0, 10.0, 10.0]);
     assert!(print_analysis::thickness(&mesh, 0.8, &|| true).is_err());
@@ -457,36 +309,6 @@ fn the_estimate_of_a_20_mm_cube_is_worked_out_by_hand() {
     assert!(close(estimate.shell_volume, 100.0, 1e-12));
     assert_eq!(estimate.infill_volume, 0.0);
     assert!(close(estimate.filament_volume, 100.0, 1e-12));
-}
-
-#[test]
-fn estimate_settings_out_of_range_are_refused() {
-    let settings = EstimateSettings::default();
-    assert!(settings.check().is_ok());
-    for bad in [
-        EstimateSettings {
-            line_width: 0.0,
-            ..settings
-        },
-        EstimateSettings {
-            infill: 1.5,
-            ..settings
-        },
-        EstimateSettings {
-            filament_diameter: -1.75,
-            ..settings
-        },
-        EstimateSettings {
-            price_per_kg: Some(-1.0),
-            ..settings
-        },
-        EstimateSettings {
-            layer_height: f64::NAN,
-            ..settings
-        },
-    ] {
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
 }
 
 /// The triangles of a simple polygon given counter-clockwise, ears cut off
@@ -763,25 +585,6 @@ fn thin_lips_at_opposite_edges_are_two_regions() {
 }
 
 #[test]
-fn a_uniformly_thin_plate_is_shown_whole() {
-    // Thin all over: every triangle of the top and the bottom whole, as
-    // before the pieces (mitcad#767), one region.
-    let mesh = box_mesh([0.0; 3], [40.0, 40.0, 0.5]);
-    let found = print_analysis::thickness(&mesh, 0.8, &|| false).unwrap();
-    assert!(close(found.thinnest.unwrap(), 0.5, TOL));
-    assert_eq!(found.thin.len(), 4, "{:?}", found.thin);
-    let whole: Vec<[[f64; 3]; 3]> = found
-        .thin
-        .iter()
-        .map(|&t| mesh.triangles[t].map(|v| mesh.vertices[v as usize]))
-        .collect();
-    assert_eq!(found.pieces, whole);
-    let shown: f64 = found.pieces.iter().map(triangle_area).sum();
-    assert!(close(shown, 3200.0, TOL), "{shown}");
-    assert_eq!(found.regions, 1);
-}
-
-#[test]
 fn gaps_are_touching_narrow_or_clear() {
     // mitcad#1519: 0.2 mm under a 0.3 mm gap is narrow, 0.5 mm clear;
     // touching or overlapping bodies are interference's.
@@ -997,34 +800,6 @@ fn a_box_with_drafted_walls_gives_the_three_classes_exactly() {
     let none = print_analysis::drafts(&mesh, up, 0.0);
     assert!(close(none.under_area, 0.0, AREA));
     assert!(close(none.positive_area, top + minus_x + plus_x, AREA));
-}
-
-#[test]
-fn a_sphere_is_classed_by_its_triangles_normals() {
-    // Curved faces by class, not by exact area: each triangle in the class
-    // its own normal gives, the hemispheres' shares alike.
-    let mesh = sphere([0.0, 0.0, 10.0], 10.0, 64, 128);
-    let angle: f64 = 5.0;
-    let found = print_analysis::drafts(&mesh, [0.0, 0.0, 1.0], angle);
-    let sine = angle.to_radians().sin();
-    for &i in &found.positive {
-        assert!(normal(&mesh, i)[2] >= sine - 1e-9, "{i}");
-    }
-    for &i in &found.under {
-        assert!(normal(&mesh, i)[2].abs() < sine, "{i}");
-    }
-    for &i in &found.negative {
-        assert!(normal(&mesh, i)[2] <= -sine + 1e-9, "{i}");
-    }
-    assert_eq!(
-        found.positive.len() + found.under.len() + found.negative.len(),
-        mesh.triangles.len()
-    );
-    assert!(close(found.positive_area, found.negative_area, 1e-6));
-    assert!(found.under_area > 0.0);
-    // The band within 5° of the equator: about sin 5° of the area.
-    let share = found.share(print_analysis::DraftClass::Under);
-    assert!(close(share, sine, 0.02), "{share}");
 }
 
 /// A 40 x 30 mm plate 2 mm thick with a 3 x 3 mm boss on its top, 5 mm

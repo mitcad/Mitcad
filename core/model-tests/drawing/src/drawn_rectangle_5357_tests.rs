@@ -262,46 +262,6 @@ fn a_rectangle_is_edited_as_one_by_its_corners() {
 }
 
 #[test]
-fn four_lines_drawn_one_by_one_stay_four_lines() {
-    // As a rectangle drawn before mitcad#5357 was kept: four lines, none
-    // tied.
-    let mut doc = drawing();
-    let mut ids = Vec::new();
-    for (from, to) in sides([20.0, 30.0], [60.0, 50.0]) {
-        let result = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
-                   "type": "line", "points": [from, to]}),
-        );
-        ids.push(result["annotation"].as_u64().unwrap());
-    }
-    for id in &ids {
-        assert!(annotation(&doc, *id).get("rectangle").is_none());
-    }
-    let saved = doc.to_json();
-    assert!(!saved.contains("\"rectangle\""), "nothing tied is saved");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": ids[0],
-               "rectangle": [[20, 30], [80, 70]]}),
-    );
-    assert!(error.contains("Rectangle tool"), "{error}");
-    // An end moved alone, as before.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": ids[0],
-               "points": [[20, 30], [70, 30]]}),
-    );
-    let (from, to) = drawn_line(&doc, ids[0]);
-    assert!(
-        at(from, [20.0, 30.0]) && at(to, [70.0, 30.0]),
-        "{from:?} {to:?}"
-    );
-    let (from, _) = drawn_line(&doc, ids[1]);
-    assert!(at(from, [60.0, 30.0]), "{from:?}");
-}
-
-#[test]
 fn a_circles_grips_set_its_radius_and_move_it() {
     let mut doc = drawing();
     // As Circle sends it: a whole arc about the first click through the

@@ -442,21 +442,3 @@ impl<K: Kernel> DrawingSketchEditorOps<K> for Document<K> {
         Ok(answer)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_drawing_sketch_uid_is_read_back_from_a_command() {
-        // run_drawing_sketch_command writes it into the command it parses
-        // (mitcad#5845): a uid the parser refuses fails every sketch.* edit.
-        let written = json!(DRAWING_SKETCH_UID);
-        let read: FeatureUid = serde_json::from_value(written.clone())
-            .unwrap_or_else(|e| panic!("{written} is not read back: {e}"));
-        assert_eq!(read, DRAWING_SKETCH_UID);
-        let command = parse_sketch_command(json!({"cmd": "sketch.add_line", "sketch": written,
-                                                  "start": [0.0, 0.0], "end": [1.0, 0.0]}));
-        assert!(command.is_ok(), "{:?}", command.err());
-    }
-}

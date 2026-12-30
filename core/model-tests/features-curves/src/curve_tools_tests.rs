@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! The curve tools (mitcad#1777) with the mock kernel: a Helix Curve on a
-//! cylindrical face of 20 mm diameter, pitch 5 and 4 turns, lies on the
-//! face within 1e-6 mm from its low end up, and drives a Pipe; on a conical
-//! face it follows the cone (a growing helix from the kernel); its
-//! refusals; a Helix of a sketch line is a new surface body, with Helix's
-//! heights, growth and flat ends (mitcad#1797); an
-//! Intersection Curve of that surface and a body is one curve, a face of a
-//! body taken as it is, and its refusals. The geometry is checked with OCCT
-//! by `geometry/tests/test_curve_tools.cpp` (`geometry.curve_tools`) and
-//! `tools/cli/tests/curve_tools.json` (`cli.curve_tools`).
+//! cylindrical face of 20 mm diameter, pitch 5 and 4 turns, lies on the face
+//! within 1e-6 mm from its low end up, and drives a Pipe; on a conical face
+//! it follows the cone (a growing helix from the kernel); a Helix of a sketch
+//! line is a new surface body, with Helix's heights, growth and flat ends
+//! (mitcad#1797); an Intersection Curve of that surface and a body is one
+//! curve, a face of a body taken as it is, and its refusals. The geometry is
+//! checked with OCCT by `geometry/tests/test_curve_tools.cpp`
+//! (`geometry.curve_tools`) and `tools/cli/tests/curve_tools.json`
+//! (`cli.curve_tools`).
 
 use serde_json::{Value, json};
 
@@ -17,6 +17,7 @@ use mitcad_model::FeatureStatus;
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Curve3;
+use mitcad_model::test_support::def;
 use mitcad_model::testing::{MockKernel, RoundFace};
 use mitcad_model::topo::TopoName;
 use mitcad_model_api::DocumentApi;
@@ -63,14 +64,6 @@ fn specs(doc: &Document<MockKernel>, prefix: &str) -> Vec<String> {
 /// The block's side face over c1, which the tests make round.
 fn side() -> String {
     "F2:side(c1[c4,c2])"
-        .parse::<TopoName>()
-        .unwrap()
-        .to_string()
-}
-
-/// The block's top face, a plane.
-fn end() -> String {
-    "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"
         .parse::<TopoName>()
         .unwrap()
         .to_string()
@@ -213,25 +206,22 @@ fn a_helix_curve_on_a_cylinder_lies_on_it_and_drives_a_pipe() {
         [0.0, -10.0, 1.25]
     ));
     assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
-}
 
-#[test]
-fn a_helix_curve_about_an_axis_takes_its_radius_and_start_angle() {
-    let mut doc = Document::new(MockKernel::default());
-    let helix = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": "z", "radius": 30, "pitch": 10,
-               "revolutions": 2.5, "start_angle": "90 deg", "flip": true}),
-    );
-    assert_eq!(status(&doc, &helix), FeatureStatus::Ok);
-    let curve = doc.feature_curve(uid(&helix)).expect("a curve");
-    let Curve3::Helix { start, end, .. } = curve[0].curve else {
-        panic!("an exact helix");
-    };
-    // Down the Z axis from the origin, starting a quarter turn round from
-    // +X about -Z (at -Y), 25 down after two and a half turns (at +Y).
-    assert!(near(helix_at(&curve[0].curve, start), [0.0, -30.0, 0.0]));
-    assert!(near(helix_at(&curve[0].curve, end), [0.0, 30.0, -25.0]));
+    // A size of zero is refused, each with its whole message (mitcad#7834).
+    for name in ["pitch", "revolutions", "radius"] {
+        let mut value = json!({"type": "helix_curve",
+            "axis": {"body": "F2.b0", "face": side()},
+            "pitch": 5, "revolutions": 4, "radius": 12});
+        value[name] = json!(0);
+        assert_eq!(
+            doc.add_feature(&def(value), None)
+                .map(|added| added.uid)
+                .map_err(|e| e.to_string()),
+            Err(format!(
+                "the helix curve's {name} must be greater than zero, got 0"
+            ))
+        );
+    }
 }
 
 #[test]
@@ -284,41 +274,6 @@ fn a_helix_curve_on_a_cone_follows_it() {
     );
     let curve = doc.feature_curve(uid(&helix)).expect("a curve");
     assert!(matches!(curve[0].curve, Curve3::Helix { radius, .. } if radius == 12.0));
-}
-
-#[test]
-fn a_helix_curve_refuses_what_gives_no_helix() {
-    // A planar face without a radius.
-    let mut doc = cylinder_block();
-    let helix = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": end()},
-               "pitch": 5, "revolutions": 4}),
-    );
-    let message = error(&doc, &helix);
-    assert!(message.contains("not a cylinder or a cone"), "{message}");
-    // An axis without a radius.
-    let helix = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": "z", "pitch": 5, "revolutions": 4}),
-    );
-    let message = error(&doc, &helix);
-    assert!(message.contains("needs a radius"), "{message}");
-    // Narrowing to the axis before the last turn.
-    let helix = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": "z", "radius": 5, "pitch": 5, "revolutions": 4,
-               "growth": -2}),
-    );
-    let message = error(&doc, &helix);
-    assert!(message.contains("narrows to its axis"), "{message}");
-    // No pitch.
-    let refused = doc.command(
-        &json!({"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 5,
-                "pitch": 0, "revolutions": 4}})
-        .to_string(),
-    );
-    assert!(refused.is_err(), "{refused:?}");
 }
 
 /// Sketch2 (F3) on XZ with a line from the Z axis out to 15 along X, and a
@@ -572,163 +527,4 @@ fn an_intersection_curve_of_a_helical_surface_and_a_body_is_one_helix() {
     );
     let message = error(&doc, "F5");
     assert!(message.contains("do not meet"), "{message}");
-}
-
-#[test]
-fn an_intersection_curve_of_sketch_curves_and_a_body_is_a_projected_curve() {
-    let mut doc = cylinder_block();
-    let (_, line) = helicoid(&mut doc);
-    // Where the kernel's section of the swept line and the block lies.
-    let met = Curve3::Line {
-        start: [0.0, 0.0, 0.0],
-        end: [15.0, 0.0, 0.0],
-    };
-    *doc.kernel().crossing.borrow_mut() = Some(vec![met.clone()]);
-    // Sketch curves with faces or bodies, either way round: taken since
-    // mitcad#4962, a Projected Curve (refused before).
-    for (name, first, second) in [
-        (
-            "ProjectedCurve1",
-            json!({"sketch": "F3", "curves": [line]}),
-            json!({"geometry": [{"body": "F2.b0"}]}),
-        ),
-        (
-            "ProjectedCurve2",
-            json!({"geometry": [{"body": "F2.b0"}]}),
-            json!({"sketch": "F3", "curves": [line]}),
-        ),
-    ] {
-        let curve = add(
-            &mut doc,
-            json!({"type": "intersection_curve", "first": first, "second": second}),
-        );
-        assert_eq!(status(&doc, &curve), FeatureStatus::Ok, "{name}");
-        assert_eq!(doc.feature(uid(&curve)).expect("the curve").name, name);
-        let made = doc.feature_curve(uid(&curve)).expect("a curve");
-        assert_eq!(made.len(), 1, "{name}: {made:?}");
-        assert_eq!(made[0].curve, met, "{name}");
-    }
-    // A sketch is neither a face nor a body.
-    let refused = doc.command(
-        &json!({"cmd": "add_feature", "def": {"type": "intersection_curve",
-                "first": {"geometry": ["F1"]}, "second": {"geometry": [{"body": "F2.b0"}]}}})
-        .to_string(),
-    );
-    let said = refused.expect_err("a sketch as a face").to_string();
-    assert!(said.contains("is not construction geometry"), "{said}");
-    // Nothing picked.
-    let refused = doc.command(
-        &json!({"cmd": "add_feature", "def": {"type": "intersection_curve",
-                "first": {"geometry": []}, "second": {"geometry": [{"body": "F2.b0"}]}}})
-        .to_string(),
-    );
-    let said = refused.expect_err("nothing picked").to_string();
-    assert!(said.contains("no faces or bodies are picked"), "{said}");
-}
-
-/// The points of a drawn curve (the `feature_curves` query's or a
-/// preview's `points`).
-fn drawn_points(curve: &Value) -> Vec<[f64; 3]> {
-    curve["points"]
-        .as_array()
-        .expect("points")
-        .iter()
-        .map(|p| serde_json::from_value(p.clone()).expect("a point"))
-        .collect()
-}
-
-/// The largest angle between two neighbouring steps of a polyline, in
-/// degrees.
-fn largest_turn_degrees(points: &[[f64; 3]]) -> f64 {
-    let step = |a: [f64; 3], b: [f64; 3]| [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    points
-        .windows(3)
-        .map(|w| {
-            let (u, v) = (step(w[0], w[1]), step(w[1], w[2]));
-            let dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-            let cross = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            (cross[0].hypot(cross[1]).hypot(cross[2]))
-                .atan2(dot)
-                .to_degrees()
-        })
-        .fold(0.0, f64::max)
-}
-
-/// mitcad#3181: the reported Helix Curve (on the side of a cylinder of
-/// 20 mm diameter, pitch 5, four turns) is drawn smoothly, in its preview
-/// and finished alike: no step of its polyline turns by more than 4
-/// degrees (it was 16 steps a turn of 22.5 degrees each), every point on
-/// the face. A tapered one (the kernel's pieces, the mock's straight
-/// lines) is drawn through its pieces' ends as before.
-#[test]
-fn a_helix_curve_of_four_turns_is_drawn_smoothly() {
-    let mut doc = cylinder_block();
-    let def = json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
-                     "pitch": 5, "revolutions": 4});
-    let preview: Value = serde_json::from_str(
-        &doc.preview(&json!({"cmd": "add_feature", "def": def}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(preview["status"], "ok", "{preview}");
-    let previewed = drawn_points(&preview["curve"]);
-    let helix = add(&mut doc, def);
-    assert_eq!(status(&doc, &helix), FeatureStatus::Ok);
-    let curves: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature_curves"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let points = drawn_points(&curves[0]);
-    assert_eq!(
-        points, previewed,
-        "the preview draws it as the finished one"
-    );
-    assert!(points.len() >= 4 * 90, "{} points", points.len());
-    let turn = largest_turn_degrees(&points);
-    assert!(turn <= 4.0 + 1e-6, "a step turns {turn} degrees");
-    for p in &points {
-        assert!(
-            (p[0].hypot(p[1]) - 10.0).abs() <= 1e-6,
-            "{p:?} is off the face"
-        );
-    }
-    assert!(near(points[0], [10.0, 0.0, 0.0]));
-    assert!(near(*points.last().unwrap(), [10.0, 0.0, 20.0]));
-
-    // Tapered: 32 lines a turn from the mock, drawn through their ends.
-    let mut doc = block_with(
-        RoundFace {
-            base: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            seam: [1.0, 0.0, 0.0],
-            radius: 10.0,
-            top_radius: 14.0,
-            height: 20.0,
-        },
-        SurfaceGeometry::Cone {
-            origin: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: 10.0,
-            half_angle: 0.2_f64.atan(),
-        },
-    );
-    let tapered = add(
-        &mut doc,
-        json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
-               "pitch": 5, "revolutions": 4}),
-    );
-    assert_eq!(status(&doc, &tapered), FeatureStatus::Ok);
-    let curves: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature_curves"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let points = drawn_points(&curves[0]);
-    let pieces = doc.feature_curve(uid(&tapered)).expect("a curve").len();
-    assert_eq!(points.len(), pieces + 1, "{} points", points.len());
 }

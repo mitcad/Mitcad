@@ -392,6 +392,80 @@ const char kBlockDump[] = R"({
      "_f3d": {"extrude": {"operation_code": 4, "direction": 1.0}}}]}
 })";
 
+// The watchdog once the timeline is replayed and the bodies are in
+// (mitcad#6827). A step after that which does not return (the bodies' names
+// and appearances) costs that step only: the design comes in as it was
+// before it, its sketch and extrusion with it, in one undo step and without
+// another try. Before, it was taken for a hang of the comparison, the whole
+// timeline was replayed again, and the second time the stored bodies came in
+// without the timeline: a package's components and their places were lost.
+void test_watchdog_after_the_bodies(const fs::path& dir) {
+  const fs::path file = dir / "bodies.f3d";
+  const fs::path dump = dir / "block-dump.json";
+  std::ofstream(dump) << kBlockDump;
+  set_env("MITCAD_IMPORT_STALL", "dressing");
+  auto document = mitcad::new_document();
+  std::string report;
+  std::string error;
+  try {
+    report = std::string(document->import_f3d_timeline(file.string(),
+                                                       R"({"dump": )" + json_path(dump) + R"(, "hang_limit": 0.5})"));
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  set_env("MITCAD_IMPORT_STALL", "");
+  if (!error.empty()) {
+    std::fprintf(stderr, "test_f3d_import: a hang after the bodies are in: %s\n", error.c_str());
+  }
+  CHECK(error.empty());
+  CHECK(contains(report, "the geometry kernel did not return for 0.5 s on the import's last steps"));
+  CHECK(!contains(report, "without the timeline"));
+  CHECK(!contains(report, "they are compared by volume only"));
+  CHECK(contains(report, "\"name\": \"Extrude1\""));
+  const std::string timeline(document->query(R"({"query": "timeline"})"));
+  CHECK(contains(timeline, "Sketch1") && contains(timeline, "Extrude1"));
+  const std::string kept(document->query(R"({"query": "document"})"));
+  CHECK(contains(kept, "\"bodies\":2"));
+  CHECK(contains(kept, "\"undo\":\"Import bodies.f3d\""));
+  document->command(R"({"cmd": "undo"})");
+  CHECK(contains(std::string(document->query(R"({"query": "document"})")), "\"bodies\":0"));
+}
+
+// A comparison of a final body that does not return (mitcad#6827) is given
+// up alone, at the end of the time it has of its own: the import ends after
+// one try, the bodies are in and none of them is measured. Every kernel call
+// on a thread of its own hangs for a minute here, deaf to every cancel, and
+// each of the two comparisons is given up after a second. The hang limit is
+// half of that, and does not take the wait for a hang.
+void test_comparison_that_does_not_return(const fs::path& dir) {
+  const fs::path file = dir / "bodies.f3d";
+  constexpr double kHang = 60.0;
+  set_env("MITCAD_TEST_COMPARE_LIMIT", "1");
+  mitcad::set_test_kernel_hang(kHang);
+  const auto started = std::chrono::steady_clock::now();
+  auto document = mitcad::new_document();
+  std::string report;
+  std::string error;
+  try {
+    report = std::string(document->import_f3d_timeline(file.string(), R"({"hang_limit": 0.5})"));
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - started;
+  mitcad::set_test_kernel_hang(0.0);
+  set_env("MITCAD_TEST_COMPARE_LIMIT", "");
+  if (!error.empty()) {
+    std::fprintf(stderr, "test_f3d_import: a comparison that does not return: %s\n", error.c_str());
+  }
+  CHECK(error.empty());
+  CHECK(!contains(report, "did not return"));
+  CHECK(numbers_of(report, "file_volume").size() == 2);
+  CHECK(numbers_of(report, "max_deviation").empty());
+  CHECK(contains(std::string(document->query(R"({"query": "document"})")), "\"bodies\":2"));
+  // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below one call's hang.
+  CHECK(elapsed.count() < kHang);
+}
+
 // Memory (mitcad#80), with the watchdog and without: an allocation that
 // fails in an item's kernel operation (MITCAD_TEST_OCCT_OUT_OF_MEMORY) does
 // not end the process; the item takes the file's bodies, saying why, the
@@ -1357,6 +1431,8 @@ int main(int argc, char** argv) {
     test_watchdog(dir);
     test_watchdog_before_replay(dir);
     test_watchdog_slow_build(dir);
+    test_watchdog_after_the_bodies(dir);
+    test_comparison_that_does_not_return(dir);
     test_out_of_memory(dir);
     test_failed_occt_allocation(dir);
     test_reading_ended(dir);

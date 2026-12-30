@@ -11,11 +11,9 @@
 # surface body (mitcad#2889, a follow-up of mitcad#2820) through the real
 # UI, the shared input scripts
 # tools/ui-scripts/surface-revolve-free-edge.mitcad-ui and
-# surface-revolve-free-edge-reopen.mitcad-ui (also run by
-# tools/ui-windows-surface-revolve-free-edge-test.ps1 and
-# tools/ui-macos-surface-revolve-free-edge-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/surface-revolve-free-edge.json: a box
-# whose top face was unstitched and deleted, and a sketch beside its rim):
+# surface-revolve-free-edge-reopen.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/surface-revolve-free-edge.json: a box whose top face was
+# unstitched and deleted, and a sketch beside its rim):
 #   - the rim's straight free edge is offered and taken as the axis of a
 #     surface revolve and of a surface helix, both added; the design is
 #     saved with the edge as their axis (`openings`);
@@ -30,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-revolve-free-edge.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-revolve-free-edge.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/surface-revolve-free-edge.mitcad
 export MITCAD_TEST_WORK=$work

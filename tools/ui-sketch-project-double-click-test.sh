@@ -7,15 +7,14 @@
 # check-all sources: tools/ui-scripts/sketch-project-double-click.json
 # Project's double-click on another sketch's curve (mitcad#5278, cloud
 # report #2022) through the real UI, the shared input script
-# tools/ui-scripts/sketch-project-double-click.mitcad-ui (also run by
-# tools/ui-windows-sketch-project-double-click-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/sketch-project-double-click.json):
-# Project with Options… takes a rectangle side's loop into Geometry; in
-# Project a single click projects one curve, a double-click on a rectangle
-# side its four sides as one undo step (the first click's side not taken
-# back), on the line leaving its corner that line alone, and on an open
-# polyline's line the polyline's lines not in the sketch yet; a single
-# click still takes back one pick.
+# tools/ui-scripts/sketch-project-double-click.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/sketch-project-double-click.json): Project
+# with Options… takes a rectangle side's loop into Geometry; in Project a
+# single click projects one curve, a double-click on a rectangle side its four
+# sides as one undo step (the first click's side not taken back), on the line
+# leaving its corner that line alone, and on an open polyline's line the
+# polyline's lines not in the sketch yet; a single click still takes back one
+# pick.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-project-double-click-test.sh
@@ -25,7 +24,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-project-double-click.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-project-double-click.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-project-double-click.mitcad-ui

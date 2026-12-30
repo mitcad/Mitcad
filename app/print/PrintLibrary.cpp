@@ -636,6 +636,21 @@ bool usedByDesign(const LibraryItem& item) {
   return item.chosen;
 }
 
+QJsonObject printSettingsQuery(const QString& owner, const QString& occurrence) {
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("print_settings")}};
+  if (owner.contains(QStringLiteral(".b"))) {
+    query.insert(QStringLiteral("body"), owner);
+    if (!occurrence.isEmpty()) {
+      query.insert(QStringLiteral("occurrence"), occurrence);
+    }
+  } else if (owner.startsWith(QLatin1Char('O'))) {
+    query.insert(QStringLiteral("occurrence"), occurrence.isEmpty() ? owner : occurrence);
+  } else {
+    query.insert(QStringLiteral("component"), owner);
+  }
+  return query;
+}
+
 QString designDialectOf(const CommandContext& model) {
   // The slicer the design's printer names a preset of, or whose block it
   // keeps (mitcad#655).

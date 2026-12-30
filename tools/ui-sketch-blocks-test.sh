@@ -16,9 +16,7 @@
 # refused for a text in it (mitcad#6911). On the
 # way the block commands' places in the context menu and on the toolbar and
 # the open block's line over the view (mitcad#6569). The
-# steps are tools/ui-scripts/sketch-blocks.mitcad-ui, which
-# tools/ui-windows-sketch-blocks-test.ps1 runs on Windows and
-# tools/ui-macos-sketch-blocks-test.sh on macOS.
+# steps are tools/ui-scripts/sketch-blocks.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-blocks-test.sh
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-blocks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-blocks.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-blocks.mitcad-ui

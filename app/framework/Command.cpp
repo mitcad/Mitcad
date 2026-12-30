@@ -10,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSettings>
 
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -680,17 +679,34 @@ bool builtAsks(const QVector<InputDef>& inputs, const CommandState& state, const
   return false;
 }
 
-bool choiceDropDownsPreferred() {
-  return QSettings().value(QLatin1String(kChoiceDropDownsSetting), false).toBool();
+QVector<ChoiceListEntry> choiceListEntries(const InputDef& input, const CommandState& state) {
+  const QString current = state.choice(input.id);
+  std::set<QString> listed;
+  if (input.choicesFor) {
+    for (const auto& option : input.choicesFor(state)) {
+      listed.insert(option.first);
+    }
+  }
+  QVector<ChoiceListEntry> entries;
+  for (const auto& [value, label] : input.choices) {
+    if ((input.choicesFor && listed.count(value) == 0) ||
+        (input.choiceOffered && value != current && !input.choiceOffered(state, value))) {
+      continue;
+    }
+    entries.append({value, input.choiceListNames.value(value, label), label,
+                    input.choiceRefused ? input.choiceRefused(state, value) : QString()});
+  }
+  return entries;
 }
 
-bool saveChoiceDropDownsPreferred(bool on) {
-  QSettings settings;
-  if (settings.value(QLatin1String(kChoiceDropDownsSetting), false).toBool() == on) {
-    return false;
+int choiceListIndex(const InputDef& input, const QVector<ChoiceListEntry>& entries, const CommandState& state) {
+  const QString current = state.choice(input.id);
+  for (int i = 0; i < entries.size(); ++i) {
+    if (entries.at(i).value == current) {
+      return i;
+    }
   }
-  settings.setValue(QLatin1String(kChoiceDropDownsSetting), on);
-  return true;
+  return input.choicesFor && !entries.isEmpty() ? 0 : -1;
 }
 
 } // namespace mitcad

@@ -6,7 +6,7 @@
 //! the sheet is drawn. Lines left out of a view and lines in a color of
 //! their own, several edges edited at once, and automatic centre marks
 //! hidden one by one (mitcad#5933; reference/drawing-views.md, "Hidden
-//! lines and center marks in drawing views"): `show_drawing_lines`,
+//! lines and center marks"): `show_drawing_lines`,
 //! `hide_drawing_center_mark`, `show_drawing_center_marks`.
 //!
 //! A view keeps its choices (`DrawingView::lines`) by the model's names: an

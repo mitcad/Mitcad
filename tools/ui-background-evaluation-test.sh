@@ -4,13 +4,12 @@
 # check-all sources: core/model-commands/src/document/rolled_back.rs core/model/src/recompute.rs tools/cli tools/ui-scripts/background-evaluation.mitcad-ui
 # The rolled-back features evaluated in the background (mitcad#1267)
 # through the real UI, the shared input script
-# tools/ui-scripts/background-evaluation.mitcad-ui (also run by
-# tools/ui-windows-background-evaluation-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/background-evaluation.json): a join
-# added before the marker, its rolled-back fillets evaluated in the
-# background at the idle point and adopted, so that the marker dragged to
-# the end evaluates nothing; a background evaluation cancelled at once by
-# an edit that opens while it runs, before the edit's preview.
+# tools/ui-scripts/background-evaluation.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/background-evaluation.json): a join added before the
+# marker, its rolled-back fillets evaluated in the background at the idle point
+# and adopted, so that the marker dragged to the end evaluates nothing; a
+# background evaluation cancelled at once by an edit that opens while it runs,
+# before the edit's preview.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-background-evaluation-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-background-evaluation.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-background-evaluation.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/background-evaluation.mitcad-ui

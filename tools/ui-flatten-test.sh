@@ -8,8 +8,7 @@
 # check-all sources: tools/ui-scripts/flatten.json tools/ui-scripts/flatten-check.json
 # Flatten (mitcad#6260, Surface > Modify) through the real UI, the shared
 # input scripts tools/ui-scripts/flatten.mitcad-ui and
-# flatten-reopen.mitcad-ui (also run by tools/ui-windows-flatten-test.ps1 and
-# tools/ui-macos-flatten-test.sh) on a design that mitcad-cli makes
+# flatten-reopen.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/flatten.json: a whole cone's surface to its apex):
 #   - the cone's face taken, its base circle, a free edge, as the Seam Point,
 #     a quarter along it, on the XY plane: a flat body of one face with the
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-flatten.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-flatten.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/flatten.mitcad
 export MITCAD_TEST_WORK=$work

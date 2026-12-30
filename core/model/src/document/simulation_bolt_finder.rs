@@ -307,7 +307,12 @@ impl<K: Kernel> Document<K> {
             };
             for face in &def.faces {
                 let threaded = self.body_before(entry.uid, face.body).and_then(|before| {
-                    let wall = find_face(self.kernel(), before, &face.face)?;
+                    let wall = find_face(
+                        self.kernel(),
+                        before,
+                        self.cut_walls_on(face.body),
+                        &face.face,
+                    )?;
                     let shank = self.kernel().face_cylinder(before, &wall).ok()?;
                     (!shank.internal).then_some((wall, shank))
                 });

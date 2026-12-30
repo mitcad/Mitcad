@@ -14,9 +14,7 @@
 #      one undo step; Undo brings the size back.
 # The drawn extents are read from the model's datum query (`drawn`) and
 # the view's log ("Datum F3 drawn 220 x 30 mm (fitted)").
-# Run by tools/ui-construction-size-test.sh (Linux),
-# tools/ui-windows-construction-size-test.ps1 (Windows) and
-# tools/ui-macos-construction-size-test.sh (macOS).
+# Run by tools/ui-construction-size-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 expect-model-bodies 2 301500

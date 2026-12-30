@@ -3,14 +3,14 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 ## Make
 
 Everything about making a design is in the **Make** workspace, one tab
-for each manufacturing method: **3D Print**, **Laser** and **CNC**. Each
+for each manufacturing method: **3D Print**, **Laser**, **Saw** and **CNC**. Each
 tab starts with its method's groups and ends with the same **Materials**,
 **Annotate** and **Inspect** groups, so that the materials and the
 annotations a workshop reads are at hand whichever way the part is made.
 Choose **Make** in the workspace selector: the toolbar panel's in the
 Floating layout of Windows and Linux, the one at the left of the tab row
 in the Docked layout ([Layouts](the-window.md#layouts)); its entry reads *3D Print ·
-Laser · CNC*. It opens on 3D Print, or on the Make tab you used last;
+Laser · Saw · CNC*. It opens on 3D Print, or on the Make tab you used last;
 **Design** goes back to modeling. Work through a tab from left to right:
 prepare the part, choose its material, annotate, then send it to the
 machine.
@@ -20,7 +20,8 @@ machine.
 | Tab | Groups and commands |
 |---|---|
 | **3D Print** | **Slice**: **Send to Slicer** ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)), first on the tab. **Printers**: **Printers…**, **Processes…** ([Print settings](appearances-and-rendering.md#print-settings)) and **Plates…** ([Print plates](outputs.md#print-plates)). **Prepare**: **Print Analysis** ([Print Analysis](outputs.md#print-analysis)), **Print Appearance** ([Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print)). Every one a button of its own |
-| **Laser** | **Export**: **Export Flat Pattern…**, **Export Bend Table…** ([Sheet metal](more-features.md#sheet-metal)) and **Export Face as DXF…** ([Laser cutting](#laser-cutting)), each a button |
+| **Laser** | **Convert**: **Convert Solids to Sheet Parts…** ([Sawing plates](#sawing-plates)). **Export**: **Export Flat Pattern…**, **Export Bend Table…** ([Sheet metal](more-features.md#sheet-metal)) and **Export Face as DXF…** ([Laser cutting](#laser-cutting)), each a button |
+| **Saw** | **Convert**: **Convert Solids to Sheet Parts…**. **Saw Plan**: **Saw Plan…** ([Sawing plates](#sawing-plates)). **Output**: **Cut List**, **Bill of Materials** |
 | **CNC** | **Setup**: **New Setup**, **Machines and Tools…**, **Send to JLCCNC…** ([Sending parts to a machining service](#sending-parts-to-a-machining-service)). **2D Milling**: **Facing**, **Contour**, **Trace**, **Pocket**, **Adaptive Clearing**, **Rest Machining**, **Drill**, **Helical Bore**, **Thread Milling**. **3D Milling**: **3D Adaptive Clearing**, **3D Roughing**, **Raster Finishing**, **Waterline Finishing**, **Horizontal Finishing**, **Round Finishing**, **Slope Finishing**, **Deburr**. **Turning**: **Turn Facing**, **Turn Roughing**, **Turn Finishing**, **Turn Drill**, **Grooving**, **Parting Off**, **Threading**, **Points Profile**. **Toolpath**: **Generate**, **Simulate**, **Post Process…** ([CNC machining](#cnc-machining)) |
 
 On every Make tab, after the method's groups:
@@ -164,6 +165,38 @@ A cylindrical or conical face can be cut flat too, in two ways:
   **Export Flat Pattern…** on the Laser tab writes that blank. Use this
   for the piece to cut before rolling; use **Export Face as DXF…** for
   the face's own size.
+
+### Sawing plates
+
+The **Saw** tab is for plywood, board and other plates cut with a circular,
+table or panel saw.
+
+1. **Convert Solids to Sheet Parts…** goes through the whole design and lists
+   its solids. A plate is a solid between two flat parallel faces, with
+   straight edges and holes only straight through, 1–50 mm thick; change the
+   limits at the top. The plates are checked, grouped by material and
+   thickness; those of imported bodies and the uncertain ones are not. Choose
+   a row to see its body in the view. **Convert** makes the checked ones sheet
+   parts in one undo step. They keep their names and places, follow the
+   parameter their thickness was made with, and show on the Bill of
+   Materials' Sheet Parts tab.
+2. **Saw Plan…** lays the sheet parts out for straight cuts from edge to edge.
+   Give the sheets you have, the saw's kerf and the edge trim, and for each
+   part how many and how the grain runs. The grain runs along a sheet's longer
+   side. Uncheck a part you make of other material.
+3. The plan opens with a page for each different sheet: the parts with their
+   sizes, the waste, what is left over, and the cuts in order. Its panel says
+   how many sheets it takes and whether fewer are possible. **Export PDF…**
+   writes the pages for the workshop, **File › Print** prints them.
+
+When the design changes, the plan says so: **Compute Again** lays it out
+again. A strip left over that is narrower than *Warn below* is warned about:
+the sheets must then be exactly their size.
+
+**Find Savings…** tries the values of a length parameter, such as a cabinet's
+depth, and lists how many sheets each takes. The lengths that are a side of
+the plan's components come first in its list. Nothing changes until you choose
+a value and **Use Value**.
 
 ### Sheet parts by material and process
 
@@ -459,6 +492,12 @@ file, and every program starts with the same notice as comments.
    model. While New Setup is open they move with its inputs; when the
    inputs are incomplete or would be refused, the setup shows none
    until they are right again. A setup whose eye is off shows no arrows.
+   The setup's, a milling operation's and a pattern's settings are on tabs
+   down the side of the panel. A red dot marks a tab with a value to put
+   right, and the main values stay in sight under every tab. **Tabs** in the
+   panel's title row shows everything in one list instead, and back. By
+   keyboard, Tab goes from Name to the tab shown and the arrow keys go to
+   the others.
 3. An operation: **Facing** (the stock's top, or faces and profiles you
    pick), **Contour** (along faces, sketch profiles, edges or sketch
    curves: outside, inside or on the line; on the line an engraving
@@ -793,7 +832,9 @@ file, and every program starts with the same notice as comments.
    **Scallop**) or straight passes (**Parallel**). The **Cusp Height**,
    how high the ridges between the passes may be, gives both spacings. The
    tool stays down between passes where it can, and lifts no higher
-   than it has to over ground it has already cut. **Exclude Flat Areas**
+   than it has to over ground it has already cut. Where the part is round
+   the program has arcs (G2 and G3) in place of many short lines.
+   **Exclude Flat Areas**
    leaves the level floors to Horizontal Finishing. **Surfaces to
    Cut** takes only the steep or only the shallow ones, **Slope From** and
    **Slope To** only the slopes between them, and **Priority** says
@@ -1102,7 +1143,8 @@ again. A direction lies across the work Z and an axis along it; a slanted one
 is refused.
 
 A quantity takes a parameter or an expression as a spacing does, such as
-`plates` or `plates / 2`; it must come to a whole number. Under **More**,
+`plates` or `plates / 2`; it must come to a whole number. On the **Order**
+tab, under **More** in the one list,
 **Skipped Copies** leaves copies out by their numbers, such as `3, 5` where a
 clamp stands, **Operation Order** says whether each operation is cut on every
 copy before the next one, and **Work Offset per Copy** gives each copy a work
@@ -1637,22 +1679,42 @@ the Create row. Its rows go from the widest choice to the body's own:
   row, **Edit materials…**, opens the Materials window on the body's
   material.
 - The print values that differ from the profiles, each with the icon of
-  where it is set: the body, the occurrence or the component. Type a new
-  value and press Enter to set it on the body.
+  where it is set: the body, the occurrence or the component. Each has
+  the same field as in the Processes window: a list for a choice, with the
+  patterns drawn beside their names, **Yes** or **No**, a number with its
+  unit, a button for a color. Choose a value, or type one and press Enter,
+  to set it on the body.
 - **Add Print Value…** adds a setting of the body's own, for example the
   number of walls. It opens a list of the process and printer settings,
   grouped as the Properties window groups them, with the value the body
   prints with now. Type a part of the name to find a setting (point at
   it to see its key), then press Enter or double-click it. The setting
   is set on the body at that value and its field is ready for a new one.
-  A setting the profiles do not set (the slicer's default) gets an empty
-  field: it is set when you type a value. The settings the body already
+  A setting the profiles do not set (the slicer's default) gets a field
+  that says *Slicer default*: it is set when you type or choose a value,
+  and a list opens by itself. The settings the body already
   sets are not in the list. Filament settings belong to the material:
   edit them in Edit Materials….
 - The **×** after a value set on the body removes it from the body. The
   body then prints with the value it inherits: the row shows the
   occurrence's or the component's value, or goes away when the profile's
   value applies again.
+- **100 % infill** prints only in some patterns: Rectilinear, Aligned
+  rectilinear, Concentric, Hilbert curve, Archimedean chords and Octagram
+  spiral. A slicer may refuse the print with another. When you set
+  *Sparse infill density* to 100 % and the body's pattern is not one of
+  them, or is the slicer's default, MitCad sets *Sparse infill pattern* to
+  Rectilinear in the same undo step and tells you. While a body prints
+  100 % infill the card always shows its pattern, wherever the 100 % is
+  set, and grays the patterns that do not work. A design that already has
+  100 % with another pattern is not changed: the row says what to do, and
+  Send to Slicer and the 3MF export warn with the body's name. The same
+  goes for a body with an Infill Zone of 100 %. The Processes window and
+  the own settings of a plate or a component follow the same rule. So does
+  **Property Sets…**: its pencils beside Process and Own settings open
+  those windows, 100 % given with **Add…** brings Rectilinear with it, and
+  under **Print settings** the pattern's row warns and says what to do.
+  UltiMaker Cura has no such limit.
 - **On the bed**: how the body lies on the print bed
   ([The print orientation](outputs.md#the-print-orientation)). *Automatic* lets
   Send to Slicer choose a flat face. *Top down*, *Bottom down*, *Front

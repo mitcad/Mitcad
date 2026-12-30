@@ -16,6 +16,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QPair>
 #include <QPointF>
@@ -246,9 +247,9 @@ QStringList modelSpaceInputs(const QString& id);
 // and the `bodies` query: first the whole component ("design"), then each
 // occurrence in it ("occurrence:O2/O5", a path from the component, named
 // by its names "Arm:1/Pin:2"), then each body of its own ("body:F2.b0", by
-// its name), then the Flat Pattern of each of its own sheet-metal bodies
-// (`sheetBodies`, the `sheet_bodies` query: "flat:F3.b0", "Plate Flat
-// Pattern", mitcad#2280). (value, label) pairs.
+// its name), then the Flat Patterns of its sheet-metal bodies and of those
+// in its occurrences (`sheetBodies`, the `sheet_bodies` query;
+// flatPatternChoices). (value, label) pairs.
 QList<QPair<QString, QString>> subjectChoices(const QString& component, const QString& name,
                                               const QJsonObject& components, const QJsonArray& bodies,
                                               const QJsonArray& sheetBodies = {});
@@ -259,19 +260,26 @@ QString flatPatternLabel(const QString& body);
 // Pattern View's Shows list, and whether it is enabled): one per sheet-metal
 // body of the component's own (`sheetBodies`, the `sheet_bodies` query), in
 // the `bodies` query's order, as subjectChoices lists them last
-// ("flat:F3.b0", "Plate Flat Pattern").
-QList<QPair<QString, QString>> flatPatternChoices(const QString& component, const QJsonArray& bodies,
-                                                  const QJsonArray& sheetBodies);
+// ("flat:F3.b0", "Plate Flat Pattern"); then one per sheet-metal body in the
+// occurrences under it at any depth (mitcad#7661, `components`, the
+// `components` query), at the first occurrence that shows it, by that
+// occurrence's paths of uids and of names ("flat:F5.b0@O2/O5",
+// "Frame:1/Bracket:1/Plate Flat Pattern"), in the occurrence tree's order.
+QList<QPair<QString, QString>> flatPatternChoices(const QString& component, const QJsonObject& components,
+                                                  const QJsonArray& bodies, const QJsonArray& sheetBodies);
+// The names along an occurrence's path of uids from a drawing's component
+// ("O2/O5": "Frame:1/Bracket:1"), empty for a path that is not there.
+QString occurrenceNames(const QString& component, const QJsonObject& components, const QString& path);
 // The index of the first Flat Pattern in a Shows list (mitcad#2446: Base
 // View's list has a separator before them), -1 when it has none.
 int firstFlatPattern(const QList<QPair<QString, QString>>& choices);
 // The model's command placing a Flat Pattern's view (mitcad#2446: Flat
 // Pattern View's click, and Create Drawing of Flat Pattern): a base view of
-// the Flat Pattern `choice` ("flat:F3.b0") with its bend notes on or off,
-// at `scale` ("fit" or empty: the model fits it to the sheet), its middle
-// at `at` (sheet mm; null: the model's place, the sheet's middle), flipped
-// (seen from the other side of the body's Seen From, mitcad#4781) when
-// `flipped`. Empty when `choice` is no Flat Pattern.
+// the Flat Pattern `choice` ("flat:F3.b0", "flat:F5.b0@O2/O5") with its bend
+// notes on or off, at `scale` ("fit" or empty: the model fits it to the
+// sheet), its middle at `at` (sheet mm; null: the model's place, the sheet's
+// middle), flipped (seen from the other side of the body's Seen From,
+// mitcad#4781) when `flipped`. Empty when `choice` is no Flat Pattern.
 QJsonObject flatPatternView(const QString& drawing, int sheet, const QString& choice, const QString& scale,
                             bool bendNotes, const QPointF* at, bool flipped = false);
 // The command search's other words of the Flat Pattern's drawing commands
@@ -381,6 +389,21 @@ QString optionValue(const DrawingToolDef& tool, const QHash<QString, QString>& o
 // also Re-attach's: the tangent side its round pick takes against the
 // other pick ("near", "far"); empty for every other Type.
 QString dimensionTangentSide(const QString& type);
+
+// The side a pick of a circle, an arc or a round face keeps (mitcad#7829:
+// `tangent`, "near" or "far"), whose contact point follows the
+// dimension's direction; empty for any other pick.
+QString pickSide(const QJsonValue& pick);
+
+// Whether `picks` has `pick`, a round picked with a side or without one
+// being the same one (mitcad#7829): a dimension of it to itself measures
+// nothing.
+bool hasPick(const QJsonArray& picks, const QJsonValue& pick);
+
+// The option that carries Horizontal or Vertical ("horizontal",
+// "vertical") from the Dimension tool's right-click menu to its command
+// (mitcad#7829), for the dimension under way.
+inline constexpr char kPlacingAxisOption[] = "placing_axis";
 
 // The standard scales the panels offer (ISO 5455), largest first, with
 // "auto" (Its Parent's: the parent's, twice it for a detail) first; with

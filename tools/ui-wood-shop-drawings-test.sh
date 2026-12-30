@@ -13,12 +13,13 @@
 # that joins them) on two Build panels joined by a dado that mitcad-cli
 # places from tools/ui-scripts/wood-shop-drawings.json on the synthetic
 # board and sheet of tools/cli/tests/build_panels.mitcad. The same script
-# runs on Windows (app.ui-windows-wood-shop-drawings) and macOS
-# (app.ui-macos-wood-shop-drawings).
-# Runs headless on Xvfb (see ui-test-lib.sh).
+# runs on Windows and macOS. Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wood-shop-drawings-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Its one driver script reads no pixels (mitcad#7633); the library cannot tell,
+# as ui-wood-lib.sh makes the script's name.
+UI_VIEW_SAMPLES=${UI_VIEW_SAMPLES:-half}
 . "$here/ui-test-lib.sh"
 . "$here/ui-wood-lib.sh"
 wood_ui_test wood-shop-drawings "a drawing with a sheet per part made from the Cut List, the panels' joint in its notes"

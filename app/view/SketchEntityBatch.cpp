@@ -761,6 +761,41 @@ bool SketchEntityBatches::update() {
   return computed;
 }
 
+void SketchEntityBatches::setShown(bool shown) {
+  if (m_context.IsNull()) {
+    return;
+  }
+  for (const auto& [key, bin] : m_bins) {
+    (void)key;
+    for (const occ::handle<SketchEntityBatch>& chunk : bin.chunks) {
+      if (!chunk->HasInteractiveContext()) {
+        continue; // not computed yet: update() displays it
+      }
+      if (shown) {
+        m_context->Display(chunk, 0, -1, false);
+      } else {
+        m_context->Erase(chunk, false);
+      }
+    }
+  }
+}
+
+void SketchEntityBatches::removeAll() {
+  if (!m_context.IsNull()) {
+    for (const auto& [key, bin] : m_bins) {
+      (void)key;
+      for (const occ::handle<SketchEntityBatch>& chunk : bin.chunks) {
+        if (chunk->HasInteractiveContext()) {
+          m_context->Remove(chunk, false);
+        }
+      }
+    }
+  }
+  letGo();
+  m_bins.clear();
+  m_dirty = false;
+}
+
 void SketchEntityBatches::release() {
   letGo();
   m_bins.clear();
@@ -786,6 +821,16 @@ void SketchEntityBatches::memberBoxes(std::vector<Bnd_Box>& boxes,
       }
     }
   }
+}
+
+std::vector<occ::handle<AIS_InteractiveObject>> SketchEntityBatches::drawnObjects() const {
+  std::vector<occ::handle<AIS_InteractiveObject>> drawn;
+  drawn.reserve(objects());
+  for (const auto& [key, bin] : m_bins) {
+    (void)key;
+    drawn.insert(drawn.end(), bin.chunks.begin(), bin.chunks.end());
+  }
+  return drawn;
 }
 
 std::size_t SketchEntityBatches::objects() const {

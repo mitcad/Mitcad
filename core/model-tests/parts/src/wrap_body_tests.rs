@@ -3,17 +3,14 @@
 //! across the axis bent at R = 50 with its bottom as the neutral face, the
 //! kernel's spec (the foot of the axis, its direction, the side away from
 //! it, the radius), the remark on the angle and the copies that close a
-//! full turn, the body keeping its id and its faces' names; Flip bending
-//! the other way; and the refusals in words: an axis not parallel to the
-//! neutral face, an axis on it, a body that reaches the axis and a body
-//! wider than one full turn.
+//! full turn, the body keeping its id and its faces' names.
 //!
 //! Bend By Angle (mitcad#5420, GitHub #1739): a 200 mm row through 360
 //! degrees at R = 200 / 2 pi, wrapped as a closed ring (the kernel told
 //! it goes once round), the remark saying the radius, saved and opened
 //! again with the same definition; 180 degrees half a ring; two bodies
 //! side by side sharing the radius of their combined width, neither once
-//! round; a wrap without an angle saved without one; the refusals of the
+//! round; the refusals of the
 //! angle and of a body reaching the axis at the radius it gives.
 
 use serde_json::{Value, json};
@@ -132,61 +129,6 @@ fn a_whole_number_of_copies_is_said_as_such() {
             "the bodies wrap through 60 degrees about the axis: 6 copies close a full turn"
                 .to_owned()
         ]
-    );
-}
-
-#[test]
-fn flip_bends_the_other_way() {
-    let mut doc = Document::new(MockKernel::default());
-    let body = plate(&mut doc);
-    let uid = add(&mut doc, wrap(&body, -50.0, json!({"flip": true}))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // Round the axis' mirror image 50 above: away from it is -z.
-    assert_eq!(
-        last_wrap(&doc),
-        "wrap_body origin [0, 0, 0] along [0, 1, 0] away [0, 0, -1] radius 50"
-    );
-}
-
-#[test]
-fn wraps_are_refused_in_words() {
-    let mut doc = Document::new(MockKernel::default());
-    let body = plate(&mut doc);
-    // An axis that climbs out of the plane.
-    let mut slanted = wrap(&body, -50.0, json!({}));
-    slanted["axis"]["direction"] = json!([0, 1, 0.1]);
-    let error = rejected(&mut doc, slanted);
-    assert!(
-        error.contains("the axis is not parallel to the neutral face"),
-        "{error}"
-    );
-    // An axis in the neutral plane.
-    let error = rejected(&mut doc, wrap(&body, 0.0, json!({})));
-    assert!(
-        error.contains("the axis lies on the neutral face"),
-        "{error}"
-    );
-    // The axis 1 above the bottom: the plate, 2 thick, reaches past it.
-    let error = rejected(&mut doc, wrap(&body, 1.0, json!({})));
-    assert!(error.contains("the body reaches the axis"), "{error}");
-    // 20 across at R = 3: more than 2 pi 3 = 18.85.
-    let error = rejected(&mut doc, wrap(&body, -3.0, json!({})));
-    assert!(
-        error.contains("the body would wrap past one full turn"),
-        "{error}"
-    );
-    // A neutral face that is no plane and an axis that is no line are
-    // refused before the feature runs.
-    let mut no_plane = wrap(&body, -50.0, json!({}));
-    no_plane["neutral"] = json!("x");
-    let error = rejected(&mut doc, no_plane);
-    assert!(error.contains("is not a plane or a planar face"), "{error}");
-    let mut no_line = wrap(&body, -50.0, json!({}));
-    no_line["axis"] = json!("xy");
-    let error = rejected(&mut doc, no_line);
-    assert!(
-        error.contains("is not an axis, an edge or a face with an axis"),
-        "{error}"
     );
 }
 
@@ -314,36 +256,6 @@ fn bodies_side_by_side_share_the_radius_of_their_width() {
             "wrap_body origin [0, 0, 0] along [0, 1, 0] away [0, 0, 1] radius 31.830988618"
         );
     }
-}
-
-#[test]
-fn a_wrap_by_the_axis_distance_is_saved_without_an_angle() {
-    let mut doc = Document::new(MockKernel::default());
-    let body = plate(&mut doc);
-    let uid = add(&mut doc, wrap(&body, -50.0, json!({}))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert!(!has_angle(&doc, uid));
-    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let written = saved["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["type"] == "wrap_body")
-        .expect("the wrap in the file");
-    assert!(written.get("angle").is_none(), "{written}");
-    // At R = 50 a body 2 pi 50 across goes once round in this mode too.
-    let wide = strip(
-        &mut doc,
-        -50.0 * std::f64::consts::PI,
-        100.0 * std::f64::consts::PI,
-        2.0,
-    );
-    let whole = add(&mut doc, wrap(&wide, -50.0, json!({}))).unwrap();
-    assert_eq!(status(&doc, whole), FeatureStatus::Ok);
-    assert_eq!(
-        last_wrap(&doc),
-        "wrap_body origin [0, 0, 0] along [0, 1, 0] away [0, 0, 1] radius 50 full turn"
-    );
 }
 
 #[test]

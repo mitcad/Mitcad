@@ -24,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-cam-vcarve-clearance.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-cam-vcarve-clearance.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-vcarve-clearance.mitcad-ui
 # A window high enough for the V-Carve panel's rows.
@@ -61,7 +61,10 @@ clearance() {
   ui_expect_log 'TestDriver: done' "$name: three operations generated up to date, largest end mill first"
 }
 
-clearance "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  clearance "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   clearance "Docked" --chrome=docked
 fi

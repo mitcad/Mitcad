@@ -150,7 +150,7 @@ add("expect-log '^Configuration chosen: Color = Red'", "wait-idle", "expect-mode
 # the same way (ABS Plastic, PLA Plastic, Steel for any other value). Its
 # picker opens and Escape closes it, choosing nothing.
 body_menu(2, "Material/More…")
-add(log("Material tool for bodies F2.b0"), log("Panel Material bodies note: 1 body: Steel"),
+add(log("Material tool for bodies F2.b0"), log("Panel Material bodies note: Body2 in Root: Steel"),
     "capture-undo-depth beforeMaterial")
 picker("Material", "material", "Material")
 add("expect-no-log '^Material picker chose: '")

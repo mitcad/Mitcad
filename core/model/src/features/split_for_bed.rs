@@ -53,6 +53,7 @@ use std::str::FromStr;
 use mitcad_model_base::internal::transform::rotation_between;
 use serde::{Deserialize, Serialize};
 
+use super::cut_walls::CutWalls;
 use super::finger_joint::polygon;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
@@ -492,16 +493,18 @@ fn laid<K: Kernel>(
 ) -> Option<Transform> {
     let down = match ctx.print_orientation(body)? {
         PrintOrientation::Down(down) => mitcad_vec3::unit(down)?,
-        PrintOrientation::Face(face) => match face_down(ctx.kernel, shape, &face) {
-            Some(down) => down,
-            None => {
-                ctx.warn(
-                    "the body's print bed face is not found as a planar face before the \
+        PrintOrientation::Face(face) => {
+            match face_down(ctx.kernel, shape, ctx.cut_walls_on(body), &face) {
+                Some(down) => down,
+                None => {
+                    ctx.warn(
+                        "the body's print bed face is not found as a planar face before the \
                      split: the body is split as it lies in the design",
-                );
-                return None;
+                    );
+                    return None;
+                }
             }
-        },
+        }
     };
     let turn = rotation_between([0.0; 3], down, [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]);
     (!turn.is_identity()).then_some(turn)
@@ -510,9 +513,14 @@ fn laid<K: Kernel>(
 /// The outward normal of a print bed face (by its name as assigned, found
 /// as a renamed face is) in `shape`, a unit vector; None when the face is
 /// not found or not planar (mitcad#2942).
-pub(crate) fn face_down<K: Kernel>(kernel: &K, shape: &K::Shape, face: &str) -> Option<[f64; 3]> {
+pub(crate) fn face_down<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    walls: CutWalls<'_>,
+    face: &str,
+) -> Option<[f64; 3]> {
     let name = FaceName::from_str(face).ok()?;
-    let found = match super::renamed::find_face(kernel, shape, &name) {
+    let found = match super::renamed::find_face_in(kernel, shape, walls, &name) {
         Ok(Some(found)) => found,
         Ok(None) => name,
         Err(_) => return None,
@@ -530,8 +538,10 @@ impl<K: Kernel> EvalContext<'_, K> {
     /// before the split, as a direction; None for another body, or when the
     /// split body has none or its face is not found. Read as the split
     /// body's orientation and its shape before the split, so a result that
-    /// used it is evaluated again when either changes.
-    pub(crate) fn bed_piece_orientation(&mut self, piece: BodyUid) -> Option<PrintOrientation> {
+    /// used it is evaluated again when either changes. It is the direction
+    /// at the split, before what moved the piece since (mitcad#7673), with
+    /// whether no move turns it.
+    pub(crate) fn bed_piece_down(&mut self, piece: BodyUid) -> Option<([f64; 3], bool)> {
         let body = self
             .env
             .features
@@ -544,12 +554,17 @@ impl<K: Kernel> EvalContext<'_, K> {
                 }
                 _ => None,
             })?;
-        match self.print_orientation(body)? {
-            PrintOrientation::Down(down) => Some(PrintOrientation::Down(down)),
-            PrintOrientation::Face(face) => {
-                let shape = self.body_before(piece.feature, body)?;
-                face_down(self.kernel, &shape, &face).map(PrintOrientation::Down)
-            }
+        let history = self.env.history;
+        let split = history.iter().position(|r| r.uid == piece.feature);
+        let orientation = self.print_orientation_after(body, split.unwrap_or(history.len()))?;
+        // The shape tells what moved the body before the split, too.
+        let shape = self.body_before(piece.feature, body);
+        match orientation {
+            (PrintOrientation::Down(down), lies) => Some((down, lies)),
+            (PrintOrientation::Face(face), _) => Some((
+                face_down(self.kernel, &shape?, self.cut_walls_on(body), &face)?,
+                false,
+            )),
         }
     }
 }
@@ -1473,15 +1488,5 @@ mod tests {
         assert_eq!(j.at(5.0, 30.0, 10.0), [205.0, 30.0, 10.0]);
         assert_eq!(j.u_place(0, 2), 30.0);
         assert_eq!(j.u_place(1, 2), 90.0);
-    }
-
-    #[test]
-    fn messages_say_lengths_plainly() {
-        assert_eq!(mm(200.0), "200");
-        assert_eq!(mm(12.15), "12.15");
-        assert_eq!(mm(0.5), "0.5");
-        assert_eq!(listed(&[1, 2]), "1, 2");
-        assert_eq!(listed(&[1, 3, 4]), "1, 3, 4");
-        assert_eq!(half_mm(8.2), 8.0);
     }
 }

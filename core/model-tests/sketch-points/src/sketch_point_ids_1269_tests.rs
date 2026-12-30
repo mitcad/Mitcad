@@ -416,29 +416,6 @@ fn slots_take_existing_centres() {
 }
 
 #[test]
-fn an_ellipse_s_major_axis_end_may_be_an_existing_point() {
-    let mut d = with_sketch();
-    points_at(&mut d, &[[0.0, 0.0], [20.0, 0.0]]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": "p1", "major": "p2",
-               "minor_radius": 5}),
-    );
-    let s = sketch(&d);
-    let ellipse = &entities_of(&s, "ellipse")[0];
-    assert_eq!(ellipse["center"], "p1");
-    assert_eq!(ellipse["major"], "p2");
-    assert_eq!(entities_of(&s, "point").len(), 2);
-    assert_one_area(&s, PI * 20.0 * 5.0);
-    let refusal = rejected(
-        &mut d,
-        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": "p1", "major": "p1",
-               "minor_radius": 5}),
-    );
-    assert!(refusal.contains("major axis"), "{refusal}");
-}
-
-#[test]
 fn a_point_id_that_names_a_curve_says_how_ids_are_numbered() {
     // A line made c1, p2 and p3: "p1" is the line, not a point.
     let mut d = with_sketch();

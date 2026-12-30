@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Show Mesh and the study's report in the Simulate workspace (mitcad#3352;
 // app/COMMANDS.md "The Simulate workspace: mesh, markers and the report";
-// core/model-api/src/reference/simulation.md "Simulation studies: Show Mesh, markers and
-// the report"):
+// core/model-api/src/reference/simulation.md "Simulation: Show Mesh and the
+// report"):
 //
 // - Show Mesh: a panel that draws the solved mesh of the current study in
 //   the view (the simulation_mesh query): its outside colored by each
@@ -14,7 +14,9 @@
 // - Save Report…: the simulation_report page with the views chosen for it
 //   (or a picture of the view as shown when none was chosen), written as an
 //   HTML page (the pictures inside it) or a PDF; with the file type that says
-//   so each view as a PDF and an SVG of its own beside it (mitcad#6974).
+//   so each view as a PDF and an SVG of its own beside it (mitcad#6974), its
+//   color bar apart when Add View to Report's Separate Color Bar says so. A
+//   PDF and a print have the views as drawings (mitcad#7830, ReportPages.hpp).
 // - Print Report…: the same page printed through the print dialog.
 // - Add View to Report, Clear Report Views (mitcad#5179): the view as it is
 //   kept for the current study's report with its legend in words, and what
@@ -30,6 +32,7 @@
 #include "../printing/PaperPrint.hpp"
 #include "MeshNotes.hpp"
 #include "NonlinearSteps.hpp"
+#include "ReportPages.hpp"
 #include "ReportPicture.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
@@ -53,21 +56,16 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPageLayout>
-#include <QPageSize>
+#include <QPainter>
 #include <QPrinter>
 #include <QSaveFile>
-#include <QSize>
+#include <QSizeF>
 #include <QStringList>
-#include <QTextDocument>
-#include <QUrl>
 #include <QtLogging>
 
 namespace mitcad {
 namespace {
 
-// The picture of the view the report gets, in pixels.
-constexpr int kPictureWidth = 1200;
-constexpr int kPictureHeight = 800;
 // The most worst elements Show Mesh marks and lists.
 constexpr int kMostWorst = 100;
 
@@ -243,6 +241,11 @@ bool MainWindow::simulationShowsMeshEdges() const {
   return !m_simulationShown.edges.empty() || !m_simulationShown.elementEdges.empty();
 }
 
+simulate::ReportInclude MainWindow::simulationReportInclude() const {
+  const simulate::ResultsMesh& shown = m_viewer->simulationResults();
+  return simulate::reportInclude(simulationShowsMeshEdges(), shown.showMarkers, shown.verticalBar);
+}
+
 CommandDef MainWindow::simulationAddReportViewCommand() {
   CommandDef def;
   def.id = QStringLiteral("simulate.add_report_view");
@@ -281,6 +284,12 @@ CommandDef MainWindow::simulationAddReportViewCommand() {
           .withTooltip(tr("The color bar's size in the picture, 100 as in the view"))
           .withoutMakeDefault()
           .withVisible(withBar),
+      simulationBarOrientationInput().withoutMakeDefault().withVisible(withBar),
+      checkInput(QStringLiteral("separate_bar"), tr("Separate Color Bar"))
+          .withTooltip(tr("Saves the model and the color bar as files of their own when each view is saved as PDF "
+                          "and SVG"))
+          .withoutMakeDefault()
+          .withVisible(withBar),
       checkInput(QStringLiteral("min_max"), tr("Min and Max"), true)
           .withTooltip(tr("Marks the places of the lowest and highest values, or Show Mesh's worst elements"))
           .withoutMakeDefault()
@@ -296,12 +305,13 @@ CommandDef MainWindow::simulationAddReportViewCommand() {
                                                                                       : tr("no results are shown");
   };
   def.init = [this](CommandState& state, const CommandContext&) {
-    const simulate::ReportInclude include =
-        simulate::reportInclude(simulationShowsMeshEdges(), m_viewer->simulationResults().showMarkers);
+    const simulate::ReportInclude include = simulationReportInclude();
     state.setChecked(QStringLiteral("mesh_edges"), include.meshEdges);
     state.setChecked(QStringLiteral("color_bar"), include.colorBar);
     state.setChoice(QStringLiteral("bar_corner"), simulate::barCornerKey(include.corner));
     state.setText(QStringLiteral("bar_size"), QString::number(include.barSize));
+    state.setChoice(QStringLiteral("orientation"), simulate::barOrientationKey(include.vertical));
+    state.setChecked(QStringLiteral("separate_bar"), include.separateBar);
     state.setChecked(QStringLiteral("min_max"), include.minMax);
     state.setChecked(QStringLiteral("value_table"), include.valueTable);
     qInfo().noquote() << QStringLiteral("Simulation report view panel: %1, %2").arg(simulationStudy(), include.log());
@@ -316,8 +326,7 @@ CommandDef MainWindow::simulationAddReportViewCommand() {
     return Built::of(QJsonObject());
   };
   def.accept = [this](const CommandState& state, const CommandContext&) {
-    simulate::ReportInclude include =
-        simulate::reportInclude(simulationShowsMeshEdges(), m_viewer->simulationResults().showMarkers);
+    simulate::ReportInclude include = simulationReportInclude();
     include.meshEdges = state.checked(QStringLiteral("mesh_edges"));
     include.colorBar = state.checked(QStringLiteral("color_bar"));
     include.minMax = state.checked(QStringLiteral("min_max"));
@@ -325,6 +334,8 @@ CommandDef MainWindow::simulationAddReportViewCommand() {
     if (include.colorBar) {
       include.corner = simulate::barCornerOf(state.choice(QStringLiteral("bar_corner")));
       include.barSize = static_cast<int>(std::lround(state.value(QStringLiteral("bar_size"))));
+      include.vertical = simulate::isVerticalBar(state.choice(QStringLiteral("orientation")));
+      include.separateBar = state.checked(QStringLiteral("separate_bar"));
     }
     if (!addSimulationReportView(include)) {
       return false;
@@ -367,7 +378,7 @@ MainWindow::simulationReportView(const QString& study, const simulate::ReportInc
   }
   mesh.showMarkers = include.minMax;
   auto picture = std::make_shared<simulate::ReportPicture>(
-      m_viewer->simulationReportPicture(mesh, include, QSize(kPictureWidth, kPictureHeight)));
+      m_viewer->simulationReportPicture(mesh, include, simulate::reportPictureSize(m_viewer->size())));
   if (picture->empty()) {
     return std::nullopt;
   }
@@ -380,12 +391,18 @@ MainWindow::simulationReportView(const QString& study, const simulate::ReportInc
   if (include.valueTable) {
     view.values = simulate::reportValues(mesh);
   }
+  qInfo().noquote() << QStringLiteral("Simulation report picture of %1 as drawings: %2 x %3, %4 color patch(es)%5")
+                           .arg(study)
+                           .arg(picture->image.width())
+                           .arg(picture->image.height())
+                           .arg(static_cast<qint64>(picture->faces.size()))
+                           .arg(picture->before.isNull() ? QString() : QStringLiteral(", with an image over them"));
   qInfo().noquote() << QStringLiteral("Simulation report picture of %1: %2; %3 line(s) seen, %4 label(s), "
                                       "%5 value(s) on the color bar, %6 in the table")
                            .arg(study, include.log())
                            .arg(static_cast<qint64>(picture->lines.size()))
                            .arg(static_cast<int>(picture->labels.size()))
-                           .arg(picture->legend ? static_cast<int>(picture->legend->ticks.size()) : 0)
+                           .arg(simulate::barValues(*picture))
                            .arg(static_cast<int>(view.values.size()));
   view.picture = std::move(picture);
   return view;
@@ -424,8 +441,7 @@ std::vector<MainWindow::SimulationReportView> MainWindow::simulationReportPictur
   // None chosen: the view as it is, when it shows the study's results or
   // mesh; its title the legend's. With what Add View to Report last included.
   if (pictures.empty() && !m_simulationShown.empty() && m_simulationShown.study == study) {
-    std::optional<SimulationReportView> view = simulationReportView(
-        study, simulate::reportInclude(simulationShowsMeshEdges(), m_viewer->simulationResults().showMarkers));
+    std::optional<SimulationReportView> view = simulationReportView(study, simulationReportInclude());
     if (view) {
       pictures.push_back(std::move(*view));
     }
@@ -587,14 +603,15 @@ QString MainWindow::showSimulationMesh(const QJsonObject& request) {
   return QString();
 }
 
-bool MainWindow::simulationReportDocument(const QString& study, const std::vector<SimulationReportView>& pictures,
-                                          QTextDocument& document) {
-  // The pictures as the document's resources, named by their place.
+std::optional<simulate::ReportPages>
+MainWindow::simulationReportPages(const QString& study, const std::vector<SimulationReportView>& pictures,
+                                  QString& title) {
+  // The pictures by their names in the page.
   QJsonArray shown;
+  std::vector<std::shared_ptr<const simulate::ReportPicture>> drawn;
   for (std::size_t i = 0; i < pictures.size(); ++i) {
-    const QString name = QStringLiteral("mitcad-view-%1.png").arg(static_cast<int>(i) + 1);
-    document.addResource(QTextDocument::ImageResource, QUrl(name), pictures[i].image);
-    shown.append(pictureOf(pictures[i].title, pictures[i].legend, name, pictures[i].values));
+    drawn.push_back(pictures[i].picture);
+    shown.append(pictureOf(pictures[i].title, pictures[i].legend, simulate::reportFigureName(i), pictures[i].values));
   }
   const simulate::Units units = simulate::unitsFor(lengthUnit());
   QJsonObject answer;
@@ -608,11 +625,10 @@ bool MainWindow::simulationReportDocument(const QString& study, const std::vecto
     qInfo().noquote() << QStringLiteral("Simulation report refused: %1")
                              .arg(logname::text(QString::fromUtf8(e.what())));
     showStatus(tr("Could not make the report of %1: %2").arg(study, errorText(e)), NoticeLevel::Error);
-    return false;
+    return std::nullopt;
   }
-  document.setMetaInformation(QTextDocument::DocumentTitle, answer.value(QStringLiteral("title")).toString());
-  document.setHtml(answer.value(QStringLiteral("html")).toString());
-  return true;
+  title = answer.value(QStringLiteral("title")).toString();
+  return simulate::ReportPages(answer.value(QStringLiteral("html")).toString(), std::move(drawn));
 }
 
 void MainWindow::saveSimulationReport(const QString& study) {
@@ -641,8 +657,9 @@ void MainWindow::saveSimulationReport(const QString& study) {
     path += asPdf ? QStringLiteral(".pdf") : QStringLiteral(".html");
   }
   const std::vector<SimulationReportView> pictures = simulationReportPictures(study);
-  QTextDocument document;
-  if (!simulationReportDocument(study, pictures, document)) {
+  QString title;
+  std::optional<simulate::ReportPages> pages = simulationReportPages(study, pictures, title);
+  if (!pages) {
     return;
   }
   const auto failed = [this, &path](const QString& why) {
@@ -650,18 +667,11 @@ void MainWindow::saveSimulationReport(const QString& study) {
     showStatus(tr("Could not save the report as %1: %2").arg(QFileInfo(path).fileName(), why), NoticeLevel::Error);
   };
   if (asPdf) {
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setOutputFormat(QPrinter::PdfFormat);
-    printer.setOutputFileName(path);
-    printer.setCreator(QStringLiteral("MitCad"));
-    printer.setDocName(document.metaInformation(QTextDocument::DocumentTitle));
-    printer.setPageLayout(QPageLayout(QPageSize(QPageSize::A4), QPageLayout::Portrait, QMarginsF(15, 15, 15, 15),
-                                      QPageLayout::Millimeter));
-    document.print(&printer);
-    if (!QFileInfo::exists(path)) {
-      failed(tr("the PDF could not be written"));
+    if (const QString why = simulate::writeReportPdf(*pages, path, title); !why.isEmpty()) {
+      failed(why);
       return;
     }
+    qInfo().noquote() << QStringLiteral("Simulation report pages: %1").arg(pages->count());
   } else {
     // The HTML page holds its pictures: the model's page asked again with
     // the pictures inside it as data URLs.
@@ -705,17 +715,34 @@ void MainWindow::saveSimulationReport(const QString& study) {
 
 bool MainWindow::saveSimulationReportViews(const QString& report, const std::vector<SimulationReportView>& pictures) {
   const QFileInfo info(report);
-  const auto pathOf = [&info](std::size_t index, const QString& suffix) {
-    return info.absoluteDir().filePath(
-        QStringLiteral("%1-view-%2.%3").arg(info.completeBaseName()).arg(static_cast<int>(index) + 1).arg(suffix));
+  // The files, each with what writes it.
+  struct ViewFile {
+    QString path;
+    QString title;
+    const simulate::ReportPicture* picture = nullptr;
+    QString (*write)(const simulate::ReportPicture&, const QString&, const QString&) = nullptr;
   };
-  const QString pdf = QStringLiteral("pdf");
-  const QString svg = QStringLiteral("svg");
-  // The dialog asked about the report's own file only.
-  int there = 0;
+  std::vector<ViewFile> files;
+  int bars = 0;
   for (std::size_t i = 0; i < pictures.size(); ++i) {
-    there += (QFileInfo::exists(pathOf(i, pdf)) ? 1 : 0) + (QFileInfo::exists(pathOf(i, svg)) ? 1 : 0);
+    const SimulationReportView& view = pictures[i];
+    if (view.picture == nullptr) {
+      continue;
+    }
+    const QString base = info.absoluteDir().filePath(
+        QStringLiteral("%1-view-%2").arg(info.completeBaseName()).arg(static_cast<int>(i) + 1));
+    files.push_back({base + QStringLiteral(".pdf"), view.title, view.picture.get(), &simulate::writePicturePdf});
+    files.push_back({base + QStringLiteral(".svg"), view.title, view.picture.get(), &simulate::writePictureSvg});
+    if (simulate::hasOwnBar(*view.picture)) {
+      ++bars;
+      const QString bar = base + QStringLiteral("-color-bar");
+      files.push_back({bar + QStringLiteral(".pdf"), view.title, view.picture.get(), &simulate::writeBarPdf});
+      files.push_back({bar + QStringLiteral(".svg"), view.title, view.picture.get(), &simulate::writeBarSvg});
+    }
   }
+  // The dialog asked about the report's own file only.
+  const int there = static_cast<int>(
+      std::count_if(files.begin(), files.end(), [](const ViewFile& file) { return QFileInfo::exists(file.path); }));
   if (there > 0 &&
       sheetQuestion(this, tr("Save Report"),
                     tr("%n file(s) of the views are in the folder already. Replace them?", nullptr, there)) !=
@@ -725,26 +752,21 @@ bool MainWindow::saveSimulationReportViews(const QString& report, const std::vec
                NoticeLevel::Information);
     return false;
   }
-  for (std::size_t i = 0; i < pictures.size(); ++i) {
-    const SimulationReportView& view = pictures[i];
-    if (view.picture == nullptr) {
-      continue;
-    }
-    for (const QString& suffix : {pdf, svg}) {
-      const QString path = pathOf(i, suffix);
-      const QString why = suffix == pdf ? simulate::writePicturePdf(*view.picture, path, view.title)
-                                        : simulate::writePictureSvg(*view.picture, path, view.title);
-      if (!why.isEmpty()) {
-        qInfo().noquote() << QStringLiteral("Simulation report not saved: view %1 as %2: %3")
-                                 .arg(static_cast<int>(i) + 1)
-                                 .arg(suffix, logname::text(why));
-        showStatus(tr("Could not save the view as %1: %2").arg(QFileInfo(path).fileName(), why), NoticeLevel::Error);
-        return false;
-      }
+  for (const ViewFile& file : files) {
+    const QString why = file.write(*file.picture, file.path, file.title);
+    if (!why.isEmpty()) {
+      const QFileInfo written(file.path);
+      qInfo().noquote() << QStringLiteral("Simulation report not saved: a view as %1: %2")
+                               .arg(written.suffix(), logname::text(why));
+      showStatus(tr("Could not save the view as %1: %2").arg(written.fileName(), why), NoticeLevel::Error);
+      return false;
     }
   }
   qInfo().noquote() << QStringLiteral("Simulation report views saved: %1 as PDF and SVG")
                            .arg(static_cast<int>(pictures.size()));
+  if (bars > 0) {
+    qInfo().noquote() << QStringLiteral("Simulation report color bars saved: %1 as PDF and SVG").arg(bars);
+  }
   return true;
 }
 
@@ -753,21 +775,43 @@ void MainWindow::printSimulationReport(const QString& study) {
     showHint(tr("Add a study first: New Study in the Simulate workspace."));
     return;
   }
-  QTextDocument document;
-  if (!simulationReportDocument(study, simulationReportPictures(study), document)) {
+  QString title;
+  std::optional<simulate::ReportPages> laid = simulationReportPages(study, simulationReportPictures(study), title);
+  if (!laid) {
     return;
   }
   const std::unique_ptr<QPrinter> made = printing::newPrinter(this);
   QPrinter& printer = *made;
-  printer.setDocName(document.metaInformation(QTextDocument::DocumentTitle));
+  printer.setDocName(title);
   printer.setCreator(QStringLiteral("MitCad"));
+  const auto layOut = [&laid, &printer] {
+    laid->layOut(printer, QSizeF(printer.pageLayout().paintRectPixels(printer.resolution()).size()));
+    return laid->count();
+  };
   // The pages the dialog offers: the page laid out on the printer's paper.
-  document.setPageSize(printer.pageLayout().paintRectPixels(printer.resolution()).size());
-  const int pages = std::max(1, document.pageCount());
-  if (!printing::askPrinter(printer, this, pages)) {
+  if (!printing::askPrinter(printer, this, layOut())) {
     return;
   }
-  document.print(&printer);
+  // Again: the dialog may have chosen another paper or printer.
+  const int pages = layOut();
+  QPainter painter;
+  bool printed = painter.begin(&printer);
+  bool first = true;
+  for (int page = 0; printed && page < pages; ++page) {
+    if (!printing::pageWanted(printer, page + 1)) {
+      continue;
+    }
+    printed = first || printer.newPage();
+    first = false;
+    if (printed) {
+      laid->paint(painter, page);
+    }
+  }
+  if (!painter.isActive() || !painter.end() || !printed) {
+    qInfo().noquote() << QStringLiteral("Simulation report of %1 not printed").arg(study);
+    showStatus(tr("Could not print the report of %1.").arg(study), NoticeLevel::Error);
+    return;
+  }
   qInfo().noquote() << QStringLiteral("Simulation report printed: %1, %2 page(s) to %3")
                            .arg(study)
                            .arg(pages)

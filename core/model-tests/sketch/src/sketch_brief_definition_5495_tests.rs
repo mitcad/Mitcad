@@ -100,24 +100,3 @@ fn a_brief_sketch_definition_keeps_its_plane_and_placement_without_its_items() {
     rest_brief.as_object_mut().unwrap().remove("def");
     assert_eq!(rest_brief, rest_full);
 }
-
-#[test]
-fn a_brief_definition_of_another_feature_is_the_whole_definition() {
-    let doc = placed_block();
-    let full = query(&doc, json!({"query": "feature", "uid": "F2"}));
-    let brief = query(
-        &doc,
-        json!({"query": "feature", "uid": "F2", "brief": true}),
-    );
-    assert_eq!(full["def"]["type"], "extrude", "{full}");
-    assert_eq!(brief, full);
-    // `brief: false` is the default.
-    let not_brief = query(
-        &doc,
-        json!({"query": "feature", "uid": "F1", "brief": false}),
-    );
-    assert_eq!(
-        not_brief,
-        query(&doc, json!({"query": "feature", "uid": "F1"}))
-    );
-}

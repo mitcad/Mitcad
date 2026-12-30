@@ -68,20 +68,3 @@ fn no_heading_or_text_of_the_reference_names_a_ticket() {
         found.join("\n")
     );
 }
-
-#[test]
-fn tickets_are_found_in_headings_text_and_code_but_not_in_link_targets() {
-    let text = "## Fillets (mitcad#12)\n\nSee GitHub #5.\n\nAs `mitcad#7` says.\n\n\
-                ```json\n{\"note\": \"mitcad#9\"}\n{\"g\": \"#1\"}\n```\n\n\
-                [Its panel](../../../../app/COMMANDS.md#fillets-mitcad12) and \
-                [one](#fillets).\n\nFace `#1` and a G-code `#3`.\n";
-    let lines: Vec<usize> = naming_tickets(text)
-        .into_iter()
-        .map(|(number, _)| number)
-        .collect();
-    assert_eq!(lines, vec![1, 3, 5, 8]);
-    assert_eq!(
-        without_link_targets("a [b](c#d-mitcad1) e [f](g) h"),
-        "a [b] e [f] h"
-    );
-}

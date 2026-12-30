@@ -56,10 +56,8 @@ assemble.motion_study`.
 and homes, the saved layouts), `command_search_places.cpp` (the place line),
 `ribbon_label_fit.cpp` (the tab's width and Motion Study's label in every
 language). The shared script `tools/ui-scripts/assembly-inspect.mitcad-ui`
-(Linux `tools/ui-assembly-inspect-test.sh`, Windows
-`app.ui-windows-assembly-inspect`, macOS `app.ui-macos-assembly-inspect`):
+(`tools/ui-assembly-inspect-test.sh`):
 both layouts in a 1024 px wide window, the commands from the buttons and the
 menu, the group moved, hidden and reset. `tools/ui-motion-study-test.sh`,
 `tools/ui-solid-menus-test.sh`, `tools/ui-windows-solid-menus-test.ps1` and
-`tools/ui-scripts/toolbar-tabs.mitcad-ui` follow the move. Pictures:
-`tools/ui-assembly-inspect-look-test.sh`.
+`tools/ui-scripts/toolbar-tabs.mitcad-ui` follow the move.

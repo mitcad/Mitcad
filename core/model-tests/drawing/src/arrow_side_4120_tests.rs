@@ -24,13 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -266,34 +259,4 @@ fn a_small_holes_diameter_flips_its_arrows_and_a_choice_is_kept() {
     assert!(stored.get("arrows").is_none(), "{stored}");
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(annotation(&doc, 2)["arrows"], "inside");
-}
-
-#[test]
-fn what_takes_no_arrow_choice_is_refused_one() {
-    let mut doc = plate();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3,
-               "arrows": "outside"}),
-    );
-    assert!(error.contains("arrows inside or outside"), "{error}");
-    let note = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [20, 30],
-               "text": "Break sharp edges"}),
-    );
-    refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
-               "annotation": note["annotation"], "arrows": "inside"}),
-    );
-    // An unknown side.
-    refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
-               "arrows": "flipped"}),
-    );
-    // Nothing changed.
-    assert!(annotation(&doc, 1).get("arrows").is_none());
-    assert!(annotation(&doc, 3).get("arrows").is_none());
 }

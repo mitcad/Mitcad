@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic M5 screw of the connections UI test (mitcad#7472): a head 9.5 across and 2.75 high from z = 0, a shank S long after it, in rows by its length, held under its head along its shank."},
+  {"cmd": "add_parameter", "name": "S", "expression": "12 mm"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 9.5, "height": 2.75,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 5,
+    "height": "2.75 mm + S", "operation": "join"}},
+  {"cmd": "add_feature", "name": "mount:seat", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 2.75], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "set_configurations", "configurations": {"parameters": ["S"], "default": "M5x12", "rows": [
+    {"name": "M5x12", "values": {"S": "12 mm"}},
+    {"name": "M5x16", "values": {"S": "16 mm"}},
+    {"name": "M5x20", "values": {"S": "20 mm"}}]}},
+  {"expect": {"bodies": 1}}
+]

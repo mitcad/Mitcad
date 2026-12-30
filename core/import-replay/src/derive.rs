@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use mitcad_dump::{Dump, Mat4, TimelineItem};
 use mitcad_model::assembly::inverse;
 use mitcad_model::features::OccurrencePath;
-use mitcad_model::{BodyUid, ComponentUid, Kernel, OccurrenceUid, Transform};
+use mitcad_model::{BodyLooks, BodyUid, ComponentUid, Kernel, OccurrenceUid, Transform};
 use serde_json::{Map, Value, json};
 
 use crate::components::{InsertedComponent, transform};
@@ -540,20 +540,30 @@ impl<K: Kernel> Importer<'_, K> {
             .into_iter()
             .filter(|b| features.contains(&b.feature))
             .collect();
+        // One command for them all (mitcad#6827).
+        let mut looks = BodyLooks::default();
+        let mut hidden = 0;
         for uid in bodies {
             if !self.doc.body_attributes(uid).visible {
                 continue;
             }
-            match self.doc.set_body_visible(uid, false) {
+            match looks.set_visible(self.doc, uid, false) {
                 Ok(()) => {
                     trace!("{uid}: hidden, a copy of a part of the design around it");
-                    self.report.components.context_bodies_hidden += 1;
+                    hidden += 1;
                 }
                 Err(e) => self
                     .report
                     .warnings
                     .push(format!("a derived body could not be hidden: {e}")),
             }
+        }
+        match self.doc.set_body_looks("Hide Derived Bodies", looks) {
+            Ok(()) => self.report.components.context_bodies_hidden += hidden,
+            Err(e) => self
+                .report
+                .warnings
+                .push(format!("the derived bodies could not be hidden: {e}")),
         }
     }
 }

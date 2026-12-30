@@ -238,7 +238,12 @@ impl ExtentObject {
                     // pattern's copy: the face as the original found it,
                     // where the original itself took it away (a join up to
                     // the face of the body it joins).
-                    match super::renamed::face_again(ctx.kernel, &shape, face) {
+                    match super::renamed::face_again(
+                        ctx.kernel,
+                        &shape,
+                        ctx.cut_walls_on(*body),
+                        face,
+                    ) {
                         Ok(Some(renamed)) => {
                             found = super::renamed::taken(ctx, "face", face, renamed);
                         }

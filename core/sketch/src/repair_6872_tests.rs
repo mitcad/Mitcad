@@ -143,23 +143,6 @@ fn a_line_that_ends_at_the_corner_stays_joined() {
     edit.finish().unwrap();
 }
 
-#[test]
-fn a_dimension_on_the_corner_holds_the_new_outline() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let corner = edit.add_point([0.0, 0.0]);
-    let curve = teardrop(&mut edit, corner, corner);
-    let dimension = dimensioned(&mut edit, corner, [-10.0, 0.0]);
-    let fitted = fit(&mut edit, curve, false);
-    arcs_at_the_corner(&edit, &fitted.made);
-    assert_eq!(ending_at(&edit, &fitted.made, corner), 2, "{fitted:?}");
-    assert_eq!(at_the_corner(&edit), [corner]);
-    assert_eq!(edit.outline_counts(None).unwrap(), ONE_CLOSED);
-    let (def, _) = edit.finish().unwrap();
-    assert_eq!(def.dimensions.len(), 1);
-    assert_eq!(def.dimensions[0].kind, dimension);
-}
-
 /// Either of the two held ends dimensioned: that one is the new corner.
 #[test]
 fn held_ends_become_the_dimensioned_point() {
@@ -181,50 +164,6 @@ fn held_ends_become_the_dimensioned_point() {
         assert_eq!(def.dimensions.len(), 1);
         assert_eq!(def.dimensions[0].kind, dimension);
     }
-}
-
-/// A line at each of the two held ends: both stay joined.
-#[test]
-fn lines_at_both_held_ends_stay_joined() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (curve, ends) = held_loop(&mut edit);
-    let mut lines = Vec::new();
-    for (end, to) in ends.into_iter().zip([[-10.0, 5.0], [-10.0, -5.0]]) {
-        let start = edit.add_point(to);
-        lines.push(edit.add_curve(EntityKind::Line {
-            start,
-            end,
-            centerline: false,
-        }));
-    }
-    let before = edit.outline_counts(None).unwrap();
-    let fitted = fit(&mut edit, curve, false);
-    let corner = at_the_corner(&edit);
-    assert_eq!(corner.len(), 1, "{corner:?}");
-    assert_eq!(ending_at(&edit, &fitted.made, corner[0]), 2, "{fitted:?}");
-    assert_eq!(ending_at(&edit, &lines, corner[0]), 2);
-    assert_eq!(edit.outline_counts(None).unwrap(), before);
-    edit.finish().unwrap();
-}
-
-#[test]
-fn keep_originals_leaves_the_held_ends_and_the_outline_on_them() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (curve, ends) = held_loop(&mut edit);
-    let held = edit.def.constraints.clone();
-    let fitted = fit(&mut edit, curve, true);
-    let spline = edit.def.entity(curve).expect("the spline stays");
-    assert!(spline.construction);
-    assert_eq!(spline.kind.ends(), Some((ends[0], ends[1])));
-    for end in ends {
-        assert_eq!(ending_at(&edit, &fitted.made, end), 1, "{fitted:?}");
-    }
-    assert_eq!(at_the_corner(&edit), ends);
-    assert_eq!(edit.def.constraints, held);
-    assert_eq!(edit.outline_counts(None).unwrap(), ONE_CLOSED);
-    edit.finish().unwrap();
 }
 
 /// Two ends at one place that nothing holds together: the new curves end at

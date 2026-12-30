@@ -8,17 +8,15 @@
 # check-all sources: tools/ui-scripts/link-parts-holder.json tools/ui-scripts/link-parts-outside.mitcad-ui
 # check-all sources: core/model/src/document/link_copies.rs
 # Linked parts of a design (mitcad#2130, GitHub mitcad/Mitcad#479) through
-# the real UI, the shared input script tools/ui-scripts/link-parts.mitcad-ui
-# (also run by tools/ui-windows-link-parts-test.ps1 and
-# tools/ui-macos-link-parts-test.sh). mitcad-cli writes the design to link
-# parts of (Bracket placed twice, and Board) and an empty design beside it,
-# which the app opens. Insert Component > Linked > Choose parts... with
-# Bracket:1 ticked links its body alone; Choose Linked Parts... from the
-# linked component's browser row adds Bracket:2, one undo step, and Undo
-# takes it back. A second run (Linux only, mitcad#2137) inserts the design
-# from outside the holder's project: Copy into the Project and Link with
-# Choose parts... ticked, Cancel in the parts list copies nothing, and
-# Bracket:1 ticked links the copy's Bracket:1 alone.
+# the real UI, the shared input script tools/ui-scripts/link-parts.mitcad-ui.
+# mitcad-cli writes the design to link parts of (Bracket placed twice, and
+# Board) and an empty design beside it, which the app opens. Insert Component >
+# Linked > Choose parts... with Bracket:1 ticked links its body alone; Choose
+# Linked Parts... from the linked component's browser row adds Bracket:2, one
+# undo step, and Undo takes it back. A second run (Linux only, mitcad#2137)
+# inserts the design from outside the holder's project: Copy into the Project
+# and Link with Choose parts... ticked, Cancel in the parts list copies
+# nothing, and Bracket:1 ticked links the copy's Bracket:1 alone.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that the path can be typed.
@@ -29,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-link-parts.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-link-parts.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/link-parts-source.json" --save "$work/link-parts-source.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design to link parts of"; exit 1; }

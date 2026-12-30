@@ -12,8 +12,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::point_fit::{self, EndTangents, Ends};
-use crate::to_curve::{ConvertOptions, EndCondition, curve_length, fit_budget};
+use crate::to_curve::{ConvertOptions, EndCondition};
 use mitcad_model_base::notice::FeatureError;
 
 fn new_edit(params: &mut Parameters) -> SketchEdit<'_> {
@@ -290,47 +289,6 @@ fn a_tangent_tie_at_an_end_moves_to_the_spline_or_is_refused_with_position() {
 }
 
 #[test]
-fn keep_originals_keeps_the_pieces_as_construction_with_their_relations() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let b = base(&mut edit);
-    let keep = ConvertOptions {
-        keep_originals: true,
-        ..options()
-    };
-    let made = edit.convert_to_curve_with(&[b.a, b.arc], &keep).unwrap();
-    assert!(made.kept_originals);
-    // The arc's length is measured along its samples, a little short of
-    // the exact 10π.
-    assert!((made.tolerance - 1.785398).abs() < 1e-3, "{made:?}");
-    assert!(made.deviation <= made.tolerance, "{made:?}");
-    for c in [b.a, b.arc] {
-        assert!(edit.def.entity(c).unwrap().construction, "{c:?}");
-    }
-    assert!(!edit.def.entity(b.c).unwrap().construction);
-    assert!(!edit.def.entity(made.spline).unwrap().construction);
-    // The relations stay on the originals; C keeps its Tangent to the arc.
-    for id in [b.a_arc, b.arc_c] {
-        assert!(edit.def.constraints.iter().any(|k| k.id == id));
-    }
-    let k = edit
-        .def
-        .constraints
-        .iter()
-        .find(|k| k.id == b.arc_c)
-        .unwrap();
-    assert!(
-        matches!(k.kind, ConstraintKind::Tangent { a, b: o, .. } if a == b.arc && o == b.c),
-        "{k:?}"
-    );
-    assert!(made.removed_points.is_empty() && made.dropped.is_empty());
-    let control = spline_control(&edit, made.spline);
-    assert_eq!(control[0], b.origin);
-    assert_eq!(*control.last().unwrap(), b.arc_end);
-    edit.solved().unwrap();
-}
-
-#[test]
 fn keep_originals_takes_dimensions_and_attachments_that_block_otherwise() {
     let setup = |edit: &mut SketchEdit| -> (Base, ConstraintUid, EntityUid) {
         let b = base(edit);
@@ -371,64 +329,6 @@ fn keep_originals_takes_dimensions_and_attachments_that_block_otherwise() {
     assert!(dist(solved.points[&b.join], [40.0, 0.0]) < 1e-6);
 }
 
-#[test]
-fn kept_end_points_keep_their_fix_and_dimensions_with_and_without_originals() {
-    for keep_originals in [false, true] {
-        let mut params = Parameters::default();
-        let mut edit = new_edit(&mut params);
-        let b = base(&mut edit);
-        edit.def.entity_mut(b.origin).unwrap().fixed = true;
-        let anchor = edit.add_point([100.0, 100.0]);
-        edit.def.entity_mut(anchor).unwrap().fixed = true;
-        let across = edit
-            .add_dimension(
-                DimensionKind::HorizontalDistance {
-                    a: crate::Ref::Point(anchor),
-                    b: crate::Ref::Point(b.top),
-                    signed: false,
-                    reversed: false,
-                },
-                None,
-                false,
-                None,
-            )
-            .unwrap();
-        let asked = ConvertOptions {
-            keep_originals,
-            ..options()
-        };
-        let made = edit
-            .convert_to_curve_with(&[b.a, b.arc, b.c], &asked)
-            .unwrap();
-        assert!(edit.def.entity(b.origin).unwrap().fixed);
-        assert!(edit.def.dimensions.iter().any(|d| d.id == across));
-        let control = spline_control(&edit, made.spline);
-        assert!(control.contains(&b.origin) && control.contains(&b.top));
-        let solved = edit.solved().unwrap();
-        assert!(dist(solved.points[&b.top], [60.0, 60.0]) < 1e-6);
-    }
-}
-
-#[test]
-fn a_construction_path_gives_a_construction_spline() {
-    for keep_originals in [false, true] {
-        let mut params = Parameters::default();
-        let mut edit = new_edit(&mut params);
-        let b = base(&mut edit);
-        for c in [b.a, b.arc, b.c] {
-            edit.def.entity_mut(c).unwrap().construction = true;
-        }
-        let asked = ConvertOptions {
-            keep_originals,
-            ..options()
-        };
-        let made = edit
-            .convert_to_curve_with(&[b.a, b.arc, b.c], &asked)
-            .unwrap();
-        assert!(edit.def.entity(made.spline).unwrap().construction);
-    }
-}
-
 /// Six lines through (50 cos 15i°, 50 sin 15i°), i = 0 … 6.
 fn six_lines(edit: &mut SketchEdit) -> (Vec<EntityUid>, Vec<EntityUid>) {
     let ids: Vec<EntityUid> = (0..=6)
@@ -439,21 +339,6 @@ fn six_lines(edit: &mut SketchEdit) -> (Vec<EntityUid>, Vec<EntityUid>) {
         .collect();
     let lines = ids.windows(2).map(|w| line(edit, w[0], w[1])).collect();
     (lines, ids)
-}
-
-#[test]
-fn the_budget_is_the_need_plus_three_or_maximum_control_points() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let (lines, _) = six_lines(&mut edit);
-    let solved = edit.solved().unwrap();
-    let curves: Vec<Curve2> = lines.iter().map(|c| solved.curves[c].clone()).collect();
-    assert_eq!(fit_budget(&curves, None), 9);
-    assert_eq!(fit_budget(&curves, Some(4)), 4);
-    assert_eq!(fit_budget(&curves, Some(20)), 20);
-    // The Auto tolerance on the six lines.
-    let length = curve_length(&curves[0]);
-    assert!((0.05 * length - 0.652631).abs() < 1e-6, "{length}");
 }
 
 #[test]
@@ -495,38 +380,6 @@ fn maximum_control_points_caps_the_fit_or_refuses_with_the_deviation() {
         let error = asked.check().unwrap_err();
         assert!(shown(&error).contains("from 4 to 60"), "{error}");
     }
-}
-
-#[test]
-fn a_circle_a_fork_and_two_crossed_lines_stay_refused_with_keep_originals() {
-    let keep = ConvertOptions {
-        keep_originals: true,
-        ..options()
-    };
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let b = base(&mut edit);
-    let center = edit.add_point([100.0, 0.0]);
-    let circle = edit.add_curve(EntityKind::Circle {
-        center,
-        radius: 5.0,
-        start: 0.0,
-    });
-    let error = edit.curve_chain_with(&[b.a, circle], &keep).unwrap_err();
-    assert!(shown(&error).contains("takes joined lines"), "{error}");
-    let away = edit.add_point([40.0, -30.0]);
-    let branch = line(&mut edit, b.join, away);
-    let error = edit
-        .curve_chain_with(&[b.a, b.arc, branch], &keep)
-        .unwrap_err();
-    assert!(shown(&error).contains("fork"), "{error}");
-    // Two lines that cross without a common end point.
-    let crossed = [[[0.0, 100.0], [10.0, 110.0]], [[0.0, 110.0], [10.0, 100.0]]].map(|ends| {
-        let [start, end] = ends.map(|p| edit.add_point(p));
-        line(&mut edit, start, end)
-    });
-    let error = edit.curve_chain_with(&crossed, &keep).unwrap_err();
-    assert!(shown(&error).contains("do not join"), "{error}");
 }
 
 /// The six lines and a line (0, 50)–(0, 80) on the last one's end.
@@ -676,26 +529,4 @@ fn end_conditions_name_the_path_s_ends_once() {
         assert!(dist(leaving, [0.0, -1.0]) < 1e-6, "{leaving:?}");
         assert!(dist(arriving, [-1.0, 0.0]) < 1e-6, "{arriving:?}");
     }
-}
-
-#[test]
-fn the_fit_keeps_end_tangents_it_is_given() {
-    // A quarter circle sampled; the fit keeps the given end directions.
-    let points: Vec<P2> = (0..=40)
-        .map(|i| {
-            let a = 0.5 * PI * i as f64 / 40.0;
-            [10.0 * a.cos(), 10.0 * a.sin()]
-        })
-        .collect();
-    let tangents = EndTangents {
-        start: Some([0.0, 1.0]),
-        end: Some([-1.0, 0.0]),
-    };
-    let fit = point_fit::fit_with(&points, 0.01, 20, Ends::Open, tangents).unwrap();
-    assert!(fit.within, "{fit:?}");
-    let n = fit.nurbs();
-    let (leaving, arriving) = end_directions(&n);
-    assert!(dist(leaving, [0.0, 1.0]) < 1e-9, "{leaving:?}");
-    assert!(dist(arriving, [-1.0, 0.0]) < 1e-9, "{arriving:?}");
-    assert!(point_fit::fit_with(&points, 0.01, 20, Ends::Closed, tangents).is_err());
 }

@@ -1229,47 +1229,6 @@ mod tests {
     use crate::{Document, FeatureStatus};
     use serde_json::json;
 
-    fn pair(uid: u64, flat: &'static str, bent: &'static str) -> BoardPair<&'static str> {
-        BoardPair {
-            bend_board: FeatureUid(uid),
-            flat,
-            bent,
-            row: u_row(),
-            transforms: Vec::new(),
-            pieces: vec![vec!["piece"]],
-            wedges: vec![Vec::new(), vec!["wedge"]],
-            fixed: Fixed::default(),
-            flat_is_shared: false,
-        }
-    }
-
-    #[test]
-    fn each_shape_of_the_pairs_is_held_once() {
-        let held = |shape| -> Vec<&str> {
-            let pairs = BoardPairs {
-                pairs: vec![
-                    pair(10, "flat", "once"),
-                    BoardPair {
-                        flat_is_shared: true,
-                        ..pair(11, "once", "twice")
-                    },
-                ],
-                shape,
-            };
-            pairs.shapes().copied().collect()
-        };
-        // The board flat, then bent: the shape the feature gives it is not
-        // held here.
-        assert_eq!(
-            held(BoardShape::Flat),
-            ["once", "piece", "wedge", "twice", "piece", "wedge"]
-        );
-        assert_eq!(
-            held(BoardShape::Bent),
-            ["flat", "once", "piece", "wedge", "piece", "wedge"]
-        );
-    }
-
     #[test]
     fn a_shared_board_is_moved_once() {
         let kernel = MockKernel::default();

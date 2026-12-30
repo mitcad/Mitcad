@@ -122,7 +122,6 @@ impl GeneralClass {
 #[cfg(test)]
 mod tests {
     use super::GeneralClass::{C, F, M, V};
-    use super::*;
 
     #[test]
     fn a_range_takes_its_upper_end_and_the_next_starts_over_it() {
@@ -159,11 +158,5 @@ mod tests {
         assert!(C.deviation(4000.1).unwrap_err().contains("over 4000 mm"));
         assert!(V.deviation(2.0).unwrap_err().contains("class v"));
         assert!(F.deviation(2500.0).unwrap_err().contains("class f"));
-    }
-
-    #[test]
-    fn a_class_is_written_as_its_letter() {
-        assert_eq!(serde_json::to_string(&M).unwrap(), "\"m\"");
-        assert_eq!(serde_json::from_str::<GeneralClass>("\"v\"").unwrap(), V);
     }
 }

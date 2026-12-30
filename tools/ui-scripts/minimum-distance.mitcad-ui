@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Minimum Distance (mitcad#2519), the shared input script of
 # tools/ui-minimum-distance-test.sh (Linux),
-# tools/ui-windows-minimum-distance-test.ps1 (Windows) and
-# tools/ui-macos-minimum-distance-test.sh (macOS), on minimum-distance.json
-# saved as distance-blocks.mitcad in the work folder: Body1, a 10 x 10 mm
-# block as high as the parameter height (10 mm), and Body2, the same square
-# from 15 to 25 mm above XY: 5 mm apart along Z. ASCII only: the Windows
-# runner copies it as ASCII.
+# on minimum-distance.json saved as distance-blocks.mitcad in the work folder:
+# Body1, a 10 x 10 mm block as high as the parameter height (10 mm), and Body2,
+# the same square from 15 to 25 mm above XY: 5 mm apart along Z. ASCII only:
+# the Windows runner copies it as ASCII.
 #   1. Inspect > Minimum Distance: Body1 from the browser as Selection 1,
 #      Body2 as Selection 2: 5 mm from Body1's top (z 10) to Body2's
 #      bottom (z 15); the view draws the line with its value.

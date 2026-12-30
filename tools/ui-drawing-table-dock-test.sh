@@ -8,7 +8,7 @@
 # report 2106) through the real UI, the input script
 # tools/ui-scripts/drawing-table-dock.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/drawing-table-dock.json: two Bills of Materials on
-# an ISO A3 sheet), run twice: in the Docked layout and in the Floating one.
+# an ISO A3 sheet), run in the Floating layout (Docked in this test's twin).
 # A table dragged near the frame's upper right corner snaps onto it, the
 # hint naming it, and the drop leaves it flush there, docked; one dragged
 # near the title block's top lands on its revision room's top; a drag with
@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-table-dock.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-table-dock.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-table-dock.mitcad-ui
@@ -56,9 +56,12 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
-# Docked (ui_start_app's default for tests), then Floating.
+# Docked (ui_start_app's default there) in the Docked twin alone, Floating in
+# the test's own run alone: neither uses anything of the other's (mitcad#7777).
 if ui_layout_part docked; then
   run_layout docked
 fi
-run_layout floating --chrome=floating
+if ui_layout_pass floating; then
+  run_layout floating --chrome=floating
+fi
 ui_finish 'UI drawing table dock'

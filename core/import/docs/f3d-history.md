@@ -8,8 +8,7 @@ notes; the [import documents](../README.md#documents) list the other topics.
 Tests named below that no longer run (taken out on 27.12.2026, their reasons
 in that change's commit): `cli.f3d_compare_booleans_bodies`,
 `cli.f3d_compare_booleans_probe`, `cli.f3d_full_round_strip`,
-`cli.f3d_offset_pockets`, `cli.f3d_plate_feet_rounding.98a29231`,
-`cli.f3d_reported_spring_generator`, `cli.f3d_stored_profile_face`,
+`cli.f3d_offset_pockets`, `cli.f3d_reported_spring_generator`, `cli.f3d_stored_profile_face`,
 `cli.f3d_trace_cut_probe`,
 `cli.f3d_frame_corner_roundings`.
 
@@ -810,8 +809,8 @@ measured from; a tapped hole's thread is the hole's sub-item, read alike.
 The translation (`ops.rs`, `reference/import-export.md` *Dump IR features and their MitCad definitions*):
 
 - **Threads**: a `thread` on the faces found through the history, with
-  the size MitCad's table lists (ISO metric, the ISO 261 series up to
-  M300, above M64 with fine pitches only, with the fine pitches of
+  the size MitCad's table lists (ISO metric, the whole ISO 261 series up to
+  M300 (mitcad#7866), above M68 with fine pitches only, with the fine pitches of
   optics `M42x1`, `M42x0.75`, `M48x0.75`, `M50x0.75`, `M52x0.75` and
   `M55x0.75` (mitcad#3869), `M36x1` (mitcad#3908) and the finer pitches of
   ISO 261's clause 5.4 (`M10x0.5`, mitcad#7006), also the `M` sizes of other
@@ -4306,7 +4305,7 @@ runs its fill on along the edge's line past an end where the floor goes
 on through the end wall and both walls go on behind the run, as
 `carried_on_past_ends` does for convex edges since mitcad#4266
 (`filled_on_past_ends` in `geometry/src/dressup.cpp`; see "A concave
-rounding's fill run on past its end" in
+rounding run on past its end" in
 `core/model-api/src/reference/dress-ups.md`). That gives the outer rounding's end.
 The rib-side end, the section turned about the rib's end through a rib
 1 mm thick, is not built: the rib's material stops behind its plane at
@@ -6227,6 +6226,50 @@ replay and only in the file's state, with their areas and boxes) and
 writes the bodies the item was checked with, and accepts this fallback,
 with every layer made, until the cause is found.
 
+**Where the extra volume lies (bundle dev-1337's bodies and trace).** The
+analytic surfaces of the replay's result and of the file's state after the
+item, compared one by one, and the test's "differs" lines name the faces.
+The file moves the upper pocket's walls F13:side(c55), (c57) and (c58)
+(and the right pocket's c51 to c53) by 0.1, its narrow 45° faces (F19)
+and its 3 mm corners (F21, grown to 3.1). It rolls every 2 mm corner of
+F24 and F22 again at 2 mm between a moved wall and one that stays: the
+corner at (116, 40) goes to (116.1, 40) at r 2. The pocket's far wall
+F13:side(c56) at x 103 (c54 at x 153) stays, and so do the recess's walls
+below F17:side(c100) to (c109) at x 94 and 162, y 38 and 88. The replay
+moved those walls too: x 102.9, 153.1, 93.9, 162.1, y 37.9, 88.1. It grew
+the recess's eight corners of F24 to 2.1 about their old axes instead of
+rolling them again. The walls' areas times 0.1 make up the 90.6 mm³. The
+offset's chain (10 chosen, 34 in it) grew from the moved walls through
+those corners (they run along z) round the whole recess and to the far
+wall. The roundings of F22 among them were taken away and made again
+(mitcad#4843's rule: a rounding of the chain made by a feature that also
+made roundings beside it), but the far wall they had led to stayed in the
+chain. The corners of F24 were not taken away at all: that rule spared
+every rounding of a feature one of whose faces was chosen.
+
+**The fix.** The rule spares only a chosen rounding's own run (the
+feature's roundings of the chain joined smoothly to the chosen one through
+one another). The chain is then grown again from the chosen faces without
+the roundings taken away. A face it no longer reaches stays where it is,
+and the rounding is made again between the moved face and it. A rounding
+taken away so that meets no moved face is left in place (the recess's own
+corners between two walls that stay). Traced as "reached only over
+roundings taken away, left where it is" and "beside none of the moved
+faces, left where it is" (`rounds_taken_away`,
+`geometry/src/draft_rounds.cpp`).
+
+Bundle dev-1351 (`24523ade`, its second check): with that OffsetFaces1
+comes in parametric and verified (F65 and F72). The narrow test
+`cli.f3d_plate_feet_rounding.24523ade` accepted a fallback of the item
+until then; it now asks for the item parametric and verified like the
+others (mitcad#7740), and on a failure prints its row, the layers made,
+the regions' trace and the faces where its result and the file's state
+differ. `98a29231` had no test in that check (it was taken out on
+27.12.2026 as a repeat). It is registered again with the same
+requirement, and when it fails its test imports `24523ade` too and names
+the first row and the first traced step where the two differ. Once it has
+passed it may be taken out again, with the check named here.
+
 | Group (`98a29231`) | Achieved / target | Cause of the gap |
 |---|---|---|
 | the way that builds the offset of the chain known | 1 / 1 (the regions the faces enclose; the kernel's offset of the body gives no solid) | |
@@ -6235,7 +6278,7 @@ with every layer made, until the cause is found.
 | pockets' narrow flat corner faces (F19) after the regions route | 3 / 3 in bundle dev-1170 (0 / 3 in dev-1166) | |
 | body's names carried by the regions route's result | all (bundles dev-1170, dev-1181) | |
 | roundings' layers made again after the chain's offset | 9 / 9 in bundle dev-1335 (`24523ade`; the result within the tolerance, its volume 28.3 % off the file's change, above); 7 / 9 in bundle dev-1330: the eighth (F68) made with its two caps badly oriented, the face beyond each cap reversed in the shell (above); 8 / 9 in bundle dev-1323 (port patch 5411): the ninth (F70) found no edge between a pocket wall and F34, the removal of F70 having grown the top over the pocket's corner (above); 7 / 9 in bundles dev-1312 and dev-1315 (F24's with F20's): the eighth (F68) refused by the kernel at the two corners where it meets the planes F67's rounding ends on (above; port patch 5411 now caps those ends, valid in DRAW, the bundle check to show the rest); 4 / 9 in bundles dev-1306 and dev-1308 (port patch 5411); 3 / 9 in bundles dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239 and dev-1245 (0 / 9 in dev-1181) | dev-1306: the fifth layer (F24) found no edge, the one it rounds taken by F20's rounding made again between the same faces (above); | the fourth layer (F23): in dev-1218 its four corners not made beside its run left in place; since dev-1222, with the whole run taken away, made but refused by the checker at one end of the left pocket's run, on the end wall where F20 touches it (dev-1232): the kernel's end there not joined to F20 and the wall, a vertex of 0.798 mm (dev-1239) |
-| OffsetFaces1 parametric and verified | 0 / 1 (bundles dev-1181, dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239, dev-1245, dev-1306, dev-1308, dev-1312, dev-1315, dev-1323, dev-1325, dev-1330, dev-1335) | the roundings above; in dev-1335 the volume the item takes, 90.6 mm³ more than the file's, where not yet known |
+| OffsetFaces1 parametric and verified | 1 / 1 on `24523ade` (bundle dev-1351); `98a29231` not yet seen with the chain grown again; before, 0 / 1 (bundles dev-1181, dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239, dev-1245, dev-1306, dev-1308, dev-1312, dev-1315, dev-1323, dev-1325, dev-1330, dev-1335, dev-1337) | `98a29231`: its test was out of the checks when the chain's fix came (registered again, mitcad#7740). Before: the roundings above; since dev-1335 the volume the item took, 90.6 mm³ more than the file's, as the chain grew past corner roundings into the far walls and the recess's walls, which the file leaves in place (fixed, above) |
 
 ## Other chain link 24 follow-up: the text cut's letter pieces (mitcad#5497)
 
@@ -7772,7 +7815,12 @@ one shared list that changed as it was read (OCCT port patch 6808,
 [its tests](../../../third_party/vcpkg-ports/docs/opencascade-patch-tests.md#6808)).
 Where the kernel's signals are caught (`catch_occt_crashes`,
 `geometry/src/guard.cpp`), the same fault leaves that edge and face out of the
-boolean, with only a warning.
+boolean, with only a warning. `cli.f3d_rounded_shell_wall_cut_repeated` runs both
+cuts up to the end of that step 20 times on all cores (mitcad#6607). In the OCCT
+lab 16 of 60 such steps had a failed pair without the patch, most of them with
+other distances from edge to face too, and none of 120 with it. A failed pair
+crashes the program only now and then, so the test asks for none, and for the same
+distances in every round. (The walls' edges cross no face of the other wall.)
 
 **What the cut failed on then (mitcad#6396).** The kernel refused the replay's
 wall less the stored one when it built the result. The section of two faces
@@ -7802,6 +7850,7 @@ cut, as the two walls lie on each other
 | `cli.f3d_frame_corner_roundings` | one import, its own checks and those of `cli.f3d_cleaned_stored_states` |
 | `cli.f3d_rounded_shell_wall` | one import of the design as reported, with its document: every item's outcome, its own checks and those of `cli.f3d_rounded_shell_offsets` (mitcad#6179; `cli.f3d_rounded_shell_wall_whole` was the same import) |
 | `cli.f3d_rounded_shell_wall_cut` | the import trace's cut of that import's final wall by the stored one, both ways: each ends by itself or answers the cancel of its 4 s within a second, its steps printed (mitcad#6179, mitcad#6337); both done with valid pieces (mitcad#6396) |
+| `cli.f3d_rounded_shell_wall_cut_repeated` | that cut and the opposite one, 20 times on all cores up to the end of the edges' intersection with the faces: no crash, no failed pair, the same crossings and distances each time (mitcad#6607, port patch 6808) |
 | `cli.f3d_relationship_contexts`, `cli.f3d_cusp_profile_rounding_chain`, `cli.f3d_pattern_fin_rounding` | the `check script:` of the rows `6de035fa`, `fc4f1709` and `db73863f` of `f3d.corpus_designs` |
 | `cli.offset_across_seams_rib_state` | the stored bodies written without a replay (`MITCAD_IMPORT_DRESSUPS_STATES`) |
 

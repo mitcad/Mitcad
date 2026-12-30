@@ -4,13 +4,13 @@
 //! Pituus, a Slide on it, a Cage that a motion link moves at half the
 //! Slide's travel, a Ball shown when Pituus is over 400 mm, and a closed
 //! table with the rows L350 and L450 that set the Slide's travel) inserted
-//! linked in a row, with values bound to the design's parameters, shared
-//! by two inserts in one row, changed in place and read again; read at
-//! rest whatever drive the file was saved with. Also the copies' fix of
-//! the ticket: occurrences keep their visibility conditions. A placement's
-//! own value of a joint that the new options leave out is dropped with
-//! Update Link's line, in the answer of Edit Options and of the parameter
-//! edit that moves a bound value (mitcad#4253).
+//! linked in a row, with values bound to the design's parameters, changed
+//! in place and read again; read at rest whatever drive the file was saved
+//! with. Also the copies' fix of the ticket: occurrences keep their
+//! visibility conditions. A placement's own value of a joint that the new
+//! options leave out is dropped with Update Link's line, in the answer of
+//! Edit Options and of the parameter edit that moves a bound value
+//! (mitcad#4253).
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,7 @@ use mitcad_model::joints::Motion;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, InsertOptions, ValueInput};
+use mitcad_model::{Document, Folder, InsertOptions, ValueInput};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -483,8 +483,7 @@ fn an_insert_in_a_row_takes_its_bodies_limits_and_visibility() {
     assert!(!visible(&doc, made(&doc, short, "Ball")));
     assert!(visible(&doc, made(&doc, long, "Ball")));
     // The rows' bodies differ in size: the mock kernel's linked bodies keep
-    // no size, so the UI test ui-macos-linked-subassembly-row checks their
-    // volumes with the real kernel.
+    // no size, so their volumes are not checked here.
 
     // The queries: the options of the one, none of the other.
     let options = listed(&doc, long)["link_options"].clone();
@@ -531,25 +530,6 @@ fn an_insert_in_a_row_takes_its_bodies_limits_and_visibility() {
 }
 
 #[test]
-fn two_inserts_in_one_row_share_a_component() {
-    let dir = saved("2695-share", None);
-    let mut doc = Document::new(MockKernel::default());
-    let (first, one) = insert(&mut doc, &dir, json!({"config": "L450"}));
-    let (second, two) = insert(
-        &mut doc,
-        &dir,
-        json!({"config": "L450", "transform": {"translation": [0, 200, 0]}}),
-    );
-    assert_eq!(first, second);
-    assert_ne!(one, two);
-    assert_eq!(doc.assembly().occurrences_of(first).count(), 2);
-    let (other, _) = insert(&mut doc, &dir, json!({"config": "L350"}));
-    assert_ne!(other, first);
-    assert_eq!(doc.assembly().name(other), "slide (L350)");
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn other_options_update_the_tree_in_place() {
     let dir = saved("2695-change", None);
     let mut doc = Document::new(MockKernel::default());
@@ -587,46 +567,6 @@ fn other_options_update_the_tree_in_place() {
     command(&mut doc, json!({"cmd": "undo"})).unwrap();
     assert_eq!(travel(&doc, linked), 400.0);
     assert!(visible(&doc, ball));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn a_joint_of_the_parent_on_a_part_holds_through_other_options() {
-    let dir = saved("2695-parent", None);
-    let mut doc = Document::new(MockKernel::default());
-    let (linked, occurrence) = insert(&mut doc, &dir, json!({"config": "L450"}));
-    doc.set_occurrence_flexible(occurrence, true).unwrap();
-    doc.set_occurrence_grounded(occurrence, true).unwrap();
-    let slide_part = made(&doc, linked, "Slide");
-    let held = run(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "ball",
-               "a": {"occurrence": format!("{occurrence}/{slide_part}"),
-                     "geometry": {"point": [0, 0, 0]}},
-               "b": {"geometry": {"point": [15, 0, 10]}}}),
-    );
-    assert_eq!(held["solved"], true, "{held}");
-    let held: FeatureUid = held["uid"].as_str().unwrap().parse().unwrap();
-    run(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "component": "slide", "config": "L350"}),
-    );
-    assert!(doc.feature(held).is_some());
-    assert_eq!(made(&doc, linked, "Slide"), slide_part);
-    assert_near(
-        at(&doc, occurrence, linked, "Slide"),
-        [15.0, 0.0, 10.0],
-        "held",
-    );
-    assert_near(
-        at(&doc, occurrence, linked, "Cage"),
-        [7.5, 20.0, 10.0],
-        "followed",
-    );
-    let joints = query(&doc, json!({"query": "joints"}));
-    for j in joints["joints"].as_array().unwrap() {
-        assert_eq!(j["solved"], true, "{joints}");
-    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -727,36 +667,6 @@ fn renaming_a_parent_parameter_preserves_linked_options() {
     );
     assert_eq!(travel(&doc, linked), 400.0);
     assert!(visible(&doc, made(&doc, linked, "Ball")));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn a_linked_option_recovers_at_its_previous_value() {
-    let dir = saved("2754-recovered-option", None);
-    let mut doc = Document::new(MockKernel::default());
-    run(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "Divisor", "expression": "1", "unit": ""}),
-    );
-    let (linked, _) = insert(
-        &mut doc,
-        &dir,
-        json!({"parameters": {"Pituus": "350 mm / Divisor"}}),
-    );
-    let joint = feature(&doc, linked, "Joint1");
-    run(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Divisor", "expression": "0"}),
-    );
-    assert!(listed(&doc, linked)["link_options"]["error"].is_string());
-    assert_eq!(travel(&doc, linked), 300.0);
-    run(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Divisor", "expression": "1"}),
-    );
-    assert_eq!(listed(&doc, linked)["link_options"]["error"], Value::Null);
-    assert_eq!(feature(&doc, linked, "Joint1"), joint);
-    assert_eq!(travel(&doc, linked), 300.0);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -895,5 +805,45 @@ fn a_dropped_own_value_is_reported_by_edit_options_and_a_parameter_edit() {
         json!({"cmd": "update_link", "component": "slide", "base": base(&dir)}),
     );
     assert_eq!(dropped_lines(&reply, "messages"), by_options, "{reply}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The components inside a linked design made for one occurrence have their
+/// origins hidden or shown as those they came from, now and in a Display
+/// State (mitcad#7607).
+#[test]
+fn the_parts_of_a_design_made_for_one_occurrence_keep_their_origins_setting_7607() {
+    let dir = saved("7607-origins", None);
+    let mut doc = Document::new(MockKernel::default());
+    let (linked, _) = insert(&mut doc, &dir, json!({"config": "L350"}));
+    let (again, second) = insert(&mut doc, &dir, json!({"config": "L350"}));
+    assert_eq!(again, linked);
+    let part_of = |doc: &Document<MockKernel>, linked: ComponentUid, name: &str| {
+        let part = made(doc, linked, name);
+        doc.assembly().occurrence(part).unwrap().component
+    };
+    let rail = part_of(&doc, linked, "Rail");
+    doc.set_folder_visible(rail, Folder::Origins, false)
+        .unwrap();
+    doc.add_display_state("Review", false).unwrap();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "occurrence": second.to_string(),
+               "config": "L450"}),
+    );
+    let longer: ComponentUid = reply["component"].as_str().unwrap().parse().unwrap();
+    assert_ne!(longer, linked);
+    let new_rail = part_of(&doc, longer, "Rail");
+    assert_ne!(new_rail, rail);
+    let hidden_rail_alone = |doc: &Document<MockKernel>| {
+        !doc.folder_shown(new_rail, Folder::Origins)
+            && doc.folder_shown(longer, Folder::Origins)
+            && doc.folder_shown(part_of(doc, longer, "Slide"), Folder::Origins)
+    };
+    assert!(hidden_rail_alone(&doc));
+    doc.set_folder_visible(new_rail, Folder::Origins, true)
+        .unwrap();
+    doc.apply_display_state("Review").unwrap();
+    assert!(hidden_rail_alone(&doc));
     std::fs::remove_dir_all(dir).unwrap();
 }

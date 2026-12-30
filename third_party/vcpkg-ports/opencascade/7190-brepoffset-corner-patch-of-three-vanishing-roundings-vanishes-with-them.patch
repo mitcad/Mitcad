@@ -1,0 +1,319 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: the corner patch of three roundings that vanish within the offset
+vanishes with them (mitcad#7190).
+
+BRepOffset_MakeOffset's FindVanishingFaces judges a face between two opposite
+sides (patch 0100), so the patch where three rounded edges meet was never
+judged. On a sphere it has no offset once turned inside out; on a spline (a
+setback corner, where the roundings stop short of the corner and the patch
+also borders the three faces between them) it kept its offset, turned inside
+out, among the strips that vanished, and the offsets of those three faces were
+cut by it instead of meeting each other. Beside a removed face, such a patch
+also made that face one the body meets only smoothly.
+
+- A patch where exactly three vanishing strips end, no strip running along it,
+  vanishes too where its whole offset lies in the wall: each point asked is
+  nearer to one of the kept faces round it than that face's own offset
+  (OffsetLiesInWall, new).
+- aIsCornerPatch (patch 6133) takes such a patch with the three parted faces
+  beside it, and a removed face as one of the three: the cap closes the strip
+  there.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7190.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 4fe6aa32..3ba942ed 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -6934,6 +6934,125 @@ static int VanishesBetweenSides(
+ }
+ } // namespace
+ 
++//=======================================================================
++// function : OffsetLiesInWall
++// purpose  : (mitcad#7190) Whether no point of the offset of theF is a point
++//            of the wall's other side: each lies nearer to one of the faces
++//            theKept (faces meeting theF at a vertex, whose offsets stay)
++//            than that face's own offset. Asked at the middle of theF and
++//            halfway from there to each edge's middle and end; the distance
++//            to a kept face is searched on its surface from the vertex the
++//            two faces share.
++//=======================================================================
++static bool OffsetLiesInWall(const TopoDS_Face&                                                        theF,
++                             const NCollection_List<TopoDS_Shape>&                                     theKept,
++                             const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++                             const double                                                              theOffset)
++{
++  // the outline of theF on its surface
++  std::vector<gp_Pnt2d> anOutline;
++  gp_Pnt                aP;
++  gp_Vec                aN;
++  gp_Pnt2d              aUV;
++  for (TopExp_Explorer aExpE(theF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++    double             aT1 = 0., aT2 = 0.;
++    BRep_Tool::Range(aE, aT1, aT2);
++    for (const double aT : {aT1, 0.5 * (aT1 + aT2)})
++    {
++      double                          aF2 = 0., aL2 = 0.;
++      const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, theF, aF2, aL2);
++      if (aC2d.IsNull())
++      {
++        return false;
++      }
++      anOutline.push_back(aC2d->Value(aT));
++    }
++  }
++  if (anOutline.empty())
++  {
++    return false;
++  }
++  gp_XY aMiddle(0., 0.);
++  for (const gp_Pnt2d& aUVO : anOutline)
++  {
++    aMiddle += aUVO.XY();
++  }
++  aMiddle /= static_cast<double>(anOutline.size());
++  std::vector<gp_XY> anAsked(1, aMiddle);
++  for (const gp_Pnt2d& aUVO : anOutline)
++  {
++    anAsked.push_back(0.5 * (aMiddle + aUVO.XY()));
++  }
++  // the kept faces, each with where it meets theF
++  struct Kept
++  {
++    BRepAdaptor_Surface mySurface;
++    gp_Pnt2d            myUV;
++    double              myDepth = 0.;
++  };
++  std::vector<Kept> aKept;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aVertices;
++  for (TopExp_Explorer aExpV(theF, TopAbs_VERTEX); aExpV.More(); aExpV.Next())
++  {
++    aVertices.Add(aExpV.Current());
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator aItK(theKept); aItK.More(); aItK.Next())
++  {
++    const TopoDS_Face& aK     = TopoDS::Face(aItK.Value());
++    bool               bFound = false;
++    for (TopExp_Explorer aExpE(aK, TopAbs_EDGE); aExpE.More() && !bFound; aExpE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++      for (TopoDS_Iterator aItV(aE); aItV.More() && !bFound && !BRep_Tool::Degenerated(aE); aItV.Next())
++      {
++        if (aItV.Value().ShapeType() == TopAbs_VERTEX && aVertices.Contains(aItV.Value())
++            && PointOnEdgeOfFace(aE, aK, BRep_Tool::Parameter(TopoDS::Vertex(aItV.Value()), aE), aP, aN, aUV))
++        {
++          Kept aNew;
++          aNew.mySurface.Initialize(aK, false);
++          aNew.myUV    = aUV;
++          aNew.myDepth = std::abs(FaceOffsetValue(aK, theFaceOffset, theOffset));
++          aKept.push_back(aNew);
++          bFound = true;
++        }
++      }
++    }
++  }
++  const double              aDF  = FaceOffsetValue(theF, theFaceOffset, theOffset);
++  const double              aTol = std::max(Precision::Confusion(), BRep_Tool::Tolerance(theF));
++  const BRepAdaptor_Surface aS(theF, false);
++  for (const gp_XY& aAt : anAsked)
++  {
++    gp_Vec aDU, aDV;
++    aS.D1(aAt.X(), aAt.Y(), aP, aDU, aDV);
++    aN = aDU.Crossed(aDV);
++    if (aN.Magnitude() < gp::Resolution())
++    {
++      return false;
++    }
++    aN.Normalize();
++    if (theF.Orientation() == TopAbs_REVERSED)
++    {
++      aN.Reverse();
++    }
++    const gp_Pnt anImage = aP.Translated(aN * aDF);
++    bool         bInWall = false;
++    for (std::size_t i = 0; i < aKept.size() && !bInWall; ++i)
++    {
++      Extrema_GenLocateExtPS aNearest(aKept[i].mySurface);
++      aNearest.Perform(anImage, aKept[i].myUV.X(), aKept[i].myUV.Y());
++      bInWall = aNearest.IsDone() && std::sqrt(aNearest.SquareDistance()) <= aKept[i].myDepth + aTol;
++    }
++    if (!bInWall)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : FindVanishingFaces
+ // purpose  : Finds the faces whose offset vanishes within the offset
+@@ -7390,6 +7509,103 @@ static void FindVanishingFaces(
+     }
+   }
+   //
++  // (mitcad#7190) The corner patch where three roundings that vanish end: it
++  // is no strip between two opposite sides, so it was never judged and kept
++  // its offset, turned inside out, among the strips that vanished. A ball's
++  // patch on a spline has the three strips' ends as its edges; a setback
++  // corner's has those and the edges of the three faces between, where the
++  // roundings stop short of the corner. It vanishes with the strips where
++  // its whole offset lies in the wall (OffsetLiesInWall). It is held without
++  // pairs: it vanishes across nothing of its own, and only as a corner patch
++  // (aIsCornerPatch below, which counts the faces the strips part).
++  // (A patch on a sphere has no offset once turned inside out, and is not
++  // stored: BRepOffset_Offset.)
++  if (!aDMFPairs.IsEmpty())
++  {
++    NCollection_List<TopoDS_Shape> aPatches;
++    for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++    {
++      const TopoDS_Face& aF = TopoDS::Face(aExpF.Current());
++      if (aDMFPairs.Contains(aF) || BRepAdaptor_Surface(aF, false).GetType() == GeomAbs_Sphere)
++      {
++        continue;
++      }
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aStrips;
++      bool                                                   bCorner = true;
++      for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More() && bCorner; aExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++        if (BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        const TopoDS_Face aG = OtherFace(theAnalyse, aE, aF);
++        if (aG.IsNull())
++        {
++          bCorner = theCapOfEdge.IsBound(aE); // (a free or an open edge)
++          continue;
++        }
++        if (theJoin == GeomAbs_Arc && IsTubeEdge(theAnalyse, aE, theOffset))
++        {
++          bCorner = false;
++          continue;
++        }
++        const NCollection_List<TopoDS_Shape>* pPairs = aDMFPairs.Seek(aG);
++        if (pPairs == nullptr)
++        {
++          continue;
++        }
++        aStrips.Add(aG);
++        for (NCollection_List<TopoDS_Shape>::Iterator aItP(*pPairs); aItP.More() && bCorner; aItP.Next())
++        {
++          bCorner = !aItP.Value().IsSame(aE); // (a strip running along it)
++        }
++      }
++      if (!bCorner || aStrips.Extent() != 3)
++      {
++        continue;
++      }
++      // the faces kept round it
++      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aRound;
++      for (TopExp_Explorer aExpV(aF, TopAbs_VERTEX); aExpV.More(); aExpV.Next())
++      {
++        if (!theAnalyse.HasAncestor(aExpV.Current()))
++        {
++          continue;
++        }
++        for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAnalyse.Ancestors(aExpV.Current())); aItE.More();
++             aItE.Next())
++        {
++          if (!theAnalyse.HasAncestor(aItE.Value()))
++          {
++            continue;
++          }
++          for (NCollection_List<TopoDS_Shape>::Iterator aItG(theAnalyse.Ancestors(aItE.Value())); aItG.More();
++               aItG.Next())
++          {
++            if (!aItG.Value().IsSame(aF) && !aDMFPairs.Contains(aItG.Value()))
++            {
++              aRound.Add(aItG.Value());
++            }
++          }
++        }
++      }
++      NCollection_List<TopoDS_Shape> aKeptRound;
++      for (int i = 1; i <= aRound.Extent(); ++i)
++      {
++        aKeptRound.Append(aRound(i));
++      }
++      if (OffsetLiesInWall(aF, aKeptRound, theFaceOffset, theOffset))
++      {
++        aPatches.Append(aF);
++      }
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItP(aPatches); aItP.More(); aItP.Next())
++    {
++      aDMFPairs.Add(aItP.Value(), NCollection_List<TopoDS_Shape>());
++    }
++  }
++  //
+   // (mitcad#3527) A collapsing face stays only where the faces beyond its
+   // other edges (the ends of the strip, the edges of no pair) vanish too: a
+   // rounding collapses as a whole at a wall of its radius. Where a piece of
+@@ -7511,7 +7727,9 @@ static void FindVanishingFaces(
+       const TopoDS_Face aG = OtherFace(theAnalyse, aE, aCur);
+       if (aG.IsNull())
+       {
+-        return TopoDS_Shape();
++        // (mitcad#7190) a removed face: the cap closes the strip there, as
++        // the offset of a kept face would
++        return theCapOfEdge.IsBound(aE) ? theCapOfEdge(aE) : TopoDS_Shape();
+       }
+       const NCollection_List<TopoDS_Shape>* pPairs = aDMFPairs.Seek(aG);
+       if (!pPairs)
+@@ -7539,10 +7757,9 @@ static void FindVanishingFaces(
+     return TopoDS_Shape();
+   };
+   const auto aIsCornerPatch = [&](const TopoDS_Shape& theF, const NCollection_List<TopoDS_Shape>& thePairs) {
+-    if (thePairs.IsEmpty())
+-    {
+-      return false;
+-    }
++    // (mitcad#7190) held without pairs: its own offset lies in the wall, and
++    // each of the three faces parted may lie beside it, or the removed one
++    const bool bOwn = thePairs.IsEmpty();
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aKept;
+     int                                                    aNbStrips = 0, aNbKept = 0;
+     for (TopExp_Explorer aExpE(theF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
+@@ -7555,6 +7772,11 @@ static void FindVanishingFaces(
+       const TopoDS_Face aG = OtherFace(theAnalyse, aE, theF);
+       if (aG.IsNull())
+       {
++        if (bOwn && theCapOfEdge.IsBound(aE))
++        {
++          aKept.Add(theCapOfEdge(aE));
++          continue;
++        }
+         return false;
+       }
+       const NCollection_List<TopoDS_Shape>* pGPairs = aDMFPairs.Seek(aG);
+@@ -7580,7 +7802,7 @@ static void FindVanishingFaces(
+       }
+     }
+     // (a kept face beside it: the patch vanishes in both directions)
+-    if (aNbKept > 1 || (aNbKept == 1 && thePairs.Extent() != 4))
++    if (!bOwn && (aNbKept > 1 || (aNbKept == 1 && thePairs.Extent() != 4)))
+     {
+       return false;
+     }
+@@ -7600,6 +7822,12 @@ static void FindVanishingFaces(
+       {
+         continue;
+       }
++      if (aDMFPairs(i).IsEmpty())
++      {
++        // (mitcad#7190) no corner of three faces after all
++        aRemove = i;
++        break;
++      }
+       NCollection_List<TopoDS_Shape>::Iterator aItP(aDMFPairs(i));
+       for (; aItP.More() && !aRemove; aItP.Next())
+       {

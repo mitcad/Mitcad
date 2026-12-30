@@ -229,6 +229,72 @@ fn surface_trims_come_in() {
     assert!(matches!(&flip.def, FeatureDef::ReverseNormal(d) if d.faces.is_empty()));
 }
 
+/// Preserve Parametric History (mitcad#7372): an extrusion that does not
+/// build and the box joined to its body stay active with their definitions,
+/// and build once the extrusion does; without the option both are
+/// suppressed placeholders.
+#[test]
+fn a_feature_that_does_not_build_stays_with_those_that_use_it() {
+    let import = |preserve_history: bool| {
+        let v = json!({"format": "solidcraft/36", "name": "K", "params": [], "features": [
+            {"id": 1, "name": "Sketch1", "type": "sketch",
+             "plane": {"type": "origin", "name": "XY"},
+             "sketch": {
+                "points": [
+                    {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+                    {"id": "p1", "pos": [2.0, 2.0], "fixed": true},
+                    {"id": "p2", "pos": [4.0, 2.0], "fixed": true},
+                    {"id": "p3", "pos": [4.0, 4.0], "fixed": true}],
+                "curves": [
+                    {"id": "l1", "type": "line", "a": 1, "b": 2},
+                    {"id": "l2", "type": "line", "a": 2, "b": 3},
+                    {"id": "l3", "type": "line", "a": 3, "b": 1}],
+                "constraints": []}},
+            {"id": 2, "name": "Extrude1", "type": "extrude", "sketch": 1,
+             "profiles": {"type": "all"}, "extent": {"distance": "5"},
+             "operation": "new_body"},
+            {"id": 3, "name": "Box1", "type": "box", "corner": [3, 3, 0], "length": "4",
+             "width": "4", "height": "2", "operation": "join", "participants": ["Body1"]}]});
+        let file = mitcad_solidcraft::SolidcraftFile::from_value(v).unwrap();
+        let kernel = MockKernel::default();
+        kernel.fail.borrow_mut().insert("extrude");
+        let mut doc = Document::new(kernel);
+        let options = SolidcraftOptions {
+            preserve_history,
+            ..SolidcraftOptions::default()
+        };
+        let report = import_solidcraft_file(&mut doc, file, "k.solidcraft", &options).unwrap();
+        (doc, report)
+    };
+    let (mut doc, report) = import(true);
+    for name in ["Extrude1", "Box1"] {
+        assert_eq!(
+            outcome(&report, name),
+            Outcome::Kept,
+            "{:?}",
+            report.features
+        );
+        let kept = doc.features().find(|f| f.name == name).unwrap();
+        assert!(
+            doc.status(kept.uid).is_some_and(|s| s.error().is_some()),
+            "{name}"
+        );
+    }
+    doc.kernel().fail.borrow_mut().clear();
+    doc.try_recompute_all().unwrap();
+    assert!(
+        doc.features()
+            .all(|f| doc.status(f.uid).is_some_and(|s| s.is_ok()))
+    );
+    assert_eq!(doc.bodies().len(), 1);
+    let (doc, report) = import(false);
+    for name in ["Extrude1", "Box1"] {
+        assert_eq!(outcome(&report, name), Outcome::Failed);
+        let placed = doc.features().find(|f| f.name == name).unwrap();
+        assert_eq!(placed.def.type_name(), "placeholder", "{name}");
+    }
+}
+
 /// A modelled thread runs its grooves out (mitcad#1302): SolidCraft runs
 /// its groove a pitch past an end of the face, a cone there too, and
 /// leaves no flat lip. A cosmetic thread has no ends to cut.

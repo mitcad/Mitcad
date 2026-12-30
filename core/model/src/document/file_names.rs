@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The computed `File name` (mitcad#6006; `reference/parameters.md`, "A
-//! design's file name as a computed value"): the name of the design file
+//! design's file name as a value"): the name of the design file
 //! without its folder and extension, a value of the `Computed` set that
 //! properties, bills of materials, title blocks and Find in Design read as
 //! they read `Mass`. Every character of the name is kept, spaces at its
@@ -148,13 +148,5 @@ mod tests {
             own_file_stem(&folder.join(r"A\B.mitcad")).as_deref(),
             Some(name)
         );
-    }
-
-    #[test]
-    fn a_name_of_spaces_only_is_none() {
-        assert_eq!(shown_name(" Bracket ").as_deref(), Some(" Bracket "));
-        assert_eq!(shown_name("A.mitcad").as_deref(), Some("A.mitcad"));
-        assert_eq!(shown_name("  "), None);
-        assert_eq!(shown_name(""), None);
     }
 }

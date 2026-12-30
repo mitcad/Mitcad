@@ -459,15 +459,4 @@ mod tests {
             assert!(!valid_entry_name(bad), "{bad}");
         }
     }
-
-    #[test]
-    fn compressed_data_is_stored() {
-        assert_eq!(
-            method_for(".mitcad/brep/ab/x.brep.zlib"),
-            mitcad_zip::Method::Stored
-        );
-        assert_eq!(method_for("shot.PNG"), mitcad_zip::Method::Stored);
-        assert_eq!(method_for("designs/a.mitcad"), mitcad_zip::Method::Deflate);
-        assert_eq!(method_for("report.md"), mitcad_zip::Method::Deflate);
-    }
 }

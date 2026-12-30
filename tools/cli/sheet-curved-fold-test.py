@@ -180,7 +180,7 @@ class Design:
         return self.query({"query": "measure", "a": {"body": BODY}})["a"]["volume"]
 
     def faces(self):
-        return self.query({"query": "faces", "body": BODY})
+        return self.query({"query": "faces", "body": BODY, "most": 100000})
 
     def names(self):
         return sorted(name for face in self.faces() for name in face["names"])

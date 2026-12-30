@@ -19,6 +19,12 @@ key in it; any other is refused with "Not a SolidCraft design: …"
 (`mitcad_solidcraft::check_design`, re-exported here with `check_file`
 and `has_design_extension`).
 
+With `preserve_history` (*Preserve parametric history*, mitcad#7372,
+`preserve.rs`) a feature that is translated but does not build stays
+active with its definition and its error, and so do those that use it; it
+is mapped a second time for that, with picks nothing lies at as names of
+their own. Without it such a feature is a suppressed placeholder.
+
 Tests: `cargo test -p mitcad-import-solidcraft` (ctest
 `core.import-solidcraft`), on the reader's test designs
 (`core/solidcraft/tests/designs`) with the mock kernel. The corpus

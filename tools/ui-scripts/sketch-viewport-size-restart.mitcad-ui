@@ -12,8 +12,7 @@
 #      off.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
-# Run by tools/ui-sketch-viewport-size-test.sh (Linux) and
-# tools/ui-macos-sketch-viewport-size-test.sh (macOS) after
+# Run by tools/ui-sketch-viewport-size-test.sh (Linux) after
 # sketch-viewport-size.mitcad-ui, with the same settings.
 expect-ever 'View area'
 wait-idle

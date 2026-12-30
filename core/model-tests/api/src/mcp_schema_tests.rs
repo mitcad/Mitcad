@@ -86,24 +86,6 @@ fn listed_fields(error: &str) -> Option<BTreeSet<String>> {
     Some(fields)
 }
 
-#[test]
-fn the_field_lists_of_the_api_s_errors_are_read() {
-    let error = "invalid command: unknown field `zz`, expected one of `def`, `name`, `index`";
-    assert_eq!(
-        listed_fields(error),
-        Some(BTreeSet::from([
-            "def".to_owned(),
-            "name".to_owned(),
-            "index".to_owned()
-        ]))
-    );
-    let two = "invalid command: unknown field `zz`, expected `plate` or `items`";
-    assert_eq!(listed_fields(two).map(|fields| fields.len()), Some(2));
-    let none = "invalid command: unknown field `zz`, there are no fields";
-    assert_eq!(listed_fields(none), Some(BTreeSet::new()));
-    assert!(reading_error(error) && !reading_error("no feature F2"));
-}
-
 /// A schema advertises only a command both servers permit; a vocabulary
 /// without the command gets none.
 #[test]
@@ -254,6 +236,29 @@ fn the_schemas_agree_with_the_fields_the_api_reads() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    // A joint origin's own fields and its direction's (mitcad#5360).
+    let joint = command_schema("add_joint", &vocabulary, false).unwrap();
+    let origin = &joint["properties"]["a"];
+    for (a, schema) in [
+        (
+            json!({"geometry": "origin", "direction": {"geometry": "z"}, "zz_probe": 0}),
+            origin,
+        ),
+        (
+            json!({"geometry": "origin", "direction": {"geometry": "z", "zz_probe": 0}}),
+            &origin["properties"]["direction"],
+        ),
+    ] {
+        let probe = json!({"cmd": "add_joint", "kind": "revolute", "a": a,
+                           "b": {"geometry": "origin"}});
+        let error = refusal(&probe).unwrap();
+        let fields = schema["properties"].as_object().unwrap();
+        assert_eq!(
+            listed_fields(&error),
+            Some(fields.keys().cloned().collect()),
+            "{error}"
+        );
+    }
 }
 
 /// The form on a drawing sketch (mitcad#6233): the schema of each
@@ -395,72 +400,6 @@ fn a_placement_s_angle_takes_a_text_with_its_unit() {
     let error = refusal(&command).unwrap();
     assert!(!reading_error(&error), "{error}");
     assert!(!error.contains("transform"), "{error}");
-}
-
-/// A joint origin's `direction` (mitcad#3185) is in its schema (mitcad#5360):
-/// the origins of `add_joint` and `add_as_built_joint` list the fields the
-/// API reads in an origin and in its direction, and a command with one is
-/// read whole; the slide's line, which refuses a direction, has none.
-#[test]
-fn a_joint_origin_s_direction_is_in_its_schema() {
-    let vocabulary = live();
-    let keys = |value: &Value| -> BTreeSet<String> {
-        value["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect()
-    };
-    let add_joint = command_schema("add_joint", &vocabulary, false).unwrap();
-    let as_built = command_schema("add_as_built_joint", &vocabulary, false).unwrap();
-    let origins = [
-        &add_joint["properties"]["a"],
-        &add_joint["properties"]["b"],
-        &as_built["properties"]["origin"],
-    ];
-    for origin in origins {
-        let direction = &origin["properties"]["direction"];
-        assert_eq!(direction["required"], json!(["geometry"]), "{origin}");
-        assert_eq!(direction["additionalProperties"], json!(false));
-        assert_eq!(direction["properties"]["reverse"]["default"], json!(false));
-    }
-    let slide = &as_built["properties"]["slide_direction"];
-    assert!(slide["properties"].get("direction").is_none(), "{slide}");
-
-    // The API reads an origin's fields and its direction's as the schema
-    // lists them.
-    let origin = origins[0];
-    let probe = json!({"cmd": "add_joint", "kind": "revolute",
-                       "a": {"geometry": "origin", "direction": {"geometry": "z"}, "zz_probe": 0},
-                       "b": {"geometry": "origin"}});
-    let error = refusal(&probe).unwrap();
-    assert_eq!(listed_fields(&error), Some(keys(origin)), "{error}");
-    let probe = json!({"cmd": "add_joint", "kind": "revolute",
-                       "a": {"geometry": "origin", "direction": {"geometry": "z", "zz_probe": 0}},
-                       "b": {"geometry": "origin"}});
-    let error = refusal(&probe).unwrap();
-    assert_eq!(
-        listed_fields(&error),
-        Some(keys(&origin["properties"]["direction"])),
-        "{error}"
-    );
-
-    // A joint whose origin on a point is aimed along an axis is read whole:
-    // the empty design may refuse it, never for its fields.
-    for command in [
-        json!({"cmd": "add_joint", "kind": "revolute",
-               "a": {"occurrence": "Arm:1", "geometry": "origin",
-                     "direction": {"geometry": "z", "reverse": true}},
-               "b": {"geometry": "origin", "direction": {"geometry": "x"}}}),
-        json!({"cmd": "add_as_built_joint", "kind": "revolute", "a": "Arm:1", "b": "Base:1",
-               "origin": {"occurrence": "Arm:1", "geometry": "origin",
-                          "direction": {"geometry": "z"}}}),
-    ] {
-        if let Some(error) = refusal(&command) {
-            assert!(!reading_error(&error), "{command}: {error}");
-        }
-    }
 }
 
 /// The conditions in backticks or in parentheses of a text: `Lid == 'Yes'`.

@@ -15,6 +15,20 @@ namespace {
 // temporary file and its rename come within it.
 constexpr int kSettleMs = 400;
 
+// The folder that shows a file coming or going: its own, or, while that is
+// gone too (renamed with what is in it, mitcad#7826), the nearest above it.
+QString watchedFolder(const QString& file) {
+  QString folder = QFileInfo(file).absolutePath();
+  while (!QFileInfo(folder).isDir()) {
+    const QString above = QFileInfo(folder).absolutePath();
+    if (above == folder) {
+      return QString();
+    }
+    folder = above;
+  }
+  return folder;
+}
+
 } // namespace
 
 LinkWatcher::LinkWatcher(QObject* parent, const QString& what) : QObject(parent), m_what(what) {
@@ -23,10 +37,19 @@ LinkWatcher::LinkWatcher(QObject* parent, const QString& what) : QObject(parent)
   m_settle.setInterval(kSettleMs);
   connect(m_watcher, &QFileSystemWatcher::fileChanged, this, &LinkWatcher::touched);
   // The folder sees a file renamed over the watched one (the watch on the
-  // old file is gone then).
+  // old file is gone then), and a file that goes with a folder renamed.
   connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString& folder) {
+    const QString inside = folder.endsWith(QLatin1Char('/')) ? folder : folder + QLatin1Char('/');
     for (const QString& file : std::as_const(m_files)) {
-      if (QFileInfo(file).absolutePath() == folder && !m_watcher->files().contains(file) && QFileInfo::exists(file)) {
+      if (!file.startsWith(inside)) {
+        continue;
+      }
+      // The file's folder may be back before the file is.
+      if (const QString nearest = watchedFolder(file);
+          !nearest.isEmpty() && !m_watcher->directories().contains(nearest)) {
+        m_watcher->addPath(nearest);
+      }
+      if (m_watcher->files().contains(file) != QFileInfo::exists(file)) {
         touched(file);
       }
     }
@@ -53,7 +76,7 @@ void LinkWatcher::setFiles(const QStringList& files) {
     if (QFileInfo::exists(file)) {
       m_watcher->addPath(file);
     }
-    folders << QFileInfo(file).absolutePath();
+    folders << watchedFolder(file);
   }
   folders.removeDuplicates();
   for (const QString& folder : std::as_const(folders)) {
@@ -83,6 +106,9 @@ void LinkWatcher::settle() {
     // watcher still lists it (mitcad#5170): its watch may be on the old
     // file, which another program holds open.
     m_watcher->removePath(file);
+    if (const QString folder = watchedFolder(file); !folder.isEmpty() && !m_watcher->directories().contains(folder)) {
+      m_watcher->addPath(folder);
+    }
     if (!QFileInfo::exists(file)) {
       emit removed(file); // for now: nothing to read
       continue;

@@ -49,7 +49,7 @@ root=$(cd "$here/.." && pwd)
 UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-handle-field-focus-cases.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-handle-field-focus-cases.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver's own tick on the hidden display (mitcad#5989: 100 ms, then
 # 30 ms): the five starts' some 1000 steps (a step a tick, a drag thirteen

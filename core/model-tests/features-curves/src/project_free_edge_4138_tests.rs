@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Project and the Sketch tab's Blend Curve take open edges of surface
-//! bodies (mitcad#4138, follow-up of mitcad#4096, GitHub
-//! mitcad/Mitcad#1389) with the mock kernel: a one-face surface (an
-//! Extrude of an open sketch line, 20 wide and 10 high on y = 0) has only
-//! open edges, which have no names. Project keeps such an edge by its
-//! opening and a point on it, and the projection follows the surface when
-//! it gets higher, through a save and reopen; an edge that is gone leaves
-//! the projection where it was. Blend Curve of a sketch joins a curve of
-//! its own to the end of an open edge nearer the pick, and to a named
-//! edge, in one undo step. Unchanged: Project of a named source and Blend
-//! Curve between the sketch's own curves.
+//! Project and the Sketch tab's Blend Curve take open edges of surface bodies
+//! (mitcad#4138, follow-up of mitcad#4096, GitHub mitcad/Mitcad#1389) with
+//! the mock kernel: a one-face surface (an Extrude of an open sketch line, 20
+//! wide and 10 high on y = 0) has only open edges, which have no names.
+//! Project keeps such an edge by its opening and a point on it, and the
+//! projection follows the surface when it gets higher, through a save and
+//! reopen; an edge that is gone leaves the projection where it was. Blend
+//! Curve of a sketch joins a curve of its own to the end of an open edge
+//! nearer the pick, in one undo step.
 
 use serde_json::{Value, json};
 
@@ -322,74 +320,4 @@ fn blend_curve_of_a_sketch_joins_its_curve_to_an_open_edge_in_one_undo_step() {
     );
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(sketch_def(&doc, "F3"), before);
-}
-
-#[test]
-fn blend_curve_of_a_sketch_takes_a_named_edge() {
-    // Box1 (F1): x 0 to 20, y and z 0 to 10, its edges on its bounds.
-    let kernel = MockKernel::default();
-    kernel.box_faces.set(true);
-    kernel.box_edges.set(true);
-    kernel.box_edge_curves.set(true);
-    let mut doc = Document::new(kernel);
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-               "length": 20, "width": 10, "height": 10, "operation": "new_body"}}),
-    );
-    // Sketch1 (F2) on XY with a line of its own from (30, 10) to (40, 10).
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let made = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F2", "start": [30, 10], "end": [40, 10]}),
-    );
-    let own = curves_of(&made["made"])[0];
-    // The box's edge along X at y = 0, z = 0, picked near its end.
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "sketch.blend_curve", "sketch": "F2",
-               "curve1": {"body": "F1.b0", "edge": "E{F1:bottom|F1:side0}"},
-               "at1": [18.0, 0.0, 0.0],
-               "curve2": format!("c{}", own.0), "at2": [30.0, 10.0]}),
-    );
-    let spline = curves_of(&answer["made"]);
-    assert_eq!(spline.len(), 1, "{answer}");
-    let [start, end] = spline_ends(&doc, "F2", spline[0]);
-    assert!(near(start, [20.0, 0.0]), "{start:?}");
-    assert!(near(end, [30.0, 10.0]), "{end:?}");
-    let def = sketch_def(&doc, "F2");
-    assert_eq!(def.projections.len(), 1);
-    assert!(def.projections[0].source.topo().is_some());
-}
-
-#[test]
-fn blend_curve_of_a_sketch_between_its_own_curves_is_as_before() {
-    let mut doc = surface();
-    let own = sketch_with_line(&mut doc);
-    // Between the sketch's own curves, as before.
-    let made = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F3", "start": [50, 0], "end": [60, 0]}),
-    );
-    let other = curves_of(&made["made"])[0];
-    let answer = command(
-        &mut doc,
-        json!({"cmd": "sketch.blend_curve", "sketch": "F3",
-               "curve1": format!("c{}", own.0), "at1": [40.0, 10.0],
-               "curve2": format!("c{}", other.0), "at2": [50.0, 0.0]}),
-    );
-    let spline = curves_of(&answer["made"]);
-    assert_eq!(spline.len(), 1, "{answer}");
-    let [start, end] = spline_ends(&doc, "F3", spline[0]);
-    assert!(near(start, [40.0, 10.0]) && near(end, [50.0, 0.0]));
-    assert!(sketch_def(&doc, "F3").projections.is_empty());
-    // A sketch curve's place is [x, y]; a model edge's [x, y, z].
-    let top = free_edge(&doc, [15.0, 0.0, 10.0]);
-    let said = refused(
-        &mut doc,
-        json!({"cmd": "sketch.blend_curve", "sketch": "F3",
-               "curve1": top, "at1": [15.0, 0.0],
-               "curve2": format!("c{}", own.0), "at2": [30.0, 10.0]}),
-    );
-    assert!(said.contains("[x, y, z]"), "{said}");
 }

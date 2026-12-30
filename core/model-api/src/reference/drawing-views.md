@@ -17,7 +17,7 @@ A drawing of a component shows that component in its own coordinates and
 belongs to it: a copy of the component (Paste New, Insert Component as a
 copy) brings copies of its drawings, with their bodies and occurrences
 mapped and the parameters and tables their dimensional constraints
-([2D drafting: constraints](drafting.md#2d-drafting-constraints)), texts
+([Drafting constraints](drafting.md#drafting-constraints)), texts
 and drawing sketches read, and deleting the component deletes them. A component a feature made (a
 new-component operation, a component from bodies) that is filled into an
 existing empty component (`move_made_component`) moves its
@@ -97,14 +97,14 @@ The title block's material and mass are those of the bodies the drawing's
 views show (its component's shown bodies while it has no view). Moving,
 renumbering and duplicating sheets: [Sheets](#sheets).
 
-### What the `drawing` query gives of a drawing
+### The `drawing` query: a drawing
 
 The `drawing` query ([its entry](drawing-annotations.md); `drawing`,
 `sheet` (0), `geometry` (true), `title`, `cached` (false)) gives the
 drawing's settings ([Drawing settings](#drawing-settings)) and its
 `sheets`, each with `name`, `size`, `orientation`, `projection`, `width`,
 `height`, `title_block`, `units`, `annotations`, `template` and `views`
-(each view's fields: [What the `drawing` query gives of a view](#what-the-drawing-query-gives-of-a-view)).
+(each view's fields: [The `drawing` query: a view](#the-drawing-query-a-view)).
 The sheet asked for is drawn: each view's `box` on the sheet (null when
 it shows nothing), its `warnings` or `error` ([Views](#views)), the
 sheet's `scale` (its first base view's) and `warnings`, and with
@@ -135,7 +135,7 @@ sheet's `scale` (its first base view's) and `warnings`, and with
 With `cached` the sheet is drawn only from the projection cache
 ([How views are projected](#how-views-are-projected)).
 
-### What the `drawing` query gives of a view
+### The `drawing` query: a view
 
 Each view of a sheet (`view_json` in `core/model-api/src/drawings.rs`):
 `id`, `type`, `parent`, `parent_sheet`
@@ -221,9 +221,7 @@ that keeps what it showed when placed and an older file's view pinned),
 the tests in `core/model-drawing/src/clip.rs`; `tools/ui-drawings-test.sh`,
 `tools/ui-windows-drawings-test.ps1` (`app.ui-windows-drawings`);
 `tools/cli/drawing-keeps-content-test.cmake` (`cli.drawing_keeps_content`),
-`tools/ui-drawing-keeps-content-test.sh`,
-`tools/ui-windows-drawing-keeps-content-test.ps1`
-(`app.ui-windows-drawing-keeps-content`).
+`tools/ui-drawing-keeps-content-test.sh`.
 
 ## Drawing settings
 
@@ -319,8 +317,7 @@ Code: `core/model/src/drawing/mod.rs` (`Standard`, `Units::under`,
 `core/model-drawing/src/annotate_asme_tests.rs`,
 `core/model-api/src/annotations.rs`
 (`asme_inch_values_drop_the_unit_and_the_leading_zero`),
-`core/model-tests/drawing-views/src/standard_tests.rs`, and the UI test
-`tools/ui-scripts/drawing-standard.mitcad-ui` (Linux, Windows, macOS).
+`core/model-tests/drawing-views/src/standard_tests.rs`.
 
 ### The decimal separator
 
@@ -370,8 +367,7 @@ annotation layout's `Frame` (`separator`, beside `standard`; read by
 and weld symbols on the sheet and in the PDF, SVG, DXF and DWG), the
 layout's `the_limits_take_the_drawings_decimal_separator` and
 `sizes_and_lengths_take_the_drawings_decimal_separator`, the api's
-`a_drawing_with_a_decimal_comma_writes_its_numbers_with_it`,
-`tools/ui-drawing-decimal-separator-test.sh`.
+`a_drawing_with_a_decimal_comma_writes_its_numbers_with_it`.
 
 ### Paper units
 
@@ -617,8 +613,8 @@ for none, as in the built-in and the imported templates), "margins":
 when left out, below), "zones" (false when left out, [A sheet's
 zones](#a-sheets-zones)), "title_block": {"width", "height", "lines": [[x0,
 y0, x1, y1], …] (a line of a Width, Pattern or Pattern Scale of its own
-an object, [Title block lines' Width, Pattern and Pattern
-Scale](#title-block-lines-width-pattern-and-pattern-scale)), "fields": [{"label", "text", "at": [x, y], "size": [w,
+an object, [Title block lines' Width and
+Pattern](#title-block-lines-width-and-pattern)), "fields": [{"label", "text", "at": [x, y], "size": [w,
 h], "height"}], "images" (below), "projection_symbol": [x, y]},
 "revision_table": {"rows": 4}}`, lengths in mm from the block's lower left
 corner; the id is the file's name. A template file may be 16 MB. A
@@ -709,7 +705,7 @@ model's; `save_drawing_template`, `import_drawing_template` and
 and revisions are saved, undone, compared and copied with a component's
 drawings as the rest of a drawing.
 
-### Templates without a frame or a title block
+### Templates without frame or title block
 
 A template has two options, `show_frame` and `show_title_block`, both
 true when left out; the file leaves them out while they are true, so a
@@ -957,9 +953,7 @@ check), no name, and saving without a library or to a library other than
   refused files leave the library as it was.
 - `tools/ui-drawings-test.sh` (the ISO template chosen in Create Drawing,
   the title block's material following the body's, a revision added and
-  exported), `tools/ui-drawing-title-block-test.sh`,
-  `tools/ui-drawing-blank-sheet-test.sh` and
-  `app.ui-windows-drawing-blank-sheet`.
+  exported), `tools/ui-drawing-title-block-test.sh`.
 
 ## Copying and pasting drawing items
 
@@ -1040,8 +1034,7 @@ words; a cut sheet), `core/model-tests/drawing/src/paste_elsewhere_3893_tests.rs
 into another drawing with its ids in one undo step; a projected view
 without its parent and a datum label without its view refused although
 the other drawing has a view 1; from another design notes and lines
-pasted, a view refused) and `linked_view_tests.rs`
-(`a_linked_view_is_copied_and_pasted_with_a_fresh_id`).
+pasted, a view refused).
 
 ## The drawing book
 
@@ -1162,10 +1155,7 @@ Parts](manufacturing.md)), `[{nest, name, sheet,
 key}]` for each copy of a body of its components, `[]` when none is
 nested. Tests: `cli.build_panel_nest`
 (`tools/cli/tests/build_panel_nest.json`: a sheet on a joist nested on a
-2440 x 1220 stock, on the geometry kernel),
-`core/model-tests/build-timber/src/panel_joint_tests.rs`
-(`the_cut_list_names_where_a_panel_lies_on_a_nest`: `[]` without a nest;
-the mock kernel's faces of a panel are no planes to Nest Parts).
+2440 x 1220 stock, `[]` before it, on the geometry kernel).
 
 ## Views
 
@@ -1300,8 +1290,8 @@ A base view's `subject`:
   each time the view is drawn without applying the state; it follows the
   state when the state is saved again or renamed, and a state that is
   deleted leaves the view drawing what the 3D view shows, with a warning
-  ([Display States in renders, drawing views and
-  exports](app-and-agents.md#display-states-in-renders-drawing-views-and-exports)).
+  ([Display States in renders and
+  exports](app-and-agents.md#display-states-in-renders-and-exports)).
 
 **A drawing keeps what was put into it.** Visibility in the 3D view
 decides nothing a view draws: a view placed with the whole component
@@ -1370,8 +1360,14 @@ or `"assembly"`, a base view's only (another view's is its base view's:
 - `assembly`: the drawing's component's origin and axes: the view
   follows the occurrence as it moves.
 
-Left out on `add_drawing_view`: `component` for a single occurrence,
-`assembly` for the whole design or chosen bodies. `component` with
+A Flat Pattern view of a body in an occurrence (`subject`
+`{"type": "flat_pattern"}` with its `occurrence`) takes both too:
+`component` is the body's own component, however the occurrence is placed
+([Flat Pattern views](#flat-pattern-views)).
+
+Left out on `add_drawing_view`: `component` for a single occurrence and
+for a Flat Pattern given with its `occurrence`, `assembly` for the whole
+design, chosen bodies and any other Flat Pattern. `component` with
 another subject is refused: "a view is oriented in its component only
 when it shows one occurrence: choose the occurrence to show, or orient it
 in the assembly". `edit_drawing_view` that changes `subject` away from a
@@ -1814,8 +1810,7 @@ DWG as a group of its own (`view-warning`, never one of the drawing's
 annotations). The answer adds `view_warnings`, how many were drawn.
 Without it, no file carries a mark. `fillable_fields` (default true) writes
 an inspection table's blank cells as fields of the PDF's form ([Inspection
-balloons, fiducials and inspection
-tables](drawing-annotations.md#inspection-balloons-fiducials-and-inspection-tables)).
+balloons and tables](drawing-annotations.md#inspection-balloons-and-tables)).
 
 Code: `core/model/src/drawing/review_def.rs` (`SubjectScope`,
 `recorded`, `new_placements`, `reviewed`), `core/model/src/drawing/def.rs`
@@ -1928,7 +1923,14 @@ sheet's Flat Pattern parts and the DXF take it
   the view's x is the frame's x and its y the frame's y (the direction to
   the eye their cross product), so that it is the flat picture the cut
   sheet and the DXF draw, mirrored when the pattern is seen from the
-  back. Whatever `direction` `add_drawing_view` is given is replaced by it
+  back. With an `occurrence` the view is oriented in the body's own
+  component ([`frame`](#orient-in-a-base-views-frame) `component` when
+  left out): its coordinates are that component's, so that `flipped`,
+  another Seen From and a moved or turned occurrence leave the blank where
+  the component's own drawing would have it. With `frame` `assembly`, as a
+  design file's views without the field, they are the drawing's
+  component's, and the blank shifts on the sheet as the occurrence moves.
+  Whatever `direction` `add_drawing_view` is given is replaced by it
   (it is written as a given `{"toward_eye", "x_axis"}`); whenever the
   sheet is drawn it follows the pattern (a moved body, another fixed
   panel or side), and the `drawing` query's `direction` is the one it is
@@ -1996,7 +1998,9 @@ Tested by `core/model-tests/drawing-views/src/flat_pattern_view_tests.rs`
 is given, the direction edit and a projected view refused, a turned view,
 the notes off and on, refused on a view of the folded body, a wider
 sketch followed, the view kept with the reason in words under a scale and
-drawn again after it, a body that is no sheet refused in words; the back
+drawn again after it, a body that is no sheet refused in words; a body in
+turned components far from the origin, its view on the root's drawing the
+one its component's own drawing has, whatever is done to either; the back
 side and the design file round trip: `flat_pattern_flip_4696_tests.rs`),
 the CLI script
 `tools/cli/tests/drawing_flat_pattern_view.json` (an L through OCCT: its
@@ -2008,7 +2012,8 @@ again once it is suppressed), `compose.rs`'s unit test (the pens, the
 notes' words and their reading direction) and the UI tests
 `tools/ui-scripts/drawing-flat-pattern-view.mitcad-ui` on Linux, Windows
 and macOS (app/COMMANDS.md, "Base View") and
-`tools/ui-scripts/drawing-flat-pattern-commands.mitcad-ui`.
+`tools/ui-scripts/drawing-flat-pattern-component.mitcad-ui` (a component's,
+on the second sheet of the design's drawing).
 
 ### Flip: the other side of the blank
 
@@ -2488,7 +2493,7 @@ cross-section's faces those of the section view), `app.unit`
 (`drawing_tools`: the tool's and the panel's commands) and the Linux UI
 test `ui-drawing-revolved-section`.
 
-### A fillet's cut in a section through its axis
+### A fillet cut through its axis
 
 A section whose plane runs through a torus face's axis (a fillet round a
 turned part, between a bore and a shoulder; within 0.001 mm of the axis,
@@ -2642,8 +2647,8 @@ number of them; their boundaries do not overlap.
   above 0. Kept in the view's own coordinates, so it moves, scales and
   turns with the view (a turn on the sheet turns it), and follows the
   model. Its other fields: `shape`, `sketch_at` or `sketch`
-  ([Boundaries](#boundaries)) and `depth_from` ([A local section's depth
-  picked on a view across it](#a-local-sections-depth-picked-on-a-view-across-it)).
+  ([Boundaries](#boundaries)) and `depth_from` ([A local section's picked
+  depth](#a-local-sections-picked-depth)).
 - `local_sections: [ … ]`: all of them, in the same form (an empty list
   removes them).
 - `local_section_depth: {"index": k, "depth": d}`: the `k`-th one's depth;
@@ -2835,7 +2840,7 @@ again by its ids with another depth; a delete refused; a scale change;
 saved and reopened; the refusals) and `local_boundary.rs`' unit test
 `a_linked_loop_is_made_again_of_its_own_lines_and_arcs`.
 
-### A local section's depth picked on a view across it
+### A local section's picked depth
 
 A local section's depth is its value, measured from the front of what the
 view shows, or **picked on a view across it**: an edge, an axis or a
@@ -2940,7 +2945,7 @@ deleted: said on the view, cut at the depth value; each undone). The
 panel:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-local-sections-depth-picked-on-a-view-mitcad3854).
 
-### Draft past features in its way: notes on the kernel
+### Draft past features: kernel notes
 
 These two notes describe the Draft feature, not drawings; they sit here
 because the reference's move placed them with the local-section boundaries.
@@ -3067,7 +3072,7 @@ triangles over). The sheet is then drawn by the export's code
 of the bodies it shows, not those inside its breaks, and a kernel failure
 finding a body's holes is a warning of the sheet.
 
-### The projection cache and `projections` in answers
+### The projection cache in answers
 
 The cache's key is the bodies' shape versions and placements and the
 view's direction and style, never its place on the sheet: a move projects
@@ -3408,9 +3413,7 @@ box's isometric view with Hidden Edges on draws the cavity's edges with
 the hidden pen and none when off; a section view none whatever its style;
 a corner view of a parent with Hidden Edges on and a laid out isometric
 view start off; an isometric view of a file without the mark is read off,
-drawn without hidden edges and saved so; an exploded isometric view draws
-the moved part's hidden edges at its explode place, its trail line as it
-was; `stored_tests`' `isometric_views_and_sections_say_why_they_show_no_hidden_edges`) and
+drawn without hidden edges and saved so) and
 the UI test `ui-drawing-isometric-hidden-edges` (the switch enabled for an
 isometric view and drawing the hidden pen, disabled for a section view, in
 the Docked and the Floating layout).
@@ -3512,7 +3515,7 @@ double dotted line, an edge to stand out), in that view only
 `phantom` (ISO 128 type 05, the phantom line: 12, 1.5, 0.5, 1.5, 0.5,
 1.5 mm), the lines and arcs drawn by hand too (`add_drawing_annotation`,
 `edit_drawing_annotation`;
-[Lines, arcs, texts, centre patterns and edge extensions](#lines-arcs-texts-centre-patterns-and-edge-extensions)),
+[Lines, arcs, texts and centre patterns](#lines-arcs-texts-and-centre-patterns)),
 written as `width` and `pattern` in files. Pens of the `drawing` query:
 `phantom`, `phantom_thick`, `phantom_extra_thick`.
 
@@ -3523,7 +3526,7 @@ component; its own placement when left out), as a pick's is. Only the
 visible lines change width, pattern and color: hidden lines keep the
 view's dashes and ink. `shown: false` leaves what it names out of the
 view, its visible and its hidden lines
-([Hidden lines and center marks in drawing views](#hidden-lines-and-center-marks-in-drawing-views)).
+([Hidden lines and center marks](#hidden-lines-and-center-marks)).
 A view's choices are its own: its projected, section and detail views do
 not take them.
 
@@ -3583,10 +3586,8 @@ the refusals; the ranks of occurrences; the file and undo; the SVG, PDF
 and DXF exports with the DXF line types and weights),
 `core/dxf/tests/files/write.rs` (line types and weights written and read
 back, scaled, R12), `app/tests/drawing_tools.cpp` (the patterns, the
-command and the log line), `tools/ui-drawing-edge-line-test.sh` and
-`tools/ui-windows-drawing-edge-line-test.ps1`
-(`app.ui-windows-drawing-edge-line`) on the shared steps
-`tools/ui-scripts/drawing-edge-line.mitcad-ui`.
+command and the log line), `tools/ui-drawing-edge-line-test.sh` on the shared
+steps `tools/ui-scripts/drawing-edge-line.mitcad-ui`.
 
 ## Shaded drawing views
 
@@ -3831,7 +3832,7 @@ drawn when held; a balloon's preview with its number moved and its leader
 from its anchor, drawn so at the drop). The application's side:
 `app/COMMANDS-2.md`, "Shaded assembly sheets kept responsive".
 
-## Welds and cosmetic beads on drawing views
+## Welds on drawing views
 
 The [Weld](solid-features.md#weld) feature follows joint edges of any
 curve, drawing views draw its cosmetic beads, and it welds members of two
@@ -4109,7 +4110,7 @@ rename), `app/tests/drawing_tools.cpp` (the tool and its command),
 `tools/ui-drawings-test.sh` and `tools/ui-windows-drawings-test.ps1`
 (`app.ui-windows-drawings`: Model Items on a sheet of three views).
 
-## Lines, arcs, texts, centre patterns and edge extensions
+## Lines, arcs, texts and centre patterns
 
 Annotations of `add_drawing_annotation` ([its entry](drawing-annotations.md))
 that draw on the sheet or in a view without measuring the model
@@ -4274,8 +4275,10 @@ picks of `add_drawing_annotation` and the other commands given as sheet
 points. A point (an edge's end, a circle's centre, a curve's extreme
 point) is within reach 2 mm of paper from the click, an edge, a circle, a
 round face or a piece of a cut line 3 mm; picks within 0.25 mm of paper
-of one another are as near. Every pick names model topology (a body, its
-occurrence, an edge or a face by its name), so an annotation measures the
+of one another are as near. Which of them comes first, a circle or an arc
+beside a corner included: "Which comes first" under [What a click
+picks](drawing-annotations.md#what-a-click-picks). Every pick names model
+topology (a body, its occurrence, an edge or a face by its name), so an annotation measures the
 model geometry, not the lines the view draws, and follows a model edit
 that keeps the picked item's name. Picks already stored (an annotation's
 `pick` objects) resolve whatever the view draws; the rules of this
@@ -4506,11 +4509,7 @@ Tests: `core/model-tests/drawing-views/src/silhouette_tests.rs` (a quarter
 torus seen along its axis: its outer outline a radius of 70, the vertical
 dimension from its bottom edge to the top of its outline 70, then 80 when
 the bend grows, broken in words when the outline is gone; a cylinder seen
-from the side: the top of its outline as a second pick, 30 then 32),
-`tools/ui-drawing-curved-outline-test.sh` (the shared
-`tools/ui-scripts/drawing-curved-outline.mitcad-ui`, also
-`app.ui-windows-drawing-curved-outline` and
-`app.ui-macos-drawing-curved-outline`).
+from the side: the top of its outline as a second pick, 30 then 32).
 
 ### Tangent Near and Tangent Far
 
@@ -4551,9 +4550,10 @@ and the pick list.
 face a click at `at` finds (as `want` `circle`): `center` its centre (a
 pick with `point` `center`, as `want` `point` takes it); `near` and `far`
 its tangent point nearest or furthest from the other pick, `from_edge`
-else `from` as above. Refused: `Tangent Near and Tangent Far are taken
-against another pick: pick a straight edge or a point first` (neither
-given), `the other pick lies at the center: the circle has no near or far
+else `from` as above; with neither, or with `other` a round too, the pick
+keeps its side ([Near and far sides of two
+rounds](drawing-annotations.md#near-and-far-sides-of-two-rounds)).
+Refused: `the other pick lies at the center: the circle has no near or far
 side from it`, and `tangent` with `choices` (`a pick's tangent side is
 asked of one pick, not of a list`). No round there: `"pick": null`.
 
@@ -4583,7 +4583,8 @@ Code: `core/model-api/src/drawing_annotations/tangents.rs` (`Tangent`,
 far tangent points from a slanted edge, aligned and following the radius;
 the right-click menu's Center, Near and Far on a circle and on an arc that
 does not reach its far point; a horizontal edge's far tangent point, the
-top of the circle, vertical; Near and Far without another pick refused;
+top of the circle, vertical; Near and Far without another pick kept as
+sides; the circle and the arc in either order, each with its own choice;
 the circle picked first as its far and near tangent point against the
 edge picked second, an edge's stored pick none).
 
@@ -4676,19 +4677,16 @@ Code: `core/model/src/drawing/annotate_def.rs` (`ViewPick::drawn`,
 (`pattern_circle`, `pattern_span`, shared with the pattern's drawing, and
 `centerline_ends`), `core/model-api/src/drawing_annotations.rs`
 (`resolve_drawn`, `pattern_seen`, `drawn_candidates`,
-`center_mark_lines`). Tests: `core/model-drawing/src/annotate.rs`
-(`a_centre_patterns_circle_and_a_centrelines_line_are_found_for_picks`),
+`center_mark_lines`). Tests:
 `core/model-tests/drawing-views/src/bolt_circle_tests.rs` (six holes on a
 60 mm circle: the circle's diameter 60 with `B.C.` by Auto and Diameter,
 60° between neighbouring radial lines, angles with a centre mark's line,
 a centreline and an edge, both following the pattern's radius changed to
-40, broken when the pattern is deleted),
+40, broken when the pattern is deleted) and
 `core/model-tests/drawing-views/src/chosen_dimension_tests.rs`
 (`a_corner_is_dimensioned_to_a_centre_marks_line`: nothing on a mark's
 line without the mark, then the slot's centre with its line in the
-hover's items, horizontal and vertical in both orders),
-`tools/ui-drawing-bolt-circle-test.sh`, `app.ui-windows-drawing-bolt-circle`
-(`tools/ui-windows-drawing-bolt-circle-test.ps1`).
+hover's items, horizontal and vertical in both orders).
 
 ### The choices of a press held still
 
@@ -4750,8 +4748,7 @@ lines the view draws of the picked body (each a list of sheet points; an
 arc in steps of at most 10 degrees), so that the application shows which
 of bodies that meet at a corner the pick is on. `lines` is empty when the
 kernel does not say which body a line is of. Code:
-`core/model-api/src/drawing_annotations.rs` (`body_outline`). Test:
-`tools/ui-drawing-hover-body-test.sh`.
+`core/model-api/src/drawing_annotations.rs` (`body_outline`).
 
 ### Pick marks as wide as their lines
 
@@ -4768,14 +4765,13 @@ pixels (the hover) or 2.5 (a pick), and see-through so that the line shows
 under it; a point keeps its own size. Tests: `line_style_tests.rs`
 (`a_picks_mark_carries_the_pen_of_the_lines_it_lies_on`) and
 `app/tests/drawing_sheet_view.cpp` (the mark's width at two zooms and its
-pixels beside the line); pictures of a hovered and a picked edge, fitted
-and zoomed in: `tools/ui-drawing-mark-width-look.sh <dir>`.
+pixels beside the line).
 
 ### The corners a sheet shows
 
 | Query | Fields | Result |
 |---|---|---|
-| `drawing_corners` | `drawing`, `sheet` (0) | `views`: for each drawn view of the sheet its `view` and `points` (sheet mm), the ends of its edges that a click picks (`"point": "start"` or `"end"`, the same candidates as `drawing_pick`'s; on a section the ends of its cut lines' pieces too) that lie on a line the view draws as visible and that the view sees (inside a detail's circle, outside a break), each place once; a view the model could not draw is left out |
+| `drawing_corners` | `drawing`, `sheet` (0) | `views`: for each drawn view of the sheet its `view` and `points` (sheet mm), the ends of its edges that a click picks (`"point": "start"` or `"end"`, the same candidates as `drawing_pick`'s; on a section the ends of its cut lines' pieces too; and where the straight line drawn for a circle seen edge on or a round face seen from the side ends in a corner) that lie on a line the view draws as visible and that the view sees (inside a detail's circle, outside a break), each place once; a view the model could not draw is left out |
 
 The application draws them as dots while its Preferences › Display ›
 *Always show corners in drawings* is on; they are never written to a file,
@@ -4783,9 +4779,7 @@ an export or a print. Class: the model's. When the view's picks are not
 worked out yet, `drawing_corners` works them out (and the trace prints
 their build, [Picks kept between picks](#picks-kept-between-picks)).
 Tests: `core/model-tests/drawing-views/src/chosen_dimension_tests.rs`
-(`the_corners_of_a_view_are_its_visible_edge_ends`),
-`tools/ui-drawing-corners-test.sh`, `app.ui-windows-drawing-corners`
-(`tools/ui-windows-drawing-corners-test.ps1`).
+(`the_corners_of_a_view_are_its_visible_edge_ends`).
 
 ### Where a Break's clicks snap
 
@@ -4885,12 +4879,9 @@ and projections the same when kept), `drawing-views/src/pick_build_cancel_5041_t
 (`pick_cache.rs`), `cli.drawing_pick_reuse_reported` (a reported design:
 a hover asked again within its 1 s limit; it prints the build's lines of
 the view when `drawing_corners` works it out, the trace lines of the first
-hover at each corner and the slowest first pick) and
-`ui-drawing-pick-at-once-reported` (Linux, the reported design: Balloon
-and Dimension each started and an edge of the exploded view clicked at
-once, with the hang watchdog at its 5 s; [app/COMMANDS.md](../../../../app/COMMANDS.md#an-annotation-tools-first-click-on-a-large-view-at-once-mitcad5262)).
+hover at each corner and the slowest first pick).
 
-### Drawing references through a replaced component
+### References to a replaced component
 
 `replace_component` pairs the occurrences inside the replaced component
 with the replacement's ([assemblies.md](assemblies.md),
@@ -5067,8 +5058,8 @@ goes where it is given: a dimension snaps to its spacing ([Dimension
 spacing](drawing-annotations.md#dimension-spacing)), a leader to 45
 degrees, and a view goes where it is asked. A break's gap, a detail's
 Center X, Center Y and Radius and the drag of its circle never snap to the
-grid. A section's line does ([A point that slides along a line to the
-grid](#a-point-that-slides-along-a-line-to-the-grid)).
+grid. A section's line does ([A point sliding along a
+line](#a-point-sliding-along-a-line)).
 
 ### New views on the grid
 
@@ -5283,7 +5274,7 @@ answer to another point on the grid, where the command places it, with
 nothing projected again; the cache-only answer, the limit, the
 refusals).
 
-## Title block lines' Width, Pattern and Pattern Scale
+## Title block lines' Width and Pattern
 
 A line of a template's title block has the Width and the
 Pattern a line drawn on a sheet has, and a Pattern Scale of its own:
@@ -5327,7 +5318,7 @@ Tests: `model-tests/drawing` `title_block_tests.rs`
 `template_import.rs`
 (`a_block_line_takes_its_layer_s_line_type_and_weight`).
 
-## Hidden lines and center marks in drawing views
+## Hidden lines and center marks
 
 A view can leave out single lines, the lines of a body or of a
 component's bodies, and single automatic centre marks and centrelines
@@ -5402,15 +5393,13 @@ in `core/model-drawing/src/compose.rs`, `shown_marks` and
 `automatic_mark_near` in `core/model-api/src/drawing_annotations.rs`.
 Tests: `core/model-tests/drawing-views/src/line_style_tests.rs`
 (`a_hidden_edge_is_left_out_follows_the_model_and_comes_back_with_show_all_lines`,
-`a_red_line_is_red_on_the_sheet_and_in_the_exports`,
 `three_edges_take_one_choice_in_one_undo_step`,
-`one_automatic_centerline_is_hidden_while_the_others_stay`,
-`one_automatic_center_mark_is_hidden_while_the_other_stays`),
+`one_automatic_centerline_is_hidden_while_the_others_stay`),
 `app/tests/drawing_tools.cpp` (the commands the dialog and the menus
 give). The application: Edit Line… (*Show line*, *Color*, several edges
 picked with Ctrl+click), Hide on an automatic centre mark's menu, and the
 view panel's *Show All Lines* and *Show All Center Marks*
-(app/COMMANDS.md, "Hidden lines and center marks in drawing views").
+(app/COMMANDS.md, "Hidden lines and center marks").
 
 ## Model space view numbers
 
@@ -5439,7 +5428,7 @@ Code: `core/model/src/drawing/view_numbers.rs`
 `Drawing::upgrade_drafting`). Tests: `model-tests/drawing`
 `model_space_view_name_5591_tests.rs`.
 
-## A point that slides along a line to the grid
+## A point sliding along a line
 
 [`drawing_snap`](drawing-annotations.md#drawing_snap) of a `point` takes
 `slide`, a direction on the sheet (`[dx, dy]`, any length but none):
@@ -5470,8 +5459,7 @@ take the section's `line` or `path` exactly as given.
 Code: `core/model-drawing/src/grid.rs` (`slide`),
 `core/model-api/src/drawing_spacing.rs` (`snap_point`). Tests:
 `core/model-tests/drawing-views/src/grid_picks_tests.rs`
-(`a_point_slides_along_a_direction_to_the_grids_line`,
-`a_sections_line_is_edited_where_the_grid_puts_its_end_and_its_leg`). The
+(`a_point_slides_along_a_direction_to_the_grids_line`). The
 application:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#snap-to-grid-for-a-sections-line-mitcad6124).
 
@@ -5637,7 +5625,7 @@ lies wholly in a wide margin is none. A place where two fields meet is in the
 one below or on the right.
 
 The Fiducial column of an [inspection
-table](drawing-annotations.md#inspection-balloons-fiducials-and-inspection-tables)
+table](drawing-annotations.md#inspection-balloons-and-tables)
 names these fields too, also on a sheet without `zones`: there they are
 counted over the whole sheet, whatever its margins.
 
@@ -5724,8 +5712,7 @@ result says `at 1:1 the views do not fit on the sheet`. A view's command has
 Code: `view_scale`, `layout` and `without_unbounded` in
 `core/model-drawing/src/compose.rs`;
 `box_fitting_scale` in `core/model-api/src/drawings.rs`. Tests:
-`core/model-tests/drawing/src/fit_scale_6948_tests.rs`,
-`tools/ui-drawing-fit-scale-test.sh`.
+`core/model-tests/drawing/src/fit_scale_6948_tests.rs`.
 
 ## Hide one edge of a view
 

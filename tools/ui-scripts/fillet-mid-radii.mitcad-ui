@@ -41,6 +41,9 @@ wait-idle
 wait-log '^Panel Fillet row mid[.]0 stacked$' 20
 wait-log '^Panel Fillet row mid[.]1 stacked$' 20
 wait-log '^Panel Fillet inputs: none clipped$' 20
+# A list's fields are named by their labels, for screen readers (mitcad#7921).
+expect-accessible-name input_mid.0.position '^Position$'
+expect-accessible-name input_mid.1.radius '^Radius$'
 
 # The keyboard: the first row's Set typed, Tab to Position and Radius, on to
 # the second row.

@@ -97,6 +97,8 @@ export MITCAD_LOG_TIMING=1
 unset MITCAD_LOG_PICKS MITCAD_LOG_VOLUMES
 # The window of the design may come only once it is computed.
 export UI_WINDOW_WAIT=${UI_WINDOW_WAIT:-600}
+# Work folder in the build tree, large files: the unpacked reports and the designs
+# made of them, 79 MB.
 WORK=${UI_DENSE_DXF_REPORTED_WORK:-$here/../build/ui-dense-dxf-reported}
 mkdir -p "$WORK/unpacked" "$WORK/unpacked-1836"
 # Without the lock of a run stopped while reported-design.mitcad was open

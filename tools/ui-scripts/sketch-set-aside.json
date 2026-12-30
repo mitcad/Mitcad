@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A sketch shown for a feature's edit is set aside when the edit ends (mitcad#6402), tools/ui-scripts/sketch-set-aside.mitcad-ui: Sketch1 (F1) on the xy plane with two rectangles apart, 30 x 20 from the origin and 20 x 20 from (40, 0), Extrude1 (F2, F2.b0) raising the first 10 mm and Extrude2 (F3) raising it 20 mm, joined to that body."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [40, 0], "width": 20, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "join", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok"}}
+]

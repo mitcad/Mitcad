@@ -52,6 +52,7 @@ std::shared_ptr<geometry::Shape> extrude_face(rust::Str feature, const geometry:
   spec.walls2 = wall_tapers(extrusion.walls2_selected, extrusion.wall_faces2, extrusion.wall_tapers2);
   // A profile offset (mitcad#3903).
   spec.profile_offset = extrusion.profile_offset;
+  spec.direction_by_offset = extrusion.direction_by_offset;
   return geometry::extrude_face(body, spec);
 }
 

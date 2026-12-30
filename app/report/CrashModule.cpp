@@ -6,7 +6,8 @@
 // and no unhandled exception filter: the kernel tells Windows Error
 // Reporting, which loads this module into its own process (WerFault.exe)
 // while the crashed one stands still. So nothing here needs the crashed
-// process's heap, locks or stack.
+// process's heap, locks or stack. The handlers leave it a fault they cannot
+// report themselves in the same way (leaveToModule, mitcad#7667).
 //
 // Why this and not LocalDumps, which has Windows write the dump: its
 // settings are read from HKEY_LOCAL_MACHINE only, so it needs an

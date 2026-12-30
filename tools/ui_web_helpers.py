@@ -14,6 +14,9 @@ with exit code 0, so its own end does not tell.
   fault. Only where the system keeps them: apport's folder or a plain
   core_pattern, and a test the test runner tagged.
 - check(...): an error that names what was found.
+- failure(code, text): MitCad's own end in words when its run failed: its
+  exit code, a signal by its name, and the driver's failed steps
+  (mitcad#8078).
 
 SIGTERM is how the browser itself ends its GPU process at the quit, so it
 does not count there.
@@ -22,6 +25,7 @@ import mmap
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 import time
 
@@ -42,6 +46,25 @@ SIGNAL_LINES = re.compile(
     r"|^Received signal \d+"
     r"|^Component browser: a page's process ended on a signal ")
 GPU_END = re.compile(r"GPU process exited unexpectedly: exit_code=(\d+)")
+
+
+def failure(code, text):
+    """What went wrong in a run of the test driver that ended with exit code
+    `code` and the log `text`, or "" when it came to its quit with exit
+    code 0 and no failed step."""
+    failed = [line for line in text.splitlines() if line.startswith("TestDriver: FAIL")]
+    quit_reached = "TestDriver: quit" in text
+    if not code and not failed and quit_reached:
+        return ""
+    words = "MitCad ended with exit code %d" % code
+    if code < 0:
+        try:
+            words = "MitCad ended on the signal " + signal.Signals(-code).name
+        except ValueError:
+            words = "MitCad ended on the signal %d" % -code
+    # The driver ends a run at its first failed step, so its quit is not
+    # missed there.
+    return "; ".join([words, *(failed or ["no failed step" if quit_reached else "the driver did not reach its quit"])])
 
 
 def signal_ends(text, windows=os.name == "nt"):

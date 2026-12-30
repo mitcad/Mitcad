@@ -15,8 +15,7 @@
 #      are still whole at it.
 # The runner reads the widths from the log; the restart is
 # docked-command-width-restart.mitcad-ui. Run by
-# tools/ui-docked-command-width-test.sh (Linux) and
-# tools/ui-windows-docked-command-width-test.ps1 (Windows), both Docked.
+# tools/ui-docked-command-width-test.sh (Linux), both Docked.
 expect-ever '^Text and icon size: Text size 200%, Icon size 200%, ' 30
 expect-ever 'View area' 30
 wait-idle

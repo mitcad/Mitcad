@@ -20,8 +20,7 @@
 # enough is the machine's pace, so the lines are taken with and without it,
 # and no click is near the extension of a line placed before it.
 # Run in the Floating layout by tools/ui-symbols-sheet-7453-test.sh (Linux,
-# hidden Xvfb), tools/ui-windows-symbols-sheet-7453-test.ps1 (Windows) and
-# tools/ui-macos-symbols-sheet-7453-test.sh (macOS).
+# hidden Xvfb).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

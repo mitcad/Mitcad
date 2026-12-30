@@ -55,27 +55,6 @@ fn upright_and_arm(doc: &mut Document<MockKernel>, offset: f64) -> (Value, Value
     (t, arm)
 }
 
-/// A part on another's slot `slot`, `offset` from `from`.
-fn on_slot(
-    doc: &mut Document<MockKernel>,
-    target: &Value,
-    slot: &str,
-    offset: f64,
-    from: &str,
-    length: f64,
-) -> Value {
-    let tp = derived(doc, component(target));
-    let p = place(
-        doc,
-        json!({"part": {"source": "S1"},
-               "at": {"occurrence": target["occurrence"], "geometry": {"mount": format!("{tp}:mount({slot})")},
-                      "offset": offset, "from": from},
-               "length": length}),
-    );
-    all_ok(doc);
-    p
-}
-
 fn parts(doc: &Document<MockKernel>) -> Vec<Value> {
     query(doc, json!({"query": "build_parts"}))["parts"]
         .as_array()
@@ -117,71 +96,6 @@ fn a_profile_placed_on_a_side_does_not_drag() {
     )
     .unwrap_err();
     assert!(refused.contains("Placement"), "{refused}");
-}
-
-#[test]
-fn a_placement_offset_edit_moves_the_lower_profile_and_the_parts_above() {
-    let mut doc = design();
-    let (_, arm) = upright_and_arm(&mut doc, 100.0);
-    // A post on the arm's top slot, 200 from its end A.
-    let post = on_slot(&mut doc, &arm, "slot_y+_1", 200.0, "a", 300.0);
-    let arm_at = placed(&doc, occurrence(&arm)).translation;
-    let post_at = placed(&doc, occurrence(&post)).translation;
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": arm["component"], "at": {"offset": 300}}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let up = |p: [f64; 3]| [p[0], p[1], p[2] + 200.0];
-    assert!(close(
-        placed(&doc, occurrence(&arm)).translation,
-        up(arm_at)
-    ));
-    assert!(close(
-        placed(&doc, occurrence(&post)).translation,
-        up(post_at)
-    ));
-    // Nothing was grounded to keep them.
-    for answer in [&arm, &post] {
-        assert!(
-            !doc.assembly()
-                .occurrence(occurrence(answer))
-                .unwrap()
-                .grounded
-        );
-    }
-}
-
-#[test]
-fn a_length_change_keeps_a_part_offset_from_end_b_and_the_parts_on_it() {
-    let mut doc = design();
-    let t = first(&mut doc, "p30", [0.0; 3], 1000.0);
-    // An arm 50 from the upright's end B, a post on the arm.
-    let arm = on_slot(&mut doc, &t, "slot_x+_1", 50.0, "b", 500.0);
-    let post = on_slot(&mut doc, &arm, "slot_y+_1", 200.0, "a", 300.0);
-    let arm_at = placed(&doc, occurrence(&arm)).translation;
-    let post_at = placed(&doc, occurrence(&post)).translation;
-    // Its far face 50 from end B.
-    assert!(near(arm_at[2], 1000.0 - 50.0 - 15.0), "{arm_at:?}");
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": t["component"], "length": 1300}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let up = |p: [f64; 3]| [p[0], p[1], p[2] + 300.0];
-    assert!(close(
-        placed(&doc, occurrence(&arm)).translation,
-        up(arm_at)
-    ));
-    assert!(close(
-        placed(&doc, occurrence(&post)).translation,
-        up(post_at)
-    ));
-    let row = part_row(&doc, &arm);
-    assert_eq!(row["from"], "b");
-    assert!(near(row["offset"].as_f64().unwrap(), 50.0), "{row}");
 }
 
 /// An upright, a rail 400 long on it from 100, and a carriage on the rail

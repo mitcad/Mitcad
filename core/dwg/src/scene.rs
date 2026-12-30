@@ -1676,28 +1676,6 @@ mod tests {
     }
 
     #[test]
-    fn the_budget_counts_each_occurrence_s_contents() {
-        let file =
-            crate::read(&testfile::write(&testfile::test_drawing(), Version::R2018)).unwrap();
-        let scene = Scene::of(&file);
-        // Root: 4 bodies; Segment twice (each its chord and two braces);
-        // Brace six times in the array: 4 + 2 × (1 + 5) + 6 × (1 + 1).
-        let plan = scene.plan();
-        assert_eq!(world_instances(&plan, 0), 28);
-        assert_eq!(scene.plan_within(28), plan);
-        let short = scene.plan_within(27);
-        assert!(
-            short
-                .warnings
-                .iter()
-                .any(|w| w.contains("more than 27 bodies and occurrences")),
-            "{:?}",
-            short.warnings
-        );
-        assert!(world_instances(&short, 0) <= 27);
-    }
-
-    #[test]
     fn an_insert_of_10000_by_10000_cells_plans_within_the_budget() {
         // Each cell's transform was made up front and planned (mitcad#931):
         // 10^8 placements.

@@ -20,6 +20,17 @@
 # again: a pocket cut into its first compartment's floor stays when the
 # bin gets wider, and Wall Thickness typed and cleared (edits.json).
 #
+# The bin with a hinged lid (mitcad#7933): opened, its lid turned, its
+# hinge's gaps and its latch's overlap measured, configured and refused
+# (lidded-bin.json); set to 6 x 6 cells, the time told (lidded-6x6.json);
+# on a baseplate, in the carry case and under another bin
+# (lidded-placed.json); its lid driven, dragged and played in front of
+# another (lidded-moved.json); and sent to the slicer as
+# one 3MF (lidded-export.json, read by gridfinity-lidded-bin-3mf.py); at the
+# very end the library is committed and fetched and a lidded bin inserted
+# from it, which is one row of the bill of materials.
+# First of all, the scripts in the repository are what generate.py writes.
+#
 # cmake -DCLI=<mitcad-cli> -DPYTHON=<python3> -DLIBRARIES=<tools/libraries> -DSCRIPTS=<tools/cli/tests/gridfinity>
 #       -DWORK=<folder> -P gridfinity-library-test.cmake
 
@@ -49,7 +60,24 @@ file(MAKE_DIRECTORY "${WORK}")
 file(WRITE "${WORK}/gitconfig" "")
 set(here "${WORK}")
 
-# The library: the four designs built from their scripts, without previews.
+# The designs' scripts are generated: each is what generate.py writes, so that
+# none is edited by hand and a change of the generator for one design leaves
+# the others' as they are (mitcad#7933).
+execute_process(COMMAND "${PYTHON}" "${LIBRARIES}/gridfinity/generate.py" "${WORK}/generated"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "generate.py failed (${status}):\n${out}${err}")
+endif()
+foreach(id gridfinity-bin gridfinity-baseplate gridfinity-drawer gridfinity-case gridfinity-lidded-bin)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol "${WORK}/generated/${id}.json"
+                          "${LIBRARIES}/gridfinity/${id}.json" RESULT_VARIABLE status OUTPUT_QUIET ERROR_QUIET)
+  if(NOT status EQUAL 0)
+    message(FATAL_ERROR "tools/libraries/gridfinity/${id}.json is not what generate.py writes "
+                        "(${WORK}/generated/${id}.json): edit the generator and run it, not the script")
+  endif()
+endforeach()
+
+# The library: the five designs built from their scripts, without previews.
 cli(ok library init "${library}" --id test-gridfinity --name "Gridfinity test")
 execute_process(COMMAND "${PYTHON}" "${LIBRARIES}/script_designs.py" --cli "${CLI}" --out "${library}"
                         --designs "${LIBRARIES}/gridfinity" --work "${WORK}" --no-render
@@ -57,7 +85,7 @@ execute_process(COMMAND "${PYTHON}" "${LIBRARIES}/script_designs.py" --cli "${CL
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "script_designs.py failed (${status}):\n${out}${err}")
 endif()
-foreach(id gridfinity-bin gridfinity-baseplate gridfinity-drawer gridfinity-case)
+foreach(id gridfinity-bin gridfinity-baseplate gridfinity-drawer gridfinity-case gridfinity-lidded-bin)
   if(NOT out MATCHES "made ${id} ")
     message(FATAL_ERROR "script_designs.py did not make ${id}:\n${out}${err}")
   endif()
@@ -66,7 +94,7 @@ foreach(id gridfinity-bin gridfinity-baseplate gridfinity-drawer gridfinity-case
   endif()
 endforeach()
 cli(ok library check "${library}")
-if(NOT out MATCHES "4 components, no errors")
+if(NOT out MATCHES "5 components, no errors")
   message(FATAL_ERROR "the library's check:\n${out}")
 endif()
 file(READ "${library}/mitcad-library.json" manifest)
@@ -82,7 +110,7 @@ endforeach()
 
 # The designs opened and configured.
 foreach(pair "bins;gridfinity-bin" "baseplate;gridfinity-baseplate" "drawer;gridfinity-drawer"
-             "case;gridfinity-case")
+             "case;gridfinity-case" "lidded-bin;gridfinity-lidded-bin")
   list(GET pair 0 script)
   list(GET pair 1 id)
   cli(ok run "${SCRIPTS}/${script}.json" --open "${designs}/${id}.mitcad")
@@ -117,12 +145,32 @@ foreach(script baseplate-7x6 baseplate-7x6-holes)
   message(STATUS "gridfinity library: ${script}.json in ${total_ms} ms (limit ${recompute_limit_ms} ms)")
 endforeach()
 
+# The time to change the lidded bin's size at 6 x 6 cells (mitcad#7933),
+# told and not limited here: the check compares a test's time with its
+# earlier runs'.
+cli(ok run "${SCRIPTS}/lidded-6x6.json" --open "${designs}/gridfinity-lidded-bin.mitcad" --timings)
+string(REGEX MATCH "Timing steps\\[[0-9]+\\] [^\n]*configure[^\n]*: [0-9]+\\.[0-9]+ ms" step "${out}")
+message(STATUS "gridfinity library: the lidded bin set to 6 x 6 cells: ${step}")
+
 # Bins stacked, placed and seated, linked from the library's folder.
 set(here "${designs}")
 cli(ok run "${SCRIPTS}/seated.json")
 cli(ok run "${SCRIPTS}/place.json")
 cli(ok run "${SCRIPTS}/case-seated.json")
 cli(ok run "${SCRIPTS}/on-face.json")
+cli(ok run "${SCRIPTS}/lidded-placed.json")
+cli(ok run "${SCRIPTS}/lidded-moved.json")
+
+# The lidded bin For Printing in a 3MF two levels up from the designs, the
+# bin and the lid in their places on the bed (mitcad#7933).
+cli(ok run "${SCRIPTS}/lidded-export.json")
+execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/gridfinity-lidded-bin-3mf.py"
+                        "${WORK}/gridfinity-lidded-bin.3mf"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "the lidded bin's 3MF:\n${out}${err}")
+endif()
+message(STATUS "gridfinity library: ${out}")
 
 # The kit on a print plate per component, in one 3MF two levels up from the
 # designs (export.json): four plates of one object each.
@@ -155,4 +203,29 @@ endforeach()
 
 # The bin design edited (edits.json), opened from the library's folder.
 cli(ok run "${SCRIPTS}/edits.json" --open "${designs}/gridfinity-bin.mitcad")
+
+# The library committed, tagged and fetched, as a published one is: a lidded
+# bin inserted from it is one row in the bill of materials, named by its
+# options, not a bin and a lid (mitcad#7933).
+set(here "${WORK}")
+set(ENV{MITCAD_LIBRARIES_DIR} "${WORK}/cache")
+find_package(Git REQUIRED)
+foreach(arguments "init;-q" "add;-A" "commit;-q;-m;Gridfinity designs" "tag;v1.0.0")
+  execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${library}" -c user.name=T -c user.email=t@example.invalid
+                          -c commit.gpgsign=false ${arguments}
+                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(NOT status EQUAL 0)
+    message(FATAL_ERROR "git ${arguments} failed (${status}):\n${out}${err}")
+  endif()
+endforeach()
+cli(ok library fetch "${library}")
+file(WRITE "${WORK}/lidded-parts-list.json" "[
+  {\"cmd\": \"insert_component\", \"library\": {\"id\": \"test-gridfinity\", \"url\": \"${library}\",
+   \"rev\": \"v1.0.0\", \"component\": \"gridfinity-lidded-bin\"}, \"parameters\": {\"Width\": \"1\", \"Height\": \"4\"}},
+  {\"expect\": {\"query\": {\"query\": \"parts_list\", \"view\": \"parts\"},
+               \"result\": {\"rows\": [{\"designation\": \"Gridfinity Lidded Bin 1x1x4\", \"quantity\": 1}]}}},
+  {\"expect\": {\"query\": {\"query\": \"parts_list\", \"view\": \"structured\"},
+               \"result\": {\"rows\": [{\"designation\": \"Gridfinity Lidded Bin 1x1x4\", \"quantity\": 1}]}}}
+]")
+cli(ok run "${WORK}/lidded-parts-list.json")
 message(STATUS "gridfinity library: ok")

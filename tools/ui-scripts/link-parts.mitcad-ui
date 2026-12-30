@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Linked parts of a design (mitcad#2130, GitHub mitcad/Mitcad#479), the
 # shared input script of tools/ui-link-parts-test.sh (Linux),
-# tools/ui-windows-link-parts-test.ps1 (Windows) and
-# tools/ui-macos-link-parts-test.sh (macOS), on an empty design
-# (link-parts-holder.json) saved beside the design it links parts of
-# (link-parts-source.json: Bracket:1 and Bracket:2, one component placed
-# twice, 500 mm3 each, and Board:1, 800 mm3). The runners put the absolute
-# path of that design (forward slashes) in place of @SOURCE@ in a copy of
-# this script. ASCII only: the Windows runner writes the copy as ASCII.
+# on an empty design (link-parts-holder.json) saved beside the design it links
+# parts of (link-parts-source.json: Bracket:1 and Bracket:2, one component
+# placed twice, 500 mm3 each, and Board:1, 800 mm3). The runners put the
+# absolute path of that design (forward slashes) in place of @SOURCE@ in a copy
+# of this script. ASCII only: the Windows runner writes the copy as ASCII.
 #   1. Insert Component of the design, Linked > Choose parts..., Bracket:1
 #      ticked: the link holds Bracket:1's body alone.
 #   2. Choose Linked Parts... from the linked component's browser row

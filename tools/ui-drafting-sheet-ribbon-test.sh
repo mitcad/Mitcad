@@ -7,21 +7,18 @@
 # check-all sources: tools/ui-scripts/drafting-sheet-ribbon.mitcad-ui tools/ui-scripts/drafting-sheet-ribbon.json
 # check-all sources: tools/ui-scripts/drafting-sheet-ribbon-docked.mitcad-ui
 # The Drafting tab beside the Drawing tab on a sheet (mitcad#6208) through
-# the real UI, the shared input scripts (also run by
-# tools/ui-windows-drafting-sheet-ribbon-test.ps1 and
-# tools/ui-macos-drafting-sheet-ribbon-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-sheet-ribbon.json):
-# tools/ui-scripts/drafting-sheet-ribbon.mitcad-ui in the Floating layout
-# (both tabs, the 2D tools on the paper, Dimension at true size, the tab
-# kept from sheet to sheet and after a drawing sketch, the Model tab's
-# Drafting alone) and drafting-sheet-ribbon-docked.mitcad-ui in the Docked
-# one. Both fit the tab into a 1024 px wide window with its labels and save
-# pictures of both tabs, light and dark, into the test's folder
-# (MITCAD_UI_LOG_DIR when check-all gives one). Two starts: the layout is
-# chosen at the start.
-# Dark and Light are chosen in Preferences, MitCad's own dark palette where
-# the platform theme has none: not Qt's GTK theme, whose wider font would
-# measure the fit in another font than ui-drawing-ribbon-fit-test.sh does.
+# the real UI, the shared input scripts on the design that mitcad-cli makes
+# (tools/ui-scripts/drafting-sheet-ribbon.json):
+# tools/ui-scripts/drafting-sheet-ribbon.mitcad-ui in the Floating layout (both
+# tabs, the 2D tools on the paper, Dimension at true size, the tab kept from
+# sheet to sheet and after a drawing sketch, the Model tab's Drafting alone)
+# and drafting-sheet-ribbon-docked.mitcad-ui in the Docked one. Both fit the
+# tab into a 1024 px wide window with its labels and save pictures of both
+# tabs, light and dark, into the test's folder (MITCAD_UI_LOG_DIR when
+# check-all gives one). Two starts: the layout is chosen at the start. Dark and
+# Light are chosen in Preferences, MitCad's own dark palette where the platform
+# theme has none: not Qt's GTK theme, whose wider font would measure the fit in
+# another font than ui-drawing-ribbon-fit-test.sh does.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-sheet-ribbon-test.sh
@@ -31,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-sheet-ribbon.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-sheet-ribbon.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 unset QT_QPA_PLATFORMTHEME GTK_THEME MITCAD_TEST_COLOR_SCHEME
 "$cli" run "$here/ui-scripts/drafting-sheet-ribbon.json" --save "$work/drafting.mitcad" || exit 1

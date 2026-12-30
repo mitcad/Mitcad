@@ -1,0 +1,735 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two chamfers meeting at a round boss (mitcad#7537).
+
+A round boss with a web beside it and a channel cut along the web up to the
+boss: the channel's rim (convex) and the upright edge at its end (concave)
+chamfered together. The solid does not depend on where the boss's seam lies,
+the result did: valid with the seam at 0 or 270 degrees, refused at 90 and 180
+(since 7354 a body that is not valid), another body where the channel's end is
+not merged with the boss's side, and refused on a conical boss. Three causes,
+all in the corner of one chamfer OnSame (the upright edge) and one OnDiff (the
+rim). Roundings, which come to the same corner, are as before.
+
+- With the seam at 90 or 180 degrees one half of the channel's end is a face of
+  its own beside the boss's side, on the same surface, and the smooth edge
+  between the two ends at the corner. PerformMoreThreeCorner counted it: four
+  edges, so not the corner of OnSame and OnDiff, which has three. And as it runs
+  on tangent to the arc between the web's top and the boss, the two were taken
+  for two tangent living edges, whose plate goes to the vertex: a body 2.1 mm3
+  too large. The smooth edge is now taken out of the corner
+  (ChFi3d_FaceBesideArc, new): the corner is that of the three edges on the face
+  beside, the arc's curve there ChFi3d_ArcOnSameSurface's, and the stretch of
+  the arc that the rim's chamfer takes from the web's top becomes an edge between
+  the two faces. The vertex stays, the smooth edge's end, so the chamfered edges
+  are cut there. (Where the two faces share one surface object the edge was taken
+  for a seam too, which refused the corner: 7354.)
+
+- On a cone the upright edge's chamfer is walked and ends at the vertex, its
+  contact on the boss's side on no edge: PerformTwoCornerbyInter gave up. On a
+  cylinder that contact was prolonged up to the boss's far rim, an edge, and only
+  so did the corner come to PerformMoreThreeCorner. It comes there now with the
+  OnSame chamfer's contact on no edge too: the corner cuts the chamfer short of
+  that end. There the arc is cut at the OnDiff chamfer's end also where the other
+  contact lies farther from the vertex; it stayed whole otherwise.
+
+- The plate that closed the corner was held tangent to both chamfers, whose
+  sections meet at a sharp angle: it came out wavy, 0.10 mm3 off at 1.5 and 1.5,
+  0.50 at 0.5 and 3, and differently with the seam. The two sections are straight
+  and share an end, so they lie in one plane: the corner is now that plane, its
+  border the plane's section with the boss (PlaneOfTwoChamfers, new; the plane as
+  the corner's surface is 2306's CornerPlane). Its volumes are the exact ones.
+
+The tolerances are the walk's: ten times tolapp3d (1e-4 mm as MitCad builds) for
+points on the plane and the border's ends, as everywhere in these corners.
+
+Not covered: a rim's chamfer so wide beside the upright one that its straight
+section runs through the boss (3 and 0.5 at a radius of 10: 0.015 mm deep, 0.09
+on the cone). The border would cross that section, so there is no such plane. A
+corner of three edges with both chamfers' ends on edges keeps its plate there, as
+before. The others are refused; the plate to the vertex gave them a body that is
+not valid, or one 5 mm3 too large where the faces are not merged.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, "7537".
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 9eefcbff..b5609216 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -523,6 +523,19 @@ occ::handle<TopOpeBRepDS_CurvePointInterference> ChFi3d_FilVertexInDS(const TopA
+                                                                       const int                Ip,
+                                                                       const double             Par);
+ 
++//! At the corner's vertex theVtx: the face theBeside that goes on from theFace
++//! on theFace's own surface across a smooth edge theSmooth ending there, and
++//! the curve on theBeside of theArc, an edge of theFace alone that ends there
++//! too. False where there is none.
++bool ChFi3d_FaceBesideArc(const TopoDS_Face&         theFace,
++                          const TopoDS_Edge&         theArc,
++                          const TopoDS_Vertex&       theVtx,
++                          const ChFiDS_Map&          theEFMap,
++                          const ChFiDS_Map&          theVEMap,
++                          TopoDS_Edge&               theSmooth,
++                          TopoDS_Face&               theBeside,
++                          occ::handle<Geom2d_Curve>& theArcOnBeside);
++
+ void ChFi3d_FilDS(const int                         SolidIndex,
+                   const occ::handle<ChFiDS_Stripe>& CorDat,
+                   TopOpeBRepDS_DataStructure&       DStr,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 87fa323e..7d2c37b0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -170,6 +170,8 @@ extern void   ChFi3d_ResultChron(OSD_Chronometer& ch, double& time);
+ #include <Extrema_ExtCS.hxx>
+ #include <Extrema_POnSurf.hxx>
+ 
++#include <utility>
++
+ static double recadre(const double p,
+                       const double ref,
+                       const bool   isfirst,
+@@ -1225,6 +1227,53 @@ static occ::handle<Geom2d_Curve> ChFi3d_ArcOnSameSurface(const TopoDS_Edge&   E,
+   return C2d;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_FaceBesideArc
++// purpose  : (mitcad#7537) The end of a corner in two faces of one surface:
++//            theFace, which holds the arc a blend ends on, and theBeside,
++//            across a smooth edge that ends at the corner's vertex.
++//=======================================================================
++
++bool ChFi3d_FaceBesideArc(const TopoDS_Face&         theFace,
++                          const TopoDS_Edge&         theArc,
++                          const TopoDS_Vertex&       theVtx,
++                          const ChFiDS_Map&          theEFMap,
++                          const ChFiDS_Map&          theVEMap,
++                          TopoDS_Edge&               theSmooth,
++                          TopoDS_Face&               theBeside,
++                          occ::handle<Geom2d_Curve>& theArcOnBeside)
++{
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(theVEMap(theVtx)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(itE.Value());
++    if (anE.IsSame(theArc) || BRep_Tool::Degenerated(anE) || !theEFMap.Contains(anE))
++    {
++      continue;
++    }
++    TopoDS_Face aF, aBeside;
++    ChFi3d_edge_common_faces(theEFMap(anE), aF, aBeside);
++    if (!aF.IsSame(theFace))
++    {
++      std::swap(aF, aBeside);
++    }
++    if (!aF.IsSame(theFace) || aBeside.IsNull() || aBeside.IsSame(theFace)
++        || !ChFi3d::IsTangentFaces(anE, aF, aBeside))
++    {
++      continue;
++    }
++    const occ::handle<Geom2d_Curve> aPC = ChFi3d_ArcOnSameSurface(theArc, aBeside, theVtx);
++    if (aPC.IsNull())
++    {
++      continue;
++    }
++    theSmooth      = anE;
++    theBeside      = aBeside;
++    theArcOnBeside = aPC;
++    return true;
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : ChFi3d_ArcRunOnFace
+ // purpose  : (mitcad#6582) The curve Pc of an edge on its face F where the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 3bcb00fb..0ec051d4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -28,6 +28,7 @@
+ #include <NCollection_HSequence.hxx>
+ #include <ChFiDS_Stripe.hxx>
+ #include <NCollection_List.hxx>
++#include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <Extrema_ExtPC.hxx>
+@@ -1621,6 +1622,29 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+   ChFiDS_CommonPoint& CPF      = aRunOn == 1 ? CP1 : CP2;
+   ChFiDS_CommonPoint& CPO      = aRunOn == 1 ? CP2 : CP1;
+   const bool          aOffArc  = aRunOn != 0 && CPF.IsOnArc() && !CPO.IsOnArc();
++  // (A chamfer's end OnSame: its contact on the face that goes on past the
++  // vertex, the third edge being the other chamfer's, ends on that face on no
++  // edge where the chamfer is walked, as on a conical boss. On a round one it
++  // was prolonged up to the boss's far rim, and so came to the corner below.
++  // The corner cuts both chamfers where their contacts on the common face
++  // cross, short of that end, mitcad#7537.)
++  if (!aOffArc && CP1.IsOnArc() != CP2.IsOnArc()
++      && !occ::down_cast<ChFiDS_ChamfSpine>(Corner1->Spine()).IsNull()
++      && !occ::down_cast<ChFiDS_ChamfSpine>(Corner2->Spine()).IsNull()
++      && NumberOfSharpEdgesAt(Vtx) == 3)
++  {
++    const auto aStatus = [](const occ::handle<ChFiDS_Stripe>& theStripe, const bool theIsFirst) {
++      return theIsFirst ? theStripe->Spine()->FirstStatus() : theStripe->Spine()->LastStatus();
++    };
++    const ChFiDS_State aOn  = CP1.IsOnArc() ? aStatus(Corner1, isfirst1) : aStatus(Corner2, isfirst2);
++    const ChFiDS_State aOff = CP1.IsOnArc() ? aStatus(Corner2, isfirst2) : aStatus(Corner1, isfirst1);
++    if (aOn == ChFiDS_OnDiff && aOff == ChFiDS_OnSame)
++    {
++      done = true;
++      PerformMoreThreeCorner(Index, 2);
++      return done;
++    }
++  }
+   if (!aOffArc && (!CP1.IsOnArc() || !CP2.IsOnArc()))
+   {
+ #ifdef OCCT_DEBUG
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 1558457a..1115f991 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -60,6 +60,7 @@
+ #include <ChFiDS_Regul.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
++#include <ElSLib.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_SphericalSurface.hxx>
+@@ -1837,6 +1838,121 @@ static bool SectionsOfChamfersInOnePlane(
+   return aPlanar;
+ }
+ 
++//=======================================================================
++// function : PlaneOfTwoChamfers
++// purpose  : (mitcad#7537) The corner of two chamfers, OnSame and OnDiff,
++//           whose contacts meet on the face between them: their sections
++//           there, two straight segments that share an end, lie in one
++//           plane. theEnds: the first section's ends, then the second's.
++//           The corner is that plane, and its border on the third face,
++//           theSurf, the section of the two from thePar1 to thePar2, points
++//           of theSurf at the sections' other ends: theC3d, theC2d,
++//           theReached its tolerance. False where the ends are on one line,
++//           no such section is found within theTol, or it crosses one of the
++//           two sections.
++//=======================================================================
++
++static bool PlaneOfTwoChamfers(const NCollection_Sequence<gp_Pnt>& theEnds,
++                               const occ::handle<Geom_Surface>&    theSurf,
++                               const gp_Pnt2d&                     thePar1,
++                               const gp_Pnt2d&                     thePar2,
++                               const double                        theTol,
++                               const double                        theTol2d,
++                               occ::handle<Geom_Curve>&            theC3d,
++                               occ::handle<Geom2d_Curve>&          theC2d,
++                               double&                             theReached)
++{
++  const gp_Pnt aP1 = theSurf->Value(thePar1.X(), thePar1.Y());
++  const gp_Pnt aP2 = theSurf->Value(thePar2.X(), thePar2.Y());
++  gp_Pnt       anApex;
++  double       aFar = 0.;
++  for (int k = 1; k <= theEnds.Length(); k++)
++  {
++    const double aD = std::min(theEnds.Value(k).Distance(aP1), theEnds.Value(k).Distance(aP2));
++    if (aD > aFar)
++    {
++      aFar   = aD;
++      anApex = theEnds.Value(k);
++    }
++  }
++  const gp_Vec aN = gp_Vec(anApex, aP1).Crossed(gp_Vec(anApex, aP2));
++  if (aN.Magnitude() <= theTol * std::max(anApex.Distance(aP1), anApex.Distance(aP2)))
++  {
++    return false;
++  }
++  const gp_Pln aPln(anApex, gp_Dir(aN));
++  for (int k = 1; k <= theEnds.Length(); k++)
++  {
++    if (aPln.Distance(theEnds.Value(k)) > theTol)
++    {
++      return false;
++    }
++  }
++  // Both about the corner, a round face over its whole turn.
++  const double aReach = 10. * std::max(anApex.Distance(aP1), anApex.Distance(aP2));
++  const occ::handle<GeomAdaptor_Surface> aHP =
++    new GeomAdaptor_Surface(new Geom_Plane(aPln), -aReach, aReach, -aReach, aReach);
++  occ::handle<GeomAdaptor_Surface> aHS   = new GeomAdaptor_Surface(theSurf);
++  const GeomAbs_SurfaceType        aType = aHS->GetType();
++  if (aType == GeomAbs_Cylinder || aType == GeomAbs_Cone)
++  {
++    const double aMid = 0.5 * (thePar1.X() + thePar2.X());
++    aHS               = new GeomAdaptor_Surface(theSurf,
++                                  aMid - M_PI,
++                                  aMid + M_PI,
++                                  std::min(thePar1.Y(), thePar2.Y()) - aReach,
++                                  std::max(thePar1.Y(), thePar2.Y()) + aReach);
++  }
++  NCollection_Array1<double> aDeb(1, 4), aFin(1, 4);
++  ElSLib::Parameters(aPln, aP1, aDeb(1), aDeb(2));
++  ElSLib::Parameters(aPln, aP2, aFin(1), aFin(2));
++  aDeb(3) = thePar1.X();
++  aDeb(4) = thePar1.Y();
++  aFin(3) = thePar2.X();
++  aFin(4) = thePar2.Y();
++  occ::handle<Geom2d_Curve> aPcPlane;
++  if (!ChFi3d_ComputeCurves(aHP, aHS, aDeb, aFin, theC3d, aPcPlane, theC2d, theTol, theTol2d, theReached, false)
++      || theC3d.IsNull() || theC2d.IsNull())
++  {
++    return false;
++  }
++  // (From the one point to the other, in the period of the two.)
++  const double   f = theC3d->FirstParameter(), l = theC3d->LastParameter();
++  const gp_Pnt2d aUV = theC2d->Value(f);
++  gp_Vec2d       aShift(0., 0.);
++  if (theSurf->IsUPeriodic())
++  {
++    aShift.SetX(theSurf->UPeriod() * std::round((thePar1.X() - aUV.X()) / theSurf->UPeriod()));
++  }
++  if (theSurf->IsVPeriodic())
++  {
++    aShift.SetY(theSurf->VPeriod() * std::round((thePar1.Y() - aUV.Y()) / theSurf->VPeriod()));
++  }
++  theC2d = new Geom2d_TrimmedCurve(occ::down_cast<Geom2d_Curve>(theC2d->Translated(aShift)), f, l);
++  const gp_Pnt2d aUV1 = theC2d->Value(f), aUV2 = theC2d->Value(l);
++  if (theReached > theTol || theC3d->Value(f).Distance(aP1) > theTol || theC3d->Value(l).Distance(aP2) > theTol
++      || theSurf->Value(aUV1.X(), aUV1.Y()).Distance(aP1) > theTol
++      || theSurf->Value(aUV2.X(), aUV2.Y()).Distance(aP2) > theTol)
++  {
++    return false;
++  }
++  // The border keeps between the two sections, leaving each at its end: a
++  // section that runs into theSurf (a wide chamfer of the rim beside a small
++  // boss) crosses it, and bounds no corner with it.
++  const gp_Vec a1(anApex, aP1), a2(anApex, aP2);
++  gp_Pnt       aP;
++  gp_Vec       aD1, aD2;
++  theC3d->D1(f, aP, aD1);
++  theC3d->D1(l, aP, aD2);
++  bool isBetween = a1.Crossed(aD1).Dot(aN) > 0. && a2.Crossed(aD2).Dot(aN) > 0.;
++  for (int k = 1; k < 32 && isBetween; k++)
++  {
++    const gp_Vec aV(anApex, theC3d->Value(f + (l - f) * k / 32.));
++    isBetween = a1.Crossed(aV).Dot(aN) > 0. && aV.Crossed(a2).Dot(aN) > 0.;
++  }
++  return isBetween;
++}
++
+ //=======================================================================
+ // function : CornerPlane
+ // purpose  : The plane a plate built G0 to sections in one plane
+@@ -2073,6 +2189,36 @@ static void growPlateCurves(const int                theN,
+   }
+ }
+ 
++//=======================================================================
++// function : StatusAtCorner
++// purpose  : The state of a stripe at its end theSens (1: first, -1: last).
++//=======================================================================
++
++static ChFiDS_State StatusAtCorner(const occ::handle<ChFiDS_Stripe>& theStripe, const int theSens)
++{
++  return theSens == 1 ? theStripe->Spine()->FirstStatus() : theStripe->Spine()->LastStatus();
++}
++
++//=======================================================================
++// function : AreChamfers
++// purpose  : (mitcad#7537) True when every blend of the corner is a chamfer,
++//            none of them a rounding.
++//=======================================================================
++
++static bool AreChamfers(const NCollection_Array1<occ::handle<ChFiDS_Stripe>>& theCD,
++                        const NCollection_Array1<bool>&                       theSharp,
++                        const int                                             theNbEdges)
++{
++  for (int ic = 0; ic < theNbEdges; ic++)
++  {
++    if (!theSharp.Value(ic) && occ::down_cast<ChFiDS_ChamfSpine>(theCD.Value(ic)->Spine()).IsNull())
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : PerformMoreThreeCorner
+ // purpose  : Process case of a top with n edges.
+@@ -2582,6 +2728,103 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     }
+   }
+ 
++  // (A corner of three edges, two of them chamfered, OnSame and OnDiff, the
++  // face between the third one, the arc, and the OnSame chamfer in two faces
++  // of one surface with a smooth edge between them: a round boss with a web
++  // beside it and a channel along the web up to the boss, whose end is a face
++  // of its own below the boss's side. That edge made a corner of four, and as
++  // it runs on tangent to the arc one of two tangent living edges, whose
++  // plate goes to the vertex (deuxconges below): another body than the
++  // corner of the same solid without the edge, or none. It is taken out: the
++  // corner is that of the three edges on the face beside the arc's own,
++  // aFaceBeside, and the arc's curve there is anArcOnBeside. The stretch of
++  // the arc from the vertex to the OnDiff chamfer's end is made an edge
++  // between the two faces below, mitcad#7537.)
++  int                       anArcSlot = -1;
++  TopoDS_Face               aFaceAcross, aFaceBeside;
++  occ::handle<Geom2d_Curve> anArcOnBeside;
++  if (nconges == 2 && nedge == 4 && !bordlibre && !couture && !aClosedAtV && AreChamfers(CD, sharp, nedge))
++  {
++    int aSmoothSlot = -1;
++    for (ic = 0; ic < nedge && aSmoothSlot < 0; ic++)
++    {
++      Indices(nedge, ic, icplus, icmoins);
++      if (!sharp.Value(ic) || sharp.Value(icplus) == sharp.Value(icmoins))
++      {
++        continue;
++      }
++      const int iArc    = sharp.Value(icplus) ? icplus : icmoins;
++      const int iOnSame = sharp.Value(icplus) ? icmoins : icplus;
++      const int iOnDiff = (ic + 2) % 4;
++      if (StatusAtCorner(CD.Value(iOnDiff), sens.Value(iOnDiff)) != ChFiDS_OnDiff
++          || StatusAtCorner(CD.Value(iOnSame), sens.Value(iOnSame)) != ChFiDS_OnSame)
++      {
++        continue;
++      }
++      TopoDS_Edge aSmooth;
++      const TopoDS_Face aF = TopoDS::Face(Fvive.Value(ic, iArc));
++      if (ChFi3d_FaceBesideArc(aF,
++                               TopoDS::Edge(Evive.Value(iArc)),
++                               V1,
++                               myEFMap,
++                               myVEMap,
++                               aSmooth,
++                               aFaceBeside,
++                               anArcOnBeside)
++          && aSmooth.IsSame(Evive.Value(ic)) && aFaceBeside.IsSame(Fvive.Value(ic, iOnSame)))
++      {
++        aSmoothSlot = ic;
++        anArcSlot   = iArc;
++        aFaceAcross = aF;
++      }
++    }
++    if (aSmoothSlot >= 0)
++    {
++      // The other three, in their order, the face beside between the arc and
++      // the OnSame chamfer.
++      NCollection_Array1<occ::handle<ChFiDS_Stripe>> oCD(0, 3);
++      NCollection_Array1<int>                        ojf(0, 3), oIndex(0, 3), osens(0, 3), onum(0, 3);
++      NCollection_Array1<TopoDS_Shape>               oEvive(0, 3), oFace(0, 3);
++      NCollection_Array1<bool>                       osharp(0, 3), oregul(0, 3), otreg(0, 3);
++      for (ic = 0; ic < 4; ic++)
++      {
++        const int iNext = (ic + 1) % 4;
++        oCD(ic)         = CD.Value(ic);
++        ojf(ic)         = jf.Value(ic);
++        oIndex(ic)      = Index.Value(ic);
++        osens(ic)       = sens.Value(ic);
++        oEvive(ic)      = Evive.Value(ic);
++        osharp(ic)      = sharp.Value(ic);
++        oregul(ic)      = regul.Value(ic);
++        otreg(ic)       = tangentregul.Value(ic);
++        oFace(ic)       = iNext == aSmoothSlot ? TopoDS_Shape(aFaceBeside) : Fvive.Value(ic, iNext);
++        onum(ic)        = iNext == aSmoothSlot ? DStr.AddShape(aFaceBeside) : numfa.Value(ic, iNext);
++      }
++      nedge = 3;
++      for (int k = 0; k < nedge; k++)
++      {
++        const int k4     = k < aSmoothSlot ? k : k + 1;
++        const int kplus  = (k + 1) % 3;
++        CD.SetValue(k, oCD(k4));
++        jf.SetValue(k, ojf(k4));
++        Index.SetValue(k, oIndex(k4));
++        sens.SetValue(k, osens(k4));
++        Evive.SetValue(k, oEvive(k4));
++        sharp.SetValue(k, osharp(k4));
++        regul.SetValue(k, oregul(k4));
++        tangentregul.SetValue(k, otreg(k4));
++        Fvive.SetValue(k, kplus, oFace(k4));
++        Fvive.SetValue(kplus, k, oFace(k4));
++        numfa.SetValue(k, kplus, onum(k4));
++        numfa.SetValue(kplus, k, onum(k4));
++      }
++      if (anArcSlot > aSmoothSlot)
++      {
++        anArcSlot--;
++      }
++    }
++  }
++
+   // variable deuxconges allows detecting cases when there is a top with
+   // n edges and two fillets on two tangent edges that are not free borders
+   // the connecting curves start from the fillet and end on top
+@@ -2670,6 +2913,9 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     }
+     isOnSameDiff = isOnSame && isOnDiff;
+   }
++  // (Two chamfers there, not two roundings: they end in straight sections,
++  // mitcad#7537.)
++  const bool isOnSameDiffChamf = isOnSameDiff && AreChamfers(CD, sharp, nedge);
+   if (isOnSameDiff)
+   {
+ #ifdef OCCT_DEBUG
+@@ -3537,8 +3783,12 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         {
+           // step back till Common Points
+           // without leaving the Edge ??
+-          // (Of equal distances cp2, unless it lies on another arc.)
+-          if (on1 && (d2 < d1 || (cp2.IsOnArc() && !on2)))
++          // (Of equal distances cp2, unless it lies on another arc, or on
++          // none: a chamfer OnSame beside one OnDiff, walked to its end on a
++          // face that goes on past the vertex. Farther from the vertex than
++          // cp1 it left the edge whole, the plate going to the vertex,
++          // mitcad#7537.)
++          if (on1 && (d2 < d1 || ((cp2.IsOnArc() || isOnSameDiffChamf) && !on2)))
+           {
+             // cp1 is chosen
+             p.SetValue(ic, icmoins, w1);
+@@ -4120,12 +4370,111 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   // sections, and the plane it starts from, through them, is the corner's
+   // surface, CornerPlane below.)
+   NCollection_Sequence<gp_Pnt> sectionends;
+-  const bool                   planarcorner =
++  bool                         planarcorner =
+     SectionsOfChamfersInOnePlane(DStr, CD, nedge, inters, sharp, jf, i, p, tolapp3d, sectionends);
++  // (Two chamfers, OnSame and OnDiff: their sections meet at a sharp angle on
++  // the face between them, no surface is tangent to both chamfers there. The
++  // corner is the plane through the two sections, and its border on the face
++  // between the arc and the OnSame chamfer the section of the two,
++  // planeborder: PlaneOfTwoChamfers, mitcad#7537.)
++  int                       planeborder = -1;
++  occ::handle<Geom_Curve>   planecurve;
++  occ::handle<Geom2d_Curve> planepcurve;
++  double                    planereached = 0.;
++  for (ic = 0; ic < nedge && isOnSameDiffChamf && planeborder < 0; ic++)
++  {
++    // The two stripes, their contacts crossing, the arc on their other sides.
++    Indices(nedge, ic, icplus, icmoins);
++    if (!oksea.Value(ic) || !sharp.Value(icmoins) || i.Value(ic, icplus) != i.Value(ic, icmoins)
++        || i.Value(icplus, ic) != i.Value(icplus, icmoins))
++    {
++      continue;
++    }
++    NCollection_Sequence<gp_Pnt> anEnds;
++    bool                         isStraight = true;
++    for (const int k : {ic, icplus})
++    {
++      int kplus = 0, kmoins = 0;
++      Indices(nedge, k, kplus, kmoins);
++      gp_Pnt2d a, b;
++      Calcul_P2dOnSurf(CD.Value(k), 3 - jf.Value(k), i.Value(k, kmoins), p.Value(k, kmoins), a);
++      Calcul_P2dOnSurf(CD.Value(k), jf.Value(k), i.Value(k, kplus), p.Value(k, kplus), b);
++      const occ::handle<Geom_Surface>& aS =
++        DStr.Surface(SurfIndex(CD, k, i.Value(k, kplus), ChFiSURFACE)).Surface();
++      const gp_Pnt aPa = aS->Value(a.X(), a.Y()), aPb = aS->Value(b.X(), b.Y());
++      const gp_Pnt aMid = aS->Value(0.5 * (a.X() + b.X()), 0.5 * (a.Y() + b.Y()));
++      const gp_Vec aChord(aPa, aPb);
++      isStraight = isStraight && aChord.Magnitude() > tolapp3d
++                   && gp_Vec(aPa, aMid).Crossed(aChord).Magnitude() <= tolapp3d * aChord.Magnitude();
++      anEnds.Append(aPa);
++      anEnds.Append(aPb);
++    }
++    if (!isStraight)
++    {
++      continue;
++    }
++    // The third face: between the arc and the chamfer that does not end on
++    // it, from the arc's point or to it.
++    const int iOnSame = StatusAtCorner(CD.Value(ic), sens.Value(ic)) == ChFiDS_OnSame ? ic : icplus;
++    const int iFrom   = iOnSame == ic ? icmoins : icplus;
++    const int iTo     = iOnSame == ic ? ic : icmoins;
++    const TopoDS_Face         aF  = TopoDS::Face(Fvive.Value(iFrom, iTo));
++    const TopoDS_Edge         anE = TopoDS::Edge(Evive.Value(icmoins));
++    double                    u1 = 0., u2 = 0.;
++    occ::handle<Geom2d_Curve> aPCarc =
++      icmoins == anArcSlot ? anArcOnBeside : BRep_Tool::CurveOnSurface(anE, aF, u1, u2);
++    occ::handle<Geom2d_Curve> aPCsame;
++    Calcul_C2dOnFace(CD.Value(iOnSame),
++                     iOnSame == ic ? 3 - jf.Value(ic) : jf.Value(icplus),
++                     i.Value(iOnSame, icmoins),
++                     aPCsame);
++    if (aPCarc.IsNull() || aPCsame.IsNull())
++    {
++      continue;
++    }
++    const gp_Pnt2d anOnArc  = aPCarc->Value(p.Value(icmoins, iOnSame));
++    const gp_Pnt2d anOnSame = aPCsame->Value(p.Value(iOnSame, icmoins));
++    if (PlaneOfTwoChamfers(anEnds,
++                           BRep_Tool::Surface(aF),
++                           iFrom == icmoins ? anOnArc : anOnSame,
++                           iFrom == icmoins ? anOnSame : anOnArc,
++                           10. * tolapp3d,
++                           tol2d,
++                           planecurve,
++                           planepcurve,
++                           planereached))
++    {
++      planeborder  = iFrom;
++      planarcorner = true;
++      sectionends  = anEnds;
++    }
++  }
+   if (planarcorner)
+   {
+     constr = 0;
+   }
++  // (No such plane: a corner of three edges with the OnSame chamfer's
++  // contacts ending on edges is closed by the plate, as it was before. One
++  // that comes here since the smooth edge is taken out, or with a contact
++  // ending on no edge, is refused: on a cone the plate crossed itself.)
++  if (isOnSameDiffChamf && planeborder < 0)
++  {
++    bool isOnEdges = anArcSlot < 0;
++    for (ic = 0; ic < nedge && isOnEdges; ic++)
++    {
++      if (sharp.Value(ic) || StatusAtCorner(CD.Value(ic), sens.Value(ic)) != ChFiDS_OnSame)
++      {
++        continue;
++      }
++      const occ::handle<ChFiDS_SurfData>& aSD =
++        CD.Value(ic)->SetOfSurfData()->Value(Index.Value(ic));
++      isOnEdges = aSD->Vertex(sens.Value(ic) == 1, 1).IsOnArc() && aSD->Vertex(sens.Value(ic) == 1, 2).IsOnArc();
++    }
++    if (!isOnEdges)
++    {
++      throw Standard_ConstructionError("PerformMoreThreeCorner: the sections of two chamfers bound no corner");
++    }
++  }
+   GeomPlate_BuildPlateSurface PSurf(degree, nbcurvpnt, nbiter, tol2d, tolapp3d, angular);
+   // (The plate's curves, for MITCAD_TRACE_FILLET_WALK's trace, mitcad#4024.)
+   NCollection_Sequence<occ::handle<GeomPlate_CurveConstraint>> aCnConts;
+@@ -4364,10 +4713,12 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         // and the 1st connection point
+         if (sharp.Value(ic))
+         {
+-          curv2d1 = BRep_Tool::CurveOnSurface(TopoDS::Edge(Evive.Value(ic)),
+-                                              TopoDS::Face(Fvive.Value(ic, icplus)),
+-                                              u1bid,
+-                                              u2bid);
++          curv2d1 = ic == anArcSlot && Fvive.Value(ic, icplus).IsSame(aFaceBeside)
++                      ? anArcOnBeside
++                      : BRep_Tool::CurveOnSurface(TopoDS::Edge(Evive.Value(ic)),
++                                                  TopoDS::Face(Fvive.Value(ic, icplus)),
++                                                  u1bid,
++                                                  u2bid);
+         }
+         else
+         {
+@@ -4384,10 +4735,12 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         // et du deuxieme point de raccordement
+         if (sharp.Value(icplus))
+         {
+-          curv2d2 = BRep_Tool::CurveOnSurface(TopoDS::Edge(Evive.Value(icplus)),
+-                                              TopoDS::Face(Fvive.Value(ic, icplus)),
+-                                              u1bid,
+-                                              u2bid);
++          curv2d2 = icplus == anArcSlot && Fvive.Value(ic, icplus).IsSame(aFaceBeside)
++                      ? anArcOnBeside
++                      : BRep_Tool::CurveOnSurface(TopoDS::Edge(Evive.Value(icplus)),
++                                                  TopoDS::Face(Fvive.Value(ic, icplus)),
++                                                  u1bid,
++                                                  u2bid);
+         }
+         else
+         {
+@@ -4518,7 +4871,15 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           {
+             raccordbatten = true;
+           }
+-          if (ratio > 10 && raccordbatten)
++          if (ic == planeborder)
++          {
++            // (The corner a plane: its section with this face.)
++            pcurve        = planepcurve;
++            curveint      = planecurve;
++            maxapp1       = planereached;
++            raccordbatten = false;
++          }
++          else if (ratio > 10 && raccordbatten)
+           {
+             CalculDroite(p2d1, xdir, ydir, pcurve);
+             raccordbatten = false;
+@@ -5422,6 +5783,79 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       }
+     }
+ 
++    // (The arc from the vertex to the chamfer's end, which its own face
++    // beside the chamfer loses: now an edge between the two faces of one
++    // surface, aFaceBeside grown up to it. The vertex stays, the smooth
++    // edge's end, and the chamfered edges are cut there, mitcad#7537.)
++    if (anArcSlot >= 0)
++    {
++      const TopoDS_Edge& anArc = TopoDS::Edge(Evive.Value(anArcSlot));
++      Indices(nedge, anArcSlot, icplus, icmoins);
++      const double                  aWEnd = p.Value(anArcSlot, icplus);
++      const double                  aWVtx = BRep_Tool::Parameter(V1, anArc);
++      double                        aWf = 0., aWl = 0.;
++      const occ::handle<Geom_Curve> aCArc     = BRep_Tool::Curve(anArc, aWf, aWl);
++      const bool                    isFromVtx = aWVtx < aWEnd;
++      const double                  aW1 = std::min(aWVtx, aWEnd), aW2 = std::max(aWVtx, aWEnd);
++      const int                     aIV  = DStr.AddShape(V1);
++      const int                     aIE  = indpoint.Value(anArcSlot, 1);
++      const int                     aRun = DStr.AddCurve(
++        TopOpeBRepDS_Curve(new Geom_TrimmedCurve(aCArc, aW1, aW2), BRep_Tool::Tolerance(anArc)));
++      DStr.ChangeCurveInterferences(aRun).Append(
++        ChFi3d_FilPointInDS(TopAbs_FORWARD, aRun, isFromVtx ? aIV : aIE, aW1, isFromVtx));
++      DStr.ChangeCurveInterferences(aRun).Append(
++        ChFi3d_FilPointInDS(TopAbs_REVERSED, aRun, isFromVtx ? aIE : aIV, aW2, !isFromVtx));
++      TopoDS_Edge        anArcAcross = anArc;
++      TopAbs_Orientation anOrAcross  = TopAbs_FORWARD;
++      for (ex.Init(aFaceAcross.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        if (ex.Current().IsSame(anArc))
++        {
++          anArcAcross = TopoDS::Edge(ex.Current());
++          anOrAcross  = anArcAcross.Orientation();
++          break;
++        }
++      }
++      // (On the face beside from its other side.)
++      const TopAbs_Orientation anOrBeside = aFaceBeside.Orientation() == aFaceAcross.Orientation()
++                                              ? TopAbs::Reverse(anOrAcross)
++                                              : anOrAcross;
++      const int aIBeside = DStr.AddShape(aFaceBeside), aIAcross = DStr.AddShape(aFaceAcross);
++      DStr.ChangeShapeInterferences(aIBeside).Append(
++        ChFi3d_FilCurveInDS(aRun, aIBeside, anArcOnBeside, anOrBeside));
++      DStr.ChangeShapeInterferences(aIAcross).Append(
++        ChFi3d_FilCurveInDS(aRun,
++                            aIAcross,
++                            BRep_Tool::CurveOnSurface(anArcAcross, aFaceAcross, aWf, aWl),
++                            anOrAcross));
++      ChFiDS_Regul aRunRegul;
++      aRunRegul.SetCurve(aRun);
++      aRunRegul.SetS1(aIBeside, true);
++      aRunRegul.SetS2(aIAcross, true);
++      myRegul.Append(aRunRegul);
++      for (ic = 0; ic < nedge; ic++)
++      {
++        if (sharp.Value(ic))
++        {
++          continue;
++        }
++        const TopoDS_Edge& aSpineEdge = TopoDS::Edge(Evive.Value(ic));
++        const int          aIS        = DStr.AddShape(aSpineEdge);
++        for (ex.Init(aSpineEdge.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
++        {
++          if (ex.Current().IsSame(V1))
++          {
++            DStr.ChangeShapeInterferences(aIS).Append(
++              ChFi3d_FilVertexInDS(TopAbs::Reverse(ex.Current().Orientation()),
++                                   aIS,
++                                   aIV,
++                                   BRep_Tool::Parameter(V1, aSpineEdge)));
++            break;
++          }
++        }
++      }
++    }
++
+     // storage of curves projected on several faces
+     for (ic = 0; ic < nedge; ic++)
+     {

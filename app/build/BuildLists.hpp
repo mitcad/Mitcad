@@ -186,8 +186,10 @@ private:
   bool m_unitsRead = false;
   QVector<QTableWidget*> m_cutTables; // rows, stock, other, end cap plates, panels
   // The end cap plates' heading and table (mitcad#2243): shown when the
-  // design has plates.
+  // design has plates; the heading says Plates with a frame's plates among
+  // them (mitcad#7286).
   QWidget* m_platesBox = nullptr;
+  QLabel* m_platesHeading = nullptr;
   // The panels' heading and table (mitcad#2604): shown when the design has
   // panels.
   QWidget* m_panelsBox = nullptr;

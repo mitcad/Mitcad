@@ -34,6 +34,11 @@ struct Candidate {
   // runs the same (Edit Parameters of the Manage tab and of SKETCH >
   // MODIFY, mitcad#2951).
   bool ofOpenMode = false;
+  // Starts a sketch tool of the same name in a new 3D sketch (mitcad#7918:
+  // Line of the 3D Curves menus): after every other command that matches as
+  // well, and no reason to leave out the hint that the tool itself waits for
+  // a sketch.
+  bool startsSketchTool = false;
 };
 
 // The text typed as the search compares it: trimmed, in lower case, without

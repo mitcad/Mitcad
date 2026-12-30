@@ -22,16 +22,32 @@
 // Scaled more along its axis than across, the pot has B-spline faces and no
 // such inside: there the wall is measured at the middle of each hollow.
 //
+// With every edge rounded 1 mm (mitcad#7190: the reported design rounds all
+// its ridges and the edges of its top and its bottom), every rounding and
+// every corner patch between three of them vanishes in the wall, and with
+// Tangent Chain off its inside is the sharp pot's. The checks and the notes
+// after the kernel's offset measured each of those faces against the whole
+// inside of the wall: how many still are is bounded. The reported design's
+// corners are setback corners: patches that also border the hollows between
+// the roundings and lie on no ball. They vanish in the wall as the ball's do
+// (port patch 7190), so the wall has the same inside. Where the kernel's wall
+// fails on a body with hundreds of such roundings, the shell ends there and
+// paints them, and the cavity, which would take them away without an end in
+// sight, is not tried.
+//
 // Each case prints the shell's trace where it fails, so that the check's log
 // names the step and the faces.
 
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -173,9 +189,12 @@ bool in_solid(const TopoDS_Shape& shape, const gp_Pnt& point) {
   return BRepClass3d_SolidClassifier(shape, point, 1e-7).State() == TopAbs_IN;
 }
 
-// The pot's shell with its top open, or null with the trace printed.
-ShapePtr shelled(const char* label, const Shape& body, bool own_floor) {
+// The pot's shell with its top open, or null with the trace printed; the
+// trace also goes to `lines`, where given.
+ShapePtr shelled(const char* label, const Shape& body, bool own_floor, bool tangent_chain = true,
+                 std::vector<std::string>* lines = nullptr) {
   ShellSpec spec;
+  spec.tangent_chain = tangent_chain;
   spec.faces = {"F1:top"};
   spec.inside = kWall;
   if (own_floor) {
@@ -195,6 +214,9 @@ ShapePtr shelled(const char* label, const Shape& body, bool own_floor) {
       said = error.what();
     }
     trace = capture.lines();
+  }
+  if (lines != nullptr) {
+    *lines = trace;
   }
   CHECK(wall != nullptr);
   bool valid = false;
@@ -253,6 +275,122 @@ void test_reported_wall_with_a_thicker_floor(const Shape& body) {
   check_exact("floor 4 mm", body, kRows, true, 61473.179655);
 }
 
+// How many faces the trace says a step of the shell measured against the
+// whole inside of the wall, of how many without an inside: the line that
+// starts with `step`. -1, -1 where there is none.
+std::pair<int, int> measured_whole(const std::vector<std::string>& trace, const std::string& step) {
+  for (const std::string& line : trace) {
+    const std::size_t at = line.find(step);
+    const std::size_t whole = line.find("openings, ") != std::string::npos ? line.find("openings, ") + 10
+                                                                           : line.find("the wall, ") + 10;
+    if (at != std::string::npos && line.find(" of them measured face against face") != std::string::npos) {
+      return {std::atoi(line.c_str() + whole), std::atoi(line.c_str() + at + step.size())};
+    }
+  }
+  return {-1, -1};
+}
+
+void set_environment(const char* name, const char* value) {
+#ifdef _WIN32
+  _putenv_s(name, value);
+#else
+  if (value[0] == '\0') {
+    unsetenv(name);
+  } else {
+    setenv(name, value, 1);
+  }
+#endif
+}
+
+// The pot of so many rows, all its edges rounded 1 mm.
+ShapePtr rounded_pot(int rows, bool rolling_ball_corners) {
+  const ShapePtr body = pot(rows);
+  FilletSet set;
+  set.radius = 1.0;
+  for (int e = 0; e < body->edge_count(); ++e) {
+    const std::array<int, 2> faces = body->edge_faces(e);
+    if (faces[0] >= 0 && faces[1] >= 0 && faces[0] != faces[1] && !body->edge_name(e).empty()) {
+      set.edges.push_back(body->edge_name(e));
+    }
+  }
+  const ShapePtr rounded = fillet("F2", *body, {set}, rolling_ball_corners);
+  CHECK(volume_of(rounded->occt()) < volume_of(body->occt()));
+  // Roundings and corner patches: over a hundred faces more.
+  CHECK(rounded->face_count() > body->face_count() + 100);
+  return rounded;
+}
+
+// Every edge rounded 1 mm, as the reported design is (mitcad#7190), its corners
+// the rolling ball's or, as there, setback corners.
+void test_every_edge_rounded(bool rolling_ball_corners) {
+  const char* label = rolling_ball_corners ? "every edge rounded" : "every edge rounded, setback corners";
+  const int rows = 3;
+  const ShapePtr rounded = rounded_pot(rows, rolling_ball_corners);
+  std::vector<std::string> trace;
+  const ShapePtr wall = shelled(label, *rounded, false, false, &trace);
+  if (!wall) {
+    return;
+  }
+  const double inside = volume_of(scalloped(rows, kWall, kWall));
+  CHECK_NEAR_TOL(volume_of(wall->occt()), volume_of(rounded->occt()) - inside, 1e-2);
+  // The kernel's own wall, not the cavity's.
+  for (const std::string& line : trace) {
+    CHECK(line.find("the kernel's offset failed") == std::string::npos);
+    if (line.find(" of them measured face against face") != std::string::npos) {
+      std::printf("%s: %s\n", label, line.c_str());
+    }
+  }
+  if (!rolling_ball_corners) {
+    return;
+  }
+  // The roundings away from the top are not measured face against face
+  // (each took the kernel's distance to the whole inside of the wall): for the
+  // notes those along the top alone, 14 and the 14 patches between them.
+  const std::pair<int, int> through = measured_whole(trace, "the inside of the wall against the body: ");
+  const std::pair<int, int> notes = measured_whole(trace, "walls' notes: ");
+  std::printf("every edge rounded: measured whole %d of %d, for the notes %d of %d\n", through.first,
+              through.second, notes.first, notes.second);
+  CHECK(through.second > 100);
+  CHECK(through.first >= 0 && through.first <= kRound);
+  CHECK(notes.second > 100);
+  CHECK(notes.first >= 0 && notes.first <= 2 * kRound);
+}
+
+// Four rows, 168 roundings and 112 corner patches between them, the kernel's
+// wall refused (MITCAD_TEST_OCCT_REFUSES): the cavity, which would hang
+// here, is not tried, and the shell says why and paints the roundings
+// (mitcad#7190).
+void test_many_roundings_end_the_shell() {
+  const ShapePtr rounded = rounded_pot(4, true);
+  ShellSpec spec;
+  spec.tangent_chain = false;
+  spec.faces = {"F1:top"};
+  spec.inside = kWall;
+  std::string said;
+  std::vector<std::string> trace;
+  set_environment("MITCAD_TEST_OCCT_REFUSES", "shell offset, cavity hangs");
+  {
+    const detail::ShellTraceCapture capture;
+    try {
+      shell("F9", *rounded, spec);
+    } catch (const std::exception& error) {
+      said = error.what();
+    }
+    trace = capture.lines();
+  }
+  set_environment("MITCAD_TEST_OCCT_REFUSES", "");
+  CHECK(said.find("rounded faces tighter than the wall is thick") != std::string::npos);
+  CHECK(said.find("F2:fillet(") != std::string::npos);
+  bool told = false;
+  for (const std::string& line : trace) {
+    told = told || line.find("roundings tighter than the wall: the cavity is not tried") != std::string::npos;
+  }
+  CHECK(told);
+  if (!told) {
+    std::fprintf(stderr, "many roundings: %s\n", said.c_str());
+  }
+}
+
 // Scaled 1.2 along the axis alone: a Scale that turns the balls into
 // B-splines.
 void test_scaled() {
@@ -304,6 +442,13 @@ MITCAD_BUNDLED_TEST(shell_scalloped_pot) {
   test::guarded("test_reported_wall", [&] { test::test_reported_wall(body()); });
   test::guarded("test_reported_wall_with_a_thicker_floor",
                 [&] { test::test_reported_wall_with_a_thicker_floor(body()); });
+  return test::finished();
+}
+
+MITCAD_BUNDLED_TEST(shell_scalloped_pot_every_edge_rounded) {
+  test::guarded("test_every_edge_rounded", [] { test::test_every_edge_rounded(true); });
+  test::guarded("test_every_edge_rounded, setback corners", [] { test::test_every_edge_rounded(false); });
+  test::guarded("test_many_roundings_end_the_shell", test::test_many_roundings_end_the_shell);
   return test::finished();
 }
 

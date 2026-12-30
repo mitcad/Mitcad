@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Regions in DXF files for the strict reader (mitcad#6171): a region
 //! whose body MitCad could not read left out of a version that keeps
-//! bodies in the other place, both ways, counted and said in words, in a
-//! version chosen, in the drawing's own and in a `.dwg`; and the probe's
-//! drawings of regions alone (holes, an elliptical arc, a clockwise arc, a
-//! spline and a rational spline), together and one by one, with the lines
-//! of a spline's record in the text form (mitcad#6387, its last interval
-//! mitcad#6446) and a body MitCad wrote without that interval, its line cut
-//! or not, written anew.
+//! bodies in the other place, both ways, and counted, in a version chosen
+//! and in a `.dwg`; and the probe's drawings of regions alone (holes, an
+//! elliptical arc, a clockwise arc, a spline and a rational spline),
+//! together and one by one, with the lines of a spline's record in the text
+//! form (mitcad#6387, its last interval mitcad#6446) and a body MitCad
+//! wrote without that interval, its line cut or not, written anew.
 
 use std::f64::consts::{PI, TAU};
 
@@ -174,6 +173,14 @@ fn an_unread_region_of_an_older_file_is_left_out_from_r2013_on() {
         assert!(!text.contains("\nbody line\n"), "{version:?}");
         assert_eq!(text.matches("  0\nACDSRECORD\n").count(), 1, "{version:?}");
     }
+    // One in a block is counted too.
+    let (mut d, _, _) = beside_a_square(unread_text());
+    let moved = [add(&mut d, unread_text())];
+    let delete = crate::blocks::Originals::Delete;
+    d.define_block(&SpaceId::Model, "Plate", [0.0, 0.0], &moved, delete)
+        .unwrap();
+    assert_eq!(regions_left_out(&d, "AC1027").unread_regions, 2);
+    assert_eq!(in_version(&d, "AC1027").1.unread_regions, 2);
 }
 
 #[test]
@@ -204,38 +211,6 @@ fn a_region_without_a_body_is_left_out_of_every_version() {
         Some(Unwritten::OtherForm)
     );
     assert_eq!(unwritten(&unread_text(), "AC1024"), None);
-}
-
-#[test]
-fn regions_left_out_of_the_drawings_own_version_are_counted_in_every_space() {
-    // A new drawing's own version is R2013: a region that came with its
-    // text, in the model space and in a block.
-    let (mut d, given, _) = beside_a_square(unread_text());
-    let moved = [add(&mut d, unread_text()), add(&mut d, unread_text())];
-    let space = SpaceId::Model;
-    d.define_block(
-        &space,
-        "Plate",
-        [0.0, 0.0],
-        &moved,
-        crate::blocks::Originals::Delete,
-    )
-    .unwrap();
-    assert_eq!(crate::dxf::version(&d), "AC1027");
-    let left = regions_left_out(&d, "AC1027");
-    assert_eq!((left.regions, left.unread_regions), (0, 3));
-    assert_eq!(left.regions_left_out(), 3);
-    assert_eq!(
-        left.notes("AC1027"),
-        vec![
-            "3 regions that could not be read left out: a DXF file of R2013 keeps a region's \
-             shape in another form"
-                .to_string()
-        ]
-    );
-    let text = write(&d, &WriteOptions::default());
-    assert!(!text.contains("\nbody line\n"));
-    assert!(regions_of(&text).iter().all(|r| r.0 != given));
 }
 
 #[test]

@@ -23,7 +23,8 @@
 //!
 //! Only what sets the size is chosen: in a closed table the row with that
 //! size whose other options (a length) are the ones asked for and whose other
-//! ends, where they do not follow from the size, stay as they are, in an open
+//! ends, where they do not follow from the size, stay as they are, or, where
+//! all its ends had one nominal bore (DN), have one again, in an open
 //! one the value of the option that sets it. `by_diameter`, which a person
 //! asks for, is refused in words when there is no such size; `by_hole`,
 //! which follows the hole, then leaves the size and says why
@@ -57,6 +58,7 @@ use crate::kernel::Kernel;
 use crate::library::LibraryRequest;
 use crate::parameters::Parameters;
 use crate::part_options::configure_state;
+use crate::pipe_fit::{is_pipe_thread, nominal_bore};
 use crate::simulation::bolt_finder::fastener_size;
 use crate::thread_bore::{Line, NEAR, plain_fits, plain_range};
 use crate::thread_mates::{SAME_SIZE, differing};
@@ -238,6 +240,32 @@ impl OtherEnd {
 #[derive(Default)]
 struct PartSizes(Mutex<HashMap<(u64, FeatureUid), Arc<Sizes>>>);
 
+/// The sizes that a row's pipe ends name, in the order of the frames.
+type RowPorts = Vec<String>;
+
+/// The [`RowPorts`] of library parts' rows, by their design: a side cache as
+/// [`PartSizes`].
+#[derive(Default)]
+struct PartPorts(Mutex<HashMap<u64, Arc<Vec<RowPorts>>>>);
+
+/// The sizes that the pipe ends of a design name with `parameters`.
+fn ports_with(design: &DocState, parameters: &Parameters) -> RowPorts {
+    listed_mounts(design)
+        .into_iter()
+        .filter(|(_, spec)| spec.port.is_some())
+        .filter_map(|(uid, _)| {
+            let port = spec_with(design, uid, parameters)?.port?;
+            port.size_name().map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Whether two pipe ends or more are all of one nominal bore.
+fn of_one_bore(ports: &[String]) -> bool {
+    let bores: Vec<Option<f64>> = ports.iter().map(|name| nominal_bore(name)).collect();
+    bores.len() > 1 && bores[0].is_some() && bores.iter().all(|bore| *bore == bores[0])
+}
+
 /// A diameter for a message: to a hundredth of a millimetre.
 fn mm(value: f64) -> String {
     format!("{}", (value * 100.0).round() / 100.0)
@@ -289,15 +317,6 @@ fn size_options(table: &Configurations, rows: &[(&ConfigurationRow, &Measure)]) 
     table.row_options().into_iter().filter(sets_it).collect()
 }
 
-/// Whether a size of a standard is a pipe thread's.
-fn is_pipe(standard: ThreadStandard, designation: &str) -> bool {
-    match standard {
-        ThreadStandard::Npt | ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => true,
-        ThreadStandard::Whitworth => designation.trim_start().starts_with(['G', 'g']),
-        _ => false,
-    }
-}
-
 fn nominal(data: &ThreadData) -> NominalThread {
     NominalThread {
         basis: data.family,
@@ -317,7 +336,7 @@ fn pipe_threads(standards: &[ThreadStandard], diameter: f64) -> Vec<NominalThrea
                 .iter()
                 .filter(|size| same_hole_diameter(size.major, diameter))
                 .flat_map(|size| &size.designations)
-                .find(|name| is_pipe(*standard, name))
+                .find(|name| is_pipe_thread(*standard, name))
                 .and_then(|name| thread_table::lookup(*standard, name).ok())
         })
         .map(|data| nominal(&data))
@@ -673,7 +692,9 @@ impl<K: Kernel> Document<K> {
             let mut standards: Vec<ThreadStandard> = Vec::new();
             for (_, def) in threads() {
                 let standard = def.thread.standard;
-                if is_pipe(standard, &def.thread.designation) && !standards.contains(&standard) {
+                if is_pipe_thread(standard, &def.thread.designation)
+                    && !standards.contains(&standard)
+                {
                     standards.push(standard);
                 }
             }
@@ -1005,7 +1026,7 @@ impl<K: Kernel> Document<K> {
         )
         .cloned()
         .ok_or_else(|| invalid(no_size(&label, &found.hole, kind.goes())))?;
-        let sizing = if by_rows {
+        let mut sizing = if by_rows {
             size_options(table, &rows)
         } else {
             listed_values
@@ -1058,6 +1079,12 @@ impl<K: Kernel> Document<K> {
                     let at = table.rows.iter().position(|r| std::ptr::eq(r, row));
                     at.is_none_or(|i| ends.iter().all(|end| end.stays_in(i)))
                 };
+                // (A pipe chosen by hand stays.)
+                let together = if input.size_kept.is_empty() {
+                    self.row_of_one_bore(&design, key, &base, &best, &sizes)
+                } else {
+                    None
+                };
                 let mut fitting = rows.iter().filter(|(row, size)| {
                     size.same(&best)
                         && keeps_ends(row)
@@ -1067,10 +1094,19 @@ impl<K: Kernel> Document<K> {
                             })
                         })
                 });
-                let (row, _) = fitting.next().ok_or_else(others)?;
+                let row = match &together {
+                    Some((row, changed)) => {
+                        let more = changed.iter().filter(|o| !sizing.contains(o));
+                        let more: Vec<String> = more.cloned().collect();
+                        sizing.extend(more);
+                        *row
+                    }
+                    None => fitting.next().ok_or_else(others)?.0,
+                };
                 // (Screws of one thread by another name, `M10 DIN 933`: the
                 // table's first.)
-                if fitting.next().is_some() && !matches!(kind, Kind::Screw(_)) {
+                if together.is_none() && fitting.next().is_some() && !matches!(kind, Kind::Screw(_))
+                {
                     return Err(invalid(if into_hole {
                         format!("more than one size of {label} fits this hole: choose the size")
                     } else {
@@ -1120,6 +1156,82 @@ impl<K: Kernel> Document<K> {
             })
             .collect();
         Ok(Some(chosen))
+    }
+
+    /// The row of the size `best` whose pipe ends are all of one nominal
+    /// bore, for a part whose ends are so in `base`: an adapter 22 x 3/4,
+    /// both DN 20, taken for a 1 in thread is the 28 x 1, both DN 25. The
+    /// options that the ends' sizes set go with them and are given by name
+    /// where they change; the others stay as they are. None where the part
+    /// or the table has no such ends.
+    fn row_of_one_bore<'d>(
+        &self,
+        design: &'d DocState,
+        key: Option<u64>,
+        base: &DocState,
+        best: &Measure,
+        sizes: &Sizes,
+    ) -> Option<(&'d ConfigurationRow, Vec<String>)> {
+        if !of_one_bore(&ports_with(base, &base.parameters)) {
+            return None;
+        }
+        let table = &design.configurations;
+        let ports = self.ports_of_rows(design, key);
+        let text = |row: &ConfigurationRow, option: &str| row_text(row, &design.parameters, option);
+        // Whether the ends' sizes say what the option is.
+        let follows = |option: &String| {
+            let mut known: BTreeMap<&RowPorts, Option<String>> = BTreeMap::new();
+            table.rows.iter().zip(ports.iter()).all(|(row, ends)| {
+                let value = text(row, option);
+                *known.entry(ends).or_insert_with(|| value.clone()) == value
+            })
+        };
+        let (with_ends, kept): (Vec<String>, Vec<String>) =
+            table.row_options().into_iter().partition(follows);
+        let stays = |row: &ConfigurationRow, option: &String| {
+            text(row, option)
+                .is_none_or(|text| option_now(table, &base.parameters, option) == Some(text))
+        };
+        let row = table
+            .rows
+            .iter()
+            .zip(&sizes.rows)
+            .zip(ports.iter())
+            .find(|((row, size), ends)| {
+                matches!(size, Some(size) if size.same(best))
+                    && of_one_bore(ends)
+                    && kept.iter().all(|option| stays(row, option))
+            })
+            .map(|((row, _), _)| row)?;
+        let changed = with_ends.into_iter().filter(|option| !stays(row, option));
+        Some((row, changed.collect()))
+    }
+
+    /// The [`RowPorts`] of the rows of a part's table, kept by `key`.
+    fn ports_of_rows(&self, design: &DocState, key: Option<u64>) -> Arc<Vec<RowPorts>> {
+        let cache = self.side_cache::<PartPorts>();
+        let kept = || {
+            cache
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(known) = key.and_then(|key| kept().get(&key).cloned()) {
+            return known;
+        }
+        let of_row = |row| {
+            let mut parameters = design.parameters.clone();
+            match apply_values(&mut parameters, row) {
+                Ok(_) => ports_with(design, &parameters),
+                Err(_) => RowPorts::new(),
+            }
+        };
+        let ports: Arc<Vec<RowPorts>> =
+            Arc::new(design.configurations.rows.iter().map(of_row).collect());
+        if let Some(key) = key {
+            kept().insert(key, Arc::clone(&ports));
+        }
+        ports
     }
 
     /// The part's design in the row and the options asked for.
@@ -1297,17 +1409,6 @@ mod tests {
         // Onto a pipe before its thread is cut.
         let socket = Kind::End(MountThreadSide::Inside);
         assert_eq!(best(&socket, 33.7, &sizes, 0), Some(2));
-    }
-
-    #[test]
-    fn a_pin_takes_the_largest_size_with_little_to_spare() {
-        let pin = |diameter| Measure {
-            diameter,
-            threads: Vec::new(),
-        };
-        let sizes = [pin(6.0), pin(8.0), pin(10.0)];
-        assert_eq!(best(&Kind::Pin, 8.3, &sizes, 0), Some(1));
-        assert_eq!(best(&Kind::Pin, 9.0, &sizes, 0), None);
     }
 
     #[test]

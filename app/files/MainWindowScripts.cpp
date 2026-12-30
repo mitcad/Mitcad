@@ -228,7 +228,7 @@ void MainWindow::runScriptFile() {
 
 void MainWindow::exportTimelineScript() {
   const QString stem = m_filePath.isEmpty() ? documentName() : QFileInfo(m_filePath).completeBaseName();
-  const QString suggested = QDir(dialogFolder(DialogGroup::Export))
+  const QString suggested = QDir(exportStartFolder(fileDialogDirectory()))
                                 .filePath((stem.isEmpty() ? QStringLiteral("timeline") : stem) +
                                           QStringLiteral(".json"));
   const QString path = dialogSaveFileName(this, tr("Export Timeline as Script"), suggested,

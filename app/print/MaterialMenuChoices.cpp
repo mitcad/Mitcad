@@ -273,21 +273,17 @@ FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QV
     }
     picked << key;
     const QJsonObject row = rowOf(target.body);
-    QStringList names;
-    for (const QJsonValue& value : ownFaceAppearances(row)) {
-      const QJsonObject own = value.toObject();
-      const QString assigned = own.value(QStringLiteral("face")).toString();
-      const bool same =
-          assigned == target.face || own.value(QStringLiteral("faces")).toArray().contains(QJsonValue(target.face));
-      if (!assigned.isEmpty() && same && !names.contains(assigned)) {
-        names << assigned;
-      }
-    }
-    if (row.value(QStringLiteral("face_appearance_exprs")).toObject().contains(target.face) &&
-        !names.contains(target.face)) {
-      names << target.face;
-    }
-    if (names.isEmpty()) {
+    // By the name it was picked by: the model finds the look a face shows by
+    // it, and leaves other faces that share the look theirs (mitcad#7455).
+    const QJsonArray looks = ownFaceAppearances(row);
+    const bool own = std::any_of(looks.begin(), looks.end(), [&target](const QJsonValue& value) {
+      const QJsonObject look = value.toObject();
+      const QString assigned = look.value(QStringLiteral("face")).toString();
+      return !assigned.isEmpty() && (assigned == target.face || look.value(QStringLiteral("faces"))
+                                                                    .toArray()
+                                                                    .contains(QJsonValue(target.face)));
+    });
+    if (!own && !row.value(QStringLiteral("face_appearance_exprs")).toObject().contains(target.face)) {
       continue;
     }
     ++result.pickedFaces;
@@ -301,11 +297,7 @@ FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QV
       result.faces.append(FaceAppearanceNames{target.body, QStringList()});
       entry = &result.faces.last();
     }
-    for (const QString& name : std::as_const(names)) {
-      if (!entry->faces.contains(name)) {
-        entry->faces << name;
-      }
-    }
+    entry->faces << target.face;
   }
   return result;
 }

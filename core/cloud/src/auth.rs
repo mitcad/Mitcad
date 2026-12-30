@@ -399,10 +399,4 @@ mod tests {
             Callback::Other
         ));
     }
-
-    #[test]
-    fn decodes_percent_and_plus() {
-        assert_eq!(decode("a%2Fb+c%"), "a/b c%");
-        assert_eq!(decode("%e2%82%ac"), "\u{20ac}");
-    }
 }

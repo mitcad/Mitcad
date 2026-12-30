@@ -62,16 +62,18 @@ std::string failure_of(const Told& told, const std::function<void()>& operation)
   return {};
 }
 
-ShapePtr fail(const char* said) { throw std::runtime_error(said); }
+// A way of an operation. (A std::function, so that no compiler sees that
+// these ways never return and warns of the code after their calls.)
+using Way = std::function<ShapePtr()>;
 
 void test_first_of() {
   Told told;
   std::string during;
-  const auto second = [&]() -> ShapePtr {
+  const Way second = [&]() -> ShapePtr {
     during = told.now();
-    return fail("second");
+    throw std::runtime_error("second");
   };
-  const auto first = [] { return fail("first"); };
+  const Way first = []() -> ShapePtr { throw std::runtime_error("first"); };
   CHECK(failure_of(told, [&] { detail::first_of(first, second, 0); }) == "first");
   CHECK(during == "first");
   CHECK(told.now().empty());
@@ -80,20 +82,21 @@ void test_first_of() {
   CHECK(during.empty());
   // One pair in another: the outer failure stays, also after the inner pair.
   std::string after;
-  const auto inner = [&]() -> ShapePtr {
+  const Way innermost = []() -> ShapePtr { throw std::runtime_error("inner"); };
+  const Way inner = [&]() -> ShapePtr {
     try {
-      detail::first_of([] { return fail("inner"); }, second, 0);
+      detail::first_of(innermost, second, 0);
     } catch (const std::runtime_error&) {
     }
     after = told.now();
-    return fail("third");
+    throw std::runtime_error("third");
   };
   CHECK(failure_of(told, [&] { detail::first_of(first, inner, 0); }) == "first");
   CHECK(during == "first");
   CHECK(after == "first");
   CHECK(told.now().empty());
   // The kernel's own text.
-  const auto kernel = []() -> ShapePtr { throw Standard_Failure("Courbes non jointives"); };
+  const Way kernel = []() -> ShapePtr { throw Standard_Failure("Courbes non jointives"); };
   failure_of(told, [&] { detail::first_of(kernel, second, 0); });
   CHECK(during.empty());
 }

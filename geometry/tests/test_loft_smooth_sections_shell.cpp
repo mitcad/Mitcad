@@ -45,6 +45,16 @@
 // sheet is split at the slot's creases) and the circle to spline outline as a
 // surface, Merge, thicken to either side and symmetric into valid single solids.
 //
+// (mitcad#7330) A rounded rectangle lofted to the same outline scaled and
+// turned, Keep, both ends removed: the sections run in one proportion, so
+// the faces are tangent along their seams as they are and stay OCCT's
+// through-sections faces, each on a surface of its own (match_seams). The
+// tangent plane turns along each seam, and past an open end the faces'
+// extensions were not tangent there: their offsets came apart along the
+// seams and no wall closed, Sharp or Rounded (OCCT port patch 7330). Rounded,
+// the offsets had a crease along the seams past the faces' own sides, and
+// single walls were lost (mitcad#7784, port patch 7784).
+//
 // Where a shell fails or its volume is not positive, the test prints the
 // faces of what the kernel's offset built (their surfaces, orientations
 // and areas, the volume as Shell measures it and to 1e-9), so that a
@@ -294,6 +304,19 @@ g::Region slot(double half, double radius) {
   left.end_angle = 3 * kPi / 2;
   return region_of("r{c2,c3,c4,c5}", {line("c2", -half, -radius, half, -radius), right,
                                       line("c4", half, radius, -half, radius), left});
+}
+
+// A rectangle `w` x `h` about the sketch origin with its corners rounded
+// to `r`, counter-clockwise from its lower side: lines and quarter arcs
+// meeting tangentially.
+g::Region rounded_rectangle(double w, double h, double r) {
+  const double x = w / 2;
+  const double y = h / 2;
+  return region_of("r{c2,c3,c4,c5,c6,c7,c8,c9}",
+                   {line("c2", -x + r, -y, x - r, -y), arc("c3", x - r, -y + r, r, -kPi / 2),
+                    line("c4", x, -y + r, x, y - r), arc("c5", x - r, y - r, r, 0.0),
+                    line("c6", x - r, y, -x + r, y), arc("c7", -x + r, y - r, r, kPi / 2),
+                    line("c8", -x, y - r, -x, -y + r), arc("c9", -x + r, -y + r, r, kPi)});
 }
 
 // A closed periodic cubic spline about the sketch origin through ten
@@ -1044,10 +1067,81 @@ void check_thickened_surface(const char* what, g::LoftSpec spec, bool merge) {
   }
 }
 
+// The widest tolerance of a body's edges.
+double widest_edge(const TopoDS_Shape& shape) {
+  double widest = 0.0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    widest = std::max(widest, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+  }
+  return widest;
+}
+
+struct TurnedWall {
+  double thickness;
+  double volume; // of the same wall in the OCCT lab
+};
+
+// A rounded rectangle lofted to its own outline scaled and turned, Tangent
+// Edges Keep, shelled Inside with both its ends removed.
+void check_turned_outline(const std::string& loft_name, double width, double depth, double corner, double height,
+                          double scale, double degrees, const std::vector<TurnedWall>& walls) {
+  g::LoftSpec spec = loft_xy(rounded_rectangle(width, depth, corner),
+                             rounded_rectangle(scale * width, scale * depth, scale * corner), height);
+  const double turn = degrees * kPi / 180.0;
+  spec.sections.back().frame.x_axis = gp_Dir(std::cos(turn), std::sin(turn), 0);
+  spec.sections.back().frame.y_axis = gp_Dir(-std::sin(turn), std::cos(turn), 0);
+  const g::ShapePtr body = g::loft(spec);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  CHECK(side_faces(*body).size() == 8);
+  g::ShellSpec shell;
+  shell.faces = {g::face_name("F3", "start", spec.sections.front().region.name),
+                 g::face_name("F3", "end", spec.sections.back().region.name)};
+  for (const bool rounded : {false, true}) {
+    for (const TurnedWall& wall : walls) {
+      const std::string what =
+          loft_name + ", " + std::to_string(wall.thickness) + " mm Inside, " + (rounded ? "Rounded" : "Sharp");
+      shell.inside = wall.thickness;
+      shell.rounded = rounded;
+      g::ShapePtr result;
+      try {
+        result = g::shell("F4", *body, shell);
+      } catch (const std::exception& error) {
+        std::printf("%s: %s\n", what.c_str(), error.what());
+      }
+      CHECK(result != nullptr);
+      if (!result) {
+        continue;
+      }
+      CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+      CHECK(count(result->occt(), TopAbs_SOLID) == 1);
+      CHECK(result->notes().empty());
+      const double volume = volume_of(result->occt());
+      const double widest = widest_edge(result->occt());
+      std::printf("%s: %d faces, volume %.4f (expected %.1f), widest edge %.2g\n", what.c_str(), result->face_count(),
+                  volume, wall.volume, widest);
+      // The loft's eight faces, their offsets and the two ends.
+      CHECK(result->face_count() == 18);
+      CHECK_NEAR_TOL(volume, wall.volume, 3.0e-4);
+      // (mitcad#7784) Rounded had edges up to 0.0012 wide on the first loft.
+      CHECK(widest < 2.0e-4);
+    }
+  }
+}
+
+// 64 x 26 with corners of 4, 18 mm up to 1.3 times as large and turned by 20
+// degrees (mitcad#7330); and 32 x 30 with corners of 14, 8 mm up to 0.15 times
+// as large and turned by 10, whose Rounded wall of 0.607 mm alone was lost
+// (mitcad#7784).
+void check_turned_outlines() {
+  check_turned_outline("the outline scaled and turned", 64, 26, 4, 18, 1.3, -20.0, {{1.0, 3841.2}, {2.0, 7530.0}});
+  check_turned_outline("a nearly round outline to a small one", 32, 30, 14, 8, 0.15, 10.0, {{0.607, 510.545}});
+}
+
 g::LoftSpec circle_spline() { return loft_xy(circle(25), spline_outline(), 60); }
 
 // One ctest: a loft shelled every way with Keep or Merge, or the loft
-// as a surface thickened (`thickened`).
+// as a surface thickened (`thickened`). Without a `loft` the outline lofted
+// to itself scaled and turned, open at both ends.
 struct Part {
   const char* name;
   const char* what;
@@ -1057,7 +1151,9 @@ struct Part {
 
   void run() const {
     guarded(name, [this] {
-      if (thickened) {
+      if (loft == nullptr) {
+        check_turned_outlines();
+      } else if (thickened) {
         check_thickened_surface(what, loft(), merge);
       } else {
         check_loft(what, loft(), merge);
@@ -1072,6 +1168,7 @@ const Part kParts[] = {
     {"circle_spline_keep", "circle to spline outline", circle_spline, false, false},
     {"thicken_owner_merge", "the owner's surface loft", owner_loft, true, true},
     {"thicken_circle_spline_merge", "the circle to spline outline surface loft", circle_spline, true, true},
+    {"turned_outline_open_ends", "a rounded rectangle to itself scaled and turned", nullptr, false, false},
 };
 
 const Part* find_part(const std::string& name) {

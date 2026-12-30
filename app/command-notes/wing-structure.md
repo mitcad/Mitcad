@@ -5,7 +5,9 @@
 inside a wing. The definition, the names of the ribs and the numbers of the
 bodies are [docs/wings.md](../../docs/wings.md)'s; the commands and the query
 are in
-[the API reference](../../core/model-api/src/reference/solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing).
+[the API reference](../../core/model-api/src/reference/solid-features.md#wing-structure-ribs-and-spars).
+Edge stock, skins, openings, joints and control surfaces in the same panel, and
+the list of the parts, are [wing-structure-parts.md](wing-structure-parts.md)'s.
 
 **The files** in `app/commands/`:
 
@@ -20,7 +22,7 @@ are in
 
 **The inputs.** Three lists are rows edited one at a time (`EditedRows`,
 [COMMANDS-3.md](../COMMANDS-3.md#rows-edited-one-at-a-time)): rib groups,
-single ribs and spars. A new structure has one rib group with a maximum
+single ribs and spars; the parts have five more. A new structure has one rib group with a maximum
 spacing of a quarter of the root chord and no spar. Another wing changes the
 spacing of the groups that still have the first one. The only wing in the
 active component is taken without a pick.
@@ -74,8 +76,8 @@ the preview has computed or failed (`CommandDef::previewSettled`), never while
 it computes. Without a preview the note says that the fit was not checked and
 why, and findings, marks and lines go (`WingStructurePanel::tellInfo`); the
 last ribs stay to be chosen from. When the answer's `error` comes with `spars`
-(ids, as a finding's), the note names the spar as its row does, and the row is
-selected once. Its findings are the choices of Findings with their places on hover
+or `parts` (ids, as a finding's), the note names the part or the spar as its
+row does, and the row is selected once. Its findings are the choices of Findings with their places on hover
 (`withChoicePlaces`), each line starting with its rib and spars (*Rib 4, S1,
 S2: …*), as a long line is cut at its end; choosing one highlights its rib or
 spar until the finding is gone, then the row selected before it is highlighted
@@ -113,5 +115,4 @@ highlight changes.
 **Tests**: `app/tests/wing_structure_inputs.cpp`;
 `tools/ui-wing-structure-test.sh` with `tools/ui-scripts/wing-structure.mitcad-ui`
 (Floating: made, checked, looked at in each view, a mark clicked) and
-`wing-structure-edit.mitcad-ui` (Docked: edited and undone), and their twins
-`app.ui-windows-wing-structure` and `app.ui-macos-wing-structure`.
+`wing-structure-edit.mitcad-ui` (Docked: edited and undone).

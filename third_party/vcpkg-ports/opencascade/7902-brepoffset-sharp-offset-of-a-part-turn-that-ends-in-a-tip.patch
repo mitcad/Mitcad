@@ -1,0 +1,996 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepAlgo_Loop, BRepOffset_Tool, BRepOffset_MakeOffset: the offset with sharp joins of
+a body that ends in a tip on its axis, turned by less than a whole turn (mitcad#7902,
+follow-up of mitcad#7800).
+
+A section that ends on the axis in a tip (a cone's side, a ball's arc, a quarter
+ellipse), revolved by 90 or 270 degrees, one face moved: not done, or done and not
+valid, or valid with a vertex 0.1 to 0.2 wide at the tip.
+
+1. The loop at the tip (BRepAlgo_Loop). All faces of the offset came with the right
+edges, but the loop of the face at the tip went from the one flat end to the other
+without an edge. The face's own degenerated edge runs there. Enlarged with its face it
+has no vertices, and it is cut where the images of the flat ends' edges meet it. Both
+meet it in the same point in space, so the two crossings become one vertex, and a vertex
+has one parameter on an edge: BRepOffset's TrimEdge leaves an edge both of whose ends
+are one vertex as it is, BRepAlgo_Loop::CutEdge finds nothing to cut, and an edge
+without vertices is in no loop. On a whole turn the seam cuts the edge, and it is there.
+
+   IsLostPole, new: the degenerated edges the loops are given to cut and of which the
+   cut left no piece with a vertex. Perform collects them.
+
+   PieceOfPole, new: where the wire goes on at a vertex from one edge to the next, or
+   closes, and the two ends lie on such an edge apart from each other, the piece of it
+   between them goes into the wire. The edges on either side tell the two parameters
+   the vertex cannot keep. It is a piece of that edge like those CutEdge makes, also
+   for the history: its curve, its tolerance, a part of its range.
+
+   General condition: a degenerated edge of the face that the cut left without a piece,
+   whatever the surface. The ends lie on it where each of them, its foot on the edge's
+   curve and the point half way to it are the vertex's point within the vertex's
+   tolerance and Precision::Confusion. The face lies to the left of the piece, as of
+   every edge of a loop. A piece no longer than 0.001 is none, as in CutEdge.
+   Geom_UndefinedValue: an offset surface has no point where its basis has no normal;
+   there is no piece then, and the wire is judged as without the patch.
+
+   A first form made an edge of its own wherever two ends at one vertex lay apart along
+   a pole. A degenerated edge that is alone at its vertex makes a wire by itself, open
+   and so left out; that form closed it with an edge back over it, a face without an
+   area: the shared cases 2751-located-lobes, 6517-closed-offsets-beside-a-pole and
+   6761-rounded-pipe-turning-rims got such faces and were not valid. Now an edge that
+   has a piece, or its own vertices, is never touched.
+
+2. The section through the axis (BRepOffset_Tool::Inter3D). The section of a flat end
+with the offset of the ellipse's side was walked and a curve fitted to the walk, within
+4.4e-4: it ended 3.9e-7 beside the axis and met the pole's edge nowhere. Of its two
+halves the one across the axis was kept for the first flat end.
+
+   SectionsAlongMeridians, new: a plane with the axis in it cuts a surface of
+   revolution, or an offset of one, along its meridians there, moved in the plane by the
+   offset. They are built as that: the meridian turned into the plane, an offset curve
+   of it where the surface is an offset, with a line of constant U on the turned face
+   and its own curve on the flat one. Both halves are given, as from the walk.
+
+   General condition: one face flat, the other's surface a Geom_SurfaceOfRevolution under
+   any trims and offsets; both faces fill their range (BoxOfFace), as enlarged faces do;
+   the axis lies in the plane, and the turned meridian does by its poles or, of a conic
+   or a line, by points that span it (PointsSpanning); 31 points along the curve are the
+   surface's and the plane's within Precision::Confusion; the section does not run along
+   a side of the turned face and stays inside the flat one. Otherwise the section is
+   walked as before. The halves end on the axis in the vertex the turned face has there,
+   or in one new vertex for both.
+
+3. A circle's halves (Inter3D). A chain of pieces of a periodic curve was cut down to
+the nearest piece. The half across a ball's pole lies elsewhere in the ball's parameters,
+and the half kept does not run on into it: a flat end moved in past the tip of 270
+degrees ends the face there, 0.2 past the pole.
+
+   Now the two halves are kept where they meet in a pole of the offset faces and the
+   crease itself ends in a pole of its faces (IsAtPoleOf, new). They meet in the ball's
+   other pole too; the half across gets a vertex of its own there, so that the image is
+   a run with two ends. The halves are not joined to one edge.
+
+   ShareVertexAtPole, new (BRepOffset_MakeOffset, TrimEdges): the sections of two flat
+   faces are cut one by one, each with its own pole vertex. The pieces of an image that
+   end in a pole take the vertex their neighbours met them in, so that HandOnJoint sees
+   a half that is met at its joint only, and drops it.
+
+4. A pole past the corner (TrimEdges). DropPolePastCorner, new: a flat end moved in at
+90 degrees cuts the tip off. The edge between the other flat end and the side was met at
+its new corner and, as the enlarged side has its pole there still, at the pole. An edge
+is trimmed between its outermost vertices, so it ran on to the pole and one vertex was
+put over both. The pole goes where the vertex next to it is an end of the image on the
+pole's side, by its orientation.
+
+Not covered, and not done as before: a flat end moved out so that the axis comes to lie
+inside the body. The face at the tip then has the pole inside it: it would need the
+whole of the degenerated edge and a seam up to it, and an open face has no seam.
+
+After 7800 (HasLoopOpenAtAxis reports a loop still open there as not done).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7902.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 5c9dd283..d31f13db 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -21,8 +21,10 @@
+ #include <BRepAlgo_FaceRestrictor.hxx>
+ #include <BRepAlgo_Loop.hxx>
+ #include <Geom2d_Curve.hxx>
++#include <Geom2dAPI_ProjectPointOnCurve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
++#include <Geom_UndefinedValue.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <GeomLib.hxx>
+@@ -805,6 +807,140 @@ static void JoinEdgesWithinVertex(NCollection_List<TopoDS_Shape>& theWires)
+   }
+ }
+ 
++//=======================================================================
++// function : IsLostPole
++// purpose  : (mitcad#7902) Whether theE is a degenerated edge that is to be
++//            cut and of which the cut left no piece a loop could take
++//            (thePieces: none, or the edge itself without vertices). The edges
++//            that meet it at a pole end in one point, so in one vertex, and
++//            that keeps one parameter on it of the two it is to be cut at.
++//=======================================================================
++static bool IsLostPole(const TopoDS_Edge& theE, const NCollection_List<TopoDS_Shape>& thePieces)
++{
++  if (!BRep_Tool::Degenerated(theE))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(thePieces); it.More(); it.Next())
++  {
++    if (TopoDS_Iterator(it.Value()).More())
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : PieceOfPole
++// purpose  : (mitcad#7902) The piece of one of thePoles, degenerated edges of
++//            theF without pieces (IsLostPole), that the wire runs along from
++//            the end of theBefore to the start of theAfter, both at theV. The
++//            edges beside it tell the two parameters. Null where these ends
++//            are no two points of such an edge. It becomes a piece of its edge
++//            in theCutEdges.
++//=======================================================================
++static TopoDS_Edge PieceOfPole(
++  const TopoDS_Face&                    theF,
++  const TopoDS_Edge&                    theBefore,
++  const TopoDS_Edge&                    theAfter,
++  const TopoDS_Vertex&                  theV,
++  const NCollection_List<TopoDS_Shape>& thePoles,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theCutEdges)
++{
++  if (thePoles.IsEmpty() || BRep_Tool::Degenerated(theBefore) || BRep_Tool::Degenerated(theAfter))
++  {
++    return TopoDS_Edge();
++  }
++  const TopoDS_Face               aF  = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  double                          aF1 = 0., aL1 = 0., aF2 = 0., aL2 = 0.;
++  const occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(theBefore, aF, aF1, aL1);
++  const occ::handle<Geom2d_Curve> aC2 = BRep_Tool::CurveOnSurface(theAfter, aF, aF2, aL2);
++  const occ::handle<Geom_Surface> aS  = BRep_Tool::Surface(aF);
++  if (aC1.IsNull() || aC2.IsNull() || aS.IsNull())
++  {
++    return TopoDS_Edge();
++  }
++  const bool isForward1 = theBefore.Orientation() == TopAbs_FORWARD;
++  gp_Pnt2d   anEnds[2];
++  gp_Vec2d   aBack; // from the pole along theBefore, into where it came from
++  aC1->D1(isForward1 ? aL1 : aF1, anEnds[0], aBack);
++  if (isForward1)
++  {
++    aBack.Reverse();
++  }
++  anEnds[1] = aC2->Value(theAfter.Orientation() == TopAbs_FORWARD ? aF2 : aL2);
++
++  const gp_Pnt aPV  = BRep_Tool::Pnt(theV);
++  const double aTol = BRep_Tool::Tolerance(theV) + Precision::Confusion();
++  // CutEdge leaves out a piece as short as this; the ends are one there.
++  constexpr double aLeast = 0.001;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(thePoles); it.More(); it.Next())
++  {
++    const TopoDS_Edge               aPole  = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
++    double                          aFirst = 0., aLast = 0.;
++    const occ::handle<Geom2d_Curve> aCurve = BRep_Tool::CurveOnSurface(aPole, aF, aFirst, aLast);
++    if (aCurve.IsNull() || Precision::IsInfinite(aFirst) || Precision::IsInfinite(aLast))
++    {
++      continue;
++    }
++    // Where the two ends lie on it: each, its foot and the way between them
++    // are theV's point within its tolerance.
++    double aPar[2] = {aFirst, aFirst};
++    bool   isOn    = true;
++    for (int k = 0; k < 2 && isOn; ++k)
++    {
++      double aNearest = aCurve->Value(aFirst).Distance(anEnds[k]);
++      if (aCurve->Value(aLast).Distance(anEnds[k]) < aNearest)
++      {
++        aPar[k]  = aLast;
++        aNearest = aCurve->Value(aLast).Distance(anEnds[k]);
++      }
++      const Geom2dAPI_ProjectPointOnCurve aProj(anEnds[k], aCurve, aFirst, aLast);
++      if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aNearest)
++      {
++        aPar[k] = aProj.LowerDistanceParameter();
++      }
++      const gp_Pnt2d aFoot = aCurve->Value(aPar[k]);
++      const gp_Vec2d aWay(anEnds[k], aFoot);
++      try
++      {
++        for (int i = 0; i <= 2 && isOn; ++i)
++        {
++          const gp_Pnt2d aUV = anEnds[k].Translated(aWay * (0.5 * i));
++          isOn               = aS->Value(aUV.X(), aUV.Y()).Distance(aPV) <= aTol;
++        }
++      }
++      catch (const Geom_UndefinedValue&)
++      {
++        // An offset whose basis has no normal there has no such point: no
++        // piece, and the wire is judged as it is.
++        isOn = false;
++      }
++    }
++    if (!isOn)
++    {
++      continue;
++    }
++    const gp_Vec2d aRun(aCurve->Value(aPar[0]), aCurve->Value(aPar[1]));
++    // The face lies to the left of its edges, and theBefore came from there.
++    if (aRun.Magnitude() <= aLeast || aRun.Crossed(aBack) <= 0.)
++    {
++      continue;
++    }
++    const bool   isBack = aPar[1] < aPar[0];
++    TopoDS_Shape aPiece = aPole.EmptyCopied();
++    BRep_Builder aB;
++    aB.Add(aPiece, theV.Oriented(TopAbs_FORWARD));
++    aB.Add(aPiece, theV.Oriented(TopAbs_REVERSED));
++    aB.Range(TopoDS::Edge(aPiece), isBack ? aPar[1] : aPar[0], isBack ? aPar[0] : aPar[1]);
++    aPiece.Orientation(isBack ? TopAbs_REVERSED : TopAbs_FORWARD);
++    theCutEdges.ChangeFind(it.Value()).Append(aPiece);
++    return TopoDS::Edge(aPiece);
++  }
++  return TopoDS_Edge();
++}
++
+ //=================================================================================================
+ 
+ void BRepAlgo_Loop::Perform()
+@@ -842,6 +978,16 @@ void BRepAlgo_Loop::Perform()
+       myCutEdges.Bind(anEdge, LCE);
+     }
+   }
++  // (mitcad#7902) the edges at a pole the loops would go without
++  NCollection_List<TopoDS_Shape> aLostPoles;
++  for (itl.Initialize(myEdges); itl.More(); itl.Next())
++  {
++    const NCollection_List<TopoDS_Shape>* pPieces = myCutEdges.Seek(itl.Value());
++    if (pPieces != nullptr && IsLostPole(TopoDS::Edge(itl.Value()), *pPieces))
++    {
++      aLostPoles.Append(itl.Value());
++    }
++  }
+   //-----------------------------------
+   // Construction map vertex => edges
+   //-----------------------------------
+@@ -966,6 +1112,13 @@ void BRepAlgo_Loop::Perform()
+         End = !SelectEdge(myFace, CE, CV, NE, MVE.ChangeFromKey(CV));
+         if (!End)
+         {
++          // (mitcad#7902) round a pole, where the face ends in one
++          const TopoDS_Edge aPole = PieceOfPole(myFace, CE, NE, CV, aLostPoles, myCutEdges);
++          if (!aPole.IsNull())
++          {
++            B.Add(NW, aPole);
++            UsedEdges.Add(aPole);
++          }
+           CE = NE;
+           if (MVE.FindFromKey(CV).IsEmpty())
+           {
+@@ -980,7 +1133,15 @@ void BRepAlgo_Loop::Perform()
+ 
+     if (VF.IsSame(CV))
+     {
+-      if (SamePnt2d(VF, EF, CE, myFace))
++      // (mitcad#7902) or the wire was begun at the pole
++      if (const TopoDS_Edge aPole = PieceOfPole(myFace, CE, EF, CV, aLostPoles, myCutEdges); !aPole.IsNull())
++      {
++        B.Add(NW, aPole);
++        UsedEdges.Add(aPole);
++        NW.Closed(true);
++        myNewWires.Append(NW);
++      }
++      else if (SamePnt2d(VF, EF, CE, myFace))
+       {
+         NW.Closed(true);
+         myNewWires.Append(NW);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 1fff674a..010c2031 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -17024,6 +17024,164 @@ static void HandOnJoint(const TopoDS_Edge&                 thePiece,
+   }
+ }
+ 
++//=======================================================================
++// function : IsOnPole
++// purpose  : (mitcad#7902) Whether theV was found on a pole's edge.
++//=======================================================================
++static bool IsOnPole(const TopoDS_Shape& theV, const occ::handle<BRepAlgo_AsDes>& theAsDes2d)
++{
++  if (!theAsDes2d->HasAscendant(theV))
++  {
++    return false;
++  }
++  for (const TopoDS_Shape& aE : theAsDes2d->Ascendant(theV))
++  {
++    if (aE.ShapeType() == TopAbs_EDGE && BRep_Tool::Degenerated(TopoDS::Edge(aE)))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ShareVertexAtPole
++// purpose  : (mitcad#7902) The pieces of theImage that end in a pole end there
++//            in the vertex the neighbours met them in. The sections of two flat
++//            faces through a ball's axis are cut one by one, each with a pole
++//            vertex of its own, and the pole's edge has one vertex for both:
++//            the piece across the pole then was not seen to be met at its
++//            joint only (HandOnJoint).
++//=======================================================================
++static void ShareVertexAtPole(const TopoDS_Shape& theImage, const occ::handle<BRepAlgo_AsDes>& theAsDes2d)
++{
++  TopoDS_Vertex aMet;
++  for (TopExp_Explorer aExp(theImage, TopAbs_EDGE); aExp.More() && aMet.IsNull(); aExp.Next())
++  {
++    for (const TopoDS_Shape& aV : theAsDes2d->Descendant(aExp.Current()))
++    {
++      if (IsOnPole(aV, theAsDes2d))
++      {
++        aMet = TopoDS::Vertex(aV);
++        break;
++      }
++    }
++  }
++  if (aMet.IsNull())
++  {
++    return;
++  }
++  BRep_Builder aBB;
++  for (TopExp_Explorer aExp(theImage, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    TopoDS_Shape  aPiece = aExp.Current().Oriented(TopAbs_FORWARD);
++    TopoDS_Vertex aV[2];
++    TopExp::Vertices(TopoDS::Edge(aPiece), aV[0], aV[1]);
++    if (aV[0].IsNull() || aV[1].IsNull() || aV[0].IsSame(aV[1]) || aV[0].IsSame(aMet) || aV[1].IsSame(aMet))
++    {
++      continue;
++    }
++    for (const TopoDS_Vertex& anEnd : aV)
++    {
++      if (BRep_Tool::Pnt(anEnd).Distance(BRep_Tool::Pnt(aMet)) <= Precision::Confusion()
++          && !theAsDes2d->HasAscendant(anEnd))
++      {
++        aBB.UpdateVertex(aMet, BRep_Tool::Tolerance(anEnd));
++        aPiece.Free(true);
++        aBB.Remove(aPiece, anEnd);
++        aBB.Add(aPiece, aMet.Oriented(anEnd.Orientation()));
++        break;
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : DropPolePastCorner
++// purpose  : (mitcad#7902) Takes the pole off thePiece, a section that ends in
++//            it, where the image ends before it: the vertex next to the pole
++//            is an end of the image on the pole's side. The enlarged face has
++//            its pole's edge there and the section meets it, also where the
++//            offset of a neighbour cuts the pole off (a flat end moved in past
++//            the tip of a quarter turn). The edge was then left running to the
++//            pole, past its corner, and one vertex put over both.
++//=======================================================================
++static void DropPolePastCorner(const TopoDS_Edge& thePiece, const occ::handle<BRepAlgo_AsDes>& theAsDes2d)
++{
++  double                          aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve>   aCurve = BRep_Tool::Curve(thePiece, aF, aL);
++  NCollection_List<TopoDS_Shape>& aLV    = theAsDes2d->ChangeDescendant(thePiece);
++  if (aCurve.IsNull() || BRep_Tool::Degenerated(thePiece) || Precision::IsInfinite(aF)
++      || Precision::IsInfinite(aL) || aLV.Extent() < 3)
++  {
++    return;
++  }
++  for (const bool isAtStart : {true, false})
++  {
++    const gp_Pnt  anEnd = aCurve->Value(isAtStart ? aF : aL);
++    TopoDS_Vertex aPole;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(aLV); it.More() && aPole.IsNull(); it.Next())
++    {
++      const TopoDS_Vertex& aV = TopoDS::Vertex(it.Value());
++      if (BRep_Tool::Pnt(aV).Distance(anEnd) <= BRep_Tool::Tolerance(aV) && IsOnPole(aV, theAsDes2d))
++      {
++        aPole = aV;
++      }
++    }
++    if (aPole.IsNull())
++    {
++      continue;
++    }
++    // the vertex next to it, and whether the image lies past that
++    double aNearest = Precision::Infinite();
++    bool   isPast   = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(aLV); it.More(); it.Next())
++    {
++      const TopoDS_Vertex& aV = TopoDS::Vertex(it.Value());
++      if (aV.IsSame(aPole))
++      {
++        continue;
++      }
++      double aU = 0.;
++      if (!FindParameter(aV, thePiece, aU))
++      {
++        const GeomAPI_ProjectPointOnCurve aProj(BRep_Tool::Pnt(aV), aCurve, aF, aL);
++        if (aProj.NbPoints() == 0)
++        {
++          return;
++        }
++        aU = aProj.LowerDistanceParameter();
++      }
++      const double aWay  = isAtStart ? aU - aF : aL - aU;
++      const bool   isEnd = aV.Orientation() == (isAtStart ? TopAbs_FORWARD : TopAbs_REVERSED);
++      if (aWay < aNearest - Precision::PConfusion())
++      {
++        aNearest = aWay;
++        isPast   = isEnd;
++      }
++      else if (aWay <= aNearest + Precision::PConfusion())
++      {
++        isPast = isPast && isEnd;
++      }
++    }
++    if (!isPast)
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(aLV); it.More();)
++    {
++      if (it.Value().IsSame(aPole))
++      {
++        aLV.Remove(it);
++      }
++      else
++      {
++        it.Next();
++      }
++    }
++  }
++}
++
+ //=======================================================================
+ // function : InsideChainOfPieces
+ // purpose  : Whether thePiece of theImage (an edge's image in several
+@@ -18946,6 +19104,7 @@ bool TrimEdges(
+             {
+               addStepTraceCrossings(TopoDS::Edge(NE), *theStepTraces, theAsDes2d);
+             }
++            DropPolePastCorner(TopoDS::Edge(NE), theAsDes2d);
+             if (!TrimEdge(TopoDS::Edge(NE),
+                           theAsDes2d,
+                           theAsDes,
+@@ -18977,6 +19136,8 @@ bool TrimEdges(
+           // its section with a plate's side comes in two), and the piece
+           // beyond, looked at after it, then had no joint with it: it was
+           // left untrimmed, past its corner at the other end.
++          // (mitcad#7902) At a pole too: the pieces end in one vertex there.
++          ShareVertexAtPole(NE, theAsDes2d);
+           // (mitcad#6614) A piece met only at its joint with the next one has
+           // no length in the image: it goes, as one that nothing meets, and
+           // the next one ends at the joint.
+@@ -18985,6 +19146,7 @@ bool TrimEdges(
+             if (!theNewEdges.Contains(ExpC.Current()))
+             {
+               HandOnJoint(TopoDS::Edge(ExpC.Current()), NE, theAsDes2d);
++              DropPolePastCorner(TopoDS::Edge(ExpC.Current()), theAsDes2d);
+             }
+           }
+           // (mitcad#6614) Which pieces the neighbours meet, before any joint
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 763f9e4d..591aadc5 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -18,6 +18,7 @@
+ #include <BRepOffset_Tool.hxx>
+ 
+ #include <Bnd_Box2d.hxx>
++#include <BndLib_Add2dCurve.hxx>
+ #include <BndLib_Add3dCurve.hxx>
+ #include <BOPAlgo_PaveFiller.hxx>
+ #include <BOPDS_DS.hxx>
+@@ -60,6 +61,7 @@
+ #include <Geom2d_Ellipse.hxx>
+ #include <Geom2d_Hyperbola.hxx>
+ #include <Geom2d_Line.hxx>
++#include <Geom2d_OffsetCurve.hxx>
+ #include <Geom2d_Parabola.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+@@ -81,6 +83,7 @@
+ #include <gp_Torus.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Line.hxx>
++#include <Geom_OffsetCurve.hxx>
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+@@ -7610,6 +7613,358 @@ static bool SectionWithoutVertex(const BOPDS_PDS&                     theDS,
+   return true;
+ }
+ 
++//=======================================================================
++// function : BoxOfFace
++// purpose  : (mitcad#7902) The range of <theF> in the parameters of its
++//            surface, where it fills the whole of it: every edge runs along
++//            one side of that box. False for a face of another outline.
++//=======================================================================
++static bool BoxOfFace(const TopoDS_Face& theF, double (&theLow)[2], double (&theHigh)[2])
++{
++  constexpr int                  aNbSamples = 5;
++  NCollection_Sequence<gp_Pnt2d> aPoints;
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(TopoDS::Edge(anExp.Current()), theF, aF, aL);
++    if (aC.IsNull() || Precision::IsInfinite(aF) || Precision::IsInfinite(aL))
++    {
++      return false;
++    }
++    for (int i = 0; i < aNbSamples; ++i)
++    {
++      aPoints.Append(aC->Value(aF + (aL - aF) * i / (aNbSamples - 1)));
++    }
++  }
++  if (aPoints.IsEmpty())
++  {
++    return false;
++  }
++  for (int aCoord = 0; aCoord < 2; ++aCoord)
++  {
++    theLow[aCoord]  = RealLast();
++    theHigh[aCoord] = RealFirst();
++    for (const gp_Pnt2d& aP : aPoints)
++    {
++      theLow[aCoord]  = std::min(theLow[aCoord], aP.Coord(aCoord + 1));
++      theHigh[aCoord] = std::max(theHigh[aCoord], aP.Coord(aCoord + 1));
++    }
++  }
++  for (int anEdge = 0; anEdge < aPoints.Length() / aNbSamples; ++anEdge)
++  {
++    bool isAlongSide = false;
++    for (int aSide = 0; aSide < 4 && !isAlongSide; ++aSide)
++    {
++      const int    aCoord = aSide / 2;
++      const double aBound = aSide % 2 == 0 ? theLow[aCoord] : theHigh[aCoord];
++      isAlongSide         = true;
++      for (int i = 1; i <= aNbSamples && isAlongSide; ++i)
++      {
++        isAlongSide = std::abs(aPoints(anEdge * aNbSamples + i).Coord(aCoord + 1) - aBound) <= Precision::Confusion();
++      }
++    }
++    if (!isAlongSide)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : PointsSpanning
++// purpose  : (mitcad#7902) Points of which every point of <theC> is a mean:
++//            it is as near to a plane as they are, within a small factor.
++//            False for a curve of another kind.
++//=======================================================================
++static bool PointsSpanning(const occ::handle<Geom_Curve>& theC, NCollection_Sequence<gp_Pnt>& thePoints)
++{
++  occ::handle<Geom_Curve> aBasis = theC;
++  while (const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(aBasis))
++  {
++    aBasis = aTrimmed->BasisCurve();
++  }
++  if (const occ::handle<Geom_BSplineCurve> aSpline = occ::down_cast<Geom_BSplineCurve>(aBasis))
++  {
++    for (int i = 1; i <= aSpline->NbPoles(); ++i)
++    {
++      thePoints.Append(aSpline->Pole(i));
++    }
++    return true;
++  }
++  if (const occ::handle<Geom_BezierCurve> aBezier = occ::down_cast<Geom_BezierCurve>(aBasis))
++  {
++    for (int i = 1; i <= aBezier->NbPoles(); ++i)
++    {
++      thePoints.Append(aBezier->Pole(i));
++    }
++    return true;
++  }
++  if (aBasis->IsKind(STANDARD_TYPE(Geom_Conic)) && aBasis->IsPeriodic())
++  {
++    for (int i = 0; i < 3; ++i)
++    {
++      thePoints.Append(aBasis->Value(aBasis->FirstParameter() + i * aBasis->Period() / 3.));
++    }
++    return true;
++  }
++  if (aBasis->IsKind(STANDARD_TYPE(Geom_Line)) && !Precision::IsInfinite(theC->FirstParameter())
++      && !Precision::IsInfinite(theC->LastParameter()))
++  {
++    thePoints.Append(theC->Value(theC->FirstParameter()));
++    thePoints.Append(theC->Value(theC->LastParameter()));
++    return true;
++  }
++  return false;
++}
++
++//=======================================================================
++// function : SectionsAlongMeridians
++// purpose  : (mitcad#7902) The section of a flat face with one on a surface of
++//            revolution, or an offset of it, whose axis lies in the plane: the
++//            meridians there, moved in the plane by the offset. Exact, with
++//            their curves on both faces, one edge from end to end each.
++//            Such a section was walked and a curve fitted to the walk: that
++//            of an ellipse's offset ended 4e-7 mm beside the axis and met the
++//            pole's edge nowhere.
++//            Empty where the faces are others or do not fill their ranges, or
++//            the section runs along a side of one of them: then it is walked.
++//            They end on the axis in the vertex the turned face has there, so
++//            that the sections of every flat face through the axis meet in it.
++//=======================================================================
++static void SectionsAlongMeridians(const TopoDS_Face&              theF1,
++                                   const TopoDS_Face&              theF2,
++                                   NCollection_List<TopoDS_Shape>& theEdges)
++{
++  const BRepAdaptor_Surface aS1(theF1, false), aS2(theF2, false);
++  const bool                isFlat1 = aS1.GetType() == GeomAbs_Plane;
++  if (isFlat1 == (aS2.GetType() == GeomAbs_Plane))
++  {
++    return;
++  }
++  const TopoDS_Face&              aFlat   = isFlat1 ? theF1 : theF2;
++  const TopoDS_Face&              aTurned = isFlat1 ? theF2 : theF1;
++  const gp_Pln                    aPlane  = isFlat1 ? aS1.Plane() : aS2.Plane();
++  const occ::handle<Geom_Surface> aSurf   = BRep_Tool::Surface(aTurned);
++  occ::handle<Geom_Surface>       aBasis  = aSurf;
++  double                          aMoved  = 0.;
++  for (;;)
++  {
++    if (const occ::handle<Geom_RectangularTrimmedSurface> aPart =
++          occ::down_cast<Geom_RectangularTrimmedSurface>(aBasis))
++    {
++      aBasis = aPart->BasisSurface();
++    }
++    else if (const occ::handle<Geom_OffsetSurface> anOffset = occ::down_cast<Geom_OffsetSurface>(aBasis))
++    {
++      aMoved += anOffset->Offset();
++      aBasis = anOffset->BasisSurface();
++    }
++    else
++    {
++      break;
++    }
++  }
++  const occ::handle<Geom_SurfaceOfRevolution> aRevolved = occ::down_cast<Geom_SurfaceOfRevolution>(aBasis);
++  if (aRevolved.IsNull())
++  {
++    return;
++  }
++
++  // The plane has the axis in it.
++  const gp_Ax1 anAxis = aRevolved->Axis();
++  const gp_Vec anAlong(anAxis.Direction());
++  const gp_Vec aNormal(aPlane.Axis().Direction());
++  gp_Vec       anAcross = aNormal ^ anAlong;
++  if (aPlane.Distance(anAxis.Location()) > Precision::Confusion()
++      || std::abs(aNormal * anAlong) > Precision::Confusion())
++  {
++    return;
++  }
++  anAcross.Normalize();
++
++  // The way from the axis to the meridian the surface starts from.
++  const auto                    aMeridian = aRevolved->BasisCurve();
++  NCollection_Sequence<gp_Pnt> aSpan;
++  if (!PointsSpanning(aMeridian, aSpan) || !aMeridian->IsCN(1))
++  {
++    return;
++  }
++  gp_Vec aStart;
++  for (const gp_Pnt& aP : aSpan)
++  {
++    gp_Vec aWay(anAxis.Location(), aP);
++    aWay -= anAlong * aWay.Dot(anAlong);
++    if (aWay.SquareMagnitude() > aStart.SquareMagnitude())
++    {
++      aStart = aWay;
++    }
++  }
++  double aLow[2], aHigh[2], aFlatLow[2], aFlatHigh[2];
++  if (aStart.Magnitude() <= Precision::Confusion() || !BoxOfFace(aTurned, aLow, aHigh)
++      || !BoxOfFace(aFlat, aFlatLow, aFlatHigh))
++  {
++    return;
++  }
++
++  BRep_Builder                   aBuilder;
++  NCollection_List<TopoDS_Shape> aFound;
++  NCollection_List<TopoDS_Shape> aPoles; // (where they may end on the axis)
++  for (TopExp_Explorer anExp(aTurned, TopAbs_VERTEX); anExp.More(); anExp.Next())
++  {
++    if (gp_Lin(anAxis).Distance(BRep_Tool::Pnt(TopoDS::Vertex(anExp.Current()))) <= Precision::Confusion())
++    {
++      aPoles.Append(anExp.Current().Oriented(TopAbs_FORWARD));
++    }
++  }
++  for (int aHalf = 0; aHalf < 2; ++aHalf)
++  {
++    const gp_Vec aWay = aHalf == 0 ? anAcross : anAcross.Reversed();
++    double       aU   = aStart.AngleWithRef(aWay, anAlong);
++    aU += 2. * M_PI * std::ceil((aLow[0] - Precision::Confusion() - aU) / (2. * M_PI));
++    if (aU > aHigh[0] + Precision::Confusion())
++    {
++      continue; // (the face does not turn that far)
++    }
++    if (aU < aLow[0] + Precision::Confusion() || aU > aHigh[0] - Precision::Confusion())
++    {
++      return;
++    }
++    gp_Trsf aTurn;
++    aTurn.SetRotation(anAxis, aU);
++    for (const gp_Pnt& aP : aSpan)
++    {
++      if (aPlane.Distance(aP.Transformed(aTurn)) > Precision::Confusion())
++      {
++        return;
++      }
++    }
++    occ::handle<Geom_Curve>   aCurve = occ::down_cast<Geom_Curve>(aMeridian->Transformed(aTurn));
++    occ::handle<Geom2d_Curve> anOnFlat = GeomAPI::To2d(aCurve, aPlane);
++    if (anOnFlat.IsNull())
++    {
++      return;
++    }
++    const double aV1 = aCurve->IsPeriodic() ? aLow[1] : std::max(aLow[1], aCurve->FirstParameter());
++    const double aV2 = aCurve->IsPeriodic() ? aHigh[1] : std::min(aHigh[1], aCurve->LastParameter());
++    if (aV2 - aV1 <= Precision::PConfusion())
++    {
++      return;
++    }
++    if (aMoved != 0.)
++    {
++      // To the side of the surface's normal.
++      gp_Pnt aP;
++      gp_Vec aDU, aDV;
++      aRevolved->D1(aU, 0.5 * (aV1 + aV2), aP, aDU, aDV);
++      const double aSide = (aDV ^ aNormal).Dot(aDU ^ aDV) > 0. ? aMoved : -aMoved;
++      aCurve             = new Geom_OffsetCurve(aCurve, aSide, aPlane.Axis().Direction());
++      anOnFlat           = new Geom2d_OffsetCurve(anOnFlat, aPlane.Direct() ? aSide : -aSide);
++    }
++    constexpr int aNbChecks = 32;
++    for (int i = 1; i < aNbChecks; ++i)
++    {
++      const double   aV  = aV1 + (aV2 - aV1) * i / aNbChecks;
++      const gp_Pnt   aP  = aCurve->Value(aV);
++      const gp_Pnt2d aUV = anOnFlat->Value(aV);
++      if (aP.Distance(aSurf->Value(aU, aV)) > Precision::Confusion()
++          || aP.Distance(ElSLib::Value(aUV.X(), aUV.Y(), aPlane)) > Precision::Confusion())
++      {
++        return; // (an offset past its axis, on the other side)
++      }
++    }
++    Bnd_Box2d aBox;
++    BndLib_Add2dCurve::Add(anOnFlat, aV1, aV2, 0., aBox);
++    double aBoxLow[2], aBoxHigh[2];
++    aBox.Get(aBoxLow[0], aBoxLow[1], aBoxHigh[0], aBoxHigh[1]);
++    if (aBoxLow[0] < aFlatLow[0] || aBoxLow[1] < aFlatLow[1] || aBoxHigh[0] > aFlatHigh[0]
++        || aBoxHigh[1] > aFlatHigh[1])
++    {
++      return;
++    }
++
++    TopoDS_Vertex aEnds[2];
++    for (int anEnd = 0; anEnd < 2; ++anEnd)
++    {
++      const gp_Pnt aP = aCurve->Value(anEnd == 0 ? aV1 : aV2);
++      if (gp_Lin(anAxis).Distance(aP) > Precision::Confusion())
++      {
++        aEnds[anEnd] = BRepLib_MakeVertex(aP).Vertex();
++        continue;
++      }
++      for (const TopoDS_Shape& aPole : aPoles)
++      {
++        if (BRep_Tool::Pnt(TopoDS::Vertex(aPole)).Distance(aP) <= Precision::Confusion())
++        {
++          aEnds[anEnd] = TopoDS::Vertex(aPole);
++        }
++      }
++      if (aEnds[anEnd].IsNull())
++      {
++        aEnds[anEnd] = BRepLib_MakeVertex(aP).Vertex();
++        aPoles.Append(aEnds[anEnd]);
++      }
++    }
++    BRepLib_MakeEdge aMaker(aCurve, aEnds[0], aEnds[1], aV1, aV2);
++    if (!aMaker.IsDone())
++    {
++      return;
++    }
++    const TopoDS_Edge aSection = aMaker.Edge();
++    aBuilder.UpdateEdge(aSection,
++                        new Geom2d_Line(gp_Pnt2d(aU, 0.), gp_Dir2d(0., 1.)),
++                        aTurned,
++                        Precision::Confusion());
++    aBuilder.UpdateEdge(aSection, anOnFlat, aFlat, Precision::Confusion());
++    aFound.Append(aSection);
++  }
++  theEdges.Append(aFound);
++}
++
++//=======================================================================
++// function : IsAtPoleOf
++// purpose  : (mitcad#7902) Whether <theV> lies where a degenerated edge of
++//            <theF> does, within the tolerances. An enlarged face's pole has
++//            an edge without vertices: on a ball or a cone its curve on the
++//            face tells where it is.
++//=======================================================================
++static bool IsAtPoleOf(const TopoDS_Vertex& theV, const TopoDS_Face& theF)
++{
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(anExp.Current());
++    if (!BRep_Tool::Degenerated(anEdge))
++    {
++      continue;
++    }
++    const TopoDS_Vertex aPole = TopExp::FirstVertex(anEdge);
++    double              aTol  = BRep_Tool::Tolerance(theV) + Precision::Confusion();
++    gp_Pnt              aP;
++    if (!aPole.IsNull())
++    {
++      aP = BRep_Tool::Pnt(aPole);
++      aTol += BRep_Tool::Tolerance(aPole);
++    }
++    else
++    {
++      double                          aF = 0., aL = 0.;
++      const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(anEdge, theF, aF, aL);
++      const BRepAdaptor_Surface       aS(theF, false);
++      if (aC.IsNull() || Precision::IsInfinite(aF) || (aS.GetType() != GeomAbs_Sphere && aS.GetType() != GeomAbs_Cone))
++      {
++        continue;
++      }
++      const gp_Pnt2d aUV = aC->Value(aF);
++      aP                 = aS.Value(aUV.X(), aUV.Y());
++    }
++    if (aP.Distance(BRep_Tool::Pnt(theV)) <= aTol)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+@@ -7754,6 +8109,22 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     }
+   }
+ 
++  // (mitcad#7902) A flat face through the axis of a turned one: its meridians.
++  if (NCollection_List<TopoDS_Shape> aMeridians; !isAlongRefused)
++  {
++    SectionsAlongMeridians(F1, F2, aMeridians);
++    if (!aMeridians.IsEmpty()
++        && isCutTaken(aMeridians, NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>(), new IntTools_Context()))
++    {
++      if (TracingCrease())
++      {
++        std::fprintf(stderr, "offset crease: %d of its meridians cut out by a flat face through the axis\n",
++                     static_cast<int>(aMeridians.Extent()));
++      }
++      return;
++    }
++  }
++
+   // (mitcad#7807: the same two faces come again for each edge they share)
+   const occ::handle<FillerRun> aRunOfFaces = Intersected(F1, F2);
+   BOPAlgo_PaveFiller&          aPF         = aRunOfFaces->Filler;
+@@ -8099,6 +8470,9 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     isEl2 = true;
+   }
+ 
++  // (mitcad#7902) a circle's half across a pole that is kept, and what stands
++  // for it
++  TopoDS_Edge aPoleHalf[2];
+   if (L1.Extent() > 1 && (!isEl1 || !isEl2) && !theRefFace1.IsNull())
+   {
+     // remove excess edges that are out of range
+@@ -8358,7 +8732,53 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+               const occ::handle<Geom_Curve> aCC = BRep_Tool::Curve(TopoDS::Edge(itK.Value()), aCF, aCL);
+               bPeriodic = !aCC.IsNull() && aCC->IsPeriodic();
+             }
+-            if (aNbFreeEnds != 2 || bBranch || bPeriodic)
++            // (mitcad#7902) But the two halves of a plane's section that meet
++            // in the pole RefEdge ends in are kept: the half across lies
++            // elsewhere in the turned face's parameters, and the half kept
++            // does not run on into it. A ball's flat end moved back past the
++            // pole ends there. They meet in the ball's other pole too, which
++            // RefEdge does not run through: the half across gets a vertex of
++            // its own there, so that the image has its two ends.
++            if (bPeriodic && aChain.Extent() == 2)
++            {
++              const auto isRefPole = [&](const TopoDS_Vertex& theV) {
++                return !theV.IsNull() && (IsAtPoleOf(theV, theRefFace1) || IsAtPoleOf(theV, theRefFace2));
++              };
++              const TopoDS_Vertex aRefPole = isRefPole(aV1) ? aV1 : (isRefPole(aV2) ? aV2 : TopoDS_Vertex());
++              TopoDS_Edge         anAcross;
++              for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itK(aChain); itK.More(); itK.Next())
++              {
++                if (!itK.Value().IsSame(MinAngleEdge))
++                {
++                  anAcross = TopoDS::Edge(itK.Value().Oriented(TopAbs_FORWARD));
++                }
++              }
++              TopoDS_Vertex aHalfV[2];
++              TopExp::Vertices(anAcross, aHalfV[0], aHalfV[1]);
++              if (!aRefPole.IsNull() && !aHalfV[0].IsNull() && !aHalfV[1].IsNull() && !aHalfV[0].IsSame(aHalfV[1]))
++              {
++                const gp_Pnt aP    = BRep_Tool::Pnt(aRefPole);
++                const double aD[2] = {aP.Distance(BRep_Tool::Pnt(aHalfV[0])), aP.Distance(BRep_Tool::Pnt(aHalfV[1]))};
++                const int    aNear = aD[0] < aD[1] ? 0 : 1;
++                const int*   pNear = aUses.Seek(aHalfV[aNear]);
++                const int*   pFar  = aUses.Seek(aHalfV[1 - aNear]);
++                if (pNear != nullptr && *pNear == 2 && (IsAtPoleOf(aHalfV[aNear], F1) || IsAtPoleOf(aHalfV[aNear], F2)))
++                {
++                  aPoleHalf[0] = aPoleHalf[1] = anAcross;
++                  if (pFar != nullptr && *pFar > 1)
++                  {
++                    TopoDS_Vertex anOwn;
++                    BB.MakeVertex(anOwn, BRep_Tool::Pnt(aHalfV[1 - aNear]), BRep_Tool::Tolerance(aHalfV[1 - aNear]));
++                    aHalfV[1 - aNear]  = anOwn;
++                    TopoDS_Shape aHalf = anAcross.EmptyCopied();
++                    BB.Add(aHalf, aHalfV[0].Oriented(TopAbs_FORWARD));
++                    BB.Add(aHalf, aHalfV[1].Oriented(TopAbs_REVERSED));
++                    aPoleHalf[1] = TopoDS::Edge(aHalf);
++                  }
++                }
++              }
++            }
++            if (aPoleHalf[0].IsNull() && (aNbFreeEnds != 2 || bBranch || bPeriodic))
+             {
+               aChain.Clear();
+               aChain.Add(MinAngleEdge);
+@@ -8394,6 +8814,16 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+               L2.Remove(itlist2);
+             }
+           }
++          for (NCollection_List<TopoDS_Shape>* pL : {&L1, &L2})
++          {
++            for (NCollection_List<TopoDS_Shape>::Iterator itH(*pL); itH.More(); itH.Next())
++            {
++              if (!aPoleHalf[0].IsNull() && itH.Value().IsSame(aPoleHalf[0]))
++              {
++                itH.ChangeValue() = aPoleHalf[1].Oriented(itH.Value().Orientation());
++              }
++            }
++          }
+         }
+       } // if closed
+     } // if (!aV1.IsSame(aV2))
+@@ -8694,7 +9124,7 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     }
+   }
+ 
+-  if (theIsJoined && L1.Extent() > 1 && (!isEl1 || !isEl2))
++  if (theIsJoined && aPoleHalf[0].IsNull() && L1.Extent() > 1 && (!isEl1 || !isEl2))
+   {
+     NCollection_Sequence<TopoDS_Shape> eseq;
+     NCollection_Sequence<TopoDS_Shape> EdgesForConcat;

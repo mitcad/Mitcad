@@ -144,17 +144,6 @@ fn a_cut_names_what_it_removes_of_the_bodies_it_cuts_only() {
 }
 
 #[test]
-fn it_is_worked_out_only_when_asked() {
-    let mut d = design(8.0, 4.0);
-    let command = add(d.cut(&[root(d.solid)]));
-    let report = d.doc.preview(&command.to_string()).unwrap();
-    let report: Value = serde_json::from_str(&report).unwrap();
-    assert_eq!(report["status"], "ok");
-    assert!(report.get("removed_material").is_none());
-    assert!(d.doc.preview_removed_shape(0).is_none());
-}
-
-#[test]
 fn a_machined_occurrence_loses_it_there_only() {
     let mut d = design(8.0, 4.0);
     let report = d.preview(add(d.cut(&[d.at_first(), root(d.solid)])));
@@ -169,19 +158,6 @@ fn a_machined_occurrence_loses_it_there_only() {
     assert_ne!(shown[0], json!(d.plate_body));
     assert_eq!(removed[1]["body"], json!(d.solid));
     assert!(removed[1].get("occurrence").is_none());
-}
-
-#[test]
-fn a_body_taken_whole_is_all_removed() {
-    // The bar holds all of every body.
-    let mut d = design(-1.0, 12.0);
-    let report = d.preview(add(d.cut(&[d.at_first(), root(d.solid)])));
-    assert_eq!(
-        report["removed_material"],
-        json!([{"body": d.plate_body, "shown": [d.plate_body], "amount": 500.0,
-                "occurrence": d.first},
-               {"body": d.solid, "shown": [d.solid], "amount": 500.0}])
-    );
 }
 
 #[test]

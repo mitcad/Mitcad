@@ -8,17 +8,15 @@
 # check-all sources: tools/ui-scripts/build-end-meets-profile.json tools/ui-scripts/build-end-meets-library.json
 # A BUILD profile placed off a face by Offset and Rotate, both edited later
 # with Placement (mitcad#2046, GitHub mitcad/Mitcad#446), through the real
-# UI, the shared input script tools/ui-scripts/build-ground-offset.mitcad-ui
-# (also run by tools/ui-windows-build-ground-offset-test.ps1 and
-# tools/ui-macos-build-ground-offset-test.sh), with the library of one
-# synthetic BUILD profile of the mitering test made here (mitcad-cli; no
-# supplier's files), fetched from a local git repository, and the design of
-# build-face-normal.json (a box standing for an imported machine's leg): on
-# its bottom face a profile runs along the face's normal, down, from the
-# face's centre (mitcad#2000); Offset 20 mm and Rotate 30 deg are previewed
-# and placed, then Placement moves the profile to Offset 50 mm and Rotate
-# 45 deg in one undo step; on the XY plane Direction -Z runs a second one
-# down.
+# UI, the shared input script tools/ui-scripts/build-ground-offset.mitcad-ui,
+# with the library of one synthetic BUILD profile of the mitering test made
+# here (mitcad-cli; no supplier's files), fetched from a local git repository,
+# and the design of build-face-normal.json (a box standing for an imported
+# machine's leg): on its bottom face a profile runs along the face's normal,
+# down, from the face's centre (mitcad#2000); Offset 20 mm and Rotate 30 deg
+# are previewed and placed, then Placement moves the profile to Offset 50 mm
+# and Rotate 45 deg in one undo step; on the XY plane Direction -Z runs a
+# second one down.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-ground-offset-test.sh

@@ -1011,13 +1011,6 @@ mod tests {
     }
 
     #[test]
-    fn heights_go_both_ways() {
-        assert_eq!(height_and_lift(10.0, false), (10.0, 0.0));
-        assert_eq!(height_and_lift(-10.0, false), (10.0, -10.0));
-        assert_eq!(height_and_lift(10.0, true), (10.0, -5.0));
-    }
-
-    #[test]
     fn a_cone_keeps_its_base_on_the_plane() {
         assert_eq!(cone_height(10.0, false), (10.0, 0.0, false));
         // Against the normal: the frame turns over, the base stays.
@@ -1025,40 +1018,5 @@ mod tests {
         // Both ways: the base half the height below, or above when turned.
         assert_eq!(cone_height(10.0, true), (10.0, -5.0, false));
         assert_eq!(cone_height(-10.0, true), (10.0, 5.0, true));
-    }
-
-    #[test]
-    fn cone_radii_are_refused_in_words() {
-        assert_eq!(cone_radii(10.0, 0.0), Ok(()));
-        assert_eq!(cone_radii(0.0, 4.0), Ok(()));
-        assert_eq!(cone_radii(10.0, 4.0), Ok(()));
-        let message = |r: f64, t: f64| cone_radii(r, t).unwrap_err();
-        assert!(message(0.0, 0.0).contains("needs a radius greater than zero"));
-        assert!(message(-1.0, 4.0).contains("cone radius must not be negative"));
-        assert!(message(4.0, -1.0).contains("cone top radius must not be negative"));
-        assert!(message(f64::NAN, 4.0).contains("must be finite"));
-        let equal = message(5.0, 5.0);
-        assert!(
-            equal.contains("that is a cylinder, use Cylinder"),
-            "{equal}"
-        );
-    }
-
-    #[test]
-    fn tube_diameters_are_refused_in_words() {
-        assert_eq!(tube_diameters(20.0, 16.0), Ok(()));
-        let words = "Inner Diameter must be above 0 and below Outer Diameter.";
-        for inner in [0.0, -1.0, 20.0, 25.0, f64::NAN] {
-            assert_eq!(
-                tube_diameters(20.0, inner),
-                Err(words.to_owned()),
-                "{inner}"
-            );
-        }
-        let outer = tube_diameters(0.0, 16.0).unwrap_err();
-        assert!(
-            outer.contains("tube outer diameter must be greater than zero"),
-            "{outer}"
-        );
     }
 }

@@ -16,9 +16,7 @@
 #   Line 1, whose row paints the line in the view under the pointer and
 #   whose click takes it into the boundary; the preview builds, Stitch is
 #   turned off, OK adds the patch, and the curve rows go with the command.
-# Run by tools/ui-surface-patch-browser-curve-test.sh (Linux),
-# tools/ui-windows-surface-patch-browser-curve-test.ps1 (Windows) and
-# tools/ui-macos-surface-patch-browser-curve-test.sh (macOS).
+# Run by tools/ui-surface-patch-browser-curve-test.sh (Linux).
 expect-ever 'View area' 600
 wait-idle 600
 model-command '{"cmd":"set_body_visible","uid":"F13.b0","visible":false}'

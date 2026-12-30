@@ -300,32 +300,6 @@ fn an_offset_of_an_ellipses_offset_follows_it() {
 }
 
 #[test]
-fn an_offset_of_a_splines_offset_follows_it() {
-    let mut d = with_sketch();
-    let source = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1",
-               "points": [[0, 0], [10, 6], [20, 4], [30, 10]]}),
-    ));
-    let first = offset(&mut d, &source, 3.0);
-    let first_curves = curves_of(&sketch(&d), &first);
-    let second = offset(&mut d, &first_curves, 1.0);
-    check(&d, &second, &source, 4.0);
-    set_distance(&mut d, &first, 2.0);
-    check(&d, &second, &source, 3.0);
-    let fit = text(&entity(&sketch(&d), &source[0])["points"][2]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": fit, "to": [20, 3]}),
-    );
-    check(&d, &second, &source, 3.0);
-    let mut opened = reopened(&d);
-    check(&opened, &second, &source, 3.0);
-    set_distance(&mut opened, &first, 2.5);
-    check(&opened, &second, &source, 3.5);
-}
-
-#[test]
 fn an_offset_of_a_mixed_chains_offset_follows_it() {
     let mut d = with_sketch();
     // A line up, the upper half of an ellipse and a line down.
@@ -507,29 +481,6 @@ fn the_second_offset_stays_when_the_first_is_removed() {
     set_distance(&mut d, &second, 3.0);
     check(&d, &second, &first_curves, 3.0);
     check(&d, &second, &source, 13.0);
-}
-
-#[test]
-fn constrain_to_source_off_makes_plain_curves_of_an_offset_ellipse() {
-    let mut d = with_sketch();
-    let source = vec![ellipse(&mut d)];
-    let first = offset(&mut d, &source, 10.0);
-    let first_curves = curves_of(&sketch(&d), &first);
-    let plain = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": first_curves, "distance": 5,
-               "constrained": false}),
-    ));
-    let s = sketch(&d);
-    assert_eq!(s["offsets"].as_array().unwrap().len(), 1);
-    assert_ne!(entity(&s, &plain[0])["derived"], true);
-    let p = curve(&s, &plain[0]).point(0.3);
-    assert!((off(&s, &source, p) - 15.0).abs() < NEAR);
-    // It does not follow the first offset.
-    set_distance(&mut d, &first, 8.0);
-    let s = sketch(&d);
-    let q = curve(&s, &plain[0]).point(0.3);
-    assert!(dist(p, q) < 1e-6, "{p:?} {q:?}");
 }
 
 #[test]

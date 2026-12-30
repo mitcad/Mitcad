@@ -356,11 +356,12 @@ def port_entries(port, chosen, why):
     return entries
 
 
-def refuses_handles(root, build):
+def own_test_passes(root, build):
     """Whether this check, with the root's GCC, fails a small port whose
-    patch copy-initializes a handle of a base from a derived one: its own
-    test, run when OCCT's files were compiled, so that their passing says
-    something. True too where the test is not there (its own checkouts)."""
+    patch copy-initializes a handle of a base from a derived one, and passes
+    one whose unpatched sources need a patched header: its own test, run when
+    OCCT's files were compiled, so that their passing says something. True too
+    where the test is not there (its own checkouts)."""
     test = os.path.join(CHECKOUT, "tools", "test_check_root_compile.py")
     if not os.path.isfile(test):
         return True
@@ -372,7 +373,8 @@ def refuses_handles(root, build):
         print("---- tools/test_check_root_compile.py BuildRootGcc")
         print(result.stdout.strip())
         return False
-    print("ok: a port patch that copies a derived handle into one of its base is refused (the check's own test)")
+    print("ok: a port patch that copies a derived handle into one of its base is refused, "
+          "and an unpatched source is compiled with the patched headers (the check's own test)")
     return True
 
 
@@ -505,7 +507,7 @@ def main():
         print(f"FAILED: {len(failed)} of {len(selected)} files with the build root's GCC {root_version}: "
               + ", ".join(failed))
         return 1
-    if len(selected) > own and not refuses_handles(root, build):
+    if len(selected) > own and not own_test_passes(root, build):
         print("FAILED: the check's own test with the build root's GCC")
         return 1
     print(f"ok: {own} files and {len(selected) - own} of OCCT's compile cleanly with the build root's GCC {root_version}")

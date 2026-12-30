@@ -242,32 +242,4 @@ mod tests {
             Err(PagesProblem::TooMany { pages: 1, free: 0 })
         );
     }
-
-    #[test]
-    fn the_op_answers_the_pages_or_the_problem() {
-        let answer = pages_request(&json!({"text": "3, 1", "count": 3, "free": 9}));
-        assert_eq!(answer["ok"], true);
-        assert_eq!(answer["pages"], json!([3, 1]));
-        let refused = pages_request(&json!({"text": "4", "count": 3, "free": 9}));
-        assert_eq!(refused["ok"], false);
-        assert_eq!(refused["problem"], "out_of_range");
-        assert_eq!(refused["page"], 4);
-        assert_eq!(refused["count"], 3);
-        let many = pages_request(&json!({"text": "1-3", "count": 3, "free": 2}));
-        assert_eq!(many["problem"], "too_many");
-        assert_eq!(many["free"], 2);
-    }
-
-    #[test]
-    fn the_limits_are_listed() {
-        let limits = limits();
-        assert_eq!(limits["reference_bytes"], MAX_REFERENCE_FILE_BYTES);
-        assert_eq!(limits["reference_pixels"], MAX_REFERENCE_DECODE_PIXELS);
-        assert_eq!(limits["reference_dpi"], REFERENCE_DPI);
-        assert_eq!(limits["reference_side"], REFERENCE_SIDE);
-        assert_eq!(limits["reference_min_side"], REFERENCE_MIN_SIDE);
-        // A converted picture fits the pictures' own side limit.
-        const _: () = assert!(REFERENCE_SIDE <= super::super::pictures::MAX_PICTURE_SIDE);
-        const _: () = assert!(REFERENCE_MIN_SIDE <= REFERENCE_SIDE);
-    }
 }

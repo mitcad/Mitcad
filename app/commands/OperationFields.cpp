@@ -13,11 +13,16 @@ QJsonArray bodyUids(const Selection& items) {
   return uids;
 }
 
+bool operationMakesBodies(const QString& operation) {
+  return operation == QStringLiteral("new_body") || operation == QStringLiteral("new_bodies") ||
+         operation == QStringLiteral("new_component") || operation == QStringLiteral("new_components");
+}
+
 void addOperation(QJsonObject& def, const CommandState& state) {
   const QString operation = state.choice(QStringLiteral("operation"));
   def.insert(QStringLiteral("operation"), operation);
   const Selection& objects = state.items(QStringLiteral("objects"));
-  if (operation != QStringLiteral("new_body") && operation != QStringLiteral("new_component") && !objects.isEmpty()) {
+  if (!operationMakesBodies(operation) && !objects.isEmpty()) {
     def.insert(QStringLiteral("participants"), bodyUids(objects));
   }
 }

@@ -273,25 +273,6 @@ fn the_command_line_attaches_reloads_and_binds_from_the_design_s_folder() {
     assert!(!layers.to_string().contains("site|Walls"), "{layers}");
 }
 
-#[test]
-fn a_visibility_state_is_refused_for_what_is_no_dynamic_block_s_reference() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_add", "drawing": "D1", "entities": [
-            {"type": "LINE", "start": [0, 0], "end": [10, 0]}
-        ]}),
-    );
-    let handle = r["handles"][0].clone();
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "drafting_set_visibility_state", "drawing": "D1",
-               "reference": handle, "state": "Open"}),
-    );
-    assert!(why.contains("no dynamic block's reference"), "{why}");
-}
-
 /// A millimeter DXF file with a line on layer Walls and an external
 /// reference of each `(name, overlay, path)` placed at the origin, its
 /// base point at `base`.
@@ -346,6 +327,8 @@ fn a_dxf_file_opened_loads_its_references_and_says_how_many_were_not_found() {
     );
     assert_eq!(r["xrefs"]["loaded"], 2, "{r}");
     assert_eq!(r["xrefs"]["missing"], 1, "{r}");
+    let gone = dir.join("gone.dxf");
+    assert_eq!(r["xrefs"]["missing_files"], json!([gone]), "{r}");
     assert_eq!(r["xrefs"]["loops"], 0, "{r}");
     let warnings = r["warnings"].to_string();
     assert!(

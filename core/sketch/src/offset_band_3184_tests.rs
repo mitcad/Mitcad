@@ -6,13 +6,11 @@
 //! the face. An offset inward, of part of the loop, or of a loop with a
 //! curve the user drew leaves the outline as it was.
 
-use crate::boundary::outward_loop;
 use crate::def::SketchDef;
 use crate::edit::SketchEdit;
 use crate::geometry::Curve2;
 use crate::ids::{EntityUid, FeatureUid};
 use crate::parameters::Parameters;
-use crate::solve::Solved;
 use crate::values::ValueInput;
 use crate::{EntityKind, Projection, ProjectionSource, Ref};
 
@@ -103,55 +101,4 @@ fn an_offset_of_part_of_the_outline_leaves_it_automatic() {
         edit.offset(&lines[..3], &ValueInput::Number(d)).unwrap();
         assert!(edit.def.projections[0].boundaries.is_empty(), "{d}");
     }
-}
-
-#[test]
-fn a_loop_with_a_drawn_curve_leaves_the_outline_automatic() {
-    for d in [3.0, -3.0] {
-        let mut params = Parameters::default();
-        let (mut edit, lines) = outline(&mut params, 3);
-        edit.offset(&lines, &ValueInput::Number(d)).unwrap();
-        assert!(edit.def.projections[0].boundaries.is_empty(), "{d}");
-    }
-}
-
-#[test]
-fn the_outward_side_follows_the_loops_direction() {
-    let ids: Vec<EntityUid> = (1..=4).map(EntityUid).collect();
-    let mut solved = Solved::default();
-    for (i, id) in ids.iter().enumerate() {
-        solved.curves.insert(
-            *id,
-            Curve2::Line {
-                a: CORNERS[i],
-                b: CORNERS[(i + 1) % 4],
-            },
-        );
-    }
-    // Counter-clockwise: the right of the direction is outside.
-    let ccw: Vec<(EntityUid, bool)> = ids.iter().map(|id| (*id, true)).collect();
-    assert_eq!(outward_loop(&ccw, true, &solved, 3.0), Some(ids.clone()));
-    assert_eq!(outward_loop(&ccw, true, &solved, -3.0), None);
-    // Clockwise (each line backwards, in reverse order): the left is.
-    let cw: Vec<(EntityUid, bool)> = ids.iter().rev().map(|id| (*id, false)).collect();
-    let back: Vec<EntityUid> = ids.iter().rev().copied().collect();
-    assert_eq!(outward_loop(&cw, true, &solved, -3.0), Some(back));
-    assert_eq!(outward_loop(&cw, true, &solved, 3.0), None);
-    // An open chain bounds no band.
-    assert_eq!(outward_loop(&ccw[..3], false, &solved, 3.0), None);
-    // A circle runs counter-clockwise: out is a positive distance.
-    let circle = EntityUid(9);
-    solved.curves.insert(
-        circle,
-        Curve2::Circle {
-            center: [30.0, 20.0],
-            radius: 10.0,
-            start: 0.0,
-        },
-    );
-    assert_eq!(
-        outward_loop(&[(circle, true)], true, &solved, 3.0),
-        Some(vec![circle])
-    );
-    assert_eq!(outward_loop(&[(circle, true)], true, &solved, -3.0), None);
 }

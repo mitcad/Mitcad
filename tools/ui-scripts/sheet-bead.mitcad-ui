@@ -12,9 +12,7 @@
 #      2524.4237210727 mm3.
 #   3. Direction Into the Face: the trapezoid pressed in, a rib on the
 #      bottom face (2528.7570176649 mm3).
-# Run by tools/ui-sheet-bead-test.sh (Linux),
-# tools/ui-windows-sheet-bead-test.ps1 (Windows) and
-# tools/ui-macos-sheet-bead-test.sh (macOS).
+# Run by tools/ui-sheet-bead-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.top

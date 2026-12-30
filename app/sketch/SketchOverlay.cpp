@@ -1188,6 +1188,7 @@ void SketchOverlay::hide() {
   m_loggedDimensionsOnFace.clear(); // and its dimensions on a curved face (mitcad#1853)
   m_loggedControlPolygons.clear();  // and its control polygons (mitcad#4358)
   m_loggedOpenEnds.clear();         // and its open ends (mitcad#6296)
+  m_loggedTouchingEnds.clear();     // and its touching ends (mitcad#7657)
   m_behind.clear();
   m_badgeRoom = 0;
   m_view.setBadgeWidth(0); // no badge: the status pill may use the corner
@@ -2495,7 +2496,10 @@ std::vector<CurveStroke> SketchOverlay::curveStrokes(const SketchModel& model, c
   constexpr double kCoarsePixels = 24.0;
   const double coarse = std::max(fine, kCoarsePixels * projection.pixel);
   for (const CurveData& c : model.curves) {
-    if (!c.axis.isEmpty()) {
+    // Nor a body edge that Sketch Dimension's preview can pick
+    // (mitcad#7744): the view draws it as a body's edge, which keeps the
+    // halo over it, and a threaded body has thousands to sample.
+    if (!c.axis.isEmpty() || BodyGeometry::isBodyId(c.id)) {
       continue;
     }
     // As OcctViewer::sketchCurveWidth draws it.
@@ -3210,20 +3214,18 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
       painter.drawLine(QPointF(m.x() - arm, m.y()), QPointF(m.x() + arm, m.y()));
       painter.drawLine(QPointF(m.x(), m.y() - arm), QPointF(m.x(), m.y() + arm));
     }
-    // The points acquired for their alignment guides (mitcad#4282): a
-    // level and a plumb stroke through each, longer than a point's marker.
-    for (const QString& id : m_c.alignPoints()) {
-      const std::optional<V2> at = id == originPick() ? std::optional<V2>(V2{}) : m_c.model().pointAt(id);
-      if (!at) {
-        continue;
+  }
+  // The points acquired for their alignment guides (mitcad#4282): a level
+  // and a plumb stroke through each, longer than a point's marker. They and
+  // the dashed guides below are what the value fields keep off too
+  // (mitcad#7600).
+  const AlignmentCues cues = m_c.alignmentCues();
+  if (!cues.sources.empty()) {
+    painter.setPen(QPen(kGuideColor, 1.5));
+    for (const QPointF& source : cues.sources) {
+      for (const QLineF& stroke : sourceStrokes(source)) {
+        painter.drawLine(stroke);
       }
-      const QPointF m = m_c.toScreen(*at);
-      constexpr double arm = 9.0;
-      constexpr double gap = 4.0; // the point's own marker stays clear
-      painter.drawLine(QPointF(m.x() - arm, m.y()), QPointF(m.x() - gap, m.y()));
-      painter.drawLine(QPointF(m.x() + gap, m.y()), QPointF(m.x() + arm, m.y()));
-      painter.drawLine(QPointF(m.x(), m.y() - arm), QPointF(m.x(), m.y() - gap));
-      painter.drawLine(QPointF(m.x(), m.y() + gap), QPointF(m.x(), m.y() + arm));
     }
   }
   // A constraint tool's pick of a line's or arc's midpoint (mitcad#3356):
@@ -3233,29 +3235,26 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
       paintSnapMarker(painter, SnapMarker::Midpoint, m_c.toScreen(*mid), kSnapColor);
     }
   }
-  // Preferences › Sketch › Snap to alignment guides off (mitcad#5755): the
-  // guides near an acquired point's lines are drawn as when they snap, but
-  // without a marker; the tool's own snap is drawn below.
-  if (m_c.tool() != nullptr && m_c.cursorInView() && m_c.guideOnlySnap().aligned()) {
-    ToolPreview preview;
-    for (const auto& [from, to] : alignmentGuides(m_c.model(), m_c.guideOnlySnap())) {
-      preview.line(from, to, ToolPreview::Style::Guide);
+  // Level or plumb with an acquired point (mitcad#4282): a dashed guide, in
+  // the tools' Guide style, from the point to the snapped point, both at a
+  // crossing of two guides. With Preferences › Sketch › Snap to alignment
+  // guides off (mitcad#5755) they are drawn the same near the point's
+  // lines, but without a marker; the tool's own snap is drawn below.
+  if (!cues.guides.empty()) {
+    painter.setPen(QPen(kGuideColor, 1.0, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    for (const QList<QPointF>& guide : cues.guides) {
+      painter.drawPolyline(guide.constData(), static_cast<int>(guide.size()));
     }
-    paintPreview(painter, preview);
   }
-  const Snap& snap = m_c.snapped();
+  // On a guide, where the tool puts its point (mitcad#7599).
+  const Snap snap = m_c.placedSnap();
   if (!snap.onGeometry() || !m_c.cursorInView()) {
     return;
   }
   // On an acquired line's extension: dashed guides from the line's nearer
-  // end to the snapped point, in the tools' Guide style; level or plumb
-  // with an acquired point (mitcad#4282): from the point to the snapped
-  // point, both at a crossing of two guides.
-  auto guides = extensionGuides(m_c.model(), snap);
-  for (const auto& guide : alignmentGuides(m_c.model(), snap)) {
-    guides.push_back(guide);
-  }
-  if (!guides.empty()) {
+  // end to the snapped point, in the tools' Guide style.
+  if (const auto guides = extensionGuides(m_c.model(), snap); !guides.empty()) {
     ToolPreview preview;
     for (const auto& [from, to] : guides) {
       preview.line(from, to, ToolPreview::Style::Guide);
@@ -3460,9 +3459,10 @@ void SketchOverlay::paintSplineHandles(QPainter& painter) const {
 
 void SketchOverlay::paintOpenEnds(QPainter& painter) {
   const std::vector<OpenEndData>& ends = m_c.model().openEnds;
+  const std::vector<V2>& touching = m_c.model().touchingEnds;
   const bool shown = m_c.showOpenEnds();
   const bool dark = m_c.viewer().backgroundDark();
-  if (shown && !ends.empty()) {
+  if (shown && (!ends.empty() || !touching.empty())) {
     // A hollow square (mitcad#5753: the request's red squares) a few
     // pixels wider than a point's marker, whatever the zoom: the point and
     // its curve show inside it and are picked through it as ever (the
@@ -3478,20 +3478,29 @@ void SketchOverlay::paintOpenEnds(QPainter& painter) {
       const QPointF at = m_c.toScreen(end.at);
       painter.drawRect(QRectF(at.x() - kHalf, at.y() - kHalf, 2.0 * kHalf, 2.0 * kHalf));
     }
+    // A hollow circle as wide round each end that touches a curve but is not
+    // attached (mitcad#7657): the join is there, but nothing holds it.
+    for (const V2& end : touching) {
+      painter.drawEllipse(m_c.toScreen(end), kHalf, kHalf);
+    }
     painter.restore();
   }
-  // "Sketch open ends drawn: 6 on a dark background" (or "none"), for UI
-  // tests.
-  const QString line =
-      shown && !ends.empty()
-          ? QStringLiteral("Sketch open ends drawn: %1 on a %2 background")
-                .arg(static_cast<qulonglong>(ends.size()))
-                .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"))
-          : QStringLiteral("Sketch open ends drawn: none");
-  if (line != m_loggedOpenEnds) {
-    m_loggedOpenEnds = line;
-    qDebug().noquote() << line;
-  }
+  // "Sketch open ends drawn: 6 on a dark background" (or "none"), and the
+  // same of the touching ends, for UI tests.
+  const auto logDrawn = [shown, dark](const QString& what, std::size_t count, QString& logged) {
+    const QString line = shown && count > 0
+                             ? QStringLiteral("Sketch %1 drawn: %2 on a %3 background")
+                                   .arg(what)
+                                   .arg(static_cast<qulonglong>(count))
+                                   .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"))
+                             : QStringLiteral("Sketch %1 drawn: none").arg(what);
+    if (line != logged) {
+      logged = line;
+      qDebug().noquote() << line;
+    }
+  };
+  logDrawn(QStringLiteral("open ends"), ends.size(), m_loggedOpenEnds);
+  logDrawn(QStringLiteral("touching ends"), touching.size(), m_loggedTouchingEnds);
 }
 
 void SketchOverlay::paintControlPolygons(QPainter& painter) {
@@ -3656,8 +3665,8 @@ void SketchOverlay::paint(QPainter& painter) {
   logHighlightSummary(summary);
   // The selected fit point splines' tangent handles over them (mitcad#2627).
   paintSplineHandles(painter);
-  // Show Open Ends' squares over the curves, the highlights and the points
-  // (mitcad#5753).
+  // Show Open Ends' squares and circles over the curves, the highlights and
+  // the points (mitcad#5753, mitcad#7657).
   paintOpenEnds(painter);
 
   const QString hover = m_c.hoverAnnotation();

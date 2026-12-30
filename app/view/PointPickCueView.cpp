@@ -163,10 +163,13 @@ void OcctViewer::updatePointHoverCue() {
   std::optional<gp_Pnt> at;
   QString item;
   // The point a click takes: what the hover found, if the input takes it
-  // (accepts(): the filter's kinds and the input's test).
-  if (!m_pointPickInput.isEmpty() && !m_pickingSuspended && !m_hoveredOwner.IsNull() && accepts(m_hoveredOwner)) {
-    if (const std::optional<SelectionItem> found = itemFor(m_hoveredOwner)) {
-      at = pointPickAt(m_hoveredOwner);
+  // (accepts(): the filter's kinds and the input's test). As a command
+  // starts no frame may have come since the selection's highlight under the
+  // pointer went: its owner names nothing then (mitcad#7824).
+  const occ::handle<SelectMgr_EntityOwner>& hovered = m_hoveredOwner.owner();
+  if (!m_pointPickInput.isEmpty() && !m_pickingSuspended && !hovered.IsNull() && accepts(hovered)) {
+    if (const std::optional<SelectionItem> found = itemFor(hovered)) {
+      at = pointPickAt(hovered);
       item = found->logDescription();
     }
   }

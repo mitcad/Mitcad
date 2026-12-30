@@ -116,6 +116,11 @@ public:
   // What unset keys stand for (SettingField::setPlaceholderValue).
   // `words`: what names them, by key (a colour: "From appearance").
   void setPlaceholderValues(const QJsonObject& values, const QHash<QString, QString>& words = {});
+  // The values to set when a field commits `value` of `key` (valueChanged):
+  // that one, and at 100 % sparse infill the pattern that works there when
+  // the one in effect does not (mitcad#7719, fullInfillStandIn), which `note`
+  // then says.
+  QJsonObject valuesWith(const QString& key, const QJsonValue& value, QString* note) const;
   // The own values that owners below the root set, by key: (owner's
   // name, value) (mitcad#655); each such field shows them as a grey hint,
   // "4 on Body1, 3 on Arm".
@@ -194,6 +199,15 @@ private:
   // The changes from the library item (mitcad#7111): the names, ↺ and
   // notes of the rows, the tabs' numbers and the line on top.
   void markChanges();
+  // The row of the pattern that 100 % sparse infill limits (mitcad#7719);
+  // null in a set without it, or for a slicer without the limit.
+  const Row* fullInfillRow() const;
+  // The value in effect of a key: the item's, else what an unset one stands
+  // for (setPlaceholderValues).
+  QJsonValue inEffect(const QString& key) const;
+  // At 100 % infill the patterns that do not work grayed, and a warning under
+  // the pattern when the one in effect is one of them or not known.
+  void markFullInfill();
   // Whether only the changed rows are listed.
   bool changedOnly() const;
   // The first tab with a changed setting; empty when none has.
@@ -212,6 +226,7 @@ private:
   QLabel* m_noChanges = nullptr; // Changed only with nothing to list
   LibraryChanges m_library;
   QJsonObject m_values;             // setValues'
+  QJsonObject m_placeholders;       // setPlaceholderValues'
   QHash<QString, int> m_tabChanges; // the changed settings by category
   QTabBar* m_tabs = nullptr;
   QScrollArea* m_scroll = nullptr;

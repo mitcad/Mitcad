@@ -226,6 +226,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         p: [f64; 3],
     ) -> Result<(BodyUid, String), String> {
         let found = self.nearest_at(component, body, p, |shape, q| self.nearest_face(shape, q))?;
+        if !matches!(found, Found::At(..))
+            && let Some(lost) = self.lost_pick(component, body, false)
+        {
+            return Ok(lost);
+        }
         match found {
             Found::At(uid, name) => Ok((uid, name)),
             Found::Nearest(d) => Err(format!("no face at {p:?} (the nearest is {d:.3} mm away)")),
@@ -312,6 +317,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             best
         })?;
+        if !matches!(found, Found::At(..))
+            && let Some(lost) = self.lost_pick(component, body, true)
+        {
+            return Ok(lost);
+        }
         match found {
             Found::At(uid, name) => Ok((uid, name)),
             Found::Nearest(d) => Err(format!("no edge at {p:?} (the nearest is {d:.3} mm away)")),

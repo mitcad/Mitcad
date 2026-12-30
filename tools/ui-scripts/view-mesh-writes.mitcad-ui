@@ -16,8 +16,6 @@
 #   3. A construction plane, a sketch's profile and curves drawn anew,
 #      hovered and picked while the background evaluation runs: the view
 #      meshes them, so they must be shapes of its own (mitcad#1586).
-# Run by tools/ui-view-mesh-writes-test.sh and, in the Windows build VM,
-# tools/ui-windows-view-mesh-writes-test.ps1.
 wait-idle
 expect-body-edges-unmeshed F6.b0
 command solid.fillet

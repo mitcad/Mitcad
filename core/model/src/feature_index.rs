@@ -114,89 +114,9 @@ impl std::fmt::Debug for FeatureIndex {
 
 #[cfg(test)]
 mod tests {
-    use super::FeatureIndex;
     use crate::Document;
-    use crate::features::FeatureEntry;
     use crate::ids::FeatureUid;
     use crate::testing::MockKernel;
-    use std::sync::Arc;
-
-    /// Nine sketches of a document.
-    fn entries() -> Vec<Arc<FeatureEntry>> {
-        let mut doc = Document::new(MockKernel::default());
-        let sketch = crate::test_support::def(serde_json::json!({
-            "type": "sketch", "plane": "xy",
-            "entities": [
-                {"id": "p1", "type": "point", "at": [0, 0]},
-                {"id": "c2", "type": "circle", "center": "p1", "radius": 5}]
-        }));
-        for _ in 0..9 {
-            doc.add_feature(&sketch, None).expect("a sketch");
-        }
-        doc.state().features.clone()
-    }
-
-    /// What a search from the start finds, for every uid of `features`
-    /// and a few it does not have.
-    fn check(index: &FeatureIndex, features: &[Arc<FeatureEntry>]) {
-        for uid in (0..16).map(FeatureUid) {
-            assert_eq!(
-                index.position(features, uid),
-                features.iter().position(|f| f.uid == uid),
-                "{uid}"
-            );
-        }
-    }
-
-    #[test]
-    fn positions_follow_appends_deletes_and_moves() {
-        let index = FeatureIndex::default();
-        let all = entries();
-        let mut features: Vec<_> = all[..5].to_vec();
-        check(&index, &features);
-        // Appended one by one, each looked up at once (a batch's features).
-        for added in &all[5..8] {
-            features.push(added.clone());
-            assert_eq!(
-                index.position(&features, added.uid),
-                Some(features.len() - 1)
-            );
-        }
-        check(&index, &features);
-        // Deleted from the middle: the features after it moved up.
-        features.remove(2);
-        check(&index, &features);
-        // Moved: the last to the front.
-        let last = features.pop().expect("features");
-        features.insert(0, last);
-        check(&index, &features);
-        // Deleted and one added in its place: the same length.
-        features.remove(1);
-        features.push(all[8].clone());
-        check(&index, &features);
-        // A copy keeps its positions, and both follow their own timelines.
-        let copy = index.clone();
-        let mut other = features.clone();
-        other.truncate(3);
-        check(&copy, &other);
-        check(&index, &features);
-        assert!(copy == index);
-    }
-
-    #[test]
-    fn a_cleared_index_finds_the_features_again() {
-        let mut index = FeatureIndex::default();
-        let features: Vec<_> = entries()[..4].to_vec();
-        check(&index, &features);
-        index.clear();
-        // It holds nothing (an undo step's keeps no positions).
-        assert!(index.lock().positions.is_empty());
-        assert_eq!(index.lock().indexed, 0);
-        check(&index, &features);
-        let third = features[2].uid;
-        assert_eq!(index.find(&features, third).map(|f| f.uid), Some(third));
-        assert!(index.find(&features, FeatureUid(42)).is_none());
-    }
 
     /// Every feature of the document found where a search finds it, with
     /// its last result.

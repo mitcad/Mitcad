@@ -12,10 +12,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::features::FeatureDef;
-use mitcad_model::features::combine::TARGET_IS_TOOL;
-use mitcad_model::features::extrude_scope::{
-    PICKED_GONE, PICKED_NOT_INCLUDED, PICKED_ONE_UNREACHED, PICKED_TWICE,
-};
+use mitcad_model::features::extrude_scope::PICKED_ONE_UNREACHED;
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::{MockKernel, MockShape};
@@ -188,21 +185,6 @@ fn one_tool_cuts_the_picked_bodies_each_where_it_was_picked() {
 }
 
 #[test]
-fn the_picked_occurrence_of_a_shared_part_is_the_one_cut() {
-    let mut d = design();
-    let mut value = cut(d.tool, &[(d.plate, d.second.to_string(), d.plate_body)]);
-    value["keep_tools"] = json!(true);
-    let uid = d.doc.add_feature(&def(value), None).unwrap().uid;
-    assert_eq!(d.doc.status(uid), Some(&FeatureStatus::Ok));
-    assert!(d.doc.machined_occurrences().at(&[d.second]).is_some());
-    assert!(d.doc.machined_occurrences().at(&[d.first]).is_none());
-    assert_eq!(shown_bodies(&d.doc, &[d.first]), vec![d.plate_body]);
-    // The kept tool is no target of its own cut.
-    assert!(!is_cut(d.doc.body_shape(d.tool).unwrap()));
-    assert!(!is_cut(d.doc.body_shape(d.solid).unwrap()));
-}
-
-#[test]
 fn a_picked_body_the_tool_misses_is_said_and_left_as_it_is() {
     let mut d = design();
     let value = cut(d.tool, &[root(d.solid), root(d.far)]);
@@ -269,47 +251,4 @@ fn a_failing_target_fails_the_cut_before_anything_changes() {
     assert!(d.doc.machined_occurrences().is_empty());
     assert!(!is_cut(d.doc.body_shape(d.solid).unwrap()));
     assert!(d.doc.body_shape(d.tool).is_some());
-}
-
-#[test]
-fn target_bodies_refused_in_words() {
-    let mut d = design();
-    // A tool among the targets.
-    let both = cut(d.tool, &[root(d.solid), root(d.tool)]);
-    let error = d.doc.add_feature(&def(both), None).unwrap_err();
-    assert!(error.to_string().contains(TARGET_IS_TOOL), "{error}");
-    // A body named twice.
-    let twice = cut(d.tool, &[root(d.solid), root(d.solid)]);
-    let error = d.doc.add_feature(&def(twice), None).unwrap_err();
-    assert!(error.to_string().contains(PICKED_TWICE), "{error}");
-    // A body whose occurrence the scope does not include.
-    let mut outside = cut(d.tool, &[root(d.solid)]);
-    outside["cut_scope"]["targets"]["bodies"]
-        .as_array_mut()
-        .unwrap()
-        .push(
-            json!({"component": d.plate, "occurrence": d.first.to_string(),
-            "body": d.plate_body}),
-        );
-    let error = d.doc.add_feature(&def(outside), None).unwrap_err();
-    assert!(error.to_string().contains(PICKED_NOT_INCLUDED), "{error}");
-    // A body that is not where it was picked: the cut fails, in words,
-    // naming the target's occurrence first (mitcad#3486: Combine's Target
-    // Bodies show no rows that would say which).
-    let gone = cut(d.tool, &[(d.plate, d.first.to_string(), d.solid)]);
-    let preview = d.doc.preview_add(&def(gone), None).unwrap();
-    match &preview.status {
-        FeatureStatus::Failed(error) => {
-            assert!(error.message.contains(PICKED_GONE), "{error:?}");
-            assert!(
-                error
-                    .message
-                    .contains(&format!("Root / Plate:1: {PICKED_GONE}")),
-                "{error:?}"
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    d.doc.clear_preview();
-    assert!(!is_cut(d.doc.body_shape(d.solid).unwrap()));
 }

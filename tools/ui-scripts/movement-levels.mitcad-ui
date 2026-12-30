@@ -16,9 +16,7 @@
 #   4. Read-only (Open Read-Only of the saved design): the window is at
 #      Play, Full is refused saying the design is read-only, and a drag of
 #      the loose component poses it, the design unmodified.
-# Run by tools/ui-movement-levels-test.sh (Linux),
-# cmake/ui-tests/windows/ui-windows-movement-levels.cmake (Windows) and
-# cmake/ui-tests/macos/ui-macos-movement-levels.cmake (macOS).
+# Run by tools/ui-movement-levels-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

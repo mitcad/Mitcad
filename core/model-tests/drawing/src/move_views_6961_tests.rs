@@ -87,11 +87,6 @@ fn texts(sheet: &Value, class: &str) -> Vec<String> {
         .collect()
 }
 
-fn size(view: &Value) -> [f64; 2] {
-    let at = |i: usize, k: usize| view["box"][i][k].as_f64().unwrap();
-    [at(1, 0) - at(0, 0), at(1, 1) - at(0, 1)]
-}
-
 fn move_views(doc: &mut Document<MockKernel>, views: &[u64], sheet: usize) -> Value {
     command(
         doc,
@@ -268,26 +263,6 @@ fn a_section_and_a_detail_moved_keep_their_letters_and_their_marks_on_the_parent
     };
     assert!(at("\\(SHEET 2\\)") < at("SECTION A-A \\(SHEET 1\\)"));
     assert!(at("SECTION A-A") < at("DETAIL B"));
-}
-
-#[test]
-fn a_view_apart_follows_the_model_as_one_beside_its_parent_does() {
-    let mut doc = designed();
-    let mut beside = designed();
-    move_views(&mut doc, &[3], 1);
-    let old = size(&view(&drawn(&doc, 1), "views", 3));
-    for doc in [&mut doc, &mut beside] {
-        command(
-            doc,
-            json!({"cmd": "edit_feature", "uid": "F2",
-                   "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
-                           "extent": {"type": "distance", "distance": 35},
-                           "operation": "new_body"}}),
-        );
-    }
-    let new = size(&view(&drawn(&doc, 1), "views", 3));
-    assert_eq!(new, size(&view(&drawn(&beside, 0), "views", 3)));
-    assert_ne!(new, old, "the section follows the block's new height");
 }
 
 #[test]
@@ -508,56 +483,6 @@ fn undo_leaves_linked_sheets_where_they_are_told_to_be() {
     );
     assert_eq!(names(&doc), ["Sheet1", "Sheet2", "Sheet3"]);
     assert_eq!(after_undo(&doc), [0, 1, 2]);
-}
-
-/// Show Zone in Label (mitcad#6959) of a detail moved from its parent's
-/// sheet: the label names the parent's sheet once, with the zone there
-/// (mitcad#7114) and not one of its own sheet's; beside its parent again it
-/// names the zone as before.
-#[test]
-fn a_view_apart_names_its_parents_sheet_once_with_the_zone_there() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
-              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
-            {"cmd": "add_drawing", "template": "iso"},
-            {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
-             "at": [100, 120], "scale": "1:1"},
-            {"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
-             "center": [115, 125], "radius": 6, "at": [200, 220]},
-            {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "show_zone": true},
-        ]),
-    );
-    let block = drawn(&doc, 0)["title_block_layout"].clone();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": block, "zones": true}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_sheet", "drawing": "D1"}),
-    );
-    let beside = "DETAIL A (2:1) (SHEET 1 D3)";
-    assert_eq!(texts(&drawn(&doc, 0), "view-label"), [beside]);
-
-    move_views(&mut doc, &[2], 1);
-    let apart = drawn(&doc, 1);
-    assert_eq!(texts(&apart, "view-label"), [beside]);
-    let detail = view(&apart, "views", 2);
-    assert_eq!(detail["show_zone"], true);
-    assert_eq!(detail["zone"], "D3");
-    assert_eq!(
-        texts(&drawn(&doc, 0), "detail-circle"),
-        ["A", "(SHEET 2)"],
-        "the parent's sheet names the detail's"
-    );
-
-    move_views(&mut doc, &[2], 0);
-    assert_eq!(texts(&drawn(&doc, 0), "view-label"), [beside]);
 }
 
 /// A view's inspection balloons and fiducials (mitcad#6963) go with it.

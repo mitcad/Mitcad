@@ -102,6 +102,16 @@ pub enum Piece {
     Tip,
 }
 
+/// The five Gauss points from -1 to 1 and their weights: exact for
+/// polynomials up to the ninth degree.
+pub(crate) const GAUSS: [(f64, f64); 5] = [
+    (-0.906_179_845_938_664, 0.236_926_885_056_189_1),
+    (-0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+    (0.0, 0.568_888_888_888_888_9),
+    (0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+    (0.906_179_845_938_664, 0.236_926_885_056_189_1),
+];
+
 /// The share of a volume that the kernel's integration may be off by.
 const VOLUME_SHARE: f64 = 1e-4;
 
@@ -189,7 +199,17 @@ impl Wing {
                 longest = longest.max(length_round(&section));
             }
             let span = panel.end - panel.start;
-            let volume = if self.is_bent(index) {
+            let volume = if self.bends(index) {
+                // The section's points are cubics of the place, its area a
+                // polynomial of the sixth degree.
+                let mut sum = 0.0;
+                for (place, weight) in GAUSS {
+                    let section = self.section(middle + 0.5 * place * span)?;
+                    sum += 0.5 * weight * area(&section);
+                    longest = longest.max(length_round(&section));
+                }
+                span * sum
+            } else if self.is_bent(index) {
                 // Times a chord whose square is one too: a quartic, for the
                 // three Gauss points.
                 let off = 0.5 * span * 0.6f64.sqrt();
@@ -324,13 +344,6 @@ impl Patch {
     /// polynomial on each piece, which the five Gauss points integrate
     /// exactly.
     pub(crate) fn sweep(&self, about: Vec3) -> (f64, f64) {
-        const GAUSS: [(f64, f64); 5] = [
-            (-0.906_179_845_938_664, 0.236_926_885_056_189_1),
-            (-0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
-            (0.0, 0.568_888_888_888_888_9),
-            (0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
-            (0.906_179_845_938_664, 0.236_926_885_056_189_1),
-        ];
         let places = |knots: &[f64]| -> Vec<(f64, f64)> {
             knots
                 .windows(2)

@@ -5,8 +5,7 @@
 # check-all sources: third_party/vcpkg-ports/opencascade/portfile.cmake tools/ui-scripts/fillet-boss-tangent.mitcad-ui
 # check-all sources: tools/ui-scripts/fillet-boss-tangent-crash.mitcad-ui tools/ui-scripts/fillet-boss-tangent.json tools/cli
 # The part of GitHub mitcad/Mitcad#173 (mitcad#1422) built through the real
-# UI and its fillet, the shared input scripts (also run by
-# tools/ui-windows-fillet-boss-tangent-test.ps1):
+# UI and its fillet, the shared input scripts:
 #   1. tools/ui-scripts/fillet-boss-tangent.mitcad-ui on an empty sketch
 #      that mitcad-cli makes (tools/ui-scripts/fillet-boss-tangent.json): a
 #      Center to Center Slot extruded 15, a circle on its end extruded 30
@@ -27,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-fillet-boss-tangent.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-fillet-boss-tangent.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 design=$work/fillet-boss-tangent.mitcad

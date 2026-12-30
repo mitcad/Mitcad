@@ -21,9 +21,6 @@
 # (Edit Attributes typed: core/drafting/src/blocks/tests.rs.)
 # Windows' session 0 paints a widget only when it is grabbed: each frame
 # is painted by a screenshot of the drawing area (screenshot-widget).
-# Run by tools/ui-windows-drafting-blocks-test.ps1 (Windows),
-# tools/ui-drafting-blocks-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-blocks-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

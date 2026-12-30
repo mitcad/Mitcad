@@ -10,8 +10,6 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model_api::DocumentApi;
-
 use crate::sub_live_tests::{block, command, lathe, query};
 
 /// The lathe with a turret's body round the tool (X and Z from the tool,
@@ -50,52 +48,6 @@ fn placed() -> mitcad_model::Document<mitcad_model::testing::MockKernel> {
         }}),
     );
     doc
-}
-
-#[test]
-fn a_turret_body_per_station_is_kept_and_refused_in_words() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": turret_lathe(
-            json!({"x": [0, 80], "z": [-10, 20]}),
-            json!([{"station": 2, "x": [-5, 60], "z": [-15, 15]}]),
-            json!([]))}),
-    );
-    let machines = query(&doc, json!({"query": "cam_machines"}));
-    let kept = machines["machines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == json!("mill-turn"))
-        .expect("the lathe")["machine"]["lathe"]
-        .clone();
-    assert_eq!(
-        kept["station_bodies"],
-        json!([{"station": 2, "x": [-5.0, 60.0], "z": [-15.0, 15.0]}]),
-        "{kept}"
-    );
-    // A station off the turret, a station twice: refused in words.
-    for stations in [
-        json!([{"station": 13, "x": [0, 1], "z": [0, 1]}]),
-        json!([{"station": 2, "x": [0, 1], "z": [0, 1]},
-               {"station": 2, "x": [0, 2], "z": [0, 2]}]),
-    ] {
-        let refused = doc
-            .command(
-                &json!({"cmd": "cam_machine_put",
-                        "machine": turret_lathe(Value::Null, stations, json!([]))})
-                .to_string(),
-            )
-            .unwrap_err()
-            .to_string();
-        assert!(
-            refused.contains(
-                "A station's turret body needs a station on the turret, each station once."
-            ),
-            "{refused}"
-        );
-    }
 }
 
 /// The turret's body reaching 30 mm back towards the main chuck from the

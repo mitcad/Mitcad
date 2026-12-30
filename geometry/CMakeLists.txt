@@ -297,7 +297,8 @@ target_sources(mitcad_geometry PRIVATE
 # cavity where the kernel's thick solid fails (mitcad#1233).
 target_sources(mitcad_geometry PRIVATE
   src/shell_cavity.cpp
-  src/shell_cavity.hpp)
+  src/shell_cavity.hpp
+  src/measured_distance.hpp)
 # The warning for a fillet or chamfer whose made faces reach to the wrong
 # side of the body, a folded or spiked corner (mitcad#1253).
 target_sources(mitcad_geometry PRIVATE
@@ -1213,3 +1214,10 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/circle_starts.cpp
   src/circle_starts.hpp)
+
+# Profile regions that share a piece of a sketch curve joined into the one
+# region of their outline before an emboss or an extrusion sweeps them
+# (mitcad#5615, mitcad#7819).
+target_sources(mitcad_geometry PRIVATE
+  src/touching_profiles.cpp
+  src/touching_profiles.hpp)

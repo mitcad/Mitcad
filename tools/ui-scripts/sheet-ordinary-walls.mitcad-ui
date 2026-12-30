@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# A Flange on walls that ordinary features left in a sheet (mitcad#7820;
+# app/command-notes/sheet-wall-picks.md), on sheet-ordinary-walls.json (the
+# sheet F3.b0, an Extrude cut F5 whose wall is x = 50 and an Extrude Join F7
+# whose end is y = -8, no sheet feature after them):
+#   1. Flange: its Edge takes the edge on the cut's wall; the sheet's flat
+#      faces stay no picks. The preview, which names every wall by the sheet,
+#      is up when the joined material's end is picked: the pick is the body's
+#      own face. OK stores the cut's curve and the sketch's.
+#   2. The flange edited from the timeline shows both walls by the names the
+#      body has before it; Esc cancels.
+# Run by tools/ui-sheet-ordinary-walls-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+
+# 1. A new Flange on the cut's wall and on the joined material's end.
+mark
+command sheet.flange
+wait-log '^Pick places:' 30
+wait-idle
+expect-no-log '^Pick face F3[.]b0/F3:sheet_(front|back)[(]'
+click-pick 'edge F3[.]b0/E[{]F3:sheet_back[(]0[)][|]F5:side[(]c4[[]c3,c1[]][)][}] at'
+wait-log '^Flange Edge: 1 edge ' 30
+wait-log '^Preview Flange: ok' 30
+wait-idle
+mark
+click-pick 'face F3[.]b0/(?:F7:side[(]c1[[]c4,c2[]][)]|F3:sheet_side0[(]F6:sheet_curve[(]c1[[]c4,c2[]][)][)]) at'
+wait-log '^Flange Edge: (?=.*edge E[{]).*face F7:side[(]c1[[]c4,c2[]][)] of F3[.]b0' 30
+wait-log '^Preview Flange: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Added flange on 2 edges' 60
+wait-log '^Added Flange as F8$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.boundary.curve.feature' '^F5$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.boundaries.0.curve.sketch' '^F6$'
+
+# 2. Edited again: the walls by the names they have before the flange.
+expect-ever '^Timeline SheetFlange1 at '
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F8 with Flange$'
+wait-log '^Flange edge where the feature finds it: face F5:side[(]c4[[]c3,c1[]][)] of F3[.]b0; face F7:side[(]c1[[]c4,c2[]][)] of F3[.]b0$' 30
+wait-log '^Preview Flange: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Flange cancelled$'
+wait-idle

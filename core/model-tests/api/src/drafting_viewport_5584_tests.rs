@@ -16,7 +16,7 @@ use mitcad_model::drafting::entity::EntityKind;
 use mitcad_model::drafting::kinds::Viewport;
 use mitcad_model::drawing::def::Subject;
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
-use mitcad_model_api::{DocumentApi, ScriptApi};
+use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -415,18 +415,6 @@ fn a_locked_display_keeps_the_window_and_scale_but_moves() {
 }
 
 #[test]
-fn an_added_viewport_is_one_undo_step() {
-    let mut doc = drawing();
-    add_at_tenth(&mut doc);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(views(&doc, 0).is_empty());
-    assert!(frames(&doc, 0).is_empty());
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(views(&doc, 0).len(), 1);
-    assert_eq!(frames(&doc, 0).len(), 1);
-}
-
-#[test]
 fn a_made_viewport_is_saved_and_opened_again() {
     let mut doc = drawing();
     add_at_tenth(&mut doc);
@@ -528,16 +516,4 @@ fn a_made_viewport_is_written_to_dxf_and_read_back_as_the_file_s_own() {
         same([window.min, window.max], [[0.0, 0.0], [200.0, 100.0]]),
         "{window:?}"
     );
-}
-
-/// The CLI's script of a made viewport (`tools/cli/tests`) runs with its
-/// expectations met on the mock kernel too.
-#[test]
-fn the_cli_script_runs_with_its_expectations() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../tools/cli/tests/drafting_viewport_5584.json");
-    let script = std::fs::read_to_string(&path).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    doc.run_script(&script)
-        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }

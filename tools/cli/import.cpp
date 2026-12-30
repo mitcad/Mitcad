@@ -319,6 +319,26 @@ int import(const std::vector<std::string>& args) {
 
 namespace {
 
+// Preserve parametric history (mitcad#7372): the definitions kept, also
+// those that fail, instead of the bodies the file stores.
+constexpr const char* kPreserveHistory = "--preserve-history";
+
+bool preserves_history(const Arguments& a) { return a.flag(kPreserveHistory); }
+
+// The first of `flags` given with --preserve-history that says the
+// opposite, as the usage error; empty when the choice stands.
+std::string preserve_conflict(const Arguments& a, const std::vector<std::string>& flags) {
+  if (!preserves_history(a)) {
+    return {};
+  }
+  for (const std::string& flag : flags) {
+    if (a.flag(flag)) {
+      return std::string(kPreserveHistory) + " does not go with " + flag;
+    }
+  }
+  return {};
+}
+
 // Timeline indices and ranges of them ("75-79,121") as the JSON pairs of the
 // import's `replay_items` ("[[75, 79], [121, 121]]"); empty when `text` is
 // anything else.
@@ -361,6 +381,9 @@ int import_f3d_timeline(const Arguments& a) {
   }
   if (a.flag("--no-fallback")) {
     add(R"("no_fallback": true)");
+  }
+  if (preserves_history(a)) {
+    add(R"("preserve_history": true)");
   }
   if (a.flag("--no-compare")) {
     add(R"("no_compare": true)");
@@ -571,12 +594,15 @@ int import_f3d(const std::vector<std::string>& args) {
                         "--accept-deviations", "--own-start-time-scale", "--set", "--last-item", "--replay-items",
                         "--result-store", "--item-time"},
                        {"--bodies-only", "--history", "--owners", "--json", "--no-verify", "--no-fallback",
-                        "--no-compare", "--no-references", "--count-items"},
+                        "--no-compare", "--no-references", "--count-items", kPreserveHistory},
                        a, problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
     return usage(a.positional.empty() ? "no .f3d file" : "more than one .f3d file");
+  }
+  if (const std::string conflict = preserve_conflict(a, {"--no-fallback", "--bodies-only"}); !conflict.empty()) {
+    return usage(conflict);
   }
   if (!a.flag("--bodies-only")) {
     if (a.flag("--history") || a.flag("--owners")) {
@@ -609,16 +635,22 @@ int import_f3d(const std::vector<std::string>& args) {
 int import_fcstd(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
-  if (!parse_arguments(args, {"--save", "--report", "--reference", "--set"}, {"--bodies-only", "--json"}, a,
-                       problem)) {
+  if (!parse_arguments(args, {"--save", "--report", "--reference", "--set"},
+                       {"--bodies-only", "--json", kPreserveHistory}, a, problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
     return usage(a.positional.empty() ? "no .FCStd file" : "more than one .FCStd file");
   }
+  if (const std::string conflict = preserve_conflict(a, {"--bodies-only"}); !conflict.empty()) {
+    return usage(conflict);
+  }
   const bool json = a.flag("--json");
   std::string options = std::string(R"({"bodies_only": )") + (a.flag("--bodies-only") ? "true" : "false") +
                         R"(, "text": )" + (json ? "false" : "true");
+  if (preserves_history(a)) {
+    options += R"(, "preserve_history": true)";
+  }
   if (const std::string* path = a.option("--report")) {
     options += R"(, "report_path": )" + json_string(*path);
   }
@@ -665,17 +697,22 @@ int import_ipt(const std::vector<std::string>& args) {
   if (!parse_arguments(args,
                        {"--save", "--report", "--reference", "--max-relative", "--dump", "--design", "--time-limit",
                         "--hang-limit", "--last-item"},
-                       {"--deviation", "--json", "--bodies-only", "--no-verify", "--no-fallback", "--no-compare"}, a,
-                       problem)) {
+                       {"--deviation", "--json", "--bodies-only", "--no-verify", "--no-fallback", "--no-compare",
+                        kPreserveHistory},
+                       a, problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
     return usage(a.positional.empty() ? "no .ipt file" : "more than one .ipt file");
   }
+  if (const std::string conflict = preserve_conflict(a, {"--no-fallback", "--bodies-only"}); !conflict.empty()) {
+    return usage(conflict);
+  }
   const bool json = a.flag("--json");
   std::string options = std::string(R"({"text": )") + (json ? "false" : "true");
   for (const auto& [flag, key] : {std::pair<const char*, const char*>{"--bodies-only", "bodies_only"},
                                   {"--no-verify", "no_verify"},
+                                  {kPreserveHistory, "preserve_history"},
                                   {"--no-fallback", "no_fallback"},
                                   {"--no-compare", "no_compare"}}) {
     if (a.flag(flag)) {
@@ -749,12 +786,16 @@ int import_iam(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
   if (!parse_arguments(args, {"--save", "--report", "--search", "--time-limit", "--hang-limit", "--file", "--locate"},
-                       {"--json", "--history", "--no-verify", "--no-fallback", "--no-compare", "--list-files"}, a,
-                       problem)) {
+                       {"--json", "--history", "--no-verify", "--no-fallback", "--no-compare", "--list-files",
+                        kPreserveHistory},
+                       a, problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
     return usage(a.positional.empty() ? "no .iam file" : "more than one .iam file");
+  }
+  if (const std::string conflict = preserve_conflict(a, {"--no-fallback"}); !conflict.empty()) {
+    return usage(conflict);
   }
   const bool json = a.flag("--json");
   std::string options = std::string(R"({"text": )") + (json ? "false" : "true");
@@ -784,6 +825,7 @@ int import_iam(const std::vector<std::string>& args) {
     options += R"(, "list_files": true)";
   }
   for (const auto& [flag, key] : {std::pair<const char*, const char*>{"--history", "history"},
+                                  {kPreserveHistory, "preserve_history"},
                                   {"--no-verify", "no_verify"},
                                   {"--no-fallback", "no_fallback"},
                                   {"--no-compare", "no_compare"}}) {
@@ -984,7 +1026,8 @@ int import_rvt(const std::vector<std::string>& args) {
 int import_solidcraft(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
-  if (!parse_arguments(args, {"--save", "--report", "--expected", "--set"}, {"--json"}, a, problem)) {
+  if (!parse_arguments(args, {"--save", "--report", "--expected", "--set"}, {"--json", kPreserveHistory}, a,
+                       problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
@@ -992,6 +1035,9 @@ int import_solidcraft(const std::vector<std::string>& args) {
   }
   const bool json = a.flag("--json");
   std::string options = std::string(R"({"text": )") + (json ? "false" : "true");
+  if (preserves_history(a)) {
+    options += R"(, "preserve_history": true)";
+  }
   if (const std::string* path = a.option("--report")) {
     options += R"(, "report_path": )" + json_string(*path);
   }
@@ -1156,8 +1202,11 @@ int import_sldprt(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
   if (!parse_arguments(args, {"--save", "--report", "--configuration", "--search", "--write-test"},
-                       {"--json", "--check", "--list-files", "--no-history"}, a, problem)) {
+                       {"--json", "--check", "--list-files", "--no-history", kPreserveHistory}, a, problem)) {
     return usage(problem);
+  }
+  if (const std::string conflict = preserve_conflict(a, {"--no-history"}); !conflict.empty()) {
+    return usage(conflict);
   }
   // The reader's test files, for the tests.
   if (const std::string* dir = a.option("--write-test")) {
@@ -1185,6 +1234,9 @@ int import_sldprt(const std::vector<std::string>& args) {
   // geometry run over many files, mitcad#2929).
   if (a.flag("--no-history")) {
     options += R"(, "no_history": true)";
+  }
+  if (preserves_history(a)) {
+    options += R"(, "preserve_history": true)";
   }
   options += "}";
   rust::Box<mitcad::Document> document = mitcad::new_document();

@@ -1,0 +1,107 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib_ComputeApproxOnPolarSurface::BuildInitialCurve2d: the 2D curve of an
+edge that starts where the surface passes through itself starts on the fold
+the edge lies on (mitcad#7122).
+
+The case: the removal of faces from a shelled joint of two lofts. The faces
+beside the removed ones are extended, and an extended loft folds through its
+axis. A section's line ended where the border of one extended face runs
+through a fold of the next, and the border was split there. The pieces lie
+exactly on the next face, but their 2D curves started 13 to 68 mm beside
+themselves in u, the edges' tolerances became 1.4 to 26.6 mm, and the
+intersection of each of them with the other faces took half a minute.
+
+The cause: the first point then has a solution on each fold. The curve's
+direction was taken from two later points, and the first solution from which
+that direction is not backwards was used. That holds for almost any of them.
+
+Now the curve is followed back, point by point, from the later point that has
+one solution only, with the same local search that follows it forwards. The
+solution it comes to is the first point's. Where the curve cannot be followed
+back, or ends between two solutions, the choice stays as it was.
+
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
+index 05d8c141..901701e3 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
+@@ -963,6 +963,57 @@ occ::handle<Geom2d_BSplineCurve> ProjLib_ComputeApproxOnPolarSurface::Perform(
+ 
+ //=================================================================================================
+ 
++// mitcad#7122: Where a surface passes through itself, a point has a solution on
++// each of its folds, and a curve that starts there lies on one of them. Any of
++// them that lay forward of a later point was taken: the 2D curve of an edge
++// 0.0005 mm long started 58 mm beside itself, and the edge's tolerance became
++// 26 mm. The curve is followed back from its point theFrom, which has only the
++// solution thePnt2d, and the solution it comes to is the first point's. Returns
++// its number in theSols, or 0 when the curve cannot be followed so or ends
++// between two of them.
++static int SolutionFollowedTo1(const Adaptor3d_Surface&              theSurf,
++                               const NCollection_Array1<gp_Pnt>&     thePnts,
++                               const int                             theFrom,
++                               const gp_Pnt2d&                       thePnt2d,
++                               const NCollection_Sequence<gp_Pnt2d>& theSols,
++                               const double                          theTolU,
++                               const double                          theTolV,
++                               const double                          theMaxSqDist)
++{
++  double aU = thePnt2d.X(), aV = thePnt2d.Y();
++  for (int i = theFrom - 1; i >= thePnts.Lower(); --i)
++  {
++    Extrema_GenLocateExtPS aLocate(theSurf, theTolU, theTolV);
++    aLocate.Perform(thePnts(i), aU, aV);
++    if (!aLocate.IsDone() || aLocate.SquareDistance() >= theMaxSqDist)
++    {
++      return 0;
++    }
++    aLocate.Point().Parameter(aU, aV);
++  }
++  int    aNearest = 0;
++  double aDist = RealLast(), aNextDist = RealLast();
++  for (int i = 1; i <= theSols.Length(); ++i)
++  {
++    const double aDU = (theSols(i).X() - aU) / theTolU;
++    const double aDV = (theSols(i).Y() - aV) / theTolV;
++    const double aD  = std::sqrt(aDU * aDU + aDV * aDV);
++    if (aD < aDist)
++    {
++      aNextDist = aDist;
++      aDist     = aD;
++      aNearest  = i;
++    }
++    else if (aD < aNextDist)
++    {
++      aNextDist = aD;
++    }
++  }
++  return aDist < 0.1 * aNextDist ? aNearest : 0;
++}
++
++//=================================================================================================
++
+ occ::handle<Adaptor2d_Curve2d> ProjLib_ComputeApproxOnPolarSurface::BuildInitialCurve2d(
+   const occ::handle<Adaptor3d_Curve>&   Curve,
+   const occ::handle<Adaptor3d_Surface>& Surf)
+@@ -1318,7 +1369,19 @@ occ::handle<Adaptor2d_Curve2d> ProjLib_ComputeApproxOnPolarSurface::BuildInitial
+               }
+             }
+ 
+-            if (tPp != 0 && tPp != NbOfPnts)
++            // mitcad#7122: the solution the curve comes to when it is followed back
++            // from the point that has only one
++            const int aFollowed =
++              tPp == 0
++                ? 0
++                : SolutionFollowedTo1(*Surf, Pts, tPp, gp_Pnt2d(u, v), Sols, TolU, TolV, DistTol3d2);
++            if (aFollowed != 0)
++            {
++              Sols.Value(aFollowed).Coord(u, v);
++              Pts2d(1).SetCoord(u, v);
++              myProjIsDone = true;
++            }
++            else if (tPp != 0 && tPp != NbOfPnts)
+             {
+               gp_Pnt2d aPp = gp_Pnt2d(u, v);
+               gp_Pnt2d aPn;

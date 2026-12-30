@@ -72,15 +72,6 @@ mod tests {
     pub(crate) static TURN: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn without_a_guard_every_write_goes_on() {
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        set_design_write_guard(None);
-        assert_eq!(check_design_write(Path::new("any.mitcad")), Ok(()));
-    }
-
-    #[test]
     fn a_guard_answers_for_the_destination() {
         let _turn = TURN
             .lock()

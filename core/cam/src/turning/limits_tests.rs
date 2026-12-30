@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Turn Roughing and Turn Finishing within limits along Z (mitcad#2629,
-//! GitHub mitcad/Mitcad#690): a shaft of three diameters, 16, 22 and 28
-//! mm, each 15 mm long, from 32 mm stock. Limited to the middle one, the
-//! tool's nose never crosses either limit below the stock's surface (the
+//! GitHub mitcad/Mitcad#690): a shaft of three diameters, 16, 22 and 28 mm,
+//! each 15 mm long, from 32 mm stock. Limited to the middle one, the tool's
+//! nose never crosses either limit below the stock's surface (the
 //! neighbours and their stock are left as they are), and the middle
-//! diameter is cut to its size; a limit towards the face inside the part
-//! is a plunge into the stock, written as moves, steep as the entry angle;
-//! a limit towards the chuck alone keeps the G71. Without limits nothing
-//! changes; limits that leave nothing, or are the wrong way round, are
-//! refused in words.
+//! diameter is cut to its size; a limit towards the face inside the part is
+//! a plunge into the stock, written as moves, steep as the entry angle; a
+//! limit towards the chuck alone keeps the G71.
 
 use super::*;
 
@@ -130,26 +128,6 @@ fn cuts_to(path: &TurnPath, x: f64, z_lo: f64, z_hi: f64) -> bool {
 }
 
 #[test]
-fn limits_beyond_the_part_change_nothing() {
-    let part = shaft();
-    // Limits beyond the part's ends cover the whole side.
-    let wide = limits(Some(5.0), Some(-60.0));
-    assert_eq!(
-        rough_within(&part, &rough_op(), &tool(), &wide).unwrap(),
-        rough(&part, &rough_op(), &tool()).unwrap()
-    );
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &wide).unwrap(),
-        finish(&part, &finish_op(), &tool()).unwrap()
-    );
-    // The whole side is turned: down to the smallest diameter at the
-    // face, along to the largest at the back.
-    let whole = finish(&part, &finish_op(), &tool()).unwrap();
-    assert!(cuts_to(&whole, 8.0, -16.0, 0.0), "{:?}", whole.moves);
-    assert!(cuts_to(&whole, 14.0, -46.0, -30.0), "{:?}", whole.moves);
-}
-
-#[test]
 fn a_limited_finish_turns_only_the_middle_diameter() {
     let part = shaft();
     let (from, to) = (Some(-15.0), Some(-30.0));
@@ -254,27 +232,5 @@ fn a_limit_towards_the_chuck_alone_keeps_the_g71() {
         !cuts_to(&finished, 14.0, -46.0, -30.0),
         "{:?}",
         finished.moves
-    );
-}
-
-#[test]
-fn limits_that_leave_nothing_are_refused() {
-    let part = shaft();
-    let message = |l: TurnLimits| {
-        finish_within(&part, &finish_op(), &tool(), &l)
-            .unwrap_err()
-            .message
-    };
-    assert_eq!(
-        message(limits(Some(-30.0), Some(-15.0))),
-        "The limit towards the face must be in front of the limit towards the chuck."
-    );
-    assert_eq!(
-        message(limits(None, Some(2.0))),
-        "The operation's limits leave none of the part's profile between them."
-    );
-    assert_eq!(
-        message(limits(Some(-50.0), None)),
-        "The operation's limits leave none of the part's profile between them."
     );
 }

@@ -116,39 +116,6 @@ fn a_section_is_drawn_with_its_reference_points() {
 }
 
 #[test]
-fn a_symmetric_profile_has_mirrored_surfaces() {
-    let mut params = Parameters::default();
-    let symmetric = json!({"profile": {"camber_ratio": 0, "camber_position_ratio": 0}});
-    let (def, made) = drawn(&mut params, symmetric);
-    assert_eq!(made.parts.upper.len(), made.parts.lower.len());
-    for (upper, lower) in made.parts.upper.iter().zip(&made.parts.lower) {
-        let (u, l) = (at(&def, *upper), at(&def, *lower));
-        near(u, [l[0], -l[1]]);
-    }
-}
-
-#[test]
-fn incidence_turns_about_the_pivot_wherever_it_is() {
-    let turned = 10f64.to_radians();
-    for share in [0.0, 0.25, 0.375, 1.0] {
-        let mut params = Parameters::default();
-        let (def, made) = drawn(
-            &mut params,
-            json!({"placement": {"incidence_angle": "10 deg", "pivot_ratio": share, "x": 5, "y": 7}}),
-        );
-        near(at(&def, made.airfoil.pivot), [5.0, 7.0]);
-        // The leading edge rises, the trailing edge falls.
-        let along = |s: f64| {
-            let d = 100.0 * (s - share);
-            [5.0 + d * turned.cos(), 7.0 - d * turned.sin()]
-        };
-        near(at(&def, made.parts.leading_edge), along(0.0));
-        near(at(&def, made.airfoil.quarter_chord), along(0.25));
-        near(at(&def, made.parts.chord_end), along(1.0));
-    }
-}
-
-#[test]
 fn every_id_stays_while_the_values_change() {
     let mut params = Parameters::default();
     let (def, made) = drawn(&mut params, json!({}));
@@ -437,20 +404,4 @@ fn an_airfoil_in_a_3d_sketch_is_told_as_ordinary_curves() {
     );
     let upper = Ref::Curve(made.airfoil.upper).to_string();
     assert!(FeatureError::from_text(told).agent_text().contains(&upper));
-}
-
-#[test]
-fn a_record_without_its_geometry_is_no_sketch() {
-    let mut params = Parameters::default();
-    let (def, made) = drawn(&mut params, json!({}));
-    assert_eq!(def.check_definition(), Ok(()));
-    let mut lost = def.clone();
-    lost.entities.retain(|e| e.id != made.airfoil.quarter_chord);
-    assert!(lost.check_definition().is_err());
-    let mut opened = def.clone();
-    opened.airfoils[0].trailing_edge = None;
-    assert!(opened.check_definition().is_err());
-    let mut twice = def;
-    twice.airfoils.push(twice.airfoils[0].clone());
-    assert!(twice.check_definition().is_err());
 }

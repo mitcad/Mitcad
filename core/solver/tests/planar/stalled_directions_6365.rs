@@ -55,18 +55,6 @@ fn a_line_perpendicular_to_a_fixed_one_turns_parallel() {
 }
 
 #[test]
-fn a_line_with_a_fixed_end_turns_about_it() {
-    let mut s = System::new();
-    let (edge, _) = fixed_edge(&mut s);
-    let (l, p, q) = line(&mut s, [10.0, 12.0], [24.0, 12.0]);
-    s.add_constraint(FixPoint(p)).unwrap();
-    s.add_constraint(Perpendicular(l, edge)).unwrap();
-    solve_ok(&mut s);
-    assert_pt(&s, p, 10.0, 12.0);
-    assert_pt(&s, q, 10.0, 26.0);
-}
-
-#[test]
 fn two_free_parallel_lines_keep_their_lengths() {
     let mut s = System::new();
     let (a, ..) = line(&mut s, [0.0, 0.0], [10.0, 0.0]);

@@ -1,0 +1,98 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+AppCont_LeastSquare: no more points asked for at the border of a fit than the
+answer needs (mitcad#7339).
+
+The case: the full round of a hollow's rim, both chains over 2 m long
+(mitcad#4171). Half of its rounding's time went into the curves of the contact
+lines on the blends (ProjLib_ComputeApproxOnPolarSurface), and more than half
+of that into FixSingleBorderPoint.
+
+The cause: at each end of a fit FixSingleBorderPoint looks for a jump of the
+parameters, an end point that lies a period away from the points beside it. It
+goes towards the end in steps of a tenth, up to 14 of them, until two agree to
+the machine's precision, which a curve that moves at all does not reach. Its
+caller takes what it finds only where that lies more than 0.1 from the end's
+own point, else that point. A fit of degree 8 asked for 47 points where its
+own are 17 and the two ends, and each of them projects a point onto a surface.
+
+FixSingleBorderPoint now gets the end's own points and stops where two steps
+in a row lie within 1e-3 of each other and of them. Where the points do not
+come to the end's own, a jump, the steps go on as before. The fit is the same
+to the last bit.
+
+The 1e-3 comes from the 0.1 that decides (mitcad#7763). Each step is a tenth as
+far from the end as the one before. A curve that moves evenly there moves by a
+ninth of the last step's change in all the steps to come, and one that goes as
+the square root of the distance by less than half of it. So what they lead to
+lies within 1.5e-3 of the end's own point, a margin of 65 to the 0.1: the caller
+takes the end's own point then as it did. A larger limit would save one step an
+end for each factor of ten, and take that from the margin.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7339.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKGeomBase/AppCont/AppCont_LeastSquare.cxx b/src/ModelingData/TKGeomBase/AppCont/AppCont_LeastSquare.cxx
+index e68cffc8..586e6ed5 100644
+--- a/src/ModelingData/TKGeomBase/AppCont/AppCont_LeastSquare.cxx
++++ b/src/ModelingData/TKGeomBase/AppCont/AppCont_LeastSquare.cxx
+@@ -40,6 +40,15 @@ void AppCont_LeastSquare::FixSingleBorderPoint(const AppCont_Function&       the
+   double                       aMult       = ((theU - theU0) > (theU1 - theU)) ? 1.0 : -1.0;
+   double                       aStartParam = theU, aCurrParam, aPrevDist = 1.0, aCurrDist = 1.0;
+ 
++  // MitCad (mitcad#7339): theFix and theFix2d come in with the points at theU
++  // itself. The caller takes what is found here only where it lies more than 0.1
++  // from them (a jump of the parameters at the border): once two steps in a row
++  // lie within a hundredth of that, of each other and of them, nothing further
++  // is asked for.
++  const NCollection_Array1<gp_Pnt>   aBorder(theFix);
++  const NCollection_Array1<gp_Pnt2d> aBorder2d(theFix2d);
++  const double                       aNear = 1.e-3;
++
+   double du  = -(theU1 - theU0) / 2.0 * aMult;
+   double eps = Epsilon(1.);
+   double dd = du, dec = .1;
+@@ -80,6 +89,22 @@ void AppCont_LeastSquare::FixSingleBorderPoint(const AppCont_Function&       the
+     {
+       break;
+     }
++    if (anIter > 1 && aCurrDist <= aNear)
++    {
++      bool isAtBorder = true;
++      for (int j = 1; j <= myNbP && isAtBorder; j++)
++      {
++        isAtBorder = aTabP(j).Distance(aBorder(j)) <= aNear;
++      }
++      for (int j = 1; j <= myNbP2d && isAtBorder; j++)
++      {
++        isAtBorder = aTabP2d(j).Distance(aBorder2d(j)) <= aNear;
++      }
++      if (isAtBorder)
++      {
++        break;
++      }
++    }
+   }
+   theFix2d = aPrevP2d;
+   theFix   = aPrevP;
+@@ -272,6 +297,8 @@ AppCont_LeastSquare::AppCont_LeastSquare(const AppCont_Function&       SSP,
+     if (myFirstC == AppParCurves_PassPoint || myFirstC == AppParCurves_TangencyPoint)
+     {
+       SSP.Value(U0, aTabP2d, aTabP);
++      aFixP2d = aTabP2d;
++      aFixP   = aTabP;
+       FixSingleBorderPoint(SSP, U0, U0, U1, aFixP2d, aFixP);
+ 
+       i2 = 1;
+@@ -315,6 +342,8 @@ AppCont_LeastSquare::AppCont_LeastSquare(const AppCont_Function&       SSP,
+     if (myLastC == AppParCurves_PassPoint || myLastC == AppParCurves_TangencyPoint)
+     {
+       SSP.Value(U1, aTabP2d, aTabP);
++      aFixP2d = aTabP2d;
++      aFixP   = aTabP;
+       FixSingleBorderPoint(SSP, U1, U0, U1, aFixP2d, aFixP);
+ 
+       i2 = 1;

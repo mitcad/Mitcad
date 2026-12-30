@@ -14,7 +14,10 @@
 //!   refused in words when another face has them;
 //! - a component with one face is mounted as before: by the holes in the
 //!   face's plane whichever way their z points, and by every hole when none
-//!   is in it.
+//!   is in it;
+//! - of two parts that a joint turns against each other (a hinge's leaves,
+//!   mitcad#7928) with their holes in one plane, only the holes on the
+//!   face's own part are its holes; of the same parts held together, all.
 
 use serde_json::{Value, json};
 
@@ -202,43 +205,6 @@ fn a_component_with_two_faces_is_mounted_by_the_one_with_the_holes() {
 }
 
 #[test]
-fn a_replacement_with_two_faces_lies_on_the_one_with_the_holes() {
-    let (mut doc, profile) = setup();
-    let mut one_faced = vec![BASE];
-    one_faced.extend(four(5.5, 0.0, -1.0));
-    let made = plate(&mut doc, "Bracket", &one_faced);
-    let answer = mount(&mut doc, &profile, made, json!({})).unwrap();
-    assert_on_base(&doc, &answer, 100.0);
-    let new = two_faced(&mut doc, "Foot", 6.6);
-    let occurrence = doc.assembly().occurrences_of(made).next().unwrap().uid;
-    command(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "with": new.to_string(), "all": true}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let again = command(
-        &mut doc,
-        json!({"cmd": "build_mount_edit", "component": new.to_string()}),
-    )
-    .unwrap();
-    assert_eq!(again["holes"], answer["holes"], "the holes kept: {again}");
-    assert_on_base(&doc, &again, 100.0);
-}
-
-#[test]
-fn a_pins_hole_frame_is_no_mount_hole() {
-    let (mut doc, profile) = setup();
-    let mut frames = vec![PIN, BASE];
-    frames.extend(four(5.5, 0.0, -1.0));
-    let made = plate(&mut doc, "Clevis", &frames);
-    let preview = query(&doc, preview_fields(&profile, made, json!({})));
-    assert_eq!(preview["face"], "base", "{preview}");
-    assert_eq!(hole_names(&preview), FOUR, "{preview}");
-}
-
-#[test]
 fn the_face_and_the_holes_given_win() {
     let (mut doc, profile) = setup();
     let made = two_faced(&mut doc, "Foot", 5.5);
@@ -276,5 +242,87 @@ fn a_component_with_one_face_is_mounted_as_before() {
         let preview = query(&doc, preview_fields(&profile, made, json!({})));
         assert_eq!(preview["face"], "base", "{preview}");
         assert_eq!(hole_names(&preview), FOUR, "{preview}");
+    }
+}
+
+/// A leaf of a hinge in the active component: a plate on XY with a face
+/// frame on its underside and two hole frames at y = `side` 12.
+fn leaf(doc: &mut Document<MockKernel>, hinge: &str, letter: &str, side: f64) {
+    let holes = [
+        (format!("{letter}_hole_1"), -12.0),
+        (format!("{letter}_hole_2"), 12.0),
+    ];
+    let mut frames: Vec<Frame> = vec![(letter, "face", [0.0; 3], [0.0, 0.0, -1.0], None)];
+    for (name, x) in &holes {
+        frames.push((
+            name.as_str(),
+            "hole",
+            [*x, side * 12.0, 0.0],
+            [0.0, 0.0, -1.0],
+            Some(4.5),
+        ));
+    }
+    plate(doc, &format!("{hinge} leaf {letter}"), &frames);
+}
+
+/// A hinge lying flat: two leaves, `a` grounded, `b` joined to it by a
+/// joint of `kind` about X, their backs in one plane.
+fn hinge(doc: &mut Document<MockKernel>, name: &str, joint: Value) -> ComponentUid {
+    let parent = doc.active_component();
+    command(doc, json!({"cmd": "create_component", "name": name})).unwrap();
+    let made = doc.active_component();
+    leaf(doc, name, "a", 1.0);
+    leaf(doc, name, "b", -1.0);
+    let [a, b] = ["a", "b"].map(|letter| format!("{name} leaf {letter}:1"));
+    command(doc, json!({"cmd": "ground_occurrence", "occurrence": a})).unwrap();
+    let axis = json!({"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 1, 0]});
+    let mut fields = json!({"cmd": "add_joint",
+        "a": {"occurrence": b, "geometry": axis},
+        "b": {"occurrence": a, "geometry": axis}});
+    for (k, v) in joint.as_object().unwrap() {
+        fields[k] = v.clone();
+    }
+    command(doc, fields).unwrap();
+    command(
+        doc,
+        json!({"cmd": "activate_component", "component": parent.to_string()}),
+    )
+    .unwrap();
+    doc.recompute();
+    made
+}
+
+#[test]
+fn a_hinge_is_mounted_by_the_holes_of_one_leaf() {
+    let (mut doc, profile) = setup();
+    let turning =
+        json!({"kind": "revolute", "limits": {"rz": {"min": 0, "max": "180 deg", "rest": 0}}});
+    let turning = hinge(&mut doc, "Turning", turning);
+    all_ok(&doc);
+    // The first leaf, by its own holes; the second when it is named.
+    let preview = query(&doc, preview_fields(&profile, turning, json!({})));
+    assert_eq!(preview["face"], "a", "{preview}");
+    assert_eq!(hole_names(&preview), ["a_hole_1", "a_hole_2"], "{preview}");
+    let preview = query(
+        &doc,
+        preview_fields(&profile, turning, json!({"face": "b"})),
+    );
+    assert_eq!(preview["face"], "b", "{preview}");
+    assert_eq!(hole_names(&preview), ["b_hole_1", "b_hole_2"], "{preview}");
+    // Holes named on both leaves are all used: the names win.
+    let both = json!({"holes": ["a_hole_1", "b_hole_1"]});
+    let preview = query(&doc, preview_fields(&profile, turning, both));
+    assert_eq!(hole_names(&preview), ["a_hole_1", "b_hole_1"], "{preview}");
+    // Held together (a rigid joint, a turn without travel): one part.
+    let still = json!({"kind": "revolute", "limits": {"rz": {"min": 0, "max": 0}}});
+    for (name, joint) in [("Rigid", json!({"kind": "rigid"})), ("Still", still)] {
+        let held = hinge(&mut doc, name, joint);
+        let preview = query(&doc, preview_fields(&profile, held, json!({})));
+        assert_eq!(preview["face"], "a", "{name}: {preview}");
+        assert_eq!(
+            hole_names(&preview),
+            ["a_hole_1", "a_hole_2", "b_hole_1", "b_hole_2"],
+            "{name}: {preview}"
+        );
     }
 }

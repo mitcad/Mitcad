@@ -104,21 +104,6 @@ fn project(name: &str) -> (std::path::PathBuf, Document<MockKernel>) {
     (dir, main)
 }
 
-/// The drawings of a source in the `drawing_book` query, by name.
-fn offered(book: &Value, design: &str) -> Vec<String> {
-    book["sources"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["design"] == design)
-        .unwrap_or_else(|| panic!("no source {design}: {book}"))["drawings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|d| d["name"].as_str().unwrap().to_owned())
-        .collect()
-}
-
 /// The book's drawings as `design/name` with their sheets.
 fn chosen(book: &Value) -> Vec<String> {
     book["drawings"]
@@ -149,33 +134,6 @@ fn choose(main: &mut Document<MockKernel>) -> Value {
 }
 
 #[test]
-fn the_sources_are_the_design_and_each_linked_design_once() {
-    let (dir, main) = project("book-sources");
-    let book = query(&main, json!({"query": "drawing_book", "base": base(&dir)}));
-    let designs: Vec<&str> = book["sources"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| s["design"].as_str().unwrap())
-        .collect();
-    // The design itself first (no file name), then a once though it is
-    // placed twice, then b.
-    assert_eq!(designs, ["", "a.mitcad", "b.mitcad"], "{book}");
-    assert_eq!(book["sources"][0]["source"], Value::Null);
-    assert_eq!(offered(&book, ""), ["Assembly"]);
-    assert_eq!(offered(&book, "a.mitcad"), ["Drawing1", "Extra"]);
-    assert_eq!(offered(&book, "b.mitcad"), ["Drawing1"]);
-    assert_eq!(book["sources"][1]["drawings"][0]["sheets"], 2);
-    assert_eq!(book["sources"][1]["source"], "a.mitcad");
-    // An empty book: off, untitled, nothing to print.
-    assert_eq!(book["title"], "");
-    assert_eq!(book["cover"], false);
-    assert_eq!(book["drawings"], json!([]));
-    assert_eq!(book["problems"], json!([]));
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
 fn the_selection_order_and_cover_are_kept_with_the_design() {
     let (dir, mut main) = project("book-saved");
     let set = choose(&mut main);
@@ -201,6 +159,14 @@ fn the_selection_order_and_cover_are_kept_with_the_design() {
     );
     assert_eq!(book["title"], "Project book");
     assert_eq!(book["cover"], true);
+    // The design and each linked design once, a though it is placed twice.
+    let designs: Vec<&str> = book["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["design"].as_str().unwrap())
+        .collect();
+    assert_eq!(designs, ["", "a.mitcad", "b.mitcad"], "{book}");
     // Saved and read again.
     let path = dir.join("main.mitcad");
     std::fs::write(&path, main.to_json()).unwrap();

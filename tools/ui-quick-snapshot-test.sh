@@ -19,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-quick-snapshot.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-quick-snapshot.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_RENDER_SAMPLES=16
 mkdir -p "$UI_CONFIG/Mitcad"

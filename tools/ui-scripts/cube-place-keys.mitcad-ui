@@ -18,8 +18,7 @@
 #      the tool's X field focused and the pointer over the cube, Space is
 #      the field's and turns the preview (the tool turns it on its fields'
 #      Space only), and the cube does not take it.
-# Run by tools/ui-cube-place-test.sh (Linux) and
-# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+# Run by tools/ui-cube-place-test.sh (Linux).
 wait-idle 30
 window-resize 1560 900
 command view.iso

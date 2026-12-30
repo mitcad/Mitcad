@@ -67,6 +67,7 @@
 #include "framework/MessageLog.hpp"
 #include "framework/ResultCache.hpp"
 #include "framework/Ribbon.hpp"
+#include "framework/Unfinished.hpp"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/EndpointLimits.hpp"
 #include "mcp/LiveErrors.hpp"
@@ -84,6 +85,7 @@
 #include "view/MeasurementOverlay.hpp"
 #include "view/ViewReveal.hpp"
 #include "view/VersionWatermark.hpp"
+#include "view/ViewPanes.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeForms.hpp"
 #endif
@@ -779,12 +781,14 @@ QPixmap MainWindow::windowPictureWithView(bool watermark) {
   }
   QPainter painter(&shot);
   painter.drawImage(QRect(m_viewer->mapTo(this, QPoint(0, 0)), m_viewer->size()), frame);
-  if (QWidget* parent = m_viewer->parentWidget()) {
-    // Floating chrome: the cards over the view are its siblings.
+  // Floating chrome: the cards over the view are the siblings of the area it
+  // stands in (ViewPanes, mitcad#7663).
+  for (QWidget* self = m_viewer; self != nullptr && self->parentWidget() != nullptr; self = ViewPanes::of(self)) {
+    QWidget* parent = self->parentWidget();
     bool above = false;
     for (QObject* child : parent->children()) {
       auto* widget = qobject_cast<QWidget*>(child);
-      if (widget == m_viewer) {
+      if (widget == self) {
         above = true;
       } else if (above && widget != nullptr && widget->isVisibleTo(parent) && !widget->isWindow()) {
         widget->render(&painter, widget->mapTo(this, QPoint(0, 0)), QRegion(), QWidget::DrawChildren);
@@ -1390,7 +1394,8 @@ QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
     box.Add(gp_Pnt(pointOf(QStringLiteral("box.max"), givenBox.value(QStringLiteral("max")))));
     framed = QStringLiteral("box");
   } else if (frame == QStringLiteral("shown")) {
-    box = m_viewer->bodiesBox();
+    // Without components absurdly far from the rest, as Fit (mitcad#7847).
+    box = m_viewer->framedBodiesBox();
     if (box.IsVoid()) {
       refuse(QStringLiteral("No body is shown to frame."));
     }
@@ -1658,6 +1663,9 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
       refuse(QStringLiteral("No command %1 in the command registry. %2")
                  .arg(mcp::echoed(id), mcp::nearestCommandsText(*m_registry, id)));
     }
+    if (unfinished::commandHidden(id)) { // mitcad#7998
+      refuse(QStringLiteral("%1 is not available in this version of MitCad.").arg(id));
+    }
     if (mcp::opensDialog(id)) {
       // Shown for viewing by ui_dialog where the run allows it (mitcad#1735).
       const bool viewable = mcp::runAgentFoldersGiven() && mcp::dialogViewRefusal(id).isEmpty();
@@ -1695,7 +1703,7 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
       // Entering and finishing sketches are the user's frame, not changes;
       // Undo and Redo move along the steps (a label would clear Redo).
       changes = id != QStringLiteral("sketch.finish") && id != QStringLiteral("sketch.cancel") &&
-                id != QStringLiteral("sketch.create") &&
+                id != QStringLiteral("sketch.create") && def->startsSketchTool.isEmpty() &&
                 id != QStringLiteral("edit.undo") && id != QStringLiteral("edit.redo");
     }
   }

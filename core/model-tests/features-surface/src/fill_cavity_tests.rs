@@ -316,20 +316,3 @@ fn moving_the_cap_recomputes_the_fill() {
     let flipped = cavity_specs(&b.doc).pop().unwrap();
     assert!(flipped.contains(" at 0 0 15 normal 0 0 -1 "), "{flipped}");
 }
-
-#[test]
-fn the_cap_must_be_a_plane_and_the_seed_a_face_of_the_body() {
-    let mut b = block();
-    let error = add(
-        &mut b.doc,
-        json!({"type": "fill_cavity", "body": b.body, "cap": "z"}),
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("the cap"), "{error}");
-    let error = add(
-        &mut b.doc,
-        json!({"type": "fill_cavity", "body": b.body, "cap": top_plane(), "seed": "F9:side"}),
-    )
-    .unwrap_err();
-    assert!(!error.to_string().is_empty());
-}

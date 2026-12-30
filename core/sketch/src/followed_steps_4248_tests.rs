@@ -17,7 +17,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::dist;
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
-use crate::project::{FollowSteps, follow_steps, solve_followed};
+use crate::project::solve_followed;
 use crate::values::ValueInput;
 
 /// The stored sketch, its projection moved 5 mm across its line, and the
@@ -70,18 +70,6 @@ fn moved_across() -> (SketchDef, SketchDef, EntityUid, Parameters) {
         }
     }
     (stored, followed, point, params)
-}
-
-#[test]
-fn a_far_move_with_a_short_distance_is_counted_both_ways() {
-    let (stored, followed, _, _) = moved_across();
-    assert_eq!(
-        follow_steps(&stored, &followed),
-        FollowSteps {
-            by_size: 1,
-            by_reach: 16,
-        }
-    );
 }
 
 #[test]

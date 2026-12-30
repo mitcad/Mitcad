@@ -17,10 +17,9 @@
 #      Fillet beside Sketch Dimension's default D (mitcad#6711): no clash,
 #      OK saves them; shortcut-sequences-wait.mitcad-ui uses them after a
 #      restart.
-# Run by tools/ui-shortcut-sequences-test.sh (Linux),
-# tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
-# tools/ui-macos-shortcut-sequences-test.sh (macOS), which give the folder
-# for the files in MITCAD_TEST_WORK.
+# Run by tools/ui-shortcut-sequences-test.sh (Linux) and
+# tools/ui-macos-shortcut-sequences-test.sh (macOS), which give the folder for
+# the files in MITCAD_TEST_WORK.
 wait-idle 30
 command view.fit
 wait-idle

@@ -6,13 +6,11 @@
 # A value typed within the first two seconds of a slow preview drops that
 # preview two seconds after it started (mitcad#5452, after mitcad#1788)
 # through the real UI, the shared input script
-# tools/ui-scripts/pipe-preview-early-drop.mitcad-ui (also run by
-# tools/ui-windows-pipe-preview-early-drop-test.ps1) on the 50 mm line of
-# tools/ui-scripts/pipe-preview-drop.json: Pipe with the path picked first,
-# its default size's preview held by the test's worker gate, the size 2
-# typed at once: the value waits, the held preview is dropped once it has
-# computed two seconds, the 2 mm pipe previewed once the gate lets it, and
-# OK makes it.
+# tools/ui-scripts/pipe-preview-early-drop.mitcad-ui on the 50 mm line of
+# tools/ui-scripts/pipe-preview-drop.json: Pipe with the path picked first, its
+# default size's preview held by the test's worker gate, the size 2 typed at
+# once: the value waits, the held preview is dropped once it has computed two
+# seconds, the 2 mm pipe previewed once the gate lets it, and OK makes it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pipe-preview-early-drop-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-pipe-preview-early-drop.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-pipe-preview-early-drop.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/pipe-preview-early-drop.mitcad-ui

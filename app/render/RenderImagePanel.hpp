@@ -6,9 +6,9 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <QColor>
-#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
@@ -179,10 +179,11 @@ private:
   void showFinished();
   void updateSave();
   // The render of `camera` at `size` with `settings` of the scene at
-  // `scenePath` into this render's folder m_dir (made by the caller); false
+  // `scenePath`, written about `origin`, into this render's folder m_dir
+  // (made by the caller); false
   // (with the message shown) when the worker cannot start.
   void startJob(const render::Camera& camera, const QSize& size, const QJsonObject& settings,
-                const QString& scenePath, const QString& cameraName, std::size_t bodies);
+                const QString& scenePath, const render::Origin& origin, const QString& cameraName, std::size_t bodies);
   // The background behind the bodies of `settings`: its colour, or the
   // view's.
   void backgroundOf(const QJsonObject& settings, QColor& top, QColor& bottom) const;
@@ -203,12 +204,12 @@ private:
   // shot its name, and the render shows what the design shows).
   QString shotDisplayState(const QString& id) const;
   bool hasDisplayState(const QString& name) const;
-  // The scene of the bodies a render shows into `folder`: those the
+  // The scene of the bodies a render shows, its images into `folder`: those the
   // Display State `state` shows when the design has it, else those the view
   // shows (render/ShownScene.hpp). `gone`: `state` was named but the design
   // no longer has it. Logged as "Render image scene: …".
-  bool writeScene(const QString& state, const QString& folder, const QString& scenePath, render::ShownScene& written,
-                  std::string& error, bool& gone) const;
+  bool readScene(const QString& state, const QString& folder, render::ShownScene& read, std::string& error,
+                 bool& gone) const;
 
   DocumentHost& m_host;
   OcctViewer& m_viewer;
@@ -245,6 +246,15 @@ private:
   QPushButton* m_browseFolder = nullptr;
   QLabel* m_batchCount = nullptr;
   QListWidget* m_results = nullptr;
+  // The scene file of some of its rows, in m_batchScene: one for each Display
+  // State their shots name, made once for rows of the same bodies whose
+  // cameras look at the same group of them (render::originOf, mitcad#7853).
+  struct BatchScene {
+    QString path;
+    render::Origin origin{};
+    std::size_t bodies = 0;
+    bool gone = false; // its Display State was deleted: the shown bodies'
+  };
   // A row of Render All Shots with its camera, taken when the batch starts.
   struct BatchItem {
     QString id;   // the shot's id or the standard view's key, for the log
@@ -253,6 +263,7 @@ private:
     // A shot's Display State (mitcad#5547): its own scene of the state's
     // bodies; empty, the shown bodies' scene.
     QString displayState;
+    BatchScene scene; // from startBatch on
   };
   QList<BatchItem> m_queue; // the rows still waiting
   BatchItem m_batchItem;    // the row rendering now
@@ -263,14 +274,6 @@ private:
   QSize m_batchSize;
   QString m_batchFolder;
   std::shared_ptr<QTemporaryDir> m_batchScene; // the scenes, each written once
-  // The scenes in m_batchScene by the rows' Display State (mitcad#5547;
-  // empty: the shown bodies'): the file and its bodies.
-  struct BatchScene {
-    QString path;
-    std::size_t bodies = 0;
-    bool gone = false; // its Display State was deleted: the shown bodies'
-  };
-  QHash<QString, BatchScene> m_batchScenes;
   QStringList m_batchWritten; // the images saved, in the rows' order
   bool m_workspaceShown = true;
   bool m_renderCurrentView = false; // the running render's camera is the view's own

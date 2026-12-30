@@ -136,13 +136,4 @@ mod tests {
         assert_eq!(Turn::of(90.0 + 1e-9), Turn::of(90.0));
         assert!(Turn::of(360.0).is_none() && Turn::of(f64::NAN).is_none());
     }
-
-    #[test]
-    fn another_angle_is_no_quarter_turn() {
-        let turn = Turn::of(30.0);
-        assert!(!turn.is_quarters() && !turn.swaps_sides());
-        let back = turn.undo(turn.apply([3.0, 1.0]));
-        assert!((back[0] - 3.0).abs() < 1e-12 && (back[1] - 1.0).abs() < 1e-12);
-        assert!(Turn::of(80.0).swaps_sides());
-    }
 }

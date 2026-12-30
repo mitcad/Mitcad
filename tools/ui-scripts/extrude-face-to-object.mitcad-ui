@@ -9,9 +9,7 @@
 #      To Selected Face (its surface continued). The automatic Join builds,
 #      the panel shows no error.
 #   3. OK adds the Join: one level body, 60 x 40 x 30 = 72000 mm3.
-# Run by tools/ui-extrude-face-to-object-test.sh (Linux),
-# tools/ui-windows-extrude-face-to-object-test.ps1 (Windows) and
-# tools/ui-macos-extrude-face-to-object-test.sh (macOS).
+# Run by tools/ui-extrude-face-to-object-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

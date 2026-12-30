@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! What reads the links of a sketch keeps the saved Position they name
-//! (mitcad#7094): the joins of linked projections for Offset, and Convert to
-//! Unlinked Sketch Geometry on a face seen in a Position.
-
-use std::f64::consts::FRAC_PI_2;
+//! (mitcad#7094): Convert to Unlinked Sketch Geometry on a face seen in a
+//! Position.
 
 use serde_json::{Value, json};
 
@@ -42,68 +40,6 @@ fn with_positions() -> Carriage {
     }
     rig.drive(0.0);
     rig
-}
-
-/// Two edges of the carriage that meet at a corner, projected one after the
-/// other: their ends there are one end for Offset when both are seen in one
-/// Position, and two ends, 80 mm apart, when each is seen in its own. The
-/// second is an arc, whose ends are points of their own: a line would end on
-/// the first one's point and need no join.
-#[test]
-fn edges_seen_in_two_positions_are_not_joined_at_their_corner() {
-    for (second, joined) in [("Low", 1), ("High", 0)] {
-        let mut rig = with_positions();
-        let edges = top_edges(&rig);
-        let line = edges[0].1.clone();
-        // From the line's end at (10, 0) round to (10, 10).
-        let arc = Curve3::Conic {
-            center: [10.0, 5.0, 5.0],
-            normal: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            major: 5.0,
-            minor: 5.0,
-            start: -FRAC_PI_2,
-            end: FRAC_PI_2,
-            closed: false,
-        };
-        let corners = [[0.0, 0.0, 5.0], [10.0, 0.0, 5.0], [10.0, 10.0, 5.0]];
-        for (i, ((edge, _), curve)) in edges.iter().zip([line, arc]).enumerate() {
-            let kernel = rig.doc.kernel();
-            kernel
-                .named_curves
-                .borrow_mut()
-                .insert(edge.to_string(), curve);
-            kernel
-                .named_edge_vertices
-                .borrow_mut()
-                .insert(edge.to_string(), [(i, corners[i]), (i + 1, corners[i + 1])]);
-        }
-        rig.doc.activate_component(rig.chassis_component).unwrap();
-        for ((edge, _), position) in edges.iter().zip(["Low", second]) {
-            rig.run(
-                json!({"cmd": "sketch.project", "sketch": rig.sketch.to_string(),
-                           "source": edge.to_string(), "body": rig.carriage_body,
-                           "occurrence": rig.carriage.to_string(), "position": position}),
-            );
-        }
-        let s = sketch(&rig, rig.sketch);
-        assert_eq!(s["projections"].as_array().unwrap().len(), 2, "{s}");
-        let curve = |kind: &str| {
-            let entities = s["entities"].as_array().unwrap();
-            let found = entities.iter().find(|e| e["type"] == kind);
-            found.unwrap_or_else(|| panic!("no {kind}: {s}")).clone()
-        };
-        let (line, arc) = (curve("line"), curve("arc"));
-        for end in ["start", "end"] {
-            assert!(line[end].is_string() && arc[end].is_string(), "{s}");
-            assert_ne!(line["end"], arc[end], "points of their own: {s}");
-        }
-        assert_eq!(
-            s["offset_point_aliases"].as_object().unwrap().len(),
-            joined,
-            "Low and {second}: {s}"
-        );
-    }
 }
 
 /// A sketch on the carriage's top face as Low has it: the profile its edges

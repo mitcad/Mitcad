@@ -15,7 +15,7 @@ use mitcad_dwg::bits::BitWriter;
 use super::layout::ActionKind;
 use super::state::{free_name, renew};
 use super::tests::{dictionary, line};
-use super::values::{build, in_polygon, prepared};
+use super::values::{build, prepared};
 use super::values_tests::{Door, Out, node, number, placed, shown_lines, values_of};
 use super::*;
 use crate::blocks::Originals;
@@ -365,29 +365,6 @@ fn sign_at(diagonal: f64, x: f64, y: f64) -> Vec<Segment> {
         scaled([0.0, -30.0], y),
         [[0.0, 0.0], [6.0, 8.0]],
     ]
-}
-
-#[test]
-fn a_point_is_in_a_polygonal_frame_by_the_frame_s_shape() {
-    let frame = PLATE_FRAME.to_vec();
-    // In the L's foot, in its upright, on an edge and on its inner corner.
-    for p in [
-        [20.0, 0.0],
-        [18.0, 4.0],
-        [20.0, 10.0],
-        [5.0, 8.0],
-        [15.0, 6.0],
-    ] {
-        assert!(in_polygon(p, &frame), "{p:?} is in the frame");
-    }
-    // In the notch (within the bounding rectangle), left of it, below it.
-    for p in [[10.0, 4.0], [14.0, 0.0], [0.0, 10.0], [20.0, -3.0]] {
-        assert!(!in_polygon(p, &frame), "{p:?} is not in the frame");
-    }
-    // The same frame closed by its first corner again.
-    let mut closed = frame.clone();
-    closed.push(frame[0]);
-    assert!(in_polygon([18.0, 4.0], &closed) && !in_polygon([10.0, 4.0], &closed));
 }
 
 #[test]

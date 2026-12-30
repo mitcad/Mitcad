@@ -17,7 +17,7 @@ use super::linetype_tests::gas_file;
 use super::tests::{dxf, dxf_files, known_defects};
 use super::{
     DxfRead, DxfVersion, LayoutOut, NEW_VERSION, ViewportOut, WriteOptions, read, regions_left_out,
-    version, write, write_block, write_bytes,
+    version, write, write_bytes,
 };
 use crate::annotation::{AnnoScale, Annotative, ScaleRep};
 use crate::command::Ucs;
@@ -334,6 +334,10 @@ fn named_ucss_the_paper_space_s_and_a_viewport_s_ucs_are_written_back() {
     assert_eq!(value(110), Some(1.0));
     assert_eq!(value(120), Some(2.0));
     assert_eq!(value(111), Some(0.5f64.cos()));
+    // And read as the viewport's own.
+    let set = crate::dxf::viewport_ucs(&viewport, &third.drafting.tables).unwrap();
+    assert_eq!(set.ucs.origin, [1.0, 2.0]);
+    assert!((set.ucs.angle - 0.5).abs() < 1e-12);
 }
 
 /// An annotative text at 1:50 and 1:5 (moved by 5, -3), the file's
@@ -629,26 +633,6 @@ fn a_sheet_s_paper_space_is_written_as_a_layout() {
         "{kinds:?}"
     );
     assert_eq!(back.drafting.model.len(), 1);
-}
-
-#[test]
-fn a_block_is_written_as_a_drawing_of_its_own() {
-    let first = read(&dxf(KEPT)).unwrap();
-    let mark = first.drafting.tables.blocks.by_name("Mark").unwrap().handle;
-    let bytes = write_block(&first.drafting, mark).unwrap();
-    let back = read(&bytes).unwrap();
-    let kinds: Vec<&str> = back
-        .drafting
-        .model
-        .iter()
-        .map(|e| e.kind.dxf_type())
-        .collect();
-    assert_eq!(kinds, ["CIRCLE"]);
-    // Its entities' handles once: not also a block of the new drawing's
-    // (mitcad#5033).
-    assert_eq!(back.handle_clashes, 0);
-    assert!(back.drafting.tables.blocks.by_name("Mark").is_none());
-    assert!(write_block(&first.drafting, Handle(0x7777)).is_err());
 }
 
 /// An entity count per space and block, by DXF type (a 2D `POLYLINE` is

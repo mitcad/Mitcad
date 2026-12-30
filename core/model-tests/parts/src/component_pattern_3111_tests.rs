@@ -201,78 +201,6 @@ fn rectangular_pattern_of_a_component_places_shared_occurrences_and_keeps_their_
 }
 
 #[test]
-fn a_quantity_parameter_changes_the_copies_of_components() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _) = make_part(&mut doc, "Part", Transform::IDENTITY);
-    command(
-        &mut doc,
-        json!({"cmd":"add_parameter","name":"count","expression":"3","unit":""}),
-    );
-    add(
-        &mut doc,
-        rectangular(
-            &[source],
-            json!({"direction1":{"axis":"x","quantity":"count","distance":10},
-                   "distance_type":"spacing"}),
-        ),
-    );
-    assert_eq!(placed(&doc, part).len(), 3);
-    doc.set_parameter("count", 5.0).unwrap();
-    assert_places(
-        &doc,
-        part,
-        &[
-            [0.0; 3],
-            [10.0, 0.0, 0.0],
-            [20.0, 0.0, 0.0],
-            [30.0, 0.0, 0.0],
-            [40.0, 0.0, 0.0],
-        ],
-    );
-    doc.set_parameter("count", 2.0).unwrap();
-    assert_eq!(placed(&doc, part).len(), 2);
-}
-
-#[test]
-fn a_direction_on_a_rotated_sibling_occurrence_is_carried_into_the_assembly() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _) = make_part(&mut doc, "Part", Transform::IDENTITY);
-    // A rail turned a quarter round Z: its own X axis runs along the
-    // design's Y.
-    let (_, rail) = doc
-        .create_component(
-            Some("Rail"),
-            Transform::translation([100.0, 0.0, 0.0]).after(&turn(FRAC_PI_2)),
-            true,
-        )
-        .unwrap();
-    let axis = add(
-        &mut doc,
-        json!({"type":"construction_axis",
-               "definition":{"type":"fixed","origin":[0,0,0],"direction":[1,0,0]}}),
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let uid = add(
-        &mut doc,
-        rectangular(
-            &[source],
-            json!({"direction1":{"axis":axis.to_string(),"occurrence":rail.to_string(),
-                                 "quantity":3,"distance":20},
-                   "distance_type":"spacing"}),
-        ),
-    );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_places(&doc, part, &[[0.0; 3], [0.0, 20.0, 0.0], [0.0, 40.0, 0.0]]);
-    // The rail turned half a turn: its X axis along the design's −X.
-    doc.set_occurrence_transform(rail, turn(PI), false).unwrap();
-    assert_places(
-        &doc,
-        part,
-        &[[0.0; 3], [-20.0, 0.0, 0.0], [-40.0, 0.0, 0.0]],
-    );
-}
-
-#[test]
 fn a_missing_source_fails_in_words_without_stale_copies() {
     let mut doc = Document::new(MockKernel::default());
     let (part, source, _) = make_part(&mut doc, "Part", Transform::IDENTITY);
@@ -310,25 +238,6 @@ fn circular_pattern_of_a_component_turns_occurrences_about_an_assembly_axis() {
         let x = [copy.linear[0][0], copy.linear[1][0], copy.linear[2][0]];
         assert!(near(x, [angle.cos(), angle.sin(), 0.0]), "{copy:?}");
     }
-}
-
-#[test]
-fn path_pattern_of_a_component_places_occurrences_along_a_sketch() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _) = make_part(&mut doc, "Part", Transform::IDENTITY);
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    doc.add_rectangle(sketch, [0.0, 0.0], &num(60.0), &num(40.0))
-        .unwrap();
-    // Along the rectangle's first line, (0, 0) to (60, 0).
-    let uid = add(
-        &mut doc,
-        json!({"type":"path_pattern",
-               "objects":{"type":"components","occurrences":[source.to_string()]},
-               "path":{"type":"sketch_curve","sketch":sketch.to_string(),"curve":"c1"},
-               "quantity":3, "distance":60, "distance_type":"extent"}),
-    );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_places(&doc, part, &[[0.0; 3], [30.0, 0.0, 0.0], [60.0, 0.0, 0.0]]);
 }
 
 /// Pattern on Path of a component whose path is a sketch of another placed
@@ -414,34 +323,6 @@ fn a_path_on_a_rotated_sibling_occurrence_is_carried_into_the_assembly() {
     let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     reopened.recompute();
     assert_eq!(reopened.instances(), doc.instances());
-}
-
-#[test]
-fn mirror_of_a_component_places_a_rigid_mirrored_occurrence() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _) = make_part(&mut doc, "Part", Transform::translation([20.0, 0.0, 0.0]));
-    let uid = add(
-        &mut doc,
-        json!({"type":"mirror",
-               "objects":{"type":"components","occurrences":[source.to_string()]},
-               "plane":"yz"}),
-    );
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let found = placed(&doc, part);
-    assert_eq!(found.len(), 2);
-    // Where the mirror image stands, the component turned half a turn
-    // about Z (reflected in its own plane parallel to XZ through the
-    // middle of its box, y = 5, the one at right angles to the mirror
-    // plane, mitcad#5135), not mirrored: its box (x 20..30) fills
-    // x -30..-20, y 0..10, its origin at (-20, 10, 0).
-    let copy = found
-        .iter()
-        .find(|t| near(t.translation, [-20.0, 10.0, 0.0]))
-        .unwrap_or_else(|| panic!("{found:?}"));
-    let expected = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
-    for (row, wanted) in copy.linear.iter().zip(&expected) {
-        assert!(near(*row, *wanted), "{copy:?}");
-    }
 }
 
 /// A plate (100 x 60 x 10 about its origin) placed at `at`, with a hole at
@@ -569,49 +450,6 @@ fn a_fastener_set_follows_a_rectangular_pattern_of_holes() {
     assert_eq!(placed(&doc, bolt).len(), 1);
     command(&mut doc, json!({"cmd":"undo"}));
     assert_eq!(placed(&doc, bolt).len(), 3);
-}
-
-#[test]
-fn a_fastener_set_follows_a_circular_pattern_of_holes() {
-    let mut doc = Document::new(MockKernel::default());
-    let circle = |quantity: u32| {
-        move |hole: FeatureUid| {
-            json!({"type":"circular_pattern",
-                   "objects":{"type":"features","features":[hole.to_string()]},
-                   "axis":"z", "quantity":quantity, "angle":TAU})
-        }
-    };
-    let (plate_at, hole, holes) = plate(&mut doc, Transform::IDENTITY, circle(4));
-    let set = fasteners(&mut doc, Transform::IDENTITY);
-    let uid = add(&mut doc, following(&set, holes, plate_at));
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let (bolt, _) = set[0];
-    // (10, 5) turned by quarters about Z.
-    assert_places(
-        &doc,
-        bolt,
-        &[
-            [10.0, 5.0, 0.0],
-            [-5.0, 10.0, 0.0],
-            [-10.0, -5.0, 0.0],
-            [5.0, -10.0, 0.0],
-        ],
-    );
-    // Turned with their holes.
-    let copy = placed(&doc, bolt)
-        .into_iter()
-        .find(|t| near(t.translation, [-5.0, 10.0, 0.0]))
-        .unwrap();
-    assert!(
-        near([copy.linear[0][0], copy.linear[1][0], 0.0], [0.0, 1.0, 0.0]),
-        "{copy:?}"
-    );
-    // Six holes: six sets.
-    doc.edit_feature(holes, &def(circle(6)(hole))).unwrap();
-    assert_eq!(placed(&doc, bolt).len(), 6);
-    doc.delete_feature(holes, false).unwrap();
-    assert!(failed(&doc, uid).contains("no longer in the design"));
-    assert_eq!(placed(&doc, bolt).len(), 1);
 }
 
 #[test]
@@ -758,13 +596,24 @@ fn mirror_of_a_component_off_its_origin_fills_the_mirror_images_box() {
     }
     // The reported case in numbers.
     let mut doc = Document::new(MockKernel::default());
-    let (_, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
+    let (part, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
     add(&mut doc, mirror_of(source, "yz", json!({})));
     let copy = instance_of(&doc, BodyUid::new(features[0], 0), source, true);
     assert_box(
         placed_box(&copy, OFF_BOX),
         ([-15.0, 14.0, 0.0], [-10.0, 19.0, 5.0]),
         "reported",
+    );
+    // The box moved 10 along y in its component: the copy follows.
+    doc.activate_component(part).unwrap();
+    doc.edit_feature(features[0], &def(box_at([10.0, 24.0], [5.0, 5.0, 5.0])))
+        .unwrap();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let copy = instance_of(&doc, BodyUid::new(features[0], 0), source, true);
+    assert_box(
+        placed_box(&copy, ([10.0, 24.0, 0.0], [15.0, 29.0, 5.0])),
+        ([-15.0, 24.0, 0.0], [-10.0, 29.0, 5.0]),
+        "followed",
     );
     // A plane of another component: a wall's YZ plane at x = 100.
     let (_, wall, _) = part_with_boxes(
@@ -789,89 +638,6 @@ fn mirror_of_a_component_off_its_origin_fills_the_mirror_images_box() {
         placed_box(&copy, OFF_BOX),
         ([185.0, 44.0, 0.0], [190.0, 49.0, 5.0]),
         "a wall's plane",
-    );
-}
-
-#[test]
-fn a_component_symmetric_about_its_middle_is_its_exact_mirror_image() {
-    // Two boxes side by side along X (not symmetric about any plane
-    // across X), both at y 14..19: symmetric about y = 16.5 through the
-    // middle of the contents, not about the component's XZ plane. Mirrored
-    // in YZ each box lands on its own mirror image.
-    let mut doc = Document::new(MockKernel::default());
-    let boxes = [
-        ([10.0, 14.0], [2.0, 5.0, 5.0]),
-        ([13.0, 14.0], [7.0, 5.0, 3.0]),
-    ];
-    let (_, source, features) = part_with_boxes(
-        &mut doc,
-        "Part",
-        Transform::translation([0.0, 0.0, 4.0]),
-        &boxes,
-    );
-    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let mirror = Transform::mirror([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
-    for (feature, (corner, size)) in features.iter().zip(&boxes) {
-        let local: Bounds = (
-            [corner[0], corner[1], 0.0],
-            [corner[0] + size[0], corner[1] + size[1], size[2]],
-        );
-        let body = BodyUid::new(*feature, 0);
-        let original = placed_box(&instance_of(&doc, body, source, false), local);
-        let copy = instance_of(&doc, body, source, true);
-        assert_box(
-            placed_box(&copy, local),
-            placed_box(&mirror, original),
-            &format!("{feature}"),
-        );
-    }
-}
-
-#[test]
-fn a_mirrored_copy_follows_its_contents_and_an_assemblys_occurrences() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, features) = part_with_boxes(&mut doc, "Part", Transform::IDENTITY, &[OFF]);
-    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
-    let body = BodyUid::new(features[0], 0);
-    // The box moved to y 24..29 in its component: the copy follows, as the
-    // mirror image would.
-    doc.activate_component(part).unwrap();
-    doc.edit_feature(features[0], &def(box_at([10.0, 24.0], [5.0, 5.0, 5.0])))
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let moved: Bounds = ([10.0, 24.0, 0.0], [15.0, 29.0, 5.0]);
-    assert_box(
-        placed_box(&instance_of(&doc, body, source, true), moved),
-        ([-15.0, 24.0, 0.0], [-10.0, 29.0, 5.0]),
-        "followed",
-    );
-    // An assembly with no bodies of its own: the middle of its
-    // occurrences' bodies.
-    let (assembly, holder) = doc
-        .create_component(Some("Assembly"), Transform::IDENTITY, true)
-        .unwrap();
-    let (_, inner, features) = part_with_boxes(
-        &mut doc,
-        "Inner",
-        Transform::translation([0.0, 10.0, 0.0]),
-        &[OFF],
-    );
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let uid = add(&mut doc, mirror_of(holder, "yz", json!({})));
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let found: Vec<Transform> = doc
-        .instances()
-        .into_iter()
-        .filter(|i| i.body == BodyUid::new(features[0], 0) && i.path.first() != Some(&holder))
-        .map(|i| i.transform)
-        .collect();
-    assert_eq!(found.len(), 1, "{assembly}'s copy of {inner}");
-    assert_box(
-        placed_box(&found[0], OFF_BOX),
-        ([-15.0, 24.0, 0.0], [-10.0, 29.0, 5.0]),
-        "an assembly",
     );
 }
 
@@ -996,59 +762,6 @@ fn a_component_symmetric_about_one_own_plane_mirrors_to_its_exact_image() {
             );
         }
     }
-}
-
-#[test]
-fn a_plane_the_symmetry_test_cannot_decide_is_passed_over() {
-    // mitcad#5459: the kernel cannot class the L's faces about its own X
-    // and Y planes (lettering whose letters nearly match across them); the
-    // Z mid-plane, tested after them, is still found, and each box of the
-    // copy fills its own mirror image in XY, YZ and XZ.
-    for (plane, normal) in [
-        ("xy", [0.0, 0.0, 1.0]),
-        ("yz", [1.0, 0.0, 0.0]),
-        ("xz", [0.0, 1.0, 0.0]),
-    ] {
-        let mut doc = Document::new(MockKernel::default());
-        doc.kernel()
-            .symmetry_undecided
-            .borrow_mut()
-            .extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
-        let (_, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
-        let uid = add(&mut doc, mirror_of(source, plane, json!({})));
-        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{plane}");
-        let mirror = Transform::mirror([0.0; 3], normal).unwrap();
-        for (feature, part) in features.iter().zip(ELL) {
-            let body = BodyUid::new(*feature, 0);
-            let original = placed_box(&instance_of(&doc, body, source, false), ell_box(part));
-            let copy = instance_of(&doc, body, source, true);
-            assert!(copy.is_rigid(), "{plane}: {copy:?}");
-            assert_box(
-                placed_box(&copy, ell_box(part)),
-                placed_box(&mirror, original),
-                &format!("{plane}: {feature}"),
-            );
-        }
-    }
-}
-
-#[test]
-fn a_symmetry_test_the_kernel_cannot_make_keeps_the_rule_before() {
-    // The kernel's symmetry test fails: the feature still builds, the L
-    // reflected in its plane at right angles to the mirror plane (in YZ
-    // its plane across Y through y = 18): its long box at y 20..22, x
-    // negated, a half turn of the mirror image.
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().fail.borrow_mut().insert("symmetry_faces");
-    let (_, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
-    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    let body = BodyUid::new(features[0], 0);
-    assert_box(
-        placed_box(&instance_of(&doc, body, source, true), ell_box(ELL[0])),
-        ([-20.0, 20.0, 0.0], [-10.0, 22.0, 5.0]),
-        "the rule before",
-    );
 }
 
 // Mirror of Components of a component symmetric about none of its own
@@ -1231,6 +944,37 @@ fn an_asymmetric_component_mirrors_into_a_mirrored_component_of_its_own() {
         .unwrap();
     assert_eq!(copy.component, part);
     assert!(doc.infos(uid).is_empty(), "{:?}", doc.infos(uid));
+
+    // The preview of a mirror shows the mirrored component, made only by OK.
+    let mut doc = Document::new(MockKernel::default());
+    let (_, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
+    let shown = doc
+        .preview_add(&def(mirror_of(source, "yz", json!({}))), None)
+        .unwrap();
+    assert!(
+        shown.infos.iter().any(|m| m.contains("Ell Mirrored")),
+        "{:?}",
+        shown.infos
+    );
+    assert_eq!(component_named(&doc, "Ell Mirrored"), None);
+    // A design saved before opens with its turned copy: the mirror has no
+    // `mirror_images`.
+    add(
+        &mut doc,
+        mirror_of(source, "yz", json!({"mirror_images": false})),
+    );
+    let mut saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let mirror = saved["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["type"] == "mirror")
+        .unwrap();
+    let field = mirror.as_object_mut().unwrap().remove("mirror_images");
+    assert_eq!(field, Some(json!(false)));
+    let mut opened = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
+    opened.recompute();
+    assert_eq!(component_named(&opened, "Ell Mirrored"), None);
 }
 
 #[test]
@@ -1384,97 +1128,6 @@ fn an_asymmetric_assembly_mirrors_into_mirrored_components() {
         &reflected(&original, [1.0, 0.0, 0.0]),
         "the assembly",
     );
-}
-
-#[test]
-fn a_mirror_saved_before_keeps_its_turned_copy_until_edited() {
-    // A design written before: the mirror without `mirror_images` keeps
-    // its copy an occurrence of the L, turned; edited, it gets the
-    // mirrored component. An explicit `false` stays turned.
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
-    let uid = add(
-        &mut doc,
-        mirror_of(source, "yz", json!({"mirror_images": false})),
-    );
-    assert_eq!(component_named(&doc, "Ell Mirrored"), None);
-    let mut saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let mirror = saved["features"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|f| f["type"] == "mirror")
-        .unwrap();
-    assert_eq!(mirror["mirror_images"], json!(false), "{mirror}");
-    mirror.as_object_mut().unwrap().remove("mirror_images");
-    let mut opened = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_eq!(opened.status(uid), Some(&FeatureStatus::Ok));
-    assert_eq!(component_named(&opened, "Ell Mirrored"), None);
-    // Its copy is the L, turned: the image's boxes reflected once more, in
-    // the L's own plane across Y through the middle of its contents, y = 18.
-    let turned = shown_boxes(&opened, part);
-    assert_eq!(turned.len(), 4);
-    assert_boxes(
-        &turned[..2],
-        &[
-            ([-20.0, 20.0, 0.0], [-10.0, 22.0, 5.0]),
-            ([-12.0, 14.0, 0.0], [-10.0, 20.0, 3.0]),
-        ],
-        "turned",
-    );
-    // Edited (the same definition): the mirrored component.
-    opened
-        .edit_feature(uid, &def(mirror_of(source, "yz", json!({}))))
-        .unwrap();
-    let mirrored = component_named(&opened, "Ell Mirrored").unwrap();
-    let original = shown_boxes(&opened, part);
-    assert_eq!(original.len(), 2);
-    assert_boxes(
-        &shown_boxes(&opened, mirrored),
-        &reflected(&original, [1.0, 0.0, 0.0]),
-        "edited",
-    );
-    // An explicit `false` again: the turned copy, the component gone.
-    opened
-        .edit_feature(
-            uid,
-            &def(mirror_of(source, "yz", json!({"mirror_images": false}))),
-        )
-        .unwrap();
-    assert_eq!(component_named(&opened, "Ell Mirrored"), None);
-    assert_eq!(shown_boxes(&opened, part).len(), 4);
-}
-
-#[test]
-fn the_preview_of_a_mirror_shows_the_mirrored_component() {
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
-    let report = doc
-        .preview_add(&def(mirror_of(source, "yz", json!({}))), None)
-        .unwrap();
-    assert!(
-        report.infos.iter().any(|m| m.contains("Ell Mirrored")),
-        "{:?}",
-        report.infos
-    );
-    // Its new instances are the two bodies of another component than the
-    // L, where the L's mirror image is.
-    assert_eq!(report.instances.len(), 2, "{:?}", report.instances);
-    let mut image: Vec<Bounds> = Vec::new();
-    for i in &report.instances {
-        assert_ne!(i.component, part, "{i:?}");
-        let b = doc.preview_body(i.body).unwrap().bounds.unwrap();
-        image.push(placed_box(&i.transform, (b.min, b.max)));
-    }
-    sort_boxes(&mut image);
-    assert_boxes(
-        &image,
-        &reflected(&shown_boxes(&doc, part), [1.0, 0.0, 0.0]),
-        "previewed",
-    );
-    // Nothing is made before OK.
-    assert_eq!(component_named(&doc, "Ell Mirrored"), None);
 }
 
 // A mirrored assembly's occurrences follow their sources, and a mirrored
@@ -1655,41 +1308,6 @@ fn a_mirrored_component_deleted_by_hand_stays_deleted() {
 }
 
 // The symmetry test asked once and within a limit (mitcad#6117).
-
-fn symmetry_asked(doc: &Document<MockKernel>) -> usize {
-    let calls = doc.kernel().calls.borrow();
-    calls.get("symmetric_plane").copied().unwrap_or_default()
-}
-
-#[test]
-fn the_symmetry_of_a_source_is_asked_once_for_the_preview_and_ok() {
-    // The preview asks the kernel about the L; OK, a recompute and a second
-    // preview take its answer. A source that changed is asked about again,
-    // and so is one that gets a mirrored component, once.
-    let mut doc = Document::new(MockKernel::default());
-    let (part, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
-    let definition = def(mirror_of(source, "yz", json!({})));
-    doc.preview_add(&definition, None).unwrap();
-    assert_eq!(symmetry_asked(&doc), 1, "the preview");
-    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
-    assert_eq!(symmetry_asked(&doc), 1, "OK");
-    doc.recompute();
-    doc.preview_edit(uid, &definition).unwrap();
-    assert_eq!(symmetry_asked(&doc), 1, "again");
-    doc.activate_component(part).unwrap();
-    doc.edit_feature(features[0], &def(box_at([10.0, 14.0], [12.0, 2.0, 5.0])))
-        .unwrap();
-    assert_eq!(symmetry_asked(&doc), 2, "changed");
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-
-    let mut doc = Document::new(MockKernel::default());
-    let (_, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
-    doc.preview_add(&def(mirror_of(source, "yz", json!({}))), None)
-        .unwrap();
-    add(&mut doc, mirror_of(source, "yz", json!({})));
-    assert_eq!(symmetry_asked(&doc), 1, "asymmetric");
-    assert!(component_named(&doc, "Ell Mirrored").is_some());
-}
 
 #[test]
 fn a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so() {

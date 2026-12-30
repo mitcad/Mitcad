@@ -38,7 +38,7 @@ namespace mitcad {
 // anchor's native control (showNativePicker, mitcad#1068). Logged as
 // "<logName> picker opened: N appearances", "<logName> picker sections:
 // FDM Plastic 16 | General Plastic 6 | This design 1 | Metal 8 | Resin 3 |
-// Wood 17 | Other 11",
+// Wood 18 | Other 11",
 // "<logName> picker search: <text>, M shown" and "<logName> picker
 // chosen: <name> (<id>)".
 class AppearancePopover : public QFrame {

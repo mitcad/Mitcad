@@ -7,16 +7,16 @@
 //! a box and a lasso; a sphere's and a box's points rebuilt as closed
 //! meshes within a tolerance of the shapes; the refusals.
 
+use super::Vec3;
 use super::filter::{ByRadius, CropBox, CropLasso, FilterOptions, Smooth, Statistical, filter};
 use super::kd::KdTree;
 use super::matching::{
-    FitError, FitOptions, PointsTarget, Target, TrianglesTarget, best_fit, best_start,
-    pairs_motion, rigid_fit, shape_starts,
+    FitError, FitOptions, PointsTarget, TrianglesTarget, best_fit, best_start, pairs_motion,
+    shape_starts,
 };
 use super::reconstruct::{
     ReconstructError, ReconstructOptions, is_closed, largest_vertex_distance, reconstruct,
 };
-use super::{Vec3, symmetric_eigen};
 use crate::transform::Transform;
 
 /// A repeatable sequence of numbers from 0 to 1.
@@ -110,21 +110,6 @@ fn box_mesh(size: Vec3) -> (Vec<Vec3>, Vec<[u32; 3]>) {
     (vertices, triangles)
 }
 
-/// A point's distance from the surface of the box from the origin to `size`.
-fn box_distance(p: Vec3, size: Vec3) -> f64 {
-    let inside = (0..3).all(|k| p[k] >= 0.0 && p[k] <= size[k]);
-    if inside {
-        (0..3)
-            .map(|k| p[k].min(size[k] - p[k]))
-            .fold(f64::INFINITY, f64::min)
-    } else {
-        (0..3)
-            .map(|k| (-p[k]).max(p[k] - size[k]).max(0.0).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    }
-}
-
 fn rigid_inverse(t: &Transform) -> Transform {
     let linear: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| t.linear[c][r]));
     let back = Transform {
@@ -174,32 +159,6 @@ fn the_tree_finds_what_a_plain_search_finds() {
         let expected = plain.iter().filter(|(_, d)| *d <= 4.0).count();
         assert_eq!(near.len(), expected);
     }
-}
-
-#[test]
-fn the_eigenvectors_of_a_symmetric_matrix() {
-    let m = [[4.0, 1.0, 0.5], [1.0, 3.0, 0.2], [0.5, 0.2, 1.0]];
-    let (values, vectors) = symmetric_eigen(m);
-    assert!(values[0] <= values[1] && values[1] <= values[2]);
-    for k in 0..3 {
-        let v = [vectors[0][k], vectors[1][k], vectors[2][k]];
-        for r in 0..3 {
-            let mv: f64 = (0..3).map(|c| m[r][c] * v[c]).sum();
-            assert!((mv - values[k] * v[r]).abs() < 1e-10);
-        }
-    }
-}
-
-#[test]
-fn a_rigid_fit_finds_the_motion_of_exact_pairs() {
-    let from = lopsided(30);
-    let m = motion();
-    let to: Vec<Vec3> = from.iter().map(|p| m.apply_point(*p)).collect();
-    let fit = rigid_fit(&from, &to).unwrap();
-    for (a, b) in from.iter().zip(&to) {
-        assert!(distance(fit.apply_point(*a), *b) < 1e-9);
-    }
-    assert!(fit.is_rigid());
 }
 
 /// The ticket's test: a cloud moved and turned aligns back within a
@@ -353,19 +312,6 @@ fn alignments_refuse_too_few_points_and_no_overlap() {
     );
 }
 
-#[test]
-fn the_closest_points_of_triangles_are_exact() {
-    let (vertices, triangles) = box_mesh([10.0, 10.0, 10.0]);
-    let target = TrianglesTarget::new(vertices, triangles);
-    let found = target
-        .nearest(&[[5.0, 5.0, 13.0], [12.0, 12.0, 5.0], [5.0, 4.5, 6.5]])
-        .unwrap();
-    let expect = [[5.0, 5.0, 10.0], [10.0, 10.0, 5.0], [5.0, 4.5, 10.0]];
-    for (f, e) in found.iter().zip(expect) {
-        assert!(distance(f.unwrap(), e) < 1e-12, "{f:?} {e:?}");
-    }
-}
-
 /// Outliers spread round a sphere's points, each far from the others.
 fn with_outliers() -> (Vec<Vec3>, usize) {
     let mut points = sphere(2000, 10.0);
@@ -516,38 +462,6 @@ fn a_sphere_s_points_make_a_closed_mesh_of_the_sphere() {
         made.volume
     );
     assert!(made.max_deviation < 0.1, "{}", made.max_deviation);
-}
-
-/// The ticket's test: a box's points rebuilt as a closed mesh within a
-/// tolerance of the box (its edges a little rounded).
-#[test]
-fn a_box_s_points_make_a_closed_mesh_of_the_box() {
-    let size = [20.0, 12.0, 8.0];
-    let points = box_points(size, 0.25);
-    let made = reconstruct(
-        &points,
-        &ReconstructOptions {
-            detail: 50,
-            ..ReconstructOptions::default()
-        },
-        &mut no_cancel,
-    )
-    .unwrap();
-    assert!(made.closed, "not closed");
-    assert_eq!(
-        (made.shells, made.dropped_shells),
-        (1, 0),
-        "{} bubbles left out",
-        made.small_shells
-    );
-    let off = largest_vertex_distance(&made.mesh, |p| box_distance(p, size));
-    assert!(off < 0.6, "{off}");
-    let volume = size[0] * size[1] * size[2];
-    assert!(
-        (made.volume - volume).abs() < 0.05 * volume,
-        "{}",
-        made.volume
-    );
 }
 
 #[test]

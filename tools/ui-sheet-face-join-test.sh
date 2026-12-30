@@ -27,7 +27,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sheet-face-join.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sheet-face-join.XXXXXX") || exit 2
 FILE=$WORK/join.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 

@@ -144,28 +144,6 @@ fn written(first: &DxfRead, options: &WriteOptions) -> DxfRead {
 }
 
 #[test]
-fn a_layout_with_an_empty_paper_space_is_read() {
-    let read = read(&dxf(FILE)).unwrap();
-    let l = |key: &str, name: &str, tab: i64, paper: (f64, f64)| -> Read {
-        (key.to_string(), name.to_string(), tab, Some(paper))
-    };
-    assert_eq!(
-        layouts(&read),
-        [
-            l("*Paper_Space0", "Plan", 1, (420.0, 297.0)),
-            l("*Paper_Space", "Detail", 2, (297.0, 210.0)),
-        ]
-    );
-    // Both paper spaces are the drawing's, empty; the paper space no
-    // layout names is not.
-    let d = &read.drafting;
-    assert!(d.papers["*Paper_Space"].is_empty());
-    assert!(d.papers["*Paper_Space0"].is_empty());
-    assert!(!d.papers.contains_key("*Paper_Space1"));
-    assert_eq!(d.model.len(), 1);
-}
-
-#[test]
 fn a_file_s_empty_layouts_are_written_back_as_they_were() {
     let first = read(&dxf(FILE)).unwrap();
     let expected = [

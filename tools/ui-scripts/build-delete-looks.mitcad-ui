@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# Pictures of the Build tab's Delete (mitcad#7845) on build-delete.json, in
+# the layout MITCAD_TEST_LAYOUT the application was started with and in both
+# color schemes:
+#   <layout>-<scheme>-components.png  Components, Spare picked, Block under
+#                                     the pointer
+#   <layout>-<scheme>-bodies.png      Bodies, one of Block's two picked too
+#   <layout>-<scheme>-operations.png  Build Operations, the connection and
+#                                     Bracket's mount picked too (its joint's
+#                                     lines in red through Bracket, which
+#                                     stays), with what goes along and what
+#                                     stays
+# Run by tools/ui-build-delete-looks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+wait-idle
+ribbon-tab BUILD
+wait-idle
+# From the left, a little from the front and above.
+view-look 1,0.35,-0.3
+view-frame-box -14,-10,0 80,90,120
+wait-idle
+mark
+command build.delete
+wait-log '^Command Delete started' 30
+wait-idle
+mark
+click-view-point -10,50,70
+wait-log '^Inspect Delete: deletes component Spare' 30
+wait-idle
+mark
+move-view-point -10,80,10
+wait-log '^Hover whole: component .*\[Block[^]]*\]$' 30
+wait-idle
+color-scheme light
+wait-idle
+expect-widget-theme modelBrowserTree light
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-light-components.png'
+color-scheme dark
+wait-idle
+expect-widget-theme modelBrowserTree dark
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-dark-components.png'
+
+qt-choice input_take 'Bodies'
+wait-idle
+mark
+click-view-point -10,80,10
+wait-log '^Inspect Delete: deletes (?=.*component Spare).*body ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-dark-bodies.png'
+color-scheme light
+wait-idle
+expect-widget-theme modelBrowserTree light
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-light-bodies.png'
+
+qt-choice input_take 'Build Operations'
+wait-idle
+mark
+click-view-point -10,0,70
+wait-log '^Inspect Delete: deletes .*operation Standard' 30
+wait-idle
+mark
+click-view-point -14,0,20
+wait-log '^Inspect Delete: deletes .*operation Bracket' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-light-operations.png'
+color-scheme dark
+wait-idle
+expect-widget-theme modelBrowserTree dark
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-dark-operations.png'
+mark
+click-logged '^Panel Delete Cancel at '
+wait-log '^Command Delete cancelled' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -39,7 +39,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-profile-offset.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-profile-offset.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 PLATE=$WORK/plate.mitcad
 
@@ -296,5 +296,8 @@ face_offsets() {
 if ui_layout_part docked; then
   face_offsets Docked --chrome=docked
 fi
-face_offsets Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  face_offsets Floating --chrome=floating
+fi
 ui_finish "UI profile offset"

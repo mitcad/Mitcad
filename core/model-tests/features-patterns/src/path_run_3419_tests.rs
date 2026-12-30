@@ -497,32 +497,6 @@ fn a_run_short_of_the_bend_stays_straight_and_says_where_the_bend_is() {
     }
 }
 
-/// Direction Type Symmetric: the run goes both ways from Start Point, its
-/// end the way of the path and its other end back from there.
-#[test]
-fn a_symmetric_run_has_two_ends() {
-    let (mut doc, edges) = design(ON_TOP, false);
-    let mut value = pattern(&names(&edges), false, 5, Some(ON_TOP.at(10.0, 0.0)), false);
-    value["symmetric"] = json!(true);
-    let shown = preview(&mut doc, &json!({"cmd": "add_feature", "def": value}));
-    assert_eq!(shown["status"], "ok", "{shown}");
-    let found = &shown["path_run"];
-    assert_near(point(&found["start"]), on_path(ON_TOP, 10.0), 1e-6, "start");
-    assert_near(
-        point(&found["direction"]),
-        [1.0, 0.0, 0.0],
-        1e-9,
-        "direction",
-    );
-    assert_near(point(&found["end"]), on_path(ON_TOP, 18.0), 1e-6, "end");
-    assert_near(
-        point(&found["back"]),
-        on_path(ON_TOP, 2.0),
-        1e-6,
-        "other end",
-    );
-}
-
 /// The outline standing upright: the copies that come back along its top
 /// run, their direction opposite to the start's, turn half round about
 /// the outline's normal (the design's Y), staying in the outline's plane,

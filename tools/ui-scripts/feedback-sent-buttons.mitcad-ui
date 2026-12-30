@@ -15,9 +15,7 @@
 #   4. Report Sent's Open Report.
 #   5. Report Sent closed with Escape.
 # After each the form's close is logged and MitCad goes on.
-# Run by tools/ui-feedback-sent-buttons-test.sh (Linux),
-# tools/ui-windows-feedback-sent-buttons-test.ps1 (Windows) and
-# tools/ui-macos-feedback-sent-buttons-test.sh (macOS).
+# Run by tools/ui-feedback-sent-buttons-test.sh (Linux).
 wait-idle
 mark
 open-file ${MITCAD_FEEDBACK_DESIGN}

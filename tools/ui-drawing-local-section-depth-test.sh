@@ -11,7 +11,7 @@
 # input script tools/ui-scripts/drawing-local-section-depth.mitcad-ui on a
 # design that mitcad-cli makes (tools/ui-scripts/drawing-local-section-depth.json:
 # a stepped block with two holes, its front view and the view projected to
-# its right), run in the Docked layout and again in the Floating one:
+# its right), run in the Floating layout (Docked in this test's twin):
 # Section View › Local Section with Local Section Depth From Picked on a
 # View, the boundary drawn on the front view and the depth clicked at a
 # hole's centre on the side view; from the view's panel Pick Depth Again
@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-local-section-depth.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-local-section-depth.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-local-section-depth.mitcad-ui
@@ -82,5 +82,8 @@ run() {
 if ui_layout_part docked; then
   run Docked
 fi
-run Floating --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  run Floating --chrome=floating
+fi
 ui_finish 'UI drawing local section depth'

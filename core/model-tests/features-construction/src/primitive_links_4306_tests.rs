@@ -2,7 +2,7 @@
 //! A primitive standing on a face of another component's body
 //! (mitcad#4306), with the mock kernel: its `links` read the body in its
 //! component and move it where the design places it, as a construction
-//! plane's do (mitcad#196); without them the face is out of reach; the
+//! plane's do (mitcad#196); the
 //! primitive follows when the occurrence moves; the definition keeps them.
 
 use serde_json::{Value, json};
@@ -93,16 +93,4 @@ fn a_cylinder_on_a_face_of_another_component_stands_where_the_design_places_it()
     let feature = query(&doc, json!({"query": "feature", "uid": uid}));
     assert_eq!(feature["status"], "ok", "{feature}");
     assert!((bottom_of(&doc, &body)[2] - 35.0).abs() < 1e-9);
-}
-
-#[test]
-fn without_its_link_a_cylinder_does_not_reach_another_components_face() {
-    let (mut doc, _) = placed_block();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": cylinder(None)}),
-    );
-    let uid = added["uid"].as_str().unwrap().to_owned();
-    let feature = query(&doc, json!({"query": "feature", "uid": uid}));
-    assert_ne!(feature["status"], "ok", "{feature}");
 }

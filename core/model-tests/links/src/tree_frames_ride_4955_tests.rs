@@ -14,6 +14,8 @@
 //!   in the flexible occurrence, within the options' limit; other options
 //!   keep the frame (its uid, its component) and move the limit; saved
 //!   and opened, it is so still.
+//! - Several frames on the parts keep the order the design has them in
+//!   (mitcad#7928): Mount Component takes the first face.
 //! - A motion study keys the slider for the flexible occurrence: played,
 //!   it moves the rod (and the part on it) for that occurrence alone, held
 //!   at the limit; the `study_values` query lists the key's values; the
@@ -373,6 +375,49 @@ fn a_linked_designs_part_frame_rides_on_its_part() {
         [5.0, 5.0, 85.0],
         "the clevis after opening",
     );
+}
+
+#[test]
+fn the_parts_frames_keep_their_order_in_the_design() {
+    let mut source = cylinder();
+    for (component, name) in [
+        ("Rod", "rod_side"),
+        ("Barrel", "foot"),
+        ("Barrel", "foot_side"),
+    ] {
+        run(
+            &mut source,
+            json!({"cmd": "add_feature", "component": component, "def": {"type": "joint_origin",
+                   "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+                   "mount": {"name": name, "kind": "face"}}}),
+        );
+    }
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_link_resolver(Some(Arc::new(Library {
+        text: source.to_json(),
+    })));
+    let (_, placed) = doc
+        .insert_library_component(&part(), &with_stroke("50 mm"))
+        .unwrap();
+    let listed = query(
+        &doc,
+        json!({"query": "mount_frames", "occurrence": placed.to_string()}),
+    );
+    let names: Vec<&str> = listed["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    // The linked component's own frame stands before those on its parts.
+    assert_eq!(names, ["front", "rod", "rod_side", "foot", "foot_side"]);
+    // The parts' frames come after what was made for the tree.
+    let position = |uid: FeatureUid| doc.features().position(|f| f.uid == uid).unwrap();
+    let slider = doc
+        .features()
+        .position(|f| matches!(f.def, FeatureDef::Joint(_)))
+        .unwrap();
+    assert!(position(frame_of(&doc, "rod").0) > slider);
 }
 
 #[test]

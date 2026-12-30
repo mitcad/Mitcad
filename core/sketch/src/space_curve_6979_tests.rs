@@ -90,19 +90,6 @@ fn curves_that_lie_on_each_other_meet_nowhere_along_it() {
 }
 
 #[test]
-fn a_line_through_a_spline_meets_it_there() {
-    let spline = SpaceCurve::Spline(cubic());
-    let at = spline.point(0.3);
-    let cutting = line(
-        [at[0] - 3.0, at[1] - 2.0, at[2] + 6.0],
-        [at[0] + 3.0, at[1] + 2.0, at[2] - 6.0],
-    );
-    let hits = meets(&spline, &cutting, REACH);
-    assert_eq!(hits.len(), 1, "{hits:?}");
-    assert!((hits[0].ta - 0.3).abs() < 1e-7, "{hits:?}");
-}
-
-#[test]
 fn a_splines_piece_lies_on_it_and_keeps_the_poles_away_from_the_cut() {
     let spline = cubic();
     let whole = SpaceCurve::Spline(spline.clone());

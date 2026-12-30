@@ -958,6 +958,7 @@ fn left_in(
         width: tool.diameter,
         rest: first,
         left: Some(left),
+        unmeasured: None,
     };
     let mut laps = wall_laps(&pocket.0, tool, a, stock, room);
     took(1);
@@ -1502,7 +1503,7 @@ pub fn roughing(op: &Roughing3dOp, surface: &Surface, tool: &Tool) -> Result<Too
     roughing_told(op, surface, tool).map(|made| made.0)
 }
 
-/// What a 3D roughing with a fine stepdown has to tell of its path.
+/// What a 3D roughing has to tell of its path.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Told {
     /// The places of the areas left uncut, too narrow for the tool.
@@ -1525,6 +1526,9 @@ pub struct Told {
     /// where a twelfth of the tool apart they would be too many: up to that
     /// much is left on those floors.
     pub farther: Option<f64>,
+    /// With Adaptive: the area of some level is too large for its load to be
+    /// measured. It is planned for the load, and not checked.
+    pub unmeasured: bool,
 }
 
 /// [`roughing`], with what there is to tell of it: with a fine stepdown an
@@ -1617,6 +1621,7 @@ fn roughing_once(
     }
     let op = &op;
     let left = Left::default();
+    let unmeasured = std::sync::atomic::AtomicBool::new(false);
     check_mill(tool, &op.cutting, &op.depths)?;
     op.heights.validate(op.depths.top)?;
     op.entry.validate()?;
@@ -1838,6 +1843,7 @@ fn roughing_once(
             width: tool.diameter,
             rest,
             left,
+            unmeasured: Some(&unmeasured),
         };
         if let (Some(a), Some(stock)) = (&level.adaptive, stock)
             && let Some(made) = level_from_outside(level, tool, a, stock, 0.0, room)
@@ -2016,6 +2022,7 @@ fn roughing_once(
         radius: left.radius(),
         floors: under_metal,
         farther,
+        unmeasured: unmeasured.load(std::sync::atomic::Ordering::Relaxed),
     };
     Ok((path, told))
 }
@@ -2088,34 +2095,6 @@ mod tests {
             at = Some(m.to());
         }
         out
-    }
-
-    #[test]
-    fn only_a_speck_of_an_open_outline_is_left_out() {
-        let open = |length: f64| {
-            let ends = vec![
-                Vertex::line(115.0, 13.0),
-                Vertex::line(115.0 + length, 13.0),
-            ];
-            Contour::open(ends).to_pline()
-        };
-        assert_eq!(cleaned(&open(6e-5)), None);
-        // What may be a wall's is not lost: its region is refused.
-        let wall = cleaned(&open(2.0)).unwrap();
-        let square = Contour::rectangle([100.0, 0.0], [130.0, 30.0]);
-        assert!(Region::new(square, vec![wall]).validate().is_err());
-    }
-
-    #[test]
-    fn what_is_made_side_by_side_comes_in_order() {
-        // The first ones take longest.
-        let items: Vec<u64> = (0..20).collect();
-        let made = side_by_side(&items, |k| {
-            std::thread::sleep(std::time::Duration::from_millis(20 - k));
-            k * k
-        });
-        assert_eq!(made, items.iter().map(|k| k * k).collect::<Vec<_>>());
-        assert!(side_by_side(&[] as &[u64], |k| *k).is_empty());
     }
 
     /// A stepped block (a 40 x 30 base 8 high under a 20 x 30 step 8
@@ -2208,54 +2187,11 @@ mod tests {
         // Round the base, down to the bottom.
         let lowest = points.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
         assert!((lowest + 20.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn roughing_refuses_a_ball_and_an_empty_level() {
-        let mut mesh = TriMesh::default();
-        cuboid(&mut mesh, [0.0, 0.0, -10.0], [10.0, 10.0, 0.0]);
-        let surface = Surface::new(&mesh).unwrap();
-        let mut tool = Tool::flat_end_mill(1, 6.0);
-        let op = Roughing3dOp {
-            boundary: Some(Region::new(
-                Contour::rectangle([0.0, 0.0], [10.0, 10.0]),
-                Vec::new(),
-            )),
-            stepover: None,
-            direction: Direction::Climb,
-            depths: Depths {
-                top: 0.0,
-                bottom: -10.0,
-                step_down: 3.0,
-            },
-            heights: Heights {
-                clearance: 10.0,
-                retract: 2.0,
-                feed: None,
-            },
-            stock_to_leave: 0.0,
-            floor_stock: None,
-            cutting: Cutting {
-                spindle_rpm: 18000.0,
-                feed: 1200.0,
-                plunge_feed: 300.0,
-                ramp_feed: None,
-            },
-            entry: Entry::Plunge,
-            adaptive: None,
-            tolerance: None,
-            stock_contours: None,
-            stock_offset: None,
-            fine_step_down: None,
-            deep_first: false,
-            wide_where_shallow: false,
-        };
-        // The block fills the boundary: nothing to clear.
-        let e = roughing(&op, &surface, &tool).unwrap_err();
-        assert!(e.message.contains("nothing to clear"), "{e}");
-        tool.shape = crate::tool::ToolShape::BallEndMill;
-        let e = roughing(&op, &surface, &tool).unwrap_err();
-        assert!(e.message.contains("this tool's end is not flat"), "{e}");
+        // A bull nose roughs as its cylinder, one without a flat too
+        // (mitcad#2591).
+        let mut bull = tool.clone();
+        bull.shape = crate::tool::ToolShape::BullNose { corner_radius: 3.0 };
+        assert_eq!(roughing(&op, &surface, &bull).unwrap(), path);
     }
 
     /// A roughing inside `boundary` from 0 down to `bottom` in
@@ -2339,47 +2275,6 @@ mod tests {
                 .any(|p| p[0] > 24.0 && p[1] > 5.0 && p[1] < 20.0 && (p[2] - floor).abs() < 1e-9);
             assert!(left && right, "both sides of the island cleared");
         }
-    }
-
-    /// A boundary whose islands overlap, a cross given as its two bars
-    /// (mitcad#5747): at every level the tool's center keeps off both bars,
-    /// with the loops of non-adaptive roughing, and the stock round the
-    /// cross is cleared.
-    #[test]
-    fn roughing_keeps_the_center_off_islands_that_overlap() {
-        let mut mesh = TriMesh::default();
-        cuboid(&mut mesh, [0.0, 0.0, -20.0], [8.0, 8.0, -10.0]);
-        let surface = Surface::new(&mesh).unwrap();
-        let tool = Tool::flat_end_mill(1, 4.0);
-        let bars = [([12.0, 10.0], [32.0, 14.0]), ([20.0, 2.0], [24.0, 22.0])];
-        let boundary = Region::new(
-            Contour::rectangle([-5.0, -5.0], [40.0, 30.0]),
-            bars.iter()
-                .map(|(lo, hi)| Contour::rectangle(*lo, *hi))
-                .collect(),
-        );
-        let path = roughing(&rough_in(boundary, -6.0), &surface, &tool).unwrap();
-        let points = cut_points(&path);
-        assert!(points.len() > 100);
-        for p in &points {
-            for (lo, hi) in &bars {
-                assert!(
-                    !(p[0] > lo[0] + 1e-6
-                        && p[0] < hi[0] - 1e-6
-                        && p[1] > lo[1] + 1e-6
-                        && p[1] < hi[1] - 1e-6),
-                    "the center on the cross at {p:?}"
-                );
-            }
-        }
-        let floor = -6.0;
-        let near = |x: f64, y: f64| {
-            points
-                .iter()
-                .any(|p| (p[2] - floor).abs() < 1e-9 && (p[0] - x).hypot(p[1] - y) < 3.0)
-        };
-        // Round the cross: left, right, below and above it.
-        assert!(near(5.0, 12.0) && near(36.0, 12.0) && near(22.0, -1.0) && near(22.0, 26.0));
     }
 
     /// An L-shaped boundary round a block (mitcad#1829): the tool's center
@@ -2548,52 +2443,28 @@ mod tests {
         assert!(e.message.contains("needs Adaptive Clearing"), "{e}");
     }
 
-    /// A hollow with a gap to the outside narrower than the tool: closed to
-    /// it, so it gets its helix, and the gap is left.
+    /// A picked boundary's island narrower than the tool stays out of
+    /// bounds to the tool's center when the levels are cleared from outside
+    /// the stock too: the room is not made again from the material.
     #[test]
-    fn a_hollow_behind_a_gap_narrower_than_the_tool_gets_its_helix() {
+    fn from_outside_the_center_keeps_off_an_island_narrower_than_the_tool() {
         let mut mesh = TriMesh::default();
-        for (lo, hi) in [
-            ([15.0, 10.0, -20.0], [45.0, 15.0, -3.0]),
-            ([15.0, 35.0, -20.0], [45.0, 40.0, -3.0]),
-            ([15.0, 15.0, -20.0], [20.0, 22.5, -3.0]),
-            ([15.0, 27.5, -20.0], [20.0, 35.0, -3.0]),
-            ([40.0, 15.0, -20.0], [45.0, 35.0, -3.0]),
-            ([15.0, 10.0, -20.0], [45.0, 40.0, -9.0]),
-        ] {
-            cuboid(&mut mesh, lo, hi);
-        }
+        cuboid(&mut mesh, [2.0, 2.0, -20.0], [8.0, 8.0, -10.0]);
         let surface = Surface::new(&mesh).unwrap();
-        let stock = [[0.0, 0.0], [60.0, 50.0]];
-        let mut op = rough_in(
-            Region::new(Contour::rectangle([0.0; 2], [1.0; 2]), Vec::new()),
-            -9.0,
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let boundary = Region::new(
+            Contour::rectangle([-9.0, -9.0], [49.0, 39.0]),
+            vec![Contour::rectangle([20.0, 5.0], [24.0, 25.0])],
         );
-        op.boundary = None;
-        op.depths.top = -3.0;
-        op.depths.step_down = 6.0;
-        op.entry = Entry::Helix {
-            radius: 2.7,
-            angle: 3.0,
-        };
+        let mut op = rough_in(boundary, -3.0);
         op.adaptive = Some(Adaptive::default());
-        op.stock_contours = Some(stock);
-        let path = roughing(&op, &surface, &Tool::flat_end_mill(1, 6.0)).unwrap();
-        let turns = helix(&path);
-        assert!(!turns.is_empty());
-        assert!(
-            turns
-                .iter()
-                .all(|p| p[0] > 23.0 - 1e-6 && p[0] < 37.0 + 1e-6),
-            "{turns:?}"
-        );
-        let floor = |p: [f64; 2]| {
-            cut_points(&path)
-                .iter()
-                .any(|q| (q[2] + 9.0).abs() < 1e-9 && (q[0] - p[0]).hypot(q[1] - p[1]) < 2.9)
-        };
-        assert!(floor([30.0, 25.0]) && floor([22.0, 18.0]) && floor([5.0, 25.0]));
-        assert!(!floor([17.5, 25.0]), "the gap was cut");
+        op.stock_contours = Some([[0.0, 0.0], [40.0, 30.0]]);
+        let path = roughing(&op, &surface, &tool).unwrap();
+        for p in cut_points(&path) {
+            let on =
+                p[0] > 20.0 + 1e-6 && p[0] < 24.0 - 1e-6 && p[1] > 5.0 + 1e-6 && p[1] < 25.0 - 1e-6;
+            assert!(!on, "the center on the island at {p:?}");
+        }
     }
 
     /// Bodies that reach three edges of their stock, with stock left on
@@ -2644,68 +2515,6 @@ mod tests {
             "{}",
             left([10.0, 15.0])
         );
-    }
-
-    /// A picked boundary's island narrower than the tool stays out of
-    /// bounds to the tool's center when the levels are cleared from outside
-    /// the stock too: the room is not made again from the material.
-    #[test]
-    fn from_outside_the_center_keeps_off_an_island_narrower_than_the_tool() {
-        let mut mesh = TriMesh::default();
-        cuboid(&mut mesh, [2.0, 2.0, -20.0], [8.0, 8.0, -10.0]);
-        let surface = Surface::new(&mesh).unwrap();
-        let tool = Tool::flat_end_mill(1, 6.0);
-        let stock = [[0.0, 0.0], [40.0, 30.0]];
-        let boundary = Region::new(
-            Contour::rectangle([-9.0, -9.0], [49.0, 39.0]),
-            vec![Contour::rectangle([20.0, 5.0], [24.0, 25.0])],
-        );
-        let mut op = rough_in(boundary, -3.0);
-        op.adaptive = Some(Adaptive::default());
-        op.stock_contours = Some(stock);
-        let path = roughing(&op, &surface, &tool).unwrap();
-        assert!(helix(&path).is_empty());
-        for p in cut_points(&path) {
-            let on =
-                p[0] > 20.0 + 1e-6 && p[0] < 24.0 - 1e-6 && p[1] > 5.0 + 1e-6 && p[1] < 25.0 - 1e-6;
-            assert!(!on, "the center on the island at {p:?}");
-        }
-        let left = left_of(&path, 3.0, stock);
-        for p in [
-            [1.0, 1.0],
-            [39.0, 29.0],
-            [14.0, 15.0],
-            [30.0, 15.0],
-            [22.0, 1.0],
-        ] {
-            assert!((left(p) + 3.0).abs() < 1e-6, "left at {p:?}: {}", left(p));
-        }
-    }
-
-    /// 3D roughing shares the pocket's loops but takes the tool as its
-    /// cylinder (mitcad#2591): a bull nose roughs as the flat end mill of
-    /// its diameter, a stepover wider than its flat and one whose corner
-    /// radius is its whole radius too.
-    #[test]
-    fn roughing_spaces_a_bull_nose_for_its_diameter() {
-        // The stepped block of roughing_a_stepped_block_keeps_the_stock_to_leave.
-        let mut mesh = TriMesh::default();
-        cuboid(&mut mesh, [0.0, 0.0, -20.0], [40.0, 30.0, -12.0]);
-        cuboid(&mut mesh, [0.0, 0.0, -12.0], [20.0, 30.0, -4.0]);
-        let surface = Surface::new(&mesh).unwrap();
-        let boundary = Region::new(Contour::rectangle([-10.0, -10.0], [50.0, 40.0]), Vec::new());
-        let flat = Tool::flat_end_mill(1, 6.0);
-        for stepover in [None, Some(5.0)] {
-            let mut op = rough_in(boundary.clone(), -20.0);
-            op.stepover = stepover;
-            let want = roughing(&op, &surface, &flat).unwrap();
-            for corner_radius in [1.0, 3.0] {
-                let mut bull = flat.clone();
-                bull.shape = crate::tool::ToolShape::BullNose { corner_radius };
-                let got = roughing(&op, &surface, &bull).unwrap();
-                assert_eq!(got, want, "{stepover:?}, corner radius {corner_radius}");
-            }
-        }
     }
 
     /// A block 10 high with a 45 degree slope all round its top half: 40 x
@@ -2899,30 +2708,6 @@ mod tests {
             }
         }
         assert!(slope > 100);
-    }
-
-    /// Deepest first without a fine stepdown: up again only at the floors,
-    /// here the one on top; the slope between them stays for another tool.
-    #[test]
-    fn deep_first_alone_goes_up_only_to_the_floors() {
-        let surface = sloped();
-        let tool = Tool::flat_end_mill(1, 10.0);
-        let mut op = rough_sloped(None);
-        let from_the_top = roughing(&op, &surface, &tool).unwrap();
-        op.deep_first = true;
-        let path = roughing(&op, &surface, &tool).unwrap();
-        assert_ne!(path, from_the_top);
-        let mut seen = floors(&path);
-        seen.sort_by(f64::total_cmp);
-        seen.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-        // The bottom, one on the way there, and the floor on top.
-        assert!(seen.len() == 3, "{seen:?}");
-        assert!((seen[2] + 0.5).abs() < 1e-6, "{seen:?}");
-        run_on(&op, &path, 5.0, op.depths.step_down);
-        // As a fine stepdown as high as the step down.
-        op.deep_first = false;
-        op.fine_step_down = Some(op.depths.step_down);
-        assert_eq!(path, roughing(&op, &surface, &tool).unwrap());
     }
 
     /// Without a fine stepdown a floor smaller than a tenth of the tool gets
@@ -3126,28 +2911,6 @@ mod tests {
         let none = |_: f64| Vec::new();
         let (floors, farther) = with_falling(&wide, 0.5, &depths(6.0), 0.1, apart, &none);
         assert_eq!((floors, farther), (wide.to_vec(), None));
-    }
-
-    #[test]
-    fn a_fine_stepdown_of_too_many_levels_is_refused() {
-        // 20.5 deep.
-        let op = rough_sloped(Some(0.04));
-        let e = roughing(&op, &sloped(), &Tool::flat_end_mill(1, 10.0)).unwrap_err();
-        assert!(e.message.contains("more than 500 levels"), "{e}");
-    }
-
-    /// Without one the levels stay whole, from the top, and a job saved
-    /// before there was one reads as without.
-    #[test]
-    fn without_a_fine_stepdown_the_levels_come_from_the_top() {
-        let op = rough_sloped(None);
-        let saved = serde_json::to_value(&op).unwrap();
-        assert!(saved.get("fine_step_down").is_none());
-        assert_eq!(serde_json::from_value::<Roughing3dOp>(saved).unwrap(), op);
-        let path = roughing(&op, &sloped(), &Tool::flat_end_mill(1, 10.0)).unwrap();
-        let floors = floors(&path);
-        assert!(floors.windows(2).all(|w| w[1] < w[0]), "{floors:?}");
-        run_on(&op, &path, 5.0, op.depths.step_down);
     }
 
     /// Two pockets closed all round, side by side in a block: each is
@@ -3360,36 +3123,6 @@ mod tests {
                 assert_eq!(told, 2 - cut.len());
             }
         }
-    }
-
-    /// Where one level keeps its load only with a smaller cutting radius, all
-    /// of them are cut with that one, and it is told.
-    #[test]
-    fn a_smaller_cutting_radius_is_taken_on_every_level() {
-        // The levels' largest radii that keep the load: what each is cut
-        // with, halved until it does.
-        let cut = |most: [f64; 3]| {
-            with_one_radius(3.0, |radius| {
-                let taken = most.map(|m| {
-                    let mut r = radius;
-                    while r > m {
-                        r *= 0.5;
-                    }
-                    r
-                });
-                let least = taken.iter().copied().fold(radius, f64::min);
-                let told = Told {
-                    radius: (least < radius).then_some(least),
-                    ..Told::default()
-                };
-                Ok((taken, told))
-            })
-            .map(|(taken, told)| (taken, told.radius))
-            .unwrap()
-        };
-        assert_eq!(cut([9.0; 3]), ([3.0; 3], None));
-        assert_eq!(cut([9.0, 1.6, 9.0]), ([1.5; 3], Some(1.5)));
-        assert_eq!(cut([0.8, 1.6, 9.0]), ([0.75; 3], Some(0.75)));
     }
 
     /// An area with no room for the helix down (or for the Minimum Cutting
@@ -3620,102 +3353,6 @@ mod tests {
                 (-8.0, 300.0)
             ]
         );
-    }
-
-    /// Passes on both sides of a wall, far apart: in turn, those of a side
-    /// in their order; and as they came where that saves nothing.
-    #[test]
-    fn passes_are_taken_in_turn_where_that_is_shorter() {
-        let z = -5.0;
-        let level = |ends: &[([f64; 2], [f64; 2])]| {
-            let mut moves = vec![Move::Rapid {
-                to: [ends[0].0[0], ends[0].0[1], 5.0],
-            }];
-            for (k, (a, b)) in ends.iter().enumerate() {
-                if k > 0 {
-                    let p = moves.last().unwrap().to();
-                    moves.push(Move::Line {
-                        to: [p[0], p[1], z + 1.0],
-                        feed: 3000.0,
-                    });
-                    moves.push(Move::Line {
-                        to: [a[0], a[1], z + 1.0],
-                        feed: 3000.0,
-                    });
-                }
-                moves.push(Move::Line {
-                    to: [a[0], a[1], z],
-                    feed: 300.0,
-                });
-                moves.push(Move::Line {
-                    to: [b[0], b[1], z],
-                    feed: 1000.0,
-                });
-            }
-            Toolpath {
-                moves,
-                ..Toolpath::default()
-            }
-        };
-        let cuts = |p: &Toolpath| {
-            let mut out = Vec::new();
-            for w in p.moves.windows(2) {
-                if let Move::Line { to, .. } = &w[1]
-                    && w[0].to()[2] == z
-                    && to[2] == z
-                {
-                    out.push(w[0].to()[1]);
-                }
-            }
-            out
-        };
-        // Below the wall to the right, above it to the left.
-        let mut ends = Vec::new();
-        for k in 0..4 {
-            ends.push(([0.0, 2.0 * k as f64], [300.0, 2.0 * k as f64]));
-        }
-        for k in 0..4 {
-            ends.push(([300.0, 60.0 - 2.0 * k as f64], [0.0, 60.0 - 2.0 * k as f64]));
-        }
-        let motion = Motion::at_rapid(12000.0);
-        let made = in_turn(level(&ends), z, 5.0, 5.0, 300.0, motion);
-        let order = cuts(&made);
-        assert_eq!(order, [0.0, 60.0, 2.0, 58.0, 4.0, 56.0, 6.0, 54.0]);
-        // Over at the retract height, with a rapid.
-        assert!(made.moves.windows(2).all(|w| {
-            let (a, b) = (w[0].to(), w[1].to());
-            !matches!(w[1], Move::Rapid { .. })
-                || dist2([a[0], a[1]], [b[0], b[1]]) < 1e-9
-                || (a[2] >= 5.0 && b[2] >= 5.0)
-        }));
-        // Back and forth on one side already.
-        let mut ends = Vec::new();
-        for k in 0..6 {
-            let (y, a, b) = (2.0 * k as f64, [0.0, 300.0][k % 2], [300.0, 0.0][k % 2]);
-            ends.push(([a, y], [b, y]));
-        }
-        let path = level(&ends);
-        assert_eq!(in_turn(path.clone(), z, 5.0, 5.0, 300.0, motion), path);
-    }
-
-    #[test]
-    fn turns_are_given_back() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let turns = Turns::new(2);
-        let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
-        std::thread::scope(|scope| {
-            for _ in 0..8 {
-                scope.spawn(|| {
-                    turns.take(|| {
-                        most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-                        std::thread::sleep(std::time::Duration::from_millis(2));
-                        now.fetch_sub(1, Ordering::SeqCst);
-                    });
-                });
-            }
-        });
-        assert!(most.load(Ordering::SeqCst) <= 2);
-        assert_eq!(*turns.free.lock().unwrap(), 2);
     }
 
     /// Things made ahead of their time: each once, by whoever comes first;

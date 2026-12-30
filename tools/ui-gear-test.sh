@@ -7,10 +7,9 @@
 # check-all sources: core/model-leaves/src/features/gear_profile/hypocycloid.rs core/model-leaves/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model-leaves/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
-# Gear (mitcad#472) through the real UI; the Windows counterpart is
-# tools/ui-windows-gear-test.ps1 (ctest app.ui-windows-gear). The Backlash
-# and the Bore Clearance start as the printed-fit parameters gear_backlash
-# and shaft_bore_clearance (0.2 mm each, mitcad#623):
+# Gear (mitcad#472) through the real UI. The Backlash and the Bore Clearance
+# start as the printed-fit parameters gear_backlash and shaft_bore_clearance
+# (0.2 mm each, mitcad#623):
 #   1. Gear in an empty design, placed by a click on the XY plane and both
 #      distances 0 (it waits for a pick, mitcad#656): a spur gear of 20
 #      teeth, module 2, 10 wide; its note shows the derived diameters (pitch

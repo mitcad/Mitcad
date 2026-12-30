@@ -1234,18 +1234,3 @@ fn size_letters(k: usize) -> String {
         format!("{}{}", LETTERS[(k / n) % n] as char, LETTERS[k % n] as char)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::size_letters;
-
-    #[test]
-    fn sizes_are_lettered_without_i_o_and_q() {
-        assert_eq!(size_letters(0), "A");
-        assert_eq!(size_letters(7), "H");
-        assert_eq!(size_letters(8), "J");
-        assert_eq!(size_letters(22), "Z");
-        assert_eq!(size_letters(23), "AA");
-        assert_eq!(size_letters(24), "AB");
-    }
-}

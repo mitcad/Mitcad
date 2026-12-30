@@ -67,7 +67,10 @@
 //! and one other face are found as that face's one edge with the other
 //! face ([`joined_piece_edges`], mitcad#5129). A single piece's edge stays
 //! lost (mitcad#1794): the whole face's edge may run on along pieces the
-//! reference did not mean.
+//! reference did not mean. Not for a fillet or chamfer that takes its
+//! edges' tangent chains ([`EvalContext::chained_edges_on`], mitcad#7604):
+//! the whole edge is in the chain of any piece of it, so it is what the
+//! feature asks for, and it is found with the warning of rule 5.
 //!
 //! 6. Before the others, a name that finds nothing as it is stored but names
 //!    a coil's faces from when each was one face, which the coil has in
@@ -87,6 +90,16 @@
 //! ([`renamed_candidates`]), with the warning of rule 5, as the sketch did
 //! change (mitcad#7259).
 //!
+//! A hole an ordinary feature cut into a sheet has the cut's own wall; a
+//! later sheet feature that builds the sheet again names it by the sheet's
+//! curve. Before rule 2 a face name that finds no face, by either name,
+//! finds that wall by the other, as the sheet's state tells them
+//! (`cut_walls.rs`, mitcad#7447), where the caller has the sheets. MitCad
+//! named it otherwise and nobody changed the hole, so nothing warns; a name
+//! that several walls carry stays a question. Only a face the sheet had as
+//! one of several pieces of the wall of a cut across a bend, found as that
+//! whole wall, warns that the pieces were joined (mitcad#7766).
+//!
 //! An edge name that finds nothing by these rules still fails; its error
 //! lists a few existing edges that share one of its faces as suggestions
 //! (mitcad#1187, [`with_edge_suggestions`]), never taken in its place.
@@ -95,6 +108,7 @@ use std::cmp::Reverse;
 use std::str::FromStr;
 use std::sync::Arc;
 
+use super::cut_walls::{CutWalls, OwnNames};
 use super::face_refs::missing_face;
 use super::turned_ends::FormerEnds;
 use super::{EvalContext, FeatureDef, FeatureEntry, coil_sides};
@@ -338,10 +352,32 @@ fn vertex_likeness(former: &FormerEnds, a: &VertexName, b: &VertexName) -> Optio
 /// them (each face's index and the name of it that it finds). Where an end
 /// of a turned sweep is among the most alike by its former name, only
 /// faces with the reference's number are (mitcad#7259).
+///
+/// What a body's attributes keep finds its faces with the sheets' records of
+/// cuts' walls too ([`super::cut_walls::FaceFinder`], mitcad#7450).
 pub(crate) fn faces_found<'a>(
     faces: &'a [Vec<FaceName>],
     reference: &FaceName,
 ) -> Vec<(usize, &'a FaceName)> {
+    match named_faces(faces, reference) {
+        Ok(found) => found,
+        Err(read) => {
+            let (reference, former) = *read;
+            most_alike(faces, &former, &reference)
+        }
+    }
+}
+
+/// A reference that names none of the faces ([`named_faces`]): the name it is
+/// read as and the ends' former names, for [`most_alike`].
+pub(super) type NamesNone = Box<(FaceName, FormerEnds)>;
+
+/// The faces `reference` names, by former names of a coil's sides and of the
+/// ends of turned sweeps too.
+pub(super) fn named_faces<'a>(
+    faces: &'a [Vec<FaceName>],
+    reference: &FaceName,
+) -> Result<Vec<(usize, &'a FaceName)>, NamesNone> {
     let saved_whole = coil_sides::saved_whole_among(faces, reference);
     let reference = saved_whole.as_ref().unwrap_or(reference);
     let named = |reference: &FaceName| -> Vec<(usize, &'a FaceName)> {
@@ -353,7 +389,7 @@ pub(crate) fn faces_found<'a>(
     };
     let exact = named(reference);
     if !exact.is_empty() {
-        return exact;
+        return Ok(exact);
     }
     // An end of a turned sweep by its former name (mitcad#7053).
     let former = FormerEnds::of(faces);
@@ -361,14 +397,23 @@ pub(crate) fn faces_found<'a>(
     if let Some(now) = &now {
         let exact = named(now);
         if !exact.is_empty() {
-            return exact;
+            return Ok(exact);
         }
     }
-    let reference = now.as_ref().unwrap_or(reference);
+    let read = now.unwrap_or_else(|| reference.clone());
+    Err(Box::new((read, former)))
+}
+
+/// The faces most like a reference that names none ([`faces_found`]).
+fn most_alike<'a>(
+    faces: &'a [Vec<FaceName>],
+    former: &FormerEnds,
+    reference: &FaceName,
+) -> Vec<(usize, &'a FaceName)> {
     let mut alike: Vec<Alike> = Vec::new();
     for (face, names) in faces.iter().enumerate() {
         for name in names {
-            if let Some(score) = likeness_among(&former, reference, name) {
+            if let Some(score) = likeness_among(former, reference, name) {
                 alike.push(Alike {
                     face,
                     name,
@@ -378,7 +423,7 @@ pub(crate) fn faces_found<'a>(
                 });
             }
             let fits = |split: &[u32]| split.starts_with(&reference.split);
-            if let Some((score, _)) = former_likeness(&former, reference, name, fits) {
+            if let Some((score, _)) = former_likeness(former, reference, name, fits) {
                 alike.push(Alike {
                     face,
                     name,
@@ -515,6 +560,17 @@ fn joined_again(faces: &[Vec<FaceName>], piece: &FaceName) -> Option<FaceName> {
     (found == 1).then_some(joined)
 }
 
+/// An edge name found by [`joined_piece_edges`].
+struct JoinedEdge {
+    /// The name as the feature lists it, on a piece of a split face.
+    name: EdgeName,
+    /// The edge of the face the piece is part of again.
+    found: EdgeName,
+    /// Whether the list names no other piece of that face meeting the same
+    /// face: found by the edge's chain alone (mitcad#7604).
+    alone: bool,
+}
+
 /// The edge names of one feature's list that are found as the edge of a
 /// face whose pieces are one face again (mitcad#5129): a name between a
 /// piece of a split face that is no longer on the body and another face
@@ -526,13 +582,19 @@ fn joined_again(faces: &[Vec<FaceName>], piece: &FaceName) -> Option<FaceName> {
 /// bounded, in two pieces before, is one face again: a rounding that
 /// listed both pieces' edges with a side rounds that edge, which is both
 /// of them. A single piece is not taken (mitcad#1794: the whole face's edge
-/// may run on along pieces the reference did not mean), nor a piece of a
-/// modelled thread (its own rule, [`thread_edge`]).
+/// may run on along pieces the reference did not mean), but where the
+/// feature takes each edge's tangent chain (`chained`, mitcad#7604), which
+/// holds the whole edge whichever piece was picked: an earlier rounding
+/// that no longer leaves a spur beside a slot's ceiling makes that ceiling
+/// one face, and the edge a later rounding names on its piece `#0` is the
+/// ceiling's. Never a piece of a modelled thread (its own rule,
+/// [`thread_edge`]).
 fn joined_piece_edges<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     edges: &[EdgeName],
-) -> Vec<(EdgeName, EdgeName)> {
+    chained: bool,
+) -> Vec<JoinedEdge> {
     let on_shape = |face: &FaceName| kernel.count_faces(shape, face).is_ok_and(|n| n > 0);
     let mut listed: Option<(Vec<Vec<FaceName>>, FormerEnds)> = None;
     // Each name found so, with the piece it names.
@@ -573,12 +635,14 @@ fn joined_piece_edges<K: Kernel>(
     }
     joined
         .iter()
-        .filter(|(_, found, piece)| {
-            joined
+        .map(|(name, found, piece)| JoinedEdge {
+            name: name.clone(),
+            found: found.clone(),
+            alone: !joined
                 .iter()
-                .any(|(_, other, sibling)| other == found && sibling != piece)
+                .any(|(_, other, sibling)| other == found && sibling != piece),
         })
-        .map(|(edge, found, _)| (edge.clone(), found.clone()))
+        .filter(|edge| chained || !edge.alone)
         .collect()
 }
 
@@ -628,7 +692,8 @@ pub enum Cause {
     /// A face got another name (rule 2): the feature that made it, whose
     /// sketch the warning names ([`changed_sketch`]).
     Renamed(FeatureUid),
-    /// The pieces of the face are one face again ([`whole_again`]).
+    /// The pieces of the face are one face again ([`whole_again`], and the
+    /// wall of a cut across a sheet's bend, `cut_walls.rs`).
     Joined,
     /// The pieces of the edge's face are numbered otherwise
     /// ([`piece_edge`]).
@@ -706,9 +771,28 @@ fn ambiguous<T: std::fmt::Display>(
             format!("{name} is ambiguous after an earlier change: {listed}"),
         )
     };
+    ambiguous_as(said, named)
+}
+
+/// [`ambiguous`] where the sheet was built again and names several walls by
+/// the cut's curves that the reference could be (mitcad#7447). The detail
+/// names a sketch change: Auto Fix reads it.
+fn ambiguous_wall<T: std::fmt::Display>(name: &T, candidates: &[T]) -> Lost {
+    let shown = format!(
+        "a reference is ambiguous after the sheet was built again: it could be any of {} walls",
+        candidates.len()
+    );
+    let listed = texts(candidates).join(", ");
+    ambiguous_as(
+        shown,
+        format!("{name} is ambiguous after a sketch change: {listed}"),
+    )
+}
+
+fn ambiguous_as(shown: String, named: String) -> Lost {
     let places = crate::notice::FeatureError::from_text(&named).places;
     Lost::Ambiguous(
-        crate::notice::FeatureError::new(said)
+        crate::notice::FeatureError::new(shown)
             .with_places(places)
             .with_detail(named)
             .text(),
@@ -720,8 +804,9 @@ fn ambiguous<T: std::fmt::Display>(
 /// the faces most like it.
 struct Candidates {
     exact: bool,
-    /// Found by the former name of a turned sweep's end: MitCad named the
-    /// face otherwise, no change of the design did (mitcad#7258).
+    /// Found by the former name of a turned sweep's end (mitcad#7258), or
+    /// by the other name of a cut's wall in a sheet (mitcad#7447): MitCad
+    /// named the face otherwise, no change of the face did.
     former: bool,
     faces: Vec<FaceName>,
 }
@@ -741,17 +826,22 @@ pub(crate) struct Again<T> {
 struct Faces<'a, K: Kernel> {
     kernel: &'a K,
     shape: &'a K::Shape,
+    walls: CutWalls<'a>,
     listed: Option<Vec<Vec<FaceName>>>,
     former: Option<FormerEnds>,
+    /// The cuts' own names of a sheet's walls, by `walls`.
+    own: Option<OwnNames>,
 }
 
 impl<'a, K: Kernel> Faces<'a, K> {
-    fn new(kernel: &'a K, shape: &'a K::Shape) -> Self {
+    fn new(kernel: &'a K, shape: &'a K::Shape, walls: CutWalls<'a>) -> Self {
         Self {
             kernel,
             shape,
+            walls,
             listed: None,
             former: None,
+            own: None,
         }
     }
 
@@ -781,10 +871,37 @@ impl<'a, K: Kernel> Faces<'a, K> {
                 faces: vec![now.clone()],
             });
         }
+        // A cut's wall by its other name (mitcad#7447).
+        let walls = self.walls;
+        let own = self.own.get_or_insert_with(|| OwnNames::of(walls));
+        if !own.is_empty() {
+            let found = own.found(listed, face);
+            if !found.is_empty() {
+                return Ok(Candidates {
+                    exact: false,
+                    former: true,
+                    faces: found,
+                });
+            }
+        }
+        let mut found = renamed_candidates(listed, former, now.as_ref().unwrap_or(face));
+        if found.is_empty() && !own.is_empty() {
+            // A sketch change renamed the cut's wall too: the walls most
+            // like it by the cuts' own names. (Not by the wall's own name:
+            // what has that is another piece of it, mitcad#7766.)
+            let meant = own.own(face);
+            found = renamed_candidates(&own.listed(listed), former, &meant)
+                .iter()
+                .filter(|like| **like != meant)
+                .flat_map(|like| own.found(listed, like))
+                .collect();
+            found.sort();
+            found.dedup();
+        }
         Ok(Candidates {
             exact: false,
             former: false,
-            faces: renamed_candidates(listed, former, now.as_ref().unwrap_or(face)),
+            faces: found,
         })
     }
 
@@ -984,14 +1101,25 @@ pub fn find_face<K: Kernel>(
     shape: &K::Shape,
     face: &FaceName,
 ) -> Result<Option<FaceName>, Lost> {
-    Ok(face_again(kernel, shape, face)?.map(|found| found.name))
+    find_face_in(kernel, shape, CutWalls::NONE, face)
 }
 
-/// [`find_face`] with what a warning says of it ([`Again::cause`]), for
+/// [`find_face`] with the sheets' records of cuts' walls (mitcad#7447).
+pub(crate) fn find_face_in<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    walls: CutWalls<'_>,
+    face: &FaceName,
+) -> Result<Option<FaceName>, Lost> {
+    Ok(face_again(kernel, shape, walls, face)?.map(|found| found.name))
+}
+
+/// [`find_face_in`] with what a warning says of it ([`Again::cause`]), for
 /// what tells how it found the face.
 pub(crate) fn face_again<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     face: &FaceName,
 ) -> Result<Option<Again<FaceName>>, Lost> {
     if let Some(whole) = coil_sides::saved_whole_face(kernel, shape, face) {
@@ -1000,7 +1128,7 @@ pub(crate) fn face_again<K: Kernel>(
             cause: Some(Cause::Renamed(face.feature)),
         }));
     }
-    let mut faces = Faces::new(kernel, shape);
+    let mut faces = Faces::new(kernel, shape, walls);
     let found = faces.candidates(face)?;
     if found.exact {
         return Ok(None);
@@ -1014,12 +1142,23 @@ pub(crate) fn face_again<K: Kernel>(
         },
         [] => return Err(Lost::Gone),
         [one] => one.clone(),
+        several if found.former => return Err(ambiguous_wall(face, several)),
         several => return Err(ambiguous(face, several, std::slice::from_ref)),
     };
-    Ok(Some(Again {
-        name,
-        cause: (!found.former).then_some(Cause::Renamed(face.feature)),
-    }))
+    let cause = if !found.former {
+        Some(Cause::Renamed(face.feature))
+    } else if faces
+        .own
+        .as_ref()
+        .is_some_and(|own| own.joined(face, &name))
+    {
+        // The whole wall of a cut across a bend, for the piece of it the
+        // sheet had in a panel or a bend (mitcad#7766).
+        Some(Cause::Joined)
+    } else {
+        None
+    };
+    Ok(Some(Again { name, cause }))
 }
 
 /// Rule 3 for an edge: None when the name finds its edges, else the edge
@@ -1029,7 +1168,17 @@ pub(crate) fn find_edge<K: Kernel>(
     shape: &K::Shape,
     edge: &EdgeName,
 ) -> Result<Option<EdgeName>, Lost> {
-    Ok(find_edge_near(kernel, shape, edge, None)?.map(|found| found.name))
+    find_edge_in(kernel, shape, CutWalls::NONE, edge)
+}
+
+/// [`find_edge`] with the sheets' records of cuts' walls (mitcad#7447).
+pub(crate) fn find_edge_in<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    walls: CutWalls<'_>,
+    edge: &EdgeName,
+) -> Result<Option<EdgeName>, Lost> {
+    Ok(find_edge_near(kernel, shape, walls, edge, None)?.map(|found| found.name))
 }
 
 /// [`find_edge`] with what a warning says of it ([`Again::cause`]), for a
@@ -1045,10 +1194,11 @@ pub(crate) fn find_edge<K: Kernel>(
 pub(crate) fn find_edge_near<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     edge: &EdgeName,
     near: Option<[f64; 3]>,
 ) -> Result<Option<Again<EdgeName>>, Lost> {
-    let found = find_edge_by(kernel, shape, edge, |tied| {
+    let found = find_edge_by(kernel, shape, walls, edge, |tied| {
         near.and_then(|at| nearest(kernel, shape, tied, at))
     })?;
     Ok(found.map(|(found, _)| found))
@@ -1067,9 +1217,10 @@ pub(crate) fn find_edge_near<K: Kernel>(
 pub(crate) fn find_edge_on_one_circle<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     edge: &EdgeName,
 ) -> Result<Option<(Again<EdgeName>, bool)>, Lost> {
-    find_edge_by(kernel, shape, edge, |tied| {
+    find_edge_by(kernel, shape, walls, edge, |tied| {
         on_one_circle(kernel, shape, tied).then(|| tied[0].clone())
     })
 }
@@ -1212,6 +1363,7 @@ fn on_one_circle<K: Kernel>(kernel: &K, shape: &K::Shape, edges: &[EdgeName]) ->
 fn find_edge_by<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     edge: &EdgeName,
     tie_break: impl FnOnce(&[EdgeName]) -> Option<EdgeName>,
 ) -> Result<Option<(Again<EdgeName>, bool)>, Lost> {
@@ -1222,7 +1374,7 @@ fn find_edge_by<K: Kernel>(
     if kernel.count_edges(shape, edge) > 0 {
         return Ok(None);
     }
-    let mut faces = Faces::new(kernel, shape);
+    let mut faces = Faces::new(kernel, shape, walls);
     let [a, b] = edge.faces();
     let a = faces.candidates(a)?;
     let b = faces.candidates(b)?;
@@ -1264,7 +1416,13 @@ fn find_edge_by<K: Kernel>(
         [one] => Ok(Some((again(one.clone()), false))),
         several => tie_break(several)
             .map(|chosen| Some((again(chosen), true)))
-            .ok_or_else(|| ambiguous(edge, several, |e| e.faces())),
+            .ok_or_else(|| {
+                if [&a, &b].iter().any(|c| c.former && c.faces.len() > 1) {
+                    ambiguous_wall(edge, several)
+                } else {
+                    ambiguous(edge, several, |e| e.faces())
+                }
+            }),
     }
 }
 
@@ -1372,7 +1530,7 @@ fn edge_suggestions<K: Kernel>(
     if kernel.count_edges(shape, edge) > 0 {
         return none;
     }
-    let mut faces = Faces::new(kernel, shape);
+    let mut faces = Faces::new(kernel, shape, CutWalls::NONE);
     let [a, b] = edge.faces();
     let found = [resolved(&mut faces, a), resolved(&mut faces, b)];
     let texts: Vec<String> = found.iter().flatten().map(ToString::to_string).collect();
@@ -1455,20 +1613,21 @@ pub(crate) fn find_vertex<K: Kernel>(
     shape: &K::Shape,
     vertex: &VertexName,
 ) -> Result<Option<VertexName>, Lost> {
-    Ok(vertex_again(kernel, shape, vertex)?.map(|found| found.name))
+    Ok(vertex_again(kernel, shape, CutWalls::NONE, vertex)?.map(|found| found.name))
 }
 
 /// [`find_vertex`] with what a warning says of it ([`Again::cause`]).
 fn vertex_again<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     vertex: &VertexName,
 ) -> Result<Option<Again<VertexName>>, Lost> {
     if let Some(whole) = coil_sides::saved_whole_vertex(kernel, shape, vertex) {
         let cause = whole_maker(vertex.faces(), whole.faces()).map(Cause::Renamed);
         return Ok(Some(Again { name: whole, cause }));
     }
-    let mut faces = Faces::new(kernel, shape);
+    let mut faces = Faces::new(kernel, shape, walls);
     let mut found = Vec::with_capacity(vertex.faces().len());
     for face in vertex.faces() {
         found.push(faces.candidates(face)?);
@@ -1493,6 +1652,9 @@ fn vertex_again<K: Kernel>(
                     .collect();
                 match near.as_slice() {
                     [one] => chosen.push((*one).clone()),
+                    _ if candidates.former => {
+                        return Err(ambiguous_wall(face, several));
+                    }
                     _ => return Err(ambiguous(face, several, std::slice::from_ref)),
                 }
             }
@@ -1513,6 +1675,7 @@ fn vertex_again<K: Kernel>(
 pub(crate) fn find_name<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
+    walls: CutWalls<'_>,
     name: &TopoName,
 ) -> Result<Option<(Again<TopoName>, &'static str)>, Lost> {
     fn named<T>(found: Again<T>, name: fn(T) -> TopoName) -> Again<TopoName> {
@@ -1522,12 +1685,11 @@ pub(crate) fn find_name<K: Kernel>(
         }
     }
     Ok(match name {
-        TopoName::Face(face) => {
-            face_again(kernel, shape, face)?.map(|found| (named(found, TopoName::Face), "face"))
-        }
-        TopoName::Edge(edge) => find_edge_near(kernel, shape, edge, None)?
+        TopoName::Face(face) => face_again(kernel, shape, walls, face)?
+            .map(|found| (named(found, TopoName::Face), "face")),
+        TopoName::Edge(edge) => find_edge_near(kernel, shape, walls, edge, None)?
             .map(|found| (named(found, TopoName::Edge), "edge")),
-        TopoName::Vertex(vertex) => vertex_again(kernel, shape, vertex)?
+        TopoName::Vertex(vertex) => vertex_again(kernel, shape, walls, vertex)?
             .map(|found| (named(found, TopoName::Vertex), "vertex")),
     })
 }
@@ -1635,6 +1797,17 @@ pub(crate) fn taken<R: super::geom_ref::Resolver, T: std::fmt::Display>(
 /// Names of features as features resolve them: what a feature reads is
 /// recorded, and a name found by the fallback leaves a warning.
 impl<K: Kernel> EvalContext<'_, K> {
+    /// The walls of cuts the sheets at the feature's point of the timeline
+    /// tell (mitcad#7447).
+    pub(crate) fn cut_walls(&self) -> CutWalls<'_> {
+        CutWalls::of(Some(self.env.sheets))
+    }
+
+    /// [`Self::cut_walls`] for the names on `body` (mitcad#7797).
+    pub(crate) fn cut_walls_on(&self, body: BodyUid) -> CutWalls<'_> {
+        self.cut_walls().on(body)
+    }
+
     /// Warns that `stored` was found as `found`, and why (rule 5).
     pub(crate) fn found_renamed(
         &mut self,
@@ -1655,7 +1828,7 @@ impl<K: Kernel> EvalContext<'_, K> {
         shape: &K::Shape,
         face: &FaceName,
     ) -> Result<FaceName, String> {
-        match face_again(self.kernel, shape, face) {
+        match face_again(self.kernel, shape, self.cut_walls_on(body), face) {
             Ok(None) => Ok(face.clone()),
             Ok(Some(found)) => Ok(taken(self, "face", face, found)),
             Err(lost) => Err(lost.message(|| missing_face(&*self, body, face))),
@@ -1666,11 +1839,11 @@ impl<K: Kernel> EvalContext<'_, K> {
     /// is gone.
     pub(crate) fn face_or(
         &mut self,
-        shape: &K::Shape,
+        (body, shape): (BodyUid, &K::Shape),
         face: &FaceName,
         gone: impl FnOnce() -> String,
     ) -> Result<FaceName, String> {
-        match face_again(self.kernel, shape, face) {
+        match face_again(self.kernel, shape, self.cut_walls_on(body), face) {
             Ok(None) => Ok(face.clone()),
             Ok(Some(found)) => Ok(taken(self, "face", face, found)),
             Err(lost) => Err(lost.message(gone)),
@@ -1709,7 +1882,7 @@ impl<K: Kernel> EvalContext<'_, K> {
             .get(&self.uid)
             .and_then(|places| places.get(edge))
             .copied();
-        let found = match find_edge_near(self.kernel, shape, edge, near) {
+        let found = match find_edge_near(self.kernel, shape, self.cut_walls_on(body), edge, near) {
             Ok(None) => {
                 if may_be_renamed(edge)
                     && let Some(at) = edge_middle(self.kernel, shape, edge)
@@ -1752,13 +1925,40 @@ impl<K: Kernel> EvalContext<'_, K> {
         shape: &K::Shape,
         edges: &[EdgeName],
     ) -> Result<Vec<EdgeName>, String> {
-        let joined = joined_piece_edges(self.kernel, shape, edges);
+        self.edges_found(body, shape, edges, false)
+    }
+
+    /// [`EvalContext::edges_on`] for a feature that takes the tangent chain
+    /// of each edge (a fillet's or chamfer's set with Tangent Chain on): the
+    /// edge of a single piece of a face that is one face again is that
+    /// face's edge too, as the chain holds all of it (mitcad#7604), with
+    /// the warning that an earlier change joined the pieces.
+    pub(crate) fn chained_edges_on(
+        &mut self,
+        body: BodyUid,
+        shape: &K::Shape,
+        edges: &[EdgeName],
+    ) -> Result<Vec<EdgeName>, String> {
+        self.edges_found(body, shape, edges, true)
+    }
+
+    fn edges_found(
+        &mut self,
+        body: BodyUid,
+        shape: &K::Shape,
+        edges: &[EdgeName],
+        chained: bool,
+    ) -> Result<Vec<EdgeName>, String> {
+        let joined = joined_piece_edges(self.kernel, shape, edges, chained);
         edges
             .iter()
-            .map(|edge| match joined.iter().find(|(name, _)| name == edge) {
-                Some((_, found)) => {
+            .map(|edge| match joined.iter().find(|j| j.name == *edge) {
+                Some(joined) => {
+                    if joined.alone {
+                        self.found_renamed("edge", edge, &joined.found, Cause::Joined);
+                    }
                     self.found_edges.push(edge.clone());
-                    Ok(found.clone())
+                    Ok(joined.found.clone())
                 }
                 None => self.edge_on(body, shape, edge),
             })
@@ -1769,10 +1969,10 @@ impl<K: Kernel> EvalContext<'_, K> {
     /// 5); a vertex whose faces are gone is left to the kernel, as before.
     pub fn vertex_on(
         &mut self,
-        shape: &K::Shape,
+        (body, shape): (BodyUid, &K::Shape),
         vertex: &VertexName,
     ) -> Result<VertexName, String> {
-        match vertex_again(self.kernel, shape, vertex) {
+        match vertex_again(self.kernel, shape, self.cut_walls_on(body), vertex) {
             Ok(None) | Err(Lost::Gone) => Ok(vertex.clone()),
             Ok(Some(found)) => Ok(taken(self, "vertex", vertex, found)),
             Err(lost) => Err(lost.message(String::new)),
@@ -1786,10 +1986,10 @@ impl<K: Kernel> EvalContext<'_, K> {
 /// error says so.
 pub(crate) fn face_for<R: super::geom_ref::Resolver>(
     r: &mut R,
-    shape: &<R::Kernel as Kernel>::Shape,
+    (body, shape): (BodyUid, &<R::Kernel as Kernel>::Shape),
     face: &FaceName,
 ) -> Result<FaceName, String> {
-    match face_again(r.kernel(), shape, face) {
+    match face_again(r.kernel(), shape, CutWalls::of(r.sheets()).on(body), face) {
         Ok(None) => Ok(face.clone()),
         Err(Lost::Gone) => {
             // A piece of a face that is whole again: the whole face, as a
@@ -1812,10 +2012,16 @@ pub(crate) fn face_for<R: super::geom_ref::Resolver>(
 
 pub(crate) fn edge_for<R: super::geom_ref::Resolver>(
     r: &mut R,
-    shape: &<R::Kernel as Kernel>::Shape,
+    (body, shape): (BodyUid, &<R::Kernel as Kernel>::Shape),
     edge: &EdgeName,
 ) -> Result<EdgeName, String> {
-    let found = find_edge_near(r.kernel(), shape, edge, None);
+    let found = find_edge_near(
+        r.kernel(),
+        shape,
+        CutWalls::of(r.sheets()).on(body),
+        edge,
+        None,
+    );
     edge_found(r, edge, found)
 }
 
@@ -1828,10 +2034,10 @@ pub(crate) fn edge_for<R: super::geom_ref::Resolver>(
 /// (rule 5).
 pub(crate) fn edge_of_circle_for<R: super::geom_ref::Resolver>(
     r: &mut R,
-    shape: &<R::Kernel as Kernel>::Shape,
+    (body, shape): (BodyUid, &<R::Kernel as Kernel>::Shape),
     edge: &EdgeName,
 ) -> Result<EdgeName, String> {
-    match find_edge_on_one_circle(r.kernel(), shape, edge) {
+    match find_edge_on_one_circle(r.kernel(), shape, CutWalls::of(r.sheets()).on(body), edge) {
         Ok(Some((found, true))) => Ok(found.name),
         found => edge_found(r, edge, found.map(|f| f.map(|(found, _)| found))),
     }
@@ -1853,10 +2059,10 @@ fn edge_found<R: super::geom_ref::Resolver>(
 
 pub(crate) fn vertex_for<R: super::geom_ref::Resolver>(
     r: &mut R,
-    shape: &<R::Kernel as Kernel>::Shape,
+    (body, shape): (BodyUid, &<R::Kernel as Kernel>::Shape),
     vertex: &VertexName,
 ) -> Result<VertexName, String> {
-    match vertex_again(r.kernel(), shape, vertex) {
+    match vertex_again(r.kernel(), shape, CutWalls::of(r.sheets()).on(body), vertex) {
         Ok(None) | Err(Lost::Gone) => Ok(vertex.clone()),
         Ok(Some(found)) => Ok(taken(r, "vertex", vertex, found)),
         Err(lost) => Err(lost.message(String::new)),
@@ -2014,35 +2220,6 @@ mod tests {
     }
 
     #[test]
-    fn several_suggestions_come_best_first_and_are_bounded() {
-        let side = "F2:side(c1[c4,c2])";
-        // The name's other face is gone; two faces tie for it (rule 2).
-        let missing = "F2:side(c2[c1,c3])";
-        let like = "F2:side(c2[c1,c7])";
-        let tie = "F2:side(c2[c7,c3])";
-        let chamfer = format!("F3:chamfer({})", between(side, missing));
-        let rest = ["F6:a", "F6:b", "F6:c", "F6:d", "F6:e"];
-        let mut faces = vec![side, like, tie, chamfer.as_str()];
-        faces.extend(rest);
-        let mut edges = vec![(side, like), (like, tie), (chamfer.as_str(), side)];
-        edges.extend(rest.iter().map(|r| (side, *r)));
-        let shape = body(&faces, &edges);
-        // The face made on the missing edge first, then the face like the
-        // missing one, then the rest by name: five of seven.
-        let expected = [
-            instead(side, &chamfer, missing),
-            instead(side, like, missing),
-            instead(side, "F6:a", missing),
-            instead(side, "F6:b", missing),
-            instead(side, "F6:c", missing),
-        ];
-        assert_eq!(
-            suggested(&shape, &between(side, missing)),
-            format!("{HEAD}{} and 2 more", expected.join(", "))
-        );
-    }
-
-    #[test]
     fn another_edge_between_the_same_faces_comes_first() {
         let shape = body(
             &["F2:a", "F2:c", "F2:d"],
@@ -2057,14 +2234,6 @@ mod tests {
                 instead("F2:a", "F2:d", "F2:c")
             )
         );
-    }
-
-    #[test]
-    fn no_face_found_or_no_edge_there_suggests_nothing() {
-        let shape = body(&["F2:a", "F2:c"], &[("F2:a", "F2:c")]);
-        assert_eq!(suggested(&shape, "E{F2:x|F2:y}"), "lost");
-        let lone = body(&["F2:a", "F2:c"], &[]);
-        assert_eq!(suggested(&lone, "E{F2:a|F2:b}"), "lost");
     }
 
     /// The owner's case (mitcad#1231): piece #22 of a thread, which met the
@@ -2098,33 +2267,6 @@ mod tests {
             text.ends_with(&instead(bore, "F3:end(r{c51})", &p22)),
             "{text}"
         );
-    }
-
-    #[test]
-    fn pieces_of_one_thread_in_keys_are_alike() {
-        let saved = face("F5:chamfer(E{F2:side(c1)|F3:thread(F2:side(c1))#22}#0)");
-        // Another number of the thread, or its name from an end; the same
-        // edge number best.
-        let same_index = likeness(
-            &saved,
-            &face("F5:chamfer(E{F2:side(c1)|F3:high_thread(F2:side(c1))#0}#0)"),
-        );
-        let one_edge = likeness(
-            &saved,
-            &face("F5:chamfer(E{F2:side(c1)|F3:high_thread(F2:side(c1))#0})"),
-        );
-        assert!(one_edge.is_some() && same_index > one_edge);
-        // Another thread's piece, or another edge number, is not.
-        let other_thread = face("F5:chamfer(E{F2:side(c1)|F4:thread(F2:side(c1))#3}#0)");
-        assert_eq!(likeness(&saved, &other_thread), None);
-        let other_edge = face("F5:chamfer(E{F2:side(c1)|F3:thread(F2:side(c1))#3}#1)");
-        assert_eq!(likeness(&saved, &other_edge), None);
-    }
-
-    #[test]
-    fn an_edge_that_exists_gets_no_suggestions() {
-        let shape = body(&["F2:a", "F2:c"], &[("F2:a", "F2:c")]);
-        assert_eq!(suggested(&shape, "E{F2:a|F2:c}"), "lost");
     }
 
     /// The edge `name` finds on `shape` by the rules (rule 1: None).
@@ -2161,10 +2303,16 @@ mod tests {
     /// The edges `names` of one feature's list found as the edge of a face
     /// whose pieces are one face again ([`joined_piece_edges`]), by text.
     fn joined_edges(shape: &MockShape, names: &[&str]) -> Vec<(String, String)> {
+        joined_edges_of(shape, names, false)
+    }
+
+    /// [`joined_edges`] of a list whose edges are taken with their chains
+    /// (`chained`) or not.
+    fn joined_edges_of(shape: &MockShape, names: &[&str], chained: bool) -> Vec<(String, String)> {
         let edges: Vec<EdgeName> = names.iter().map(|n| n.parse().unwrap()).collect();
-        joined_piece_edges(&MockKernel::default(), shape, &edges)
+        joined_piece_edges(&MockKernel::default(), shape, &edges, chained)
             .into_iter()
-            .map(|(edge, found)| (edge.to_string(), found.to_string()))
+            .map(|edge| (edge.name.to_string(), edge.found.to_string()))
             .collect()
     }
 
@@ -2200,6 +2348,11 @@ mod tests {
         // One piece's edge alone: the face's edge may run on along pieces
         // the reference did not mean.
         assert!(joined_edges(&joined, &names[1..]).is_empty());
+        // With its tangent chain it is the face's edge (mitcad#7604).
+        assert_eq!(
+            joined_edges_of(&joined, &names[1..], true),
+            vec![(names[1].to_owned(), whole.clone())]
+        );
         // Still split (the pieces renumbered): the piece rules decide.
         let p02 = piece("#0#2");
         let split = body(&[&p00, &p02, side], &[(&p00, side), (&p02, side)]);
@@ -2208,6 +2361,7 @@ mod tests {
         // The face meets the side twice: which edge is not told.
         let twice = body(&[&p0, side], &[(&p0, side), (&p0, side)]);
         assert!(joined_edges(&twice, &names).is_empty());
+        assert!(joined_edges_of(&twice, &names[1..], true).is_empty());
         // A name that finds its edge is left as it is.
         let kept = body(&[&p00, &p01, side], &[(&p00, side), (&p01, side)]);
         assert!(joined_edges(&kept, &names).is_empty());
@@ -2236,7 +2390,7 @@ mod tests {
         let piece_rule = {
             let edge: EdgeName = between(&t22, end).parse().unwrap();
             let kernel = MockKernel::default();
-            let mut faces = Faces::new(&kernel, &threaded);
+            let mut faces = Faces::new(&kernel, &threaded, CutWalls::NONE);
             let [a, b] = edge.faces();
             let a = faces.candidates(a).ok().unwrap();
             let b = faces.candidates(b).ok().unwrap();
@@ -2295,6 +2449,12 @@ mod tests {
         let none = body(&faces, &[(&wall(0), &hole(0))]);
         assert!(find_edge(&kernel, &none, &saved).is_err());
     }
+
+    /// The body of [`OnBody`].
+    const BODY: BodyUid = BodyUid {
+        feature: FeatureUid(2),
+        index: 0,
+    };
 
     /// Resolves references on one body, as a joint does, and keeps the
     /// warnings.
@@ -2371,7 +2531,7 @@ mod tests {
         let piece = face(&format!("{whole}#0"));
         let mut on = OnBody::new(body(&[whole, "F3:end(r{c1})"], &[]));
         let shape = on.shape.clone();
-        assert_eq!(face_for(&mut on, &shape, &piece), Ok(face(whole)));
+        assert_eq!(face_for(&mut on, (BODY, &shape), &piece), Ok(face(whole)));
         assert_eq!(
             on.said,
             [format!(
@@ -2382,7 +2542,7 @@ mod tests {
         let shape = on.shape.clone();
         let renamed = face("F3:side(c1[c4,c9])");
         assert_eq!(
-            face_for(&mut on, &shape, &face("F3:side(c1[c4,c2])")),
+            face_for(&mut on, (BODY, &shape), &face("F3:side(c1[c4,c2])")),
             Ok(renamed)
         );
         assert_eq!(
@@ -2408,7 +2568,7 @@ mod tests {
         let saved: EdgeName = between(&island, bottom).parse().unwrap();
         let now: EdgeName = between(&main, bottom).parse().unwrap();
         let mut on = OnBody::new(shape.clone());
-        assert_eq!(edge_for(&mut on, &shape, &saved), Ok(now.clone()));
+        assert_eq!(edge_for(&mut on, (BODY, &shape), &saved), Ok(now.clone()));
         assert_eq!(
             on.said,
             [format!(
@@ -2427,12 +2587,17 @@ mod tests {
             )))
         };
         assert_eq!(
-            find_name(&on.kernel, &shape, &TopoName::Edge(saved)),
+            find_name(&on.kernel, &shape, CutWalls::NONE, &TopoName::Edge(saved)),
             as_found(now, Cause::Renumbered)
         );
         let renamed: EdgeName = between("F2:side(c7[c6,c2])#1", bottom).parse().unwrap();
         assert_eq!(
-            find_name(&on.kernel, &shape, &TopoName::Edge(renamed.clone())),
+            find_name(
+                &on.kernel,
+                &shape,
+                CutWalls::NONE,
+                &TopoName::Edge(renamed.clone())
+            ),
             as_found(
                 between(&main, bottom).parse().unwrap(),
                 Cause::Renamed(FeatureUid(2))

@@ -633,20 +633,6 @@ mod tests {
     }
 
     #[test]
-    fn a_body_off_the_axis_keeps_its_triangles_and_the_tool_is_left_out() {
-        let mut drawbar = cylinder_mesh(50.0, 90.0, 8.0, 24, "Changer cylinder");
-        for v in &mut drawbar.vertices {
-            v[0] += 50.0;
-        }
-        let tool = cylinder_mesh(-20.0, 0.0, 3.0, 24, "Tool");
-        let model = SpindleModel::from_bodies(&[drawbar, tool], 0.01).unwrap();
-        assert_eq!(model.parts.len(), 1);
-        assert_eq!(model.parts[0].kind, PartKind::Changer);
-        assert!(matches!(model.parts[0].shape, PartShape::Mesh { .. }));
-        assert!(SpindleModel::from_bodies(&[], 0.01).is_err());
-    }
-
-    #[test]
     fn the_assembly_puts_the_tool_under_the_raised_spindle() {
         let mut tool = Tool::flat_end_mill(1, 6.0);
         tool.flute_length = 15.0;

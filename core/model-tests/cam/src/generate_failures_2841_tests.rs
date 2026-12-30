@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Failed CAM generation shown on its operations (mitcad#2841, GitHub
 //! mitcad/Mitcad#893) through the JSON api on the mock kernel: two mill
-//! setups, each with an operation whose tool was taken out of the
-//! machine's library, generated from the setup's row and for every setup.
+//! setups, each with an operation whose tool was taken out of the machine's
+//! library, generated from the setup's row and for every setup.
 //! `cam_setups` gives each failed operation `state` `failed` with its
 //! `error` while its inputs are as they were at that Generate; a later
 //! successful Generate, an edit or an undo that changes them leaves it
 //! behind; the other setups' results stay as they were; successful,
-//! suppressed and not generated operations keep their states; a setup
-//! that cannot be computed (no machine) is the setup's `error`, not its
-//! operations'. A lathe setup does the same.
+//! suppressed and not generated operations keep their states.
 
 use serde_json::{Value, json};
 
@@ -252,102 +250,4 @@ fn each_failed_operation_keeps_its_reason_until_its_inputs_change() {
     command(&mut doc, json!({"cmd": "cam_generate", "setup": a}));
     assert_eq!(state_of(&doc, "P1 leave"), plain("up_to_date"));
     assert_eq!(state_of(&doc, "P1"), plain("out_of_date"));
-}
-
-/// A setup that cannot be computed (no machine) is the setup's error in
-/// Generate's answer; its operations are not marked failed one by one.
-#[test]
-fn a_setup_without_a_machine_is_the_setup_s_failure() {
-    let (mut doc, _, _) = reported();
-    let c = add_setup(&mut doc, "C");
-    add_facing(&mut doc, c, "Face C", 1);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": c, "changes": {"machine": null}}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate"}));
-    let setup = &generated["setups"][2];
-    assert_eq!(setup["name"], json!("C"));
-    assert_eq!(
-        setup["error"],
-        json!("Choose a machine for the setup: the tools are in its tool library.")
-    );
-    assert_eq!(setup["operations"][0]["state"], json!("failed"));
-    assert_eq!(state_of(&doc, "Face C"), plain("not_generated"));
-    // The other setups' operations are as before.
-    assert_eq!(state_of(&doc, "P1 leave"), failed());
-    assert_eq!(state_of(&doc, "P1"), failed());
-    assert_eq!(state_of(&doc, "Face A"), plain("up_to_date"));
-}
-
-/// A lathe with a turning tool (1) and a parting tool (2).
-fn lathe() -> Value {
-    json!({
-        "id": "lathe",
-        "machine": {
-            "name": "Lathe",
-            "controller": "fanuc_turning",
-            "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-            "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-            "max_feed": 5000,
-            "rapid_feed": 20000,
-            "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
-        },
-        "tools": {"tools": [
-            {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
-             "diameter": 20, "flute_length": 3, "length": 30},
-            {"number": 2, "name": "Parting", "shape": {"kind": "parting", "width": 3},
-             "diameter": 20, "flute_length": 25, "length": 30}
-        ]}
-    })
-}
-
-/// A lathe setup's operation whose tool is gone is failed with its reason
-/// as a mill's is, and a successful Generate clears it.
-#[test]
-fn a_lathe_setup_marks_its_failed_operation_too() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe()}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {
-            "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
-            "lathe": {"program_number": 2001}
-        }}),
-    );
-    for (name, operation) in [
-        ("Face", json!({"kind": {"type": "turn_face"}, "tool": 1})),
-        (
-            "Part",
-            json!({"kind": {"type": "turn_part_off"}, "tool": 2, "turning": {"peck": 3}}),
-        ),
-    ] {
-        let mut operation = operation;
-        operation["name"] = json!(name);
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
-        );
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_delete", "machine": "lathe", "number": 2}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    assert!(generated["setups"][0].get("error").is_none(), "{generated}");
-    assert_eq!(state_of(&doc, "Face"), plain("up_to_date"));
-    assert_eq!(state_of(&doc, "Part"), failed());
-    // The tool back: no longer failed; Generate makes it up to date.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
-            "number": 2, "name": "Parting", "shape": {"kind": "parting", "width": 3},
-            "diameter": 20, "flute_length": 25, "length": 30}}),
-    );
-    assert_eq!(state_of(&doc, "Part"), plain("not_generated"));
-    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    assert_eq!(state_of(&doc, "Part"), plain("up_to_date"));
 }

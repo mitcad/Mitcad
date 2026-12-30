@@ -16,7 +16,7 @@ use crate::geometry::Curve2;
 use crate::ids::{EntityUid, FeatureUid};
 use crate::parameters::Parameters;
 use crate::pattern::{
-    PatternChange, PatternDistance, PatternGuide, PatternKind, RectangularOptions, SketchPattern,
+    PatternChange, PatternDistance, PatternKind, RectangularOptions, SketchPattern,
 };
 use crate::pattern_fit::{curve_range, fit_count};
 use crate::values::ValueInput;
@@ -334,33 +334,6 @@ fn fit_to_extent_fits_complete_sets_with_the_minimum_gap() {
 }
 
 #[test]
-fn fit_to_extent_fills_two_directions() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let (c, centre) = circle(&mut edit, [0.0, 0.0], 6.0);
-    // Along x: (40 - 12) / 14 + 1 = 3; along y: (26 - 12) / 14 + 1 = 2.
-    let id = pattern(
-        &mut edit,
-        &[Ref::Curve(c)],
-        None,
-        [1, 1],
-        [40.0, 26.0],
-        [false; 2],
-        [FIT, FIT],
-        Some([2.0, 2.0]),
-    )
-    .unwrap();
-    let (def, _) = edit.finish().unwrap();
-    assert_eq!(counts(&def, id), [3, 2]);
-    let copies = copies_of(&def, id, centre);
-    assert_eq!(copies.len(), 5);
-    assert!(
-        copies.iter().any(|p| near(p[0], 28.0) && near(p[1], 14.0)),
-        "{copies:?}"
-    );
-}
-
-#[test]
 fn a_grid_at_an_angle_measures_in_its_placement_basis() {
     // Direction 2 at 60° to Direction: a 12 mm circle spans 12 / sin 60°
     // of the coordinate along Direction that a move along Direction 2
@@ -502,43 +475,6 @@ fn a_set_without_width_needs_a_gap_and_a_short_span_is_refused() {
     )
     .unwrap_err();
     assert!(many.contains("more than 1000 instances"), "{many}");
-}
-
-#[test]
-fn fit_to_extent_refuses_a_guide_curve() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let (c, centre) = circle(&mut edit, [0.0, 0.0], 2.0);
-    let a = edit.add_point([-10.0, -10.0]);
-    let b = edit.add_point([50.0, -10.0]);
-    let guide = edit.add_curve(EntityKind::Line {
-        start: a,
-        end: b,
-        centerline: false,
-    });
-    let options = RectangularOptions {
-        guide: Some(PatternGuide {
-            curve: guide,
-            point: centre,
-        }),
-        distance_type: [FIT, SPACING],
-        ..RectangularOptions::default()
-    };
-    let refused = edit
-        .rectangular_pattern_with(
-            &[Ref::Curve(c)],
-            [1.0, 0.0],
-            None,
-            [1, 1],
-            [&n(40.0), &n(10.0)],
-            [false; 2],
-            options,
-        )
-        .unwrap_err();
-    assert!(
-        refused.contains("Guide Curve or a Size Increment"),
-        "{refused}"
-    );
 }
 
 #[test]

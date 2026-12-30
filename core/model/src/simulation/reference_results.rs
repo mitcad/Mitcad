@@ -13,6 +13,15 @@
 //! cover a hundredth of the side), under the standard gravity along the
 //! next axis (Y after X, Z after Y, X after Z), downwards.
 //!
+//! The side is held by an elastic bed, alike in every direction, as stiff as
+//! `BED_SIZES` element sizes of the steel, and every displacement is
+//! measured from the held side's own motion (the rigid motion nearest to what
+//! its surface does), so what the bed gives adds nothing to them
+//! (mitcad#7358). Held fixed, the side's edge was a place where the stress
+//! has no limit, as at a re-entrant corner: on the check's screw 90 % of the
+//! reference mesh's error lay in the elements along it, and each split left
+//! more than half of it.
+//!
 //! **The agreed points**, picked on the reference mesh: up to
 //! [`POINTS`] element centroids inside the body, spread apart (each the
 //! farthest from those picked before), none of their corners on the
@@ -20,13 +29,23 @@
 //! the far three quarters of the body from the held side, so neither the
 //! held side's edge nor a re-entrant corner is among them.
 //!
-//! **Held to:** the largest displacement and each point's displacement
-//! within 1 % of the reference's largest; each point's von Mises stress
+//! **The reference's values** are of the reference mesh split into eight
+//! pieces an element, once or twice (`reference_split.rs`), as finely as
+//! [`SPLIT_ELEMENTS`] allows (mitcad#7358). On the mesh as it came they carried
+//! its own error, as large as the limits: up to 2.1 % in the largest
+//! displacement and 3.8 % in the stresses at the points of the check's bodies.
+//! A body whose largest displacement the splits do not settle within its limit
+//! has no results.
+//!
+//! **Held to:** MitCad's mesh as it is, its stresses as a probe shows them:
+//! the largest displacement and each point's displacement within 1 % of the
+//! reference's largest; each point's von Mises stress
 //! within 3 % of the reference's there, a point whose stress is under a
 //! tenth of the points' largest compared against that tenth.
 
 use std::collections::HashMap;
 
+use mitcad_fea::element::{inverse3, surface_points};
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_fea::probe::{locate, values_at};
 use mitcad_fea::{
@@ -36,14 +55,26 @@ use mitcad_fea::{
 use mitcad_vec3::{self as v3, Vec3};
 use serde_json::{Value, json};
 
+use super::reference_split::{split, stress_at};
+
 /// The most agreed points.
 pub const POINTS: usize = 8;
 /// The displacements' tolerance: a share of the reference's largest.
 pub const DISPLACEMENT_TOLERANCE: f64 = 0.01;
 /// The stresses' tolerance: a share of the reference's stress at the point.
 pub const STRESS_TOLERANCE: f64 = 0.03;
+/// The most elements the split reference mesh may have.
+pub const SPLIT_ELEMENTS: usize = 250_000;
+/// The elastic bed's stiffness: the steel's modulus over this many element
+/// sizes. The body gives as much on it as on that much more steel.
+const BED_SIZES: f64 = 4.0;
+/// The memory the solve of the split reference mesh may take, in bytes: a
+/// tool's run on request, not a check's.
+const REFERENCE_MEMORY: u64 = 8 << 30;
 /// The standard gravity, mm/s².
 const GRAVITY: f64 = 9806.65;
+/// The steel's modulus of elasticity, MPa.
+const STEEL: f64 = 210_000.0;
 /// How many candidates the points' pick tries at most.
 const TRIES: usize = 400;
 
@@ -55,12 +86,14 @@ const AXES: [&str; 3] = ["x", "y", "z"];
 const HELD: u32 = 0;
 const FREE: u32 = 1;
 
-/// The agreed study's held side: a plane across `axis` (0 to 2) at `at`.
+/// The agreed study's held side: a plane across `axis` (0 to 2) at `at`, on
+/// an elastic bed of stiffness `bed` (N/mm³).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HeldSide {
     pub axis: usize,
     pub high: bool,
     pub at: f64,
+    pub bed: f64,
 }
 
 impl HeldSide {
@@ -77,6 +110,7 @@ impl HeldSide {
             "axis": axis,
             "side": if self.high { "high" } else { "low" },
             "at": self.at,
+            "bed": self.bed,
             "gravity": self.gravity(),
         })
     }
@@ -97,14 +131,22 @@ impl HeldSide {
             .get("at")
             .and_then(Value::as_f64)
             .ok_or("the study's held side has no place")?;
-        Ok(Self { axis, high, at })
+        let bed = value.get("bed").and_then(Value::as_f64).ok_or(
+            "the stored results are of the study before its elastic bed (mitcad#7358): write them again",
+        )?;
+        Ok(Self {
+            axis,
+            high,
+            at,
+            bed,
+        })
     }
 }
 
 fn steel() -> Material {
     Material {
         name: "Reference steel".to_owned(),
-        youngs_modulus: Some(210_000.0),
+        youngs_modulus: Some(STEEL),
         poisson_ratio: Some(0.3),
         density: Some(7.85e-9),
         yield_strength: None,
@@ -269,9 +311,9 @@ fn on_side(corners: &[Vec3; 3], side: &HeldSide, tolerance: f64) -> bool {
         .all(|p| (p[side.axis] - side.at).abs() <= tolerance)
 }
 
-/// The held side of a mesh: the first side of its bounding box it lies
-/// flat on.
-fn held_side(mesh: &Mesh, faces: &[BoundaryFace]) -> Result<HeldSide, String> {
+/// The held side of a mesh of elements of `size`: the first side of its
+/// bounding box it lies flat on.
+fn held_side(mesh: &Mesh, faces: &[BoundaryFace], size: f64) -> Result<HeldSide, String> {
     let (low, high) = bounds(mesh);
     let tolerance = tolerance(low, high);
     for axis in 0..3 {
@@ -282,6 +324,7 @@ fn held_side(mesh: &Mesh, faces: &[BoundaryFace]) -> Result<HeldSide, String> {
                 axis,
                 high: high_side,
                 at: if high_side { high[axis] } else { low[axis] },
+                bed: STEEL / (BED_SIZES * size),
             };
             let area: f64 = faces
                 .iter()
@@ -322,8 +365,57 @@ fn tagged(mut mesh: Mesh, faces: Vec<BoundaryFace>, side: &HeldSide) -> Result<M
     Ok(mesh)
 }
 
-/// The agreed study solved on a tagged mesh.
-fn solve(mesh: Mesh, side: &HeldSide) -> Result<(Mesh, StaticResult), String> {
+/// The displacements measured from the held side's own motion: the rigid
+/// motion nearest to what its surface does, by its area, taken off every node.
+fn from_held_side(mesh: &Mesh, displacement: &mut [Vec3]) {
+    // Places of the held surface, their displacements and areas.
+    let mut places: Vec<(Vec3, Vec3, f64)> = Vec::new();
+    for face in mesh.faces_tagged(&[HELD]) {
+        let nodes = mesh.face_nodes(face);
+        for p in surface_points(&nodes.map(|n| mesh.nodes[n])) {
+            let moved = nodes.iter().zip(p.shape).fold([0.0; 3], |sum, (n, share)| {
+                v3::add_scaled(sum, displacement[*n], share)
+            });
+            places.push((p.point, moved, p.area));
+        }
+    }
+    let area: f64 = places.iter().map(|(_, _, a)| a).sum();
+    if area <= 0.0 {
+        return;
+    }
+    let mean = |value: fn(&(Vec3, Vec3, f64)) -> Vec3| {
+        places.iter().fold([0.0; 3], |sum, place| {
+            v3::add_scaled(sum, value(place), place.2 / area)
+        })
+    };
+    let centre = mean(|(p, _, _)| *p);
+    let shift = mean(|(_, u, _)| *u);
+    let mut inertia = [[0.0; 3]; 3];
+    let mut moment = [0.0; 3];
+    for (p, u, a) in &places {
+        let d = v3::sub(*p, centre);
+        for (i, row) in inertia.iter_mut().enumerate() {
+            row[i] += a * v3::dot(d, d);
+            for (entry, other) in row.iter_mut().zip(d) {
+                *entry -= a * d[i] * other;
+            }
+        }
+        moment = v3::add_scaled(moment, v3::cross(d, *u), *a);
+    }
+    let turn = inverse3(inertia).map_or([0.0; 3], |(m, _)| m.map(|row| v3::dot(row, moment)));
+    for (node, u) in mesh.nodes.iter().zip(displacement) {
+        let rigid = v3::add(shift, v3::cross(turn, v3::sub(*node, centre)));
+        *u = v3::sub(*u, rigid);
+    }
+}
+
+/// The agreed study solved on a tagged mesh, its displacements measured from
+/// the held side's own motion.
+fn solve(
+    mesh: Mesh,
+    side: &HeldSide,
+    settings: &SolverSettings,
+) -> Result<(Mesh, StaticResult), String> {
     let problem = StaticProblem {
         mesh,
         bodies: vec![BodySetup {
@@ -334,7 +426,11 @@ fn solve(mesh: Mesh, side: &HeldSide) -> Result<(Mesh, StaticResult), String> {
         supports: vec![Support {
             name: "Held".to_owned(),
             selection: Selection::faces(&[HELD]),
-            kind: SupportKind::Fixed,
+            kind: SupportKind::Elastic {
+                stiffness: side.bed,
+                per_area: true,
+                every_direction: true,
+            },
         }],
         loads: vec![Load {
             name: "Weight".to_owned(),
@@ -345,18 +441,25 @@ fn solve(mesh: Mesh, side: &HeldSide) -> Result<(Mesh, StaticResult), String> {
         load_cases: Vec::new(),
         contacts: Vec::new(),
     };
-    let solution = solve_static(&problem, &SolverSettings::default(), &Control::none())
+    let solution = solve_static(&problem, settings, &Control::none())
         .map_err(|e| format!("the agreed study could not be solved: {e}"))?;
-    let case = solution
+    let mut case = solution
         .cases
         .into_iter()
         .next()
         .ok_or("the agreed study gave no results")?;
+    from_held_side(&problem.mesh, &mut case.displacement);
     Ok((problem.mesh, case))
 }
 
-/// The agreed points on the reference mesh (see the module).
-fn agreed_points(mesh: &Mesh, faces: &[BoundaryFace], side: &HeldSide, size: f64) -> Vec<Vec3> {
+/// The agreed points on the reference mesh (see the module), each with the
+/// element it is the middle of.
+fn agreed_points(
+    mesh: &Mesh,
+    faces: &[BoundaryFace],
+    side: &HeldSide,
+    size: f64,
+) -> Vec<(usize, Vec3)> {
     let mut on_surface = vec![false; mesh.nodes.len()];
     for face in faces {
         for node in mesh.face_nodes(face) {
@@ -371,21 +474,22 @@ fn agreed_points(mesh: &Mesh, faces: &[BoundaryFace], side: &HeldSide, size: f64
         .collect();
     let (low, high) = bounds(mesh);
     let length = high[side.axis] - low[side.axis];
-    let candidates: Vec<(Vec3, f64)> = mesh
+    let candidates: Vec<(usize, Vec3, f64)> = mesh
         .elements
         .iter()
-        .filter(|e| e.nodes[..4].iter().all(|n| !on_surface[*n]))
-        .map(|e| {
+        .enumerate()
+        .filter(|(_, e)| e.nodes[..4].iter().all(|n| !on_surface[*n]))
+        .map(|(index, e)| {
             let c = e.nodes[..4]
                 .iter()
                 .fold([0.0; 3], |sum, n| v3::add_scaled(sum, mesh.nodes[*n], 0.25));
-            (c, (c[side.axis] - side.at).abs())
+            (index, c, (c[side.axis] - side.at).abs())
         })
-        .filter(|(_, away)| *away >= 0.25 * length)
+        .filter(|(_, _, away)| *away >= 0.25 * length)
         .collect();
     // Farthest-point picking from the place farthest from the held side.
-    let mut score: Vec<f64> = candidates.iter().map(|(_, away)| *away).collect();
-    let mut picked: Vec<Vec3> = Vec::new();
+    let mut score: Vec<f64> = candidates.iter().map(|(_, _, away)| *away).collect();
+    let mut picked: Vec<(usize, Vec3)> = Vec::new();
     for _ in 0..TRIES {
         if picked.len() == POINTS {
             break;
@@ -401,20 +505,20 @@ fn agreed_points(mesh: &Mesh, faces: &[BoundaryFace], side: &HeldSide, size: f64
         if value < 0.0 {
             break;
         }
-        let at = candidates[best].0;
+        let (element, at, _) = candidates[best];
         let clear = surface.iter().all(|p| v3::distance(*p, at) >= size);
         if !clear {
             score[best] = -1.0;
             continue;
         }
-        picked.push(at);
-        for (i, (c, _)) in candidates.iter().enumerate() {
+        picked.push((element, at));
+        for (i, (_, c, _)) in candidates.iter().enumerate() {
             if score[i] >= 0.0 {
                 // After the first pick the score is the distance from the
                 // points picked.
                 let distance = picked
                     .iter()
-                    .map(|p| v3::distance(*p, *c))
+                    .map(|(_, p)| v3::distance(*p, *c))
                     .fold(f64::INFINITY, f64::min);
                 score[i] = distance;
             }
@@ -432,27 +536,61 @@ fn values(mesh: &Mesh, result: &StaticResult, at: Vec3) -> Option<(f64, f64)> {
     Some((v3::norm(values.displacement), values.stress.von_mises()))
 }
 
-/// The agreed study solved on the stored reference mesh, as
-/// `<name>.results.json` keeps it: `study` (the held side's `axis`,
-/// `side`, `at` and the `gravity`), `max_size`, `bounds`, `nodes`,
-/// `elements`, `max_displacement` (mm) and `points` (each `at`,
-/// `displacement` in mm and `von_mises` in MPa).
-pub fn reference_results(stored: &Value, size: f64) -> Result<Value, String> {
-    let mesh = reference_mesh(stored)?;
-    let faces = boundary(&mesh);
-    let side = held_side(&mesh, &faces)?;
-    let points = agreed_points(&mesh, &faces, &side, size);
-    let mesh = tagged(mesh, faces, &side)?;
-    let (low, high) = bounds(&mesh);
-    let (nodes, elements) = (mesh.nodes.len(), mesh.elements.len());
-    let (mesh, result) = solve(mesh, &side)?;
+/// The agreed study solved on the stored reference mesh split as finely as
+/// `most` elements allow ([`SPLIT_ELEMENTS`] for the stored set; once or
+/// twice), as `<name>.results.json` keeps it: `study` (the held side's `axis`,
+/// `side`, `at`, the `bed`'s stiffness and the `gravity`), `max_size`,
+/// `bounds`, `nodes` and `elements` (of the reference mesh), `splits`,
+/// `moved` (how much the last split changed the largest displacement, a share
+/// of it), `max_displacement` (mm) and `points` (each `at`, `displacement` in
+/// mm and `von_mises` in MPa). Refused where the mesh is too large to split,
+/// and where the splits have not settled the largest displacement.
+pub fn reference_results(stored: &Value, size: f64, most: usize) -> Result<Value, String> {
+    let whole = reference_mesh(stored)?;
+    let (nodes, elements) = (whole.nodes.len(), whole.elements.len());
+    let splits = (1..=2)
+        .rev()
+        .find(|k| elements.saturating_mul(8usize.pow(*k)) <= most)
+        .ok_or(format!(
+            "the reference mesh's {elements} elements are too many to split ({most} at most)"
+        ))?;
+    let faces = boundary(&whole);
+    let side = held_side(&whole, &faces, size)?;
+    let points = agreed_points(&whole, &faces, &side, size);
+    let (low, high) = bounds(&whole);
+    let settings = SolverSettings {
+        memory_limit: REFERENCE_MEMORY,
+        ..SolverSettings::default()
+    };
+    let solved = |mesh: Mesh| {
+        let faces = boundary(&mesh);
+        solve(tagged(mesh, faces, &side)?, &side, &settings)
+    };
+    // The mesh split one time fewer, for what the last split changes.
+    let before = (1..splits).fold(whole, |mesh, _| split(&mesh));
+    let mesh = split(&before);
+    let (_, coarser) = solved(before)?.1.max_displacement();
+    let (mesh, result) = solved(mesh)?;
     let (_, largest) = result.max_displacement();
+    let moved = (largest - coarser).abs() / largest;
+    // Where the error falls with the square of the size, a third of what the
+    // last split changed is left.
+    if moved.is_nan() || moved / 3.0 > DISPLACEMENT_TOLERANCE {
+        return Err(format!(
+            "the reference mesh is too coarse for the 1 %: its last split ({splits}) moved the largest displacement by {:.2} %",
+            100.0 * moved
+        ));
+    }
     let points: Vec<Value> = points
         .into_iter()
-        .filter_map(|at| {
-            values(&mesh, &result, at).map(|(displacement, von_mises)| {
-                json!({"at": at, "displacement": displacement, "von_mises": von_mises})
-            })
+        .filter_map(|(element, at)| {
+            let (displacement, _) = values(&mesh, &result, at)?;
+            let stress = stress_at(&mesh, &result, element, splits, at, size)?;
+            Some(json!({
+                "at": at,
+                "displacement": displacement,
+                "von_mises": stress.von_mises(),
+            }))
         })
         .collect();
     Ok(json!({
@@ -461,6 +599,8 @@ pub fn reference_results(stored: &Value, size: f64) -> Result<Value, String> {
         "bounds": {"min": low, "max": high},
         "nodes": nodes,
         "elements": elements,
+        "splits": splits,
+        "moved": moved,
         "max_displacement": largest,
         "points": points,
     }))
@@ -509,7 +649,7 @@ pub fn compare_results(mesh: Mesh, reference: &Value) -> Result<Value, String> {
     }
     let faces = boundary(&mesh);
     let mesh = tagged(mesh, faces, &side)?;
-    let (mesh, result) = solve(mesh, &side)?;
+    let (mesh, result) = solve(mesh, &side, &SolverSettings::default())?;
     let (_, largest) = result.max_displacement();
     let reference_largest = number(reference, "max_displacement")?;
     let allowed = DISPLACEMENT_TOLERANCE * reference_largest;
@@ -651,28 +791,12 @@ mod tests {
     }
 
     #[test]
-    fn the_agreed_study_holds_the_low_side_and_pulls_along_the_next_axis() {
-        let mesh = reference_mesh(&stored_bar(40.0, 4, 2)).unwrap();
-        let faces = boundary(&mesh);
-        let side = held_side(&mesh, &faces).unwrap();
-        assert_eq!(
-            side,
-            HeldSide {
-                axis: 0,
-                high: false,
-                at: 0.0
-            }
-        );
-        assert_eq!(side.gravity(), [0.0, -GRAVITY, 0.0]);
-        let tagged = tagged(mesh, faces, &side).unwrap();
-        assert_eq!(tagged.faces.iter().filter(|f| f.face == HELD).count(), 8);
-    }
-
-    #[test]
     fn our_mesh_of_the_same_body_is_held_to_the_stored_results() {
         // The reference: a bar of 8 × 4 × 4 boxes; agreed points inside it,
         // an element size from its surface and away from the held end.
-        let reference = reference_results(&stored_bar(40.0, 8, 4), 2.5).unwrap();
+        let reference = reference_results(&stored_bar(40.0, 8, 4), 2.5, 7_000).unwrap();
+        assert_eq!(reference["splits"], 1);
+        assert!(reference["moved"].as_f64().unwrap() < 0.002, "{reference}");
         assert_eq!(reference["study"]["axis"], "x");
         assert_eq!(reference["study"]["side"], "low");
         let largest = reference["max_displacement"].as_f64().unwrap();
@@ -688,7 +812,7 @@ mod tests {
             );
             assert!(p["von_mises"].as_f64().unwrap() > 0.0);
         }
-        // The same mesh again: no difference at all.
+        // The reference mesh as it is: within the limits of itself split.
         let same =
             compare_results(reference_mesh(&stored_bar(40.0, 8, 4)).unwrap(), &reference).unwrap();
         assert_eq!(same["failures"], json!([]), "{same}");

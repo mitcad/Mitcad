@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The merge of a spiral stair's slabs and treads (mitcad#400): OCCT's face
 // merge of a ring of cylinder pieces cut through from one end to the other,
-// with the port's patch 0680.
+// with the port's patch 0680. And a flat ring joined to each end of a
+// rectangular-wire spring of the ring's own radii (mitcad#7894).
 
 #include <cmath>
 #include <cstdio>
@@ -29,8 +30,11 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/path_sweep.hpp"
 #include "mitcad/geometry/pattern.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "bundled_test.hpp"
 
 namespace {
@@ -143,10 +147,68 @@ void test_merge_of_a_ring_cut_through_from_end_to_end() {
   CHECK_NEAR_TOL(volume(result), volume(stair), 1e-9);
 }
 
+// A spring of rectangular wire, 2.2 x 6.5 mm between the radii 2.6 and 4.8,
+// and a flat ring of those radii and the wire's height joined to its start
+// and to its end, each half the wire's height beyond it, as a ground
+// spring's ends are drawn. The wire's sides along the axis lie on the ring's
+// cylinders: swept, they were B-splines weaving about them by up to 1e-6 mm,
+// more than the faces' tolerance, and the join was refused (mitcad#7894);
+// they are those cylinders now, one face each over all the turns. OCCT then
+// lost its way at the cylinders' seam, up the turns beyond the ring (port
+// patch 7894): the join stretched a corner by millimetres.
+void test_rings_on_the_ends_of_a_spring() {
+  constexpr double kIn = 2.6;
+  constexpr double kOut = 4.8;
+  constexpr double kHeight = 6.5;
+  constexpr double kPitch = 12.695652173913043;
+  const double squares = kOut * kOut - kIn * kIn;
+  const auto ring = [&](const char* feature, double z) {
+    ExtrudeSpec spec;
+    spec.feature = feature;
+    spec.regions = {circle_region(0, 0, kOut)};
+    spec.regions.front().loops.push_back(circle_region(0, 0, kIn).loops.front());
+    spec.start = z;
+    spec.end = z + kHeight;
+    return extrude(spec);
+  };
+  // The wire within a ring's height: it leaves the ring as it rises, from
+  // half its height to none, so its height there falls evenly with the turn.
+  const double common = squares / 2.0 * (kHeight / 2.0) * (kHeight / 2.0) / 2.0 * 2.0 * kPi / kPitch;
+  const double added = kPi * squares * kHeight - common;
+  for (const int turns : {3, 23}) {
+    HelixSweepSpec spec;
+    spec.feature = "F2";
+    spec.frame.x_axis = gp_Dir(1, 0, 0);
+    spec.frame.y_axis = gp_Dir(0, 0, 1);
+    spec.regions = {rectangle_region(kIn, kHeight / 2.0, kOut - kIn, kHeight)};
+    spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
+    spec.pitch = kPitch;
+    spec.revolutions = turns;
+    ShapePtr body = helix_sweep(spec);
+    double expected = squares / 2.0 * kHeight * 2.0 * kPi * turns;
+    CHECK(body->face_count() == 6);
+    CHECK(faces_on_cylinder(body->occt(), kIn) == 1 && faces_on_cylinder(body->occt(), kOut) == 1);
+    CHECK_NEAR_TOL(mitcad::geometry::volume(*body), expected, 1e-6);
+    for (const auto& [feature, z] : {std::pair{"F3", 0.0}, std::pair{"F4", kPitch * turns + kHeight}}) {
+      const BooleanResult joined = boolean(BooleanOp::Join, {body.get()}, *ring(feature, z));
+      CHECK(joined.pieces.size() == 1);
+      if (joined.pieces.size() != 1) {
+        break;
+      }
+      body = joined.pieces.front().shape;
+      expected += added;
+      CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+      CHECK(count(body->occt(), TopAbs_SOLID) == 1 && count(body->occt(), TopAbs_SHELL) == 1);
+      CHECK_NEAR_TOL(mitcad::geometry::volume(*body), expected, 1e-6);
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(helical_joins) {
   test::guarded("merge of a ring cut through from end to end", test_merge_of_a_ring_cut_through_from_end_to_end);
+  test::guarded("rings on the ends of a spring", test_rings_on_the_ends_of_a_spring);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

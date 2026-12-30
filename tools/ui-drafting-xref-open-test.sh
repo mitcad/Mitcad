@@ -5,10 +5,8 @@
 # check-all sources: tools/ui-scripts/drafting-xref-open.mitcad-ui tools/ui-scripts/drafting-xref-site.json
 # External references loaded when a DXF file opens (mitcad#5192) through
 # the real UI, the shared input script
-# tools/ui-scripts/drafting-xref-open.mitcad-ui (also run by
-# tools/ui-windows-drafting-xref-open-test.ps1 and
-# tools/ui-macos-drafting-xref-open-test.sh) on a DXF file written here
-# with two external references: one whose file mitcad-cli writes beside it
+# tools/ui-scripts/drafting-xref-open.mitcad-ui on a DXF file written here with
+# two external references: one whose file mitcad-cli writes beside it
 # (tools/ui-scripts/drafting-xref-site.json), one whose file is not there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -19,7 +17,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-xref-open.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-xref-open.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The referenced drawing, written as site.dxf.
 "$cli" run "$here/ui-scripts/drafting-xref-site.json" --save "$work/site.mitcad" || exit 1

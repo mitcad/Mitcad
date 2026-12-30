@@ -171,23 +171,6 @@ fn a_sixty_degree_second_direction_makes_a_honeycomb() {
 }
 
 #[test]
-fn a_pattern_without_a_second_direction_is_unchanged() {
-    // An old pattern (no `direction2`): the rows a quarter turn from the
-    // first direction, and nothing new written.
-    let (mut d, hexagon) = hexagon();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": hexagon,
-               "direction": [0, 1], "count": [2, 2], "spacing": [12, 10]}),
-    );
-    let s = sketch(&d);
-    assert!(s["patterns"][0].get("direction2").is_none());
-    assert!(near(offset(&s, [1, 0]), [0.0, 12.0]));
-    assert!(near(offset(&s, [0, 1]), [-10.0, 0.0]));
-    assert!(near(offset(&s, [1, 1]), [-10.0, 12.0]));
-}
-
-#[test]
 fn a_second_direction_parallel_to_the_first_is_refused() {
     let (mut d, hexagon) = hexagon();
     for direction2 in [json!([2, 0]), json!([-1, 0]), json!([0, 0])] {

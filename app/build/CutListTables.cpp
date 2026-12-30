@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "TimberSections.hpp"
@@ -78,60 +79,161 @@ QString nestedText(const QJsonObject& row) {
   return parts.join(QStringLiteral("; "));
 }
 
-// A cut's angle (radians, as the replies give angles) in degrees: "45 deg",
-// or "0".
-QString angleText(const QJsonValue& angle) {
-  const double degrees = angle.toDouble() * 180.0 / kPi;
-  if (!angle.isDouble() || !std::isfinite(degrees) || std::abs(degrees) < 1e-6) {
-    return QStringLiteral("0");
+// An end by the name of its column and of the marks in the view; empty for
+// anything but `a`, `b`, `end_a` and `end_b`.
+QString endName(const QString& end) {
+  if (end == QStringLiteral("a") || end == QStringLiteral("end_a")) {
+    return QObject::tr("End A");
   }
-  return QStringLiteral("%1 deg").arg(QString::number(std::round(degrees * 10.0) / 10.0, 'g', 6));
+  return end == QStringLiteral("b") || end == QStringLiteral("end_b") ? QObject::tr("End B") : QString();
 }
 
-// An end of a cut part: "square", or "45 deg (x)".
-QString endText(const QJsonValue& value) {
-  const QJsonObject end = value.toObject();
-  const QString shown = angleText(end.value(QStringLiteral("angle")));
-  if (shown == QStringLiteral("0")) {
-    return QObject::tr("square");
-  }
-  const QString tilt = text(end, "tilt");
-  return tilt.isEmpty() ? shown : QStringLiteral("%1 (%2)").arg(shown, tilt);
+// A side of a part by the axis of the part it faces along, as Build's
+// Direction names one ("+X"): of the reply's `x+` or of a mount frame's name
+// (`side_x+`, `slot_x+_1`); empty for another name.
+QString sideName(const QString& side) {
+  static const QRegularExpression pattern(QStringLiteral("^(?:[a-z]+_)?([xy])([+-])(?:_[0-9]+)?$"));
+  const QRegularExpressionMatch match = pattern.match(side);
+  return match.hasMatch() ? match.captured(2) + match.captured(1).toUpper() : QString();
 }
 
-// The holes machined into a part: "D6.8 x 15 M8 at end_a" in a mm design,
-// the sizes in the design's unit in another. The cut list's are flat, {at,
-// diameter, depth, thread, connector}; build_edit's {end, hole: {...}}.
-QString machiningText(const QJsonValue& value, const LengthFormat& units) {
-  QStringList holes;
-  for (const QJsonValue& entry : value.toArray()) {
-    const QJsonObject item = entry.toObject();
-    // A joinery cut (mitcad#478): {kind, size, with}, "half_lap 148 x 24 x 148".
-    if (!text(item, "kind").isEmpty()) {
-      QStringList size;
-      for (const QJsonValue& side : item.value(QStringLiteral("size")).toArray()) {
-        size << listLengthText(side.toDouble(kNaN), units);
-      }
-      holes << QStringLiteral("%1 %2").arg(text(item, "kind"), size.join(QStringLiteral(" x "))).trimmed();
-      continue;
-    }
-    const QJsonObject hole = item.value(QStringLiteral("hole")).isObject() ? item.value(QStringLiteral("hole")).toObject() : item;
-    QString shown = QStringLiteral("D%1").arg(listLengthText(hole.value(QStringLiteral("diameter")).toDouble(kNaN), units));
-    const double depth = hole.value(QStringLiteral("depth")).toDouble(kNaN);
-    if (std::isfinite(depth)) {
-      shown += QStringLiteral(" x %1").arg(listLengthText(depth, units));
-    }
-    if (!text(hole, "thread").isEmpty()) {
-      shown += QLatin1Char(' ') + text(hole, "thread");
-    }
-    if (!text(item, "end").isEmpty()) {
-      shown += QObject::tr(" at end %1").arg(text(item, "end"));
-    } else if (!text(item, "at").isEmpty()) {
-      shown += QObject::tr(" at %1").arg(text(item, "at"));
-    }
-    holes << shown;
+// An end's cell: "45° about +X", or "square".
+QString endCell(const QJsonValue& cut) {
+  const QString shown = endCutText(cut);
+  return shown.isEmpty() ? QObject::tr("square") : shown;
+}
+
+// An end of a cut row, `end` a or b: a coped one by the angle to the member
+// it is cut to, one cut to a level base plate by the plate's angle
+// (mitcad#7286), another as `endCell` says.
+QString rowEndText(const QJsonObject& row, const QString& end) {
+  const auto angle = [&row, &end](const char* cut) {
+    return endCutText(QJsonObject{{QStringLiteral("angle"), row.value(QLatin1String(cut)).toObject().value(end)}});
+  };
+  if (const QString coped = angle("coped"); !coped.isEmpty()) {
+    return QObject::tr("Coped, %1").arg(coped);
   }
-  return holes.join(QStringLiteral("; "));
+  if (const QString level = angle("level"); !level.isEmpty()) {
+    return QObject::tr("Level plate, %1").arg(level);
+  }
+  return endCell(row.value(QStringLiteral("ends")).toObject().value(end));
+}
+
+// The mount frame a hole is on: `end_b` as the cut list gives it, and of
+// build_preview's `F2:mount(end_b)`.
+QString mountFrame(const QString& at) {
+  static const QRegularExpression mount(QStringLiteral("^[^:]*:mount\\((.*)\\)$"));
+  const QRegularExpressionMatch match = mount.match(at);
+  return match.hasMatch() ? match.captured(1) : at;
+}
+
+// The axis an end's cut turns about, of the reply's `x` or `-x`, as a hole's
+// side is written ("+X", "-X"); another text as it is.
+QString tiltAxis(const QString& tilt) {
+  static const QRegularExpression pattern(QStringLiteral("^([+-]?)([xyz])$"));
+  const QRegularExpressionMatch match = pattern.match(tilt);
+  if (!match.hasMatch()) {
+    return tilt;
+  }
+  return (match.captured(1).isEmpty() ? QStringLiteral("+") : match.captured(1)) + match.captured(2).toUpper();
+}
+
+// A joinery cut's visible name, of its `kind` (the model's joinery.rs,
+// spacing.rs, frames.rs and panel_joint.rs).
+QString joineryName(const QString& kind) {
+  if (kind == QStringLiteral("housing")) {
+    return QCoreApplication::translate("Joinery", "Housing");
+  }
+  if (kind == QStringLiteral("notch")) {
+    return QCoreApplication::translate("Joinery", "Notch");
+  }
+  if (kind == QStringLiteral("half_lap")) {
+    return QCoreApplication::translate("Joinery", "Half-lap");
+  }
+  if (kind == QStringLiteral("rip")) {
+    //: A board sawn along its length to a smaller width
+    return QCoreApplication::translate("Joinery", "Rip");
+  }
+  if (kind == QStringLiteral("birdsmouth")) {
+    //: The notch in a rafter where it rests on a wall
+    return QCoreApplication::translate("Joinery", "Birdsmouth");
+  }
+  if (kind == QStringLiteral("dado")) {
+    return QCoreApplication::translate("Joinery", "Dado");
+  }
+  if (kind == QStringLiteral("rabbet")) {
+    return QCoreApplication::translate("Joinery", "Rabbet");
+  }
+  if (kind == QStringLiteral("groove")) {
+    return QCoreApplication::translate("Joinery", "Groove");
+  }
+  if (kind == QStringLiteral("tongue")) {
+    //: The cut beside a tongue that leaves it standing on a panel's edge
+    return QCoreApplication::translate("Joinery", "Tongue");
+  }
+  // One a later version makes.
+  return QString(kind).replace(QLatin1Char('_'), QLatin1Char(' '));
+}
+
+// The unit after a size: " mm", " in"; none for the fractional texts, whose
+// lengths carry their marks.
+QString sizeUnit(const LengthFormat& units) {
+  return units.display == LengthDisplay::Decimal ? QLatin1Char(' ') + listLengthUnit(units) : QString();
+}
+
+// A hole machined into a part (mitcad#7472, mitcad#7783), the sizes in the
+// design's unit: "M8 Ø6.8 × 15.0 mm at End A" into an end, "Ø9.0 × 14.0 mm
+// from its +X side, 8.5 mm from End A" across the part. The cut list's holes
+// are flat, {at, diameter, depth, thread, connector, place}, and so are
+// build_preview's, without a place; build_parts' {end, hole: {...}}.
+QString machinedHoleText(const QJsonObject& item, const LengthFormat& units) {
+  const QJsonObject hole = item.value(QStringLiteral("hole")).isObject() ? item.value(QStringLiteral("hole")).toObject() : item;
+  const QJsonObject place = item.value(QStringLiteral("place")).toObject();
+  QString shown = holeText(hole, units);
+  const QJsonArray mouth = place.value(QStringLiteral("mouth")).toArray();
+  if (mouth.size() == 2) {
+    const QString size = holeSizeText(mouth.at(0).toDouble(kNaN), mouth.at(1).toDouble(kNaN), units);
+    shown = text(place, "style") == QStringLiteral("countersink") ? QObject::tr("%1, countersink %2").arg(shown, size)
+                                                                  : QObject::tr("%1, counterbore %2").arg(shown, size);
+  }
+  const bool across = !place.isEmpty() && text(place, "side") != QStringLiteral("end");
+  // The frame a hole without a place stands on says its end or its side.
+  const QString at = mountFrame(text(item, "at"));
+  const QString side = sideName(across ? text(place, "side") : at);
+  if (!side.isEmpty()) {
+    //: %1 is a hole ("Ø4.5 mm through"), %2 the axis of the profile that the side faces along ("+X")
+    shown = QObject::tr("%1 from its %2 side").arg(shown, side);
+  }
+  if (across) {
+    const QString distance =
+        keptOnOneLine(listLengthWithUnit(place.value(QStringLiteral("from_end")).toDouble(kNaN), units));
+    //: %1 is a hole and its side, %2 a length, %3 "End A" or "End B"
+    return QObject::tr("%1, %2 from %3").arg(shown, distance, endName(text(place, "end")));
+  }
+  const QString named = place.isEmpty() ? text(item, "end") : text(place, "end");
+  const QString end = endName(named.isEmpty() ? at : named);
+  //: %1 is a hole's size, %2 "End A" or "End B"
+  return end.isEmpty() ? shown : QObject::tr("%1 at %2").arg(shown, end);
+}
+
+// How an end of a cut part is ordered with its holes (mitcad#7472): the
+// supplier's code, then the holes it does not cover, which are the user's
+// own work; empty for an end without holes.
+QString endCodeText(const QJsonObject& row, const QString& end, const LengthFormat& units) {
+  const QJsonObject code = row.value(QStringLiteral("codes")).toObject().value(end).toObject();
+  QStringList cells;
+  if (!text(code, "code").isEmpty()) {
+    cells << text(code, "code");
+  }
+  const QJsonArray machining = row.value(QStringLiteral("machining")).toArray();
+  QStringList own;
+  for (const QJsonValue& index : code.value(QStringLiteral("own")).toArray()) {
+    own << machinedHoleText(machining.at(index.toInt()).toObject(), units);
+  }
+  if (!own.isEmpty()) {
+    cells << QObject::tr("own work: %1").arg(own.join(QStringLiteral("; ")));
+  }
+  return cells.join(QStringLiteral("; "));
 }
 
 // The running length of timber given in metres: metres with three
@@ -155,9 +257,9 @@ QString smallAreaText(const QJsonValue& area, const LengthFormat& units, int mil
   return imperialLists(units) ? fixed(area, 3, kSquareMillimetresPerSquareInch) : fixed(area, millimetreDecimals);
 }
 
-// A timber section's actual size, thickness first: "38.1x88.9" in a mm
-// design (as before), "1.5x3.5" in an inch one, `1 1/2" x 3 1/2"` in
-// fractional inches.
+// A timber section's actual size, thickness first, its spaces nonbreaking:
+// "38.1 × 88.9" in a mm design, "1.5 × 3.5" in an inch one, `1 1/2" × 3
+// 1/2"` in fractional inches. The header names the unit.
 QString actualText(const QJsonValue& value, const LengthFormat& units) {
   if (millimetreLists(units)) {
     return sectionText(value);
@@ -168,8 +270,7 @@ QString actualText(const QJsonValue& value, const LengthFormat& units) {
   if (!std::isfinite(width) || !std::isfinite(height)) {
     return QString();
   }
-  const QString separator = units.display == LengthDisplay::Decimal ? QStringLiteral("x") : QStringLiteral(" x ");
-  return listLengthText(height, units) + separator + listLengthText(width, units);
+  return keptOnOneLine(QStringLiteral("%1 × %2").arg(listLengthText(height, units), listLengthText(width, units)));
 }
 
 // A cut row's timber columns (mitcad#478; reference/build.md, "BUILD: timber
@@ -269,6 +370,63 @@ QString listLengthWithUnit(double millimetres, const LengthFormat& units) {
   return shown + QLatin1Char(' ') + listLengthUnit(units);
 }
 
+QString holeSizeText(double diameter, double depth, const LengthFormat& units) {
+  QString size = QStringLiteral("Ø%1").arg(listLengthText(diameter, units));
+  if (std::isfinite(depth)) {
+    size += QStringLiteral(" × %1").arg(listLengthText(depth, units));
+  }
+  return keptOnOneLine(size + sizeUnit(units));
+}
+
+QString holeText(const QJsonObject& hole, const LengthFormat& units) {
+  // A hole with a place says there whether it goes through.
+  const QJsonObject place = hole.value(QStringLiteral("place")).toObject();
+  const QJsonValue depth = hole.value(QStringLiteral("depth"));
+  const bool through = place.isEmpty() ? !depth.isDouble() : place.value(QStringLiteral("through")).toBool();
+  QString shown =
+      holeSizeText(hole.value(QStringLiteral("diameter")).toDouble(kNaN), through ? kNaN : depth.toDouble(kNaN), units);
+  if (!text(hole, "thread").isEmpty()) {
+    shown = text(hole, "thread") + QLatin1Char(' ') + shown;
+  }
+  //: %1 is a hole's size: "Ø4.5 mm through"
+  return through ? QObject::tr("%1 through").arg(shown) : shown;
+}
+
+QString joineryText(const QJsonObject& cut, const LengthFormat& units) {
+  QStringList sides;
+  for (const QJsonValue& side : cut.value(QStringLiteral("size")).toArray()) {
+    sides << listLengthText(side.toDouble(kNaN), units);
+  }
+  sides.removeAll(QString());
+  const QString name = joineryName(text(cut, "kind"));
+  return sides.isEmpty()
+             ? name
+             : QStringLiteral("%1 %2").arg(name, keptOnOneLine(sides.join(QStringLiteral(" × ")) + sizeUnit(units)));
+}
+
+QString machiningText(const QJsonValue& machining, const LengthFormat& units, const QString& separator) {
+  QStringList shown;
+  for (const QJsonValue& value : machining.toArray()) {
+    const QJsonObject item = value.toObject();
+    // A joinery cut (mitcad#478) has its kind, a hole has none.
+    shown << (text(item, "kind").isEmpty() ? machinedHoleText(item, units) : joineryText(item, units));
+  }
+  return shown.join(separator);
+}
+
+QString endCutText(const QJsonValue& cut) {
+  const QJsonObject end = cut.toObject();
+  // Radians, as the replies give angles.
+  const double degrees = end.value(QStringLiteral("angle")).toDouble(kNaN) * 180.0 / kPi;
+  if (!std::isfinite(degrees) || std::abs(degrees) < 1e-6) {
+    return QString();
+  }
+  const QString angle = QString::number(std::round(degrees * 10.0) / 10.0, 'g', 6) + QStringLiteral("°");
+  const QString tilt = text(end, "tilt");
+  //: An end's cut: %1 is its angle ("45°"), %2 the axis of the profile it turns about ("+X")
+  return tilt.isEmpty() ? angle : QObject::tr("%1 about %2").arg(angle, tiltAxis(tilt));
+}
+
 QString listMassText(const QJsonValue& kilograms, const LengthFormat& units) {
   return imperialLists(units) ? fixed(kilograms, 3, kKilogramsPerPound) : fixed(kilograms, 3);
 }
@@ -335,15 +493,23 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
   const bool frames = std::any_of(answerRows.begin(), answerRows.end(), [](const QJsonValue& value) {
     return !value.toObject().value(QStringLiteral("frame")).toString().isEmpty();
   });
+  // The supplier's codes for the ends' holes (mitcad#7472): their columns
+  // only when a part has holes at an end.
+  const bool coded = std::any_of(answerRows.begin(), answerRows.end(), [](const QJsonValue& value) {
+    const QJsonObject codes = value.toObject().value(QStringLiteral("codes")).toObject();
+    return codes.value(QStringLiteral("a")).isObject() || codes.value(QStringLiteral("b")).isObject();
+  });
+  if (coded) {
+    rows.columns << QObject::tr("Code at End A") << QObject::tr("Code at End B");
+  }
   if (frames) {
     rows.columns << QObject::tr("Frame");
   }
   for (const QJsonValue& value : answerRows) {
     const QJsonObject row = value.toObject();
-    const QJsonObject ends = row.value(QStringLiteral("ends")).toObject();
     QStringList cells{countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
                       listLengthText(lengthOf(row.value(QStringLiteral("length"))), units),
-                      endText(ends.value(QStringLiteral("a"))), endText(ends.value(QStringLiteral("b"))),
+                      rowEndText(row, QStringLiteral("a")), rowEndText(row, QStringLiteral("b")),
                       machiningText(row.value(QStringLiteral("machining")), units),
                       countText(row.value(QStringLiteral("features"))), text(row, "supplier"),
                       text(row, "part_number"), listMassText(row.value(QStringLiteral("mass")), units)};
@@ -352,6 +518,9 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
     }
     if (profiled) {
       cells << boardCells(row, units);
+    }
+    if (coded) {
+      cells << endCodeText(row, QStringLiteral("a"), units) << endCodeText(row, QStringLiteral("b"), units);
     }
     if (frames) {
       cells << text(row, "frame");
@@ -465,11 +634,14 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
     other.rows.append(cells);
   }
   QVector<ListTable> tables{rows, stock, other};
-  // End caps' plates (mitcad#2243): a fourth table, only when the design
-  // has them.
+  // End caps' plates (mitcad#2243) and the frames' plates with their holes
+  // (mitcad#7286): a fourth table, only when the design has them.
   const QJsonArray plates = answer.value(QStringLiteral("plates")).toArray();
   if (!plates.isEmpty()) {
-    ListTable plate{QObject::tr("End Cap Plates"),
+    const bool framed = std::any_of(plates.begin(), plates.end(), [](const QJsonValue& value) {
+      return value.toObject().value(QStringLiteral("frame")).toBool();
+    });
+    ListTable plate{framed ? QObject::tr("Plates") : QObject::tr("End Cap Plates"),
                     {QObject::tr("Quantity"), QObject::tr("Plate"),
                      lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Width (mm)"),
                                   QT_TRANSLATE_NOOP("QObject", "Width (%1)")),
@@ -482,14 +654,21 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
                                 QT_TRANSLATE_NOOP("QObject", "Mass Each (%1)"))},
                     {}};
     plate.nameColumn = 1;
+    if (framed) {
+      plate.columns << QObject::tr("Holes");
+    }
     for (const QJsonValue& value : plates) {
       const QJsonObject row = value.toObject();
-      plate.rows.append({countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
+      QStringList cells{countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
                          listLengthText(lengthOf(row.value(QStringLiteral("width"))), units),
                          listLengthText(lengthOf(row.value(QStringLiteral("height"))), units),
                          listLengthText(lengthOf(row.value(QStringLiteral("thickness"))), units),
                          smallAreaText(QJsonValue(row.value(QStringLiteral("area")).toDouble()), units, 1),
-                         text(row, "material"), listMassText(row.value(QStringLiteral("mass")), units)});
+                         text(row, "material"), listMassText(row.value(QStringLiteral("mass")), units)};
+      if (framed) {
+        cells << text(row, "holes");
+      }
+      plate.rows.append(cells);
     }
     tables.append(plate);
   }
@@ -520,16 +699,6 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
       const QJsonObject row = value.toObject();
       const QJsonObject material = row.value(QStringLiteral("material")).toObject();
       const QString species = text(material, "species");
-      QStringList joinery;
-      for (const QJsonValue& cut : row.value(QStringLiteral("machining")).toArray()) {
-        const QJsonObject item = cut.toObject();
-        QStringList size;
-        for (const QJsonValue& v : item.value(QStringLiteral("size")).toArray()) {
-          size << listLengthText(v.toDouble(), units);
-        }
-        joinery << QStringLiteral("%1 %2").arg(text(item, "kind").replace(QLatin1Char('_'), QLatin1Char(' ')),
-                                               size.join(QStringLiteral(" x ")));
-      }
       const QString grain = text(row, "grain") == QStringLiteral("height") ? QObject::tr("Along height")
                                                                            : QObject::tr("Along width");
       // Its edge banding (mitcad#2604, step 5): the banded edges, the
@@ -546,22 +715,25 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
           edges << (name.startsWith(QStringLiteral("height")) ? QObject::tr("Height %1").arg(number)
                                                                : QObject::tr("Width %1").arg(number));
         }
-        const double banded =row.value(QStringLiteral("banding_length")).toDouble();
+        const double banded = row.value(QStringLiteral("banding_length")).toDouble();
         const QString bandLength = imperial ? QString::number(banded / kMillimetresPerFoot, 'f', 2) + QStringLiteral(" ft")
                                             : QString::number(banded / 1000.0, 'f', 2) + QStringLiteral(" m");
         bands = QObject::tr("%1; %2 thick; %3")
                     .arg(edges.join(QStringLiteral(", ")),
-                         listLengthWithUnit(banding.value(QStringLiteral("thickness")).toDouble(), units), bandLength);
-        beforeBanding =
-            QStringLiteral("%1 x %2").arg(listLengthText(row.value(QStringLiteral("cut_width")).toDouble(), units),
-                                          listLengthText(row.value(QStringLiteral("cut_height")).toDouble(), units));
+                         keptOnOneLine(listLengthWithUnit(banding.value(QStringLiteral("thickness")).toDouble(), units)),
+                         keptOnOneLine(bandLength));
+        // The header names the unit.
+        beforeBanding = keptOnOneLine(
+            QStringLiteral("%1 × %2").arg(listLengthText(row.value(QStringLiteral("cut_width")).toDouble(), units),
+                                          listLengthText(row.value(QStringLiteral("cut_height")).toDouble(), units)));
       }
       sheet.rows.append({countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
                          listLengthText(lengthOf(row.value(QStringLiteral("width"))), units),
                          listLengthText(lengthOf(row.value(QStringLiteral("height"))), units),
                          listLengthText(lengthOf(row.value(QStringLiteral("thickness"))), units), grain,
                          species.isEmpty() ? text(material, "product") : species,
-                         joinery.join(QStringLiteral(", ")), bands, beforeBanding,
+                         machiningText(row.value(QStringLiteral("machining")), units, QStringLiteral(", ")), bands,
+                         beforeBanding,
                          largeAreaText(QJsonValue(row.value(QStringLiteral("area")).toDouble()), units),
                          imperial ? fixed(QJsonValue(row.value(QStringLiteral("volume")).toDouble()), 3,
                                           kCubicMetresPerCubicFoot)

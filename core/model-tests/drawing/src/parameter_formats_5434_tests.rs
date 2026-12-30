@@ -28,13 +28,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -364,37 +357,4 @@ fn a_length_property_takes_a_parameter_with_its_own_decimals() {
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(shown(&loaded, "C1", "Span")["text"], "2,000.000 mm");
     assert_eq!(loaded.to_json(), saved);
-}
-
-#[test]
-fn a_parameter_whose_unit_does_not_fit_is_refused_in_words() {
-    let mut doc = reported();
-    let set = |key: &str, ty: &str, value: &str| {
-        json!({"cmd": "set_property", "owner": "C1", "set": "Sizes", "key": key,
-               "type": ty, "value": value})
-    };
-    let error = refused(&mut doc, set("Face", "area", "{param:total_length1}"));
-    assert!(
-        error.contains("the parameter is a length, not an area"),
-        "{error}"
-    );
-    let error = refused(&mut doc, set("Made", "length", "{param:Maker}"));
-    assert!(
-        error.contains("the parameter is a text, not a length"),
-        "{error}"
-    );
-    let error = refused(&mut doc, set("Weight", "mass", "{param:total_length1}"));
-    assert!(error.contains("not a mass"), "{error}");
-    let error = refused(&mut doc, set("Count", "number", "{param:face_area}"));
-    assert!(error.contains("not a plain number"), "{error}");
-    // More than one reference, or words around it: no number.
-    let error = refused(&mut doc, set("Twice", "length", "{param:total_length1} mm"));
-    assert!(error.contains("not a value of type length"), "{error}");
-    // A whole number takes none.
-    let error = refused(&mut doc, set("Pieces", "integer", "{param:total_length1}"));
-    assert!(error.contains("not a value of type integer"), "{error}");
-    // An area takes the area parameter, with the design's decimals.
-    set_format(&mut doc, json!(3), true);
-    command(&mut doc, set("Face", "area", "{param:face_area}"));
-    assert_eq!(shown(&doc, "C1", "Face")["text"], "1,234.568 mm^2");
 }

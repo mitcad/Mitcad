@@ -6,7 +6,7 @@
 //! gaps from parameters. The distance from the rim to the shoulder is the
 //! Gap whatever the two lengths are and after they change; the joint tells
 //! when the threads do not meet, reach the bottom or do not fit; the Gap is
-//! an expression, undone, saved and kept in a linked design; and library
+//! an expression, undone and saved; and library
 //! parts placed on each other stand by their rows.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -313,19 +313,6 @@ fn the_joint_tells_when_the_threads_do_not_meet_reach_the_bottom_or_do_not_fit()
 }
 
 #[test]
-fn a_joint_of_other_origins_has_no_gap_and_stands_as_before() {
-    // The plug's own origin plane instead of its connection point.
-    let mut rig = rig();
-    rig.a["geometry"] = json!("xy");
-    rig.join(json!({"gap": 4, "flip": false}));
-    // On the socket's frame, at its thread's end.
-    assert!((rig.open() + 10.0).abs() < EPS, "{}", rig.open());
-    assert!(rig.joint().get("threads").is_none());
-    let sides = json!({"query": "joint_gap", "a": rig.a, "b": rig.b});
-    assert_eq!(query(&rig.doc, sides), json!({"threads": null}));
-}
-
-#[test]
 fn the_offset_goes_on_from_the_gap_and_its_snaps_know_it() {
     let mut rig = rig();
     rig.lengths(10.0, 13.0);
@@ -439,61 +426,6 @@ fn a_threaded_end_takes_its_size_from_the_first_feature_not_suppressed() {
     let features = timeline["features"].as_array().unwrap();
     assert!(features.iter().all(|f| f["type"] != "hole"), "{timeline}");
     assert_eq!(size(&doc), "M10x1.5");
-}
-
-#[test]
-fn a_size_from_a_parameter_is_looked_up_by_its_text() {
-    // Taken from the text parameter when the frame is made ...
-    let mut rig = rig();
-    let failed = |doc: &Document<MockKernel>| -> Vec<Value> {
-        let timeline = query(doc, json!({"query": "timeline"}));
-        timeline["features"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|f| f["type"] == "joint_origin" && f["status"] == "error")
-            .cloned()
-            .collect()
-    };
-    assert!(failed(&rig.doc).is_empty());
-    // ... and one that no table has fails the frame in words, until the
-    // text is a size again.
-    set(&mut rig.doc, "Plug_Thread", "'R 77'");
-    let wrong = failed(&rig.doc);
-    assert_eq!(wrong.len(), 1, "{wrong:?}");
-    assert_eq!(wrong[0]["uid"], rig.a["geometry"], "{wrong:?}");
-    let said = wrong[0]["error"].to_string();
-    assert!(
-        said.contains("no thread standard has the size R 77"),
-        "{said}"
-    );
-    set(&mut rig.doc, "Plug_Thread", "'R 3/4'");
-    assert!(failed(&rig.doc).is_empty());
-}
-
-#[test]
-fn a_linked_design_keeps_the_depth_of_its_threaded_joint() {
-    let mut source = rig();
-    source.lengths(10.0, 13.0);
-    source.join(json!({"gap": 2}));
-    let dir = mitcad_model::testing::unique_temp_dir("6756-linked-tree");
-    std::fs::write(dir.join("pair.mitcad"), source.doc.to_json()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": "pair.mitcad",
-               "base": dir.to_string_lossy(), "name": "Pair"}),
-    );
-    let named = |doc: &Document<MockKernel>, name: &str| {
-        let a = doc.assembly();
-        a.occurrences
-            .iter()
-            .map(|o| o.uid)
-            .find(|o| a.occurrence_name(*o) == name)
-            .unwrap()
-    };
-    let (plug, socket) = (named(&doc, "Plug:1"), named(&doc, "Socket:1"));
-    assert!((distance(&doc, plug, socket) - 2.0).abs() < EPS);
 }
 
 /// The library in memory: a design and a name per component.

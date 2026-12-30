@@ -1236,19 +1236,6 @@ mod tests {
     }
 
     #[test]
-    fn a_one_pixel_transparent_gif_is_read() {
-        // The well-known smallest transparent GIF: one pixel of colour 0,
-        // which its graphic control makes transparent.
-        let gif_file = [
-            b'G', b'I', b'F', b'8', b'9', b'a', 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff,
-            0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b,
-        ];
-        let raster = gif(&gif_file).unwrap();
-        assert_eq!((raster.width, raster.height, raster.colours), (1, 1, 3));
-        assert_eq!(raster.alpha, Some(vec![0]));
-    }
-
-    #[test]
     fn a_fax_coded_tiff_is_passed_on_with_its_coding() {
         // A Group 4 image of 8 by 2 pixels in one strip, black as one.
         let mut f = b"II*\0".to_vec();

@@ -908,6 +908,57 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>CamPanelTabs</name>
+    <message>
+        <source>Geometry</source>
+        <translation>Géométrie</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Outil</translation>
+    </message>
+    <message>
+        <source>Heights</source>
+        <translation>Hauteurs</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Passes</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Mouvements</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Pièce</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>Brut</translation>
+    </message>
+    <message>
+        <source>Zero</source>
+        <translation>Origine pièce</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programme</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>Exemplaires</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+</context>
+<context>
     <name>CamPlayer</name>
     <message numerus="yes">
         <source>+ %n tool change(s)</source>
@@ -1231,6 +1282,10 @@ m/min</translation>
         <translation>À travers la paroi</translation>
     </message>
     <message>
+        <source>Bend End</source>
+        <translation>Fin du pli</translation>
+    </message>
+    <message>
         <source>Along Face</source>
         <translation>Le long de la face</translation>
     </message>
@@ -1417,6 +1472,10 @@ m/min</translation>
     <message>
         <source>Corrugated polypropylene 5 mm</source>
         <translation>Polypropylène alvéolaire 5 mm</translation>
+    </message>
+    <message>
+        <source>Cope: cut to the outer surface of the component it meets</source>
+        <translation>Grugeage&#xa0;: coupé à la surface extérieure du composant rencontré</translation>
     </message>
     <message>
         <source>As Edge Cells</source>
@@ -1607,6 +1666,14 @@ m/min</translation>
         <translation>Selon un vecteur</translation>
     </message>
     <message>
+        <source>New Bodies</source>
+        <translation>Nouveaux corps</translation>
+    </message>
+    <message>
+        <source>New Components</source>
+        <translation>Nouveaux composants</translation>
+    </message>
+    <message>
         <source>One Side</source>
         <translation>Un côté</translation>
     </message>
@@ -1775,6 +1842,50 @@ m/min</translation>
         <translation>Δz</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>Envergure</translation>
+    </message>
+    <message>
+        <source>Planform area</source>
+        <translation>Surface en plan</translation>
+    </message>
+    <message>
+        <source>Aspect ratio</source>
+        <translation>Allongement</translation>
+    </message>
+    <message>
+        <source>Mean aerodynamic chord</source>
+        <translation>Corde aérodynamique moyenne</translation>
+    </message>
+    <message>
+        <source>Number of ribs</source>
+        <translation>Nombre de nervures</translation>
+    </message>
+    <message>
+        <source>Total spar length</source>
+        <translation>Longueur totale des longerons</translation>
+    </message>
+    <message>
+        <source>Structure volume</source>
+        <translation>Volume de la structure</translation>
+    </message>
+    <message>
+        <source>Structure mass</source>
+        <translation>Masse de la structure</translation>
+    </message>
+    <message>
+        <source>Center of gravity X</source>
+        <translation>Centre de gravité X</translation>
+    </message>
+    <message>
+        <source>Center of gravity Y</source>
+        <translation>Centre de gravité Y</translation>
+    </message>
+    <message>
+        <source>Center of gravity Z</source>
+        <translation>Centre de gravité Z</translation>
+    </message>
+    <message>
         <source>Fit to Extent</source>
         <translation>Ajuster à l&apos;étendue</translation>
     </message>
@@ -1903,8 +2014,72 @@ m/min</translation>
         <translation>Baguette</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>Platine de base</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Platine d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Éclisse</translation>
+    </message>
+    <message>
+        <source>Gusset</source>
+        <translation>Gousset</translation>
+    </message>
+    <message>
+        <source>Overhang</source>
+        <translation>Débord</translation>
+    </message>
+    <message>
+        <source>Width and Depth</source>
+        <translation>Largeur et profondeur</translation>
+    </message>
+    <message>
         <source>Chamfer</source>
         <translation>Chanfrein</translation>
+    </message>
+    <message>
+        <source>Square to the design&apos;s up direction</source>
+        <translation>Perpendiculaire à la direction vers le haut de la conception</translation>
+    </message>
+    <message>
+        <source>Parallel to a plane</source>
+        <translation>Parallèle à un plan</translation>
+    </message>
+    <message>
+        <source>Along the Depth</source>
+        <translation>Le long de la profondeur</translation>
+    </message>
+    <message>
+        <source>Tips Cut Off</source>
+        <translation>Pointes coupées</translation>
+    </message>
+    <message>
+        <source>Flush with One Side</source>
+        <translation>Affleurant à un côté</translation>
+    </message>
+    <message>
+        <source>Flush with the Other Side</source>
+        <translation>Affleurant à l&apos;autre côté</translation>
+    </message>
+    <message>
+        <source>2</source>
+        <translation>2</translation>
+    </message>
+    <message>
+        <source>4</source>
+        <translation>4</translation>
+    </message>
+    <message>
+        <source>6</source>
+        <translation>6</translation>
+    </message>
+    <message>
+        <source>8</source>
+        <translation>8</translation>
     </message>
     <message>
         <source>Through</source>
@@ -2011,22 +2186,6 @@ m/min</translation>
         <translation>90°</translation>
     </message>
     <message>
-        <source>About x</source>
-        <translation>Autour de x</translation>
-    </message>
-    <message>
-        <source>About x, the other way</source>
-        <translation>Autour de x, en sens inverse</translation>
-    </message>
-    <message>
-        <source>About y</source>
-        <translation>Autour de y</translation>
-    </message>
-    <message>
-        <source>About y, the other way</source>
-        <translation>Autour de y, en sens inverse</translation>
-    </message>
-    <message>
         <source>Along −X</source>
         <translation>Selon −X</translation>
     </message>
@@ -2083,8 +2242,48 @@ m/min</translation>
         <translation>Un alésage</translation>
     </message>
     <message>
+        <source>On a plane</source>
+        <translation>Sur un plan</translation>
+    </message>
+    <message>
+        <source>Face normal</source>
+        <translation>Normale à la face</translation>
+    </message>
+    <message>
+        <source>Auto: to a picked face</source>
+        <translation>Auto&#xa0;: jusqu&apos;à une face désignée</translation>
+    </message>
+    <message>
+        <source>Match target</source>
+        <translation>Comme la cible</translation>
+    </message>
+    <message>
+        <source>On a member or plane</source>
+        <translation>Sur un élément ou un plan</translation>
+    </message>
+    <message>
+        <source>Two points</source>
+        <translation>Deux points</translation>
+    </message>
+    <message>
+        <source>Along an edge</source>
+        <translation>Le long d&apos;une arête</translation>
+    </message>
+    <message>
+        <source>Floor or ceiling</source>
+        <translation>Plancher ou plafond</translation>
+    </message>
+    <message>
+        <source>Roof</source>
+        <translation>Toit</translation>
+    </message>
+    <message>
         <source>Each Slot</source>
         <translation>Chaque rainure</translation>
+    </message>
+    <message>
+        <source>Cope</source>
+        <translation>Grugeage</translation>
     </message>
     <message>
         <source>Auto: through</source>
@@ -2189,10 +2388,6 @@ m/min</translation>
     <message>
         <source>First wall</source>
         <translation>Première paroi</translation>
-    </message>
-    <message>
-        <source>Through profile</source>
-        <translation>À travers le profilé</translation>
     </message>
     <message>
         <source>Auto: from the hole</source>
@@ -2865,6 +3060,10 @@ m/min</translation>
     <message>
         <source>Bodies</source>
         <translation>Corps</translation>
+    </message>
+    <message>
+        <source>Build Operations</source>
+        <translation>Opérations de Construction</translation>
     </message>
     <message>
         <source>Sketch Curves and Points</source>
@@ -5123,6 +5322,18 @@ m/min</translation>
         <translation>Par plan</translation>
     </message>
     <message>
+        <source>Off the Holes</source>
+        <translation>Hors des trous</translation>
+    </message>
+    <message>
+        <source>This Occurrence Only</source>
+        <translation>Cette occurrence seulement</translation>
+    </message>
+    <message>
+        <source>All Occurrences</source>
+        <translation>Toutes les occurrences</translation>
+    </message>
+    <message>
         <source>M3</source>
         <translation>M3</translation>
     </message>
@@ -5245,10 +5456,6 @@ m/min</translation>
     <message>
         <source>Blue to Violet</source>
         <translation>Bleu à violet</translation>
-    </message>
-    <message>
-        <source>Green to Red</source>
-        <translation>Vert à rouge</translation>
     </message>
     <message>
         <source>Von Mises stress</source>
@@ -5455,6 +5662,18 @@ m/min</translation>
         <translation>Thermique</translation>
     </message>
     <message>
+        <source>Traffic Palette</source>
+        <translation>Palette feux tricolores</translation>
+    </message>
+    <message>
+        <source>Rainbow Palette</source>
+        <translation>Palette arc-en-ciel</translation>
+    </message>
+    <message>
+        <source>Purple to Yellow Palette</source>
+        <translation>Palette violet à jaune</translation>
+    </message>
+    <message>
         <source>Thermal Stress</source>
         <translation>Thermomécanique</translation>
     </message>
@@ -5489,6 +5708,10 @@ m/min</translation>
     <message>
         <source>Drop Test</source>
         <translation>Essai de chute</translation>
+    </message>
+    <message>
+        <source>Loudspeaker</source>
+        <translation>Enceinte</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5569,6 +5792,10 @@ m/min</translation>
     <message>
         <source>Found from the bodies</source>
         <translation>Trouvé d&apos;après les corps</translation>
+    </message>
+    <message>
+        <source>A wing that is gone</source>
+        <translation>Une aile disparue</translation>
     </message>
     <message>
         <source>Lift left before the stall</source>
@@ -6036,6 +6263,50 @@ m/min</translation>
         <translation>Biseauté</translation>
     </message>
     <message>
+        <source>Guided</source>
+        <translation>Guidé</translation>
+    </message>
+    <message>
+        <source>Winglet</source>
+        <translation>Ailette</translation>
+    </message>
+    <message>
+        <source>Same as Last Station</source>
+        <translation>Identique à la dernière station</translation>
+    </message>
+    <message>
+        <source>Sketch Profile</source>
+        <translation>Profil d&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Break</source>
+        <translation>Cassure</translation>
+    </message>
+    <message>
+        <source>Constant Pitch</source>
+        <translation>Pas constant</translation>
+    </message>
+    <message>
+        <source>Blade Angles</source>
+        <translation>Angles de pale</translation>
+    </message>
+    <message>
+        <source>Ellipse</source>
+        <translation>Ellipse</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>Profil aérodynamique</translation>
+    </message>
+    <message>
+        <source>Share of Radius</source>
+        <translation>Proportion du rayon</translation>
+    </message>
+    <message>
+        <source>Same as Propeller</source>
+        <translation>Identique à l&apos;hélice</translation>
+    </message>
+    <message>
         <source>Elliptical</source>
         <translation>Elliptique</translation>
     </message>
@@ -6046,6 +6317,22 @@ m/min</translation>
     <message>
         <source>Pointed</source>
         <translation>Pointu</translation>
+    </message>
+    <message>
+        <source>Custom Position</source>
+        <translation>Position personnalisée</translation>
+    </message>
+    <message>
+        <source>Joined Solid</source>
+        <translation>Solide joint</translation>
+    </message>
+    <message>
+        <source>Hub and Blades</source>
+        <translation>Moyeu et pales</translation>
+    </message>
+    <message>
+        <source>Single Blade</source>
+        <translation>Pale seule</translation>
     </message>
     <message>
         <source>Half Wing</source>
@@ -6456,6 +6743,10 @@ m/min</translation>
         <translation>Longerons seuls</translation>
     </message>
     <message>
+        <source>Without Skins</source>
+        <translation>Sans revêtements</translation>
+    </message>
+    <message>
         <source>Selected Panel</source>
         <translation>Panneau sélectionné</translation>
     </message>
@@ -6578,6 +6869,278 @@ m/min</translation>
     <message>
         <source>Times the Thickness</source>
         <translation>Fois l&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Fitted to the Wing</source>
+        <translation>Ajusté à l&apos;aile</translation>
+    </message>
+    <message>
+        <source>Along the Span</source>
+        <translation>Le long de l&apos;envergure</translation>
+    </message>
+    <message>
+        <source>Along the Chord</source>
+        <translation>Le long de la corde</translation>
+    </message>
+    <message>
+        <source>Sheeting</source>
+        <translation>Coffrage</translation>
+    </message>
+    <message>
+        <source>Hollow Shell</source>
+        <translation>Coque creuse</translation>
+    </message>
+    <message>
+        <source>Both Surfaces</source>
+        <translation>Extrados et intrados</translation>
+    </message>
+    <message>
+        <source>At a Spar</source>
+        <translation>À un longeron</translation>
+    </message>
+    <message>
+        <source>Rounded Rectangle</source>
+        <translation>Rectangle arrondi</translation>
+    </message>
+    <message>
+        <source>Along the Rib</source>
+        <translation>Le long de la nervure</translation>
+    </message>
+    <message>
+        <source>All Groups</source>
+        <translation>Tous les groupes</translation>
+    </message>
+    <message>
+        <source>Chosen Groups</source>
+        <translation>Groupes choisis</translation>
+    </message>
+    <message>
+        <source>Angled</source>
+        <translation>Coudé</translation>
+    </message>
+    <message>
+        <source>Aileron</source>
+        <translation>Aileron</translation>
+    </message>
+    <message>
+        <source>Flap</source>
+        <translation>Volet</translation>
+    </message>
+    <message>
+        <source>One Joint</source>
+        <translation>Un seul joint</translation>
+    </message>
+    <message>
+        <source>Whole Frame</source>
+        <translation>Ossature entière</translation>
+    </message>
+    <message>
+        <source>From the Wall</source>
+        <translation>Selon la paroi</translation>
+    </message>
+    <message>
+        <source>Wool</source>
+        <translation>Laine</translation>
+    </message>
+    <message>
+        <source>Foam</source>
+        <translation>Mousse</translation>
+    </message>
+    <message>
+        <source>Felt</source>
+        <translation>Feutre</translation>
+    </message>
+    <message>
+        <source>Other Material</source>
+        <translation>Autre matériau</translation>
+    </message>
+    <message>
+        <source>In the Open</source>
+        <translation>En plein air</translation>
+    </message>
+    <message>
+        <source>On a Large Floor</source>
+        <translation>Sur un grand sol</translation>
+    </message>
+    <message>
+        <source>Against a Large Wall</source>
+        <translation>Contre un grand mur</translation>
+    </message>
+    <message>
+        <source>On a Floor and Against a Wall</source>
+        <translation>Sur un sol et contre un mur</translation>
+    </message>
+    <message>
+        <source>Its Whole Bottom</source>
+        <translation>Tout son fond</translation>
+    </message>
+    <message>
+        <source>By the Free Memory</source>
+        <translation>Selon la mémoire libre</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>Directe</translation>
+    </message>
+    <message>
+        <source>Iterative</source>
+        <translation>Itérative</translation>
+    </message>
+    <message>
+        <source>Where the Driver Looks</source>
+        <translation>Là où vise le haut-parleur</translation>
+    </message>
+    <message>
+        <source>As Set Before</source>
+        <translation>Comme défini auparavant</translation>
+    </message>
+    <message>
+        <source>Low-Pass</source>
+        <translation>Passe-bas</translation>
+    </message>
+    <message>
+        <source>High-Pass</source>
+        <translation>Passe-haut</translation>
+    </message>
+    <message>
+        <source>Band-Pass</source>
+        <translation>Passe-bande</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Réduction de niveau</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Correction d&apos;impédance</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>Correction de résonance</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>Réjecteur</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Polarité inversée</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Passe-bas actif</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Passe-haut actif</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Gain actif</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>Retard actif</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Égaliseur actif</translation>
+    </message>
+    <message>
+        <source>Butterworth</source>
+        <translation>Butterworth</translation>
+    </message>
+    <message>
+        <source>Linkwitz–Riley</source>
+        <translation>Linkwitz–Riley</translation>
+    </message>
+    <message>
+        <source>Bessel</source>
+        <translation>Bessel</translation>
+    </message>
+    <message>
+        <source>Peak</source>
+        <translation>Pic</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Plateau bas</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Plateau haut</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Réponse de la caisse</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>Air et parois</translation>
+    </message>
+    <message>
+        <source>Radiation</source>
+        <translation>Rayonnement</translation>
+    </message>
+    <message>
+        <source>Choose a driver group</source>
+        <translation>Choisissez une voie</translation>
+    </message>
+    <message>
+        <source>Sold: E12</source>
+        <translation>Du commerce&#xa0;: E12</translation>
+    </message>
+    <message>
+        <source>Sold: E24</source>
+        <translation>Du commerce&#xa0;: E24</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>Haut-parleur</translation>
+    </message>
+    <message>
+        <source>Passive Radiator</source>
+        <translation>Radiateur passif</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>Filtrage</translation>
+    </message>
+    <message>
+        <source>Air in the Box</source>
+        <translation>Air dans la caisse</translation>
+    </message>
+    <message>
+        <source>Sound in a Section</source>
+        <translation>Son dans une coupe</translation>
+    </message>
+    <message>
+        <source>Sound at the Walls</source>
+        <translation>Son aux parois</translation>
+    </message>
+    <message>
+        <source>Walls&apos; Movement</source>
+        <translation>Mouvement des parois</translation>
+    </message>
+    <message>
+        <source>Sound Around the Box</source>
+        <translation>Son autour de la caisse</translation>
+    </message>
+    <message>
+        <source>Sound on the Box</source>
+        <translation>Son sur la caisse</translation>
+    </message>
+    <message>
+        <source>To the Sides</source>
+        <translation>Sur les côtés</translation>
+    </message>
+    <message>
+        <source>Up and Down</source>
+        <translation>En haut et en bas</translation>
+    </message>
+    <message>
+        <source>Upright, Through the Driver</source>
+        <translation>Verticale, par le haut-parleur</translation>
     </message>
 </context>
 <context>
@@ -7840,6 +8403,46 @@ m/min</translation>
     <message>
         <source>%1: %2</source>
         <translation>%1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Apparent Intersection</source>
+        <translation>Intersection apparente</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>Places the next point without an object snap</source>
+        <translation>Place le point suivant sans accrochage aux objets</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point</source>
+        <translation>Point de repérage temporaire</translation>
+    </message>
+    <message>
+        <source>Tracks the next point from a point you pick first</source>
+        <translation>Repère le point suivant à partir d&apos;un point désigné d&apos;abord</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Depuis</translation>
+    </message>
+    <message>
+        <source>Places the next point at an offset from a base point you pick first</source>
+        <translation>Place le point suivant à un décalage d&apos;un point de base désigné d&apos;abord</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points</source>
+        <translation>Milieu entre 2 points</translation>
+    </message>
+    <message>
+        <source>Places the next point halfway between two points you pick</source>
+        <translation>Place le point suivant à mi-chemin entre deux points désignés</translation>
+    </message>
+    <message>
+        <source>Only for a drafting command&apos;s step that asks for a point</source>
+        <translation>Seulement pour une étape d&apos;une commande de dessin qui demande un point</translation>
     </message>
 </context>
 <context>
@@ -10356,6 +10959,98 @@ m/min</translation>
         <translation>Marge de stabilité souhaitée</translation>
     </message>
     <message>
+        <source>3 dB down at</source>
+        <translation>-3 dB à</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Accord</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Impédance la plus basse</translation>
+    </message>
+    <message>
+        <source>Largest excursion</source>
+        <translation>Élongation maximale</translation>
+    </message>
+    <message>
+        <source>Air speed in the port</source>
+        <translation>Vitesse de l&apos;air dans l&apos;évent</translation>
+    </message>
+    <message>
+        <source>A panel moves the most at</source>
+        <translation>Un panneau bouge le plus à</translation>
+    </message>
+    <message>
+        <source>Its speed</source>
+        <translation>Sa vitesse</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers</source>
+        <translation>Parois par rapport aux haut-parleurs</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>Impédance</translation>
+    </message>
+    <message>
+        <source>Excursion</source>
+        <translation>Élongation</translation>
+    </message>
+    <message>
+        <source>Level with air and walls</source>
+        <translation>Niveau avec l&apos;air et les parois</translation>
+    </message>
+    <message>
+        <source>Level by the radiation</source>
+        <translation>Niveau d&apos;après le rayonnement</translation>
+    </message>
+    <message>
+        <source>Directivity index</source>
+        <translation>Indice de directivité</translation>
+    </message>
+    <message>
+        <source>Frequency</source>
+        <translation>Fréquence</translation>
+    </message>
+    <message>
+        <source>Voltage</source>
+        <translation>Tension</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distance</translation>
+    </message>
+    <message>
+        <source>In a large wall</source>
+        <translation>Dans un grand mur</translation>
+    </message>
+    <message>
+        <source>Surroundings</source>
+        <translation>Environnement</translation>
+    </message>
+    <message>
+        <source>Q by absorption</source>
+        <translation>Q d&apos;absorption</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q de fuites</translation>
+    </message>
+    <message>
+        <source>Q by the port</source>
+        <translation>Q de l&apos;évent</translation>
+    </message>
+    <message>
         <source>%1 to %2</source>
         <translation>%1 à %2</translation>
     </message>
@@ -10491,6 +11186,45 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>FrameMember</name>
+    <message>
+        <source>stud</source>
+        <extracomment>A timber frame&apos;s member, after its count: an upright of a wall.</extracomment>
+        <translation>montant</translation>
+    </message>
+    <message>
+        <source>joist</source>
+        <extracomment>A timber frame&apos;s member, after its count: a floor&apos;s beam.</extracomment>
+        <translation>solive</translation>
+    </message>
+    <message>
+        <source>rafter</source>
+        <extracomment>A timber frame&apos;s member, after its count: a roof&apos;s sloping beam.</extracomment>
+        <translation>chevron</translation>
+    </message>
+    <message>
+        <source>header</source>
+        <extracomment>A timber frame&apos;s member, after its count: the beam over an opening, no title.</extracomment>
+        <translation>linteau</translation>
+    </message>
+    <message>
+        <source>sill</source>
+        <extracomment>A timber frame&apos;s member, after its count: the timber under a window&apos;s opening.</extracomment>
+        <translation>appui</translation>
+    </message>
+    <message>
+        <source>blocking</source>
+        <extracomment>A timber frame&apos;s member, after its count: a short piece between two joists.</extracomment>
+        <translation>entretoise</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>count and member</comment>
+        <extracomment>%1 a count, %2 a timber frame&apos;s member in the singular: &quot;5 stud&quot;. Where the name would need another form after a count, &quot;%2: %1&quot;.</extracomment>
+        <translation>%2&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
     <name>GroundedWarning</name>
     <message>
         <source>This design has no grounded component, so a drag can move every component. To keep one in place, right-click it in the Browser and choose Ground.</source>
@@ -10531,6 +11265,10 @@ m/min</translation>
         <translation>%1 ignorés</translation>
     </message>
     <message>
+        <source>%1 failed</source>
+        <translation>%1 en échec</translation>
+    </message>
+    <message>
         <source>replayed, %1 items (%2), %3 verified, %4 parameters</source>
         <translation>rejoué, %1 éléments (%2), %3 vérifiés, %4 paramètres</translation>
     </message>
@@ -10548,6 +11286,48 @@ m/min</translation>
     <message>
         <source>Images (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif);;All files (*)</source>
         <translation>Images (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif);;Tous les fichiers (*)</translation>
+    </message>
+</context>
+<context>
+    <name>ImportHistoryChoice</name>
+    <message>
+        <source>A feature that does not rebuild as in the file is replaced by the body stored in the file. The shape is kept, but that feature can no longer be edited.</source>
+        <translation>Une fonction qui ne se reconstruit pas comme dans le fichier est remplacée par le corps enregistré dans le fichier. La forme est conservée, mais cette fonction ne peut plus être modifiée.</translation>
+    </message>
+    <message>
+        <source>Preserve &amp;geometry</source>
+        <translation>Conserver la &amp;géométrie</translation>
+    </message>
+    <message>
+        <source>Preserve &amp;parametric history</source>
+        <translation>Conserver l&apos;historique &amp;paramétrique</translation>
+    </message>
+    <message>
+        <source>A feature that does not rebuild stays in the timeline with its error, and the features after it stay linked to it. The geometry may be incomplete until you repair them.</source>
+        <translation>Une fonction qui ne se reconstruit pas reste dans la chronologie avec son erreur, et les fonctions suivantes restent liées à elle. La géométrie peut être incomplète jusqu&apos;à ce que vous les répariez.</translation>
+    </message>
+    <message>
+        <source>Import Design</source>
+        <translation>Importer une conception</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %n files with their features.</source>
+        <translation>
+            <numerusform>Importer %n fichier avec ses fonctions.</numerusform>
+            <numerusform>Importer %n fichiers avec leurs fonctions.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import %1 with its features.</source>
+        <translation>Importer %1 avec ses fonctions.</translation>
+    </message>
+    <message>
+        <source>&amp;Import</source>
+        <translation>&amp;Importer</translation>
+    </message>
+    <message>
+        <source>Import with this choice</source>
+        <translation>Importer avec ce choix</translation>
     </message>
 </context>
 <context>
@@ -10596,6 +11376,48 @@ m/min</translation>
             <numerusform>%n manquant</numerusform>
             <numerusform>%n manquants</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>Joinery</name>
+    <message>
+        <source>Housing</source>
+        <translation>Logement</translation>
+    </message>
+    <message>
+        <source>Notch</source>
+        <translation>Entaille</translation>
+    </message>
+    <message>
+        <source>Half-lap</source>
+        <translation>Mi-bois</translation>
+    </message>
+    <message>
+        <source>Rip</source>
+        <extracomment>A board sawn along its length to a smaller width</extracomment>
+        <translation>Délignage</translation>
+    </message>
+    <message>
+        <source>Birdsmouth</source>
+        <extracomment>The notch in a rafter where it rests on a wall</extracomment>
+        <translation>Entaille de chevron</translation>
+    </message>
+    <message>
+        <source>Dado</source>
+        <translation>Rainure transversale</translation>
+    </message>
+    <message>
+        <source>Rabbet</source>
+        <translation>Feuillure</translation>
+    </message>
+    <message>
+        <source>Groove</source>
+        <translation>Rainure</translation>
+    </message>
+    <message>
+        <source>Tongue</source>
+        <extracomment>The cut beside a tongue that leaves it standing on a panel&apos;s edge</extracomment>
+        <translation>Languette</translation>
     </message>
 </context>
 <context>
@@ -10971,6 +11793,516 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>Loudspeaker</name>
+    <message>
+        <source>Frequency</source>
+        <translation>Fréquence</translation>
+    </message>
+    <message>
+        <source>Amplifier %1</source>
+        <translation>Amplificateur %1</translation>
+    </message>
+    <message>
+        <source>%1, measured</source>
+        <translation>%1, mesure</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>Together</source>
+        <translation>Ensemble</translation>
+    </message>
+    <message>
+        <source>Phase</source>
+        <translation>Phase</translation>
+    </message>
+    <message>
+        <source>Group delay</source>
+        <translation>Temps de propagation de groupe</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>Impédance</translation>
+    </message>
+    <message>
+        <source>Calculated</source>
+        <translation>Calcul</translation>
+    </message>
+    <message>
+        <source>Impedance phase</source>
+        <translation>Phase de l&apos;impédance</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s excursion</source>
+        <translation>Élongation de la membrane</translation>
+    </message>
+    <message>
+        <source>%1, largest allowed</source>
+        <translation>%1, maximum admis</translation>
+    </message>
+    <message>
+        <source>Air speed in the port</source>
+        <translation>Vitesse de l&apos;air dans l&apos;évent</translation>
+    </message>
+    <message>
+        <source>Heard from here on</source>
+        <translation>Audible à partir d&apos;ici</translation>
+    </message>
+    <message>
+        <source>At the study&apos;s voltage</source>
+        <translation>À la tension de l&apos;étude</translation>
+    </message>
+    <message>
+        <source>Largest by excursion and power</source>
+        <translation>Maximum selon l&apos;élongation et la puissance</translation>
+    </message>
+    <message>
+        <source>Panel&apos;s speed</source>
+        <translation>Vitesse du panneau</translation>
+    </message>
+    <message>
+        <source>Beside Box Response</source>
+        <translation>Par rapport à la réponse de la caisse</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Réponse de la caisse</translation>
+    </message>
+    <message>
+        <source>With air and walls</source>
+        <translation>Avec l&apos;air et les parois</translation>
+    </message>
+    <message>
+        <source>Straight ahead</source>
+        <translation>Droit devant</translation>
+    </message>
+    <message>
+        <source>%1° up</source>
+        <translation>%1° vers le haut</translation>
+    </message>
+    <message>
+        <source>%1° down</source>
+        <translation>%1° vers le bas</translation>
+    </message>
+    <message>
+        <source>%1° to the right</source>
+        <translation>%1° à droite</translation>
+    </message>
+    <message>
+        <source>%1° to the left</source>
+        <translation>%1° à gauche</translation>
+    </message>
+    <message>
+        <source>Up from the axis</source>
+        <translation>Vers le haut depuis l&apos;axe</translation>
+    </message>
+    <message>
+        <source>Right from the axis</source>
+        <translation>Vers la droite depuis l&apos;axe</translation>
+    </message>
+    <message>
+        <source>Sound power</source>
+        <translation>Puissance acoustique</translation>
+    </message>
+    <message>
+        <source>Directivity index</source>
+        <translation>Indice de directivité</translation>
+    </message>
+    <message>
+        <source>Beside an endless wall</source>
+        <translation>Par rapport à un mur infini</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers</source>
+        <translation>Parois par rapport aux haut-parleurs</translation>
+    </message>
+    <message>
+        <source>All walls</source>
+        <translation>Toutes les parois</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>Cible</translation>
+    </message>
+    <message>
+        <source>Vented box</source>
+        <translation>Caisse à évent</translation>
+    </message>
+    <message>
+        <source>Box with a passive radiator</source>
+        <translation>Caisse à radiateur passif</translation>
+    </message>
+    <message>
+        <source>Band-pass box</source>
+        <translation>Caisse passe-bande</translation>
+    </message>
+    <message>
+        <source>Closed box</source>
+        <translation>Caisse close</translation>
+    </message>
+    <message>
+        <source>Lowest impedance of amplifier %1</source>
+        <translation>Impédance la plus basse de l&apos;amplificateur %1</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Impédance la plus basse</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <translation>%1 à %2</translation>
+    </message>
+    <message>
+        <source>Lower than the amplifier may see: %1</source>
+        <translation>Plus basse que ce que l&apos;amplificateur supporte&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Chamber %1</source>
+        <translation>Chambre %1</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Clos</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>Extérieur</translation>
+    </message>
+    <message>
+        <source>The box is not ready: the Box panel says why.</source>
+        <translation>La caisse n&apos;est pas prête&#xa0;: le panneau Caisse dit pourquoi.</translation>
+    </message>
+    <message>
+        <source>Air and Walls is off in Loudspeaker Settings.</source>
+        <translation>Air et parois est désactivé dans Réglages de l&apos;enceinte.</translation>
+    </message>
+    <message>
+        <source>Radiation is off in Loudspeaker Settings.</source>
+        <translation>Rayonnement est désactivé dans Réglages de l&apos;enceinte.</translation>
+    </message>
+    <message>
+        <source>The design changed since Air and Walls was solved. Solve it again.</source>
+        <translation>La conception a changé depuis la résolution de Air et parois. Relancez Résoudre.</translation>
+    </message>
+    <message>
+        <source>The design changed since the radiation was solved. Solve it again.</source>
+        <translation>La conception a changé depuis la résolution du rayonnement. Relancez Résoudre.</translation>
+    </message>
+    <message>
+        <source>Air and Walls is not solved yet. Solve works out the air inside and how the walls move.</source>
+        <translation>Air et parois n&apos;est pas encore résolu. Résoudre calcule l&apos;air intérieur et le mouvement des parois.</translation>
+    </message>
+    <message>
+        <source>The radiation is not solved yet. Solve works out the sound around the box.</source>
+        <translation>Le rayonnement n&apos;est pas encore résolu. Résoudre calcule le son autour de la caisse.</translation>
+    </message>
+    <message>
+        <source>Difference from Box Response</source>
+        <translation>Écart avec la réponse de la caisse</translation>
+    </message>
+    <message>
+        <source>Panels&apos; Speed</source>
+        <translation>Vitesse des panneaux</translation>
+    </message>
+    <message>
+        <source>Level at the Listener</source>
+        <translation>Niveau chez l&apos;auditeur</translation>
+    </message>
+    <message>
+        <source>Level at an Angle</source>
+        <translation>Niveau sous un angle</translation>
+    </message>
+    <message>
+        <source>Directivity to the Side</source>
+        <translation>Directivité sur le côté</translation>
+    </message>
+    <message>
+        <source>Directivity Map to the Sides</source>
+        <translation>Carte de directivité sur les côtés</translation>
+    </message>
+    <message>
+        <source>Directivity Upwards</source>
+        <translation>Directivité vers le haut</translation>
+    </message>
+    <message>
+        <source>Directivity Map Up and Down</source>
+        <translation>Carte de directivité en haut et en bas</translation>
+    </message>
+    <message>
+        <source>Sound Power</source>
+        <translation>Puissance acoustique</translation>
+    </message>
+    <message>
+        <source>Directivity Index</source>
+        <translation>Indice de directivité</translation>
+    </message>
+    <message>
+        <source>Edges&apos; Effect</source>
+        <translation>Effet des arêtes</translation>
+    </message>
+    <message>
+        <source>Walls&apos; Sound</source>
+        <translation>Son des parois</translation>
+    </message>
+    <message>
+        <source>Level and Target</source>
+        <translation>Niveau et cible</translation>
+    </message>
+    <message>
+        <source>Level by Driver Group</source>
+        <translation>Niveau par voie</translation>
+    </message>
+    <message>
+        <source>Largest Level</source>
+        <translation>Niveau maximal</translation>
+    </message>
+    <message>
+        <source>Group Delay</source>
+        <translation>Temps de propagation de groupe</translation>
+    </message>
+    <message>
+        <source>Impedance Phase</source>
+        <translation>Phase de l&apos;impédance</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s Excursion</source>
+        <translation>Élongation de la membrane</translation>
+    </message>
+    <message>
+        <source>Air Speed in the Port</source>
+        <translation>Vitesse de l&apos;air dans l&apos;évent</translation>
+    </message>
+    <message>
+        <source>Moves the most</source>
+        <translation>Bouge le plus</translation>
+    </message>
+    <message>
+        <source>Its speed</source>
+        <translation>Sa vitesse</translation>
+    </message>
+    <message>
+        <source>Tuning of %1</source>
+        <translation>Accord de %1</translation>
+    </message>
+    <message>
+        <source>Standing wave %1</source>
+        <translation>Onde stationnaire %1</translation>
+    </message>
+    <message>
+        <source>%1, met %2 by %3 and %4 by %5</source>
+        <translation>%1, excitée à %2 par %3 et à %4 par %5</translation>
+    </message>
+    <message>
+        <source>%1, met %2 by %3</source>
+        <translation>%1, excitée à %2 par %3</translation>
+    </message>
+    <message>
+        <source>Wall mode %1</source>
+        <translation>Mode de paroi %1</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Solved frequencies</source>
+        <translation>Fréquences résolues</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>all the way</source>
+        <translation>sur toute la plage</translation>
+    </message>
+    <message>
+        <source>Within 6 dB at %1</source>
+        <translation>À moins de 6 dB à %1</translation>
+    </message>
+    <message>
+        <source>%1 left, %2 right, %3 down, %4 up</source>
+        <translation>%1 à gauche, %2 à droite, %3 en bas, %4 en haut</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, at the most</source>
+        <translation>Parois par rapport aux haut-parleurs, au maximum</translation>
+    </message>
+    <message>
+        <source>Largest difference from the target</source>
+        <translation>Plus grand écart avec la cible</translation>
+    </message>
+    <message>
+        <source>Parts of %1</source>
+        <translation>Composants de %1</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>Caisse</translation>
+    </message>
+    <message>
+        <source>Volume of chamber %1</source>
+        <translation>Volume de la chambre %1</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <source>Resonance with the driver</source>
+        <translation>Résonance avec le haut-parleur</translation>
+    </message>
+    <message>
+        <source>3 dB down at</source>
+        <translation>-3 dB à</translation>
+    </message>
+    <message>
+        <source>Largest excursion of %1</source>
+        <translation>Élongation maximale de %1</translation>
+    </message>
+    <message>
+        <source>More than the driver allows</source>
+        <translation>Plus que ce que le haut-parleur admet</translation>
+    </message>
+    <message>
+        <source>Air speed in %1</source>
+        <translation>Vitesse de l&apos;air dans %1</translation>
+    </message>
+    <message>
+        <source>Air this fast is heard</source>
+        <translation>Un air aussi rapide s&apos;entend</translation>
+    </message>
+    <message>
+        <source>The solve was stopped: Solve goes on from what is solved.</source>
+        <translation>La résolution a été arrêtée&#xa0;: Résoudre repart de ce qui est résolu.</translation>
+    </message>
+    <message>
+        <source>The cone of %1 counts as rigid, which holds up to %2. Give its measured level in Driver Data for what is above.</source>
+        <extracomment>%1 a driver, %2 a frequency with its unit.</extracomment>
+        <translation>La membrane de %1 est considérée comme rigide, ce qui vaut jusqu&apos;à %2. Indiquez son niveau mesuré dans Données HP pour ce qui est au-dessus.</translation>
+    </message>
+    <message>
+        <source>Is</source>
+        <translation>Est</translation>
+    </message>
+    <message>
+        <source>Front</source>
+        <translation>Avant</translation>
+    </message>
+    <message>
+        <source>Rear</source>
+        <translation>Arrière</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Mesures</translation>
+    </message>
+    <message>
+        <source>Radiator</source>
+        <translation>Radiateur</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>Haut-parleur</translation>
+    </message>
+    <message>
+        <source>Its cone&apos;s faces are not picked: Driver Data</source>
+        <translation>Les faces de sa membrane ne sont pas désignées&#xa0;: Données HP</translation>
+    </message>
+    <message>
+        <source>Air in the box</source>
+        <translation>Air dans la caisse</translation>
+    </message>
+    <message>
+        <source>Port %1</source>
+        <translation>Évent %1</translation>
+    </message>
+    <message>
+        <source>%1 long, %2</source>
+        <translation>longueur %1, %2</translation>
+    </message>
+    <message>
+        <source>Resonance</source>
+        <translation>Résonance</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>-3 dB</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Cette conception</translation>
+    </message>
+    <message>
+        <source>The radiation is not solved for the design as it is now, so these curves are by Box Response: the box&apos;s edges and the drivers&apos; places on it do not count.</source>
+        <translation>Le rayonnement n&apos;est pas résolu pour la conception actuelle, ces courbes suivent donc Réponse de la caisse&#xa0;: les arêtes de la caisse et la place des haut-parleurs sur celle-ci ne comptent pas.</translation>
+    </message>
+    <message>
+        <source>The drivers have no driver groups yet: open Crossover and choose OK before Solve, as groups made later need another solve.</source>
+        <translation>Les haut-parleurs n&apos;ont pas encore de voies&#xa0;: ouvrez Filtrage et choisissez OK avant Résoudre, car des voies créées plus tard demandent une nouvelle résolution.</translation>
+    </message>
+    <message>
+        <source>The radiation takes about %1 on %2: up to %3 elements and %4 of memory.</source>
+        <extracomment>%1 a time (&quot;12 min&quot;), %2 a device (&quot;CPU&quot;), %3 a count, %4 a size (&quot;0.3 GB&quot;).</extracomment>
+        <translation>Le rayonnement prend environ %1 sur %2&#xa0;: jusqu&apos;à %3 éléments et %4 de mémoire.</translation>
+    </message>
+    <message>
+        <source>Solving %1: radiation, %2 of %3 frequencies, about %4 left</source>
+        <extracomment>%1 the study, %2 of %3 frequencies are solved, %4 a time (&quot;12 min&quot;).</extracomment>
+        <translation>Résolution de %1&#xa0;: rayonnement, %2 fréquences sur %3, encore %4 environ</translation>
+    </message>
+    <message>
+        <source>Solving %1: radiation, %2 of %3 frequencies</source>
+        <translation>Résolution de %1&#xa0;: rayonnement, %2 fréquences sur %3</translation>
+    </message>
+    <message>
+        <source>Solving %1: reading the bodies, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: lecture des corps, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the air inside, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: maillage de l&apos;air intérieur, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the walls, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: maillage des parois, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: how the walls move, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: mouvement des parois, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing the outside, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: maillage de l&apos;extérieur, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Solving %1: the air inside, %2&#xa0;%</source>
+        <translation>Résolution de %1&#xa0;: air intérieur, %2&#xa0;%</translation>
+    </message>
+    <message>
+        <source>%1 was stopped with %2 of %3 frequencies solved: Solve goes on from there.</source>
+        <translation>%1&#xa0;: arrêt avec %2 fréquences résolues sur %3. Résoudre repart de là.</translation>
+    </message>
+    <message>
+        <source>%1 solved: Results shows the air, the walls and the radiation.</source>
+        <translation>%1&#xa0;: résolution terminée. Résultats montre l&apos;air, les parois et le rayonnement.</translation>
+    </message>
+    <message>
+        <source>Walls&apos; movement at %1</source>
+        <translation>Mouvement des parois à %1</translation>
+    </message>
+    <message>
+        <source>Sound pressure at %1</source>
+        <translation>Pression acoustique à %1</translation>
+    </message>
+    <message>
+        <source>Sound level at %1</source>
+        <translation>Niveau sonore à %1</translation>
+    </message>
+</context>
+<context>
     <name>MacDialogs</name>
     <message>
         <source>Search</source>
@@ -11247,6 +12579,18 @@ m/min</translation>
         <translation>Autres</translation>
     </message>
     <message>
+        <source>Component %1</source>
+        <translation>Composant %1</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 dans %2</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1&#xa0;: %2</translation>
+    </message>
+    <message>
         <source>1 body: %1</source>
         <translation>1 corps&#xa0;: %1</translation>
     </message>
@@ -11277,6 +12621,29 @@ m/min</translation>
     <message>
         <source>No appearance of its own: %1&apos;s, which it was made from</source>
         <translation>Pas d’apparence propre : celle de %1, dont il a été fait</translation>
+    </message>
+</context>
+<context>
+    <name>MessageMenu</name>
+    <message>
+        <source>Copy Message</source>
+        <translation>Copier le message</translation>
+    </message>
+    <message>
+        <source>Copy All Messages</source>
+        <translation>Copier tous les messages</translation>
+    </message>
+    <message>
+        <source>Copy File Path</source>
+        <translation>Copier le chemin du fichier</translation>
+    </message>
+    <message>
+        <source>Copy File Paths</source>
+        <translation>Copier les chemins des fichiers</translation>
+    </message>
+    <message>
+        <source>Show Whole Message</source>
+        <translation>Afficher le message entier</translation>
     </message>
 </context>
 <context>
@@ -11384,6 +12751,131 @@ m/min</translation>
     <message>
         <source>Found in %1: %2.</source>
         <translation>Trouvés dans %1&#xa0;: %2.</translation>
+    </message>
+</context>
+<context>
+    <name>MissingLinks</name>
+    <message>
+        <source>Not found</source>
+        <translation>Introuvable</translation>
+    </message>
+    <message>
+        <source>Found: %1</source>
+        <translation>Trouvé&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Found, but it cannot be used: %1</source>
+        <translation>Trouvé, mais inutilisable&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Résoudre les liens manquants</translation>
+    </message>
+    <message>
+        <source>These linked components keep the bodies saved with the design, because their files were not found. Locate each file, or search a folder for all of them. The components, their joints and everything else that uses them stay.</source>
+        <translation>Ces composants liés gardent les corps enregistrés avec la conception, car leurs fichiers sont introuvables. Localisez chaque fichier, ou cherchez-les tous dans un dossier. Les composants, leurs liaisons et tout ce qui les utilise sont conservés.</translation>
+    </message>
+    <message>
+        <source>Missing links</source>
+        <translation>Liens manquants</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Composant</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Fichier</translation>
+    </message>
+    <message>
+        <source>Expected Location</source>
+        <translation>Emplacement attendu</translation>
+    </message>
+    <message>
+        <source>Used By</source>
+        <translation>Utilisé par</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>Also repair the project&apos;s other designs that link these files</source>
+        <translation>Réparer aussi les autres conceptions du projet qui lient ces fichiers</translation>
+    </message>
+    <message>
+        <source>Repairs closed designs too, recorded as one version of the project</source>
+        <translation>Répare aussi les conceptions fermées, en une seule version enregistrée du projet</translation>
+    </message>
+    <message>
+        <source>&amp;Repair</source>
+        <translation>&amp;Réparer</translation>
+    </message>
+    <message>
+        <source>Gives the links the files found; the others stay as they are</source>
+        <translation>Donne aux liens les fichiers trouvés&#xa0;; les autres restent tels quels</translation>
+    </message>
+    <message>
+        <source>Locate…</source>
+        <translation>Localiser…</translation>
+    </message>
+    <message>
+        <source>Locate the file of %1</source>
+        <translation>Localiser le fichier de %1</translation>
+    </message>
+    <message>
+        <source>Chooses the file of this component; it may have another name</source>
+        <translation>Choisit le fichier de ce composant&#xa0;; il peut porter un autre nom</translation>
+    </message>
+    <message>
+        <source>Locate %1</source>
+        <translation>Localiser %1</translation>
+    </message>
+    <message>
+        <source>Linked files (%1)</source>
+        <translation>Fichiers liés (%1)</translation>
+    </message>
+    <message>
+        <source>&amp;Use</source>
+        <translation>&amp;Utiliser</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>%1 cannot be used: %2.</source>
+        <translation>%1 ne peut pas être utilisé&#xa0;: %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other component(s) linked to the same file got it too.</source>
+        <translation>
+            <numerusform>%n autre composant lié au même fichier l&apos;a reçu aussi.</numerusform>
+            <numerusform>%n autres composants liés au même fichier l&apos;ont reçu aussi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Search a Folder…</source>
+        <translation>Rechercher dans un dossier…</translation>
+    </message>
+    <message>
+        <source>Looks for every file still not found by name in a folder and its subfolders</source>
+        <translation>Recherche par leur nom tous les fichiers encore introuvables dans un dossier et ses sous-dossiers</translation>
+    </message>
+    <message>
+        <source>Search a Folder</source>
+        <translation>Rechercher dans un dossier</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n link(s) found in %1.</source>
+        <translation>
+            <numerusform>%n lien trouvé dans %1.</numerusform>
+            <numerusform>%n liens trouvés dans %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No file still missing was found in %1.</source>
+        <translation>Aucun des fichiers encore manquants n&apos;a été trouvé dans %1.</translation>
     </message>
 </context>
 <context>
@@ -11866,6 +13358,38 @@ m/min</translation>
     <message>
         <source>My Part Numbers</source>
         <translation>Mes références</translation>
+    </message>
+</context>
+<context>
+    <name>PartRegions</name>
+    <message>
+        <source>Europe</source>
+        <translation>Europe</translation>
+    </message>
+    <message>
+        <source>North America</source>
+        <translation>Amérique du Nord</translation>
+    </message>
+    <message>
+        <source>Korea</source>
+        <translation>Corée</translation>
+    </message>
+    <message>
+        <source>Japan</source>
+        <translation>Japon</translation>
+    </message>
+    <message>
+        <source>China</source>
+        <translation>Chine</translation>
+    </message>
+    <message>
+        <source>India</source>
+        <translation>Inde</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <extracomment>The standards of every region, in the component picker&apos;s Standards filter.</extracomment>
+        <translation>Toutes</translation>
     </message>
 </context>
 <context>
@@ -13398,14 +14922,6 @@ m/min</translation>
         <translation>d&apos;équerre</translation>
     </message>
     <message>
-        <source> at end %1</source>
-        <translation> à l&apos;extrémité %1</translation>
-    </message>
-    <message>
-        <source> at %1</source>
-        <translation> à %1</translation>
-    </message>
-    <message>
         <source>Cut List</source>
         <translation>Liste de débit</translation>
     </message>
@@ -13506,6 +15022,34 @@ m/min</translation>
         <translation>Longueur brute (mm)</translation>
     </message>
     <message>
+        <source>%1 through</source>
+        <extracomment>%1 is a hole&apos;s size: &quot;Ø4.5 mm through&quot;</extracomment>
+        <translation>%1 traversant</translation>
+    </message>
+    <message>
+        <source>%1, countersink %2</source>
+        <translation>%1, fraisure %2</translation>
+    </message>
+    <message>
+        <source>%1, counterbore %2</source>
+        <translation>%1, lamage %2</translation>
+    </message>
+    <message>
+        <source>%1 from its %2 side</source>
+        <extracomment>%1 is a hole (&quot;Ø4.5 mm through&quot;), %2 the axis of the profile that the side faces along (&quot;+X&quot;)</extracomment>
+        <translation>%1 depuis le côté %2</translation>
+    </message>
+    <message>
+        <source>%1, %2 from %3</source>
+        <extracomment>%1 is a hole and its side, %2 a length, %3 &quot;End A&quot; or &quot;End B&quot;</extracomment>
+        <translation>%1, à %2 de %3</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <extracomment>%1 is a hole&apos;s size, %2 &quot;End A&quot; or &quot;End B&quot;</extracomment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
         <source>Pieces (mm, in cutting order; | between stock pieces)</source>
         <translation>Morceaux (mm, dans l&apos;ordre de coupe&#xa0;; | entre les bruts)</translation>
     </message>
@@ -13574,6 +15118,23 @@ m/min</translation>
         <translation>Taille avant placage de chant (mm)</translation>
     </message>
     <message>
+        <source>Coped, %1</source>
+        <translation>Grugé, %1</translation>
+    </message>
+    <message>
+        <source>Level plate, %1</source>
+        <translation>Plaque de niveau, %1</translation>
+    </message>
+    <message>
+        <source>own work: %1</source>
+        <translation>usinage à votre charge&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 about %2</source>
+        <extracomment>An end&apos;s cut: %1 is its angle (&quot;45°&quot;), %2 the axis of the profile it turns about (&quot;+X&quot;)</extracomment>
+        <translation>%1 autour de %2</translation>
+    </message>
+    <message>
         <source>Length (%1)</source>
         <translation>Longueur (%1)</translation>
     </message>
@@ -13600,6 +15161,10 @@ m/min</translation>
     <message>
         <source>Area Covered (ft²)</source>
         <translation>Surface couverte (ft²)</translation>
+    </message>
+    <message>
+        <source>Code at End B</source>
+        <translation>Code à l&apos;extrémité B</translation>
     </message>
     <message>
         <source>Maximum Stock Length (mm)</source>
@@ -13716,6 +15281,10 @@ m/min</translation>
     <message>
         <source>Ref</source>
         <translation>Réf.</translation>
+    </message>
+    <message>
+        <source>Code at End A</source>
+        <translation>Code à l&apos;extrémité A</translation>
     </message>
     <message>
         <source>Welds</source>
@@ -14299,24 +15868,12 @@ m/min</translation>
         <translation>extrémités d&apos;équerre</translation>
     </message>
     <message>
-        <source>ends %1</source>
-        <translation>extrémités %1</translation>
-    </message>
-    <message>
-        <source>end B</source>
-        <translation>extrémité B</translation>
-    </message>
-    <message>
         <source>the middle</source>
         <translation>le milieu</translation>
     </message>
     <message>
         <source>the middle of the gap</source>
         <translation>le milieu de l&apos;écart</translation>
-    </message>
-    <message>
-        <source>end A</source>
-        <translation>extrémité A</translation>
     </message>
     <message>
         <source>&gt; straight</source>
@@ -14371,10 +15928,6 @@ m/min</translation>
         <translation>En travers&#xa0;: sur la rainure la plus proche du clic</translation>
     </message>
     <message>
-        <source>Tilted %1° towards end %2, its foot cut to lie on the side</source>
-        <translation>Incliné de %1° vers l&apos;extrémité %2, son pied coupé pour reposer sur le côté</translation>
-    </message>
-    <message>
         <source>Straight on (%1), miter %2</source>
         <translation>Dans le prolongement (%1), onglet %2</translation>
     </message>
@@ -14393,14 +15946,6 @@ m/min</translation>
     <message>
         <source>, to %1 (Tab: face, center, through; typing a length detaches it)</source>
         <translation>, jusqu&apos;à %1 (Tab&#xa0;: face, centre, traversant&#xa0;; saisir une longueur le détache)</translation>
-    </message>
-    <message>
-        <source>Closes the corner at end %1 of %2: a shared miter</source>
-        <translation>Ferme l&apos;angle à l&apos;extrémité %1 de %2&#xa0;: onglet partagé</translation>
-    </message>
-    <message>
-        <source>Closes the corner at end %1 of %2: a square butt</source>
-        <translation>Ferme l&apos;angle à l&apos;extrémité %1 de %2&#xa0;: bout à bout d&apos;équerre</translation>
     </message>
     <message>
         <source>Place On</source>
@@ -14615,18 +16160,6 @@ m/min</translation>
         </translation>
     </message>
     <message>
-        <source>Changes the component, size and corners of every profile of a frame</source>
-        <translation>Change le composant, la taille et les angles de chaque profilé d&apos;une ossature</translation>
-    </message>
-    <message>
-        <source>How the frame&apos;s profiles meet at its joints; none pressed while they differ</source>
-        <translation>La façon dont les profilés de l&apos;ossature se rencontrent à ses jonctions&#xa0;; aucun bouton enfoncé tant qu&apos;ils diffèrent</translation>
-    </message>
-    <message>
-        <source>The frame&apos;s profiles are of this component, size and corners: choose another.</source>
-        <translation>Les profilés de l&apos;ossature ont déjà ce composant, cette taille et ces angles&#xa0;: choisissez-en d&apos;autres.</translation>
-    </message>
-    <message>
         <source>Off: the joint&apos;s default depth, half and half for a half-lap, a third for a housing</source>
         <translation>Désactivé&#xa0;: la profondeur par défaut de l&apos;assemblage, moitié-moitié pour un mi-bois, un tiers pour une entaille</translation>
     </message>
@@ -14821,14 +16354,6 @@ m/min</translation>
         <translation>Profil d&apos;esquisse personnalisé</translation>
     </message>
     <message>
-        <source>Flush with end B</source>
-        <translation>Affleurant l&apos;extrémité B</translation>
-    </message>
-    <message>
-        <source>Flush with end A</source>
-        <translation>Affleurant l&apos;extrémité A</translation>
-    </message>
-    <message>
         <source>in line</source>
         <translation>aligné</translation>
     </message>
@@ -14901,16 +16426,8 @@ m/min</translation>
         <translation>Min</translation>
     </message>
     <message>
-        <source>How near the rail&apos;s end A the component may slide, from end A; empty: flush with end A</source>
-        <translation>Jusqu&apos;où le composant peut glisser vers l&apos;extrémité A du rail, mesuré depuis l&apos;extrémité A&#xa0;; vide&#xa0;: affleurant l&apos;extrémité A</translation>
-    </message>
-    <message>
         <source>Max</source>
         <translation>Max</translation>
-    </message>
-    <message>
-        <source>How far from the rail&apos;s end A the component may slide; empty: flush with end B</source>
-        <translation>Jusqu&apos;où le composant peut glisser depuis l&apos;extrémité A du rail&#xa0;; vide&#xa0;: affleurant l&apos;extrémité B</translation>
     </message>
     <message>
         <source>What a click in Place On places the component on; Automatic: by where the click is</source>
@@ -14933,10 +16450,6 @@ m/min</translation>
         <translation>Ajoute aux lignes désignées celles qui y sont jointes bout à bout</translation>
     </message>
     <message>
-        <source>How each profile&apos;s section sits on its line</source>
-        <translation>Comment la section de chaque profilé se place sur sa ligne</translation>
-    </message>
-    <message>
         <source>Custom Sketch Profile</source>
         <translation>Profil d&apos;esquisse personnalisé</translation>
     </message>
@@ -14949,8 +16462,68 @@ m/min</translation>
         <translation>La région fermée d&apos;esquisse, avec ses trous, qui forme la section du profilé</translation>
     </message>
     <message>
+        <source>Flush with End B</source>
+        <translation>Affleurant l&apos;extrémité B</translation>
+    </message>
+    <message>
+        <source>Flush with End A</source>
+        <translation>Affleurant l&apos;extrémité A</translation>
+    </message>
+    <message>
         <source>The profile system: type, slot width and grid, so B8 30 is B-type slot 8 on a 30 mm grid</source>
         <translation>Le système de profilés&#xa0;: type, largeur de rainure et pas&#xa0;; ainsi B8 30 est une rainure de 8 de type B sur un pas de 30 mm</translation>
+    </message>
+    <message>
+        <source>Different connections</source>
+        <translation>Connexions différentes</translation>
+    </message>
+    <message>
+        <source>The joints are not all joined the same way</source>
+        <translation>Les jonctions ne sont pas toutes assemblées de la même façon</translation>
+    </message>
+    <message>
+        <source>The profiles are not joined</source>
+        <translation>Les profilés ne sont pas assemblés</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Connexion</translation>
+    </message>
+    <message>
+        <source>The profiles are placed without a connection</source>
+        <translation>Les profilés sont placés sans connexion</translation>
+    </message>
+    <message>
+        <source>How the profiles are joined, with parts and holes; a click (or Enter) opens the picker</source>
+        <translation>Comment les profilés sont assemblés, avec pièces et trous&#xa0;; un clic (ou Enter) ouvre le sélecteur</translation>
+    </message>
+    <message>
+        <source>Flip Connection</source>
+        <translation>Retourner la connexion</translation>
+    </message>
+    <message>
+        <source>Puts the hole across the profile on its other side</source>
+        <translation>Place le trou en travers du profilé de son autre côté</translation>
+    </message>
+    <message>
+        <source>Delivered Mounted</source>
+        <translation>Livré monté</translation>
+    </message>
+    <message>
+        <source>On: the supplier mounts the connector in the profile, and the cut list gives the code for it</source>
+        <translation>Activé&#xa0;: le fournisseur monte le connecteur dans le profilé, et la liste de débit donne le code correspondant</translation>
+    </message>
+    <message>
+        <source>%1 The profile is placed without it.</source>
+        <translation>%1 Le profilé est placé sans elle.</translation>
+    </message>
+    <message>
+        <source>The connection chosen does not go here.</source>
+        <translation>La connexion choisie ne convient pas ici.</translation>
+    </message>
+    <message>
+        <source>Connection: %1</source>
+        <translation>Connexion&#xa0;: %1</translation>
     </message>
     <message>
         <source>Click a plane or a face for the next one; %1+click places at once</source>
@@ -14966,6 +16539,43 @@ m/min</translation>
         <source>Click a %1&apos;s side or end; %2+click places at once</source>
         <extracomment>%1 a component&apos;s kind, %2 a modifier&apos;s name: &quot;Click a profile&apos;s side or end; Shift+click places at once&quot;.</extracomment>
         <translation>Cliquez sur le côté ou l&apos;extrémité d&apos;un %1&#xa0;; %2+clic place immédiatement</translation>
+    </message>
+    <message>
+        <source>Tilted %1° towards %2, its foot cut to lie on the side</source>
+        <translation>Incliné de %1° vers %2, son pied coupé pour reposer sur le côté</translation>
+    </message>
+    <message>
+        <source>Closes the corner at %1 of %2: a shared miter</source>
+        <extracomment>%1 is &quot;End A&quot; or &quot;End B&quot;, %2 a component&apos;s name</extracomment>
+        <translation>Ferme l&apos;angle à %2, %1&#xa0;: onglet partagé</translation>
+    </message>
+    <message>
+        <source>Closes the corner at %1 of %2: a square butt</source>
+        <translation>Ferme l&apos;angle à %2, %1&#xa0;: bout à bout d&apos;équerre</translation>
+    </message>
+    <message>
+        <source>How near the rail&apos;s End A the component may slide, from End A; empty: flush with End A</source>
+        <translation>Jusqu&apos;où le composant peut glisser vers l&apos;extrémité A du rail, mesuré depuis l&apos;extrémité A&#xa0;; vide&#xa0;: affleurant l&apos;extrémité A</translation>
+    </message>
+    <message>
+        <source>How far from the rail&apos;s End A the component may slide; empty: flush with End B</source>
+        <translation>Jusqu&apos;où le composant peut glisser depuis l&apos;extrémité A du rail&#xa0;; vide&#xa0;: affleurant l&apos;extrémité B</translation>
+    </message>
+    <message>
+        <source>Both Ends</source>
+        <translation>Les deux extrémités</translation>
+    </message>
+    <message>
+        <source>Joins the profile&apos;s other end too, to the profile it meets there</source>
+        <translation>Assemble aussi l&apos;autre extrémité du profilé, au profilé qu&apos;elle y rencontre</translation>
+    </message>
+    <message>
+        <source>How each profile&apos;s section sits on its line: choose here or click a point in the view</source>
+        <translation>Position de la section de chaque profilé sur sa ligne : choisissez ici ou cliquez sur un point dans la vue</translation>
+    </message>
+    <message>
+        <source>Corners also joins profiles placed earlier on the same sketch; it can cut them</source>
+        <translation>Angles assemble aussi les profilés placés auparavant sur la même esquisse&#xa0;; il peut les couper</translation>
     </message>
     <message>
         <source>Where the profiles go: by clicks, or one along each sketch line</source>
@@ -14989,6 +16599,49 @@ m/min</translation>
         <translation>Désignez des lignes d&apos;esquisses d&apos;un même composant.</translation>
     </message>
     <message>
+        <source>%1: %2 mm, now %3 mm</source>
+        <comment>an existing profile: its name, its new length, its length now</comment>
+        <translation>%1&#xa0;: %2 mm, maintenant %3 mm</translation>
+    </message>
+    <message>
+        <source>%1: %2 mm, its end cut</source>
+        <comment>an existing profile: its name, its length</comment>
+        <translation>%1&#xa0;: %2 mm, extrémité coupée</translation>
+    </message>
+    <message>
+        <source>Existing: %1 mm</source>
+        <translation>Existant&#xa0;: %1 mm</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changes %n existing profile(s):</source>
+        <translation>
+            <numerusform>Modifie %n profilé existant&#xa0;:</numerusform>
+            <numerusform>Modifie %n profilés existants&#xa0;:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meets %n existing profile(s) that stay as they are</source>
+        <translation>
+            <numerusform>Rencontre %n profilé existant qui reste tel quel</numerusform>
+            <numerusform>Rencontre %n profilés existants qui restent tels quels</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Existing profiles stay as they are</source>
+        <translation>Les profilés existants restent tels quels</translation>
+    </message>
+    <message>
+        <source>No existing profile on the same sketch meets the new ones: no joint with one is possible</source>
+        <translation>Aucun profilé existant de la même esquisse ne rencontre les nouveaux&#xa0;: aucun assemblage avec l&apos;un d&apos;eux n&apos;est possible</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s) left out: each has a profile already</source>
+        <translation>
+            <numerusform>%n ligne omise&#xa0;: elle a déjà un profilé</numerusform>
+            <numerusform>%n lignes omises&#xa0;: chacune a déjà un profilé</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Click the sketch lines, or select a sketch in the Browser</source>
         <translation>Cliquez sur les lignes d&apos;esquisse, ou sélectionnez une esquisse dans le Navigateur</translation>
     </message>
@@ -15002,6 +16655,14 @@ m/min</translation>
     <message>
         <source>Each follows its line when the sketch changes</source>
         <translation>Chacun suit sa ligne lorsque l&apos;esquisse change</translation>
+    </message>
+    <message>
+        <source>Corners: butts where two lines meet at their ends, an existing profile running through, else the line picked first (marked in the view); a line ending on another one&apos;s side stops at that side</source>
+        <translation>Angles&#xa0;: bout à bout là où deux lignes se rejoignent par leurs extrémités, un profilé existant étant traversant, sinon la ligne désignée en premier (marquée dans la vue)&#xa0;; une ligne qui se termine sur le côté d&apos;une autre s&apos;arrête contre ce côté</translation>
+    </message>
+    <message>
+        <source>Three or more ends at a point: an existing profile, else the line picked first, runs through, the others stop at its side</source>
+        <translation>Trois extrémités ou plus en un point&#xa0;: un profilé existant, sinon la ligne désignée en premier, est traversant, les autres s&apos;arrêtent contre son côté</translation>
     </message>
     <message>
         <source>Openings: %1</source>
@@ -15120,14 +16781,6 @@ m/min</translation>
         <translation>%1 mm du milieu</translation>
     </message>
     <message>
-        <source>flush with end %1</source>
-        <translation>affleurant l&apos;extrémité %1</translation>
-    </message>
-    <message>
-        <source>%1 mm from end %2</source>
-        <translation>%1 mm de l&apos;extrémité %2</translation>
-    </message>
-    <message>
         <source>, to a face of %1</source>
         <translation>, jusqu&apos;à une face de %1</translation>
     </message>
@@ -15164,20 +16817,8 @@ m/min</translation>
         <translation>%1&#xa0;: aligné au-delà de la face d&apos;extrémité de %2 (droit)%3%4%5</translation>
     </message>
     <message>
-        <source>%1: in line beyond %2&apos;s end %3 (straight)%4%5</source>
-        <translation>%1&#xa0;: aligné au-delà de %2, extrémité %3 (droit)%4%5</translation>
-    </message>
-    <message>
         <source>%1: from %2&apos;s side, %3%4 (butt)%5</source>
         <translation>%1&#xa0;: depuis le côté de %2, %3%4 (bout à bout)%5</translation>
-    </message>
-    <message>
-        <source>%1: from %2&apos;s end %3%4 (butt corner)%5</source>
-        <translation>%1&#xa0;: depuis %2, extrémité %3%4 (angle bout à bout)%5</translation>
-    </message>
-    <message>
-        <source>%1: an L corner at %2&apos;s end %3%4 (lapped plates)%5</source>
-        <translation>%1&#xa0;: angle en L à %2, extrémité %3%4 (lisses à recouvrement)%5</translation>
     </message>
     <message>
         <source>%1: a T on %2, %3%4%5</source>
@@ -15509,7 +17150,22 @@ m/min</translation>
     </message>
     <message>
         <source>Pitch</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <comment>a roof&apos;s slope</comment>
         <translation>Pente</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <comment>a view&apos;s turn up or down</comment>
+        <translation>Tangage</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <comment>the spacing of a row</comment>
+        <translation>Pas</translation>
     </message>
     <message>
         <source>The roof&apos;s slope</source>
@@ -15680,6 +17336,10 @@ m/min</translation>
         <translation>Ossature de profils</translation>
     </message>
     <message>
+        <source>Changes the component, size, corners and connection of every profile of a frame</source>
+        <translation>Modifie le composant, la taille, les angles et la connexion de tous les profilés d&apos;une ossature</translation>
+    </message>
+    <message>
         <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
         <translation>Le composant dont chaque profil de l&apos;ossature est fait ; un clic (ou Entrée) ouvre le sélecteur de composants</translation>
     </message>
@@ -15692,12 +17352,20 @@ m/min</translation>
         <translation>La taille des profils : chaque profil de l&apos;ossature est fait dans cette taille</translation>
     </message>
     <message>
+        <source>How the frame&apos;s profiles meet at its joints; none chosen while they differ</source>
+        <translation>La façon dont les profilés de l&apos;ossature se rencontrent à ses jonctions&#xa0;; aucune choisie tant qu&apos;ils diffèrent</translation>
+    </message>
+    <message>
         <source>Pick a profile of a frame along sketch lines.</source>
         <translation>Choisissez un profil d&apos;une ossature le long de lignes d&apos;esquisse.</translation>
     </message>
     <message>
         <source>Choose the component the frame&apos;s profiles are made of.</source>
         <translation>Choisissez le composant dont les profils de l&apos;ossature sont faits.</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component, size, corners and connection: choose another.</source>
+        <translation>Les profilés de l&apos;ossature ont déjà ce composant, cette taille, ces angles et cette connexion&#xa0;: choisissez autre chose.</translation>
     </message>
     <message>
         <source>Fills a frame with a sheet, in its slots or on its face</source>
@@ -15808,10 +17476,6 @@ m/min</translation>
         <translation>Rainure %1</translation>
     </message>
     <message>
-        <source>Connects two profiles where they meet with a connector that fits</source>
-        <translation>Relie deux profilés là où ils se rejoignent avec un connecteur adapté</translation>
-    </message>
-    <message>
         <source>Connect</source>
         <translation>Connecter</translation>
     </message>
@@ -15872,12 +17536,20 @@ m/min</translation>
         <translation>L&apos;usinage dont le connecteur a besoin dans les profilés, comme un alésage dans une extrémité</translation>
     </message>
     <message>
-        <source>Puts the connector&apos;s legs the other way round between the profiles (F over the view)</source>
-        <translation>Inverse les branches du connecteur entre les profilés (F sur la vue)</translation>
-    </message>
-    <message>
         <source>Which slot of the side the connector goes on, or each (Tab steps it); Default: the first</source>
         <translation>Sur quelle rainure du côté va le connecteur, ou chacune (Tab pour changer)&#xa0;; Par défaut&#xa0;: la première</translation>
+    </message>
+    <message>
+        <source>All Similar Junctions</source>
+        <translation>Toutes les jonctions similaires</translation>
+    </message>
+    <message>
+        <source>All Similar Junctions (%1)</source>
+        <translation>Toutes les jonctions similaires (%1)</translation>
+    </message>
+    <message>
+        <source>On: the same at every junction of this kind and these systems that is joined as this one</source>
+        <translation>Activé&#xa0;: la même chose à chaque jonction de ce type et de ces systèmes qui est assemblée comme celle-ci</translation>
     </message>
     <message>
         <source>Show All Junctions</source>
@@ -15912,8 +17584,26 @@ m/min</translation>
         <translation>sans coupe</translation>
     </message>
     <message>
+        <source>The profiles are joined this way already: choose another connection, or None to take it away.</source>
+        <translation>Les profilés sont déjà assemblés ainsi&#xa0;: choisissez une autre connexion, ou Aucun pour la retirer.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Takes away what joins the profiles at %n junction(s), with its holes</source>
+        <translation>
+            <numerusform>Retire ce qui assemble les profilés à %n jonction, avec ses trous</numerusform>
+            <numerusform>Retire ce qui assemble les profilés à %n jonctions, avec ses trous</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>No connector of the fetched libraries fits this junction.</source>
         <translation>Aucun connecteur des bibliothèques récupérées ne convient à cette jonction.</translation>
+    </message>
+    <message numerus="yes">
+        <source>At %n junction(s)</source>
+        <translation>
+            <numerusform>À %n jonction</numerusform>
+            <numerusform>À %n jonctions</numerusform>
+        </translation>
     </message>
     <message>
         <source>fastener</source>
@@ -15922,14 +17612,6 @@ m/min</translation>
     <message>
         <source>fastener %1</source>
         <translation>fixation %1</translation>
-    </message>
-    <message>
-        <source>Size %1 (D%2 × %3 mm)</source>
-        <translation>Taille %1 (D%2 × %3 mm)</translation>
-    </message>
-    <message>
-        <source>bore D%1</source>
-        <translation>alésage D%1</translation>
     </message>
     <message>
         <source>, machining %1</source>
@@ -15950,6 +17632,10 @@ m/min</translation>
     <message>
         <source>Choose a junction and a connector.</source>
         <translation>Choisissez une jonction et un connecteur.</translation>
+    </message>
+    <message>
+        <source>The profiles are joined this way already.</source>
+        <translation>Les profilés sont déjà assemblés ainsi.</translation>
     </message>
     <message>
         <source>The nuts and screws of a connector: another size, taken off, or added again</source>
@@ -16060,10 +17746,6 @@ m/min</translation>
         <translation>Valeur</translation>
     </message>
     <message>
-        <source>The detached component&apos;s length, from end A to end B</source>
-        <translation>La longueur du composant détaché, de l&apos;extrémité A à l&apos;extrémité B</translation>
-    </message>
-    <message>
         <source>Bound To</source>
         <translation>Lié à</translation>
     </message>
@@ -16104,6 +17786,10 @@ m/min</translation>
         <translation>Côté éloigné</translation>
     </message>
     <message>
+        <source>Cope</source>
+        <translation>Grugeage</translation>
+    </message>
+    <message>
         <source>Square</source>
         <translation>D&apos;équerre</translation>
     </message>
@@ -16128,12 +17814,33 @@ m/min</translation>
         <translation>Extrémités</translation>
     </message>
     <message>
-        <source>A component&apos;s end cut: a miter&apos;s angle and the axis it turns about</source>
-        <translation>La coupe d&apos;extrémité d&apos;un composant&#xa0;: l&apos;angle d&apos;un onglet et l&apos;axe autour duquel il tourne</translation>
-    </message>
-    <message>
         <source>None</source>
         <translation>Aucun</translation>
+    </message>
+    <message>
+        <source>Takes away what joins the profiles, with its holes</source>
+        <translation>Retire ce qui assemble les profilés, avec ses trous</translation>
+    </message>
+    <message>
+        <source>Connects two profiles where they meet, or changes how they are connected</source>
+        <translation>Connecte deux profilés là où ils se rejoignent, ou change la façon dont ils sont connectés</translation>
+    </message>
+    <message>
+        <source>A click on a profile near a junction chooses it, connected or not; %1+click connects it at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects it at once&quot;.</extracomment>
+        <translation>Un clic sur un profilé près d&apos;une jonction la choisit, connectée ou non&#xa0;; %1+clic la connecte immédiatement</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connecté</translation>
+    </message>
+    <message>
+        <source>What joins the profiles now</source>
+        <translation>Ce qui assemble les profilés actuellement</translation>
+    </message>
+    <message>
+        <source>Puts the connector&apos;s legs, or a connection&apos;s cross hole, the other way round (F over the view)</source>
+        <translation>Place les branches du connecteur, ou le trou transversal d&apos;une connexion, dans l&apos;autre sens (F au-dessus de la vue)</translation>
     </message>
     <message>
         <source>The component&apos;s end the cut and the machining are for; the click chooses it</source>
@@ -16168,10 +17875,6 @@ m/min</translation>
         <translation>La profondeur de l&apos;alésage dans l&apos;extrémité, depuis sa face d&apos;extrémité</translation>
     </message>
     <message>
-        <source>Joint: an L with end %1 of %2: %3</source>
-        <translation>Liaison&#xa0;: un L avec l&apos;extrémité %1 de %2&#xa0;: %3</translation>
-    </message>
-    <message>
         <source>Joint: a T with the side of %1: %2</source>
         <translation>Liaison&#xa0;: un T avec le côté de %1&#xa0;: %2</translation>
     </message>
@@ -16196,14 +17899,6 @@ m/min</translation>
         <translation>Aussi le composant rencontré&#xa0;: %1</translation>
     </message>
     <message>
-        <source>Meets end %1 of %2; Also the Component It Meets: %3</source>
-        <translation>Rencontre l&apos;extrémité %1 de %2&#xa0;; Aussi le composant rencontré&#xa0;: %3</translation>
-    </message>
-    <message>
-        <source>Shared miter with end %1 of %2: both cut at %3°, to the outer corner</source>
-        <translation>Onglet partagé avec l&apos;extrémité %1 de %2&#xa0;: les deux coupés à %3°, jusqu&apos;à l&apos;angle extérieur</translation>
-    </message>
-    <message>
         <source>%1: %2 mm longer</source>
         <translation>%1&#xa0;: %2 mm plus long</translation>
     </message>
@@ -16212,12 +17907,16 @@ m/min</translation>
         <translation>%1&#xa0;: %2 mm plus court</translation>
     </message>
     <message>
-        <source>Meets end %1 of %2</source>
-        <translation>Rencontre l&apos;extrémité %1 de %2</translation>
-    </message>
-    <message>
         <source>Leans: %1</source>
         <translation>Inclinaison&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>flush with End A</source>
+        <translation>à fleur de l&apos;extrémité A</translation>
+    </message>
+    <message>
+        <source>flush with End B</source>
+        <translation>à fleur de l&apos;extrémité B</translation>
     </message>
     <message>
         <source>The design&apos;s welds with their lengths and masses, as CSV or PDF</source>
@@ -16226,6 +17925,22 @@ m/min</translation>
     <message>
         <source>Angle</source>
         <translation>Angle</translation>
+    </message>
+    <message>
+        <source>Include Existing Profiles</source>
+        <translation>Inclure les profilés existants</translation>
+    </message>
+    <message>
+        <source>%1: in line beyond %2&apos;s %3 (straight)%4%5</source>
+        <translation>%1&#xa0;: aligné au-delà de %2, %3 (droit)%4%5</translation>
+    </message>
+    <message>
+        <source>%1: from %2&apos;s %3%4 (butt corner)%5</source>
+        <translation>%1&#xa0;: depuis %2, %3%4 (angle bout à bout)%5</translation>
+    </message>
+    <message>
+        <source>%1: an L corner at %2&apos;s %3%4 (lapped plates)%5</source>
+        <translation>%1&#xa0;: angle en L à %2, %3%4 (lisses à recouvrement)%5</translation>
     </message>
     <message>
         <source>Where the wall&apos;s center line ends, level with its start (%1+click places)</source>
@@ -16243,14 +17958,22 @@ m/min</translation>
         <translation>Où se termine l&apos;élément, ramené sur le plan du début (%1+clic place)</translation>
     </message>
     <message>
-        <source>A click on a profile near a junction chooses that junction; %1+click connects it at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects it at once&quot;.</extracomment>
-        <translation>Un clic sur un profilé près d&apos;une jonction choisit cette jonction&#xa0;; %1+clic la connecte immédiatement</translation>
-    </message>
-    <message>
         <source>Click a profile near a junction; %1+click connects at once</source>
         <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects at once&quot;.</extracomment>
         <translation>Cliquez sur un profilé près d&apos;une jonction&#xa0;; %1+clic connecte immédiatement</translation>
+    </message>
+    <message>
+        <source>Size %1 (%2)</source>
+        <translation>Taille %1 (%2)</translation>
+    </message>
+    <message>
+        <source>bore %1</source>
+        <extracomment>%1 is a hole&apos;s size: &quot;Ø6.8 mm&quot;</extracomment>
+        <translation>alésage %1</translation>
+    </message>
+    <message>
+        <source>The detached component&apos;s length, from End A to End B</source>
+        <translation>La longueur du composant détaché, de l&apos;extrémité A à l&apos;extrémité B</translation>
     </message>
     <message>
         <source>Matches the profile it lies along</source>
@@ -16261,9 +17984,17 @@ m/min</translation>
         <translation>Un nombre (saisi)</translation>
     </message>
     <message>
+        <source>A component&apos;s end cut: a miter&apos;s angle and the axis it turns about, or a cope</source>
+        <translation>La coupe d&apos;extrémité d&apos;un composant&#xa0;: l&apos;angle d&apos;un onglet et l&apos;axe autour duquel il tourne, ou un grugeage</translation>
+    </message>
+    <message>
         <source>Near the end to cut: the ends show A and B; %1+click applies at once</source>
         <extracomment>%1 a modifier&apos;s name: &quot;Shift+click applies at once&quot;.</extracomment>
         <translation>Près de l&apos;extrémité à couper&#xa0;: les extrémités affichent A et B&#xa0;; %1+clic applique immédiatement</translation>
+    </message>
+    <message>
+        <source>The room left for the weld, the same all round the coped end</source>
+        <translation>La place laissée à la soudure, la même tout autour de l&apos;extrémité grugée</translation>
     </message>
     <message>
         <source>From square, 0 up to 90 degrees</source>
@@ -16313,6 +18044,35 @@ m/min</translation>
     <message>
         <source>Machining: %1</source>
         <translation>Usinage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Joint: an L with %1 of %2: %3</source>
+        <extracomment>%1 is &quot;End A&quot; or &quot;End B&quot;, %2 a component&apos;s name, %3 a condition (&quot;Miter&quot;)</extracomment>
+        <translation>Liaison&#xa0;: un L avec %2, %1&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>Coped to %1 at %2°, gap %3 mm</source>
+        <translation>Grugé sur %1 à %2°, jeu %3 mm</translation>
+    </message>
+    <message>
+        <source>OK cuts it to the outer surface of %1</source>
+        <translation>OK coupe l&apos;extrémité à la surface extérieure de %1</translation>
+    </message>
+    <message>
+        <source>Meets %1 of %2; Also the Component It Meets: %3</source>
+        <translation>Rencontre %2, %1&#xa0;; Aussi le composant rencontré&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>Shared miter with %1 of %2: both cut at %3°, to the outer corner</source>
+        <translation>Onglet partagé avec %2, %1&#xa0;: les deux coupés à %3°, jusqu&apos;à l&apos;angle extérieur</translation>
+    </message>
+    <message>
+        <source>Meets %1 of %2</source>
+        <translation>Rencontre %2, %1</translation>
+    </message>
+    <message>
+        <source>The cut turns about %1</source>
+        <translation>La coupe tourne autour de %1</translation>
     </message>
     <message>
         <source>Ends of %1</source>
@@ -16407,14 +18167,6 @@ m/min</translation>
         <translation>Course de %1 à %2</translation>
     </message>
     <message>
-        <source>flush with end A</source>
-        <translation>à fleur de l&apos;extrémité A</translation>
-    </message>
-    <message>
-        <source>flush with end B</source>
-        <translation>à fleur de l&apos;extrémité B</translation>
-    </message>
-    <message>
         <source>The components to cut, with their lengths, end angles and stock</source>
         <translation>Les composants à couper, avec leurs longueurs, angles d&apos;extrémité et bruts</translation>
     </message>
@@ -16445,6 +18197,10 @@ m/min</translation>
     <message>
         <source>The bodies the shape joins, cuts or intersects; none picked: all eligible bodies</source>
         <translation>Les corps que la forme joint, coupe ou intersecte&#xa0;; aucun désigné&#xa0;: tous les corps éligibles</translation>
+    </message>
+    <message>
+        <source>New Body joins areas that touch; New Bodies and New Components make one of each area</source>
+        <translation>Nouveau corps joint les zones qui se touchent&#xa0;; Nouveaux corps et Nouveaux composants en créent un par zone</translation>
     </message>
     <message>
         <source>A plane, face, body, sketch or construction point, vertex or straight line the extent ends at</source>
@@ -16985,8 +18741,199 @@ m/min</translation>
         <translation>Longueur à laquelle l&apos;axe est dessiné. Vide&#xa0;: ajustée à ce dont il est issu.</translation>
     </message>
     <message>
+        <source>Build operation</source>
+        <translation>Opération de Construction</translation>
+    </message>
+    <message>
         <source>%1 × %2</source>
         <translation>%1 × %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 × %n</source>
+        <extracomment>%1 what a row&apos;s things are, such as Fastener; %n how many.</extracomment>
+        <translation>
+            <numerusform>%1 × %n</numerusform>
+            <numerusform>%1 × %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>And %n more.</source>
+        <translation>
+            <numerusform>Et %n autre.</numerusform>
+            <numerusform>Et %n autres.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Feature</source>
+        <translation>Fonction</translation>
+    </message>
+    <message>
+        <source>Uses %1.</source>
+        <translation>Utilise %1.</translation>
+    </message>
+    <message>
+        <source>Goes with %1.</source>
+        <translation>Supprimé avec %1.</translation>
+    </message>
+    <message>
+        <source>Cannot Be Deleted</source>
+        <translation>Ne peut pas être supprimé</translation>
+    </message>
+    <message>
+        <source>Stays where it is, placed on nothing.</source>
+        <translation>Reste en place, posé sur rien.</translation>
+    </message>
+    <message>
+        <source>Stays where it is, no longer placed on %1.</source>
+        <translation>Reste en place, n&apos;est plus posé sur %1.</translation>
+    </message>
+    <message>
+        <source>Its length follows nothing any more.</source>
+        <translation>Sa longueur ne suit plus rien.</translation>
+    </message>
+    <message>
+        <source>Its length no longer follows %1.</source>
+        <translation>Sa longueur ne suit plus %1.</translation>
+    </message>
+    <message>
+        <source>%1 becomes square.</source>
+        <extracomment>%1 is End A or End B.</extracomment>
+        <translation>%1 devient d&apos;équerre.</translation>
+    </message>
+    <message>
+        <source>Stays where it is, without its mount.</source>
+        <translation>Reste en place, sans son montage.</translation>
+    </message>
+    <message>
+        <source>Its hole stays: another connection needs it.</source>
+        <translation>Son trou reste : une autre connexion en a besoin.</translation>
+    </message>
+    <message>
+        <source>CAM</source>
+        <translation>FAO</translation>
+    </message>
+    <message>
+        <source>Stays, without what it picked.</source>
+        <translation>Reste, sans ce qui y était désigné.</translation>
+    </message>
+    <message>
+        <source>Click what to delete; click it again to leave it out</source>
+        <translation>Cliquez sur ce qu&apos;il faut supprimer ; cliquez de nouveau pour l&apos;exclure</translation>
+    </message>
+    <message>
+        <source>Click what to delete in the view, the Browser or the timeline.</source>
+        <translation>Cliquez sur ce qu&apos;il faut supprimer dans la vue, le Navigateur ou la chronologie.</translation>
+    </message>
+    <message>
+        <source>Also Deleted</source>
+        <translation>Également supprimés</translation>
+    </message>
+    <message>
+        <source>Stays</source>
+        <translation>Conservés</translation>
+    </message>
+    <message>
+        <source>Nothing picked can be deleted here.</source>
+        <translation>Rien de ce qui est désigné ne peut être supprimé ici.</translation>
+    </message>
+    <message>
+        <source>Delete %1</source>
+        <translation>Supprimer %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Items</source>
+        <translation>
+            <numerusform>Supprimer %n élément</numerusform>
+            <numerusform>Supprimer %n éléments</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Frame Plate</source>
+        <translation>Plaque d&apos;ossature</translation>
+    </message>
+    <message>
+        <source>Coped End</source>
+        <translation>Extrémité grugée</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %2 × %n</source>
+        <extracomment>%1 is Mount, %2 the component&apos;s name, %n how many are mounted.</extracomment>
+        <translation>
+            <numerusform>%1&#xa0;: %2 × %n</numerusform>
+            <numerusform>%1&#xa0;: %2 × %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>End Holes</source>
+        <translation>Trous d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Piping Line</source>
+        <translation>Ligne de tuyauterie</translation>
+    </message>
+    <message>
+        <source>Butt End</source>
+        <translation>Extrémité bout à bout</translation>
+    </message>
+    <message>
+        <source>End on Near Side</source>
+        <translation>Extrémité côté proche</translation>
+    </message>
+    <message>
+        <source>End on Far Side</source>
+        <translation>Extrémité côté éloigné</translation>
+    </message>
+    <message>
+        <source>Cut End</source>
+        <translation>Extrémité coupée</translation>
+    </message>
+    <message>
+        <source>%1: %2 (%3)</source>
+        <translation>%1 : %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Deletes the components, bodies and Build operations you click, all at once</source>
+        <translation>Supprime en une fois les composants, les corps et les opérations de Construction sur lesquels vous cliquez</translation>
+    </message>
+    <message>
+        <source>Pick</source>
+        <translation>Désignation</translation>
+    </message>
+    <message>
+        <source>What the next click takes; what is picked stays picked</source>
+        <translation>Ce que désigne le prochain clic ; ce qui est désigné le reste</translation>
+    </message>
+    <message>
+        <source>Click components: each goes with its bodies, a component of a Build tool with its fasteners and caps</source>
+        <translation>Cliquez sur des composants : chacun part avec ses corps, celui d&apos;un outil de Construction avec ses fixations et ses bouchons</translation>
+    </message>
+    <message>
+        <source>This is in no component. Choose Bodies to pick it.</source>
+        <translation>Ceci n&apos;est dans aucun composant. Choisissez Corps pour le désigner.</translation>
+    </message>
+    <message>
+        <source>Click bodies: their component stays</source>
+        <translation>Cliquez sur des corps : leur composant reste</translation>
+    </message>
+    <message>
+        <source>Click a body.</source>
+        <translation>Cliquez sur un corps.</translation>
+    </message>
+    <message>
+        <source>Build Operations</source>
+        <translation>Opérations de Construction</translation>
+    </message>
+    <message>
+        <source>Click a connection, a mount, a cut end or a frame: what it was made on stays</source>
+        <translation>Cliquez sur une connexion, un montage, une extrémité coupée ou une ossature : les pièces concernées restent</translation>
+    </message>
+    <message>
+        <source>No Build operation made this. Choose Bodies or Components to delete it.</source>
+        <translation>Aucune opération de Construction n&apos;a créé ceci. Choisissez Corps ou Composants pour le supprimer.</translation>
+    </message>
+    <message>
+        <source>No Build operation is here. Choose Components to delete %1.</source>
+        <translation>Il n&apos;y a pas d&apos;opération de Construction ici. Choisissez Composants pour supprimer %1.</translation>
     </message>
     <message>
         <source>The distance along the path from its start</source>
@@ -18034,12 +19981,16 @@ m/min</translation>
         <translation>Une extrémité de tuyau libre, une extrémité ronde, un trou ou une face plane&#xa0;; sans choix, placement à l&apos;origine</translation>
     </message>
     <message>
-        <source>To</source>
-        <translation>À</translation>
+        <source>The next face on the pipe&apos;s axis is not flat. Type the length instead.</source>
+        <translation>La face suivante sur l&apos;axe du tuyau n&apos;est pas plane. Saisissez plutôt la longueur.</translation>
     </message>
     <message>
-        <source>The free end or flat face on its axis that the pipe runs to and follows</source>
-        <translation>L&apos;extrémité libre ou la face plane sur son axe, jusqu&apos;à laquelle va le tuyau et qu&apos;il suit</translation>
+        <source>There is no pipe end or face ahead on the pipe&apos;s axis.</source>
+        <translation>Il n&apos;y a ni extrémité de tuyau ni face devant sur l&apos;axe du tuyau.</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>À</translation>
     </message>
     <message>
         <source>Insertion Depth</source>
@@ -18074,16 +20025,8 @@ m/min</translation>
         <translation>Les matériaux des composants de tuyauterie des bibliothèques</translation>
     </message>
     <message>
-        <source>The libraries have no component of %1 that is joined this way.</source>
-        <translation>Les bibliothèques n&apos;ont aucun composant en %1 qui s&apos;assemble ainsi.</translation>
-    </message>
-    <message>
         <source>How the connected end is joined</source>
         <translation>Comment l&apos;extrémité raccordée est assemblée</translation>
-    </message>
-    <message>
-        <source>The libraries have no component of %1 with this joint in this shape.</source>
-        <translation>Les bibliothèques n&apos;ont aucun composant en %1 avec cet assemblage dans cette forme.</translation>
     </message>
     <message>
         <source>The next component of the line</source>
@@ -18102,8 +20045,8 @@ m/min</translation>
         <translation>Selon l&apos;extrémité à laquelle il se raccorde, jusqu&apos;à ce qu&apos;il soit choisi ici</translation>
     </message>
     <message>
-        <source>The components that fit all the choices</source>
-        <translation>Les composants qui répondent à tous les choix</translation>
+        <source>The components that fit all the choices; one that you choose stays until you choose another</source>
+        <translation>Les composants qui répondent à tous les choix ; celui que vous choisissez reste jusqu&apos;à ce que vous en choisissiez un autre</translation>
     </message>
     <message>
         <source>All</source>
@@ -18118,6 +20061,14 @@ m/min</translation>
         <translation>Seulement les composants de cette norme</translation>
     </message>
     <message>
+        <source>To Next</source>
+        <translation>Jusqu&apos;au suivant</translation>
+    </message>
+    <message>
+        <source>To Next: runs to the next free pipe end or flat face on its axis</source>
+        <translation>Jusqu&apos;au suivant&#xa0;: va jusqu&apos;à la prochaine extrémité de tuyau libre ou face plane sur son axe</translation>
+    </message>
+    <message>
         <source>Connected End</source>
         <translation>Extrémité raccordée</translation>
     </message>
@@ -18126,12 +20077,28 @@ m/min</translation>
         <translation>L&apos;extrémité du composant qui est assemblée&#xa0;; F au-dessus de la vue prend la suivante</translation>
     </message>
     <message>
+        <source>Turns the component round: its other end is joined; F over the view does the same</source>
+        <translation>Retourne le composant&#xa0;: son autre extrémité est assemblée&#xa0;; F au-dessus de la vue fait de même</translation>
+    </message>
+    <message>
         <source>The turn about the line; 0 is up, or along X on an upright line</source>
         <translation>La rotation autour de la ligne&#xa0;; 0 est vers le haut, ou selon X sur une ligne verticale</translation>
     </message>
     <message>
         <source>From end to end; empty with To: up to there</source>
         <translation>D&apos;une extrémité à l&apos;autre&#xa0;; vide avec «&#xa0;Jusqu&apos;à&#xa0;»&#xa0;: jusque-là</translation>
+    </message>
+    <message>
+        <source>%1 aside, %2° in the joints</source>
+        <translation>%1 de côté, %2° dans les assemblages</translation>
+    </message>
+    <message>
+        <source>%1 aside, %2° and %3° in the joints</source>
+        <translation>%1 de côté, %2° et %3° dans les assemblages</translation>
+    </message>
+    <message>
+        <source>The end or flat face that the pipe runs to, an end also aside within Allowed Angle</source>
+        <translation>L&apos;extrémité ou la face plane jusqu&apos;où va le tuyau&#xa0;; une extrémité peut aussi être de côté, dans la limite de Angle autorisé</translation>
     </message>
     <message>
         <source>Option</source>
@@ -18156,6 +20123,14 @@ m/min</translation>
     <message>
         <source>Makes the weld at the joint: round a butt weld&apos;s gap or a socket&apos;s rim</source>
         <translation>Crée la soudure à l&apos;assemblage&#xa0;: autour de l&apos;écartement d&apos;une soudure bout à bout ou du bord d&apos;une emboîture</translation>
+    </message>
+    <message>
+        <source>Allowed Angle</source>
+        <translation>Angle autorisé</translation>
+    </message>
+    <message>
+        <source>How much the pipe may tilt in each joint to meet an end off its axis; 0: not at all</source>
+        <translation>De combien le tuyau peut s&apos;incliner dans chaque assemblage pour rejoindre une extrémité hors de son axe&#xa0;; 0&#xa0;: pas du tout</translation>
     </message>
     <message>
         <source>Edit Piping</source>
@@ -18479,8 +20454,8 @@ m/min</translation>
         <translation>Source</translation>
     </message>
     <message>
-        <source>A component or bodies of one occurrence; none: the active component and the components placed in it</source>
-        <translation>Un composant ou des corps d&apos;une même occurrence&#xa0;; aucun&#xa0;: le composant actif et les composants qui y sont placés</translation>
+        <source>Wrap: a component or bodies. Box: also faces, edges, points. None: the active component</source>
+        <translation>Enroulé&#xa0;: un composant ou des corps. Boîte&#xa0;: aussi des faces, arêtes, points. Sans sélection&#xa0;: le composant actif</translation>
     </message>
     <message>
         <source>A skin of flat faces around the source, or the smallest box holding it</source>
@@ -18575,8 +20550,20 @@ m/min</translation>
         <translation>Chaque dimension arrondie au multiple supérieur de cette valeur, répartie également des deux côtés&#xa0;; 0 mm&#xa0;: telle quelle</translation>
     </message>
     <message>
+        <source>Faces, edges and points are for the Box shape: choose Box, or remove them.</source>
+        <translation>Les faces, les arêtes et les points concernent la forme Boîte&#xa0;: choisissez Boîte, ou retirez-les.</translation>
+    </message>
+    <message>
+        <source>Pick one component, or bodies, faces, edges and points of one occurrence.</source>
+        <translation>Désignez un composant, ou des corps, faces, arêtes et points d&apos;une même occurrence.</translation>
+    </message>
+    <message>
         <source>Pick one component, or bodies of one occurrence.</source>
         <translation>Désignez un composant, ou des corps d&apos;une même occurrence.</translation>
+    </message>
+    <message>
+        <source>Pick a source placed in the active component.</source>
+        <translation>Désignez une source placée dans le composant actif.</translation>
     </message>
     <message>
         <source>Pick a component or bodies placed in the active component.</source>
@@ -19255,8 +21242,308 @@ m/min</translation>
         <translation>Dépouille</translation>
     </message>
     <message>
+        <source>Click near the ends that stand against another member; several at once</source>
+        <translation>Cliquez près des extrémités qui butent contre un autre élément&#xa0;; plusieurs à la fois</translation>
+    </message>
+    <message>
+        <source>Click near the joint of two members in line, on the side the plate goes on</source>
+        <translation>Cliquez près du joint de deux éléments alignés, du côté où va la plaque</translation>
+    </message>
+    <message>
+        <source>Click a member near the corner the gusset goes in; several at once</source>
+        <translation>Cliquez sur un élément près du coin où va le gousset&#xa0;; plusieurs à la fois</translation>
+    </message>
+    <message>
+        <source>Click near the ends the base plates go on; several at once</source>
+        <translation>Cliquez près des extrémités où vont les platines de base&#xa0;; plusieurs à la fois</translation>
+    </message>
+    <message>
+        <source>Pick where the plates go.</source>
+        <translation>Désignez l&apos;emplacement des plaques.</translation>
+    </message>
+    <message>
+        <source>Pick profiles or tubes of the Build tab.</source>
+        <translation>Désignez des profilés ou des tubes de l&apos;onglet Construction.</translation>
+    </message>
+    <message>
+        <source>Click the plane or the flat face the plates are parallel to</source>
+        <translation>Cliquez sur le plan ou la face plane auxquels les plaques sont parallèles</translation>
+    </message>
+    <message>
+        <source>Pick the plane the plates are parallel to.</source>
+        <translation>Désignez le plan auquel les plaques sont parallèles.</translation>
+    </message>
+    <message>
+        <source>%1, end %2: %3</source>
+        <translation>%1, extrémité %2&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>%1 and %2: %3</source>
+        <translation>%1 et %2&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>, two plates</source>
+        <translation>, deux plaques</translation>
+    </message>
+    <message>
+        <source>, bolts %1 × %2 mm</source>
+        <translation>, boulons %1 × %2 mm</translation>
+    </message>
+    <message>
+        <source> (changes its plate)</source>
+        <translation> (modifie sa plaque)</translation>
+    </message>
+    <message>
+        <source>On a free end, against another member, over a joint in line, or in a corner</source>
+        <translation>Sur une extrémité libre, contre un autre élément, sur un joint aligné ou dans un coin</translation>
+    </message>
+    <message>
+        <source>Click a member near its end or corner; a plate, or its place, to change it</source>
+        <translation>Cliquez sur un élément près de son extrémité ou de son coin&#xa0;; sur une plaque, ou son emplacement, pour la modifier</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s thickness</source>
+        <translation>L&apos;épaisseur de la plaque</translation>
+    </message>
+    <message>
+        <source>Size By</source>
+        <translation>Taille selon</translation>
+    </message>
+    <message>
+        <source>How far the plate reaches past the member, or its own size</source>
+        <translation>De combien la plaque dépasse de l&apos;élément, ou sa propre taille</translation>
+    </message>
+    <message>
+        <source>How far the plate reaches past the member on every side</source>
+        <translation>De combien la plaque dépasse de l&apos;élément de chaque côté</translation>
+    </message>
+    <message>
+        <source>Each Side on Its Own</source>
+        <translation>Chaque côté séparément</translation>
+    </message>
+    <message>
+        <source>An overhang for each side: a plate taller to one side or to both</source>
+        <translation>Un débord pour chaque côté&#xa0;: une plaque plus haute d&apos;un côté ou des deux</translation>
+    </message>
+    <message>
+        <source>Overhang -X</source>
+        <translation>Débord -X</translation>
+    </message>
+    <message>
+        <source>Past the member on its -X side; the view shows which side it is</source>
+        <translation>Au-delà de l&apos;élément sur son côté -X&#xa0;; la vue montre de quel côté il s&apos;agit</translation>
+    </message>
+    <message>
+        <source>Overhang +X</source>
+        <translation>Débord +X</translation>
+    </message>
+    <message>
+        <source>Past the member on its +X side; the view shows which side it is</source>
+        <translation>Au-delà de l&apos;élément sur son côté +X&#xa0;; la vue montre de quel côté il s&apos;agit</translation>
+    </message>
+    <message>
+        <source>Overhang -Y</source>
+        <translation>Débord -Y</translation>
+    </message>
+    <message>
+        <source>Past the member on its -Y side; the view shows which side it is</source>
+        <translation>Au-delà de l&apos;élément sur son côté -Y&#xa0;; la vue montre de quel côté il s&apos;agit</translation>
+    </message>
+    <message>
+        <source>Overhang +Y</source>
+        <translation>Débord +Y</translation>
+    </message>
+    <message>
+        <source>Past the member on its +Y side; the view shows which side it is</source>
+        <translation>Au-delà de l&apos;élément sur son côté +Y&#xa0;; la vue montre de quel côté il s&apos;agit</translation>
+    </message>
+    <message>
+        <source>Across the member; 0: as wide as the member</source>
+        <translation>En travers de l&apos;élément&#xa0;; 0&#xa0;: aussi large que l&apos;élément</translation>
+    </message>
+    <message>
+        <source>The other way; 0: as deep as the member, a splice plate twice its width</source>
+        <translation>Dans l&apos;autre sens&#xa0;; 0&#xa0;: aussi profonde que l&apos;élément, le double de sa largeur pour une éclisse</translation>
+    </message>
+    <message>
+        <source>A plate on the opposite side too, the bolts through everything between</source>
+        <translation>Une plaque aussi du côté opposé, les boulons traversant tout ce qui est entre les deux</translation>
+    </message>
+    <message>
+        <source>The plate&apos;s four corners</source>
+        <translation>Les quatre coins de la plaque</translation>
+    </message>
+    <message>
+        <source>Corner Size</source>
+        <translation>Taille des coins</translation>
+    </message>
+    <message>
+        <source>The corners&apos; chamfer or radius</source>
+        <translation>Le chanfrein ou le rayon des coins</translation>
+    </message>
+    <message>
+        <source>Outward: the plate past the end; Inward: the member cut back for it</source>
+        <translation>Vers l&apos;extérieur&#xa0;: la plaque au-delà de l&apos;extrémité&#xa0;; Vers l&apos;intérieur&#xa0;: l&apos;élément raccourci pour elle</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>De niveau</translation>
+    </message>
+    <message>
+        <source>The plate level though the member leans; the member&apos;s end is cut to it</source>
+        <translation>La plaque reste de niveau même si l&apos;élément est incliné&#xa0;; l&apos;extrémité de l&apos;élément est coupée en conséquence</translation>
+    </message>
+    <message>
         <source>Plane</source>
         <translation>Plan</translation>
+    </message>
+    <message>
+        <source>A plane or a flat face the plate is parallel to</source>
+        <translation>Un plan ou une face plane auxquels la plaque est parallèle</translation>
+    </message>
+    <message>
+        <source>Leg 1</source>
+        <translation>Côté 1</translation>
+    </message>
+    <message>
+        <source>Along the member picked, from the corner</source>
+        <translation>Le long de l&apos;élément désigné, depuis le coin</translation>
+    </message>
+    <message>
+        <source>Leg 2</source>
+        <translation>Côté 2</translation>
+    </message>
+    <message>
+        <source>Along the member it meets; 0: as Leg 1</source>
+        <translation>Le long de l&apos;élément rencontré&#xa0;; 0&#xa0;: comme Côté 1</translation>
+    </message>
+    <message>
+        <source>A triangle, or one with its tips cut off square to the members</source>
+        <translation>Un triangle, ou un triangle aux pointes coupées d&apos;équerre par rapport aux éléments</translation>
+    </message>
+    <message>
+        <source>Tip Height</source>
+        <translation>Hauteur des pointes</translation>
+    </message>
+    <message>
+        <source>How high the tips are where they are cut off; 0: the thickness</source>
+        <translation>La hauteur des pointes là où elles sont coupées&#xa0;; 0&#xa0;: l&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Inner Corner Cut</source>
+        <translation>Coupe du coin intérieur</translation>
+    </message>
+    <message>
+        <source>The inner corner cut off, room for the members&apos; own weld; 0: none</source>
+        <translation>Le coin intérieur coupé, pour laisser place à la soudure des éléments&#xa0;; 0&#xa0;: aucune coupe</translation>
+    </message>
+    <message>
+        <source>Where the gusset stands across the members</source>
+        <translation>La position du gousset en travers des éléments</translation>
+    </message>
+    <message>
+        <source>Across the members from that position</source>
+        <translation>En travers des éléments à partir de cette position</translation>
+    </message>
+    <message>
+        <source>Two Gussets</source>
+        <translation>Deux goussets</translation>
+    </message>
+    <message>
+        <source>Two gussets with room between them</source>
+        <translation>Deux goussets avec un espace entre eux</translation>
+    </message>
+    <message>
+        <source>From the middle of one gusset to the middle of the other</source>
+        <translation>Du milieu d&apos;un gousset au milieu de l&apos;autre</translation>
+    </message>
+    <message>
+        <source>In even rows along two sides</source>
+        <translation>En rangées régulières le long de deux côtés</translation>
+    </message>
+    <message>
+        <source>Bolt Size</source>
+        <translation>Taille des boulons</translation>
+    </message>
+    <message>
+        <source>The holes are the bolt&apos;s clearance holes; Custom: a diameter of your own</source>
+        <translation>Les trous sont les trous de passage du boulon&#xa0;; Personnalisé&#xa0;: un diamètre de votre choix</translation>
+    </message>
+    <message>
+        <source>The clearance holes&apos; fit</source>
+        <translation>L&apos;ajustement des trous de passage</translation>
+    </message>
+    <message>
+        <source>The holes&apos; diameter</source>
+        <translation>Le diamètre des trous</translation>
+    </message>
+    <message>
+        <source>Edge Distance</source>
+        <translation>Distance au bord</translation>
+    </message>
+    <message>
+        <source>From the plate&apos;s edges to the middles of the holes; 0: twice the diameter</source>
+        <translation>Des bords de la plaque au milieu des trous&#xa0;; 0&#xa0;: deux fois le diamètre</translation>
+    </message>
+    <message>
+        <source>Slots</source>
+        <translation>Trous oblongs</translation>
+    </message>
+    <message>
+        <source>Slots instead of round holes, room to line the plate up</source>
+        <translation>Des trous oblongs au lieu de trous ronds, pour pouvoir aligner la plaque</translation>
+    </message>
+    <message>
+        <source>From end to end</source>
+        <translation>D&apos;une extrémité à l&apos;autre</translation>
+    </message>
+    <message>
+        <source>The way the slots run</source>
+        <translation>La direction des trous oblongs</translation>
+    </message>
+    <message>
+        <source>Through the Member</source>
+        <translation>À travers l&apos;élément</translation>
+    </message>
+    <message>
+        <source>The holes through the whole member, not only through its first wall</source>
+        <translation>Les trous à travers tout l&apos;élément, pas seulement à travers sa première paroi</translation>
+    </message>
+    <message>
+        <source>Bolts</source>
+        <translation>Boulons</translation>
+    </message>
+    <message>
+        <source>Library bolts in the holes, long enough for what they hold together</source>
+        <translation>Des boulons de la bibliothèque dans les trous, assez longs pour ce qu&apos;ils assemblent</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>Boulon</translation>
+    </message>
+    <message>
+        <source>The bolt&apos;s kind</source>
+        <translation>Le type de boulon</translation>
+    </message>
+    <message>
+        <source>A washer under each head and each nut</source>
+        <translation>Une rondelle sous chaque tête et chaque écrou</translation>
+    </message>
+    <message>
+        <source>A nut on each bolt</source>
+        <translation>Un écrou sur chaque boulon</translation>
+    </message>
+    <message>
+        <source>Bolt Length</source>
+        <translation>Longueur des boulons</translation>
+    </message>
+    <message>
+        <source>0: the next standard length up from what the bolt needs</source>
+        <translation>0&#xa0;: la longueur normalisée supérieure suivante à ce dont le boulon a besoin</translation>
+    </message>
+    <message>
+        <source>Base plates, end plates, splice plates and gussets on the members of a frame</source>
+        <translation>Platines de base, platines d&apos;extrémité, éclisses et goussets sur les éléments d&apos;une ossature</translation>
     </message>
     <message>
         <source>Faces</source>
@@ -19533,6 +21820,10 @@ m/min</translation>
             <numerusform>%n pièce achetée omise&#xa0;: non commandée chez %1.</numerusform>
             <numerusform>%n pièces achetées omises&#xa0;: non commandées chez %1.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1: ordered cut to length with %2.</source>
+        <translation>%1&#xa0;: commandé coupé à longueur avec %2.</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -21045,14 +23336,6 @@ m/min</translation>
         <translation>Cliquez sur le composant à monter.</translation>
     </message>
     <message>
-        <source>Click a side of a profile to mount it on.</source>
-        <translation>Cliquez sur un côté d&apos;un profilé pour y monter le composant.</translation>
-    </message>
-    <message>
-        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
-        <translation>Cliquez sur la face plane du composant qui reposera sur le profilé, ou sur une face ronde pour un arbre</translation>
-    </message>
-    <message>
         <source>drilled Ø%1 mm</source>
         <translation>percé Ø%1 mm</translation>
     </message>
@@ -21101,11 +23384,6 @@ m/min</translation>
         <translation>Trous de montage</translation>
     </message>
     <message>
-        <source>Click a side of a profile; %1+click mounts at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click mounts at once&quot;.</extracomment>
-        <translation>Cliquez sur un côté d&apos;un profilé&#xa0;; %1+clic monte aussitôt</translation>
-    </message>
-    <message>
         <source>Mount (%1; %2-click: leave it as it is and mount a copy on another side)</source>
         <extracomment>%1 a key&apos;s name, such as Enter, %2 a modifier&apos;s name, such as Shift.</extracomment>
         <translation>Monter (%1&#xa0;; %2+clic&#xa0;: le laisser tel quel et monter une copie sur un autre côté)</translation>
@@ -21113,10 +23391,6 @@ m/min</translation>
     <message>
         <source>Its holes on that face: a rim or a hole&apos;s wall; the holes of its size are marked</source>
         <translation>Ses trous sur cette face&#xa0;: une arête ou la paroi d&apos;un trou&#xa0;; les trous de sa taille sont marqués</translation>
-    </message>
-    <message>
-        <source>Profile Side</source>
-        <translation>Côté du profilé</translation>
     </message>
     <message>
         <source>Click its mount holes</source>
@@ -21159,14 +23433,6 @@ m/min</translation>
         <translation>Cliquez sur le trou dans lequel l&apos;arbre entre.</translation>
     </message>
     <message>
-        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
-        <translation>Place un composant sur un profilé en découpant ses trous, ou un arbre dans un trou</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
-        <translation>Sa face plane posée sur le profilé, ou une face ronde&#xa0;: un arbre dans un trou</translation>
-    </message>
-    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>Ses trous sur cette face&#xa0;: une arête ou la paroi d&apos;un trou, une rainure par l&apos;une quelconque de ses arêtes&#xa0;; les trous de sa taille sont marqués</translation>
     </message>
@@ -21199,10 +23465,6 @@ m/min</translation>
         <translation>De combien l&apos;arbre peut être plus petit que le trou sans avertissement</translation>
     </message>
     <message>
-        <source>Click a side of the profile, not its end.</source>
-        <translation>Cliquez sur un côté du profilé, pas sur son extrémité.</translation>
-    </message>
-    <message>
         <source>The end the Offset is measured from; a click on the side takes the nearest</source>
         <translation>L&apos;extrémité à partir de laquelle le Décalage est mesuré&#xa0;; un clic sur le côté prend la plus proche</translation>
     </message>
@@ -21223,22 +23485,6 @@ m/min</translation>
         <translation>Retourner bout pour bout le long du profilé</translation>
     </message>
     <message>
-        <source>How many to mount along the side, this one first; each copy has its own holes</source>
-        <translation>Combien monter le long du côté, celui-ci en premier ; chaque copie a ses propres trous</translation>
-    </message>
-    <message>
-        <source>From one to the next along the profile, away from the end From names</source>
-        <translation>De l&apos;une à la suivante le long du profil, en s&apos;éloignant de l&apos;extrémité que Depuis désigne</translation>
-    </message>
-    <message>
-        <source>Profile Hole</source>
-        <translation>Trou du profilé</translation>
-    </message>
-    <message>
-        <source>Auto: a slot nut where the hole is over a slot, else a drilled hole; Rivet nut: in a tube&apos;s wall</source>
-        <translation>Auto&#xa0;: un écrou pour rainure là où le trou est sur une rainure, sinon un trou percé&#xa0;; Écrou à sertir&#xa0;: dans la paroi d&apos;un tube</translation>
-    </message>
-    <message>
         <source>Head</source>
         <translation>Tête</translation>
     </message>
@@ -21249,14 +23495,6 @@ m/min</translation>
     <message>
         <source>What the rivet nuts set in the tube&apos;s wall are made of</source>
         <translation>Le matériau des écrous à sertir posés dans la paroi du tube</translation>
-    </message>
-    <message>
-        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
-        <translation>Profondeur des trous du profilé&#xa0;: à travers sa première paroi, à travers tout le profilé, ou la Distance</translation>
-    </message>
-    <message>
-        <source>How deep the profile&apos;s holes go into it from the side&apos;s face</source>
-        <translation>La profondeur des trous du profilé depuis la face du côté</translation>
     </message>
     <message>
         <source>Screws</source>
@@ -21281,10 +23519,6 @@ m/min</translation>
     <message>
         <source>An ISO screw, or a screw from your component libraries</source>
         <translation>Une vis ISO, ou une vis de vos bibliothèques de composants</translation>
-    </message>
-    <message>
-        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
-        <translation>Auto&#xa0;: la taille dont le trou de passage est le trou du composant&#xa0;; ou une taille pour les trous du profilé et les vis</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -21318,13 +23552,6 @@ m/min</translation>
         <source>Pick the component&apos;s mount face.</source>
         <translation>Désignez la face de montage du composant.</translation>
     </message>
-    <message numerus="yes">
-        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
-        <translation>
-            <numerusform>%n copie après elle le long du côté, espacée de %1, avec ses propres trous.</numerusform>
-            <numerusform>%n copies après elle le long du côté, espacées de %1, chacune avec ses propres trous.</numerusform>
-        </translation>
-    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>Le composant est monté&#xa0;; ses vis ont été omises&#xa0;: %1</translation>
@@ -21338,14 +23565,134 @@ m/min</translation>
         <translation>Cliquez sur un de ses trous sur cette face&#xa0;: tous les trous de sa taille sont marqués</translation>
     </message>
     <message>
+        <source>Replaced the component with %1.</source>
+        <translation>Composant remplacé par %1.</translation>
+    </message>
+    <message>
         <source>Pick the component&apos;s mount holes.</source>
         <translation>Désignez les trous de montage du composant.</translation>
+    </message>
+    <message>
+        <source>Click a flat face or a side of a profile to mount it on.</source>
+        <translation>Cliquez sur une face plane ou un côté d&apos;un profilé pour l&apos;y monter.</translation>
+    </message>
+    <message>
+        <source>Click a straight edge of the face that is not parallel to the other reference.</source>
+        <translation>Cliquez sur une arête droite de la face qui n&apos;est pas parallèle à l&apos;autre référence.</translation>
+    </message>
+    <message>
+        <source>Position %1, at %2</source>
+        <translation>Position %1, à %2</translation>
+    </message>
+    <message>
+        <source>Click the component&apos;s own flat face to mount it by, or a round face for a shaft</source>
+        <translation>Cliquez sur la face plane du composant par laquelle il se monte, ou sur une face ronde pour un arbre</translation>
+    </message>
+    <message>
+        <source>The edge Distance 1 is measured from; the nearest straight edge until you pick one</source>
+        <translation>L&apos;arête à partir de laquelle la Distance 1 est mesurée&#xa0;; l&apos;arête droite la plus proche tant que vous n&apos;en désignez pas une</translation>
+    </message>
+    <message>
+        <source>The edge Distance 2 is measured from; the nearest straight edge until you pick one</source>
+        <translation>L&apos;arête à partir de laquelle la Distance 2 est mesurée&#xa0;; l&apos;arête droite la plus proche tant que vous n&apos;en désignez pas une</translation>
+    </message>
+    <message>
+        <source>Existing hole</source>
+        <translation>Trou existant</translation>
+    </message>
+    <message>
+        <source>Middle</source>
+        <translation>Milieu</translation>
+    </message>
+    <message>
+        <source>existing hole, Ø%1 mm</source>
+        <translation>trou existant, Ø%1 mm</translation>
+    </message>
+    <message>
+        <source>existing hole, %1 thread</source>
+        <translation>trou existant, filetage %1</translation>
+    </message>
+    <message>
+        <source>past the edge of the face or over an opening</source>
+        <translation>au-delà du bord de la face ou au-dessus d&apos;une ouverture</translation>
+    </message>
+    <message>
+        <source>Puts a component on a face or a profile with its holes, or a shaft in a hole</source>
+        <translation>Pose un composant sur une face ou un profilé avec ses trous, ou un arbre dans un trou</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the other component, or a round face: a shaft into a hole</source>
+        <translation>Sa face plane qui repose sur l&apos;autre composant, ou une face ronde&#xa0;: un arbre dans un trou</translation>
+    </message>
+    <message>
+        <source>Click a flat face.</source>
+        <translation>Cliquez sur une face plane.</translation>
+    </message>
+    <message>
+        <source>Click a flat face or a side of a profile; %1+click mounts at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click mounts at once&quot;.</extracomment>
+        <translation>Cliquez sur une face plane ou un côté d&apos;un profilé&#xa0;; %1+clic monte immédiatement</translation>
+    </message>
+    <message>
+        <source>Where its mount holes lie over holes that are there: the screws go into those</source>
+        <translation>Là où ses trous de montage tombent sur des trous existants&#xa0;: les vis vont dans ceux-ci</translation>
+    </message>
+    <message>
+        <source>From Reference 1 to the middle of the mount holes</source>
+        <translation>De la Référence 1 au milieu des trous de montage</translation>
+    </message>
+    <message>
+        <source>From Reference 2 to the middle of the mount holes</source>
+        <translation>De la Référence 2 au milieu des trous de montage</translation>
+    </message>
+    <message>
+        <source>Turns it on the face; 0 is along the face&apos;s longest straight edge</source>
+        <translation>Le tourne sur la face&#xa0;; 0 suit la plus longue arête droite de la face</translation>
+    </message>
+    <message>
+        <source>How many to mount in a row, this one first; each copy has its own holes</source>
+        <translation>Combien en monter à la file, celui-ci en premier&#xa0;; chaque copie a ses propres trous</translation>
+    </message>
+    <message>
+        <source>From one to the next: along the profile, or along Reference 1 on a face</source>
+        <translation>De l&apos;un au suivant&#xa0;: le long du profilé, ou le long de la Référence 1 sur une face</translation>
+    </message>
+    <message>
+        <source>Auto: uses a hole that is there, a slot nut over a slot, else drills; Rivet nut: in a wall</source>
+        <translation>Auto&#xa0;: utilise un trou existant, un écrou pour rainure sur une rainure, sinon perce&#xa0;; Écrou à sertir&#xa0;: dans une paroi</translation>
+    </message>
+    <message>
+        <source>Holes In</source>
+        <translation>Trous dans</translation>
+    </message>
+    <message>
+        <source>Which occurrences of the component it is mounted on get the holes</source>
+        <translation>Quelles occurrences du composant sur lequel il est monté reçoivent les trous</translation>
+    </message>
+    <message>
+        <source>How deep the holes go: through the first wall, through the whole body, or the Distance</source>
+        <translation>Jusqu&apos;où vont les trous&#xa0;: à travers la première paroi, à travers tout le corps, ou la Distance</translation>
+    </message>
+    <message>
+        <source>How deep the holes go from the face</source>
+        <translation>La profondeur des trous depuis la face</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the holes and screws</source>
+        <translation>Auto&#xa0;: la taille qui passe dans les trous du composant&#xa0;; ou une taille pour les trous et les vis</translation>
     </message>
     <message numerus="yes">
         <source>%n mount hole(s) picked: Mount sets the component up and mounts it.</source>
         <translation>
             <numerusform>%n trou de montage désigné&#xa0;: Monter prépare le composant et le monte.</numerusform>
             <numerusform>%n trous de montage désignés&#xa0;: Monter prépare le composant et le monte.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>%n copie après lui, espacée de %1, avec ses propres trous.</numerusform>
+            <numerusform>%n copies après lui, espacées de %1, chacune avec ses propres trous.</numerusform>
         </translation>
     </message>
     <message>
@@ -22063,6 +24410,11 @@ m/min</translation>
     <message>
         <source>Section area: %1&lt;br&gt;Outline length: %2</source>
         <translation>Aire de la coupe&#xa0;: %1&lt;br&gt;Longueur du contour&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <comment>press fit</comment>
+        <translation>Serrage</translation>
     </message>
     <message>
         <source>Interference</source>
@@ -23137,34 +25489,84 @@ m/min</translation>
         <translation>Rompu&#xa0;: un corps a disparu</translation>
     </message>
     <message>
+        <source>may grow by %1 % and %2 in depth · every placement of both</source>
+        <comment>an accepted overlap: percent of the volume, a length</comment>
+        <translation>peut augmenter de %1&#xa0;% et de %2 en profondeur · tous les placements des deux</translation>
+    </message>
+    <message>
+        <source>may grow by %1 % and %2 in depth · every placement of both · accepted in the design of %3</source>
+        <comment>an accepted overlap: percent of the volume, a length, a linked component</comment>
+        <translation>peut augmenter de %1&#xa0;% et de %2 en profondeur · tous les placements des deux · accepté dans la conception de %3</translation>
+    </message>
+    <message>
         <source>may grow by %1 % and %2 in depth</source>
         <comment>an accepted overlap: percent of the volume, a length</comment>
         <translation>peut augmenter de %1&#xa0;% et de %2 en profondeur</translation>
     </message>
     <message>
-        <source>every placement of both</source>
-        <comment>an accepted overlap</comment>
-        <translation>tous les placements des deux</translation>
+        <source>may grow by %1 % and %2 in depth · accepted in the design of %3</source>
+        <comment>an accepted overlap: percent of the volume, a length, a linked component</comment>
+        <translation>peut augmenter de %1&#xa0;% et de %2 en profondeur · accepté dans la conception de %3</translation>
     </message>
     <message>
-        <source>accepted in the design of %1</source>
-        <comment>a linked component</comment>
-        <translation>accepté dans la conception de %1</translation>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place</source>
+        <comment>an overlap&apos;s volumes and depths</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4 ; à un autre endroit</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4</source>
+        <comment>an overlap&apos;s volumes and depths</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at step %5</source>
+        <comment>an overlap&apos;s volumes and depths, a step of a motion study</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4 ; à un autre endroit ; à l&apos;étape %5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at another place; at %5</source>
+        <comment>an overlap&apos;s volumes and depths, a position of a motion</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4 ; à un autre endroit ; à %5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at step %5</source>
+        <comment>an overlap&apos;s volumes and depths, a step of a motion study</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4 ; à l&apos;étape %5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; accepted %3 deep, now %4; at %5</source>
+        <comment>an overlap&apos;s volumes and depths, a position of a motion</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; profondeur acceptée %3, maintenant %4 ; à %5</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place</source>
+        <comment>an overlap&apos;s volumes</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; à un autre endroit</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place; at step %3</source>
+        <comment>an overlap&apos;s volumes, a step of a motion study</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; à un autre endroit ; à l&apos;étape %3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at another place; at %3</source>
+        <comment>an overlap&apos;s volumes, a position of a motion</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; à un autre endroit ; à %3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at step %3</source>
+        <comment>an overlap&apos;s volumes, a step of a motion study</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; à l&apos;étape %3</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2; at %3</source>
+        <comment>an overlap&apos;s volumes, a position of a motion</comment>
+        <translation>Augmenté&#xa0;: accepté %1, maintenant %2 ; à %3</translation>
     </message>
     <message>
         <source>Grown: accepted %1, now %2</source>
         <comment>an overlap&apos;s volumes</comment>
         <translation>Augmenté&#xa0;: accepté %1, maintenant %2</translation>
-    </message>
-    <message>
-        <source>accepted %1 deep, now %2</source>
-        <comment>an overlap&apos;s depths</comment>
-        <translation>accepté sur %1 de profondeur, maintenant %2</translation>
-    </message>
-    <message>
-        <source>at another place</source>
-        <comment>an overlap that grew</comment>
-        <translation>à un autre endroit</translation>
     </message>
     <message>
         <source>Thread Mismatches</source>
@@ -26246,6 +28648,10 @@ m/min</translation>
         <translation>%1, selon le diamètre</translation>
     </message>
     <message>
+        <source>Modeling the threads…</source>
+        <translation>Modélisation des filetages…</translation>
+    </message>
+    <message>
         <source>Size %1, length %2, from %3</source>
         <translation>Taille %1, longueur %2, depuis %3</translation>
     </message>
@@ -26298,6 +28704,10 @@ m/min</translation>
         <translation>Le composant ne peut pas être placé sur ces cellules.</translation>
     </message>
     <message>
+        <source>The component can be placed as it is; another size may have its threads modeled</source>
+        <translation>Le composant peut être placé tel quel&#xa0;; dans une autre taille, ses filetages pourraient être modélisés</translation>
+    </message>
+    <message>
         <source>On %1</source>
         <translation>Sur %1</translation>
     </message>
@@ -26348,12 +28758,7 @@ m/min</translation>
         <translation>Cliquer pour le placer sur cette cellule</translation>
     </message>
     <message>
-        <source>Click to choose this place; Shift + click places it at once</source>
-        <translation>Cliquez pour choisir cet emplacement&#xa0;; Shift + clic y place aussitôt</translation>
-    </message>
-    <message>
         <source>Click to choose these cells; %1+click places it at once</source>
-        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places it at once&quot;.</extracomment>
         <translation>Cliquer pour choisir ces cellules&#xa0;; %1+clic le place aussitôt</translation>
     </message>
     <message>
@@ -27133,10 +29538,6 @@ m/min</translation>
         <translation>Le corps qui garde le résultat</translation>
     </message>
     <message>
-        <source>Join: adds the tools; Cut: removes them; Intersect: keeps only what they share</source>
-        <translation>Joindre&#xa0;: ajoute les outils&#xa0;; Couper&#xa0;: les retire&#xa0;; Intersection&#xa0;: ne garde que ce qu&apos;ils partagent</translation>
-    </message>
-    <message>
         <source>Targets</source>
         <translation>Cibles</translation>
     </message>
@@ -27255,6 +29656,10 @@ m/min</translation>
     <message>
         <source>Target Body</source>
         <translation>Corps cible</translation>
+    </message>
+    <message>
+        <source>Join: adds the tools; Cut: removes them; Intersect: keeps the volume solid bodies share</source>
+        <translation>Joindre&#xa0;: ajoute les outils&#xa0;; Couper&#xa0;: les retire&#xa0;; Intersection&#xa0;: garde le volume commun aux corps solides</translation>
     </message>
     <message>
         <source>One body, bodies picked one by one, or the components the tools reach, each cut where it is</source>
@@ -27859,6 +30264,11 @@ m/min</translation>
     <message>
         <source>Root Fillet</source>
         <translation>Congé de pied</translation>
+    </message>
+    <message>
+        <source>Ribs</source>
+        <comment>crush ribs</comment>
+        <translation>Nervures</translation>
     </message>
     <message>
         <source>Ribs</source>
@@ -29579,10 +31989,6 @@ m/min</translation>
         <translation>Le côté de la ligne, vu le long de sa direction, qui reste&#xa0;; l&apos;autre côté se plie</translation>
     </message>
     <message>
-        <source>Where the bend lies against the line; At Edge: the bend starts at the line</source>
-        <translation>Où le pli se trouve par rapport à la ligne&#xa0;; Au bord&#xa0;: le pli commence à la ligne</translation>
-    </message>
-    <message>
         <source>Use %1</source>
         <translation>Utiliser %1</translation>
     </message>
@@ -29641,10 +32047,6 @@ m/min</translation>
     <message>
         <source>Bend Position</source>
         <translation>Position du pli</translation>
-    </message>
-    <message>
-        <source>Where the first bend lies against the line; At Edge: the bend starts at the line</source>
-        <translation>Où le premier pli se trouve par rapport à la ligne&#xa0;; Au bord&#xa0;: le pli commence à la ligne</translation>
     </message>
     <message>
         <source>The rounding&apos;s radius at each corner, seen on the face</source>
@@ -31067,6 +33469,14 @@ m/min</translation>
         <translation>Ligne de pli</translation>
     </message>
     <message>
+        <source>Where the bend lies against the line; At Edge: it starts there; Bend End: it ends there</source>
+        <translation>Où se trouve le pli par rapport à la ligne&#xa0;; Au bord&#xa0;: il y commence&#xa0;; Fin du pli&#xa0;: il s&apos;y termine</translation>
+    </message>
+    <message>
+        <source>Where the first bend lies against the line; At Edge: it starts there; Bend End: it ends there</source>
+        <translation>Où se trouve le premier pli par rapport à la ligne&#xa0;; Au bord&#xa0;: il y commence&#xa0;; Fin du pli&#xa0;: il s&apos;y termine</translation>
+    </message>
+    <message>
         <source>Where the roll&apos;s neutral line lies across the section, from 0 inside to 1 outside</source>
         <translation>Où se trouve la ligne neutre du roulage dans la section, de 0 à l&apos;intérieur à 1 à l&apos;extérieur</translation>
     </message>
@@ -31215,8 +33625,64 @@ m/min</translation>
         <translation>Met à plat les plis choisis pendant qu&apos;une face reste en place</translation>
     </message>
     <message>
+        <source>Before: %1</source>
+        <translation>Avant&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Linear Dimension</source>
+        <translation>Cote linéaire</translation>
+    </message>
+    <message>
+        <source>Sets the distance between two parallel flat faces of a body</source>
+        <translation>Définit la distance entre deux faces planes parallèles d&apos;un corps</translation>
+    </message>
+    <message>
+        <source>Linear Dimension works on flat faces; this one is curved.</source>
+        <translation>La cote linéaire s&apos;applique aux faces planes&#xa0;; celle-ci est courbe.</translation>
+    </message>
+    <message>
         <source>Fixed Face</source>
         <translation>Face fixe</translation>
+    </message>
+    <message>
+        <source>The flat face to measure from; it stays where it is</source>
+        <translation>La face plane à partir de laquelle mesurer&#xa0;; elle reste en place</translation>
+    </message>
+    <message>
+        <source>Face to Move</source>
+        <translation>Face à déplacer</translation>
+    </message>
+    <message>
+        <source>A parallel flat face of the same body; it moves to the distance</source>
+        <translation>Une face plane parallèle du même corps&#xa0;; elle se déplace jusqu&apos;à la distance</translation>
+    </message>
+    <message>
+        <source>The distance between the faces; starts at the one they have</source>
+        <translation>La distance entre les faces&#xa0;; part de la distance actuelle</translation>
+    </message>
+    <message>
+        <source>Radial Dimension</source>
+        <translation>Cote radiale</translation>
+    </message>
+    <message>
+        <source>Sets the radius of a round bore or boss of a body</source>
+        <translation>Définit le rayon d&apos;un alésage ou d&apos;un bossage rond d&apos;un corps</translation>
+    </message>
+    <message>
+        <source>Round Face</source>
+        <translation>Face ronde</translation>
+    </message>
+    <message>
+        <source>The wall of a bore or a boss; its axis stays</source>
+        <translation>La paroi d&apos;un alésage ou d&apos;un bossage&#xa0;; son axe reste en place</translation>
+    </message>
+    <message>
+        <source>Radial Dimension works on the round wall of a bore or a boss.</source>
+        <translation>La cote radiale s&apos;applique à la paroi ronde d&apos;un alésage ou d&apos;un bossage.</translation>
+    </message>
+    <message>
+        <source>The face&apos;s radius; starts at the one it has</source>
+        <translation>Le rayon de la face&#xa0;; part du rayon actuel</translation>
     </message>
     <message>
         <source>Select bends of the same sheet.</source>
@@ -31291,8 +33757,8 @@ m/min</translation>
         <translation>Sélection de chaîne</translation>
     </message>
     <message>
-        <source>Offset Position</source>
-        <translation>Position du décalage</translation>
+        <source>Offset Distance</source>
+        <translation>Distance de décalage</translation>
     </message>
     <message>
         <source>Mirrored copies about a line or a sketch axis, kept symmetric</source>
@@ -31523,16 +33989,16 @@ m/min</translation>
         <translation>Deux côtés : chaque côté a sa propre distance ; Symétrique : une seule distance des deux côtés</translation>
     </message>
     <message>
-        <source>Offset Position 2</source>
-        <translation>Position du décalage 2</translation>
+        <source>Offset Distance 2</source>
+        <translation>Distance de décalage 2</translation>
     </message>
     <message>
         <source>The distance on the other side</source>
         <translation>La distance de l&apos;autre côté</translation>
     </message>
     <message>
-        <source>Offset Position 2 must be above zero.</source>
-        <translation>La valeur Position du décalage 2 doit être supérieure à zéro.</translation>
+        <source>Offset Distance 2 must be above zero.</source>
+        <translation>La valeur Distance de décalage 2 doit être supérieure à zéro.</translation>
     </message>
     <message>
         <source>Maintain Source Construction Mode</source>
@@ -36498,8 +38964,252 @@ m/min</translation>
         <translation>Le long de l&apos;envergure depuis l&apos;extrémité intérieure</translation>
     </message>
     <message>
+        <source>Propeller</source>
+        <translation>Hélice</translation>
+    </message>
+    <message>
+        <source>%1 from the axis, %2&#xa0;% of the radius.</source>
+        <translation>À %1 de l&apos;axe, %2&#xa0;% du rayon.</translation>
+    </message>
+    <message>
+        <source>Chord %1, thickness %2, blade angle %3°.</source>
+        <translation>Corde %1, épaisseur %2, angle de pale %3°.</translation>
+    </message>
+    <message>
+        <source>Insert After</source>
+        <translation>Insérer après</translation>
+    </message>
+    <message>
+        <source>Swept diameter</source>
+        <translation>Diamètre balayé</translation>
+    </message>
+    <message>
+        <source>Pulls</source>
+        <translation>Traction</translation>
+    </message>
+    <message>
+        <source>Leading edge</source>
+        <translation>Bord d&apos;attaque</translation>
+    </message>
+    <message>
+        <source>Choose the profile of %1.</source>
+        <translation>Choisissez le profil de %1.</translation>
+    </message>
+    <message>
+        <source>Circles come first, at the hub; the last station is an airfoil</source>
+        <translation>Les cercles viennent en premier, au moyeu&#xa0;; la dernière station est un profil aérodynamique</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis; a share moves the station with the diameter</source>
+        <translation>Depuis l&apos;axe de l&apos;arbre&#xa0;; avec une proportion, la station se déplace avec le diamètre</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis along the blade</source>
+        <translation>Depuis l&apos;axe de l&apos;arbre le long de la pale</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis, in percent of the propeller&apos;s radius</source>
+        <translation>Depuis l&apos;axe de l&apos;arbre, en pourcentage du rayon de l&apos;hélice</translation>
+    </message>
+    <message>
+        <source>The section&apos;s width, from the leading to the trailing edge</source>
+        <translation>La largeur de la section, du bord d&apos;attaque au bord de fuite</translation>
+    </message>
+    <message>
+        <source>The ellipse&apos;s size square to its chord</source>
+        <translation>La taille de l&apos;ellipse perpendiculairement à sa corde</translation>
+    </message>
+    <message>
+        <source>Blade Angle</source>
+        <translation>Angle de pale</translation>
+    </message>
+    <message>
+        <source>From the plane of rotation to the chord, the leading edge ahead</source>
+        <translation>Du plan de rotation à la corde, le bord d&apos;attaque en avant</translation>
+    </message>
+    <message>
+        <source>Same as Propeller follows the blade profile; Own Profile has values of its own</source>
+        <translation>Identique à l&apos;hélice suit le profil de pale&#xa0;; Profil propre a ses propres valeurs</translation>
+    </message>
+    <message>
+        <source>Station</source>
+        <translation>Station</translation>
+    </message>
+    <message>
+        <source>What the station is called here and in messages</source>
+        <translation>Le nom de la station ici et dans les messages</translation>
+    </message>
+    <message>
         <source>Tip</source>
         <translation>Extrémité</translation>
+    </message>
+    <message>
+        <source>How the blade ends outside its last station, within the diameter</source>
+        <translation>Comment la pale se termine après sa dernière station, dans la limite du diamètre</translation>
+    </message>
+    <message>
+        <source>Along the blade; a longer tip starts farther in, the diameter stays</source>
+        <translation>Le long de la pale&#xa0;; une extrémité plus longue commence plus à l&apos;intérieur, le diamètre ne change pas</translation>
+    </message>
+    <message>
+        <source>Rake Angle</source>
+        <translation>Angle d&apos;inclinaison</translation>
+    </message>
+    <message>
+        <source>How far the end turns back towards the trailing edge</source>
+        <translation>De combien le bout s&apos;incline vers l&apos;arrière, vers le bord de fuite</translation>
+    </message>
+    <message>
+        <source>The chord at the very end, in percent of the chord the tip starts with</source>
+        <translation>La corde tout au bout, en pourcentage de la corde au début de l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Chord Reference</source>
+        <translation>Référence de corde</translation>
+    </message>
+    <message>
+        <source>The point of the chord that keeps its place while the chord shortens</source>
+        <translation>Le point de la corde qui reste en place pendant que la corde raccourcit</translation>
+    </message>
+    <message>
+        <source>0&#xa0;% is the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>0&#xa0;% est le bord d&apos;attaque, 100&#xa0;% le bord de fuite</translation>
+    </message>
+    <message>
+        <source>Hub and blades</source>
+        <translation>Moyeu et pales</translation>
+    </message>
+    <message>
+        <source>One solid, the hub and each blade as bodies of their own, or one blade alone</source>
+        <translation>Un seul solide, le moyeu et chaque pale en corps distincts, ou une pale seule</translation>
+    </message>
+    <message>
+        <source>Hub Transition</source>
+        <translation>Transition au moyeu</translation>
+    </message>
+    <message>
+        <source>The blade grows towards the hub</source>
+        <translation>La pale s&apos;élargit vers le moyeu</translation>
+    </message>
+    <message>
+        <source>Transition Length</source>
+        <translation>Longueur de transition</translation>
+    </message>
+    <message>
+        <source>From the hub&apos;s surface along the blade</source>
+        <translation>Depuis la surface du moyeu le long de la pale</translation>
+    </message>
+    <message>
+        <source>Size at Hub</source>
+        <translation>Taille au moyeu</translation>
+    </message>
+    <message>
+        <source>The section at the hub&apos;s surface, in percent of its size without the transition</source>
+        <translation>La section à la surface du moyeu, en pourcentage de sa taille sans la transition</translation>
+    </message>
+    <message>
+        <source>Hub Blend</source>
+        <translation>Congé au moyeu</translation>
+    </message>
+    <message>
+        <source>Rounds the edges between the hub and the blades</source>
+        <translation>Arrondit les arêtes entre le moyeu et les pales</translation>
+    </message>
+    <message>
+        <source>Blend Radius</source>
+        <translation>Rayon de congé</translation>
+    </message>
+    <message>
+        <source>Of the rounds between the hub and the blades</source>
+        <translation>Des congés entre le moyeu et les pales</translation>
+    </message>
+    <message>
+        <source>The circle the blades sweep, their tips included</source>
+        <translation>Le cercle balayé par les pales, extrémités comprises</translation>
+    </message>
+    <message>
+        <source>Blades</source>
+        <translation>Pales</translation>
+    </message>
+    <message>
+        <source>How many, equally spaced</source>
+        <translation>Combien, à intervalles égaux</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls; the other one mirrors the blades</source>
+        <translation>Vue de derrière, en regardant dans le sens de la traction&#xa0;; l&apos;autre sens inverse les pales en miroir</translation>
+    </message>
+    <message>
+        <source>Turns the first blade about the shaft&apos;s axis</source>
+        <translation>Tourne la première pale autour de l&apos;axe de l&apos;arbre</translation>
+    </message>
+    <message>
+        <source>The blades start at the hub&apos;s surface</source>
+        <translation>Les pales commencent à la surface du moyeu</translation>
+    </message>
+    <message>
+        <source>Along the shaft, half of it on either side of the plane of rotation</source>
+        <translation>Le long de l&apos;arbre, une moitié de chaque côté du plan de rotation</translation>
+    </message>
+    <message>
+        <source>Shaft Bore</source>
+        <translation>Alésage de l&apos;arbre</translation>
+    </message>
+    <message>
+        <source>A round hole through the hub along the shaft&apos;s axis</source>
+        <translation>Un trou rond à travers le moyeu le long de l&apos;axe de l&apos;arbre</translation>
+    </message>
+    <message>
+        <source>Smaller than the hub</source>
+        <translation>Plus petit que le moyeu</translation>
+    </message>
+    <message>
+        <source>One pitch for the whole blade, or an angle at each station</source>
+        <translation>Un pas pour toute la pale, ou un angle à chaque station</translation>
+    </message>
+    <message>
+        <source>The way ahead in one turn without slip; the blade angles follow from it</source>
+        <translation>L&apos;avance en un tour sans glissement&#xa0;; les angles de pale en découlent</translation>
+    </message>
+    <message>
+        <source>The point of each airfoil&apos;s chord on the blade&apos;s axis, from the leading edge</source>
+        <translation>Le point de la corde de chaque profil aérodynamique situé sur l&apos;axe de la pale, depuis le bord d&apos;attaque</translation>
+    </message>
+    <message>
+        <source>A hub and equal blades from sections along the radius</source>
+        <translation>Un moyeu et des pales égales à partir de sections le long du rayon</translation>
+    </message>
+    <message>
+        <source>Blade profile</source>
+        <translation>Profil de pale</translation>
+    </message>
+    <message>
+        <source>Stations</source>
+        <translation>Stations</translation>
+    </message>
+    <message>
+        <source>The blade&apos;s sections at distances from the shaft&apos;s axis, from the hub outward</source>
+        <translation>Les sections de la pale à des distances de l&apos;axe de l&apos;arbre, du moyeu vers l&apos;extérieur</translation>
+    </message>
+    <message>
+        <source>Selected station</source>
+        <translation>Station sélectionnée</translation>
+    </message>
+    <message>
+        <source>The view highlights it, and its row shows all of its settings</source>
+        <translation>La vue la met en évidence et sa ligne affiche tous ses réglages</translation>
+    </message>
+    <message>
+        <source>Station profile</source>
+        <translation>Profil de la station</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls, it turns counterclockwise.</source>
+        <translation>Vue de derrière, en regardant dans le sens de la traction, elle tourne dans le sens antihoraire.</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls, it turns clockwise.</source>
+        <translation>Vue de derrière, en regardant dans le sens de la traction, elle tourne dans le sens horaire.</translation>
     </message>
     <message>
         <source>%1, gone</source>
@@ -37230,6 +39940,10 @@ m/min</translation>
         <translation>Au-dessus de l&apos;intrados&#xa0;; vide&#xa0;: celle du revêtement</translation>
     </message>
     <message>
+        <source>The way the wood&apos;s grain runs in the ribs</source>
+        <translation>Le sens du fil du bois dans les nervures</translation>
+    </message>
+    <message>
         <source>Extra Ribs</source>
         <translation>Nervures supplémentaires</translation>
     </message>
@@ -37455,20 +40169,20 @@ m/min</translation>
         <translation>Donne à une nervure une épaisseur, un matériau ou une forme qui lui sont propres</translation>
     </message>
     <message>
-        <source>This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>Ceci vérifie l&apos;ajustement des nervures et des longerons, pas la résistance de l&apos;aile.</translation>
+        <source>This checks how the structure fits, not how strong the wing is.</source>
+        <translation>Ceci vérifie l&apos;ajustement de la structure, pas la résistance de l&apos;aile.</translation>
+    </message>
+    <message>
+        <source>Everything fits. This checks how the structure fits, not how strong the wing is.</source>
+        <translation>Tout s&apos;ajuste. Ceci vérifie l&apos;ajustement de la structure, pas la résistance de l&apos;aile.</translation>
+    </message>
+    <message>
+        <source>Point at a line to see its place. This checks how the structure fits, not how strong the wing is.</source>
+        <translation>Pointez une ligne pour voir son emplacement. Ceci vérifie l&apos;ajustement de la structure, pas la résistance de l&apos;aile.</translation>
     </message>
     <message>
         <source>The fit was not checked: %1</source>
         <translation>L&apos;ajustement n&apos;a pas été vérifié&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Everything fits. This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>Tout s&apos;ajuste. Ceci vérifie l&apos;ajustement des nervures et des longerons, pas la résistance de l&apos;aile.</translation>
-    </message>
-    <message>
-        <source>Point at a line to see its place. This checks how the ribs and spars fit, not how strong the wing is.</source>
-        <translation>Pointez une ligne pour voir son emplacement. Ceci vérifie l&apos;ajustement des nervures et des longerons, pas la résistance de l&apos;aile.</translation>
     </message>
     <message>
         <source>%1 has values of its own, but the ribs are divided otherwise now and it is not there any more. Choose a rib for the values, or remove them.</source>
@@ -38594,10 +41308,6 @@ m/min</translation>
         <translation>&amp;Importer</translation>
     </message>
     <message>
-        <source>Import the assembly with this choice, which is remembered</source>
-        <translation>Importer l&apos;assemblage avec ce choix, qui est mémorisé</translation>
-    </message>
-    <message>
         <source>text form</source>
         <translation>forme texte</translation>
     </message>
@@ -38630,6 +41340,10 @@ m/min</translation>
         <translation>%1 %2 sur %3</translation>
     </message>
     <message>
+        <source>%1&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>%1&lt;br&gt;Fonctions lues (converties sur lues)&#xa0;: %2.</translation>
+    </message>
+    <message>
         <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
         <translation>L&apos;historique des fonctions de la pièce a été importé, sa relecture redonnant les corps enregistrés.&lt;br&gt;Fonctions lues (converties sur lues)&#xa0;: %1.</translation>
     </message>
@@ -38652,6 +41366,10 @@ m/min</translation>
     <message>
         <source>%1 bodies, the shapes FreeCAD stored: the document has no feature history to replay.</source>
         <translation>%1 corps, les formes enregistrées par FreeCAD&#xa0;: le document n&apos;a aucun historique de fonctions à rejouer.</translation>
+    </message>
+    <message>
+        <source>%1 bodies; of the history&apos;s %2 features, %3 were replayed as MitCad features, %4 do not build yet and wait in the timeline to be repaired and %5 were skipped.</source>
+        <translation>%1 corps&#xa0;; sur les %2 fonctions de l&apos;historique, %3 ont été rejouées comme fonctions MitCad, %4 ne se construisent pas encore et attendent dans la chronologie d&apos;être réparées et %5 ont été ignorées.</translation>
     </message>
     <message>
         <source>%1 bodies; of the history&apos;s %2 features, %3 were replayed as MitCad features (checked against the shapes FreeCAD stored), %4 came in as their stored shapes (fallback) and %5 were skipped.</source>
@@ -38862,6 +41580,10 @@ m/min</translation>
         <translation>Ce qui est importé&#xa0;:</translation>
     </message>
     <message>
+        <source>Import the assembly with these choices</source>
+        <translation>Importer l&apos;assemblage avec ces choix</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (pièce, %2, configuration %3)&lt;br&gt;%4 corps enregistrés dans le fichier&#xa0;: %5.&lt;br&gt;%6</translation>
     </message>
@@ -38892,6 +41614,10 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 éléments de la chronologie&#xa0;: %4.&lt;br&gt;%5 corps. %6</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&lt;b&gt;The import was stopped&lt;/b&gt; at %1 (timeline item %2): it and the features after it kept their places in the timeline, without a result.</source>
+        <translation>&lt;br&gt;&lt;b&gt;L&apos;import a été arrêté&lt;/b&gt; à %1 (élément %2 de la chronologie)&#xa0;: cet élément et les fonctions suivantes ont gardé leur place dans la chronologie, sans résultat.</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -40272,6 +42998,14 @@ Se connecter maintenant ?</translation>
         <translation>Des éléments désignés de %1 ont disparu&#xa0;: désignez-les à nouveau</translation>
     </message>
     <message>
+        <source>The body picked for %1 is not here now: pick it again</source>
+        <translation>Le corps désigné pour %1 n&apos;est pas ici en ce moment&#xa0;: désignez-le à nouveau</translation>
+    </message>
+    <message>
+        <source>Bodies picked for %1 are not here now: pick them again</source>
+        <translation>Des corps désignés pour %1 ne sont pas ici en ce moment&#xa0;: désignez-les à nouveau</translation>
+    </message>
+    <message>
         <source>millimeters</source>
         <translation>millimètres</translation>
     </message>
@@ -40607,6 +43341,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
             <numerusform>%n article pour %1 dans la bibliothèque.</numerusform>
             <numerusform>%n articles pour %1 dans la bibliothèque.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Connexions</translation>
     </message>
     <message>
         <source>does not fit</source>
@@ -41049,6 +43787,34 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Use at least three points</source>
         <translation>Utilisez au moins trois points</translation>
+    </message>
+    <message>
+        <source>Does not work at 100 % infill</source>
+        <translation>Ne fonctionne pas avec un remplissage à 100&#xa0;%</translation>
+    </message>
+    <message>
+        <source>%1 is now the sparse infill pattern: the slicer&apos;s own may not work at 100 % infill.</source>
+        <translation>%1 est désormais le motif du remplissage clairsemé&#xa0;: celui du trancheur peut ne pas fonctionner avec un remplissage à 100&#xa0;%.</translation>
+    </message>
+    <message>
+        <source>%1 is now the sparse infill pattern: %2 does not work at 100 % infill.</source>
+        <translation>%1 est désormais le motif du remplissage clairsemé&#xa0;: %2 ne fonctionne pas avec un remplissage à 100&#xa0;%.</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s own pattern may not work in an infill zone of 100 %. Choose one that is not grayed, such as %1, or give the zone a lower density.</source>
+        <translation>Le motif propre au trancheur peut ne pas fonctionner dans une zone de remplissage à 100&#xa0;%. Choisissez un motif qui n&apos;est pas grisé, comme %1, ou donnez à la zone une densité plus faible.</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s own pattern may not work at 100 % infill. Choose one that is not grayed, such as %1, or a lower density.</source>
+        <translation>Le motif propre au trancheur peut ne pas fonctionner avec un remplissage à 100&#xa0;%. Choisissez un motif qui n&apos;est pas grisé, comme %1, ou une densité plus faible.</translation>
+    </message>
+    <message>
+        <source>%1 does not work in an infill zone of 100 %. Choose a pattern that is not grayed, such as %2, or give the zone a lower density.</source>
+        <translation>%1 ne fonctionne pas dans une zone de remplissage à 100&#xa0;%. Choisissez un motif qui n&apos;est pas grisé, comme %2, ou donnez à la zone une densité plus faible.</translation>
+    </message>
+    <message>
+        <source>%1 does not work at 100 % infill. Choose a pattern that is not grayed, such as %2, or a lower density.</source>
+        <translation>%1 ne fonctionne pas avec un remplissage à 100&#xa0;%. Choisissez un motif qui n&apos;est pas grisé, comme %2, ou une densité plus faible.</translation>
     </message>
     <message>
         <source>Built-in</source>
@@ -44051,8 +46817,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>une plaque de %1 × %2 mm</translation>
     </message>
     <message>
-        <source>%1, end %2: %3</source>
-        <translation>%1, extrémité %2&#xa0;: %3</translation>
+        <source>%1, %2: %3</source>
+        <translation>%1, %2&#xa0;: %3</translation>
     </message>
     <message>
         <source> (changes its end cap)</source>
@@ -45467,8 +48233,32 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Ouverture du chanfrein dans l&apos;autre pièce à la surface&#xa0;: g2 et ce qu&apos;ouvre Bêta2</translation>
     </message>
     <message>
+        <source>Welds: %1</source>
+        <translation>Soudures&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>welded already: %1</source>
+        <translation>déjà soudés&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>bolted: %1</source>
+        <translation>boulonnés&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>left out: %1</source>
+        <translation>omis&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are left out: %3</source>
+        <translation>%1 et %2 sont omis&#xa0;: %3</translation>
+    </message>
+    <message>
         <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
         <translation>Une soudure d&apos;angle, bout à bout, par points ou par transparence entre deux pièces ou le long du joint propre d&apos;une pièce</translation>
+    </message>
+    <message>
+        <source>One Joint: two parts. Whole Frame: every place the members and their plates meet</source>
+        <translation>Un seul joint&#xa0;: deux pièces. Ossature entière&#xa0;: partout où les éléments et leurs plaques se rencontrent</translation>
     </message>
     <message>
         <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
@@ -45477,6 +48267,26 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
         <translation>Les arêtes de la pièce sur l&apos;autre pièce ou le long du joint&#xa0;; aucune&#xa0;: celles de la jonction elle-même</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>Éléments</translation>
+    </message>
+    <message>
+        <source>One member, or the frame: all of the frame. Several members: the places they meet</source>
+        <translation>Un élément, ou l&apos;ossature&#xa0;: toute l&apos;ossature. Plusieurs éléments&#xa0;: les endroits où ils se rencontrent</translation>
+    </message>
+    <message>
+        <source>From the Wall: 0.7 times the thinner wall of each joint, 2 mm at least</source>
+        <translation>Selon la paroi&#xa0;: 0.7 fois la paroi la plus mince de chaque joint, 2 mm au moins</translation>
+    </message>
+    <message>
+        <source>Weld Size</source>
+        <translation>Taille de soudure</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s legs, a groove&apos;s depth</source>
+        <translation>Les côtés d&apos;une soudure d&apos;angle, la profondeur d&apos;une soudure bout à bout</translation>
     </message>
     <message>
         <source>Depth s</source>
@@ -45581,6 +48391,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>A solid body, or the weld&apos;s runs drawn as curves</source>
         <translation>Un corps solide, ou les passes de la soudure tracées en courbes</translation>
+    </message>
+    <message>
+        <source>Pick a frame, or members of one placed by the Build tab.</source>
+        <translation>Désignez une ossature, ou les éléments d&apos;une ossature placée depuis l&apos;onglet Construction.</translation>
     </message>
     <message>
         <source>Weld the part to another part.</source>
@@ -46110,6 +48924,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>The occurrence now uses %1, which has these options already.</source>
         <translation>L&apos;occurrence utilise maintenant %1, qui a déjà ces options.</translation>
+    </message>
+    <message>
+        <source>Changed the options of %1.</source>
+        <translation>Options de %1 modifiées.</translation>
     </message>
     <message numerus="yes">
         <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs closed</source>
@@ -47402,6 +50220,34 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Créer un paramètre mesuré à partir d&apos;une valeur de Mesure</translation>
     </message>
     <message>
+        <source>Wing Parameter</source>
+        <translation>Paramètre d&apos;aile</translation>
+    </message>
+    <message>
+        <source>Keeps a wing&apos;s span, area or mass in a read-only parameter for formulas</source>
+        <translation>Conserve l&apos;envergure, la surface ou la masse d&apos;une aile dans un paramètre en lecture seule pour les formules</translation>
+    </message>
+    <message>
+        <source>A Wing, or a Wing Structure, which has the wing&apos;s values and its own</source>
+        <translation>Une aile, ou une structure d&apos;aile, qui a les valeurs de l&apos;aile et les siennes</translation>
+    </message>
+    <message>
+        <source>Which value of the wing the parameter keeps</source>
+        <translation>La valeur de l&apos;aile que le paramètre conserve</translation>
+    </message>
+    <message>
+        <source>The parameter&apos;s name, as later features&apos; formulas use it</source>
+        <translation>Le nom du paramètre, tel que l&apos;utilisent les formules des fonctions suivantes</translation>
+    </message>
+    <message>
+        <source>This component has no wing. Make one with Wing first.</source>
+        <translation>Ce composant n&apos;a pas d&apos;aile. Créez-en d&apos;abord une avec Aile.</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter</source>
+        <translation>Saisissez un nom pour le paramètre</translation>
+    </message>
+    <message>
         <source>Parameter %1, read-only</source>
         <translation>Paramètre %1, en lecture seule</translation>
     </message>
@@ -47870,6 +50716,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Envergure totale&#xa0;: %1</translation>
     </message>
     <message>
+        <source>Wingspan along the wing: %1</source>
+        <translation>Envergure le long de l&apos;aile&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Winglet&apos;s rise: %1</source>
+        <translation>Hauteur de l&apos;ailette&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>Panel %1</source>
         <translation>Panneau %1</translation>
     </message>
@@ -47938,6 +50792,70 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Arrondit le coin de l&apos;extrémité au bord de fuite, vu de dessus</translation>
     </message>
     <message>
+        <source>Along the winglet from the last station to its tip, the bend with it</source>
+        <translation>Le long de l&apos;ailette, de la dernière station à son extrémité, courbure comprise</translation>
+    </message>
+    <message>
+        <source>Cant Angle</source>
+        <translation>Angle d&apos;inclinaison</translation>
+    </message>
+    <message>
+        <source>0° goes straight on outwards, 90° up; negative: down</source>
+        <translation>0° continue tout droit vers l&apos;extérieur, 90° vers le haut&#xa0;; négatif&#xa0;: vers le bas</translation>
+    </message>
+    <message>
+        <source>Winglet Sweep</source>
+        <translation>Flèche de l&apos;ailette</translation>
+    </message>
+    <message>
+        <source>Of the winglet&apos;s quarter chord line; positive goes towards the trailing edge</source>
+        <translation>De la ligne du quart de corde de l&apos;ailette&#xa0;; positif va vers le bord de fuite</translation>
+    </message>
+    <message>
+        <source>Toe Angle</source>
+        <translation>Angle de pincement</translation>
+    </message>
+    <message>
+        <source>The winglet&apos;s incidence above its bend; positive turns its leading edge to the wing&apos;s upper side</source>
+        <translation>Le calage de l&apos;ailette au-dessus de sa courbure&#xa0;; positif tourne son bord d&apos;attaque vers l&apos;extrados de l&apos;aile</translation>
+    </message>
+    <message>
+        <source>Winglet Tip Chord</source>
+        <translation>Corde d&apos;extrémité de l&apos;ailette</translation>
+    </message>
+    <message>
+        <source>The length of the winglet&apos;s end from the leading to the trailing edge</source>
+        <translation>La longueur de l&apos;extrémité de l&apos;ailette, du bord d&apos;attaque au bord de fuite</translation>
+    </message>
+    <message>
+        <source>Winglet Twist</source>
+        <translation>Vrillage de l&apos;ailette</translation>
+    </message>
+    <message>
+        <source>The incidence of the winglet&apos;s end less Toe Angle</source>
+        <translation>Le calage de l&apos;extrémité de l&apos;ailette moins Angle de pincement</translation>
+    </message>
+    <message>
+        <source>Junction Radius</source>
+        <translation>Rayon de raccordement</translation>
+    </message>
+    <message>
+        <source>The smallest radius of the bend between the wing and the winglet</source>
+        <translation>Le plus petit rayon de la courbure entre l&apos;aile et l&apos;ailette</translation>
+    </message>
+    <message>
+        <source>Pick the curve that the wingtip&apos;s leading edge follows.</source>
+        <translation>Désignez la courbe que suit le bord d&apos;attaque du saumon.</translation>
+    </message>
+    <message>
+        <source>Pick the curve that the wingtip&apos;s trailing edge follows.</source>
+        <translation>Désignez la courbe que suit le bord de fuite du saumon.</translation>
+    </message>
+    <message>
+        <source>Pick the sketch profile that the wingtip ends with.</source>
+        <translation>Désignez le profil d&apos;esquisse par lequel se termine le saumon.</translation>
+    </message>
+    <message>
         <source>%1, %2 of %3</source>
         <comment>a row&apos;s name, its place in the list and how many rows there are</comment>
         <translation>%1, %2 sur %3</translation>
@@ -48001,6 +50919,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Where Split parts the selected section, in percent of its span from the root</source>
         <translation>Où Scinder coupe le tronçon sélectionné, en pourcentage de son envergure depuis l&apos;emplanture</translation>
+    </message>
+    <message>
+        <source>To Next Section</source>
+        <translation>Vers le tronçon suivant</translation>
+    </message>
+    <message>
+        <source>An edge at the station between, one direction there, or also one curvature</source>
+        <translation>Une arête à la station intermédiaire, une même direction à cet endroit, ou aussi une même courbure</translation>
     </message>
     <message>
         <source>Selected section</source>
@@ -48155,6 +51081,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>L&apos;angle de l&apos;extrémité extérieure par rapport au plan de l&apos;emplanture&#xa0;; positif relève le bord d&apos;attaque</translation>
     </message>
     <message>
+        <source>How the wing ends outside its last station; Guided runs between two curves</source>
+        <translation>La façon dont l&apos;aile se termine au-delà de sa dernière station&#xa0;; Guidé suit deux courbes</translation>
+    </message>
+    <message>
         <source>Twist Axis</source>
         <translation>Axe de torsion</translation>
     </message>
@@ -48203,16 +51133,40 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Reprend les valeurs du profil d&apos;une autre station, qui changent ensuite indépendamment</translation>
     </message>
     <message>
+        <source>Leading Guide</source>
+        <translation>Guide avant</translation>
+    </message>
+    <message>
+        <source>Trailing Guide</source>
+        <translation>Guide arrière</translation>
+    </message>
+    <message>
+        <source>Curves of a sketch, a 3D sketch or edges, from the leading edge of the last station outwards</source>
+        <translation>Des courbes d&apos;une esquisse, d&apos;une esquisse 3D ou des arêtes, depuis le bord d&apos;attaque de la dernière station vers l&apos;extérieur</translation>
+    </message>
+    <message>
+        <source>Sketch curves or edges from the last station&apos;s trailing edge, as far out as the leading guide</source>
+        <translation>Des courbes d&apos;esquisse ou des arêtes depuis le bord de fuite de la dernière station, aussi loin que le guide avant</translation>
+    </message>
+    <message>
+        <source>End Profile</source>
+        <translation>Profil d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>The airfoil at the wingtip&apos;s end; guide curves that meet in a point leave none</source>
+        <translation>Le profil aérodynamique à l&apos;extrémité du saumon&#xa0;; des courbes guides qui se rejoignent en un point n&apos;en laissent aucun</translation>
+    </message>
+    <message>
+        <source>A closed airfoil in a sketch parallel to the root, its trailing edge aft; it is scaled to fit</source>
+        <translation>Un profil aérodynamique fermé dans une esquisse parallèle à l&apos;emplanture, bord de fuite vers l&apos;arrière&#xa0;; il est mis à l&apos;échelle pour s&apos;ajuster</translation>
+    </message>
+    <message>
         <source>Another panel outside this one, with a span, chord and angles of its own</source>
         <translation>Un autre panneau à l&apos;extérieur de celui-ci, avec son envergure, sa corde et ses angles propres</translation>
     </message>
     <message>
         <source>Wingtip</source>
         <translation>Saumon</translation>
-    </message>
-    <message>
-        <source>How the wing ends outside its last station</source>
-        <translation>Comment l&apos;aile se termine après sa dernière station</translation>
     </message>
     <message>
         <source>From the line of Tip Alignment, seen from above; positive goes towards the trailing edge</source>
@@ -48523,8 +51477,12 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Structure d&apos;aile</translation>
     </message>
     <message>
-        <source>Ribs and spars that fit inside a wing</source>
-        <translation>Des nervures et des longerons qui s&apos;ajustent à l&apos;intérieur d&apos;une aile</translation>
+        <source>Pick a profile of a sketch in the wing&apos;s own component.</source>
+        <translation>Désignez un profil d&apos;une esquisse du composant de l&apos;aile.</translation>
+    </message>
+    <message>
+        <source>Ribs, spars, skins, joints and control surfaces that fit a wing</source>
+        <translation>Nervures, longerons, revêtements, liaisons et gouvernes adaptés à une aile</translation>
     </message>
     <message>
         <source>Source Wing</source>
@@ -48563,8 +51521,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Choisissez au moins un panneau de l&apos;aile.</translation>
     </message>
     <message>
-        <source>Add a rib group or a spar.</source>
-        <translation>Ajoutez un groupe de nervures ou un longeron.</translation>
+        <source>Add a rib group, a spar or another part of the structure.</source>
+        <translation>Ajoutez un groupe de nervures, un longeron ou un autre élément de la structure.</translation>
     </message>
     <message>
         <source>Pick the path of %1.</source>
@@ -48695,6 +51653,912 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>The longest bend the press makes; empty: not checked</source>
         <translation>Le pli le plus long que la presse réalise&#xa0;; vide&#xa0;: non vérifié</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hole(s) in the profiles: %1</source>
+        <translation>
+            <numerusform>%n trou dans les profilés&#xa0;: %1</numerusform>
+            <numerusform>%n trous dans les profilés&#xa0;: %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The section of the wing it starts in</source>
+        <translation>Le tronçon de l&apos;aile où cela commence</translation>
+    </message>
+    <message>
+        <source>The section of the wing it ends in</source>
+        <translation>Le tronçon de l&apos;aile où cela finit</translation>
+    </message>
+    <message>
+        <source>Rib Group</source>
+        <translation>Groupe de nervures</translation>
+    </message>
+    <message>
+        <source>Removed rib group</source>
+        <translation>Groupe de nervures retiré</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Bord d&apos;attaque</translation>
+    </message>
+    <message>
+        <source>Skin</source>
+        <translation>Revêtement</translation>
+    </message>
+    <message>
+        <source>Joiner</source>
+        <translation>Clé d&apos;aile</translation>
+    </message>
+    <message>
+        <source>Flap</source>
+        <translation>Volet</translation>
+    </message>
+    <message>
+        <source>Aileron</source>
+        <translation>Aileron</translation>
+    </message>
+    <message>
+        <source>Edge stock</source>
+        <translation>Baguette de bord</translation>
+    </message>
+    <message>
+        <source>Lightening</source>
+        <translation>Allègement</translation>
+    </message>
+    <message>
+        <source>Control surface</source>
+        <translation>Gouverne</translation>
+    </message>
+    <message>
+        <source>The stock along the leading and the trailing edge; a click on a mark in the view selects it too</source>
+        <translation>Les baguettes le long du bord d&apos;attaque et du bord de fuite&#xa0;; un clic sur un repère dans la vue les sélectionne aussi</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>Esquisse</translation>
+    </message>
+    <message>
+        <source>Triangle</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>Triangle</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <comment>edge stock&apos;s section, short</comment>
+        <translation>Ajusté</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>Revêtements</translation>
+    </message>
+    <message>
+        <source>Sheeting on the ribs or a hollow shell; a click on a mark in the view selects it too</source>
+        <translation>Coffrage sur les nervures ou coque creuse&#xa0;; un clic sur un repère dans la vue le sélectionne aussi</translation>
+    </message>
+    <message>
+        <source>Upper</source>
+        <comment>a skin&apos;s side, short</comment>
+        <translation>Extrados</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <comment>a skin&apos;s side, short</comment>
+        <translation>Intrados</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <comment>a skin&apos;s sides, short</comment>
+        <translation>Les deux</translation>
+    </message>
+    <message>
+        <source>Lightening openings</source>
+        <translation>Ouvertures d&apos;allègement</translation>
+    </message>
+    <message>
+        <source>Openings that make the ribs lighter; a click on a mark in the view selects them too</source>
+        <translation>Des ouvertures qui allègent les nervures&#xa0;; un clic sur un repère dans la vue les sélectionne aussi</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <comment>an opening, short</comment>
+        <translation>Rectangle</translation>
+    </message>
+    <message>
+        <source>Sketch</source>
+        <comment>an opening, short</comment>
+        <translation>Esquisse</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Liaisons</translation>
+    </message>
+    <message>
+        <source>Where the wing comes apart; a click on a mark in the view selects the joint too</source>
+        <translation>Là où l&apos;aile se démonte&#xa0;; un clic sur un repère dans la vue sélectionne aussi la liaison</translation>
+    </message>
+    <message>
+        <source>Control surfaces</source>
+        <translation>Gouvernes</translation>
+    </message>
+    <message>
+        <source>Hinge</source>
+        <translation>Charnière</translation>
+    </message>
+    <message>
+        <source>Ailerons and flaps cut from the wing; a click on a mark in the view selects one too</source>
+        <translation>Ailerons et volets découpés dans l&apos;aile&#xa0;; un clic sur un repère dans la vue en sélectionne aussi un</translation>
+    </message>
+    <message>
+        <source>No edge stock</source>
+        <translation>Aucune baguette de bord</translation>
+    </message>
+    <message>
+        <source>Add Edge Stock</source>
+        <translation>Ajouter une baguette de bord</translation>
+    </message>
+    <message>
+        <source>Duplicate Edge Stock</source>
+        <translation>Dupliquer la baguette de bord</translation>
+    </message>
+    <message>
+        <source>Remove Edge Stock</source>
+        <translation>Retirer la baguette de bord</translation>
+    </message>
+    <message>
+        <source>No skins</source>
+        <translation>Aucun revêtement</translation>
+    </message>
+    <message>
+        <source>Add Skin</source>
+        <translation>Ajouter un revêtement</translation>
+    </message>
+    <message>
+        <source>Duplicate Skin</source>
+        <translation>Dupliquer le revêtement</translation>
+    </message>
+    <message>
+        <source>Remove Skin</source>
+        <translation>Retirer le revêtement</translation>
+    </message>
+    <message>
+        <source>Add Openings</source>
+        <translation>Ajouter des ouvertures</translation>
+    </message>
+    <message>
+        <source>Duplicate Openings</source>
+        <translation>Dupliquer les ouvertures</translation>
+    </message>
+    <message>
+        <source>Remove Openings</source>
+        <translation>Retirer les ouvertures</translation>
+    </message>
+    <message>
+        <source>No joints</source>
+        <translation>Aucune liaison</translation>
+    </message>
+    <message>
+        <source>Add Joint</source>
+        <translation>Ajouter une liaison</translation>
+    </message>
+    <message>
+        <source>Duplicate Joint</source>
+        <translation>Dupliquer la liaison</translation>
+    </message>
+    <message>
+        <source>Remove Joint</source>
+        <translation>Retirer la liaison</translation>
+    </message>
+    <message>
+        <source>No control surfaces</source>
+        <translation>Aucune gouverne</translation>
+    </message>
+    <message>
+        <source>Add Control Surface</source>
+        <translation>Ajouter une gouverne</translation>
+    </message>
+    <message>
+        <source>Duplicate Control Surface</source>
+        <translation>Dupliquer la gouverne</translation>
+    </message>
+    <message>
+        <source>Remove Control Surface</source>
+        <translation>Retirer la gouverne</translation>
+    </message>
+    <message>
+        <source>New stock goes along the leading edge, the next along the trailing edge</source>
+        <translation>Une nouvelle baguette suit le bord d&apos;attaque, la suivante le bord de fuite</translation>
+    </message>
+    <message>
+        <source>A new skin covers both surfaces of every panel</source>
+        <translation>Un nouveau revêtement couvre l&apos;extrados et l&apos;intrados de chaque panneau</translation>
+    </message>
+    <message>
+        <source>New openings are in every rib, between its spars</source>
+        <translation>Les nouvelles ouvertures sont dans chaque nervure, entre ses longerons</translation>
+    </message>
+    <message>
+        <source>A new joint is where two panels meet, or at the root of a wing with one panel</source>
+        <translation>Une nouvelle liaison se place là où deux panneaux se rejoignent, ou à l&apos;emplanture d&apos;une aile à un seul panneau</translation>
+    </message>
+    <message>
+        <source>A new control surface is an aileron in the outer panel</source>
+        <translation>Une nouvelle gouverne est un aileron dans le panneau extérieur</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>Le nom de la baguette dans le tableau et dans les noms de ses corps</translation>
+    </message>
+    <message>
+        <source>By its edge</source>
+        <translation>D&apos;après son bord</translation>
+    </message>
+    <message>
+        <source>Which edge of the wing the stock makes</source>
+        <translation>Le bord de l&apos;aile que forme la baguette</translation>
+    </message>
+    <message>
+        <source>Fitted to the Wing: its front or rear part; the others: a bar set into it</source>
+        <translation>Ajusté à l&apos;aile&#xa0;: sa partie avant ou arrière&#xa0;; les autres&#xa0;: une barre insérée dedans</translation>
+    </message>
+    <message>
+        <source>Along the chord</source>
+        <translation>Le long de la corde</translation>
+    </message>
+    <message>
+        <source>End Width</source>
+        <translation>Largeur d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Along the chord at its outer end; empty: the same width</source>
+        <translation>Le long de la corde à son extrémité extérieure&#xa0;; vide&#xa0;: la même largeur</translation>
+    </message>
+    <message>
+        <source>Across the chord</source>
+        <translation>En travers de la corde</translation>
+    </message>
+    <message>
+        <source>Of the round bar</source>
+        <translation>De la barre ronde</translation>
+    </message>
+    <message>
+        <source>A closed profile: the sketch&apos;s origin is on the edge, its x axis goes into the wing</source>
+        <translation>Un profil fermé&#xa0;: l&apos;origine de l&apos;esquisse est sur le bord, son axe x entre dans l&apos;aile</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s; None: the one any new body has</source>
+        <translation>Celui de la baguette&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>The way the wood&apos;s grain runs in the stock</source>
+        <translation>Le sens du fil du bois dans la baguette</translation>
+    </message>
+    <message>
+        <source>Edge stock place and allowances</source>
+        <translation>Emplacement et marges de la baguette de bord</translation>
+    </message>
+    <message>
+        <source>Room between the stock and the ribs</source>
+        <translation>L&apos;espace entre la baguette et les nervures</translation>
+    </message>
+    <message>
+        <source>Machining Allowance</source>
+        <translation>Surépaisseur d&apos;usinage</translation>
+    </message>
+    <message>
+        <source>Left on every side of the blank that the stock is cut from</source>
+        <translation>Laissée de chaque côté de l&apos;ébauche dans laquelle la baguette est taillée</translation>
+    </message>
+    <message>
+        <source>Skin panels</source>
+        <translation>Panneaux du revêtement</translation>
+    </message>
+    <message>
+        <source>The panels the skin is in</source>
+        <translation>Les panneaux où se trouve le revêtement</translation>
+    </message>
+    <message>
+        <source>The skin&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>Le nom du revêtement dans le tableau et dans les noms de ses corps</translation>
+    </message>
+    <message>
+        <source>By its form</source>
+        <translation>D&apos;après sa forme</translation>
+    </message>
+    <message>
+        <source>Sheeting: a sheet on each surface; Hollow Shell: one closed body all round</source>
+        <translation>Coffrage&#xa0;: une feuille sur chaque face&#xa0;; Coque creuse&#xa0;: un seul corps fermé tout autour</translation>
+    </message>
+    <message>
+        <source>The surfaces of the wing that the sheeting covers</source>
+        <translation>Les faces de l&apos;aile que couvre le coffrage</translation>
+    </message>
+    <message>
+        <source>Of the skin, square to the wing&apos;s surface</source>
+        <translation>Du revêtement, perpendiculairement à la surface de l&apos;aile</translation>
+    </message>
+    <message>
+        <source>Lower Thickness</source>
+        <translation>Épaisseur à l&apos;intrados</translation>
+    </message>
+    <message>
+        <source>Of the skin on the lower surface; empty: the same thickness</source>
+        <translation>Du revêtement à l&apos;intrados&#xa0;; vide&#xa0;: la même épaisseur</translation>
+    </message>
+    <message>
+        <source>Root Wall</source>
+        <translation>Paroi d&apos;emplanture</translation>
+    </message>
+    <message>
+        <source>The wall that closes the shell at its inner end; empty: the skin&apos;s thickness</source>
+        <translation>La paroi qui ferme la coque à son extrémité intérieure&#xa0;; vide&#xa0;: l&apos;épaisseur du revêtement</translation>
+    </message>
+    <message>
+        <source>Tip Wall</source>
+        <translation>Paroi d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>The wall that closes the shell at its outer end; empty: the skin&apos;s thickness</source>
+        <translation>La paroi qui ferme la coque à son extrémité extérieure&#xa0;; vide&#xa0;: l&apos;épaisseur du revêtement</translation>
+    </message>
+    <message>
+        <source>Front Limit</source>
+        <translation>Limite avant</translation>
+    </message>
+    <message>
+        <source>Rear Limit</source>
+        <translation>Limite arrière</translation>
+    </message>
+    <message>
+        <source>Where on the chord the sheeting starts</source>
+        <translation>L&apos;endroit de la corde où commence le coffrage</translation>
+    </message>
+    <message>
+        <source>Where on the chord the sheeting ends</source>
+        <translation>L&apos;endroit de la corde où finit le coffrage</translation>
+    </message>
+    <message>
+        <source>Front Share</source>
+        <translation>Proportion avant</translation>
+    </message>
+    <message>
+        <source>Rear Share</source>
+        <translation>Proportion arrière</translation>
+    </message>
+    <message>
+        <source>Front Distance</source>
+        <translation>Distance avant</translation>
+    </message>
+    <message>
+        <source>Rear Distance</source>
+        <translation>Distance arrière</translation>
+    </message>
+    <message>
+        <source>Front Spar</source>
+        <translation>Longeron avant</translation>
+    </message>
+    <message>
+        <source>Rear Spar</source>
+        <translation>Longeron arrière</translation>
+    </message>
+    <message>
+        <source>The spar in whose middle the sheeting ends</source>
+        <translation>Le longeron au milieu duquel finit le coffrage</translation>
+    </message>
+    <message>
+        <source>Skin Panels</source>
+        <translation>Panneaux du revêtement</translation>
+    </message>
+    <message>
+        <source>The panels the skin is in; All Panels: all of the structure&apos;s</source>
+        <translation>Les panneaux où se trouve le revêtement&#xa0;; Tous les panneaux&#xa0;: tous ceux de la structure</translation>
+    </message>
+    <message>
+        <source>The skin&apos;s; None: the one any new body has</source>
+        <translation>Celui du revêtement&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>The way the wood&apos;s grain runs in the skin</source>
+        <translation>Le sens du fil du bois dans le revêtement</translation>
+    </message>
+    <message>
+        <source>A rib group that gets the openings</source>
+        <translation>Un groupe de nervures qui reçoit les ouvertures</translation>
+    </message>
+    <message>
+        <source>Add Group</source>
+        <translation>Ajouter un groupe</translation>
+    </message>
+    <message>
+        <source>Group %1</source>
+        <translation>Groupe %1</translation>
+    </message>
+    <message>
+        <source>Lightened rib groups</source>
+        <translation>Groupes de nervures allégées</translation>
+    </message>
+    <message>
+        <source>The rib groups that get the openings</source>
+        <translation>Les groupes de nervures qui reçoivent les ouvertures</translation>
+    </message>
+    <message>
+        <source>The openings&apos; name in the table</source>
+        <translation>Le nom des ouvertures dans le tableau</translation>
+    </message>
+    <message>
+        <source>One opening between two spars; Along the Rib: it follows the rib&apos;s edge</source>
+        <translation>Une ouverture entre deux longerons&#xa0;; Le long de la nervure&#xa0;: elle suit le bord de la nervure</translation>
+    </message>
+    <message>
+        <source>Of the openings&apos; corners</source>
+        <translation>Des coins des ouvertures</translation>
+    </message>
+    <message>
+        <source>A closed profile put into the middle of each space between spars</source>
+        <translation>Un profil fermé placé au milieu de chaque espace entre longerons</translation>
+    </message>
+    <message>
+        <source>Edge Width</source>
+        <translation>Largeur au bord</translation>
+    </message>
+    <message>
+        <source>The least material between an opening and the rib&apos;s edge</source>
+        <translation>Le minimum de matière entre une ouverture et le bord de la nervure</translation>
+    </message>
+    <message>
+        <source>Web Width</source>
+        <translation>Largeur entre ouvertures</translation>
+    </message>
+    <message>
+        <source>The least material between an opening and a spar&apos;s cutout or another opening</source>
+        <translation>Le minimum de matière entre une ouverture et la découpe d&apos;un longeron ou une autre ouverture</translation>
+    </message>
+    <message>
+        <source>In Ribs Of</source>
+        <translation>Dans les nervures de</translation>
+    </message>
+    <message>
+        <source>Where on the chord the openings start, 0&#xa0;% the leading edge</source>
+        <translation>L&apos;endroit de la corde où commencent les ouvertures, 0&#xa0;% étant le bord d&apos;attaque</translation>
+    </message>
+    <message>
+        <source>Limits of the openings</source>
+        <translation>Limites des ouvertures</translation>
+    </message>
+    <message>
+        <source>%1 to %2 of the chord</source>
+        <comment>shares of the chord</comment>
+        <translation>%1 à %2 de la corde</translation>
+    </message>
+    <message>
+        <source>Where on the chord the openings end, 100&#xa0;% the trailing edge</source>
+        <translation>L&apos;endroit de la corde où finissent les ouvertures, 100&#xa0;% étant le bord de fuite</translation>
+    </message>
+    <message>
+        <source>Maximum Width</source>
+        <translation>Largeur maximale</translation>
+    </message>
+    <message>
+        <source>The widest an opening gets along the chord; empty: no limit</source>
+        <translation>La plus grande largeur d&apos;une ouverture le long de la corde&#xa0;; vide&#xa0;: aucune limite</translation>
+    </message>
+    <message>
+        <source>Maximum Height</source>
+        <translation>Hauteur maximale</translation>
+    </message>
+    <message>
+        <source>The highest an opening gets; empty: no limit</source>
+        <translation>La plus grande hauteur d&apos;une ouverture&#xa0;; vide&#xa0;: aucune limite</translation>
+    </message>
+    <message>
+        <source>Minimum Size</source>
+        <translation>Taille minimale</translation>
+    </message>
+    <message>
+        <source>An opening that would be smaller is left out</source>
+        <translation>Une ouverture qui serait plus petite est omise</translation>
+    </message>
+    <message>
+        <source>Kept Parts</source>
+        <translation>Parties conservées</translation>
+    </message>
+    <message>
+        <source>Add Kept Part</source>
+        <translation>Ajouter une partie conservée</translation>
+    </message>
+    <message>
+        <source>Kept part %1</source>
+        <translation>Partie conservée %1</translation>
+    </message>
+    <message>
+        <source>Parts of the chord that stay whole</source>
+        <translation>Parties de la corde qui restent pleines</translation>
+    </message>
+    <message>
+        <source>Parts of the chord without openings</source>
+        <translation>Parties de la corde sans ouvertures</translation>
+    </message>
+    <message>
+        <source>Whole Ribs</source>
+        <translation>Nervures pleines</translation>
+    </message>
+    <message>
+        <source>A rib that gets no openings</source>
+        <translation>Une nervure qui ne reçoit aucune ouverture</translation>
+    </message>
+    <message>
+        <source>Add Whole Rib</source>
+        <translation>Ajouter une nervure pleine</translation>
+    </message>
+    <message>
+        <source>Whole rib %1</source>
+        <translation>Nervure pleine %1</translation>
+    </message>
+    <message>
+        <source>Ribs without openings</source>
+        <translation>Nervures sans ouvertures</translation>
+    </message>
+    <message>
+        <source>Ribs that get no openings</source>
+        <translation>Les nervures qui ne reçoivent aucune ouverture</translation>
+    </message>
+    <message>
+        <source>The joiner&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>Le nom de la clé d&apos;aile dans le tableau et dans les noms de ses corps</translation>
+    </message>
+    <message>
+        <source>Where the wing comes apart</source>
+        <translation>Là où l&apos;aile se démonte</translation>
+    </message>
+    <message>
+        <source>Angled: bent at the joint, along the panel on each side</source>
+        <translation>Coudé&#xa0;: plié à la liaison, le long du panneau de chaque côté</translation>
+    </message>
+    <message>
+        <source>The shape the joiner has across its length</source>
+        <translation>La forme de la clé d&apos;aile en travers de sa longueur</translation>
+    </message>
+    <message>
+        <source>On Chord By</source>
+        <translation>Sur corde par</translation>
+    </message>
+    <message>
+        <source>On Chord</source>
+        <translation>Sur la corde</translation>
+    </message>
+    <message>
+        <source>Inner Depth</source>
+        <translation>Profondeur intérieure</translation>
+    </message>
+    <message>
+        <source>How far the joiner goes into the side nearer the root</source>
+        <translation>La longueur dont la clé d&apos;aile pénètre dans le côté le plus proche de l&apos;emplanture</translation>
+    </message>
+    <message>
+        <source>Outer Depth</source>
+        <translation>Profondeur extérieure</translation>
+    </message>
+    <message>
+        <source>How far the joiner goes into the outer side</source>
+        <translation>La longueur dont la clé d&apos;aile pénètre dans le côté extérieur</translation>
+    </message>
+    <message>
+        <source>The joiner&apos;s; None: the one any new body has</source>
+        <translation>Celui de la clé d&apos;aile&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>Joint height, fit and sleeves</source>
+        <translation>Hauteur, ajustement et fourreaux de la liaison</translation>
+    </message>
+    <message>
+        <source>with sleeves</source>
+        <translation>avec fourreaux</translation>
+    </message>
+    <message>
+        <source>without sleeves</source>
+        <translation>sans fourreaux</translation>
+    </message>
+    <message>
+        <source>What the joiner&apos;s height is measured from; Middle: halfway between the surfaces</source>
+        <translation>Ce à partir de quoi la hauteur de la clé d&apos;aile est mesurée&#xa0;; Milieu&#xa0;: à mi-chemin entre les surfaces</translation>
+    </message>
+    <message>
+        <source>Minimum Depth</source>
+        <translation>Profondeur minimale</translation>
+    </message>
+    <message>
+        <source>The check tells of a joiner that goes in less than this; empty: 1.5 times its height</source>
+        <translation>La vérification signale une clé d&apos;aile qui pénètre moins que cela&#xa0;; vide&#xa0;: 1,5 fois sa hauteur</translation>
+    </message>
+    <message>
+        <source>1.5 × height</source>
+        <comment>how far a joiner goes in at least</comment>
+        <translation>1,5 × la hauteur</translation>
+    </message>
+    <message>
+        <source>Room all round the joiner in its sleeves or in the ribs; the joiner keeps its size</source>
+        <translation>L&apos;espace tout autour de la clé d&apos;aile dans ses fourreaux ou dans les nervures&#xa0;; la clé garde sa taille</translation>
+    </message>
+    <message>
+        <source>Sleeves</source>
+        <translation>Fourreaux</translation>
+    </message>
+    <message>
+        <source>A tube in each side that the joiner slides into</source>
+        <translation>Un tube de chaque côté, dans lequel la clé d&apos;aile coulisse</translation>
+    </message>
+    <message>
+        <source>Sleeve Wall</source>
+        <translation>Paroi du fourreau</translation>
+    </message>
+    <message>
+        <source>The thickness of the sleeves&apos; walls</source>
+        <translation>L&apos;épaisseur des parois des fourreaux</translation>
+    </message>
+    <message>
+        <source>Sleeve Material</source>
+        <translation>Matériau du fourreau</translation>
+    </message>
+    <message>
+        <source>The sleeves&apos;; None: the one any new body has</source>
+        <translation>Celui des fourreaux&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>Pin Material</source>
+        <translation>Matériau des goupilles</translation>
+    </message>
+    <message>
+        <source>The pins&apos;; None: the one any new body has</source>
+        <translation>Celui des goupilles&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>Of the pin</source>
+        <translation>De la goupille</translation>
+    </message>
+    <message>
+        <source>How far the pin goes into each side</source>
+        <translation>La longueur dont la goupille pénètre de chaque côté</translation>
+    </message>
+    <message>
+        <source>Room all round the pin</source>
+        <translation>L&apos;espace tout autour de la goupille</translation>
+    </message>
+    <message>
+        <source>Add Pin</source>
+        <translation>Ajouter une goupille</translation>
+    </message>
+    <message>
+        <source>Pin %1</source>
+        <translation>Goupille %1</translation>
+    </message>
+    <message>
+        <source>Joint pins</source>
+        <translation>Goupilles de la liaison</translation>
+    </message>
+    <message>
+        <source>Pins beside the joiner that keep the two sides from turning</source>
+        <translation>Des goupilles à côté de la clé d&apos;aile qui empêchent les deux côtés de tourner</translation>
+    </message>
+    <message>
+        <source>The control surface&apos;s name in the table and in its bodies&apos; names</source>
+        <translation>Le nom de la gouverne dans le tableau et dans les noms de ses corps</translation>
+    </message>
+    <message>
+        <source>By its kind</source>
+        <translation>D&apos;après son type</translation>
+    </message>
+    <message>
+        <source>Ailerons move against each other on the two halves, flaps together</source>
+        <translation>Les ailerons se déplacent en sens contraire sur les deux moitiés, les volets ensemble</translation>
+    </message>
+    <message>
+        <source>Hinge Line</source>
+        <translation>Ligne de charnière</translation>
+    </message>
+    <message>
+        <source>Where on the chord the surface turns, 100&#xa0;% the trailing edge</source>
+        <translation>L&apos;endroit de la corde où la gouverne tourne, 100&#xa0;% étant le bord de fuite</translation>
+    </message>
+    <message>
+        <source>Hinge Line at End</source>
+        <translation>Ligne de charnière à la fin</translation>
+    </message>
+    <message>
+        <source>The same at its outer end; empty: as at the start</source>
+        <translation>De même à son extrémité extérieure&#xa0;; vide&#xa0;: comme au début</translation>
+    </message>
+    <message>
+        <source>Hinge Height</source>
+        <translation>Hauteur de charnière</translation>
+    </message>
+    <message>
+        <source>How high in the wing the surface turns</source>
+        <translation>La hauteur dans l&apos;aile à laquelle la gouverne tourne</translation>
+    </message>
+    <message>
+        <source>From the wing to the hinge line</source>
+        <translation>De l&apos;aile à la ligne de charnière</translation>
+    </message>
+    <message>
+        <source>The control surface&apos;s; None: the one any new body has</source>
+        <translation>Celui de la gouverne&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>Bevel Angle</source>
+        <translation>Angle de biseau</translation>
+    </message>
+    <message>
+        <source>Of the surface&apos;s front, from the hinge line to both surfaces, so that it can turn</source>
+        <translation>De l&apos;avant de la gouverne, de la ligne de charnière aux deux surfaces, pour qu&apos;elle puisse tourner</translation>
+    </message>
+    <message>
+        <source>Control surface travel</source>
+        <translation>Débattement de la gouverne</translation>
+    </message>
+    <message>
+        <source>%1 up, %2 down</source>
+        <comment>how far a control surface turns</comment>
+        <translation>%1 vers le haut, %2 vers le bas</translation>
+    </message>
+    <message>
+        <source>End Clearance</source>
+        <translation>Jeu aux extrémités</translation>
+    </message>
+    <message>
+        <source>Room between each end of the surface and the wing</source>
+        <translation>L&apos;espace entre chaque extrémité de la gouverne et l&apos;aile</translation>
+    </message>
+    <message>
+        <source>Neutral Angle</source>
+        <translation>Angle neutre</translation>
+    </message>
+    <message>
+        <source>The surface at rest; positive: its trailing edge down</source>
+        <translation>La gouverne au repos&#xa0;; positif&#xa0;: son bord de fuite vers le bas</translation>
+    </message>
+    <message>
+        <source>Travel Up</source>
+        <translation>Débattement vers le haut</translation>
+    </message>
+    <message>
+        <source>How far the trailing edge goes up from neutral</source>
+        <translation>De combien le bord de fuite monte depuis le neutre</translation>
+    </message>
+    <message>
+        <source>Travel Down</source>
+        <translation>Débattement vers le bas</translation>
+    </message>
+    <message>
+        <source>How far the trailing edge goes down from neutral</source>
+        <translation>De combien le bord de fuite descend depuis le neutre</translation>
+    </message>
+    <message>
+        <source>Flat Hinges</source>
+        <translation>Charnières plates</translation>
+    </message>
+    <message>
+        <source>Control surface hinges</source>
+        <translation>Charnières de la gouverne</translation>
+    </message>
+    <message>
+        <source>Hinges of two leaves and a pin with their recesses, evenly spaced</source>
+        <translation>Des charnières à deux lames et un axe avec leurs logements, régulièrement espacées</translation>
+    </message>
+    <message>
+        <source>How many, 24 at most</source>
+        <translation>Leur nombre, 24 au plus</translation>
+    </message>
+    <message>
+        <source>Hinge Width</source>
+        <translation>Largeur de charnière</translation>
+    </message>
+    <message>
+        <source>Along the hinge line</source>
+        <translation>Le long de la ligne de charnière</translation>
+    </message>
+    <message>
+        <source>Leaf Length</source>
+        <translation>Longueur de lame</translation>
+    </message>
+    <message>
+        <source>From the hinge line into the wing and into the surface</source>
+        <translation>De la ligne de charnière vers l&apos;intérieur de l&apos;aile et de la gouverne</translation>
+    </message>
+    <message>
+        <source>Leaf Thickness</source>
+        <translation>Épaisseur de lame</translation>
+    </message>
+    <message>
+        <source>Of each leaf</source>
+        <translation>De chaque lame</translation>
+    </message>
+    <message>
+        <source>Of the hinge pin</source>
+        <translation>De l&apos;axe de charnière</translation>
+    </message>
+    <message>
+        <source>Hinge Clearance</source>
+        <translation>Jeu de charnière</translation>
+    </message>
+    <message>
+        <source>Room round the hinge in its recesses</source>
+        <translation>L&apos;espace autour de la charnière dans ses logements</translation>
+    </message>
+    <message>
+        <source>Hinge Material</source>
+        <translation>Matériau des charnières</translation>
+    </message>
+    <message>
+        <source>The hinges&apos;; None: the one any new body has</source>
+        <translation>Celui des charnières&#xa0;; Aucun&#xa0;: celui de tout nouveau corps</translation>
+    </message>
+    <message>
+        <source>As the openings</source>
+        <translation>Comme les ouvertures</translation>
+    </message>
+    <message>
+        <source>Own Openings</source>
+        <translation>Ouvertures propres</translation>
+    </message>
+    <message>
+        <source>Removed openings</source>
+        <translation>Ouvertures retirées</translation>
+    </message>
+    <message>
+        <source>The openings that are others in this rib</source>
+        <translation>Les ouvertures qui sont différentes dans cette nervure</translation>
+    </message>
+    <message>
+        <source>The least material to the rib&apos;s edge in this rib</source>
+        <translation>Le minimum de matière jusqu&apos;au bord de la nervure dans cette nervure</translation>
+    </message>
+    <message>
+        <source>The least material between openings in this rib</source>
+        <translation>Le minimum de matière entre les ouvertures dans cette nervure</translation>
+    </message>
+    <message>
+        <source>The widest an opening gets in this rib</source>
+        <translation>La plus grande largeur d&apos;une ouverture dans cette nervure</translation>
+    </message>
+    <message>
+        <source>The highest an opening gets in this rib</source>
+        <translation>La plus grande hauteur d&apos;une ouverture dans cette nervure</translation>
+    </message>
+    <message>
+        <source>Add Own Openings</source>
+        <translation>Ajouter des ouvertures propres</translation>
+    </message>
+    <message>
+        <source>Openings %1</source>
+        <translation>Ouvertures %1</translation>
+    </message>
+    <message>
+        <source>Own openings</source>
+        <translation>Ouvertures propres</translation>
+    </message>
+    <message>
+        <source>Lightening openings of this rib that are not as the others&apos;</source>
+        <translation>Les ouvertures d&apos;allègement de cette nervure qui ne sont pas comme celles des autres</translation>
+    </message>
+    <message>
+        <source>Pick the sketch profile of %1.</source>
+        <translation>Désignez le profil d&apos;esquisse de %1.</translation>
+    </message>
+    <message>
+        <source>Choose the spar that %1 ends at.</source>
+        <translation>Choisissez le longeron auquel finit %1.</translation>
+    </message>
+    <message>
+        <source>Choose at least one rib group for %1.</source>
+        <translation>Choisissez au moins un groupe de nervures pour %1.</translation>
+    </message>
+    <message>
+        <source>Choose the openings that are others in the single rib.</source>
+        <translation>Choisissez les ouvertures qui sont différentes dans la nervure individuelle.</translation>
+    </message>
+    <message>
+        <source>The single rib has two entries for the same openings. Remove one of them.</source>
+        <translation>La nervure individuelle a deux entrées pour les mêmes ouvertures. Retirez l&apos;une d&apos;elles.</translation>
     </message>
 </context>
 <context>
@@ -49541,6 +53405,11 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>Table</source>
         <extracomment>The caption of Inspection Table under its toolbar icon, beside Hole Table, Bend Table and Custom Table.</extracomment>
         <translation>Tableau</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <extracomment>The caption of Wing Parameter under its toolbar icon, on the same tab as Wing: one parameter, in the singular.</extracomment>
+        <translation>Paramètre</translation>
     </message>
     <message>
         <source>Round</source>
@@ -50548,6 +54417,26 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Zébrures</translation>
     </message>
     <message>
+        <source>To Sheet Parts</source>
+        <translation>En plaques</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>Plan sciage</translation>
+    </message>
+    <message>
+        <source>Edit Plan</source>
+        <translation>Modifier</translation>
+    </message>
+    <message>
+        <source>Compute</source>
+        <translation>Recalculer</translation>
+    </message>
+    <message>
+        <source>Savings</source>
+        <translation>Économies</translation>
+    </message>
+    <message>
         <source>CNC Libraries</source>
         <translation>Biblio. CNC</translation>
     </message>
@@ -50588,6 +54477,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Résultats</translation>
     </message>
     <message>
+        <source>Settings</source>
+        <translation>Réglages</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
         <source>Controls</source>
         <translation>Gouvernes</translation>
     </message>
@@ -50622,6 +54519,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Silhouette</source>
         <translation>Silhouette</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>Plaque</translation>
     </message>
     <message>
         <source>On Save</source>
@@ -50700,8 +54601,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Mise à plat</translation>
     </message>
     <message>
+        <source>Face Distance</source>
+        <translation>Dist. faces</translation>
+    </message>
+    <message>
         <source>Living Hinge</source>
         <translation>Charnière</translation>
+    </message>
+    <message>
+        <source>Face Radius</source>
+        <translation>Rayon de face</translation>
     </message>
     <message>
         <source>Shaft Groove</source>
@@ -50892,8 +54801,28 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Ouvrir lien</translation>
     </message>
     <message>
+        <source>Missing Links</source>
+        <translation>Liens manq.</translation>
+    </message>
+    <message>
         <source>Transparent</source>
         <translation>Transparent</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Conception</translation>
+    </message>
+    <message>
+        <source>Simulate</source>
+        <translation>Simulation</translation>
+    </message>
+    <message>
+        <source>Make</source>
+        <translation>Fabrication</translation>
+    </message>
+    <message>
+        <source>Drawing</source>
+        <translation>Mise en plan</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -51271,6 +55200,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Tuyauterie</translation>
     </message>
     <message>
+        <source>Delete</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
         <source>Close Drawing</source>
         <translation>Fermer la mise en plan</translation>
     </message>
@@ -51375,6 +55308,22 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Réseau</translation>
     </message>
     <message>
+        <source>3D Curves</source>
+        <translation>Courbes 3D</translation>
+    </message>
+    <message>
+        <source>Synchronous Modeling</source>
+        <translation>Modélisation synchrone</translation>
+    </message>
+    <message>
+        <source>Saw</source>
+        <translation>Scie</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>Plan de sciage</translation>
+    </message>
+    <message>
         <source>Simulate</source>
         <translation>Simulation</translation>
     </message>
@@ -51467,6 +55416,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Vibration</source>
         <translation>Vibration</translation>
+    </message>
+    <message>
+        <source>Loudspeaker</source>
+        <extracomment>The Simulate workspace&apos;s tab: a loudspeaker&apos;s box, its drivers and their crossover.</extracomment>
+        <translation>Enceinte</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <extracomment>The Loudspeaker tab&apos;s group: the filters that share the sound among the drivers.</extracomment>
+        <translation>Filtrage</translation>
     </message>
     <message>
         <source>Drafting</source>
@@ -51644,6 +55603,372 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>%1 is saved, but the window could not mark it as saved: %2</source>
         <translation>%1 est sauvegardé, mais la fenêtre ne pouvait pas le marquer comme sauvegardé: %2</translation>
+    </message>
+</context>
+<context>
+    <name>SawTools</name>
+    <message>
+        <source>Plate of an imported body</source>
+        <translation>Plaque d&apos;un corps importé</translation>
+    </message>
+    <message>
+        <source>Plate</source>
+        <translation>Plaque</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Convertir des solides en pièces en tôle ou en plaque</translation>
+    </message>
+    <message>
+        <source>A plate is a solid between two flat parallel faces, with straight edges and holes only straight through. A repeated component is converted once.</source>
+        <translation>Une plaque est un solide compris entre deux faces planes parallèles, avec des bords droits et des trous uniquement droits et traversants. Un composant répété est converti une seule fois.</translation>
+    </message>
+    <message>
+        <source>Thinnest plate</source>
+        <translation>Plaque la plus mince</translation>
+    </message>
+    <message>
+        <source>Solids thinner than this are no plates</source>
+        <translation>Les solides plus minces ne sont pas des plaques</translation>
+    </message>
+    <message>
+        <source>Thickest plate</source>
+        <translation>Plaque la plus épaisse</translation>
+    </message>
+    <message>
+        <source>Solids thicker than this are no plates</source>
+        <translation>Les solides plus épais ne sont pas des plaques</translation>
+    </message>
+    <message>
+        <source>A plate&apos;s shorter side is at least this many times its thickness: a bar is no plate</source>
+        <translation>Le petit côté d&apos;une plaque vaut au moins ce nombre de fois son épaisseur&#xa0;: une barre n&apos;est pas une plaque</translation>
+    </message>
+    <message>
+        <source>Least width in thicknesses</source>
+        <translation>Largeur minimale en épaisseurs</translation>
+    </message>
+    <message>
+        <source>Solid</source>
+        <translation>Solide</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Composant</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Épaisseur</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>Quantité</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>The design has no solids. Model or insert the plates first.</source>
+        <translation>La conception n&apos;a aucun solide. Modélisez ou insérez d&apos;abord les plaques.</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Convertir</translation>
+    </message>
+    <message>
+        <source>Converts the checked solids, one undo step</source>
+        <translation>Convertit les solides cochés, en une seule étape d&apos;annulation</translation>
+    </message>
+    <message>
+        <source>Check the plates to convert</source>
+        <translation>Cochez les plaques à convertir</translation>
+    </message>
+    <message>
+        <source>Sheet part</source>
+        <translation>Pièce en tôle ou en plaque</translation>
+    </message>
+    <message>
+        <source>Uncertain</source>
+        <translation>Incertain</translation>
+    </message>
+    <message>
+        <source>Sheet parts already</source>
+        <translation>Déjà des pièces en tôle ou en plaque</translation>
+    </message>
+    <message>
+        <source>Not plates</source>
+        <translation>Pas des plaques</translation>
+    </message>
+    <message>
+        <source>Solids converted to sheet parts: %1.</source>
+        <translation>Solides convertis en pièces en tôle ou en plaque&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>%1 was not converted: %2.</source>
+        <translation>%1 n&apos;a pas été converti&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>Which side of the part runs along the sheet&apos;s length, where the grain runs</source>
+        <translation>Le côté de la pièce orienté dans la longueur de la feuille, dans le sens du fil</translation>
+    </message>
+    <message>
+        <source>Free to turn</source>
+        <translation>Rotation libre</translation>
+    </message>
+    <message>
+        <source>Along its length</source>
+        <translation>Dans le sens de sa longueur</translation>
+    </message>
+    <message>
+        <source>Along its width</source>
+        <translation>Dans le sens de sa largeur</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>Plan de sciage</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan</source>
+        <translation>Modifier le plan de sciage</translation>
+    </message>
+    <message>
+        <source>The sheet parts are laid out for straight cuts from edge to edge, on the fewest sheets. Each thickness and material gets sheets of its own. Uncheck a part made of other material: it is listed, not cut.</source>
+        <translation>Les pièces en tôle ou en plaque sont disposées pour des coupes droites de bord à bord, sur le moins de feuilles possible. Chaque épaisseur et chaque matériau a ses propres feuilles. Décochez une pièce faite dans une autre matière&#xa0;: elle est listée, pas découpée.</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts…</source>
+        <translation>Convertir des solides en pièces en tôle ou en plaque…</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Pièce</translation>
+    </message>
+    <message>
+        <source>In Design</source>
+        <translation>Dans la conception</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>The design has no visible sheet parts to saw. Convert its plates to sheet parts, or make parts on the Sheet Parts tab.</source>
+        <translation>La conception n&apos;a aucune pièce en tôle ou en plaque visible à scier. Convertissez ses plaques en pièces en tôle ou en plaque, ou créez des pièces dans l&apos;onglet Tôlerie et panneaux.</translation>
+    </message>
+    <message>
+        <source>Sheets to cut from:</source>
+        <translation>Feuilles à découper&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largeur</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>&amp;Add Sheet Size</source>
+        <translation>&amp;Ajouter un format de feuille</translation>
+    </message>
+    <message>
+        <source>Adds another sheet size to cut from</source>
+        <translation>Ajoute un autre format de feuille à découper</translation>
+    </message>
+    <message>
+        <source>The width the saw blade takes away</source>
+        <translation>La largeur que la lame de scie enlève</translation>
+    </message>
+    <message>
+        <source>Edge trim</source>
+        <translation>Délignage</translation>
+    </message>
+    <message>
+        <source>What is sawn off each edge of a sheet first</source>
+        <translation>Ce qui est d&apos;abord scié sur chaque bord d&apos;une feuille</translation>
+    </message>
+    <message>
+        <source>Warn below</source>
+        <translation>Avertir sous</translation>
+    </message>
+    <message>
+        <source>A strip left over narrower than this is warned about: the sheets must then be exactly their size</source>
+        <translation>Une bande restante plus étroite que cette valeur donne un avertissement&#xa0;: les feuilles doivent alors avoir exactement leurs dimensions</translation>
+    </message>
+    <message>
+        <source>Check at least one part to saw</source>
+        <translation>Cochez au moins une pièce à scier</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s width, across the grain</source>
+        <translation>La largeur de la feuille, en travers du fil</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s length: the grain runs along the longer side</source>
+        <translation>La longueur de la feuille&#xa0;: le fil suit le grand côté</translation>
+    </message>
+    <message>
+        <source>Only for parts of this thickness</source>
+        <translation>Uniquement pour les pièces de cette épaisseur</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Quelconque</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Takes this sheet size off the list</source>
+        <translation>Retire ce format de feuille de la liste</translation>
+    </message>
+    <message>
+        <source>Not a rectangle: checked, the rectangle around it is sawn</source>
+        <translation>Pas un rectangle&#xa0;: si la case est cochée, le rectangle qui l&apos;entoure est scié</translation>
+    </message>
+    <message>
+        <source>Bent: checked, its Flat Pattern is sawn</source>
+        <translation>Plié&#xa0;: si la case est cochée, son déplié est scié</translation>
+    </message>
+    <message>
+        <source>New in the design</source>
+        <translation>Nouveau dans la conception</translation>
+    </message>
+    <message>
+        <source>As in the design</source>
+        <translation>Comme dans la conception</translation>
+    </message>
+    <message>
+        <source>How many are sawn</source>
+        <translation>Combien sont sciées</translation>
+    </message>
+    <message>
+        <source>Cannot be sawn</source>
+        <translation>Ne peut pas être scié</translation>
+    </message>
+    <message>
+        <source>Solids that are plates but not sheet parts, not in the plan: %1.</source>
+        <translation>Solides qui sont des plaques mais pas des pièces en tôle ou en plaque, absents du plan&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>The design has no length parameter of its own to try. Add one in Edit Parameters and use it in the parts&apos; sizes.</source>
+        <translation>La conception n&apos;a aucun paramètre de longueur propre à essayer. Ajoutez-en un dans Modifier les paramètres et utilisez-le dans les dimensions des pièces.</translation>
+    </message>
+    <message>
+        <source>Find Savings</source>
+        <translation>Rechercher des économies</translation>
+    </message>
+    <message>
+        <source>Each value of the parameter is tried and the plan laid out with it. The design changes only when you use a value.</source>
+        <translation>Chaque valeur du paramètre est essayée et le plan est disposé avec elle. La conception ne change que lorsque vous utilisez une valeur.</translation>
+    </message>
+    <message>
+        <source>The parameter whose values are tried</source>
+        <translation>Le paramètre dont les valeurs sont essayées</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>De</translation>
+    </message>
+    <message>
+        <source>The first value tried</source>
+        <translation>La première valeur essayée</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>À</translation>
+    </message>
+    <message>
+        <source>The last value tried</source>
+        <translation>La dernière valeur essayée</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>The step from a value to the next</source>
+        <translation>Le pas d&apos;une valeur à la suivante</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Paramètre</translation>
+    </message>
+    <message>
+        <source>&amp;Search</source>
+        <translation>&amp;Rechercher</translation>
+    </message>
+    <message>
+        <source>Tries the values, the design unchanged</source>
+        <translation>Essaie les valeurs sans modifier la conception</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Sheets</source>
+        <translation>Feuilles</translation>
+    </message>
+    <message>
+        <source>Search lists how many sheets each value takes.</source>
+        <translation>Rechercher indique combien de feuilles demande chaque valeur.</translation>
+    </message>
+    <message>
+        <source>Use Value</source>
+        <translation>Utiliser la valeur</translation>
+    </message>
+    <message>
+        <source>Sets the parameter and lays the plan out again, one undo step</source>
+        <translation>Définit le paramètre et dispose de nouveau le plan, en une seule étape d&apos;annulation</translation>
+    </message>
+    <message>
+        <source>Choose another value than the design has</source>
+        <translation>Choisissez une autre valeur que celle de la conception</translation>
+    </message>
+    <message>
+        <source>The design&apos;s value now</source>
+        <translation>La valeur actuelle de la conception</translation>
+    </message>
+    <message>
+        <source>%1 takes %2, %3 takes %4.</source>
+        <translation>%1 demande %2, %3 demande %4.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sheet(s)</source>
+        <translation>
+            <numerusform>%n feuille</numerusform>
+            <numerusform>%n feuilles</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Values without a plan: %1. The list says why.</source>
+        <translation>Valeurs sans plan&#xa0;: %1. La liste indique pourquoi.</translation>
+    </message>
+    <message>
+        <source>The number of sheets is the same at every value.</source>
+        <translation>Le nombre de feuilles est le même pour toutes les valeurs.</translation>
+    </message>
+    <message>
+        <source>Use Value of Find Savings</source>
+        <translation>Utiliser la valeur de Rechercher des économies</translation>
+    </message>
+    <message>
+        <source>%1, the fewest possible</source>
+        <translation>%1, le minimum possible</translation>
+    </message>
+    <message>
+        <source>%1, at least %2 needed</source>
+        <translation>%1, au moins %2 nécessaires</translation>
+    </message>
+    <message>
+        <source>%1: %2.</source>
+        <translation>%1&#xa0;: %2.</translation>
     </message>
 </context>
 <context>
@@ -52279,6 +56604,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Taille des icônes</translation>
     </message>
     <message>
+        <source>Command panel icon size</source>
+        <translation>Taille des icônes du panneau de commande</translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation>Police</translation>
     </message>
@@ -52847,8 +57176,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Ctrl masque l&apos;aperçu</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Listes déroulantes dans Extrusion</translation>
+        <source>Use drop-down lists for command options</source>
+        <translation>Utiliser des listes déroulantes pour les options des commandes</translation>
     </message>
     <message>
         <source>Suppliers&apos; region</source>
@@ -54202,8 +58531,9 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>%1 cycles</translation>
     </message>
     <message>
-        <source>Red to Green</source>
-        <translation>Du rouge au vert</translation>
+        <source>%1 (reversed)</source>
+        <extracomment>%1 a palette (&quot;Traffic Palette&quot;) that runs the other way: red at the lowest value.</extracomment>
+        <translation>%1 (inversée)</translation>
     </message>
     <message>
         <source>%1 (magnitude)</source>
@@ -54230,6 +58560,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Du plus bas, %1 (sombre), au plus haut, %2 (clair)</translation>
     </message>
     <message>
+        <source>Lowest %1 (blue) to highest %2 (red)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Du plus bas, %1 (bleu), au plus haut, %2 (rouge)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (purple) to highest %2 (yellow)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Du plus bas, %1 (violet), au plus haut, %2 (jaune)</translation>
+    </message>
+    <message>
         <source>Lowest %1 (blue) to highest %2 (violet)</source>
         <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
         <translation>Du plus bas, %1 (bleu), au plus haut, %2 (violet)</translation>
@@ -54248,6 +58588,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3</source>
         <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
         <translation>Du plus bas, %1 (sombre), au plus haut, %2 (clair)&#xa0;; déformation ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (red); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Du plus bas, %1 (bleu), au plus haut, %2 (rouge)&#xa0;; déformation ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (purple) to highest %2 (yellow); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Du plus bas, %1 (violet), au plus haut, %2 (jaune)&#xa0;; déformation ×%3</translation>
     </message>
     <message>
         <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3</source>
@@ -54309,10 +58659,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Obsolète&#xa0;: la conception a changé</translation>
     </message>
     <message>
-        <source>Colors: %1</source>
-        <translation>Couleurs&#xa0;: %1</translation>
-    </message>
-    <message>
         <source>Deformation ×%1</source>
         <translation>Déformation ×%1</translation>
     </message>
@@ -54327,10 +58673,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>; %1 bands</source>
         <translation>; %1 bandes</translation>
-    </message>
-    <message>
-        <source>; colors: %1</source>
-        <translation>; couleurs&#xa0;: %1</translation>
     </message>
     <message>
         <source>; gray: not known</source>
@@ -54348,6 +58690,11 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>; %1 out of date: the design changed</source>
         <translation>; %1 obsolète&#xa0;: la conception a changé</translation>
+    </message>
+    <message>
+        <source>palette: %1</source>
+        <extracomment>%1 the name of the colors the values are drawn in (&quot;Traffic Palette&quot;).</extracomment>
+        <translation>palette&#xa0;: %1</translation>
     </message>
     <message>
         <source>%1 to %2</source>
@@ -55376,6 +59723,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>outside the bodies</source>
         <translation>hors des corps</translation>
     </message>
+    <message>
+        <source>the PDF could not be written</source>
+        <translation>le PDF n&apos;a pas pu être écrit</translation>
+    </message>
 </context>
 <context>
     <name>SimulationSolve</name>
@@ -55660,6 +60011,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Printed or molded plastic</source>
         <translation>Plastique imprimé ou moulé</translation>
+    </message>
+    <message>
+        <source>%1, the bare material</source>
+        <translation>%1, le matériau nu</translation>
     </message>
 </context>
 <context>
@@ -56679,6 +61034,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Drop a CAD file here to open it</source>
         <translation>Déposez un fichier CAO ici pour l&apos;ouvrir</translation>
+    </message>
+    <message>
+        <source>Opens with the system&apos;s app</source>
+        <translation>S&apos;ouvre avec l&apos;application du système</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -58036,10 +62395,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>La langue, ce que fait MitCad au démarrage et comment les conceptions s&apos;ouvrent</translation>
     </message>
     <message>
-        <source>Units, import tolerance, the distance new features start with, and picking</source>
-        <translation>Les unités, la tolérance d&apos;import, la distance de départ des nouvelles fonctions et la sélection par clic</translation>
-    </message>
-    <message>
         <source>How sketches open and finish, draw, dimension and look</source>
         <translation>Comment les esquisses s&apos;ouvrent et se terminent, se dessinent, se cotent, et leur aspect</translation>
     </message>
@@ -58058,10 +62413,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>The program 3D prints are sent to</source>
         <translation>Le programme auquel les impressions 3D sont envoyées</translation>
-    </message>
-    <message>
-        <source>The Extrude card&apos;s settings: the operation it starts with and how options show</source>
-        <translation>Les réglages de la carte Extrusion : l&apos;opération par laquelle elle commence et l&apos;affichage des options</translation>
     </message>
     <message>
         <source>Selection card</source>
@@ -58312,8 +62663,12 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Temps actif</translation>
     </message>
     <message>
-        <source>Default distance, which Extrude, Chamfer and Offset start with, is on the Design page.</source>
-        <translation>La distance par défaut, par laquelle commencent Extrusion, Chanfrein et Décalage, se trouve sur la page Conception.</translation>
+        <source>Default distance, which Extrude, Chamfer and Offset start with, and Use drop-down lists for command options are on the Design page.</source>
+        <translation>Distance par défaut, par laquelle commencent Extrusion, Chanfrein et Décalage, et Utiliser des listes déroulantes pour les options des commandes se trouvent sur la page Conception.</translation>
+    </message>
+    <message>
+        <source>Command panel icon size, which every command&apos;s panel uses, is on the Appearance page.</source>
+        <translation>Taille des icônes du panneau de commande, qu&apos;utilise le panneau de chaque commande, se trouve sur la page Apparence.</translation>
     </message>
     <message>
         <source>3D Print</source>
@@ -58322,6 +62677,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>This computer&apos;s graphics: the device for the Rendered view and Render Image, and the smoothing of edges</source>
         <translation>L&apos;affichage graphique de cet ordinateur&#xa0;: le périphérique pour la vue rendue et Rendu d&apos;image, et le lissage des arêtes</translation>
+    </message>
+    <message>
+        <source>Units, import tolerance, what command panels start with and show, and picking</source>
+        <translation>Les unités, la tolérance d&apos;import, ce par quoi commencent les panneaux de commande et ce qu&apos;ils affichent, et la sélection par clic</translation>
+    </message>
+    <message>
+        <source>The Extrude card&apos;s settings: the operation a new extrusion starts with</source>
+        <translation>Les réglages de la carte Extrusion&#xa0;: l&apos;opération par laquelle commence une nouvelle extrusion</translation>
     </message>
     <message>
         <source>How MitCad looks for new versions</source>
@@ -58839,7 +63202,7 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     </message>
     <message>
         <source>Interference</source>
-        <translation>Interférence</translation>
+        <translation>Serrage</translation>
     </message>
     <message>
         <source>K-Factor</source>
@@ -59414,6 +63777,22 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Corde en bout</translation>
     </message>
     <message>
+        <source>Cant Angle</source>
+        <translation>Angle d&apos;inclinaison</translation>
+    </message>
+    <message>
+        <source>Toe Angle</source>
+        <translation>Angle de pincement</translation>
+    </message>
+    <message>
+        <source>Winglet Tip Chord</source>
+        <translation>Corde d&apos;extrémité de l&apos;ailette</translation>
+    </message>
+    <message>
+        <source>Junction Radius</source>
+        <translation>Rayon de raccordement</translation>
+    </message>
+    <message>
         <source>Pivot</source>
         <translation>Pivot</translation>
     </message>
@@ -59482,12 +63861,95 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Charge uniforme</translation>
     </message>
     <message>
+        <source>Station Blade Angle</source>
+        <translation>Angle de pale de la station</translation>
+    </message>
+    <message>
+        <source>Station Chord</source>
+        <translation>Corde de la station</translation>
+    </message>
+    <message>
+        <source>Station Diameter</source>
+        <translation>Diamètre de la station</translation>
+    </message>
+    <message>
+        <source>Station Distance</source>
+        <translation>Distance de la station</translation>
+    </message>
+    <message>
+        <source>Station Thickness</source>
+        <translation>Épaisseur de la station</translation>
+    </message>
+    <message>
+        <source>Tip Chord Reference</source>
+        <translation>Référence de corde de l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Tip End Chord</source>
+        <translation>Corde en bout de l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Tip Length</source>
+        <translation>Longueur de l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Rake Angle</source>
+        <translation>Angle d&apos;inclinaison</translation>
+    </message>
+    <message>
+        <source>Size at Hub</source>
+        <translation>Taille au moyeu</translation>
+    </message>
+    <message>
+        <source>Transition Length</source>
+        <translation>Longueur de transition</translation>
+    </message>
+    <message>
         <source>Z Offset</source>
         <translation>Décalage Z</translation>
     </message>
     <message>
         <source>%1 of Side 2</source>
         <translation>%1 (côté 2)</translation>
+    </message>
+</context>
+<context>
+    <name>WingParameter</name>
+    <message>
+        <source>Seen from the front, with the wingtips; of the halves the wing has</source>
+        <translation>Vue de face, avec les saumons&#xa0;; pour les moitiés que l&apos;aile possède</translation>
+    </message>
+    <message>
+        <source>Seen from above, without the wingtips; of the halves the wing has</source>
+        <translation>Vue de dessus, sans les saumons&#xa0;; pour les moitiés que l&apos;aile possède</translation>
+    </message>
+    <message>
+        <source>Of the whole wing, both halves, without the wingtips; no unit</source>
+        <translation>De l&apos;aile entière, les deux moitiés, sans les saumons&#xa0;; sans unité</translation>
+    </message>
+    <message>
+        <source>Without the wingtips</source>
+        <translation>Sans les saumons</translation>
+    </message>
+    <message>
+        <source>Of the halves that have the structure; no unit</source>
+        <translation>Des moitiés qui ont la structure&#xa0;; sans unité</translation>
+    </message>
+    <message>
+        <source>Along the axes of all spars, of the halves that have the structure</source>
+        <translation>Le long des axes de tous les longerons, pour les moitiés qui ont la structure</translation>
+    </message>
+    <message>
+        <source>Of the structure&apos;s bodies, each once, without the wing they are made in</source>
+        <translation>Des corps de la structure, chacun une fois, sans l&apos;aile dans laquelle ils sont créés</translation>
+    </message>
+    <message>
+        <source>In kilograms, as a plain number: the bodies&apos; volumes by their materials</source>
+        <translation>En kilogrammes, comme simple nombre&#xa0;: les volumes des corps selon leurs matériaux</translation>
+    </message>
+    <message>
+        <source>Of the structure, in the coordinates of its component</source>
+        <translation>De la structure, dans les coordonnées de son composant</translation>
     </message>
 </context>
 <context>
@@ -62050,6 +66512,34 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>Pick the geometry of: %1.</source>
         <translation>Désignez la géométrie de&#xa0;: %1.</translation>
     </message>
+    <message numerus="yes">
+        <source>Take %n Sketch(es) out of their Folder</source>
+        <translation>
+            <numerusform>Sortir %n esquisse de son dossier</numerusform>
+            <numerusform>Sortir %n esquisses de leur dossier</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Sketch(es) to %1</source>
+        <translation>
+            <numerusform>Déplacer %n esquisse vers %1</numerusform>
+            <numerusform>Déplacer %n esquisses vers %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Take %n Construction Item(s) out of their Folder</source>
+        <translation>
+            <numerusform>Sortir %n élément de construction de son dossier</numerusform>
+            <numerusform>Sortir %n éléments de construction de leur dossier</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Construction Item(s) to %1</source>
+        <translation>
+            <numerusform>Déplacer %n élément de construction vers %1</numerusform>
+            <numerusform>Déplacer %n éléments de construction vers %1</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Dissolve Folder %1</source>
         <translation>Dissoudre le dossier %1</translation>
@@ -62148,8 +66638,21 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Esquisses</translation>
     </message>
     <message>
+        <source>Driver Data…</source>
+        <translation>Données HP…</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <comment>a component&apos;s context menu: what is known of it</comment>
+        <translation>Propriétés</translation>
+    </message>
+    <message>
         <source>Edit Piping…</source>
         <translation>Modifier la tuyauterie…</translation>
+    </message>
+    <message>
+        <source>Use Source Name</source>
+        <translation>Utiliser le nom de la source</translation>
     </message>
     <message>
         <source>Board Options…</source>
@@ -62171,6 +66674,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Finish Edit in Place</source>
         <translation>Terminer la modification sur place</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links…</source>
+        <translation>Résoudre les liens manquants…</translation>
     </message>
     <message>
         <source>Assembly Pose</source>
@@ -62707,6 +67214,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>%1 et %2 de plus</translation>
     </message>
     <message>
+        <source>%1 is a copy that %2 makes: edit or delete the pattern</source>
+        <translation>%1 est une copie créée par %2 : modifiez ou supprimez le réseau</translation>
+    </message>
+    <message>
         <source>%1 belongs to %2, the assembly around the design edited in place</source>
         <translation>%1 fait partie de %2, l&apos;assemblage autour de la conception modifiée sur place</translation>
     </message>
@@ -62779,10 +67290,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>&amp;Supprimer</translation>
     </message>
     <message>
-        <source>%1 could not be deleted:</source>
-        <translation>Impossible de supprimer %1&#xa0;:</translation>
-    </message>
-    <message>
         <source>Show Each Mount</source>
         <translation>Afficher chaque montage</translation>
     </message>
@@ -62845,6 +67352,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Hide Components</source>
         <translation>Masquer les composants</translation>
+    </message>
+    <message>
+        <source>Hide Joint Origins</source>
+        <translation>Masquer les origines de liaison</translation>
     </message>
     <message>
         <source>Show Components</source>
@@ -62912,6 +67423,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         </translation>
     </message>
     <message>
+        <source>%1 is no Build part: it is not in the cut list any more.</source>
+        <translation>%1 n&apos;est pas un composant de Construction&#xa0;: il n&apos;est plus dans la liste de débit.</translation>
+    </message>
+    <message>
+        <source>Replaced %1 with %2.</source>
+        <translation>%1 remplacé par %2.</translation>
+    </message>
+    <message>
         <source>%1 is suppressed while the condition holds (gives a number that is not 0), as Color == &apos;Black&apos; or Length &gt; 1 m. The features after it recompute when it changes.</source>
         <translation>%1 est désactivé tant que la condition est remplie (donne un nombre différent de 0), comme Color == &apos;Black&apos; ou Length &gt; 1 m. Les fonctions qui suivent sont recalculées quand cela change.</translation>
     </message>
@@ -62956,6 +67475,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Jeu : copie %1 sur %2 de %3, espacée de %4</translation>
     </message>
     <message>
+        <source>Plane: %1</source>
+        <translation>Plan&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Feature: %1</source>
+        <translation>Fonction&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>Mount setup: %1</source>
         <translation>Configuration du montage&#xa0;: %1</translation>
     </message>
@@ -62966,10 +67493,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Fastener: %1</source>
         <translation>Fixation&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Mount %1</source>
-        <translation>Montage %1</translation>
     </message>
     <message>
         <source>Edit on Its Own</source>
@@ -63777,6 +68300,29 @@ Annuler annule ensemble la modification et la séparation.</translation>
         <translation>Cliquez pour désactiver la pose d&apos;assemblage et afficher le composant tel que construit</translation>
     </message>
     <message>
+        <source>These features in %1 could not be built:</source>
+        <translation>Ces fonctions de %1 n&apos;ont pas pu être construites&#xa0;:</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more, listed in the warning of its feature in the timeline</source>
+        <translation>
+            <numerusform>et %n autre, indiquée dans l&apos;avertissement de sa fonction dans la chronologie</numerusform>
+            <numerusform>et %n autres, indiquées dans l&apos;avertissement de sa fonction dans la chronologie</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The linked file was not found: %1</source>
+        <translation>Le fichier lié est introuvable&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The bodies shown are those saved with this design, not the file&apos;s current ones.</source>
+        <translation>Les corps affichés sont ceux enregistrés avec cette conception, pas les corps actuels du fichier.</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Locate Missing File…</source>
+        <translation>Faites un clic droit dessus et choisissez Localiser le fichier manquant…</translation>
+    </message>
+    <message>
         <source>Board: %1</source>
         <translation>Planche&#xa0;: %1</translation>
     </message>
@@ -64047,6 +68593,13 @@ Annuler annule ensemble la modification et la séparation.</translation>
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1: loudspeaker of %n body(s)</source>
+        <translation>
+            <numerusform>%1&#xa0;: enceinte de %n corps</numerusform>
+            <numerusform>%1&#xa0;: enceinte de %n corps</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
         <translation>
             <numerusform>%1&#xa0;: analyse statique de %n corps</numerusform>
@@ -64076,6 +68629,14 @@ Annuler annule ensemble la modification et la séparation.</translation>
     <message>
         <source> (not checked at this speed and size)</source>
         <translation> (non vérifié à cette vitesse et à cette taille)</translation>
+    </message>
+    <message>
+        <source>; 3 dB down at %1</source>
+        <translation>; -3 dB à %1</translation>
+    </message>
+    <message>
+        <source>; the design changed since it was solved</source>
+        <translation>; la conception a changé depuis la résolution</translation>
     </message>
     <message>
         <source>%1 %2 (study&apos;s own)</source>
@@ -64262,6 +68823,11 @@ Annuler annule ensemble la modification et la séparation.</translation>
         <translation>%1&#xa0;: un résultat conservé de %2 avec les paramètres de son calcul</translation>
     </message>
     <message>
+        <source>%1 (cannot be opened here)</source>
+        <extracomment>A simulation study&apos;s row in the Browser; %1 its name.</extracomment>
+        <translation>%1 (ne peut pas être ouvert ici)</translation>
+    </message>
+    <message>
         <source>Motion Studies</source>
         <translation>Études de mouvement</translation>
     </message>
@@ -64399,6 +68965,10 @@ Annuler annule ensemble la modification et la séparation.</translation>
     <message>
         <source>Used by %1 in %2</source>
         <translation>Utilisé par %1 dans %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be opened in this version of MitCad. It stays in the design as it is.</source>
+        <translation>%1 ne peut pas être ouvert dans cette version de MitCad. L&apos;élément reste tel quel dans la conception.</translation>
     </message>
     <message>
         <source>Hide the set&apos;s items</source>
@@ -69027,6 +73597,10 @@ Annuler annule ensemble la modification et la séparation.</translation>
         <translation>L&apos;enregistrement de %1 nécessite votre choix : ouvrez son projet MitCad Cloud et utilisez Réessayer les envois maintenant.</translation>
     </message>
     <message>
+        <source>Someone else saved a newer version of %1 first. It was taken: you had changed only what is hidden or shown.</source>
+        <translation>Quelqu&apos;un d&apos;autre a enregistré une version plus récente de %1 avant vous. Elle a été retenue&#xa0;: vous n&apos;aviez modifié que ce qui est masqué ou affiché.</translation>
+    </message>
+    <message>
         <source>Saved to MitCad Cloud.</source>
         <translation>Enregistré dans MitCad Cloud.</translation>
     </message>
@@ -71822,6 +76396,10 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>Afficher les dépendances</translation>
     </message>
     <message>
+        <source>Dependencies of %1</source>
+        <translation>Dépendances de %1</translation>
+    </message>
+    <message>
         <source>no object is chosen</source>
         <translation>aucun objet n&apos;est choisi</translation>
     </message>
@@ -72012,6 +76590,26 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>Propriétés de la conception</translation>
     </message>
     <message>
+        <source>The file&apos;s name</source>
+        <translation>Le nom du fichier</translation>
+    </message>
+    <message>
+        <source>%1 (the file&apos;s name)</source>
+        <translation>%1 (le nom du fichier)</translation>
+    </message>
+    <message>
+        <source>What the assemblies that link this design call it. Leave it empty to use the file&apos;s name. The title is separate.</source>
+        <translation>Le nom que donnent à cette conception les assemblages qui la lient. Laissez vide pour utiliser le nom du fichier. Le titre est distinct.</translation>
+    </message>
+    <message>
+        <source>What the assemblies that link this design call it. It follows a formula: change it with Rename on the design&apos;s row in the Browser.</source>
+        <translation>Le nom que donnent à cette conception les assemblages qui la lient. Il suit une formule&#xa0;: changez-le avec Renommer sur la ligne de la conception dans le Navigateur.</translation>
+    </message>
+    <message>
+        <source>Component &amp;name:</source>
+        <translation>&amp;Nom du composant&#xa0;:</translation>
+    </message>
+    <message>
         <source>&amp;Title:</source>
         <translation>&amp;Titre&#xa0;:</translation>
     </message>
@@ -72032,8 +76630,8 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>&amp;Commentaires&#xa0;:</translation>
     </message>
     <message>
-        <source>Kept with the design as the root component&apos;s property set Summary; drawing title blocks show its title, author and comments.</source>
-        <translation>Conservé avec la conception en tant que jeu de propriétés Résumé du composant racine&#xa0;; les cartouches des mises en plan affichent son titre, son auteur et ses commentaires.</translation>
+        <source>The fields from the title on are kept with the design as the root component&apos;s property set Summary; drawing title blocks show its title, author and comments.</source>
+        <translation>Les champs à partir du titre sont enregistrés avec la conception dans le jeu de propriétés Résumé du composant racine&#xa0;; les cartouches des mises en plan en affichent le titre, l&apos;auteur et les commentaires.</translation>
     </message>
     <message>
         <source>Summary</source>
@@ -72078,6 +76676,10 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>Statistics</source>
         <translation>Statistiques</translation>
+    </message>
+    <message>
+        <source>Another component of this design already has this name. Enter another one.</source>
+        <translation>Un autre composant de cette conception porte déjà ce nom. Saisissez-en un autre.</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -72968,6 +77570,82 @@ Se connecter maintenant&#xa0;?</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::EmptyListNote</name>
+    <message>
+        <source>Looking for a component with this part number…</source>
+        <translation>Recherche d&apos;un composant portant cette référence…</translation>
+    </message>
+    <message>
+        <source>Reading the components from MitCad Cloud…</source>
+        <translation>Lecture des composants depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not be reached.</source>
+        <translation>Impossible de joindre MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden by the filters</source>
+        <extracomment>%n components.</extracomment>
+        <translation>
+            <numerusform>%n masqué par les filtres</numerusform>
+            <numerusform>%n masqués par les filtres</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message>
+        <source>No favorites yet. Star a component (the star on its tile, or %1) to list it here.</source>
+        <extracomment>%1 a shortcut: &quot;Star a component (the star on its tile, or Ctrl+D)&quot;.</extracomment>
+        <translation>Aucun favori pour l&apos;instant. Marquez un composant d&apos;une étoile (l&apos;étoile de sa vignette ou %1) pour l&apos;afficher ici.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components</source>
+        <extracomment>%1 a group: &quot;Nothing in Wood. 12 in all components&quot;.</extracomment>
+        <translation>
+            <numerusform>Rien dans %1. %n dans tous les composants</numerusform>
+            <numerusform>Rien dans %1. %n dans tous les composants</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show in All Components</source>
+        <translation>Afficher dans tous les composants</translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components, hidden by the filters</source>
+        <translation>
+            <numerusform>Rien dans %1. %n dans tous les composants, masqué par les filtres</numerusform>
+            <numerusform>Rien dans %1. %n dans tous les composants, masqués par les filtres</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No component library is on this computer yet.</source>
+        <translation>Aucune bibliothèque de composants n&apos;est encore sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Mettre à jour</translation>
+    </message>
+    <message>
+        <source>Nothing found for &quot;%1&quot;. Try fewer words, or a standard or a size alone.</source>
+        <extracomment>%1 the words searched for.</extracomment>
+        <translation>Aucun résultat pour «&#xa0;%1&#xa0;». Essayez moins de mots, ou seulement une norme ou une taille.</translation>
+    </message>
+    <message>
+        <source>No components.</source>
+        <translation>Aucun composant.</translation>
+    </message>
+    <message>
+        <source>No components in %1.</source>
+        <translation>Aucun composant dans %1.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ExplodeViewDialog</name>
     <message>
         <source>geometry</source>
@@ -73333,6 +78011,10 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>The file&apos;s stored bodies replace them, so that the item can build on those</source>
         <translation>Les corps enregistrés du fichier les remplacent, afin que l&apos;élément puisse s&apos;appuyer sur eux</translation>
+    </message>
+    <message>
+        <source>Stopping: the remaining items keep their places in the timeline without a result (%1 s)</source>
+        <translation>Arrêt&#xa0;: les éléments restants gardent leur place dans la chronologie sans résultat (%1 s)</translation>
     </message>
     <message>
         <source>Stopping: the remaining items come in as the file&apos;s bodies (%1 s)</source>
@@ -74680,40 +79362,16 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>Communauté</translation>
     </message>
     <message>
-        <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
-        <translation>Rechercher&#xa0;: nom, norme, taille, étiquette (p. ex. 4762, M5)</translation>
-    </message>
-    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Reading the component…&lt;/p&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Lecture du composant…&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>Accepted licenses</source>
-        <translation>Licences acceptées</translation>
-    </message>
-    <message>
-        <source>Any license</source>
-        <translation>Toute licence</translation>
-    </message>
-    <message>
-        <source>The licenses a component may have to be shown</source>
-        <translation>Les licences qu&apos;un composant peut avoir pour être affiché</translation>
-    </message>
-    <message>
-        <source>Show items &amp;without a license</source>
-        <translation>Afficher les éléments &amp;sans licence</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>Source</translation>
+        <source>Piping Component</source>
+        <translation>Composant de tuyauterie</translation>
     </message>
     <message>
         <source>Where the components shown come from</source>
         <translation>La provenance des composants affichés</translation>
-    </message>
-    <message>
-        <source>All sources</source>
-        <translation>Toutes les sources</translation>
     </message>
     <message>
         <source>My own</source>
@@ -74722,6 +79380,14 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>Show Pro and &amp;Enterprise libraries</source>
         <translation>Afficher les bibliothèques Pro et &amp;Enterprise</translation>
+    </message>
+    <message>
+        <source>Only components for &amp;pipes</source>
+        <translation>Uniquement les composants pour &amp;tuyaux</translation>
+    </message>
+    <message>
+        <source>List only pipes, fittings, valves and other components with a pipe end</source>
+        <translation>Ne lister que les tuyaux, raccords, vannes et autres composants ayant une extrémité de tuyau</translation>
     </message>
     <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
@@ -74770,15 +79436,6 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>&amp;Update</source>
         <translation>&amp;Mettre à jour</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;Looking for a component with this part number…&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Recherche d&apos;un composant ayant cette référence…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or %1) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
-        <extracomment>%1 a shortcut: &quot;(the star on its tile, or Ctrl+D)&quot;.</extracomment>
-        <translation>&lt;p&gt;Aucun favori ici. Marquez un composant d&apos;une étoile (l&apos;étoile de sa vignette, ou %1) pour le lister dans &lt;b&gt;Favoris&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;This component could not be read from its library. Press &lt;b&gt;Update&lt;/b&gt; to download the library again.&lt;/p&gt;</source>
@@ -74849,26 +79506,6 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>Télécharger la bibliothèque %1 %2 depuis MitCad Cloud</translation>
     </message>
     <message>
-        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Lecture des composants depuis MitCad Cloud…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Les composants n&apos;ont pas pu être lus depuis MitCad Cloud. Appuyez sur &lt;b&gt;Mettre à jour&lt;/b&gt; pour réessayer.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;%1 Choisissez un autre groupe, ou modifiez la recherche ou les filtres.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;No library is fetched yet. Press &lt;b&gt;Update&lt;/b&gt; to fetch the enabled libraries; add sources in &lt;b&gt;Library Sources…&lt;/b&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Aucune bibliothèque n&apos;est encore récupérée. Appuyez sur &lt;b&gt;Mettre à jour&lt;/b&gt; pour récupérer les bibliothèques activées&#xa0;; ajoutez des sources dans &lt;b&gt;Sources de bibliothèques…&lt;/b&gt;.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Rien n&apos;a été trouvé. Récupérez des versions plus récentes avec &lt;b&gt;Mettre à jour&lt;/b&gt; ou ajoutez des sources dans &lt;b&gt;Sources de bibliothèques…&lt;/b&gt;&#xa0;; les éléments sans licence acceptée sont masqués sauf demande.&lt;/p&gt;</translation>
-    </message>
-    <message>
         <source>Verified</source>
         <translation>Vérifié</translation>
     </message>
@@ -74936,6 +79573,22 @@ Se connecter maintenant&#xa0;?</translation>
         <translation>Insérer depuis la bibliothèque</translation>
     </message>
     <message>
+        <source>All</source>
+        <translation>Toutes</translation>
+    </message>
+    <message>
+        <source>S&amp;ource:</source>
+        <translation>S&amp;ource&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Only the components with this license</source>
+        <translation>Uniquement les composants sous cette licence</translation>
+    </message>
+    <message>
+        <source>&amp;License:</source>
+        <translation>&amp;Licence&#xa0;:</translation>
+    </message>
+    <message>
         <source>List MitCad&apos;s libraries that need a subscription, also those on this computer</source>
         <translation>Liste les bibliothèques de MitCad qui demandent un abonnement, y compris celles de cet ordinateur</translation>
     </message>
@@ -74950,6 +79603,10 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>Download the newer versions of the enabled library sources</source>
         <translation>Télécharger les versions plus récentes des sources de bibliothèque activées</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>Aucune licence</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
@@ -74978,6 +79635,10 @@ Se connecter maintenant&#xa0;?</translation>
     <message>
         <source>&lt;b&gt;License:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;Licence&#xa0;:&lt;/b&gt; %1</translation>
+    </message>
+    <message>
+        <source>Its author has not said how it may be used. Ask before you share a design that contains it.</source>
+        <translation>Son auteur n&apos;a pas précisé comment il peut être utilisé. Demandez-lui avant de partager une conception qui le contient.</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Not for print services&lt;/b&gt;&lt;br&gt;Its library does not allow printing this part as a service. Your own export and Send to Slicer are not affected.&lt;/p&gt;</source>
@@ -76421,6 +81082,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Allume l&apos;ampoule de chaque esquisse de la conception</translation>
     </message>
     <message>
+        <source>%1: pick a plane or a planar face for its 3D sketch. Esc cancels.</source>
+        <translation>%1&#xa0;: désignez un plan ou une face plane pour son esquisse 3D. Esc annule.</translation>
+    </message>
+    <message>
         <source>Shows or hides the construction planes, axes, points and curves everywhere</source>
         <translation>Affiche ou masque partout les plans, axes, points et courbes de construction</translation>
     </message>
@@ -76509,6 +81174,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Éteint l&apos;ampoule de chaque esquisse de la conception</translation>
     </message>
     <message>
+        <source>Hides or shows the selected bodies, components, sketches and joint origins</source>
+        <translation>Masque ou affiche les corps, composants, esquisses et origines de liaison sélectionnés</translation>
+    </message>
+    <message>
+        <source>Select a body, component, sketch, construction geometry or joint origin to hide or show it</source>
+        <translation>Sélectionnez un corps, un composant, une esquisse, une géométrie de construction ou une origine de liaison à masquer ou à afficher</translation>
+    </message>
+    <message>
         <source>Its panel cannot edit this feature: %1 Its values can be changed in Edit Parameters.</source>
         <translation>Son panneau ne peut pas modifier cette fonction&#xa0;: %1 Ses valeurs peuvent être modifiées dans Modifier les paramètres.</translation>
     </message>
@@ -76565,6 +81238,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Noms des composants sur le calque LABEL</translation>
     </message>
     <message>
+        <source>the cut sheet is not a saw plan: Make › Saw makes one</source>
+        <translation>la feuille de débit n&apos;est pas un plan de sciage&#xa0;: Fabrication › Scie en crée un</translation>
+    </message>
+    <message>
+        <source>it does not work on a saw plan</source>
+        <translation>cela ne fonctionne pas sur un plan de sciage</translation>
+    </message>
+    <message>
         <source>Close Drawing</source>
         <translation>Fermer la mise en plan</translation>
     </message>
@@ -76577,8 +81258,8 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Nomenclature (mise en plan)</translation>
     </message>
     <message>
-        <source>the drawing&apos;s component has no sheet-metal body of its own</source>
-        <translation>le composant de la mise en plan n&apos;a pas de corps de tôlerie propre</translation>
+        <source>the drawing&apos;s component has no sheet-metal body</source>
+        <translation>le composant de la mise en plan n&apos;a aucun corps de tôlerie</translation>
     </message>
     <message>
         <source>open a drawing sketch first</source>
@@ -76719,6 +81400,30 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Writes the sheet&apos;s plasma cutting program as G-code for grbl</source>
         <translation>Écrit le programme de découpe plasma de la feuille en G-code pour grbl</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan…</source>
+        <translation>Modifier le plan de sciage…</translation>
+    </message>
+    <message>
+        <source>Changes the plan&apos;s parts, the sheets they are cut from and the saw</source>
+        <translation>Modifie les pièces du plan, les feuilles dans lesquelles elles sont découpées et la scie</translation>
+    </message>
+    <message>
+        <source>Compute Again</source>
+        <translation>Recalculer</translation>
+    </message>
+    <message>
+        <source>Lays the saw plan out again from the design as it is now</source>
+        <translation>Dispose de nouveau le plan de sciage d&apos;après la conception telle qu&apos;elle est</translation>
+    </message>
+    <message>
+        <source>Find Savings…</source>
+        <translation>Rechercher des économies…</translation>
+    </message>
+    <message>
+        <source>Tries a parameter&apos;s values and lists how many sheets each takes</source>
+        <translation>Essaie les valeurs d&apos;un paramètre et indique combien de feuilles demande chacune</translation>
     </message>
     <message>
         <source>There is no drawing %1.</source>
@@ -77003,6 +81708,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
         <translation>Insérer un composant s&apos;est arrêté&#xa0;: les conceptions après celle annulée n&apos;ont pas été insérées.</translation>
+    </message>
+    <message>
+        <source>stopped early, the rest kept its places in the timeline without a result</source>
+        <translation>arrêté prématurément, le reste a gardé sa place dans la chronologie sans résultat</translation>
     </message>
     <message>
         <source>Opened %1 as a drawing.</source>
@@ -77696,6 +82405,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Place un composant de bibliothèque, lié ou en copie</translation>
     </message>
     <message>
+        <source>Piping Component</source>
+        <translation>Composant de tuyauterie</translation>
+    </message>
+    <message>
+        <source>Places a valve or another library component that has a pipe end</source>
+        <translation>Place une vanne ou un autre composant de bibliothèque ayant une extrémité de tuyau</translation>
+    </message>
+    <message>
         <source>Components in This Design…</source>
         <translation>Composants de cette conception…</translation>
     </message>
@@ -78139,12 +82856,24 @@ Choisir son fichier pour réparer les projections&#xa0;?</translation>
         <translation>Ouvre la conception liée du composant sélectionné dans son propre onglet</translation>
     </message>
     <message>
+        <source>Resolve Missing Links…</source>
+        <translation>Résoudre les liens manquants…</translation>
+    </message>
+    <message>
+        <source>Lists the linked designs whose files were not found, to locate them</source>
+        <translation>Liste les conceptions liées dont les fichiers sont introuvables, pour les localiser</translation>
+    </message>
+    <message>
         <source>Select a linked component or a body of it to open its linked design.</source>
         <translation>Sélectionnez un composant lié ou l&apos;un de ses corps pour ouvrir sa conception liée.</translation>
     </message>
     <message>
         <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
         <translation>Modification de la source partagée %1. L&apos;enregistrer affecte les autres assemblages qui la lient.</translation>
+    </message>
+    <message>
+        <source>%1 is named after its linked design.</source>
+        <translation>%1 porte le nom de sa conception liée.</translation>
     </message>
     <message>
         <source>Dimension %1</source>
@@ -78158,11 +82887,22 @@ Choisir son fichier pour réparer les projections&#xa0;?</translation>
         <source>%1, %2: %3</source>
         <translation>%1, %2&#xa0;: %3</translation>
     </message>
+    <message>
+        <source>%1 (its geometry may be on another body now)</source>
+        <translation>%1 (sa géométrie se trouve peut-être maintenant sur un autre corps)</translation>
+    </message>
     <message numerus="yes">
         <source>and %n more</source>
         <translation>
             <numerusform>et %n autre</numerusform>
             <numerusform>et %n autres</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updating leaves %n item(s) broken: the geometry they use was not found for certain in the linked design.</source>
+        <translation>
+            <numerusform>La mise à jour laisse %n élément rompu&#xa0;: la géométrie qu&apos;il utilise n&apos;a pas été retrouvée avec certitude dans la conception liée.</numerusform>
+            <numerusform>La mise à jour laisse %n éléments rompus&#xa0;: la géométrie qu&apos;ils utilisent n&apos;a pas été retrouvée avec certitude dans la conception liée.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -78185,8 +82925,8 @@ Choisir son fichier pour réparer les projections&#xa0;?</translation>
         <translation>Lier à nouveau %1</translation>
     </message>
     <message>
-        <source>%1 uses geometry that is no longer in the linked design. The geometry at the same place among the linked part&apos;s faces is highlighted.</source>
-        <translation>%1 utilise une géométrie qui n&apos;est plus dans la conception liée. La géométrie au même endroit parmi les faces du composant lié est mise en évidence.</translation>
+        <source>%1 uses geometry that was not found when the linked design was read again. The geometry at the same place among the linked part&apos;s faces is highlighted.</source>
+        <translation>%1 utilise une géométrie qui n&apos;a pas été retrouvée lors de la relecture de la conception liée. La géométrie située au même endroit parmi les faces du composant lié est mise en évidence.</translation>
     </message>
     <message>
         <source>Use Proposed re-attaches it there; Pick Again… opens it to pick the geometry. Its other settings stay.</source>
@@ -80119,6 +84859,30 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Surfaces to Cut</source>
         <translation>Surfaces à usiner</translation>
+    </message>
+    <message>
+        <source>Load %1</source>
+        <translation>Charge %1</translation>
+    </message>
+    <message>
+        <source>Stepover %1</source>
+        <translation>Pas latéral %1</translation>
+    </message>
+    <message>
+        <source>Cusp %1</source>
+        <translation>Crête %1</translation>
+    </message>
+    <message>
+        <source>Step %1</source>
+        <translation>Profondeur de passe %1</translation>
+    </message>
+    <message>
+        <source>Leave %1</source>
+        <translation>Surépaisseur %1</translation>
+    </message>
+    <message>
+        <source>Z %1 to %2</source>
+        <translation>Z de %1 à %2</translation>
     </message>
     <message>
         <source>The setup whose toolpaths are played back</source>
@@ -83822,56 +88586,92 @@ Nom&#xa0;:</translation>
         <translation>Supprimer l&apos;élément de structure</translation>
     </message>
     <message>
-        <source>Delete %1 Members</source>
-        <translation>Supprimer %1 éléments de structure</translation>
-    </message>
-    <message>
         <source>Delete Spacing Set</source>
         <translation>Supprimer le jeu d&apos;espacement</translation>
-    </message>
-    <message>
-        <source>Delete %1 Spacing Sets</source>
-        <translation>Supprimer %1 jeux d&apos;espacement</translation>
     </message>
     <message>
         <source>Delete Body</source>
         <translation>Supprimer le corps</translation>
     </message>
     <message>
-        <source>Delete %1 Bodies</source>
-        <translation>Supprimer %1 corps</translation>
-    </message>
-    <message>
         <source>Delete Component</source>
         <translation>Supprimer le composant</translation>
-    </message>
-    <message>
-        <source>Delete %1 Components</source>
-        <translation>Supprimer %1 composants</translation>
     </message>
     <message>
         <source>Delete Feature</source>
         <translation>Supprimer la fonction</translation>
     </message>
     <message>
-        <source>Delete %1 Features</source>
-        <translation>Supprimer %1 fonctions</translation>
-    </message>
-    <message>
         <source>Hide Body</source>
         <translation>Masquer le corps</translation>
-    </message>
-    <message>
-        <source>Hide %1 Bodies</source>
-        <translation>Masquer %1 corps</translation>
     </message>
     <message>
         <source>Hide Component</source>
         <translation>Masquer le composant</translation>
     </message>
     <message>
-        <source>Hide %1 Components</source>
-        <translation>Masquer %1 composants</translation>
+        <source>Hide Joint Origin</source>
+        <translation>Masquer l&apos;origine de liaison</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Members</source>
+        <translation>
+            <numerusform>Supprimer %n élément de structure</numerusform>
+            <numerusform>Supprimer %n éléments de structure</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Spacing Sets</source>
+        <translation>
+            <numerusform>Supprimer %n jeu d&apos;espacement</numerusform>
+            <numerusform>Supprimer %n jeux d&apos;espacement</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Bodies</source>
+        <translation>
+            <numerusform>Supprimer %n corps</numerusform>
+            <numerusform>Supprimer %n corps</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Components</source>
+        <translation>
+            <numerusform>Supprimer %n composant</numerusform>
+            <numerusform>Supprimer %n composants</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Features</source>
+        <translation>
+            <numerusform>Supprimer %n fonction</numerusform>
+            <numerusform>Supprimer %n fonctions</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Bodies</source>
+        <translation>
+            <numerusform>Masquer %n corps</numerusform>
+            <numerusform>Masquer %n corps</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Components</source>
+        <translation>
+            <numerusform>Masquer %n composant</numerusform>
+            <numerusform>Masquer %n composants</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Joint Origins</source>
+        <translation>
+            <numerusform>Masquer %n origine de liaison</numerusform>
+            <numerusform>Masquer %n origines de liaison</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Masquer les origines de %1</translation>
     </message>
     <message>
         <source>Transparent</source>
@@ -83928,6 +88728,10 @@ Nom&#xa0;:</translation>
     <message>
         <source>Locate Missing File…</source>
         <translation>Localiser le fichier manquant…</translation>
+    </message>
+    <message>
+        <source>Driver Data…</source>
+        <translation>Données HP…</translation>
     </message>
     <message>
         <source>Save as Holder…</source>
@@ -84439,6 +89243,10 @@ Nom&#xa0;:</translation>
         <translation>Création d&apos;esquisse annulée.</translation>
     </message>
     <message>
+        <source>%1 canceled.</source>
+        <translation>%1&#xa0;: annulé.</translation>
+    </message>
+    <message>
         <source>Computation canceled.</source>
         <translation>Calcul annulé.</translation>
     </message>
@@ -84496,6 +89304,10 @@ Nom&#xa0;:</translation>
     <message>
         <source>Create Sketch is waiting for a plane: pick one or press Esc.</source>
         <translation>Créer une esquisse attend un plan&#xa0;: désignez-en un ou appuyez sur Esc.</translation>
+    </message>
+    <message>
+        <source>%1 is waiting for a plane: pick one or press Esc.</source>
+        <translation>%1 attend un plan&#xa0;: désignez-en un ou appuyez sur Esc.</translation>
     </message>
     <message>
         <source>Finish the command or the sketch first.</source>
@@ -84789,6 +89601,10 @@ Nom&#xa0;:</translation>
 %2</source>
         <translation>Impossible d&apos;enregistrer %1&#xa0;:
 %2</translation>
+    </message>
+    <message>
+        <source>Your changes are not saved: use Save As to keep them elsewhere.</source>
+        <translation>Vos modifications ne sont pas enregistrées&#xa0;: utilisez Enregistrer sous pour les conserver ailleurs.</translation>
     </message>
     <message>
         <source>Could not restore %1 after its version was refused. %2</source>
@@ -85514,6 +90330,22 @@ Nom&#xa0;:</translation>
         <translation>Sélectionnez une face d&apos;un corps&#xa0;: une face plane écrit le contour du corps vu le long d&apos;elle ou la face seule, selon le réglage Contour&#xa0;; une face cylindrique ou conique est mise à plat à sa taille propre.</translation>
     </message>
     <message>
+        <source>Convert Solids to Sheet Parts…</source>
+        <translation>Convertir des solides en pièces en tôle ou en plaque…</translation>
+    </message>
+    <message>
+        <source>Finds the design&apos;s solids that are plates and makes them sheet parts</source>
+        <translation>Trouve les solides de la conception qui sont des plaques et en fait des pièces en tôle ou en plaque</translation>
+    </message>
+    <message>
+        <source>Saw Plan…</source>
+        <translation>Plan de sciage…</translation>
+    </message>
+    <message>
+        <source>Lays sheet parts out for straight cuts on the fewest sheets, with the steps</source>
+        <translation>Dispose les pièces en tôle ou en plaque pour des coupes droites sur le moins de feuilles possible, avec les étapes</translation>
+    </message>
+    <message>
         <source>%1 nested on %2: %3.</source>
         <translation>Imbrication de %1 sur %2&#xa0;: %3.</translation>
     </message>
@@ -85538,6 +90370,10 @@ Nom&#xa0;:</translation>
     <message>
         <source>Exported the outline of %1 seen along the face to %2 (in %3).</source>
         <translation>Contour de %1 vu le long de la face exporté vers %2 (en %3).</translation>
+    </message>
+    <message>
+        <source>Set %1</source>
+        <translation>Définir %1</translation>
     </message>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -85606,10 +90442,6 @@ Nom&#xa0;:</translation>
     <message>
         <source>Material: %1</source>
         <translation>Matériau&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>type a value</source>
-        <translation>saisissez une valeur</translation>
     </message>
     <message>
         <source>Own material: %1</source>
@@ -86073,14 +90905,6 @@ Nom&#xa0;:</translation>
     <message>
         <source>Hide/Show</source>
         <translation>Masquer/afficher</translation>
-    </message>
-    <message>
-        <source>Hides the selected items, or shows them when the first is hidden</source>
-        <translation>Masque les éléments sélectionnés, ou les affiche lorsque le premier est masqué</translation>
-    </message>
-    <message>
-        <source>Select a body, component, sketch or construction geometry to hide or show it</source>
-        <translation>Sélectionnez un corps, un composant, une esquisse ou de la géométrie de construction pour le masquer ou l&apos;afficher</translation>
     </message>
     <message>
         <source>Makes the selected bodies and components transparent, or opaque again</source>
@@ -90652,6 +95476,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Ajoutez les paramètres dont vous voulez voir l&apos;effet sur les résultats.</translation>
     </message>
     <message>
+        <source>A change edits the design, and Box Response follows at once. Solve then shows its effect on the rest.</source>
+        <translation>Un changement modifie la conception, et Réponse de la caisse suit aussitôt. Résoudre montre ensuite son effet sur le reste.</translation>
+    </message>
+    <message>
         <source>A change edits the design and solves the study again.</source>
         <translation>Une modification change la conception et résout à nouveau l&apos;étude.</translation>
     </message>
@@ -91202,8 +96030,20 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Laisse les faces glisser, mais pas se décoller ni s&apos;enfoncer&#xa0;: plans de symétrie</translation>
     </message>
     <message>
+        <source>%1&apos;s tab cannot be shown now. Open the study in the Simulate workspace first.</source>
+        <translation>L&apos;onglet de l&apos;étude %1 ne peut pas être affiché maintenant. Ouvrez d&apos;abord l&apos;étude dans l&apos;espace de travail Simulation.</translation>
+    </message>
+    <message>
         <source>the solve is being stopped</source>
         <translation>la résolution est en cours d&apos;arrêt</translation>
+    </message>
+    <message>
+        <source>the box is not ready: Box says why</source>
+        <translation>la caisse n&apos;est pas prête&#xa0;: Caisse dit pourquoi</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study is driven by its drivers and takes no supports or loads</source>
+        <translation>une étude d&apos;enceinte est excitée par ses haut-parleurs et n&apos;accepte ni appuis ni charges</translation>
     </message>
     <message>
         <source>a fatigue study takes its supports and loads from the study it repeats</source>
@@ -91216,6 +96056,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
     <message>
         <source>make a topology optimization first with New Study</source>
         <translation>créez d&apos;abord une optimisation topologique avec Nouvelle étude</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study meshes its air and walls by itself</source>
+        <translation>une étude d&apos;enceinte maille elle-même son air et ses parois</translation>
     </message>
     <message>
         <source>a fatigue study has the bodies, materials and mesh of the study it repeats</source>
@@ -91242,6 +96086,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>créez d&apos;abord une étude d&apos;aéronef, d&apos;hélice, de pompe ou d&apos;écoulement externe avec Nouvelle étude</translation>
     </message>
     <message>
+        <source>make an aircraft, propeller, pump, external flow or loudspeaker study first with New Study</source>
+        <translation>créez d&apos;abord une étude d&apos;aéronef, d&apos;hélice, de pompe, d&apos;écoulement externe ou d&apos;enceinte avec Nouvelle étude</translation>
+    </message>
+    <message>
         <source>make an aircraft study first with New Study</source>
         <translation>créez d&apos;abord une étude d&apos;aéronef avec Nouvelle étude</translation>
     </message>
@@ -91264,6 +96112,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
     <message>
         <source>make a vibration study first with New Study</source>
         <translation>créez d&apos;abord une étude vibratoire avec Nouvelle étude</translation>
+    </message>
+    <message>
+        <source>make a loudspeaker study first with New Study</source>
+        <translation>créez d&apos;abord une étude d&apos;enceinte avec Nouvelle étude</translation>
     </message>
     <message>
         <source>study material</source>
@@ -91294,6 +96146,21 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <source>kept whole</source>
         <extracomment>A topology optimization keeps the body as it is.</extracomment>
         <translation>conservé entier</translation>
+    </message>
+    <message>
+        <source>heat</source>
+        <extracomment>What heats a body in a cooling study, or the temperature it is held at.</extracomment>
+        <translation>chaleur</translation>
+    </message>
+    <message>
+        <source>emissivity</source>
+        <extracomment>How well a body radiates heat, in a cooling study.</extracomment>
+        <translation>émissivité</translation>
+    </message>
+    <message>
+        <source>damping material</source>
+        <extracomment>A body that damps the sound in a loudspeaker&apos;s box.</extracomment>
+        <translation>matériau absorbant</translation>
     </message>
     <message>
         <source>fuselage</source>
@@ -91644,8 +96511,16 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Dessine les appuis et les charges de l&apos;étude par-dessus les résultats, sur la forme déformée</translation>
     </message>
     <message>
-        <source>The colors of the values; Green to Red shows a signed displacement or stress by its magnitude</source>
-        <translation>Les couleurs des valeurs&#xa0;; Vert à rouge montre un déplacement ou une contrainte signés selon leur valeur absolue</translation>
+        <source>Palette</source>
+        <translation>Palette</translation>
+    </message>
+    <message>
+        <source>Traffic Palette colors signed values by magnitude; Purple to Yellow Palette is Viridis</source>
+        <translation>Palette feux tricolores colore les valeurs signées selon leur valeur absolue&#xa0;; Palette violet à jaune est Viridis</translation>
+    </message>
+    <message>
+        <source>How the color bar stands; Vertical has the highest value at the top and room for more values</source>
+        <translation>L&apos;orientation de la barre de couleurs&#xa0;; Vertical place la valeur la plus haute en haut et laisse plus de place aux valeurs</translation>
     </message>
     <message>
         <source>%1 is being meshed: Cancel Solve stops it.</source>
@@ -91783,10 +96658,6 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Indiquez le pas de la grille, supérieur à 0.</translation>
     </message>
     <message>
-        <source>Color Scale</source>
-        <translation>Échelle de couleurs</translation>
-    </message>
-    <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
         <translation>%1 a été annulée avant sa fin&#xa0;: résolvez-la pour l&apos;exporter.</translation>
     </message>
@@ -91849,12 +96720,32 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>%1&#xa0;: envergure %2, corde moyenne %3, flèche %4°, dièdre %5°</translation>
     </message>
     <message>
+        <source>%1: the shape of %2</source>
+        <translation>%1&#xa0;: la forme de %2</translation>
+    </message>
+    <message>
         <source>Fuselage: length %1</source>
         <translation>Fuselage&#xa0;: longueur %1</translation>
     </message>
     <message>
         <source>Tells which bodies are the wing, tail and fuselage, and shows their sections</source>
         <translation>Indique quels corps sont l&apos;aile, l&apos;empennage et le fuselage, et montre leurs sections</translation>
+    </message>
+    <message>
+        <source>Linked Wing</source>
+        <translation>Aile liée</translation>
+    </message>
+    <message>
+        <source>Takes the shape from a Wing, and the mass from its bodies or a Wing Structure&apos;s parts</source>
+        <translation>Prend la forme d&apos;une aile, et la masse de ses corps ou des pièces d&apos;une structure d&apos;aile</translation>
+    </message>
+    <message>
+        <source>Use Its Control Surfaces</source>
+        <translation>Utiliser ses gouvernes</translation>
+    </message>
+    <message>
+        <source>The control surfaces of the Wing Structure are the aircraft&apos;s too</source>
+        <translation>Les gouvernes de la structure d&apos;aile sont aussi celles de l&apos;aéronef</translation>
     </message>
     <message>
         <source>Half Is Modeled</source>
@@ -91913,12 +96804,20 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Ses corps&#xa0;: ils ajoutent de la traînée et réduisent la stabilité</translation>
     </message>
     <message>
+        <source>OK reads the wings linked and the bodies picked.</source>
+        <translation>OK lit les ailes liées et les corps désignés.</translation>
+    </message>
+    <message>
         <source>OK reads the bodies picked.</source>
         <translation>OK lit les corps désignés.</translation>
     </message>
     <message>
         <source>Read from the bodies</source>
         <translation>Lu sur les corps</translation>
+    </message>
+    <message>
+        <source>Read from the design</source>
+        <translation>Lu dans la conception</translation>
     </message>
     <message>
         <source>Sections Of</source>
@@ -91939,6 +96838,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
     <message>
         <source>The study&apos;s own value</source>
         <translation>La valeur propre à l&apos;étude</translation>
+    </message>
+    <message>
+        <source>Read from the linked wing</source>
+        <translation>Lu sur l&apos;aile liée</translation>
     </message>
     <message>
         <source>Chord</source>
@@ -91963,10 +96866,6 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
     <message>
         <source>Control Surfaces</source>
         <translation>Gouvernes</translation>
-    </message>
-    <message>
-        <source>Tells where the elevator, the ailerons and the rudder are</source>
-        <translation>Indique où sont la gouverne de profondeur, les ailerons et la gouverne de direction</translation>
     </message>
     <message>
         <source>Elevator</source>
@@ -92009,28 +96908,52 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>De (%)</translation>
     </message>
     <message>
-        <source>Where it begins, from the root to the tip; empty: read from its bodies</source>
-        <translation>Où elle commence, de l&apos;emplanture au saumon&#xa0;; vide&#xa0;: lu sur ses corps</translation>
-    </message>
-    <message>
         <source>To (%)</source>
         <translation>À (%)</translation>
-    </message>
-    <message>
-        <source>Where it ends, from the root to the tip; empty: read from its bodies</source>
-        <translation>Où elle finit, de l&apos;emplanture au saumon&#xa0;; vide&#xa0;: lu sur ses corps</translation>
     </message>
     <message>
         <source>Hinge (%)</source>
         <translation>Charnière (%)</translation>
     </message>
     <message>
-        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: read from its bodies</source>
-        <translation>La position de la charnière le long de la corde&#xa0;; 0&#xa0;: toute la surface tourne&#xa0;; vide&#xa0;: lue sur ses corps</translation>
+        <source>Tells where the elevator, the ailerons, the rudder and the flaps are</source>
+        <translation>Indique où se trouvent la gouverne de profondeur, les ailerons, la gouverne de direction et les volets</translation>
+    </message>
+    <message>
+        <source>Flaps</source>
+        <translation>Volets</translation>
+    </message>
+    <message>
+        <source>The aircraft has flaps: both go down together, and you set how far</source>
+        <translation>L&apos;aéronef a des volets&#xa0;: les deux descendent ensemble, et vous définissez de combien</translation>
+    </message>
+    <message>
+        <source>%1: %2 to %3&#xa0;% of %4, hinge at %5&#xa0;%</source>
+        <translation>%1&#xa0;: %2 à %3&#xa0;% de %4, charnière à %5&#xa0;%</translation>
+    </message>
+    <message>
+        <source>From the linked wing</source>
+        <translation>De l&apos;aile liée</translation>
+    </message>
+    <message>
+        <source>Where it begins, from the root to the tip; empty: as read</source>
+        <translation>Où elle commence, de l&apos;emplanture à l&apos;extrémité&#xa0;; vide&#xa0;: tel que lu</translation>
+    </message>
+    <message>
+        <source>Where it ends, from the root to the tip; empty: as read</source>
+        <translation>Où elle finit, de l&apos;emplanture à l&apos;extrémité&#xa0;; vide&#xa0;: tel que lu</translation>
+    </message>
+    <message>
+        <source>The hinge&apos;s place along the chord; 0: all of it turns; empty: as read</source>
+        <translation>L&apos;emplacement de la charnière le long de la corde&#xa0;; 0&#xa0;: tout tourne&#xa0;; vide&#xa0;: tel que lu</translation>
     </message>
     <message>
         <source>Tell the surfaces first: Surfaces.</source>
         <translation>Indiquez d&apos;abord les surfaces&#xa0;: Surfaces.</translation>
+    </message>
+    <message>
+        <source>The linked wing has no such control surface: type From, To and Hinge.</source>
+        <translation>L&apos;aile liée n&apos;a pas de telle gouverne&#xa0;: saisissez De, À et Charnière.</translation>
     </message>
     <message>
         <source>Pick its bodies, or type From, To and Hinge.</source>
@@ -94833,6 +99756,14 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>La taille de la barre de couleurs dans l&apos;image, 100 comme dans la vue</translation>
     </message>
     <message>
+        <source>Separate Color Bar</source>
+        <translation>Barre de couleurs séparée</translation>
+    </message>
+    <message>
+        <source>Saves the model and the color bar as files of their own when each view is saved as PDF and SVG</source>
+        <translation>Enregistre le modèle et la barre de couleurs dans des fichiers distincts quand chaque vue est enregistrée en PDF et SVG</translation>
+    </message>
+    <message>
         <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
         <translation>Marque les emplacements des valeurs minimale et maximale, ou les pires éléments d&apos;Afficher le maillage</translation>
     </message>
@@ -94925,10 +99856,6 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Impossible d&apos;enregistrer le rapport sous %1&#xa0;: %2</translation>
     </message>
     <message>
-        <source>the PDF could not be written</source>
-        <translation>le PDF n&apos;a pas pu être écrit</translation>
-    </message>
-    <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>Rapport de %1 enregistré sous %2.</translation>
     </message>
@@ -94946,6 +99873,10 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
     <message>
         <source>Could not save the view as %1: %2</source>
         <translation>Impossible d&apos;enregistrer la vue sous %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Could not print the report of %1.</source>
+        <translation>Impossible d&apos;imprimer le rapport de %1.</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -94980,8 +99911,392 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Chaleur produite à l&apos;intérieur de corps, par unité de volume</translation>
     </message>
     <message>
+        <source>A solve that is stopped goes on from there.</source>
+        <translation>Une résolution arrêtée repart de là.</translation>
+    </message>
+    <message>
+        <source>Drivers</source>
+        <translation>Haut-parleurs</translation>
+    </message>
+    <message>
+        <source>Shows the study&apos;s drivers and opens the data of any of them</source>
+        <translation>Affiche les haut-parleurs de l&apos;étude et ouvre les données de chacun d&apos;eux</translation>
+    </message>
+    <message>
+        <source>No driver is among the study&apos;s bodies. A driver is a component with driver data: pick it below.</source>
+        <translation>Aucun haut-parleur parmi les corps de l&apos;étude. Un haut-parleur est un composant doté de données de haut-parleur&#xa0;: désignez-le ci-dessous.</translation>
+    </message>
+    <message>
+        <source>Driver Data of %1…</source>
+        <translation>Données du haut-parleur %1…</translation>
+    </message>
+    <message>
+        <source>Another Component</source>
+        <translation>Un autre composant</translation>
+    </message>
+    <message>
+        <source>Click a component to make it a driver or a passive radiator, or a driver to change it</source>
+        <translation>Cliquez sur un composant pour en faire un haut-parleur ou un radiateur passif, ou sur un haut-parleur pour le modifier</translation>
+    </message>
+    <message>
+        <source>Box</source>
+        <translation>Caisse</translation>
+    </message>
+    <message>
+        <source>Sets the box&apos;s ports, damping material and losses, and shows its air</source>
+        <translation>Définit les évents, le matériau absorbant et les pertes de la caisse, et montre son air</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>Évents</translation>
+    </message>
+    <message>
+        <source>What the results call the port</source>
+        <translation>Le nom de l&apos;évent dans les résultats</translation>
+    </message>
+    <message>
+        <source>Mouth</source>
+        <translation>Bouche</translation>
+    </message>
+    <message>
+        <source>The edges around the port&apos;s outer opening, which the study closes</source>
+        <translation>Les arêtes autour de l&apos;ouverture extérieure de l&apos;évent, que l&apos;étude ferme</translation>
+    </message>
+    <message>
+        <source>Inner End</source>
+        <translation>Extrémité intérieure</translation>
+    </message>
+    <message>
+        <source>The edges around its inner end, for a port that bends; empty: found straight in</source>
+        <translation>Les arêtes autour de son extrémité intérieure, pour un évent coudé&#xa0;; vide&#xa0;: trouvée tout droit</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>as found</source>
+        <translation>telle que trouvée</translation>
+    </message>
+    <message>
+        <source>The port&apos;s length along its middle; empty: the one found</source>
+        <translation>La longueur de l&apos;évent le long de son milieu&#xa0;; vide&#xa0;: celle qui est trouvée</translation>
+    </message>
+    <message>
+        <source>Length Parameter</source>
+        <translation>Paramètre de longueur</translation>
+    </message>
+    <message>
+        <source>The design&apos;s parameter that is the port&apos;s length: Tune To changes it</source>
+        <translation>Le paramètre de la conception qui est la longueur de l&apos;évent&#xa0;: Accorder à le modifie</translation>
+    </message>
+    <message>
+        <source>Add Port</source>
+        <translation>Ajouter un évent</translation>
+    </message>
+    <message>
+        <source>Port %1</source>
+        <translation>Évent %1</translation>
+    </message>
+    <message>
+        <source>The box&apos;s openings: pick each one&apos;s outer rim</source>
+        <translation>Les ouvertures de la caisse&#xa0;: désignez le bord extérieur de chacune</translation>
+    </message>
+    <message>
+        <source>Damping Material</source>
+        <translation>Matériau absorbant</translation>
+    </message>
+    <message>
+        <source>A body of the study that the sound goes through</source>
+        <translation>Un corps de l&apos;étude que le son traverse</translation>
+    </message>
+    <message>
+        <source>What it is made of: loose wool, open-celled foam or felt</source>
+        <translation>De quoi il est fait&#xa0;: laine en vrac, mousse à cellules ouvertes ou feutre</translation>
+    </message>
+    <message>
+        <source>Flow Resistivity (N·s/m⁴)</source>
+        <translation>Résistivité à l&apos;écoulement (N·s/m⁴)</translation>
+    </message>
+    <message>
+        <source>How strongly the material resists air that flows through it</source>
+        <translation>La force avec laquelle le matériau résiste à l&apos;air qui le traverse</translation>
+    </message>
+    <message>
+        <source>Add Damping Material</source>
+        <translation>Ajouter un matériau absorbant</translation>
+    </message>
+    <message>
+        <source>Damping Material %1</source>
+        <translation>Matériau absorbant %1</translation>
+    </message>
+    <message>
+        <source>The bodies that fill or line the box</source>
+        <translation>Les corps qui remplissent ou tapissent la caisse</translation>
+    </message>
+    <message>
+        <source>Q by Absorption</source>
+        <translation>Q d&apos;absorption</translation>
+    </message>
+    <message>
+        <source>The Q of what the walls and the air take; a smaller one loses more, 0: nothing</source>
+        <translation>Le Q de ce que prennent les parois et l&apos;air&#xa0;; un Q plus petit perd davantage, 0&#xa0;: rien</translation>
+    </message>
+    <message>
+        <source>Losses</source>
+        <translation>Pertes</translation>
+    </message>
+    <message>
+        <source>Q by Leaks</source>
+        <translation>Q de fuites</translation>
+    </message>
+    <message>
+        <source>The Q of small leaks; a smaller one loses more, 0: nothing</source>
+        <translation>Le Q des petites fuites&#xa0;; un Q plus petit perd davantage, 0&#xa0;: rien</translation>
+    </message>
+    <message>
+        <source>Q by the Port</source>
+        <translation>Q de l&apos;évent</translation>
+    </message>
+    <message>
+        <source>The Q of the friction in the port; a smaller one loses more, 0: nothing</source>
+        <translation>Le Q du frottement dans l&apos;évent&#xa0;; un Q plus petit perd davantage, 0&#xa0;: rien</translation>
+    </message>
+    <message>
+        <source>The losses are usual starting values, not this box&apos;s. Once the box is built, change them until its impedance is as measured.</source>
+        <translation>Les pertes sont des valeurs de départ usuelles, pas celles de cette caisse. Une fois la caisse construite, modifiez-les jusqu&apos;à ce que son impédance soit celle mesurée.</translation>
+    </message>
+    <message>
+        <source>The box as found</source>
+        <translation>La caisse telle que trouvée</translation>
+    </message>
+    <message>
+        <source>No usual box suits the driver&apos;s values, or they are not known yet.</source>
+        <translation>Aucune caisse usuelle ne convient aux valeurs du haut-parleur, ou elles ne sont pas encore connues.</translation>
+    </message>
+    <message>
+        <source>Usual boxes for the driver</source>
+        <translation>Caisses usuelles pour le haut-parleur</translation>
+    </message>
+    <message>
+        <source>Driver</source>
+        <translation>Haut-parleur</translation>
+    </message>
+    <message>
+        <source>The driver whose usual boxes are shown beside this design</source>
+        <translation>Le haut-parleur dont les caisses usuelles sont affichées à côté de cette conception</translation>
+    </message>
+    <message>
+        <source>Pick the edges around the mouth of Port %1.</source>
+        <translation>Désignez les arêtes autour de la bouche de Évent %1.</translation>
+    </message>
+    <message>
+        <source>Port %1: the edges of a rim are of one body.</source>
+        <translation>Évent %1&#xa0;: les arêtes d&apos;un bord appartiennent à un seul corps.</translation>
+    </message>
+    <message>
+        <source>Pick the body of Damping Material %1.</source>
+        <translation>Désignez le corps de Matériau absorbant %1.</translation>
+    </message>
+    <message>
+        <source>A loss is 0 or more.</source>
+        <translation>Une perte est supérieure ou égale à 0.</translation>
+    </message>
+    <message>
+        <source>The box is not closed</source>
+        <translation>La caisse n&apos;est pas fermée</translation>
+    </message>
+    <message>
+        <source>Opening of %1</source>
+        <translation>Ouverture de %1</translation>
+    </message>
+    <message>
+        <source>Opening</source>
+        <translation>Ouverture</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Settings</source>
+        <translation>Réglages de l&apos;enceinte</translation>
+    </message>
+    <message>
+        <source>Sets the voltage, where the loudspeaker plays, and what Solve works out</source>
+        <translation>Définit la tension, l&apos;endroit où joue l&apos;enceinte et ce que calcule Résoudre</translation>
+    </message>
+    <message>
+        <source>Voltage (V)</source>
+        <translation>Tension (V)</translation>
+    </message>
+    <message>
+        <source>The amplifier&apos;s voltage; 2.83&#xa0;V is 1&#xa0;W into 8&#xa0;Ω, as data sheets use</source>
+        <translation>La tension de l&apos;amplificateur&#xa0;; 2,83&#xa0;V font 1&#xa0;W dans 8&#xa0;Ω, comme dans les fiches techniques</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distance</translation>
+    </message>
+    <message>
+        <source>Where the level is given, from the first driver; 1&#xa0;m is usual</source>
+        <translation>Où le niveau est donné, depuis le premier haut-parleur&#xa0;; 1&#xa0;m est usuel</translation>
+    </message>
+    <message>
+        <source>Box Response in a Large Wall</source>
+        <translation>Réponse de la caisse dans un grand mur</translation>
+    </message>
+    <message>
+        <source>As data sheets give it; off: in the open, where the bass is up to 6 dB weaker</source>
+        <translation>Comme la donnent les fiches techniques&#xa0;; désactivé&#xa0;: en plein air, où le grave est jusqu&apos;à 6 dB plus faible</translation>
+    </message>
+    <message>
+        <source>Air Temperature (°C)</source>
+        <translation>Température de l&apos;air (°C)</translation>
+    </message>
+    <message>
+        <source>Air Temperature (%1)</source>
+        <translation>Température de l&apos;air (%1)</translation>
+    </message>
+    <message>
+        <source>It sets the speed of sound</source>
+        <translation>Elle fixe la vitesse du son</translation>
+    </message>
+    <message>
+        <source>Listener</source>
+        <translation>Auditeur</translation>
+    </message>
+    <message>
+        <source>The way from the box to the listener; choose it when all drivers go up or down</source>
+        <translation>La direction de la caisse vers l&apos;auditeur&#xa0;; choisissez-la quand tous les haut-parleurs visent le haut ou le bas</translation>
+    </message>
+    <message>
+        <source>Solve Air and Walls</source>
+        <translation>Résoudre air et parois</translation>
+    </message>
+    <message>
+        <source>Air and walls</source>
+        <translation>Air et parois</translation>
+    </message>
+    <message>
+        <source>Works out the standing waves inside and how the panels move</source>
+        <translation>Calcule les ondes stationnaires à l&apos;intérieur et le mouvement des panneaux</translation>
+    </message>
+    <message>
+        <source>The Walls Move</source>
+        <translation>Les parois bougent</translation>
+    </message>
+    <message>
+        <source>Off: the walls are as if of stone, and only the air is solved</source>
+        <translation>Désactivé&#xa0;: les parois sont comme en pierre, et seul l&apos;air est résolu</translation>
+    </message>
+    <message>
+        <source>Up To (Hz)</source>
+        <translation>Jusqu&apos;à (Hz)</translation>
+    </message>
+    <message>
+        <source>From 50 to 5000&#xa0;Hz; a higher one needs a finer mesh</source>
+        <translation>De 50 à 5000&#xa0;Hz&#xa0;; une fréquence plus élevée demande un maillage plus fin</translation>
+    </message>
+    <message>
+        <source>What holds the box: feet at its corners, its bottom, or nothing (hung softly)</source>
+        <translation>Ce qui tient la caisse&#xa0;: des pieds aux coins, son fond, ou rien (suspension souple)</translation>
+    </message>
+    <message>
+        <source>Upwards</source>
+        <translation>Vers le haut</translation>
+    </message>
+    <message>
+        <source>The way up in the design: where the box stands, and the vertical directivity</source>
+        <translation>La direction du haut dans la conception&#xa0;: où repose la caisse, et la directivité verticale</translation>
+    </message>
+    <message>
+        <source>Solve Radiation</source>
+        <translation>Résoudre le rayonnement</translation>
+    </message>
+    <message>
         <source>Radiation</source>
         <translation>Rayonnement</translation>
+    </message>
+    <message>
+        <source>Works out the sound around the box, with its edges and its directivity</source>
+        <translation>Calcule le son autour de la caisse, avec ses arêtes et sa directivité</translation>
+    </message>
+    <message>
+        <source>Plays</source>
+        <translation>Joue</translation>
+    </message>
+    <message>
+        <source>What reflects the sound around the box</source>
+        <translation>Ce qui réfléchit le son autour de la caisse</translation>
+    </message>
+    <message>
+        <source>From (Hz)</source>
+        <translation>De (Hz)</translation>
+    </message>
+    <message>
+        <source>The lowest frequency solved</source>
+        <translation>La fréquence la plus basse résolue</translation>
+    </message>
+    <message>
+        <source>To (Hz)</source>
+        <translation>À (Hz)</translation>
+    </message>
+    <message>
+        <source>Up to 20&#xa0;000&#xa0;Hz; the time grows fast: Check tells it before Solve</source>
+        <translation>Jusqu&apos;à 20&#xa0;000&#xa0;Hz&#xa0;; la durée croît vite&#xa0;: Vérifier l&apos;indique avant Résoudre</translation>
+    </message>
+    <message>
+        <source>Per Octave</source>
+        <translation>Par octave</translation>
+    </message>
+    <message>
+        <source>How many frequencies between one and its double; solved ones stay when it grows</source>
+        <translation>Le nombre de fréquences entre une fréquence et son double&#xa0;; celles déjà résolues restent quand il augmente</translation>
+    </message>
+    <message>
+        <source>Angle Step (°)</source>
+        <translation>Pas angulaire (°)</translation>
+    </message>
+    <message>
+        <source>Between the directions of the directivity, from 2 to 45°</source>
+        <translation>Entre les directions de la directivité, de 2 à 45°</translation>
+    </message>
+    <message>
+        <source>Directivity At</source>
+        <translation>Directivité à</translation>
+    </message>
+    <message>
+        <source>How far from the box the directivity is worked out</source>
+        <translation>À quelle distance de la caisse la directivité est calculée</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation>Méthode</translation>
+    </message>
+    <message>
+        <source>Direct keeps the whole matrix in memory; Iterative needs little memory and more time</source>
+        <translation>Directe garde toute la matrice en mémoire&#xa0;; Itérative demande peu de mémoire et plus de temps</translation>
+    </message>
+    <message>
+        <source>What the results do not know</source>
+        <translation>Ce que les résultats ignorent</translation>
+    </message>
+    <message>
+        <source>The voltage must be above 0.</source>
+        <translation>La tension doit être supérieure à 0.</translation>
+    </message>
+    <message>
+        <source>The distance must be above 0.</source>
+        <translation>La distance doit être supérieure à 0.</translation>
+    </message>
+    <message>
+        <source>Air and Walls is solved up to a frequency from 50 to 5000&#xa0;Hz.</source>
+        <translation>Air et parois se résout jusqu&apos;à une fréquence de 50 à 5000&#xa0;Hz.</translation>
+    </message>
+    <message>
+        <source>The radiation goes up from its lowest frequency to at most 20&#xa0;000&#xa0;Hz.</source>
+        <translation>Le rayonnement va de sa fréquence la plus basse à 20&#xa0;000&#xa0;Hz au plus.</translation>
+    </message>
+    <message>
+        <source>The angle step must be from 2 to 45°.</source>
+        <translation>Le pas angulaire doit être compris entre 2 et 45°.</translation>
     </message>
     <message>
         <source>Heat radiated from faces to their surroundings</source>
@@ -95634,8 +100949,36 @@ La récupération lit ce qui peut l&apos;être du fichier dans une nouvelle conc
         <translation>Recherche de collisions</translation>
     </message>
     <message>
+        <source>Draws lines end to end in a new 3D sketch</source>
+        <translation>Trace des lignes bout à bout dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Draws arcs through three points in a new 3D sketch</source>
+        <translation>Trace des arcs passant par trois points dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Draws arcs around a center in a new 3D sketch</source>
+        <translation>Trace des arcs autour d&apos;un centre dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Draws a line and arcs that leave it smoothly in a new 3D sketch</source>
+        <translation>Trace une ligne et des arcs qui la prolongent sans rupture dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve through points in a new 3D sketch</source>
+        <translation>Trace une courbe lisse passant par des points dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve shaped by control points in a new 3D sketch</source>
+        <translation>Trace une courbe lisse définie par des points de contrôle dans une nouvelle esquisse 3D</translation>
+    </message>
+    <message>
         <source>3D Sketch</source>
         <translation>Esquisse 3D</translation>
+    </message>
+    <message>
+        <source>%1 canceled; nothing was drawn.</source>
+        <translation>%1&#xa0;: annulé&#xa0;; rien n&apos;a été tracé.</translation>
     </message>
     <message>
         <source>%1 is being solved</source>
@@ -96087,6 +101430,1092 @@ Ignorer laisse les fichiers de l&apos;enregistrement précédent.</translation>
         <source>&amp;Keep</source>
         <translation>&amp;Garder</translation>
     </message>
+    <message>
+        <source>Multiple Viewports</source>
+        <translation>Vues multiples</translation>
+    </message>
+    <message>
+        <source>Shows the 3D sketch from the top, front, right and an isometric corner at once</source>
+        <translation>Affiche l&apos;esquisse 3D à la fois de dessus, de face, de droite et depuis un angle isométrique</translation>
+    </message>
+    <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>uniquement pendant la modification d&apos;une esquisse 3D</translation>
+    </message>
+    <message>
+        <source>Next Viewport</source>
+        <translation>Vue suivante</translation>
+    </message>
+    <message>
+        <source>Makes the next of the multiple viewports the active one</source>
+        <translation>Active la suivante des vues multiples</translation>
+    </message>
+    <message>
+        <source>only while Multiple Viewports is on</source>
+        <translation>uniquement quand Vues multiples est activé</translation>
+    </message>
+    <message>
+        <source>The links of the project&apos;s other designs were not repaired: %1</source>
+        <translation>Les liens des autres conceptions du projet n&apos;ont pas été réparés&#xa0;: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>The links of %n other design(s) of the project were repaired too: %1</source>
+        <translation>
+            <numerusform>Les liens de %n autre conception du projet ont aussi été réparés&#xa0;: %1</numerusform>
+            <numerusform>Les liens de %n autres conceptions du projet ont aussi été réparés&#xa0;: %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The file of this component is not missing.</source>
+        <translation>Le fichier de ce composant n&apos;est pas manquant.</translation>
+    </message>
+    <message>
+        <source>Locate Missing File</source>
+        <translation>Localiser le fichier manquant</translation>
+    </message>
+    <message>
+        <source>Locate %1, expected in %2</source>
+        <translation>Localiser %1, attendu dans %2</translation>
+    </message>
+    <message>
+        <source>Linked files (%1)</source>
+        <translation>Fichiers liés (%1)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be used: %2.</source>
+        <translation>%1 ne peut pas être utilisé&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>Other designs of the project may link %1 too, but their links cannot be repaired now.</source>
+        <translation>D&apos;autres conceptions du projet lient peut-être aussi %1, mais leurs liens ne peuvent pas être réparés maintenant.</translation>
+    </message>
+    <message>
+        <source>Other links name %1 too. Repair them with the same file?</source>
+        <translation>D&apos;autres liens désignent aussi %1. Les réparer avec le même fichier&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Components of this design: %1</source>
+        <translation>Composants de cette conception&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Other designs of the project: %1</source>
+        <translation>Autres conceptions du projet&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The project&apos;s other designs stay as they are: %1</source>
+        <translation>Les autres conceptions du projet restent telles quelles&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Repair &amp;All</source>
+        <translation>&amp;Tout réparer</translation>
+    </message>
+    <message>
+        <source>&amp;Only This One</source>
+        <translation>&amp;Seulement celui-ci</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Résoudre les liens manquants</translation>
+    </message>
+    <message>
+        <source>Reading the linked designs</source>
+        <translation>Lecture des conceptions liées</translation>
+    </message>
+    <message>
+        <source>The files of all linked designs were found.</source>
+        <translation>Les fichiers de toutes les conceptions liées ont été trouvés.</translation>
+    </message>
+    <message>
+        <source>Unsaved Keyboard Shortcuts</source>
+        <translation>Raccourcis clavier non enregistrés</translation>
+    </message>
+    <message>
+        <source>Keyboard Shortcuts has changes that are not saved. Do you want to save them before this window closes?</source>
+        <translation>Raccourcis clavier contient des modifications non enregistrées. Voulez-vous les enregistrer avant la fermeture de cette fenêtre&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Switch to Design</source>
+        <translation>Passer à Conception</translation>
+    </message>
+    <message>
+        <source>Shows the Design workspace&apos;s toolbar tabs</source>
+        <translation>Affiche les onglets de la barre d&apos;outils de l&apos;espace de travail Conception</translation>
+    </message>
+    <message>
+        <source>Switch to Simulate</source>
+        <translation>Passer à Simulation</translation>
+    </message>
+    <message>
+        <source>Shows the Simulate workspace&apos;s toolbar tabs</source>
+        <translation>Affiche les onglets de la barre d&apos;outils de l&apos;espace de travail Simulation</translation>
+    </message>
+    <message>
+        <source>Switch to Make</source>
+        <translation>Passer à Fabrication</translation>
+    </message>
+    <message>
+        <source>Shows the Make workspace&apos;s toolbar tabs</source>
+        <translation>Affiche les onglets de la barre d&apos;outils de l&apos;espace de travail Fabrication</translation>
+    </message>
+    <message>
+        <source>Switch to Render</source>
+        <translation>Passer à Rendu</translation>
+    </message>
+    <message>
+        <source>Shows the Render workspace with the rendered view</source>
+        <translation>Affiche l&apos;espace de travail Rendu avec la vue rendue</translation>
+    </message>
+    <message>
+        <source>Switch to Drawing</source>
+        <translation>Passer à Mise en plan</translation>
+    </message>
+    <message>
+        <source>Opens the design&apos;s drawing, or creates its first one</source>
+        <translation>Ouvre la mise en plan de la conception, ou crée la première</translation>
+    </message>
+    <message>
+        <source>the Start page is shown</source>
+        <translation>la page d&apos;accueil est affichée</translation>
+    </message>
+    <message>
+        <source>all of its toolbar tabs are hidden</source>
+        <translation>tous ses onglets de la barre d&apos;outils sont masqués</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>Imbriquer les pièces d&apos;aile</translation>
+    </message>
+    <message>
+        <source>The grain of the sheets runs along their width.</source>
+        <translation>Le fil des feuilles suit leur largeur.</translation>
+    </message>
+    <message>
+        <source>&amp;Nest</source>
+        <translation>&amp;Imbriquer</translation>
+    </message>
+    <message>
+        <source>Wing Parts…</source>
+        <translation>Pièces d&apos;aile…</translation>
+    </message>
+    <message>
+        <source>Lists what a Wing Structure is cut from and writes the files to make it</source>
+        <translation>Liste ce dans quoi une structure d&apos;aile est découpée et écrit les fichiers pour la fabriquer</translation>
+    </message>
+    <message>
+        <source>Make the ribs and spars with Wing Structure first.</source>
+        <translation>Créez d&apos;abord les nervures et les longerons avec Structure d&apos;aile.</translation>
+    </message>
+    <message>
+        <source>Listing the wing&apos;s parts</source>
+        <translation>Établissement de la liste des pièces de l&apos;aile</translation>
+    </message>
+    <message>
+        <source>Replace Files</source>
+        <translation>Remplacer les fichiers</translation>
+    </message>
+    <message>
+        <source>Replace the files that are already in the folder: %1?</source>
+        <translation>Remplacer les fichiers déjà présents dans le dossier&#xa0;: %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What is in them now will be lost. Undo does not bring it back.</source>
+        <translation>Leur contenu actuel sera perdu. Annuler ne le rétablit pas.</translation>
+    </message>
+    <message>
+        <source>Wing Parts Folder</source>
+        <translation>Dossier des pièces d&apos;aile</translation>
+    </message>
+    <message>
+        <source>%1 on %2, each sheet with a setup of its own in the Browser.</source>
+        <translation>%1 sur %2, chaque feuille avec son propre montage dans le Navigateur.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n nest(s)</source>
+        <translation>
+            <numerusform>%n imbrication</numerusform>
+            <numerusform>%n imbrications</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pick the drivers of Driver Group %1.</source>
+        <translation>Désignez les haut-parleurs de Voie %1.</translation>
+    </message>
+    <message>
+        <source>Driver Group %1: the coils&apos; wire is 0.1 to 5&#xa0;mm thick.</source>
+        <translation>Voie %1&#xa0;: le fil des bobines a une épaisseur de 0,1 à 5&#xa0;mm.</translation>
+    </message>
+    <message>
+        <source>Driver Group %1: the amplifiers are counted 1, 2, 3.</source>
+        <translation>Voie %1&#xa0;: les amplificateurs se comptent 1, 2, 3.</translation>
+    </message>
+    <message>
+        <source>Choose which drivers Filter %1 is for.</source>
+        <translation>Choisissez les haut-parleurs auxquels Filtre %1 est destiné.</translation>
+    </message>
+    <message>
+        <source>Filter %1: each value is a number above 0.</source>
+        <translation>Filtre %1&#xa0;: chaque valeur est un nombre supérieur à 0.</translation>
+    </message>
+    <message>
+        <source>Filter %1: give its parts&apos; values apart by semicolons.</source>
+        <translation>Filtre %1&#xa0;: séparez les valeurs de ses composants par des points-virgules.</translation>
+    </message>
+    <message>
+        <source>Crossover</source>
+        <translation>Filtrage</translation>
+    </message>
+    <message>
+        <source>Shares the frequencies among the drivers by filters, and draws the sum</source>
+        <translation>Répartit les fréquences entre les haut-parleurs par des filtres et trace la somme</translation>
+    </message>
+    <message>
+        <source>Driver Groups</source>
+        <translation>Voies</translation>
+    </message>
+    <message>
+        <source>What the curves call these drivers</source>
+        <translation>Le nom de ces haut-parleurs dans les courbes</translation>
+    </message>
+    <message>
+        <source>The drivers that hang on the same filters; a body picks the driver it belongs to</source>
+        <translation>Les haut-parleurs branchés sur les mêmes filtres&#xa0;; un corps désigne le haut-parleur auquel il appartient</translation>
+    </message>
+    <message>
+        <source>In Series</source>
+        <translation>En série</translation>
+    </message>
+    <message>
+        <source>Joined one after another; off: side by side</source>
+        <translation>Branchés l&apos;un après l&apos;autre&#xa0;; désactivé&#xa0;: côte à côte</translation>
+    </message>
+    <message>
+        <source>Amplifier</source>
+        <translation>Amplificateur</translation>
+    </message>
+    <message>
+        <source>The amplifier they hang on: an active crossover has one for each group</source>
+        <translation>L&apos;amplificateur auquel ils sont branchés&#xa0;: un filtrage actif en a un par voie</translation>
+    </message>
+    <message>
+        <source>Coil Wire</source>
+        <translation>Fil des bobines</translation>
+    </message>
+    <message>
+        <source>How thick the coils&apos; wire is: it gives them their resistance</source>
+        <translation>L&apos;épaisseur du fil des bobines&#xa0;: elle leur donne leur résistance</translation>
+    </message>
+    <message>
+        <source>Add Driver Group</source>
+        <translation>Ajouter une voie</translation>
+    </message>
+    <message>
+        <source>Driver Group %1</source>
+        <translation>Voie %1</translation>
+    </message>
+    <message>
+        <source>The drivers by what filters they share; none: all of them on one amplifier</source>
+        <translation>Les haut-parleurs selon les filtres qu&apos;ils partagent&#xa0;; aucune&#xa0;: tous sur un seul amplificateur</translation>
+    </message>
+    <message>
+        <source>These driver groups are new to the study: after OK, Air and Walls and Radiation have to be solved again. Filters changed later need no new solve.</source>
+        <translation>Ces voies sont nouvelles pour l&apos;étude&#xa0;: après OK, Air et parois et Rayonnement doivent être résolus de nouveau. Les filtres modifiés plus tard ne demandent pas de nouvelle résolution.</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>For</source>
+        <translation>Pour</translation>
+    </message>
+    <message>
+        <source>The driver group whose sound goes through the filter</source>
+        <translation>La voie dont le son passe par le filtre</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtre</translation>
+    </message>
+    <message>
+        <source>Passive ones are parts between the amplifier and the driver; active ones come before it</source>
+        <translation>Les filtres passifs sont des composants entre l&apos;amplificateur et le haut-parleur&#xa0;; les actifs se placent avant l&apos;amplificateur</translation>
+    </message>
+    <message>
+        <source>Family</source>
+        <translation>Famille</translation>
+    </message>
+    <message>
+        <source>Linkwitz–Riley sums flat and has only even orders; Bessel keeps the time together</source>
+        <translation>La somme de Linkwitz–Riley est plate, avec des ordres pairs seulement&#xa0;; Bessel préserve la cohérence dans le temps</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+    <message>
+        <source>How steep it is: each order takes 6&#xa0;dB more in an octave</source>
+        <translation>Sa pente&#xa0;: chaque ordre retire 6&#xa0;dB de plus par octave</translation>
+    </message>
+    <message>
+        <source>Where the filter works, or starts to</source>
+        <translation>Où le filtre agit, ou commence à agir</translation>
+    </message>
+    <message>
+        <source>The upper end of the band that passes</source>
+        <translation>La limite supérieure de la bande qui passe</translation>
+    </message>
+    <message>
+        <source>Reduction (dB)</source>
+        <translation>Réduction (dB)</translation>
+    </message>
+    <message>
+        <source>How much weaker the drivers play</source>
+        <translation>De combien les haut-parleurs jouent plus faiblement</translation>
+    </message>
+    <message>
+        <source>Depth (dB)</source>
+        <translation>Profondeur (dB)</translation>
+    </message>
+    <message>
+        <source>How much it takes at its frequency</source>
+        <translation>Ce qu&apos;il retire à sa fréquence</translation>
+    </message>
+    <message>
+        <source>Gain (dB)</source>
+        <translation>Gain (dB)</translation>
+    </message>
+    <message>
+        <source>Above 0 louder, below 0 weaker</source>
+        <translation>Au-dessus de 0 plus fort, au-dessous plus faible</translation>
+    </message>
+    <message>
+        <source>Q</source>
+        <translation>Q</translation>
+    </message>
+    <message>
+        <source>How narrow it is: a larger one is narrower</source>
+        <translation>Son étroitesse&#xa0;: plus il est grand, plus le filtre est étroit</translation>
+    </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>Retard (ms)</translation>
+    </message>
+    <message>
+        <source>In a tenth of a millisecond sound goes 34&#xa0;mm</source>
+        <translation>En un dixième de milliseconde, le son parcourt 34&#xa0;mm</translation>
+    </message>
+    <message>
+        <source>Shape</source>
+        <translation>Forme</translation>
+    </message>
+    <message>
+        <source>A peak around its frequency, or all that is below or above it</source>
+        <translation>Un pic autour de sa fréquence, ou tout ce qui est au-dessous ou au-dessus</translation>
+    </message>
+    <message>
+        <source>Made For (Ω)</source>
+        <translation>Conçu pour (Ω)</translation>
+    </message>
+    <message>
+        <source>the drivers</source>
+        <translation>les haut-parleurs</translation>
+    </message>
+    <message>
+        <source>The impedance its parts are worked out for; empty: the drivers&apos; rated one</source>
+        <translation>L&apos;impédance pour laquelle ses composants sont calculés&#xa0;; vide&#xa0;: l&apos;impédance nominale des haut-parleurs</translation>
+    </message>
+    <message>
+        <source>Parts</source>
+        <translation>Composants</translation>
+    </message>
+    <message>
+        <source>Own values (Ω, mH, µF) in the order shown, apart by semicolons; empty: as worked out</source>
+        <translation>Vos valeurs (Ω, mH, µF) dans l&apos;ordre affiché, séparées par des points-virgules&#xa0;; vide&#xa0;: telles que calculées</translation>
+    </message>
+    <message>
+        <source>Fit to Target leaves the filter as it is</source>
+        <translation>Ajuster à la cible laisse le filtre tel quel</translation>
+    </message>
+    <message>
+        <source>The sound does not go through it now, but it is kept</source>
+        <translation>Le son ne le traverse pas pour l&apos;instant, mais il est conservé</translation>
+    </message>
+    <message>
+        <source>Add Filter</source>
+        <translation>Ajouter un filtre</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>Filtre %1</translation>
+    </message>
+    <message>
+        <source>From the amplifier to the drivers, in this order</source>
+        <translation>De l&apos;amplificateur aux haut-parleurs, dans cet ordre</translation>
+    </message>
+    <message>
+        <source>Drawn By</source>
+        <translation>Tracé d&apos;après</translation>
+    </message>
+    <message>
+        <source>Through the filters</source>
+        <translation>À travers les filtres</translation>
+    </message>
+    <message>
+        <source>The drivers&apos; sound: by Box Response, or by the solved radiation with the box&apos;s edges</source>
+        <translation>Le son des haut-parleurs&#xa0;: d&apos;après Réponse de la caisse, ou d&apos;après le rayonnement résolu avec les arêtes de la caisse</translation>
+    </message>
+    <message>
+        <source>What is drawn over the frequencies</source>
+        <translation>Ce qui est tracé en fonction de la fréquence</translation>
+    </message>
+    <message>
+        <source>OK first: then the parts can go into the bill of materials.</source>
+        <translation>D&apos;abord OK&#xa0;: les composants peuvent ensuite aller dans la nomenclature.</translation>
+    </message>
+    <message>
+        <source>Put Parts in Bill of Materials</source>
+        <translation>Mettre les composants dans la nomenclature</translation>
+    </message>
+    <message>
+        <source>Adds the resistors, coils and capacitors to the design&apos;s purchased items</source>
+        <translation>Ajoute les résistances, bobines et condensateurs aux articles achetés de la conception</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) of the crossover are in the bill of materials.</source>
+        <translation>
+            <numerusform>%n composant du filtrage est dans la nomenclature.</numerusform>
+            <numerusform>%n composants du filtrage sont dans la nomenclature.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Fit to Target</source>
+        <translation>Ajuster à la cible</translation>
+    </message>
+    <message>
+        <source>Changes the filters&apos; values until the level follows a target</source>
+        <translation>Modifie les valeurs des filtres jusqu&apos;à ce que le niveau suive une cible</translation>
+    </message>
+    <message>
+        <source>Rounded to values that are sold: 12 or 24 of them in each decade</source>
+        <translation>Arrondi à des valeurs du commerce&#xa0;: 12 ou 24 par décade</translation>
+    </message>
+    <message>
+        <source>Where the target starts; below it the box decides</source>
+        <translation>Où commence la cible&#xa0;; au-dessous, c&apos;est la caisse qui décide</translation>
+    </message>
+    <message>
+        <source>Where the target ends</source>
+        <translation>Où finit la cible</translation>
+    </message>
+    <message>
+        <source>Slope (dB per Octave)</source>
+        <translation>Pente (dB par octave)</translation>
+    </message>
+    <message>
+        <source>0 is flat; -1 falls by 1&#xa0;dB each time the frequency doubles</source>
+        <translation>0 est plat&#xa0;; -1 baisse de 1&#xa0;dB à chaque doublement de la fréquence</translation>
+    </message>
+    <message>
+        <source>Level (dB)</source>
+        <translation>Niveau (dB)</translation>
+    </message>
+    <message>
+        <source>as loud as it goes</source>
+        <translation>le plus fort possible</translation>
+    </message>
+    <message>
+        <source>In the middle of the range; empty: as loud as the drivers can follow the target</source>
+        <translation>Au milieu de la plage&#xa0;; vide&#xa0;: aussi fort que les haut-parleurs peuvent suivre la cible</translation>
+    </message>
+    <message>
+        <source>Lowest Impedance (Ω)</source>
+        <translation>Impédance la plus basse (Ω)</translation>
+    </message>
+    <message>
+        <source>any</source>
+        <translation>quelconque</translation>
+    </message>
+    <message>
+        <source>What the amplifier stands at the least: 4&#xa0;Ω for most</source>
+        <translation>Le minimum que supporte l&apos;amplificateur&#xa0;: 4&#xa0;Ω pour la plupart</translation>
+    </message>
+    <message>
+        <source>Resistors</source>
+        <translation>Résistances</translation>
+    </message>
+    <message>
+        <source>Coils</source>
+        <translation>Bobines</translation>
+    </message>
+    <message>
+        <source>Capacitors</source>
+        <translation>Condensateurs</translation>
+    </message>
+    <message>
+        <source>Fitted By</source>
+        <translation>Ajusté d&apos;après</translation>
+    </message>
+    <message>
+        <source>By Box Response, or by the solved radiation with the box&apos;s edges</source>
+        <translation>D&apos;après Réponse de la caisse, ou d&apos;après le rayonnement résolu avec les arêtes de la caisse</translation>
+    </message>
+    <message>
+        <source>Filters that are Held in Crossover stay as they are. The others start from their present values.</source>
+        <translation>Les filtres dont Maintenu est coché dans Filtrage restent tels quels. Les autres partent de leurs valeurs actuelles.</translation>
+    </message>
+    <message>
+        <source>Off the target before</source>
+        <translation>Écart à la cible avant</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <translation>Après ajustement</translation>
+    </message>
+    <message>
+        <source>With the values that are sold</source>
+        <translation>Avec les valeurs du commerce</translation>
+    </message>
+    <message>
+        <source>At the most then</source>
+        <translation>Au maximum ensuite</translation>
+    </message>
+    <message>
+        <source>The target&apos;s range must rise from a frequency above 0.</source>
+        <translation>La plage de la cible doit monter à partir d&apos;une fréquence supérieure à 0.</translation>
+    </message>
+    <message>
+        <source>Save Response</source>
+        <translation>Enregistrer la réponse</translation>
+    </message>
+    <message>
+        <source>Saves the level, phase and impedance as .frd and .zma files</source>
+        <translation>Enregistre le niveau, la phase et l&apos;impédance dans des fichiers .frd et .zma</translation>
+    </message>
+    <message>
+        <source>%1 is not one of the solved angles: they are %2° apart.</source>
+        <translation>%1 ne fait pas partie des angles résolus&#xa0;: ils sont espacés de %2°.</translation>
+    </message>
+    <message>
+        <source>Response</source>
+        <translation>Réponse</translation>
+    </message>
+    <message>
+        <source>Which result is saved, the solved ones to choose from</source>
+        <translation>Le résultat à enregistrer, au choix parmi ceux qui sont résolus</translation>
+    </message>
+    <message>
+        <source>To the Sides (°)</source>
+        <translation>Sur les côtés (°)</translation>
+    </message>
+    <message>
+        <source>Angles saved beside straight ahead: right above 0, left below</source>
+        <translation>Angles enregistrés en plus de l&apos;axe&#xa0;: à droite au-dessus de 0, à gauche au-dessous</translation>
+    </message>
+    <message>
+        <source>Upwards (°)</source>
+        <translation>Vers le haut (°)</translation>
+    </message>
+    <message>
+        <source>Angles saved beside straight ahead: up above 0, down below</source>
+        <translation>Angles enregistrés en plus de l&apos;axe&#xa0;: en haut au-dessus de 0, en bas au-dessous</translation>
+    </message>
+    <message>
+        <source>The whole loudspeaker and each driver group get a .frd file of their own, each amplifier&apos;s impedance a .zma file, and active filters a text file.</source>
+        <translation>L&apos;enceinte entière et chaque voie ont leur propre fichier .frd, l&apos;impédance de chaque amplificateur un fichier .zma, et les filtres actifs un fichier texte.</translation>
+    </message>
+    <message>
+        <source>The box is not ready: the Box panel says why.</source>
+        <translation>La caisse n&apos;est pas prête&#xa0;: le panneau Caisse dit pourquoi.</translation>
+    </message>
+    <message>
+        <source>Frequency response (*.frd)</source>
+        <translation>Réponse en fréquence (*.frd)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more file(s) of this response are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>%n autre fichier de cette réponse est déjà dans le dossier. Le remplacer&#xa0;?</numerusform>
+            <numerusform>%n autres fichiers de cette réponse sont déjà dans le dossier. Les remplacer&#xa0;?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) saved.</source>
+        <translation>
+            <numerusform>%n fichier enregistré.</numerusform>
+            <numerusform>%n fichiers enregistrés.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Voice Coil Resistance Re (Ω)</source>
+        <translation>Résistance de la bobine mobile Re (Ω)</translation>
+    </message>
+    <message>
+        <source>The voice coil&apos;s resistance to direct current</source>
+        <translation>La résistance de la bobine mobile au courant continu</translation>
+    </message>
+    <message>
+        <source>Voice Coil Inductance Le (mH)</source>
+        <translation>Inductance de la bobine mobile Le (mH)</translation>
+    </message>
+    <message>
+        <source>It raises the impedance and lowers the level at high frequencies</source>
+        <translation>Elle augmente l&apos;impédance et abaisse le niveau aux hautes fréquences</translation>
+    </message>
+    <message>
+        <source>Force Factor Bl (N/A)</source>
+        <translation>Facteur de force Bl (N/A)</translation>
+    </message>
+    <message>
+        <source>The motor&apos;s force for each ampere, the same as T·m</source>
+        <translation>La force du moteur pour chaque ampère, équivalente à T·m</translation>
+    </message>
+    <message>
+        <source>Moving Mass Mms (g)</source>
+        <translation>Masse mobile Mms (g)</translation>
+    </message>
+    <message>
+        <source>The cone, the coil and the air that moves with them</source>
+        <translation>La membrane, la bobine et l&apos;air qui bouge avec elles</translation>
+    </message>
+    <message>
+        <source>Suspension Compliance Cms (mm/N)</source>
+        <translation>Compliance de la suspension Cms (mm/N)</translation>
+    </message>
+    <message>
+        <source>How far a force of one newton moves the cone</source>
+        <translation>De combien une force d&apos;un newton déplace la membrane</translation>
+    </message>
+    <message>
+        <source>Equivalent Volume Vas (L)</source>
+        <translation>Volume équivalent Vas (L)</translation>
+    </message>
+    <message>
+        <source>The box of air as soft as the driver&apos;s suspension</source>
+        <translation>Le volume d&apos;air aussi souple que la suspension du haut-parleur</translation>
+    </message>
+    <message>
+        <source>Mechanical Resistance Rms (kg/s)</source>
+        <translation>Résistance mécanique Rms (kg/s)</translation>
+    </message>
+    <message>
+        <source>The friction of the suspension</source>
+        <translation>Le frottement de la suspension</translation>
+    </message>
+    <message>
+        <source>Resonance Frequency Fs (Hz)</source>
+        <translation>Fréquence de résonance Fs (Hz)</translation>
+    </message>
+    <message>
+        <source>The frequency at which the driver swings by itself, without a box</source>
+        <translation>La fréquence à laquelle le haut-parleur oscille de lui-même, sans caisse</translation>
+    </message>
+    <message>
+        <source>Mechanical Q Qms</source>
+        <translation>Q mécanique Qms</translation>
+    </message>
+    <message>
+        <source>How freely it swings with its terminals open</source>
+        <translation>Sa liberté d&apos;oscillation, bornes ouvertes</translation>
+    </message>
+    <message>
+        <source>Electrical Q Qes</source>
+        <translation>Q électrique Qes</translation>
+    </message>
+    <message>
+        <source>How weakly the motor brakes the swing</source>
+        <translation>La faiblesse avec laquelle le moteur freine l&apos;oscillation</translation>
+    </message>
+    <message>
+        <source>Total Q Qts</source>
+        <translation>Q total Qts</translation>
+    </message>
+    <message>
+        <source>Of Qms and Qes together: about 0.4 suits a ported box</source>
+        <translation>De Qms et Qes ensemble&#xa0;: environ 0,4 convient à une caisse à évent</translation>
+    </message>
+    <message>
+        <source>Cone Area Sd (cm²)</source>
+        <translation>Surface de la membrane Sd (cm²)</translation>
+    </message>
+    <message>
+        <source>The area that moves the air, to the middle of the surround</source>
+        <translation>La surface qui déplace l&apos;air, jusqu&apos;au milieu de la suspension périphérique</translation>
+    </message>
+    <message>
+        <source>Largest Excursion Xmax (mm)</source>
+        <translation>Élongation maximale Xmax (mm)</translation>
+    </message>
+    <message>
+        <source>How far the cone may move one way from its rest</source>
+        <translation>Jusqu&apos;où la membrane peut se déplacer d&apos;un côté depuis son repos</translation>
+    </message>
+    <message>
+        <source>Rated Impedance (Ω)</source>
+        <translation>Impédance nominale (Ω)</translation>
+    </message>
+    <message>
+        <source>What the driver is sold as: 4 or 8, for the filters</source>
+        <translation>Celle sous laquelle le haut-parleur est vendu&#xa0;: 4 ou 8, pour les filtres</translation>
+    </message>
+    <message>
+        <source>Rated Power (W)</source>
+        <translation>Puissance nominale (W)</translation>
+    </message>
+    <message>
+        <source>What the voice coil stands for long, for the largest level</source>
+        <translation>Ce que la bobine mobile supporte longtemps, pour le niveau maximal</translation>
+    </message>
+    <message>
+        <source>Sensitivity (dB)</source>
+        <translation>Sensibilité (dB)</translation>
+    </message>
+    <message>
+        <source>The level at 1&#xa0;m for 2.83&#xa0;V in a large wall</source>
+        <translation>Le niveau à 1&#xa0;m pour 2,83&#xa0;V dans un grand mur</translation>
+    </message>
+    <message>
+        <source>Voice Coil Diameter (mm)</source>
+        <translation>Diamètre de la bobine mobile (mm)</translation>
+    </message>
+    <message>
+        <source>Kept with the driver; no result needs it</source>
+        <translation>Conservé avec le haut-parleur&#xa0;; aucun résultat ne l&apos;utilise</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s) from %1 to %2</source>
+        <translation>
+            <numerusform>%n point de %1 à %2</numerusform>
+            <numerusform>%n points de %1 à %2</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, from %2</source>
+        <translation>%1, à partir de %2</translation>
+    </message>
+    <message>
+        <source>Driver Data</source>
+        <translation>Données HP</translation>
+    </message>
+    <message>
+        <source>Makes a component a loudspeaker driver by its data sheet&apos;s values</source>
+        <translation>Fait d&apos;un composant un haut-parleur d&apos;après les valeurs de sa fiche technique</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Composant</translation>
+    </message>
+    <message>
+        <source>The component that is the driver: all of its copies get the same data</source>
+        <translation>Le composant qui est le haut-parleur&#xa0;: toutes ses copies reçoivent les mêmes données</translation>
+    </message>
+    <message>
+        <source>Is a</source>
+        <translation>Est un</translation>
+    </message>
+    <message>
+        <source>A passive radiator is a cone without a motor, moved by the air of the box</source>
+        <translation>Un radiateur passif est une membrane sans moteur, déplacée par l&apos;air de la caisse</translation>
+    </message>
+    <message>
+        <source>The values of a data sheet, typed below or read from a file.</source>
+        <translation>Les valeurs d&apos;une fiche technique, saisies ci-dessous ou lues dans un fichier.</translation>
+    </message>
+    <message>
+        <source>Load File…</source>
+        <translation>Charger un fichier…</translation>
+    </message>
+    <message>
+        <source>%1 has these values. Nothing is taken yet.</source>
+        <translation>%1 contient ces valeurs. Rien n&apos;est encore repris.</translation>
+    </message>
+    <message>
+        <source>In the File</source>
+        <translation>Dans le fichier</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Actuel</translation>
+    </message>
+    <message>
+        <source>MitCad has no use for its %1.</source>
+        <translation>MitCad n&apos;utilise pas la valeur %1 de ce fichier.</translation>
+    </message>
+    <message>
+        <source>A sensitivity is taken as given for 2.83&#xa0;V, also where the file means 1&#xa0;W.</source>
+        <translation>Une sensibilité est considérée comme donnée pour 2,83&#xa0;V, même là où le fichier entend 1&#xa0;W.</translation>
+    </message>
+    <message>
+        <source>%1 has a measured level: %2.</source>
+        <translation>%1 contient un niveau mesuré&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has a measured impedance: %2.</source>
+        <translation>%1 contient une impédance mesurée&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>Take It</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Leave It</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Load Driver File</source>
+        <translation>Charger un fichier de haut-parleur</translation>
+    </message>
+    <message>
+        <source>Driver files (*.wdr *.frd *.zma);;Driver values (*.wdr);;Measured level (*.frd);;Measured impedance (*.zma);;All files (*)</source>
+        <translation>Fichiers de haut-parleur (*.wdr *.frd *.zma);;Valeurs de haut-parleur (*.wdr);;Niveau mesuré (*.frd);;Impédance mesurée (*.zma);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>Closed at the Back</source>
+        <translation>Clos à l&apos;arrière</translation>
+    </message>
+    <message>
+        <source>A dome tweeter or a midrange with its own chamber: the box&apos;s air does not meet it</source>
+        <translation>Un tweeter à dôme ou un médium avec sa propre chambre&#xa0;: l&apos;air de la caisse ne l&apos;atteint pas</translation>
+    </message>
+    <message>
+        <source>Worked out from the other values</source>
+        <translation>Calculées d&apos;après les autres valeurs</translation>
+    </message>
+    <message>
+        <source>The values agree with each other. An empty field shows what follows from the others.</source>
+        <translation>Les valeurs concordent. Un champ vide montre ce qui découle des autres.</translation>
+    </message>
+    <message>
+        <source>Cone&apos;s Faces</source>
+        <translation>Faces de la membrane</translation>
+    </message>
+    <message>
+        <source>Cone</source>
+        <translation>Membrane</translation>
+    </message>
+    <message>
+        <source>The faces in front that move: the cone, the dust cap and the surround</source>
+        <translation>Les faces avant qui bougent&#xa0;: la membrane, le cache-noyau et la suspension périphérique</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s) are kept. Picked ones take their place.</source>
+        <translation>
+            <numerusform>%n face est conservée. Les faces désignées la remplacent.</numerusform>
+            <numerusform>%n faces sont conservées. Les faces désignées les remplacent.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The study needs the cone&apos;s faces: they tell where the sound starts and which side is the front.</source>
+        <translation>L&apos;étude a besoin des faces de la membrane&#xa0;: elles indiquent d&apos;où part le son et quel côté est l&apos;avant.</translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid up to the frequency where its circumference is two wavelengths. Above it use a measured level.</source>
+        <translation>Une membrane est considérée comme rigide jusqu&apos;à la fréquence où sa circonférence vaut deux longueurs d&apos;onde. Au-dessus, utilisez un niveau mesuré.</translation>
+    </message>
+    <message>
+        <source>Clear Cone&apos;s Faces</source>
+        <translation>Effacer les faces de la membrane</translation>
+    </message>
+    <message>
+        <source>Takes the kept faces off the driver</source>
+        <translation>Retire au haut-parleur les faces conservées</translation>
+    </message>
+    <message>
+        <source>Used Above (Hz)</source>
+        <translation>Utilisé au-dessus de (Hz)</translation>
+    </message>
+    <message>
+        <source>only compared</source>
+        <translation>seulement comparé</translation>
+    </message>
+    <message>
+        <source>From here on it takes the calculated one&apos;s place; empty: drawn beside the results</source>
+        <translation>À partir d&apos;ici, la courbe remplace celle qui est calculée&#xa0;; vide&#xa0;: tracée à côté des résultats</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>Measured curves</source>
+        <translation>Courbes mesurées</translation>
+    </message>
+    <message>
+        <source>The level and phase in a large wall at 1&#xa0;m for 2.83&#xa0;V, from a .frd file</source>
+        <translation>Le niveau et la phase dans un grand mur à 1&#xa0;m pour 2,83&#xa0;V, depuis un fichier .frd</translation>
+    </message>
+    <message>
+        <source>Impedance</source>
+        <translation>Impédance</translation>
+    </message>
+    <message>
+        <source>The impedance and its phase without a box, from a .zma file</source>
+        <translation>L&apos;impédance et sa phase sans caisse, depuis un fichier .zma</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Source</translation>
+    </message>
+    <message>
+        <source>Where the values are from: a data sheet and its date, or a measurement</source>
+        <translation>D&apos;où viennent les valeurs&#xa0;: une fiche technique et sa date, ou une mesure</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data</source>
+        <translation>Supprimer les données du haut-parleur</translation>
+    </message>
+    <message>
+        <source>%1 is no driver any more.</source>
+        <translation>%1 n&apos;est plus un haut-parleur.</translation>
+    </message>
+    <message>
+        <source>Pick the component that is the driver.</source>
+        <translation>Désignez le composant qui est le haut-parleur.</translation>
+    </message>
+    <message>
+        <source>Driver Data of %1</source>
+        <translation>Données du haut-parleur %1</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Results</source>
+        <translation>Résultats de l&apos;enceinte</translation>
+    </message>
+    <message>
+        <source>Shows the response, the air and the walls, the radiation and the crossover</source>
+        <translation>Montre la réponse, l&apos;air et les parois, le rayonnement et le filtrage</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>The bass of the box, its air and walls, the sound around it, or the drivers&apos; sum</source>
+        <translation>Le grave de la caisse, son air et ses parois, le son autour d&apos;elle, ou la somme des haut-parleurs</translation>
+    </message>
+    <message>
+        <source>Being solved now.</source>
+        <translation>En cours de résolution.</translation>
+    </message>
+    <message>
+        <source>Loudspeaker Settings…</source>
+        <translation>Réglages de l&apos;enceinte…</translation>
+    </message>
+    <message>
+        <source>Drivers…</source>
+        <translation>Haut-parleurs…</translation>
+    </message>
+    <message>
+        <source>Crossover…</source>
+        <translation>Filtrage…</translation>
+    </message>
+    <message>
+        <source>Box…</source>
+        <translation>Caisse…</translation>
+    </message>
+    <message>
+        <source>Angle Goes</source>
+        <translation>Sens de l&apos;angle</translation>
+    </message>
+    <message>
+        <source>Beside the axis of the loudspeaker, or above and below it</source>
+        <translation>À côté de l&apos;axe de l&apos;enceinte, ou au-dessus et au-dessous de lui</translation>
+    </message>
+    <message>
+        <source>Angle (°)</source>
+        <translation>Angle (°)</translation>
+    </message>
+    <message>
+        <source>Right or up above 0; the nearest solved angle is drawn</source>
+        <translation>À droite ou en haut au-dessus de 0&#xa0;; l&apos;angle résolu le plus proche est tracé</translation>
+    </message>
+    <message>
+        <source>Measured Curves</source>
+        <translation>Courbes mesurées</translation>
+    </message>
+    <message>
+        <source>Draws the drivers&apos; own measured curves beside the calculated ones</source>
+        <translation>Trace les courbes mesurées des haut-parleurs à côté des courbes calculées</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Évent</translation>
+    </message>
+    <message>
+        <source>Tuning</source>
+        <translation>Accord</translation>
+    </message>
+    <message>
+        <source>The port whose length is changed</source>
+        <translation>L&apos;évent dont la longueur est modifiée</translation>
+    </message>
+    <message>
+        <source>Tune To (Hz)</source>
+        <translation>Accorder à (Hz)</translation>
+    </message>
+    <message>
+        <source>The frequency at which the box shall resonate through the port</source>
+        <translation>La fréquence à laquelle la caisse doit résonner par l&apos;évent</translation>
+    </message>
+    <message>
+        <source>Choose the port&apos;s Length Parameter in Box: tuning changes that parameter.</source>
+        <translation>Choisissez le Paramètre de longueur de l&apos;évent dans Caisse&#xa0;: l&apos;accord modifie ce paramètre.</translation>
+    </message>
+    <message>
+        <source>Changes the design&apos;s parameter of the port&apos;s length until the box is tuned there.</source>
+        <translation>Modifie le paramètre de la conception pour la longueur de l&apos;évent jusqu&apos;à ce que la caisse soit accordée à cette fréquence.</translation>
+    </message>
+    <message>
+        <source>Tune</source>
+        <translation>Accorder</translation>
+    </message>
+    <message>
+        <source>%1 is %2 now: the box is tuned to %3.</source>
+        <extracomment>%1 a parameter&apos;s name, %2 its value, %3 a frequency.</extracomment>
+        <translation>%1 vaut maintenant %2&#xa0;: la caisse est accordée à %3.</translation>
+    </message>
+    <message>
+        <source>In the View</source>
+        <translation>Dans la vue</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <source>What the view shows: the sound as colors, or how the walls move</source>
+        <translation>Ce que montre la vue&#xa0;: le son en couleurs, ou le mouvement des parois</translation>
+    </message>
+    <message>
+        <source>The picture&apos;s frequency, the nearest solved one; empty: where the most happens</source>
+        <translation>La fréquence de l&apos;image, la plus proche résolue&#xa0;; vide&#xa0;: là où il se passe le plus de choses</translation>
+    </message>
+    <message>
+        <source>Plays the swing at the frequency, slowed down</source>
+        <translation>Lit l&apos;oscillation à la fréquence, au ralenti</translation>
+    </message>
+    <message>
+        <source>Section Across</source>
+        <translation>Coupe en travers</translation>
+    </message>
+    <message>
+        <source>The plane that is colored, or the axis it stands square to</source>
+        <translation>Le plan coloré, ou l&apos;axe auquel il est perpendiculaire</translation>
+    </message>
+    <message>
+        <source>Where the plane lies across the box along the axis</source>
+        <translation>Où se trouve le plan en travers de la caisse, le long de l&apos;axe</translation>
+    </message>
+    <message>
+        <source>The values the colors span: the picture&apos;s lowest to highest, or fixed</source>
+        <translation>Les valeurs couvertes par les couleurs&#xa0;: de la plus petite à la plus grande de l&apos;image, ou fixes</translation>
+    </message>
+    <message>
+        <source>Click the box where the picture&apos;s value is to be read: each click adds a probe</source>
+        <translation>Cliquez sur la caisse là où lire la valeur de l&apos;image&#xa0;: chaque clic ajoute une sonde</translation>
+    </message>
+    <message>
+        <source>Choose a frequency from %1 to %2: the pictures reach that far.</source>
+        <translation>Choisissez une fréquence de %1 à %2&#xa0;: les images vont jusque-là.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -96097,6 +102526,22 @@ Ignorer laisse les fichiers de l&apos;enregistrement précédent.</translation>
     <message>
         <source>Make</source>
         <translation>Fabrication</translation>
+    </message>
+    <message>
+        <source>Not set yet: a value typed or chosen here is set on the body</source>
+        <translation>Pas encore défini&#xa0;: une valeur saisie ou choisie ici est définie sur le corps</translation>
+    </message>
+    <message>
+        <source>The slicer&apos;s default; a value chosen here is set on the body</source>
+        <translation>Valeur par défaut du trancheur&#xa0;; une valeur choisie ici est définie sur le corps</translation>
+    </message>
+    <message>
+        <source>Set by the process %1; a value chosen here is set on the body</source>
+        <translation>Défini par le procédé %1&#xa0;; une valeur choisie ici est définie sur le corps</translation>
+    </message>
+    <message>
+        <source>Set on %1; a value typed or chosen here is set on the body</source>
+        <translation>Défini sur %1&#xa0;; une valeur saisie ou choisie ici est définie sur le corps</translation>
     </message>
     <message>
         <source>Set by default</source>
@@ -96203,16 +102648,8 @@ Ignorer laisse les fichiers de l&apos;enregistrement précédent.</translation>
         <translation>Le profil de procédé avec lequel le corps s&apos;imprime&#xa0;; un autre est choisi pour le corps</translation>
     </message>
     <message>
-        <source>Slicer default</source>
-        <translation>Valeur par défaut du trancheur</translation>
-    </message>
-    <message>
-        <source>Not set yet: a value typed here is set on the body</source>
-        <translation>Pas encore défini&#xa0;: une valeur saisie ici est définie sur le corps</translation>
-    </message>
-    <message>
-        <source>Set on %1; a value typed here is set on the body</source>
-        <translation>Défini sur %1&#xa0;; une valeur saisie ici est définie sur le corps</translation>
+        <source>Set by the process %1</source>
+        <translation>Défini par le procédé %1</translation>
     </message>
     <message>
         <source>Remove %1</source>
@@ -96280,6 +102717,10 @@ Ignorer laisse les fichiers de l&apos;enregistrement précédent.</translation>
     <message>
         <source>%1: click to type a value</source>
         <translation>%1&#xa0;: cliquez pour saisir une valeur</translation>
+    </message>
+    <message>
+        <source>%1. Press and hold to list the points here</source>
+        <translation>%1. Maintenez le bouton enfoncé pour lister les points situés ici</translation>
     </message>
     <message>
         <source>%1: click to type a value; Enter keeps it, Esc cancels</source>
@@ -96749,6 +103190,10 @@ Ignorer laisse les fichiers de l&apos;enregistrement précédent.</translation>
         <translation>Courbe S-N</translation>
     </message>
     <message>
+        <source>Loss factor</source>
+        <translation>Facteur de pertes</translation>
+    </message>
+    <message>
         <source>Coefficient of thermal expansion</source>
         <translation>Coefficient de dilatation thermique</translation>
     </message>
@@ -97074,6 +103519,22 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Faire glisser pour déplacer la liste</translation>
     </message>
     <message>
+        <source>Click to see the details</source>
+        <translation>Cliquez pour voir les détails</translation>
+    </message>
+    <message>
+        <source>Click to select the feature</source>
+        <translation>Cliquez pour sélectionner la fonction</translation>
+    </message>
+    <message>
+        <source>Click to show it on one line</source>
+        <translation>Cliquez pour l&apos;afficher sur une seule ligne</translation>
+    </message>
+    <message>
+        <source>Click to show the whole message</source>
+        <translation>Cliquez pour afficher le message en entier</translation>
+    </message>
+    <message>
         <source>No warnings yet in this session.</source>
         <translation>Aucun avertissement pour l&apos;instant dans cette session.</translation>
     </message>
@@ -97088,14 +103549,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Details…</source>
         <translation>Détails…</translation>
-    </message>
-    <message>
-        <source>Click to see the details.</source>
-        <translation>Cliquez pour voir les détails.</translation>
-    </message>
-    <message>
-        <source>Click to select the feature.</source>
-        <translation>Cliquez pour sélectionner la fonction.</translation>
     </message>
     <message>
         <source>Log entry %1</source>
@@ -98731,6 +105184,44 @@ Cliquez pour voir les messages de cette session.</translation>
         <source>%1 · Plate settings</source>
         <translation>%1 · Réglages du plateau</translation>
     </message>
+    <message>
+        <source>Set %1</source>
+        <translation>Définir %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PanelTabRail</name>
+    <message>
+        <source>Shows the panel&apos;s other tabs</source>
+        <translation>Affiche les autres onglets du panneau</translation>
+    </message>
+    <message>
+        <source>A value on one of the tabs needs a look</source>
+        <translation>Une valeur dans l&apos;un des onglets est à vérifier</translation>
+    </message>
+    <message>
+        <source>A value on this tab needs a look</source>
+        <translation>Une valeur dans cet onglet est à vérifier</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Onglets</translation>
+    </message>
+    <message>
+        <source>%1: check the values</source>
+        <translation>%1&#xa0;: vérifiez les valeurs</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PanelTabsButton</name>
+    <message>
+        <source>Tabs</source>
+        <translation>Onglets</translation>
+    </message>
+    <message>
+        <source>Shows the settings on tabs, or all of them in one list</source>
+        <translation>Affiche les réglages dans des onglets, ou tous dans une seule liste</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PanelTitleBar</name>
@@ -99680,6 +106171,64 @@ Cliquez pour voir les messages de cette session.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::PartFilters</name>
+    <message>
+        <source>&amp;Filters</source>
+        <translation>&amp;Filtres</translation>
+    </message>
+    <message>
+        <source>Choose which components are listed: units, standards, supplier and more</source>
+        <translation>Choisir les composants affichés&#xa0;: unités, normes, fournisseur et plus</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Rese&amp;t</source>
+        <translation>Réini&amp;tialiser</translation>
+    </message>
+    <message>
+        <source>Set every filter to All</source>
+        <translation>Remet chaque filtre à zéro pour tout afficher</translation>
+    </message>
+    <message>
+        <source>S&amp;how All</source>
+        <translation>&amp;Tout afficher</translation>
+    </message>
+    <message>
+        <source>Show the components that the filters hide</source>
+        <translation>Affiche les composants que les filtres masquent</translation>
+    </message>
+    <message>
+        <source>Change this filter</source>
+        <translation>Modifier ce filtre</translation>
+    </message>
+    <message>
+        <source>Remove the filter %1</source>
+        <translation>Retirer le filtre %1</translation>
+    </message>
+    <message>
+        <source>Remove this filter</source>
+        <translation>Retirer ce filtre</translation>
+    </message>
+    <message numerus="yes">
+        <source>Filters, %n in use</source>
+        <translation>
+            <numerusform>Filtres, %n utilisé</numerusform>
+            <numerusform>Filtres, %n utilisés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden</source>
+        <comment>components</comment>
+        <translation>
+            <numerusform>%n masqué</numerusform>
+            <numerusform>%n masqués</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PartGrid</name>
     <message>
         <source>Supplier:</source>
@@ -99726,12 +106275,8 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Gr&amp;oupes&#xa0;:</translation>
     </message>
     <message>
-        <source>Search: name, standard, size, supplier, part number</source>
-        <translation>Rechercher&#xa0;: nom, norme, taille, fournisseur, référence</translation>
-    </message>
-    <message>
-        <source>&amp;Search:</source>
-        <translation>&amp;Rechercher&#xa0;:</translation>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Résultats pour «&#xa0;%1&#xa0;»</translation>
     </message>
     <message>
         <source>The system the components are made for: a profile slot system or a grid system</source>
@@ -99746,6 +106291,35 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Uniquement les composants que ce fournisseur vend dans au moins une taille</translation>
     </message>
     <message>
+        <source>Search: name, standard, size (M5x20, DIN 912, hinge)</source>
+        <extracomment>Keep M5x20, DIN 912 and hinge as they are: the search reads the components&apos; own names, which are English.</extracomment>
+        <translation>Rechercher&#xa0;: nom, norme, taille (M5x20, DIN 912, hinge)</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>Tile size</source>
+        <translation>Taille des vignettes</translation>
+    </message>
+    <message>
+        <source>Search the components</source>
+        <translation>Rechercher dans les composants</translation>
+    </message>
+    <message>
+        <source>&amp;Search</source>
+        <translation>&amp;Rechercher</translation>
+    </message>
+    <message>
+        <source>&amp;Tiles</source>
+        <translation>Vi&amp;gnettes</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Tous</translation>
+    </message>
+    <message>
         <source>Supplie&amp;r:</source>
         <translation>Fournisseu&amp;r&#xa0;:</translation>
     </message>
@@ -99754,28 +106328,36 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Étoile</translation>
     </message>
     <message>
-        <source>Star the chosen component or turn its star off (%1): favorites come first</source>
-        <translation>Marquer d&apos;une étoile le composant choisi ou retirer son étoile (%1)&#xa0;: les favoris viennent en premier</translation>
-    </message>
-    <message>
         <source>The size of the pictures</source>
         <translation>La taille des images</translation>
     </message>
     <message>
-        <source>&amp;Tiles:</source>
-        <translation>&amp;Vignettes&#xa0;:</translation>
+        <source>Metric only</source>
+        <translation>Métriques uniquement</translation>
+    </message>
+    <message>
+        <source>Inch only</source>
+        <translation>En pouces uniquement</translation>
+    </message>
+    <message>
+        <source>Metric or inch components; until you choose, as Default units for new designs in Preferences</source>
+        <translation>Composants métriques ou en pouces&#xa0;; tant que vous n&apos;avez pas choisi, selon Unités par défaut des nouvelles conceptions dans les Préférences</translation>
+    </message>
+    <message>
+        <source>U&amp;nits:</source>
+        <translation>U&amp;nités&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Components to this region&apos;s standards and ISO; until you choose, your country&apos;s</source>
+        <translation>Les composants aux normes de cette région et ISO&#xa0;; par défaut, celles de votre pays</translation>
+    </message>
+    <message>
+        <source>St&amp;andards:</source>
+        <translation>Nor&amp;mes&#xa0;:</translation>
     </message>
     <message>
         <source>Star Group</source>
         <translation>Marquer le groupe d&apos;une étoile</translation>
-    </message>
-    <message>
-        <source>No components in %1 with this search and these filters.</source>
-        <translation>Aucun composant dans %1 avec cette recherche et ces filtres.</translation>
-    </message>
-    <message>
-        <source>No components in %1.</source>
-        <translation>Aucun composant dans %1.</translation>
     </message>
     <message>
         <source>Favorites</source>
@@ -99792,14 +106374,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Other</source>
         <translation>Autres</translation>
-    </message>
-    <message>
-        <source>All systems</source>
-        <translation>Tous les systèmes</translation>
-    </message>
-    <message>
-        <source>All suppliers</source>
-        <translation>Tous les fournisseurs</translation>
     </message>
 </context>
 <context>
@@ -100352,8 +106926,16 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>La prochaine esquisse sur une face plane commence par le contour de la face&#xa0;; la case ici le règle aussi.</translation>
     </message>
     <message>
+        <source>Every command panel follows it, the open ones at once.</source>
+        <translation>Tous les panneaux de commande suivent ce réglage, ceux qui sont ouverts aussitôt.</translation>
+    </message>
+    <message>
         <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box sets it.</source>
         <translation>Indique si la prochaine esquisse sur une face plane commence par le contour de la face&#xa0;; la case de la carte le règle.</translation>
+    </message>
+    <message>
+        <source>Lists of names instead of icon buttons; the open card changes at once and keeps its values.</source>
+        <translation>Des listes de noms au lieu de boutons à icône&#xa0;; la carte ouverte change aussitôt et garde ses valeurs.</translation>
     </message>
     <message>
         <source>Which lines the card shows of the selected items, and their totals; a change shows at once.</source>
@@ -101437,6 +108019,14 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Component %1</source>
         <translation>Composant %1</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 dans %2</translation>
+    </message>
+    <message>
+        <source>Property Sets of %1</source>
+        <translation>Jeux de propriétés de %1</translation>
     </message>
     <message>
         <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
@@ -104056,10 +110646,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
 <context>
     <name>mitcad::ReplaceComponentDialog</name>
     <message>
-        <source>Replace Component</source>
-        <translation>Remplacer le composant</translation>
-    </message>
-    <message>
         <source>%1, %2</source>
         <translation>%1, %2</translation>
     </message>
@@ -104074,6 +110660,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Replaces %1 with another design, a STEP, IGES or circuit board file, a library part or another component. Joints, constraints, sketches and the other features that use its geometry stay on the replacement&apos;s geometry wherever it has a match.</source>
         <translation>Remplace %1 par une autre conception, un fichier STEP, IGES ou de circuit imprimé, une pièce de bibliothèque ou un autre composant. Les liaisons, les contraintes, les esquisses et les autres fonctions qui utilisent sa géométrie restent sur la géométrie du remplaçant partout où elle a une correspondance.</translation>
+    </message>
+    <message>
+        <source>Replace %1</source>
+        <translation>Remplacer %1</translation>
     </message>
     <message>
         <source>The design, STEP, IGES or board file to put in its place</source>
@@ -104611,6 +111201,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
 <context>
     <name>mitcad::ResultRows</name>
     <message>
+        <source>Smallest first</source>
+        <translation>Le plus petit d’abord</translation>
+    </message>
+    <message>
+        <source>Largest first</source>
+        <translation>Le plus grand d’abord</translation>
+    </message>
+    <message>
         <source>Smallest first; click for the largest first</source>
         <translation>Le plus petit d’abord&#xa0;; cliquez pour le plus grand d’abord</translation>
     </message>
@@ -104619,8 +111217,8 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Le plus grand d’abord&#xa0;; cliquez pour le plus petit d’abord</translation>
     </message>
     <message>
-        <source>Choose the rows first; Ctrl-click chooses several.</source>
-        <translation>Choisissez d&apos;abord les lignes&#xa0;; Ctrl+clic en choisit plusieurs.</translation>
+        <source>Choose the rows first; %1+click chooses several.</source>
+        <translation>Choisissez d&apos;abord les lignes ; %1+clic en choisit plusieurs.</translation>
     </message>
     <message>
         <source>Choose one row first.</source>
@@ -104680,6 +111278,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Current</source>
         <translation>Actuel</translation>
+    </message>
+    <message>
+        <source>Saw: plates and profiles cut with straight cuts, their saw plans and cut lists</source>
+        <translation>Scie&#xa0;: plaques et profilés débités par coupes droites, leurs plans de sciage et listes de débit</translation>
     </message>
     <message>
         <source>Surface: surfaces made, trimmed, stitched and thickened</source>
@@ -104744,6 +111346,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Pump: a centrifugal pump impeller&apos;s best flow, head, power and suction head</source>
         <translation>Pompe&#xa0;: le débit optimal, la hauteur manométrique, la puissance et la hauteur d&apos;aspiration d&apos;une roue de pompe centrifuge</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: how a box with its drivers sounds, how its walls move, and its crossover</source>
+        <translation>Enceinte&#xa0;: comment sonne une caisse avec ses haut-parleurs, comment bougent ses parois, et son filtrage</translation>
     </message>
     <message>
         <source>&amp;Reset</source>
@@ -105991,6 +112597,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Raccourcis clavier</translation>
     </message>
     <message>
+        <source>The keyboard shortcuts that Apply and OK put to use</source>
+        <translation>Les raccourcis clavier que Appliquer et OK mettent en service</translation>
+    </message>
+    <message>
         <source>Sorts by command: A to Z, then Z to A, then not sorted (%1)</source>
         <translation>Trie par commande&#xa0;: de A à Z, puis de Z à A, puis non trié (%1)</translation>
     </message>
@@ -106011,10 +112621,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Shortcut set</source>
         <translation>Jeu de raccourcis</translation>
-    </message>
-    <message>
-        <source>The keyboard shortcuts that OK puts to use</source>
-        <translation>Les raccourcis clavier que OK met en service</translation>
     </message>
     <message>
         <source>Save As…</source>
@@ -106069,6 +112675,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Liste les commandes sous les onglets et les groupes de la barre d&apos;outils</translation>
     </message>
     <message>
+        <source>Remember expanded rows</source>
+        <translation>Mémoriser les lignes développées</translation>
+    </message>
+    <message>
+        <source>Opens this window with the same tabs, groups and commands expanded, also in other designs</source>
+        <translation>Ouvre cette fenêtre avec les mêmes onglets, groupes et commandes développés, y compris dans d&apos;autres conceptions</translation>
+    </message>
+    <message>
         <source>Sort by Command</source>
         <translation>Trier par commande</translation>
     </message>
@@ -106091,6 +112705,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Reset to Default</source>
         <translation>Rétablir la valeur par défaut</translation>
+    </message>
+    <message>
+        <source>Saves the shortcuts and keeps this window open</source>
+        <translation>Enregistre les raccourcis et garde cette fenêtre ouverte</translation>
     </message>
     <message>
         <source>General</source>
@@ -106133,10 +112751,18 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Défini par le profil de l&apos;organisation</translation>
     </message>
     <message>
-        <source>These shortcuts conflict. Change one shortcut of each conflict before you click OK:
+        <source>These shortcuts conflict. Change one shortcut of each conflict before you click Apply or OK:
 %1</source>
-        <translation>Ces raccourcis sont en conflit. Modifiez un raccourci de chaque conflit avant de cliquer sur OK&#xa0;:
+        <translation>Ces raccourcis sont en conflit. Modifiez un raccourci de chaque conflit avant de cliquer sur Appliquer ou OK&#xa0;:
 %1</translation>
+    </message>
+    <message>
+        <source>Another window has also changed the shortcuts of these commands: %1.
+
+Do you want to replace those changes with yours?</source>
+        <translation>Une autre fenêtre a aussi modifié les raccourcis de ces commandes&#xa0;: %1.
+
+Voulez-vous remplacer ces modifications par les vôtres&#xa0;?</translation>
     </message>
     <message>
         <source>The shortcut set “%1” has a conflict. %2</source>
@@ -107209,6 +113835,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Uniquement les conceptions épinglées par leur étoile</translation>
     </message>
     <message>
+        <source>Tree</source>
+        <translation>Arborescence</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>Cartes</translation>
+    </message>
+    <message>
         <source>A new folder in this folder</source>
         <translation>Un nouveau dossier dans ce dossier</translation>
     </message>
@@ -107297,6 +113931,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Étiquettes…</translation>
     </message>
     <message>
+        <source>Rename File</source>
+        <translation>Renommer le fichier</translation>
+    </message>
+    <message>
         <source>Rename Design</source>
         <translation>Renommer la conception</translation>
     </message>
@@ -107309,12 +113947,24 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>“%1” ne peut pas être un nom&#xa0;: il ne doit pas être vide, commencer ou finir par un point, ni contenir / \ &lt; &gt; : &quot; | ? *.</translation>
     </message>
     <message>
+        <source>Nothing was moved: the folder is no longer in the project.</source>
+        <translation>Rien n&apos;a été déplacé&#xa0;: le dossier n&apos;est plus dans le projet.</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: the file or the folder is no longer in the project.</source>
+        <translation>Rien n&apos;a été déplacé&#xa0;: le fichier ou le dossier n&apos;est plus dans le projet.</translation>
+    </message>
+    <message>
         <source>Nothing was moved: the design or the folder is no longer in the project.</source>
         <translation>Rien n&apos;a été déplacé&#xa0;: la conception ou le dossier n&apos;est plus dans le projet.</translation>
     </message>
     <message>
         <source>New Folder…</source>
         <translation>Nouveau dossier…</translation>
+    </message>
+    <message>
+        <source>Add Files…</source>
+        <translation>Ajouter des fichiers…</translation>
     </message>
     <message>
         <source>Rename Folder</source>
@@ -107506,6 +114156,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>No designs in this folder.</source>
         <translation>Aucune conception dans ce dossier.</translation>
+    </message>
+    <message>
+        <source>No designs or other files in this folder.</source>
+        <translation>Aucune conception ni aucun autre fichier dans ce dossier.</translation>
     </message>
     <message>
         <source>Pinned designs</source>
@@ -109129,6 +115783,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <source>Mount %1</source>
         <translation>Montage %1</translation>
     </message>
+    <message>
+        <source>Piping %1</source>
+        <translation>Tuyauterie %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -109187,6 +115845,13 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         </translation>
     </message>
     <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit it in Piping</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n fonction&#xa0;; cliquez pour la modifier dans Tuyauterie</numerusform>
+            <numerusform>&lt;br&gt;%n fonctions&#xa0;; cliquez pour les modifier dans Tuyauterie</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
         <translation>
             <numerusform>&lt;br&gt;%n fonction&#xa0;; cliquez pour modifier le montage</numerusform>
@@ -109200,6 +115865,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
         <translation>&lt;br&gt;Après le marqueur de chronologie&#xa0;; le composant reste dans la conception</translation>
+    </message>
+    <message>
+        <source>A Piping cell does not move: its features stay where they are.</source>
+        <translation>La cellule d&apos;une tuyauterie ne se déplace pas&#xa0;: ses fonctions restent où elles sont.</translation>
     </message>
     <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
@@ -110561,6 +117230,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Afficher les &amp;profils à l&apos;ouverture d&apos;une esquisse</translation>
     </message>
     <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Utiliser des listes déroulantes pour les options des commandes</translation>
+    </message>
+    <message>
         <source>Sketches open with their closed regions shaded, as the palette&apos;s Show profiles does</source>
         <translation>Les esquisses s&apos;ouvrent avec leurs régions fermées ombrées, comme le fait Afficher les profils de la palette</translation>
     </message>
@@ -111369,6 +118042,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Inactif après&#xa0;:</translation>
     </message>
     <message>
+        <source>Follow the initial folder</source>
+        <translation>Utiliser le dossier initial</translation>
+    </message>
+    <message>
+        <source>Save As and Export start in the folder where the design was first saved, not in the folder used last</source>
+        <translation>Enregistrer sous et Exporter s&apos;ouvrent dans le dossier où la conception a été enregistrée la première fois, et non dans le dernier dossier utilisé</translation>
+    </message>
+    <message>
         <source>Ground first component</source>
         <translation>Fixer le premier composant</translation>
     </message>
@@ -111408,6 +118089,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Outside sketches, a click adds to the selection or removes from it; %1 or empty space clears it</source>
         <extracomment>%1 a key&apos;s name: &quot;Esc or empty space clears it&quot;.</extracomment>
         <translation>Hors des esquisses, un clic ajoute à la sélection ou en retire&#xa0;; %1 ou un clic dans le vide l&apos;efface</translation>
+    </message>
+    <message>
+        <source>Lists toolbar, context, navigation bar and ☰ menus A to Z</source>
+        <translation>Classe les entrées des menus de la barre d&apos;outils, des menus contextuels, de la barre de navigation et des menus ☰ de A à Z</translation>
     </message>
     <message>
         <source>&amp;Hold Ctrl to hide the preview</source>
@@ -111980,6 +118665,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Luminosité en thème sombre&#xa0;:</translation>
     </message>
     <message>
+        <source>Same as Icon size</source>
+        <translation>Identique à Taille des icônes</translation>
+    </message>
+    <message>
+        <source>Off: the icons in the command panel get a size of their own</source>
+        <translation>Désactivé&#xa0;: les icônes du panneau de commande ont leur propre taille</translation>
+    </message>
+    <message>
+        <source>Makes the icons in the command panel smaller or larger, not those of the toolbar</source>
+        <translation>Réduit ou agrandit les icônes du panneau de commande, pas celles de la barre d&apos;outils</translation>
+    </message>
+    <message>
+        <source>Command panel icon size:</source>
+        <translation>Taille des icônes du panneau de commande&#xa0;:</translation>
+    </message>
+    <message>
         <source>Strip</source>
         <translation>Bande</translation>
     </message>
@@ -112309,10 +119010,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>En dessin 2D, un clic ajoute à la sélection, %1+clic retire, %2 efface</translation>
     </message>
     <message>
-        <source>Extrude&apos;s Type, Start, Direction and Extent show their options in lists instead of icon buttons</source>
-        <translation>Le type, le départ, la direction et l&apos;étendue de l&apos;extrusion présentent leurs options dans des listes au lieu de boutons à icône</translation>
-    </message>
-    <message>
         <source>Adaptive</source>
         <translation>Adaptatif</translation>
     </message>
@@ -112533,6 +119230,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Désigner d&apos;abord le composant actif</translation>
     </message>
     <message>
+        <source>Command panels show choices as lists of their names instead of icon buttons</source>
+        <translation>Les panneaux de commande présentent les choix dans des listes de noms au lieu de boutons à icône</translation>
+    </message>
+    <message>
         <source>Warnings at cursor</source>
         <translation>Avertissements au pointeur</translation>
     </message>
@@ -112620,10 +119321,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Around the Sheet</source>
         <translation>Autour de la feuille</translation>
-    </message>
-    <message>
-        <source>Use drop-down lists for Extrude options</source>
-        <translation>Utiliser des listes déroulantes pour les options d&apos;Extrusion</translation>
     </message>
     <message>
         <source>Grounds a new design&apos;s Component1 and a first component you make; an inserted one always is</source>
@@ -112732,6 +119429,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Settings sync is still off. To start it, click Turn on Sync… in Preferences › Sync.</source>
         <translation>La synchronisation des réglages est toujours désactivée. Pour la démarrer, cliquez sur «&#xa0;Activer la synchronisation…&#xa0;» dans Préférences › Synchronisation.</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Appliquer</translation>
+    </message>
+    <message>
+        <source>Saves the changes on all pages and keeps Preferences open</source>
+        <translation>Enregistre les modifications de toutes les pages et garde les Préférences ouvertes</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Taille des icônes du panneau de commande</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -113240,6 +119949,53 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
 </context>
 <context>
+    <name>mitcad::ViewPanes</name>
+    <message>
+        <source>Top View (XY Plane)</source>
+        <translation>Vue de dessus (plan XY)</translation>
+    </message>
+    <message>
+        <source>Bottom View (XY Plane)</source>
+        <translation>Vue de dessous (plan XY)</translation>
+    </message>
+    <message>
+        <source>Front View (XZ Plane)</source>
+        <translation>Vue de face (plan XZ)</translation>
+    </message>
+    <message>
+        <source>Back View (XZ Plane)</source>
+        <translation>Vue arrière (plan XZ)</translation>
+    </message>
+    <message>
+        <source>Right View (YZ Plane)</source>
+        <translation>Vue de droite (plan YZ)</translation>
+    </message>
+    <message>
+        <source>Left View (YZ Plane)</source>
+        <translation>Vue de gauche (plan YZ)</translation>
+    </message>
+    <message>
+        <source>Isometric View (3D Perspective)</source>
+        <translation>Vue isométrique (perspective 3D)</translation>
+    </message>
+    <message>
+        <source>Isometric View (3D Orthographic)</source>
+        <translation>Vue isométrique (orthographique 3D)</translation>
+    </message>
+    <message>
+        <source>Turned View (3D Perspective)</source>
+        <translation>Vue tournée (perspective 3D)</translation>
+    </message>
+    <message>
+        <source>Turned View (3D Orthographic)</source>
+        <translation>Vue tournée (orthographique 3D)</translation>
+    </message>
+    <message>
+        <source>%1, active viewport</source>
+        <translation>%1, vue active</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::WhereUsedDialog</name>
     <message>
         <source>User Parameters</source>
@@ -113351,6 +120107,241 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Minimize</source>
         <translation>Réduire</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::WingPartsDialog</name>
+    <message>
+        <source>Left</source>
+        <translation>Gauche</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Droite</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Les deux</translation>
+    </message>
+    <message>
+        <source>Sheet</source>
+        <translation>Feuille</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Barre rect.</translation>
+    </message>
+    <message>
+        <source>Rod</source>
+        <translation>Barre ronde</translation>
+    </message>
+    <message>
+        <source>Tube</source>
+        <translation>Tube</translation>
+    </message>
+    <message>
+        <source>Rectangular Tube</source>
+        <translation>Tube rectangulaire</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Bloc</translation>
+    </message>
+    <message>
+        <source>Hollow Shell</source>
+        <translation>Coque creuse</translation>
+    </message>
+    <message>
+        <source>Hardware</source>
+        <translation>Quincaillerie</translation>
+    </message>
+    <message>
+        <source>No material</source>
+        <translation>Aucun matériau</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <comment>names of files</comment>
+        <translation>
+            <numerusform>%1 et %n autre</numerusform>
+            <numerusform>%1 et %n autres</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Wing Parts</source>
+        <translation>Pièces d&apos;aile</translation>
+    </message>
+    <message>
+        <source>The Wing Structure whose parts are listed</source>
+        <translation>La structure d&apos;aile dont les pièces sont listées</translation>
+    </message>
+    <message>
+        <source>Wing &amp;structure:</source>
+        <translation>&amp;Structure d&apos;aile&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Wing parts</source>
+        <translation>Pièces d&apos;aile</translation>
+    </message>
+    <message>
+        <source>Mark</source>
+        <translation>Repère</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>Côté</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>Quantité</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Matériau</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>Brut</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>End Angles</source>
+        <translation>Angles d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Fil du bois</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masse</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Fichier</translation>
+    </message>
+    <message>
+        <source>Sheets and stock</source>
+        <translation>Feuilles et bruts</translation>
+    </message>
+    <message>
+        <source>Total Length</source>
+        <translation>Longueur totale</translation>
+    </message>
+    <message>
+        <source>Marks</source>
+        <translation>Repères</translation>
+    </message>
+    <message>
+        <source>The folder that Export writes a file for each part and their list into</source>
+        <translation>Le dossier où Exporter écrit un fichier par pièce et leur liste</translation>
+    </message>
+    <message>
+        <source>&amp;Folder:</source>
+        <translation>&amp;Dossier&#xa0;:</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>C&amp;hoisir…</translation>
+    </message>
+    <message>
+        <source>Chooses the folder</source>
+        <translation>Choisit le dossier</translation>
+    </message>
+    <message>
+        <source>&amp;Nest…</source>
+        <translation>&amp;Imbriquer…</translation>
+    </message>
+    <message>
+        <source>&amp;Export</source>
+        <translation>&amp;Exporter</translation>
+    </message>
+    <message>
+        <source>Choose the folder for the files first</source>
+        <translation>Choisissez d&apos;abord le dossier des fichiers</translation>
+    </message>
+    <message>
+        <source>Writes a DXF of each flat part, a STEP file of the others and the list as CSV</source>
+        <translation>Écrit un DXF de chaque pièce plate, un fichier STEP des autres et la liste en CSV</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>a stock&apos;s form and size, Bar 3 x 6 mm</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 is not among the parts: %2</source>
+        <translation>%1 ne figure pas parmi les pièces&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>None of the parts is flat</source>
+        <translation>Aucune des pièces n&apos;est plate</translation>
+    </message>
+    <message>
+        <source>Lays the flat parts out on sheets, a nest for each material, thickness and grain</source>
+        <translation>Dispose les pièces plates sur des feuilles, une imbrication pour chaque matériau, épaisseur et fil</translation>
+    </message>
+    <message>
+        <source>Seen from the seat, the leading edge ahead</source>
+        <translation>Vu depuis le siège, le bord d&apos;attaque devant</translation>
+    </message>
+    <message>
+        <source>How far the inner and the outer end are from square</source>
+        <translation>L&apos;écart d&apos;équerrage des extrémités intérieure et extérieure</translation>
+    </message>
+    <message>
+        <source>Of one of them</source>
+        <translation>D&apos;une seule d&apos;entre elles</translation>
+    </message>
+    <message>
+        <source>Known when it has a material</source>
+        <translation>Connue lorsqu&apos;elle a un matériau</translation>
+    </message>
+    <message>
+        <source>Its outline, to cut from a sheet</source>
+        <translation>Son contour, à découper dans une feuille</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s), %1 in all.</source>
+        <comment>a wing&apos;s parts and their mass</comment>
+        <translation>
+            <numerusform>%n pièce, %1 au total.</numerusform>
+            <numerusform>%n pièces, %1 au total.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n without a material, not weighed.</source>
+        <comment>parts of a wing</comment>
+        <translation>
+            <numerusform>%n sans matériau, non pesée.</numerusform>
+            <numerusform>%n sans matériau, non pesées.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How many parts are cut from it</source>
+        <translation>Le nombre de pièces qui y sont découpées</translation>
+    </message>
+    <message>
+        <source>Cut to %1</source>
+        <translation>Coupé à %1</translation>
+    </message>
+    <message>
+        <source>Choose the folder for the files.</source>
+        <translation>Choisissez le dossier des fichiers.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) written to %1.</source>
+        <translation>
+            <numerusform>%n fichier écrit dans %1.</numerusform>
+            <numerusform>%n fichiers écrits dans %1.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -115401,6 +122392,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>The design has no welds.</source>
         <translation>La conception ne comporte aucune soudure.</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>Plaques</translation>
     </message>
     <message>
         <source>Not read: %1.</source>
@@ -117613,8 +124608,8 @@ Nom&#xa0;:</translation>
         <translation>Ajouter des composants…</translation>
     </message>
     <message>
-        <source>Adds bodies as flat components, each seen along its largest planar face</source>
-        <translation>Ajoute des corps comme composants à plat, chacun vu selon sa plus grande face plane</translation>
+        <source>Adds bodies as flat components, along their largest planar faces, and coped ends&apos; templates</source>
+        <translation>Ajoute des corps comme composants à plat, vus selon leurs plus grandes faces planes, ainsi que les gabarits des extrémités grugées</translation>
     </message>
     <message>
         <source>The components&apos; outlines at 1:1 as DXF or SVG</source>
@@ -118661,14 +125656,6 @@ Nom&#xa0;:</translation>
     <message>
         <source>Tangent far point of Arc in View</source>
         <translation>Point de tangence le plus éloigné sur l&apos;arc dans la vue</translation>
-    </message>
-    <message>
-        <source>Tangent point of Circle in View</source>
-        <translation>Point de tangence sur le cercle dans la vue</translation>
-    </message>
-    <message>
-        <source>Tangent point of Arc in View</source>
-        <translation>Point de tangence sur l&apos;arc dans la vue</translation>
     </message>
     <message>
         <source>DXF with Model and Layouts…</source>
@@ -120218,6 +127205,14 @@ Nom&#xa0;:</translation>
         <translation>Si vous continuez, elles seront abandonnées et Annuler ne les rétablira pas. Pour les conserver, choisissez Continuer la modification, puis Terminé.</translation>
     </message>
     <message>
+        <source>Rim point of Circle in View</source>
+        <translation>Point du bord du cercle dans la vue</translation>
+    </message>
+    <message>
+        <source>Extreme point of Arc in View</source>
+        <translation>Point extrême de l&apos;arc dans la vue</translation>
+    </message>
+    <message>
         <source>Point of %1, not shown</source>
         <translation>Point de %1, non affiché</translation>
     </message>
@@ -120240,6 +127235,34 @@ Nom&#xa0;:</translation>
     <message>
         <source>Writes the inspection table&apos;s blank cells as fields to fill in the PDF file</source>
         <translation>Écrit les cellules vides du tableau de contrôle comme champs à remplir dans le fichier PDF</translation>
+    </message>
+    <message>
+        <source>The saw plan&apos;s pages as PDF or SVG</source>
+        <translation>Les pages du plan de sciage en PDF ou SVG</translation>
+    </message>
+    <message>
+        <source>Edit Saw Plan…</source>
+        <translation>Modifier le plan de sciage…</translation>
+    </message>
+    <message>
+        <source>The parts, the sheets they are cut from and the saw</source>
+        <translation>Les pièces, les feuilles dans lesquelles elles sont découpées et la scie</translation>
+    </message>
+    <message>
+        <source>The saw plan is out of date: compute it again</source>
+        <translation>Le plan de sciage est obsolète&#xa0;: recalculez-le</translation>
+    </message>
+    <message>
+        <source>A saw plan has no drawing tools: Edit Saw Plan… changes it.</source>
+        <translation>Un plan de sciage n&apos;a pas d&apos;outils de dessin&#xa0;: Modifier le plan de sciage… permet de le changer.</translation>
+    </message>
+    <message>
+        <source>Flat Pattern View: the drawing&apos;s component has no sheet-metal body.</source>
+        <translation>Vue du déplié&#xa0;: le composant de la mise en plan n&apos;a aucun corps de tôlerie.</translation>
+    </message>
+    <message>
+        <source>One page for each sheet layout; Edit Saw Plan… changes the parts, sheets and saw</source>
+        <translation>Une page par disposition de feuille&#xa0;; Modifier le plan de sciage… change les pièces, les feuilles et la scie</translation>
     </message>
     <message>
         <source>Click the view it is to be projected from (Esc: cancel)</source>
@@ -120308,6 +127331,14 @@ Nom&#xa0;:</translation>
     <message>
         <source>This sheet&apos;s template keeps no format for an Inspection Table: use Save Format to Template on one first.</source>
         <translation>Le modèle de cette feuille ne conserve aucun format pour un tableau de contrôle&#xa0;: utilisez d&apos;abord Enregistrer le format dans le modèle sur l&apos;un d&apos;eux.</translation>
+    </message>
+    <message>
+        <source>Inspection outline</source>
+        <translation>Contour de contrôle</translation>
+    </message>
+    <message>
+        <source>Draws a rounded outline around the value, its tolerance and its own texts</source>
+        <translation>Trace un contour arrondi autour de la valeur, de sa tolérance et de ses propres textes</translation>
     </message>
     <message>
         <source>Pitch Circle</source>
@@ -120385,6 +127416,18 @@ Nom&#xa0;:</translation>
     <message>
         <source>Their texts are already in the middle</source>
         <translation>Leurs textes sont déjà au milieu</translation>
+    </message>
+    <message>
+        <source>Compute Again</source>
+        <translation>Recalculer</translation>
+    </message>
+    <message>
+        <source>Find Savings…</source>
+        <translation>Rechercher des économies…</translation>
+    </message>
+    <message>
+        <source>Export PDF…</source>
+        <translation>Exporter en PDF…</translation>
     </message>
     <message numerus="yes">
         <source>Hide Edges (%n)</source>
@@ -120733,6 +127776,10 @@ Nom&#xa0;:</translation>
         <translation>Le modèle de cette feuille ne dessine pas de tableau des révisions : ajoutez-en un dans Modifier le cartouche.</translation>
     </message>
     <message>
+        <source>Export Saw Plan</source>
+        <translation>Exporter le plan de sciage</translation>
+    </message>
+    <message>
         <source>Export Cut Sheet</source>
         <translation>Exporter la feuille de débit</translation>
     </message>
@@ -120776,6 +127823,10 @@ Nom&#xa0;:</translation>
             <numerusform>%n objet écarté&#xa0;: le DXF %1 n&apos;en a aucun de ce genre.</numerusform>
             <numerusform>%n objets écartés&#xa0;: le DXF %1 n&apos;en a aucun de ce genre.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1: template of coped end %2</source>
+        <translation>%1&#xa0;: gabarit de l&apos;extrémité grugée %2</translation>
     </message>
     <message>
         <source>Add Components</source>
@@ -120828,6 +127879,10 @@ Nom&#xa0;:</translation>
     <message>
         <source>The planar face the component is seen along</source>
         <translation>La face plane selon laquelle le composant est vu</translation>
+    </message>
+    <message>
+        <source>The coped end unrolled at 1:1, to wrap round the tube</source>
+        <translation>L&apos;extrémité grugée déroulée à l&apos;échelle 1:1, à enrouler autour du tube</translation>
     </message>
     <message>
         <source>Face</source>
@@ -122154,6 +129209,42 @@ Esc cancels.</source>
         <source>The view to convert is gone from the sheet.</source>
         <translation>La vue à convertir a disparu de la feuille.</translation>
     </message>
+    <message>
+        <source>Object snap</source>
+        <translation>Accrochage aux objets</translation>
+    </message>
+    <message>
+        <source>The object snaps are off. Press %1 to use the checked ones.</source>
+        <translation>Les accrochages aux objets sont désactivés. Appuyez sur %1 pour utiliser ceux qui sont cochés.</translation>
+    </message>
+    <message>
+        <source>Saw Plan</source>
+        <translation>Plan de sciage</translation>
+    </message>
+    <message>
+        <source>The design has changed since the plan was computed:</source>
+        <translation>La conception a changé depuis le calcul du plan&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Lays the saw plan out again from the design as it is now</source>
+        <translation>Dispose de nouveau le plan de sciage d&apos;après la conception telle qu&apos;elle est</translation>
+    </message>
+    <message>
+        <source>Sheets</source>
+        <translation>Feuilles</translation>
+    </message>
+    <message>
+        <source>Largest left over</source>
+        <translation>Plus grande chute</translation>
+    </message>
+    <message>
+        <source>Tries a parameter&apos;s values and lists how many sheets each takes</source>
+        <translation>Essaie les valeurs d&apos;un paramètre et indique combien de feuilles demande chacune</translation>
+    </message>
+    <message>
+        <source>Writes the pages, a sheet layout on each, to print</source>
+        <translation>Écrit les pages à imprimer, avec une disposition de feuille sur chacune</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -122204,6 +129295,10 @@ Esc cancels.</source>
     <message>
         <source>%1 (%2-%2)</source>
         <translation>%1 (%2-%2)</translation>
+    </message>
+    <message>
+        <source>%1: a saw plan</source>
+        <translation>%1&#xa0;: un plan de sciage</translation>
     </message>
     <message>
         <source>%1: a cut sheet</source>
@@ -125273,6 +132368,14 @@ Esc cancels.</source>
         <translation>Ligne&#xa0;: cliquez sur sa fin, ou saisissez les valeurs et appuyez sur Enter. Un double-clic termine la chaîne.</translation>
     </message>
     <message>
+        <source>Tangent Arc: click the start of the line that the arc continues.</source>
+        <translation>Arc tangent&#xa0;: cliquez sur le début de la ligne que l&apos;arc prolonge.</translation>
+    </message>
+    <message>
+        <source>Tangent Arc: click the end of the line that the arc continues, or type the values and press Enter.</source>
+        <translation>Arc tangent&#xa0;: cliquez sur la fin de la ligne que l&apos;arc prolonge, ou saisissez les valeurs et appuyez sur Enter.</translation>
+    </message>
+    <message>
         <source>Control Point Spline: click its control points; Enter or a double-click ends it. Degree sets its degree.</source>
         <translation>Spline à points de contrôle&#xa0;: cliquez sur ses points de contrôle&#xa0;; Enter ou un double-clic la termine. Degré règle son degré.</translation>
     </message>
@@ -126178,6 +133281,14 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>Accepter</translation>
     </message>
     <message>
+        <source>Reading the body edges</source>
+        <translation>Lecture des arêtes des corps</translation>
+    </message>
+    <message>
+        <source>Reading the body edges in the sketch plane</source>
+        <translation>Lecture des arêtes des corps dans le plan d&apos;esquisse</translation>
+    </message>
+    <message>
         <source>Esc ends the tool; Enter accepts typed values.</source>
         <extracomment>The tail of every sketch tool&apos;s prompt on the hint line (mitcad#5804).</extracomment>
         <translation>Esc termine l&apos;outil&#xa0;; Enter accepte les valeurs saisies.</translation>
@@ -126971,10 +134082,6 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>Profils</translation>
     </message>
     <message>
-        <source>Mark curve ends that meet no other curve and joins where a closed outline breaks</source>
-        <translation>Marquer les extrémités de courbe qui ne rejoignent aucune autre courbe et les jonctions où un contour fermé s&apos;interrompt</translation>
-    </message>
-    <message>
         <source>Show open ends</source>
         <translation>Afficher les extrémités ouvertes</translation>
     </message>
@@ -127065,6 +134172,10 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
     <message>
         <source>Open Ends</source>
         <translation>Extrémités ouvertes</translation>
+    </message>
+    <message>
+        <source>Mark curve ends that meet no other curve or only touch one, and joins where a closed outline breaks</source>
+        <translation>Marquer les extrémités de courbe qui ne rejoignent aucune autre courbe ou ne font qu&apos;en toucher une, et les jonctions où un contour fermé s&apos;interrompt</translation>
     </message>
     <message>
         <source>Above Sketch</source>

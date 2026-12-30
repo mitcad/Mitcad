@@ -111,8 +111,9 @@ New fields, each left out when it has its default:
   half alone has the plain names. A wingtip's faces are `wingtip_upper`,
   `wingtip_lower`, `wingtip_trailing_edge`, `wingtip_side` (a rounded cap's
   one surface), with `(m)` on the mirrored half; the flat end of a tip that
-  has one is `tip`. A separate body's flat ends are `end(p2)` (its outer end) and
-  `start(p2)`, a separate wingtip's inner one `wingtip_base`; the wing under a
+  has one is `tip`. A guided wingtip and a winglet have the first three and
+  `tip`; a guided one whose curves meet has no `tip`. A separate body's flat
+  ends are `end(p2)` (its outer end) and `start(p2)`, a separate wingtip's inner one `wingtip_base`; the wing under a
   separate wingtip ends in `end(pN)` of its last panel, as `tip` is the
   wingtip's. In the code the key is `RoleKey::Panel(PanelKey)`: `p2`, `p2,m` or
   `m`.
@@ -160,6 +161,34 @@ the profile there is a stored one, as between two different profiles.
 The solid, `Wing::section`, `Wing::surface`, the ribs, spars and checks all
 have this one outline. A panel with it goes on past its last station along its
 own tangent there. No chord is ever zero: a closed end is the wingtip's.
+
+### Panel transitions
+
+A section's `transition` says what is at the station between its panel and the
+next one outwards; left out it is `break`, which is not kept. On the last
+section it does nothing until another panel comes after it.
+
+| `transition` | At the station |
+|---|---|
+| `break` | an edge; both panels are what they are alone |
+| `tangent` | the inner panel stays as it is, and the outer one starts in its direction |
+| `smooth` | both panels bend, to one direction and one curvature |
+
+The values that change along the span (the quarter chord's place, the chord,
+the incidence, the twist axis and the section's points at their own size) are
+then each a cubic of the place on the panel. At an edge and at the wing's ends
+its second derivative is zero; at a tangent transition the outer panel takes
+the inner one's slope; at a smooth one slope and second derivative are the
+same on both sides. The stations stay where they are, with their chords,
+incidences and profiles. A panel with an edge at its inner end and an edge or
+a tangent transition at its outer end stays the straight one it was.
+
+- An elliptical chord distribution on either side of a transition is refused:
+  it has its own course.
+- Insert and Split of a panel that bends are refused: two panels in its place
+  would have another shape. Set its transitions to a break first.
+- A chord that falls steeply goes on falling past a tangent transition; where
+  the section would be lost, the wing is refused.
 
 ### Section edits
 
@@ -259,7 +288,9 @@ radians:
 Points are in the component's coordinates, with the plane as it is at the
 timeline's marker. A panel's `outline` is closed: the inner section, the trailing edge, the
 outer section, the leading edge, 49 points, and 73 with the bent edges of an
-elliptical chord distribution; `station` is the closed outer section, 38
+elliptical chord distribution or of a transition; `developed_half_span` and
+`developed_wingspan` are measured along the wing as seen from the front, a
+winglet's length with them; `station` is the closed outer section, 38
 points. `mirrored_panels` is there with `both`, whose `panels` and
 `stations` are the first half's; a `mirrored` half's are on its own side.
 `planform_area` counts every half, without the wingtips. Values that make no
@@ -280,6 +311,8 @@ its values are optional but `type`.
 | `elliptical` | The section shrinks along an ellipse to a point | `extension` (default 25 % of the chord), `termination_ratio` (that point's place on the chord, default 50 %), `offset` (moved aft), `height` (moved up) |
 | `raked` | A swept panel of its own to a smaller end | `extension` (default 25 % of the chord), `sweep_angle` (the quarter chord's, default 45°), `chord_ratio` (the end's chord over the station's, default 50 %), `height`, `rotation_angle` (the end's incidence less the station's), `leading_edge_radius`, `trailing_edge_radius` (the end's corners seen from above) |
 | `pointed` | Straight lines to a point | `extension` (default 50 % of the chord), `termination_ratio` (default 50 %), `offset`, `height` |
+| `guided` | Between two curves of the design | `leading_guide`, `trailing_guide`, `profile` |
+| `winglet` | Bent up or down round a radius | `height`, `cant_angle`, `sweep_angle`, `toe_angle`, `chord`, `profile`, `twist_angle`, `junction_radius` |
 
 `rounded` and `elliptical` leave the panel along its own surface lines, so
 they are tangent to it on tapered, swept and twisted panels too. The panels'
@@ -308,6 +341,66 @@ chords stay greater than zero for every type.
   edge's two sides arrive at the end along the end itself. Without a rotation
   that face is plane; with one its lines across bow inwards, so that it has a
   normal up to the end. It is the same surface.
+
+### Guided wingtips
+
+`leading_guide` starts at the last station's leading edge and
+`trailing_guide` at the end of its chord, both within 0.01 mm. Each is a path
+as a sweep's: curves of a sketch or a 3D sketch, edges or a curve feature. A
+curve on either side of the root's plane guides both halves, and its direction
+does not matter.
+
+Every section is parallel to the root and has its chord from the one curve to
+the other, so the curves give the chord, the sweep, the height and the
+incidence; the thickness goes with the chord.
+
+- **The curves end apart**, at one distance from the root: there the tip has a
+  flat end with `profile`.
+- **They meet in a point**: the tip closes there and has no flat end.
+
+`profile` is `"previous"` (the last station's, the default), `"root"`, an
+airfoil of its own or a sketch's closed profile
+(`{"sketch": "F2", "region": "r…"}`). A drawn one lies in a plane parallel to
+the root, in the wing's own component, without holes, its trailing edge aft;
+its size, angle and place are the curves' to give.
+
+Refused in words: curves that cross, that start elsewhere, that turn back
+towards the root, that have a corner, or that end at different distances. The
+values of the definition do not have the curves, so this is found when the
+wing is computed: the feature then fails with the reason.
+
+### Winglets
+
+A winglet goes on from the last station round a bend and then straight. Its
+sections turn with it: each lies in a plane of its own, square to the winglet
+as seen from the front.
+
+| Value | Meaning | Left out |
+|---|---|---|
+| `height` | the length from the last station to the tip along the winglet, the bend with it, as seen from the front | the last chord |
+| `cant_angle` | 0 straight outwards, 90° up, negative down; -90° to 90° | 90° |
+| `sweep_angle` | the quarter chord line's, positive aft | 30° |
+| `toe_angle` | the incidence where the bend ends; positive turns the leading edge to the wing's upper side | 0° |
+| `chord` | the tip's | half the last chord |
+| `profile` | the tip's, as a guided wingtip's | the last station's |
+| `twist_angle` | the tip's incidence less the toe | 0° |
+| `junction_radius` | the smallest radius of the bend | 15 % of the last chord |
+
+The bend turns by `3t² - 2t³` of its angle, so it starts and ends without a
+jump in curvature, and is `1.5 · radius · angle` long. The angle is the
+greater of the cant and the cant less the last panel's dihedral. At the last
+station the winglet leaves along the wing's own surface.
+
+`developed_length` in `wing_info` is the `height`; `projected_span` and
+`projected_height` are how far the tip's quarter chord is outwards of the last
+station and above it.
+
+Refused in words: a bend without a radius, one longer than the winglet, one so
+tight that the section would run into itself, and trailing edges at the two
+ends that do not fit together.
+
+The ribs and spars of a Wing Structure end at the last station: they do not go
+into a guided tip or a winglet.
 
 ### Tip alignment
 
@@ -685,7 +778,10 @@ until a person gives one. Ribs and spars are in the body folders
 override's, else its group's or spar's, else what any body has; a material
 set on the body itself goes before. Among the built-in ones are
 `wood_balsa`, `wood_spruce`, `plywood_birch` and `carbon_fiber`; an id that
-is no material of the design is refused when it is given.
+is no material of the design is refused when it is given. A design that links
+this one takes these materials with the bodies (`with_materials` in
+`document/wing_structures.rs`), and takes the new ones when it reads the file
+again.
 
 With `"components"` a rib that goes takes its component with it. One that has
 got features, components or drawings of its own is not thrown away: the edit is
@@ -809,9 +905,16 @@ impl Wing {
     pub fn tip_alignment(&self) -> Option<TipAlignment>;
     /// Faces that close, with their volume: `Whole`, `Panels`, `Panel(number)`, `Tip`.
     pub fn shell(&self, piece: Piece) -> Result<Shell, String>;
+    /// Along the wing as seen from the front, a winglet's length with it.
+    pub fn developed_half_span(&self) -> f64;
+    /// A winglet's stations and lengths.
+    pub fn winglet(&self) -> Option<&Winglet>;
 }
 ```
 
+- `flow.rs` has the cubics of panels with a transition (`ChordLaw::Joined`),
+  `guided.rs` and `winglet.rs` those two wingtips, `loft.rs` the skin through
+  as many exact sections as keep it within the tolerance.
 - All stations of a wing are fitted on one knot vector, so that neighbors
   share the same curve to the last bit.
 - `law.rs` has the chord along an arc of an ellipse. Such a panel's faces are
@@ -841,3 +944,149 @@ part of its outline, and the kernel only extrudes it: no Boolean operation.
 Only open slots, recesses and conforming ribs are cut. A member and a rib
 whose boxes are apart are never compared. The evaluated wing is kept for the
 source's values, so that an edit of the structure does not compute it again.
+
+## Edge stock, skins, openings, joints and control surfaces
+
+The rest of a Wing Structure (mitcad#7785): the lists `edges`, `skins`,
+`lightening`, `joints` and `controls` of the definition. Their fields are in
+[solid-features.md](../core/model-api/src/reference/solid-features.md#wing-edges-skins-joints).
+A definition without them gives the same bodies, numbers and names as before.
+
+### Who makes room for whom
+
+One rule goes through all of it: **the larger counts, nothing is added.** A rib
+ends where the farthest of these ends: its setback, the seat of the edge stock
+with its clearance, the wall in front of a control surface. It lies under the
+larger of its allowance and the thickness of the skins over it. So a design
+that had a setback for a strip gets the strip without another cut.
+
+| Part | What makes room |
+|---|---|
+| Edge stock | The ribs, over their whole thickness: on a swept or tapered wing the seat is the farther one of the rib's two faces. Skins lie over the stock |
+| Skin over the whole chord | Ribs, spars and stock move in, square to the surface |
+| Skin over a part of the chord | The ribs get a seat as deep as the skin, from its start to its end; behind it they reach the surface again. A spar that lies against the surface moves in along its whole length by the most any skin takes over it |
+| Joiner, sleeve, pin | The ribs, by openings as for a spar. Spars, stock and skins end at the joint. A joiner does not cut a spar: `joiner_fit` tells of one in its way |
+| Control surface | Ribs, skins and stock end in front of the hinge line. What of the stock is behind it belongs to the surface |
+| Hinge | Recesses in the ribs, the spars and the surface, where a leaf or a barrel goes |
+| Lightening opening | Nothing: it takes what is left, or is left out and told |
+
+### The outer shape
+
+No part changes the wing's surface. Fitted and triangular stock, sheeting,
+shells and control surfaces are pieces of the wing itself, bounded by its own
+sections: `level.rs` makes a body from sections at several places along the
+span, close enough together that it is within the tolerance of the ribs that
+follow the wing. A bar, a rod and a sketched section are cut off at the
+surface. A sheet's inside is the surface offset square to itself, not a smaller
+section. A sheet over a part of the chord keeps to the surface of its own panel
+up to the station: only its seat in the ribs has to meet it, and that is made
+from the same surface. A rib has a seat for each panel it goes into, past its
+own faces, and none for one it only touches at a joint.
+
+Toward the trailing edge the wing gets thinner than two sheets. There the
+insides of the upper and the lower one meet between the surfaces, and a
+straight line from that place to the middle of the trailing edge parts them
+(`skins.rs::strip`), so that no material counts twice.
+
+A bar, a rod or a sketched section fills the wing's contour when no more than
+0.1 mm of the nose or the tail stays without stock (`edges.rs::UNFILLED`): a
+round one never reaches the last hundredths of a cambered nose. More than that
+is told as `edge_conflict`.
+
+### Joints
+
+A joint parts the structure into detachable **sections**, numbered from the
+root. The boundary has two ribs, spars are divided there also when they are
+`straight` or `follow`, and `joined` unites what is in one section, never two.
+A joint at the root of a wing with two halves gives each half its own root rib
+and one joiner that goes through both; it is a body of the first half. The
+direction in which the outer section leaves is the joiner's in the outer side.
+An `angled` joiner is bent at the joint and lies along the panel on each side;
+a `straight` one is along the mean of the two. The two pieces of a bent one
+meet in the plane halfway between their directions, where both have the same
+section, and not in the joint's own: there one would stand out past the other.
+Its sleeves end in the joint's plane, where the wing comes apart.
+
+### Control surfaces and motion
+
+The hinge line is straight between its two places on the chord. The surface's
+nose has two bevels that meet at the hinge line. `control_travel` compares the
+surface with what is round it in its neutral place, at both ends of its travel
+and between them.
+
+In a panel with dihedral the hinge line leans by the panel's angle while the
+surface's ends are cut square to the span. So a turned surface moves along the
+span, and needs an `end_clearance` until it has left the wing's thickness:
+about 1.3 mm at 8 degrees for a surface 55 mm deep in a wing of 12 % thickness.
+With less, `control_travel` tells that it runs into the wing beside its end. A
+new control surface in the panel starts with 1 mm.
+
+The surfaces, the leaves on them and the pins are bodies that a revolute joint
+of the assembly can turn; its axis is `hinge_line`. An aileron's sides go
+against each other, a flap's together: `motion.ratio`.
+
+### Numbers and names
+
+A part's body number is `1 000 000 000 + class × 100 000 000 + side ×
+50 000 000 + number × 100 000 + panel × 100 + piece`, the class 1 for edge
+stock, 2 for skins, 3 for joints and 4 for control surfaces. The piece is 1 for
+an upper and 2 for a lower sheet; of a joint 0 the joiner, 1 and 2 the sleeves,
+from 3 the pins; of a control surface 0 itself and `1 + 3 × hinge` its first
+leaf, then the other one and the pin. The number depends on nothing but the
+part's place in the definition, so a later feature, a name or a material stays
+with it. They are in the body folders `<feature> Edge Stock`, `<feature>
+Skins`, `<feature> Joints` and `<feature> Control Surfaces`.
+
+### The parts for the workshop
+
+`wing_production` (`core/model-api/src/wing_production.rs`) reads the bodies of
+the structure's last result: nothing of it is stored, so nothing in it can be
+old. The mark is the part's key with its side. The side is left for the half
+along the root plane's normal, seen from the seat with the leading edge
+forward. A flat rib and a web are cut from their outline; a rib that follows
+the wing, a bent skin, a bar and what is printed are written as solids, with
+the reason. A sheet's grain is as given: along the chord in a rib, along the
+span elsewhere.
+
+### The wing in an aircraft study
+
+`core/model/src/simulation/linked_wing.rs` makes the surface of an aircraft
+study from the evaluated wing, never from the parts' bodies: ribs have no
+airfoil section to read. The stations are the panels' ends and the places
+between them where the edges leave a straight line by more than 0.5 % of the
+chord. A wingtip counts by its outline seen from above. One that rises by more
+than half its reach is left out, and the study says so: the calculation has no
+surface that stands up.
+
+The study keeps the feature, not its bodies. `document/linked_wings.rs` asks
+the last evaluation which bodies there are, so that a structure with another
+number of ribs is whole and each part counts once. The results' key has the
+versions of the wing and the structure in it.
+
+A value of a wing in a parameter (`features/wing_values.rs`) belongs to its
+place in the timeline, as every measured parameter: the wing cannot depend on
+itself. The mass reads the density of each body's material, and a material
+edit makes only what read it again.
+
+### Known limits
+
+- In the mouth of a sleeve an `angled` joiner has a little less room than its
+  clearance: for less than half its height the one side is still on the other
+  side's line. A rod of 8 mm bent by 6 degrees has 0.06 of 0.1 mm there. The
+  sockets in the ribs keep the clearance.
+- `interference` cannot always be computed for a rib and the skin that lies on
+  it, whose faces are one surface made twice: the pair is then in `uncomputed`.
+- A spar under a partial skin moves in along its whole length, not only where
+  the skin is.
+- A flat rib under a skin over the whole chord stands into it by its
+  `edge_excess`, as it stands out of the envelope without one: a tenth of a
+  millimeter for 2 mm at 8 degrees of dihedral. A `conforming` rib does not.
+- Where two panels meet at an angle, a rib that follows the wing or a sheet
+  over the whole chord is off by about a hundredth of a millimeter in the last 0.2 mm before the
+  boundary: the offset surface has its bend there.
+- A lightening opening in a rib that follows the wing keeps a wider edge, by as
+  much as the wing narrows across the rib.
+- An aircraft study does not count what a winglet does to lift, drag and
+  stability.
+- The checks are of geometric fit. They do not say that a wing is strong
+  enough.

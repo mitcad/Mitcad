@@ -1610,3 +1610,5 @@ commands.md	1	3	drafting	hand	`drafting_add_viewport`
 commands.md	1	3	drafting	hand	`drafting_edit_viewport`
 commands.md	1	3	drafting	hand	`drafting_viewport_fit` query
 commands.md	1	3	drafting	hand	`drafting_extents` query
+commands.md	1	3	sheet-metal	hand	Solids that are plates: detect_sheet_parts and convert_sheet_parts
+commands.md	1	3	sheet-metal	hand	Saw plans: plan_saw_cuts, saw_plan and search_saw_savings

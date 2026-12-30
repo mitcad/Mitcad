@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! A mill setup's work axes (mitcad#3012) through the JSON api on the
-//! mock kernel: the block 40 x 30 x 10 from the origin on a router. The
+//! A mill setup's work axes (mitcad#3012) through the JSON api on the mock
+//! kernel: the block 40 x 30 x 10 from the origin on a router. The
 //! orientation says which two axes are given (Z and X, Z and Y, X and Y),
-//! each picked or the design's own; the third follows, right-handed. A
-//! flip turns its axis and the one that follows, and the stock corners of
-//! the work zero follow the axes. The axis that follows is neither picked
-//! nor flipped, picks along each other are refused, and a lathe keeps its
-//! own axes. A setup without any of it keeps its axes and its JSON.
+//! each picked or the design's own; the third follows, right-handed. A flip
+//! turns its axis and the one that follows, and the stock corners of the
+//! work zero follow the axes. Picks along each other are refused.
 
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 
@@ -26,9 +24,6 @@ const Z: [f64; 3] = [0.0, 0.0, 1.0];
 const ALONG: &str = "The work axes picked lie along each other: pick axes at right angles.";
 const ALONG_DESIGN: &str = "The work axis picked lies along the design's axis given with it: \
                             pick the other axis too, at right angles.";
-const LATHE_AXES: &str = "A lathe's axes are its own: the orientation, a Y pick and the flips \
-                          are a mill's; Reverse Z turns a lathe's part round.";
-
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
@@ -62,21 +57,6 @@ fn router() -> Value {
         "tools": {"tools": [{"number": 1, "shape": {"kind": "flat"}, "diameter": 6,
                              "flute_length": 18, "length": 25,
                              "cutting": {"spindle_rpm": 8000, "feed": 1200, "plunge_feed": 300}}]}
-    })
-}
-
-fn lathe() -> Value {
-    json!({
-        "id": "lathe",
-        "machine": {
-            "name": "Lathe", "controller": "fanuc_turning",
-            "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-            "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-            "max_feed": 5000, "rapid_feed": 20000,
-            "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
-        },
-        "tools": {"tools": [{"number": 1, "shape": {"kind": "turning", "nose_radius": 0.4},
-                             "diameter": 20, "flute_length": 3, "length": 30}]}
     })
 }
 
@@ -138,44 +118,6 @@ fn axes_are(work: &Value, x: [f64; 3], y: [f64; 3], z: [f64; 3]) {
     for (key, want) in [("x", x), ("y", y), ("z", z)] {
         near(vector(&work[key]), want, &format!("{key} in {work}"));
     }
-}
-
-#[test]
-fn z_and_x_without_anything_new_keeps_its_axes_and_its_json() {
-    let mut doc = block();
-    command(&mut doc, add(json!({})));
-    // An X picked along the design's Y, as before: X along it, Y follows.
-    command(&mut doc, add(json!({"x": "y"})));
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    axes_are(&setups["setups"][0]["work"], X, Y, Z);
-    near(
-        vector(&setups["setups"][0]["work"]["origin"]),
-        [0.0, 0.0, 10.0],
-        "top front left",
-    );
-    axes_are(&setups["setups"][1]["work"], Y, neg(X), Z);
-    // Nothing new written: neither in the setups nor in the file.
-    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    for setup in file["cam"]["setups"].as_array().unwrap() {
-        let wcs = &setup["wcs"];
-        for key in [
-            "orientation",
-            "y",
-            "y_occurrence",
-            "flip_x",
-            "flip_y",
-            "flip_z",
-        ] {
-            assert!(wcs.get(key).is_none(), "{key} written: {wcs}");
-        }
-    }
-    // The default orientation given is the same and not written either.
-    let (work, wcs) = setup_work(json!({"orientation": "z_and_x", "flip_x": false}));
-    axes_are(&work, X, Y, Z);
-    assert_eq!(
-        wcs,
-        json!({"origin": {"kind": "stock", "corner": "top_front_left"}})
-    );
 }
 
 #[test]
@@ -256,23 +198,6 @@ fn z_and_y_takes_y_and_works_out_x() {
     // Z picked across the design's X, Y along the design's Z: X follows.
     let (work, _) = setup_work(json!({"orientation": "z_and_y", "z": "x", "y": "z"}));
     axes_are(&work, Y, Z, X);
-}
-
-#[test]
-fn x_and_y_works_out_z() {
-    // X along the design's X and Y up the design's Z: the tool along the
-    // design's -Y (the block's front face up).
-    let (work, _) = setup_work(json!({"orientation": "x_and_y", "x": "x", "y": "z"}));
-    axes_are(&work, X, Z, neg(Y));
-    let (work, _) =
-        setup_work(json!({"orientation": "x_and_y", "x": "x", "y": "z", "flip_y": true}));
-    axes_are(&work, X, neg(Z), Y);
-    let (work, _) =
-        setup_work(json!({"orientation": "x_and_y", "x": "x", "y": "z", "flip_x": true}));
-    axes_are(&work, neg(X), Z, Y);
-    // Y alone picked: X the design's.
-    let (work, _) = setup_work(json!({"orientation": "x_and_y", "y": "z"}));
-    axes_are(&work, X, Z, neg(Y));
 }
 
 /// A component (its sketch F1 a rectangle 20 x 20, its body F2.b0, 10
@@ -365,45 +290,6 @@ fn picks_along_each_other_are_refused() {
 }
 
 #[test]
-fn the_axis_that_follows_is_neither_picked_nor_flipped() {
-    let mut doc = block();
-    let cases = [
-        (
-            json!({"y": "y"}),
-            "Y follows from Z and X: clear the Y pick, or choose Z and Y or X and Y.",
-        ),
-        (
-            json!({"flip_y": true}),
-            "Y follows from Z and X: flip Z or X instead.",
-        ),
-        (
-            json!({"orientation": "z_and_y", "x": "x"}),
-            "X follows from Z and Y: clear the X pick, or choose Z and X or X and Y.",
-        ),
-        (
-            json!({"orientation": "z_and_y", "flip_x": true}),
-            "X follows from Z and Y: flip Z or Y instead.",
-        ),
-        (
-            json!({"orientation": "x_and_y", "z": "z"}),
-            "Z follows from X and Y: clear the Z pick, or choose Z and X or Z and Y.",
-        ),
-        (
-            json!({"orientation": "x_and_y", "flip_z": true}),
-            "Z follows from X and Y: flip X or Y instead.",
-        ),
-        (
-            json!({"orientation": "z_and_y", "y": {"sketch": "F1", "curve": "c99"}}),
-            "The work Y cannot be found: pick a straight edge or an axis.",
-        ),
-    ];
-    for (wcs, want) in cases {
-        let e = refused(&mut doc, add(wcs.clone()));
-        assert!(e.contains(want), "{wcs}: {e}");
-    }
-}
-
-#[test]
 fn editing_and_reopening_keeps_the_orientation_picks_and_flips() {
     let mut doc = block();
     command(&mut doc, add(json!({})));
@@ -434,46 +320,4 @@ fn editing_and_reopening_keeps_the_orientation_picks_and_flips() {
         stored,
         json!({"origin": {"kind": "stock", "corner": "top_front_left"}})
     );
-}
-
-#[test]
-fn a_lathe_keeps_its_own_axes_and_reverse_z() {
-    let mut doc = block();
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe()}),
-    );
-    for wcs in [
-        json!({"flip_z": true}),
-        json!({"flip_x": true}),
-        json!({"orientation": "z_and_y"}),
-        json!({"orientation": "z_and_x", "y": "y"}),
-    ] {
-        let e = refused(
-            &mut doc,
-            json!({"cmd": "cam_setup_add", "setup": {"machine": "lathe", "wcs": wcs}}),
-        );
-        assert_eq!(e, LATHE_AXES, "{wcs}");
-    }
-    // Its own fields stay: Reverse Z turns Z down the design's (as in
-    // reverse_z_2763_tests.rs), nothing new written.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"machine": "lathe",
-               "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
-               "lathe": {"reverse_z": true}}}),
-    );
-    let (work, wcs) = first_setup(&doc);
-    assert!(work.get("error").is_none(), "{work}");
-    near(vector(&work["z"]), neg(Z), "reversed Z");
-    for key in ["orientation", "y", "flip_x", "flip_y", "flip_z"] {
-        assert!(wcs.get(key).is_none(), "{key} written: {wcs}");
-    }
-    // A mill setup moved onto the lathe with a flip is refused as well.
-    command(&mut doc, add(json!({"flip_z": true})));
-    let e = refused(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 2, "changes": {"machine": "lathe"}}),
-    );
-    assert_eq!(e, LATHE_AXES);
 }

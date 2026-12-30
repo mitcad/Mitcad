@@ -2,10 +2,9 @@
 # A parameter range of a flow study in the Simulate workspace (mitcad#6123,
 # app/COMMANDS.md "The Simulate workspace: flow studies"), the input script
 # of tools/ui-simulate-propeller-range-test.sh,
-# tools/ui-windows-simulate-propeller-range-test.ps1 and
-# tools/ui-macos-simulate-propeller-range-test.sh, run in the Floating and
-# the Docked layout on tools/ui-scripts/simulate-propeller.json (a two-bladed
-# propeller whose pitch is the parameter Pitch), in a 1280 x 800 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-propeller.json (a two-bladed propeller whose pitch
+# is the parameter Pitch), in a 1280 x 800 window:
 #
 #   1. a propeller study at 6000 rpm, not solved on its own;
 #   2. Parameter Range: Pitch offered from a tenth under to a tenth over its

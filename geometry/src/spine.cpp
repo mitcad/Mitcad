@@ -40,7 +40,9 @@
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_PointsToBSpline.hxx>
 #include <GeomAbs_CurveType.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <NCollection_HArray1.hxx>
+#include <gp.hxx>
 #include <gp_Ax2.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <ShapeExtend_WireData.hxx>
@@ -85,6 +87,7 @@
 #include <gp_Pln.hxx>
 
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -400,7 +403,7 @@ double Spine::nearest(const gp_Pnt& near) const {
   return (a + b) / 2.0;
 }
 
-std::vector<double> Spine::crossings(const gp_Pln& plane, double tolerance) const {
+std::vector<double> Spine::crossings(const gp_Pln& plane, double tolerance, bool closing) const {
   const gp_Vec normal(plane.Axis().Direction());
   const auto side = [&](double s) { return gp_Vec(plane.Location(), point(s)).Dot(normal); };
   const int count = std::max(64, 32 * static_cast<int>(m_pieces.size()));
@@ -446,10 +449,10 @@ std::vector<double> Spine::crossings(const gp_Pln& plane, double tolerance) cons
   // lie on either side of the plane, by a rounding, with no change of side
   // between the samples there.
   const double start_side = side(0.0);
-  if (m_closed && start_side != 0.0 && previous != 0.0 && (start_side < 0.0) != (previous < 0.0)) {
-    const gp_Pnt closing = point(0.0);
-    if (found.empty() || (point(found.front()).Distance(closing) > tolerance &&
-                          point(found.back()).Distance(closing) > tolerance)) {
+  if (closing && m_closed && start_side != 0.0 && previous != 0.0 && (start_side < 0.0) != (previous < 0.0)) {
+    const gp_Pnt start = point(0.0);
+    if (found.empty() || (point(found.front()).Distance(start) > tolerance &&
+                          point(found.back()).Distance(start) > tolerance)) {
       found.insert(found.begin(), 0.0);
     }
   }
@@ -641,6 +644,11 @@ std::optional<gp_Circ> Spine::edge_circle(int i) const {
 Spine::EdgeCurve Spine::edge_curve(int i) const {
   const Piece& piece = m_pieces.at(static_cast<std::size_t>(i));
   return {piece.curve, piece.first, piece.last, piece.forward};
+}
+
+double Spine::edge_parameter(int i, double local) const {
+  const Piece& piece = m_pieces.at(static_cast<std::size_t>(i));
+  return parameter(piece, std::clamp(local, 0.0, piece.length));
 }
 
 bool Spine::edge_straight(int i) const {
@@ -1226,9 +1234,10 @@ bool lies_on_faces(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& face
 }
 
 // The unit normal of the faces (with their orientation) at their point
-// nearest to `point`, or nothing where none is found.
-std::optional<gp_Dir> guide_normal(const TopoDS_Shape& faces, const gp_Pnt& point) {
-  BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), faces);
+// nearest to `point`, or nothing where none is found; `to_faces` measures to
+// them.
+std::optional<gp_Dir> guide_normal(const TopoDS_Shape& faces, DistanceTo& to_faces, const gp_Pnt& point) {
+  const BRepExtrema_DistShapeShape& distance = to_faces.measure(point);
   if (!distance.IsDone() || distance.NbSolution() < 1) {
     return std::nullopt;
   }
@@ -1262,6 +1271,11 @@ std::optional<gp_Dir> guide_normal(const TopoDS_Shape& faces, const gp_Pnt& poin
   return best;
 }
 
+std::optional<gp_Dir> guide_normal(const TopoDS_Shape& faces, const gp_Pnt& point) {
+  DistanceTo to_faces(faces);
+  return guide_normal(faces, to_faces, point);
+}
+
 TopoDS_Wire normal_spine(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& faces, double offset) {
   BRep_Builder builder;
   TopoDS_Compound compound;
@@ -1269,6 +1283,7 @@ TopoDS_Wire normal_spine(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>
   for (const TopoDS_Face& face : faces) {
     builder.Add(compound, face);
   }
+  DistanceTo to_compound(compound);
   std::vector<gp_Pnt> points;
   for (BRepTools_WireExplorer e(wire); e.More(); e.Next()) {
     const TopoDS_Edge& edge = e.Current();
@@ -1294,7 +1309,7 @@ TopoDS_Wire normal_spine(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>
         continue;
       }
       const gp_Dir tangent(reversed ? d.Reversed() : d);
-      const std::optional<gp_Dir> normal = guide_normal(compound, p);
+      const std::optional<gp_Dir> normal = guide_normal(compound, to_compound, p);
       if (!normal) {
         throw std::invalid_argument("the guide surface's normal is not found beside the path");
       }
@@ -1429,6 +1444,86 @@ void set_mode(BRepOffsetAPI_MakePipeShell& pipe, const PipeMode& mode) {
   }
 }
 
+bool allow_turns(PipeMode& mode, double turns, double fit_within) {
+  // The pieces a turn that approximate a swept side at most, as
+  // screwed_loop's. The sides need up to four a turn, halved together, so a
+  // helix of some 30 turns asked for 128 of OCCT's 100: the last piece took
+  // the turns that were left (four, tens of mm off), and the end's corners,
+  // farther off than they are apart, were merged (mitcad#7887).
+  constexpr double kPiecesPerTurn = 16.0;
+  constexpr double kOcctPieces = 100.0;
+  // (OCCT sets room aside for all of them: 1e5 take some 300 MB.)
+  constexpr double kMostPieces = 1.0e5;
+  const double pieces = std::ceil(turns * kPiecesPerTurn);
+  if (!(pieces > kOcctPieces)) {
+    return false;
+  }
+  mode.max_segments = std::max(mode.max_segments, static_cast<int>(std::min(pieces, kMostPieces)));
+  mode.fit_within = fit_within;
+  return true;
+}
+
+double frame_turns(const Spine& spine) {
+  // Points looked at along each span, and the turn between two of them (rad)
+  // that is no turning but a jump: the normal changes sides where a curve
+  // bends the other way.
+  constexpr int kPerSpan = 32;
+  constexpr double kJump = 1.0;
+  // Where a curve bends less than this part of its sharpest bend it runs
+  // straight, and its normal says nothing.
+  constexpr double kStraight = 1.0e-3;
+  double most = 0.0;
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    if (spine.edge_straight(i) || spine.edge_circle(i)) {
+      continue;
+    }
+    const Spine::EdgeCurve edge = spine.edge_curve(i);
+    const int spans = GeomAdaptor_Curve(edge.curve, edge.first, edge.last).NbIntervals(GeomAbs_CN);
+    const int count = kPerSpan * std::max(1, spans);
+    struct Bent {
+      gp_Vec tangent;
+      gp_Vec binormal;
+      double curvature = 0.0;
+    };
+    std::vector<Bent> places;
+    places.reserve(static_cast<std::size_t>(count));
+    double sharpest = 0.0;
+    for (int k = 0; k < count; ++k) {
+      gp_Pnt at;
+      gp_Vec first;
+      gp_Vec second;
+      edge.curve->D2(edge.first + (edge.last - edge.first) * (k + 0.5) / count, at, first, second);
+      const double speed = first.Magnitude();
+      const gp_Vec across = first.Crossed(second);
+      if (speed <= gp::Resolution() || across.Magnitude() <= gp::Resolution()) {
+        continue;
+      }
+      places.push_back({first / speed, across.Normalized(), across.Magnitude() / (speed * speed * speed)});
+      sharpest = std::max(sharpest, places.back().curvature);
+    }
+    double turned = 0.0;
+    const Bent* before = nullptr;
+    for (const Bent& place : places) {
+      if (place.curvature < kStraight * sharpest) {
+        continue;
+      }
+      if (before != nullptr) {
+        // The angle of the turn that takes one frame to the other.
+        const double trace =
+            place.tangent.Dot(before->tangent) + place.binormal.Dot(before->binormal) +
+            place.binormal.Crossed(place.tangent).Dot(before->binormal.Crossed(before->tangent));
+        const double angle = std::acos(std::clamp((trace - 1.0) / 2.0, -1.0, 1.0));
+        if (angle < kJump) {
+          turned += angle;
+        }
+      }
+      before = &place;
+    }
+    most = std::max(most, turned / kTwoPi);
+  }
+  return most;
+}
+
 PipeMode frame_mode(bool frenet, const Path& auxiliary, bool curvilinear,
                     const std::optional<gp_Dir>& constant_binormal, const PipeMode& fallback) {
   PipeMode mode = fallback;
@@ -1474,9 +1569,9 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   if (check_fit) {
     // Sharp changes of Frenet frame can require several pieces per knot
     // span. OCCT can return a solid even when that budget is exhausted.
-    pipe.SetMaxSegments(std::max(120, 16 * spline_spans(spine)));
+    pipe.SetMaxSegments(std::max({120, 16 * spline_spans(spine), mode.max_segments}));
   } else if (mode.kind == PipeMode::Kind::Auxiliary) {
-    pipe.SetMaxSegments(std::max(30, 4 * spline_spans(spine)));
+    pipe.SetMaxSegments(std::max({30, 4 * spline_spans(spine), mode.max_segments}));
   }
   if (transition == BRepBuilderAPI_RightCorner) {
     // Mitred from a turn of 1e-4 rad on (port patch 1662): through a smaller
@@ -1487,10 +1582,17 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   } else {
     pipe.SetTransitionMode(transition);
   }
-  pipe.Add(loop.wire, false, false);
+  if (mode.place.IsNull()) {
+    pipe.Add(loop.wire, false, false);
+  } else {
+    pipe.Add(loop.wire, mode.place, false, false);
+  }
   detail::build(pipe);
   if (!pipe.IsDone()) {
     throw std::runtime_error(kNotSwept);
+  }
+  if (mode.fit_within > 0.0 && !(pipe.ErrorOnSurface() <= mode.fit_within)) {
+    throw std::runtime_error(kTooManyTurns);
   }
   if (check_fit && !(pipe.ErrorOnSurface() <= tolerance)) {
     throw std::runtime_error("the swept surface could not be fitted within tolerance");
@@ -1735,7 +1837,8 @@ std::optional<NamedWire> halved(const NamedWire& loop) {
 } // namespace
 
 ShapePtr pipe_shell(const NamedWire& loop, const TopoDS_Wire& spine, const PipeMode& mode,
-                    const NameList& first, const NameList& last, double tolerance, PipeCorners corners) {
+                    const NameList& first, const NameList& last, double tolerance, PipeCorners corners,
+                    bool leaning) {
   int edges = 0;
   for (TopExp_Explorer e(spine, TopAbs_EDGE); e.More(); e.Next()) {
     ++edges;
@@ -1795,6 +1898,9 @@ ShapePtr pipe_shell(const NamedWire& loop, const TopoDS_Wire& spine, const PipeM
     }
   }
   for (const BRepBuilderAPI_TransitionMode transition : {instead, BRepBuilderAPI_Transformed}) {
+    if (transition == BRepBuilderAPI_Transformed && !leaning) {
+      break;
+    }
     const char* const next_try = transition == BRepBuilderAPI_RoundCorner   ? "rounded"
                                  : transition == BRepBuilderAPI_RightCorner ? "mitered"
                                                                             : "turned through";

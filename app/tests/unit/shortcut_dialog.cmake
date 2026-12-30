@@ -9,4 +9,5 @@ target_sources(test_app PRIVATE tests/shortcut_dialog.cpp framework/ShortcutDial
                framework/MenuSort.cpp framework/MenuSort.hpp framework/Language.cpp framework/Language.hpp
                framework/NoticeLevel.cpp framework/NoticeLevel.hpp framework/ShortcutSets.cpp framework/ShortcutSets.hpp
                framework/ShortcutSetNameDialog.cpp framework/ShortcutSetNameDialog.hpp
-               framework/SortHeader.cpp framework/SortHeader.hpp)
+               framework/SortHeader.cpp framework/SortHeader.hpp
+               framework/FlowLayout.cpp framework/FlowLayout.hpp)

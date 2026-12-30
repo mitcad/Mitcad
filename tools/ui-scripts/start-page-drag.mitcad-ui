@@ -14,9 +14,8 @@
 #      that name; plate goes in and comes back by the breadcrumb.
 # Five versions, four moves and a save, and every design where it was, for
 # the other layout's start.
-# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-drag-test.sh (Linux),
-# tools/ui-windows-start-page-drag-test.ps1 (Windows) and
-# tools/ui-macos-start-page-drag-test.sh (macOS), Floating and Docked.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-drag-test.sh (Linux) and
+# tools/ui-windows-start-page-drag-test.ps1 (Windows), Floating and Docked.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 expect-ever '^Start page projects: Shop \(local\)$' 30
@@ -29,6 +28,12 @@ sleep 300
 mark
 click-logged '^Start page project Shop at '
 expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
+# Cards first, as the other layout's start finds it.
+expect-ever '^Start page browse Cards at ' 10
+wait-idle
+sleep 300
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
 wait-idle
 sleep 300
 mark

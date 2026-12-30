@@ -70,6 +70,8 @@ pub mod topology;
 mod topology_tests;
 // The finite element results on the reference meshes (mitcad#5180).
 pub mod reference_results;
+// The reference mesh split, for its results (mitcad#7358).
+mod reference_split;
 // Print Strength studies: a part as printed (mitcad#5986).
 pub mod printed;
 // A print strength study's infill optimisation (mitcad#6068).
@@ -96,6 +98,8 @@ mod pump_tests;
 pub mod aerodynamics;
 #[cfg(test)]
 mod aerodynamics_tests;
+// A surface of one linked to an evaluated Wing (mitcad#7785).
+pub mod linked_wing;
 // Test flights: their settings and what they tell (mitcad#6077).
 pub mod flight;
 #[cfg(test)]
@@ -165,6 +169,19 @@ mod bodies_off_tests;
 
 // Which study a session's results belong to (mitcad#7414).
 pub mod study_identity;
+
+// Loudspeaker studies (mitcad#7998).
+pub mod crossover;
+pub mod loudspeaker;
+pub mod loudspeaker_air;
+pub mod loudspeaker_box;
+pub mod loudspeaker_inside;
+pub mod loudspeaker_mesh;
+pub mod loudspeaker_outside;
+pub mod loudspeaker_response;
+pub mod loudspeaker_results;
+pub mod loudspeaker_views;
+pub mod loudspeaker_walls;
 
 /// Solves a study whose bodies are meshed: the results under `key`.
 pub fn solve_meshed(
@@ -268,6 +285,12 @@ pub fn solve_meshed(
         // `document/simulation_cooling.rs`).
         StudyKind::Cooling => {
             return Err("a cooling study solves without a mesh".to_owned());
+        }
+        // Nor has a loudspeaker study (mitcad#7998): its own job meshes the
+        // air and solves the walls' modes
+        // (`document/simulation_loudspeaker_solve.rs`).
+        StudyKind::Loudspeaker => {
+            return Err("a loudspeaker study has a solve of its own".to_owned());
         }
         // Nor has a pump study (mitcad#6075, `pump::solve_pump`).
         StudyKind::Pump => {
@@ -410,8 +433,8 @@ impl SimulationState {
 /// The analysis a study runs: linear static, modal, linear buckling,
 /// thermal, thermal stress, nonlinear, topology optimisation, print
 /// strength, a propeller's performance, the airflow around the bodies, a pump
-/// impeller's performance, an aircraft's aerodynamics, fatigue, vibration and a
-/// drop.
+/// impeller's performance, an aircraft's aerodynamics, fatigue, vibration, a
+/// drop, cooling and a loudspeaker's sound.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StudyKind {
@@ -461,6 +484,9 @@ pub enum StudyKind {
     /// The temperatures of bodies that give their heat to still or moving air
     /// (mitcad#6431, [`cooling`]).
     Cooling,
+    /// How a loudspeaker's box, drivers and crossover sound (mitcad#7998,
+    /// [`loudspeaker`]).
+    Loudspeaker,
 }
 
 /// A simulation study.
@@ -589,6 +615,13 @@ pub struct SimulationStudy {
     /// A cooling study's heat, air, fans and vents (mitcad#6431).
     #[serde(default, skip_serializing_if = "cooling::StudyCooling::is_default")]
     pub cooling: cooling::StudyCooling,
+    /// A loudspeaker study's ports, crossover and what it solves
+    /// (mitcad#7998).
+    #[serde(
+        default,
+        skip_serializing_if = "loudspeaker::StudyLoudspeaker::is_default"
+    )]
+    pub loudspeaker: loudspeaker::StudyLoudspeaker,
     /// Which study of the session it is, whatever its name (mitcad#7414,
     /// [`study_identity`]): never in a file.
     #[serde(skip)]
@@ -1168,6 +1201,7 @@ impl SimulationStudy {
             vibration: vibration::StudyVibration::default(),
             drop: drop::StudyDrop::default(),
             cooling: cooling::StudyCooling::default(),
+            loudspeaker: loudspeaker::StudyLoudspeaker::default(),
             identity: study_identity::StudyIdentity::default(),
         }
     }
@@ -1188,7 +1222,11 @@ impl SimulationStudy {
             return Err("the simulation study needs a name".to_owned());
         }
         // A fatigue study has its static study's bodies (mitcad#6150).
-        if self.bodies.is_empty() && self.kind != StudyKind::Fatigue {
+        // An aircraft linked to a wing has the wing's (mitcad#7785).
+        if self.bodies.is_empty()
+            && self.kind != StudyKind::Fatigue
+            && !self.aerodynamics.is_linked()
+        {
             return Err(format!("{name}: the study needs a body"));
         }
         for (i, body) in self.bodies.iter().enumerate() {
@@ -1496,6 +1534,7 @@ impl SimulationStudy {
         self.check_kept()?;
         transient::check(self)?;
         self.drop.check(self, names)?;
+        self.loudspeaker.check(self)?;
         Ok(())
     }
 
@@ -1657,6 +1696,7 @@ impl StudyKind {
                 | Self::Aerodynamics
                 | Self::Fatigue
                 | Self::Cooling
+                | Self::Loudspeaker
         )
     }
 }

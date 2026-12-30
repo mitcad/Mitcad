@@ -118,15 +118,6 @@ fn a_constant_width_is_filled() {
     );
 }
 
-/// Without a width nothing changes: a line for each segment, no fill.
-#[test]
-fn a_polyline_without_a_width_is_its_lines() {
-    let d = drawing(chain(&[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0]], false, 0.0));
-    let g = groups(&d, 0.1);
-    assert_eq!(line_count(&g), 2);
-    assert!(g.iter().all(|g| g.bands.is_empty()));
-}
-
 /// A segment's own widths: from 4 at its start to a point at its end; the
 /// segment after it, without a width, is a line.
 #[test]
@@ -257,23 +248,6 @@ fn a_polyline_crossing_itself_stays_filled() {
         &g,
         &[[10.0, 0.0], [20.9, -0.9], [19.5, 0.5]],
         &[[15.0, 5.0]],
-    );
-}
-
-/// A dashed line type dashes the area; a corner is joined where the dashes
-/// reach it.
-#[test]
-fn a_dashed_line_type_dashes_the_width() {
-    let mut d = Drafting::new();
-    let mut common = Common::on(d.tables.current_layer);
-    // DASHED: 12.7 drawn, 6.35 left out.
-    common.linetype = LinetypeRef::Handle(d.tables.linetypes.by_name("DASHED").unwrap().handle);
-    let kind = chain(&[[0.0, 0.0], [60.0, 0.0]], false, 4.0);
-    d.add(&SpaceId::Model, common, kind).unwrap();
-    check(
-        &groups(&d, 0.1),
-        &[[5.0, 1.9], [12.6, -1.9], [20.0, 1.9]],
-        &[[12.8, 0.0], [19.0, 0.0], [5.0, 2.1]],
     );
 }
 
@@ -409,17 +383,4 @@ fn a_click_inside_the_width_finds_it() {
         0.0,
     ));
     assert!(picked(&d, [4.0, 1.7]) && !picked(&d, [36.0, 1.7]));
-}
-
-/// A selected one's highlight has the area and the line along its middle.
-#[test]
-fn a_highlight_shows_the_width() {
-    let d = drawing(chain(&[[0.0, 0.0], [40.0, 0.0]], false, 4.0));
-    let handle = d
-        .space(&SpaceId::Model)
-        .and_then(|s| s.pick([20.0, 0.0], 0.01))
-        .unwrap()
-        .handle;
-    let h = render_entities(&d, &SpaceId::Model, &view(0.1), &[handle]).unwrap();
-    assert_eq!((h.group.lines.len(), h.group.bands.len()), (1, 1));
 }

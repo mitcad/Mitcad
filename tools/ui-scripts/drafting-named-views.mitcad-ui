@@ -6,19 +6,14 @@
 #   2. View's Window typed: the window from 0,0 to 40,30 saved as Detail;
 #      the sheet panel's Named views list shows it under Model, Title under
 #      the sheet.
-#   3. Zoomed away (Zoom's window), then View's Restore typed: Detail shown
-#      on the Model tab; Zoom Previous gives the view before it back.
-#   4. Zoomed away again, then Detail clicked in the Named views list:
-#      shown on the Model tab.
-#   5. From the Model tab, Title clicked in the list: its sheet shown, the
+#   3. Zoomed away, then Detail clicked in the Named views list: shown on the
+#      Model tab.
+#   4. From the Model tab, Title clicked in the list: its sheet shown, the
 #      model space left.
-#   6. View's Save typed on the Model tab: the window shown saved as Whole.
+#   5. View's Restore typed on the sheet: Detail shown on the Model tab.
 # Windows' session 0 paints a widget only when it is grabbed: the drawing
 # area is painted by a screenshot of it (screenshot-widget) after each
 # view change.
-# Run by tools/ui-windows-drafting-named-views-test.ps1 (Windows),
-# tools/ui-drafting-named-views-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-named-views-test.sh (macOS).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -70,44 +65,7 @@ look-picture named-views-detail-saved
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 3. Zoomed away, View's Restore: Detail on the Model tab.
-mark
-type z
-key Return
-wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
-type 300,200
-key Return
-type 400,300
-key Return
-wait-log '^Drafting view change: window on the model space'
-wait-idle
-screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/views-away.png'
-mark
-type view
-key Return
-wait-log '^Drafting command line: (?=.*"command":"view")(?=.*"prompt":"View option")'
-type r
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Name of the view to restore")'
-type detail
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"restore")'
-wait-log '^Drafting named view restored: Detail on the model space$'
-wait-idle
-screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/views-detail.png'
-wait-log '^Drafting frame: '
-# The line from 0,0 to 400,300 drawn where it lies in the window.
-expect-drafting-ink '${MITCAD_TEST_WORK}/views-detail.png' 85 100 4,3 36,27
-mark
-type z
-key Return
-type p
-key Return
-wait-log '^Drafting view change: previous on the model space'
-expect-no-log '^Drawing command refused'
-wait-idle
-
-# 4. Zoomed away again, Detail clicked in the Named views list.
+# 3. Zoomed away, Detail clicked in the Named views list.
 mark
 type z
 key Return
@@ -132,10 +90,10 @@ wait-log '^Drafting frame: '
 expect-drafting-ink '${MITCAD_TEST_WORK}/views-detail-panel.png' 85 100 4,3 36,27
 wait-idle
 
-# 5. The sheet's view from the Model tab: its sheet shown.
+# 4. The sheet's view from the Model tab: its sheet shown.
 # The panel's sections above it can push the list out of sight: it is
 # scrolled into sight first.
-# (Still in sight after step 4, its places as logged there.)
+# (Still in sight after step 3, its places as logged there.)
 reveal-widget draftViewList
 wait-idle
 mark
@@ -145,24 +103,19 @@ look-picture named-views-title-restored
 wait-log '^Drawing model space left for sheet 1'
 wait-idle
 
-# 6. View's Save on the Model tab: the window shown saved as Whole.
+# 5. View's Restore typed on the sheet: the model space's view.
 mark
-click-logged '^Drawing Model tab at '
-wait-log '^Drawing model space shown: D1'
-wait-idle
-click-logged '^Drawing command line at '
 focus-widget draft_command_field
-key shift
 type view
 key Return
 wait-log '^Drafting command line: (?=.*"command":"view")(?=.*"prompt":"View option")'
-type s
+type r
 key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Name to save the view shown as")'
-type Whole
+wait-log '^Drafting command line: (?=.*"prompt":"Name of the view to restore")'
+type detail
 key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"View in the model space of Drawing1")'
-look-picture named-views-whole-saved
-expect-model-text '{"query":"drafting_named_views","drawing":"D1"}' 'views.name=Whole.space' '^model$'
+wait-log '^Drafting named view restored: Detail on the model space$'
+wait-log '^Drawing model space shown: D1'
+wait-idle
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

@@ -569,6 +569,8 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     start,
                     offset_from,
                     gap,
+                    place: None,
+                    aim: None,
                 };
                 let def = FeatureDef::Joint(def);
                 // Named after its kind when asked (mitcad#5485).

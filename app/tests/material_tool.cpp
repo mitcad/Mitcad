@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "browser/Bindings.hpp"
@@ -121,10 +122,30 @@ void tableTests() {
   CHECK(mitcad::bindingExpression(back) == mitcad::bindingExpression(old));
 }
 
+// The line under the picked targets (mitcad#7662): one target by its name,
+// bodies of different components counted by material and named in the
+// tooltip.
+void targetsTests() {
+  using mitcad::TargetState;
+  const QString steel = QStringLiteral("Steel");
+  const TargetState screw{true, QStringLiteral("Default"), QStringLiteral("ISO 4017 M5x20"), QString()};
+  const TargetState body{false, steel, QStringLiteral("Body1"), QStringLiteral("Bracket")};
+  const TargetState other{false, QStringLiteral("PETG"), QStringLiteral("Body1"), QStringLiteral("Lid")};
+  CHECK(mitcad::targetsSummary({screw}) == QStringLiteral("Component ISO 4017 M5x20: Default"));
+  CHECK(mitcad::targetsSummary({body}) == QStringLiteral("Body1 in Bracket: Steel"));
+  CHECK(mitcad::targetsListed({body}).isEmpty());
+  CHECK(mitcad::targetsSummary({body, other, screw}) ==
+        QStringLiteral("1 body: Steel, 1 body: PETG, 1 component: Default"));
+  CHECK(mitcad::targetsListed({body, other, screw}) ==
+        (QStringList{QStringLiteral("Body1 in Bracket: Steel"), QStringLiteral("Body1 in Lid: PETG"),
+                     QStringLiteral("Component ISO 4017 M5x20: Default")}));
+}
+
 } // namespace
 
 int materialToolTests() {
   tableTests();
+  targetsTests();
   return failures;
 }
 MITCAD_UNIT_TEST(materialToolTests);

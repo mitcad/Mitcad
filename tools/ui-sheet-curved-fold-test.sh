@@ -8,7 +8,6 @@
 # and a line picked as the Bend Line of a board sheet fold it, previewed and
 # edited; a metal sheet's arc is refused in words.
 #
-# Its design is written over the one of the run before, in the build folder.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-curved-fold-test.sh
 set -uo pipefail
@@ -16,10 +15,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-sheet-curved-fold
-mkdir -p "$work"
-ui_clear_design_locks "$work"
-trap ui_cleanup EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-curved-fold.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-curved-fold.mitcad-ui
 design=$work/sheet-curved-fold.mitcad

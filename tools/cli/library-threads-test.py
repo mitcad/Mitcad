@@ -19,6 +19,11 @@ checked. Then parts of a supplier's files: a slot nut of three thread sizes
 whose one solid has an M5 hole, each row with its own bore and thread, and a
 stud with an outside thread.
 
+The designs go to the folder the test runner made for this test alone
+(TMPDIR, `mitcad-test-...`: on the machine the test runs on, removed after
+it), else to --work, and a design whose report is known is not opened again
+for it (mitcad#7628).
+
     python3 library-threads-test.py --cli <mitcad-cli> --libraries <tools/libraries> --work <folder>
 """
 
@@ -54,6 +59,16 @@ def load(libraries, name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def work_folder(work):
+    """The folder the test runner made for this test, or `work` without it.
+    A check node reaches the build folder over the network: with the file
+    server busy, one small design took 4.5 s to change and save there."""
+    own = os.path.normpath(os.environ.get("TMPDIR") or ".")
+    if os.path.basename(own).startswith("mitcad-test-") and os.path.isdir(own):
+        return os.path.join(own, "library-threads")
+    return work
 
 
 def bore_of(length, across):
@@ -131,13 +146,20 @@ class Runner:
             fail(f"{what} ({result.returncode}):\n{result.stdout[-2500:]}{result.stderr[-2500:]}")
         return result.stdout + result.stderr
 
-    def make(self, name, commands, design=None):
-        script = os.path.join(self.work, f"{name}.json")
-        with open(script, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(commands, f, indent=1)
+    def script(self, name, steps):
+        path = os.path.join(self.work, f"{name}.json")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(steps, f, indent=1)
+        return path
+
+    def make(self, name, commands):
         target = os.path.join(self.work, f"{name}.mitcad")
-        self.call([self.cli, "run", script] + (["--open", design] if design else []) + ["--save", target], name)
+        self.call([self.cli, "run", self.script(name, commands), "--save", target], name)
         return target
+
+    def expect(self, name, steps, design):
+        """Runs steps with expectations on a design; nothing is saved."""
+        self.call([self.cli, "run", self.script(name, steps), "--open", design], name)
 
 
 def small_picture():
@@ -192,9 +214,12 @@ def check_pictures(run, g, previews):
             f.write(small_picture())
         return subprocess.CompletedProcess(command, 0, "", "")
 
-    left_out = run.make("nut-left-out", [{"cmd": "suppress_feature", "suppressed": True, "uid": next(
-        f["uid"] for f in previews.design_features(run.cli, design) if f.get("name") == "Thread")}], design)
-    plain = run.make("nut-plain", commands)
+    # Made by run_commands, which keeps each one's report for its picture.
+    left_out, plain = (os.path.join(run.work, f"nut-{what}.mitcad") for what in ("left-out", "plain"))
+    thread = next(f["uid"] for f in previews.design_features(run.cli, design) if f.get("name") == "Thread")
+    previews.run_commands(run.cli, [{"cmd": "suppress_feature", "suppressed": True, "uid": thread}], left_out,
+                          run.work, name="nut-left-out", design=design)
+    previews.run_commands(run.cli, commands, plain, run.work, name="nut-plain")
     previews.run = rendered
     try:
         for what, source, wanted in (
@@ -241,16 +266,15 @@ def check_supplied(run, libraries):
               "--source", folders["source"], "--groups", folders["groups"], "--out", folders["out"],
               "--work", run.work, "--no-render", "--strict"], "the profile generator")
 
-    def threads(name, category, configuration=None):
-        steps = [{"cmd": "apply_configuration", "name": configuration}] if configuration else []
-        steps.append({"expect": {"query": {"query": "threads"}, "result": EXPECTED[configuration or name]}})
-        if configuration:
-            steps.append({"expect": {"total_volume": VOLUMES[configuration], "tolerance": 1e-3}})
-        run.make(f"check-{configuration or name}", steps, os.path.join(folders["out"], category, f"{name}.mitcad"))
+    def threads(what):
+        return {"expect": {"query": {"query": "threads"}, "result": EXPECTED[what]}}
 
-    for size in SIZES:
-        threads("slot-nut", "nuts", size)
-    threads("stud", "feet")
+    # The three sizes one after the other in one run.
+    sizes = [step for size in SIZES for step in (
+        {"cmd": "apply_configuration", "name": size}, threads(size),
+        {"expect": {"total_volume": VOLUMES[size], "tolerance": 1e-3}})]
+    run.expect("check-slot-nut", sizes, os.path.join(folders["out"], "nuts", "slot-nut.mitcad"))
+    run.expect("check-stud", [threads("stud")], os.path.join(folders["out"], "feet", "stud.mitcad"))
     print("the slot nut's three sizes and the stud have their threads")
 
 
@@ -267,7 +291,7 @@ def main():
     parser.add_argument("--libraries", required=True, help="tools/libraries")
     parser.add_argument("--work", required=True)
     args = parser.parse_args()
-    libraries, work = os.path.abspath(args.libraries), os.path.abspath(args.work)
+    libraries, work = os.path.abspath(args.libraries), work_folder(os.path.abspath(args.work))
     sys.path.insert(0, libraries)
     import library_previews as previews
     import script_designs

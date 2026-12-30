@@ -114,9 +114,9 @@ application is `build/dev/app/mitcad`; use a release build
 AppImage: [docs/development.md](docs/development.md#linux-appimage).
 
 Every build has the rendered view (a prototype with Cycles on the CPU,
-or a GPU: NVIDIA through CUDA on Linux and Windows, Metal on macOS; the
-released packages have no other GPU device, a build of your own can also
-have AMD's HIP and Intel's oneAPI, untested so far): the setup scripts run
+or a GPU: NVIDIA through CUDA, AMD through HIP and Intel Arc through oneAPI
+on Linux and Windows, Metal on macOS; AMD and Intel GPUs are not tested
+yet): the setup scripts run
 `tools/dev-env/build-cycles.sh --cuda --hip --oneapi`
 (`build-cycles.ps1 -Cuda -Hip -OneApi` on Windows, `build-cycles-macos.sh`
 on macOS)

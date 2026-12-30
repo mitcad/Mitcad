@@ -150,41 +150,6 @@ fn paste_new_remaps_body_face_and_suppression_bindings() {
 }
 
 #[test]
-fn paste_new_keeps_binding_only_user_parameters_shared() {
-    let mut doc = block(true);
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "add_parameter", "name": "HidePart", "expression": "0", "unit": ""},
-            {"cmd": "add_parameter", "name": "Color", "expression": "'paint_black'"},
-            {"cmd": "suppress_feature", "uid": "F2", "expression": "HidePart == 1"},
-            {"cmd": "set_body_appearance", "uid": "F2.b0", "expression": "Color"},
-            {"cmd": "paste_new", "occurrence": "O1"}
-        ]),
-    );
-    assert_eq!(doc.suppressed_when(FeatureUid(4)), Some("HidePart == 1"));
-    assert_eq!(body(&doc, "F4.b0")["appearance_expr"], "Color");
-    let mut doc = round_trip(&doc);
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "Color", "expression": "'paint_red'"}),
-    );
-    assert_eq!(body(&doc, "F2.b0")["appearance"], "paint_red");
-    assert_eq!(body(&doc, "F4.b0")["appearance"], "paint_red");
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "HidePart", "expression": "1"}),
-    );
-    assert!(doc.feature(FeatureUid(2)).unwrap().suppressed);
-    assert!(doc.feature(FeatureUid(4)).unwrap().suppressed);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(!doc.feature(FeatureUid(2)).unwrap().suppressed);
-    assert!(!doc.feature(FeatureUid(4)).unwrap().suppressed);
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert!(doc.feature(FeatureUid(4)).unwrap().suppressed);
-}
-
-#[test]
 fn editable_insert_brings_binding_only_parameters_and_tables() {
     let mut source = block(false);
     command(

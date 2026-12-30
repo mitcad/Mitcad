@@ -19,7 +19,7 @@ command -v jq > /dev/null || { echo "jq is required"; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-history-drag-rebuild.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-history-drag-rebuild.XXXXXX") || exit 2
 FILE=$WORK/boxes.mitcad
 BRIDGE=""
 trap '[ -n "$BRIDGE" ] && kill "$BRIDGE" 2> /dev/null; xdotool mouseup 1 2> /dev/null; ui_cleanup; rm -rf -- "${WORK:?}"' EXIT

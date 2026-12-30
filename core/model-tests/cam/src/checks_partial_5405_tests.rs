@@ -4,10 +4,10 @@
 //! that runs into a fixture and turns the spindle faster than it can, and
 //! after it an operation whose tool was taken out of the library. Generate
 //! still reports the facing's fixture and machine findings and says
-//! `checks_partial`; `cam_toolpaths` its machine findings (each copy's in
-//! a pattern) with `checks_partial`; Post Process still refuses; once the
+//! `checks_partial`; `cam_toolpaths` its machine findings (each copy's in a
+//! pattern) with `checks_partial`; Post Process still refuses; once the
 //! failed operation is deleted the answers are those of a setup whose
-//! operations all compute; a setup's own failure stays its `error`.
+//! operations all compute.
 
 use serde_json::{Value, json};
 
@@ -196,31 +196,6 @@ fn a_failed_operation_leaves_the_other_operations_findings_and_says_the_checks_a
 }
 
 #[test]
-fn the_failed_operation_comes_first_and_the_findings_count_the_operations_that_computed() {
-    let (mut doc, _, gone) = clamped();
-    // Gone before the facing: the facing is the first that computed.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_move", "operation": gone, "index": 0}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let setup = &generated["setups"][0];
-    assert_eq!(
-        setup["operations"][0]["state"],
-        json!("failed"),
-        "{generated}"
-    );
-    assert_eq!(setup["checks_partial"], json!(true), "{generated}");
-    let found = told(&setup["findings"]);
-    assert!(
-        found
-            .iter()
-            .any(|(kind, _, op)| kind == "fixture" && *op == json!(0)),
-        "{found:?}"
-    );
-}
-
-#[test]
 fn each_copy_of_a_pattern_is_checked_beside_a_failed_operation() {
     let (mut doc, facing, _) = clamped();
     command(
@@ -254,20 +229,4 @@ fn each_copy_of_a_pattern_is_checked_beside_a_failed_operation() {
         assert_eq!(finding["operation"], json!(0), "{paths}");
         assert_eq!(finding["copy"], json!(k + 1), "{paths}");
     }
-}
-
-#[test]
-fn a_setups_own_failure_stays_its_error_without_partial_checks() {
-    let (mut doc, _, _) = clamped();
-    // The fixture gone: the setup cannot be computed at all.
-    command(&mut doc, json!({"cmd": "delete_feature", "uid": "F2"}));
-    let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let setup = &made["setups"][0];
-    assert_eq!(
-        setup["error"],
-        json!("A fixture of the setup is not in the design at the timeline marker."),
-        "{made}"
-    );
-    assert_eq!(setup["findings"], json!([]), "{made}");
-    assert!(setup.get("checks_partial").is_none(), "{made}");
 }

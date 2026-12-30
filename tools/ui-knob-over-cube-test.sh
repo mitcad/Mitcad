@@ -15,8 +15,7 @@
 #     dragged, and the logged camera is unchanged (the view did not turn);
 #   - with Fillet cancelled (no handle), the same place of the cube turns
 #     the view to the top, as before: other clicks are unchanged.
-# In the Floating and the Docked layout. The Windows test is
-# tools/ui-windows-knob-over-cube-test.ps1.
+# In the Floating and the Docked layout.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-knob-over-cube-test.sh
@@ -155,7 +154,10 @@ knob_over_cube() {
 
 ui_start_display
 
-knob_over_cube "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  knob_over_cube "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   knob_over_cube "Docked" --chrome=docked
 fi

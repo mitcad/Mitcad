@@ -15,9 +15,6 @@
 #   4. An orbit (Shift + middle drag): the navigation's line counts the
 #      sketch overlay's paints as a widget over the view and names the
 #      widget (sketchOverlay) among the widgets repainted.
-# Run by tools/ui-paint-layer-fallback-test.sh (Linux, both modes),
-# tools/ui-windows-paint-layer-fallback-test.ps1 (Windows) and
-# tools/ui-macos-paint-layer-fallback-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 

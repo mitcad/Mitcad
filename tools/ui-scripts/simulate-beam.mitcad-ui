@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Simulate workspace's beams and shells (mitcad#3280, app/COMMANDS.md "The
 # Simulate workspace: beams and shells"), the input script of
-# tools/ui-simulate-beam-test.sh and tools/ui-windows-simulate-beam-test.ps1,
-# on tools/ui-scripts/simulate-beam.json (a 300 mm column and the material
-# Shop steel with its elastic values and density):
+# tools/ui-simulate-beam-test.sh, on tools/ui-scripts/simulate-beam.json (a 300
+# mm column and the material Shop steel with its elastic values and density):
 #
 #   1. New Study of the column: Static1;
 #   2. Beam or Shell: the column picked in the Browser, modelled as a beam;

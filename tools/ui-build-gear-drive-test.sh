@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/build-gear-drive-planetary.mitcad-ui tools/ui-scripts/build-gear-drive-train.mitcad-ui
 # check-all sources: tools/ui-scripts/build-gear-drive-rack.mitcad-ui
 # Gear Drive (mitcad#2608, mitcad#2827, mitcad#2932) through the real UI, a shared input script per
-# type (tools/ui-scripts/build-gear-drive-<type>.mitcad-ui, also run by
-# tools/ui-windows-build-gear-drive-test.ps1 and
-# tools/ui-macos-build-gear-drive-test.sh) on a design of one shaft made
-# here by mitcad-cli: each drive placed on the shaft's axis by Place On, its
-# ratios in the note, a set that cannot be made refused in words, OK making
-# it in one undo step; the planetary set also opened again from its selected
-# sun and changed in place to other teeth; the worm drive and the crown
-# drive made in a housing.
+# type (tools/ui-scripts/build-gear-drive-<type>.mitcad-ui) on a design of one
+# shaft made here by mitcad-cli: each drive placed on the shaft's axis by Place
+# On, its ratios in the note, a set that cannot be made refused in words, OK
+# making it in one undo step; the planetary set also opened again from its
+# selected sun and changed in place to other teeth; the worm drive and the
+# crown drive made in a housing.
 #
 # One start for three types: their scripts one after the other, each drive
 # undone before the next one's panel opens, from its defaults, on the shaft
@@ -32,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 GEAR_DRIVES=${GEAR_DRIVES:-planetary train rack}
-work=$(mktemp -d "$root/build/ui-build-gear-drive.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-gear-drive.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 # The design: one shaft.

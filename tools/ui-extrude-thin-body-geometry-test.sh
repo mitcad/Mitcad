@@ -6,13 +6,11 @@
 # check-all sources: tools/cli
 # Thin Extrude of body geometry (mitcad#3535) through the real UI, the
 # shared input script tools/ui-scripts/extrude-thin-body-geometry.mitcad-ui
-# (also run by app.ui-windows-extrude-thin-body-geometry and
-# app.ui-macos-extrude-thin-body-geometry) on a design that mitcad-cli
-# makes (tools/ui-scripts/extrude-thin-body-geometry.json): two blocks. A
-# top face picked with Type Extrude stays in Profiles when Type becomes
-# Thin Extrude, and OK joins the walls around it; two edges of the other
-# block's top picked with Thin Extrude show the distance arrow, and OK adds
-# the wall along them.
+# on a design that mitcad-cli makes
+# (tools/ui-scripts/extrude-thin-body-geometry.json): two blocks. A top face
+# picked with Type Extrude stays in Profiles when Type becomes Thin Extrude,
+# and OK joins the walls around it; two edges of the other block's top picked
+# with Thin Extrude show the distance arrow, and OK adds the wall along them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-thin-body-geometry-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-thin-body-geometry.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-thin-body-geometry.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-thin-body-geometry.mitcad-ui

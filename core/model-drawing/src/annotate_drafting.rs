@@ -55,6 +55,7 @@ fn words(value: &DimValue) -> ValueText {
         lower: value.lower.clone(),
         brackets: false,
         after: value.after.clone(),
+        outline: false,
     }
 }
 

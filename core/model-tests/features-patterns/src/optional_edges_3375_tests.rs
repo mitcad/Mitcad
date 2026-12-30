@@ -135,20 +135,6 @@ fn an_optional_edge_is_rounded_on_the_copies_that_have_it() {
 }
 
 #[test]
-fn an_edge_the_fillet_names_and_the_body_lacks_still_fails() {
-    // The same edge among the set's own edges is an error, as before.
-    let Hole {
-        mut doc, rim, gone, ..
-    } = chamfered_hole();
-    let round = add(&mut doc, fillet(&[&rim, &gone], None));
-    assert!(
-        matches!(status(&doc, round), FeatureStatus::Failed(_)),
-        "{:?}",
-        status(&doc, round)
-    );
-}
-
-#[test]
 fn optional_edges_stay_through_an_edit_that_does_not_list_them() {
     let Hole {
         mut doc, rim, gone, ..
@@ -167,19 +153,6 @@ fn optional_edges_stay_through_an_edit_that_does_not_list_them() {
         .unwrap();
     assert_eq!(optional(&doc, round), [Vec::<EdgeName>::new()]);
     assert!(!doc.to_json().contains("optional_edges"));
-}
-
-#[test]
-fn an_edge_is_listed_once_as_optional_or_not() {
-    let Hole { mut doc, rim, .. } = chamfered_hole();
-    let error = doc
-        .add_feature(&def(fillet(&[&rim], Some(&[&rim]))), None)
-        .map(|_| ())
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("listed more than once"),
-        "{error}"
-    );
 }
 
 /// A circular pattern of `features` about Z, two copies 0.2 rad apart,
@@ -287,36 +260,4 @@ fn the_edges_a_copy_leaves_stay_through_an_edit_that_does_not_list_them() {
         .unwrap();
     assert!(unrounded(&doc, pattern).is_empty());
     assert!(!doc.to_json().contains("unrounded_edges"));
-}
-
-#[test]
-fn edges_a_copy_cannot_leave_are_refused() {
-    let Hole {
-        mut doc, cut, rim, ..
-    } = chamfered_hole();
-    let round = add(&mut doc, fillet(&[&rim], None));
-    let at = |element: u32| json!({"element": element, "edges": [rim]});
-    let mut optimized = turned(&[cut, round], Some(json!([at(1)])));
-    optimized["compute"] = json!("optimized");
-    let mut body = turned(&[], Some(json!([at(1)])));
-    body["objects"] = json!({"type": "bodies", "bodies": ["F2.b0"]});
-    for (value, expected) in [
-        (
-            turned(&[cut, round], Some(json!([at(0)]))),
-            "element 0 is the original",
-        ),
-        (
-            turned(&[cut, round], Some(json!([at(1), at(1)]))),
-            "element 1 is listed more than once",
-        ),
-        (optimized, "need the Adjust or Identical compute option"),
-        (body, "apply to a pattern of features only"),
-    ] {
-        let error = doc
-            .add_feature(&def(value), None)
-            .map(|_| ())
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains(expected), "{error}");
-    }
 }

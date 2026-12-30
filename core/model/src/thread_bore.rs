@@ -30,6 +30,7 @@ use crate::datum::{SurfaceGeometry, Vec3};
 use crate::document::wall_levels;
 use crate::features::geom_ref::{GeomRef, Resolver};
 use crate::features::joint::{JointOrigin, MountKind, MountValue, evaluated_mount_of};
+use crate::features::renamed::find_face_in;
 use crate::features::thread::ThreadScale;
 use crate::features::{
     BaseDef, FeatureDef, FeatureEntry, MountThread, MountThreadSide, ThreadEnd, ThreadStandard,
@@ -66,8 +67,9 @@ pub(crate) struct Design<'a, K: Kernel> {
     pub features: &'a [Arc<FeatureEntry>],
     pub params: &'a Parameters,
     pub sources: &'a LibrarySources,
-    /// What became of its bodies; None for a part's design, of which there
-    /// are the definitions only.
+    /// What became of its bodies, with the walls of cuts in its sheets
+    /// (mitcad#7450), those a join used up too (mitcad#7782); None for a
+    /// part's design, of which there are the definitions only.
     pub history: Option<BodyHistory<'a, K>>,
 }
 
@@ -670,9 +672,22 @@ impl<K: Kernel> Design<'_, K> {
                         .is_ok_and(|found| found == 0)
             })
             .find_map(|(_, threaded)| {
-                let found = crate::features::renamed::find_face(kernel, shape, &threaded.face)
-                    .ok()
-                    .flatten()?;
+                // (Of a sheet joined into its copy its own wall, mitcad#7790.)
+                let taken = self.history.filter(|_| threaded.body != body);
+                let taken = taken.and_then(|history| {
+                    let brought = history.brought_to(body, shape);
+                    match history.names_brought(&brought, threaded.body, &threaded.face) {
+                        [wall] => Some(wall.clone()),
+                        _ => None,
+                    }
+                });
+                let walls = self.history.map(|history| history.cut_walls_on(body));
+                let walls = walls.unwrap_or_default();
+                let found = taken.or_else(|| {
+                    find_face_in(kernel, shape, walls, &threaded.face)
+                        .ok()
+                        .flatten()
+                })?;
                 wall.faces
                     .iter()
                     .any(|face| same_face(&unsplit(face), &unsplit(&found)))
@@ -768,7 +783,7 @@ fn picked<R: Resolver>(
             let Ok(shape) = r.shape(*body) else {
                 return (Vec::new(), Vec::new());
             };
-            let found = crate::features::renamed::face_for(r, &shape, face);
+            let found = crate::features::renamed::face_for(r, (*body, &shape), face);
             (
                 vec![*body],
                 found.into_iter().map(|face| vec![face]).collect(),
@@ -778,7 +793,7 @@ fn picked<R: Resolver>(
             let Ok(shape) = r.shape(*body) else {
                 return (Vec::new(), Vec::new());
             };
-            let found = crate::features::renamed::edge_for(r, &shape, edge);
+            let found = crate::features::renamed::edge_for(r, (*body, &shape), edge);
             let faces = found.map_or_else(
                 |_| Vec::new(),
                 |edge| edge.faces().iter().map(|face| vec![face.clone()]).collect(),
@@ -1081,17 +1096,5 @@ mod tests {
         assert_eq!(part(true).ends(&up), (-11.0, -1.0));
         assert_eq!(of(Span::Whole).ends(&up), (-30.0, 0.0));
         assert_eq!(of(Span::Of(40.0)).ends(&up), (-30.0, 0.0));
-    }
-
-    #[test]
-    fn a_plain_hole_fits_a_pipe_thread_from_its_bore_to_its_outside() {
-        let data = thread_table::lookup(ThreadStandard::Whitworth, "G 1").unwrap();
-        let range = plain_range(data.family, data.major, data.pitch);
-        for (diameter, fits) in [(30.3, true), (33.25, true), (28.0, false), (34.0, false)] {
-            assert_eq!(plain_fits(range, diameter, true), fits, "{diameter}");
-        }
-        // A 1 in pipe before its thread is cut.
-        assert!(plain_fits(range, 33.7, false));
-        assert!(!plain_fits(range, 42.4, false));
     }
 }

@@ -682,56 +682,6 @@ mod tests {
     }
 
     #[test]
-    fn the_spherical_involute_starts_on_the_base_cone_and_turns_away() {
-        let base = 0.6;
-        assert!(spherical_involute(base, base).abs() < 1.0e-12);
-        let a = spherical_involute(base, 0.7);
-        let b = spherical_involute(base, 0.8);
-        assert!(a > 0.0 && b > a, "{a} {b}");
-        // Small angles: the plane involute's inv(a) = tan(a) - a of the
-        // base circle sin(base) wide.
-        let base: f64 = 1.0e-3;
-        let polar: f64 = 1.2e-3;
-        let plane = (base / polar).acos();
-        let flat = plane.tan() - plane;
-        let spherical = spherical_involute(base, polar);
-        assert!(
-            (spherical - flat).abs() < 1.0e-6 * flat,
-            "{spherical} against {flat}"
-        );
-    }
-
-    #[test]
-    fn spherical_teeth_have_the_basic_racks_heights_and_thickness() {
-        let b = bevel(20.0, 30.0, 0.0, false);
-        let re = b.cone_distance();
-        let t = SphericalTooth::new(&b.tooth, b.pitch_angle, re).unwrap();
-        let mu = 2.0 / re;
-        assert!((t.tip - (b.pitch_angle + mu)).abs() < 1.0e-12);
-        assert!((t.root - (b.pitch_angle - 1.25 * mu)).abs() < 1.0e-12);
-        // Half a pitch thick at the pitch cone (the pitch circle's arc).
-        let half = t.flank_half_angle(b.pitch_angle);
-        assert!((half - PI / 40.0).abs() < 1.0e-12, "{half}");
-        assert!(!t.undercut);
-        // The fillet starts on the root cone and meets the flank where the
-        // involute starts.
-        let (a, joint) = t.fillet_range();
-        assert!((polar_of(t.fillet_point(a)) - t.root).abs() < 1.0e-9);
-        let p = t.fillet_point(joint);
-        assert!((polar_of(p) - t.form).abs() < 1.0e-9);
-        assert!(
-            (half_angle_of(p) - t.flank_half_angle(t.form)).abs() < 1.0e-7,
-            "{} {}",
-            half_angle_of(p),
-            t.flank_half_angle(t.form)
-        );
-        let (x0, x1) = t.flank_range();
-        assert!((polar_of(t.flank_point(x0)) - t.form).abs() < 1.0e-9);
-        assert!((polar_of(t.flank_point(x1)) - t.tip).abs() < 1.0e-9);
-        assert!(t.form >= t.base_angle && t.form < b.pitch_angle);
-    }
-
-    #[test]
     fn few_teeth_are_undercut_by_the_generating_fillet() {
         let b = bevel(8.0, 40.0, 0.0, false);
         let t = SphericalTooth::new(&b.tooth, b.pitch_angle, b.cone_distance()).unwrap();

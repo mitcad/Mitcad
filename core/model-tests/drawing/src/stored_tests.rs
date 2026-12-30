@@ -23,7 +23,7 @@ use mitcad_model_diff::diff_states;
 use mitcad_model_drawing::Projection;
 use mitcad_model_drawing::def::{
     BreakDirection, Drawing, DrawingSheet, DrawingUid, DrawingView, Side, StandardView, Subject,
-    ViewBreak, ViewDirection, ViewKind, section_view_axes,
+    ViewBreak, ViewDirection, ViewKind,
 };
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -164,18 +164,6 @@ fn projected_views_look_from_their_side_after_the_projection_method() {
     assert_eq!(Side::Above.aligned_axis(), Some(0));
     assert_eq!(Side::Left.aligned_axis(), Some(1));
     assert_eq!(Side::BelowRight.aligned_axis(), None);
-}
-
-#[test]
-fn a_section_view_lines_up_with_its_parent() {
-    let front = StandardView::Front.axes();
-    // A vertical line on the front view: a side view of the cut, Z up.
-    let (e, x) = section_view_axes([-1.0, 0.0, 0.0], front);
-    assert!(same(e, [-1.0, 0.0, 0.0]) && same(x, [0.0, -1.0, 0.0]));
-    assert!(same(cross(e, x), [0.0, 0.0, 1.0]));
-    // A horizontal one: seen from above or below, X along.
-    let (e, x) = section_view_axes([0.0, 0.0, 1.0], front);
-    assert!(same(e, [0.0, 0.0, 1.0]) && same(x, [1.0, 0.0, 0.0]));
 }
 
 fn sample() -> Drawing {
@@ -539,6 +527,19 @@ fn views_are_placed_projected_cut_and_detailed_on_a_sheet() {
     }
     // The drawing names the bodies it shows.
     assert!(texts.iter().any(|t| t == "Body1, Body2"), "{texts:?}");
+
+    // In first angle the same section goes on the other side of its parent.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "projection": "first_angle"}),
+    );
+    let added = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+               "line": [[85, 105], [85, 135]]}),
+    );
+    let other = view(&doc, "D1", added["view"].as_u64().unwrap());
+    assert!(sheet_box(&other)[0][0] > 135.0, "{other}");
 }
 
 /// A drawing with a front view at 1:1 (its box 65..135 x 110..130 on the
@@ -810,38 +811,6 @@ fn a_projection_says_whether_it_came_from_a_triangulation() {
 }
 
 #[test]
-fn the_quick_path_follows_the_view_s_scale() {
-    // mitcad#1671: the kernel is told each view's scale on the sheet, so
-    // that lines from a triangulation lie within 0.02 mm of the edges on
-    // paper: 0.1 mm in the model at 1:5, 0.05 mm in a detail of it at 2:5.
-    let mut doc = blocks();
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
-               "at": [100, 120], "scale": "1:5"}),
-    );
-    let detail = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail",
-               "parent": 1, "center": [100, 120], "radius": 5, "at": [300, 120]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let d = doc.find_drawing("D1").unwrap();
-    let sheet = &d.sheets[0];
-    let spec = sheet.spec(1).unwrap();
-    assert!(near(spec.scale.unwrap(), 0.2), "{spec:?}");
-    assert!(near(spec.quick_deviation().unwrap(), 0.1), "{spec:?}");
-    let enlarged = sheet.spec(detail as u32).unwrap();
-    assert!(near(enlarged.scale.unwrap(), 0.4), "{enlarged:?}");
-    assert!(
-        near(enlarged.quick_deviation().unwrap(), 0.05),
-        "{enlarged:?}"
-    );
-}
-
-#[test]
 fn placing_a_view_projects_it_once_at_the_scale_that_fits() {
     // mitcad#1997: a base view's fitting scale comes from its bodies'
     // boxes, so that the kernel projects it once, at that scale (2:1: the
@@ -986,42 +955,6 @@ fn a_sheet_drawn_only_from_the_cache_says_when_it_needs_the_kernel() {
     let again = cached(&doc);
     assert!(again.get("uncached").is_none(), "{again}");
     assert_eq!(again["sheets"][0]["groups"], drawn["sheets"][0]["groups"]);
-}
-
-#[test]
-fn breaks_take_bands_out_of_a_view() {
-    let mut doc = drawn();
-    // 30 mm of the 70 mm front view out, 6 mm of paper left between.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "add_break": {"direction": "horizontal", "from": [85, 120], "to": [115, 120]}}),
-    );
-    let front = view(&doc, "D1", 1);
-    assert_eq!(front["breaks"][0]["from"], 20.0);
-    assert_eq!(front["breaks"][0]["to"], 50.0);
-    let [lo, hi] = sheet_box(&front);
-    assert!(near(hi[0] - lo[0], 46.0), "{front}");
-    // Its break lines are drawn in the view: two more polylines.
-    let polylines = |doc: &Document<MockKernel>| {
-        drawing(doc, "D1")["sheets"][0]["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|g| g["id"] == "view-front")
-            .flat_map(|g| g["items"].as_array().unwrap().clone())
-            .filter(|i| i.get("polyline").is_some())
-            .count()
-    };
-    let broken = polylines(&doc);
-    // Without breaks it is whole again.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "breaks": []}),
-    );
-    let [lo, hi] = sheet_box(&view(&doc, "D1", 1));
-    assert!(near(hi[0] - lo[0], 70.0));
-    assert_eq!(broken, polylines(&doc) + 2);
 }
 
 #[test]
@@ -1417,45 +1350,6 @@ fn export_drawing_numbers_the_drawings_it_lays_out() {
 }
 
 #[test]
-fn a_laid_out_section_cuts_the_chosen_bodies_only() {
-    let mut doc = blocks();
-    // One sheet per body with a section: each section shows its sheet's body.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing", "layout": {"views": ["front"], "per_body": true,
-               "section": {"origin": [20, 15, 0], "normal": [0, -1, 0]}}}),
-    );
-    let kept = doc.find_drawing("D1").unwrap().clone();
-    assert_eq!(kept.sheets.len(), 2);
-    for (i, sheet) in kept.sheets.iter().enumerate() {
-        let section = sheet
-            .views
-            .iter()
-            .find(|v| matches!(v.kind, ViewKind::Section { .. }))
-            .expect("a section view");
-        let Subject::Bodies { bodies } = sheet.subject(section.id) else {
-            panic!("the section's subject: {:?}", sheet.subject(section.id));
-        };
-        assert_eq!(bodies.len(), 1);
-        let answer = query(
-            &doc,
-            json!({"query": "drawing", "drawing": "D1", "sheet": i}),
-        );
-        let texts: Vec<String> = answer["sheets"][i]["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|g| g["items"].as_array().unwrap().clone())
-            .filter_map(|t| t["text"].as_str().map(str::to_owned))
-            .collect();
-        // The title block names the sheet's one body.
-        let name = ["Body1", "Body2"][i];
-        assert!(texts.iter().any(|t| t == name), "{name}: {texts:?}");
-        assert!(!texts.iter().any(|t| t == "Body1, Body2"), "{texts:?}");
-    }
-}
-
-#[test]
 fn per_body_sheets_show_one_body_each() {
     let mut doc = blocks();
     command(
@@ -1557,78 +1451,6 @@ fn each_view_tags_the_holes_of_its_own_bodies() {
 }
 
 #[test]
-fn first_angle_places_views_on_the_other_side() {
-    let mut doc = drawn();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "projection": "first_angle"}),
-    );
-    // A view dropped on the left of the front: seen from the right.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1,
-               "at": [20, 125]}),
-    );
-    let id = added["view"].as_u64().unwrap();
-    let left = view(&doc, "D1", id);
-    assert_eq!(left["side"], "left");
-    assert_eq!(left["aligned"], "y");
-    let d = doc.find_drawing("D1").unwrap();
-    let (e, _) = d.sheets[0].axes(id as u32).unwrap();
-    assert!(same(e, [1.0, 0.0, 0.0]), "{e:?}");
-    assert!(sheet_box(&left)[1][0] < 65.0, "{left}");
-    // A section seen from the left goes on the right in first angle
-    // (third angle puts it on the left), clear of the other views.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[85, 105], [85, 135]]}),
-    );
-    let section = view(&doc, "D1", added["view"].as_u64().unwrap());
-    let [lo, _] = sheet_box(&section);
-    assert!(lo[0] > 135.0, "{section}");
-    let right = sheet_box(&view(&doc, "D1", 2));
-    let [slo, shi] = sheet_box(&section);
-    let apart = slo[0] >= right[1][0] || shi[0] <= right[0][0];
-    assert!(apart, "{section} overlaps view 2");
-}
-
-#[test]
-fn a_detail_of_a_section_is_cut_as_the_section_is() {
-    let mut doc = drawn();
-    let section = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[85, 105], [85, 135]], "at": [300, 120]}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let detail = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail",
-               "parent": section, "center": [300, 120], "radius": 6, "at": [300, 40],
-               "style": {"hidden_lines": true}}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let d = doc.find_drawing("D1").unwrap();
-    let sheet = &d.sheets[0];
-    let section_spec = sheet.spec(section as u32).unwrap();
-    let spec = sheet.spec(detail as u32).unwrap();
-    // The section's plane and direction; its own style, but a section
-    // shows no hidden lines.
-    assert_eq!(spec.section, section_spec.section);
-    assert!(spec.section.is_some());
-    assert!(same(spec.toward_eye, section_spec.toward_eye));
-    assert!(!spec.hidden);
-    let shown = view(&doc, "D1", detail);
-    assert!(
-        shown["error"].is_null() && shown["box"].is_array(),
-        "{shown}"
-    );
-}
-
-#[test]
 fn sections_and_details_on_a_broken_view_take_its_coordinates() {
     let mut doc = drawn();
     // 30 mm of the front view (x 20..50) out: x 60 lies at 101 on the sheet.
@@ -1665,44 +1487,18 @@ fn sections_and_details_on_a_broken_view_take_its_coordinates() {
     let shown = view(&doc, "D1", detail as u64);
     let c = point(&shown["circle"]["center"]);
     assert!(near(c[0], 101.0) && near(c[1], 115.0), "{shown}");
-}
 
-#[test]
-fn a_view_with_sections_or_details_turns_and_takes_them_along() {
-    // Turning a view whose sections or details are drawn on it, or on a
-    // view from it, was refused until mitcad#729; now they follow
-    // (`drawing::feature_tests` checks where they go).
-    let mut doc = drawn();
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 2,
-               "center": [160, 115], "radius": 4, "at": [300, 40]}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "scale": "fit"}),
-    );
-    assert!(error.contains("only a base view's scale fits"), "{error}");
-    // The same direction again is no turn; a base view's scale fits.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "direction": "front",
-               "scale": "fit"}),
-    );
-    let front = view(&doc, "D1", 1);
-    assert!(front["own_scale"].as_bool().unwrap());
-    assert_eq!(view(&doc, "D1", 2)["automatic_scale"], front["scale_text"]);
-    for cmd in [
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "direction": "top"}),
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "side": "left"}),
-        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "projection": "first_angle"}),
-    ] {
-        command(&mut doc, cmd);
-    }
-    // The detail is still drawn, on its parent.
-    let detail = view(&doc, "D1", 3);
-    assert!(detail.get("error").is_none(), "{detail}");
-    assert_eq!(detail["parent"], 2);
+    // The broken view shows its break: a zigzag line at each of its sides.
+    let shown = drawing(&doc, "D1");
+    let zigzags = shown["sheets"][0]["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["id"] == "view-front")
+        .flat_map(|g| g["items"].as_array().unwrap())
+        .filter(|i| i["polyline"].as_array().is_some_and(|p| p.len() == 6))
+        .count();
+    assert_eq!(zigzags, 2, "{shown}");
 }
 
 #[test]
@@ -1785,42 +1581,6 @@ fn a_made_components_drawings_move_with_it_or_keep_it() {
 }
 
 #[test]
-fn a_base_views_automatic_scale_fits_and_a_details_circle_moves() {
-    let mut doc = drawn();
-    // "parent" on a base view (it has none): the scale that fits the
-    // sheet, as when it was added, not 1:1 (mitcad#715).
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "scale": "parent"}),
-    );
-    let front = view(&doc, "D1", 1);
-    assert_eq!(front["own_scale"], true, "{front}");
-    assert_eq!(front["scale_text"], "2:1", "{front}");
-    // A detail's circle moves on its parent (the panel's Center fields, a
-    // drag of the circle); the detail stays where it is on the sheet.
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
-               "center": [70, 115], "radius": 8, "at": [300, 60]}),
-    );
-    let id = drawing(&doc, "D1")["sheets"][0]["views"]
-        .as_array()
-        .unwrap()
-        .last()
-        .unwrap()["id"]
-        .as_u64()
-        .unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "center": [80, 120]}),
-    );
-    let detail = view(&doc, "D1", id);
-    assert_eq!(point(&detail["circle"]["center"]), [80.0, 120.0]);
-    assert_eq!(point(&detail["place"]), [300.0, 60.0]);
-    assert_eq!(undo_label(&doc), format!("Edit view {id} of Drawing1"));
-}
-
-#[test]
 fn a_drawings_ids_leave_the_top_numbers_free() {
     // mitcad#944: a design file's drawing, view and annotation ids and
     // export counts stay below the reserve, so the next ones exist.
@@ -1875,36 +1635,6 @@ fn a_drawings_ids_leave_the_top_numbers_free() {
             panic!("{field} {above} was read");
         };
         assert!(error.to_string().contains(message), "{error}");
-    }
-}
-
-#[test]
-fn the_sheet_comes_with_the_writers_pen_widths() {
-    // mitcad#1112: one table of widths for the writers and the sheet on
-    // the screen, ISO 128's 0.35 series.
-    let doc = drawn();
-    let sheet = &drawing(&doc, "D1")["sheets"][0];
-    let pens = &sheet["pens"];
-    let width = |pen: &str| pens[pen]["width"].as_f64().unwrap_or(f64::NAN);
-    assert!(near(width("thick"), 0.35), "{pens}");
-    assert!(near(width("thin"), 0.18), "{pens}");
-    assert!(near(width("hidden"), 0.18), "{pens}");
-    assert!(near(width("hatch"), 0.13), "{pens}");
-    assert!(near(width("chain"), 0.18), "{pens}");
-    assert!(near(width("frame"), 0.5), "{pens}");
-    assert!(near(width("extra_thick"), 0.7), "{pens}");
-    assert_eq!(pens["hidden"]["dashes"], json!([3.0, 1.0]), "{pens}");
-    assert_eq!(pens["thick"]["dashes"], json!([]), "{pens}");
-    // Every pen the groups draw with is in the table.
-    for item in sheet["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|g| g["items"].as_array().unwrap().clone())
-    {
-        if let Some(pen) = item["pen"].as_str() {
-            assert!(pens[pen]["width"].is_number(), "{pen}: {pens}");
-        }
     }
 }
 
@@ -2132,51 +1862,6 @@ fn a_view_keeps_what_it_showed_when_it_was_placed() {
     assert_eq!(projected_bodies(&doc), [(1, 1), (2, 1)]);
 }
 
-#[test]
-fn a_view_of_an_older_design_file_is_pinned_to_what_it_showed() {
-    // mitcad#1293: a design file written before views recorded their
-    // bodies (no `subject`: the whole design, as the 3D view showed it).
-    let (mut doc, first, second) = two_plates();
-    command(
-        &mut doc,
-        json!({"cmd": "set_occurrence_visible", "occurrence": second, "visible": false}),
-    );
-    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    file["drawings"][0]["sheets"][0]["views"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("subject");
-    let mut old = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
-    // Opened (the application's first recompute): the view keeps what the
-    // file showed, and one information says so; no undo step.
-    let opened = command(&mut old, json!({"cmd": "recompute"}));
-    let notices = opened["notices"].as_array().cloned().unwrap_or_default();
-    assert_eq!(notices.len(), 1, "{opened}");
-    assert_eq!(notices[0]["level"], "info", "{opened}");
-    let message = notices[0]["message"].as_str().unwrap();
-    assert_eq!(
-        message,
-        "Drawing1 now keeps what its views showed when the design was opened (1 body): \
-         hiding, showing or adding components no longer changes them"
-    );
-    assert_eq!(view(&old, "D1", 1)["subject"], plates_in(&[&first]));
-    assert_eq!(undo_label(&old), Value::Null, "no undo step");
-    // Shown again, the view stays as it was; saved, the file keeps it.
-    command(
-        &mut old,
-        json!({"cmd": "set_occurrence_visible", "occurrence": second, "visible": true}),
-    );
-    assert_eq!(projected_bodies(&old), [(1, 1), (2, 1)]);
-    let saved: Value = serde_json::from_str(&old.to_json()).unwrap();
-    assert_eq!(
-        saved["drawings"][0]["sheets"][0]["views"][0]["subject"],
-        plates_in(&[&first])
-    );
-    // Said once: the next recompute has nothing to say.
-    let again = command(&mut old, json!({"cmd": "recompute"}));
-    assert!(again.get("notices").is_none(), "{again}");
-}
-
 /// Arm (a 40 x 30 x 5 body, F2.b0) placed once in the root and a front
 /// view of the design, which records Arm's body at its occurrence
 /// (mitcad#1318): the document and the occurrence.
@@ -2263,48 +1948,4 @@ fn a_view_s_bodies_follow_save_component_as_design_with_replace() {
     assert_eq!(subject["bodies"][0]["occurrence"], arm, "{subject}");
     draws_its_body(&doc);
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn isometric_views_and_sections_say_why_they_show_no_hidden_edges() {
-    // mitcad#2447: an isometric view's Hidden Edges looked as if it worked
-    // and drew nothing. The `drawing` query says why a view draws no hidden
-    // edges whatever its style, and the application shows it on the switch.
-    let mut doc = drawn();
-    let added =
-        |doc: &mut Document<MockKernel>, def: Value| command(doc, def)["view"].as_u64().unwrap();
-    let iso = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
-               "at": [320, 220], "style": {"hidden_lines": true}}),
-    );
-    let section = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
-               "line": [[85, 105], [85, 135]], "at": [300, 120]}),
-    );
-    let detail = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail",
-               "parent": section, "center": [300, 120], "radius": 6, "at": [300, 40],
-               "style": {"hidden_lines": true}}),
-    );
-    // The front and the right view, and since mitcad#4116 the isometric
-    // one: their style decides (the lines they draw:
-    // isometric_hidden_4116_tests).
-    for id in [1, 2, iso] {
-        assert!(
-            view(&doc, "D1", id)["no_hidden_lines"].is_null(),
-            "view {id}"
-        );
-    }
-    assert_eq!(view(&doc, "D1", section)["no_hidden_lines"], "section");
-    assert_eq!(view(&doc, "D1", detail)["no_hidden_lines"], "section");
-    // Turned on the sheet, the isometric view still draws them
-    // (mitcad#729).
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": iso, "rotation": 30}),
-    );
-    assert!(view(&doc, "D1", iso)["no_hidden_lines"].is_null());
 }

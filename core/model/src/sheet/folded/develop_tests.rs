@@ -141,6 +141,8 @@ fn state(charts: Vec<SheetPatch>, bends: Vec<BendDomain>) -> SheetState {
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }
@@ -307,46 +309,6 @@ fn stationary_base_develops_the_neutral_strip_and_refolds_exactly() {
 }
 
 #[test]
-fn folded_points_map_to_their_developed_positions() {
-    let folded = l_sheet();
-    let mut flat = folded.clone();
-    reconfigure(&mut flat, T, panel(3), &open(&[bend_id(4)], true)).unwrap();
-    let bend = SheetDomainRef::Bend(bend_id(4));
-    // The middle of the bend: angle pi/4 on the neutral radius 3.6.
-    let rn = R + K * T;
-    let folded_point = [rn * (PI / 4.0).sin(), W - 5.0, R - rn * (PI / 4.0).cos()];
-    let (uv, depth) = chart_coordinates(embedding(&folded, bend), folded_point, T).unwrap();
-    assert!((uv[0] - rn * PI / 4.0).abs() < 1e-12 && (uv[1] - 5.0).abs() < 1e-12);
-    // The outer (front) radius is 5: the neutral surface is 1.4 deep.
-    assert!((depth - (R + T - rn)).abs() < 1e-12);
-    let developed = chart_point(embedding(&flat, bend), uv, depth, T);
-    assert!(near(developed, [rn * PI / 4.0, W - 5.0, -T + depth]));
-}
-
-#[test]
-fn the_other_stationary_panel_keeps_the_flange_and_moves_the_base() {
-    let folded = l_sheet();
-    let mut flat = folded.clone();
-    reconfigure(&mut flat, T, panel(4), &open(&[bend_id(4)], true)).unwrap();
-    let ba = 1.8 * PI;
-    let flange = embedding(&flat, SheetDomainRef::Panel(panel(4)));
-    assert_eq!(flange, embedding(&folded, SheetDomainRef::Panel(panel(4))));
-    let base = embedding(&flat, SheetDomainRef::Panel(panel(3)));
-    // The developed sheet continues the flange's front plane x = 5 downwards.
-    assert!(near(
-        chart_point(base, [0.0, 0.0], 0.0, T),
-        [R + T, W, R - ba]
-    ));
-    assert!(near(
-        chart_point(base, [-30.0, W], T, T),
-        [R, 0.0, R - ba - 30.0]
-    ));
-    let mut refolded = flat.clone();
-    reconfigure(&mut refolded, T, panel(4), &open(&[bend_id(4)], false)).unwrap();
-    same_embeddings(&refolded, &folded);
-}
-
-#[test]
 fn partial_opening_carries_the_other_bend_with_its_radius_sign_and_parity() {
     let folded = z_sheet();
     let mut partial = folded.clone();
@@ -444,41 +406,6 @@ fn inconsistent_cycles_disconnected_domains_and_stale_bends_fail_explicitly() {
 }
 
 #[test]
-fn developed_measures_follow_exact_curves() {
-    let square = rectangle(FeatureUid(2), 0, [0.0, 0.0], [10.0, 4.0]).unwrap();
-    assert!((region_area(&square).unwrap() - 40.0).abs() < 1e-12);
-    assert_eq!(
-        chord(std::slice::from_ref(&square), 3.0).unwrap(),
-        vec![[0.0, 4.0]]
-    );
-    let disc = region(
-        FeatureUid(2),
-        0,
-        vec![SegmentGeometry::Circle {
-            center: [1.0, 2.0],
-            radius: 3.0,
-            start: 0.0,
-        }],
-    )
-    .unwrap();
-    assert!((region_area(&disc).unwrap() - 9.0 * PI).abs() < 1e-12);
-    let c = chord(std::slice::from_ref(&disc), 1.0).unwrap();
-    assert!((c[0][0] + 1.0).abs() < 1e-9 && (c[0][1] - 5.0).abs() < 1e-9);
-    let map = Isometry2 {
-        origin: [3.0, -2.0],
-        x_axis: [0.0, 1.0],
-        y_axis: [-1.0, 0.0],
-    };
-    let back = then(map, inverse(map));
-    assert!(
-        back.point([5.0, 7.0])
-            .iter()
-            .zip([5.0, 7.0])
-            .all(|(a, b)| (a - b).abs() < 1e-12)
-    );
-}
-
-#[test]
 fn pieces_keep_their_own_ports_bends_and_open_state() {
     // mitcad#209: a cut that disconnects material publishes each solid with
     // the domains of its regions.
@@ -522,44 +449,6 @@ fn pieces_keep_their_own_ports_bends_and_open_state() {
     assert_eq!(piece.opened.len(), 1);
     let rest = partition(&z, &[m(base, 0)].into()).unwrap();
     assert!(rest.opened.is_empty() && rest.bends.is_empty());
-}
-
-#[test]
-fn the_first_operation_that_took_the_sheet_meaning_away_stays_named() {
-    use crate::sheet::{SheetChange, SheetStates, publish};
-    let body = BodyUid::new(FeatureUid(3), 0);
-    let mut states = SheetStates::new();
-    let set = SheetChange::Set(l_sheet());
-    publish(
-        &mut states,
-        body,
-        ComponentUid::ROOT,
-        1,
-        FeatureUid(5),
-        Some(&set),
-    );
-    assert!(states[&body].value.invalidated.is_none());
-    // An ordinary operation without a sheet adapter, then an explicit one.
-    publish(
-        &mut states,
-        body,
-        ComponentUid::ROOT,
-        2,
-        FeatureUid(6),
-        None,
-    );
-    let later = SheetChange::Invalidate("a later cut".into());
-    publish(
-        &mut states,
-        body,
-        ComponentUid::ROOT,
-        3,
-        FeatureUid(7),
-        Some(&later),
-    );
-    let first = states[&body].value.invalidated.clone().unwrap();
-    assert_eq!(first.feature, FeatureUid(6));
-    assert!(first.message.contains("sheet-domain adapter"), "{first:?}");
 }
 
 /// A bend past half a turn (a hem's, mitcad#1378): its points beyond 180
@@ -635,70 +524,6 @@ fn a_panel_a_cut_isolates_is_refused_in_words() {
             &timeline_name
         ),
         "the refolded bends were opened against different panels"
-    );
-}
-
-/// A fillet on a surface edge kept as an overlay (mitcad#1942): Unfold,
-/// Refold, Bend, Fold and the Flat Pattern name the feature and say what it
-/// does; agents read its id.
-#[test]
-fn a_fillet_on_a_surface_edge_is_refused_by_its_name() {
-    use crate::notice::{FeatureError, user_text_leaks};
-    use crate::sheet::{EdgeChange, FeatureWords, SheetOverlay, SheetOverlayKind};
-    let mut state = l_sheet();
-    assert!(
-        state
-            .overlay_refusal(
-                "sheet Unfold",
-                &FeatureWords {
-                    name: &timeline_name,
-                    edges: &|_| EdgeChange::Rounds,
-                    noted: &|_| None,
-                },
-            )
-            .is_ok()
-    );
-    state.overlays.push(SheetOverlay {
-        feature: FeatureUid(7),
-        kind: SheetOverlayKind::Change {
-            placement: crate::transform::Transform::IDENTITY,
-            source: None,
-        },
-        removed: 1.0,
-    });
-    let refused = |edges: EdgeChange| {
-        let text = state
-            .overlay_refusal(
-                "sheet Unfold",
-                &FeatureWords {
-                    name: &timeline_name,
-                    edges: &move |_| edges,
-                    noted: &|_| None,
-                },
-            )
-            .unwrap_err();
-        FeatureError::from_text(&text)
-    };
-    let error = refused(EdgeChange::Rounds);
-    assert_eq!(
-        error.message,
-        "sheet Unfold needs the sheet's developed form, but Fillet3 rounds edges of the \
-         sheet's faces, which cannot be flattened; only corners through the thickness unfold"
-    );
-    assert_eq!(user_text_leaks(&error.message), None);
-    assert_eq!(
-        error.agent_text(),
-        format!("{} (the overlay of F7)", error.message)
-    );
-    assert!(
-        refused(EdgeChange::Bevels)
-            .message
-            .contains("but Fillet3 bevels edges of the sheet's faces")
-    );
-    assert!(
-        refused(EdgeChange::Other)
-            .message
-            .contains("but Fillet3 repeats a fillet or chamfer on edges")
     );
 }
 

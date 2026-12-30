@@ -32,7 +32,7 @@ UI_APP=${UI_APP:-$(cd "$here/.." && pwd)/build/dev/app/mitcad}
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-wood-textures.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-wood-textures.XXXXXX") || exit 2
 PICTURES=${UI_PICTURES:-$ROOT/build/ui-wood-textures-pictures}
 mkdir -p "$PICTURES"
 FILE=$WORK/cabinet.mitcad

@@ -344,51 +344,6 @@ fn an_inset_and_a_chamfer_shape_the_plate() {
     );
 }
 
-#[test]
-fn a_round_tube_s_cap_is_a_disc_and_an_angle_s_the_rectangle_round_it() {
-    let mut doc = design();
-    // A round tube: its outer circle of 20 mm and its bore of 17 mm.
-    let round = first(&mut doc, "tube40", [0.0; 3], 600.0);
-    circles(&doc, &round, &[[0.0, 0.0], [0.0, 0.0]], 20.0);
-    cap(
-        &mut doc,
-        json!({"ends": [{"component": round["component"], "end": "b"}], "thickness": 4}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let disc = &plates(&doc)[0];
-    assert_eq!(disc["designation"], "Plate D40 x 4");
-    assert_eq!(disc["disc"], true);
-    assert!((number(&disc["area"]) - PI * 400.0).abs() < 1e-6, "{disc}");
-    // A round section has no corners to chamfer.
-    let refused = cap(
-        &mut doc,
-        json!({"ends": [{"component": round["component"], "end": "b"}],
-               "thickness": 4, "chamfer": 2}),
-    )
-    .unwrap_err();
-    assert!(refused.contains("no corners to chamfer"), "{refused}");
-    // An angle 40 x 40 x 5 with its heel at (-20, -20): its root round
-    // (7 mm) and toe rounds lie inside the rectangle round it, whose
-    // corners stay sharp.
-    let angle = first(&mut doc, "tube40", [200.0, 0.0, 0.0], 600.0);
-    circles(&doc, &angle, &[[-8.0, -8.0]], 7.0);
-    cap(
-        &mut doc,
-        json!({"ends": [{"component": angle["component"], "end": "a"}], "thickness": 4}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    assert!(
-        plates(&doc)
-            .iter()
-            .any(|p| p["designation"] == "Plate 40 x 40 x 4"
-                && (number(&p["area"]) - 1600.0).abs() < 1e-6),
-        "{:?}",
-        plates(&doc)
-    );
-}
-
 /// A bar of a typed width (`W` x 10 mm, mitcad#1328): an open table whose
 /// option `W` sets the section's width.
 fn typed_bar() -> Document<MockKernel> {

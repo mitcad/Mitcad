@@ -194,6 +194,29 @@ fn a_mixed_delete_tells_what_goes_and_what_stays_before_it_runs() {
     assert_eq!(kept(used)["component_name"], "User", "{plan}");
     assert_eq!(doc.undo_depth(), depth);
 
+    // The set of a Delete (mitcad#7845) says the same of the features, and
+    // keeps a component inside the linked one beside them; the command
+    // deletes nothing of a set with something that stays.
+    let inside = doc.assembly().occurrences_of(bracket).next().unwrap().uid;
+    let set = query(
+        &doc,
+        json!({"query": "delete_set_plan", "features": selected, "components": [inside]}),
+    );
+    assert_eq!(names(&set["delete"]), ["First", "Second"], "{set}");
+    assert_eq!(names(&set["along"]), ["Both"], "{set}");
+    assert_eq!(set["along"][0]["why"], "dependent", "{set}");
+    let stays = set["keep"].as_array().unwrap();
+    assert_eq!(stays.len(), 5, "{set}");
+    let kept_component = stays.iter().find(|k| k["occurrence"].is_string()).unwrap();
+    assert_eq!(kept_component["reason"], "linked", "{set}");
+    assert_eq!(kept_component["component_name"], "sub", "{set}");
+    let was = doc.to_json();
+    let refused = doc.command(
+        &json!({"cmd": "delete_set", "features": [first], "components": [inside]}).to_string(),
+    );
+    assert!(refused.is_err());
+    assert_eq!(doc.to_json(), was);
+
     // What the plan lets go is what the model deletes, and the model still
     // refuses what stays.
     for uid in [both, second, first] {

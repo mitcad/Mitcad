@@ -6,14 +6,13 @@
 # check-all sources: tools/ui-scripts/drawing-home-title-block.mitcad-ui tools/ui-scripts/drawing-title-block-sheets.json
 # A drawing left while its title block is edited with changes (mitcad#6417,
 # GitHub mitcad/Mitcad#1890) through the real UI, the shared input script
-# tools/ui-scripts/drawing-home-title-block.mitcad-ui (also run by
-# tools/ui-windows-drawing-home-title-block-test.ps1) on a design that
+# tools/ui-scripts/drawing-home-title-block.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/drawing-title-block-sheets.json), in the
 # Floating and the Docked layout, which put the panels away in ways of their
 # own: Home, the commands that show the Start page, a command of the 3D view,
-# another workspace and Close Drawing ask first; Keep Editing leaves the
-# editor on with the change, Discard Changes goes on; an unchanged title
-# block is not asked about.
+# another workspace and Close Drawing ask first; Keep Editing leaves the editor
+# on with the change, Discard Changes goes on; an unchanged title block is not
+# asked about.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-home-title-block-test.sh

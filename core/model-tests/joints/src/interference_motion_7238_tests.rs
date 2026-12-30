@@ -378,6 +378,35 @@ fn a_touch_from_the_start_is_no_collision_and_told_where_it_cannot_be_ruled_out(
     assert!(answer.get("least").is_none(), "{answer}");
 }
 
+/// How many overlaps and distances the kernel computed for `asked`.
+fn computed(doc: &Document<MockKernel>, asked: Value) -> (Value, [usize; 2]) {
+    let made = || ["interferences", "measure_between"].map(|call| doc.kernel().count(call));
+    let before = made();
+    let answer = query(doc, asked);
+    let after = made();
+    (answer, [after[0] - before[0], after[1] - before[1]])
+}
+
+#[test]
+fn bodies_that_slide_on_each_other_all_the_way_are_measured_once() {
+    let rig = rig();
+    rig.doc.kernel().lists_geometry.set(true);
+    let asked = json!({"query": "interference", "bodies": [rig.plate, rig.pin_body],
+                       "motion": slide(8.0)});
+    let (answer, made) = computed(&rig.doc, asked);
+    assert_eq!(answer["clear"], true, "{answer}");
+    assert_eq!(answer["touching"], 1);
+    assert_eq!(answer["unchecked"], json!([]));
+    assert_eq!(made, [1, 1]);
+    // From where it touches the wall the pin goes into it: found as ever.
+    let answer = rig.check(json!({"joint": "Joint1", "from": 10, "to": 40}));
+    let pair = &answer["pairs"][0];
+    assert_eq!(pair["kind"], "collides", "{answer}");
+    near(&pair["first"], 10.0, 0.05);
+    near(&pair["ranges"][0]["to"], 30.0, 0.05);
+    near(&pair["volume"], 500.0, 1.0);
+}
+
 #[test]
 fn an_overlap_from_the_start_is_listed_by_itself_until_it_grows() {
     let rig = rig();
@@ -437,7 +466,15 @@ fn an_accepted_overlap_is_no_collision_of_a_motion() {
         assert_eq!(row["accepted"]["id"], 1);
         assert_eq!(answer["accepted"].as_array().unwrap().len(), 1);
     }
-    assert_eq!(rig.check(from(20.0))["clear"], true);
+    // The overlaps the search computed are the ones judged (mitcad#7642):
+    // no more of them than without a record.
+    let (answer, judged) = computed(&rig.doc, rig.asked(from(20.0)));
+    assert_eq!(answer["clear"], true);
+    let mut without = accepted_at(20.0, json!({}));
+    without.doc.undo();
+    let (answer, searched) = computed(&without.doc, without.asked(from(20.0)));
+    assert!(answer.get("accepted").is_none(), "{answer}");
+    assert_eq!(judged[0], searched[0]);
     let text = rig
         .doc
         .analysis(&rig.asked(from(20.0)).to_string(), false)

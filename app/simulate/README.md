@@ -19,8 +19,8 @@ Design in the workspace selector's list, since mitcad#5712, a Simulate tab
 in the Design workspace before). Its entry in the selector's list reads
 "Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
 Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft ·
-Propeller · Pump · External Flow"; it opens on Static, or on the study type
-used last.
+Propeller · Pump · External Flow" (and "· Loudspeaker" with `--experimental`);
+it opens on Static, or on the study type used last.
 
 - **A tab per study type**: **Static**, **Modal**, **Buckling**,
   **Thermal**, **Thermal Stress**, **Nonlinear**, **Topology**, **Print
@@ -41,6 +41,16 @@ used last.
   Solve, Parameter Range) and **Results** (the type's Results, Keep Result,
   Compare Results, the report). No Materials, Supports, Loads, Contacts or
   Mesh: they have none.
+- **The loudspeaker study's tab** (mitcad#7998), only with `--experimental`
+  ([experimental.md](../../docs/experimental.md)): **Loudspeaker**
+  (`SIMULATE_LOUDSPEAKER`), the last one. **Study** (New Study, Drivers, Box,
+  Loudspeaker Settings, Design Parameters), **Crossover** (Crossover, Fit to
+  Target), **Solve** (Check, Solve, Parameter Range) and **Results**
+  (Loudspeaker Results, Keep Result, Compare Results, Save Response, the
+  report). No Materials, Contacts or Mesh: the walls take their bodies' own
+  materials and count as glued, and the study meshes by itself. Its Box
+  Response needs no solve
+  ([its notes](../command-notes/simulate-loudspeaker.md)).
 - **The fatigue study's tab** (mitcad#6150): **Fatigue**
   (`SIMULATE_FATIGUE`), after Nonlinear. **Study** (New Study, Load Cycles,
   Fatigue Settings), **Solve** and **Results**: the study repeats a static
@@ -74,8 +84,10 @@ where they differ.
 |---|---|---|
 | `SimulationLow`, `SimulationMid`, `SimulationHigh` | #2b4fa8 / #6f8fe0, #2aa7a7 / #4fc9c9, #8e24aa / #ce6fdd | Simulation results (mitcad#1335): a continuous scale from the lowest value (blue) through teal to the highest (violet), by the view's background, with the legend in the Results panel; none of the status hues, so a high stress never reads as an error. Show Mesh colors elements by their quality on the same scale (blue poor, violet regular) with the element edges in the bodies' `Edge`; the markers of the lowest and highest values are dots in `SimulationLow` and `SimulationHigh` (the worst elements' in `SimulationHigh`) with a label each (mitcad#3352). The surface shows the scale's colors as the legend has them, unlit, so that a place can be read off the legend; its sharp edges are drawn in `Edge` to keep its shape seen (mitcad#6074). What is not on the scale (an external flow's bodies with Flow speed, a topology study's shape) is lit. |
 | `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown, unless Results' Supports and Loads draws the supports and loads over it (mitcad#6728). With Preferences' Simulation Glyphs on Shaded they are lit cones and arrows in the same roles. |
-| `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' Color Scale **Green to Red** (mitcad#6728), from the lowest value to the highest, the same on either background; from red to green for a quantity whose low values are the bad ones, so that red is always the end to mind (mitcad#6725, `simulate::lowIsWorse`: a safety factor, a life, the lift left before the stall). Everything drawn on the scale takes its colors from `ResultsMesh::scaleColors`. An exception to the rule that the status hues say a status: the user chooses this scale, the legend with its values is always beside it, and no other part of the interface uses the roles. The default scale stays off the status hues. |
-| `SimulationThermal0` to `SimulationThermal4` | #1c1050, #7a1a8c, #d6404f, #f79a24, #fff2b3 | Results' Color Scale **Thermal** (mitcad#6728), as a thermal camera shows heat: lighter at every step from the lowest value to the highest, so that it reads without its hues. Its red and orange are an exception to the status hues' rule, as Green to Red's are. |
+| `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' **Traffic Palette** (mitcad#6728, key `green_to_red`), from the lowest value to the highest, the same on either background; from red to green for a quantity whose low values are the bad ones, so that red is always the end to mind (mitcad#6725, `simulate::lowIsWorse`: a safety factor, a life, the lift left before the stall). Everything drawn on the scale takes its colors from `ResultsMesh::scaleColors`. An exception to the rule that the status hues say a status: the user chooses this palette, the legend with its values is always beside it, and no other part of the interface uses the roles. The default palette stays off the status hues. |
+| `SimulationThermal0` to `SimulationThermal4` | #1c1050, #7a1a8c, #d6404f, #f79a24, #fff2b3 | Results' Palette **Thermal** (mitcad#6728), as a thermal camera shows heat: lighter at every step from the lowest value to the highest, so that it reads without its hues. Its red and orange are an exception to the status hues' rule, as the Traffic Palette's are. |
+| `SimulationRainbow0` to `SimulationRainbow4` | #2447d6, #22c1dc, #2fb344, #f2d22e, #d92b2b | Results' **Rainbow Palette** (mitcad#7830, key `rainbow`): blue, cyan, green, yellow, red from the lowest value to the highest, the same on either background. The same exception to the status hues' rule. |
+| `SimulationViridis0` to `SimulationViridis4` | #440154, #3b528b, #21918c, #5ec962, #fde725 | Results' **Purple to Yellow Palette** (mitcad#7830, key `viridis`), the published Viridis colors: lighter at every step, so that it reads without its hues; the same on either background. |
 | `SimulationMember` | #455a64 / #b0bec5 | A study's beams and shells among its glyphs (mitcad#4809): a beam's line between its ends and a shell's outline on its mid-surface, drawn wide in a blue gray over the body it stands for. Gray enough to read as none of the glyphs' hues nor a status hue; lighter on a dark view background; hidden with the other glyphs while results are shown. |
 
 **A flow study's picture** (mitcad#6074; `FlowScene.hpp`,
@@ -124,7 +136,7 @@ the navigation bar where that is there.
 
 A report's picture and its PDF and SVG (mitcad#6974, `ReportPicture.*`) draw the
 same cards and marks over the shape, the legend's with values between its ends,
-in the corner and at the size the user chose
+in the corner, at the size and in the orientation the user chose
 ([the note](../command-notes/simulate-report-pictures.md)).
 
 ## Tables in panels

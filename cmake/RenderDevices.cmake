@@ -1,15 +1,31 @@
 # SPDX-License-Identifier: MIT
 # The GPU devices of the releases' render worker (mitcad#202, mitcad#7165,
-# docs/rendering.md "Release builds"): whether a render prefix has the ones a
-# release must have, with what they need at run time. Included by
+# docs/rendering.md "Release builds"): which ones a release must have, and
+# whether a render prefix has what they need at run time. Included by
 # cmake/Render.cmake, and by the test tools/render-devices-gate-test.cmake,
-# which calls the function below.
+# which calls the functions below.
+
+# The devices a configure must find in the prefix, into `out_var`: those of
+# `required` (MITCAD_RENDER_REQUIRED_DEVICES) and, when it names CUDA, HIP and
+# ONEAPI too. CUDA there is what makes a configure a release's for Linux or
+# Windows on x86-64, and those ship all three; a release script that names
+# only CUDA cannot lose the others.
+function(mitcad_render_release_devices required out_var)
+  set(devices ${required})
+  if("CUDA" IN_LIST devices)
+    foreach(device HIP ONEAPI)
+      if(NOT device IN_LIST devices)
+        list(APPEND devices ${device})
+      endif()
+    endforeach()
+  endif()
+  set(${out_var} "${devices}" PARENT_SCOPE)
+endfunction()
 
 # Sets `out_var` to why a prefix with the `devices` (MITCAD_CYCLES_DEVICES),
 # the kernel files `kernels` (MITCAD_CYCLES_KERNELS) and oneAPI's libraries
 # `oneapi` (MITCAD_CYCLES_ONEAPI_RUNTIME) does not do for the `required`
-# devices (MITCAD_RENDER_REQUIRED_DEVICES, exactly those), else to an empty
-# string. Looks at the names only.
+# devices, else to an empty string. Looks at the names only.
 function(mitcad_render_devices_problem devices kernels oneapi required out_var)
   set(problem "")
   list(JOIN devices ", " found)

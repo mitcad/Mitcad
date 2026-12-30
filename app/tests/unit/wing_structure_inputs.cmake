@@ -5,6 +5,8 @@
 target_sources(test_app PRIVATE tests/wing_structure_inputs.cpp
                commands/WingStructureInputs.cpp commands/WingStructureInputs.hpp
                commands/WingStructureDefinition.cpp commands/WingStructureKeys.hpp
+               commands/WingStructureParts.cpp commands/WingStructureParts.hpp
+               commands/WingStructurePartsDefinition.cpp commands/WingStructureRows.hpp
                commands/AirfoilInputs.cpp commands/AirfoilInputs.hpp
                commands/AirfoilFamilies.cpp commands/AirfoilFamilies.hpp
                framework/EditedRows.cpp framework/EditedRows.hpp

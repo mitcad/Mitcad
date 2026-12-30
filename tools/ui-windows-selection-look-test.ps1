@@ -3,33 +3,30 @@
 # check-all sources: app/view/ViewController.cpp app/MainWindow.cpp app/MainWindowSelection.cpp
 # check-all sources: app/sketch/SketchOverlay.cpp app/sketch/PointMarkers.cpp app/framework/TestDriver.cpp tools/cli
 # The selection's look (mitcad#1803, GitHub mitcad/Mitcad#309) in the build
-# VM, as tools/ui-selection-look-test.sh on Linux: the shared steps
-# tools/ui-scripts/selection-look.mitcad-ui on the design that mitcad-cli
-# makes (tools/ui-scripts/selection-look.json), at device pixel ratio 1 and
-# 1.25 (QT_SCALE_FACTOR): a selected edge's highlight Selected line width's
-# logical pixels times the ratio wide, wider than a plain edge, in
+# VM: the shared steps tools/ui-scripts/selection-look.mitcad-ui on the design
+# that mitcad-cli makes (tools/ui-scripts/selection-look.json), at device pixel
+# ratio 1 and 1.25 (QT_SCALE_FACTOR): a selected edge's highlight Selected line
+# width's logical pixels times the ratio wide, wider than a plain edge, in
 # Preferences > Display > Selection color; a change of either draws the
 # selection anew, in the view and in sketch mode; Selected face color
 # (mitcad#4295) fills a selected face, its outline and a selected edge in
-# Selection color.
-# Not at ratio 2, as on Linux (a 1600 x 1000 logical screen there): session
-# 0's 1024 x 768 screen is 512 x 384 logical pixels at 2 and the window
-# 512 x 368, narrower than the Docked window's Browser and Command panel
-# alone (252 + 312 px at ratio 1, "View area 252 130 460 526"). The 3D view
-# was laid out left of the window ("Command edge at -147,208"), so the top
-# edge's pick place (the view's own, not clipped by the window) was outside
-# it: the click reached the main window, not the view, nothing was
-# selected and the run stopped at "Selected: 1 edge". At 1.25 the screen is
-# 819 x 614 logical pixels, the view about 255 px wide beside the docks,
-# and the ratio still not 1 (125 % is a common Windows display scale).
-# There the orientation cube's corner (190 px) takes most of the view's top
-# right, and since the design has its cylinder (mitcad#5422) the fit leaves
-# the block's top face at the cube's Pan control, under Sketch1's line: each
-# point a pick place tries on that face took the control or the line, and
-# step 4's click found no place ("no fresh point for face F1.b0/F1:top",
-# 0.93.0 Windows gate). At 1.25 the view is panned 10 % left and 8 % down
-# before step 4a, from a point below the corner and its controls
-# (Ui-StepsPannedBefore's drag starts beside the cube there).
+# Selection color. Not at ratio 2, as on Linux (a 1600 x 1000 logical screen
+# there): session 0's 1024 x 768 screen is 512 x 384 logical pixels at 2 and
+# the window 512 x 368, narrower than the Docked window's Browser and Command
+# panel alone (252 + 312 px at ratio 1, "View area 252 130 460 526"). The 3D
+# view was laid out left of the window ("Command edge at -147,208"), so the top
+# edge's pick place (the view's own, not clipped by the window) was outside it:
+# the click reached the main window, not the view, nothing was selected and the
+# run stopped at "Selected: 1 edge". At 1.25 the screen is 819 x 614 logical
+# pixels, the view about 255 px wide beside the docks, and the ratio still not
+# 1 (125 % is a common Windows display scale). There the orientation cube's
+# corner (190 px) takes most of the view's top right, and since the design has
+# its cylinder (mitcad#5422) the fit leaves the block's top face at the cube's
+# Pan control, under Sketch1's line: each point a pick place tries on that face
+# took the control or the line, and step 4's click found no place ("no fresh
+# point for face F1.b0/F1:top", 0.93.0 Windows gate). At 1.25 the view is
+# panned 10 % left and 8 % down before step 4a, from a point below the corner
+# and its controls (Ui-StepsPannedBefore's drag starts beside the cube there).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-selection-look-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

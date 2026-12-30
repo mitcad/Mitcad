@@ -8,6 +8,7 @@
 #include "WindowManager.hpp"
 #include "framework/CommandRegistry.hpp"
 
+#include <cstdint>
 #include <stdexcept>
 #include <utility>
 
@@ -349,6 +350,9 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   const bool inSketch = m_mode == Mode::Sketch;
   const QString sketchUid = inSketch ? editingSketchUid() : QString();
   const int depth = undoDepth();
+  // What the request has taken (mitcad#7909), for mcp_diagnose_dressups.
+  QElapsedTimer taken;
+  taken.start();
   QJsonArray results;
   QJsonArray times;
   qsizetype stopped = -1;
@@ -358,7 +362,51 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   // its entries was refused, as a refusal undoes the entries before it.
   QStringList succeeded;
   const QScopedValueRollback<QStringList*> held(m_heldResolves, array ? &succeeded : m_heldResolves);
+  // Nothing of an array stays once its entry `at` is refused: the entries
+  // before it are undone.
+  const auto refuseEntry = [&](qsizetype at, const QString& why) {
+    const int undone = mcpUndoTo(depth);
+    refuseWith(QStringLiteral("%1%2; the %3 step(s) of the entries before it were undone").arg(entryName(at), why).arg(undone),
+               {{QStringLiteral("entry"), static_cast<qint64>(at)},
+                {QStringLiteral("applied"), false},
+                {QStringLiteral("undone"), undone}});
+  };
+  // The entries before this one were asked about as a run already.
+  qsizetype oneByOne = 0;
   for (qsizetype i = 0; i < entries.size(); ++i) {
+    if (i < results.size()) {
+      continue; // set with the run before it
+    }
+    // Entries that only set parameters, with one rebuild where they can be
+    // (mitcad#7909); a sketch's session takes its own commands one by one.
+    if (array && !inSketch && i >= oneByOne) {
+      const QJsonObject run = parseObject(mcp_parameter_run(rustStr(listText), static_cast<std::size_t>(i)));
+      const qsizetype count = static_cast<qsizetype>(run.value(QStringLiteral("count")).toInteger());
+      if (count > 0) {
+        QJsonObject together;
+        QString why;
+        if (!mcpModelStep(run.value(QStringLiteral("command")).toObject(), &together, why)) {
+          refuseEntry(i + count - 1, why); // stopped in the rebuild, which follows the last
+        }
+        const QByteArray togetherText = compactJson(together);
+        const QJsonArray own = parseJson(mcp_parameter_run_results(rustStr(togetherText))).array();
+        if (own.size() == count) {
+          if (mcp_recomputed(rustStr(togetherText))) {
+            times.append(query({{QStringLiteral("query"), QStringLiteral("recompute_times")}}));
+          }
+          for (qsizetype k = 0; k < count; ++k) {
+            QJsonObject plain = entries[i + k];
+            plain.remove(QStringLiteral("as"));
+            resolved.append(plain);
+            results.append(own.at(k));
+            // What the entry put right, as if it had run alone (mitcad#3715).
+            resolveCommand(plain);
+          }
+          continue;
+        }
+        oneByOne = i + count;
+      }
+    }
     QJsonObject answer;
     QString reason;
     // The entry without its name, its references to the results of the
@@ -382,17 +430,16 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
     if (ran) {
       resolved.append(entry);
       ran = inSketch ? mcpSketchStep(entry, &answer, reason) : mcpModelStep(entry, &answer, reason);
+      if (ran && inSketch) {
+        // The sketch session ran it, not runCommand (mitcad#7729).
+        resolveCommand(entry);
+      }
     }
     if (!ran) {
       if (!array) {
         refuse(reason);
       }
-      // Nothing of the array stays: the entries before it are undone.
-      const int undone = mcpUndoTo(depth);
-      refuseWith(QStringLiteral("%1%2; the %3 step(s) of the entries before it were undone").arg(entryName(i), reason).arg(undone),
-                 {{QStringLiteral("entry"), static_cast<qint64>(i)},
-                  {QStringLiteral("applied"), false},
-                  {QStringLiteral("undone"), undone}});
+      refuseEntry(i, reason);
     }
     const QByteArray answerText = compactJson(answer);
     if (mcp_recomputed(rustStr(answerText))) {
@@ -472,7 +519,8 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   // previews (mitcad#1587); the answer as it was when that cannot be said.
   if (!inSketch && documentFreeNow()) {
     try {
-      result = parseObject(m_document->mcp_diagnose_dressups(rustStr(compactJson(result))));
+      result = parseObject(m_document->mcp_diagnose_dressups(rustStr(compactJson(result)),
+                                                             static_cast<std::uint64_t>(taken.elapsed())));
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("MCP: the failed fillet's edges were not tried one at a time: %1")
                                   .arg(logname::text(agentErrorText(error)));

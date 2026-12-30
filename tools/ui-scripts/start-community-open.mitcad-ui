@@ -25,9 +25,7 @@
 #      shows the Start page's Community.
 #   9. Signed out (MitCad Cloud off): Open Project… has no Browse
 #      Community… again.
-# Run by tools/ui-start-community-open-test.sh (Linux),
-# tools/ui-windows-start-community-open-test.ps1 (Windows) and
-# tools/ui-macos-start-community-open-test.sh (macOS).
+# Run by tools/ui-start-community-open-test.sh (Linux).
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

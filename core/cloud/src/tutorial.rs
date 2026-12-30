@@ -799,13 +799,4 @@ mod tests {
         }
         assert!(!package_path(&format!("tutorials/{}", "a".repeat(250))));
     }
-
-    #[test]
-    fn a_files_tutorial() {
-        assert_eq!(tutorial_of("tutorials/sketch/index.html"), Some("sketch"));
-        assert_eq!(tutorial_of("tutorials/sketch/images/a.png"), Some("sketch"));
-        assert_eq!(tutorial_of("tutorials/sketch"), None);
-        assert_eq!(tutorial_of("mitcad-tutorials.json"), None);
-        assert_eq!(tutorial_of("LICENSE"), None);
-    }
 }

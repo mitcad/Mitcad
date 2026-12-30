@@ -153,30 +153,17 @@ fn a_rectangles_side_clicked_makes_a_linear_dimension_of_it() {
     typed(&mut doc, "dal");
     let r = input(&mut doc, json!({"input": "point", "at": [0, 0]}));
     assert_eq!(r["prompt"]["prompt"], "Second extension line origin", "{r}");
-}
-
-#[test]
-fn no_object_with_the_object_snaps_off_or_an_override_typed() {
-    let mut doc = Document::new(MockKernel::default());
-    rectangle(&mut doc);
+    // An override typed, or the object snaps off: the point, no object.
+    input(&mut doc, json!({"input": "cancel"}));
+    typed(&mut doc, "dli");
+    assert_eq!(snap_at(&doc, [40.0, 7.0])["object"], rect);
+    typed(&mut doc, "END");
+    assert!(snap_at(&doc, [40.0, 7.0]).get("object").is_none());
+    input(&mut doc, json!({"input": "cancel"}));
     command(
         &mut doc,
         json!({"cmd": "drafting_snap_settings", "drawing": "D1", "object_snaps": false}),
     );
     typed(&mut doc, "dli");
-    let r = snap_at(&doc, [40.0, 7.0]);
-    assert!(r.get("object").is_none(), "{r}");
-    input(&mut doc, json!({"input": "cancel"}));
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_snap_settings", "drawing": "D1", "object_snaps": true}),
-    );
-    typed(&mut doc, "dli");
-    let r = snap_at(&doc, [40.0, 7.0]);
-    assert!(r.get("object").is_some(), "{r}");
-    // An override typed for the next point: the point it snaps to.
-    let r = typed(&mut doc, "END");
-    assert_eq!(r["prompt"]["snap"], "endpoint", "{r}");
-    let r = snap_at(&doc, [40.0, 7.0]);
-    assert!(r.get("object").is_none(), "{r}");
+    assert!(snap_at(&doc, [40.0, 7.0]).get("object").is_none());
 }

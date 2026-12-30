@@ -18,8 +18,7 @@
 #   5. Turned off: the settings stay.
 # Screenshots of every step go to ${MITCAD_CLOUD_SHOTS} (the wrapper's
 # folder) for the reviewer of the journeys.
-# Run by tools/ui-settings-sync-test.sh (Linux), tools/ui-windows-settings-
-# sync-test.ps1 (Windows) and tools/ui-macos-settings-sync-test.sh (macOS).
+# Run by tools/ui-settings-sync-test.sh (Linux).
 wait-idle
 set-setting units/newDesigns in
 set-setting appearance/theme light

@@ -27,6 +27,12 @@
 //!   report telling how far the history agreed. Undone, it leaves no step
 //!   on Redo (mitcad#6674): in a layout part (sketches only) no stored body
 //!   comes in after it, whose step would clear them.
+//! - With Preserve parametric history (mitcad#7372) the replay is kept
+//!   whatever it gives: a feature that is not translated is a placeholder
+//!   at its place ([`mitcad_sldprt::history::design::Design::keep_places`]),
+//!   one that does not build stays with its definition, and no stored body
+//!   comes in. Only a part whose history was not read comes in as its
+//!   stored bodies, as always, and its report says so.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -143,6 +149,7 @@ impl Document {
         bodies: &[ImportBody<SharedPtr<Shape>>],
         (read, walks): (&mitcad_sldprt::PartBodies, &SharedPtr<BodyWalks>),
         label: &str,
+        preserve: bool,
     ) -> (bool, Value) {
         use mitcad_sldprt::history::{not_read, read_report};
         let part = match PartFile::open(path) {
@@ -175,7 +182,7 @@ impl Document {
             }
             _ => None,
         };
-        let Some(design) =
+        let Some(mut design) =
             mitcad_sldprt::history::design_of_measured(&part, chosen.id, &name, Some(read), centre)
         else {
             // A tree kept in a form not read yet says so (mitcad#5441).
@@ -199,6 +206,8 @@ impl Document {
             if let Some(fields) = value.as_object_mut() {
                 fields.remove("reason");
             }
+        } else if preserve && !design.features.is_empty() {
+            design.keep_places();
         } else if bodies.is_empty() {
             value["reason"] = json!("the part keeps no body to compare its history with");
             return (false, value);
@@ -254,6 +263,8 @@ impl Document {
                         "imported body",
                     ),
                 )),
+                // (Its item says that it brings no body, mitcad#7372.)
+                Err(_) if preserve => {}
                 Err(e) => {
                     value["reason"] = json!(e);
                     return (false, value);
@@ -281,6 +292,7 @@ impl Document {
             progress: Some(std::sync::Arc::clone(&progress)),
             verify: true,
             fallback: true,
+            preserve_history: preserve,
             compare: true,
             // The replay is kept only where its bodies are the stored ones.
             compare_many_faces: true,
@@ -329,6 +341,8 @@ impl Document {
                     "name": i.name,
                     "type": i.object_type,
                     "outcome": i.outcome.as_str(),
+                    "note": i.note,
+                    "features": i.features,
                     "seconds": i.seconds,
                     "evaluated_seconds": i.evaluated_seconds,
                     // The steps of its translation (mitcad#2930).
@@ -348,6 +362,16 @@ impl Document {
             })
             .collect();
         value["by_kind"] = mitcad_sldprt::history::outcomes_by_kind(&design, &replayed_items);
+        // Kept as it is, whatever it gives (mitcad#7372).
+        if preserve {
+            value["replayed"] = json!(true);
+            value["history_preserved"] = json!(true);
+            value["notices"] = mitcad_model::notice::to_json(&report.notices());
+            if let Some(fields) = value.as_object_mut() {
+                fields.remove("reason");
+            }
+            return (true, value);
+        }
         let without_bodies = sketches_only && std::env::var_os(TEST_LAYOUT_NOT_KEPT).is_none();
         let reason = match not_kept(&report, without_bodies) {
             None => {

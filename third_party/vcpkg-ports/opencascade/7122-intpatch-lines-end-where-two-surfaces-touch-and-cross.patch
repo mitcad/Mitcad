@@ -1,0 +1,912 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: the walked lines of two parametric surfaces end in the
+points where the surfaces touch and cross (mitcad#7122).
+
+The case: neighbouring copies of a woven tube segment round a ring, which
+overlap by 0.13 mm. In the middle of an overlap a pipe and its copy lean
+against each other: they touch in a point and cross there, and four pieces
+of their section meet in it. Fuse kept the overlap inside the result, or
+ended with an error; two plain bent tubes do the same.
+
+The cause: around such a point the surfaces part by less than the tolerance,
+and the walk (IntWalk_PWalking) stops somewhere in that zone, up to 0.001 mm
+from the point, with lines of a tolerance of 1e-7 mm. The lines had no end in
+common, so the boolean put no vertex there and did not split the faces.
+Lines were missing too: the walk does not start where the surfaces are
+tangent for its step (IsTangentExtCheck), and where the faces' border is
+nearer than the end of that stretch it never started.
+
+Now, after the walk, EndLinesAtCrossings looks for such a point at each line
+end inside both domains: Newton's method for the points where the surfaces
+are nearest and their normals parallel, the four parameters its unknowns. A
+line that reaches the point ends in it or is split there. A direction no
+line follows is walked, farther out where the walk does not start; a line
+whose border comes first gets the intersection's own points up to it.
+
+When it applies, general for any two parametric surfaces with finite
+domains: the surfaces' distance at the point is within the intersection's
+tolerance; it is a saddle there (B^2 - AC > 0 of its second derivatives), so
+that they cross; the crossing is stronger than 1e-6 of the surfaces' own
+curvatures, else one surface follows the other. Both
+lines leave the zone described below inside both domains, on one side at
+least (IsCrossingInDomains): in the wedge of 0.02 mm in which two wrapped
+pieces of a mat lie on each other (patch 5793) the zone is 1 mm, and the
+surfaces do not cross there but coincide. Lines along a boundary
+(HasArcOnS1, HasArcOnS2) stay as they are. So do lines that meet with a seam
+in the zone: they come to the point from both sides of the seam, with
+parameters a full turn apart, and ended in it with one of the two the lines
+broke (two bent tubes that cross 0.001 mm beside a seam lost their common
+part). And so do the lines at two crossings that lie in each other's zones: the
+surfaces are not told apart between them, so neither is the one point where the
+lines meet. A cylinder of radius 0.9998 against a torus of radius 1 crosses it
+in two points 0.098 mm apart, with zones of 0.157 mm at a tolerance of 1e-4 mm:
+all the lines were ended in one of the two, and a corner between roundings of
+those radii was not valid (found with port patch 7212, which looks for the
+crossings of quadrics too).
+IntPatch_WLineTool::ExtendTwoWLines does the like for two quadrics.
+
+The only length is derived: the zone, sqrt(2 * tolerance / sqrt(B^2 - AC)), is
+how far from the point the surfaces part by less than the tolerance. Points
+of a line inside it are replaced by the point itself. A direction counts as
+followed when a line passes within 0.3 of the way to its neighbour at three
+zones from the point. Where Newton's method or a step of it does not
+converge, the lines stay as the walk left them.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 95edf887..a4f8e40f 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -34,6 +34,836 @@
+ #include <Geom2dInt_GInter.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <ProjLib.hxx>
++#include <IntSurf_LineOn2S.hxx>
++#include <IntSurf_PntOn2S.hxx>
++#include <NCollection_DynamicArray.hxx>
++#include <Precision.hxx>
++#include <gp_Pnt2d.hxx>
++#include <gp_Vec.hxx>
++
++#include <algorithm>
++#include <cmath>
++
++//=======================================================================
++// mitcad#7122: crossings of the lines of two parametric surfaces.
++//
++// Where two surfaces touch at a point and cross there (a saddle of their
++// distance), four pieces of their intersection meet in that point. The walk
++// cannot reach it: around it the surfaces part by less than the tolerance,
++// so each line ends somewhere in that zone, and a line may not be found.
++// The point itself is well defined: there the surfaces are nearest and their
++// normals parallel. The lines are made to end in it, and those missing are
++// walked.
++//=======================================================================
++namespace
++{
++//! The derivatives of a surface at a point.
++struct SurfacePoint
++{
++  gp_Pnt P;
++  gp_Vec DU, DV, DUU, DVV, DUV;
++
++  SurfacePoint(const Adaptor3d_Surface& theS, const double theU, const double theV)
++  {
++    theS.D2(theU, theV, P, DU, DV, DUU, DVV, DUV);
++  }
++};
++
++//! A point where two surfaces touch and cross.
++struct LinesCrossing
++{
++  double X[4] = {0., 0., 0., 0.}; //!< the parameters on both surfaces
++  gp_Pnt P;
++  gp_Vec Rays[4];   //!< the unit directions in which the lines leave
++  double Zone = 0.; //!< how far around the surfaces part by less than the tolerance
++  double Sine = 0.; //!< of the angle between the two lines
++};
++
++//! Solves theA * x = theB by elimination; false where theA is singular.
++bool SolveLinear4(double theA[4][4], double theB[4])
++{
++  for (int i = 0; i < 4; ++i)
++  {
++    double aScale = 0.;
++    for (int j = 0; j < 4; ++j)
++    {
++      aScale = std::max(aScale, std::abs(theA[i][j]));
++    }
++    if (aScale <= gp::Resolution())
++    {
++      return false;
++    }
++    for (int j = 0; j < 4; ++j)
++    {
++      theA[i][j] /= aScale;
++    }
++    theB[i] /= aScale;
++  }
++  for (int k = 0; k < 4; ++k)
++  {
++    int aPivot = k;
++    for (int i = k + 1; i < 4; ++i)
++    {
++      if (std::abs(theA[i][k]) > std::abs(theA[aPivot][k]))
++      {
++        aPivot = i;
++      }
++    }
++    if (std::abs(theA[aPivot][k]) < 1.e-14)
++    {
++      return false;
++    }
++    if (aPivot != k)
++    {
++      for (int j = 0; j < 4; ++j)
++      {
++        std::swap(theA[k][j], theA[aPivot][j]);
++      }
++      std::swap(theB[k], theB[aPivot]);
++    }
++    for (int i = k + 1; i < 4; ++i)
++    {
++      const double aF = theA[i][k] / theA[k][k];
++      for (int j = k; j < 4; ++j)
++      {
++        theA[i][j] -= aF * theA[k][j];
++      }
++      theB[i] -= aF * theB[k];
++    }
++  }
++  for (int i = 3; i >= 0; --i)
++  {
++    for (int j = i + 1; j < 4; ++j)
++    {
++      theB[i] -= theA[i][j] * theB[j];
++    }
++    theB[i] /= theA[i][i];
++  }
++  return true;
++}
++
++//! The step of the parameters of a surface along theDir of its tangent plane.
++bool ParametersAlong(const SurfacePoint& theS, const gp_Vec& theDir, double& theDU, double& theDV)
++{
++  const double aE   = theS.DU.Dot(theS.DU);
++  const double aF   = theS.DU.Dot(theS.DV);
++  const double aG   = theS.DV.Dot(theS.DV);
++  const double aDet = aE * aG - aF * aF;
++  if (aDet <= 1.e-12 * aE * aG || aDet <= gp::Resolution())
++  {
++    return false;
++  }
++  const double aR1 = theDir.Dot(theS.DU);
++  const double aR2 = theDir.Dot(theS.DV);
++  theDU            = (aG * aR1 - aF * aR2) / aDet;
++  theDV            = (aE * aR2 - aF * aR1) / aDet;
++  return true;
++}
++
++//! The curvature of the surface along theDir, against theNormal.
++bool CurvatureAlong(const SurfacePoint& theS,
++                    const gp_Vec&       theDir,
++                    const gp_Vec&       theNormal,
++                    double&             theK)
++{
++  double aDU, aDV;
++  if (!ParametersAlong(theS, theDir, aDU, aDV))
++  {
++    return false;
++  }
++  theK = theNormal.Dot(theS.DUU) * aDU * aDU + 2. * theNormal.Dot(theS.DUV) * aDU * aDV
++         + theNormal.Dot(theS.DVV) * aDV * aDV;
++  return true;
++}
++
++bool IsInside(const occ::handle<Adaptor3d_TopolTool>& theD1,
++              const occ::handle<Adaptor3d_TopolTool>& theD2,
++              const double                            theX[4])
++{
++  return theD1->Classify(gp_Pnt2d(theX[0], theX[1]), Precision::PConfusion()) == TopAbs_IN
++         && theD2->Classify(gp_Pnt2d(theX[2], theX[3]), Precision::PConfusion()) == TopAbs_IN;
++}
++
++//! The crossing next to the point with the parameters theX: Newton's
++//! method for the points of the surfaces nearest to each other where their
++//! normals are parallel. False where there is none within its zone.
++bool FindCrossing(const Adaptor3d_Surface& theS1,
++                  const Adaptor3d_Surface& theS2,
++                  const double             theX[4],
++                  const double             theTol,
++                  LinesCrossing&           theCrossing)
++{
++  double aX[4] = {theX[0], theX[1], theX[2], theX[3]};
++  bool   isDone = false;
++  for (int anIter = 0; anIter < 30 && !isDone; ++anIter)
++  {
++    const SurfacePoint a1(theS1, aX[0], aX[1]);
++    const SurfacePoint a2(theS2, aX[2], aX[3]);
++    const gp_Vec       aR(a2.P, a1.P);
++    const gp_Vec       aN  = a2.DU.Crossed(a2.DV);
++    const gp_Vec       aNU = a2.DUU.Crossed(a2.DV) + a2.DU.Crossed(a2.DUV);
++    const gp_Vec       aNV = a2.DUV.Crossed(a2.DV) + a2.DU.Crossed(a2.DVV);
++    double             aA[4][4] = {{a1.DU.Dot(a2.DU),
++                                    a1.DV.Dot(a2.DU),
++                                    aR.Dot(a2.DUU) - a2.DU.Dot(a2.DU),
++                                    aR.Dot(a2.DUV) - a2.DV.Dot(a2.DU)},
++                                   {a1.DU.Dot(a2.DV),
++                                    a1.DV.Dot(a2.DV),
++                                    aR.Dot(a2.DUV) - a2.DU.Dot(a2.DV),
++                                    aR.Dot(a2.DVV) - a2.DV.Dot(a2.DV)},
++                                   {a1.DUU.Dot(aN), a1.DUV.Dot(aN), a1.DU.Dot(aNU), a1.DU.Dot(aNV)},
++                                   {a1.DUV.Dot(aN), a1.DVV.Dot(aN), a1.DV.Dot(aNU), a1.DV.Dot(aNV)}};
++    double aB[4] = {-aR.Dot(a2.DU), -aR.Dot(a2.DV), -a1.DU.Dot(aN), -a1.DV.Dot(aN)};
++    if (!SolveLinear4(aA, aB))
++    {
++      return false;
++    }
++    for (int i = 0; i < 4; ++i)
++    {
++      aX[i] += aB[i];
++    }
++    const double aMove = (a1.DU * aB[0] + a1.DV * aB[1]).Magnitude()
++                         + (a2.DU * aB[2] + a2.DV * aB[3]).Magnitude();
++    if (!(aMove < 1.e+3))
++    {
++      return false;
++    }
++    isDone = aMove < 1.e-3 * Precision::Confusion();
++  }
++  if (!isDone)
++  {
++    return false;
++  }
++  const SurfacePoint a1(theS1, aX[0], aX[1]);
++  const SurfacePoint a2(theS2, aX[2], aX[3]);
++  if (a1.P.Distance(a2.P) > theTol)
++  {
++    return false; // the surfaces pass each other there
++  }
++  gp_Vec aN = a2.DU.Crossed(a2.DV);
++  if (aN.Magnitude() <= gp::Resolution() || a2.DU.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  aN.Normalize();
++  const gp_Vec aE1 = a2.DU.Normalized();
++  const gp_Vec aE2 = aN.Crossed(aE1);
++  // The surfaces' distance is (A x^2 + 2 B x y + C y^2) / 2 around the point.
++  double aK1[3], aK2[3];
++  if (!CurvatureAlong(a1, aE1, aN, aK1[0]) || !CurvatureAlong(a2, aE1, aN, aK2[0])
++      || !CurvatureAlong(a1, aE2, aN, aK1[1]) || !CurvatureAlong(a2, aE2, aN, aK2[1])
++      || !CurvatureAlong(a1, aE1 + aE2, aN, aK1[2]) || !CurvatureAlong(a2, aE1 + aE2, aN, aK2[2]))
++  {
++    return false;
++  }
++  const double aA    = aK1[0] - aK2[0];
++  const double aC    = aK1[1] - aK2[1];
++  const double aB    = 0.5 * (aK1[2] - aK2[2] - aA - aC);
++  const double aDisc = aB * aB - aA * aC;
++  if (aDisc <= 0.)
++  {
++    return false; // the surfaces touch without crossing
++  }
++  const double aCross = std::sqrt(aDisc);
++  if (aCross <= 1.e-6 * (std::abs(aK1[0]) + std::abs(aK2[0]) + std::abs(aK1[1]) + std::abs(aK2[1])))
++  {
++    return false; // one surface follows the other
++  }
++  // The directions where the distance is 0, from the angle between the
++  // axes of the quadratic form.
++  const double aMean = 0.5 * std::atan2(2. * aB, aA - aC);
++  const double aRad  = std::sqrt(0.25 * (aA - aC) * (aA - aC) + aB * aB);
++  const double aHalf = 0.5 * std::acos(std::max(-1., std::min(1., -0.5 * (aA + aC) / aRad)));
++  for (int i = 0; i < 2; ++i)
++  {
++    const double anAngle = i == 0 ? aMean + aHalf : aMean - aHalf;
++    theCrossing.Rays[2 * i]     = aE1 * std::cos(anAngle) + aE2 * std::sin(anAngle);
++    theCrossing.Rays[2 * i + 1] = theCrossing.Rays[2 * i].Reversed();
++  }
++  theCrossing.Sine = std::abs(std::sin(2. * aHalf));
++  theCrossing.Zone = std::sqrt(2. * theTol / aCross);
++  theCrossing.P    = gp_Pnt(0.5 * (a1.P.XYZ() + a2.P.XYZ()));
++  for (int i = 0; i < 4; ++i)
++  {
++    theCrossing.X[i] = aX[i];
++  }
++  return true;
++}
++
++//! The point of the intersection at theDist from the crossing along its ray.
++bool PointAlongRay(const Adaptor3d_Surface& theS1,
++                   const Adaptor3d_Surface& theS2,
++                   const LinesCrossing&     theCrossing,
++                   const gp_Vec&            theRay,
++                   const double             theDist,
++                   double                   theX[4],
++                   gp_Pnt&                  theP)
++{
++  const SurfacePoint a01(theS1, theCrossing.X[0], theCrossing.X[1]);
++  const SurfacePoint a02(theS2, theCrossing.X[2], theCrossing.X[3]);
++  double             aD[4];
++  if (!ParametersAlong(a01, theRay, aD[0], aD[1]) || !ParametersAlong(a02, theRay, aD[2], aD[3]))
++  {
++    return false;
++  }
++  for (int i = 0; i < 4; ++i)
++  {
++    theX[i] = theCrossing.X[i] + theDist * aD[i];
++  }
++  for (int anIter = 0; anIter < 30; ++anIter)
++  {
++    gp_Pnt aP1, aP2;
++    gp_Vec aU1, aV1, aU2, aV2;
++    theS1.D1(theX[0], theX[1], aP1, aU1, aV1);
++    theS2.D1(theX[2], theX[3], aP2, aU2, aV2);
++    const gp_Vec aR(aP1, aP2);
++    double       aA[4][4], aB[4];
++    for (int i = 0; i < 3; ++i)
++    {
++      aA[i][0] = aU1.Coord(i + 1);
++      aA[i][1] = aV1.Coord(i + 1);
++      aA[i][2] = -aU2.Coord(i + 1);
++      aA[i][3] = -aV2.Coord(i + 1);
++      aB[i]    = aR.Coord(i + 1);
++    }
++    aA[3][0] = aU1.Dot(theRay);
++    aA[3][1] = aV1.Dot(theRay);
++    aA[3][2] = 0.;
++    aA[3][3] = 0.;
++    aB[3]    = theDist - gp_Vec(theCrossing.P, aP1).Dot(theRay);
++    if (!SolveLinear4(aA, aB))
++    {
++      return false;
++    }
++    for (int i = 0; i < 4; ++i)
++    {
++      theX[i] += aB[i];
++    }
++    const double aMove = (aU1 * aB[0] + aV1 * aB[1]).Magnitude();
++    if (aMove < 1.e-2 * Precision::Confusion())
++    {
++      theP = theS1.Value(theX[0], theX[1]);
++      return theP.Distance(theCrossing.P.Translated(theRay * theDist)) < 0.3 * theDist;
++    }
++    if (!(aMove < 10. * theDist))
++    {
++      return false;
++    }
++  }
++  return false;
++}
++
++//! The distance of theP from the line's polygon.
++double DistanceToLine(const occ::handle<IntPatch_WLine>& theLine, const gp_Pnt& theP)
++{
++  double aBest = RealLast();
++  for (int i = 1; i < theLine->NbPnts(); ++i)
++  {
++    const gp_Pnt& aA = theLine->Point(i).Value();
++    const gp_Vec  aAB(aA, theLine->Point(i + 1).Value());
++    const gp_Vec  aAP(aA, theP);
++    const double  aL2 = aAB.SquareMagnitude();
++    const double  aT  = aL2 > 0. ? std::max(0., std::min(1., aAP.Dot(aAB) / aL2)) : 0.;
++    aBest             = std::min(aBest, (aAP - aAB * aT).Magnitude());
++  }
++  return aBest;
++}
++
++//! The points theFrom to theTo of the line, with its vertices there, and
++//! the crossing before the first or after the last one where given.
++occ::handle<IntPatch_WLine> PieceOfLine(const occ::handle<IntPatch_WLine>& theLine,
++                                        const int                          theFrom,
++                                        const int                          theTo,
++                                        const LinesCrossing*               theBefore,
++                                        const LinesCrossing*               theAfter,
++                                        const double                       theTol)
++{
++  occ::handle<IntSurf_LineOn2S> aPoints = new IntSurf_LineOn2S();
++  IntSurf_PntOn2S               aPoint;
++  if (theBefore != nullptr)
++  {
++    aPoint.SetValue(theBefore->P, theBefore->X[0], theBefore->X[1], theBefore->X[2], theBefore->X[3]);
++    aPoints->Add(aPoint);
++  }
++  for (int i = theFrom; i <= theTo; ++i)
++  {
++    aPoints->Add(theLine->Point(i));
++  }
++  if (theAfter != nullptr)
++  {
++    aPoint.SetValue(theAfter->P, theAfter->X[0], theAfter->X[1], theAfter->X[2], theAfter->X[3]);
++    aPoints->Add(aPoint);
++  }
++  occ::handle<IntPatch_WLine> aPiece = new IntPatch_WLine(aPoints,
++                                                          theLine->IsTangent(),
++                                                          theLine->TransitionOnS1(),
++                                                          theLine->TransitionOnS2());
++  aPiece->SetCreatingWayInfo(theLine->GetCreatingWay());
++  aPiece->EnablePurging(theLine->IsPurgingAllowed());
++  const auto addEnd = [&](const LinesCrossing* theAt, const int thePoint, const double theParameter) {
++    IntPatch_Point aVertex;
++    double         aX[4];
++    if (theAt != nullptr)
++    {
++      std::copy(theAt->X, theAt->X + 4, aX);
++      aVertex.SetValue(theAt->P, theTol, false);
++    }
++    else
++    {
++      theLine->Point(thePoint).Parameters(aX[0], aX[1], aX[2], aX[3]);
++      aVertex.SetValue(theLine->Point(thePoint).Value(), theTol, false);
++    }
++    aVertex.SetParameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetParameter(theParameter);
++    aPiece->AddVertex(aVertex);
++  };
++  const double aShift   = (theBefore != nullptr ? 2. : 1.) - theFrom;
++  bool         hasFirst = false;
++  bool         hasLast  = false;
++  for (int i = 1; i <= theLine->NbVertex(); ++i)
++  {
++    const double aT = theLine->Vertex(i).ParameterOnLine();
++    hasFirst        = hasFirst || (aT >= theFrom && aT < theFrom + 0.5);
++    hasLast         = hasLast || (aT <= theTo && aT > theTo - 0.5);
++  }
++  if (theBefore != nullptr || !hasFirst)
++  {
++    addEnd(theBefore, theFrom, 1.);
++  }
++  for (int i = 1; i <= theLine->NbVertex(); ++i)
++  {
++    IntPatch_Point aVertex = theLine->Vertex(i);
++    const double   aT      = aVertex.ParameterOnLine();
++    if (aT >= theFrom && aT <= theTo)
++    {
++      aVertex.SetParameter(aT + aShift);
++      aPiece->AddVertex(aVertex);
++    }
++  }
++  if (theAfter != nullptr || !hasLast)
++  {
++    addEnd(theAfter, theTo, aPoints->NbPoints());
++  }
++  return aPiece;
++}
++
++//! Whether the points from and to the crossing lie along two of its rays.
++bool LieOnTwoRays(const LinesCrossing& theCrossing, const gp_Pnt& theP1, const gp_Pnt& theP2)
++{
++  int aRays[2] = {-1, -1};
++  for (int k = 0; k < 2; ++k)
++  {
++    const gp_Vec aV(theCrossing.P, k == 0 ? theP1 : theP2);
++    const double aL = aV.Magnitude();
++    for (int i = 0; i < 4 && aL > gp::Resolution(); ++i)
++    {
++      if (aV.Dot(theCrossing.Rays[i]) > aL * std::sqrt(1. - 0.09 * theCrossing.Sine * theCrossing.Sine))
++      {
++        aRays[k] = i;
++      }
++    }
++  }
++  return aRays[0] >= 0 && aRays[1] >= 0 && aRays[0] != aRays[1];
++}
++
++//! Appends the line to theLines, ended at the crossing or split there where
++//! it reaches it; what of it lies in the crossing's zone goes.
++void AppendEndedAt(const occ::handle<IntPatch_WLine>&                 theLine,
++                   const LinesCrossing&                               theCrossing,
++                   const double                                       theTol,
++                   NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
++{
++  const int aNb = theLine->NbPnts();
++  // The runs of points outside the zone, and what lies between two of them.
++  int  aFrom       = 0;
++  bool isFromCross = false;
++  bool isChanged   = false;
++  NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aPieces;
++  const auto endPiece = [&](const int theTo, const bool isToCross) {
++    if (aFrom > 0 && (theTo > aFrom || isFromCross || isToCross))
++    {
++      aPieces.Append(PieceOfLine(theLine,
++                                 aFrom,
++                                 theTo,
++                                 isFromCross ? &theCrossing : nullptr,
++                                 isToCross ? &theCrossing : nullptr,
++                                 theTol));
++    }
++    aFrom = 0;
++  };
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const gp_Pnt& aP = theLine->Point(i).Value();
++    if (aP.Distance(theCrossing.P) <= theCrossing.Zone)
++    {
++      isChanged = true;
++      if (aFrom > 0)
++      {
++        endPiece(i - 1, true);
++      }
++      isFromCross = true;
++      continue;
++    }
++    if (aFrom > 0)
++    {
++      const gp_Pnt& aQ = theLine->Point(i - 1).Value();
++      if (gp_Vec(theCrossing.P, aQ).Dot(gp_Vec(theCrossing.P, aP)) < 0.
++          && LieOnTwoRays(theCrossing, aQ, aP))
++      {
++        isChanged = true;
++        endPiece(i - 1, true);
++        isFromCross = true;
++      }
++    }
++    if (aFrom == 0)
++    {
++      aFrom = i;
++    }
++  }
++  if (aFrom > 0)
++  {
++    endPiece(aNb, false);
++  }
++  if (!isChanged)
++  {
++    theLines.Append(theLine);
++    return;
++  }
++  for (int i = 0; i < aPieces.Length(); ++i)
++  {
++    theLines.Append(aPieces(i));
++  }
++}
++
++//! How far from the crossing along its ray the intersection leaves the
++//! domains; theLimit where it does not before that. 0 where the ray cannot
++//! be followed.
++double ReachOfRay(const Adaptor3d_Surface&                theS1,
++                  const occ::handle<Adaptor3d_TopolTool>& theD1,
++                  const Adaptor3d_Surface&                theS2,
++                  const occ::handle<Adaptor3d_TopolTool>& theD2,
++                  const LinesCrossing&                    theCrossing,
++                  const gp_Vec&                           theRay,
++                  const double                            theLimit)
++{
++  double aX[4];
++  gp_Pnt aP;
++  double anIn = 0.;
++  while (anIn < theLimit)
++  {
++    double anOut = std::min(theLimit, anIn + 0.5 * theCrossing.Zone);
++    if (!PointAlongRay(theS1, theS2, theCrossing, theRay, anOut, aX, aP))
++    {
++      return 0.;
++    }
++    if (IsInside(theD1, theD2, aX))
++    {
++      anIn = anOut;
++      continue;
++    }
++    while (anOut - anIn > 1.e-2 * Precision::Confusion())
++    {
++      const double aMid = 0.5 * (anIn + anOut);
++      if (!PointAlongRay(theS1, theS2, theCrossing, theRay, aMid, aX, aP))
++      {
++        return 0.;
++      }
++      (IsInside(theD1, theD2, aX) ? anIn : anOut) = aMid;
++    }
++    return anIn;
++  }
++  return theLimit;
++}
++
++//! The line along the ray from the crossing to where it leaves the domains,
++//! theReach away: its points are those of the intersection.
++occ::handle<IntPatch_WLine> LineToBorder(const Adaptor3d_Surface& theS1,
++                                         const Adaptor3d_Surface& theS2,
++                                         const LinesCrossing&     theCrossing,
++                                         const gp_Vec&            theRay,
++                                         const double             theReach,
++                                         const double             theTol)
++{
++  occ::handle<IntSurf_LineOn2S> aPoints = new IntSurf_LineOn2S();
++  IntSurf_PntOn2S               aPoint;
++  aPoint.SetValue(theCrossing.P, theCrossing.X[0], theCrossing.X[1], theCrossing.X[2], theCrossing.X[3]);
++  aPoints->Add(aPoint);
++  const int aNb = std::max(4, static_cast<int>(std::ceil(2. * theReach / theCrossing.Zone)));
++  double    aX[4];
++  gp_Pnt    aP;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    if (!PointAlongRay(theS1, theS2, theCrossing, theRay, theReach * i / aNb, aX, aP))
++    {
++      return occ::handle<IntPatch_WLine>();
++    }
++    aPoint.SetValue(aP, aX[0], aX[1], aX[2], aX[3]);
++    aPoints->Add(aPoint);
++  }
++  // The side of each surface the line passes on, as the walk tells it.
++  const SurfacePoint aEnd1(theS1, aX[0], aX[1]);
++  const SurfacePoint aEnd2(theS2, aX[2], aX[3]);
++  const bool isOut = theRay.DotCross(aEnd2.DU.Crossed(aEnd2.DV), aEnd1.DU.Crossed(aEnd1.DV)) > 0.;
++  occ::handle<IntPatch_WLine> aLine = new IntPatch_WLine(aPoints,
++                                                         false,
++                                                         isOut ? IntSurf_Out : IntSurf_In,
++                                                         isOut ? IntSurf_In : IntSurf_Out);
++  aLine->SetCreatingWayInfo(IntPatch_WLine::IntPatch_WLPrmPrm);
++  for (const int anEnd : {1, aPoints->NbPoints()})
++  {
++    IntPatch_Point aVertex;
++    aPoints->Value(anEnd).Parameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetValue(aPoints->Value(anEnd).Value(), theTol, false);
++    aVertex.SetParameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetParameter(anEnd);
++    aLine->AddVertex(aVertex);
++  }
++  return aLine;
++}
++
++//! Whether both lines of the crossing leave its zone within the domains.
++//! Where the two rays of one end in the zone, the domains share a strip
++//! about the other line in which the surfaces lie on each other within the
++//! tolerance: they do not cross there. Nor is a crossing taken with a seam in
++//! its zone: lines come to it from the seam's other side too, with parameters a
++//! turn off, and ended in it their 2D curves went once round the face.
++bool IsCrossingInDomains(const Adaptor3d_Surface&                theS1,
++                         const occ::handle<Adaptor3d_TopolTool>& theD1,
++                         const Adaptor3d_Surface&                theS2,
++                         const occ::handle<Adaptor3d_TopolTool>& theD2,
++                         const LinesCrossing&                    theCrossing)
++{
++  for (int k = 0; k < 2; ++k)
++  {
++    const Adaptor3d_Surface& aS = k == 0 ? theS1 : theS2;
++    const double             aU = theCrossing.X[2 * k];
++    const double             aV = theCrossing.X[2 * k + 1];
++    const SurfacePoint       aP(aS, aU, aV);
++    if ((aS.IsUClosed()
++         && std::min(aU - aS.FirstUParameter(), aS.LastUParameter() - aU) * aP.DU.Magnitude()
++              <= theCrossing.Zone)
++        || (aS.IsVClosed()
++            && std::min(aV - aS.FirstVParameter(), aS.LastVParameter() - aV) * aP.DV.Magnitude()
++                 <= theCrossing.Zone))
++    {
++      return false;
++    }
++  }
++  const double aLimit = 1.5 * theCrossing.Zone;
++  for (int i = 0; i < 4; i += 2)
++  {
++    if (ReachOfRay(theS1, theD1, theS2, theD2, theCrossing, theCrossing.Rays[i], aLimit)
++          <= theCrossing.Zone
++        && ReachOfRay(theS1, theD1, theS2, theD2, theCrossing, theCrossing.Rays[i + 1], aLimit)
++             <= theCrossing.Zone)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//! Ends the walked lines of theLines at the surfaces' crossings, and walks
++//! the lines missing there.
++void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1,
++                         const occ::handle<Adaptor3d_TopolTool>&           theD1,
++                         const occ::handle<Adaptor3d_Surface>&             theS2,
++                         const occ::handle<Adaptor3d_TopolTool>&           theD2,
++                         const double                                      theTolArc,
++                         const double                                      theTolTang,
++                         const double                                      theDeflection,
++                         const double                                      theStep,
++                         NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines)
++{
++  NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aLines;
++  // Crossings that lie in each other's zones: the surfaces are not told apart
++  // between them (a cylinder of radius 0.9998 against a torus of radius 1
++  // crosses it twice, 0.1 mm apart, with zones of 0.16 mm), so neither is the
++  // one point where the lines meet. The lines stay as they were walked there.
++  NCollection_DynamicArray<LinesCrossing> aTogether;
++  for (int i = 1; i <= theLines.Length(); ++i)
++  {
++    const occ::handle<IntPatch_WLine> aLine = occ::down_cast<IntPatch_WLine>(theLines(i));
++    if (!aLine.IsNull() && aLine->NbPnts() > 1 && !aLine->HasArcOnS1() && !aLine->HasArcOnS2())
++    {
++      aLines.Append(aLine);
++    }
++  }
++  NCollection_DynamicArray<LinesCrossing> aCrossings;
++  // Takes the crossings at the ends of the line that are not known yet.
++  const auto look = [&](const occ::handle<IntPatch_WLine>& theLine) {
++    for (const int anEnd : {1, theLine->NbPnts()})
++    {
++      double aX[4];
++      theLine->Point(anEnd).Parameters(aX[0], aX[1], aX[2], aX[3]);
++      LinesCrossing aCrossing;
++      if (!IsInside(theD1, theD2, aX) || !FindCrossing(*theS1, *theS2, aX, theTolTang, aCrossing)
++          || aCrossing.P.Distance(theLine->Point(anEnd).Value()) > aCrossing.Zone
++          || !IsInside(theD1, theD2, aCrossing.X)
++          || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing))
++      {
++        continue;
++      }
++      bool isKnown = false;
++      for (int k = 0; k < aCrossings.Length() && !isKnown; ++k)
++      {
++        const double aDist = aCrossings(k).P.Distance(aCrossing.P);
++        isKnown            = aDist <= std::max(aCrossings(k).Zone, aCrossing.Zone);
++        if (isKnown && aDist > theTolTang)
++        {
++          aTogether.Append(aCrossings(k));
++          aTogether.Append(aCrossing);
++        }
++      }
++      for (int k = 0; k < aTogether.Length() && !isKnown; ++k)
++      {
++        isKnown = aTogether(k).P.Distance(aCrossing.P) <= std::max(aTogether(k).Zone, aCrossing.Zone);
++      }
++      if (!isKnown)
++      {
++        aCrossings.Append(aCrossing);
++      }
++    }
++  };
++  for (int i = 0; i < aLines.Length(); ++i)
++  {
++    look(aLines(i));
++  }
++  NCollection_DynamicArray<LinesCrossing> aSingle;
++  for (int k = 0; k < aCrossings.Length(); ++k)
++  {
++    bool isTogether = false;
++    for (int j = 0; j < aTogether.Length() && !isTogether; ++j)
++    {
++      isTogether = aTogether(j).P.Distance(aCrossings(k).P) <= theTolTang;
++    }
++    if (!isTogether)
++    {
++      aSingle.Append(aCrossings(k));
++    }
++  }
++  aCrossings = aSingle;
++  if (aCrossings.IsEmpty())
++  {
++    return;
++  }
++  for (int k = 0; k < aCrossings.Length(); ++k)
++  {
++    const LinesCrossing aCrossing = aCrossings(k);
++    NCollection_DynamicArray<occ::handle<IntPatch_WLine>> anEnded;
++    for (int i = 0; i < aLines.Length(); ++i)
++    {
++      AppendEndedAt(aLines(i), aCrossing, theTolTang, anEnded);
++    }
++    aLines = anEnded;
++    // The rays that no line follows. The walk does not start where the
++    // surfaces are tangent for its step, however well the ray is known: it
++    // is tried farther out then, and a ray whose border comes first is
++    // followed to it.
++    const double aLimit = 96. * aCrossing.Zone;
++    for (const gp_Vec& aRay : aCrossing.Rays)
++    {
++      const double aReach =
++        ReachOfRay(*theS1, theD1, *theS2, theD2, aCrossing, aRay, 3. * aCrossing.Zone);
++      const double aDist = aReach < 3. * aCrossing.Zone ? 0.5 * aReach : aReach;
++      double       aX[4];
++      gp_Pnt       aProbe;
++      if (aReach <= 2. * theTolTang
++          || !PointAlongRay(*theS1, *theS2, aCrossing, aRay, aDist, aX, aProbe))
++      {
++        continue;
++      }
++      const double aNear     = 0.3 * aDist * aCrossing.Sine;
++      const auto   isCovered = [&](const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theOf) {
++        for (int i = 0; i < theOf.Length(); ++i)
++        {
++          if (DistanceToLine(theOf(i), aProbe) <= aNear)
++          {
++            return i;
++          }
++        }
++        return -1;
++      };
++      if (isCovered(aLines) >= 0)
++      {
++        continue;
++      }
++      NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aPieces;
++      bool                                                  isWalked = false;
++      for (double aStart = aDist; aReach >= 3. * aCrossing.Zone && aStart <= aLimit && !isWalked;
++           aStart *= 2.)
++      {
++        gp_Pnt aP;
++        if (!PointAlongRay(*theS1, *theS2, aCrossing, aRay, aStart, aX, aP)
++            || !IsInside(theD1, theD2, aX))
++        {
++          break;
++        }
++        IntPatch_PrmPrmIntersection aWalk;
++        aWalk.Perform(theS1, theD1, theS2, theD2, aX[0], aX[1], aX[2], aX[3], theTolTang, theTolArc,
++                      theDeflection, theStep);
++        if (!aWalk.IsDone() || aWalk.NbLines() == 0)
++        {
++          continue;
++        }
++        const occ::handle<IntPatch_WLine> aWalked = occ::down_cast<IntPatch_WLine>(aWalk.Line(1));
++        if (aWalked.IsNull() || aWalked->NbPnts() < 2)
++        {
++          continue;
++        }
++        look(aWalked); // its other end may be a crossing not seen yet
++        aPieces.Clear();
++        AppendEndedAt(aWalked, aCrossing, theTolTang, aPieces);
++        isWalked = isCovered(aPieces) >= 0;
++      }
++      if (!isWalked)
++      {
++        const double aBorder =
++          aReach < 3. * aCrossing.Zone
++            ? aReach
++            : ReachOfRay(*theS1, theD1, *theS2, theD2, aCrossing, aRay, aLimit);
++        const occ::handle<IntPatch_WLine> aLine =
++          aBorder > 0. && aBorder < aLimit
++            ? LineToBorder(*theS1, *theS2, aCrossing, aRay, aBorder, theTolTang)
++            : occ::handle<IntPatch_WLine>();
++        if (aLine.IsNull())
++        {
++          continue;
++        }
++        aPieces.Clear();
++        aPieces.Append(aLine);
++      }
++      // What of it belongs to this ray, up to the crossings already done
++      for (int c = 0; c < k; ++c)
++      {
++        NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aNext;
++        for (int i = 0; i < aPieces.Length(); ++i)
++        {
++          AppendEndedAt(aPieces(i), aCrossings(c), theTolTang, aNext);
++        }
++        aPieces = aNext;
++      }
++      const int aFollowing = isCovered(aPieces);
++      if (aFollowing >= 0)
++      {
++        aLines.Append(aPieces(aFollowing));
++      }
++    }
++  }
++  for (int i = theLines.Length(); i >= 1; --i)
++  {
++    const occ::handle<IntPatch_WLine> aLine = occ::down_cast<IntPatch_WLine>(theLines(i));
++    if (!aLine.IsNull() && aLine->NbPnts() > 1 && !aLine->HasArcOnS1() && !aLine->HasArcOnS2())
++    {
++      theLines.Remove(i);
++    }
++  }
++  for (int i = 0; i < aLines.Length(); ++i)
++  {
++    theLines.Append(aLines(i));
++  }
++}
++} // namespace
+ 
+ //======================================================================
+ // function: SequenceOfLine
+@@ -1782,6 +2612,11 @@ void IntPatch_Intersection::ParamParamPerfom(const occ::handle<Adaptor3d_Surface
+         slin.Append(interpp.Line(i));
+       }
+     }
++
++    if (!theD1->DomainIsInfinite() && !theD2->DomainIsInfinite())
++    {
++      EndLinesAtCrossings(theS1, theD1, theS2, theD2, TolArc, TolTang, myFleche, myUVMaxStep, slin);
++    }
+   }
+ }
+ 

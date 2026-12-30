@@ -9,9 +9,7 @@
 # volumes by the reference), and a stored one edited in the Docked layout (a
 # single rib that is gone, Cancel, OK, Undo, another wing picked). The camera
 # rests through the previews. The shared steps are
-# tools/ui-scripts/wing-structure.mitcad-ui and wing-structure-edit.mitcad-ui;
-# the Windows twin is tools/ui-windows-wing-structure-test.ps1, the macOS one
-# tools/ui-macos-wing-structure-test.sh.
+# tools/ui-scripts/wing-structure.mitcad-ui and wing-structure-edit.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wing-structure-test.sh
@@ -20,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-wing-structure.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-wing-structure.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50 MITCAD_TEST_STEP_TIMES=1
 ui_start_display
@@ -43,11 +41,13 @@ structure() {
   ui_expect_log 'TestDriver: done' "$name: $message"
 }
 
-structure "Floating" wing-structure.mitcad-ui \
-  "eleven ribs and two spars built in the panel, with their check and views" --chrome=floating
-# The dots of the view at the picture of the marks: each more than its own
-# width of 26 pixels from every other, and all four there.
-awk '
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  structure "Floating" wing-structure.mitcad-ui \
+    "eleven ribs and two spars built in the panel, with their check and views" --chrome=floating
+  # The dots of the view at the picture of the marks: each more than its own
+  # width of 26 pixels from every other, and all four there.
+  awk '
   /^Manipulator Wing Structure [a-z]+[.][0-9]+ .* at -?[0-9]+,-?[0-9]+$/ { place[$4] = $NF }
   /^TestDriver: line [0-9]+: screenshot .*wing-structure-marks/ {
     seen = 1
@@ -67,6 +67,7 @@ awk '
   }
   END { exit !(seen && !bad) }
 ' "$UI_LOG" >&2 || { ui_fail "Floating: the dots in the view lie on each other"; exit 1; }
+fi
 if ui_layout_part docked; then
   structure "Docked" wing-structure-edit.mitcad-ui \
     "a stored structure edited, its lost single rib resolved, canceled and kept" --chrome=docked

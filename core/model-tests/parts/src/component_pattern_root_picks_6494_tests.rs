@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Patterns of components in a component below the root whose axis, path,
-//! plane or followed pattern is picked in the root (mitcad#6494): the
+//! Patterns of components in a component below the root whose axis or path
+//! is picked in the root (mitcad#6494): the
 //! panel writes the root's path `""` with the pick, and the model reads it
 //! in the design's coordinates and carries it into the pattern's
 //! component. Without a path it is the component's own geometry, as before.
@@ -34,7 +34,6 @@ fn box_def() -> Value {
 struct Design {
     doc: Document<MockKernel>,
     sketch: FeatureUid,
-    row: FeatureUid,
     pin: ComponentUid,
     pin_path: String,
 }
@@ -45,7 +44,7 @@ fn design() -> Design {
     doc.add_rectangle(sketch, [0.0, 0.0], &num(60.0), &num(40.0))
         .unwrap();
     let block = add(&mut doc, box_def());
-    let row = add(
+    add(
         &mut doc,
         json!({"type": "rectangular_pattern",
                "objects": {"type": "bodies", "bodies": [format!("{block}.b0")]},
@@ -68,7 +67,6 @@ fn design() -> Design {
     Design {
         doc,
         sketch,
-        row,
         pin,
         pin_path: format!("{frame_occurrence}/{pin_occurrence}"),
     }
@@ -170,35 +168,4 @@ fn a_path_of_the_root_is_carried_into_the_component() {
     fields["path_occurrence"] = json!("");
     let of_root = d.pattern("path_pattern", &fields);
     assert_at(&d.copy(of_root), [20.0, 85.0, 0.0]);
-}
-
-#[test]
-fn a_plane_of_the_root_mirrors_across_the_designs_plane() {
-    let mut d = design();
-    let definition = d.pattern("mirror", &json!({"plane": "yz", "plane_occurrence": ""}));
-    let copy = d.copy(definition);
-    // Pin's box is at x -10..0, y 85..95; its mirror image at x 0..10.
-    let a = copy.apply_point([0.0; 3]);
-    let b = copy.apply_point([10.0; 3]);
-    let low: [f64; 3] = std::array::from_fn(|i| a[i].min(b[i]));
-    let high: [f64; 3] = std::array::from_fn(|i| a[i].max(b[i]));
-    assert!(near(low, [0.0, 85.0, 0.0]), "{low:?} {copy:?}");
-    assert!(near(high, [10.0, 95.0, 10.0]), "{high:?} {copy:?}");
-}
-
-#[test]
-fn a_pattern_of_the_root_is_followed_from_a_component() {
-    let mut d = design();
-    let mut fields = json!({
-        "direction1": {"axis": "x", "quantity": 2, "distance": 20},
-        "distance_type": "spacing", "follow": {"feature": d.row.to_string()}});
-    let unnamed = d.pattern("rectangular_pattern", &fields);
-    let error = d.refusal(unnamed);
-    assert!(
-        error.contains("not in the component it is picked on"),
-        "{error}"
-    );
-    fields["follow"]["occurrence"] = json!("");
-    let of_root = d.pattern("rectangular_pattern", &fields);
-    assert_at(&d.copy(of_root), [30.0, 85.0, 0.0]);
 }

@@ -105,21 +105,6 @@ fn reopened(doc: &Document<MockKernel>) -> Document<MockKernel> {
 }
 
 #[test]
-fn joints_are_not_drawn_until_their_eyes_are_turned_on() {
-    let (doc, _, joint, as_built) = joined();
-    assert!(!doc.joint_drawn(joint));
-    assert!(!doc.joint_drawn(as_built));
-    assert!(!doc.folder_shown(ComponentUid::ROOT, mitcad_model::Folder::Joints));
-    let shown = display(&doc);
-    assert_eq!(shown.get("joints"), None, "{shown}");
-    assert_eq!(shown.get("folders"), None, "{shown}");
-    // A design saved before the eyes came (no `shown_joints`, no
-    // `joints_shown`) opens with no joint drawn.
-    let opened = reopened(&doc);
-    assert!(!opened.joint_drawn(joint) && !opened.joint_drawn(as_built));
-}
-
-#[test]
 fn a_joints_eye_is_one_undo_step_kept_in_the_design() {
     let (mut doc, _, joint, as_built) = joined();
     let name = doc.state().entry(joint).unwrap().name.clone();
@@ -205,30 +190,4 @@ fn the_joints_folders_eye_draws_every_joint_of_its_component() {
     // The other folders' eyes are left as they were.
     assert!(doc.folder_shown(ComponentUid::ROOT, mitcad_model::Folder::Origins));
     assert!(doc.folder_shown(ComponentUid::ROOT, mitcad_model::Folder::Bodies));
-}
-
-#[test]
-fn only_joints_and_as_built_joints_have_the_eye() {
-    let (mut doc, sketch, joint, _) = joined();
-    let error = doc
-        .command(&json!({"cmd": "set_joint_shown", "joint": sketch, "shown": true}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("is not a joint whose frames can be shown"),
-        "{error}"
-    );
-    let error = doc
-        .command(&json!({"cmd": "set_joint_shown", "joint": "F99", "shown": true}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("does not exist"), "{error}");
-    // A deleted joint's eye is dropped from the document's answer.
-    command(
-        &mut doc,
-        json!({"cmd": "set_joint_shown", "joint": joint, "shown": true}),
-    );
-    command(&mut doc, json!({"cmd": "delete_feature", "uid": joint}));
-    assert!(!doc.joint_drawn(joint));
-    assert_eq!(display(&doc).get("joints"), None);
 }

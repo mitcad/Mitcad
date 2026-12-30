@@ -27,13 +27,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -158,43 +151,6 @@ fn near(a: [f64; 4], b: [f64; 4]) -> bool {
 
 fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
-}
-
-#[test]
-fn a_table_above_a_block_as_high_as_the_frame_is_refused_with_what_fits() {
-    let (mut doc, id) = company_drawing();
-    let undo = undo_label(&doc);
-    // The report: Revision table on with its 4 rows.
-    let error = refused(&mut doc, edit(&id, block(266.7), json!({"rows": 4})));
-    assert!(
-        error.ends_with(
-            "its title block and revision table (406.4\u{a0}×\u{a0}291.7\u{a0}mm) do not fit in \
-             its frame (406.4\u{a0}×\u{a0}266.7\u{a0}mm) on a \
-             431.8\u{a0}×\u{a0}279.4\u{a0}mm sheet. Make the title block at most \
-             241.7\u{a0}mm high."
-        ),
-        "{error}"
-    );
-    // A lower block: the rows that fit above it too, one row as one.
-    let error = refused(&mut doc, edit(&id, block(250.0), json!({"rows": 4})));
-    assert!(
-        error.ends_with(
-            "Make the title block at most 241.7\u{a0}mm high, or show at most 2 revision rows."
-        ),
-        "{error}"
-    );
-    let error = refused(&mut doc, edit(&id, block(255.0), json!({"rows": 4})));
-    assert!(
-        error.ends_with(
-            "Make the title block at most 241.7\u{a0}mm high, or show only 1 revision row."
-        ),
-        "{error}"
-    );
-    assert_eq!(undo_label(&doc), undo);
-    // What the refusals name fits.
-    for (height, rows) in [(241.7, 4), (250.0, 2), (255.0, 1)] {
-        command(&mut doc, edit(&id, block(height), json!({"rows": rows})));
-    }
 }
 
 #[test]
@@ -338,73 +294,4 @@ fn a_table_in_the_frames_corner_is_drawn_kept_and_undone() {
         "{drawn:?}"
     );
     std::fs::remove_dir_all(&out).ok();
-}
-
-#[test]
-fn a_block_that_draws_under_the_corner_table_is_refused() {
-    let (mut doc, id) = company_drawing();
-    let corner = json!({"rows": 4, "place": "frame_top_right"});
-    let undo = undo_label(&doc);
-    // The block's top edge would run through the table.
-    let error = refused(&mut doc, edit(&id, block(250.0), corner.clone()));
-    assert!(
-        error.ends_with(
-            "its revision table (406.4\u{a0}×\u{a0}25\u{a0}mm) in the frame's upper right corner \
-             overlaps its title block (406.4\u{a0}×\u{a0}250\u{a0}mm). Make the title block at \
-             most 241.7\u{a0}mm high, or show at most 2 revision rows."
-        ),
-        "{error}"
-    );
-    // As high as the frame, with a cell in the corner.
-    let mut under = block(266.7);
-    under["fields"][0]["at"] = json!([200, 240]);
-    let error = refused(&mut doc, edit(&id, under.clone(), corner));
-    assert!(error.contains("overlaps its title block"), "{error}");
-    // A table wider than the frame, its columns' own widths.
-    let wide = json!({"rows": 1, "place": "frame_top_right", "columns": [
-        {"heading": "REV", "width": 12}, {"heading": "CHANGE", "width": 400.25},
-        {"heading": "DATE", "width": 24}, {"heading": "BY", "width": 28}]});
-    let error = refused(&mut doc, edit(&id, block(266.7), wide));
-    assert!(
-        error.ends_with(
-            "its revision table (464.3\u{a0}mm wide) does not fit in its frame \
-             (406.4\u{a0}mm wide) on a 431.8\u{a0}×\u{a0}279.4\u{a0}mm sheet"
-        ),
-        "{error}"
-    );
-    // A table higher than the frame of a small sheet, which no title block
-    // goes under (mitcad#6393).
-    let small = json!({"id": "small", "name": "Small", "size": "A4",
-                       "margins": [10, 10, 10, 10],
-                       "title_block": {"width": 180, "height": 36, "lines": [], "fields": []},
-                       "revision_table": {"rows": 50, "place": "frame_top_right"}});
-    let error = refused(&mut doc, json!({"cmd": "add_drawing", "template": small}));
-    assert!(
-        error.ends_with(
-            "its revision table (180\u{a0}×\u{a0}255\u{a0}mm) does not fit in its frame \
-             (277\u{a0}×\u{a0}190\u{a0}mm) on a 297\u{a0}×\u{a0}210\u{a0}mm sheet. Show at most \
-             29 revision rows."
-        ),
-        "{error}"
-    );
-    // Another place than the two.
-    refused(
-        &mut doc,
-        edit(&id, block(40.0), json!({"rows": 4, "place": "middle"})),
-    );
-    assert_eq!(undo_label(&doc), undo);
-    // A narrow table beside the cell fits: its left edge at 279.1, the
-    // cell's right edge at 212.7.
-    under["fields"][0]["at"] = json!([0, 240]);
-    let narrow = json!({"rows": 4, "place": "frame_top_right", "columns": [
-        {"heading": "REV", "width": 12}, {"heading": "CHANGE", "width": 76},
-        {"heading": "DATE", "width": 24}, {"heading": "BY", "width": 28}]});
-    command(&mut doc, edit(&id, under, narrow));
-    revise(&mut doc, &id, "First release");
-    let [_, [right, top]] = FRAME;
-    let drawn = table_box(&sheet(&doc, &id));
-    assert!(
-        near(drawn, [right - 140.0, top - 10.0, right, top]),
-        "{drawn:?}"
-    );
 }

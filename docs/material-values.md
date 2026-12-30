@@ -144,7 +144,7 @@ temperature, A588's conductivity).
 | `titanium/ti-5-1-1-1/grade_32` | 8.7 µm/(m·°C) | timet-3 |
 | `titanium/ti-5al-2_5sn/annealed` | 9.4 µm/(m·°C) | aerospace-metals-1 |
 | `titanium/ti-6al-4v/grade_5`, `titanium/ti-6al-4v_eli/grade_23` | 9 µm/(m·°C) | timet-2 |
-| `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `wood_balsa`, `wood_spruce` | 3 µm/(m·°C) | engineering-toolbox-2 |
+| `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `wood_balsa`, `wood_spruce` | 3 µm/(m·°C) | engineering-toolbox-2 |
 
 Sources:
 
@@ -276,7 +276,7 @@ Sources:
 | `titanium/ti-5al-2_5sn/annealed` | 0.53 kJ/(kg·K) | aerospace-metals-1 |
 | `titanium/ti-6al-4v/grade_5`, `titanium/ti-6al-4v_eli/grade_23` | 0.58 kJ/(kg·K) | timet-1 |
 | `water` | 4.1844 kJ/(kg·K) | engineering-toolbox-2 |
-| `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `wood_balsa`, `wood_spruce` | 1.7 kJ/(kg·K) | usda-forest-products-lab-1 |
+| `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `wood_balsa`, `wood_spruce` | 1.7 kJ/(kg·K) | usda-forest-products-lab-1 |
 
 Sources:
 
@@ -452,7 +452,7 @@ Sources:
 - `timet-1`: TIMET - TIMETAL 5111 (ASTM Grade 32) datasheet, https://www.timet.com/documents/datasheets/near-alpha-alloys/timetal-5111.pdf
 - `usda-forest-products-lab-1`: USDA Forest Products Laboratory - Wood Handbook FPL-GTR-190 (2010), Chapter 4 Moisture Relations and Physical Properties of Wood (verbatim reproduction in CED Engineering course S02-022; FPL's own server refused automated download), Table 4-7, https://www.cedengineering.com/userfiles/S02-022%20-%20Wood%20as%20An%20Engineering%20Material%20-%20Moisture%20Relations%20and%20Physical%20Properties%20-%20US.pdf
 
-**Missing** (20): `carbonsteel/astm_a516/default`, `lowalloysteel/astm_a514/tempered`, `lowalloysteel/astm_a517/grade_f`, `lowalloysteel/astm_a533/class_1`, `lowalloysteel/astm_a533/class_2`, `lowalloysteel/astm_a533/class_3`, `lowalloysteel/astm_a588/default`, `lowalloysteel/astm_a633/grade_e`, `lowalloysteel/astm_a656/grade_50`, `lowalloysteel/astm_a656/grade_60`, `lowalloysteel/astm_a656/grade_70`, `lowalloysteel/astm_a656/grade_80`, `lowalloysteel/astm_a656/grade_100`, `lowalloysteel/astm_a710/grade_a`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `wood/eucalyptus`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+**Missing** (21): `carbonsteel/astm_a516/default`, `lowalloysteel/astm_a514/tempered`, `lowalloysteel/astm_a517/grade_f`, `lowalloysteel/astm_a533/class_1`, `lowalloysteel/astm_a533/class_2`, `lowalloysteel/astm_a533/class_3`, `lowalloysteel/astm_a588/default`, `lowalloysteel/astm_a633/grade_e`, `lowalloysteel/astm_a656/grade_50`, `lowalloysteel/astm_a656/grade_60`, `lowalloysteel/astm_a656/grade_70`, `lowalloysteel/astm_a656/grade_80`, `lowalloysteel/astm_a656/grade_100`, `lowalloysteel/astm_a710/grade_a`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `wood/beech`, `wood/eucalyptus`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
 
 ## Maximum service temperature
 
@@ -520,7 +520,7 @@ Sources:
 - `timet-1`: TIMET - TIMETAL 50A (ASTM Grade 2) datasheet, https://www.timet.com/documents/datasheets/cp-grades/timetal-50a.pdf
 - `upmet-1`: UPMET - Datasheet for 17-7 PH Stainless Steel Sheet, Plate & Coil - AMS 5528, https://www.upmet.com/sites/default/files/products/datasheet/17-7-ph-datasheet.pdf
 
-**Missing** (83): `aluminum/2014/t6`, `aluminum/2014/t651`, `aluminum/2024/t4`, `aluminum/5052/h32`, `aluminum/6061/t4`, `aluminum/6061/t6`, `aluminum/7075/t6`, `aluminum/7075/t651`, `carbonsteel/astm_a516/default`, `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `copper/70_30_copper-nickel/annealed`, `copper/70_30_copper-nickel/cold_worked`, `copper/90_10_copper-nickel/annealed`, `copper/90_10_copper-nickel/cold_worked`, `copper/aluminum_bronze/default`, `copper/beryllium_copper/heat_treated`, `copper/beryllium_copper/precipiation_heat_treated`, `copper/nickel_aluminum_bronze_632/annealed`, `copper/nickel_aluminum_bronze_632/quenched_hardened`, `lowalloysteel/astm_a514/tempered`, `lowalloysteel/astm_a517/grade_f`, `lowalloysteel/astm_a533/class_1`, `lowalloysteel/astm_a533/class_2`, `lowalloysteel/astm_a533/class_3`, `lowalloysteel/astm_a633/grade_e`, `lowalloysteel/astm_a656/grade_50`, `lowalloysteel/astm_a656/grade_60`, `lowalloysteel/astm_a656/grade_70`, `lowalloysteel/astm_a656/grade_80`, `lowalloysteel/astm_a656/grade_100`, `lowalloysteel/astm_a710/grade_a`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `nickelalloys/hastelloy_c-276/annealed`, `nickelalloys/inconel_686/grade_1`, `nickelalloys/inconel_686/grade_2`, `nickelalloys/inconel_686/grade_3`, `nickelalloys/inconel_725/annealed`, `nickelalloys/inconel_725/annealed_aged`, `nickelalloys/monel_k-500/annealed_aged`, `nickelalloys/monel_k-500/cold_worked_aged`, `stainlesssteel/aisi_201/default`, `stainlesssteel/aisi_202/default`, `stainlesssteel/aisi_302/default`, `stainlesssteel/aisi_304l/default`, `stainlesssteel/aisi_405/default`, `stainlesssteel/aisi_446/default`, `stainlesssteel/15-5ph/h900`, `stainlesssteel/15-5ph/h1025`, `stainlesssteel/15-5ph/h1150`, `stainlesssteel/17-4ph/h900`, `stainlesssteel/17-4ph/h1025`, `stainlesssteel/17-4ph/h1150`, `stainlesssteel/ferrallium_225/default`, `titanium/ti-5al-2_5sn/annealed`, `titanium/ti-6al-4v_eli/grade_23`, `titanium/ti-5-1-1-1/grade_32`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `copper`, `brass`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+**Missing** (84): `aluminum/2014/t6`, `aluminum/2014/t651`, `aluminum/2024/t4`, `aluminum/5052/h32`, `aluminum/6061/t4`, `aluminum/6061/t6`, `aluminum/7075/t6`, `aluminum/7075/t651`, `carbonsteel/astm_a516/default`, `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `copper/70_30_copper-nickel/annealed`, `copper/70_30_copper-nickel/cold_worked`, `copper/90_10_copper-nickel/annealed`, `copper/90_10_copper-nickel/cold_worked`, `copper/aluminum_bronze/default`, `copper/beryllium_copper/heat_treated`, `copper/beryllium_copper/precipiation_heat_treated`, `copper/nickel_aluminum_bronze_632/annealed`, `copper/nickel_aluminum_bronze_632/quenched_hardened`, `lowalloysteel/astm_a514/tempered`, `lowalloysteel/astm_a517/grade_f`, `lowalloysteel/astm_a533/class_1`, `lowalloysteel/astm_a533/class_2`, `lowalloysteel/astm_a533/class_3`, `lowalloysteel/astm_a633/grade_e`, `lowalloysteel/astm_a656/grade_50`, `lowalloysteel/astm_a656/grade_60`, `lowalloysteel/astm_a656/grade_70`, `lowalloysteel/astm_a656/grade_80`, `lowalloysteel/astm_a656/grade_100`, `lowalloysteel/astm_a710/grade_a`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `nickelalloys/hastelloy_c-276/annealed`, `nickelalloys/inconel_686/grade_1`, `nickelalloys/inconel_686/grade_2`, `nickelalloys/inconel_686/grade_3`, `nickelalloys/inconel_725/annealed`, `nickelalloys/inconel_725/annealed_aged`, `nickelalloys/monel_k-500/annealed_aged`, `nickelalloys/monel_k-500/cold_worked_aged`, `stainlesssteel/aisi_201/default`, `stainlesssteel/aisi_202/default`, `stainlesssteel/aisi_302/default`, `stainlesssteel/aisi_304l/default`, `stainlesssteel/aisi_405/default`, `stainlesssteel/aisi_446/default`, `stainlesssteel/15-5ph/h900`, `stainlesssteel/15-5ph/h1025`, `stainlesssteel/15-5ph/h1150`, `stainlesssteel/17-4ph/h900`, `stainlesssteel/17-4ph/h1025`, `stainlesssteel/17-4ph/h1150`, `stainlesssteel/ferrallium_225/default`, `titanium/ti-5al-2_5sn/annealed`, `titanium/ti-6al-4v_eli/grade_23`, `titanium/ti-5-1-1-1/grade_32`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `copper`, `brass`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
 
 ## Young's modulus
 
@@ -581,6 +581,10 @@ Sources:
 | `brass` | 0.33 | austral-wright-metals-2 |
 | `copper` | 0.33 | austral-wright-metals-1 |
 | `glass` | 0.22 | pilkington-north-america-1 |
+| `panel/chipboard` | 0.3 | ganev-2003 |
+| `panel/mdf_raw` | 0.275 | yoshihara-2011 |
+| `panel/osb3` | 0.318 | zou-2023 |
+| `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce` | 0.1 | guan-2016-plywood |
 | `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/maple`, `wood/oak`, `wood/walnut` | 0.33 | mitcad-wood-assumption |
 
 The woods' value is an assumption, not a measured one. A study calculates
@@ -592,6 +596,13 @@ ratios along the grain and across the growth rings (µLR,
 `usda-forest-products-lab-1`), kept for a calculation that can use them:
 birch 0.426, cedar 0.378, cherry 0.392, Douglas fir 0.292, maple 0.424,
 oak 0.369, walnut 0.495.
+
+The panels' values are of mitcad#7998. Plywood stretched along its face
+grain hardly narrows, as the plies across hold it: the product of its two
+in-plane ratios is taken as 0.01 in tests of panels, which is 0.1 each way
+in a study that calculates the panel as equally stiff in every direction.
+OSB's is the one along the board (0.170 across it). Chipboard's is the
+nominal value models use; measured ones run from 0.17 to 0.41.
 
 Sources:
 
@@ -605,7 +616,9 @@ Sources:
 - `professional-plastics-1`: Professional Plastics - Mechanical Properties of Plastic Materials (table), https://www.professionalplastics.com/professionalplastics/content/downloads/MechanicalPropertiesofPlastics.pdf
 - `usda-forest-products-lab-1`: USDA Forest Products Laboratory - Wood Handbook FPL-GTR-190 (2010), Chapter 5 Mechanical Properties of Wood, Table 5-2 (verbatim reproduction in CED Engineering course S04-019; FPL's own server refused automated download), https://www.cedengineering.com/userfiles/S04-019%20-%20Wood%20as%20An%20Engineering%20Material%20-%20Mechanical%20Properties%20of%20Wood%20-%20US.pdf
 
-**Missing** (16): `3dprinting/hips/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/eucalyptus`, `wood/pine`, `wood/teak`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+- `ganev-2003`, `guan-2016-plywood`, `yoshihara-2011`, `zou-2023`: the papers `core/model-leaves/data/poissons_ratio.json` names, with their tables and addresses (read 29.12.2026)
+
+**Missing** (11): `3dprinting/hips/default`, `wood/beech`, `wood/eucalyptus`, `wood/pine`, `wood/teak`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`, `pom`.
 
 ## Yield strength
 
@@ -629,7 +642,7 @@ Sources:
 - `ineos-styrolution-1`: INEOS Styrolution - Styrolution PS 486N (High Impact Polystyrene) data sheet (copy hosted by Shanghai Susheng), https://sushengpolymer.com/media/pdf/bsuFCg_Styrolution-PS-486N.pdf
 - `ultimaker-1`: Ultimaker - PLA technical data sheet version 3.006 (28/02/2017), tensile stress at yield, ISO 527, specimens printed flat at 90 % infill, https://www.utwente.nl/en/rpl/Data%20sheets/Ultimaker%203/PLA.pdf
 
-**Missing** (30): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `3dprinting/abs/default`, `3dprinting/asa/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+**Missing** (31): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `3dprinting/abs/default`, `3dprinting/asa/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`, `resin_standard`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
 
 ## Tensile strength
 
@@ -647,7 +660,7 @@ Sources:
 - `formlabs-1`: Formlabs - Grey Resin V5 store page, Material Properties table, https://formlabs.com/store/materials/grey-resin/
 - `pilkington-north-america-1`: Pilkington North America - Technical Bulletin ATS-129 Properties of Soda-Lime Silica Float Glass (04/2025), https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf
 
-**Missing** (24): `lowalloysteel/astm_a533/class_3`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `water`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+**Missing** (25): `lowalloysteel/astm_a533/class_3`, `lowalloysteel/hy-80/default`, `lowalloysteel/hy-100/default`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `water`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
 
 ## Elongation at break
 
@@ -675,7 +688,7 @@ Sources:
 - `professional-plastics-1`: Professional Plastics - Mechanical Properties of Plastic Materials (table), https://www.professionalplastics.com/professionalplastics/content/downloads/MechanicalPropertiesofPlastics.pdf
 - `s-polytec-1`: S-Polytec - Technical Data Sheet Polystyrene sheets (high impact polystyrene), https://www.s-polytec.de/media/attachment/file/d/a/data_sheet_ps-sheets.pdf
 
-**Missing** (27): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
+**Missing** (28): `castiron/astm_a159/g1800`, `castiron/astm_a159/g2500`, `castiron/astm_a159/g3000`, `castiron/astm_a159/g3500`, `castiron/astm_a159/g4000`, `panel/chipboard`, `panel/mdf_raw`, `panel/osb3`, `panel/plywood_birch`, `panel/plywood_eucalyptus`, `panel/plywood_pine`, `panel/plywood_spruce`, `wood/beech`, `wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`, `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`, `wood/walnut`, `glass`, `water`, `carbon_fiber`, `wood_balsa`, `wood_spruce`.
 
 ## Tensile strength along layers
 
@@ -738,6 +751,46 @@ stiffer along their layers than across them.
 Sources: as for the tensile strength across layers.
 
 **Missing** (3): `3dprinting/hips/default`, `3dprinting/nylon/default`, `3dprinting/polycarbonate/default`.
+
+## Loss factor (mitcad#7998)
+
+The share of a swing's energy the material turns into heat in each radian of
+it, near room temperature: twice the share of critical damping, the
+logarithmic decrement divided by π. It is the bare material's. A finished
+part damps more, by its joints, glue, screws and paint, most of all one of
+metal.
+
+| Entries | Value | Source |
+|---|---|---|
+| `aluminum/…` (11) | 0.00001 | nptel-1 |
+| `carbonsteel/…` (12), `lowalloysteel/…` (27), `stainlesssteel/…` (22), `steel_1040` | 0.001 | nptel-1 |
+| `castiron/…` (10) | 0.01 | nptel-1 |
+| `brass` | 0.0001 | nptel-1 |
+| `3dprinting/abs/default` | 0.0118 | he-2023 |
+| `panel/chipboard` | 0.0282 | guan-2016-chipboard |
+| `panel/mdf_raw` | 0.0253 | guan-2016-mdf |
+| `panel/osb3` | 0.0282 | mitcad-osb-assumption |
+| `panel/plywood_…` (4) | 0.016 | guan-2016-plywood |
+| `wood/…` (11), `wood_balsa`, `wood_spruce` | 0.0142 | usda-wood-handbook |
+
+- **Metals:** the source gives the order of size only (10⁻⁵, 10⁻⁴, 10⁻³,
+  10⁻²), one for each metal whatever its alloy.
+- **Panels:** the means of full-size boards of four thicknesses: 0.021 to
+  0.040 for particleboard, 0.021 to 0.030 for MDF, 0.013 to 0.023 for
+  plywood of poplar veneer. That plywood of other woods damps as much is
+  MitCad's assumption. No public measurement of OSB was found: it is assumed
+  to damp as the particleboards.
+- **Solid wood:** the handbook gives a range, a decrement from about 0.1
+  (hot and moist) to less than 0.02 (hot and dry), and says that cool wood
+  lies between. MitCad takes the geometric mean, 0.045, divided by π.
+- **ABS:** printed specimens at 1 Hz.
+
+Sources: `core/model-leaves/data/loss_factor.json` names each with its table
+and address (read 29.12.2026).
+
+**Missing** (42): the copper and nickel alloys, titanium, the other printing
+materials, `copper`, `glass`, `water`, `resin_standard`, `carbon_fiber` and
+`pom`.
 
 ## European grades (mitcad#7235)
 

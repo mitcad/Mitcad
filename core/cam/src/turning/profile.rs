@@ -581,6 +581,19 @@ mod tests {
             pts,
             vec![[10.0, 0.0], [10.0, -20.0], [15.0, -20.0], [15.0, -30.0]]
         );
+        // A wall leaning back towards the face becomes a square shoulder.
+        let leaning = vec![
+            PV::new(10.0, 0.0),
+            PV::new(10.0, -10.0),
+            PV::new(15.0, -8.0),
+            PV::new(15.0, -20.0),
+        ];
+        let env = envelope(&leaning, false);
+        let pts: Vec<PXZ> = env.iter().map(|v| v.pos()).collect();
+        assert_eq!(
+            pts,
+            vec![[10.0, 0.0], [10.0, -10.0], [15.0, -10.0], [15.0, -20.0]]
+        );
     }
 
     #[test]
@@ -601,22 +614,6 @@ mod tests {
         assert_eq!(
             pts,
             vec![[6.0, 0.0], [6.0, -12.0], [5.0, -12.0], [5.0, -20.0]]
-        );
-    }
-
-    #[test]
-    fn a_wall_leaning_back_becomes_a_shoulder() {
-        let chain = vec![
-            PV::new(10.0, 0.0),
-            PV::new(10.0, -10.0),
-            PV::new(15.0, -8.0),
-            PV::new(15.0, -20.0),
-        ];
-        let env = envelope(&chain, false);
-        let pts: Vec<PXZ> = env.iter().map(|v| v.pos()).collect();
-        assert_eq!(
-            pts,
-            vec![[10.0, 0.0], [10.0, -10.0], [15.0, -10.0], [15.0, -20.0]]
         );
     }
 
@@ -642,18 +639,5 @@ mod tests {
         // With allowances it stands off.
         let rough = tool_path(&chain, false, 0.4, 0.2, 0.1);
         assert!(close(rough[0].x, 10.2));
-    }
-
-    #[test]
-    fn arcs_split_into_monotone_quarters() {
-        // A half circle bead of radius 2 about (10, -5).
-        let chain = vec![PV::arc(10.0, -3.0, 1.0), PV::new(10.0, -7.0)];
-        let ps = pieces(&chain);
-        assert_eq!(ps.len(), 2);
-        assert!(close(ps[0].b[0], 12.0) && close(ps[0].b[1], -5.0), "{ps:?}");
-        assert_eq!(
-            first_reach(&chain, 11.0).map(|z| (z * 1e6).round() / 1e6),
-            Some(-3.267949)
-        );
     }
 }

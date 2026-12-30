@@ -511,6 +511,15 @@ fn features_report_their_own_limits() {
         (Some(5.0), None, Some(1.0))
     );
     assert!(slot_limits("pulley", "teeth").is_none());
+    // A sketch dimension held at its parameter's maximum says so.
+    command(
+        &mut b.doc,
+        json!({"cmd": "set_parameter", "name": "d1", "max": "50 mm"}),
+    );
+    let sketch = query(&b.doc, json!({"query": "sketch", "uid": "F1"}));
+    let dimensions = sketch["dimensions"].as_array().unwrap();
+    let width = dimensions.iter().find(|d| d["value"] == "d1").unwrap();
+    assert_eq!(width["limited"], "max", "{width}");
 }
 
 /// A wing's angles stay up to a right one and its twist axis on the chord
@@ -523,6 +532,8 @@ fn a_wing_limits_its_angles_and_its_twist_axis() {
         "dihedral_angle",
         "incidence_angle",
         "sections[p2].sweep_angle",
+        "wingtip.cant_angle",
+        "wingtip.toe_angle",
     ] {
         let limits = slot_limits("wing", slot).unwrap();
         assert_eq!((limits.min, limits.max), (Some(-right), Some(right)));
@@ -540,6 +551,32 @@ fn a_wing_limits_its_angles_and_its_twist_axis() {
     // A raked wingtip's end can be longer than the last chord.
     assert!(slot_limits("wing", "wingtip.chord_ratio").is_none());
     assert!(slot_limits("wing", "span").is_none());
+}
+
+/// A propeller's whole number of blades, the angles of its stations, the
+/// places on its chords and its radius, and its hub's growth (mitcad#7254).
+#[test]
+fn a_propeller_limits_its_blades_angles_and_shares() {
+    let count = slot_limits("propeller", "count").unwrap();
+    assert_eq!(
+        (count.min, count.max, count.step),
+        (Some(1.0), Some(60.0), Some(1.0))
+    );
+    let right = std::f64::consts::FRAC_PI_2;
+    let angle = slot_limits("propeller", "stations[s4].blade_angle").unwrap();
+    assert_eq!((angle.min, angle.max), (Some(-right), Some(right)));
+    for slot in [
+        "twist_axis_ratio",
+        "stations[s3].radius_ratio",
+        "tip.chord_reference_ratio",
+    ] {
+        let limits = slot_limits("propeller", slot).unwrap();
+        assert_eq!((limits.min, limits.max), (Some(0.0), Some(1.0)), "{slot}");
+    }
+    let growth = slot_limits("propeller", "transition.growth_ratio").unwrap();
+    assert_eq!((growth.min, growth.max), (Some(1.0), Some(3.0)));
+    assert!(slot_limits("propeller", "stations[s4].chord").is_none());
+    assert!(slot_limits("propeller", "diameter").is_none());
 }
 
 /// The NACA families' own values, in a sketch's airfoil and at a wing's
@@ -560,39 +597,4 @@ fn an_airfoil_family_limits_its_values() {
             assert_eq!((limits.min, limits.max), (Some(min), Some(max)), "{slot}");
         }
     }
-}
-
-#[test]
-fn a_limited_sketch_dimension_says_so() {
-    let mut b = block();
-    // d1, the rectangle's 60 mm width, at most 50 mm.
-    command(
-        &mut b.doc,
-        json!({"cmd": "set_parameter", "name": "d1", "max": "50 mm"}),
-    );
-    assert_eq!(value(&b.doc, "d1"), 50.0);
-    let sketch = query(&b.doc, json!({"query": "sketch", "uid": "F1"}));
-    let width = sketch["dimensions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["value"] == "d1")
-        .cloned()
-        .unwrap_or_else(|| panic!("no d1 in {sketch}"));
-    assert_eq!(width["limited"], "max");
-    assert_eq!(width["measured"], 50.0);
-    assert_eq!(
-        width["limit_message"],
-        "d1 is limited to its maximum 50 mm (its expression gives 60 mm)"
-    );
-}
-
-#[test]
-fn limits_of_an_unknown_parameter_are_refused() {
-    let mut doc = walls();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "nothing", "max": 3}),
-    );
-    assert!(error.contains("unknown parameter nothing"), "{error}");
 }

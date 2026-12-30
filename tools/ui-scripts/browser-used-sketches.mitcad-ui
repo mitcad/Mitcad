@@ -17,8 +17,7 @@
 #   4. A feature row's menu is the timeline's (Find in Timeline); Edit
 #      Sketch from Sketch1's row under Extrude2 opens Sketch1.
 #   5. Turned off again: today's rows are back.
-# Run by tools/ui-browser-used-sketches-test.sh (Linux) and
-# tools/ui-windows-browser-used-sketches-test.ps1 (Windows).
+# Run by tools/ui-browser-used-sketches-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

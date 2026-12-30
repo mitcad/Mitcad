@@ -35,7 +35,9 @@
 //! factorisation). A system larger than the device's buffers or memory is
 //! solved on the CPU as well, once (a choice by size, made while the system
 //! is copied and before solving, as the direct solver is chosen by its
-//! memory); the solution then names the GPU that was too small
+//! memory), and so is one whose copy on a GPU that uses the computer's own
+//! memory would not fit beside the CPU's in the memory the solve may use
+//! (mitcad#7364); the solution then names the GPU that was too small
 //! ([`crate::StaticSolution::gpu_full`], mitcad#7295), and where the CPU has no room either
 //! the solve is refused ([`GpuFailure::NeitherFits`]). A device that fails while
 //! solving stops the solve with that reason in words: the message says how
@@ -48,6 +50,7 @@ use crate::amg::Amg;
 use crate::control::{CancelFlag, Control};
 use crate::error::{FeaError, GpuFailure};
 use crate::parallel;
+use crate::system_note::SystemNote;
 use crate::voxel::VoxelSystem;
 
 /// The smallest system the automatic choice solves on the GPU (proposed:
@@ -162,6 +165,12 @@ pub trait ComputeBackend: Send + Sync {
     /// The precision it computes in.
     fn precision(&self) -> Precision;
 
+    /// Whether what it copies of a system lies in the computer's own memory,
+    /// beside the CPU's (a GPU without memory of its own, mitcad#7364).
+    fn shares_memory(&self) -> bool {
+        false
+    }
+
     /// Prepares the inner solves of the sparse system whose multigrid
     /// hierarchy is `amg`, preconditioned by it.
     fn sparse(&self, amg: &Arc<Amg>, control: &Control) -> Result<Box<dyn InnerSolver>, FeaError>;
@@ -188,6 +197,7 @@ impl ComputeBackend for CpuBackend {
     }
 
     fn sparse(&self, amg: &Arc<Amg>, _control: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {
+        amg.prepare_smoothers()?;
         Ok(Box::new(CpuAmgPcg {
             amg: Arc::clone(amg),
         }))
@@ -363,6 +373,9 @@ fn gpu_backend_until(
     control: &Control,
 ) -> Result<Option<Arc<dyn ComputeBackend>>, FeaError> {
     control.check()?;
+    if open_fault() {
+        return Ok(None);
+    }
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         // The receiver may have stopped waiting: nothing to tell then.
@@ -426,6 +439,25 @@ fn gpu_backend(_software: bool) -> Option<Arc<dyn ComputeBackend>> {
     None
 }
 
+/// The bytes that decide whether a GPU without memory of its own can take a
+/// system (mitcad#7364).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Footprint {
+    /// What the CPU holds of the system.
+    pub(crate) held: u64,
+    /// What the GPU's copy of it takes.
+    pub(crate) copied: u64,
+    /// What the solve may use of the computer's memory.
+    pub(crate) allowed: u64,
+}
+
+impl Footprint {
+    /// Whether `backend`'s copy fits beside what the CPU holds.
+    fn fits(&self, backend: &dyn ComputeBackend) -> bool {
+        !backend.shares_memory() || self.held.saturating_add(self.copied) <= self.allowed
+    }
+}
+
 /// Whether a test lets the automatic choice take any adapter for a system
 /// of any size.
 fn any_adapter() -> bool {
@@ -444,6 +476,18 @@ fn cpu_fault() -> bool {
     #[cfg(feature = "gpu")]
     {
         mitcad_gpu::testing::fault_at(mitcad_gpu::testing::CPU).is_some()
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        false
+    }
+}
+
+/// Whether a test planned that no GPU opens for this solve.
+fn open_fault() -> bool {
+    #[cfg(feature = "gpu")]
+    {
+        mitcad_gpu::testing::fault_at(mitcad_gpu::testing::OPEN).is_some()
     }
     #[cfg(not(feature = "gpu"))]
     {
@@ -486,15 +530,46 @@ pub(crate) struct Chosen<T> {
 
 /// A system's inner solver on the backend chosen, with its precision and
 /// device. The automatic choice takes the CPU when the system does not fit
-/// the GPU.
+/// the GPU, or the computer's memory with the copy of a GPU that uses it too.
 pub(crate) fn prepare<T>(
     dofs: usize,
     choice: ComputeChoice,
+    footprint: Footprint,
     control: &Control,
     build: impl Fn(&dyn ComputeBackend) -> Result<T, FeaError>,
 ) -> Result<Chosen<T>, FeaError> {
     let backend = select(dofs, choice, control)?;
-    let built = build(backend.as_ref());
+    prepare_on(backend, dofs, choice, footprint, control, build)
+}
+
+/// [`prepare`] on the backend selected.
+fn prepare_on<T>(
+    backend: Arc<dyn ComputeBackend>,
+    dofs: usize,
+    choice: ComputeChoice,
+    footprint: Footprint,
+    control: &Control,
+    build: impl Fn(&dyn ComputeBackend) -> Result<T, FeaError>,
+) -> Result<Chosen<T>, FeaError> {
+    // Told before anything is copied: a copy that ends the program would
+    // leave no trace of where it was made.
+    let told = |backend: &dyn ComputeBackend| {
+        control.note(SystemNote::Device {
+            name: backend.device(),
+            held: footprint.held,
+            copied: match backend.precision() {
+                Precision::Double => 0,
+                Precision::Single => footprint.copied,
+            },
+            shared: backend.shares_memory(),
+        });
+    };
+    let built = if footprint.fits(backend.as_ref()) {
+        told(backend.as_ref());
+        build(backend.as_ref())
+    } else {
+        Err(FeaError::Gpu(GpuFailure::TooLarge))
+    };
     match built {
         Ok(inner) => Ok(Chosen {
             inner,
@@ -511,6 +586,7 @@ pub(crate) fn prepare<T>(
             control.check()?;
             room_on_cpu(dofs)?;
             let cpu = CpuBackend;
+            told(&cpu);
             Ok(Chosen {
                 inner: build(&cpu)?,
                 precision: cpu.precision(),
@@ -635,7 +711,82 @@ pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
+
+    /// A GPU that is not there: a system goes no further than its copy.
+    struct Emulated {
+        shares_memory: bool,
+    }
+
+    impl ComputeBackend for Emulated {
+        fn device(&self) -> String {
+            "GPU".to_owned()
+        }
+
+        fn precision(&self) -> Precision {
+            Precision::Single
+        }
+
+        fn shares_memory(&self) -> bool {
+            self.shares_memory
+        }
+
+        fn sparse(&self, _: &Arc<Amg>, _: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {
+            unreachable!("only its choice is asked for")
+        }
+
+        fn voxel(
+            &self,
+            _: &Arc<VoxelSystem>,
+            _: &Control,
+        ) -> Result<Box<dyn InnerSolver>, FeaError> {
+            unreachable!("only its choice is asked for")
+        }
+    }
+
+    /// mitcad#7364: an integrated GPU's copy of a system lies in the
+    /// computer's memory too. A system whose copy does not fit there beside
+    /// the CPU's is not copied; a GPU with memory of its own takes it.
+    #[test]
+    fn a_gpu_in_the_computers_memory_takes_what_fits_beside_the_cpus() {
+        let chosen = |shares_memory, copied, choice| {
+            let copies = RefCell::new(Vec::new());
+            let footprint = Footprint {
+                held: 700,
+                copied,
+                allowed: 1000,
+            };
+            let made = prepare_on(
+                Arc::new(Emulated { shares_memory }),
+                3,
+                choice,
+                footprint,
+                &Control::none(),
+                |backend| {
+                    copies.borrow_mut().push(backend.device());
+                    Ok(())
+                },
+            );
+            let device = made.map(|made| (made.device, made.gpu_full));
+            (device, copies.into_inner())
+        };
+        let auto = ComputeChoice::Auto;
+        let on = |device: &str, full: Option<&str>| {
+            let solved = (device.to_owned(), full.map(str::to_owned));
+            (Ok(solved), vec![device.to_owned()])
+        };
+        assert_eq!(chosen(true, 300, auto), on("GPU", None));
+        // The solution names the GPU, as for one whose own memory is full.
+        assert_eq!(chosen(true, 301, auto), on("CPU", Some("GPU")));
+        assert_eq!(chosen(false, 301, auto), on("GPU", None));
+        // Asked for, it is refused in words, and nothing is copied.
+        assert_eq!(
+            chosen(true, 301, ComputeChoice::Gpu),
+            (Err(FeaError::Gpu(GpuFailure::TooLarge)), Vec::new())
+        );
+    }
 
     /// Stiffnesses from 1 to 1000 without a preconditioner: a rough solution
     /// takes fewer iterations, and no more of it is left than asked, of the

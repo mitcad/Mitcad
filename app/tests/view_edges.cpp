@@ -482,6 +482,55 @@ void manySeamsAndTheirSteps() {
   // The times kept for the log: 0 each until they are measured.
   CHECK(steps.seams + steps.walk + steps.made + steps.drawn > 0.0);
 }
+
+// A large body's picks made on all cores (mitcad#6402) are those OCCT makes
+// one by one: the same faces, edges and vertices in the same order, ranked
+// alike, but its smooth seams, each owned by the body's object.
+void largeBodysPicksOnAllCores() {
+  BRep_Builder builder;
+  TopoDS_Compound body;
+  builder.MakeCompound(body);
+  for (int i = 0; i < 420; ++i) {
+    builder.Add(body, BRepPrimAPI_MakeBox(gp_Pnt(20.0 * i, 1200, 0), 10.0, 10.0, 5.0).Shape());
+  }
+  for (int i = 0; i < 10; ++i) {
+    builder.Add(body,
+                BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20.0 * i, 1300, 0), gp::DZ()), 5.0, 10.0).Shape());
+  }
+  const auto edges = std::make_shared<const mitcad::ViewEdges>(body);
+  const occ::handle<AIS_Shape> object = new AIS_Shape(body);
+  mitcad::setViewTessellation(object->Attributes());
+  object->Attributes()->SetAutoTriangulation(false);
+  for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}) {
+    const int mode = AIS_Shape::SelectionMode(type);
+    const occ::handle<SelectMgr_Selection> made = new SelectMgr_Selection(mode);
+    CHECK(mitcad::partPicksOnAllCores(made, object, mode, edges));
+    object->RecomputePrimitives(mode);
+    const occ::handle<SelectMgr_Selection> expected = object->Selection(mode);
+    mitcad::dropSmoothSeams(expected, *edges);
+    mitcad::drawOwnersFrom(expected, edges);
+    CHECK(made->Entities().Length() == expected->Entities().Length());
+    CHECK(made->Sensitivity() == expected->Sensitivity());
+    bool same = made->Entities().Length() == expected->Entities().Length();
+    for (int i = 0; same && i < made->Entities().Length(); ++i) {
+      const occ::handle<Select3D_SensitiveEntity>& a = made->Entities().Value(i)->BaseSensitive();
+      const occ::handle<Select3D_SensitiveEntity>& b = expected->Entities().Value(i)->BaseSensitive();
+      const auto ownerA = occ::handle<StdSelect_BRepOwner>::DownCast(a->OwnerId());
+      const auto ownerB = occ::handle<StdSelect_BRepOwner>::DownCast(b->OwnerId());
+      same = !ownerA.IsNull() && !ownerB.IsNull() && a->DynamicType() == b->DynamicType() &&
+             a->NbSubElements() == b->NbSubElements() && ownerA->Shape().IsEqual(ownerB->Shape()) &&
+             ownerA->Priority() == ownerB->Priority() &&
+             ownerA->ComesFromDecomposition() == ownerB->ComesFromDecomposition() &&
+             ownerA->Selectable() == ownerB->Selectable();
+    }
+    CHECK(same);
+  }
+  // The whole body, and a small one, are AIS_Shape's.
+  CHECK(!mitcad::partPicksOnAllCores(new SelectMgr_Selection(0), object, 0, edges));
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(1.0, 1.0, 1.0).Shape();
+  CHECK(!mitcad::partPicksOnAllCores(new SelectMgr_Selection(4), new AIS_Shape(box), 4,
+                                     std::make_shared<const mitcad::ViewEdges>(box)));
+}
 } // namespace
 
 MITCAD_BUNDLED_TEST(view_edges) {
@@ -493,6 +542,7 @@ MITCAD_BUNDLED_TEST(view_edges) {
   bodyCopiesByCurve();
   bodyCopiesPreparedForTheView();
   manySeamsAndTheirSteps();
+  largeBodysPicksOnAllCores();
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

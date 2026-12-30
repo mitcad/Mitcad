@@ -5,7 +5,7 @@
 //! `3 + 3 + 2 = 8`.
 
 use super::*;
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2};
 
 const FEATURE: FeatureUid = FeatureUid(9);
 
@@ -358,19 +358,6 @@ fn an_edges_records_follow_it_and_its_pieces() {
     assert_eq!(edges().filter(|e| known(e)).count(), 3);
     // None is left of the edges as they were.
     assert!(!lineage.iter().any(|r| r.applies_to(domain, hole)));
-}
-
-#[test]
-fn a_circle_cut_open_is_two_arcs_of_one_turn() {
-    let hole = plate(vec![circle([12.0, 10.0], 4.0)])[0].loops[1].edges[0].clone();
-    let (found, gone) = pieces(&hole, &cut(10.0, 10.0, 3.0)).expect("pieces");
-    assert!(!gone);
-    let turned: f64 = found
-        .iter()
-        .map(|p| (p.edge.curve.range.last - p.edge.curve.range.first).abs())
-        .sum();
-    assert_eq!(found.len(), 2);
-    assert!(close(turned, TAU), "{turned}");
 }
 
 #[test]

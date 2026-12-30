@@ -16,8 +16,7 @@
 #      Enter made the line of the values typed: Ctrl+Z takes the line back,
 #      Ctrl+Y brings it again.
 # The clicks stay within x -30..30 mm, y -25..25 mm, the free part of the
-# view after the fit. Run by tools/ui-sketch-field-undo-test.sh (Linux),
-# tools/ui-windows-sketch-field-undo-test.ps1 (Windows) and
+# view after the fit. Run by tools/ui-sketch-field-undo-test.sh (Linux) and
 # tools/ui-macos-sketch-field-undo-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

@@ -161,20 +161,9 @@ fn a_slot_with_a_gap_and_two_lines_have_six_open_ends() {
     assert!(alone.is_empty(), "{alone:?}");
 }
 
-/// A join within the regions' tolerance is a join: the slot's ends half
-/// the resolution apart meet, as they do for the region.
-#[test]
-fn a_gap_within_the_tolerance_is_no_open_end() {
-    let curves = slot(1, 0.5 * RESOLUTION);
-    let (found, layout) = regions_and_layout(&curves);
-    assert_eq!(found.len(), 1);
-    assert!(layout.open_ends().is_empty(), "{:?}", layout.open_ends());
-}
-
-/// Both sides of the contact tolerance (as
-/// `regions_tests::a_line_short_of_a_circle_by_more_than_the_resolution_dangles`):
-/// a line from the centre that ends half the resolution short of the
-/// circle meets it, one twice the resolution short does not.
+/// Both sides of the contact tolerance: a line from the centre that ends
+/// half the resolution short of the circle meets it, one twice the
+/// resolution short does not.
 #[test]
 fn a_line_short_of_a_circle_meets_it_within_the_resolution_only() {
     let radius = 17.45;

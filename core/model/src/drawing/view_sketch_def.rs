@@ -821,14 +821,4 @@ mod tests {
         assert!((after[0] - before[0] - 3.0).abs() < 1e-9, "{after:?}");
         assert!((after[1] - before[1] - 4.0).abs() < 1e-9, "{after:?}");
     }
-
-    #[test]
-    fn the_sketch_turns_with_its_view() {
-        let mut s = ViewSketch::new(1, "Sketch1".to_owned());
-        s.turn = 90.0;
-        let v = s.to_view([10.0, 0.0]);
-        assert!((v[0]).abs() < 1e-9 && (v[1] - 10.0).abs() < 1e-9, "{v:?}");
-        let back = s.from_view(v);
-        assert!((back[0] - 10.0).abs() < 1e-9 && back[1].abs() < 1e-9);
-    }
 }

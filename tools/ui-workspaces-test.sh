@@ -12,18 +12,18 @@
 # check-all sources: app/MainWindowRender.cpp app/render/RenderWorkspace.cpp app/framework/GlassCard.cpp
 # check-all sources: app/framework/PaintWatch.cpp app/framework/GraphicsEnvironment.cpp app/main.cpp
 # The toolbar panel's workspace selector (mitcad#1990) through the real UI,
-# the shared input script tools/ui-scripts/workspaces.mitcad-ui (also run
-# by tools/ui-windows-workspaces-test.ps1) in the Floating layout, on a box
-# with one drawing that mitcad-cli makes (tools/ui-scripts/workspaces.json),
-# in a 1024 x 768 window: no menu bar, the ☰ in the top bar, no
-# quick-access group there (no commands by default); Design's tabs alone
-# at first (Make's in its own workspace), the Start page from the title
-# row's Home without the panel and left by the design's tab, then Design ->
-# Make (its 3D Print, Laser and CNC tabs alone, each shown) -> Render (its tab alone) -> Drawing (the drawing
-# opens, the Drawings card in place of the Browser's: its sheet shown from
-# it, + Drawing, Rename) -> Design (it closes) from the selector's list,
-# the tab row's tabs logged each time, then the groups that do not fit an
-# 820 px window even collapsed in the row's more menu.
+# the shared input script tools/ui-scripts/workspaces.mitcad-ui in the
+# Floating layout, on a box with one drawing that mitcad-cli makes
+# (tools/ui-scripts/workspaces.json), in a 1024 x 768 window: no menu bar, the
+# ☰ in the top bar, no quick-access group there (no commands by default);
+# Design's tabs alone at first (Make's in its own workspace), the Start page
+# from the title row's Home without the panel and left by the design's tab,
+# then Design -> Make (its 3D Print, Laser and CNC tabs alone, each shown) ->
+# Render (its tab alone) -> Drawing (the drawing opens, the Drawings card in
+# place of the Browser's: its sheet shown from it, + Drawing, Rename) ->
+# Design (it closes) from the selector's list, the tab row's tabs logged each
+# time, then the groups that do not fit an 820 px window even collapsed in the
+# row's more menu.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-workspaces-test.sh
@@ -33,7 +33,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-workspaces.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-workspaces.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/workspaces.mitcad-ui
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$work/workspaces.mitcad" || exit 1
@@ -48,8 +48,8 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "workspaces driver timed out"; ex
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'Ribbon panel hidden (Start)' "the Start page without the toolbar panel"
-ui_expect_log 'Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC)' "Design -> Make: its three tabs alone"
-ui_expect_log 'Ribbon workspace entry MAKE tabs: 3D Print · Laser · CNC' "Make's entry names its tabs"
+ui_expect_log 'Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC)' "Design -> Make: its four tabs alone"
+ui_expect_log 'Ribbon workspace entry MAKE tabs: 3D Print · Laser · Saw · CNC' "Make's entry names its tabs"
 ui_expect_log 'Ribbon workspace: RENDER (tabs RENDER)' "Make -> Render: the Render tab alone"
 ui_expect_log 'Workspace DRAWING: opened D1' "Render -> Drawing: the design's drawing opened"
 ui_expect_log 'Ribbon workspace: DRAWING (tabs DRAWING, DRAFTING)' "the Drawing and Drafting tabs, Drawing shown"

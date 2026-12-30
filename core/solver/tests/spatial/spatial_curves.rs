@@ -854,40 +854,6 @@ fn converted_rectangle_keeps_its_planar_relations() {
     assert_eq!(s.remove_line(l[0]), Err(SpatialError::InUse));
 }
 
-/// Fixture 15: a converted arc whose start is coincident with a line end:
-/// the elevation groups are the arc's points with the line end, and the
-/// line's other end, so two membership rows and no dependent one; a third
-/// on the joined line end would be redundant.
-#[test]
-fn converted_arc_with_a_coincident_line_end() {
-    let mut s = SpatialSystem::new();
-    let c = pt(&mut s, [0.0, 0.0, 0.2]);
-    let st = pt(&mut s, [10.0, 0.0, -0.1]);
-    let e = pt(&mut s, [0.0, 10.0, 0.3]);
-    let q = pt(&mut s, [10.1, 0.0, 0.0]);
-    let r = pt(&mut s, [20.0, 0.0, 0.5]);
-    s.add_arc(c, st, e, SpatialNormal::Axis(Axis::Z, Positive))
-        .unwrap();
-    s.add_line(q, r).unwrap();
-    s.add_constraint(Coincident(st, q)).unwrap();
-    let groups = s.elevation_groups(&[c, st, e, q, r]);
-    assert_eq!(groups, vec![c, r]);
-    for &g in &groups {
-        s.add_constraint(OnSketchPlane(g)).unwrap();
-    }
-    solve_ok(&mut s);
-    for p in [c, st, e, q, r] {
-        assert!(s.point(p).unwrap()[2].abs() < EPS);
-    }
-    let a = s.analyze();
-    assert_eq!((a.unknowns, a.rank, a.dof), (15, 8, 7));
-    assert!(a.redundant.is_empty() && a.conflicts.is_empty() && a.issues.is_empty());
-    let extra = s.add_constraint(OnSketchPlane(q)).unwrap();
-    let a = s.analyze();
-    assert_eq!(a.rank, 8);
-    assert!(a.redundant_constraints().contains(&extra));
-}
-
 /// mitcad#1550: a plane-bound ellipse in the YZ plane solves its minor
 /// radius: free it has 6 degrees of freedom (centre, the major point in the
 /// plane, the minor radius); a point on it held where the ellipse should

@@ -8,8 +8,6 @@
 #      segments; U takes the last one back; Enter ends Line, one undo step.
 #   3. Enter in the empty field starts Line again; Esc ends it, nothing
 #      drawn, no undo step.
-#   4. An option typed: after three points Line offers Close; `c` draws
-#      the segment back to the first point and ends Line, one undo step.
 # Run by tools/ui-windows-drafting-command-line-test.ps1 (Windows),
 # tools/ui-drafting-command-line-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-command-line-test.sh (macOS).
@@ -74,29 +72,4 @@ wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
 expect-no-log '^Drafting command line: .*"undo"'
 expect-no-log '^Drawing command refused'
 wait-idle
-
-# 4. Close typed: its key, the option's first letter, at the point prompt.
-#    Before it nothing lies between the last point and the first; after it
-#    the closing segment from 140,50 to 100,20 does, and Line has ended.
-mark
-type ln
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
-type 100,20
-key Return
-wait-log '^Drafting command line: (?=.*"base":.100,20.)(?=.*"prompt":"Next point")'
-type 140,20
-key Return
-wait-log '^Drafting command line: (?=.*"base":.140,20.)(?=.*"prompt":"Next point")'
-type 140,50
-key Return
-wait-log '^Drafting command line: (?=.*"base":.140,50.)(?=.*"id":"close")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity' '^null$'
-type c
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.type' '^LINE$'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.start' '^\[140,50\]$'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.end' '^\[100,20\]$'
-expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

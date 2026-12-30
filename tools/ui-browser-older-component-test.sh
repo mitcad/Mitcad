@@ -27,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 cli=${UI_CLI:-$build/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-browser-older-component.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-browser-older-component.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 abi=$(sed -n 's/.*constexpr int kComponentBrowserAbi = \([0-9]*\);.*/\1/p' "$root/app/webbrowser/ComponentBrowserHost.hpp")

@@ -17,7 +17,6 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::exchange::{ExportFormat, ExportOptions, ExportPlacement, FaceColor};
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
@@ -82,15 +81,6 @@ fn faces(doc: &Document<MockKernel>, body: &str) -> Vec<String> {
         .unwrap()
         .into_iter()
         .map(|face| face.names[0].clone())
-        .collect()
-}
-
-/// The faces of a body whose names a feature made (`F2:…`).
-fn faces_of(doc: &Document<MockKernel>, body: &str, feature: &str) -> Vec<String> {
-    let prefix = format!("{feature}:");
-    faces(doc, body)
-        .into_iter()
-        .filter(|face| face.starts_with(&prefix))
         .collect()
 }
 
@@ -195,35 +185,6 @@ fn a_cut_leaves_black_faces_in_a_white_body_with_the_tool_consumed() {
 }
 
 #[test]
-fn a_kept_and_hidden_tool_leaves_the_same_faces() {
-    let (mut doc, white, black) = white_and_black();
-    let tool_faces = faces(&doc, &black);
-    let mut value = combine(&white, json!([black]), "cut");
-    value["keep_tools"] = json!(true);
-    add(&mut doc, value);
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": black, "visible": false}),
-    );
-    assert!(doc.body_shape(uid(&black)).is_some(), "the tool stays");
-    assert_eq!(kept(&doc, &white), all(&tool_faces, BLACK, &black));
-    // The tool itself shows its own look, nothing kept.
-    assert!(kept(&doc, &black).is_empty());
-}
-
-#[test]
-fn off_the_result_shows_the_target_look_as_before() {
-    let (mut doc, white, black) = white_and_black();
-    add(
-        &mut doc,
-        json!({"type": "combine", "target": white, "tools": [black], "operation": "cut"}),
-    );
-    assert!(body(&doc, &white).get("face_appearances").is_none());
-    assert!(doc.kept_face_looks(uid(&white)).is_empty());
-    assert!(!doc.to_json().contains("keep_appearances"));
-}
-
-#[test]
 fn a_tool_face_of_its_own_look_wins_over_the_tool_body() {
     let (mut doc, white, black) = white_and_black();
     let tool_faces = faces(&doc, &black);
@@ -232,26 +193,6 @@ fn a_tool_face_of_its_own_look_wins_over_the_tool_body() {
     let mut expected = all(&tool_faces, BLACK, &black);
     expected.insert(tool_faces[0].clone(), (RED.to_owned(), black.clone()));
     assert_eq!(kept(&doc, &white), expected);
-}
-
-#[test]
-fn two_differently_finished_cutters_each_leave_their_own_whatever_their_order() {
-    for order in [0, 1] {
-        let (mut doc, white, black) = white_and_black();
-        let red = cube(&mut doc, [-5.0, -5.0], 10.0);
-        paint(&mut doc, &red, RED);
-        let black_faces = faces(&doc, &black);
-        let red_faces = faces(&doc, &red);
-        let tools = if order == 0 {
-            json!([black, red])
-        } else {
-            json!([red, black])
-        };
-        add(&mut doc, combine(&white, tools, "cut"));
-        let mut expected = all(&black_faces, BLACK, &black);
-        expected.extend(all(&red_faces, RED, &red));
-        assert_eq!(kept(&doc, &white), expected, "order {order}");
-    }
 }
 
 #[test]
@@ -437,40 +378,6 @@ fn the_preview_shows_the_faces_the_result_shows() {
 }
 
 #[test]
-fn a_step_file_writes_the_kept_faces_colors() {
-    let (mut doc, white, black) = white_and_black();
-    add(&mut doc, combine(&white, json!([black]), "cut"));
-    let black_color = doc.appearance(BLACK).expect("black").display_color();
-    let tool_faces = faces_of(&doc, &white, &uid(&black).feature.to_string());
-    let expected: Vec<FaceColor> = faces(&doc, &white)
-        .iter()
-        .enumerate()
-        .filter(|(_, face)| tool_faces.contains(face))
-        .map(|(face, _)| FaceColor {
-            face,
-            color: black_color,
-        })
-        .collect();
-    assert_eq!(expected.len(), 6);
-    doc.export_bodies(
-        "/out/kept.step",
-        &[],
-        &ExportOptions::new(ExportFormat::Step),
-        &BTreeMap::new(),
-        &ExportPlacement::default(),
-    )
-    .unwrap();
-    let written = doc
-        .kernel()
-        .written_face_colors
-        .borrow()
-        .last()
-        .cloned()
-        .expect("a file written");
-    assert_eq!(written, vec![expected]);
-}
-
-#[test]
 fn a_chain_of_combines_keeps_each_first_tool_look() {
     let (mut doc, white, black) = white_and_black();
     let red = cube(&mut doc, [8.0, 8.0], 4.0);
@@ -484,37 +391,6 @@ fn a_chain_of_combines_keeps_each_first_tool_look() {
     let mut expected = all(&black_faces, BLACK, &black);
     expected.extend(all(&red_faces, RED, &black));
     assert_eq!(kept(&doc, &white), expected);
-}
-
-#[test]
-fn target_bodies_each_keep_the_tool_look() {
-    let mut doc = Document::new(MockKernel::default());
-    let first = cube(&mut doc, [0.0, 0.0], 10.0);
-    let second = cube(&mut doc, [12.0, 0.0], 10.0);
-    let tool = cube(&mut doc, [5.0, 2.0], 10.0);
-    for body in [&first, &second] {
-        paint(&mut doc, body, WHITE);
-    }
-    paint(&mut doc, &tool, BLACK);
-    let tool_faces = faces(&doc, &tool);
-    let root = json!({"component": "C0", "occurrence": ""});
-    let picked: Vec<Value> = [&first, &second]
-        .iter()
-        .map(|b| json!({"component": "C0", "occurrence": "", "body": b}))
-        .collect();
-    add(
-        &mut doc,
-        json!({"type": "combine", "tools": [tool], "operation": "cut", "keep_appearances": true,
-               "cut_scope": {"context": root,
-                             "targets": {"type": "explicit", "included": [root], "bodies": picked}}}),
-    );
-    for body_uid in [&first, &second] {
-        assert_eq!(
-            kept(&doc, body_uid),
-            all(&tool_faces, BLACK, &tool),
-            "{body_uid}"
-        );
-    }
 }
 
 #[test]

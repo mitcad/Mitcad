@@ -36,5 +36,4 @@ report 2527: a quick look at a distance without starting Measure).
   Angle: 0°` whenever it changes (`none` without a block), once nothing waits.
 - **Tests**: the unit test `selection_pair`, `cli.measure_sketch_picks_6968`,
   `core/model-tests/analysis/src/measure_sketch_pick_6968_tests.rs` and
-  `tools/ui-selection-pair-test.sh` (both layouts; `app.ui-windows-selection-pair`
-  and `app.ui-macos-selection-pair` share its script).
+  `tools/ui-selection-pair-test.sh` (both layouts).

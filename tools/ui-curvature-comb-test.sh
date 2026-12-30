@@ -9,20 +9,18 @@
 # check-all sources: app/MainWindowPrintAnalysis.cpp
 # check-all sources: core/model/src/document/curvature_comb_analysis.rs
 # Curvature Comb (mitcad#2520) through the real UI, the shared input script
-# tools/ui-scripts/curvature-comb.mitcad-ui (also run by
-# tools/ui-windows-curvature-comb-test.ps1 and
-# tools/ui-macos-curvature-comb-test.sh) on the design mitcad-cli makes of
+# tools/ui-scripts/curvature-comb.mitcad-ui on the design mitcad-cli makes of
 # tools/ui-scripts/curvature-comb.json. Inspect > Curvature Comb combs a
-# cylinder's top edge (no inflection, radius 10 mm, its tightest bend
-# marked, the whole circle under a Radius Limit of 11 mm) and OK keeps it as
+# cylinder's top edge (no inflection, radius 10 mm, its tightest bend marked,
+# the whole circle under a Radius Limit of 11 mm) and OK keeps it as
 # CurvatureComb1, shown, hidden, shown and edited (mitcad#3636); in Sketch2
-# Inspect > Curvature Comb runs over the open sketch (mitcad#5804): an
-# S-shaped spline's comb with its one inflection at (55, 0), kept as
-# CurvatureComb2 and drawn by the sketch, read again while its end point
-# is dragged, hidden and shown by its light bulb, and taken back by Cancel
-# Sketch; the same kept and dragged in an open 3D sketch (mitcad#6229). The
-# view's pictures stay in the work folder (build/ui-curvature-comb,
-# overwritten by the next run; a picture is copied to the path given).
+# Inspect > Curvature Comb runs over the open sketch (mitcad#5804): an S-shaped
+# spline's comb with its one inflection at (55, 0), kept as CurvatureComb2 and
+# drawn by the sketch, read again while its end point is dragged, hidden and
+# shown by its light bulb, and taken back by Cancel Sketch; the same kept and
+# dragged in an open 3D sketch (mitcad#6229). The view's pictures stay in the
+# work folder (build/ui-curvature-comb, overwritten by the next run; a picture
+# is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curvature-comb-test.sh [screenshot.png]
@@ -32,6 +30,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 work=$root/build/ui-curvature-comb
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).

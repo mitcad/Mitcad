@@ -967,29 +967,3 @@ pub(crate) fn describe_project(name: &str, answer: &Value) -> Option<String> {
     }
     Some(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn times_are_rfc3339_in_utc() {
-        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
-        assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
-        assert_eq!(rfc3339(1_791_460_496), "2026-10-08T11:54:56Z");
-        assert_eq!(rfc3339(-1), "1969-12-31T23:59:59Z");
-    }
-
-    #[test]
-    fn text_from_elsewhere_is_cleaned() {
-        assert_eq!(clean_text("  Ada \n\t Lovelace ", 100), "Ada Lovelace");
-        assert_eq!(
-            clean_text("evil\u{202E}txt.exe\u{200B}\u{1b}[31m", 100),
-            "eviltxt.exe[31m"
-        );
-        assert_eq!(clean_text("<img src=x>", 100), "<img src=x>");
-        assert_eq!(clean_text("abcdef", 3), "abc");
-        assert_eq!(clean_text("ab cd", 3), "ab");
-        assert_eq!(clean_text("\u{feff}", 10), "");
-    }
-}

@@ -236,7 +236,7 @@ impl<K: Kernel> Evaluate<K> for IsoparametricCurveDef {
                 .map_err(|e| format!("a linked body: {e}"))?;
             *point = transform.apply_point(*point);
         }
-        let found = super::renamed::face_for(&mut *ctx, &shape, face)?;
+        let found = super::renamed::face_for(&mut *ctx, (*body, &shape), face)?;
         let curves = ctx
             .kernel
             .iso_curves(&shape, &found, self.direction, &place)

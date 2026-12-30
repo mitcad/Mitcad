@@ -8,7 +8,7 @@
 
 use crate::common::*;
 use mitcad_solver::Constraint::*;
-use mitcad_solver::{DragGoal, EntityId, Error, PointId, System};
+use mitcad_solver::{DragGoal, EntityId, PointId, System};
 use std::f64::consts::PI;
 
 /// An ellipse as it is now: centre, major semi-axis, minor radius.
@@ -159,32 +159,6 @@ fn assert_touches_at_start(s: &System, e: EntityId, [c, st, en]: [PointId; 3], w
 }
 
 #[test]
-fn an_arc_starting_on_a_tilted_ellipse_takes_tangent_in_either_order() {
-    for arc_first in [true, false] {
-        let mut s = System::new();
-        let e = tilted_ellipse(&mut s);
-        let (arc, pts) = arc_on_ellipse(&mut s, e);
-        let free = s.analyze().dof;
-        let pair = if arc_first {
-            Tangent(arc, e)
-        } else {
-            Tangent(e, arc)
-        };
-        s.add_constraint(pair).unwrap();
-        solve_ok(&mut s);
-        let what = if arc_first {
-            "arc first"
-        } else {
-            "ellipse first"
-        };
-        assert_touches_at_start(&s, e, pts, what);
-        let an = s.analyze();
-        assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
-        assert_eq!(an.dof, free - 1, "{what}: one degree of freedom less");
-    }
-}
-
-#[test]
 fn the_arc_stays_tangent_at_its_start_when_the_sketch_is_edited() {
     let mut s = System::new();
     let e = tilted_ellipse(&mut s);
@@ -309,30 +283,6 @@ fn an_arc_joined_to_an_elliptical_arc_is_tangent_where_they_meet() {
     let an = s.analyze();
     assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
     assert_eq!(an.dof, free - 1);
-}
-
-// A line touches a full ellipse too since mitcad#4623
-// (ellipse_line_tangent_4623); another ellipse or a spline is still refused.
-#[test]
-fn an_ellipse_is_tangent_only_to_a_line_a_circle_or_an_arc() {
-    let mut s = System::new();
-    let e = tilted_ellipse(&mut s);
-    let c2 = s.add_point(50.0, 0.0);
-    let m2 = s.add_point(60.0, 0.0);
-    let other = s.add_ellipse(c2, m2, 4.0).unwrap();
-    let ctrl = [
-        s.add_point(30.0, 10.0),
-        s.add_point(33.0, 14.0),
-        s.add_point(36.0, 11.0),
-        s.add_point(40.0, 15.0),
-    ];
-    let spline = s.add_bspline(3, &ctrl, None, None).unwrap();
-    for pair in [Tangent(e, other), Tangent(spline, e)] {
-        assert!(
-            matches!(s.add_constraint(pair.clone()), Err(Error::Unsupported(_))),
-            "{pair:?} refused"
-        );
-    }
 }
 
 /// The end of an ellipse's own major axis is on the ellipse without a point

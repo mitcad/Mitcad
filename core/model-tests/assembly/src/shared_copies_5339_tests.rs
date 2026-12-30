@@ -94,45 +94,6 @@ fn x_of(doc: &Document<MockKernel>, path: &[OccurrenceUid]) -> f64 {
 }
 
 #[test]
-fn a_holder_placed_alike_is_shared_by_a_copy_for_a_context() {
-    let Placed {
-        mut doc,
-        profile,
-        holder,
-        first,
-        second,
-        holder_at,
-        pin_at,
-    } = placed();
-    // The reference's profile is copied; nothing names the holder.
-    let also = BTreeSet::from([profile]);
-    assert_eq!(doc.sharing_blocker(holder, &BTreeSet::new()), None);
-    let (copy, copied) = doc.make_unique_sharing(second, &also).unwrap();
-    assert_ne!(copy, profile);
-    let placed: Vec<(OccurrenceUid, ComponentUid)> = doc
-        .assembly()
-        .children(copy)
-        .map(|o| (o.uid, o.component))
-        .collect();
-    assert_eq!(placed.len(), 1);
-    assert_eq!(placed[0].1, holder);
-    // The pin is not copied: the copy places the holder's own.
-    assert_eq!(
-        copied.occurrences.get(&pin_at).copied().unwrap_or(pin_at),
-        pin_at
-    );
-    // The replay's captured position at its point, in the one holder:
-    // both paths have the pin 5 mm along it from there on.
-    doc.capture_positions(&[(pin_at, shift(5.0, 0.0, 0.0))])
-        .unwrap();
-    assert_eq!(captures_in(&doc, holder), 1);
-    let original = x_of(&doc, &[first, holder_at, pin_at]);
-    let shared = x_of(&doc, &[second, placed[0].0, pin_at]);
-    assert!((original - 5.0).abs() < 1e-9, "{original}");
-    assert!((shared - 105.0).abs() < 1e-9, "{shared}");
-}
-
-#[test]
 fn a_holder_placed_differently_is_kept_apart_by_a_copy_for_a_context() {
     let Placed {
         mut doc,

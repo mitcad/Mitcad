@@ -1,0 +1,296 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two roundings that meet at a corner where the face beside them meets itself
+(mitcad#7717).
+
+A round boss with a web beside it and a channel cut along the web up to the
+boss, the channel's end one face with the boss's side: with the boss's seam in
+the channel's end that face runs on past a full turn, and it meets itself in the
+arc from the seam to the channel's corner. An edge that a face uses on both of
+its sides has two curves on it, whole periods apart, and so has the corner at its
+end two places there: the web's top ends at the boss at the one, the channel's
+upright edge at the other. The rim alone is mitcad#7309's. The rim rounded with
+the upright edge was refused, not valid, or valid with a wrong volume. Two places
+took the corner for one place on the face:
+
+- PerformTwoCorner ended the corner at the arc where the face has it, a turn from
+  the concave rounding. The arc is taken on the rounding's side, and its piece
+  from the vertex is an edge between the two sides, as between two faces (7470).
+  Before that it looked for an edge common to both ends, which only roundings of
+  one concavity have, and gave up where the stripe named first does not end on
+  an edge: the same two edges in the other order went on. Of a concave and a
+  convex rounding the convex one's end is asked now, whichever comes first.
+- The contact of an elementary blend (ChFiKPart) comes in the face's first turn.
+  On a face longer than that it can lie on the other side than its edge, off the
+  face there: it is taken beside its edge (ChFi3d_ContactBesideItsEdge, new). Only
+  on such a face (ChFi3d_RunsPastFullTurn, new). The two are compared at the
+  edge's middle, each by its own parameter: the contact's starts at the edge's
+  start, the edge's curve anywhere.
+
+ChFi3d_CornerInPeriodOf, new, tells such a corner: the face uses an edge that ends
+at the vertex on both sides, and the curves of two others that end there, each
+used once, have it whole periods apart.
+
+It needs 7309, 7470 and 7646 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7717.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index b16e12d5..15342a47 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -1190,4 +1190,19 @@ occ::handle<Geom2d_Curve> ChFi3d_ArcOnSameSurface(const TopoDS_Edge&   E,
+                                                   const TopoDS_Face&   F,
+                                                   const TopoDS_Vertex& V);
+ 
++//! (mitcad#7717) True for a face that runs on past a full turn of its periodic
++//! surface: it has two places for some of its points. The periods it does so
++//! in, 0 for the other direction.
++bool ChFi3d_RunsPastFullTurn(const TopoDS_Face& F, double& thePeriodU, double& thePeriodV);
++
++//! (mitcad#7717) A face F that meets itself in an edge ending at its vertex V
++//! has V at more than one place, whole periods of its surface apart: the way
++//! from V where F's edge Ea has it to V where F's edge E has it. False where
++//! both have it at one place.
++bool ChFi3d_CornerInPeriodOf(const TopoDS_Edge&   E,
++                             const TopoDS_Edge&   Ea,
++                             const TopoDS_Face&   F,
++                             const TopoDS_Vertex& V,
++                             gp_Vec2d&            theWay);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 0a1c2a4e..b70aeb14 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -32368,6 +32368,48 @@ static void ChFi3d_EaseGuideAtFolds(const occ::handle<ChFiDS_ElSpine>& HES,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactBesideItsEdge
++// purpose  : (mitcad#7717) The contact Fi of an elementary blend of edge E on
++//            face F, F running on past a full turn of its surface: F has two
++//            places there for one point, a period apart, and the blend's
++//            computation gives the first. The contact is taken where F has E,
++//            beside which it runs. (On any other face the period is F's own.)
++//=======================================================================
++static void ChFi3d_ContactBesideItsEdge(ChFiDS_FaceInterference& Fi, const TopoDS_Face& F, const TopoDS_Edge& E)
++{
++  double aPerU = 0., aPerV = 0.;
++  if (Fi.PCurveOnFace().IsNull() || !ChFi3d_RunsPastFullTurn(F, aPerU, aPerV) || BRepTools::IsReallyClosed(E, F))
++  {
++    return;
++  }
++  for (TopExp_Explorer anExp(F, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    if (!anExp.Current().IsSame(E))
++    {
++      continue;
++    }
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom2d_Curve> aPc = BRep_Tool::CurveOnSurface(TopoDS::Edge(anExp.Current()), F, aF, aL);
++    if (aPc.IsNull())
++    {
++      return;
++    }
++    // (The contact's parameter is the way along the spine from E's start, 0
++    // there, and not that of E's curve: both are taken at E's middle, which is
++    // the same point whichever way E runs.)
++    const double   aHalf = 0.5 * (aL - aF);
++    const gp_Vec2d aGap(Fi.PCurveOnFace()->Value(aHalf), aPc->Value(aF + aHalf));
++    const gp_Vec2d aWay(aPerU == 0. ? 0. : aPerU * std::round(aGap.X() / aPerU),
++                        aPerV == 0. ? 0. : aPerV * std::round(aGap.Y() / aPerV));
++    if (aWay.SquareMagnitude() > 0.)
++    {
++      Fi.ChangePCurveOnFace() = occ::down_cast<Geom2d_Curve>(Fi.PCurveOnFace()->Translated(aWay));
++    }
++    return;
++  }
++}
++
+ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+ {
+   TopOpeBRepDS_DataStructure&      DStr  = myDS->ChangeDS();
+@@ -32451,6 +32493,8 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+       }
+       else
+       {
++        ChFi3d_ContactBesideItsEdge(SD->ChangeInterferenceOnS1(), HS1->Face(), Spine->Edges(iedge));
++        ChFi3d_ContactBesideItsEdge(SD->ChangeInterferenceOnS2(), HS2->Face(), Spine->Edges(iedge));
+         // (A torus between coaxial surfaces of revolution, the same as the
+         // edge before's: parametrized as that one, one face with it.)
+         if (!Simul && iedge > 1 && !aFull(iedge - 1).IsNull() && HS1->GetType() != GeomAbs_Plane
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index c296868f..95875ba6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -21818,6 +21818,117 @@ static void ChFi3d_ArcInFacePeriod(occ::handle<Geom2d_Curve>& C,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RunsPastFullTurn
++// purpose  : (mitcad#7717) True for a face that runs on past a full turn of its
++//            periodic surface (by more than its own tolerance): it has two
++//            places for some of its points. The periods it does so in, 0 for
++//            the other direction.
++//=======================================================================
++bool ChFi3d_RunsPastFullTurn(const TopoDS_Face& F, double& thePeriodU, double& thePeriodV)
++{
++  thePeriodU = 0.;
++  thePeriodV = 0.;
++  if (F.IsNull())
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aBs(F);
++  if (!aBs.IsUPeriodic() && !aBs.IsVPeriodic())
++  {
++    return false;
++  }
++  double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++  BRepTools::UVBounds(F, aU1, aU2, aV1, aV2);
++  const double aTol = BRep_Tool::Tolerance(F);
++  if (aBs.IsUPeriodic() && aU2 - aU1 > aBs.UPeriod() + aBs.UResolution(aTol))
++  {
++    thePeriodU = aBs.UPeriod();
++  }
++  if (aBs.IsVPeriodic() && aV2 - aV1 > aBs.VPeriod() + aBs.VResolution(aTol))
++  {
++    thePeriodV = aBs.VPeriod();
++  }
++  return thePeriodU > 0. || thePeriodV > 0.;
++}
++
++//=======================================================================
++// function : ChFi3d_CornerInPeriodOf
++// purpose  : (mitcad#7717) A face F of a periodic surface that meets itself in
++//            an edge that ends at its vertex V (a face that runs on past a full
++//            turn, or its seam) has V at more than one place, whole periods
++//            apart. The way from V where F's edge Ea has it to V where F's edge
++//            E has it. False where F does not meet itself at V, both have it
++//            at one place, V is no end of both, or F does not use each of them
++//            once.
++//=======================================================================
++bool ChFi3d_CornerInPeriodOf(const TopoDS_Edge&   E,
++                             const TopoDS_Edge&   Ea,
++                             const TopoDS_Face&   F,
++                             const TopoDS_Vertex& V,
++                             gp_Vec2d&            theWay)
++{
++  if (E.IsNull() || Ea.IsNull() || F.IsNull() || E.IsSame(Ea))
++  {
++    return false;
++  }
++  // (Curves that lie whole periods apart at V where F does not meet itself are
++  // one place, stored so.)
++  bool isMeetingItself = false;
++  for (TopExp_Explorer anExp(F, TopAbs_EDGE); anExp.More() && !isMeetingItself; anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    TopoDS_Vertex      aV1, aV2;
++    TopExp::Vertices(anE, aV1, aV2);
++    isMeetingItself =
++      !BRep_Tool::Degenerated(anE) && (aV1.IsSame(V) || aV2.IsSame(V)) && BRepTools::IsReallyClosed(anE, F);
++  }
++  if (!isMeetingItself)
++  {
++    return false;
++  }
++  gp_Pnt2d aPlace[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Edge& anE = k == 0 ? Ea : E;
++    TopoDS_Vertex      aV1, aV2;
++    TopExp::Vertices(anE, aV1, aV2);
++    if (aV1.IsSame(aV2) || (!aV1.IsSame(V) && !aV2.IsSame(V)))
++    {
++      return false;
++    }
++    // (By the orientation the edge has in the face: one that was a seam before
++    // the faces were cut has two curves on the surface.)
++    int nbUses = 0;
++    for (TopExp_Explorer anExp(F, TopAbs_EDGE); anExp.More(); anExp.Next())
++    {
++      if (!anExp.Current().IsSame(anE))
++      {
++        continue;
++      }
++      double                          aFb = 0., aLb = 0.;
++      const occ::handle<Geom2d_Curve> aPc =
++        BRep_Tool::CurveOnSurface(TopoDS::Edge(anExp.Current()), F, aFb, aLb);
++      if (aPc.IsNull())
++      {
++        return false;
++      }
++      aPlace[k] = aPc->Value(BRep_Tool::Parameter(V, anE));
++      nbUses++;
++    }
++    if (nbUses != 1)
++    {
++      return false;
++    }
++  }
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(F);
++  const gp_Vec2d                  aGap(aPlace[0], aPlace[1]);
++  const double aU = S->IsUPeriodic() ? S->UPeriod() * std::round(aGap.X() / S->UPeriod()) : 0.;
++  const double aV = S->IsVPeriodic() ? S->VPeriod() * std::round(aGap.Y() / S->VPeriod()) : 0.;
++  theWay.SetCoord(aU, aV);
++  return aU != 0. || aV != 0.;
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndFaceBeyondGivenUpSide
+ // purpose  : (mitcad#4265) The face at the end of a stripe whose last piece
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+index 80317c07..b3df1444 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+@@ -502,11 +502,14 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+ 
+   TopoDS_Edge pivot;
+   bool        yapiv = false;
++  // (That edge is looked for where the concavities are the same. Where they are
++  // not, the corner ends on the arc of the surface ondiff, whichever of the two
++  // stripes that is: the surface onsame need not end on an arc, mitcad#7717.)
+   if (CP1.IsOnArc())
+   {
+     pivot = CP1.Arc();
+   }
+-  else
++  else if (SameSide || Stat1 != ChFiDS_OnSame || Stat2 != ChFiDS_OnDiff || !CP2.IsOnArc())
+   {
+     PerformMoreThreeCorner(Index, 2);
+     done = true;
+@@ -1059,8 +1062,26 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+       // nothing there for the corner to end on, mitcad#7470.)
+       TopoDS_Face               aFaceSam = Fopsam, aFaceAcross;
+       occ::handle<Geom2d_Curve> pcArcOnSam;
+-      if (!ex.More()
+-          && ChFi3d_FaceAcrossSmoothEdgeAt(Arcopdif, Vtx, myEFMap, myVEMap, aFaceSam, aFaceAcross))
++      if (ex.More())
++      {
++        // (mitcad#7717) Fopsam may meet itself in an edge that ends at the
++        // vertex, its two sides there whole periods apart, the arc an edge of
++        // the one and the surface onsame's own edge one of the other. The
++        // corner then lies on the second, and Fopsam grows up to the arc there
++        // as it does where the two sides are two faces.
++        const occ::handle<ChFiDS_Spine>& aSpSam = stsam->Spine();
++        const TopoDS_Edge  aEsam = isfirstsam ? aSpSam->Edges(1) : aSpSam->Edges(aSpSam->NbEdges());
++        const TopoDS_Edge  anArc = TopoDS::Edge(ex.Current());
++        gp_Vec2d           aWay;
++        if (ChFi3d_CornerInPeriodOf(aEsam, anArc, Fopsam, Vtx, aWay))
++        {
++          double aFb = 0., aLb = 0.;
++          pcArcOnSam =
++            occ::down_cast<Geom2d_Curve>(BRep_Tool::CurveOnSurface(anArc, Fopsam, aFb, aLb)->Translated(aWay));
++          aFaceAcross = Fopsam;
++        }
++      }
++      else if (ChFi3d_FaceAcrossSmoothEdgeAt(Arcopdif, Vtx, myEFMap, myVEMap, aFaceSam, aFaceAcross))
+       {
+         pcArcOnSam = ChFi3d_ArcOnSameSurface(Arcopdif, aFaceSam, Vtx);
+         if (pcArcOnSam.IsNull())

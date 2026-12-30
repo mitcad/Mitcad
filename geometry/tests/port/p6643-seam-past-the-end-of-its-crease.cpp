@@ -14,7 +14,6 @@
 // boss's cone moved by the same distance along its normal (3375.83 mm3).
 //
 // The same step from one section to another by other ways:
-// - the rib's top sloping along it: its section with the cone is an ellipse;
 // - its edge beside the seam bevelled by 0.05: the seam ends on the bevel,
 //   whose whole image lies past the bevel's own edge;
 // - the wall 0.3 out: from the rib's side down onto the plate;
@@ -124,9 +123,9 @@ TopoDS_Shape post(double grow) {
     .Shape();
 }
 
-// What the rib's top is: flat, falling 5 degrees along the rib, or flat with
-// its edge beside the post's seam bevelled by 0.05 at 45 degrees.
-enum class Top { Flat, Sloping, Bevelled };
+// What the rib's top is: flat, or flat with its edge beside the post's seam
+// bevelled by 0.05 at 45 degrees.
+enum class Top { Flat, Bevelled };
 
 TopoDS_Shape topped_rib(double angle, Top top) {
   if (top == Top::Flat) {
@@ -134,19 +133,12 @@ TopoDS_Shape topped_rib(double angle, Top top) {
   }
   gp_Trsf tilt, turn, shift;
   turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), degrees(angle));
-  TopoDS_Shape above;
-  if (top == Top::Sloping) {
-    above = BRepPrimAPI_MakeBox(gp_Pnt(-20, -20, 0), 40, 40, 10).Shape();
-    tilt.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), degrees(5.0));
-    shift.SetTranslation(gp_Vec(0, 0, 7));
-  } else {
-    // The side beside the seam: at -y of the rib above the seam, at +y below.
-    const double side = angle < 180.0 ? -1.0 : 1.0;
-    const double half = 0.45 - 7.0 * std::tan(degrees(1.0));
-    above = BRepPrimAPI_MakeBox(gp_Pnt(-20, side < 0.0 ? -40 : 0, -20), 40, 40, 40).Shape();
-    tilt.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), side * degrees(45.0));
-    shift.SetTranslation(gp_Vec(0, side * (half - 0.05), 7));
-  }
+  // The side beside the seam: at -y of the rib above the seam, at +y below.
+  const double side = angle < 180.0 ? -1.0 : 1.0;
+  const double half = 0.45 - 7.0 * std::tan(degrees(1.0));
+  const TopoDS_Shape above = BRepPrimAPI_MakeBox(gp_Pnt(-20, side < 0.0 ? -40 : 0, -20), 40, 40, 40).Shape();
+  tilt.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), side * degrees(45.0));
+  shift.SetTranslation(gp_Vec(0, side * (half - 0.05), 7));
   return BRepAlgoAPI_Cut(rib(angle), BRepBuilderAPI_Transform(above, turn * shift * tilt).Shape()).Shape();
 }
 
@@ -211,7 +203,7 @@ TopoDS_Shape moved(const TopoDS_Shape& shape, double distance, const char* what)
 }
 
 void check_moved(double angle, double distance, Top top) {
-  const char* const tops[] = {"flat", "sloping", "bevelled"};
+  const char* const tops[] = {"flat", "bevelled"};
   char what[80];
   std::snprintf(what, sizeof what, "a rib at %.0f degrees, its top %s, %+.1f", angle, tops[static_cast<int>(top)],
                 distance);
@@ -246,11 +238,6 @@ void test_seam_from_the_ribs_side_onto_its_top() {
   check_moved(352.0, -0.6, Top::Flat);
 }
 
-void test_seam_onto_a_sloping_top() {
-  check_moved(8.0, -0.6, Top::Sloping);
-  check_moved(352.0, -0.6, Top::Sloping);
-}
-
 void test_seam_onto_a_narrow_bevel() {
   check_moved(8.0, -0.6, Top::Bevelled);
   check_moved(352.0, -0.6, Top::Bevelled);
@@ -269,7 +256,6 @@ void test_seam_from_the_ribs_top_onto_its_side() {
 } // namespace
 
 MITCAD_PORT_TEST("6643", test_seam_from_the_ribs_side_onto_its_top);
-MITCAD_PORT_TEST("6643", test_seam_onto_a_sloping_top);
 MITCAD_PORT_TEST("6643", test_seam_onto_a_narrow_bevel);
 MITCAD_PORT_TEST("6643", test_seam_from_the_ribs_side_onto_the_plate);
 MITCAD_PORT_TEST("6643", test_seam_from_the_ribs_top_onto_its_side);

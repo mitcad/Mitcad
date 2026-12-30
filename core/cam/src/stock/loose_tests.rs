@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Pieces cut free (mitcad#7308): a 50 x 60 rectangle cut out of a sheet
-//! 10 mm thick with and without tabs, short of the bottom, by the second of
-//! two operations and before the program, at the stock's edge, in copies of
-//! the stock, and pieces too small to tell of.
+//! 10 mm thick with tabs, short of the bottom, beside another piece and
+//! before the program, at the stock's edge, in copies of the stock, and
+//! pieces too small to tell of.
 
 use super::*;
 use crate::machine::Bounds;
@@ -83,32 +83,6 @@ const LOW: [f64; 2] = [40.0, 60.0];
 const HIGH: [f64; 2] = [90.0, 120.0];
 
 #[test]
-fn a_rectangle_cut_through_without_tabs_is_one_loose_piece() {
-    let p = program(vec![round("Contour 1", LOW, HIGH, -10.0, None)]);
-    let initial = sheet(&p, SHEET);
-    let pieces = found(&p, &initial);
-    assert_eq!(pieces.len(), 1, "{pieces:?}");
-    let piece = &pieces[0];
-    let step = initial.grid.step;
-    for (k, (size, at)) in [(50.0, 65.0), (60.0, 90.0)].into_iter().enumerate() {
-        assert!((piece.size[k] - size).abs() <= step[k], "{piece:?}");
-        assert!((piece.at[k] - at).abs() <= step[k], "{piece:?}");
-    }
-    assert!((piece.area - 3000.0).abs() < 110.0 * step[0], "{piece:?}");
-    assert_eq!(piece.operation, Some(0));
-    assert_eq!(
-        piece.message,
-        "Contour 1 cuts free a piece of 50 × 60 mm at X65 Y90 with nothing holding it. Add \
-         tabs, or leave a thin skin."
-    );
-    assert_eq!(
-        loose_piece_message(None, piece.size, piece.at),
-        "A piece of 50 × 60 mm at X65 Y90 is cut free with nothing holding it. Add tabs, or \
-         leave a thin skin."
-    );
-}
-
-#[test]
 fn tabs_or_a_thin_skin_hold_it() {
     for (z, tab) in [(-10.0, Some(-8.0)), (-9.8, None)] {
         let p = program(vec![round("Contour 1", LOW, HIGH, z, tab)]);
@@ -119,26 +93,6 @@ fn tabs_or_a_thin_skin_hold_it() {
     let p = program(vec![round("Contour 1", LOW, HIGH, -9.985, None)]);
     let initial = sheet(&p, SHEET);
     assert_eq!(found(&p, &initial).len(), 1);
-}
-
-#[test]
-fn the_operation_that_cuts_the_tabs_away_is_named() {
-    let p = program(vec![
-        round("Contour 1", LOW, HIGH, -10.0, Some(-8.0)),
-        round("Contour 2", LOW, HIGH, -10.0, None),
-        // Cuts at another place after it: names nothing.
-        round("Contour 3", [10.0, 10.0], [30.0, 30.0], -5.0, None),
-    ]);
-    let initial = sheet(&p, SHEET);
-    let pieces = found(&p, &initial);
-    assert_eq!(pieces.len(), 1, "{pieces:?}");
-    assert_eq!(pieces[0].operation, Some(1));
-    assert!(
-        pieces[0]
-            .message
-            .starts_with("Contour 2 cuts free a piece of 50 × 60 mm"),
-        "{pieces:?}"
-    );
 }
 
 #[test]

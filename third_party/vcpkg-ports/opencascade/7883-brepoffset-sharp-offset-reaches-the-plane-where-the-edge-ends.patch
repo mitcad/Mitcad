@@ -1,0 +1,297 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset, sharp joins: a turned face is enlarged to where the offset's own edge
+ends, on the offset of the face beside it (mitcad#7883).
+
+A quarter of the section of a spindle torus (0.6 / 1.4) revolved by 90 degrees, every
+face moved out by 0.28: not done. The inner cylinder's radius of 0.6 becomes 0.32, and
+there the moved flat end is met asin(0.28 / 0.32) = 61 degrees past the end of the
+face. TurnedReachToPlanes (BRepOffset_Inter3d, patch 7800) looked for the plane along
+the face's own edge, whose least radius is 0.6: 28 degrees, 59 with the quarter of the
+way to the plane's other line. The section of the torus' offset and the cylinder's
+ended before the plane.
+
+1. TurnedReachToPlanes now follows the crease of the two offsets from the end of the
+   edge to the plane, and the angle there counts too. FaceBesideEnd, new, finds the
+   face beside that end; MeetsOnIsoline, new, the crease's point at one angle, by
+   Newton's method on the two surfaces, from the point before. Where the two are turned
+   about one axis the crease is a circle; beside another face it is followed as it
+   runs, also where it passes nearer to the axis than the plane and comes out again.
+
+2. DecomposeResult (IntPatch_ImpPrmIntersection) parts a walked line where it passes
+   the seam of the cylinder, cone, ball or torus. Where the line's own point lay on the
+   seam, within Precision::PConfusion, and the seam inside the range of the surface
+   (not at its end, where DetectOfBoundaryAchievement parts the line), the seam's point
+   was found to be that point, and the next part began at the point after it: a gap of
+   a step, here 0.3 degrees. The next part begins on the seam now, as it does where the
+   line has no point there. With (1) the body of 180 degrees 0.2 out is enlarged by just
+   60 degrees at both ends, one of the line's 1001 points falls on the seam, and it was
+   not done; 0.199 and 0.201 were.
+
+General condition: (1) that of patch 7800 (a face turned about an axis, an edge along a
+meridian, a plane parallel to the axis), with a face beside the edge's end that meets
+the turned one in a sharp edge. Whatever that face's surface is, the crease has to lie
+outside the edge's own range: within it the edge's places already count. The
+enlargement never gets smaller than patch 7800 makes it. (2) every walked line between
+such a surface and one with parameters that has a point on the seam. A line's point in
+a pole or an apex is left as it was.
+
+The steps of 1/64 of half a turn, 2.8 degrees, keep Newton's start beside the crease;
+its end is Precision::Confusion. MeetsOnIsoline catches Geom_UndefinedDerivative of the
+two evaluations: an offset surface has no point where the surface it is taken from has
+no normal, so the crease has none there either, and the enlargement stays patch 7800's.
+
+Not covered: 0.3 out the moved plane only touches the cylinder, and there is no regular
+body.
+
+After 7800 (TurnedReachToPlanes).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7883.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+index 899a32fe..689a3393 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+@@ -3532,6 +3532,14 @@ static bool DecomposeResult(const occ::handle<IntPatch_PointLine>&  theLine,
+             PrePoint       = aRefPt;
+             aPrePointExist = isOnBoundary ? IntPatch_SPntNone : aLastType;
+           }
++          else if (aLastType != IntPatch_SPntPole)
++          {
++            // (mitcad#7883) The line's own point lies on the seam, inside the range of
++            // the quadric: this part ends there, and the next one starts there too, not
++            // a step on.
++            PrePoint       = aNewPoint;
++            aPrePointExist = aLastType;
++          }
+         }
+ 
+         ////
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 7c11162b..47b1f4f1 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -76,6 +76,7 @@
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_Surface.hxx>
++#include <Geom_UndefinedDerivative.hxx>
+ #include <OSD_Environment.hxx>
+ #include <Precision.hxx>
+ 
+@@ -475,16 +476,107 @@ static double LeastExtension(const TopoDS_Face&        theF,
+   return aLen;
+ }
+ 
++//=======================================================================
++// function : MeetsOnIsoline
++// purpose  : (mitcad#7883) The point where the isoline <theU> of <theS>
++//            meets <theBeside>, by Newton's method from <theV> and <theAt>,
++//            the parameters on the two, which it moves there. False where
++//            the two run along each other or it does not settle.
++//=======================================================================
++static bool MeetsOnIsoline(const occ::handle<Geom_Surface>& theS,
++                           const occ::handle<Geom_Surface>& theBeside,
++                           const double                     theU,
++                           double&                          theV,
++                           gp_Pnt2d&                        theAt)
++{
++  constexpr int aNbSteps = 20;
++  for (int i = 0; i < aNbSteps; ++i)
++  {
++    gp_Pnt aP, aQ;
++    gp_Vec aSU, aSV, aBU, aBV;
++    try
++    {
++      theS->D1(theU, theV, aP, aSU, aSV);
++      theBeside->D1(theAt.X(), theAt.Y(), aQ, aBU, aBV);
++    }
++    catch (const Geom_UndefinedDerivative&)
++    {
++      return false; // (an offset surface where the one it is taken from has no normal)
++    }
++    gp_Vec aGap(aQ, aP);
++    if (aGap.Magnitude() <= Precision::Confusion())
++    {
++      return true;
++    }
++    const gp_Vec aN     = aBU.Crossed(aBV);
++    const double aCross = aSV.Dot(aN);
++    if (std::abs(aCross) <= Precision::Angular() * aSV.Magnitude() * aN.Magnitude())
++    {
++      return false;
++    }
++    // Along the isoline into the plane that touches <theBeside>, and there to the point.
++    const double aDV = -aGap.Dot(aN) / aCross;
++    aGap += aSV * aDV;
++    theV += aDV;
++    theAt.SetX(theAt.X() + aGap.Crossed(aBV).Dot(aN) / aN.SquareMagnitude());
++    theAt.SetY(theAt.Y() + aBU.Crossed(aGap).Dot(aN) / aN.SquareMagnitude());
++  }
++  return false;
++}
++
++//=======================================================================
++// function : FaceBesideEnd
++// purpose  : (mitcad#7883) The face that meets <theF> in a sharp edge at
++//            the vertex <theV> of its edge <theE>, with the parameters
++//            <theAt> of the vertex on it. Null where there is none.
++//=======================================================================
++static TopoDS_Face FaceBesideEnd(const TopoDS_Face&        theF,
++                                 const TopoDS_Edge&        theE,
++                                 const TopoDS_Vertex&      theV,
++                                 const BRepOffset_Analyse& theAnalyse,
++                                 gp_Pnt2d&                 theAt)
++{
++  for (TopExp_Explorer aX(theF, TopAbs_EDGE); aX.More(); aX.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aX.Current());
++    if (aE.IsSame(theE) || BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF)
++        || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(aE, aV1, aV2);
++    const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(aE);
++    const NCollection_List<TopoDS_Shape>&        aLA = theAnalyse.Ancestors(aE);
++    if ((!theV.IsSame(aV1) && !theV.IsSame(aV2)) || aLI.IsEmpty() || aLA.Extent() != 2
++        || (aLI.First().Type() != ChFiDS_Convex && aLI.First().Type() != ChFiDS_Concave))
++    {
++      continue;
++    }
++    const TopoDS_Face&              aBeside = TopoDS::Face(aLA.First().IsSame(theF) ? aLA.Last() : aLA.First());
++    double                          aF = 0., aL = 0.;
++    const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, aBeside, aF, aL);
++    if (aC2d.IsNull())
++    {
++      continue;
++    }
++    theAt = aC2d->Value(theV.IsSame(aV1) ? aF : aL);
++    return aBeside;
++  }
++  return TopoDS_Face();
++}
++
+ //=======================================================================
+ // function : TurnedReachToPlanes
+ // purpose  : (mitcad#7800) ReachToPlanes for the other faces turned about an
+ //            axis (a cone, a sphere, a torus, a surface of revolution), beside
+ //            flat ends along their meridians. The radius the plane cuts the
+ //            offset at changes along such an edge, and with it how far the face
+-//            has to go on: the farthest along the edge counts. Where a face
+-//            beside the edge's end is moved towards the axis too, the offset
+-//            goes on to a smaller radius and farther still: that is what the
+-//            quarter of the way to the other line leaves room for.
++//            has to go on: the farthest along the edge counts. The offset's
++//            edge ends on the offset of the face beside the edge's end, which
++//            may lie nearer to the axis, and farther on: the crease of the two
++//            offsets is followed from the edge's end to the plane
++//            (mitcad#7883).
+ //=======================================================================
+ static void TurnedReachToPlanes(
+   const TopoDS_Face&                                                                   theF,
+@@ -533,36 +625,85 @@ static void TurnedReachToPlanes(
+     const gp_Vec aN(aPS.Plane().Axis().Direction());
+     const gp_Vec anAlong(anAxis.Direction());
+     const double aD = gp_Vec(anAxis.Location(), aPS.Plane().Location()).Dot(aN);
+-    constexpr int aNbSamples = 16;
+-    double        aFarthest = 0., aRoom = 0.;
+-    for (int i = 0; i <= aNbSamples; ++i)
+-    {
+-      const gp_Pnt2d aUV = aC2d->Value(aF + (aL - aF) * i / aNbSamples);
+-      if (std::abs(aUV.X() - aUE) > Precision::PConfusion())
+-      {
+-        aFarthest = 0.; // (no meridian)
+-        break;
+-      }
++    // How far past the edge the plane is met at <theV>, and from there to the
++    // plane's other line; false where the plane passes the circle there.
++    const auto isMet = [&](const double theV, double& thePast, double& theToOther) {
+       gp_Pnt aP;
+       gp_Vec aDU, aDV;
+-      anOS->D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++      anOS->D1(aUE, theV, aP, aDU, aDV);
+       gp_Vec aOut(anAxis.Location(), aP);
+       aOut -= anAlong * aOut.Dot(anAlong);
+       const double aRadius = aOut.Magnitude();
+       if (aRadius <= std::abs(aD) + Precision::Confusion() || aDU.Magnitude() <= Precision::Confusion())
+       {
+-        continue; // (the plane passes the circle there)
++        return false;
+       }
+       // As for a cylinder, the angles from the edge.
+       const double aMid  = std::atan2(aN.Dot(aDU) / aDU.Magnitude(), aN.Dot(aOut) / aRadius);
+       const double aHalf = std::acos(aD / aRadius);
+       const double aSide = aMid > 0. ? -1. : 1.;
+       const double aMove = ElCLib::InPeriod(aMid + aSide * aHalf, -M_PI, M_PI);
+-      const double aPast = isLast ? aUE + aMove - aU2 : aU1 - aUE - aMove;
+-      if (aPast > aFarthest)
++      thePast            = isLast ? aMove : -aMove;
++      theToOther         = isLast == (aSide < 0.) ? 2. * aHalf : 2. * (M_PI - aHalf);
++      return true;
++    };
++    constexpr int aNbSamples = 16;
++    double        aFarthest = 0., aRoom = 0.;
++    const double  aToEnd     = isLast ? aUE - aU2 : aU1 - aUE; // (from the face's end back to the edge)
++    bool          isMeridian = true;
++    const auto    take       = [&](const double thePast, const double theToOther) {
++      if (thePast + aToEnd > aFarthest)
++      {
++        aFarthest = thePast + aToEnd;
++        aRoom     = theToOther;
++      }
++    };
++    for (int i = 0; i <= aNbSamples && isMeridian; ++i)
++    {
++      const gp_Pnt2d aUV = aC2d->Value(aF + (aL - aF) * i / aNbSamples);
++      isMeridian         = std::abs(aUV.X() - aUE) <= Precision::PConfusion();
++      double aPast = 0., aToOther = 0.;
++      if (isMeridian && isMet(aUV.Y(), aPast, aToOther))
+       {
+-        aFarthest = aPast;
+-        aRoom     = isLast == (aSide < 0.) ? 2. * aHalf : 2. * (M_PI - aHalf);
++        take(aPast, aToOther);
++      }
++    }
++    if (!isMeridian)
++    {
++      continue;
++    }
++    // (mitcad#7883) and where the offset's edge ends, beside each end of the edge
++    TopoDS_Vertex anEnds[2];
++    TopExp::Vertices(aE, anEnds[0], anEnds[1]);
++    for (int i = 0; i < 2; ++i)
++    {
++      gp_Pnt2d          anAt;
++      const TopoDS_Face aBeside = FaceBesideEnd(theF, aE, anEnds[i], theAnalyse, anAt);
++      if (aBeside.IsNull() || !theMapSF.IsBound(aBeside))
++      {
++        continue;
++      }
++      const occ::handle<Geom_Surface> aBS    = BRep_Tool::Surface(TopoDS::Face(theMapSF(aBeside).Face()));
++      const double                    aVEnd  = aC2d->Value(i == 0 ? aF : aL).Y();
++      const double                    aVIn   = aC2d->Value(i == 0 ? aL : aF).Y();
++      constexpr int                   aNbInHalfATurn = 64;
++      double                          aV = aVEnd, aTurned = 0., aPast = 0., aToOther = 0.;
++      for (int aStep = 0; aStep < 2 * aNbInHalfATurn && aTurned < M_PI; ++aStep)
++      {
++        if (!MeetsOnIsoline(anOS, aBS, isLast ? aUE + aTurned : aUE - aTurned, aV, anAt)
++            || (aV - aVEnd) * (aVEnd - aVIn) <= 0.)
++        {
++          break; // (no crease on the way, or it ends within the edge's own range)
++        }
++        // (The crease may pass nearer to the axis than the plane does, and come out again.)
++        const bool isThere = isMet(aV, aPast, aToOther);
++        if (isThere && aPast <= aTurned + Precision::PConfusion())
++        {
++          take(aPast, aToOther);
++          break;
++        }
++        const double aNext = aTurned + M_PI / aNbInHalfATurn;
++        aTurned            = isThere ? std::min(aPast, aNext) : aNext;
+       }
+     }
+     if (aFarthest > 0.)

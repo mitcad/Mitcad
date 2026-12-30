@@ -95,6 +95,9 @@ public:
   void clear() { m_entries.clear(); }
   std::size_t size() const { return m_entries.size(); }
   const Drawn& drawn(std::size_t at) const { return m_entries[at].second; }
+  // What one was drawn from, and the view's part of their look.
+  const RegionHighlight& highlight(std::size_t at) const { return m_entries[at].first; }
+  const RegionHighlightLook& look() const { return m_look; }
 
 private:
   std::vector<std::pair<RegionHighlight, Drawn>> m_entries;

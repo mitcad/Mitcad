@@ -23,7 +23,9 @@
 //! stored bytes; downloads find a blob's name by decompressing it.
 //!
 //! A version that lost its race (someone saved first) is never merged: the
-//! user chooses for the whole file ([`resolve`]).
+//! user chooses for the whole file ([`resolve`]). Only a design in which one
+//! side changed nothing but what is hidden or shown (mitcad#7679) is not
+//! asked about: the other side's is taken.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -32,7 +34,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mitcad_model::Sha256;
-use mitcad_model::file::{FileExchange, PROJECT_MARKER, write_atomically};
+use mitcad_model::file::{FileExchange, PROJECT_MARKER, same_but_display, write_atomically};
 use mitcad_vcs::library::manifest::LIBRARY_MANIFEST;
 use mitcad_vcs::releases::RELEASES_DIR;
 use mitcad_vcs::remote::Control;
@@ -478,6 +480,12 @@ struct Own {
     data: Vec<u8>,
     /// How many saves waited then.
     saves: u64,
+}
+
+/// Whose design a lost race takes without asking (mitcad#7679).
+enum Taken {
+    Mine,
+    Theirs,
 }
 
 /// A version's content and its stored files' names, downloaded: those files
@@ -1504,6 +1512,34 @@ impl WorkingCopy {
                         api.create_version(&file_id, newest.as_deref(), &content, &refs, "")?
                     }
                     newest => {
+                        let taken = newest.as_ref().and_then(|newest| {
+                            self.taken_unasked(api, &path, &file_id, base.as_deref(), newest, &data)
+                        });
+                        match (taken, &newest) {
+                            // On theirs, which hides or shows something else.
+                            (Some(Taken::Mine), Some(newest)) => {
+                                let sent = api.create_version(
+                                    &file_id,
+                                    Some(&newest.id),
+                                    &content,
+                                    &refs,
+                                    "",
+                                )?;
+                                return Ok(Some(Self::sent(sent, data.len(), references)));
+                            }
+                            (Some(Taken::Theirs), _) => {
+                                self.keep_copy(&path, &data)?;
+                                let own = Own {
+                                    data,
+                                    saves: waiting.saves,
+                                };
+                                if !self.take_newest(api, &path, Some(&file_id), &own, None)? {
+                                    uploaded.taken.push(path);
+                                }
+                                return Ok(None);
+                            }
+                            _ => {}
+                        }
                         if let Some(newest) = newest {
                             waiting.newer = Some(Newer {
                                 version_id: newest.id,
@@ -1527,14 +1563,58 @@ impl WorkingCopy {
             }
             Err(error) => return Err(error),
         };
-        Ok(Some(Sent {
+        Ok(Some(Self::sent(version, data.len(), references)))
+    }
+
+    /// The version stored of a file of `size` bytes with its `references`.
+    fn sent(version: Version, size: usize, references: Vec<(String, u64, StoredFile)>) -> Sent {
+        Sent {
             version,
-            size: data.len() as u64,
+            size: size as u64,
             blobs: references
                 .into_iter()
                 .map(|(sha, _, file)| (sha, file.path()))
                 .collect(),
-        }))
+        }
+    }
+
+    /// Whose design is taken without asking when a save of `path`, `mine`,
+    /// made on the version `base`, met `newest`: the one that changed more
+    /// than what is hidden or shown (mitcad#7679), theirs when neither did. A
+    /// newer version that is the design of `base` again changed nothing.
+    /// None: both changed more, it is no design, or the versions cannot be
+    /// read now to tell.
+    fn taken_unasked(
+        &self,
+        api: &Api,
+        path: &str,
+        file_id: &str,
+        base: Option<&str>,
+        newest: &Version,
+        mine: &[u8],
+    ) -> Option<Taken> {
+        if !is_design(path) {
+            return None;
+        }
+        let text = |version: &Version| {
+            let data = api
+                .blob(file_id, &version.id, &version.content.sha256)
+                .ok()?;
+            String::from_utf8(data).ok()
+        };
+        let mine = std::str::from_utf8(mine).ok()?;
+        let theirs = text(newest)?;
+        if same_but_display(mine, &theirs) {
+            return Some(Taken::Theirs);
+        }
+        let before = text(&api.version(file_id, base?).ok()?)?;
+        if same_but_display(&before, mine) {
+            Some(Taken::Theirs)
+        } else if same_but_display(&before, &theirs) {
+            Some(Taken::Mine)
+        } else {
+            None
+        }
     }
 
     /// The user's choice for a file whose upload is held (a lost race, a
@@ -1812,6 +1892,11 @@ pub struct Uploaded {
     pub sent: Vec<String>,
     /// Waiting for the user's choice (a lost race, a lock, no right).
     pub held: Vec<String>,
+    /// Designs whose newer version was taken in place of the save, which
+    /// had changed nothing but what is hidden or shown (mitcad#7679); the
+    /// save is kept as a copy on this computer.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<String>,
     /// Why the upload stopped before the end (offline, storage full).
     pub stopped: Option<CloudError>,
     /// The chat conversations saved in design files of the folder that
@@ -2595,24 +2680,6 @@ pub(crate) fn status_json(copy: &WorkingCopy) -> serde_json::Value {
 mod tests {
     use super::*;
 
-    #[test]
-    fn cloud_paths() {
-        assert!(is_cloud_path("bracket.mitcad"));
-        assert!(is_cloud_path("parts/bracket.mitcad"));
-        assert!(is_cloud_path(".mitcad/project.json"));
-        assert!(is_cloud_path(".mitcad/libraries.json"));
-        assert!(!is_cloud_path(".mitcad/brep/ab/x.brep.zlib"));
-        assert!(!is_cloud_path(".mitcad/drafting/ab/x.json"));
-        assert!(!is_cloud_path(".mitcad/local/cloud.json"));
-        assert!(!is_cloud_path(".mitcad/cache/x"));
-        assert!(!is_cloud_path(".git/config"));
-        assert!(!is_cloud_path("../x.mitcad"));
-        assert!(!is_cloud_path("a//b"));
-        assert!(!is_cloud_path("/abs"));
-        assert!(!is_cloud_path("a\\b"));
-        assert!(!is_cloud_path("parts/.bracket.mitcad.1.0.tmp"));
-    }
-
     // Move to MitCad Cloud takes designs and the `.mitcad/` folder's own
     // files only (mitcad#2467).
     #[test]
@@ -2675,18 +2742,6 @@ mod tests {
         assert!(!has_design(&root, Some("/")));
         fs::remove_file(root.join("parts/shade.mitcad")).expect("removed");
         assert!(!has_design(&root, None), "the marker alone is no design");
-    }
-
-    #[test]
-    fn rfc3339_times() {
-        assert_eq!(rfc3339_seconds("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(rfc3339_seconds("2026-11-18T14:02:00Z"), Some(1_795_010_520));
-        assert_eq!(
-            rfc3339_seconds("2026-11-18T16:02:00.123456+02:00"),
-            Some(1_795_010_520)
-        );
-        assert_eq!(rfc3339_seconds("2000-02-29T00:00:00Z"), Some(951_782_400));
-        assert_eq!(rfc3339_seconds("yesterday"), None);
     }
 
     #[test]

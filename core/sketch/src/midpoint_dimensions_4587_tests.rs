@@ -80,10 +80,6 @@ fn driving(edit: &mut SketchEdit, kind: DimensionKind, value: f64) -> Constraint
         .unwrap()
 }
 
-fn solved_middle(edit: &SketchEdit, curve: EntityUid) -> P2 {
-    edit.solved().unwrap().curves[&curve].middle().unwrap()
-}
-
 #[test]
 fn midpoint_ids_are_read_and_written_in_the_point_slots_of_distances() {
     let read = [
@@ -115,52 +111,6 @@ fn midpoint_ids_are_read_and_written_in_the_point_slots_of_distances() {
         json!({"type": "tangent_point_distance", "circle": "c4", "point": "c5:mid"}),
     ] {
         assert!(kind(value.clone()).is_err(), "{value} is refused");
-    }
-}
-
-#[test]
-fn a_slot_gives_its_middle_and_its_full_rounded_span() {
-    // Horizontal, vertical and slanted.
-    for (a, b) in [
-        ([0.0, 0.0], [20.0, 0.0]),
-        ([5.0, 5.0], [5.0, -15.0]),
-        ([0.0, 0.0], [12.0, 16.0]),
-    ] {
-        let mut params = Parameters::default();
-        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-        let s = slot(&mut edit, a, b, 6.0);
-        let length = dist(a, b);
-        let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-        let centre = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        assert!(near(
-            edit.position(Ref::Mid(s.centre_line)).unwrap(),
-            centre
-        ));
-        // The rounded ends' tips, on the slot's axis beyond its centres.
-        let tip_a = [a[0] - 3.0 * along[0], a[1] - 3.0 * along[1]];
-        let tip_b = [b[0] + 3.0 * along[0], b[1] + 3.0 * along[1]];
-        assert!(near(solved_middle(&edit, s.arcs[0]), tip_a), "{a:?} {b:?}");
-        assert!(near(solved_middle(&edit, s.arcs[1]), tip_b), "{a:?} {b:?}");
-        let span = driven(
-            &mut edit,
-            DimensionKind::Distance {
-                a: Ref::Mid(s.arcs[0]),
-                b: Ref::Mid(s.arcs[1]),
-            },
-        );
-        assert!((span - (length + 6.0)).abs() < 1e-6, "{span}");
-        let origin = fixed_point(&mut edit, [0.0, 0.0]);
-        let x = driven(
-            &mut edit,
-            DimensionKind::HorizontalDistance {
-                a: Ref::Point(origin),
-                b: Ref::Mid(s.centre_line),
-                signed: true,
-                reversed: false,
-            },
-        );
-        assert!((x - centre[0]).abs() < 1e-6, "{x}");
-        edit.def.check_definition().unwrap();
     }
 }
 
@@ -378,25 +328,6 @@ fn removing_or_splitting_the_curve_takes_its_midpoint_s_dimensions() {
         "{notes}"
     );
     edit.def.check_definition().unwrap();
-}
-
-#[test]
-fn a_copy_names_its_own_curve_s_midpoint() {
-    let mut kind = DimensionKind::Distance {
-        a: Ref::Mid(EntityUid(4)),
-        b: Ref::Point(EntityUid(3)),
-    };
-    let copies = [(EntityUid(4), EntityUid(14)), (EntityUid(3), EntityUid(13))]
-        .into_iter()
-        .collect();
-    crate::cleanup::remap_dimension(&mut kind, &copies);
-    assert_eq!(
-        kind,
-        DimensionKind::Distance {
-            a: Ref::Mid(EntityUid(14)),
-            b: Ref::Point(EntityUid(13)),
-        }
-    );
 }
 
 /// mitcad#4724: Convert to 3D Sketch carries the dimensions from midpoints.

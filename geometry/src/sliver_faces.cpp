@@ -5,6 +5,7 @@
 #include "mitcad/geometry/sliver_faces.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -19,11 +20,16 @@
 #include <Approx_CurveOnSurface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Status.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
+#include <BRepLib.hxx>
+#include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BndLib_Add3dCurve.hxx>
@@ -35,20 +41,29 @@
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
+#include <GeomProjLib.hxx>
 #include <Geom_Surface.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <ShapeAnalysis_Curve.hxx>
+#include <Standard_ErrorHandler.hxx>
+#include <Standard_Failure.hxx>
 #include <TopAbs.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <TopoDS_Wire.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include "history.hpp"
 #include "narrow_faces.hpp"
@@ -429,8 +444,9 @@ struct ShellFaces {
 // The shell without its narrow faces, the faces around them sewn within
 // `tolerance` (local to them); throws when it does not close again, the
 // bands' lines (`details`, for the import's trace) after the words.
+// `short_edges_out`: without_narrow_faces's.
 TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilderAPI_Sewing& sewing,
-                          const std::string& details) {
+                          const std::string& details, bool short_edges_out) {
   BRep_Builder builder;
   TopoDS_Shell open;
   builder.MakeShell(open);
@@ -485,9 +501,12 @@ TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilder
     }
   }
   // An edge of a face around not longer than the tolerance is taken out of
-  // it: the band's end, which only the band shared.
+  // it: the band's end, which only the band shared (not without
+  // `short_edges_out`, mitcad#5696).
   const std::vector<DegeneratedPoint> own_degenerated = degenerated_points(open);
-  sewing.SetMinTolerance(tolerance);
+  if (short_edges_out) {
+    sewing.SetMinTolerance(tolerance);
+  }
   sewing.Load(open);
   for (int i = 1; i <= around.Extent(); ++i) {
     sewing.Add(around(i));
@@ -526,7 +545,7 @@ std::optional<double> band_width(const TopoDS_Face& face, double limit) {
 }
 
 ShapePtr without_narrow_faces(const Shape& body, const ShapeMap& narrow, const ShapeMap& on_face, double tolerance,
-                              int& taken, const std::string& details) {
+                              int& taken, const std::string& details, bool short_edges_out) {
   taken = 0;
   std::vector<TopoDS_Shape> solids;
   for (TopExp_Explorer it(body.occt(), TopAbs_SOLID); it.More(); it.Next()) {
@@ -564,7 +583,7 @@ ShapePtr without_narrow_faces(const Shape& body, const ShapeMap& narrow, const S
         continue;
       }
       occ::handle<BRepBuilderAPI_Sewing> sewing = new BRepBuilderAPI_Sewing(tolerance);
-      TopoDS_Shell sewn = sewn_without(faces, tolerance, *sewing, details);
+      TopoDS_Shell sewn = sewn_without(faces, tolerance, *sewing, details, short_edges_out);
       // Facing as the shell did in the solid (a cavity's inwards).
       if ((signed_volume(faces.shell) < 0.0) != (signed_volume(sewn) < 0.0)) {
         sewn.Reverse();
@@ -602,6 +621,241 @@ ShapePtr without_narrow_faces(const Shape& body, const ShapeMap& narrow, const S
   }
   namer.finish();
   return namer.shape();
+}
+
+ShapePtr with_taken_pieces_filled(const ShapePtr& result, const std::vector<Shape::NamedFace>& pieces) {
+  if (!result || pieces.empty()) {
+    return result;
+  }
+  // (The sides of an edge across a piece lie on the piece's own edges.)
+  constexpr double kOnPiece = 1.0e-5;
+  const std::array<double, 3> shares = {0.2, 0.5, 0.8};
+  // A point of `edge` as `face` runs it: its curve on that face.
+  const auto side_point = [](const TopoDS_Edge& edge, const TopoDS_Face& face, double share) -> std::optional<gp_Pnt> {
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (curve.IsNull()) {
+      return std::nullopt;
+    }
+    const gp_Pnt2d uv = curve->Value(first + share * (last - first));
+    return BRep_Tool::Surface(face)->Value(uv.X(), uv.Y());
+  };
+  const auto on_piece = [&](const TopoDS_Face& piece, const gp_Pnt& point) {
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), piece);
+    return distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= kOnPiece;
+  };
+  // `edge` as `face` runs it: an edge of its own along the face's curve of
+  // it (its 3D curve built from that one), between the same vertices.
+  const auto own_side = [](const TopoDS_Edge& edge, const TopoDS_Face& face) -> TopoDS_Edge {
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> on_face = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (on_face.IsNull()) {
+      return TopoDS_Edge();
+    }
+    BRepBuilderAPI_MakeEdge maker(on_face, BRep_Tool::Surface(face), first, last);
+    if (!maker.IsDone()) {
+      return TopoDS_Edge();
+    }
+    const TopoDS_Edge spare = maker.Edge();
+    if (!BRepLib::BuildCurves3d(spare)) {
+      return TopoDS_Edge();
+    }
+    double from = 0.0;
+    double to = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(spare, from, to);
+    if (curve.IsNull()) {
+      return TopoDS_Edge();
+    }
+    TopoDS_Vertex v0;
+    TopoDS_Vertex v1;
+    TopExp::Vertices(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), v0, v1);
+    BRep_Builder builder;
+    TopoDS_Edge side;
+    builder.MakeEdge(side, curve, Precision::Confusion());
+    builder.Add(side, v0.Oriented(TopAbs_FORWARD));
+    builder.Add(side, v1.Oriented(TopAbs_REVERSED));
+    builder.Range(side, from, to);
+    builder.UpdateEdge(side, on_face, face, Precision::Confusion());
+    builder.Range(side, face, first, last);
+    return side;
+  };
+  try {
+    OCC_CATCH_SIGNALS
+    const TopoDS_Shape& given = result->occt();
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+    TopExp::MapShapesAndUniqueAncestors(given, TopAbs_EDGE, TopAbs_FACE, faces_of);
+    BRep_Builder builder;
+    // The faces of `result` along a filled edge, each with what replaces
+    // that edge in it.
+    NCollection_DataMap<TopoDS_Shape, std::size_t, TopTools_ShapeMapHasher> reshape_of;
+    std::vector<std::unique_ptr<BRepTools_ReShape>> reshapes;
+    std::vector<Shape::NamedFace> fills;
+    for (const Shape::NamedFace& named : pieces) {
+      const TopoDS_Face piece = TopoDS::Face(named.face);
+      Bnd_Box box;
+      BRepBndLib::Add(piece, box);
+      box.Enlarge(kOnPiece);
+      // The edges across the piece: both their sides on it, apart.
+      struct Across {
+        TopoDS_Edge edge;
+        std::array<TopoDS_Face, 2> faces;
+      };
+      std::vector<Across> across;
+      for (int i = 1; i <= faces_of.Extent(); ++i) {
+        const TopoDS_Edge& edge = TopoDS::Edge(faces_of.FindKey(i));
+        const NCollection_List<TopoDS_Shape>& two = faces_of(i);
+        if (two.Extent() != 2 || BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        const TopoDS_Face f0 = TopoDS::Face(two.First());
+        const TopoDS_Face f1 = TopoDS::Face(two.Last());
+        if (f0.IsSame(f1) || BRep_Tool::IsClosed(edge, f0) || BRep_Tool::IsClosed(edge, f1)) {
+          continue;
+        }
+        bool on = true;
+        bool apart = false;
+        for (const double share : shares) {
+          const std::optional<gp_Pnt> p0 = side_point(edge, f0, share);
+          const std::optional<gp_Pnt> p1 = side_point(edge, f1, share);
+          if (!p0 || !p1 || box.IsOut(*p0) || box.IsOut(*p1) || !on_piece(piece, *p0) || !on_piece(piece, *p1)) {
+            on = false;
+            break;
+          }
+          apart = apart || p0->Distance(*p1) > Precision::Confusion();
+        }
+        if (on && apart) {
+          across.push_back({edge, {f0, f1}});
+        }
+      }
+      // Each edge across the piece made two again, each face's own side, and
+      // a face on the piece's surface between them, named as the piece.
+      TopLoc_Location plane_at;
+      const occ::handle<Geom_Surface> plane = BRep_Tool::Surface(piece, plane_at);
+      const occ::handle<Geom_Surface> plane_placed = BRep_Tool::Surface(piece);
+      for (const Across& a : across) {
+        TopoDS_Wire wire;
+        builder.MakeWire(wire);
+        for (const TopoDS_Face& face : a.faces) {
+          const TopoDS_Edge side = own_side(a.edge, face);
+          if (side.IsNull()) {
+            return result;
+          }
+          // (The edge as the face holds it, its orientation composed in.)
+          TopAbs_Orientation in_face = TopAbs_EXTERNAL;
+          for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
+            if (x.Current().IsSame(a.edge)) {
+              in_face = x.Current().Orientation();
+            }
+          }
+          if (in_face != TopAbs_FORWARD && in_face != TopAbs_REVERSED) {
+            return result;
+          }
+          std::size_t k = 0;
+          if (!reshape_of.Find(face, k)) {
+            k = reshapes.size();
+            reshapes.push_back(std::make_unique<BRepTools_ReShape>());
+            reshape_of.Bind(face, k);
+          }
+          reshapes[k]->Replace(a.edge.Oriented(TopAbs_FORWARD), side.Oriented(TopAbs_FORWARD));
+          double from = 0.0;
+          double to = 0.0;
+          const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(side, from, to);
+          double tolerance = Precision::Confusion();
+          const occ::handle<Geom2d_Curve> on_plane = GeomProjLib::Curve2d(curve, from, to, plane_placed, tolerance);
+          if (curve.IsNull() || on_plane.IsNull()) {
+            return result;
+          }
+          builder.UpdateEdge(side, on_plane, plane, plane_at, Precision::Confusion());
+          builder.Range(side, plane, plane_at, from, to);
+          // In the new face the other way round, as the face holds it with
+          // the piece's orientation composed in.
+          const TopAbs_Orientation in_fill = TopAbs::Reverse(in_face);
+          builder.Add(wire,
+                      side.Oriented(piece.Orientation() == TopAbs_REVERSED ? TopAbs::Reverse(in_fill) : in_fill));
+          builder.SameParameter(side, false);
+          BRepLib::SameParameter(side, Precision::Confusion());
+        }
+        TopoDS_Face fill;
+        builder.MakeFace(fill, plane, plane_at, Precision::Confusion());
+        builder.Add(fill, wire);
+        fill.Orientation(piece.Orientation());
+        fills.push_back({fill, named.names});
+      }
+    }
+    if (fills.empty()) {
+      return result;
+    }
+    // The body again: each shell with those faces replaced and the fills
+    // added to the shell that held them.
+    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> replaced;
+    TopoDS_Compound rebuilt;
+    builder.MakeCompound(rebuilt);
+    int solids = 0;
+    for (TopExp_Explorer s(given, TopAbs_SOLID); s.More(); s.Next()) {
+      TopoDS_Solid solid;
+      builder.MakeSolid(solid);
+      for (TopoDS_Iterator sh(s.Current()); sh.More(); sh.Next()) {
+        const TopoDS_Shape& shell = sh.Value();
+        TopoDS_Shell made;
+        builder.MakeShell(made);
+        bool touched = false;
+        for (TopoDS_Iterator f(shell); f.More(); f.Next()) {
+          std::size_t k = 0;
+          if (!reshape_of.Find(f.Value(), k)) {
+            builder.Add(made, f.Value());
+            continue;
+          }
+          const TopoDS_Shape face = reshapes[k]->Apply(f.Value().Oriented(TopAbs_FORWARD));
+          replaced.Bind(f.Value(), face);
+          builder.Add(made, face.Oriented(f.Value().Orientation()));
+          touched = true;
+        }
+        if (touched) {
+          // (A fill's orientation is the piece's as the solid holds it.)
+          const TopAbs_Orientation shell_in_solid = TopAbs::Compose(s.Current().Orientation(), shell.Orientation());
+          for (const Shape::NamedFace& fill : fills) {
+            builder.Add(made, shell_in_solid == TopAbs_REVERSED ? fill.face.Reversed() : fill.face);
+          }
+        }
+        made.Orientation(shell.Orientation());
+        made.Closed(BRep_Tool::IsClosed(made));
+        builder.Add(solid, made);
+      }
+      solid.Orientation(s.Current().Orientation());
+      builder.Add(rebuilt, solid);
+      ++solids;
+    }
+    if (solids != 1 || replaced.IsEmpty()) {
+      return result;
+    }
+    const TopoDS_Shape body = TopoDS_Iterator(rebuilt).Value();
+    BRepLib::UpdateTolerances(body, false);
+    if (!is_valid(body)) {
+      return result;
+    }
+    for (TopExp_Explorer it(body, TopAbs_SHELL); it.More(); it.Next()) {
+      if (!BRep_Tool::IsClosed(it.Current())) {
+        return result;
+      }
+    }
+    // The names: the faces' own, a replaced face's at its replacement, the
+    // pieces' at their fills.
+    std::vector<Shape::NamedFace> names = fills;
+    for (int i = 0; i < result->face_count(); ++i) {
+      if (result->face_names(i).empty()) {
+        continue;
+      }
+      const TopoDS_Shape* instead = replaced.Seek(result->face(i));
+      names.push_back({instead != nullptr ? *instead : TopoDS_Shape(result->face(i)), result->face_names(i)});
+    }
+    auto made = std::make_shared<Shape>(body, names);
+    made->copy_notes(*result);
+    return made;
+  } catch (const Standard_Failure&) {
+    return result;
+  }
 }
 
 } // namespace detail

@@ -20,8 +20,7 @@
 #      starts on the sketch's XY, not rotated.
 # A field clicked is given the keyboard with focus-widget too: a click on
 # a card floating in its own window does not activate it under Xvfb.
-# Run by tools/ui-sketch3d-rotation-test.sh (Linux) and
-# tools/ui-windows-sketch3d-rotation-test.ps1 (Windows).
+# Run by tools/ui-sketch3d-rotation-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

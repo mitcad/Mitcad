@@ -14,10 +14,26 @@
 #   5. A 3-Point Arc whose middle click is on p5: the arc held through p5.
 #   6. A Center Point Arc about (15, -10) from (15, -20) ending on p6, at
 #      its radius: the end held on p6.
+# In Sketch3 (mitcad#7597, GitHub mitcad/Mitcad#2050), a V of two lines c6
+# (left) and c7 (right) from p3 at (0, -20), with Open Ends shown: Center
+# Point Arcs about p3 that start 27.5 mm up one line, their last click on
+# the other line nearer p3 or farther than that. The end lands on the line
+# at the start's radius and is held on it there. Each is undone in one step
+# but for the last:
+#   7. Counter-clockwise from c7, clicked farther out on c6, and its end
+#      dragged sideways: no new open end.
+#   8. An arc about (-30, 0) ending on the sketch's x axis: held on it.
+#   9. The last click on c10, which the end misses: not held.
+#  10. Add constraints while drawing off: nothing held.
+#  11. As reported: clockwise from c6, clicked nearer on c7, and the end
+#      dragged sideways: no new open end. Left in the saved design, which
+#      the wrapper checks: both ends held, also when dragged again.
+# Whether the last click is nearer p3 than the end or farther is decided apart
+# from the way round the arc runs, and app.unit's snapHeldAtTests has both on
+# one line: so each is clicked in one of the two ways round only (mitcad#7737).
 # No hold is refused. The clicks stay within x -30..30 mm, y -25..25 mm:
 # the free part of the view after the fit also in session 0's 1024x768
-# window on Windows. Run by tools/ui-sketch-snap-hold-test.sh (Linux) and
-# tools/ui-windows-sketch-snap-hold-test.ps1 (Windows).
+# window on Windows. Run by tools/ui-sketch-snap-hold-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 mark
@@ -45,7 +61,6 @@ expect-log '^Paste of p[0-9]+ dropped on point p3$'
 expect-no-log 'not added: '
 expect-undo-depth ${start} 1
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/sketch-snap-hold-paste.png'
 
 # 2. Move/Copy's handle at c8's centre dragged onto p5.
 mark
@@ -70,7 +85,6 @@ wait-log '^Sketch handle dropped: dx 30\.000, dy 0\.000$'
 wait-log '^Preview Move/Copy positions: .*\(10\.000, -15\.000\)'
 expect-input-text dx '^30 mm$'
 expect-no-log 'not held where it was dropped'
-screenshot '${MITCAD_TEST_WORK}/sketch-snap-hold-handle.png'
 mark
 button '^OK$'
 wait-log '^Added Move/Copy'
@@ -101,7 +115,6 @@ sketch-click 20 10
 wait-log '^Sketch point picked for the command: p4 at \(20\.000, 10\.000\), point p4$'
 wait-log '^Preview Move/Copy: ok'
 expect-no-log 'not held where it was dropped'
-screenshot '${MITCAD_TEST_WORK}/sketch-snap-hold-copy.png'
 mark
 button '^OK$'
 wait-log '^Added Move/Copy'
@@ -119,6 +132,8 @@ key F6
 wait-idle
 mark
 command sketch.text
+# Waits for the places of the fitted view, which sketch-pointer does not.
+sketch-move -25 15
 sketch-pointer press -25 15
 sketch-pointer move -18 18
 sketch-pointer move -10 22
@@ -163,10 +178,158 @@ expect-no-log 'not added: '
 key Escape
 key Escape
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/sketch-snap-hold-sketch2.png'
+
+# 7. An Ellipse whose major axis's end is on p5, the rim click farther from
+# the center: the end stays on p5, held there (mitcad#6370).
+mark
+command sketch.ellipse
+wait-log '^Sketch tool Ellipse$'
+sketch-click 15 4
+sketch-click 15 18
+sketch-click -12 6
+wait-log '^Added ellipse c[0-9]+, radii '
+expect-no-log 'not added: '
+key Escape
+key Escape
+wait-idle
+capture-model-text ellipseEnd '{"query":"sketch","uid":"F2"}' 'entities.type=ellipse.major'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'constraints.point=${ellipseEnd}.entity' '^p5$'
 
 command sketch.finish
 wait-log '^Sketch finished'
+wait-idle
+
+# 7. In Sketch3, counter-clockwise from c7, the last click farther out on c6,
+# and the end dragged sideways.
+set-setting sketch/showOpenEnds true
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F3 \(Sketch3\)'
+wait-log '^Sketch Sketch3 opens with Show open ends on$'
+key F6
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+capture-undo-depth vee
+mark
+command sketch.arc_center
+sketch-click 0 -20
+sketch-click 16.5 2
+sketch-move 8 5
+sketch-move -8 5
+sketch-click -20.4 7.2
+wait-log '^Added arc c11, radius '
+expect-log '^Arc c11 end p13 dropped on on c6'
+expect-no-log 'not added: '
+key Escape
+key Escape
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+mark
+sketch-pointer press -16.5 2
+sketch-pointer move -19 -1
+sketch-pointer move -22 -5
+sketch-pointer move -24 -8
+sketch-pointer release -24 -8
+wait-log '^Dragged p13 to '
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+expect-undo-depth ${vee} 2
+command edit.undo
+expect-undo-depth ${vee} 1
+command edit.undo
+expect-undo-depth ${vee} 0
+wait-idle
+
+# 8. About (-30, 0) from (-30, -20), counter-clockwise, the last click at
+# (-20, 0) on the x axis: the end at (-10, 0).
+mark
+command sketch.arc_center
+sketch-click -30 0
+sketch-click -30 -20
+sketch-move -18 -16
+sketch-move -12 -8
+sketch-click -20 0
+wait-log '^Added arc c[0-9]+, radius '
+expect-log '^Arc c[0-9]+ end p[0-9]+ dropped on on the x axis '
+expect-no-log 'not added: '
+key Escape
+key Escape
+wait-idle
+expect-undo-depth ${vee} 1
+command edit.undo
+expect-undo-depth ${vee} 0
+wait-idle
+
+# 9. The last click on the level line c10: the end lies below it.
+mark
+command sketch.arc_center
+sketch-click 0 -20
+sketch-click -16.5 2
+sketch-move -14 6
+sketch-click -9 20
+wait-log '^Added arc c11, radius '
+expect-no-log '^Arc c[0-9]+ end '
+expect-no-log 'not added: '
+key Escape
+key Escape
+wait-idle
+expect-undo-depth ${vee} 1
+command edit.undo
+expect-undo-depth ${vee} 0
+wait-idle
+
+# 10. Add constraints while drawing off.
+set-setting sketch/addConstraintsWhileDrawing false
+mark
+command sketch.arc_center
+sketch-click 0 -20
+sketch-click -16.5 2
+sketch-move -8 5
+sketch-move 8 5
+sketch-click 8.4 -8.8
+wait-log '^Added arc c11, radius '
+expect-log '^Snap constraint skipped: p12 on c6'
+expect-log '^Snap constraint skipped: p13 on c7'
+expect-no-log '^Arc c[0-9]+ end '
+key Escape
+key Escape
+wait-idle
+expect-undo-depth ${vee} 1
+command edit.undo
+expect-undo-depth ${vee} 0
+wait-idle
+set-setting sketch/addConstraintsWhileDrawing true
+
+# 11. As reported: clockwise from c6, the last click nearer on c7, and the
+# end dragged sideways.
+mark
+command sketch.arc_center
+sketch-click 0 -20
+sketch-click -16.5 2
+sketch-move -8 5
+sketch-move 8 5
+sketch-click 8.4 -8.8
+wait-log '^Added arc c11, radius '
+expect-log '^Arc c11 end p13 dropped on on c7'
+expect-no-log 'not added: '
+key Escape
+key Escape
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+mark
+sketch-pointer press 16.5 2
+sketch-pointer move 19 -1
+sketch-pointer move 22 -5
+sketch-pointer move 24 -8
+sketch-pointer release 24 -8
+wait-log '^Dragged p13 to '
+wait-idle
+expect-widget-property paletteOpenEndsCount text 'Open ends: 2'
+expect-undo-depth ${vee} 2
+
+command sketch.finish
+wait-log '^Sketch finished'
+set-setting sketch/showOpenEnds false
 command file.save
 wait-log '^Saved '
 expect-never 'Recompute failed|not held where it was dropped|TestDriver: FAIL'

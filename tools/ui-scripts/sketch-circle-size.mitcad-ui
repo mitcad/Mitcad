@@ -100,6 +100,27 @@ popup 'Driven'
 wait-log '^Sketch Dimension preview: diameter [(]20[.]00[)]$'
 sketch-click 45 25
 wait-log '^Added driven dimension k[0-9]+ diameter = 20[.]00$'
+# The same arc's sweep, then its length along the curve, driven (mitcad#4709).
+mark
+sketch-click 37.93 7.07
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 30 20 right
+wait-log '^Context menu: .*Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Arc Angle'
+wait-log '^Sketch Dimension preview: arc_angle 180[.]00$'
+mark
+sketch-click 30 20 right
+wait-log '^Context menu: .*Arc Angle \(current\) [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Arc Length'
+wait-log '^Sketch Dimension preview: arc_length 31[.]42$'
+mark
+sketch-click 30 20 right
+wait-log '^Context menu: .*Arc Length \(current\) [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension preview: arc_length [(]31[.]42[)]$'
+sketch-click 30 20
+wait-log '^Added driven dimension k[0-9]+ arc_length = 31[.]42$'
 
 # 4. The next one starts from the preference: R, switched in its editor.
 mark

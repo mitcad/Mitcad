@@ -375,6 +375,58 @@ fn a_tapering_thread_is_on_the_copy_as_on_the_original() {
     assert_eq!(known(&doc, copy), (vec![], vec![ThreadProblem::FaceGone]));
 }
 
+/// A linked rod's tapering thread, of which a join here closes the first 2 mm,
+/// starts where its cone does then, with its diameters there (mitcad#7638).
+#[test]
+fn a_linked_tapering_thread_is_as_long_as_what_is_left_of_its_cone() {
+    let document = || {
+        let doc = Document::new(MockKernel::default());
+        doc.kernel().taper_takes_whole_face.set(true);
+        round_at(&doc, "F1:side0", [0.0; 3], 11.0, 13.0);
+        doc
+    };
+    let (mut doc, rod, faces) = linked(
+        "closed-tapering-thread",
+        document,
+        json!({"diameter": 22, "height": 13}),
+        json!({"taper": true,
+               "thread": {"standard": "iso_taper", "designation": "R 1/2", "class": "Standard"}}),
+    );
+    let face = faces.last().unwrap();
+    let cone = ConeFace {
+        apex: [0.0, 0.0, -327.0],
+        axis: [0.0, 0.0, 1.0],
+        half_angle: (1.0f64 / 32.0).atan(),
+        internal: false,
+    };
+    // (The mock tells the spans as asked for: along the thread, from where it
+    // starts.)
+    let kernel = doc.kernel();
+    kernel.face_cones.borrow_mut().insert(face.clone(), cone);
+    kernel
+        .spans_along
+        .borrow_mut()
+        .insert(face.clone(), [0.0, 13.0]);
+    let (was, was_drawn) = (thread_on(&doc, rod), drawn(&doc, rod));
+    add(
+        &mut doc,
+        json!({"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 30, "height": 2,
+               "operation": "join", "participants": [rod]}),
+    );
+    let history = doc.body_shape(rod).unwrap().history.clone();
+    let left = (cone, [2.0, 13.0]);
+    let on = (history, face.clone());
+    doc.kernel().shape_cones.borrow_mut().insert(on, left);
+    let (now, now_drawn) = (thread_on(&doc, rod), drawn(&doc, rod));
+    let apart = |a: [f64; 3], b: [f64; 3]| mitcad_vec3::distance(a, b);
+    assert!(apart(now.end, was.end) < 1e-9, "{now:?}");
+    assert!((apart(now.start, was.start) - 2.0).abs() < 1e-9, "{now:?}");
+    assert!((apart(now.start, now.end) - 11.0).abs() < 1e-9, "{now:?}");
+    let start = |drawn: &[Value]| drawn[0]["start_major_diameter"].as_f64().unwrap();
+    let wider = start(&now_drawn) - start(&was_drawn);
+    assert!((wider - 2.0 / 16.0).abs() < 1e-9, "{now_drawn:?}");
+}
+
 #[test]
 fn a_copy_threaded_here_has_that_thread_only() {
     let (mut doc, rod, face) = linked_rod("rethreaded-linked-threads");

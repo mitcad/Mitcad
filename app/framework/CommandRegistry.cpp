@@ -6,8 +6,11 @@
 #include <utility>
 
 #include <QAction>
+#include <QEvent>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSettings>
+#include <QShortcutEvent>
 #include <QStringList>
 #include <QWidget>
 #include <QtGlobal>
@@ -17,6 +20,7 @@
 #include "CommandSearchRank.hpp"
 #include "Icons.hpp"
 #include "RibbonLabels.hpp"
+#include "Unfinished.hpp"
 
 namespace mitcad {
 namespace {
@@ -218,8 +222,31 @@ QString CommandRegistry::editRefusal(const QJsonObject& feature) const {
   return QString();
 }
 
+void CommandRegistry::createActions(QWidget* owner, const std::function<void(const QString&)>& trigger) {
+  createActions(owner, [trigger](const QString& id, CommandOrigin) { trigger(id); });
+}
+
+void CommandRegistry::triggerByKey(QAction* action) {
+  if (action == nullptr) return;
+  // The command may close the window, and this with it.
+  const QPointer<CommandRegistry> self(this);
+  m_keyAction = action;
+  action->trigger();
+  if (self) m_keyAction = nullptr; // not taken: the action was off
+}
+
+bool CommandRegistry::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::Shortcut && !static_cast<QShortcutEvent*>(event)->isAmbiguous()) {
+    if (auto* action = qobject_cast<QAction*>(watched)) {
+      triggerByKey(action); // what QAction::event does, its origin known
+      return true;
+    }
+  }
+  return QObject::eventFilter(watched, event);
+}
+
 void CommandRegistry::createActions(QWidget* owner,
-                                    const std::function<void(const QString&)>& trigger) {
+                                    const std::function<void(const QString&, CommandOrigin)>& trigger) {
   for (const auto& def : m_commands) {
     const QIcon icon = themeIcon(def->icon);
     if (icon.isNull()) {
@@ -228,7 +255,12 @@ void CommandRegistry::createActions(QWidget* owner,
     auto* action = new QAction(icon, def->name, owner);
     action->setObjectName(QStringLiteral("command_") + def->id);
     const QString id = def->id;
-    connect(action, &QAction::triggered, owner, [trigger, id] { trigger(id); });
+    connect(action, &QAction::triggered, owner, [this, trigger, id, action] {
+      // Taken at once: what the command itself triggers is not by the key.
+      const bool byKey = std::exchange(m_keyAction, nullptr) == action;
+      trigger(id, byKey ? CommandOrigin::Key : CommandOrigin::Other);
+    });
+    action->installEventFilter(this);
     // Shortcuts work wherever the keyboard is in the window.
     action->setShortcutContext(Qt::WindowShortcut);
     owner->addAction(action);
@@ -254,6 +286,21 @@ void CommandRegistry::setOffered(const QString& id, bool on) {
     if (QAction* made = action(id)) {
       made->setProperty(kHiddenInUiProperty, !on);
     }
+  }
+}
+
+void CommandRegistry::withholdUnfinished() {
+  for (const auto& def : m_commands) {
+    if (!unfinished::commandHidden(def->id)) {
+      continue;
+    }
+    def->withheld = true;
+    def->hiddenInUi = true;
+    def->shortcut = QKeySequence();
+    def->alternates.clear();
+    // By no key of the user's and by no id either: unlike Piping's, whose
+    // command works while its group is not shown.
+    def->enabled = [] { return false; };
   }
 }
 
@@ -436,7 +483,10 @@ QList<QKeySequence> CommandRegistry::effectiveShortcuts(const QString& id,
 }
 
 QList<QKeySequence> CommandRegistry::effectiveKeys(const CommandDef& def, const QSettings& settings) const {
-  if (m_disabledShortcuts.contains(def.id)) return {};
+  // A hidden unfinished feature's keys, one the user gave it in a run with
+  // --experimental too (mitcad#7998), work and are listed nowhere; the
+  // settings keep them.
+  if (m_disabledShortcuts.contains(def.id) || unfinished::commandHidden(def.id)) return {};
   const unsigned context = activeContext(contextsOf(def));
   ShortcutBinding keys = binding(def, context, savedShortcut(settings, def, context));
   // Its alternates switched off for now (CommandDef::alternatesActive).
@@ -492,6 +542,7 @@ QList<ShortcutConflict> CommandRegistry::shortcutConflicts(const QHash<QString, 
   const QSettings settings;
   QList<ShortcutBinding> all = fixedShortcutBindings();
   for (const auto& def : m_commands) {
+    if (unfinished::commandHidden(def->id)) continue; // no keys: effectiveKeys
     const ContextShortcuts wanted = proposed.value(def->id);
     ContextShortcuts keys;
     for (const unsigned context : shortcutContextList(contextsOf(*def))) {
@@ -727,6 +778,7 @@ void CommandRegistry::refreshShortcuts() {
                                "Open Keyboard Shortcuts to repair them.")
                         << logname::text(m_shortcutWarnings.join(QLatin1Char('\n')));
   }
+  emit shortcutsRefreshed();
 }
 
 void CommandRegistry::applyShortcut(const CommandDef& def, const QSettings& settings) {

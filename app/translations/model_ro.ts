@@ -1618,14 +1618,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1 (%2) măsoară acum adâncimea cercului transversal față de linie, %3 în loc de %4. Este folosit de %5</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) pe o față (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) pe fața %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>%1 (%2) folosește %3 și poate deplasa geometria măsurată de cota de referință %4 (%5)</translation>
     </message>
@@ -3264,16 +3256,8 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1 are %2 grade de libertate</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>%1 are desene în folderul Desene. Ștergeți-le mai întâi sau păstrați operația Componentă nouă</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>%1 are operații sau instanțe proprii</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>%1 are operații sau instanțe proprii. Ștergeți-le mai întâi sau păstrați operația Componentă nouă</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -6044,10 +6028,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1 nu este un identificator de proiect (primul său commit, în hexazecimal)</translation>
     </message>
     <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>%1 nu este un studiu de elice, de pompă, de curgere externă sau de aeronavă: numai acestea listează parametrii modelului și păstrează rezultate</translation>
-    </message>
-    <message>
         <source>%1 is not a pulley</source>
         <translation>%1 nu este o fulie</translation>
     </message>
@@ -6954,10 +6934,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1 is placed on a fixed plane</source>
         <translation>%1 este plasat pe un plan fix</translation>
-    </message>
-    <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>%1 este plasat la capătul %2 al %3. Un capac de capăt are nevoie de un capăt liber</translation>
     </message>
     <message>
         <source>%1 is plain text: anyone on the network between this computer and the broker can read the messages (names and the designs open)</source>
@@ -8516,10 +8492,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1 preia materialele lui %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>%1 preia materialele lui %2 %3</translation>
-    </message>
-    <message>
         <source>%1 takes the mode %2, not %3</source>
         <translation>%1 acceptă modul %2, nu %3</translation>
     </message>
@@ -9254,10 +9226,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1&apos;s element is not one curve or point</source>
         <translation>elementul lui %1 nu este o singură curbă sau un singur punct</translation>
-    </message>
-    <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>capătul %2 al elementului %1 rămâne tăiat drept. A fost eliminat %3, pe care îl întâlnea.</translation>
     </message>
     <message>
         <source>%1&apos;s end tangent leaves the sketch plane</source>
@@ -10936,10 +10904,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1: build.%2%3 are valoarea %4 mm, iar valoarea necesară este %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: build.%2%3 lipsește</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: build.%2.config nu este un nume de rând</translation>
     </message>
@@ -11018,10 +10982,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: valoarea %3 pentru build.%2profile nu este printre %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: build.%2thread nu este o denumire de filet</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -11406,18 +11366,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: fixat în poziție (fără legătură: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: aliniat în schimb cu capătul %3 al elementului %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: aliniat în schimb cu capătul %2</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: aliniat la extremitatea %2 a feței elementului %3</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -12072,10 +12020,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>%1: decalarea este permisă doar pentru un plan, iar %2 nu este un plan</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: numai un studiu de elice, de pompă, de curgere externă sau de aeronavă listează parametrii modelului și păstrează rezultate</translation>
-    </message>
-    <message>
         <source>%1: only a section view has letters on a cutting line</source>
         <translation>%1: numai o vedere în secțiune are litere pe linia de secțiune</translation>
     </message>
@@ -12266,10 +12210,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1: the %2 %3 would be %4 mm, shorter than its timber&apos;s least length of %5 mm: left out</source>
         <translation>%1: elementul %2 %3 ar măsura %4 mm, sub lungimea minimă a lemnului de %5 mm, și a fost omis</translation>
-    </message>
-    <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: diametrul %2 este cu %3 %4 decât diametrul %5 al filetului</translation>
     </message>
     <message>
         <source>%1: the %2 of a curve is natural; make it free or tangent first</source>
@@ -12970,10 +12910,6 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>%1: the thread cut body %2 into %3 pieces</source>
         <translation>%1: filetul a separat corpul %2 în %3 bucăți</translation>
-    </message>
-    <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: filetul a străpuns peretele %2 din spatele feței</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of a body</source>
@@ -24832,10 +24768,6 @@ Textul licenței: %2
         <translation>o structură de aripă se creează într-o aripă: alegeți o operație Aripă</translation>
     </message>
     <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>o structură de aripă are nevoie de un grup de nervuri sau de un lonjeron</translation>
-    </message>
-    <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
         <translation>un tronson de aripă are fie un calaj, fie o răsucire, nu ambele: fiecare dintre ele stabilește singură unghiul stației</translation>
     </message>
@@ -26030,6 +25962,50 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>jocul pentru %1 nu trebuie să fie negativ</translation>
     </message>
     <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>diametrul spiralei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>tranziția la sfârșitul spiralei trebuie să fie un unghi mai mare sau egal cu zero</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>sfârșitul plan al spiralei trebuie să fie un unghi mai mare sau egal cu zero</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>sfârșitul plan al spiralei trebuie să fie mai mic decât o rotație completă, altfel spirala se suprapune peste ea însăși</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>începutul plan al spiralei trebuie să fie un unghi mai mare sau egal cu zero</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>începutul plan al spiralei trebuie să fie mai mic decât o rotație completă, altfel spirala se suprapune peste ea însăși</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>înălțimea spiralei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>pasul spiralei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>numărul de rotații al spiralei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>dimensiunea secțiunii spiralei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>tranziția la începutul spiralei trebuie să fie un unghi mai mare sau egal cu zero</translation>
+    </message>
+    <message>
         <source>the color of %1 must have components from 0 to 1</source>
         <translation>culoarea pentru %1 trebuie să aibă componente între 0 și 1</translation>
     </message>
@@ -26186,6 +26162,26 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ghidajul este un arc de elipsă</translation>
     </message>
     <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>creșterea curbei elicoidale trebuie să fie un număr finit, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>pasul curbei elicoidale trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>raza curbei elicoidale trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>numărul de rotații al curbei elicoidale trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>unghiul inițial al curbei elicoidale trebuie să fie un număr finit, dar este %1</translation>
+    </message>
+    <message>
         <source>the hole for its press-in hardware comes in without the hardware&apos;s name</source>
         <translation>gaura pentru elementul său presat este importată fără numele elementului</translation>
     </message>
@@ -26196,6 +26192,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the holes are cut through the sheet; </source>
         <translation>găurile sunt tăiate prin tablă; </translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>îmbinarea lui %1 la capătul %2 nu mai corespunde geometriei. Nu mai există niciun profil de-a lungul liniei pe care o întâlnește</translation>
     </message>
     <message>
         <source>the library&apos;s index cannot be read: %1. Write it again with mitcad-cli library index</source>
@@ -26320,6 +26320,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the panel “%1” narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
         <translation>tronsonul “%1” se îngustează prea mult pentru o distribuție eliptică a corzii: folosiți o coardă mai lungă la capătul îngust sau o răsucire mai mică</translation>
+    </message>
+    <message>
+        <source>the part has no End B to measure from</source>
+        <translation>piesa nu are un capăt B de la care să se măsoare</translation>
     </message>
     <message>
         <source>the part of the chord that %1 has lies on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -26478,8 +26482,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>muchia rotundă pe care este centrată nu este perpendiculară pe ea</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>fața rotundă se continuă neted în fețele de pe laturile ei, ca o rotunjire sau capătul unui canal, deci raza ei nu se poate schimba în jurul axei fără a le deplasa</translation>
+    </message>
+    <message>
         <source>the same control cage: SolidCraft fits its faces to the cage&apos;s smooth surface within a tolerance, MitCad with its own patches</source>
         <translation>aceeași cușcă de control: SolidCraft își ajustează fețele la suprafața netedă a cuștii în limitele unei toleranțe, MitCad cu propriile petice</translation>
+    </message>
+    <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>aceeași față este selectată de două ori: selectați două fețe plane paralele</translation>
     </message>
     <message>
         <source>the scale must not be negative</source>
@@ -26666,6 +26678,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>studiul de simulare necesită un nume</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>dimensiunea unei curbe selectate: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>dimensiunea unei fețe selectate: %1</translation>
+    </message>
+    <message>
         <source>the sizes of the section of %1 must be greater than zero</source>
         <translation>dimensiunile secțiunii %1 trebuie să fie mai mari decât zero</translation>
     </message>
@@ -26726,6 +26746,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>adaosurile pentru înveliș, retragerile și jocul nu lasă nimic dintr-o nervură: folosiți unele mai mici sau profiluri aerodinamice mai groase</translation>
     </message>
     <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>fanta din jurul %1 nu poate fi închisă: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>fanta nu are nicio muchie</translation>
+    </message>
+    <message>
         <source>the smallest dihedral angle is %1°, the reference&apos;s %2°</source>
         <translation>cel mai mic unghi diedru este %1°, iar al referinței %2°</translation>
     </message>
@@ -26734,8 +26762,48 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>dimensiunea minimă a rețelei este mai mare decât cea maximă</translation>
     </message>
     <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>rezolvarea se oprește după 0 secunde sau mai mult</translation>
+    </message>
+    <message>
         <source>the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>toleranța solverului trebuie să fie între 0 și 1</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>sunetul din jurul incintei</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>sunetul din jurul incintei nu este rezolvat</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>sunetul din jurul incintei nu este rezolvat pentru modelul așa cum este acum</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>sunetul din jurul incintei este rezolvat de la %1 la %2 Hz, nu pe tot intervalul țintei: alegeți o țintă mai îngustă sau rezolvați radiația pe un interval mai larg</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>sursa este plată pe %1 și %2: dați un decalaj acelor laturi</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>sursa este plată pe %1: dați un decalaj acelei laturi</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>sursa este plată pe X, Y și Z: dați un decalaj acelor laturi</translation>
+    </message>
+    <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>sursa valorilor difuzorului trebuie să fie un text</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>sursele nu se potrivesc între ele</translation>
     </message>
     <message>
         <source>the space a body passes through as it moves, which MitCad has no feature for</source>
@@ -26780,6 +26848,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the stall speed needs the aircraft&apos;s mass</source>
         <translation>viteza de angajare necesită masa aeronavei</translation>
+    </message>
+    <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>undele staționare din incintă nu au putut fi calculate</translation>
     </message>
     <message>
         <source>the start and end offsets of %1 must not be negative</source>
@@ -26840,6 +26912,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the static study has no solid body</source>
         <translation>studiul static nu are niciun corp solid</translation>
+    </message>
+    <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>pasul directivității trebuie să fie de la 2 la 45 de grade</translation>
     </message>
     <message>
         <source>the steps of %1 must be from 2 to %2</source>
@@ -26938,6 +27014,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>studiul nu are condiții termice</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>studiul nu are o direcție în sus</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>corpurile studiului conțin un radiator pasiv, dar niciun difuzor</translation>
+    </message>
+    <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
         <translation>gravitația studiului este 0, deci lichidul nu apasă</translation>
     </message>
@@ -27030,6 +27114,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>masa țintă de %1 kg nu este mai mică decât cele %2 kg ale spațiului de proiectare</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>ținta poate urca sau coborî cu cel mult 24 dB pe octavă</translation>
+    </message>
+    <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>ținta are nevoie de o direcție pentru care este valabilă</translation>
+    </message>
+    <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>nivelul țintei trebuie să fie de la 20 la 160 dB</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>intervalul țintei trebuie să crească de la o frecvență mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the temperature and the height must be finite</source>
         <translation>temperatura și înălțimea trebuie să fie finite</translation>
     </message>
@@ -27074,6 +27174,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>temperaturile: %1</translation>
     </message>
     <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>șablonul pentru %1 nu poate fi desenat: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>șablonul pentru %1 nu are contur</translation>
+    </message>
+    <message>
         <source>the tensile strength must be above zero</source>
         <translation>rezistența la rupere trebuie să fie mai mare decât zero</translation>
     </message>
@@ -27092,6 +27200,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the thread whose end line the dimension was picked on is gone</source>
         <translation>filetul pe a cărui linie de capăt a fost selectată cota nu mai există</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>dimensiunea filetului personalizat %1 nu se potrivește cu gaura. Gaura are Ø%2 și trebuie să fie mai îngustă decât diametrul mare Ø%3 al filetului. Alegeți o dimensiune potrivită, deoarece filetul nu se adaptează găurii</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>dimensiunea filetului personalizat %1 nu se potrivește cu arborele. Arborele are Ø%2 și trebuie să fie mai gros decât diametrul mic Ø%3 al filetului. Alegeți o dimensiune potrivită, deoarece filetul nu se adaptează arborelui</translation>
     </message>
     <message>
         <source>the three faces of its full round are on different bodies</source>
@@ -27154,6 +27270,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>raza de îndoire transversală trebuie să fie pozitivă</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>acordul trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the turn of the origin&apos;s frame about z is fixed where the face it follows points now</source>
         <translation>rotirea reperului originii în jurul lui z rămâne fixă pe direcția în care este orientată acum fața urmată</translation>
     </message>
@@ -27162,8 +27282,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>cele două arce au același centru și nu se întâlnesc niciodată</translation>
     </message>
     <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>cele două fețe nu sunt paralele: selectați două fețe plane paralele</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>cele două fețe se află în același plan: selectați două fețe paralele cu o distanță între ele</translation>
+    </message>
+    <message>
         <source>the two points of its line are one</source>
         <translation>cele două puncte ale liniei sale coincid</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>cele două margini ale %1 nu sunt capetele unei singure căi închise de aer</translation>
     </message>
     <message>
         <source>the upload form %1 is not written: the packs to order are not given for every article</source>
@@ -27210,8 +27342,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>vederile de modificat se indică împreună cu ce trebuie ascuns sau afișat în ele</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>tensiunea trebuie să fie pozitivă și de cel mult 1000 V</translation>
+    </message>
+    <message>
         <source>the volume fraction must be between 0 and 1</source>
         <translation>fracția de volum trebuie să fie între 0 și 1</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>volumul unei camere nu poate fi măsurat: %1</translation>
     </message>
     <message>
         <source>the vortices&apos; strength must be above 0</source>
@@ -27270,8 +27410,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>pereții și straturile superioare și inferioare umplu întreaga piesă: nu mai rămâne interior pentru umplere</translation>
     </message>
     <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>pereții nu se pot mișca: materialul unui corp nu are %1. Alegeți un material care are această proprietate sau dezactivați Pereții se mișcă în setările studiului</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>pereții nu se pot mișca: materialul corpului %1 nu are %2. Alegeți un material care are această proprietate sau dezactivați Pereții se mișcă în setările studiului</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>pereții au un triunghi cu un colț care nu există</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>pereții au moduri, dar nicio suprafață</translation>
+    </message>
+    <message>
         <source>the walls the body has now are drafted</source>
         <translation>demularea se aplică pereților pe care corpul îi are acum</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>pereții au fost rezolvați ca și cum ar fi de piatră: nu se mișcă</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>modurile pereților nu au o viteză la fiecare frecvență a radiației</translation>
     </message>
     <message>
         <source>the wanted stability margin must be from 0 to %1 of the mean chord</source>
@@ -27284,6 +27448,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the water&apos;s temperature must be from %1 to %2 °C</source>
         <translation>temperatura apei trebuie să fie între %1 și %2 °C</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>sudurile nu sunt grupate în cronologie: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>dimensiunea sudurilor trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the wind direction must be from -360 to 360 degrees</source>
@@ -27340,14 +27512,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>structura aripii are un material pe care modelul nu îl cunoaște: alegeți altul</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>structura aripii are mai multe grupuri de nervuri, tronsoane, nervuri sau lonjeroane decât se pot numerota corpurile ei</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>structura aripii nu are nici nervuri, nici lonjeroane: adăugați o nervură sau un lonjeron ori omiteți mai puține nervuri</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -27546,6 +27710,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>nu există reguli pentru tablă de exportat</translation>
     </message>
     <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>nu sunt destule foi pentru componentele cu grosimea de %1</translation>
+    </message>
+    <message>
         <source>there is no body it works on</source>
         <translation>nu există niciun corp asupra căruia să acționeze</translation>
     </message>
@@ -27590,12 +27758,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>nu există nicio placă în care să se taie fantele</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>nu există portul %1</translation>
+    </message>
+    <message>
         <source>there is no section there: the place is past the wing&apos;s panels</source>
         <translation>nu există niciun tronson acolo: locul este dincolo de tronsoanele aripii</translation>
     </message>
     <message>
         <source>there is no shape %1</source>
         <translation>nu există forma %1</translation>
+    </message>
+    <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>nu există nicio foaie cu grosimea de %1 pentru %2</translation>
     </message>
     <message>
         <source>there is no simulation study %1</source>
@@ -27642,6 +27818,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>din scândură nu mai rămâne nimic</translation>
     </message>
     <message>
+        <source>there is nothing to delete</source>
+        <translation>nu există nimic de șters</translation>
+    </message>
+    <message>
         <source>thermal conductivity not given for %1</source>
         <translation>conductivitatea termică nu este dată pentru %1</translation>
     </message>
@@ -27676,6 +27856,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>these two items take no dimension a click makes</source>
         <translation>pentru aceste două elemente nu se poate crea o cotă prin clic</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>nu sunt rezultatele unei radiații</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>se termină prea devreme</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>au prea multe surse</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>se întrepătrund</translation>
     </message>
     <message>
         <source>thin walls</source>
@@ -27746,8 +27942,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>acest nucleu geometric nu scrie adnotări: exportați fără ele</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>aceasta nu este o frecvență cu valorile ei</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>aceasta nu este o frecvență posibilă</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>aceasta nu este o fază posibilă</translation>
+    </message>
+    <message>
         <source>this kind of annotation keeps its text from its arrow: a hole callout keeps it from its hole&apos;s center</source>
         <translation>acest tip de adnotare își preia textul de la săgeată. Adnotarea unei găuri îl preia din centrul găurii</translation>
+    </message>
+    <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>această linie nu are nicio valoare: nu este un fișier de difuzor</translation>
     </message>
     <message>
         <source>this sheet has no folds: its flat pattern is the finished part</source>
@@ -27756,6 +27968,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>this sheet is laid flat approximately, by triangles, so there is no exact shape between its flat pattern and the finished part: Folding shows sheets whose faces develop exactly</source>
         <translation>această tablă este desfășurată aproximativ, prin triunghiuri, deci nu există o formă exactă între desfășurare și piesa finită: Pliere afișează table ale căror fețe se desfășoară exact</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>această valoare nu este un număr</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>această versiune MitCad nu îl poate deschide</translation>
     </message>
     <message>
         <source>three or more surfaces trimmed by each other in one step, where MitCad trims two</source>
@@ -27768,6 +27988,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>timeline item %1</source>
         <translation>elementul %1 din cronologie</translation>
+    </message>
+    <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>elementul %1 din cronologie; își păstrează locul fără rezultat</translation>
     </message>
     <message>
         <source>timeline_entries[%1]: it is before the entry listed before it</source>
@@ -27806,12 +28030,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>pentru înfășurarea pe fața %1, planul schiței trebuie să fie paralel cu axa conului sau tangent la con</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: o față nu are origine până la care să se ajungă</translation>
+    </message>
+    <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>toleranța %1: un număr finit mai mare decât 0</translation>
     </message>
     <message>
         <source>too few turns to give a height: give a rise or a kerf angle instead</source>
         <translation>prea puține spire pentru a da o înălțime: indicați în schimb o înălțime pe spiră sau un unghi al canelurii</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>în această operație au fost numerotate prea multe zone: folosiți altă operație pentru unele dintre profiluri</translation>
     </message>
     <message>
         <source>tool holder %1</source>
@@ -27906,12 +28138,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>două curbe se succed în profil: fiecare curbă se află între două linii</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>două grupuri de difuzoare se numesc %1</translation>
+    </message>
+    <message>
         <source>two faces of a corner extended until they meet, which MitCad&apos;s Extend does one at a time</source>
         <translation>două fețe ale unui colț prelungite până se întâlnesc, ceea ce Prelungire din MitCad face pe rând</translation>
     </message>
     <message>
         <source>two flats of the turn run parallel: they have no corner</source>
         <translation>două porțiuni plane ale cotului sunt paralele: nu formează niciun colț</translation>
+    </message>
+    <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>două secțiuni vecine ale palei sunt prea diferite: suprafețele ei se încrucișează între ele</translation>
     </message>
     <message>
         <source>two of the faces would lie over each other when they are laid flat: add an edge between them to Cut Edges</source>
@@ -27922,12 +28162,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>aici se intersectează două contururi</translation>
     </message>
     <message>
+        <source>two ports are named %1</source>
+        <translation>două porturi se numesc %1</translation>
+    </message>
+    <message>
         <source>two pressures are given at one place</source>
         <translation>sunt indicate două presiuni în același loc</translation>
     </message>
     <message>
         <source>two sections lie at the same place along the span</source>
         <translation>două secțiuni se află în același loc de-a lungul anvergurii</translation>
+    </message>
+    <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>două secțiuni se află la aceeași rază: îndepărtați-le sau eliminați una</translation>
     </message>
     <message>
         <source>two symmetry planes across %1</source>
@@ -27978,6 +28226,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>reuniuni de straturi plane în planul lor</translation>
     </message>
     <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>unit_system trebuie să fie metric, inch sau both; s-a primit %1</translation>
+    </message>
+    <message>
         <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
         <translation>units: %1 nu este o mărime: density, stress, temperature, expansion, conductivity, strain sau specific_heat</translation>
     </message>
@@ -28020,6 +28272,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>upright corners are</source>
         <translation>colțuri verticale</translation>
+    </message>
+    <message>
+        <source>used above %1 Hz</source>
+        <translation>folosit peste %1 Hz</translation>
     </message>
     <message>
         <source>var drho = m13;
@@ -28080,6 +28336,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>walls of the sheet that meet without a bend between them are ripped apart by the Corner Gap at one place, each wall cut there and the bends beside it ending where the rip lets them</source>
         <translation>pereții tablei care se întâlnesc fără o îndoire între ei sunt despicați de Rostul la colț într-un singur loc, peretele fiind tăiat acolo, iar îndoirile alăturate se opresc unde le permite despicarea</translation>
+    </message>
+    <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>pereții, podelele și planele de simetrie trebuie să fie perpendiculare între ele</translation>
     </message>
     <message>
         <source>water at %1 °C</source>
@@ -28162,12 +28422,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>locul în care cercul unui detaliu intersectează o muchie se alege doar după muchie</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>locul în care s-a făcut clic pe o latură apropiată sau îndepărtată se specifică prin trei numere</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>unde o rotunjire cu continuitate tangențială întâlnește un colț cu continuitate de curbură, colțul are continuitate tangențială (G1) față de ea și continuitate de curbură (G2) în rest</translation>
     </message>
     <message>
+        <source>where sketches were made</source>
+        <translation>locurile în care au fost create schițele</translation>
+    </message>
+    <message>
         <source>where the error is large</source>
         <translation>unde eroarea este mare</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>încotro este orientat primul difuzor</translation>
     </message>
     <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
@@ -28216,6 +28488,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>which way the aircraft flies cannot be told from its bodies; give the direction forward</source>
         <translation>din corpurile aeronavei nu se poate deduce încotro zboară; indicați direcția înainte</translation>
+    </message>
+    <message>
+        <source>whose end meets: end, side</source>
+        <translation>al cărui capăt îl întâlnește pe celălalt: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>a cărui latură este întâlnită de celălalt: slot, far</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>cu radiator pasiv</translation>
     </message>
     <message>
         <source>without a propeller the aircraft cannot hold its height</source>
@@ -31220,10 +31504,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Treceți vârful burghiului dincolo de fundul găurii</translation>
     </message>
     <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Liste derulante în Extrudare</translation>
-    </message>
-    <message>
         <source>Edit Airfoil in %1</source>
         <translation>Editare profil aerodinamic în %1</translation>
     </message>
@@ -33262,10 +33542,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tab Spacing</source>
         <translation>Spațierea punților</translation>
-    </message>
-    <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Tangențele apropiate și îndepărtate sunt relative la o altă selecție. Selectați mai întâi o muchie dreaptă sau un punct</translation>
     </message>
     <message>
         <source>Tangential Extension</source>
@@ -38482,10 +38758,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>lipsește rețeaua de control a suprafeței SubD</translation>
     </message>
     <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>o îmbinare în T acceptă Latura apropiată, Latura îndepărtată sau Tăiat drept: capătul %1 al %2 întâlnește latura %3</translation>
-    </message>
-    <message>
         <source>a URDF package is written from the whole design (export_urdf)</source>
         <translation>un pachet URDF este generat din întregul model (export_urdf)</translation>
     </message>
@@ -43510,10 +43782,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>o secțiune tubulară fără grosimea peretelui specificată</translation>
     </message>
     <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>un locaș necesită un capăt pe o latură (%1 este %2)</translation>
-    </message>
-    <message>
         <source>a hypocycloid disc and a lantern gear of different modules do not mesh (%1 and %2 mm)</source>
         <translation>un disc hipocicloidal și o roată cu bolțuri nu pot angrena cu module diferite (%1 și %2 mm)</translation>
     </message>
@@ -46526,16 +46794,8 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>decalarea unui profil necesită o schiță într-un plan, iar această schiță se află pe o față curbată</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>un profil amplasat în paralel se măsoară de la capătul A, capătul B sau din mijlocul profilului. Opțiunea Mijlocul spațiului liber nu se aplică</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>un profil plasat în paralel urmează alt profil: alegeți latura lui longitudinală</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>un profil plasat în paralel urmează ținta de la capătul său A și nu acceptă `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -46544,10 +46804,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>un profil plasat în paralel se așază pe o latură longitudinală a lui %1: alegeți una dintre fețele laterale</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>un profil plasat în paralel urmează ținta de la capătul A și nu acceptă inversare</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -49706,10 +49962,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>un perete pe ambele părți necesită thickness2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>un perete pornește de la capătul A, capătul B sau mijlocul peretelui pe care se află</translation>
-    </message>
-    <message>
         <source>a wall takes at most 12 locking tabs, got %1</source>
         <translation>un perete acceptă cel mult 12 urechi de blocare; s-au primit %1</translation>
     </message>
@@ -50176,10 +50428,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an Identifier of %1</source>
         <translation>un identificator pentru %1</translation>
-    </message>
-    <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>o îmbinare în L acceptă Pe bisectoare, Cap la cap sau În unghi drept. Capătul %1 al piesei %2 se întâlnește cu un capăt al piesei %3</translation>
     </message>
     <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
@@ -57252,22 +57500,6 @@ ament_package()
         <translation>capătul %1 nu a fost ajustat: %2</translation>
     </message>
     <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>capătul %1 al %2 are un capac. Acesta se montează pe un capăt tăiat drept (îndepărtați mai întâi capacul)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>capătul %1 al %2 este tăiat la unghi. Capacul se montează pe un capăt tăiat drept</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>capătul %1 al %2 este tăiat la unghi. Capacul se montează pe un capăt tăiat drept (îndreptați-l mai întâi cu Capete)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>extremitatea %1 a elementului %2 nu întâlnește niciun alt profil în limita a %3 mm</translation>
-    </message>
-    <message>
         <source>end %1 square (its trim&apos;s neighbor in line, or a cut through it)</source>
         <translation>capătul %1 perpendicular (elementul vecin liniei de scurtare ori o tăietură prin el)</translation>
     </message>
@@ -57280,32 +57512,12 @@ ament_package()
         <translation>capătul %1 a fost ajustat la cele două piese ale elementului alăturat (%2)</translation>
     </message>
     <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>scurtarea capătului %1 trebuie să fie de cel puțin zero</translation>
-    </message>
-    <message>
         <source>end %1: its stored end face is %2 mm off its trim&apos;s %3 (flags %4); cut along the stored face</source>
         <translation>capătul %1: fața de capăt salvată este la %2 mm de %3 din decupajul său (indicatori %4). Tăiați de-a lungul feței salvate</translation>
     </message>
     <message>
         <source>end %1: its trim is not read (%2); cut along its stored end face</source>
         <translation>capătul %1: ajustarea sa nu a fost citită (%2); tăiat de-a lungul feței de capăt stocate</translation>
-    </message>
-    <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>capătul %1: tăietura nu întâlnește componenta</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>capătul %1: tăietura nu mai lasă nimic din componentă</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>extremitatea %1: tăietura separă corpul. Se păstrează primul fragment</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>capătul %1: unghiul tăieturii este %2 grade; trebuie să fie între 0 și 89</translation>
     </message>
     <message>
         <source>end cap edge</source>
@@ -57320,10 +57532,6 @@ ament_package()
         <translation>clapetă de capăt</translation>
     </message>
     <message>
-        <source>end flat</source>
-        <translation>capăt plat</translation>
-    </message>
-    <message>
         <source>end ports</source>
         <translation>porturi de capăt</translation>
     </message>
@@ -57334,10 +57542,6 @@ ament_package()
     <message>
         <source>end radius</source>
         <translation>raza la capăt</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>tranziție la capăt</translation>
     </message>
     <message>
         <source>end wall</source>
@@ -58628,10 +58832,6 @@ ament_package()
         <translation>teșitură evazată</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>capăt plat</translation>
-    </message>
-    <message>
         <source>flat end mill</source>
         <translation>freză cilindro-frontală cu fund plat</translation>
     </message>
@@ -58658,10 +58858,6 @@ ament_package()
     <message>
         <source>flat patterns deleted: %1</source>
         <translation>desfășurări șterse: %1</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>început plat</translation>
     </message>
     <message>
         <source>flat_patterns[%1]: a body is listed more than once</source>
@@ -59420,10 +59616,6 @@ ament_package()
         <translation>rețeaua sa nu este închisă</translation>
     </message>
     <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>rețeaua sa ar necesita mai multe elemente decât poate crea generatorul de rețea: o dimensiune mai mare a elementelor o face posibilă</translation>
-    </message>
-    <message>
         <source>its mesh&apos;s points must be numbers</source>
         <translation>punctele rețelei sale trebuie să fie numere</translation>
     </message>
@@ -59594,10 +59786,6 @@ ament_package()
     <message>
         <source>its surface&apos;s triangles and faces do not match</source>
         <translation>triunghiurile și fețele suprafeței sale nu corespund</translation>
-    </message>
-    <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>suprafața sa, împărțită la dimensiunile elementelor, este prea mare pentru verificare: o dimensiune mai mare a elementelor permite generarea rețelei</translation>
     </message>
     <message>
         <source>its table over time has more than %1 rows</source>
@@ -60016,10 +60204,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>numiți corpul a cărui rețea se generează: modelul are %1 corpuri</translation>
     </message>
     <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>indicați componenta (`part`), dimensiunea (`config`) sau colțurile (`corners`) elementelor din %1</translation>
-    </message>
-    <message>
         <source>neither the middle of it nor a side of it lies on its sketch</source>
         <translation>nici mijlocul său, nici o parte a sa nu se află pe schița sa</translation>
     </message>
@@ -60350,6 +60534,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pin support %1: node %2 lies on the axis</source>
         <translation>reazemul articulat %1: nodul %2 se află pe axă</translation>
+    </message>
+    <message>
+        <source>place is for rigid joints</source>
+        <translation>place este pentru articulații rigide</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: %1 este o muchie a feței</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: %1 este pe altă componentă decât originea b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: %1 nu acceptă direcție și nici suprascrierea reperului</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: un loc se măsoară de la muchii sau de la un cerc</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: un loc se măsoară de la două muchii</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: originea b trebuie să fie pe o față plată</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: toward are nevoie de center și nu acceptă align</translation>
     </message>
     <message>
         <source>plastic strains of another mesh</source>
@@ -60872,6 +61088,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>degajarea de îndoire de lângă un capăt al îndoirii înlocuite nu a putut fi umplută la loc: încercați o degajare de îndoire de tip Rotund pentru îndoirea înlocuită</translation>
     </message>
     <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Crestătură de căprior: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Crestătură de căprior: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Crestătură de căprior: %1</translation>
+    </message>
+    <message>
         <source>the blade angle at the inlet is %1°; the calculation holds from 8° to 80°</source>
         <translation>unghiul paletei la intrare este %1°; calculul este valabil între 8° și 80°</translation>
     </message>
@@ -60984,6 +61212,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>corpurile pe care le șterge nu au fost citite</translation>
     </message>
     <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>corpul pe care ați făcut clic este o plasă: o componentă se montează pe o față plată a unui corp solid</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>corpul pe care ați făcut clic este un corp de suprafață: o componentă se montează pe o față plată a unui corp solid</translation>
+    </message>
+    <message>
         <source>the body has %1 faces here, the reference read %2</source>
         <translation>corpul are aici %1 fețe, iar referința a citit %2</translation>
     </message>
@@ -61084,6 +61320,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>coeficientul de dilatare termică al materialului %1 nu este un număr</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>componenta pe care ați făcut clic o conține pe cea care se montează: faceți clic pe o față a altei componente</translation>
+    </message>
+    <message>
         <source>the conductivities of other bodies</source>
         <translation>conductivitățile altor corpuri</translation>
     </message>
@@ -61142,6 +61382,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>copiile unei funcții care creează un corp nou nu conțin material din care să se facă corpuri</translation>
+    </message>
+    <message>
+        <source>the copy lands on no flat face</source>
+        <translation>copia nu ajunge pe nicio față plată</translation>
     </message>
     <message>
         <source>the crease has a curve that is no line or arc</source>
@@ -61208,6 +61452,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>modelul tăiat nu poate fi rezolvat pe voxelii săi: %1</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>tăietura nu întâlnește componenta</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
         <source>the cut was not started: %1</source>
         <translation>tăierea nu a început: %1</translation>
     </message>
@@ -61220,12 +61472,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tăierea nu a început: prima tăiere a corpului a folosit ce a rămas din cele %1 s ale traseului pentru toate corpurile</translation>
     </message>
     <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the cycles and the stresses of an S-N curve must be numbers above zero</source>
         <translation>ciclurile și tensiunile unei curbe S-N trebuie să fie numere mai mari decât zero</translation>
     </message>
     <message>
         <source>the cycles of an S-N curve must grow from point to point</source>
         <translation>ciclurile unei curbe S-N trebuie să crească de la un punct la altul</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Canal transversal: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the densities do not match the voxels</source>
@@ -61284,6 +61544,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>prelungirea de muchii ale cărei linii se intersectau acolo a dispărut</translation>
     </message>
     <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>muchia sau gaura de la care este plasată componenta nu mai există: componenta ei a fost înlocuită sau modificată și nimic de acolo nu îi corespunde; plasați din nou componenta</translation>
+    </message>
+    <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>muchia cu care se aliniază componenta este perpendiculară pe față</translation>
+    </message>
+    <message>
         <source>the eigenvalue solver found only %1 of the %2 modes asked for: ask for fewer modes</source>
         <translation>solverul de valori proprii a găsit numai %1 din cele %2 moduri cerute: cereți mai puține moduri</translation>
     </message>
@@ -61338,6 +61606,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the extra drag area must not be negative</source>
         <translation>aria de rezistență suplimentară nu trebuie să fie negativă</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read</source>
+        <translation>fața pe care ați făcut clic nu poate fi citită</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>fața pe care ați făcut clic nu poate fi citită: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>fața pe care ați făcut clic nu este plată: o componentă se montează pe o față plată</translation>
+    </message>
+    <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>fața nu este rotundă: măsurați de la muchiile ei sau de la mijlocul ei</translation>
+    </message>
+    <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>fața selectată nu mai există: faceți clic pe alta</translation>
+    </message>
+    <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>fața a fost creată de %1, fără a fi definită printr-o cotă</translation>
+    </message>
+    <message>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>fața a fost creată de o decupare a ansamblului și este doar pe această instanță: setați Găuri în la Doar această instanță</translation>
     </message>
     <message>
         <source>the faces it removes are found with the history: %1</source>
@@ -61500,8 +61796,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>grila ar avea %1 voxeli, mai mult de %2: folosiți voxeli mai mari</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Canal: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
         <translation>deschiderea la rădăcina canalului trebuie să fie de cel mult %1 mm, dar s-a primit %2</translation>
+    </message>
+    <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Îmbinare la jumătate de lemn: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Îmbinare la jumătate de lemn: tăietura nu întâlnește componenta</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Îmbinare la jumătate de lemn: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Îmbinare la jumătate de lemn: %1</translation>
     </message>
     <message>
         <source>the heat flux of %1 is not finite</source>
@@ -61520,12 +61836,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>înălțimea trebuie să fie între %1 și %2 m</translation>
     </message>
     <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>pasul elicei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>numărul de rotații al elicei trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
         <source>the history state before the feature</source>
         <translation>starea din istoric de dinaintea operației</translation>
     </message>
     <message>
         <source>the hold on %1 was left out: %2</source>
         <translation>fixarea pe %1 a fost omisă: %2</translation>
+    </message>
+    <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>gaura nu întâlnește acolo niciun perete al lui %1: alegeți Străpuns sau o distanță</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Locaș: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Locaș: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Locaș: %1</translation>
     </message>
     <message>
         <source>the hub must be smaller than the suction opening</source>
@@ -61796,6 +62136,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>raportul mediu al razelor este %1, iar al referinței %2</translation>
     </message>
     <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Îmbinare la jumătate de lemn: elementele se întind de-a lungul aceleiași axe, iar îmbinarea nu se poate face acolo</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Crestătură: elementele se întind de-a lungul aceleiași axe, iar îmbinarea nu se poate face acolo</translation>
+    </message>
+    <message>
         <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
         <translation>memoria folosită a atins %1 % din limita importului, la care se oprește și munca făcută în avans (%2 la ultima măsurare)</translation>
     </message>
@@ -61932,6 +62280,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>modulele trebuie să fie pozitive</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>planul montării: %1</translation>
+    </message>
+    <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
         <translation>decalajele negative nu lasă nicio cutie: împreună iau mai mult decât dimensiunea sursei pe acea direcție</translation>
     </message>
@@ -61946,6 +62298,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the nonlinear analysis&apos; tolerance must be between 0 and 1</source>
         <translation>toleranța analizei neliniare trebuie să fie între 0 și 1</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Crestătură: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Crestătură: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Crestătură: %1</translation>
     </message>
     <message>
         <source>the offset kept around supports and loads must not be negative</source>
@@ -62000,8 +62364,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>presetarea proprie %1 se numește acum %2: %3 este numele unei presetări încorporate</translation>
     </message>
     <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>piesa nu are lungime de la care să se măsoare din capătul B</translation>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>istoricul parametric nu a putut fi păstrat: nu s-a putut porni niciun fir de execuție pentru o nouă încercare de import (%1). Păstrați geometria aduce corpurile stocate ale piesei</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>istoricul parametric nu a putut fi păstrat: nucleul geometric nu a returnat niciun rezultat timp de %1 s în afara elementelor din cronologie. Păstrați geometria aduce corpurile stocate ale modelului</translation>
     </message>
     <message>
         <source>the part has no length to measure from the middle</source>
@@ -62180,6 +62548,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>proprietățile apei nu sunt cunoscute la %1 °C</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Falț: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the radius along its stored faces does not run between its radii: not translated yet</source>
         <translation>raza de-a lungul fețelor sale stocate nu trece de la una la alta dintre razele sale: încă neconvertită</translation>
     </message>
@@ -62208,8 +62580,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rețeaua de referință nu are tetraedre</translation>
     </message>
     <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>rețeaua de referință este prea grosieră pentru 1 %: ultima ei divizare (%1) a modificat deplasarea maximă cu %2 %</translation>
+    </message>
+    <message>
         <source>the reference mesh needs the mesh&apos;s max_size</source>
         <translation>rețeaua de referință necesită valoarea max_size a rețelei</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>rețeaua de referință are prea multe elemente pentru divizare: %1 (cel mult %2)</translation>
     </message>
     <message>
         <source>the reference mesh&apos;s node %1 is no point</source>
@@ -65314,16 +65694,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 burghiu Ø%2 pentru %3 %4.</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>regulile modelului lui %1 o împiedică să facă referire la alte componente: găurile ei nu pot urma %2; permiteți-i să facă referire la altele</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>Regulile modelului pentru %1 nu permit altor componente să facă referire la el: %2 nu poate fi conectat; permiteți referirile din partea altora</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>regulile modelului lui %1 împiedică alte componente să facă referire la ea: găurile profilului nu o pot urma; permiteți referințele din partea altora</translation>
     </message>
     <message>
         <source>%1, or Enter for all</source>
@@ -66722,18 +67094,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 nu este o valoare de așchiere: %2</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>%1 nu mai este de-a lungul liniei sale de schiță: editați-l separat</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>%1 nu este un profil tăiat la lungime: elementele lui %2 sunt</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>%1 nu este un profil: un element de-a lungul unei muchii sau al unei linii este un profil tăiat la lungime</translation>
-    </message>
-    <message>
         <source>%1 is not a wing</source>
         <translation>%1 nu este o aripă</translation>
     </message>
@@ -66744,10 +67104,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is not in effect at the timeline marker</source>
         <translation>%1 nu este activ la marcajul din istoric</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>%1 nu este plasat de-a lungul unei linii de schiță sau al unei muchii: pentru astfel de elemente se folosește altă piesă</translation>
     </message>
     <message>
         <source>%1 is placed where the file saved it, its moves typed as expressions not kept: %2</source>
@@ -76266,10 +76622,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>corpul unei găuri de montare nu are componentă</translation>
     </message>
     <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>o componentă montată se măsoară de la capătul A, capătul B sau de la mijloc</translation>
-    </message>
-    <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
         <translation>o componentă montată se repetă printr-o Repetare dreptunghiulară, circulară sau pe traseu ori printr-o Oglindire, nu prin %1</translation>
     </message>
@@ -76950,14 +77302,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation> după ce o modificare anterioară a renumerotat bucățile feței sale</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> și în alte %1 locuri</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> și în încă 1 loc</translation>
-    </message>
-    <message>
         <source> found again</source>
         <translation> regăsit</translation>
     </message>
@@ -77104,6 +77448,86 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 (the path&apos;s end at (%2, %3, %4); %5)</source>
         <translation>%1 (capătul traseului la (%2, %3, %4); %5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mare decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mare decât diametrul exterior al filetului; arborele trebuie modificat manual (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mic decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mic decât diametrul exterior al filetului; arborele trebuie modificat manual (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) pe o față (Ø%3): filetul a străpuns peretele de %4 din spatele feței</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mare decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mare decât diametrul exterior al filetului; arborele trebuie modificat manual (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mic decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mic decât diametrul exterior al filetului; arborele trebuie modificat manual (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) pe fața %3 (Ø%4): filetul a străpuns peretele de %5 din spatele feței</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mare decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mare decât diametrul mic al filetului; gaura trebuie modificată manual (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mic decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mic decât diametrul mic al filetului; gaura trebuie modificată manual (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe o față (Ø%4): filetul a străpuns peretele de %5 din spatele feței</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mare decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mare decât diametrul mic al filetului; gaura trebuie modificată manual (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mic decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mic decât diametrul mic al filetului; gaura trebuie modificată manual (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): filetul a străpuns peretele de %6 din spatele feței</translation>
     </message>
     <message>
         <source>%1 Its numbers are not used.</source>
@@ -77260,6 +77684,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no %2: pick a vertex, a construction point or the origin</source>
         <translation>%1 nu are %2: selectați un vârf, un punct de construcție sau originea</translation>
+    </message>
+    <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>%1 nu are pas normal: indicați și pasul</translation>
     </message>
     <message>
         <source>%1 has no cosmetic thread to model</source>
@@ -77622,6 +78050,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 este plasat și de %2; o deplasare se păstrează ca plasare numai cât timp nicio altă operație nu îi plasează componentele</translation>
     </message>
     <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>%1 este plasat la capătul %2 al %3. Un capac de capăt are nevoie de un capăt liber</translation>
+    </message>
+    <message>
         <source>%1 is posed; reset its pose first</source>
         <translation>%1 este poziționat; resetați-i mai întâi poziția</translation>
     </message>
@@ -77838,6 +78270,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1%2 de câte %3°%4; profilul interior format se află la cel mult %5 mm de cel dorit</translation>
     </message>
     <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>Capătul %2 al elementului %1 rămâne tăiat drept. A fost eliminat %3, pe care îl întâlnea.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>Regulile modelului pentru %1 nu permit altor componente să facă referire la el: găurile nu îl pot urma; permiteți referirile din partea altora</translation>
+    </message>
+    <message>
         <source>%1&apos;s extension does not meet the target</source>
         <translation>prelungirea curbei %1 nu întâlnește ținta</translation>
     </message>
@@ -78030,6 +78470,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: date de curgere: %2</translation>
     </message>
     <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: aliniat în schimb cu capătul %3 al elementului %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: aliniat în schimb cu capătul %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: aliniat în schimb cu capătul %2 al feței elementului %3</translation>
+    </message>
+    <message>
         <source>%1: its Kv follows %2, which is no position</source>
         <translation>%1: Kv urmează %2, care nu este o poziție</translation>
     </message>
@@ -78148,14 +78600,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %2 de pe %3 nu este perpendicular pe axa %4 a articulației</translation>
-    </message>
-    <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: corpul %2 al modelului său nu a putut fi citit, deoarece %3 nu a putut fi construit: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: corpul modelului său nu a putut fi citit, deoarece %2 nu a putut fi construit: %3</translation>
     </message>
     <message>
         <source>%1: the frequency must be above 0</source>
@@ -78946,6 +79390,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Confirmați că aveți convingerea de bună-credință că raportul este exact și complet.</translation>
     </message>
     <message>
+        <source>Connect half-lap</source>
+        <translation>Conectare: Îmbinare la jumătate de lemn</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Conectare: Locaș</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Conectare: Crestătură</translation>
+    </message>
+    <message>
         <source>Constants from</source>
         <translation>Sursa constantelor</translation>
     </message>
@@ -79150,6 +79606,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Editați ce ascunde vederea %1 din %2</translation>
     </message>
     <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>Capătul %1 al %2 are un capac. Acesta se montează pe un capăt tăiat drept (îndepărtați mai întâi capacul)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>Capătul %1 al %2 este tăiat la unghi. Capacul se montează pe un capăt tăiat drept</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Capătul %1 al %2 este tăiat la unghi. Capacul se montează pe un capăt tăiat drept (îndreptați-l mai întâi cu Capete)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>Capătul %1 al elementului %2 nu întâlnește niciun alt profil în limita a %3 mm</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Scurtarea capătului %1 trebuie să fie de cel puțin zero</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Capătul %1: tăietura nu întâlnește componenta</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Capătul %1: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Capătul %1: tăietura separă corpul. Se păstrează primul fragment</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Capătul %1: unghiul tăieturii este %2 grade; trebuie să fie între 0 și 89</translation>
+    </message>
+    <message>
         <source>Every support moves together and in the same direction.</source>
         <translation>Toate reazemele se mișcă împreună și în aceeași direcție.</translation>
     </message>
@@ -79280,6 +79772,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Holds to a stretch of</source>
         <translation>Valabile până la o întindere de</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Gaura %1: niciun șurub din listă nu se potrivește cu filetul găurii existente; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Gaura %1: nicio dimensiune de șurub nu se potrivește cu gaura componentei; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Gaura %1: șurubul ales nu se potrivește cu gaura existentă; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Gaura %1: gaura componentei este prea îngustă pentru șurubul %2 al găurii existente; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Gaura %1: gaura existentă are filet %2, cu care dimensiunea de șurub aleasă nu se potrivește; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Gaura %1: gaura existentă nu are filet și nu este străpunsă; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Gaura %1: gaura existentă este prea îngustă pentru un șurub %2; nu primește șurub</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Gaura %1: gaura existentă este mai largă decât piulița %2; nu primește șurub</translation>
     </message>
     <message>
         <source>Hole Depth to Diameter</source>
@@ -79476,6 +80000,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Machine guards</source>
         <translation>Apărători de mașini</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Prelucrat în acest ansamblu: regulile modelului componentei nu îi permit să facă referire la alte componente.</translation>
     </message>
     <message>
         <source>Make the flange higher.</source>
@@ -81310,20 +81838,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Scula intră în masa mașinii cu piesa așezată astfel: ridicați piesa.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Scula coboară drept în jos la X%1 Y%2 (și în alte locuri: %3): tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Scula coboară drept în jos la X%1 Y%2 și în încă 1 loc: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down at X%1 Y%2: drill a hole there first, at least %3 mm wide and down to Z%4.</source>
         <translation>Scula coboară drept în jos la X%1 Y%2: executați mai întâi acolo o gaură cu lățimea de cel puțin %3 mm și până la Z%4.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Scula coboară drept în jos la X%1 Y%2: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</translation>
     </message>
     <message>
         <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
         <translation>Scula coboară drept în jos la o poziție de pregăurire: executați mai întâi acolo o gaură cu lățimea de cel puțin %1 mm și până la Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Scula coboară drept în material la X%1 Y%2%3: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Scula coboară drept în jos (locuri: %1): tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Scula coboară drept în material (%1): acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Scula coboară drept în jos în 1 loc: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</translation>
     </message>
     <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
@@ -81810,6 +82350,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>o duritate Shore A dă o singură constantă: folosiți legea neo-Hookeană</translation>
     </message>
     <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>o îmbinare în T acceptă Latura apropiată, Latura îndepărtată sau La unghi drept: capătul %1 al %2 întâlnește latura %3</translation>
+    </message>
+    <message>
         <source>a base view has no parent</source>
         <translation>o vedere de bază nu are vedere părinte</translation>
     </message>
@@ -81976,6 +82520,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
         <translation>o constrângere Coincidență fixează vârful unui mâner al curbei c%1 în p%2</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>o componentă este montată pe o față: place acceptă muchii, distanțe și un unghi</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>o componentă se montează pe o față plată: faceți clic pe una</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>o componentă nu se montează pe ea însăși: faceți clic pe o față a altei componente</translation>
     </message>
     <message>
         <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
@@ -82330,6 +82886,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>un tiv al său întâlnește alt tiv la un colț unde MitCad nu le taie la unghi ca fișierul: MitCad taie la unghi aripile a două tivuri ale căror muchii se termină într-un singur punct al unei fețe plane, cu un rost la colț mai mare decât 0</translation>
     </message>
     <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>o gaură străpunge muchia feței</translation>
+    </message>
+    <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>o gaură existentă nu este destul de adâncă pentru șurub: nu primește șurub</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>o gaură existentă este prea largă pentru gaura aleasă: setați Gaură la Automat pentru a o folosi așa cum este sau alegeți o dimensiune mai mare</translation>
+    </message>
+    <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Locaș: capătul unui element trebuie să întâlnească latura celuilalt, dar aceste elemente se încrucișează</translation>
+    </message>
+    <message>
         <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
         <translation>canalul de pană al unui butuc preia standardul, dimensiunea și unghiul de la canalul său pereche: omiteți %1</translation>
     </message>
@@ -82424,6 +82996,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a moment turns %1 at a joint where every member has a pinned end, so nothing takes it: put it elsewhere, or let one of the ends there be stiff</source>
         <translation>un moment rotește %1 la un nod unde fiecare bară are un capăt articulat, deci nimic nu îl preia: puneți-l în altă parte sau lăsați unul dintre capetele de acolo să fie rigid</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>o gaură de montare este dincolo de marginea feței sau peste o deschidere din ea: mutați componenta sau setați Gaură la Niciuna</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>o gaură de montare este dincolo de marginea feței sau peste o deschidere din ea: acolo nu se face nicio gaură</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>o gaură de montare plasată pe o gaură existentă nu mai este folosită: plasați din nou componenta</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>o componentă montată se măsoară de la capătul A, capătul B sau de la mijloc</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>o componentă montată stă pe față: place nu acceptă decalaj, răsturnare sau aliniere</translation>
     </message>
     <message>
         <source>a move in a 3D sketch takes three coordinates</source>
@@ -82554,6 +83146,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>o poziție de-a lungul curbei unei schițe este între 0 și 1</translation>
     </message>
     <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>un loc pe o față se măsoară de la două dintre muchiile ei: indicați-le pe ambele</translation>
+    </message>
+    <message>
         <source>a placed body is listed more than once</source>
         <translation>un corp plasat apare de mai multe ori în listă</translation>
     </message>
@@ -82588,6 +83184,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a preview&apos;s pixel is a length of paper above zero</source>
         <translation>pixelul unei previzualizări este o lungime pe hârtie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>un profil amplasat în paralel se măsoară de la capătul A, capătul B sau din mijlocul profilului. Opțiunea Mijlocul rostului nu se aplică</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>un profil plasat în paralel urmează ținta de la capătul său A și nu acceptă `%1`</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>un profil plasat în paralel urmează ținta de la capătul A și nu acceptă inversare</translation>
     </message>
     <message>
         <source>a profile reaches %1&#xa0;mm past the revolve axis, and the turn up to the object is half a turn or more</source>
@@ -82876,6 +83484,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a slit must be longer than its width of %1 mm</source>
         <translation>o fantă trebuie să fie mai lungă decât lățimea ei de %1 mm</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>o piuliță pentru canal T intră într-un canal al unui profil de construcție: alegeți aici Găurire sau Filetat</translation>
     </message>
     <message>
         <source>a snap fit needs the way its catch points: a direction, or a face the catch is square to</source>
@@ -83486,6 +84098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>unul dintre pereții săi continuă într-o altă îndoire a traseului: fișierul deplasează capătul unui astfel de perete până în acea îndoire, pe când Îmbinare la colț din MitCad îl deplasează doar până unde începe îndoirea</translation>
     </message>
     <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>un perete pornește de la capătul A, capătul B sau mijlocul peretelui pe care se află</translation>
+    </message>
+    <message>
         <source>a wall that stays a body of its own, where MitCad&apos;s Rib and Web join it to the body</source>
         <translation>un perete care rămâne un corp separat, pe când Nervură și Perete subțire din MitCad îl unesc cu corpul</translation>
     </message>
@@ -83548,6 +84164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an Equation Curve of %1</source>
         <translation>o curbă definită prin ecuație a lui %1</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>o îmbinare în L acceptă Pe bisectoare, Cap la cap sau La unghi drept. Capătul %1 al piesei %2 se întâlnește cu un capăt al piesei %3</translation>
     </message>
     <message>
         <source>an aircraft study is calculated without a mesh</source>
@@ -83824,6 +84444,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an equation curve follows its formulas: change the formulas instead</source>
         <translation>o curbă definită prin ecuație urmează formulele sale: modificați în schimb formulele</translation>
+    </message>
+    <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>o gaură existentă pe care este plasată componenta nu mai există: plasați din nou componenta</translation>
     </message>
     <message>
         <source>an explode view</source>
@@ -84486,6 +85110,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nu se poate citi un fișier pentru arhiva ZIP: %1</translation>
     </message>
     <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>%1 nu poate fi scris: folderul său nu există</translation>
+    </message>
+    <message>
         <source>cannot write a 2D drafting file</source>
         <translation>un fișier de desen 2D nu poate fi scris</translation>
     </message>
@@ -84574,6 +85202,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>clearance, steps și time_limit se folosesc cu o mișcare</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>faceți clic pe o față plată sau pe o latură a unui profil pe care să montați componenta</translation>
+    </message>
+    <message>
         <source>click one or two items to dimension</source>
         <translation>faceți clic pe unul sau două elemente de cotat</translation>
     </message>
@@ -84588,6 +85220,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>click the round face of %1 that goes into the hole: it has no shaft frame</source>
         <translation>faceți clic pe fața rotundă a lui %1 care intră în gaură: nu are cadru de arbore</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>faceți clic pe față în locul în care vine componenta</translation>
     </message>
     <message>
         <source>clip boundaries</source>
@@ -84750,6 +85386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>copii ale muchiilor deschise</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>copia %1 nu se potrivește: %2</translation>
+    </message>
+    <message>
         <source>copy %1 is left out: %2</source>
         <translation>copia %1 este omisă: %2</translation>
     </message>
@@ -84764,6 +85404,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
         <translation>copia %1 a lui %2 este rotită cu %3° pe latura ei: o componentă montată se rotește în sferturi de tur</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>copia %1 din %2 nu ajunge pe nicio față plată a componentei pe care este montată și nici pe o latură a unui profil</translation>
     </message>
     <message>
         <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
@@ -84898,8 +85542,116 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>curbele care urcă sau coboară pe direcția extrudării se întâlnesc într-un colț, unde pereții lor înclinați se termină în puncte diferite; rotunjiți colțul sau extrudați fiecare curbă separat</translation>
     </message>
     <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>filet personalizat %1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mare decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>filet personalizat %1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mare decât diametrul exterior al filetului; arborele trebuie modificat manual (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>filet personalizat %1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mic decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>filet personalizat %1 (Ø%2) pe o față (Ø%3): diametrul feței este cu %4 mai mic decât diametrul exterior al filetului; arborele trebuie modificat manual (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>filet personalizat %1 (Ø%2) pe o față (Ø%3): filetul a străpuns peretele de %4 din spatele feței</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>filet personalizat %1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mare decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>filet personalizat %1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mare decât diametrul exterior al filetului; arborele trebuie modificat manual (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>filet personalizat %1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mic decât diametrul exterior al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>filet personalizat %1 (Ø%2) pe fața %3 (Ø%4): diametrul feței este cu %5 mai mic decât diametrul exterior al filetului; arborele trebuie modificat manual (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>filet personalizat %1 (Ø%2) pe fața %3 (Ø%4): filetul a străpuns peretele de %5 din spatele feței</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mare decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mare decât diametrul mic al filetului; gaura trebuie modificată manual (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mic decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe o față (Ø%4): diametrul găurii este cu %5 mai mic decât diametrul mic al filetului; gaura trebuie modificată manual (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe o față (Ø%4): filetul a străpuns peretele de %5 din spatele feței</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mare decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mare decât diametrul mic al filetului; gaura trebuie modificată manual (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mic decât diametrul mic al filetului</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): diametrul găurii este cu %6 mai mic decât diametrul mic al filetului; gaura trebuie modificată manual (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>filet personalizat %1 (Ø%2, mic Ø%3) pe fața %4 (Ø%5): filetul a străpuns peretele de %6 din spatele feței</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>filet personalizat %1, dimensiunea din seria filetului său imediat sub cea scalată, nu se potrivește arborelui scalat</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>filet personalizat %1, dimensiunea din seria filetului său imediat sub cea scalată, este prea mică pentru gaura scalată</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>filet personalizat %1: filetul a separat un corp în %2 bucăți</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>filet personalizat %1: filetul a separat corpul %2 în %3 bucăți</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>filet personalizat %1: filetul a eliminat în întregime un corp</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>filet personalizat %1: filetul a eliminat în întregime corpul %2</translation>
+    </message>
+    <message>
         <source>cut short by the file&apos;s end left out</source>
         <translation>trunchiat de sfârșitul fișierului, omis</translation>
+    </message>
+    <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>cut_scope.follows este pentru un domeniu explicit</translation>
     </message>
     <message>
         <source>cuts&apos; material on the bodies</source>
@@ -87634,6 +88386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it cannot be at %1: it holds %2 to %3</source>
         <translation>nu poate fi la %1: cuprinde de la %2 la %3</translation>
+    </message>
+    <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>nu poate fi montată acolo unde o pune modelul repetitiv: se află în afara feței sau este înclinată</translation>
     </message>
     <message>
         <source>it cannot be read: %1</source>
@@ -92444,10 +93200,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>lies %1 mm from the reference&apos;s box</source>
         <translation>se află la %1 mm de caseta de încadrare a referinței</translation>
-    </message>
-    <message>
-        <source>light bulb of %1: %2</source>
-        <translation>becul sursei de lumină %1: %2</translation>
     </message>
     <message>
         <source>lights.%1: the id cannot change</source>
@@ -99422,8 +100174,264 @@ let gained = rho * (speeds - j * over);
         <translation>componenta %1 din %2 este o desfășurare și nu acceptă selectarea unei fețe</translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  istoric parametric păstrat: %1 în așteptare, care încă nu se construiesc</translation>
+    </message>
+    <message>
+        <source> and no </source>
+        <translation> și nici </translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> cu fibra în direcția fibrei foii</translation>
+    </message>
+    <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>%1 (%2 %3) nu încape pe nicio foaie%4: adăugați o foaie mai mare sau omiteți componenta</translation>
+    </message>
+    <message>
         <source>%1 (in %2 and one more row)</source>
         <translation>%1 (în %2 și în încă un rând)</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 – suprafețe de comandă</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 – baghetă de bord</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 – teacă interioară</translation>
+    </message>
+    <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L de spațiu închis nu au difuzor sau port și sunt excluși.</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 – teacă exterioară</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>%1 are deja un folder numit %2 în geometria sa de construcție</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>%1 are deja un folder numit %2 printre schițele sale</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>%1 și %2 nu sunt îmbinate: %3.</translation>
+    </message>
+    <message>
+        <source>%1 came into the plan</source>
+        <translation>%1 a intrat în plan</translation>
+    </message>
+    <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>%1 nu poate fi șters aici</translation>
+    </message>
+    <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>%1 nu poate fi deschis în această versiune MitCad; rămâne în model așa cum este și poate fi doar șters</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>%1 nu poate fi comandat cu %2 montat: apare în listă ca o componentă de cumpărat.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>%1 nu se poate tăia cu ferăstrăul: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>%1 nu poate fi scris: componenta sa nu este plasată nicăieri; ascundeți componenta pentru a le exporta pe celelalte</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>%1 nu poate fi scris: plasa sa are puncte fără poziție; ascundeți corpul pentru a le exporta pe celelalte</translation>
+    </message>
+    <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>%1 nu a putut fi creat din piesa nouă</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>%1 nu a putut fi măsurat: %2</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>%1 acoperă gaura prin care intră cheia: șurubul nu poate fi strâns.</translation>
+    </message>
+    <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB de la %2 la %3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB pe octavă</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>%1 nu se potrivește cu %2</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>%1 nu se potrivește cu celelalte opțiuni. În schimb se plasează %2.</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>%1 nu îmbină profiluri care se întâlnesc astfel</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>%1 nu indică de unde provin dimensiunile sale (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>%1 nu se potrivește cu niciun profil din bibliotecă</translation>
+    </message>
+    <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>%1 nu dă incintei o rezonanță proprie</translation>
+    </message>
+    <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>%1 are un difuzor care nu este în studiu: alegeți din nou difuzoarele acestui grup</translation>
+    </message>
+    <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>%1 are o placă: eliminați-o mai întâi</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>%1 are o secțiune care nu se închide: modificați-i grosimea sau partea din coardă</translation>
+    </message>
+    <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>%1 are aerul incintei pe ambele părți: selectați fețele membranei sale în Date difuzor, pentru a se ști care este fața</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>%1 are un capac de capăt: eliminați-l mai întâi</translation>
+    </message>
+    <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>%1 are desene în dosarul Desene. Ștergeți-le mai întâi sau păstrați %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>%1 are operații sau instanțe proprii. Ștergeți-le mai întâi sau păstrați %2</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>%1 are mai mult de %2 filtre</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>%1 nu are adâncime și nici nu este trecătoare</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>%1 nu are nici piesă, nici șurub</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>%1 nu are cod</translation>
+    </message>
+    <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>%1 nu are membrană: selectați fețele membranei în Date difuzor, pentru ca MitCad să știe ce se mișcă</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>%1 nu are gaură centrală pentru %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>%1 nu are gaură centrală pentru filetul %2</translation>
+    </message>
+    <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>%1 nu are nicio curbă de cuprins (%2)</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>%1 nu are niciun difuzor</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>%1 nu are date de difuzor</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>%1 nu are niciun capăt acolo</translation>
+    </message>
+    <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>%1 nu are în spatele plăcii o latură plană pentru șuruburile ei</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>%1 nu are folderul %2 în geometria sa de construcție</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>%1 nu are folderul %2 printre schițele sale</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>%1 nu are gaură</translation>
+    </message>
+    <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>%1 nu are lungime: terminați mai departe de început</translation>
+    </message>
+    <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>%1 nu are niciun reper de montare de care să fie ținut</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>%1 nu are nume</translation>
+    </message>
+    <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>%1 nu are un parametru pentru lungime: alegeți mai întâi parametrul modelului</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>%1 nu are piese</translation>
+    </message>
+    <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>%1 nu are niciun rezistor, nicio bobină și niciun condensator în crossover</translation>
+    </message>
+    <message>
+        <source>%1 has no result to compare</source>
+        <translation>%1 nu are un rezultat de comparat</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>%1 nu are un rezultat de măsurat</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>%1 nu are rezultat: piesele sunt listate când poate fi creat</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>%1 nu are o secțiune după care să se taie</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>%1 nu are niciun canal pe latura prin care intră gaura %2</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>%1 nu are niciun canal pe latura pe care o întâlnește celălalt profil</translation>
     </message>
     <message>
         <source>%1 has no step %2: its steps are 1 to %3</source>
@@ -99434,16 +100442,604 @@ let gained = rho * (speeds - j * over);
         <translation>%1 nu are încă pași</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>%1 nu are o astfel de foaie</translation>
+    </message>
+    <message>
+        <source>%1 has no value</source>
+        <translation>%1 nu are valoare</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>%1 nu are nimic de sondat: imaginile sale se cer după frecvență</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>%1 are piese fără material, care sunt considerate din oțel: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>%1 are piesele unei structuri a aripii: legați-l de structura aripii și va zbura cu forma exterioară a aripii</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>%1 are modificări nesalvate; salvați modelul înainte de repararea legăturilor proiectului, pentru ca legăturile componentelor sale să poată fi verificate</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>%1 în %2 nu a putut fi construit: %3</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>%1 are %2 mm lungime: o placă de %3 mm în locul lui nu lasă nimic din el</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>%1 este de tipul %2, nu %3: alegeți %4 pentru a modifica</translation>
+    </message>
+    <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>%1 este un conector: eliminați-l și îmbinați nodul cu celălalt</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>%1 este o copie creată de o repetare: editați sau ștergeți repetarea</translation>
+    </message>
+    <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>%1 este un element de fixare: altul îi ia locul cu build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>%1 este un studiu de boxă</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>%1 este un studiu de boxă, care are o rezolvare proprie</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>%1 este un studiu de boxă: loudspeaker_picture dă imaginile sale după frecvență</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>%1 este un element al unei structuri din lemn: schimbați piesele structurii cu `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>%1 este o componentă montată: alta îi ia locul cu Înlocuiți componenta</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>%1 este un radiator pasiv: nu se conectează la niciun amplificator</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>%1 este un plan de debitare: editați în schimb planul de debitare (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>%1 este un plan de debitare: se scrie ca PDF sau SVG</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>%1 este un plan de debitare: se scrie ca PDF sau SVG cu export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>%1 este un profil cu fantă: tăierea în șa este pentru tuburi, bare și grinzi</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>%1 este un corp de suprafață, care nu are volum. Intersecție necesită corpuri solide care se suprapun: alegeți un corp solid sau transformați-l mai întâi pe acesta în solid cu Îngroșare</translation>
+    </message>
+    <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>%1 aparține unei aripi: nu acceptă selecții</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>%1 se află deja în folder: alegeți alt folder sau permiteți înlocuirea fișierelor</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>%1 este dat ca %2, cu %3 % mai puțin decât %4 rezultat din celelalte valori</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>%1 este dat ca %2, cu %3 % mai mult decât %4 rezultat din celelalte valori</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>%1 este dat ca %2, cu %3 dB mai puțin decât %4 rezultat din celelalte valori</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>%1 este dat ca %2, cu %3 dB mai mult decât %4 rezultat din celelalte valori</translation>
+    </message>
+    <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>%1 se indică printr-o distanță sau printr-un raport, unul dintre ele</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>%1 este indicat de două ori: alegeți două structuri de aripă</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>%1 se află în %2, nu în %3, a cărei geometrie este cuprinsă de anvelopă</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>%1 face parte dintr-un set de elemente spațiate: toate elementele setului se schimbă odată cu el</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>%1 se află în altă componentă: o valoare a unei aripi se măsoară în componenta aripii</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>%1 nu este în niciun grup de difuzoare al crossoverului</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>%1 nu face parte din niciun cadru de-a lungul liniilor schiței: îmbinați-l acolo unde întâlnește alt profil</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>%1 este acum legat de %2</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>%1 nu este o piesă BUILD: nu are o piesă de schimbat</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>%1 nu este o piesă BUILD: nu mai apare în lista de debitare</translation>
+    </message>
+    <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>%1 nu este o componentă din fila Fabricație</translation>
+    </message>
+    <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>%1 nu este nici cadru, nici element al unui cadru</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>%1 nu este o referință la bibliotecă ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>%1 nu mai este o piesă din tablă a modelului: omiteți-o din planul de debitare</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>%1 nu mai este creat dintr-o piesă de bibliotecă: modelul său a dispărut odată cu operația care l-a plasat</translation>
+    </message>
+    <message>
+        <source>%1 is no member</source>
+        <translation>%1 nu este un element structural</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>%1 nu este un element din fila Fabricație</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>%1 nu este un element plasat din fila Fabricație</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>%1 nu este un element plasat din fila Fabricație: o placă de cadru se pune pe un astfel de element</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>%1 nu este un obiect</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 nu este o opțiune a fișierului %2 scris la salvare: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>%1 nu este un profil tăiat la lungime: o placă de cadru se pune pe un profil sau pe un tub</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>%1 nu este un profil tăiat la lungime: doar un astfel de profil ia locul unui profil plasat</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>%1 nu este un profil tăiat la lungime: doar un astfel de profil acceptă altă piesă</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>%1 nu este profil sau tub</translation>
+    </message>
+    <message>
+        <source>%1 is not a Propeller</source>
+        <translation>%1 nu este o elice</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>%1 nu este un fișier de placă de circuit</translation>
+    </message>
+    <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>%1 nu este o față, o muchie, un vârf, o curbă de schiță sau un punct</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>%1 nu este un fișier</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>%1 nu este un model legat; numai un model legat dintr-un fișier are un fișier de localizat</translation>
+    </message>
+    <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>%1 nu este un studiu de boxă</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>%1 nu este un profil tăiat la lungime: un capăt se taie în șa după un astfel de profil</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>%1 nu este un profil tăiat la lungime: nu are capete de tăiat în șa</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>%1 nu este un dreptunghi: omiteți piesa sau tăiați dreptunghiul care o încadrează</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>%1 nu este un grup de nervuri al structurii</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>%1 nu este un plan de debitare</translation>
+    </message>
+    <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>%1 nu are lungimea necesară pentru aceste profiluri</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>%1 nu este disponibil în această versiune MitCad</translation>
+    </message>
+    <message>
+        <source>%1 is not construction geometry</source>
+        <translation>%1 nu este geometrie de construcție</translation>
+    </message>
+    <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>%1 nu se află în componenta sursei: selectați din nou</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>%1 nu este în cadru</translation>
+    </message>
+    <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>%1 nu este rezolvat pentru modelul așa cum este acum</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 %3</source>
+        <translation>%1 are acum %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>%1 are acum grosimea de %2</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>%1 este acum din %2</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>%1 se află pe toate canalele de care are nevoie îmbinarea sa: nu are setarea Canal</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>%1 este deschis și trebuie să i se schimbe legăturile componentelor; închideți acest model înainte de repararea legăturilor proiectului, apoi redeschideți-l</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>%1 nu mai corespunde modelului: calculați din nou</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>%1 se află în afara proiectului</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>%1 se află în afara proiectului modelului %2</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>%1 este selectat de mai multe ori</translation>
+    </message>
+    <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>%1 se rezolvă dintr-o singură trecere: nu se poate opri după un timp și continua mai târziu</translation>
+    </message>
+    <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>%1 este acum versiunea din depozitul la distanță: versiunile acestui proiect au modificat doar ce este ascuns sau afișat; ele sunt păstrate în %2</translation>
+    </message>
+    <message>
+        <source>%1 kept to be repaired</source>
+        <translation>%1 în așteptarea reparării</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>%1 nu duce în nicio cameră închisă a incintei</translation>
+    </message>
+    <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>%1 este legat de %2, astfel că %3 ar deveni o componentă a lui însuși</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>%1 enumeră sistemele de canale compatibile (systems)</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>%1 nu întâlnește cap la cap niciun alt element: o eclisă stă peste îmbinarea a două elemente în linie</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>%1 nu întâlnește niciun alt element: o placă de capăt se prinde cu șuruburi de unul</translation>
     </message>
     <message>
         <source>%1 mm3, %2 mm deep</source>
         <translation>%1 mm3, adâncime %2 mm</translation>
     </message>
     <message>
+        <source>%1 must be at most %2</source>
+        <translation>%1 trebuie să fie de cel mult %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>%1 trebuie să fie de cel mult %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>%1 trebuie să fie mai mare decât zero și cel mult 1. S-a primit %2</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>%1 nu indică nicio muchie</translation>
+    </message>
+    <message>
+        <source>%1 names no screw</source>
+        <translation>%1 nu desemnează niciun șurub</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>%1 are nevoie de capătul unui profil pe latura celuilalt</translation>
+    </message>
+    <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>%1 fără rezultat, în așteptarea reparării</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1 din %2 componente: mai multe cuvinte în search le restrâng, iar un offset le dă pe următoarele</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1 din %2 componente: mai multe cuvinte în search le restrâng, iar offset %3 le dă pe următoarele</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>%1 dintre bucățile de %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>%1 sau unul dintre știfturile sale se află în afara corzii</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>%1, selectat ca sursă, nu mai există: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>%1, selectat ca sursă, nu mai există: selectați din nou</translation>
+    </message>
+    <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>%1 merge de-a lungul elementului: un capăt se taie în șa după un element pe care îl întâlnește</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>%1 indică ce realizează (holes)</translation>
+    </message>
+    <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>%1 stă liber într-o cameră: ambele părți ale membranei sunt în același aer</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>%1 începe și se termină pe coardă la un raport, o distanță sau un lonjeron, unul dintre ele</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>%1 rămâne unde este, dar nu se potrivește cu %2: se potrivește cu %3, %4 este %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>%1 rămâne unde este: nu a putut fi plasat din nou pe piesa nouă (%2)</translation>
+    </message>
+    <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>%1 preia datele de difuzor din %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>%1 preia datele de curgere și datele de difuzor din %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>%1 preia direcțiile fibrei de la %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>%1 preia articolele achiziționate și datele de difuzor din %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>%1 preia articolele achiziționate, datele de curgere și datele de difuzor din %2</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>de la %1 la %2 Hz, %3 pe octavă</translation>
+    </message>
+    <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>%1 nu cântărește nimic, deci nu are centru de greutate: atribuiți materiale pieselor</translation>
+    </message>
+    <message>
+        <source>%1&apos;s new components</source>
+        <translation>componentele noi ale lui %1</translation>
+    </message>
+    <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>%1.%2 este %3 mm; trebuie să fie %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>%1.%2 nu este nici true, nici false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>%1.%2 nu este o listă</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>%1.%2 desemnează un reper de montare al piesei sale</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: %3 nu este o componentă a bibliotecii</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>%1.at %2 trebuie să fie end sau side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>%1.axis trebuie să fie x sau y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>%1.bears_on %2 trebuie să fie lip sau end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>lipsește %1.depth</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>lipsește %1.diameter</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>%1.frame %2 nu se numără printre cele ale unui profil %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>lipsește %1.from_end</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: nu există nicio piesă care să se sprijine</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: %2 nu se numără printre %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>%1.kind nu se numără printre simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>%1.on %2 trebuie să fie a sau b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>%1.seat %2 trebuie să fie lip sau far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>%1.space %2 nu se numără printre %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>%1.thread nu este o denumire de filet</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>%1.turn %2 trebuie să fie along sau across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>%1.type %2 nu se numără printre simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: %2 nu are componenta %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: %2 în %3 nu a putut fi construit: %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: %2 nu este un identificator de îmbinare (2 până la 64 de caractere dintre a-z, 0-9 și -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: %2 nu este unul dintre câmpurile sale (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: %2 nu este calea către o imagine PNG</translation>
+    </message>
+    <message>
         <source>%1: %2 is now called %3, as in %4; if you chose the old name in this design, rename it again</source>
         <translation>%1: %2 se numește acum %3, ca în %4; dacă ați ales numele vechi în acest model, redenumiți din nou</translation>
+    </message>
+    <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: %2 se află dincolo de capătul aripii</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: %2 elemente în cronologie: %3 parametrice, %4 parțiale, %5 ca geometrie stocată, %6 omise, %7 cu eroare. %8</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: %2/%3 nu are configurația %4</translation>
+    </message>
+    <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: o față pe care o folosește pe %2 nu există cu aceste opțiuni; elementul rămâne marcat ca nevalid până când opțiunile au din nou fața sau îi atribuiți altă față</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: o gaură transversală prin profil are fie distanța de la capăt (hole.from_end), fie de la locul în care se sprijină conectorul (from_seat)</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: o gaură sau un perete pe care îl folosește pe %2 s-a mutat sau a dispărut și nu s-a putut stabili cu certitudine care este acum; elementul rămâne marcat ca nevalid până când îl editați și alegeți din nou geometria</translation>
+    </message>
+    <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: valoarea unei componente trebuie să fie pozitivă</translation>
     </message>
     <message>
         <source>%1: a step is one of an explode view</source>
@@ -99454,12 +101050,304 @@ let gained = rho * (speeds - j * over);
         <translation>%1: ID-ul unui pas este cel mult %2</translation>
     </message>
     <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: un studiu de acest tip nu enumeră parametrii modelului și nu păstrează rezultate pentru comparație</translation>
+    </message>
+    <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: un vârf pe care îl folosește pe %2 nu mai există în modelul legat; elementul rămâne marcat ca nevalid până când îi atribuiți alt vârf</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: o muchie pe care o folosește pe %2 nu mai există în modelul legat; elementul rămâne marcat ca nevalid până când îi atribuiți altă muchie</translation>
+    </message>
+    <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: ambele jumătăți sunt în model, deci niciuna nu se ia în calcul a doua oară ca imagine în oglindă.</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: o geometrie pe care o folosește nu mai există pe componenta actualizată; elementul rămâne marcat ca nevalid până când îi atribuiți altă geometrie</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: o geometrie pe care o folosește pe %2 nu există cu aceste opțiuni; elementul rămâne marcat ca nevalid până când îi atribuiți altă geometrie</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: o geometrie folosită de o adnotare de pe %2 nu mai există pe componenta actualizată; adnotarea rămâne marcată ca nevalidă până când îi atribuiți altă geometrie</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: este rotită cu %2° față de forma aripii din model. Calculul pornește de la forma aripii.</translation>
+    </message>
+    <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: modelul său nu creează niciunul dintre corpurile acestei piese (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: articulația nu urmează un singur procent din coardă. Se ia în calcul la %2 % pe toată lungimea.</translation>
+    </message>
+    <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: masa sa nu poate fi măsurată: %2</translation>
+    </message>
+    <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: îmbinările sale din lemn rămân așa cum au fost tăiate (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: vârful aripii se ia în calcul după conturul văzut de sus, cu profilul aerodinamic al ultimei secțiuni.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: vârful aripii depășește ultima secțiune cu %2 mm. Este omis: aripa se consideră tăiată acolo.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: vârful aripii iese din suprafața aripii, pe %2 mm de-a lungul anvergurii. Este omis din calcul: efectul unui winglet asupra portanței, rezistenței și stabilității nu se ia în calcul.</translation>
+    </message>
+    <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: niciun corp al modelului nu este considerat această aripă, deci nu cântărește nimic. Dacă în ea este creată o structură a aripii, legați acea structură: atunci piesele ei se iau în calcul.</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: nu este setat niciun tipar al umplerii rare pentru o umplere de 100 %, iar cel al programului de feliere poate să nu funcționeze la aceasta: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau setați o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: nu este setat niciun tipar al umplerii rare pentru o zonă de umplere de 100 %, iar cel al programului de feliere poate să nu funcționeze în ea: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau dați zonei o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: not translated yet</source>
+        <translation>%1: nu se convertește încă</translation>
+    </message>
+    <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: doar o gaură transversală prin profil (frame side) are rotire, distanță de la capăt și adâncime dincolo de miez</translation>
+    </message>
+    <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: numai un studiu de boxă acceptă porturi, material fonoabsorbant și un crossover</translation>
+    </message>
+    <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: în model există doar o jumătate. Cealaltă zboară ca imagine în oglindă, dar nu cântărește nimic: activați Este modelată jumătate pentru a-i lua în calcul masa.</translation>
+    </message>
+    <message>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: corpul pe care îl folosește pe %2 nu mai există în modelul legat; elementul rămâne marcat ca nevalid până când îi atribuiți altă geometrie</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: codul %2 apare în listă de două ori</translation>
+    </message>
+    <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: difuzoarele sunt în alte grupuri decât la rezolvare</translation>
+    </message>
+    <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: potrivirea a pierdut un filtru</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: geometria pe care o folosește pe %2 se poate afla acum pe alt corp al modelului legat și nu s-a putut stabili cu certitudine pe care; elementul rămâne marcat ca nevalid până când îl editați și alegeți din nou geometria</translation>
+    </message>
+    <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: identificatorul %2 este folosit de două ori</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: biblioteca %2 nu este preluată aici, deci %3 nu a fost verificat</translation>
+    </message>
+    <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: încastrarea aripii de care este legată se află de cealaltă parte a mijlocului aeronavei</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: tiparul umplerii rare %2 nu funcționează la o umplere de 100 %, iar programul de feliere poate refuza imprimarea: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau setați o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: tiparul umplerii rare %2 nu funcționează într-o zonă de umplere de 100 %, iar programul de feliere poate refuza imprimarea: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau dați zonei o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: tiparul umplerii rare nu funcționează la o umplere de 100 %, iar programul de feliere poate refuza imprimarea: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau setați o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: tiparul umplerii rare nu funcționează într-o zonă de umplere de 100 %, iar programul de feliere poate refuza imprimarea: alegeți Rectiliniu sau alt tipar care funcționează la 100 % sau dați zonei o densitate mai mică</translation>
+    </message>
+    <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: aripa de care este legat %2 nu are o suprafață de comandă cu acest nume: sunt necesare cele două capete și articulația ei</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: aripa de care este legată nu este orientată pe direcția de zbor: verificați direcția înainte</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: aripa de care este legată nu stă vertical ca o derivă: verificați direcția în sus sau transformați-o în aripă ori ampenaj orizontal</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: aripa de care este legată nu are nicio jumătate</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: aripa de care este legată stă vertical: verificați direcția în sus sau transformați-o în derivă</translation>
+    </message>
+    <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: două tronsoane ale aripii se află în același loc</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1; păstrată suprimată, cu definiția sa: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1; nu a fost recalculat: %2</translation>
+    </message>
+    <message>
         <source>, accepted in the design of %1</source>
         <translation>, acceptată în modelul lui %1</translation>
     </message>
     <message>
         <source>, at another place</source>
         <translation>, în alt loc</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, Xmax al său este %1</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>3 dB în minus</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° la dreapta, dB</translation>
+    </message>
+    <message>
+        <source>60° to the right, dB</source>
+        <translation>60° la dreapta, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° la dreapta, dB</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>; rămâne %1</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; forma este cea a aripii de care este legată</translation>
+    </message>
+    <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>O bară, nu o placă: lățime %1 și grosime %2</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Un corp este aripa în care este creată o structură a aripii: se iau în calcul doar piesele structurii.</translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>O membrană este considerată rigidă. Peste frecvența la care circumferința ei are două lungimi de undă, se împarte în zone: introduceți curba ei măsurată în Date difuzor.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>O suprafață de comandă lovește în mișcare aripa de lângă capătul ei: folosiți un joc mai mare la capete sau un bracaj mai mic.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>O suprafață de comandă lovește în mișcare aripa din fața ei: folosiți o teșire sau o distanță mai mare ori un bracaj mai mic.</translation>
+    </message>
+    <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>O gaură a îmbinării întâlnește altă gaură în interiorul %1.</translation>
+    </message>
+    <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>O baionetă nu intră destul de adânc într-o parte a îmbinării.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Un gol de ușurare este omis: colțurile lui nu încap în spațiul disponibil.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Un gol de ușurare este omis: conturul schițat nu încape în spațiul disponibil.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Un gol de ușurare este omis: spațiul este mai mic decât dimensiunea lui minimă.</translation>
+    </message>
+    <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>O parte a unei îmbinări iese din spațiul din interiorul aripii.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>O linie selectată are deja un profil: cel existent nu este îmbinat cu cele noi</translation>
+    </message>
+    <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>O nervură nu atinge învelișul: adaosul ei pentru înveliș este mai mare decât grosimea învelișului.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>O nervură traversează o îmbinare demontabilă: mutați-o sau faceți tronsoanele să se întâlnească cu câte o nervură de fiecare parte.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>O nervură se află în peretele de capăt al unei coji goale: omiteți nervura sau mutați-o.</translation>
+    </message>
+    <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>Un șurub al îmbinării întâlnește %1 în interiorul profilului.</translation>
+    </message>
+    <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>O sensibilitate citită dintr-un fișier este considerată dată pentru 2,83 V, chiar dacă fișierul se referă la 1 W.</translation>
+    </message>
+    <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>Un lonjeron și teaca unei îmbinări se suprapun.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>Un lonjeron stă în calea unei îmbinări: o parte a îmbinării nu intră în locașul ei.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>Un lonjeron sau o parte a unei îmbinări intră într-o suprafață de comandă: mutați axa articulației sau terminați-l înaintea suprafeței.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>Un lonjeron trece printr-o baghetă de bord: mutați lonjeronul sau folosiți o baghetă mai îngustă.</translation>
+    </message>
+    <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Aici un filet conic intră într-un filet cilindric G. Etanșați-l cu material de etanșare pentru filete.</translation>
+    </message>
+    <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>Un perete se află la %1 mm în spatele capătului interior al %2. Dacă portul se curbează acolo, selectați marginea capătului său interior.</translation>
+    </message>
+    <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Peste aproximativ %1 Hz, membrana difuzorului %2 nu se mai mișcă ca o singură piesă: acolo este mai bună curba ei măsurată din Date difuzor.</translation>
     </message>
     <message>
         <source>Accept Overlap</source>
@@ -99474,20 +101362,514 @@ let gained = rho * (speeds - j * over);
         <translation>Suprapuneri acceptate: %1</translation>
     </message>
     <message>
+        <source>Active Delay</source>
+        <translation>Întârziere activă</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Egalizator activ</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Câștig activ</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Trece-sus activ</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Trece-jos activ</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>Aer și pereți</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>Aer și pereți nu ține cont de neetanșeități și de frecarea dintr-un port între două camere; răspunsul incintei le conține pe ambele. Radiația nu ține cont de sunetul neetanșeităților, deoarece nu se știe unde sunt.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Aer și pereți până la</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Toate difuzoarele</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>O zonă este prea mare pentru a măsura sarcina acestei scule: este planificată pentru sarcina setată, dar nu este verificată, iar locurile în care scula coboară drept sau lasă material nu sunt semnalate. Folosiți Degroșare adaptivă 3D, care măsoară și zonele mari și taie întâi nivelul cel mai adânc, sau folosiți o sculă mai mare, sau degroșați zona pe porțiuni.</translation>
+    </message>
+    <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>Un capăt îmbinat cu un profil din afara cadrului păstrează acea îmbinare</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>Un profil existent continuă în linie cu unul nou: capetele lor rămân drepte</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>Un profil existent întâlnește mai mult de un alt profil într-un punct: acolo rămâne neschimbat</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>Un profil existent ar deveni acolo mai lung decât se fabrică componenta sa: rămâne neschimbat</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>Un profil existent ar deveni acolo mai scurt decât se fabrică componenta sa: rămâne neschimbat</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>Linia mediană a unui profil existent trece pe lângă cea a unuia nou: nu sunt îmbinate</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>Capătul unui profil existent are deja o îmbinare acolo: rămâne neschimbat</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>Capătul unui profil existent a fost mutat sau tăiat separat acolo: rămâne neschimbat</translation>
+    </message>
+    <message>
+        <source>Base Plate</source>
+        <translation>Placă de bază</translation>
+    </message>
+    <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Corpul %1 este aripa în care este creată o structură a aripii: se iau în calcul doar piesele structurii.</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Ambele au aceeași formă exterioară: în aer sunt aceeași aripă și diferă doar prin masă și echilibru.</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Răspunsul incintei</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Răspunsul incintei, dB</translation>
+    </message>
+    <message>
+        <source>By Box Response</source>
+        <translation>După răspunsul incintei</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>După radiație</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Centrul de masă</translation>
+    </message>
+    <message>
+        <source>Closed at the back</source>
+        <translation>Închis în spate</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Închisă, întârziere uniformă</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Sârma bobinei</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Dimensiunea pictogramelor din panoul de comenzi</translation>
+    </message>
+    <message>
+        <source>Cone area (Sd)</source>
+        <translation>Aria membranei (Sd)</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Îmbinați profilurile</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Conversia solidelor în piese din tablă</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>Tăierea în șa a %1 a fost eliminată</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>Tăierea în șa a %1 după %2</translation>
+    </message>
+    <message>
+        <source>Directivity index, dB</source>
+        <translation>Indice de directivitate, dB</translation>
+    </message>
+    <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Distorsiunile, bobina mobilă încălzită, turbulența din port și încăperea nu sunt luate în calcul.</translation>
+    </message>
+    <message>
+        <source>Driver group</source>
+        <translation>Grup de difuzoare</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Bagheta de bord se termină la ultima secțiune, iar vârful aripii continuă dincolo de ea: vârful are nevoie de un bloc propriu.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Bagheta de bord este prea mică pentru conturul aripii din fața locului ei de așezare: folosiți o secțiune mai mare sau o baghetă ajustată.</translation>
+    </message>
+    <message>
         <source>Edit Accepted Overlap</source>
         <translation>Editați suprapunerea acceptată</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Editați datele difuzorului %1</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>Capătul %1 al %2 nu ajunge la niciun alt element: nu există după ce să fie tăiat în șa</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>Capătul %1 al %2 nu ajunge la %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>Capătul %1 al %2 nu întâlnește %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>Capătul %1 al %2 nu ajunge până la %3 și nu poate fi prelungit: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>Capătul %1 al %2 are deja o placă: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>Capătul %1 al %2 are o placă: aceasta se pune pe un capăt drept (nivelați-o sau eliminați-o mai întâi)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>Capătul %1 al %2 are un capac de capăt: eliminați-l înainte de a pune acolo o placă</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>Capătul %1 al %2 este tăiat în șa: o placă se pune pe un capăt tăiat drept</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>Capătul %1 al %2 este tăiat în șa: un capac se montează pe un capăt tăiat drept</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>Capătul %1 al %2 este tăiat la unghi: o placă se pune pe un capăt tăiat drept sau se nivelează</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>Capătul %1 al %2 nu este tăiat în șa</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>Capătul %1 al %2 nu întâlnește niciun alt element: o placă de capăt se prinde cu șuruburi de unul (pe un capăt liber se pune o placă de bază)</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Placă de capăt</translation>
+    </message>
+    <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Volum echivalent (Vas)</translation>
+    </message>
+    <message>
+        <source>Every link names its file already</source>
+        <translation>Fiecare legătură își indică deja fișierul</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Fiecare foaie: %1</translation>
     </message>
     <message>
         <source>Export on Save</source>
         <translation>Export la salvare</translation>
     </message>
     <message>
+        <source>Farthest from the target</source>
+        <translation>Cel mai departe de țintă</translation>
+    </message>
+    <message>
         <source>Fasteners are drawn at actual size (1:1): lay yours on the page to tell them apart</source>
         <translation>Elementele de fixare sunt desenate la mărime reală (1:1): așezați-le pe ale dvs. pe pagină pentru a le deosebi</translation>
     </message>
     <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Aerul cel mai rapid de la 20 Hz în sus</translation>
+    </message>
+    <message>
+        <source>Fit %1 to Target</source>
+        <translation>Potriviți %1 la țintă</translation>
+    </message>
+    <message>
+        <source>Flow resistivity</source>
+        <translation>Rezistivitate la curgere</translation>
+    </message>
+    <message>
+        <source>Follow the initial folder</source>
+        <translation>Folosiți folderul inițial</translation>
+    </message>
+    <message>
+        <source>Force factor (Bl)</source>
+        <translation>Factor de forță (Bl)</translation>
+    </message>
+    <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>Rezultatul din FreeCAD este forma dinaintea operației (nu schimbă nimic)</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>Din alt material: %1.</translation>
+    </message>
+    <message>
+        <source>Group delay, ms</source>
+        <translation>Întârziere de grup, ms</translation>
+    </message>
+    <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
         <translation>A crescut: acceptat %1 mm3, adâncime %2 mm; acum adâncime %3 mm%4</translation>
+    </message>
+    <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Ascundeți plasele convertite</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Ascundeți corpurile derivate</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Ascunde originile din %1</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Raft înalt</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Raft înalt</translation>
+    </message>
+    <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Dacă aceste componente (număr: %1) provin din alt material, această foaie nu este necesară.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Dacă această componentă provine din alt material, această foaie nu este necesară.</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Corecția impedanței</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Impedanța la amplificatorul %1, Ω</translation>
+    </message>
+    <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Unghiul capătului interior (°)</translation>
+    </message>
+    <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>Intersecție necesită corpuri solide care se suprapun, iar acestea sunt corpuri de suprafață, care nu au volum: %1. Alegeți corpuri solide sau transformați-le mai întâi pe acestea în solide cu Îngroșare</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Polaritate inversată</translation>
+    </message>
+    <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Urmează aripa pe toată grosimea: marginile ei nu sunt perpendiculare.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Nu are un contur plan de tăiat.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Este un corp gol pe interior.</translation>
+    </message>
+    <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Este curbată în jurul aripii: suprafața ei nu are un contur plan.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>Se taie la lungime din semifabricat.</translation>
+    </message>
+    <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Marginile sale au fețe curbe care nu se verifică</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Marginile sau deschiderile sale nu sunt perpendiculare pe fața plană</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Cea mai mare față plană a sa nu poate fi măsurată</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Rezonanța sa</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Forma sa nu poate fi măsurată</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Grosimea sa de %1 este în afara intervalului de la %2 la %3</translation>
+    </message>
+    <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Excursia maximă (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Excursia maximă de la 20 Hz în sus</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Nivelul maxim, dB</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Bord de atac</translation>
+    </message>
+    <message>
+        <source>Left over in one piece:</source>
+        <translation>Rămâne într-o singură bucată:</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Reducerea nivelului</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Nivelul în față, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Nivelul la mijloc</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Nivelul cu aerul și pereții, dB</translation>
+    </message>
+    <message>
+        <source>List the Parts of %1</source>
+        <translation>Enumerați componentele pentru %1</translation>
+    </message>
+    <message>
+        <source>Loss factor</source>
+        <translation>Factor de pierderi</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Boxă: răspunsul incintei, aerul și pereții din interior și sunetul din jurul ei</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Raft jos</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Raft jos</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Impedanța minimă</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Impedanța minimă admisă</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Impedanță măsurată</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Nivel măsurat</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Rezistența mecanică (Rms)</translation>
+    </message>
+    <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Masa mobilă (Mms)</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>Dispunere piese de aripă</translation>
+    </message>
+    <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Corpuri noi (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Corp nou (new_body)</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Componentă nouă (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Componente noi (new_components)</translation>
+    </message>
+    <message>
+        <source>No design has links to repair
+</source>
+        <translation>Niciun model nu are legături de reparat
+</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Nicio față plană</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Nicio față plană paralelă opusă celei mai mari</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Grosimea nu este uniformă: are un canal, un locaș, o treaptă sau o teșire</translation>
+    </message>
+    <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>Din dimensiunea foii (%2) rămâne numai %1: măsurați foaia înainte de tăiere.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Doar Pliați sau Îndoire Z își poate termina îndoirea la linie. Alegeți altă Poziție pentru flanșă.</translation>
+    </message>
+    <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Unghiul capătului exterior (°)</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Modul panoului</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Panoul care se mișcă cel mai mult</translation>
     </message>
     <message>
         <source>Parts needed</source>
@@ -99498,8 +101880,108 @@ let gained = rho * (speeds - j * over);
         <translation>Previzualizări în panoul de proiecte</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q prin absorbție</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q prin neetanșeități</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q prin frecarea din porturi</translation>
+    </message>
+    <message>
+        <source>Radiation from and to</source>
+        <translation>Radiație de la și până la</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Impedanța nominală</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Puterea nominală</translation>
+    </message>
+    <message>
+        <source>Remove Connection</source>
+        <translation>Eliminați îmbinarea</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Eliminați datele difuzorului %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1</source>
+        <translation>Reparare legături către %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Reparare legături către fișiere (%1)</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Au fost reparate legăturile din %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Rezolvare legături lipsă</translation>
+    </message>
+    <message>
+        <source>Resonance Correction</source>
+        <translation>Corecția rezonanței</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Frecvența de rezonanță (Fs)</translation>
+    </message>
+    <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Verificare după export și reimport: %1 operații, %2 parametri, %3 corpuri și %4 fețe identice, studii de simulare identice: %5</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Plan de debitare %1</translation>
+    </message>
+    <message>
+        <source>Set Appearances</source>
+        <translation>Setați aspectele</translation>
+    </message>
+    <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Setați datele difuzorului %1</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Setați vizibilitatea</translation>
+    </message>
+    <message>
+        <source>Show Dimensions</source>
+        <translation>Afișați cotele</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Afișează originile din %1</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Se afișează rezultatele pentru „%1”</translation>
+    </message>
+    <message>
         <source>Slide Edge</source>
         <translation>Glisare muchie</translation>
+    </message>
+    <message>
+        <source>Sound power, dB</source>
+        <translation>Putere acustică, dB</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Eclisă</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Undă staționară</translation>
     </message>
     <message>
         <source>Stop Accepting %1 Overlaps</source>
@@ -99510,8 +101992,172 @@ let gained = rho * (speeds - j * over);
         <translation>Nu mai acceptați suprapunerea</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Lamela suprafeței</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Complianța suspensiei (Cms)</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Ținta de la și până la</translation>
+    </message>
+    <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>Aerul din %1 are viteza de %2 m/s la %3 Hz: peste %4 m/s se aude ca un zgomot.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Unghiul permis este între 0° și 10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Unghiul permis este zero sau mai mare.</translation>
+    </message>
+    <message>
+        <source>The box stands</source>
+        <translation>Incinta stă</translation>
+    </message>
+    <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Componenta aleasă nu se află printre componentele de conducte de pe acest computer. Alegeți altă componentă.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Componenta aleasă nu se îmbină în același mod ca acest capăt. Alegeți altă componentă.</translation>
+    </message>
+    <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Rezistența proprie a bobinei</translation>
+    </message>
+    <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Componenta cerută nu se află printre componentele de conducte de pe acest computer. În locul ei se plasează %1.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Componenta nu este o componentă de conducte plasată.</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>Membrana difuzorului %1 se deplasează %2 mm la %3 Hz, peste excursia sa maximă de %4 mm.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Îmbinarea %1 rămâne așa cum era: %2.</translation>
+    </message>
+    <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Materialul fonoabsorbant %1 nu este în nicio cameră a incintei și este exclus.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Adâncimea și locul suprapunerii nu au putut fi măsurate, deci nu se știe dacă este cea acceptată.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Modelul a fost proiectat cu %1 în sus. Ultimii pași ai importului au fost abandonați înainte de a-l orienta cu Z în sus, așa că a rămas în orientarea inițială. Folosiți Reorientați modelul pentru a-l roti</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Capătul se află la %1 mm de axa țevii (%2). O țeavă dreaptă ar sta la %3° în îmbinările ei, iar permise sunt %4°.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>Folderul mai conține fișiere ale unor piese pe care aripa nu le mai are: %1. Eliminați-le înainte de tăiere.</translation>
+    </message>
+    <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Pierderile incintei sunt valori inițiale uzuale, nu cele ale acestei incinte: modificați-le după măsurarea impedanței ei.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>Nivelul măsurat pentru %1 se termină la %2 Hz: deasupra se arată cel calculat.</translation>
+    </message>
+    <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Conturul feței sale plane nu poate fi măsurat</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Istoricul parametric a fost păstrat. Operații care încă nu se construiesc și așteaptă să fie reparate: %1. Până atunci, geometria poate fi incompletă.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Istoricul parametric a fost păstrat: 1 operație încă nu se construiește și așteaptă să fie reparată. Până atunci, geometria poate fi incompletă.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Istoricul parametric a fost păstrat: toate operațiile păstrate se construiesc, iar corpurile corespund celor stocate în fișier.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Istoricul parametric a fost păstrat: toate operațiile păstrate se construiesc, dar geometria poate fi incompletă, deoarece niciun corp stocat în fișier nu ține locul unui rezultat.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Țeava stă la %1° în îmbinările ei, iar permise sunt %2°. Mutați unul dintre capetele ei sau indicați o valoare mai mare la Unghi permis.</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Profilul este plasat fără îmbinare: nu întâlnește niciun alt profil.</translation>
+    </message>
+    <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Planul de debitare nu are componente de tăiat: convertiți mai întâi plăcile modelului în piese din tablă sau includeți componente.</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Capul șurubului nu încape în canalul %1.</translation>
+    </message>
+    <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Fanta de până la %1 mm din jurul ramei %2 este considerată etanșă: trebuie să o închidă o garnitură.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Scula coboară drept în jos în material la X%1 Y%2 (și în alte locuri: %3): acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Scula coboară drept în jos în material la X%1 Y%2 și în încă 1 loc: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Scula coboară drept în jos în material la X%1 Y%2: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Scula coboară drept în jos în material (locuri: %1): acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Scula coboară drept în jos în material în 1 loc: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</translation>
+    </message>
+    <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Pereții poartă masa fiecărui difuzor așa cum îi sunt desenate corpurile, cu materialele lor: un difuzor desenat prea ușor sau prea greu deplasează frecvențele panourilor.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Pereții se mișcă</translation>
+    </message>
+    <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Materialele pereților sunt considerate la fel în toate direcțiile, inclusiv lemnul, iar îmbinările lipite sunt considerate pline. O scândură reală este mai rigidă de-a lungul fibrei.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Vibrația pereților nu a fost comparată cu măsurători: luați frecvențele și nivelurile panourilor ca orientative.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Direcția spre ascultător</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Direcția în sus</translation>
     </message>
     <message>
         <source>The weld seam %1 cannot be made: %2</source>
@@ -99522,12 +102168,144 @@ let gained = rho * (speeds - j * over);
         <translation>Cordonul de sudură %1 nu poate fi realizat: capetele sudate nu au un rost la rădăcină pe care să îl umple.</translation>
     </message>
     <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Întreaga foaie este o singură componentă: %1.</translation>
+    </message>
+    <message>
         <source>There is no flange on the other side of this gasket, so the bolts are left out.</source>
         <translation>De cealaltă parte a acestei garnituri nu este nicio flanșă, așa că șuruburile sunt omise.</translation>
     </message>
     <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>Au forme exterioare diferite: diferă și în aer.</translation>
+    </message>
+    <message>
         <source>This flange has no free face for another flange, so the matching flange, the gasket and the bolts are left out.</source>
         <translation>Această flanșă nu are o față liberă pentru altă flanșă, așa că contraflanșa, garnitura și șuruburile sunt omise.</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Bord de fugă</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Tăiați %1 din fiecare margine a foii.</translation>
+    </message>
+    <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>Două suprafețe de comandă se află în același loc: terminați una unde începe cealaltă.</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>Două baghete de bord se află în același loc: terminați una unde începe cealaltă.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>Două baghete de bord care se întâlnesc la trecerea dintre tronsoane au acolo adâncimi diferite.</translation>
+    </message>
+    <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>Două părți ale îmbinărilor se suprapun: una blochează calea celeilalte.</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>Două învelișuri se află pe aceeași parte a suprafeței aripii: terminați unul unde începe celălalt.</translation>
+    </message>
+    <message>
+        <source>Use Source Name of %1</source>
+        <translation>Folosiți numele sursei pentru %1</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Folosește liste derulante pentru opțiunile comenzilor</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Bass-reflex, puțin neuniform</translation>
+    </message>
+    <message>
+        <source>Voice coil diameter</source>
+        <translation>Diametrul bobinei mobile</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Inductanța bobinei mobile (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Rezistența bobinei mobile (Re)</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Pereții față de difuzoare, dB</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Sudare cadru</translation>
+    </message>
+    <message>
+        <source>Wing Leaf</source>
+        <translation>Lamela aripii</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Cu mai multe grupuri de difuzoare, viteza unui panou este suma celor date de fiecare grup: panoul se mișcă cel mult atât.</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>S-ar repara legăturile din %1</translation>
+    </message>
+    <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>`connection` realizează fiecare îmbinare a %1: indicați `set` sau îmbinați un singur nod</translation>
+    </message>
+    <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>%1: îmbină două elemente, selectați-l pe al doilea</translation>
+    </message>
+    <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>un filtru Linkwitz-Riley este de ordinul al doilea sau al patrulea</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>un filtru trece-bandă trebuie să se termine la o frecvență mai înaltă decât cea la care începe</translation>
+    </message>
+    <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>numărul de secțiuni ale unei pale este cel mult %1</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>o pală are nevoie de cel puțin două secțiuni</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>o pală fără pas constant are nevoie de un unghi al palei în fiecare secțiune care nu este rotundă</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>o racordare de %1 mm ajunge la %2 mm de mijlocul butucului, a cărui jumătate de lungime este de %3 mm</translation>
+    </message>
+    <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>o față a unui corp este o singură zonă: alegeți Corp nou sau Componentă nouă</translation>
+    </message>
+    <message>
+        <source>a body has two damping materials</source>
+        <translation>un corp are două materiale fonoabsorbante</translation>
+    </message>
+    <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>un corp se indică prin nume sau prin nume și instanță</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>un corp nu mai există în modelul legat al elementului %1: geometria sa poate aparține acum altui corp</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>un corp nu este un corp al %1</translation>
     </message>
     <message>
         <source>a body is placed more than once: give the placement of each body, or accept the overlap for every placement of both</source>
@@ -99538,24 +102316,492 @@ let gained = rho * (speeds - j * over);
         <translation>un corp al suprapunerii nu se află în model la marcajul din istoric</translation>
     </message>
     <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>o gaură de șurub nu ajunge la element</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>un șurub de %1 mm este prea scurt pentru ceea ce ține împreună</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>capul unui șurub nu stă plan pe placă</translation>
+    </message>
+    <message>
+        <source>a center of gravity</source>
+        <translation>un centru de greutate</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>într-o cameră nu este aer</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>materialul fonoabsorbant al unei camere are nevoie de o rezistivitate la curgere și nu poate umple mai mult decât camera</translation>
+    </message>
+    <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>o coajă închisă înconjoară toată aripa: dați-i ambele părți și toată coarda sau faceți-o placă</translation>
+    </message>
+    <message>
         <source>a component added to the design is moved by no step of the exploded view: the assembly instructions show it in place from the start</source>
         <translation>o componentă adăugată în model nu este mutată de niciun pas al vederii explodate: instrucțiunile de asamblare o arată la locul ei de la început</translation>
+    </message>
+    <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>o componentă este driver sau passive_radiator</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>o componentă apare de mai multe ori în planul de debitare</translation>
+    </message>
+    <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>o membrană are nevoie de o direcție de mișcare</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>fețele unei membrane din incintă nu corespund ariei sale mobile: verificați fețele și direcția ei</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>o membrană, gura unui port sau un panou nu are nicio față pe suprafața exterioară</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>o îmbinare se pune acolo unde se întâlnesc două profiluri</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>o îmbinare nu acceptă piesă, inversare sau canal propriu: indicați-le în îmbinare</translation>
+    </message>
+    <message>
+        <source>a control surface</source>
+        <translation>o suprafață de comandă</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>o suprafață de comandă se termină într-un tronson al aripii care nu mai există: alegeți din nou tronsonul</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>o suprafață de comandă trece peste o frângere a aripii, unde axa articulației nu este dreaptă: creați câte una pentru fiecare tronson</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>o suprafață de comandă are între 1 și 24 de balamale</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>o suprafață de comandă nu are axă de articulație</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>o suprafață de comandă nu are lungime</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>o suprafață de comandă nu are lungime: sfârșitul trebuie să fie mai departe de încastrare decât începutul</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>o suprafață de comandă nu are loc între axa articulației și bordul de fugă: mutați axa articulației spre față sau folosiți o teșire mai mică</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>o tăiere în șa se face după alt element: selectați-l</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>șablonul unui capăt tăiat în șa nu este o desfășurată și nu acceptă fețe</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>un șurub cu cap înecat nu se așază în gaura simplă a unei plăci: alegeți alt șurub</translation>
+    </message>
+    <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>o decupare prin componente prelucrează o singură plasare a unei componente care, după „Aplatizați ierarhia”, ar rămâne plasată o singură dată. Decuparea ar modifica atunci componenta însăși, deci „Aplatizați ierarhia” nu se poate aplica atât timp cât se întâmplă acest lucru</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>o decupare prin componente face referire la corpuri din %1 la care ulterior nu ar mai putea face referire. Istoricul nu poate fi eliminat cât timp decuparea depinde de ele</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>un material fonoabsorbant are nevoie de o rezistivitate la curgere mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>o direcție trebuie să fie finită și diferită de zero</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>un grup de difuzoare al crossoverului nu are nume</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>un difuzor nu are răspuns la unele frecvențe ale crossoverului</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>un difuzor nu produce sunet la o frecvență a țintei</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>un difuzor este închis în spate sau nu: true sau false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>un difuzor apare de două ori în crossover</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>un difuzor sau un port se deschide într-o cameră care nu există</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>un fișier de difuzor se termină cu .wdr, .frd sau .zma</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>o față a unui corp: nu a fost căutată, deoarece limita de timp a importului era depășită</translation>
     </message>
     <message>
         <source>a fillet weld across a gap has no penetration</source>
         <translation>o sudură de colț peste un rost nu are pătrundere</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>un filtru are %1 componente și %2 valori pentru ele</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>un filtru este de ordinul întâi până la al patrulea</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>frecvența, impedanța și factorul de calitate ale unui filtru trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>reperele de montare ale unei plăci de cadru sunt seat, bolt1, nut1 și așa mai departe, câte o pereche pentru fiecare gaură</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>o frecvență nu este mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>o frecvență se află în afara intervalului pentru care a fost calculat aerul din interior</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>o frecvență trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>o frecvență are nevoie de o valoare alături</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>o curbă de ghidare a vârfului aripii se curbează prea brusc pentru a fi urmată: folosiți una fără colțuri, care merge spre exterior și este perpendiculară pe anvergură doar unde se întâlnesc cele două curbe</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>o curbă de ghidare a vârfului aripii are un colț: uniți bucățile pe o singură direcție sau folosiți o singură curbă</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>o curbă de ghidare a vârfului aripii are o bucată fără lungime</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>o curbă de ghidare a vârfului aripii nu are rezultat</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>o curbă de ghidare a vârfului aripii: %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>un vârf de aripă ghidat și un winglet nu se aliniază: capătul lor este dat de curbele de ghidare sau de săgeata wingletului</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>un guseu nu are găuri</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>un guseu îmbină două elemente</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>un guseu stă în colțul a două elemente: %1 nu întâlnește acolo niciun alt element</translation>
+    </message>
+    <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>o balama a unei suprafețe de comandă nu are direcție</translation>
+    </message>
+    <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>o gaură este la %1 mm de marginea plăcii: sunt necesari cel puțin %2 mm</translation>
+    </message>
+    <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>o gaură întâlnește peretele elementului</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>o gaură din %1 nu are diametru</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>o gaură din %1 nu are distanță de la capăt</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>o gaură a plăcii nu ajunge la %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>o gaură a plăcii nu are nimic în spate</translation>
+    </message>
+    <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>o baionetă trece dincolo de capătul aripii: lăsați-o să intre mai puțin adânc în tronsoane</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>o baionetă este o bară rotundă, un tub sau o bară</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>o baionetă trebuie să intre în ambele părți ale îmbinării</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>o baionetă sau un știft al unei îmbinări se află în afara corzii</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>o baionetă merge de-a lungul îmbinării în loc să treacă prin ea: folosiți o săgeată sau un diedru mai mic în tronsoanele vecine</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>o îmbinare are cel mult 8 știfturi</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>o îmbinare se află la capătul unui tronson al aripii care nu mai există: alegeți din nou locul ei</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>o îmbinare se află la capătul exterior al ultimului tronson, după care nu urmează nimic: alegeți încastrarea sau capătul altui tronson</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>o îmbinare se află la încastrare sau între două tronsoane</translation>
+    </message>
+    <message>
+        <source>a later feature uses it up</source>
+        <translation>o operație ulterioară îl consumă</translation>
+    </message>
+    <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>un nivel trebuie să fie între -300 și 300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>o reducere a nivelului, adâncimea unui filtru notch și o întârziere nu pot fi sub zero</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>o secțiune formată din curbe trebuie să fie un singur profil închis al acestora</translation>
+    </message>
+    <message>
+        <source>a loss must be zero or more</source>
+        <translation>o pierdere trebuie să fie zero sau mai mare</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>un studiu de boxă are o rezolvare proprie</translation>
+    </message>
+    <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>o coardă medie aerodinamică</translation>
+    </message>
+    <message>
+        <source>a member is not cut to itself</source>
+        <translation>un element nu se taie după el însuși</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>un element al tăierii în șa nu mai există</translation>
+    </message>
+    <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>un mod al pereților nu îi mișcă pe toți</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>un mod al pereților are nevoie de o frecvență și de o masă mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>o latură apropiată sau îndepărtată se măsoară între două selecții</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>o latură apropiată sau îndepărtată aparține unui cerc, unui arc sau unei fețe rotunde selectate în întregime</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>latura apropiată sau îndepărtată a unui cerc, a unui arc sau a unei fețe rotunde se măsoară printr-o cotă liniară între două selecții</translation>
+    </message>
+    <message>
+        <source>a new study would come out otherwise</source>
+        <translation>un studiu nou ar ieși diferit</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>le-a scris o versiune mai nouă a programului</translation>
     </message>
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>o pagină de instrucțiuni de asamblare arată 1, 2, 4 sau 6 pași</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>un tronson cu trecere tangentă sau netedă se curbează între cele două stații și, împărțit în două, ar avea altă formă: setați trecerile la frângere, împărțiți-l, apoi alegeți-le din nou</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>un tronson cu distribuție eliptică a corzii are un traseu propriu: alegeți o frângere între el și tronsonul vecin sau o distribuție liniară a corzii</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>fața unui panou din interiorul incintei nu se află pe pereții incintei</translation>
+    </message>
+    <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>o parte a corzii pentru goluri de ușurare trebuie să înceapă înainte de a se termina, între 0 % și 100 %</translation>
+    </message>
+    <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>o parte a structurii aripii are un id care nu este al unei asemenea părți</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>un radiator pasiv nu poate fi închis în spate: îl mișcă aerul din incintă</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>un radiator pasiv nu are %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>un radiator pasiv nu are bobină mobilă</translation>
+    </message>
+    <message>
+        <source>a picked curve has no size</source>
+        <translation>o curbă selectată nu are dimensiune</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>o față selectată a unui corp nu are o suprafață utilizabilă</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>o față selectată a unui corp nu mai există</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>o față selectată a corpului %1 nu are o suprafață utilizabilă</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>o față selectată a corpului %1 nu mai există</translation>
+    </message>
+    <message>
+        <source>a pin of %1</source>
+        <translation>un știft din %1</translation>
+    </message>
+    <message>
         <source>a place on a page of the instructions is not a number</source>
         <translation>o poziție pe o pagină a instrucțiunilor nu este un număr</translation>
+    </message>
+    <message>
+        <source>a planform area</source>
+        <translation>o suprafață în plan</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>o tăietură pentru placă este făcută de o placă de cadru</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>o placă nu are găuri sau are 2, 4, 6 ori 8</translation>
+    </message>
+    <message>
+        <source>a plate joins two different members</source>
+        <translation>o placă îmbină două elemente diferite</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>o placă nivelată după un plan trebuie să indice planul</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>latura mai scurtă a unei plăci trebuie să fie cel puțin egală cu grosimea</translation>
+    </message>
+    <message>
+        <source>a port has no name</source>
+        <translation>un port nu are nume</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>un port are nevoie de o deschidere și de o lungime</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>gura exterioară a unui port nu are nicio față în rețeaua aerului</translation>
+    </message>
+    <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>o elice are un pas constant sau unghiuri ale palei în secțiuni, nu ambele</translation>
+    </message>
+    <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>o referință este ambiguă după reconstruirea tablei. Pereți posibili: %1</translation>
+    </message>
+    <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>o nervură modifică de două ori aceleași goluri de ușurare</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>un număr de nervuri</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>o nervură este atât de înclinată încât merge de-a lungul baghetei de bord: rotiți nervura mai puțin</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>limitele proprii ale unei nervuri pentru golurile ei de ușurare trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>conturul unei fețe rotunde se selectează prin față și partea ei</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>o secțiune rotundă nu acceptă un unghi al palei</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>diametrul unei secțiuni rotunde trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>a save writes one file of each format: choose every plate in one file, or one plate</source>
@@ -99566,8 +102812,164 @@ let gained = rho * (speeds - j * over);
         <translation>la salvare se scriu fișiere step, stl și 3mf, nu %1</translation>
     </message>
     <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>un plan de debitare își așază singur componentele</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>un plan de debitare necesită o dimensiune de foaie</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>un plan de debitare acceptă cel mult %1 bucăți dintr-o componentă</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>o secțiune sau un gol desenat într-o schiță este un singur profil închis: alegeți unul</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>o secțiune sau un gol desenat într-o schiță nu trebuie să aibă găuri în interior</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>o secțiune sau un gol al unei structuri a aripii se desenează într-o schiță din componenta aripii: alegeți una</translation>
+    </message>
+    <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>o zonă selectată face acum parte din altă zonă selectată și nu creează un corp propriu</translation>
+    </message>
+    <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>o față selectată nu este plană: selectați două fețe plane paralele ale unui corp</translation>
+    </message>
+    <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>o foaie necesită o lățime și o lungime mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>o singură pală nu are butuc de alezat</translation>
+    </message>
+    <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>o dimensiune de foaie necesită cel puțin o foaie</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>după modificarea schiței, %1 are mai multe fețe care ar putea fi aceasta: alegeți fața dorită</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>o linie de schiță pe care o urmează se afla într-o componentă înlocuită, iar înlocuitorul nu o are: plasați profilul de-a lungul altei linii</translation>
+    </message>
+    <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>un înveliș se termină la %1, pe care structura nu îl are</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>un înveliș se termină la un lonjeron care nu ajunge în toate tronsoanele învelișului: alegeți mai puține tronsoane, alt lonjeron sau un loc pe coardă</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>un înveliș se termină la un lonjeron pe care structura nu îl are</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>un înveliș se află în afara tronsoanelor structurii aripii</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>un înveliș trebuie să se termine pe coardă în spatele începutului, ambele între bordul de atac și bordul de fugă</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>un înveliș începe și se termină pe coardă, de la 0 % la bordul de atac până la 100 % la bordul de fugă</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>grosimea unui înveliș trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>o fantă este mai lungă decât lată</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>o lungime a lonjeroanelor</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>un lonjeron cu traseu propriu trece printr-o îmbinare demontabilă: terminați-l acolo sau dați-i alt traseu</translation>
+    </message>
+    <message>
+        <source>a splice plate joins two members</source>
+        <translation>o eclisă îmbină două elemente</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>o eclisă stă pe o latură plană: un element rotund nu are așa ceva (îmbinați-l cu plăci de capăt)</translation>
+    </message>
+    <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>o secțiune își păstrează ID-ul: dați-i un nume pentru a o numi altfel</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>o secțiune are nevoie de o rază sau de o fracție din raza exterioară</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>o secțiune acceptă o rază sau o fracție din raza exterioară: una dintre ele, nu ambele</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>unghiul palei într-o secțiune trebuie să fie mai mic de 90 de grade în ambele sensuri</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>coarda unei secțiuni trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>ID-ul unei secțiuni este o literă mică urmată de litere mici, cifre și liniuțe de subliniere, cel mult 32 de caractere, nu %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>raza unei secțiuni nu are valoare</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>raza unei secțiuni este un număr sau o expresie</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>raza unei secțiuni trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>un pas aparține unei vederi explodate: indicați și `explode` al vederii</translation>
+    </message>
+    <message>
+        <source>a structure mass</source>
+        <translation>o masă a structurii</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>un volum al structurii</translation>
+    </message>
+    <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>o suprafață are un triunghi nevalid</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>o suprafață este un corp nou sau o componentă nouă, nu câte una pentru fiecare zonă</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>un singur punct de tangență nu permite măsurarea: selectați încă o muchie, un cerc sau un punct</translation>
     </message>
     <message>
         <source>a text of the instructions&apos; pages has at most %1 characters</source>
@@ -99576,6 +102978,42 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a text of the instructions&apos; pages is empty</source>
         <translation>un text din paginile instrucțiunilor este gol</translation>
+    </message>
+    <message>
+        <source>a value is missing</source>
+        <translation>lipsește o valoare</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>o valoare de potrivit nu este în crossover</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>o valoare de potrivit are nevoie de o limită inferioară și de una superioară</translation>
+    </message>
+    <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>un perete, o podea sau un plan de simetrie are nevoie de o direcție</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>o metodă de rezolvare nu este cunoscută</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>o sudură îmbină două componente: selectați alt element sau tot cadrul</translation>
+    </message>
+    <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>o aripă singură nu are %1: alegeți o structură a aripii</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>o structură a aripii are nevoie de un grup de nervuri, un lonjeron sau altă parte</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>un winglet care se abate de la aripă are nevoie de o rază de trecere: fără ea, secțiunea aripii ar trebui să se rotească pe loc</translation>
     </message>
     <message>
         <source>accepted overlap</source>
@@ -99602,6 +103040,18 @@ let gained = rho * (speeds - j * over);
         <translation>accepted_overlaps[%1]: o suprapunere acceptată are nevoie de un număr propriu</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>lângă un perete mare</translation>
+    </message>
+    <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: indică spre componenta pe care o plasează articulația</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: componenta sa nu se află în acest model</translation>
+    </message>
+    <message>
         <source>an accepted overlap needs a depth of zero or more</source>
         <translation>o suprapunere acceptată are nevoie de o adâncime de zero sau mai mult</translation>
     </message>
@@ -99614,6 +103064,18 @@ let gained = rho * (speeds - j * over);
         <translation>o suprapunere acceptată are nevoie de locul ei pe ambele corpuri</translation>
     </message>
     <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>un canal al amplificatorului nu are difuzor</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>un canal al amplificatorului indică un difuzor care nu există</translation>
+    </message>
+    <message>
+        <source>an aspect ratio</source>
+        <translation>o alungire</translation>
+    </message>
+    <message>
         <source>an edge beside the picked ones has no length, so there is no way to slide along</source>
         <translation>o muchie de lângă cele alese nu are lungime, deci nu există o cale de glisare</translation>
     </message>
@@ -99622,16 +103084,108 @@ let gained = rho * (speeds - j * over);
         <translation>o muchie glisează cel mult 0.99 din distanța până la muchia următoare, pentru ca nicio față să nu dispară</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>o muchie care este curbă de ghidare a vârfului aripii nu există</translation>
+    </message>
+    <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>grosimea unei secțiuni eliptice trebuie să fie mai mare decât zero și cel mult de cinci ori coarda ei</translation>
+    </message>
+    <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>un capăt al unei suprafețe de comandă se află în afara tronsonului ei</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>un capăt al unei baghete de bord se află în afara tronsonului ei</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>un profil existent de îmbinat nu mai există</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>un profil existent nu ar mai avea nicio lungime la îmbinările sale: alegeți „Drept” sau nu includeți profilurile existente</translation>
+    </message>
+    <message>
         <source>an id tells the view&apos;s steps apart in steps alone: leave it out here</source>
         <translation>un ID deosebește pașii vederii doar în steps: omiteți-l aici</translation>
+    </message>
+    <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>o impedanță nu poate depăși un milion de ohmi</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>o corecție a impedanței are nevoie de inductanța bobinei mobile a difuzoarelor (Le)</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>o impedanță trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>un element anterior nu produce corpurile din fișier</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>o octavă are 1, 2, 3, 4, 6, 8, 12, 16, 24 sau %1 frecvențe</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>un gol iese din nervură</translation>
     </message>
     <message>
         <source>an overlap accepted for every placement names no placement of its bodies</source>
         <translation>o suprapunere acceptată pentru toate plasările nu indică nicio plasare a corpurilor ei</translation>
     </message>
     <message>
+        <source>another one</source>
+        <translation>altul</translation>
+    </message>
+    <message>
+        <source>as drawn</source>
+        <translation>așa cum este desenat</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>așa cum este desenat, după parametrul %1</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>atât de tare cât pot urma difuzoarele</translation>
+    </message>
+    <message>
+        <source>aspect ratio</source>
+        <translation>alungire</translation>
+    </message>
+    <message>
         <source>assembly instructions need an exploded view</source>
         <translation>instrucțiunile de asamblare au nevoie de o vedere explodată</translation>
+    </message>
+    <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>corpul %1 nu mai există în modelul legat al elementului %2: geometria sa poate aparține acum altui corp</translation>
+    </message>
+    <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>corpul %1 nu este un corp al %2</translation>
+    </message>
+    <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>legăturile componentelor din %1 nu pot fi verificate: %2; reparați acest model înainte de repararea legăturilor proiectului</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>%1 nu poate fi rezolvat</translation>
+    </message>
+    <message>
+        <source>center of gravity</source>
+        <translation>centru de greutate</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>alegeți o aripă sau o structură a aripii de măsurat</translation>
     </message>
     <message>
         <source>choose an accepted overlap to remove</source>
@@ -99642,12 +103196,224 @@ let gained = rho * (speeds - j * over);
         <translation>alegeți o suprapunere de acceptat</translation>
     </message>
     <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>componentei %1 i s-au dat două fișiere; dați-i unul singur</translation>
+    </message>
+    <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>componenta %1 din %2 este șablonul unui capăt tăiat în șa: nu acceptă fețe și nici marcaje</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>component este numai pentru un plan de debitare nou</translation>
+    </message>
+    <message>
         <source>components added after the instructions were made are moved by no step of the exploded view: every step shows them in place from the start</source>
         <translation>componentele adăugate după crearea instrucțiunilor nu sunt mutate de niciun pas al vederii explodate: fiecare pas le arată la locul lor de la început</translation>
     </message>
     <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>îmbinarea %1: %2 depășește %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>îmbinarea %1: %2 nu este o imagine PNG</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>îmbinarea %1: %2 nu se află în dosar</translation>
+    </message>
+    <message>
+        <source>corner size</source>
+        <translation>dimensiune colț</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>colțurile de %1 mm nu încap pe o placă de %2 x %3 mm</translation>
+    </message>
+    <message>
         <source>could not be computed</source>
         <translation>nu a putut fi calculată</translation>
+    </message>
+    <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius sau between (tipuri de suprafață)</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>date pe care această versiune MitCad nu le poate arăta</translation>
+    </message>
+    <message>
+        <source>driver data</source>
+        <translation>date de difuzor</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>datele de difuzor ale componentelor care nu sunt în model au fost excluse</translation>
+    </message>
+    <message>
+        <source>each end of %1</source>
+        <translation>fiecare capăt din %1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>fiecare față a membranei are nevoie de un punct finit și de o direcție de lungime 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>fiecare față a membranei are nevoie de un punct și de o direcție</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>fiecare impedanță măsurată trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>fiecare dintre cele %1 bucăți de %3 (%2)</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>fiecare valoare măsurată (%1) trebuie să fie un număr</translation>
+    </message>
+    <message>
+        <source>edge distance</source>
+        <translation>distanță până la margine</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>baghetă de bord</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>o baghetă de bord se termină într-un tronson al aripii care nu mai există: alegeți din nou tronsonul</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>o baghetă de bord nu are direcție</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>o baghetă de bord nu are lungime: sfârșitul trebuie să fie mai departe de încastrare decât începutul</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>o baghetă de bord este la fel de adâncă sau mai adâncă decât coarda aripii: folosiți o lățime mai mică</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>o baghetă de bord se află în afara tronsoanelor structurii aripii</translation>
+    </message>
+    <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>toate difuzoarele și porturile incintei sunt orientate în sus sau în jos: alegeți direcția spre ascultător în setările studiului</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>fiecare difuzor trebuie să fie conectat la un canal al amplificatorului</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>toate îmbinările sunt prinse cu șuruburi: nu este nimic de sudat</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>toate îmbinările sunt deja sudate</translation>
+    </message>
+    <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>fiecare linie a schiței are deja un profil: selectați o linie fără profil</translation>
+    </message>
+    <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>fața %1 a corpului %2: nu a fost căutată, deoarece limita de timp a importului era depășită</translation>
+    </message>
+    <message>
+        <source>face to set the radius of</source>
+        <translation>fața a cărei rază se stabilește</translation>
+    </message>
+    <message>
+        <source>faces to set the distance of</source>
+        <translation>fețele a căror distanță se stabilește</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>fețele, muchiile și punctele sunt pentru forma Cutie; o anvelopă înfășurată acceptă o componentă sau corpuri</translation>
+    </message>
+    <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>operațiile din %1 care rămân folosesc corpuri ale acestuia care au fost modificate după aceste operații. Istoricul nu poate fi eliminat cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>operațiile altor componente modifică corpurile componentelor din %1. Acestea nu pot deveni câte un corp pentru fiecare componentă cât timp sunt modificate astfel</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>operațiile altor componente folosesc corpuri ale componentei %1 care au fost modificate după aceste operații. Istoricul nu poate fi eliminat cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>operațiile altor componente folosesc corpuri ale componentelor ascunse din %1 care au fost modificate sau mutate după aceste operații. Istoricul nu poate fi eliminat cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>operațiile altor componente folosesc corpuri ale componentelor din %1 care au fost modificate sau mutate după aceste operații. Istoricul nu poate fi eliminat cu „Aplatizați ierarhia” cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>operațiile altor componente consumă corpuri din %1. Istoricul nu poate fi eliminat cât timp depinde de aceste operații</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>operațiile din care sunt construite corpuri de tablă sau piese BUILD din %1 folosesc corpuri ale componentelor din acesta care au fost modificate sau mutate după aceste operații. Istoricul nu poate fi eliminat cu „Aplatizați ierarhia” cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>operațiile care rămân folosesc corpuri din %1 pe care operații ulterioare le-au consumat sau înlocuit. Istoricul nu poate fi eliminat cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): „folder” trebuie să fie un șir de caractere</translation>
+    </message>
+    <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>găsit. Unele operații ale sale încă nu se construiesc</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>indicați `component` pentru o piesă sau `components` pentru mai multe, nu ambele</translation>
+    </message>
+    <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>indicați datele de examinat sau o componentă, nu ambele</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>sudurile cu șanfren sunt desenate ca suduri cosmetice: una solidă ar tăia cele două componente ale ei</translation>
+    </message>
+    <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>găurile la %1 mm de margini nu încap pe placă</translation>
+    </message>
+    <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>nu se cunoaște grosimea buzelor canalului %1</translation>
+    </message>
+    <message>
+        <source>in a large wall</source>
+        <translation>într-un perete mare</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>în spațiu deschis</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>tăierea colțului interior</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>sudurile discontinue au atât lungime, cât și pas</translation>
     </message>
     <message>
         <source>invalid export folder: %1</source>
@@ -99662,32 +103428,440 @@ let gained = rho * (speeds - j * over);
         <translation>opțiuni nevalide ale fișierului %1: %2</translation>
     </message>
     <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>compară rezultate sau parametri pe care nicio comandă nu îi indică</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>nu se potrivește pe acest profil</translation>
+    </message>
+    <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>nu mai este o piesă din tablă a modelului</translation>
+    </message>
+    <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>este prea mare pentru un fișier de difuzor</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>este culcat pe plan: axa sa se află la %1 mm deasupra punctului, astfel încât să se sprijine acolo. Pentru a avea axa în punct, indicați punctul mai jos cu această măsură</translation>
+    </message>
+    <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>folosește un material al modelului pe care scriptul nu îl creează</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>folosește studiul %1, pe care scriptul nu îl creează înaintea acestuia</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>elementul său %1 corespunde elementului %2 din aceeași poziție a secțiunii piesei noi</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>elementul său %1 corespunde elementului %2 cu același nume din piesa nouă</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>desfășurarea sa nu are contur</translation>
+    </message>
+    <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>capătul său interior nu a fost găsit: selectați și marginea capătului interior</translation>
+    </message>
+    <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>curba sa măsurată (%1) nu are punct la %2 Hz, de unde trebuie folosită</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>elementele nu au încăput în memoria sa</translation>
+    </message>
+    <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>rețeaua sa ar necesita mai multe elemente decât creează generatorul de rețea: dimensiuni mai grosiere ale rețelei necesită mai puține</translation>
+    </message>
+    <message>
         <source>its note has at most %1 characters</source>
         <translation>numărul de caractere ale notei sale este cel mult %1</translation>
+    </message>
+    <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>marginea sa nu se află într-un singur plan</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>marginea sa nu închide nimic</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>marginea sa nu are puncte</translation>
+    </message>
+    <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>șuruburile sale aparțin îmbinării: alegeți altă îmbinare</translation>
+    </message>
+    <message>
+        <source>its section lies outside the wing</source>
+        <translation>secțiunea se află în afara aripii</translation>
+    </message>
+    <message>
+        <source>its sketch does not have it</source>
+        <translation>schița lui nu îl conține</translation>
+    </message>
+    <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>suprafața sa, împărțită după dimensiunile elementelor, este prea mare pentru verificare: dimensiuni mai grosiere ale rețelei o împart mai puțin</translation>
+    </message>
+    <message>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>suprafețele nu se închid într-un solid: modificați grosimea sau partea din coardă</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>grosimea sa nu este cunoscută</translation>
+    </message>
+    <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>pereții săi sunt prea subțiri pentru elementele pe care le dau aceste dimensiuni ale rețelei</translation>
+    </message>
+    <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>articulații sau alte operații de ansamblu din %1 folosesc corpuri ale acestuia care au fost modificate după ele. Istoricul nu poate fi eliminat fără „Aplatizați ierarhia” cât timp ele sunt folosite</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>păstrată suprimată, cu definiția sa, care nu a fost construită aici</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>păstrată cu definiția sa, care nu se construiește aici</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>păstrată cu definiția sa, care încă nu se construiește: motivul se află în notă</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>păstrată cu definiția sa, care încă nu se construiește: motivul se află în note</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>păstrată cu definiția sa, al cărei rezultat nu este cel din fișier</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>păstrată cu definiția sa; rezultatul nu a fost comparat cu cel din fișier, deoarece un element anterior nu produce corpurile din fișier</translation>
+    </message>
+    <message>
+        <source>leading guide curve</source>
+        <translation>curbă de ghidare de atac</translation>
+    </message>
+    <message>
+        <source>left side</source>
+        <translation>partea stângă</translation>
+    </message>
+    <message>
+        <source>library_match needs the list items</source>
+        <translation>library_match are nevoie de lista items</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>vizibilitate: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>golurile de ușurare sunt pentru un grup de nervuri pe care structura nu îl are</translation>
+    </message>
+    <message>
+        <source>loss factor</source>
+        <translation>factor de pierderi</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>loudspeakers nu este un obiect</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>loudspeakers.components nu este un obiect</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>loudspeakers.version nu este un număr</translation>
+    </message>
+    <message>
+        <source>mean aerodynamic chord</source>
+        <translation>coardă medie aerodinamică</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: edge trebuie să fie o muchie dreaptă a feței</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: reference trebuie să fie 1 sau 2</translation>
     </message>
     <message>
         <source>more than one edge leads away from a corner of the picked edges on that side, so the way to slide is not clear</source>
         <translation>pe acea parte pornesc mai multe muchii dintr-un colț al muchiilor alese, deci direcția de glisare nu este clară</translation>
     </message>
     <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>indicați piesa (`part`), dimensiunea (`config`), colțurile (`corners`) sau îmbinarea (`connection`) elementelor din %1</translation>
+    </message>
+    <message>
+        <source>name the stations to remove</source>
+        <translation>indicați secțiunile de eliminat</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>indicați în ce se schimbă componentele: o piesă, un rând (`config`) sau valori de opțiuni (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>indicați ce se editează: `component` sau `components` pentru mai multe</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>nu sunt alese nici aerul și pereții, nici radiația: răspunsul incintei nu necesită Rezolvare</translation>
+    </message>
+    <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>fără set de texturi pentru fag: cel mai apropiat furnir deschis cu fibră dreaptă</translation>
+    </message>
+    <message>
+        <source>no body yet: its features do not build</source>
+        <translation>încă niciun corp: operațiile sale nu se construiesc</translation>
+    </message>
+    <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>niciun șurub nu este destul de lung pentru cei %1 mm pe care îi ține împreună</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>în spatele %1 nu s-a găsit aer închis și nici locul în care incinta nu este etanșă: căutați un interstițiu foarte mic între panouri</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>în spatele %1 nu s-a găsit aer închis: selectați fețele membranei sale în Date difuzor, pentru ca MitCad să poată căuta neetanșeitatea</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>pe exteriorul incintei nu există nicio membrană și niciun port</translation>
+    </message>
+    <message>
+        <source>no definition was read</source>
+        <translation>nu s-a citit nicio definiție</translation>
+    </message>
+    <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>niciun difuzor nu are o asemenea valoare: fișierul trebuie să fie în metri, kilograme și ohmi</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>printre corpurile studiului nu există niciun difuzor: atribuiți unei componente datele sale de difuzor</translation>
+    </message>
+    <message>
         <source>no edge leads away from the picked edges on that side, so there is no way to slide along</source>
         <translation>pe acea parte nu pornește nicio muchie din muchiile alese, deci nu există o cale de glisare</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>nicio muchie a corpului nu are acest nume</translation>
     </message>
     <message>
         <source>no edges are selected</source>
         <translation>nu este selectată nicio muchie</translation>
     </message>
     <message>
+        <source>no face of the body has its name</source>
+        <translation>nicio față a corpului nu are acest nume</translation>
+    </message>
+    <message>
+        <source>no folder to follow %1 from</source>
+        <translation>niciun dosar de la care să se urmeze %1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>nicio îmbinare nu poate fi sudată%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>nicio îmbinare nu poate fi sudată: %1</translation>
+    </message>
+    <message>
         <source>no longer overlaps</source>
         <translation>nu se mai suprapun</translation>
+    </message>
+    <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>la o frecvență atât de înaltă nu se poate face o imagine în jurul incintei</translation>
+    </message>
+    <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>nu se previzualizează nicio elice care creează o pală</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>niciun șurub din %1 nu are lungimea necesară pentru aceste profiluri</translation>
+    </message>
+    <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>niciun canal al %1 nu se află acolo unde îl întâlnește miezul %2</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>secțiunea %1 nu există</translation>
+    </message>
+    <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>componentele nu se întâlnesc: nu este nimic de sudat</translation>
+    </message>
+    <message>
+        <source>normal or surface</source>
+        <translation>normal sau surface</translation>
+    </message>
+    <message>
+        <source>not every feature is in the script</source>
+        <translation>nu toate operațiile se află în script</translation>
+    </message>
+    <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>nu rămâne nimic dintr-o suprafață de comandă lângă balamalele ei</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>nu rămâne nimic dintr-o balama în jurul bolțului ei</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>nu rămâne nimic dintr-o nervură sub învelișuri și lângă suprafețele de comandă</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>nu rămâne nimic dintr-un lonjeron lângă o balama</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>nu rămâne nimic din zonă</translation>
+    </message>
+    <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>nu este rezolvat nimic la %1° (%2): unghiurile sunt pașii directivității</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>de la marginea sa nimic nu duce spre interior: selectați marginea gurii exterioare</translation>
+    </message>
+    <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>pe exteriorul boxei nu se mișcă nimic</translation>
+    </message>
+    <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>nimic nu acordează incinta la acea frecvență prin această deschidere: se opun celelalte deschideri ale ei sau suspensia proprie a radiatorului</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>nu s-a convertit nimic</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>nicăieri: este suspendată moale</translation>
+    </message>
+    <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>decalarea fețelor cu păstrarea rotunjirilor de lângă ele</translation>
+    </message>
+    <message>
+        <source>on a floor and against a wall</source>
+        <translation>pe o podea și lângă un perete</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>pe o podea mare</translation>
+    </message>
+    <message>
+        <source>on feet</source>
+        <translation>pe picioare</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>pe tot fundul</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>unul după altul</translation>
+    </message>
+    <message>
+        <source>one of its round faces is gone</source>
+        <translation>una dintre fețele sale rotunde nu mai există</translation>
+    </message>
+    <message>
+        <source>one of its values is missing</source>
+        <translation>una dintre valori lipsește</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>una dintre zonele selectate nu poate fi creată: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>una dintre zonele selectate nu poate fi creată: %1</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>profilul aerodinamic al unei secțiuni are bordul de fugă ascuțit, iar al alteia nu: alegeți pentru elice un bord de fugă ascuțit sau personalizat</translation>
+    </message>
+    <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>numai Extrudare și Revoluție au operația %1, câte unul pentru fiecare zonă selectată: folosiți %2</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>numai o placă de bază poate fi nivelată</translation>
     </message>
     <message>
         <source>only a base view shows one step of an explode view; the others show their base view&apos;s</source>
         <translation>numai o vedere de bază arată un pas al unei vederi explodate; celelalte îl arată pe cel al vederii lor de bază</translation>
     </message>
     <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>numai un cerc, un arc sau o față rotunjită are o latură apropiată și una îndepărtată</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>doar o componentă legată dintr-un fișier de model își poate lua numele de la sursă</translation>
+    </message>
+    <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>numai o cotă are un chenar de inspecție în jurul valorii</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>numai o placă nivelată taie capătul elementului ei</translation>
+    </message>
+    <message>
         <source>only a linear dimension&apos;s text goes back to the middle between its extension lines</source>
         <translation>numai textul unei cote liniare revine la mijloc, între liniile ei ajutătoare</translation>
+    </message>
+    <message>
+        <source>only compared with</source>
+        <translation>doar pentru comparație</translation>
+    </message>
+    <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>numai camerele pot fi arătate cu alte valori decât cele ale studiului</translation>
+    </message>
+    <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>numai placa de capăt a unui al doilea element poate fi placă pereche</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>la alte unghiuri este cunoscută numai radiația</translation>
     </message>
     <message>
         <source>only their threads overlap</source>
@@ -99704,6 +103878,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>opening the design ran out of memory%1 at %2 and was stopped before the system would end the process; the open designs are as they were. The design needs more memory than was left. Close the designs and other applications you do not need, or save your work and restart MitCad, then try again</source>
         <translation>deschiderea modelului a rămas fără memorie%1 la %2 și a fost oprită înainte ca sistemul să închidă procesul. Modelele deschise au rămas neschimbate. Modelul are nevoie de mai multă memorie decât rămăsese. Închideți modelele și aplicațiile de care nu aveți nevoie sau salvați lucrul și reporniți MitCad, apoi încercați din nou</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>alte componente sunt imagini în oglindă ale componentelor din %1. Istoricul nu poate fi eliminat cu „Aplatizați ierarhia” cât timp această legătură există</translation>
     </message>
     <message>
         <source>part axis</source>
@@ -99812,6 +103990,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>passing or undercut</source>
         <translation>exces sau lipsă de material</translation>
+    </message>
+    <message>
+        <source>passive radiator</source>
+        <translation>radiator pasiv</translation>
     </message>
     <message>
         <source>pasted into the component it was cut from: the copy stays and the body cut leaves the design, as the file&apos;s design has it (its history keeps the body)</source>
@@ -100038,6 +104220,10 @@ let gained = rho * (speeds - j * over);
         <translation>selectați o față plană sau un plan pentru ieșirea fantei de inserție</translation>
     </message>
     <message>
+        <source>pick a frame, or its members</source>
+        <translation>selectați un cadru sau elementele lui</translation>
+    </message>
+    <message>
         <source>pick a hole rim or give an axis and its offset face</source>
         <translation>selectați muchia circulară a unei găuri sau specificați o axă și fața de la care se calculează decalajul</translation>
     </message>
@@ -100106,6 +104292,18 @@ let gained = rho * (speeds - j * over);
         <translation>selectați curbele de decalat</translation>
     </message>
     <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>selectați capătul %1 pe care se pune: %2</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>selectați capetele pe care se pun plăcile de bază</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>selectați capetele pe care se pun plăcile de capăt</translation>
+    </message>
+    <message>
         <source>pick the ends to cap</source>
         <translation>selectați capetele de acoperit cu capace</translation>
     </message>
@@ -100116,6 +104314,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>pick the face to measure the offset from</source>
         <translation>selectați fața de la care se măsoară decalajul</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>selectați îmbinarea peste care stă eclisa</translation>
     </message>
     <message>
         <source>pick the members whose joints are welded, or leave `picks` out for all</source>
@@ -100144,6 +104346,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>pick the surfaces to thicken</source>
         <translation>selectați suprafețele de îngroșat</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>selectați cele două elemente între care stă guseul</translation>
     </message>
     <message>
         <source>pick two different curves to extend to meet</source>
@@ -100372,6 +104578,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>planes alone close off a region only with four or more</source>
         <translation>numai patru sau mai multe plane pot delimita singure o regiune</translation>
+    </message>
+    <message>
+        <source>planform area</source>
+        <translation>suprafață în plan</translation>
     </message>
     <message>
         <source>plastic rule `%1` has no thickness</source>
@@ -100630,6 +104840,10 @@ let gained = rho * (speeds - j * over);
         <translation>păstrează permisiunile pentru</translation>
     </message>
     <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>preserve_history păstrează operațiile care nu se construiesc, iar no_fallback le omite: indicați unul dintre ele</translation>
+    </message>
+    <message>
         <source>press pull straight or along the walls</source>
         <translation>împingeți sau trageți în linie dreaptă ori de-a lungul pereților</translation>
     </message>
@@ -100772,6 +104986,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>profile not decoded: face %1 of %2 checked against the history</source>
         <translation>profilul nu a fost decodat: s-a verificat fața %1 a lui %2 pe baza istoricului</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>profilul vârfului aripii: %1</translation>
     </message>
     <message>
         <source>profile offsets</source>
@@ -101010,6 +105228,10 @@ let gained = rho * (speeds - j * over);
         <translation>rândurile radiale necesită obiecte repetate situate în afara centrului</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>raza de %1 mm nu este între %2 și %3 mm</translation>
+    </message>
+    <message>
         <source>radius mill</source>
         <translation>freză de racordare</translation>
     </message>
@@ -101100,6 +105322,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>rebuilt surfaces</source>
         <translation>suprafețe reconstruite</translation>
+    </message>
+    <message>
+        <source>recognized curves</source>
+        <translation>curbe recunoscute</translation>
     </message>
     <message>
         <source>record %1 at %2 runs past the stream</source>
@@ -101428,6 +105654,10 @@ let gained = rho * (speeds - j * over);
         <translation>reorient_design: plan de origine necunoscut „%1” (xy, xz sau yz)</translation>
     </message>
     <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>repair_links necesită &quot;links&quot;, fiecare cu &quot;from&quot; și &quot;to&quot;</translation>
+    </message>
+    <message>
         <source>repeated by its multistory stair (stair %1) %2 mm up%3</source>
         <translation>repetat de scara multietajată (scara %1), cu %2 mm mai sus%3</translation>
     </message>
@@ -101584,6 +105814,10 @@ let gained = rho * (speeds - j * over);
         <translation>distanța cu care nervura %1 se oprește înainte de perete nu poate fi negativă; valoare primită: %2</translation>
     </message>
     <message>
+        <source>rib count</source>
+        <translation>număr de nervuri</translation>
+    </message>
+    <message>
         <source>rib length</source>
         <translation>lungimea nervurii</translation>
     </message>
@@ -101610,6 +105844,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>right hand</source>
         <translation>pe dreapta</translation>
+    </message>
+    <message>
+        <source>right side</source>
+        <translation>partea dreaptă</translation>
     </message>
     <message>
         <source>right-chamfer bevel butt with broad root face</source>
@@ -101694,6 +105932,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>round sheet relief depth must include its semicircular tip</source>
         <translation>adâncimea degajării rotunde din tablă trebuie să includă capătul semicircular</translation>
+    </message>
+    <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>secțiunile rotunde sunt primele, la rădăcina palei: o secțiune mai apropiată de axă nu este rotundă</translation>
     </message>
     <message>
         <source>rounded corners need a tool diameter</source>
@@ -101890,6 +106132,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>seam or inconsistent coedge partners</source>
         <translation>linie de îmbinare sau perechi de muchii orientate inconsecvente</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>search (cuvinte dintr-un nume, id, categorie sau bibliotecă), library sau category enumeră componente; detail: true dă opțiunile și rândurile lor</translation>
     </message>
     <message>
         <source>second distance</source>
@@ -102140,6 +106386,10 @@ let gained = rho * (speeds - j * over);
         <translation>selectați o instanță pentru componenta din care face parte %1</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>selectați cel puțin un solid de convertit</translation>
+    </message>
+    <message>
         <source>select between 1 and 10000 target points</source>
         <translation>selectați între 1 și 10000 de puncte țintă</translation>
     </message>
@@ -102198,6 +106448,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>sending a library to the Community library needs a MitCad Cloud account</source>
         <translation>trimiterea unei biblioteci către biblioteca comunității necesită un cont MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>corpurile separate ale butucului și palelor sunt corpuri noi: cu alte corpuri uniți în schimb corpul solid unit sau o singură pală</translation>
     </message>
     <message>
         <source>separate sheet bodies require tangent-port mode</source>
@@ -102280,6 +106534,10 @@ let gained = rho * (speeds - j * over);
         <translation>mai multe adnotări se modifică împreună fără a specifica un nume nou sau selectări noi</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>mai multe componente se editează împreună în piesa, rândul și valorile opțiunilor lor: editați `%1` pe o singură componentă</translation>
+    </message>
+    <message>
         <source>several drawings are named “%1”: give its id (D1, ...)</source>
         <translation>mai multe desene au numele „%1”. Indicați identificatorul desenului (D1, ...)</translation>
     </message>
@@ -102294,6 +106552,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>several features are named %1: give its uid</source>
         <translation>mai multe operații se numesc %1. Specificați identificatorul unic</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>mai multe operații se numesc %1: indicați-o pe cea dorită prin uid</translation>
     </message>
     <message>
         <source>several files in the design&apos;s folder could be this document</source>
@@ -102808,6 +107070,10 @@ let gained = rho * (speeds - j * over);
         <translation>fața laturii %1 la punctul din fișier nu este plană, cilindrică sau sferică (tangența în MitCad acceptă aceste tipuri)</translation>
     </message>
     <message>
+        <source>side by side</source>
+        <translation>în paralel</translation>
+    </message>
+    <message>
         <source>side edge</source>
         <translation>muchie laterală</translation>
     </message>
@@ -103140,6 +107406,10 @@ let gained = rho * (speeds - j * over);
         <translation>canalul %1: canalele se numără începând de la 1</translation>
     </message>
     <message>
+        <source>slot length</source>
+        <translation>lungimea fantei</translation>
+    </message>
+    <message>
         <source>slot mill</source>
         <translation>freză pentru canale</translation>
     </message>
@@ -103170,10 +107440,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>snap fit</source>
         <translation>îmbinare prin clipsare</translation>
-    </message>
-    <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>brațul îmbinării prin clipsare</translation>
     </message>
     <message>
         <source>snap fit&apos;s catch depth</source>
@@ -103244,6 +107510,10 @@ let gained = rho * (speeds - j * over);
         <translation>unele fețe sau profiluri de schiță ale regiunilor pentru suporturi nu mai sunt pe corpurile lor, deci feliatorul nu le primește marcajele</translation>
     </message>
     <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>unele linii au o fază, iar altele nu</translation>
+    </message>
+    <message>
         <source>some of the edges it picks are not corners it relieves</source>
         <translation>unele dintre muchiile pe care le selectează nu sunt colțuri pe care le degajează</translation>
     </message>
@@ -103258,6 +107528,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>something selected is no longer in the sketch</source>
         <translation>un element selectat nu se mai află în schiță</translation>
+    </message>
+    <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>ceva stă în el: selectați și marginea capătului interior</translation>
     </message>
     <message>
         <source>source body %1%2: %3</source>
@@ -103282,6 +107556,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>spacing is a clearance in mm from 0 to 1000, not %1</source>
         <translation>spațierea este un joc în mm între 0 și 1000; s-a primit %1</translation>
+    </message>
+    <message>
+        <source>spar length</source>
+        <translation>lungimea lonjeroanelor</translation>
     </message>
     <message>
         <source>sparse accessor</source>
@@ -103408,16 +107686,12 @@ let gained = rho * (speeds - j * over);
         <translation>cordoanele decalate se află pe ambele părți</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>unghi de început</translation>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>standards_regions este o listă cu valorile international, europe, north_america, japan, korea, china și india, nu %1</translation>
     </message>
     <message>
         <source>start cap edge</source>
         <translation>muchia capacului de început</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>început plat</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -103438,10 +107712,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>start radius</source>
         <translation>rază de început</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>tranziție la început</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -103470,6 +107740,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>corpul din starea %1 nu se află în starea %2 (%3)</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>secțiunea %1 este enumerată de mai multe ori</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>secțiunea %1: raza de %2 mm vine după una de %3 mm</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -103628,6 +107906,14 @@ let gained = rho * (speeds - j * over);
         <translation>dimensiunea șirului</translation>
     </message>
     <message>
+        <source>structure mass</source>
+        <translation>masa structurii</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>volumul structurii</translation>
+    </message>
+    <message>
         <source>style sheets are not read: styles given in style attributes are</source>
         <translation>foile de stil nu sunt citite; se citesc stilurile specificate în atributele style</translation>
     </message>
@@ -103746,6 +108032,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>suppressed in the file; its body is one the item suppressed before it made; not built or checked against the file&apos;s history</source>
         <translation>suprimat în fișier; corpul său a fost creat de un element anterior suprimat; nu a fost construit sau verificat pe baza istoricului fișierului</translation>
+    </message>
+    <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>suprimată în fișier; definiția sa nu se construiește aici; neverificată față de istoricul fișierului</translation>
     </message>
     <message>
         <source>suppressed in the file; not checked against the file&apos;s history</source>
@@ -104014,6 +108304,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>taken as the file stores it: the file&apos;s history holds no mesh bodies to check it against</source>
         <translation>preluat în forma stocată în fișier. Istoricul fișierului nu conține corpuri de tip plasă pentru comparație</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>eliminarea unei îmbinări nu acceptă altă îmbinare</translation>
     </message>
     <message>
         <source>taller than the printable height</source>
@@ -104388,14 +108682,6 @@ let gained = rho * (speeds - j * over);
         <translation>%1 de %2 mm este sub limita de %3 mm pe care o poate lăsa deschisă imprimanta</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm depășește grosimea maximă a peretelui pentru %3, de %4 mm</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>%1 %2 mm este sub grosimea minimă a peretelui pentru %3, de %4 mm</translation>
-    </message>
-    <message>
         <source>the %1 a point is %2 mm off its support %3</source>
         <translation>%1: un punct se află la %2 mm de suportul său %3</translation>
     </message>
@@ -104470,18 +108756,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 curves its profile names are no longer in its sketch</source>
         <translation>cele %1 curbe pe care le numește profilul său nu mai sunt în schița sa</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>tăietura %1 nu intersectează componenta</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>tăietura %1 elimină complet componenta</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>dimensiunea tăieturii %1 trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -104670,6 +108944,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 of %2 bodies gave an empty result</source>
         <translation>%1 dintre cele %2 corpuri au produs un rezultat gol</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>%1 de pe %2: ar fi în interiorul %3</translation>
     </message>
     <message>
         <source>the %1 of part numbers is text of at most %2 characters without spaces around it</source>
@@ -105002,6 +109280,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Boolean&apos;s bodies touch none of the Body&apos;s bodies: joined to its first body as solids of their own</source>
         <translation>corpurile operației booleene nu ating niciunul dintre corpurile operației Corp. Sunt unite cu primul corp ca solide separate</translation>
+    </message>
+    <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>operația din Fabricație nu se mai află în model</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>piesa BUILD este creată acum din altă piesă de bibliotecă, dar îmbinările și lungimile sale, precum și ce este plasat pe ea, rămân ca pentru cea veche: schimbați o piesă plasată cu build_edit și `part`, care le transferă</translation>
     </message>
     <message>
         <source>the CAM operation %1 of %2</source>
@@ -105400,6 +109686,10 @@ let gained = rho * (speeds - j * over);
         <translation>metoda de desfășurare prin rază neutră necesită raza neutră</translation>
     </message>
     <message>
+        <source>the Origin folder</source>
+        <translation>dosarul Origine</translation>
+    </message>
+    <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>%1 al paginii PDF %2 nedesenat(e)</translation>
     </message>
@@ -105506,6 +109796,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Rho of a conic of the path follows a parameter: give it a plain value first</source>
         <translation>Rho al unei conice de pe traseu urmează un parametru: specificați mai întâi o valoare numerică simplă</translation>
+    </message>
+    <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>fișierul STL are %1 MB: programele de feliere din Windows și alte programe care nu pot citi fișiere STL de peste %2 MB pot indica faptul că nu are geometrie; alegeți o rafinare mai grosieră sau exportați mai puține corpuri</translation>
     </message>
     <message>
         <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
@@ -105764,8 +110058,56 @@ let gained = rho * (speeds - j * over);
         <translation>cercul de rulare pentru capul dintelui este prea mic pentru a ajunge la vârfuri. Diametrul trebuie să depășească %1 mm. Valoare primită: %2</translation>
     </message>
     <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>aerul și pereții se rezolvă până la o frecvență între 50 și 5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>aerul din incintă</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>aerul din incintă nu a putut fi calculat până la frecvența sa cea mai înaltă: alegeți una mai joasă</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>aerul din incintă nu a putut fi calculat: rețeaua sa are elemente prea plate</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>aerul din incintă nu este rezolvat</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>rețeaua aerului din incintă nu a putut fi generată: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>rețeaua aerului are o față a unui element care nu există</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>rețeaua aerului are un nod pe care nu îl folosește niciun element</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>rețeaua aerului are un element întors pe dos</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>rețeaua aerului are un element cu un nod care nu există</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>rețeaua aerului are un element fără regiune</translation>
+    </message>
+    <message>
         <source>the air&apos;s temperature must be above absolute zero</source>
         <translation>temperatura aerului trebuie să fie peste zero absolut</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>temperatura aerului trebuie să fie de la -50 la 80 °C</translation>
     </message>
     <message>
         <source>the align&apos;s motion was not decoded</source>
@@ -105802,6 +110144,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the amount must be more than 0 and at most 1, got %1</source>
         <translation>cantitatea trebuie să fie mai mare decât 0 și cel mult 1. S-a primit %1</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>amplificatorul pentru %1 trebuie să fie de la 1 la 16</translation>
     </message>
     <message>
         <source>the analysis cell must be greater than zero, got %1 mm</source>
@@ -106416,6 +110762,14 @@ let gained = rho * (speeds - j * over);
         <translation>îndoitura de lângă colț nu are material</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>curbura dintre aripă și winglet este mai lungă decât întregul winglet: folosiți o rază de trecere mai mică sau o înălțime mai mare</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>curbura dintre aripă și winglet este mai strânsă decât permite grosimea secțiunii, astfel că partea ei interioară s-ar intersecta cu ea însăși: folosiți o rază de trecere mai mare</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>îndoitura dintre ele</translation>
     </message>
@@ -106660,12 +111014,20 @@ let gained = rho * (speeds - j * over);
         <translation>perechea de roți conice: %1</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>teșirea, unghiul neutru și bracajul unei suprafețe de comandă trebuie să fie sub 90 de grade</translation>
+    </message>
+    <message>
         <source>the binder binds no sketch</source>
         <translation>legătura de formă nu indică nicio schiță</translation>
     </message>
     <message>
         <source>the binormal must be a direction of some length, got %1</source>
         <translation>binormala trebuie să fie o direcție de lungime nenulă, dar s-a primit %1</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Crestătură de căprior: tăietura nu întâlnește componenta</translation>
     </message>
     <message>
         <source>the biscuit&apos;s depth (%1 mm) must be less than the blade&apos;s radius (%2 mm)</source>
@@ -106704,6 +111066,46 @@ let gained = rho * (speeds - j * over);
         <translation>vârful frezei nu trebuie să aibă o valoare negativă</translation>
     </message>
     <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>unghiurile palei o rotesc peste 90 de grade între secțiuni sau spre un capăt: folosiți pași mai mici între ele</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>pala este prea lată pentru diametrul elicei: folosiți coarde mai înguste sau un diametru mai mare</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>pala se rotește sau se schimbă prea repede pe lungimea ei pentru a fi modelată: folosiți o tranziție mai lungă sau pași mai mici între secțiuni</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>ultima secțiune a palei trebuie să fie un profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>rădăcina palei este prea lată pentru butuc: folosiți un butuc mai mare sau o rădăcină mai îngustă</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>secțiunile palei nu au putut fi create</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>corpul solid al palei nu corespunde secțiunilor ei: modificați răsucirea, coardele sau profilurile</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>palele și butucul nu formează un singur corp solid: folosiți un butuc mai mare sau o rădăcină mai mică</translation>
+    </message>
+    <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>palele nu au putut fi unite cu butucul: folosiți corpuri separate sau modificați secțiunea rădăcinii ori butucul</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>palele se întrepătrund: folosiți mai puține pale sau pale mai înguste, un butuc mai mare sau un unghi mai abrupt</translation>
+    </message>
+    <message>
         <source>the blank drawing template is missing</source>
         <translation>lipsește șablonul de desen gol</translation>
     </message>
@@ -106714,6 +111116,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
         <translation>semifabricatul are %1 mm lungime și %2 mm lățime: arcele traiectoriei rulate la raze neutre de %3</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>racordarea la butuc este pentru un singur corp solid unit: corpurile separate nu au nicio muchie de rotunjit</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>racordarea dintre butuc și pale nu a putut fi creată: folosiți o rază de racordare mai mică, un butuc mai lung sau o rădăcină mai rotundă</translation>
     </message>
     <message>
         <source>the blend corner type shapes nothing here: no three beveled edges meet at a vertex</source>
@@ -106750,6 +111160,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
         <translation>tranziția este cusută în %1, care își păstrează numele și preia %2</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>raza de racordare la butuc trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the blend&apos;s %1 bulge must be -0.9 or more, got %2</source>
@@ -106940,6 +111354,10 @@ let gained = rho * (speeds - j * over);
         <translation>corpurile nu sunt cele ale stării</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>corpurile sunt trimise ca un singur obiect și se imprimă cu valori diferite, iar programul de feliere păstrează o singură valoare pentru întregul obiect: este omisă, așa că programul de feliere folosește valoarea proiectului sau valoarea sa implicită; trimiteți corpurile ca obiecte separate sau dați-le aceleași valori</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>corpurile sunt deja cele stocate</translation>
     </message>
@@ -107008,12 +111426,20 @@ let gained = rho * (speeds - j * over);
         <translation>corpurile s-au deplasat ca la aliniere (transformare fixă, deoarece geometria de aliniere nu a fost decodificată)</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>corpurile din %1 se imprimă cu valori diferite, iar programul de feliere păstrează o singură valoare pentru întregul obiect: este omisă acolo, așa că programul de feliere folosește valoarea proiectului sau valoarea sa implicită; trimiteți corpurile ca obiecte separate sau dați-le aceleași valori</translation>
+    </message>
+    <message>
         <source>the bodies of a pack item: %1</source>
         <translation>corpurile unui element din pachet: %1</translation>
     </message>
     <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>corpurile se suprapun doar unde li se îmbină filetele: nu este nimic de acceptat</translation>
+    </message>
+    <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>corpurile se imprimă cu valori diferite, iar programul de feliere păstrează o singură valoare pentru întregul proiect: se folosește valoarea primului corp sau cea a programului de feliere, dacă primul corp nu are una; trimiteți corpurile pe platforme separate, cu câte un fișier pentru fiecare platformă, sau dați-le aceleași valori</translation>
     </message>
     <message>
         <source>the bodies sent as one part print with different materials (%1): give them one material, or send them as parts of their own</source>
@@ -107048,12 +111474,24 @@ let gained = rho * (speeds - j * over);
         <translation>corpurile se înfășoară cu %1 grade în jurul axei: o rotație completă necesită %2 copii; %3 copii o închid cu axa la %4 mm de fața neutră</translation>
     </message>
     <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>aspectele corpurilor: %1</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>muchiile corpurilor nu au putut fi proiectate: %1</translation>
     </message>
     <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>numele, aspectele și pozițiile corpurilor</translation>
+    </message>
+    <message>
         <source>the bodies&apos; occurrence</source>
         <translation>instanța corpurilor</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>setările de imprimare ale corpurilor conțin valori diferite pentru care MitCad nu are o setare, iar proiectul primește câte una din fiecare pentru toate corpurile sale: cea a primului corp sau cea a programului de feliere, dacă primul corp nu are una; trimiteți corpurile pe platforme separate, cu câte un fișier pentru fiecare platformă, sau setați-le pe celelalte în programul de feliere</translation>
     </message>
     <message>
         <source>the bodies&apos; speeds must be numbers</source>
@@ -107244,6 +111682,10 @@ let gained = rho * (speeds - j * over);
         <translation>corpul nu mai există</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>corpul nu se mai află în model</translation>
+    </message>
+    <message>
         <source>the body is no longer sheet metal and has no Flat Pattern: %1</source>
         <translation>corpul nu mai este o piesă din tablă și nu mai are desfășurare: %1</translation>
     </message>
@@ -107344,6 +111786,10 @@ let gained = rho * (speeds - j * over);
         <translation>corpul pe care îl racordează nu are formă</translation>
     </message>
     <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>corpul pe care îl folosește nu mai există în modelul legat al elementului %1: geometria sa poate aparține acum altui corp, așadar alegeți din nou geometria</translation>
+    </message>
+    <message>
         <source>the body it works on was not found</source>
         <translation>corpul asupra căruia acționează nu a fost găsit</translation>
     </message>
@@ -107432,6 +111878,10 @@ let gained = rho * (speeds - j * over);
         <translation>corpul de tăiat lipsește din fișier (referința sa nu s-a putut rezolva acolo). Fișierul păstrează rezultatul din memoria cache</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>corpul cu marginea %1 nu mai există</translation>
+    </message>
+    <message>
         <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
         <translation>corpul s-ar înfășura peste o rotație completă: mutați axa mai departe de fața neutră</translation>
     </message>
@@ -107496,6 +111946,14 @@ let gained = rho * (speeds - j * over);
         <translation>triunghiurile corpului: %1</translation>
     </message>
     <message>
+        <source>the bolts are left out: %1</source>
+        <translation>șuruburile sunt omise: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>șuruburile au nevoie de o dimensiune: alegeți-o sau alegeți o gaură potrivită unui șurub</translation>
+    </message>
+    <message>
         <source>the boolean operation failed</source>
         <translation>operația booleană a eșuat</translation>
     </message>
@@ -107518,6 +111976,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the bore cuts the gear apart</source>
         <translation>alezajul separă roata dințată în mai multe părți</translation>
+    </message>
+    <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>alezajul taie elicea în bucăți: folosiți un alezaj mai mic sau un butuc mai mare</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>alezajul este prea mare pentru butuc: lăsați un perete între ele</translation>
     </message>
     <message>
         <source>the bore is wider than the spline&apos;s minor diameter of %1 mm</source>
@@ -107552,6 +112018,10 @@ let gained = rho * (speeds - j * over);
         <translation>alezajul îndepărtează întreaga roată dințată</translation>
     </message>
     <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>diametrul alezajului trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the boss left no body</source>
         <translation>bosajul nu a lăsat niciun corp</translation>
     </message>
@@ -107566,6 +112036,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the boss&apos;s root fillet: %1</source>
         <translation>racordarea bazei bosajului: %1</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>peretele bosajului (%1 mm) depășește grosimea maximă a peretelui pentru %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>peretele bosajului (%1 mm) este sub grosimea minimă a peretelui pentru %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the bot check could not be solved</source>
@@ -107696,6 +112174,22 @@ let gained = rho * (speeds - j * over);
         <translation>profilul de schiță al conturului nu a fost găsit: schița nu mai are profilul închis, este suprimată sau se află după marcajul din istoric</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>în incintă nu este aer</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>incinta nu are aer de rezolvat</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>incinta nu are exterior</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>incinta are prea multe unde staționare sub frecvența cea mai înaltă: alegeți una mai joasă</translation>
+    </message>
+    <message>
         <source>the box is empty</source>
         <translation>cutia este goală</translation>
     </message>
@@ -107720,6 +112214,10 @@ let gained = rho * (speeds - j * over);
         <translation>dinții îmbinării în dinți drepți (%1 mm) trebuie să fie mai lați decât dublul jocului</translation>
     </message>
     <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>incinta nu este etanșă în spatele %1: deschiderea are aproximativ %2 mm lățime în locul cel mai îngust</translation>
+    </message>
+    <message>
         <source>the box must be deeper than its front and back are thick</source>
         <translation>adâncimea cutiei trebuie să depășească grosimea cumulată a părții din față și din spate</translation>
     </message>
@@ -107730,6 +112228,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>caseta de încadrare a geometriei păstrate în fișier</translation>
+    </message>
+    <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>incinta cu aerul și pereții ei nu are soluție: verificați valorile ei</translation>
     </message>
     <message>
         <source>the box&apos;s %1 must be greater than zero, got %2</source>
@@ -107762,6 +112264,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box&apos;s turn is no rotation</source>
         <translation>rotirea cutiei nu este o rotație</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>pereții incintei nu au nicio față spre aerul din interior</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -108132,6 +112638,10 @@ let gained = rho * (speeds - j * over);
         <translation>linia mediană a unei fețe rotunde văzute din lateral se alege după începutul ori sfârșitul ei</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>centrele se află în același punct: alegeți Orizontal, Vertical sau o muchie pentru direcție</translation>
+    </message>
+    <message>
         <source>the chain branches at (%1, %2, %3): %4</source>
         <translation>lanțul se ramifică în (%1, %2, %3): %4</translation>
     </message>
@@ -108316,6 +112826,14 @@ let gained = rho * (speeds - j * over);
         <translation>verificarea geometriei unui corp</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>verificarea peretelui pentru fețe care se intersectează nu s-a încheiat; căutați-le cu Verificare geometrie</translation>
+    </message>
+    <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>coarda la vârful wingletului este zero sau prea scurtă pentru a fi modelată</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>lungimea coardei trebuie să fie mai mare decât zero. S-a primit %1</translation>
     </message>
@@ -108356,8 +112874,28 @@ let gained = rho * (speeds - j * over);
         <translation>fișierul ales nu a furnizat niciun rezultat pentru acesta</translation>
     </message>
     <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>fișierul ales nu este un model MitCad care poate fi citit</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>fișierul ales nu este o placă de circuit care poate fi citită</translation>
+    </message>
+    <message>
         <source>the chosen file is not there</source>
         <translation>fișierul ales lipsește</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>fișierul ales se află în afara proiectului, deci legătura nu ar fi urmată; mutați-l mai întâi în proiect</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>fișierul ales este chiar acest model: un model nu poate fi o componentă a lui însuși</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>fișierul ales este legat de acest model, astfel că modelul ar deveni o componentă a lui însuși</translation>
     </message>
     <message>
         <source>the chosen fixed panel is not a panel of %1</source>
@@ -108488,6 +113026,10 @@ let gained = rho * (speeds - j * over);
         <translation>jocul nu trebuie să fie negativ. S-a primit %1</translation>
     </message>
     <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>jocul unei baionete nu trebuie să fie negativ, iar peretele tecii ei trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the click is a pair of numbers</source>
         <translation>clicul este o pereche de numere</translation>
     </message>
@@ -108502,6 +113044,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>componenta clonei nu a fost creată</translation>
+    </message>
+    <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>profilul închis nu este un profil aerodinamic: are nevoie de un bord de atac rotund, de un bord de fugă care este un colț sau o muchie dreaptă scurtă și, între ele, de două suprafețe care nu se întorc</translation>
+    </message>
+    <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>spațiile închise ale incintei nu pot fi găsite: %1</translation>
     </message>
     <message>
         <source>the closest smooth curve is %1 off the path, more than the tolerance of %2: raise the tolerance or convert fewer pieces</source>
@@ -108528,16 +113078,12 @@ let gained = rho * (speeds - j * over);
         <translation>coeficientul de frecare nu trebuie să fie negativ</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>valoarea %1 pentru spirală trebuie să fie un unghi de cel puțin zero</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>bobina unei corecții a rezonanței are o rezistență mai mare decât poate avea întregul: alegeți o sârmă mai groasă</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>valoarea %1 pentru spirală trebuie să fie mai mare decât zero. S-a primit %2</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>valoarea %1 a bobinei trebuie să fie mai mică decât o rotație completă, pentru ca bobina să nu se suprapună peste ea însăși</translation>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>sârma bobinei pentru %1 trebuie să aibă grosimea de la 0,1 la 5 mm</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
@@ -108764,12 +113310,20 @@ let gained = rho * (speeds - j * over);
         <translation>componenta a dispărut</translation>
     </message>
     <message>
+        <source>the component is no Build part</source>
+        <translation>componenta nu este o piesă BUILD</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>componenta nu este un conector: nu aduce elemente de fixare</translation>
     </message>
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>componenta nu este un angrenaj și nu este poziționată în niciunul</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>componenta nu este un model legat; numai un model legat dintr-un fișier are un fișier de localizat</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -108860,6 +113414,10 @@ let gained = rho * (speeds - j * over);
         <translation>componentele SubD nu sunt în ordine</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>dosarele Origine ale componentelor</translation>
+    </message>
+    <message>
         <source>the composite curve has no pieces</source>
         <translation>curba compusă nu are segmente</translation>
     </message>
@@ -108870,6 +113428,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the computation was canceled</source>
         <translation>calculul a fost anulat</translation>
+    </message>
+    <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>calculatorul nu are fire de execuție libere pentru calcul</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>calculatorul are prea puțină memorie liberă pentru aerul din incintă</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>computerul are prea puțină memorie liberă pentru această analiză</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>computerul are prea puțină memorie liberă pentru această analiză: închideți alte programe sau stabiliți o valoare mai mare pentru Dimensiunea elementelor în Setări rețea</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>computerul are prea puțină memorie liberă pentru această analiză: închideți alte programe sau stabiliți o valoare mai mare pentru Dimensiunea voxelilor în Optimizare umplere</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>computerul are prea puțină memorie liberă pentru această analiză: închideți alte programe sau stabiliți o valoare mai mare pentru Dimensiunea voxelilor în Setări topologie</translation>
     </message>
     <message>
         <source>the condition of %1 cannot be worked out: %2</source>
@@ -108890,6 +113472,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cone fitted to the region has its tip inside the region; fit it in parts</source>
         <translation>conul ajustat la regiune are vârful în interiorul ei. Ajustați-l pe porțiuni</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>membrana are mai mult de %1 fețe</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>membrana difuzorului %1 nu mai este pe corpurile sale: selectați din nou fețele ei în Date difuzor</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -108968,12 +113558,28 @@ let gained = rho * (speeds - j * over);
         <translation>fața conică: %1</translation>
     </message>
     <message>
+        <source>the connection cannot be shown here</source>
+        <translation>îmbinarea nu poate fi afișată aici</translation>
+    </message>
+    <message>
         <source>the connection to the broker broke</source>
         <translation>conexiunea cu brokerul s-a întrerupt</translation>
     </message>
     <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>gaura îmbinării nu are pe ce să se sprijine</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>gaura îmbinării: %1</translation>
+    </message>
+    <message>
         <source>the connection&apos;s thread failed</source>
         <translation>filetul îmbinării nu a putut fi creat</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>îmbinarea: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -109180,6 +113786,10 @@ let gained = rho * (speeds - j * over);
         <translation>conversația salvată cu modelul a fost omisă: %1</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>corpurile de tip plasă convertite nu au putut fi ascunse: %1</translation>
+    </message>
+    <message>
         <source>the converted sheet has no shape</source>
         <translation>tabla convertită nu are formă</translation>
     </message>
@@ -109214,6 +113824,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the coordinates written as expressions would over-constrain the sketch: they take no freedom away, the others already fix all they constrain</source>
         <translation>coordonatele definite prin expresii ar supraconstrânge schița: ele nu elimină niciun grad de libertate, deoarece celelalte constrângeri fixează deja tot ce ar fixa acestea</translation>
+    </message>
+    <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>tăierea în șa nu spune unde stau elementele ei</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>tăierea în șa lasă un rost între ele, iar o sudură cere ca ele să se atingă</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>tăierea în șa nu lasă nimic din element</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>rostul tăierii în șa trebuie să fie zero sau pozitiv</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>capătul tăiat în șa nu poate fi desfășurat</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -109356,6 +113986,10 @@ let gained = rho * (speeds - j * over);
         <translation>copia și-a eliminat corpul</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>gaura centrală din %1 nu are dimensiunea necesară pentru filetul %2</translation>
+    </message>
+    <message>
         <source>the corner</source>
         <translation>colțul</translation>
     </message>
@@ -109406,6 +114040,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>raza la colț de %1 mm trebuie să fie mai mică decât jumătate din latura mai scurtă (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>raza colțurilor golurilor de ușurare trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the corner relief</source>
@@ -109600,6 +114238,18 @@ let gained = rho * (speeds - j * over);
         <translation>sunt necesare cel puțin două curbe transversale</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>crossoverul nu are niciun grup de difuzoare: adăugați mai întâi unul cu filtrele sale</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>crossoverul nu are niciun difuzor cu răspuns</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>crossoverul nu are nicio valoare de filtru de potrivit: adăugați un filtru sau permiteți modificarea unuia fixat</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>bombarea (%1) a fost omisă: suprafața de umplere trece doar prin buclă și punctele sale (o buclă plană este umplută în plan în ambele cazuri)</translation>
     </message>
@@ -109720,6 +114370,10 @@ let gained = rho * (speeds - j * over);
         <translation>curba nu există</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>curba nu are o valoare pentru fiecare dintre frecvențele sale</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>curba nu se află într-un singur plan (%1 este la %2 mm de planul care trece prin %3 și %4). O nervură sau o nervură de legătură se formează în planul curbei sale</translation>
     </message>
@@ -109742,6 +114396,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>curba are un colț pe care acest decalaj ar trebui să îl ocolească; decalați în schimb curba din care a fost creată</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>curba are o valoare care nu este un număr</translation>
     </message>
     <message>
         <source>the curve has more than %1 points</source>
@@ -109980,6 +114638,10 @@ let gained = rho * (speeds - j * over);
         <translation>curba s-ar termina unde începe</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>frecvențele curbei nu cresc de la o valoare mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
         <translation>tăietura păstrează pereții sculei în afara îndoiturilor, iar aceștia nu traversează grosimea tablei perpendicular pe material, deci tabla nu poate fi desfășurată; alegeți opțiunea Pereți perpendiculari pe tablă pentru a păstra corpul din tablă</translation>
     </message>
@@ -110204,6 +114866,10 @@ let gained = rho * (speeds - j * over);
         <translation>decuparea păstrează pereții sculei, care nu sunt perpendiculari pe material, deci tabla nu poate fi desfășurată; alegeți Pereți perpendiculari pe tablă pentru a o păstra ca tablă</translation>
     </message>
     <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>tăietura nu lasă nimic din element</translation>
+    </message>
+    <message>
         <source>the cut of %1 is not made: </source>
         <translation>tăierea elementului %1 nu este efectuată: </translation>
     </message>
@@ -110358,6 +115024,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cylindrical face has no size</source>
         <translation>fața cilindrică nu are dimensiuni</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>materialul fonoabsorbant %1 nu este printre corpurile studiului</translation>
     </message>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
@@ -110568,6 +115238,10 @@ let gained = rho * (speeds - j * over);
         <translation>înregistrarea de derivare nu a fost decodată</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>corpurile derivate nu au putut fi ascunse: %1</translation>
+    </message>
+    <message>
         <source>the design</source>
         <translation>modelul</translation>
     </message>
@@ -110614,6 +115288,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design has no %1 %2</source>
         <translation>modelul nu conține %1 %2</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>modelul nu mai are %1</translation>
     </message>
     <message>
         <source>the design has no Center of Mass marker</source>
@@ -110728,6 +115406,10 @@ let gained = rho * (speeds - j * over);
         <translation>modelul nu este încă salvat, deci proiecția nu se poate asocia cu ansamblul său</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>modelul nu este încă salvat, deci legăturile sale nu au un dosar de pornire; salvați mai întâi modelul</translation>
+    </message>
+    <message>
         <source>the design is not saved yet, so the link is not followed; save the design, then Update Link</source>
         <translation>modelul nu este încă salvat, deci legătura nu este urmărită. Salvați modelul, apoi folosiți Actualizați legătura</translation>
     </message>
@@ -110744,6 +115426,10 @@ let gained = rho * (speeds - j * over);
         <translation>modelul în sine nu se deplasează. Animați-i instanțele sau corpurile</translation>
     </message>
     <message>
+        <source>the design kept before that taken</source>
+        <translation>a fost preluat modelul păstrat înainte de acest pas</translation>
+    </message>
+    <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
         <translation>modelul are legături către alte fișiere. Modelele din bibliotecă își conțin piesele, așa că inserați-le ca niște copii</translation>
     </message>
@@ -110756,8 +115442,24 @@ let gained = rho * (speeds - j * over);
         <translation>modelul necesită textul său sau suma sha256</translation>
     </message>
     <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>modelul nu mai are piesa de bibliotecă din care este creat %1: atribuiți-i una cu piesa care ar trebui să fie</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>modelul are acum %1 de %2</translation>
+    </message>
+    <message>
         <source>the design of %1 cannot be read</source>
         <translation>modelul elementului %1 nu poate fi citit</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>modelul din fișierul ales nu a putut fi preluat</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>modelul nu plasează niciun solid %1</translation>
     </message>
     <message>
         <source>the design policy has no setting `%1`</source>
@@ -110818,6 +115520,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
         <translation>această versiune nu recunoaște modul de afișare a lungimilor din model. Lungimile sunt afișate ca numere zecimale</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>datele de difuzor ale modelului sunt deteriorate</translation>
     </message>
     <message>
         <source>the design&apos;s flow data are damaged</source>
@@ -110946,6 +115652,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the deviation: %1</source>
         <translation>abaterea: %1</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>diametrul și adâncimea știfturilor unei îmbinări trebuie să fie mai mari decât zero</translation>
     </message>
     <message>
         <source>the diameter is a length above 0</source>
@@ -111172,6 +115882,10 @@ let gained = rho * (speeds - j * over);
         <translation>distanța dintre curbe, altele decât linii, cercuri și arce</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>distanța dintre fețe trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the distance between the ribs must be greater than zero</source>
         <translation>distanța dintre nervuri trebuie să fie mai mare decât zero</translation>
     </message>
@@ -111190,6 +115904,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the distance of surrounding bodies is 0 mm or more</source>
         <translation>distanța corpurilor înconjurătoare este de cel puțin 0 mm</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>distanța directivității trebuie să fie pozitivă și de cel mult 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>distanța nivelului trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>distanța nivelului trebuie să fie pozitivă și de cel mult 1000 m</translation>
     </message>
     <message>
         <source>the distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -111544,12 +116270,32 @@ let gained = rho * (speeds - j * over);
         <translation>cota de referință (%1) nu măsoară nimic, astfel că toate cotele care o folosesc rămân fără valoare</translation>
     </message>
     <message>
+        <source>the driver data must be an object</source>
+        <translation>datele de difuzor trebuie să fie un obiect</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>datele de difuzor pentru %1 sunt cele ale modelului din care este făcut; se modifică numai acolo</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>datele de difuzor nu au fost păstrate</translation>
+    </message>
+    <message>
         <source>the driver does not lie between the lantern gear&apos;s discs along their axes: its teeth run into a disc</source>
         <translation>roata conducătoare nu se află între discurile roții cu bolțuri în direcția axelor lor, iar dinții lovesc unul dintre discuri</translation>
     </message>
     <message>
         <source>the driver must be no wider than the lantern gear&apos;s pins are long between its discs (%1 mm), got %2 mm</source>
         <translation>roata conducătoare nu poate fi mai lată decât lungimea bolțurilor dintre discurile roții cu bolțuri (%1 mm). Valoare primită: %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>valoarea %1 a difuzorului lipsește și nu rezultă din celelalte valori ale sale</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>valoarea %1 a difuzorului trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the driver&apos;s teeth are made for a lantern gear of %1 pins, the lantern gear has %2</source>
@@ -111574,6 +116320,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the driver&apos;s tips reach into the lantern gear&apos;s bore: the bore must be less than %1 mm across, got %2 mm</source>
         <translation>vârfurile dinților roții conducătoare pătrund în alezajul roții cu bolțuri. Alezajul trebuie să aibă diametrul sub %1 mm. Valoare primită: %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>valorile difuzorului trebuie să fie un obiect</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>difuzoarele nu au răspuns în intervalul țintei</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -111732,6 +116486,10 @@ let gained = rho * (speeds - j * over);
         <translation>muchia corespunde grosimii a %1 colțuri de panou</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>muchia pe care o folosește nu a fost găsită la recitirea modelului legat al elementului %1: alegeți din nou muchia</translation>
+    </message>
+    <message>
         <source>the edge its names fit, which another input of the item with another stored curve found too, lies %1 mm off its stored curve</source>
         <translation>muchia potrivită prin denumirile sale, găsită și de o altă intrare a elementului cu altă curbă stocată, se află la %1 mm de curba sa stocată</translation>
     </message>
@@ -111850,6 +116608,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the edge to extend up to is no longer there</source>
         <translation>muchia până la care se face prelungirea nu mai există</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>tăierea marginilor s-a modificat</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>tăierea marginilor trebuie să fie între 0 și 500 mm</translation>
     </message>
     <message>
         <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
@@ -112012,6 +116778,14 @@ let gained = rho * (speeds - j * over);
         <translation>grosimea capacului terminal trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>capătul nu ajunge la %1: măriți lungimea elementului</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>capătul nu ajunge la tot celălalt element: măriți lungimea elementului</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>capătul nu este găsit</translation>
     </message>
@@ -112034,6 +116808,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>marginea de capăt nu trebuie să fie negativă. S-a primit %1</translation>
+    </message>
+    <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>capătul elementului %1 nu este perpendicular: %2 are nevoie de un capăt perpendicular</translation>
     </message>
     <message>
         <source>the end of a center line is picked by its line alone</source>
@@ -112084,6 +116862,10 @@ let gained = rho * (speeds - j * over);
         <translation>sfârșitul curbelor nervurii merge acolo pe direcția nervurii și nu poate fi prelungit; rămâne unde este desenat</translation>
     </message>
     <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>profilul final al unui vârf de aripă se desenează într-o schiță din componenta aripii</translation>
+    </message>
+    <message>
         <source>the end profile&apos;s areas do not match the start&apos;s</source>
         <translation>ariile profilului de capăt nu corespund celor ale profilului de început</translation>
     </message>
@@ -112094,6 +116876,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end the item was attached to no longer exists; the node stays where it was</source>
         <translation>capătul la care era atașat elementul nu mai există. Nodul rămâne la poziția anterioară</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>pereții de capăt ai unei coji goale sunt mai groși decât tronsoanele pe care se află: folosiți pereți mai subțiri</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>pereții de capăt ai unei coji goale trebuie să fie mai groși decât zero</translation>
     </message>
     <message>
         <source>the end&apos;s plane has no normal</source>
@@ -112404,6 +117194,10 @@ let gained = rho * (speeds - j * over);
         <translation>fața nu poate fi desfășurată: este curbată %1 în două direcții%2. Materialul ar trebui întins și nu se poate obține un contur de debitare. Formați piesa prin presare, ambutisare prin rotire sau roluire cu roată englezească ori proiectați-o din porțiuni dezvoltate separat: plane, cilindrice sau conice</translation>
     </message>
     <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>fața nu poate primi această rază: fețele din jur nu îi permit să crească sau să se micșoreze atât</translation>
+    </message>
+    <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
         <translation>fața provine dintr-un text sau din muchia unei fețe, nu dintr-o curbă de schiță</translation>
     </message>
@@ -112504,6 +117298,10 @@ let gained = rho * (speeds - j * over);
         <translation>fața nu are nicio muchie dreaptă pe sau lângă o muchie dreaptă liberă a tablei, unde operația Muchii de îndoire ar putea realiza îmbinarea</translation>
     </message>
     <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>fața nu are două muchii drepte de la care să se măsoare</translation>
+    </message>
+    <message>
         <source>the face has too many parts</source>
         <translation>fața are prea multe porțiuni</translation>
     </message>
@@ -112554,6 +117352,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face is not cylindrical: a knurl goes on the round side of a shaft</source>
         <translation>fața nu este cilindrică: moletarea se aplică pe partea rotundă a unui arbore</translation>
+    </message>
+    <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>fața nu este cilindrică: selectați peretele unui alezaj sau al unui bosaj rotund</translation>
     </message>
     <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
@@ -112610,6 +117412,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face it stands on is</source>
         <translation>fața pe care stă este</translation>
+    </message>
+    <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>fața pe care o folosește nu a fost găsită la recitirea modelului legat al elementului %1: alegeți din nou fața</translation>
     </message>
     <message>
         <source>the face it wraps onto was not found on the stored bodies</source>
@@ -112742,10 +117548,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face to cut must be planar</source>
         <translation>fața de tăiat trebuie să fie plană</translation>
-    </message>
-    <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>fața a fost creată de %1 (%2), fără a fi definită printr-o cotă</translation>
     </message>
     <message>
         <source>the face width must be greater than zero</source>
@@ -112946,6 +117748,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
         <translation>fețele nu pot fi mutate: corpul reconstruit în jurul lor nu se închide (decalajul nucleului geometric lasă goluri între fețele corpului)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>fețele nu pot primi această distanță: fețele din jur nu îi permit celei de-a doua să se deplaseze acolo</translation>
     </message>
     <message>
         <source>the faces close on themselves and are opened at a seam to lie flat: the corner gap there must be above 0</source>
@@ -113476,12 +118282,20 @@ let gained = rho * (speeds - j * over);
         <translation>fișierul nu are containerul %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>fișierul nu are nicio curbă: are nevoie de câte o linie pentru două sau mai multe frecvențe</translation>
+    </message>
+    <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>fișierul nu are stilul de cotare „Standard”: a fost adăugat</translation>
     </message>
     <message>
         <source>the file has no drawing %1</source>
         <translation>fișierul nu are desenul %1</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>fișierul nu are valori de difuzor</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -113808,6 +118622,10 @@ let gained = rho * (speeds - j * over);
         <translation>fișierul nu indică nicio compresie cu care să poată fi citit</translation>
     </message>
     <message>
+        <source>the file needs a name</source>
+        <translation>fișierul are nevoie de un nume</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>fișierul pune la loc %1 instanțe acolo unde se aflau înainte de poziția capturată dinaintea elementului: o poziție capturată a elementului le plasează acolo</translation>
     </message>
@@ -113942,6 +118760,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file&apos;s history</source>
         <translation>istoricul fișierului</translation>
+    </message>
+    <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>istoricul fișierului nu indică nicio modificare produsă de această operație peste toleranța geometrică (%1 mm), lucru pe care definiția sa nu îl reproduce</translation>
     </message>
     <message>
         <source>the file&apos;s length unit is not one MitCad knows: millimeters assumed</source>
@@ -114136,6 +118958,10 @@ let gained = rho * (speeds - j * over);
         <translation>fantele pentru dinți separă placa %1; îngustați dinții sau lărgiți placa</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>primele %1 din %2 ale corpului: restrângeți cu %3, folosiți geometry: true pentru a vedea unde se află fiecare sau citiți mai departe cu offset și limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>prima și ultima selecție nu sunt paralele: alegeți direcția lanțului</translation>
     </message>
@@ -114230,6 +119056,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first version could not be recorded</source>
         <translation>prima versiune nu a putut fi înregistrată</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>jocul de montaj al unei baghete de bord nu trebuie să fie negativ</translation>
     </message>
     <message>
         <source>the fit of the path failed: %1</source>
@@ -114616,6 +119446,10 @@ let gained = rho * (speeds - j * over);
         <translation>curgerea necesită o direcție</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>rezistivitatea la curgere a unui material fonoabsorbant trebuie să fie pozitivă și de cel mult 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the flow&apos;s speed must be positive</source>
         <translation>viteza curgerii trebuie să fie pozitivă</translation>
     </message>
@@ -114652,6 +119486,10 @@ let gained = rho * (speeds - j * over);
         <translation>dosarul versiunii nu este gol</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>folderul pentru piesele aripii nu există: alegeți unul</translation>
+    </message>
+    <message>
         <source>the folder holds another MitCad Cloud project</source>
         <translation>dosarul conține alt proiect MitCad Cloud</translation>
     </message>
@@ -114666,6 +119504,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder to move is not a MitCad project</source>
         <translation>dosarul de mutat nu este un proiect MitCad</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>numele folderului nu poate fi citit ca text</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>ochii dosarelor</translation>
     </message>
     <message>
         <source>the folding of %1: %2</source>
@@ -114848,6 +119694,10 @@ let gained = rho * (speeds - j * over);
         <translation>cadrul nu are operații de grupat</translation>
     </message>
     <message>
+        <source>the frame has no members</source>
+        <translation>cadrul nu are elemente de structură</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>reperul nu are normală</translation>
     </message>
@@ -114886,6 +119736,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frame plane %1</source>
         <translation>planul reperului %1</translation>
+    </message>
+    <message>
+        <source>the frame plate has no plate</source>
+        <translation>placa de cadru nu are nicio placă</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>placa de cadru nu mai există</translation>
     </message>
     <message>
         <source>the frame rate (fps) must be a positive number of frames per second, not %1</source>
@@ -114944,12 +119802,32 @@ let gained = rho * (speeds - j * over);
         <translation>muchiile libere ale lui %1 alese nu sunt un punct pe o deschidere</translation>
     </message>
     <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>frecvențele măsurate (%1) trebuie să fie mai mari decât zero și să crească de la un punct la următorul</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>frecvența de la care se folosește curba măsurată (%1) trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>frecvența este mai joasă decât cea dinaintea ei</translation>
+    </message>
+    <message>
         <source>the frequency is outside the range of %1</source>
         <translation>frecvența este în afara intervalului %1</translation>
     </message>
     <message>
+        <source>the frequency must be above zero</source>
+        <translation>frecvența trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
         <translation>intervalul de frecvențe are nevoie de o frecvență minimă mai mare decât 0 și mai mică decât cea maximă</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>frecvența de acord trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -115122,6 +120000,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the geometry kernel did not return for %1 s on %2</source>
         <translation>nucleul geometric nu a returnat niciun rezultat timp de %1 s la prelucrarea %2</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>nucleul geometric nu a returnat niciun rezultat timp de %1 s la ultimii pași ai importului. Modelul este importat fără aceștia: pot lipsi nume, aspecte, stări de vizibilitate și foldere ale corpurilor și schițelor sale, precum și poziții din interiorul altor documente</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>nucleul geometric nu a returnat niciun rezultat timp de %1 s la rotirea modelului cu Z în sus. Modelul este importat în orientarea inițială</translation>
     </message>
     <message>
         <source>the geometry kernel does not measure shapes</source>
@@ -115312,6 +120198,10 @@ let gained = rho * (speeds - j * over);
         <translation>grupurile nu au secțiuni</translation>
     </message>
     <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>creșterea tranziției la butuc trebuie să fie de la 1 la 3 ori secțiunea</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>curba de ghidare a este repetată</translation>
     </message>
@@ -115350,6 +120240,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the guided point must not be the end of an arc: pick its center or a free point</source>
         <translation>punctul ghidat nu trebuie să fie capătul unui arc. Selectați centrul arcului sau un punct liber</translation>
+    </message>
+    <message>
+        <source>the gusset has no area</source>
+        <translation>guseul nu are suprafață</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>guseul este mai lung decât elementul lui: Latura %1 are %2 mm, iar elementul are %3 mm de la colț încolo</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>guseul stă lângă elemente: micșorați-i decalajul</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>laturile guseului trebuie să fie mai lungi decât zero</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>înălțimea vârfurilor guseului nu lasă nimic din muchia lui lungă</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>înălțimea vârfurilor guseului trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the gzip header at %1 is cut</source>
@@ -115480,14 +120394,6 @@ let gained = rho * (speeds - j * over);
         <translation>curba elicoidală necesită o rază sau o față cilindrică ori conică de la care să o preia</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>%1 pentru curba elicoidală trebuie să fie un număr finit, dar este %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>%1 pentru curba elicoidală trebuie să fie mai mare decât zero, dar este %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>axa curbei elicoidale nu are direcție</translation>
     </message>
@@ -115500,16 +120406,12 @@ let gained = rho * (speeds - j * over);
         <translation>elicea nu are axă</translation>
     </message>
     <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>elicea este prea lungă pentru acest profil: folosiți mai puține rotații</translation>
+    </message>
+    <message>
         <source>the helix path has no length</source>
         <translation>traiectoria elicoidală are lungime zero</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>%1 al elicei trebuie să fie un unghi de cel puțin zero, dar este %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>%1 al elicei trebuie să fie mai mare decât zero, dar este %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -115518,6 +120420,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the helix&apos;s axis has no length</source>
         <translation>axa elicei are lungime zero</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>sfârșitul plan al elicei trebuie să fie un unghi mai mare sau egal cu zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>tranziția la sfârșitul elicei trebuie să fie un unghi mai mare sau egal cu zero, dar este %1</translation>
     </message>
     <message>
         <source>the helix&apos;s gap between turns must not be negative</source>
@@ -115548,6 +120458,14 @@ let gained = rho * (speeds - j * over);
         <translation>înălțimea pe spiră a elicei</translation>
     </message>
     <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>începutul plan al elicei trebuie să fie un unghi mai mare sau egal cu zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>tranziția la începutul elicei trebuie să fie un unghi mai mare sau egal cu zero, dar este %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns</source>
         <translation>spirele elicei</translation>
     </message>
@@ -115564,8 +120482,28 @@ let gained = rho * (speeds - j * over);
         <translation>axa x a elicei este orientată de-a lungul axei elicei</translation>
     </message>
     <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>frecvența cea mai înaltă a aerului din interior trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>distanța la articulație a unei suprafețe de comandă trebuie să fie mai mare decât zero, iar jocul la capete nu trebuie să fie negativ</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>balamaua are %1 fante, mai multe decât cele %2 pe care le taie o Balama flexibilă: folosiți fante mai lungi, un pas al rândurilor mai mare sau o zonă mai mică</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>axa articulației unei suprafețe de comandă se află pe coardă, între bordul de atac și bordul de fugă</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>numărul de balamale din %1 trebuie să fie un număr întreg de la 1 la %2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>balamalele unei suprafețe de comandă nu încap una lângă alta: folosiți mai puține sau mai înguste</translation>
     </message>
     <message>
         <source>the history holds no feature that makes a body</source>
@@ -115644,12 +120582,12 @@ let gained = rho * (speeds - j * over);
         <translation>gaura nu are axă</translation>
     </message>
     <message>
-        <source>the hole has no position</source>
-        <translation>gaura nu are o poziție</translation>
+        <source>the hole has no outline</source>
+        <translation>gaura nu are contur</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>gaura trebuie modificată manual (%1)</translation>
+        <source>the hole has no position</source>
+        <translation>gaura nu are o poziție</translation>
     </message>
     <message>
         <source>the hole in a bend</source>
@@ -115670,10 +120608,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>gaura este geometrie selectată sau un reper de montare numit prin `frame`: indicați unul dintre ele</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>gaura nu întâlnește acolo niciun perete al lui %1: alegeți Prin profil sau o distanță</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -115800,6 +120734,10 @@ let gained = rho * (speeds - j * over);
         <translation>găurile nu pot fi listate: %1</translation>
     </message>
     <message>
+        <source>the holes need a diameter</source>
+        <translation>găurile au nevoie de un diametru</translation>
+    </message>
+    <message>
         <source>the holes of %1: %2</source>
         <translation>găurile din %1: %2</translation>
     </message>
@@ -115816,12 +120754,24 @@ let gained = rho * (speeds - j * over);
         <translation>găurile celor %1 piese se suprapun. Fiecare ocupă %2 mm de-a lungul feței, cu tot cu joc, iar centrele sunt la %3 mm distanță</translation>
     </message>
     <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>găurile se suprapun: folosiți mai puține sau mai mici</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>diametrul găurilor trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>cota de distanță orizontală se suprapune parțial cu celelalte. Încă elimină %1 grade de libertate</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes one degree of freedom</source>
         <translation>cota de distanță orizontală se suprapune parțial cu celelalte. Încă elimină un grad de libertate</translation>
+    </message>
+    <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Locaș: tăietura nu întâlnește componenta</translation>
     </message>
     <message>
         <source>the housing was made in no component of its own</source>
@@ -115840,8 +120790,32 @@ let gained = rho * (speeds - j * over);
         <translation>butucul acoperă găurile de ieșire. Diametrul său trebuie să fie mai mic decât %1 mm</translation>
     </message>
     <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>butucul taie pala în bucăți: folosiți un butuc mai mare sau o rădăcină mai mică</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>butucul este prea scurt pentru rădăcina palei: folosiți un butuc mai lung, o rădăcină mai mică sau un unghi mai mic în acel loc</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>butucul este prea scurt pentru racordarea de la rădăcinile palelor: folosiți o rază de racordare mai mică, un butuc mai lung sau o rădăcină mai mică</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>butucul trebuie să fie mai mic decât diametrul elicei</translation>
+    </message>
+    <message>
         <source>the hub must be wider than the bore</source>
         <translation>butucul trebuie să fie mai lat decât alezajul</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>diametrul butucului trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>lungimea butucului trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -115956,6 +120930,10 @@ let gained = rho * (speeds - j * over);
         <translation>impactul este mai rapid de 1000 m/s</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>importul înaintea primului său element; se execută din nou cu limita de timp depășită, fiecare element de modelare păstrându-și locul fără rezultat</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>importul înaintea primului său element; se execută din nou cu limita de timp depășită, fiecare element de modelare preluând corpurile din fișier</translation>
     </message>
@@ -116040,12 +121018,20 @@ let gained = rho * (speeds - j * over);
         <translation>importul ar da listei „%1” două dimensiuni cu denumirea %2; nu s-a importat nimic</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>ultimii pași ai importului au fost abandonați înainte de rotire</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>limita de memorie a importului</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>limita de timp a importului, de %1 s, a expirat înainte de citirea fișierului</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>limita de timp a importului, de %1 s, era depășită când acesta a rulat din nou: elementele sale de modelare și-au păstrat locul fără a fi încercate</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -116106,6 +121092,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the ink&apos;s level must be from 0 to 1</source>
         <translation>nivelul cernelii trebuie să fie între 0 și 1</translation>
+    </message>
+    <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>tăierea colțului interior este la fel de lungă ca latura guseului</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>tăierea colțului interior trebuie să fie zero sau pozitivă</translation>
     </message>
     <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
@@ -116178,6 +121172,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the internal teeth come to a point above the minor diameter</source>
         <translation>dinții interiori se întâlnesc în vârf deasupra diametrului mic</translation>
+    </message>
+    <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>intersecția țintei %1 și a sculelor %2 nu conține niciun solid: Intersecție necesită corpuri solide care se suprapun, iar corpurile de suprafață nu au volum (%3)</translation>
     </message>
     <message>
         <source>the inward profile offset makes a hole reach the face&apos;s outline from %1 mm on, which would open up or split the face: use a smaller offset</source>
@@ -116368,6 +121366,10 @@ let gained = rho * (speeds - j * over);
         <translation>schița %1 a feței îmbinate nu se află pe suprafața unui panou al tablei %2</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>din corpul unit cu %1 fețe lipsește %2</translation>
+    </message>
+    <message>
         <source>the joined wall %1 has no length</source>
         <translation>peretele îmbinat %1 nu are lungime</translation>
     </message>
@@ -116458,10 +121460,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the joint of %1 and %2 is stale: a section changed; set the joint again</source>
         <translation>îmbinarea dintre %1 și %2 nu mai corespunde geometriei deoarece o secțiune s-a schimbat. Definiți din nou îmbinarea</translation>
-    </message>
-    <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>îmbinarea lui %1 la capătul %2 nu mai corespunde geometriei. Nu mai există niciun profil de-a lungul liniei pe care o întâlnește</translation>
     </message>
     <message>
         <source>the joint of the motion is not in the design</source>
@@ -116564,6 +121562,10 @@ let gained = rho * (speeds - j * over);
         <translation>adâncimea îmbinărilor trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
+        <source>the joints&apos; eyes</source>
+        <translation>ochii articulațiilor</translation>
+    </message>
+    <message>
         <source>the junction at %1</source>
         <translation>ramificația de la %1</translation>
     </message>
@@ -116640,6 +121642,10 @@ let gained = rho * (speeds - j * over);
         <translation>raza îndoirii prin fante (%1 mm) este mai mică decât raza obținută cu rețeaua sa de fante (%2 mm). Apropiați sau lărgiți fantele</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>lățimea tăieturii s-a modificat</translation>
+    </message>
+    <message>
         <source>the kerf cuts need a %1</source>
         <translation>fantele de îndoire necesită o valoare pentru %1</translation>
     </message>
@@ -116678,6 +121684,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the kerf must be from 0 to 10 mm, got %1</source>
         <translation>lățimea tăieturii trebuie să fie între 0 și 10 mm. Valoare primită: %1</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>lățimea tăieturii trebuie să fie între 0 și 20 mm</translation>
     </message>
     <message>
         <source>the kerf must be zero or more, got %1</source>
@@ -116848,6 +121858,22 @@ let gained = rho * (speeds - j * over);
         <translation>calajul ultimului tronson și rotația vârfului aripii trebuie să fie împreună sub 90 de grade în ambele sensuri: dincolo de această valoare, capătul este inversat</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>ultima secțiune este la %1 mm; vârful începe la %2 mm de axă</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>ultima secțiune se află în vârf: folosiți un vârf mai scurt sau mutați secțiunea spre interior</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>ultima secțiune se află în afara diametrului elicei</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>ultimele două secțiuni sunt prea apropiate la capătul palei: mutați-o spre interior pe cea interioară</translation>
+    </message>
+    <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
         <translation>ultima versiune nu conține %1%2 în forma din dosar, deci ștergerea ar duce la pierderea datelor. Salvați mai întâi o versiune sau folosiți ștergerea forțată</translation>
     </message>
@@ -116880,12 +121906,24 @@ let gained = rho * (speeds - j * over);
         <translation>jocul minim dorit trebuie să fie zero sau mai mare</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>adâncimea minimă din %1 nu trebuie să fie negativă</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>lățimile minime ale marginii și ale inimii la golurile de ușurare trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>jocul minim</translation>
     </message>
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>jocul minim admis este mai mare decât cel maxim</translation>
+    </message>
+    <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>lamelele unei balamale sunt prea scurte pentru bolțul ei: folosiți lamele mai lungi sau un bolț mai subțire</translation>
     </message>
     <message>
         <source>the length %1 mm is longer than the part&apos;s longest, %2 mm</source>
@@ -116936,8 +121974,24 @@ let gained = rho * (speeds - j * over);
         <translation>lungimea trebuie să fie mai mare decât 0</translation>
     </message>
     <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>lungimea pentru %1 nu urmează %2 așa cum ar trebui: acordul nu a fost atins</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>lungimea pentru %1 este introdusă în studiu și nu urmează modelul: eliminați-o mai întâi</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>lungimea pentru %1 trebuie să fie pozitivă</translation>
+    </message>
+    <message>
         <source>the length of a curve other than a line or an arc</source>
         <translation>lungimea unei curbe care nu este nici dreaptă, nici arc</translation>
+    </message>
+    <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>lungimea tranziției la butuc trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the length parameter is missing</source>
@@ -116980,8 +122034,20 @@ let gained = rho * (speeds - j * over);
         <translation>lecția nu se află în acel curs</translation>
     </message>
     <message>
+        <source>the level cut does not meet the member</source>
+        <translation>tăietura de nivelare nu întâlnește elementul</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>nivelul are nevoie de o distanță mai mare decât zero, iar aerul de o pierdere de zero sau mai mare</translation>
+    </message>
+    <message>
         <source>the library %1 has not been fetched here</source>
         <translation>biblioteca %1 nu a fost preluată aici</translation>
+    </message>
+    <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>biblioteca %1 nu enumeră nicio îmbinare %2</translation>
     </message>
     <message>
         <source>the library has a flex type of that id already</source>
@@ -117026,6 +122092,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>biblioteca nu mai are aceste reguli pentru tablă</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>piesa de bibliotecă din care este creat %1 nu are o lungime la care să fie tăiată</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>piesa de bibliotecă din care este creat %1 nu este un panou</translation>
     </message>
     <message>
         <source>the library resolver cannot read texture %1 of %2</source>
@@ -117160,6 +122234,10 @@ let gained = rho * (speeds - j * over);
         <translation>linia muchiei nu a putut fi construită</translation>
     </message>
     <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>linia sau muchia se află în altă componentă decât locul în care a fost selectată: selectați-o din nou acolo unde o afișează modelul</translation>
+    </message>
+    <message>
         <source>the line or the circle it was picked on is gone</source>
         <translation>linia sau cercul pe care a fost selectat nu mai există</translation>
     </message>
@@ -117276,6 +122354,14 @@ let gained = rho * (speeds - j * over);
         <translation>legătura geometriei selectate nu se comută aici. Curbele de secțiune, conturul feței unei schițe și geometria văzută într-o poziție salvată își păstrează legăturile</translation>
     </message>
     <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>modelul legat se află în afara proiectului, deci numele lui nu poate fi citit; mutați-i mai întâi fișierul în proiect</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>fișierul modelului legat nu poate fi citit, deci componenta își păstrează numele</translation>
+    </message>
+    <message>
         <source>the linked drawing view</source>
         <translation>vederea desenului conectat</translation>
     </message>
@@ -117330,6 +122416,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the listed regions&apos; other bodies crossed</source>
         <translation>celelalte corpuri ale regiunilor indicate intersectate</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>distanța de ascultare trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the live events stopped: %1</source>
@@ -117404,6 +122494,46 @@ let gained = rho * (speeds - j * over);
         <translation>curbele buclei, tăiate aproape de un capăt</translation>
     </message>
     <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>pierderile unei camere trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>pierderile unui port trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>boxa nu are niciun difuzor</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>boxa nu are nicio față pe partea rezolvată a simetriei sale</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>boxa nu are suprafață exterioară</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>boxa trece prin peretele sau podeaua lângă care stă</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>circuitul boxei nu are soluție: verificați valorile sale</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>fața boxei și direcția în sus trebuie să fie două direcții diferite</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>valorile boxei nu pot fi citite: %1</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>impedanța minimă trebuie să fie pozitivă</translation>
+    </message>
+    <message>
         <source>the lowest infill with the fewest wall loops already holds, so the print settings and not the loads decide: allow less infill or fewer wall loops for a lighter print</source>
         <translation>umplerea minimă cu cele mai puține contururi de perete rezistă deja, deci decid setările de imprimare, nu sarcinile: admiteți o umplere mai mică sau mai puține contururi de perete pentru o imprimare mai ușoară</translation>
     </message>
@@ -117414,6 +122544,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the machine has %1 tools already</source>
         <translation>mașina are deja %1 scule</translation>
+    </message>
+    <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>adaosul de prelucrare al unei baghete de bord nu trebuie să fie negativ</translation>
     </message>
     <message>
         <source>the magnetic mode needs at least two `points`</source>
@@ -117648,6 +122782,22 @@ let gained = rho * (speeds - j * over);
         <translation>lungimea maximă a muchiei trebuie să fie mai mare decât zero (sau 0 pentru nicio limită)</translation>
     </message>
     <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>curba măsurată (%1) are mai mult de %2 puncte</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>curba măsurată (%1) are nevoie de cel puțin două puncte</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>curba măsurată (%1) are nevoie de punctele sale: frecvență, valoare și fază</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>curba măsurată nu ajunge la frecvența de la care trebuie folosită</translation>
+    </message>
+    <message>
         <source>the measured fold gives no bend allowance: a 90 degree fold of %1 mm with an inside radius of %2 mm must develop to more than 0 mm</source>
         <translation>îndoirea măsurată nu dă un adaos la îndoire: o îndoire de 90 de grade la %1 mm, cu o rază interioară de %2 mm, trebuie să se desfășoare pe mai mult de 0 mm</translation>
     </message>
@@ -117680,6 +122830,10 @@ let gained = rho * (speeds - j * over);
         <translation>elementul pe care se așază nu are lungime</translation>
     </message>
     <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>elementul este prea înclinat față de nivelul plăcii</translation>
+    </message>
+    <message>
         <source>the member on a line did not come in: %1</source>
         <translation>elementul de pe o linie nu a fost importat: %1</translation>
     </message>
@@ -117708,6 +122862,18 @@ let gained = rho * (speeds - j * over);
         <translation>îmbinarea elementului a dispărut</translation>
     </message>
     <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>elementele nu sunt în linie: o eclisă stă peste două care sunt</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>elementele nu se întâlnesc: un guseu stă în colțul lor</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>elementele nu se întâlnesc: o eclisă stă peste îmbinarea lor</translation>
+    </message>
+    <message>
         <source>the members its points are in meet: nothing is left between them</source>
         <translation>elementele care conțin punctele sale se întâlnesc: nu mai rămâne nimic între ele</translation>
     </message>
@@ -117716,8 +122882,8 @@ let gained = rho * (speeds - j * over);
         <translation>elementele lui %1 se editează împreună în piesa și dimensiunea lor: editați `%2` pe un element</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>elementele lui %1 se întind de-a lungul aceleiași axe: nu există %2 acolo</translation>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>elementele sunt în linie: nu există un colț pentru un guseu</translation>
     </message>
     <message>
         <source>the members&apos; turn is fixed at its value now (it follows no parameter)</source>
@@ -117730,6 +122896,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the memory the system has left without swap</source>
         <translation>memoria rămasă în sistem fără swap</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>aspectele corpurilor de tip plasă: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -118160,6 +123330,10 @@ let gained = rho * (speeds - j * over);
         <translation>modelul nu încape în memoria GPU-ului: dezactivați GPU-ul pentru simulare în Preferințe pentru a rezolva pe CPU</translation>
     </message>
     <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>modelul nu are o valoare pentru fiecare frecvență</translation>
+    </message>
+    <message>
         <source>the model fits neither in the GPU&apos;s memory nor in the computer&apos;s free memory</source>
         <translation>modelul nu încape nici în memoria GPU-ului, nici în memoria liberă a computerului</translation>
     </message>
@@ -118352,6 +123526,14 @@ let gained = rho * (speeds - j * over);
         <translation>componenta montată nu are nicio instanță de copiat</translation>
     </message>
     <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>gura pentru %1 nu poate fi închisă: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>gura pentru %1: %2</translation>
+    </message>
+    <message>
         <source>the move</source>
         <translation>deplasarea</translation>
     </message>
@@ -118512,6 +123694,10 @@ let gained = rho * (speeds - j * over);
         <translation>formula numelui este goală</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>cea mai îngustă fâșie pentru care se avertizează nu poate fi negativă</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>unghiul de conicitate care îngustează închide profilul, sau o parte a lui, la %1 mm de-a lungul traseului față de profil, înainte de sfârșitul măturării; apropiați Unghiul de conicitate de zero sau scurtați traseul</translation>
     </message>
@@ -118624,8 +123810,20 @@ let gained = rho * (speeds - j * over);
         <translation>noul corp de tip plasă: %1</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>piesa nouă nu are un element %1 care să țină locul celui din piesa veche. Acesta rămâne marcat ca rupt până când i se atribuie altă geometrie</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>piesa nouă nu are reperul de montare %1</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>piesa nouă nu are un reper de montare %1; locul său este luat de reperul de montare %2, asociat după ordine: verificați că este cel corect</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>piesa nouă nu are un reper de montare pentru %1; rămâne marcat ca rupt până când primește altă geometrie</translation>
     </message>
     <message>
         <source>the new value</source>
@@ -118650,6 +123848,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>noua valoare ar supraconstrânge schița: nu elimină niciun grad de libertate, deoarece celelalte constrângeri fixează deja tot ce afectează</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>operația de componentă nouă</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -118692,6 +123894,14 @@ let gained = rho * (speeds - j * over);
         <translation>numărul de vecini pentru calculul normalelor trebuie să fie între 3 și %1, dar este %2</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>nasul sau coada din %1 își schimbă tipul de-a lungul anvergurii: modificați puțin grosimea, partea din coardă sau tronsoanele</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Crestătură: tăietura nu întâlnește componenta</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>selecția pentru notă nu are un punct de indicat. Selectați locul unde trebuie să indice săgeata</translation>
     </message>
@@ -118714,6 +123924,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
         <translation>atribuirile duzelor de pe platforme (o bibliotecă nu păstrează platforme: importați în model pentru a le folosi)</translation>
+    </message>
+    <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>numărul de pale trebuie să fie un număr întreg de la 1 la %1</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -118750,6 +123964,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>numerotarea parametrilor este deteriorată</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>numerele acestui vârf de aripă sunt cunoscute după crearea aripii: curbele lui de ghidare nu sunt nici curbe de schiță, nici muchii cu nume</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -119308,6 +124526,10 @@ let gained = rho * (speeds - j * over);
         <translation>golul traversează planul de simetrie: eliminați simetria pentru a umple golul</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>golul pentru o suprafață de comandă</translation>
+    </message>
+    <message>
         <source>the opening of an open edge names the faces it runs along</source>
         <translation>deschiderea unei muchii deschise numește fețele de-a lungul cărora merge</translation>
     </message>
@@ -119416,6 +124638,10 @@ let gained = rho * (speeds - j * over);
         <translation>celălalt document nu are istoric, iar %1 dintre corpurile sale stocate au o entitate cu aceste nume: cele %2 poziții ale lor au fost păstrate pentru instanță</translation>
     </message>
     <message>
+        <source>the other member has no outline</source>
+        <translation>celălalt element nu are contur</translation>
+    </message>
+    <message>
         <source>the other part is not made from a library part</source>
         <translation>cealaltă piesă nu a fost creată dintr-o piesă de bibliotecă</translation>
     </message>
@@ -119436,6 +124662,22 @@ let gained = rho * (speeds - j * over);
         <translation>diametrul exterior al inelului exterior trebuie să fie mai mare decât diametrul arborelui pe care rulează</translation>
     </message>
     <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>suprafața exterioară are un colț care nu se află nicăieri</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>suprafața exterioară are un triunghi cu un colț care nu există</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>suprafața exterioară are un triunghi fără grup</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>suprafața exterioară are un triunghi fără arie</translation>
+    </message>
+    <message>
         <source>the outliers by radius must use from 1 to %1 neighbors, got %2</source>
         <translation>detectarea valorilor aberante în funcție de rază trebuie să folosească între 1 și %1 vecini. S-au primit %2</translation>
     </message>
@@ -119446,6 +124688,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the outline branches and has more than two loose ends, so one line cannot close it: join its ends with Join Open Ends or draw the lines</source>
         <translation>conturul se ramifică și are mai mult de două capete libere, așa că o linie nu îl poate închide: uniți-i capetele cu Unire capete deschise sau desenați liniile</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>conturul nu poate fi mărit cu %1 mm: %2</translation>
     </message>
     <message>
         <source>the outline given is not that of text t%1</source>
@@ -119532,8 +124778,24 @@ let gained = rho * (speeds - j * over);
         <translation>diametrul știfturilor de ieșire trebuie să fie mai mare decât zero, dar s-a primit %1</translation>
     </message>
     <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>exteriorul incintei nu poate fi creat: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>rețeaua exteriorului incintei nu a putut fi generată: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>exteriorul incintei: %1</translation>
+    </message>
+    <message>
         <source>the overhang angle must be from 0 to 90 degrees, got %1</source>
         <translation>unghiul zonei în consolă trebuie să fie între 0 și 90 de grade. Valoare primită: %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>depășirea este o singură valoare sau câte una pentru fiecare latură</translation>
     </message>
     <message>
         <source>the overlap of the bodies could not be computed, so it cannot be accepted</source>
@@ -119550,6 +124812,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the overlay of %1 leaves %2 pieces of the rebuilt sheet</source>
         <translation>suprapunerea elementului %1 lasă %2 fragmente din tabla reconstruită</translation>
+    </message>
+    <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>aspectele suprascrierilor: %1</translation>
     </message>
     <message>
         <source>the owner</source>
@@ -119644,6 +124910,10 @@ let gained = rho * (speeds - j * over);
         <translation>panoul nu a fost plasat printr-o îmbinare și nu se poate prelungi</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>piesele îmbinării de panouri nu mai sunt așezate așa cum le așază Fabricație</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>panoul unei fețe nu conține material dintr-un corp</translation>
     </message>
@@ -119660,6 +124930,14 @@ let gained = rho * (speeds - j * over);
         <translation>grosimea panoului trebuie să fie mai mare decât zero. Valoare primită: %1</translation>
     </message>
     <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>tronsonul “%1” se curbează prea brusc pentru a trece în următorul fără muchie: folosiți o diferență mai mică între stații sau o anvergură mai mare ori setați trecerea la frângere</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>tronsonul “%1” are o distribuție eliptică a corzii, care îi dă un traseu propriu: faceți-i coarda liniară sau setați trecerea spre el la frângere</translation>
+    </message>
+    <message>
         <source>the panel&apos;s %1 does not set its size along the joint</source>
         <translation>valoarea %1 a panoului nu îi stabilește dimensiunea de-a lungul îmbinării</translation>
     </message>
@@ -119670,6 +124948,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel&apos;s edge does not meet the other part: place the edge on the other part&apos;s face</source>
         <translation>muchia panoului nu întâlnește cealaltă piesă. Așezați muchia pe fața celeilalte piese</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>muchia panoului nu se mai află în îmbinare: puneți panoul la loc sau ștergeți-l</translation>
     </message>
     <message>
         <source>the panel&apos;s sheet has no shape</source>
@@ -119768,6 +125050,10 @@ let gained = rho * (speeds - j * over);
         <translation>parametrul de pe un decalaj trebuie să fie finit, cu limita inferioară a intervalului specificată prima</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>istoricul parametric nu este păstrat: piesele unui ansamblu sunt importate sub formă de corpuri stocate, iar istoricul lor de modelare nu este citit</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>piesa și ținta trebuie să se poată deplasa independent în acest ansamblu</translation>
     </message>
@@ -119788,10 +125074,6 @@ let gained = rho * (speeds - j * over);
         <translation>piesa nu are istoric de modelare</translation>
     </message>
     <message>
-        <source>the part has no end B to measure from</source>
-        <translation>piesa nu are un capăt B de la care să se măsoare</translation>
-    </message>
-    <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
         <translation>piesa nu are capete plate transversale pe direcția suprafeței</translation>
     </message>
@@ -119802,6 +125084,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>piesa nu are lungime din care să se determine capătul porțiunii libere</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>piesa nu are lungime de la care să se măsoare din capătul B</translation>
     </message>
     <message>
         <source>the part has no solid body to make a pocket</source>
@@ -120096,6 +125382,10 @@ let gained = rho * (speeds - j * over);
         <translation>traseul nu are lungime</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>traseul are prea multe spire pentru acest profil: scurtați traseul sau dați-i mai puține spire</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>traiectoria se află în schița profilului: traiectoria trebuie să fie într-o schiță perpendiculară pe cea a profilului</translation>
     </message>
@@ -120118,6 +125408,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>traiectoria necesită cel puțin o linie sau un arc de schiță</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>calea fișierului ales nu poate fi citită</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -120600,8 +125894,16 @@ let gained = rho * (speeds - j * over);
         <translation>imaginea nu a putut fi salvată: %1</translation>
     </message>
     <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>imaginea merge de la peste zero până la cel mult 100 m în jurul incintei</translation>
+    </message>
+    <message>
         <source>the picture is larger than MitCad takes</source>
         <translation>imaginea depășește dimensiunea acceptată de MitCad</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>imaginea are nevoie de o frecvență</translation>
     </message>
     <message>
         <source>the pictures inside the title block&apos;s SVG images are left out of the %1 file</source>
@@ -120794,6 +126096,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>poziționarea unui corp de tip plasă cu versiunea clasei %1 nu a fost citită</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>plasarea aripii de care este legată nu mai există</translation>
     </message>
     <message>
         <source>the placement of this design the projection was made in is no longer in the assembly</source>
@@ -121106,6 +126412,46 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the plate %1 is listed twice</source>
         <translation>placa %1 apare de două ori în listă</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>tăietura pentru placă nu spune unde stă elementul ei</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>placa nu spune unde stă elementul ei</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>placa nu spune unde stă celălalt element al ei</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>placa nu are dimensiune: dați-i o lățime și o adâncime</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>placa nu are o astfel de gaură</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>placa nu este pe acest element</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>%1 (placă): valoarea trebuie să fie zero sau pozitivă</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>nivelarea plăcii nu are direcție</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>grosimea plăcii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>cele două elemente ale plăcii sunt unul și același</translation>
     </message>
     <message>
         <source>the plates do not meet: plates at an angle are joined where they overlap at their              edge; draw each to the outside of the joint</source>
@@ -121520,6 +126866,18 @@ let gained = rho * (speeds - j * over);
         <translation>portul este un număr între 1 și 65535</translation>
     </message>
     <message>
+        <source>the port to tune is not there</source>
+        <translation>portul de acordat nu există</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>la acea frecvență portului nu i-ar mai rămâne lungime: dați-i o deschidere mai mare sau acordați mai jos</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>la acea frecvență porturilor nu le-ar mai rămâne lungime: dați-le deschideri mai mari sau acordați mai jos</translation>
+    </message>
+    <message>
         <source>the pose is not finite</source>
         <translation>poziționarea nu este finită</translation>
     </message>
@@ -121812,6 +127170,10 @@ let gained = rho * (speeds - j * over);
         <translation>profilul nu are regiune</translation>
     </message>
     <message>
+        <source>the profile is gone</source>
+        <translation>profilul nu mai există</translation>
+    </message>
+    <message>
         <source>the profile is not a closed loop</source>
         <translation>profilul nu este o buclă închisă</translation>
     </message>
@@ -121916,6 +127278,14 @@ let gained = rho * (speeds - j * over);
         <translation>profilul se întoarce peste el însuși acolo unde se întâlnesc două dintre liniile sale</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>profilul al cărui capăt îl întâlnește pe celălalt nu are gaură centrală</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>gaura centrală a profilului nu are dimensiunea necesară pentru filetul său</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>curbele profilului</translation>
     </message>
@@ -121968,6 +127338,10 @@ let gained = rho * (speeds - j * over);
         <translation>rotația profilului în jurul traseului urmează traseul, fără a păstra direcția fixă din fișier</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>profilurile sunt deja îmbinate acolo: înlocuiți îmbinarea</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>profilurile conform datelor decodate</translation>
     </message>
@@ -121986,6 +127360,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles do not match: the %1 of %2 and %3 differ</source>
         <translation>profilurile nu corespund: %1 diferă între %2 și %3</translation>
+    </message>
+    <message>
+        <source>the profiles do not meet there</source>
+        <translation>profilurile nu se întâlnesc acolo</translation>
     </message>
     <message>
         <source>the profiles enclose no area to cut slits in</source>
@@ -122032,12 +127410,24 @@ let gained = rho * (speeds - j * over);
         <translation>profilurile trebuie să provină din aceeași schiță</translation>
     </message>
     <message>
+        <source>the profiles no longer meet there</source>
+        <translation>profilurile nu se mai întâlnesc acolo</translation>
+    </message>
+    <message>
         <source>the profiles of %1 sketches as one profile of their curves</source>
         <translation>profilurile din %1 schițe tratate ca un singur profil format din curbele lor</translation>
     </message>
     <message>
         <source>the profiles of one sketch must be picked at one place of the design</source>
         <translation>profilurile din aceeași schiță trebuie selectate din aceeași poziție în model</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>profilurile ultimei stații a aripii și ale vârfului wingletului sunt prea diferite: suprafețele wingletului se încrucișează între ele</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>profilurile ultimei stații a aripii și ale capătului vârfului aripii sunt prea diferite: suprafețele vârfului se încrucișează între ele</translation>
     </message>
     <message>
         <source>the profiles&apos; directions do not match up at their ends</source>
@@ -122524,6 +127914,30 @@ let gained = rho * (speeds - j * over);
         <translation>dovezile topologiei rețetei muchiei numesc muchii diferite</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>elicea nu are secțiuni</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>elicea nu are o astfel de secțiune</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>axa elicei nu are direcție</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>diametrul elicei trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>pasul elicei trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>interogarea propeller_blade are nevoie de uid-ul operației</translation>
+    </message>
+    <message>
         <source>the properties of %1 are not known at %2 °C</source>
         <translation>proprietățile pentru %1 nu sunt cunoscute la %2 °C</translation>
     </message>
@@ -122700,6 +128114,34 @@ let gained = rho * (speeds - j * over);
         <translation>jocul radial de %1 mm nu mai lasă miez pentru filetul exterior (diametrul mic: %2 mm)</translation>
     </message>
     <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>radiația la %1 Hz nu a convers (reziduu relativ %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>radiația merge de la %1 Hz sau mai mult până la %2 Hz sau mai puțin</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>radiația nu are nicio frecvență</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>radiația nu are soluție pe această suprafață exterioară</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>radiația are nevoie de %1 MiB de memorie și pot fi folosiți %2 MiB: alegeți o frecvență maximă mai joasă</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>radiația are nevoie de o toleranță între 0 și 0,1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>suprafața radiației nu corespunde presiunilor ei</translation>
+    </message>
+    <message>
         <source>the radii at the two marked corners overlap: their arcs together need more than the straight segment between them; give smaller radii</source>
         <translation>razele de la cele două colțuri marcate se suprapun: arcele lor necesită împreună mai mult decât segmentul drept dintre ele; dați raze mai mici</translation>
     </message>
@@ -122740,8 +128182,16 @@ let gained = rho * (speeds - j * over);
         <translation>limita razei trebuie să fie mai mare decât zero, dar s-a primit %1</translation>
     </message>
     <message>
+        <source>the radius must be greater than zero</source>
+        <translation>raza trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
         <source>the radius must be positive, got %1</source>
         <translation>raza trebuie să fie pozitivă. S-a primit %1</translation>
+    </message>
+    <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>raza trebuie să se afle pe pală, între butuc și începutul vârfului ei</translation>
     </message>
     <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -122754,6 +128204,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the radius step must be finite</source>
         <translation>pasul razei trebuie să fie finit</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>coarda finală a vârfului în săgeată trebuie să fie între 5 % și 100 % din coarda cu care începe</translation>
     </message>
     <message>
         <source>the range is empty or reversed: its end (%1) must be greater than its start (%2)</source>
@@ -122778,6 +128232,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the range of the motion is not finite</source>
         <translation>intervalul mișcării nu este finit</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>intervalul țintei trebuie să înceapă peste zero și să se termine mai sus</translation>
     </message>
     <message>
         <source>the ratio must be a number other than zero, not %1</source>
@@ -123316,6 +128774,14 @@ let gained = rho * (speeds - j * over);
         <translation>rezoluția este goală</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>peretele reazemului (%1 mm) depășește grosimea maximă a peretelui pentru %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>peretele reazemului (%1 mm) este sub grosimea minimă a peretelui pentru %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>peretele reazemului (%1 mm) trebuie să fie mai subțire decât jumătate din lățimea lui (%2 mm)</translation>
     </message>
@@ -123354,6 +128820,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the results are not of a vibration study</source>
         <translation>rezultatele nu sunt ale unui studiu de vibrații</translation>
+    </message>
+    <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>fișierul cu rezultate pentru %1 este deteriorat</translation>
     </message>
     <message>
         <source>the revolve angle must be greater than zero, got %1</source>
@@ -123446,6 +128916,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rip</source>
         <translation>despicarea</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Tăiere longitudinală: tăietura nu întâlnește componenta</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Tăiere longitudinală: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Tăiere longitudinală: tăietura nu mai lasă nimic din componentă</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Tăiere longitudinală: %1</translation>
     </message>
     <message>
         <source>the rip does not cross the material of the face</source>
@@ -123684,6 +129170,10 @@ let gained = rho * (speeds - j * over);
         <translation>fața rotunjită nu este vizibilă lateral de pe acea parte a axei sale</translation>
     </message>
     <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>vârful rotunjit este prea lung pentru coarda din acel loc: lungimea lui trebuie să fie mai mică decât jumătate din coardă sau folosiți un vârf eliptic</translation>
+    </message>
+    <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
         <translation>rotunjirea este păstrată ca în corpurile stocate în fișierul importat, deși nu se închide curat</translation>
     </message>
@@ -123908,6 +129398,18 @@ let gained = rho * (speeds - j * over);
         <translation>forma salvată a unei piese asociate: %1</translation>
     </message>
     <message>
+        <source>the saw plan has not been computed</source>
+        <translation>planul de debitare nu a fost calculat</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>planul de debitare ar necesita mai mult de %1 foi</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>foile planului de debitare nu corespund componentelor sale</translation>
+    </message>
+    <message>
         <source>the scale</source>
         <translation>scalarea</translation>
     </message>
@@ -124028,8 +129530,16 @@ let gained = rho * (speeds - j * over);
         <translation>îmbinările segmentelor elicei sunt decalate cu o șesime de rotație</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>căutarea necesită un pas mai mare decât zero și o ultimă valoare care să nu fie mai mică decât prima</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>ordinea de căutare pentru „xlookup” (al șaselea argument)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>căutarea încearcă cel mult %1 valori: alegeți un pas mai mare</translation>
     </message>
     <message>
         <source>the search was stopped</source>
@@ -124300,6 +129810,10 @@ let gained = rho * (speeds - j * over);
         <translation>segmentul nu ar avea lungime: capătul său este la cel mult %1 mm de început</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>curbele selectate nu delimitează nicio zonă</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>muchia selectată nu aparține cuștii de control</translation>
     </message>
@@ -124488,10 +130002,6 @@ let gained = rho * (speeds - j * over);
         <translation>arborele a fost ajustat la filet: %1</translation>
     </message>
     <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>arborele trebuie modificat manual (%1)</translation>
-    </message>
-    <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
         <translation>arborele are un diametru mai mic decât diametrul mare de %1 mm al canelurii</translation>
     </message>
@@ -124606,6 +130116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sharp edge angle</source>
         <translation>unghiul muchiei ascuțite</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>foaia</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -124800,6 +130314,10 @@ let gained = rho * (speeds - j * over);
         <translation>grosimea tablei trebuie să fie mai mare decât zero, dar s-a primit %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>dimensiunea foilor s-a modificat</translation>
+    </message>
+    <message>
         <source>the shelf-pin rows of the casework</source>
         <translation>rândurile de știfturi pentru rafturile corpului de mobilier</translation>
     </message>
@@ -124912,6 +130430,14 @@ let gained = rho * (speeds - j * over);
         <translation>simularea face între %1 și %2 ansambluri, s-au primit %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>studiul de simulare %1 are alte setări</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>studiul de simulare %1: %2</translation>
+    </message>
+    <message>
         <source>the size %1 does not fit the thread&apos;s diameter and pitch</source>
         <translation>dimensiunea %1 nu se potrivește diametrului și pasului filetului</translation>
     </message>
@@ -124952,6 +130478,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>dimensiunea pe pas trebuie să fie mai mare de 0 %, astfel că repetarea nu creează copii</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>dimensiunile unei baionete trebuie să fie mai mari decât zero, iar peretele ei mai mic decât jumătate din ele</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>dimensiunile unei baghete de bord trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>dimensiunile balamalelor trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>dimensiunile golurilor de ușurare trebuie să fie mai mari decât zero</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>dimensiunile balamalelor din %1 trebuie să fie mai mari decât zero</translation>
     </message>
     <message>
         <source>the sketch %1 is gone</source>
@@ -125194,6 +130740,22 @@ let gained = rho * (speeds - j * over);
         <translation>schița indică un punct inexistent</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>schița nu mai are profilul închis care formează o secțiune sau un gol al structurii aripii: alegeți-l din nou</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>schița nu mai are profilul închis cu care se termină vârful aripii: alegeți-l din nou</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>schița unei curbe de ghidare a vârfului aripii nu există</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>schița unei secțiuni sau a unui gol al structurii aripii nu are rezultat</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>schița asociată cu %1 nu a fost importată</translation>
     </message>
@@ -125216,6 +130778,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sketch of the blend&apos;s second end has no result: it was suppressed, removed or failed</source>
         <translation>schița de la al doilea capăt al tranziției nu are rezultat. A fost suprimată, eliminată sau a eșuat</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>schița profilului final al vârfului aripii nu are rezultat</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>schița profilului final al vârfului aripii trebuie să se afle într-un plan paralel cu încastrarea aripii</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -125378,6 +130948,14 @@ let gained = rho * (speeds - j * over);
         <translation>planul schiței nu intersectează plasa</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>secțiunea schițată a baghetei de bord se află în afara aripii: desenați-o de partea originii schiței în care x este pozitiv</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>învelișul nu lasă spațiu în interiorul aripii sau este mai gros decât permite curbura suprafeței aripii: folosiți un înveliș mai subțire, o parte mai mică din coardă sau profiluri aerodinamice mai groase</translation>
+    </message>
+    <message>
         <source>the slide along the side is missing</source>
         <translation>glisiera de pe latură lipsește</translation>
     </message>
@@ -125464,6 +131042,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
         <translation>curba netedă prin punctele din fișierul de profil aerodinamic se autointersectează: fișierul are nevoie de mai multe puncte acolo unde secțiunea se curbează</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>brațul îmbinării prin clipsare (%1 mm) depășește grosimea maximă a peretelui pentru %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>brațul îmbinării prin clipsare (%1 mm) este sub grosimea minimă a peretelui pentru %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
@@ -125890,6 +131476,10 @@ let gained = rho * (speeds - j * over);
         <translation>panoul fix al elementului %1 nu este înregistrat</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>secțiunile nu sunt în ordine: fiecare trebuie să se afle mai în exterior decât cea dinainte</translation>
+    </message>
+    <message>
         <source>the statistical outliers must use from 1 to %1 neighbors, got %2</source>
         <translation>detectarea statistică a valorilor aberante trebuie să folosească între 1 și %1 vecini. S-au primit %2</translation>
     </message>
@@ -125976,6 +131566,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the stored faces give one of its edges two lengths</source>
         <translation>fețele stocate dau două lungimi uneia dintre muchiile sale</translation>
+    </message>
+    <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>rezultatele stocate sunt ale studiului dinaintea patului său elastic (mitcad#7358): scrieți-le din nou</translation>
     </message>
     <message>
         <source>the stored section of the airfoil file is damaged: choose the file again</source>
@@ -126882,6 +132476,10 @@ let gained = rho * (speeds - j * over);
         <translation>piulița subțire este disponibilă pentru dimensiunile de șurub M3 până la M12</translation>
     </message>
     <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>cea mai subțire placă trebuie să fie mai mare decât zero și să nu fie mai groasă decât cea mai groasă</translation>
+    </message>
+    <message>
         <source>the third chain: %1</source>
         <translation>al treilea lanț: %1</translation>
     </message>
@@ -127122,6 +132720,22 @@ let gained = rho * (speeds - j * over);
         <translation>momentele eșantioanelor temporale sunt de tip %1, nu o listă de numere cu precizie dublă</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>vârful nu lasă nicio porțiune de pală în afara butucului: scurtați-l</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>reperul de pe coarda vârfului trebuie să se afle pe coardă, de la 0 % la bordul de atac până la 100 % la bordul de fugă</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>lungimea vârfului trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>unghiul de săgeată al vârfului trebuie să fie de cel mult 75 de grade în ambele sensuri</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>imaginile SVG ale indicatorului menționează fonturi care lipsesc de pe acest calculator (%1). Fișierul %2 le afișează textul cu %3</translation>
     </message>
@@ -127204,6 +132818,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tongue (%1 mm) must be thinner than the panel (%2 mm)</source>
         <translation>lamba (%1 mm) trebuie să fie mai subțire decât panoul (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Lambă: dimensiunea tăieturii trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
         <source>the tongue&apos;s offset takes it past the panel&apos;s face</source>
@@ -127338,6 +132956,10 @@ let gained = rho * (speeds - j * over);
         <translation>transferul nu se află în componenta sa de destinație</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>tranziția la butuc și vârful nu lasă nicio porțiune de pală între ele: scurtați-le</translation>
+    </message>
+    <message>
         <source>the transition could not be laid flat by triangulation: %1</source>
         <translation>tranziția nu a putut fi desfășurată prin triangulare: %1</translation>
     </message>
@@ -127432,6 +133054,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>rotația în jurul lui z a sistemului de coordonate al originii este cea din MitCad</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>rotirea cu Z în sus</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must be finite</source>
@@ -127850,6 +133476,10 @@ let gained = rho * (speeds - j * over);
         <translation>vârful nu mai există în %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>vârful pe care îl folosește nu a fost găsit la recitirea modelului legat al elementului %1: alegeți din nou vârful</translation>
+    </message>
+    <message>
         <source>the vertex its end condition goes up to was not read</source>
         <translation>vârful până la care merge condiția sa de capăt nu a fost citit</translation>
     </message>
@@ -127924,6 +133554,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>vederea nu afișează corpul pe care a fost ales conturul</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>vederea nu arată corpul pe care se află acest element</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -128020,6 +133654,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view no longer draws its automatic centerlines</source>
         <translation>vederea nu își mai desenează liniile mediane automate</translation>
+    </message>
+    <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>vederea nu mai desenează conturul feței rotunde pe care a fost selectat</translation>
     </message>
     <message>
         <source>the view no longer shows %1: its line style is kept</source>
@@ -128386,6 +134024,122 @@ let gained = rho * (speeds - j * over);
         <translation>scara lățimii unui text trebuie să fie mai mare de 0 %</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>aripa nu are coardă acolo</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>aripa nu are coardă unde începe sau se termină o baghetă de bord</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>aripa nu are o piesă cu marcajul %1</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>aripa de care este legată nu are rezultat</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>aripa de care este legată nu mai există</translation>
+    </message>
+    <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>structura aripii are mai multe grupuri de nervuri, tronsoane, nervuri, lonjeroane sau alte părți decât permite numerotarea corpurilor ei</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>structura aripii nu are piese plane de dispus</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>structura aripii nu are părți: adăugați o nervură, un lonjeron, un înveliș sau o baghetă de bord ori omiteți mai puține nervuri</translation>
+    </message>
+    <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>wingletul se curbează prea brusc pentru a fi desenat în limita toleranței sale: folosiți o rază de trecere mai mare, o răsucire mai mică sau o coardă mai lungă la vârful lui</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>unghiul de înclinare al wingletului trebuie să fie între 90 de grade în jos și 90 de grade în sus: dincolo de această limită se apleacă înapoi peste aripă</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>înălțimea wingletului este zero sau prea mică pentru a fi modelată</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>raza de trecere a wingletului nu trebuie să fie negativă</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>secțiunea wingletului se pierde în curbură: ultimul tronson se îngustează sau se răsucește atât de repede încât dispare acolo. Folosiți o rază de trecere mai mică ori o îngustare sau o răsucire mai mică în ultimul tronson</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>săgeata wingletului trebuie să fie sub 90 de grade în ambele sensuri</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>unghiul de convergență al wingletului, precum și convergența și răsucirea împreună, trebuie să fie sub 90 de grade în ambele sensuri: dincolo de această valoare, secțiunea este inversată</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>vârful aripii nu are profil final</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>curba de ghidare a vârfului aripii (%1) nu are lungime</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>curba de ghidare a vârfului aripii (%1) nu are valori finite</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>curba de ghidare a vârfului aripii (%1) trebuie să iasă din ultima secțiune a aripii spre exterior, nu de-a lungul ei</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>curba de ghidare a vârfului aripii (%1) trebuie să meargă tot timpul spre exterior: se întoarce spre încastrare sau merge de-a lungul ei</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>curba de ghidare a vârfului aripii (%1) trebuie să înceapă la bordul ultimei secțiuni a aripii (%2)</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>capătul vârfului și aripa nu se potrivesc: unul are bordul de fugă ascuțit, iar celălalt nu. Alegeți pentru aripă un bord de fugă ascuțit sau cu grosime personalizată ori alt profil pentru vârf</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>profilul final al vârfului aripii nu are bord de fugă: capătul lui din spate, văzut de-a lungul corzii la încastrare, trebuie să fie un colț sau o muchie dreaptă scurtă</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>profilul final al vârfului aripii nu trebuie să aibă găuri în interior</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>profilul final al vârfului aripii: %1</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>cele două curbe de ghidare ale vârfului aripii se încrucișează: cea de atac trebuie să rămână tot timpul în fața celei de fugă</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>cele două curbe de ghidare ale vârfului aripii se termină prea aproape una de alta pentru o secțiune între ele: faceți-le să se întâlnească într-un punct sau să se termine mai departe una de alta</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>cele două curbe de ghidare ale vârfului aripii se întâlnesc într-un punct, deci nu este loc pentru un profil final: omiteți profilul sau terminați curbele la distanță una de alta</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>cele două curbe de ghidare ale vârfului aripii trebuie să se termine la aceeași distanță de încastrare: acolo se termină vârful aripii</translation>
+    </message>
+    <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
         <translation>lemnul dintre două tăieturi este mai îngust decât o tăietură. Folosiți o sculă mai îngustă, o rază mai mare sau un unghi mai mic</translation>
     </message>
@@ -128472,6 +134226,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>their lines</source>
         <translation>liniile lor</translation>
+    </message>
+    <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>într-o nervură sunt peste 50 de goluri de ușurare: folosiți unele mai mari</translation>
     </message>
     <message>
         <source>there are no bodies in the extrude direction</source>
@@ -129650,6 +135408,10 @@ let gained = rho * (speeds - j * over);
         <translation>tracks este gol. Specificați cel puțin o pistă</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>curbă de ghidare de fugă</translation>
+    </message>
+    <message>
         <source>transform &quot;%1&quot; does not have 12 values</source>
         <translation>transformarea „%1” nu are 12 valori</translation>
     </message>
@@ -129696,6 +135458,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>triangles that use a vertex twice are left out: %1</source>
         <translation>triunghiuri care folosesc un vârf de două ori și sunt omise: %1</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>bagheta triunghiulară este pentru un bord de fugă: la bordul de atac folosiți o baghetă ajustată</translation>
     </message>
     <message>
         <source>trim material domain is unavailable</source>
@@ -129884,6 +135650,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>two own presets are named %1</source>
         <translation>două presetări proprii se numesc %1</translation>
+    </message>
+    <message>
+        <source>two parts have the id %1</source>
+        <translation>două părți au id-ul %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>două părți ale corzii care rămân întregi au același id</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>două părți ale structurii aripii au același id</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>două știfturi ale unei îmbinări au același id</translation>
     </message>
     <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
@@ -130846,6 +136628,10 @@ let gained = rho * (speeds - j * over);
         <translation>elementul la care era atașat un nod nu mai există. Nodul rămâne la poziția anterioară</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>elementul de care este legată nu este o aripă</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>elementul de care este fixat nu poate fi citit</translation>
     </message>
@@ -130954,6 +136740,10 @@ let gained = rho * (speeds - j * over);
         <translation>setări pentru mesajul de ultimă voință fără un asemenea mesaj</translation>
     </message>
     <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>aripă: %1 se măsoară pe selecții, nu pe o aripă</translation>
+    </message>
+    <message>
         <source>wing_structure_info takes a wing structure&apos;s uid or a definition</source>
         <translation>wing_structure_info primește uid-ul unei structuri de aripă sau o definiție</translation>
     </message>
@@ -131026,6 +136816,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>without a dimension a circle&apos;s radius is a number</source>
         <translation>fără o cotă, raza unui cerc este un număr</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>fără o muchie spre tronsonul vecin, tronsonul “%1” se curbează atât de mult încât secțiunea lui se pierde între cele două stații: folosiți o diferență mai mică de coardă și răsucire, o anvergură mai mare sau setați trecerea la frângere</translation>
     </message>
     <message>
         <source>without the end control points that had no influence on their shape: %1</source>
@@ -131466,6 +137260,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>“%1” is not a command&apos;s id</source>
         <translation>„%1” nu este id-ul unei comenzi</translation>
+    </message>
+    <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>„%1” nu este o componentă care poate fi ștearsă</translation>
     </message>
     <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
@@ -132201,6 +137999,38 @@ let gained = rho * (speeds - j * over);
             <numerusform>Lanțul de muchii tangente al racordării se oprește unde se întâlnesc alte muchii ascuțite: %n muchie care îl continuă rămâne ascuțită.</numerusform>
             <numerusform>Lanțul de muchii tangente al racordării se oprește unde se întâlnesc alte muchii ascuțite: %n muchii care îl continuă rămân ascuțite.</numerusform>
             <numerusform>Lanțul de muchii tangente al racordării se oprește unde se întâlnesc alte muchii ascuțite: %n de muchii care îl continuă rămân ascuțite.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Scula coboară drept în jos la X%1 Y%2 și în încă %n loc: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+            <numerusform>Scula coboară drept în jos la X%1 Y%2 și în alte %n locuri: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+            <numerusform>Scula coboară drept în jos la X%1 Y%2 și în alte %n de locuri: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Scula coboară drept în jos în %n loc: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+            <numerusform>Scula coboară drept în jos în %n locuri: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+            <numerusform>Scula coboară drept în jos în %n de locuri: tăierea este prea scurtă acolo pentru o rampă. Folosiți o freză cilindro-frontală care taie și în centru.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Scula coboară drept în jos în material la X%1 Y%2 și în încă %n loc: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
+            <numerusform>Scula coboară drept în jos în material la X%1 Y%2 și în alte %n locuri: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
+            <numerusform>Scula coboară drept în jos în material la X%1 Y%2 și în alte %n de locuri: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Scula coboară drept în jos în material în %n loc: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
+            <numerusform>Scula coboară drept în jos în material în %n locuri: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
+            <numerusform>Scula coboară drept în jos în material în %n de locuri: acolo nu încape nicio elice. Setați un Diametru minim al rampei pentru a lăsa o astfel de zonă unei scule mai mici.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

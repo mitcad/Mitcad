@@ -7,14 +7,12 @@
 # check-all sources: tools/ui-scripts/surface-sweep-free-edge.mitcad-ui tools/ui-scripts/surface-sweep-free-edge.json
 # Surface Sweep's Path takes a surface body's free edges (mitcad#2820,
 # GitHub mitcad/Mitcad#882) through the real UI, the shared input script
-# tools/ui-scripts/surface-sweep-free-edge.mitcad-ui (also run by
-# tools/ui-windows-surface-sweep-free-edge-test.ps1 and
-# tools/ui-macos-surface-sweep-free-edge-test.sh) on a design that
-# mitcad-cli makes (tools/ui-scripts/surface-sweep-free-edge.json: a box
-# whose top face was unstitched and deleted, and a surface trimmed by a
-# plane): the rim's free edge is offered and taken as the path, the sweep
-# is added, edited from the timeline and rebuilt, and the trimmed
-# surface's cut edge is a path too.
+# tools/ui-scripts/surface-sweep-free-edge.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/surface-sweep-free-edge.json: a box whose
+# top face was unstitched and deleted, and a surface trimmed by a plane): the
+# rim's free edge is offered and taken as the path, the sweep is added, edited
+# from the timeline and rebuilt, and the trimmed surface's cut edge is a path
+# too.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-sweep-free-edge-test.sh
@@ -24,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-surface-sweep-free-edge.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-surface-sweep-free-edge.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/surface-sweep-free-edge.mitcad-ui

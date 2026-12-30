@@ -63,6 +63,5 @@ group, directly after Bend Board, not pinned; the search also finds them as
   gives way in a narrow Browser at 200 %, and at the same width for both
   words), `app/tests/parameter_locations.cpp`
   (which features have a value) and
-  `tools/ui-solid-menus-test.sh` (`tools/ui-windows-solid-menus-test.ps1`). No
-  Windows or macOS UI test of its own; the AppKit Browser does not draw the
-  badge.
+  `tools/ui-solid-menus-test.sh`. No Windows or macOS UI test of its own; the
+  AppKit Browser does not draw the badge.

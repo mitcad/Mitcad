@@ -120,93 +120,95 @@ row_menu() {
 }
 
 ui_start_display
-ui_start_app --chrome=floating --open "$FILE"
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F1.b0" "the board shown"
-ui_expect_log "Browser board $ROW: Bent" "the row shows Bent"
-ui_expect_log "Browser board badge $ROW at " "in its place"
-shot row-bent
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  ui_start_app --chrome=floating --open "$FILE"
+  ui_step "fit (F6)"                         ui_key F6
+  ui_expect_log "Bodies shown: F1.b0" "the board shown"
+  ui_expect_log "Browser board $ROW: Bent" "the row shows Bent"
+  ui_expect_log "Browser board badge $ROW at " "in its place"
+  shot row-bent
 
-echo "--- The row's menu flattens the board"
-row_menu "$ROW"
-menu_has "Flatten Board" yes "the menu has Flatten Board"
-menu_has "Bend Again" no "and no Bend Again"
-shot menu-bent
-ui_mark
-ui_step "Flatten Board"                    ui_menu_choose "Flatten Board"
-ui_expect_new "Board Body1: flat (added FlattenBoard1)" "FlattenBoard1 added" 30
-ui_expect_new "Browser board $ROW: Flat" "the row shows Flat"
-ui_expect_new "Timeline FlattenBoard1 at" "FlattenBoard1 in the timeline"
-shot row-flat
+  echo "--- The row's menu flattens the board"
+  row_menu "$ROW"
+  menu_has "Flatten Board" yes "the menu has Flatten Board"
+  menu_has "Bend Again" no "and no Bend Again"
+  shot menu-bent
+  ui_mark
+  ui_step "Flatten Board"                    ui_menu_choose "Flatten Board"
+  ui_expect_new "Board Body1: flat (added FlattenBoard1)" "FlattenBoard1 added" 30
+  ui_expect_new "Browser board $ROW: Flat" "the row shows Flat"
+  ui_expect_new "Timeline FlattenBoard1 at" "FlattenBoard1 in the timeline"
+  shot row-flat
 
-echo "--- And bends it again: nothing happened to it, FlattenBoard1 goes"
-row_menu "$ROW"
-menu_has "Bend Again" yes "the menu has Bend Again"
-menu_has "Flatten Board" no "and no Flatten Board"
-shot menu-flat
-ui_mark
-ui_step "Bend Again"                       ui_menu_choose "Bend Again"
-ui_expect_new "Board Body1: bent (removed FlattenBoard1)" "FlattenBoard1 removed" 30
-ui_expect_new "Browser board $ROW: Bent" "the row shows Bent"
+  echo "--- And bends it again: nothing happened to it, FlattenBoard1 goes"
+  row_menu "$ROW"
+  menu_has "Bend Again" yes "the menu has Bend Again"
+  menu_has "Flatten Board" no "and no Flatten Board"
+  shot menu-flat
+  ui_mark
+  ui_step "Bend Again"                       ui_menu_choose "Bend Again"
+  ui_expect_new "Board Body1: bent (removed FlattenBoard1)" "FlattenBoard1 removed" 30
+  ui_expect_new "Browser board $ROW: Bent" "the row shows Bent"
 
-echo "--- The view's menu on a face of the board"
-ui_step "nothing selected (Esc)"           ui_key Escape
-ui_mark
-ui_step "right-click the board"            ui_view_click 50 60 3
-ui_expect_new "Context menu: " "the view's menu opened"
-grep -F "Context menu Solid: " "$UI_LOG" | tail -1 | grep -qF "Flatten Board" ||
-  ui_fail "the view's Solid submenu has no Flatten Board"
-grep -F "Context menu Solid: " "$UI_LOG" | tail -1 | grep -qF "Bend Again" &&
-  ui_fail "the view's Solid submenu has Bend Again on a bent board"
-echo "ok   the Solid submenu has Flatten Board alone"
-ui_mark
-ui_step "Solid > Flatten Board"            ui_menu_choose "Solid" "Flatten Board"
-ui_expect_new "Board Body1: flat (added FlattenBoard1)" "FlattenBoard1 added from the view" 30
-ui_mark
-ui_step "Undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Browser board $ROW: Bent" "one Undo takes it back" 30
+  echo "--- The view's menu on a face of the board"
+  ui_step "nothing selected (Esc)"           ui_key Escape
+  ui_mark
+  ui_step "right-click the board"            ui_view_click 50 60 3
+  ui_expect_new "Context menu: " "the view's menu opened"
+  grep -F "Context menu Solid: " "$UI_LOG" | tail -1 | grep -qF "Flatten Board" ||
+    ui_fail "the view's Solid submenu has no Flatten Board"
+  grep -F "Context menu Solid: " "$UI_LOG" | tail -1 | grep -qF "Bend Again" &&
+    ui_fail "the view's Solid submenu has Bend Again on a bent board"
+  echo "ok   the Solid submenu has Flatten Board alone"
+  ui_mark
+  ui_step "Solid > Flatten Board"            ui_menu_choose "Solid" "Flatten Board"
+  ui_expect_new "Board Body1: flat (added FlattenBoard1)" "FlattenBoard1 added from the view" 30
+  ui_mark
+  ui_step "Undo (Ctrl+Z)"                    ui_key ctrl+z
+  ui_expect_new "Browser board $ROW: Bent" "one Undo takes it back" 30
 
-echo "--- Flatten Board from the Modify group, nothing selected"
-ui_step "nothing selected (Esc)"           ui_key Escape
-ui_wait_idle
-ui_mark
-ui_step "Modify > Flatten Board"           ui_ribbon_menu_choose "Flatten Board" SOLID/MODIFY
-ui_expect_new "Board Body1: flat (added FlattenBoard1)" "the design's only bent board" 30
-ui_expect_new "Browser board $ROW: Flat" "the row shows Flat"
-ui_double_click_expect "Timeline FlattenBoard1" " (flatten_board): no edit panel" "the step has no panel"
-ui_expect_new "Message band: info This feature has no edit panel yet." "said in words"
-grep -q "Edit Parameters offered\|yet\. Its values can be changed" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
-  ui_fail "the notice names values the step does not have"
-echo "ok   and without values the step does not have"
-# Its uid: those of the steps taken away are not given again.
-FLATTEN=$(sed -n 's/^Edit of \(F[0-9]*\) (flatten_board): no edit panel.*/\1/p' "$UI_LOG" | tail -1)
+  echo "--- Flatten Board from the Modify group, nothing selected"
+  ui_step "nothing selected (Esc)"           ui_key Escape
+  ui_wait_idle
+  ui_mark
+  ui_step "Modify > Flatten Board"           ui_ribbon_menu_choose "Flatten Board" SOLID/MODIFY
+  ui_expect_new "Board Body1: flat (added FlattenBoard1)" "the design's only bent board" 30
+  ui_expect_new "Browser board $ROW: Flat" "the row shows Flat"
+  ui_double_click_expect "Timeline FlattenBoard1" " (flatten_board): no edit panel" "the step has no panel"
+  ui_expect_new "Message band: info This feature has no edit panel yet." "said in words"
+  grep -q "Edit Parameters offered\|yet\. Its values can be changed" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+    ui_fail "the notice names values the step does not have"
+  echo "ok   and without values the step does not have"
+  # Its uid: those of the steps taken away are not given again.
+  FLATTEN=$(sed -n 's/^Edit of \(F[0-9]*\) (flatten_board): no edit panel.*/\1/p' "$UI_LOG" | tail -1)
 
-echo "--- A hole in the flat board, then a click on Flat"
-ui_step "nothing selected (Esc)"           ui_key Escape
-ui_mark
-ui_step "hole (H)"                         ui_key h
-ui_expect_new "Command Hole started" "hole started"
-ui_expect_new "Pick places:" "the picks are logged"
-ui_step "click the board's top"            ui_click_pick "face F1.b0/F1:top"
-ui_expect_new "Hole Place On: 1 face" "the face picked"
-ui_expect_new "Preview Hole: ok" "previewed" 30
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Added Hole as F" "the hole added" 30
-HOLE=$(sed -n 's/^Added Hole as \(F[0-9]*\)$/\1/p' "$UI_LOG" | tail -1)
-ui_wait_idle
-ui_mark
-ui_step "click Flat"                       ui_click_logged "Browser board badge $ROW"
-ui_expect_new "Board Body1: bent (added BendAgain1)" "BendAgain1 added" 30
-ui_expect_new "Browser board $ROW: Bent" "the row shows Bent"
-ui_expect_new "Timeline BendAgain1 at" "BendAgain1 in the timeline"
-ui_mark
-ui_step "Undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Browser board $ROW: Flat" "one Undo makes it flat again" 30
-ui_mark
-ui_key ctrl+s
-ui_expect_new "Saved $FILE" "saved"
-cat > "$WORK/check.json" << EOS
+  echo "--- A hole in the flat board, then a click on Flat"
+  ui_step "nothing selected (Esc)"           ui_key Escape
+  ui_mark
+  ui_step "hole (H)"                         ui_key h
+  ui_expect_new "Command Hole started" "hole started"
+  ui_expect_new "Pick places:" "the picks are logged"
+  ui_step "click the board's top"            ui_click_pick "face F1.b0/F1:top"
+  ui_expect_new "Hole Place On: 1 face" "the face picked"
+  ui_expect_new "Preview Hole: ok" "previewed" 30
+  ui_mark
+  ui_step "OK (Enter)"                       ui_key Return
+  ui_expect_new "Added Hole as F" "the hole added" 30
+  HOLE=$(sed -n 's/^Added Hole as \(F[0-9]*\)$/\1/p' "$UI_LOG" | tail -1)
+  ui_wait_idle
+  ui_mark
+  ui_step "click Flat"                       ui_click_logged "Browser board badge $ROW"
+  ui_expect_new "Board Body1: bent (added BendAgain1)" "BendAgain1 added" 30
+  ui_expect_new "Browser board $ROW: Bent" "the row shows Bent"
+  ui_expect_new "Timeline BendAgain1 at" "BendAgain1 in the timeline"
+  ui_mark
+  ui_step "Undo (Ctrl+Z)"                    ui_key ctrl+z
+  ui_expect_new "Browser board $ROW: Flat" "one Undo makes it flat again" 30
+  ui_mark
+  ui_key ctrl+s
+  ui_expect_new "Saved $FILE" "saved"
+  cat > "$WORK/check.json" << EOS
 [
   {"expect": {"feature": "$FLATTEN", "status": "ok"}},
   {"expect": {"feature": "$HOLE", "status": "ok"}},
@@ -214,11 +216,12 @@ cat > "$WORK/check.json" << EOS
     "result": [{"body": "F1.b0", "shape": "flat", "last_switch": "$FLATTEN"}]}}
 ]
 EOS
-"$CLI" run "$WORK/check.json" --open "$FILE" > "$WORK/check.log" 2>&1 ||
-  { cat "$WORK/check.log"; ui_fail "the saved board is not flat by FlattenBoard1"; }
-echo "ok   saved flat, BendAgain1 taken back"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-ui_stop_app
+  "$CLI" run "$WORK/check.json" --open "$FILE" > "$WORK/check.log" 2>&1 ||
+    { cat "$WORK/check.log"; ui_fail "the saved board is not flat by FlattenBoard1"; }
+  echo "ok   saved flat, BendAgain1 taken back"
+  grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+  ui_stop_app
+fi
 
 echo "=== Docked: three boards"
 if ui_layout_part docked; then

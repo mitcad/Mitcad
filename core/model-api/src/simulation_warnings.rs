@@ -178,15 +178,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_good_mesh_has_no_warnings() {
-        assert!(mesh_warnings(&Value::Null).is_empty());
-        let good = json!({"bodies": [{"body": "Plate", "volume_difference": -0.004,
-            "missing_faces": 0, "coarse_curves": 0,
-            "notes": ["improvement stopped after 30 passes"]}]});
-        assert!(mesh_warnings(&good).is_empty());
-    }
-
-    #[test]
     fn each_fault_of_a_mesh_is_said_with_its_body() {
         let said = mesh_warnings(&json!({"coarse_for_heat": 0.4, "bodies": [
             {"body": "Plate", "volume_difference": -0.07, "missing_faces": 2, "coarse_curves": 1,

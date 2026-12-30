@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <exception>
+#include <memory>
 #include <string>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -20,24 +22,14 @@
 namespace mitcad {
 namespace {
 
-std::vector<geometry::OpenBoundaryEdges> boundariesOf(const geometry::Shape& body) {
+// The body's openings, worked out once and kept with it (mitcad#8048); null
+// when they cannot be found.
+std::shared_ptr<const geometry::OpenBoundaryIndex> openingsOf(const geometry::Shape& body) {
   try {
-    return geometry::open_boundary_edges(body);
+    return geometry::open_boundary_index(body);
   } catch (const std::exception&) {
-    return {};
+    return nullptr;
   }
-}
-
-// Which of the boundaries run along exactly the same faces as `faces`.
-std::vector<std::size_t> alongFaces(const std::vector<geometry::OpenBoundaryEdges>& boundaries,
-                                    const geometry::NameList& faces) {
-  std::vector<std::size_t> along;
-  for (std::size_t i = 0; i < boundaries.size(); ++i) {
-    if (boundaries[i].faces == faces) {
-      along.push_back(i);
-    }
-  }
-  return along;
 }
 
 } // namespace
@@ -52,27 +44,25 @@ std::optional<QJsonObject> openingOfEdge(const geometry::Shape& body, int edge) 
   if (faces[0] < 0 || faces[1] >= 0) {
     return std::nullopt;
   }
-  const std::vector<geometry::OpenBoundaryEdges> boundaries = boundariesOf(body);
-  for (std::size_t i = 0; i < boundaries.size(); ++i) {
-    const geometry::OpenBoundaryEdges& boundary = boundaries[i];
-    if (boundary.faces.empty() ||
-        std::find(boundary.edges.begin(), boundary.edges.end(), edge) == boundary.edges.end()) {
-      continue;
-    }
-    const std::vector<std::size_t> along = alongFaces(boundaries, boundary.faces);
-    const auto at = std::find(along.begin(), along.end(), i);
-    QJsonArray names;
-    for (const std::string& face : boundary.faces) {
-      names.append(QString::fromStdString(face));
-    }
-    QJsonObject opening{{QStringLiteral("faces"), names}};
-    // The model's default index is 0, left out as it writes it.
-    if (const auto index = at - along.begin(); index > 0) {
-      opening.insert(QStringLiteral("index"), static_cast<int>(index));
-    }
-    return opening;
+  const std::shared_ptr<const geometry::OpenBoundaryIndex> openings = openingsOf(body);
+  const int at = openings ? openings->of_edge[static_cast<std::size_t>(edge)] : -1;
+  if (at < 0) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  const geometry::OpenBoundaryEdges& boundary = openings->boundaries[static_cast<std::size_t>(at)];
+  if (boundary.faces.empty()) {
+    return std::nullopt;
+  }
+  QJsonArray names;
+  for (const std::string& face : boundary.faces) {
+    names.append(QString::fromStdString(face));
+  }
+  QJsonObject opening{{QStringLiteral("faces"), names}};
+  // The model's default index is 0, left out as it writes it.
+  if (const int index = openings->among_same_faces[static_cast<std::size_t>(at)]; index > 0) {
+    opening.insert(QStringLiteral("index"), index);
+  }
+  return opening;
 }
 
 std::vector<int> openingEdges(const geometry::Shape& body, const QJsonObject& opening) {
@@ -85,13 +75,17 @@ std::vector<int> openingEdges(const geometry::Shape& body, const QJsonObject& op
   if (faces.empty()) {
     return {};
   }
-  const std::vector<geometry::OpenBoundaryEdges> boundaries = boundariesOf(body);
-  const std::vector<std::size_t> along = alongFaces(boundaries, faces);
-  const int index = opening.value(QStringLiteral("index")).toInt(0);
-  if (index < 0 || static_cast<std::size_t>(index) >= along.size()) {
+  const std::shared_ptr<const geometry::OpenBoundaryIndex> openings = openingsOf(body);
+  if (!openings) {
     return {};
   }
-  return boundaries[along[static_cast<std::size_t>(index)]].edges;
+  const int index = opening.value(QStringLiteral("index")).toInt(0);
+  for (std::size_t i = 0; i < openings->boundaries.size(); ++i) {
+    if (openings->among_same_faces[i] == index && openings->boundaries[i].faces == faces) {
+      return openings->boundaries[i].edges;
+    }
+  }
+  return {};
 }
 
 std::array<double, 3> edgeMiddle(const geometry::Shape& body, int edge) {

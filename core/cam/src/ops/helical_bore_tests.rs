@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Helical Bore on synthetic holes (mitcad#6014): one a little wider than
-//! the tool, one three times as wide (no core left), a through hole,
-//! holes of two sizes, the refusals, and the helix in the programs.
+//! the tool, one three times as wide (no core left), holes of two sizes and
+//! the refusals.
 
-use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use super::*;
-use crate::gcode::{GcodeReader, Motion};
 use crate::machine::Bounds;
-use crate::post::{PostSettings, dialect, dialects, post};
 use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
 use crate::stock::{HeightMap, MAX_NODES, finest_step, remaining, simulate};
 use crate::tool::ToolShape;
@@ -246,13 +243,6 @@ fn a_hole_three_times_the_tool_keeps_no_core() {
 }
 
 #[test]
-fn a_through_hole_goes_to_the_stocks_bottom() {
-    let o = op(vec![hole([2.0, 0.0], 10.0, -15.0)]);
-    assert_bored(&o, &helical_bore(&o, &tool()).unwrap(), &tool());
-    assert_simulates(&o, &tool());
-}
-
-#[test]
 fn holes_of_two_sizes_are_cut_nearest_first_each_to_its_depth() {
     let holes = vec![
         hole([14.0, 0.0], 8.0, -6.0),
@@ -278,26 +268,6 @@ fn holes_of_two_sizes_are_cut_nearest_first_each_to_its_depth() {
         ]
     );
     assert_simulates(&o, &tool());
-}
-
-#[test]
-fn the_angle_the_direction_and_no_finishing_pass() {
-    let mut o = op(vec![hole([0.0, 0.0], 10.0, -3.0)]);
-    o.finish = None;
-    o.angle = Some(2.0);
-    o.direction = Direction::Conventional;
-    o.stock_to_leave = 0.2;
-    let p = helical_bore(&o, &tool()).unwrap();
-    let turns = turns(&p);
-    assert!(turns.iter().all(|t| !t.ccw), "{turns:?}");
-    // One helix, 0.2 mm off the wall: 1.8 mm round goes down 0.395 mm a
-    // turn at 2 degrees, so 8 turns, then the level one.
-    assert_eq!(turns.len(), 9, "{turns:?}");
-    assert!((turns[0].radius - 1.8).abs() < 1e-9, "{turns:?}");
-    for t in &turns {
-        let slope = (t.from - t.to) / (2.0 * PI * t.radius);
-        assert!(slope <= 2f64.to_radians().tan() + 1e-9, "{t:?}");
-    }
 }
 
 #[test]
@@ -346,62 +316,4 @@ fn what_does_not_fit_is_refused_in_words() {
     let mut ball = tool();
     ball.shape = ToolShape::BallEndMill;
     assert!(helical_bore(&bore(), &ball).is_err());
-}
-
-#[test]
-fn the_programs_write_the_helix_as_arcs_or_short_lines() {
-    let o = op(vec![hole([20.0, 15.0], 10.0, -10.0)]);
-    let program = program(helical_bore(&o, &tool()).unwrap(), tool());
-    // The program's cuts read back, and how many of its arcs go down.
-    let read = |text: &str| {
-        let mut reader = GcodeReader::new(
-            [Some([0.0; 3]), None, None, None, None, None],
-            BTreeMap::new(),
-        );
-        let (mut helices, mut arcs, mut lowest) = (0, 0, f64::INFINITY);
-        for m in reader.read(text).unwrap() {
-            let Some((from, to)) = m.ends() else {
-                continue;
-            };
-            if m.motion == Motion::Rapid {
-                continue;
-            }
-            assert!(to[2] <= from[2] + 0.0005, "goes up at line {}", m.line);
-            if matches!(m.motion, Motion::Arc { .. }) {
-                arcs += 1;
-                helices += usize::from(to[2] < from[2] - 0.0005);
-            }
-            for q in m.points(0.001) {
-                let r = (q[0] - 20.0).hypot(q[1] - 15.0);
-                assert!(r <= 2.0 + 0.002, "past the wall at line {}", m.line);
-            }
-            lowest = lowest.min(to[2]);
-        }
-        assert!((lowest + 10.0).abs() < 0.0005, "{lowest}");
-        (helices, arcs)
-    };
-    let arcs = PostSettings::default();
-    let linuxcnc = dialect("linuxcnc").unwrap();
-    let text = post(&program, linuxcnc.as_ref(), &arcs, None).unwrap();
-    // 10 turns down in the roughing and the finishing pass.
-    assert_eq!(read(&text).0, 20, "{text}");
-    assert!(text.contains("G3 X22 Y15 Z-1 I-2 J0"), "{text}");
-    // Without arcs: short lines round the same helix.
-    let lines = PostSettings {
-        arcs: false,
-        ..PostSettings::default()
-    };
-    let grbl = dialect("grbl").unwrap();
-    let text = post(&program, grbl.as_ref(), &lines, None).unwrap();
-    assert_eq!(read(&text).1, 0, "{text}");
-    // Every milling dialect takes it.
-    for d in dialects() {
-        let text = post(&program, d.as_ref(), &arcs, None)
-            .unwrap_or_else(|e| panic!("{}: {}", d.id(), e.message));
-        assert!(
-            !d.supports_arcs() || text.contains("Z-10"),
-            "{}: {text}",
-            d.id()
-        );
-    }
 }

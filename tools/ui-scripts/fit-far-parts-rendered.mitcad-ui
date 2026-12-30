@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# The rendered scenarios of Fit with a part 26 000 km from the rest, on the
+# design of fit-far-parts.mitcad-ui (its scenarios 1 to 9; the numbers go on
+# here), in an application of their own beside it (mitcad#7903): they need
+# nothing of what it does. 4 samples a pixel: the checks ask where the cubes
+# are and how much they cover, and the last frame is denoised.
+#  10. View > Rendered (mitcad#7852), fitted in the orthographic view: the
+#      frames cover the near cubes from the isometric direction, and from the
+#      right, where the fit shows the far cube in line with them and the view
+#      looks at a point halfway to it. Then the far cube selected and fitted
+#      from the isometric direction, rendered about its own middle
+#      (mitcad#7853): the runner checks that it is a cube.
+#  11. Export Turntable with rendered frames (mitcad#7853), from the right,
+#      where the view looks at that point halfway: 2 frames, a half turn
+#      apart. The runner checks that both show the near cubes.
+#  12. Render All Shots of a render shot of the near cubes, the Right view,
+#      along the line to the far cube, and the Home view, 320 x 240 pixels each
+#      on a dark background. The runner checks that all show the near cubes.
+# Run by tools/ui-fit-far-parts-test.sh.
+wait-log '^Import report verdict: far\.iam: ' 300
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-ever 'View area'
+
+# From the exact isometric direction, orthographic, as fit-far-parts.mitcad-ui
+# sets it: the projection is a setting the app keeps.
+command view.orthographic
+wait-idle
+command view.iso
+wait-idle
+
+# 10. The rendered view: the cubes cover many thousands of its pixels.
+mark
+key F6
+wait-log '^Fit: everything shown$' 20
+wait-idle
+mark
+command view.rendered
+wait-log '^Rendered view on$' 30
+wait-log '^Render view [0-9]+: orthographic ' 60
+wait-log '^Render frame view [0-9]+ [0-9]+x[0-9]+ samples 4 denoised covers ' 120
+wait-log '^Render brightness view [0-9]+ samples 4: [0-9.]+ over ([5-9][0-9]{3}|[0-9]{5,}) pixels$' 30
+wait-idle
+mark
+command view.right
+wait-log '^Render frame view [0-9]+ [0-9]+x[0-9]+ samples 4 denoised covers ' 120
+wait-log '^Render brightness view [0-9]+ samples 4: [0-9.]+ over ([5-9][0-9]{3}|[0-9]{5,}) pixels$' 30
+wait-idle
+command view.iso
+wait-idle
+click-logged '^Browser Root/cube:4 at '
+wait-idle
+mark
+key F6
+wait-log '^Fit: the selection$' 20
+wait-log '^Render scene about a group far away$' 20
+wait-log '^Render frame view [0-9]+ [0-9]+x[0-9]+ samples 4 denoised covers ' 120
+wait-log '^Render brightness view [0-9]+ samples 4: [0-9.]+ over ([5-9][0-9]{3}|[0-9]{5,}) pixels$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+mark
+command view.rendered
+wait-log '^Rendered view off' 15
+wait-idle
+
+# 11. The exported turn, rendered.
+model-command '{"cmd":"set_render_settings","background":{"mode":"color","color":[0.05,0.05,0.2]},"output":{"width":320,"height":240,"aspect":"fixed","samples":4}}'
+wait-idle
+mark
+key F6
+wait-log '^Fit: everything shown$' 20
+wait-idle
+command view.right
+wait-idle
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput 'PNG frames'
+qt-choice turntableAnimate 'Camera Turn'
+qt-choice turntableAxis 'Z axis of the design'
+qt-choice turntableStyle 'Rendered'
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 640
+focus-widget turntableHeight
+key ctrl+a
+type 360
+focus-widget turntableFrames
+key ctrl+a
+type 2
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/rendered-frames"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable started: 2 frames of 360 deg about z through [(]-3[.]500, -?0[.]000, -5[.]000[)] along .* 640 x 360, rendered$'
+wait-log '^Turntable done: 2 frames' 60
+expect-no-log '^Turntable failed'
+wait-idle
+
+# 12. A shot and the standard views rendered.
+model-command '{"cmd":"add_render_shot","name":"Near","eye":[500,0,-5],"target":[0,0,-5],"up":[0,0,1],"perspective":false,"height":76}'
+wait-idle
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
+key Down
+key Down
+key Down
+key Return
+wait-log '^Render workspace opened$'
+mark
+click-logged '^Render stage Output at '
+wait-log '^Render stage Output$'
+wait-log '^Render output check Right at ' 30
+wait-log '^Render output check Home at ' 30
+wait-log '^Render output render all at ' 30
+focus-widget renderImage_folder
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shots"
+key Tab
+wait-log '^Render image folder .*/shots$'
+wait-idle
+mark
+click-logged '^Render output check Right at '
+wait-log '^Render output Right checked$'
+wait-idle
+click-logged '^Render output check Home at '
+wait-log '^Render output Home checked$'
+wait-idle
+mark
+click-logged '^Render output render all at '
+wait-log '^Render all shots: 3 shot[(]s[)] into '
+wait-log '^Render all shots: .* saved as .*-Near[.]png$' 60
+wait-log '^Render all shots: right saved as .*-Right[.]png$' 60
+wait-log '^Render all shots: home saved as .*-Home[.]png$' 60
+wait-log '^Render all shots done: 3 of 3$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

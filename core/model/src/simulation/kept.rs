@@ -38,7 +38,11 @@ const MM2: f64 = 1e6;
 pub fn compares(kind: StudyKind) -> bool {
     matches!(
         kind,
-        StudyKind::Propeller | StudyKind::Pump | StudyKind::Airflow | StudyKind::Aerodynamics
+        StudyKind::Propeller
+            | StudyKind::Pump
+            | StudyKind::Airflow
+            | StudyKind::Aerodynamics
+            | StudyKind::Loudspeaker
     )
 }
 
@@ -188,6 +192,13 @@ impl SimulationState {
             for name in study.parameters.iter_mut().filter(|name| *name == old) {
                 new.clone_into(name);
             }
+            // The lengths of a loudspeaker's ports (mitcad#7998).
+            let ports = study.loudspeaker.ports.iter_mut();
+            for name in ports.filter_map(|port| port.parameter.as_mut()) {
+                if name == old {
+                    new.clone_into(name);
+                }
+            }
             for kept in &mut study.kept_results {
                 if kept.result.parameters.iter().any(|p| p.name == old) {
                     for parameter in &mut Arc::make_mut(kept).result.parameters {
@@ -214,7 +225,7 @@ impl SimulationStudy {
         let name = &self.name;
         if !compares(self.kind) && !(self.parameters.is_empty() && self.kept_results.is_empty()) {
             return Err(format!(
-                "{name}: only a propeller, pump, external flow or aircraft study lists the design's parameters and keeps results"
+                "{name}: a study of this type does not list the design's parameters and keeps no results to compare"
             ));
         }
         if self.parameters.len() > MAX_PARAMETERS {
@@ -504,6 +515,83 @@ impl Compared for AerodynamicsResults {
     }
 }
 
+/// A loudspeaker study's result (mitcad#7998): Box Response, and what the
+/// longer solves give while they are current.
+pub fn of_loudspeaker(whole: &super::loudspeaker_results::Whole<'_>) -> Snapshot {
+    Snapshot::of(whole)
+}
+
+impl Compared for super::loudspeaker_results::Whole<'_> {
+    fn numbers(&self) -> Vec<KeptNumber> {
+        let own = self.response;
+        let largest = |values: &[f64]| values.iter().copied().reduce(f64::max);
+        let mut out = Numbers::default();
+        out.put("lower_limit", "Hz", own.lower_limit);
+        out.put("tuning", "Hz", own.tunings.first().map(|t| t.frequency));
+        out.put("volume", "L", own.chambers.first().map(|c| c.volume));
+        let lowest = own.impedance.iter().map(|z| z.lowest).reduce(f64::min);
+        out.put("lowest_impedance", "Ω", lowest);
+        let excursion = own.drivers.iter().filter(|d| !d.passive);
+        let excursion = excursion.filter_map(|d| largest(&d.excursion));
+        out.put("largest_excursion", "mm", excursion.reduce(f64::max));
+        let port = own.ports.iter().filter_map(|p| largest(&p.speed));
+        out.put("port_speed", "m/s", port.reduce(f64::max));
+        if let Some(most) = self.inside.as_ref().and_then(|i| i.liveliest.as_ref()) {
+            out.put("panel_frequency", "Hz", most.frequency);
+            out.put("panel_speed", "mm/s", most.speed);
+        }
+        if let Some(sound) = &self.outside {
+            // The walls' loudest place beside the drivers.
+            out.put("walls_sound", "dB", {
+                let shares: Vec<f64> = sound.walls.iter().flatten().copied().collect();
+                largest(&shares)
+            });
+        }
+        out.0
+    }
+
+    fn curves(&self) -> Vec<KeptCurve> {
+        let own = self.response;
+        let over = |frequencies: &[f64], values: &[f64]| -> Vec<(f64, f64)> {
+            frequencies
+                .iter()
+                .copied()
+                .zip(values.iter().copied())
+                .collect()
+        };
+        let mut out = Curves::over("frequency", "Hz");
+        let rows = over(&own.frequencies, &own.level);
+        out.put("level", "dB", &rows, |p| *p);
+        if let Some(impedance) = own.impedance.first() {
+            let rows = over(&own.frequencies, &impedance.size);
+            out.put("impedance", "Ω", &rows, |p| *p);
+        }
+        if let Some(driver) = own.drivers.iter().find(|d| !d.passive) {
+            let rows = over(&own.frequencies, &driver.excursion);
+            out.put("excursion", "mm", &rows, |p| *p);
+        }
+        if let Some(port) = own.ports.first() {
+            let rows = over(&own.frequencies, &port.speed);
+            out.put("port_speed", "m/s", &rows, |p| *p);
+        }
+        if let Some(inside) = &self.inside {
+            let rows = over(&inside.frequencies, &inside.level);
+            out.put("level_with_walls", "dB", &rows, |p| *p);
+        }
+        if let Some(sound) = &self.outside {
+            let rows = over(&sound.frequencies, &sound.level);
+            out.put("level_around", "dB", &rows, |p| *p);
+            let rows = over(&sound.frequencies, &sound.directivity_index);
+            out.put("directivity_index", "dB", &rows, |p| *p);
+        }
+        out.found
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.response.warnings.clone()
+    }
+}
+
 /// The units of the settings that have one; of a setting in a named item
 /// (`added_masses.Battery.mass`) by the item's list.
 const UNITS: &[(&str, &str)] = &[
@@ -529,6 +617,19 @@ const UNITS: &[(&str, &str)] = &[
     ("extra_drag_area", "mm²"),
     ("added_masses.*.mass", "kg"),
     ("added_masses.*.at", "mm"),
+    ("voltage", "V"),
+    ("distance", "mm"),
+    ("radiation.distance", "mm"),
+    ("radiation.lowest", "Hz"),
+    ("radiation.highest", "Hz"),
+    ("radiation.angle_step", "°"),
+    ("air_and_walls.highest", "Hz"),
+    ("fit.from", "Hz"),
+    ("fit.to", "Hz"),
+    ("fit.level", "dB"),
+    ("fit.least_impedance", "Ω"),
+    ("ports.*.length", "mm"),
+    ("ways.*.wire", "mm"),
 ];
 
 fn unit_of(name: &str) -> &'static str {
@@ -555,6 +656,7 @@ pub fn settings(study: &SimulationStudy) -> Vec<KeptSetting> {
         StudyKind::Pump => serde_json::to_value(&study.pump),
         StudyKind::Airflow => serde_json::to_value(&study.airflow),
         StudyKind::Aerodynamics => serde_json::to_value(&study.aerodynamics),
+        StudyKind::Loudspeaker => serde_json::to_value(&study.loudspeaker),
         _ => return Vec::new(),
     }
     .expect("a study's values always serialize");

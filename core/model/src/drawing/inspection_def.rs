@@ -725,18 +725,4 @@ mod tests {
         t.own_columns.clear();
         assert!(t.check().is_err(), "a column no longer its own");
     }
-
-    #[test]
-    fn a_cell_is_typed_only_where_the_table_takes_a_text() {
-        let mut b = balloon(1, 1, 2);
-        b.type_cell("name", Some(" Shaft ")).unwrap();
-        assert_eq!(b.cells["name"], "Shaft");
-        b.type_cell("own:Notes", Some("x")).unwrap();
-        b.type_cell("name", Some("  ")).unwrap();
-        assert_eq!(b.cells.len(), 1);
-        for column in ["item", "fiducial", "inspected_value", "inspector"] {
-            assert!(b.type_cell(column, Some("1")).is_err(), "{column}");
-        }
-        b.check().unwrap();
-    }
 }

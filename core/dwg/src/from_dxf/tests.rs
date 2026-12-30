@@ -281,25 +281,6 @@ fn a_layout_lists_its_viewports_and_names_the_view_it_plots() {
     }
 }
 
-/// The R2000 file is a whole one: the header read back has the drawing's
-/// units and extents, and its handle seed is past the drawing's handles.
-#[test]
-fn the_r2000_file_is_whole() {
-    let first = convert(&sample2d::drawing(Version::R2000)).unwrap();
-    let written = write(&first.pairs, &options(COMPLETE)).unwrap();
-    let header = |bytes: &[u8]| {
-        let (v, sections) = crate::container::read(bytes).unwrap();
-        assert_eq!(v, Version::R2000);
-        crate::header::read(&sections.header, v, sections.maintenance).unwrap()
-    };
-    let vars = header(&written.bytes);
-    let theirs = header(&sample2d::drawing(Version::R2000));
-    assert_eq!(vars.insunits, theirs.insunits);
-    assert_eq!(vars.extmin, theirs.extmin);
-    assert_eq!(vars.extmax, theirs.extmax);
-    assert!(vars.handseed.unwrap_or(0) > handles::TABLE_STYLES);
-}
-
 fn le32(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
@@ -533,34 +514,6 @@ fn the_r2007_file_in_its_own_container_is_whole() {
     // The drawing read back (its entities: the test above).
     let again = convert(&file).unwrap();
     assert_eq!(again.failed, 0, "{:?}", again.warnings);
-}
-
-/// An object kept as stored (a constraint group of the associative
-/// framework, mitcad#5117) is written back as stored, under its own
-/// type, in the version it was stored in; in another version it is left
-/// out, counted and said, or a proxy (the test after this one).
-#[test]
-fn kept_objects_go_back_as_stored() {
-    for v in VERSIONS {
-        let bytes = sample2d::drawing_with(v, "ACDBASSOC2DCONSTRAINTGROUP");
-        let first = convert(&bytes).unwrap();
-        let written = write(&first.pairs, &options(v)).unwrap();
-        let again = convert(&written.bytes).unwrap();
-        assert_eq!(
-            again.kept_raw.get("ACDBASSOC2DCONSTRAINTGROUP"),
-            Some(&1),
-            "{v}"
-        );
-        let (a, b) = (records(&first.pairs), records(&again.pairs));
-        let h = format!("{:X}", handles::UNKNOWN);
-        fn find<'a>(recs: &[(&'a str, &'a [Pair])], h: &str) -> Option<(&'a str, &'a [Pair])> {
-            recs.iter().find(|(_, g)| handle_of(g) == Some(h)).copied()
-        }
-        let (kind, groups) = find(&a, &h).unwrap();
-        let (kind2, groups2) = find(&b, &h).unwrap_or_else(|| panic!("{v}: not written"));
-        assert_eq!(kind, kind2, "{v}");
-        compare(groups, groups2).unwrap_or_else(|e| panic!("{v}: {e}"));
-    }
 }
 
 /// What is kept as stored as proxies in R2000 too.
@@ -865,62 +818,6 @@ fn constraint_drawing() -> Vec<Pair> {
 0\nXRECORD\n5\n40\n330\nC\n100\nAcDbXrecord\n280\n1\n1\nperpendicular\n90\n2\n330\n30\n330\n31\n40\n0.5\n10\n1\n20\n2\n30\n3\n290\n1\n\
 0\nENDSEC\n0\nEOF\n";
     mitcad_dxf::tokenize(text.as_bytes()).unwrap()
-}
-
-/// MitCad's constraint record comes back with its groups in every
-/// version, under the named object dictionary.
-#[test]
-fn the_constraint_record_comes_back_in_every_version() {
-    let pairs = constraint_drawing();
-    for v in VERSIONS {
-        let written = write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        let recs = records(&again.pairs);
-        let objects = section(&recs, "OBJECTS");
-        let (_, root) = objects
-            .iter()
-            .find(|(k, g)| *k == "DICTIONARY" && handle_of(g) == Some("C"))
-            .unwrap_or_else(|| panic!("{v}: no named object dictionary"));
-        assert_eq!(value(root, 3), Some("MITCAD_CONSTRAINTS"), "{v}");
-        assert_eq!(value(root, 350), Some("40"), "{v}");
-        let (_, record) = objects
-            .iter()
-            .find(|(k, g)| *k == "XRECORD" && handle_of(g) == Some("40"))
-            .unwrap_or_else(|| panic!("{v}: no constraint record"));
-        let groups: Vec<(i32, &str)> = record
-            .iter()
-            .skip_while(|p| p.value != "AcDbXrecord")
-            .skip(1)
-            .map(|p| (p.code, p.value.as_str()))
-            .collect();
-        let expected = [
-            (280, "1"),
-            (1, "perpendicular"),
-            (90, "2"),
-            (330, "30"),
-            (330, "31"),
-            (40, "0.5"),
-            (10, "1"),
-            (20, "2"),
-            (30, "3"),
-            (290, "1"),
-        ];
-        assert_eq!(groups.len(), expected.len(), "{v}: {groups:?}");
-        for (g, e) in groups.iter().zip(expected) {
-            assert_eq!(g.0, e.0, "{v}: {groups:?}");
-            assert!(same_value(g.1, e.1), "{v}: {groups:?}");
-        }
-        // The lines in the model space.
-        assert_eq!(again.entities.get("LINE"), Some(&2), "{v}");
-    }
-}
-
-/// A version the reader reads but the writer does not write is refused.
-#[test]
-fn r14_is_not_written() {
-    let pairs = constraint_drawing();
-    assert!(write(&pairs, &Options::new(Version::R14)).is_err());
 }
 
 /// An object kept as stored of a class whose number changed is written

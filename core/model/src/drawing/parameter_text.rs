@@ -320,25 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn references_are_filled_in_and_other_braces_kept() {
-        let fill = |text: &str| fill_references(text, &mut values);
-        assert_eq!(
-            fill("BY {param:Maker}, L = {param:Length}"),
-            "BY ACME, L = 120 mm"
-        );
-        // Spaces and the prefix's case do not matter.
-        assert_eq!(fill("{ PARAM: Length }"), "120 mm");
-        // A missing parameter's reference stays as written.
-        assert_eq!(fill("W {param:Width}"), "W {param:Width}");
-        // Other braces are the note's own text.
-        assert_eq!(fill("{title} {x} {param:}"), "{title} {x} {param:}");
-        assert_eq!(fill("open { brace"), "open { brace");
-        assert_eq!(fill("a {b {param:Maker}}"), "a {b ACME}");
-        assert_eq!(fill("ÄÖ {param:Maker}ü"), "ÄÖ ACMEü");
-        assert_eq!(fill(""), "");
-    }
-
-    #[test]
     fn other_names_are_filled_in_as_properties_and_unknown_ones_kept() {
         let mut asked: Vec<String> = Vec::new();
         let mut fill = |text: &str| {

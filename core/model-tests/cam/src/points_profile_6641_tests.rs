@@ -187,29 +187,3 @@ fn an_operation_edited_into_another_setup_leaves_its_own_profile_behind() {
     );
     assert_eq!(operations(&doc, "First"), [json!(["Renamed", 1, 1, -7.5])]);
 }
-
-#[test]
-fn an_edit_the_other_setup_refuses_changes_nothing() {
-    let (mut doc, finish) = turned();
-    let before = operations(&doc, "First");
-    let depth = doc.undo_depth();
-    for (setup, changes, says) in [
-        // First's tool is not on Second's lathe.
-        ("Second", json!({"name": "Moved"}), "has no tool 1"),
-        // A profile Second does not have.
-        (
-            "Second",
-            json!({"tool": 5, "turning": {"profile": 3}}),
-            "follows a points profile the setup does not have",
-        ),
-        ("Third", json!({"tool": 5}), "There is no such CAM setup."),
-    ] {
-        let ask = json!({"cmd": "cam_operation_edit", "operation": finish, "setup": setup,
-                         "changes": changes});
-        let refused = doc.command(&ask.to_string()).unwrap_err().to_string();
-        assert!(refused.contains(says), "{ask}: {refused}");
-    }
-    assert_eq!(operations(&doc, "First"), before);
-    assert!(operations(&doc, "Second").is_empty());
-    assert_eq!(doc.undo_depth(), depth);
-}

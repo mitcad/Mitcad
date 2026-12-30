@@ -4,18 +4,17 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli tools/ui-scripts/view-anaglyph.mitcad-ui
 # check-all sources: app/view/CameraHeight.hpp
 # Anaglyph 3D (mitcad#1449) through the real UI, the shared input script
-# tools/ui-scripts/view-anaglyph.mitcad-ui (also run by
-# tools/ui-windows-view-anaglyph-test.ps1) on a block that mitcad-cli makes
-# (tools/ui-scripts/view-anaglyph.json): View › Anaglyph 3D makes the
-# camera a stereo one drawn red/cyan and is saved; a click in the view
-# still selects a face; Preferences › 3D View's stereo depth and
-# convergence reach the view at once, are saved with OK and put back on
-# Cancel; off, the camera is in its projection from before; Orthographic
-# ends it; the orientation cube following the view is drawn as the
-# projection Anaglyph 3D goes back to (mitcad#2641). Preferences › 3D
-# View's focal lengths (mitcad#1717): 35 mm for the perspective camera and
-# 50 mm for Anaglyph 3D give 37.8 and 27.0 degrees, Anaglyph 3D on and off
-# switches between them, and the model's height at the target stays.
+# tools/ui-scripts/view-anaglyph.mitcad-ui on a block that mitcad-cli makes
+# (tools/ui-scripts/view-anaglyph.json): View › Anaglyph 3D makes the camera a
+# stereo one drawn red/cyan and is saved; a click in the view still selects a
+# face; Preferences › 3D View's stereo depth and convergence reach the view at
+# once, are saved with OK and put back on Cancel; off, the camera is in its
+# projection from before; Orthographic ends it; the orientation cube following
+# the view is drawn as the projection Anaglyph 3D goes back to (mitcad#2641).
+# Preferences › 3D View's focal lengths (mitcad#1717): 35 mm for the
+# perspective camera and 50 mm for Anaglyph 3D give 37.8 and 27.0 degrees,
+# Anaglyph 3D on and off switches between them, and the model's height at the
+# target stays.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-anaglyph-test.sh
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-anaglyph.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-anaglyph.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/view-anaglyph.mitcad-ui

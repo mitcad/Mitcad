@@ -19,8 +19,8 @@
 
 use std::collections::BTreeMap;
 
-use super::Document;
-use crate::ids::BodyUid;
+use super::{Document, PrintDown, PrintOrientation};
+use crate::ids::{BodyUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::material::Material;
 use crate::recompute::Recomputed;
@@ -128,7 +128,10 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A body's attributes with the material and the appearance it takes
-    /// from the bodies it was made from written as its own: for a copy
+    /// from the bodies it was made from written as its own, and its
+    /// directions as they are on it at the marker, a direction down that a
+    /// piece of a Split for the print bed takes from the body that was
+    /// split among them (mitcad#7680): for a copy
     /// that leaves the feature that made it behind (pasted as bodies,
     /// frozen into a base feature), which no longer knows its source.
     #[doc(hidden)]
@@ -150,12 +153,70 @@ impl<K: Kernel> Document<K> {
                 .entry(kept.face)
                 .or_insert(kept.appearance);
         }
+        // The directions as they are on it now (mitcad#7673): the copy has
+        // none of the moves that turned them.
+        self.directions_made_own(uid, &mut attributes);
+        // A piece's from the body that was split, already as it is on the
+        // piece at the marker (mitcad#7680): the copy is no piece.
+        if attributes.print_bed_face.is_none()
+            && attributes.print_down.is_none()
+            && let Some(PrintOrientation::Down(down)) = self.print_orientation(uid)
+        {
+            attributes.print_down = PrintDown::of(down);
+        }
         // The relief of its print (mitcad#6169), its faces by the names
         // they have on this body, with what their features are.
         if let Some(print) = self.placed_print_appearance(uid) {
             attributes.print_appearance = Some(print.own());
         }
         attributes
+    }
+
+    /// The material and the appearance that a body has by itself or from the
+    /// body it was made from, as a link of a design with this body reads
+    /// them (`linked_looks.rs#source_look`, mitcad#7688), the material that a
+    /// Wing Structure gives its rib or spar among them (mitcad#7693). None
+    /// for one that the design does not know.
+    pub(super) fn own_looks(&self, uid: BodyUid) -> (Option<String>, Option<String>) {
+        let material = self
+            .body_own_or_made_material(uid)
+            .map(|material| material.id.clone());
+        let appearance = self
+            .body_appearance(uid)
+            .filter(|id| self.state.look(id).is_some())
+            .map(str::to_owned);
+        (material, appearance)
+    }
+
+    /// The material and the appearance that a body without a material of its
+    /// own takes from the components that the occurrences `below` place, as
+    /// a link of a design that holds them reads them
+    /// (`linked_looks.rs#source_look`, mitcad#7694): the default material of
+    /// the nearest one that has one, and the appearance chosen with it where
+    /// the body has none of its own. None for a body with a material.
+    pub(super) fn default_looks(
+        &self,
+        uid: BodyUid,
+        below: &[OccurrenceUid],
+    ) -> (Option<String>, Option<String>) {
+        if self.material_holder(uid).is_some() {
+            return (None, None);
+        }
+        let found = self
+            .path_components_up(below)
+            .into_iter()
+            .find_map(|component| {
+                let id = self.component_material(component)?;
+                self.material(id).map(|m| (component, m.id.clone()))
+            });
+        let Some((component, material)) = found else {
+            return (None, None);
+        };
+        let appearance = self
+            .component_appearance(component)
+            .filter(|id| self.body_appearance(uid).is_none() && self.state.look(id).is_some())
+            .map(str::to_owned);
+        (Some(material), appearance)
     }
 
     /// The body whose appearance a body takes once its own is cleared:

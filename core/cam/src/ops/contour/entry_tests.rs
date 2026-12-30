@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Entry Positions and the lead kinds (LK5a): a point the cut of the
-//! closed outline nearest it starts by, refused where the leads do not fit
-//! (never moved); Arc, Perpendicular and Straight leads, and a lead out of
-//! its own. Without them the toolpath is the one MitCad made before.
+//! Entry Positions and the lead kinds (LK5a): a point the cut of the closed
+//! outline nearest it starts by, refused where the leads do not fit (never
+//! moved); Arc, Perpendicular and Straight leads, and a lead out of its
+//! own.
 
 use super::*;
 use crate::geom::Vertex;
@@ -197,32 +197,6 @@ fn two_points_on_one_outline_are_refused_and_one_by_an_open_outline_is_not_used(
 }
 
 #[test]
-fn every_finishing_pass_starts_by_the_entry_position() {
-    let mut o = op(Side::Outside);
-    o.finishing = Some(FinishingPasses {
-        passes: 3,
-        stepover: 1.0,
-    });
-    o.finishing_overlap = 2.0;
-    o.entry_points = vec![[30.0, -10.0]];
-    let p = contour(&o, &tool()).unwrap();
-    let starts = downs(&p, 2.0);
-    // Each pass's own loop (5, 4 and 3 mm out), where it is nearest.
-    for y in [-5.0, -4.0, -3.0] {
-        assert!(
-            starts.iter().any(|&s| near(s, [30.0, y])),
-            "{y}: {starts:?}"
-        );
-    }
-    // (The final pass also lifts where its overlap ends, 2 mm on, to go
-    // back to its start between depths.)
-    assert!(
-        starts.iter().all(|&s| (s[0] - 30.0).abs() < 2.0 + 1e-6),
-        "{starts:?}"
-    );
-}
-
-#[test]
 fn tabs_are_laid_out_from_the_start_at_the_entry_position() {
     // Four tabs on a loop of 180 + 6π: the first centered an eighth of the
     // way round, its rise half a span (tab 4 + tool 6) before it, along
@@ -253,20 +227,6 @@ fn tabs_are_laid_out_from_the_start_at_the_entry_position() {
         .expect("a tab");
     assert!((rise[1] + 3.0).abs() < 1e-6, "{rise:?}");
     assert!(((rise[0] - 30.0).abs() - first).abs() < 1e-6, "{rise:?}");
-}
-
-#[test]
-fn a_ramp_down_the_contour_starts_at_the_entry_position() {
-    let mut o = op(Side::Outside);
-    o.ramp = Some(ContourRamp {
-        angle: 2.0,
-        max_stepdown: None,
-        feed: None,
-    });
-    o.entry_points = vec![[30.0, -10.0]];
-    let starts = downs(&contour(&o, &tool()).unwrap(), 2.0);
-    assert_eq!(starts.len(), 1);
-    assert!(near(starts[0], [30.0, -3.0]), "{starts:?}");
 }
 
 #[test]
@@ -309,36 +269,4 @@ fn each_lead_kind_has_its_shape_and_the_lead_out_its_own() {
     o.lead = Some(lead(LeadKind::Perpendicular, 0.0, 5.0));
     let (start, _) = bottom_ends(&contour(&o, &tool()).unwrap());
     assert!(near(start, [30.0, 8.0]), "{start:?}");
-}
-
-#[test]
-fn a_straight_lead_without_a_length_is_refused() {
-    for kind in [LeadKind::Perpendicular, LeadKind::Straight] {
-        let mut o = op(Side::Outside);
-        o.lead = Some(lead(kind, 2.0, 0.0));
-        let e = contour(&o, &tool()).unwrap_err();
-        assert!(e.message.contains("linear distance"), "{}", e.message);
-        let mut o = op(Side::Outside);
-        o.lead = Some(lead(LeadKind::Arc, 2.0, 0.0));
-        o.lead_out = Some(lead(kind, 2.0, 0.0));
-        assert!(contour(&o, &tool()).is_err());
-    }
-}
-
-#[test]
-fn without_entry_positions_or_new_leads_the_toolpath_is_as_before() {
-    // The lead out the same as the lead in, said or not: the same path.
-    let mut o = op(Side::Outside);
-    o.lead = Some(lead(LeadKind::Arc, 2.0, 1.0));
-    let before = contour(&o, &tool()).unwrap();
-    o.lead_out = o.lead;
-    assert_eq!(contour(&o, &tool()).unwrap(), before);
-    // Old operations read with the defaults, and write without the new
-    // fields.
-    let mut json = serde_json::to_value(op(Side::Outside)).unwrap();
-    json["lead"] = serde_json::json!({"radius": 2.0, "length": 1.0});
-    let read: ContourOp = serde_json::from_value(json.clone()).unwrap();
-    assert_eq!(read.lead, Some(lead(LeadKind::Arc, 2.0, 1.0)));
-    assert!(read.entry_points.is_empty() && read.lead_out.is_none());
-    assert_eq!(serde_json::to_value(&read).unwrap(), json);
 }

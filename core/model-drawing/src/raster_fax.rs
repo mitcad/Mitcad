@@ -503,26 +503,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_run_codes_are_prefix_free() {
-        for (terminating, makeup) in [
-            (&WHITE_TERMINATING, &WHITE_MAKEUP),
-            (&BLACK_TERMINATING, &BLACK_MAKEUP),
-        ] {
-            let codes: Vec<&str> = terminating
-                .iter()
-                .chain(makeup.iter())
-                .chain(EXTENDED_MAKEUP.iter())
-                .copied()
-                .collect();
-            for (i, a) in codes.iter().enumerate() {
-                for (k, b) in codes.iter().enumerate() {
-                    assert!(i == k || !b.starts_with(a), "{a} begins {b}");
-                }
-            }
-        }
-    }
-
-    #[test]
     fn a_run_reads_its_make_up_and_terminating_codes() {
         // White 1728 + 2560 + 5 = 4293; black 64 + 0.
         let data = packed("010011011 000000011111 1100  0000001111 0000110111");

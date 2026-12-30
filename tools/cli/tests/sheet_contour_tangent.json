@@ -59,7 +59,7 @@
   {"cmd":"add_feature","def":{"type":"sheet_contour","rules":"F1","sketch":"F8","curves":["c1","c4","c6","c8"],"width":50,"length":"tangent"}},
   {"expect":{"feature":"F9","status":"error","error_contains":"Lines 1 and 4 of the section have straights of 40 mm and 50 mm"}},
   {"cmd":"delete_feature","uid":"F9"},
-  {"comment":"As the reopen pass expects them."},
+  {"comment":"The sheets after the edits and refusals: as they were."},
   {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":11256.637061435917,"min":[0,-2,0],"max":[78,38,50]}},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":5565.486677646163,"volume":11130.973355292326}}},
   {"expect":{"feature":"F4","status":"ok","body":"F4.b0","volume":10456.637061435917,"min":[0,-2,0],"max":[78,30,50]}},

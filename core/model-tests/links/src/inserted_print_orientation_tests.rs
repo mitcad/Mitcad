@@ -2,17 +2,22 @@
 //! The print orientation of inserted components (mitcad#2910) with the mock
 //! kernel: a design of two blocks, one printed on its +X side (a
 //! direction), the other on its bottom face, is inserted from a file
-//! linked and as a copy. A linked body takes its source body's orientation
-//! as a direction in its own coordinates (its faces are named anew); one
-//! set on it in the holding design stays when the link is read again. A
-//! copy keeps the orientations as they are. A design linked with its
-//! components brings them too, with options of its own and without
-//! (mitcad#6473).
+//! linked. A linked body takes its source body's orientation as a direction
+//! in its own coordinates (its faces are named anew); one set on it in the
+//! holding design stays when the link is read again. A design linked with
+//! its components brings them too, with options of its own and without
+//! (mitcad#6473). A component saved as a design and replaced by a link to
+//! it keeps the side down of the bodies placed turned in it: a direction
+//! (mitcad#7671) and a print bed face (mitcad#7672). The pieces of a Split
+//! for the print bed keep the split body's side down in both links, and a
+//! body that Create Components from Bodies put into the saved component
+//! keeps its own in the saved design (mitcad#7674).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -128,35 +133,24 @@ fn a_linked_design_brings_its_print_orientations_as_directions() {
         down(&doc, second[0]),
         Some(PrintOrientation::Down([0.0, 1.0, 0.0]))
     );
-    mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_copied_design_keeps_its_print_orientations() {
-    let dir = saved_source("inserted-print-orientation-copied");
-    let mut doc = Document::new(MockKernel::default());
-    // A feature of the holder's own first, so that the copy's features have
-    // other ids than the source's.
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    let (copy, _) = doc
-        .insert_component("parts/blocks.mitcad", &from(&dir, false))
-        .unwrap();
-    let copy = bodies(&doc, copy);
-    assert_eq!(copy.len(), 2, "{copy:?}");
-    assert_eq!(
-        down(&doc, copy[0]),
-        Some(PrintOrientation::Down([1.0, 0.0, 0.0]))
+    // As a Move of the source turned it (mitcad#7673): +X down is −Z down.
+    let mut moved = source([1.0, 0.0, 0.0]);
+    command(
+        &mut moved,
+        json!({"cmd": "add_feature", "def": {"type": "move", "bodies": ["F2.b0"],
+            "transform": {"type": "rotate", "axis": "y", "angle": "90 deg"}}}),
     );
-    // The bottom face, named after the copy's feature, not the source's F4.
-    let maker = copy[1].feature.to_string();
-    assert_ne!(maker, "F4");
-    match down(&doc, copy[1]) {
-        Some(PrintOrientation::Face(face)) => {
-            assert!(face.starts_with(&format!("{maker}:start(")), "{face}");
-            assert!(doc.print_bed_down(copy[1]).is_some_and(|bed| bed.is_ok()));
-        }
-        other => panic!("not the bottom face: {other:?}"),
-    }
+    moved
+        .save_file(&dir.join("parts").join("blocks.mitcad"), FileFormat::Auto)
+        .unwrap();
+    let (third, _) = doc
+        .insert_component("parts/blocks.mitcad", &from(&dir, true))
+        .unwrap();
+    let third = bodies(&doc, third);
+    let Some(PrintOrientation::Down(turned)) = down(&doc, third[0]) else {
+        panic!("no direction down");
+    };
+    assert!(turned[2] < -1.0 + 1e-9, "{turned:?}");
     mitcad_model::testing::remove_temp(&dir);
 }
 
@@ -245,6 +239,220 @@ fn a_design_linked_with_its_components_brings_its_print_orientations() {
                 "{options}"
             );
         }
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A quarter-turn about `axis`, with a move that a direction must not take.
+fn quarter(axis: [f64; 3]) -> Transform {
+    let mut turn = Transform::rotation([0.0; 3], axis, std::f64::consts::FRAC_PI_2).unwrap();
+    turn.translation = [50.0, 7.0, 100.0];
+    turn
+}
+
+/// Asserts that the design's bodies are printed with their sides towards
+/// `expected`, in the design's coordinates, down.
+fn assert_down_in_design(doc: &Document<MockKernel>, expected: &[[f64; 3]], when: &str) {
+    let instances = doc.instances();
+    assert_eq!(instances.len(), expected.len(), "{when}");
+    for (instance, expected) in instances.iter().zip(expected) {
+        let body = instance.body;
+        let Some(Ok(bed)) = doc.print_bed_down(body) else {
+            panic!("{when}: {body} has no side down");
+        };
+        let found = instance.transform.apply_vector(bed.down);
+        assert!(
+            found
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| (a - b).abs() < 1e-9),
+            "{when}: {body} {found:?}, not {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn a_component_replaced_by_a_link_keeps_the_side_a_turned_body_is_printed_on() {
+    let dir = mitcad_model::testing::unique_temp_dir("saved-print-orientation");
+    // Board, a quarter-turn about Y in Frame, which is a quarter-turn about
+    // X in the design. One block is printed on its +X side, which is Frame's
+    // -Z and the design's +Y; the other on its face at -X, the design's -Y.
+    let mut doc = Document::new(MockKernel::default());
+    for (name, axis) in [("Frame", [1.0, 0.0, 0.0]), ("Board", [0.0, 1.0, 0.0])] {
+        doc.create_component(Some(name), quarter(axis), true)
+            .unwrap();
+    }
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [20, 0], "width": 10, "height": 10},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": R}],
+              "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+            {"cmd": "set_print_orientation", "uid": "F2.b0", "down": [1, 0, 0]},
+        ]),
+    );
+    let left = |doc: &Document<MockKernel>, face: &str| {
+        let plane = SurfaceGeometry::Plane {
+            origin: [20.0, 5.0, 2.5],
+            normal: [-1.0, 0.0, 0.0],
+        };
+        let mut surfaces = doc.kernel().surfaces.borrow_mut();
+        surfaces.insert(face.to_owned(), plane);
+    };
+    let face = "F4:side(c4[c3,c1])";
+    left(&doc, face);
+    // A fillet in the sketch gives the face another name, by which the body
+    // still finds it.
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "set_print_orientation", "uid": "F4.b0", "face": face},
+            {"cmd": "sketch.fillet", "sketch": "F3", "a": "c3", "b": "c4", "radius": 3},
+        ]),
+    );
+    let bed = doc.print_bed_face("F4.b0".parse().unwrap()).unwrap();
+    assert_eq!((bed.face.as_str(), bed.faces.len()), (face, 1), "{bed:?}");
+    assert_ne!(bed.faces[0], face);
+    left(&doc, &bed.faces[0]);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let sides = [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]];
+    assert_down_in_design(&doc, &sides, "before");
+
+    let file = dir.join("frame.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": "Frame", "replace": true,
+               "path": file.to_string_lossy(), "base": dir.to_string_lossy()}),
+    );
+    assert_down_in_design(&doc, &sides, "replaced by the link");
+
+    // The saved design changed, so that the link is read again.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut saved = Document::from_json(&text, MockKernel::default()).unwrap();
+    saved.recompute();
+    command(
+        &mut saved,
+        json!({"cmd": "add_parameter", "name": "Width", "expression": "10 mm"}),
+    );
+    saved.save_file(&file, FileFormat::Auto).unwrap();
+    let messages = doc.update_link(None, Some(&dir)).unwrap().messages;
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("is updated from"), "{messages:?}");
+    assert_down_in_design(&doc, &sides, "after Update Link");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A mock kernel that splits a body at the cuts of a Split for the print
+/// bed.
+fn splitting() -> MockKernel {
+    let kernel = MockKernel::default();
+    kernel.split_bounds.set(true);
+    kernel.cuts_keep_bounds.set(true);
+    kernel.copies_by_bounds.set(true);
+    kernel.copies_by_size.set(true);
+    kernel
+}
+
+/// A board, F2.b0, printed on its top face and split for a 220 mm bed by F3
+/// into two pieces with two pins, which have no orientation of their own.
+fn split_board(doc: &mut Document<MockKernel>) {
+    command(
+        doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 400, "height": 120},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+            {"cmd": "set_print_orientation", "uid": "F2.b0", "face": format!("F2:end({R})")},
+            {"cmd": "add_feature", "def": {"type": "split_for_bed", "body": "F2.b0",
+              "bed_x": 220, "bed_y": 220}},
+        ]),
+    );
+}
+
+#[test]
+fn the_pieces_of_a_split_for_the_print_bed_keep_its_side_down_in_a_link() {
+    let dir = mitcad_model::testing::unique_temp_dir("linked-bed-pieces");
+    // The board's top is Frame's +Z, the design's -Y.
+    let mut doc = Document::new(splitting());
+    doc.create_component(Some("Frame"), quarter([1.0, 0.0, 0.0]), true)
+        .unwrap();
+    split_board(&mut doc);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let sides = [[0.0, -1.0, 0.0]; 4];
+    assert_down_in_design(&doc, &sides, "split");
+    doc.save_file(&dir.join("shelf.mitcad"), FileFormat::Auto)
+        .unwrap();
+
+    let inserted = |file: &str| {
+        let mut holder = Document::new(splitting());
+        holder.insert_component(file, &from(&dir, true)).unwrap();
+        holder
+    };
+    assert_down_in_design(&inserted("shelf.mitcad"), &sides, "inserted as a link");
+
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": "Frame", "replace": true,
+               "path": dir.join("frame.mitcad").to_string_lossy(), "base": dir.to_string_lossy()}),
+    );
+    assert_down_in_design(&doc, &sides, "replaced by the link");
+    // The saved design is Frame, in its own coordinates.
+    let sides = [[0.0, 0.0, 1.0]; 4];
+    assert_down_in_design(&inserted("frame.mitcad"), &sides, "the saved design");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+#[test]
+fn a_component_made_from_a_body_keeps_its_side_down_in_the_saved_design() {
+    let dir = mitcad_model::testing::unique_temp_dir("saved-made-body-orientation");
+    // A block printed on its top face, and a piece of a board split for the
+    // print bed, which lies as the board does: each made a component.
+    let mut doc = Document::new(splitting());
+    split_board(&mut doc);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [0, 200], "width": 10, "height": 10},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F4", "region": R}],
+              "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+            {"cmd": "set_print_orientation", "uid": "F5.b0", "face": format!("F5:end({R})")},
+        ]),
+    );
+    let bodies: [BodyUid; 2] = ["F5.b0", "F3.b0"].map(|body| body.parse().unwrap());
+    let made = doc.components_from_bodies(&bodies).unwrap();
+    for (body, (_, component)) in bodies.into_iter().zip(made) {
+        let faces = &doc.body_shape(body).unwrap().faces;
+        let top = faces
+            .iter()
+            .position(|face| face.to_string().contains(":end("))
+            .unwrap();
+        let file = dir.join(format!("{component}.mitcad"));
+        command(
+            &mut doc,
+            json!({"cmd": "save_component_as_design", "component": component.to_string(),
+                   "path": file.to_string_lossy()}),
+        );
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut saved = Document::from_json(&text, splitting()).unwrap();
+        saved.recompute();
+        // The copy's faces are numbered in the body's order; its top is the
+        // one that points up.
+        let copy = saved.bodies()[0].uid;
+        saved.kernel().surfaces.borrow_mut().insert(
+            format!("{}:import({top})", copy.feature),
+            SurfaceGeometry::Plane {
+                origin: [0.0; 3],
+                normal: [0.0, 0.0, 1.0],
+            },
+        );
+        assert_down_in_design(&saved, &[[0.0, 0.0, 1.0]], &body.to_string());
     }
     mitcad_model::testing::remove_temp(&dir);
 }

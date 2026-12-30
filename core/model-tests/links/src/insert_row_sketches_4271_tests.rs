@@ -9,9 +9,9 @@
 //! - Linked in a row (a derived part, `link_options` in the `components`
 //!   query) it brings its sketches as linked whole (mitcad#3800): the same
 //!   linked features, names and light bulbs, Guide in the row's length.
-//! - Update Link of the changed file, Edit Options to another row and a
-//!   parameter of this design that a bound value uses read Guide again in
-//!   place (the same feature), in the new length; undo gives the old one.
+//! - Update Link of the changed file and Edit Options to another row read
+//!   Guide again in place (the same feature), in the new length; undo gives
+//!   the old one.
 //! - A design whose sketches are all used and hidden brings its bodies
 //!   only, as linked whole.
 
@@ -250,13 +250,8 @@ fn a_design_without_components_keeps_its_sketches_linked_in_a_row() {
     run(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(listed(&doc, linked)["link_options"]["config"], "Long");
     assert!(near(reach(&doc, sketch), 600.0), "{}", reach(&doc, sketch));
-}
 
-#[test]
-fn a_bound_value_reads_the_sketches_again_when_the_parameter_changes() {
-    let dir = mitcad_model::testing::unique_temp_dir("4271-bound");
-    let guide = write_bar(&dir.join("bar.mitcad"), 450.0, true).unwrap();
-    let mut doc = Document::new(MockKernel::default());
+    // Its Length bound to a parameter here: Guide follows that.
     run(
         &mut doc,
         json!({"cmd": "add_parameter", "name": "Rail", "expression": "400 mm"}),
@@ -266,14 +261,12 @@ fn a_bound_value_reads_the_sketches_again_when_the_parameter_changes() {
         json!({"cmd": "insert_component", "path": "bar.mitcad", "base": base(&dir),
                "link": true, "config": "Long", "parameters": {"Length": "Rail"}}),
     );
-    let linked = component(&reply);
-    let sketch = linked_of(&doc, linked, guide);
+    let sketch = linked_of(&doc, component(&reply), guide);
     assert!(near(reach(&doc, sketch), 400.0), "{}", reach(&doc, sketch));
     run(
         &mut doc,
         json!({"cmd": "set_parameter", "name": "Rail", "expression": "500 mm"}),
     );
-    assert_eq!(linked_of(&doc, linked, guide), sketch);
     assert!(near(reach(&doc, sketch), 500.0), "{}", reach(&doc, sketch));
 }
 

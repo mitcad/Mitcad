@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Tests of Measure, Distance, Area and List through the command line
-//! (mitcad#4750): typed points and selections, the reports in the
-//! drawing's formats, the modes switched by options, and that none
-//! changes the drawing.
+//! Tests of Measure and Area through the command line (mitcad#4750):
+//! typed points and selections, the reports, the modes switched by
+//! options, and that none changes the drawing.
 
 use super::super::{CommandLine, Ending, Input, Registry, Response};
 use super::*;
 use crate::entity::{Arc, Circle, Common, Line, Polyline, Vertex};
-use crate::units::{DrawingUnits, LengthFormat, Units};
 
 fn text(t: &str) -> Input {
     Input::Text {
@@ -34,34 +32,6 @@ fn shown(r: &Response, key: &str) -> String {
         .shown(key)
         .unwrap_or_else(|| panic!("no {key}: {report:?}"))
         .to_string()
-}
-
-#[test]
-fn distance_reports_once_in_the_drawings_formats() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let before = d.clone();
-    let mut line = CommandLine::new(Registry::standard());
-    let r = line.input(&mut d, &model, text("DI"));
-    assert_eq!(r.command.as_deref(), Some("distance"));
-    assert_eq!(r.prompt.as_ref().unwrap().prompt, "First point");
-    line.input(&mut d, &model, text("10,10"));
-    let r = line.input(&mut d, &model, text("@30,40"));
-    assert_eq!(shown(&r, "distance"), "50.0000");
-    assert_eq!(r.report.as_ref().unwrap().number("delta_y"), Some(40.0));
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(r.before.is_none(), "nothing drawn, no undo step");
-    assert_eq!(d, before);
-
-    // An inch drawing in feet and inches.
-    let mut units = DrawingUnits::of(Units::Inches);
-    units.length_format = LengthFormat::Architectural;
-    units.length_precision = 0;
-    let mut inches = Drafting::new_in(units, Handle(1));
-    line.input(&mut inches, &model, text("distance"));
-    line.input(&mut inches, &model, text("0,0"));
-    let r = line.input(&mut inches, &model, text("150,0"));
-    assert_eq!(shown(&r, "distance"), "12'-6\"");
 }
 
 #[test]

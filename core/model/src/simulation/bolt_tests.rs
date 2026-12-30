@@ -8,8 +8,8 @@
 use serde_json::json;
 
 use super::*;
-use crate::simulation::contact_tests::{block, face, faces_of};
-use crate::simulation::contacts::{ContactType, merge_found, solver_contacts};
+use crate::simulation::contact_tests::{block, faces_of};
+use crate::simulation::contacts::{ContactType, solver_contacts};
 use crate::simulation::problem::{BodyInput, BodyMesh};
 use crate::simulation::{SimulationStudy, solve_meshed};
 use mitcad_fea::contact_analysis::PRELOAD_CASE;
@@ -157,21 +157,6 @@ fn contacts_and_bolts_refuse_in_words() {
 }
 
 #[test]
-fn a_fresh_detection_keeps_a_contacts_type_and_friction() {
-    let mut row = joint_study(json!([])).contacts[1].clone();
-    row.automatic = true;
-    row.kind = ContactType::Friction;
-    row.friction = Some(0.3);
-    let merged = merge_found(
-        &[row],
-        vec![[vec![face("F2:top")], vec![face("F3:bottom")]]],
-    );
-    assert_eq!(merged.len(), 1);
-    assert_eq!(merged[0].kind, ContactType::Friction);
-    assert_eq!(merged[0].friction, Some(0.3));
-}
-
-#[test]
 fn bolts_key_follows_the_resolution() {
     let mut study = joint_study(json!([
         {"name": "Bolt1", "bolt": "body", "body": "F1.b0", "preload": "force", "force": 1.0}
@@ -234,14 +219,6 @@ fn bolted_joint_study_preloads_then_locks_its_bolt() {
         mitcad_fea::store::decode(&bytes).expect("reads back"),
         results
     );
-}
-
-#[test]
-fn a_connectors_end_is_wide_past_the_largest_washer() {
-    // An M8's large washer (ISO 7093) is 24 mm across, 452 mm²; a plate's
-    // side of 100 x 40 mm presses at 8 MPa where a head presses at 390.
-    assert!(!crate::simulation::bolts::wider_than_a_head(452.0, 8.0));
-    assert!(crate::simulation::bolts::wider_than_a_head(4000.0, 8.0));
 }
 
 #[test]

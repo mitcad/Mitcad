@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // A project's other files (mitcad#2204) in File > Open from Project: a
 // place's contents with them after its sub-folders and designs, sorted by
-// name.
+// name; and on the Start page (mitcad#7844): their cards in Tree, and where a
+// file or a folder dropped on a folder goes.
 #include "UnitTests.hpp"
+#include "files/StartBrowser.hpp"
 #include "projects/ProjectBrowserData.hpp"
 #include "projects/ProjectRowText.hpp"
 
@@ -67,6 +69,42 @@ void browserTests() {
   CHECK(top.size() == 4 && top[2].key() == QStringLiteral("Shop/Photo.png"));
   const QVector<BrowserEntry> docs = folderContents(shop, QStringLiteral("Shop"), QStringLiteral("docs"));
   CHECK(docs.size() == 1 && entryWords(docs[0]) == QStringLiteral("datasheet.pdf file, changed"));
+  // The Start page (mitcad#7844): in Tree the other files after the designs,
+  // each with its whole name; a folder that holds nothing else is not empty.
+  // In Cards the designs alone.
+  const QString plateKey = QStringLiteral("Shop/plate.mitcad");
+  QStringList shown;
+  for (const start::Card& card : start::placeCards(top, {}, true)) {
+    shown << card.key;
+    CHECK((card.kind == start::Card::Kind::File) == (card.key != plateKey));
+  }
+  CHECK(shown == (QStringList{plateKey, QStringLiteral("Shop/Photo.png"), QStringLiteral("Shop/zebra.pdf")}));
+  CHECK(start::placeCards(top, {}).size() == 1);
+  CHECK(start::placeLine(QStringLiteral("Shop"), top) ==
+        QStringLiteral("Start page place: Shop (1 folders, 1 designs, 2 files)"));
+  const QVector<start::Card> inDocs = start::placeCards(docs, {}, true);
+  CHECK(inDocs.size() == 1 && inDocs[0].name == QStringLiteral("datasheet.pdf") &&
+        inDocs[0].type == QStringLiteral("PDF") && !inDocs[0].pinned);
+  // A file dropped on another folder of its project keeps its name; not on
+  // the folder it is in, nor in a MitCad Cloud working copy.
+  if (inDocs.size() == 1) {
+    CHECK(start::movedPath(inDocs[0], shop.root, QString(), {shop}) == QStringLiteral("datasheet.pdf"));
+    CHECK(start::movedPath(inDocs[0], shop.root, QStringLiteral("docs"), {shop}).isEmpty());
+    ProjectRow cloud = shop;
+    cloud.kind = ProjectRow::Kind::MitCadCloud;
+    CHECK(start::movedPath(inDocs[0], shop.root, QString(), {cloud}).isEmpty());
+  }
+  // A folder: into another one and back to the top, never into itself or a
+  // folder below it (one whose name only begins alike is another).
+  ProjectRow nested = shop;
+  nested.folders = {QStringLiteral("docs"), QStringLiteral("docs/old"), QStringLiteral("docs-2027")};
+  const start::Card folder = start::folderCard(nested, QStringLiteral("Shop"), QStringLiteral("docs"));
+  const start::Card inner = start::folderCard(nested, QStringLiteral("Shop"), QStringLiteral("docs/old"));
+  CHECK(start::movedPath(folder, shop.root, QStringLiteral("docs-2027"), {nested}) == QStringLiteral("docs-2027/docs"));
+  CHECK(start::movedPath(inner, shop.root, QString(), {nested}) == QStringLiteral("old"));
+  for (const QString& refused : {QString(), QStringLiteral("docs"), QStringLiteral("docs/old")}) {
+    CHECK(start::movedPath(folder, shop.root, refused, {nested}).isEmpty());
+  }
   // The search finds designs only.
   QHash<QString, QString> keys;
   keys.insert(shop.root, QStringLiteral("Shop"));

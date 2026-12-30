@@ -5,8 +5,8 @@
 //!
 //! - a bar pulled by F over the length L in a wide block takes F·L/σ;
 //! - a force F at the distance L from a wall takes 2·F·L/σ, two bars at 45°
-//!   (Michell's least for a space that high), and more when the bars are not
-//!   thin;
+//!   (Michell's least for a space that high), and at most a quarter more when
+//!   they are thin beside their length (mitcad#7197);
 //! - a bar pulled by F that may lengthen by δ takes F·L²/(E·δ), of which its
 //!   kept ends have their share;
 //! - a cantilever, an L-shaped bracket and a part with two load cases: the
@@ -15,8 +15,11 @@
 //! The voxels are 2 mm and the bodies a few voxels thick, so that each
 //! search takes seconds; σ is 100 MPa.
 
+use std::cell::RefCell;
+use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -25,7 +28,7 @@ use mitcad_fea::topology::lightest::{Lightest, LightestEnd};
 use mitcad_fea::{Control, Mesh, Stage, TopologyResult};
 use mitcad_model::simulation::SimulationStudy;
 use mitcad_model::simulation::problem::{BodyInput, BodyMesh};
-use mitcad_model::simulation::topology::{TopologyInputs, solve_topology};
+use mitcad_model::simulation::topology::{TopologyInputs, TopologyLive, solve_topology};
 use mitcad_tetmesh::MeshControl;
 
 use crate::mesh::{body, side, steel};
@@ -151,8 +154,27 @@ fn solve(
     space: &Space,
     control: &Control,
 ) -> Result<TopologyResult, String> {
+    solve_body(study, space, control).map(|(result, _)| result)
+}
+
+/// The result with the mesh of its body.
+fn solve_body(
+    study: &SimulationStudy,
+    space: &Space,
+    control: &Control,
+) -> Result<(TopologyResult, Mesh), String> {
+    solve_live(study, space, control, &Mutex::new(None))
+}
+
+/// The same with the design so far in `live`.
+fn solve_live(
+    study: &SimulationStudy,
+    space: &Space,
+    control: &Control,
+    live: &Mutex<Option<TopologyLive>>,
+) -> Result<(TopologyResult, Mesh), String> {
     study.check()?;
-    let live = Mutex::new(None);
+    let began = Instant::now();
     let results = solve_topology(
         study,
         "key".to_owned(),
@@ -161,15 +183,26 @@ fn solve(
         &TopologyInputs::default(),
         control,
         &MeshControl::new(),
-        &live,
+        live,
     );
     // Shown when the test fails: how the search went, body by body.
     if let Some(live) = live.lock().unwrap().as_ref() {
         for (i, body) in live.bodies.iter().enumerate() {
             eprintln!("body {}, {body}", i + 1);
         }
+        // Of a test that passes too: how much of its time they took.
+        let _ = writeln!(
+            std::io::stderr(),
+            "a search for the lightest shape: {} bodies in {:.1} s of {:.1} s",
+            live.bodies.len(),
+            live.bodies.iter().map(|body| body.seconds).sum::<f64>(),
+            began.elapsed().as_secs_f64()
+        );
     }
-    results.map(|results| results.topology.expect("the topology section"))
+    results.map(|results| {
+        let topology = results.topology.expect("the topology section");
+        (topology, results.mesh)
+    })
 }
 
 fn search(result: &TopologyResult) -> &Lightest {
@@ -299,30 +332,207 @@ fn a_pulled_bar_takes_its_force_times_its_length_over_the_stress() {
     );
 }
 
+/// The distance of the force from the wall in the bracket's space, in cells,
+/// and the parts of it whose material the test's output tells.
+const REACH: usize = 24;
+const PARTS: usize = 7;
+
+/// The analysed body's volume outside the kept regions, mm³, in each of
+/// [`PARTS`] equal parts of the way from the wall to the force.
+fn along_the_way(result: &TopologyResult, mesh: &Mesh) -> [f64; PARTS] {
+    let grid = &result.grid;
+    let mut parts = [0.0; PARTS];
+    for element in &mesh.elements {
+        let corners = [0, 1, 2, 3].map(|n| mesh.nodes[element.nodes[n]]);
+        let centre: [f64; 3] =
+            std::array::from_fn(|d| corners.iter().map(|p| p[d]).sum::<f64>() / 4.0);
+        if result.roles[grid.cell_index(grid.cell_of(centre))] == Role::Solid {
+            continue;
+        }
+        let part = (centre[0] / (REACH as f64 * H) * PARTS as f64) as usize;
+        let points = element.nodes.map(|n| mesh.nodes[n]);
+        parts[part.min(PARTS - 1)] += mitcad_fea::element::volume(&points);
+    }
+    parts
+}
+
+/// The members that the plane halfway through each of the [`PARTS`] cuts, each
+/// from where to where it goes up the wall, mm.
+fn members(mesh: &Mesh) -> String {
+    let at = |part: usize| (part as f64 + 0.5) * REACH as f64 * H / PARTS as f64;
+    let of_part = |part: usize| {
+        let plane = at(part);
+        let mut cuts: Vec<[f64; 2]> = mesh
+            .elements
+            .iter()
+            .filter_map(|element| {
+                let corners = [0, 1, 2, 3].map(|n| mesh.nodes[element.nodes[n]]);
+                let mut cut = [f64::INFINITY, f64::NEG_INFINITY];
+                for (i, a) in corners.iter().enumerate() {
+                    for b in &corners[i + 1..] {
+                        if (a[0] < plane) != (b[0] < plane) {
+                            let y = a[1] + (plane - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
+                            cut = [cut[0].min(y), cut[1].max(y)];
+                        }
+                    }
+                }
+                (cut[0] <= cut[1]).then_some(cut)
+            })
+            .collect();
+        cuts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let mut joined: Vec<[f64; 2]> = Vec::new();
+        for cut in cuts {
+            match joined.last_mut() {
+                Some(last) if cut[0] <= last[1] + 1e-6 => last[1] = last[1].max(cut[1]),
+                _ => joined.push(cut),
+            }
+        }
+        let list: Vec<String> = joined
+            .iter()
+            .map(|[from, to]| format!("{from:.1}-{to:.1}"))
+            .collect();
+        format!("x {plane:.1}: {}", list.join(", "))
+    };
+    (0..PARTS).map(of_part).collect::<Vec<_>>().join("; ")
+}
+
+/// The voxels' volume outside the kept regions over `exact`, and their highest
+/// stress over the allowed one, at the end of each of the projection's β.
+fn voxels(result: &TopologyResult, exact: f64) -> String {
+    let kept = result.roles.iter().filter(|r| **r == Role::Solid).count() as f64 * H.powi(3);
+    let history = &result.history;
+    (0..history.len())
+        .filter(|&i| {
+            history
+                .get(i + 1)
+                .is_none_or(|next| next.beta != history[i].beta)
+        })
+        .map(|i| {
+            let at = &history[i];
+            let volume = (at.volume_fraction * result.design_volume - kept) / exact;
+            let stress = at.stress / ALLOWED;
+            format!(
+                "{} at β {}: {volume:.2}, stress {stress:.2}",
+                i + 1,
+                at.beta
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The voxels of the lowest layer, a line for each step from the wall to the
+/// force and up the wall from left to right, the fuller the darker.
+fn picture(live: &TopologyLive) -> String {
+    let [along, up, _] = live.grid.cells;
+    let shade = |i: usize, j: usize| {
+        let density = live.density[live.grid.cell_index([i, j, 0])];
+        match density {
+            d if d < 0.05 => ' ',
+            d if d < 0.3 => '.',
+            d if d < 0.5 => ':',
+            d if d < 0.8 => 'o',
+            _ => '#',
+        }
+    };
+    (0..along)
+        .map(|i| {
+            let line: String = (0..up).map(|j| shade(i, j)).collect();
+            format!("|{line}|\n")
+        })
+        .collect()
+}
+
 #[test]
 fn a_force_beside_a_wall_takes_two_bars() {
+    // The closed form is of thin bars with pins at their ends. Bars clamped at
+    // the wall also bend: their other ends move across them by as much as they
+    // lengthen, σ·l/E. At the force both bars turn together, one pulled and one
+    // pressed, so no moment is left there, and at the wall it adds 1.5·t/l of
+    // their stress (t thick, l long). So the bars are long.
+    //
+    // And it is of a force at a point, where the bars' lines meet: so the pad is
+    // as high as one bar cut across, three cells.
+    //
+    // What these voxels can reach, over the closed form (mitcad#7197):
+    // - a bar takes √½ · 600 N per mm of depth / 100 MPa = 4.24 mm, 2.12 voxels
+    //   across it and three in each row. The filter's radius of 1.5 voxels leaves it whole: its
+    //   three voxels have 0.96 and 0.73, the next 0.27, so that the level ½ cuts
+    //   it where it should. No smallest member is in the way;
+    // - the layers kept on the wall and at the force are not counted: 44 of the
+    //   48 mm are, × 0.92;
+    // - the wall's bending, 1.5 · 4.24 / 67.9 = 9 % there and none at the force:
+    //   × 1.05;
+    // - a body has up to 5 % more than wanted, × 1.05, and up to a tenth more
+    //   stress along its rounded edges than on the mean, × 1.10;
+    // - bars that formed under the wider filter are up to 8° flatter, as short
+    //   ones pay there: 1 / sin 74°, × 1.04.
+    // Together 1.16, so two bars keep to 1.25. With two thinner members across
+    // them, which only brace them against the wall's bending, it was 1.77 to 1.96:
+    // the bodies broke at those members' joints and grew. With the two bars alone
+    // it was 1.32 to 1.60: their edges and sides had waves a voxel long, and bars made
+    // of whole voxels are crooked, which gave them half as much stress again, here in
+    // one body and there in the next, and each such place grew. And the design's
+    // inside was left so soft that a last even step made them a fifth heavier.
+    let depth = 2;
     let space = Space {
         right: Some(Pad {
-            y: [9, 17],
-            z: [0, 3],
+            y: [REACH + 2, REACH + 5],
+            z: [0, depth],
         }),
-        ..whole([10, 26, 3])
+        ..whole([REACH, 2 * REACH + 8, depth])
     };
-    let load = 9.0 * ALLOWED * H * H;
+    let load = 3.0 * depth as f64 * ALLOWED * H * H;
     let push = force("Push", "F1:pad_right", [0.0, -load, 0.0]);
-    let study = study(&["F1:left"], json!([push]), json!([]), None);
-    let result = solve(&study, &space, &Control::none()).expect("finds a bracket");
-    assert!(search(&result).holds(), "{:?}", search(&result));
-    let exact = 2.0 * load * 10.0 * H / ALLOWED;
-    let volume = free_volume(&result);
-    // The closed form is of thin bars with pins at their ends. These are two
-    // voxels thick and seven times as long, clamped at the wall, where they
-    // also bend, and joined at the force, which takes about half as much more.
-    assert!(
-        volume <= 1.8 * exact,
-        "{volume:.1} mm³, two bars at 45° {exact:.1} mm³; {:?}",
-        search(&result)
+    let mut study = study(&["F1:left"], json!([push]), json!([]), None);
+    // Thin bars in a large space take more iterations to form.
+    study.topology.max_iterations = Some(100);
+    // The design each β ends with, shown when the test fails: whether its members
+    // had formed as two bars or became more after that.
+    let live = Mutex::new(None::<TopologyLive>);
+    let last = RefCell::new(None::<(f64, String)>);
+    let show = |design: Option<(f64, String)>| {
+        let before = last.replace(design);
+        let now = last.borrow().as_ref().map(|(beta, _)| *beta);
+        if let Some((beta, picture)) = before.filter(|(beta, _)| Some(*beta) != now) {
+            eprintln!("its voxels at the end of β {beta}:\n{picture}");
+        }
+    };
+    let progress = |stage: Stage, _: f64| {
+        if stage == Stage::Optimise
+            && let Some(live) = live.lock().unwrap().as_ref()
+        {
+            show(live.history.last().map(|at| (at.beta, picture(live))));
+        }
+    };
+    let control = Control::none().with_progress(&progress);
+    let (result, mesh) = solve_live(&study, &space, &control, &live).expect("finds a bracket");
+    show(None);
+    let exact = 2.0 * load * REACH as f64 * H / ALLOWED;
+    // By the body's mesh and not by [`free_volume`]: the edges of the layer kept
+    // on the wall are rounded, which would count as so much less in the bars.
+    let parts = along_the_way(&result, &mesh);
+    let volume: f64 = parts.iter().sum();
+    // In the output of a test that passes too, past the test harness's
+    // capture; the parts say where the material above the closed form lies, the
+    // first and the last without the voxel kept in each.
+    let shares = parts
+        .map(|part| format!("{:.2}", part * PARTS as f64 / exact))
+        .join(" ");
+    let said = format!(
+        "a force beside a wall: {volume:.1} mm³, two bars at 45° 2·F·L/σ = {exact:.1} mm³, \
+         ratio {:.3}; from the wall to the force {shares}; {} rounds, safety factor {:.3}",
+        volume / exact,
+        search(&result).rounds.len(),
+        search(&result).found().map_or(0.0, |found| found.factor),
     );
+    let _ = writeln!(std::io::stderr(), "{said}");
+    // Which members there are says why, when it is too heavy, and what the voxels
+    // had whether the search or the body's growth made it so.
+    let _ = writeln!(std::io::stderr(), "its members: {}", members(&mesh));
+    let _ = writeln!(std::io::stderr(), "its voxels: {}", voxels(&result, exact));
+    assert!(search(&result).holds(), "{said}; {:?}", search(&result));
+    assert!(volume <= 1.25 * exact, "{said}; {:?}", search(&result));
 }
 
 #[test]

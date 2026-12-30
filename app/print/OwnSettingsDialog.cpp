@@ -68,8 +68,9 @@ OwnSettingsDialog::OwnSettingsDialog(DocumentHost& host, QWidget* parent) : QDia
 
 OwnSettingsDialog::~OwnSettingsDialog() = default;
 
-void OwnSettingsDialog::setOwner(const QString& owner, const QString& name) {
+void OwnSettingsDialog::setOwner(const QString& owner, const QString& name, const QString& occurrence) {
   m_owner = owner;
+  m_occurrence = occurrence;
   m_plate.clear();
   m_build = false;
   m_name = name;
@@ -81,6 +82,7 @@ void OwnSettingsDialog::setOwner(const QString& owner, const QString& name) {
 void OwnSettingsDialog::setPlate(const QString& plate, const QString& name) {
   m_plate = plate;
   m_owner = plate;
+  m_occurrence.clear();
   m_build = plate.isEmpty();
   m_name = name;
   setWindowTitle(tr("%1 · Plate settings").arg(name));
@@ -89,18 +91,12 @@ void OwnSettingsDialog::setPlate(const QString& plate, const QString& name) {
 }
 
 QJsonObject OwnSettingsDialog::query() const {
-  QJsonObject request{{QStringLiteral("query"), QStringLiteral("print_settings")}};
-  if (!m_plate.isEmpty()) {
-    // The design's settings on the plate (mitcad#1050).
-    request.insert(QStringLiteral("component"), QStringLiteral("C0"));
-    request.insert(QStringLiteral("plate"), m_plate);
-  } else if (m_owner.contains(QStringLiteral(".b"))) {
-    request.insert(QStringLiteral("body"), m_owner);
-  } else if (m_owner.startsWith(QLatin1Char('O'))) {
-    request.insert(QStringLiteral("occurrence"), m_owner);
-  } else {
-    request.insert(QStringLiteral("component"), m_owner);
+  if (m_plate.isEmpty()) {
+    return m_host.model().queryObject(printSettingsQuery(m_owner, m_occurrence));
   }
+  // The design's settings on the plate (mitcad#1050).
+  QJsonObject request = printSettingsQuery(QStringLiteral("C0"));
+  request.insert(QStringLiteral("plate"), m_plate);
   return m_host.model().queryObject(request);
 }
 
@@ -118,8 +114,7 @@ void OwnSettingsDialog::refreshNozzles() {
         {{QStringLiteral("query"), QStringLiteral("print_plates")}, {QStringLiteral("filaments"), true}});
   } catch (const std::exception& e) {
     m_nozzles->hide();
-    m_message->setText(mitcad::modelMessage(e.what()));
-    m_message->show();
+    say(mitcad::modelMessage(e.what()), true);
     return;
   }
   const QJsonArray plates = answer.value(QStringLiteral("plates")).toArray();
@@ -152,8 +147,7 @@ void OwnSettingsDialog::assignNozzles(const QJsonArray& nozzles) {
   afterEventWhenIdle(m_host, this, [this, plate, nozzles] {
     if (!m_host.canChangePrintSettings()) {
       refreshNozzles();
-      m_message->setText(m_host.changeBlockedReason());
-      m_message->show();
+      say(m_host.changeBlockedReason(), true);
       return;
     }
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_print_plate")},
@@ -170,11 +164,20 @@ void OwnSettingsDialog::assignNozzles(const QJsonArray& nozzles) {
                                      words.isEmpty() ? QStringLiteral("cleared") : words);
     } else if (!m_host.lastCancelled()) {
       qDebug().noquote() << QStringLiteral("Plate nozzles refused: %1").arg(logname::text(m_host.lastError()));
-      m_message->setText(mitcad::modelMessage(m_host.lastError()));
-      m_message->show();
+      say(mitcad::modelMessage(m_host.lastError()), true);
     }
     refreshNozzles();
   });
+}
+
+void OwnSettingsDialog::say(const QString& message, bool error) {
+  if (error) {
+    setErrorStyleSheet(m_message);
+  } else {
+    m_message->setStyleSheet(QString());
+  }
+  m_message->setText(message);
+  m_message->show();
 }
 
 void OwnSettingsDialog::refresh() {
@@ -192,8 +195,7 @@ void OwnSettingsDialog::refresh() {
     }
     print = query();
   } catch (const std::exception& e) {
-    m_message->setText(m_keys.plainText(mitcad::modelMessage(e.what())));
-    m_message->show();
+    say(m_keys.plainText(mitcad::modelMessage(e.what())), true);
     return;
   }
   m_form->setKeys(m_keys, QStringLiteral("process"), designDialectOf(m_host.model()));
@@ -216,12 +218,14 @@ void OwnSettingsDialog::refresh() {
 void OwnSettingsDialog::edit(const QString& key, const QJsonValue& value) {
   const QString owner = m_owner;
   const QString plate = m_plate;
+  // 100 % infill brings a pattern that works with it (mitcad#7719).
+  QString note;
+  const QJsonObject values = m_form->valuesWith(key, value, &note);
   // The model command rebuilds the form: not while the field handles its
   // signal.
-  afterEventWhenIdle(m_host, this, [this, owner, plate, key, value] {
+  afterEventWhenIdle(m_host, this, [this, owner, plate, key, value, values, note] {
     if (!m_host.canChangePrintSettings()) {
-      m_message->setText(m_host.changeBlockedReason());
-      m_message->show();
+      say(m_host.changeBlockedReason(), true);
       return;
     }
     const bool clear = value.isNull() || value.isUndefined();
@@ -234,13 +238,29 @@ void OwnSettingsDialog::edit(const QString& key, const QJsonValue& value) {
     }
     if (!plate.isEmpty()) {
       // A print plate's value (mitcad#1050): null clears it.
-      QJsonObject values;
-      values.insert(key, clear ? QJsonValue(QJsonValue::Null) : value);
+      QJsonObject changed = values;
+      if (clear) {
+        changed.insert(key, QJsonValue::Null);
+      }
       command = QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_print_plate")},
                             {QStringLiteral("plate"), plate},
-                            {QStringLiteral("values"), values}};
+                            {QStringLiteral("values"), changed}};
     }
-    if (m_host.runModelCommand(command)) {
+    // The owner's other values, set with this one in one undo step.
+    QJsonArray commands;
+    for (auto it = values.begin(); it != values.end() && plate.isEmpty(); ++it) {
+      if (it.key() != key) {
+        QJsonObject beside = command;
+        beside.insert(QStringLiteral("key"), it.key());
+        beside.insert(QStringLiteral("value"), it.value());
+        commands.append(beside);
+      }
+    }
+    const PrintKey* named = m_keys.find(key);
+    const bool several = !commands.isEmpty();
+    commands.append(command);
+    if (several ? m_host.runModelCommands(commands, tr("Set %1").arg(named != nullptr ? named->name : key))
+                : m_host.runModelCommand(command)) {
       m_message->hide();
       m_host.commandInputsChanged();
       const PrintKey* printKey = m_keys.find(key);
@@ -250,6 +270,12 @@ void OwnSettingsDialog::edit(const QString& key, const QJsonValue& value) {
                                      clear ? QStringLiteral("cleared")
                                            : (printKey != nullptr ? printValueText(*printKey, value)
                                                                   : value.toVariant().toString()));
+      if (!note.isEmpty()) {
+        refresh();
+        say(note, false);
+        qDebug().noquote() << QStringLiteral("Own settings note: %1").arg(note);
+        return;
+      }
     } else if (!m_host.lastCancelled()) {
       qDebug().noquote() << QStringLiteral("Own settings: %1 refused: %2").arg(key, logname::text(m_host.lastError()));
       refresh();

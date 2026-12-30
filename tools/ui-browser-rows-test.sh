@@ -23,7 +23,6 @@
 #   - Back to Card at once: the places beside and between the rows are
 #     gone, a click there is the card's again (the plate is not picked),
 #     and the wheel on the card's rows scrolls them, not the camera.
-# The Windows counterpart is tools/ui-windows-browser-rows-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-rows-test.sh [screenshot.png]

@@ -6,17 +6,16 @@
 # check-all sources: core/model/src/document/print_plates.rs
 # Send to Slicer's Process row shows the process set on the body
 # (mitcad#1799), the shared input script
-# tools/ui-scripts/body-process-send.mitcad-ui (also run by
-# tools/ui-windows-body-process-send-test.ps1) on two boxes and the
-# design's processes Fixture Fine and Fixture Draft, none on the root: a
-# process set on Body1 on the Make card is the row's choice, Body2 with
-# another one gives Per body, and Fixture Fine chosen in the panel is set
-# on both bodies in one undo step. With the bodies on two plates of their
-# own and the plates sent (mitcad#1807) the row is Per body again, and a
-# choice there sets it on both bodies; Send (a fixture slicer that does
-# nothing, 3MF) writes the plates' file, read back here
-# (tools/ui-scripts/body-process-send-verify.py): two plates, Fixture Fine
-# for both bodies, no part of its own with Fixture Draft's layers.
+# tools/ui-scripts/body-process-send.mitcad-ui on two boxes and the design's
+# processes Fixture Fine and Fixture Draft, none on the root: a process set on
+# Body1 on the Make card is the row's choice, Body2 with another one gives Per
+# body, and Fixture Fine chosen in the panel is set on both bodies in one undo
+# step. With the bodies on two plates of their own and the plates sent
+# (mitcad#1807) the row is Per body again, and a choice there sets it on both
+# bodies; Send (a fixture slicer that does nothing, 3MF) writes the plates'
+# file, read back here (tools/ui-scripts/body-process-send-verify.py): two
+# plates, Fixture Fine for both bodies, no part of its own with Fixture Draft's
+# layers.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-body-process-send-test.sh
@@ -26,7 +25,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-body-process-send.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-body-process-send.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/body-process-send.mitcad-ui
@@ -50,4 +49,7 @@ ui_expect_log 'TestDriver: done' \
   "the body's process is the Process row's choice, Per body for two, a choice sets it on both bodies, also with the plates sent"
 python3 -I "$here/ui-scripts/body-process-send-verify.py" "$TMPDIR/mitcad-print/body-process/body-process.3mf" ||
   ui_fail "the 3MF of the two plates"
+# Body1's supports are its object's, where the slicer reads them (mitcad#7492).
+python3 -I "$here/ui-scripts/object-supports-verify.py" "$TMPDIR/mitcad-print/body-process/body-process.3mf" ||
+  ui_fail "the supports of Body1 alone"
 ui_finish "UI Send to Slicer's Process row and the bodies' own process"

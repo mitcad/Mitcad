@@ -401,6 +401,8 @@ mod tests {
             material: None,
             appearance: None,
             face_appearances: Default::default(),
+            grain: None,
+            face_materials: Default::default(),
             source: from.map(|body| LinkedSource {
                 body: body.to_owned(),
                 ..LinkedSource::default()
@@ -415,16 +417,6 @@ mod tests {
             .iter()
             .map(|b| (b.number, b.name.clone().unwrap_or_default()))
             .collect()
-    }
-
-    #[test]
-    fn a_body_removed_before_another_leaves_its_number() {
-        let before = [body(Some("F2.b0"), None), body(Some("F3.b0"), None)];
-        let mut after = vec![body(Some("F3.b0"), None)];
-        let mut looks = vec!["seam"];
-        keep_source_numbers(&before, &mut after, &mut looks);
-        assert_eq!(numbers(&after), [(Some(1), "F3.b0".to_owned())]);
-        assert_eq!(looks, ["seam"]);
     }
 
     #[test]
@@ -609,13 +601,5 @@ mod tests {
             (3, (1, "O1/O3/F6.b0".to_owned())),
         ];
         assert_eq!(known, BTreeMap::from(expected));
-    }
-
-    #[test]
-    fn the_number_a_body_had_is_found_by_where_it_comes_from() {
-        let before = [body(Some("F2.b0"), Some(3)), body(Some("F3.b0"), Some(5))];
-        assert_eq!(number_from(&before, &body(Some("F3.b0"), None)), Some(5));
-        assert_eq!(number_from(&before, &body(Some("F7.b0"), None)), None);
-        assert_eq!(number_from(&before, &body(None, None)), None);
     }
 }

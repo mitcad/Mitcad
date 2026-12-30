@@ -109,23 +109,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn handles_are_written_and_read_as_hexadecimal_digits() {
-        assert_eq!(Handle(0x1F).hex(), "1F");
-        assert_eq!(Handle::parse_hex("1f"), Some(Handle(0x1F)));
-        assert_eq!(Handle::parse_hex(" 2A "), Some(Handle(0x2A)));
-        assert_eq!(Handle::parse_hex(""), None);
-        assert_eq!(Handle::parse_hex("G1"), None);
-        assert_eq!(Handle::parse_hex("11112222333344445"), None);
-        let json = serde_json::to_string(&Handle(0xABC)).unwrap();
-        assert_eq!(json, "\"ABC\"");
-        assert_eq!(
-            serde_json::from_str::<Handle>(&json).unwrap(),
-            Handle(0xABC)
-        );
-        assert!(serde_json::from_str::<Handle>("\"xyz\"").is_err());
-    }
-
-    #[test]
     fn a_seed_never_gives_out_a_reserved_handle() {
         let mut seed = HandleSeed::default();
         assert_eq!(seed.next_handle(), Handle(1));

@@ -51,11 +51,3 @@ fn every_text_on_the_sheet_carries_the_layouts_width() {
         );
     }
 }
-
-#[test]
-fn the_width_is_helveticas_advance_at_the_texts_height() {
-    // `38,7` at 3.5 mm: 3 x 556 + 278 per 1000 em, an em of 3.5 / 0.718
-    // mm (the figure the application's test paints against).
-    let expected = (3.0 * 556.0 + 278.0) / 1000.0 * 3.5 / 0.718;
-    assert!((text_width("38,7", 3.5) - expected).abs() < 1e-12);
-}

@@ -1,0 +1,57 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets (ChFi3d_CutBetween): one projector a surface for all the points of a cut
+(mitcad#7339, after 0821).
+
+The case: a fin's foot on a nut, a lens of two edges, both rounded with 2
+(mitcad#5289). A third of the rounding's time went into projections onto a
+surface that all sampled it anew.
+
+The cause: the cut of a blend by a face is a curve through points along the
+intersection, 25 and more, and its curves on both surfaces go through their
+projections. Each projection was made with a projector of its own
+(GeomAPI_ProjectPointOnSurf), whose first use samples a B-spline surface on a
+grid. The blend's surface has many spans, and its grid was made for each point.
+
+The two projectors are now made once, over the same bounds and with the same
+tolerance, and asked for each point. The grid does not depend on the point, so
+the projections, and the cut, are the same to the last bit. Projectors took 36 %
+of the case's time and take 8 % now.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7339.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
+index 895cfb2a..fa8ba2ee 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Gap.cxx
+@@ -427,6 +427,16 @@ bool gapCutBetween(const occ::handle<Geom_Surface>& S,
+       occ::handle<NCollection_HArray1<double>>   aPar = new NCollection_HArray1<double>(1, n);
+       double                                     aLen  = 0.;
+       bool                                       aProj = true;
++      // (One projector a surface for all the points: on a B-spline surface
++      // the grid of its samples was made anew for each, mitcad#7339.)
++      GeomAPI_ProjectPointOnSurf aProjectors[2];
++      for (int s = 0; s < 2; s++)
++      {
++        const occ::handle<Geom_Surface>& Sk = s == 0 ? S : SC;
++        double                           u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
++        Sk->Bounds(u0, u1, v0, v1);
++        aProjectors[s].Init(Sk, u0, u1, v0, v1, Precision::Confusion());
++      }
+       for (int k = 1; k <= n && aProj; k++)
+       {
+         aLen += k > 1 ? aPts(k).Distance(aPts(k - 1)) : 0.;
+@@ -434,7 +444,8 @@ bool gapCutBetween(const occ::handle<Geom_Surface>& S,
+         aPar->SetValue(k, aLen);
+         for (int s = 0; s < 2 && aProj; s++)
+         {
+-          GeomAPI_ProjectPointOnSurf aPr(aPts(k), s == 0 ? S : SC);
++          GeomAPI_ProjectPointOnSurf& aPr = aProjectors[s];
++          aPr.Perform(aPts(k));
+           aProj = aPr.NbPoints() > 0 && aPr.LowerDistance() <= aTolP;
+           if (aProj)
+           {

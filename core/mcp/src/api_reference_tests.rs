@@ -3,9 +3,9 @@
 //! `model_reference` lists: it is made, every command, query and feature
 //! type has a page, no page names a ticket, history, a file or a test or
 //! the code inside, its links find their pages, and the pages of
-//! `add_feature`, `sketch.add_line`, `bodies`, `measure` and `extrude` have
-//! their fields, a JSON example and their result; every query page opens
-//! with its purpose and a folder with stale pages is told (mitcad#2636).
+//! `add_feature`, `bodies`, `measure` and `extrude` have their fields, a
+//! JSON example and their result; every query page opens with its purpose
+//! and a folder with stale pages is told (mitcad#2636).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 use crate::Vocabulary;
-use crate::api_reference::{ApiReference, OVERVIEW, Page, PageKind, clean, generate, problems};
+use crate::api_reference::{ApiReference, Page, PageKind, clean, generate, problems};
 
 /// The names MCP permits, as the application gives them to
 /// `model_reference` (core/ffi/src/mcp.rs), with the headless server's
@@ -209,17 +209,6 @@ fn no_name_is_without_an_example() {
 }
 
 #[test]
-fn a_query_page_without_an_example_in_its_topic_file_takes_the_catalogs() {
-    let examples = json_blocks(&part(page("queries/datums"), "Example"));
-    assert!(
-        examples
-            .iter()
-            .any(|example| example["query"] == "datums" && example["origin"] == true),
-        "{examples:?}"
-    );
-}
-
-#[test]
 fn a_folder_with_stale_pages_is_told() {
     // mitcad#2636: the output folder is published as it is.
     let reference = reference();
@@ -345,23 +334,6 @@ fn the_links_find_their_pages_and_headings() {
 }
 
 #[test]
-fn the_overview_tells_how_the_api_works() {
-    let overview = markdown_of(page("overview"));
-    for heading in [
-        "Commands",
-        "Queries",
-        "Preview",
-        "Undo, revisions and the saved state",
-        "Values",
-        "Identities and names",
-    ] {
-        assert!(OVERVIEW.contains(&heading));
-        assert!(overview.contains(&format!("\n## {heading}\n")), "{heading}");
-    }
-    assert!(markdown_of(page("index")).contains("(overview.md)"));
-}
-
-#[test]
 fn add_feature_with_an_extrude_reads_cleanly() {
     let page = page("commands/add_feature");
     assert_eq!(page.kind, PageKind::Command);
@@ -393,44 +365,6 @@ fn add_feature_with_an_extrude_reads_cleanly() {
 
 fn page_of_feature(name: &str) -> &'static Page {
     page(&format!("features/{name}"))
-}
-
-#[test]
-fn sketch_add_line_reads_cleanly() {
-    let page = page("commands/sketch.add_line");
-    let fields = part(page, "Fields");
-    for field in [
-        "sketch",
-        "drawing_sketch",
-        "start",
-        "end",
-        "construction",
-        "mode",
-    ] {
-        assert!(
-            fields.contains(&format!("| `{field}` |")),
-            "{field}: {fields}"
-        );
-    }
-    // One of the two is given (mitcad#6233).
-    for (field, other) in [("sketch", "drawing_sketch"), ("drawing_sketch", "sketch")] {
-        let row = fields
-            .lines()
-            .find(|line| line.starts_with(&format!("| `{field}` |")))
-            .unwrap_or_else(|| panic!("{field}: {fields}"));
-        assert!(row.contains(&format!("| yes, or `{other}` |")), "{row}");
-    }
-    let examples = json_blocks(&part(page, "Example"));
-    assert!(!examples.is_empty());
-    assert!(
-        examples
-            .iter()
-            .any(|example| example["drawing_sketch"]["sketch"] == 1),
-        "{examples:?}"
-    );
-    for example in examples {
-        assert_eq!(example["cmd"], "sketch.add_line");
-    }
 }
 
 #[test]

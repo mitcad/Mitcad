@@ -183,7 +183,7 @@ pub enum RecomputeRole {
 
 /// Whether an operation names every body it reads or changes.
 pub(crate) fn names_participants(operation: Operation, participants: &[BodyUid]) -> bool {
-    operation == Operation::NewBody || !participants.is_empty()
+    matches!(operation, Operation::NewBody | Operation::NewBodies) || !participants.is_empty()
 }
 
 #[cfg(test)]

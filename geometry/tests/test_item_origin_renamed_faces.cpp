@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // An edge of a feature's result whose faces the result named anew
-// (mitcad#5463, cloud report #2085).
+// (mitcad#5463, cloud report #2085), and such a face and a vertex on it
+// (mitcad#7820).
 //
 // A sheet body's Chamfer preview names the sheet's walls by the sheet's
 // curves (`F3:sheet_side0(F67:sheet_curve(0))`) where the body before has
@@ -132,6 +133,26 @@ void test_edges_beside_renamed_faces() {
   std::printf("  %s: %s\n", top.c_str(), short_top.name.c_str());
   CHECK(short_top.kind == ItemOrigin::Kind::Modified);
   CHECK(top_before.size() == 1 && short_top.name == before->edge_name(top_before.front()));
+
+  // The walls themselves (mitcad#7820, a sheet's side face picked over a
+  // Flange's preview): the one left in place, the one cut short and the
+  // vertex between two of them; the chamfer's own face and vertex are on
+  // none before.
+  for (const char* plane : {"x20", "y0"}) {
+    const ItemOrigin wall = item_origin(*before, after.get(), 'F', after_name(plane));
+    CHECK(wall.kind == ItemOrigin::Kind::Modified && wall.name == before_name(plane));
+  }
+  const auto corner_of = [](const std::string& x, const std::string& y, const std::string& z) {
+    return make_vertex_name(NameList{x, y, z});
+  };
+  const ItemOrigin vertex =
+      item_origin(*before, after.get(), 'V', corner_of(after_name("x20"), after_name("y0"), after_name("z2")));
+  CHECK(vertex.kind == ItemOrigin::Kind::Modified);
+  CHECK(before->find_vertices(vertex.name) ==
+        before->find_vertices(corner_of(before_name("x20"), before_name("y0"), before_name("z2"))));
+  CHECK(item_origin(*before, after.get(), 'F', "F80:chamfer").kind == ItemOrigin::Kind::Made);
+  CHECK(item_origin(*before, after.get(), 'V', corner_of("F80:chamfer", after_name("y0"), after_name("z2"))).kind ==
+        ItemOrigin::Kind::Made);
 
   // The chamfer face's top edge: on no edge before, the feature's own.
   const std::string made = make_edge_name("F80:chamfer", after_name("z2"));

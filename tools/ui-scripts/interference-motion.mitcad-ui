@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: MIT
-# Interference over a motion (mitcad#7238), the first shared input script of
-# tools/ui-interference-motion-test.sh (Linux),
-# tools/ui-windows-interference-motion-test.ps1 (Windows) and
-# tools/ui-macos-interference-motion-test.sh (macOS), on
+# Interference over a motion (mitcad#7238), the first input script of
+# tools/ui-interference-motion-test.sh, on
 # interference-motion.json saved as interference-motion.mitcad in the work
 # folder: a door that meets a pipe at 51.373 degrees, leaves it at 64.780
 # and shares most with it at 58.090.
-# interference-motion-dark.mitcad-ui goes on with the saved design. ASCII
-# only: the Windows runner copies it as ASCII.
+# interference-motion-dark.mitcad-ui goes on with the saved design.
 #   1. The design as shown has no interference. Check: Motion starts with
 #      the newest joint, a slide without limits, and asks for its range.
 #   2. The joint Hinge picked in the Browser is checked over its limits: the

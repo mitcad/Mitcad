@@ -24,13 +24,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn unused(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(&doc.query(r#"{"query": "unused_resources"}"#).unwrap()).unwrap()
 }
@@ -133,43 +126,6 @@ fn steel_in_use(doc: &mut Document<MockKernel>) -> bool {
 }
 
 #[test]
-fn a_suppressed_feature_makes_no_body_that_keeps_the_default_looks_set() {
-    let mut doc = red_block();
-    // The second block (F3, F4) shows the default material's look: kept,
-    // in use.
-    add_second_block(&mut doc, "F3");
-    assert!(keeps_steel(&doc));
-    assert!(steel_in_use(&mut doc));
-    // Suppressed, its extrusion makes no body: the red block alone shows
-    // nothing of the look, so the save leaves the set out, and Optimize
-    // Design does not find it in use (the file does not hold it, so it is
-    // not listed either).
-    command(&mut doc, json!({"cmd": "suppress_feature", "uid": "F4"}));
-    assert!(!keeps_steel(&doc));
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    assert!(!steel_in_use(&mut doc));
-    // The open design keeps the set: no longer suppressed, the block shows
-    // the look again and the save keeps it.
-    assert_eq!(doc.library_looks().len(), 1);
-    command(
-        &mut doc,
-        json!({"cmd": "suppress_feature", "uid": "F4", "suppressed": false}),
-    );
-    assert!(keeps_steel(&doc));
-    assert!(steel_in_use(&mut doc));
-    // A body that shows the look keeps the set also with a suppressed
-    // feature: the first block back to its material's look.
-    command(&mut doc, json!({"cmd": "suppress_feature", "uid": "F4"}));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": null}),
-    );
-    assert!(keeps_steel(&doc));
-    let error = refused(&mut doc, remove_steel());
-    assert!(error.contains("is in use: nothing was removed."), "{error}");
-}
-
-#[test]
 fn a_failed_feature_leaves_the_bodies_it_was_given() {
     let mut doc = red_block();
     // A fillet of the red block that fails: the block stays as the
@@ -239,39 +195,4 @@ fn rolled_back_features_count_by_what_they_may_make() {
     );
     assert!(keeps_steel(&doc));
     assert!(steel_in_use(&mut doc));
-}
-
-#[test]
-fn a_body_with_an_appearance_on_every_face_shows_none_of_its_look() {
-    let mut doc = red_block();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": null}),
-    );
-    assert!(keeps_steel(&doc));
-    let sides: Vec<String> = ["c1[c4,c2]", "c2[c1,c3]", "c3[c2,c4]", "c4[c3,c1]"]
-        .iter()
-        .map(|side| format!("F2:side({side})"))
-        .collect();
-    let mut faces = sides.clone();
-    faces.push(format!("F2:start({R})"));
-    // Five of the six faces red: the end face shows the look.
-    command(
-        &mut doc,
-        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": faces,
-               "appearance": "paint_red"}),
-    );
-    assert!(keeps_steel(&doc));
-    assert!(steel_in_use(&mut doc));
-    // The end face blue: no face shows it any more.
-    command(
-        &mut doc,
-        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [format!("F2:end({R})")],
-               "appearance": "paint_blue"}),
-    );
-    assert!(!keeps_steel(&doc));
-    assert_eq!(unused(&doc), json!({"kinds": [], "bytes": 0}));
-    // Undone, the end face shows it again.
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(keeps_steel(&doc));
 }

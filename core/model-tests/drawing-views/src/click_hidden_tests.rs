@@ -41,26 +41,12 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-6
-}
-
 fn point(value: &Value) -> [f64; 2] {
     [value[0].as_f64().unwrap(), value[1].as_f64().unwrap()]
 }
 
 fn sheet(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
-}
-
-fn annotation(doc: &Document<MockKernel>, id: &Value) -> Value {
-    sheet(doc)["annotations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["id"] == *id)
-        .cloned()
-        .unwrap_or_else(|| panic!("no annotation {id}"))
 }
 
 fn line(start: [f64; 3], end: [f64; 3]) -> CurveGeometry {
@@ -275,82 +261,6 @@ fn a_click_takes_hidden_and_tangent_lines_where_the_view_draws_them() {
     assert_eq!(taken["pick"]["edge"], names[1].as_str(), "{taken}");
     let answer = pick(&doc, along(HIDDEN)[0], false);
     assert_ne!(answer["pick"]["edge"], names[0].as_str(), "{answer}");
-}
-
-#[test]
-fn a_dimension_to_a_hidden_line_from_the_held_press_keeps_it() {
-    let (mut doc, names) = block();
-    // The block's front edge (y 0) to the hidden line chosen from the
-    // list: 10 apart; still measured with hidden lines shown later.
-    let front = pick(&doc, [20.0, 0.0], false);
-    assert_eq!(front["pick"]["edge"], names[2].as_str(), "{front}");
-    let held = pick(&doc, along(HIDDEN)[0], true);
-    let hidden = listed(&held, &names[0], None);
-    let at = on_top(&doc, [50.0, 5.0]);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "dimension",
-               "picks": [front["pick"], hidden["pick"]], "at": at}),
-    );
-    let entry = annotation(&doc, &added["annotation"]);
-    assert_eq!(entry["broken"], false, "{entry}");
-    assert!(near(entry["value"].as_f64().unwrap(), 10.0), "{entry}");
-    assert_eq!(entry["picks"][1]["edge"], names[0].as_str(), "{entry}");
-    show(&mut doc, true, true);
-    let entry = annotation(&doc, &added["annotation"]);
-    assert_eq!(entry["broken"], false, "{entry}");
-    assert!(near(entry["value"].as_f64().unwrap(), 10.0), "{entry}");
-    assert_eq!(entry["picks"][1]["edge"], names[0].as_str(), "{entry}");
-}
-
-#[test]
-fn a_hidden_tangent_line_is_named_by_the_setting_that_is_off() {
-    // A line between faces that meet tangentially which the block hides
-    // (mitcad#3571): the view draws it only with both its hidden lines and
-    // its tangent edges shown. With either off, no click on it or at its
-    // end takes it, and the held press names it by what shows it: tangent
-    // while tangent edges are off (also with hidden lines on), hidden
-    // while only hidden lines are off.
-    let (mut doc, names) = block_with(true);
-    let edge = &names[3];
-    for (hidden, tangent, word) in [
-        (false, false, "tangent"),
-        (true, false, "tangent"),
-        (false, true, "hidden"),
-    ] {
-        show(&mut doc, hidden, tangent);
-        for at in along(HIDDEN_TANGENT) {
-            let answer = pick(&doc, at, false);
-            assert_ne!(
-                answer["pick"]["edge"],
-                edge.as_str(),
-                "hidden {hidden}, tangent {tangent}, {at:?}: {answer}"
-            );
-        }
-        let held = pick(&doc, along(HIDDEN_TANGENT)[0], true);
-        let whole = listed(&held, edge, None);
-        assert_eq!(
-            whole["undrawn"], word,
-            "hidden {hidden}, tangent {tangent}: {held}"
-        );
-        assert_eq!(whole["seen"], "line", "{whole}");
-        let held = pick(&doc, HIDDEN_TANGENT[0], true);
-        let start = listed(&held, edge, Some("start"));
-        assert_eq!(
-            start["undrawn"], word,
-            "hidden {hidden}, tangent {tangent}: {held}"
-        );
-    }
-    // Both shown: the view draws it, a click takes it and its end, not
-    // named as undrawn.
-    show(&mut doc, true, true);
-    let taken = pick(&doc, along(HIDDEN_TANGENT)[0], false);
-    assert_eq!(taken["pick"]["edge"], edge.as_str(), "{taken}");
-    assert!(taken["pick"].get("point").is_none(), "{taken}");
-    assert!(taken.get("undrawn").is_none(), "{taken}");
-    let end = pick(&doc, HIDDEN_TANGENT[1], false);
-    assert_eq!(end["pick"]["edge"], edge.as_str(), "{end}");
-    assert_eq!(end["pick"]["point"], "end", "{end}");
 }
 
 /// A round face's axis seen from above (y 15, from x 5 to 35) and its

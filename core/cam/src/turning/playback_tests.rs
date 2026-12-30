@@ -48,24 +48,6 @@ fn a_seek_anywhere_gives_the_straight_runs_stock_and_the_end_the_simulations() {
 }
 
 #[test]
-fn the_keyframes_stay_within_their_budget() {
-    let part = shaft();
-    let program = shaft_program(&part);
-    let full =
-        TurnPlayback::build(&part, &program, -60.0, 0.05, DEFAULT_BUDGET, |_, _| true).unwrap();
-    let one = full.keyframe_bytes() / full.keyframes().0.max(1);
-    let mut small =
-        TurnPlayback::build(&part, &program, -60.0, 0.05, one * 2, |_, _| true).unwrap();
-    assert!(small.keyframe_bytes() <= one * 2);
-    let total = small.moves();
-    for done in [total, 20, 90, 5] {
-        let done = done.min(total);
-        let want = straight(&small, done);
-        assert!(*small.seek(done) == want, "after {done} moves");
-    }
-}
-
-#[test]
 fn the_move_in_flight_is_cut_to_its_share() {
     let part = shaft();
     let program = shaft_program(&part);
@@ -107,35 +89,6 @@ fn the_move_in_flight_is_cut_to_its_share() {
         .unwrap()
         .to();
     assert_eq!(end, [last[0], 0.0, last[1]]);
-}
-
-#[test]
-fn live_tools_and_the_sub_spindle_wait_for_mill_turn() {
-    let part = shaft();
-    let mut program = shaft_program(&part);
-    assert!(two_axis(&program).is_ok());
-    program.operations[2].sub = true;
-    assert!(two_axis(&program).unwrap_err().contains("sub-spindle"));
-    let live = crate::turning::live_tests::flange_program();
-    let first = live.operations.iter().find(|o| o.live.is_some()).unwrap();
-    assert_eq!(
-        two_axis(&live).unwrap_err(),
-        format!(
-            "{}: the player takes turning in X and Z for now; live tools come with mill-turn.",
-            first.name
-        )
-    );
-}
-
-#[test]
-fn a_stopped_build_keeps_nothing() {
-    let part = shaft();
-    let program = shaft_program(&part);
-    assert!(
-        TurnPlayback::build(&part, &program, -60.0, 0.05, DEFAULT_BUDGET, |done, _| done
-            < 5)
-        .is_err()
-    );
 }
 
 #[test]

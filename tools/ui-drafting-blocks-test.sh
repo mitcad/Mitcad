@@ -7,18 +7,16 @@
 # check-all sources: core/model/src/drawing/drafting_def.rs core/model-drawing/src/sheet.rs
 # 2D drafting blocks in a drawing's model space (mitcad#4747) through the
 # real UI, the shared input script tools/ui-scripts/drafting-blocks.mitcad-ui
-# (also run by tools/ui-windows-drafting-blocks-test.ps1 and
-# tools/ui-macos-drafting-blocks-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-blocks.json: Drawing1 with a line in
-# its model space): an attribute definition, a block of it and the line
-# picked by a window, a reference inserted with a value and drawn through
-# the view's tiles, and the block edited in place through the reference
-# and saved; all typed at the command line. Since mitcad#5810 Insert
+# on the design that mitcad-cli makes (tools/ui-scripts/drafting-blocks.json:
+# Drawing1 with a line in its model space): an attribute definition, a block of
+# it and the line picked by a window, a reference inserted with a value and
+# drawn through the view's tiles, and the block edited in place through the
+# reference and saved; all typed at the command line. Since mitcad#5810 Insert
 # Block's chooser: the drawing's blocks listed and filtered, Esc changing
 # nothing, and From File… taking a block of a second design
 # (tools/ui-scripts/drafting-blocks-library.json, saved beside it as
-# library.mitcad). Last, a block edited in place on the sheet
-# fades the rest of the sheet (mitcad#6121, mitcad#6137).
+# library.mitcad). Last, a block edited in place on the sheet fades the rest of
+# the sheet (mitcad#6121, mitcad#6137).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-blocks-test.sh
@@ -28,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-blocks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-blocks.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-blocks.json" --save "$work/drafting.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/drafting-blocks-library.json" --save "$work/library.mitcad" || exit 1

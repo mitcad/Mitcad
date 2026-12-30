@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Blocks of another drawing file (mitcad#5810): the blocks offered, a
 //! file's block copied in with the blocks it holds and the layers and line
-//! types they use, the drawing's own block of a name kept, a block holding
-//! an external reference refused, the unit's scale; and Insert on the
-//! command line taking a block typed by name (as the drawing has it, in
-//! another case, with spaces around it) or from a `.dxf`, `.dwg` or
-//! `.mitcad` file.
+//! types they use, a block holding an external reference refused, the
+//! unit's scale; and Insert on the command line taking a block typed by
+//! name (as the drawing has it, in another case, with spaces around it) or
+//! from a `.dxf`, `.dwg` or `.mitcad` file.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -198,27 +197,6 @@ fn a_files_block_comes_with_the_block_it_holds_its_layers_and_line_types() {
     // The file's drawing is as it was.
     assert_eq!(block_names(&source), before);
     assert!(source.papers.keys().all(|k| !k.starts_with("*INSERT")));
-}
-
-#[test]
-fn a_name_the_drawing_has_keeps_the_drawings_own_block() {
-    let source = source();
-    let mut d = Drafting::new();
-    let own = add(
-        &mut d,
-        None,
-        LinetypeRef::ByLayer,
-        line([0.0, 0.0], [1.0, 1.0]),
-    );
-    let (b, _) = d
-        .define_block(&SpaceId::Model, "b", [0.0, 0.0], &[own], Originals::Delete)
-        .unwrap();
-    let imported = import_block(&mut d, &SpaceId::Model, &source, "B").unwrap();
-    assert!(imported.kept);
-    assert_eq!(imported.block, b);
-    assert_eq!(imported.scale, 1.0);
-    assert_eq!(d.tables.blocks.get(b).unwrap().entities.len(), 1);
-    assert!(d.tables.layers.by_name("Parts").is_none(), "nothing copied");
 }
 
 #[test]

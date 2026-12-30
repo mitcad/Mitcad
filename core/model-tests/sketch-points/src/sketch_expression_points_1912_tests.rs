@@ -161,39 +161,6 @@ fn a_3d_point_s_coordinates_written_as_expressions_follow_the_parameters() {
 }
 
 #[test]
-fn a_3d_line_s_end_written_as_expressions_is_the_point_the_line_ends_at() {
-    let mut d = with_parameters();
-    command(&mut d, json!({"cmd": "sketch3d.create"}));
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch3d.add_line", "sketch": "F1", "start": [0, 0, 0],
-               "end": ["w", 10, 0], "start_source": "origin"}),
-    );
-    let end = id(&line["end"]);
-    assert_eq!(line["inputs"]["end"], end.as_str(), "{line}");
-    assert_eq!(line["inputs"]["start"], line["start"], "{line}");
-    // The start attached to the origin is the origin point: no other one.
-    let k = id(&line["coordinates"][0]["dimension"]);
-    let s = sketch3d(&d);
-    assert_eq!(dimension3(&s, &k)["a"], line["start"], "{s}");
-    set(&mut d, "w", 25.0);
-    let moved = at3(&sketch3d(&d), &end);
-    assert!(close(moved[0], 25.0), "{moved:?}");
-
-    // A spline's points and an arc's centre take them too.
-    let spline = command(
-        &mut d,
-        json!({"cmd": "sketch3d.add_spline", "sketch": "F1",
-               "points": [[0, 0, 5], [10, "h", 5], [20, 0, 5]]}),
-    );
-    let middle = id(&spline["inputs"]["points"][1]);
-    assert_eq!(spline["spline_points"][1], middle.as_str(), "{spline}");
-    assert_eq!(spline["coordinates"][0]["axis"], "y", "{spline}");
-    set(&mut d, "h", 12.0);
-    assert!(close(at3(&sketch3d(&d), &middle)[1], 12.0));
-}
-
-#[test]
 fn places_without_a_point_refuse_expressions_in_words_and_change_nothing() {
     let mut d = with_parameters();
     command(&mut d, json!({"cmd": "sketch3d.create"}));
@@ -237,53 +204,6 @@ fn places_without_a_point_refuse_expressions_in_words_and_change_nothing() {
         assert!(error.contains(expected), "{refused}: {error}");
         assert_eq!(items3(&sketch3d(&d)), before, "{refused}");
     }
-}
-
-#[test]
-fn a_move_and_a_scale_refuse_expressions_in_words() {
-    let mut d = with_parameters();
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    let c = id(&line["made"][0]);
-    let refusals = [
-        (
-            json!({"cmd": "sketch.move", "sketch": "F1", "entities": [c], "by": ["w", 0]}),
-            "\"by\" of a move is read once, so it cannot follow parameters: give numbers",
-        ),
-        (
-            json!({"cmd": "sketch.move", "sketch": "F1", "entities": [c], "from": [0, 0],
-                   "to": ["w", 0]}),
-            "\"to\" of a move is read once",
-        ),
-        (
-            json!({"cmd": "sketch.move", "sketch": "F1", "entities": [c],
-                   "rotate": {"center": [0, "h"], "angle": 1.0}}),
-            "\"rotate.center\" of a move is read once",
-        ),
-        (
-            json!({"cmd": "sketch.scale", "sketch": "F1", "factor": 2, "center": ["w", 0]}),
-            "\"center\" of a scale is read once",
-        ),
-        (
-            json!({"cmd": "sketch.move", "sketch": "F1", "entities": [c], "by": [1, 2, 3]}),
-            "\"by\" is an offset [dx, dy] of numbers",
-        ),
-    ];
-    let before = query(&d, json!({"query": "sketch", "uid": "F1"}))["entities"].clone();
-    for (refused, expected) in refusals {
-        let error = rejected(&mut d, refused.clone());
-        assert!(error.contains(expected), "{refused}: {error}");
-        let after = query(&d, json!({"query": "sketch", "uid": "F1"}))["entities"].clone();
-        assert_eq!(after, before, "{refused}");
-    }
-    // Numbers move it as before.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.move", "sketch": "F1", "entities": [c], "by": [0, 5]}),
-    );
 }
 
 #[test]

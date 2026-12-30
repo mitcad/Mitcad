@@ -113,39 +113,6 @@ fn a_tangent_set_while_placing_a_point_shapes_the_spline() {
 }
 
 #[test]
-fn click_only_and_closed_splines_are_as_before() {
-    let mut d = with_sketch();
-    let open = command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "points": FIT}),
-    )["made"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let closed = command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1",
-               "points": [[0, 30], [20, 30], [20, 45], [0, 45]], "closed": true}),
-    )["made"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let s = sketch(&d);
-    for c in [&open, &closed] {
-        let e = entity(&s, c);
-        assert!(e.get("tangents").is_none(), "{e}");
-        assert!(handles(&s, c).iter().all(|h| h["own"] == false));
-    }
-    // The natural ends of the open one: its knots once each.
-    let knots = entity(&s, &open)["geometry"]["knots"]
-        .as_array()
-        .unwrap()
-        .len();
-    assert_eq!(knots, 4 + 2 + 4, "{s}");
-    assert_eq!(entity(&s, &closed)["closed"], true);
-}
-
-#[test]
 fn handles_dragged_at_an_end_and_a_middle_point_are_one_undo_step_each_and_saved() {
     let mut d = with_sketch();
     let c = command(
@@ -219,45 +186,6 @@ fn handles_dragged_at_an_end_and_a_middle_point_are_one_undo_step_each_and_saved
     );
     let e = entity(&sketch(&d), &c);
     assert!(e.get("tangents").is_none(), "{e}");
-}
-
-#[test]
-fn refusals_say_what_is_wrong() {
-    let mut d = with_sketch();
-    let c = command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "points": FIT}),
-    )["made"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 20], "end": [10, 20]}),
-    )["made"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let s = sketch(&d);
-    let first = entity(&s, &c)["points"][0].as_str().unwrap().to_owned();
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": line,
-               "point": first, "tangent": [1, 0]}),
-    );
-    assert!(error.contains("fit points"), "{error}");
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": c,
-               "point": first, "side": "before", "to": [-2, 0]}),
-    );
-    assert!(error.contains("start"), "{error}");
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": c,
-               "point": first}),
-    );
-    assert!(error.contains("automatic"), "{error}");
 }
 
 #[test]

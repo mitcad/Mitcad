@@ -19,13 +19,13 @@ use super::index::{DesignRead, IndexedThreads};
 use super::kept_designs::Designs;
 use super::manifest::{
     ACCEPTED_LICENSES, Manifest, ManifestComponent, PART_LIBRARY_LICENSE,
-    PART_LIBRARY_LICENSE_NAME, PART_LIBRARY_LICENSE_URL, PART_LIBRARY_NOTE, license_note, matches,
-    search_words,
+    PART_LIBRARY_LICENSE_NAME, PART_LIBRARY_LICENSE_URL, PART_LIBRARY_NOTE, license_note,
 };
 use super::needs::{NeedsMitcad, UsedVersion, needs_json, newer_json};
 use super::numbers::OwnArticles;
 use super::parts::DesignFrame;
 use super::placement::Placement;
+use super::search::{self, Fields, Found, Item, Texts, Word, words_of};
 use super::{
     ClonesRead, FetchOptions, KeptManifest, LibraryCache, LibraryRepo, LibraryVersion, RepoKind,
     publish, repository_key,
@@ -88,7 +88,9 @@ pub fn command(
         }
         "library_list" => list(cache),
         "library_show" => show(cache, &command)?,
-        "library_search" => search(cache, &command)?,
+        "library_search" => search_libraries(cache, &command)?,
+        // The same search on components the caller has (mitcad#7929).
+        "library_match" => search::match_command(&command)?,
         "library_preview" => preview(cache, &command)?,
         "library_diff" => diff(cache, &command)?,
         "library_check" => publish::check_command(&command, Some(cache))?,
@@ -442,6 +444,20 @@ pub(super) fn design_table(design: &Value) -> Option<Configurations> {
     Some(table)
 }
 
+/// The rows of a table as a search finds them (mitcad#7929): each name with
+/// its first option's value, as MitCad Cloud's catalogue has them.
+pub(super) fn row_sizes(table: &Configurations) -> Vec<(String, Option<String>)> {
+    let first = table.options.first();
+    table
+        .rows
+        .iter()
+        .map(|row| {
+            let value = first.and_then(|option| table.row_option_texts(row).remove(option));
+            (row.name.clone(), value)
+        })
+        .collect()
+}
+
 /// What the lists answer about a component from its design: worked out
 /// once for each version and kept (mitcad#7269, [`super::kept_designs`]).
 /// Of the library alone: what is the user's own is joined to the answers.
@@ -587,6 +603,10 @@ fn component_json(
         "parts": component.parts,
         // What the Piping tool needs of it (mitcad#7161).
         "piping": component.piping,
+        // Whether it goes on a pipe: a piping component, or one with a pipe
+        // end among its mount frames (a valve, a pump, a gauge).
+        "pipe_ends": component.piping.is_some()
+            || component.mounts.as_ref().is_some_and(super::mounts::has_pipe_end),
         // Whether its design has a thread (mitcad#6716); null while the
         // design is not read or its index does not say.
         "threads": facts.and_then(|facts| facts.threads).map(|threads| threads.any),
@@ -600,6 +620,12 @@ fn component_json(
         // read or its index does not say.
         "flow": facts.and_then(|facts| facts.flow.as_ref()).map(IndexedFlow::json),
     });
+    // Metric, inch or both (mitcad#7713), null when it is not known: the
+    // pickers' Units filter.
+    value["unit_system"] = json!(manifest.unit_system_of(component));
+    // Which part of the world its standards are of (mitcad#7833), null when
+    // it is not known: the pickers' Standards filter.
+    value["standards_regions"] = json!(component.regions());
     // Those of a component without rows (of a row: in the table below).
     if !own.whole().is_empty() {
         value["supplier_parts"] = json!(own.whole());
@@ -661,7 +687,11 @@ fn component_json(
             }).collect::<Vec<_>>(),
         });
         let order: Vec<String> = table.rows.iter().map(|r| r.name.clone()).collect();
-        value["standards"] = json!(component.row_standards(&order));
+        let standards = component.row_standards(&order);
+        // The region of each of them (mitcad#7833): the name a new placement
+        // starts with.
+        value["regions_by_standard"] = json!(super::regions::regions_by_standard(&standards));
+        value["standards"] = json!(standards);
         if let Some(options) = &facts.options {
             value["options"] = options.clone();
         }
@@ -985,7 +1015,7 @@ fn show(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
             value["needs_mitcad"] = needs_json(repo.needs(commit).as_ref());
             value["newer_needs_mitcad"] = newer_json(
                 used.as_ref()
-                    .filter(|used| used.version.rev == commit.to_string())
+                    .filter(|used| used.version.rev == commit)
                     .and_then(|used| used.newer.as_ref()),
             );
             let mut notes = Vec::new();
@@ -1068,6 +1098,7 @@ fn manifest_head(manifest: &Manifest) -> Value {
         replaces: manifest.replaces.clone(),
         non_printable: manifest.non_printable,
         not_sectioned: manifest.not_sectioned,
+        connections: manifest.connections.clone(),
     };
     let mut head = json!(head);
     if let Some(fields) = head.as_object_mut() {
@@ -1127,22 +1158,39 @@ fn picker_fields(command: &Value) -> Result<Picker<'_>, VcsError> {
     })
 }
 
-/// The texts a component's search words match: its name, id, standard,
-/// description, categories, supplier, part number, keywords and library.
-fn component_texts<'a>(manifest: &'a Manifest, c: &'a ManifestComponent) -> Vec<&'a str> {
-    let mut texts = vec![
-        c.name.as_str(),
-        c.id.as_str(),
-        c.standard.as_str(),
-        c.description.as_str(),
-        c.supplier.as_str(),
-        c.part_number.as_str(),
-        manifest.name.as_str(),
-        manifest.id.as_str(),
-    ];
-    texts.extend(c.category_ids());
-    texts.extend(c.keywords.iter().map(String::as_str));
-    texts
+/// The words of the names of a component's groups, by its categories: a
+/// library has few of them, and the curators may move them (mitcad#6930), so
+/// they are made for each search.
+#[derive(Default)]
+struct GroupWords(BTreeMap<Vec<String>, Vec<Word>>);
+
+impl GroupWords {
+    fn add(&mut self, manifest: &Manifest, placement: &Placement, c: &ManifestComponent) {
+        self.0.entry(Self::key(c)).or_insert_with(|| {
+            let groups = placement.component_groups(manifest, c);
+            let names = groups.iter().flat_map(|group| &group.names);
+            names.flat_map(|name| words_of(name)).collect()
+        });
+    }
+
+    fn of(&self, c: &ManifestComponent) -> &[Word] {
+        self.0
+            .get(&Self::key(c))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    fn key(c: &ManifestComponent) -> Vec<String> {
+        c.category_ids().into_iter().map(str::to_owned).collect()
+    }
+}
+
+/// How a search found a component, beside its fields (mitcad#7929).
+fn add_found(item: &mut Value, found: &Found) {
+    item["match"] = json!(found.tier);
+    if !found.rows.is_empty() {
+        item["found_rows"] = json!(found.rows);
+    }
 }
 
 /// A version's access level as the answers give it (mitcad#6093):
@@ -1321,8 +1369,13 @@ fn fetched_left_out(
 /// and for `part_number`; with `read_designs` false (mitcad#7269) not for
 /// those either: what is kept and the indexes answer, and `designs_unread`
 /// tells whether a design that is in neither was left out.
-fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
-    let words = search_words(optional(command, "text").unwrap_or(""));
+/// The words are searched as [`super::search`] says, the best match first;
+/// without words the libraries' own order holds. With `language` they may be
+/// words of that language too (mitcad#7930, [`super::own_words`]).
+fn search_libraries(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
+    let text = optional(command, "text").unwrap_or("");
+    let searched = !text.trim().is_empty();
+    let language = search::language_of(command);
     let filter = license_filter(command);
     let unlicensed = command
         .get("unlicensed")
@@ -1379,37 +1432,38 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let mut left_out = Vec::new();
     let mut hidden = 0;
     let read_designs = command["read_designs"] != false;
-    let mut designs_unread = false;
+    struct Listed<'a> {
+        library: &'a Fetched,
+        designs: Designs<'a>,
+        access: String,
+        placement: Placement,
+        texts: Arc<Vec<Texts>>,
+        groups: GroupWords,
+    }
+    let mut listed: Vec<Listed<'_>> = Vec::new();
+    // Each library's components that pass what is asked beside the words, by
+    // their places.
+    let mut candidates: Vec<(usize, usize)> = Vec::new();
     for f in &fetched {
         if let Some(why) = fetched_left_out(f, &fetched, &is_source) {
             left_out.push(left_out_json(&f.manifest.id, &f.url, &why));
             continue;
         }
-        let (repo, manifest, url) = (&f.repo, &f.manifest, &f.url);
+        let (repo, manifest) = (&f.repo, &f.manifest);
+        if only
+            .as_ref()
+            .is_some_and(|set| !set.contains(&manifest.id) && !set.contains(&f.url))
+        {
+            continue;
+        }
         let designs = if read_designs {
             Designs::new(repo, f.commit)
         } else {
             Designs::kept_only(repo, f.commit)
         };
-        if only
-            .as_ref()
-            .is_some_and(|set| !set.contains(&manifest.id) && !set.contains(url))
-        {
-            continue;
-        }
-        let access = f
-            .repo
-            .access_of(&f.used.version.label, manifest.license.as_deref());
         let placement = repo.placement();
-        let library = FoundIn {
-            url,
-            used: &f.used,
-            version: &f.used.version,
-            access: &access,
-            placement: &placement,
-        };
-        for c in &manifest.components {
-            let license = manifest.license_of(c);
+        let mut groups = GroupWords::default();
+        for (at, c) in manifest.components.iter().enumerate() {
             if category.is_some_and(|wanted| !c.in_category(wanted)) {
                 continue;
             }
@@ -1419,25 +1473,84 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
             if supplier.is_some_and(|s| !has_supplier(&designs, manifest, c, s)) {
                 continue;
             }
-            if !matches(&words, &component_texts(manifest, c)) {
-                continue;
+            if searched {
+                groups.add(manifest, &placement, c);
             }
-            if part_number.is_some_and(|n| !has_part_number(&designs, manifest, c, n)) {
-                continue;
-            }
-            if !license_passes(license.as_deref(), &filter, unlicensed) {
-                hidden += 1;
-                continue;
-            }
-            let own = OwnArticles::of(&designs, manifest, c);
-            components.push(found_json(manifest, c, &library, None, &own));
+            candidates.push((listed.len(), at));
         }
-        designs_unread |= designs.any_unread();
+        listed.push(Listed {
+            library: f,
+            access: repo.access_of(&f.used.version.label, manifest.license.as_deref()),
+            texts: if searched {
+                designs.texts(manifest)
+            } else {
+                Arc::default()
+            },
+            designs,
+            placement,
+            groups,
+        });
     }
+    let results = if searched {
+        let items: Vec<Item<'_>> = candidates
+            .iter()
+            .map(|(library, at)| {
+                let one = &listed[*library];
+                Item {
+                    texts: &one.texts[*at],
+                    groups: one.groups.of(&one.library.manifest.components[*at]),
+                    found: false,
+                }
+            })
+            .collect();
+        Some(search::search(
+            text,
+            &items,
+            command["correct"] != false,
+            language,
+        ))
+    } else {
+        None
+    };
+    let order: Vec<(usize, Option<&Found>)> = match &results {
+        Some(results) => results.found.iter().map(|f| (f.at, Some(f))).collect(),
+        None => (0..candidates.len()).map(|at| (at, None)).collect(),
+    };
+    for (at, found) in order {
+        let (library, at) = candidates[at];
+        let one = &listed[library];
+        let manifest = &one.library.manifest;
+        let c = &manifest.components[at];
+        if part_number.is_some_and(|n| !has_part_number(&one.designs, manifest, c, n)) {
+            continue;
+        }
+        let license = manifest.license_of(c);
+        if !license_passes(license.as_deref(), &filter, unlicensed) {
+            hidden += 1;
+            continue;
+        }
+        let library = FoundIn {
+            url: &one.library.url,
+            used: &one.library.used,
+            version: &one.library.used.version,
+            access: &one.access,
+            placement: &one.placement,
+        };
+        let own = OwnArticles::of(&one.designs, manifest, c);
+        let mut item = found_json(manifest, c, &library, None, &own);
+        if let Some(found) = found {
+            add_found(&mut item, found);
+        }
+        components.push(item);
+    }
+    let designs_unread = listed.iter().any(|one| one.designs.any_unread());
     let mut answer = json!({"components": components, "hidden": hidden, "left_out": left_out,
                             "clones": clones_read, "notes": notes});
     if !read_designs {
         answer["designs_unread"] = json!(designs_unread);
+    }
+    if let Some(results) = &results {
+        results.add_to(&mut answer, text, language);
     }
     Ok(answer)
 }
@@ -1446,7 +1559,9 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
 /// libraries (at their newest versions) that fit a junction of two
 /// profiles (a connector's `junctions`, `systems` and `space` against the
 /// junction's), or a picker's `role`, `system`, `kind` and `size`; best first, and apart
-/// the parts that nearly fit with the reason, for greyed rows.
+/// the parts that nearly fit with the reason, for greyed rows. For a
+/// junction also the ways of joining profiles the libraries list
+/// (mitcad#7472), `connections` and `refused_connections`.
 fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let junction = command.get("junction").filter(|j| j.is_object());
     let picker = picker_fields(command)?;
@@ -1455,15 +1570,20 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
             "library_build_candidates needs a junction, or a role (and a system, kind or size)              for a picker",
         ));
     }
-    let words = search_words(optional(command, "text").unwrap_or(""));
+    let text = optional(command, "text").unwrap_or("");
+    let searched = !text.trim().is_empty();
+    let language = search::language_of(command);
     let filter = license_filter(command);
     let unlicensed = command
         .get("unlicensed")
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let only = libraries_filter(command);
-    let mut fits: Vec<(u32, String, Value)> = Vec::new();
+    // By how good a match to the words is (mitcad#7929), then by the fit.
+    let mut fits: Vec<(u8, u32, String, Value)> = Vec::new();
     let mut refused = Vec::new();
+    let mut joining: Vec<Value> = Vec::new();
+    let mut refused_joining: Vec<Value> = Vec::new();
     let mut hidden = 0;
     let mut notes = Vec::new();
     // One clone per repository, removed sources' left out (mitcad#1436).
@@ -1502,12 +1622,87 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
             access: &access,
             placement: &placement,
         };
-        for c in &manifest.components {
+        if let Some(junction) = junction {
+            for entry in &manifest.connections {
+                let field = |key: &str| entry[key].as_str().unwrap_or_default();
+                let texts = Texts::of(&Fields {
+                    name: field("name"),
+                    id: field("id"),
+                    other: vec![
+                        field("description"),
+                        field("supplier"),
+                        manifest.name.as_str(),
+                        manifest.id.as_str(),
+                    ],
+                    ..Fields::default()
+                });
+                let item = Item {
+                    texts: &texts,
+                    groups: &[],
+                    found: false,
+                };
+                if searched
+                    && search::search(text, &[item], false, language)
+                        .found
+                        .is_empty()
+                {
+                    continue;
+                }
+                let mut fit = super::connections::fit(entry, junction);
+                if let (Fit::Fits(_), Some(needs)) = (&fit, &used.needs) {
+                    fit = Fit::Near(needs.reason());
+                }
+                let mut item = json!({
+                    "id": field("id"), "name": field("name"),
+                    "description": field("description"), "supplier": field("supplier"),
+                    "preview": field("preview"), "library": manifest.id,
+                    "library_name": manifest.name, "url": url, "rev": version.rev,
+                    "version": version.text(), "connection": true,
+                    "mountable": entry["mountable"] == true,
+                    "part": entry["part"],
+                    // Whether its other way round is another one: a hole
+                    // across the profile, from its other side.
+                    "flips": entry["machining"].as_array().is_some_and(|list| {
+                        list.iter().any(|m| m["frame"] == "side")
+                    }),
+                });
+                match fit {
+                    Fit::Fits(_) => joining.push(item),
+                    Fit::Near(reason) => {
+                        item["reason"] = json!(reason);
+                        refused_joining.push(item);
+                    }
+                    Fit::No => {}
+                }
+            }
+        }
+        // How good a match each component is, by its place; none without words.
+        let mut tiers: BTreeMap<usize, u8> = BTreeMap::new();
+        if searched {
+            let texts = designs.texts(&manifest);
+            let mut groups = GroupWords::default();
+            for c in &manifest.components {
+                groups.add(&manifest, &placement, c);
+            }
+            let items: Vec<Item<'_>> = texts
+                .iter()
+                .zip(&manifest.components)
+                .map(|(texts, c)| Item {
+                    texts,
+                    groups: groups.of(c),
+                    found: false,
+                })
+                .collect();
+            let results = search::search(text, &items, false, language);
+            tiers.extend(results.found.iter().map(|found| (found.at, found.tier)));
+        }
+        for (at, c) in manifest.components.iter().enumerate() {
+            let tier = tiers.get(&at).copied();
             let fit = match junction {
                 Some(junction) => build::fit_junction(c, junction),
                 None => build::fit_picker(c, &picker),
             };
-            if fit == Fit::No || !matches(&words, &component_texts(&manifest, c)) {
+            if fit == Fit::No || (searched && tier.is_none()) {
                 continue;
             }
             if !license_passes(manifest.license_of(c).as_deref(), &filter, unlicensed) {
@@ -1523,6 +1718,8 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     "library": manifest.id,
                     "reason": needs.reason(),
                     "needs_mitcad": needs.json(),
+                    "unit_system": manifest.unit_system_of(c),
+                    "standards_regions": c.regions(),
                 }));
                 continue;
             }
@@ -1532,6 +1729,7 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     let facts = designs.facts(c);
                     let own = OwnArticles::of(&designs, &manifest, c);
                     fits.push((
+                        tier.unwrap_or(0),
                         score,
                         c.name.to_lowercase(),
                         found_json(&manifest, c, &library, facts.as_deref(), &own),
@@ -1543,15 +1741,22 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     "name": c.name,
                     "library": manifest.id,
                     "reason": reason,
+                    "unit_system": manifest.unit_system_of(c),
+                    "standards_regions": c.regions(),
                 })),
                 Fit::No => {}
             }
         }
     }
-    fits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    fits.sort_by(|a, b| {
+        let by_fit = b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2));
+        a.0.cmp(&b.0).then(by_fit)
+    });
     Ok(json!({
-        "components": fits.into_iter().map(|(_, _, item)| item).collect::<Vec<_>>(),
+        "components": fits.into_iter().map(|(_, _, _, item)| item).collect::<Vec<_>>(),
         "refused": refused,
+        "connections": joining,
+        "refused_connections": refused_joining,
         "hidden": hidden,
         "clones": clones_read,
         "notes": notes,
@@ -1641,15 +1846,26 @@ pub(crate) fn build_parts(
 /// with `config`, that row's own when it has one (mitcad#484). With
 /// `pictures` (a list of `component` and `config`) those of one version at
 /// once (mitcad#7269), each null when it has none: the tiles in sight need
-/// the repository opened once.
+/// the repository opened once. A `component` that is a connection's id gives
+/// the connection's picture (mitcad#7472).
 fn preview(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let repo = repo_of(cache, command)?;
     let commit = commit_of(&repo, command)?;
     let manifest = repo.manifest(commit)?;
-    let png = |component: &ManifestComponent, row: Option<&str>| -> Result<Value, VcsError> {
-        let path = row
-            .and_then(|row| component.row_previews.get(row))
-            .unwrap_or(&component.preview);
+    let path_of = |id: &str, row: Option<&str>| -> Option<&str> {
+        match manifest.component(id) {
+            Some(component) => Some(
+                row.and_then(|row| component.row_previews.get(row))
+                    .unwrap_or(&component.preview),
+            ),
+            None => manifest
+                .connections
+                .iter()
+                .find(|c| c["id"] == id)
+                .map(|c| c["preview"].as_str().unwrap_or_default()),
+        }
+    };
+    let png = |path: &str| -> Result<Value, VcsError> {
         if path.is_empty() {
             return Ok(Value::Null);
         }
@@ -1669,8 +1885,8 @@ fn preview(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
                 let (id, row) = (optional(picture, "component"), optional(picture, "config"));
                 // One that cannot be read leaves the others.
                 let data = id
-                    .and_then(|id| manifest.component(id))
-                    .and_then(|component| png(component, row).ok())
+                    .and_then(|id| path_of(id, row))
+                    .and_then(|path| png(path).ok())
                     .unwrap_or(Value::Null);
                 json!({"component": id, "config": row, "png": data})
             })
@@ -1678,10 +1894,9 @@ fn preview(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
         return Ok(json!({"pictures": read}));
     }
     let id = text(command, "component")?;
-    let component = manifest
-        .component(id)
+    let path = path_of(id, optional(command, "config"))
         .ok_or_else(|| VcsError::NotFound(format!("{} has no component {id}", manifest.id)))?;
-    Ok(json!({"png": png(component, optional(command, "config"))?}))
+    Ok(json!({"png": png(path)?}))
 }
 
 /// `library_diff`: what changes for parts of a library between two
@@ -1728,6 +1943,9 @@ fn diff(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
                 Ok(mut value) => {
                     if let Some(object) = value.as_object_mut() {
                         object.remove("configurations");
+                        // Nor does what is hidden in the design
+                        // (mitcad#7679).
+                        object.remove("display");
                     }
                     value.to_string()
                 }
@@ -1961,6 +2179,9 @@ pub fn describe(command: &str, answer: &str) -> Result<String, VcsError> {
                     (false, false) => format!("  {who} {number}"),
                 }
             };
+            if let Some(text) = answer["corrected"]["text"].as_str() {
+                let _ = writeln!(out, "Showing results for \"{text}\"");
+            }
             for c in answer["components"].as_array().into_iter().flatten() {
                 let _ = writeln!(
                     out,

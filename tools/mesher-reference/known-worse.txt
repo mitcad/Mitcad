@@ -3,12 +3,12 @@
 # than the stored reference, each with the ticket that follows it up
 # (mitcad#4811): '<body> <ticket>' per line. The ctest cli.mesher_reference
 # prints and lists their failures without failing; a body that has become no
-# worse is named in its output so that it can be taken off this list. The
-# four below differ in their results alone: on finer meshes the stored
-# reference is further from the converged values than MitCad is (mitcad#7358).
-# parts-e57f3bb9 (README.md, "Narrow tips") is compared by compare-all
-# alone since mitcad#7358.
-design-3a5cefe3 mitcad#7358
-parts-1693fbda mitcad#7358
-netgen-screw mitcad#7358
-models-cc62c7c4 mitcad#7358
+# worse is named in its output so that it can be taken off this list.
+# '<body> <ticket> results' knows of the finite element results alone: the
+# body's mesh is still held to the reference's (mitcad#7358).
+# parts-e57f3bb9 (README.md, "Narrow tips") is compared by compare-all alone.
+#
+# Two frames of 2 mm walls joined by a strip 1 mm wide, meshed at 3.9 mm: too
+# coarse for 1 % on either mesh (README.md, "The body the size does not
+# resolve").
+models-cc62c7c4 mitcad#7358 results

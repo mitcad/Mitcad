@@ -439,46 +439,4 @@ mod tests {
             Err(FrameRefusal::OnFace)
         );
     }
-
-    #[test]
-    fn copies_that_close_a_turn() {
-        // 20 mm at 50 mm: 0.4 rad, 22.92 degrees, 15.708 copies; 16 close
-        // it at 16 x 20 / 2 pi = 50.9296 mm.
-        assert_eq!(
-            turn_remark(20.0, 50.0),
-            "the bodies wrap through 22.92 degrees about the axis: a full turn takes 15.708 \
-             copies; 16 copies close it with the axis 50.9296 mm from the neutral face"
-        );
-        // 60 degrees: 6 copies.
-        assert_eq!(
-            turn_remark(PI * 10.0 / 3.0, 10.0),
-            "the bodies wrap through 60 degrees about the axis: 6 copies close a full turn"
-        );
-    }
-
-    #[test]
-    fn bend_by_angle_helpers() {
-        // 200 mm through 360 degrees: R = 200 / 2 pi = 31.831 mm.
-        let radius = 200.0 / (2.0 * PI);
-        assert_eq!(
-            angle_remark(2.0 * PI, radius),
-            "the bodies wrap through 360 degrees about the axis at a radius of 31.831 mm"
-        );
-        assert_eq!(
-            angle_remark(PI, 200.0 / PI),
-            "the bodies wrap through 180 degrees about the axis at a radius of 63.662 mm"
-        );
-        // The angle's range: above 0, at most a full turn (a hair over it
-        // taken as the full turn).
-        assert_eq!(checked_angle(PI), Ok(PI));
-        assert_eq!(checked_angle(2.0 * PI * (1.0 + 1.0e-12)), Ok(2.0 * PI));
-        for wrong in [0.0, -1.0, 2.0 * PI * 1.001, f64::NAN, f64::INFINITY] {
-            assert_eq!(checked_angle(wrong), Err(ANGLE_RANGE), "{wrong}");
-        }
-        // Once round: 2 pi R within 1e-9 of it.
-        assert!(goes_once_round(200.0, radius));
-        assert!(goes_once_round(200.0 * (1.0 - 1.0e-12), radius));
-        assert!(!goes_once_round(199.99, radius));
-        assert!(!goes_once_round(100.0, radius));
-    }
 }

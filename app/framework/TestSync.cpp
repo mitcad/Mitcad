@@ -15,6 +15,7 @@
 #include <QtLogging>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 #ifdef Q_OS_LINUX
@@ -36,8 +37,13 @@ constexpr int kPollMs = 10;
 
 TestSync* g_sync = nullptr;
 
-QList<QPointer<QTimer>>& watchedTimers() {
-  static QList<QPointer<QTimer>> timers;
+struct WatchedTimer {
+  QPointer<QTimer> timer;
+  std::function<bool()> canLog; // empty: always
+};
+
+QList<WatchedTimer>& watchedTimers() {
+  static QList<WatchedTimer> timers;
   return timers;
 }
 
@@ -305,22 +311,23 @@ void TestSync::installIfRequested() {
 #endif
 }
 
-void TestSync::watch(QTimer* timer) {
+void TestSync::watch(QTimer* timer, std::function<bool()> canLog) {
   // The in-process test driver's steps (TestDriver, MITCAD_TEST_INPUT) ask
   // `settling`; without it or the sync nothing is kept.
   static const bool driven = !qEnvironmentVariable("MITCAD_TEST_INPUT").isEmpty();
   if (g_sync == nullptr && !driven) {
     return;
   }
-  QList<QPointer<QTimer>>& timers = watchedTimers();
-  timers.removeIf([](const QPointer<QTimer>& watched) { return watched.isNull(); });
-  timers.append(timer);
+  QList<WatchedTimer>& timers = watchedTimers();
+  timers.removeIf([](const WatchedTimer& watched) { return watched.timer.isNull(); });
+  timers.append(WatchedTimer{QPointer<QTimer>(timer), std::move(canLog)});
 }
 
 bool TestSync::settling() {
-  const QList<QPointer<QTimer>>& timers = watchedTimers();
-  return std::any_of(timers.cbegin(), timers.cend(),
-                     [](const QPointer<QTimer>& timer) { return timer && timer->isActive(); });
+  const QList<WatchedTimer>& timers = watchedTimers();
+  return std::any_of(timers.cbegin(), timers.cend(), [](const WatchedTimer& watched) {
+    return watched.timer && watched.timer->isActive() && (!watched.canLog || watched.canLog());
+  });
 }
 
 TestSync::TestSync(unsigned keycode) : QObject(QCoreApplication::instance()), m_keycode(keycode) {
@@ -373,10 +380,7 @@ void TestSync::request(bool sent) {
 }
 
 void TestSync::poll() {
-  const QList<QPointer<QTimer>>& timers = watchedTimers();
-  const bool running = std::any_of(timers.cbegin(), timers.cend(),
-                                   [](const QPointer<QTimer>& timer) { return timer && timer->isActive(); });
-  if (m_last.elapsed() < kSettleMs || (running && m_since.elapsed() < kLongestMs)) {
+  if (m_last.elapsed() < kSettleMs || (settling() && m_since.elapsed() < kLongestMs)) {
     return;
   }
   // The texts a person sees now, checked for internal identifiers before

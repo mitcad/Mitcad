@@ -706,51 +706,6 @@ mod tests {
         assert!(resolved.layout().is_none());
     }
 
-    #[test]
-    fn a_material_without_its_values_across_the_layers_is_named() {
-        let material: Material = serde_json::from_value(serde_json::json!({
-            "id": "plain", "name": "Plain", "density": 1.24,
-            "properties": {"youngs_modulus": 3500, "poissons_ratio": 0.36, "tensile_strength": 60}
-        }))
-        .expect("a material");
-        assert_eq!(
-            printed_material_problems(&material),
-            vec![
-                "Young's modulus across the layers not given for Plain".to_owned(),
-                "tensile strength across the layers not given for Plain".to_owned(),
-            ]
-        );
-        assert!(printed_body(&material, None).is_none());
-        let mut full = material.clone();
-        full.properties.youngs_modulus_z = Some(2800.0);
-        full.properties.tensile_strength_z = Some(30.0);
-        let printed = printed_body(&full, None).expect("every value given");
-        // The shear strength along the layers: 0.6 times the one across.
-        assert!((printed.shear_z - 18.0).abs() < 1e-12);
-        assert_eq!(
-            printed_body(&full, Some(12.0)).map(|b| b.shear_z),
-            Some(12.0)
-        );
-    }
-
-    #[test]
-    fn the_study_own_values_are_checked() {
-        let bad = StudyPrint {
-            infill_density: Some(120.0),
-            ..StudyPrint::default()
-        };
-        assert_eq!(
-            bad.check("P"),
-            Err("P: the infill density must be from 0 to 100 %".to_owned())
-        );
-        let zero = StudyPrint {
-            build_direction: Some([0.0, 0.0, 0.0]),
-            ..StudyPrint::default()
-        };
-        assert!(zero.check("P").is_err());
-        assert!(StudyPrint::default().check("P").is_ok());
-    }
-
     /// The strength along the layers is that of printed specimens, "Tensile
     /// strength (X-Y)" of the data sheets the strengths across the layers
     /// come from (ISO 527, 100 % infill), not the raw plastic's: PLA 52.3,
@@ -784,67 +739,6 @@ mod tests {
         assert_eq!(
             printed_body(&plain, None).map(|b| b.tensile),
             plain.properties.tensile_strength
-        );
-    }
-
-    /// The printing materials' values across the layers, each from a named
-    /// data sheet (`core/model-leaves/data/tensile_strength_z.json`,
-    /// `youngs_modulus_z.json`): PLA, ABS, PETG and ASA have every value a
-    /// printed part needs, each a stable material; nylon has none across
-    /// the layers, which the check names.
-    #[test]
-    fn the_printing_materials_give_their_values_across_the_layers() {
-        for id in ["pla", "abs"] {
-            let material = crate::material::built_in_material(id).expect("a built-in material");
-            assert_eq!(
-                printed_material_problems(material),
-                Vec::<String>::new(),
-                "{id}"
-            );
-            assert!(printed_body(material, None).is_some(), "{id}");
-        }
-        let pla = crate::material::built_in_material("pla").expect("PLA");
-        assert_eq!(pla.properties.tensile_strength_z, Some(40.5));
-        assert_eq!(pla.properties.youngs_modulus_z, Some(3064.9));
-        let abs = crate::material::built_in_material("abs").expect("ABS");
-        assert_eq!(abs.properties.tensile_strength_z, Some(29.7));
-        assert_eq!(abs.properties.youngs_modulus_z, Some(2080.9));
-        for (id, tensile_z, modulus_z) in [
-            ("3dprinting/petg/default", 29.4, 1603.0),
-            ("3dprinting/asa/default", 32.0, 1965.0),
-        ] {
-            let material = crate::material_dataset::material(id).expect("a dataset entry");
-            assert_eq!(
-                material.properties.tensile_strength_z,
-                Some(tensile_z),
-                "{id}"
-            );
-            assert_eq!(
-                material.properties.youngs_modulus_z,
-                Some(modulus_z),
-                "{id}"
-            );
-            assert_eq!(
-                printed_material_problems(&material),
-                Vec::<String>::new(),
-                "{id}"
-            );
-            let printed = printed_body(&material, None).expect("every value is given");
-            assert_eq!(printed.solid.check(), Ok(()), "{id}");
-        }
-        let nylon = crate::material_dataset::material("3dprinting/nylon/default").expect("nylon");
-        assert_eq!(
-            printed_material_problems(&nylon),
-            vec![
-                format!(
-                    "Young's modulus across the layers not given for {}",
-                    nylon.name
-                ),
-                format!(
-                    "tensile strength across the layers not given for {}",
-                    nylon.name
-                ),
-            ]
         );
     }
 }

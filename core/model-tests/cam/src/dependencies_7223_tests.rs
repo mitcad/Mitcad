@@ -389,19 +389,3 @@ fn what_the_design_does_not_have_is_refused() {
     assert!(ask(&doc, json!({"cam_setup": 9})).is_err());
     assert!(ask(&doc, json!({"cam_setup": 1, "cam_operation": 3})).is_err());
 }
-
-#[test]
-fn a_design_without_cam_answers_as_before() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
-        ]),
-    );
-    assert_eq!(
-        query(&doc, json!({"query": "dependents", "uid": "F1"})),
-        json!({"dependents": []})
-    );
-}

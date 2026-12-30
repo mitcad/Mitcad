@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The synthetic BUILD profile of the side-middle UI test (mitcad#2002, tools/ui-build-side-middle-test.sh): a bar 20 along X and 40 along Y, extruded by L from z = 0, with the end frames of a cut-to-length part, two slot frames on each long side (x+, x-) 10 either side of its middle and one on each short side (y+, y-), each with its z out of the side and its x along the bar."},
+  {"comment": "The synthetic BUILD profile of the side-middle UI test (mitcad#2002): a bar 20 along X and 40 along Y, extruded by L from z = 0, with the end frames of a cut-to-length part, two slot frames on each long side (x+, x-) 10 either side of its middle and one on each short side (y+, y-), each with its z out of the side and its x along the bar."},
   {"cmd": "add_parameter", "name": "L", "expression": "500 mm"},
   {"cmd": "sketch.create", "plane": "xy"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-10, -20], "width": 20, "height": 40},

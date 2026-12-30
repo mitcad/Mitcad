@@ -19,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 . "$here/ui-joint-lib.sh"
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-joint-slide-axis-reported.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-joint-slide-axis-reported.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 reported_by_id cloud-1674 dc7df6bf 6ee3f3a1 "$WORK"
 cp "$REPORTED" "$WORK/reported.mitcad"

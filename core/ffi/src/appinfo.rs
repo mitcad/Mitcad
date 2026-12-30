@@ -2,8 +2,10 @@
 //! A trial package's identity for C++ (mitcad#5973, `mitcad_appinfo`): the
 //! application and `mitcad-cli` read the file beside the program at their
 //! start (`app/framework/TrialIdentityFile.hpp`); checking it is done here.
+//! And the unfinished features (mitcad#7998, `mitcad_appinfo::unfinished`):
+//! both say at their start whether they were given `--experimental`.
 
-use mitcad_appinfo::IdentityError;
+use mitcad_appinfo::{IdentityError, unfinished};
 
 #[cxx::bridge(namespace = "mitcad::appinfo")]
 mod ffi {
@@ -24,6 +26,18 @@ mod ffi {
         stored_name: String,
     }
 
+    /// The unfinished features as this run has them (mitcad#7998).
+    struct UnfinishedFields {
+        /// The features `--experimental` shows, by id; empty without it.
+        shown_by_option: Vec<String>,
+        /// The hidden features by id, and of them all the application's
+        /// commands, the toolbar's tabs and the study kinds; empty with it.
+        features: Vec<String>,
+        commands: Vec<String>,
+        tabs: Vec<String>,
+        study_kinds: Vec<String>,
+    }
+
     extern "Rust" {
         /// The identity file's name, beside the program.
         fn trial_identity_file_name() -> String;
@@ -34,6 +48,9 @@ mod ffi {
         /// is then an ordinary MitCad. `test_service`: also a stand-in
         /// service on this computer (a build with the update test hooks).
         fn trial_identity_set(data: &[u8], test_service: bool) -> Result<TrialFields>;
+        /// Says whether the program was started with `--experimental`: once,
+        /// at its start, before its first design and its agents' servers.
+        fn unfinished_start(experimental: bool) -> UnfinishedFields;
     }
 }
 
@@ -58,4 +75,27 @@ fn trial_identity_set(
     };
     mitcad_appinfo::set_trial(identity);
     Ok(fields)
+}
+
+fn unfinished_start(experimental: bool) -> ffi::UnfinishedFields {
+    unfinished::start(experimental);
+    let hidden = |names: fn(&unfinished::Unfinished) -> &'static [&'static str]| -> Vec<String> {
+        unfinished::hidden()
+            .flat_map(|feature| names(feature).iter())
+            .map(|name| (*name).to_owned())
+            .collect()
+    };
+    ffi::UnfinishedFields {
+        shown_by_option: unfinished::UNFINISHED
+            .iter()
+            .filter(|feature| unfinished::shown_by_option(feature.id))
+            .map(|feature| feature.id.to_owned())
+            .collect(),
+        features: unfinished::hidden()
+            .map(|feature| feature.id.to_owned())
+            .collect(),
+        commands: hidden(|feature| feature.ui_commands),
+        tabs: hidden(|feature| feature.tabs),
+        study_kinds: hidden(|feature| feature.study_kinds),
+    }
 }

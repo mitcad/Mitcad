@@ -209,4 +209,21 @@ void setPickThrough(const occ::handle<AIS_InteractiveContext>& context, PickPref
 void setPickTransparent(const occ::handle<AIS_InteractiveContext>& context, PickPreference transparent,
                         PickPreference areas, PickPreference preferred);
 
+// The design's own geometry before an axis it lies on (mitcad#7716): an
+// owner that is `own` (a sketch's curve or point, a body's edge or vertex)
+// whose picked point lies on the line of one of the `axes` (the origin's, a
+// construction axis) and at the same place on the screen, both within under
+// a pixel, comes before that axis, and before the `planes` right in front
+// of it (see-through; in the default view the origin's XZ plane stands
+// before its Y axis), but not past a face or a region between them. At the
+// same place OCCT's order fell to rounding. Past an own line's end, and where the
+// line lies in front of or behind the axis, the order stays; so it does for
+// a part another body hides (setPickOccluders). Ordered after that rule and
+// before the others, so that a rule that puts a face before an own curve
+// (setPickYield) still does. The answer to `axes` depends on the owner's
+// object alone, and is asked once for each object in a pick. Unset
+// predicates move nothing.
+void setPickAxes(const occ::handle<AIS_InteractiveContext>& context, PickPreference axes, PickPreference own,
+                 PickPreference planes);
+
 } // namespace mitcad

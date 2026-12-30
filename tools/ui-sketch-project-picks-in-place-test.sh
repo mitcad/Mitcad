@@ -27,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-project-picks-in-place.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-project-picks-in-place.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-project-picks-in-place.mitcad-ui
 ui_start_display
@@ -59,7 +59,10 @@ in_place() {
   ui_expect_log 'TestDriver: quit' "$name: Project's picks of the assembly applied and taken back"
 }
 
-in_place "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  in_place "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   in_place "Docked" --chrome=docked
 fi

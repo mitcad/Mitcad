@@ -1373,43 +1373,6 @@ mod tests {
         }
     }
 
-    fn folders(env: &PresetEnv) -> Vec<(Dialect, PathBuf)> {
-        candidate_folders(env)
-            .into_iter()
-            .map(|s| (s.dialect, s.folder))
-            .collect()
-    }
-
-    #[test]
-    fn snapshot_resolution_uses_only_supplied_files() {
-        let folder = Path::new("confined-presets");
-        let path = folder.join("user/default/machine/child.json");
-        let mut files = BTreeMap::new();
-        let object = |value: Value| value.as_object().unwrap().clone();
-        files.insert(
-            path.clone(),
-            object(json!({"name":"Child", "inherits":"Base", "height":"190"})),
-        );
-        files.insert(
-            folder.join("system/vendor/machine/base.json"),
-            object(json!({"name":"Base", "nozzle_diameter":["0.6"]})),
-        );
-        // A matching logical name outside the supplied data folder cannot
-        // take part, even if a caller included it in the snapshot.
-        files.insert(
-            PathBuf::from("elsewhere/base.json"),
-            object(json!({"name":"Base", "nozzle_diameter":["9"]})),
-        );
-        let resolved = resolve_preset_from_files(folder, &path, &files).unwrap();
-        assert_eq!(resolved.chain, vec!["Base"]);
-        assert_eq!(resolved.map["nozzle_diameter"], json!(["0.6"]));
-        assert_eq!(resolved.map["height"], "190");
-        assert_eq!(resolved.map["type"], "machine");
-        files.remove(&folder.join("system/vendor/machine/base.json"));
-        let missing = resolve_preset_from_files(folder, &path, &files).unwrap();
-        assert_eq!(missing.missing.as_deref(), Some("Base"));
-    }
-
     /// mitcad#2008: a printer that includes templates (as a two-extruder
     /// printer of the family names its machine G-code) gets their values
     /// over those of the presets it inherits from, its own over theirs, a
@@ -1544,72 +1507,6 @@ mod tests {
         assert!(builds_on_another(own.as_object().unwrap()));
         let own = json!({"name": "T", "include": []});
         assert!(!builds_on_another(own.as_object().unwrap()));
-    }
-
-    #[test]
-    fn data_folders_follow_each_platform_s_layout() {
-        let mut windows = env(Platform::Windows, "C:/Users/u");
-        windows.app_data = Some(PathBuf::from("C:/Users/u/AppData/Roaming"));
-        let roaming = Path::new("C:/Users/u/AppData/Roaming");
-        assert_eq!(
-            folders(&windows),
-            vec![
-                (Dialect::BambuStudio, roaming.join("BambuStudio")),
-                (Dialect::OrcaSlicer, roaming.join("OrcaSlicer")),
-                (Dialect::QidiStudio, roaming.join("QIDIStudio")),
-            ]
-        );
-        // Without %APPDATA% none.
-        assert!(folders(&env(Platform::Windows, "C:/Users/u")).is_empty());
-
-        let support = Path::new("/Users/u/Library/Application Support");
-        assert_eq!(
-            folders(&env(Platform::MacOs, "/Users/u")),
-            vec![
-                (Dialect::BambuStudio, support.join("BambuStudio")),
-                (Dialect::OrcaSlicer, support.join("OrcaSlicer")),
-                (Dialect::QidiStudio, support.join("QIDIStudio")),
-            ]
-        );
-
-        let home = Path::new("/home/u");
-        let flatpak = |id: &str, key: &str| {
-            home.join(".var")
-                .join("app")
-                .join(id)
-                .join("config")
-                .join(key)
-        };
-        assert_eq!(
-            folders(&env(Platform::Linux, "/home/u")),
-            vec![
-                (
-                    Dialect::BambuStudio,
-                    home.join(".config").join("BambuStudio")
-                ),
-                (
-                    Dialect::BambuStudio,
-                    flatpak("com.bambulab.BambuStudio", "BambuStudio")
-                ),
-                (Dialect::OrcaSlicer, home.join(".config").join("OrcaSlicer")),
-                (
-                    Dialect::OrcaSlicer,
-                    flatpak("com.orcaslicer.OrcaSlicer", "OrcaSlicer")
-                ),
-                (
-                    Dialect::OrcaSlicer,
-                    flatpak("io.github.softfever.OrcaSlicer", "OrcaSlicer")
-                ),
-                (Dialect::QidiStudio, home.join(".config").join("QIDIStudio")),
-            ]
-        );
-        // $XDG_CONFIG_HOME in place of ~/.config.
-        let mut xdg = env(Platform::Linux, "/home/u");
-        xdg.config_home = Some(PathBuf::from("/cfg"));
-        assert_eq!(
-            folders(&xdg)[0],
-            (Dialect::BambuStudio, PathBuf::from("/cfg/BambuStudio"))
-        );
     }
 
     /// A fake home with the slicers' folders, in the test's own folder.

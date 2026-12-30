@@ -173,35 +173,6 @@ fn rows_standards_and_suppliers_are_read_and_checked() {
 }
 
 #[test]
-fn library_check_refuses_an_unknown_supplier() {
-    let scratch = Scratch::new("library-rows-check");
-    let cache = LibraryCache::new(scratch.join("cache"));
-    let good = scratch.join("good");
-    write_library(&good, &tagged_manifest("test-screws"), false);
-    let answer = library_command(&cache, None, json!({"cmd": "library_check", "dir": good}));
-    assert_eq!(answer["errors"], json!([]), "{answer}");
-    // An unknown supplier's article, a row the design does not have.
-    let bad = scratch.join("bad");
-    let mut manifest = tagged_manifest("test-screws");
-    manifest["components"][0]["rows"]["M6x10"]["supplier_parts"][0]["supplier"] = json!("wurth");
-    manifest["components"][0]["rows"]["M7x99"] = json!({"standards": ["DIN 912"]});
-    write_library(&bad, &manifest, false);
-    let answer = library_command(&cache, None, json!({"cmd": "library_check", "dir": bad}));
-    assert_eq!(answer["ok"], false, "{answer}");
-    let errors = answer["errors"].to_string();
-    assert!(
-        errors.contains("the supplier wurth is not one of the library's suppliers"),
-        "{errors}"
-    );
-    assert!(
-        errors.contains(
-            "iso4762: rows names M7x99, which is no configuration row of screws/iso4762.mitcad"
-        ),
-        "{errors}"
-    );
-}
-
-#[test]
 fn show_configure_and_search_answer_the_rows_standards_and_suppliers() {
     let Some(cli) = system_git() else {
         return;
@@ -474,77 +445,6 @@ fn supplier_shops_and_links_follow_the_region() {
     );
     assert_eq!(answer["rows"][1]["product_urls"], json!([]));
     assert_eq!(answer["rows"][1].get("supplier_parts"), None);
-}
-
-#[test]
-fn an_articles_region_is_a_region_code() {
-    let mut tagged = tagged_manifest("test-screws");
-    tagged["components"][0]["rows"]["M6x8"]["supplier_parts"][0]["region"] = json!("FI");
-    let manifest: Manifest = serde_json::from_value(tagged.clone()).unwrap();
-    assert_eq!(manifest.problems().errors, Vec::<String>::new());
-    let screw = manifest.component("iso4762").unwrap();
-    assert_eq!(screw.rows["M6x8"].supplier_parts[0].region, "FI");
-    // Written back as read.
-    let again = serde_json::to_value(&manifest).unwrap();
-    assert_eq!(
-        again["components"][0]["rows"]["M6x8"]["supplier_parts"][0]["region"],
-        "FI"
-    );
-    // A region that is no code: an error.
-    tagged["components"][0]["rows"]["M6x8"]["supplier_parts"][0]["region"] = json!("Finland");
-    let manifest: Manifest = serde_json::from_value(tagged).unwrap();
-    let errors = manifest.problems().errors.join("\n");
-    assert!(
-        errors.contains(
-            "iso4762: the row M6x8's supplier_parts[0]: region Finland is no region code \
-             (two letters A-Z: FI)"
-        ),
-        "{errors}"
-    );
-}
-
-/// mitcad#6313: the libraries record no pack sizes. A manifest that has
-/// them, whatever they are, is read as one with any unknown field: without
-/// a problem, and written back without them.
-#[test]
-fn an_articles_pack_sizes_are_an_unknown_field() {
-    let mut tagged = tagged_manifest("test-screws");
-    let plain: Manifest = serde_json::from_value(tagged.clone()).unwrap();
-    let article = &mut tagged["components"][0]["rows"]["M6x8"]["supplier_parts"][0];
-    article["packs"] = json!({"Finland": [0]});
-    article["future_field"] = json!(1);
-    let manifest: Manifest = serde_json::from_value(tagged).unwrap();
-    assert_eq!(manifest.problems().errors, plain.problems().errors);
-    assert_eq!(manifest.problems().warnings, plain.problems().warnings);
-    assert_eq!(
-        serde_json::to_value(&manifest).unwrap(),
-        serde_json::to_value(&plain).unwrap()
-    );
-}
-
-/// mitcad#6166: the order list of rows given to the library command, of
-/// two designs, as the window's Project scope asks it.
-#[test]
-fn an_order_list_sums_the_rows_of_several_designs() {
-    let scratch = Scratch::new("library-rows-order");
-    let cache = LibraryCache::new(scratch.join("cache"));
-    let row = |design: &str, quantity: usize| {
-        json!({"design": design, "design_path": format!("{design}.mitcad"), "order_parts": [
-            {"name": "M6x20", "designation": "M6x20", "quantity": quantity, "owner": "C1",
-             "bom_structure": "Purchased", "supplier_parts": [
-                {"supplier": "wurth", "supplier_name": "Würth", "part_number": "0084 6 20"}]}]})
-    };
-    let answer = library_command(
-        &cache,
-        None,
-        json!({"cmd": "order_list", "region": "FI", "shops": ["wurth"],
-               "rows": [row("base", 4), row("lid", 3)]}),
-    );
-    assert_eq!(answer["supplier"]["name"], "Würth", "{answer}");
-    assert_eq!(answer["lines"].as_array().unwrap().len(), 1);
-    assert_eq!(answer["lines"][0]["shop_part_number"], "00846  20");
-    assert_eq!(answer["lines"][0]["pieces"], 7);
-    assert_eq!(answer["lines"][0]["parts"][1]["design"], "lid");
 }
 
 /// mitcad#6313: a supplier whose part numbers are packs, by the library

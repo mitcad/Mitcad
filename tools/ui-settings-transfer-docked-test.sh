@@ -35,8 +35,7 @@
 #      kept at quit, the Projects choice kept.
 #   6. older-check: the next start restores this computer's arrangement,
 #      the Projects panel shown.
-# The same steps run on Windows (tools/ui-windows-settings-transfer-docked-test.ps1)
-# and macOS (tools/ui-macos-settings-transfer-docked-test.sh).
+# The same steps run on Windows and macOS.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-settings-transfer-docked-test.sh
@@ -45,7 +44,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-settings-transfer-docked.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-settings-transfer-docked.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 file=$work/docked.mitcad-settings

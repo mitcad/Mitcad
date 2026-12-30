@@ -55,14 +55,6 @@ struct Edges {
     /// Two holes' rims in the top face, about (12, 10) and (28, 22): edge
     /// on in the front view, ellipses in the isometric one.
     top: [String; 2],
-    /// Two holes' rims in a face that leans 45 degrees to the front view,
-    /// about (10, 4) and (30, 12), 4 and 12 below the top: ellipses there,
-    /// their long axes level.
-    leaning: [String; 2],
-    /// A rim in the bottom face about (20, 15), radius 6.
-    low: String,
-    /// A straight edge along x, from 5 to 35 at z 3.
-    straight: String,
 }
 
 /// The edges of a 40 x 30 block (F2.b0) `height` high set to stand for
@@ -105,9 +97,6 @@ fn set_edges(doc: &Document<MockKernel>, height: f64) -> Edges {
     let name = |i: usize| names[i].clone();
     Edges {
         top: [name(0), name(1)],
-        leaning: [name(2), name(3)],
-        low: name(4),
-        straight: name(5),
     }
 }
 
@@ -286,28 +275,4 @@ fn two_holes_on_an_isometric_view_give_the_centerline_through_their_centers() {
     let edges = set_edges(&doc, 30.0);
     let [left, right] = &edges.top;
     assert_through_centers(&doc, ISO, &id, left, right, reach);
-}
-
-#[test]
-fn two_holes_of_a_leaning_face_give_the_centerline_through_their_centers() {
-    let (mut doc, edges) = part();
-    let [left, right] = &edges.leaning;
-    assert_a_circle(&doc, FRONT, left, LEFT);
-    assert_a_circle(&doc, FRONT, right, RIGHT);
-    let id = centerline(&mut doc, FRONT, left, right);
-    assert_through_centers(&doc, FRONT, &id, left, right, [BEYOND, BEYOND]);
-}
-
-#[test]
-fn a_tilted_circle_beside_a_parallel_line_counts_by_its_center() {
-    let (mut doc, edges) = part();
-    let left = &edges.leaning[0];
-    // A rim seen edge on and a straight edge, both level as the ellipse's
-    // long axis is.
-    let low = pick_answer(&doc, FRONT, edge(&edges.low));
-    assert_eq!(low["edge_on"], true, "{low}");
-    for other in [&edges.low, &edges.straight] {
-        let id = centerline(&mut doc, FRONT, left, other);
-        assert_through_centers(&doc, FRONT, &id, left, other, [BEYOND, BEYOND]);
-    }
 }

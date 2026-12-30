@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Modeled Threads of library components (mitcad#6716; app/COMMANDS.md,
 # "Cosmetic threads of linked components") on an empty design, with a
-# library of a socket head cap screw (M5, a thread) and a plain washer.
+# library of a socket head cap screw (M5, a thread) and a plain washer, and
+# one of a stud whose thread stays M10x1.5 in its sizes M8 and M10
+# (tools/ui-scripts/library-threads-library.sh).
 #   1. Place Component, where Insert from Library leads (mitcad#6923): no
 #      choice for the washer; Escape places nothing. The window has none.
 #   2. The screw: the choice shows, off. Placed, linked: the design has no
@@ -9,8 +11,16 @@
 #      once.
 #   3. Edit Options of the screw: Modeled threads turned on in one undo step;
 #      no rings are drawn any more.
-#   4. Another inserted with the choice on: none either.
-#   5. A design with a linked rod in its root, copied by a pattern
+#   4. Another inserted with the choice on: the preview gets the grooves once
+#      they are made in the background (mitcad#7715), and none is told to
+#      stay cosmetic; no rings either.
+#   5. The stud with the choice on: M8 is told to stay cosmetic at the check
+#      box, M10 is not and has its grooves, M8 again; placed, a warning says
+#      it too.
+#   6. Edit Options of the stud says it as it opens, not in M10; closed.
+#   7. Replace Component of the screw by the stud: the library window says it
+#      under its check box, the dialog in its details, and a warning after OK.
+#   8. A design with a linked rod in its root, copied by a pattern
 #      (mitcad#6615): the rod and its copy both have rings.
 # Run by tools/ui-library-threads-test.sh.
 expect-ever 'View area'
@@ -93,16 +103,111 @@ wait-log '^Command Place Component started$'
 wait-idle
 focus-widget input_modeled_threads
 key space
+wait-log '^Inspect Place Component: .*; modeled threads asked for$'
+wait-log '^Modeled threads preview of iso4762( M5x16)?: made, 0 threads stay cosmetic$'
+wait-log '^Inspect Place Component: .*; modeled threads shown, 0 stay cosmetic$'
 wait-idle
 expect-widget-property input_modeled_threads checked true
+expect-no-log '^Place Component threads: '
 click-logged '^Panel Place Component OK at '
 wait-log '^Placed component .* with modeled threads$'
 key Escape
 wait-idle
+expect-no-log '^Placed component .* threads stay cosmetic$'
 expect-no-log '^Cosmetic threads shown: [1-9]'
 expect-undo-depth ${start} 3
 
-# 5. The copy of a linked body.
+# 5. A thread that cannot be modeled in one of the sizes.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Stud'
+wait-log '^Library browser selected test-studs/stud: version '
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+expect-no-widget note_notice
+focus-widget input_modeled_threads
+key space
+wait-log '^Modeled threads preview of stud( M8)?: made, 1 threads stay cosmetic$'
+wait-log '^Place Component threads: A thread of this component cannot be modeled in this size, so it stays cosmetic$'
+wait-idle
+expect-widget-property note_notice visible true
+mark
+qt-choice librarySize0 'M10'
+wait-log '^Modeled threads preview of stud M10: made, 0 threads stay cosmetic$'
+wait-log '^Inspect Place Component: .*; modeled threads shown, 0 stay cosmetic$'
+wait-log '^Place Component threads: none stays cosmetic$'
+wait-idle
+expect-no-widget note_notice
+mark
+qt-choice librarySize0 'M8'
+wait-log '^Place Component threads: A thread of this component cannot be modeled in this size, so it stays cosmetic$'
+wait-idle
+expect-widget-property note_notice visible true
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed component Stud M8: 1 threads stay cosmetic$'
+wait-log '^Message band( full)?: warning .*A thread of this component cannot be modeled in this size, so it stays cosmetic'
+wait-log '^Done Place Component$'
+wait-log '^Browser Root/Stud M8:1 at '
+wait-idle
+expect-undo-depth ${start} 4
+
+# 6. Edit Options.
+mark
+context-menu-logged '^Browser Root/Stud M8:1 at ' 'Edit Options…'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options modeled threads: offered, on$'
+wait-idle
+expect-widget-property editOptionsThreadsKept visible true
+qt-choice partOption0 'M10'
+wait-log '^Preview Edit Options: ok'
+wait-log '^Edit Options threads: none stays cosmetic$'
+wait-idle
+expect-no-widget editOptionsThreadsKept
+key Escape
+wait-log '^Edit Options closed without a change$'
+wait-idle
+expect-undo-depth ${start} 4
+
+# 7. Replace Component.
+mark
+context-menu-logged '^Browser Root/ISO 4762 M5x16:1 at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: ISO 4762 M5x16:1, ' 30
+focus-dialog '^Replace ISO 4762 M5x16:1$' 20
+button '^Choose$'
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Stud'
+wait-log '^Library browser selected test-studs/stud: version '
+wait-log '^Library browser modeled threads of stud: offered, off$'
+wait-idle
+expect-no-widget libraryThreadsKept
+focus-widget libraryModeledThreads
+key space
+wait-log '^Library browser threads: A thread of this component cannot be modeled in this size, so it stays cosmetic$'
+wait-idle
+expect-widget-property libraryThreadsKept visible true
+button '^Insert$' libraryPrimary
+wait-log '^Replace Component: library part test-studs/stud chosen$'
+focus-dialog '^Replace ISO 4762 M5x16:1$' 20
+wait-log '^Replace Component preview threads: A thread of this component cannot be modeled in this size, so it stays cosmetic$'
+wait-log '^Replace Component preview: '
+wait-idle
+mark
+button '^OK$'
+wait-log '^Replace Component: ISO 4762 M5x16 replaced by '
+wait-log '^Message band( full)?: warning .*A thread of this component cannot be modeled in this size, so it stays cosmetic'
+focus-main
+wait-idle
+expect-undo-depth ${start} 5
+
+# 8. The copy of a linked body.
 mark
 open-file '${MITCAD_TEST_WORK}/copied-rod.mitcad'
 wait-log '^Cosmetic threads shown: 2$' 30

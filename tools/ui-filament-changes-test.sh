@@ -6,18 +6,17 @@
 # check-all sources: core/model core/model-commands core/model-leaves core/model-cam tools/cli tools/ui-scripts/filament-changes.mitcad-ui tools/ui-scripts/filament-changes.json
 # Send to Slicer's Filament changes (mitcad#1643, mitcad#1800) through the
 # real UI, by the shared input script
-# tools/ui-scripts/filament-changes.mitcad-ui (also run by
-# tools/ui-windows-filament-changes-test.ps1) on a design mitcad-cli makes
-# (tools/ui-scripts/filament-changes.json): no Change At row in the panel;
-# in Filament Change a change by a typed height, a change by a plane and a
-# pause by a face picked into its To Object field, and the edit of each
-# (opened in the way it was placed); the view's print colours and ring,
-# Remove, Undo and Redo, the normal look after the panel, and Filament
-# Change Here… on the plane's and the face's context menu, which opens the
-# window with it picked. The design saved keeps the changes at the plane
-# and the face by their references. Then (mitcad#1842) Filament Change on
-# an event while the panel removes the one above it stays on its event,
-# and closes when its own is removed.
+# tools/ui-scripts/filament-changes.mitcad-ui on a design mitcad-cli makes
+# (tools/ui-scripts/filament-changes.json): no Change At row in the panel; in
+# Filament Change a change by a typed height, a change by a plane and a pause
+# by a face picked into its To Object field, and the edit of each (opened in
+# the way it was placed); the view's print colours and ring, Remove, Undo and
+# Redo, the normal look after the panel, and Filament Change Here… on the
+# plane's and the face's context menu, which opens the window with it picked.
+# The design saved keeps the changes at the plane and the face by their
+# references. Then (mitcad#1842) Filament Change on an event while the panel
+# removes the one above it stays on its event, and closes when its own is
+# removed.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-filament-changes-test.sh
@@ -28,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 command -v jq > /dev/null || { echo "jq is required" >&2; exit 2; }
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-filament-changes.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-filament-changes.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/filament-changes.mitcad
 export MITCAD_TEST_WORK=$work

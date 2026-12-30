@@ -14,9 +14,7 @@ import lctest  # noqa: E402
 FENCE = "`" * 3
 TOPIC = "core/model-api/src/reference/solids.md"
 
-# reference_tickets_tests.rs
-# `tickets_are_found_in_headings_text_and_code_but_not_in_link_targets`:
-# lines 1, 3, 5 and 8 name a ticket.
+# Tickets are found in headings, text and code, but not in link targets: lines 1, 3, 5 and 8 name a ticket.
 MIXED = ("## Fillets (mitcad#12)\n\nSee GitHub #5.\n\nAs `mitcad#7` says.\n\n"
          f"{FENCE}json\n{{\"note\": \"mitcad#9\"}}\n{{\"g\": \"#1\"}}\n{FENCE}\n\n"
          "[Its panel](../../../../app/COMMANDS.md#fillets-mitcad12) and "

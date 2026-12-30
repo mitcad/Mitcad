@@ -16,7 +16,6 @@
 #   - In Sketch2 being edited, Redefine Sketch Plane from the sketch's
 #     context menu (its Sketch input hidden: the edited sketch is moved)
 #     turns it a quarter on its plane.
-# The Windows test is tools/ui-windows-sketch-redefine-plane-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-redefine-plane-test.sh
@@ -26,7 +25,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-redefine-plane.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-redefine-plane.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/design.mitcad
 
@@ -137,6 +136,24 @@ ui_expect_new "Preview Redefine Sketch Plane: failed: Sketch1 cannot lie on a pl
 ui_expect_new "Extrude1 comes after Sketch1 in the timeline" "with the reason"
 ui_step "cancel (Esc)"                   ui_key Escape
 ui_expect_new "Command Redefine Sketch Plane cancelled" "cancelled"
+ui_step "Escape (clear the selection)"   ui_key Escape
+
+echo "--- Copy and Paste of a sketch on its row: a sketch of its own (mitcad#2904)"
+ui_mark
+ui_step "right-click Sketch1's row"      ui_click_logged "Browser Root/Sketches/Sketch1" 3
+ui_expect_new "Context menu: " "the row's menu"
+ui_step "choose Copy"                    ui_menu_choose "Copy"
+ui_expect_new "Copied Sketch1" "Sketch1 copied"
+ui_mark
+ui_step "right-click Sketch1's row"      ui_click_logged "Browser Root/Sketches/Sketch1" 3
+ui_expect_new "Context menu: " "the row's menu"
+has "Paste"
+ui_mark
+ui_step "choose Paste"                   ui_menu_choose "Paste"
+ui_expect_new "Pasted Sketch1 as Sketch3 (ok)" "a sketch of its own"
+ui_mark
+ui_step "undo"                           ui_key ctrl+z
+ui_expect_new "Undo: Paste Sketch3" "the paste is one undo step"
 ui_step "Escape (clear the selection)"   ui_key Escape
 
 echo "--- In the sketch: its context menu turns Sketch2 a quarter"

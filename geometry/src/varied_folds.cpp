@@ -11,7 +11,6 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <TopoDS_Edge.hxx>
@@ -82,18 +81,7 @@ bool square(const gp_Vec& local) { return std::hypot(local.X(), local.Y()) <= 1.
 
 // No point of the copy is farther than this from the path's point.
 double bound_of(const ProfileCopies& copies, std::size_t i) {
-  Bnd_Box box;
-  for (const TopoDS_Edge& edge : copies.edges[i]) {
-    BRepBndLib::Add(edge, box);
-  }
-  if (box.IsVoid()) {
-    return 0.0;
-  }
-  const gp_XYZ low = box.CornerMin().XYZ() - copies.frames[i].Location().XYZ();
-  const gp_XYZ high = box.CornerMax().XYZ() - copies.frames[i].Location().XYZ();
-  return gp_Vec(std::max(std::abs(low.X()), std::abs(high.X())), std::max(std::abs(low.Y()), std::abs(high.Y())),
-                std::max(std::abs(low.Z()), std::abs(high.Z())))
-      .Magnitude();
+  return reach_within(copies.edges[i], copies.frames[i].Location());
 }
 
 // A place between two copies where a fold is looked for: on curve `edge` of
@@ -440,6 +428,14 @@ std::optional<BendFold> fold_in_bend(const ProfileCopies& copies) {
     }
   }
   return found;
+}
+
+double widest_reach(const ProfileCopies& copies) {
+  double widest = 0.0;
+  for (std::size_t i = 0; i < copies.stations.size(); ++i) {
+    widest = std::max(widest, bound_of(copies, i));
+  }
+  return widest;
 }
 
 std::optional<BendReach> bend_reached(const ProfileCopies& copies) {

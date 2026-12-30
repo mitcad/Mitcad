@@ -3,7 +3,7 @@
 
 A linear dimension's text kept in the middle between its extension lines
 while Snap to Grid puts its line on the grid; the model's side:
-[Dimension text kept in the middle on the grid](../../core/model-api/src/reference/drawing-annotations.md#dimension-text-kept-in-the-middle-on-the-grid).
+[Centered dimension text on the grid](../../core/model-api/src/reference/drawing-annotations.md#centered-dimension-text-on-the-grid).
 Snap to Grid itself: [COMMANDS.md](../COMMANDS.md#drawing-snap-to-grid-mitcad4137).
 
 - **Center Dimension Text** (`drawingDefaultCenterDimensionText`): a check

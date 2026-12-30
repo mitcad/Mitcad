@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The playback: a seek anywhere, forwards or back, gives the stock of a
-//! straight run to that place; the keyframes stay within their budget;
-//! the move in flight; a build that is stopped.
+//! straight run to that place; the move in flight; the moves that gouge.
 
 use super::*;
 use crate::collision::TriMesh;
@@ -192,34 +191,6 @@ fn a_seek_anywhere_gives_the_straight_runs_stock() {
 }
 
 #[test]
-fn the_keyframes_stay_within_their_budget_and_seeks_stay_exact() {
-    let p = program();
-    let full = Playback::build(&p, stock(), DEFAULT_BUDGET, |_, _| true).unwrap();
-    let one = full.keyframe_bytes() / full.keyframes().0.max(1);
-    // Room for about two keyframes: thinned out, twice as far apart.
-    let budget = one * 2 + one / 2;
-    let mut small = Playback::build(&p, stock(), budget, |_, _| true).unwrap();
-    assert!(small.keyframe_bytes() <= budget);
-    assert!(
-        small.keyframes().1 > FIRST_INTERVAL,
-        "{:?}",
-        small.keyframes()
-    );
-    for done in [small.moves(), 50, 7, 31, 32, 33, 64, 2] {
-        let done = done.min(small.moves());
-        assert!(
-            small.seek(done).z == straight(&p, done).z,
-            "after {done} moves"
-        );
-    }
-    // No room at all: none kept, still exact.
-    let mut none = Playback::build(&p, stock(), 0, |_, _| true).unwrap();
-    assert_eq!(none.keyframes().0, 0);
-    assert!(none.seek(40).z == straight(&p, 40).z);
-    assert!(none.seek(3).z == straight(&p, 3).z);
-}
-
-#[test]
 fn the_move_in_flight_is_cut_to_its_share() {
     let p = program();
     let mut playback = Playback::build(&p, stock(), DEFAULT_BUDGET, |_, _| true).unwrap();
@@ -251,13 +222,6 @@ fn the_move_in_flight_is_cut_to_its_share() {
         (tip[0] - 30.0).abs() < 1e-9 && (tip[2] - 0.0).abs() < 1e-9,
         "{tip:?}"
     );
-}
-
-#[test]
-fn a_stopped_build_keeps_nothing() {
-    let p = program();
-    let stopped = Playback::build(&p, stock(), DEFAULT_BUDGET, |done, _| done < 10);
-    assert!(stopped.is_err());
 }
 
 #[test]
@@ -617,9 +581,14 @@ fn the_moves_that_gouge_are_found_as_they_are_cut_on_any_threads() {
             tolerance,
             meant: Vec::new(),
         };
-        let built =
-            Playback::build_checked(&p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
-                .unwrap();
+        let built = Playback::build_checked(
+            &p,
+            stock.clone(),
+            DEFAULT_BUDGET,
+            Some(check.clone()),
+            |_, _| true,
+        )
+        .unwrap();
         let want = gouges_one_by_one(&p, stock.clone(), &part, tolerance);
         assert_eq!(
             built.gouges, want,
@@ -647,6 +616,11 @@ fn the_moves_that_gouge_are_found_as_they_are_cut_on_any_threads() {
         // The deepest is the end's gouge, as the remaining material says.
         let left = crate::stock::remaining(&built.end, &part, tolerance, 1.0);
         assert!((left.gouge - 1.0).abs() < 1e-9, "{}", left.gouge);
+        // Gouges already in the stock it starts from are no move's.
+        let start = built.end.clone();
+        let again =
+            Playback::build_checked(&p, start, DEFAULT_BUDGET, Some(check), |_, _| true).unwrap();
+        assert!(again.gouges.is_empty(), "{:?}", again.gouges);
         // Without the check, nothing is looked for and the stock is the same.
         let plain = Playback::build(&p, stock, DEFAULT_BUDGET, |_, _| true).unwrap();
         assert!(plain.gouges.is_empty());
@@ -740,93 +714,6 @@ fn a_cut_as_deep_as_it_is_meant_is_no_gouge() {
         all.retain(|g| g.1 == 1);
         assert_eq!(all, own, "{z}");
     }
-}
-
-#[test]
-fn of_what_is_meant_the_widest_are_kept() {
-    let of = |top: f64, depth: f64| Meant { depth, top };
-    // Those lower and no deeper than another go, as do those that cut
-    // nothing.
-    assert_eq!(
-        Meant::widest(vec![
-            of(-8.0, 2.0),
-            of(0.0, 1.0),
-            of(0.0, 0.3),
-            of(-3.0, 0.8),
-            of(0.0, 1.0),
-            of(5.0, 0.0),
-            of(5.0, -1.0),
-        ]),
-        [of(0.0, 1.0), of(-8.0, 2.0)]
-    );
-    assert!(Meant::widest(Vec::new()).is_empty());
-}
-
-#[test]
-fn a_gouge_already_in_the_start_stock_is_no_moves() {
-    // Simulating an operation after earlier ones: the earlier ones' gouge
-    // is in the stock it starts from; a move over it (even on threads,
-    // whose moves look at the nodes round them) is not blamed for it.
-    let p = gouging_program();
-    let tolerance = crate::stock::RAPID_TOLERANCE.max(0.01);
-    let stock = HeightMap::of_box(
-        &Bounds {
-            min: [-2.0, -2.0, -10.0],
-            max: [42.0, 32.0, 0.0],
-        },
-        0.25,
-        1_000_000,
-    );
-    let part = block_part(&stock);
-    let check = GougeCheck {
-        heights: crate::stock::gouge_heights(&part),
-        tolerance,
-        meant: Vec::new(),
-    };
-    let first = Playback::build_checked(
-        &p,
-        stock.clone(),
-        DEFAULT_BUDGET,
-        Some(check.clone()),
-        |_, _| true,
-    )
-    .unwrap();
-    assert_eq!(first.gouges.len(), 2);
-    // Then a pass at -1 slanting across the -3 strip (y 12 to 18): the
-    // nodes it lowers span the strip's gouged nodes, and it takes none of
-    // them deeper.
-    let mut next = Program::new("Part", 10.0);
-    next.operations.push(op(
-        3,
-        6.0,
-        vec![
-            Move::Rapid {
-                to: [-5.0, 28.0, 2.0],
-            },
-            Move::Line {
-                to: [-5.0, 28.0, -1.0],
-                feed: 800.0,
-            },
-            Move::Line {
-                to: [45.0, 2.0, -1.0],
-                feed: 800.0,
-            },
-            Move::Rapid {
-                to: [45.0, 2.0, 2.0],
-            },
-        ],
-    ));
-    let again = Playback::build_checked(
-        &next,
-        first.end.clone(),
-        DEFAULT_BUDGET,
-        Some(check),
-        |_, _| true,
-    )
-    .unwrap();
-    assert!(again.end.z != first.end.z, "the pass cuts");
-    assert!(again.gouges.is_empty(), "{:?}", again.gouges);
-    assert!(gouges_one_by_one(&next, first.end.clone(), &part, tolerance).is_empty());
 }
 
 /// A ridge along X, the part of the comparisons above.

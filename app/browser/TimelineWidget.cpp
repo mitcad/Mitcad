@@ -246,9 +246,12 @@ public:
     QStringList components;
     QVector<int> heads;
     int set = -1; // index into the operations, -1 for a mount alone
+    bool piping = false; // a placed piping component's cell, `component` its occurrence
     int count() const { return static_cast<int>(components.size()); }
-    QString text() const { return mountCellText(name, count()); }
-    QString logName() const { return mountCellLogName(name, count()); }
+    QString text() const { return piping ? pipingCellText(name) : mountCellText(name, count()); }
+    QString logName() const {
+      return piping ? QStringLiteral("Piping %1").arg(name) : mountCellLogName(name, count());
+    }
   };
   // The mounts of one operation (mitcad#7328), known by its first mount's
   // component: one cell with the arrow of a folded group, or open, each
@@ -607,6 +610,11 @@ public:
   // The mount cell's text (mitcad#4578): "Mount Bracket", a folded
   // operation's "Mount Bracket × 5" (mitcad#7328).
   static QString mountLabel(const Mount& mount) { return mount.text(); }
+  // The cell's icon: that of the tool that made what it stands for.
+  QString mountIcon(int i) const {
+    const Mount* mount = mountOf(i);
+    return mount != nullptr && mount->piping ? QStringLiteral("build-piping") : QStringLiteral("build-mount");
+  }
   // A folded operation's cell with the marker between its mounts
   // (mitcad#7328): how many of them are after it; 0 when all are, or none.
   int mountsAfterMarker(int i) const {
@@ -798,6 +806,8 @@ public:
         //: %n of the cell's %1 mounts are after the timeline marker; %1 is 2 or more.
         tip += tr("<br>%n of its %1 mounts rolled back", nullptr, after).arg(mount.heads.size());
       }
+    } else if (mount.piping) {
+      tip += tr("<br>%n feature(s); click to edit it in Piping", nullptr, features);
     } else {
       tip += tr("<br>%n feature(s); click to edit the mount", nullptr, features);
     }
@@ -970,7 +980,9 @@ public:
     // A mount's cell stands for features in several places (mitcad#4578).
     if (isMountHead(item)) {
       if (reason != nullptr) {
-        *reason = tr("A mount's cell does not move: Mount Component keeps its features where they are.");
+        *reason = mountOf(item)->piping
+                      ? tr("A Piping cell does not move: its features stay where they are.")
+                      : tr("A mount's cell does not move: Mount Component keeps its features where they are.");
       }
       return false;
     }
@@ -1179,7 +1191,7 @@ protected:
       painter.setOpacity(off ? kStateDimOpacity : 1.0);
       // With the thin outline (mitcad#2092), as the toolbar's buttons.
       QIcon icon = themeIcon(head        ? QStringLiteral("folder")
-                             : mountHead ? QStringLiteral("build-mount")
+                             : mountHead ? mountIcon(i)
                                          : featureIcon(feature.type),
                              IconBackdrop::Palette, kThinOutlineWeight);
       // Suppressed when a condition holds (mitcad#809): an fx badge.
@@ -2221,9 +2233,16 @@ QString TimelineWidget::itemMountLabel(int i) const {
   return mount != nullptr ? TimelineStrip::mountLabel(*mount) : QString();
 }
 
+QString TimelineWidget::itemMountIcon(int i) const { return m_strip->mountIcon(i); }
+
 QVector<int> TimelineWidget::itemCellMembers(int i) const { return m_strip->cellMembers(i); }
 
 bool TimelineWidget::isMountCell(const QString& uid) const { return m_strip->isMountHead(m_strip->indexOf(uid)); }
+
+bool TimelineWidget::isOneMountCell(const QString& uid) const {
+  const int i = m_strip->indexOf(uid);
+  return m_strip->isMountHead(i) && m_strip->mountOf(i)->count() == 1;
+}
 
 void TimelineWidget::previewFeatures(const QStringList& uids) {
   // Only what is built before the marker shows, as the cells' own hover.
@@ -2593,36 +2612,19 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     if (joint.isEmpty() || !index.contains(joint)) {
       continue;
     }
-    QStringList uids{joint};
-    for (const QJsonValue& add : entry.value(QStringLiteral("adds")).toArray()) {
-      if (add.toString().startsWith(QLatin1Char('F'))) {
-        uids << add.toString();
-      }
+    if (items[index.value(joint)].mount >= 0) {
+      continue; // in another cell already
     }
-    for (const QJsonValue& part : entry.value(QStringLiteral("hardware")).toArray()) {
-      for (const char* key : {"part", "joint"}) {
-        const QString uid = part.toObject().value(QLatin1String(key)).toString();
-        if (!uid.isEmpty()) {
-          uids << uid;
-        }
-      }
-    }
-    // A container for what the mount did: the component's mount setup
-    // frames it holds and, for a copy the mount made, the copy's own
-    // features (the model names each once, in its earliest mount).
-    for (const char* key : {"setup", "component_features"}) {
-      for (const QJsonValue& uid : entry.value(QLatin1String(key)).toArray()) {
-        uids << uid.toString();
-      }
-    }
+    const QStringList uids = mountFeatures(entry);
     TimelineStrip::Mount mount;
+    mount.piping = isPipingCell(entry);
     mount.component = entry.value(QStringLiteral("component")).toString();
     mount.name = entry.value(QStringLiteral("name")).toString();
     mount.head = index.value(joint);
     mount.components = QStringList{mount.component};
     mount.heads = {mount.head};
     mount.set = set;
-    for (const QString& uid : std::as_const(uids)) {
+    for (const QString& uid : uids) {
       const auto at = index.constFind(uid);
       if (at == index.cend() || items[*at].mount >= 0 || mount.members.contains(*at)) {
         continue; // not in the timeline, or another mount's already
@@ -2826,9 +2828,11 @@ QSet<QString> TimelineWidget::filteredComponents() const {
 bool TimelineWidget::passesFilter(const DocumentSnapshot::Feature& feature, const QSet<QString>& components,
                                   const QHash<QString, QString>& occurrenceComponents) const {
   // A new-component operation also shows with the component it makes
-  // (mitcad#2185).
+  // (mitcad#2185), New Components with each of its (mitcad#7513).
   if (components.contains(feature.component) ||
-      (!feature.madeComponent.isEmpty() && components.contains(feature.madeComponent))) {
+      (!feature.madeComponent.isEmpty() && components.contains(feature.madeComponent)) ||
+      std::any_of(feature.madeComponents.cbegin(), feature.madeComponents.cend(),
+                  [&components](const QString& made) { return components.contains(made); })) {
     return true;
   }
   return jointReaches(feature, components, occurrenceComponents);
@@ -3040,8 +3044,9 @@ void TimelineWidget::clickMountSet(const QString& key) {
       continue;
     }
     const QString uid = m_strip->item(set.head)->feature.uid;
-    // A Count set is edited as one, also while its mounts are shown.
-    if (set.edited) {
+    // A Count set is edited as one, also while its mounts are shown; a
+    // command that takes mounts gets them all (mitcad#7845).
+    if (set.edited && !(m_mountCellPicks && m_mountCellPicks(uid))) {
       qDebug().noquote() << QStringLiteral("Timeline mount %1 clicked: edit the mount").arg(set.logName());
       m_strip->select(uid);
       followList();

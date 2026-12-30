@@ -8,14 +8,12 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp
 # check-all sources: tools/ui-scripts/flex.mitcad-ui tools/ui-scripts/flex.json tools/cli
 # Flex laid by clicks (mitcad#1713) through the real UI, the shared input
-# script tools/ui-scripts/flex.mitcad-ui (also run by
-# tools/ui-windows-flex-test.ps1) on a design that mitcad-cli makes
-# (tools/ui-scripts/flex.json: an upright pipe beside a block), in the
-# Floating layout: a hose from the pipe's end port over
-# the block's top and side with the routed length in the panel, free nodes
-# off the model, Backspace, a double click as the end, a flat section's
-# twist, Undo and Esc. The same in the Docked layout is
-# tools/ui-flex-docked-test.sh's, twice a day (mitcad#6235).
+# script tools/ui-scripts/flex.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/flex.json: an upright pipe beside a block), in the Floating
+# layout: a hose from the pipe's end port over the block's top and side with
+# the routed length in the panel, free nodes off the model, Backspace, a double
+# click as the end, a flat section's twist, Undo and Esc. The same in the
+# Docked layout is tools/ui-flex-docked-test.sh's, twice a day (mitcad#6235).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-flex-test.sh
@@ -29,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-flex.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-flex.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver's tick at 30 ms (mitcad#5989, tests over 100 s): it takes one
 # step, and one event of a click or a typed text, a tick, and at 100 ms the

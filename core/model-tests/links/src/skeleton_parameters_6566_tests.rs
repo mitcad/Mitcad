@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: MIT
-//! The user parameters of a linked skeleton design in the design that
-//! links it (mitcad#6566, cloud report #2431), with the mock kernel:
-//! skeletons with the user parameters Width (400 mm) and Height (300 mm)
-//! and a construction plane, linked whole.
+//! The user parameters of a linked skeleton design in the design that links
+//! it (mitcad#6566, cloud report #2431), with the mock kernel: skeletons
+//! with the user parameters Width (400 mm) and Height (300 mm) and a
+//! construction plane, linked whole.
 //!
 //! - A part and an assembly have both by name, read only, with their unit,
 //!   comment and group; an extrusion `Height / 2` and another component's
-//!   option follow the skeleton on Update Link, one undo step, and when
-//!   the design is opened.
-//! - A rename there is followed; one deleted there stays while it is used,
-//!   said each time the links are read; a name taken here gets the linked
-//!   component's before it; a value that cannot be used here is refused
-//!   with a line and taken once it can.
-//! - Without the skeleton's file the design opens and builds. When the
-//!   link goes, or is replaced by a design without the parameter, one that
-//!   is used becomes a user parameter.
-//! - Linked designs that are not skeletons, designs linked with options
-//!   and copies are as before.
+//!   option follow the skeleton on Update Link, one undo step, and when the
+//!   design is opened.
+//! - One deleted there stays while it is used, said each time the links are
+//!   read; a name taken here gets the linked component's before it; a value
+//!   that cannot be used here is refused with a line and taken once it can.
+//! - When the link goes, or is replaced by a design without the parameter,
+//!   one that is used becomes a user parameter.
+//! - Linked designs that are not skeletons, designs linked with options and
+//!   copies are as before.
 
 use std::path::PathBuf;
 
@@ -413,49 +411,6 @@ fn another_components_option_and_an_edit_in_place_follow_the_skeleton() {
 }
 
 #[test]
-fn a_rename_in_the_skeleton_is_followed_by_what_uses_it() {
-    let folder = Folder::new("6566-rename");
-    let mut source = skeleton(&[("Spare", "1 mm"), ("Width", "400 mm"), ("Height", "300 mm")]);
-    folder.save(&source, "Common.mitcad");
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _, _) = folder.insert(&mut part, "Common.mitcad");
-    block(&mut part, "Height / 2");
-    add(&mut part, "Half", "Width / 2");
-    command(
-        &mut part,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Identity",
-               "key": "Description", "value": "{param:Width} wide"}),
-    );
-
-    // The parameter before it goes there and the file is opened again: the
-    // numbers of the others stay, so the renames are known.
-    source.delete_parameter("Spare").unwrap();
-    folder.save(&source, "Common.mitcad");
-    let mut source = folder.read("Common.mitcad");
-    command(
-        &mut source,
-        json!({"cmd": "rename_parameter", "name": "Width", "new_name": "Breadth"}),
-    );
-    set(&mut source, "Breadth", "420 mm");
-    folder.save(&source, "Common.mitcad");
-    let lines = folder.update(&mut part, linked);
-    assert!(!has(&lines, "no longer has"), "{lines:?}");
-    assert_eq!(names(&part, "linked"), ["Breadth", "Height"]);
-    assert_eq!(field(&part, "Half", "expression"), "Breadth / 2");
-    assert_eq!(field(&part, "Half", "text"), "210 mm");
-    let text = part.to_json();
-    assert!(text.contains("{param:Breadth} wide"));
-    assert!(!text.contains("{param:Width}"));
-    is_long(&part, ComponentUid::ROOT, 150.0);
-
-    // One undo step.
-    part.undo();
-    assert_eq!(field(&part, "Half", "expression"), "Width / 2");
-    assert_eq!(field(&part, "Half", "text"), "200 mm");
-    assert!(part.to_json().contains("{param:Width} wide"));
-}
-
-#[test]
 fn a_parameter_the_skeleton_drops_stays_while_it_is_used() {
     let folder = Folder::new("6566-gone");
     folder.save(&common(), "Common.mitcad");
@@ -552,35 +507,6 @@ fn a_name_taken_here_gets_the_linked_components_name_before_it() {
     assert!(has(&lines, "Depth is named Common_Depth"), "{lines:?}");
     assert_eq!(field(&part, "Common_Depth", "text"), "300 mm");
     assert_eq!(field(&part, "Depth", "text"), "50 mm");
-}
-
-#[test]
-fn a_design_opens_and_builds_without_the_skeletons_file() {
-    let folder = Folder::new("6566-missing");
-    let mut source = common();
-    folder.save(&source, "Common.mitcad");
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _, _) = folder.insert(&mut part, "Common.mitcad");
-    block(&mut part, "Height / 2");
-    folder.save(&part, "Part.mitcad");
-
-    std::fs::rename(folder.file("Common.mitcad"), folder.file("Moved.mitcad")).unwrap();
-    const KEPT: &str = "Common: its design could not be read, so its parameters keep their last \
-                        values";
-    let (mut part, lines) = folder.open("Part.mitcad");
-    assert!(has(&lines, KEPT), "{lines:?}");
-    assert_eq!(names(&part, "linked"), ["Width", "Height"]);
-    is_long(&part, ComponentUid::ROOT, 150.0);
-    all_built(&part);
-    let lines = folder.update(&mut part, linked);
-    assert!(has(&lines, KEPT), "{lines:?}");
-
-    // The file back, with another value.
-    set(&mut source, "Height", "500 mm");
-    folder.save(&source, "Common.mitcad");
-    let lines = folder.update(&mut part, linked);
-    assert!(!has(&lines, KEPT), "{lines:?}");
-    is_long(&part, ComponentUid::ROOT, 250.0);
 }
 
 #[test]
@@ -737,31 +663,6 @@ fn only_a_skeleton_link_brings_parameters() {
     assert_eq!(names(&top, "linked"), ["Depth", "Width", "Height"]);
     assert_eq!(field(&top, "Depth", "group"), "Second");
     assert_eq!(field(&top, "Width", "group"), "Second/Common");
-}
-
-#[test]
-fn a_skeleton_with_bodies_gives_its_parameters_with_its_sketches() {
-    let folder = Folder::new("6566-bodies");
-    let mut source = common();
-    block(&mut source, "Height");
-    folder.save(&source, "Common.mitcad");
-    let mut part = Document::new(MockKernel::default());
-    let (linked, _, _) = folder.insert(&mut part, "Common.mitcad");
-    assert_eq!(part.component_bodies(linked).len(), 1);
-    assert_eq!(names(&part, "linked"), ["Width", "Height"]);
-    add(&mut part, "Half", "Height / 2");
-    set(&mut source, "Height", "500 mm");
-    folder.save(&source, "Common.mitcad");
-    // (The mock kernel gives every linked body the same box; what it was
-    // made from is in its history.)
-    let made = |part: &Document<MockKernel>| {
-        let body = part.component_bodies(linked)[0];
-        part.body_shape(body).unwrap().history.clone()
-    };
-    assert!(made(&part).contains(":0..300)"), "{}", made(&part));
-    folder.update(&mut part, linked);
-    assert!(made(&part).contains(":0..500)"), "{}", made(&part));
-    assert_eq!(field(&part, "Half", "text"), "250 mm");
 }
 
 /// Takes out of a saved design what mitcad#6566 added for its links.

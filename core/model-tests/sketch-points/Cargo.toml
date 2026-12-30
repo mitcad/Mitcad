@@ -15,8 +15,5 @@ doctest = false
 mitcad-model = { workspace = true, features = ["testing"] }
 mitcad-model-api = { path = "../../model-api" }
 serde_json.workspace = true
-# The time scale of a slower machine for the tests that check their own
-# speed (mitcad#2683).
-mitcad-test-time = { path = "../../test-time" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

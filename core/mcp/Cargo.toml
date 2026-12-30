@@ -25,3 +25,7 @@ mitcad-model-api = { path = "../model-api" }
 sha2 = "0.10.9"
 # The running MitCad's version and trial channel (mitcad#5973).
 mitcad-appinfo = { path = "../appinfo" }
+
+[dev-dependencies]
+# A program with and without --experimental (mitcad#7998).
+mitcad-appinfo = { path = "../appinfo", features = ["testing"] }

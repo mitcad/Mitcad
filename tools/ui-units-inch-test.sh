@@ -11,8 +11,7 @@
 # Grid Settings shows the fixed spacing in inches, the automatic grid steps
 # through the inch series when zooming, and after the design set to mm the
 # grid is metric again with the fixed spacing kept. The steps are
-# tools/ui-scripts/units-inch.mitcad-ui, which
-# tools/ui-windows-units-inch-test.ps1 runs on Windows.
+# tools/ui-scripts/units-inch.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-units-inch-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-units-inch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-units-inch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/units-inch.mitcad-ui

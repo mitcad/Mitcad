@@ -58,7 +58,7 @@ POINTER_INTERVAL=1200
 POINTER_PAUSE=1.5
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-timeline-slow-rename.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-timeline-slow-rename.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver's own tick (mitcad#5994): the "longer than a double-click"
 # windows are the scripts' sleeps, three of the interval, not the tick.

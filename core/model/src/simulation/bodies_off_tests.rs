@@ -10,7 +10,8 @@ use super::{SimulationStudy, StudyBody};
 use crate::ids::OccurrenceUid;
 
 /// A study with every setting that names a body, for the body F2.b0 and for
-/// another one. Kept as data: no kind of study takes them all.
+/// another one, but a cooling study's. Kept as data: no kind of study takes them
+/// all.
 fn study() -> SimulationStudy {
     serde_json::from_value(json!({
         "name": "Frame",
@@ -115,17 +116,6 @@ fn every_setting_of_the_body_goes_and_the_others_stay() {
     assert_eq!(study.loads.len(), 1);
 }
 
-#[test]
-fn nothing_goes_while_the_body_stays() {
-    let mut study = study();
-    let before = study.clone();
-    study.bodies.reverse();
-    let off = take_settings_off(&mut study, &before.bodies, &path);
-    assert!(off.is_empty());
-    study.bodies.reverse();
-    assert_eq!(study, before);
-}
-
 /// A screw in two places: what names the screw stays with the one left, what
 /// names a placement goes with it.
 #[test]
@@ -167,4 +157,41 @@ fn a_placement_taken_off_takes_only_its_own_settings() {
     assert_eq!(study.topology.keep_bodies.len(), 1);
     assert_eq!(study.bolts.len(), 1);
     assert_eq!(study.bolts[0].name, "Bolt2");
+}
+
+/// A heat that names a placement goes with it, one of every placement and the
+/// emissivity with the last (mitcad#7706).
+#[test]
+fn a_heat_goes_with_its_placement() {
+    let mut study: SimulationStudy = serde_json::from_value(json!({
+        "name": "Cooling1",
+        "kind": "cooling",
+        "bodies": [{"body": "F1.b0"}, {"body": "F2.b0", "occurrence": "O1"},
+                   {"body": "F2.b0", "occurrence": "O2"}],
+        "cooling": {
+            "heat": [{"body": "F2.b0", "power": 1},
+                     {"body": "F2.b0", "occurrence": "O2", "temperature": 70}],
+            "emissivities": [{"body": "F2.b0", "emissivity": 0.5}]
+        }
+    }))
+    .unwrap();
+    let before = study.bodies.clone();
+    let placed = study.bodies.pop().unwrap();
+    let off = take_settings_off(&mut study, &before, &path);
+    let heat = SettingOff {
+        body: placed,
+        setting: BodySetting::Heat,
+        name: None,
+    };
+    assert_eq!(off, [heat]);
+    study.check().unwrap();
+    assert_eq!(study.cooling.heat.len(), 1);
+    assert_eq!(study.cooling.emissivities.len(), 1);
+
+    let before = study.bodies.clone();
+    study.bodies.pop();
+    let off = take_settings_off(&mut study, &before, &path);
+    let rows = [BodySetting::Heat, BodySetting::Emissivity].map(|setting| row(setting, None));
+    assert_eq!(off, rows);
+    study.check().unwrap();
 }

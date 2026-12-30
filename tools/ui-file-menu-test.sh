@@ -4,12 +4,11 @@
 # check-all sources: app/cloud/AccountIndicator.cpp app/cloud/MainWindowCloud.cpp app/files/MainWindowFiles.cpp
 # check-all sources: core/cloud tools/cli tools/ui-scripts/file-menu.mitcad-ui
 # The File menu of mitcad#2628 on Xvfb, by the shared steps
-# tools/ui-scripts/file-menu.mitcad-ui (the Windows counterpart is
-# tools/ui-windows-file-menu-test.ps1, the macOS one
-# tools/ui-macos-file-menu-test.sh), against the stand-in for MitCad Cloud
-# that mitcad-cli serves (cloud test-server): with no project, in a MitCad
-# Cloud project (an untitled design published as Hook) with its Sync, Open
-# in Browser and Close Project, and in the Local project Rama made here.
+# tools/ui-scripts/file-menu.mitcad-ui (on macOS
+# tools/ui-macos-file-menu-test.sh), against the stand-in for MitCad Cloud that
+# mitcad-cli serves (cloud test-server): with no project, in a MitCad Cloud
+# project (an untitled design published as Hook) with its Sync, Open in Browser
+# and Close Project, and in the Local project Rama made here.
 #
 # git's configuration and HOME are the test's own.
 # Usage: tools/ui-file-menu-test.sh

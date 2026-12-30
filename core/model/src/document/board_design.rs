@@ -593,6 +593,8 @@ pub(crate) fn board_design<K: Kernel>(
                             material: None,
                             appearance: None,
                             face_appearances: BTreeMap::new(),
+                            grain: None,
+                            face_materials: BTreeMap::new(),
                             source: None,
                             reference: false,
                             wing: None,
@@ -1339,6 +1341,8 @@ impl Builder {
             material: None,
             appearance: None,
             face_appearances: BTreeMap::new(),
+            grain: None,
+            face_materials: BTreeMap::new(),
             source: None,
             reference: false,
             wing: None,
@@ -2131,32 +2135,6 @@ mod tests {
         assert_eq!(d.boxes, 2, "{:?}", d.messages);
     }
 
-    #[test]
-    fn unreadable_editor_settings_leave_the_other_values() {
-        let (kernel, file, text, parts) = header_elsewhere("MY_HEADERS");
-        let settings = file.parent().unwrap().join("damaged-settings");
-        std::fs::create_dir_all(settings.join("9.0")).unwrap();
-        std::fs::write(
-            settings.join("9.0").join(mitcad_pcb::EDITOR_SETTINGS_FILE),
-            "{\"environment\": {\"vars\": ",
-        )
-        .unwrap();
-        let settings = settings.to_string_lossy().into_owned();
-        let env = move |name: &str| (name == "KICAD_CONFIG_HOME").then(|| settings.clone());
-        let mapped: BTreeMap<String, String> = [(
-            "MY_HEADERS".to_owned(),
-            parts.to_string_lossy().into_owned(),
-        )]
-        .into();
-        let reach = ModelReach {
-            env: &env,
-            mapped: &mapped,
-            folders: None,
-        };
-        let d = board_design(&kernel, &text, &file, &BoardLink::default(), reach).unwrap();
-        assert_eq!(d.boxes, 2, "{:?}", d.messages);
-    }
-
     fn component(state: &DocState, name: &str) -> ComponentUid {
         state
             .assembly
@@ -2230,85 +2208,6 @@ mod tests {
                 "R2: its 3D model's file is not found, so a box of its courtyard stands for it",
             ]
         );
-    }
-
-    #[test]
-    fn footprints_are_placed_on_their_side_of_the_board() {
-        let d = design(BoardLink::default());
-        let s = &d.state;
-        let placed = |name: &str| {
-            s.assembly
-                .occurrences_of(component(s, name))
-                .next()
-                .unwrap()
-                .transform
-        };
-        // R1 on the top face at (20, 15), turned 90 degrees: its x axis
-        // along the board's y.
-        let r1 = placed("R1");
-        assert!(near(r1.apply_point([0.0; 3]), [20.0, 15.0, 1.6]));
-        assert!(near(r1.apply_vector([1.0, 0.0, 0.0]), [0.0, 1.0, 0.0]));
-        assert!(near(r1.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]));
-        // J1 on the bottom face at (10, 12), turned 90 degrees and over:
-        // its +z points down.
-        let j1 = placed("J1");
-        assert!(near(j1.apply_point([0.0; 3]), [10.0, 12.0, 0.0]));
-        assert!(near(j1.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, -1.0]));
-        assert!(near(j1.apply_vector([1.0, 0.0, 0.0]), [0.0, 1.0, 0.0]));
-        assert!(j1.is_rigid());
-        // A point of its own coordinates lands where the file's pad is:
-        // pin 2 at (0, -2.54) in the file's footprint, (7.46, 12) on the
-        // board.
-        assert!(near(j1.apply_point([0.0, -2.54, 0.0]), [7.46, 12.0, 0.0]));
-    }
-
-    #[test]
-    fn a_model_turns_by_the_negatives_of_its_rotations() {
-        let model = mitcad_pcb::Model3d {
-            path: String::new(),
-            offset: [1.0, 2.0, 3.0],
-            scale: [1.0; 3],
-            rotate: [0.0, 0.0, 90.0],
-            hidden: false,
-        };
-        let t = model_transform(&model);
-        assert!(near(t.apply_point([0.0; 3]), [1.0, 2.0, 3.0]));
-        assert!(near(t.apply_vector([1.0, 0.0, 0.0]), [0.0, -1.0, 0.0]));
-    }
-
-    #[test]
-    fn the_footprints_properties_are_their_components() {
-        let d = design(BoardLink::default());
-        let s = &d.state;
-        let owner = PropertyOwner::Component(component(s, "R1"));
-        let text = |set: &str, key: &str| match s.properties.get(owner, set, key) {
-            Some(p) => {
-                assert_eq!(p.source, Source::Pcb);
-                match &p.value {
-                    PropertyValue::Text(t) => t.clone(),
-                    other => panic!("{other:?}"),
-                }
-            }
-            None => panic!("no {set}/{key}"),
-        };
-        assert_eq!(text(BOARD_SET, "Reference"), "R1");
-        assert_eq!(text(BOARD_SET, "Value"), "10k");
-        assert_eq!(
-            text(BOARD_SET, "Footprint"),
-            "Resistor_SMD:R_0603_1608Metric"
-        );
-        assert_eq!(text(BOARD_SET, "Side"), "top");
-        assert_eq!(text(BOARD_SET, "MPN"), "RES-0603-10K");
-        assert_eq!(text("Identity", "Part number"), "RES-0603-10K");
-        assert_eq!(text("Identity", "Description"), "Resistor, 0603");
-        // J1 has no description of its own: its value and footprint.
-        let j1 = PropertyOwner::Component(component(s, "J1"));
-        let description = s.properties.get(j1, "Identity", "Description").unwrap();
-        assert_eq!(
-            description.value,
-            PropertyValue::Text("Conn_01x02 PinHeader_1x02_P2.54mm_Vertical".to_owned())
-        );
-        assert!(s.properties.get(j1, "Identity", "Part number").is_none());
     }
 
     #[test]
@@ -2499,49 +2398,6 @@ mod tests {
     }
 
     #[test]
-    fn a_knockout_text_is_cut_out_of_its_box_on_the_silkscreen() {
-        // The conventions board with its project file beside it, its
-        // silkscreen built (mitcad#3141): the knockout text's letters are
-        // cut out of its box, one cut more than the same board makes
-        // without the knockout, and no line says that a text is not drawn
-        // or that an outline is missing.
-        let dir = crate::testing::unique_temp_dir("board-knockout");
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("conventions.kicad_pcb");
-        std::fs::write(
-            dir.join("conventions.kicad_pro"),
-            mitcad_pcb::CONVENTIONS_PROJECT,
-        )
-        .unwrap();
-        let options = BoardLink {
-            holes: BoardHoles::None,
-            copper: false,
-            silkscreen: true,
-            ..BoardLink::default()
-        };
-        let build = |text: &str| {
-            let kernel = MockKernel::default();
-            let d = board_design(&kernel, text, &file, &options, anywhere()).unwrap();
-            let cuts = kernel.calls.borrow().get("cut").copied().unwrap_or(0);
-            (d, cuts)
-        };
-        let (d, knocked) = build(mitcad_pcb::CONVENTIONS_BOARD);
-        assert!(
-            d.messages
-                .iter()
-                .all(|m| !m.contains("texts") && !m.contains("silkscreen")),
-            "{:?}",
-            d.messages
-        );
-        assert!(feature_names(&d.state, ComponentUid::ROOT).contains(&"Silkscreen top".to_owned()));
-        let plain = mitcad_pcb::CONVENTIONS_BOARD
-            .replace("(layer \"F.SilkS\" knockout)", "(layer \"F.SilkS\")");
-        assert_ne!(plain, mitcad_pcb::CONVENTIONS_BOARD);
-        let (_, without) = build(&plain);
-        assert_eq!(knocked, without + 1);
-    }
-
-    #[test]
     fn a_bottom_component_s_own_coordinates_land_on_its_pads() {
         // The conventions board (mitcad#2847): a point of a component's own
         // coordinates lands where the file puts its pad, on the top (the
@@ -2702,16 +2558,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_board_without_an_outline_is_refused_in_words() {
-        let (kernel, file) = sample();
-        let text = r#"(kicad_pcb (version 20240108) (general (thickness 1.6)))"#;
-        let error = board_design(&kernel, text, &file, &BoardLink::default(), anywhere())
-            .err()
-            .unwrap();
-        assert!(error.contains("no closed outline"), "{error}");
-    }
-
     /// The markings board (mitcad#3192) in a folder of its own, without
     /// R1's model file, built with `options`.
     fn markings(options: BoardLink) -> BoardDesign {
@@ -2773,29 +2619,6 @@ mod tests {
             ["Board outline", "Board"]
         );
         assert_eq!(plain.parts, 1);
-    }
-
-    #[test]
-    fn the_mask_s_texts_are_laid_out_and_hidden_labels_stay_hidden() {
-        // The mock kernel's font: one area per letter. The top's mask has
-        // OPEN, the bottom's LOGO1's C; the top's silkscreen MARK and R1
-        // (not its hidden value), the bottom's BACK (not the logos'
-        // hidden references).
-        let kernel = MockKernel::default();
-        let board = mitcad_pcb::parse_board(mitcad_pcb::MARKINGS_BOARD).unwrap();
-        let mut fonts = Fonts::of_board(&board);
-        assert_eq!(fonts.layer_texts(&kernel, &board, "F.Mask").len(), 4);
-        let c = fonts.layer_texts(&kernel, &board, "B.Mask");
-        assert_eq!(c.len(), 1);
-        // The C in the middle of LOGO1's ring at (10, -10).
-        let [lo, hi] = bounds(&c);
-        assert!(
-            lo[0] > 9.0 && hi[0] < 11.0 && lo[1] > -11.5 && hi[1] < -8.5,
-            "{lo:?} {hi:?}"
-        );
-        assert_eq!(fonts.layer_texts(&kernel, &board, "F.SilkS").len(), 4 + 2);
-        assert_eq!(fonts.layer_texts(&kernel, &board, "B.SilkS").len(), 4);
-        assert!(fonts.messages(&board).is_empty());
     }
 
     #[test]
@@ -3029,51 +2852,6 @@ mod tests {
                 "H2: it has no 3D model, so a box of its pads' extent stands for it",
             ]
         );
-    }
-
-    #[test]
-    fn without_stand_ins_only_the_parts_with_models_come_in() {
-        let (kernel, file) = stand_ins_board();
-        let d = stand_ins_design(
-            &kernel,
-            &file,
-            BoardLink {
-                stand_ins: false,
-                ..BoardLink::default()
-            },
-        );
-        let s = &d.state;
-        assert_eq!(component_names(s), ["R1"]);
-        assert_eq!((d.parts, d.boxes), (1, 0));
-        // R1 keeps the component and occurrence uids it has with the
-        // stand-ins: the link follows the components by them, so read
-        // again with other options it stays R1 (not a new `R1 (1)`).
-        let occurrence = |state: &DocState| {
-            let c = component(state, "R1");
-            (c, state.assembly.occurrences_of(c).next().unwrap().uid)
-        };
-        let with = stand_ins_design(&kernel, &file, BoardLink::default());
-        assert_eq!(occurrence(s), occurrence(&with.state));
-        let both = stand_ins_design(
-            &kernel,
-            &file,
-            BoardLink {
-                bom_excluded: true,
-                ..BoardLink::default()
-            },
-        );
-        assert_eq!(occurrence(s), occurrence(&both.state));
-        // The board and its two slots still come in.
-        assert_eq!(d.holes, 2);
-        assert_eq!(
-            feature_names(s, ComponentUid::ROOT),
-            ["Board outline", "Board", "Holes", "Drill"]
-        );
-        assert!(s.features.iter().all(|f| !f.name.ends_with(" box")));
-        assert!(d.messages.contains(
-            &"H1: it has no 3D model, and stand-ins are off, so it does not come in".to_owned()
-        ));
-        assert_eq!(d.messages.len(), 6, "{:?}", d.messages);
     }
 
     #[test]

@@ -18,6 +18,7 @@
 #include <QtLogging>
 
 #include "../mcp/LogNames.hpp"
+#include "Unfinished.hpp"
 
 namespace mitcad {
 namespace {
@@ -827,12 +828,13 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     tab = renamedTabPlace(tab);
   }
   layer.hiddenTabs.removeDuplicates();
-  // The Make tab hidden before it became the Make workspace's three tabs
-  // (the owner, 18.11.2026): all three hidden. Its pins go to their
+  // The Make tab hidden before it became the Make workspace's tabs (the
+  // owner, 18.11.2026): all of them hidden. Its pins go to their
   // commands' tabs (ToolbarPins); its other changes name places that are
   // gone and are left out with the layout's log line.
   if (layer.hiddenTabs.removeAll(QStringLiteral("MAKE")) > 0) {
-    for (const QString& tab : {QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC")}) {
+    for (const QString& tab : {QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_SAW"),
+                               QStringLiteral("MAKE_CNC")}) {
       if (!layer.hiddenTabs.contains(tab)) {
         layer.hiddenTabs.append(tab);
       }
@@ -845,7 +847,7 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
                             "SIMULATE_THERMAL_STRESS", "SIMULATE_NONLINEAR", "SIMULATE_TOPOLOGY",
                             "SIMULATE_PRINT_STRENGTH", "SIMULATE_AERODYNAMICS", "SIMULATE_PROPELLER",
                             "SIMULATE_PUMP", "SIMULATE_AIRFLOW", "SIMULATE_FATIGUE", "SIMULATE_DROP",
-                            "SIMULATE_VIBRATION"}) {
+                            "SIMULATE_VIBRATION", "SIMULATE_LOUDSPEAKER"}) {
       const QString key = QString::fromLatin1(tab);
       if (!layer.hiddenTabs.contains(key)) {
         layer.hiddenTabs.append(key);
@@ -2120,7 +2122,13 @@ void CommandLayoutStore::load() {
 
 void CommandLayoutStore::apply() {
   m_layout = m_user.applied(m_defaults);
-  if (m_withheld.isEmpty()) {
+  // The unfinished features (mitcad#7998): their tabs whole, whose groups
+  // repeat other tabs' commands, and their commands.
+  m_layout.tabs.erase(std::remove_if(m_layout.tabs.begin(), m_layout.tabs.end(),
+                                     [](const LayoutTab& tab) { return unfinished::tabHidden(tab.key); }),
+                      m_layout.tabs.end());
+  const QStringList withheld = m_withheld + unfinished::hiddenCommands();
+  if (withheld.isEmpty()) {
     return;
   }
   for (LayoutTab& tab : m_layout.tabs) {
@@ -2128,14 +2136,14 @@ void CommandLayoutStore::apply() {
     std::vector<LayoutGroup> kept;
     for (LayoutGroup& group : tab.groups) {
       const bool had = showsAnything(group.entries);
-      group.entries = entriesWithout(group.entries, m_withheld);
+      group.entries = entriesWithout(group.entries, withheld);
       if (!had || showsAnything(group.entries)) {
         kept.push_back(std::move(group));
       }
     }
     tab.groups = std::move(kept);
   }
-  m_layout.menus = entriesWithout(m_layout.menus, m_withheld);
+  m_layout.menus = entriesWithout(m_layout.menus, withheld);
 }
 
 void CommandLayoutStore::setWithheld(const QStringList& ids) {

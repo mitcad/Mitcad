@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Locate Missing File... of a linked design (mitcad#7826), run 1 of the
+# missing links test, on asm.mitcad of a project whose folder parts/ was
+# renamed to stock/ and its pin.mitcad to bolt.mitcad outside MitCad:
+#   1. The rows of the three linked components have the warning.
+#   2. Locate Missing File... of Pin's row: a file that is no design is
+#      refused; bolt.mitcad is taken for this design's link and, asked, for
+#      the closed shelf.mitcad's. The warning goes.
+#   3. One undo step: Undo brings the warning back, Redo takes it away. Saved.
+# Run by tools/ui-missing-links-test.sh, with MITCAD_TEST_WORK the folder of
+# project/ (forward slashes). ASCII only.
+expect-ever '^Missing links: Pin, Plate, Nut$' 60
+expect-ever '^Browser linked file of Root/Pin:1: missing$'
+expect-ever '^Browser linked file of Root/Nut:1: missing$'
+wait-idle
+capture-undo-depth opened
+
+mark
+context-menu-logged '^Browser Root/Pin:1 at ' 'Locate Missing File'
+wait-log '^Locate Missing File of Pin: pin[.]mitcad$' 20
+focus-dialog '^Locate pin[.]mitcad, expected in .*parts$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/project/stock/notes.txt"
+key Return
+wait-log '^Locate Missing File of Pin refused: the chosen file is not a MitCad design that can be read' 20
+focus-dialog '^Locate Missing File$' 20
+key Return
+wait-idle
+focus-main
+expect-undo-depth ${opened} 0
+
+mark
+context-menu-logged '^Browser Root/Pin:1 at ' 'Locate Missing File'
+focus-dialog '^Locate pin[.]mitcad, expected in .*parts$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/project/stock/bolt.mitcad"
+key Return
+wait-log '^Locate Missing File: other links: 0 component[(]s[)], 1 design[(]s[)]$' 30
+focus-dialog '^Locate Missing File$' 20
+button '^Repair All$'
+wait-log '^Locate Missing File of Pin: 0 updated; Pin is linked to stock/bolt[.]mitcad now$' 60
+wait-log '^Project links repaired: ' 60
+wait-idle
+focus-main
+expect-log '^Missing links: Plate, Nut$'
+expect-log '^Browser linked file of Root/Pin:1: found$'
+expect-undo-depth ${opened} 1
+
+mark
+command edit.undo
+wait-log '^Browser linked file of Root/Pin:1: missing$' 30
+wait-idle
+expect-undo-depth ${opened} 0
+mark
+command edit.redo
+wait-log '^Browser linked file of Root/Pin:1: found$' 30
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: asm[.]mitcad ' 30
+wait-idle
+expect-never 'TestDriver: FAIL'
+quit

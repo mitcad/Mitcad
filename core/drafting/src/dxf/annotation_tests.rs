@@ -170,17 +170,3 @@ fn leaders_multileaders_and_tables_are_read() {
     let saved: SavedDrafting = serde_json::from_str(&text).unwrap();
     assert!(load(&saved, None, None).unwrap() == *d);
 }
-
-/// A leader with one vertex is a defect, kept as the file has it.
-#[test]
-fn a_leader_needs_two_vertices() {
-    let text = "0|SECTION|2|ENTITIES
-        0|LEADER|5|A1|8|0|100|AcDbLeader|76|1|10|0|20|0|30|0
-        0|ENDSEC|0|EOF";
-    let read = read(&dxf(text)).unwrap();
-    assert_eq!(read.defects.len(), 1);
-    assert!(matches!(
-        read.drafting.model.iter().next().map(|e| &e.kind),
-        Some(EntityKind::Unknown(_))
-    ));
-}

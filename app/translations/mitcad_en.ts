@@ -450,6 +450,16 @@
     </message>
 </context>
 <context>
+    <name>ImportHistoryChoice</name>
+    <message numerus="yes">
+        <source>Import %n files with their features.</source>
+        <translation>
+            <numerusform>Import %n file with its features.</numerusform>
+            <numerusform>Import %n files with their features.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ImportedFiles</name>
     <message numerus="yes">
         <source>%n files</source>
@@ -463,6 +473,23 @@
         <translation>
             <numerusform>%n missing</numerusform>
             <numerusform>%n missing</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>MissingLinks</name>
+    <message numerus="yes">
+        <source>%n other component(s) linked to the same file got it too.</source>
+        <translation>
+            <numerusform>%n other component linked to the same file got it too.</numerusform>
+            <numerusform>%n other components linked to the same file got it too.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n link(s) found in %1.</source>
+        <translation>
+            <numerusform>%n link found in %1.</numerusform>
+            <numerusform>%n links found in %1.</numerusform>
         </translation>
     </message>
 </context>
@@ -669,6 +696,27 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Changes %n existing profile(s):</source>
+        <translation>
+            <numerusform>Changes %n existing profile:</numerusform>
+            <numerusform>Changes %n existing profiles:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meets %n existing profile(s) that stay as they are</source>
+        <translation>
+            <numerusform>Meets %n existing profile that stays as it is</numerusform>
+            <numerusform>Meets %n existing profiles that stay as they are</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s) left out: each has a profile already</source>
+        <translation>
+            <numerusform>%n line left out: it has a profile already</numerusform>
+            <numerusform>%n lines left out: each has a profile already</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n profile(s), one on each line</source>
         <translation>
             <numerusform>%n profile, one on each line</numerusform>
@@ -694,6 +742,20 @@
         <translation>
             <numerusform>%n member: %1</numerusform>
             <numerusform>%n members: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Takes away what joins the profiles at %n junction(s), with its holes</source>
+        <translation>
+            <numerusform>Takes away what joins the profiles at %n junction, with its holes</numerusform>
+            <numerusform>Takes away what joins the profiles at %n junctions, with its holes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>At %n junction(s)</source>
+        <translation>
+            <numerusform>At %n junction</numerusform>
+            <numerusform>At %n junctions</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1145,10 +1207,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <source>%n copy(ies) after it, %1 apart, each with its own holes.</source>
         <translation>
-            <numerusform>%n copy after it along the side, %1 apart, each with its own holes.</numerusform>
-            <numerusform>%n copies after it along the side, %1 apart, each with its own holes.</numerusform>
+            <numerusform>%n copy after it, %1 apart, with its own holes.</numerusform>
+            <numerusform>%n copies after it, %1 apart, each with its own holes.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1560,6 +1622,43 @@
             <numerusform>%n overlaps</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n hole(s) in the profiles: %1</source>
+        <translation>
+            <numerusform>%n hole in the profiles: %1</numerusform>
+            <numerusform>%n holes in the profiles: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 × %n</source>
+        <extracomment>%1 what a row&apos;s things are, such as Fastener; %n how many.</extracomment>
+        <translation>
+            <numerusform>%1 × %n</numerusform>
+            <numerusform>%1 × %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>And %n more.</source>
+        <translation>
+            <numerusform>And %n more.</numerusform>
+            <numerusform>And %n more.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Items</source>
+        <translation>
+            <numerusform>Delete %n Item</numerusform>
+            <numerusform>Delete %n Items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %2 × %n</source>
+        <extracomment>%1 is Mount, %2 the component&apos;s name, %n how many are mounted.</extracomment>
+        <translation>
+            <numerusform>%1: %2 × %n</numerusform>
+            <numerusform>%1: %2 × %n</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RecognizeThreads</name>
@@ -1595,6 +1694,16 @@
         <translation>
             <numerusform>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</numerusform>
             <numerusform>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>SawTools</name>
+    <message numerus="yes">
+        <source>%n sheet(s)</source>
+        <translation>
+            <numerusform>%n sheet</numerusform>
+            <numerusform>%n sheets</numerusform>
         </translation>
     </message>
 </context>
@@ -2383,6 +2492,34 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Take %n Sketch(es) out of their Folder</source>
+        <translation>
+            <numerusform>Take %n Sketch out of its Folder</numerusform>
+            <numerusform>Take %n Sketches out of their Folder</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Sketch(es) to %1</source>
+        <translation>
+            <numerusform>Move %n Sketch to %1</numerusform>
+            <numerusform>Move %n Sketches to %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Take %n Construction Item(s) out of their Folder</source>
+        <translation>
+            <numerusform>Take %n Construction Item out of its Folder</numerusform>
+            <numerusform>Take %n Construction Items out of their Folder</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Construction Item(s) to %1</source>
+        <translation>
+            <numerusform>Move %n Construction Item to %1</numerusform>
+            <numerusform>Move %n Construction Items to %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Take %n Component(s) out of their Folder</source>
         <translation>
             <numerusform>Take %n Component out of its Folder</numerusform>
@@ -2509,6 +2646,13 @@
         <translation>
             <numerusform>%1: %n sheet</numerusform>
             <numerusform>%1: %n sheets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more, listed in the warning of its feature in the timeline</source>
+        <translation>
+            <numerusform>and %n more, listed in the warning of its feature in the timeline</numerusform>
+            <numerusform>and %n more, listed in the warning of its feature in the timeline</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2698,6 +2842,13 @@
         <translation>
             <numerusform>%1: vibration of %n body</numerusform>
             <numerusform>%1: vibration of %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: loudspeaker of %n body(s)</source>
+        <translation>
+            <numerusform>%1: loudspeaker of %n body</numerusform>
+            <numerusform>%1: loudspeaker of %n bodies</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3184,6 +3335,32 @@
         <translation>
             <numerusform>%n file failed: Retry Failed writes it again.</numerusform>
             <numerusform>%n files failed: Retry Failed writes them again.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::EmptyListNote</name>
+    <message numerus="yes">
+        <source>%n hidden by the filters</source>
+        <extracomment>%n components.</extracomment>
+        <translation>
+            <numerusform>%n hidden by the filters</numerusform>
+            <numerusform>%n hidden by the filters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components</source>
+        <extracomment>%1 a group: &quot;Nothing in Wood. 12 in all components&quot;.</extracomment>
+        <translation>
+            <numerusform>Nothing in %1. %n in all components</numerusform>
+            <numerusform>Nothing in %1. %n in all components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing in %1. %n in all components, hidden by the filters</source>
+        <translation>
+            <numerusform>Nothing in %1. %n in all components, hidden by the filters</numerusform>
+            <numerusform>Nothing in %1. %n in all components, hidden by the filters</numerusform>
         </translation>
     </message>
 </context>
@@ -3710,6 +3887,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Updating leaves %n item(s) broken: the geometry they use was not found for certain in the linked design.</source>
+        <translation>
+            <numerusform>Updating leaves %n item broken: the geometry it uses was not found for certain in the linked design.</numerusform>
+            <numerusform>Updating leaves %n items broken: the geometry they use was not found for certain in the linked design.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Updating leaves %n item(s) broken: they use geometry that is no longer in the linked design.</source>
         <translation>
             <numerusform>Updating leaves %n item broken: it uses geometry that is no longer in the linked design.</numerusform>
@@ -4022,6 +4206,111 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n cut sheets</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Delete %n Members</source>
+        <translation>
+            <numerusform>Delete %n Member</numerusform>
+            <numerusform>Delete %n Members</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Spacing Sets</source>
+        <translation>
+            <numerusform>Delete %n Spacing Set</numerusform>
+            <numerusform>Delete %n Spacing Sets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Bodies</source>
+        <translation>
+            <numerusform>Delete %n Body</numerusform>
+            <numerusform>Delete %n Bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Components</source>
+        <translation>
+            <numerusform>Delete %n Component</numerusform>
+            <numerusform>Delete %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n Features</source>
+        <translation>
+            <numerusform>Delete %n Feature</numerusform>
+            <numerusform>Delete %n Features</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Bodies</source>
+        <translation>
+            <numerusform>Hide %n Body</numerusform>
+            <numerusform>Hide %n Bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Components</source>
+        <translation>
+            <numerusform>Hide %n Component</numerusform>
+            <numerusform>Hide %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide %n Joint Origins</source>
+        <translation>
+            <numerusform>Hide %n Joint Origin</numerusform>
+            <numerusform>Hide %n Joint Origins</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The links of %n other design(s) of the project were repaired too: %1</source>
+        <translation>
+            <numerusform>The links of %n other design of the project were repaired too: %1</numerusform>
+            <numerusform>The links of %n other designs of the project were repaired too: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n nest(s)</source>
+        <translation>
+            <numerusform>%n nest</numerusform>
+            <numerusform>%n nests</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s) of the crossover are in the bill of materials.</source>
+        <translation>
+            <numerusform>%n part of the crossover is in the bill of materials.</numerusform>
+            <numerusform>%n parts of the crossover are in the bill of materials.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more file(s) of this response are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>%n more file of this response is in the folder already. Replace it?</numerusform>
+            <numerusform>%n more files of this response are in the folder already. Replace them?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) saved.</source>
+        <translation>
+            <numerusform>%n file saved.</numerusform>
+            <numerusform>%n files saved.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s) from %1 to %2</source>
+        <translation>
+            <numerusform>%n point from %1 to %2</numerusform>
+            <numerusform>%n points from %1 to %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s) are kept. Picked ones take their place.</source>
+        <translation>
+            <numerusform>%n face is kept. Picked ones take its place.</numerusform>
+            <numerusform>%n faces are kept. Picked ones take their place.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -4099,6 +4388,24 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Apply the changes to %n parameter?</numerusform>
             <numerusform>Apply the changes to %n parameters?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PartFilters</name>
+    <message numerus="yes">
+        <source>Filters, %n in use</source>
+        <translation>
+            <numerusform>Filters, %n in use</numerusform>
+            <numerusform>Filters, %n in use</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden</source>
+        <comment>components</comment>
+        <translation>
+            <numerusform>%n hidden</numerusform>
+            <numerusform>%n hidden</numerusform>
         </translation>
     </message>
 </context>
@@ -4651,6 +4958,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit it in Piping</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n feature; click to edit it in Piping</numerusform>
+            <numerusform>&lt;br&gt;%n features; click to edit them in Piping</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
         <translation>
             <numerusform>&lt;br&gt;%n feature; click to edit the mount</numerusform>
@@ -4682,6 +4996,40 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1 has %n version. Open shows it as a new design, Restore makes it the latest version again; the history is never rewritten.</numerusform>
             <numerusform>%1 has %n versions, the newest first. Open shows one as a new design, Restore makes one the latest version again; the history is never rewritten.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::WingPartsDialog</name>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <comment>names of files</comment>
+        <translation>
+            <numerusform>%1 and %n more</numerusform>
+            <numerusform>%1 and %n more</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part(s), %1 in all.</source>
+        <comment>a wing&apos;s parts and their mass</comment>
+        <translation>
+            <numerusform>%n part, %1 in all.</numerusform>
+            <numerusform>%n parts, %1 in all.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n without a material, not weighed.</source>
+        <comment>parts of a wing</comment>
+        <translation>
+            <numerusform>%n without a material, not weighed.</numerusform>
+            <numerusform>%n without a material, not weighed.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) written to %1.</source>
+        <translation>
+            <numerusform>%n file written to %1.</numerusform>
+            <numerusform>%n files written to %1.</numerusform>
         </translation>
     </message>
 </context>

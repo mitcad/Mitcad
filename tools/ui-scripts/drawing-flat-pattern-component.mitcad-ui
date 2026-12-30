@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# The Flat Pattern of a component's sheet-metal body on a drawing of the
+# whole design (mitcad#7661, GitHub mitcad/Mitcad#2060) on
+# drawing-flat-pattern-component.json: the design has no sheet-metal body of
+# its own, only Plate in Bracket:1, and its Drawing1 the overview on Sheet1.
+#   1. Add Sheet: Sheet2, empty.
+#   2. Flat Pattern View is there to choose; its Shows lists the one Flat
+#      Pattern by its place in the assembly, chosen at once; a click places
+#      it with the occurrence. Its panel names it the same way, and its row
+#      is in the Drawings card.
+#   3. Dimension on its bend line: 20.
+#   4. Base View's Shows lists it after the separator and places it too.
+#   5. A longer flange: both views follow. Saved.
+# Run by tools/ui-drawing-flat-pattern-component-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+
+# 1. The second sheet.
+mark
+drawing-sheet-context-menu 250 120 'Add Sheet'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-idle
+
+# 2. Flat Pattern View.
+mark
+command drawing.flat_pattern_view
+wait-log '^Drawing tool: Flat Pattern View'
+wait-log '^Drawing Flat Pattern View shows: flat:F3[.]b0@O1 of 1$'
+wait-idle
+expect-widget-property drawingOption_subject currentText 'Bracket:1/Plate Flat Pattern'
+qt-choice drawingOption_scale '1:1'
+wait-log '^Drawing option scale: 1:1$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"flat_pattern")(?=.*"body":"F3[.]b0")(?=.*"occurrence":"O1")(?=.*"sheet":1[,}])'
+wait-log '^Drawing Flat Pattern views: view 2: Plate, 50[.]65 x 20[.]00, 1 bend line[(]s[)] [(]0 up, 1 down[)]$'
+wait-log '^Drawing view 2 selected'
+wait-log '^Drawing panel drawingViewShowsFlat at '
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 2'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-widget-property drawingViewShowsFlat text 'Bracket:1/Plate Flat Pattern'
+
+# 3. A dimension on the bend line.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+drawing-sheet-click 142.5 150
+wait-log '^Drawing picked .* [(]1[)]: .*"bend"'
+wait-log '^Drawing placing view'
+wait-idle
+drawing-sheet-click 200 150
+wait-log '^Drawing annotations drawn: 1 = 20([.]0+)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 4. Base View's Shows.
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-log '^Drawing Base View Shows: 1 Flat Pattern[(]s[)] after a separator$'
+wait-idle
+qt-choice drawingOption_subject 'Bracket:1/Plate Flat Pattern'
+wait-log '^Drawing option subject: flat:F3[.]b0@O1$'
+qt-choice drawingOption_scale '1:1'
+wait-log '^Drawing option scale: 1:1$'
+wait-idle
+mark
+drawing-sheet-click 300 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"flat_pattern")(?=.*"occurrence":"O1")'
+wait-log '^Drawing Flat Pattern views: view 2: .* [|] view 3: Plate, 50[.]65 x 20[.]00, '
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 5. The body edited: a flange 10 mm longer.
+mark
+model-command '{"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":25},"position":"inside","offsets":{"start":0,"end":0}}}'
+wait-log '^Drawing Flat Pattern views: view 2: Plate, 60[.]65 x 20[.]00, .* [|] view 3: Plate, 60[.]65 x 20[.]00, '
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*/assembly[.]mitcad$'
+wait-idle
+expect-never 'TestDriver: FAIL'

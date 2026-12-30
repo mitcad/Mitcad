@@ -28,7 +28,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-surface-boundary-guides.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-surface-boundary-guides.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/bowl.mitcad
 ARC=$WORK/arc.mitcad

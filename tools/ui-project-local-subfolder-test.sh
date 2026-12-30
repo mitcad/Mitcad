@@ -4,8 +4,7 @@
 # check-all sources: core/vcs core/model/src/file core/model-leaves/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs core/ffi/src/remote.rs
 # New Project's Create as Local for Now in a folder that holds a file
 # (mitcad#1601) through the real UI, by the shared driver script
-# tools/ui-scripts/project-local-subfolder.mitcad-ui (the Windows counterpart
-# is tools/ui-windows-project-local-subfolder-test.ps1):
+# tools/ui-scripts/project-local-subfolder.mitcad-ui:
 #   1. New Project on the folder offers Create in a New Subfolder, named
 #      New Project.
 #   2. Cloud with an address that is not reached offers Create as Local for

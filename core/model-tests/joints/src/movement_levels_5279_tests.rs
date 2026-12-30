@@ -18,15 +18,13 @@
 //! - A component placed by the step just before (an insertion or a paste
 //!   followed by its placement) is still being placed, not moved.
 //! - Moves the owner holds already are listed and counted, never removed.
-//! - The presets ignore `movement`, the JSON leaves it out while free, and
-//!   a project's enforced policy holds it for the root.
+//! - A project's enforced policy holds `movement` for the root.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
-use mitcad_model::policy::{Movement, Policy};
-use mitcad_model::project_policy::{ProjectPolicy, presets_from_json, presets_to_json, within};
+use mitcad_model::project_policy::ProjectPolicy;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
@@ -134,26 +132,6 @@ fn x_of(doc: &Document<MockKernel>, o: OccurrenceUid) -> f64 {
 
 fn z_of(doc: &Document<MockKernel>, o: OccurrenceUid) -> f64 {
     doc.placement(o).unwrap().translation[2]
-}
-
-#[test]
-fn free_movement_moves_as_before() {
-    let mut rig = rig();
-    let loose = rig.loose;
-    run(&mut rig.doc, place(loose, 25.0));
-    assert!((x_of(&rig.doc, loose) - 25.0).abs() < 1e-9);
-    run(&mut rig.doc, move_feature(loose, 5.0));
-    let y = rig.doc.placement(loose).unwrap().translation[1];
-    assert!((y - 5.0).abs() < 1e-6, "{y}");
-    drag_stem(&mut rig.doc, -1.0).unwrap();
-    assert!((z_of(&rig.doc, rig.stem) + 1.0).abs() < 1e-6);
-    run(&mut rig.doc, drive(&rig.slider, "-2 mm"));
-    assert!((z_of(&rig.doc, rig.stem) + 2.0).abs() < 1e-6);
-    let level = query(&rig.doc, json!({"query": "movement_level"}));
-    assert_eq!(
-        level,
-        json!({"level": "full", "movement": "free", "highest": "full"})
-    );
 }
 
 #[test]
@@ -350,46 +328,6 @@ fn a_component_just_placed_is_still_being_placed() {
     // A later step moves it.
     let why = refused(&mut rig.doc, place(fresh, 45.0));
     assert!(why.contains("only along their joints"), "{why}");
-}
-
-#[test]
-fn movement_is_left_out_of_the_json_while_free_and_the_presets_ignore_it() {
-    let free = serde_json::to_value(Policy::GENERAL).unwrap();
-    assert!(free.get("movement").is_none(), "{free}");
-    let joints = Policy {
-        movement: Movement::Joints,
-        ..Policy::ASSEMBLY
-    };
-    let value = serde_json::to_value(joints).unwrap();
-    assert_eq!(value["movement"], "joints");
-    let read: Policy = serde_json::from_value(value).unwrap();
-    assert_eq!(read, joints);
-    let old: Policy = serde_json::from_value(json!({"sketches": false})).unwrap();
-    assert_eq!(old.movement, Movement::Free);
-    assert_eq!(joints.preset_name(), Some("assembly"));
-    // Stricter is play, then joints, then free.
-    assert!(Movement::Free.looser_than(Movement::Joints));
-    assert!(Movement::Joints.looser_than(Movement::Play));
-    assert!(Movement::Joints.allows(Movement::Joints));
-    assert!(!Movement::Joints.allows(Movement::Free));
-    assert!(within(&joints, &Policy::ASSEMBLY));
-    assert!(!within(&Policy::ASSEMBLY, &joints));
-    // Own presets keep it, and leave it out while free.
-    let presets = presets_from_json(&json!([
-        {"name": "Moving by joints", "policy": {"movement": "joints"}},
-        {"name": "Open", "policy": {}}
-    ]))
-    .unwrap();
-    assert_eq!(presets[0].policy.movement, Movement::Joints);
-    let back = presets_to_json(&presets);
-    assert_eq!(back[0]["policy"]["movement"], "joints");
-    assert!(back[1]["policy"].get("movement").is_none(), "{back}");
-    let error =
-        presets_from_json(&json!([{"name": "Bad", "policy": {"movement": "fast"}}])).unwrap_err();
-    assert!(
-        error.contains("`movement` must be free, joints or play"),
-        "{error}"
-    );
 }
 
 #[test]

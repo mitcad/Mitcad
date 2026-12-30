@@ -231,6 +231,9 @@ public:
   // Whether a feature is a Build mount's cell (mitcad#4578): the mount's
   // joint, which the strip shows for the whole mount.
   bool isMountCell(const QString& uid) const;
+  // Whether that cell stands for one mount, not for a folded operation's
+  // several (mitcad#7845).
+  bool isOneMountCell(const QString& uid) const;
   // Previews features as the cells' own hover does (mitcad#4578: a row of
   // a mount's list); the built ones before the marker are told
   // (featuresHovered). An empty list ends the preview; until then it shows
@@ -452,6 +455,7 @@ private:
   bool itemIsMountHead(int i) const;
   bool itemIsMountMember(int i) const;
   QString itemMountLabel(int i) const;
+  QString itemMountIcon(int i) const;
   // The operations that made several mounts (mitcad#7328), as the strip
   // shows them: known by `key`, its row's text and its name in the logs,
   // whether a click edits it (a Count set) and whether its mounts are shown;

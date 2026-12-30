@@ -2,10 +2,10 @@
 # The target Lightest in the Simulate workspace (mitcad#6645,
 # app/command-notes/simulate-lightest.md), the input script of
 # tools/ui-simulate-lightest-test.sh,
-# tools/ui-windows-simulate-lightest-test.ps1 and
-# tools/ui-macos-simulate-lightest-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-lightest.json (an arm with the
-# topology study Shape and the print strength study Print, ready to solve):
+# run in the Floating layout (what the Docked one places of it:
+# simulate-lightest-docked.mitcad-ui) on tools/ui-scripts/simulate-lightest.json
+# (an arm with the topology study Shape and the print strength study Print, ready
+# to solve):
 #
 #   1. Topology Settings: Target Lightest hides Volume, shows Minimum Safety
 #      Factor and Largest Displacement right under Target, takes the optional
@@ -39,6 +39,10 @@ wait-log '^Simulation topology settings panel: Shape$'
 wait-log '^Panel Topology Settings input volume_fraction at [-0-9]+,[-0-9]+$'
 wait-log '^Panel Topology Settings input lightest_safety_factor at .*[(]hidden[)]$'
 wait-log '^Panel Topology Settings input min_safety_factor at [-0-9]+,[-0-9]+$'
+# The opening hint can move the Floating card between the popup row's
+# press and release. Let its row clear before opening the real popup.
+wait-log '^Message band (freed|stub): hint Topology Settings: Enter to confirm.*[(]faded[)]$' 30
+wait-idle
 mark
 qt-choice input_target 'Lightest'
 wait-log '^Panel Topology Settings input volume_fraction at .*[(]hidden[)]$'

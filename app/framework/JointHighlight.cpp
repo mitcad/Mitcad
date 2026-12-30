@@ -295,4 +295,6 @@ QString jointCardText(const JointHighlight& joint, const std::function<QString(c
 
 QString drawnJointGeometry() { return QStringLiteral("joint frame"); }
 
+QString mountJointGeometry() { return QStringLiteral("mount joint"); }
+
 } // namespace mitcad

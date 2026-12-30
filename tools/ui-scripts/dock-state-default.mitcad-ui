@@ -10,9 +10,8 @@
 #      bottom ("Dock state: the default arrangement restored: ...").
 # MitCad ends with the first window active, whose default arrangement is
 # kept.
-# Run by tools/ui-dock-state-test.sh (Linux),
-# tools/ui-windows-dock-state-test.ps1 (Windows) and
-# tools/ui-macos-dock-state-test.sh (macOS), all Docked.
+# Run by tools/ui-dock-state-test.sh (Linux) and
+# tools/ui-windows-dock-state-test.ps1 (Windows), all Docked.
 expect-ever '^Dock state restored: .*browserDock right' 20
 expect-ever 'View area' 30
 wait-idle

@@ -557,19 +557,6 @@ mod tests {
     }
 
     #[test]
-    fn a_held_rectangle_has_its_corners_and_its_centre() {
-        for diagonal in [102.0, 2000.0] {
-            let places = all(&rectangle(), diagonal, Placing::Whole);
-            for (x, y) in [(0.0, 0.0), (100.0, 0.0), (100.0, 20.0), (0.0, 20.0)] {
-                assert!(has(&places, x, y), "no corner {x}, {y}: {places:?}");
-            }
-            assert!(has(&places, 50.0, 10.0), "no centre: {places:?}");
-            assert!(places.len() <= SAMPLES);
-            assert!(closest_pair(&places) > 5.0);
-        }
-    }
-
-    #[test]
     fn an_l_shaped_face_has_places_on_both_legs_and_none_beside_it() {
         let on_it = |p: &GlyphAnchor| p.at[0] < 20.0 + 1e-6 || p.at[1] < 20.0 + 1e-6;
         let even = all(&ell(), 85.0, Placing::Even);

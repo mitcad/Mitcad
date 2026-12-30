@@ -8,8 +8,8 @@
 # comes from vcpkg through the manifest's dependencies. Every Mitcad build
 # has the render worker and needs this prefix: setup-user.sh runs this once,
 # with --cuda --hip --oneapi unless MITCAD_RENDER_CUDA=0, MITCAD_RENDER_HIP=0
-# or MITCAD_RENDER_ONEAPI=0 (the releases need CUDA, mitcad#202;
-# the others: mitcad#7165).
+# or MITCAD_RENDER_ONEAPI=0 (the releases need all three, mitcad#202,
+# mitcad#7165).
 #
 # Usage: tools/dev-env/build-cycles.sh [options] [prefix]
 #
@@ -398,7 +398,7 @@ TOOLS=
 [ "$WITH_CUDA" = 1 ] && DEVICES="$DEVICES cuda($CUDA_ARCH)"
 if [ "$WITH_HIP" = 1 ]; then
   DEVICES="$DEVICES hip($HIP_ARCH)"
-  TOOLS="$TOOLS rocm=${MITCAD_HIP_TOOLKIT:-$ROCM_VERSION} $(sha256sum < "$CYCLES_HIP_PATCH")"
+  TOOLS="$TOOLS rocm=${MITCAD_HIP_TOOLKIT:-$ROCM_VERSION} code-object=$HIP_CODE_OBJECT_VERSION $(sha256sum < "$CYCLES_HIP_PATCH")"
 fi
 if [ "$WITH_ONEAPI" = 1 ]; then
   DEVICES="$DEVICES oneapi"
@@ -524,7 +524,8 @@ fi
 if [ "$WITH_HIP" = 1 ]; then
   CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_HIP=ON -DWITH_CYCLES_HIP_BINARIES=ON -DWITH_HIP_DYNLOAD=ON
     -DCYCLES_HIP_BINARIES_ARCH="$HIP_ARCH" -DHIP_ROOT_DIR="$HIP_TOOLKIT"
-    -DHIP_HIPCC_EXECUTABLE="$HIP_TOOLKIT/bin/hipcc")
+    -DHIP_HIPCC_EXECUTABLE="$HIP_TOOLKIT/bin/hipcc"
+    -DHIP_HIPCC_FLAGS="-mcode-object-version=$HIP_CODE_OBJECT_VERSION")
 fi
 if [ "$WITH_ONEAPI" = 1 ]; then
   # Without binaries for single GPUs, which need Intel's offline compiler:

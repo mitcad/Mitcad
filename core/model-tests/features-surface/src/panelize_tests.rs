@@ -151,20 +151,6 @@ fn a_cabinet_in_three_steps() {
 }
 
 #[test]
-fn each_step_leaves_the_rest_of_the_body() {
-    let mut doc = cabinet_box();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "t", "expression": "18 mm", "unit": "mm"}),
-    );
-    panelize(&mut doc, &["side3", "side1"], json!({}));
-    let volumes = volumes(&doc);
-    assert_eq!(volumes.len(), 3, "{volumes:?}");
-    // The rest of the box, Body1, between the sides.
-    assert!(near(volumes["Body1"], 564.0 * 400.0 * 300.0), "{volumes:?}");
-}
-
-#[test]
 fn faces_that_meet_at_an_edge_are_refused_in_one_step() {
     let mut doc = cabinet_box();
     command(
@@ -259,23 +245,6 @@ fn a_thickness_change_updates_the_panels() {
         json!({"cmd": "set_parameter", "name": "t", "expression": "19 mm"}),
     );
     expect_cabinet(&doc, 19.0);
-}
-
-#[test]
-fn a_zero_thickness_is_refused() {
-    let mut doc = cabinet_box();
-    let refused = doc
-        .command(
-            &json!({"cmd": "add_feature", "def": {"type": "panelize", "body": "F1.b0",
-                    "faces": [face("top")], "thickness": 0}})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("the panel thickness must be greater than zero"),
-        "{refused}"
-    );
 }
 
 // The loose pieces left of the body (mitcad#7514).

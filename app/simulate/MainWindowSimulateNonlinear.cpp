@@ -814,6 +814,7 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
       mesh.rangeMax = m_simulationShown.rangeMax;
       mesh.bands = m_simulationShown.bands;
       mesh.colorScale = m_simulationShown.colorScale;
+      mesh.verticalBar = m_simulationShown.verticalBar;
       steps.push_back(std::move(mesh));
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1")

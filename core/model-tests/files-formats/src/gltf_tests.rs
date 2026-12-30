@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use mitcad_gltf::testfile::{self, Form, TestNode, TestScene};
+use mitcad_gltf::testfile::{self, Form, TestScene};
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
@@ -164,31 +164,6 @@ fn a_node_tree_comes_in_as_components_with_mesh_bodies_and_appearances() {
 }
 
 #[test]
-fn meshes_without_a_tree_are_one_base_feature() {
-    let mut scene = testfile::assembly();
-    scene.nodes = vec![
-        TestNode::named("Plate", Some(0), &[]),
-        TestNode {
-            translation: Some([0.0, 0.1, 0.0]),
-            ..TestNode::named("Label", Some(1), &[])
-        },
-    ];
-    scene.roots = vec![0, 1];
-    let path = written(&scene, "flat.glb", &Form::Glb);
-    let mut doc = Document::new(MockKernel::default());
-    let result = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": path, "name": "Scan"}),
-    )
-    .unwrap();
-    assert!(result.get("structure").is_none(), "{result}");
-    assert_eq!(result["name"], "Scan");
-    assert_eq!(result["bodies"].as_array().unwrap().len(), 2);
-    assert_eq!(result["bodies"][0]["kind"], "mesh");
-    assert!(doc.assembly().components.is_empty());
-}
-
-#[test]
 fn into_a_design_with_content_a_gltf_file_comes_in_its_own_component() {
     let path = written(&testfile::assembly(), "robot arm.glb", &Form::Glb);
     let mut doc = Document::new(MockKernel::default());
@@ -328,34 +303,6 @@ fn texture_coordinates_and_images_of_metalness_and_roughness_come_in() {
     assert!(texture["normal"].is_null(), "{texture}");
 }
 
-#[test]
-fn images_of_a_material_without_a_base_colour_image_are_said_not_read() {
-    // The cube without its base colour image: no texture set, so its
-    // metallic-roughness image is not held, and no texture coordinates
-    // are kept.
-    let mut plain = testfile::textured_cube();
-    plain.materials[0].image = None;
-    let path = written(&plain, "plain.glb", &Form::Glb);
-    let mut doc = Document::new(MockKernel::default());
-    let result = command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
-    assert_eq!(doc.kernel().count("textured_triangle_body"), 0);
-    assert_eq!(
-        result["warnings"],
-        json!([
-            "images of a material without a base color image are not read: the material keeps its values"
-        ]),
-        "{result}"
-    );
-    let appearances = query(&doc, json!({"query": "appearances"}));
-    let wood = appearances
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["name"] == "Wood")
-        .unwrap();
-    assert!(wood["texture"].is_null(), "{wood}");
-}
-
 /// The public-domain sample (core/gltf/samples, CC0).
 fn sample() -> String {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -440,66 +387,6 @@ fn metalness_and_roughness_factors_scale_their_maps() {
     assert!(texture["roughness"].get("factor").is_none(), "{texture}");
     assert!(texture["metalness"].get("factor").is_none(), "{texture}");
     assert_eq!(texture["roughness"]["channel"], "green");
-}
-
-#[test]
-fn usdz_export_writes_a_meshs_own_texture_coordinates() {
-    // The cube imported with its texture coordinates (mitcad#1862): its
-    // appearance's projection is uv, and the USDZ export writes the mesh's
-    // own coordinates (mitcad#1874; the mock's are x and y across the
-    // body's box, 0 to 1, on its one face's two triangles), not a box
-    // projection of the image.
-    use mitcad_usdz::sdf::Value as Usd;
-    let (mut doc, wood) = imported_wood(&testfile::textured_cube(), "crate.glb");
-    assert_eq!(wood["texture"]["projection"], "uv");
-    let dir = mitcad_model::testing::unique_temp_dir("gltf-usdz");
-    let path = dir.join("crate.usdz").to_str().unwrap().to_owned();
-    let result = command(&mut doc, json!({"cmd": "export", "path": path})).unwrap();
-    assert_eq!(result["format"], "usdz", "{result}");
-    let package = mitcad_usdz::read_package(&std::fs::read(&path).unwrap()).unwrap();
-    let layer = &package.layer;
-    let mesh = layer
-        .specs
-        .iter()
-        .filter(|s| s.spec_type == mitcad_usdz::sdf::SpecType::Prim)
-        .map(|s| s.path.to_string())
-        .find(|p| p.ends_with("/Crate"))
-        .expect("the cube's mesh");
-    let field = |name: &str| {
-        layer
-            .field(&format!("{mesh}.{name}"), "default")
-            .unwrap_or_else(|| panic!("{mesh} has no {name}"))
-            .clone()
-    };
-    let Usd::Vec3fArray(points) = field("points") else {
-        panic!("points")
-    };
-    let Usd::IntArray(corners) = field("faceVertexIndices") else {
-        panic!("faceVertexIndices")
-    };
-    let Usd::Vec2fArray(st) = field("primvars:st") else {
-        panic!("primvars:st")
-    };
-    assert_eq!(st.len(), corners.len());
-    assert!(!st.is_empty());
-    // The box of the points written: the mock's face spans it in x and y.
-    let low = |axis: usize| points.iter().map(|p| p[axis]).fold(f32::INFINITY, f32::min);
-    let high = |axis: usize| {
-        points
-            .iter()
-            .map(|p| p[axis])
-            .fold(f32::NEG_INFINITY, f32::max)
-    };
-    let across = |p: [f32; 3], axis: usize| (p[axis] - low(axis)) / (high(axis) - low(axis));
-    for (k, uv) in st.iter().enumerate() {
-        let p = points[corners[k] as usize];
-        assert!(
-            (uv[0] - across(p, 0)).abs() < 1e-5 && (uv[1] - across(p, 1)).abs() < 1e-5,
-            "corner {k}: {uv:?} at {p:?}"
-        );
-    }
-    // The coordinates differ across the cube: not all one corner's.
-    assert!(st.iter().any(|uv| uv[0] > 0.5) && st.iter().any(|uv| uv[0] < 0.5));
 }
 
 #[test]

@@ -5,7 +5,9 @@
 // sides; it moves outward along its dimension's offset until it, with its
 // padding, is clear, and then has a leader to its value's place. A field
 // under a card over the view or past the view's edge moves to the nearest
-// place off them (mitcad#6950). View pixels, y down, as the overlay draws.
+// place off them (mitcad#6950). Point Alignment's marks and dashed guides
+// stay readable as well (mitcad#7600, GitHub mitcad/Mitcad#2055). View
+// pixels, y down, as the overlay draws.
 #include "UnitTests.hpp"
 #include "sketch/FieldClearance.hpp"
 
@@ -15,6 +17,7 @@
 #include <vector>
 
 #include <QLineF>
+#include <QList>
 #include <QPointF>
 #include <QRectF>
 #include <QSizeF>
@@ -256,6 +259,90 @@ void narrowRoomTests() {
         QRectF(0.0, 100.0, kFieldWidth, kFieldHeight));
 }
 
+// The report's line (mitcad#7600): started 108 px to the right of an
+// acquired point, its end 86 px plumb above the point; the Length field on
+// its value lies over the point's mark and the guide's lower end. It moves
+// outward, clear of both, no further than the limit; without the cues it
+// lies where the line alone puts it.
+void reportedCueTests() {
+  const QPointF source(300.0, 400.0);
+  const QPointF start = source + QPointF(108.0, 0.0);
+  const QPointF end = source + QPointF(0.0, -86.0);
+  PreviewInk line;
+  line.segments = {QLineF(start, end)};
+  AlignmentCues cues;
+  cues.sources = {source};
+  cues.guides.push_back(QList<QPointF>{source, end});
+  const QPointF along = end - start;
+  const QPointF outward = QPointF(along.y(), -along.x()) * (36.0 / std::hypot(along.x(), along.y()));
+  const QPointF valueAt = (start + end) / 2.0 + outward;
+  const QRectF field(valueAt.x() - kFieldWidth / 2.0, valueAt.y() - kFieldHeight / 2.0, kFieldWidth, kFieldHeight);
+  // The mark counts as a whole, its open middle (the point) too, and each
+  // stroke the overlay draws lies in it.
+  CHECK(crossesInk(QRectF(source.x() - 1.0, source.y() - 1.0, 2.0, 2.0), sourceInk(cues)));
+  for (const QLineF& stroke : sourceStrokes(source)) {
+    CHECK(sourceInk(cues).points.front().contains(stroke.p1()) && sourceInk(cues).points.front().contains(stroke.p2()));
+  }
+  const QRectF alone = clearOfInk(field, outward, line, kFieldInkPadding, kLimit);
+  CHECK(crossesInk(alone, sourceInk(cues)));
+  const QRectF clear = clearOfInkAndCues(field, outward, line, cues, kFieldInkPadding, kLimit);
+  CHECK(!crossesInk(padded(clear), cueInk(cues)));
+  CHECK(!crossesInk(padded(clear), line));
+  CHECK(QLineF(field.center(), clear.center()).length() <= kLimit);
+  CHECK(clearOfInkAndCues(field, outward, line, AlignmentCues{}, kFieldInkPadding, kLimit) == alone);
+}
+
+// A field over the middle of a guide, far from its point, whose way outward
+// runs along the guide: beside it, for a plumb and a level guide; and one
+// where two guides cross. A place the pointer or another field takes stays
+// theirs.
+void guideTests() {
+  FieldRoom room;
+  room.area = QRectF(0.0, 0.0, 1200.0, 800.0);
+  const QPointF middle(500.0, 300.0);
+  const QRectF field(middle.x() - kFieldWidth / 2.0, middle.y() - kFieldHeight / 2.0, kFieldWidth, kFieldHeight);
+  const QList<QPointF> plumb{QPointF(500.0, 600.0), QPointF(500.0, 100.0)};
+  const QList<QPointF> level{QPointF(900.0, 300.0), QPointF(100.0, 300.0)};
+  struct Case {
+    std::vector<QList<QPointF>> guides;
+    QPointF outward;
+  };
+  const std::vector<Case> cases{{{plumb}, QPointF(0.0, -1.0)}, {{level}, QPointF(1.0, 0.0)},
+                                {{plumb, level}, QPointF(0.0, -1.0)}};
+  for (const Case& each : cases) {
+    AlignmentCues cues;
+    cues.guides = each.guides;
+    for (const QList<QPointF>& guide : each.guides) {
+      cues.sources.push_back(guide.front());
+    }
+    const QRectF first = clearOfInkAndCues(field, each.outward, PreviewInk{}, cues, kFieldInkPadding, kLimit);
+    const QRectF placed =
+        recheckedOffCues(field, first, each.outward, room, PlaceTaken(), PreviewInk{}, cues, kLimit);
+    CHECK(!crossesInk(padded(placed), cueInk(cues)));
+    CHECK(QLineF(field.center(), placed.center()).length() <= kLimit);
+    const PlaceTaken everywhere = [](const QRectF&) { return true; };
+    CHECK(recheckedOffCues(field, field, each.outward, room, everywhere, PreviewInk{}, cues, kLimit) == field);
+  }
+}
+
+// A view too narrow for a place beside the guide: off its point's mark, over
+// the guide. A field already off the cues stays where it is.
+void narrowCueTests() {
+  FieldRoom room;
+  room.area = QRectF(0.0, 0.0, 160.0, 100.0);
+  AlignmentCues cues;
+  cues.sources = {QPointF(80.0, 80.0)};
+  cues.guides.push_back(QList<QPointF>{QPointF(80.0, 80.0), QPointF(80.0, 0.0)});
+  const QRectF field(15.0, 60.0, kFieldWidth, kFieldHeight);
+  const QRectF placed =
+      recheckedOffCues(field, field, QPointF(0.0, 1.0), room, PlaceTaken(), PreviewInk{}, cues, kLimit);
+  CHECK(!crossesInk(padded(placed), sourceInk(cues)));
+  CHECK(crossesInk(placed, cueInk(cues)));
+  CHECK(inRoom(placed, room));
+  cues.guides.clear();
+  CHECK(recheckedOffCues(field, placed, QPointF(0.0, 1.0), room, PlaceTaken(), PreviewInk{}, cues, kLimit) == placed);
+}
+
 } // namespace
 
 int sketchFieldClearanceTests() {
@@ -265,6 +352,9 @@ int sketchFieldClearanceTests() {
   valueTests();
   cardTests();
   narrowRoomTests();
+  reportedCueTests();
+  guideTests();
+  narrowCueTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchFieldClearanceTests);

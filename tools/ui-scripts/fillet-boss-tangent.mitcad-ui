@@ -17,8 +17,7 @@
 #      0.49.0 failed at every radius: "fillet produced an invalid shape
 #      (face: BRepCheck_UnorientableShape)" (OCCT port patches 1570 to 1572).
 #   4. Saved, for the second part: fillet-boss-tangent-crash.mitcad-ui.
-# Run by tools/ui-fillet-boss-tangent-test.sh (Linux) and
-# tools/ui-windows-fillet-boss-tangent-test.ps1 (Windows).
+# Run by tools/ui-fillet-boss-tangent-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 dblclick-logged '^Timeline Sketch1 at '

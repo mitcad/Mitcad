@@ -28,9 +28,10 @@
 //!   their saved names where the import translates them (a base flange's
 //!   rims, format 62), else at the pick.
 //! - A fold is a Fold on the sketch line, or on a hidden sketch of the line
-//!   between its two points (mitcad#7141), at the bend's centre or at the
-//!   outer mould line (`inside`: the folded leg's outer face lands on the
-//!   line at 90 degrees); the side that stays is the one the file saves,
+//!   between its two points (mitcad#7141), at the bend's centre, its
+//!   start (`edge`), its end (`bend_end`, mitcad#7179) or at the outer
+//!   mould line (`inside`: the folded leg's outer face lands on the line at
+//!   90 degrees); the side that stays is the one the file saves,
 //!   else its fixed point's. It rises from the sheet's surface, the face
 //!   away from the base flange's sketch. A path flange whose path is
 //!   the outside of the sheet is a Contour Flange on the edge.
@@ -1052,6 +1053,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
             "mould" | "mold" => "inside",
             // The bend starts at the line.
             "start" => "edge",
+            // The bend ends at the line: it starts its whole allowance
+            // before it (mitcad#7179).
+            "end" => "bend_end",
             other => {
                 notes.push(format!("a fold at `{other}` is on the bend line"));
                 "bend_line"

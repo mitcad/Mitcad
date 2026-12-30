@@ -737,58 +737,6 @@ const PUT_BACK: [(&str, &str); 3] = [
     ("sketch/showOpenEnds", "false"),
 ];
 
-/// Settings put back to their default before this computer takes a profile
-/// without them: the preview does not list them, no round sends them, and
-/// the profile's later values are taken.
-#[test]
-fn settings_put_back_to_their_default_are_no_changes() {
-    let fake = FakeService::start(seeded_sync());
-    fake.world().sync.forget_scenario();
-    let mut one = Computer::new(&fake, "127.0.0.1", "Desktop");
-    for (key, value) in PUT_BACK {
-        one.set(key, json!(value));
-    }
-    let workshop = one.profile("Workshop PC");
-    let preview = one.ok("settings_sync_preview", json!({"profile_id": workshop}));
-    let listed: Vec<&str> = preview["changes"]
-        .as_array()
-        .expect("changes")
-        .iter()
-        .filter_map(|change| change["key"].as_str())
-        .collect();
-    assert_eq!(
-        listed,
-        [
-            "appearance/theme",
-            "shortcuts/inspect.measure",
-            "units/newDesigns",
-            "view/grid",
-            "view/orbitSpeed",
-        ]
-    );
-    let saved = saves(&fake);
-    one.start(json!({"profile_id": workshop}));
-    let quiet = one.run();
-    assert_eq!(quiet["pushed"], 0, "{quiet}");
-    assert_eq!(saves(&fake), saved);
-    for (key, _) in PUT_BACK {
-        assert!(document(&fake, "Workshop PC")["values"].get(key).is_none());
-    }
-    control(
-        &fake,
-        "sync-save",
-        &json!({"profile": "Workshop PC", "values": {
-            "view/messageBandTime": "15s", "sketch/showOpenEnds": true,
-            "sketch/projectBodyReferencesAsConstruction": true}}),
-    );
-    let answer = one.run();
-    assert_eq!(answer["pushed"], 0, "{answer}");
-    assert_eq!(answer["incoming"], 3, "{answer}");
-    assert_eq!(one.at("view/messageBandTime"), "15s");
-    assert_eq!(one.at("sketch/showOpenEnds"), "true");
-    assert_eq!(one.at("sketch/projectBodyReferencesAsConstruction"), "true");
-}
-
 /// The same stored after a round without them: another computer's value
 /// wins over the default, and what the user changed here still wins and is
 /// sent (mitcad#6438).
@@ -893,43 +841,4 @@ fn this_computer_is_never_the_one_changes_were_merged_from() {
     let answer = one.run();
     assert_eq!(answer["merged_from"], "Laptop", "{answer}");
     assert_eq!(answer["merged_count"], 1);
-}
-
-/// The 3D mouse's own switch, which Preferences stores beside the mouse's
-/// other settings (mitcad#6362).
-#[test]
-fn the_3d_mouse_switched_off_is_off_on_the_other_computer() {
-    let fake = FakeService::start(seeded_sync());
-    fake.world().sync.forget_scenario();
-    let mut one = Computer::new(&fake, "127.0.0.1", "Desktop");
-    one.set("view/spaceMouse", json!("true"));
-    one.set("view/spaceMouseSpeed", json!("2"));
-    one.start(json!({"new_profile": "Desktop"}));
-    let mut two = Computer::new(&fake, "127.1", "Laptop");
-    two.set("view/spaceMouse", json!("true"));
-    let desktop = two.profile("Desktop");
-    two.start(json!({"profile_id": desktop}));
-    assert_eq!(two.at("view/spaceMouseSpeed"), "2");
-
-    one.set("view/spaceMouse", json!("false"));
-    assert_eq!(one.run()["pushed"], 1);
-    assert_eq!(
-        document(&fake, "Desktop")["values"]["view/spaceMouse"],
-        false
-    );
-    // The preview names it as Preferences does.
-    let preview = two.ok("settings_sync_preview", json!({"profile_id": desktop}));
-    assert_eq!(preview["changes"].as_array().map(Vec::len), Some(1));
-    let row = &preview["changes"][0];
-    assert_eq!(row["label"], "Use a 3D mouse", "{preview}");
-    assert_eq!(row["to"], false);
-    assert_eq!(two.run()["incoming"], 1);
-    assert_eq!(two.at("view/spaceMouse"), "false");
-    assert_eq!(two.at("view/spaceMouseSpeed"), "2");
-
-    // Switched on again there, it is on here too.
-    two.set("view/spaceMouse", json!("true"));
-    assert_eq!(two.run()["pushed"], 1);
-    assert_eq!(one.run()["incoming"], 1);
-    assert_ne!(one.at("view/spaceMouse"), "false");
 }

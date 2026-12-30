@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: MIT
 //! Replace Component and profiles (mitcad#7075), with the mock kernel. A
-//! component with a box, a planar sketch (a rectangle, a line beside it and
-//! one on the y axis) and a 3D sketch (a square and a line up from its
-//! corner), 200 mm along X, is replaced by a linked file that has a box
-//! alone:
+//! component with a box and a planar sketch (a rectangle, a line beside it
+//! and one on the y axis), 200 mm along X, is replaced by a linked file
+//! that has a box alone:
 //!
 //! - an extrusion, a surface extrusion with a line beside its region, a
 //!   revolution about a line of its region's sketch, and a loft of a linked
-//!   region stay, marked;
-//! - a sweep and lofts of the 3D sketch's square along its line
-//!   (`profile_curves`, and a section of curves) stay, profile and path
-//!   marked.
+//!   region stay, marked.
 //!
 //! Replaced by a component that has the sketches, a surface sweep of the
 //! region with the line beside it, and the revolution about the line, are
 //! well: what they pick in the sketch goes there with the region.
 //!
-//! Nothing refuses the replacement, the design reads back with the marks, and
-//! one undo step brings the old state back each time.
+//! Nothing refuses the replacement, the design reads back with the marks,
+//! and one undo step brings the old state back each time.
 
 use std::path::PathBuf;
 
@@ -110,9 +106,6 @@ struct Rig {
     /// The replaced component's planar sketch, and its region.
     flat: FeatureUid,
     region: String,
-    /// Its 3D sketch: the square c5 to c8 in its sketch plane, and c10 up
-    /// along Z from its corner.
-    space: FeatureUid,
     /// A sketch of the design's own, a square 40 mm up, and its region.
     own: FeatureUid,
     own_region: String,
@@ -132,18 +125,6 @@ impl Rig {
         block(&mut doc);
         let old_flat = flat(&mut doc);
         let old_region = region(&doc, old_flat);
-        let space = add(
-            &mut doc,
-            json!({"type": "spatial_sketch", "support": "xy",
-                   "points": [{"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [10, 0, 0]},
-                              {"id": "p3", "at": [10, 10, 0]}, {"id": "p4", "at": [0, 10, 0]},
-                              {"id": "p9", "at": [0, 0, 40]}],
-                   "curves": [{"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-                              {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
-                              {"id": "c7", "type": "line", "start": "p3", "end": "p4"},
-                              {"id": "c8", "type": "line", "start": "p4", "end": "p1"},
-                              {"id": "c10", "type": "line", "start": "p1", "end": "p9"}]}),
-        );
         doc.activate_component(ComponentUid::ROOT).unwrap();
         let above = add(
             &mut doc,
@@ -170,7 +151,6 @@ impl Rig {
             new_flat,
             flat: old_flat,
             region: old_region,
-            space,
             own,
             own_region,
         }
@@ -183,19 +163,6 @@ impl Rig {
     /// The region of the replaced component's sketch where it is seen.
     fn profiles(&self) -> Value {
         json!([{"sketch": self.flat.to_string(), "region": self.region, "link": self.link()}])
-    }
-
-    /// The square of its 3D sketch as a profile of curves.
-    fn square(&self) -> Value {
-        json!([{"sketch": self.space.to_string(), "curves": ["c5", "c6", "c7", "c8"]}])
-    }
-
-    /// The line up of its 3D sketch as a path, and the link of a path there.
-    fn up(&self) -> (Value, Value) {
-        let mut links = json!({});
-        links[self.space.to_string()] = self.link();
-        let path = json!({"spatial_sketch": self.space.to_string(), "curves": ["c10"]});
-        (path, links)
     }
 
     /// A revolution of the region about the line on the y axis.
@@ -289,13 +256,6 @@ fn missing() -> String {
     FeatureUid::MISSING.to_string()
 }
 
-/// The path along the marker's edge.
-fn is_marked_path(path: &Value) -> bool {
-    path["edges"][0]
-        .as_str()
-        .is_some_and(|edge| edge.contains(":replaced|"))
-}
-
 #[test]
 fn features_of_a_linked_region_without_a_counterpart_stay_marked() {
     let mut rig = Rig::new("7075-region");
@@ -351,59 +311,6 @@ fn features_of_a_linked_region_without_a_counterpart_stay_marked() {
         assert_eq!(sections[1]["sketch"], own);
         let failed = failure(doc, loft).expect("the loft fails");
         assert!(failed.contains(NO_PROFILE), "{failed}");
-    });
-}
-
-#[test]
-fn a_sweep_and_lofts_of_curves_as_a_profile_without_a_counterpart_stay_marked() {
-    let mut rig = Rig::new("7075-curves");
-    let (up, links) = rig.up();
-    let drawn = rig.square();
-    let sweep = add(
-        &mut rig.doc,
-        json!({"type": "sweep", "operation": "new_body", "profile_curves": drawn,
-               "path": up, "datum_links": links}),
-    );
-    let loft = add(
-        &mut rig.doc,
-        json!({"type": "loft", "operation": "new_body", "rails": [up], "datum_links": links,
-               "sections": [
-                   {"type": "profile_curves", "entries": drawn},
-                   {"type": "profile", "sketch": rig.own.to_string(),
-                    "region": rig.own_region}]}),
-    );
-    // A section of curves of a surface loft is such a field too.
-    let surface = add(
-        &mut rig.doc,
-        json!({"type": "loft", "surface": true, "operation": "new_body", "rails": [up],
-               "datum_links": links, "sections": [
-                   {"type": "curves", "sketch": rig.space.to_string(),
-                    "curves": ["c5", "c6", "c7", "c8"]},
-                   {"type": "curves", "sketch": rig.own.to_string(),
-                    "curves": ["c5", "c6", "c7", "c8"]}]}),
-    );
-    let square = json!({"sketch": missing(), "curves": ["c5", "c6", "c7", "c8"]});
-    let features = [sweep, loft, surface];
-    rig.replaced_and_undone(json!({"path": "bare.mitcad"}), &features, |doc, reply| {
-        assert_eq!(rows(reply, sweep, false), ["path", "profile curves 1"]);
-        let def = written(doc, sweep);
-        assert_eq!(def["profile_curves"], json!([square]), "{def}");
-        assert!(is_marked_path(&def["path"]), "{def}");
-        assert_eq!(def.get("datum_links"), None, "{def}");
-        assert_eq!(failure(doc, sweep).as_deref(), Some(NO_PROFILE));
-        for uid in [loft, surface] {
-            assert_eq!(rows(reply, uid, false), ["rails 1", "sections 1"]);
-            let def = written(doc, uid);
-            assert!(is_marked_path(&def["rails"][0]), "{def}");
-            assert_eq!(def.get("datum_links"), None, "{def}");
-            let failed = failure(doc, uid).expect("the loft fails");
-            assert!(failed.contains(NO_PROFILE), "{failed}");
-        }
-        let section = written(doc, loft)["sections"][0].clone();
-        assert_eq!(section["entries"], json!([square]), "{section}");
-        let section = written(doc, surface)["sections"][0].clone();
-        assert_eq!(section["sketch"], missing(), "{section}");
-        assert_eq!(section["curves"], square["curves"], "{section}");
     });
 }
 

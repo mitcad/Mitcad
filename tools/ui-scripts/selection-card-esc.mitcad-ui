@@ -16,6 +16,11 @@
 #      for the reads to stop for the first (mitcad#6716): it waits for the
 #      model's idle point. (Before, the reads were not counted as holding
 #      the model, and the second read of the document ended MitCad.)
+#   4. Two picks come one after the other while the values are read
+#      (mitcad#7748, GitHub mitcad/Mitcad#2069): the first one's highlights
+#      wait for the reads to stop, the second pick waits for them and then
+#      replaces the first. (Before, it replaced the selection whose
+#      highlights were being made, and MitCad crashed.)
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -71,6 +76,28 @@ wait-log '^Command view[.]fit waits until the model is idle$' 10
 expect-no-log-now '^Fit: the selection$'
 hold-model-query false
 wait-log '^Fit: the selection$' 10
+wait-idle
+expect-selection 1 0
+
+# 4. Two picks during the reads. Select Parent makes the selection whose
+# values are read, so that no click of the driver's own waits meanwhile.
+command view.selection_filter_unrestricted
+mark
+click-visible-item face
+wait-log '^Selection card reads done in ' 20
+wait-idle
+pick-faces-on-job "selection card"
+hold-model-query true
+mark
+command-now view.select_parent
+wait-log '^Two faces picked as selection card started: ' 20
+wait-log '^Selected: 1 face ' 10
+wait-log '^Computing selection card: waits to give way$' 10
+mark
+sleep 500
+expect-no-log-now '^Selected: '
+hold-model-query false
+wait-log '^Selected: 1 face ' 10
 wait-idle
 expect-selection 1 0
 expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed|TestDriver: FAIL'

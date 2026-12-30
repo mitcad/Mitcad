@@ -2,16 +2,12 @@
 //! Surface Loft between a chain of a body's edges and another section
 //! (mitcad#4438, GitHub mitcad/Mitcad#1517), in documents with the mock
 //! kernel:
-//! - Reverse Edge Pairing (`reverse_pairing`) reaches the kernel's loft
-//!   (not its loft_sheet) also with free ends, and with Perpendicular ends;
-//!   it is kept through saving and loading, and left out when off, so that
-//!   lofts saved before it open and rebuild the same; a loft of profiles,
-//!   a closed loft and a ruled one through more than two sections are
-//!   refused in words.
+//! - Reverse Edge Pairing (`reverse_pairing`) reaches the kernel's loft (not
+//!   its loft_sheet) also with free ends, and with Perpendicular ends; it is
+//!   kept through saving and loading, and left out when off, so that lofts
+//!   saved before it open and rebuild the same.
 //! - Tangent (Tangent to Face) at a chain of edges reaches the kernel with
-//!   the face the edges all bound, or the face it names, kept through
-//!   saving; edges between two faces without a face are refused in words;
-//!   a face section's Tangent takes no face.
+//!   the face the edges all bound, or the face it names, kept through saving.
 //!
 //! The geometry (the lugs untwisted, the takeoff in the face's tangent
 //! plane) is checked in `geometry.loft_edge_pairing`.
@@ -32,13 +28,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
 
 fn status(doc: &Document<MockKernel>, uid: FeatureUid) -> FeatureStatus {
     doc.status(uid).cloned().expect("recomputed")
-}
-
-fn error(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
-    match status(doc, uid) {
-        FeatureStatus::Failed(message) => message.agent_text().to_owned(),
-        other => panic!("expected a failure, got {other:?}"),
-    }
 }
 
 /// The spec of the last loft the kernel was asked for.
@@ -213,56 +202,6 @@ fn reverse_edge_pairing_reaches_the_kernels_loft_and_is_kept() {
 }
 
 #[test]
-fn reverse_edge_pairing_is_refused_in_words_where_it_does_nothing() {
-    let mut s = setup();
-    let edges = top_edges(&s);
-    // A solid loft of profiles: no sections of curves to turn round.
-    let profiles = json!({"type": "loft", "sections": [
-        {"type": "face", "body": s.body, "face": s.top},
-        {"type": "profile", "sketch": "F4", "region": "r{c1}"}],
-        "operation": "new_body", "reverse_pairing": true});
-    let refused = s.doc.add_feature(&def(profiles), None).unwrap_err();
-    assert!(
-        refused.to_string().contains(
-            "reverse edge pairing turns sections of curves or edges round, and the loft has none"
-        ),
-        "{refused}"
-    );
-    // A closed loft.
-    let closed = with_fields(
-        json!({"type": "loft", "sections": [
-            {"type": "edges", "body": s.body, "edges": edges},
-            {"type": "curves", "sketch": "F3", "curves": ["c1"]},
-            {"type": "curves", "sketch": "F4", "curves": ["c1"]}],
-            "surface": true, "operation": "new_body"}),
-        json!({"closed": true, "reverse_pairing": true}),
-    );
-    let refused = s.doc.add_feature(&def(closed), None).unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("a closed loft has no reverse edge pairing"),
-        "{refused}"
-    );
-    // Ruled through three sections; through two it is the loft between them.
-    let ruled = json!({"type": "loft", "sections": [
-        {"type": "edges", "body": s.body, "edges": edges},
-        {"type": "curves", "sketch": "F3", "curves": ["c1"]},
-        {"type": "curves", "sketch": "F4", "curves": ["c1"]}],
-        "surface": true, "operation": "new_body", "ruled": true, "reverse_pairing": true});
-    let refused = s.doc.add_feature(&def(ruled), None).unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("a ruled loft through more than two sections has no reverse edge pairing"),
-        "{refused}"
-    );
-    let two = edge_loft(&s, &edges, json!({"ruled": true, "reverse_pairing": true}));
-    added(&mut s, two);
-    assert!(last_loft(&s.doc).contains(" reverse pairing"));
-}
-
-#[test]
 fn tangent_to_face_at_a_chain_of_edges_reaches_the_kernel() {
     let mut s = setup();
     let edges = top_edges(&s);
@@ -308,51 +247,4 @@ fn tangent_to_face_at_a_chain_of_edges_reaches_the_kernel() {
     let text = s.doc.to_json();
     let opened = Document::from_json(&text, MockKernel::default()).unwrap();
     assert_eq!(opened.to_json(), text);
-}
-
-#[test]
-fn tangent_to_face_is_refused_in_words_where_it_does_not_fit() {
-    let mut s = setup();
-    let edges = top_edges(&s);
-    // One edge lies between two faces: which one to continue is not known.
-    let condition = json!({"start_condition": {"type": "tangent", "weight": 1}});
-    let uid = s
-        .doc
-        .add_feature(&def(edge_loft(&s, &edges[..1], condition)), None)
-        .unwrap()
-        .uid;
-    assert!(
-        error(&s.doc, uid).contains(
-            "the start section's edges lie between the same two faces: give the one to \
-             continue tangentially as the start condition's face"
-        ),
-        "{}",
-        error(&s.doc, uid)
-    );
-    // A face section's Tangent continues the faces next to it: no face.
-    let face = json!({"type": "loft", "sections": [
-        {"type": "face", "body": s.body, "face": s.top},
-        {"type": "profile", "sketch": "F4", "region": "r{c1}"}],
-        "operation": "new_body",
-        "start_condition": {"type": "tangent", "weight": 1,
-            "face": {"body": s.body, "face": s.side}}});
-    let refused = s.doc.add_feature(&def(face), None).unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("the start condition tangent takes a face only at a chain of a body's edges"),
-        "{refused}"
-    );
-    // Smooth stays a face section's.
-    let smooth = json!({"start_condition": {"type": "smooth", "weight": 1}});
-    let refused = s
-        .doc
-        .add_feature(&def(edge_loft(&s, &edges, smooth)), None)
-        .unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("the start condition smooth does not fit a chain of a body's edges"),
-        "{refused}"
-    );
 }

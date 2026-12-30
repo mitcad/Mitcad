@@ -6,8 +6,7 @@
 # A project design's card dragged onto a folder on the Start page
 # (mitcad#7379, cloud report #2580) through the real UI, the shared input
 # script tools/ui-scripts/start-page-drag.mitcad-ui (also run by
-# tools/ui-windows-start-page-drag-test.ps1 and
-# tools/ui-macos-start-page-drag-test.sh), in the Floating and the Docked
+# tools/ui-windows-start-page-drag-test.ps1), in the Floating and the Docked
 # layout: list rows onto the folder tree, cards onto a folder button and
 # the breadcrumb, a name that is there already, a drag that a dialog ends.
 # Checked after each with the system's git: one version for each move and

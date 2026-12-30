@@ -28,6 +28,7 @@
 #include <QtLogging>
 
 #include "CommandSession.hpp"
+#include "DisplayMeshes.hpp"
 
 namespace mitcad {
 namespace {
@@ -108,6 +109,9 @@ void CommandSession::showCut(const Preview& preview) {
   std::set<std::string> cut; // the bodies the red belongs to
   for (const Preview::Removed& removed : preview.removedMaterial) {
     cut.insert(removed.shown.begin(), removed.shown.end());
+    if (!drawsWithoutMeshing(*removed.shape)) {
+      continue; // without a mesh after a cancel (mitcad#7825)
+    }
     // Once in each occurrence that shows the body or a piece of it; none
     // where the view shows none of them (a hidden body).
     std::set<std::string> occurrences;

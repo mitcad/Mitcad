@@ -8,7 +8,8 @@
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   file(GLOB mitcad_guide_size_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide.md"
-       "${PROJECT_SOURCE_DIR}/docs/user-guide.*.md" "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md")
+       "${PROJECT_SOURCE_DIR}/docs/user-guide.*.md" "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md"
+       "${PROJECT_SOURCE_DIR}/docs/user-guide/experimental/*.md")
   list(SORT mitcad_guide_size_files)
   add_test(NAME repo.guide-size
            COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-guide-size.py"

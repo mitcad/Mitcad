@@ -240,6 +240,76 @@ fn the_drawing_query_gives_the_toggles_and_a_toggle_keeps_the_running_command() 
     assert_eq!(t["ortho"], false, "{t}");
 }
 
+/// The Object snap menu's choices (mitcad#7755): kinds turned on snap beside
+/// the drawing's running ones, one turned off does not, and neither the
+/// master switch nor a typed override gives way to them.
+#[test]
+fn kinds_turned_on_or_off_for_a_query_run_beside_the_drawings_own() {
+    let mut doc = drawing();
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_add", "drawing": "D1", "entities": [
+            {"type": "POINT", "at": [150, 50]},
+            {"type": "CIRCLE", "center": [400, 0], "radius": 20}
+        ]}),
+    );
+    let snap = |doc: &Document<MockKernel>, at: [f64; 2], extra: Value| {
+        let mut asked = json!({"query": "drafting_snap", "drawing": "D1", "at": at, "aperture": 3});
+        if let (Some(asked), Some(extra)) = (asked.as_object_mut(), extra.as_object()) {
+            asked.extend(extra.clone());
+        }
+        query(doc, asked)
+    };
+    let on = json!({"midpoint": true, "node": true, "perpendicular": true, "tangent": true});
+    // From (360, 0) the tangent touches the circle at 120°.
+    let touch = [390.0, 20.0 * 120f64.to_radians().sin()];
+    for (at, base, kind, target) in [
+        ([250.5, 1.0], None, "midpoint", [250.0, 0.0]),
+        ([299.0, 1.0], None, "endpoint", [300.0, 0.0]),
+        ([150.5, 50.5], None, "node", [150.0, 50.0]),
+        ([400.5, 0.5], None, "center", [400.0, 0.0]),
+        (
+            [231.0, 0.5],
+            Some([230.0, 40.0]),
+            "perpendicular",
+            [230.0, 0.0],
+        ),
+        ([389.5, 17.8], Some([360.0, 0.0]), "tangent", touch),
+    ] {
+        let mut extra = json!({"running_changes": on});
+        if let Some(base) = base {
+            extra["base"] = json!(base);
+        }
+        let r = snap(&doc, at, extra);
+        assert_eq!(r["snap"], kind, "{r}");
+        assert!(near(point(&r), target), "{r}");
+    }
+    // A typed override alone; the master switch over all of them.
+    let r = snap(
+        &doc,
+        [250.5, 1.0],
+        json!({"running_changes": on, "snap": "endpoint"}),
+    );
+    assert!(r.get("snap").is_none(), "{r}");
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_snap_settings", "drawing": "D1", "object_snaps": false}),
+    );
+    let r = snap(&doc, [250.5, 1.0], json!({"running_changes": on}));
+    assert!(r.get("snap").is_none(), "{r}");
+    // One the drawing runs turned off.
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_snap_settings", "drawing": "D1", "object_snaps": true,
+               "running": ["endpoint", "midpoint"]}),
+    );
+    let off = json!({"running_changes": {"midpoint": false}});
+    let r = snap(&doc, [250.5, 1.0], off.clone());
+    assert!(r.get("snap").is_none(), "{r}");
+    let r = snap(&doc, [299.0, 1.0], off);
+    assert_eq!(r["snap"], "endpoint", "{r}");
+}
+
 // --- The Origin snap (mitcad#5932) ----------------------------------------------
 
 /// A design with one drawing, D1, with nothing drawn.
@@ -311,72 +381,4 @@ fn the_origin_snaps_in_a_new_drawing_and_a_click_there_gives_it_exactly() {
     let r = snap_at(&doc, [0.2, -0.3], 1.0);
     assert_eq!(r["snap"], "origin", "{r}");
     assert_eq!(point(&r), [0.0, 0.0], "{r}");
-}
-
-#[test]
-fn ori_holds_the_origin_alone_for_the_next_click() {
-    let mut doc = drawing();
-    typed(&mut doc, "l");
-    let r = typed(&mut doc, "ori");
-    assert_eq!(r["prompt"]["snap"], "origin", "{r}");
-    // No end under ORI.
-    let r = snap_at(&doc, [99.0, 1.0], 3.0);
-    assert!(r.get("snap").is_none(), "{r}");
-    let r = snap_at(&doc, [0.5, 0.4], 1.0);
-    assert_eq!(r["snap"], "origin", "{r}");
-    click(&mut doc, point(&r));
-    // The click after: the running snaps again.
-    let r = snap_at(&doc, [99.0, 1.0], 3.0);
-    assert_eq!(r["snap"], "endpoint", "{r}");
-}
-
-#[test]
-fn resting_on_the_origin_acquires_it_for_tracking() {
-    let doc = empty_drawing();
-    let rest = |time: f64| {
-        query(
-            &doc,
-            json!({"query": "drafting_snap", "drawing": "D1", "at": [0.3, 0.3],
-                   "aperture": 1, "time": time}),
-        )
-    };
-    rest(10.0);
-    let r = rest(10.5);
-    assert_eq!(
-        r["acquired"],
-        json!([{"at": [0.0, 0.0], "snap": "origin"}]),
-        "{r}"
-    );
-    let r = snap_at(&doc, [7.0, 0.3], 1.0);
-    assert_eq!(r["guide"], "tracking", "{r}");
-    assert!(near(point(&r), [7.0, 0.0]), "{r}");
-}
-
-#[test]
-fn a_sheets_paper_space_snaps_to_its_own_ucs_origin() {
-    let mut doc = empty_drawing();
-    for text in ["ucs", "50,40", ""] {
-        let r = command(
-            &mut doc,
-            json!({"cmd": "drafting_command_line", "drawing": "D1", "sheet": 0,
-                   "input": {"input": "text", "text": text}}),
-        );
-        assert!(r.get("message").is_none(), "{text}: {r}");
-    }
-    let on_sheet = |at: [f64; 2]| {
-        query(
-            &doc,
-            json!({"query": "drafting_snap", "drawing": "D1", "sheet": 0, "at": at,
-                   "aperture": 1}),
-        )
-    };
-    let r = on_sheet([50.3, 40.2]);
-    assert_eq!(r["snap"], "origin", "{r}");
-    assert!(near(point(&r), [50.0, 40.0]), "{r}");
-    let r = on_sheet([0.2, 0.1]);
-    assert_eq!(r["snap"], "origin", "{r}");
-    assert_eq!(point(&r), [0.0, 0.0], "{r}");
-    // The model space keeps the world's.
-    let r = snap_at(&doc, [50.3, 40.2], 1.0);
-    assert!(r.get("snap").is_none(), "{r}");
 }

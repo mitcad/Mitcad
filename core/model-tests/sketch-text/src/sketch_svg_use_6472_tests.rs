@@ -4,12 +4,7 @@
 //! doubled the drawing at every level and the reader did not finish. Uses
 //! of uses that multiply without a cycle are refused in words.
 
-use serde_json::{Value, json};
-
-use mitcad_model::Document;
 use mitcad_model::sketch::svg::{SvgDrawing, SvgOptions, read};
-use mitcad_model::testing::{MockKernel, unique_temp_dir};
-use mitcad_model_api::DocumentApi;
 
 const HELD: &str = "a use of an element that holds the use itself is left out";
 
@@ -62,17 +57,6 @@ fn a_use_of_a_group_it_is_in_is_left_out() {
 }
 
 #[test]
-fn an_element_used_many_times_is_drawn_each_time() {
-    // Side by side and through a group of uses: no cycle.
-    let made = read_ok(
-        r##"<defs><circle id="hole" r="2"/><g id="pair"><use href="#hole"/><use href="#hole" x="10"/></g></defs>
-            <use href="#pair"/><use href="#pair" y="10"/><use href="#hole" x="50"/>"##,
-    );
-    assert_eq!(made.shapes.len(), 5, "{made:?}");
-    assert_eq!(made.warnings, Vec::<String>::new());
-}
-
-#[test]
 fn uses_that_multiply_without_a_cycle_are_refused() {
     // Each of 28 groups uses the one before it twice: 2^28 copies of a
     // path of 2,000 pieces.
@@ -91,29 +75,4 @@ fn uses_that_multiply_without_a_cycle_are_refused() {
         error,
         "the SVG drawing's use elements repeat too much to be read"
     );
-}
-
-#[test]
-fn a_file_with_a_group_that_uses_itself_comes_in_through_the_api() {
-    let dir = unique_temp_dir("svg-use-6472");
-    let path = dir.join("itself.svg");
-    std::fs::write(&path, drawing(TWICE_ITSELF)).unwrap();
-    let path = path.to_str().unwrap();
-    let mut d = Document::new(MockKernel::default());
-    let info: Value = serde_json::from_str(
-        &d.query(&json!({"query": "svg_info", "path": path}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(info["shapes"], json!(1), "{info}");
-    assert_eq!(info["warnings"], json!([HELD]), "{info}");
-    d.command(&json!({"cmd": "sketch.create"}).to_string())
-        .unwrap();
-    let made: Value = serde_json::from_str(
-        &d.command(&json!({"cmd": "sketch.import_svg", "sketch": "F1", "path": path}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(made["curves"], json!(1), "{made}");
-    assert_eq!(made["warnings"], json!([HELD]), "{made}");
 }

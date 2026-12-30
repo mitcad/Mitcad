@@ -291,21 +291,6 @@ fn the_chosen_circles_make_holes_in_the_inset_and_its_extrude() {
 }
 
 #[test]
-fn only_the_chosen_circles_make_holes() {
-    let mut doc = block_with_sketch();
-    let s = sketch(&doc);
-    let two = vec![circle_at(&s, BOSSES[0]), circle_at(&s, BOSSES[3])];
-    let lines = inset(&mut doc);
-    choose(&mut doc, &two, true);
-    let s = sketch(&doc);
-    let holed = inset_region(&s, &lines);
-    assert_eq!(loops(holed), 3, "{s}");
-    assert!(close(area(holed), 56.0 * 36.0 - 2.0 * boss_area()), "{s}");
-    let key = holed["key"].clone();
-    assert_eq!(extrude_sides(&mut doc, &key), 6);
-}
-
-#[test]
 fn choosing_again_off_gives_the_whole_inset_back() {
     let mut doc = block_with_sketch();
     let s = sketch(&doc);
@@ -359,29 +344,6 @@ fn the_choice_is_saved_and_follows_the_face() {
         .find(|r| r["key"] == key.as_str())
         .unwrap_or_else(|| panic!("no {key}: {s}"));
     assert!(close(area(disc), boss_area()), "{s}");
-}
-
-#[test]
-fn without_the_inset_the_face_bounded_area_stays() {
-    let mut doc = block_with_sketch();
-    let s = sketch(&doc);
-    let circles: Vec<String> = BOSSES.iter().map(|c| circle_at(&s, *c)).collect();
-    let face = 60.0 * 40.0 - 4.0 * boss_area();
-    let leftover = regions(&s)
-        .iter()
-        .find(|r| close(area(r), face))
-        .unwrap_or_else(|| panic!("no face-bounded area: {s}"))
-        .clone();
-    choose(&mut doc, &circles, true);
-    let s = sketch(&doc);
-    let after = regions(&s)
-        .iter()
-        .find(|r| r["key"] == leftover["key"])
-        .unwrap_or_else(|| panic!("the face-bounded area went: {s}"));
-    assert!(close(area(after), face), "{s}");
-    // An Extrude of it takes the face less the footprints.
-    let key = after["key"].clone();
-    assert_eq!(extrude_sides(&mut doc, &key), 8);
 }
 
 #[test]

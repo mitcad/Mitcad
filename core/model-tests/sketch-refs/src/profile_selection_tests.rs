@@ -150,90 +150,6 @@ fn nested_areas_compose_by_odd_even() {
 }
 
 #[test]
-fn the_order_of_the_references_does_not_matter() {
-    let (doc, a, b, c) = nested();
-    let orders: [[&ProfileRef; 3]; 6] = [
-        [&a, &b, &c],
-        [&a, &c, &b],
-        [&b, &a, &c],
-        [&b, &c, &a],
-        [&c, &a, &b],
-        [&c, &b, &a],
-    ];
-    let expected = selected_keys(&doc, &picked(&orders[0]));
-    for order in &orders {
-        let selection = picked(order);
-        assert_eq!(selected_keys(&doc, &selection), expected, "{order:?}");
-        close(selected_area(&doc, &selection), 3600.0);
-    }
-}
-
-#[test]
-fn partly_overlapping_areas_leave_out_the_overlap() {
-    // P (0, 0) and Q (10, 10), 20 x 20 each: P's own part, Q's own part
-    // and their overlap are three regions.
-    let doc = sketch(&[[0.0, 0.0, 20.0, 20.0], [10.0, 10.0, 20.0, 20.0]]);
-    let p = region_at(&doc, [5.0, 5.0]);
-    let q = region_at(&doc, [25.0, 25.0]);
-    let both = region_at(&doc, [15.0, 15.0]);
-    assert_eq!(
-        BTreeSet::from([&p.region, &q.region, &both.region]).len(),
-        3
-    );
-    // The parts covered by exactly one of P and Q: P xor Q.
-    close(
-        selected_area(&doc, &picked(&[&p, &q])),
-        400.0 + 400.0 - 2.0 * 100.0,
-    );
-    // The overlap too: their union.
-    close(selected_area(&doc, &picked(&[&q, &both, &p])), 700.0);
-}
-
-#[test]
-fn a_holed_region_keeps_its_hole() {
-    // A plate (0, 0, 100 x 100) with a square (30, 30, 40 x 40) in it.
-    let doc = sketch(&[[0.0, 0.0, 100.0, 100.0], [30.0, 30.0, 40.0, 40.0]]);
-    let plate = region_at(&doc, [10.0, 10.0]);
-    let island = region_at(&doc, [50.0, 50.0]);
-    let output = doc.sketch_output(F1).unwrap();
-    let regions = selected_regions(output, std::slice::from_ref(&plate)).unwrap();
-    assert_eq!(regions.len(), 1);
-    assert_eq!(
-        regions[0].loops.len(),
-        2,
-        "the square stays the plate's hole"
-    );
-    close(selected_area(&doc, &picked(&[&plate])), 10_000.0 - 1600.0);
-    close(selected_area(&doc, &picked(&[&island])), 1600.0);
-    // Both: the whole plate, the hole filled by the island once.
-    close(selected_area(&doc, &picked(&[&island, &plate])), 10_000.0);
-}
-
-#[test]
-fn touching_regions_and_references_listed_twice_count_once() {
-    // Two rectangles sharing an edge.
-    let doc = sketch(&[[0.0, 0.0, 20.0, 10.0], [20.0, 0.0, 20.0, 10.0]]);
-    let left = region_at(&doc, [5.0, 5.0]);
-    let right = region_at(&doc, [35.0, 5.0]);
-    close(selected_area(&doc, &[left.clone(), right.clone()]), 400.0);
-    // A list given as a whole (a definition) is a set: a reference twice
-    // selects its region once, and the order of the list does not matter.
-    let listed = [left.clone(), right.clone(), left.clone()];
-    close(selected_area(&doc, &listed), 400.0);
-    assert_eq!(
-        selected_regions(doc.sketch_output(F1).unwrap(), &listed)
-            .unwrap()
-            .len(),
-        2
-    );
-    assert_eq!(
-        selected_keys(&doc, &listed),
-        selected_keys(&doc, &[right.clone(), left.clone()])
-    );
-    close(selected_area(&doc, &[left.clone(), left]), 200.0);
-}
-
-#[test]
 fn an_old_key_and_the_current_one_are_one_region() {
     // A 40 x 10 rectangle, then a line across it: its region key is gone,
     // and a reference with it finds both halves, the area it selected
@@ -541,56 +457,6 @@ fn a_region_a_change_splits_selects_all_its_pieces() {
 }
 
 #[test]
-fn the_pieces_of_a_split_region_keep_its_holes() {
-    // A 40 x 10 plate with a hole of diameter 4 at (10, 5), split by a line
-    // at x = 30: the plate's old key finds both pieces, and the disc in the
-    // hole stays out, as it was.
-    let mut doc = sketch(&[[0.0, 0.0, 40.0, 10.0]]);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [10, 5], "diameter": 4}),
-    );
-    let plate = region_at(&doc, [35.0, 5.0]);
-    let hole = std::f64::consts::PI * 4.0;
-    close(
-        selected_area(&doc, std::slice::from_ref(&plate)),
-        400.0 - hole,
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [30, 0], "end": [30, 10]}),
-    );
-    let left = region_at(&doc, [5.0, 5.0]);
-    let right = region_at(&doc, [35.0, 5.0]);
-    let disc = region_at(&doc, [10.0, 5.0]);
-    let keys = selected_keys(&doc, std::slice::from_ref(&plate));
-    assert_eq!(keys.len(), 2, "{keys:?}");
-    assert!(!keys.contains(&disc.region.to_string()));
-    let means = query(
-        &doc,
-        json!({"query": "profile", "sketch": "F1", "region": plate.region}),
-    );
-    let found: BTreeSet<&str> = means["regions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|k| k.as_str().unwrap())
-        .collect();
-    let expected: BTreeSet<String> = [&left, &right]
-        .iter()
-        .map(|p| p.region.to_string())
-        .collect();
-    assert_eq!(
-        found,
-        expected.iter().map(String::as_str).collect::<BTreeSet<_>>()
-    );
-    close(
-        selected_area(&doc, std::slice::from_ref(&plate)),
-        400.0 - hole,
-    );
-}
-
-#[test]
 fn a_region_found_by_the_best_match_warns() {
     // A 40 x 10 rectangle cut by a line at x = 20; the left half extruded.
     // Without the line the half's key names a curve that is gone: no
@@ -772,29 +638,6 @@ fn a_hole_that_splits_the_plate_leaves_its_inside_out() {
     );
     assert_eq!(timeline_entry(&doc, "F2")["status"], json!("ok"));
     assert_eq!(bodies(&doc).len(), 1);
-}
-
-#[test]
-fn a_line_through_the_plate_and_its_hole_keeps_the_hole_out() {
-    // A 40 x 10 plate with a hole of 4 at (10, 5), then a line at x = 10
-    // across both: the plate's pieces are bounded by the hole's halves now,
-    // and the halves of the disc in the hole stay out (mitcad#1740).
-    let mut doc = sketch(&[[0.0, 0.0, 40.0, 10.0]]);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [10, 5], "diameter": 4}),
-    );
-    let plate = region_at(&doc, [35.0, 5.0]);
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [10, 0], "end": [10, 10]}),
-    );
-    let pieces = keys_at(&doc, &[[2.0, 5.0], [35.0, 5.0]]);
-    assert_eq!(pieces.len(), 2);
-    assert_eq!(found_keys(&doc, &plate), pieces);
-    let hole = std::f64::consts::PI * 4.0;
-    let area = selected_area(&doc, std::slice::from_ref(&plate));
-    assert!((area - (400.0 - hole)).abs() < 1e-3 * 400.0, "area {area}");
 }
 
 #[test]

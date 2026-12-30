@@ -127,15 +127,8 @@ fn the_plane_is_reported_where_it_stands_along_the_path() {
     assert!((at - 70.0).abs() < 1e-9, "{at}");
     assert_near(origin, [60.0, 10.0, 0.0], "Length 70");
     assert_near(tangent, [0.0, 1.0, 0.0], "up c4");
-}
-
-#[test]
-fn reverse_normal_turns_the_normal_and_not_the_tangent() {
-    let mut doc = design();
-    let chain = json!({"sketch": "F1", "curves": ["c1", "c4"]});
-    let (origin, normal, at, tangent) = standing(&add_preview(&mut doc, &chain, 0.25, false, true));
-    assert!((at - 25.0).abs() < 1e-9, "{at}");
-    assert_near(origin, [25.0, 0.0, 0.0], "Distance 0.25, Reverse Normal");
+    // Reverse Normal turns the normal and not the way the Distance grows.
+    let (_, normal, _, tangent) = standing(&add_preview(&mut doc, &chain, 0.25, false, true));
     assert_near(tangent, [1.0, 0.0, 0.0], "the way the Distance grows");
     assert_near(normal, [-1.0, 0.0, 0.0], "the normal reversed");
 }

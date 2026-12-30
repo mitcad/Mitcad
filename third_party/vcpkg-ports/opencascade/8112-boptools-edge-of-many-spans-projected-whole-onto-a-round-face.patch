@@ -1,0 +1,91 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPTools: an edge of many spans has its 2D curve on a round face along all of
+its length (mitcad#8112).
+
+A fillet weld's bead round a pipe branch, joined with the pipe it lies on, was one
+valid solid, but 2.58 mm3 of 1848647 were gone on Windows. On Linux the volume was
+right, and one edge of the join was 0.146 mm wide.
+
+The bead's long toe is a curve of 118 spans, 0.00003 mm wide. A boolean makes its 2D
+curve on the pipe (BOPTools_AlgoTools2D::MakePCurveOnFace), and for an edge that wide
+holds the fit to 100 pieces. The fit (Approx_ComputeCLine) halves what is left of the
+curve until a piece is near enough, piece after piece, and lays the last one it may
+make over all the rest, however far off that runs. Here 99 pieces reached 22 % of the
+edge, and one of degree 10 took the other 78 %. The pipe's face then ends up to 0.146
+mm from the edge its neighbour ends on. What that costs in volume hangs on where the
+last piece begins, and so on the last digits of the fits before it: with 98 or 100
+pieces less than 0.02 mm3, with 90 pieces 10 mm3, with 80 pieces 50 mm3.
+
+The number of pieces stays as it is where they reach. Where the 2D curve onto an
+analytic surface is farther than twice the asked tolerance from the edge, as patch
+6799 looks at it on other surfaces, the projection is made once more with the number
+ProjLib takes on its own (1000), and taken where it is nearer. It is the same
+projection to the same tolerance; no tolerance is changed. (6799 cuts a curve on other
+surfaces where it is farthest off, for a place its fit does not see; here the fit
+knows that it is off and has no pieces left.) The bead's toe then takes 130 to 150
+pieces, and its edge is 0.00013 mm wide.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8112.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
+@@ -670,6 +670,10 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+   // (mitcad#6799) The projection's settings and the tolerance asked of it
+   ProjLib_ProjectedCurve aProjPieces;
+   double                 aTolAsked = -1.;
++  // (mitcad#8112) The same of a projection onto an analytic surface with a
++  // limited number of pieces
++  ProjLib_ProjectedCurve aProjWhole;
++  double                 aTolAskedOnAna = -1.;
+ 
+   // when the type of surface is GeomAbs_SurfaceOfRevolution
+   if (pBAS->GetType() == GeomAbs_SurfaceOfRevolution)
+@@ -738,6 +742,11 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+       aProjPieces = aProjCurv;
+       aTolAsked   = std::max(aTR, TolReached2d);
+     }
++    else if (aMaxSegments > 0)
++    {
++      aProjWhole     = aProjCurv;
++      aTolAskedOnAna = std::max(aTR, TolReached2d);
++    }
+     aProjCurv.Perform(aBAHC);
+     ProjLib::MakePCurveOfType(aProjCurv, aC2D);
+     aTolR = aProjCurv.GetTolerance();
+@@ -786,6 +795,32 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+   double aT;
+   if (IntTools_Tools::ComputeTolerance(aC3D, aC2D, aS, aT1, aT2, aTolR, aT))
+   {
++    // (mitcad#8112) The projection's fit was held to 100 pieces, and the last
++    // one is laid over all that is left of the curve, however far off it runs:
++    // along an edge of 118 spans 99 pieces reached 22 % of it, and one of
++    // degree 10 took the rest, 0.146 off the edge for 0.00003 asked. Such a
++    // curve is projected with as many pieces as ProjLib takes on its own.
++    if (aTolAskedOnAna > 0. && aTolR > 2. * aTolAskedOnAna)
++    {
++      aProjWhole.SetMaxSegments(-1);
++      aProjWhole.Perform(aBAHC);
++      occ::handle<Geom2d_Curve> aWhole;
++      ProjLib::MakePCurveOfType(aProjWhole, aWhole);
++      if (!aWhole.IsNull() && aWhole->FirstParameter() <= aT1 + Precision::PConfusion()
++          && aWhole->LastParameter() >= aT2 - Precision::PConfusion())
++      {
++        occ::handle<Geom2d_Curve> aWholeA;
++        BOPTools_AlgoTools2D::AdjustPCurveOnSurf(*pBAS, aT1, aT2, aWhole, aWholeA);
++        double aTolW, aTW;
++        if (IntTools_Tools::ComputeTolerance(aC3D, aWholeA, aS, aT1, aT2, aTolW, aTW)
++            && aTolW < aTolR)
++        {
++          aC2D         = aWholeA;
++          aTolR        = aTolW;
++          TolReached2d = aProjWhole.GetTolerance();
++        }
++      }
++    }
+     // (mitcad#6799) The projection's fit measures its error at the 24 points
+     // of each of its spans, and misses a place where the 3D curve's parameter
+     // runs ahead of the surface's for a hundredth of its range: the 2D curve

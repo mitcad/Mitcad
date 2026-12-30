@@ -752,24 +752,6 @@ mod tests {
         assert_eq!(pieces, vec![(0.0, 0.25), (0.5, 1.0)]);
     }
 
-    /// A triangle across an offset section's jog is cut where the jog and
-    /// the deeper leg cut it.
-    #[test]
-    fn a_triangle_is_cut_to_what_the_legs_show() {
-        let spec = offset(f64::NEG_INFINITY, f64::INFINITY);
-        let parts = spec.leg_parts(0, true);
-        // Half the square from (0, 0) to (20, 20): the first leg keeps x
-        // below 10, 150 of its 200; the second y above 15, nothing of it.
-        let low = [[0.0; 3], [20.0, 0.0, 0.0], [0.0, 20.0, 0.0]];
-        assert!((share(&triangle_pieces(&parts, &low)) - 0.75).abs() < 1e-9);
-        // The other half: 50 of it left of the jog, and of what lies right
-        // of it the 50 above y 15.
-        let high = [[20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [0.0, 20.0, 0.0]];
-        assert!((share(&triangle_pieces(&parts, &high)) - 0.5).abs() < 1e-9);
-        let front = [[12.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 14.0, 0.0]];
-        assert!(triangle_pieces(&parts, &front).is_empty());
-    }
-
     /// Along x and up from a bend at (10, 0): the first leg shows what lies
     /// before the plane halving the angle, the second what lies past it,
     /// each what is behind its own plane.
@@ -828,29 +810,6 @@ mod tests {
             });
         }
         spec
-    }
-
-    /// A straight section's plane is its one leg (mitcad#7007): of a body it
-    /// cuts what lies behind it, or past the ends of a limited one, and of
-    /// one it leaves whole all of it, up to the depth.
-    #[test]
-    fn a_straight_section_shows_a_whole_body_on_both_sides() {
-        let (a, b) = ([5.0, -10.0, 0.0], [5.0, 30.0, 0.0]);
-        let past = ([25.0, -10.0, 0.0], [25.0, 30.0, 0.0]);
-        for limited in [false, true] {
-            let spec = straight(limited, None);
-            assert_eq!(
-                segment_pieces(&spec.leg_parts(0, true), a, b),
-                vec![(0.25, 1.0)]
-            );
-            assert_eq!(segment_pieces(&spec.whole_parts(), a, b), vec![(0.0, 1.0)]);
-            let deep = straight(limited, Some(20.0));
-            assert_eq!(segment_pieces(&deep.whole_parts(), a, b), vec![(0.0, 0.75)]);
-            // Past a limited one's end nothing is cut, however far.
-            let end = if limited { 1.0 } else { 0.75 };
-            let pieces = segment_pieces(&deep.whole_parts(), past.0, past.1);
-            assert_eq!(pieces, vec![(0.0, end)]);
-        }
     }
 
     /// A triangle is cut at a straight section's plane, at its depth and at

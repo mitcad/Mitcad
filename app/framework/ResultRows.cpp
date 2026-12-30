@@ -10,15 +10,21 @@
 #include <utility>
 #include <vector>
 
+#include <QAccessible>
+#include <QAccessibleWidget>
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QFont>
 #include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMargins>
@@ -32,17 +38,24 @@
 #include <QRect>
 #include <QRectF>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QSizePolicy>
+#include <QStyle>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QtLogging>
 
 #include "AlignedValues.hpp"
+#include "../mcp/LogNames.hpp"
 #include "Dialogs.hpp"
 #include "GlassCard.hpp"
+#include "KeyNames.hpp"
 #include "LengthUnits.hpp"
 #include "Theme.hpp"
+#include "UiSizes.hpp"
 
 namespace mitcad {
 
@@ -268,6 +281,32 @@ public:
       watched->installEventFilter(this); // once: Qt moves a repeated one to the front
     }
   }
+  // In an answer with row commands (mitcad#7579): Tab reaches the row, a
+  // click does not, and a screen reader has it as a list item that `press`
+  // chooses.
+  void setKeyboard(std::function<void()> press) {
+    m_press = std::move(press);
+    setFocusPolicy(Qt::TabFocus);
+  }
+  bool keyboard() const { return static_cast<bool>(m_press); }
+  void press() {
+    if (const std::function<void()> call = m_press) { // the row may go with it
+      call();
+    }
+  }
+  bool chosen() const { return m_chosen; }
+  void setChosen(bool chosen) {
+    if (chosen == m_chosen) {
+      return;
+    }
+    m_chosen = chosen;
+    if (keyboard() && QAccessible::isActive()) {
+      QAccessible::State changed;
+      changed.selected = true;
+      QAccessibleStateChangeEvent event(this, changed);
+      QAccessible::updateAccessibility(&event);
+    }
+  }
   // As high as it is laid out at its width now: one line, or two with the
   // value under its name.
   QSize sizeHint() const override { return {wantedNameWidth() + kGap + valueWidth(), shownHeight()}; }
@@ -389,10 +428,77 @@ private:
   int m_height = 0; // its height at the width it has: one line, a wrapped name, or the value under its name
   std::function<void(bool)> m_hovered;
   std::function<void(Qt::KeyboardModifiers)> m_clicked;
+  std::function<void()> m_press; // setKeyboard's
   bool m_on = false;
+  bool m_chosen = false;
 };
 
 namespace {
+
+// A row that the keyboard reaches (ValueLine::setKeyboard), as a screen
+// reader has it: one list item with the whole row's name, its labels no items
+// of their own.
+class RowInterface : public QAccessibleWidget {
+public:
+  explicit RowInterface(ValueLine* line) : QAccessibleWidget(line, QAccessible::ListItem), m_line(line) {}
+
+  int childCount() const override { return 0; }
+  QAccessibleInterface* child(int /*index*/) const override { return nullptr; }
+  QAccessible::State state() const override {
+    QAccessible::State now = QAccessibleWidget::state();
+    now.selectable = true;
+    now.selected = m_line->chosen();
+    return now;
+  }
+  QStringList actionNames() const override {
+    return QStringList{QAccessibleActionInterface::pressAction()} + QAccessibleWidget::actionNames();
+  }
+  void doAction(const QString& name) override {
+    if (name == QAccessibleActionInterface::pressAction()) {
+      m_line->press();
+    } else {
+      QAccessibleWidget::doAction(name);
+    }
+  }
+
+private:
+  ValueLine* m_line;
+};
+
+// (A ValueLine has no meta object of its own: Qt asks for it as a QWidget.)
+QAccessibleInterface* rowFactory(const QString& className, QObject* object) {
+  auto* line = className == QLatin1String("QWidget") ? dynamic_cast<ValueLine*>(object) : nullptr;
+  return line != nullptr && line->keyboard() ? new RowInterface(line) : nullptr;
+}
+
+void installRowFactory() {
+  static bool installed = false;
+  if (!installed) {
+    installed = true;
+    QAccessible::installFactory(&rowFactory);
+  }
+}
+
+// The keys a row or a header takes in an answer with row commands: not the
+// window's shortcuts (the view's arrow keys), and never Enter and Esc.
+bool rowKey(const QKeyEvent& key, bool header) {
+  const Qt::KeyboardModifiers held = key.modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
+  switch (key.key()) {
+  case Qt::Key_Up:
+  case Qt::Key_Down:
+  case Qt::Key_Home:
+  case Qt::Key_End:
+    return held == Qt::NoModifier;
+  case Qt::Key_Space:
+    return held == Qt::NoModifier || (!header && (held == Qt::ShiftModifier || held == Qt::ControlModifier));
+  case Qt::Key_Menu:
+    return !header;
+  case Qt::Key_F10:
+    return !header && held == Qt::ShiftModifier;
+  default:
+    return false;
+  }
+}
 
 // Calls `hovered` with true as the pointer comes over a group's header and
 // with false as it leaves it or the header hides (mitcad#3702), read from
@@ -466,6 +572,23 @@ template <class Label = QLabel> Label* lineLabel(const QString& text) {
   return label;
 }
 
+// The title that sorts the rows. The card draws the ring of its keyboard
+// focus, as the groups' headers have it (ResultRows::paintFocus): the
+// style's own focus frame is left out (mitcad#7584).
+class SortTitle : public QToolButton {
+public:
+  using QToolButton::QToolButton;
+
+protected:
+  void paintEvent(QPaintEvent* /*event*/) override {
+    QStylePainter painter(this);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    option.state &= ~QStyle::State_HasFocus;
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
+  }
+};
+
 // A group's rows indented under its header's arrow.
 constexpr int kGroupIndent = 18;
 
@@ -510,18 +633,25 @@ void ResultRows::setFloatingStyle(bool floating) {
 void ResultRows::paintEvent(QPaintEvent* event) {
   if (!m_floating) {
     QFrame::paintEvent(event);
-    return;
+  } else {
+    // A rounded, lightly tinted box of the controls' radius, no border.
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(128, 128, 128, 18));
+    painter.drawRoundedRect(QRectF(rect()), kControlRadius, kControlRadius);
   }
-  // A rounded, lightly tinted box of the controls' radius, no border.
-  QPainter painter(this);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.setPen(Qt::NoPen);
-  painter.setBrush(QColor(128, 128, 128, 18));
-  painter.drawRoundedRect(QRectF(rect()), kControlRadius, kControlRadius);
+  paintFocus();
 }
 
 void ResultRows::set(const Inspection& result) {
   const bool shown = m_content != nullptr;
+  // The keyboard stays in the rows (mitcad#7579): with this box while they
+  // are made again, or Qt gives it to the panel's next field.
+  const KeyboardPlace keyboard = keyboardPlace();
+  if (keyboard.at != KeyboardPlace::At::None) {
+    setFocus(Qt::OtherFocusReason);
+  }
   if (m_content != nullptr) {
     // Later: a row's menu may be open (its own event loop) as the answer
     // changes.
@@ -537,6 +667,7 @@ void ResultRows::set(const Inspection& result) {
   m_sortTitle = nullptr;
   m_highlighted.clear(); // with the rows it was on
   m_commandButtons.clear();
+  m_actionButtons.clear();
   m_chosen.clear();
   m_answer = result;
   if (result.values.empty() && result.groups.empty()) {
@@ -584,13 +715,19 @@ void ResultRows::set(const Inspection& result) {
     m_nameTitle->setFont(bold);
     line->addWidget(m_nameTitle, 1);
     if (result.sortable) {
-      m_sortTitle = new QToolButton(header);
+      m_sortTitle = new SortTitle(header);
       m_sortTitle->setObjectName(QStringLiteral("commandResultSort"));
       m_sortTitle->setText(result.columns.at(1));
       m_sortTitle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
       m_sortTitle->setArrowType(m_reversed ? Qt::UpArrow : Qt::DownArrow);
       m_sortTitle->setAutoRaise(true);
-      m_sortTitle->setFocusPolicy(Qt::NoFocus);
+      // A stop of Tab before the list (mitcad#7584).
+      m_sortTitle->setFocusPolicy(takesKeyboard() ? Qt::TabFocus : Qt::NoFocus);
+      if (takesKeyboard()) {
+        m_sortTitle->installEventFilter(this);
+      }
+      // The order for a screen reader, which reads the title as its name.
+      m_sortTitle->setAccessibleDescription(m_reversed ? tr("Smallest first") : tr("Largest first"));
       m_sortTitle->setFont(bold);
       m_sortTitle->setToolTip(m_reversed ? tr("Smallest first; click for the largest first")
                                          : tr("Largest first; click for the smallest first"));
@@ -642,7 +779,10 @@ void ResultRows::set(const Inspection& result) {
     header->setObjectName(QStringLiteral("commandResultGroup%1").arg(index + 1));
     header->setText(group.title);
     header->setCheckable(true);
-    header->setFocusPolicy(Qt::NoFocus);
+    header->setFocusPolicy(takesKeyboard() ? Qt::TabFocus : Qt::NoFocus);
+    if (takesKeyboard()) {
+      header->installEventFilter(this);
+    }
     header->setProperty(kResultPlaceProperty, QStringLiteral("Panel %1 result group %2").arg(m_command).arg(index + 1));
     // A flat section heading with its folding arrow, no box while unfolded
     // (mitcad#5665).
@@ -715,6 +855,10 @@ void ResultRows::set(const Inspection& result) {
         }
       });
       line->addWidget(button);
+      if (takesKeyboard()) {
+        button->installEventFilter(this); // its Tab
+      }
+      m_actionButtons.push_back(button);
     }
     addCommandButtons(line, -1);
     line->addStretch(1);
@@ -732,7 +876,14 @@ void ResultRows::set(const Inspection& result) {
   static_cast<QVBoxLayout*>(layout())->addWidget(m_content);
   updateCommandButtons();
   setVisible(true);
+  if (takesKeyboard()) {
+    // Made under this box while it was shown, it is hidden until the layout's
+    // queued show, and its rows and buttons no stops until then
+    // (mitcad#7579).
+    m_content->show();
+  }
   logRows(m_command, ordered);
+  restoreKeyboard(keyboard);
 }
 
 QString ResultRows::foldKey(const Inspection::Group& group, int index) {
@@ -754,6 +905,7 @@ int ResultRows::addCommandButtons(QHBoxLayout* line, int group) {
                         QStringLiteral("Panel %1 result button %2").arg(m_command, command.label));
     QObject::connect(button, &QPushButton::clicked, this, [this, command] { runCommand(command, targetsOf(command)); });
     line->addWidget(button);
+    button->installEventFilter(this); // its Tab
     m_commandButtons.push_back({button, command});
     ++added;
   }
@@ -793,8 +945,11 @@ void ResultRows::updateCommandButtons() {
     entry.button->setEnabled(on);
     QString tip = entry.command.tooltip;
     if (!on) {
-      const QString next = entry.command.several ? tr("Choose the rows first; Ctrl-click chooses several.")
-                                                 : tr("Choose one row first.");
+      const QString next =
+          entry.command.several
+              //: %1 a key's name, such as Ctrl.
+              ? tr("Choose the rows first; %1+click chooses several.").arg(nativeModifierText(Qt::ControlModifier))
+              : tr("Choose one row first.");
       tip = tip.isEmpty() ? next : tip + QLatin1Char('\n') + next;
     }
     entry.button->setToolTip(tip);
@@ -807,6 +962,9 @@ void ResultRows::setChosen(const QStringList& keys) {
   }
   const bool several = keys.size() > 1 || m_chosen.size() > 1;
   m_chosen = keys;
+  for (const Row& row : m_rows) {
+    row.line->setChosen(m_chosen.contains(row.key));
+  }
   updateCommandButtons();
   if (several) {
     paintHighlight();
@@ -816,13 +974,17 @@ void ResultRows::setChosen(const QStringList& keys) {
 }
 
 void ResultRows::logRows(const QString& command, const Inspection& result) {
-  // What the rows say, for the UI tests.
+  // What the rows say, for the UI tests. A smaller line can hold a linked
+  // design's name and the user's note: marked for a report's log
+  // (mitcad#7579).
   const auto listed = [](const std::vector<Inspection::Value>& values) {
     QStringList entries;
     for (const Inspection::Value& value : values) {
       entries << QStringLiteral("%1 = %2%3")
                      .arg(value.name, value.value,
-                          value.detail.isEmpty() ? QString() : QStringLiteral(" [%1]").arg(value.detail));
+                          value.detail.isEmpty()
+                              ? QString()
+                              : QStringLiteral(" [%1]").arg(logname::text(withPlainSpaces(value.detail))));
     }
     // (A value of two lines on one.)
     return entries.join(QStringLiteral(", ")).replace(QLatin1Char('\n'), QStringLiteral(", "));
@@ -839,6 +1001,11 @@ void ResultRows::fold(int group, bool folded) {
   const auto index = static_cast<std::size_t>(group);
   if (index >= m_headers.size()) {
     return;
+  }
+  // The keyboard in a row or a button of the group goes to its header.
+  if (const QWidget* focus = window()->focusWidget();
+      folded && takesKeyboard() && focus != nullptr && m_bodies[index]->isAncestorOf(focus)) {
+    m_headers[index]->setFocus(Qt::OtherFocusReason);
   }
   m_folded[index] = folded;
   m_headers[index]->setChecked(!folded);
@@ -892,6 +1059,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     // A row with an emphasis or marks is chosen by a click (mitcad#5423:
     // Interference's pair, its overlap stronger and its bodies selected).
     const bool choosable = !value.emphasis.IsNull() || !value.marks.isEmpty();
+    row.choosable = choosable;
     // A row with a link shows what it points at when clicked (mitcad#2638).
     if (!value.link.isEmpty() && m_rowClicked) {
       const QString clickedKey = row.key;
@@ -906,12 +1074,22 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       const QString clickedKey = row.key;
       row.line->watchClick([this, clickedKey](Qt::KeyboardModifiers keys) {
         qDebug().noquote() << QStringLiteral("Panel %1 result %2 clicked").arg(m_command, clickedKey);
-        if (m_rowChosen) {
-          const bool beside = !m_answer.rowCommands.empty() &&
-                              (keys.testFlag(Qt::ControlModifier) || keys.testFlag(Qt::ShiftModifier));
-          m_rowChosen(clickedKey, beside);
-        }
+        choose(clickedKey, keys.testFlag(Qt::ControlModifier) || keys.testFlag(Qt::ShiftModifier));
       });
+    }
+    // The keyboard's way to the row and its commands (mitcad#7579).
+    if (takesKeyboard()) {
+      installRowFactory();
+      const QString pressedKey = row.key;
+      row.line->setObjectName(QStringLiteral("commandResultRow"));
+      row.line->setKeyboard([this, pressedKey] { choose(pressedKey, false); });
+      row.line->installEventFilter(this);
+      QStringList said{value.name, value.value};
+      if (!value.detail.isEmpty()) {
+        said << value.detail;
+      }
+      row.line->setAccessibleName(said.join(QStringLiteral(", ")).replace(QLatin1Char('\n'), QStringLiteral(", ")));
+      row.line->setAccessibleDescription(value.tip);
     }
     // A row with places paints them while the pointer is over it
     // (mitcad#1979); a row of Measure's readout draws its line or callout
@@ -943,6 +1121,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       setRoleStyleSheet(detail, ColorRole::TextSecondary);
       followColumnWidth(detail);
       column->addWidget(detail);
+      row.detail = detail;
       labels.push_back(detail);
     }
     for (QLabel* label : labels) {
@@ -1003,6 +1182,362 @@ void ResultRows::paintHighlight() {
                                      hex(row.text->palette().color(row.text->foregroundRole())));
     }
   }
+}
+
+// The keyboard in an answer with row commands (mitcad#7579).
+
+void ResultRows::choose(const QString& key, bool beside) {
+  const auto row = std::find_if(m_rows.cbegin(), m_rows.cend(), [&key](const Row& each) { return each.key == key; });
+  if (row != m_rows.cend() && row->choosable && m_rowChosen) {
+    m_rowChosen(key, beside && takesKeyboard());
+  }
+}
+
+const ResultRows::Row* ResultRows::rowOf(const QObject* line) const {
+  const auto row = std::find_if(m_rows.cbegin(), m_rows.cend(), [line](const Row& each) { return each.line == line; });
+  return line != nullptr && row != m_rows.cend() ? &*row : nullptr;
+}
+
+bool ResultRows::isHeader(const QObject* widget) const {
+  return (m_sortTitle != nullptr && widget == m_sortTitle) ||
+         std::any_of(m_headers.cbegin(), m_headers.cend(),
+                     [widget](const QToolButton* header) { return header == widget; });
+}
+
+const ResultRows::Row* ResultRows::tabRow(int group) const {
+  const Row* first = nullptr;
+  const Row* chosen = nullptr;
+  for (const Row& row : m_rows) {
+    if (row.group != group || !row.line->isVisibleTo(this)) {
+      continue;
+    }
+    if (row.key == m_keyboardRow) {
+      return &row;
+    }
+    first = first == nullptr ? &row : first;
+    chosen = chosen == nullptr && m_chosen.contains(row.key) ? &row : chosen;
+  }
+  return chosen != nullptr ? chosen : first;
+}
+
+std::vector<ResultRows::TabStop> ResultRows::tabStops() const {
+  std::vector<TabStop> stops;
+  if (!takesKeyboard() || m_content == nullptr) {
+    return stops;
+  }
+  const auto addRow = [this, &stops](int group) {
+    if (const Row* row = tabRow(group)) {
+      stops.push_back({row->line, QStringLiteral("result %1").arg(row->key)});
+    }
+  };
+  const auto addButton = [this, &stops](QPushButton* button) {
+    if (button->isEnabled() && button->isVisibleTo(this)) {
+      stops.push_back({button, button->text()});
+    }
+  };
+  const auto addCommands = [this, &addButton](int group) {
+    for (const CommandButton& entry : m_commandButtons) {
+      if (entry.command.group == group) {
+        addButton(entry.button);
+      }
+    }
+  };
+  if (m_sortTitle != nullptr) {
+    stops.push_back({m_sortTitle, QStringLiteral("header %1").arg(m_sortTitle->text())});
+  }
+  addRow(-1);
+  for (std::size_t g = 0; g < m_headers.size(); ++g) {
+    const int group = static_cast<int>(g);
+    stops.push_back({m_headers[g], QStringLiteral("group %1").arg(group + 1)});
+    addRow(group);
+    addCommands(group);
+  }
+  for (QPushButton* button : m_actionButtons) {
+    addButton(button);
+  }
+  addCommands(-1);
+  return stops;
+}
+
+std::vector<QWidget*> ResultRows::keyboardOrder() const {
+  std::vector<QWidget*> order;
+  const auto addRows = [this, &order](int group) {
+    for (const Row& row : m_rows) {
+      if (row.group == group && row.line->isVisibleTo(this)) {
+        order.push_back(row.line);
+      }
+    }
+  };
+  addRows(-1);
+  for (std::size_t g = 0; g < m_headers.size(); ++g) {
+    order.push_back(m_headers[g]);
+    addRows(static_cast<int>(g));
+  }
+  return order;
+}
+
+bool ResultRows::eventFilter(QObject* watched, QEvent* event) {
+  auto* stop = qobject_cast<QWidget*>(watched);
+  const bool header = isHeader(watched);
+  const Row* row = header ? nullptr : rowOf(watched);
+  if (stop == nullptr || !takesKeyboard()) {
+    return QFrame::eventFilter(watched, event);
+  }
+  switch (event->type()) {
+  case QEvent::FocusIn: {
+    if (row != nullptr) {
+      m_keyboardRow = row->key;
+    }
+    const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+    if ((row != nullptr || header) && !m_restoring &&
+        (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason || reason == Qt::OtherFocusReason)) {
+      reveal(stop);
+    }
+    update();
+    break;
+  }
+  case QEvent::FocusOut:
+    update(); // the ring
+    break;
+  case QEvent::Move:
+  case QEvent::Resize:
+    if (stop->hasFocus()) {
+      update();
+    }
+    break;
+  case QEvent::ShortcutOverride:
+    if ((row != nullptr || header) && rowKey(*static_cast<QKeyEvent*>(event), header)) {
+      event->accept();
+      return true;
+    }
+    break;
+  case QEvent::KeyPress:
+    if (pressKey(stop, *static_cast<QKeyEvent*>(event))) {
+      return true;
+    }
+    break;
+  case QEvent::ContextMenu:
+    // What the system sends for its own menu key.
+    if (row != nullptr && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Keyboard) {
+      event->accept();
+      openRowMenu(*row);
+      return true;
+    }
+    break;
+  default:
+    break;
+  }
+  return QFrame::eventFilter(watched, event);
+}
+
+bool ResultRows::pressKey(QWidget* stop, const QKeyEvent& key) {
+  const Qt::KeyboardModifiers held =
+      key.modifiers() & ~Qt::KeyboardModifiers(Qt::ShiftModifier | Qt::KeypadModifier);
+  if ((key.key() == Qt::Key_Tab || key.key() == Qt::Key_Backtab) && held == Qt::NoModifier) {
+    return m_tabPressed &&
+           m_tabPressed(stop, key.key() == Qt::Key_Backtab || key.modifiers().testFlag(Qt::ShiftModifier));
+  }
+  const bool header = isHeader(stop);
+  const Row* row = header ? nullptr : rowOf(stop);
+  if ((row == nullptr && !header) || !rowKey(key, header)) {
+    return false;
+  }
+  switch (key.key()) {
+  case Qt::Key_Space: {
+    if (row == nullptr) {
+      return false; // the header's own: it folds or unfolds the group, or sorts the rows
+    }
+    if (!key.isAutoRepeat() && row->choosable) {
+      const QString chosen = row->key;
+      qDebug().noquote() << QStringLiteral("Panel %1 result %2 chosen with the keyboard").arg(m_command, chosen);
+      choose(chosen, key.modifiers().testFlag(Qt::ShiftModifier) || key.modifiers().testFlag(Qt::ControlModifier));
+    }
+    return true;
+  }
+  case Qt::Key_Menu:
+  case Qt::Key_F10:
+    openRowMenu(*row);
+    return true;
+  default:
+    break;
+  }
+  const std::vector<QWidget*> order = keyboardOrder();
+  const auto at = std::find(order.cbegin(), order.cend(), stop);
+  if (at == order.cend()) {
+    // The sorting title, above them all.
+    if (stop == m_sortTitle && !order.empty() && key.key() != Qt::Key_Up) {
+      (key.key() == Qt::Key_End ? order.back() : order.front())->setFocus(Qt::OtherFocusReason);
+    }
+    return true;
+  }
+  auto next = at;
+  if (key.key() == Qt::Key_Home) {
+    next = order.cbegin();
+  } else if (key.key() == Qt::Key_End) {
+    next = order.cend() - 1;
+  } else if (key.key() == Qt::Key_Up) {
+    next = at == order.cbegin() ? at : at - 1;
+  } else {
+    next = at + 1 == order.cend() ? at : at + 1;
+  }
+  if (next != at) {
+    (*next)->setFocus(Qt::OtherFocusReason);
+  }
+  return true;
+}
+
+void ResultRows::openRowMenu(const Row& row) {
+  // Copies: the rows may be made again while the menu is open.
+  const QString key = row.key;
+  const QString value = row.value;
+  const bool parameter = row.parameter;
+  menu(key, value, parameter, row.line->mapToGlobal(QPoint(kGroupIndent, row.line->height())));
+}
+
+void ResultRows::reveal(const QWidget* stop) const {
+  const QRect area = stopArea(stop);
+  for (QWidget* above = parentWidget(); above != nullptr; above = above->parentWidget()) {
+    auto* page = qobject_cast<QScrollArea*>(above);
+    if (page == nullptr || page->widget() == nullptr) {
+      continue;
+    }
+    // Its end, then its start: what does not fit shows from the start.
+    const QPoint start = mapTo(page->widget(), area.topLeft());
+    page->ensureVisible(start.x(), start.y() + area.height(), 0, kControlRadius);
+    page->ensureVisible(start.x(), start.y(), 0, kControlRadius);
+    return;
+  }
+}
+
+QRect ResultRows::stopArea(const QWidget* stop) const {
+  QRect area(stop->mapTo(this, QPoint(0, 0)), stop->size());
+  if (const Row* row = rowOf(stop); row != nullptr && row->detail != nullptr) {
+    area = area.united(QRect(row->detail->mapTo(this, QPoint(0, 0)), row->detail->size()));
+  }
+  return area;
+}
+
+void ResultRows::paintFocus() {
+  const QWidget* focus = QApplication::focusWidget();
+  if (focus == nullptr || (rowOf(focus) == nullptr && !isHeader(focus)) || !focus->isVisibleTo(this)) {
+    return;
+  }
+  // The value fields' focus ring, outside the row: clear of its text and of
+  // the fill a chosen or hovered row has.
+  constexpr double kRing = 1.5;
+  constexpr double kOut = 3.25; // a whole pixel of it at 100 %
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(QPen(accentColor(surfacePalette(this)), kRing));
+  painter.setBrush(Qt::NoBrush);
+  constexpr double kRadius = kControlRadius / 2.0;
+  painter.drawRoundedRect(QRectF(stopArea(focus)).adjusted(-kOut, -kRing / 2.0, kOut, kRing / 2.0), kRadius, kRadius);
+}
+
+QString ResultRows::groupKeyOf(int group) const {
+  return group < 0 || static_cast<std::size_t>(group) >= m_answer.groups.size()
+             ? QString()
+             : foldKey(m_answer.groups[static_cast<std::size_t>(group)], group);
+}
+
+ResultRows::KeyboardPlace ResultRows::keyboardPlace() const {
+  KeyboardPlace place;
+  // The window's, not the application's: a dialog of the command may have
+  // been the active window until now.
+  const QWidget* focus = window()->focusWidget();
+  if (!takesKeyboard() || m_content == nullptr || focus == nullptr || !m_content->isAncestorOf(focus)) {
+    return place;
+  }
+  if (const Row* row = rowOf(focus)) {
+    place.at = KeyboardPlace::At::Row;
+    place.key = row->name->text();
+    place.groupKey = groupKeyOf(row->group);
+    for (const Row& each : m_rows) {
+      if (&each == row) {
+        break;
+      }
+      place.index += each.group == row->group ? 1 : 0;
+    }
+    return place;
+  }
+  for (std::size_t g = 0; g < m_headers.size(); ++g) {
+    if (m_headers[g] == focus) {
+      place.at = KeyboardPlace::At::Header;
+      place.groupKey = groupKeyOf(static_cast<int>(g));
+      return place;
+    }
+  }
+  place.at = KeyboardPlace::At::Button;
+  place.key = focus->objectName();
+  for (const CommandButton& entry : m_commandButtons) {
+    if (entry.button == focus) {
+      place.groupKey = groupKeyOf(entry.command.group);
+    }
+  }
+  return place;
+}
+
+void ResultRows::restoreKeyboard(const KeyboardPlace& place) {
+  if (place.at == KeyboardPlace::At::None) {
+    return;
+  }
+  const std::vector<TabStop> stops = tabStops();
+  if (stops.empty()) {
+    clearFocus(); // the window's keys as before Tab came here
+    return;
+  }
+  if (place.at == KeyboardPlace::At::Button) {
+    for (const TabStop& stop : stops) {
+      if (stop.widget->objectName() == place.key) {
+        giveKeyboard(stop.widget);
+        return;
+      }
+    }
+  }
+  // The row or the header it was, else the row that took its place, else the
+  // group's header, else the first under the sorting title.
+  int group = place.groupKey.isEmpty() ? -1 : -2;
+  for (std::size_t g = 0; g < m_headers.size(); ++g) {
+    if (!place.groupKey.isEmpty() && groupKeyOf(static_cast<int>(g)) == place.groupKey) {
+      group = static_cast<int>(g);
+    }
+  }
+  if (place.at != KeyboardPlace::At::Header) {
+    QWidget* nearest = nullptr;
+    int index = 0;
+    for (const Row& row : m_rows) {
+      if (row.group != group || !row.line->isVisibleTo(this)) {
+        continue;
+      }
+      if (place.at == KeyboardPlace::At::Row && row.name->text() == place.key) {
+        nearest = row.line;
+        break;
+      }
+      if (index++ <= place.index) {
+        nearest = row.line;
+      }
+    }
+    if (nearest != nullptr) {
+      giveKeyboard(nearest);
+      return;
+    }
+  }
+  const std::vector<QWidget*> order = keyboardOrder();
+  giveKeyboard(group >= 0      ? m_headers[static_cast<std::size_t>(group)]
+               : order.empty() ? stops.front().widget
+                               : order.front());
+}
+
+void ResultRows::giveKeyboard(QWidget* stop) {
+  m_restoring = true;
+  stop->setFocus(Qt::OtherFocusReason);
+  m_restoring = false;
+  // In sight once the new rows are laid out.
+  QTimer::singleShot(0, this, [this, stop = QPointer<QWidget>(stop)] {
+    if (stop && stop->hasFocus() && (rowOf(stop) != nullptr || isHeader(stop))) {
+      reveal(stop);
+    }
+  });
 }
 
 void ResultRows::changeEvent(QEvent* event) {

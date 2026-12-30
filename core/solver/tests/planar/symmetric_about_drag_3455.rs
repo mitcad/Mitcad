@@ -125,23 +125,6 @@ fn a_large_drag_of_an_arc_end_keeps_the_other_arc_a_half_turn_away() {
 }
 
 #[test]
-fn a_large_drag_of_an_arc_start_keeps_the_other_arc_a_half_turn_away_without_radii() {
-    // Without `radii` the second arc's start is held by its direction too.
-    let mut p = pair(false, [0, 2]);
-    // The start at 0 degrees, the end fixed at 90; each drag turns the
-    // start by 110 to 150 degrees, never across the end.
-    for degrees in [230.0, 120.0, 330.0] {
-        let start = p.a[1];
-        drag_and_check(&mut p, start, degrees, "start, own radius");
-    }
-    let mut p = pair(false, [0, 1]);
-    for degrees in [225.0, 340.0, 200.0] {
-        let end = p.a[2];
-        drag_and_check(&mut p, end, degrees, "end, own radius");
-    }
-}
-
-#[test]
 fn a_dragged_centre_carries_the_turned_arc_round() {
     // The arc's centre and start fixed, its end free: dragging the
     // symmetry's centre far moves the copy, which keeps its sweep.

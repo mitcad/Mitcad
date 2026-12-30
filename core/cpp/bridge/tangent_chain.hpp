@@ -16,4 +16,8 @@ struct TangentChain;
 // its first name; unnamed members left out).
 rust::Vec<TangentChain> tangent_chains(const geometry::Shape& shape, bool faces);
 
+// Whether a constant fillet with a tangent chain of any one of the edges is
+// the fillet of them all (geometry::one_fillet_contour).
+bool one_fillet_contour(const geometry::Shape& shape, rust::Slice<const rust::String> edges);
+
 } // namespace mitcad::bridge

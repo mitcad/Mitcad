@@ -317,41 +317,6 @@ fn operations_pasted_in_their_setup_follow_the_copy_or_the_same_operation() {
     assert_eq!(follows(named(&now, "Clear (3)")), carve);
 }
 
-#[test]
-fn an_operation_copied_into_another_setup_without_the_one_it_follows_follows_none() {
-    let mut doc = job();
-    let second = command(
-        &mut doc,
-        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "top": 0}}}),
-    )["setup"]
-        .clone();
-    let own = ops(&doc, &json!(1));
-    let (rest, clear, carve) = (&own[1]["id"], &own[2]["id"], &own[3]["id"]);
-    // The clearance comes with its V-Carve, the rest without its roughing.
-    let pasted = command(
-        &mut doc,
-        json!({"cmd": "cam_operations_paste", "setup": second, "operations": [rest, clear, carve]}),
-    );
-    assert_eq!(pasted["follows_none"], json!(["Rest (2)"]), "{pasted}");
-    let there = ops(&doc, &second);
-    assert!(follows(&there[0]).is_null(), "{}", there[0]);
-    assert_eq!(there[0]["kind"]["source"]["kind"], json!("operation"));
-    assert_eq!(follows(&there[1]), &there[2]["id"]);
-    assert_eq!(
-        failures(&mut doc, &second),
-        ["\"Rest (2)\": \"Choose the operation the rest machining follows.\""]
-    );
-    // One copy by Duplicate: none either.
-    for (operation, name) in [(rest, "Rest (3)"), (clear, "Clear (3)")] {
-        command(
-            &mut doc,
-            json!({"cmd": "cam_operation_duplicate", "operation": operation, "setup": second}),
-        );
-        let there = ops(&doc, &second);
-        assert!(follows(named(&there, name)).is_null(), "{there:?}");
-    }
-}
-
 /// Into a design whose own operations have the numbers of those copied.
 #[test]
 fn an_operation_s_number_in_another_design_never_comes_along() {

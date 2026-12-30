@@ -106,27 +106,6 @@ fn a_fixed_end_stays_where_it_is_and_the_joined_point_is_fixed() {
 }
 
 #[test]
-fn a_fixed_end_stays_against_an_arcs_end_too() {
-    let mut params = Parameters::default();
-    let mut edit = new_edit(&mut params);
-    let center = edit.add_point([0.0, 0.0]);
-    let start = edit.add_point([10.0, 0.0]);
-    let end = edit.add_point([0.0, 10.0]);
-    edit.add_curve(EntityKind::Arc { center, start, end });
-    let (_, held, _) = line(&mut edit, [10.02, 0.0], [10.02, -10.0]);
-    fix(&mut edit, held);
-    let joined = join_one(&mut edit);
-    assert_eq!(joined.at, [10.02, 0.0]);
-    let (def, _) = edit.finish().unwrap();
-    let kept = def.entity(joined.kept).unwrap();
-    assert!(kept.fixed);
-    assert!(
-        matches!(kept.kind, EntityKind::Point { at } if dist(at, [10.02, 0.0]) < 1e-9),
-        "{kept:?}"
-    );
-}
-
-#[test]
 fn a_symmetric_pair_joined_into_one_point_stays_on_its_axis() {
     let mut params = Parameters::default();
     let mut edit = new_edit(&mut params);

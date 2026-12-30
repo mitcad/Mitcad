@@ -115,10 +115,9 @@ if ($heads.Count -ne 2) { Ui-Fail 'no two screw heads at two junctions in the vi
 Ui-Step 'click a screw'                  { Ui-Click $heads[0][1] $heads[0][2] }
 Ui-Step 'Ctrl+click another'             { Ui-ClickWith 'ctrl' $heads[1][1] $heads[1][2] }
 # The context menu is filled and logged: its Build has Swap Fastener for
-# the screws. It stays open and takes the keys (as in
-# tools/ui-windows-browser-open-test.ps1), so it is chosen with them, as on
-# Linux with the mouse: Build is its third entry, Swap Fastener the first of
-# its submenu.
+# the screws. It stays open and takes the keys (as), so it is chosen with them,
+# as on Linux with the mouse: Build is its third entry, Swap Fastener the first
+# of its submenu.
 Ui-Mark
 Ui-Step 'right-click it'                 { Ui-Click $heads[1][1] $heads[1][2] 3 }
 Ui-ExpectNew 'Context menu Build: ' 'the context menu''s Build'

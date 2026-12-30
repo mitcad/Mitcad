@@ -375,46 +375,6 @@ fn what_is_picked_in_a_placement_follows_it_when_it_is_made_unique() {
     }
 }
 
-/// An override of a component and one of a body hold at every placement:
-/// the copy weighs what the original did, and each has its own from there.
-#[test]
-fn overrides_of_a_component_and_of_a_body_hold_for_the_copy() {
-    let mut rig = Rig::new();
-    let (post, rail) = (body(rig.post.1), body(rig.rail.1));
-    let rail_component = rig.doc.body_component(rail).unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "override_mass_properties", "body": post, "mass": 2}),
-    );
-    run(
-        &mut rig.doc,
-        json!({"cmd": "override_mass_properties", "component": rail_component, "mass": 3}),
-    );
-    assert_eq!(rig.masses(&rig.weighed(1)), [2.0, 3.0]);
-
-    let (_, copy) = rig.doc.make_unique(rig.places[1]).unwrap();
-    let new_post = body(copy.features[&rig.post.1]);
-    let new_rail = body(copy.features[&rig.rail.1]);
-    let [post_at, rail_at] =
-        [rig.post.0, rig.rail.0].map(|part| vec![rig.places[1], copy.occurrences[&part]]);
-    assert_eq!(
-        rig.masses(&[(new_post, post_at), (new_rail, rail_at)]),
-        [2.0, 3.0]
-    );
-    assert_eq!(rig.masses(&rig.weighed(0)), [2.0, 3.0]);
-    let copied = rig.doc.body_component(new_rail).unwrap();
-    let targets: Vec<&MassTarget> = rig.doc.mass_overrides().keys().collect();
-    assert_eq!(targets.len(), 4, "{targets:?}");
-    for wanted in [
-        MassTarget::Body(post),
-        MassTarget::Body(new_post),
-        MassTarget::Component(rail_component),
-        MassTarget::Component(copied),
-    ] {
-        assert!(targets.contains(&&wanted), "{wanted:?} in {targets:?}");
-    }
-}
-
 /// The second placement goes into another component, where it is in the
 /// design; the answer names what was rewritten.
 #[test]
@@ -450,37 +410,6 @@ fn what_is_picked_in_a_placement_follows_it_into_another_component() {
     assert_eq!(rig.masses(&through_cell), [3.0, 5.0]);
     assert_eq!(rig.masses(&rig.weighed(0)), [2.0, 4.0]);
 
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.stores(), was);
-}
-
-/// The post's features go into a new component placed in the post: what is
-/// picked on it is picked through the new occurrence, at both placements.
-#[test]
-fn what_is_picked_on_features_follows_them_into_a_new_component() {
-    let mut rig = Rig::with_stores();
-    let (was, shown) = (rig.stores(), rig.shown());
-    let post = rig.post;
-    let component = rig.doc.body_component(body(post.1)).unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "move_to_component", "component": component}),
-    );
-    let into = rig.doc.body_component(body(post.1)).unwrap();
-    assert_ne!(into, component, "the post is in the new component");
-    let placed = &rig.doc.assembly().occurrences;
-    let new = placed.iter().find(|o| o.component == into).unwrap().uid;
-    let (old, through) = (format!("/{}\"", post.0), format!("/{}/{new}\"", post.0));
-    rig.assert_followed(&was, "", &|item| {
-        serde_json::from_str(&item.to_string().replace(&old, &through)).unwrap()
-    });
-    same_shown(&rig.shown(), &shown);
-    for placement in [0, 1] {
-        let [(body, mut path), on_rail] = rig.weighed(placement);
-        path.push(new);
-        let mass = 2.0 + placement as f64;
-        assert_eq!(rig.masses(&[(body, path), on_rail]), [mass, mass + 2.0]);
-    }
     rig.doc.undo().unwrap();
     assert_eq!(rig.stores(), was);
 }
@@ -714,108 +643,6 @@ fn what_is_picked_in_a_component_follows_it_into_its_own_design() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The post is also placed beside the sub-assembly: what is picked on it
-/// there stays on it, and its own measured mass holds for it and for the
-/// link's body, in the link's coordinates.
-#[test]
-fn what_is_picked_on_a_part_placed_elsewhere_too_stays_there() {
-    let dir = unique_temp_dir("6508-elsewhere");
-    let mut rig = Rig::new();
-    let post = rig.post.1;
-    let beside = Transform::translation([0.0, -500.0, 0.0]);
-    let alone = rig.doc.copy_occurrence(rig.post.0, Some(beside)).unwrap();
-    let [on_post, _] = rig.seen(0);
-    for at in [alone.to_string(), on_post] {
-        run(
-            &mut rig.doc,
-            json!({"cmd": "insert_image_reference", "data": bmp_data(),
-                   "plane": face(post, "top"), "occurrence": at, "width": 4}),
-        );
-    }
-    run(
-        &mut rig.doc,
-        json!({"cmd": "gravity.set", "geometry": face(post, "side1"),
-               "occurrence": alone.to_string()}),
-    );
-    run(
-        &mut rig.doc,
-        json!({"cmd": "override_mass_properties", "body": body(post), "mass": 9,
-               "center": [20, 20, 200]}),
-    );
-    let was = rig.file();
-    let base = rig.replace(&dir);
-    let now = rig.file();
-    assert_eq!(now["image_references"][0], was["image_references"][0]);
-    assert_eq!(now["gravity"], was["gravity"]);
-    let linked = &now["image_references"][1];
-    assert_eq!(linked["occurrence"], json!(rig.places[0]), "{linked}");
-    let linked: BodyUid = serde_json::from_value(linked["plane"]["body"].clone()).unwrap();
-    assert_eq!(linked.feature, base);
-    let center = |of: BodyUid| {
-        let kept = rig.doc.mass_override(&MassTarget::Body(of));
-        let kept = kept.unwrap_or_else(|| panic!("{of}"));
-        assert_eq!(kept.mass, 9.0);
-        kept.center.unwrap()
-    };
-    same_places(
-        &[center(body(post)), center(linked)],
-        &[[20.0, 20.0, 200.0], [120.0, 20.0, 200.0]],
-    );
-    assert_eq!(rig.doc.mass_overrides().len(), 2);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A mass measured for a part's component is that of the body each
-/// placement of the part gave the link: over one of its body at a placement,
-/// under one of its occurrence, as it was. The rail placed beside the
-/// sub-assembly too keeps its own.
-#[test]
-fn a_mass_measured_for_a_component_is_that_of_the_link_s_body() {
-    let dir = unique_temp_dir("6508-component-mass");
-    let mut rig = Rig::new();
-    let beside = Transform::translation([0.0, -500.0, 0.0]);
-    let alone = rig.doc.copy_occurrence(rig.rail.0, Some(beside)).unwrap();
-    let part = |at: OccurrenceUid| rig.doc.assembly().occurrence(at).unwrap().component;
-    let [post, rail] = [part(rig.post.0), part(rig.rail.0)];
-    let [_, on_first_rail] = rig.seen(0);
-    let [on_second_post, _] = rig.seen(1);
-    for set in [
-        json!({"component": post, "mass": 3}),
-        json!({"occurrence": on_second_post, "mass": 6}),
-        json!({"component": rail, "mass": 7, "center": [10, 10, 10]}),
-        json!({"body": body(rig.rail.1), "occurrence": on_first_rail, "mass": 1}),
-    ] {
-        let mut command = json!({"cmd": "override_mass_properties"});
-        let fields = command.as_object_mut().unwrap();
-        fields.extend(set.as_object().unwrap().clone());
-        run(&mut rig.doc, command);
-    }
-    assert_eq!(rig.masses(&rig.weighed(0)), [3.0, 7.0]);
-    assert_eq!(rig.masses(&rig.weighed(1)), [6.0, 7.0]);
-
-    rig.replace(&dir);
-    let sub = rig.doc.assembly().occurrence(rig.places[0]).unwrap();
-    let bodies = rig.doc.component_bodies(sub.component);
-    assert_eq!(bodies.len(), 2, "{bodies:?}");
-    // The rail's center, 140 along x in the sub-assembly.
-    let center = |of: BodyUid| {
-        let kept = rig.doc.mass_override(&MassTarget::Body(of));
-        kept.unwrap_or_else(|| panic!("{of}")).center
-    };
-    let is_rail = |of: &BodyUid| center(*of).is_some();
-    let rail_body = *bodies.iter().find(|b| is_rail(b)).unwrap();
-    let post_body = *bodies.iter().find(|b| !is_rail(b)).unwrap();
-    same_places(&[center(rail_body).unwrap()], &[[150.0, 10.0, 10.0]]);
-    for (at, masses) in rig.places.into_iter().zip([[3.0, 7.0], [6.0, 7.0]]) {
-        let weighed = [(post_body, vec![at]), (rail_body, vec![at])];
-        assert_eq!(rig.masses(&weighed), masses);
-    }
-    let alone = (body(rig.rail.1), vec![alone]);
-    assert_eq!(rig.masses(&[alone]), [7.0]);
-    assert_eq!(rig.doc.mass_overrides().len(), 4);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// Discard History with Flatten of the sub-assembly: its new bodies are
 /// named at its placements, with the masses measured for the parts.
 #[test]
@@ -842,4 +669,48 @@ fn what_is_picked_in_a_component_follows_its_flattened_bodies() {
 
     rig.doc.undo().unwrap();
     assert_eq!(rig.stores(), was);
+}
+
+/// A mass measured for a part's component is that of the part's copy when a
+/// placement is made unique, and of the link's body of the part at both
+/// placements.
+#[test]
+fn a_mass_measured_for_a_component_follows_it() {
+    let dir = unique_temp_dir("6508-component-mass");
+    let mut rig = Rig::new();
+    let (at, rail) = rig.rail;
+    let component = rig.doc.body_component(body(rail)).unwrap();
+    run(
+        &mut rig.doc,
+        json!({"cmd": "override_mass_properties", "component": component, "mass": 7,
+               "center": [10, 10, 10]}),
+    );
+    let (_, copy) = rig.doc.make_unique(rig.places[1]).unwrap();
+    let copied = (
+        body(copy.features[&rail]),
+        vec![rig.places[1], copy.occurrences[&at]],
+    );
+    let [_, original] = rig.weighed(0);
+    assert_eq!(rig.masses(&[original, copied]), [7.0, 7.0]);
+    rig.doc.undo().unwrap();
+
+    rig.replace(&dir);
+    let sub = rig.doc.assembly().occurrence(rig.places[0]).unwrap();
+    let center = |of: BodyUid| {
+        let kept = rig.doc.mass_override(&MassTarget::Body(of));
+        kept.and_then(|kept| kept.center)
+    };
+    let weighed: Vec<(BodyUid, [f64; 3])> = rig
+        .doc
+        .component_bodies(sub.component)
+        .into_iter()
+        .filter_map(|of| Some((of, center(of)?)))
+        .collect();
+    assert_eq!(weighed.len(), 1, "{weighed:?}");
+    // The rail is 140 along x in the sub-assembly.
+    same_places(&[weighed[0].1], &[[150.0, 10.0, 10.0]]);
+    for place in rig.places {
+        assert_eq!(rig.masses(&[(weighed[0].0, vec![place])]), [7.0]);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

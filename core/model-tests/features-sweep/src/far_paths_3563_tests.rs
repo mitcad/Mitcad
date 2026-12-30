@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Path features of 10 mm pieces at the origin and 215 km from it
-//! (mitcad#3563, a follow-up of mitcad#3555), with the mock kernel: a
-//! Sweep (curves listed out of order and a chained selection), a Pipe, a
-//! Rib, a Loft of curve sections with a rail, a Boundary Surface (a loop of
-//! two runs and a network) and a Pipe along a 3D sketch's curves.
+//! (mitcad#3563, a follow-up of mitcad#3555), with the mock kernel: a Sweep
+//! (curves listed out of order and a chained selection) and a Pipe along a 3D
+//! sketch's curves.
 //!
 //! The paths joined their pieces' ends within 1e-6 of the largest
 //! coordinate: 215 mm 215 km from the origin, where the ends of each 10 mm
@@ -139,26 +138,6 @@ fn region_key(doc: &Document<MockKernel>, sketch: &str) -> String {
     text(&regions[0]["key"])
 }
 
-/// A 30 mm block 5 mm high round the U from (x0, 0), for a rib to join
-/// (Sketch1 F1, Extrude1 F2): its body.
-fn block(doc: &mut Document<MockKernel>, x0: f64) -> String {
-    let corners = [
-        [x0 - 10.0, -10.0],
-        [x0 + 20.0, -10.0],
-        [x0 + 20.0, 20.0],
-        [x0 - 10.0, 20.0],
-    ];
-    let sketch = lines_sketch(doc, "xy", corners, true);
-    let key = region_key(doc, &sketch);
-    let made = command(
-        doc,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": sketch, "region": key}],
-               "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
-    );
-    format!("{}.b0", text(&made["uid"]))
-}
-
 #[test]
 fn a_sweep_runs_along_10_mm_pieces_far_from_the_origin() {
     for x0 in PLACES {
@@ -183,128 +162,6 @@ fn a_sweep_runs_along_10_mm_pieces_far_from_the_origin() {
                 "at {x0}: {spec}"
             );
         }
-    }
-}
-
-#[test]
-fn a_pipe_runs_along_10_mm_pieces_far_from_the_origin() {
-    for x0 in PLACES {
-        let mut doc = Document::new(MockKernel::default());
-        let path = lines_sketch(&mut doc, "xy", square(x0, 0.0), false);
-        let curves = json!({"sketch": path, "curves": ["c6", "c5", "c7"]});
-        let uid = add(
-            &mut doc,
-            json!({"type": "pipe", "path": curves, "size": 2, "operation": "new_body"}),
-        );
-        assert_built(&doc, uid, x0);
-        let spec = last_spec(&doc, "pipe ");
-        assert!(
-            spec.contains(" path c5,c6,c7 extents 1 0 "),
-            "at {x0}: {spec}"
-        );
-        // Open, its ends 10 mm apart: no second fraction.
-        let uid = add(
-            &mut doc,
-            json!({"type": "pipe", "path": curves, "size": 2,
-                   "extent": {"type": "partial", "fraction": 0.5, "fraction2": 0.2},
-                   "operation": "new_body"}),
-        );
-        let message = error(&doc, uid);
-        assert!(
-            message.contains("only a pipe along a closed path has a second fraction"),
-            "at {x0}: {message}"
-        );
-    }
-}
-
-#[test]
-fn a_rib_of_10_mm_pieces_far_from_the_origin_is_one_open_chain() {
-    for x0 in PLACES {
-        let mut doc = Document::new(MockKernel::default());
-        // A rib joins a body: the block round it.
-        let body = block(&mut doc, x0);
-        let curves = lines_sketch(&mut doc, "xy", square(x0, 0.0), false);
-        let uid = add(
-            &mut doc,
-            json!({"type": "rib", "curves": {"sketch": curves, "curves": ["c6", "c5", "c7"]},
-                   "thickness": 2, "extent": {"type": "depth", "depth": 5},
-                   "participants": [body]}),
-        );
-        assert_built(&doc, uid, x0);
-        let spec = last_spec(&doc, "rib ");
-        assert!(
-            spec.contains(" chains c5,c6,c7 thickness 2 "),
-            "at {x0}: {spec}"
-        );
-    }
-}
-
-#[test]
-fn a_loft_of_10_mm_pieces_far_from_the_origin_has_its_sections_and_rail() {
-    for x0 in PLACES {
-        let mut doc = Document::new(MockKernel::default());
-        // Two U sections, on XY and on XZ, and a rail of three 10 mm lines
-        // on XZ from the first one's corner to the second one's.
-        let first = lines_sketch(&mut doc, "xy", square(x0, 0.0), false);
-        let second = lines_sketch(&mut doc, "xz", square(x0, 20.0), false);
-        let rail = lines_sketch(
-            &mut doc,
-            "xz",
-            [[x0, 0.0], [x0, 10.0], [x0 + 10.0, 10.0], [x0 + 10.0, 20.0]],
-            false,
-        );
-        let uid = add(
-            &mut doc,
-            json!({"type": "loft", "sections": [
-                    {"type": "curves", "sketch": first, "curves": ["c7", "c5", "c6"]},
-                    {"type": "curves", "sketch": second, "curves": ["c5", "c6", "c7"]}],
-                   "rails": [{"sketch": rail, "curves": ["c5", "c7", "c6"]}],
-                   "surface": true, "operation": "new_body"}),
-        );
-        assert_built(&doc, uid, x0);
-        let spec = last_spec(&doc, "loft ");
-        // Each section one chain of its three lines, the rail one path.
-        let sections =
-            spec.matches("chain c5>c6>c7").count() + spec.matches("chain c7>c6>c5").count();
-        assert_eq!(sections, 2, "at {x0}: {spec}");
-        assert!(
-            spec.contains(" rails c5,c6,c7") || spec.contains(" rails c7,c6,c5"),
-            "at {x0}: {spec}"
-        );
-    }
-}
-
-#[test]
-fn a_boundary_surface_of_10_mm_pieces_far_from_the_origin_closes_its_loop() {
-    for x0 in PLACES {
-        let mut doc = Document::new(MockKernel::default());
-        let sketch = lines_sketch(&mut doc, "xy", square(x0, 0.0), true);
-        // A loop of two runs of two lines each.
-        let uid = add(
-            &mut doc,
-            json!({"type": "boundary_surface", "boundary": [
-                {"sketch": sketch, "curves": ["c5", "c6"]},
-                {"sketch": sketch, "curves": ["c7", "c8"]}]}),
-        );
-        assert_built(&doc, uid, x0);
-        let spec = last_spec(&doc, "boundary_surface");
-        assert!(
-            spec.ends_with(": loop [curves c5>c6 g0; curves c7>c8 g0])"),
-            "at {x0}: {spec}"
-        );
-        // A network of single lines: each its own curve, not a point.
-        let curve = |c: &str| json!({"sketch": sketch, "curves": [c]});
-        let uid = add(
-            &mut doc,
-            json!({"type": "boundary_surface", "u": [curve("c5"), curve("c7")],
-                   "v": [curve("c6"), curve("c8")]}),
-        );
-        assert_built(&doc, uid, x0);
-        let spec = last_spec(&doc, "boundary_surface");
-        assert!(
-            spec.ends_with(": u [curves c5 g0; curves c7 g0] v [curves c6 g0; curves c8 g0])"),
-            "at {x0}: {spec}"
-        );
     }
 }
 

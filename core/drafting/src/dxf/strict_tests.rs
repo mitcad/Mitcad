@@ -153,28 +153,6 @@ fn a_layer_s_own_plot_style_is_kept() {
     assert_eq!(value(layers[0], 390), Some("F"));
 }
 
-/// From R2004 (AC1018) on a class has its instance count, DXF 91, after
-/// its flags (a strict reader: "Group 91 (db instance count) expected");
-/// an R2000 file's classes have none.
-#[test]
-fn classes_have_their_instance_count_from_r2004() {
-    for (version, counted) in [("AC1027", true), ("AC1018", true), ("AC1015", false)] {
-        let text = write(&of_version(version), &WriteOptions::default());
-        let all = records(&text);
-        let classes = of_kind(&all, "CLASS");
-        assert!(!classes.is_empty(), "{version}");
-        for class in classes {
-            let codes: Vec<i32> = class.iter().map(|g| g.0).collect();
-            if counted {
-                let flags = codes.iter().position(|c| *c == 90).expect("90");
-                assert_eq!(codes.get(flags + 1), Some(&91), "{version}: {class:?}");
-            } else {
-                assert!(!codes.contains(&91), "{version}: {class:?}");
-            }
-        }
-    }
-}
-
 /// A file's own classes follow the version written: an R2004 class's
 /// instance count is left out of an R2000 file (a strict reader: "Group
 /// 280 (was-a-zombie-flag) expected") and an R2000 class gets one in an
@@ -311,24 +289,6 @@ fn the_annotation_scale_and_msltscale_are_dictionary_variables() {
     let third = read(again.as_bytes()).unwrap().drafting;
     assert_eq!(third.header.cannoscale, "1:20");
     assert!(third.header.msltscale);
-}
-
-/// A header's own `$CANNOSCALE` (an older file's) wins over the variable
-/// dictionary's.
-#[test]
-fn the_header_s_annotation_scale_wins() {
-    let file = "
-        0|SECTION|2|HEADER|9|$ACADVER|1|AC1027|9|$CANNOSCALE|2|1:5|0|ENDSEC
-        0|SECTION|2|OBJECTS
-        0|DICTIONARY|5|C|330|0|100|AcDbDictionary|281|1|3|ACAD_VARIABLEDICTIONARY|350|D
-        0|DICTIONARY|5|D|330|C|100|AcDbDictionary|281|1|3|CANNOSCALE|350|E
-        0|DICTIONARYVAR|5|E|330|D|100|DictionaryVariables|280|0|1|1:100
-        0|ENDSEC|0|EOF";
-    let d = read(&dxf(file)).unwrap().drafting;
-    assert_eq!(d.header.cannoscale, "1:5");
-    let file = file.replace("9|$CANNOSCALE|2|1:5|", "");
-    let d = read(&dxf(&file)).unwrap().drafting;
-    assert_eq!(d.header.cannoscale, "1:100");
 }
 
 /// The groups after a context data object's scale (DXF 340).

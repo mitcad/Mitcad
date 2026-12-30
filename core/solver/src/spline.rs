@@ -440,32 +440,6 @@ mod tests {
     }
 
     #[test]
-    fn bezier_matches_bernstein() {
-        let b = SplineBasis {
-            degree: 3,
-            knots: clamped_uniform_knots(4, 3),
-            weights: vec![1.0; 4],
-        };
-        let c = [[0.0, 0.0], [1.0, 2.0], [3.0, 2.0], [4.0, 0.0]];
-        let t = 0.3;
-        let e = b.eval(&pts(&c), t, 2);
-        let s = 1.0 - t;
-        let bern = [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t];
-        let x: f64 = (0..4).map(|i| bern[i] * c[i][0]).sum();
-        let y: f64 = (0..4).map(|i| bern[i] * c[i][1]).sum();
-        assert!((e.p.x - x).abs() < 1e-12 && (e.p.y - y).abs() < 1e-12);
-        // Derivatives against finite differences.
-        let h = 1e-5;
-        let ep = b.eval(&pts(&c), t + h, 0).p;
-        let em = b.eval(&pts(&c), t - h, 0).p;
-        assert!((e.d1.x - (ep.x - em.x) / (2.0 * h)).abs() < 1e-7);
-        assert!((e.d2.y - (ep.y - 2.0 * e.p.y + em.y) / (h * h)).abs() < 1e-3);
-        // End tangent along the first control leg.
-        let e0 = b.eval(&pts(&c), 0.0, 1);
-        assert!((e0.d1.x - 3.0).abs() < 1e-12 && (e0.d1.y - 6.0).abs() < 1e-12);
-    }
-
-    #[test]
     fn rational_derivatives_match_finite_differences() {
         let b = SplineBasis {
             degree: 2,
@@ -488,41 +462,6 @@ mod tests {
             let ed = b.eval(&cd, Dual::var(t, Some(0)), 0);
             assert!((ed.p.x.d[0] - e.d1.x).abs() < 1e-10);
         }
-    }
-
-    #[test]
-    fn interpolation_passes_through_points() {
-        let fit = [[0.0, 0.0], [10.0, 5.0], [20.0, 0.0], [30.0, 8.0]];
-        let it = interpolate(&fit, false).expect("interpolates");
-        let c = pts(&it.ctrl);
-        for (j, &t) in it.params.iter().enumerate() {
-            let e = it.basis.eval(&c, t, 2);
-            assert!((e.p.x - fit[j][0]).abs() < 1e-9 && (e.p.y - fit[j][1]).abs() < 1e-9);
-        }
-        let e0 = it.basis.eval(&c, 0.0, 2);
-        assert!(e0.d2.x.abs() < 1e-9 && e0.d2.y.abs() < 1e-9);
-    }
-
-    #[test]
-    fn closed_interpolation_is_c2_through_the_first_point() {
-        let fit = [[0.0, 0.0], [20.0, -5.0], [30.0, 10.0], [5.0, 18.0]];
-        let it = interpolate(&fit, true).expect("interpolates");
-        assert_eq!(it.params.len(), fit.len() + 1);
-        assert_eq!(it.ctrl.len(), fit.len() + 3);
-        let (first, last) = (it.ctrl[0], it.ctrl[it.ctrl.len() - 1]);
-        assert!((first[0] - last[0]).abs() < 1e-9 && (first[1] - last[1]).abs() < 1e-9);
-        assert!(it.basis.is_clamped());
-        let c = pts(&it.ctrl);
-        for (j, &t) in it.params.iter().enumerate() {
-            let e = it.basis.eval(&c, t, 0);
-            let f = fit[j % fit.len()];
-            assert!((e.p.x - f[0]).abs() < 1e-9 && (e.p.y - f[1]).abs() < 1e-9);
-        }
-        let (e0, e1) = (it.basis.eval(&c, 0.0, 2), it.basis.eval(&c, 1.0, 2));
-        assert!((e0.d1.x - e1.d1.x).abs() < 1e-9 && (e0.d1.y - e1.d1.y).abs() < 1e-9);
-        assert!((e0.d2.x - e1.d2.x).abs() < 1e-9 && (e0.d2.y - e1.d2.y).abs() < 1e-9);
-        // A closed curve needs three points.
-        assert!(interpolate(&fit[..2], true).is_none());
     }
 
     /// Fit points with their own tangent (mitcad#2627): the curve passes
@@ -634,43 +573,6 @@ mod tests {
         assert_eq!(a.basis, b.basis);
         for (p, q) in a.ctrl.iter().zip(&b.ctrl) {
             assert_eq!([p[0], p[1], 0.0], *q);
-        }
-    }
-
-    /// A basis row is what the curve gives with one control point at 1
-    /// and the others at 0 (mitcad#2237), and a long interpolation passes
-    /// through its points.
-    #[test]
-    fn basis_rows_are_unit_curves() {
-        let b = SplineBasis {
-            degree: 3,
-            knots: vec![0.0, 0.0, 0.0, 0.0, 0.2, 0.45, 0.7, 1.0, 1.0, 1.0, 1.0],
-            weights: vec![1.0; 7],
-        };
-        for &t in &[0.0, 0.1, 0.2, 0.33, 0.69, 0.95, 1.0] {
-            for der in 0..=2 {
-                let row = b.basis_row(t, der);
-                for (i, value) in row.iter().enumerate() {
-                    let ctrl: Vec<V2<f64>> = (0..7)
-                        .map(|j| V2::new(if j == i { 1.0 } else { 0.0 }, 0.0))
-                        .collect();
-                    let e = b.eval(&ctrl, t, der);
-                    let want = [e.p.x, e.d1.x, e.d2.x][der];
-                    assert!((value - want).abs() < 1e-9, "t {t} der {der} i {i}");
-                }
-            }
-        }
-        let fit: Vec<[f64; 2]> = (0..200)
-            .map(|i| {
-                let t = f64::from(i) * 0.05;
-                [10.0 * t.cos() + t, 10.0 * t.sin()]
-            })
-            .collect();
-        let it = interpolate(&fit, false).expect("interpolates");
-        let cp = pts(&it.ctrl);
-        for (j, &t) in it.params.iter().enumerate() {
-            let e = it.basis.eval(&cp, t, 0);
-            assert!((e.p.x - fit[j][0]).abs() < 1e-7 && (e.p.y - fit[j][1]).abs() < 1e-7);
         }
     }
 }

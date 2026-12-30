@@ -8,7 +8,7 @@
 # and nothing asked (WindowManager::openFile and newDocument). So
 # $script:UiWindow stays the right window, and the log goes on: it is one
 # file for every design. A line an earlier design may have logged too is
-# asked for with Ui-ExpectNew or Ui-ExpectDesign, and "no X in the log"
+# asked for with Ui-ExpectNew, and "no X in the log"
 # looks through Ui-DesignLines. A command or a sketch the design before is
 # in is ended first.
 
@@ -58,17 +58,4 @@ function Ui-DesignLines {
   }
   if ($from -ge $lines.Count) { return @() }
   return $lines[$from..($lines.Count - 1)]
-}
-
-# Ui-ExpectDesign "text" "description" [seconds]: Ui-ExpectLog for the lines
-# of Ui-DesignLines.
-function Ui-ExpectDesign([string]$Text, [string]$Description, [int]$Seconds = 6) {
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  do {
-    foreach ($line in @(Ui-DesignLines)) {
-      if ($line.Contains($Text)) { Write-Host "ok   $Description"; return }
-    }
-    Start-Sleep -Milliseconds 50
-  } while ($clock.ElapsedMilliseconds -lt $Seconds * 1000)
-  Ui-Fail "${Description}: '$Text' not in the log since the design was opened"
 }

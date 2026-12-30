@@ -48,7 +48,10 @@ boolean's result (2284). The face merge's speed-ups are 0006 in
   integrated about (mitcad#2284). Joints and ribbons are halved until their
   parts agree: where a rounding ends on a face it touches, its surface runs
   to its last row as a square root, and no fixed number of points measures
-  a joint there (mitcad#6854).
+  a joint there (mitcad#6854). The edges themselves are integrated in parts
+  between the surface's knots by [7339](opencascade-patch-tests.md#7339);
+  faces on offset and swept surfaces, along both parameters, by
+  [7422](opencascade-patch-tests.md#7422).
 - **2384** puts a walking intersection line's end on a surface's boundary
   within a room that grows with a parameter range longer than a full turn:
   the section of a loft's side parametrized by arc length with its mirror

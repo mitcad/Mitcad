@@ -24,7 +24,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-surface-extrude-arrows-network-edges.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-surface-extrude-arrows-network-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 # Sketch1 (F1): a 60 x 40 rectangle; Sketch2 (F2): the spline of the
@@ -42,7 +42,7 @@ EOF
 
 # screen dx dy dz: the way the view shows the direction (dx, dy, dz), from
 # the newest camera line: "x y", x to the right and y down on the screen
-# (unit), as tools/ui-handle-step-test.sh works it out.
+# (unit).
 screen() {
   local camera
   camera=$(grep -o 'Camera direction [-0-9.]* [-0-9.]* [-0-9.]* up [-0-9.]* [-0-9.]* [-0-9.]*' "$UI_LOG" | tail -1)
@@ -61,8 +61,7 @@ screen() {
 
 # drag_along key pixels: drags Surface Extrude's arrow `key` (distance,
 # distance.0, distance2, ...) along the way the view shows it by `pixels`,
-# away from its start (the value grows), as tools/ui-handle-step-test.sh
-# does.
+# away from its start (the value grows).
 drag_along() {
   local way ux uy fx fy dx dy sx sy i
   way=$(grep -F "Arrow direction Surface Extrude $1: " "$UI_LOG" | tail -1 | sed 's/.*: //' | tr ',' ' ')

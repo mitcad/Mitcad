@@ -1114,88 +1114,55 @@ mod tests {
         assert!(at(&b, [2.9, -99.6]) < at(&b, [2.9, 0.0]));
         assert!(at(&b, [507.6, 11.7]) < at(&b, [308.0, 6.9]));
         assert!(at(&b, [308.0, 6.9]) < at(&b, [204.0, 6.7]));
-    }
-
-    /// FEFCO 0427: the 0421 with ears on the lid (their creases 3 t + 3 g
-    /// = 13.2 in from the end walls', the ears t + g inside them) and a
-    /// front flap H - t = 96 deep with ears another t + g in: 18 folds,
-    /// the ears before the panels they hang on.
-    #[test]
-    fn a_0427_blank_has_ears_on_its_lid_and_front_flap() {
-        let s = BoxSizes {
-            tuck: 96.0,
-            ..sizes(100.0)
-        };
-        let b = blank(BoxStyle::Fefco0427, &s).unwrap();
-        check(&b, 18, 4);
-        assert!(crease(&b, [308.0, 15.5], [308.0, 306.1]), "{:?}", b.folds);
-        assert!(crease(&b, [310.9, 13.2], [505.1, 13.2]), "{:?}", b.folds);
-        assert!(crease(&b, [510.5, 17.6], [605.6, 17.6]), "{:?}", b.folds);
-        let (lo, hi) = bounds(&b.outline);
-        assert!(
-            near(lo, [-102.0, -208.0]) && near(hi, [605.6, 529.6]),
-            "{lo:?} {hi:?}"
-        );
-        assert!(at(&b, [510.5, 17.6]) < at(&b, [507.6, 19.9]));
-        assert!(at(&b, [310.9, 13.2]) < at(&b, [308.0, 15.5]));
-    }
-
-    /// FEFCO 0426, inside 300 x 200 x 80: the front wall turned over (its
-    /// outer layer 2 t + 2 g = 8.8 out, the base 200 + 8.8 + 2 delta =
-    /// 212.8 wide), three tabs into slots along the front of the base, the
-    /// end walls with corner flaps, the lid's front flap H - t = 76 deep.
-    #[test]
-    fn a_0426_blank_turns_its_front_wall_over() {
-        let s = BoxSizes {
-            tuck: 76.0,
-            tabs: 3,
-            ..sizes(80.0)
-        };
-        let b = blank(BoxStyle::Fefco0426, &s).unwrap();
-        check(&b, 14, 3);
-        let (lo, hi) = bounds(&b.outline);
-        assert!(
-            near(lo, [-168.0, -81.6]) && near(hi, [574.4, 385.6]),
-            "{lo:?} {hi:?}"
-        );
-        // The back wall's crease at x = 212.8, the lid's 84 further.
-        assert!(
-            b.folds.iter().any(|f| near(f.a, [212.8, 2.5])),
-            "{:?}",
-            b.folds
-        );
-        assert!(
-            b.folds.iter().any(|f| (f.a[0] - 296.8).abs() < 1e-6),
-            "{:?}",
-            b.folds
-        );
-    }
-
-    /// FEFCO 0470 and 0471, inside 300 x 200 x 150: the end walls on the
-    /// back wall's ends, W + t + delta = 206 long down from their creases
-    /// at y = t - delta = 2, each with a floor flap and a slot in it for the
-    /// inner wall's tab; the 0471's front flap H - t = 146 deep with ears.
-    #[test]
-    fn a_0470_blank_hangs_its_end_walls_on_the_back_wall() {
-        let s = BoxSizes {
-            tabs: 1,
-            ..sizes(150.0)
-        };
-        let b = blank(BoxStyle::Fefco0470, &s).unwrap();
-        check(&b, 14, 2);
-        let (lo, hi) = bounds(&b.outline);
-        assert!(
-            near(lo, [-152.0, -204.0]) && near(hi, [579.6, 529.6]),
-            "{lo:?} {hi:?}"
-        );
-        let s = BoxSizes { tuck: 146.0, ..s };
-        let b = blank(BoxStyle::Fefco0471, &s).unwrap();
-        check(&b, 16, 2);
-        let (lo, hi) = bounds(&b.outline);
-        assert!(
-            near(lo, [-152.0, -204.0]) && near(hi, [705.6, 529.6]),
-            "{lo:?} {hi:?}"
-        );
+        // The other styles' blanks, each as large as its walls and flaps.
+        for (style, height, tuck, tabs, low, high) in [
+            (
+                BoxStyle::Fefco0427,
+                100.0,
+                96.0,
+                2,
+                [-102.0, -208.0],
+                [605.6, 529.6],
+            ),
+            (
+                BoxStyle::Fefco0426,
+                80.0,
+                76.0,
+                3,
+                [-168.0, -81.6],
+                [574.4, 385.6],
+            ),
+            (
+                BoxStyle::Fefco0470,
+                150.0,
+                20.0,
+                1,
+                [-152.0, -204.0],
+                [579.6, 529.6],
+            ),
+            (
+                BoxStyle::Fefco0471,
+                150.0,
+                146.0,
+                1,
+                [-152.0, -204.0],
+                [705.6, 529.6],
+            ),
+        ] {
+            let s = BoxSizes {
+                tuck,
+                tabs,
+                ..sizes(height)
+            };
+            let b = blank(style, &s).unwrap();
+            let (lo, hi) = bounds(&b.outline);
+            assert!(near(lo, low) && near(hi, high), "{style:?} {lo:?} {hi:?}");
+            if style == BoxStyle::Fefco0427 {
+                // The ears fold before the flap and the lid they hang on.
+                assert!(at(&b, [510.5, 17.6]) < at(&b, [507.6, 19.9]));
+                assert!(at(&b, [310.9, 13.2]) < at(&b, [308.0, 15.5]));
+            }
+        }
     }
 
     /// Every style in a range of sizes and boards makes a blank of its

@@ -22,6 +22,7 @@ import zipfile
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_macos_lock import headless_executable, run_gui
+from ui_own_folders import own_folders
 
 
 def main():
@@ -62,6 +63,7 @@ def run(app, cli, stub, out, path, docked_cli_only):
                 for variable in ("MITCAD_SETTINGS_DIR", "MITCAD_AUTOSAVE_DIR", "MITCAD_PROJECTS_DIR",
                                  "MITCAD_THUMBNAIL_DIR", "MITCAD_CRASH_DIR", "MITCAD_MCP_DISCOVERY_DIR"):
                     env[variable] = str(work / variable.lower())
+                own_folders(env, work, out)
                 home = work / "codex user's settings"
                 home.mkdir()
                 original = "# Keep the user's comment\nmodel = 'unchanged'\n"

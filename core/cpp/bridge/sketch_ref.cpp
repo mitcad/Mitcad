@@ -7,6 +7,10 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
+
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/sketch_ref.hpp"
 // Curves of free edges (mitcad#2395).
@@ -63,6 +67,47 @@ ModelCurve convert(const geometry::ModelCurve& c) {
     out.knots.push_back(k);
   }
   return out;
+}
+
+gp_Pnt point(const std::array<double, 3>& p) { return {p[0], p[1], p[2]}; }
+
+gp_Dir direction(const std::array<double, 3>& d) { return {d[0], d[1], d[2]}; }
+
+// The inverse of convert.
+geometry::ModelCurve curve_of(const ModelCurve& c) {
+  geometry::ModelCurve out;
+  switch (c.kind) {
+  case ModelCurveKind::Point:
+    out.kind = geometry::ModelCurveKind::Point;
+    out.start = point(c.start);
+    return out;
+  case ModelCurveKind::Line:
+    out.kind = geometry::ModelCurveKind::Line;
+    out.start = point(c.start);
+    out.end = point(c.end);
+    return out;
+  case ModelCurveKind::Conic:
+    out.kind = geometry::ModelCurveKind::Conic;
+    out.center = point(c.center);
+    out.normal = direction(c.normal);
+    out.x_axis = direction(c.x_axis);
+    out.major = c.major;
+    out.minor = c.minor;
+    out.first = c.first;
+    out.last = c.last;
+    out.closed = c.closed;
+    return out;
+  case ModelCurveKind::BSpline:
+    out.kind = geometry::ModelCurveKind::BSpline;
+    out.degree = static_cast<int>(c.degree);
+    for (std::size_t i = 0; i + 2 < c.poles.size(); i += 3) {
+      out.poles.emplace_back(c.poles[i], c.poles[i + 1], c.poles[i + 2]);
+    }
+    out.weights.assign(c.weights.begin(), c.weights.end());
+    out.knots.assign(c.knots.begin(), c.knots.end());
+    return out;
+  }
+  throw std::invalid_argument("a curve of an unknown kind");
 }
 
 } // namespace
@@ -156,6 +201,19 @@ rust::Vec<SectionPiece> opening_curves(const geometry::Shape& shape, std::int32_
       piece.faces.push_back(rust::String(c.face));
     }
     result.push_back(std::move(piece));
+  }
+  return result;
+}
+
+rust::Vec<ModelCurve> recognised_curves(rust::Slice<const ModelCurve> curves) {
+  std::vector<geometry::ModelCurve> stored;
+  stored.reserve(curves.size());
+  for (const ModelCurve& c : curves) {
+    stored.push_back(curve_of(c));
+  }
+  rust::Vec<ModelCurve> result;
+  for (const geometry::ModelCurve& c : geometry::recognised_curves(stored)) {
+    result.push_back(convert(c));
   }
   return result;
 }

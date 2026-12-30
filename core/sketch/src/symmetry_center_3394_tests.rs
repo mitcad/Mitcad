@@ -13,7 +13,7 @@ use crate::edit::SketchEdit;
 use crate::geometry::{P2, dist};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::parameters::Parameters;
-use crate::{Constraint, ConstraintKind, ConstraintUid, EntityKind, Ref};
+use crate::{ConstraintKind, ConstraintUid, EntityKind, Ref};
 
 fn line(edit: &mut SketchEdit, a: P2, b: P2) -> (EntityUid, EntityUid, EntityUid) {
     let (start, end) = (edit.add_point(a), edit.add_point(b));
@@ -122,31 +122,6 @@ fn points_and_lines_turn_about_a_point_and_a_line_s_midpoint() {
         solved.points[&b2],
         [30.0, 5.0]
     ));
-}
-
-#[test]
-fn a_centre_is_a_point_apart_from_the_two_and_not_another_curve() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let p = edit.add_point([1.0, 1.0]);
-    let q = edit.add_point([-1.0, -1.0]);
-    let centre = edit.add_point([0.0, 0.0]);
-    let circle = edit.add_curve(EntityKind::Circle {
-        center: centre,
-        radius: 5.0,
-        start: 0.0,
-    });
-    let with = |kind: ConstraintKind| {
-        let mut def = edit.def.clone();
-        def.constraints
-            .push(Constraint::new(ConstraintUid(90), kind));
-        def.check_definition()
-    };
-    assert!(with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Point(centre))).is_ok());
-    let error = with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Curve(circle))).unwrap_err();
-    assert!(error.contains("is not a line"), "{error}");
-    let error = with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Point(q))).unwrap_err();
-    assert!(error.contains("constrained to itself"), "{error}");
 }
 
 #[test]

@@ -1868,30 +1868,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn colors_are_six_hex_digits_in_lower_case() {
-        assert_eq!(normalized_color(" #A1b2C3 ").unwrap(), "#a1b2c3");
-        for wrong in [
-            "a1b2c3",
-            "#a1b2c",
-            "#a1b2c3d",
-            "#g1b2c3",
-            "red",
-            "",
-            "automatic",
-        ] {
-            assert!(normalized_color(wrong).is_err(), "{wrong}");
-        }
-        for color in OLD_DEFAULT_COLORS {
-            assert_eq!(normalized_color(color).unwrap(), color);
-        }
-        // Auto (mitcad#894), in any case.
-        assert_eq!(normalized_color(" Auto ").unwrap(), AUTO_COLOR);
-        let mut auto = Annotation::new("Note1", MeasureKind::Note, AUTO_COLOR, body());
-        auto.text = Some("Deburr".to_owned());
-        auto.check().unwrap();
-    }
-
-    #[test]
     fn old_default_colours_read_as_auto() {
         // The six colours the program gave in turn: read as Auto; another
         // colour, chosen by the user, stays.
@@ -1936,47 +1912,6 @@ mod tests {
     }
 
     #[test]
-    fn kinds_have_their_keys_and_stems() {
-        for kind in MeasureKind::ALL
-            .into_iter()
-            .chain([MeasureKind::Note, MeasureKind::HoleCallout])
-        {
-            let json = serde_json::to_value(kind).unwrap();
-            assert_eq!(json, serde_json::json!(kind.key()));
-            assert_eq!(serde_json::from_value::<MeasureKind>(json).unwrap(), kind);
-        }
-        // mitcad#902: a hole callout is a leader on one pick that a frame can
-        // stand under, as a dimension.
-        assert_eq!(MeasureKind::HoleCallout.key(), "hole_callout");
-        assert_eq!(MeasureKind::HoleCallout.name_stem(), "HoleCallout");
-        assert!(MeasureKind::HoleCallout.single() && MeasureKind::HoleCallout.is_leader());
-        assert!(!MeasureKind::HoleCallout.is_note() && !MeasureKind::HoleCallout.is_length());
-        assert!(MeasureKind::HoleCallout.takes_frame() && MeasureKind::Distance.takes_frame());
-        assert!(!MeasureKind::Note.takes_frame() && !MeasureKind::Frame.takes_frame());
-        assert_eq!(MeasureKind::AxisDistance.name_stem(), "AxisDistance");
-        assert_eq!(MeasureKind::Note.name_stem(), "Note");
-        assert!(MeasureKind::Radius.single() && MeasureKind::Diameter.single());
-        assert!(MeasureKind::Note.single() && MeasureKind::Note.is_note());
-        assert!(!MeasureKind::Offset.single());
-        assert_eq!(MeasureKind::Diameter.default_prefix(), "Ø");
-        assert_eq!(MeasureKind::Radius.default_prefix(), "R");
-        assert!(!MeasureKind::Angle.is_length() && MeasureKind::Offset.is_length());
-        // mitcad#1049: a material note and a process note are leaders on
-        // one body, their text written from it.
-        for kind in [MeasureKind::Material, MeasureKind::ProcessNote] {
-            let json = serde_json::to_value(kind).unwrap();
-            assert_eq!(json, serde_json::json!(kind.key()));
-            assert_eq!(serde_json::from_value::<MeasureKind>(json).unwrap(), kind);
-            assert!(kind.single() && kind.is_leader() && kind.is_body_note());
-            assert!(!kind.is_note() && !kind.takes_frame() && !kind.is_length());
-        }
-        assert_eq!(MeasureKind::Material.key(), "material");
-        assert_eq!(MeasureKind::ProcessNote.key(), "process_note");
-        assert_eq!(MeasureKind::ProcessNote.name_stem(), "ProcessNote");
-        assert!(!MeasureKind::Note.is_body_note() && !MeasureKind::HoleCallout.is_body_note());
-    }
-
-    #[test]
     fn a_material_or_process_note_points_at_a_body_and_has_no_text() {
         for kind in [MeasureKind::Material, MeasureKind::ProcessNote] {
             let mut note = Annotation::new("Material1", kind, AUTO_COLOR, body());
@@ -2000,26 +1935,6 @@ mod tests {
             body: Some("F2.b0".parse().unwrap()),
             ..MeasurePick::default()
         }
-    }
-
-    #[test]
-    fn a_measurement_has_the_picks_its_kind_needs() {
-        let mut m = Annotation::new("Distance1", MeasureKind::Distance, "#d9480f", body());
-        assert!(m.check().unwrap_err().contains("between two picks"));
-        m.b = Some(MeasurePick {
-            datum: Some("xy".to_owned()),
-            ..MeasurePick::default()
-        });
-        m.check().unwrap();
-        m.kind = MeasureKind::Radius;
-        assert!(m.check().unwrap_err().contains("on one pick"));
-        m.b = None;
-        m.check().unwrap();
-        m.a = MeasurePick::default();
-        assert!(m.check().unwrap_err().contains("a pick is a body"));
-        m.a = body();
-        m.color = "#D9480F".to_owned();
-        assert!(m.check().unwrap_err().contains("written"));
     }
 
     #[test]

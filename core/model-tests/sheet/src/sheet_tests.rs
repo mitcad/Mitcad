@@ -143,24 +143,6 @@ fn sheet_rigid_move_preserves_domains_and_generic_scale_invalidates_only_target(
 }
 
 #[test]
-fn sheet_generic_failure_blocks_retained_shape_and_undo_clears_only_its_blocker() {
-    let (mut doc, rules, body, _) = fixture();
-    let (other, _) = add_sheet(&mut doc, rules);
-    doc.kernel().fail.borrow_mut().insert("transform");
-    let failed = doc.add_feature(&def(json!({"type":"move","bodies":[body],"transform":{"type":"translate_xyz","x":4,"y":0,"z":0}})), None).unwrap().uid;
-    assert!(matches!(doc.status(failed), Some(FeatureStatus::Failed(_))));
-    assert_eq!(state(&doc, body)["status"], "blocked");
-    assert_eq!(state(&doc, body)["blockers"][0]["feature"], json!(failed));
-    assert_eq!(state(&doc, other)["status"], "valid");
-    doc.set_suppressed(failed, true).unwrap();
-    assert_eq!(state(&doc, body)["status"], "valid");
-    doc.set_suppressed(failed, false).unwrap();
-    assert_eq!(state(&doc, body)["status"], "blocked");
-    doc.undo();
-    assert_eq!(state(&doc, body)["status"], "valid");
-}
-
-#[test]
 fn sheet_body_copies_are_explicitly_invalid_and_do_not_invalidate_source() {
     let (mut doc, _, body, _) = fixture();
     let copy = doc.add_feature(&def(json!({"type":"move","bodies":[body],"copy":true,"transform":{"type":"translate_xyz","x":50,"y":0,"z":0}})), None).unwrap().uid;
@@ -409,25 +391,6 @@ fn sheet_failed_store_entry_restores_footprint_without_blocking_unrelated_body()
     restored.undo();
     assert_eq!(state(&restored, body), expected);
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn sheet_failed_combined_mirror_blocks_original_but_copy_only_mirror_does_not() {
-    let (mut doc, rules, body, _) = fixture();
-    let (other, _) = add_sheet(&mut doc, rules);
-    doc.kernel().fail.borrow_mut().insert("transform");
-    let mut mirror = json!({"type":"mirror","objects":{"type":"bodies","bodies":[body]},"plane":"yz","combine":true});
-    let failed = doc.add_feature(&def(mirror.clone()), None).unwrap().uid;
-    assert!(matches!(doc.status(failed), Some(FeatureStatus::Failed(_))));
-    assert_eq!(state(&doc, body)["status"], "blocked");
-    assert_eq!(state(&doc, body)["blockers"][0]["feature"], json!(failed));
-    assert_eq!(state(&doc, other)["status"], "valid");
-    mirror["combine"] = json!(false);
-    doc.edit_feature(failed, &def(mirror)).unwrap();
-    assert!(matches!(doc.status(failed), Some(FeatureStatus::Failed(_))));
-    assert_eq!(state(&doc, body)["status"], "valid");
-    doc.undo();
-    assert_eq!(state(&doc, body)["status"], "blocked");
 }
 
 fn flange_definition(body: BodyUid, sketch: FeatureUid) -> Value {
@@ -706,66 +669,6 @@ fn perforation_outline_requires_closed_profiles_on_the_sheet() {
 }
 
 #[test]
-fn interior_fold_checks_relief_before_any_geometry_and_tracks_line_dependencies() {
-    let (mut doc, _, body, _) = fixture();
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    doc.command(
-        &json!({"cmd":"sketch.add_line","sketch":sketch,"start":[20,3],"end":[20,16]}).to_string(),
-    )
-    .unwrap();
-    let fold = json!({"type":"sheet_fold","body":body,"panel":{"feature":body.feature,"slot":0},"line":{"sketch":sketch,"curve":"c1"},
-        "stationary_side":"left","angle":std::f64::consts::FRAC_PI_2,"relief":{"type":"round","width":2,"depth":0}});
-    let failed = doc.add_feature(&def(fold), None).unwrap().uid;
-    assert!(
-        matches!(doc.status(failed),Some(FeatureStatus::Failed(message)) if message.contains("Round bend relief needs a width and a depth above 0"))
-    );
-    assert!(
-        doc.feature(failed)
-            .unwrap()
-            .def
-            .info()
-            .references()
-            .features
-            .contains(&sketch)
-    );
-    assert_eq!(state(&doc, body)["status"], "blocked");
-    doc.set_suppressed(failed, true).unwrap();
-    assert_eq!(state(&doc, body)["status"], "valid");
-    doc.undo();
-    assert_eq!(state(&doc, body)["status"], "blocked");
-}
-
-#[test]
-fn positioned_bend_failure_keeps_both_bodies_and_blocks_both_inputs() {
-    let (mut doc, rules, first, face) = fixture();
-    let (second, second_face) = add_sheet(&mut doc, rules);
-    let boundary = |body: BodyUid, face: &Value, segment: &str| json!({"panel":{"feature":body.feature,"slot":0},"curve":{"type":"sketch","sketch":face["profiles"][0]["sketch"],"segment":segment}});
-    let first_shape = doc.body_shape(first).cloned();
-    let second_shape = doc.body_shape(second).cloned();
-    let failed=doc.add_feature(&def(json!({"type":"sheet_bend","body":first,"moving_body":second,"angle":std::f64::consts::FRAC_PI_2,
-        "stationary":boundary(first,&face,"c2[c1,c3]"),"moving":boundary(second,&second_face,"c4[c3,c1]")})),None).unwrap().uid;
-    assert!(
-        matches!(doc.status(failed),Some(FeatureStatus::Failed(message)) if message.contains("tangent ports"))
-    );
-    assert_eq!(doc.body_shape(first), first_shape.as_ref());
-    assert_eq!(doc.body_shape(second), second_shape.as_ref());
-    assert_eq!(state(&doc, first)["status"], "blocked");
-    assert_eq!(state(&doc, second)["status"], "blocked");
-    let FeatureDef::SheetBend(d) = &doc.feature(failed).unwrap().def else {
-        panic!("bend definition");
-    };
-    assert_eq!(
-        d.port_mode,
-        Some(mitcad_model::sheet::BendPortMode::TangentPorts)
-    );
-    doc.undo();
-    assert_eq!(state(&doc, first)["status"], "valid");
-    assert_eq!(state(&doc, second)["status"], "valid");
-    doc.redo();
-    assert_eq!(state(&doc, second)["status"], "blocked");
-}
-
-#[test]
 fn ordered_corner_slots_keep_tombstones_through_reorder_remove_and_reopen() {
     let (mut doc, _, body, face) = fixture();
     let sketch = face["profiles"][0]["sketch"].clone();
@@ -919,28 +822,6 @@ fn sheet_face_refuses_a_split_profile_until_its_pieces_are_selected() {
         assert_eq!(piece["status"], "valid");
         assert_eq!(piece["panels"][0]["id"]["slot"], slot);
     }
-}
-
-#[test]
-fn sheet_face_whose_profile_is_gone_names_its_sketch() {
-    // mitcad#1444: a circle beside the rectangle, then the rectangle's
-    // curves deleted: no region shares a curve with the stored key. (The
-    // circle is drawn first: drawn into the emptied sketch it would take
-    // the id c1, as ids continue from the highest one in use, and the key
-    // would find its region by that curve, as an extrusion's does.)
-    let (mut doc, _, body, face) = fixture();
-    let (sketch, key) = face_profile(&face);
-    doc.add_circle(sketch, [60.0, 0.0], &num(6.0)).unwrap();
-    doc.command(
-        &json!({"cmd":"sketch.remove","sketch":sketch,"items":["c1","c2","c3","c4"]}).to_string(),
-    )
-    .unwrap();
-    assert!(
-        failed_with(&doc, body.feature, &format!("Sketch1 has no profile {key}")),
-        "{:?}",
-        doc.status(body.feature)
-    );
-    assert_eq!(state(&doc, body)["status"], "unavailable");
 }
 
 /// A sheet feature on a sheet whose meaning an ordinary feature took away

@@ -8,14 +8,17 @@
 //! are now, and the path. A study names its bodies with their paths, and
 //! with a path each what its loads point along, what the axes of its supports
 //! and loads are taken from, a liquid's surface, a load's
-//! area, a coordinate system, a bolt's body and an obstacle. One without a
+//! area, a coordinate system, a bolt's body, an obstacle, a heated body and
+//! the face of a fan or a vent, the rim of a port, a damping material and a
+//! loudspeaker's driver. One without a
 //! path stands where its component is placed first, as the study reads it
 //! ([`StudyStanding`]), and still does after the change.
 //!
 //! The rest is named without a placement and holds in every one the study
 //! has: faces, edges and vertices (of supports, loads, contacts, bolt
-//! connectors, thermal conditions, local mesh sizes, kept faces), and the
-//! bodies materials, plasticity, idealisations, heat and mesh sizes are set
+//! connectors, thermal conditions, local mesh sizes, kept faces, what hits
+//! first in a drop), and the bodies materials, plasticity, idealisations,
+//! heat, emissivities, laws of a drop and mesh sizes are set
 //! on. They follow the study's bodies that have them: where one placement
 //! has another body from now on, its names stand beside the others'.
 
@@ -31,11 +34,18 @@ use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::placed_references::{About, PlacedReference};
+use crate::simulation::aerodynamics::{StudyAerodynamics, StudySurface, StudyWing};
 use crate::simulation::axis_reference::AxisReference;
 use crate::simulation::bolts::BoltSpec;
+use crate::simulation::cooling::{CoolingFan, CoolingHeat, CoolingVent, StudyCooling};
+use crate::simulation::drop::{DropBall, StudyDrop};
 use crate::simulation::load_direction::LoadDirection;
+use crate::simulation::loudspeaker::{Rim, StudyDamping, StudyLoudspeaker, StudyPort};
+use crate::simulation::nonlinear::StudyNonlinear;
+use crate::simulation::topology::StudyTopology;
 use crate::simulation::{
-    Entities, LoadSpec, SimulationStudy, StudyBody, StudyFrame, StudyLoad, StudySupport,
+    Entities, LoadSpec, MeshSettings, SimulationStudy, StudyBody, StudyFrame, StudyLoad,
+    StudySupport,
 };
 use crate::topo::FaceName;
 
@@ -44,8 +54,8 @@ use crate::topo::FaceName;
 pub(super) type StudyChange<'a> = dyn Fn(Option<About>, &mut Value, &mut OccurrencePath) + 'a;
 
 /// Where what the studies name stands before a change
-/// ([`Document::study_standing`]). Empty for one that changes no name, or a
-/// name alike wherever it is seen.
+/// ([`Document::study_standing`]). Empty for one that changes names and paths
+/// alike whatever body they are of.
 #[derive(Default)]
 pub(super) struct StudyStanding {
     /// The first placement of each body and feature's component.
@@ -53,6 +63,14 @@ pub(super) struct StudyStanding {
     features: BTreeMap<FeatureUid, Vec<OccurrenceUid>>,
     /// The names of the faces of each body studied.
     faces: BTreeMap<BodyUid, BTreeSet<String>>,
+}
+
+impl StudyStanding {
+    /// Whether the faces of `body` were read: a name the change is asked for
+    /// about it is then one of that very body's.
+    pub(super) fn knows(&self, body: BodyUid) -> bool {
+        self.faces.contains_key(&body)
+    }
 }
 
 impl<K: Kernel> Document<K> {
@@ -129,6 +147,21 @@ fn named_in(study: &SimulationStudy) -> Vec<About> {
             .chain(study.loads.iter().map(|l| &l.frame))
             .flatten()
             .filter_map(|frame| frame.coordinate_system.map(About::Feature)),
+    );
+    // The wings an aircraft's surfaces are linked to (mitcad#7785).
+    let wings = study.aerodynamics.surfaces.iter();
+    named.extend(
+        wings
+            .filter_map(|surface| surface.wing.as_ref())
+            .map(|wing| About::Feature(wing.feature)),
+    );
+    // The bodies with the rims of a loudspeaker's ports (mitcad#7998).
+    let ports = study.loudspeaker.ports.iter();
+    named.extend(
+        ports
+            .flat_map(|port| [Some(&port.mouth), port.inner.as_ref()])
+            .flatten()
+            .map(|rim| About::Body(rim.body.body)),
     );
     named
 }
@@ -477,42 +510,238 @@ impl Following<'_> {
         }
     }
 
+    /// The one face, edge or vertex something of a drop study is at: the
+    /// first of the study's bodies that has it goes on having it.
+    fn only(&self, at: &mut Entities) {
+        self.entities(at);
+        at.faces.truncate(1);
+        at.edges.truncate(1);
+        at.vertices.truncate(1);
+    }
+
+    /// Bodies' heats: one of a placement, or of each the study has the body
+    /// in. One of its own counts before one of all where both are now a
+    /// body's in the same placement, as [`StudyCooling::heat_of`] has it.
+    fn heats(&self, heats: &mut Vec<CoolingHeat>) {
+        let mut now: Vec<(bool, CoolingHeat)> = Vec::with_capacity(heats.len());
+        for heat in heats.iter() {
+            let CoolingHeat {
+                body,
+                occurrence,
+                power,
+                temperature,
+            } = heat;
+            let own = !occurrence.is_empty();
+            let placed = if own {
+                vec![self.body(&StudyBody {
+                    body: *body,
+                    occurrence: occurrence.clone(),
+                })]
+            } else {
+                let everywhere = self.everywhere(*body).into_iter();
+                everywhere
+                    .map(|body| StudyBody {
+                        body,
+                        occurrence: OccurrencePath::default(),
+                    })
+                    .collect()
+            };
+            for StudyBody { body, occurrence } in placed {
+                let new = CoolingHeat {
+                    body,
+                    occurrence,
+                    power: *power,
+                    temperature: *temperature,
+                };
+                let same = now
+                    .iter_mut()
+                    .find(|(_, h)| h.body == new.body && h.occurrence == new.occurrence);
+                match same {
+                    None => now.push((own, new)),
+                    Some(kept) if own && !kept.0 => *kept = (own, new),
+                    Some(_) => {}
+                }
+            }
+        }
+        *heats = now.into_iter().map(|(_, heat)| heat).collect();
+    }
+
+    /// The face of a fan or a vent, on the study's body that has it in the
+    /// occurrence; without one, on the first that has it.
+    fn opening(&self, face: &mut FaceName, occurrence: &mut OccurrencePath) {
+        let (was, at) = (face.clone(), occurrence.clone());
+        let given = !at.is_empty();
+        let name = was.to_string();
+        let there: Vec<&StudyBody> = self
+            .was
+            .bodies
+            .iter()
+            .filter(|body| !given || body.occurrence == at)
+            .collect();
+        let follow = |body: &StudyBody| {
+            let about = Some(About::Body(body.body));
+            let (new, _) = self.changed(about, &was, &self.place(about, &body.occurrence));
+            let path = if given {
+                self.body(body).occurrence
+            } else {
+                OccurrencePath::default()
+            };
+            (new, path)
+        };
+        let on = there.iter().find(|body| {
+            let known = self.standing.faces.get(&body.body);
+            known.is_some_and(|known| known.contains(&name))
+        });
+        let now = match on {
+            Some(body) => Some(follow(body)),
+            // A face on none of them (a body that is not there at the
+            // marker) is renamed as on any of them.
+            None => there
+                .iter()
+                .map(|body| follow(body))
+                .find(|(new, path)| *new != was || *path != at)
+                .or_else(|| given.then(|| self.changed(None, &was, &at))),
+        };
+        if let Some((new, path)) = now {
+            *face = new;
+            *occurrence = path;
+        }
+    }
+
+    // The study and its parts that name the model are taken apart without
+    // `..`: a new field does not compile until it is said here whether it
+    // names a body, a face or an occurrence (`_`: it does not).
+
     fn study(&self, study: &mut SimulationStudy) {
-        self.bodies(&mut study.bodies);
-        self.settings(&mut study.materials, |material| &mut material.body);
-        self.settings(&mut study.nonlinear.plastic, |plastic| &mut plastic.body);
-        self.settings(&mut study.idealisations, |ideal| &mut ideal.body);
-        for support in &mut study.supports {
+        let SimulationStudy {
+            name: _,
+            kind: _,
+            bodies,
+            materials,
+            supports,
+            loads,
+            load_cases: _,
+            mesh,
+            solver: _,
+            contact_tolerance: _,
+            eigen: _,
+            thermal,
+            temperatures: _,
+            contacts,
+            auto_contacts: _,
+            convergence: _,
+            nonlinear,
+            bolts,
+            idealisations,
+            probes: _,
+            topology: optimised,
+            print: _,
+            infill: _,
+            propeller: _,
+            airflow: _,
+            pump: _,
+            aerodynamics,
+            flight: _,
+            parameters: _,
+            kept_results: _,
+            over_time: _,
+            fatigue: _,
+            vibration: _,
+            drop: impact,
+            cooling,
+            loudspeaker,
+            identity: _,
+        } = study;
+        self.bodies(bodies);
+        self.settings(materials, |material| &mut material.body);
+        self.plastic(nonlinear);
+        self.settings(idealisations, |ideal| &mut ideal.body);
+        for support in supports {
             self.entities(&mut support.at);
             self.frame(&mut support.frame);
             if let Some(mut reference) = support_geometry_mut(support) {
                 self.reference(&mut reference);
             }
         }
-        for load in &mut study.loads {
+        for load in loads {
             self.load(load);
         }
-        for condition in &mut study.thermal {
+        for condition in thermal {
             self.entities(&mut condition.at);
             self.uids(&mut condition.bodies);
         }
-        for contact in &mut study.contacts {
+        for contact in contacts {
             for side in &mut contact.sides {
                 self.faces(side);
             }
         }
-        for bolt in &mut study.bolts {
+        for bolt in bolts {
             self.bolt(&mut bolt.kind);
         }
-        for local in &mut study.mesh.local {
+        self.mesh(mesh);
+        self.topology(optimised);
+        self.aircraft(aerodynamics);
+        self.impact(impact);
+        self.cooling(cooling);
+        self.loudspeaker(loudspeaker);
+    }
+
+    fn plastic(&self, nonlinear: &mut StudyNonlinear) {
+        let StudyNonlinear {
+            large_displacements: _,
+            steps: _,
+            max_iterations: _,
+            max_bisections: _,
+            tolerance: _,
+            load_case: _,
+            plastic,
+            rubber: _,
+        } = nonlinear;
+        self.settings(plastic, |plastic| &mut plastic.body);
+    }
+
+    fn mesh(&self, mesh: &mut MeshSettings) {
+        let MeshSettings {
+            max_size: _,
+            min_size: _,
+            curvature: _,
+            growth: _,
+            local,
+        } = mesh;
+        for local in local {
             self.entities(&mut local.at);
             self.uids(&mut local.bodies);
         }
-        let topology = &mut study.topology;
-        self.faces(&mut topology.keep_faces);
+    }
+
+    fn topology(&self, topology: &mut StudyTopology) {
+        let StudyTopology {
+            target: _,
+            volume_fraction: _,
+            mass: _,
+            voxel_size: _,
+            filter_radius: _,
+            keep_offset: _,
+            keep_faces,
+            keep_bodies,
+            obstacles,
+            symmetry: _,
+            extrusion: _,
+            milling: _,
+            two_sided_milling: _,
+            overhang: _,
+            max_iterations: _,
+            tolerance: _,
+            threshold: _,
+            smoothing: _,
+            verify: _,
+            min_safety_factor: _,
+            max_displacement: _,
+        } = topology;
+        self.faces(keep_faces);
         // (A kept body without a path is kept in every placement.)
-        let mut kept = Vec::with_capacity(topology.keep_bodies.len());
-        for body in &topology.keep_bodies {
+        let mut kept = Vec::with_capacity(keep_bodies.len());
+        for body in keep_bodies.iter() {
             if body.occurrence.is_empty() {
                 for body in self.everywhere(body.body) {
                     let occurrence = OccurrencePath::default();
@@ -522,15 +751,165 @@ impl Following<'_> {
                 add(&mut kept, self.body(body));
             }
         }
-        topology.keep_bodies = kept;
-        self.bodies(&mut topology.obstacles);
-        let aircraft = &mut study.aerodynamics;
-        for surface in &mut aircraft.surfaces {
-            self.members(&mut surface.bodies);
+        *keep_bodies = kept;
+        self.bodies(obstacles);
+    }
+
+    fn aircraft(&self, aircraft: &mut StudyAerodynamics) {
+        let StudyAerodynamics {
+            surfaces,
+            controls,
+            fuselage,
+            forward: _,
+            up: _,
+            speed: _,
+            height: _,
+            temperature: _,
+            mass: _,
+            center_of_gravity: _,
+            added_masses: _,
+            rough_surface: _,
+            extra_drag_area: _,
+            target_margin: _,
+        } = aircraft;
+        for surface in surfaces {
+            let StudySurface {
+                name: _,
+                role: _,
+                bodies,
+                wing,
+                mirror: _,
+                stations: _,
+                section: _,
+                section_source: _,
+            } = surface;
+            self.members(bodies);
+            if let Some(StudyWing {
+                feature,
+                occurrence,
+                controls: _,
+            }) = wing
+            {
+                let about = Some(About::Feature(*feature));
+                let (now, path) = self.changed(about, feature, &self.place(about, occurrence));
+                *feature = now;
+                if !occurrence.is_empty() {
+                    *occurrence = path;
+                }
+            }
         }
-        for control in &mut aircraft.controls {
+        for control in controls {
             self.members(&mut control.bodies);
         }
-        self.members(&mut aircraft.fuselage);
+        self.members(fuselage);
+    }
+
+    fn impact(&self, impact: &mut StudyDrop) {
+        let StudyDrop {
+            height: _,
+            speed: _,
+            direction: _,
+            first,
+            friction: _,
+            ball,
+            time: _,
+            mass_scaling: _,
+            frames: _,
+            bodies,
+        } = impact;
+        self.only(first);
+        if let Some(DropBall {
+            mass: _,
+            diameter: _,
+            at,
+            point: _,
+            direction: _,
+        }) = ball
+        {
+            self.only(at);
+        }
+        self.settings(bodies, |law| &mut law.body);
+    }
+
+    fn cooling(&self, cooling: &mut StudyCooling) {
+        let StudyCooling {
+            ambient: _,
+            height: _,
+            wind: _,
+            down: _,
+            heat,
+            emissivities,
+            fans,
+            vents,
+            detail: _,
+            cell_size: _,
+        } = cooling;
+        self.heats(heat);
+        self.settings(emissivities, |own| &mut own.body);
+        for CoolingFan {
+            name: _,
+            face,
+            occurrence,
+            curve: _,
+            inward: _,
+        } in fans
+        {
+            self.opening(face, occurrence);
+        }
+        for CoolingVent {
+            name: _,
+            face,
+            occurrence,
+            open: _,
+        } in vents
+        {
+            self.opening(face, occurrence);
+        }
+    }
+    fn loudspeaker(&self, loudspeaker: &mut StudyLoudspeaker) {
+        let StudyLoudspeaker {
+            ports,
+            damping,
+            ways,
+            losses: _,
+            voltage: _,
+            distance: _,
+            in_wall: _,
+            surroundings: _,
+            temperature: _,
+            listening: _,
+            air_and_walls: _,
+            radiation: _,
+            fit: _,
+            listed_parts: _,
+        } = loudspeaker;
+        for StudyPort {
+            name: _,
+            mouth,
+            inner,
+            length: _,
+            parameter: _,
+        } in ports
+        {
+            self.rim(mouth);
+            if let Some(inner) = inner {
+                self.rim(inner);
+            }
+        }
+        for StudyDamping { body, material: _ } in damping {
+            *body = self.body(body);
+        }
+        // A driver is a placement of its component: no body names it.
+        for driver in ways.iter_mut().flat_map(|way| &mut way.drivers) {
+            *driver = self.changed(None, &(), driver).1;
+        }
+    }
+
+    fn rim(&self, rim: &mut Rim) {
+        let Rim { body, edges } = rim;
+        let about = Some(About::Body(body.body));
+        let place = self.place(about, &body.occurrence);
+        *edges = self.changed(about, &*edges, &place).0;
+        *body = self.body(body);
     }
 }

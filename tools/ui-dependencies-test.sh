@@ -41,7 +41,7 @@ root=$(cd "$here/.." && pwd)
 UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-dependencies.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-dependencies.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_LOG_ORIENTATION_CUBE=1 # the cube's places, for the clicks on it

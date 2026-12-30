@@ -31,8 +31,7 @@
 #      now row 1, and OK replaces that event, none lost or doubled; Remove
 #      of the event the window edits closes it. (After the save of 8: the
 #      design saved is not changed by it.)
-# Run by tools/ui-filament-changes-test.sh (Linux) and
-# tools/ui-windows-filament-changes-test.ps1 (Windows).
+# Run by tools/ui-filament-changes-test.sh (Linux).
 wait-idle
 command view.fit
 wait-log '^Datum F3 at ' 30

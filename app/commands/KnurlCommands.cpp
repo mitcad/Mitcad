@@ -80,7 +80,7 @@ CommandDef knurlCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("form"), QObject::tr("Form"), kForms, QStringLiteral("crossed_raised"))
           .withTooltip(QObject::tr("The grooves along the axis, winding left or right, or both crossing")),
       // The pitches are numbers, not words: shown as they are (withChoices).
-      choiceInput(QStringLiteral("series"), QObject::tr("Pitch"), {}, QStringLiteral("1"))
+      choiceInput(QStringLiteral("series"), QObject::tr("Pitch", "the spacing of a row"), {}, QStringLiteral("1"))
           .withChoices([](const CommandState&) { return seriesChoices(); })
           .withTooltip(QObject::tr("Across the grooves; the teeth are rounded to close round the face")),
       valueInput(QStringLiteral("pitch"), QObject::tr("Custom Pitch"), ValueKind::Length, QStringLiteral("1 mm"))

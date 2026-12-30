@@ -46,6 +46,7 @@
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Dir2d.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
@@ -116,6 +117,53 @@ ChainWire chain_wire(const Path& chain) {
     result.edges.emplace_back(edge, name);
   }
   return result;
+}
+
+// (mitcad#7890) How a chain lies about an axis: along one straight line; in a
+// plane square to the axis; and its point farthest from the axis.
+struct ChainPlace {
+  bool straight = false;
+  bool level = true;
+  gp_Pnt farthest;
+};
+
+ChainPlace place_of(const ChainWire& chain, const gp_Ax1& axis) {
+  constexpr int kSamples = 16;
+  std::vector<gp_Pnt> points;
+  for (const auto& [edge, name] : chain.edges) {
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    for (int k = 0; k <= kSamples; ++k) {
+      points.push_back(curve.Value(first + (last - first) * k / kSamples));
+    }
+  }
+  ChainPlace place;
+  if (points.empty()) {
+    place.level = false;
+    return place;
+  }
+  const gp_Pnt& start = points.front();
+  const gp_Vec up(axis.Direction());
+  const gp_Lin about(axis);
+  place.farthest = start;
+  gp_Pnt end = start;
+  for (const gp_Pnt& point : points) {
+    place.level = place.level && std::abs(gp_Vec(start, point).Dot(up)) <= Precision::Confusion();
+    if (about.Distance(point) > about.Distance(place.farthest)) {
+      place.farthest = point;
+    }
+    if (start.Distance(point) > start.Distance(end)) {
+      end = point;
+    }
+  }
+  if (start.Distance(end) > Precision::Confusion()) {
+    const gp_Lin line(start, gp_Dir(gp_Vec(start, end)));
+    place.straight = std::all_of(points.begin(), points.end(), [&](const gp_Pnt& point) {
+      return line.Distance(point) <= Precision::Confusion();
+    });
+  }
+  return place;
 }
 
 // An end of an edge of an open chain: the edge's place in the wire's
@@ -490,12 +538,22 @@ TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& part, const Path
       }
     }
   }
+  // Pieces for the turns of the path, as a solid sweep's (mitcad#7890).
+  detail::PipeMode room;
+  room.max_segments = exact_mode ? exact_mode->max_segments : 0;
+  const bool many_turns = detail::allow_turns(room, detail::frame_turns(detail::Spine(spine)), detail::kTurnsFit);
+  if (many_turns) {
+    pipe.SetMaxSegments(room.max_segments);
+  }
   // Mitred from a turn of 1e-4 rad on, as the pipes' mitres (port patch 1662).
   pipe.SetTransitionMode(BRepBuilderAPI_RightCorner, 1.0e-4);
   pipe.Add(chain.wire, false, false);
   detail::build(pipe);
   if (!pipe.IsDone()) {
     throw std::runtime_error("the curves could not be swept along the path");
+  }
+  if (many_turns && !(pipe.ErrorOnSurface() <= room.fit_within)) {
+    throw std::runtime_error(detail::kTooManyTurns);
   }
   if (exact_mode && in_no_plane(*measured)) {
     if (const ShapePtr exact = exact_sheet_sides(pipe, chain, *measured, *exact_mode, feature)) {
@@ -921,14 +979,37 @@ ShapePtr helix_sheet(const std::string& feature, const std::vector<Path>& chains
       }
       const gp_Pnt middle((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2.0);
       const gp_Vec offset(axis.Location(), middle);
-      const double along = offset.Dot(gp_Vec(up));
+      double along = offset.Dot(gp_Vec(up));
       const gp_Vec radial = offset - gp_Vec(up) * along;
       double radius = radial.Magnitude();
       gp_Dir x = detail::any_normal(up);
-      if (radius > Precision::Confusion()) {
+      const bool centered = radius <= Precision::Confusion();
+      if (!centered) {
         x = gp_Dir(radial);
       } else {
         radius = 1.0;
+      }
+      // (mitcad#7890) Curves about the axis, or close to it on a steep helix,
+      // are moved along a wider one (detail::kSteepHelix). It starts where
+      // OCCT places the curves on it: for curves in a plane square to the axis
+      // anywhere in that plane, for a straight chain, which lies in no one
+      // plane, on the chain itself.
+      const double rise = pitch / kFullTurn;
+      const bool steep = radius < detail::kSteepHelix * rise;
+      if (centered || steep) {
+        const ChainPlace place = place_of(wire, axis);
+        if (place.straight) {
+          const gp_Vec to_far(axis.Location(), place.farthest);
+          const double height = to_far.Dot(gp_Vec(up));
+          const gp_Vec out = to_far - gp_Vec(up) * height;
+          if (out.Magnitude() > (centered ? Precision::Confusion() : radius)) {
+            along = height;
+            radius = out.Magnitude();
+            x = gp_Dir(out);
+          }
+        } else if (place.level && steep) {
+          radius = rise;
+        }
       }
       gp_Ax3 axes(axis.Location().Translated(gp_Vec(up) * along), up, x);
       if (left_handed) {
@@ -948,11 +1029,19 @@ ShapePtr helix_sheet(const std::string& feature, const std::vector<Path>& chains
       const TopoDS_Wire spine = BRepBuilderAPI_MakeWire(edge).Wire();
       BRepOffsetAPI_MakePipeShell pipe(spine);
       pipe.SetTolerance(1.0e-6, 1.0e-6, 1.0e-2);
-      pipe.SetMode(up);
+      // Pieces for all the turns, as the solid helix's (mitcad#7890).
+      detail::PipeMode mode;
+      mode.kind = detail::PipeMode::Kind::Binormal;
+      mode.binormal = up;
+      const bool many_turns = detail::allow_turns(mode, revolutions, detail::kHelixFit);
+      detail::set_mode(pipe, mode);
       pipe.Add(wire.wire, false, false);
       detail::build(pipe);
       if (!pipe.IsDone()) {
         throw std::runtime_error("the curves could not be moved along the helix");
+      }
+      if (many_turns && !(pipe.ErrorOnSurface() <= mode.fit_within)) {
+        throw std::runtime_error(detail::kHelixTooLong);
       }
       parts.add(pipe.Shape());
       parts.name(pipe, feature, wire);

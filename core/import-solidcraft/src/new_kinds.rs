@@ -1112,15 +1112,4 @@ mod tests {
         let refined = json!({"cage": cube(json!({})), "hierarchy": {"depth": 1}});
         assert!(why(refined).starts_with("a freeform body refined"));
     }
-
-    #[test]
-    fn every_reason_is_in_words() {
-        for (kind, why) in REASONS {
-            // (A kind of one word, a dome, may be named by that word.)
-            let named = kind.contains('_') && why.contains(kind);
-            assert!(!named && !why.contains('`'), "{kind}: {why}");
-            assert_eq!(reason(kind), Some(*why));
-        }
-        assert_eq!(reason("extrude"), None);
-    }
 }

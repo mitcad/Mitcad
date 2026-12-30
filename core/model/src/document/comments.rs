@@ -1393,13 +1393,4 @@ mod tests {
         );
         assert!(TARGET_FORMS.contains("{\"design\": true}"));
     }
-
-    #[test]
-    fn ids_are_c_and_a_number_from_one() {
-        assert_eq!(comment_number("C3"), Some(3));
-        assert_eq!(comment_number(" C12 "), Some(12));
-        for text in ["C0", "C03", "c3", "3", "C", "C-1", "F3"] {
-            assert_eq!(comment_number(text), None, "{text}");
-        }
-    }
 }

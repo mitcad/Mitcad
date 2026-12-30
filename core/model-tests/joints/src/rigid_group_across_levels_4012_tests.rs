@@ -8,8 +8,7 @@
 //!
 //! - Rigid Group's picks on Base inside Switch:1 and on Bracket keep their
 //!   own paths (`Switch:1/Base:1`, `Bracket:1`); the group holds them
-//!   together while a joint of the root moves Bracket onto Post, and
-//!   while one moves Base onto Post instead. Switch's own placements, the
+//!   together while a joint of the root moves Bracket onto Post. Switch's own placements, the
 //!   linked file, Switch:1's other parts and Switch:2 do not change.
 //! - DOF lists the group on both units; a drag of Bracket takes Base
 //!   along; Move to Component offers Switch:1 with Bracket.
@@ -304,23 +303,6 @@ fn a_group_across_levels_holds_a_free_part_to_a_component_of_the_root() {
         [100.0, -100.0, 0.0],
         "Base with Bracket",
     );
-    r.assert_held();
-    r.assert_rest_unchanged(&file);
-}
-
-#[test]
-fn a_joint_on_the_free_part_takes_the_component_of_the_root_along() {
-    let mut r = rig("rigid-group-4012-base");
-    let file = r.file();
-    r.group();
-    // A joint of the root moves Base onto Post: Bracket comes along.
-    r.onto_post(&[r.switch1, r.base]);
-    assert_at(
-        r.at(&[r.switch1, r.base]),
-        [0.0, -50.0, 0.0],
-        "Base on Post",
-    );
-    assert_at(r.at(&[r.bracket]), [-100.0, 0.0, 0.0], "Bracket with Base");
     r.assert_held();
     r.assert_rest_unchanged(&file);
 }

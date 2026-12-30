@@ -2,10 +2,8 @@
 # Move/Copy with Move Object set to Components on a component three levels
 # deep, picked by its Browser row with the root active (mitcad#2302): the
 # shared input script of tools/ui-move-nested-component-test.sh (Linux),
-# tools/ui-windows-move-nested-component-test.ps1 (Windows) and
-# tools/ui-macos-move-nested-component-test.sh (macOS), on the design
-# tools/ui-scripts/move-nested-component.json makes: Head:1 (O1) in the
-# root places Common:1 (O1/O2) and Side:1 (O1/O5); Common places Led:1
+# on the design tools/ui-scripts/move-nested-component.json makes: Head:1 (O1)
+# in the root places Common:1 (O1/O2) and Side:1 (O1/O5); Common places Led:1
 # (O1/O2/O3) and Bracket:1 (O1/O2/O4).
 #   1. Led:1's row picked: the move goes into Common, the component Led:1
 #      is placed in (before mitcad#2302 the model refused it as placed in

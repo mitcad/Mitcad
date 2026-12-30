@@ -578,11 +578,13 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
     m_cutTables.append(table);
     cut->addWidget(table, i == 0 ? 3 : 1);
   }
-  // End caps' plates (mitcad#2243), shown when the design has them.
+  // End caps' plates (mitcad#2243) and the frames' plates (mitcad#7286),
+  // shown when the design has them.
   m_platesBox = new QWidget;
   auto* platesLayout = new QVBoxLayout(m_platesBox);
   platesLayout->setContentsMargins(0, 0, 0, 0);
-  platesLayout->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("End cap plates"))));
+  m_platesHeading = new QLabel(QStringLiteral("<b>%1</b>").arg(tr("End cap plates")));
+  platesLayout->addWidget(m_platesHeading);
   QTableWidget* platesTable = newTable(QStringLiteral("cutListPlates"));
   m_cutTables.append(platesTable);
   platesLayout->addWidget(platesTable);
@@ -1027,7 +1029,8 @@ void BuildListsDialog::load() {
     }
     return nullptr;
   };
-  const ListTable* plates = extra(QObject::tr("End Cap Plates"));
+  const ListTable* framePlates = extra(QObject::tr("Plates"));
+  const ListTable* plates = framePlates != nullptr ? framePlates : extra(QObject::tr("End Cap Plates"));
   const ListTable* panels = extra(QObject::tr("Panels"));
   if (m_cutTables.size() > 4) {
     fill(m_cutTables[3], plates != nullptr ? *plates : ListTable{});
@@ -1035,25 +1038,29 @@ void BuildListsDialog::load() {
   }
   if (m_platesBox != nullptr) {
     m_platesBox->setVisible(plates != nullptr);
+    m_platesHeading->setText(
+        QStringLiteral("<b>%1</b>").arg(framePlates != nullptr ? tr("Plates") : tr("End cap plates")));
   }
   if (m_panelsBox != nullptr) {
     m_panelsBox->setVisible(panels != nullptr);
   }
   if (plates != nullptr) {
     for (const QStringList& row : plates->rows) {
-      qInfo().noquote() << QStringLiteral("Cut list plates: %1 x %2, %3, %4")
-                               .arg(row[0], row[1], row[4] + unitSuffix, row[6]);
+      const QString holes = row.value(8);
+      qInfo().noquote() << QStringLiteral("Cut list plates: %1 x %2, %3, %4%5")
+                               .arg(row[0], row[1], row[4] + unitSuffix, row[6],
+                                    holes.isEmpty() ? QString() : QStringLiteral(", holes ") + holes);
     }
   }
   if (panels != nullptr) {
     for (const QStringList& row : panels->rows) {
       qInfo().noquote() << QStringLiteral("Cut list panel: %1 x %2, %3 x %4 x %5, grain %6, joinery %7")
                                .arg(row[0], row[1], row[2], row[3], row[4] + unitSuffix, row[5],
-                                    row[7].isEmpty() ? QStringLiteral("none") : row[7]);
+                                    row[7].isEmpty() ? QStringLiteral("none") : withPlainSpaces(row[7]));
       // Its edge banding (mitcad#2604, step 5).
       if (!row[8].isEmpty()) {
         qInfo().noquote() << QStringLiteral("Cut list panel banding: %1: %2, before banding %3")
-                                 .arg(row[1], row[8], row[9] + unitSuffix);
+                                 .arg(row[1], withPlainSpaces(row[8]), withPlainSpaces(row[9]) + unitSuffix);
       }
     }
   }
@@ -1087,10 +1094,17 @@ void BuildListsDialog::load() {
     if (row[0].isEmpty()) {
       continue; // the timber's totals (mitcad#478)
     }
-    const QString frame = byFrame && !row.last().isEmpty() ? QStringLiteral(", frame ") + row.last() : QString();
+    QString frame = byFrame && !row.last().isEmpty() ? QStringLiteral(", frame ") + row.last() : QString();
+    // How its ends are ordered with their holes (mitcad#7472).
+    if (const qsizetype code = m_cut[0].columns.indexOf(QObject::tr("Code at End A")); code >= 0 && code + 1 < row.size()) {
+      frame += QStringLiteral(", codes A %1, B %2")
+                   .arg(row[code].isEmpty() ? QStringLiteral("none") : row[code],
+                        row[code + 1].isEmpty() ? QStringLiteral("none") : row[code + 1]);
+    }
     qInfo().noquote() << QStringLiteral("Cut list row: %1 x %2, %3, A %4, B %5%6%7")
                              .arg(row[0], row[1], row[2] + unitSuffix, row[3], row[4],
-                                  row[5].isEmpty() ? QString() : QStringLiteral(", machining ") + row[5], frame);
+                                  row[5].isEmpty() ? QString() : QStringLiteral(", machining ") + withPlainSpaces(row[5]),
+                                  withPlainSpaces(frame));
   }
   for (const QStringList& row : std::as_const(m_cut[1].rows)) {
     qInfo().noquote() << QStringLiteral("Cut list stock: %1, %2 stock x %3, pieces %4, offcut %5")
@@ -1102,7 +1116,7 @@ void BuildListsDialog::load() {
       if (row.size() > 16 && !row[10].isEmpty()) {
         qInfo().noquote() << QStringLiteral("Cut list timber row: %1: %2 %3 %4, nominal %5, actual %6, %7, %8")
                                  .arg(row[1], row[10], row[11].isEmpty() ? QStringLiteral("(no grade)") : row[11], row[12],
-                                      row[13], row[14] + unitSuffix,
+                                      withPlainSpaces(row[13]), withPlainSpaces(row[14]) + unitSuffix,
                                       row[15] + (imperial ? QStringLiteral(" ft") : QStringLiteral(" m")),
                                       row[16] + (imperial ? QStringLiteral(" board feet") : QStringLiteral(" m3")));
       }
@@ -2048,7 +2062,8 @@ void BuildListsDialog::loadCutSheets() {
   }
   for (const QJsonValue& value : drawings) {
     const QJsonObject drawing = value.toObject();
-    if (text(drawing, "kind") == QStringLiteral("cut_sheet")) {
+    // A saw plan lays its own sheets out: no parts are put on it.
+    if (text(drawing, "kind") == QStringLiteral("cut_sheet") && !drawing.value(QStringLiteral("saw_plan")).toBool()) {
       m_cutSheet->addItem(text(drawing, "name"), drawing.value(QStringLiteral("drawing")).toVariant().toString());
     }
   }

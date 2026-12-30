@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
-# The order of components in the Browser (mitcad#2104): the shared steps of
-# tools/ui-browser-reorder-test.sh in the Qt frontend, a drag before
-# another row, Move Down, Undo, kept with the design.
+# The order of components in the Browser (mitcad#2104): the steps in the Qt
+# frontend, a drag before another row, Move Down, Undo, kept with the design.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-browser-reorder
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-browser-reorder-test.sh"

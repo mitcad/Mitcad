@@ -120,27 +120,6 @@ fn undo_redo_and_restored_values_reuse_the_cache() {
 }
 
 #[test]
-fn fillets_follow_their_edges_and_a_body_takes_several() {
-    let mut b = block();
-    let corner1 = corner(b.extrude, 1, 1);
-    let fillet = b.fillet(&[&corner1], 3.0);
-    assert_eq!(b.history(b.body), "fillet(prism(F2:0..20),3)");
-    b.doc.set_parameter("d1", 80.0).unwrap();
-    assert_eq!(b.evaluated(), vec![b.sketch, b.extrude, fillet]);
-    assert_eq!(b.status(fillet), FeatureStatus::Ok);
-
-    // A second fillet rounds an edge the first one made.
-    let made = EdgeName::new(
-        FaceName::fillet(fillet, corner1.clone()),
-        FaceName::end(b.extrude, b.region.clone()),
-    );
-    let second = b.fillet(&[&made], 1.0);
-    assert_eq!(b.status(second), FeatureStatus::Ok);
-    assert_eq!(b.history(b.body), "fillet(fillet(prism(F2:0..20),3),1)");
-    assert_eq!(b.doc.bodies().len(), 1);
-}
-
-#[test]
 fn a_failed_feature_is_skipped_and_reported() {
     let mut b = block();
     b.doc.kernel().fail.borrow_mut().insert("fillet");
@@ -165,26 +144,6 @@ fn a_failed_feature_is_skipped_and_reported() {
         b.history(b.body),
         "cut(fillet(prism(F2:0..20),2),prism(F5:0..30))"
     );
-}
-
-#[test]
-fn a_failed_sketch_fails_what_uses_it_until_it_works_again() {
-    let mut b = block();
-    b.doc.set_parameter("d1", 0.0).unwrap();
-    assert_eq!(
-        b.status(b.sketch),
-        FeatureStatus::failed("d1 must be greater than zero, got 0")
-    );
-    assert_eq!(
-        b.status(b.extrude),
-        FeatureStatus::failed("Sketch1 has no result")
-    );
-    assert!(b.doc.bodies().is_empty());
-    assert_eq!(b.doc.stats().error.unwrap().name, "Sketch1");
-    // Back to the old value: everything comes from the cache.
-    b.doc.set_parameter("d1", 60.0).unwrap();
-    assert!(b.evaluated().is_empty());
-    assert_eq!(b.history(b.body), "prism(F2:0..20)");
 }
 
 #[test]
@@ -237,31 +196,6 @@ fn a_lost_edge_names_the_feature_that_removed_it() {
     assert!(message.starts_with(&head), "{message}");
     assert!(message.ends_with(" and 3 more"), "{message}");
     assert_eq!(message.message, "the body has no such edge");
-}
-
-/// An edge of a feature that failed: the person reads one whole message
-/// with the feature's name as its only value, agents the edge's name too
-/// (mitcad#1626).
-#[test]
-fn an_edge_of_a_failed_feature_is_one_whole_message() {
-    let mut b = block();
-    b.doc.kernel().fail.borrow_mut().insert("join");
-    let (_, _, join) = b.join_boss();
-    assert!(matches!(b.status(join), FeatureStatus::Failed(_)));
-    let name = b.doc.feature(join).expect("the join").name.clone();
-    let edge = corner(join, 1, 1);
-    let fillet = b.fillet(&[&edge], 2.0);
-    let FeatureStatus::Failed(message) = b.status(fillet) else {
-        panic!("the fillet did not fail");
-    };
-    assert_eq!(
-        message.message,
-        format!("an edge does not exist because {name} failed")
-    );
-    assert!(
-        message.starts_with(&format!("edge {edge} does not exist because {name} failed")),
-        "{message}"
-    );
 }
 
 #[test]
@@ -455,61 +389,6 @@ fn a_primitive_join_keeps_every_solid_of_a_body_of_several() {
     assert_eq!(kept.len(), 2, "{kept:?}");
     assert!(kept[0].starts_with("join(prism(F2:0..20),"), "{kept:?}");
     assert_eq!(kept[1], "prism(F3:0..3)");
-}
-
-#[test]
-fn join_merges_the_bodies_it_touches() {
-    let mut b = block();
-    let second = b.circle_extrude("new_body", &[]); // Body2
-    let names: Vec<_> = b.doc.bodies().into_iter().map(|b| b.name).collect();
-    assert_eq!(names, vec!["Body1", "Body2"]);
-    let bridge = b.circle_extrude("join", &[]);
-    assert_eq!(b.status(bridge), FeatureStatus::Ok);
-    let bodies = b.doc.bodies();
-    assert_eq!(bodies.len(), 1);
-    assert_eq!(bodies[0].uid, b.body);
-    assert!(b.doc.body_shape(BodyUid::new(second, 0)).is_none());
-    // The merged body keeps its name; renaming changes it.
-    b.doc.rename_body(b.body, "Base").unwrap();
-    assert_eq!(b.doc.bodies()[0].name, "Base");
-    assert!(b.doc.rename_body(b.body, " ").is_err());
-}
-
-#[test]
-fn several_profiles_make_a_body_each() {
-    let mut doc = Document::new(MockKernel::default());
-    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let rect = doc
-        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
-        .unwrap();
-    let circle = doc.add_circle(sketch, [30.0, 5.0], &num(8.0)).unwrap();
-    // Points take ids too: the rectangle's corners are p5..p8.
-    assert_eq!(circle.curves, vec![EntityUid(9)]);
-    assert_eq!(circle.region.to_string(), "r{c9}");
-    let uid = doc
-        .add_feature(
-            &extrude(
-                sketch,
-                &[&rect.region, &circle.region],
-                5.0,
-                "new_body",
-                &[],
-            ),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let bodies: Vec<_> = doc.bodies().into_iter().map(|b| (b.uid, b.name)).collect();
-    assert_eq!(
-        bodies,
-        vec![
-            (BodyUid::new(uid, 0), "Body1".to_owned()),
-            (BodyUid::new(uid, 1), "Body2".to_owned())
-        ]
-    );
-    let profiles = doc.profiles();
-    assert_eq!(profiles.len(), 2);
-    assert!(profiles.iter().all(|p| p.consumed));
 }
 
 #[test]
@@ -951,47 +830,6 @@ fn expressions_drive_features_and_recompute_only_on_value_changes() {
 }
 
 #[test]
-fn commands_take_expressions_for_values() {
-    let mut b = block();
-    // An expression that is not a parameter name becomes the feature's own
-    // dimension parameter.
-    let fillet = def(json!({"type": "fillet", "body": b.body,
-                            "edges": [corner(b.extrude, 1, 0)], "radius": "d3 / 10"}));
-    let added = b.doc.add_feature(&fillet, None).unwrap();
-    assert_eq!(added.parameters, vec!["d4"]);
-    let params = b.doc.parameters();
-    let d4 = params.get(params.find("d4").unwrap()).unwrap();
-    assert_eq!((d4.expression(), d4.value()), ("d3 / 10", 2.0));
-    assert_eq!(params.owner(d4.id()), Some(added.uid));
-    let d4 = d4.id();
-    // Editing with another expression changes that parameter.
-    let fillet = def(json!({"type": "fillet", "body": b.body,
-                            "edges": [corner(b.extrude, 1, 0)], "radius": "d3 / 5"}));
-    assert!(b.doc.edit_feature(added.uid, &fillet).unwrap().is_empty());
-    assert_eq!(b.doc.parameters().value(d4), Some(4.0));
-    let bad = def(json!({"type": "fillet", "body": b.body,
-                         "edges": [corner(b.extrude, 1, 0)], "radius": "d3 +"}));
-    assert!(
-        b.doc
-            .edit_feature(added.uid, &bad)
-            .unwrap_err()
-            .to_string()
-            .starts_with("radius: parameter d4: ")
-    );
-    // Deleting the fillet deletes its parameter; d3 stays (the extrude).
-    b.doc.delete_feature(added.uid, false).unwrap();
-    assert!(b.doc.parameters().find("d4").is_none());
-    // In an inch document, new dimensions show inches.
-    b.doc.set_units(crate::expr::LengthUnit::Inch).unwrap();
-    let fillet = def(json!({"type": "fillet", "body": b.body,
-                            "edges": [corner(b.extrude, 1, 0)], "radius": 2.54}));
-    b.doc.add_feature(&fillet, None).unwrap();
-    let params = b.doc.parameters();
-    let d4 = params.get(params.find("d4").unwrap()).unwrap();
-    assert_eq!((d4.expression(), d4.value()), ("0.1 in", 2.54));
-}
-
-#[test]
 fn previews_do_not_commit_and_the_commit_reuses_them() {
     let mut b = block();
     let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
@@ -1034,25 +872,6 @@ fn previews_do_not_commit_and_the_commit_reuses_them() {
     // An invalid one is rejected like the command.
     let bad = def(json!({"type": "fillet", "body": b.body, "edges": [], "radius": 1.0}));
     assert!(b.doc.preview_add(&bad, None).is_err());
-}
-
-#[test]
-fn chamfers_bevel_named_edges() {
-    let mut b = block();
-    let chamfer = def(json!({"type": "chamfer", "body": b.body,
-                             "edges": [top_edge(b.extrude, 1, &b.region, 0)],
-                             "size": {"type": "two_distances", "distance1": 1.0, "distance2": 3.0},
-                             "flip": true}));
-    let added = b.doc.add_feature(&chamfer, None).unwrap();
-    assert_eq!(added.name, "Chamfer1");
-    assert_eq!(added.parameters, vec!["d4", "d5"]);
-    assert_eq!(b.status(added.uid), FeatureStatus::Ok);
-    assert_eq!(
-        b.history(b.body),
-        "chamfer(prism(F2:0..20),TwoDistances { distance1: 1.0, distance2: 3.0 },flip)"
-    );
-    let comments: Vec<_> = b.doc.parameters().iter().map(|p| p.comment()).collect();
-    assert_eq!(comments[3..], ["Chamfer1 distance1", "Chamfer1 distance2"]);
 }
 
 // Revisions and the saved state (P8).

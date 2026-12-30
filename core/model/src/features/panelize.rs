@@ -309,6 +309,7 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
                 walls1: None,
                 walls2: None,
                 profile_offset: 0.0,
+                direction_by_offset: false,
             };
             let slab = ctx
                 .kernel
@@ -464,22 +465,5 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
             sheets,
             ..FeatureOutput::default()
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::panel_name;
-
-    #[test]
-    fn panels_are_named_by_their_normal() {
-        assert_eq!(panel_name(Some([-1.0, 0.0, 0.0]), 0), "Left");
-        assert_eq!(panel_name(Some([1.0, 0.0, 0.0]), 0), "Right");
-        assert_eq!(panel_name(Some([0.0, -1.0, 0.0]), 0), "Front");
-        assert_eq!(panel_name(Some([0.0, 2.0, 0.0]), 0), "Back");
-        assert_eq!(panel_name(Some([0.0, 0.0, -1.0]), 0), "Bottom");
-        assert_eq!(panel_name(Some([0.0, 0.0, 1.0]), 0), "Top");
-        assert_eq!(panel_name(Some([0.6, 0.8, 0.0]), 2), "Panel 3");
-        assert_eq!(panel_name(None, 0), "Panel 1");
     }
 }

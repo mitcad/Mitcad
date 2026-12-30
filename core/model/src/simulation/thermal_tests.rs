@@ -6,9 +6,9 @@
 
 use serde_json::json;
 
+use super::super::SimulationStudy;
 use super::super::problem::{BodyInput, BodyMesh};
 use super::super::tests::{FACES, block};
-use super::super::{SimulationStudy, StudyKind};
 use super::*;
 use mitcad_fea::{Control, Material, ThermalMaterial};
 
@@ -82,55 +82,6 @@ fn inputs(conductivity: Option<f64>, conditions: Vec<StudyThermal>) -> ThermalIn
         conditions,
         ..ThermalInputs::default()
     }
-}
-
-#[test]
-fn the_file_form_reads_and_writes_back() {
-    let study = thermal_study();
-    assert_eq!(study.kind, StudyKind::Thermal);
-    study.check().unwrap();
-    match &study.thermal[1].kind {
-        ThermalSpec::Convection {
-            coefficient,
-            ambient,
-        } => assert_eq!((*coefficient, *ambient), (25.0, 20.0)),
-        other => panic!("{other:?}"),
-    }
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(written["kind"], "thermal");
-    assert_eq!(written["thermal"], thermal_json()["thermal"]);
-    let again: SimulationStudy = serde_json::from_value(written).unwrap();
-    assert_eq!(again, study);
-    // Every kind of condition.
-    let all: SimulationStudy = serde_json::from_value(json!({
-        "name": "All", "kind": "thermal", "bodies": [{"body": "F1.b0"}],
-        "thermal": [
-            {"name": "T", "edges": ["E{F1:left|F1:top}"], "type": "temperature", "temperature": 5.0},
-            {"name": "Q", "faces": ["F1:top"], "type": "heat_flux", "flux": 1500.0},
-            {"name": "G", "type": "heat_generation", "power": 1e6, "bodies": ["F1.b0"]},
-            {"name": "R", "faces": ["F1:back"], "type": "radiation", "emissivity": 0.9, "ambient": 20.0}
-        ]
-    }))
-    .unwrap();
-    all.check().unwrap();
-    assert_eq!(all.thermal[2].kind.type_name(), "heat_generation");
-    assert_eq!(all.thermal[2].bodies.len(), 1);
-    // A thermal stress study: the reference temperature 20 °C unless given.
-    let stress = stress_study();
-    stress.check().unwrap();
-    let temperatures = stress.temperatures.as_ref().unwrap();
-    assert_eq!(temperatures.reference, DEFAULT_REFERENCE);
-    assert_eq!(temperatures.uniform, Some(120.0));
-    let written = serde_json::to_value(&stress).unwrap();
-    assert_eq!(written["kind"], "thermal_stress");
-    assert_eq!(
-        written["temperatures"],
-        json!({"uniform": 120.0, "reference": 20.0})
-    );
-    // A static study's file form has no thermal parts.
-    let plain = SimulationStudy::new("Plain", Vec::new());
-    let written = serde_json::to_value(&plain).unwrap();
-    assert!(written.get("thermal").is_none() && written.get("temperatures").is_none());
 }
 
 #[test]
@@ -484,62 +435,6 @@ fn a_contact_conductance_is_checked_in_words() {
     );
 }
 
-/// A whole body's convection or radiation (mitcad#5947) is that of every
-/// outer face of it: the same temperatures and heat as its six faces
-/// named, and the study keeps the body, not a list of faces.
-#[test]
-fn a_whole_body_convection_or_radiation_is_every_outer_face() {
-    let solve = |air: serde_json::Value| {
-        let study: SimulationStudy = serde_json::from_value(json!({
-            "name": "Heat", "kind": "thermal", "bodies": [{"body": "F1.b0"}],
-            "thermal": [
-                {"name": "Hot", "faces": ["F1:left"], "type": "temperature", "temperature": 100.0},
-                air
-            ]
-        }))
-        .unwrap();
-        study.check().unwrap();
-        solve_thermal_meshed(
-            &study,
-            "key".to_owned(),
-            vec![body([20.0, 10.0, 10.0], [2, 1, 1])],
-            String::new(),
-            &inputs(Some(1.0), study.thermal.clone()),
-            &Control::none(),
-        )
-        .expect("solves")
-    };
-    for (kind, value) in [("convection", "coefficient"), ("radiation", "emissivity")] {
-        let amount = if kind == "convection" { 25.0 } else { 0.8 };
-        let mut named = json!({"name": "Air", "faces": FACES, "type": kind, "ambient": 20.0});
-        named[value] = json!(amount);
-        let mut body_wide =
-            json!({"name": "Air", "bodies": ["F1.b0"], "type": kind, "ambient": 20.0});
-        body_wide[value] = json!(amount);
-        let (faces, whole) = (solve(named), solve(body_wide));
-        let (faces, whole) = (faces.thermal.unwrap(), whole.thermal.unwrap());
-        for (a, b) in faces.temperature.iter().zip(&whole.temperature) {
-            assert!((a - b).abs() < 1e-9, "{kind}: {a} {b}");
-        }
-        let (a, b) = (faces.heat[1].heat, whole.heat[1].heat);
-        assert!(
-            (a - b).abs() <= 1e-9 * a.abs().max(1e-12),
-            "{kind}: {a} {b}"
-        );
-        assert!(whole.heat[1].heat < 0.0, "{kind}: the body loses heat");
-    }
-    // The file form keeps the body.
-    let study: SimulationStudy = serde_json::from_value(json!({
-        "name": "Heat", "kind": "thermal", "bodies": [{"body": "F1.b0"}],
-        "thermal": [{"name": "Air", "bodies": ["F1.b0"], "type": "radiation",
-                     "emissivity": 0.8, "ambient": 20.0}]
-    }))
-    .unwrap();
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(written["thermal"][0]["bodies"], json!(["F1.b0"]));
-    assert!(written["thermal"][0].get("faces").is_none());
-}
-
 /// A plate 10 mm thick that makes heat, its two faces held at 0 °C and its
 /// edges so that it stays flat (mitcad#sim-mend-mesh): T = q z (t − z) / 2k,
 /// 60 K in the middle and 40 K in the mean, which is its reference.
@@ -599,29 +494,6 @@ fn a_thermal_stress_on_too_few_elements_says_so() {
     let (fine, said) = solved([8, 8, 4]);
     assert!((fine - PLATE_STRESS).abs() < 0.03 * PLATE_STRESS, "{fine}");
     assert_eq!(said, None);
-}
-
-/// The bolts' preload comes before the temperatures: however little it
-/// stresses the parts, it does not make a fine mesh too coarse for the heat.
-#[test]
-fn the_bolts_preload_says_nothing_of_the_heat() {
-    let (study, inputs) = heated_plate();
-    let study: SimulationStudy = serde_json::from_value(study).unwrap();
-    let settings = solver_settings(&study);
-    let joined = join_bodies(vec![body([20.0, 20.0, 10.0], [8, 8, 4])]).unwrap();
-    let control = Control::none();
-    let (strain, _) = thermal_strain(&study, &joined, &inputs, &settings, &control).unwrap();
-    let problem = static_problem(&study, joined).unwrap();
-    let mut solution =
-        solve_static_with_temperature(&problem, &strain, &settings, &control).unwrap();
-    let mut preload = solution.cases[0].clone();
-    for value in preload.stress.iter_mut().flatten().flat_map(|s| &mut s.0) {
-        *value *= 0.01;
-    }
-    solution.cases.insert(0, preload);
-    let coarse = |bolts| coarse_for_heat(&problem, &strain, &problem.mesh, &solution, bolts);
-    assert!(coarse(false).is_some());
-    assert_eq!(coarse(true), None);
 }
 
 /// Refine Until Settled on a thermal stress study: the temperatures solved

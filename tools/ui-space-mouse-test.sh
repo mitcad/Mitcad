@@ -23,7 +23,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 ui_start_display
-# OK of the Preferences dialog, as in ui-navigation-reverse-pan-test.sh.
+# OK of the Preferences dialog.
 export MITCAD_TEST_PREFERENCES_DONE=Return
 MITCAD_TEST_INPUT=$here/ui-scripts/space-mouse.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --demo

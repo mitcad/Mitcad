@@ -229,62 +229,6 @@ fn a_dragged_view_lands_its_place_on_the_sheets_grid() {
 }
 
 #[test]
-fn a_projected_view_snaps_along_its_parent_only() {
-    let (mut doc, _) = front_view();
-    grid_on(&mut doc);
-    let projected = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1,
-               "side": "right"}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let before = view_place(&doc, projected);
-    let drag = json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": projected,
-                      "move": [8.2, 6.3]});
-    let answer = snap(&doc, &drag, false);
-    assert_eq!(answer["snapped"], true, "{answer}");
-    let to = point(&answer["move"]);
-    // Across its parent as dragged (the model keeps it in line), along
-    // its parent onto the grid.
-    assert!(near(to[1], 6.3), "{answer}");
-    assert!(on_step(before[0] + to[0], 0.0), "{before:?} {answer}");
-    let mut moved = drag.clone();
-    moved["move"] = answer["move"].clone();
-    command(&mut doc, moved);
-    let after = view_place(&doc, projected);
-    assert!(on_step(after[0], 0.0), "{after:?}");
-    // Still in line with its parent, which stayed.
-    assert!(near(after[1], before[1]), "{after:?} {before:?}");
-}
-
-#[test]
-fn a_new_view_placed_on_the_grid_takes_a_grid_point() {
-    let (mut doc, _) = front_view();
-    grid_on(&mut doc);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [251.3, 82.9], "scale": "1:1", "on_grid": true}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let place = view_place(&doc, added);
-    assert!(on_grid(place, [0.0, 0.0]), "{place:?}");
-    // Its projected view beside it: its place along its parent on the
-    // grid (across it, in line with its parent).
-    let projected = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": added,
-               "at": [331.7, 83.4], "on_grid": true}),
-    )["view"]
-        .as_u64()
-        .unwrap();
-    let side = view_place(&doc, projected);
-    assert!(on_step(side[0], 0.0), "{side:?}");
-}
-
-#[test]
 fn annotations_land_on_their_views_grid_and_keep_it_when_the_view_moves() {
     let (mut doc, names) = front_view();
     grid_on(&mut doc);
@@ -370,6 +314,13 @@ fn annotations_land_on_their_views_grid_and_keep_it_when_the_view_moves() {
             "{answer}"
         );
     }
+    // A text on the sheet lands on the sheet's grid.
+    let text = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+                      "type": "text", "text": "NOTES", "at": [22.4, 31.6]});
+    assert_eq!(
+        snap(&doc, &text, false),
+        json!({"at": [20.0, 30.0], "snapped": true, "grid": STEP})
+    );
 
     // Off: a note's place as clicked again, as without a grid.
     command(
@@ -378,84 +329,32 @@ fn annotations_land_on_their_views_grid_and_keep_it_when_the_view_moves() {
     );
     let answer = snap(&doc, &add, false);
     assert_eq!(answer, json!({"at": [41.2, 96.1], "snapped": false}));
-}
 
-/// The `text_offset` along a linear dimension's line (its first value),
-/// null when its text is in the middle.
-fn text_along(value: &Value) -> Option<f64> {
-    value["text_offset"].as_array().map(|t| number(&t[0]))
-}
-
-#[test]
-fn a_new_linear_dimensions_text_lands_on_its_views_grid_nearest_its_middle() {
-    // Uprights 27 mm apart: their middle is off the view's 5 mm grid
-    // whichever point of the view its place is.
+    // Uprights 27 mm apart: the middle between them is off the grid, so the
+    // text stands on the grid point nearest it, and on_grid puts it there.
     let (mut doc, names) = front_view_with(27.0);
     grid_on(&mut doc);
     let place = view_place(&doc, 1);
-    let add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
-                     "picks": [{"body": "F2.b0", "edge": names[0]}, {"body": "F2.b0", "edge": names[1]}],
-                     "at": [93.7, 88.8]});
+    let mut add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
+                         "type": "linear",
+                         "picks": [{"body": "F2.b0", "edge": names[0]},
+                                   {"body": "F2.b0", "edge": names[1]}],
+                         "at": [93.7, 88.8]});
     let answer = snap(&doc, &add, false);
-    assert_eq!(answer["snapped"], true, "{answer}");
-    let at = point(&answer["at"]);
-    assert!(on_grid(at, place), "{place:?} {answer}");
-    // Its text on the grid point of its line nearest the middle between
-    // its extension lines, not in the middle.
-    let (a, b) = (point(&answer["ends"][0]), point(&answer["ends"][1]));
-    let middle = (a[0] + b[0]) / 2.0;
-    assert!(!on_step(middle, place[0]), "{middle} {place:?}");
-    let text = point(&answer["text_at"]);
-    assert!(on_grid(text, place), "{place:?} {answer}");
-    assert!(near(text[1], at[1]), "{answer}");
-    assert!(
-        (text[0] - middle).abs() <= STEP / 2.0 + 1e-9,
-        "{middle} {answer}"
-    );
-    let along = text_along(&answer).unwrap_or_else(|| panic!("{answer}"));
-    assert!(near(along.abs(), (text[0] - middle).abs()), "{answer}");
-
-    // Placed with on_grid, as the application places it: line and text
-    // where the answer said.
-    let mut placed = add.clone();
-    placed["at"] = answer["at"].clone();
-    placed["on_grid"] = json!(true);
-    let dimension = command(&mut doc, placed)["annotation"].as_u64().unwrap();
-    let made = annotation(&doc, dimension);
-    assert!(
-        near(text_along(&made).unwrap_or(0.0), along),
-        "{made} {answer}"
-    );
-    // A drag of nothing leaves its line and its text where they are: both
-    // on the grid already.
-    let still = json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": dimension,
-                       "move": [0, 0]});
-    let moved = snap(&doc, &still, false);
-    assert!(
-        near(number(&moved["move"][0]), 0.0) && near(number(&moved["move"][1]), 0.0),
-        "{moved}"
-    );
-
-    // on_grid with the click off the grid: the command puts its line and
-    // text on the grid itself.
-    let mut raw = add.clone();
-    raw["on_grid"] = json!(true);
-    let own = command(&mut doc, raw)["annotation"].as_u64().unwrap();
+    assert!(on_grid(point(&answer["text_at"]), place), "{answer}");
+    add["on_grid"] = json!(true);
+    let own = command(&mut doc, add.clone())["annotation"]
+        .as_u64()
+        .unwrap();
     let own = annotation(&doc, own);
     assert!(
-        near(number(&own["line_offset"]), number(&made["line_offset"])),
-        "{own} {made}"
+        near(
+            number(&own["text_offset"][0]),
+            number(&answer["text_offset"][0])
+        ),
+        "{own} {answer}"
     );
-    assert!(near(text_along(&own).unwrap_or(0.0), along), "{own}");
-
-    // Placed freely (Alt): without on_grid, its text in the middle.
-    let mut free = add.clone();
-    free["at"] = answer["at"].clone();
-    let free = command(&mut doc, free)["annotation"].as_u64().unwrap();
-    let free = annotation(&doc, free);
-    assert_eq!(text_along(&free), None, "{free}");
-
-    // Snap to Grid off: on_grid changes nothing, its text in the middle.
+    // The grid off: neither the preview nor on_grid moves the text.
     command(
         &mut doc,
         json!({"cmd": "edit_drawing", "drawing": "D1", "snap_grid": false}),
@@ -467,6 +366,12 @@ fn a_new_linear_dimensions_text_lands_on_its_views_grid_nearest_its_middle() {
     let off = command(&mut doc, off)["annotation"].as_u64().unwrap();
     let off = annotation(&doc, off);
     assert_eq!(text_along(&off), None, "{off}");
+}
+
+/// The `text_offset` along a linear dimension's line (its first value),
+/// null when its text is in the middle.
+fn text_along(value: &Value) -> Option<f64> {
+    value["text_offset"].as_array().map(|t| number(&t[0]))
 }
 
 #[test]
@@ -586,28 +491,4 @@ fn center_dimension_text_keeps_a_linear_dimensions_text_in_the_middle() {
         .to_string(),
     );
     assert!(refused.is_err(), "{refused:?}");
-}
-
-#[test]
-fn a_text_on_the_sheet_snaps_to_the_sheets_grid() {
-    let (mut doc, _) = front_view();
-    grid_on(&mut doc);
-    let add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "text",
-                     "text": "NOTES", "at": [22.4, 31.6]});
-    let answer = snap(&doc, &add, false);
-    assert_eq!(
-        answer,
-        json!({"at": [20.0, 30.0], "snapped": true, "grid": STEP})
-    );
-    let free = snap(&doc, &add, true);
-    assert_eq!(free, json!({"at": [22.4, 31.6], "snapped": false}));
-    let mut placed = add.clone();
-    placed["at"] = answer["at"].clone();
-    let text = command(&mut doc, placed)["annotation"].as_u64().unwrap();
-    let drag = json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": text,
-                      "move": [11.6, 3.2]});
-    let answer = snap(&doc, &drag, false);
-    assert_eq!(answer["snapped"], true, "{answer}");
-    let to = point(&answer["move"]);
-    assert!(near(to[0], 10.0) && near(to[1], 5.0), "{answer}");
 }

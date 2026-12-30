@@ -18,9 +18,11 @@
 
 #include "../forms/ParameterForm.hpp"
 #include "../framework/Diagnostics.hpp"
+#include "../framework/PanelIcons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../mcp/LogNames.hpp"
 #include "OptionChooser.hpp"
+#include "PartRegions.hpp"
 #include "RowDetails.hpp"
 #include "SupplierPartsDialog.hpp"
 #include "../framework/InputTurn.hpp"
@@ -92,7 +94,7 @@ bool PlacingOptions::buildForm(const Start& start) {
   // its fields (a choice's text quoted).
   componentform::LibraryEdit row = m_edit;
   row.values = QJsonObject();
-  QJsonObject answer = m_formQuery(componentform::libraryFormQuery(row));
+  QJsonObject answer = askForm(row, nullptr);
   if (componentform::failed(answer)) {
     qInfo().noquote() << QStringLiteral("Placing options form not read: %1")
                              .arg(logname::text(componentform::failure(answer)));
@@ -103,7 +105,7 @@ bool PlacingOptions::buildForm(const Start& start) {
     return false;
   }
   if (!m_edit.values.isEmpty()) {
-    const QJsonObject tried = m_formQuery(componentform::libraryFormQuery(m_edit, &shown));
+    const QJsonObject tried = askForm(m_edit, &shown);
     if (componentform::failed(tried)) {
       qInfo().noquote() << QStringLiteral("Placing options refused: %1")
                                .arg(logname::text(componentform::failure(tried)));
@@ -119,6 +121,7 @@ bool PlacingOptions::buildForm(const Start& start) {
     afterEventWhenReadable(this, [this] { takePending(); });
   });
   m_form->setObjectName(QStringLiteral("placingOptionsForm"));
+  markPanelIcons(m_form); // its icons at the panel's size (mitcad#7665)
   // A tool card is narrow: the compact form (docs/ui-conventions.md, "A
   // parameter form").
   m_form->setCompact(true);
@@ -240,7 +243,19 @@ QString PlacingOptions::config() const {
   return rows.size() == 1 ? text(rows.first().toObject(), "name") : QString();
 }
 
-QString PlacingOptions::standard() const { return m_chooser != nullptr ? m_chooser->standard() : QString(); }
+QString PlacingOptions::standard() const {
+  // The user's own choice, else the name of their region.
+  const QString chosen = m_chooser != nullptr ? m_chooser->standard() : QString();
+  return chosen.isEmpty() ? regionStandard(m_form != nullptr ? m_form->form().row : config()) : chosen;
+}
+
+QString PlacingOptions::regionStandard(const QString& row) const {
+  return regionStandardOfRow(m_component, row, savedStandards());
+}
+
+QJsonObject PlacingOptions::askForm(componentform::LibraryEdit& edit, const forms::Form* form) const {
+  return componentform::askForm(edit, form, m_formQuery, [this](const QString& row) { return regionStandard(row); });
+}
 
 QJsonObject PlacingOptions::parameters() const {
   if (m_form != nullptr) {
@@ -272,7 +287,7 @@ void PlacingOptions::takePending() {
     if (!componentform::take(m_edit, command)) {
       continue;
     }
-    const QJsonObject answer = m_formQuery(componentform::libraryFormQuery(m_edit, &m_form->form()));
+    const QJsonObject answer = askForm(m_edit, &m_form->form());
     if (componentform::failed(answer)) {
       // Not taken: the values the form had, the reason in words.
       const QString message = componentform::failure(answer);
@@ -327,7 +342,7 @@ bool PlacingOptions::showSize(const QJsonObject& size) {
     if (!componentform::takeSize(m_edit, m_form->form(), size)) {
       return false;
     }
-    const QJsonObject answer = m_formQuery(componentform::libraryFormQuery(m_edit, &m_form->form()));
+    const QJsonObject answer = askForm(m_edit, &m_form->form());
     if (componentform::failed(answer)) {
       qInfo().noquote() << QStringLiteral("Placing options: the hole's size not shown: %1")
                                .arg(logname::text(componentform::failure(answer)));

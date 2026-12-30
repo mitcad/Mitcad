@@ -31,9 +31,7 @@
 # holding the one design and keeping the tags, its publication with the
 # title, description, tags, category, a picture and the 3D view, and that
 # the local project is unchanged.
-# Run by tools/ui-cloud-publish-design-test.sh (Linux),
-# tools/ui-windows-cloud-publish-design-test.ps1 (Windows) and
-# tools/ui-macos-cloud-publish-design-test.sh (macOS).
+# Run by tools/ui-cloud-publish-design-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

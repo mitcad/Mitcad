@@ -24,6 +24,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 import test_time_scale
 
@@ -165,7 +166,10 @@ class Design:
             request["method"] = method
         if limits:
             request["limits"] = limits
+        start = time.monotonic()
         answer = self.query(request)
+        # For the log: of the test's time the check's own.
+        print(f"  checked {len(bodies)} body or bodies in {time.monotonic() - start:.2f} s", flush=True)
         check("components" in answer and len(answer["components"]) == 1,
               f"not one component: {json.dumps(answer)[:1500]}")
         component = answer["components"][0]

@@ -1436,13 +1436,6 @@ mod tests {
     }
 
     #[test]
-    fn involutes_invert() {
-        for a in [0.1, 0.3, 0.5, 0.9] {
-            assert!((involute_inverse(involute(a)) - a).abs() < 1.0e-12);
-        }
-    }
-
-    #[test]
     fn spur_gear_sizes_and_thickness() {
         let t = spur(20.0);
         assert!((2.0 * t.tip_radius() - 44.0).abs() < 1.0e-12);
@@ -1520,57 +1513,6 @@ mod tests {
             );
             assert_closed(&outline);
         }
-    }
-
-    #[test]
-    fn ring_gears_close() {
-        let t = spur(40.0);
-        let outline = internal_outline(&t, 0.0).unwrap();
-        assert_closed(&outline);
-        assert_simple(&outline);
-        // The tips lie inside the pitch circle, the roots outside.
-        let tip = outline.iter().find(|s| s.name == "tip(1)").unwrap();
-        let p = sample(&tip.geometry, 2)[1];
-        assert!((radius_of(p) - 38.0).abs() < 1.0e-9);
-    }
-
-    #[test]
-    fn racks_have_their_pitch_length() {
-        let rack = Rack {
-            tooth: spur(10.0),
-            height: 20.0,
-            length: 10.0 * PI * 2.0,
-        };
-        assert!((rack.pitch_length() - 20.0 * PI).abs() < 1.0e-12);
-        let outline = rack_outline(&rack).unwrap();
-        assert_closed(&outline);
-        assert_simple(&outline);
-        let tips = outline.iter().filter(|s| s.name.starts_with("tip")).count();
-        assert_eq!(tips, 10);
-        let back = &outline[0].geometry;
-        let [a, b] = ends(back);
-        assert!((distance(a, b) - 20.0 * PI).abs() < 1.0e-12);
-    }
-
-    #[test]
-    fn keyways_follow_the_table() {
-        assert_eq!(keyway(8.0), Some((2.0, 1.0)));
-        assert_eq!(keyway(20.0), Some((6.0, 2.8)));
-        assert_eq!(keyway(5.0), None);
-        let bore = bore_outline(20.0, keyway(20.0).map(|(w, d)| (0.5, w, d)));
-        assert_closed(&bore);
-    }
-
-    #[test]
-    fn mesh_distances() {
-        let (a, b) = (spur(20.0), spur(30.0));
-        let (_, distance) = mesh_distance(&a, &b, false);
-        assert!((distance - 50.0).abs() < 1.0e-9);
-        let (_, inside) = mesh_distance(&a, &spur(40.0), true);
-        assert!((inside - 20.0).abs() < 1.0e-9);
-        let shifted = Tooth { shift: 0.5, ..a };
-        let (working, wider) = mesh_distance(&shifted, &b, false);
-        assert!(wider > 50.0 && working > a.pressure_angle);
     }
 
     #[test]

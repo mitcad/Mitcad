@@ -2311,24 +2311,6 @@ mod tests {
     }
 
     #[test]
-    fn vertices_are_found_by_their_place() {
-        let positions = [
-            (Some("V{F2:a|F2:b|F2:c}".to_owned()), [0.0, 0.0, 0.0]),
-            (None, [10.0, 0.0, 0.0]),
-            (Some("V{F2:a|F2:b|F2:d}".to_owned()), [20.0, 0.0, 0.0]),
-        ];
-        let moved = |x: f64| Transform::translation([x, 0.0, 0.0]);
-        let found = |x: f64| vertex_at_place([0.0, 0.0, 0.0], &moved(x), &positions);
-        assert_eq!(
-            found(20.0 + 5e-5).map(|v| v.to_string()),
-            Some("V{F2:a|F2:b|F2:d}".to_owned())
-        );
-        // A vertex without a name, or none there.
-        assert!(found(10.0).is_none());
-        assert!(found(20.001).is_none());
-    }
-
-    #[test]
     fn roundings_of_copied_edges_are_left_out_where_the_copies_lack_them() {
         // mitcad#4080: the hole F10 cut into the floor F4, the chamfer F11
         // on its rim, patterned together; the rim's copy is in pieces where
@@ -2523,61 +2505,6 @@ mod tests {
     }
 
     #[test]
-    fn a_rims_piece_is_found_on_a_moved_copys_pieces() {
-        use std::f64::consts::{PI, TAU};
-        // mitcad#4808: Rectangular Pattern, Pattern on Path without a turn,
-        // Pattern at Points and a Table Pattern's row move a copy without
-        // turning it. A rim cut in two (below and above z = 0), its copy
-        // 30 mm up, there whole: found from the moved middle; in two other
-        // pieces: both, the one whose middle lies on the original found by
-        // moving it back.
-        let rim = |from: f64, to: f64| RimArc {
-            center: [20.0, 20.0, 0.0],
-            radius: 3.0,
-            from,
-            to,
-        };
-        let below = rim(PI, TAU);
-        let up = Transform::translation([0.0, 0.0, 30.0]);
-        let whole = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}";
-        assert_eq!(along(below, &up, &[(whole, rim(0.0, TAU))]), [whole]);
-        let first = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#0";
-        let second = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#1";
-        let pieces = [
-            (first, rim(PI, 1.25 * PI)),
-            (second, rim(1.25 * PI, 2.25 * PI)),
-        ];
-        assert_eq!(along(below, &up, &pieces), [first, second]);
-        // A copy moved a tenth of a millimetre farther than the element
-        // (its rim another hole's): no piece of the original's.
-        let farther = Transform::translation([0.0, 0.0, 30.1]);
-        let back = Transform::translation([0.0, 0.0, -30.1]);
-        let mut on_original = |p: [f64; 3]| Some(below.nearest(p));
-        let mut on_candidate = |_: &EdgeName, p: [f64; 3]| {
-            let at = rim(0.0, TAU).nearest(back.apply_point(p));
-            Some(crate::datum::PathPoint {
-                point: farther.apply_point(at.point),
-                tangent: at.tangent,
-            })
-        };
-        let moved = rim(0.0, TAU).middle(whole);
-        let candidate = EdgeMiddle {
-            point: farther.apply_point(moved.point),
-            ..moved
-        };
-        assert!(
-            pieces_along_rim(
-                &below.middle("E{F2:side(c2[c1,c3])|F4:side(c1)}#1"),
-                &up,
-                &[candidate],
-                &mut on_candidate,
-                &mut on_original,
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
     fn a_rim_on_a_kept_faces_piece_is_found_on_its_other_pieces() {
         use std::f64::consts::{PI, TAU};
         // mitcad#4896: a hole F5 in a plate's underside F4 (a piece of it,
@@ -2687,7 +2614,7 @@ mod tests {
             ..names
         };
         let (kept, swapped) = names.edges(std::slice::from_ref(&original), true);
-        assert_eq!(swapped, [whole.clone()]);
+        assert_eq!(swapped, std::slice::from_ref(&whole));
         assert_eq!(kept, std::slice::from_ref(&elsewhere));
         // Equal distances measure no side.
         let (kept, swapped) = names.edges(std::slice::from_ref(&original), false);

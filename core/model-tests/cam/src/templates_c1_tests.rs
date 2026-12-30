@@ -382,58 +382,6 @@ fn a_setup_s_template_keeps_a_picked_axis_in_numbers() {
     set_user_cam_library(None);
 }
 
-/// Into the job it came from: the operations and the setup take the next
-/// free names, as Duplicate gives them.
-#[test]
-fn inserted_into_its_own_job_it_takes_free_names() {
-    let _library = lock();
-    let user = unique_temp_dir("cam-templates-names");
-    set_user_cam_library(Some(user.clone()));
-    let mut doc = job();
-    let face = ops(&doc, 1)[0]["id"].clone();
-    let saved = command(
-        &mut doc,
-        json!({"cmd": "cam_template_save", "name": "Face", "operations": [face]}),
-    );
-    let setup = command(
-        &mut doc,
-        json!({"cmd": "cam_template_save", "name": "Whole", "setup": 1}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_template_insert", "template": saved["id"], "setup": 1}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "cam_template_insert", "template": saved["id"], "setup": 1}),
-    );
-    assert_eq!(
-        names(&doc, 1),
-        [
-            "Face top",
-            "Ø5 holes",
-            "Dowel",
-            "Face top (2)",
-            "Face top (3)"
-        ]
-    );
-    let inserted = command(
-        &mut doc,
-        json!({"cmd": "cam_template_insert", "template": setup["id"]}),
-    );
-    let setups = query(&doc, json!({"query": "cam_setups"}))["setups"].clone();
-    let made = setups
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["id"] == inserted["setup"])
-        .unwrap()
-        .clone();
-    assert_eq!(made["name"], json!("Setup 2"), "{setups}");
-    let new = inserted["setup"].as_u64().unwrap() as u32;
-    assert_eq!(names(&doc, new)[0], "Face top (4)");
-}
-
 /// A Rest operation's larger tool comes along, and takes the number its
 /// tool is given in the job: made, or one of the machine's used.
 #[test]

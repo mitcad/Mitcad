@@ -144,8 +144,10 @@ void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, c
 // screenOutline): a callout placed afresh prefers a place off them, also
 // farther from its anchor, and lies over a body only where every place
 // near is over one (or over another callout, a control or out of the
-// view, which weigh more). A kept offset is not given up for a body
-// turned under it, so that the callouts do not jump as the camera orbits.
+// view, which weigh more). It goes up to two steps farther out rather than
+// cut a body's corner (mitcad#7613). A kept offset is not given up for a
+// body turned under it, so that the callouts do not jump as the camera
+// orbits.
 struct CalloutBox {
   QString key;
   QPointF anchor;

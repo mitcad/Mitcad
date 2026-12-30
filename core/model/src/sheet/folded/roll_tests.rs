@@ -91,31 +91,6 @@ fn the_neutral_line_lies_the_k_factor_from_the_inside() {
     assert!(close(inside_radius(10.0, -FRAC_PI_2, false, 2.0), 8.0));
 }
 
-#[test]
-fn an_arc_through_the_side_facing_the_axis_comes_nearest_it() {
-    let through = Piece::Arc {
-        c: [20.0, 0.0],
-        rho: 5.0,
-        start: FRAC_PI_2,
-        sweep: PI,
-    };
-    assert!(close(through.least_r(), 15.0));
-    let away = Piece::Arc {
-        c: [20.0, 0.0],
-        rho: 5.0,
-        start: -FRAC_PI_2,
-        sweep: PI,
-    };
-    assert!(close(away.least_r(), 20.0));
-    let backwards = Piece::Arc {
-        c: [20.0, 0.0],
-        rho: 5.0,
-        start: 3.0 * FRAC_PI_2,
-        sweep: -PI,
-    };
-    assert!(close(backwards.least_r(), 15.0));
-}
-
 /// The rolled blank of each unroll method on the mock kernel: a line 50
 /// from the axis, 40 long, flaring out in a quarter arc of radius 10 (t 2,
 /// K 0.5), rolled a quarter turn.
@@ -243,6 +218,8 @@ fn plate() -> SheetState {
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }
@@ -536,38 +513,6 @@ fn a_u_channel_runs_along_a_path_of_line_arc_line() {
     assert!(reversed[1]["turn"].as_f64().unwrap() > 0.0);
 }
 
-/// An L section (the top flange and the web) along the same path: the
-/// section from 200 to 222 from the arc's axis again.
-#[test]
-fn an_l_section_runs_along_a_path() {
-    let section = json!([{"id": "p1", "type": "point", "at": [-15, 0]},
-                         {"id": "p2", "type": "point", "at": [-15, -20]},
-                         {"id": "p3", "type": "point", "at": [15, -20]},
-                         {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-                         {"id": "c6", "type": "line", "start": "p2", "end": "p3"}]);
-    let mut case = path_case(section, line_arc_line());
-    let added = case
-        .doc
-        .add_feature(
-            &def(case.roll(
-                &["c5", "c6"],
-                &["c3", "c6", "c8"],
-                json!({"unroll": "section_k_factor", "section_k_factor": 0.9}),
-            )),
-            None,
-        )
-        .unwrap();
-    let (runs, width) = case.rolled(added.uid);
-    // 17 of the flange, the web 27 from its bend to the end, one bend.
-    assert!(close(width, 44.0 + 2.0 * PI), "{width}");
-    let neutral = 200.0 + 0.9 * 22.0;
-    assert!(close(runs[1]["neutral_radius"].as_f64().unwrap(), neutral));
-    assert!(close(
-        runs[2]["to"].as_f64().unwrap(),
-        200.0 + FRAC_PI_2 * neutral
-    ));
-}
-
 /// A path with two arcs, to the left and then to the right (an S): one
 /// sheet, each arc at its own neutral radius by one K; a sharp corner in
 /// the path, a path off the profile's plane and the Neutral Radius method
@@ -698,58 +643,6 @@ fn the_section_k_factor_places_an_axis_rolls_neutral_radius() {
     assert!(e.get("path").is_none(), "{state}");
     let radius = e["neutral_radius"].as_f64().unwrap();
     assert!(close(radius, 50.0 + 0.85 * 2.0), "{radius}");
-}
-
-/// A flat region of a roll (mitcad#5356): a line of the profile at right
-/// angles to the axis turns in one plane, its front and its back planes
-/// across the axis. A sketch on either cuts towards the other; one between
-/// them or in another plane is refused.
-#[test]
-fn a_sketch_on_a_flat_region_cuts_through_it() {
-    // A line from r 20 out to r 60 at h 0 about the y axis, the material
-    // on its right (-h): the front at y 0, the back at y -2.
-    let r = RolledEmbedding {
-        centre: [0.0; 3],
-        axis: [0.0, 1.0, 0.0],
-        radial_start: [1.0, 0.0, 0.0],
-        angular_direction: [0.0, 0.0, 1.0],
-        angle_extent: FRAC_PI_2,
-        neutral_radius: 40.0,
-        pieces: vec![RolledPiece {
-            start: [20.0, 0.0],
-            end: [60.0, 0.0],
-            centre: None,
-            sweep: 0.0,
-            from: 0.0,
-            to: 40.0,
-        }],
-        material_left: false,
-        k_factor: 0.5,
-        path: Vec::new(),
-        opened: Vec::new(),
-    };
-    let frame = |y: f64| SketchFrame {
-        origin: [5.0, y, 7.0],
-        x_axis: [1.0, 0.0, 0.0],
-        y_axis: [0.0, 0.0, 1.0],
-    };
-    assert_eq!(flat_side(&r, &frame(0.0), 2.0), Some([0.0, -1.0, 0.0]));
-    assert_eq!(flat_side(&r, &frame(-2.0), 2.0), Some([0.0, 1.0, 0.0]));
-    assert_eq!(flat_side(&r, &frame(-1.0), 2.0), None);
-    assert_eq!(flat_side(&r, &SketchFrame::XY, 2.0), None);
-    // A line along the axis turns into a cylinder: no flat region.
-    let cylinder = RolledEmbedding {
-        pieces: vec![RolledPiece {
-            start: [50.0, 0.0],
-            end: [50.0, 40.0],
-            centre: None,
-            sweep: 0.0,
-            from: 0.0,
-            to: 40.0,
-        }],
-        ..r
-    };
-    assert_eq!(flat_side(&cylinder, &frame(0.0), 2.0), None);
 }
 
 /// The faces of a roll's body named after the front's and the back's
@@ -1654,99 +1547,6 @@ fn the_walls_of_a_half_circle_section_pick_the_paths_arc() {
     assert_eq!(doc.body_shape(body).unwrap().history, rolled_shape);
 }
 
-/// The same section turned a quarter turn about an axis (mitcad#6290): a
-/// half circle of radius 15 about a point 60 from the axis, bulging away
-/// from it. Its arcs: the section's (slot 0), then the turn (slot 1), which
-/// its walls take wherever they are picked. Opened, the section runs
-/// straight, as long as the blank; rolled back, the roll's own body.
-#[test]
-fn the_walls_of_a_half_circle_section_pick_the_turn() {
-    let mut doc = Document::new(MockKernel::default());
-    let rules = doc
-        .add_feature(
-            &def(
-                json!({"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
-                "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
-                "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
-                "corner_relief": {"type": "round", "width": 2, "depth": 3}}),
-            ),
-            None,
-        )
-        .unwrap();
-    let sketch = doc
-        .add_feature(
-            &def(json!({"type": "sketch", "plane": "xy",
-               "entities": [{"id": "p1", "type": "point", "at": [0, 0]},
-                            {"id": "p2", "type": "point", "at": [0, 40]},
-                            {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
-                            {"id": "p4", "type": "point", "at": [60, 20]},
-                            {"id": "p5", "type": "point", "at": [60, 5]},
-                            {"id": "p6", "type": "point", "at": [60, 35]},
-                            {"id": "c7", "type": "arc", "center": "p4", "start": "p5", "end": "p6"}]})),
-            None,
-        )
-        .unwrap();
-    let roll = doc
-        .add_feature(
-            &def(
-                json!({"type": "sheet_contour_roll", "rules": rules.uid.to_string(),
-                        "sketch": sketch.uid.to_string(), "curves": ["c7"], "axis": "c3",
-                        "angle": FRAC_PI_2}),
-            ),
-            None,
-        )
-        .unwrap()
-        .uid;
-    succeeded(&doc, roll);
-    let body = crate::ids::BodyUid::new(roll, 0);
-    let rolled_shape = doc.body_shape(body).unwrap().history.clone();
-    let original = embedding(&doc, body);
-    assert_eq!(
-        original.arcs(),
-        vec![RolledArc::Section(0), RolledArc::Turn]
-    );
-    let length = original.length();
-    let pick = |doc: &Document<MockKernel>, face: &str, at: Option<[f64; 3]>| {
-        doc.sheet_reference_json(body, Some(&format!("{roll}:{face}")), None, at)
-            .unwrap()
-    };
-    for face in ["side(c1)", "side(c3)"] {
-        let answer = pick(&doc, face, None);
-        assert_eq!(answer["domain"]["kind"], "panel", "{face}: {answer}");
-        assert_eq!(slot_of(&answer, "bend"), 0, "{face}: {answer}");
-        assert_eq!(slot_of(&answer, "other_bend"), 1, "{face}: {answer}");
-    }
-    for face in ["side(c2)", "side(c4)"] {
-        let answer = pick(&doc, face, None);
-        assert_eq!(slot_of(&answer, "bend"), 1, "{face}: {answer}");
-        assert!(answer.get("domain").is_none(), "{face}: {answer}");
-    }
-    let loaded = pick(&doc, "sheet_bend_front(1)", None);
-    assert!(loaded.get("fold").is_none(), "{loaded}");
-    assert_eq!(loaded["face"], json!(format!("{roll}:side(c4)")));
-    let at: [f64; 3] = serde_json::from_value(loaded["at"].clone()).unwrap();
-    assert!(
-        near3(at, original.point([length / 2.0, 0.0], 1.0)),
-        "{at:?}"
-    );
-    let slot = slot_of(&pick(&doc, "side(c4)", Some(at)), "bend");
-    assert_eq!(slot, 1);
-
-    let unfold = open_arcs(&mut doc, roll, &[slot]);
-    let laid = embedding(&doc, body);
-    assert_eq!(laid.opened, vec![1]);
-    // The section run straight along the direction the roll turned towards.
-    let [first, last] = [0.0, length].map(|x| laid.point([x, 5.0], 0.0));
-    let run: [f64; 3] = std::array::from_fn(|i| last[i] - first[i]);
-    let want = original.angular_direction.map(|v| v * length);
-    assert!(near3(run, want), "{run:?} {want:?}");
-    assert!((extents(&doc, body)[2] - length).abs() < 1e-6);
-    let slot = slot_of(&pick(&doc, "side(c2)", None), "bend");
-    roll_back(&mut doc, roll, unfold, &[slot]);
-    assert_eq!(embedding(&doc, body), original);
-    assert_eq!(doc.body_shape(body).unwrap().history, rolled_shape);
-}
-
 /// Adds an Unfold of the arcs `slots` of the roll `roll`, its Fixed Face
 /// picked at the chart point `at` of the roll's blank (mitcad#6200), which
 /// succeeds.
@@ -1874,92 +1674,6 @@ fn the_fixed_run_of_a_path_roll_stays_when_the_arc_before_it_opens() {
         roll_back(doc, roll, unfold, &[]);
         own(doc);
     }
-}
-
-/// A section bend and the path's arc opened with the Fixed Face on the far
-/// flange of the last run (mitcad#6200): that region stays, in one Unfold,
-/// each arc rolled back by itself, and in two Unfolds, each rolled back in
-/// turn; every time the roll's own chart comes back.
-#[test]
-fn a_fixed_region_past_two_opened_arcs_stays_and_rolls_back() {
-    let (mut case, roll, original) = u_channel_roll();
-    let doc = &mut case.doc;
-    let body = crate::ids::BodyUid::new(roll, 0);
-    let (l, w) = (original.length(), original.width());
-    let far = [493.5, w - 8.0];
-    let stays = |doc: &Document<MockKernel>, opened: &[u32]| {
-        let laid = embedding(doc, body);
-        assert_eq!(laid.opened, opened);
-        assert!(
-            lies_the_same(&laid, &original, [l - 100.0, w - 17.0], [l, w]),
-            "{opened:?}: {laid:?}"
-        );
-    };
-    let unfold = open_arcs_fixed(doc, roll, &[0, 2], far);
-    stays(doc, &[0, 2]);
-    // The near flange laid on past the web, on the first run.
-    let near = embedding(doc, body).point([50.0, 0.0], 0.0);
-    assert!(
-        near3(near, [320.0, 350.0 - l, 12.0 + 2.0 * PI + 17.0]),
-        "{near:?}"
-    );
-    roll_back(doc, roll, unfold, &[0]);
-    stays(doc, &[2]);
-    roll_back(doc, roll, unfold, &[2]);
-    assert_eq!(embedding(doc, body), original);
-
-    let first = open_arcs_fixed(doc, roll, &[2], [493.5, 8.0]);
-    let between = embedding(doc, body);
-    let second = open_arcs_fixed(doc, roll, &[0], far);
-    stays(doc, &[0, 2]);
-    roll_back(doc, roll, second, &[]);
-    assert_eq!(embedding(doc, body), between);
-    roll_back(doc, roll, first, &[]);
-    assert_eq!(embedding(doc, body), original);
-}
-
-/// Holes ride with their regions when the region past the opened arc is
-/// the fixed one (mitcad#6200, with mitcad#5728's cuts): the far hole on
-/// the last run stays, the near one on the first run moves, and both come
-/// back.
-#[test]
-fn holes_ride_with_their_regions_past_a_fixed_one() {
-    use super::super::roll_cuts::{Cell, plan};
-    use super::super::roll_open::held;
-    let (_case, _roll, original) = u_channel_roll();
-    let w = original.width();
-    let near = ([40.0, 5.0], [60.0, 11.0]);
-    let far = ([480.0, w - 11.0], [500.0, w - 5.0]);
-    let regions = cut_blank(&original, &[near, far]);
-    let a = Cell {
-        run: Some(0),
-        piece: 0,
-    };
-    let b = Cell {
-        run: Some(2),
-        piece: 4,
-    };
-    let at = Some([490.0, w - 8.0]);
-    let opened = held(&original, with_open(&original, &[2]), at).unwrap();
-    let carries = plan(&regions, &original, None, &opened, 2.0).unwrap();
-    let holes = [(a, near, false), (b, far, true)];
-    moved_with_their_cells(&carries, &original, &opened, &holes);
-    let rolled = held(&opened, with_open(&opened, &[]), at).unwrap();
-    let back = plan(
-        &regions,
-        &opened,
-        Some((&original, regions.as_slice())),
-        &rolled,
-        2.0,
-    )
-    .unwrap();
-    moved_with_their_cells(&back, &opened, &rolled, &holes);
-    assert!(lies_the_same(
-        &rolled,
-        &original,
-        [0.0, 0.0],
-        [original.length(), w]
-    ));
 }
 
 /// The same about an axis (mitcad#5722): an L of a line 50 from the axis

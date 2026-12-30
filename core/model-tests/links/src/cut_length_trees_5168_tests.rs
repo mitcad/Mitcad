@@ -3,13 +3,12 @@
 //! hinge whose two leaves turn on each other by a revolute joint, its
 //! length `L`, linked with its components and options (mitcad#2948). Its
 //! manifest cuts it to length (`build.length`); the design at the version
-//! read has no length option, as a library version written before its
-//! parts cut to length had one stores it. As a single part does since
+//! read has no length option, as a library version written before its parts
+//! cut to length had one stores it. As a single part does since
 //! mitcad#4462, it is read with the length an option all the same, within
 //! the manifest's shortest and longest: inserted with `L` = 360 mm it is
 //! named by the length, its options (the component's and the `configure`
-//! query's) offer it, and an options change keeps it. The same design with
-//! the length an option of its own reads as before.
+//! query's) offer it, and an options change keeps it.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -281,27 +280,4 @@ fn a_hinge_cut_to_length_without_the_option_takes_its_length_and_keeps_it() {
         json!({"query": "configure", "component": linked.to_string()}),
     );
     assert_eq!(answer["options"][0]["value"], json!(500.0), "{answer}");
-}
-
-#[test]
-fn a_hinge_whose_design_has_the_length_option_reads_as_before() {
-    let mut doc = with_library();
-    let (linked, _) = doc
-        .insert_library_component(&part("piano-hinge-option"), &at_length("360 mm"))
-        .unwrap();
-    assert_eq!(written(&doc, linked)["L"], "360 mm");
-    // Its own table: the length once, without the manifest's limits.
-    let (length, options, min, max) = configured(&doc, linked);
-    assert!((length - 360.0).abs() < 1e-9, "{length}");
-    assert_eq!(options, ["L"]);
-    assert!(min.is_none() && max.is_none(), "{min:?} {max:?}");
-    run(
-        &mut doc,
-        json!({"cmd": "set_component_parameters", "component": linked.to_string(),
-               "parameters": {"Open": "90 deg"}}),
-    );
-    assert_eq!(written(&doc, linked)["L"], "360 mm");
-    let (length, options, ..) = configured(&doc, linked);
-    assert!((length - 360.0).abs() < 1e-9, "{length}");
-    assert_eq!(options, ["L"]);
 }

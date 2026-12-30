@@ -8,18 +8,16 @@
 # check-all sources: tools/ui-scripts/derived-part-edit-profile.json tools/ui-scripts/derived-part-edit-library.json
 # check-all sources: app/commands/FilletCommands.cpp core/model-api/src/press_pull.rs
 # The edit panel of a derived part (mitcad#1812) through the real UI, the
-# shared input script tools/ui-scripts/derived-part-edit.mitcad-ui (also
-# run by tools/ui-windows-derived-part-edit-test.ps1 and
-# tools/ui-macos-derived-part-edit-test.sh), with a library of one
-# synthetic BUILD profile made here (mitcad-cli: a square bar with the
-# rows Small and Large; no supplier's files), fetched from a local git
+# shared input script tools/ui-scripts/derived-part-edit.mitcad-ui, with a
+# library of one synthetic BUILD profile made here (mitcad-cli: a square bar
+# with the rows Small and Large; no supplier's files), fetched from a local git
 # repository, and a design that places it: a double-click on the profile's
-# timeline cell opens Derived Component, its length and row are changed in
-# one undo step and Undo restores them; Press Pull on the profile's free
-# end offers Edit <part> Instead, which opens Derived Component at its
-# Length, and OK renames the part after its new length in the same undo
-# step (mitcad#2030); a double-click on a feature type without an edit
-# panel shows the plain message, not a failure.
+# timeline cell opens Derived Component, its length and row are changed in one
+# undo step and Undo restores them; Press Pull on the profile's free end offers
+# Edit <part> Instead, which opens Derived Component at its Length, and OK
+# renames the part after its new length in the same undo step (mitcad#2030); a
+# double-click on a feature type without an edit panel shows the plain message,
+# not a failure.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-derived-part-edit-test.sh

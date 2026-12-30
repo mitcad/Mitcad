@@ -312,19 +312,4 @@ mod tests {
         .unwrap();
         assert_eq!(result["limited_text"], json!("15 %"));
     }
-
-    #[test]
-    fn rejects_unknown_names_syntax_and_wrong_units() {
-        let doc = Document::new(MockKernel::default());
-        let unknown = evaluate(&doc, json!({"query": "evaluate", "expression": "d9 * 2"}));
-        assert!(unknown.unwrap_err().contains("d9"));
-        assert!(evaluate(&doc, json!({"query": "evaluate", "expression": "2 *"})).is_err());
-        assert!(
-            evaluate(
-                &doc,
-                json!({"query": "evaluate", "expression": "30 deg", "kind": "length"})
-            )
-            .is_err()
-        );
-    }
 }

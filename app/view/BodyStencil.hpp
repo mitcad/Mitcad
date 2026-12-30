@@ -11,6 +11,7 @@
 #include <Aspect_DisplayConnection.hxx>
 #include <Bnd_Box.hxx>
 #include <Graphic3d_CStructure.hxx>
+#include <Graphic3d_Camera.hxx>
 #include <Graphic3d_PolygonOffset.hxx>
 #include <Graphic3d_StructureManager.hxx>
 #include <Graphic3d_ZLayerId.hxx>
@@ -171,10 +172,10 @@ namespace mitcad {
 // finish having put it back; a timeline hover's stay in the top layer. Their lines
 // (an edge, the faces' boundaries) take part as Role::Highlight with their
 // body's number: while any does, the frame's finish, after its second
-// pass's edges, draws the faces once more into the depth alone, nearer by
+// pass's edges, copies the depth and stencil buffer aside and draws the
+// faces once more into that copy's depth alone, nearer by
 // kHighlightReach of a pixel's slope for each pixel of the highlights'
-// widest line beyond one, and keeps that depth with the bodies' numbers (a
-// copy of the depth and stencil buffer, BodyStencilFrame::
+// widest line beyond one (BodyStencilFrame::
 // keepForHighlights). A line one pixel wide meets the faces as the plain
 // edges do; a wider one (a selected edge 4 pixels wide) reaches its width's
 // half over the cosine of its angle to its major axis from its centre, 2.3
@@ -203,14 +204,34 @@ namespace mitcad {
 // own depth, which every full frame keeps (keepOwnDepth). OCCT calls each
 // structure in its pass of the opaque
 // parts first, which lists the fills (noteFill), and draws them in its pass
-// of the see-through parts, where the first one swaps the kept depth in,
-// draws all those listed into the depth and the stencil alone,
-// kHighlightLift of a pixel's slope in front of their faces, each with a
-// mark of its own (1 to 63 in turn, kFillMarks), and puts the depth back
-// (markFills).
+// of the see-through parts, where the first one copies the kept depth into a
+// framebuffer of the marks' own (m_marks), draws all those listed into its
+// depth and stencil, kHighlightLift of a pixel's slope in front of their
+// faces, each with a mark of its own (1 to 63 in turn, kFillMarks), and
+// copies the marks into the view's stencil (markFills).
 // Each fill is then drawn with its own offset as before, where its mark is.
 // By that depth, not by the body's number: a face lying in the face of
 // another body keeps its fill whichever of the two was drawn last.
+// Both comparisons, the marks' and the fill's own, are of the same triangles
+// drawn by two GLSL programs, a lit and a see-through one, a tenth of a
+// pixel's slope and 4 depth steps apart: 5 to 6 steps where something shown
+// reaches behind the eye and the near plane is as close as OCCT lets it be. So
+// the two have to compute the same depth. The programs declare their position
+// invariant (port patch 7905; before, a graphics driver could round it
+// differently in each, and a fill had gaps in blocks of 16 x 16 pixels,
+// mitcad#7905), and a fill is drawn from its body's own points with that
+// body's placement (OcctViewer::facesAsDrawn).
+//
+// The view's own depth is never changed for the marks, nor for the
+// highlights' kept depth above (mitcad#7913). Both were drawn into it and the
+// depth from before copied back, and in a reported frame (four samples or
+// more, driver unknown) a selected cylinder's fill was missing in every other
+// square of 16 x 16 pixels, on a grid of the graphics card's, in one part of
+// the face: not the facets' shape. A curve on the face, drawn before those
+// copies, and the selected rim, drawn after a copy of the stencil alone, were
+// whole over the same squares. A depth left there from either drawing lies in
+// front of the fill, whose own offset is nearly the faces', and hides it. That
+// is read from the picture and this code: no renderer of the tests drew it.
 //
 // The hovers in the immediate layers (mitcad#7106, Role::Hover: the view's
 // own, OCCT's shadows in the top layer; the Browser's in sight, shadows
@@ -225,17 +246,59 @@ namespace mitcad {
 // own faces' facets never cut a curved edge), and where it is another
 // body's or none against that depth and, by the test at their centre, the
 // faces' own depth (drawHoverLines): a hovered edge 12 mm behind a plate
-// pushed back 22 mm was drawn over it in its whole width. A plane is on no
-// body (number 0): its outline meets every body by that test, with more
-// depth steps allowed (kPlaneSteps), as it may be drawn by a transformation
-// of its own (its size kept on the screen) and so rounded apart from a face
-// it lies in. Without the test at the lines' centre the lines are drawn as
+// pushed back 22 mm was drawn over it in its whole width. A plane, a sketch's
+// curve or region and an axis are on no body (number 0): their lines meet
+// every body by that test, with more depth steps allowed (kPlaneSteps), as a
+// plane may be drawn by a transformation of its own (its size kept on the
+// screen) and so rounded apart from a face it lies in, and with the reach
+// their own lines have (freeSteps, below). Without the test at the lines' centre the lines are drawn as
 // before. The view's own hover and a hover drawn as an object may lie in
 // one place, one blended over the other (a hovered plane and its mark), so
 // each has a bit of its own beside the fills' marks (kShadowHoverMark,
 // kObjectHoverMark), written without hiding what lies behind it. In a
 // stereo picture nothing kept is used: the frame draws two eyes, and what
 // it keeps is one eye's.
+//
+// What lies on no body (mitcad#7107, Role::Free): the sketches' curves and
+// regions, planes and axes, the previews' tools, a drag's stand-in, and the
+// highlights of these; a sketch and what is drawn on it alike. They too met
+// the faces' depth with the offset, a region pulled another slope nearer:
+// one 5 mm behind a plate's face, 11.9 mm along the view above, lay 31 mm in
+// front of the plate's depth there. How near to a body's face, by the faces'
+// own depth, they may lie behind it and still show:
+// - a flat fill: what a fill over a body's faces may, kHighlightLift of a
+//   pixel's slope and a few depth steps. On a face it lies in that face's
+//   plane, so that is rounding only.
+// - a preview's curved faces besides: as far as two meshes of one surface
+//   lie apart, meshDeviation() mm along the surface's normal
+//   (BodyStencilFrame::allowance). A cut's tool shares the hole's wall with
+//   the body but not its triangles, and with the rounding alone its fill came
+//   out in patches there. So do the regions of a sketch on a cylinder's, a
+//   cone's or a bore's wall, their highlights and hovers: they are laid onto
+//   the face as triangles of their own (sketch::wrappedFace).
+// - a line: kPlaneSteps, and kLineReach times the bodies' mesh deviation
+//   along the line of sight, as a curve on a round face lies off its facets.
+// - a point's marker (mitcad#7897): what a line is, at the marker's centre. It
+//   has one depth across its whole size, so it is tested once and drawn whole
+//   or not at all (OCCT's point program does it in its vertex stage, port patch
+//   1840). At an edge of a face the deepest of the faces that meet the centre's
+//   pixel counts, so that a marker on the edge shows. One in sight is brought
+//   in front of the faces under it: with its centre's depth, a marker on a
+//   slanting face lost the half over which the face comes nearer. It so covers
+//   the edge of a body beside it, and what else is in the depth buffer still
+//   hides it.
+// Both in millimetres of the model, not in pixels: zoomed out they do not
+// grow, as the offset does. The depth with the offset still hides them too.
+//
+// Their lines and markers are drawn once, by the test at their centre
+// (drawFreeLines); so are those of their hovers. Their fills lie under and
+// over other fills and are all blended, so the fills' marks, of which the
+// last drawn wins, do not fit:
+// each group has a bit of the stencil, and those in one plane or on one round
+// face (a sketch's regions, their highlights) are one group, as where one is
+// in sight the others are. Eight groups fit in the stencil at a time
+// (kFreeGroups): the marks are written in rounds, one for the bodies' fills
+// and one for each eight groups, when the first fill of another round draws.
 
 class BodyStencilFrame;
 class BodyStencilStructure;
@@ -250,8 +313,9 @@ public:
   // Hover: a hover's faces and lines in the immediate layers, on the body
   // of its number, or a plane's on none (0; mitcad#7106). HiddenEdges: a
   // body's edges behind faces, drawn as OCCT draws them, or not at all in a
-  // frame without edges (mitcad#7385).
-  enum class Role { None, Faces, Edges, Highlight, Fill, Hover, HiddenEdges };
+  // frame without edges (mitcad#7385). Free: on no body, its see-through
+  // faces and its lines (mitcad#7107).
+  enum class Role { None, Faces, Edges, Highlight, Fill, Hover, HiddenEdges, Free };
 
   BodyStencilPart() = default;
   BodyStencilPart(const BodyStencilPart&) = delete;
@@ -274,6 +338,13 @@ public:
   // may lie in its place (a hover's, BodyStencilFrame::kShadowHoverMark);
   // 0: a number among the fills' marks.
   virtual std::uint8_t ownMark() const { return 0; }
+  // What lies on no body (mitcad#7107): the group its fill is marked with (0:
+  // none, a fill of the bodies'), how far its curved faces' mesh may lie from
+  // a body's of the same surface (mm), and its box's nearest point to the eye
+  // along the view (the camera's distance without a box).
+  virtual int freeGroup() const { return 0; }
+  virtual double meshDeviation() const { return 0.0; }
+  virtual double nearestTo(const Graphic3d_Camera& camera) const;
   // Drawn as OCCT draws it, for the frame's second pass.
   virtual void renderPlain(const occ::handle<OpenGl_Workspace>& workspace) const = 0;
 
@@ -287,6 +358,7 @@ public:
   mutable unsigned int notedFill = 0;
   mutable std::uint8_t fillMark = 0;
   mutable std::uint8_t fillMask = 0xFF; // the bits it is in
+  mutable unsigned int fillRound = 0;   // the round its mark is written in
 
 protected:
   // Its first pass in `frame` (structure: the OCCT structure it is), or as
@@ -332,9 +404,18 @@ public:
   // its centre in the isometric view, 2.4 of it is taken off (2.1, and
   // kOtherFactor's 0.3).
   static constexpr float kHighlightReach = 0.71f;
-  // The depth steps a hovered plane's outline is allowed behind a face for
-  // each one a body's edge is (mitcad#7106, see above): six in all.
+  // The depth steps the lines of what lies on no body are allowed behind a
+  // face for each one a body's edge is (mitcad#7106, see above): six in all,
+  // before freeSteps' reach.
   static constexpr float kPlaneSteps = 4.0f;
+  // What lies on no body (mitcad#7107): the groups marked in one round, a bit
+  // of the stencil each; the most a body's display mesh lies from its faces
+  // (mm, DisplayMeshes' largest deviation), and how many times that a line may
+  // lie behind them along the line of sight (a face turned up to 70 degrees
+  // away).
+  static constexpr unsigned int kFreeGroups = 8;
+  static constexpr double kBodyMeshDeviation = 0.5;
+  static constexpr double kLineReach = 3.0;
   // The polygon offset's factor of that pass for lines `lineWidth` device
   // pixels wide: kOtherFactor less kHighlightReach for each pixel beyond
   // one.
@@ -422,11 +503,21 @@ public:
   // Another hover than before: how it meets the other bodies is logged
   // anew.
   void newHover();
+  // The layer of the sketches' points, after the top one: a shadow in it is a
+  // hover of one (mitcad#7897).
+  void setPointLayer(Graphic3d_ZLayerId layer) { m_pointLayer = layer; }
+  Graphic3d_ZLayerId pointLayer() const { return m_pointLayer; }
   // A hover's lines, in the pass of the opaque parts of the immediate
   // layers. False when they cannot be drawn by the faces' own depth
   // (nothing kept from the view's last full redraw, no test at the lines'
   // centre): draw them as before.
   bool drawHoverLines(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart* part);
+
+  // The lines and the points' markers of what lies on no body (mitcad#7107,
+  // mitcad#7897), in the pass of the opaque parts, against the depth buffer
+  // and the faces' own depth at their centre. False when that cannot be
+  // tested: draw them as before.
+  bool drawFreeLines(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart* part);
 
 private:
   // A copy of the drawn framebuffer's depth (and stencil): a framebuffer
@@ -447,6 +538,14 @@ private:
   bool copyDepth(const occ::handle<OpenGl_Context>& gl, DepthCopy& copy, bool back, unsigned int bits,
                  QString& why);
   static void releaseCopy(OpenGl_Context* context, DepthCopy& copy);
+  // `copy`'s framebuffer and renderbuffer of this format (`stencil`: depth
+  // and stencil in one), samples and size, made anew when they differ; false
+  // when they cannot be.
+  bool makeCopy(const occ::handle<OpenGl_Context>& gl, DepthCopy& copy, unsigned int format, bool stencil, int samples,
+                int width, int height, QString& why);
+  // `bits` of the view's pixels from one framebuffer into another of the same
+  // format and samples; false on an OpenGL error.
+  static bool blitCopy(const occ::handle<OpenGl_Context>& gl, unsigned int from, unsigned int to, unsigned int bits);
   // The bodies' faces, with `factor` of a pixel's slope and kOtherUnits
   // depth steps, or (no factor) with their own offset, into the depth alone;
   // with `seen` their colours and their bodies' numbers into the stencil
@@ -460,12 +559,31 @@ private:
   // Whether it is there for this redraw (`why` not): kept by the view's last
   // full redraw, the frame under these layers.
   bool ownDepthKept(const occ::handle<OpenGl_Workspace>& workspace, QString& why) const;
-  // What was kept (`bits`: depth, stencil or both) into the drawn
-  // framebuffer.
-  bool putOwnDepth(const occ::handle<OpenGl_Context>& gl, unsigned int bits, QString& why);
-  // The listed fills' marks into the stencil (see above).
-  bool markFills(const occ::handle<OpenGl_Workspace>& workspace);
+  // The bodies' numbers kept in the texture into the drawn framebuffer's
+  // stencil.
+  bool putOwnNumbers(const occ::handle<OpenGl_Context>& gl, QString& why);
+  // The depth that was kept into the marks' framebuffer (m_marks), made as
+  // the drawn one.
+  bool ownDepthForMarks(const occ::handle<OpenGl_Context>& gl, QString& why);
+  // Whether what was kept has the drawn frame's size (`why` not).
+  bool ownDepthFits(const occ::handle<OpenGl_Context>& gl, QString& why) const;
+  // `mm` of the model along a face's normal at `part`, as a polygon offset
+  // takes it: at a slope of k, mm * sqrt(1 + k * k) along the line of sight
+  // is at most mm and k * mm, a part of a pixel's slope.
+  struct Allowance {
+    float factor = 0.0f; // of a pixel's slope
+    float steps = 0.0f;  // of the depth buffer
+  };
+  Allowance allowance(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart& part, double mm) const;
+  // The depth steps a line on no body is allowed behind a face for each one a
+  // body's edge is (testAtCentre).
+  float freeSteps(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart& part) const;
+  // Each listed fill's round and mark, and a round's marks into the stencil
+  // (see above).
+  void giveMarks();
+  bool markFills(const occ::handle<OpenGl_Workspace>& workspace, unsigned int round);
   void noteFills(const QString& state);
+  void noteFreeLines(const QString& state);
   void noteFaces(const QString& state);
   void noteHoverLines(const QString& state);
   // Whether the second pass can test its edges at their centre
@@ -478,10 +596,14 @@ private:
   // m_depth's format, samples and size).
   bool copyFacesDepth(const occ::handle<OpenGl_Context>& gl);
   // The lines drawn next with OCCT's test of a line against that texture at
-  // its centre (on; `steps` depth steps for each one its rounding allows)
-  // or without it again (off). False when it could not be turned on (OCCT's
-  // line program with the test not made).
-  bool testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps = 1.0f);
+  // its centre (on; `steps` depth steps for each one its rounding allows;
+  // with `points` the points' markers too, each at its own) or without it
+  // again (off). False when it could not be turned on (OCCT's line program
+  // with the test not made).
+  bool testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps = 1.0f, bool points = false);
+  // How lines and markers on no body met the bodies with that test, for the
+  // log.
+  QString freeLinesTested() const;
   void releaseCentre(OpenGl_Context* context);
   void note(const QString& state);
   void noteHighlights(const QString& state);
@@ -533,6 +655,8 @@ private:
   // Whether OCCT could not make its line program with the test (not tried
   // again).
   bool m_centreProgramFailed = false;
+  // The same of its point program (mitcad#7897).
+  bool m_pointProgramFailed = false;
   // Whether the second pass's edges were tested at their centre, as last
   // logged.
   bool m_notedCentre = false;
@@ -555,7 +679,8 @@ private:
   // mitcad#7106): in the texture for the test at the lines' centre, or in
   // m_own, and the full redraw and the view it was kept in (serial 0:
   // none). The fills listed in the redraw under way, and whether their marks
-  // were tried and are written.
+  // were tried and are written, and those of which round. The marks are drawn
+  // in a framebuffer of their own, m_marks (mitcad#7913).
   bool m_ownInTexture = false;
   DepthCopy m_own;
   unsigned int m_ownSerial = 0;
@@ -564,16 +689,22 @@ private:
   unsigned int m_fillPass = 0;
   bool m_fillsTried = false;
   bool m_fillsMarked = false;
+  std::optional<unsigned int> m_fillRound;
+  DepthCopy m_marks;
   QString m_notedFills;
   QString m_notedFaces;
   // The hovers (mitcad#7106): what the view's own is on, the redraw whose
   // stencil has the bodies' numbers for their lines (tried once, and whether
   // they are there), and the last lines logged of their faces and lines.
   std::optional<std::uint8_t> m_hovered;
+  Graphic3d_ZLayerId m_pointLayer = Graphic3d_ZLayerId_UNKNOWN;
   unsigned int m_hoverPass = 0;
   bool m_hoverNumbered = false;
   QString m_notedHoverFills;
   QString m_notedHoverLines;
+  // What lies on no body, as last logged (mitcad#7107).
+  QString m_notedFreeFills;
+  QString m_notedFreeLines;
 };
 
 // An OCCT structure that a body's faces or edges can take part in the frame
@@ -590,13 +721,21 @@ public:
   // fills its faces too (mitcad#7104).
   void setRole(Role role, std::uint8_t id, const Graphic3d_PolygonOffset& facesOffset,
                const std::shared_ptr<BodyStencilFrame>& frame, bool fillsFaces = false);
+  // On no body (Role::Free, mitcad#7107): `group` 1 and up, the same for the
+  // fills of one sketch or plane, 0 for lines alone; `meshDeviation` that of
+  // its curved faces (mm).
+  void setFree(int group, double meshDeviation, const std::shared_ptr<BodyStencilFrame>& frame);
   Role role() const override { return m_role; }
   std::uint8_t id() const override { return m_id; }
-  const Graphic3d_PolygonOffset& facesOffset() const override { return m_facesOffset; }
+  const Graphic3d_PolygonOffset& facesOffset() const override;
+  int freeGroup() const override { return m_role == Role::Free ? m_group : 0; }
+  double meshDeviation() const override { return m_role == Role::Free ? m_meshDeviation : 0.0; }
+  double nearestTo(const Graphic3d_Camera& camera) const override;
   // A highlight's lines are drawn over their body's edges (mitcad#5399).
   bool coversEdges() const override { return m_role == Role::Highlight; }
   bool fillsFaces() const override {
-    return m_role == Role::Fill || m_role == Role::Hover || (m_role == Role::Highlight && m_fillsFaces);
+    return m_role == Role::Fill || m_role == Role::Hover || (m_role == Role::Highlight && m_fillsFaces) ||
+           (m_role == Role::Free && m_group != 0);
   }
   std::uint8_t ownMark() const override {
     return m_role == Role::Hover ? BodyStencilFrame::kObjectHoverMark : std::uint8_t{0};
@@ -615,8 +754,11 @@ public:
 private:
   Role m_role = Role::None;
   std::uint8_t m_id = 0;
-  Graphic3d_PolygonOffset m_facesOffset;
+  // That of Role::Free is read from its own groups when asked.
+  mutable Graphic3d_PolygonOffset m_facesOffset;
   bool m_fillsFaces = false;
+  int m_group = 0;
+  double m_meshDeviation = 0.0;
   std::shared_ptr<BodyStencilFrame> m_frame;
 };
 
@@ -625,8 +767,9 @@ private:
 // frame as them, with their number, drawn over them; one of its faces that
 // is a selection's fill (setFill, mitcad#7104) as a fill; one in the top
 // layer, of a body (the Browser's hover) or of what the view's own hover
-// makes of the item under the pointer, as a hover (mitcad#7106); any other
-// shadow (in another layer) is drawn as OCCT draws it.
+// makes of the item under the pointer, as a hover (mitcad#7106), and so is one
+// in the sketch points' layer (mitcad#7897); any other shadow (in another
+// layer) is drawn as OCCT draws it.
 class BodyStencilShadow : public OpenGl_StructureShadow, public BodyStencilPart {
   DEFINE_STANDARD_RTTI_INLINE(BodyStencilShadow, OpenGl_StructureShadow)
 public:
@@ -640,6 +783,9 @@ public:
   Role role() const override;
   std::uint8_t id() const override;
   const Graphic3d_PolygonOffset& facesOffset() const override;
+  double nearestTo(const Graphic3d_Camera& camera) const override { return m_body->nearestTo(camera); }
+  // A hovered region's on a round face, as the region's own (mitcad#7107).
+  double meshDeviation() const override { return m_body->meshDeviation(); }
   bool coversEdges() const override { return true; }
   // The Browser's hover is of whole bodies, which hide one another.
   std::uint8_t ownMark() const override {

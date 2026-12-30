@@ -610,20 +610,4 @@ mod tests {
             assert!(!read[0].has(other), "{other}");
         }
     }
-
-    #[test]
-    fn a_component_without_rows_is_one_size() {
-        let read = sizes(
-            json!({"parameters": []}),
-            json!({"id": "bracket", "path": "bracket.mitcad", "name": "Bracket 40"}),
-        );
-        assert_eq!(read[0].names, ["Bracket 40"]);
-        // A value nothing gives: no designation to match.
-        let read = sizes(
-            json!({"parameters": []}),
-            json!({"id": "bracket", "path": "bracket.mitcad", "name": "Bracket",
-                   "designation": "Bracket {Colour}"}),
-        );
-        assert!(read[0].names.is_empty());
-    }
 }

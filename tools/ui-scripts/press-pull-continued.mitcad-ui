@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Press Pull on a face continued (mitcad#1850), the shared input script of
 # tools/ui-press-pull-continued-test.sh (Linux),
-# tools/ui-windows-press-pull-continued-test.ps1 (Windows) and
-# tools/ui-macos-press-pull-continued-test.sh (macOS), on the design
-# tools/ui-scripts/press-pull-continued.json makes: a bent tube (Revolve1,
-# Body1, its centre's bend radius 30, the tube's radius 10, its end facing
-# -x at x = 0) and a T-slot bar (Body2, its end F3:top at z = 40). Volumes:
-# the tube 1500 pi^2, the bar 40 (340 - 6.25 pi).
+# on the design tools/ui-scripts/press-pull-continued.json makes: a bent tube
+# (Revolve1, Body1, its centre's bend radius 30, the tube's radius 10, its end
+# facing -x at x = 0) and a T-slot bar (Body2, its end F3:top at z = 40).
+# Volumes: the tube 1500 pi^2, the bar 40 (340 - 6.25 pi).
 #   1. The tube's end is Revolve1's end: Continue offers Edit Revolve1
 #      Instead, which opens Revolve1 at its Angle; Esc leaves it.
 #   2. Along the Walls on the tube's end: its handle is a ring about the

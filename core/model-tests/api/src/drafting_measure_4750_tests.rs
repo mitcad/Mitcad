@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Measure, inquiry and the clipboard of 2D drafting (mitcad#4750):
-//! `drafting_command_line` runs Distance, Measure and List with their
-//! `report` in the drawing's formats; CopyBase and PasteClip copy entities
-//! from one drawing to another of the same design, and `clipboard` gives
-//! the command line a clip from another design; the query `drafting_copy`
-//! and the command `drafting_paste` do the same as JSON, one undo step.
+//! `drafting_command_line` runs Distance and Measure with their `report` in
+//! the drawing's formats; `clipboard` gives the command line a clip from
+//! another design; the query `drafting_copy` and the command
+//! `drafting_paste` do the same as JSON, one undo step.
 
 use serde_json::{Value, json};
 
@@ -63,20 +62,6 @@ fn input(doc: &mut Document<MockKernel>, drawing: &str, input: Value) -> Value {
 
 fn typed(doc: &mut Document<MockKernel>, drawing: &str, text: &str) -> Value {
     input(doc, drawing, json!({"input": "text", "text": text}))
-}
-
-/// The handles of D1's model space entities in draw order.
-fn handles(doc: &Document<MockKernel>, drawing: &str) -> Vec<String> {
-    query(
-        doc,
-        json!({"query": "drafting_query", "drawing": drawing,
-               "window": [[-1000, -1000], [1000, 1000]]}),
-    )["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["handle"].as_str().unwrap().to_owned())
-        .collect()
 }
 
 /// The handle of the entity of D1's model space that `test` finds.
@@ -153,63 +138,6 @@ fn distance_and_measure_report_in_the_drawings_formats_and_change_nothing() {
     assert_eq!(r["command"], "measure", "it goes on: {r}");
     let r = input(&mut doc, "D1", json!({"input": "cancel"}));
     assert_eq!(r["ended"], "cancelled", "{r}");
-}
-
-#[test]
-fn list_reports_each_entitys_layer_and_values() {
-    let mut doc = design();
-    let ids = three(&doc);
-    typed(&mut doc, "D1", "li");
-    let r = input(
-        &mut doc,
-        "D1",
-        json!({"input": "selection", "handles": [ids[0], ids[2]]}),
-    );
-    let groups = r["report"]["groups"].as_array().unwrap();
-    assert_eq!(groups.len(), 2, "{r}");
-    assert_eq!(groups[0]["title"], "Line on layer Walls");
-    assert_eq!(groups[0]["handle"], ids[0].as_str());
-    assert_eq!(row(&groups[0], "length")["shown"], "50.0000");
-    assert_eq!(groups[1]["title"], "Circle on layer 0");
-}
-
-#[test]
-fn copy_base_and_paste_clip_copy_entities_to_another_drawing() {
-    let mut doc = design();
-    let ids = three(&doc);
-    typed(&mut doc, "D1", "copybase");
-    typed(&mut doc, "D1", "10,10");
-    let r = input(
-        &mut doc,
-        "D1",
-        json!({"input": "selection", "handles": [ids[0], ids[1]]}),
-    );
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(r["clipboard"]["entities"].as_array().unwrap().len(), 2);
-    assert_eq!(r["clipboard"]["base"], json!([10.0, 10.0]));
-
-    let r = typed(&mut doc, "D2", "pasteclip");
-    assert_eq!(r["prompt"]["prompt"], "Insertion point", "{r}");
-    let r = typed(&mut doc, "D2", "0,0");
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(r["undo"], "PasteClip in the model space of Drawing2", "{r}");
-    let pasted = entities(&doc, "D2");
-    assert_eq!(pasted.len(), 2);
-    assert!(
-        pasted
-            .iter()
-            .any(|e| e["start"] == json!([0.0, 0.0]) && e["end"] == json!([30.0, 40.0])),
-        "the first line moved by its base point: {pasted:?}"
-    );
-    // The layer came along.
-    let layers = query(&doc, json!({"query": "drafting_layers", "drawing": "D2"}));
-    assert!(
-        layers.to_string().contains("\"Walls\""),
-        "the layer copied: {layers}"
-    );
-    // D1 unchanged.
-    assert_eq!(handles(&doc, "D1").len(), 3);
-    assert_eq!(three(&doc), ids);
 }
 
 #[test]

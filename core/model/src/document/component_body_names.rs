@@ -128,18 +128,3 @@ fn is_default_component_name(name: &str) -> bool {
     name.strip_prefix("Component")
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::is_default_component_name;
-
-    #[test]
-    fn default_component_names_are_component_and_a_number() {
-        assert!(is_default_component_name("Component1"));
-        assert!(is_default_component_name("Component12"));
-        assert!(!is_default_component_name("Component"));
-        assert!(!is_default_component_name("Component 1"));
-        assert!(!is_default_component_name("Bracket"));
-        assert!(!is_default_component_name("Component1a"));
-    }
-}

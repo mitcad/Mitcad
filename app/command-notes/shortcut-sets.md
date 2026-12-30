@@ -63,7 +63,8 @@ and the search: **Shortcut set** (`shortcutSetChooser`) and **Save As…**
 the focus when the window opens, as before. The window holds each set as
 edited (`EditedSet`), read when it is first shown. Choosing a set shows its
 keys, with the filters and the selected row kept; nothing works or is saved
-before OK.
+before Apply or OK. The window is modeless and may be open in several design
+windows at once ([the window beside the work](keyboard-shortcuts-open.md)).
 
 - Save As… (`framework/ShortcutSetNameDialog`) copies the keys shown with
   the changes made to them, and shows the copy. The set it was made from
@@ -74,7 +75,7 @@ before OK.
   the row as it was. The key the row has already asks nothing.
 - Restore Defaults is the set's shown; off for MitCad Default, which has
   them.
-- OK checks the set shown, then each other one changed here
+- Apply and OK check the set shown, then each other one changed here
   (`shortcutConflicts`). The first with a conflict is shown with the row to
   change; for another set than the one shown the message starts "The
   shortcut set “Travel” has a conflict." Nothing is saved until none has.
@@ -90,7 +91,8 @@ make Custom from MitCad Default.
 `Keyboard Shortcuts set: Travel` (shown), `Shortcut set name: free`,
 `taken` or `blank`, `Keyboard Shortcuts Save As cancelled`, `Keyboard
 Shortcuts locked: view.fit` (a locked key asked for), `Keyboard Shortcuts
-set in use: Travel` before `Keyboard Shortcuts saved`. The Keyboard and
+set in use: Travel` before `Keyboard Shortcuts saved` (OK) or `Keyboard
+Shortcuts applied, still open` (Apply). The Keyboard and
 Mouse Overview's search logs its rows when they are six or fewer:
 `Shortcut overview found: Fit = F7`, or `none`.
 
@@ -102,8 +104,8 @@ edits; a change of MitCad Default; refused names; a conflict in a set not
 shown; a default that gives way; locks), `settingsTests` of
 `shortcut_sequences` (an exported file without the sets, a shortcuts-only
 import, a sync), `settings_catalogue` (the sets are never synced), and
-through the real UI `tools/ui-shortcut-sets-test.sh`,
-`app.ui-windows-shortcut-sets` and `app.ui-macos-shortcut-sets`, with the
+through the real UI `tools/ui-shortcut-sets-test.sh` and
+`app.ui-macos-shortcut-sets`, with the
 input scripts `tools/ui-scripts/shortcut-sets.mitcad-ui` (Floating) and
 `tools/ui-scripts/shortcut-sets-restart.mitcad-ui` (Docked, after a
 restart), both with the text at 150 % and the window at its smallest size.

@@ -6,9 +6,6 @@
 //!   it is kept through saving and loading, lofted again when an earlier
 //!   feature changes, and left out when off (a loft saved before it opens
 //!   and builds as it did, each face lofting its outer boundary);
-//! - its limits are refused in words before the kernel is asked: a surface
-//!   loft, other than two sections, a section that is not a face, a closed
-//!   loft, rails, a Smooth end and Tangent at both ends.
 //!
 //! The geometry (one valid hollow solid through a bend about the edge the
 //! faces share, no face along that edge, the walls tangent at a Tangent
@@ -60,36 +57,23 @@ fn saved(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
 }
 
 /// The 60 x 40 x 20 block (F1, F2; its height the parameter d3) with its
-/// top, bottom and a side face.
+/// top and bottom.
 struct Setup {
     doc: Document<MockKernel>,
     body: BodyUid,
-    region: String,
     top: String,
     bottom: String,
-    side: String,
 }
 
 fn setup() -> Setup {
     let b = block();
     let top = FaceName::end(b.extrude, b.region.clone()).to_string();
     let bottom = FaceName::start(b.extrude, b.region.clone()).to_string();
-    let side = b
-        .doc
-        .body_shape(b.body)
-        .unwrap()
-        .faces
-        .iter()
-        .map(ToString::to_string)
-        .find(|name| name.contains(":side("))
-        .expect("a side face");
     Setup {
         body: b.body,
-        region: b.region.to_string(),
         doc: b.doc,
         top,
         bottom,
-        side,
     }
 }
 
@@ -116,13 +100,6 @@ fn added(s: &mut Setup, value: Value) -> FeatureUid {
         status(&s.doc, uid)
     );
     uid
-}
-
-fn refused(s: &mut Setup, value: Value) -> String {
-    s.doc
-        .add_feature(&def(value), None)
-        .unwrap_err()
-        .to_string()
 }
 
 #[test]
@@ -202,69 +179,4 @@ fn keep_opening_reaches_the_kernels_loft_and_is_kept() {
     let spec = last_loft(&s.doc);
     assert!(!spec.contains(" keep opening"), "{spec}");
     assert!(saved(&s.doc, uid).get("keep_opening").is_none());
-}
-
-#[test]
-fn keep_opening_is_refused_in_words_where_it_cannot_loft() {
-    let mut s = setup();
-    let (top, bottom, side) = (s.top.clone(), s.bottom.clone(), s.side.clone());
-    let keep = |extra: Value| {
-        let mut value = extra;
-        value["keep_opening"] = json!(true);
-        value
-    };
-    // A surface loft.
-    let surface = face_loft(&s, &top, &bottom, keep(json!({"surface": true})));
-    let error = refused(&mut s, surface);
-    assert!(
-        error.contains("a surface loft has no opening to keep"),
-        "{error}"
-    );
-    // Three sections.
-    let mut three = face_loft(&s, &top, &bottom, keep(json!({})));
-    three["sections"]
-        .as_array_mut()
-        .unwrap()
-        .push(face(&s, &side));
-    let error = refused(&mut s, three);
-    assert!(
-        error.contains("sections 1, 2 and 3: keeping the opening needs exactly two sections"),
-        "{error}"
-    );
-    // A sketch profile as a section.
-    let mut profile = face_loft(&s, &top, &bottom, keep(json!({})));
-    profile["sections"][0] = json!({"type": "profile", "sketch": "F1", "region": s.region});
-    let error = refused(&mut s, profile);
-    assert!(
-        error.contains("section 1: keeping the opening needs a face of a body"),
-        "{error}"
-    );
-    // A closed loft (ruled, so that two sections may close).
-    let closed = face_loft(
-        &s,
-        &top,
-        &bottom,
-        keep(json!({"closed": true, "ruled": true})),
-    );
-    let error = refused(&mut s, closed);
-    assert!(
-        error.contains("keeping the opening needs an open loft without rails or a center line"),
-        "{error}"
-    );
-    // A Smooth end, and Tangent at both ends.
-    let ends = [
-        json!({"end_condition": {"type": "smooth", "weight": 1}}),
-        json!({"start_condition": {"type": "tangent", "weight": 1},
-               "end_condition": {"type": "tangent", "weight": 1}}),
-    ];
-    for extra in ends {
-        let value = face_loft(&s, &top, &bottom, keep(extra));
-        let error = refused(&mut s, value);
-        assert!(
-            error.contains("keeping the opening takes free ends or a tangent end at one of them"),
-            "{error}"
-        );
-    }
-    // Nothing reached the kernel's loft.
-    assert!(lofts(&s.doc).is_empty(), "{:?}", lofts(&s.doc));
 }

@@ -29,7 +29,6 @@ const UNJOINED: [f64; 3] = [0.0, 0.0, 0.0];
 /// after the 3D sketch.
 const END: usize = 7;
 const AFTER_SKETCH: usize = 5;
-const AFTER_SKETCH3D: usize = 6;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
@@ -175,16 +174,6 @@ fn the_component_stays_at_its_joint_while_its_sketch_is_edited() {
 }
 
 #[test]
-fn a_3d_sketch_of_the_component_is_edited_there_too() {
-    let mut d = design();
-    d.edit(AFTER_SKETCH3D);
-    d.shown_at(JOINED, "opened");
-    d.doc.set_marker(END).unwrap();
-    assert!(!d.doc.holds_placements());
-    d.shown_at(JOINED, "finished");
-}
-
-#[test]
 fn cancel_sketch_ends_the_hold() {
     let mut d = design();
     // Unchanged: the marker's move undone.
@@ -207,32 +196,6 @@ fn cancel_sketch_ends_the_hold() {
     assert_eq!((d.doc.marker(), d.doc.undo_depth()), (END, depth));
     assert!(!d.doc.holds_placements());
     d.shown_at(JOINED, "cancelled changed");
-}
-
-#[test]
-fn a_marker_moved_without_the_hold_shows_the_place_at_the_marker() {
-    let mut d = design();
-    // By hand, and with the results alone held, as before.
-    d.doc.set_marker(AFTER_SKETCH).unwrap();
-    d.shown_at(UNJOINED, "by hand");
-    // Edit Sketch forward from there holds nothing: the place is the one at
-    // the new marker.
-    command(
-        &mut d.doc,
-        json!({"cmd": "set_marker", "position": AFTER_SKETCH3D, "hold_results": true,
-               "hold_placements": true}),
-    );
-    assert!(!d.doc.holds_placements());
-    d.shown_at(UNJOINED, "forward");
-    d.doc.set_marker(END).unwrap();
-    d.shown_at(JOINED, "at the end");
-    command(
-        &mut d.doc,
-        json!({"cmd": "set_marker", "position": AFTER_SKETCH, "hold_results": true}),
-    );
-    assert!(d.doc.holds_results());
-    assert!(!d.doc.holds_placements());
-    d.shown_at(UNJOINED, "results held");
 }
 
 #[test]

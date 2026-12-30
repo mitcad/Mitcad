@@ -1,0 +1,106 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking::TestArret: a walked line whose step passes a border of both
+surfaces ends on the one it reaches first (mitcad#7213).
+
+The case: between a segment of woven tubes and its copy moved along two strips
+0.00008 mm wide cross. The section of one such pair was missing in one order of
+the faces and there in the other. The two faces were not split, and the
+parts of the bodies on either side of them were taken together as outside:
+Common held next to nothing and Cut left the overlap in.
+
+The cause: where a step leaves the surfaces' ranges, the border to end on is
+chosen by how far each parameter has gone beside its border. Where none has
+gone sideways (a line along one parameter of both surfaces) the first
+parameter that lay at a border was taken, the first surface's before the
+second's. The two ranges end 7e-7 mm apart here, and the first surface's is
+the farther one: the line ended outside the second surface. Straight as it is,
+and only some 35 steps long, it is left with its two ends (IntPatch_WLineTool,
+which puts back an end over 1e-7 outside in the parameter), and
+GeomInt_LineConstructor leaves out a line of two points one of which is over
+3.5e-8 outside.
+
+Now, in that case, where the step passes another border earlier than it comes to
+that one, the line ends on the earlier one, by the share of the step to each.
+
+When it applies: only where the choice by the progress sideways gives no
+answer, and not where the line was on the chosen border before the step and has
+not left it. Such a line runs along that border and stays on it: the end of a
+groove of radius 10 was no longer rounded with 9.5 when it left it (patch 6340's
+case).
+  Nor where the line, ended on the chosen border, would lie outside the other
+surface by no more than 3.5e-8 in its parameter: that is what
+GeomInt_LineConstructor takes for on the surface (35 times
+Precision::PConfusion()), so such a line is not left out. Where the two surfaces
+end in one line the step reaches both borders at once, and the shares differ by
+the last digits alone. On patch 4657's huge spline extrusion, shelled 64 inside
+with round joins, they were 0.75306519773 and 0.75306519762 of a step of 2.36,
+2.6e-10 apart: the line went to the other surface's border, and the wall over the
+notch came out with 24 faces, not valid, 481510958 mm3 instead of 576533886.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7213.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index 87d7da95..f0dff34d 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -4190,6 +4190,7 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+     //-- Find the best direction of                   --
+     //-- progress and reframe the parameters.        --
+     //--------------------------------------------------
++    const double aStepParam[4] = {Param(1), Param(2), Param(3), Param(4)};
+     double ddv = -1.0;
+     k          = -1;
+     for (i = 0; i <= 3; i++)
+@@ -4223,6 +4224,49 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+       {
+         ChoixIso = IntImp_VIsoparametricOnCaro2;
+       }
++      // Mitcad (mitcad#7213): that is the first parameter at a border, the
++      // first surface's before the second's. Where the step passes a border
++      // earlier than it comes to that one, the line ends on the earlier one:
++      // ended on the other it would lie outside a surface. A border the line
++      // was on before the step and has not left is one it runs along: that
++      // choice stays. It stays too where the line would lie outside by no more
++      // than GeomInt_LineConstructor takes for on the surface: where the
++      // surfaces end in one line, the shares of the step to it differ by the
++      // last digits of the parameters alone (mitcad#4657's huge extrusion).
++      constexpr double THE_ON_SURFACE = 35. * Precision::PConfusion();
++      double           aReached[4]; // the share of the step to the border it has passed
++      double           aStep[4];    // how far the step goes
++      int              aChosen = 0;
++      for (i = 0; i <= 3; i++)
++      {
++        const bool isPointOut =
++          SolParam[i] < Uvd[i] - Epsuv[i] || SolParam[i] > Uvf[i] + Epsuv[i];
++        const double aParam  = isPointOut ? SolParam[i] : aStepParam[i];
++        const bool   isBelow = aParam < Uvd[i] - Epsuv[i];
++        aReached[i]          = RealLast();
++        aStep[i]             = std::abs(aParam - Uvp[i]);
++        if (isBelow || aParam > Uvf[i] + Epsuv[i])
++        {
++          const double aToBorder = isBelow ? Uvp[i] - Uvd[i] : Uvf[i] - Uvp[i];
++          aReached[i] = aToBorder > 0. ? aToBorder / aStep[i] : 0.;
++        }
++        if (ChoixRef(i) == ChoixIso)
++        {
++          aChosen = i;
++        }
++      }
++      const bool isAlong =
++        aReached[aChosen] == RealLast() && std::abs(Uvp[aChosen] - ParC[aChosen]) <= Epsuv[aChosen];
++      for (i = 0; i <= 3 && !isAlong; i++)
++      {
++        // (a border the step comes to and does not pass is at its end)
++        if (aReached[i] < aReached[aChosen]
++            && (std::min(1., aReached[aChosen]) - aReached[i]) * aStep[i] > THE_ON_SURFACE)
++        {
++          aChosen  = i;
++          ChoixIso = ChoixRef(i);
++        }
++      }
+     }
+     close = false;
+     return true;

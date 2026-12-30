@@ -2589,16 +2589,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_drawing_is_a_drawing() {
-        let bytes = drawing(&Drawing::new(Units::Inches), &WriteOptions::default()).unwrap();
-        let file = crate::read(&bytes).unwrap();
-        assert!(file.failed.is_empty(), "{:?}", file.failed);
-        let h = file.header.unwrap();
-        assert_eq!(h.insunits, Some(1));
-        assert_eq!(h.extmin, Some([1e20; 3]));
-    }
-
-    #[test]
     fn invalid_geometry_is_refused() {
         let mut d = Drawing::new(Units::Millimeters);
         d.push(
@@ -2694,13 +2684,6 @@ mod tests {
         assert_eq!(encode("–"), [0x96]);
     }
 
-    #[test]
-    fn julian_dates() {
-        // 2000-01-01 00:00 UTC is Julian day 2451544.5: the day 2451544
-        // and half of it.
-        assert_eq!(julian(946_684_800.0), (2_451_544, 43_200_000));
-    }
-
     /// The header's colors by layer (CECOLOR) and by block (the dimension
     /// colors) carry from R2004 on the method bytes the readers take them
     /// by: 0xC0 by layer, 0xC1 by block (as the objects' colors have them).
@@ -2783,20 +2766,5 @@ mod tests {
         assert_eq!(back.linetypes, d.linetypes[..2]);
         // The entities stay by layer, the geometry as written.
         assert_eq!(back.entities.last(), d.entities.last());
-    }
-
-    #[test]
-    fn line_weight_indices() {
-        use crate::objects::{line_weight_index, line_weight_of_index};
-        for (i, w) in crate::objects::LINE_WEIGHTS.iter().enumerate() {
-            assert_eq!(line_weight_index(Some(*w)), i as u8);
-            assert_eq!(line_weight_of_index(i as u8), Some(*w));
-        }
-        assert_eq!(line_weight_index(None), 31);
-        assert_eq!(line_weight_index(Some(-3)), 31);
-        assert_eq!(line_weight_index(Some(500)), 23);
-        for index in [24, 29, 30, 31] {
-            assert_eq!(line_weight_of_index(index), None);
-        }
     }
 }

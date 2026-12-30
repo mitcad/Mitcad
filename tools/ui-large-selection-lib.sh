@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: MIT
 # What the UI tests of a whole large design selected and cleared share
-# (mitcad#1631): tools/ui-large-selection-test.sh (a design made for it),
-# tools/ui-large-selection-nested-test.sh (nested repeated components),
-# tools/ui-large-selection-reported-test.sh (the reported one) and
-# tools/ui-large-selection-quarters-reported-test.sh (GitHub #1799); each
+# (mitcad#1631): tools/ui-large-selection-test.sh (a design made for it) and
+# tools/ui-large-selection-nested-test.sh (nested repeated components); each
 # declares this file in its "check-all sources" lines. Sourced after
 # ui-test-lib.sh.
 

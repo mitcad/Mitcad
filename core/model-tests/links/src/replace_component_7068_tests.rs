@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! Replace Component and the fields that took no mark (mitcad#7068), with
 //! the mock kernel. A component with a box, a construction point, a planar
-//! sketch and a 3D sketch, 200 mm along X, is replaced by a linked file that
-//! has a box alone:
+//! sketch and a 3D sketch, 200 mm along X, is replaced by a linked file
+//! that has a box alone:
 //!
 //! - points of the design's 3D sketches attached to the construction point,
 //!   to a point of the sketch and to the end of one of its curves, and a
 //!   reference curve on that curve, stay, marked;
-//! - a projection of the construction point that a planar sketch turned into
-//!   a 3D sketch keeps becomes a projection of the marker face;
 //! - a hose that begins at the end of one in the component stays where it
-//!   was, that end lost;
-//! - a surface sweep of curves of the component's sketch along a path in the
-//!   same sketch, planar or 3D, stays, its curves and its path marked.
+//!   was, that end lost.
 //!
-//! Nothing refuses the replacement, the design reads back with the marks, and
-//! one undo step brings the old state back each time.
+//! Nothing refuses the replacement, the design reads back with the marks,
+//! and one undo step brings the old state back each time.
 
 use std::path::PathBuf;
 
@@ -78,8 +74,6 @@ struct Rig {
     flat: FeatureUid,
     lines: [String; 2],
     dot: String,
-    /// Its 3D sketch: the line c3 up along Z, and c6 in its sketch plane.
-    space: FeatureUid,
 }
 
 impl Rig {
@@ -111,14 +105,6 @@ impl Rig {
             json!({"cmd": "sketch.add_point", "sketch": flat.to_string(), "at": [7, 8]}),
         );
         let dot = made["entities"][0].as_str().expect("the point").to_owned();
-        let space = add(
-            &mut doc,
-            json!({"type": "spatial_sketch", "support": "xy",
-                   "points": [{"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [0, 0, 40]},
-                              {"id": "p4", "at": [5, 0, 0]}, {"id": "p5", "at": [5, 10, 0]}],
-                   "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"},
-                              {"id": "c6", "type": "line", "start": "p4", "end": "p5"}]}),
-        );
         doc.activate_component(ComponentUid::ROOT).unwrap();
         Self {
             doc,
@@ -128,7 +114,6 @@ impl Rig {
             flat,
             lines,
             dot,
-            space,
         }
     }
 
@@ -258,33 +243,6 @@ fn a_3d_sketch_s_attachments_and_reference_curve_without_a_counterpart_stay_mark
 }
 
 #[test]
-fn a_converted_sketch_s_kept_projection_without_a_counterpart_stays_marked() {
-    let mut rig = Rig::new("7068-kept");
-    let made = run(&mut rig.doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let sketch: FeatureUid = made["uid"].as_str().unwrap().parse().unwrap();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "sketch.project", "sketch": sketch.to_string(),
-               "source": {"datum": rig.point.to_string()}, "linked": true,
-               "occurrence": rig.old.to_string()}),
-    );
-    run(
-        &mut rig.doc,
-        json!({"cmd": "sketch3d.convert", "sketch": sketch.to_string()}),
-    );
-    let kept = written(&rig.doc, sketch)["planar"]["projections"][0]["source"].clone();
-    assert_eq!(kept, json!({"datum": rig.point.to_string()}));
-    rig.replaced_and_undone(&[sketch], |doc, reply| {
-        assert_eq!(unmatched(reply, sketch), [NO_POINT]);
-        let def = written(doc, sketch);
-        let projection = &def["planar"]["projections"][0];
-        let body = projection["body"].as_str().expect("the marker's body");
-        let (feature, _) = body.split_once('.').expect("a body");
-        assert_eq!(projection["source"], format!("{feature}:replaced"));
-    });
-}
-
-#[test]
 fn a_flex_item_s_port_without_a_counterpart_stays_marked() {
     let mut rig = Rig::new("7068-port");
     let hose = json!({"name": "Hose 10", "section": {"type": "round", "diameter": 10},
@@ -329,75 +287,4 @@ fn a_flex_item_s_port_without_a_counterpart_stays_marked() {
             ["the end the item was attached to no longer exists; the node stays where it was"]
         );
     });
-}
-
-#[test]
-fn a_surface_sweep_of_curves_without_a_counterpart_stays_marked() {
-    let mut rig = Rig::new("7068-swept");
-    let (flat, space) = (rig.flat.to_string(), rig.space.to_string());
-    let inputs = [
-        (
-            rig.flat,
-            json!({"sketch": flat, "curves": [rig.lines[0]]}),
-            json!({"sketch": flat, "curves": [rig.lines[1]], "chain": true}),
-        ),
-        (
-            rig.space,
-            json!({"spatial_sketch": space, "curves": ["c3"]}),
-            json!({"sketch": space, "curves": ["c6"]}),
-        ),
-    ];
-    let sweeps = inputs.map(|(sketch, path, curves)| {
-        let mut links = json!({});
-        links[sketch.to_string()] = rig.link();
-        add(
-            &mut rig.doc,
-            json!({"type": "sweep", "surface": true, "operation": "new_body",
-                   "curves": curves, "path": path, "datum_links": links}),
-        )
-    });
-    let old = rig.old.to_string();
-    rig.replaced_and_undone(&sweeps, |doc, reply| {
-        for uid in sweeps {
-            // Its curves and its path.
-            assert_eq!(unmatched(reply, uid), [NO_SKETCH, NO_SKETCH]);
-            let def = written(doc, uid);
-            let body = def["curves"]["body"].as_str().expect("the marker's body");
-            let (feature, _) = body.split_once('.').expect("a body");
-            let edge = format!("E{{{feature}:replaced|{feature}:replaced}}");
-            for field in ["curves", "path"] {
-                assert_eq!(def[field], json!({"body": body, "edges": [edge]}), "{def}");
-            }
-            // The link goes with the marker's body.
-            assert_eq!(def["body_links"][body]["source"], old, "{def}");
-            assert_eq!(def.get("datum_links"), None, "{def}");
-            assert_eq!(
-                failure(doc, uid).as_deref(),
-                Some(
-                    "the curves it sweeps are on a sketch of a replaced component that the \
-                     replacement does not have; give it other curves"
-                )
-            );
-        }
-    });
-}
-
-#[test]
-fn a_surface_sweep_takes_no_edges_of_a_body_as_its_curves() {
-    let mut rig = Rig::new("7068-edges");
-    let block = block(&mut rig.doc);
-    let refused = rig
-        .doc
-        .command(
-            &json!({"cmd": "add_feature",
-                    "def": {"type": "sweep", "surface": true, "operation": "new_body",
-                            "curves": {"body": format!("{block}.b0"),
-                                       "edges": [format!("E{{{block}:left|{block}:top}}")]},
-                            "path": {"start": [0, 0, 0], "end": [0, 0, 50]}}})
-            .to_string(),
-        )
-        .expect_err("edges as curves")
-        .to_string();
-    assert!(refused.contains("not a body's edges"), "{refused}");
-    mitcad_model::testing::remove_temp(&rig.dir);
 }

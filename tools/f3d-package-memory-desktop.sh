@@ -47,10 +47,6 @@
 # its out-of-memory kills (memory.events). The log and the scratch files
 # stay in build/f3d-package-memory-desktop.*/, or in F3D_DESKTOP_WORK, a
 # folder that is there.
-#
-# tools/ui-package-memory-desktop-test.sh runs both ways with a small
-# synthetic package, so that the script itself is tested before a run of
-# hours.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -180,7 +176,7 @@ measure() {
 
 # answer_dialogs way: the dialogs the import waits in, answered with their
 # defaults once each (they are counted by the application's log).
-places=0 questions=0 skips=0
+places=0 choices=0 questions=0 skips=0
 answer_dialogs() {
   if [ "$(logged "Where to Import dialog opened: $name")" -gt "$places" ]; then
     places=$((places + 1))
@@ -188,6 +184,13 @@ answer_dialogs() {
     ui_key Return
     ui_focus_main
     echo "note $1: Where to Import answered Into This Design"
+  fi
+  if [ "$(logged "Import Design dialog opened: $name")" -gt "$choices" ]; then
+    choices=$((choices + 1))
+    ui_focus_dialog '^Import Design$'
+    ui_key Return
+    ui_focus_main
+    echo "note $1: Import Design answered Preserve geometry"
   fi
   if [ "$(logged "Import of $name asks: ")" -gt "$questions" ]; then
     questions=$((questions + 1))
@@ -215,7 +218,7 @@ answer_dialogs() {
 wait_for_end() {
   local way=$1 title=$2 started now sampled=0 answer took failed tries
   local peak_sum=0 peak_largest=0 peak_phase="(none logged)" longest=0 frozen=0 ended="" before
-  places=0 questions=0 skips=0
+  places=0 choices=0 questions=0 skips=0
   before=$(kills)
   started=$(date +%s)
   # (The file dialog had the keyboard: the sync key goes to the main window.)

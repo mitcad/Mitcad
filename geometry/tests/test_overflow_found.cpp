@@ -20,6 +20,10 @@
 //   named otherwise;
 // - a region looked in before, by a try that differs in something else, is not
 //   cut out of the body again, and fills the same (mitcad#6440).
+// - between two round posts at the edge's ends, only the side of each post
+//   that holds the edge is made, and with each edge at a corner apart the same
+//   space is filled (mitcad#7571);
+// - a box that holds the whole body has the whole body as its part.
 // On a base with a wall rising past the strip's far edge out of the box the
 // walls are looked for in, so that the body falls apart with the wall taken
 // away: the piece above goes back with the wall where the strip's plane parts
@@ -38,6 +42,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -234,6 +239,51 @@ void test_left_out() {
   }
 }
 
+// Two posts of radius 3, up to z 20, at the ends of the picked edge, which
+// runs from y 3 to 17 between them.
+void test_sides_told() {
+  TopoDS_Shape shape = stepped_block();
+  for (const double y : {0.0, 20.0}) {
+    shape = BRepAlgoAPI_Fuse(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20, y, 0), gp_Dir(0, 0, 1)), 3.0, 20.0)
+                                        .Shape())
+                .Shape();
+  }
+  const ShapePtr body = named(shape);
+  const std::vector<int> owner = strip_edge(*body);
+  const std::optional<detail::Cutouts> whole = detail::fill_overflow(*body, owner, 2.0, 1.0, false);
+  detail::OverflowParts parts;
+  const std::optional<detail::Cutouts> apart =
+      detail::fill_overflow(*body, owner, 2.0, 1.0, false, true, nullptr, false, false, false, nullptr, &parts);
+  CHECK(whole.has_value() && apart.has_value());
+  if (whole && apart) {
+    CHECK(volume_of(whole->recut) > 1.0);
+    CHECK(std::abs(volume_of(apart->body->occt()) - volume_of(whole->body->occt())) < 1e-3);
+    CHECK(std::abs(volume_of(apart->recut) - volume_of(whole->recut)) < 1e-3);
+  }
+  // (The edge lies outside the posts: on their faces' outer side.)
+  int posts = 0;
+  for (const detail::OverflowParts::Side& side : parts.sides) {
+    if (BRepAdaptor_Surface(body->face(side.face), false).GetType() == GeomAbs_Cylinder) {
+      ++posts;
+      CHECK(side.outer);
+    }
+  }
+  CHECK(posts >= 2);
+}
+
+// A reach longer than the block: its part near by is the block itself.
+void test_whole_body_near() {
+  const ShapePtr body = named(stepped_block());
+  detail::OverflowParts parts;
+  detail::fill_overflow(*body, strip_edge(*body), 25.0, 1.0, false, false, nullptr, false, false, false, nullptr,
+                        &parts);
+  CHECK(parts.parts.size() == 1);
+  for (const detail::OverflowParts::Part& part : parts.parts) {
+    CHECK(std::abs(volume_of(part.part) - 2100.0) < 1e-6);
+    CHECK(!part.part.IsPartner(body->occt()));
+  }
+}
+
 void test_same_in_order() {
   const ShapePtr body = named(stepped_block());
   CHECK(detail::same_in_order(*body, *body));
@@ -360,6 +410,8 @@ void test_freeform_words() {
 MITCAD_BUNDLED_TEST(overflow_found) {
   test::guarded("parts kept", test::test_parts_kept);
   test::guarded("left out", test::test_left_out);
+  test::guarded("sides told", test::test_sides_told);
+  test::guarded("whole body near", test::test_whole_body_near);
   test::guarded("same in order", test::test_same_in_order);
   test::guarded("regions kept", test::test_regions_kept);
   test::guarded("pieces apart", test::test_pieces_apart);

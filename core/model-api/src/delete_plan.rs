@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{ApiError, dependencies};
-use mitcad_model::ids::FeatureUid;
+use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, KeptFeature, Protection};
 
@@ -57,15 +57,28 @@ fn name<K: Kernel>(doc: &Document<K>, uid: FeatureUid) -> Option<String> {
 }
 
 fn kept_json<K: Kernel>(doc: &Document<K>, kept: &KeptFeature) -> Value {
-    let assembly = doc.assembly();
     let mut value = json!({
         "uid": kept.feature,
         "name": name(doc, kept.feature),
         "blocked_by": {"uid": kept.blocked_by, "name": name(doc, kept.blocked_by)},
-        "component": kept.component,
-        "component_name": assembly.name(kept.component),
     });
-    match &kept.protection {
+    protection_json(doc, &mut value, kept.component, &kept.protection);
+    value
+}
+
+/// Why a component's things cannot be changed here, as `keep` gives it
+/// (`delete_set_plan` too): `component`, `component_name`, `reason` and its
+/// fields.
+pub(crate) fn protection_json<K: Kernel>(
+    doc: &Document<K>,
+    value: &mut Value,
+    component: ComponentUid,
+    protection: &Protection,
+) {
+    let assembly = doc.assembly();
+    value["component"] = json!(component);
+    value["component_name"] = json!(assembly.name(component));
+    match protection {
         Protection::InPlace => value["reason"] = json!("in_place"),
         Protection::Linked { link } => {
             value["reason"] = json!("linked");
@@ -78,5 +91,4 @@ fn kept_json<K: Kernel>(doc: &Document<K>, kept: &KeptFeature) -> Value {
             value["link"] = json!(link);
         }
     }
-    value
 }

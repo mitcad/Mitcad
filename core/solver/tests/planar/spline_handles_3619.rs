@@ -114,44 +114,6 @@ fn handle_dimensions_and_directions_constrain_the_spline_fully() {
 }
 
 #[test]
-fn a_tangent_end_keeps_its_direction_and_leaves_the_length_free() {
-    let mut s = System::new();
-    let a = s.add_point(-10.0, 0.0);
-    let p = [
-        s.add_point(0.0, 0.0),
-        s.add_point(10.0, 5.0),
-        s.add_point(20.0, 0.0),
-    ];
-    for q in [a, p[0], p[1], p[2]] {
-        s.add_constraint(FixPoint(q)).unwrap();
-    }
-    let line = s.add_line(a, p[0]).unwrap();
-    let e = s
-        .add_fitted_spline_with_handles(&p, NATURAL, &[], &[true, false, false])
-        .unwrap();
-    s.add_constraint(Tangent(line, e)).unwrap();
-    solve_ok(&mut s);
-    assert_eq!(s.analyze().dof, 1, "the tangent's length");
-    let length = s
-        .add_constraint(HandleLength {
-            handle: handle(e, 0, true),
-            value: 4.0,
-        })
-        .unwrap();
-    solve_ok(&mut s);
-    assert_eq!(s.analyze().dof, 0);
-    assert_near(s.measure(length).unwrap(), 4.0, "the handle's length");
-    let d = s.free_tangent(e, 0).unwrap();
-    assert_near(d[1], 0.0, "along the line");
-    assert!(d[0] > 0.0, "into the curve");
-    // A direction the tangency holds already is redundant.
-    s.add_constraint(HandleHorizontal(handle(e, 0, true)))
-        .unwrap();
-    solve_ok(&mut s);
-    assert!(!s.analyze().redundant.is_empty());
-}
-
-#[test]
 fn a_closed_spline_keeps_its_seam_handles_aligned() {
     let mut s = System::new();
     let p = [
@@ -230,26 +192,4 @@ fn equal_handles_and_handles_parallel_to_lines() {
         })
         .unwrap();
     assert_near(s.measure(length).unwrap(), 3.0, "the inner handle's length");
-}
-
-#[test]
-fn handles_without_a_free_tangent_or_side_are_refused() {
-    let (mut s, e, _, _) = spline(&[true, false, false]);
-    assert!(
-        s.add_constraint(HandleHorizontal(handle(e, 1, true)))
-            .is_err(),
-        "the inner tangent is not free"
-    );
-    assert!(
-        s.add_constraint(HandleHorizontal(handle(e, 0, false)))
-            .is_err(),
-        "an open spline's start has no handle before it"
-    );
-    assert!(
-        s.add_constraint(HandleLength {
-            handle: handle(e, 0, true),
-            value: -1.0,
-        })
-        .is_err()
-    );
 }

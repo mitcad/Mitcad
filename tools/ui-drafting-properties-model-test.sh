@@ -5,14 +5,12 @@
 # check-all sources: tools/ui-scripts/drafting-properties-model.mitcad-ui tools/ui-scripts/drafting-properties-model.json tools/ui-scripts/drafting-dynamic-door.dxf
 # The Properties of the Model tab's selection (mitcad#5217) through the
 # real UI, the shared input script
-# tools/ui-scripts/drafting-properties-model.mitcad-ui (also run by
-# tools/ui-windows-drafting-properties-model-test.ps1 and
-# tools/ui-macos-drafting-properties-model-test.sh) on the design that
-# mitcad-cli makes (tools/ui-scripts/drafting-properties-model.json) and
-# the door of tools/ui-scripts/drafting-dynamic-door.dxf: a circle's Radius
-# typed, a hatch's Scale typed, a block reference's attribute value typed,
-# a mixed selection's Layer chosen, and the door's Visibility State chosen
-# in the drawing panel.
+# tools/ui-scripts/drafting-properties-model.mitcad-ui on the design that
+# mitcad-cli makes (tools/ui-scripts/drafting-properties-model.json) and the
+# door of tools/ui-scripts/drafting-dynamic-door.dxf: a circle's Radius typed,
+# a hatch's Scale typed, a block reference's attribute value typed, a mixed
+# selection's Layer chosen, and the door's Visibility State chosen in the
+# drawing panel.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-properties-model-test.sh
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-properties-model.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-properties-model.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-properties-model.json" --save "$work/drafting.mitcad" || exit 1
 cp "$here/ui-scripts/drafting-dynamic-door.dxf" "$work/door.dxf" || exit 1

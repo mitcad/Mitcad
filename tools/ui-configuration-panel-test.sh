@@ -211,79 +211,82 @@ start_tall() {
 
 ui_start_display
 
-echo "--- 1. Floating, a design without options: no Configuration card"
-ui_start_app --chrome=floating --open "$PLAIN" --no-native-dialogs
-ui_expect_log "Opened $PLAIN" "the design without options opened"
-wait_for "the browser's card is placed" card_rect browserDock
-ui_wait_idle
-ui_sync
-[ -z "$(card_rect configurationDock)" ] || ui_fail "a Configuration card for a design without options"
-! grep -q "^Configuration panel: shown" "$UI_LOG" || ui_fail "the Configuration panel was shown"
-echo "ok   no Configuration card"
-quit
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  echo "--- 1. Floating, a design without options: no Configuration card"
+  ui_start_app --chrome=floating --open "$PLAIN" --no-native-dialogs
+  ui_expect_log "Opened $PLAIN" "the design without options opened"
+  wait_for "the browser's card is placed" card_rect browserDock
+  ui_wait_idle
+  ui_sync
+  [ -z "$(card_rect configurationDock)" ] || ui_fail "a Configuration card for a design without options"
+  ! grep -q "^Configuration panel: shown" "$UI_LOG" || ui_fail "the Configuration panel was shown"
+  echo "ok   no Configuration card"
+  quit
 
-echo "--- 2. Floating, the options: the Configuration card above the browser's"
-start_tall
-ui_expect_log "Configuration panel: shown" "the panel shows with the options"
-wait_for "the Configuration card is above the browser's, at its left" config_above_browser
-wait_for "the bar's choosers are in the Configuration card, not in the browser's" bar_in_config
+  echo "--- 2. Floating, the options: the Configuration card above the browser's"
+  start_tall
+  ui_expect_log "Configuration panel: shown" "the panel shows with the options"
+  wait_for "the Configuration card is above the browser's, at its left" config_above_browser
+  wait_for "the bar's choosers are in the Configuration card, not in the browser's" bar_in_config
 
-echo "--- 3. A long tree: the browser's card reaches the timeline before it scrolls"
-wait_for "the 30 body rows scroll" browser_scrolls
-wait_for "the browser's card reaches the timeline's (less the gap)" browser_reaches_timeline
-ui_wait_idle
-ui_sync
-heights
-CH0=$CH
-BH0=$BH
-echo "ok   at the start: Configuration $CH0 px, browser $BH0 px high"
-
-echo "--- 4. The boundary dragged up: height from the Configuration card to the browser's"
-ui_expect_log "Floating split configurationDock/browserDock at " "the boundary's place is logged"
-ui_mark
-ui_step "drag the boundary 20 px up"     ui_drag_from "Floating split configurationDock/browserDock" 0 -20
-ui_expect_new "Floating split remembered: configurationDock " "the split is remembered"
-wait_for "the Configuration card 20 px lower, the browser's 20 px higher" heights_are $((CH0 - 20)) $((BH0 + 20))
-wait_for "the browser's card still reaches the timeline's" browser_reaches_timeline
-SPLIT=$(sed -n 's/^Floating split remembered: //p' "$UI_LOG" | tail -1)
-heights
-CH1=$CH
-BH1=$BH
-echo "ok   after the drag: Configuration $CH1 px, browser $BH1 px high ($SPLIT)"
-quit
-
-echo "--- 4. After a restart: the same split"
-start_tall
-ui_expect_log "Floating split restored: $SPLIT" "the split is read at the start"
-wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
-wait_for "the cards are as high as before the restart" heights_are "$CH1" "$BH1"
-
-echo "--- 4. A double-click on the boundary: the automatic split again"
-ui_mark
-ui_step "double-click the boundary"      ui_double_click_logged "Floating split configurationDock/browserDock"
-ui_expect_new "Floating split: automatic" "the user's split is forgotten"
-wait_for "the heights of the start again" heights_are "$CH0" "$BH0"
-
-echo "--- 5. The Configuration card collapsed: its height goes to the browser's"
-ui_expect_log "Configuration panel chevron at " "the chevron's place is logged"
-ui_mark
-ui_step "collapse the Configuration card" ui_click_logged "Configuration panel chevron"
-ui_expect_new "Configuration panel: collapsed, remembered" "collapsed, remembered"
-collapsed() {
+  echo "--- 3. A long tree: the browser's card reaches the timeline before it scrolls"
+  wait_for "the 30 body rows scroll" browser_scrolls
+  wait_for "the browser's card reaches the timeline's (less the gap)" browser_reaches_timeline
+  ui_wait_idle
+  ui_sync
   heights
-  [ -n "$CH" ] && [ "$CH" -lt 40 ] && [ -n "$BH" ] && [ "$BH" -ge $((BH0 + CH0 - CH - 3)) ]
-}
-wait_for "the Configuration card is its header, the browser's card took the rest" collapsed
-wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
-quit
-start_tall
-ui_expect_log "Configuration panel: collapsed (remembered)" "collapsed at the next start"
-wait_for "still collapsed after the restart" collapsed
-ui_mark
-ui_step "expand the Configuration card"  ui_click_logged "Configuration panel chevron"
-ui_expect_new "Configuration panel: expanded, remembered" "expanded, remembered"
-wait_for "the heights of the start again" heights_are "$CH0" "$BH0"
-quit
+  CH0=$CH
+  BH0=$BH
+  echo "ok   at the start: Configuration $CH0 px, browser $BH0 px high"
+
+  echo "--- 4. The boundary dragged up: height from the Configuration card to the browser's"
+  ui_expect_log "Floating split configurationDock/browserDock at " "the boundary's place is logged"
+  ui_mark
+  ui_step "drag the boundary 20 px up"     ui_drag_from "Floating split configurationDock/browserDock" 0 -20
+  ui_expect_new "Floating split remembered: configurationDock " "the split is remembered"
+  wait_for "the Configuration card 20 px lower, the browser's 20 px higher" heights_are $((CH0 - 20)) $((BH0 + 20))
+  wait_for "the browser's card still reaches the timeline's" browser_reaches_timeline
+  SPLIT=$(sed -n 's/^Floating split remembered: //p' "$UI_LOG" | tail -1)
+  heights
+  CH1=$CH
+  BH1=$BH
+  echo "ok   after the drag: Configuration $CH1 px, browser $BH1 px high ($SPLIT)"
+  quit
+
+  echo "--- 4. After a restart: the same split"
+  start_tall
+  ui_expect_log "Floating split restored: $SPLIT" "the split is read at the start"
+  wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
+  wait_for "the cards are as high as before the restart" heights_are "$CH1" "$BH1"
+
+  echo "--- 4. A double-click on the boundary: the automatic split again"
+  ui_mark
+  ui_step "double-click the boundary"      ui_double_click_logged "Floating split configurationDock/browserDock"
+  ui_expect_new "Floating split: automatic" "the user's split is forgotten"
+  wait_for "the heights of the start again" heights_are "$CH0" "$BH0"
+
+  echo "--- 5. The Configuration card collapsed: its height goes to the browser's"
+  ui_expect_log "Configuration panel chevron at " "the chevron's place is logged"
+  ui_mark
+  ui_step "collapse the Configuration card" ui_click_logged "Configuration panel chevron"
+  ui_expect_new "Configuration panel: collapsed, remembered" "collapsed, remembered"
+  collapsed() {
+    heights
+    [ -n "$CH" ] && [ "$CH" -lt 40 ] && [ -n "$BH" ] && [ "$BH" -ge $((BH0 + CH0 - CH - 3)) ]
+  }
+  wait_for "the Configuration card is its header, the browser's card took the rest" collapsed
+  wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
+  quit
+  start_tall
+  ui_expect_log "Configuration panel: collapsed (remembered)" "collapsed at the next start"
+  wait_for "still collapsed after the restart" collapsed
+  ui_mark
+  ui_step "expand the Configuration card"  ui_click_logged "Configuration panel chevron"
+  ui_expect_new "Configuration panel: expanded, remembered" "expanded, remembered"
+  wait_for "the heights of the start again" heights_are "$CH0" "$BH0"
+  quit
+fi
 
 # The window's default layout is Floating (mitcad#5991): the Docked part
 # chooses its layout and runs in the test's Docked run.
@@ -324,91 +327,94 @@ if ui_layout_part docked; then
   quit
 fi
 
-echo "--- 7. The Projects card above them: its boundary dragged past the rows moves nothing (mitcad#1152)"
-# The Projects panel shown, as for a user who turned it on, with an empty
-# projects folder: a short card at its content's height, above the
-# Configuration card, which is at its content's height too.
-export MITCAD_PROJECTS_DIR=$WORK/projects
-mkdir -p "$MITCAD_PROJECTS_DIR" "$UI_CONFIG/Mitcad"
-CONF=$UI_CONFIG/Mitcad/Mitcad.conf
-if grep -q '^\[projects\]$' "$CONF" 2> /dev/null; then
-  sed -i '/^\[projects\]$/,/^\[/{/^panel=/d;/^panelTopBar=/d}' "$CONF"
-  sed -i 's/^\[projects\]$/[projects]\npanel=true\npanelTopBar=true/' "$CONF"
-else
-  printf '[projects]\npanel=true\npanelTopBar=true\n' >> "$CONF"
-fi
-# The heights of the three cards: PH (Projects), CH and BH (heights).
-three_heights() {
-  heights
-  PH=$(card_rect projectsDock | cut -d' ' -f4)
-}
-three_heights_are() {
-  three_heights
-  near "$PH" "$1" && near "$CH" "$2" && near "$BH" "$3"
-}
-projects_above_config() {
-  local px py pw ph cx cy cw ch
-  read -r px py pw ph <<< "$(card_rect projectsDock)"
-  read -r cx cy cw ch <<< "$(card_rect configurationDock)"
-  [ -n "$px" ] && [ -n "$cx" ] && [ "$px" = "$cx" ] && [ $((py + ph)) -le "$cy" ]
-}
-# The Bodies folder's arrow logged where the browser's card is now.
-arrow_in_browser() { inside "$(logged_place "Browser arrow Root/Bodies")" "$(card_rect browserDock)"; }
-# start_below_projects: start_tall with the Projects card shown. That card
-# takes its rows' height when its folder is read, after the window shows:
-# the cards below it move down then, and a click at the arrow's place
-# logged before that misses it. The rows' scroll range tells whether the
-# 30 body rows are shown, as Body1's row may be below a low browser card
-# while they are. The tree scrolls by rows here as on Windows, not by
-# pixels: the range counts the rows out of sight (23-31 open in a 1400x980
-# window, 0 folded).
-OPEN_RANGE=20
-start_below_projects() {
-  ui_start_app --chrome=floating --open "$FILE" --no-native-dialogs
-  UI_MARK=0
-  ui_expect_log "Opened $FILE" "the design with options opened"
-  ui_expect_log "Configuration bar: SizeX = 42 mm" "the bar shows the options"
-  ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1400 980
-  ui_sync
-  ui_expect_log "Projects panel: 0 projects" "no project open: the panel read (mitcad#2469)"
-  ui_expect_log "Browser arrow Root/Bodies at" "the Bodies folder's arrow"
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  echo "--- 7. The Projects card above them: its boundary dragged past the rows moves nothing (mitcad#1152)"
+  # The Projects panel shown, as for a user who turned it on, with an empty
+  # projects folder: a short card at its content's height, above the
+  # Configuration card, which is at its content's height too.
+  export MITCAD_PROJECTS_DIR=$WORK/projects
+  mkdir -p "$MITCAD_PROJECTS_DIR" "$UI_CONFIG/Mitcad"
+  CONF=$UI_CONFIG/Mitcad/Mitcad.conf
+  if grep -q '^\[projects\]$' "$CONF" 2> /dev/null; then
+    sed -i '/^\[projects\]$/,/^\[/{/^panel=/d;/^panelTopBar=/d}' "$CONF"
+    sed -i 's/^\[projects\]$/[projects]\npanel=true\npanelTopBar=true/' "$CONF"
+  else
+    printf '[projects]\npanel=true\npanelTopBar=true\n' >> "$CONF"
+  fi
+  # The heights of the three cards: PH (Projects), CH and BH (heights).
+  three_heights() {
+    heights
+    PH=$(card_rect projectsDock | cut -d' ' -f4)
+  }
+  three_heights_are() {
+    three_heights
+    near "$PH" "$1" && near "$CH" "$2" && near "$BH" "$3"
+  }
+  projects_above_config() {
+    local px py pw ph cx cy cw ch
+    read -r px py pw ph <<< "$(card_rect projectsDock)"
+    read -r cx cy cw ch <<< "$(card_rect configurationDock)"
+    [ -n "$px" ] && [ -n "$cx" ] && [ "$px" = "$cx" ] && [ $((py + ph)) -le "$cy" ]
+  }
+  # The Bodies folder's arrow logged where the browser's card is now.
+  arrow_in_browser() { inside "$(logged_place "Browser arrow Root/Bodies")" "$(card_rect browserDock)"; }
+  # start_below_projects: start_tall with the Projects card shown. That card
+  # takes its rows' height when its folder is read, after the window shows:
+  # the cards below it move down then, and a click at the arrow's place
+  # logged before that misses it. The rows' scroll range tells whether the
+  # 30 body rows are shown, as Body1's row may be below a low browser card
+  # while they are. The tree scrolls by rows here as on Windows, not by
+  # pixels: the range counts the rows out of sight (23-31 open in a 1400x980
+  # window, 0 folded).
+  OPEN_RANGE=20
+  start_below_projects() {
+    ui_start_app --chrome=floating --open "$FILE" --no-native-dialogs
+    UI_MARK=0
+    ui_expect_log "Opened $FILE" "the design with options opened"
+    ui_expect_log "Configuration bar: SizeX = 42 mm" "the bar shows the options"
+    ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1400 980
+    ui_sync
+    ui_expect_log "Projects panel: 0 projects" "no project open: the panel read (mitcad#2469)"
+    ui_expect_log "Browser arrow Root/Bodies at" "the Bodies folder's arrow"
+    ui_wait_idle
+    ui_sync
+    wait_for "the Bodies folder's arrow is logged in the browser's card" arrow_in_browser
+    if [ "$(scroll_range)" -lt "$OPEN_RANGE" ] 2> /dev/null; then
+      ui_mark
+      ui_step "open Bodies"                  ui_click_logged "Browser arrow Root/Bodies"
+      wait_for "the 30 body rows are shown" eval '[ "$(scroll_range)" -ge "$OPEN_RANGE" ] 2> /dev/null'
+    fi
+  }
+  start_below_projects
+  ui_expect_log "Projects panel at the start: shown (as chosen)" "the Projects panel is shown"
+  wait_for "the Projects card is above the Configuration card" projects_above_config
+  wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
   ui_wait_idle
   ui_sync
-  wait_for "the Bodies folder's arrow is logged in the browser's card" arrow_in_browser
-  if [ "$(scroll_range)" -lt "$OPEN_RANGE" ] 2> /dev/null; then
-    ui_mark
-    ui_step "open Bodies"                  ui_click_logged "Browser arrow Root/Bodies"
-    wait_for "the 30 body rows are shown" eval '[ "$(scroll_range)" -ge "$OPEN_RANGE" ] 2> /dev/null'
-  fi
-}
-start_below_projects
-ui_expect_log "Projects panel at the start: shown (as chosen)" "the Projects panel is shown"
-wait_for "the Projects card is above the Configuration card" projects_above_config
-wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
-ui_wait_idle
-ui_sync
-three_heights
-PH0=$PH
-CH0=$CH
-BH0=$BH
-echo "ok   at the start: Projects $PH0 px, Configuration $CH0 px, browser $BH0 px high"
-ui_expect_log "Floating split projectsDock/configurationDock at " "the boundary's place is logged"
-ui_mark
-ui_step "drag the boundary 50 px down"   ui_drag_from "Floating split projectsDock/configurationDock" 0 50
-ui_expect_new "Floating split remembered: projectsDock " "the split is remembered"
-ui_wait_idle
-ui_sync
-# The Projects card is at its rows' height and the Configuration card at
-# its content's: the boundary stays, and the other one with it.
-three_heights_are "$PH0" "$CH0" "$BH0" ||
-  ui_fail "the cards moved: Projects $PH, Configuration $CH, browser $BH (were $PH0, $CH0, $BH0)"
-echo "ok   the three cards keep their heights"
-SPLIT=$(sed -n 's/^Floating split remembered: //p' "$UI_LOG" | tail -1)
-quit
-start_below_projects
-ui_expect_log "Floating split restored: $SPLIT" "the split is read at the start"
-wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
-wait_for "the three cards are as high as before the drag" three_heights_are "$PH0" "$CH0" "$BH0"
-quit
+  three_heights
+  PH0=$PH
+  CH0=$CH
+  BH0=$BH
+  echo "ok   at the start: Projects $PH0 px, Configuration $CH0 px, browser $BH0 px high"
+  ui_expect_log "Floating split projectsDock/configurationDock at " "the boundary's place is logged"
+  ui_mark
+  ui_step "drag the boundary 50 px down"   ui_drag_from "Floating split projectsDock/configurationDock" 0 50
+  ui_expect_new "Floating split remembered: projectsDock " "the split is remembered"
+  ui_wait_idle
+  ui_sync
+  # The Projects card is at its rows' height and the Configuration card at
+  # its content's: the boundary stays, and the other one with it.
+  three_heights_are "$PH0" "$CH0" "$BH0" ||
+    ui_fail "the cards moved: Projects $PH, Configuration $CH, browser $BH (were $PH0, $CH0, $BH0)"
+  echo "ok   the three cards keep their heights"
+  SPLIT=$(sed -n 's/^Floating split remembered: //p' "$UI_LOG" | tail -1)
+  quit
+  start_below_projects
+  ui_expect_log "Floating split restored: $SPLIT" "the split is read at the start"
+  wait_for "the browser's card reaches the timeline's" browser_reaches_timeline
+  wait_for "the three cards are as high as before the drag" three_heights_are "$PH0" "$CH0" "$BH0"
+  quit
+fi
 
 ui_finish "UI configuration panel test"

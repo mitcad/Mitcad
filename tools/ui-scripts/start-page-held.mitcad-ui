@@ -19,6 +19,11 @@ wait-idle
 mark
 click-logged '^Start page project Team at '
 wait-log '^Start page place: Team \(1 folders, 2 designs\)$' 10
+# Cards, whose folders are buttons and whose path is the breadcrumb.
+expect-ever '^Start page browse Cards at ' 10
+wait-idle
+click-logged '^Start page browse Cards at '
+expect-setting start/browseView cards
 wait-log '^Start page folder Team/parts/ at ' 10
 wait-log '^Start page card Team/bolt\.mitcad at ' 10
 wait-log '^Background sync: Team ' 30

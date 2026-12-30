@@ -17,9 +17,7 @@
 # The areas and volumes are those of tools/ui-fixtures/airfoil-file's
 # sections fitted by a program of its own, within 0.05 percent.
 # Run by tools/ui-airfoil-file-test.sh (Linux),
-# tools/ui-windows-airfoil-file-test.ps1 (Windows) and
-# tools/ui-macos-airfoil-file-test.sh (macOS), each in the Floating and the
-# Docked layout.
+# each in the Floating and the Docked layout.
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 model-command '{"cmd":"sketch.create","plane":"xy"}'

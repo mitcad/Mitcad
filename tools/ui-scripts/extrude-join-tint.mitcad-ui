@@ -11,9 +11,7 @@
 #      the bodies; the added material's front face (y = -10), over the
 #      block's top face, reads blue (its blue channel above its red).
 #   3. Cancelled.
-# Run by tools/ui-extrude-join-tint-test.sh (Linux),
-# tools/ui-windows-extrude-join-tint-test.ps1 (Windows) and
-# tools/ui-macos-extrude-join-tint-test.sh (macOS).
+# Run by tools/ui-extrude-join-tint-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

@@ -21,9 +21,7 @@
 #      and the drawing stays open; after Dimension ended by Esc, Space
 #      starts Dimension again; Enter still starts no model command. Closed,
 #      Space in the 3D view starts Create Sketch again.
-# Run by tools/ui-repeat-key-test.sh (Linux),
-# tools/ui-windows-repeat-key-test.ps1 (Windows) and
-# tools/ui-macos-repeat-key-test.sh (macOS).
+# Run by tools/ui-repeat-key-test.sh (Linux).
 wait-idle 30
 command view.fit
 wait-idle

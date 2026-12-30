@@ -204,15 +204,18 @@ END-ISO-10303-21;
     )
 }
 
-/// Imports `text` on the mock kernel, in under a second.
+/// Imports `text` on the mock kernel, in under a second of this thread's
+/// processor time: the importer expands the items on it, and a loaded
+/// machine's waits do not count.
 fn import_quickly(text: &str) -> super::IfcReport {
     let mut doc = Document::new(MockKernel::default());
     let file = IfcFile::parse(text).expect("reads");
-    let started = std::time::Instant::now();
+    let clock = mitcad_test_time::ThreadClock::start();
     let report = import_ifc(&mut doc, &file, "limits.ifc", &IfcOptions::default());
+    let took = clock.took();
     mitcad_test_time::assert_within(
-        "the import",
-        started.elapsed(),
+        &format!("the import ({})", clock.describe()),
+        took,
         std::time::Duration::from_secs(1),
     );
     report

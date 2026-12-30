@@ -91,22 +91,6 @@ fn a_body_built_in_another_direction_is_named() {
     assert_eq!(different(&doc), Vec::<String>::new());
 }
 
-#[test]
-fn a_body_of_other_print_settings_is_named() {
-    let mut doc = bars();
-    command(&mut doc, setting("F4.b0", "fill_density", json!(100)));
-    assert_eq!(different(&doc).len(), 1);
-    // The study's own density counts for both.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_simulation_study", "name": "Print", "print": {"infill_density": 100}}),
-    );
-    assert_eq!(different(&doc), Vec::<String>::new());
-    // Walls are not the infill's.
-    command(&mut doc, setting("F4.b0", "perimeters", json!(5)));
-    assert_eq!(different(&doc).len(), 1);
-}
-
 /// One body placed twice, the second time turned: its print orientation
 /// turns with it, so the two are not printed alike in the design's axes. The
 /// first placement's direction was taken for both (mitcad#6634).

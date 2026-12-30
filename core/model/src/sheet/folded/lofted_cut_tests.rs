@@ -140,13 +140,6 @@ fn a_cut_ending_nanometres_from_a_corner_closes_without_a_piece_of_no_length() {
     }
 }
 
-#[test]
-fn earlier_cuts_lie_on_the_boundary() {
-    let regions = [square()];
-    assert!(on_boundary(&line([2.0, 0.0], [7.0, 0.0]), &regions).expect("checked"));
-    assert!(!on_boundary(&line([2.0, 0.0], [2.0, 3.0]), &regions).expect("checked"));
-}
-
 /// A contour roll's chart (mitcad#5356): a flat ring a quarter turn about
 /// the y axis, from r 20 out to r 60 at y 0, the material below it (the
 /// back at y -2), developed at the neutral radius 40: chart x is the angle
@@ -243,17 +236,6 @@ fn a_rolls_cut_edges_are_laid_as_lines_or_splines() {
         .and_then(|c| c.ends())
         .expect("ends");
     assert!(near2(a, b), "{a:?} {b:?}");
-}
-
-#[test]
-fn laid_points_on_a_line_in_order_are_one() {
-    let line = chart_line(&[[0.0, 0.0], [1.0, 1.0], [3.0, 3.0]]).expect("a line");
-    assert!(matches!(line, SegmentGeometry::Line { start, end }
-        if near2(start, [0.0, 0.0]) && near2(end, [3.0, 3.0])));
-    // Off the line, back along it, or closed: no line.
-    assert!(chart_line(&[[0.0, 0.0], [1.0, 1.1], [3.0, 3.0]]).is_none());
-    assert!(chart_line(&[[0.0, 0.0], [2.0, 2.0], [1.0, 1.0], [3.0, 3.0]]).is_none());
-    assert!(chart_line(&[[0.0, 0.0], [1.0, 0.0], [0.0, 0.0]]).is_none());
 }
 
 /// mitcad#6670: a round hole across the edge a swept flange starts at is

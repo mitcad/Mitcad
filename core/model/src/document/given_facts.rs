@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! What a design gives the component it is inserted as, beside its
 //! geometry: its purchased items as rows (mitcad#2941,
-//! `purchased_items.rs`) and its flow data, evaluated (mitcad#7193,
-//! `flow_data.rs`). They go together wherever a design is read for a
-//! component: an insert, a link read again, a library part's other version
-//! or size, Replace with a Link.
+//! `purchased_items.rs`), its flow data, evaluated (mitcad#7193,
+//! `flow_data.rs`), and its driver data (mitcad#7998, `driver_data.rs`).
+//! They go together wherever a design is read for a component: an insert, a
+//! link read again, a library part's other version or size, Replace with a
+//! Link.
 
 use super::{DocState, PurchasedRow};
 use crate::assembly::{ComponentDef, ExternalLink};
+use crate::driver_data::DriverBlock;
 use crate::flow_data::FlowBlock;
 use crate::ids::ComponentUid;
 
@@ -19,6 +21,8 @@ pub struct GivenFacts {
     pub rows: Vec<PurchasedRow>,
     /// The flow data, evaluated.
     pub flow: Option<FlowBlock>,
+    /// The loudspeaker driver's data (mitcad#7998).
+    pub driver: Option<DriverBlock>,
 }
 
 /// What a link's component takes: the component and its facts.
@@ -27,7 +31,9 @@ pub(super) type StaleFacts = (ComponentUid, GivenFacts);
 impl GivenFacts {
     /// Whether `component` has these facts.
     fn are_those_of(&self, component: &ComponentDef) -> bool {
-        component.purchased == self.rows && component.flow == self.flow
+        component.purchased == self.rows
+            && component.flow == self.flow
+            && component.driver == self.driver
     }
 }
 
@@ -37,16 +43,20 @@ impl ComponentDef {
     pub fn take_given(&mut self, given: GivenFacts) {
         self.purchased = given.rows;
         self.flow = given.flow;
+        self.driver = given.driver;
     }
 
     /// [`ComponentDef::take_given`] for a copy with its history, which may
     /// have brought the flow data as written, following the parameters
-    /// copied with it: those stay.
+    /// copied with it, and its driver data: those stay.
     #[doc(hidden)]
     pub fn take_given_copy(&mut self, given: GivenFacts) {
         self.purchased = given.rows;
         if self.flow.is_none() {
             self.flow = given.flow;
+        }
+        if self.driver.is_none() {
+            self.driver = given.driver;
         }
     }
 }
@@ -54,12 +64,13 @@ impl ComponentDef {
 impl DocState {
     /// What an insert of this design without options gives the component
     /// standing for `from` ([`DocState::inserted_purchased_rows`],
-    /// its flow data).
+    /// its flow data and driver data).
     #[doc(hidden)]
     pub fn inserted_facts(&self, from: ComponentUid) -> GivenFacts {
         GivenFacts {
             rows: self.inserted_purchased_rows(from),
             flow: self.inserted_flow(from),
+            driver: self.inserted_driver(from),
         }
     }
 
@@ -69,6 +80,7 @@ impl DocState {
         GivenFacts {
             rows: self.all_purchased_rows(),
             flow: self.whole_flow(),
+            driver: self.whole_driver(),
         }
     }
 
@@ -78,6 +90,7 @@ impl DocState {
         GivenFacts {
             rows: self.purchased_rows_of(component),
             flow: self.given_flow_of(component),
+            driver: self.given_driver_of(component),
         }
     }
 
@@ -173,14 +186,26 @@ impl DocState {
         };
         let rows = changed(&|def, facts| def.purchased != facts.rows);
         let flow = changed(&|def, facts| def.flow != facts.flow);
+        let driver = changed(&|def, facts| def.driver != facts.driver);
         let name = self.assembly.name(component);
-        match (rows, flow) {
-            (true, true) => Some(format!(
+        // Whole sentences: each is translated as one.
+        match (rows, flow, driver) {
+            (true, true, true) => Some(format!(
+                "{name} takes the purchased items, the flow data and the driver data of {from}"
+            )),
+            (true, false, true) => Some(format!(
+                "{name} takes the purchased items and the driver data of {from}"
+            )),
+            (false, true, true) => Some(format!(
+                "{name} takes the flow data and the driver data of {from}"
+            )),
+            (false, false, true) => Some(format!("{name} takes the driver data of {from}")),
+            (true, true, false) => Some(format!(
                 "{name} takes the purchased items and the flow data of {from}"
             )),
-            (true, false) => Some(format!("{name} takes the purchased items of {from}")),
-            (false, true) => Some(format!("{name} takes the flow data of {from}")),
-            (false, false) => None,
+            (true, false, false) => Some(format!("{name} takes the purchased items of {from}")),
+            (false, true, false) => Some(format!("{name} takes the flow data of {from}")),
+            (false, false, false) => None,
         }
     }
 }

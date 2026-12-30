@@ -26,15 +26,21 @@
 #                                 (ui-scripts/casework-hardware-hinge.json,
 #                                 ui-scripts/casework-hardware-slide.json),
 #                                 fetched from a local git repository
-#   wood-joint, wood-joint-members, cam-router-edge, wood-materials, cam-v-carve,
-#   european-materials
+#   wood-joint, wood-joint-members, cam-router-edge, cam-v-carve
 #                                 ui-scripts/<name>.json
-#   wood-joint-panels, panel-grain-banding, panel-grain-view, wood-shop-drawings
+#   wood-joint-panels, panel-grain-banding, wood-shop-drawings
 #                                 ui-scripts/<name>.json run on the synthetic
 #                                 board and sheet of tools/cli/tests/build_panels.mitcad
 #   timber-cut-list               ui-scripts/timber-cut-list.json run on the
 #                                 synthetic timber and profile of
 #                                 tools/cli/tests/build_timber_stock.mitcad
+#   build-replace-profile         ui-scripts/build-replace-profile.json run on
+#                                 the synthetic slot profiles of
+#                                 tools/cli/tests/build_part_swap.mitcad, with
+#                                 a library of a wider one
+#                                 (ui-scripts/build-replace-profile-part.json,
+#                                 build-replace-profile-library.json), fetched
+#                                 from a local git repository
 #   router-edge                   the demo block (--demo)
 
 WOOD_TOOLS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -69,6 +75,24 @@ wood_hardware_library() {
   wood_run "$dir" "$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR"
 }
 
+# wood_profile_library DIR CLI: the library test-slot-profiles with a 40 mm
+# slot profile, tagged and fetched into DIR/cache (MITCAD_LIBRARIES_DIR).
+wood_profile_library() {
+  local dir=$1 cli=$2 lib=$1/test-slot-profiles
+  export MITCAD_LIBRARIES_DIR=$dir/cache
+  mkdir -p "$lib"
+  wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/build-replace-profile-part.json" \
+    --save "$lib/slot40.mitcad" || return 1
+  cp "$WOOD_TOOLS/ui-scripts/build-replace-profile-library.json" "$lib/mitcad-library.json" || return 1
+  printf 'MIT\n' > "$lib/LICENSE"
+  local g=(git -C "$lib" -c user.name=T -c user.email=t@example.invalid)
+  "${g[@]}" init -q >> "$dir/fixture.log" 2>&1 || return 1
+  "${g[@]}" add -A >> "$dir/fixture.log" 2>&1 || return 1
+  "${g[@]}" commit -q -m 'Test profile' >> "$dir/fixture.log" 2>&1 || return 1
+  "${g[@]}" tag v1.0.0 >> "$dir/fixture.log" 2>&1 || return 1
+  wood_run "$dir" "$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR"
+}
+
 wood_fixture() {
   local name=$1 dir=$2 cli=$3 design=$2/$1.mitcad
   mkdir -p "$dir"
@@ -97,21 +121,12 @@ wood_fixture() {
       export MITCAD_CAM_LIBRARY_DIR=$dir/cam-library
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/cam-router-edge.json" --save "$design" || return 1
       ;;
-    wood-materials)
-      # The user's library in the test's own folder: no materials of the user's.
-      export MITCAD_PRINT_LIBRARY_DIR=$dir/print-library
-      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/wood-materials.json" --save "$design" || return 1
-      ;;
     wood-joint-panels)
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/wood-joint-panels.json" \
         --open "$WOOD_TOOLS/cli/tests/build_panels.mitcad" --save "$design" || return 1
       ;;
     panel-grain-banding)
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/panel-grain-banding.json" \
-        --open "$WOOD_TOOLS/cli/tests/build_panels.mitcad" --save "$design" || return 1
-      ;;
-    panel-grain-view)
-      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/panel-grain-view.json" \
         --open "$WOOD_TOOLS/cli/tests/build_panels.mitcad" --save "$design" || return 1
       ;;
     wood-shop-drawings)
@@ -123,6 +138,12 @@ wood_fixture() {
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/timber-cut-list.json" \
         --open "$WOOD_TOOLS/cli/tests/build_timber_stock.mitcad" --save "$design" || return 1
       ;;
+    # A placed profile replaced by a library's (mitcad#7465).
+    build-replace-profile)
+      wood_profile_library "$dir" "$cli" || return 1
+      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/build-replace-profile.json" \
+        --open "$WOOD_TOOLS/cli/tests/build_part_swap.mitcad" --save "$design" || return 1
+      ;;
     # V-Carve's text and whole sketches (mitcad#5836).
     cam-v-carve)
       export MITCAD_CAM_LIBRARY_DIR=$dir/cam-library
@@ -130,12 +151,6 @@ wood_fixture() {
       mkdir -p "$dir/fonts"
       cp "$WOOD_TOOLS/../core/model/data/fonts/LiberationSans-Regular.ttf" "$dir/fonts/" || return 1
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/cam-v-carve.json" --save "$design" || return 1
-      ;;
-    # The European grades of the material dataset (mitcad#7235).
-    european-materials)
-      export MITCAD_PRINT_LIBRARY_DIR=$dir/print-library
-      WOOD_STEP_MS=70
-      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/european-materials.json" --save "$design" || return 1
       ;;
     *)
       echo "no woodworking UI test design named $name" >> "$dir/fixture.log"

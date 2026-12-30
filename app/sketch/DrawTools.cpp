@@ -471,6 +471,10 @@ public:
   // commits an action.
   int pointsHeld() const override { return m_state == State::First ? 0 : 1; }
 
+  Snap placedSnap(const Snap& snap) const override {
+    return m_state == State::Chain && snap.aligned() ? heldEnd(snap) : snap;
+  }
+
   void move(const Snap& snap) override {
     m_snap = snap;
     if (m_state == State::First) {
@@ -503,6 +507,7 @@ public:
       m_start = snap.at;
       m_state = State::Chain;
       m_end = m_start;
+      m_hold.reset();
       m_c.setFields(fields());
       m_c.hint(QObject::tr("Line: click the end point, or type the length (Tab: angle). "
                            "Drag from the end for an arc; a right-click ends the chain."));
@@ -614,10 +619,8 @@ public:
         fieldAngle(preview, m_c, m_start, m_prevDir, m_end - m_start, dist(m_start, m_end) * 0.65);
       }
       preview.points.push_back(m_end);
-      // Not while Add constraints while drawing is off (mitcad#4341):
-      // nothing would be added.
-      if (m_inference && addConstraintsWhileDrawing()) {
-        preview.glyph = m_inference->type;
+      if (const QString direction = shownDirection(); !direction.isEmpty()) {
+        preview.glyph = direction;
         preview.glyphAt = (m_start + m_end) / 2.0;
       }
     } else if (m_state == State::Arc) {
@@ -641,11 +644,35 @@ private:
     QString type;
     QString other;
     V2 at;
-    // A tangent to a circle or arc the end touches (mitcad#1024), or a
-    // direction crossing the sketch line the end snapped onto
-    // (mitcad#2771): the snap that holds the end on it.
-    std::optional<Snap> hold;
   };
+
+  // The direction whose symbol the preview shows: not while Add constraints
+  // while drawing is off (mitcad#4341), as nothing would be added.
+  QString shownDirection() const {
+    return m_inference && addConstraintsWhileDrawing() ? m_inference->type : QString();
+  }
+
+  // What holds the end where the tool put it, for the cursor's `snap`.
+  Snap heldEnd(const Snap& snap) const { return m_hold ? *m_hold : at(snap, m_end); }
+
+  // For UI tests, when it changes on an acquired point's guide: the symbol
+  // the preview shows and what holds the end (mitcad#7599).
+  void logGuideEnd() {
+    QString shown;
+    if (m_snap.aligned()) {
+      const QString direction = shownDirection();
+      const Snap placed = heldEnd(m_snap);
+      shown = QStringLiteral("%1, %2").arg(direction.isEmpty() ? QStringLiteral("no direction") : direction,
+                                           placed.aligned() ? placed.describe() : QStringLiteral("off the guide"));
+    }
+    if (shown == m_loggedGuideEnd) {
+      return;
+    }
+    m_loggedGuideEnd = shown;
+    if (!shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Line preview on a guide: %1").arg(shown);
+    }
+  }
 
   static QVector<FieldSpec> fields() {
     return {{QStringLiteral("length"), QObject::tr("Length"), FieldSpec::Kind::Length},
@@ -860,7 +887,7 @@ private:
       const auto offset = directionOffset(m_start, o.dir, p, pointer, px, o.forward);
       if (offset && *offset <= bestOffset) {
         bestOffset = *offset - 1e-9; // the first of equal options wins
-        best = Inference{o.type, o.other, onDirection(m_start, o.dir, p), std::nullopt};
+        best = Inference{o.type, o.other, onDirection(m_start, o.dir, p)};
       }
     }
     return best;
@@ -871,6 +898,7 @@ private:
       return;
     }
     m_inference.reset();
+    m_hold.reset();
     // The auto constraints (mitcad#189) to the session's first or last
     // line, not to a line the cursor passed: a direction they give
     // replaces the inferred one.
@@ -901,8 +929,18 @@ private:
     if (angle) {
       const V2 dir = typedDirection(*angle, end);
       end = m_start + dir * (length ? *length : std::max(0.0, dot(end - m_start, dir)));
+      // The typed angle has the last word; an end it leaves on the guide
+      // (Angle 0 to a plumb one) stays held there (mitcad#7599).
+      if (!length && !m_plan) {
+        const auto crossing = alignedGuideSnap(m_snap, m_start, end, 6.0 * m_c.pixel());
+        if (crossing && dist(crossing->at, end) <= 1e-9) {
+          m_hold = crossing;
+          end = crossing->at;
+        }
+      }
     } else if (touch) {
-      m_inference = Inference{QStringLiteral("tangent"), touch->curve, touch->at, touch};
+      m_inference = Inference{QStringLiteral("tangent"), touch->curve, touch->at};
+      m_hold = touch;
       end = touch->at;
     } else {
       if (free || length) {
@@ -910,31 +948,32 @@ private:
           m_inference = inference;
           end = inference->at;
         }
-      } else if (const auto inference = infer(end, end); inference && lineSnap) {
-        // Onto a sketch line with a direction near (mitcad#2771, GitHub
-        // mitcad/Mitcad#846): the end goes to where the direction crosses
-        // the line, which the preview shows and the click holds on the
-        // line with the direction kept; the crossing within the curves'
-        // snapping distance (6 px) of the snapped place. Without such a
-        // crossing (off the segment, parallel to it, too far), only what
-        // the snapped place already meets: the direction when it is exact
+      } else if (const auto inference = infer(end, end)) {
+        // Onto a sketch line (mitcad#2771, GitHub mitcad/Mitcad#846) or an
+        // acquired point's one guide (mitcad#7599, GitHub
+        // mitcad/Mitcad#2053) with a direction near: the end goes to where
+        // the direction crosses it, which the preview shows and the click
+        // holds on the line or level or plumb with the point, with the
+        // direction kept; the crossing within the curves' snapping
+        // distance (6 px) of the snapped place. Without such a crossing
+        // (off the segment, parallel, too far) and on every other snap (a
+        // point, two guides, a guide across a curve), only what the
+        // snapped place already meets: the direction when it is exact
         // there, as the click would add it.
-        const auto crossing = dist(inference->at, end) <= 2.0 * m_c.pixel()
-                                  ? alignedLineSnap(m_c.model(), m_snap, m_start, inference->at, 6.0 * m_c.pixel())
-                                  : std::nullopt;
+        std::optional<Snap> crossing;
+        if (dist(inference->at, end) <= 2.0 * m_c.pixel()) {
+          if (lineSnap) {
+            crossing = alignedLineSnap(m_c.model(), m_snap, m_start, inference->at, 6.0 * m_c.pixel());
+          } else if (!m_plan) {
+            crossing = alignedGuideSnap(m_snap, m_start, inference->at, 6.0 * m_c.pixel());
+          }
+        }
         if (crossing && dist(crossing->at, m_start) >= 4.0 * m_c.pixel()) {
           m_inference = inference;
           m_inference->at = crossing->at;
-          m_inference->hold = crossing;
+          m_hold = crossing;
           end = crossing->at;
         } else if (dist(inference->at, end) <= 1e-9) {
-          m_inference = inference;
-          m_inference->at = end;
-        }
-      } else if (inference) {
-        // Onto a point that is already level (or square) with the start:
-        // the constraint without moving the point.
-        if (dist(inference->at, end) <= 2.0 * m_c.pixel()) {
           m_inference = inference;
           m_inference->at = end;
         }
@@ -950,6 +989,7 @@ private:
     m_end = end;
     m_c.setLive(QStringLiteral("length"), dist(m_start, m_end));
     m_c.setLive(QStringLiteral("angle"), displayAngle());
+    logGuideEnd();
   }
 
   void commitLine(const Snap& snap) {
@@ -957,8 +997,9 @@ private:
     if (dist(m_start, m_end) <= 1e-9) {
       return;
     }
-    // An end moved onto the circle or arc it touches is held there.
-    const Snap endSnap = m_inference && m_inference->hold ? *m_inference->hold : at(snap, m_end);
+    // An end moved onto the circle or arc it touches, or along the line or
+    // the guide it snapped onto, is held there.
+    const Snap endSnap = heldEnd(snap);
     SketchOp op(m_c);
     QJsonObject cmd = op.command(QStringLiteral("sketch.add_line"));
     const QJsonValue startInput = m_startPoint.isEmpty() ? op.pointInput(m_startSnap) : QJsonValue(m_startPoint);
@@ -1206,6 +1247,8 @@ private:
     m_arcFromFirst = false;
     m_arcKind.reset();
     m_inference.reset();
+    m_hold.reset();
+    m_loggedGuideEnd.clear();
     m_c.clearFields();
     m_c.hint(QObject::tr("Line: click the start point."));
   }
@@ -1223,6 +1266,11 @@ private:
   bool m_prevArc = false;
   QString m_reference;
   std::optional<Inference> m_inference;
+  // The snap that holds an end the tool moved: onto the circle or arc it
+  // touches (mitcad#1024), or to where its direction crosses the sketch
+  // line (mitcad#2771) or the guide (mitcad#7599) it snapped onto.
+  std::optional<Snap> m_hold;
+  QString m_loggedGuideEnd;
   std::optional<AutoPlan> m_plan; // the auto constraints of the next line
   bool m_arcPress = false;
   QPointF m_arcPressAt;
@@ -2576,6 +2624,10 @@ private:
   // the circle tool holds its clicks: a 3-point arc's middle click on an
   // existing point keeps the arc through that point; a centre point arc's
   // end on a point or a curve, where the end landed there, is held there.
+  // That click gives the end's direction only, the end lies at the start's
+  // radius: along a curve the click snapped onto, the end is held on the
+  // curve wherever it landed on it (mitcad#7597, GitHub
+  // mitcad/Mitcad#2050), as on a line from the centre.
   void holdLastClick(SketchOp& op, const QJsonObject& result, const QString& arc) {
     if (clicked() < 3) {
       return;
@@ -2597,9 +2649,17 @@ private:
       // For UI tests.
       qDebug().noquote() << QStringLiteral("Arc %1 held through %2").arg(arc, last.describe());
     } else if (m_mode == QStringLiteral("center")) {
-      const QString end = holdPoint(op, result, click(2), last, false);
-      if (!end.isEmpty()) {
-        qDebug().noquote() << QStringLiteral("Arc %1 end %2 dropped on %3").arg(arc, end, last.describe());
+      // The end as drawn, also of a clockwise arc, which is stored from it.
+      const QString end = result.value(QStringLiteral("inputs")).toObject().value(QStringLiteral("end")).toString();
+      const SketchModel& model = op.model();
+      const auto where = model.pointAt(end);
+      const auto held = where ? snapHeldAt(model, last, *where) : std::nullopt;
+      if (!held) {
+        return;
+      }
+      op.constrain(end, *held);
+      if (op.addsDrawingConstraints()) {
+        qDebug().noquote() << QStringLiteral("Arc %1 end %2 dropped on %3").arg(arc, end, held->describe());
       }
     }
   }

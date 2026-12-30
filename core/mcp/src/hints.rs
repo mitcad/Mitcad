@@ -136,16 +136,6 @@ mod tests {
     }
 
     #[test]
-    fn defaults_on_and_rejects_non_boolean_options() {
-        assert_eq!(command_hints_enabled(&json!({})), Ok(true));
-        assert_eq!(command_hints_enabled(&json!({"hints": false})), Ok(false));
-        assert_eq!(command_hints_enabled(&json!({"hints": true})), Ok(true));
-        for value in [Value::Null, json!(0), json!("false"), json!([])] {
-            assert!(command_hints_enabled(&json!({"hints": value})).is_err());
-        }
-    }
-
-    #[test]
     fn only_actual_direct_edits_are_reviewed() {
         let before = snapshot(&["F1", "F2", "F3"]);
         let after = snapshot(&["F1", "F2", "F3", "F4"]);

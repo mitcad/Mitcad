@@ -367,7 +367,7 @@ run_library_here() {
 }
 
 # clear_marks DIR: the copies and marks of a run in DIR/marks go (a copy is
-# over half a gigabyte).
+# over half a gigabyte where the file system shares no blocks).
 clear_marks() {
   rm -f -- "$1"/marks/*.nodebug "$1"/marks/*.making "$1"/marks/*.part
 }

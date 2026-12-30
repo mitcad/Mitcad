@@ -7,12 +7,11 @@
 # check-all sources: tools/ui-scripts/project-again-successor.json tools/ui-scripts/project-again-successor.mitcad-ui
 # Project Again's choice of the edge that takes a lost projection's
 # source's place (mitcad#1794) through the real UI, the shared input
-# script tools/ui-scripts/project-again-successor.mitcad-ui (also run by
-# tools/ui-windows-project-again-successor-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/project-again-successor.json): the
-# palette offers Project Again under the lost projection's warning, its
-# panel lists the two edges in words, the pointer over a row paints its
-# edge, a click chooses it, and OK keeps it without the warning.
+# script tools/ui-scripts/project-again-successor.mitcad-ui on a design that
+# mitcad-cli makes (tools/ui-scripts/project-again-successor.json): the palette
+# offers Project Again under the lost projection's warning, its panel lists the
+# two edges in words, the pointer over a row paints its edge, a click chooses
+# it, and OK keeps it without the warning.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-project-again-successor-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-project-again-successor.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-project-again-successor.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-again-successor.mitcad-ui
 "$cli" run "$here/ui-scripts/project-again-successor.json" --save "$work/project-again-successor.mitcad" \

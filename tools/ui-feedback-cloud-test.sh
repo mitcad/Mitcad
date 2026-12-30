@@ -47,7 +47,7 @@ root=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-feedback-cloud.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-feedback-cloud.XXXXXX") || exit 2
 SHOTS=${UI_FEEDBACK_SHOTS:-$WORK/shots}
 mkdir -p "$SHOTS"
 DESIGN=$root/tools/cli/tests/v1_boss.mitcad

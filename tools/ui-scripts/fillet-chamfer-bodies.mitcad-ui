@@ -17,9 +17,6 @@
 #      into it is refused (an edit changes one body's feature).
 #   6. Saved, closed and opened again: the features keep their bodies, edges
 #      and values, and Chamfer2 opens with its own.
-# Run by tools/ui-fillet-chamfer-bodies-test.sh (Linux, both layouts),
-# tools/ui-windows-fillet-chamfer-bodies-test.ps1 (Windows) and
-# tools/ui-macos-fillet-chamfer-bodies-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Vibration studies in the Simulate workspace (mitcad#6852, app/COMMANDS.md
 // "The Simulate workspace: vibration studies"; core/model-api/src/reference/simulation.md
-// "Simulation studies: vibration"):
+// "Simulation: vibration"):
 //
 // - Shaking: what shakes the bodies: the study's loads, each with a phase
 //   when it has one, all supports together, or the supports at random by a
@@ -702,11 +702,12 @@ CommandDef MainWindow::vibrationDampingCommand() {
           .withHeading(tr("Damping"))
           .withTooltip(tr("The share of the damping at which the part no longer swings at all (critical damping)")),
       noteInput(QStringLiteral("usual"),
-                [](const CommandState&) {
+                [](const CommandState& state) {
                   InputNote note;
                   note.text = tr("At a natural frequency half the damping doubles the movement and the stress. Take "
                                  "the low end of what is usual when you do not know it.");
-                  note.table = simulate::usualDamping();
+                  note.table = simulate::usualDamping(
+                      state.object(QStringLiteral("study")).value(QStringLiteral("body_materials")).toArray());
                   return note;
                 },
                 nullptr),
@@ -737,6 +738,8 @@ CommandDef MainWindow::vibrationDampingCommand() {
     const QString study = simulationStudy();
     const QJsonObject values = vibrationValues(study);
     state.setObject(QStringLiteral("values"), values);
+    // Its materials' loss factors stand beside what is usual (mitcad#7998).
+    state.setObject(QStringLiteral("study"), m_snapshot.simulationStudy(study));
     state.setObject(QStringLiteral("solved"),
                     vibrationOf(flowQuery("simulation_results", study,
                                           {{QStringLiteral("cache"), simulationCacheFolder()}})));

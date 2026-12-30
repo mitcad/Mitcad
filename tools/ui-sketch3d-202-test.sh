@@ -33,8 +33,6 @@
 #   - Saved: Sketch1 is still a 3D sketch, the pipe's path is its two
 #     curves; the pipe's start face lies at A and its end face at V (the
 #     measure query, mitcad-cli).
-# The Windows test is tools/ui-windows-sketch3d-202-test.ps1, the macOS one
-# tools/ui-macos-sketch3d-202-test.sh (tools/ui-scripts/sketch3d-202.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch3d-202-test.sh [screenshot.png]
@@ -45,7 +43,7 @@ SHOT=${1:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch3d-202.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch3d-202.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/route.mitcad
 

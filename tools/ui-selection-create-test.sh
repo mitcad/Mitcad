@@ -22,8 +22,6 @@
 #      section wider than the card). Back on the Solid tab the row is
 #      Thread's again, inside the card too.
 #   4. The selection cleared (Esc): "Selection card create: none".
-# The Windows counterpart is tools/ui-windows-selection-create-test.ps1
-# (ctest app.ui-windows-selection-create).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selection-create-test.sh
@@ -33,7 +31,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-selection-create.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-selection-create.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/create.mitcad
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
@@ -172,5 +170,8 @@ ui_start_display
 if ui_layout_part docked; then
   round "Docked"
 fi
-round "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  round "Floating" --chrome=floating
+fi
 ui_finish "UI selection create"

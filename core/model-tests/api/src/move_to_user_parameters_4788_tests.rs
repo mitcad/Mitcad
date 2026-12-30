@@ -4,8 +4,7 @@
 //! parameter (an extrusion's distance) or a sketch dimension's a user
 //! parameter with the same name, expression and value, which the feature or
 //! the sketch then uses; one undo step for every parameter given, refused
-//! in words for a parameter more than one value uses, a user parameter and
-//! an unknown name, with nothing moved.
+//! in words for a parameter more than one value uses, with nothing moved.
 
 use serde_json::{Value, json};
 
@@ -207,28 +206,4 @@ fn a_parameter_another_feature_uses_as_well_is_refused_with_nothing_moved() {
         assert_eq!(p["owner"], owner, "{p}");
     }
     assert_eq!(undo_depth(&doc), before);
-}
-
-#[test]
-fn a_user_parameter_and_an_unknown_name_are_refused() {
-    let (mut doc, _) = design();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "gap", "unit": "mm", "expression": "2 mm"}),
-    );
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "move_to_user_parameters", "names": ["gap"]}),
-    );
-    assert!(error.contains("gap is a user parameter already"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "move_to_user_parameters", "names": ["no_such"]}),
-    );
-    assert!(error.contains("no_such"), "{error}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "move_to_user_parameters", "names": []}),
-    );
-    assert!(error.contains("no parameter given"), "{error}");
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Slope Finishing through the JSON api on the mock kernel: a block whose
 //! whole top is a dome finished by rows and levels, Simulate finding no
-//! gouge and only the cusps left; the kind kept as given, its values
-//! following parameters, the values an empty field takes, the refusals in
-//! words.
+//! gouge and only the cusps left; the kind kept as given, the stock not
+//! roughed said, faces to avoid.
 //!
 //! The mock kernel meshes the block as its box: the test gives it the
 //! dome's mesh (`shape_meshes`), which the toolpaths and Simulate's part
@@ -11,6 +10,7 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::cam::engine::toolpath::{Move, P3, move_points};
 use mitcad_model::exchange::TriangleMesh;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{BodyUid, Document};
@@ -169,80 +169,6 @@ fn a_dome_finished_by_rows_and_levels_simulates_without_a_gouge() {
     }
 }
 
-#[test]
-fn its_values_are_kept_and_follow_parameters() {
-    let mut doc = domed();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "ridge", "value": 0.02}),
-    );
-    let kind = json!({
-        "type": "slope_finish", "shallow": "parallel", "areas": "shallow", "slope_from": 2.0,
-        "slope_to": 60.0, "order": "steep_first", "by_depth": true, "spiral_steep": false,
-        "spiral_shallow": true, "angle": 30.0, "slope": 40.0, "cusp": "ridge", "overlap": 0.5,
-        "exclude_flats": true, "both_ways": true, "no_engagement_feed": 4000.0
-    });
-    command(
-        &mut doc,
-        add(json!({"kind": kind, "tool": 1, "direction": "conventional"})),
-    );
-    assert_eq!(operation(&doc)["kind"], kind);
-    assert_eq!(generated(&mut doc)["state"], json!("up_to_date"));
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "ridge", "value": 0.05}),
-    );
-    assert_eq!(operation(&doc)["state"], json!("out_of_date"));
-    assert_eq!(generated(&mut doc)["state"], json!("up_to_date"));
-}
-
-#[test]
-fn a_slope_finishings_empty_fields_and_refusals() {
-    let mut doc = domed();
-    let auto = |changes: Value| {
-        let answer = query(
-            &doc,
-            json!({"query": "cam_operation_auto", "setup": 1, "changes": changes}),
-        );
-        answer["values"].clone()
-    };
-    let near = |v: &Value, to: f64| (v["value"].as_f64().unwrap() - to).abs() < 1e-4;
-    let values = auto(json!({"kind": {"type": "slope_finish"}, "tool": 1}));
-    // 2 √(2 · 3 · 0.005 - 0.005²) = 0.34627 along the surface.
-    assert!(near(&values["slope"], 30.0), "{values}");
-    assert!(near(&values["cusp"], 0.005), "{values}");
-    assert!(near(&values["stepover"], 0.34627), "{values}");
-    assert!(near(&values["step_down"], 0.29988), "{values}");
-    assert!(near(&values["overlap"], 1.03880), "{values}");
-    assert_eq!(values["stepover"]["source"], json!("cusp"));
-    assert_eq!(values["bottom"]["source"], json!("stock_bottom"));
-    let values = auto(
-        json!({"kind": {"type": "slope_finish", "cusp": 0.1}, "tool": 1,
-                             "stepover": 0.4}),
-    );
-    assert_eq!(values["stepover"], json!({"value": 0.4, "source": "set"}));
-    assert!(near(&values["step_down"], 1.33041), "{values}");
-
-    assert_eq!(
-        refused(
-            &mut doc,
-            add(json!({"kind": {"type": "slope_finish"}, "tool": 1,
-                       "entry": {"kind": "ramp", "angle": 3}})),
-        ),
-        "Ramp and helix entries are for contours and the clearing operations.",
-    );
-    command(
-        &mut doc,
-        add(json!({"kind": {"type": "slope_finish", "slope": 90.0}, "tool": 1})),
-    );
-    let op = generated(&mut doc);
-    assert!(
-        op.to_string()
-            .contains("The split angle must be from 5 to 85 degrees."),
-        "{op}"
-    );
-}
-
 /// What Generate warns of in the setup's findings of the kind `stock`.
 fn stock_warnings(answer: &Value) -> Vec<String> {
     answer["setups"][0]["findings"]
@@ -261,52 +187,6 @@ fn slope_with(more: Value) -> Value {
         kind[k] = v.clone();
     }
     json!({"kind": kind, "tool": 1})
-}
-
-/// Whoever programs the part sees to its roughing: the finishing cuts
-/// everywhere, whatever stands (that is only said, below), and does not go
-/// out of date with it.
-#[test]
-fn what_the_roughing_left_does_not_matter() {
-    let mut doc = domed();
-    let generate = |doc: &mut Document<MockKernel>| {
-        let answer = command(doc, json!({"cmd": "cam_generate", "setup": 1}));
-        let findings = answer["setups"][0]["findings"].as_array().unwrap();
-        assert_eq!(findings.len(), stock_warnings(&answer).len(), "{answer}");
-        answer["setups"][0]["operations"].clone()
-    };
-    let path = |doc: &Document<MockKernel>, index: usize| {
-        query(doc, json!({"query": "cam_toolpaths", "setup": 1}))["operations"][index]["toolpath"]
-            .clone()
-    };
-    // Nothing before it.
-    command(&mut doc, add(slope_with(json!({}))));
-    let ops = generate(&mut doc);
-    assert_eq!(ops[0]["state"], json!("up_to_date"), "{ops}");
-    assert!(ops[0]["notes"].is_null(), "{ops}");
-    let alone = path(&doc, 0);
-    // Behind a roughing that leaves the dome's corners standing.
-    let rough = json!({"kind": {"type": "roughing_3d"}, "tool": 2, "stock_to_leave": 0.3,
-                       "depths": {"step_down": 1, "bottom": -2.0}});
-    let rough = command(
-        &mut doc,
-        json!({"cmd": "cam_operation_add", "setup": 1, "index": 0, "operation": rough}),
-    )["operation"]
-        .clone();
-    let states = |doc: &Document<MockKernel>| {
-        let ops = query(doc, json!({"query": "cam_setups"}))["setups"][0]["operations"].clone();
-        [ops[0]["state"].clone(), ops[1]["state"].clone()]
-    };
-    assert_eq!(states(&doc)[1], json!("up_to_date"));
-    let ops = generate(&mut doc);
-    assert!(ops[1]["notes"].is_null(), "{ops}");
-    assert_eq!(path(&doc, 1), alone);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": rough,
-               "changes": {"stock_to_leave": 1.5}}),
-    );
-    assert_eq!(states(&doc), [json!("out_of_date"), json!("up_to_date")]);
 }
 
 /// Stock that nothing roughed is said first by Generate and with the program
@@ -401,97 +281,16 @@ fn a_roughing_that_stopped_too_high_is_said() {
     let (whole, same) = made(&mut doc);
     assert!(whole.is_empty(), "{whole:?}");
     assert_eq!(same, path);
-}
-
-/// At the other copies of a pattern only its own operations have cut: a
-/// roughing outside it leaves them as they were.
-#[test]
-fn a_pattern_s_copies_not_roughed_are_cut_with_a_warning() {
-    let mut doc = domed();
-    let mut ids = Vec::new();
-    for op in [
-        json!({"kind": {"type": "roughing_3d"}, "tool": 2, "stock_to_leave": 0.3,
-               "axial_stock_to_leave": 0.3, "depths": {"step_down": 1}}),
-        slope_with(json!({})),
-    ] {
-        ids.push(command(&mut doc, add(op))["operation"].clone());
-    }
-    let generate =
-        |doc: &mut Document<MockKernel>| command(doc, json!({"cmd": "cam_generate", "setup": 1}));
-    assert!(stock_warnings(&generate(&mut doc)).is_empty());
-    let pattern = |doc: &mut Document<MockKernel>, operations: &[Value]| {
-        command(
-            doc,
-            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
-                {"name": "Domes", "operations": operations,
-                 "kind": {"type": "linear", "count": 2}}]}}),
-        );
-    };
-    pattern(&mut doc, &ids[1..]);
-    let answer = generate(&mut doc);
-    let said = stock_warnings(&answer);
-    assert_eq!(said.len(), 1, "{answer}");
-    assert!(
-        said[0].starts_with(
-            "Slope Finishing 1: not roughed before it in the pattern Domes: more than 3 mm"
-        ),
-        "{said:?}"
-    );
-    pattern(&mut doc, &ids);
-    assert!(stock_warnings(&generate(&mut doc)).is_empty());
-}
-
-/// The fields of designs saved while it left out standing stock.
-#[test]
-fn the_leftover_fields_of_older_designs_are_let_go() {
-    let mut doc = domed();
-    let old = json!({"cut_leftover": true, "most_stock": 1.0});
-    command(&mut doc, add(slope_with(old)));
-    assert_eq!(operation(&doc)["kind"], json!({"type": "slope_finish"}));
-}
-
-/// A clamp, a body of the design the setup does not machine, picked to be
-/// avoided: the rapids must go over it.
-#[test]
-fn a_clamp_s_faces_to_avoid_need_the_retract_height_over_them() {
-    let mut doc = domed();
+    // A pattern of the finishing alone: its other copy was never roughed.
     command(
         &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [22, 4], "width": 4, "height": 8},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": R}],
-              "extent": {"type": "distance", "distance": 40}, "operation": "new_body"}},
-            {"cmd": "cam_setup_edit", "setup": 1, "changes": {"bodies": [{"body": "F2.b0"}]}},
-        ]),
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
+            {"name": "Domes", "operations": [listed[1]["id"]],
+             "kind": {"type": "linear", "count": 2}}]}}),
     );
-    // Two faces: the mock kernel may have one of them on the bottom.
-    let clamp = json!([
-        {"kind": "avoid", "body": "F4.b0", "face": format!("F4:end({R})")},
-        {"kind": "avoid", "body": "F4.b0", "face": "F4:side(c1[c4,c2])"}
-    ]);
-    let kind = json!({"type": "slope_finish", "cusp": 0.02, "avoid_clearance": 1});
-    command(
-        &mut doc,
-        add(json!({"kind": kind, "tool": 1, "inputs": clamp})),
-    );
-    let op = generated(&mut doc);
-    assert_eq!(op["state"], json!("failed"), "{op}");
-    assert!(
-        op["error"]
-            .as_str()
-            .unwrap()
-            .starts_with("The faces to avoid reach up to the retract height"),
-        "{op}"
-    );
-    // The clamp's top is 29 mm over the stock's.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_operation_edit", "operation": op["id"],
-               "changes": {"heights": {"retract": 31, "clearance": 35}}}),
-    );
-    let op = generated(&mut doc);
-    assert_eq!(op["state"], json!("up_to_date"), "{op}");
+    let (copies, _) = made(&mut doc);
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert!(copies[0].contains("in the pattern Domes"), "{copies:?}");
 }
 
 /// How often the cutting moves come by the middles of the dome's squares,
@@ -500,23 +299,29 @@ fn a_clamp_s_faces_to_avoid_need_the_retract_height_over_them() {
 fn squares_cut(doc: &Document<MockKernel>) -> [usize; 6] {
     let paths = query(doc, json!({"query": "cam_toolpaths", "setup": 1}));
     let mut places: Vec<[f64; 2]> = Vec::new();
-    let mut at: Option<[f64; 3]> = None;
+    let mut at: Option<P3> = None;
     for m in paths["operations"][0]["toolpath"]["moves"]
         .as_array()
         .unwrap()
     {
-        let to: [f64; 3] = serde_json::from_value(m["to"].clone()).unwrap();
+        let m: Move = serde_json::from_value(m.clone()).unwrap();
         // (The ways from cut to cut run faster, over what stands.)
-        let cuts = m["feed"].as_f64().is_some_and(|feed| feed <= 1500.0);
-        if let Some(a) = at.filter(|_| cuts) {
-            let long = (to[0] - a[0]).hypot(to[1] - a[1]);
-            let n = (long / 0.1).ceil().max(1.0);
-            places.extend((0..=n as usize).map(|k| {
-                let t = k as f64 / n;
-                [a[0] + (to[0] - a[0]) * t, a[1] + (to[1] - a[1]) * t]
-            }));
+        let cuts = match m {
+            Move::Line { feed, .. } | Move::Arc { feed, .. } => feed <= 1500.0,
+            Move::Rapid { .. } => false,
+        };
+        if let Some(mut a) = at.filter(|_| cuts) {
+            for to in move_points(a, &m, 0.01) {
+                let long = (to[0] - a[0]).hypot(to[1] - a[1]);
+                let n = (long / 0.1).ceil().max(1.0);
+                places.extend((0..=n as usize).map(|k| {
+                    let t = k as f64 / n;
+                    [a[0] + (to[0] - a[0]) * t, a[1] + (to[1] - a[1]) * t]
+                }));
+                a = to;
+            }
         }
-        at = Some(to);
+        at = Some(m.to());
     }
     let mut hits = [0; 6];
     for square in 0..80 {

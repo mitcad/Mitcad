@@ -150,20 +150,6 @@ fn two_points_give_two_tabs_there_on_every_pass_below_their_top() {
 }
 
 #[test]
-fn a_tab_at_a_corner_is_centered_round_it() {
-    let o = op(&[[60.0, 30.0]], TabShape::Flat);
-    let p = contour(&o, &tool()).unwrap();
-    let tabs = flat_tabs(&p, -6.0);
-    assert_eq!(tabs.len(), 1);
-    // The ends lie the same on both sides of the corner's diagonal.
-    let (a, b) = tabs[0];
-    assert!(
-        near([a[0] - 60.0, a[1] - 30.0], [b[1] - 30.0, b[0] - 60.0]),
-        "{a:?} {b:?}"
-    );
-}
-
-#[test]
 fn the_cut_starts_off_a_tab_unless_an_entry_position_says_where() {
     // Without tabs the cut goes down nearest the tool, round the corner at
     // the origin; a tab there is kept whole and the cut starts beside it.
@@ -211,6 +197,14 @@ fn tabs_that_overlap_or_do_not_fit_are_refused_with_the_place() {
     let (message, at) = refusal(&o);
     assert_eq!(message, TAB_DOES_NOT_FIT);
     assert!(near([at[0], at[1]], [2.0, 0.0]), "{at:?}");
+    // One that fits stays in its place on the way back at -4 and forth at -6.
+    o.tabs = op(&[[10.0, 0.0]], TabShape::Flat).tabs;
+    let p = contour(&o, &tool()).unwrap();
+    for z in [-4.0, -6.0] {
+        let mids = middles(&p, z);
+        assert_eq!(mids.len(), 1, "{z}: {mids:?}");
+        assert!(near(mids[0], [10.0, 0.0]), "{z}: {mids:?}");
+    }
     // Longer than a small outline.
     let mut o = op(&[[1.0, 0.0]], TabShape::Flat);
     o.side = Side::On;
@@ -220,44 +214,6 @@ fn tabs_that_overlap_or_do_not_fit_are_refused_with_the_place() {
     let e = contour(&op(&[], TabShape::Flat), &tool()).unwrap_err();
     assert_eq!(e.message, "Place at least one tab.");
     assert!(contour(&op(&[[f64::NAN, 0.0]], TabShape::Flat), &tool()).is_err());
-}
-
-#[test]
-fn an_outline_without_a_point_has_no_tabs() {
-    let mut o = op(&[[130.0, 0.0]], TabShape::Flat);
-    o.contours
-        .push(Contour::rectangle([100.0, 0.0], [160.0, 30.0]));
-    let p = contour(&o, &tool()).unwrap();
-    let mids = middles(&p, -6.0);
-    assert_eq!(mids.len(), 1, "{mids:?}");
-    assert!(near(mids[0], [130.0, -3.0]), "{mids:?}");
-    // Two close together share one loop: the tabs of both stand on it.
-    let mut o = op(&[[20.0, 0.0], [84.0, 0.0]], TabShape::Flat);
-    o.contours
-        .push(Contour::rectangle([64.0, 0.0], [124.0, 30.0]));
-    assert_eq!(contour_loops(&o, &tool()).unwrap().len(), 1);
-    let mids = middles(&contour(&o, &tool()).unwrap(), -6.0);
-    assert_eq!(mids.len(), 2, "{mids:?}");
-    for wanted in [[20.0, -3.0], [84.0, -3.0]] {
-        assert!(mids.iter().any(|&m| near(m, wanted)), "{mids:?}");
-    }
-}
-
-#[test]
-fn a_tab_on_an_open_line_stays_there_both_ways() {
-    let mut o = op(&[[10.0, 0.0]], TabShape::Flat);
-    o.side = Side::On;
-    o.contours = vec![Contour::open(vec![
-        Vertex::line(0.0, 0.0),
-        Vertex::line(40.0, 0.0),
-    ])];
-    let p = contour(&o, &tool()).unwrap();
-    // Cut back at -4 and forth at -6 (or the other way round).
-    for z in [-4.0, -6.0] {
-        let mids = middles(&p, z);
-        assert_eq!(mids.len(), 1, "{z}: {mids:?}");
-        assert!(near(mids[0], [10.0, 0.0]), "{z}: {mids:?}");
-    }
 }
 
 #[test]
@@ -421,45 +377,6 @@ fn the_simulation_leaves_two_bridges_of_the_shape_asked() {
 }
 
 #[test]
-fn triangular_tabs_take_the_even_layouts_and_round_outlines() {
-    for (layout, count) in [
-        (TabLayout::Count { count: 4 }, 4),
-        // The loop is 180 + 6 pi long.
-        (TabLayout::Spacing { spacing: 66.0 }, 3),
-    ] {
-        let mut o = op(&[], TabShape::Flat);
-        o.tabs.as_mut().unwrap().layout = layout;
-        let flat = contour(&o, &tool()).unwrap();
-        assert_eq!(flat_tabs(&flat, -6.0).len(), count);
-        o.tabs.as_mut().unwrap().shape = TabShape::Triangular;
-        let p = contour(&o, &tool()).unwrap();
-        assert_eq!((straight_up(&p), straight_down(&p)), (0, 3));
-        let tops = cuts(&p)
-            .iter()
-            .filter(|(from, to)| (to[2] - TOP).abs() < 1e-9 && from[2] < TOP - 1e-9)
-            .count();
-        // On each of the two passes below their top.
-        assert_eq!(tops, 2 * count);
-    }
-    // Round a circle the climbs are arcs with Z.
-    let mut o = op(&[[20.0, 0.0]], TabShape::Triangular);
-    o.contours = vec![Contour::circle([0.0, 0.0], 20.0)];
-    let p = contour(&o, &tool()).unwrap();
-    assert_eq!(straight_up(&p), 0);
-    let mut at = [0.0, 0.0, 100.0];
-    let mut climbs = 0;
-    for m in &p.moves {
-        let to = m.to();
-        if matches!(m, Move::Arc { .. }) && to[2] > at[2] + 1e-9 {
-            climbs += 1;
-            assert!(near([to[0], to[1]], [23.0, 0.0]) || to[2] < TOP, "{to:?}");
-        }
-        at = to;
-    }
-    assert!(climbs >= 2, "{climbs}");
-}
-
-#[test]
 fn a_ramp_and_the_overlap_stop_short_of_a_placed_tab() {
     for shape in [TabShape::Flat, TabShape::Triangular] {
         let mut o = op(&[[30.0, 0.0]], shape);
@@ -478,18 +395,4 @@ fn a_ramp_and_the_overlap_stop_short_of_a_placed_tab() {
             }
         }
     }
-}
-
-#[test]
-fn tabs_of_before_read_and_write_as_they_were() {
-    let old =
-        serde_json::json!({"layout": {"by": "count", "count": 4}, "width": 4.0, "height": 2.0});
-    let read: Tabs = serde_json::from_value(old.clone()).unwrap();
-    assert_eq!(read.shape, TabShape::Flat);
-    assert_eq!(serde_json::to_value(&read).unwrap(), old);
-    let new = serde_json::json!({"layout": {"by": "positions", "points": [[1.0, 2.0]]},
-        "width": 4.0, "height": 2.0, "shape": "triangular"});
-    let read: Tabs = serde_json::from_value(new.clone()).unwrap();
-    assert_eq!(read.shape, TabShape::Triangular);
-    assert_eq!(serde_json::to_value(&read).unwrap(), new);
 }

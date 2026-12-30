@@ -21,6 +21,7 @@
 #include "framework/Appearances.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "view/ShownBoxes.hpp"
 
 namespace mitcad::render {
 
@@ -136,13 +137,16 @@ DocumentScene documentScene(const SceneModel& model, const QString& folder, cons
     // then framed as a speck (mitcad#4275).
     const geometry::BoundingBox bounds = geometry::bounding_box(*shape);
     if (!bounds.empty) {
+      Bnd_Box placed;
       for (const double x : {bounds.min.X(), bounds.max.X()}) {
         for (const double y : {bounds.min.Y(), bounds.max.Y()}) {
           for (const double z : {bounds.min.Z(), bounds.max.Z()}) {
-            scene.box.Add(gp_Pnt(x, y, z).Transformed(body.placement));
+            placed.Add(gp_Pnt(x, y, z).Transformed(body.placement));
           }
         }
       }
+      scene.box.Add(placed);
+      scene.boxes.push_back(placed);
     }
     scene.bodies.push_back(std::move(body));
   }
@@ -157,6 +161,18 @@ DocumentScene documentScene(const SceneModel& model, const QString& folder, cons
   }
   scene.missingTextures = missingTextures(shownLooks);
   return scene;
+}
+
+std::vector<Bnd_Box> sceneGroups(const DocumentScene& scene, double pixels) {
+  ShownBoxes shown;
+  for (const Bnd_Box& box : scene.boxes) {
+    shown.add(box, 1);
+  }
+  std::vector<Bnd_Box> groups = shown.groups(pixels);
+  if (groups.size() < 2) {
+    groups.clear();
+  }
+  return groups;
 }
 
 } // namespace mitcad::render

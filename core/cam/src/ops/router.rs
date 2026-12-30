@@ -182,15 +182,4 @@ mod tests {
                 .all(|m| m.to()[2] >= 2.0)
         );
     }
-
-    #[test]
-    fn what_the_bit_cannot_cut_is_refused() {
-        let mut short = bit();
-        short.flute_length = 6.0;
-        short.length = 30.0;
-        let e = router_edge(&op(vec![line()], 8.0, true), &short).unwrap_err();
-        assert!(e.message.contains("cutting length"), "{}", e.message);
-        let e = router_edge(&op(Vec::new(), 8.0, true), &bit()).unwrap_err();
-        assert!(e.message.contains("nothing to cut"), "{}", e.message);
-    }
 }

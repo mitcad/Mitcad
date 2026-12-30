@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/place-edge.mitcad-ui tools/ui-scripts/place-edge.json
 # check-all sources: tools/ui-scripts/place-edge-board.json
 # Wall boards edge to edge in Place Component (mitcad#3997) through the real
-# UI, the shared input script tools/ui-scripts/place-edge.mitcad-ui (also
-# run by tools/ui-macos-place-edge-test.sh), with a library of one
-# synthetic 3 x 2 Lite board made here (mitcad-cli) and fetched from a local
-# git repository: its manifest lists its grid's system and the systems its
-# choice System offers; in a design with a grounded 10 x 2 Heavy board and
-# View > Show > Origins off, a click on the Heavy board's right side face
-# puts the Lite board beside it by its facing edge frame, the edge
+# UI, the shared input script tools/ui-scripts/place-edge.mitcad-ui, with a
+# library of one synthetic 3 x 2 Lite board made here (mitcad-cli) and fetched
+# from a local git repository: its manifest lists its grid's system and the
+# systems its choice System offers; in a design with a grounded 10 x 2 Heavy
+# board and View > Show > Origins off, a click on the Heavy board's right side
+# face puts the Lite board beside it by its facing edge frame, the edge
 # highlighted, and Place joins them rigidly, fronts flush.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

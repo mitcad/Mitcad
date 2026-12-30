@@ -1175,7 +1175,10 @@ pub enum ViewFrame {
     Assembly,
     /// The occurrence's own, which a view of one occurrence shows (a
     /// component or a subassembly): its origin and axes, its children where
-    /// it places them, wherever the assembly puts it.
+    /// it places them, wherever the assembly puts it. A view of the Flat
+    /// Pattern of a body an occurrence places (mitcad#7661) too: the body's
+    /// own component's, so that the blank keeps its place on the sheet
+    /// flipped or with the occurrence moved.
     Component,
 }
 
@@ -1189,20 +1192,19 @@ impl ViewFrame {
     }
 
     /// The frame a new view of `subject` takes when none is asked
-    /// (mitcad#3661): a view of one occurrence its own, any other the
+    /// (mitcad#3661): a view of one occurrence, or of the Flat Pattern of a
+    /// body an occurrence places (mitcad#7661), its own, any other the
     /// assembly's.
     pub fn default_for(subject: &Subject) -> Self {
-        match subject {
-            Subject::Occurrence { .. } => Self::Component,
-            _ => Self::Assembly,
-        }
+        Self::Component.effective(subject)
     }
 
     /// What a view of `subject` kept in this frame looks in: the
-    /// component's frame only for a view of one occurrence.
+    /// component's frame only for a view of what one occurrence places
+    /// ([`Subject::oriented_in`]).
     pub fn effective(self, subject: &Subject) -> Self {
-        match (self, subject) {
-            (Self::Component, Subject::Occurrence { .. }) => Self::Component,
+        match self {
+            Self::Component if subject.oriented_in().is_some() => Self::Component,
             _ => Self::Assembly,
         }
     }
@@ -2037,6 +2039,20 @@ impl Subject {
                 ..
             }
         )
+    }
+
+    /// The occurrence whose own coordinates a view of it can look in
+    /// ([`ViewFrame::Component`]): the one it shows, or the one that places
+    /// the body whose Flat Pattern it shows (mitcad#7661).
+    pub fn oriented_in(&self) -> Option<&OccurrencePath> {
+        match self {
+            Self::Occurrence { occurrence } => Some(occurrence),
+            Self::FlatPattern {
+                occurrence: Some(occurrence),
+                ..
+            } if !occurrence.is_empty() => Some(occurrence),
+            _ => None,
+        }
     }
 
     /// A Flat Pattern's body and its occurrence (mitcad#2280), if it is

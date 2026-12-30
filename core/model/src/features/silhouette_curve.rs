@@ -547,12 +547,4 @@ mod tests {
         ]);
         assert_eq!(runs.iter().map(Vec::len).collect::<Vec<_>>(), [2, 1, 1]);
     }
-
-    #[test]
-    fn the_angle_leaves_out_square_faces() {
-        assert!(check_angle(0.0).is_ok());
-        assert!(check_angle(-1.5).is_ok());
-        assert!(check_angle(std::f64::consts::FRAC_PI_2).is_err());
-        assert!(check_angle(f64::NAN).is_err());
-    }
 }

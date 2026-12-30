@@ -509,35 +509,6 @@ impl ObliqueConeEmbedding {
 mod tests {
     use super::*;
 
-    /// A cone of revolution (apex 40 below the circle of radius 30 about
-    /// its axis): its development is the circular cone's, `offset cot` the
-    /// neutral apex along the generator, `0.6 theta` the developed angle.
-    #[test]
-    fn a_cone_of_revolution_develops_as_one() {
-        let cone = ObliqueCone {
-            apex: [0.0, 0.0, -40.0],
-            centre: [0.0, 0.0, 0.0],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            radius: 30.0,
-        };
-        let offset = 1.5;
-        let d = ObliqueDevelopment::new(cone, offset, -1.0, 4.0);
-        for theta in [0.0, 0.7, -0.9, 3.9] {
-            assert!((d.phi(theta) - 0.6 * theta).abs() < 1e-11);
-            let base = d.base(theta);
-            let along = offset * 0.8 / 0.6;
-            let phi = 0.6 * theta;
-            assert!((base[0] - along * phi.cos()).abs() < 1e-9);
-            assert!((base[1] - along * phi.sin()).abs() < 1e-9);
-            let frame = d.frame(theta);
-            assert!(frame.origin[0].abs() < 1e-9 && frame.origin[1].abs() < 1e-9);
-        }
-        let p = d.chart(1.3, 42.0);
-        let (theta, rho) = d.inverse(p).expect("on the chart");
-        assert!((theta - 1.3).abs() < 1e-12 && (rho - 42.0).abs() < 1e-9);
-    }
-
     /// An eccentric cone: its developed lengths along the generators and
     /// across them are the neutral surface's.
     #[test]

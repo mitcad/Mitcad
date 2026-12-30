@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# The Make card's print values in their real fields (mitcad#7719), a part of
+# tools/ui-make-tab-test.sh, on tools/ui-scripts/make-card-values.json (Body1
+# and Body2, without a printer or a process):
+#   1. Add Print Value... with the sparse infill's pattern, which nothing
+#      sets: its row on Body1 opens the list of the patterns by itself, and
+#      Gyroid chosen there is set on the body, one undo step.
+#   2. Thin walls, a yes or no: No and Yes are chosen from its list.
+#   3. The density typed 100: Rectilinear is set with it in one undo step and
+#      the message says so, Gyroid is grayed in the pattern's list; undo
+#      takes both back. Concentric, which works at 100 %, stays.
+#   4. Body2 with nothing of its own, 100 % on the design: the pattern has a
+#      row all the same, on Slicer default, with the warning.
+wait-idle
+window-resize 1280 860
+focus-main
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_PRINT at '
+wait-log '^Ribbon tab shown: MAKE_PRINT$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Make card: Body1: .*; process Slicer default \(default\); own: none; '
+wait-log '^Make card add value at [0-9]+,[0-9]+$'
+capture-undo-depth start
+
+# 1. Sparse infill pattern.
+mark
+click-logged '^Make card add value at '
+wait-log '^Add print value opened for Body1: '
+focus-dialog '^Add Print Value$'
+type 'Sparse infill pattern'
+wait-log '^Add print value search: Sparse infill pattern: .*, current fill_pattern$'
+key Return
+focus-main
+wait-log '^Make card Sparse infill pattern added: no value yet$'
+wait-log '^Make card value fill_pattern focused$'
+wait-log '^Pattern list fill_pattern: [1-9][0-9]+ icons, without one: none$'
+expect-undo-depth ${start} 0
+mark
+qt-choice makeCardValue_fill_pattern 'Gyroid'
+wait-log '^Make card Sparse infill pattern set: Gyroid$'
+wait-log '^Make card: Body1: .*; own: Sparse infill pattern = [Gg]yroid \(body Body1\); '
+expect-undo-depth ${start} 1
+wait-log '^Make card add value at [0-9]+,[0-9]+$'
+
+# 2. A yes or no.
+mark
+click-logged '^Make card add value at '
+wait-log '^Add print value opened for Body1: '
+focus-dialog '^Add Print Value$'
+type 'Thin walls'
+wait-log '^Add print value search: Thin walls: .*, current thin_walls$'
+key Return
+focus-main
+wait-log '^Make card value thin_walls focused$'
+qt-choice makeCardValue_thin_walls 'No'
+wait-log '^Make card Thin walls set: No$'
+expect-undo-depth ${start} 2
+mark
+qt-choice makeCardValue_thin_walls 'Yes'
+wait-log '^Make card Thin walls set: Yes$'
+expect-undo-depth ${start} 3
+wait-log '^Make card add value at [0-9]+,[0-9]+$'
+
+# 3. 100 % on the body with Gyroid.
+mark
+click-logged '^Make card add value at '
+wait-log '^Add print value opened for Body1: '
+focus-dialog '^Add Print Value$'
+type 'Sparse infill density'
+wait-log '^Add print value search: Sparse infill density: .*, current fill_density$'
+key Return
+focus-main
+wait-log '^Make card value fill_density focused$'
+type '100'
+key Return
+wait-log '^Make card Sparse infill density set: 100 %$'
+wait-log '^Make card Sparse infill pattern set with it: Rectilinear$'
+wait-log '^Message band: info Rectilinear is now the sparse infill pattern: Gyroid does not work at 100 % infill'
+wait-log '^Make card: Body1: .*Sparse infill density = 100 ?%'
+wait-log '^Make card: Body1: .*Sparse infill pattern = [Rr]ectilinear \(body Body1\)'
+wait-log '^Setting fill_pattern grayed: .*Gyroid'
+expect-no-log '^Setting fill_pattern grayed: .*(Rectilinear|Concentric)'
+expect-no-log '^Setting fill_pattern warns: '
+expect-undo-depth ${start} 4
+mark
+key ctrl+z
+wait-log '^Make card: Body1: (?!.*Sparse infill density).*Sparse infill pattern = [Gg]yroid \(body Body1\)'
+expect-undo-depth ${start} 3
+mark
+qt-choice makeCardValue_fill_pattern 'Concentric'
+wait-log '^Make card Sparse infill pattern set: Concentric$'
+wait-log '^Make card add value at [0-9]+,[0-9]+$'
+mark
+click-logged '^Make card add value at '
+wait-log '^Add print value opened for Body1: '
+focus-dialog '^Add Print Value$'
+type 'Sparse infill density'
+wait-log '^Add print value search: Sparse infill density: .*, current fill_density$'
+key Return
+focus-main
+wait-log '^Make card value fill_density focused$'
+type '100'
+key Return
+wait-log '^Make card Sparse infill density set: 100 %$'
+wait-log '^Make card: Body1: .*Sparse infill density = 100 ?%'
+wait-log '^Make card: Body1: .*Sparse infill pattern = [Cc]oncentric \(body Body1\)'
+expect-no-log '^Make card Sparse infill pattern set with it: '
+
+# 4. 100 % from the design, no pattern set.
+model-command '{"cmd":"set_property","owner":"C0","set":"Print Process","key":"fill_density","value":100}'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Make card: Body2: .*; own: Sparse infill density = 100 ?% \(component Root\); .*; at 100 % infill: Sparse infill pattern = Slicer default$'
+wait-log '^Setting fill_pattern warns: The slicer.s own pattern may not work at 100 % infill[.] '
+wait-log '^Make card value fill_pattern icon settings$'
+expect-never 'TestDriver: FAIL|^Make card .* refused: '

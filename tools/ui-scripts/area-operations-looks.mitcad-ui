@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# Pictures of Extrude with New Bodies (mitcad#7513) on area-operations.json,
+# in the layout MITCAD_TEST_LAYOUT the application was started with and in
+# both color schemes:
+#   <layout>-<scheme>-preview.png     the preview of two areas that touch and
+#                                     one apart, each a body by itself
+#   <layout>-<scheme>-operations.png  Operation's open drop-down
+# Run by tools/ui-area-operations-looks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+wait-idle
+command view.fit
+wait-idle
+mark
+click-logged '^Browser Root/Sketches/Sketch1 at '
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 3 profiles '
+type-in '^Panel Extrude input distance at ' '4 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+qt-choice input_operation 'New Bodies'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-bodies 0 3
+reveal-widget input_operation
+wait-idle
+
+# The light scheme.
+color-scheme light
+wait-idle
+expect-widget-theme modelBrowserTree light
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-light-preview.png'
+click-logged '^Panel Extrude input operation at '
+wait-idle
+screenshot-popup '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-light-operations.png'
+key Escape
+expect-no-qt-popup
+
+# The dark one.
+color-scheme dark
+wait-idle
+expect-widget-theme modelBrowserTree dark
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-dark-preview.png'
+click-logged '^Panel Extrude input operation at '
+wait-idle
+screenshot-popup '${MITCAD_TEST_WORK}/${MITCAD_TEST_LAYOUT}-dark-operations.png'
+key Escape
+expect-no-qt-popup
+expect-choice-text operation '^New Bodies$'
+focus-main
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

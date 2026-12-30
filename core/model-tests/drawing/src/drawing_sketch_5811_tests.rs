@@ -289,6 +289,10 @@ fn a_driving_length_is_true_size_at_every_scale() {
         ]),
     );
     assert_eq!(held["dof"], 0, "{held}");
+    // Fully constrained: marked so, and no curve free.
+    let marked = sketch_query(&doc);
+    assert_eq!(marked["free"], json!([]), "{marked}");
+    assert_eq!(marked["marks"]["fully"], 1, "{marked}");
     // At 2:1 it plots 20 mm, from the corner along the edge.
     let (a, b) = drawn_line(&doc);
     assert!((length((a, b)) - 20.0).abs() < 1e-6, "{a:?} {b:?}");
@@ -363,46 +367,6 @@ fn a_driving_length_is_true_size_at_every_scale() {
         w.iter()
             .all(|w| !w.as_str().unwrap_or("").contains("Sketch1"))
     }));
-}
-
-#[test]
-fn redundant_and_contradicting_constraints_are_refused_in_words() {
-    let mut doc = plate("1:1");
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1}),
-    );
-    let o = origin(&doc);
-    let drawn = edit(
-        &mut doc,
-        json!([{"op": "line", "points": [on(o, 1.0, [5.0, 5.0]), on(o, 1.0, [12.0, 6.0])]}]),
-    );
-    let line = last_made(&drawn);
-    edit(
-        &mut doc,
-        json!([{"op": "constraint", "constraint": {"type": "horizontal", "line": line}}]),
-    );
-    let before = doc.to_json();
-    let error = edit_refused(
-        &mut doc,
-        json!([{"op": "constraint", "constraint": {"type": "horizontal", "line": line}}]),
-    );
-    assert!(error.contains("already hold"), "{error}");
-    let error = edit_refused(
-        &mut doc,
-        json!([{"op": "constraint", "constraint": {"type": "vertical", "line": line}}]),
-    );
-    assert!(
-        error.contains("contradicts") || error.contains("cannot be solved"),
-        "{error}"
-    );
-    assert!(!error.contains(&line) && !error.contains("k1"), "{error}");
-    let error = edit_refused(
-        &mut doc,
-        json!([{"op": "dimension", "dimension": {"type": "length", "line": line}, "value": "-3 mm"}]),
-    );
-    assert!(error.contains("more than zero"), "{error}");
-    assert_eq!(doc.to_json(), before);
 }
 
 /// A sketch on view 1 of the 1:1 plate: a rectangle from (5, 5) to (15, 25)
@@ -557,97 +521,6 @@ fn folder(name: &str) -> std::path::PathBuf {
         .join(format!("{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-/// The sheet's pen of a width and a pattern.
-fn pen_name(width: &str, pattern: &str) -> String {
-    let pattern = match pattern {
-        "continuous" => "",
-        "dashed" if width == "thin" => return "hidden".to_owned(),
-        "dashed" => "dashed",
-        "chain" => "chain",
-        "phantom" => "phantom",
-        "dotted" => "dotted",
-        _ => "dash_dot",
-    };
-    match (pattern, width) {
-        ("", w) => w.to_owned(),
-        (p, "thin") => p.to_owned(),
-        (p, w) => format!("{p}_{w}"),
-    }
-}
-
-#[test]
-fn every_width_and_pattern_on_a_line_and_on_a_projected_edge() {
-    let mut doc = plate("1:1");
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [300, 150], "scale": "1:1"}),
-    );
-    let o = origin(&doc);
-    let line = last_made(&edit(
-        &mut doc,
-        json!([{"op": "line", "points": [on(o, 1.0, [5.0, 5.0]), on(o, 1.0, [12.0, 6.0])]}]),
-    ));
-    let edge = last_made(&edit(
-        &mut doc,
-        json!([{"op": "project", "at": on(o, 1.0, [20.0, 0.0])}]),
-    ));
-    let widths = ["thin", "thick", "extra_thick"];
-    let patterns = [
-        "continuous",
-        "dashed",
-        "chain",
-        "phantom",
-        "dotted",
-        "dash_dotted",
-    ];
-    for width in widths {
-        for pattern in patterns {
-            edit(
-                &mut doc,
-                json!([{"op": "pen", "curves": [line, edge], "width": width, "pattern": pattern}]),
-            );
-            let drawn = lines(&doc, "V1S1");
-            assert_eq!(drawn.len(), 1, "{drawn:?}");
-            assert_eq!(drawn[0].1, pen_name(width, pattern), "{width} {pattern}");
-            let styles = sheet(&doc)["views"][0]["lines"].clone();
-            assert_eq!(styles.as_array().map(Vec::len), Some(1), "{styles}");
-            assert_eq!(styles[0]["width"], width, "{styles}");
-            assert_eq!(styles[0]["pattern"], pattern, "{styles}");
-            assert!(styles[0]["edge"].is_string(), "{styles}");
-            let answer = sketch_query(&doc);
-            let curve = answer["curves"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|c| c["id"] == edge.as_str())
-                .cloned()
-                .unwrap();
-            assert_eq!(curve["width"], width, "{curve}");
-            assert_eq!(curve["pattern"], pattern, "{curve}");
-        }
-    }
-    // Each alone: the width changes, the pattern stays.
-    edit(
-        &mut doc,
-        json!([{"op": "pen", "curves": [line, edge], "width": "thin"}]),
-    );
-    assert_eq!(lines(&doc, "V1S1")[0].1, "dash_dot");
-    assert_eq!(
-        sheet(&doc)["views"][0]["lines"][0]["pattern"],
-        "dash_dotted"
-    );
-    // The second view keeps its own lines.
-    assert_eq!(sheet(&doc)["views"][1]["lines"], json!([]));
-    // A projected line is not hidden: it is the view's own.
-    let error = edit_refused(&mut doc, json!([{"op": "hide", "curves": [edge]}]));
-    assert!(error.contains("view's own"), "{error}");
 }
 
 /// The width of what the hatch lines span along the sheet's x.

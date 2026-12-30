@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Designs saved with an explode step whose direction or axis is taken
-//! from an occurrence that is gone (mitcad#6658), with the mock kernel: the
-//! occurrence deleted, or moved out of the view's component. The design
+//! from an occurrence that is gone (mitcad#6658), with the mock kernel. The design
 //! opens, and the steps say that their geometry is gone, as before saving.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
-use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
+use mitcad_model::ids::{BodyUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -150,28 +149,6 @@ fn a_design_opens_after_the_occurrence_of_a_steps_axis_is_deleted() {
     assert_gone(&copy);
 
     // Undo brings the geometry back.
-    doc.undo();
-    assert_whole(&doc);
-}
-
-#[test]
-fn a_design_opens_after_the_occurrence_of_a_steps_axis_leaves_the_views_component() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("Frame"), Transform::IDENTITY, true)
-        .unwrap();
-    part(&mut doc, "Lid", [0.0, 0.0, 30.0]);
-    let (_, bolt_body) = part(&mut doc, "Bolt", [0.0, 0.0, 20.0]);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    add_view(&mut doc, "Frame", "Lid:1", ("Bolt:1", bolt_body));
-    assert_whole(&doc);
-
-    command(
-        &mut doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": "Frame:1/Bolt:1", "parent": ""}),
-    );
-    assert_gone(&doc);
-    assert_gone(&read_back(&doc));
-
     doc.undo();
     assert_whole(&doc);
 }

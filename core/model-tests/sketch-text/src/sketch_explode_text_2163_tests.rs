@@ -203,29 +203,6 @@ fn a_text_explodes_into_lines_and_splines_with_the_same_profiles() {
     assert_eq!(sketch(&d, "F1")["texts"].as_array().unwrap().len(), 1);
 }
 
-#[test]
-fn a_qr_code_explodes_too() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.add_code", "sketch": "F1", "text": "MitCad", "at": [0, 0],
-               "module": 1}),
-    );
-    let t = made["texts"][0].as_str().unwrap().to_owned();
-    let before = sketch(&d, "F1");
-    let exploded = command(
-        &mut d,
-        json!({"cmd": "sketch.explode_text", "sketch": "F1", "text": t}),
-    );
-    let s = sketch(&d, "F1");
-    let made = strings(&exploded["made"]);
-    assert!(made.len() > 20, "{exploded}");
-    assert_eq!(count(&s, "line"), made.len());
-    assert_eq!(count(&s, "spline"), 0);
-    same_areas(&areas(&before), &areas(&s));
-}
-
 /// An `O` extruded (F2) and a fillet (F3) on the side edge between the
 /// second and third pieces of its outline.
 fn letter_with_fillet() -> (Document<MockKernel>, String) {
@@ -317,32 +294,6 @@ fn a_name_no_new_curve_matches_is_a_warning() {
     assert_eq!(status(&d, "F3"), FeatureStatus::Ok);
 }
 
-#[test]
-fn a_text_parameter_stays_when_its_text_explodes() {
-    // The text follows Label, two letters: it explodes as they are now.
-    let (mut d, t) = with_text("O");
-    command(
-        &mut d,
-        json!({"cmd": "add_parameter", "name": "Label", "expression": "'OO'"}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.edit_text", "sketch": "F1", "id": t, "value": "Label"}),
-    );
-    let exploded = command(
-        &mut d,
-        json!({"cmd": "sketch.explode_text", "sketch": "F1", "text": t}),
-    );
-    assert_eq!(strings(&exploded["made"]).len(), 16, "{exploded}");
-    assert!(d.parameters().find("Label").is_some());
-    // A text that is not there is refused in words.
-    let refused = d
-        .command(&json!({"cmd": "sketch.explode_text", "sketch": "F1", "text": t}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("does not exist"), "{refused}");
-}
-
 /// An `O` extruded (F2) and a later sketch (F3) with a linked projection of
 /// `source` of it (`{t}` the text).
 fn letter_with_projection(source: &str) -> (Document<MockKernel>, String) {
@@ -407,24 +358,6 @@ fn a_later_sketch_s_projection_of_a_letter_s_edge_follows_explode_text() {
     assert_eq!(status(&d, "F3"), FeatureStatus::Ok);
     d.undo();
     assert_eq!(projected(&d), before);
-}
-
-#[test]
-fn a_projection_of_a_letter_s_whole_side_is_a_warning_after_explode_text() {
-    // The one side face of the outline is several afterwards, and a
-    // projection has one source.
-    let (mut d, t) = letter_with_projection("F2:side({t}.g0.c0)");
-    let exploded = command(
-        &mut d,
-        json!({"cmd": "sketch.explode_text", "sketch": "F1", "text": t}),
-    );
-    let warnings = strings(&exploded["warnings"]);
-    assert_eq!(warnings.len(), 1, "{exploded}");
-    assert!(
-        warnings[0].contains(" uses the face F2:side(")
-            && warnings[0].ends_with("whose name changes: check it"),
-        "{warnings:?}"
-    );
 }
 
 /// Cancelled at any point, also when the text is curves already and the

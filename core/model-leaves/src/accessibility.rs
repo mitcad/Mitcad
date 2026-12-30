@@ -55,6 +55,14 @@ const SAMPLE_SPACING: f64 = 2.0;
 const MAX_SPLITS: usize = 8;
 /// Triangles in a leaf of the hierarchy.
 const LEAF_SIZE: usize = 4;
+/// The most triangles near the way of a triangle's balls that are looked at
+/// one by one for each of its samples; more are looked for in the hierarchy.
+const FEW: usize = 32;
+/// Farther apart than what is asked by this (mm) a separating plane says so
+/// for sure, whatever the rounding.
+const APART: f64 = 1e-6;
+/// Triangles a thread takes at a time.
+const CHUNK: usize = 64;
 /// Triangles whose normals are within 40° of each other belong to one
 /// surface when the ball's centre is placed (as Print Analysis' walls).
 const SMOOTH_COS: f64 = 0.766_044_443_118_978; // cos 40°
@@ -302,37 +310,62 @@ impl Bvh {
         node
     }
 
-    /// Whether the ray from `origin` along `direction` (unit) meets a
-    /// triangle but `skip` nearer than `limit` (and farther than
-    /// [`MIN_HIT`]).
-    fn ray_blocked(&self, origin: Vec3, direction: Vec3, limit: f64, skip: Option<usize>) -> bool {
+    /// Whether the ray from `origin` along `direction` (unit) meets the
+    /// triangle nearer than `limit` and farther than [`MIN_HIT`].
+    fn ray_meets(&self, origin: Vec3, direction: Vec3, limit: f64, triangle: usize) -> bool {
+        ray_triangle(origin, direction, &self.triangles[triangle])
+            .is_some_and(|d| d > MIN_HIT && d < limit)
+    }
+
+    /// A triangle but `skip` that the ray from `origin` along `direction`
+    /// (unit) meets ([`Bvh::ray_meets`]); none when nothing is in its way.
+    /// `below`: what the caller knows to be out of the ray's way.
+    fn ray_blocker(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        limit: f64,
+        skip: Option<usize>,
+        below: Below,
+    ) -> Option<usize> {
         if self.nodes.is_empty() {
-            return false;
+            return None;
         }
         let mut stack = vec![0usize];
         while let Some(index) = stack.pop() {
             let node = &self.nodes[index];
-            if !segment_hits_box(node.min, node.max, 0.0, origin, direction, limit) {
+            if below.has_box(node)
+                || !segment_hits_box(node.min, node.max, 0.0, origin, direction, limit)
+            {
                 continue;
             }
             if node.count == 0 {
-                stack.push(node.index);
-                stack.push(index + 1);
+                self.push_children(index, direction, &mut stack);
                 continue;
             }
-            for &t in &self.order[node.index..node.index + node.count] {
-                if Some(t) == skip {
-                    continue;
-                }
-                if let Some(d) = ray_triangle(origin, direction, &self.triangles[t])
-                    && d > MIN_HIT
-                    && d < limit
-                {
-                    return true;
-                }
+            let blocker = self.order[node.index..node.index + node.count]
+                .iter()
+                .copied()
+                .find(|&t| Some(t) != skip && self.ray_meets(origin, direction, limit, t));
+            if blocker.is_some() {
+                return blocker;
             }
         }
-        false
+        None
+    }
+
+    /// Puts the children of an inner node on the stack, the one met first
+    /// along `direction` on top: what blocks a way is mostly near.
+    fn push_children(&self, index: usize, direction: Vec3, stack: &mut Vec<usize>) {
+        let along = |node: &Node| dot(add(node.min, node.max), direction);
+        let (first, second) = (index + 1, self.nodes[index].index);
+        if along(&self.nodes[first]) <= along(&self.nodes[second]) {
+            stack.push(second);
+            stack.push(first);
+        } else {
+            stack.push(first);
+            stack.push(second);
+        }
     }
 
     /// The point of the triangles nearest to `p`, nearer than `within`, and
@@ -385,66 +418,156 @@ impl Bvh {
         found
     }
 
-    /// Whether the ball of `radius` swept from `from` along `direction`
-    /// (unit) for `length` comes nearer than `radius − tolerance` to a
-    /// triangle but `skip`. `below`: a unit normal and a height along it;
-    /// what lies no higher the caller knows to be out of the ball's way.
-    #[allow(clippy::too_many_arguments)]
-    fn ball_blocked(
-        &self,
-        from: Vec3,
-        direction: Vec3,
-        length: f64,
-        radius: f64,
-        tolerance: f64,
-        skip: Option<usize>,
-        below: Option<(Vec3, f64)>,
-    ) -> bool {
+    /// Whether the way of a ball comes nearer than its reach to a triangle.
+    fn ball_meets(&self, way: &BallWay, triangle: usize) -> bool {
+        let triangle = &self.triangles[triangle];
+        !passes_by(&[way.from], way.direction, way.reach, triangle)
+            && segment_triangle_distance(way.from, way.to, triangle) < way.reach
+    }
+
+    /// A triangle but `skip` that the ball meets on its way
+    /// ([`Bvh::ball_meets`]); none when nothing is in its way.
+    fn ball_blocker(&self, way: &BallWay, skip: Option<usize>) -> Option<usize> {
         if self.nodes.is_empty() {
-            return false;
+            return None;
         }
-        let to = add(from, scale(direction, length));
-        let reach = radius - tolerance;
-        let is_below = |node: &Node| {
-            below.is_some_and(|(normal, height)| {
-                let highest: f64 = (0..3)
-                    .map(|a| (normal[a] * node.min[a]).max(normal[a] * node.max[a]))
-                    .sum();
-                highest <= height
-            })
-        };
-        let along = |node: &Node| dot(add(node.min, node.max), direction);
         let mut stack = vec![0usize];
         while let Some(index) = stack.pop() {
             let node = &self.nodes[index];
-            if is_below(node)
-                || !segment_hits_box(node.min, node.max, radius, from, direction, length)
+            if way.below.has_box(node)
+                || !segment_hits_box(
+                    node.min,
+                    node.max,
+                    way.radius,
+                    way.from,
+                    way.direction,
+                    way.length,
+                )
             {
                 continue;
             }
             if node.count == 0 {
-                // The nearer one first: what blocks the ball is mostly near.
-                let (first, second) = (index + 1, node.index);
-                if along(&self.nodes[first]) <= along(&self.nodes[second]) {
-                    stack.push(second);
-                    stack.push(first);
-                } else {
-                    stack.push(first);
-                    stack.push(second);
-                }
+                self.push_children(index, way.direction, &mut stack);
                 continue;
             }
-            for &t in &self.order[node.index..node.index + node.count] {
-                if Some(t) == skip {
-                    continue;
-                }
-                if segment_triangle_distance(from, to, &self.triangles[t]) < reach {
-                    return true;
-                }
+            let blocker = self.order[node.index..node.index + node.count]
+                .iter()
+                .copied()
+                .find(|&t| {
+                    Some(t) != skip && !way.below.has(&self.triangles[t]) && self.ball_meets(way, t)
+                });
+            if blocker.is_some() {
+                return blocker;
             }
         }
-        false
+        None
     }
+
+    /// The triangles that may be in the way of a ball touching triangle `t`
+    /// anywhere and going as far as `way`, which is one of its balls': the
+    /// others are farther from all of their ways than the ball's radius.
+    /// None when they are more than [`FEW`].
+    fn near_ways(&self, t: usize, way: &BallWay) -> Option<Vec<usize>> {
+        let own = &self.triangles[t];
+        let low: Vec3 = std::array::from_fn(|a| own[0][a].min(own[1][a]).min(own[2][a]));
+        let high: Vec3 = std::array::from_fn(|a| own[0][a].max(own[1][a]).max(own[2][a]));
+        let middle = scale(add(low, high), 0.5);
+        let half = scale(sub(high, low), 0.5);
+        // A ball's centre is its radius from where it touches.
+        let margin = 2.0 * way.radius;
+        let mut near = Vec::new();
+        let mut stack = vec![0usize];
+        while let Some(index) = stack.pop() {
+            let node = &self.nodes[index];
+            let (min, max) = (sub(node.min, half), add(node.max, half));
+            if way.below.has_box(node)
+                || !segment_hits_box(min, max, margin, middle, way.direction, way.length)
+            {
+                continue;
+            }
+            if node.count == 0 {
+                stack.push(node.index);
+                stack.push(index + 1);
+                continue;
+            }
+            for &s in &self.order[node.index..node.index + node.count] {
+                let triangle = &self.triangles[s];
+                if s == t
+                    || way.below.has(triangle)
+                    || passes_by(own, way.direction, margin, triangle)
+                {
+                    continue;
+                }
+                if near.len() == FEW {
+                    return None;
+                }
+                near.push(s);
+            }
+        }
+        Some(near)
+    }
+}
+
+/// A height along a unit normal: what lies no higher the caller knows to be
+/// out of a ray's or a ball's way. None: nothing is known.
+#[derive(Clone, Copy)]
+struct Below(Option<(Vec3, f64)>);
+
+impl Below {
+    fn has_box(self, node: &Node) -> bool {
+        self.0.is_some_and(|(normal, height)| {
+            let highest: f64 = (0..3)
+                .map(|a| (normal[a] * node.min[a]).max(normal[a] * node.max[a]))
+                .sum();
+            highest <= height
+        })
+    }
+
+    fn has(self, triangle: &[Vec3; 3]) -> bool {
+        self.0
+            .is_some_and(|(normal, height)| triangle.iter().all(|p| dot(*p, normal) <= height))
+    }
+}
+
+/// A ball of `radius` swept from `from` to `to`, along `direction` (unit)
+/// for `length`: it is blocked by what its centre comes nearer to than
+/// `reach`, the radius less what the ball may cut.
+struct BallWay {
+    from: Vec3,
+    to: Vec3,
+    direction: Vec3,
+    length: f64,
+    radius: f64,
+    reach: f64,
+    below: Below,
+}
+
+/// Whether the lines along `direction` through the points and between them
+/// surely stay `apart` (mm) or more from the triangle: a plane along the
+/// direction and an edge of the triangle lies between them. False says
+/// nothing.
+fn passes_by(points: &[Vec3], direction: Vec3, apart: f64, triangle: &[Vec3; 3]) -> bool {
+    let origin = triangle[0];
+    let least = apart.max(0.0) + APART;
+    (0..3).any(|i| {
+        let edge = sub(triangle[(i + 1) % 3], triangle[i]);
+        let normal = cross(direction, edge);
+        let squared = dot(normal, normal);
+        // An edge along the direction gives no plane.
+        if squared <= 1e-12 * dot(edge, edge) {
+            return false;
+        }
+        let range = |of: &[Vec3]| {
+            of.iter()
+                .map(|p| dot(sub(*p, origin), normal))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), h| {
+                    (low.min(h), high.max(h))
+                })
+        };
+        let ((low, high), (first, last)) = (range(points), range(triangle));
+        let gap = (first - high).max(low - last);
+        gap > 0.0 && gap * gap >= least * least * squared
+    })
 }
 
 /// The triangles the tool must not meet: the bodies of the design in its
@@ -644,103 +767,313 @@ pub fn segment_triangle_distance(p: Vec3, q: Vec3, tri: &[Vec3; 3]) -> f64 {
     best
 }
 
-/// One analysed body: its triangles (design coordinates) in a hierarchy of
-/// their own, so that a sample's own triangle is left out, with their unit
-/// normals and the surface's normals at their corners.
-struct Body {
+/// One analysed body, to be looked at from any number of directions: its
+/// triangles (design coordinates) in a hierarchy of their own, so that a
+/// sample's own triangle is left out, with their unit normals and the
+/// surface's normals at their corners.
+pub struct Analysed {
     bvh: Bvh,
     normals: Vec<Option<Vec3>>,
     smooth: Vec<[Vec3; 3]>,
 }
 
-/// Whether the sample at `at` (barycentric weights `w`) of triangle `t` is
-/// reached.
-#[allow(clippy::too_many_arguments)]
-fn reached(
-    body: &Body,
-    obstacles: &Obstacles,
-    t: usize,
-    at: Vec3,
-    w: [f64; 3],
+/// What the samples of one triangle have in common: the triangles that
+/// blocked the one before, which mostly block the next one too, and those
+/// near the ways of all their balls. They only make the answer quicker.
+#[derive(Default)]
+struct Seen {
+    ray: Option<usize>,
+    ball: Option<usize>,
+    near: Near,
+}
+
+/// The triangles near the ways of a triangle's balls.
+#[derive(Default)]
+enum Near {
+    #[default]
+    Unasked,
+    Few(Vec<usize>),
+    Many,
+}
+
+/// What the samples of a body are asked.
+struct Question<'a> {
+    body: &'a Analysed,
+    obstacles: &'a Obstacles,
     approach: Approach,
     radius: f64,
     tolerance: f64,
+    /// How far a ball moves along a direction: past every triangle.
     extent: f64,
     no_width: bool,
-) -> bool {
-    let Some(own) = body.normals[t] else {
-        return false;
-    };
-    // The direction to the tool and how far it goes (infinite: as far as
-    // the obstacles reach).
-    let (direction, length) = match approach {
-        Approach::Direction(d) => (d, f64::INFINITY),
-        Approach::Plane { origin, normal } => {
-            let height = dot(sub(origin, at), normal);
-            if height.abs() <= MIN_HIT {
-                return true; // on the plane
-            }
-            (
-                if height > 0.0 {
-                    normal
-                } else {
-                    scale(normal, -1.0)
-                },
-                height.abs(),
-            )
+}
+
+impl Question<'_> {
+    /// Whether the ray from `at` on a triangle of the unit normal `own`
+    /// reaches the tool.
+    fn ray_reaches(
+        &self,
+        t: usize,
+        at: Vec3,
+        own: Vec3,
+        (direction, length): (Vec3, f64),
+        seen: &mut Seen,
+    ) -> bool {
+        // The face must turn towards the tool.
+        let facing = dot(own, direction);
+        if facing <= FACING {
+            return false;
         }
-    };
-    let facing = dot(own, direction);
-    // A ray: the face must turn towards the tool.
-    let ray_reaches = || {
-        facing > FACING
-            && !body.bvh.ray_blocked(at, direction, length, Some(t))
-            && !obstacles.bvh.ray_blocked(at, direction, length, None)
-    };
-    if radius <= tolerance {
-        return ray_reaches();
-    }
-    if no_width && ray_reaches() {
-        return true;
-    }
-    // A ball: the face may be square to the approach, not turned away.
-    if facing < -FACING {
-        return false;
-    }
-    let corners = &body.smooth[t];
-    let blended = add(
-        add(scale(corners[0], w[0]), scale(corners[1], w[1])),
-        scale(corners[2], w[2]),
-    );
-    let outward = unit(blended)
-        .filter(|s| dot(*s, own) >= SMOOTH_COS)
-        .unwrap_or(own);
-    let centre = add(at, scale(outward, radius));
-    let given = tolerance;
-    // A ball placed along the surface's normal leans into the plane of the
-    // facet it touches by r (1 − cos) of the angle between that normal and
-    // the facet's: the facet's other triangles are no obstacle by that.
-    let tolerance = tolerance + radius * (1.0 - dot(outward, own).min(1.0));
-    let travel = match approach {
-        // Far enough to leave every triangle behind.
-        Approach::Direction(_) => extent,
-        // To the plane from the centre (the direction is square to it);
-        // none when the centre is past it.
-        Approach::Plane { origin, .. } => dot(sub(origin, centre), direction).max(0.0),
-    };
-    // The ball stays over the facet's plane by its radius less what it leans
-    // in, but for how far the way sinks: nothing at the plane or under it,
-    // nor over it by less than the tolerance left then, is cut by more than
-    // the tolerance. (Half of that, for the rounding.) A ball along a large
-    // flat face so meets none of the face's own triangles.
-    let clear = given + (facing * travel).min(0.0);
-    let below = (clear > 0.0).then(|| (own, dot(own, at) + clear / 2.0));
-    !body
-        .bvh
-        .ball_blocked(centre, direction, travel, radius, tolerance, Some(t), below)
-        && !obstacles
+        let bvh = &self.body.bvh;
+        if seen
+            .ray
+            .is_some_and(|s| bvh.ray_meets(at, direction, length, s))
+        {
+            return false;
+        }
+        // The ray rises over the facet's plane: farther than MIN_HIT it
+        // meets nothing that lies in the plane or under it.
+        let below = Below(Some((own, dot(own, at) + facing * MIN_HIT / 2.0)));
+        let blocker = bvh.ray_blocker(at, direction, length, Some(t), below);
+        if blocker.is_some() {
+            seen.ray = blocker;
+            return false;
+        }
+        self.obstacles
             .bvh
-            .ball_blocked(centre, direction, travel, radius, tolerance, None, below)
+            .ray_blocker(at, direction, length, None, below)
+            .is_none()
+    }
+
+    /// Whether the sample at `at` (barycentric weights `w`) of triangle `t`
+    /// is reached; `seen` is the triangle's own.
+    fn reached(&self, t: usize, at: Vec3, w: [f64; 3], seen: &mut Seen) -> bool {
+        let Some(own) = self.body.normals[t] else {
+            return false;
+        };
+        let (radius, given) = (self.radius, self.tolerance);
+        // The direction to the tool and how far it goes (infinite: as far as
+        // the obstacles reach).
+        let (direction, length) = match self.approach {
+            Approach::Direction(d) => (d, f64::INFINITY),
+            Approach::Plane { origin, normal } => {
+                let height = dot(sub(origin, at), normal);
+                if height.abs() <= MIN_HIT {
+                    return true; // on the plane
+                }
+                (
+                    if height > 0.0 {
+                        normal
+                    } else {
+                        scale(normal, -1.0)
+                    },
+                    height.abs(),
+                )
+            }
+        };
+        if radius <= given {
+            return self.ray_reaches(t, at, own, (direction, length), seen);
+        }
+        if self.no_width && self.ray_reaches(t, at, own, (direction, length), seen) {
+            return true;
+        }
+        // A ball: the face may be square to the approach, not turned away.
+        let facing = dot(own, direction);
+        if facing < -FACING {
+            return false;
+        }
+        let corners = &self.body.smooth[t];
+        let blended = add(
+            add(scale(corners[0], w[0]), scale(corners[1], w[1])),
+            scale(corners[2], w[2]),
+        );
+        let outward = unit(blended)
+            .filter(|s| dot(*s, own) >= SMOOTH_COS)
+            .unwrap_or(own);
+        let centre = add(at, scale(outward, radius));
+        // A ball placed along the surface's normal leans into the plane of the
+        // facet it touches by r (1 − cos) of the angle between that normal and
+        // the facet's: the facet's other triangles are no obstacle by that.
+        let tolerance = given + radius * (1.0 - dot(outward, own).min(1.0));
+        let travel = match self.approach {
+            // Far enough to leave every triangle behind.
+            Approach::Direction(_) => self.extent,
+            // To the plane from the centre (the direction is square to it);
+            // none when the centre is past it.
+            Approach::Plane { origin, .. } => dot(sub(origin, centre), direction).max(0.0),
+        };
+        // The ball stays over the facet's plane by its radius less what it
+        // leans in, but for how far the way sinks: nothing at the plane or
+        // under it, nor over it by less than the tolerance left then, is cut
+        // by more than the tolerance. (Half of that, for the rounding.) A ball
+        // along a large flat face so meets none of the face's own triangles.
+        let clear = given + (facing * travel).min(0.0);
+        let way = BallWay {
+            from: centre,
+            to: add(centre, scale(direction, travel)),
+            direction,
+            length: travel,
+            radius,
+            reach: radius - tolerance,
+            below: Below((clear > 0.0).then(|| (own, dot(own, at) + clear / 2.0))),
+        };
+        let bvh = &self.body.bvh;
+        let again = [seen.ball, seen.ray]
+            .into_iter()
+            .flatten()
+            .find(|&s| bvh.ball_meets(&way, s));
+        if again.is_some() {
+            seen.ball = again;
+            return false;
+        }
+        if matches!(seen.near, Near::Unasked) {
+            seen.near = match self.approach {
+                Approach::Direction(_) => bvh.near_ways(t, &way).map_or(Near::Many, Near::Few),
+                // How far the balls go differs from sample to sample.
+                Approach::Plane { .. } => Near::Many,
+            };
+        }
+        let blocker = match &seen.near {
+            Near::Few(near) => near.iter().copied().find(|&s| bvh.ball_meets(&way, s)),
+            Near::Many | Near::Unasked => bvh.ball_blocker(&way, Some(t)),
+        };
+        if blocker.is_some() {
+            seen.ball = blocker;
+            return false;
+        }
+        self.obstacles.bvh.ball_blocker(&way, None).is_none()
+    }
+
+    /// Every sample of triangle `t`.
+    fn of_triangle(&self, t: usize) -> Reach {
+        let p = &self.body.bvh.triangles[t];
+        if area(p) <= 0.0 {
+            return Reach::default(); // nothing to reach
+        }
+        let points = samples(p);
+        let mut seen = Seen::default();
+        let reached = points
+            .iter()
+            .filter(|(at, w)| self.reached(t, *at, *w, &mut seen))
+            .count();
+        Reach {
+            samples: points.len() as u32,
+            reached: reached as u32,
+        }
+    }
+
+    /// The samples of every triangle, on all cores.
+    fn answer(&self, cancelled: &(dyn Fn() -> bool + Sync)) -> Result<Vec<Reach>, Cancelled> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let count = self.body.bvh.triangles.len();
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(count / 256 + 1)
+            .max(1);
+        let mut found = vec![Reach::default(); count];
+        let stopped = AtomicBool::new(false);
+        {
+            // A few triangles at a time: a thread on a busy core, or with the
+            // triangles that take long, holds up none of the others.
+            let work = std::sync::Mutex::new(found.chunks_mut(CHUNK).enumerate());
+            let run = || {
+                loop {
+                    let next = work.lock().ok().and_then(|mut work| work.next());
+                    let Some((part, slots)) = next else { return };
+                    for (i, slot) in slots.iter_mut().enumerate() {
+                        // Asked before each triangle: one with many samples
+                        // takes long, the question next to nothing.
+                        if stopped.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        if cancelled() {
+                            stopped.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        *slot = self.of_triangle(part * CHUNK + i);
+                    }
+                }
+            };
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(run);
+                }
+            });
+        }
+        if stopped.into_inner() {
+            return Err(Cancelled);
+        }
+        Ok(found)
+    }
+}
+
+impl Analysed {
+    /// The body of this mesh (design coordinates, counter-clockwise seen
+    /// from outside).
+    pub fn new(mesh: &TriangleMesh) -> Self {
+        let triangles: Vec<[Vec3; 3]> = (0..mesh.triangles.len())
+            .map(|t| corners(mesh, t))
+            .collect();
+        let areas: Vec<Vec3> = triangles.iter().map(area_normal).collect();
+        let normals: Vec<Option<Vec3>> = areas.iter().map(|n| unit(*n)).collect();
+        let smooth = corner_normals(mesh, &areas, &normals);
+        Self {
+            bvh: Bvh::new(triangles),
+            normals,
+            smooth,
+        }
+    }
+
+    /// What a straight tool of no width reaches of the body along
+    /// `direction`, nothing else in the way (the Manufacturing Check,
+    /// mitcad#7292): a sample that turns towards the tool by a ray, so that
+    /// a floor is reached up to its walls; one along the tool, which a ray
+    /// would run along, by a ball of `radius` far smaller than the part, as
+    /// [`reach`] has it.
+    pub fn reach_of_no_width(
+        &self,
+        direction: Vec3,
+        radius: f64,
+        tolerance: f64,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<Reach>, Cancelled> {
+        let alone = Obstacles::new(&[]);
+        let approach = Approach::Direction(direction);
+        self.reach(&alone, approach, radius, tolerance, true, cancelled)
+    }
+
+    fn reach(
+        &self,
+        obstacles: &Obstacles,
+        approach: Approach,
+        radius: f64,
+        tolerance: f64,
+        no_width: bool,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<Reach>, Cancelled> {
+        let mut low = [f64::INFINITY; 3];
+        let mut high = [f64::NEG_INFINITY; 3];
+        for (min, max) in [self.bvh.bounds(), obstacles.bvh.bounds()]
+            .into_iter()
+            .flatten()
+        {
+            low = std::array::from_fn(|a| low[a].min(min[a]));
+            high = std::array::from_fn(|a| high[a].max(max[a]));
+        }
+        let diagonal = norm(sub(high, low));
+        let past = if diagonal.is_finite() { diagonal } else { 0.0 };
+        Question {
+            body: self,
+            obstacles,
+            approach,
+            radius,
+            tolerance,
+            extent: past + 2.0 * radius + 1.0,
+            no_width,
+        }
+        .answer(cancelled)
+    }
 }
 
 /// The samples of each triangle of `mesh` (the analysed body, in design
@@ -757,115 +1090,7 @@ pub fn reach(
     tolerance: f64,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<Reach>, Cancelled> {
-    reach_by(
-        mesh, obstacles, approach, radius, tolerance, false, cancelled,
-    )
-}
-
-/// What a straight tool of no width reaches of `mesh` along `direction`,
-/// nothing else in the way (the Manufacturing Check, mitcad#7292): a sample
-/// that turns towards the tool by a ray, so that a floor is reached up to
-/// its walls; one along the tool, which a ray would run along, by a ball of
-/// `radius` far smaller than the part, as [`reach`] has it.
-pub fn reach_of_no_width(
-    mesh: &TriangleMesh,
-    direction: Vec3,
-    radius: f64,
-    tolerance: f64,
-    cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Reach>, Cancelled> {
-    let alone = Obstacles::new(&[]);
-    let approach = Approach::Direction(direction);
-    reach_by(mesh, &alone, approach, radius, tolerance, true, cancelled)
-}
-
-fn reach_by(
-    mesh: &TriangleMesh,
-    obstacles: &Obstacles,
-    approach: Approach,
-    radius: f64,
-    tolerance: f64,
-    no_width: bool,
-    cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Reach>, Cancelled> {
-    let count = mesh.triangles.len();
-    let triangles: Vec<[Vec3; 3]> = (0..count).map(|t| corners(mesh, t)).collect();
-    let areas: Vec<Vec3> = triangles.iter().map(area_normal).collect();
-    let normals: Vec<Option<Vec3>> = areas.iter().map(|n| unit(*n)).collect();
-    let smooth = corner_normals(mesh, &areas, &normals);
-    let body = Body {
-        bvh: Bvh::new(triangles.clone()),
-        normals,
-        smooth,
-    };
-    // How far a ball moves along a direction: past every triangle.
-    let extent = {
-        let mut low = [f64::INFINITY; 3];
-        let mut high = [f64::NEG_INFINITY; 3];
-        for (min, max) in [body.bvh.bounds(), obstacles.bvh.bounds()]
-            .into_iter()
-            .flatten()
-        {
-            low = std::array::from_fn(|a| low[a].min(min[a]));
-            high = std::array::from_fn(|a| high[a].max(max[a]));
-        }
-        let diagonal = norm(sub(high, low));
-        if diagonal.is_finite() {
-            diagonal + 2.0 * radius + 1.0
-        } else {
-            2.0 * radius + 1.0
-        }
-    };
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(count / 256 + 1)
-        .max(1);
-    let chunk = count.div_ceil(threads).max(1);
-    let mut found = vec![Reach::default(); count];
-    let stopped = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        for (part, slots) in found.chunks_mut(chunk).enumerate() {
-            let (body, triangles, stopped) = (&body, &triangles, &stopped);
-            scope.spawn(move || {
-                let first = part * chunk;
-                for (i, slot) in slots.iter_mut().enumerate() {
-                    // Asked before each triangle: one with many samples
-                    // takes long, the question next to nothing.
-                    if stopped.load(std::sync::atomic::Ordering::Relaxed) {
-                        return;
-                    }
-                    if cancelled() {
-                        stopped.store(true, std::sync::atomic::Ordering::Relaxed);
-                        return;
-                    }
-                    let t = first + i;
-                    let p = &triangles[t];
-                    if area(p) <= 0.0 {
-                        continue; // nothing to reach
-                    }
-                    let points = samples(p);
-                    let mut reach = Reach {
-                        samples: points.len() as u32,
-                        reached: 0,
-                    };
-                    for (at, w) in points {
-                        if reached(
-                            body, obstacles, t, at, w, approach, radius, tolerance, extent,
-                            no_width,
-                        ) {
-                            reach.reached += 1;
-                        }
-                    }
-                    *slot = reach;
-                }
-            });
-        }
-    });
-    if stopped.into_inner() {
-        return Err(Cancelled);
-    }
-    Ok(found)
+    Analysed::new(mesh).reach(obstacles, approach, radius, tolerance, false, cancelled)
 }
 
 /// The faces of `mesh` (each triangle's face index in `faces`) with what

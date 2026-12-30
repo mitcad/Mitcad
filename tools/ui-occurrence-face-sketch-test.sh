@@ -29,7 +29,6 @@
 #     orthographic camera's eye on its centre. Orbited, Create Sketch on the
 #     origin's XZ plane gives the upright frame seen from the front, normal
 #     (0, -1, 0) (mitcad#1060), and looks against it, along (0, 1, 0).
-# The Windows test is tools/ui-windows-occurrence-face-sketch-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-occurrence-face-sketch-test.sh

@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MIT
 # mitcad#2183: Save of a design that has no file yet asks On this computer
 # or To a project when a remote project is known. The runner
-# (tools/ui-new-design-save-test.sh, the Windows
-# tools/ui-windows-new-design-save-test.ps1, the macOS
+# (tools/ui-new-design-save-test.sh, on macOS
 # tools/ui-macos-new-design-save-test.sh) made the Cloud project Team
 # (${MITCAD_TEST_TEAM}) of the projects folder, a local git repository
-# following a local bare repository as its remote, and started MitCad on a
-# new, untitled design. All designs are synthetic.
+# following a local bare repository as its remote, and started MitCad on a new,
+# untitled design. All designs are synthetic.
 #   0. Without a remote project (Team hidden from the list): no question,
 #      Save As as before.
 #   1. With it: Ctrl+S asks; Esc saves nothing.

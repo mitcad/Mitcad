@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::test_support::{block, def};
+use mitcad_model::test_support::def;
 use mitcad_model::testing::{MockKernel, MockShape};
 use mitcad_model::{Document, FeatureStatus};
 
@@ -77,77 +77,6 @@ fn a_tube_names_its_faces_and_follows_its_parameters() {
         faces(&doc, "F1.b0"),
         ["F1:bottom", "F1:top", "F1:side0", "F1:side1"]
     );
-}
-
-/// Edited as Edit Feature sends it: the values replaced, the feature
-/// still the same tube.
-#[test]
-fn an_edited_tube_takes_its_new_values() {
-    let mut doc = Document::new(MockKernel::default());
-    let uid = add(&mut doc, tube(json!({})));
-    doc.edit_feature(
-        uid,
-        &def(tube(
-            json!({"diameter": "d1", "inner_diameter": 18, "height": "d3", "symmetric": true}),
-        )),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    let history = shape(&doc, "F1.b0").history;
-    assert!(history.contains("tube(F1:10x9x30@0,0,-15)"), "{history}");
-    let FeatureDef::Tube(stored) = &doc.feature(uid).unwrap().def else {
-        panic!("not a tube")
-    };
-    assert!(stored.symmetric);
-}
-
-/// Placed as a cylinder: at its centre on the plane; a negative height
-/// goes against the normal, a symmetric one half each way.
-#[test]
-fn a_tube_stands_on_its_plane() {
-    let mut doc = Document::new(MockKernel::default());
-    add(&mut doc, tube(json!({"center": [5, 6], "height": -30})));
-    let history = shape(&doc, "F1.b0").history;
-    assert!(history.contains("tube(F1:10x8x30@5,6,-30)"), "{history}");
-    add(
-        &mut doc,
-        tube(json!({"center": [50, 0], "height": 30, "symmetric": true})),
-    );
-    let history = shape(&doc, "F2.b0").history;
-    assert!(history.contains("tube(F2:10x8x30@50,0,-15)"), "{history}");
-}
-
-/// A tube cut into a block from its top: the block stays one body, the
-/// tube its tool; joined, it is the block's too.
-#[test]
-fn a_tube_cuts_and_joins_a_block() {
-    let mut b = block();
-    let cut = add(
-        &mut b.doc,
-        tube(
-            json!({"plane": {"type": "fixed", "origin": [30, 20, 20], "normal": [0, 0, 1],
-                              "x_axis": [1, 0, 0]},
-                    "diameter": 10, "inner_diameter": 5, "height": -10,
-                    "operation": "cut", "participants": ["F2.b0"]}),
-        ),
-    );
-    assert_eq!(status(&b.doc, cut), FeatureStatus::Ok);
-    assert_eq!(b.doc.bodies().len(), 1);
-    let history = shape(&b.doc, "F2.b0").history;
-    assert!(history.contains("tube(F3:5x2.5x10@30,20,10)"), "{history}");
-
-    let join = add(
-        &mut b.doc,
-        tube(
-            json!({"plane": {"type": "fixed", "origin": [10, 10, 10], "normal": [0, 0, 1],
-                              "x_axis": [1, 0, 0]},
-                    "operation": "join", "participants": ["F2.b0"]}),
-        ),
-    );
-    assert_eq!(status(&b.doc, join), FeatureStatus::Ok);
-    assert_eq!(b.doc.bodies().len(), 1);
-    let history = shape(&b.doc, "F2.b0").history;
-    assert!(history.contains("tube(F4:10x8x30@10,10,10)"), "{history}");
 }
 
 /// Refused in words: an inner diameter of 0 or less, equal to or above

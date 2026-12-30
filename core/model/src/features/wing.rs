@@ -38,6 +38,8 @@ pub mod sections;
 mod shell;
 /// The definition as the evaluated wing takes it.
 mod stations;
+/// Guide curves and drawn profiles of a wingtip.
+mod tip_geometry;
 
 use std::collections::BTreeMap;
 
@@ -47,6 +49,7 @@ use mitcad_model_base::segments::NamedSegment;
 use mitcad_vec3::{add, scale};
 use mitcad_wing::Wing;
 
+use super::extrude::{check_profiles, profile_references};
 use super::face_refs::kernel_error;
 use super::geom_ref::GeomRef;
 use super::mapping::map_params;
@@ -66,11 +69,13 @@ use crate::sweeps::{LoftEnd, LoftSection, LoftSpec};
 use crate::topo::{FaceName, RegionKey, SegmentKey};
 use panel::Panel;
 pub use parts::{
-    ChordDistribution, SectionId, SectionProfile, TipAlignment, WingBodies, WingSection,
-    WingSymmetry, Wingtip,
+    ChordDistribution, PanelTransition, SectionId, SectionProfile, TipAlignment, TipProfile,
+    WingBodies, WingSection, WingSymmetry, Wingtip,
 };
 pub(crate) use shell::{body_name, body_numbers};
 pub use stations::{Half, ROOT_NAME, panel_name, spec, station_name};
+pub(crate) use tip_geometry::whole_spec;
+pub use tip_geometry::{TipGeometry, drawn_profile, guide_points};
 
 fn map_sections<P, Q, E>(
     sections: &[WingSection<P>],
@@ -253,25 +258,51 @@ impl WingDef {
 impl WingDef<f64> {
     /// The evaluated wing, refused in the words the feature refuses the
     /// values with: also for a single panel, whose loft takes less twist
-    /// than the evaluated wing's faces do.
-    pub fn evaluated(&self) -> Result<Wing, String> {
+    /// than the evaluated wing's faces do. `geometry`: what a wingtip is made
+    /// of beside its values ([`Wingtip::needs_geometry`]); without it the
+    /// wing is looked at as far as its last station.
+    pub fn evaluated(&self, geometry: Option<&TipGeometry>) -> Result<Wing, String> {
         self.check_form()?;
         if self.is_single_panel() {
             Panel::new(self)?;
             Wing::new(&self.spec()?)
         } else {
-            shell::checked(self)
+            shell::checked(self, geometry)
         }
     }
 }
 
 impl FeatureInfo for WingDef {
     fn references(&self) -> References {
-        self.common().references()
+        let mut references = self.common().references();
+        if let Some(tip) = self.wingtip.as_deref() {
+            for path in tip.guides().into_iter().flatten() {
+                path.add_references(&mut references);
+            }
+            if let Some(profile) = tip.sketch_profile() {
+                profile_references(std::slice::from_ref(profile), &mut references);
+            }
+        }
+        references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         self.common().check(ctx)?;
+        if let Some(tip) = self.wingtip.as_deref() {
+            for path in tip.guides().into_iter().flatten() {
+                path.check(ctx)?;
+            }
+            if let Some(profile) = tip.sketch_profile() {
+                if profile.link.is_some() {
+                    return Err(
+                        "the end profile of a wingtip is drawn in a sketch of the wing's own \
+                         component"
+                            .to_owned(),
+                    );
+                }
+                check_profiles(ctx, std::slice::from_ref(profile))?;
+            }
+        }
         self.check_form()
     }
 
@@ -281,7 +312,7 @@ impl FeatureInfo for WingDef {
         if self.is_single_panel() {
             Panel::new(&values).map(|_| ())
         } else {
-            shell::checked(&values).map(|_| ())
+            shell::checked(&values, None).map(|_| ())
         }
     }
 
@@ -314,8 +345,9 @@ impl<K: Kernel> Evaluate<K> for WingDef {
         let common = self.common();
         if !values.is_single_panel() {
             values.check_form()?;
-            let parts = shell::parts(&values)?;
             let frame = common.frame(ctx)?;
+            let geometry = self.tip_geometry(ctx, &frame)?;
+            let parts = shell::parts(&values, geometry.as_ref())?;
             let output = if self.several_bodies() {
                 shell::bodies(ctx, &frame, &parts)
             } else {

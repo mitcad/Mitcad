@@ -23,6 +23,7 @@
 #include "CommandRegistry.hpp"
 #include "Diagnostics.hpp"
 #include "Dialogs.hpp"
+#include "MenuSort.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
@@ -441,7 +442,7 @@ QStringList QuickAccessGroup::availableIds() const {
 QStringList QuickAccessGroup::availableIds(const CommandRegistry& registry, const QList<QMenu*>& menus) {
   QStringList ids;
   const auto collect = [&ids](const auto& self, const QMenu* menu) -> void {
-    for (const QAction* action : menu->actions()) {
+    for (const QAction* action : configuredMenuActions(menu)) { // not as Sort menus shows it
       if (action->isSeparator() || !action->isVisible()) {
         continue;
       }
@@ -699,7 +700,7 @@ void QuickAccessGroup::logState(const QString& id, bool always) {
 
 bool QuickAccessGroup::mirrorMenu(QMenu* mirror, const QMenu* source, const QString& path, QStringList& lines) {
   QStringList entries;
-  for (QAction* action : source->actions()) {
+  for (QAction* action : configuredMenuActions(source)) { // not as Sort menus shows it
     if (action->isSeparator() || !action->isVisible()) {
       continue;
     }

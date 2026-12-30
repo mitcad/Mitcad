@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Purge, Audit and Overkill of 2D drafting as JSON (mitcad#4757;
-//! `reference/drafting.md` "2D drafting: purge, audit and overkill"): the commands
+//! `reference/drafting.md` "Purge, audit and overkill"): the commands
 //! `drafting_purge`, `drafting_audit` and `drafting_overkill`, each one
 //! undo step when it changed the drawing, and the query
 //! `drafting_purgeable`. The command line's Purge, Audit and Overkill do

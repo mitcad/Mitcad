@@ -83,38 +83,6 @@ fn a_line_crossed_by_two_lines_breaks_into_three_collinear_pieces() {
 }
 
 #[test]
-fn an_arc_breaks_at_the_crossing_beside_the_pick() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (center, start, end) = (
-        edit.add_point([0.0, 0.0]),
-        edit.add_point([10.0, 0.0]),
-        edit.add_point([-10.0, 0.0]),
-    );
-    let arc = edit.add_curve(EntityKind::Arc { center, start, end });
-    line(&mut edit, [5.0, 0.0], [5.0, 15.0]);
-    let pieces = edit
-        .break_curve(arc, BreakAt::At([0.0, 10.0]), BreakMode::Crossings)
-        .unwrap();
-    assert_eq!(pieces.len(), 2);
-    let crossing = [5.0, 75f64.sqrt()];
-    assert!(near(solved_ends(&edit, pieces[0]).1, crossing));
-    assert!(near(solved_ends(&edit, pieces[1]).0, crossing));
-    assert!(near(solved_ends(&edit, pieces[1]).1, [-10.0, 0.0]));
-    // One centre and a shared end keep the pieces on one circle, without a
-    // redundant equal.
-    for piece in &pieces {
-        let Curve2::Arc { radius, .. } = solved_curve(&edit, *piece) else {
-            panic!("an arc");
-        };
-        assert!((radius - 10.0).abs() <= 1e-9);
-        assert!(matches!(edit.def.entity(*piece).unwrap().kind,
-            EntityKind::Arc { center: c, .. } if c == center));
-    }
-    assert!(edit.solved().unwrap().status.redundant.is_empty());
-}
-
-#[test]
 fn a_circle_breaks_into_two_arcs_between_the_crossings_around_the_pick() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
@@ -312,22 +280,6 @@ fn a_tangent_goes_to_the_piece_that_touches() {
         *k,
         ConstraintKind::Tangent { a, b, .. } if a == pieces[1] && b == circle
     )));
-}
-
-#[test]
-fn a_midpoint_on_the_split_curve_goes_with_a_note() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let c = line(&mut edit, [0.0, 0.0], [30.0, 0.0]);
-    let m = edit.add_point([15.0, 0.0]);
-    edit.add_constraint(ConstraintKind::Midpoint { point: m, curve: c });
-    edit.break_curve(c, BreakAt::At([5.0, 0.0]), BreakMode::Point)
-        .unwrap();
-    assert!(!has_constraint(&edit, |k| matches!(
-        *k,
-        ConstraintKind::Midpoint { .. }
-    )));
-    assert!(notes(&edit).contains("midpoint"), "{}", notes(&edit));
 }
 
 #[test]

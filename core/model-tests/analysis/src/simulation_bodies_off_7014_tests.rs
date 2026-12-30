@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Edit Study's command takes a body off a study with the body's own
 //! settings (mitcad#7014): the study material, the mesh size, the plastic
-//! body of a nonlinear study and the law of a drop study.
+//! body of a nonlinear study and the law of a drop study; the heat and the
+//! emissivity of a cooling study (mitcad#7706).
 
 use serde_json::{Value, json};
 
@@ -97,4 +98,42 @@ fn each_setting_goes_with_its_body() {
     lid_off("nonlinear", parts, "plastic", "/nonlinear/plastic");
     let parts = json!({"drop": {"height": 1000, "bodies": [{"body": "F2.b0", "elastic": true}]}});
     lid_off("drop", parts, "drop_law", "/drop/bodies");
+}
+
+/// A heated Lid with an emissivity of its own goes off a cooling study with
+/// both (mitcad#7706); a command that gives the cooling itself has it as given.
+#[test]
+fn a_heated_body_goes_off_a_cooling_study() {
+    let base = json!({"body": "F1.b0", "power": 2.0});
+    let cooling = json!({"ambient": 30,
+        "heat": [base, {"body": "F2.b0", "power": 5}],
+        "emissivities": [{"body": "F2.b0", "emissivity": 0.5}]});
+    let mut doc = study("cooling", json!({"cooling": cooling}));
+    let before = kept(&doc);
+    let rows = json!([
+        {"body": "F2.b0", "body_name": "Lid", "setting": "heat"},
+        {"body": "F2.b0", "body_name": "Lid", "setting": "emissivity"}
+    ]);
+    let asked = query(
+        &doc,
+        json!({"query": "simulation_bodies_off", "study": "S", "bodies": ["F1.b0"]}),
+    );
+    assert_eq!(asked, json!({"settings": rows}));
+    let edit = json!({"cmd": "edit_simulation_study", "name": "S", "bodies": ["F1.b0"]});
+    let edited = command(&mut doc, edit.clone());
+    assert_eq!(edited["settings_off"], rows);
+    let after = kept(&doc);
+    assert_eq!(after["bodies"], json!([{"body": "F1.b0"}]));
+    assert_eq!(after["cooling"]["heat"], json!([base]));
+    assert!(after["cooling"].get("emissivities").is_none(), "{after}");
+    assert_eq!(after["cooling"]["ambient"], json!(30.0));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(kept(&doc), before);
+
+    let mut own = edit;
+    own["cooling"] = json!({"heat": [{"body": "F1.b0", "power": 3}]});
+    let edited = command(&mut doc, own);
+    assert!(edited.get("settings_off").is_none(), "{edited}");
+    let heat = json!([{"body": "F1.b0", "power": 3.0}]);
+    assert_eq!(kept(&doc)["cooling"]["heat"], heat);
 }

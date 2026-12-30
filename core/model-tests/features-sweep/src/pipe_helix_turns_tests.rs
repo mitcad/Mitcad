@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A pipe along a helix whose turns lie closer than the section is wide
-//! (mitcad#1788), with the mock kernel: the pipe is refused at once in
-//! words, the two turns that would pass through each other as its places,
-//! and the kernel never builds it; a section that fits between the turns,
-//! a pipe along less than a turn of the helix and an edit of the size down
-//! build it.
+//! (mitcad#1788), with the mock kernel: the pipe is refused at once in words,
+//! the two turns that would pass through each other as its places, and the
+//! kernel never builds it; an edit of the size down builds it.
 
 use serde_json::{Value, json};
 
@@ -91,6 +89,17 @@ fn a_section_wider_than_the_turns_are_apart_is_refused_at_once() {
     );
     // Refused before the geometry: the kernel was never asked.
     assert!(pipes_built(&doc).is_empty(), "{:?}", pipes_built(&doc));
+
+    // A fifth of the four turns is less than one: no turn has another
+    // beside it, and the same section is built.
+    let mut doc = Document::new(MockKernel::default());
+    pipe(
+        &mut doc,
+        8.0,
+        json!({"extent": {"type": "partial", "fraction": 0.2}}),
+    );
+    assert_eq!(doc.status(FeatureUid(1)), Some(&FeatureStatus::Ok));
+    assert_eq!(pipes_built(&doc).len(), 1, "{:?}", pipes_built(&doc));
 }
 
 #[test]
@@ -99,19 +108,6 @@ fn a_hollow_section_between_the_turns_is_built() {
     // a_refused_pipe_edited_to_a_smaller_size_is_built.)
     let mut doc = Document::new(MockKernel::default());
     pipe(&mut doc, 4.0, json!({"thickness": 1}));
-    assert_eq!(doc.status(FeatureUid(1)), Some(&FeatureStatus::Ok));
-    assert_eq!(pipes_built(&doc).len(), 1, "{:?}", pipes_built(&doc));
-}
-
-#[test]
-fn a_pipe_along_less_than_a_turn_is_built() {
-    // A fifth of four turns is less than one: no turn has another beside it.
-    let mut doc = Document::new(MockKernel::default());
-    pipe(
-        &mut doc,
-        8.0,
-        json!({"extent": {"type": "partial", "fraction": 0.2}}),
-    );
     assert_eq!(doc.status(FeatureUid(1)), Some(&FeatureStatus::Ok));
     assert_eq!(pipes_built(&doc).len(), 1, "{:?}", pipes_built(&doc));
 }

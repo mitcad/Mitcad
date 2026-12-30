@@ -301,6 +301,39 @@ fn a_print_of_thin_walls_has_the_mass_of_its_walls_and_infill() {
     }
 }
 
+/// Prints of one mesh one after the other, the shell of the one before kept
+/// (mitcad#7781), are each as they are alone.
+#[test]
+fn a_prints_shell_is_kept_for_other_infills_only() {
+    use mitcad_fea::printed::{PrintedBody, printed_materials, zoned_materials_after};
+    let body = PrintedBody {
+        solid: isotropic_solid(),
+        tensile: 55.0,
+        tensile_z: 35.0,
+        shear_z: 21.0,
+        density: 1.24,
+    };
+    let mesh = block([0.0; 3], [20.0, 10.0, 10.0], [4, 2, 2]);
+    let mut turned = layout(2, 3, 0.6);
+    turned.build = [1.0, 0.0, 0.0];
+    // Each print after the one before it: another infill, walls, skins and
+    // build direction in turn.
+    let mut last = None;
+    for print in [
+        layout(1, 2, 0.15),
+        layout(1, 2, 0.6),
+        layout(2, 2, 0.6),
+        layout(2, 3, 0.6),
+        turned,
+    ] {
+        assert_eq!(
+            zoned_materials_after(&mut last, &mesh, &print, &[body], &[]).expect("a print"),
+            printed_materials(&mesh, &print, &[body]).expect("a print"),
+            "{print:?}"
+        );
+    }
+}
+
 /// The shell under two faces that lean over by `s` along X for each mm up: a
 /// slicer lays walls side by side and skins on top of each other, so along
 /// the normal of a face it is the larger of the walls times the normal's

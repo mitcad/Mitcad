@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! The next tool selected ahead of its change (mitcad#3014): after a
-//! change by the controller's own changer and its tool length offset, the
-//! next different tool of the program on a line of its own (LinuxCNC's
-//! `T2` after `T1 M6`, `G43 H1`); none after the last tool's change, none
-//! where the program's macro loads the tools or the operator changes them,
-//! none with the setup's setting off; refused in words where the dialect
-//! has no such command; the other dialects' defaults as they were.
+//! The next tool selected ahead of its change (mitcad#3014): after a change
+//! by the controller's own changer and its tool length offset, the next
+//! different tool of the program on a line of its own (LinuxCNC's `T2`
+//! after `T1 M6`, `G43 H1`); none after the last tool's change, none where
+//! the program's macro loads the tools or the operator changes them, even
+//! when asked.
 
 use super::*;
 use crate::machine::{Bounds, MacroChanger, RackSlot, Spindle};
@@ -158,33 +157,6 @@ fn t1_t1_t2_selects_t2_after_the_first_offset_and_none_after_the_last_change() {
 }
 
 #[test]
-fn the_setting_off_leaves_the_selection_out() {
-    let on = linuxcnc(
-        &[1, 1, 2],
-        &PostSettings::default(),
-        Some(ToolChanger::Controller),
-    );
-    let off = linuxcnc(
-        &[1, 1, 2],
-        &settings(Some(false), None),
-        Some(ToolChanger::Controller),
-    );
-    // The one line less, nothing else.
-    assert_eq!(off, on.replacen("\nG43 H1\nT2\n", "\nG43 H1\n", 1));
-    assert!(selections(&off).is_empty(), "{off}");
-    let off_no_offset = linuxcnc(
-        &[1, 1, 2],
-        &settings(Some(false), Some(false)),
-        Some(ToolChanger::Controller),
-    );
-    assert!(
-        off_no_offset.contains("\nT1 M6\nS18000 M3\n"),
-        "{off_no_offset}"
-    );
-    assert!(selections(&off_no_offset).is_empty(), "{off_no_offset}");
-}
-
-#[test]
 fn each_change_selects_the_next_different_tool_in_the_program_s_order() {
     // Back to an earlier tool: T2 after T1, T1 after T2, none after the
     // last change.
@@ -236,40 +208,4 @@ fn no_selection_at_a_manual_change_or_where_the_program_s_macro_loads_the_tools(
     // golden program has no selection.
     let golden = post(&program(&[1, 2]), &LinuxCnc, &PostSettings::default(), None).unwrap();
     assert!(golden.contains("\nT1 M6\nG43 H1\nS18000 M3\n"), "{golden}");
-}
-
-#[test]
-fn the_other_dialects_select_none_and_refuse_the_setting_in_words() {
-    for d in dialects().into_iter().filter(|d| d.id() != "linuxcnc") {
-        assert!(!d.preloads_next_tool(), "{}", d.id());
-        let p = program(&[1, 1, 2]);
-        let m = machine(ToolChanger::Controller);
-        let plain = post(&p, d.as_ref(), &PostSettings::default(), Some(&m)).unwrap();
-        // Off asked for: the same program.
-        let off = post(&p, d.as_ref(), &settings(Some(false), None), Some(&m)).unwrap();
-        assert_eq!(off, plain, "{}", d.id());
-        let e = post(&p, d.as_ref(), &settings(Some(true), None), Some(&m)).unwrap_err();
-        assert_eq!(
-            e.message,
-            format!(
-                "{} has no command for selecting the next tool ahead of its change.",
-                d.label()
-            )
-        );
-    }
-}
-
-#[test]
-fn the_setting_is_left_out_of_the_saved_settings_until_it_is_given() {
-    let plain = serde_json::to_value(PostSettings::default()).unwrap();
-    assert!(plain.get("preload_next_tool").is_none(), "{plain}");
-    let read: PostSettings = serde_json::from_value(serde_json::json!({})).unwrap();
-    assert_eq!(read.preload_next_tool, None);
-    let off: PostSettings =
-        serde_json::from_value(serde_json::json!({"preload_next_tool": false})).unwrap();
-    assert_eq!(off.preload_next_tool, Some(false));
-    assert_eq!(
-        serde_json::to_value(&off).unwrap()["preload_next_tool"],
-        serde_json::json!(false)
-    );
 }

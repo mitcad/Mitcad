@@ -507,6 +507,65 @@ fn tangent_near_and_far_take_a_drawn_circle() {
 }
 
 #[test]
+fn a_held_press_lists_the_quadrants_of_drawn_circles_and_arcs() {
+    let (mut doc, names) = flange();
+    let circle = pitch_circle(&mut doc, &names);
+    // An arc from 5 to 100 degrees: over its top, not over its right, its
+    // start 1.7 mm from there, within a press's reach.
+    let arc = drawn(
+        &mut doc,
+        [CENTER, polar(5.0, 20.0), polar(100.0, 20.0)],
+        [centre(&names[MIDDLE]), Value::Null, Value::Null],
+    );
+    // What a press held still there lists of the circle or arc `of`, with no
+    // pick before it.
+    let held = |doc: &Document<MockKernel>, at: [f64; 2], of: &Value| -> Vec<Value> {
+        let answer = query(
+            doc,
+            json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+                   "at": on_top(doc, at), "choices": true}),
+        );
+        answer["choices"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no list at {at:?}: {answer}"))
+            .iter()
+            .filter(|c| c["pick"]["drawn"]["arc"] == *of)
+            .cloned()
+            .collect()
+    };
+    let along_an_axis = |choice: &Value| choice["pick"]["extreme"].is_array();
+    let front = json!({"body": "F2.b0", "edge": names[FRONT]});
+    for (id, radius, word) in [(&circle, 30.0, "circle_point"), (&arc, 20.0, "arc_point")] {
+        let listed = held(&doc, polar(90.0, radius), id);
+        let top = listed
+            .iter()
+            .find(|c| along_an_axis(c))
+            .unwrap_or_else(|| panic!("its top is not listed: {listed:?}"));
+        assert_eq!(top["drawn_line"], word, "{top}");
+        assert_eq!(top["seen"], "point", "{top}");
+        let (at, want) = (point(&top["at"]), on_top(&doc, polar(90.0, radius)));
+        assert!(near(at[0], want[0]) && near(at[1], want[1]), "{top}");
+        let placed = on_top(&doc, [110.0, 10.0]);
+        let made = command(
+            &mut doc,
+            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+                   "along": "vertical", "picks": [front, top["pick"]], "at": placed}),
+        );
+        assert!(near(
+            value_now(&doc, &made["annotation"]),
+            CENTER[1] + radius
+        ));
+    }
+    // Beside its start the arc itself is listed, but no right side of it.
+    let listed = held(&doc, polar(0.0, 20.0), &arc);
+    assert!(
+        listed.iter().any(|c| c["drawn_line"] == "arc"),
+        "{listed:?}"
+    );
+    assert!(!listed.iter().any(along_an_axis), "{listed:?}");
+}
+
+#[test]
 fn a_circle_that_refers_to_nothing_is_not_offered() {
     let (mut doc, names) = flange();
     let on = polar(0.0, 20.0);
@@ -587,12 +646,9 @@ fn other_kinds_refuse_a_drawn_circle_with_the_reason() {
                "points": [at, on, on], "refs": [center, null, null]}),
     );
     assert!(error.contains("refer to points of the model"), "{error}");
-}
 
-#[test]
-fn a_circle_on_an_isometric_view_is_not_sized() {
-    let (mut doc, names) = flange();
-    let view = command(
+    // On an isometric view, which foreshortens it, a circle has no size.
+    let iso = command(
         &mut doc,
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
                "at": [330, 220], "scale": "1:1"}),
@@ -602,73 +658,23 @@ fn a_circle_on_an_isometric_view_is_not_sized() {
     let seen = |pick: &Value| {
         query(
             &doc,
-            json!({"query": "drawing_pick", "drawing": "D1", "view": view, "pick": pick}),
+            json!({"query": "drawing_pick", "drawing": "D1", "view": iso, "pick": pick}),
         )["at"]
             .clone()
     };
     let (at, on) = (seen(&c), seen(&h));
-    let circle = command(
+    let tilted = command(
         &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": view, "type": "arc",
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "arc",
                "points": [at, on, on], "refs": [c, h, h]}),
     )["annotation"]
         .clone();
-    for kind in ["dimension", "diameter", "radius"] {
+    for kind in ["diameter", "radius"] {
         let error = refused(
             &mut doc,
-            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": view,
-                   "type": kind, "picks": [whole(&names, &circle)]}),
+            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso,
+                   "type": kind, "picks": [whole(&names, &tilted)]}),
         );
         assert!(error.contains("foreshortened"), "{kind}: {error}");
     }
-}
-
-#[test]
-fn a_drawn_circles_diameter_is_exported() {
-    let (mut doc, names) = flange();
-    pitch_circle(&mut doc, &names);
-    let diameter = added(
-        &mut doc,
-        "diameter",
-        None,
-        &[polar(30.0, 30.0)],
-        [95.0, 95.0],
-    );
-    pcd(&mut doc, &diameter);
-    let dir = mitcad_model::testing::unique_temp_dir("drawn-circle-diameter");
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name);
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        path
-    };
-    // The value and the text after it are texts of their own, side by side;
-    // the PDF writes them in WinAnsi (Ø is 0xD8).
-    let pdf = std::fs::read(export(&mut doc, "sheet.pdf")).unwrap();
-    let has = |needle: &[u8]| pdf.windows(needle.len()).any(|w| w == needle);
-    assert!(has(b"(\xd860)"), "the PDF has no diameter");
-    assert!(has(b"(PCD)"), "the PDF has no text after the diameter");
-    let svg = std::fs::read_to_string(export(&mut doc, "sheet.svg")).unwrap();
-    for text in [">Ø60</text>", ">PCD</text>"] {
-        assert!(svg.contains(text), "the SVG has no {text}");
-    }
-    let dxf = mitcad_dxf::read_file(export(&mut doc, "sheet.dxf")).unwrap();
-    let dwg = std::fs::read(export(&mut doc, "sheet.dwg")).unwrap();
-    let dwg = mitcad_dwg::flat::drawing(&mitcad_dwg::read(&dwg).unwrap());
-    for (what, drawing) in [("DXF", &dxf), ("DWG", &dwg)] {
-        let texts: Vec<&str> = drawing
-            .entities
-            .iter()
-            .filter_map(|e| match &e.geometry {
-                mitcad_dxf::Geometry::Text(t) => Some(t.content.as_str()),
-                _ => None,
-            })
-            .collect();
-        for text in ["Ø60", "PCD"] {
-            assert!(texts.contains(&text), "the {what} has no {text}: {texts:?}");
-        }
-    }
-    std::fs::remove_dir_all(&dir).ok();
 }

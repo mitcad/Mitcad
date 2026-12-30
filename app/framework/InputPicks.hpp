@@ -55,8 +55,11 @@ QHash<QString, QColor> commandInputColors(const QVector<InputDef>& inputs, const
 // mitcad#3545), so that the ▸ of a Join's Local Bodies opens the list
 // under that row and leaves the Profiles list as it was. A gone pick
 // opens its list by itself apart from this state (mitcad#1780).
+// A panel whose picks are what it is about opens with them listed
+// (InputDef::picksListed, mitcad#7845).
 class PanelPicksState {
 public:
+  explicit PanelPicksState(bool listed = false) : m_shown(listed) {}
   // Whether the lists of that kind are open; `target`: the lists of target
   // bodies.
   bool shown(bool target) const { return target ? m_targetShown : m_shown; }
@@ -69,7 +72,7 @@ public:
   }
 
 private:
-  bool m_shown = false;
+  bool m_shown;
   bool m_targetShown = false;
 };
 

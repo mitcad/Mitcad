@@ -67,9 +67,9 @@ for chrome in floating docked; do
   ui_expect_no_log '^TestDriver: FAIL' "$name: restored assertions passed"
   [ "$UI_FAILURES" = 0 ] || exit 1
 done
-# Reverse vertical pan (mitcad#1873, GitHub mitcad/Mitcad#340): the shared
-# steps of tools/ui-navigation-reverse-pan-test.sh, its setting read back by
-# a second process. The Settings window saves each change; Cmd+W closes it.
+# Reverse vertical pan (mitcad#1873, GitHub mitcad/Mitcad#340): the steps, its
+# setting read back by a second process. The Settings window saves each change;
+# Cmd+W closes it.
 export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-reverse-pan
 export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 mkdir -p "$MITCAD_SETTINGS_DIR"

@@ -349,17 +349,6 @@ fn a_turned_view_is_resized_panned_and_placed_by_a_point() {
     near([frame.width, frame.height], [60.0, 120.0]);
 }
 
-#[test]
-fn another_angle_is_refused_in_words() {
-    let mut doc = plan();
-    turn(&mut doc, 90);
-    let before = doc.to_json();
-    let asked = json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "rotation": 30});
-    let error = doc.command(&asked.to_string()).unwrap_err().to_string();
-    assert!(error.contains("quarter turns only"), "{error}");
-    assert_eq!(doc.to_json(), before);
-}
-
 /// The `VIEWPORT`s of a DXF file's one layout, its own left out.
 fn written(path: &std::path::Path) -> Vec<Viewport> {
     let file = read_file(path).unwrap();

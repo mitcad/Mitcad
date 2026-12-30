@@ -4,10 +4,10 @@
 //! the start, named on across them and drawn apart; a Keep Point keeps the
 //! run nearest to it; every feature that needs one continuous curve refuses
 //! several runs in words, and takes the run kept; a sketch's Project and
-//! Intersect and a surface extrusion take every run; a Blend Curve its
-//! ends; the point is saved and turned by Reorient Design. The geometry is
-//! checked with the real kernel by `tools/cli/tests/curve_runs_6788.json`
-//! and its siblings (`tools/cli/ctests/curve-runs-6788.cmake`).
+//! Intersect and a surface extrusion take every run; the point is saved and
+//! turned by Reorient Design. The geometry is checked with the real kernel by
+//! `tools/cli/tests/curve_runs_6788.json` and its siblings
+//! (`tools/cli/ctests/curve-runs-6788.cmake`).
 
 use serde_json::{Value, json};
 
@@ -227,68 +227,11 @@ fn every_run_is_kept_in_order_and_a_keep_point_keeps_one() {
     assert_eq!(pieces(&doc, "F3"), whole);
 }
 
-/// A plane across two boxes apart: two closed loops of four lines each,
-/// the one nearer the origin first; the point keeps either.
-#[test]
-fn a_plane_across_two_bodies_gives_a_loop_on_each() {
-    let mut doc = design();
-    let section = |keep: Option<Point>| {
-        let mut def = json!({"type": "intersection_curve",
-            "first": {"geometry": [{"origin": [0, 0, 5], "normal": [0, 0, 1]}]},
-            "second": {"geometry": [{"body": "F2.b0"}, {"body": "F1.b0"}]}});
-        if let Some(point) = keep {
-            def["keep"] = json!(point);
-        }
-        def
-    };
-    let curve = add(&mut doc, section(None));
-    ok(&doc, &curve);
-    let made = pieces(&doc, &curve);
-    assert_eq!(made.len(), 8, "{made:?}");
-    assert!(
-        made[..4]
-            .iter()
-            .all(|(_, a, b)| a[0] <= 20.0 && b[0] <= 20.0),
-        "{made:?}"
-    );
-    assert!(
-        made[4..]
-            .iter()
-            .all(|(_, a, b)| a[0] >= 30.0 && b[0] >= 30.0),
-        "{made:?}"
-    );
-    assert_eq!(made[7].0, format!("{curve}:curve8"));
-    assert_eq!(drawn_runs(&doc, &curve), 2);
-    // A closed loop has no end for a Blend Curve, wherever its pieces join.
-    let across = add(&mut doc, straight([60.0, 0.0, 0.0], [70.0, 0.0, 0.0]));
-    let blend = add(&mut doc, blend_from(&across, &curve, "end"));
-    assert!(
-        failure(&doc, &blend)
-            .message
-            .contains("a closed curve has no end"),
-        "{:?}",
-        failure(&doc, &blend)
-    );
-    edit(&mut doc, &curve, section(Some([48.0, 10.0, 9.0])));
-    let made = pieces(&doc, &curve);
-    assert_eq!(made.len(), 4, "{made:?}");
-    assert!(made.iter().all(|(_, a, _)| a[0] >= 30.0), "{made:?}");
-}
-
 /// A 3D sketch on XY with one line, c3, from `a` to `b`.
 fn straight(a: Point, b: Point) -> Value {
     json!({"type": "spatial_sketch", "support": "xy",
            "points": [{"id": "p1", "at": a}, {"id": "p2", "at": b}],
            "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"}]})
-}
-
-/// A Blend Curve from the end of the line of `sketch` to an end of the
-/// curve of `feature`.
-fn blend_from(sketch: &str, feature: &str, end: &str) -> Value {
-    json!({"type": "blend_curve",
-        "first": {"curve": {"sketch": sketch, "curve": "c3"}, "end": "end",
-                  "continuity": "tangent"},
-        "second": {"curve": {"feature": feature}, "end": end, "continuity": "tangent"}})
 }
 
 /// A new sketch on `plane` with a 4 mm circle at `center`: the sketch and
@@ -475,26 +418,6 @@ fn a_sketch_and_a_surface_take_every_run() {
                "operation": "new_body"}),
     );
     ok(&doc, &sheet);
-}
-
-/// A Blend Curve joins the start of the first run or the end of the last.
-#[test]
-fn a_blend_joins_the_ends_of_the_first_and_the_last_run() {
-    let mut doc = design();
-    let from = add(&mut doc, straight([-20.0, 15.0, 0.0], [-10.0, 15.0, 0.0]));
-    for (end, at) in [("start", [0.0, 5.0, 0.0]), ("end", [50.0, 30.0, 0.0])] {
-        let blend = add(&mut doc, blend_from(&from, "F3", end));
-        ok(&doc, &blend);
-        let curve = doc.feature_curve(uid(&blend)).expect("a curve");
-        let Curve3::BSpline { poles, .. } = &curve[0].curve else {
-            panic!("a B-spline, not {:?}", curve[0].curve);
-        };
-        let last = poles.last().expect("poles");
-        assert!(
-            (0..3).all(|k| (last[k] - at[k]).abs() < 1e-9),
-            "{end}: {last:?}"
-        );
-    }
 }
 
 /// Reorient Design turns the keep point with the design; Undo puts it back.

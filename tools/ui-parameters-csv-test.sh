@@ -6,8 +6,7 @@
 # (--no-native-dialogs):
 #   - Export..., Export All Parameters...: MitCad's table written to a file
 #     (header, d1's row). The design has no user parameters, so Export User
-#     Parameters... is disabled (mitcad#6294; its export is in
-#     tools/ui-parameters-export-user-test.sh).
+#     Parameters... is disabled (mitcad#6294).
 #   - Import... of a parameter table of the .f3d application: the preview
 #     lists what is added, changed, renamed, refused and skipped (a forward
 #     reference, a unitless count with floor, degrees as °, a quoted
@@ -122,6 +121,17 @@ ui_expect_new "Count = floor(Width / 8 mm) (3)" "the count"
 ui_expect_new "mil_1 = 2 mm (2 mm)" "the renamed parameter"
 ui_expect_new "Broken = 12 mm (12 mm)" "the value of the unknown name's row"
 ui_expect_new "Parameters favorites: Width" "Width is a favourite"
+
+echo "--- Export User Parameters: the six imported, no model parameter (mitcad#6294)"
+ui_mark
+ui_focus_dialog '^Parameters( |$)'
+ui_step "Export..."                      ui_click_logged "Parameters export"
+ui_step "Export User Parameters..."      ui_logged_menu_choose "Parameters export menu: " "Export User Parameters..."
+ui_step "type the path, Enter"           ui_type_path "Export User Parameters to CSV" "$WORK/user.csv"
+ui_expect_new "Exported user parameters to $WORK/user.csv: 6 parameter(s), 0 using model parameters" "exported"
+grep -q '^Width,user,mm,30 mm,30,' "$WORK/user.csv" || ui_fail "the user-only file has no row of Width"
+grep -qE '^d[0-9]+,' "$WORK/user.csv" && ui_fail "the user-only file has a model parameter"
+echo "ok   the user parameters alone"
 
 echo "--- Limits from MitCad's table (mitcad#665)"
 ui_mark

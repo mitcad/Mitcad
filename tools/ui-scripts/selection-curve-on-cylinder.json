@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7913, tools/ui-selection-curve-on-cylinder-test.sh: Cylinder1 (F1), 85 mm across and 100 high on XY about the Z axis, its side F1:side0; CurveOnFace1 (F2) on the side through three points, 290, 310 and 330 degrees round, 30, 45 and 70 mm up."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 85, "height": 100, "operation": "new_body"}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "curve_on_face", "face": {"body": "F1.b0", "face": "F1:side0"},
+    "points": [[14.535856091341, -39.936936383401, 30], [27.318473411678, -32.556888832557, 45], [36.806079660839, -21.25, 70]]}},
+  {"expect": {"feature": "CurveOnFace1", "status": "ok"}}
+]

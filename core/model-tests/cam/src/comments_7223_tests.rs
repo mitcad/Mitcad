@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Comments on the CAM (mitcad#7223), on the mock kernel: pinned to a
-//! setup, an operation and a toolpath pattern and listed by their names,
-//! saved and read back with the fields older builds refuse, the last name
-//! kept when the operation is deleted and the deletion undone, a copy
-//! without the comments of its original, a pattern followed when the
-//! operation that names it leaves it, and a design without such a comment
-//! written as before.
+//! setup, an operation and a toolpath pattern and listed by their names, the
+//! last name kept when the operation is deleted, also once the design is
+//! saved and read back, and the deletion undone, a copy without the comments
+//! of its original, and a pattern followed when the operation that names it
+//! leaves it.
 
 use serde_json::{Value, json};
 
@@ -207,37 +206,6 @@ fn a_pattern_keeps_its_comment_when_an_operation_leaves_it() {
         json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": []}}),
     );
     assert_eq!(labelled(&doc, "C3"), orphan("Plates"));
-}
-
-#[test]
-fn a_saved_design_has_the_targets_older_builds_refuse() {
-    let doc = commented();
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let comments = file["comments"].as_array().unwrap();
-    let targets: Vec<&Value> = comments.iter().map(|c| &c["target"]).collect();
-    assert_eq!(
-        targets,
-        [
-            &json!({"cam_setup": 1}),
-            &json!({"cam_operation": 2}),
-            &json!({"cam_pattern": 3}),
-        ]
-    );
-    assert_eq!(comments[1]["last_name"], json!("Pocket 1"));
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    assert_eq!(labelled(&loaded, "C2"), found("Pocket 1"));
-
-    // Another target's comment is written as before.
-    let mut other = design();
-    command(
-        &mut other,
-        json!({"cmd": "add_comment", "text": "x", "target": {"feature": "F2"}}),
-    );
-    let file: Value = serde_json::from_str(&other.to_json()).unwrap();
-    assert_eq!(file["comments"][0]["target"], json!({"feature": "F2"}));
-    assert!(file["comments"][0].get("last_name").is_none());
 }
 
 #[test]

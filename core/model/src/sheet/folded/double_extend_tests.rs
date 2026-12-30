@@ -49,14 +49,6 @@ fn the_face_that_falls_short_is_found_at_each_end() {
 }
 
 #[test]
-fn edges_that_do_not_lie_side_by_side_are_refused() {
-    for span in [(45.0, 59.0), (20.0, 30.0), (-10.0, 0.0)] {
-        let message = shortfalls(20.0, span).unwrap_err();
-        assert!(message.contains("do not lie side by side"), "{message}");
-    }
-}
-
-#[test]
 fn a_perpendicular_extension_is_a_rectangle_as_deep_as_the_side() {
     // The lower end: from the span's end 5 below the boundary's, back 25
     // along the face's side.

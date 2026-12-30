@@ -4,14 +4,12 @@
 # check-all sources: core/model-api/src/drafting_line.rs core/drafting/src/hatch core/drafting/src/command core/model/src/document/drawings.rs
 # check-all sources: tools/ui-scripts/drafting-hatch.mitcad-ui tools/ui-scripts/drafting-hatch.json tools/ui-scripts/drafting-hatch.pat
 # 2D drafting hatch by a picked point (mitcad#4746) through the real UI,
-# the shared input script tools/ui-scripts/drafting-hatch.mitcad-ui (also
-# run by tools/ui-windows-drafting-hatch-test.ps1 and
-# tools/ui-macos-drafting-hatch-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-hatch.json: Drawing1 with one A3 sheet,
-# a rectangle with a circle in its paper space): Hatch typed by its alias,
-# a click outside refused, a click between the rectangle and the circle
-# hatching the rectangle with the circle as its island, as one undo step;
-# then the circle hatched with a pattern of the user's own pattern file
+# the shared input script tools/ui-scripts/drafting-hatch.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-hatch.json: Drawing1
+# with one A3 sheet, a rectangle with a circle in its paper space): Hatch typed
+# by its alias, a click outside refused, a click between the rectangle and the
+# circle hatching the rectangle with the circle as its island, as one undo
+# step; then the circle hatched with a pattern of the user's own pattern file
 # (tools/ui-scripts/drafting-hatch.pat, mitcad#5015).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -22,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-hatch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-hatch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-hatch.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: MIT
-# Overlaps accepted in the Interference panel (mitcad#7242), the shared
-# input script of the accepted-overlaps UI tests on Linux, Windows and
-# macOS, on accepted-overlaps.json saved as accepted-overlaps.mitcad in the
+# Overlaps accepted in the Interference panel (mitcad#7242), the
+# input script of tools/ui-accepted-overlaps-test.sh, on
+# accepted-overlaps.json saved as accepted-overlaps.mitcad in the
 # work folder: Body2 goes 2 mm into the plate Body1 (400 mm3), Body3 and
 # Body4 share 2000 mm3. (A row's name "Body1 x Body2" has a multiplication
 # sign, matched by a dot here.)
+#   0. From the keyboard alone (mitcad#7579): Tab from the 3D view's corner
+#      to the title Volume (mitcad#7584) and the list, the second of the two
+#      pairs chosen and accepted by its context menu, the group unfolded and
+#      Stop Accepting reached and pressed there. Both pairs are listed again.
 #   1. Inspect > Interference: both pairs listed. Accept Overlap under the
 #      rows, on the chosen one, asks for a note and the limits; accepted, the
 #      pair is in the folded group Accepted. An undo step, kept when the
@@ -26,6 +30,69 @@ wait-idle 600
 expect-model-bodies 4 26000
 command view.fit
 wait-idle
+
+# --- 0. From the keyboard alone. The orientation cube's Home button and its
+# handle are the view's own stops before the list.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+focus-widget viewHome
+key Tab
+wait-log '^Orientation cube handle has the keyboard$' 10
+key Tab
+wait-log '^Panel Interference Tab from the 3D View: header Volume$' 10
+expect-focus-widget commandResultSort
+key Tab
+wait-log '^Panel Interference Tab: header Volume -> result Body3 . Body4$' 10
+expect-focus-widget commandResultRow
+key Down
+key space
+wait-log '^Panel Interference result Body1 . Body2 chosen with the keyboard$' 10
+wait-log '^Panel Interference result Body1 . Body2 chosen: ' 10
+wait-idle
+mark
+key shift+F10
+wait-log '^Context menu: Accept Overlap… [|] Copy [|] Copy All$' 10
+key Down
+key Return
+focus-dialog '^Accept Overlap$' 20
+wait-log '^Accept overlap dialog: Body1 . Body2: 400 mm' 10
+key Return
+focus-main
+wait-log '^Inspect Interference: Body3 x Body4: 2000; accepted Body1 x Body2: 400$' 60
+wait-idle 60
+# The keyboard stayed in the list, at the row that took the pair's place: Tab
+# says where it goes from. (Asked by a key, as no window is active here after
+# the dialog, without a window manager, until the next key's step.)
+mark
+key Tab
+wait-log '^Panel Interference Tab: result Body3 . Body4 -> group 1$' 10
+expect-focus-widget commandResultGroup1
+key space
+wait-log '^Panel Interference result group 1 unfolded$' 10
+wait-idle
+key Down
+expect-focus-widget commandResultRow
+key space
+wait-log '^Panel Interference result 1 Body1 . Body2 chosen: ' 10
+wait-idle
+key Tab
+wait-log '^Panel Interference Tab: result 1 Body1 . Body2 -> Edit…$' 10
+key Tab
+wait-log '^Panel Interference Tab: Edit… -> Stop Accepting$' 10
+expect-focus-widget commandResult_remove_accepted_overlap
+# Only this pair is checked again, and it is back where the first check
+# listed it, not after the pair that stayed.
+mark
+key space
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+expect-focus-widget commandResultRow
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
 capture-undo-depth start
 
 # --- 1. The pin's overlap accepted by the button, with a note.
@@ -149,7 +216,7 @@ type 1.5
 key Tab
 button '^OK$' acceptOverlapOk
 focus-main
-wait-log '^Inspect Interference: none; accepted (Body1 x Body2: 600; accepted Body3 x Body4: 2000|Body3 x Body4: 2000; accepted Body1 x Body2: 600)$' 60
+wait-log '^Inspect Interference: none; accepted Body1 x Body2: 600; accepted Body3 x Body4: 2000$' 60
 wait-idle 60
 expect-undo-depth ${edited} 1
 

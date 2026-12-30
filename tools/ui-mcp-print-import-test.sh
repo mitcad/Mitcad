@@ -27,7 +27,7 @@ command -v python3 > /dev/null || { echo "python3 is required"; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-mcp-print-import.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-mcp-print-import.XXXXXX") || exit 2
 BRIDGE=""
 trap '[ -n "$BRIDGE" ] && kill "$BRIDGE" 2> /dev/null; ui_cleanup; rm -rf "$WORK"' EXIT
 # The folder for designs, and a folder that is not one.

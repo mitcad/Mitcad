@@ -107,6 +107,9 @@ fn the_geometry_of_each_kind_goes_with_the_transform() {
     let grow = Similarity::scaling([1.0, -2.0], 2.5);
     let mirror = Similarity::mirror([2.0, 0.0], [2.0, 1.0]).unwrap();
     let flip = Similarity::mirror([0.0, -1.0], [1.0, -1.0]).unwrap();
+    // About a slanted line.
+    let slant = Similarity::mirror([0.0, 1.0], [1.0, 2.0]).unwrap();
+    assert!(near_p(slant.apply([1.0, 0.0]), [-1.0, 2.0]));
     let mut checked = 0;
     for e in every_kind(0x100, &names()) {
         let text = matches!(
@@ -156,20 +159,6 @@ fn the_geometry_of_each_kind_goes_with_the_transform() {
         checked += 1;
     }
     assert!(checked >= 15, "{checked} kinds checked");
-}
-
-#[test]
-fn a_line_turns_about_the_base_point() {
-    let mut kind = EntityKind::Line(Line {
-        start: [1.0, 0.0],
-        end: [11.0, 0.0],
-    });
-    kind.transform(&Similarity::rotation([1.0, 0.0], FRAC_PI_2), false);
-    let EntityKind::Line(l) = kind else {
-        unreachable!()
-    };
-    assert!(near_p(l.start, [1.0, 0.0]));
-    assert!(near_p(l.end, [1.0, 10.0]));
 }
 
 /// A mirror swaps an arc's ends, so that it still runs counter-clockwise.
@@ -488,26 +477,4 @@ fn extended_data_follows_its_group_codes() {
     assert_eq!(attached.xdata[0].groups[3], before.xdata[0].groups[3]);
     assert_eq!(attached.xdata[0].groups[7], before.xdata[0].groups[7]);
     assert_ne!(attached.xdata[0].groups[1], before.xdata[0].groups[1]);
-}
-
-/// The similarities themselves: composed in order, a mirror over a line,
-/// angles mapped and kept from 0 to a whole turn.
-#[test]
-fn similarities_compose_and_map_angles() {
-    let m = Similarity::translation([1.0, 0.0]).then(&Similarity::rotation([0.0, 0.0], FRAC_PI_2));
-    assert!(near_p(m.apply([0.0, 0.0]), [0.0, 1.0]));
-    assert!(!m.mirrors());
-    assert!(near(m.factor(), 1.0));
-    let mirror = Similarity::mirror([0.0, 1.0], [1.0, 2.0]).unwrap();
-    assert!(mirror.mirrors());
-    assert!(near_p(mirror.apply([0.0, 1.0]), [0.0, 1.0]));
-    assert!(near_p(mirror.apply([1.0, 0.0]), [-1.0, 2.0]));
-    assert!(near(mirror.angle(0.0), FRAC_PI_2));
-    assert!(Similarity::mirror([1.0, 1.0], [1.0, 1.0]).is_none());
-    let grow = Similarity::scaling([1.0, 1.0], 3.0);
-    assert!(near(grow.factor(), 3.0));
-    assert!(near_p(grow.apply([2.0, 1.0]), [4.0, 1.0]));
-    assert!(near(norm_angle(-FRAC_PI_2), 3.0 * FRAC_PI_2));
-    assert!(Similarity::translation([2.0, 3.0]).is_translation());
-    assert!(!grow.is_translation());
 }

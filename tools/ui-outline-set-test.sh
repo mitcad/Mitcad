@@ -5,13 +5,13 @@
 # check-all sources: core/sketch/src/outlines.rs core/sketch/src/regions.rs core/model-api/src/lib.rs
 # check-all sources: tools/ui-scripts/outline-set.mitcad-ui
 # The outline set (mitcad#2194, GitHub mitcad/Mitcad#545) through the real
-# UI, the shared input script tools/ui-scripts/outline-set.mitcad-ui (also
-# run by tools/ui-windows-outline-set-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/outline-set.json): Show profiles leaves a plate's
-# holes unfilled, still hovered and picked; Extrude starts with the plate
-# and the island in a hole, takes the same when its sketch is picked on its
-# timeline cell or Browser row, and on a sketch whose closed curves cross
-# starts with one region and says why, as on a pick of that sketch.
+# UI, the shared input script tools/ui-scripts/outline-set.mitcad-ui on a
+# design that mitcad-cli makes (tools/ui-scripts/outline-set.json): Show
+# profiles leaves a plate's holes unfilled, still hovered and picked; Extrude
+# starts with the plate and the island in a hole, takes the same when its
+# sketch is picked on its timeline cell or Browser row, and on a sketch whose
+# closed curves cross starts with one region and says why, as on a pick of that
+# sketch.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-outline-set-test.sh
@@ -21,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-outline-set.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-outline-set.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/outline-set.mitcad-ui
 "$cli" run "$here/ui-scripts/outline-set.json" --save "$work/outline-set.mitcad" || exit 1

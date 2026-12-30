@@ -18,8 +18,6 @@
 #      hole's axis without an Axis (a ring about the hole's axis), through
 #      the block's diagonal: (40 sqrt(2) - 20) x 10 = 365.685 mm^2. OK keeps
 #      it; the saved file has the face, the angle and no axis.
-# The Windows counterpart is tools/ui-windows-section-hole-pick-test.ps1
-# (ctest app.ui-windows-section-hole-pick).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-hole-pick-test.sh
@@ -29,7 +27,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-section-hole-pick.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-section-hole-pick.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/hole.mitcad
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'

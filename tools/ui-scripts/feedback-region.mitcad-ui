@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Send Feedback on a Region (mitcad#2616), the shared input script of
 # tools/ui-feedback-region-test.sh (Linux),
-# tools/ui-windows-feedback-region-test.ps1 (Windows) and
-# tools/ui-macos-feedback-region-test.sh (macOS), on
-# tools/ui-scripts/feedback-region.json (Body1):
+# on tools/ui-scripts/feedback-region.json (Body1):
 #   1. F9 pressed once, then a drag from the 3D view up and left to Body1's
 #      browser row: the overlay takes the drag (the camera and the
 #      selection stay as they were), the region's picture is taken, and

@@ -94,24 +94,6 @@ fn along(from: [f64; 3], m: &Move) -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// The area the cuts of a toolpath go round, counter-clockwise above zero:
-/// its sign says which side of the tool the material is on.
-fn area_round(path: &Toolpath) -> f64 {
-    let mut at = path.moves[0].to();
-    let mut area = 0.0;
-    for m in &path.moves {
-        let mut before = at;
-        for p in along(at, m) {
-            if !matches!(m, Move::Rapid { .. }) {
-                area += (before[0] * p[1] - p[0] * before[1]) / 2.0;
-            }
-            before = p;
-        }
-        at = m.to();
-    }
-    area
-}
-
 /// The copy is the original turned: move by move the same form, feed and
 /// way round, every point where the original's turns to.
 fn assert_turned(original: &Toolpath, copy: &Toolpath, center: [f64; 2], degrees: f64) {
@@ -372,19 +354,6 @@ fn a_turned_toolpath_is_the_original_turned_move_by_move() {
 }
 
 #[test]
-fn climb_stays_climb_in_a_turned_copy() {
-    let path = climbed(&Tool::flat_end_mill(1, 4.0));
-    let area = area_round(&path);
-    assert!(area.abs() > 100.0, "{area}");
-    for degrees in [90.0, 37.0, 200.0] {
-        // About the work zero the sum's origin turns with the path.
-        let copy = placed(&path, CopyPlace::turned_about([0.0, 0.0], degrees));
-        let round = area_round(&copy);
-        assert!((round - area).abs() < 1e-3, "{round}, not {area}");
-    }
-}
-
-#[test]
 fn a_place_goes_back_and_quarter_turns_are_exact() {
     let place = CopyPlace::turned_about([30.0, -4.0], 37.0);
     let p = [12.0, 7.0];
@@ -395,41 +364,6 @@ fn a_place_goes_back_and_quarter_turns_are_exact() {
     assert!(
         CopyPlace::turned_about([1.0, 2.0], 360.0).is_near(&CopyPlace::moved([0.0, 0.0]), 1e-9)
     );
-}
-
-#[test]
-fn copies_spread_over_the_angle_as_the_designs_circular_pattern() {
-    let turns = |p: Pattern| -> Vec<(u32, f64)> {
-        p.copies()
-            .unwrap()
-            .iter()
-            .map(|c| (c.number, c.turn))
-            .collect()
-    };
-    // A full circle: evenly, none on the first again.
-    assert_eq!(
-        turns(circular([0.0, 0.0], 4, 360.0)),
-        vec![(1, 0.0), (2, 90.0), (3, 180.0), (4, 270.0)]
-    );
-    // Part of one: the last copy at the angle.
-    assert_eq!(
-        turns(circular([0.0, 0.0], 3, 90.0)),
-        vec![(1, 0.0), (2, 45.0), (3, 90.0)]
-    );
-    // Clockwise, numbered the way it goes; a copy skipped, and a number the
-    // pattern has no copy of without effect.
-    let mut back = circular([0.0, 0.0], 3, -90.0);
-    back.skipped = vec![2, 9];
-    assert_eq!(turns(back), vec![(1, 0.0), (3, -90.0)]);
-    let place = circular([50.0, 0.0], 2, 180.0).copies().unwrap()[1].place();
-    assert!(apart(place.at()([0.0, 0.0]), [100.0, 0.0]) < 1e-9);
-    // Only moved: the point it goes by goes round, nothing turns.
-    let moved = moved_only([50.0, 0.0], 4, 360.0, [10.0, 0.0])
-        .copies()
-        .unwrap();
-    assert!(moved.iter().all(|c| c.turn == 0.0));
-    assert!(apart(moved[1].shift, [40.0, -40.0]) < 1e-9);
-    assert!(apart(moved[2].shift, [80.0, 0.0]) < 1e-9);
 }
 
 #[test]

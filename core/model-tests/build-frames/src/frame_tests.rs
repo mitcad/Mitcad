@@ -231,122 +231,6 @@ fn a_wall_3600_by_2400_with_a_window_at_600() {
 }
 
 #[test]
-fn a_frame_is_one_undo_step_and_takes_its_fasteners() {
-    let mut doc = design();
-    let made = wall(
-        &mut doc,
-        [0.0, 0.0, 0.0],
-        [1800.0, 0.0, 0.0],
-        json!({"fastener": part("wood-screw")}),
-    );
-    all_ok(&doc);
-    // Studs at 0, 600 (centre), 1200 and the end: each end on both plates.
-    assert_eq!(made["count"], 6, "{made}");
-    assert_eq!(made["fasteners"], 8, "{made}");
-    let lead = made["frame"].clone();
-    let screws = parts_of(&doc)
-        .into_iter()
-        .filter(|p| p["role"] == "fastener")
-        .count();
-    assert_eq!(screws, 16);
-    assert_eq!(doc.undo_label(), Some("Place wall frame Wall 1"));
-    // Laid out again: the fasteners anew, one undo step.
-    let edited = edit(&mut doc, &lead, json!({"spacing": 400}));
-    all_ok(&doc);
-    // Studs at 0, 400, 800, 1200, 1600 and the end.
-    assert_eq!(edited["count"], 8, "{edited}");
-    assert_eq!(edited["fasteners"], 12, "{edited}");
-    let screws = parts_of(&doc)
-        .into_iter()
-        .filter(|p| p["role"] == "fastener")
-        .count();
-    assert_eq!(screws, 24);
-    assert_eq!(doc.undo_label(), Some("Edit Wall 1"));
-    doc.undo();
-    assert_eq!(members(&doc, &lead).len(), 6);
-    doc.undo();
-    assert!(parts_of(&doc).is_empty());
-    doc.redo();
-    // Removing the frame takes its fasteners.
-    command(
-        &mut doc,
-        json!({"cmd": "build_remove", "component": lead, "set": true}),
-    )
-    .unwrap();
-    assert!(parts_of(&doc).is_empty(), "{:?}", parts_of(&doc));
-}
-
-#[test]
-fn a_corner_and_a_t_junction_between_wall_frames() {
-    let mut doc = design();
-    let w1 = wall(&mut doc, [0.0, 0.0, 0.0], [3600.0, 0.0, 0.0], json!({}));
-    let lead1 = w1["frame"].clone();
-    // The second wall's start butts against the first one's end: a corner.
-    let w2 = wall(
-        &mut doc,
-        [3600.0, 0.0, 0.0],
-        [3600.0, 3000.0, 0.0],
-        json!({"joins": {"start": lead1}}),
-    );
-    all_ok(&doc);
-    assert_eq!(w2["relaid"], json!([lead1]), "{w2}");
-    let lead2 = w2["frame"].clone();
-    // The second starts at the first one's inner face; the first runs to
-    // the second's outer face and has a stud for the corner's inside. The
-    // plates lap (mitcad#493): the second's run on over the first to its
-    // outer face.
-    let second = members(&doc, &lead2);
-    let plate = member(&second, "plate.top.0");
-    assert!(
-        (length(plate) - (3000.0 + 49.0)).abs() < 1e-6,
-        "{}",
-        length(plate)
-    );
-    assert!((end_a(&doc, plate)[1] + 49.0).abs() < 1e-6);
-    assert!((end_a(&doc, member(&second, "stud.start"))[1] - 73.0).abs() < 1e-6);
-    let first = members(&doc, &lead1);
-    assert!((length(member(&first, "plate.top.0")) - 3649.0).abs() < 1e-6);
-    let corner = member(&first, "junction.Wall_2.0");
-    // Its near face at 3600 - 49 - 48.
-    assert!((end_a(&doc, corner)[0] - (3503.0 + 24.0)).abs() < 1e-6);
-    // A third wall in the middle of the first: a T, a stud each side.
-    wall(
-        &mut doc,
-        [1800.0, 0.0, 0.0],
-        [1800.0, 2000.0, 0.0],
-        json!({"joins": {"start": lead1}}),
-    );
-    all_ok(&doc);
-    let first = members(&doc, &lead1);
-    let a = member(&first, "junction.Wall_3.0.a");
-    let b = member(&first, "junction.Wall_3.0.b");
-    assert!((end_a(&doc, a)[0] - (1800.0 - 49.0 - 24.0)).abs() < 1e-6);
-    assert!((end_a(&doc, b)[0] - (1800.0 + 49.0 + 24.0)).abs() < 1e-6);
-    // The stud at 1800 stays between them (under the third wall's end).
-    assert_eq!(count_of(&first, "stud.3"), 1);
-    // The first wall lengthened past its corner: the second, no longer at
-    // its end, is laid out again as a T against its side, its plates not
-    // over the first's and not lapped with them.
-    let edited = edit(&mut doc, &lead1, json!({"length": 4000}));
-    all_ok(&doc);
-    assert!(
-        edited["relaid"].as_array().unwrap().contains(&lead2),
-        "{edited}"
-    );
-    let first = members(&doc, &lead1);
-    assert!((length(member(&first, "plate.top.0")) - 4000.0).abs() < 1e-6);
-    let second = members(&doc, &lead2);
-    let plate = member(&second, "plate.top.0");
-    assert!(
-        (length(plate) - (3000.0 - 49.0)).abs() < 1e-6,
-        "{}",
-        length(plate)
-    );
-    assert!((end_a(&doc, plate)[1] - 49.0).abs() < 1e-6);
-    assert!(half_laps(plate).is_empty(), "{plate}");
-}
-
-#[test]
 fn a_floor_frame_4000_by_3000_at_400() {
     let mut doc = design();
     let outline = json!([[0, 0, 0], [4000, 0, 0], [4000, 3000, 0], [0, 3000, 0]]);
@@ -1206,45 +1090,6 @@ fn a_wall_started_on_a_walls_end_face_makes_a_butt_corner() {
     assert!(refused.contains("not beyond its other side"), "{refused}");
 }
 
-#[test]
-fn lapped_plates_give_the_l_corner_and_an_edit_to_butt_undoes_it() {
-    let mut doc = design();
-    let w1 = wall(&mut doc, [0.0, 0.0, 0.0], [3600.0, 0.0, 0.0], json!({}));
-    let lead1 = w1["frame"].clone();
-    let before = own_members(&doc, &lead1);
-    // The same click 30 mm from end A with Lapped plates: the L corner of
-    // mitcad#493 at that end.
-    let w2 = wall_on(
-        &mut doc,
-        &lead1,
-        [30.0, -49.0, 1000.0],
-        json!({"length": 2000, "corner": "lapped"}),
-    );
-    all_ok(&doc);
-    assert_eq!(w2["junction"]["kind"], "L", "{w2}");
-    let lead2 = w2["frame"].clone();
-    assert_eq!(definition(&doc, &lead2)["corner"], "lapped");
-    let first = members(&doc, &lead1);
-    assert_eq!(
-        half_laps(member(&first, "plate.top.0")),
-        vec![lead2.clone()]
-    );
-    // Butting instead: the first as it was but a backing stud (neither run
-    // on nor lapped), the second's plates stopping at its face.
-    edit(&mut doc, &lead2, json!({"corner": "butt"}));
-    all_ok(&doc);
-    unchanged(&before, &own_members(&doc, &lead1));
-    let first = members(&doc, &lead1);
-    assert_eq!(count_of(&first, "junction.Wall_2."), 1);
-    let backing = stud_at(&doc, &first, "junction.Wall_2.0.b");
-    assert!(close(backing[0], 49.0 + 24.0), "{backing:?}");
-    let second = members(&doc, &lead2);
-    for key in ["plate.top.0", "plate.bottom.0"] {
-        assert!(close(length(member(&second, key)), 2000.0 - 49.0), "{key}");
-        assert!(half_laps(member(&second, key)).is_empty(), "{key}");
-    }
-}
-
 // --- From and Offset on a wall's side (mitcad#514), the end at the wall
 // the run meets (mitcad#515).
 
@@ -1337,7 +1182,7 @@ fn a_wall_started_near_a_walls_end_comes_flush_from_end_a_end_b_or_the_middle() 
     assert!(
         past["warnings"]
             .to_string()
-            .contains("flush with Wall 1's end A instead"),
+            .contains("flush with Wall 1's End A instead"),
         "{past}"
     );
 

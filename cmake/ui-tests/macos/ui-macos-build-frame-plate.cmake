@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Steel frames (mitcad#7286): the shared steps of
+# tools/ui-build-frame-plate-test.sh in the Qt frontend, on a frame of tubes
+# drawn in sketches.
+if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
+  add_test(NAME app.ui-macos-build-frame-plate
+    COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-build-frame-plate-test.sh"
+            "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>" "${CMAKE_BINARY_DIR}/ui-macos-build-frame-plate")
+  set_tests_properties(app.ui-macos-build-frame-plate PROPERTIES
+    TIMEOUT 360 SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_desktop)
+endif()

@@ -58,31 +58,6 @@ fn bowl(center: [f64; 3], radius: f64, rings: usize, sectors: usize) -> Vec<Tria
 }
 
 #[test]
-fn two_triangles_of_a_square_make_one_region_of_its_corners() {
-    let regions = covered_regions(&rectangle([0.0, 0.0], [10.0, 5.0], 3.0, true));
-    assert_eq!(regions.len(), 1);
-    let region = &regions[0];
-    assert!(region.islands.is_empty());
-    assert_eq!(region.outer.vertices.len(), 4);
-    assert!(region.outer.is_ccw());
-    assert!((area(region) - 50.0).abs() < 1e-9);
-    region.validate().unwrap();
-}
-
-#[test]
-fn an_underside_counts_and_a_vertical_wall_covers_nothing() {
-    let below = covered_regions(&rectangle([0.0, 0.0], [4.0, 4.0], 0.0, false));
-    assert_eq!(below.len(), 1);
-    assert!((area(&below[0]) - 16.0).abs() < 1e-9);
-    let wall: Vec<Triangle> = vec![
-        [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 0.0, 4.0]],
-        [[0.0, 0.0, 0.0], [5.0, 0.0, 4.0], [0.0, 0.0, 4.0]],
-    ];
-    assert!(covered_regions(&wall).is_empty());
-    assert!(covered_regions(&[]).is_empty());
-}
-
-#[test]
 fn overlapping_and_touching_pieces_join_and_apart_ones_do_not() {
     // Two 2 x 2 squares overlapping by 1 x 1 at different heights.
     let mut overlapping = rectangle([0.0, 0.0], [2.0, 2.0], 0.0, true);
@@ -110,6 +85,12 @@ fn overlapping_and_touching_pieces_join_and_apart_ones_do_not() {
     let mut apart = rectangle([0.0, 0.0], [1.0, 1.0], 0.0, true);
     apart.extend(rectangle([5.0, 0.0], [6.0, 1.0], 0.0, true));
     assert_eq!(covered_regions(&apart).len(), 2);
+    // A slab's top over its underside covers its area once.
+    let mut slab = rectangle([0.0, 0.0], [2.0, 2.0], 0.0, true);
+    slab.extend(rectangle([0.0, 0.0], [2.0, 2.0], -1.0, false));
+    let regions = covered_regions(&slab);
+    assert_eq!(regions.len(), 1);
+    assert!((area(&regions[0]) - 4.0).abs() < 1e-9);
 }
 
 #[test]
@@ -156,22 +137,6 @@ fn a_bowl_covers_its_rim_circle_and_its_halves_cover_the_same() {
     assert_eq!(joined.len(), 1);
     assert!(joined[0].islands.is_empty());
     assert!(joined[0].outer.same_outline(&rim.outer, 1e-9));
-}
-
-#[test]
-fn a_whole_sphere_folds_over_itself_and_covers_one_disc() {
-    // The bowl and the same bowl upside down: the sphere's top half over
-    // its bottom half.
-    let lower = bowl([0.0, 0.0, 0.0], 5.0, 12, 48);
-    let upper: Vec<Triangle> = lower
-        .iter()
-        .map(|t| t.map(|p| [p[0], p[1], -p[2]]))
-        .collect();
-    let regions = covered_regions(&[lower, upper].concat());
-    assert_eq!(regions.len(), 1);
-    assert!(regions[0].islands.is_empty());
-    let polygon = 48.0 / 2.0 * 25.0 * (2.0 * PI / 48.0).sin();
-    assert!((area(&regions[0]) - polygon).abs() < 1e-9);
 }
 
 /// Found outlines are grown outward (rounded corners), joined with

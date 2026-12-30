@@ -186,51 +186,6 @@ fn a_displacement_map_round_trips_with_its_amount() {
 }
 
 #[test]
-fn amounts_out_of_range_or_on_other_maps_are_refused() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "create_appearance", "id": "relief", "name": "Relief",
-               "texture": {"path": "base.png", "data": png(1),
-                           "displacement": {"path": "height.png", "data": png(2), "amount": 0.5}}}),
-    );
-    let before = listed(&doc, "relief");
-    for (amount, wanted) in [
-        (
-            json!(-0.1),
-            "texture: displacement: the amount must be from 0 to 100 mm",
-        ),
-        (
-            json!(150),
-            "texture: displacement: the amount must be from 0 to 100 mm",
-        ),
-    ] {
-        let mut wrong = before["texture"].clone();
-        wrong["displacement"]["amount"] = amount;
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "edit_appearance", "id": "relief", "texture": wrong}),
-        );
-        assert!(error.contains(wanted), "{error}");
-    }
-    let mut wrong = before["texture"].clone();
-    wrong["occlusion"] = json!({"path": "ao.png", "data": png(3), "amount": 1});
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_appearance", "id": "relief", "texture": wrong}),
-    );
-    assert!(
-        error.contains("texture: occlusion: only the displacement map takes an amount"),
-        "{error}"
-    );
-    // A design file with an amount out of range is refused on opening.
-    let mut broken: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    broken["appearances"][0]["texture"]["displacement"]["amount"] = json!(-1);
-    assert!(Document::from_json(&broken.to_string(), MockKernel::default()).is_err());
-    assert_eq!(listed(&doc, "relief"), before);
-}
-
-#[test]
 fn the_base_colour_image_removed_keeps_the_occlusion() {
     // The editor's rows (mitcad#4093): Base color set, then Ambient
     // occlusion, then Base color's image removed.

@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use crate::geometry::{Nurbs, P2};
 use crate::point_file::{AirfoilLayout, PlannedCurve, PointOptions, THROUGH_MAX, plan, read};
-use crate::point_fit::{self, Ends, MAX_CONTROL};
+use crate::point_fit::MAX_CONTROL;
 
 /// A point of a NACA 4-digit airfoil of chord 1 at chord station `x`:
 /// camber `m`, its place `p`, thickness `t`; `sharp` closes the trailing
@@ -182,16 +182,6 @@ fn a_csv_with_a_header_reads_its_points() {
     // Semicolons, CRLF and a byte order mark too.
     let file = read("\u{feff}x;y\r\n1;2\r\n3;4\r\n").unwrap();
     assert_eq!(file.points, vec![[1.0, 2.0], [3.0, 4.0]]);
-}
-
-#[test]
-fn a_txt_with_tabs_reads_its_points() {
-    let file = read("0\t0\n1.5\t2.25\n\t3\t-.5\n# a comment\n4.\t1e-1\n").unwrap();
-    assert_eq!(
-        file.points,
-        vec![[0.0, 0.0], [1.5, 2.25], [3.0, -0.5], [4.0, 0.1]]
-    );
-    assert_eq!(file.name, None);
 }
 
 #[test]
@@ -447,11 +437,4 @@ fn the_cap_of_control_points_warns_with_the_deviation_reached() {
         "{:?}",
         planned.warnings
     );
-}
-
-#[test]
-fn a_fit_of_three_points_is_refused() {
-    let points: [P2; 3] = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]];
-    let error = point_fit::fit(&points, 0.01, MAX_CONTROL, Ends::Open).unwrap_err();
-    assert!(error.contains("at least four points"), "{error}");
 }

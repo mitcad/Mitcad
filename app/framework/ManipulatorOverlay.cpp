@@ -22,6 +22,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../mcp/LogNames.hpp"
+#include "../view/PickList.hpp"
 #include "../view/ViewToolTip.hpp"
 #include "ClearBeside.hpp"
 #include "ClearOfOrigin.hpp"
@@ -101,6 +102,15 @@ PlaneSize planeSizeOf(const Manipulator& m) {
   return m.large ? PlaneSize{14.0, 34.0, 3.0} : PlaneSize{10.0, 24.0, 3.0};
 }
 constexpr double kToggleReach = 13.0; // a pattern's instance (P9)
+// A pick target's dot (Manipulator::target, mitcad#7752): how far from it a
+// press takes it, its radius (the smaller where the dots are close), how
+// much further the chosen one's white ring reaches, and how near two are
+// drawn that count as at one place.
+constexpr double kTargetReach = 9.0;
+constexpr double kTargetRadius = 5.0;
+constexpr double kTargetRadiusLeast = 3.0;
+constexpr double kTargetRing = 3.0;
+constexpr double kSamePlace = 2.0;
 constexpr double kHaloExtra = 2.5;    // the halo's width beyond a stroke
 constexpr double kPi = 3.14159265358979323846;
 // Seen edge-on (mitcad#1707): within 15 degrees of the view direction.
@@ -137,6 +147,11 @@ bool isNumberedDot(const Manipulator& m) {
   return m.kind == Manipulator::Kind::Toggle && !m.text.isEmpty() && !m.pointing;
 }
 
+// A toggle that is a pick target (mitcad#7752).
+bool isTarget(const Manipulator& m) {
+  return m.kind == Manipulator::Kind::Toggle && !m.target.isEmpty() && !m.pointing;
+}
+
 // The line from what a numbered dot is about to the dot (mitcad#7196): thin
 // and in the dot's outline, on a light edge just wide enough to be seen on a
 // dark background, so that it does not look like a handle to drag.
@@ -161,8 +176,12 @@ QColor handleColor(const Manipulator& manipulator) {
 
 // The role of a handle hovered or dragged: the selection's blue, or for an
 // axis-colored one (Free Move's) HandleActive, none of the axis colors
-// (mitcad#1707).
+// (mitcad#1707); a pick target's the hover's, as the selection's is the
+// chosen one's (mitcad#7752).
 ColorRole activeRole(const Manipulator& manipulator) {
+  if (isTarget(manipulator)) {
+    return ColorRole::Hover;
+  }
   const bool axis = manipulator.color == ColorRole::AxisX || manipulator.color == ColorRole::AxisY ||
                     manipulator.color == ColorRole::AxisZ;
   return axis ? ColorRole::HandleActive : ColorRole::Select;
@@ -212,8 +231,11 @@ void markerLabel(QPainter& painter, const QPointF& at, const QString& text, cons
 QString worldNumber(double value) { return QString::number(std::abs(value) < 5e-7 ? 0.0 : value, 'f', 6); }
 
 // A handle in the hover and drag logs: its input, a plane's square by both
-// its inputs ("tx+ty", mitcad#5529).
+// its inputs ("tx+ty", mitcad#5529), a pick target by its element.
 QString loggedKey(const ManipulatorOverlay::Handle& handle) {
+  if (isTarget(handle.manipulator)) {
+    return QStringLiteral("%1.%2").arg(handle.key).arg(handle.manipulator.element);
+  }
   return handle.manipulator.kind == Manipulator::Kind::Plane
              ? QStringLiteral("%1+%2").arg(handle.key, handle.manipulator.partner)
              : handle.key;
@@ -256,6 +278,9 @@ ManipulatorOverlay::ManipulatorOverlay(OcctViewer& viewer, const QString& comman
   resize(viewer.size());
   show();
   m_viewerFilter.install(&viewer);
+  m_targetHold.setSingleShot(true);
+  m_targetHold.setInterval(kPickListHoldMs);
+  connect(&m_targetHold, &QTimer::timeout, this, &ManipulatorOverlay::openTargetList);
   // Where a press takes a handle or a value box follows every frame; the
   // places for the UI tests not each frame of a navigation, which laid out
   // and drew every handle once more, but where it ended (mitcad#3481).
@@ -309,9 +334,146 @@ ManipulatorOverlay::~ManipulatorOverlay() {
   if (!m_tipShown.isEmpty()) {
     QToolTip::hideText();
   }
+  // The targets' list is the view's child, not the overlay's.
+  if (m_targetList) {
+    m_targetList->disconnect(this);
+    m_targetList->dismiss();
+    m_targetList->deleteLater();
+  }
+}
+
+double ManipulatorOverlay::depthOf(const Handle& handle) const {
+  return handle.manipulator.origin.XYZ().Dot(m_viewer.viewDirection().XYZ());
+}
+
+std::vector<int> ManipulatorOverlay::targetsAt(const QPointF& position) const {
+  std::vector<int> found;
+  for (std::size_t i = 0; i < m_handles.size(); ++i) {
+    if (!isTarget(m_handles[i].manipulator)) {
+      continue;
+    }
+    const Drawn drawn = draw(m_handles[i]);
+    const QPointF off = position - drawn.handle;
+    if (drawn.valid && std::hypot(off.x(), off.y()) < kTargetReach) {
+      found.push_back(static_cast<int>(i));
+    }
+  }
+  std::stable_sort(found.begin(), found.end(), [this](int a, int b) {
+    return depthOf(m_handles[static_cast<std::size_t>(a)]) < depthOf(m_handles[static_cast<std::size_t>(b)]);
+  });
+  return found;
+}
+
+double ManipulatorOverlay::targetRadius() const {
+  std::vector<QPointF> places;
+  for (const Handle& handle : m_handles) {
+    if (isTarget(handle.manipulator)) {
+      if (const Drawn drawn = draw(handle); drawn.valid) {
+        places.push_back(drawn.handle);
+      }
+    }
+  }
+  double radius = kTargetRadius;
+  for (std::size_t i = 0; i < places.size(); ++i) {
+    for (std::size_t k = i + 1; k < places.size(); ++k) {
+      const QPointF apart = places[k] - places[i];
+      const double distance = std::hypot(apart.x(), apart.y());
+      if (distance > kSamePlace) {
+        radius = std::min(radius, distance / 2.0 - 0.5);
+      }
+    }
+  }
+  return std::max(radius, kTargetRadiusLeast);
+}
+
+void ManipulatorOverlay::openTargetList() {
+  if (m_pending < 0 || handlesHidden()) {
+    return;
+  }
+  std::vector<int> found;
+  try {
+    found = targetsAt(m_pressAt);
+  } catch (const std::exception&) {
+    return; // degenerate: the release clicks as before
+  }
+  if (found.size() < 2) {
+    return;
+  }
+  // The press is the list's now: its release clicks nothing.
+  m_pending = -1;
+  m_targetPress = true;
+  QStringList rows;
+  QStringList logged;
+  m_targetRows.clear();
+  m_targetRow = -1;
+  for (const int index : found) {
+    const Handle& handle = m_handles[static_cast<std::size_t>(index)];
+    rows << handle.manipulator.target;
+    logged << QStringLiteral("%1 %2 [%3]").arg(m_command, loggedKey(handle), handle.manipulator.target);
+    m_targetRows.emplace_back(handle.key, handle.manipulator.element);
+  }
+  if (!m_targetList) {
+    m_targetList = new PickList(&m_viewer);
+    connect(m_targetList, &PickList::rowHovered, this, [this](int row) {
+      m_targetRow = row;
+      if (row >= 0 && row < static_cast<int>(m_targetRows.size())) {
+        const auto& [key, element] = m_targetRows[static_cast<std::size_t>(row)];
+        qDebug().noquote() << QStringLiteral("Pick list hover %1 %2.%3").arg(m_command, key).arg(element);
+      }
+      update();
+    });
+    connect(m_targetList, &PickList::rowChosen, this, [this](int row, Qt::KeyboardModifiers modifiers) {
+      if (row < 0 || row >= static_cast<int>(m_targetRows.size())) {
+        return;
+      }
+      const auto [key, element] = m_targetRows[static_cast<std::size_t>(row)];
+      closeTargetList(QStringLiteral("chosen"));
+      qDebug().noquote() << QStringLiteral("Pick list chose %1 %2.%3").arg(m_command, key).arg(element);
+      emit toggled(key, element, modifiers);
+    });
+    connect(m_targetList, &PickList::dismissed, this, &ManipulatorOverlay::closeTargetList);
+  }
+  QToolTip::hideText();
+  m_targetList->open(rows, m_pressAt.toPoint(), m_viewer.rect().marginsRemoved(m_viewer.overlayInsets()),
+                     m_viewer.coveredRects());
+  const QPoint at = m_viewer.mapTo(m_viewer.window(), m_pressAt.toPoint());
+  // As the view's own pick list logs its places and rows.
+  qDebug().noquote() << QStringLiteral("Pick list at %1,%2: %3 items: %4")
+                            .arg(at.x())
+                            .arg(at.y())
+                            .arg(rows.size())
+                            .arg(logged.join(QStringLiteral("; ")));
+  // Where a click takes each row, for UI tests.
+  for (int row = 0; row < m_targetList->rowCount(); ++row) {
+    const QRect place = m_targetList->rowRect(row);
+    if (place.isEmpty()) {
+      continue; // scrolled out of sight
+    }
+    const QPoint middle = m_targetList->mapTo(m_viewer.window(), place.center());
+    qDebug().noquote() << QStringLiteral("Pick list row %1 %2 at %3,%4")
+                              .arg(row + 1)
+                              .arg(logged.at(row))
+                              .arg(middle.x())
+                              .arg(middle.y());
+  }
+}
+
+void ManipulatorOverlay::closeTargetList(const QString& why) {
+  m_targetHold.stop();
+  if (m_targetRows.empty()) {
+    return;
+  }
+  m_targetRows.clear();
+  m_targetRow = -1;
+  if (m_targetList) {
+    m_targetList->dismiss();
+  }
+  update();
+  qDebug().noquote() << QStringLiteral("Pick list closed: %1").arg(logname::text(why));
 }
 
 void ManipulatorOverlay::hideEvent(QHideEvent* event) {
+  closeTargetList(QStringLiteral("the points are hidden"));
   // Hidden with the preview (Ctrl held, a set-aside command) or ended: no
   // arrow stays pointed at (mitcad#3833).
   m_pointerIn = false;
@@ -641,7 +803,7 @@ void ManipulatorOverlay::publishBoxes() {
     OcctViewer::HandleArea knob;
     knob.line.append(drawn.handle);
     if (handle.manipulator.kind == Manipulator::Kind::Toggle) {
-      knob.reach = kToggleReach;
+      knob.reach = isTarget(handle.manipulator) ? kTargetReach : kToggleReach;
       if (drawn.tip != drawn.handle) {
         knob.line.append(drawn.tip); // a pointing toggle's whole arrow
         knob.reach = kTogglePointerReach;
@@ -942,6 +1104,14 @@ void ManipulatorOverlay::setHandles(std::vector<Handle> handles) {
     }
     return -1;
   };
+  // The targets' list goes with a target it lists.
+  if (std::any_of(m_targetRows.begin(), m_targetRows.end(), [&handles](const std::pair<QString, int>& row) {
+        return std::none_of(handles.begin(), handles.end(), [&row](const Handle& handle) {
+          return isTarget(handle.manipulator) && handle.key == row.first && handle.manipulator.element == row.second;
+        });
+      })) {
+    closeTargetList(QStringLiteral("a listed point is gone"));
+  }
   // A normal form refresh retains the local pointer feedback. A changed
   // placement/kind, or a removed handle, invalidates its grab geometry.
   m_drag = retained(m_drag);
@@ -1304,7 +1474,7 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
       beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - kTogglePointerReach;
     } else if (m.kind == Manipulator::Kind::Toggle) {
       const QPointF d = position - drawn.handle;
-      beyond = std::hypot(d.x(), d.y()) - kToggleReach;
+      beyond = std::hypot(d.x(), d.y()) - (isTarget(m) ? kTargetReach : kToggleReach);
     } else if (m.kind == Manipulator::Kind::Arrow) {
       beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - size.grab;
     } else {
@@ -1321,6 +1491,16 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
     }
   }
   if (best >= 0) {
+    // Of the pick targets drawn at one place, the one drawn on top.
+    if (isTarget(m_handles[static_cast<std::size_t>(best)].manipulator)) {
+      const QPointF place = draw(m_handles[static_cast<std::size_t>(best)]).handle;
+      for (const int index : targetsAt(position)) { // nearest to the viewer first
+        const QPointF off = draw(m_handles[static_cast<std::size_t>(index)]).handle - place;
+        if (std::hypot(off.x(), off.y()) <= kSamePlace) {
+          return index;
+        }
+      }
+    }
     return best;
   }
   // A plane handle (mitcad#5529) only where no other handle takes the
@@ -1576,6 +1756,7 @@ void ManipulatorOverlay::setHandlesHeld(bool held) {
   m_held = held;
   if (held) {
     // As a hide leaves them (hideEvent): no arrow stays pointed at.
+    closeTargetList(QStringLiteral("the points are hidden"));
     m_pointerIn = false;
     pointArrow(-1);
   }
@@ -1633,9 +1814,26 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     const auto* help = static_cast<const QHelpEvent*>(event);
     const int box = boxAt(help->pos());
     if (box < 0) {
+      const int under = m_drag < 0 && m_pending < 0 ? handleAt(help->pos()) : -1;
+      if (under >= 0 && isTarget(m_handles[static_cast<std::size_t>(under)].manipulator)) {
+        // A pick target by its name (mitcad#7752), and how to reach those
+        // behind it.
+        const Handle& handle = m_handles[static_cast<std::size_t>(under)];
+        const QString& name = handle.manipulator.target;
+        const QPointF at = draw(handle).handle;
+        showViewToolTip(help->globalPos(),
+                        targetsAt(help->pos()).size() > 1
+                            ? tr("%1. Press and hold to list the points here").arg(name)
+                            : name,
+                        &m_viewer,
+                        QRectF(at - QPointF(kTargetReach, kTargetReach), QSizeF(2.0 * kTargetReach, 2.0 * kTargetReach))
+                            .toAlignedRect());
+        qDebug().noquote() << QStringLiteral("Target tooltip %1 %2: %3").arg(m_command, loggedKey(handle), name);
+        return true;
+      }
       // A value arrow names the field a drag of it changes (mitcad#3833),
       // where a press would take it (handleAt).
-      const int arrow = m_drag < 0 && m_pending < 0 ? arrowAt(handleAt(help->pos()), box) : -1;
+      const int arrow = arrowAt(under, box);
       if (arrow < 0) {
         return false;
       }
@@ -1653,8 +1851,10 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     // The pointer left the view: no arrow is pointed at (mitcad#3833).
     m_pointerIn = false;
     pointArrow(-1);
-    if (m_drag < 0 && m_hover >= 0 && m_handles[static_cast<std::size_t>(m_hover)].manipulator.byName) {
-      m_hover = -1; // a zone's name lit
+    if (m_drag < 0 && m_hover >= 0 &&
+        (m_handles[static_cast<std::size_t>(m_hover)].manipulator.byName ||
+         isTarget(m_handles[static_cast<std::size_t>(m_hover)].manipulator))) {
+      m_hover = -1; // a zone's name or a pick target lit
       showNameCursor();
       update();
     }
@@ -1663,11 +1863,14 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     // A zoom is a navigation: the arrow pointed at moves from under the
     // pointer; the next move finds it again (mitcad#3833).
     pointArrow(-1);
+    closeTargetList(QStringLiteral("the view changes"));
     return false;
   case QEvent::WindowBlocked:
     // A modal dialog took the input (a long computation's progress, P7),
     // and with it the release: a drag ends at the value it has.
     pointArrow(-1);
+    closeTargetList(QStringLiteral("a dialog"));
+    m_targetPress = false;
     m_pending = -1;
     m_boxKey.clear();
     if (m_drag >= 0) {
@@ -1688,9 +1891,11 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     // A press starts a drag, a click or a navigation: the arrow's tooltip
     // and its row's highlight end (mitcad#3833).
     pointArrow(-1);
+    m_targetHold.stop();
     if (e->button() != Qt::LeftButton) {
       return false;
     }
+    m_targetPress = false;
     // A value box takes the click: it edits the value (mitcad#656).
     if (const int box = boxAt(e->position()); box >= 0) {
       m_boxKey = m_handles[static_cast<std::size_t>(box)].key;
@@ -1704,6 +1909,10 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     // nothing (mitcad#1105).
     m_pending = at;
     m_pressAt = e->position();
+    // Held still over several pick targets, it lists them (mitcad#7752).
+    if (isTarget(m_handles[static_cast<std::size_t>(at)].manipulator) && targetsAt(m_pressAt).size() > 1) {
+      m_targetHold.start();
+    }
     m_visualValue.reset();
     m_dragMoves = m_semanticChanges = m_visualUpdates = m_dragPaints = 0;
     return true;
@@ -1713,9 +1922,15 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
     if (!m_boxKey.isEmpty()) {
       return true; // a value box held: its click comes with the release
     }
+    if (m_targetPress) {
+      return true; // the press that opened the targets' list, held
+    }
     if (m_pending >= 0 || m_drag >= 0) { ++m_dragMoves; }
     if (m_pending >= 0 && m_drag < 0) {
       const QPointF moved = e->position() - m_pressAt;
+      if (std::hypot(moved.x(), moved.y()) >= 3.0) {
+        m_targetHold.stop(); // not held still
+      }
       if (std::hypot(moved.x(), moved.y()) < 3.0 ||
           m_handles[static_cast<std::size_t>(m_pending)].manipulator.kind == Manipulator::Kind::Toggle) {
         return true; // a toggle is clicked, not dragged
@@ -1841,9 +2056,14 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
       // stays, mitcad#6118) and the drag comes to that value: turned back to
       // its start, the ring's last step was never sent.
       if (value.snapped != handle.value || value.snapped != m_dragSent) {
+        // Counted once: a preview installed while this value waited for the
+        // model made the handles again at the value before it, and the next
+        // move sends the same value again (mitcad#7805).
+        if (value.snapped != m_dragSent) {
+          ++m_semanticChanges;
+        }
         handle.value = value.snapped;
         m_dragSent = value.snapped;
-        ++m_semanticChanges;
         emit dragged(key, value.snapped);
       }
       if (moved && m_drag >= 0) {
@@ -1902,6 +2122,10 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
         emit valueBoxClicked(key, centre);
       }
       return true;
+    }
+    m_targetHold.stop();
+    if (std::exchange(m_targetPress, false)) {
+      return true; // it opened the targets' list: no click
     }
     if (m_pending >= 0 &&
         m_handles[static_cast<std::size_t>(m_pending)].manipulator.kind == Manipulator::Kind::Toggle) {
@@ -2027,6 +2251,32 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::stable_partition(order.begin(), order.end(),
                         [this](std::size_t at) { return !isNumberedDot(m_handles[at].manipulator); });
+  // The pick targets over them (mitcad#7752), the nearest to the viewer on
+  // top, as a click takes them, the one under the pointer over all.
+  const auto lit = [this](std::size_t at) {
+    if (m_targetRow < 0 || m_targetRow >= static_cast<int>(m_targetRows.size())) {
+      return static_cast<int>(at) == m_hover;
+    }
+    // The list's row under the pointer.
+    const auto& [key, element] = m_targetRows[static_cast<std::size_t>(m_targetRow)];
+    return m_handles[at].key == key && m_handles[at].manipulator.element == element;
+  };
+  const auto targets = std::stable_partition(order.begin(), order.end(), [this](std::size_t at) {
+    return !isTarget(m_handles[at].manipulator);
+  });
+  std::stable_sort(targets, order.end(), [this, &lit](std::size_t a, std::size_t b) {
+    const bool litA = lit(a);
+    const bool litB = lit(b);
+    return litA != litB ? litB : depthOf(m_handles[a]) > depthOf(m_handles[b]);
+  });
+  double targetDot = kTargetRadius;
+  if (targets != order.end()) {
+    try {
+      targetDot = targetRadius();
+    } catch (const std::exception&) {
+      // degenerate: the usual size
+    }
+  }
   for (const std::size_t i : order) {
     if (m_handles[i].manipulator.byName) {
       continue; // its zone's name, above
@@ -2181,6 +2431,26 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       painter.setPen(m.on ? QColor(Qt::white) : kInk);
       painter.drawText(QRectF(drawn.handle - QPointF(radius, radius), QSizeF(2.0 * radius, 2.0 * radius)),
                        Qt::AlignCenter, m.text);
+    } else if (isTarget(m_handles[i].manipulator)) {
+      // A pick target (mitcad#7752): the chosen one in the selection's blue
+      // in a white ring, so that it shows round a dot in front of it too;
+      // the others white; the one a click takes in the hover's color.
+      const bool pointed = lit(i);
+      const QColor hovered = viewColor(ColorRole::Hover, false);
+      double radius = targetDot;
+      if (m_handles[i].manipulator.on) {
+        painter.setPen(QPen(kInk, 1.0));
+        painter.setBrush(pointed ? hovered : QColor(Qt::white));
+        painter.drawEllipse(drawn.handle, radius + kTargetRing, radius + kTargetRing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(kActiveColor);
+        painter.drawEllipse(drawn.handle, radius + 1.0, radius + 1.0);
+      } else {
+        radius += pointed ? 1.5 : 0.0;
+        painter.setPen(QPen(kInk, 1.5));
+        painter.setBrush(pointed ? hovered : QColor(Qt::white));
+        painter.drawEllipse(drawn.handle, radius, radius);
+      }
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Toggle) {
       // A pattern's instance (P9): filled while it is made, hollow when
       // suppressed.

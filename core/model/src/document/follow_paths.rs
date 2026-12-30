@@ -26,7 +26,7 @@
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::DocState;
 use super::accepted_overlaps::follow_overlaps;
@@ -40,6 +40,7 @@ use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::joints::path_component;
+use crate::placed_references::About;
 use crate::print_plates::PlateTarget;
 
 /// What changed, for [`DocState::follow`].
@@ -273,9 +274,17 @@ impl DocState {
         self.rename_placed(rename);
         self.rename_shown(rename, shows);
         self.rename_analyses(rename, standing);
-        // Simulation studies (mitcad#6512).
-        self.follow_studies(&standing.studies, &|_, names, path| {
-            renamed_at(names, path, rename);
+        // Simulation studies (mitcad#6512). They name faces apart from the
+        // body: it stands beside them here, as elsewhere (mitcad#7689).
+        self.follow_studies(&standing.studies, &|about, names, path| match about {
+            Some(About::Body(body)) if standing.studies.knows(body) => {
+                let mut beside = json!({"body": body, "names": names.take()});
+                renamed_at(&mut beside, path, rename);
+                *names = beside["names"].take();
+            }
+            _ => {
+                renamed_at(names, path, rename);
+            }
         });
     }
 

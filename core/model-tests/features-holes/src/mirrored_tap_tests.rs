@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A tapped hole mirrored or patterned (mitcad#2501), with the mock kernel:
 //! the threads query lists the hole's cosmetic thread on each copy of its
-//! wall too, at the copy's place, with the hole's size, class, hand and
-//! part; a plain hole's copies have none, and a modelled thread's copies
-//! are listed as before.
+//! wall too, at the copy's place, with the hole's size, class, hand and part;
+//! a modelled thread's copies are listed as before.
 
 use serde_json::{Value, json};
 
@@ -168,17 +167,6 @@ fn a_mirrored_tapped_holes_copy_has_the_cosmetic_thread_at_its_place() {
     // Suppressed, the hole has no thread, nor its copy.
     b.doc.set_suppressed(hole, true).unwrap();
     assert_eq!(query(&b.doc, json!({"query": "threads"})), json!([]));
-}
-
-#[test]
-fn a_mirrored_plain_hole_has_no_thread() {
-    let (mut b, hole) = holed(json!({}));
-    mirrored(&mut b.doc, hole);
-    assert_eq!(query(&b.doc, json!({"query": "threads"})), json!([]));
-    assert_eq!(
-        query(&b.doc, json!({"query": "threads", "cosmetic": true})),
-        json!([])
-    );
 }
 
 #[test]

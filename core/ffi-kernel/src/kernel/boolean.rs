@@ -62,6 +62,10 @@ pub mod ffi {
             tolerance: f64,
         ) -> Result<UniquePtr<BooleanResult>>;
 
+        /// The shape on surfaces and curves of its own, exact copies, its
+        /// names kept (`geometry::own_surfaces`, mitcad#7449).
+        fn own_surfaces(shape: &Shape) -> Result<SharedPtr<Shape>>;
+
         fn piece_count(self: &BooleanResult) -> usize;
         fn piece(self: &BooleanResult, index: usize) -> SharedPtr<Shape>;
         fn piece_sources(self: &BooleanResult, index: usize) -> Vec<usize>;

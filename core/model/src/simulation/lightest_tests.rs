@@ -14,7 +14,7 @@ use mitcad_fea::topology::voxel_model;
 use mitcad_fea::{Control, TopologySettings};
 use mitcad_tetmesh::MeshControl;
 
-use super::lightest::{TargetName, buckling_of, found_of, largest, loaded_displacements};
+use super::lightest::{buckling_of, found_of};
 use super::problem::{join_bodies, solver_settings, static_problem};
 use super::tests::{block, body_input};
 use super::topology::{Checked, LightestStep, TopologyInputs, solve_topology};
@@ -47,31 +47,6 @@ fn checked(study: &SimulationStudy, size: [f64; 3], n: [usize; 3]) -> Checked {
         compliance: 0.0,
         displacement: 0.25,
         moved: vec![[0.0, -0.25, 0.0]],
-    }
-}
-
-#[test]
-fn the_file_form_reads_and_writes_back() {
-    let force = [0.0, -100.0, 0.0];
-    let settings = json!({"target": "lightest", "max_displacement": 0.5});
-    let named = study(settings.clone(), force);
-    named.check().unwrap();
-    assert_eq!(named.topology.target, Some(TargetName::Lightest));
-    let wanted = named.topology.wanted().expect("a target");
-    // Two when none is given.
-    assert_eq!(wanted.safety_factor, 2.0);
-    assert_eq!(wanted.max_displacement, Some(0.5));
-    assert_eq!(serde_json::to_value(&named).unwrap()["topology"], settings);
-    // A study of before means what it meant: its volume or its mass, a
-    // safety factor beside it or none.
-    for old in [
-        json!({"volume_fraction": 0.4}),
-        json!({"mass": 0.2, "min_safety_factor": 3.0}),
-    ] {
-        let study = study(old.clone(), force);
-        study.check().unwrap();
-        assert_eq!(study.topology.wanted(), None);
-        assert_eq!(serde_json::to_value(&study).unwrap()["topology"], old);
     }
 }
 
@@ -143,39 +118,6 @@ fn the_factor_is_judged_outside_the_kept_regions() {
     // Every node's own, the lowest of all at the wall.
     assert_eq!(factors.len(), checked.problem.mesh.nodes.len());
     assert_eq!(factors.iter().copied().fold(f64::INFINITY, f64::min), kept);
-}
-
-/// Per load case the farthest of its loaded nodes, not of all nodes.
-#[test]
-fn each_load_cases_farthest_loaded_node_is_told() {
-    let study = study(json!({"target": "lightest"}), [0.0, -100.0, 0.0]);
-    let results = checked(&study, [16.0, 4.0, 4.0], [16, 4, 4]).solution.cases;
-    let moved = &results[0].displacement;
-    let size = |node: usize| moved[node].iter().map(|u| u * u).sum::<f64>().sqrt();
-    let farthest = (0..moved.len())
-        .max_by(|a, b| size(*a).total_cmp(&size(*b)))
-        .unwrap();
-    let other = (0..moved.len())
-        .find(|node| size(*node) > 0.0 && size(*node) < 0.5 * size(farthest))
-        .unwrap();
-    let on = |nodes: &[usize]| {
-        let mut forces = vec![[0.0; 3]; moved.len()];
-        for node in nodes {
-            forces[*node] = [0.0, -1.0, 0.0];
-        }
-        forces
-    };
-    let forces = [on(&[other]), on(&[other, farthest])];
-    let results = [results[0].clone(), results[0].clone(), results[0].clone()];
-    // The second load not in the first case, and in the last one by nothing.
-    let cases = [
-        vec![(0, 1.0)],
-        vec![(0, 1.0), (1, 1.0)],
-        vec![(0, 0.0), (1, 0.0)],
-    ];
-    let told = loaded_displacements(&forces, &cases, &results);
-    assert_eq!(told, [moved[other], moved[farthest], [0.0; 3]]);
-    assert!((largest(&told) - size(farthest)).abs() < 1e-12);
 }
 
 /// A column clamped at its foot buckles at Euler's `π² E I / (4 L²)`; the

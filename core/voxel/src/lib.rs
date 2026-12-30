@@ -4,8 +4,9 @@
 //! closed surface ([`grid`]) and a closed surface at a value of the cells
 //! ([`iso`]). No OCCT, no kernel and no model types.
 
+mod flush;
 pub mod grid;
 pub mod iso;
 
 pub use grid::{Surface, VoxelGrid};
-pub use iso::{IsoSurface, iso_surface};
+pub use iso::{IsoSurface, filled_within, iso_surface, iso_surface_within};

@@ -6,8 +6,11 @@ rendered by the render worker: a PNG of the asked size within the time
 limit, with the camera the fast mode gives for the same arguments, and the
 same camera passed back as the view. Without the worker, and with a program
 that is no worker, the call is refused with its error code and no image.
+An assembly with a part 26 000 km from the rest (mitcad#7853): both modes'
+front view shows the near parts, and fitted to the far part it is a cube.
 
 Usage: python3 mcp-raytrace-test.py <mitcad-cli> <mitcad-render> <work folder>
+           <far.iam of test_exchange --write-iam> <tools/libraries>
 """
 
 import base64
@@ -27,6 +30,10 @@ import test_time_scale
 CLI = str(Path(sys.argv[1]).resolve())
 WORKER = str(Path(sys.argv[2]).resolve())
 WORK = Path(sys.argv[3]).resolve()
+FAR = Path(sys.argv[4]).resolve()
+sys.path.insert(0, str(Path(sys.argv[5]).resolve()))
+import library_previews as previews  # noqa: E402
+
 TIMEOUT = test_time_scale.limit(240)
 # The render's own time limit, given to it (not times MITCAD_TEST_TIME_SCALE:
 # the render must keep to it), and the call's room beyond it (times it).
@@ -109,6 +116,33 @@ def same_camera(a, b):
 def check(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def check_far_part():
+    """A picture of all bodies shows the near ones, one fitted to the far
+    one shows that. On black: a cube's front is as light as the lower end of
+    the theme's background. A fit fills 0.85 of the picture: from the front
+    the near cubes are 27 x 30 mm, two of them seen, on 0.16 of the pixels
+    (one alone: 0.08); the far cube, a hexagon, is on 0.47 of them (without
+    one of its three faces: 0.31)."""
+    result = subprocess.run([CLI, "import-iam", str(FAR), "--save", str(WORK / "far.mitcad")],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    check(result.returncode == 0, result.stdout + result.stderr)
+    session = Session(WORKER, read_only=True)
+    handle = session.call("document_open", {"path": "far.mitcad"})["structuredContent"]["document"]
+    for quality in ("fast", "raytrace"):
+        more = {"samples": 4, "time_limit_s": TIME_LIMIT} if quality == "raytrace" else {}
+        for what, view, width, height, share in (
+                ({}, "front", 0.7, 0.8, 0.14), ({"fit": ["cube:4"]}, "iso", 0.65, 0.7, 0.42)):
+            result = session.call("model_render", {"document": handle, "quality": quality, "view": view,
+                                                   "projection": "orthographic", "size": [200, 200],
+                                                   "background": "black", **what, **more})
+            check(not result["isError"], result)
+            shown = previews.drawn_extent(base64.b64decode(result["content"][1]["data"]))
+            print(f"far part, {quality}, {view} {what}: {shown}")
+            check(shown["width_share"] >= width and shown["height_share"] >= height and shown["share"] >= share,
+                  f"the {quality} picture does not show the parts it frames: {shown}")
+    session.close()
 
 
 def main():
@@ -198,6 +232,7 @@ def main():
         check(result["structuredContent"]["error_code"] == code, result["structuredContent"])
         check("fast" in result["structuredContent"]["suggestion"], result["structuredContent"])
         session.close()
+    check_far_part()
     print("mcp raytrace test passed")
 
 

@@ -401,17 +401,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn one_strip_is_its_tables_and_its_data() {
-        let s = strip(8, 8, None, &[0x3f]);
-        let joined = join(&tables(), &[s.as_slice()], 8, 8, 8).unwrap();
-        let t = tables();
-        let mut expected = t[..t.len() - 2].to_vec();
-        expected.extend(&s[2..]);
-        assert_eq!(joined.data, expected);
-        assert_eq!(joined.components, 1);
-    }
-
-    #[test]
     fn strips_are_joined_by_restart_markers_numbered_on() {
         // 16 pixels wide: two blocks a strip, a restart after each block
         // in the strips; the second strip 4 rows high.

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::components::{LookedParts, design_digest, file_label};
+use super::components::{LookedParts, digest, file_label};
 use super::copy::{CopySource, LeftOut};
 use super::link_tree::{TreeRead, TreeUpdate};
 use super::linked_looks::SourceLook;
@@ -94,12 +94,13 @@ pub struct PartsListRow {
     pub supplier_parts: Vec<SupplierPart>,
 }
 
-/// New bodies of a linked component: the component, its link, the new
-/// digest, the bodies, the mount frames (mitcad#525) and what the design
-/// gives each body (mitcad#1921; none for an envelope), the purchased
-/// items (mitcad#2941) and the flow data (mitcad#7193) of the design, and
-/// the sketches and
-/// construction geometry of a design without bodies (mitcad#3537).
+/// New bodies of a linked component: the component, its link (its chosen
+/// parts and what failed in its design as read now), the new digest, the
+/// bodies, the mount frames (mitcad#525) and what the design gives each
+/// body (mitcad#1921; none for an envelope), the purchased items
+/// (mitcad#2941) and the flow data (mitcad#7193) of the design, and the
+/// sketches and construction geometry of a design without bodies
+/// (mitcad#3537).
 pub(super) type LinkUpdate = (
     ComponentUid,
     ExternalLink,
@@ -400,9 +401,7 @@ impl<K: Kernel> Document<K> {
         // A library component's origins and mount frames hidden unless
         // asked for (mitcad#3997), in the insert's own step.
         let shown = options.show_origins.unwrap_or(false);
-        if !shown {
-            self.set_inserted_origins(&inserted.made(), false);
-        }
+        self.set_inserted_origins(&inserted.made(), shown);
         Ok(inserted)
     }
 
@@ -517,11 +516,11 @@ impl<K: Kernel> Document<K> {
             } else {
                 (None, Vec::new())
             };
-        // The bodies it shows that could not be built (mitcad#7200).
-        let unbuilt = if options.link {
-            self.take_unbuilt_bodies().unwrap_or_default()
+        // What failed in it (mitcad#7200, mitcad#7658).
+        let failures = if options.link {
+            self.take_link_failures(None)
         } else {
-            Vec::new()
+            None
         };
         let listed = super::mounts::listed_mounts(&configured.state);
         let plan = match &options.mount {
@@ -611,6 +610,7 @@ impl<K: Kernel> Document<K> {
                         // Its bodies took what the design gives them
                         // (mitcad#1921).
                         looks: true,
+                        grain: true,
                         given: Vec::new(),
                         parts: None,
                         unlinked: Vec::new(),
@@ -619,6 +619,9 @@ impl<K: Kernel> Document<K> {
                         references: None,
                         policy: true,
                         overlaps,
+                        failures: failures.unwrap_or_default(),
+                        // By its designation.
+                        naming: None,
                     });
                     frames
                 }
@@ -675,13 +678,15 @@ impl<K: Kernel> Document<K> {
         self.link_messages.extend(kept);
         // What a copy leaves out (mitcad#6935).
         self.link_messages.extend(left_out.lines());
-        self.say_unbuilt(inserted.component, &unbuilt);
+        self.say_failures(inserted.component);
         Ok(inserted)
     }
 
     /// Changes linked library parts to other versions or rows, as one undo
     /// step; returns one line per part. A part whose name is its old
-    /// designation is renamed after the new one. A copied part does not
+    /// designation is renamed after the new one. What uses its faces, edges
+    /// and vertices stays on them (`linked_faces.rs`), with a line for each
+    /// feature and annotation whose geometry is gone. A copied part does not
     /// follow its library and is refused.
     pub fn update_library_parts(
         &mut self,
@@ -708,9 +713,8 @@ impl<K: Kernel> Document<K> {
             return self.update_options_parts(changes);
         }
         let mut planned = Vec::new();
-        // The bodies the parts' designs show that could not be built
-        // (mitcad#7200).
-        let mut unbuilt = Vec::new();
+        // The lines of what failed in the parts' designs (mitcad#7200).
+        let mut failed = Vec::new();
         for change in changes {
             let component = self
                 .state
@@ -773,7 +777,8 @@ impl<K: Kernel> Document<K> {
                     (bodies, mounts, looks, None)
                 }
             };
-            unbuilt.extend(self.unbuilt_lines(&component.name, None));
+            let failures = self.take_link_failures(None).unwrap_or_default();
+            failed.extend(self.state.failure_lines(change.component, &failures));
             let digest = part_digest(&source, configured.row.as_ref());
             let file = library_file(&source);
             let rename = !old.designation.is_empty()
@@ -820,6 +825,7 @@ impl<K: Kernel> Document<K> {
                 tree.map(|read| (read, file)),
                 given,
                 policy,
+                failures,
             ));
         }
         let label = match planned.as_slice() {
@@ -830,7 +836,9 @@ impl<K: Kernel> Document<K> {
             _ => "Update Library Components".to_owned(),
         };
         let mut lines: Vec<String> = planned.iter().map(|p| p.6.clone()).collect();
-        self.apply(|state| {
+        let mut next = self.state_to_edit();
+        {
+            let state = &mut next;
             for (
                 uid,
                 link,
@@ -840,10 +848,11 @@ impl<K: Kernel> Document<K> {
                 rename,
                 _,
                 mounts,
-                looks,
+                mut looks,
                 tree,
                 given,
                 policy,
+                failures,
             ) in planned
             {
                 if let Some((read, file)) = tree {
@@ -857,6 +866,7 @@ impl<K: Kernel> Document<K> {
                         read: Some(read),
                         envelopes: Vec::new(),
                         options: None,
+                        failures: Vec::new(),
                     };
                     state.update_link_tree(update, &mut lines)?;
                 } else {
@@ -865,8 +875,19 @@ impl<K: Kernel> Document<K> {
                     let position = state.require(link.feature)?;
                     let mut entry = (*state.features[position]).clone();
                     if let FeatureDef::Base(base) = &mut entry.def {
-                        // Materials and appearances follow the source
-                        // (mitcad#1921).
+                        // Several bodies keep their numbers by where they
+                        // come from, as those of a linked design do
+                        // (mitcad#7934); the one body of a part is the one
+                        // it had.
+                        if base.bodies.len() > 1 || bodies.len() > 1 {
+                            super::linked_numbers::keep_source_numbers(
+                                &base.bodies,
+                                &mut bodies,
+                                &mut looks,
+                            );
+                        }
+                        // Materials, appearances and grain directions
+                        // follow the source (mitcad#1921, mitcad#7659).
                         state.give_linked_looks(link.feature, &base.bodies, &mut bodies, &looks);
                         // So do the names of several (mitcad#6286); one
                         // body goes by the designation, below.
@@ -900,12 +921,21 @@ impl<K: Kernel> Document<K> {
                     l.path = reference.path.clone();
                     // Its bodies took the source's materials (mitcad#1921).
                     l.looks = true;
+                    // What failed in it now (mitcad#7658).
+                    l.failures = failures;
+                    l.grain = true;
                 }
                 component.library = Some(reference);
                 component.take_given(given);
                 state.take_linked_policies(policy);
             }
-            lines.extend(unbuilt);
+        }
+        // What uses the faces of the parts stays on them, as Update Link
+        // keeps it (mitcad#7934).
+        lines.extend(self.follow_updated_faces(&self.state, &mut next)?);
+        lines.extend(failed);
+        self.apply(|state| {
+            *state = next;
             Ok((label, lines))
         })
     }
@@ -1010,7 +1040,10 @@ impl<K: Kernel> Document<K> {
                     messages,
                 );
             }
-            if once && (link.looks || link.envelope.is_some()) {
+            // Or for the grain directions of one saved before its bodies took
+            // them (mitcad#7659).
+            let grain = once && super::linked_looks::wants_grain(&link, &source.text);
+            if once && (link.looks || link.envelope.is_some()) && !grain {
                 // A part placed before its components kept its design's
                 // purchased items (mitcad#2941) takes them, without its
                 // bodies read again (mitcad#2950).
@@ -1023,13 +1056,22 @@ impl<K: Kernel> Document<K> {
             // Linked with its components (mitcad#2911): read with them, in
             // place.
             if let Some(tree) = &link.tree {
-                match self.library_tree(&configured, &source, &request, Some((uid, tree))) {
+                let read = self.library_tree(&configured, &source, &request, Some((uid, tree)));
+                // What failed in it (mitcad#7200, mitcad#7658).
+                let failures = self.take_link_failures(None).unwrap_or_default();
+                let failed = self.state.failure_lines(uid, &failures);
+                match read {
                     Ok(read) => {
-                        messages.push(format!(
-                            "{name} is updated from {} {}",
-                            library.library,
-                            library.version_text()
-                        ));
+                        if !(once && link.looks) {
+                            messages.push(format!(
+                                "{name} is updated from {} {}",
+                                library.library,
+                                library.version_text()
+                            ));
+                        } else if read.gives_grain() {
+                            let from = format!("{} {}", library.library, library.version_text());
+                            messages.push(super::linked_looks::grain_line(&name, &from));
+                        }
                         policies.extend(policy);
                         trees.push(TreeUpdate {
                             component: uid,
@@ -1038,6 +1080,7 @@ impl<K: Kernel> Document<K> {
                             read: Some(read),
                             envelopes: Vec::new(),
                             options: None,
+                            failures,
                         });
                     }
                     Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
@@ -1045,11 +1088,13 @@ impl<K: Kernel> Document<K> {
                         "{name}: {e}; it keeps the bodies saved with the design"
                     )),
                 }
-                // Those it shows that could not be built (mitcad#7200).
-                messages.extend(self.unbuilt_lines(&name, None));
+                messages.extend(failed);
                 continue;
             }
-            match self.library_bodies(&configured, &library.designation, &source, &request) {
+            let read = self.library_bodies(&configured, &library.designation, &source, &request);
+            let failures = self.take_link_failures(None).unwrap_or_default();
+            let failed = self.state.failure_lines(uid, &failures);
+            match read {
                 Ok((bodies, mounts, looks)) => {
                     if !once {
                         messages.push(format!(
@@ -1057,17 +1102,16 @@ impl<K: Kernel> Document<K> {
                             library.library,
                             library.version_text()
                         ));
-                    } else if super::linked_looks::gives_any(&looks) {
-                        messages.push(format!(
-                            "{name} takes the materials of {} {}",
-                            library.library,
-                            library.version_text()
-                        ));
+                    } else {
+                        let from = format!("{} {}", library.library, library.version_text());
+                        messages
+                            .extend(super::linked_looks::taken_line(&name, &link, &looks, &from));
                     }
                     // Its purchased items (mitcad#2941) and its flow data
                     // (mitcad#7193) in its row.
                     let given = configured.state.whole_facts();
                     policies.extend(policy);
+                    let link = link.with_failures(failures);
                     updates.push((uid, link, digest, bodies, mounts, looks, given, None));
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
@@ -1075,8 +1119,9 @@ impl<K: Kernel> Document<K> {
                     "{name}: {e}; it keeps the bodies saved with the design"
                 )),
             }
-            messages.extend(self.unbuilt_lines(&name, None));
+            messages.extend(failed);
         }
+        self.library_tree_grain_updates(messages, trees)?;
         Ok(updates)
     }
 
@@ -1132,6 +1177,8 @@ impl<K: Kernel> Document<K> {
                     .filter(|d| !d.is_empty())
                     // A BUILD end cap's plate (mitcad#2243).
                     .or_else(|| self.end_cap_designation(c.uid))
+                    // A frame's plate (mitcad#7286).
+                    .or_else(|| self.frame_plate_designation(c.uid))
                     // A part converted to features keeps it (mitcad#1815).
                     .or_else(|| self.stored_text(c.uid, "Designation"));
                 // A pipe's size, material and cut length (mitcad#7161).
@@ -1335,7 +1382,7 @@ fn part_digest(source: &LibrarySource, row: Option<&ConfigurationRow>) -> String
     let row = row.map_or_else(String::new, |r| {
         serde_json::to_string(r).expect("a row serializes")
     });
-    design_digest(&format!("{}\n{row}", source.text))
+    digest(&format!("{}\n{row}", source.text))
 }
 
 /// What a linked library part's base features say they come from, and its

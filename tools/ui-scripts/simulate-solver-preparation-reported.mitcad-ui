@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# The replay of MitCad Cloud report #2614 (mitcad#7364) on its design, of the
+# private test files (MITCAD_MITCAD_REPORTED, cloud-2614/; never committed),
+# the input script of tools/ui-simulate-solver-preparation-reported-test.sh,
+# which has given the study Static1 the mesh sizes and the convergence it was
+# solved with:
+#
+#   1. Solve, and during its first mesh Mesh Settings with fewer elements per
+#      90 degrees, a larger growth and no refinement, then Check: ready;
+#   2. the solve goes through its solver's preparation, where the program
+#      ended, and solves on the mesh it was started with, as the log's lines
+#      on its system say; it is stopped as it meshes for its second solve,
+#      which would have about three times the elements;
+#   3. the edited study is kept and solved to its end.
+expect-ever 'View area' 60
+wait-idle 120
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+
+# 1. The edit during the first mesh.
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solve Static1 progress: mesh$' 60
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input curvature at ' '5'
+type-in '^Panel Mesh Settings input growth at ' '2'
+click-logged '^Panel Mesh Settings input converge at '
+wait-log '^Mesh Settings: Refine Until Settled = off$'
+button '^OK$'
+wait-log '^Simulation mesh settings of Static1: [{]"curvature":5,"growth":2,"max_size":500[}]$'
+command simulate.check
+wait-log '^Simulation check Static1: ready$' 30
+
+# 2. Through the solver's preparation. The mesh takes minutes.
+wait-log '^Simulation system of Static1: mesh of [0-9]{5,} elements, [0-9]+ nodes$' 1500
+wait-log '^Simulation system of Static1: (direct|iterative) solver, [0-9]+ unknowns, [0-9]+ entries, [0-9]+ MiB needed of [0-9]+ MiB allowed$' 300
+wait-log '^Simulation solve Static1 progress: (solve|recovery)$' 900
+mark
+wait-log '^Simulation solve Static1 progress: mesh$' 900
+expect-command-enabled simulate.cancel true
+command simulate.cancel
+wait-log '^Simulation solve Static1 stopped: .*cancell?ed$' 60
+wait-idle
+
+# 3. The edited study.
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 60
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], solved$' 300
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$' 30
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation solve Static1 refused|hang watchdog.*UI not responding'

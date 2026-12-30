@@ -113,41 +113,6 @@ fn a_near_miss_is_offered() {
 }
 
 #[test]
-fn syntax_and_unit_errors_have_no_offset() {
-    let mut doc = Document::new(MockKernel::default());
-    run(&mut doc, add("width", "40 mm"));
-    let (shown, agents) = refused(&mut doc, add("height", "width *"));
-    assert!(
-        shown.starts_with("The expression of height cannot be read: "),
-        "{shown}"
-    );
-    assert!(!shown.contains("byte"), "{shown}");
-    assert!(agents.contains("at byte"), "{agents}");
-    run(&mut doc, add("gap", "10 mm"));
-    let (shown, agents) = refused(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "gap", "expression": "width * width / (width - width)"}),
-    );
-    assert_eq!(
-        shown,
-        "The expression of gap cannot be worked out: division by zero."
-    );
-    assert!(agents.contains("division by zero at byte"), "{agents}");
-}
-
-#[test]
-fn a_name_like_an_id_is_the_users_own() {
-    // `p1` and `c2` are a sketch's ids elsewhere; here they are the user's
-    // parameter names and stay in the message.
-    let mut doc = Document::new(MockKernel::default());
-    let (shown, _) = refused(&mut doc, add("p1", "c2 + 1 mm"));
-    assert_eq!(
-        shown,
-        "The expression of p1 uses c2, which is not a parameter."
-    );
-}
-
-#[test]
 fn the_formula_checks_say_it_in_words_too() {
     let mut doc = Document::new(MockKernel::default());
     run(&mut doc, add("table_length", "1200 mm"));

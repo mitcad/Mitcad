@@ -14,9 +14,7 @@
 #   4. The outer panel's chord along an ellipse and an elliptical tip that
 #      ends on the last panel's quarter chord line, which the view shows with
 #      the end point; the point by the model.
-# Run by tools/ui-wing-sections-test.sh (Linux),
-# tools/ui-windows-wing-sections-test.ps1 (Windows) and
-# tools/ui-macos-wing-sections-test.sh (macOS), in the Floating layout.
+# Run by tools/ui-wing-sections-test.sh, in the Floating layout.
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 

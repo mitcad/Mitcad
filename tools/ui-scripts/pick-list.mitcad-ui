@@ -13,8 +13,9 @@
 #   4. Held again, Ctrl with a click on the first row adds the profile.
 #   5. Held again, a click elsewhere in the view (its home button) closes
 #      the list.
-# Run by tools/ui-pick-list-test.sh (Linux) and
-# tools/ui-windows-pick-list-test.ps1 (Windows).
+#   6. Create Sketch over a second block with XY and Plane1 inside it: a
+#      click takes XY, a held press's row Plane1.
+# Run by tools/ui-pick-list-test.sh (Linux).
 wait-idle
 command view.top
 command view.fit
@@ -77,5 +78,46 @@ wait-log '^Pick list at '
 click-logged '^View home at '
 wait-log '^Pick list closed: click elsewhere$'
 wait-idle
+
+# 6. Create Sketch over a second block that XY and Plane1 run through: the
+# click takes XY, drawn over the bodies, not the block's face in front of it
+# (mitcad#4299); Plane1's row starts a sketch on Plane1, not refused for the
+# face (mitcad#3340).
 expect-model-bodies 1 32000
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,-10],"normal":[0,0,1]},"corner":[-20,-20],"length":40,"width":40,"height":20,"operation":"new_body"}}'
+model-command '{"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":5}}}'
+wait-idle
+command view.top
+command view.fit
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list row [0-9]+ plane F4 \[Plane1\] at '
+click-logged '^Pick list row [0-9]+ plane F4 '
+wait-log '^Pick list chose plane F4 '
+wait-log '^Sketch started on F4, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-model-bodies 2 64000
 expect-never 'OCCT view event failed|Recompute failed'

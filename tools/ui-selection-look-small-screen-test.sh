@@ -16,8 +16,8 @@
 # the ps1's header says why). There the 3D view is about 255 logical pixels
 # wide beside the docks, and the release gate of 0.95.0 found the selected
 # cylinder side stepped (expect-view-face-unstepped, two notches closer)
-# while tools/ui-selection-look-test.sh passed on its larger screen (it
-# runs at 1 and 2; the ratio 1.25 is this test's alone on Linux). This
+# while the same steps passed on a larger screen (at ratios 1 and 2; the
+# ratio 1.25 is this test's alone on Linux). This
 # run shows such a change before a Windows release; a failure of the step
 # leaves the view's frame and the square enlarged beside the screen's
 # picture (MITCAD_TEST_FAILURE_PICTURE.fail-<line>.view.png and
@@ -37,7 +37,7 @@ export QT_SCALE_FACTOR=$ratio UI_SCREEN_WIDTH=1024 UI_SCREEN_HEIGHT=768
 unset MITCAD_USER_QT_SCALE_FACTOR
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-selection-look-small-screen.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-selection-look-small-screen.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The steps with the Windows run's pan before step 4a.
 steps=$work/selection-look-panned.mitcad-ui

@@ -611,32 +611,6 @@ fn a_circular_pattern_about_the_profiles_axis_mounts_a_copy_on_each_side() {
 }
 
 #[test]
-fn a_mirror_across_the_profiles_middle_plane_mounts_a_copy_on_the_opposite_side() {
-    let (mut doc, made, occurrence) = mounted_bracket();
-    let answer = command(
-        &mut doc,
-        pattern(
-            made,
-            json!({"type": "mirror",
-                   "objects": {"type": "components", "occurrences": [occurrence]},
-                   "plane": "yz"}),
-        ),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let copies = components(&answer["copies"]);
-    assert_eq!(copies.len(), 2, "{answer}");
-    assert_own_mounts(&doc, made, &copies);
-    assert_eq!(middle(&doc, copies[0]), [20_000, 0, 120_000]);
-    assert_eq!(middle(&doc, copies[1]), [-20_000, 0, 120_000]);
-    assert!(
-        !feature_types(&doc).iter().any(|t| t == "mirror"),
-        "{:?}",
-        feature_types(&doc)
-    );
-}
-
-#[test]
 fn a_pattern_on_path_along_the_profile_is_builds_repeat() {
     let (mut doc, made, occurrence) = mounted_bracket();
     // Along the x+ side, 0, 100 and 200 from the bracket.

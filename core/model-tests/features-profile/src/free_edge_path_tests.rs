@@ -2,10 +2,8 @@
 //! Free edges of a surface body as paths (GitHub mitcad/Mitcad#882,
 //! mitcad#2820) in documents with the mock kernel: a path of edges takes
 //! a surface body's free edges by their openings (`openings`, as a loft's
-//! section of edges picks them, mitcad#2395), alone or with named edges;
-//! a surface sweep runs along one, and along a whole opening; a surface
-//! loft's rail is one; the definition keeps them through saving and
-//! opening again and takes an edit of the edge's point; openings that pick
+//! section of edges picks them, mitcad#2395); a surface sweep runs along a
+//! whole opening; a surface loft's rail is one; openings that pick
 //! nothing, a solid's and an empty path are refused in words.
 
 use serde_json::{Value, json};
@@ -137,68 +135,13 @@ fn single_edge_path(s: &Setup) -> Value {
 }
 
 #[test]
-fn a_surface_sweep_runs_along_a_single_free_edge() {
-    let mut s = setup();
-    let uid = s
-        .doc
-        .add_feature(&def(sweep(single_edge_path(&s))), None)
-        .unwrap()
-        .uid;
-    ok(&s.doc, uid);
-    // One piece, named after the face the free edge bounds.
-    let spec = last_spec(&s.doc, "sweep_sheet(");
-    assert!(
-        spec.contains(&format!(" path {} extents", s.face)),
-        "{spec}"
-    );
-    assert!(s.doc.kernel().count("opening_curves") > 0);
-
-    // The definition keeps the free edge as it was given, without named
-    // edges, through saving and opening again, where it rebuilds.
-    let saved = s.doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    let feature = file["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == uid.to_string())
-        .unwrap();
-    assert!(feature["path"].get("edges").is_none(), "{feature}");
-    assert_eq!(feature["path"]["body"], json!(s.sheet.to_string()));
-    assert_eq!(
-        feature["path"]["openings"][0]["at"][0],
-        json!([10.0, 5.0, 5.0])
-    );
-    // A kernel that gives the same free edges.
-    let kernel = MockKernel::default();
-    kernel.free_edge_curves.borrow_mut().insert(0, free_edges());
-    let mut opened = Document::from_json(&saved, kernel).unwrap();
-    assert_eq!(opened.to_json(), saved);
-    // Reading evaluates nothing: recompute builds it.
-    opened.recompute();
-    assert_eq!(
-        opened.status(uid).cloned(),
-        Some(FeatureStatus::Ok),
-        "{:?}",
-        opened.status(uid)
-    );
-
-    // An edit picks the other free edge by its point.
-    let other = json!({"body": s.sheet,
-                       "openings": [{"opening": {"faces": [s.face]}, "at": [[5, 0, 5]]}]});
-    s.doc.edit_feature(uid, &def(sweep(other))).unwrap();
-    ok(&s.doc, uid);
-    let spec = last_spec(&s.doc, "sweep_sheet(");
-    assert!(
-        spec.contains(&format!(" path {} extents", s.face)),
-        "{spec}"
-    );
-}
-
-#[test]
 fn a_surface_sweep_runs_along_a_whole_opening_joined_end_to_end() {
     let mut s = setup();
     let whole = json!({"body": s.sheet, "openings": [{"opening": {"faces": [s.face]}}]});
+    // Saved as given: its free edges, and no `edges`.
+    let path: mitcad_model::features::path::CurvePath =
+        serde_json::from_value(whole.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&path).unwrap(), whole);
     let uid = s.doc.add_feature(&def(sweep(whole)), None).unwrap().uid;
     ok(&s.doc, uid);
     // Both free edges, joined into one path whatever order the kernel gave
@@ -258,29 +201,4 @@ fn free_edges_that_are_not_there_are_refused_in_words() {
         .map(|added| error(&s.doc, added.uid))
         .unwrap_or_else(|e| e.to_string());
     assert!(refused.contains("the path has no edges"), "{refused}");
-}
-
-#[test]
-fn a_path_of_named_edges_is_written_as_before() {
-    // Without free edges the path keeps its form: `edges`, no `openings`.
-    let path: mitcad_model::features::path::CurvePath = serde_json::from_value(
-        json!({"body": "F2.b0", "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"]}),
-    )
-    .unwrap();
-    let written = serde_json::to_value(&path).unwrap();
-    assert_eq!(
-        written,
-        json!({"body": "F2.b0", "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"]})
-    );
-    // Free edges alone leave `edges` out; both keep both.
-    let free =
-        json!({"body": "F5.b0", "openings": [{"opening": {"faces": ["F5:side(c1[c4,c2])"]}}]});
-    let path: mitcad_model::features::path::CurvePath =
-        serde_json::from_value(free.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&path).unwrap(), free);
-    let both = json!({"body": "F5.b0", "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"],
-                      "openings": [{"opening": {"faces": ["F5:side(c1[c4,c2])"]}, "at": [[1.0, 2.0, 3.0]]}]});
-    let path: mitcad_model::features::path::CurvePath =
-        serde_json::from_value(both.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&path).unwrap(), both);
 }

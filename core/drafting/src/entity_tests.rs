@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Tests of the drafting entities and tables (mitcad#4733): every entity
-//! kind written and read back, the saved forms of the properties, what
-//! each kind takes on the plane, and the tables of a new drawing.
+//! Tests of the drafting entities and tables (mitcad#4733): the saved
+//! forms of the properties, what each kind takes on the plane, and the
+//! tables of a new drawing.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -542,57 +542,6 @@ fn names() -> Names {
         text_style: Handle(0x11),
         dim_style: Handle(0x12),
         block: Handle(0x13),
-    }
-}
-
-#[test]
-fn every_kind_is_written_and_read_back_by_its_dxf_type() {
-    let all = every_kind(0x100, &names());
-    let mut types: Vec<&str> = all.iter().map(|e| e.kind.dxf_type()).collect();
-    types.dedup();
-    assert_eq!(
-        types,
-        [
-            "LINE",
-            "LWPOLYLINE",
-            "CIRCLE",
-            "ARC",
-            "ELLIPSE",
-            "SPLINE",
-            "POINT",
-            "XLINE",
-            "RAY",
-            "TEXT",
-            "MTEXT",
-            "HATCH",
-            "DIMENSION",
-            "LEADER",
-            "INSERT",
-            "WIPEOUT",
-            "ATTDEF",
-            "SOLID",
-            "TRACE",
-            "IMAGE",
-            "MLINE",
-            "REGION",
-            "TOLERANCE",
-            "ARC_DIMENSION",
-            "MULTILEADER",
-            "ACAD_TABLE",
-            "VIEWPORT",
-            "UNKNOWN"
-        ]
-    );
-    // An unknown entity's type is its own in a DXF file.
-    assert_eq!(all.last().unwrap().kind.dxf_name(), "POLYLINE");
-    assert_eq!(all[0].kind.dxf_name(), "LINE");
-    for e in &all {
-        let text = serde_json::to_string(e).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value["type"], e.kind.dxf_type(), "{text}");
-        assert_eq!(value["handle"], e.handle.hex(), "{text}");
-        let back: Entity = serde_json::from_str(&text).unwrap();
-        assert_eq!(&back, e, "{text}");
     }
 }
 

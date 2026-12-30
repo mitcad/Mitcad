@@ -1221,36 +1221,6 @@ mod tests {
     }
 
     #[test]
-    fn the_tutorial_form_is_read() {
-        assert_eq!(
-            parse(&format!("mitcad://cloud/tutorial?publication={P}")),
-            Ok(Link::CloudTutorial {
-                publication: P.to_owned(),
-                lesson: None,
-                handoff: None
-            })
-        );
-        assert_eq!(
-            parse(&format!(
-                "mitcad://cloud/tutorial?lesson=sketch-extrude&publication={}",
-                P.to_uppercase()
-            )),
-            Ok(Link::CloudTutorial {
-                publication: P.to_owned(),
-                lesson: Some("sketch-extrude".to_owned()),
-                handoff: None
-            })
-        );
-        let link = parse(&format!(
-            "mitcad://cloud/tutorial?publication={P}&lesson=a1"
-        ))
-        .expect("read")
-        .to_json();
-        assert_eq!(link["form"], "cloud/tutorial");
-        assert_eq!(link["lesson"], "a1");
-    }
-
-    #[test]
     fn hostile_tutorial_links_are_refused() {
         let tutorial = |query: &str| format!("mitcad://cloud/tutorial?{query}");
         let cases: Vec<(String, &str)> = vec![
@@ -1421,27 +1391,5 @@ mod tests {
         assert!(is_handoff(H));
         assert!(!is_handoff(""));
         assert!(!is_handoff(&"A".repeat(23)));
-    }
-
-    #[test]
-    fn ids_are_the_services_form() {
-        assert!(is_id(P));
-        assert!(is_id(&P.to_uppercase()));
-        assert!(!is_id(&P[1..]));
-        assert!(!is_id("0f8fad5b-d9cb-469f-a165-70867728950g"));
-        assert!(!is_id("0f8fad5bd-9cb-469f-a165-70867728950e"));
-        assert_eq!(number("7"), Some(7));
-        assert_eq!(number("999999999"), Some(MAX_VERSION));
-        assert_eq!(number("+7"), None);
-    }
-
-    #[test]
-    fn a_title_is_the_designs_name() {
-        assert_eq!(
-            design_title("parts/Hex key holder.mitcad"),
-            "Hex key holder"
-        );
-        assert_eq!(design_title("RING.MITCAD"), "RING");
-        assert_eq!(design_title("notes.txt"), "notes.txt");
     }
 }

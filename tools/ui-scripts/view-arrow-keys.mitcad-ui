@@ -7,8 +7,7 @@
 # and the view stays. Home and 1 to 7 (mitcad#1684): with the keyboard in
 # the 3D view, 7 shows the isometric view, 1 the front view and Home the
 # home view; in the value field 7 types the digit and Home moves the text
-# cursor, the view stays. Run by tools/ui-view-arrow-keys-test.sh (Linux) and
-# tools/ui-windows-view-arrow-keys-test.ps1 (Windows).
+# cursor, the view stays. Run by tools/ui-view-arrow-keys-test.sh (Linux).
 wait-idle
 command view.fit
 mark

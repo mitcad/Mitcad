@@ -1056,6 +1056,12 @@ impl Linker {
         added
     }
 
+    /// What was linked so far, for a design kept before
+    /// [`Linker::finish`] (mitcad#6827).
+    pub(crate) fn outcome(&self) -> LinkOutcome {
+        self.out.clone()
+    }
+
     /// Places the occurrences inside the filled components where the
     /// design's captured positions put them: a `capture_position` feature
     /// in each component per captured position, at the end of the

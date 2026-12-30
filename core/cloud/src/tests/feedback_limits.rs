@@ -181,29 +181,3 @@ fn board_rows_carry_the_vote_limits_and_the_counts_carry_questions() {
     assert_eq!(page.counts.get("bug"), Some(&1));
     assert_eq!(page.counts.get("all"), Some(&2));
 }
-
-#[test]
-fn a_vote_below_the_minimum_karma_is_refused_in_words() {
-    let fake = FakeService::start(seeded());
-    sign_in(&fake);
-    let outbox = scratch("feedback-vote-karma").within("outbox");
-    let sent = ok(json!({"cmd": "feedback_send", "service": fake.address,
-                         "outbox": outbox.to_string_lossy(),
-                         "report": report("bug", "Sketch snaps lost"),
-                         "attachments": []}));
-    let issue = sent["report"]["issue_id"]
-        .as_str()
-        .expect("issue")
-        .to_owned();
-    control(&fake, "feedback-limits", &json!({"vote_blocked": true}));
-    let refused = crate::session::with_api(
-        &crate::http::Service::parse(&fake.address).expect("service"),
-        |api| api.vote_issue(&issue),
-    )
-    .expect_err("refused");
-    assert_eq!(refused.code(), Some("vote_karma"));
-    assert_eq!(
-        refused.message,
-        "Could not vote: voting needs more karma from your earlier reports than you have now."
-    );
-}

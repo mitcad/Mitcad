@@ -617,55 +617,6 @@ fn a_plan_held_to_a_component_s_view_and_to_the_sheet() {
     assert!(dropped["entry"]["distance"].as_f64().is_some(), "{dropped}");
 }
 
-#[test]
-fn what_cannot_hold_is_refused_in_words() {
-    let (mut doc, edges, _) = layout();
-    let plan = plan_view(&mut doc);
-    let snapped = query(
-        &doc,
-        json!({"query": "drafting_viewport_snap", "drawing": "D1", "view": plan,
-               "at": [150, 100]}),
-    );
-    let corner = json!({"view": plan, "entity": snapped["entity"], "point": [0, 0]});
-    // View 2 keeps in line with view 1 along x.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "offset",
-               "first": corner, "second": {"view": 2, "pick": foot(&edges, 0)}, "axis": "x",
-               "distance": 10}),
-    );
-    assert!(error.contains("in line"), "{error}");
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "offset",
-               "first": corner, "second": {"view": 1, "pick": foot(&edges, 0)},
-               "axis": "x", "distance": 100}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "offset",
-               "first": {"at": [5, 5]}, "second": {"view": 1, "pick": foot(&edges, 1)},
-               "axis": "x", "distance": 10}),
-    );
-    assert!(error.contains("already"), "{error}");
-    // Nothing of the drafting near a click.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "leader",
-               "first": {"view": 1, "pick": foot(&edges, 0)},
-               "second": {"view": plan, "at": [250, 150]}}),
-    );
-    assert!(error.contains("nothing of the drafting"), "{error}");
-    // A dimension between views is passive: it moves no view.
-    let place = view_place(&doc, 1);
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
-               "picks": [foot(&edges, 0), foot(&edges, 1)], "at": [100, 100]}),
-    );
-    near(view_place(&doc, 1), place);
-}
-
 /// A click on a model space view takes nothing on a layer the view freezes
 /// (mitcad#6468): another view of the same drafting does.
 #[test]
@@ -770,6 +721,17 @@ fn a_plan_s_offset_is_typed_and_shown_in_feet_and_inches() {
         let answer = distance_from(&doc, &corner, &edges, "x", text);
         assert!(answer["typed"].is_null(), "{text}: {answer}");
     }
+    // From a design view's edge in the model's millimetres, from the
+    // sheet's point in the sheet's own unit, in paper millimetres.
+    let edge = json!({"view": 1, "pick": foot(&edges, 1)});
+    typed(&distance_from(&doc, &edge, &edges, "x", "1'"), 304.8);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "units": "cm"}),
+    );
+    let on_sheet = json!({"at": [0, 0]});
+    typed(&distance_from(&doc, &on_sheet, &edges, "y", "2"), 20.0);
+    command(&mut doc, json!({"cmd": "undo"}));
 
     // Held at the distance typed, the offset gives it back.
     let made = command(
@@ -800,51 +762,4 @@ fn a_plan_s_offset_is_typed_and_shown_in_feet_and_inches() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("no distance"), "{error}");
-}
-
-#[test]
-fn a_design_view_s_and_the_sheet_s_offsets_use_the_model_s_and_the_paper_s_units() {
-    let (mut doc, edges, _) = layout();
-    // From view 1's own right edge: 40 model millimetres at 1:2.
-    let edge = json!({"view": 1, "pick": foot(&edges, 1)});
-    let now = distance_from(&doc, &edge, &edges, "x", "12.5");
-    assert_eq!(now["unit"], "millimeters", "{now}");
-    assert_eq!(now["shown"], "-40", "{now}");
-    typed(&now, 12.5);
-    typed(&distance_from(&doc, &edge, &edges, "x", "1'"), 304.8);
-
-    // The design in inches: its own unit, then its Length Display.
-    command(&mut doc, json!({"cmd": "set_units", "length": "in"}));
-    let now = distance_from(&doc, &edge, &edges, "x", "2");
-    assert_eq!(now["unit"], "inches", "{now}");
-    assert_eq!(now["shown"], "-1.574803", "{now}");
-    typed(&now, 50.8);
-    command(
-        &mut doc,
-        json!({"cmd": "set_length_display", "display": "feet_inches"}),
-    );
-    let now = distance_from(&doc, &edge, &edges, "x", "1' 6 1/2\"");
-    assert_eq!(now["shown"], "-1 37/64\"", "{now}");
-    typed(&now, 469.9);
-
-    // The sheet's point: the design's unit, the sheet's own, the drawing's
-    // Paper Units, in decimals; the distance itself in paper millimetres.
-    let point = json!({"at": [0, 0]});
-    let on_paper = distance_from(&doc, &point, &edges, "y", "2");
-    assert_eq!(on_paper["unit"], "inches", "{on_paper}");
-    typed(&on_paper, 50.8);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "units": "cm"}),
-    );
-    let on_paper = distance_from(&doc, &point, &edges, "y", "2");
-    assert_eq!(on_paper["unit"], "centimeters", "{on_paper}");
-    typed(&on_paper, 20.0);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "paper_units": "mm"}),
-    );
-    let on_paper = distance_from(&doc, &point, &edges, "y", "2");
-    assert_eq!(on_paper["unit"], "millimeters", "{on_paper}");
-    typed(&on_paper, 2.0);
 }

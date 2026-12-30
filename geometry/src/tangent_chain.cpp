@@ -3,12 +3,16 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
 #include <utility>
 
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "face_select.hpp"
 #include "util.hpp"
@@ -82,6 +86,62 @@ std::vector<std::vector<int>> face_tangent_chains(const Shape& body) {
       }
     }
     return chains;
+  });
+}
+
+bool one_fillet_contour(const Shape& body, const std::vector<std::string>& edges) {
+  std::vector<int> asked;
+  for (const std::string& name : edges) {
+    const std::vector<int> found = body.find_edges(name);
+    if (found.empty()) {
+      return false;
+    }
+    asked.insert(asked.end(), found.begin(), found.end());
+  }
+  std::sort(asked.begin(), asked.end());
+  asked.erase(std::unique(asked.begin(), asked.end()), asked.end());
+  if (asked.size() < 2) {
+    return false;
+  }
+  const auto holds_all = [&asked](const std::vector<int>& sorted) {
+    return std::includes(sorted.begin(), sorted.end(), asked.begin(), asked.end());
+  };
+  const std::vector<std::vector<int>> chains = edge_tangent_chains(body);
+  if (std::none_of(chains.begin(), chains.end(), holds_all)) {
+    return false;
+  }
+  return detail::run("fillet contours", [&] {
+    std::vector<int> contour;
+    for (const int e : asked) {
+      throw_if_cancelled();
+      // As round_edges (dressup.cpp) sets the contour of this edge alone up:
+      // it stops where the edges turn, and rolls past a sliver only between
+      // selected edges.
+      BRepFilletAPI_MakeFillet maker(body.occt());
+      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> alone;
+      alone.Add(body.edge(e));
+      maker.StopChainsAtTurns(alone);
+      maker.RollOnPastSliversInto(alone);
+      // (The radius shapes no contour.)
+      maker.Add(1.0, body.edge(e));
+      if (maker.NbContours() != 1) {
+        return false;
+      }
+      std::vector<int> through;
+      for (int i = 1; i <= maker.NbEdges(1); ++i) {
+        through.push_back(body.edge_index(maker.Edge(1, i)));
+      }
+      std::sort(through.begin(), through.end());
+      if (contour.empty()) {
+        contour = through;
+        if (!holds_all(contour)) {
+          return false;
+        }
+      } else if (through != contour) {
+        return false;
+      }
+    }
+    return true;
   });
 }
 
